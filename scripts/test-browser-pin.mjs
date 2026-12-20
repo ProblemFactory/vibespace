@@ -55,8 +55,8 @@ const LIMITS = require('../src/keeper-limits.js');
 const RG = require('../src/runaway-guard.js');
 const { SPAWN_ORIGINS } = require('../src/resume-continuity.js');
 
-let pass = 0, fail = 0;
-const ok = (c, n) => { if (typeof c !== 'boolean') throw new TypeError(`ok: its condition is a ${typeof c}, not a boolean — the arguments are swapped, or a value stands where a comparison belongs`); if (c) { pass++; console.log('  ✓ ' + n); } else { fail++; console.error('  ✗ ' + n); } return !!c; };
+let pass = 0, fail = 0, CUR = null; const STRAY = [];   // r14411: CUR = the section running (a leg outside every section is STRAY)
+const ok = (c, n) => { if (typeof c !== 'boolean') throw new TypeError(`ok: its condition is a ${typeof c}, not a boolean — the arguments are swapped, or a value stands where a comparison belongs`); if (!CUR) STRAY.push(String(n).slice(0, 80)); if (c) { pass++; console.log('  ✓ ' + n); } else { fail++; console.error('  ✗ ' + n); } return !!c; };
 // B-0d3e: a red control's product edit, its anchor judged BY NAME — any count but one (for 'all' / 'join' / 'first' or a /g
 // anchor: none) is a red row of this suite's own check naming the anchor and the file; the copy is then built as before (nothing
 // crashes). 'first' = an anchor the product holds more than once today: the first one is patched, as it always was
@@ -144,9 +144,40 @@ for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(sig, () => { clean
 
 const KEY_A = 'bk-0000000a', KEY_B = 'bk-0000000b', KEY_C = 'bk-0000000c';
 
+// THE TWO HALVES (主开发 r14370 (2) / r14411 (6) (a); the house's form of test-dir-complete, r2332): the suite read 25.6 s quiet, so its
+// sections run in two processes, each a fast row of its own. ONE table names each section's half: scripts/test-browser-pin-socket-root.mjs
+// sets the part IN ITS OWN PROCESS (a global: no row, kit or machine hands it in) before it loads this file and runs ⑦ (B-ae3c, the
+// socket root); this file run by itself runs the rest. A section is a section() call: one off the table runs in neither half, a leg
+// outside every section in both — each red. Every run asserts the two halves are disjoint and cover the table
+const HALVES = ['main', 'socket-root'], TWIN = { main: 'test-browser-pin-socket-root', 'socket-root': 'test-browser-pin' };
+const PART = globalThis.__VS_BROWSER_PIN_PART === undefined ? 'main' : globalThis.__VS_BROWSER_PIN_PART;
+const SECTIONS = [['①', 'main'], ['②', 'main'], ['③', 'main'], ['③a', 'main'], ['③b', 'main'], ['③c', 'main'], ['④', 'main'], ['⑤', 'main'],
+  ['⑤ U5b', 'main'], ['⑥', 'main'], ['⑦', 'socket-root'], ['⑧', 'main'], ['⑨', 'main']];
+const MET = new Map();
+const section = async (id, fn) => {
+  MET.set(id, (MET.get(id) || 0) + 1);
+  const row = SECTIONS.find(([x]) => x === id);
+  if (!row || row[1] !== PART) { console.log(`    (${id}: ${row ? `the ${row[1]} half — ${TWIN[PART]}` : 'OFF THE TABLE'})`); return; }
+  CUR = id; try { await fn(); } finally { CUR = null; }
+};
+// this run's half and its twin's are disjoint, their union the whole table (a pure check, its controls planted)
+const halvesOf = (table, part) => {
+  const ids = table.map(([x]) => x), mine = new Set(table.filter(([, q]) => q === part).map(([x]) => x));
+  const theirs = new Set(table.filter(([, q]) => q !== part && HALVES.includes(q)).map(([x]) => x));
+  const both = [...mine].filter((x) => theirs.has(x)), neither = ids.filter((x) => !mine.has(x) && !theirs.has(x));
+  return { mine: mine.size, theirs: theirs.size, both, neither, whole: HALVES.includes(part) && new Set(ids).size === ids.length && !both.length && !neither.length && mine.size > 0 && theirs.size > 0 };
+};
+CUR = 'the table';
+const H = halvesOf(SECTIONS, PART);
+ok(verdictOf(H.whole), `r14411 THE TWO HALVES: this run is the ${PART} half (${H.mine} sections), its twin ${TWIN[PART] || '?'} the other (${H.theirs}) — disjoint, their union the whole table of ${SECTIONS.length}`);
+const flip = (q) => (q === 'main' ? 'socket-root' : 'main');
+ok(!halvesOf([...SECTIONS, [SECTIONS[0][0], flip(SECTIONS[0][1])]], PART).whole && !halvesOf([...SECTIONS, ['⑦x', 'neither']], PART).whole && !halvesOf(SECTIONS, 'both').whole,
+  'r14411 CONTROLS: a section named in both halves, one in neither, a part that is no half — each is red');
+CUR = null;
+
 // ═══ ① the pin ladder, PURE ═══════════════════════════════════════════════
 console.log('— ① the pin ladder (§3.2.5): five rungs, stated origins, the two-site vocabulary');
-{
+await section('①', async () => {
   const all = { explicit: 'bp-aaaaaaaa', conversation: 'bp-bbbbbbbb', taskGroup: 'bp-cccccccc', instanceDefault: 'bp-dddddddd' };
   const p1 = B.pinPick(all);
   ok(p1.value === 'bp-aaaaaaaa' && p1.origin === 'chosen', 'an explicit choice for THIS session wins every rung (origin chosen)');
@@ -185,11 +216,11 @@ console.log('— ① the pin ladder (§3.2.5): five rungs, stated origins, the t
   // the P1 "RELAUNCHES the running browser" sentence described a second Chrome on the profile's directory (exit 21)
   { const live = B.pinApplyNotice({ liveBrowser: true, label: 'Work' }), idle = B.pinApplyNotice({ liveBrowser: false, label: 'Work' }), un = B.pinApplyNotice({ liveBrowser: true });
     ok(gateOf(/opens "Work"/.test(live)) && gateOf(/never relaunched/.test(live)) && gateOf(/left as it is/.test(live)) && !/RELAUNCH/.test(live + idle + un) && !/left as it is/.test(idle) && verdictOf(/temporary browser/.test(un)), 'owner ruling A: the mid-session pin says the next command OPENS the profile (joined, never relaunched) and leaves the running browser as it is; the unpin says a temporary browser', JSON.stringify({ live, idle, un })); }
-}
+});
 
 // ═══ ② the registry + lease model, PURE ══════════════════════════════════
 console.log('— ② the registry record, the lease and the keeper\'s verdicts (§3.3–§3.5)');
-{
+await section('②', async () => {
   const v = B.validateProfileInput({ label: '  Work  ', proxy: 'http://proxy.example:3128' });
   ok(gateOf(v.ok) && v.value.label === 'Work' && v.value.provider === 'chromium' && v.value.proxy === 'http://proxy.example:3128', 'a valid create: label cleaned, chromium by default, the proxy\'s address kept');
   // B-8b87: a login inside the address is refused at the create — it goes in the vault (test-browser-proxy ①)
@@ -280,7 +311,7 @@ console.log('— ② the registry record, the lease and the keeper\'s verdicts (
   ok(B.attachedEnvFor({ browserKey: KEY_A, profileId: 'bp-00000002', profileDir: '/p/dir' }) === null && B.attachedEnvFor({ browserKey: KEY_A, profileId: 'bp-00000002', profileDir: '/p/dir', cdpUrl: 'ws://10.0.0.5:9333/x' }) === null, 'no loopback CDP url ⇒ null (the keeper refuses `browser_no_cdp` by name) — never a directory fallback');
   const reg = B.normalizeRegistry({ profiles: [rec, { id: 'junk' }], leases: [{ profileId: 'bp-00000002', browserKey: 'zzz' }, a1.lease], browsers: { x: 1 }, pins: null, extra: 1 });
   ok(reg.profiles.length === 1 && reg.leases.length === 1 && reg.version === 1 && !('extra' in reg) && gateOf(reg.pins) && typeof reg.pins === 'object', 'normalizeRegistry keeps only well-formed rows and drops unknown keys');
-}
+});
 
 // ═══ ③ the REAL keeper over the fake binary ═══════════════════════════════
 console.log('— ③ the keeper (§3.5): attach/detach, one browser per profile, ceiling, idle, runaway, adoption across a "death"');
@@ -301,7 +332,7 @@ const mkKeeper = (live, extra = {}) => K.create({
 const reg = (k) => k._reg();
 const alive = (pid) => F.pidAlive(pid);
 let kA, workId, teamId, thirdId;
-{
+await section('③', async () => {
   const live = new Set([KEY_A, KEY_B]);
   kA = mkKeeper(live);
   await kA._facts.probeVersion();
@@ -423,14 +454,14 @@ let kA, workId, teamId, thirdId;
   await kA.attach({ profile: 'Team', browserKey: KEY_B, sessionId: 'sess-3' });
   ok(launches().length === 3 && reg(kA).browsers[teamId].state === 'ready', 'Team is back up for KEY_B');
   ok(verdictOf(lines.some((l) => /dropped the lease|attached to/.test(l))), 'the keeper journals in words');
-}
+});
 
 // "SIGKILL": keeper A is dropped without shutdown; keeper B boots on the same store
 // NEGATIVE CONTROL (2026-09-25): a copy of the keeper that STOPS the browser on `over` (the pre-ruling policy) must
 // FAIL the no-kill assertion above — else that assertion proves nothing about the report-only branch
 console.log('— ③a control: a keeper copy that stops on `over` fails the NO KILL assertion');
 const MUT = mutantCopies('browser-pin', REPO);
-{
+await section('③a', async () => {
   const src = fs.readFileSync(path.join(REPO, 'src/server/browser-keeper.js'), 'utf8');
   const needle = '        if (lvl.fire) {';
   ok(src.split(needle).length === 2, 'CONTROL setup: the report branch is found exactly once in the shipped keeper');
@@ -451,10 +482,10 @@ const MUT = mutantCopies('browser-pin', REPO);
   try { await kc.stop(pc.id); } catch { /* already stopped */ }
   kc.shutdown();
   for (const r of copiesCensus(MUT.files, MUT.dir, REPO, { minCopies: 1, label: '③a ' })) ok(verdictOf(r.pass), r.name + (r.pass ? '' : ' — ' + r.detail));
-}
+});
 
 console.log('— ③b adoption across a keeper death (§3.5 boot order: drop → judge → tick)');
-{
+await section('③b', async () => {
   const before = JSON.parse(fs.readFileSync(path.join(DATA, K.STORE_FILE), 'utf8'));
   ok(before.leases.length === 2 && Object.values(before.browsers).filter((b) => b.state === 'ready').length === 2, 'on disk: two leases (KEY_A on Work, KEY_B on Team), two ready browsers');
   const workPid = before.browsers[workId].pid, teamPid = before.browsers[teamId].pid;
@@ -509,11 +540,11 @@ console.log('— ③b adoption across a keeper death (§3.5 boot order: drop →
   ok(!kB.pinFor(KEY_B) && kB.pinForCreate({ priorKey: KEY_B, resume: true }).origin === 'harness' && gateOf(reg(kB).pins[KEY_B]) && gateOf(reg(kB).pins[KEY_B].cleared) && reg(kB).pins[KEY_B].cleared.label === 'Third', 'removing it WITH unpin drops the pins that named it, each keeping the cleared mark the browser fact reads');
   ok(kB.setPin(KEY_A, null) === null && !reg(kB).pins[KEY_A], 'setPin(null) unpins');
   kB.shutdown();
-}
+});
 
 // unproven / gone pids on a THIRD store: never signalled
 console.log('— ③c an unproven pid is never signalled; a gone pid is recorded ended');
-{
+await section('③c', async () => {
   const DATA3 = path.join(ROOT, 'data3'); fs.mkdirSync(DATA3, { recursive: true });
   const stranger = spawn('sleep', ['600'], { detached: true, stdio: 'ignore' }); stranger.unref(); spawnedPids.add(stranger.pid);
   await until(() => F.procStart(stranger.pid) != null);
@@ -541,11 +572,11 @@ console.log('— ③c an unproven pid is never signalled; a gone pid is recorded
   ok(st.state === 'stopped' && verdictOf(alive(stranger.pid)), 'stop() on an ended record signals nothing');
   process.kill(stranger.pid, 'SIGKILL');
   kC.shutdown();
-}
+});
 
 // ═══ ④ migration step 2 ══════════════════════════════════════════════════
 console.log('— ④ migration step 2 (§8): the shared profile becomes "Shared (legacy)", idempotent, attachable by anyone');
-{
+await section('④', async () => {
   const ROOT2 = path.join(ROOT, 'inst2'); const HOME2 = path.join(ROOT2, 'home');
   fs.mkdirSync(path.join(ROOT2, 'data'), { recursive: true });
   fs.mkdirSync(path.join(HOME2, '.claude', 'projects'), { recursive: true });
@@ -573,11 +604,11 @@ console.log('— ④ migration step 2 (§8): the shared profile becomes "Shared 
   fs.mkdirSync(path.join(ROOT3, 'data'), { recursive: true }); fs.mkdirSync(path.join(HOME3, '.claude', 'projects'), { recursive: true });
   create({ rootDir: ROOT3, homeDir: HOME3, serverNotice: () => { } }).runLocalMigrations();
   ok(!fs.existsSync(path.join(ROOT3, 'data', K.STORE_FILE)), 'NEGATIVE CONTROL: no shared profile on the machine ⇒ no registry is minted');
-}
+});
 
 // ═══ ⑤ the routes + the shipped CLI ═══════════════════════════════════════
 console.log('— ⑤ the routes (in-process express) and the shipped vibespace-browser CLI (§5.1)');
-{
+await section('⑤', async () => {
   const express = require('express');
   const R = require('../src/routes/browser.js');
   const kR = mkKeeper(new Set([KEY_A, KEY_B]));
@@ -745,11 +776,11 @@ console.log('— ⑤ the routes (in-process express) and the shipped vibespace-b
   await kR.stop(teamId2).catch(() => { });
   kR.shutdown();
   srv.close(); srv = null;
-}
+});
 
 // ═══ lane lg-store-writes U5b (B-0248): THE KEEPER'S REGISTRY GOES THROUGH THE STORE WRITER — browser-profiles.json is never
 // written on the main thread at a change; a change is an act the writer writes next; a lineage move lands it first ═══
-{
+await section('⑤ U5b', async () => {
   const SWb = require('../src/store-writer.js');
   const scene = async (Kmod, tag) => {
     const D5 = path.join(ROOT, 'data-u5b-' + tag); fs.mkdirSync(D5, { recursive: true });
@@ -854,7 +885,7 @@ console.log('— ⑤ the routes (in-process express) and the shipped vibespace-b
   const lnX = await launchLeg(NoLandK, 'red');
   ok(lnX.code !== 'launch_not_on_disk' && (verdictOf(lnX.ready) || !!lnX.pid), 'CONTROL (a copy whose start leaves the record owed): the browser LAUNCHES while the disk does not hold this machine\'s name on it (red)', lnX);
   SWb.storeWriter().flushSync();
-}
+});
 
 // ═══ 主开发 r9227: A FAILED START SAYS THE DRIVER's OWN WORDS ON THE OWNER's ROW. The runtime runs every driver call in its JSON mode,
 // so the driver answers on STDOUT; the keeper read stderr, else the runtime's own message («Command failed: …», never empty on a
@@ -862,7 +893,7 @@ console.log('— ⑤ the routes (in-process express) and the shipped vibespace-b
 // ⇒ the row says ITS sentence; its stderr alone (stdout empty) ⇒ as before. Every REPLY (the thrown error: an agent's answer, a
 // linked asker's code, the owner's toast) keeps today's words. RED: the release's order on the row ═══
 console.log('— ⑥ r9227: a failed start says the driver\'s own words on the owner\'s row');
-{
+await section('⑥', async () => {
   const SW6 = require('../src/store-writer.js');
   const SAYS = 'fake agent-browser: Chrome refused to start here (the r9227 sentence)', ERRS = 'fake agent-browser: the r9227 stderr sentence';
   const failLeg = async (Kmod, tag, says) => {
@@ -910,7 +941,7 @@ console.log('— ⑥ r9227: a failed start says the driver\'s own words on the o
   const pSrc6 = fs.readFileSync(path.join(REPO, 'src/browser-profiles.js'), 'utf8');
   const RelB6 = mutantCopies('browser-pin-r9767', REPO).load('src/browser-profiles.js', anchored(pSrc6, "function maskSignIns(s) { return String(s || '').replace(SIGNIN_IN_URL_RE, '$1***@').replace(SIGNIN_BARE_RE, '$1***@'); }", "function maskSignIns(s) { return String(s || ''); }   /* RED: unmasked */", 'the sign-in mask'), 'unmasked');
   ok(RelB6.driverFailText(said6).text.includes(SECRET6), 'RED (a helper that does not mask): the secret stands in the words an agent\'s status would read; the leg above is red on it');
-}
+});
 
 // ═══ 主开发 r9426 (row B-ae3c): A NAMED PROFILE ON A LONG HOME WITH NO RUNTIME FOLDER STARTS — the keeper's socket root, decided
 // ONCE at its creation, set on every named call and the leases, and answered to the agent's CLI (socketRootOf); THE ORDINARY STATE
@@ -919,7 +950,7 @@ console.log('— ⑥ r9227: a failed start says the driver\'s own words on the o
 // so the byte counts never depend on the suite's main scratch; removed in the finally. REDS: the release (no decision), and a copy that sets
 // the short folder always (the ordinary state's pin) ═══
 console.log('— ⑦ B-ae3c: a named profile on a long home with no runtime folder starts under the short socket folder');
-{
+await section('⑦', async () => {
   const SW7 = require('../src/store-writer.js');
   const SB = scratch('bae3c'); fs.mkdirSync(SB, { recursive: true });   // the run's own short temp root (scratch: /tmp/<prefix>bae3c-<pid>)
   const uid7 = typeof process.getuid === 'function' ? process.getuid() : null;
@@ -1143,7 +1174,8 @@ console.log('— ⑦ B-ae3c: a named profile on a long home with no runtime fold
     const TL7 = await turnedOf(SD7);
     ok(TL7.turned && TL7.use === shortP && TL7.made, '⑦ B-ae3c (r9635 / r9636 (4)): THE LOOK RUNS OFF THE MAIN LOOP — the loop turns while it looks, and the folder that was gone is made again', TL7);
     const sleep7 = (ms) => new Promise((r) => setTimeout(r, ms));
-    const hungOf = async (Smod) => Promise.race([Smod.lookSocketRoot(dLoop, { check: () => new Promise(() => { }), boundMs: 200 }), sleep7(2000).then(() => 'hung')]);
+    // r14411 (4): the window is the suite's own wait — a look with no bound must wait it WHOLE (its red); the green answers at its bound
+    const hungOf = async (Smod, windowMs = 2000) => Promise.race([Smod.lookSocketRoot(dLoop, { check: () => new Promise(() => { }), boundMs: 200 }), sleep7(windowMs).then(() => 'hung')]);
     const HG7 = await hungOf(SD7);
     ok(HG7 !== 'hung' && HG7.refusedKind === 'unanswered' && !HG7.use && /did not answer in time/.test(B.socketRootRefusal(HG7, HG7.refused)),
       '⑦ B-ae3c (r9757 (1)): NO WAIT THAT CANNOT BE WON — a look the temp folder never answers is refused by name at its bound (the temp folder did not answer), nothing kept', HG7 === 'hung' ? 'hung' : { kind: HG7.refusedKind, refused: HG7.refused });
@@ -1172,7 +1204,7 @@ console.log('— ⑦ B-ae3c: a named profile on a long home with no runtime fold
     const TLR7 = await turnedOf(sdSync);
     ok(!TLR7.turned && TLR7.made, 'RED (a copy whose look runs on the loop) — the loop does not turn while it looks; the off-the-loop leg is red on it', TLR7);
     const sdNoBound = M7.load('src/socket-dir.js', anchored(sdSrc7, "Promise.race([inflight.p, late])", "inflight.p   /* RED: no bound */", 'the look\'s bound'), 'nobound');
-    const HGR7 = await hungOf(sdNoBound);
+    const HGR7 = await hungOf(sdNoBound, 1000);   // r14411 (4): the red's window 1000 ms — five times the 200 ms bound
     ok(HGR7 === 'hung', 'RED (a look with no bound) — it waits on the silent folder for as long as it stays silent; the bounded-look leg is red on it', HGR7 === 'hung' ? 'hung' : HGR7);
     // 主开发 r9966 (iii): ONE CHECK IN FLIGHT A FOLDER — two looks of one folder while its check pends JOIN it (one threadpool slot)
     const PJn = path.join(SB, 'join'), dJoin = SD7.decideSocketRoot({ env: { HOME: HOME_L }, platform: 'linux', base: PJn });
@@ -1215,14 +1247,20 @@ console.log('— ⑦ B-ae3c: a named profile on a long home with no runtime fold
     const guardOk = (o) => !!o.a && !!o.a.st && o.a.st.state === 'ready' && !!o.b && !!o.b.thrown && o.b.thrown.code === 'socket_dir_unavailable' && /did not answer in time/.test(o.b.thrown.message) && !!o.e && !!o.e.thrown && o.e.thrown.code === 'socket_dir_unavailable' && /did not answer in time/.test(o.e.thrown.message) && Array.isArray(o.stopCalls) && o.stopCalls.length > 0 && o.stopCalls.every((x) => x.socketDir === o.shortH);
     const GD7 = await held7(guard7(hangK(kSrc7, 'k'), 'k'));
     ok(guardOk(GD7), '⑦ B-ae3c (r9966 (ii) + its should): ON THE HUB, a look the temp folder did not answer never replaces the held root — the named start and the ephemeral start that met it are refused by name, and a running browser whose record predates its own root still has its Stop carry the short folder', GD7);
+    // 主开发 r14411 (3): A RED COPY's STOP GRACE. In each red below the CLI's close is refused under the long root (that is its fact), so
+    // the stand-in's daemon never ends by itself and the copy's Stop waits the product's STOP_GRACE_MS (3000 ms) whole before its
+    // SIGTERM — three times 3 s of the run. The red copies (copies of the keeper already) carry the grace at 300 ms by one anchored edit;
+    // their verdict reads the Stop's calls (the stand-in's socket log: a socketDir off the held root), NEVER the grace; the product's
+    // constant is not touched, and the green legs' copies keep it (their Stop answers at once)
+    const graceOf = (t) => anchored(t, 'const STOP_GRACE_MS = 3000;', "const STOP_GRACE_MS = 300;   /* r14411: a red copy's grace — its verdict never reads it */", 'the stop grace of a red copy');
     const noGuardSrc = anchored(kSrc7, "        { const looked = await lookKeeperSocket(); if (looked.refusedKind === 'unanswered') throw namedError('socket_dir_unavailable', B.socketRootRefusal(looked, looked.refused)); keeperSocket = looked; }", "        keeperSocket = await lookKeeperSocket();   /* RED: the unanswered look written over the held root */", 'the named start\'s guard');
-    const GDR7 = await held7(guard7(hangK(noGuardSrc, 'r'), 'r'));
+    const GDR7 = await held7(guard7(hangK(graceOf(noGuardSrc), 'r'), 'r'));
     ok(!guardOk(GDR7) && Array.isArray(GDR7.stopCalls) && GDR7.stopCalls.some((x) => x.socketDir !== GDR7.shortH), 'RED (the unanswered look written over the held root) — A\'s Stop falls to the long root; the guard leg is red on it', GDR7);
     const noEphGuardSrc = anchored(kSrc7, "      if (keeperSocket.needed) { const looked = await lookKeeperSocket(); if (looked.refusedKind === 'unanswered') throw namedError('socket_dir_unavailable', B.socketRootRefusal(looked, looked.refused)); keeperSocket = looked; }\n", "      if (keeperSocket.needed) keeperSocket = await lookKeeperSocket();   /* RED: the ephemeral's unanswered look written over the held root */\n", 'the ephemeral start\'s guard');
-    const GER7 = await held7(guard7(hangK(noEphGuardSrc, 'e'), 'e'));
+    const GER7 = await held7(guard7(hangK(graceOf(noEphGuardSrc), 'e'), 'e'));
     ok(!guardOk(GER7) && Array.isArray(GER7.stopCalls) && GER7.stopCalls.some((x) => x.socketDir !== GER7.shortH), 'RED (the ephemeral start\'s unanswered look written over the held root) — A\'s Stop falls to the long root; the guard leg is red on it', GER7);
     ok(!syncPin(anchored(kSrc7, LOOK_CALL, '        keeperSocket = decideKeeperSocket();   /* RED: the decision on the loop at the start */\n', 'the named start\'s look')), 'RED (a keeper that decides again, synchronously, at its named start) — the keeper-road pin is red on it');
-    const noKeepK = M7.load('src/server/browser-keeper.js', anchored(kSrc7, "      if (!rr || rr.socketRoot === undefined) return opts;\n", "      return opts;   /* RED: the live root for every call */\n", 'a browser\'s own root'), 'nokeep');
+    const noKeepK = M7.load('src/server/browser-keeper.js', graceOf(anchored(kSrc7, "      if (!rr || rr.socketRoot === undefined) return opts;\n", "      return opts;   /* RED: the live root for every call */\n", 'a browser\'s own root')), 'nokeep');
     const KRR7 = await keep7(noKeepK, 'red');
     ok(!keptRoot(KRR7) && KRR7.stopCalls.some((x) => x.socketDir !== KRR7.shortK), 'RED (calls that carry the keeper\'s live root) — after the refused look, A\'s Stop falls to the long root; the keeps-its-root leg is red on it', KRR7);
     // the ORDER, read in the source (r9530 (2)): the refusal stands before the road and the display probe of the named start
@@ -1231,7 +1269,7 @@ console.log('— ⑦ B-ae3c: a named profile on a long home with no runtime fold
     const lateText = anchored(anchored(kSrc7, REFUSE7, "        if (false) throw namedError('socket_dir_unavailable',", 'the refusal before the road'), "      const lk = await clearProfileLock(p, ns, prevRec);", REFUSE7 + " B.socketRootRefusal(keeperSocket, keeperSocket.refused));   /* RED: after the probes */\n      const lk = await clearProfileLock(p, ns, prevRec);", 'the lock');
     ok(orderOf(kSrc7).ok && !orderOf(lateText).ok, '⑦ B-ae3c (r9530 (2), r9636 (1)): the named start\'s refusal stands BEFORE the proxy, the engine, the tailnet door, the road and the display probe — nothing is probed, opened or spawned before it says its door; RED (a copy refusing after them) read', { tip: orderOf(kSrc7), late: orderOf(lateText) });
   } finally { try { fs.rmSync(SB, { recursive: true, force: true }); } catch { } }
-}
+});
 
 // ⑧ 主开发 r9806 / r9809 (B-1279): THE HUB's ONE BROWSER SOCKET BASE (src/server/mounts-plugins-wiring.js browserSocketBaseOf) — read at the
 // hub's boot from ONE env name and handed to its keeper as BOTH places (the driver road's short folder base, the attach road's config
@@ -1240,7 +1278,7 @@ console.log('— ⑦ B-ae3c: a named profile on a long home with no runtime fold
 // PRODUCTION SETS NOTHING: the oracle is the release — with the name unset the keeper is handed no place, and the release's own deciders
 // (src/browser-profiles.js socketDirDecision, src/browser-attach.js attachSocketDir — unchanged by this unit) put both roads at
 // /tmp/vs-ab-<uid>, exactly as before. The name never reaches an agent's or a job's environment (src/agent-env.js, the one sanitizer).
-{
+await section('⑧', async () => {
   const W8 = require('../src/server/mounts-plugins-wiring.js'), AT8 = require('../src/browser-attach.js'), AE8 = require('../src/agent-env.js');
   const N8 = W8.BROWSER_SOCKET_BASE_ENV, UID8 = process.getuid(), SB8 = scratch('pin-sb');
   try {
@@ -1299,14 +1337,14 @@ console.log('— ⑦ B-ae3c: a named profile on a long home with no runtime fold
     ok(R8.browserSocketBaseOf({ [N8]: LINK8 }).base === LINK8 && R8.browserSocketBaseOf({ [N8]: LONG8 }).base === LONG8,
       '⑧ RED (a copy that hands the name unjudged) — a link and a folder too long for the keeper\'s names are honoured; the leg above is red on it');
   } finally { try { fs.rmSync(SB8, { recursive: true, force: true }); } catch { } }
-}
+});
 
 // ⑨ 主开发 r9818 (6) (B-1279): A KEEPER WITH THE ONE EXPORT (scripts/lib/keeper-record-ends.mjs socketPlaces) on a home too long for its
 // names decides its socket root under THE RUN's OWN short socket folder (made at the first ask: exclusive, 0700, /tmp/vs-sk-<random>),
 // never the machine's shared one; both places are that folder. RED (主开发 r9983 (a)): the same keeper handed a STAND-IN for the machine's
 // base (a scratch folder of the run's, where production's /tmp would stand) decides <stand-in>/vs-ab-<uid> — the machine's own folder is
 // never looked at, made or re-moded by a suite, the product's check included
-{
+await section('⑨', async () => {
   const KRE9 = await import('./lib/keeper-record-ends.mjs');
   const HOME9 = path.join(ROOT, 'home9-' + 'h'.repeat(40)); fs.mkdirSync(HOME9, { recursive: true });
   const env9 = () => ({ PATH: PATH_ENV, HOME: HOME9, FAKE_AB_STATE: AB_STATE });
@@ -1320,7 +1358,12 @@ console.log('— ⑦ B-ae3c: a named profile on a long home with no runtime fold
     `⑨ r9818 (6): a keeper with the one export (socketPlaces) on a long home decides its socket root under the run's OWN short socket folder (${base9}), both places that folder — never the machine's shared one`);
   ok(r9r.socketDir === `${MB9}/vs-ab-${process.getuid()}`, '⑨ RED (the same keeper handed the stand-in for the machine\'s base) — its socket root is that stand-in\'s short folder, as production\'s is the machine\'s; the leg above is red on it');
   k9.shutdown(); k9r.shutdown();
-}
+});
+CUR = 'the table';   // r14411: every row of the table met ONE section call, none off it, no leg outside a section
+const unmet = SECTIONS.map(([x]) => x).filter((x) => MET.get(x) !== 1), offTable = [...MET.keys()].filter((x) => !SECTIONS.some(([y]) => y === x));
+ok(unmet.length === 0 && offTable.length === 0 && STRAY.length === 0, `r14411 NO LEG FALLS BETWEEN THE TWO: each of the table's ${SECTIONS.length} rows met ONE section call (${H.mine} run here, ${H.theirs} named for the twin), none off the table, no leg outside a section${unmet.length || offTable.length || STRAY.length ? ' — ' + JSON.stringify({ unmet, offTable, stray: STRAY.slice(0, 4) }) : ''}`);
+CUR = null;
+console.log(`the ${PART} half (r14411) — its twin: ${TWIN[PART]}`);
 reapAll();
 console.log(fail ? `\n${fail} FAILED (${pass} passed)` : `\nALL PASS (${pass})`);
 process.exit(fail ? 1 : 0);
