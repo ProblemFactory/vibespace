@@ -239,8 +239,8 @@ function signalIdentity(identity, signal, opts = {}) {
  * and `maxMs`; a process in uninterruptible sleep (D) is not read (an environ read takes its memory map's lock). What it could
  * not read is COUNTED on the answer's `scan` — {scanned, total, unreadable, cut} — for the caller to say, never skipped silently.
  * Round 8: A CUT SCAN PROVES NOTHING (the caller never reads «none found» off one as «none left»), and the bound is spent where it
- * matters: the job's OWN candidates first — `first` (the pids its record names) and their children (/proc/<pid>/task/<pid>/
- * children), at most 256, outside the bound — then the rest, newest pid first. An unreadable environ is told by its OWNER (the
+ * matters: the job's OWN candidates first — `first` (the pids its record names) and their children (every thread's file: threadKidsOf,
+ * B-3380), at most 256, outside the rows' bound and inside the scan's own time (past it: a cut) — then the rest, newest pid first. An unreadable environ is told by its OWNER (the
  * real uid of /proc/<pid>/status): `others` of other users (never ours to read), the rest ours (not dumpable, in uninterruptible sleep, or inside an exec — B-d8f4 r2215).
  * 主开发 r8607 (4): `firstOnly` reads the candidates ALONE — the second read of a service's clear whose walk was ended at its bound;
  * the rest unread, so it answers as a cut (it proves nothing of the rest).
@@ -270,12 +270,12 @@ function membersOf({ pgid = 0, sid = 0, since = 0, mark = '', first = [], firstO
     }
     if (hit) out.push({ pid: e, starttime: Number(r[19]), bootId, ppid: Number(r[1]) });   // 主开发 r8131 (l): its parent, from the same stat read
   };
-  const cand = new Set(), queue = (Array.isArray(first) ? first : []).map(Number).filter((p) => p > 1 && p !== process.pid);
+  const cand = new Set(), queue = (Array.isArray(first) ? first : []).map(Number).filter((p) => p > 1 && p !== process.pid), tc = Date.now();
   while (queue.length && cand.size < 256) {
     const p = queue.shift();
     if (cand.has(p)) continue;
     cand.add(p);
-    try { for (const c of fs.readFileSync(`${root}/${p}/task/${p}/children`, 'utf8').split(/\s+/)) if (/^\d+$/.test(c) && Number(c) !== process.pid) queue.push(Number(c)); } catch { }
+    { const k = threadKidsOf(p, { procRoot: root, deadline: tc + maxMs }); if (k.cut) cut = true; for (const c of k.kids) if (c !== process.pid) queue.push(c); }   // B-3380 (主开发 r14263 (1a)): every thread's children file
   }
   const listed = new Set(pids);
   for (const p of cand) if (listed.has(p)) check(p);
@@ -310,12 +310,38 @@ function clearPoll(pids, { known, readStat = (p) => statRest(p), bootId = '', he
 }
 // ── SHIPPED TWIN (B-c134) BEGIN — data/bin/job-wrapper.js carries these lines byte-for-byte (a wrapper copied into a scratch data
 // folder cannot require src/); scripts/test-stop-tree.mjs pins the copy to this source ──
-/** THE TREE A STOP STARTED (B-c134, lane bl-jobs 2026-11-18): every process under `root` by the PARENT CHAIN — each one's main-thread
- *  children list (/proc/<pid>/task/<pid>/children: the file the release's member walk reads; no directory is listed), breadth first —
+/** B-3380 (主开发 r14262 / r14263, lane card-door-in-chat): A PROCESS's CHILDREN, EVERY THREAD's — <procRoot>/<pid>/task/<tid>/children
+ *  for each thread the task folder lists, the main thread first. A child that a thread other than the main one started stands under
+ *  THAT thread's file while the thread lives (measured 2026-12-20 on a real Codex app-server: the main thread's file listed nothing a
+ *  turn had started, so a kill ended the app-server and left the turn's command running). A folder that cannot be listed, or lists
+ *  nothing, is the main thread's file alone (the release's read). BOUNDED: at most `maxTasks` threads, and no thread after the first
+ *  is read past `deadline` (epoch ms) — either is a CUT; a member met with the deadline already behind is not listed at all (its main
+ *  thread's file alone, a cut: a cut said past the bound does not mean a child was left unread). The thread bound is a backstop the walk's own time binds before: one listing
+ *  and each thread's file measured 3.3 to 3.9 µs a thread on the hub's machine (2048 threads: 8 ms, 12.7 ms at most under a load of
+ *  13), so a walk's 50 ms reads some 13 000 threads, well under CHILD_TASKS_MAX. A THREAD THAT ENDS DURING THE PASS hands its
+ *  children to a live thread of its group: one already read is not read again, so such a child is missed by this pass — a named
+ *  limit (the release missed every child of a thread). → { kids: [pid], read: a file was read, cut } */
+const CHILD_TASKS_MAX = 32768;
+function threadKidsOf(pid, { procRoot = '/proc', maxTasks = CHILD_TASKS_MAX, deadline = Infinity } = {}) {
+  const p = String(pid), kids = [];
+  let tids = [], read = false, cut = false;
+  if (Date.now() > deadline) cut = true; else try { tids = fs.readdirSync(`${procRoot}/${p}/task`); } catch { tids = []; }   // r14269 (1): past the deadline no listing — the main thread's file alone, a cut
+  tids = [p, ...tids.filter((t) => t !== p && /^\d+$/.test(t))];
+  if (tids.length > maxTasks) { cut = true; tids = tids.slice(0, maxTasks); }
+  for (let i = 0; i < tids.length; i++) {
+    if (i > 0 && Date.now() > deadline) { cut = true; break; }   // the main thread's file is always read: a one-thread process reads as the release
+    let s = '';
+    try { s = fs.readFileSync(`${procRoot}/${p}/task/${tids[i]}/children`, 'utf8'); read = true; } catch { continue; }
+    for (const w of s.split(/\s+/)) if (/^\d+$/.test(w)) kids.push(Number(w));
+  }
+  return { kids, read, cut };
+}
+/** THE TREE A STOP STARTED (B-c134, lane bl-jobs 2026-11-18): every process under `root` by the PARENT CHAIN — each one's children
+ *  lists, EVERY THREAD's (threadKidsOf above, B-3380: the task folder listed, at most `maxTasks` threads a member), breadth first —
  *  read BEFORE the first signal. A child that made its own group (setsid, the timeout program) or dropped the job's environ (env -i, a
  *  `systemd-run --scope … env -i`) is outside the group walk and the environ mark, but it is its parent's child until that parent
  *  dies; after the first signal it is re-parented and the chain is gone. SYNCHRONOUS on purpose, as the release's member walk: procfs is
- *  memory (never a mount), it costs THE TREE (a list and a stat a member) — never all of /proc — no thread pool stands between a stop
+ *  memory (never a mount), it costs THE TREE (a member's task listing, its threads' lists and a stat) — never all of /proc — no thread pool stands between a stop
  *  and its first signal, and the stop's signal stays synchronous; bounded by `maxRows` and `maxMs` all the same. A zombie is no member (its children are re-parented already); nothing that started before `since`.
  *  → {rows: [[pid, starttime, pgid, comm]], cut, pruned} — a CUT walk proves nothing (the caller says so). THE MODEL: it ends what a
  *  MISTAKE left behind; a child that hides ON PURPOSE (a double fork that re-parents before the stop) is outside THIS walk — the job
@@ -324,16 +350,16 @@ function clearPoll(pids, { known, readStat = (p) => statRest(p), bootId = '', he
  *  WHAT THE STOP DOES NOT OWN (cure, MUST A): `exclude` = identities [[pid, starttime]] (starttime 0: that pid, whatever its start)
  *  that are PRUNED — never added AND never walked into: what lives under the hub, another conversation's holder or another job's
  *  wrapper is theirs, however it came to sit under this root (a hub restarted from inside a conversation or a job) */
-function childTreeOf(root, { since = 0, maxRows = 512, maxMs = 50, procRoot = '/proc', exclude = [], under = null } = {}) {   // B-25a2: `under` (a Map) notes the parent each row was LISTED under
+function childTreeOf(root, { since = 0, maxRows = 512, maxMs = 50, procRoot = '/proc', exclude = [], under = null, maxTasks = CHILD_TASKS_MAX } = {}) {   // B-25a2: `under` (a Map) notes the parent each row was LISTED under
   const rows = [], seen = new Set([Number(root)]), queue = [Number(root)], t0 = Date.now(), keep = new Map();
   for (const x of exclude || []) { const p = Number(Array.isArray(x) ? x[0] : x); if (p > 1 && p !== Number(root)) keep.set(p, Number(Array.isArray(x) ? x[1] : 0) || 0); }
   let cut = false, pruned = 0;
   walk: while (queue.length) {
     const p = queue.shift();
-    let kids = '';
-    try { kids = fs.readFileSync(`${procRoot}/${p}/task/${p}/children`, 'utf8'); } catch { continue; }
-    for (const w of kids.split(/\s+/)) {
-      const c = Number(w);
+    const k = threadKidsOf(p, { procRoot, maxTasks, deadline: t0 + maxMs });   // B-3380: every thread's children file, inside the walk's own time
+    if (k.cut) cut = true;
+    if (!k.read) continue;
+    for (const c of k.kids) {
       if (!(c > 1) || seen.has(c)) continue;
       if (rows.length >= maxRows || Date.now() - t0 > maxMs) { cut = true; break walk; }
       seen.add(c);
