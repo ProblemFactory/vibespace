@@ -2115,11 +2115,16 @@ leg('§3 REAL 主开发 r13200 «DURING» IS A STOP\'s OWN, NEVER THE DRAIN\'s �
   const scene = async (tag, how, JM = JobManager) => {
     const dir = scratch(), f = path.join(dir, 'proc.signals'), prog = path.join(dir, 'proc.js'), drain = how === 'drain';
     fs.writeFileSync(prog, PROC(f));
-    const E = engineIn(dir, JM)({ memoryRungs: ['rlimit-data'], memorySample: { stopMs: 10000 }, stopIntentMs: 300 });
+    const E = engineIn(dir, JM)({ memoryRungs: ['rlimit-data'], memorySample: { stopMs: 60000 }, stopIntentMs: 300 });   // the L2 unit (主开发 r14365): a 60 s grace — the wrapper's stopAt clamp never binds its late wait
     // the r11118 leg's stand-in writer: stop.json held until the leg's word, its bound answering «not landed» first (no wall time decides)
     let land = null; const landing = new Promise((r) => { land = r; });
-    const W = E._writer(), late = Object.create(W), isStop = (file) => /[/\\]stop\.json$/.test(String(file));
-    late.dirty = (file, o) => { if (!isStop(file)) return W.dirty(file, o); landing.then(() => W.dirty(file, o)); };
+    const W = E._writer(), late = Object.create(W), isStop = (file) => /[/\\]stop\.json$/.test(String(file)), held = [];
+    late.dirty = (file, o) => { if (!isStop(file)) return W.dirty(file, o); held.push([file, o]); landing.then(() => W.dirty(file, o)); };
+    // the L2 unit (主开发 r14365): FORMED BY CONSTRUCTION — at the leg's word each held stop.json is written AT ONCE from its own produce()
+    // (tmp + rename): the intent stands on disk within the leg's own step after the end record, never at the real writer's landing on its
+    // thread (the first try of 2.369.451's own run: the wrapper had read it and ended before the leg's poll saw it); the real writer's write
+    // follows with the same bytes
+    const landNow = () => { for (const [file, o] of held) { const tmp = `${file}.leg-${process.pid}`; fs.writeFileSync(tmp, o.produce()); fs.renameSync(tmp, file); } land(); };
     late.durable = (file, o = {}) => { if (!isStop(file)) return W.durable(file, o); let said = false; const answer = (v) => { if (said) return; said = true; if (o.answer) o.answer(v); }; const tb = setTimeout(() => answer(false), o.timeoutMs); landing.then(() => W.durable(file, { timeoutMs: o.timeoutMs, answer: (v) => { clearTimeout(tb); answer(v); } })); };
     E._writer = () => late;
     // L1: the main ends at 0.4 s leaving the process in its group — the wrapper's drain SIGTERMs it (its stopping record: «drain»);
@@ -2141,24 +2146,24 @@ leg('§3 REAL 主开发 r13200 «DURING» IS A STOP\'s OWN, NEVER THE DRAIN\'s �
     const line = (logOf().match(/\[job-wrapper\] stop: SIG[A-Z]+ — [^\n]*/) || [''])[0];
     fs.writeFileSync(f + '.release', '');   // the process ends: the wrapper's end writes its record FIRST, then waits for a late intent (at most 3 s)
     await fact(() => fs.existsSync(exitOf(j)), `r13200 (${tag}): the end record written (its wait begun)`);
-    const first = (readJson(exitOf(j)) || {}).stopBy || null;
-    land();   // the late intent lands INSIDE the end record's wait
-    await fact(() => fs.existsSync(stopFile), `r13200 (${tag}): the late intent on disk`);
-    const inWait = alive(st.pid);   // the wrapper still waiting when the intent stood on disk (else the scene did not form)
+    const endSeen = Date.now(), first = (readJson(exitOf(j)) || {}).stopBy || null;
+    landNow();   // the late intent ON DISK, inside the end record's wait (written in this step)
+    const gap = Date.now() - endSeen, onDisk = fs.existsSync(stopFile), inWait = onDisk && alive(st.pid);   // the wrapper still waiting when the intent stood on disk: its late wait is the product's 3 s clock
     await fact(() => !alive(st.pid), `r13200 (${tag}): the wrapper's end`);
     const ex = readJson(exitOf(j)) || {}, x = readJson(stopFile) || {}, si = lastRun(j)._stopIntent || {};
     endRun(st, b, `the «during» leg's job (${tag})`, ok.say);
     killScopeOf(b.unit);
     stopEngine(E);
-    return { tag, stood, landed: si.landed, alone: x.alone === true, during: x.during === true, bare: /a signal with no stop intent of the engine on disk/.test(line), first, inWait, stopBy: ex.stopBy || null, code: ex.code, heard: heard().join(',') };
+    return { tag, stood, landed: si.landed, alone: x.alone === true, during: x.during === true, bare: /a signal with no stop intent of the engine on disk/.test(line), first, inWait, gap, stopBy: ex.stopBy || null, code: ex.code, heard: heard().join(',') };
   };
   const [L1, L1r, L2, L2r] = await Promise.all([scene('drain', 'drain'), scene('drain-red', 'drain', ANY_RECORD), scene('own', 'own'), scene('own-red', 'own', NEVER)]);
   // the scene FORMED: its stopping record stood, the bound missed, the engine signalled the wrapper ALONE, the wrapper heard a bare signal,
   // its end record said «signal» first and the late intent stood on disk while the wrapper still waited — else NOT FORMED, a FAILED check
-  // by name (主开发 r13356 (1)): its timing is a stand-in writer's, so nothing of the machine's speed can unform it — only a product fact
+  // by name. The L2 unit (主开发 r14365): every step of it is an order the leg makes but one — the wrapper's late wait is the product's own
+  // clock (3 s from its end record): a scene whose step came past it is NOT FORMED by the machine's speed, its measured gap said
   const judged = (x, name, verdict, words) => {
     const formed = x.stood && x.landed === false && x.alone && x.bare && x.first === 'signal' && x.inWait;
-    if (!formed) { ok(false, `NOT FORMED ${name} (r13200, r13356 (1)): its timing is a stand-in writer's, so only a product fact unforms it — nothing of it is judged`, x); return; }
+    if (!formed) { ok(false, `NOT FORMED ${name} (r13200, 主开发 r14365): ${x.inWait === false && x.stood && x.landed === false && x.alone && x.bare && x.first === 'signal' ? `the wrapper's late wait is the product's clock (3 s from its end record) and this step came past it — the end record seen, the intent on disk ${x.gap} ms later: the machine's speed` : 'a step of the leg\'s own order did not stand (named in its facts)'} — nothing of it is judged`, x); return; }
     ok(verdict(x), words, x);
   };
   judged(L1, '(L1)', (x) => !x.during && x.stopBy === 'intent-late' && x.code === 0 && x.heard === 'SIGTERM', '(L1) A STOP PRESSED WHILE THE WRAPPER DRAINS IS THE STOP: the engine read the DRAIN\'s stopping record — the wrapper signalled alone, the intent NOT marked «during»; it missed its bound and landed inside the end record\'s wait — the end names it late (intent-late, r11118), the process told ONCE (by the drain), its own end (code 0)');
