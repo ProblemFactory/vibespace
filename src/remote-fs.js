@@ -59,8 +59,12 @@ const named = (code, message, status, params) => Object.assign(new Error(message
 // verify-r2: the Files view's refusals travel as a CODE (+ its params) beside the English `error` — the client words them
 // in the reader's language (src/lib/file-explorer-ops.js fsErrorText); every other error: `{ error }` as before
 const FS_REFUSALS = Object.freeze(['device_agent_outdated', 'windows_unsupported', 'windows_no_shell', 'host-unreachable', 'answer-too-large', 'control-line-too-large', 'save_path_refused']); // host-unreachable: a paired ssh machine refused BY NAME (lane hub-dies-dead-ssh-host); answer-too-large: a reply over its op's cap (B-7f0b D8)
-// B-3972 unit 2 (主开发 r14388 (2)): the one builder's refusals of a save's values (src/remote-command.js), each said by the page by its why
-const BUILDER_REFUSED = new Map([['remote_name_has_nul', 'nul'], ['remote_command_too_long', 'too-long'], ['remote_script_refused', 'script']]);
+// B-3972 unit 2 (主开发 r14388 (2), r14473 (3)): the one builder's refusals of a save's PATH (src/remote-command.js), each said by the page
+// by its why — a NUL, a length; a script the builder refuses is a fault of the tree, never of the path: it travels as at the release
+const BUILDER_REFUSED = new Map([['remote_name_has_nul', 'nul'], ['remote_command_too_long', 'too-long']]);
+const savePathRefused = (e) => Object.assign(new Error(`not saved: its path cannot be sent to that machine — ${String(e.message)}; nothing was sent, the file there is as it was`), { code: 'save_path_refused', params: { why: BUILDER_REFUSED.get(e.code) } });
+// r14473 (6): the save's second send carries the direct word «no-room» or «torn»; its command is measured at the first, with the longest
+const SECOND_SEND_LONGEST = 'no-room';
 const fsErrorBody = (e) => ({ error: String((e && e.message) || e), ...(e && FS_REFUSALS.includes(e.code) ? { code: e.code, params: e.params || {} } : {}) });
 
 // ONE archive-listing parser for local AND remote (B-b87b: RemoteFs used to
@@ -570,7 +574,7 @@ class RemoteFs {
       // that machine first, the bytes counted there; renamed where the safe road keeps the file the person's own, else copied into it there
       let child;
       try { child = spawn('ssh', [...this.hosts.sshArgs(h, { multiplex: true }), '--', RC.remoteCommand(saveScriptOf({ syncFile: SYNC_FILE }), saveArgsOf({ file: filePath, bytes: bytes.length, rnd: require('crypto').randomBytes(6).toString('hex'), direct }))], { env: this.hosts.sshEnv() }); }
-      catch (e) { return rejectRaw(BUILDER_REFUSED.has(e && e.code) ? Object.assign(new Error(`not saved: its path cannot be sent to that machine — ${String(e.message)}; nothing was sent, the file there is as it was`), { code: 'save_path_refused', params: { why: BUILDER_REFUSED.get(e.code) } }) : e); }   // any other throw: as at the release (the executor's throw)
+      catch (e) { return rejectRaw(BUILDER_REFUSED.has(e && e.code) ? savePathRefused(e) : e); }   // any other throw: as at the release (the executor's throw)
       let err = '', outText = '', ended = false;
       child.stdout?.on('data', (d) => { outText = (outText + d).slice(-4096); });   // its TAIL: a login banner before it never hides the answer
       const bound = setTimeout(() => { ended = true; try { child.kill('SIGTERM'); } catch { } }, SSH_WRITE_MS);   // r2411 (3): no write holds its file's queue without end
@@ -588,6 +592,10 @@ class RemoteFs {
     // send the bound cut stays UNKNOWN (r2299 A1 / A3: never «not saved») and carries «or the file there may be incomplete» — its direct
     // write may have opened the file
     const cutWords = (e, why) => Object.assign(new Error(`${String((e && e.message) || e)} — the file on that machine may be incomplete (${why}): save again`), { code: e && e.code, params: e && e.params, saveIncomplete: true });
+    // r14473 (6): THE BOUND OF BOTH SENDS, before any byte — the command measured with the second send's longest direct word (and a tag
+    // as long as a real one): a path that fits the first send never meets a refusal at the second, the one that mends a torn file
+    try { RC.remoteCommand(saveScriptOf({ syncFile: SYNC_FILE }), saveArgsOf({ file: filePath, bytes: bytes.length, rnd: '0'.repeat(12), direct: SECOND_SEND_LONGEST })); }
+    catch (e) { throw BUILDER_REFUSED.has(e && e.code) ? savePathRefused(e) : e; }
     let out;
     try { out = String(await once(null) || ''); } catch (e) { throw e && e.saveCut && !e.writeUnknown ? cutWords(e, 'its direct write began and did not end') : e; }
     // NO ROOM there (a temp that could not take the bytes, a copy that would not fit — «no-room», the file untouched; a copy that failed
