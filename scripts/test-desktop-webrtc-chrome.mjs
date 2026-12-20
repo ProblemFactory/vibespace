@@ -322,9 +322,14 @@ const LOCK_DOOR = '      if (r.paused !== undefined && !r.ended) pausedNow(r.pau
 const preLock = { name: 'pre-lock', setup(b) { b.onLoad({ filter: /stream-view\.js$/ }, (a) => { const src = fs.readFileSync(a.path, 'utf8'); if (!src.includes(LOCK_DOOR)) throw new Error('THE LOCK\'s door line moved'); return { contents: src.replace(LOCK_DOOR, ''), loader: 'js' }; }); } };
 await esbuild.build({ stdin: { contents: entry, resolveDir: REPO, loader: 'js' }, bundle: true, format: 'iife', platform: 'browser', target: 'es2020', outfile: path.join(root, 'page-prelock.js'), loader: { '.css': 'empty' }, logLevel: 'error', plugins: [preLock] });
 const app = express(); app.use(express.json());
-// ⑭ PLACED (主开发 r9024): the page's NEXT pause post HELD `ms` at this hub's door, once (`held` counts it) — off otherwise
-const PAUSE_HOLD = { ms: 0, held: 0, released: false };
-app.use((q, s, n) => { if (PAUSE_HOLD.ms && q.method === 'POST' && q.path === '/api/desktop/machine-desktop/handover/pause') { const ms = PAUSE_HOLD.ms; PAUSE_HOLD.ms = 0; PAUSE_HOLD.held++; setTimeout(() => { PAUSE_HOLD.released = true; n(); }, ms); return; } n(); });
+// ⑭ PLACED (主开发 r9024): the page's NEXT pause post HELD at this hub's door, once (`held` counts it) — off otherwise
+// 主开发 r14367 (2) (the 2.369.451 release run's first try: the scene did NOT FORM, green on its retry): THE ORDER IS BUILT, not hoped for.
+// The page draws «paused» first and posts after (src/lib/machine-desktop-handover.js ownerInput), so the leg reads only once the post
+// stands at the door (held 1), and the hold is RELEASED BY THE LEG after its read — never by a timer a slow runner's read can outrun.
+// HOLD_BOUND_MS lets go of a hold nobody released (nothing hangs)
+const PAUSE_HOLD = { armed: false, held: 0, released: false, release: null };
+const HOLD_BOUND_MS = 30000;
+app.use((q, s, n) => { if (PAUSE_HOLD.armed && q.method === 'POST' && q.path === '/api/desktop/machine-desktop/handover/pause') { PAUSE_HOLD.armed = false; PAUSE_HOLD.held++; let done = false; const go = () => { if (done) return; done = true; PAUSE_HOLD.released = true; n(); }; PAUSE_HOLD.release = go; const t = setTimeout(go, HOLD_BOUND_MS); if (t.unref) t.unref(); return; } n(); });
 app.use(R.router);
 const CSS = ['style', 'viewers', 'chat', 'fonts'].filter((n) => fs.existsSync(path.join(REPO, `public/${n}.css`)));
 for (const n of CSS) app.get(`/${n}.css`, (q, s) => s.type('text/css').send(fs.readFileSync(path.join(REPO, `public/${n}.css`))));
@@ -1223,13 +1228,17 @@ console.log('⑭ THE HAND-OVER (lane desktop-handover): the strip gives the stre
   await press(`${WIN} .desktop-strip-handover-resume`);
   const resumed2 = await p.until(`/Alpha 正在操作/.test(document.querySelector('${WIN} .desktop-strip-handover-who').textContent)`, 5000);
   const driving2 = await hubSays('agent');
-  PAUSE_HOLD.held = 0; PAUSE_HOLD.released = false; PAUSE_HOLD.ms = 2000;
+  PAUSE_HOLD.held = 0; PAUSE_HOLD.released = false; PAUSE_HOLD.release = null; PAUSE_HOLD.armed = true;
   await p.cdp('Input.dispatchMouseEvent', { type: 'mouseWheel', x: cx, y: cy, deltaX: 0, deltaY: 120 });
   const said2 = await p.until(`/已暂停/.test(document.querySelector('${WIN} .desktop-strip-handover-who').textContent)`, 5000);
-  const atOnce = (ho.stateOf('win-a') || {}).input, stillHeld = PAUSE_HOLD.held === 1 && !PAUSE_HOLD.released, later2 = await hubSays('user');
-  PAUSE_HOLD.ms = 0;
-  if (!(resumed2 && driving2 && said2 && stillHeld)) ok(false, '⑭ PLACED (r9024): its scene did NOT FORM (resumed, the hub driving, 已暂停 seen while the pause post was still held) — it judges nothing of the product', { resumed2, driving2, said2, stillHeld, atOnce, held: PAUSE_HOLD.held });
-  else ok(atOnce === 'agent' && later2, '⑭ PLACED (r9024): the page\'s pause post held 2 s at the hub — the page says 已暂停 at once; read at that instant, the post still held, the hub still says the agent drives (the old reading: RED), waited for (bounded) it says paused', { atOnce, stillHeld, later2, held: PAUSE_HOLD.held });
+  // the post at the hub's door, waited for (bounded): only then does the read stand inside the hold, by construction
+  let atDoor = false; for (const t0 = Date.now(); Date.now() - t0 < 5000;) { if (PAUSE_HOLD.held === 1) { atDoor = true; break; } await sleep(20); }
+  const atOnce = (ho.stateOf('win-a') || {}).input, stillHeld = atDoor && PAUSE_HOLD.held === 1 && !PAUSE_HOLD.released;
+  PAUSE_HOLD.armed = false; if (PAUSE_HOLD.release) PAUSE_HOLD.release();   // the leg lets the post go — only now
+  const later2 = await hubSays('user');
+  // NOT FORMED names each fact IN ITS OWN LINE (a red's detail sits on the next line, which a hosted run's ✗ summary does not carry)
+  if (!(resumed2 && driving2 && said2 && stillHeld)) ok(false, `⑭ PLACED (r9024): its scene did NOT FORM — resumed ${resumed2}, the hub driving ${driving2}, 已暂停 seen ${!!said2}, the pause post at the door and still held ${stillHeld} (held ${PAUSE_HOLD.held}, at the door ${atDoor}) — it judges nothing of the product`, { resumed2, driving2, said2, stillHeld, atDoor, atOnce, held: PAUSE_HOLD.held });
+  else ok(atOnce === 'agent' && later2, '⑭ PLACED (r9024): the page\'s pause post held at the hub until the leg let it go — the page says 已暂停 at once; read at that instant, the post at the door and still held, the hub still says the agent drives (the old reading: RED); the post let go, waited for (bounded), it says paused', { atOnce, stillHeld, later2, held: PAUSE_HOLD.held });
   await press(`${WIN} .desktop-strip-handover-take`);
   const taken = await p.until(`${shown(`${WIN} .desktop-strip-handover-give`)} && !${shown(HO)}`, 5000);
   ok(gateOf(taken) && ho.stateOf('win-a') === null && await codeOf(() => ho.screenshot('md-win-a', A)) === 'desktop_not_handed', '⑭ 「收回」 ⇒ the strip offers 「交给 agent」 again; the agent\'s verbs ⇒ desktop_not_handed');
