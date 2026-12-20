@@ -250,6 +250,7 @@ function preR4Engine() {
 const storeDir = path.join(ROOT, 'store'); fs.mkdirSync(storeDir, { recursive: true });
 const integrations = STORE.create({ dataDir: storeDir, env: {}, now, broadcast: () => {}, drivePresets: () => holder.list, log: quiet });
 const v = mkVendor();
+const VENDOR = v;   // the vendor by a name no scene shadows (⑳'s scene binds `v` to a cold-store verdict)
 const engDir = path.join(ROOT, 'eng'); fs.mkdirSync(engDir, { recursive: true });
 const frames = [];
 // lane oauth-relay-road: an instance with NO relay page (Settings → Channels: the Lark / Gmail relay pages blank) — these
@@ -1398,7 +1399,7 @@ console.log('⑳ B-5ab4 (主开发 r13975): THE SAME MAILBOX ADDED BACK TAKES IT
     if (C) {
       // POSITIVE CONTROL (r14194's cure): one LIVE mail the vendor serves on the same mailbox, ingested by the real pass — the store's count
       // and the watcher's wake both see it (a record handed to onFresh alone is wakes only: it is never stored, so it counts no unread)
-      v.accounts['c-d'].more = [...(v.accounts['c-d'].more || []), { id: 'live-1', threadId: 'thr_d', labelIds: ['INBOX', 'UNREAD'], internalDate: String(now() + 60e3), payload: { headers: [{ name: 'Subject', value: 'a live line' }, { name: 'From', value: 'Peer <peer@example.com>' }, { name: 'Date', value: 'x' }] } }];
+      VENDOR.accounts['c-d'].more = [...(VENDOR.accounts['c-d'].more || []), { id: 'live-1', threadId: 'thr_d', labelIds: ['INBOX', 'UNREAD'], internalDate: String(now() + 60e3), payload: { headers: [{ name: 'Subject', value: 'a live line' }, { name: 'From', value: 'Peer <peer@example.com>' }, { name: 'Date', value: 'x' }] } }];
       {
         await e.pass(again, { force: true });
         await e.settleWakes();
