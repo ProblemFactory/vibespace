@@ -448,7 +448,7 @@ try {
   console.log('⑪ startDriveAuth');
   const d = await drive(MountManager);
   ok(/cancelled or started again/.test((d.ra && d.ra.error) || '') && d.spawnedA === false && /cancelled or started again/.test((d.rb1 && d.rb1.error) || '') && d.spawnedB1 === false, '⑪ a Cancel, or a newer press, while the orphan sweep runs: that press spawns nothing and says why', d);
-  ok(/async startDriveAuth\(\{[^\n]*\n    this\.cancelDriveAuth\(\);\n    const gen = this\._driveAuthGen;\n    await this\._killOrphanAuthorize\(\);/.test(MSRC)
+  ok(/async startDriveAuth\(\{[^\n]*\n    if \(!MountManager\.OAUTH_BACKENDS\.includes\(backend\)\) throw [^\n]*\n    this\.cancelDriveAuth\(\);\n    const gen = this\._driveAuthGen;\n    await this\._killOrphanAuthorize\(\);/.test(MSRC)   /* B-e23d r14358 (A): the closed check is the start's first line, before the cancel */
     && MSRC.indexOf('if (gen !== this._driveAuthGen) return') < MSRC.indexOf('const child = spawn(this.rcloneBin(), authArgs')
     && !/readdirSync\('\/proc'\)/.test(MSRC) && !/readFileSync\(`\/proc\//.test(MSRC),   // stale-pins: kept — absence checks (the release's sync walks are gone)
     'the wiring: the orphan sweep awaited BEFORE the authorize spawn; no sync /proc walk is left in src/mounts.js');

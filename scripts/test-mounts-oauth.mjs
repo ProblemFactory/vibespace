@@ -13,7 +13,9 @@
 // reader (env only) never sees the directory.
 // §5 (B-e23d, lane lg-providers): the storage sign-in's start (startDriveAuth), read through a stand-in rclone that records its words
 // and its environment — the OAuth client rides the child's environment (rclone's own RCLONE_<BACKEND>_CLIENT_* names), never its words;
-// red with the release's two pushed words.
+// red with the release's two pushed words. Round 342 (r14358): (A) the start's CLOSED CHECK — a kind outside the sign-in list, a dash-led
+// word, refused by name before anything starts (red: the check cut); (B) the tool's own words in a failure answer MASKED before the cut
+// (red: the masker cut).
 import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
@@ -580,6 +582,56 @@ console.log('§5 THE SIGN-IN\'S CLIENT RIDES THE CHILD\'S ENVIRONMENT (B-e23d): 
   const rel = await startRead(relMm, { backend: 'drive', clientId: CID, clientSecret: CSEC }, 'drive-release');
   ok(rel.ms >= 0 && gateOf(wordsHold(rel, CSEC)) && rel.args.includes(CSEC) && !('RCLONE_DRIVE_CLIENT_SECRET' in rel.env),
     'CONTROL: the release\'s start puts the client id and the SECRET among the child\'s words (a process listing shows them) — this section\'s first leg reads it RED', { args: rel.args.map((a) => (a === CSEC ? '«the secret»' : a)) });
+
+  // r14358 (A) THE CLOSED CHECK: a backend outside the class's own sign-in kinds — and one that begins with a dash (the tool's option) —
+  // is refused BY NAME before anything is started or cancelled: no child, the sign-in in flight untouched, the press counter unmoved
+  const refusedRead = async (M0, backend, tag) => {
+    const out = path.join(SD, tag), bin = path.join(SD, 'rclone-' + tag);
+    fs.writeFileSync(bin, `#!/bin/sh\nprintf '%s\\n' "$@" > '${out}.args'\n`); fs.chmodSync(bin, 0o755);
+    let killed = 0; const inFlight = { child: { kill() { killed++; } }, timer: null, buf: '' };
+    const keep = { bin: M0.rcloneBin, orphan: M0._killOrphanAuthorize, auth: M0._driveAuth };
+    M0.rcloneBin = () => bin; M0._killOrphanAuthorize = async () => []; M0._driveAuth = inFlight; const gen0 = M0._driveAuthGen;
+    let err = null, p = null;
+    try { p = M0.startDriveAuth({ backend }); await Promise.race([p, new Promise((r) => setTimeout(r, 400))]); } catch (e) { err = e; }
+    if (!err) await until(() => fs.existsSync(out + '.args'), 8000);   // not refused (the control): its child's words, once written
+    const started = fs.existsSync(out + '.args'), kept = M0._driveAuth === inFlight, genSame = M0._driveAuthGen === gen0;
+    const st = M0._driveAuth; if (st && st !== inFlight) { M0.cancelDriveAuth(); st.url = 'about:blank'; }   // a control that started one: ended at once
+    if (p) await p.catch(() => {});
+    M0.rcloneBin = keep.bin; M0._killOrphanAuthorize = keep.orphan; M0._driveAuth = keep.auth;
+    return { err, code: err && err.code, words: err ? String(err.message) : '', params: err && err.params, started, kept, killed, genSame, args: started ? fs.readFileSync(out + '.args', 'utf8').split('\n').filter(Boolean) : [] };
+  };
+  const notKind = await refusedRead(mm, 's3', 'refuse-s3'), dashed = await refusedRead(mm, '--config=/nonexistent/e23d', 'refuse-dash');
+  const MWo = require(path.join(REPO, 'src/mount-error-words.js'));
+  ok(notKind.code === 'sign_in_kind_refused' && dashed.code === 'sign_in_kind_refused' && notKind.started === false && dashed.started === false
+    && notKind.kept && dashed.kept && notKind.killed === 0 && dashed.killed === 0 && notKind.genSame && dashed.genSame
+    && notKind.params.backend === 's3' && MWo.errorBody(notKind.err).code === 'sign_in_kind_refused' && gateOf(/“s3” is none of them; nothing was started/.test(notKind.words)),
+  'THE CLOSED CHECK (r14358 A): a kind outside the sign-in list (s3) and a word that begins with a dash are each refused BY NAME (sign_in_kind_refused, its words in the table) — no child started, the sign-in in flight neither cancelled nor ended', { notKind: { ...notKind, err: undefined }, dashed: { ...dashed, err: undefined } });
+  const NOCHECK = M.load('src/mounts.js', anchored(msrc5, "    if (!MountManager.OAUTH_BACKENDS.includes(backend)) throw MW.refusal('sign_in_kind_refused', { backend: String(backend).slice(0, 40) });", '    if (false) throw new Error();', 'closed-check-cut'), 'closed-check-cut');
+  const cutMm = new NOCHECK.MountManager({ dataDir: path.join(ROOT, 'data-e23d-nocheck') });
+  const cut = await refusedRead(cutMm, '--config=/nonexistent/e23d', 'refuse-dash-cut');
+  ok(cut.err === null && cut.started && cut.args[1] === '--config=/nonexistent/e23d' && cut.killed === 1,
+    'CONTROL: the check cut — the dash-led word becomes the tool\'s own OPTION (its second word) and the sign-in in flight is ended; the leg above reads it RED', { args: cut.args, killed: cut.killed });
+
+  // r14358 (B) THE TOOL'S OWN WORDS IN A FAILURE ANSWER pass the shared masker BEFORE the cut: a stand-in that prints sign-in-shaped
+  // words and no consent address — the answer («did not produce an auth URL: …») holds their mask, never their values
+  const RT = ['1/', '/0e23d', 'REFRESHwordQQQQQQQQQQQQQQQQ'].join(''), AT = ['ya2', '9.e23d', 'ACCESSwordZZZZZZZZZZZZZZZZ'].join('');   // built at run time (the secret scan's law)
+  const failRead = async (M0, tag) => {
+    const bin = path.join(SD, 'rclone-' + tag);
+    fs.writeFileSync(bin, `#!/bin/sh\nprintf '%s\\n' 'NOTICE: refresh_token=${RT}' '{"access_token": "${AT}"}' >&2\n`); fs.chmodSync(bin, 0o755);
+    const keep = { bin: M0.rcloneBin, orphan: M0._killOrphanAuthorize, wait: M0.constructor.AUTH_URL_WAIT_MS };
+    M0.rcloneBin = () => bin; M0._killOrphanAuthorize = async () => []; M0.constructor.AUTH_URL_WAIT_MS = 300;
+    try { return await M0.startDriveAuth({ backend: 'drive' }); }
+    finally { M0.cancelDriveAuth(); M0.rcloneBin = keep.bin; M0._killOrphanAuthorize = keep.orphan; M0.constructor.AUTH_URL_WAIT_MS = keep.wait; }
+  };
+  const failed = await failRead(mm, 'fail-masked');
+  const fw = String((failed && failed.error) || '');
+  ok(/^rclone did not produce an auth URL: /.test(fw) && gateOf(fw.includes('«redacted»')) && !fw.includes(RT) && !fw.includes(AT) && !fw.includes('REFRESHword') && !fw.includes('ACCESSword'),
+    'THE FAILURE ANSWER (r14358 B): «did not produce an auth URL» hands back the tool\'s own words MASKED (the shared masker, src/secret-shapes.js) before its cut — never a sign-in-shaped value', fw.split(RT).join('«RT»').split(AT).join('«AT»'));
+  ok(gateOf(msrc5.includes("return resolve({ error: 'rclone did not produce an auth URL: ' + signInTail(st.buf) });")) && verdictOf(msrc5.includes("return reject(new Error('rclone did not return a token: ' + signInTail(st.buf)));")),
+    'the wiring: BOTH failure answers («did not produce an auth URL», «did not return a token» — the paste-back road\'s) go through the one masked tail (signInTail)');
+  const NOMASK = M.load('src/mounts.js', anchored(msrc5, "const signInTail = (buf) => redactSecrets(String(buf || '').slice(-8192)).text.slice(-200);", "const signInTail = (buf) => String(buf || '').slice(-200);", 'masker-cut'), 'masker-cut');
+  const rawFw = String(((await failRead(new NOMASK.MountManager({ dataDir: path.join(ROOT, 'data-e23d-nomask') }), 'fail-raw')) || {}).error || '');
+  ok(rawFw.includes(RT) && rawFw.includes(AT), 'CONTROL: the masker cut — the answer hands back the refresh token\'s and the access token\'s values; the leg above reads it RED', rawFw.includes(RT) ? '(both values in the answer)' : rawFw.slice(-120));
 }
 
 for (const row of copiesCensus(M.files, M.dir, REPO, { minCopies: 1 })) ok(verdictOf(row.pass), row.name, row.detail);

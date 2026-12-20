@@ -73,6 +73,11 @@ const { obscure: rcloneObscure } = require('./rclone-obscure.js'); // lane mount
  *  the caller's RCLONE_CONFIG_* — never the hub's whole env (its tokens, an agent conversation's, a cloud key) in a mount
  *  daemon that lives for days (detached, it survives server restarts). */
 const rcloneEnv = (cfg = {}) => serviceEnv(process.env, { keep: RCLONE_ENV_KEEP, egress: true, add: cfg });
+const { redactSecrets } = require('./secret-shapes.js');
+/** B-e23d r14358 (B): the tool's own words a storage sign-in's failure answer hands back («did not produce an auth URL», «did not
+ *  return a token») pass THE SHARED MASKER of secret shapes (src/secret-shapes.js redactSecrets) over the last 8 KiB the tool printed,
+ *  and only THEN the 200-character cut — a value the cut would split is masked whole first */
+const signInTail = (buf) => redactSecrets(String(buf || '').slice(-8192)).text.slice(-200);
 // 主开发 r10405 (the ten lines of r10379): A PROVIDER's RATE REFUSAL IS NOT A DEAD SIGN-IN. Each word from the provider's own published page, as
 // rclone v1.69.3 prints it (one attempt: --low-level-retries 1): Google Drive answers its rate with 403 — userRateLimitExceeded, rateLimitExceeded,
 // dailyLimitExceeded, sharingRateLimitExceeded («googleapi: Error 403: User Rate Limit Exceeded, userRateLimitExceeded»); the others with 429 / 503 / 509
@@ -4368,7 +4373,11 @@ class MountManager {
     return { [at + 'CLIENT_ID']: String(clientId), [at + 'CLIENT_SECRET']: String(clientSecret) };
   }
 
+  /** The wait for the authorize child's consent address (r14358: a constant the suites can shorten — the stand-in prints none) */
+  static AUTH_URL_WAIT_MS = 15000;
+
   async startDriveAuth({ backend = 'drive', clientId, clientSecret, clientPreset } = {}) {
+    if (!MountManager.OAUTH_BACKENDS.includes(backend)) throw MW.refusal('sign_in_kind_refused', { backend: String(backend).slice(0, 40) });   // B-e23d r14358 (A): THE CLOSED CHECK — the backend is the command's second word and the middle of a variable's name: only the class's own sign-in kinds, refused by name BEFORE anything is started or cancelled (a dash-led word would be the tool's option)
     this.cancelDriveAuth();
     const gen = this._driveAuthGen;
     await this._killOrphanAuthorize();   // B-e783: the orphans are gone BEFORE the spawn (the authorize port)
@@ -4415,7 +4424,7 @@ class MountManager {
       const t0 = Date.now();
       const tick = () => {
         if (st.url) return resolve({ url: st.url });
-        if (Date.now() - t0 > 15000) return resolve({ error: 'rclone did not produce an auth URL: ' + st.buf.slice(-200) });
+        if (Date.now() - t0 > MountManager.AUTH_URL_WAIT_MS) return resolve({ error: 'rclone did not produce an auth URL: ' + signInTail(st.buf) });
         setTimeout(tick, 200);
       };
       tick();
@@ -4534,7 +4543,7 @@ class MountManager {
       const tick = () => {
         if (st.token) return resolve({ token: st.token });
         if (st.error) return reject(new Error(st.error));
-        if (Date.now() - t0 > 20000) return reject(new Error('rclone did not return a token: ' + st.buf.slice(-200)));
+        if (Date.now() - t0 > 20000) return reject(new Error('rclone did not return a token: ' + signInTail(st.buf)));
         setTimeout(tick, 250);
       };
       tick();

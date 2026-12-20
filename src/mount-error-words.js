@@ -177,6 +177,7 @@ const WORDS = Object.freeze({
   rclone_unexpected_output: i18nKey("unexpected rclone output"),
   auth_forward_failed: i18nKey("forward failed: {detail}"),
   rclone_no_token: i18nKey("rclone did not return a token: {detail}"),
+  sign_in_kind_refused: i18nKey("a storage sign-in starts only for the kinds that sign in here — “{backend}” is none of them; nothing was started"),   // B-e23d r14358 (A): the start's closed check
   mint_service_failed: i18nKey("mint service {status}"),
   share_root_absolute: i18nKey("root must be an absolute path"),
   share_root_missing: i18nKey("root does not exist"),

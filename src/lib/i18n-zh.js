@@ -3303,6 +3303,7 @@ export default {
   "unexpected rclone output": "rclone 的输出不符合预期",
   "forward failed: {detail}": "转发失败：{detail}",
   "rclone did not return a token: {detail}": "rclone 没有返回令牌：{detail}",
+  "a storage sign-in starts only for the kinds that sign in here — “{backend}” is none of them; nothing was started": "存储登录只为这里支持登录的类型发起——“{backend}”不是其中之一；没有启动任何东西",
   "mint service {status}": "生成服务出错（{status}）",
   "root must be an absolute path": "要共享的文件夹必须是绝对路径",
   "root does not exist": "要共享的文件夹不存在",

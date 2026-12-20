@@ -3303,6 +3303,7 @@ export default {
   "unexpected rclone output": "rclone の出力が想定外です",
   "forward failed: {detail}": "転送に失敗しました: {detail}",
   "rclone did not return a token: {detail}": "rclone がトークンを返しませんでした: {detail}",
+  "a storage sign-in starts only for the kinds that sign in here — “{backend}” is none of them; nothing was started": "ストレージのサインインは、ここでサインインできる種類にのみ開始します —「{backend}」はそのいずれでもありません。何も開始されていません",
   "mint service {status}": "発行サービスのエラー（{status}）",
   "root must be an absolute path": "共有するフォルダーは絶対パスでなければなりません",
   "root does not exist": "共有するフォルダーが存在しません",

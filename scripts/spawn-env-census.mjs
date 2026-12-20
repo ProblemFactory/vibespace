@@ -56,8 +56,12 @@
 // under a neutral name — raw, share.raw — passes it; src/machine-mounts.js _run's door holds those by VALUE). B-e23d (lane lg-providers): a list
 // BUILT BY PUSH is read too — each `list.push(…)` / `list.unshift(…)` onto the list's own declaration before the call — and a WHOLE word the
 // census reads no text for (a parameter, a member, a call) NAMED like a secret is a POSITIONAL word: the storage sign-in's
-// `authArgs.push(String(clientId), String(clientSecret))` rode both blind spots until 2.369.450. Not read: a list built by a call (`argv.slice(1)`,
-// `...f()`), a list handed in as a parameter, a value in the word after its flag (`--password <v>`).
+// `authArgs.push(String(clientId), String(clientSecret))` rode both blind spots until 2.369.450. Not read (round 342 named them; no such site
+// carries a secret in the tree at 2.369.450 — both lenses' searches): a list built by a call (`argv.slice(1)`, `...f()`); a list rebuilt by
+// concat or reassigned from another (`args = args.concat([v])`, `args = base`); a list whose FIRST value is chosen by a condition
+// (`const a = x ? [...] : [...]` — its two branches are read, the pushes onto it are not); a push inside a helper that takes the list
+// (`addFlags(args, v)`); a splice or an indexed write (`args.splice(1, 0, v)`, `args[2] = v`); a list handed in as a parameter; a value
+// in the word after its flag (`--password <v>`).
 import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
