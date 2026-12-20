@@ -1562,7 +1562,7 @@ leg('§3 REAL ㊱ A STOP HAS ONE CLOCK — a pod\'s service whose main is deaf t
     const E = engineIn(dir)({ memoryRungs: ['rlimit-data'], memorySample: { stopMs: grace } }); // ONE grace: the wrapper's and the engine's
     const j = E.jobs.get(E.create({ kind: 'service', name: `deaf-main-${grace}`, cmd: { argv: ['sh', '-c', `${ESC} trap "" TERM; echo ready; exec sleep 60`] }, restart: 'never', memoryMb: 1024, owner }, caller).job.id);
     await fact(() => ready(j) && fs.existsSync(pidF), 'the job\'s «ready» before the leg acts (wait 6 of 10)');
-    const esc = Number(fs.readFileSync(pidF, 'utf8')), st = E._readStamp(j), step = E._killStepMs();
+    const esc = Number(fs.readFileSync(pidF, 'utf8')), st = (await E.pressReady(j), E._readStamp(j)), step = E._killStepMs();   // row B-1ec1 slice A (主开发 r14247): from this scene on, a stamp read and a press AS THE DOORS MAKE THEM — the run's two records awaited first (pressReady), never «not read yet»
     // round 11: THE ORDER, BY EVENTS — the engine's kill step (its SIGKILL to the wrapper's group) reaching the wrapper ALIVE
     // before its exit record exists (e7147b71's red: killed mid-drain) — never the leg's poll of when it SAW the record (under
     // load a poll lags: 1198 ms seen against a 1.1 s step, the record already whole)
@@ -1570,7 +1570,7 @@ leg('§3 REAL ㊱ A STOP HAS ONE CLOCK — a pod\'s service whose main is deaf t
     const kg = E._killGroup.bind(E);
     E._killGroup = (jj, sig, ...args) => { if (jj === j && sig === 'SIGKILL' && !cut) cut = { alive: alive(st.pid), exit: fs.existsSync(exitOf(j)) }; return kg(jj, sig, ...args); };   // B-6eab: every argument passed on (the train's word, the act's options with its onDone)
     const t0 = Date.now();
-    E.stop(j);
+    (await E.pressReady(j), E.stop(j));
     let deadAt = 0, exitAt = 0, goneAt = 0;
     while (Date.now() - t0 < grace + 3000) { // the sweep ticks (the engine's ladder) — until the wrapper is gone and the kill step passed
       await sleep(Math.min(250, grace / 4));
@@ -1624,8 +1624,8 @@ leg('§3 REAL ㊾ A STOP HEARD IS A STOP HEARD — what got less than the full g
     const E = engineIn(dir)({ memoryRungs: ['rlimit-data'], memorySample: { stopMs: grace }, stopIntentMs: 30000 }); // ONE grace: the wrapper's and the engine's
     const j = E.jobs.get(E.create({ kind, name: `heard-${how}`, cmd: { argv }, memoryMb: 1024, ...(kind === 'service' ? { restart: 'never' } : {}), owner }, caller).job.id);
     await fact(() => ready(j) && (how !== 'deaf' || pidIn(hPid) > 0), 'the job\'s «ready» before the leg acts (wait 7 of 10)');
-    const st = E._readStamp(j), t0 = Date.now();
-    E.stop(j);
+    const st = (await E.pressReady(j), E._readStamp(j)), t0 = Date.now();
+    (await E.pressReady(j), E.stop(j));
     if (how !== 'deaf') { await until(() => /\[job-wrapper\] stop: /.test(fs.readFileSync(lastRun(j).log, 'utf8')), 30000, 5); fs.writeFileSync(go, ''); }
     await until(async () => { await E._sweep(); return fs.existsSync(exitOf(j)) && !alive(st.pid); }, grace + 30000, 50); // the sweep ticks (the engine's ladder); a hang guard
     await E._sweep();
@@ -1694,7 +1694,7 @@ leg('§3 REAL ㊿ B-e212 (主开发 r8001 / r8008): WHAT A PROCESS THAT HEARD TH
     const main = `sh ${isC ? P : MEMBER} & trap "" TERM; echo ready; while [ ! -e ${go} ]; do sleep 0.02; done`;
     const j = E.jobs.get(E.create({ kind: 'task', name: `spared-${scene}-${form}`, cmd: { argv: ['sh', '-c', main] }, memoryMb: 1024, owner }, caller).job.id);
     await fact(() => ready(j) && pidIn(f(isC ? 'p.pid' : 'm.pid')) > 1, `B-e212 ${scene} ${form}: the job's «ready» and its member`);
-    const st = E._readStamp(j);
+    const st = (await E.pressReady(j), E._readStamp(j));
     PI.signalIdentity(st, 'SIGTERM');   // the wrapper ALONE, by its identity (pid AND start, read again at the signal)
     await fact(() => /\[job-wrapper\] stop: /.test(fs.readFileSync(lastRun(j).log, 'utf8')), `B-e212 ${scene} ${form}: the wrapper's own «stop:» line`);
     if (isC) fs.writeFileSync(go2, '');
@@ -1770,7 +1770,7 @@ leg('§3 REAL ㊿L B-e212\'s SECOND ROAD (主开发 r8131 (l), its cure r8458): 
     const j = E.jobs.get(E.create({ kind: 'service', name: `clear-${tag}`, cmd: { argv: ['sh', '-c', `sh ${K} >/dev/null 2>&1 </dev/null & echo "left $!"`] }, restart: 'never', memoryMb: 1024, owner }, caller).job.id);
     await settle(E, j);
     const kept = !!(readJson(exitOf(j)) || {}).left, ids = { k: PI.identityOf(pidIn(f('k.pid'))) };   // each identity read when first seen (the kill law: never a pid read late)
-    E.stop(j);
+    (await E.pressReady(j), E.stop(j));
     const clearing = E._clearing && E._clearing.get(lastRun(j));
     // FORMED BY FACTS (r8458 (f)): C started by K's end handler, and — the group road — the first walk done; the scope road — the poll's
     // own decision seen for C
@@ -1848,7 +1848,7 @@ leg('§3 REAL ㊶ WHO SIGNALLED WHOM — a pod\'s task whose helper ends cleanly
     const j = E.jobs.get(E.create({ kind: 'task', name: `who-${how}`, cmd: { argv: ['sh', '-c', `${MEMBER} echo ready; ${how === 'alone' ? 'exec sleep 30' : how === 'race' ? 'sleep 0.5' : `while [ ! -e ${go} ]; do sleep 0.02; done`}`] }, memoryMb: 1024, owner }, caller).job.id);
     const pidOf = () => { try { const t = fs.readFileSync(pidF, 'utf8'); return /^\d+\s*$/.test(t) ? Number(t) : 0; } catch { return 0; } };
     const formed = await until(() => ready(j) && pidOf() > 0, 30000, 10);   // FORMED: the member stands with its trap set
-    const member = pidOf(), st = E._readStamp(j);
+    const member = pidOf(), st = (await E.pressReady(j), E._readStamp(j));
     // the placed neighbour: started AFTER the wrapper (its start ≥ the stamp's), its own group — what the scan reads env by env
     const neighbour = placeUnread ? spawn('sleep', ['30'], { detached: true, stdio: 'ignore' }) : null;
     if (neighbour) { neighbour.unref(); fs.writeFileSync(placedF, String(neighbour.pid)); }
@@ -1910,7 +1910,7 @@ leg('§3 REAL ㊷ UNKNOWN BLOCKS A SPAWN — a live service on the cgroup rung w
   const E = mk();
   const j = E.jobs.get(E.create({ kind: 'service', name: 'live-unread', cmd: { argv: ['sh', '-c', 'echo ready; exec sleep 60'] }, memoryMb: 256, restart: 'never', owner }, caller).job.id);
   await running(E, j);
-  const b = readJson(path.join(ctlOf(j), 'bound.json')) || {}, st = E._readStamp(j), pj = path.join(ctlOf(j), 'pid.json');
+  const b = readJson(path.join(ctlOf(j), 'bound.json')) || {}, st = (await E.pressReady(j), E._readStamp(j)), pj = path.join(ctlOf(j), 'pid.json');
   E.shutdown(); // the hub goes; the service runs on
   fs.renameSync(pj, pj + '.away'); // the next boot cannot read it — and never will
   const E2 = mk(), j2 = E2.jobs.get(j.id);
@@ -1949,10 +1949,10 @@ leg('§3 REAL ㊸ A SIGNAL GOES TO A PROVEN IDENTITY — a pod\'s task whose MAI
     const E = engineIn(dir)({ memoryRungs: ['rlimit-data'], memorySample: { stopMs: 2000 } });
     const j = E.jobs.get(E.create({ kind: 'task', name: 'setsid-main', cmd: { argv: ['setsid', 'sh', '-c', `trap ': > ${termF}; exit 0' TERM; echo ready; while :; do sleep 0.1; done`] }, memoryMb: 1024, owner }, caller).job.id);
     await fact(() => ready(j), 'the job\'s «ready» before the leg acts (wait 8 of 10)');
-    const st = E._readStamp(j), main = Number((() => { try { return fs.readFileSync(`/proc/${st.pid}/task/${st.pid}/children`, 'utf8').trim().split(/\s+/)[0]; } catch { return 0; } })());
+    const st = (await E.pressReady(j), E._readStamp(j)), main = Number((() => { try { return fs.readFileSync(`/proc/${st.pid}/task/${st.pid}/children`, 'utf8').trim().split(/\s+/)[0]; } catch { return 0; } })());
     const mainPgrp = (() => { try { const t = fs.readFileSync(`/proc/${main}/stat`, 'utf8'); return Number(t.slice(t.lastIndexOf(')') + 2).split(' ')[2]); } catch { return 0; } })();
     const t0 = Date.now();
-    E.stop(j);
+    (await E.pressReady(j), E.stop(j));
     await fact(() => fs.existsSync(exitOf(j)) && !alive(st.pid), 'the job\'s end after its stop (termAt)');
     const heardAt = mtimeOf(termF);   // the main's own builtin write, its time the SIGTERM's (r7920's form: never a `date` child the drain can reach)
     const toldAt = mtimeOf(path.join(ctlOf(j), 'stopping.json')), told = (readJson(path.join(ctlOf(j), 'stopping.json')) || {}).by || null;
@@ -1983,8 +1983,8 @@ leg('§3 REAL ㊹ ONE SIGNAL PER PID PER STOP STEP — a main that cleans up 0.3
     const E = engineIn(dir)({ memoryRungs: [rung], memorySample: { stopMs: 2000 } });
     const j = E.jobs.get(E.create({ kind: 'task', name: `one-${how}`, cmd: { argv: [NODE, '-e', SIGMAIN(f)] }, memoryMb: 1024, owner }, caller).job.id);
     await fact(() => ready(j), 'the job\'s «ready» before the leg acts (wait 9 of 10)');
-    const st = E._readStamp(j), b = readJson(path.join(ctlOf(j), 'bound.json')) || {};
-    if (how === 'engine') E.stop(j); else process.kill(st.pid, how); // the engine's stop — or the wrapper ALONE
+    const st = (await E.pressReady(j), E._readStamp(j)), b = readJson(path.join(ctlOf(j), 'bound.json')) || {};
+    if (how === 'engine') (await E.pressReady(j), E.stop(j)); else process.kill(st.pid, how); // the engine's stop — or the wrapper ALONE
     await fact(() => fs.existsSync(exitOf(j)) && !alive(st.pid), `(${rung}, ${how}) the job's end after its stop`);
     const heard = (() => { try { return fs.readFileSync(f, 'utf8').trim().split('\n').map((l) => l.split(' ')[1]); } catch { return []; } })();
     const ex = readJson(exitOf(j)) || {};
@@ -2012,9 +2012,9 @@ leg('§3 REAL ㊹c B-c134 A STOP ENDS THE WHOLE TREE, ONE SIGNAL A PROCESS — a
     const E = engineIn(dir)({ memoryRungs: [rung], memorySample: { stopMs: 2000 } });
     const j = E.jobs.get(E.create({ kind: 'task', name: `tree-${rung}`, cmd: { argv: ['sh', '-c', `setsid env -i ${NODE} ${kid} & wait`] }, memoryMb: 1024, owner }, caller).job.id);
     await fact(() => fs.existsSync(pf), '(㊹c) the setsid child up — its pid written after its handlers');   // r4408 (box row 824): this job prints no «ready» — the old wait expired silently after 6 s and went on; the fact is the child's own pid file
-    const st = E._readStamp(j), b = readJson(path.join(ctlOf(j), 'bound.json')) || {};
+    const st = (await E.pressReady(j), E._readStamp(j)), b = readJson(path.join(ctlOf(j), 'bound.json')) || {};
     const kp = Number(fs.readFileSync(pf, 'utf8')) || 0;
-    E.stop(j);
+    (await E.pressReady(j), E.stop(j));
     await fact(() => fs.existsSync(exitOf(j)) && !alive(st.pid), `(㊹c ${rung}) the job's end after its stop`);
     await fact(() => !alive(kp), `(㊹c ${rung}) the setsid child's own end`); // r4341: it cleans up 0.3 s after its signal (quiet, but ending by itself) — its END is the fact
     const heard = (() => { try { return fs.readFileSync(f, 'utf8').trim().split('\n').map((l) => l.split(' ')[1]); } catch { return []; } })();
@@ -2046,7 +2046,7 @@ leg('§3 REAL ㊺ A STOP GOES ONCE — a process that cleans up 0.3 s on its fir
     const argv = drain ? ['sh', '-c', `(exec ${NODE} ${prog}) & sleep 0.4; exit 0`] : [NODE, prog];
     const j = E.jobs.get(E.create({ kind: 'task', name: `once-${how}`, cmd: { argv }, memoryMb: 1024, owner }, caller).job.id);
     await until(() => ready(j), 30000, 10);
-    const st = E._readStamp(j), b = readJson(path.join(ctlOf(j), 'bound.json')) || {}, heard = () => { try { return fs.readFileSync(f, 'utf8').trim().split('\n').filter(Boolean).map((l) => l.split(' ')[1]); } catch { return []; } };
+    const st = (await E.pressReady(j), E._readStamp(j)), b = readJson(path.join(ctlOf(j), 'bound.json')) || {}, heard = () => { try { return fs.readFileSync(f, 'utf8').trim().split('\n').filter(Boolean).map((l) => l.split(' ')[1]); } catch { return []; } };
     const stopLines = () => { try { return (fs.readFileSync(lastRun(j).log, 'utf8').match(/\[job-wrapper\] stop: /g) || []).length; } catch { return 0; } };
     const handled = () => { try { return (fs.readFileSync(lastRun(j).log, 'utf8').match(/\[job-wrapper\] stop: SIG[A-Z]+ — /g) || []).length; } catch { return 0; } };   // the handler's own line for a signal it heard
     const wrapperOnly = (sig) => { if (E._verifyAlive(st)) process.kill(st.pid, sig); }; // the wrapper ALONE, its identity proven (it waits on the cleanup)
@@ -2055,9 +2055,9 @@ leg('§3 REAL ㊺ A STOP GOES ONCE — a process that cleans up 0.3 s on its fir
     // «stop:» line), never the moment the main heard the group's signal — on a loaded runner the wrapper's handler ran after the
     // main had ended: its main read gone (mainBy null, .371), its scope already removed and the manager's kill asked of it (.388);
     // the main heard ONE SIGTERM and ended 0 every time (`release: 'main'` = the leg's old order, the control's)
-    if (how === 'twice') { E.stop(j); await until(() => heard().length && (release === 'main' || stopLines() > 0), 30000, 5); second = E.stop(j); } // the second press: the engine's answer, nothing sent
-    else if (how === 'agent-person') { wrapperOnly('SIGINT'); await until(() => heard().length, 30000, 5); E.stop(j); await sleep(500); } // the engine signals the wrapper alone; a stop already heard writes no line — a floor for its handler, never a ceiling
-    else { await until(() => heard().length, 30000, 5); if (how === 'drain-engine') E.stop(j); else wrapperOnly('SIGTERM'); await until(() => handled() > 0 && (how !== 'drain-engine' || (lastRun(j)._stopIntent && lastRun(j)._stopIntent.landed !== null)), 30000, 5); }   // 主开发 r11118: BY THE FACT — the engine's signal LEFT (its record) and the wrapper's own line for THAT signal (a drain's scan prints «stop:» lines of its own: on a slow disk the leg released on one of them, and the job ended before the late signal) // mid-cleanup; the wrapper's own «stop:» line — it heard the second stop
+    if (how === 'twice') { (await E.pressReady(j), E.stop(j)); await until(() => heard().length && (release === 'main' || stopLines() > 0), 30000, 5); second = (await E.pressReady(j), E.stop(j)); } // the second press: the engine's answer, nothing sent
+    else if (how === 'agent-person') { wrapperOnly('SIGINT'); await until(() => heard().length, 30000, 5); (await E.pressReady(j), E.stop(j)); await sleep(500); } // the engine signals the wrapper alone; a stop already heard writes no line — a floor for its handler, never a ceiling
+    else { await until(() => heard().length, 30000, 5); if (how === 'drain-engine') (await E.pressReady(j), E.stop(j)); else wrapperOnly('SIGTERM'); await until(() => handled() > 0 && (how !== 'drain-engine' || (lastRun(j)._stopIntent && lastRun(j)._stopIntent.landed !== null)), 30000, 5); }   // 主开发 r11118: BY THE FACT — the engine's signal LEFT (its record) and the wrapper's own line for THAT signal (a drain's scan prints «stop:» lines of its own: on a slow disk the leg released on one of them, and the job ended before the late signal) // mid-cleanup; the wrapper's own «stop:» line — it heard the second stop
     fs.writeFileSync(f + '.release', ''); // the cleanup ends
     await until(() => fs.existsSync(exitOf(j)) && !alive(st.pid), 30000, 10); // hang guards, never a verdict
     const ex = readJson(exitOf(j)) || {};
@@ -2111,14 +2111,14 @@ leg('§3 REAL 主开发 r13200 «DURING» IS A STOP\'s OWN, NEVER THE DRAIN\'s �
     const argv = drain ? ['sh', '-c', `(exec ${NODE} ${prog}) & sleep 0.4; exit 0`] : [NODE, prog];
     const j = E.jobs.get(E.create({ kind: 'task', name: `during-${tag}`, cmd: { argv }, memoryMb: 1024, owner }, caller).job.id);
     await fact(() => ready(j) && fs.existsSync(f + '.up'), `r13200 (${tag}): the job's «ready» and its process up`);
-    const st = E._readStamp(j), ctl = ctlOf(j), stopFile = path.join(ctl, 'stop.json'), b = readJson(path.join(ctl, 'bound.json')) || {};
+    const st = (await E.pressReady(j), E._readStamp(j)), ctl = ctlOf(j), stopFile = path.join(ctl, 'stop.json'), b = readJson(path.join(ctl, 'bound.json')) || {};
     const heard = () => { try { return fs.readFileSync(f, 'utf8').trim().split('\n').filter(Boolean); } catch { return []; } };
     const logOf = () => { try { return fs.readFileSync(lastRun(j).log, 'utf8'); } catch { return ''; } };
     const stoppingBy = () => (readJson(path.join(ctl, 'stopping.json')) || {}).by || null;
     if (!drain) PI.signalIdentity(st, 'SIGTERM');   // L2: an agent's SIGTERM to the wrapper alone, by its identity (pid and start, read again at the signal) — ITS OWN stop
     // THE SCENE STANDS: the process heard its first SIGTERM (the drain's, or the wrapper's own stop's) and the stopping record says whose
     const stood = await fact(() => heard().length >= 1 && stoppingBy() === (drain ? 'drain' : 'signal'), `r13200 (${tag}): the wrapper's stopping record (${drain ? 'its drain' : 'its own stop'}) and the process told`);
-    E.stop(j);
+    (await E.pressReady(j), E.stop(j));
     // its bound missed (the writer holds it): the engine's own record says «not landed» — its signal to the wrapper alone left at that answer
     await fact(() => { const si = lastRun(j)._stopIntent; return !!si && si.landed === false; }, `r13200 (${tag}): the intent's bound answered «not landed»`);
     if (drain) await fact(() => /\[job-wrapper\] stop: SIG[A-Z]+ — /.test(logOf()), `r13200 (${tag}): the wrapper's own stop line (the bare signal heard)`);

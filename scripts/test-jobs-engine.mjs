@@ -898,6 +898,7 @@ setInterval(() => { }, 1000);
     XS.shutdown();
     S.wrapper(WRAP);
     const YS = S.boot(), ys = YS.jobs.get(js.id);
+    if (ys) await until(() => ['up', 'starting'].includes(ys.state) && lastRun(ys).trigger === 'boot', 15000);   // row B-1ec1 slice A (主开发 r14247): a start whose last run's records are not answered is PENDING — the replay awaits them (the deferred road), then starts
     ok(gateOf(ys) && gateOf(['up', 'starting'].includes(ys.state)) && lastRun(ys).trigger === 'boot', 'update-window: the restarted server starts the service again (the boot replay)', JSON.stringify(ys && { state: ys.state, trigger: lastRun(ys).trigger }));
     S.end();
 

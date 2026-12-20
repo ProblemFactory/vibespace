@@ -99,6 +99,15 @@ const unreadDuring = (file, fn, { stat = false, noNote = false } = {}) => {
   if (noNote) fs.writeFileSync = function (f, ...a) { if (/corrupt-unread/.test(String(f))) throw Object.assign(new Error('EROFS: read-only file system'), { code: 'EROFS' }); return wf.call(this, f, ...a); };
   try { return fn(); } finally { fs.readFileSync = rf; fs.existsSync = ex; fs.writeFileSync = wf; }
 };
+// row B-1ec1 slice A (主开发 r14283): the same window around an ASYNC act — closed only when the act has ended (the first pass's archive
+// is read inside a pass that awaits its records)
+const unreadDuringAsync = async (file, fn, { stat = false, noNote = false } = {}) => {
+  const rf = fs.readFileSync, ex = fs.existsSync, wf = fs.writeFileSync;
+  fs.readFileSync = function (f, ...a) { if (String(f) === file) throw Object.assign(new Error('EIO: i/o error, read'), { code: 'EIO' }); return rf.call(this, f, ...a); };
+  if (!stat) fs.existsSync = function (f, ...a) { if (String(f) === file) return false; return ex.call(this, f, ...a); };
+  if (noNote) fs.writeFileSync = function (f, ...a) { if (/corrupt-unread/.test(String(f))) throw Object.assign(new Error('EROFS: read-only file system'), { code: 'EROFS' }); return wf.call(this, f, ...a); };
+  try { return await fn(); } finally { fs.readFileSync = rf; fs.existsSync = ex; fs.writeFileSync = wf; }
+};
 /** every fs call THIS thread makes on a path under `dir` while fn runs: [name, basename] */
 const callsDuring = (dir, fn) => {
   const calls = [], names = ['readFileSync', 'existsSync', 'readdirSync', 'writeFileSync', 'renameSync', 'copyFileSync', 'statSync', 'lstatSync', 'openSync'], orig = {};
@@ -640,17 +649,18 @@ try {
       J2.shutdown();
     }
     // N2 THE ARCHIVE ROAD AT BOOT: the boot's own archive sweep would write over the unread archive INSIDE init (the release did;
-    // B-f276 refuses it) — the FIRST boot pass holds
+    // B-f276 refuses it) — the FIRST boot pass holds. Row B-1ec1 slice A (主开发 r14283): the boot reads no archive for housekeeping —
+    // its archive is the FIRST PASS's: the unread window spans that pass and the clean-up's boot pass (driven here, its timer far)
     {
       const n2 = mkDir('n2'); const AF = path.join(n2, 'jobs-archive.json'), arT = Date.now() - 20 * DAY, dT = Date.now() - 3 * DAY;
       fs.writeFileSync(AF, JSON.stringify([{ id: 'jb-a7c0ffb2', kind: 'task', name: 'old', state: 'done', owner, access: acc, runs: [{ startedAt: arT, endedAt: arT + 1, exit: 0 }], archivedAt: Date.now() - 10 * DAY, archivedWhy: 'done' }]));
       fs.writeFileSync(path.join(n2, 'jobs.json'), JSON.stringify([{ id: 'jb-d0e00b02', kind: 'task', name: 'done-q', state: 'done', owner, access: acc, createdAt: dT, runs: [{ startedAt: dT, endedAt: dT + 1000, exit: 0 }] }]));
       const arOld = seedRun(n2, 'jb-a7c0ffb2', arT, { ageMs: 20 * DAY }), orphan2 = seedRun(n2, 'jb-0e1a0b02', Date.now() - 30 * DAY, { ageMs: 30 * DAY });
       fs.writeFileSync(noteGate, '1');
-      const b2 = unreadDuring(AF, () => boot(n2, { bootDelayMs: 20, workerPath: noteRefuser }, { archivePolicy: () => ({ doneAfterHours: 24, failedAfterDays: 7 }) }), { noNote: true });
+      const b2 = await unreadDuringAsync(AF, async () => { const b = boot(n2, { bootDelayMs: 3600e3, workerPath: noteRefuser }, { archivePolicy: () => ({ doneAfterHours: 24, failedAfterDays: 7 }) }); await b.jm._sweep(); await b.jm.sweepLogs({ why: 'boot' }); return b; }, { noNote: true });
       await until(() => b2.logs.some((l) => /job-logs clean-up HELD/.test(l)), 5000, 10); await settle(b2.jm);
       let onDisk = null; try { onDisk = JSON.parse(fs.readFileSync(AF, 'utf8')); } catch { }
-      ok(gateOf(Array.isArray(onDisk)) && gateOf(onDisk.some((r) => r.id === 'jb-a7c0ffb2')) && !onDisk.some((r) => r.id === 'jb-d0e00b02') && gateOf(b2.jm.jobs.has('jb-d0e00b02')) && gateOf(has(arOld)) && verdictOf(has(orphan2)), 'round 4 §1 (the archive) + B-f276: the boot\'s own archive sweep does NOT write over the unread archive INSIDE init (its record stays in the store; the release wrote over it) — and the FIRST boot pass removes nothing (not the run the unread archive listed, not an unnamed dir)', { onDisk: onDisk && onDisk.map((r) => r.id) });
+      ok(gateOf(Array.isArray(onDisk)) && gateOf(onDisk.some((r) => r.id === 'jb-a7c0ffb2')) && !onDisk.some((r) => r.id === 'jb-d0e00b02') && gateOf(b2.jm.jobs.has('jb-d0e00b02')) && gateOf(has(arOld)) && verdictOf(has(orphan2)), 'round 4 §1 (the archive) + B-f276 (row B-1ec1 slice A: at the first pass): the archive sweep does NOT write over the unread archive INSIDE init (its record stays in the store; the release wrote over it) — and the FIRST boot pass removes nothing (not the run the unread archive listed, not an unnamed dir)', { onDisk: onDisk && onDisk.map((r) => r.id) });
       await gcAt(b2.jm, Date.now());
       ok(gateOf(has(arOld)) && verdictOf(has(orphan2)), '…nor does the hourly gc');
       fs.unlinkSync(noteGate); b2.jm.shutdown();
