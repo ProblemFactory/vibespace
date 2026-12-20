@@ -2,6 +2,17 @@
 
 What changed for you, newest first. Engineers' notes: docs/changelog-engineering.md.
 
+## 2.369.451 — 2026-12-20
+
+### Added
+- Agents' queue-jumping messages can now also stop a running Claude or Codex chat turn or restart its agent, within a shared Task Group; the chat says so.
+- Codex: when a turn is stopped while a command it started is still running, the chat now says the command may keep running in the background.
+
+### Fixed
+- Stopping a job or ending a conversation now also ends child processes that a program started from a worker thread; these were left running before.
+- Claude: group messages handed over to a conversation show after a reload as one card with the group's name, no longer as your own bubble.
+- Codex: after you stop a turn, messages waiting for that conversation are delivered at once, as they already are for Claude.
+
 ## 2.369.450 — 2026-12-20
 
 ### Added
