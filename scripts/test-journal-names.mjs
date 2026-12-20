@@ -114,6 +114,7 @@ const JOURNAL_NAMES_RATCHET = Object.freeze({
     [15, 60],   // 2026-12-18, the pick-6 end state (lane bl-ci, 主开发 r13669 (5) / r13706): record 4370 (lane lg-vault-file, records 4276 + 4279's train form (1)) — ws-create's pin line names no label a person gave: the block after it at its point of the pick, MEASURED at the dry tip f39402f9e by the python twin, rule for rule (its own entry [14, 60] was measured at fab9b46e5, before the address class's one carried hit)
     [8, 59],   // 2026-12-18, lane bl-ci (B-ae8c, 主开发 r13797): boot-restore.js's journal lines say the conversation by its id and the machine by its registry id (five names, the folder and a machine name out), and the walk's socket file names are a code-name call row: the file's row leaves the block, MEASURED at the slice by the python twin, rule for rule (15 / 60 → 8 / 59)
     [6, 59],   // 2026-12-19, lane lg-vault-file (B-ae8c's rest, 主开发 r14112 / r14114, on record 4430's tip): auto-resume says a wall's cap by its scope word (the stop fact's scopedName, a code word of the named list), the hand-over's end line names the lease by its own handle (desktop-handover-engine)
+    [5, 57],   // 2026-12-20, lane lg-vault-file (B-ae8c's rest, the browser keeper's three, 主开发 r14381 / r14436, on record 4477's tip): finishOwed's owed list on the census's kept list (its egress mark a boolean printed as fixed words — read as an address by the file's egress name), the two display members (the fresh daemon's display key, the display session's X display) on the code-name member table — no product byte; the file's row leaves the block
   ]),
   'bl-jobs': Object.freeze([
     [0, 4],   // record 3998: its files' rows as they moved in from lane bl-ci's block
@@ -236,6 +237,19 @@ const CODE_NAME_CALLS = Object.freeze({
   'src/server/browser-keeper.js': Object.freeze({ 'path.basename(String(dir))': Object.freeze({ calls: 1, why: "the lock line's folder: the last part of the profile's OWN folder, a code name the keeper made (主开发 r12113: the product is not bent to please the census)" }) }),
 });
 const codeCallMet = new Map();   // «file call» → how many times the census met it (filled by judgeText)
+/** 主开发 r14121 / r14436 (4), lane lg-vault-file: A CODE NAME BY A NAME-SHAPED MEMBER — the twin of the call table for a MEMBER the
+ *  census reads as «a name-shaped value» (its last part display, name, label …, whatever its receiver): file · the member's own text
+ *  (its receiver chain and its last part, blanks dropped) · how many times it is met · why. A ROW MAY BE ONLY A CODE NAME OF THE
+ *  MACHINE's OWN (a display's number or word, a socket the hub made) — NEVER A NAME A PERSON GAVE. The census learns THAT member in
+ *  THAT file, never a general rule. Counted and pinned as the call table: met exactly as many times as it admits; one more of the
+ *  same text is UNSEEN as before, one fewer is RED (lower the entry). Two rows, no more without a ruling. */
+const CODE_NAME_MEMBERS = Object.freeze({
+  'src/server/browser-keeper.js': Object.freeze({
+    'nrec.display': Object.freeze({ members: 1, why: "the fresh daemon's display as ONE comparable word (src/browser-display.js displayKey: the display's kind, its socket, the platforms it offers, whether its Xvfb is) — a fact of the machine's own display, never a name a person gave" }),
+    'rec.displaySession.display': Object.freeze({ members: 1, why: "the display session's X display (its number, :NN) the attach road's Chrome runs on — the display keeper's own, never a name a person gave" }),
+  }),
+});
+const codeMemberMet = new Map();   // «file member» → how many times the census met it (filled by judgeText)
 /** 主开发 r12938: AN ADDRESS KEPT — file · a part's own text (blanks dropped when matched) · how many lines it admits · why. A line's
  *  address hit goes when every part carrying it is an entry of its file (this table, a kind's part, a code-name call). Counted and
  *  pinned as the call table: met exactly as many times as it admits; a line more of the same text reads as a hit, a line fewer is RED. */
@@ -246,7 +260,10 @@ const ADDRESS_KEPT = Object.freeze({
   }),
   'src/harnesses/codex-models.js': Object.freeze({ host: Object.freeze({ lines: 1, why: "a paired machine's registry id (hostRead's own parameter, the id remote-fs's readText takes), never its address (主开发 r13006: record 4273 carried onto pick 4's tip)" }) }),
   'src/server/apps-engine.js': Object.freeze({ "host || 'local'": Object.freeze({ lines: 2, why: "an app's machine by its registry id (a field called host holding the machine's id), or the word local" }) }),
-  'src/server/browser-keeper.js': Object.freeze({ 'px.url()': Object.freeze({ lines: 1, why: "the egress proxy's own listener on the loopback: the hub's own address, never a site" }) }),
+  'src/server/browser-keeper.js': Object.freeze({
+    'px.url()': Object.freeze({ lines: 1, why: "the egress proxy's own listener on the loopback: the hub's own address, never a site" }),
+    "[(o.xvfb || []).length ? `${o.xvfb.length} display server(s)` : '', o.egress ? 'its egress' : '', o.word ? 'the stopped word' : ''].filter(Boolean).join(', ') || 'nothing'": Object.freeze({ lines: 1, why: "finishOwed's list of what an interrupted stop owed: the owed mark o.egress is a boolean (LIVE_OWED, egress true — no other value is set) printed as the fixed words «its egress», no address; read as one only because the file binds its name egress to the proxy's url (egressUrlFor: rule 1's key extension) — B-ae8c, 主开发 r14436 (3) (a), lane lg-vault-file" }),
+  }),
   'src/server/desktop-app-keeper.js': Object.freeze({ "host || 'this machine'": Object.freeze({ lines: 1, why: "the file's machine by its registry id (a field called host), or the words this machine" }) }),
   'src/server/desktop-handover-engine.js': Object.freeze({ host: Object.freeze({ lines: 1, why: "the machine handed over, by its registry id (a field called host)" }) }),
   'src/server/desktop-stream.js': Object.freeze({ viewerId: Object.freeze({ lines: 1, why: "a viewer's id read out of the request's own path (viewerOf(req.url)), never its address" }) }),
@@ -555,7 +572,7 @@ function judgeText(text, opts = {}) {   // the reader's switch (READ) holds for 
   const before = READ; READ = opts.read || READ_ALL;
   try { return judgeWith(text, opts); } finally { READ = before; }
 }
-function judgeWith(text, { literals = LITERAL, each = true, file = null, codeNames = CODE_NAME_HELPERS, codeCalls = CODE_NAME_CALLS, kept = ADDRESS_KEPT, kinds = KIND_PARTS } = {}) {   // the two options are the r12017 RED controls' readers alone
+function judgeWith(text, { literals = LITERAL, each = true, file = null, codeNames = CODE_NAME_HELPERS, codeCalls = CODE_NAME_CALLS, codeMembers = CODE_NAME_MEMBERS, kept = ADDRESS_KEPT, kinds = KIND_PARTS } = {}) {   // the two options are the r12017 RED controls' readers alone
   const L = String(text).split('\n'), out = { hits: {}, unseen: {}, at: [], blind: [] }, add = (o, k) => { o[k] = (o[k] || 0) + 1; };
   const starts = [0];
   for (const l of L.slice(0, -1)) starts.push(starts[starts.length - 1] + l.length + 1);
@@ -775,6 +792,11 @@ function judgeWith(text, { literals = LITERAL, each = true, file = null, codeNam
         for (const mm of vals.matchAll(NAME_MEMBER)) {
           const recv = mm[1].replace(/\?/g, ''), last = recv.split('.').pop(), tail = vals.slice(mm.index, mm.index + mm[0].length);
           if (/\.name\b/.test(tail) && (NO_PERSON.includes(last) || last === 'constructor')) continue;
+          if (file && codeMembers[file]) {   // r14436 (4): a member the table names for this file, by its own text, is a code name
+            const said = tail.replace(/[\s?]/g, ''), key = Object.keys(codeMembers[file]).find((k) => k.replace(/\s+/g, '') === said);
+            const at = `${file} ${key}`, n = codeMemberMet.get(at) || 0;
+            if (key && n < (codeMembers[file][key].members || 0)) { codeMemberMet.set(at, n + 1); continue; }   // within what it admits
+          }
           shapes.add('unseen: a name-shaped value'); break;
         }
         callRead: for (const src of READ.call ? pieces : [vals]) {   // (e): a part's last word and the next part's bracket are no call
@@ -896,6 +918,9 @@ function tableFindings(census, table, ratchet = JOURNAL_NAMES_RATCHET, lanes = L
   const codeCallEntries = Object.entries(CODE_NAME_CALLS).flatMap(([f, cs]) => Object.keys(cs).map((c) => `${f} ${c}`));
   const codeCallOff = Object.entries(CODE_NAME_CALLS).flatMap(([f, cs]) => Object.entries(cs).filter(([c, e]) => (codeCallMet.get(`${f} ${c}`) || 0) !== e.calls).map(([c, e]) => `${f} ${c}: admits ${e.calls}, met ${codeCallMet.get(`${f} ${c}`) || 0}`));
   ok(codeCallEntries.length > 0 && codeCallOff.length === 0, `THE CODE-NAME CALLS (r12113 / r12114), ${codeCallEntries.length} counted, each met by the census exactly as many times as it admits: ${Object.entries(CODE_NAME_CALLS).map(([f, cs]) => Object.entries(cs).map(([c, e]) => `${f} ${c} (${e.calls}) — ${e.why}`).join('; ')).join('; ')}`, codeCallOff);
+  const codeMemberEntries = Object.entries(CODE_NAME_MEMBERS).flatMap(([f, ms]) => Object.keys(ms).map((m) => `${f} ${m}`));
+  const codeMemberOff = Object.entries(CODE_NAME_MEMBERS).flatMap(([f, ms]) => Object.entries(ms).filter(([m, e]) => (codeMemberMet.get(`${f} ${m}`) || 0) !== e.members).map(([m, e]) => `${f} ${m}: admits ${e.members}, met ${codeMemberMet.get(`${f} ${m}`) || 0}`));
+  ok(codeMemberEntries.length === 2 && codeMemberOff.length === 0, `THE CODE-NAME MEMBERS (r14436 (4)), ${codeMemberEntries.length} counted (two rows, no more without a ruling), each met by the census exactly as many times as it admits: ${Object.entries(CODE_NAME_MEMBERS).map(([f, ms]) => Object.entries(ms).map(([m, e]) => `${f} ${m} (${e.members}) — ${e.why}`).join('; ')).join('; ')}`, codeMemberOff);
   ok(codeNameIdle.length === 0, `THE CODE-NAME HELPERS (r12027 (1)), ${codeNameEntries.length} counted, each met by the census as a helper returning a field: ${Object.entries(CODE_NAME_HELPERS).map(([f, hs]) => Object.entries(hs).map(([h, why]) => `${f} ${h} — ${why}`).join('; ')).join('; ')}`, codeNameIdle);
   // 主开发 r12938: THE ADDRESS CLASS'S TABLES, each entry met exactly as many times as it admits; each kind proved by its code's literals
   const keptOff = Object.entries(ADDRESS_KEPT).flatMap(([f, ps]) => Object.entries(ps).filter(([k, e]) => (addressMet.get(`${f} ${k}`) || 0) !== e.lines).map(([k, e]) => `${f} ${k}: admits ${e.lines}, met ${addressMet.get(`${f} ${k}`) || 0}`));
@@ -1008,6 +1033,17 @@ function tableFindings(census, table, ratchet = JOURNAL_NAMES_RATCHET, lanes = L
     'RED (r12114 (3)): a SECOND call of the same text in that file is UNSEEN, the entry admitting one': U(judgeText(CC2, { file: 'w.js', codeCalls: { 'w.js': { 'path.basename(String(dir))': { calls: 1, why: 'one' } } } }), 'a name-shaped call') === 1,
   };
   const r12113Bad = Object.entries(r12113).filter(([, v]) => !v).map(([k]) => k);
+  // 主开发 r14436 (4): the code-name MEMBER table, planted — its own file clean, and its three controls
+  const CM = `function f(p, nrec) { log.log?.(${W}[x] \${p.id} on the display \${nrec.display}${W}); }\n`, cmT = { 'x.js': { 'nrec.display': { members: 1, why: 'a display of the machine' } } };
+  judgeText(`function f(p) { log.log?.(${W}[x] \${p.id} held${W}); }\n`, { file: 'z.js', codeMembers: { 'z.js': { 'nrec.display': { members: 1, why: 'not here' } } } });
+  const CM2 = `function g(p, nrec) { log.log?.(${W}[x] on \${nrec.display}${W}); log.log?.(${W}[x] again \${nrec.display}${W}); }\n`;
+  const r14436 = {
+    'a member on the code-name member table reads clean in its file': same(judgeText(CM, { file: 'x.js', codeMembers: cmT }), EMPTY),
+    'CONTROL: the same member in a file the table does not name is UNSEEN, a name-shaped value': U(judgeText(CM, { file: 'y.js', codeMembers: cmT }), 'a name-shaped value') === 1,
+    'CONTROL: a SECOND line of the same member in that file is UNSEEN, the entry admitting one': U(judgeText(CM2, { file: 'w.js', codeMembers: { 'w.js': { 'nrec.display': { members: 1, why: 'one' } } } }), 'a name-shaped value') === 1,
+    'CONTROL (RED): an entry whose member the file does not hold meets nothing (the pin reads it idle)': codeMemberMet.get('x.js nrec.display') >= 1 && !codeMemberMet.get('z.js nrec.display'),
+  };
+  const r14436Bad = Object.entries(r14436).filter(([, v]) => !v).map(([k]) => k);
   // 主开发 r12103 (3): THE FALSE READS LEARNED — each planted, each with its RED (the reader with that one read off)
   const off = (k) => ({ read: { ...READ_ALL, [k]: false } });
   const FR = {
@@ -1121,6 +1157,7 @@ function tableFindings(census, table, ratchet = JOURNAL_NAMES_RATCHET, lanes = L
   const r13221Bad = Object.entries(r13221).filter(([, v]) => !v).map(([k]) => k);
   ok(r13221Bad.length === 0, `PLANTED (r13217 / r13221): ${Object.keys(r13221).join('; ')}`, r13221Bad);
   ok(r12113Bad.length === 0, `PLANTED (r12113): ${Object.keys(r12113).join('; ')}`, r12113Bad);
+  ok(r14436Bad.length === 0, `PLANTED (r14436 (4)): ${Object.keys(r14436).join('; ')}`, r14436Bad);
   ok(r12027Bad.length === 0, `PLANTED (r12027): ${Object.keys(r12027).join('; ')}`, r12027Bad);
   ok(r12017Bad.length === 0, `PLANTED (r12017): ${Object.keys(r12017).join('; ')}`, r12017Bad);
   ok(fourBad.length === 0, `PLANTED (r11949 / r11951 / r11960): ${Object.keys(four).join('; ')}`, fourBad);

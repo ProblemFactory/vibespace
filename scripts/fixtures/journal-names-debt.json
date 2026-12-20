@@ -31,10 +31,6 @@
     "unseen: a name-shaped call": 1,
     "unseen: a variable not followed": 1
    },
-   "src/server/browser-keeper.js": {
-    "an address": 1,
-    "unseen: a name-shaped value": 2
-   },
    "src/server/cluster-presets.js": {
     "unseen: a variable not followed": 2
    },
