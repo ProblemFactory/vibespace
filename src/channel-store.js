@@ -4304,7 +4304,16 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
     peopleCache.set(adapterId, { self: null, people: {} });
     const file = peopleFile(adapterId);
     try { W().forget(file); } catch { }
-    return fs.promises.rm(file, { force: true }).then(() => 'removed', (e) => { warn(`[channels] ${adapterId}: an earlier people memo could not be removed (${(e && e.code) || 'error'}) — it is read as empty in this life`); return 'left'; });
+    // round 348 (1): the file goes by THE WRITER's OWN DOOR (removeAfter — one order with the writes it holds), never a bare removal
+    // beside it; (2): LEFT (refused, no writer thread, an error) ⇒ the memo the cache holds now — empty, or what the id's new account
+    // learned since — is OWED through the writer over the file, so the next hub life never reads the earlier memo under this id
+    const owedOver = () => { owe(file, { name: 'channels-people.write', produce: () => (peopleCache.has(adapterId) ? JSON.stringify(peopleCache.get(adapterId), RUNTIME_KEYS, 1) : null), mode: 0o600, makeDir: true }); };
+    let asked; try { asked = Promise.resolve(W().removeAfter(file)); } catch (e) { asked = Promise.resolve({ removed: false, why: (e && e.message) || 'error' }); }
+    return asked.then((res) => {
+      if (res && (res.removed === true || res.why === 'absent')) return 'removed';
+      warn(`[channels] ${adapterId}: an earlier people memo was not removed (${String((res && res.why) || 'error').slice(0, 80)}) — an empty memo is written over it`);
+      owedOver(); return 'left';
+    }, () => { owedOver(); return 'left'; });
   }
   /** lane search-card-open (.233): THE ACCOUNT'S VENDOR-SEARCH MEMO (`<account>/search-memo.json`, beside people.json) —
    *  what the vendor's own search answered (SR.memoToDisk's shape, bounded there: 64 entries / 2 MiB), so a restart

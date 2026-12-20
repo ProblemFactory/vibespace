@@ -136,6 +136,17 @@ const T0 = 1_700_000_000_000;
 let clock = T0;
 const now = () => clock;
 const quiet = { log() {}, warn() {}, error() {} };
+// B-c756 round 348 (5): THE NEXT HUB LIFE's READ of one account's people memo — a store made over a fresh folder holding only that file
+// (the live engine's own folder never shared); a wait on the condition, bounded
+const { createChannelStore } = require(path.join(REPO, 'src/channel-store.js'));
+const untilC = async (fn, ms = 6000) => { const t0 = Date.now(); while (Date.now() - t0 < ms) { if (fn()) return true; await new Promise((r) => setTimeout(r, 20)); } return !!fn(); };
+const textOrNull = (f) => { try { return fs.readFileSync(f, 'utf8'); } catch { return null; } };
+const nextLifePeople = (file, tag, id) => {
+  const d = path.join(ROOT, `c756-next-${tag}`), own = path.join(d, 'channels', id); fs.mkdirSync(own, { recursive: true });
+  const t = textOrNull(file); if (t !== null) fs.writeFileSync(path.join(own, 'people.json'), t);
+  const s = createChannelStore({ dir: path.join(d, 'channels'), log: quiet }); const m = s.peopleRead(id); try { s.close(); } catch { }
+  return { file: t !== null, self: m.self, people: Object.keys(m.people || {}) };
+};
 /* r107 (the cut tree's hosted run 44719731500: red on both tries, a different leg each — two timers raced, a fixed sleep stood in for
    completion): A WAIT IS FOR WHAT HAPPENED. `until(pred, ms, what)` polls with its own bound and, at the bound, SAYS what never came
    (the leg then judges and is red by name). THE DONE HOOK, SEEN: the loopback reports a flow's end through `onDone` (the adapter's —
@@ -949,7 +960,7 @@ console.log('⑫ verify r5: refresh races + the identity door');
     const OAUTH = require(path.join(REPO, 'src/oauth-loopback.js'));
     const LENV = { VIBESPACE_INTEGRATIONS: JSON.stringify([{ id: 'lark', key: 'tA', label: 'Tenant app A', values: { appId: 'cli_appa', appSecret: 'fs-a' } }]) };
     const larkV = () => { const st = { n: 0, access: new Map() }; const who = (code) => (/-x\b/.test(code) ? 'x' : 'a'); const fetchFn = async (url, init = {}) => { const u = new URL(String(url)); let body = null; try { body = init.body ? JSON.parse(String(init.body)) : null; } catch {} const at = String((init.headers || {}).Authorization || '').replace(/^Bearer /, ''); if (u.pathname === '/open-apis/authen/v2/oauth/token') { const w = body.grant_type === 'authorization_code' ? who(body.code) : (st.access.get(body.refresh_token) || 'a'); const atk = `u-${w}-${++st.n}`; const rt = `ur-${w}-${st.n}`; st.access.set(atk, w); st.access.set(rt, w); return jsonRes({ code: 0, access_token: atk, expires_in: 7200, refresh_token: rt, refresh_token_expires_in: 2592000, scope: 'im:message' }); } const w = st.access.get(at); if (!w) return jsonRes({ code: 99991668, msg: 'Invalid access token' }, 401); if (u.pathname === '/open-apis/authen/v1/user_info') return jsonRes({ code: 0, data: { open_id: `ou_appa_${w}`, union_id: `on_${w}`, user_id: `uid_${w}`, name: w === 'a' ? 'Member A' : 'Stranger X' } }); if (u.pathname === '/open-apis/im/v1/chats') return jsonRes({ code: 0, data: { items: [], has_more: false } }); return jsonRes({ code: 404, msg: 'unrouted' }, 404); }; return { st, fetchFn }; };
-    const bootL = async (dir, v) => { fs.mkdirSync(dir, { recursive: true }); const ints = STORE.create({ dataDir: path.join(dir, 'int'), env: LENV, now, broadcast: () => {}, log: quiet }); const port = await freePort(); const oauth = OAUTH.createOAuthLoopback({ now, log: quiet, fixedCallbackUrl: `http://127.0.0.1:${port}/lark/cb` }); const e = ENG.create({ dataDir: dir, env: {}, now, broadcast: () => {}, integrations: ints, fetch: v.fetchFn, log: quiet, oauth, ...FAST_PACE }); return { e, stop: () => { oauth.stopAll(); e.stop(); } }; };
+    const bootL = async (dir, v, E = ENG) => { fs.mkdirSync(dir, { recursive: true }); const ints = STORE.create({ dataDir: path.join(dir, 'int'), env: LENV, now, broadcast: () => {}, log: quiet }); const port = await freePort(); const oauth = OAUTH.createOAuthLoopback({ now, log: quiet, fixedCallbackUrl: `http://127.0.0.1:${port}/lark/cb` }); const e = E.create({ dataDir: dir, env: {}, now, broadcast: () => {}, integrations: ints, fetch: v.fetchFn, log: quiet, oauth, ...FAST_PACE }); return { e, stop: () => { oauth.stopAll(); e.stop(); } }; };
     // (主开发 r265: red then green on the hosted run 44755316257) given the engine, the PASS the landing kicked is waited for too, as land()
     // does: a pass still in flight when its engine stops writes the record AFTER close (the store writes a change after close at once)
     const landL = async (flow, code, eng = null) => { const before = eng ? passMarks(eng) : null; const cu = new URL(flow.consentUrl); const u = new URL(flow.redirectUri); u.searchParams.set('state', cu.searchParams.get('state')); u.searchParams.set('code', code); const r = await get(u.toString()); const h = await until(() => HOOKS.get(flow.flowId), 5000, `the done hook of the Lark ${flow.flowId} landing`); if (eng && h && h.ok) await until(() => passMoved(eng, before, h.id), 5000, `the pass the Lark ${flow.flowId} landing kicked (${h.id})`); return r; };
@@ -974,6 +985,26 @@ console.log('⑫ verify r5: refresh races + the identity door');
     const rec2 = lrow();
     ok(rec2.auth.tokenEnc !== tok0 && rec2.lastAuthError === null && rec2.identity.unionId === 'on_a' && rec2.identity.userId === 'uid_a', '(h) the holder re-authorizes: accepted, the stamp completed with union_id / user_id');
     b1.stop();
+    // B-c756 round 348 (5): THE DROP AT THE REMOVAL of a kind that KEEPS its folder and never takes its archive back (Lark): the people
+    // memo goes with the removal — its file gone once the drop settles, and the next hub life reads nobody under that id
+    const larkDrop = async (E, tag) => {
+      const d2 = path.join(ROOT, tag), v2 = larkV(), b = await bootL(d2, v2, E);
+      const r2 = await b.e.connect('lark', { credentialKey: 'cluster:tA' }); await landL(r2.flow, 'c-a', b.e);
+      const pf = path.join(d2, 'channels', 'lark', 'people.json');
+      b.e.store.peopleWrite('lark', { self: 'u-lark-self', people: { 'u-lark-friend': { name: 'A person the Lark account knew', at: 1 } } });
+      const landed = await untilC(() => textOrNull(pf) !== null);
+      await b.e.remove('lark');
+      const settled = await untilC(() => textOrNull(pf) === null, 3000);
+      b.stop();
+      return { landed, settled, fileAbsent: textOrNull(pf) === null, next: nextLifePeople(pf, tag, 'lark') };
+    };
+    const ld = await larkDrop(ENG, 'c756-lark-removal');
+    ok(ld.landed && ld.settled && ld.fileAbsent && ld.next.self === null && ld.next.people.length === 0,
+      'B-c756 (round 348 (5)): a Lark account removed — a kind that keeps its folder and never takes its archive back — takes its people memo with it: the file gone, the next hub life reads nobody under its id', ld);
+    const NORMDROP = patchedEngine([['      if (!purgesOnRemove(rec) && !back && typeof store.peopleDrop === \'function\') store.peopleDrop(rec.id).catch(() => { }); }', '      }']]);
+    const ldr = await larkDrop(NORMDROP, 'c756-lark-removal-red');
+    ok(ldr.landed && !ldr.fileAbsent && ldr.next.file === true && (ldr.next.self !== null || ldr.next.people.length > 0),
+      'RED B-c756 (the removal\'s drop cut, in a copy): the removed Lark account\'s people memo stays on disk and the next hub life reads it under the id', { fileAbsent: ldr.fileAbsent, next: ldr.next });
   }
   // (i) THE DOOR'S COMPARE-AND-SWAP IS LOAD-BEARING: an adapter copy with a 150 ms await between its re-read and its persist (the shape one edit reopens — r5 relied on there being none) still cannot revert a re-authorize on the real engine; an engine copy without the CAS does
   {
@@ -1358,7 +1389,7 @@ console.log('⑳ B-5ab4 (主开发 r13975): THE SAME MAILBOX ADDED BACK TAKES IT
     await e.store.adapters.update(() => { recOf(e, id).archive = { next: 1, bytes: 1 }; });
     return LT;
   };
-  const scene = async ({ e, woke }) => {
+  const scene = async ({ e, woke, dir }) => {
     const holder = await linkAs(e, 'c-a');   // another mailbox (member.a) holds the bare id, so the earlier link of member.d's is «gmail:<hex>»
     const first = await linkAs(e, 'c-d');
     const LT = await archiveFor(e, first);
@@ -1425,12 +1456,16 @@ console.log('⑳ B-5ab4 (主开发 r13975): THE SAME MAILBOX ADDED BACK TAKES IT
     // K1 (b) THE BARE ID REUSED BY ANOTHER MAILBOX: member.a's account removed, a tier row an older removal left on «gmail», member.b links
     // B-c756: member.a's people memo stands at its removal (a Gmail removal with no archive there keeps its folder)
     e.store.peopleWrite(holder, { self: 'u-a-self', people: { 'u-a-friend': { name: 'A person member.a knows', at: 1 } } });
+    const holderFile = path.join(dir, 'channels', holder, 'people.json');
+    const holderLanded = await untilC(() => (textOrNull(holderFile) || '').includes('u-a-self'));   // round 348 (5): ON DISK before the removal (the next life's half)
     await e.remove(holder);
     const staleBare = !!((await plantTier(e, holder)) || {}).ok && apiRowsOf(e, holder) === 1;
     const bId = await linkAs(e, 'c-b');
     const bMemo = e.store.peopleRead(bId);   // B-c756: what the agent of member.b's mailbox is shown as its people
     const peopleOf = (m) => ({ self: m.self, people: Object.keys(m.people || {}) });
-    const people = { again: peopleOf(againMemo), bare: peopleOf(bMemo) };
+    // round 348 (5): once the drop settles the earlier file is gone (or holds no earlier person), and the NEXT hub life reads nobody there
+    const settled = await untilC(() => !(textOrNull(holderFile) || '').includes('u-a-self'), 3000);
+    const people = { again: peopleOf(againMemo), bare: peopleOf(bMemo), holderLanded, settled, fileAbsent: textOrNull(holderFile) === null, next: nextLifePeople(holderFile, `scene-${path.basename(dir)}`, bId) };
     return { people, holder, first, again, LT, keptBack, takenFrom: r && r.archive ? r.archive.takenFrom : null, served: !!(v && v.verdict === null), line: !!(row.walk && row.walk.takenBack), hadGrant, grantNow,
       tierSet, tierAfterRemoval, stale, tierNow, read: { watched: !!(ga && ga.ok && gw && gw.ok), u0, u1, u2, w0, w1, w2 }, journal,
       other: { id: otherId, archive: !!(o && o.archive), line: !!(((e.digest().adapters || []).find((a) => a.id === otherId) || {}).walk || {}).takenBack },
@@ -1443,7 +1478,7 @@ console.log('⑳ B-5ab4 (主开发 r13975): THE SAME MAILBOX ADDED BACK TAKES IT
     const deliver = { async deliverToConversation(cid, text, o) { handed.push({ cid, o }); return { ok: true, lane: 'message' }; }, stashFor(cid, en) { handed.push({ cid, stash: true }); return { stored: true }; } };
     const ut = new UTM({ dataDir: d, expirySweepMs: 0 }); todos.push(ut);
     const x = E.create({ dataDir: d, env: {}, now, serverSetting: (k) => (/^channels\.(lark|gmail)RelayUrl$/.test(k) ? '' : undefined), broadcast: () => {}, integrations, fetch: v.fetchFn, log: capLog, deliver, userTodos: ut, liveSessions: () => [{ cid: WORKER.id, name: WORKER.name, groups: [] }], ...FAST_PACE });
-    engines.push(x); return { e: x, woke: () => handed.length };
+    engines.push(x); return { e: x, woke: () => handed.length, dir: d };
   };
   const a = await scene(mkEng(ENG, 'b5ab4-takeback'));
   ok(a.first !== 'gmail' && a.again === a.first && a.takenFrom === a.LT && a.served && a.line,
@@ -1473,11 +1508,13 @@ console.log('⑳ B-5ab4 (主开发 r13975): THE SAME MAILBOX ADDED BACK TAKES IT
     `B-c756: ANOTHER mailbox (member.b) linked on the bare id «${a.holder}» a removed mailbox (member.a) held is shown NONE of its people — neither its own id nor a person it knew`, a.people);
   ok(a.people.again.self === 'u-d-self' && a.people.again.people.includes('u-d-friend'),
     'B-c756 POSITIVE CONTROL: the SAME mailbox taken back keeps its people memo — its own id and the people it knew', a.people);
+  ok(a.people.holderLanded && a.people.settled && a.people.fileAbsent && a.people.next.self === null && a.people.next.people.length === 0,
+    'B-c756 (round 348 (5)) THE NEXT HUB LIFE: member.a\'s memo was on disk before its removal; once the drop settles its file is gone (by the writer\'s own door) and a second store over that folder reads nobody', { holderLanded: a.people.holderLanded, settled: a.people.settled, fileAbsent: a.people.fileAbsent, next: a.people.next });
   // RED B-c756 (by construction): the tip WITHOUT the drop at a link (both roads, placed changes in a copy) — the reused id shows member.a's people
   const NODROP = patchedEngine([['    freshPeople(rec);   // B-c756: …and no people memo an earlier account left (dropped BEFORE the live adapter below reads it)', '   '], ['    freshPeople(rec);   // B-c756: …and no people memo an earlier account left — unless this is the same mailbox\'s take-back (kept)', '   ']]);
   const ad = await scene(mkEng(NODROP, 'c756-nodrop'));
-  ok(ad.bare.id === ad.holder && ad.people.bare.self === 'u-a-self' && ad.people.bare.people.includes('u-a-friend'),
-    'RED B-c756 (the tip without the drop at a link, in a copy): the reused bare id shows member.a\'s own id and the people member.a knew to member.b\'s mailbox', ad.people);
+  ok(ad.bare.id === ad.holder && ad.people.bare.self === 'u-a-self' && ad.people.bare.people.includes('u-a-friend') && ad.people.next.self === 'u-a-self',
+    'RED B-c756 (the tip without the drop at a link, in a copy): the reused bare id shows member.a\'s own id and the people member.a knew to member.b\'s mailbox — in this life and in the next (the file kept)', ad.people);
 
   // K7 HELD OTHERS, end to end: two earlier archives of the same mailbox — the fuller is taken back, the other stays held and the card says so
   const heldScene = async ({ e }) => {

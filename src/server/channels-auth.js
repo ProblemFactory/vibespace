@@ -1458,6 +1458,7 @@ function create(engineCtx) {
     }
     const recs = adapterRecords();
     const dup = newRecord(mod, { id: mintAdapterId(mod.kind, recs), credentialKey: null });
+    freshPeople(dup);   // B-c756 round 348 (4): the third mint road (the bare id allowed) — no people memo an earlier account left
     dup.label = cleanLabel(name) || `${src.label || src.id} (copy)`;
     for (const f of DUPLICATE_FIELDS) {
       switch (f.key) {
