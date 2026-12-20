@@ -495,13 +495,18 @@ console.log('§10b THE SEED CARRIES THE MERGE MAPS (主开发 r9555 / r9612): th
   const resident = (sd) => { const mm = createMessageManager('claude', PREFIX, { threadId: SID }); mm.recordsFromStart = false; PASS.applySeed(mm, sd); mm.convertHistory(M.L.slice(sd.line).map((l) => JSON.parse(l)).filter((r) => !isSubagentMessage(r))); return mm.messages.filter((m) => !HUB_ONLY.test(m.id)); };
   let stamps = 0; const bad = [], red = [], redBy = {};
   const kindOf = (m) => (m && m.noticeKind) || (isHook(m) ? 'hook' : (m && m.role) || '?');
+  // r13178 (the fast tier's time): the seeded resident at each stamp is ONE pure function of its inputs (PASS.seedAt over the same pass,
+  // the same stand-in) — converted once here and read again by both seams below (the green's and the red copy's: each still asks its
+  // own module's rangeAt for the page above); compare and view only read it
+  const seededAt = new Map();
   for (const L of runStarts(M.L).filter((k) => k > 0)) {
     const seed = PASS.seedAt(P, (k) => En[k] || null, L, n); stamps++;
-    const d = compare(wholeIn(M.W, L, n), resident(seed));
-    const { merge, ...today } = seed, d0 = compare(wholeIn(M.W, L, n), resident(today));   // RED: today's seed (no merge maps)
+    const rs = resident(seed); seededAt.set(L, rs);
+    const d = compare(wholeIn(M.W, L, n), rs);
+    const { merge, ...today } = seed, rt = resident(today), d0 = compare(wholeIn(M.W, L, n), rt);   // RED: today's seed (no merge maps)
     if (d.length) bad.push({ L, d: d.slice(0, 2) });
     if (d0.some((x) => x.kind === 'extra')) red.push(L);
-    if (d0.length) { const r0 = new Map(resident(today).map((m) => [m.id, m])); for (const x of d0) if (x.kind === 'extra') { const k = kindOf(r0.get(x.id)); redBy[k] = (redBy[k] || 0) + 1; } }
+    if (d0.length) { const r0 = new Map(rt.map((m) => [m.id, m])); for (const x of d0) if (x.kind === 'extra') { const k = kindOf(r0.get(x.id)); redBy[k] = (redBy[k] || 0) + 1; } }
   }
   ok(bad.length === 0 && stamps >= 40 && red.length >= stamps / 2 && ['code-change-published', 'unknown-fields', 'hook', 'safety-stop'].every((k) => redBy[k] > 0),
     `a resident from each of ${stamps} seeded stamps of M equals the whole from that line on — RED (today's seed, no merge maps): ${red.length} stamps draw a second card at the seam, by kind ${J(redBy)}`, bad.slice(0, 2));
@@ -512,7 +517,7 @@ console.log('§10b THE SEED CARRIES THE MERGE MAPS (主开发 r9555 / r9612): th
     const out = { stamps: 0, bad: 0, by: {} };
     for (const L of runStarts(M.L).filter((k) => k > 0)) {
       out.stamps++;
-      const above = HPm.rangeAt(P, (k) => En[k] || null, 0, L, { ceil: L, seededBelow: true }).messages, below = resident(PASS.seedAt(P, (k) => En[k] || null, L, n));
+      const above = HPm.rangeAt(P, (k) => En[k] || null, 0, L, { ceil: L, seededBelow: true }).messages, below = seededAt.get(L) || resident(PASS.seedAt(P, (k) => En[k] || null, L, n));
       const union = [...above, ...below], d = compare(wholeIn(M.W, 0, n), union);
       if (!d.length) continue;
       out.bad++; const byId = new Map([...M.W.cards, ...union].map((m) => [m.id, m]));
@@ -1564,7 +1569,9 @@ console.log('§26 THE WALK AND THE SEED AT THE ATTACH (主开发 r9600, (c) line
       if (pg) await tick();
       const WK = T._walksForTest, out = { walking: WK.WALKING.size, passAsks: calls.filter((x) => x.kind === 'pass').length, rangeAsks: calls.filter((x) => x.kind === 'range').length, joined: WK.WALK_COUNT.joined, ft, seamPrefix: seam.prefix };
       for (const c of calls) c.res({ at: 1, lines: 1, done: true });
-      if (pg) { await pg.catch(() => null); }
+      // r13178 (the fast tier's time): the page's later asks are answered AS THEY COME until it settles (it waited out its 1000 ms bound
+      // for an answer handed only after it) — the drive's facts above are read before any answer
+      if (pg) { let settled = false; pg.then(() => { settled = true; }, () => { settled = true; }); for (let i = 0; i < 400 && !settled; i++) { for (const c of calls) c.res({ at: 1, lines: 1, done: true }); await tick(); } await pg.catch(() => null); }
       await tick(); for (const c of calls) c.res({ at: 1, lines: 1, done: true });
       return out;
     };
@@ -1986,11 +1993,22 @@ console.log('§28 THE KEPT SEED\'s CURE ROUND (主开发 r10299): the check is o
       return { landed, onDisk: names.every((n) => fs.existsSync(path.join(K.dir(), n))), reached: refs.filter((r) => r.deref() !== undefined).length, of: refs.length };
     };
     const REACH_RED = srcCopy('src/kept-seed.js', [['      writeState(meta, Buffer.from(it.ab));   // a view of the transferred buffer: nothing copied here\n', '      writeState({ ...meta, item: it }, Buffer.from(it.ab));\n', '§28 (4) the landing\'s callback names the item (the tip)']]);
-    const h4 = await reachScene(KSq, 'n'), h4r = await reachScene(REACH_RED, 'r');
+    // r13178 (the fast tier's time): the two scenes SIDE BY SIDE — each its own folder, its own real writer and its own module, each
+    // reading only its own weak references; the writer's debounce is waited out once for both, never bypassed
+    const [h4, h4r] = await Promise.all([reachScene(KSq, 'n'), reachScene(REACH_RED, 'r')]);
     ok(h4.landed && h4.onDisk && h4.of === 3 && h4.reached === 0 && h4r.landed && h4r.reached === 3,
       `(4) ON DISK, NOT IN MEMORY, BY REACH: three states landed through a real store writer — two of 1 MiB (the copy road), one of ${Math.round((SWR.PIECE_BYTES + (1 << 20)) / 1048576)} MiB (the pieces road, above its ${Math.round(SWR.PIECE_BYTES / 1048576)} MiB) (on disk: ${h4.onDisk}); after a forced collection ${h4.reached} of ${h4.of} buffers can still be reached — RED (the tip's landing callback naming the item): ${h4r.reached} of ${h4r.of} still reached`, { h4, h4r });
     KSq._setWriterForTest(SWQ);
 
+    // r13178 (the fast tier's time) THE FOLDER SETTLES: every readdir and unlink of fs.promises the kept seed's sweeps start is counted
+    // while it flies — landScene's «flying» below, widened to the folder's listing. A sweep off the load ends when its listing and its
+    // unlinks have answered: the scenes from (5) to (6) wait on THAT FACT, never on a clock (a red that starts none settles at once, its
+    // file still there — it waited out 2 s for a removal that could never come). A scene's own stand-in unlink (one held for ever, one
+    // refused) replaces this one while it stands and restores it after; one never answered is never counted
+    const FSPQ = fs.promises, readdirQ = FSPQ.readdir, unlinkQ = FSPQ.unlink; let flyingQ = 0;
+    const countedQ = (fn) => function (...x) { flyingQ++; const p = fn.apply(this, x); p.then(() => { flyingQ--; }, () => { flyingQ--; }); return p; };
+    FSPQ.readdir = countedQ(readdirQ); FSPQ.unlink = countedQ(unlinkQ);
+    const settledQ = async () => { for (let i = 0; i < 1000; i++) { await new Promise((r) => setImmediate(r)); await new Promise((r) => setImmediate(r)); if (flyingQ === 0) return true; await new Promise((r) => setTimeout(r, 2)); } return false; };
     // ── (5) WITH THE SWITCH OFF NOTHING OF IT RUNS; WITH IT ON NOTHING OF IT IS SYNCHRONOUS ON THE LOOP; A PERSON's ANSWER NEVER STANDS
     // BEHIND THE CLEANUP OF THIS CACHE (r10553): the drops are started by their door and waited for by nothing. NEVER SERVED AFTER: the
     // unlink held for ever, the archived conversation's state still on disk — the read never serves it, archived nor back in reach
@@ -2028,7 +2046,7 @@ console.log('§28 THE KEPT SEED\'s CURE ROUND (主开发 r10299): the check is o
       const left = fs.existsSync(path.join(d, a.name));
       K._setDirForTest(d); K._setWriterForTest(SWQ); K.reachBy(() => false);   // a new life, the same folder
       await K.load();
-      for (let i = 0; i < 100 && fs.existsSync(path.join(d, a.name)); i++) await new Promise((r) => setTimeout(r, 20));   // the sweep is off the loop: waited on the file
+      await settledQ();   // the sweep is off the loop: waited on its listing and its unlinks (r13178: the fact, never a clock)
       return { left, gone: !fs.existsSync(path.join(d, a.name)) };
     };
     const NOSWEEP = srcCopy('src/kept-seed.js', [['  if (!known) return;   // the index unread: its keep list unknown — every file stays\n', '  return;\n', '§28 (5) the sweep removes nothing']]);
@@ -2072,7 +2090,7 @@ console.log('§28 THE KEPT SEED\'s CURE ROUND (主开发 r10299): the check is o
       for (const f of [dead, deadW, mine]) fs.writeFileSync(f, 'a temp');
       fs.writeFileSync(path.join(d, 'index.json'), '{ not an index');   // unread: its keep list unknown
       await K.load();
-      for (let i = 0; i < 100 && (fs.existsSync(dead) || fs.existsSync(deadW) || fs.existsSync(mine)); i++) await new Promise((r) => setTimeout(r, 20));   // a red's sweep is off the load: waited on the files
+      await settledQ();   // a red's sweep is off the load: waited on its listing and its unlinks (r13178: the fact, never a clock)
       return { dead: fs.existsSync(dead), deadW: fs.existsSync(deadW), mine: fs.existsSync(mine) };
     };
     const TEMP_RED = srcCopy('src/kept-seed.js', [['return sweepTemps().then(() => { swept = true; sweep(known); return index; });', 'swept = true; sweep(known); return index;', '§28 (6b) the sweep of temps cut']]);
@@ -2088,7 +2106,7 @@ console.log('§28 THE KEPT SEED\'s CURE ROUND (主开发 r10299): the check is o
       fs.writeFileSync(dead, 'a write of an earlier life, under this number');
       K._setWriterForTest({ dirty: (file, o) => { if (file === path.join(d, a.name)) seen.push(fs.existsSync(dead)); SWQ.dirty(file, o); }, forget: () => { }, byRef: SWQ.byRef });
       K.keep([a]); await flushQ(); await K.load(); await flushQ();
-      for (let i = 0; i < 100 && fs.existsSync(dead); i++) await new Promise((r) => setTimeout(r, 20));
+      await settledQ();   // r13178: the red's sweep answers after its load — waited on its listing and its unlinks, never a clock
       return { handed: seen.length, deadAtHand: seen[0], dead: fs.existsSync(dead), served: !!K.lookup(a.name) };
     };
     const ORDER_RED = srcCopy('src/kept-seed.js', [['return sweepTemps().then(() => { swept = true; sweep(known); return index; });', 'sweepTemps(); swept = true; sweep(known); return index;', '§28 (6b\') the load answering before its sweep settles']]);
@@ -2123,7 +2141,7 @@ console.log('§28 THE KEPT SEED\'s CURE ROUND (主开发 r10299): the check is o
       const before = [!!K.lookup(a.name), !!K.lookup(b.name)];
       K._setDirForTest(d); K._setWriterForTest(SWQ); K.reachBy(() => false); K._setLifeForTest(`L2-${tag}`);   // a new life, the same folder
       await K.load();
-      for (let i = 0; i < 100 && fs.existsSync(path.join(d, a.name)); i++) await new Promise((r) => setTimeout(r, 20));
+      await settledQ();   // r13178: the sweep's unlink is off the load — waited on it, never a clock
       const o = { before, a: !!K.lookup(a.name), b: !!K.lookup(b.name), aFile: fs.existsSync(path.join(d, a.name)), bFile: fs.existsSync(path.join(d, b.name)) };
       K._setLifeForTest(null);
       return o;
@@ -2205,6 +2223,7 @@ console.log('§28 THE KEPT SEED\'s CURE ROUND (主开发 r10299): the check is o
     };
     const SAVED_RED = srcCopy('src/kept-seed.js', [['function savedOver(file) {\n  if (!active', 'function savedOver(file) {\n  return null; if (!active', '§28 (6f) the editor\'s drop cut']]);
     const sd6 = await savedScene(KSq, 'n'), sd6r = await savedScene(SAVED_RED, 'r');
+    FSPQ.readdir = readdirQ; FSPQ.unlink = unlinkQ;   // r13178: the counted listing and unlink end with the scenes that wait on them
     const FR6 = read('src/routes/files.js');
     const door6 = FR6.includes("    const p = remotePath(req.body.path), machine = String(R.host);   // the machine by its id: no hosts lookup on this road (the page words it without the name)\n    keptSaved(p);\n")
       && FR6.includes("    const p = safePath(req.body.path);\n    keptSaved(p);\n    await FW.orderedWrite(`\\n${p}`, () => sfs(req).call('writeFile', { path: p, content }));\n")
