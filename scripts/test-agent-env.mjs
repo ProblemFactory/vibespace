@@ -213,7 +213,8 @@ const { SSH_ENV_KEEP, EGRESS_ENV, RCLONE_ENV_KEEP } = require('../src/agent-env.
     const fnN = acorn.parse(wsSrc, { ecmaVersion: 'latest' }).body.find((n) => n.type === 'FunctionDeclaration' && n.id.name === 'execFileAsync');
     const execFileAsync = new Function('require', 'process', wsSrc.slice(fnN.start, fnN.end) + '\nreturn execFileAsync;')(require, process);
     const { sweepWriters } = require('../src/writer-sweep.js');
-    await sweepWriters(hm, 'h-ae', 'rid-ae', { shq: (s) => `'${s}'`, execFileAsync, rc: RC, sweep: () => 'echo SWEPT' }).catch(() => { });   // B-3972 slice 3: the builder handed (the ssh road's sh -s) rows.push(["the writer sweep's ssh fallback (ws-handler execFileAsync)", envs()]);
+    // B-3972 slice 3: the builder handed (the ssh road's sh -s)
+    await sweepWriters(hm, 'h-ae', 'rid-ae', { shq: (s) => `'${s}'`, execFileAsync, rc: RC, sweep: () => 'echo SWEPT' }).catch(() => { }); rows.push(["the writer sweep's ssh fallback (ws-handler execFileAsync)", envs()]);
     const { syncGroupCtxOverRsync } = require('../src/ctx-sync.js');
     fs.mkdirSync(path.join(D, 'ctx'), { recursive: true });
     await syncGroupCtxOverRsync({ hosts: hm, host, group: { contextDir: path.join(D, 'ctx') }, remoteDir: '/tmp/ctx' }).catch(() => { }); rows.push(["ctx-sync's rsync (-e hosts.sshCmd) + its mkdir", envs()]);

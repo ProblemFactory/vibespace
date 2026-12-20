@@ -366,15 +366,21 @@ try {
     const rfsGate = (readRel('src/remote-fs.js').match(/^    if \(!unbuilt\) RC\.mustBeBuilt\(cmd\);/gm) || []).length === 2;   // (ii-a): _run's and _spawn's gate, both
     const mm = readRel('src/machine-mounts.js'), argvProof = mm.includes("'--', RC.remoteCommand(RC.ARGV_SCRIPT, [cmd, ...args])];");
     // 主开发 r14161 / r14163 (THE CENSUS WORDS, riding the first slice built on S0): a line that names ssh as a PROGRAM, or hands a command
-    // held in a variable, whose command IS the builder's at the line that makes it — BUILT by the coordinator's word, read with its PROOF:
-    // each proof, the builder's own form at the line that makes the command, stands in that file's text now (a proof gone: the row is red);
-    // a key naming a spawn of ssh is joined from two pieces (ci.mjs's tier rule reads a spawn of a real program in a string too)
+    // held in a variable, whose command IS the builder's at the line that makes it — BUILT by the coordinator's word, read with its PROOF
+    // TIED TO ITS SITE (r14212 (5)): every occurrence of the row's line has a proof — the builder's own form at the line that makes that
+    // command — within its window of lines (win: [from, to] relative to the occurrence); a proof gone or moved away: the row is red. A key
+    // naming a spawn of ssh is joined from two pieces (ci.mjs's tier rule reads a spawn of a real program in a string too)
     const WORD_PROOF = {
-      "src/spawn/ssh.js\u0000spawnCmd = 'ssh';": ['RC.remoteCommand(TERMINAL_SCRIPT(id, tPri.priority), [innerT])];', "'-T', '--', RC.remoteCommand(KEEPER_SCRIPT, [inner])];"],   // S14: the terminal's and the keeper road's program word
-      [`src/server/mounts-plugins-wiring.js\u0000${['execFile(', "'ssh', [...hosts.sshArgs(h, { multiplex: true }), '--', script],"].join('')}`]: ['const chk = await sshRun(RCG.remoteCommand(RCG.ARGV_SCRIPT, DFG.gradPrecheckArgv(base)), 20000);'],   // row 44: the graduation's precheck, its sshRun's one call (record 4445)
-      [`src/server/mounts-plugins-wiring.js\u0000${['const child = execFile(', "'ssh', [...hosts.sshArgs(h, { multiplex: true }), '--', inv.remote],"].join('')}`]: ['built: RCG.remoteCommand(RCG.ARGV_SCRIPT, DFG.gradInstallArgv(base, dialUrl)) });'],   // row 45: the installer, inv.remote = the built command (record 4445; src/dial-facts.js sshInstallInvocation)
+      "src/spawn/ssh.js\u0000spawnCmd = 'ssh';": { win: [-3, -1], proofs: ['RC.remoteCommand(TERMINAL_SCRIPT(id, tPri.priority), [innerT])];', "'-T', '--', RC.remoteCommand(KEEPER_SCRIPT, [inner])];"] },   // S14: the terminal's and the keeper road's program word, each two lines below its built argv
+      [`src/server/mounts-plugins-wiring.js\u0000${['execFile(', "'ssh', [...hosts.sshArgs(h, { multiplex: true }), '--', script],"].join('')}`]: { win: [1, 16], proofs: ['const chk = await sshRun(RCG.remoteCommand(RCG.ARGV_SCRIPT, DFG.gradPrecheckArgv(base)), 20000);'] },   // row 44: the graduation's sshRun, its one call (the precheck, built: record 4445) below it in the same function
+      [`src/server/mounts-plugins-wiring.js\u0000${['const child = execFile(', "'ssh', [...hosts.sshArgs(h, { multiplex: true }), '--', inv.remote],"].join('')}`]: { win: [-4, -1], proofs: ['built: RCG.remoteCommand(RCG.ARGV_SCRIPT, DFG.gradInstallArgv(base, dialUrl)) });'] },   // row 45: the installer, inv.remote = the built command three lines above (record 4445; src/dial-facts.js sshInstallInvocation)
     };
-    const wordOk = (r) => { const p = WORD_PROOF[`${r.file}\u0000${r.at}`], tx = (texts.find(([f]) => f === r.file) || ['', ''])[1]; return !!p && p.every((needle) => tx.includes(needle)); };
+    const wordOk = (r) => {
+      const p = WORD_PROOF[`${r.file}\u0000${r.at}`]; if (!p) return false;
+      const lines = ((texts.find(([f]) => f === r.file) || ['', ''])[1]).split('\n');
+      const at = lines.map((l, i) => (l.trim().slice(0, 200) === r.at ? i : -1)).filter((i) => i >= 0);
+      return at.length === r.n && at.every((i) => p.proofs.some((needle) => lines.slice(Math.max(0, i + p.win[0]), i + p.win[1] + 1).some((l) => l.includes(needle))));
+    };
     const classOk = FIX.rows.every((r) => {
       if (r.cls === 'built') return r.at.includes('remoteCommand(') || wordOk(r) || (r.file === 'src/machine-mounts.js' && r.at.includes(['execFile(', "'ssh', sshArgs"].join('')) && argvProof)
         || (r.file === 'src/remote-fs.js' && /\bthis\._(?:run|spawn)\(/.test(r.at) && !/\bunbuilt: true\b/.test(r.at) && rfsGate);   // (ii-a): its runners refuse a bare string   // the needle in two pieces: ci.mjs's tier rule reads a spawn-family call naming ssh in one literal as a run of ssh
@@ -850,10 +856,12 @@ try {
     // release's road): under zsh the agent's state glob, which matches nothing here, aborts the whole text — the sweep rejects (the Resume
     // warns of a double write) and the keeper is never told (主开发 r14163: the zsh red is the unit's own); the other shells said as read
     const WS_REL = 'src/writer-sweep.js', WS_SRC = readRel(WS_REL), WSm = require(path.join(REPO, WS_REL));
-    const RED16 = MC.load(WS_REL, anchored(WS_SRC, "rc.remoteCommand(rc.ARGV_SCRIPT, ['sh', '-s', '--', ...args])], { env: hosts.sshEnv(), timeout: timeoutMs, encoding: 'utf-8', input: text });", "script], { env: hosts.sshEnv(), timeout: timeoutMs, encoding: 'utf-8' });", 'the sweep as text to the login shell'), 'sweep-text');
+    const MARK_READ16 = "    if (!new RegExp(`^${SWEEP_END}$`, 'm').test(String(out || ''))) throw new Error('the writer sweep did not run to its end on that machine (its end mark is missing)');\n";   // r14212 (4): the end mark's read (cut in the release's road too)
+    const RED16 = MC.load(WS_REL, anchored(anchored(WS_SRC, "rc.remoteCommand(rc.ARGV_SCRIPT, ['sh', '-s', '--', ...args])], { env: hosts.sshEnv(), timeout: timeoutMs, encoding: 'utf-8', input: text });", "script], { env: hosts.sshEnv(), timeout: timeoutMs, encoding: 'utf-8' });", 'the sweep as text to the login shell'), MARK_READ16, '', 'no end mark on the release road'), 'sweep-text');
+    const NOMARK16 = MC.load(WS_REL, anchored(WS_SRC, MARK_READ16, '', 'the end mark read cut'), 'sweep-nomark');   // r14212 (4)'s red
     const SWEEP = require(path.join(REPO, 'src/harnesses/index.js')).harnessOf('claude').store.writerSweep;
     const shq16 = (s) => `'${String(s).replace(/'/g, `'\\''`)}'`, RID16 = 'b3972-rid-16';
-    const sweep16 = async (W, argv) => {
+    const sweep16 = async (W, argv, { cut = false } = {}) => {
       const home = freshDir('sweep16'), run = path.join(home, '.vibespace', 'run'), bin = path.join(home, '.vibespace', 'bin');
       fs.mkdirSync(run, { recursive: true }); fs.mkdirSync(bin, { recursive: true });
       fs.writeFileSync(path.join(run, 'kp16.json'), JSON.stringify({ sid: 'kp16', args: ['--resume', RID16] }));
@@ -862,8 +870,9 @@ try {
       let fed = null;
       const exec = (cmd, args, opts = {}) => new Promise((resolve, reject) => {
         fed = opts.input == null ? null : String(opts.input);
+        const inp = fed == null ? '' : fed, sent = cut ? inp.slice(0, inp.lastIndexOf('vs_sweep "$@"')) : inp;   // cut: the text ends at the function's closing brace
         const c = cp.execFile(argv[0], [...argv.slice(1), '-c', args[args.length - 1]], { cwd: home, env, timeout: 20000, encoding: 'utf8' }, (err, so) => (err ? reject(err) : resolve(so)));
-        c.stdin.on('error', () => { }); c.stdin.end(opts.input == null ? '' : opts.input);
+        c.stdin.on('error', () => { }); c.stdin.end(sent);
       });
       const hosts = { deviceBounded: async () => { throw new Error('no agent on this machine'); }, get: () => ({ id: 'h16', name: 'm16', transport: 'ssh' }), sshArgs: () => ['m16'], sshEnv: () => env };
       let r; try { r = await W.sweepWriters(hosts, 'h16', RID16, { shq: shq16, execFileAsync: exec, rc: RC, sweep: SWEEP }); } catch (e) { r = { threw: String((e && e.message) || e).split('\n')[0].slice(0, 90) }; }
@@ -898,9 +907,19 @@ try {
       const right = rows.every((x) => !x.live.r.threw && x.live.r.via === 'ssh' && Array.isArray(x.live.r.swept) && x.live.told);
       const fedText = rows[0].live.fed || '', unguarded = fedText.replace(GUARD16, '');
       const none = lost16(fedText, null), empty = lost16(fedText, ['']), redNone = unguarded !== fedText ? lost16(unguarded, null) : null;
+      // r14212 (3): A WRONG COUNT — one too many for claude's one, and codex's one of two (the half that protects the live codex sessions)
+      let codexFed = '';
+      await WSm.sweepWriters({ deviceBounded: async () => { throw new Error('no agent on this machine'); }, get: () => ({ id: 'h16', name: 'm16', transport: 'ssh' }), sshArgs: () => ['m16'], sshEnv: () => ENV }, 'h16', 'conv-one',
+        { shq: shq16, rc: RC, sweep: require(path.join(REPO, 'src/harnesses/index.js')).harnessOf('codex').store.writerSweep, protectSids: ['live-a'], execFileAsync: async (c, a, o) => { codexFed = String((o && o.input) || ''); return ''; } }).catch(() => { });
+      const tooMany = lost16(fedText, ['conv-one', 'extra']), codexOne = lost16(codexFed, ['conv-one']);
       const lostSaid = (x) => `rc ${x.rc}, ${x.named} record(s) named, ${x.told} keeper(s) told, ${x.signals} signal(s)`;
-      ok(GUARD16.test(fedText) && [none, empty].every((x) => x.rc !== 0 && x.named === 0 && x.told === 0 && x.signals === 0) && !!redNone && redNone.named >= 2 && redNone.told >= 2,
-        `(主开发 r14193) A LOST ARGUMENT REFUSES THE SWEEP BEFORE ANY SCAN: the text the road fed, run with no argument (${lostSaid(none)}) and with an empty first one (${lostSaid(empty)}) — RED (the guard line removed, a copy): ${redNone ? lostSaid(redNone) : 'no guard line found to remove'}`);
+      ok(GUARD16.test(fedText) && /^\[ "\$#" -eq 2 \]/m.test(codexFed) && [none, empty, tooMany, codexOne].every((x) => x.rc !== 0 && x.named === 0 && x.told === 0 && x.signals === 0) && !!redNone && redNone.named >= 2 && redNone.told >= 2,
+        `(主开发 r14193 / r14212) A LOST ARGUMENT REFUSES THE SWEEP BEFORE ANY SCAN: the text the road fed, run with no argument (${lostSaid(none)}), with an empty first one (${lostSaid(empty)}), with one too many (${lostSaid(tooMany)}), and codex's text with one of its two (${lostSaid(codexOne)}) — RED (the guard line removed, a copy): ${redNone ? lostSaid(redNone) : 'no guard line found to remove'}`);
+      // r14212 (4): A TEXT CUT between the function's closing brace and its call, ssh answering nought: the sweep did not run — RED (the end
+      // mark's read cut, a copy): it reads as a sweep that found nothing
+      const cutLive = await sweep16(WSm, SHELLS[0][1], { cut: true }), cutRed = await sweep16(NOMARK16, SHELLS[0][1], { cut: true });
+      ok(!!cutLive.r.threw && /end mark/.test(cutLive.r.threw) && !cutLive.told && !cutRed.r.threw && cutRed.r.via === 'ssh' && Array.isArray(cutRed.r.swept) && cutRed.r.swept.length === 0 && !cutRed.told,
+        `(主开发 r14212) A SWEEP WHOSE TEXT ENDED BEFORE ITS CALL (${SHELLS[0][0]}): ${said(cutLive)} — RED (the end mark's read cut, a copy): ${said(cutRed)}, a sweep that «found nothing»`);
       const z = rows.find((x) => x.sname === 'zsh');
       if (!z) notFormed('⑯ its red under zsh', 'zsh is not on this machine: the release\'s road NOT MEASURED under it');
       const elsewhere = rows.filter((x) => x.sname !== 'zsh').map((x) => `${x.sname}: ${said(x.red)}`).join('; ');

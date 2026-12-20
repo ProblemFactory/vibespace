@@ -282,10 +282,14 @@ ok(gateOf(threw) && verdictOf(/device link lost/.test(threw.message)), 'dial fai
 const RCW = require('../src/remote-command.js');
 let sshUsed = false, sshCall = null;
 const rFallback = await sweepWriters(mkHosts(fakeDevice('ssh', { fail: true }), { hostRec: { transport: 'ssh' } }), 'h2', 'rid-abc',
-  { shq, rc: RCW, execFileAsync: async (cmd, args, opts) => { sshUsed = true; sshCall = { cmd, args, opts }; return 'SWEPT:333\n'; } });
+  { shq, rc: RCW, execFileAsync: async (cmd, args, opts) => { sshUsed = true; sshCall = { cmd, args, opts }; return 'SWEPT:333\n__VS_SWEEP_END__\n'; } });
 const sentCmd = sshCall ? String(sshCall.args[sshCall.args.length - 1]) : '', fed = String((sshCall && sshCall.opts && sshCall.opts.input) || '');
-ok(gateOf(sshUsed) && rFallback.via === 'ssh' && rFallback.swept[0] === '333' && RCW.isBuilt(sentCmd) && sentCmd.includes("'rid-abc'") && fed.startsWith('vs_sweep() {\nRID="$1"\n') && fed.endsWith('\n}\nvs_sweep "$@" </dev/null\n') && !fed.includes('rid-abc'),
+ok(gateOf(sshUsed) && rFallback.via === 'ssh' && rFallback.swept[0] === '333' && RCW.isBuilt(sentCmd) && sentCmd.includes("'rid-abc'") && fed.startsWith('vs_sweep() {\n[ "$#" -eq 1 ] && [ -n "$1" ] || {') && fed.indexOf('\n[ "$#" -eq 1 ]') < fed.indexOf('\nRID="$1"\n') && fed.endsWith('\n}\nvs_sweep "$@" </dev/null; echo __VS_SWEEP_END__\n') && !fed.includes('rid-abc'),
   'ssh host falls back to the per-op channel when the device is down — the one builder\'s sh -s, the sweep on its standard input, the id its argument (never in the text)');
+// r14212 (4): an answer with no END MARK (a text cut before its call, ssh answering nought) is a sweep that did not run
+let noMark = null;
+try { await sweepWriters(mkHosts(fakeDevice('ssh', { fail: true }), { hostRec: { transport: 'ssh' } }), 'h2', 'rid-abc', { shq, rc: RCW, execFileAsync: async () => 'SWEPT:333\n' }); } catch (e) { noMark = e; }
+ok(gateOf(noMark) && verdictOf(/end mark/.test(noMark.message)), 'an ssh answer with no end mark is a sweep that did not run — it throws (the caller warns), never «found nothing»');
 let noRc = null;
 try { await sweepWriters(mkHosts(fakeDevice('ssh', { fail: true }), { hostRec: { transport: 'ssh' } }), 'h2', 'rid-abc', { shq, execFileAsync: async () => 'SWEPT:1\n' }); } catch (e) { noRc = e; }
 ok(gateOf(noRc) && verdictOf(/device link lost/.test(noRc.message)), 'no builder handed: no ssh road — the device error stands (the caller warns, as on any failed sweep)');

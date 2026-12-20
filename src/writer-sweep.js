@@ -162,11 +162,16 @@ async function sweepWriters(hosts, hostId, rid, { shq, timeoutMs = 20000, connec
     // conversation's child ended, every keeper stopped), a lost PROTECT un-protects the live codex sessions. The function's FIRST line refuses
     // before anything is scanned: the count exactly what the hub pushed AND the first not empty; else a status that is not nought, nothing
     // scanned, nothing signalled — the caller's failed-sweep answer stands (the Resume's warning)
-    const text = `vs_sweep() {\n[ "$#" -eq ${args.length} ] && [ -n "$1" ] || { echo 'the writer sweep refused: its arguments did not arrive whole' >&2; exit 3; }\n${body}\n}\nvs_sweep "$@" </dev/null\n`;
+    // r14212 (4): THE CALL LINE PRINTS AN END MARK after the function returns — a text cut between the function's closing brace and its
+    // call, with ssh answering nought, would run nothing and read as a sweep that found nothing; a missing mark is a sweep that did not run
+    const text = `vs_sweep() {\n[ "$#" -eq ${args.length} ] && [ -n "$1" ] || { echo 'the writer sweep refused: its arguments did not arrive whole' >&2; exit 3; }\n${body}\n}\nvs_sweep "$@" </dev/null; echo ${SWEEP_END}\n`;
     const out = await execFileAsync('ssh', [...hosts.sshArgs(h, { multiplex: true }), '--', rc.remoteCommand(rc.ARGV_SCRIPT, ['sh', '-s', '--', ...args])], { env: hosts.sshEnv(), timeout: timeoutMs, encoding: 'utf-8', input: text });
+    if (!new RegExp(`^${SWEEP_END}$`, 'm').test(String(out || ''))) throw new Error('the writer sweep did not run to its end on that machine (its end mark is missing)');
     return { swept: parseSwept(out), ...sayRefused(out, hostId), via: 'ssh' };
   }
 }
+/** the ssh road's END MARK (r14212 (4)): printed by the text's call line after the sweep returns — its absence is a sweep that did not run */
+const SWEEP_END = '__VS_SWEEP_END__';
 
 /** REFUSED:<pid>:<why> / UNPROVEN:<pid> lines → { refused: [{pid, why}], unproven: [pid] }, each said ONCE by name in the
  *  journal (the door: writer sweep). A pid-recycled pid is not ours any more — nothing of VibeSpace's holds the file; an
