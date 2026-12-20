@@ -91,6 +91,14 @@ const ok = (c, n, extra) => { if (typeof c !== 'boolean') throw new TypeError(`o
 const skip = (n) => { skipped++; console.log('  ⊘ SKIP ' + n); };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const until = async (pred, ms, every = 100) => { const t0 = Date.now(); while (Date.now() - t0 < ms) { if (await pred()) return true; await sleep(every); } return !!(await pred()); };
+// 主开发 r14404 (lane bl-tests-a): A BOOT ENDS ON THE FACT THE PAGE STATES — its restore over. src/lib/layout.js clears
+// layoutManager._restoring and _booting 5 s after the boot restore (the autosave's hold); the fixed 6.5 s after app.ready this
+// replaces outwaited that clock. A restore not over within 10 s is said by name, and the boot reads false (its leg's own check reds).
+const restoreOver = async (ev, who) => {
+  const over = await until(async () => { try { return await ev('!!(window.app && app.layoutManager && !app.layoutManager._restoring && !app.layoutManager._booting)'); } catch { return false; } }, 10000, 100);
+  if (!over) console.log(`  [boot] ${who}: the restore not over within 10 s — ${await ev('JSON.stringify({ restoring: !!(app.layoutManager && app.layoutManager._restoring), booting: !!(app.layoutManager && app.layoutManager._booting) })').catch(() => '?')}`);
+  return over;
+};
 const J = JSON.stringify;
 const repo = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
 const ONLY = (process.env.DMOVE_ONLY || '').split(',').filter(Boolean); // a leg filter for a verifier's re-run (the whole suite is the gate)
@@ -203,7 +211,7 @@ else await (async () => {
     const boot = async () => {
       await cdp('Page.navigate', { url: `http://127.0.0.1:${PORT}/` });
       const up = await until(async () => { try { return await ev('!!(window.app && window.app.desktopManager && window.app.desktopManager.activeDesktopId)'); } catch { return false; } }, 30000, 200);
-      if (up) { await ev('window.app.ready'); await sleep(6500); } // LayoutManager._restoring holds 5 s after boot
+      if (up) { await ev('window.app.ready'); return await restoreOver(ev, name); } // 主开发 r14404: the page's own «restore over», never a fixed 6.5 s
       return up;
     };
     const blank = async () => { await cdp('Page.navigate', { url: 'about:blank' }); await sleep(300); };
@@ -228,6 +236,14 @@ else await (async () => {
     const up = inst && await boot();
     framesSent.length = 0;
     return up;
+  };
+  /** 主开发 r14404: a two-page leg's pages boot AT ONCE after the fixture is installed — each on its own restore-over fact; A's
+   *  frames are counted from A's own boot end, as fresh() does. Returns [A booted, B booted]. */
+  const freshPair = async (B, tag, extraHr = [], extraFin = [], desks = []) => {
+    await cdp('Page.navigate', { url: 'about:blank' }); await sleep(300);
+    const inst = await install(fixture(tag, extraHr, extraFin, desks));
+    if (!inst) return [false, false];
+    return Promise.all([(async () => { const up = await boot(); framesSent.length = 0; return up; })(), B.boot()]);
   };
   const hrSyncsSent = () => framesSent.filter((m) => m.type === 'layout-sync' && m.desktopId === 'desk-hr');
   /** The window counts of the Fin records the page SENT so far. */
@@ -405,7 +421,7 @@ else await (async () => {
     // ── G: two pages — verify r1 D4 ──
     console.log('— G: two pages (verify r1 D4) — B drags on HR while A moves a window there; then B moves it back under A\'s eyes');
     const P2 = await mkPage('p2');
-    if (want('G') && ok(!!P2, 'G: a second chrome (page B)') && ok(verdictOf(await fresh('g')), 'G: fresh fixture, page A booted on Fin') && ok(verdictOf(await P2.boot()), 'G: page B booted on Fin')) {
+    if (want('G') && ok(!!P2, 'G: a second chrome (page B)') && (([upA, upB]) => ok(verdictOf(upA), 'G: fresh fixture, page A booted on Fin') && ok(verdictOf(upB), 'G: page B booted on Fin'))(await freshPair(P2, 'g'))) {
       await P2.clickPreview('desk-hr');
       ok(J(await P2.shown()) === J(sortIds(['win-hr-1-g', 'win-hr-2-g', 'win-hr-3-g'])), 'G: B shows HR\'s 3 windows', J(await P2.shown()));
       const j0 = journal.length;
@@ -438,7 +454,7 @@ else await (async () => {
 
     // ── H: a reconnect re-reads the layout — verify r1 D2 ──
     console.log('— H: a reconnect (verify r1 D2) — B\'s socket cut while A opens a window on HR');
-    if (want('H') && P2 && ok(verdictOf(await fresh('h')), 'H: fresh fixture, page A booted') && ok(verdictOf(await P2.boot()), 'H: page B booted')) {
+    if (want('H') && P2 && (([upA, upB]) => ok(verdictOf(upA), 'H: fresh fixture, page A booted') && ok(verdictOf(upB), 'H: page B booted'))(await freshPair(P2, 'h'))) {
       await clickPreview('desk-hr'); await P2.clickPreview('desk-hr');
       const tbA = await titleBar('win-hr-1-h'); await click(tbA.l + 120, tbA.y); // a real input on A (guard 2)
       const j0 = journal.length;
@@ -456,7 +472,7 @@ else await (async () => {
     }
     // ── J: THE HELD MOVE (verify r2) — B drags fin-2 onto HR's preview while A's save of Fin lands under B's pointer ──
     console.log('— J: two pages (verify r2) — B\'s drop on HR vs A\'s stale Fin record deferred under the drag');
-    if (want('J') && P2 && ok(verdictOf(await fresh('j', [], [W('win-fin-2-j', 'fin-2-j', { left: 0.55, top: 0.1, width: 0.4, height: 0.4 })])), 'J: fresh fixture (Fin 2 + HR 3), page A booted') && ok(verdictOf(await P2.boot()), 'J: page B booted on Fin')) {
+    if (want('J') && P2 && (([upA, upB]) => ok(verdictOf(upA), 'J: fresh fixture (Fin 2 + HR 3), page A booted') && ok(verdictOf(upB), 'J: page B booted on Fin'))(await freshPair(P2, 'j', [], [W('win-fin-2-j', 'fin-2-j', { left: 0.55, top: 0.1, width: 0.4, height: 0.4 })]))) {
       const j0 = journal.length;
       const tb = await P2.titleBar('win-fin-2-j'); const p = await P2.rect('.desktop-preview[data-desktop-id="desk-hr"]');
       await P2.mouse('mouseMoved', tb.l + 80, tb.y, { buttons: 0 }); await P2.mouse('mousePressed', tb.l + 80, tb.y); await sleep(60);
@@ -478,7 +494,7 @@ else await (async () => {
     }
     // ── K: a tab group on B's hidden HR vs A's save of Fin (verify r2) ──
     console.log('— K: two pages (verify r2) — B holds a tab group on HR (hidden) and shows Fin; A saves Fin');
-    if (want('K') && P2 && ok(verdictOf(await fresh('k')), 'K: fresh fixture, page A booted') && ok(verdictOf(await P2.boot()), 'K: page B booted on Fin')) {
+    if (want('K') && P2 && (([upA, upB]) => ok(verdictOf(upA), 'K: fresh fixture, page A booted') && ok(verdictOf(upB), 'K: page B booted on Fin'))(await freshPair(P2, 'k'))) {
       await P2.clickPreview('desk-hr');
       const grouped = await P2.ev(`(() => { const h = app.wm.windows.get('win-hr-1-k'), g = app.wm.windows.get('win-hr-2-k'); if (!h || !g) return null; app.wm.createTabChain(h, g); return h._tabChain ? h._tabChain.tabs.join(',') : null; })()`);
       ok(grouped === 'win-hr-1-k,win-hr-2-k', 'K: B grouped hr-1 + hr-2 on HR', J(grouped));
@@ -495,7 +511,7 @@ else await (async () => {
     }
     // ── L: a delete seen from another page (verify r2 ④) — the windows go to the deleter's target, not desktop #1 ──
     console.log('— L: two pages (verify r2 ④) — A, on X, deletes X (its neighbour HR takes the windows); B, on Fin with X built');
-    if (want('L') && P2 && ok(verdictOf(await fresh('l', [], [], [{ id: 'desk-x', name: 'X', windows: [W('win-x-1-l', 'x-1-l', { left: 0.3, top: 0.3, width: 0.4, height: 0.4 })] }])), 'L: fresh fixture (Fin 1 + HR 3 + X 1), page A booted') && ok(verdictOf(await P2.boot()), 'L: page B booted on Fin')) {
+    if (want('L') && P2 && (([upA, upB]) => ok(verdictOf(upA), 'L: fresh fixture (Fin 1 + HR 3 + X 1), page A booted') && ok(verdictOf(upB), 'L: page B booted on Fin'))(await freshPair(P2, 'l', [], [], [{ id: 'desk-x', name: 'X', windows: [W('win-x-1-l', 'x-1-l', { left: 0.3, top: 0.3, width: 0.4, height: 0.4 })] }]))) {
       await P2.clickPreview('desk-x'); await P2.clickPreview('desk-fin'); // B has X built (hidden now)
       ok(verdictOf((await P2.allWins()).includes('win-x-1-l@desk-x(h)')), 'L: B holds x-1 on X, hidden', J(await P2.allWins()));
       await clickPreview('desk-x');
@@ -513,7 +529,7 @@ else await (async () => {
     }
     // ── M: THE HELD GEOMETRY (verify r2 ⑩) — B drags hr-2 on HR while A's save of HR (hr-2 where A last saw it) lands under B's pointer ──
     console.log('— M: two pages (verify r2 ⑩) — a plain drag on the desktop on show vs another client\'s record deferred under it');
-    if (want('M') && P2 && ok(verdictOf(await fresh('m')), 'M: fresh fixture, page A booted') && ok(verdictOf(await P2.boot()), 'M: page B booted on Fin')) {
+    if (want('M') && P2 && (([upA, upB]) => ok(verdictOf(upA), 'M: fresh fixture, page A booted') && ok(verdictOf(upB), 'M: page B booted on Fin'))(await freshPair(P2, 'm'))) {
       await clickPreview('desk-hr'); await P2.clickPreview('desk-hr');
       const box = (P, id) => P.ev(`(() => { const w = app.wm.windows.get(${J(id)}); if (!w) return null; const r = w.element.getBoundingClientRect(); return [Math.round(r.left), Math.round(r.top)]; })()`);
       const srvBox = async (id) => { const w = ((await api('/api/layouts')).desktops['desk-hr'].autoSave.windows || []).find((x) => x.winId === id); return w?.gridBounds ? [+w.gridBounds.left.toFixed(3), +w.gridBounds.top.toFixed(3)] : null; };
@@ -539,7 +555,7 @@ else await (async () => {
     }
     // ── N: verify r3 ① — a title-bar PRESS that drags nothing (a click-to-focus) on B while A MOVES that very window: the record deferred under the press must still apply — a click holds no geometry ──
     console.log('— N: two pages (verify r3 ①) — a click-to-focus on the desktop on show vs another client\'s move of that window deferred under it');
-    if (want('N') && P2 && ok(verdictOf(await fresh('n')), 'N: fresh fixture, page A booted') && ok(verdictOf(await P2.boot()), 'N: page B booted on Fin')) {
+    if (want('N') && P2 && (([upA, upB]) => ok(verdictOf(upA), 'N: fresh fixture, page A booted') && ok(verdictOf(upB), 'N: page B booted on Fin'))(await freshPair(P2, 'n'))) {
       await clickPreview('desk-hr'); await P2.clickPreview('desk-hr');
       const box = (P, id) => P.ev(`(() => { const w = app.wm.windows.get(${J(id)}); if (!w) return null; const r = w.element.getBoundingClientRect(); return [Math.round(r.left), Math.round(r.top)]; })()`);
       const srvBox = async (id) => { const w = ((await api('/api/layouts')).desktops['desk-hr'].autoSave.windows || []).find((x) => x.winId === id); return w?.gridBounds ? [+w.gridBounds.left.toFixed(3), +w.gridBounds.top.toFixed(3)] : null; };
@@ -561,7 +577,7 @@ else await (async () => {
     }
     // ── O: verify r4 ③ — a SNAP by command mode and a MAXIMIZE by the title-bar □, made in the second after another client's record landed, vs a record deferred under that second ──
     console.log('— O: two pages (verify r4 ③) — B snaps hr-2 left by Ctrl+\\ ← / maximizes it by its □ 150 ms after another client\'s record landed; a second record lands under the cooldown');
-    if (want('O') && P2 && ok(verdictOf(await fresh('o')), 'O: fresh fixture, page A booted') && ok(verdictOf(await P2.boot()), 'O: page B booted on Fin')) {
+    if (want('O') && P2 && (([upA, upB]) => ok(verdictOf(upA), 'O: fresh fixture, page A booted') && ok(verdictOf(upB), 'O: page B booted on Fin'))(await freshPair(P2, 'o'))) {
       await clickPreview('desk-hr'); await P2.clickPreview('desk-hr');
       const sockO = new WebSocket(`ws://127.0.0.1:${PORT}/ws`); await new Promise((r, e) => { sockO.on('open', r); sockO.on('error', e); });
       const hrRecord = async () => (await api('/api/layouts')).desktops['desk-hr'].autoSave;
@@ -602,7 +618,7 @@ else await (async () => {
     }
     // ── P: verify r5 ③ — a layout PRESET (the toolbar's two-column button) 150 ms into a cooldown; a record deferred under it ──
     console.log('— P: two pages (verify r5 ③) — B clicks the toolbar\'s two-column preset 150 ms after another client\'s record landed; a second record lands under the cooldown');
-    if (want('P') && P2 && ok(verdictOf(await fresh('p')), 'P: fresh fixture, page A booted') && ok(verdictOf(await P2.boot()), 'P: page B booted on Fin')) {
+    if (want('P') && P2 && (([upA, upB]) => ok(verdictOf(upA), 'P: fresh fixture, page A booted') && ok(verdictOf(upB), 'P: page B booted on Fin'))(await freshPair(P2, 'p'))) {
       await clickPreview('desk-hr'); await P2.clickPreview('desk-hr');
       const sockP = new WebSocket(`ws://127.0.0.1:${PORT}/ws`); await new Promise((r, e) => { sockP.on('open', r); sockP.on('error', e); });
       const hrRecord = async () => (await api('/api/layouts')).desktops['desk-hr'].autoSave;
@@ -631,7 +647,7 @@ else await (async () => {
 
     // ── R: verify r5 ② — a tab-group MERGE by a real icon drag 150 ms into a cooldown; a record deferred under it ──
     console.log('— R: two pages (verify r5 ②) — B drags hr-3\'s icon onto hr-1 (a merge) 150 ms after another client\'s record landed; a second record (no group) lands under the cooldown');
-    if (want('R') && P2 && ok(verdictOf(await fresh('r')), 'R: fresh fixture, page A booted') && ok(verdictOf(await P2.boot()), 'R: page B booted on Fin')) {
+    if (want('R') && P2 && (([upA, upB]) => ok(verdictOf(upA), 'R: fresh fixture, page A booted') && ok(verdictOf(upB), 'R: page B booted on Fin'))(await freshPair(P2, 'r'))) {
       await clickPreview('desk-hr'); await P2.clickPreview('desk-hr');
       const sockR = new WebSocket(`ws://127.0.0.1:${PORT}/ws`); await new Promise((r, e) => { sockR.on('open', r); sockR.on('error', e); });
       const hrRecord = async () => (await api('/api/layouts')).desktops['desk-hr'].autoSave;
@@ -661,7 +677,7 @@ else await (async () => {
 
     // ── Q: THE ACK (verify r5 ⑤) — a save sent on a socket that looks open but the server never reads; the socket dies; the reconnect re-reads ──
     console.log('— Q: (verify r5 ⑤) B\'s save leaves on a socket that looks open but the server never reads it; the socket dies; the reconnect re-reads');
-    if (want('Q') && P2 && ok(verdictOf(await fresh('q')), 'Q: fresh fixture, page A booted') && ok(verdictOf(await P2.boot()), 'Q: page B booted on Fin')) {
+    if (want('Q') && P2 && (([upA, upB]) => ok(verdictOf(upA), 'Q: fresh fixture, page A booted') && ok(verdictOf(upB), 'Q: page B booted on Fin'))(await freshPair(P2, 'q'))) {
       await P2.clickPreview('desk-hr');
       await P2.nudge(); // a real save, answered by the real server
       ok(verdictOf(await until(() => P2.ev('app.layoutManager._serverAcks === true && app.layoutManager._unacked.length === 0'), 3000)), 'Q: the real server ACKED B\'s save (`layout-sync-ack`): B knows this server acks, nothing owed', J(await P2.ev('[app.layoutManager._serverAcks, app.layoutManager._unacked.length]')));
