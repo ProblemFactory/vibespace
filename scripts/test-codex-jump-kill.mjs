@@ -13,6 +13,8 @@
 //   TWICE   r14151: a turn the kill ended ends ONCE at the reader (its own late completed record writes no second end)
 //   PROOF   B-60a0 U5 (r14361 / r14363): the kill proves its row on the new process — row lost, pause lost, both, the list refused, the
 //           drain in flight (the stand-in's own switches); each red by construction
+//   PROOF 2 r14364 (round 343): a turn that showed nothing is no proof; the frames held through the drain's chance; the roads after a
+//           restart that had no leg (the not-read kept road, «left, it ran» only where the proof held the row, the live notice)
 import fs from 'node:fs';
 import path from 'node:path';
 import { scratch } from './scratch.mjs';
@@ -335,8 +337,8 @@ section('PROOF — r14361 / r14363: the kill proves its row on the new process (
   const PROOF = "  await jumpRowProof(entry);   // B-60a0 U5 (r14361 / r14363): BEFORE the held frames open and before the run bound\n";
   const GOAL_READ = "      if (got && got.goal && got.goal.status === 'active') { entry.paused.back = true; entry.goalResumed = true;";
   const AFTER_PROOF = "      if (pr && !afterProof()) { log(`jump: thread/queue/delete said deleted:false for ${entry.qid} — no turn began on the new process after its proof list: where it went cannot be told`); return 'kept'; }\n";
-  const CHANCE1 = "  await awaitJumpFact(() => cidTurns.has(entry.cid) || restartTurnCount > entry.proof.turnsAt, entry.proof.at + JUMP_RUN_BOUND_MS);\n";
-  const CHANCE2 = "  if (!cidTurns.has(entry.cid) && turns.length) await awaitJumpFact(() => cidTurns.has(entry.cid) || turns.every((t) => turnUserCid.has(t)), Date.now() + JUMP_RUN_BOUND_MS);\n";
+  const CHANCE1 = "    const began = await awaitJumpFact(() => cidTurns.has(cid) || restartTurnCount > entry.proof.turnsAt, entry.proof.at + JUMP_RUN_BOUND_MS);\n";
+  const CHANCE2 = "  if (!cidTurns.has(cid) && turns.length) await awaitJumpFact(() => cidTurns.has(cid) || turns.every(notIt), Date.now() + JUMP_RUN_BOUND_MS);\n";
   const muts = (pairs, tag) => M.write(WREL, pairs.reduce((t, [a, b]) => editAnchor(t, a, b, WREL), WSRC), tag);
   const GONE = /the new process did not hold it in its queue — it did not run/;
   const LINE = `The message from ${FROM} did not run: the new process did not hold it in its queue. It reaches this conversation on its next turn.`;
@@ -348,18 +350,19 @@ section('PROOF — r14361 / r14363: the kill proves its row on the new process (
   const heads = (w) => w.evs().filter((e) => e.ev === 'begin' && e.text.startsWith(HEAD('kill')));
   const p2 = (w) => (w.starts()[1] ? w.starts()[1].pid : null);
   const p2evs = (w) => w.evs().filter((e) => e.pid === p2(w));
+  const at2 = (w, pred) => p2evs(w).findIndex(pred);
   const asked = (w, m) => (p2(w) ? w.rpc(p2(w)).filter((r) => r.method === m) : []);
   const [R0, RR, P0, PR, B0, BR, U0, UR, G0, GR] = await Promise.all([
     killScene('proof-row', { person: false, settle: false, env: { STAND_IN_LOSE_AT_RESUME: 'row' } }),
     killScene('proof-row-red', { person: false, settle: false, env: { STAND_IN_LOSE_AT_RESUME: 'row' }, script: mut(PROOF, '', 'no-proof') }),
-    killScene('proof-pause', { person: false, settle: false, env: { STAND_IN_GOAL_ACTIVE: OBJ, STAND_IN_LOSE_AT_RESUME: 'pause' } }),
-    killScene('proof-pause-red', { person: false, settle: false, env: { STAND_IN_GOAL_ACTIVE: OBJ, STAND_IN_LOSE_AT_RESUME: 'pause' }, script: mut(GOAL_READ, "      if (false) { entry.paused.back = true; entry.goalResumed = true;", 'no-goal-read') }),
-    killScene('proof-both', { person: false, settle: false, env: { STAND_IN_GOAL_ACTIVE: OBJ, STAND_IN_LOSE_AT_RESUME: 'both' } }),
-    killScene('proof-both-red', { person: false, settle: false, env: { STAND_IN_GOAL_ACTIVE: OBJ, STAND_IN_LOSE_AT_RESUME: 'both' }, script: mut(PROOF, '', 'no-proof-both') }),
+    killScene('proof-pause', { person: false, settle: false, env: { STAND_IN_GOAL_ACTIVE: OBJ, STAND_IN_LOSE_AT_RESUME: 'pause', STAND_IN_GOAL_TURN_TO_LIST: '2' } }),
+    killScene('proof-pause-red', { person: false, settle: false, env: { STAND_IN_GOAL_ACTIVE: OBJ, STAND_IN_LOSE_AT_RESUME: 'pause', STAND_IN_GOAL_TURN_TO_LIST: '2' }, script: mut(GOAL_READ, "      if (false) { entry.paused.back = true; entry.goalResumed = true;", 'no-goal-read') }),
+    killScene('proof-both', { person: false, settle: false, env: { STAND_IN_GOAL_ACTIVE: OBJ, STAND_IN_LOSE_AT_RESUME: 'both', STAND_IN_GOAL_TURN_TO_LIST: '2' } }),
+    killScene('proof-both-red', { person: false, settle: false, env: { STAND_IN_GOAL_ACTIVE: OBJ, STAND_IN_LOSE_AT_RESUME: 'both', STAND_IN_GOAL_TURN_TO_LIST: '2' }, script: mut(PROOF, '', 'no-proof-both') }),
     killScene('proof-unread', { person: false, settle: false, env: { STAND_IN_LOSE_AT_RESUME: 'row', STAND_IN_LIST_FAIL_AFTER_RESUME: '1' } }),
     killScene('proof-unread-red', { person: false, settle: false, env: { STAND_IN_LOSE_AT_RESUME: 'row', STAND_IN_LIST_FAIL_AFTER_RESUME: '1' }, script: mut(AFTER_PROOF, '', 'old-inference') }),
-    killScene('proof-drain', { person: false, settle: false, env: { STAND_IN_DRAIN_LATE_MS: '400' } }),
-    killScene('proof-drain-red', { person: false, settle: false, env: { STAND_IN_DRAIN_LATE_MS: '400' }, script: muts([[CHANCE1, ''], [CHANCE2, '']], 'verdict-at-list') })]);
+    killScene('proof-drain', { person: false, settle: false, env: { STAND_IN_DRAIN_ON_LIST: '2' } }),
+    killScene('proof-drain-red', { person: false, settle: false, env: { STAND_IN_DRAIN_ON_LIST: '2' }, script: muts([[CHANCE1, '    const began = true;\n'], [CHANCE2, '']], 'verdict-at-list') })]);
   // each scene's facts, by FACT under the ceiling (r14323)
   await Promise.all([
     until(() => handBack(R0.w).length >= 1 && lostLines(R0.w).length >= 1, HUNG_MS),
@@ -376,7 +379,7 @@ section('PROOF — r14361 / r14363: the kill proves its row on the new process (
     okw(ok, w, hb.length === 1 && backs(w).length === 1 && hb[0].text === TEXT && ll.length === 1 && ll[0].text === LINE && n.length === 2 && n[0].jump.stayed === 'unrun' && !n[0].text.includes('runs now') && asked(w, 'thread/queue/add').length === 0 && heads(w).length === 0, 'ROW LOST: KNOWN GONE (read to its end without it, no turn began) — ONE hand-back, its words back; the notice ends at what stays, then the ONE more line («restart»); never a second add, the message never runs', { backs: backs(w).length, n: n.map((x) => x.text), adds: asked(w, 'thread/queue/add').length, heads: heads(w).length }); }
   okw(ok, RR.w, backs(RR.w).length === 0 && RR.w.log().includes(RAN), 'RED CONTROL (the proof list removed, in a copy): the absent row is read «it left the queue (it ran)» — nothing goes back, nothing is said of it', { backs: backs(RR.w).length });
   { const w = P0.w, e2 = p2evs(w), iG = e2.findIndex((e) => e.ev === 'begin' && /^GOAL-TURN/.test(e.text)), iM = e2.findIndex((e) => e.ev === 'begin' && e.text.startsWith(HEAD('kill')));
-    if (!(iG >= 0 && iM > iG)) okw(ok, w, false, 'PAUSE LOST — NOT FORMED: the goal\'s turn did not begin before the message\'s on the new process (the scene\'s order, not a verdict on the product)', { iG, iM });
+    if (!(iG >= 0 && iM > iG && at2(w, (e) => e.ev === 'list' && e.n === 2) < iM)) okw(ok, w, false, 'PAUSE LOST — NOT FORMED: the goal\'s turn did not begin before the message\'s, ending on the second list after the resume (the stand-in forms that order on the lists — the scene\'s order, not a verdict on the product)', { iG, iM });
     else { const n = notices(w);
       okw(ok, w, n.length === 1 && n[0].jump.stayed === 'queued' && JSON.stringify(n[0].jump.back) === JSON.stringify(['goal-resumed']) && !n[0].text.includes('runs now') && n[0].text.includes('and the message waits in the queue of the new process.') && n[0].text.includes('The running goal was paused for the message, but the new process holds it active again.') && asked(w, 'thread/goal/set').length === 0 && heads(w).length === 1, 'PAUSE LOST: the new process read the goal Active — said (the goal fact), never set again; its turn went first, so the ONE notice never says «runs now» (the message waits in the queue); the message then runs once', { n: n.map((x) => x.text), sets: asked(w, 'thread/goal/set').length }); } }
   okw(ok, PR.w, notices(PR.w).some((x) => /runs now on a new process/.test(x.text)) && !notices(PR.w).some((x) => (x.jump.back || []).includes('goal-resumed')), 'RED CONTROL (the goal read removed, in a copy): «runs now» said though the goal\'s turn went first, and the lost pause unsaid', notices(PR.w).map((x) => x.text));
@@ -387,13 +390,89 @@ section('PROOF — r14361 / r14363: the kill proves its row on the new process (
     okw(ok, w, kept.length === 1 && UNREAD.test(String(kept[0].why || '')) && backs(w).length === 0 && !w.log().includes(RAN) && w.log().includes("the new process's queue could not be read") && notices(w).every((x) => !x.text.includes('runs now')), 'LIST REFUSED: NOT KNOWN — said kept with its own words, nothing handed back, never «it ran», and the notice claims no run', { kept, backs: backs(w).length, n: notices(w).map((x) => x.text) }); }
   okw(ok, UR.w, UR.w.log().includes(RAN) && !UR.w.events('jump_result').some((x) => x.did === 'kept'), 'RED CONTROL (the old inference, in a copy): the row the unread list could not place is read «it ran»');
   { const w = G0.w, e2 = p2evs(w), iT = e2.findIndex((e) => e.ev === 'took'), iL = e2.findIndex((e) => e.ev === 'list' && e.rows === 0), iB = e2.findIndex((e) => e.ev === 'begin' && e.text.startsWith(HEAD('kill')));
-    if (!(iT >= 0 && iL > iT && iB > iL)) okw(ok, w, false, 'DRAIN IN FLIGHT — NOT FORMED: the list did not answer between the row\'s leaving and its turn\'s start (the scene\'s order, not a verdict on the product)', { iT, iL, iB });
+    if (!(iT >= 0 && iL > iT && iB > iL)) okw(ok, w, false, 'DRAIN IN FLIGHT — NOT FORMED: the proof list did not answer between the row\'s leaving and its turn\'s start (the stand-in forms that order on the lists — the scene\'s order, not a verdict on the product)', { iT, iL, iB });
     else okw(ok, w, heads(w).length === 1 && backs(w).length === 0 && lostLines(w).length === 0 && w.log().includes('the message is NOT there'), 'DRAIN IN FLIGHT (r14363 ADDITION ONE): the list answered without the row while its turn was on its way — the drain\'s chance awaited: the message runs ONCE and nothing goes back', { heads: heads(w).length, backs: backs(w).length }); }
   okw(ok, GR.w, handBack(GR.w).length === 1 && heads(GR.w).length === 1, 'RED CONTROL (the verdict taken at the list\'s answer, in a copy): handed back AND run', { backs: backs(GR.w).length, heads: heads(GR.w).length });
   for (const s of [R0, RR, P0, PR, B0, BR, U0, UR, G0, GR]) await s.w.end();
 });
 
-await runSections(SECTIONS, [[0, 2, 4], [1, 3], [5], [6, 7, 8]], ok);
+// ── THE ROW PROOF's ROUND (r14364, round 343): A — never «known gone» over a turn that showed nothing; B — the frames held through the
+// drain's chance on the absent road; C1 / C3 — the roads after a restart that had no leg ──
+section('PROOF 2 — r14364: a turn that showed nothing is no proof (not known, kept); the frames stay held through the drain\'s chance; «left, it ran» only where the proof held the row; the live notice', async (ok) => {
+  const UNTOLD_CUT = '  const untold = turns.filter((t) => !notIt(t));\n';
+  const HOLD_CUT = '  if (!holdAbsent) openAfterRestart();   // the held and the not-read roads open them at once, as built\n';
+  const UNREAD_ROAD = "    if (entry.proof && entry.proof.state !== 'held') {   // B-60a0 U5 (r14363): its proof list was not read — nothing is claimed of where it is\n";
+  const C1_DELETE = "      if (pr && !afterProof() && !cidTurns.has(entry.cid)) { log(`jump: thread/queue/delete said deleted:false for ${entry.qid} — ${pr.state === 'held' ? 'no turn began on the new process after its proof list' : 'its proof list did not hold it'}: where it went cannot be told`); return 'kept'; }\n";
+  const LIVE = "  if (ke && ke.level === 'kill' && ke.goalResumed && !ke.told && !ke.left && !ke.ending && ke.proof && ke.proof.state === 'held' && restartTurnIds.includes(t) && c !== ke.cid) { ke.stayed = 'queued'; sayJump(ke); }\n";
+  const GONE = /the new process did not hold it in its queue — it did not run/;
+  const UNTOLD = /the new process's queue, read to its end, did not hold it, and a turn that began on it could not be told apart from its own within the bound — where the message is cannot be told/;
+  const UNREAD = /the new process's queue could not be read to its end — where the message is cannot be told; it runs if the queue still holds it/;
+  const RAN = 'it left the queue (it ran)';
+  const backs = (w) => w.events('peer_message_result').filter((x) => x.ok === false);
+  const handBack = (w) => backs(w).filter((x) => GONE.test(String(x.reason || '')));
+  const lostLines = (w) => notices(w).filter((x) => x.jump && x.jump.lost);
+  const kept = (w) => w.events('jump_result').filter((x) => x.did === 'kept');
+  const heads = (w) => w.evs().filter((e) => e.ev === 'begin' && e.text.startsWith(HEAD('kill')));
+  const p2 = (w) => (w.starts()[1] ? w.starts()[1].pid : null);
+  const p2evs = (w) => w.evs().filter((e) => e.pid === p2(w));
+  const at = (w, pred) => p2evs(w).findIndex(pred);
+  const held = (text) => async (w) => { w.send({ type: 'chat-input', text, msgId: 'm-' + text.slice(0, 6) }); await until(() => w.log().includes('held until the kill'), HUNG_MS); };
+  const P_HELD = 'P-HELD a person\'s message typed while the process was replaced';
+  const [A1, A1R, A2, HB, HBR, UB, UBR, SD, SDR, SL, P1, P1R] = await Promise.all([
+    killScene('p2-untold', { person: false, settle: false, env: { STAND_IN_LOSE_AT_RESUME: 'row', STAND_IN_TURN_AT_RESUME: 'silent' } }),
+    killScene('p2-untold-red', { person: false, settle: false, env: { STAND_IN_LOSE_AT_RESUME: 'row', STAND_IN_TURN_AT_RESUME: 'silent' }, script: mut(UNTOLD_CUT, '  const untold = [];\n', 'untold-cut') }),
+    killScene('p2-agentfirst', { person: false, settle: false, env: { STAND_IN_LOSE_AT_RESUME: 'row', STAND_IN_TURN_AT_RESUME: 'agentfirst' } }),
+    killScene('p2-hold', { person: false, settle: false, env: { STAND_IN_DRAIN_LATE_MS: '300' }, during: held(P_HELD) }),
+    killScene('p2-hold-red', { person: false, settle: false, env: { STAND_IN_DRAIN_LATE_MS: '300' }, during: held(P_HELD), script: mut(HOLD_CUT, '  openAfterRestart();\n', 'frames-first') }),
+    killScene('p2-unread-turn', { person: false, settle: false, env: { STAND_IN_LIST_FAIL_AFTER_RESUME: '1', STAND_IN_RESUME_NO_DRAIN: '1' }, during: held('HOLD-U3 a person\'s message that runs on') }),
+    killScene('p2-unread-turn-red', { person: false, settle: false, env: { STAND_IN_LIST_FAIL_AFTER_RESUME: '1', STAND_IN_RESUME_NO_DRAIN: '1' }, during: held('HOLD-U3 a person\'s message that runs on'), script: mut(UNREAD_ROAD, '    if (false) {\n', 'unread-road-cut') }),
+    killScene('p2-drops', { person: false, settle: false, env: { STAND_IN_RESUME_NO_DRAIN: '1', STAND_IN_START_DROPS: '1' } }),
+    killScene('p2-drops-red', { person: false, settle: false, env: { STAND_IN_RESUME_NO_DRAIN: '1', STAND_IN_START_DROPS: '1' }, script: mut(C1_DELETE, '', 'c1-cut') }),
+    killScene('p2-drops-list', { person: false, settle: false, env: { STAND_IN_RESUME_NO_DRAIN: '1', STAND_IN_START_DROPS: '1', STAND_IN_REFUSE: 'thread/queue/delete' } }),
+    killScene('p2-live', { person: false, settle: false, env: { STAND_IN_GOAL_ACTIVE: OBJ, STAND_IN_LOSE_AT_RESUME: 'pause', STAND_IN_GOAL_TURN_TO_LIST: '2', STAND_IN_GOAL_ITEM_LATE: '1' } }),
+    killScene('p2-live-red', { person: false, settle: false, env: { STAND_IN_GOAL_ACTIVE: OBJ, STAND_IN_LOSE_AT_RESUME: 'pause', STAND_IN_GOAL_TURN_TO_LIST: '2', STAND_IN_GOAL_ITEM_LATE: '1' }, script: mut(LIVE, '', 'live-cut') })]);
+  await Promise.all([
+    until(() => kept(A1.w).length >= 1 || backs(A1.w).length >= 1, HUNG_MS),
+    until(() => backs(A1R.w).length >= 1 || kept(A1R.w).length >= 1, HUNG_MS),
+    until(() => handBack(A2.w).length >= 1 && lostLines(A2.w).length >= 1, HUNG_MS),
+    until(() => heads(HB.w).length >= 1 && HB.w.evs().some((e) => e.ev === 'begin' && e.text.startsWith('P-HELD')) && HB.w.events('task_complete').length >= 2, HUNG_MS),
+    until(() => backs(HBR.w).length >= 1 && heads(HBR.w).length >= 1, HUNG_MS),
+    until(() => kept(UB.w).length >= 1 || backs(UB.w).length >= 1, HUNG_MS),
+    until(() => kept(UBR.w).length >= 1 || backs(UBR.w).length >= 1, HUNG_MS),
+    until(() => kept(SD.w).length >= 1 || backs(SD.w).length >= 1 || SD.w.log().includes(RAN), HUNG_MS),
+    until(() => SDR.w.log().includes(RAN) || kept(SDR.w).length >= 1, HUNG_MS),
+    until(() => backs(SL.w).length >= 1 || kept(SL.w).length >= 1, HUNG_MS),
+    until(() => heads(P1.w).length >= 1 && notices(P1.w).length >= 1 && P1.w.events('task_complete').length >= 2, HUNG_MS),
+    until(() => heads(P1R.w).length >= 1 && notices(P1R.w).length >= 1, HUNG_MS)]);
+  // A — a turn that showed NOTHING is no proof: not known, kept, nothing handed back
+  okw(ok, A1.w, kept(A1.w).length === 1 && UNTOLD.test(String(kept(A1.w)[0].why || '')) && backs(A1.w).length === 0 && lostLines(A1.w).length === 0 && notices(A1.w).every((x) => !x.text.includes('runs now')) && A1.w.log().includes('NOT KNOWN: kept, nothing handed back'), 'A: the list read to its end without the row, a turn that began showed NOTHING within the bound — NOT KNOWN: kept with its own words (the list WAS read), no hand-back, no «did not run» line, the notice claims no run', { kept: kept(A1.w), backs: backs(A1.w).length });
+  okw(ok, A1R.w, backs(A1R.w).length === 1 && handBack(A1R.w).length === 1, 'RED CONTROL A (the check cut, in a copy): the turn that showed nothing is read as another message\'s — the message is handed back', { backs: backs(A1R.w).length });
+  okw(ok, A2.w, handBack(A2.w).length === 1 && lostLines(A2.w).length === 1 && lostLines(A2.w)[0].jump.lost === 'restart' && heads(A2.w).length === 0, 'A (2): a turn whose FIRST item is no user item (an agent item) is not the message\'s — KNOWN GONE as before: ONE hand-back, the line «restart»', { backs: backs(A2.w).length });
+  // B — the frames held through the drain's chance: the person's turn never begins inside it
+  { const w = HB.w, iM = at(w, (e) => e.ev === 'begin' && e.text.startsWith(HEAD('kill'))), iP = at(w, (e) => e.ev === 'begin' && e.text.startsWith('P-HELD'));
+    if (w.log().includes('no turn began on the new process within')) okw(ok, w, false, 'B — NOT FORMED: the stand-in\'s late drain did not begin inside the run bound (the scene\'s order, not a verdict on the product)', { iM, iP });
+    else okw(ok, w, iM >= 0 && iP > iM && heads(w).length === 1 && backs(w).length === 0 && lostLines(w).length === 0, 'B: the row absent (the drain took it), a person\'s message held in the restart — the frames stay held through the drain\'s chance: the message\'s own turn is its witness, the person\'s turn begins after it, nothing goes back', { iM, iP, backs: backs(w).length }); }
+  { const w = HBR.w, iM = at(w, (e) => e.ev === 'begin' && e.text.startsWith(HEAD('kill'))), iP = at(w, (e) => e.ev === 'begin' && e.text.startsWith('P-HELD'));
+    if (!(iP >= 0 && iM > iP)) okw(ok, w, false, 'RED CONTROL B — NOT FORMED: the person\'s turn did not begin before the drain\'s (the scene\'s order)', { iM, iP });
+    else okw(ok, w, handBack(w).length === 1 && heads(w).length === 1, 'RED CONTROL B (the frames opened first, in a copy): the person\'s turn begins first, «known gone» is said over it, the drain runs the row after — handed back AND run', { backs: backs(w).length }); }
+  // C3 — the run bound's kept road where the proof was NOT read and another turn began first
+  { const w = UB.w, k = kept(w);
+    okw(ok, w, k.length === 1 && UNREAD.test(String(k[0].why || '')) && !/waits at the head of the queue/.test(String(k[0].why || '')) && backs(w).length === 0 && w.evs().some((e) => e.ev === 'begin' && e.text.startsWith('HOLD-U3')), 'C3: the proof NOT read, a person\'s turn began first — kept with the not-read words, never «it waits at the head of the queue», nothing handed back', { k }); }
+  okw(ok, UBR.w, kept(UBR.w).some((x) => /waits at the head of the queue/.test(String(x.why || ''))), 'RED CONTROL C3 (the not-read branch cut, in a copy): «it waits at the head of the queue» — a place the unread list never showed', kept(UBR.w));
+  // C1 — after a restart «left, it ran» by inference only where the proof HELD the row and a turn began after it
+  okw(ok, SD.w, kept(SD.w).length === 1 && backs(SD.w).length === 0 && !SD.w.log().includes(RAN) && SD.w.log().includes('no turn began on the new process after its proof list'), 'C1 (the delete road): the proof held the row, the wrapper\'s start took it and began nothing, the delete said «not deleted» — no turn began after the proof: kept, never «it ran»', { kept: kept(SD.w), backs: backs(SD.w).length });
+  okw(ok, SDR.w, SDR.w.log().includes(RAN) && kept(SDR.w).length === 0, 'RED CONTROL C1 (the check cut, in a copy): «it left the queue (it ran)» — said of a row no turn took');
+  okw(ok, SL.w, backs(SL.w).length === 1 && /its turn did not begin after the wrapper's start/.test(String(backs(SL.w)[0].reason || '')) && !SL.w.log().includes(RAN), 'C1 (the list road): the delete refused, the fresh list without the row, the proof held it and no turn began after — gone, as before: ONE hand-back', backs(SL.w));
+  // C3 — the live notice: the goal's turn shows its first item after the proof
+  { const w = P1.w, iI = at(w, (e) => e.ev === 'goal-item'), iL = at(w, (e) => e.ev === 'list' && e.n === 1);
+    if (!(iL >= 0 && iI > iL)) okw(ok, w, false, 'C3 live — NOT FORMED: the goal\'s turn showed its item before the proof list answered (the scene\'s order)', { iI, iL });
+    else { const n = notices(w);
+      okw(ok, w, n.length === 1 && n[0].jump.stayed === 'queued' && JSON.stringify(n[0].jump.back) === JSON.stringify(['goal-resumed']) && !n[0].text.includes('runs now') && heads(w).length === 1, 'C3 live: the goal\'s turn showed its first item AFTER the proof — the ONE notice is said at that item (the message waits in the queue), never «runs now»', n.map((x) => x.text)); } }
+  okw(ok, P1R.w, notices(P1R.w).some((x) => /runs now on a new process/.test(x.text)), 'RED CONTROL C3 live (the live notice cut, in a copy): «runs now» said after the goal\'s turn went first', notices(P1R.w).map((x) => x.text));
+  for (const s of [A1, A1R, A2, HB, HBR, UB, UBR, SD, SDR, SL, P1, P1R]) await s.w.end();
+});
+
+await runSections(SECTIONS, [[0, 2, 4], [1, 3], [5], [6, 7, 8], [9]], ok);
 if (WAITED_OUT.length) console.log(`\nWAITED OUT — ${WAITED_OUT.length} wait(s) reached the ceiling of ${HUNG_MS} ms (r14323: each a hung scene's end, to be cured): ${[...new Set(WAITED_OUT)].map((a) => `${a} ×${WAITED_OUT.filter((x) => x === a).length}`).join(' · ')}`);
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);
