@@ -159,10 +159,16 @@ const USAGE = `vibespace-msg — message other agent sessions (groups; Task-Grou
   vibespace-msg send <name|id|group> "text" [--at <member>]… [--wake] [--await] [--yes] [--artifact <path>…] [--jump gap|now|kill]
         ← --jump <level> (one agent only; always a wake): put this message AHEAD of what it is doing — gap: at the close of
           its current step (nothing in flight cut) · now: stop its running turn at once · kill: end its CLI process, the last
-          resort. WHAT IS SERVED: to a target running a turn, a level is served only where that target's agent serves it — an
-          Antigravity agent serves gap, now and kill (each stops the running turn and runs the message first, as a new turn;
-          gap at the close of a step), a Claude agent takes gap into its running turn; any other level on a running target is
-          refused, nothing posted. To an idle or stopped target a level does nothing more than a plain wake. WHO MAY SEND
+          resort. WHAT IS SERVED: to a target running a turn, a level is served only where its RUNNING wrapper serves it — an
+          Antigravity agent: gap, now and kill (each stops the running turn and runs the message first, as a new turn; gap at
+          the close of a step) · a Claude agent: gap into its running turn (read at its next step), and in a chat conversation
+          now (the turn stopped, the message runs first) and kill (its CLI process ended and started again inside the same
+          conversation, the message first) · a Codex agent in a chat conversation: now and kill the same way — after a now a
+          command the stopped turn started may still be running (the notice says so when one was in flight), kill ends it; a
+          gap on its running turn is refused. A level not served there is REFUSED, nothing posted: now or kill in a terminal
+          conversation, any level in a conversation on another machine of this hub (paired to it, or reached by ssh), a level
+          an older wrapper still running does not serve, any other agent kind. To an idle or stopped target a level does
+          nothing more than a plain wake. WHO MAY SEND
           THEM: now and kill, and a gap where the target's agent stops its running turn for it, only from a conversation in
           one of the target's Task Groups, unless the target is stopped; a gap the agent takes into its running turn, and a
           plain wake, from anyone who may message it. A level not served (its agent, or a conversation on another machine

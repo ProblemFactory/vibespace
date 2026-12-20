@@ -497,8 +497,8 @@ const CLI_LIST_FROM = "      if (!JUMP_LEVELS.includes(flags.jump)) {";
   const cases = { busy: busyR.status >= 400 ? 'refused' : 'served', idle: idleR.status >= 400 ? 'refused' : 'served', stopped: stopR.status === 200 && stopR.body.jump && stopR.body.jump.outcome === 'owed' ? 'served' : 'refused' };
   const usage = await run(['--help']);
   ok(usageAgrees(usage.out, cases), '(30) r12330: the printed usage says WHAT IS SERVED and WHO MAY SEND THEM apart — true to the route: an outsider\'s now refused for a busy and an IDLE target, served as a plain wake for a STOPPED one', { cases, codes: [busyR.body.code, idleR.body.code] });
-  const OLD_WHO = "          refused, nothing posted. To an idle or stopped target a level does nothing more than a plain wake. WHO MAY SEND\n";   // U2: the usage as it stands
-  const oldUsageCli = M.write('data/bin/vibespace-msg', editAnchor(SRC('data/bin/vibespace-msg'), OLD_WHO, "          refused, nothing posted. To an idle or stopped target any level is posted and served as a plain wake. WHO MAY SEND\n", 'data/bin/vibespace-msg'), 'cli-old-usage');
+  const OLD_WHO = "          an older wrapper still running does not serve, any other agent kind. To an idle or stopped target a level does\n";   // U2: the usage as it stands (its words since the tier follow, r14314 / r14319)
+  const oldUsageCli = M.write('data/bin/vibespace-msg', editAnchor(SRC('data/bin/vibespace-msg'), OLD_WHO, "          an older wrapper still running does not serve, any other agent kind. To an idle or stopped target any level is posted and\n", 'data/bin/vibespace-msg'), 'cli-old-usage');
   const oldUsage = await run(['--help'], oldUsageCli);
   ok(!usageAgrees(oldUsage.out, cases), '(30) RED: the sentence as it stood at 1fa1b3a62 says an idle target takes any level — the route refuses the outsider\'s now there', oldUsage.out.slice(0, 200));
   // A8 (B-60a0 U2): «handed» — the target's running agent took the level — said by the level's own road; the door's fence's refusal

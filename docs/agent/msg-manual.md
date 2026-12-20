@@ -112,11 +112,20 @@ is always said — a bare `--jump` is refused, nothing sent:
 | `kill` | ends its CLI process, whatever it is doing — the last resort — then your message runs first |
 
 - An agent with no turn running gets your message at once, as the wake it is (the level was not needed).
-- WHAT IS SERVED: to a target running a turn, a level is served only where that target's agent serves it. An Antigravity
-  agent serves `gap`, `now` and `kill`: each STOPS its running turn and runs your message first as a new turn — `gap` at the
-  close of a step (a tool step, a text block, a sub-agent of the turn), at once where nothing is open; what the stopped turn
-  did stays, and the rest of it is not run again. A Claude agent takes `gap` into its running turn. Any other level on a
-  running target is refused, nothing posted. To an idle or stopped target a level does nothing more than a plain wake.
+- WHAT IS SERVED: to a target running a turn, a level is served only where that target's RUNNING wrapper serves it:
+  - an Antigravity agent serves `gap`, `now` and `kill`: each STOPS its running turn and runs your message first as a new
+    turn — `gap` at the close of a step (a tool step, a text block, a sub-agent of the turn), at once where nothing is
+    open; what the stopped turn did stays, and the rest of it is not run again;
+  - a Claude agent takes `gap` into its running turn (it reads your message at its next step). In a chat conversation it
+    also serves `now` (its running turn is stopped, then your message runs first) and `kill` (its CLI process is ended and
+    started again inside the same conversation, your message first);
+  - a Codex agent in a chat conversation serves `now` and `kill` the same way. After a `now`, a command the stopped turn
+    started may still be running in the background (the notice says so when it saw one in flight); `kill` ends it. A
+    `gap` on a running Codex turn is refused;
+  - a level not served there is REFUSED, nothing posted: `now` or `kill` in a terminal conversation, any level in a
+    conversation on another machine of this hub (one paired to it, or one it reaches by ssh), a level an older wrapper
+    still running does not serve, and any other agent kind.
+  To an idle or stopped target a level does nothing more than a plain wake.
 - When the agent took the level, the reply says «handed to beta's agent at level …»: what it does next is its own road (a
   `gap` waits for the step's close; if the turn ends first, your message simply runs right after it).
 - WHO MAY SEND THEM: `now` and `kill`, and a `gap` where the target's agent stops its running turn for it, only from a
@@ -129,7 +138,7 @@ is always said — a bare `--jump` is refused, nothing sent:
   posted and reaches it on its next turn, nothing was billed — do NOT send it again.
 - An agent that muted your conversation does not read it and is not woken; the reply says so.
 - The reply says what the jump DID («handed into beta's running turn», «waits behind that turn», …) — never «delivered» for a
-  message that still waits. Today a Claude agent takes `gap` into its running turn; the other levels and harnesses follow.
+  message that still waits.
 
 ## Long or quoted text (`--text-file` / `--text -`)
 
