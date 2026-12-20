@@ -471,10 +471,16 @@ console.log('㉑ C5 THE START: the engine\'s own ledger road — each account st
   const START_ID = "        migrations: [{ id: OLD_MAIL_START_ID, note:";
   ok(ESRC.split(START_ID).length === 2, 'control setup: the start\'s ledger entry is named ONCE');
   const ENG_noLedger = MK.load('src/server/channels-engine.js', ESRC.replace(START_GATE, () => "      if (typeof store.oldAttachmentsMoved !== 'function') return;").replace(START_ID, () => "        migrations: [{ id: OLD_MAIL_START_ID + ':' + Date.now(), note:"), 'start-no-ledger');   // no ledger: neither the entry read nor one id recorded
-  const startLeg = async (eng, tag, on = true) => {
+  const startLeg = async (eng, tag, on = true, recordedId = '2026-12-old-mail-start') => {
     const h = await rig(tag, { on, eng, own: false });
     await ticks(h, 3);
     const first = stateOf(h.dir);
+    // r14288 (the 2.369.450 hosted run's first-try red: «the ledger's applied map empty»): the start's ledger entry is written by the
+    // migration runner when its run ENDS, after the tick has returned (the run's own states land before it: `land: true`, awaited by the
+    // tick). So the leg reads the ledger only once the store's OWN read says the entry is recorded — the start's own gate
+    // (store.oldAttachmentsMoved) — a fact, never a number of ticks. The dark leg (nothing to record) and the red copy (its entry is
+    // recorded under another id) read at once, as before.
+    if (on && recordedId) for (let i = 0; i < 4000 && !(await h.e2.store.oldAttachmentsMoved(recordedId)); i++) await new Promise((z) => setTimeout(z, 5));
     let ledger = null; try { ledger = JSON.parse(fs.readFileSync(path.join(h.dir, 'channels', 'files-moved.json'), 'utf8')); } catch { }
     // an account connected AFTER the start ran: the start names the accounts standing at the switch, ONCE — it gives this one nothing
     const r = await h.e2.connect('gmail', { clientPreset: 'channels', newAccount: true }), id2 = r.adapter.id;
@@ -487,7 +493,7 @@ console.log('㉑ C5 THE START: the engine\'s own ledger road — each account st
     close(h);
     return { first, ledger, later };
   };
-  const real = await startLeg(ENG, 'start'), off = await startLeg(ENG, 'start-off', false), red = await startLeg(ENG_noLedger, 'start-red');
+  const real = await startLeg(ENG, 'start'), off = await startLeg(ENG, 'start-off', false), red = await startLeg(ENG_noLedger, 'start-red', true, null);
   ok(!!real.first && real.first.pass >= 1 && !!(real.ledger && real.ledger.applied && real.ledger.applied['2026-12-old-mail-start']) && real.later === null,
     `THE START with the switch on: the account standing at the switch given its state, recorded ONCE in the store's own ledger — an account connected after it is given nothing (${J(real.later)})`, { ledger: real.ledger });
   ok(off.first === null && !(off.ledger && off.ledger.applied && off.ledger.applied['2026-12-old-mail-start']), 'the switch off: no state written, nothing recorded (the run dark)');
