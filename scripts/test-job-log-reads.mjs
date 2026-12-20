@@ -1000,6 +1000,7 @@ console.log('⑭ row B-1ec1 slice A (主开发 r14077 / r14113) — a run\'s pro
       await waitFact(() => !!PI.identityOf(kid.pid), 2000);
       J = started(engineOf(Mod, dir, undefined, {}));
       fs.writeFileSync(path.join(dir, 'bin', 'job-wrapper.js'), '// made-up wrapper\n');   // written after the boot: inside the update window
+      { const t = (Date.now() + 1) / 1000; fs.utimesSync(path.join(dir, 'bin', 'job-wrapper.js'), t, t); }   // its time stated past the boot's (the coarse file clock may lag it): the end is the update's
       fs.readFileSync = function (f, ...a) { if (watch(f)) hits.push('read ' + path.basename(String(f))); return rf.call(this, f, ...a); };
       fs.statSync = function (f, ...a) { if (watch(f)) hits.push('stat ' + path.basename(String(f))); return sf.call(this, f, ...a); };
       const at = Date.now(), j = mkJob('jb-1ec1p001', { kind: 'service', runs: [{ startedAt: at, trigger: 'manual', spawnedAt: at }] }); J.jobs.set(j.id, j);
@@ -1010,8 +1011,161 @@ console.log('⑭ row B-1ec1 slice A (主开发 r14077 / r14113) — a run\'s pro
       fs.writeFileSync(path.join(ctl, 'exit.json'), JSON.stringify({ code: null, endedAt: Date.now(), reason: 'update_window' }));
       await deadKid(kid);
       await J._sweep();   // the pass: the gone wrapper's update_window end — its exit record and the wrapper file's time awaited off the loop
-      return { hits, ended: !!run.endedAt };
+      return { hits, ended: !!run.endedAt, cause: run.cause || null };
     } finally { fs.readFileSync = rf; fs.statSync = sf; if (J) { try { J.shutdown(); } catch { } } try { kid.kill('SIGKILL'); } catch { } }
+  };
+  // (q) row B-1ec1 slice B follow (主开发 r14441 / r14450 R1): THE WRAPPER FILE's TIME IS NEVER KEPT PAST WHAT CAN MOVE IT — (1) an update rewrites
+  // the file while this hub runs (its time moves FORWARD): a first update_window end read it older than the boot (a fault of the install,
+  // «wrapper-mismatch»); the file rewritten and that answer aged past a quarter of the window (its askedAt moved back: the clock's stand-in), a
+  // later end asks it again and is the update's («update_window»); (2) an answered error (no file: absent while it is replaced) is never kept —
+  // the file written, the next end (no time passed) asks again. Tasks (a service's mismatch end takes its restart ladder). REDS: a copy keeping
+  // the time for the hub's life once it stood outside the window; a copy keeping an absent answer a quarter window, as a time
+  const KEEP_WRAPPER_AT = copy([["    if (k && ((!!k.pass && k.pass === this._passNo) || (k.at > 0 && now() - k.askedAt < UPDATE_WINDOW_MS / 4))) return null;", "    if (k && (k.kept || (!!k.pass && k.pass === this._passNo) || (k.at > 0 && now() - k.askedAt < UPDATE_WINDOW_MS / 4))) return null;"], ["      this._wrapperAt = { at, askedAt, pass };", "      this._wrapperAt = { at, askedAt, pass, kept: !(at > (this._bootAt || 0) && now() - at < UPDATE_WINDOW_MS) };"]]);   // MUTANT: kept for the hub's life
+  const KEEP_ABSENT = copy([["    if (k && ((!!k.pass && k.pass === this._passNo) || (k.at > 0 && now() - k.askedAt < UPDATE_WINDOW_MS / 4))) return null;", "    if (k && ((!!k.pass && k.pass === this._passNo) || (now() - k.askedAt < UPDATE_WINDOW_MS / 4))) return null;"]]);   // MUTANT: an absent answer kept as a time
+  const sceneQ = async (Mod, tag, absent) => {
+    const kids = [0, 1].map(() => spawn(process.execPath, ['-e', 'setTimeout(() => { }, 60000)'], { detached: true, stdio: 'ignore' }));
+    const dir = mkDir('sliceb-wrapperat-' + tag), wf = path.join(dir, 'bin', 'job-wrapper.js'); let J = null;
+    try {
+      if (!absent) { fs.writeFileSync(wf, '// the installed wrapper\n'); const old = (Date.now() - 3600e3) / 1000; fs.utimesSync(wf, old, old); }   // older than the boot (absent: no file — its stat answers ENOENT)
+      for (const k of kids) await waitFact(() => !!PI.identityOf(k.pid), 2000);
+      J = started(engineOf(Mod, dir, undefined, {}));
+      const end = async (i) => {
+        const at = Date.now() + i, j = mkJob('jb-1ec1q00' + i, { kind: 'task', runs: [{ startedAt: at, trigger: 'manual', spawnedAt: at }] }); J.jobs.set(j.id, j);
+        const run = j.runs[0], ctl = J._ctlDir(j, at); fs.mkdirSync(ctl, { recursive: true });
+        fs.writeFileSync(path.join(ctl, 'pid.json'), JSON.stringify(PI.identityOf(kids[i].pid)));
+        fs.writeFileSync(path.join(ctl, 'exit.json'), JSON.stringify({ code: null, endedAt: Date.now(), reason: 'update_window' }));
+        await deadKid(kids[i]); await J._sweep();
+        return run.cause || null;
+      };
+      const first = await end(0);
+      fs.writeFileSync(wf, '// the update\'s wrapper\n'); { const t = (Date.now() + 1) / 1000; fs.utimesSync(wf, t, t); }   // an update writes the file while this hub runs: its time moves forward (stated past the boot's — the coarse file clock may lag it)
+      if (!absent && J._wrapperAt) J._wrapperAt.askedAt -= 3600e3;   // the clock's stand-in: the first answer aged past a quarter of the window
+      const second = await end(1);
+      return { first, second };
+    } finally { if (J) { try { J.shutdown(); } catch { } } for (const k of kids) { try { k.kill('SIGKILL'); } catch { } } }
+  };
+  // (r) row B-1ec1 slice B follow (主开发 r14450 R2): A REAP THAT DEFERS FOR ITS EXIT RECORD IS NOT COUNTED AND NEVER DROPPED ON «NOT READ» — its
+  // exit record's read held (a data folder that does not answer within the line's bound) through more passes than the reap's tries: the reap
+  // stays in its line with its own cause, no drop said. RED: a copy counting the deferral — dropped after its tries, «its scope did not answer a
+  // read» said of a scope never read
+  const COUNT_EXIT = copy([["      if (r._reap && r._reap.last && r._reap.last.why === 'exit') return;", '      if (false) return;   /* MUTANT: the exit record\'s wait counted */']]);
+  const sceneR = async (Mod, tag) => {
+    const gate = { open: false, waiters: [] }, R = { readFile: async (f, enc) => { if (/exit\.json$/.test(String(f)) && !gate.open) await new Promise((r) => gate.waiters.push(r)); return fs.promises.readFile(f, enc || 'utf-8'); } };
+    const open = () => { gate.open = true; for (const w of gate.waiters.splice(0)) w(); };
+    const dir = mkDir('sliceb-reapexit-' + tag); let J = null;
+    try {
+      J = started(engineOf(Mod, dir, undefined, { recFs: R, recReadBoundMs: 150, reapTries: 2 }));
+      const said = [], T0f = J._touch.bind(J); J._touch = (jb, ev) => { if (ev && ev.what) said.push(ev.what); return T0f(jb, ev); };
+      const j = mkJob('jb-1ec1r001', { kind: 'task', state: 'error', runs: [{ startedAt: T1, trigger: 'manual', spawnedAt: T1, endedAt: T1 + 1000 }] }); J.jobs.set(j.id, j);
+      const run = j.runs[0]; fs.mkdirSync(J._ctlDir(j, T1), { recursive: true });
+      J._runScope = () => ({ dir: path.join(dir, 'made-up-scope'), unit: 'made-up.scope', cg: '' });   // the scope its bound named (a stand-in: never read here)
+      await J._reapScope(j, run);   // its first try: the exit record's read held past the bound — deferred, enqueued
+      for (let i = 0; i < 4; i++) await J._sweep();   // four passes: twice the reap's tries
+      return { kept: J._reapLater.has(run), dropped: said.filter((w) => /not reaped/.test(w)).length, why: (run._reap && run._reap.last && run._reap.last.why) || null };
+    } finally { open(); if (J) { try { J.shutdown(); } catch { } } }
+  };
+  // (s) row B-1ec1 slice B follow (主开发 r14450 R3 a, r14455 form 2): THE VAULT's TAKING-BACK GOES BY A PRESS's ROAD — the person's ✕ through the
+  // real door: the approval taken back, the job's records awaited (the engine's vaultReady), then vaultRevoked as it stands. On a healthy disk,
+  // its wrapper in a drain (its stopping record says so): nothing is said of an unread record and the wrapper is signalled as a press signals it
+  // (alone, the drain's: never «during» its own stop). RED: a copy of the door calling vaultRevoked at once — «its stopping record could not be
+  // read (not read yet)» said of a record nobody had asked
+  const VDOOR_F = 'src/server/vault-job-door.js', VDOOR_SRC = fs.readFileSync(path.join(ROOT, VDOOR_F), 'utf-8'), VDOOR = require(path.join(ROOT, VDOOR_F));
+  const DOOR_AT_ONCE = MJ.load(VDOOR_F, editAnchor(VDOOR_SRC, "    const p = jm && typeof jm.vaultReady === 'function' ? jm.vaultReady(ids) : null;", '    const p = null;   /* MUTANT: the door calls vaultRevoked at once */', VDOOR_F), 'door-at-once');
+  const sceneS = async (Door, tag) => {
+    const kid = spawn(process.execPath, ['-e', 'setTimeout(() => { }, 60000)'], { detached: true, stdio: 'ignore' });
+    const dir = mkDir('sliceb-vault-' + tag); let J = null, j = null;
+    try {
+      await waitFact(() => !!PI.identityOf(kid.pid), 2000);
+      J = started(engineOf(MOD, dir, undefined, {}));
+      j = mkJob('jb-1ec1a5a0', { kind: 'service', runs: [{ startedAt: T1, trigger: 'manual', spawnedAt: T1 }] }); J.jobs.set(j.id, j);
+      const run = j.runs[0], ctl = J._ctlDir(j, T1); fs.mkdirSync(ctl, { recursive: true });
+      fs.writeFileSync(path.join(ctl, 'pid.json'), JSON.stringify(PI.identityOf(kid.pid)));
+      await J._recAwait([[j, run, 'pid.json']], { fresh: true });   // its process record kept (its passes keep it): the stop meets the stopping record, never slice A's wait
+      fs.writeFileSync(path.join(ctl, 'stopping.json'), JSON.stringify({ by: 'drain', at: Date.now() }));   // its wrapper drains what its job left
+      const VL = J._vaultLive.bind(J); J._vaultLive = (x) => x === j || VL(x);   // a job whose vault value the person takes back
+      const logged = [], L0 = J._runLogLine.bind(J); J._runLogLine = (f, l) => { logged.push(String(l)); return L0(f, l); };
+      const intents = [], I0 = J._stopIntent.bind(J); J._stopIntent = (...x) => { intents.push(x[3]); return I0(...x); };
+      const sent = []; J._signalWrapper = (jb, sig) => { sent.push('alone ' + sig); return true; }; J._killGroup = (jb, sig) => { sent.push('group ' + sig); return true; };   // the signal counted, never sent
+      const ROW = 'secrets:made-up-key#secret';
+      const d = Door.create({ vault: { state: () => 'unlocked', secretNames: () => [], secretGet: () => ({ ok: false }), noteUse() { }, blocked: () => false, onUnlock() { }, audit() { } }, grants: () => ({ rowsFor: (dr, id) => (id === ROW ? [{ door: dr, resource: id, to: [{ kind: 'conversation', id: 'made-up', jobs: [j.id] }], except: [] }] : []), set: () => ({ ok: true }), onChange() { } }), log: () => { } });
+      d.bindJobs(J);
+      const rv = await d.revoke(ROW, j.id, { by: 'user' });
+      await waitFact(() => sent.length > 0, 3000);
+      return { ok: !!(rv && rv.ok), stopped: !!(rv && rv.stopped), unread: logged.filter((l) => /its stopping record could not be read/.test(l)).length, alone: !!(intents[0] && intents[0].alone), during: !!(intents[0] && intents[0].during), sent: sent.join(',') };
+    } finally { if (J) { for (const x of (j && j._killSteps) || []) clearTimeout(x); try { J.shutdown(); } catch { } } try { kid.kill('SIGKILL'); } catch { } }
+  };
+  // (t) row B-1ec1 slice B follow (主开发 r14450 R3 b): THE UNTIL-MARKER's GRACE ENDS BY A PRESS's ROAD — a pass read the stopping record absent,
+  // then its wrapper began a drain (its stopping record written); the marker hit, the grace's end reads the record afresh (pressReady, inside its
+  // bound): the wrapper is signalled alone, as it drains — its group never hears the signal twice (round 10). RED: a copy whose grace ends on the
+  // answer one pass old — «missing» from before the drain: the group signalled
+  const GRACE_STALE = copy([["const w = this.pressReady(job); if (w) w.then(end, end); else end(); }, grace);", 'end(); }, grace);   /* MUTANT: the grace\'s end on the last answer */']]);
+  const sceneT = async (Mod, tag) => {
+    const kid = spawn(process.execPath, ['-e', 'setTimeout(() => { }, 60000)'], { detached: true, stdio: 'ignore' });
+    const dir = mkDir('sliceb-grace-' + tag), g0 = process.env.VIBESPACE_JOBS_GRACE_MS; let J = null, j = null;
+    try {
+      await waitFact(() => !!PI.identityOf(kid.pid), 2000);
+      J = started(engineOf(Mod, dir, undefined, {}));
+      j = mkJob('jb-1ec1a7a0', { kind: 'task', untilOutput: 'a made-up marker', runs: [{ startedAt: T1, trigger: 'manual', spawnedAt: T1 }] }); J.jobs.set(j.id, j);
+      const run = j.runs[0], ctl = J._ctlDir(j, T1); fs.mkdirSync(ctl, { recursive: true });
+      fs.writeFileSync(path.join(ctl, 'pid.json'), JSON.stringify(PI.identityOf(kid.pid)));
+      await (J.pressReady(j) || null);   // a pass's read: the stopping record absent (its answer stored, never kept)
+      fs.writeFileSync(path.join(ctl, 'stopping.json'), JSON.stringify({ by: 'drain', at: Date.now() }));   // then its wrapper begins a drain
+      const intents = [], I0 = J._stopIntent.bind(J); J._stopIntent = (...x) => { intents.push(x[3]); return I0(...x); };
+      const sent = []; J._signalWrapper = () => { sent.push('alone'); return true; }; J._killGroup = () => { sent.push('group'); return true; };   // the signal counted, never sent
+      process.env.VIBESPACE_JOBS_GRACE_MS = '30';
+      J._untilHitDoor(j, run);   // the marker seen: its grace armed (30 ms here)
+      await waitFact(() => sent.length > 0, 3000);
+      return { sent: sent.join(','), alone: !!(intents[0] && intents[0].alone) };
+    } finally { if (g0 === undefined) delete process.env.VIBESPACE_JOBS_GRACE_MS; else process.env.VIBESPACE_JOBS_GRACE_MS = g0; if (J) { for (const x of (j && j._killSteps) || []) clearTimeout(x); try { J.shutdown(); } catch { } } try { kid.kill('SIGKILL'); } catch { } }
+  };
+  // (u) row B-1ec1 slice B follow (主开发 r14450 R4): ONE PRESS, ONE RUN, AFTER THE AWAIT TOO — a restart that waited for its run's process record
+  // is taken at its answer; while its records are awaited (the stopping record's read held) its run ends and another run stands: the restart
+  // starts nothing (said). RED: a copy looking at the run only before the await (this tip's form) — the restart taken over a run it never waited for
+  const GO_NO_LOOK = copy([["    if (this.jobs.get(job.id) !== job || this._unreadStopped || this.readOnly) return;\n    { const last = job.runs && job.runs[job.runs.length - 1]; if (w.verb === 'restart' && last !== run && this._runLive(job, last)) { const what = 'the restart that waited for its process record: its run ended and another run stands — nothing more is started'; this.d.log(`[jobs] ${job.id}: ${what}`); this._touch(job, { what }); return; } }   // 主开发 r14210 should 4\n", "    if (this.jobs.get(job.id) !== job || this._unreadStopped || this.readOnly) return;\n"], ["    const pr = this.pressReady(job);   // row B-1ec1 slice B: the press as its door makes it", "    { const last = job.runs && job.runs[job.runs.length - 1]; if (w.verb === 'restart' && last !== run && this._runLive(job, last)) { const what = 'the restart that waited for its process record: its run ended and another run stands — nothing more is started'; this.d.log(`[jobs] ${job.id}: ${what}`); this._touch(job, { what }); return; } }   // 主开发 r14210 should 4\n    const pr = this.pressReady(job);   // row B-1ec1 slice B: the press as its door makes it"]]);   // MUTANT: the run looked at before the await alone
+  const sceneU = async (Mod, tag) => {
+    const kid = spawn(process.execPath, ['-e', 'setTimeout(() => { }, 60000)'], { detached: true, stdio: 'ignore' });
+    const gate = { open: false, waiters: [] }, R = { readFile: async (f, enc) => { if (/stopping\.json$/.test(String(f)) && !gate.open) await new Promise((r) => gate.waiters.push(r)); return fs.promises.readFile(f, enc || 'utf-8'); } };
+    const open = () => { gate.open = true; for (const w of gate.waiters.splice(0)) w(); };
+    const dir = mkDir('sliceb-onerun-' + tag); let J = null;
+    try {
+      await waitFact(() => !!PI.identityOf(kid.pid), 2000);
+      J = started(engineOf(Mod, dir, undefined, { recFs: R, recReadBoundMs: 60000 }));
+      const said = [], T0f = J._touch.bind(J); J._touch = (jb, ev) => { if (ev && ev.what) said.push(ev.what); return T0f(jb, ev); };
+      const j = mkJob('jb-1ec1a9a0', { kind: 'service', runs: [{ startedAt: T1, trigger: 'manual', spawnedAt: T1 }] }); J.jobs.set(j.id, j);
+      const run = j.runs[0], ctl = J._ctlDir(j, T1), st = PI.identityOf(kid.pid); fs.mkdirSync(ctl, { recursive: true });
+      fs.writeFileSync(path.join(ctl, 'pid.json'), JSON.stringify(st));
+      let restarts = 0; J.restart = () => { restarts++; return { ok: true }; };   // the act counted, never done
+      J._stopWaitAnswered(j, run, { verb: 'restart', force: false, caller: null }, { state: 'data', value: st });   // the record a waiting restart waited for answered
+      await waitFact(() => gate.waiters.length > 0, 2000);   // its records awaited: the stopping record's read held
+      run.endedAt = T1 + 500; j.runs.push({ startedAt: T1 + 1000, trigger: 'manual', spawnedAt: T1 + 1000 });   // meanwhile its run ended and another run stands
+      open();
+      await waitFact(() => restarts > 0 || said.some((w) => /another run stands/.test(w)), 3000);
+      return { restarts, said: said.filter((w) => /its run ended and another run stands — nothing more is started/.test(w)).length };
+    } finally { open(); if (J) { try { J.shutdown(); } catch { } } try { kid.kill('SIGKILL'); } catch { } }
+  };
+  // (v) row B-1ec1 slice B follow (主开发 r14450 R5): AN ANSWER ASKED BEFORE THE PROOF IS NEVER THE ONE THE JUDGE USES, WHATEVER IT SAID — read while
+  // its wrapper still lives, the exit record answers torn (the wrapper inside its own rewrite); rewritten whole and the wrapper proven gone, the
+  // pass asks it again and ends the run on it: no hold, nothing said of torn bytes. RED: a copy starting a hold from the torn answer read before
+  // the proof — «its exit record could not be read (torn bytes)» said of a file whole by then
+  const HOLD_PRE_PROOF = copy([["    if (road !== 'boot' && run._goneAt && !(Number(a.askedAt) >= run._goneAt)) return { state: 'waiting' };", '    /* MUTANT: a hold from an answer asked before the proof */']]);
+  const sceneV = async (Mod, tag) => {
+    const kid = spawn(process.execPath, ['-e', 'setTimeout(() => { }, 60000)'], { detached: true, stdio: 'ignore' });
+    const dir = mkDir('sliceb-preproof-' + tag); let J = null;
+    try {
+      await waitFact(() => !!PI.identityOf(kid.pid), 2000);
+      J = started(engineOf(Mod, dir, undefined, {}));
+      const said = [], T0f = J._touch.bind(J); J._touch = (jb, ev) => { if (ev && ev.what) said.push(ev.what); return T0f(jb, ev); };
+      const j = mkJob('jb-1ec1v001', { kind: 'task', runs: [{ startedAt: T1, trigger: 'manual', spawnedAt: T1 }] }); J.jobs.set(j.id, j);
+      const run = j.runs[0], ctl = J._ctlDir(j, T1), ef = path.join(ctl, 'exit.json'); fs.mkdirSync(ctl, { recursive: true });
+      fs.writeFileSync(path.join(ctl, 'pid.json'), JSON.stringify(PI.identityOf(kid.pid)));
+      fs.writeFileSync(ef, '{"code": 0, "endedAt": 17');   // the wrapper inside its own rewrite: torn bytes
+      await (J.pressReady(j) || null);   // a reader while the wrapper still lives: its exit record ANSWERED torn
+      const pre = run._rec && run._rec['exit.json'], tornFirst = !!(pre && pre.state === 'unreadable' && pre.code === 'torn bytes');
+      fs.writeFileSync(ef, JSON.stringify({ code: 7, endedAt: Date.now() }));   // its rewrite lands whole
+      await deadKid(kid);
+      await J._sweep();   // the wrapper proven gone: its exit record asked again after the proof, the end judged on it
+      return { tornFirst, ended: !!run.endedAt, exit: run.exit, tornSaid: said.filter((w) => /could not be read \(torn bytes\)/.test(w)).length };
+    } finally { if (J) { for (const e of (J._exitHolds || new Map()).values()) { try { e.hold.stop(); } catch { } } try { J.shutdown(); } catch { } } try { kid.kill('SIGKILL'); } catch { } }
   };
   const a = await sceneA(MOD, 'real'), aL = await sceneA(ON_LOG_LINE, 'red-line'), aW = await sceneA(WIDE, 'red-wide');
   ok(a.served && a.most === 1, `(a) r14113: five runs' first record reads HELD (a data folder that does not answer) — a person's log read asked meanwhile is SERVED at once, and ONE record read is out in all (${a.most})`, a);
@@ -1067,8 +1221,28 @@ console.log('⑭ row B-1ec1 slice A (主开发 r14077 / r14113) — a run\'s pro
   ok(!oB.held.ended && oB.held.exit === 'unset' && oB.after.ended && oB.after.exit === 5, '(o) row B-1ec1 slice B (主开发 r14412 (b) 3): NOT READ IS NEVER «NO EXIT RECORD» — its wrapper gone and its exit record not answered within the bound: the run NOT ended; the folder answered: the run ended on its record (code 5)', oB);
   ok(oR.held.ended && oR.held.exit === null, 'RED (a copy reading «not answered» as absent): the run ended with no code while its record stood on disk — its real end lost — the law above bites', oR);
   const pB = await sceneP(MOD, 'real'), pR = await sceneP(STAT_ON_LOOP, 'red');
-  ok(pB.hits.length === 0 && pB.ended, '(p) row B-1ec1 slice B (主开发 r14412 (c)): NO SYNCHRONOUS READ AFTER THE BOOT — a press and the pass\'s judge of a gone wrapper\'s update_window end read the exit and stopping records and the wrapper file\'s time off the loop (nought at the fs)', pB);
+  ok(pB.hits.length === 0 && pB.ended && pB.cause === 'update_window', '(p) row B-1ec1 slice B (主开发 r14412 (c)): NO SYNCHRONOUS READ AFTER THE BOOT — a press and the pass\'s judge of a gone wrapper\'s update_window end read the exit and stopping records and the wrapper file\'s time off the loop (nought at the fs), the end judged the update\'s (主开发 r14450 R1)', pB);
   ok(pR.hits.some((h) => h === 'stat job-wrapper.js'), 'RED (a copy stating the wrapper file on the loop, the base\'s form): the fs counts it — the law above bites', pR);
+  const qB = await sceneQ(MOD, 'real', false), qR = await sceneQ(KEEP_WRAPPER_AT, 'red', false), qA = await sceneQ(MOD, 'absent', true), qAR = await sceneQ(KEEP_ABSENT, 'red-absent', true);
+  ok(qB.first === 'wrapper-mismatch' && qB.second === 'update_window', '(q) row B-1ec1 slice B follow (主开发 r14441 / r14450 R1): THE WRAPPER FILE\'s TIME IS NEVER KEPT PAST WHAT CAN MOVE IT — an end read it older than the boot (a fault of the install); the file rewritten by an update and that answer aged past a quarter of the window, a later end asked it again: the update\'s end', qB);
+  ok(qR.first === 'wrapper-mismatch' && qR.second === 'wrapper-mismatch', 'RED (a copy keeping the time for the hub\'s life once it stood outside the window): the later end judged on the stale time — said a fault of the install, never the update\'s window — the law above bites', qR);
+  ok(qA.first === 'wrapper-mismatch' && qA.second === 'update_window', '(q) …AN ANSWERED ERROR IS NEVER KEPT — no file at the first end (a fault of the install); the file written, the next end asked again at once: the update\'s end', qA);
+  ok(qAR.first === 'wrapper-mismatch' && qAR.second === 'wrapper-mismatch', 'RED (a copy keeping an absent answer a quarter window, as a time): the next end judged on «no file» — the law above bites', qAR);
+  const rB = await sceneR(MOD, 'real'), rR = await sceneR(COUNT_EXIT, 'red');
+  ok(rB.kept && rB.dropped === 0 && rB.why === 'exit', '(r) row B-1ec1 slice B follow (主开发 r14450 R2): A REAP THAT DEFERS FOR ITS EXIT RECORD IS NOT COUNTED — its exit record held past the bound through four passes (twice its tries): the reap stays in its line with its own cause (the exit record), no drop said', rB);
+  ok(!rR.kept && rR.dropped === 1, 'RED (a copy counting the deferral): the reap dropped after its tries, «its scope did not answer a read» said of a scope never read — the law above bites', rR);
+  const sB = await sceneS(VDOOR, 'real'), sR = await sceneS(DOOR_AT_ONCE, 'red');
+  ok(sB.ok && sB.stopped && sB.unread === 0 && sB.alone && !sB.during && sB.sent === 'alone SIGTERM', '(s) row B-1ec1 slice B follow (主开发 r14450 R3 a, r14455): THE VAULT\'s TAKING-BACK GOES BY A PRESS\'s ROAD — the door awaits the job\'s records, then the stop as it stands: nothing said of an unread record, the draining wrapper signalled alone as a press signals it, «stopped» answered of a stop made', sB);
+  ok(sR.unread === 1 && sR.during, 'RED (a copy of the door calling vaultRevoked at once): «its stopping record could not be read (not read yet)» said on a healthy disk, the stop taken as during its own — the law above bites', sR);
+  const tB = await sceneT(MOD, 'real'), tR = await sceneT(GRACE_STALE, 'red');
+  ok(tB.sent === 'alone' && tB.alone, '(t) row B-1ec1 slice B follow (主开发 r14450 R3 b): THE UNTIL-MARKER\'s GRACE ENDS BY A PRESS\'s ROAD — its stopping record read afresh at the grace\'s end: a drain begun since the pass\'s read, the wrapper signalled alone, never its group', tB);
+  ok(tR.sent === 'group', 'RED (a copy whose grace ends on the answer one pass old): «missing» from before the drain — the group signalled while it drains (the signal heard twice: round 10) — the law above bites', tR);
+  const uB = await sceneU(MOD, 'real'), uR = await sceneU(GO_NO_LOOK, 'red');
+  ok(uB.restarts === 0 && uB.said === 1, '(u) row B-1ec1 slice B follow (主开发 r14450 R4): ONE PRESS, ONE RUN, AFTER THE AWAIT TOO — its run ended and another stood while its records were awaited: the waiting restart starts nothing, said once', uB);
+  ok(uR.restarts === 1, 'RED (a copy looking at the run only before the await): the restart taken over a run it never waited for — the law above bites', uR);
+  const vB = await sceneV(MOD, 'real'), vR = await sceneV(HOLD_PRE_PROOF, 'red');
+  ok(vB.tornFirst && vB.ended && vB.exit === 7 && vB.tornSaid === 0, '(v) row B-1ec1 slice B follow (主开发 r14450 R5): AN ANSWER ASKED BEFORE THE PROOF IS NEVER THE ONE THE JUDGE USES, WHATEVER IT SAID — its torn read inside the wrapper\'s rewrite asked again after the proof: the run ended on the whole record (code 7), nothing said of torn bytes', vB);
+  ok(vR.tornFirst && !vR.ended && vR.tornSaid === 1, 'RED (a copy holding from the torn answer read before the proof): «its exit record could not be read (torn bytes)» said of a file whole by then, the run not judged — the law above bites', vR);
 }
 
 for (const r of copiesCensus(MJ.files, MJ.dir, ROOT, { minCopies: 17, label: 'r11096 / r11226 / r11345 ' })) ok(verdictOf(r.pass), r.name + (r.pass ? '' : ' — ' + r.detail));

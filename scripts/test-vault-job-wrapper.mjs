@@ -497,7 +497,7 @@ async function legRestartRevoke() {
   const a = ((cards(W).find((i) => i.action.jobId === job.id)) || {}).action || {};
   W.door.answer(a.askId, { answer: 'allow', reauthed: true, by: 'user', person: true });
   const up = await W.untilMs(() => W.got().length >= 1 && job.state === 'up', 8000);
-  const rv = W.door.revoke(a.entry, job.id, { by: 'user' });
+  const rv = await W.door.revoke(a.entry, job.id, { by: 'user' });
   const down = await W.untilMs(() => !['up', 'starting'].includes(job.state), 8000);
   const runs0 = job.runs.length;
   { const r = require('../src/store-writer.js').storeWriter().flushSync([W.jm.file, W.jm.notifsFile]); if (r.deferred || (r.left && r.left.length)) throw new Error(`the revoke did not land before the restart point: ${JSON.stringify(r)}`); }

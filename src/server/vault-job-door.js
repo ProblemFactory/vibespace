@@ -605,6 +605,16 @@ function create({ vault, grants = () => null, log = () => { }, userTodos = null,
     try { w = narrow(() => g.set(VJ.DOOR, id, { to: next.to, except: next.except }, by)); } catch (e) { w = { ok: false, code: 'not_written', error: (e && e.message) || 'write failed' }; }
     return w && w.ok ? { ok: true } : { ok: false, code: (w && w.code) || 'not_written', error: (w && w.error) || 'the approval could not be changed — nothing changed' };
   };
+  // row B-1ec1 slice B follow (主开发 r14450 R3 a, r14455 form 2): THE TAKING-BACK GOES BY A PRESS's ROAD — before the engine's vaultRevoked (as
+  // it stands: synchronous, its boolean and its words) the door awaits the records of each job it stops and of each live child of a schedule
+  // (the engine's vaultReady, inside the records' bound — never longer): «the job is stopped» is said only of a stop made. Nothing owed: at once,
+  // as before. `fail`: what a count answers if the act threw after the wait (said in the journal) — revoke's own answers leave a throw to the route
+  const afterReady = (ids, fn, fail) => {
+    const p = jm && typeof jm.vaultReady === 'function' ? jm.vaultReady(ids) : null;
+    if (!p) return fn();
+    const q = p.then(fn, fn);
+    return fail === undefined ? q : q.catch((e) => { log(`[vault-job] a take-back after its records' wait failed (${(e && e.message) || e})`); return fail; });
+  };
   /** THE PERSON TAKES IT BACK (✕ on the Vault row's job chip or the job card — src/routes/vault.js person()): the job leaves the
    *  entry's row through the ONE writer and is STOPPED at once (a ✕ that left it running would be a control that lies); its
    *  owner conversation is told once (the engine's vaultRevoked); its next start asks again. → {ok, outcome, job, stopped} */
@@ -614,18 +624,22 @@ function create({ vault, grants = () => null, log = () => { }, userTodos = null,
     if (jm && typeof jm.lockHeldWords === 'function' && jm.lockHeldWords()) return { ok: false, code: 'records-unread', words: jm.lockHeldWords() };   // B-f276 (主开发 r5074 (1)): the lock HELD — the job cannot be looked up nor stopped: refused by the hold's name, nothing written (its siblings' law)
     const row0 = rowsFor(id)[0] || null;
     if (row0 && !Array.isArray(row0.to)) {   // an unreadable grants store (its fail-closed row): no approval can start the job — and the ✕ still STOPS it (decision ④), said
-      let stopped = false;
-      try { stopped = !!(jm && jm.vaultRevoked(j, VJ.stopWords('revoked', entryLabelOf(VJ.entryOfRow(id))))); } catch { }
-      return { ok: false, code: 'store_unreadable', stopped, error: 'the approvals could not be read (data/grants.json) — the job was stopped; nothing was written' };
+      return afterReady([j], () => {   // r14455: the job's records answered first (afterReady)
+        let stopped = false;
+        try { stopped = !!(jm && jm.vaultRevoked(j, VJ.stopWords('revoked', entryLabelOf(VJ.entryOfRow(id))))); } catch { }
+        return { ok: false, code: 'store_unreadable', stopped, error: 'the approvals could not be read (data/grants.json) — the job was stopped; nothing was written' };
+      });
     }
     const next = VJ.memberWithout(row0, j);
     if (!next.changed) return named('not_approved');
     const w = write(id, next, String(by || 'user').slice(0, 40));
     if (!w.ok) return w;
     audit({ op: 'revoke', job: j, entry: id, by: String(by || 'user').slice(0, 40) });
-    let stopped = false;
-    try { stopped = !!(jm && jm.vaultRevoked(j, VJ.stopWords('revoked', entryLabelOf(VJ.entryOfRow(id))))); } catch (e) { log(`[vault-job] the revoke of ${j} could not stop it (${(e && e.message) || e})`); }
-    return { ok: true, outcome: 'revoked', job: j, stopped };
+    return afterReady([j], () => {   // r14455: the job's records answered first (afterReady)
+      let stopped = false;
+      try { stopped = !!(jm && jm.vaultRevoked(j, VJ.stopWords('revoked', entryLabelOf(VJ.entryOfRow(id))))); } catch (e) { log(`[vault-job] the revoke of ${j} could not stop it (${(e && e.message) || e})`); }
+      return { ok: true, outcome: 'revoked', job: j, stopped };
+    });
   }
   /** THE JOB CARD'S ✕ (主开发 r2528 (d)): it takes back ALL of the job's approvals — the job leaves every row that names it
    *  (each through the ONE writer, narrowing), ONE stop, ONE notice naming them. → {ok, outcome, job, stopped, entries} */
@@ -648,26 +662,32 @@ function create({ vault, grants = () => null, log = () => { }, userTodos = null,
     for (const id of ids) {
       const row0 = rowsFor(id)[0] || null;
       if (row0 && !Array.isArray(row0.to)) {   // an unreadable grants store: nothing written — the ✕ still STOPS the job (decision ④), said
-        let stopped = false;
-        try { stopped = !!(jm && jm.vaultRevoked(j, VJ.stopWords('revoked', entryLabelOf(VJ.entryOfRow(id))))); } catch { }
-        return { ok: false, code: 'store_unreadable', stopped, error: 'the approvals could not be read (data/grants.json) — the job was stopped; nothing was written' };
+        return afterReady([j], () => {   // r14455: the job's records answered first (afterReady)
+          let stopped = false;
+          try { stopped = !!(jm && jm.vaultRevoked(j, VJ.stopWords('revoked', entryLabelOf(VJ.entryOfRow(id))))); } catch { }
+          return { ok: false, code: 'store_unreadable', stopped, error: 'the approvals could not be read (data/grants.json) — the job was stopped; nothing was written' };
+        });
       }
       const next = VJ.memberWithout(row0, j);
       if (!next.changed) continue;
       const w = write(id, next, who);
       if (!w.ok) {   // the review: a part taken back is a take-back — the job STOPS (decision ④), and the answer says how much was written
         if (!n) return w;
-        let stopped = false;
-        try { stopped = !!(jm && jm.vaultRevoked(j, VJ.stopWords('revoked', labels.length > 1 ? `${labels[0]} and ${labels.length - 1} more` : labels[0]))); } catch { }
-        return { ok: false, code: w.code || 'not_written', stopped, entries: n, error: `${n} of its approvals were taken back and the job was stopped; the rest could not be written — press ✕ again` };
+        return afterReady([j], () => {   // r14455: the job's records answered first (afterReady)
+          let stopped = false;
+          try { stopped = !!(jm && jm.vaultRevoked(j, VJ.stopWords('revoked', labels.length > 1 ? `${labels[0]} and ${labels.length - 1} more` : labels[0]))); } catch { }
+          return { ok: false, code: w.code || 'not_written', stopped, entries: n, error: `${n} of its approvals were taken back and the job was stopped; the rest could not be written — press ✕ again` };
+        });
       }
       audit({ op: 'revoke', job: j, entry: id, by: who, all: true });
       labels.push(entryLabelOf(VJ.entryOfRow(id))); n++;
     }
     if (!n) return named('not_approved');
-    let stopped = false;
-    try { stopped = !!(jm && jm.vaultRevoked(j, VJ.stopWords('revoked', labels.length > 1 ? `${labels[0]} and ${labels.length - 1} more` : labels[0]))); } catch (e) { log(`[vault-job] the revoke of ${j} could not stop it (${(e && e.message) || e})`); }
-    return { ok: true, outcome: 'revoked', job: j, stopped, entries: n };
+    return afterReady([j], () => {   // r14455: the job's records answered first (afterReady)
+      let stopped = false;
+      try { stopped = !!(jm && jm.vaultRevoked(j, VJ.stopWords('revoked', labels.length > 1 ? `${labels[0]} and ${labels.length - 1} more` : labels[0]))); } catch (e) { log(`[vault-job] the revoke of ${j} could not stop it (${(e && e.message) || e})`); }
+      return { ok: true, outcome: 'revoked', job: j, stopped, entries: n };
+    });
   }
   /** AN ENTRY IS DELETED (the Vault window's 删除 — src/server/vault-paste-door.js dropEntry / dropAgentEntry), in two steps around the engine's
    *  secretDrop: `dropRow(id)` FIRST — the entry's vault-job row is removed (a delete never leaves an approval dangling; a write
@@ -693,15 +713,17 @@ function create({ vault, grants = () => null, log = () => { }, userTodos = null,
     // starts at the lock's lift (afterLift), never dropped (the vault's delete is already done: its use is refused at the vault meanwhile)
     if (typeof jm.lockHeldWords === 'function' && jm.lockHeldWords()) { owedGone.set(id, { label, why }); log(`[vault-job] the entry ${id} is gone while Background Work's lock is held — the jobs that name it are stopped once it reads`); return 0; }
     const words = VJ.stopWords(why === 'revoked' ? 'revoked' : 'deleted', label || VJ.entryOfRow(id));
-    let n = 0;
     const names = (job) => VJ.refsOf(job).some((r) => { const p = VR.parseRef(r.ref); return !!p && p.id === id; });
-    for (const job of [...jm.jobs.values()]) {
-      if (!names(job)) continue;
-      const parent = job.cronParent ? jm.jobs.get(job.cronParent) : null;
-      if (parent && names(parent) && parent.state !== 'failed' && parent.desiredUp !== false) continue;   // its cron stops it (and its owner is told once — the cron's)
-      try { if (jm.vaultEntryGone(job.id, words)) n++; } catch (e) { log(`[vault-job] ${job.id}: its deleted entry could not stop it (${(e && e.message) || e})`); }
-    }
-    return n;
+    return afterReady([...jm.jobs.values()].filter(names).map((x) => x.id), () => {   // r14455: the records of the jobs it stops answered first (afterReady)
+      let n = 0;
+      for (const job of [...jm.jobs.values()]) {
+        if (!names(job)) continue;
+        const parent = job.cronParent ? jm.jobs.get(job.cronParent) : null;
+        if (parent && names(parent) && parent.state !== 'failed' && parent.desiredUp !== false) continue;   // its cron stops it (and its owner is told once — the cron's)
+        try { if (jm.vaultEntryGone(job.id, words)) n++; } catch (e) { log(`[vault-job] ${job.id}: its deleted entry could not stop it (${(e && e.message) || e})`); }
+      }
+      return n;
+    }, 0);
   }
   /** A JOB REMOVED OR ITS CONTENT CLEARED (the engine's rm / clearJobs): its id leaves every vault-job row (a later job — a new id —
    *  asks again; a cleared one's next start asks again) → the rows changed */
@@ -714,12 +736,14 @@ function create({ vault, grants = () => null, log = () => { }, userTodos = null,
     if (typeof jm.lockHeldWords === 'function' && jm.lockHeldWords()) { owedMasked.set(id, { label }); log(`[vault-job] ${id} turned back to a secret while Background Work's lock is held — its running jobs are stopped once it reads`); return 0; }   // r7504 (5): OWED, done at the lift (as a removed entry's)
     const words = VJ.stopWords('masked', label || VJ.entryOfRow(id));
     const names = (job) => VJ.refsOf(job).some((r) => { const p = VR.parseRef(r.ref); return !!p && p.id === id; });
-    let n = 0;
-    for (const job of [...jm.jobs.values()]) {
-      if (!names(job) || !['up', 'starting', 'awaiting-user'].includes(job.state)) continue;
-      try { if (jm.vaultRevoked(job.id, words)) n++; } catch (e) { log(`[vault-job] ${job.id}: its entry turned back to a secret could not stop it (${(e && e.message) || e})`); }
-    }
-    return n;
+    return afterReady([...jm.jobs.values()].filter((x) => names(x) && ['up', 'starting', 'awaiting-user'].includes(x.state)).map((x) => x.id), () => {   // r14455: the records of the jobs it stops answered first (afterReady)
+      let n = 0;
+      for (const job of [...jm.jobs.values()]) {
+        if (!names(job) || !['up', 'starting', 'awaiting-user'].includes(job.state)) continue;
+        try { if (jm.vaultRevoked(job.id, words)) n++; } catch (e) { log(`[vault-job] ${job.id}: its entry turned back to a secret could not stop it (${(e && e.message) || e})`); }
+      }
+      return n;
+    }, 0);
   }
   function jobGone(jobIds) {
     const ids = (Array.isArray(jobIds) ? jobIds : [jobIds]).map(String).filter((x) => JOB_RE.test(x));
@@ -790,7 +814,7 @@ function create({ vault, grants = () => null, log = () => { }, userTodos = null,
   const owedGone = new Map();   // B-f276 (r5074 (1)): entries gone while the jobs engine held its lock — their jobs' stop, owed
   /** the engine's start at its lock's lift: every owed entry-gone stop is done now, once */
   const owedMasked = new Map();   // row B-0b6d (r7504 (5)): user names turned back to a secret while the lock was held — their running jobs' stop, owed
-  const afterLift = () => { const owed = [...owedGone]; owedGone.clear(); let n = 0; for (const [id, o] of owed) n += entryGone(id, o); const om = [...owedMasked]; owedMasked.clear(); for (const [id, o] of om) n += kindMasked(id, o); return n; };
+  const afterLift = () => { const owed = [...owedGone]; owedGone.clear(); const om = [...owedMasked]; owedMasked.clear(); const all = [...owed.map(([id, o]) => entryGone(id, o)), ...om.map(([id, o]) => kindMasked(id, o))], sum = (ns) => ns.reduce((n, x) => n + (Number(x) || 0), 0); return all.some((x) => x && typeof x.then === 'function') ? Promise.all(all).then(sum) : sum(all); };   // r14455: a stop after its records' wait answers its count then (each never rejects)
   return { gate, payload, noteUses, blocked, waited, onChange, ask, answer, askOver, revoke, revokeAll, dropRow, entryGone, kindMasked, jobGone, rowFacts, usesOf, bindJobs, factsLanded, afterLift };
 }
 

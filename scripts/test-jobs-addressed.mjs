@@ -441,13 +441,13 @@ const CLASS = {
   // row B-1ec1 slice A (主开发 r14077 / r14118 S1): a run's process record read off the loop — a stop accepted earlier that met «not read»
   // (said once); a Stop that WAITS for the record (said at once, nothing of the job changed); the waited record not read (could not reach)
   // or the press taken at its read refused by another door than the main door; a Start pressed after a waiting Stop (it drops the wait)
-  '_recAnswered#1': 'event', '_stopWaitsForRecord#1': 'event', '_stopWaitAnswered#1': 'event', '_stopWaitAnswered#2': 'event', '_stopWaitAnswered#3': 'event', '_stopWaitGo#1': 'event',   /* row B-1ec1 slice B: the waiting press's act after the doors' wait */
+  '_recAnswered#1': 'event', '_stopWaitsForRecord#1': 'event', '_stopWaitAnswered#1': 'event', '_stopWaitAnswered#2': 'event', '_stopWaitGo#1': 'event', '_stopWaitGo#2': 'event',   /* row B-1ec1 slice B: the waiting press's act after the doors' wait (its follow, 主开发 r14450 R4: its run looked at there, after the await) */
   'start#1': 'event',
   '_startStamped#1': 'event',   // 主开发 r14210 M1: the starter's answer lost and the run's record not read or failed — the run kept UNKNOWN, said (never failed)
   '_recWaitSaid#1': 'event',   // 主开发 r14222 e: a start's decision met a record not answered — said by name, no saved doubt
   // B-f276 (lane bl-proposals s1126): a gone wrapper's exit record that could not be read (or is torn) — HELD, said on the row (the run not
   // ended: never a failure); a run the boot met with its record held, judged at the lift by the boot's judge — its stamp of no boot unverified
-  '_exitAnswer#1': 'event', '_bootJudgeLate#1': 'event',
+  '_exitAnswer#1': 'event', '_exitUnreadOnce#1': 'event', '_bootJudgeLate#1': 'event',   /* row B-1ec1 slice B follow (主开发 r14450 R8): a gone run whose end record does not answer — said once a run */
   // B-f276, the stamp unit (lane bl-proposals, 主开发 r5015): a run's process record that could not be read at the boot — HELD, said (the run
   // not judged: never a failure); a person's Stop of such a run — ended on purpose, said; a cron's fire skipped beside such a run — said once
   '_stampAnswer#1': 'event', '_stopUnread#1': 'event', '_fireSkipUnread#1': 'event', '_stampTornLift#1': 'event',
@@ -510,14 +510,15 @@ const DRIVERS = {
   '_stopWaitAnswered#1': async () => { const j = svc('drv-stop-wait-owed'), r = run0(j); jm._stopWaitAnswered(j, r, { verb: 'stop', force: false, caller: null, owed: 'its vault value was taken back' }, { state: 'unreadable', code: 'ETIMEDOUT', waiting: true }); delete r._stopWaits; return j; },
   // 主开发 r14118 S1: the record a waiting Stop waited for did not read — the job could not be reached, said once
   '_stopWaitAnswered#2': async () => { const j = svc('drv-stop-wait-unread'), r = run0(j); jm._stopWaitAnswered(j, r, { verb: 'stop', force: false, caller: null }, { state: 'unreadable', code: 'ETIMEDOUT', waiting: true }); return j; },
-  // 主开发 r14210 should 4: a RESTART that waited, its run ended and another run standing — said, nothing more started
-  '_stopWaitAnswered#3': async () => { const j = svc('drv-stop-wait-restart-other'), r = run0(j); run0(j); jm._stopWaitAnswered(j, r, { verb: 'restart', force: false, caller: null }, { state: 'data', value: {} }); return j; },
+  // 主开发 r14210 should 4: a RESTART that waited, its run ended and another run standing — said, nothing more started (row B-1ec1 slice B follow,
+  // 主开发 r14450 R4: looked at in _stopWaitGo, after the doors' wait — given here)
+  '_stopWaitGo#1': async () => { const j = svc('drv-stop-wait-restart-other'), r = run0(j); run0(j); const un = stub(jm, { pressReady: () => null }); jm._stopWaitAnswered(j, r, { verb: 'restart', force: false, caller: null }, { state: 'data', value: {} }); un(); return j; },
   // 主开发 r14222 e: a start's decision over a record not answered — said by name, nothing saved
   '_recWaitSaid#1': async () => { const j = svc('drv-rec-wait-said'), r = run0(j); jm._recWaitSaid(j, r, 'boot', 'its last run\'s process record has'); return j; },
   // 主开发 r14210 M1: the third road — the starter's answer lost, the run's record read and failed — kept unknown, said
   '_startStamped#1': async () => { const j = svc('drv-start-unknown'), r = run0(j); jm._startStamped(j, r, '/nonexistent/spec.json', 'manual', { unknown: true, why: 'a made-up lost answer' }, { state: 'unreadable', code: 'EACCES' }); return j; },
   // 主开发 r14118 S1: the waiting Stop taken at its read and refused by another door than the main door — said
-  '_stopWaitGo#1': async () => { const j = svc('drv-stop-wait-refused'), r = run0(j); const un = stub(jm, { stop: () => ({ error: 'a made-up refusal' }), pressReady: () => null });   /* row B-1ec1 slice B: the doors' wait given (its own legs elsewhere) */ jm._stopWaitAnswered(j, r, { verb: 'stop', force: false, caller: null }, { state: 'data', value: {} }); un(); return j; },
+  '_stopWaitGo#2': async () => { const j = svc('drv-stop-wait-refused'), r = run0(j); const un = stub(jm, { stop: () => ({ error: 'a made-up refusal' }), pressReady: () => null });   /* row B-1ec1 slice B: the doors' wait given (its own legs elsewhere) */ jm._stopWaitAnswered(j, r, { verb: 'stop', force: false, caller: null }, { state: 'data', value: {} }); un(); return j; },
   // 主开发 r14118 S1: a Start pressed after a waiting Stop — the wait dropped, said (the latest press wins)
   'start#1': async () => { const j = svc('drv-start-drops-wait'), r = run0(j); r._stopWaits = { verb: 'stop', force: false, caller: null, at: Date.now() }; jm.start(j, { caller: null }); return j; },
   '_doubtBlocks#1': async () => { const j = svc('drv-doubt'), r = run0(j, { endedAt: Date.now() }); const un = stub(jm, { _runDoubt: () => 'its pid.json is unreadable', _runScope: () => SCOPE }); jm._doubtBlocks(j, r, 'manual'); un(); return j; },
@@ -545,6 +546,8 @@ const DRIVERS = {
   '_fireSkipUnread#1': async () => { const c = mkJob(jm, { kind: 'cron', name: 'drv-fire-skip-unread', schedule: { everyMs: 3600e3 }, action: { type: 'spawn-task', task: { cmd: { argv: ['sh', '-c', 'true'] } } } }), k = task('drv-fire-skip-child'); k.cronParent = c.id; k.state = 'up'; run0(k); jm._fireSkipUnread(c, k, { code: 'EIO' }); return c; },   // the stamp unit (c)
   '_stampTornLift#1': async () => { const j = svc('drv-stamp-torn-lift'), r = run0(j); j.state = 'up'; jm._stampTornLift(j, r, '/made-up/pid.json.corrupt-1'); return j; },   // the stamp unit, r5291: a torn lift judges nothing, said
   '_exitAnswer#1': async () => { const j = svc('drv-exit-held'), r = run0(j); j.state = 'up'; const un = stub(jm, { _ctlAnswer: () => ({ state: 'unreadable', code: 'EIO', why: 'the read failed', error: Object.assign(new Error('a placed refusal'), { code: 'EIO' }) }) }); try { jm._exitAnswer(j, r, 'sweep'); } finally { un(); for (const e of (jm._exitHolds || new Map()).values()) e.hold.stop(); if (jm._exitHolds) jm._exitHolds.clear(); } return j; },   // B-f276 (s1126)
+  // row B-1ec1 slice B follow (主开发 r14450 R8): a gone run whose end record does not answer — said once a run (its row stays up, judged when it reads)
+  '_exitUnreadOnce#1': async () => { const j = svc('drv-exit-unread'), r = run0(j); jm._exitUnreadOnce(j, r, { state: 'unreadable', code: 'ETIMEDOUT', waiting: true }); return j; },
   '_bootJudgeLate#1': async () => { const j = svc('drv-boot-late-unverified'), r = run0(j); j.state = 'up'; jm._bootJudgeLate(j, r, { pid: 4244 }, null); return j; },   // B-f276 (s1126): a stamp with no boot id
   '_hubMainTaskEnd#1': async () => { const j = task('drv-boot-hub-task'), r = run0(j, { hubMain: true }); jm._bootNoExit(j, r, { cause: 'env-restart' }); return j; },   // r1610 (as _bootNoExit#3's road)
   '_hubMainDown#1': async () => { const j = svc('drv-end-hub-main'), r = run0(j); const un = stub(jm, { _countEnd: () => ({ count: 0, park: false }) }); jm._finalizeRun(j, r, { code: 0, endedAt: Date.now(), hubMain: true }, 'exit'); un(); return j; },   // B-2c5c unit 2

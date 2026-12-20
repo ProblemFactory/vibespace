@@ -458,7 +458,7 @@ console.log('C3 the JOB CARD\'s take-back: every approval naming the job, an ent
   const rowsBefore = { tok: approves(W, E('tok'), id), t2: approves(W, E('t2'), id) };
   ok(!!yes && yes.ok === true && up && rowsBefore.tok && rowsBefore.t2, 'C3 — the scene: both entries approved once, the service runs; the second entry is now the conversation\'s own, its row still naming the job', { yes, up, rowsBefore });
   const has = typeof W.door.revokeAll === 'function';
-  const back = has ? W.door.revokeAll(id, { by: 'user' }) : null;
+  const back = has ? await W.door.revokeAll(id, { by: 'user' }) : null;   // row B-1ec1 slice B follow (主开发 r14455): the door answers after its records' wait
   await W.untilMs(() => !['up', 'starting', 'stopping'].includes(job.state), 15000);
   const rowsAfter = { tok: approves(W, E('tok'), id), t2: approves(W, E('t2'), id) };
   ok(has && !!back && back.ok !== false && !rowsAfter.tok && !rowsAfter.t2 && job.desiredUp === false && !['up', 'starting'].includes(job.state), 'C3 — THE LAW (D8 «撤销（job 卡 ✕）→ 停»): the job card\'s take-back takes the job out of EVERY row that names it — the dropped entry\'s too — and stops it', { door: has ? 'revokeAll' : 'the door has no job-card take-back', back, rowsAfter, desiredUp: job.desiredUp, state: job.state });

@@ -629,7 +629,7 @@ function registerPasteRoutes(app, { paste, vault = null, jobAsks = null, content
   // row B-0b6d (the owner 2026-12-01, 主开发 r7237): THE TURN — the person's one press on a plain entry's row («It is a user name» /
   // «It is a secret»): the entry's box kind flips IN PLACE (its name, value, grants and every reference stay; the masks are rebuilt
   // at that record write, and its notice redraws every page); the engine writes ONE audit line — kinds, never a value
-  app.post('/api/vault/entry-kind', person((req) => {
+  app.post('/api/vault/entry-kind', person(async (req) => {
     const [page] = take(req, 'page');
     const b = req.body || {};
     // 验证是你 (the reader round): a turn TOWARD a user name SHOWS the value in its row and lets a conversation that may use it read it —
@@ -642,7 +642,7 @@ function registerPasteRoutes(app, { paste, vault = null, jobAsks = null, content
       let stopped = 0;
       if (!r.unchanged && r.from === VK.USER_NAME_KIND && VK.maskedOf(r.to) && jobAsks && typeof jobAsks.kindMasked === 'function') {
         let label = null; try { const s = (vault.secretNames() || []).find((x) => x && x.name === b.entry); label = (s && s.label) || null; } catch { label = null; }
-        try { stopped = jobAsks.kindMasked(`secrets:${b.entry}#secret`, { label }) || 0; } catch { stopped = 0; }
+        try { stopped = jobAsks.kindMasked(`secrets:${b.entry}#secret`, { label }); stopped = (await stopped) || 0; } catch { stopped = 0; }   // row B-1ec1 slice B follow (主开发 r14455): the door answers after its records' wait
       }
       return stopped ? { ...r, jobsStopped: stopped } : r;
     }

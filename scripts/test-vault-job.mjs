@@ -422,7 +422,7 @@ async function legHeldPress(doorSrc = null) {
   await W.door.factsLanded();
   rows.held = h; rows.open = cards(W).length;
   row(!!h && h.ok === false && h.code === 'records-unread' && cards(W).length === 1, 'jobs.json HELD (its memory empty because unread): a press on a job\'s approval card is REFUSED BY NAME (records-unread) — the card stays open, never closed as over', { h, open: cards(W).length });
-  const rv = W.door.revokeAll(job.id, { by: 'user' });
+  const rv = await W.door.revokeAll(job.id, { by: 'user' });
   row(!!rv && rv.ok === false && rv.code === 'records-unread' && cards(W).length === 1, 'round wgbjnr750: the job card\'s ✕ while held is refused BY NAME (records-unread), never «bad_revoke» — nothing taken back', rv);
   { const VR = fs.readFileSync(path.join(REPO, 'src/routes/vault.js'), 'utf8');
     row(VR.includes("'records-unread': 503,") && VR.includes("(code === 'records-unread' && r && r.words)"), 'round wgbjnr750 (pin): the route answers a held refusal 503 with the hold\'s words — never the bare code with 400'); }
@@ -686,7 +686,7 @@ async function legStanding() {
   W.door.answer(a.askId, { answer: 'allow', reauthed: true, by: 'user', person: true });
   const up = await W.untilMs(() => W.got().length >= 1 && job.state === 'up', 4000);
   const since2 = Number((memberOf(W, E_T2).since || {})[job.id]);
-  const rv = W.door.revoke(E_TOK, job.id, { by: 'user' });   // ONE entry's own ✕ (its Vault row): that entry only, the job stopped
+  const rv = await W.door.revoke(E_TOK, job.id, { by: 'user' });   // ONE entry's own ✕ (its Vault row): that entry only, the job stopped
   await W.untilMs(() => (job.state !== 'up' && job.state !== 'starting') || job.desiredUp !== false, 3000);   // the stop landed (or none is meant)
   const kept = JSON.stringify(memberOf(W, E_T2).jobs) === JSON.stringify([job.id]);
   W.jm.start(job);
@@ -737,12 +737,12 @@ async function legTakeAll() {
   W.door.answer(a.askId, { answer: 'allow', reauthed: true, by: 'user', person: true });
   const up = await W.untilMs(() => W.got().length >= 1 && job.state === 'up', 4000);
   const t0 = W.told.length;
-  const rv = W.door.revokeAll(job.id, { by: 'user' });
+  const rv = await W.door.revokeAll(job.id, { by: 'user' });
   await W.untilMs(() => (job.state !== 'up' && job.state !== 'starting') || job.desiredUp !== false, 3000);   // the stop landed (or none is meant)
   const notes = W.told.slice(t0).filter((x) => /took back its vault entry/.test(x.text));
   row(up.ok && rv.ok && rv.entries === 2 && rv.stopped === true && W.grants.rowsFor('vault-job', E_TOK).length === 0 && W.grants.rowsFor('vault-job', E_T2).length === 0 && job.desiredUp === false && notes.length === 1 && jobLines(W).filter((l) => l.includes('"op":"revoke"') && l.includes(job.id)).length === 2,
     'F1 (d) — THE JOB CARD\'S ✕ takes back ALL of the job\'s approvals (both rows), ONE stop, ONE notice, a revoke line per entry', { up, rv, notes: notes.length });
-  const again = W.door.revokeAll(job.id, { by: 'user' });
+  const again = await W.door.revokeAll(job.id, { by: 'user' });
   row(!again.ok && again.code === 'not_approved', '…and again ⇒ not_approved, nothing written', again);
   W.release(); W.end();
   return rows;
@@ -803,7 +803,7 @@ async function legTakeAllRows(doorSrc = null) {
   W.door.answer(a.askId, { answer: 'allow', reauthed: true, by: 'user', person: true });
   const up = await W.untilMs(() => W.got().length >= 1 && job.state === 'up', 4000);
   W.grants.set('vault-job', E_T3, { to: [{ kind: 'conversation', key: 'conv-a', jobs: [job.id] }] }, 'test');   // an approval of an entry the job no longer declares (its third, dropped)
-  const rv = W.door.revokeAll(job.id, { by: 'user' });
+  const rv = await W.door.revokeAll(job.id, { by: 'user' });
   rows.left = [E_TOK, E_T2, E_T3].filter((e) => W.grants.rowsFor('vault-job', e).length > 0);
   if (doorSrc) { W.release(); W.end(); return rows; }
   row(up.ok && rv.ok && rv.entries === 3 && rows.left.length === 0, 'r2666 (2) — the job card\'s ✕ takes back EVERY vault-job row that names the job — the one of an entry it no longer declares too', { up, rv, left: rows.left });
@@ -851,7 +851,7 @@ async function legRevoke(doorSrc = null) {
   W.vault.agentMint('agent:conv-a/tok', { length: 32 });
   const { job, a, ok: up } = await approvedService(W, 'revk');
   const t0 = W.told.length;
-  const rv = W.door.revoke(a.entry, job.id, { by: 'user' });
+  const rv = await W.door.revoke(a.entry, job.id, { by: 'user' });
   await stopLanded(W, job);
   rows.desired = job.desiredUp;   // the control's signal: the stop's own intent (no clock — the program also exits by itself after ~3 s)
   const notes = W.told.slice(t0).filter((x) => /took back its vault entry/.test(x.text));
@@ -862,7 +862,7 @@ async function legRevoke(doorSrc = null) {
   const st = W.jm.start(job);
   await W.door.factsLanded();   // the card is filed when its file facts land (off the loop)
   row(st.ok && st.state === 'waiting' && st.waitFor === 'approval' && cards(W).filter((i) => i.action.jobId === job.id).length === 1, 'its next start ASKS AGAIN: waiting for approval, ONE new card', st);
-  const again = W.door.revoke(a.entry, job.id, { by: 'user' });
+  const again = await W.door.revoke(a.entry, job.id, { by: 'user' });
   row(!again.ok && again.code === 'not_approved', 'a ✕ on a job no longer approved ⇒ not_approved, nothing written', again);
   W.release(); W.end();
   return rows;
@@ -878,7 +878,7 @@ async function legEntryGone(doorSrc = null) {
   const t0 = W.told.length;
   const d = W.door.dropRow(a.entry, { by: 'user' });
   W.vault.secretDrop('agent:conv-a/tok');
-  const n = W.door.entryGone(a.entry, { label: 'tok' });
+  const n = await W.door.entryGone(a.entry, { label: 'tok' });
   await stopLanded(W, job);
   rows.desired = job.desiredUp;
   await W.door.factsLanded();   // the card is filed when its file facts land (off the loop)
@@ -1307,7 +1307,7 @@ async function legCronRevoke() {
   const child = [...W.jm.jobs.values()].find((j) => j.cronParent === cron.id);
   const up = await W.untilMs(() => W.got().length >= 1 && !!child && child.state === 'up', 4000);
   const t0 = W.told.length;
-  const rv = W.door.revoke(a.entry, cron.id, { by: 'user' });
+  const rv = await W.door.revoke(a.entry, cron.id, { by: 'user' });
   const off = await W.untilMs(() => !!child && !['up', 'starting'].includes(child.state), 3000);
   row(up.ok && rv.ok && rv.stopped === true && cron.desiredUp === false && off.ok && !['up', 'starting'].includes(child.state) && W.told.slice(t0).filter((x) => /took back its vault entry/.test(x.text)).length === 1,
     'REVOKE on a SCHEDULE: its run that is UP holding the value is stopped with it (not only its waiting runs), no next fire, ONE notice', { up: up.ok, rv, cron: cron.desiredUp, child: child && child.state, told: W.told.slice(t0).map((x) => x.text.slice(0, 120)) });

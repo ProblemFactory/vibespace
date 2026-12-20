@@ -735,13 +735,13 @@ console.log('⑨ r5074: the single take-back, a deleted entry\'s stops, the end 
   const doorOf = (D, logs) => D.create({ vault: { state: () => 'unlocked', secretNames: () => [], secretGet: () => ({ ok: false }), noteUse() { }, blocked: () => false, onUnlock() { }, audit() { } }, grants: () => ({ rowsFor: () => [], onChange() { } }), log: (l) => logs.push(l) });
   const ROW = 'secrets:made-up-key#secret', JOB = 'jb-0d1e2f30';
   { const logs = [], door = doorOf(VDOOR, logs); const eng = standIn(true); door.bindJobs(eng);
-    const rv = door.revoke(ROW, JOB);
-    const g = door.entryGone(ROW), owedSaid = logs.filter((l) => l.includes(`the entry made-up-key`) || l.includes('stopped once it reads')).length;
-    const again = door.afterLift(), owedAgain = logs.filter((l) => l.includes('stopped once it reads')).length;   // still held: owed again
-    eng.lockHeldWords = () => null; const lifted = door.afterLift(), owedAfter = door.afterLift();
+    const rv = await door.revoke(ROW, JOB);   // row B-1ec1 slice B follow (主开发 r14455): the door answers after its records' wait
+    const g = await door.entryGone(ROW), owedSaid = logs.filter((l) => l.includes(`the entry made-up-key`) || l.includes('stopped once it reads')).length;
+    const again = await door.afterLift(), owedAgain = logs.filter((l) => l.includes('stopped once it reads')).length;   // still held: owed again
+    eng.lockHeldWords = () => null; const lifted = await door.afterLift(), owedAfter = await door.afterLift();
     judged(!!eng, !!(rv && rv.ok === false && rv.code === 'records-unread' && rv.words === HELD), '⑨ r5074 (1): the take-back of ONE job\'s use while the lock is held answers the hold by name — nothing written, the job not left running unstopped by a write', rv);
     ok(g === 0 && owedSaid >= 1 && again === 0 && owedAgain >= 2 && lifted === 0 && owedAfter === 0, '⑨ r5074 (1): a deleted entry while the lock is held OWES its jobs\' stop — said, kept owed while held, done at the lift (afterLift) once, then nothing owed', { g, owedSaid, again, owedAgain, lifted, owedAfter }); }
-  { const logs = [], door = doorOf(TipRevoke, logs); door.bindJobs(standIn(true)); const rv = door.revoke(ROW, JOB);
+  { const logs = [], door = doorOf(TipRevoke, logs); door.bindJobs(standIn(true)); const rv = await door.revoke(ROW, JOB);
     judged(true, !!(rv && rv.code !== 'records-unread'), 'RED — the tip\'s door (a copy): the take-back under a held lock goes on as if the job could be looked up', rv); }
   const EPS = require(path.join(ROOT, 'src/server/end-proposals.js')), EPC = require(path.join(ROOT, 'src/end-proposal.js'));
   const EP_SRC = realRead.call(fs, path.join(ROOT, 'src/server/end-proposals.js'), 'utf8');
