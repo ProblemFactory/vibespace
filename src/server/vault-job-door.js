@@ -613,7 +613,7 @@ function create({ vault, grants = () => null, log = () => { }, userTodos = null,
     const p = jm && typeof jm.vaultReady === 'function' ? jm.vaultReady(ids) : null;
     if (!p) return fn();
     const q = p.then(fn, fn);
-    return fail === undefined ? q : q.catch((e) => { log(`[vault-job] a take-back after its records' wait failed (${(e && e.message) || e})`); return fail; });
+    return fail === undefined ? q : q.catch((e) => { log(`[vault-job] a take-back after its records' wait failed (${(e && e.code) || (e && e.name) || 'an error'})`); return fail; });   // r14484 (3): the error's code, else its name — never its message
   };
   /** THE PERSON TAKES IT BACK (✕ on the Vault row's job chip or the job card — src/routes/vault.js person()): the job leaves the
    *  entry's row through the ONE writer and is STOPPED at once (a ✕ that left it running would be a control that lies); its

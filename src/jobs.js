@@ -295,6 +295,9 @@ const recWhole = (name, v) => name === 'bound.json' || (name === 'pid.json' && N
 const recHeld = (k) => !!k && ((k.state === 'data' && !k.notWhole) || !!k.final);   // 主开发 r14210 M3: KEPT is a whole record (or S3's final absent); a stamp that parses is still answered as data
 const REC_UNANSWERED = new Set(['not read yet', 'ETIMEDOUT', 'EWAITED', 'ELINE']);   // r14210 M2: NOT ANSWERED — not read yet, the read's bound, the wait's bound, the line full
 const recWaits = (a) => !!a && a.state === 'unreadable' && !!a.waiting;
+// row B-1ec1 slice B's second follow (主开发 r14484 (4)): a record's WAIT CODES worded as slice A's not-read lines word them — the bound's, the
+// line's own wait, the line full; any other code as it is
+const recWaitWords = (code) => (code === 'ETIMEDOUT' || code === 'not read yet' ? 'this machine\'s data folder has not answered' : code === 'EWAITED' ? 'it waited on a record read that has not returned' : code === 'ELINE' ? 'the records\' line was full' : String(code || 'unreadable'));
 const REC_WAIT_DOUBT = 'its process record has not been read yet';   // r14222 e: _runDoubt's words for a record not answered — never a saved doubt   // an ANSWERED failure (torn bytes, an errno not absent) is no wait: the base's own road   // a stamp with a start (or its listing's start text)
 const HUB_MAIN_WORDS = 'this job is the running VibeSpace: it is not stopped here';
 const HUB_UNREAD_RECORD_WORDS = 'VibeSpace could not tell whether this job holds the running VibeSpace (its process record has not been read yet): it is not stopped here';   // row B-1ec1 slice A
@@ -1449,7 +1452,7 @@ class JobManager {
     if (run._exitUnreadSaid) return;
     run._exitUnreadSaid = true;
     const code = (k && k.code) || 'not read yet';
-    const what = `its wrapper is gone and its end record has not been read yet (${code === 'ETIMEDOUT' ? 'this machine\'s data folder has not answered' : code}) — the run is judged when it reads; it is read again`;
+    const what = `its wrapper is gone and its end record has not been read yet (${recWaitWords(code)}) — the run is judged when it reads; it is read again`;
     this.d.log(`[jobs] ${job.id}: ${what}`); this._touch(job, { what });
   }
   /** a cron child whose parent still schedules fires is that cron's run ring */
@@ -4018,6 +4021,9 @@ class JobManager {
     const t = scope && this._unreadSince ? this._unreadSince.get(scope.unit) : undefined;
     return t !== undefined && now() - t < (this.d.unreadKillMs ?? UNREAD_KILL_MS);
   }
+  /** row B-1ec1 slice B's second follow (主开发 r14450 R2 / r14484 (1)): A GATE ON ONE WORD — a reap whose last try waited for its run's exit record
+   *  (not answered within its bound) is UNKNOWN, not a failed try: held uncounted (never dropped on «not read»: its scope was never read) */
+  _exitAhead(run) { const last = run && run._reap && run._reap.last; return !!last && last.why === 'exit'; }
   /** a reap dropped after its tries (round 7: THREE CAUSES, THREE WORDS — the last attempt's): no read answered; its kill was
    *  refused (the errno); processes survived its kill (the count read) — or nothing more when it could not prove its wrapper
    *  gone (said at the first attempt) */
@@ -4036,6 +4042,7 @@ class JobManager {
     // scope and kept nothing; the read answered, so never «did not answer a read»
     if (last.why === 'judging') return `its wrapper was gone and its processes were still being judged when its last try ended (${tries} tries) — ${sureHub ? hubCmd : judgeCmd}`;
     if (last.why === 'bound') return `its wrapper was gone and its bound record could not be read (${last.code}) in ${tries} tries — not reaped: its scope is not known`;   // r9287 (3)
+    if (last.why === 'exit') return `its wrapper was gone and its end record has not been read yet (${recWaitWords(last.code)}) in ${tries} tries — not reaped: its scope is read only after it`;   // row B-1ec1 slice B's second follow (主开发 r14484 (1)): its line for the word (a try that waits on it is held uncounted: _exitAhead)
     if (last.why === 'refused') return `its wrapper was gone and its scope ${n ? `still held ${n} process${es(n)}` : 'held processes'} — its kill was refused (${last.code}) in ${tries} tries — ${cmd}`;
     if (last.why === 'survived') return `its wrapper was gone and ${last.n} process${es(last.n)} survived its kill in ${tries} tries — ${cmd}`;
     return `its wrapper was gone and its scope ${this._listWords(scope, `${tries} tries`)} — ${cmd}`;
@@ -4434,7 +4441,7 @@ class JobManager {
         if (kept) { if (recWaits(run._rec && run._rec['bound.json']) || recWaits(run._rec && run._rec['pid.json'])) this._recWaitSaid(job, run, trigger, 'what its last run left is not judged yet: its records have'); return false; }   // 主开发 r14222 e: the deferral said by name
         const last = (run._reap && run._reap.last) || { why: 'unread' }; // round 8: the cause the last attempt met, worded
         // r11925 (W2): every word a try can write has its own words here (test-marked-walk's census) — a try whose kill was still judging is never «did not answer a read»
-        const why = last.why === 'refused' ? `its scope's kill was refused (${last.code})` : last.why === 'survived' ? `${last.n} process${last.n === 1 ? '' : 'es'} survived its scope's kill` : last.why === 'bound' ? `its last run's bound record could not be read (${last.code})` : last.why === 'judging' ? `its last run's processes were still being judged when its reap's try ended` : last.why === 'unproven' ? `its last run's wrapper is not proven gone` : last.why === 'unread' ? `its last run's scope did not answer a read` : `its last run's scope was not reaped (${last.why})`;
+        const why = last.why === 'refused' ? `its scope's kill was refused (${last.code})` : last.why === 'survived' ? `${last.n} process${last.n === 1 ? '' : 'es'} survived its scope's kill` : last.why === 'bound' ? `its last run's bound record could not be read (${last.code})` : last.why === 'judging' ? `its last run's processes were still being judged when its reap's try ended` : last.why === 'unproven' ? `its last run's wrapper is not proven gone` : last.why === 'unread' ? `its last run's scope did not answer a read` : last.why === 'exit' ? `its last run's end record has not been read yet (${recWaitWords(last.code)})` : `its last run's scope was not reaped (${last.why})`;   // row B-1ec1 slice B's second follow (主开发 r14484 (1)): «exit» in words
         const what = `${why} in ${this._graceMs() / 1000} s — its next run starts anyway (the reap is retried)`;
         this.d.log(`[jobs] ${job.id} ${what}`); this._touch(job, { what });
         return true;
@@ -6308,12 +6315,13 @@ class JobManager {
   }
   /** row B-1ec1 slice B (主开发 r14412): the wrapper file's time (data/bin/job-wrapper.js), asked on the records' line — answered (its time,
    *  or nought for a stat that failed: no update window). Slice B's follow (主开发 r14441 / r14450 R1): NEVER KEPT PAST WHAT CAN MOVE IT — an
-   *  update rewrites the file while this hub runs (its time moves FORWARD): a time is asked again at the next end that needs it once a quarter
-   *  of the window has passed; an answered error (the file absent while it is replaced) is never kept — only the pass that asked it judges its
-   *  own ends on it. → null when answered and fresh, or the ask's promise */
+   *  update rewrites the file while this hub runs (its time moves FORWARD). Its second follow (主开发 r14484 (2)): the short cache (a quarter of
+   *  the window) serves only a time ALREADY PAST THE BOOT (it can only move forward); a time before the boot serves only the pass that asked
+   *  it; an answered error serves no pass — the end is owed and the next pass asks again (an end with the update-window reason is itself the
+   *  sign that a newer wrapper ran). → null when answered and served, or the ask's promise */
   _wrapperAtAsk() {
     const k = this._wrapperAt;
-    if (k && ((!!k.pass && k.pass === this._passNo) || (k.at > 0 && now() - k.askedAt < UPDATE_WINDOW_MS / 4))) return null;
+    if (k && ((k.at > 0 && !!k.pass && k.pass === this._passNo) || (k.at > (this._bootAt || 0) && now() - k.askedAt < UPDATE_WINDOW_MS / 4))) return null;
     if (this._wrapperAtP) return this._wrapperAtP;
     const askedAt = now(), pass = this._passNo || 0, f = path.join(this.d.dataDir, 'bin', 'job-wrapper.js');
     const p = this._wrapperAtP = this._recAsk(() => (this.d.recFs || fs.promises).stat(f).then((s) => ({ at: Number(s.mtimeMs) || 0 }), (error) => ({ error }))).then((x) => {
@@ -6606,7 +6614,7 @@ class JobManager {
     await Promise.allSettled([...this._reapLater].map(async ([r, e]) => {
       if (await this._reapScope(e.job, r)) return;
       if (this._unreadAhead(e.job, r)) return;   // 主开发 r9134: an unread list waits out its bound uncounted — never dropped before its blind kill had its tries
-      if (r._reap && r._reap.last && r._reap.last.why === 'exit') return;   // row B-1ec1 slice B follow (主开发 r14450 R2): a reap that waits for its exit record is UNKNOWN, not a failed try — uncounted, never dropped on «not read» (its scope was never read)
+      if (this._exitAhead(r)) return;   // row B-1ec1 slice B follow (主开发 r14450 R2, r14484 (1)): a reap that waits for its exit record is UNKNOWN, not a failed try — uncounted, never dropped on «not read» (its scope was never read); the gate of one word
       const tries = this.d.reapTries || REAP_TRIES; // a suite's seam
       if (++e.tries < tries || this._reapLater.get(r) !== e) return;
       this._reapLater.delete(r);

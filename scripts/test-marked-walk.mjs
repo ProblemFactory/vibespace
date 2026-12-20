@@ -850,7 +850,7 @@ try {
     // r11925 (W2's pin): EVERY PLACE THAT WORDS THE REAP's LAST TRY KNOWS EVERY WORD A TRY CAN WRITE — the writers' words read from the file
     // (`last = { why: '<w>'`); each reader (a method with a `last.why === '…'` chain) names each of them; a gate on ONE word is named here
     // with its reason. RED: a word planted as a try writes it, that the readers lack
-    const ONE_WORD_GATES = { _unreadAhead: 'a gate on one word: an unread try is held uncounted while its scope\'s blind kill is not due' };
+    const ONE_WORD_GATES = { _unreadAhead: 'a gate on one word: an unread try is held uncounted while its scope\'s blind kill is not due', _exitAhead: 'a gate on one word: a try that waited for its run\'s exit record is held uncounted while the record does not answer (row B-1ec1 slice B, 主开发 r14450 R2 / r14484 (1))' };
     const KW = new Set(['if', 'for', 'while', 'switch', 'return', 'catch', 'function']);
     const lastWords = (src) => {
       const writers = [...new Set([...src.matchAll(/\blast = \{ why: '(\w+)'/g)].map((m) => m[1]))];

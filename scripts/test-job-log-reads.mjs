@@ -1014,14 +1014,16 @@ console.log('⑭ row B-1ec1 slice A (主开发 r14077 / r14113) — a run\'s pro
       return { hits, ended: !!run.endedAt, cause: run.cause || null };
     } finally { fs.readFileSync = rf; fs.statSync = sf; if (J) { try { J.shutdown(); } catch { } } try { kid.kill('SIGKILL'); } catch { } }
   };
-  // (q) row B-1ec1 slice B follow (主开发 r14441 / r14450 R1): THE WRAPPER FILE's TIME IS NEVER KEPT PAST WHAT CAN MOVE IT — (1) an update rewrites
-  // the file while this hub runs (its time moves FORWARD): a first update_window end read it older than the boot (a fault of the install,
-  // «wrapper-mismatch»); the file rewritten and that answer aged past a quarter of the window (its askedAt moved back: the clock's stand-in), a
-  // later end asks it again and is the update's («update_window»); (2) an answered error (no file: absent while it is replaced) is never kept —
-  // the file written, the next end (no time passed) asks again. Tasks (a service's mismatch end takes its restart ladder). REDS: a copy keeping
-  // the time for the hub's life once it stood outside the window; a copy keeping an absent answer a quarter window, as a time
-  const KEEP_WRAPPER_AT = copy([["    if (k && ((!!k.pass && k.pass === this._passNo) || (k.at > 0 && now() - k.askedAt < UPDATE_WINDOW_MS / 4))) return null;", "    if (k && (k.kept || (!!k.pass && k.pass === this._passNo) || (k.at > 0 && now() - k.askedAt < UPDATE_WINDOW_MS / 4))) return null;"], ["      this._wrapperAt = { at, askedAt, pass };", "      this._wrapperAt = { at, askedAt, pass, kept: !(at > (this._bootAt || 0) && now() - at < UPDATE_WINDOW_MS) };"]]);   // MUTANT: kept for the hub's life
-  const KEEP_ABSENT = copy([["    if (k && ((!!k.pass && k.pass === this._passNo) || (k.at > 0 && now() - k.askedAt < UPDATE_WINDOW_MS / 4))) return null;", "    if (k && ((!!k.pass && k.pass === this._passNo) || (now() - k.askedAt < UPDATE_WINDOW_MS / 4))) return null;"]]);   // MUTANT: an absent answer kept as a time
+  // (q) row B-1ec1 slice B follow (主开发 r14441 / r14450 R1, r14484 (2)): THE WRAPPER FILE's TIME IS NEVER KEPT PAST WHAT CAN MOVE IT — (1) an
+  // update rewrites the file while this hub runs (its time moves FORWARD): a first update_window end read it older than the boot (a fault of the
+  // install, «wrapper-mismatch»); the file rewritten, the next pass's end (no time passed: inside the short cache) asks again — a time before
+  // the boot is never cached — and is the update's («update_window»); (2) AN ANSWERED ERROR SERVES NO PASS: no file at the first end's pass —
+  // owed, not judged; the file written, the next pass asks again and judges the update's end. Tasks (a service's mismatch end takes its restart
+  // ladder). REDS: a copy keeping the time for the hub's life once it stood outside the window; a copy caching a time before the boot a quarter
+  // window; a copy serving an answered error to the pass that asked it (the first follow's two forms)
+  const KEEP_WRAPPER_AT = copy([["    if (k && ((k.at > 0 && !!k.pass && k.pass === this._passNo) || (k.at > (this._bootAt || 0) && now() - k.askedAt < UPDATE_WINDOW_MS / 4))) return null;", "    if (k && (k.kept || (k.at > 0 && !!k.pass && k.pass === this._passNo) || (k.at > (this._bootAt || 0) && now() - k.askedAt < UPDATE_WINDOW_MS / 4))) return null;"], ["      this._wrapperAt = { at, askedAt, pass };", "      this._wrapperAt = { at, askedAt, pass, kept: !(at > (this._bootAt || 0) && now() - at < UPDATE_WINDOW_MS) };"]]);   // MUTANT: kept for the hub's life
+  const OLD_CACHED = copy([["    if (k && ((k.at > 0 && !!k.pass && k.pass === this._passNo) || (k.at > (this._bootAt || 0) && now() - k.askedAt < UPDATE_WINDOW_MS / 4))) return null;", "    if (k && ((k.at > 0 && !!k.pass && k.pass === this._passNo) || (k.at > 0 && now() - k.askedAt < UPDATE_WINDOW_MS / 4))) return null;"]]);   // MUTANT: a time before the boot cached a quarter window (the first follow's form)
+  const ERROR_SERVED = copy([["    if (k && ((k.at > 0 && !!k.pass && k.pass === this._passNo) || (k.at > (this._bootAt || 0) && now() - k.askedAt < UPDATE_WINDOW_MS / 4))) return null;", "    if (k && ((!!k.pass && k.pass === this._passNo) || (k.at > (this._bootAt || 0) && now() - k.askedAt < UPDATE_WINDOW_MS / 4))) return null;"]]);   // MUTANT: an answered error served to the pass that asked it (the first follow's form)
   const sceneQ = async (Mod, tag, absent) => {
     const kids = [0, 1].map(() => spawn(process.execPath, ['-e', 'setTimeout(() => { }, 60000)'], { detached: true, stdio: 'ignore' }));
     const dir = mkDir('sliceb-wrapperat-' + tag), wf = path.join(dir, 'bin', 'job-wrapper.js'); let J = null;
@@ -1035,12 +1037,13 @@ console.log('⑭ row B-1ec1 slice A (主开发 r14077 / r14113) — a run\'s pro
         fs.writeFileSync(path.join(ctl, 'pid.json'), JSON.stringify(PI.identityOf(kids[i].pid)));
         fs.writeFileSync(path.join(ctl, 'exit.json'), JSON.stringify({ code: null, endedAt: Date.now(), reason: 'update_window' }));
         await deadKid(kids[i]); await J._sweep();
-        return run.cause || null;
+        return run;
       };
-      const first = await end(0);
+      const r0 = await end(0), first = r0.cause || null;
+      if (J._wrapperAtP) await J._wrapperAtP;   // an ask its judge left in flight (the file still as it was) answered before the update lands — the next pass's ask is its own
       fs.writeFileSync(wf, '// the update\'s wrapper\n'); { const t = (Date.now() + 1) / 1000; fs.utimesSync(wf, t, t); }   // an update writes the file while this hub runs: its time moves forward (stated past the boot's — the coarse file clock may lag it)
-      if (!absent && J._wrapperAt) J._wrapperAt.askedAt -= 3600e3;   // the clock's stand-in: the first answer aged past a quarter of the window
-      const second = await end(1);
+      if (absent) { await J._sweep(); return { first, second: r0.cause || null }; }   // (2): the owed end, judged by the next pass
+      const second = (await end(1)).cause || null;   // (1): the next pass's end, no time passed
       return { first, second };
     } finally { if (J) { try { J.shutdown(); } catch { } } for (const k of kids) { try { k.kill('SIGKILL'); } catch { } } }
   };
@@ -1048,7 +1051,7 @@ console.log('⑭ row B-1ec1 slice A (主开发 r14077 / r14113) — a run\'s pro
   // exit record's read held (a data folder that does not answer within the line's bound) through more passes than the reap's tries: the reap
   // stays in its line with its own cause, no drop said. RED: a copy counting the deferral — dropped after its tries, «its scope did not answer a
   // read» said of a scope never read
-  const COUNT_EXIT = copy([["      if (r._reap && r._reap.last && r._reap.last.why === 'exit') return;", '      if (false) return;   /* MUTANT: the exit record\'s wait counted */']]);
+  const COUNT_EXIT = copy([["      if (this._exitAhead(r)) return;", '      if (false) return;   /* MUTANT: the exit record\'s wait counted */']]);
   const sceneR = async (Mod, tag) => {
     const gate = { open: false, waiters: [] }, R = { readFile: async (f, enc) => { if (/exit\.json$/.test(String(f)) && !gate.open) await new Promise((r) => gate.waiters.push(r)); return fs.promises.readFile(f, enc || 'utf-8'); } };
     const open = () => { gate.open = true; for (const w of gate.waiters.splice(0)) w(); };
@@ -1223,11 +1226,12 @@ console.log('⑭ row B-1ec1 slice A (主开发 r14077 / r14113) — a run\'s pro
   const pB = await sceneP(MOD, 'real'), pR = await sceneP(STAT_ON_LOOP, 'red');
   ok(pB.hits.length === 0 && pB.ended && pB.cause === 'update_window', '(p) row B-1ec1 slice B (主开发 r14412 (c)): NO SYNCHRONOUS READ AFTER THE BOOT — a press and the pass\'s judge of a gone wrapper\'s update_window end read the exit and stopping records and the wrapper file\'s time off the loop (nought at the fs), the end judged the update\'s (主开发 r14450 R1)', pB);
   ok(pR.hits.some((h) => h === 'stat job-wrapper.js'), 'RED (a copy stating the wrapper file on the loop, the base\'s form): the fs counts it — the law above bites', pR);
-  const qB = await sceneQ(MOD, 'real', false), qR = await sceneQ(KEEP_WRAPPER_AT, 'red', false), qA = await sceneQ(MOD, 'absent', true), qAR = await sceneQ(KEEP_ABSENT, 'red-absent', true);
-  ok(qB.first === 'wrapper-mismatch' && qB.second === 'update_window', '(q) row B-1ec1 slice B follow (主开发 r14441 / r14450 R1): THE WRAPPER FILE\'s TIME IS NEVER KEPT PAST WHAT CAN MOVE IT — an end read it older than the boot (a fault of the install); the file rewritten by an update and that answer aged past a quarter of the window, a later end asked it again: the update\'s end', qB);
+  const qB = await sceneQ(MOD, 'real', false), qR = await sceneQ(KEEP_WRAPPER_AT, 'red', false), qO = await sceneQ(OLD_CACHED, 'red-old', false), qA = await sceneQ(MOD, 'absent', true), qAR = await sceneQ(ERROR_SERVED, 'red-absent', true);
+  ok(qB.first === 'wrapper-mismatch' && qB.second === 'update_window', '(q) row B-1ec1 slice B follow (主开发 r14441 / r14450 R1): THE WRAPPER FILE\'s TIME IS NEVER KEPT PAST WHAT CAN MOVE IT — an end read it older than the boot (a fault of the install); the file rewritten by an update, the next pass\'s end (inside the short cache) asked it again — a time before the boot is never cached: the update\'s end', qB);
   ok(qR.first === 'wrapper-mismatch' && qR.second === 'wrapper-mismatch', 'RED (a copy keeping the time for the hub\'s life once it stood outside the window): the later end judged on the stale time — said a fault of the install, never the update\'s window — the law above bites', qR);
-  ok(qA.first === 'wrapper-mismatch' && qA.second === 'update_window', '(q) …AN ANSWERED ERROR IS NEVER KEPT — no file at the first end (a fault of the install); the file written, the next end asked again at once: the update\'s end', qA);
-  ok(qAR.first === 'wrapper-mismatch' && qAR.second === 'wrapper-mismatch', 'RED (a copy keeping an absent answer a quarter window, as a time): the next end judged on «no file» — the law above bites', qAR);
+  ok(qO.first === 'wrapper-mismatch' && qO.second === 'wrapper-mismatch', 'RED (a copy caching a time before the boot a quarter window — the first follow\'s form): the next end judged on the old time — the law above bites', qO);
+  ok(qA.first === null && qA.second === 'update_window', '(q) …AN ANSWERED ERROR SERVES NO PASS (主开发 r14484 (2)) — no file at its pass: the end owed, not judged; the file written, the next pass asked again: the update\'s end', qA);
+  ok(qAR.first === 'wrapper-mismatch' && qAR.second === 'wrapper-mismatch', 'RED (a copy serving an answered error to the pass that asked it — the first follow\'s form): the end judged on «no file», a fault of the install — the law above bites', qAR);
   const rB = await sceneR(MOD, 'real'), rR = await sceneR(COUNT_EXIT, 'red');
   ok(rB.kept && rB.dropped === 0 && rB.why === 'exit', '(r) row B-1ec1 slice B follow (主开发 r14450 R2): A REAP THAT DEFERS FOR ITS EXIT RECORD IS NOT COUNTED — its exit record held past the bound through four passes (twice its tries): the reap stays in its line with its own cause (the exit record), no drop said', rB);
   ok(!rR.kept && rR.dropped === 1, 'RED (a copy counting the deferral): the reap dropped after its tries, «its scope did not answer a read» said of a scope never read — the law above bites', rR);
