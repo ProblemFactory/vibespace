@@ -342,7 +342,11 @@ async function connect(target, NAME = 'A') {
     const gone = await waitFor(`!document.getElementById('loading-screen')`, 15000);
     if (!gone) { const sc = await scene(); console.log(`    boot ${NAME} (${served}): the loading screen stayed 15 s after the app was ready — ${JSON.stringify(sc)}`); throw new Error(`the loading screen did not go within 15 s on page ${NAME}, bundle ${served} — ${JSON.stringify(sc)}`); }
     console.log(`    boot ${NAME} (${served}): app ready in ${readyMs} ms, the loading screen gone at ${Date.now() - t0} ms — phases (ms after the navigate): ${phases()} · app ready +${readyMs} · bundle ${bundleState}`);
-    await sleep(900);
+    // 主开发 r14403 (3b), a speed unit of the heavy tier: the fixed 900 ms that followed every boot is gone — the fact it could stand for
+    // is the boot restore's end, and the loading screen goes AT that end (src/lib/layout.js, B-c87d: «the restore ended — the splash
+    // goes now; an open from here is the person's»), which this load already waits for. MEASURED (the never-lined probe b862f479e, the
+    // kit's run b862f479e-20261220195251-box): at all 41 boots the restore had ended when the loading screen went, and in the 2 s after
+    // it no window, dialog, chat view or toast changed — nothing settles in that time
   };
   const key = target.id || target.targetId || target.webSocketDebuggerUrl, bring = () => cdp('Page.bringToFront');
   becameFront(FS, key, bring);
