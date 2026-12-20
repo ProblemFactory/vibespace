@@ -1842,6 +1842,10 @@ await leg('㉑', async () => {
     const host = 'host-x', W = await held4('w21d', host), seg = segOf(W, host), g = gate(seg);
     const L2 = W.life(); L2.uh.holdAnswerMs = 300;
     let busy = null, slow = [];
+    // the 8 are answered at the hold's bound only — a product timer that does not hold the process; the read-back's open held,
+    // nothing else of this leg holds the loop while it waits (part (7)'s shape, its hosted first try's end): the leg holds the loop
+    // for its own wait and lets go after it (主开发 r14255)
+    const hold = setInterval(() => { }, 50);
     try {
       L2.uh.restoreHolds();
       // ONE capture around the concurrent batches (captures nested out of order would leave the console swapped)
@@ -1850,7 +1854,7 @@ await leg('㉑', async () => {
         const b9 = await L2.uh.ingestRemoteEvents(host, 'X', lines([9500]));
         return [b9, await Promise.all(ps)];
       });
-    } finally { g.release(); g.undo(); }
+    } finally { clearInterval(hold); g.release(); g.undo(); }
     await quiet(() => sleep(20));
     const slowOk = slow.length === 8 && slow.every((x) => x && x.holdFailed && x.holdFailed[0].error === 'hold-slow' && x.retryAfter >= 1);
     const busyOk = !!(busy && busy.holdFailed && busy.holdFailed[0].error === 'hold-busy' && busy.retryAfter >= 1);
@@ -1915,10 +1919,15 @@ await leg('㉑', async () => {
     const realAppend = fs.promises.appendFile, held = [];
     fs.promises.appendFile = function (f, ...a) { if (String(f).includes(`${path.sep}_held${path.sep}`)) return new Promise((res, rej) => held.push(() => realAppend.call(this, f, ...a).then(res, rej))); return realAppend.call(this, f, ...a); };
     let all = [];
+    // the 7 batches are answered at the hold's bound, a product timer that does not hold the process (right for a hub: it never
+    // holds an exit); the appends held, nothing else of this leg holds the loop while it waits — the hosted first try of 2.369.450
+    // ended the file there (node's «unsettled top-level await», exit 13). The leg holds the loop for its own wait and lets go after
+    // it (主开发 r14255, as test-channel-api-rclone's hang leg, r14213)
+    const hold = setInterval(() => { }, 50);
     try {
       const [, l] = await quietRaw(async () => { const ps = []; for (let k = 0; k < 7; k++) ps.push(L1.uh.ingestRemoteEvents(host, 'X', lines([9300 + k]))); await Promise.all(ps); await sleep(450); });
       all = all.concat(l);
-    } finally { fs.promises.appendFile = realAppend; for (const r of held.splice(0)) r(); }
+    } finally { clearInterval(hold); fs.promises.appendFile = realAppend; for (const r of held.splice(0)) r(); }
     await quiet(() => sleep(20));
     const slowLines = all.filter((l) => /could not be held \(hold-slow\)/.test(l));
     die(L1.uh);
