@@ -231,10 +231,11 @@ function letGoBar(session, now, { floorMs = OFF_SCREEN_FLOOR_MS, ringOk = false,
   const s = session;
   if (!s || typeof s !== 'object') return 'none';
   if (!residentKind(s, weight, margin)) return s._historyNotLoaded === 'not_shown' ? 'ring-within' : 'not-loaded';
-  if (!ringOk) return 'harness';
-  // B-54e3 (主开发 r14465 (c)): its store says the older cards of a conversation in the live map exist ONLY in the hub's memory (an ACP
-  // journal is a ring; nothing reads them back while it lives) — never let go, and said by its own word, never the bare harness word
+  // B-54e3 (主开发 r14465 (c), r14483): its store says the older cards of a conversation in the live map exist ONLY in the hub's memory
+  // (an ACP journal is a ring; nothing reads them back while it lives) — never let go, said by its own word, asked BEFORE the bare harness
+  // word (such a store declares no ring reader); the residence words above still win (a conversation holding nothing past its ring)
   if (cardsOnlyHere) return 'cards-only-here';
+  if (!ringOk) return 'harness';
   if (!readable) return 'unreadable';   // r8975 (4): its history cannot be read back now (a paired machine away and no copy here)
   if (s._rebuildPromise) return 'rebuild';
   // r8975 (1): AN ATTACH IN ITS WAITS IS A PAGE THAT SHOWS IT — its entry is down (pending) before its awaits, its showing noted after

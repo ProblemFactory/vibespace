@@ -140,6 +140,31 @@ async function parseAcpBufferRecordsAsync(buffer, sliceMs = 20) {
   return out;
 }
 
+// B-54e3 (主开发 r14483, round 350 (1) and (3)): ONE RING READ AT A TIME, EACH IN A TURN OF ITS OWN (the codex ring's line, 57ae310fa: a
+// start's hidden attaches can arrive in one turn, and each reader's own slice clock let whole parses run back to back in it), and THE TAIL
+// PAST THE SNAPSHOT FED AFTER THE PARSE: a record the stream wrote while the parse yielded (an approval waiting, its chip) is not lost
+let ringLine = Promise.resolve();
+const ringTurn = () => new Promise((res) => setImmediate(res));
+function ringReadInLine(job) { const p = ringLine.then(ringTurn).then(job); ringLine = p.catch(() => {}); return p; }
+/** the ring's text written after `whole` (the snapshot's whole lines) — '' when nothing came, null when the ring was cut past the
+ *  snapshot's last line meanwhile (then the ring is read once more as it stands). PURE */
+function ringTailSince(whole, now) {
+  if (now === whole) return '';
+  if (now.startsWith(whole)) return now.slice(whole.length);
+  const prev = whole.lastIndexOf('\n', whole.length - 2), last = whole.slice(prev + 1);
+  if (!last) return null;
+  const at = now.lastIndexOf(last);
+  return at < 0 ? null : now.slice(at + last.length);
+}
+/** a ring-only read: the snapshot's whole lines in slices, then the tail written meanwhile */
+async function readRingWithTail(session) {
+  const snap = String((session && session.buffer) || ''), whole = snap.slice(0, snap.lastIndexOf('\n') + 1);
+  const recs = await parseAcpBufferRecordsAsync(whole);
+  const now = String((session && session.buffer) || ''), tail = ringTailSince(whole, now);
+  if (tail === null) return parseAcpBufferRecords(now);
+  return tail ? recs.concat(parseAcpBufferRecords(tail)) : recs;
+}
+
 /** ACP ToolKind → the chat view's semantic fold kinds (chat.collapseKinds vocabulary). */
 function collapseKindOf(kind) {
   switch (String(kind || 'other')) {
@@ -1185,11 +1210,11 @@ class AcpSessionMessages {
     this._buffersDir = buffersDir;
     this._all = null;
     this._wrapperMeta = undefined;
-    // B-54e3 (主开发 r14465), THE RING READER: a reader asked for the OUTPUT RING ALONE (the store declares `ringReader`) reads the ring
-    // and nothing else of a subclass's (opencode's serve, antigravity's kept steps and helper cards), and ONLY it has an off-loop read,
-    // in slices: a whole reader keeps today's road (its parse where it is asked)
+    // B-54e3 (主开发 r14465, r14483), THE RING READER: a reader asked for the OUTPUT RING ALONE (antigravity's store declares `ringReader`;
+    // opencode's and the generic ACP store do not — round 350) reads the ring and nothing else of its subclass's (antigravity's kept steps
+    // and helper cards), and ONLY it has an off-loop read, in slices: a whole reader keeps today's road (its parse where it is asked)
     this._ringOnly = ringOnly === true;
-    if (this._ringOnly) this.rawAsync = () => (this._rawAsync = this._rawAsync || parseAcpBufferRecordsAsync(this._session?.buffer || '').then((all) => (this._all = this._all || all)));
+    if (this._ringOnly) this.rawAsync = () => (this._rawAsync = this._rawAsync || ringReadInLine(() => readRingWithTail(this._session)).then((all) => (this._all = this._all || all)));   // r14483: in the line, the tail fed
   }
   _ensureParsed() { if (!this._all) this._all = parseAcpBufferRecords(this._session?.buffer || ''); }
   get total() { this._ensureParsed(); return this._all.length; }
@@ -1252,4 +1277,4 @@ class AcpSessionMessages {
 AcpMessageManager._seenUnknownUpdates = new Set();
 AcpMessageManager._seenUnknownWhys = new Set();   // B-f3d9 U2's follow (r10403 (7)): the unknown «not_written» whys this process has said once
 
-module.exports = { AcpMessageManager, AcpSessionMessages, parseAcpBufferRecords, parseAcpBufferRecordsAsync, collapseKindOf, toolNameOf, statusOf, NOT_WRITTEN_FATE };   // U3: the fate map, for its pin (its keys = NOT_WRITTEN_READ)
+module.exports = { AcpMessageManager, AcpSessionMessages, parseAcpBufferRecords, parseAcpBufferRecordsAsync, ringTailSince, collapseKindOf, toolNameOf, statusOf, NOT_WRITTEN_FATE };   // U3: the fate map, for its pin (its keys = NOT_WRITTEN_READ)

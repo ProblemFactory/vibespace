@@ -1012,6 +1012,16 @@ const SYNC_ROAD = 'a reader was read before its off-loop read (raw / chatStatus 
 let ringLine = Promise.resolve();
 const ringTurn = () => new Promise((res) => setImmediate(res));
 function ringReadInLine(job) { const p = ringLine.then(ringTurn).then(job); ringLine = p.catch(() => { }); return p; }
+/** (主开发 r14483, round 350 (3)) the ring's text written after `whole` (a snapshot's whole lines) — '' when nothing came, null when the
+ *  ring was cut past the snapshot's last line meanwhile (then the ring is read once more as it stands). PURE */
+function ringTailSince(whole, now) {
+  if (now === whole) return '';
+  if (now.startsWith(whole)) return now.slice(whole.length);
+  const prev = whole.lastIndexOf('\n', whole.length - 2), last = whole.slice(prev + 1);
+  if (!last) return null;
+  const at = now.lastIndexOf(last);
+  return at < 0 ? null : now.slice(at + last.length);
+}
 
 class CodexSessionMessages {
   constructor(session, sessionId, { buffersDir, ringOnly = false } = {}) {
@@ -1027,10 +1037,22 @@ class CodexSessionMessages {
   }
   /** the ring's records alone, merged as every read merges its live part (B-54e3, r14378) */
   _ringRecords() { return parseBufferRecords(this._session?.buffer || ''); }
+  /** a ring-only read (主开发 r14483, round 350 (3)): the snapshot's whole lines parsed in slices, a turn, the merge in slices — then the
+   *  tail the stream wrote meanwhile (an approval waiting, its chip) merged in; the ring read once more when it was cut past the snapshot */
+  async _ringReadWithTail() {
+    const snap = String(this._session?.buffer || ''), whole = snap.slice(0, snap.lastIndexOf('\n') + 1);
+    const recs = await this._ringRecordsAsync(20, whole);
+    await ringTurn();
+    let merged = await mergeCodexRecordsAsync([], recs);
+    const now = String(this._session?.buffer || ''), tail = ringTailSince(whole, now);
+    if (tail === null) return mergeCodexRecords([], parseBufferRecords(now));
+    if (tail) { const more = parseBufferRecords(tail); if (more.length) merged = mergeCodexRecords(merged, more); }
+    return merged;
+  }
   /** …the same parse IN SLICES (主开发 r14394 S3): a hidden attach and C3's act ask the ring where the read is asked (no read line, no
    *  worker), so no turn parses more than `sliceMs` of it — the ring as it stood at the ask, each line as parseBufferRecords reads it */
-  async _ringRecordsAsync(sliceMs = 20) {
-    const text = String(this._session?.buffer || ''), out = [];
+  async _ringRecordsAsync(sliceMs = 20, given = null) {
+    const text = given == null ? String(this._session?.buffer || '') : String(given), out = [];
     let at = 0, t0 = performance.now();
     while (at < text.length) {
       let nl = text.indexOf('\n', at); if (nl < 0) nl = text.length;
@@ -1103,7 +1125,7 @@ class CodexSessionMessages {
     // view and status, await it before they read raw(). NOT named prepare(): a reader with prepare() is «serve-backed» to the search
     // index (src/search-index-worker.js), which then skips it — codex conversations must stay searchable.
     if (this._all && !this._partial) return Promise.resolve(this._all);
-    if (this._ringOnly) return (this._rawAsync = this._rawAsync || ringReadInLine(() => this._ringRecordsAsync().then((recs) => ringTurn().then(() => mergeCodexRecordsAsync([], recs)))).then((all) => (this._all = this._all || all)));   // B-54e3 (r14378, r14394 S3): the ring alone, one read at a time in a turn of its own, its parse and its merge in slices — no read line, no lookup, no worker read
+    if (this._ringOnly) return (this._rawAsync = this._rawAsync || ringReadInLine(() => this._ringReadWithTail()).then((all) => (this._all = this._all || all)));   // B-54e3 (r14378, r14394 S3): the ring alone, one read at a time in a turn of its own, its parse and its merge in slices — no read line, no lookup, no worker read
     if (this._rawAsync) return this._rawAsync;
     const job = oneReadAtATime(async () => {
       if (this._all && !this._partial) return this._all;   // the sync road filled it while this one waited its turn
