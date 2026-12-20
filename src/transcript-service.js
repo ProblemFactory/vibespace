@@ -850,10 +850,12 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
     // loaded answers from its normalizer, as today; a history not loaded says so first (saidOf)
     if (typeof rs === 'string' && rs && v.read === true && !v.notLoaded && residentMarkOf(v.resident) !== rs) return { messages: [], total: mm.total, refused: 'resident-moved' };   // r12741 F1: a LOADED read only — one not loaded answers as before (saidOf: «not loaded yet», asked again by itself)
     if (untilUuid) {
+      // E8 cut (i) (主开发 r14499): THE MISS IS ANSWERED ABSENT, BY NAME — a uuid this read does not hold (older than the part read, or no
+      // card's) answers no card and says so; the release answered the NEWEST fifty as if they were the fork's place (a fork preview that
+      // shows the wrong place). Found: the fifty cards up to it, `total` its position + 1 (the trimmed count with it)
       const idx = mm.messages.findIndex((m) => m.uuid === untilUuid);
-      const upto = idx >= 0 ? idx + 1 : mm.total;
-      const start = Math.max(0, upto - 50);
-      return { messages: mm.messages.slice(start, upto), total: upto, ...saidOf(v) };
+      if (idx < 0) return { messages: [], total: mm.total, absent: 'until-uuid', ...saidOf(v) };
+      return { messages: mm.messages.slice(Math.max(0, idx + 1 - 50), idx + 1), total: (typeof mm.posOf === 'function' ? mm.posOf(idx) : idx) + 1, ...saidOf(v) };
     }
     if (offset !== undefined || limit !== undefined) {
       return { messages: mm.slice(parseInt(offset) || 0, parseInt(limit) || 50), total: mm.total, ...saidOf(v) };
@@ -1190,7 +1192,8 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
     if (!mm || !Array.isArray(mm.messages) || v.notLoaded) { page.notSearched.push({ from: null, to: null, why: 'hub-cards' }); return; }
     const list = mm.messages, at = new Map(), lineOf = new Map();
     for (let i = 0; i < list.length; i++) { const k = cardKeyOf(list[i] && list[i].id); if (k && !at.has(k)) at.set(k, i); }
-    for (const h of page.hits) { const k = cardKeyOf(h.id), i = at.get(k); if (i !== undefined) { h.index = i; if (lineOwn) h.lineOwn = true; } if (k) lineOf.set(k, h.line); }   // E7 step four unit C (r11659): a disk hit's line is its own record's
+    const posOf = (i) => (typeof mm.posOf === 'function' ? mm.posOf(i) : i);   // E8 cut (i): every index said is a position
+    for (const h of page.hits) { const k = cardKeyOf(h.id), i = at.get(k); if (i !== undefined) { h.index = posOf(i); if (lineOwn) h.lineOwn = true; } if (k) lineOf.set(k, h.line); }   // E7 step four unit C (r11659): a disk hit's line is its own record's
     const N = q.toLowerCase(), CT = require('./card-search-text.js');
     const seam = first && N ? { top: span ? span[1] : -Infinity, form: CT.formOf(mm) } : null;   // r9484 (c): the first page only (above)
     let anchor = null;
@@ -1203,7 +1206,7 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
         let st = '';
         try { st = String(CT.cardSearchText(m, seam.form) || ''); } catch { st = ''; }
         const sp = st.toLowerCase().indexOf(N);
-        if (sp >= 0) page.hits.push({ id: m.id, line: src != null ? src : anchor == null ? lo : anchor, ts: Number(m.ts) || 0, role: m.role || null, preview: CT.previewAt(st, sp, N.length, 160), index: i, ...(lineOwn && src != null ? { lineOwn: true } : {}) });   // unit C: own only when the card holds its line (else a neighbour's anchor)
+        if (sp >= 0) page.hits.push({ id: m.id, line: src != null ? src : anchor == null ? lo : anchor, ts: Number(m.ts) || 0, role: m.role || null, preview: CT.previewAt(st, sp, N.length, 160), index: posOf(i), ...(lineOwn && src != null ? { lineOwn: true } : {}) });   // unit C: own only when the card holds its line (else a neighbour's anchor)
         continue;
       }
       let text = '';
@@ -1212,7 +1215,7 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
       if (pos < 0) continue;
       const line = anchor == null ? lo : anchor;
       if (span && !(line >= span[0] && line < span[1])) continue;   // its anchor lies in another page's span: joined there
-      page.hits.push({ id: m.id, line, ts: Number(m.ts) || 0, role: m.role || null, preview: CT.previewAt(text, pos, N.length, 160), index: i, hubOnly: true });
+      page.hits.push({ id: m.id, line, ts: Number(m.ts) || 0, role: m.role || null, preview: CT.previewAt(text, pos, N.length, 160), index: posOf(i), hubOnly: true });
     }
     const idx = (h) => (Number.isFinite(h.index) ? h.index : -1);
     page.hits.sort((a, b) => (b.line - a.line) || (idx(b) - idx(a)));   // newest first: by line, then the hub's own order (a hub-only card after its anchor)

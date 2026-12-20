@@ -48,7 +48,16 @@ class MessageWindow {
     // the two feed sites below, ONE number a manager. A rebuild swaps in a fresh manager, so the count is recomputed there by
     // construction; the memory census sums it over the live conversations (characters fed, never heap bytes).
     this.fedChars = 0;
+    // E8 CUT (i) (主开发 r14499): THE CARDS TRIMMED FROM THIS LIST's HEAD IN THIS EPOCH — every POSITION this manager says (a create's
+    // `at`, a move's `from`/`to`, `total`, a turn row's `startIdx`, a search hit's `index`, the offset of `slice`) counts from the epoch's
+    // first card, so no position ever moves back when E8's trim drops cards from the head (same epoch, no frame). NOUGHT UNTIL A TRIM:
+    // no code trims today — every position is the list index it was
+    this._headCut = 0;
   }
+  /** a list index → its position in the epoch (E8 cut (i)) */
+  posOf(i) { return this._headCut + i; }
+  /** a position in the epoch → its list index (negative: trimmed from the head) */
+  idxOf(pos) { return pos - this._headCut; }
 
   /** FNV-1a over a record's stable serialization → the `h:` record key every
    *  normalizer falls back to (deterministic for identical bytes). */
@@ -73,7 +82,7 @@ class MessageWindow {
     // goes before, `at` = its index in this list (the client inserts it there; without them a create is appended)
     if (op && op.op === 'create' && op.message && this._afloat.length && !op.before) {
       const i = this._indexNearEnd(op.message);
-      if (i >= 0 && i < this.messages.length - 1) op = { ...op, before: this.messages[i + 1].id, at: i };
+      if (i >= 0 && i < this.messages.length - 1) op = { ...op, before: this.messages[i + 1].id, at: this.posOf(i) };   // E8 cut (i): a position
     }
     // lane parked-ask-inbox: an op carrying a permission (an ask opened / settled) is counted — feedLive tells the
     // For-you observer by it for a normalizer without the pending-asks level (codex / ACP)
@@ -114,8 +123,8 @@ class MessageWindow {
   /** The kinds above, in the order first seen. */
   addedKinds() { return this._addedKinds ? [...this._addedKinds.values()] : []; }
 
-  /** Get current message count */
-  get total() { return this.messages.length; }
+  /** Get current message count — in POSITIONS (E8 cut (i)): the cards trimmed from the head count */
+  get total() { return this._headCut + this.messages.length; }
   /** Get message by ID */
   get(id) { return this.messageIndex.get(id); }
   /** Get last N messages */
@@ -123,8 +132,8 @@ class MessageWindow {
   /** THE ATTACH SLAB (perf lane A): the tail counted in TEXT cards, not
    *  records — src/text-window.js is the one rule. */
   tailWindow(opts) { return sliceTextWindow(this.messages, opts); }
-  /** Get messages by offset+limit */
-  slice(offset, limit) { return this.messages.slice(offset, offset + limit); }
+  /** Get messages by offset+limit — the offset a POSITION (E8 cut (i)): a part trimmed from the head is not here */
+  slice(offset, limit) { const a = Math.max(0, this.idxOf(offset)), b = this.idxOf(offset + limit); return b > 0 ? this.messages.slice(a, b) : []; }
 
   /** Turn boundaries for the minimap: [{turnIndex, startIdx, ts, role, preview?, isCompact?}] */
   turnMap() {
@@ -138,7 +147,7 @@ class MessageWindow {
       const turnIndex = m.turnIndex ?? 0;
       // r7067 (b): VibeSpace's own notice carries the number of the turn it fell in, and keeps its own row (as the page's live addTurn)
       if (turnIndex === lastTurn && !m.ownNotice) continue;
-      const entry = { turnIndex, startIdx: i, ts: m.ts, role: m.role };
+      const entry = { turnIndex, startIdx: this.posOf(i), ts: m.ts, role: m.role };   // E8 cut (i): a position
       if (m.isCompact) { entry.isCompact = true; entry.preview = COMPACT_PREVIEW; }
       if (m.role === 'user') Object.assign(entry, turnPreviewOf(m)); // B-40f8: THE preview rule (a note says its sentence)
       turns.push(entry);
@@ -155,7 +164,7 @@ class MessageWindow {
     for (let i = 0; i < this.messages.length; i++) {
       const text = this._extractText(this.messages[i]);
       if (text.toLowerCase().includes(q)) {
-        matches.push({ index: i, id: this.messages[i].id, type: this.messages[i].role, preview: text.slice(0, 120) });
+        matches.push({ index: this.posOf(i), id: this.messages[i].id, type: this.messages[i].role, preview: text.slice(0, 120) });   // E8 cut (i): a position
       }
     }
     return matches;
@@ -315,7 +324,7 @@ class MessageWindow {
     this.messages.splice(a, 1);
     const b = beforeId ? this._indexNearEnd(this.messageIndex.get(beforeId)) : -1;
     if (b >= 0) this.messages.splice(b, 0, msg); else this.messages.push(msg);
-    if (this._live) this._emit({ op: 'move', id: msg.id, before: b >= 0 ? beforeId : null, from: a, to: b >= 0 ? b : this.messages.length - 1, message: msg });
+    if (this._live) this._emit({ op: 'move', id: msg.id, before: b >= 0 ? beforeId : null, from: this.posOf(a), to: this.posOf(b >= 0 ? b : this.messages.length - 1), message: msg });   // E8 cut (i): positions
   }
   _indexNearEnd(msg) {
     if (!msg) return -1;

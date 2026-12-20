@@ -233,7 +233,9 @@ function create({ dataDir, homeDir = os.homedir(), workerFile = path.join(__dirn
       if (cur.moves && cur.moves.length) moveRows(session, cur, sid);
       // the walk is PURE (search-model liveWalk): the cursor never passes the afloat block — cards inserted above a
       // person's unread message are indexed live (lane midturn-order r2 m6)
-      const walk = M.liveWalk(msgs, Math.min(cur.from, msgs.length), cur.sent, Array.isArray(mm._afloat) ? mm._afloat.length : 0, cur.walked);
+      // E8 cut (i) (主开发 r14499): the cursor is a POSITION in the epoch (the cards trimmed from the head count), read here as a list index
+      const idxOf = (p) => (typeof mm.idxOf === 'function' ? mm.idxOf(p) : p), posOf = (i) => (typeof mm.posOf === 'function' ? mm.posOf(i) : i);
+      const walk = M.liveWalk(msgs, Math.max(0, Math.min(idxOf(cur.from), msgs.length)), cur.sent, Array.isArray(mm._afloat) ? mm._afloat.length : 0, cur.walked);
       for (const id of walk.passed) cur.walked.add(id);   // r4 m13: what a walk passed — a dropped batch below leaves `sent`, never this
       for (const i of walk.send) {
         const m = msgs[i];
@@ -249,7 +251,7 @@ function create({ dataDir, homeDir = os.homedir(), workerFile = path.join(__dirn
         out.push(rowOf(m, body));
         cur.sent.add(m.id);
       }
-      cur.from = walk.from;
+      cur.from = posOf(walk.from);
       if (!out.length) { heal(); return; }
       if (liveQueued + out.length > LIVE_QUEUE_MAX) {
         counts.dropped += out.length;
@@ -342,7 +344,7 @@ function create({ dataDir, homeDir = os.homedir(), workerFile = path.join(__dirn
       const ids = new Set(outCards.map((c) => c.id));
       for (const m of out) { ids.add(m.mid); cur.walked.delete(m.mid); }
       for (const c of outCards) cur.walked.delete(c.id);
-      for (let i = 0; i < now_.length && i < cur.from; i++) if (now_[i] && ids.has(now_[i].id)) { cur.from = i; break; }
+      { const mmN = session._normalizer, P = (i) => (mmN && typeof mmN.posOf === 'function' ? mmN.posOf(i) : i); for (let i = 0; i < now_.length && P(i) < cur.from; i++) if (now_[i] && ids.has(now_[i].id)) { cur.from = P(i); break; } }   // E8 cut (i): a position
       if (gone.length) keepFor(key, gone);
       noteLive(session);
     }
@@ -366,7 +368,8 @@ function create({ dataDir, homeDir = os.homedir(), workerFile = path.join(__dirn
     if (!cur || cur.mm !== session._normalizer || !ids || !ids.size) return;
     for (const id of ids) { cur.walked.delete(id); cur.sent.delete(id); }
     const msgs = (session._normalizer && session._normalizer.messages) || [];
-    for (let i = 0; i < msgs.length && i < cur.from; i++) if (msgs[i] && ids.has(msgs[i].id)) { cur.from = i; break; }
+    const P = (i) => (typeof session._normalizer.posOf === 'function' ? session._normalizer.posOf(i) : i);   // E8 cut (i): the cursor a position
+    for (let i = 0; i < msgs.length && P(i) < cur.from; i++) if (msgs[i] && ids.has(msgs[i].id)) { cur.from = P(i); break; }
     counts.liveHandedBack = (counts.liveHandedBack || 0) + ids.size;
     noteLive(session);
   }

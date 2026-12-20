@@ -637,6 +637,7 @@ export function installSessionLifecycle(App, ctx = {}) {
               .then(r => r.json())
               .then(data => {
                 if (data.messages?.length) chatView.loadHistory(data.messages, data.total);
+                else if (data.absent === 'until-uuid' && !data.notLoaded) chatView._renderers?.appendSystem?.(t('The message this fork starts from is not in the part of the conversation read here, so the messages before it are not shown.'));   // E8 cut (i) (主开发 r14499): the fork's place absent, said by name — never another place
                 if (data.notLoaded) chatView._sayHistoryNotLoaded?.(data.notLoaded, { info: { storageHung: !!data.storageHung, readerGone: !!data.readerGone, readerCause: data.readerCause || null, notKnownYet: data.notKnownYet || false, retryAt: data.retryAt || null, retryIn: data.retryIn ?? null } });   // row B-422c: a resumed history the reader refused says so
                 else if (data.chatStatus) chatView.applyStatus(data.chatStatus);
               })

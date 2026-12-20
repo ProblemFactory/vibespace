@@ -712,7 +712,7 @@ class MessageManager extends MessageWindow {
     if (!ids || !ids.size) return [];
     const cards = [];
     for (const id of ids) { const m = this.messageIndex.get(id); if (m) cards.push(m); }
-    return pendingAsksOf(cards, { indexOf: (m) => this.messages.indexOf(m) });
+    return pendingAsksOf(cards, { indexOf: (m) => { const i = this.messages.indexOf(m); return i >= 0 ? this.posOf(i) : i; } });   // E8 cut (i): msgIndex a position
   }
 
   /** How many times the pending set changed (the server's inbox observer compares it). */

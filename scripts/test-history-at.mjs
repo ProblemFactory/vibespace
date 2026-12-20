@@ -279,4 +279,69 @@ console.log('§5b EVERY ASK CARRIES ITS OWN RECORD (主开发 r10016 (a); every 
     `every ask of the three files is counted and carries its own record (${c.routes} asks of the route: ${c.calls} view calls, the walk ask outside by name, ${c.asks} with ${c.recs} records; the bar's ${c.bar}, ${c.barMarked} carrying the road's mark; ${c.unnamed} other mentions unnamed; the raw ask ${oncesInBody} of ${onces} inside _gapFetch) and each reply is judged against it alone; REDS: one record taken out — ${recsCut} for ${c.asks}; one more ask read through a then — ${thenAsk.asks} asks for ${thenAsk.recs} records (the awaited-only count read ${thenAsk.awaited}, as before it); the walk ask awaited — ${walkAwaited.asks} asks; the ask taken by an alias — ${alias.unnamed} unnamed; the bar's ask without its mark — ${unmarked.barMarked} of ${unmarked.bar} marked; a raw ask beside the view's door — ${raw.routes} route strings for ${raw.viewRoutes + raw.bar} asks`);
 }
 
+console.log('§6 E8 CUT (i) (主开发 r14499): THE TRIMMED COUNT IN EVERY POSITION; THE FORK\'S PLACE ABSENT BY NAME');
+{
+  // a real claude manager over 12 turns, and its twin with the head trimmed BY HAND at a turn edge (no code trims yet: cut (ii)) and its
+  // count set: every position the twin says is the one the whole says — total, the offset of a page, a turn row's start, a search hit, a
+  // create's `at`, a move's `from`/`to`, a pending ask's msgIndex (claude's own list and the generic road codex and ACP take). RED: the
+  // same twin in the release's form (positions as list indices, the total the list's length) — each position moves back
+  const recs8 = []; for (let i = 0; i < 12; i++) recs8.push(...turn(200 + i));
+  const mkMM = () => { const mm = createMessageManager('claude', PREFIX, { threadId: SID }); mm.convertHistory(recs8.map((r) => JSON.parse(JSON.stringify(r)))); mm._live = true; return mm; };
+  const full = mkMM();
+  const K = full.messages.findIndex((m, i) => i >= 5 && (m.turnIndex ?? 0) !== (full.messages[i - 1].turnIndex ?? 0));
+  const trimmed = (releaseForm) => {
+    const mm = mkMM(); mm.messages.splice(0, K); mm._headCut = K;
+    if (releaseForm) { mm.posOf = (i) => i; mm.idxOf = (p) => p; Object.defineProperty(mm, 'total', { get() { return this.messages.length; } }); }
+    return mm;
+  };
+  const HA = require(path.join(REPO, 'src/helper-ask.js'));
+  const ids = (list) => list.map((m) => m.id).join(',');
+  const opsOf = (mm, act) => { const got = []; const fn = (op) => got.push(op); mm.onOp(fn); try { act(); } finally { mm.offOp(fn); } return got; };
+  const positions = (mm) => {
+    const n = mm.messages.length, last = mm.messages[n - 1], prev = mm.messages[n - 2];
+    mm._afloat = [last];
+    const at = opsOf(mm, () => mm._emit({ op: 'create', message: prev })).map((o) => o.at);
+    mm._afloat = [];
+    const mv = opsOf(mm, () => mm._moveBefore(last, prev.id)).filter((o) => o.op === 'move').map((o) => [o.from, o.to]);
+    const askCard = mm.messages[n - 3];
+    askCard.permission = { requestId: 'req-e8', kind: 'tool', resolved: false, toolName: 'Bash', input: { command: 'echo e8' } };
+    (mm._askIds || (mm._askIds = new Set())).add(askCard.id);
+    const asks = mm.pendingAsks().map((a) => a.msgIndex);
+    const generic = HA.chipAsksOf({ _normalizer: { messages: mm.messages, posOf: (i) => mm.posOf(i) } }).map((a) => a.msgIndex);
+    return { total: mm.total, page: ids(mm.slice(K + 2, 6)), turns: J(mm.turnMap().filter((t) => t.startIdx >= K)), search: J(mm.search('answer 20').filter((h) => h.index >= K)), at: J(at), move: J(mv), asks: J(asks), generic: J(generic) };
+  };
+  const PF = positions(full), PT = positions(trimmed(false)), PR = positions(trimmed(true));
+  const same = Object.fromEntries(Object.keys(PF).map((k) => [k, PF[k] === PT[k]]));
+  const moved = Object.keys(PF).filter((k) => PF[k] !== PR[k]);
+  const below = trimmed(false), belowPage = below.slice(0, K).length, edgePage = ids(below.slice(K - 2, 5)) === ids(full.slice(K, 3));
+  ok(K > 4 && Object.values(same).every(Boolean) && belowPage === 0 && edgePage && moved.length === Object.keys(PF).length,
+    `E8 cut (i): a head trimmed by hand at a turn edge (${K} cards) — every position the trimmed manager says equals the whole's (${J(same)}); a page wholly in the trimmed part is empty, one across its edge starts at the first card held; RED (the release's form): every position moves back (${moved.join(', ')})`,
+    J({ K, PF, PT, PR }));
+
+  // THE FORK's READ (transcript-service page, untilUuid) over a live conversation's manager: found — the fifty up to its card, `total` its
+  // position + 1 (the trimmed manager says the whole's); a uuid the read does not hold — NO card, absent by name. RED: the release's branch
+  // (the newest fifty, as if they were the fork's place)
+  const TS8 = require(path.join(REPO, 'src/transcript-service.js'));
+  const SID8 = 'e7a70000-0000-4000-8000-0000000a0e08', ref8 = { backend: 'claude', sessionId: SID8, cwd: ROOT };
+  const svcOf = (M, mm) => M.createTranscriptService({ activeSessions: new Map([['hub-e8', { backend: 'claude', claudeSessionId: SID8, _normalizer: mm, _historyLoaded: true, clients: new Map() }]]), createSessionMessages: (s) => new SS.SessionMessages(s, undefined, {}), hosts: null });
+  const cutMM = trimmed(false), target = cutMM.messages.find((m, i) => i > 2 && typeof m.uuid === 'string' && m.uuid);
+  const found = await svcOf(TS8, cutMM).page(ref8, { untilUuid: target.uuid }), foundWhole = await svcOf(TS8, full).page(ref8, { untilUuid: target.uuid });
+  const miss = await svcOf(TS8, cutMM).page(ref8, { untilUuid: uid() });
+  const TSs8 = read('src/transcript-service.js');
+  const OLDF = MC.load('src/transcript-service.js', anchored(TSs8, "      if (idx < 0) return { messages: [], total: mm.total, absent: 'until-uuid', ...saidOf(v) };\n      return { messages: mm.messages.slice(Math.max(0, idx + 1 - 50), idx + 1), total: (typeof mm.posOf === 'function' ? mm.posOf(idx) : idx) + 1, ...saidOf(v) };\n",
+    "      const upto = idx >= 0 ? idx + 1 : mm.total;\n      const start = Math.max(0, upto - 50);\n      return { messages: mm.messages.slice(start, upto), total: upto, ...saidOf(v) };\n", 'e8-fork-miss'));
+  const missRed = await svcOf(OLDF, full).page(ref8, { untilUuid: uid() });
+  const F = { foundLast: found.messages.length > 0 && found.messages[found.messages.length - 1].uuid === target.uuid, total: found.total === foundWhole.total && found.total === cutMM.posOf(cutMM.messages.indexOf(target)) + 1,
+    miss: miss.absent === 'until-uuid' && miss.messages.length === 0, red: missRed.absent === undefined && missRed.messages.length > 0 };
+  // the full-file search's join and the search index's live cursor say positions too (their text — the join runs over a file with a gap and
+  // the cursor over a live feed, in their own suites); the fork window says the absence in its sentence, in three languages
+  const SIs = read('src/server/search-index.js'), SLs = read('src/lib/session-lifecycle.js'), Z = read('src/lib/i18n-zh.js'), JA = read('src/lib/i18n-ja.js');
+  const SENT = 'The message this fork starts from is not in the part of the conversation read here, so the messages before it are not shown.';
+  const W8 = { join: TSs8.split('index: posOf(i)').length - 1 === 2 && TSs8.includes('h.index = posOf(i);'), cursor: SIs.includes('cur.from = posOf(walk.from);') && SIs.includes('Math.min(idxOf(cur.from), msgs.length)'),
+    said: SLs.includes(`else if (data.absent === 'until-uuid' && !data.notLoaded) chatView._renderers?.appendSystem?.(t('${SENT}'));`) && Z.includes(`"${SENT}"`) && JA.includes(`"${SENT}"`) };
+  ok(Object.values(F).every(Boolean) && Object.values(W8).every(Boolean),
+    `E8 cut (i): THE FORK's READ — found, the cards up to its card and its position + 1 (${found.total}, the whole's ${foundWhole.total}); a uuid the read does not hold: no card, absent by name (${J({ absent: miss.absent, cards: miss.messages.length })}); RED (the release's branch): the newest ${missRed.messages.length} as the fork's place; the join, the cursor and the window's sentence (${J(W8)})`,
+    J({ F, W8 }));
+}
+
 report();

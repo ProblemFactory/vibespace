@@ -1235,6 +1235,7 @@ export default {
   "no budget": "予算なし",   // C3 (r8894): the same row with the budget off (VIBESPACE_HISTORY_BUDGET=0)
   "{n} conversations · characters · off screen {m} min or more": "{n} 件の会話 · 文字数 · 画面外 {m} 分以上",   // C2 (r8512 (e)): the System column's two rows
   "Try now": "今すぐ再試行",   // r8031: the «not loaded» line's one press
+  "The message this fork starts from is not in the part of the conversation read here, so the messages before it are not shown.": "このフォークの起点のメッセージは、ここで読み込んだ会話の範囲にないため、それより前のメッセージは表示されません。",   // E8 cut (i) (主开发 r14499): a fork whose place the read does not hold
   "Loading task…": "タスクを読み込み中…",
   "Loading…": "読み込み中…",
   "Local": "ローカル",

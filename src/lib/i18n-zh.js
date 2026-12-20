@@ -1236,6 +1236,7 @@ export default {
   "no budget": "无预算",   // C3 (r8894): the same row with the budget off (VIBESPACE_HISTORY_BUDGET=0)
   "{n} conversations · characters · off screen {m} min or more": "{n} 个对话 · 按字符计 · 离开屏幕 {m} 分钟及以上",   // C2 (r8512 (e)): the System column's two rows
   "Try now": "立即重试",   // r8031: the «not loaded» line's one press
+  "The message this fork starts from is not in the part of the conversation read here, so the messages before it are not shown.": "此分支起点的消息不在这里读取的对话部分中，因此不显示它之前的消息。",   // E8 cut (i) (主开发 r14499): a fork whose place the read does not hold
   "Loading task…": "正在加载任务…",
   "Loading…": "加载中…",
   "Local": "本机",

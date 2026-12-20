@@ -162,7 +162,7 @@ const REKEY_HOLDERS = [
   row('mm', 'sessionId', 'cannot', 'the conversation\'s own id (every card\'s prefix)'),
   row('mm', 'harnessLabel', 'cannot', 'the harness\'s words'),
   row('mm', '_placeTx', 'cannot', 'the conversation\'s thread id'),
-  ...['seq', 'turnIndex', 'fedChars', '_floatSeqN', '_handOrder', '_asksVer', '_replayAt', '_permOps'].map((n) => row('mm', n, 'cannot', NUM)),
+  ...['seq', 'turnIndex', 'fedChars', '_floatSeqN', '_handOrder', '_asksVer', '_replayAt', '_permOps', '_headCut'].map((n) => row('mm', n, 'cannot', NUM)),   // _headCut: E8 cut (i), the cards trimmed from the head (a count)
   ...['_live', '_subView', '_farResults', '_queuePublished', '_turnLive', '_turnStartPending', '_streamAbove'].map((n) => row('mm', n, 'cannot', BOOL)),
   // ── the hub's session ──
   row('session', '_searchIx', 'moved', 'the search index\'s live cursor (src/server/search-index.js): the ids it sent and walked move, so the re-keyed card is never sent as a second row', (x, from, to) => { if (x && typeof x === 'object') { MAPSET(x.sent, from, to); MAPSET(x.walked, from, to); } }),

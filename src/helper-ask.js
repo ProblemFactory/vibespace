@@ -363,7 +363,7 @@ function helperLabelOf(card) {
  *  «waiting for you» chip (ws-handler's chatStatus) and the wait watch's «a waiting-for-you card is open» read THIS — one
  *  function, never a second reading of the asks. [] when there is no normalizer or it cannot be read. */
 function chipAsksOf(session) {
-  try { const mm = session && session._normalizer; return mm ? (typeof mm.pendingAsks === 'function' ? mm.pendingAsks() : pendingAsksOf(mm.messages)) : []; } catch { return []; }
+  try { const mm = session && session._normalizer; return mm ? (typeof mm.pendingAsks === 'function' ? mm.pendingAsks() : pendingAsksOf(mm.messages, { indexOf: (m, k) => (typeof mm.posOf === 'function' ? mm.posOf(k) : k) })) : []; } catch { return []; }   // E8 cut (i): msgIndex a position
 }
 function pendingAsksOf(messages, { indexOf = null } = {}) {
   const out = [];
