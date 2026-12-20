@@ -236,6 +236,27 @@ const PIN_BLOCK = "  if (opts.billing === 'never' && !opts.pinAsked && m && (mem
   ck(`⑨b (N4) under «never» the pin's «allow» is the pin's own answer and nothing more: the fallback never lands on the second member that bills — the conversation (→ ${n.at}), the pinned start (→ ${n.start})`, n.at !== 'Q' && n.start !== 'Q' && n.at !== 'D', { n: [n.at, n.start] });
   ck(`⑨b RED: the cure's first form (the pin's «allow» handed to the whole placement) lands on it (→ ${l.at}, start → ${l.start})`, l.at === 'Q' || l.start === 'Q', { l: [l.at, l.start] }); }
 
+// B-60a0 U4 follow (主开发 r14241 M-A): A TURN THE PERSON STOPPED ARMS NO CONTINUE on the removed-member hold's OWED road either — a
+// conversation met mid-turn is owed; at that turn's end the owed arm reads the person's mark (and a jump's) before armIfEnabled
+{ const OWED_IF = "    if (owed && (s._turnPersonStop === true || s._turnJumpStop === true)) console.log(`[wall] ${sid}: turn stopped ${s._turnJumpStop === true ? 'on purpose by a jump' : 'by the person'}: parked, no continue armed`);   // B-60a0 U4 follow (\u4e3b\u5f00\u53d1 r14241 M-A): a stopped turn arms no continue on this road either\n";
+  const owedScene = async (tag, { person = false, E = engMod } = {}) => {
+    const w = world({ D: LIVE, Q: LIVE }, undefined, E);
+    let arms = 0; w.autoResume.armIfEnabled = () => { arms++; return true; };
+    const sid = 'sess-owed-' + tag, s = { _webuiId: sid, name: 'work', backend: 'claude', claudeSessionId: 'c-' + sid, _isStreaming: true, _turnState: 'running' };
+    const d = { to: null, reason: 'removed-hold', holdTo: w.id.Q };
+    const o1 = await quiet(() => w.eng.holdRemoved(w.P, sid, s, w.id.D, d, Date.now()));   // mid-turn: owed, never cut
+    if (person) s._turnPersonStop = true;   // the person pressed Stop on that turn (the ws door's mark)
+    s._isStreaming = false; s._turnState = 'idle';
+    const lines = [], l0 = console.log; console.log = (...x) => lines.push(x.join(' '));
+    let o2; try { o2 = w.eng.holdRemoved(w.P, sid, s, w.id.D, d, Date.now()); } finally { console.log = l0; }
+    return { o1, o2, arms, lines };
+  };
+  const ctl = await owedScene('ctl'), per = await owedScene('per', { person: true });
+  ck('r14241 M-A CONTROL: a member removed mid-turn, the turn ends — the owed arm arms ONE continue (the release\'s road)', !!ctl.o1 && ctl.o1.deferred === true && ctl.arms === 1, ctl);
+  ck('r14241 M-A: the same, the PERSON stopped that turn — parked, NOTHING armed; the journal line in the walled line\'s form', per.arms === 0 && per.lines.some((l) => l === '[wall] sess-owed-per: turn stopped by the person: parked, no continue armed'), per);
+  const red = await owedScene('red', { person: true, E: M.load(ENG_REL, anchored(engText, OWED_IF, "    if (false) console.log('');\n", 'the owed arm\'s marks'), 'owed-unread') });
+  ck('r14241 M-A RED (the owed arm without the marks, in a copy): the turn the person stopped is continued — a billed turn after a Stop', red.arms === 1, red); }
+
 // ⑩ THE STORE's SELF-HEAL (r5525, small; r5239: a default on a bill is a person's choice): a default whose member's sign-in is gone, with
 // every other member billing — under «never» the store does not re-point it onto a member that bills: the start is refused by name and
 // the default stays; RED: the field absent, the self-heal re-points it onto a member that bills

@@ -48,13 +48,13 @@ const CONTROL_RECORD_TYPES = new Set(['control_request', 'control_response', 'co
  *  when the frame's turn CARRIED it. `jump_restart`: a NEW CLI runs inside the wrapper (a kill) — the hub's record of the CLI's identity
  *  follows it (r13950 (3)): the old one dropped at once (never signalled again), a pass reading the new one from the side file the
  *  wrapper wrote before it said this. Called for every record of a claude session; `refreshPids` = the pid pass (a suite's own). */
-function noteJumpRecords(session, id, msg, deliverRef, { refreshPids = () => require('../webui-pids.js').refresh() } = {}) {
+function noteJumpRecords(session, id, msg, deliverRef, { refreshPids = () => require('../webui-pids.js').refresh(), recordIsLate = null } = {}) {
   if (!session || !msg || typeof msg.type !== 'string') return;
   const qcid = session.claudeSessionId || session.backendSessionId || null;
   const main = !msg.parent_tool_use_id && !msg.isSidechain;
   if (msg.type === 'queue_changed' && Array.isArray(msg.items)) { try { if (qcid) deliverRef?.noteQueueItems?.(qcid, msg.items, { fresh: msg.fresh === true }); } catch (e) { console.warn(`[deliver] ${id}: queue note failed: ${e.message}`); } }
   if (main && msg.type === 'system' && msg.subtype === 'init') { session._turnOpenedAt = Date.now(); try { if (qcid) deliverRef?.noteTurnStarted?.(qcid); } catch (e) { console.warn(`[deliver] ${id}: turn-start note failed: ${e.message}`); } }
-  if (main && msg.type === 'system' && msg.subtype === 'init' && session._turnPersonStop) session._turnPersonStop = false;   // B-60a0 U4 follow (r14198 F5): the next turn's start ends a person's Stop mark
+  if (main && msg.type === 'system' && msg.subtype === 'init' && session._turnPersonStop && !(typeof recordIsLate === 'function' && recordIsLate(session, msg))) session._turnPersonStop = false;   // B-60a0 U4 follow (r14198 F5): the next turn's start ends a person's Stop mark
   if (main && msg.type === 'result') { try { if (qcid) deliverRef?.noteTurnEnded?.(qcid); } catch (e) { console.warn(`[deliver] ${id}: turn-end note failed: ${e.message}`); } }
   if (msg.type === 'peer_result') {
     if (msg.ok === false && msg.text) {
@@ -832,7 +832,7 @@ function create({ activeSessions, engine, CLAUDE_STREAM_TYPES, _seenStreamTypes,
           // (f) r6410: THE ADVERT MOVED — the claude wrapper's own publication of its verbs (queue_changed `verbs`, written to its side file
           // just before: chat-wrapper proveState adds the steer pair at the CLI's first state word): a difference renews the held caps
           if (msg.type === 'queue_changed' && Array.isArray(msg.verbs)) { try { WF.noteAdvertVerbs(id, msg.verbs); } catch { } }
-          noteJumpRecords(session, id, msg, deliverRef);   // B-60a0 U3: the chat wrapper's jump answers, its queue, the turns, the restart
+          noteJumpRecords(session, id, msg, deliverRef, { recordIsLate });   // B-60a0 U3: the chat wrapper's jump answers, its queue, the turns, the restart
           if (msg.type === '_fence') continue;   // B-cd4b: a wrapper's fence record (src/said-journal.js), read back from its file — the restore's mark, never the stream's   // a nack (a torn line, lane human-cli r2) proves the pipe too; its warning rides a system/informational record
           // Remote transport state from the chat-wrapper (2.125.0): the ssh
           // pipe died and the wrapper is reconnecting to the host-side keeper

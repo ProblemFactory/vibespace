@@ -2615,7 +2615,7 @@ const jumpKilledTurns = new Set();   // r14151: the turns a kill's made-up end a
 function noteJumpStop(turnId) { if (!turnId) return; jumpStops.add(turnId); if (jumpStops.size > 50) jumpStops.delete(jumpStops.values().next().value); }
 function sayJump(entry) {
   entry.told = true;   // the receiver was told it runs now: if it then does not, the page says so too
-  const j = { level: entry.level, sender: entry.sender, cliName: CLI_NAME, ...(entry.kill && entry.kill.noList ? { noList: true } : {}), ...(entry.goalStuck ? { back: ['goal-paused'] } : {}), ...(entry.held ? { held: true } : {}), ...(entry.stayed ? { stayed: entry.stayed } : {}) };   // a kill's facts (r14081 R5 (b); r14198 F1 held: nothing was ended; F2 stayed: where the message stays)
+  const j = { level: entry.level, sender: entry.sender, cliName: CLI_NAME, ...(entry.kill && entry.kill.noList ? { noList: true } : {}), ...(entry.goalStuck ? { back: ['goal-paused'] } : entry.goalKept ? { back: ['goal-kept'] } : {}), ...(entry.held ? { held: true } : {}), ...(entry.stayed ? { stayed: entry.stayed } : {}) };   // a kill's facts (r14081 R5 (b); r14198 F1 held: nothing was ended; F2 stayed: where the message stays)
   record('event_msg', { type: 'jump_notice', jump: j, text: JK.jumpNoticeText(j) });
 }
 function actOff(entry) { if (jumpAct && jumpAct.entry === entry) { clearTimeout(jumpAct.bound); jumpAct = null; } }
@@ -2625,7 +2625,7 @@ function jumpLeft(entry, why, code) {
   const i = jumpsQueued.indexOf(entry.cid); if (i >= 0) jumpsQueued.splice(i, 1);
   actOff(entry);
   if (entry.left) return;
-  if (entry.level === 'kill' && !entry.settled && jumpKillEntries.has(entry.cid)) { jumpKillSettle(entry).then(() => jumpLeft(entry, why, code), () => jumpLeft(entry, why, code)); return; }   // r14198 F1: the pause given back or said, the notice once, then the one more line
+  if (entry.level === 'kill' && !entry.settled && (jumpKillEntries.has(entry.cid) || entry.paused)) { jumpKillSettle(entry, { ended: jumpKillEntries.has(entry.cid), unrun: true, keepPause: code === 'stop' || code === 'removed' }).then(() => jumpLeft(entry, why, code), () => jumpLeft(entry, why, code)); return; }   // r14241 M-B: a person's Stop or removal keeps the pause, said; (4): a row removed before the kill settles too   // r14198 F1: the pause given back or said, the notice once, then the one more line
   entry.left = true;
   emitTaskEvent('jump_result', { jumpId: entry.jumpId, level: entry.level, did: 'lost', why: String(why), at: Date.now() });
   if (entry.told) { const n = { level: entry.level, sender: entry.sender, cliName: CLI_NAME, lost: Object.prototype.hasOwnProperty.call(JK.JUMP_LOST, code) ? code : 'ended' }; record('event_msg', { type: 'jump_notice', jump: n, text: JK.jumpLostText(n) }); }
@@ -2719,7 +2719,6 @@ async function jumpRunBound(entry) {
     actOff(entry);
     log(`jump now: the turn ${meant} ended and another turn began before the message's own — it waits at the queue's head`);
     emitTaskEvent('jump_result', { jumpId: entry.jumpId, level: entry.level, did: 'kept', why: 'another turn began before its own after the stop — it waits at the head of the queue', at: Date.now() });
-    if (entry.level === 'kill') await jumpKillSettle(entry);   // r14198 F1: the pause given back or said, the notice once
     return;
   }
   if (!entry.qid) { await jumpEnd(entry, meant, 'the app-server named no queued row of it to start after the stop', 'unstarted'); return; }
@@ -2858,13 +2857,19 @@ async function jumpKillRan(entry) { await jumpKillSettle(entry); }
 /** r14198 F1: AT EVERY END OF A KILL ACT — the pause this act made given back once (read first, never over a goal the person changed), and
  *  a pause that stays SAID once (the notice's goal fact); the notice itself said once. `ended` false: nothing was ended (the frame not
  *  placed, its add refused) — only a pause that stays is said, alone (held). `noProcess`: none to ask — the pause stays, said. */
-async function jumpKillSettle(entry, { ended = true, noProcess = false } = {}) {
+async function jumpKillSettle(entry, { ended = true, noProcess = false, keepPause = false, unrun = false } = {}) {
   if (entry.settled) return;
   entry.settled = true;
-  if (entry.paused && !entry.paused.back) { if (noProcess) { entry.paused.back = true; entry.goalStuck = true; } else await jumpGoalBack(entry); }
-  if (entry.told || entry.left) return;
-  if (ended) sayJump(entry);
-  else if (entry.goalStuck) { entry.held = true; sayJump(entry); }
+  if (entry.paused && !entry.paused.back) {
+    if (noProcess) { entry.paused.back = true; entry.goalStuck = true; }
+    else if (keepPause) { entry.paused.back = true; entry.goalKept = true; }   // r14241 M-B: a person's Stop or removal — the pause STAYS (a goal set active on the idle thread would start a goal turn), said
+    else await jumpGoalBack(entry);
+  }
+  if (entry.told) return;
+  const goalWord = !!(entry.goalStuck || entry.goalKept);
+  if (entry.left) { if (goalWord) { entry.held = true; sayJump(entry); } return; }   // r14241 (4): left meanwhile — a pause that stays is still said, alone
+  if (ended) { if (unrun && !entry.stayed) entry.stayed = 'unrun'; sayJump(entry); }   // r14243: the row left (a person's Stop or removal) after the process was ended — the message does not run now: the first sentence ends at what stays
+  else if (goalWord) { entry.held = true; sayJump(entry); }
 }
 const jumpKillEntries = new Map();   // r14198 F1: cid → the kill act's entry, so its message's witness settles it whether or not the act still stands; bounded
 let jumpNoProcess = false;           // r14198 F3: a kill's failure road ran — no process holds the conversation; every frame refuses by name

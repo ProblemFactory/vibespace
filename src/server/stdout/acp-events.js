@@ -162,6 +162,7 @@ function create({ engine, noteHarnessModels, deliverRef, permissionRulesRef }) {
           } else if (msg.kind === 'prompt_start') {
             session._isStreaming = true; newLabel = 'thinking...'; try { if (!recordIsLate?.(session, msg.timestamp ? msg : { ...msg, timestamp: msg.ts })) noteTurnRunning?.(session); } catch { }   /* U1 cure 2: the ACP / agy wrappers stamp a record `ts` (ISO) — the lateness rule reads `timestamp`; judged by its OWN stamp here, the shared reader untouched */ // lane auto-resume-bulk: a prompt that starts a turn ends the stop — never a backlog's
             try { if (!recordIsLate?.(session, msg.timestamp ? msg : { ...msg, timestamp: msg.ts })) noteTurnStart?.(session); } catch { }   // B-f276 (主开发 r5188 (1)): the turn's start ends the turn before's held mark — judged by the record's own stamp, never a backlog's
+            if (session._turnPersonStop && !recordIsLate?.(session, msg.timestamp ? msg : { ...msg, timestamp: msg.ts })) session._turnPersonStop = false;   // B-60a0 U4 follow (r14241): a person's Stop mark ends at the next turn's start (every reader)
             // lane queued-is-not-woke (law 1): the turn's start is a fact the ladder says («running since») and the edge a queued
             // frame waits for — PROPERTY ACCESS on the lazy ref, never a call
             session._turnOpenedAt = Date.now();   // not _turnStartedAt (turn-state's request-out instant, its two writers only)

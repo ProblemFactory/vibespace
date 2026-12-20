@@ -296,8 +296,8 @@ const CS = require(path.join(REPO, 'src/cost-segments.js'));
   const s6 = { claudeSessionId: B, _childPid: 4242, _childIdentity: { pid: 4242 } };
   NJI(s6, 'w', { type: 'jump_restart' }, spy().ref, { refreshPids: () => { } });
   ok(s6._childPid === 4242, 'RED CONTROL (the identity kept, in a copy): the Stop\'s fallback would aim at the ended CLI until a pass lands');
-  const iCall = CSRC.indexOf('          noteJumpRecords(session, id, msg, deliverRef);'), iAck = CSRC.indexOf("if (msg.type === '_stdin_ack' || msg.type === '_stdin_nack')"), iEnd = CSRC.indexOf("if (msg.type === 'result') { try { noteTurnEnd?.(session, msg); } catch { } }");
-  ok(CSRC.split('noteJumpRecords(session, id, msg, deliverRef);').length === 2 && iAck > 0 && iCall > iAck && iEnd > iCall, 'r13973 J9: the reader calls noteJumpRecords ONCE, inside the parse loop, after the wrapper\'s acks and BEFORE the pool\'s turn end (the wall signals leave first)', { iAck, iCall, iEnd });
+  const iCall = CSRC.indexOf('          noteJumpRecords(session, id, msg, deliverRef, { recordIsLate });'), iAck = CSRC.indexOf("if (msg.type === '_stdin_ack' || msg.type === '_stdin_nack')"), iEnd = CSRC.indexOf("if (msg.type === 'result') { try { noteTurnEnd?.(session, msg); } catch { } }");
+  ok(CSRC.split('noteJumpRecords(session, id, msg, deliverRef, { recordIsLate });').length === 2 && iAck > 0 && iCall > iAck && iEnd > iCall, 'r13973 J9: the reader calls noteJumpRecords ONCE, inside the parse loop, after the wrapper\'s acks and BEFORE the pool\'s turn end (the wall signals leave first)', { iAck, iCall, iEnd });
   // J8: the clearing rides the sent record as the jump's
   const SRD = require(path.join(REPO, 'src/server/sent-record.js'));
   const SP = require(path.join(REPO, 'src/sent-provenance.js'));
@@ -392,7 +392,7 @@ console.log('N — r13983 N3 / r13987: a walled turn a jump stopped keeps its wa
     const Pr = poolWorld({ ENG: M.load(ENGP, editAnchor(ESRC, PERSON_LINE, '', ENGP), 'person-arms') });
     Pr.turn(false, { person: true, init: true });
     ok(Pr.arms() === 1, 'RED CONTROL (the engine without the person mark\'s read, in a copy): a walled turn the person stopped ARMS a continue — a billed turn after a Stop');
-    const Pk = poolWorld({ NJx: M.load(CSJ, editAnchor(CSRC, "  if (main && msg.type === 'system' && msg.subtype === 'init' && session._turnPersonStop) session._turnPersonStop = false;   // B-60a0 U4 follow (r14198 F5): the next turn's start ends a person's Stop mark\n", '', CSJ), 'person-kept').noteJumpRecords });
+    const Pk = poolWorld({ NJx: M.load(CSJ, editAnchor(CSRC, "  if (main && msg.type === 'system' && msg.subtype === 'init' && session._turnPersonStop && !(typeof recordIsLate === 'function' && recordIsLate(session, msg))) session._turnPersonStop = false;   // B-60a0 U4 follow (r14198 F5): the next turn's start ends a person's Stop mark\n", '', CSJ), 'person-kept').noteJumpRecords });
     Pk.turn(false, { person: true, init: true }); Pk.turn(false, { init: true });
     ok(Pk.arms() === 0, 'RED CONTROL (the reader without the clear at its init, in a copy): the mark outlives its turn — the next walled turn, no Stop in it, arms nothing');
     { const CEP = 'src/server/stdout/codex-events.js', CESRC5 = read(CEP);

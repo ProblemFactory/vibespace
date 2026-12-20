@@ -70,11 +70,13 @@ function jumpNoticeText(j) {
   const parts = j.held ? [] : [j.level === 'now' ? `Jumped — ${s} stopped the running turn: what it already did stays, and the message runs now.`   // r14198 F1: held — nothing was ended, the goal's fact alone
     : j.stayed === 'no-exit' ? `Jumped — ${s} asked the ${j.cliName} process to end (the last resort), and it did not exit: the message stays queued and runs at the conversation's next start.`   // r14198 F2: the words by road
     : j.stayed === 'no-resume' ? `Jumped — ${s} ended the ${j.cliName} process (the last resort), and the new process could not take the conversation.`
+    : j.stayed === 'unrun' ? `Jumped — ${s} ended the ${j.cliName} process (the last resort): what it already did stays.`   // r14243: a person's Stop or removal after the process was ended — the message does not run now (the one more line says so)
     : `Jumped — ${s} ended the ${j.cliName} process (the last resort): what it already did stays, and the message runs now on a new process of the same conversation.`];
   if (j.noList) parts.push(`Its child processes could not be listed on this machine — only the ${j.cliName} process was ended.`);
   if ((j.back || []).includes('goal')) parts.push('The running goal was cleared — set it again to go on with it.');
   if ((j.back || []).includes('add-dir')) parts.push('Folders added with /add-dir were not carried to the new process.');
   if ((j.back || []).includes('mode')) parts.push('The permission mode was not carried as it was to the new process.');
+  if ((j.back || []).includes('goal-kept')) parts.push('The running goal was paused for the message and stays paused — resume it to go on with it.');   // r14241 M-B: a person's Stop or removal kept the pause a kill made
   if ((j.back || []).includes('goal-paused')) parts.push('The running goal was paused for the message and could not be set going again — resume it to go on with it.');   // B-60a0 U4 (r14081 R5 (b)): the pause a kill made could not be given back
   return parts.join(' ');
 }

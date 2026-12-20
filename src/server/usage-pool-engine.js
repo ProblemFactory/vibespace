@@ -11804,7 +11804,8 @@ function holdRemoved(poolId, sid, s, fromId, d, now = Date.now(), why = 'removed
     _poolSwitchAt.set(key, now);
     try { recordUsageAttribution({ claudeSessionId: s.claudeSessionId || s.backendSessionId, accountId: poolId }); } catch { }
     out.held = true;
-    if (owed) {
+    if (owed && (s._turnPersonStop === true || s._turnJumpStop === true)) console.log(`[wall] ${sid}: turn stopped ${s._turnJumpStop === true ? 'on purpose by a jump' : 'by the person'}: parked, no continue armed`);   // B-60a0 U4 follow (主开发 r14241 M-A): a stopped turn arms no continue on this road either
+    else if (owed) {
       // it was RUNNING when the removal found it: the ONE continue a member wake delivers (auto-resume's own arm —
       // its breaker, its pre-fire gate and the spend ceiling stand between it and a billed turn)
       const ar = getAutoResume();
