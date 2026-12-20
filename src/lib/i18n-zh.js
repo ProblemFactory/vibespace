@@ -3,6 +3,7 @@
 // Generated after each i18n sweep; hand-edited for quality. Missing entries
 // fall back to English automatically.
 export default {
+  "A command that turn started may still be running in the background.": "该回合启动的命令可能仍在后台运行。",   // row B-60a0 U4 words (主开发 r14302 / r14303, the owner's «A 先写明一句», lane card-door-in-chat): a Codex turn stopped with a command running
   "Rename machine": "重命名机器",   // the machine rename (lane nl-mounts, 主开发 r11346 U2)
   "Rename this device": "重命名此设备",   // the machine rename (lane nl-mounts, 主开发 r11346 U2)
   "Rename “{name}”": "重命名“{name}”",   // the machine rename (lane nl-mounts, 主开发 r11346 U2)

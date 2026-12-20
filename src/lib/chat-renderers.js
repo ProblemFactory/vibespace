@@ -850,6 +850,11 @@ function appendStopLines(el, late, held) {
 }
 
 const addLine = (el, text, cls) => { const line = document.createElement('div'); line.className = `chat-system ${cls}`; line.textContent = text; el.appendChild(line); };
+/** r14303 (主开发 r14302, the owner's «A 先写明一句»): A COMMAND MAY STILL RUN — the Codex reader's own fact on its interrupted row (a
+ *  command the turn began had not ended at the Stop; the vendor's interrupt ends the turn, not its command, measured twice). One line
+ *  under the row, worded here in the reader's language; a row with no fact (the Claude reader's, a turn that ran no command) says nothing */
+export const commandRunningLine = () => t('A command that turn started may still be running in the background.');
+export function appendCommandRunning(el, c) { if (c && c.commandRunning === true) addLine(el, commandRunningLine(), 'chat-command-running'); }
 /** A USAGE WALL'S ROOM (lane agy-wall-signal): another model group of the walled account whose weekly window is read
  *  under 90 % — agy's own group name, the whole percent; a model switch continues the conversation there. */
 const wallRoomLine = (r) => t('{name}: weekly limit {pct} % used — switch this conversation’s model to continue', { name: String(r.name || ''), pct: Number(r.usedPct) || 0 });
@@ -2524,6 +2529,7 @@ class ChatRenderers {
       if (late && late.own) { const lel = this.appendSystem(stopLateLine(late)); lel.classList.add('chat-stop-late'); return { el: lel, sideEffect: null }; }   // its own row: the words are said here
       const el = this.appendSystem(text);
       appendStopLines(el, late, held);   // r13556: the ONE helper (the refused model's card says them the same way)
+      appendCommandRunning(el, msg.content?.[0]);   // r14303: the Codex reader's fact — a command of the stopped turn may still run
       // the usage wall's ONE added sentence (lane agy-wall-signal): another model group of this account has weekly room
       const room = msg.content?.[0]?.wallRoom;
       if (room) { const line = document.createElement('div'); line.className = 'chat-system chat-wall-room'; line.textContent = wallRoomLine(room); el.appendChild(line); }

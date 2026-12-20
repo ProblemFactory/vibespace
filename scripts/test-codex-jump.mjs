@@ -44,10 +44,10 @@ const updOf = (w) => methods(w, 'thread/queue/update').filter((r) => r.params &&
 const jumpCid = (w) => { const a = methods(w, 'thread/queue/add').find((r) => String(r.params.clientUserMessageId || '').startsWith('jump-')); return a ? a.params.clientUserMessageId : null; };
 
 // ── NOW ──
-async function nowScene(tag, { script = undefined, env = {} } = {}) {
+async function nowScene(tag, { script = undefined, env = {}, text = 'HOLD-N the long thing' } = {}) {
   const w = start(tag, { script, env });
   await w.up();
-  const ran = await w.running('HOLD-N the long thing');
+  const ran = await w.running(text);
   await until(() => !!(recOf(w.meta) || {}).activeTurnId, 4000);   // the side file's write is debounced: the turn it meant, once it says it
   const meant = (recOf(w.meta) || {}).activeTurnId || null;
   w.send(person('HOLD-P the person\'s next thing, queued', 'm-p'));
@@ -432,6 +432,76 @@ section('DRAWN — a turn a jump stopped: its record names the jump; no «Interr
   ok(jumpOnly.ends.length === 3 && !jumpOnly.ends.some((x) => x.type === 'turn_aborted' && x.mark === false) && jumpOnly.ends[2].type === 'task_complete' && jumpOnly.ends[2].sigs === 1, 'RED CONTROL (only a jump\'s stop ends its turn — the line as it stood at f163ae76c, in a copy): the turn the person stopped ends nothing — the find: its wall signal is seen at the NEXT turn\'s end, which the engine judges walled', jumpOnly);
 });
 
-await runSections(SECTIONS, [[0, 1, 6], [2, 3, 4, 5, 7], [8, 9, 10, 11]], ok);
+// ── r14303: A COMMAND MAY STILL RUN (the owner's «A 先写明一句», 主开发 r14302) — Codex alone, only when a command of the stopped turn ran ──
+const RUNNING_EN = 'A command that turn started may still be running in the background.';
+section('STILL RUNNING (r14302 / r14303) — a turn stopped with a command still running says it may still run; with none, nothing more; Codex alone; three languages', async (ok) => {
+  const NOW_FACT = "    if (commandOpenIn(meant)) entry.cmdRunning = true;   // r14303: «now» only (a kill ends the command, measured): the turn it stops has a command still running";
+  const [C0, C1, C2, CR] = await Promise.all([
+    nowScene('run-cmd', { text: 'HOLD-CMD the long thing' }),
+    nowScene('run-cmd-ended', { text: 'HOLD-CMDEND the long thing' }),
+    nowScene('run-none'),
+    nowScene('run-cmd-red', { text: 'HOLD-CMD the long thing', script: mut(NOW_FACT, '', 'no-cmd-fact') }),
+  ]);
+  const nOf = (S) => notices(S.w).find((x) => x.jump && !x.jump.lost);
+  const n0 = nOf(C0), n1 = nOf(C1), n2 = nOf(C2), nr = nOf(CR);
+  ok(!!n0 && n0.jump.cmdRunning === true && n0.text === `Jumped — ${FROM} stopped the running turn: what it already did stays, and the message runs now. ${RUNNING_EN}`, 'THE WRAPPER: a «now» that stops a turn with a command still running — the notice says it may still run, right after the stop\'s own sentence (the fact cmdRunning)', n0);
+  ok(!!n1 && !n1.jump.cmdRunning && !n1.text.includes(RUNNING_EN), 'a turn whose command ENDED before the stop: nothing more is said', n1);
+  ok(!!n2 && !n2.jump.cmdRunning && !n2.text.includes(RUNNING_EN), 'a turn that ran no command: nothing more is said', n2);
+  ok(!!nr && !nr.jump.cmdRunning && !nr.text.includes(RUNNING_EN), 'RED CONTROL (the fact dropped, in a copy): a turn with a command still running — the notice says nothing of it', nr);
+  for (const S of [C0, C1, C2, CR]) await S.w.end();
+  // THE CODEX READER's own interrupted row (a person's Stop)
+  const { CodexMessageManager } = require(path.join(REPO, 'src/codex-message-manager.js'));
+  const ev = (p) => ({ type: 'event_msg', payload: p });
+  const call = (id) => ({ type: 'response_item', payload: { type: 'function_call', name: 'exec_command', call_id: id, arguments: JSON.stringify({ cmd: 'sleep 60' }) } });
+  const out = (id) => ({ type: 'response_item', payload: { type: 'function_call_output', call_id: id, output: 'done' } });
+  const begin = (t) => ev({ type: 'task_started', turn_id: t }), stop = (t) => ev({ type: 'turn_aborted', turn_id: t });
+  const rowsOf = (MM, recs) => { const mm = new MM('cx-run'); for (const r of recs) mm.processLive(JSON.parse(JSON.stringify(r))); return mm.messages.filter((m) => m.role === 'system' && m.status === 'interrupted'); };
+  const has = (rows) => rows.length === 1 && rows[0].content[0].text === 'Interrupted' && rows[0].content[0].commandRunning === true;
+  const none = (rows) => rows.length === 1 && rows[0].content[0].text === 'Interrupted' && !('commandRunning' in rows[0].content[0]);
+  const R1 = rowsOf(CodexMessageManager, [begin('t1'), call('c1'), stop('t1')]);
+  ok(has(R1), 'THE CODEX READER: a person\'s Stop with a command call of the turn still open — its own «Interrupted» row carries the fact', R1);
+  const R2 = rowsOf(CodexMessageManager, [begin('t1'), call('c1'), out('c1'), stop('t1')]);
+  const R3 = rowsOf(CodexMessageManager, [begin('t1'), stop('t1')]);
+  const R4 = rowsOf(CodexMessageManager, [begin('t1'), call('c1'), begin('t2'), stop('t2')]);
+  ok(none(R2) && none(R3) && none(R4), 'no fact for a command that ended before the Stop, for a turn that ran none, nor for an EARLIER turn\'s open call', { R2, R3, R4 });
+  const RREL = 'src/codex-message-manager.js';
+  const RED_R = M.load(RREL, editAnchor(read(RREL), ", ...(this._cmdOpen.size ? { commandRunning: true } : {}) }],", ' }],', RREL), 'no-row-fact').CodexMessageManager;
+  ok(none(rowsOf(RED_R, [begin('t1'), call('c1'), stop('t1')])), 'RED CONTROL (the reader\'s fact dropped, in a copy): the row of a Stop with a command still running says nothing of it');
+  // THE CLAUDE READER never sets it (Codex alone, by the harness's reader)
+  const { MessageManager } = require(path.join(REPO, 'src/message-manager.js'));
+  const cm = new MessageManager('cl-run');
+  for (const r of [
+    { type: 'assistant', message: { id: 'm-run', role: 'assistant', content: [{ type: 'tool_use', id: 'toolu_run', name: 'Bash', input: { command: 'sleep 60' } }] }, uuid: 'u-run-1' },
+    { type: 'result', subtype: 'error_during_execution', is_error: true, uuid: 'u-run-2' },
+  ]) cm.processLive(r);
+  const cRows = cm.messages.filter((m) => m.role === 'system' && m.status === 'interrupted');
+  ok(cRows.length === 1 && !('commandRunning' in (cRows[0].content[0] || {})), 'THE CLAUDE READER\'s interrupted row never carries it — a Bash call open at its Stop included', cRows);
+  // THE PAGE: the words, three languages; the page's English equals the wrapper's; the kill's notice never takes it
+  const JK = require(path.join(REPO, 'src/jump-kill.js'));
+  const NW = await import(pathToFileURL(path.join(REPO, 'src/lib/notice-words.js')).href);
+  const t = (k, p = {}) => String(k).replace(/\{(\w+)\}/g, (_, n) => (n in p ? p[n] : `{${n}}`));
+  const jN = { level: 'now', sender: FROM, cliName: 'Codex', cmdRunning: true }, jK = { level: 'kill', sender: FROM, cliName: 'Codex', cmdRunning: true };
+  ok(NW.jumpNoticeWords(jN, t) === JK.jumpNoticeText(jN) && JK.jumpNoticeText(jN).endsWith(RUNNING_EN), 'the page\'s words for a «now» notice with the fact equal the wrapper\'s English, the sentence last', [NW.jumpNoticeWords(jN, t), JK.jumpNoticeText(jN)]);
+  ok(!JK.jumpNoticeText(jK).includes(RUNNING_EN) && !NW.jumpNoticeWords(jK, t).includes(RUNNING_EN), 'the KILL\'s notice never takes the sentence (a kill ends the command, measured)');
+  const mm2 = new CodexMessageManager('cx-run-n');
+  mm2.processLive({ type: 'event_msg', payload: { type: 'jump_notice', jump: jN, text: JK.jumpNoticeText(jN) } });
+  const drawn = mm2.messages.filter((m) => m.noticeKind === 'jump').map((m) => m.content[0]);
+  ok(drawn.length === 1 && drawn[0].jump.cmdRunning === true, 'the facts kept on the page\'s row (jumpNoticeFacts)', drawn);
+  const ZH = (await import(pathToFileURL(path.join(REPO, 'src/lib/i18n-zh.js')).href)).default, JA = (await import(pathToFileURL(path.join(REPO, 'src/lib/i18n-ja.js')).href)).default;
+  ok(ZH[RUNNING_EN] === '该回合启动的命令可能仍在后台运行。' && JA[RUNNING_EN] === 'そのターンが開始したコマンドは、バックグラウンドで実行され続けている可能性があります。', 'the three dictionaries hold the owner\'s sentence — en the key, zh and ja its words, verbatim');
+  // the renderer's one line under the row (src/lib/chat-renderers.js appendCommandRunning, the branch that already adds lines there)
+  const bv = path.join(REPO, 'src/lib/build-version.js');
+  if (!fs.existsSync(bv)) fs.writeFileSync(bv, "// GENERATED at build (gitignored) — stand-in written by test-codex-jump\nexport const BUILD_VERSION = 'test';\n");
+  const hadDoc = 'document' in globalThis, doc0 = globalThis.document;
+  globalThis.document = { createElement: () => ({ className: '', textContent: '' }) };
+  try {
+    const CR = await import(pathToFileURL(path.join(REPO, 'src/lib/chat-renderers.js')).href);
+    const lines = (c) => { const el = { kids: [], appendChild(x) { this.kids.push(x); return x; } }; CR.appendCommandRunning(el, c); return el.kids; };
+    const l1 = lines(R1[0].content[0]), l2 = lines(R2[0].content[0]), l3 = lines(cRows[0].content[0]);
+    ok(l1.length === 1 && l1[0].textContent === RUNNING_EN && /chat-command-running/.test(l1[0].className) && l2.length === 0 && l3.length === 0, 'THE PAGE: ONE line under the Codex row that carries the fact (its words the sentence); none under a row without it, nor under the Claude reader\'s', { l1, l2, l3 });
+  } finally { if (hadDoc) globalThis.document = doc0; else delete globalThis.document; }
+});
+
+await runSections(SECTIONS, [[0, 1, 6], [2, 3, 4, 5, 7], [8, 9, 10, 11, 12]], ok);
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

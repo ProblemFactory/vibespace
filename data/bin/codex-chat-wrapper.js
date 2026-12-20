@@ -939,7 +939,7 @@ function handleForeignThreadNotification(method, params, tid) {
 
 function handleItemStarted(item, itemId) {
   const type = item.type;
-  itemState.set(itemId, { type, item, startedAt: Date.now() });
+  itemState.set(itemId, { type, item, startedAt: Date.now(), turnId: itemCtx.turnId || currentTurnId || null });   // r14303: the turn it began in (a command still open at a «now» stop)
   if (type === 'commandExecution') {
     const command = asString(item.command) || asArray(item.command).join(' ');
     const input = { command, cwd: item.cwd || meta.cwd };
@@ -2613,9 +2613,12 @@ let jumpTurnstile = Promise.resolve();   // r14080 (i): ONE jump frame at a time
 const jumpStops = new Set();   // r14090 Q2: the turns a jump interrupted — a late end (past the act) is still a jump's stop; bounded
 const jumpKilledTurns = new Set();   // r14151: the turns a kill's made-up end already ended — a completed record of one read later writes no second end; bounded
 function noteJumpStop(turnId) { if (!turnId) return; jumpStops.add(turnId); if (jumpStops.size > 50) jumpStops.delete(jumpStops.values().next().value); }
+/** r14303 (the owner's «A 先写明一句», 主开发 r14302): a command THIS turn began and has not ended — its commandExecution item started,
+ *  never completed (the vendor's interrupt ends the turn, not its command: measured twice, r14262 / r14301) */
+const commandOpenIn = (turnId) => !!turnId && [...itemState.values()].some((s) => s && s.type === 'commandExecution' && s.turnId === turnId);
 function sayJump(entry) {
   entry.told = true;   // the receiver was told it runs now: if it then does not, the page says so too
-  const j = { level: entry.level, sender: entry.sender, cliName: CLI_NAME, ...(entry.kill && entry.kill.noList ? { noList: true } : {}), ...(entry.goalStuck ? { back: ['goal-paused'] } : entry.goalKept ? { back: ['goal-kept'] } : {}), ...(entry.held ? { held: true } : {}), ...(entry.stayed ? { stayed: entry.stayed } : {}) };   // a kill's facts (r14081 R5 (b); r14198 F1 held: nothing was ended; F2 stayed: where the message stays)
+  const j = { level: entry.level, sender: entry.sender, cliName: CLI_NAME, ...(entry.kill && entry.kill.noList ? { noList: true } : {}), ...(entry.goalStuck ? { back: ['goal-paused'] } : entry.goalKept ? { back: ['goal-kept'] } : {}), ...(entry.held ? { held: true } : {}), ...(entry.stayed ? { stayed: entry.stayed } : {}), ...(entry.cmdRunning ? { cmdRunning: true } : {}) };   // a kill's facts (r14081 R5 (b); r14198 F1 held: nothing was ended; F2 stayed: where the message stays)
   record('event_msg', { type: 'jump_notice', jump: j, text: JK.jumpNoticeText(j) });
 }
 function actOff(entry) { if (jumpAct && jumpAct.entry === entry) { clearTimeout(jumpAct.bound); jumpAct = null; } }
@@ -2783,6 +2786,7 @@ async function takeJumpFrame(msg, c) {
     if (level === 'kill') { jumpKill(entry, meant, c); return; }   // the line set, the message first: the process ends (the new one's resume refreshes the queue)
     jumpAct = { entry, turnId: meant, ended: false, bound: setTimeout(() => { jumpStopBound(entry); }, JUMP_STOP_BOUND_MS) };
     if (jumpAct.bound.unref) jumpAct.bound.unref();
+    if (commandOpenIn(meant)) entry.cmdRunning = true;   // r14303: «now» only (a kill ends the command, measured): the turn it stops has a command still running
     sayJump(entry);
     c.answered = true;
     emitTaskEvent('peer_message_result', { ok: true, mode: 'queued', jump: { level, did: 'stopped' } });
@@ -2887,10 +2891,10 @@ function jumpKill(entry, meant, c) {
   rr.exitBound = setTimeout(() => { jumpRestartNoExit(rr); }, JUMP_EXIT_BOUND_MS);   // r14144: an exit that never comes ends the act by its failure road
   if (rr.exitBound.unref) rr.exitBound.unref();
   c.answered = true;
-  emitTaskEvent('peer_message_result', { ok: true, mode: 'queued', jump: { level: 'kill', did: 'killed', kill: { listed: k.listed, ended: k.ended, noList: !!k.noList, cut: !!k.cut } } });
+  emitTaskEvent('peer_message_result', { ok: true, mode: 'queued', jump: { level: 'kill', did: 'killed', kill: { listed: k.listed, ended: k.ended, stale: k.stale || 0, unknown: k.unknown || 0, refused: k.refused || 0, noList: !!k.noList, cut: !!k.cut } } });   // r14301 (3): what the road already returns
   try { old.stdin.destroy(); } catch { }
   for (const [id, p] of pendingRequests) { pendingRequests.delete(id); try { p.reject(new Error('the app-server was ended by a jump')); } catch { } }   // nothing waits on the ended process
-  log(`jump kill: the app-server ended by its handle (${k.killed ? 'signalled' : 'it had already ended'}); ${k.noList ? 'no process list on this machine: only the app-server' : `${k.listed} it started listed, ${k.ended} ended by identity`} — one new process follows`);
+  log(`jump kill: the app-server ended by its handle (${k.killed ? 'signalled' : 'it had already ended'}); ${k.noList ? 'no process list on this machine: only the app-server' : `${k.listed} it started listed, ${k.ended} ended by identity, ${k.stale || 0} gone or another process at the act, ${k.unknown || 0} not judged, ${k.refused || 0} not ours to signal`} — one new process follows`);
 }
 /** fence 3: the killed turn's made-up end — no money in it; its asks can never be answered now (the turn end's own sweep) */
 function jumpEndKilledTurn(meant) {

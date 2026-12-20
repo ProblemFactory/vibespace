@@ -131,6 +131,7 @@ export function jumpNoticeWords(jump, t) {
       : cli && j.stayed === 'unrun' ? t('Jumped — {sender} ended the {cli} process (the last resort): what it already did stays.', { sender, cli })   // r14243
       : cli ? t('Jumped — {sender} ended the {cli} process (the last resort): what it already did stays, and the message runs now on a new process of the same conversation.', { sender, cli })
         : t('Jumped — {sender} ended the Antigravity process (the last resort): what it already did stays, and the message runs now on a new process of the same conversation.', { sender })];
+  if (j.cmdRunning === true && j.level === 'now') parts.push(t('A command that turn started may still be running in the background.'));   // r14303
   if (j.once) parts.push(t('Nothing was open, so it stopped at once — Antigravity\'s stream does not show thinking.'));
   if (j.noList) parts.push(cli ? t('Its child processes could not be listed on this machine — only the {cli} process was ended.', { cli }) : t('Its child processes could not be listed on this machine — only the Antigravity process was ended.'));
   const back = Array.isArray(j.back) ? j.back : [];   // B-60a0 U3 (r13950 (2)): what did not survive the stop, each by name

@@ -72,6 +72,7 @@ function jumpNoticeText(j) {
     : j.stayed === 'no-resume' ? `Jumped — ${s} ended the ${j.cliName} process (the last resort), and the new process could not take the conversation.`
     : j.stayed === 'unrun' ? `Jumped — ${s} ended the ${j.cliName} process (the last resort): what it already did stays.`   // r14243: a person's Stop or removal after the process was ended — the message does not run now (the one more line says so)
     : `Jumped — ${s} ended the ${j.cliName} process (the last resort): what it already did stays, and the message runs now on a new process of the same conversation.`];
+  if (j.cmdRunning === true && j.level === 'now') parts.push('A command that turn started may still be running in the background.');   // r14303: the stopped turn had a command running (a fact the Codex wrapper alone sets)
   if (j.noList) parts.push(`Its child processes could not be listed on this machine — only the ${j.cliName} process was ended.`);
   if ((j.back || []).includes('goal')) parts.push('The running goal was cleared — set it again to go on with it.');
   if ((j.back || []).includes('add-dir')) parts.push('Folders added with /add-dir were not carried to the new process.');

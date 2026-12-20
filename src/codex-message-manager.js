@@ -480,6 +480,7 @@ class CodexMessageManager extends MessageWindow {
     this._queuePublished = false;
     this._queueVerbs = null;              // the verb list that publication named (null = a pre-verb-table wrapper)
     this.pendingToolCalls = new Map();
+    this._cmdOpen = new Set();            // r14303: this turn's command calls with no output yet (a command still running at a Stop)
     this.toolCallMessageIds = new Map();
     this.pendingApprovals = new Map();
     this.streamingAgentMessages = new Map();
@@ -1515,6 +1516,7 @@ class CodexMessageManager extends MessageWindow {
       collapseKind: collapseKindOf(item.name),
     });
     this.pendingToolCalls.set(toolCallId, { msgId: msg.id, rawName: item.name || toolName });
+    if (collapseKindOf(item.name) === 'bash') this._cmdOpen.add(toolCallId);   // r14303: a command call (exec_command, shell, write_stdin …)
     this.toolCallMessageIds.set(toolCallId, msg.id);
     if (emit) this._emit({ op: 'create', message: msg });
   }
@@ -1537,6 +1539,7 @@ class CodexMessageManager extends MessageWindow {
       collapseKind: collapseKindOf(item.name),
     });
     this.pendingToolCalls.set(toolCallId, { msgId: msg.id, rawName: item.name || toolName });
+    if (collapseKindOf(item.name) === 'bash') this._cmdOpen.add(toolCallId);   // r14303: a command call (exec_command, shell, write_stdin …)
     this.toolCallMessageIds.set(toolCallId, msg.id);
     if (emit) this._emit({ op: 'create', message: msg });
   }
@@ -1610,6 +1613,7 @@ class CodexMessageManager extends MessageWindow {
   _processFunctionCallOutput(item, emit) {
     const toolCallId = item.call_id || item.callId;
     if (!toolCallId) return;
+    this._cmdOpen.delete(toolCallId);   // r14303: its command ended
     // A collab call's output is either empty (send_message / followup_task) or
     // the spawned agent's PATH ({"task_name":"/root/water_research"}) — never
     // a message body. It enriches the row; it never becomes a card, and the
@@ -2234,6 +2238,7 @@ class CodexMessageManager extends MessageWindow {
     if (type === 'thread_rolled_back') return this._processRolledBack(event, emit);
 
     if (type === 'task_started') {
+      this._cmdOpen.clear();   // r14303: a new turn's commands are its own
       this._refusedTurn = null;   // r13471 B3 / r13556: a new turn is a new attempt — its refusal is its own card
       if (event.turn_id || event.turnId) {
         const turnId = event.turn_id || event.turnId;
@@ -2295,7 +2300,7 @@ class CodexMessageManager extends MessageWindow {
         const msg = this._create({
           role: 'system',
           status: 'interrupted',
-          content: [{ type: 'system_info', text: 'Interrupted' }],
+          content: [{ type: 'system_info', text: 'Interrupted', ...(this._cmdOpen.size ? { commandRunning: true } : {}) }],   // r14303 (the owner's word): a command the turn began had not ended at the Stop — the page says it may still run
         });
         if (emit) this._emit({ op: 'create', message: msg });
       }

@@ -30,7 +30,8 @@
 //                               userMessage naming its clientId (the wrapper's witness of the turn it entered)
 //   turn/steer                → {turnId}
 // Shapes keyed by the turn's text (a name no other leg sets): `HOLD-` runs until interrupted or the process ends; `HOLDMS-<n>-` ends by
-// itself after n ms (unless interrupted first); anything else ends in a few ms. $STAND_IN_END_ON_ADD=<prefix>: a thread/queue/add whose clientUserMessageId starts with it, meeting a running turn, ENDS that
+// itself after n ms (unless interrupted first); anything else ends in a few ms. `HOLD-CMD` (r14303): the turn also starts a command (a
+// commandExecution item started, never completed — still running at a stop); `HOLD-CMDEND`: that command started and ended. $STAND_IN_END_ON_ADD=<prefix>: a thread/queue/add whose clientUserMessageId starts with it, meeting a running turn, ENDS that
 // turn first (and the queue drains its head), then is
 // answered — the turn a jump meant is over before its interrupt could go (r14067 (1)'s race, placed by fact).
 // $STAND_IN_ARGV_LOG: every start, appended {pid, argv, cwd}; $STAND_IN_CAPTURE_DIR: every stdin line, appended to <dir>/<pid>.jsonl.
@@ -71,6 +72,11 @@ function begin(input, cid = null) {
   note('turn/started', { threadId, turn: { id, status: 'inProgress' } });
   note('item/started', { threadId, turnId: id, item: { type: 'userMessage', id: 'item-' + (++itemSeq), content: input, ...(cid ? { clientId: cid } : {}) } });
   note('item/completed', { threadId, turnId: id, item: { type: 'agentMessage', id: 'item-' + (++itemSeq), text: 'working on: ' + text } });
+  if (/HOLD-CMD/.test(text)) {   // r14303: a command of this turn — still running at a stop, or (HOLD-CMDEND) already ended
+    const cmd = { type: 'commandExecution', id: 'item-' + (++itemSeq), command: 'sleep 60', cwd: '/', status: 'inProgress' };
+    note('item/started', { threadId, turnId: id, item: cmd });
+    if (/HOLD-CMDEND/.test(text)) note('item/completed', { threadId, turnId: id, item: { ...cmd, status: 'completed', exitCode: 0, aggregatedOutput: '' } });
+  }
   evLog({ ev: 'begin', text });
   if (ROLLOUT) try { fs.appendFileSync(ROLLOUT, JSON.stringify({ turnId: id, text }) + '\n'); } catch { }
   save();

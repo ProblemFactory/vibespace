@@ -3,6 +3,7 @@
 // Generated after each i18n sweep; hand-edited for quality. Missing entries
 // fall back to English automatically.
 export default {
+  "A command that turn started may still be running in the background.": "そのターンが開始したコマンドは、バックグラウンドで実行され続けている可能性があります。",   // row B-60a0 U4 words (主开发 r14302 / r14303, the owner's «A 先写明一句», lane card-door-in-chat): a Codex turn stopped with a command running
   "Rename machine": "マシン名を変更",   // the machine rename (lane nl-mounts, 主开发 r11346 U2)
   "Rename this device": "このデバイスの名前を変更",   // the machine rename (lane nl-mounts, 主开发 r11346 U2)
   "Rename “{name}”": "「{name}」の名前を変更",   // the machine rename (lane nl-mounts, 主开发 r11346 U2)
