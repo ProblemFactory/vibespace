@@ -2393,6 +2393,9 @@ await (async () => {
       await evaluate(`(() => { if (![...window.app.wm.windows.values()].some((x) => x.type === 'browser-live' && x._browserLive && x._browserLive.state().sessionId === ${JSON.stringify(sid)})) window.app.openBrowserLive({ sessionId: ${JSON.stringify(sid)} }); return true; })()`);
       await (async () => { for (let i = 0; i < 60; i++) { if (await q('return !!(L && L.state().frames >= 1)')) return; await sleep(150); } })();
     };
+    // r14496: the claim the RELEASE's headless stream made before any set — src/browser-fit.js's lane J fact «headless 1280×577 frames
+    // under a 1280×720 claim» — planted for the headless control where the live claim equals the picture (it then has a miss to show)
+    const RELEASE_CLAIM = { width: 1280, height: 720 };
     const SHAPES = [
       { name: 'headless (the default config)', key: 'hl', config: { headed: false, args: '--no-sandbox,--disable-blink-features=AutomationControlled' } },
       { name: 'HEADED on a 2560×1440 screen (the owner\'s shape)', key: 'hd', config: { headed: true, args: '--no-sandbox,--disable-blink-features=AutomationControlled,--ozone-platform=x11' }, needsDisplay: true },
@@ -2478,6 +2481,13 @@ await (async () => {
         const t0 = vps.get(n);
         const g = await q('const r = L.img().getBoundingClientRect(); const op = getComputedStyle(L.img()).objectPosition; return { left: r.left, top: r.top, width: r.width, height: r.height, natW: L.img().naturalWidth, natH: L.img().naturalHeight, claim: L.frameClaim(), page: L.pageReading(), op };');
         const k = Math.min(g.width / g.natW, g.height / g.natH); const dw = g.natW * k, dh = g.natH * k;
+        // 主开发 r14496 (the follow of record 4441 — an open with a size takes that size at once, so the headless stream claims its TRUE size,
+        // 1280×577, at every rung and the pre-fix mapping had no miss to show: NOT FORMED at every candidate): the headless shape's control
+        // is FORMED BY CONSTRUCTION — where the live claim equals the picture, the claim the RELEASE's stream made for this shape
+        // (RELEASE_CLAIM) is planted where the old mapping reads it; the fixed mapping is judged on the live picture as before
+        const liveSame = !!g.claim && g.claim.width === g.natW && g.claim.height === g.natH;
+        const planted = control && shape.key === 'hl' && liveSame;
+        const claimUsed = planted ? RELEASE_CLAIM : g.claim;
         // the judge's own object-fit arithmetic over the RENDERED object-position (the browser's computed CSS — never our
         // LIVE_ALIGN constant): lane J r2 top-aligns the picture, so the drawn picture no longer sits in the element's middle
         const frac = (v, room) => (/%$/.test(v) ? parseFloat(v) / 100 : room ? parseFloat(v) / room : 0.5);
@@ -2496,9 +2506,9 @@ await (async () => {
           await send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: cx, y: cy, button: 'left', clickCount: 1 });
         } else {
           // the PRE-FIX client: the same pointer through the same two calls of the PATCHED module, sent through the same socket
-          const g0 = S0.frameGeometry({ picW: g.natW, picH: g.natH, page: g.page, meta: g.claim });
+          const g0 = S0.frameGeometry({ picW: g.natW, picH: g.natH, page: g.page, meta: claimUsed });
           const pre = g0 && S0.pointerToDevice({ clientX: cx, clientY: cy, elRect: { left: g.left, top: g.top, width: g.width, height: g.height }, frameW: g0.cssW, frameH: g0.cssH, picW: g0.picW, picH: g0.picH });
-          if (!pre) return { dropped: true, claim: g.claim && `${g.claim.width}×${g.claim.height}`, pic: `${g.natW}×${g.natH}` };
+          if (!pre) return { dropped: true, claim: claimUsed && `${claimUsed.width}×${claimUsed.height}`, pic: `${g.natW}×${g.natH}`, planted };
           at = pre;
           await q(`L.send(${JSON.stringify(S.mouseRecord({ kind: 'down', pt: pre }))}); L.send(${JSON.stringify(S.mouseRecord({ kind: 'up', pt: pre }))}); return true;`);
         }
@@ -2506,7 +2516,7 @@ await (async () => {
         const c = clicks.slice(before).find((x) => x.n === n);
         // B-094d: the control's press lands where the OLD mapping's own geometry puts it (`at`, from the claim vs the real picture) — its
         // miss is that geometry's, so its bar is too (never a fixed 20 px: one rung's claim-vs-picture miss is 18 px); the claim rides each result
-        const pred = at ? { exp: Math.hypot(at.x - px, at.y - py), at: [at.x, at.y], claim: g.claim && `${g.claim.width}×${g.claim.height}`, pic: `${g.natW}×${g.natH}` } : {};
+        const pred = at ? { exp: Math.hypot(at.x - px, at.y - py), at: [at.x, at.y], claim: claimUsed && `${claimUsed.width}×${claimUsed.height}`, pic: `${g.natW}×${g.natH}`, planted } : {};
         return c ? { x: c.x, y: c.y, dx: c.x - px, dy: c.y - py, off: Math.hypot(c.x - px, c.y - py), ...pred } : { lost: true, ...pred };
       };
       for (const dsf of [2, 1]) for (const scale of [1, 1.25]) for (const win of [[1400, 800], [700, 900]]) {
@@ -2525,8 +2535,11 @@ await (async () => {
       // 2581 / 2585 had 713×720 under the configured 1280×720) the old mapping has no miss to show: the control did not form, said
       // in the tree's skipped-leg form, never a red with nothing wrong
       const claimIsPicture = mine.length > 0 && mine.every((r) => !!r.pre.claim && r.pre.claim === r.pre.pic);
-      if (claimIsPicture) skip(`⑤ ${shape.name}: control — NOT FORMED: the stream's claim equals its picture at every rung (${[...new Set(mine.map((r) => r.pre.claim))].join(' / ')}), so the PRE-FIX mapping has no miss to show; the fixed mapping is judged above`);
-      else ok(verdictOf(mine.every((r) => oldWrong(r.pre))), `⑤ ${shape.name}: control — the PRE-FIX mapping (the claim ${[...new Set(mine.map((r) => r.pre.claim).filter(Boolean))].join(' / ') || shape.claim} over the picture ${[...new Set(mine.map((r) => r.pre.pic).filter(Boolean))].join(' / ')}) lands where its own geometry puts it — off the cell by that geometry's miss (each rung > 4 px, within 3 px of its prediction) — or drops the click (rungs ${mine.map((r) => (r.pre.dropped ? 'dropped' : r.pre.lost ? 'LOST' : `${r.pre.off.toFixed(0)}≈${r.pre.exp.toFixed(0)}`)).join(', ')})`, JSON.stringify(mine.map((r) => r.pre)));
+      // r14496: the headless control never stays NOT FORMED — its claim is planted (above); one that still equals the picture (the release's
+      // claim IS the picture: nothing to plant) is a RED said by name, never a skip; the headed shape's form stands as before
+      if (claimIsPicture && shape.key === 'hl') ok(false, `⑤ ${shape.name}: control — NOT FORMED BY CONSTRUCTION: the planted claim (${RELEASE_CLAIM.width}×${RELEASE_CLAIM.height}, the release's) equals the picture at every rung (${[...new Set(mine.map((r) => r.pre.pic))].join(' / ')}) — the PRE-FIX mapping has no miss to show; a red by name, never a skip`, mine.map((r) => r.pre));
+      else if (claimIsPicture) skip(`⑤ ${shape.name}: control — NOT FORMED: the stream's claim equals its picture at every rung (${[...new Set(mine.map((r) => r.pre.claim))].join(' / ')}), so the PRE-FIX mapping has no miss to show; the fixed mapping is judged above`);
+      else ok(verdictOf(mine.every((r) => oldWrong(r.pre))), `⑤ ${shape.name}: control — the PRE-FIX mapping (the claim ${[...new Set(mine.map((r) => r.pre.claim).filter(Boolean))].join(' / ') || shape.claim}${mine.some((r) => r.pre.planted) ? ' — PLANTED, the release\'s, where the live claim equals the picture (r14496)' : ''} over the picture ${[...new Set(mine.map((r) => r.pre.pic).filter(Boolean))].join(' / ')}) lands where its own geometry puts it — off the cell by that geometry's miss (each rung > 4 px, within 3 px of its prediction) — or drops the click (rungs ${mine.map((r) => (r.pre.dropped ? 'dropped' : r.pre.lost ? 'LOST' : `${r.pre.off.toFixed(0)}≈${r.pre.exp.toFixed(0)}`)).join(', ')})`, JSON.stringify(mine.map((r) => r.pre)));
       if (shape.key === 'hl') {
         // the ephemeral browser's viewport after the agent opens a tab and after it resizes the page
         await q('L.send({ type: "handback" }); return true;');
