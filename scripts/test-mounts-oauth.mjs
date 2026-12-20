@@ -11,6 +11,9 @@
 // instance whose directory says nothing about Google clients. A rotation in
 // the directory reaches every consumer with no restart. CONTROL: the pre-lane
 // reader (env only) never sees the directory.
+// §5 (B-e23d, lane lg-providers): the storage sign-in's start (startDriveAuth), read through a stand-in rclone that records its words
+// and its environment — the OAuth client rides the child's environment (rclone's own RCLONE_<BACKEND>_CLIENT_* names), never its words;
+// red with the release's two pushed words.
 import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
@@ -525,6 +528,58 @@ console.log('§4 THE MINTED CLIENT (B-e40d): a preset swapped under the same key
   }
   mm._driveAuth = null; mm.gmail._auth = null; MountManager._mintedSaid = null;
   CP.setSharedPresets(null);
+}
+
+console.log('§5 THE SIGN-IN\'S CLIENT RIDES THE CHILD\'S ENVIRONMENT (B-e23d): the authorize start\'s words name no client');
+{
+  // the hub's start (startDriveAuth) read as it spawns: a stand-in rclone (a shell script) writes its words and its environment,
+  // then exits — never a real rclone, never the sign-in port; the orphan sweep is the suite's own (nothing of this machine is walked
+  // or signalled). The start is ended once the words are read (no URL ever comes from the stand-in)
+  const SD = path.join(ROOT, 'authorize-standin'); fs.mkdirSync(SD, { recursive: true });
+  const CID = 'e23d-client.apps.googleusercontent.com', CSEC = 'GOC' + 'SPX-authorize-env-EEEEEEEEEEEEEEEEEE', OID = 'e23d-onedrive-app', OSEC = 'od' + '~e23d-authorize-QQQQQQQQQQQQ', PSEC = 'GOC' + 'SPX-authorize-preset-PPPPPPPPPPPPPPP';
+  const startRead = async (M0, opts, tag) => {
+    const out = path.join(SD, tag), bin = path.join(SD, 'rclone-' + tag);
+    fs.writeFileSync(bin, `#!/bin/sh\nenv > '${out}.env'\nprintf '%s\\n' "$@" > '${out}.tmp'\nmv '${out}.tmp' '${out}.args'\n`); fs.chmodSync(bin, 0o755);
+    const keep = { bin: M0.rcloneBin, orphan: M0._killOrphanAuthorize };
+    M0.rcloneBin = () => bin; M0._killOrphanAuthorize = async () => [];
+    try {
+      const p = M0.startDriveAuth(opts);
+      const ms = await until(() => fs.existsSync(out + '.args'), 8000);
+      const st = M0._driveAuth, client = st && st.client ? { ...st.client } : null;
+      M0.cancelDriveAuth(); if (st) st.url = 'about:blank';   // its start answers at once (the stand-in printed no URL)
+      await p;
+      if (ms < 0) return { ms, args: [], env: {}, client };
+      const env = {}; for (const l of fs.readFileSync(out + '.env', 'utf8').split('\n')) { const i = l.indexOf('='); if (i > 0) env[l.slice(0, i)] = l.slice(i + 1); }
+      return { ms, args: fs.readFileSync(out + '.args', 'utf8').split('\n').filter(Boolean), env, client };
+    } finally { M0.rcloneBin = keep.bin; M0._killOrphanAuthorize = keep.orphan; }
+  };
+  const clientNames = (r) => Object.keys(r.env).filter((k) => /^RCLONE_\w*CLIENT_(?:ID|SECRET)$/.test(k)).sort();
+  const wordsHold = (r, ...v) => r.args.some((a) => v.some((x) => a.includes(x)));
+  const custom = await startRead(mm, { backend: 'drive', clientId: CID, clientSecret: CSEC }, 'drive-custom');
+  ok(custom.ms >= 0 && JSON.stringify(custom.args) === JSON.stringify(['authorize', 'drive', '--auth-no-open-browser']) && !wordsHold(custom, CID, CSEC)
+    && custom.env.RCLONE_DRIVE_CLIENT_ID === CID && custom.env.RCLONE_DRIVE_CLIENT_SECRET === CSEC && JSON.stringify(clientNames(custom)) === JSON.stringify(['RCLONE_DRIVE_CLIENT_ID', 'RCLONE_DRIVE_CLIENT_SECRET']),
+  'a Connect with its own client: the authorize child\'s words are «authorize drive --auth-no-open-browser» — no client id, no secret — and its environment holds both as rclone\'s own names (RCLONE_DRIVE_CLIENT_ID / _CLIENT_SECRET)', { ms: custom.ms, args: custom.args, names: clientNames(custom) });
+  ok(!!custom.client && custom.client.clientId === CID && custom.client.clientSecret === CSEC, 'the sign-in still keeps the client it mints under (B-e40d: a token saved from it names THAT client)', custom.client && custom.client.clientId);
+  const od = await startRead(mm, { backend: 'onedrive', clientId: OID, clientSecret: OSEC }, 'onedrive-custom');
+  ok(od.ms >= 0 && JSON.stringify(od.args) === JSON.stringify(['authorize', 'onedrive', '--auth-no-open-browser']) && !wordsHold(od, OID, OSEC) && od.env.RCLONE_ONEDRIVE_CLIENT_ID === OID && od.env.RCLONE_ONEDRIVE_CLIENT_SECRET === OSEC && clientNames(od).length === 2,
+    'another kind (OneDrive): the names are its backend\'s (RCLONE_ONEDRIVE_CLIENT_*), its words name no client', { args: od.args, names: clientNames(od) });
+  const env0 = { id: process.env.VIBESPACE_GDRIVE_CLIENT_ID, secret: process.env.VIBESPACE_GDRIVE_CLIENT_SECRET };
+  CP.setSharedPresets(CP.create({ dir: null, log: quiet })); process.env.VIBESPACE_GDRIVE_CLIENT_ID = 'preset-e23d.apps.googleusercontent.com'; process.env.VIBESPACE_GDRIVE_CLIENT_SECRET = PSEC;   // no directory: the legacy single pair is the one preset
+  let preset;
+  try { preset = await startRead(mm, {}, 'drive-preset'); }
+  finally { CP.setSharedPresets(null); for (const [k, v] of [['VIBESPACE_GDRIVE_CLIENT_ID', env0.id], ['VIBESPACE_GDRIVE_CLIENT_SECRET', env0.secret]]) { if (v === undefined) delete process.env[k]; else process.env[k] = v; } }
+  ok(preset.ms >= 0 && JSON.stringify(preset.args) === JSON.stringify(['authorize', 'drive', '--auth-no-open-browser']) && !wordsHold(preset, PSEC) && preset.env.RCLONE_DRIVE_CLIENT_SECRET === PSEC && preset.env.RCLONE_DRIVE_CLIENT_ID === 'preset-e23d.apps.googleusercontent.com' && !('VIBESPACE_GDRIVE_CLIENT_SECRET' in preset.env),
+    'the instance\'s preset client (no client handed): the same — the preset\'s pair in the child\'s environment under rclone\'s names, never the hub\'s own VIBESPACE_GDRIVE_* names', { args: preset.args, names: clientNames(preset) });
+  const none = await startRead(mm, { backend: 'dropbox' }, 'dropbox-builtin');
+  ok(none.ms >= 0 && JSON.stringify(none.args) === JSON.stringify(['authorize', 'dropbox', '--auth-no-open-browser']) && clientNames(none).length === 0,
+    'no client (rclone\'s built-in): neither name is set — rclone answers with its own client, as before', { args: none.args, names: clientNames(none) });
+  // RED CONTROL: the release's start (2.369.450) — the two words pushed onto its list
+  const msrc5 = fs.readFileSync(path.join(REPO, 'src/mounts.js'), 'utf8');
+  const REL = M.load('src/mounts.js', anchored(msrc5, 'const authEnv = clientId && clientSecret ? MountManager.authorizeClientEnv(backend, clientId, clientSecret) : {};', 'const authEnv = {}; if (clientId && clientSecret) authArgs.push(String(clientId), String(clientSecret));', 'release-two-words'), 'release-two-words');   // stale-pins: kept — the release's words, put back as the control
+  const relMm = new REL.MountManager({ dataDir: path.join(ROOT, 'data-e23d-release') });
+  const rel = await startRead(relMm, { backend: 'drive', clientId: CID, clientSecret: CSEC }, 'drive-release');
+  ok(rel.ms >= 0 && gateOf(wordsHold(rel, CSEC)) && rel.args.includes(CSEC) && !('RCLONE_DRIVE_CLIENT_SECRET' in rel.env),
+    'CONTROL: the release\'s start puts the client id and the SECRET among the child\'s words (a process listing shows them) — this section\'s first leg reads it RED', { args: rel.args.map((a) => (a === CSEC ? '«the secret»' : a)) });
 }
 
 for (const row of copiesCensus(M.files, M.dir, REPO, { minCopies: 1 })) ok(verdictOf(row.pass), row.name, row.detail);

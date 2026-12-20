@@ -5668,6 +5668,7 @@ await section(async () => {
     'test-browser-stuck.mjs': [[8080], 'a verdict sentence\'s text'],
     'test-browser-switch.mjs': [[1234], 'navFacts parses CLI output text'],
     'test-browser-verbs.mjs': [[3000, 3128, 4444], 'the verb classifier table, a proxy config VALUE, a stub answer\'s env compared as text'],
+    'test-channel-api-rclone.mjs': [[53682], 'CONTRACT: rclone\'s own sign-in port (v1.69.3 lib/oauthutil bindPort) — ⑪d, the box\'s own row alone, plays the browser against the pinned authorize; the leg learns the port is free by listening on it, never dials another program'],
     'test-channels-egress.mjs': [[3456], 'an egress-census input file\'s text'],
     'test-channels-slack-shape.mjs': [[3000], 'the redirect-URL classifier table — ' + PURE],
     'test-desktop-apps.mjs': [[3456, 8080], 'the browser argv builder / URL validator — ' + PURE],
@@ -7277,6 +7278,26 @@ await section(async () => {
       ["a line BUILT BY A CALL: the release's rclone line (rcloneLine()'s line, its env words)", !!relRc && one94s('src/machine-mounts.js', relRc).some((x) => x.startsWith('SECRET ON ARGV src/machine-mounts.js') && x.includes('RCLONE_CONFIG_VSDAV_BEARER_TOKEN'))],
     ];
     ok(gateOf(c94s.every(([, v]) => v)) && qr94s.length === 0 && gateOf(wq94s.includes('for')) && verdictOf(wq94s.includes('token-file')), `§94 B-1754 CONTROLS: ${c94s.map(([n, v]) => `${n} (${v ? 'RED' : 'WRONG'})`).join(', ')}; QUIET (its words read: ${wq94s.join(' ') || 'NONE'}): an id named like a token, an env NAME, a URL with no sign-in and one with a user name alone, a plain positional hole${qr94s.length ? ' — WRONG: ' + qr94s.join(' | ') : ''}`);
+  }
+  // §94 B-e23d THE LIST BUILT BY PUSH (lane lg-providers, row B-e23d): the storage sign-in started `rclone authorize <backend> <id>
+  // <secret>` until 2.369.450 — the two words PUSHED onto its list, each a WHOLE word with no text to read (String(clientSecret)): the
+  // option pass read neither shape. Both are read now: the release's authorize is RED, the tree's (its client in the child's env) quiet
+  {
+    const RXe23 = /SECRET OPTION|SECRET ON ARGV|SECRET WORD ON ARGV|URL SIGN-IN ON ARGV/;
+    const onee23 = (file, src) => C.judge(C.scan(REPO, { files: [file], patch: { [file]: src } }), { rows: C.ROWS.filter((r) => r[0] === file), copyRows: C.COPIES.filter((r) => r[0] === file), fixed: C.FIXED.filter((r) => r[0] === file) }).red.filter((x) => RXe23.test(x));
+    const treeE23 = onee23('src/mounts.js', mnt93);
+    const relE23 = m93(mnt93, 'const authEnv = clientId && clientSecret ? MountManager.authorizeClientEnv(backend, clientId, clientSecret) : {};', 'const authEnv = {}; if (clientId && clientSecret) authArgs.push(String(clientId), String(clientSecret));');   // stale-pins: kept — the release's words, put back as the control
+    const relRedE23 = relE23 ? onee23('src/mounts.js', relE23) : ['no anchor'];
+    const plantE23 = "const { spawn } = require('child_process');\nfunction a(bin, clientId, clientSecret, o) {\n  const args = ['authorize', 'x'];\n  if (clientId) args.push(String(clientId), String(clientSecret));\n  spawn(bin, args, {});\n  const more = ['-o'];\n  more.unshift('--quiet');\n  more.push(`password=${o.p}`);\n  spawn(bin, more, {});\n  spawn(bin, ['login', o.apiToken], {});\n}\n";
+    const quietE23 = "function q(run, clientId, clientSecret, tokenId) {\n  const args = ['authorize', 'x'];\n  args.push('--auth-no-open-browser', String(clientId), tokenId, '--config=/nonexistent');\n  run('rclone', args, { env: { RCLONE_X_CLIENT_SECRET: String(clientSecret) } });\n  const later = ['a'];\n  run('b', later);\n  later.push(clientSecret);\n}\n";
+    const plantRedE23 = onee23('src/zz-e23a.js', plantE23);
+    const quietRedE23 = onee23('src/zz-e23q.js', quietE23);
+    const witE23 = (C.scan(REPO, { files: ['src/zz-e23q.js'], patch: { 'src/zz-e23q.js': quietE23 } }).opts || []).some((o) => o.key === 'config' && !o.live);   // the quiet plant's PUSHED word was read
+    const cE23 = [
+      ["the release's authorize (its two pushed words) put back", relRedE23.length === 1 && relRedE23[0].startsWith('SECRET WORD ON ARGV src/mounts.js') && relRedE23[0].includes('a hole named clientSecret')],
+      ['a plant: two pushed words, an unshift and a pushed password= word, a member named like a token in a literal list (three)', plantRedE23.length === 3 && plantRedE23.filter((x) => x.startsWith('SECRET WORD ON ARGV src/zz-e23a.js')).length === 2 && plantRedE23.some((x) => x.startsWith('SECRET OPTION ON ARGV src/zz-e23a.js'))],
+    ];
+    ok(treeE23.length === 0 && gateOf(cE23.every(([, v]) => v)) && quietRedE23.length === 0 && verdictOf(witE23), `§94 B-e23d THE LIST BUILT BY PUSH: the storage sign-in's authorize hands no secret on its words (${treeE23.length ? 'RED: ' + treeE23.join(' | ') : 'quiet'}); CONTROLS: ${cE23.map(([n, v]) => `${n} (${v ? 'RED' : 'WRONG'})`).join(', ')}; QUIET (its pushed word read: ${witE23 ? 'yes' : 'NO'}): an id, a name ending in Id, the secret in the env, a push after the call${quietRedE23.length ? ' — WRONG: ' + quietRedE23.join(' | ') : ''}`, { release: relRedE23, plant: plantRedE23 });
   }
 });
 // §95 A STORAGE SECRET NEVER RIDES `rclone obscure <plain>` ON ARGV (lane mount-password-off-argv, B-d752 —

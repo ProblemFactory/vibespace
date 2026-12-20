@@ -4359,6 +4359,14 @@ class MountManager {
     return hit;
   }
 
+  /** B-e23d: a sign-in's OAuth client as the authorize child's ENVIRONMENT, never its arguments (a process listing shows every
+   *  argument for the sign-in's minutes). rclone reads a backend's options from `RCLONE_<prefix>_<option>`, the prefix its
+   *  backend's name, into the same config its old two positional words filled (fs/config/authorize.go → fs.ConfigMap, v1.69.3;
+   *  measured on the pinned binary: test-channel-api-rclone ⑪d) → { name: value } for rcloneEnv's `add` */
+  static authorizeClientEnv(backend, clientId, clientSecret) {
+    const at = 'RCLONE_' + String(backend).toUpperCase().replace(/[^A-Z0-9]/g, '_') + '_';
+    return { [at + 'CLIENT_ID']: String(clientId), [at + 'CLIENT_SECRET']: String(clientSecret) };
+  }
 
   async startDriveAuth({ backend = 'drive', clientId, clientSecret, clientPreset } = {}) {
     this.cancelDriveAuth();
@@ -4367,7 +4375,7 @@ class MountManager {
     // r2: a Cancel, or a newer press, while the sweep ran — that one decides; this press spawns nothing
     if (gen !== this._driveAuthGen) return { error: 'the sign-in was cancelled or started again' };
     this._driveAuthPreset = clientPreset || null;
-    // `rclone authorize "<backend>" [<id> <secret>]`. For drive, no explicit
+    // `rclone authorize "<backend>"`, its client in the child's ENVIRONMENT (B-e23d). For drive, no explicit
     // client falls back to the instance-preset client (VIBESPACE_GDRIVE_*);
     // other backends use their own custom client or rclone's built-in.
     const authArgs = ['authorize', backend];
@@ -4375,9 +4383,9 @@ class MountManager {
       const pc = MountManager._driveClient({ clientPreset: this._driveAuthPreset || null });
       if (pc) { clientId = pc.clientId; clientSecret = pc.clientSecret; }
     }
-    if (clientId && clientSecret) authArgs.push(String(clientId), String(clientSecret));
+    const authEnv = clientId && clientSecret ? MountManager.authorizeClientEnv(backend, clientId, clientSecret) : {};
     authArgs.push('--auth-no-open-browser');
-    const child = spawn(this.rcloneBin(), authArgs, { env: rcloneEnv(), stdio: ['ignore', 'pipe', 'pipe'] });
+    const child = spawn(this.rcloneBin(), authArgs, { env: rcloneEnv(authEnv), stdio: ['ignore', 'pipe', 'pipe'] });
     child.on('error', (e) => console.warn(`[mounts] the drive sign-in's rclone could not be started: ${(e && e.code) || e}`));   // ckpt61 cure 2: the hub survives a start that fails (the road's own failure words owed: the next unit)
     // B-e40d: the client this sign-in mints under — a token saved from it names THAT client (MountManager.mintClientOf)
     const st = { child, url: null, token: null, error: null, buf: '', startedAt: Date.now(), client: clientId && clientSecret ? { clientId: String(clientId), clientSecret: String(clientSecret) } : null };

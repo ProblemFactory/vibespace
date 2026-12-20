@@ -53,7 +53,10 @@
 // is a run's value, marked — and when its expression is NAMED like a secret (shareToken, this._dec(m.cephSecretEnc); an id, a
 // name, a path, an env NAME is none) a POSITIONAL word outside any key's value is RED, and a URL's sign-in part (`://u:<v>@`)
 // holding a run's value is RED: both a row's, as an option is. ITS REACH: a hole is a secret's only when NAMED like one (a value
-// under a neutral name — raw, share.raw — passes it; src/machine-mounts.js _run's door holds those by VALUE). Not read: a list built by push or by a call (`argv.slice(1)`,
+// under a neutral name — raw, share.raw — passes it; src/machine-mounts.js _run's door holds those by VALUE). B-e23d (lane lg-providers): a list
+// BUILT BY PUSH is read too — each `list.push(…)` / `list.unshift(…)` onto the list's own declaration before the call — and a WHOLE word the
+// census reads no text for (a parameter, a member, a call) NAMED like a secret is a POSITIONAL word: the storage sign-in's
+// `authArgs.push(String(clientId), String(clientSecret))` rode both blind spots until 2.369.450. Not read: a list built by a call (`argv.slice(1)`,
 // `...f()`), a list handed in as a parameter, a value in the word after its flag (`--password <v>`).
 import fs from 'node:fs';
 import path from 'node:path';
@@ -69,7 +72,7 @@ export const SECRET_ON_ARGV = /TOKEN|SECRET|PASSWORD|PASSWD|CREDENTIAL|API_?KEY|
  *  and a passphrase; never a key naming a FILE or a PATH that holds the value (mount.ceph's `secretfile=`, a `--password-file=`) */
 export const OPTION_SECRET = /TOKEN|SECRET|PASSWORD|PASSWD|PASSPHRASE|CREDENTIAL|API[-_]?KEY|PRIVATE[-_]?KEY/i;
 export const optionSecret = (key) => OPTION_SECRET.test(String(key)) && !/(?:file|path)$/i.test(String(key));
-const OPTION_TEXT = new RegExp(`(?:${OPTION_SECRET.source})[\\w.-]*=|\\$\\{[^}]{0,80}(?:${OPTION_SECRET.source})`, 'i');   // the cheap text test: a file that may hand one (a key, or a hole named like one)
+const OPTION_TEXT = new RegExp(`(?:${OPTION_SECRET.source})[\\w.-]*=|\\$\\{[^}]{0,80}(?:${OPTION_SECRET.source})|\\.(?:push|unshift)\\([^;\\n]*(?:${OPTION_SECRET.source})`, 'i');   // the cheap text test: a file that may hand one (a key, a hole named like one, or — B-e23d — a push naming one)
 const SN = String.fromCharCode(2);   // B-1754: a hole named like a secret (NUL: any other run's value)
 const NOT_SECRET_TAIL = /(?:id|ids|name|names|kind|env|url|uri|path|file|count|len|length|hash|ref|type|label|prefix|ms|at)$/i;   // shareTokenId, TOKEN_ENV: no secret
 const nameIsSecret = (n) => !!n && optionSecret(n) && !NOT_SECRET_TAIL.test(String(n));
@@ -319,11 +322,23 @@ export function scan(repo, { patch = {}, files = filesOf(repo) } = {}) {
     function optionWords(a, at, stack, depth = 0, out = []) {
       if (!a || depth > 5) return out;
       if (a.type === 'ArrayExpression') { for (const el of a.elements) if (el) optionWords(el.type === 'SpreadElement' ? el.argument : el, at, stack, depth + 1, out); return out; }
-      if (a.type === 'Identifier') { const d = resolve(a.name, at, stack); if (d && d.init && /^(?:ArrayExpression|ConditionalExpression|LogicalExpression)$/.test(d.init.type)) return optionWords(d.init, at, stack, depth + 1, out); }
+      if (a.type === 'Identifier') {
+        const d = resolve(a.name, at, stack);
+        if (d && d.init && /^(?:ArrayExpression|ConditionalExpression|LogicalExpression)$/.test(d.init.type)) {
+          optionWords(d.init, at, stack, depth + 1, out);
+          // B-e23d: a list BUILT BY PUSH — each push / unshift onto THAT declaration before the call hands the list its words
+          if (d.init.type === 'ArrayExpression') for (const p of builtOnto(a.name, d, at)) for (const x of p.n.arguments) optionWords(x.type === 'SpreadElement' ? x.argument : x, p.n.start, p.stack, depth + 1, out);
+          return out;
+        }
+      }
       if (a.type === 'ConditionalExpression') { optionWords(a.consequent, at, stack, depth + 1, out); optionWords(a.alternate, at, stack, depth + 1, out); return out; }
       if (a.type === 'LogicalExpression') { optionWords(a.left, at, stack, depth + 1, out); optionWords(a.right, at, stack, depth + 1, out); return out; }
       const w = wordOf(a, at, stack);
-      if (!w) return out;
+      if (!w) {   // B-e23d: a WHOLE word the census reads no text for is a run's value — NAMED like a secret (clientSecret, String(clientSecret)), a POSITIONAL word
+        const nm = secretName(a);
+        if (nm) out.push({ key: nm, kind: 'positional', live: true, at: a.loc.start.line, wpos: a.start });
+        return out;
+      }
       const text = w.text, judged = [], live = (v) => v.includes('\0') || v.includes(SN);
       for (const m of text.matchAll(OPTION_WORD)) {
         const lead = m[0].slice(0, m[0].length - m[1].length - 1), vi = m.index + m[0].length, v = valueAfter(text, vi);
@@ -336,6 +351,10 @@ export function scan(repo, { patch = {}, files = filesOf(repo) } = {}) {
       let k = -1;
       for (let i = text.indexOf(SN); i >= 0; i = text.indexOf(SN, i + 1)) { k++; if (!judged.some(([s, e]) => i >= s && i < e)) out.push({ key: w.names[k] || '(a hole)', kind: 'positional', live: true, at: a.loc.start.line, wpos: a.start }); }
       return out;
+    }
+    // B-e23d: the calls that BUILD a list — `name.push(…)` / `name.unshift(…)` onto the SAME declaration, after it and before the call
+    function builtOnto(name, d, at) {
+      return calls.filter(({ n, stack: s }) => { const c = n.callee; return c.type === 'MemberExpression' && !c.computed && c.object.type === 'Identifier' && c.object.name === name && c.property.type === 'Identifier' && /^(?:push|unshift)$/.test(c.property.name) && n.start > d.start && n.start < at && resolve(name, n.start, s) === d; });
     }
     // B-1754 THE WORD'S TEXT: a literal; a template, each hole read in place (holeOf); a `+` join; a variable naming text; a word
     // BUILT BY A CALL — a local function's one return, the part of the object it returns that a caller destructures, a `.replace`
