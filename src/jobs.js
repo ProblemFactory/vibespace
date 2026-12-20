@@ -6318,17 +6318,19 @@ class JobManager {
    *  update rewrites the file while this hub runs (its time moves FORWARD). Its second follow (主开发 r14484 (2)): the short cache (a quarter of
    *  the window) serves only a time ALREADY PAST THE BOOT (it can only move forward); a time before the boot serves only the pass that asked
    *  it; an answered error serves no pass — the end is owed and the next pass asks again (an end with the update-window reason is itself the
-   *  sign that a newer wrapper ran). → null when answered and served, or the ask's promise */
+   *  sign that a newer wrapper ran) — until errors have answered for a WHOLE QUARTER of the window (主开发 r14487: the file had its time to be
+   *  put back by an update): then the pass that asked it judges its ends as the base judged a failed stat — no update window, the fault of the
+   *  install, its existing words. → null when answered and served, or the ask's promise */
   _wrapperAtAsk() {
     const k = this._wrapperAt;
-    if (k && ((k.at > 0 && !!k.pass && k.pass === this._passNo) || (k.at > (this._bootAt || 0) && now() - k.askedAt < UPDATE_WINDOW_MS / 4))) return null;
+    if (k && ((k.at > 0 && !!k.pass && k.pass === this._passNo) || (k.at > (this._bootAt || 0) && now() - k.askedAt < UPDATE_WINDOW_MS / 4) || (k.at === 0 && !!k.pass && k.pass === this._passNo && k.askedAt - (k.errSince || k.askedAt) >= UPDATE_WINDOW_MS / 4))) return null;
     if (this._wrapperAtP) return this._wrapperAtP;
     const askedAt = now(), pass = this._passNo || 0, f = path.join(this.d.dataDir, 'bin', 'job-wrapper.js');
     const p = this._wrapperAtP = this._recAsk(() => (this.d.recFs || fs.promises).stat(f).then((s) => ({ at: Number(s.mtimeMs) || 0 }), (error) => ({ error }))).then((x) => {
       this._wrapperAtP = null;
       if (x && (x.code === 'ETIMEDOUT' || x.code === 'EWAITED' || x.code === 'ELINE' || (x.error && REC_UNANSWERED.has(String(x.error.code))))) return null;   // not answered: asked again by the next end
       const at = x && x.at > 0 ? x.at : 0;
-      this._wrapperAt = { at, askedAt, pass };
+      const was = this._wrapperAt; this._wrapperAt = { at, askedAt, pass, ...(at > 0 ? {} : { errSince: was && was.at === 0 && was.errSince ? was.errSince : askedAt }) };   // r14487: an unbroken run of errors keeps its first one's time
       return this._wrapperAt;
     });
     return p;

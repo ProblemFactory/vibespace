@@ -1021,9 +1021,9 @@ console.log('⑭ row B-1ec1 slice A (主开发 r14077 / r14113) — a run\'s pro
   // owed, not judged; the file written, the next pass asks again and judges the update's end. Tasks (a service's mismatch end takes its restart
   // ladder). REDS: a copy keeping the time for the hub's life once it stood outside the window; a copy caching a time before the boot a quarter
   // window; a copy serving an answered error to the pass that asked it (the first follow's two forms)
-  const KEEP_WRAPPER_AT = copy([["    if (k && ((k.at > 0 && !!k.pass && k.pass === this._passNo) || (k.at > (this._bootAt || 0) && now() - k.askedAt < UPDATE_WINDOW_MS / 4))) return null;", "    if (k && (k.kept || (k.at > 0 && !!k.pass && k.pass === this._passNo) || (k.at > (this._bootAt || 0) && now() - k.askedAt < UPDATE_WINDOW_MS / 4))) return null;"], ["      this._wrapperAt = { at, askedAt, pass };", "      this._wrapperAt = { at, askedAt, pass, kept: !(at > (this._bootAt || 0) && now() - at < UPDATE_WINDOW_MS) };"]]);   // MUTANT: kept for the hub's life
-  const OLD_CACHED = copy([["    if (k && ((k.at > 0 && !!k.pass && k.pass === this._passNo) || (k.at > (this._bootAt || 0) && now() - k.askedAt < UPDATE_WINDOW_MS / 4))) return null;", "    if (k && ((k.at > 0 && !!k.pass && k.pass === this._passNo) || (k.at > 0 && now() - k.askedAt < UPDATE_WINDOW_MS / 4))) return null;"]]);   // MUTANT: a time before the boot cached a quarter window (the first follow's form)
-  const ERROR_SERVED = copy([["    if (k && ((k.at > 0 && !!k.pass && k.pass === this._passNo) || (k.at > (this._bootAt || 0) && now() - k.askedAt < UPDATE_WINDOW_MS / 4))) return null;", "    if (k && ((!!k.pass && k.pass === this._passNo) || (k.at > (this._bootAt || 0) && now() - k.askedAt < UPDATE_WINDOW_MS / 4))) return null;"]]);   // MUTANT: an answered error served to the pass that asked it (the first follow's form)
+  const KEEP_WRAPPER_AT = copy([["    if (k && ((k.at > 0 && !!k.pass && k.pass === this._passNo) || (k.at > (this._bootAt || 0) && now() - k.askedAt < UPDATE_WINDOW_MS / 4) || (k.at === 0 && !!k.pass && k.pass === this._passNo && k.askedAt - (k.errSince || k.askedAt) >= UPDATE_WINDOW_MS / 4))) return null;", "    if (k && (k.kept || (k.at > 0 && !!k.pass && k.pass === this._passNo) || (k.at > (this._bootAt || 0) && now() - k.askedAt < UPDATE_WINDOW_MS / 4) || (k.at === 0 && !!k.pass && k.pass === this._passNo && k.askedAt - (k.errSince || k.askedAt) >= UPDATE_WINDOW_MS / 4))) return null;"], ["      const was = this._wrapperAt; this._wrapperAt = { at, askedAt, pass, ...(at > 0 ? {} : { errSince: was && was.at === 0 && was.errSince ? was.errSince : askedAt }) };   // r14487: an unbroken run of errors keeps its first one's time", "      const was = this._wrapperAt; this._wrapperAt = { at, askedAt, pass, kept: !(at > (this._bootAt || 0) && now() - at < UPDATE_WINDOW_MS), ...(at > 0 ? {} : { errSince: was && was.at === 0 && was.errSince ? was.errSince : askedAt }) };   // r14487: an unbroken run of errors keeps its first one's time"]]);   // MUTANT: kept for the hub's life
+  const OLD_CACHED = copy([["    if (k && ((k.at > 0 && !!k.pass && k.pass === this._passNo) || (k.at > (this._bootAt || 0) && now() - k.askedAt < UPDATE_WINDOW_MS / 4) || (k.at === 0 && !!k.pass && k.pass === this._passNo && k.askedAt - (k.errSince || k.askedAt) >= UPDATE_WINDOW_MS / 4))) return null;", "    if (k && ((k.at > 0 && !!k.pass && k.pass === this._passNo) || (k.at > 0 && now() - k.askedAt < UPDATE_WINDOW_MS / 4) || (k.at === 0 && !!k.pass && k.pass === this._passNo && k.askedAt - (k.errSince || k.askedAt) >= UPDATE_WINDOW_MS / 4))) return null;"]]);   // MUTANT: a time before the boot cached a quarter window (the first follow's form)
+  const ERROR_SERVED = copy([["    if (k && ((k.at > 0 && !!k.pass && k.pass === this._passNo) || (k.at > (this._bootAt || 0) && now() - k.askedAt < UPDATE_WINDOW_MS / 4) || (k.at === 0 && !!k.pass && k.pass === this._passNo && k.askedAt - (k.errSince || k.askedAt) >= UPDATE_WINDOW_MS / 4))) return null;", "    if (k && ((!!k.pass && k.pass === this._passNo) || (k.at > (this._bootAt || 0) && now() - k.askedAt < UPDATE_WINDOW_MS / 4) || (k.at === 0 && !!k.pass && k.pass === this._passNo && k.askedAt - (k.errSince || k.askedAt) >= UPDATE_WINDOW_MS / 4))) return null;"]]);   // MUTANT: an answered error served to the pass that asked it (the first follow's form)
   const sceneQ = async (Mod, tag, absent) => {
     const kids = [0, 1].map(() => spawn(process.execPath, ['-e', 'setTimeout(() => { }, 60000)'], { detached: true, stdio: 'ignore' }));
     const dir = mkDir('sliceb-wrapperat-' + tag), wf = path.join(dir, 'bin', 'job-wrapper.js'); let J = null;
@@ -1046,6 +1046,29 @@ console.log('⑭ row B-1ec1 slice A (主开发 r14077 / r14113) — a run\'s pro
       const second = (await end(1)).cause || null;   // (1): the next pass's end, no time passed
       return { first, second };
     } finally { if (J) { try { J.shutdown(); } catch { } } for (const k of kids) { try { k.kill('SIGKILL'); } catch { } } }
+  };
+  // (q) scene three (主开发 r14487): AN ERROR ANSWERED FOR A WHOLE QUARTER OF THE WINDOW IS JUDGED AS THE BASE JUDGED A FAILED STAT — no wrapper
+  // file at every pass: its end owed while the file has its time to be put back by an update; once errors have answered for a quarter of the
+  // window (their first one's time moved back: the clock's stand-in), the pass that asks judges it — no update window, the fault of the install.
+  // RED: a copy whose error never serves (the second follow's form) — the end owed for ever, its row up and silent
+  const ERROR_OWED_FOREVER = copy([["    if (k && ((k.at > 0 && !!k.pass && k.pass === this._passNo) || (k.at > (this._bootAt || 0) && now() - k.askedAt < UPDATE_WINDOW_MS / 4) || (k.at === 0 && !!k.pass && k.pass === this._passNo && k.askedAt - (k.errSince || k.askedAt) >= UPDATE_WINDOW_MS / 4))) return null;", "    if (k && ((k.at > 0 && !!k.pass && k.pass === this._passNo) || (k.at > (this._bootAt || 0) && now() - k.askedAt < UPDATE_WINDOW_MS / 4))) return null;   /* MUTANT: an error never serves (the second follow's form) */"]]);
+  const sceneQ3 = async (Mod, tag) => {
+    const kid = spawn(process.execPath, ['-e', 'setTimeout(() => { }, 60000)'], { detached: true, stdio: 'ignore' });
+    const dir = mkDir('sliceb-wrapperat3-' + tag); let J = null;
+    try {
+      await waitFact(() => !!PI.identityOf(kid.pid), 2000);
+      J = started(engineOf(Mod, dir, undefined, {}));   // no wrapper file, ever: its stat answers ENOENT at every pass
+      const at = Date.now(), j = mkJob('jb-1ec1q003', { kind: 'task', runs: [{ startedAt: at, trigger: 'manual', spawnedAt: at }] }); J.jobs.set(j.id, j);
+      const run = j.runs[0], ctl = J._ctlDir(j, at); fs.mkdirSync(ctl, { recursive: true });
+      fs.writeFileSync(path.join(ctl, 'pid.json'), JSON.stringify(PI.identityOf(kid.pid)));
+      fs.writeFileSync(path.join(ctl, 'exit.json'), JSON.stringify({ code: null, endedAt: Date.now(), reason: 'update_window' }));
+      await deadKid(kid); await J._sweep();
+      const first = run.cause || null;   // an error answered, not yet for a quarter of the window: owed
+      if (J._wrapperAtP) await J._wrapperAtP;   // an ask its judge left in flight answered first
+      if (J._wrapperAt && J._wrapperAt.errSince) J._wrapperAt.errSince -= 3600e3;   // the clock's stand-in: errors answered for a whole quarter of the window
+      await J._sweep();
+      return { first, second: run.cause || null };
+    } finally { if (J) { try { J.shutdown(); } catch { } } try { kid.kill('SIGKILL'); } catch { } }
   };
   // (r) row B-1ec1 slice B follow (主开发 r14450 R2): A REAP THAT DEFERS FOR ITS EXIT RECORD IS NOT COUNTED AND NEVER DROPPED ON «NOT READ» — its
   // exit record's read held (a data folder that does not answer within the line's bound) through more passes than the reap's tries: the reap
@@ -1232,6 +1255,9 @@ console.log('⑭ row B-1ec1 slice A (主开发 r14077 / r14113) — a run\'s pro
   ok(qO.first === 'wrapper-mismatch' && qO.second === 'wrapper-mismatch', 'RED (a copy caching a time before the boot a quarter window — the first follow\'s form): the next end judged on the old time — the law above bites', qO);
   ok(qA.first === null && qA.second === 'update_window', '(q) …AN ANSWERED ERROR SERVES NO PASS (主开发 r14484 (2)) — no file at its pass: the end owed, not judged; the file written, the next pass asked again: the update\'s end', qA);
   ok(qAR.first === 'wrapper-mismatch' && qAR.second === 'wrapper-mismatch', 'RED (a copy serving an answered error to the pass that asked it — the first follow\'s form): the end judged on «no file», a fault of the install — the law above bites', qAR);
+  const q3 = await sceneQ3(MOD, 'real'), q3R = await sceneQ3(ERROR_OWED_FOREVER, 'red');
+  ok(q3.first === null && q3.second === 'wrapper-mismatch', '(q) …AN ERROR ANSWERED FOR A WHOLE QUARTER OF THE WINDOW IS JUDGED AS THE BASE JUDGED A FAILED STAT (主开发 r14487) — no file at every pass: owed while the file has its time to be put back; past a quarter, no update window — the fault of the install, by its existing words', q3);
+  ok(q3R.first === null && q3R.second === null, 'RED (a copy whose error never serves — the second follow\'s form): the end owed for ever, its row up and silent — the law above bites', q3R);
   const rB = await sceneR(MOD, 'real'), rR = await sceneR(COUNT_EXIT, 'red');
   ok(rB.kept && rB.dropped === 0 && rB.why === 'exit', '(r) row B-1ec1 slice B follow (主开发 r14450 R2): A REAP THAT DEFERS FOR ITS EXIT RECORD IS NOT COUNTED — its exit record held past the bound through four passes (twice its tries): the reap stays in its line with its own cause (the exit record), no drop said', rB);
   ok(!rR.kept && rR.dropped === 1, 'RED (a copy counting the deferral): the reap dropped after its tries, «its scope did not answer a read» said of a scope never read — the law above bites', rR);
