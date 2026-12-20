@@ -29,7 +29,7 @@
 //      writes nothing at once (never urgent, never a landing asked); W5 the exit's rank-0 pass writes an owed callers change; W6 a rotate's
 //      miss says the true state; W7 a re-pair's miss — the completing side puts the previous row back, the joiner keeps the new and says
 //      so; W8 a new peer's miss leaves no ghost; W9 a revoke's miss says what is; W10 the file 0600 and its folder 0700; W11 reset() keeps
-//      memory while a write is owed — each with its RED.
+//      memory while a write is owed; W12 / W13 a take-back or a put-back touches only the row its own call left (r14525) — each with its RED.
 // At the release (the base of this row) the law's legs are RED: that is the harm, as the release has it.
 import fs from 'node:fs';
 import path from 'node:path';
@@ -417,8 +417,12 @@ console.log('⑤ B-574d «webhook»: callers.json and the pending codes ride the
     let answered = false, atAnswer = null;
     const p = VERBS[verb](S).then((v) => { answered = true; atAnswer = onDisk(file); return v; }, (e) => { answered = true; throw e; });
     p.catch(() => { });
-    const flying = await until(() => inFlight(W, file) || answered, 5000);
-    const r = { flying: inFlight(W, file), heldAnswered: answered, heldDisk: onDisk(file) === before, held: holds(CF) };
+    // the thread's OWN witness: the hold in force (a write the main thread posted may not have reached the thread yet) — a law never
+    // answers while held; a red copy answers at once, then its write still meets the hold
+    await until(() => holds(CF) >= 1 || answered, 5000);
+    const heldAnswered = answered;
+    const flying = await until(() => holds(CF) >= 1, 5000);
+    const r = { flying: inFlight(W, file), heldAnswered, heldDisk: onDisk(file) === before, held: holds(CF) };
     SAND.unhold(CF);
     try { r.out = await p; } catch (e) { r.err = e && e.code; }
     r.changedAtAnswer = atAnswer !== null && atAnswer !== before; r.flyingSeen = flying;
@@ -441,7 +445,7 @@ console.log('⑤ B-574d «webhook»: callers.json and the pending codes ride the
     SAND.clearApplied(PF); SAND.holdUntil(PF);
     door.write([{ slug: 'ci', callerId: 'c-0000ffff', token: PT.mintToken('webhook'), nonce: 'e'.repeat(32), exp: Date.now() + 60000 }]);
     let landed = false; const lp = door.landed().then(() => { landed = true; });
-    await until(() => inFlight(W, file) || landed, 5000);
+    await until(() => holds(PF) >= 1 || landed, 5000);   // the thread's own witness (the write held)
     const during = { landed, disk: onDisk(file), held: holds(PF) };
     SAND.unhold(PF); await lp;
     let rows = null; try { rows = JSON.parse(onDisk(file)).rows; } catch { rows = null; }
@@ -456,7 +460,7 @@ console.log('⑤ B-574d «webhook»: callers.json and the pending codes ride the
     let atAnswer = null;
     const p = S.revoke('ci', 'c-0000aaaa').then((v) => { atAnswer = rowOf(file, 'c-0000aaaa'); return v; });
     p.catch(() => { });
-    await until(() => inFlight(W, file) || atAnswer !== null, 5000);
+    await until(() => holds(CF) >= 1 || atAnswer !== null, 5000);   // the thread's own witness (the write held)
     const c = S.caller('ci', 'c-0000aaaa'), dd = rowOf(file, 'c-0000aaaa');
     const r = { held: holds(CF), refusedInMemory: !!(c && c.revokedAt && !c.tokenHash && S.keyOf(c) === null), oldOnDisk: !!(dd && !dd.revokedAt && dd.tokenHash), answeredWhileHeld: atAnswer !== null };
     SAND.unhold(CF);
@@ -480,7 +484,7 @@ console.log('⑤ B-574d «webhook»: callers.json and the pending codes ride the
     const before = onDisk(file);
     SAND.clearApplied(CF); SAND.failOn(CF, true);
     let out = null, err = null;
-    try { out = await act(S); } catch (e) { err = e; } finally { SAND.failOn(CF, false); }
+    try { out = await act(S); } catch (e) { err = e; } finally { await until(() => SAND.applied(CF).includes('fail'), 5000); SAND.failOn(CF, false); }   // the placed failure stands until the thread applied it (a red copy answers before its write)
     return { failed: SAND.applied(CF).filter((x) => x === 'fail').length, out, code: err && err.code, words: err ? String(err.message) : null, sameDisk: onDisk(file) === before, S, file, W };
   };
   const PEER = { id: 'c-0000dddd', name: 'made-up peer', outCaller: 'c-0000eeee', replyUrl: 'https://peer.example.invalid/hook/ci' };
@@ -497,9 +501,9 @@ console.log('⑤ B-574d «webhook»: callers.json and the pending codes ride the
   };
   const w3 = await regMiss(WH, 'law');
   ok(w3.failed >= 1 && !w3.token && w3.code === 'failed' && w3.lens && !w3.ghost && w3.sameDisk && !w3.landedGhost, 'W3 a registration whose write FAILS hands out NO credential — a failed write\'s answer (500 `failed`, true as it stands: not registered) — and leaves NO GHOST: its row out of memory, and what lands later holds none (主开发 r14486 R1)', w3);
-  { const c = redOf('RED W3', [["      try { await landed(); } catch (e) { takeBack(slug, id); throw e; }   // the token leaves only with its row on disk; a miss: no ghost (R1)\n", '      landed().catch(() => { });\n']]);
+  { const c = redOf('RED W3', [["      try { await landed(); } catch (e) { takeBack(slug, id, mark); throw e; }   // the token leaves only with its row on disk; a miss: no ghost (R1)\n", '      landed().catch(() => { });\n']]);
     if (c) { const x = await regMiss(c, 'red-first'); ok(x.failed >= 1 && x.token && x.sameDisk, 'RED W3 (a copy that hands the credential out before its landing — the placed failure applied): the token is shown while its row is NOT on disk', x); } }
-  { const c = redOf('RED W3 (R1)', [['catch (e) { takeBack(slug, id); throw e; }   // the token leaves', 'catch (e) { throw e; }   // the token leaves']]);
+  { const c = redOf('RED W3 (R1)', [['catch (e) { takeBack(slug, id, mark); throw e; }   // the token leaves', 'catch (e) { throw e; }   // the token leaves']]);
     if (c) { const x = await regMiss(c, 'red-ghost'); ok(x.failed >= 1 && x.ghost && x.landedGhost, 'RED W3 (R1: a copy that keeps the missed row — the placed failure applied): a caller nobody holds a credential for stays in the list and lands later', x); } }
   // W6 — r14486 M1: a ROTATE whose write fails: the old token stops at once (memory first, the safe direction) and the answer SAYS SO
   const rotMiss = async (Mod, tag) => {
@@ -526,7 +530,7 @@ console.log('⑤ B-574d «webhook»: callers.json and the pending codes ride the
   };
   const w7a = await repairMiss(WH, 'law-restore', true);
   ok(w7a.failed >= 1 && w7a.code === 'failed' && w7a.oldBack && w7a.sameDisk && w7a.landedOld, 'W7 the COMPLETING side\'s re-pair in place whose write FAILS puts the peer\'s PREVIOUS row back (restoreOnMiss) — the old pairing goes on in both directions (the joiner never stored the new one), the plain not-stored answer is true, and what lands later is the old row (主开发 r14494)', w7a);
-  { const c = redOf('RED W7 (the restore)', [['if (restoreOnMiss) { putBack(slug, before); throw e; } ', '']]);
+  { const c = redOf('RED W7 (the restore)', [['if (restoreOnMiss) { putBack(slug, before, mark); throw e; } ', '']]);
     if (c) { const x = await repairMiss(c, 'red-restore', true); ok(x.failed >= 1 && x.newKept && !x.oldBack, 'RED W7 (12fb92244\'s form: the new row kept on the completing side — the placed failure applied): the old pairing is gone here while the joiner keeps it — down both ways', x); } }
   const w7b = await repairMiss(WH, 'law-keep', false);
   ok(w7b.failed >= 1 && w7b.code === WH.REPAIR_NOT_SAVED && /no longer works here/.test(w7b.words || '') && /not saved yet/.test(w7b.words || '') && w7b.newKept && w7b.sameDisk, 'W7 …the JOINER\'s own re-pair (after the other side landed) whose write FAILS keeps the new row — both sides hold the new pairing — and says so by its code (repair-not-saved)', w7b);
@@ -541,7 +545,7 @@ console.log('⑤ B-574d «webhook»: callers.json and the pending codes ride the
   };
   const w8 = await newPeerMiss(WH, 'law');
   ok(w8.failed >= 1 && w8.code === 'failed' && !w8.ghost && w8.sameDisk && !w8.landedGhost, 'W8 a pairing with a NEW peer whose write FAILS leaves no ghost — the peer row out of memory, nothing of it lands later; «could not be stored» is true (主开发 r14486 R1)', w8);
-  { const c = redOf('RED W8', [['if (fresh) { takeBack(slug, id); throw e; }', 'if (fresh) { throw e; }']]);
+  { const c = redOf('RED W8', [['if (fresh) { takeBack(slug, id, mark); throw e; }', 'if (fresh) { throw e; }']]);
     if (c) { const x = await newPeerMiss(c, 'red'); ok(x.failed >= 1 && x.ghost && x.landedGhost, 'RED W8 (a copy that keeps the new peer\'s missed row — the placed failure applied): a peer row the other side never wrote stays and lands later', x); } }
   // W9 — r14486 R2: a revoke whose write fails says what is: refused here from now, not yet saved; a second press answers «revoked» once on disk
   const revMiss = async (Mod, tag) => {
@@ -557,6 +561,37 @@ console.log('⑤ B-574d «webhook»: callers.json and the pending codes ride the
   ok(w9.failed >= 1 && w9.code === WH.REVOKE_NOT_SAVED && /refused here from now/.test(w9.words || '') && /not saved yet/.test(w9.words || '') && /written when the storage answers/.test(w9.words || '') && /revoke it again/.test(w9.words || '') && !/press/.test(w9.words || '') && w9.refused && w9.sameDisk && w9.secondSaysRevoked && w9.onDisk, 'W9 a revoke whose write FAILS says what is — refused here from now, not saved yet, written when the storage answers, revoke it again if VibeSpace restarts first (revoke-not-saved: no door the page does not draw, r14494 (3)) — and once the storage answers a second press answers «revoked» with it on disk (主开发 r14486 R2)', w9);
   { const c = redOf('RED W9', [['throw notSaved(REVOKE_NOT_SAVED, e); }   // r14486 R2', 'throw e; }   // r14486 R2']]);
     if (c) { const x = await revMiss(c, 'red'); ok(x.failed >= 1 && x.code === 'failed' && x.refused, 'RED W9 (the release\'s words over the changed state — the placed failure applied): «could not be written» while the caller is already refused here', x); } }
+  // W12 + W13 — 主开发 r14525: a take-back or a put-back touches ONLY the row its own call left. A SLOW storage: the completing side's
+  // pairing write is HELD and its landing MISSES BY ITS BOUND (PLACED — its durable() bound 300 ms, every later one 60 s, as M2's r8102
+  // form; never a failed write, which answers every waiter); in that window a person acts on the same row (W12: a REVOKE of a re-paired
+  // peer; W13: a SECOND completion re-pairing a new peer's row in place). The newer act's row stands — a revoke takes effect at once and
+  // nothing gives it back — and lands once the storage answers
+  const raceScene = async (Mod, tag, kind) => {
+    const dir = dirOf('w12-' + tag); const file = plant(dir); const W = mkW();
+    const S = Mod.callersStore(dir, { secrets: box, writer: W }); S.paths();
+    if (kind === 'revoke') await S.pair('ci', pairArgs());   // an existing peer, landed
+    let asks = 0; const d0 = W.durable; W.durable = (f, o = {}) => d0(f, { ...o, timeoutMs: asks++ === 0 ? 300 : 60000 });   // PLACED: the first landing's bound short
+    SAND.clearApplied(CF); SAND.holdUntil(CF);
+    const p = S.pair('ci', { ...pairArgs(), restoreOnMiss: true }); p.catch(() => { });   // the completing side's pairing
+    await until(() => holds(CF) >= 1, 5000);   // its write held on the thread
+    const later = kind === 'revoke' ? S.revoke('ci', PEER.id) : S.pair('ci', { ...pairArgs(), restoreOnMiss: true });   // the act in the window
+    later.catch(() => { });
+    let err = null; try { await p; } catch (e) { err = e; }   // its bound passes while the write is held: the miss
+    const c = S.caller('ci', PEER.id);
+    const r = { held: holds(CF), code: err && err.code, notOnDisk: !!(err && err.notOnDisk), revoked: !!(c && c.revokedAt), oldRefused: !!c && S.keyOf(c) === null, row: !!c, gen: c ? c.generation : null };
+    SAND.unhold(CF);   // the storage answers
+    try { await later; r.laterLanded = true; } catch { r.laterLanded = false; }
+    const d = rowOf(file, PEER.id); r.diskRevoked = !!(d && d.revokedAt); r.diskRow = !!d; r.diskGen = d ? d.generation : null;
+    stopAll(S); return r;
+  };
+  const w12 = await raceScene(WH, 'law-revoke', 'revoke');
+  ok(w12.held >= 1 && w12.code === 'failed' && w12.notOnDisk && w12.revoked && w12.oldRefused && w12.laterLanded && w12.diskRevoked, 'W12 a REVOKE between the completing side\'s save and its missed landing STANDS — the put-back leaves the revoked row alone (the old credential refused, the revoke on disk once the storage answers), and the completion\'s answer is the plain not-stored one (主开发 r14525)', w12);
+  { const c = redOf('RED W12', [['if (i < 0 || !stillMine(p2.callers[i], mark)) return;', 'if (i < 0) return;']]);
+    if (c) { const x = await raceScene(c, 'red-revoke', 'revoke'); ok(x.held >= 1 && x.code === 'failed' && !x.revoked && !x.oldRefused, 'RED W12 (a put-back with no check — the hold and the placed bound applied): the revoke is UNDONE, the old credential works again', x); } }
+  const w13 = await raceScene(WH, 'law-second', 'second');
+  ok(w13.held >= 1 && w13.code === 'failed' && w13.notOnDisk && w13.row && w13.gen === 2 && w13.laterLanded && w13.diskRow && w13.diskGen === 2, 'W13 a SECOND completion that re-paired the new peer\'s row in the window STANDS — the first one\'s take-back leaves that row alone (generation 2, on disk once the storage answers) (主开发 r14525)', w13);
+  { const c = redOf('RED W13', [['if (!p2 || !(p2.callers || []).some((x) => x.id === id && stillMine(x, mark))) return;', 'if (!p2 || !(p2.callers || []).some((x) => x.id === id)) return;']]);
+    if (c) { const x = await raceScene(c, 'red-second', 'second'); ok(x.held >= 1 && x.code === 'failed' && !x.row, 'RED W13 (a take-back with no check — the hold and the placed bound applied): the second pairing\'s row is removed', x); } }
   // W10 — r14486 R4: callers.json 0600 and its folder 0700 under the writer (the folder's mode set at the write: a 0755 folder made 0700)
   const modeScene = async (Mod, tag) => {
     const dir = path.join(dirOf('w10-' + tag), 'webhook'); fs.mkdirSync(dir, { mode: 0o755 }); fs.chmodSync(dir, 0o755); const W = mkW();
@@ -575,7 +610,7 @@ console.log('⑤ B-574d «webhook»: callers.json and the pending codes ride the
     const S = Mod.callersStore(dir, { secrets: box, writer: W }); S.paths();
     SAND.clearApplied(CF); SAND.holdUntil(CF);
     const p = S.putPath('w11-new', { title: 'W11' }); p.catch(() => { });
-    await until(() => inFlight(W, file), 5000);
+    await until(() => holds(CF) >= 1, 5000);   // the thread's own witness: the write held
     S.reset();   // a reset while that change is still owed
     let kept = null; try { kept = !!S.path('w11-new'); } catch (e) { kept = e && e.code; }
     const r = { held: holds(CF), kept };

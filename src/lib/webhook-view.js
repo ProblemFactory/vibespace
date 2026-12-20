@@ -130,7 +130,7 @@ export function joinPathText(ck, slug, { t = tDevice } = {}) {
   return t('A new path {path} is made here for {from}\'s calls', { from, path });
 }
 /** THE NAMED REFUSALS — the route's `code` → one sentence (an unknown code: the server's own words) */
-export const PAIR_REFUSALS = Object.freeze(['bad-code', 'caller-token', 'expired', 'https-required', 'bad-url', 'no-instance-url', 'code-used', 'code-unknown', 'rate-limited', 'pair-wake-held', 'peer-paused', 'pair-refused']);
+export const PAIR_REFUSALS = Object.freeze(['bad-code', 'caller-token', 'expired', 'https-required', 'bad-url', 'no-instance-url', 'code-used', 'code-unknown', 'rate-limited', 'pair-wake-held', 'peer-paused', 'pair-refused', 'peer-not-stored', 'repair-not-saved']);   // r14494: the two pairing misses
 export function joinWhyText(r, { from = '', t = tDevice } = {}) {
   const who = fromOf(from, t);
   switch (r && r.code) {

@@ -399,8 +399,10 @@ console.log('§4 B-574d «webhook»: the routes answer at their stores\' landing
       await a.I.call('POST', '/api/channels/webhook/paths', { body: { slug: 'ci', title: 'CI' } });
       a.S.holdUntil('pair-pending.json');
       const c = pend(a.I.call('POST', '/api/channels/webhook/paths/ci/pair-code', { body: { name: 'Hub A' } }));
-      const fly = await untilP(() => flying(a.W, PF(a.I)) || c.answered);
+      // the thread's OWN witness (the hold applied) — a law never answers while held; a red copy answers at once, its write held after
+      await untilP(() => holdsOf(a.S, 'pair-pending.json') >= 1 || c.answered);
       if (red) await untilP(() => c.answered);
+      const fly = await untilP(() => holdsOf(a.S, 'pair-pending.json') >= 1);
       const r = { held: holdsOf(a.S, 'pair-pending.json'), fly, answeredWhileHeld: c.answered };
       a.S.unhold('pair-pending.json');
       const res = await c.p; r.status = res.status; r.onDisk = ((readPF(a.I) || {}).rows || []).length === 1;
@@ -419,8 +421,9 @@ console.log('§4 B-574d «webhook»: the routes answer at their stores\' landing
       const gen = () => { try { const c = WH.callersStore(path.dirname(CALLERS(a.I))).caller('ci', d.caller); return c ? c.generation : 0; } catch { return -1; } };
       a.S.holdUntil('callers.json');
       const j = pend(b.I.call('POST', '/api/channels/webhook/join', joinBody(code)));
-      const fly = await untilP(() => flying(a.W, CALLERS(a.I)) || j.answered);
+      await untilP(() => holdsOf(a.S, 'callers.json') >= 1 || j.answered);
       if (red === 'await') await untilP(() => j.answered);
+      const fly = await untilP(() => holdsOf(a.S, 'callers.json') >= 1);   // the thread's own witness
       // R3: a SECOND completion proving the same code while the first one's row is still out
       const fr = WP.frameOf({ nonce: d.nonce, hookUrl: `http://127.0.0.1:${b.I.port}/hook/x`, caller: 'c-0f0f0f0f', token: PT.mintToken('webhook'), name: 'second' });
       const s2 = pend(a.I.call('POST', '/api/channels/webhook/ci/pair', { headers: WP.frameHeaders({ slug: 'ci', callerId: d.caller, token: d.token, body: fr, now: Date.now() }, { hmacHex }), body: fr }));
@@ -446,8 +449,9 @@ console.log('§4 B-574d «webhook»: the routes answer at their stores\' landing
       const code = (await a.I.call('POST', '/api/channels/webhook/paths/ci/pair-code', { body: { name: 'Hub A' } })).j.code;
       b.S.holdUntil('callers.json');
       const j = pend(b.I.call('POST', '/api/channels/webhook/join', joinBody(code)));
-      const fly = await untilP(() => flying(b.W, CALLERS(b.I)) || j.answered);
+      await untilP(() => holdsOf(b.S, 'callers.json') >= 1 || j.answered);
       if (red) await untilP(() => j.answered);
+      const fly = await untilP(() => holdsOf(b.S, 'callers.json') >= 1);   // the thread's own witness
       const r = { held: holdsOf(b.S, 'callers.json'), fly, answeredWhileHeld: j.answered };
       b.S.unhold('callers.json');
       const res = await j.p; r.status = res.status; r.bRows = b.I.callers('side-a').length;
@@ -495,10 +499,12 @@ console.log('§4 B-574d «webhook»: the routes answer at their stores\' landing
       const k1 = (await a.I.call('POST', '/api/channels/webhook/paths/ci/pair-code', { body: { name: 'Hub A' } })).j;
       await b.I.call('POST', '/api/channels/webhook/join', joinBody(k1.code));
       const aRow = a.I.callers('ci')[0] || {}, bRow = b.I.callers('side-a')[0] || {};
-      const b2a = b.I.eng.secrets.open(bRow.outEnc), a2b = a.I.eng.secrets.open(aRow.outEnc);   // the OLD pairing: each side's credential out
+      // each side signs with the out credential its MEMORY holds now (the store's own outKeyOf — what its send uses)
+      const storeOf = (I) => WH.callersStore(path.dirname(CALLERS(I)));
       let n = 0;
       const talk = async () => {
         const pb = WP.peerBody({ text: `still paired ${++n}`, name: 'x' });
+        const b2a = storeOf(b.I).outKeyOf(storeOf(b.I).caller('side-a', bRow.id)), a2b = storeOf(a.I).outKeyOf(storeOf(a.I).caller('ci', aRow.id));
         const intoA = await a.I.call('POST', '/hook/ci', { headers: { ...signedHook('ci', pb, b2a, aRow.id), 'X-VibeSpace-Peer-Version': '1', 'Idempotency-Key': `ra-${tag}-${n}` }, body: pb });
         const intoB = await b.I.call('POST', '/hook/side-a', { headers: { ...signedHook('side-a', pb, a2b, bRow.id), 'X-VibeSpace-Peer-Version': '1', 'Idempotency-Key': `rb-${tag}-${n}` }, body: pb });
         return { intoA: intoA.status, intoB: intoB.status };

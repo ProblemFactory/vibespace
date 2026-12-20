@@ -202,13 +202,18 @@ function callersStore(dir, { secrets, now = Date.now, writer = null } = {}) {
   const clone = () => JSON.parse(JSON.stringify(load()));
   /** 主开发 r14486 R1: NO GHOST — a row whose landing MISSED (a registration, a pairing with a NEW peer) leaves memory; the store then
    *  owes a write without it (what lands later holds none), and the miss's words are true as they stand (not registered, nothing stored) */
-  function takeBack(slug, id) {
-    try { const n2 = clone(); const p2 = n2.paths[slug]; if (!p2 || !(p2.callers || []).some((x) => x.id === id)) return; p2.callers = p2.callers.filter((x) => x.id !== id); save(n2); bus.emit('change', { slug, id }); } catch { /* held since: nothing is written over it */ }
+  // 主开发 r14525: a take-back or a put-back acts ONLY while the row is still the one THIS call left — its generation and its sealed
+  // incoming credential as this call wrote them, and not revoked since. A row changed meanwhile (a revoke, a rotate, a second completion)
+  // belongs to its newer act and is left alone: a revoke takes effect at once and nothing gives it back
+  const stillMine = (x, mark) => !!x && !!mark && !x.revokedAt && x.generation === mark.generation && (x.tokenEnc || null) === (mark.tokenEnc || null) && (x.tokenHash || null) === (mark.tokenHash || null);
+  const markOf = (x) => ({ generation: x.generation, tokenEnc: x.tokenEnc || null, tokenHash: x.tokenHash || null });
+  function takeBack(slug, id, mark) {
+    try { const n2 = clone(); const p2 = n2.paths[slug]; if (!p2 || !(p2.callers || []).some((x) => x.id === id && stillMine(x, mark))) return; p2.callers = p2.callers.filter((x) => x.id !== id); save(n2); bus.emit('change', { slug, id }); } catch { /* held since: nothing is written over it */ }
   }
   /** 主开发 r14494 (1): a re-pair IN PLACE on the COMPLETING side whose landing missed puts the peer's PREVIOUS row back — the joiner never
    *  stored the new pairing, so the old one goes on in both directions (as at the release); the store then owes a write of that row */
-  function putBack(slug, row) {
-    try { const n2 = clone(); const p2 = n2.paths[slug]; const i = p2 ? (p2.callers || []).findIndex((x) => x.id === row.id) : -1; if (i < 0) return; p2.callers[i] = row; save(n2); bus.emit('change', { slug, id: row.id }); } catch { /* held since: nothing is written over it */ }
+  function putBack(slug, row, mark) {
+    try { const n2 = clone(); const p2 = n2.paths[slug]; const i = p2 ? (p2.callers || []).findIndex((x) => x.id === row.id) : -1; if (i < 0 || !stillMine(p2.callers[i], mark)) return; p2.callers[i] = row; save(n2); bus.emit('change', { slug, id: row.id }); } catch { /* held since: nothing is written over it */ }
   }
   const S = {
     secrets: secrets || null, bus, file, dir, writer: writer || null,   // writer: the reply queues' store writer (B-574d) — the process's unless a suite hands one
@@ -259,7 +264,8 @@ function callersStore(dir, { secrets, now = Date.now, writer = null } = {}) {
       p.callers.push(row);
       save(next);
       bus.emit('change', { slug, id });
-      try { await landed(); } catch (e) { takeBack(slug, id); throw e; }   // the token leaves only with its row on disk; a miss: no ghost (R1)
+      const mark = markOf(row);   // r14525: what this call left — a take-back touches only that row
+      try { await landed(); } catch (e) { takeBack(slug, id, mark); throw e; }   // the token leaves only with its row on disk; a miss: no ghost (R1)
       return { caller: callerView(row), token };
     },
     async rotate(slug, id) {
@@ -334,7 +340,8 @@ function callersStore(dir, { secrets, now = Date.now, writer = null } = {}) {
       c.delivery = dv.delivery; c.generation = (Number(c.generation) || 0) + 1;
       save(next);
       bus.emit('change', { slug, id });
-      try { await landed(); } catch (e) { if (fresh) { takeBack(slug, id); throw e; } if (restoreOnMiss) { putBack(slug, before); throw e; } throw notSaved(REPAIR_NOT_SAVED, e); }
+      const mark = markOf(c);   // r14525: the row as THIS call left it
+      try { await landed(); } catch (e) { if (fresh) { takeBack(slug, id, mark); throw e; } if (restoreOnMiss) { putBack(slug, before, mark); throw e; } throw notSaved(REPAIR_NOT_SAVED, e); }
       return callerView(c);
     },
     /** The token a PEER issued to this side (what a send to its hook is signed with) — null for any other caller. */

@@ -2638,6 +2638,7 @@ console.log('⑯ the urgent and rank-0 writers by class (主开发 r13209 / r132
   ["src/channel-store.js", "channels-acts.write", "act", "the index's journal: a person's mark, a decision"],
   ["src/channel-store.js", "channels-index.write", "act", "a whole-map change asked durable"],
   ["src/channel-store.js", "(name passed in)", "act", "owe(act): a door's act (adapters, outbox, groups) — channels-adapters.write at a start rides it too"],
+  ["src/channels/webhook.js", "webhook-callers.write", "act", "the webhook callers: credentials and their revokes, each a person's act, never made again (B-574d «webhook», lane lg-store-writes, 主开发 r14464)"],
   ["src/desktop-serve.js", "desktop-apps.write", "start-time", "rank 0 for every write, a start's own included; urgent only on an act"],
   ["src/door-reads.js", "door-reads.write", "act", "a person's read mark"],
   ["src/hosts.js", "remote-jsonl.write", "housekeeping", "a cached copy of a machine's file: urgent, never rank 0"],
