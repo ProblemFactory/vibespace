@@ -62,7 +62,9 @@ let threadId = null, turnSeq = 0, itemSeq = 0, qSeq = 0;
 let turn = null;            // the running turn: { id, text, timer }
 let queue = [];             // [{ id, input, clientUserMessageId }]
 const textOf = (input) => (Array.isArray(input) ? input.filter((x) => x && x.type === 'text').map((x) => x.text).join(' ') : '');
-function save() { if (!STATE) return; try { fs.writeFileSync(STATE, JSON.stringify({ queue, qSeq, turnSeq, itemSeq, goal, interrupted })); } catch { } }
+// B-60a0 (主开发 r14323): the state written ATOMICALLY — a temporary file, then a rename — so a process ended inside a save leaves the last
+// whole state, never an empty file (an in-place rewrite cut by the kill left the new process no queue and its goal back to Active)
+function save() { if (!STATE) return; try { const tmp = STATE + '.' + process.pid + '.tmp'; fs.writeFileSync(tmp, JSON.stringify({ queue, qSeq, turnSeq, itemSeq, goal, interrupted })); fs.renameSync(tmp, STATE); } catch { } }
 function load() { if (!STATE) return; try { const s = JSON.parse(fs.readFileSync(STATE, 'utf8')); queue = s.queue || []; qSeq = s.qSeq || 0; turnSeq = s.turnSeq || 0; itemSeq = s.itemSeq || 0; goal = s.goal || null; interrupted = !!s.interrupted; } catch { } }
 function begin(input, cid = null) {
   const id = 'turn-' + (++turnSeq);
@@ -125,7 +127,7 @@ process.stdin.on('data', (d) => {
     let m; try { m = JSON.parse(line); } catch { continue; }
     if (m.id === undefined || !m.method) continue;   // a notification (initialized) or a reply to a request of ours
     const p = m.params || {};
-    const reply = (result) => out({ id: m.id, result });
+    const reply = (result) => { if (/^thread\/queue\//.test(m.method)) save(); out({ id: m.id, result }); };   // B-60a0 (r14323): a queue verb's state saved BEFORE its answer — the wrapper may end the process right after it
     if (/^thread\/goal\//.test(m.method) && process.env.STAND_IN_GOAL_DOOR) {   // r14150: disabled = the goals switch off (QUOTED words); variant | named = an older CLI's unknown method (INFERRED text); none = -32601
       const door = process.env.STAND_IN_GOAL_DOOR;
       out({ id: m.id, error: door === 'disabled' ? { code: -32600, message: 'goals feature is disabled' } : door === 'variant' ? { code: -32600, message: `Invalid request: unknown variant \`${m.method}\`` } : door === 'named' ? { code: -32600, message: `Invalid request: no method ${m.method}` } : { code: -32601, message: 'Method not found' } });

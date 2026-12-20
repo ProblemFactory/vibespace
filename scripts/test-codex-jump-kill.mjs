@@ -15,7 +15,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { scratch } from './scratch.mjs';
 import { mutantCopies } from './mutant-copy.mjs';
-import { REPO, read, until, sleep, FROM, TEXT, HEAD, frame, answers, answer, notices, makeStart, anchorOf, runSections, recOf, lines, alive, hold as holdPids } from './lib/codex-jump-legs.mjs';
+import { REPO, read, until as untilFact, sleep, FROM, TEXT, HEAD, frame, answers, answer, notices, makeStart, anchorOf, runSections, recOf, lines, alive, hold as holdPids } from './lib/codex-jump-legs.mjs';
 let pass = 0, fail = 0;
 const ok = (c, n, extra) => { if (typeof c !== 'boolean') throw new TypeError(`ok() was handed a ${typeof c} as its condition (arguments swapped, or not a verdict): ${n}`); if (c) { pass++; console.log('  ✓ ' + n); } else { fail++; console.log('  ✗ ' + n + (extra !== undefined ? ' — ' + JSON.stringify(extra).slice(0, 900) : '')); } };
 const editAnchor = anchorOf(ok);
@@ -32,6 +32,10 @@ const methods = (w, name) => w.rpc().filter((r) => r.method === name);
 // r14323 THE LAW OF A LEG: a leg judges a fact or an order, never a wall-clock window a loaded machine can move. Every wait below waits for a
 // FACT under this ONE ceiling, whose only work is to end a hung scene (well above any load); no leg sets a window of its own.
 const HUNG_MS = 30000;
+// r14323: a wait that reaches the ceiling is SAID under the suite's count (where it stands in this file), so a wait for a fact that never
+// comes — in a green scene too — is found and cured, never left to burn the ceiling
+const WAITED_OUT = [];
+const until = async (fn, ms) => { const at = (new Error().stack.split('\n')[2] || '').match(/:(\d+):\d+\)?$/); const r = await untilFact(fn, ms); if (!r) WAITED_OUT.push(at ? 'line ' + at[1] : 'a wait'); return r; };   // the caller's line read BEFORE the wait (no path printed)
 // r14323 (1): UNDER A RED LEG the scene says which side did not act — its wrapper's log tail, its stand-in's events (each start, each turn
 // begun, each goal set, each resume) and what each of its processes was asked, bounded; scratch paths only (the suite's folder said as
 // <scratch>), no line naming a home, no address
@@ -223,6 +227,11 @@ section('F1 — the pause a kill made is given back or SAID at every end of the 
     killScene('f1-stop-whole-red', { person: false, settle: false, env: { STAND_IN_GOAL_ACTIVE: OBJ, STAND_IN_RESUME_NO_DRAIN: '1', CODEX_WEBUI_JUMP_RUN_MS: '20000' }, during: async (w) => { }, script: mut('unrun: true, ', '', 'stop-whole-sentence') }),   // r14243 red
     killScene('f1-kept', { person: false, settle: false, env: { STAND_IN_GOAL_ACTIVE: OBJ, STAND_IN_RESUME_NO_DRAIN: '1' }, during: async (w) => { w.send({ type: 'chat-input', text: 'HOLD-K2 a person\'s message typed while the process was replaced', msgId: 'm-k2' }); await until(() => w.log().includes('held until the kill'), HUNG_MS); } }),
     killScene('f1-kept-red', { person: false, settle: false, env: { STAND_IN_GOAL_ACTIVE: OBJ, STAND_IN_RESUME_NO_DRAIN: '1' }, during: async (w) => { w.send({ type: 'chat-input', text: 'HOLD-K2 a person\'s message typed while the process was replaced', msgId: 'm-k2' }); await until(() => w.log().includes('held until the kill'), HUNG_MS); }, script: mut("did: 'kept', why: 'another turn began before its own after the stop — it waits at the head of the queue', at: Date.now() });", "did: 'kept', why: 'another turn began before its own after the stop — it waits at the head of the queue', at: Date.now() }); if (entry.level === 'kill') await jumpKillSettle(entry);", 'kept-settles') })]);
+  // r14323 (3): the d scenes need an ORDER — the person's Stop reaches the wrapper before its own start of the message's row (the scenes'
+  // 20 s bound, set long so the order forms). Each Stop is sent at ITS OWN restart's witness, at once, beside the section's other waits —
+  // never after them; the order is read from its witness: the wrapper's own start said before the Stop is red by name NOT FORMED
+  const OWN_START = (w) => w.log().includes("the wrapper starts the message's row");
+  const stops = [D0, DR, DW].map((D) => until(() => D.w.starts().length === 2 && D.w.events('jump_restart').length >= 1, HUNG_MS).then(() => { D.formed = !OWN_START(D.w); D.w.send({ type: 'interrupt' }); }));
   await until(() => A0.w.gone() && AR.w.gone(), HUNG_MS);
   const na = notices(A0.w)[0], nar = notices(AR.w)[0];
   okw(ok, A0.w, !!na && JSON.stringify(na.jump.back) === JSON.stringify(['goal-paused']) && na.text.includes(GOAL_LINE), 'a: the no-exit road — none to ask, the pause stays, SAID as the notice\'s goal fact', na);
@@ -240,22 +249,30 @@ section('F1 — the pause a kill made is given back or SAID at every end of the 
   await until(() => !!answer(CR.w), HUNG_MS); await sleep(300);
   okw(ok, CR.w, !notices(CR.w).length, 'RED CONTROL c (the give-back alone, in a copy): nothing said');
   await C0.w.end(); await CR.w.end();
-  for (const D of [D0, DR, DW]) { await until(() => D.w.starts().length === 2 && D.w.events('jump_restart').length >= 1, HUNG_MS); D.w.send({ type: 'interrupt' }); await until(() => D.w.events('jump_result').some((x) => x.did === 'lost') || D.w.events('peer_message_result').some((x) => /dropped by Stop/.test(x.reason || '')), HUNG_MS); }
-  await until(() => notices(D0.w).length >= 2, HUNG_MS); await until(() => notices(DW.w).some((x) => x.jump && x.jump.lost === 'stop'), HUNG_MS);   // r14323 (2): the notices d and d2 read, by FACT
-  const r2d = D0.w.starts()[1] ? D0.w.rpc(D0.w.starts()[1].pid) : [], nd = notices(D0.w);
-  okw(ok, D0.w, nd.length === 2 && nd[0].jump.level === 'kill' && !nd[0].jump.lost && nd[0].jump.stayed === 'unrun' && nd[0].text.startsWith(`Jumped — ${FROM} ended the Codex process (the last resort): what it already did stays. `) && !nd[0].text.includes('runs now') && /did not run: a Stop dropped it\./.test(nd[1].text) && JSON.stringify(nd[0].jump.back) === JSON.stringify(['goal-kept']) && nd[0].text.includes('The running goal was paused for the message and stays paused — resume it to go on with it.') && nd[1].jump.lost === 'stop' && !r2d.some((r) => r.method === 'thread/goal/set' && r.params.status === 'active') && !D0.w.evs().some((e) => e.ev === 'begin' && /^GOAL-TURN/.test(e.text)), 'd (r14241 M-B): a person\'s Stop while the kill\'s message waits — the pause STAYS (no give-back: the thread is idle, a goal set going would start a goal turn) and is SAID, the ONE notice — its first sentence ends at «what it already did stays.» (r14243: the message does not run now) —, then the one more line', { nd, sets: r2d.filter((r) => r.method === 'thread/goal/set').map((r) => r.params.status) });
-  await until(() => DR.w.evs().some((e) => e.ev === 'begin' && /^GOAL-TURN/.test(e.text)), HUNG_MS);   // r14323 (4): its fact first (the goal turn the copy starts), THEN its read
-  const r2dr = DR.w.starts()[1] ? DR.w.rpc(DR.w.starts()[1].pid) : [];
-  okw(ok, DR.w, r2dr.some((r) => r.method === 'thread/goal/set' && r.params.status === 'active') && DR.w.evs().some((e) => e.ev === 'begin' && /^GOAL-TURN/.test(e.text)), 'RED CONTROL d (the give-back on the Stop\'s road, in a copy): the goal set going on the idle thread STARTS A GOAL TURN — a billed turn right after the person\'s Stop');
-  const ndw = notices(DW.w);
-  okw(ok, DW.w, !!ndw[0] && !ndw[0].jump.stayed && ndw[0].text.includes('what it already did stays, and the message runs now on a new process of the same conversation.') && ndw.some((x) => x.jump.lost === 'stop'), 'RED CONTROL d2 (r14243: the settle not told the row left, in a copy): the WHOLE sentence at the Stop — «the message runs now on a new process» — then the line that it did not run', ndw);
+  await Promise.all(stops);
+  for (const D of [D0, DR, DW]) if (D.formed) await until(() => D.w.events('jump_result').some((x) => x.did === 'lost') || D.w.events('peer_message_result').some((x) => /dropped by Stop/.test(x.reason || '')), HUNG_MS);
+  const formedD = (D, name) => { if (!D.formed) okw(ok, D.w, false, `${name} — NOT FORMED: the wrapper's own start of the message's row came before the person's Stop (the scene's order, not a verdict on the product)`, { ownStart: OWN_START(D.w) }); return !!D.formed; };
+  if (formedD(D0, 'd (r14241 M-B)')) {
+    await until(() => notices(D0.w).length >= 2, HUNG_MS);   // r14323 (2): the notices d reads, by FACT
+    const r2d = D0.w.starts()[1] ? D0.w.rpc(D0.w.starts()[1].pid) : [], nd = notices(D0.w);
+    okw(ok, D0.w, nd.length === 2 && nd[0].jump.level === 'kill' && !nd[0].jump.lost && nd[0].jump.stayed === 'unrun' && nd[0].text.startsWith(`Jumped — ${FROM} ended the Codex process (the last resort): what it already did stays. `) && !nd[0].text.includes('runs now') && /did not run: a Stop dropped it\./.test(nd[1].text) && JSON.stringify(nd[0].jump.back) === JSON.stringify(['goal-kept']) && nd[0].text.includes('The running goal was paused for the message and stays paused — resume it to go on with it.') && nd[1].jump.lost === 'stop' && !r2d.some((r) => r.method === 'thread/goal/set' && r.params.status === 'active') && !D0.w.evs().some((e) => e.ev === 'begin' && /^GOAL-TURN/.test(e.text)), 'd (r14241 M-B): a person\'s Stop while the kill\'s message waits — the pause STAYS (no give-back: the thread is idle, a goal set going would start a goal turn) and is SAID, the ONE notice — its first sentence ends at «what it already did stays.» (r14243: the message does not run now) —, then the one more line', { nd, sets: r2d.filter((r) => r.method === 'thread/goal/set').map((r) => r.params.status) });
+  }
+  if (formedD(DR, 'RED CONTROL d')) {
+    await until(() => DR.w.evs().some((e) => e.ev === 'begin' && /^GOAL-TURN/.test(e.text)), HUNG_MS);   // r14323 (4): its fact first (the goal turn the copy starts), THEN its read
+    const r2dr = DR.w.starts()[1] ? DR.w.rpc(DR.w.starts()[1].pid) : [];
+    okw(ok, DR.w, r2dr.some((r) => r.method === 'thread/goal/set' && r.params.status === 'active') && DR.w.evs().some((e) => e.ev === 'begin' && /^GOAL-TURN/.test(e.text)), 'RED CONTROL d (the give-back on the Stop\'s road, in a copy): the goal set going on the idle thread STARTS A GOAL TURN — a billed turn right after the person\'s Stop');
+  }
+  if (formedD(DW, 'RED CONTROL d2')) {
+    await until(() => notices(DW.w).some((x) => x.jump && x.jump.lost === 'stop'), HUNG_MS);   // r14323 (2): the notices d2 reads, by FACT
+    const ndw = notices(DW.w);
+    okw(ok, DW.w, !!ndw[0] && !ndw[0].jump.stayed && ndw[0].text.includes('what it already did stays, and the message runs now on a new process of the same conversation.') && ndw.some((x) => x.jump.lost === 'stop'), 'RED CONTROL d2 (r14243: the settle not told the row left, in a copy): the WHOLE sentence at the Stop — «the message runs now on a new process» — then the line that it did not run', ndw);
+  }
   await D0.w.end(); await DR.w.end(); await DW.w.end();
   // r14323 (3): e's scene needs an ORDER — the held person's message begins its turn before the wrapper's own start of the message's row.
   // The product's default bound stands (no window of the leg's own); the order is formed by construction (the held message released as the
   // new process takes the conversation, the bound armed after it) and READ from its witness: the wrapper's own start said in its log means
   // the order did not form — the leg is red BY NAME as NOT FORMED, never a product red and never a skip
   const KEPT = (w) => w.events('jump_result').some((x) => x.did === 'kept');
-  const OWN_START = (w) => w.log().includes("the wrapper starts the message's row");
   for (const E of [E0, ER]) await until(() => KEPT(E.w) || OWN_START(E.w), HUNG_MS);
   const formed = (E, name) => { const f = KEPT(E.w) && !OWN_START(E.w); if (!f) okw(ok, E.w, false, `${name} — NOT FORMED: the held person's message did not begin its turn before the wrapper's own start of the message's row (the scene's order, not a verdict on the product)`, { kept: KEPT(E.w), ownStart: OWN_START(E.w) }); return f; };
   if (formed(E0, 'e (r14241 (3))')) {
@@ -313,5 +330,6 @@ section('F4.3 to F4.5 — the CURRENT settings at the resume; ONE run of the mes
 });
 
 await runSections(SECTIONS, [[0, 2, 4], [1, 3], [5], [6, 7]], ok);
+if (WAITED_OUT.length) console.log(`\nWAITED OUT — ${WAITED_OUT.length} wait(s) reached the ceiling of ${HUNG_MS} ms (r14323: each a hung scene's end, to be cured): ${[...new Set(WAITED_OUT)].map((a) => `${a} ×${WAITED_OUT.filter((x) => x === a).length}`).join(' · ')}`);
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);
