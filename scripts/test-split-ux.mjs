@@ -80,7 +80,7 @@ const { WebSocket } = require('ws');
 const C = require('../src/lib/chain-layout.js');
 
 let pass = 0, fail = 0, skipped = 0;
-const ok = (c, n, extra) => { if (typeof c !== 'boolean') throw new TypeError(`ok: its condition is a ${typeof c}, not a boolean — the arguments are swapped, or a value stands where a comparison belongs`); if (c) { pass++; console.log('  ✓ ' + n); } else { fail++; console.error('  ✗ ' + n + (extra ? '\n    ' + String(extra).slice(0, 900) : '')); } return !!c; };
+const ok = (c, n, extra) => { if (typeof c !== 'boolean') throw new TypeError(`ok: its condition is a ${typeof c}, not a boolean — the arguments are swapped, or a value stands where a comparison belongs`); if (c) { pass++; console.log('  ✓ ' + n); } else { fail++; console.error('  ✗ ' + n + (extra ? '\n    ' + (typeof extra === 'string' ? extra : JSON.stringify(extra)).slice(0, 900) : '')); } return !!c; };
 const skip = (n) => { skipped++; console.log('  ⊘ SKIP ' + n); };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const until = async (pred, ms, every = 50) => { const t0 = Date.now(); while (Date.now() - t0 < ms) { if (await pred()) return true; await sleep(every); } return !!(await pred()); };
@@ -963,12 +963,28 @@ else await (async () => {
     // group and is the active one, and no toast is on the page. The chord is then judged by its own facts: the group's order as it
     // was, the window manager's move never asked (counted at its door), and no toast in the command's words. Any other toast is
     // printed, never judged. A premise that did not form is its own line.
+    // 主开发 r14536 / r14537 (train 2.369.452's candidate C, its first hosted try: «NOT FORMED», its detail printed «[object Object]» — this
+    // leg handed ok() the object): the premise is FORMED BY THE LEG — the detach and the focus first, THEN the toasts cleared, then a
+    // bounded wait on the page's own three facts (C in no group, wm.activeWindowId C, no toast on the page), read alike twice; the bound
+    // only says NOT FORMED, and NOT FORMED names which part did not hold. The control's judgment below is unchanged
+    await ev(`const Cw = bySid(${S(sidC)}); wm._detachFromChain(Cw._tabChain, Cw.id); wm.focusWindow(Cw.id); return true;`);
     await clearToasts();
-    await ev(`const Cw = bySid(${S(sidC)}); wm._detachFromChain(Cw._tabChain, Cw.id); wm.focusWindow(Cw.id); return true;`); await sleep(200);
     const toastsNow = () => ev('return [...document.querySelectorAll(".global-toast")].map((t) => (t.querySelector(".global-toast-body")?.textContent || t.textContent || "").slice(0, 80));');
-    const pre10 = { ...(await ev(`const Cw = bySid(${S(sidC)}); return { noGroup: !Cw._tabChain, active: wm.activeWindowId === Cw.id };`)), toasts: await toastsNow() };
-    const formed10 = pre10.noGroup === true && pre10.active === true && pre10.toasts.length === 0;
-    ok(formed10, `L10 CONTROL's premise: the window is in no group, it is the active one, no toast is on the page${formed10 ? '' : ' — NOT FORMED'}`, pre10);
+    const look10 = async () => ({ ...(await ev(`const Cw = bySid(${S(sidC)}); return { noGroup: !Cw._tabChain, active: wm.activeWindowId === Cw.id };`)), toasts: await toastsNow() });
+    const holds10 = (p) => p.noGroup === true && p.active === true && p.toasts.length === 0;
+    let pre10 = await look10(), held10 = 0;
+    // what the page did meanwhile is the leg's to answer and to SAY: a toast that came after the clear is cleared again, a focus taken back is
+    // given again — each counted (re10) and printed with the facts, so the next NOT FORMED or a green read names what left the premise so
+    const re10 = { cleared: 0, refocused: 0 };
+    for (const t0 = Date.now(); held10 < 2 && Date.now() - t0 < 5000;) {
+      await sleep(100); pre10 = await look10(); held10 = holds10(pre10) ? held10 + 1 : 0;
+      if (pre10.toasts.length) { re10.cleared++; await clearToasts(); }
+      if (!pre10.active && pre10.noGroup) { re10.refocused++; await ev(`wm.focusWindow(bySid(${S(sidC)}).id); return true;`); }
+    }
+    if (re10.cleared || re10.refocused) console.log(`    · L10 premise formed by the leg: ${JSON.stringify(re10)} (a toast after the first clear / a focus taken back)`);
+    const formed10 = held10 >= 2;
+    const part10 = formed10 ? '' : [pre10.noGroup ? null : 'the window is IN A GROUP', pre10.active ? null : 'it is NOT the active one', pre10.toasts.length ? `a toast is on the page (${pre10.toasts.join(' | ')})` : null].filter(Boolean).join('; ') || 'the three held, but never twice in a row';
+    ok(formed10, `L10 CONTROL's premise: the window is in no group, it is the active one, no toast is on the page${formed10 ? '' : ` — NOT FORMED (within 5 s): ${part10}`}`, S({ ...pre10, re10 }));
     if (formed10) {
       const before10 = (await v2(P1)).order;
       await ev('wm.__l10Moves = 0; wm.__l10Move = wm.moveActiveTab; wm.moveActiveTab = function (...a) { wm.__l10Moves++; return wm.__l10Move.apply(this, a); }; return true;');
