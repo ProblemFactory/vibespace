@@ -1198,11 +1198,46 @@ class AcpSessionMessages {
     // B-54e3 THE KEPT HEAD (主开发 r14502): the WHOLE reader of a store that keeps heads gets its whole text from the hub (`wholeRead`, handed
     // by src/server/mounts-plugins-wiring.js — src/server/journal-head.js wholeText: the head off the loop after the writer's landing, then
     // the ring, joined at the seam), parsed in slices; the ring-only reader above reads no head. Neither module rides into the device bundle
-    else if (typeof wholeRead === 'function') this.rawAsync = () => (this._rawAsync = this._rawAsync || Promise.resolve().then(wholeRead).then((text) => parseAcpBufferRecordsAsync(text)).then((all) => (this._all = this._all || all)));
+    else if (typeof wholeRead === 'function') this.rawAsync = (o = {}) => (this._rawAsync = this._rawAsync || this._wholeAsync(wholeRead, o));
   }
+  /** B-54e3 THE KEPT HEAD, a whole read (round 354): the parts (the head's pages, the held cuts) parsed PAGE BY PAGE in slices, then the
+   *  ring; the answer assigned whole (S5: a synchronous raw() before it does not freeze it). A status ask (`statusOnly`) parses the ring alone,
+   *  as before the head (M5 (a)). A read that failed (EHEADMOVED, or the head unreadable) answers the ring and says «not loaded» by the
+   *  reader's own word — never a short text silently. The snapshot is kept: the rebuild's raw() folds what the stream wrote after it (M2). */
+  async _wholeAsync(wholeRead, { statusOnly = false } = {}) {
+    if (statusOnly) return (this._all = parseAcpBufferRecords(this._session?.buffer || ''));
+    const s = this._session;
+    if (s) s._wholeReads = (s._wholeReads || 0) + 1;   // M2: the cuts made from now on are kept for this read's fold
+    try {
+      const got = await wholeRead();
+      const all = [];
+      for (const part of got.parts) { const recs = await parseAcpBufferRecordsAsync(part); for (const r of recs) all.push(r); }
+      for (const r of await parseAcpBufferRecordsAsync(got.ring)) all.push(r);
+      this._snapRing = got.snapshot;
+      return (this._all = all);
+    } catch (e) {
+      this.notLoaded = 'transcript_reader_restarting'; this.notLoadedWhy = (e && e.code) || 'EHEAD';   // the page's line: «not loaded yet, or not all of it … fills in by itself»
+      this._snapRing = null; this._foldDone(s);
+      return (this._all = parseAcpBufferRecords(s?.buffer || ''));
+    }
+  }
+  /** M2 (round 354): THE REBUILD's TURN — what the stream wrote after the whole read's snapshot, folded in by the ring reader's own rule
+   *  (src/ring-read.js tailSince; the cuts made since, when the ring was trimmed between); no answer = «not loaded» by the reader's word */
+  _foldTail() {
+    const s = this._session, snap = this._snapRing;
+    this._snapRing = null;
+    const now = String(s?.buffer || '');
+    let tail = RING.tailSince(snap, now);
+    if (tail === null && s && Array.isArray(s._cutsWhileRead)) tail = RING.tailSince(snap, s._cutsWhileRead.join('') + now);
+    this._foldDone(s);
+    if (tail === null) { this.notLoaded = 'transcript_reader_restarting'; this.notLoadedWhy = 'ring-moved'; return; }
+    const t = RING.wholeLines(tail);
+    if (t) for (const r of parseAcpBufferRecords(t)) this._all.push(r);
+  }
+  _foldDone(s) { if (s && s._wholeReads > 0) { s._wholeReads--; if (!s._wholeReads) s._cutsWhileRead = null; } }
   _ensureParsed() { if (!this._all) this._all = parseAcpBufferRecords(this._session?.buffer || ''); }
   get total() { this._ensureParsed(); return this._all.length; }
-  raw() { this._ensureParsed(); return this._all; }
+  raw() { this._ensureParsed(); if (this._snapRing != null) this._foldTail(); return this._all; }
   tail(n = 50) { this._ensureParsed(); return this._all.slice(-n); }
   slice(offset, limit) { this._ensureParsed(); return this._all.slice(offset, offset + limit); }
   get isStreaming() { return !!this.wrapperMeta()?.streaming; }

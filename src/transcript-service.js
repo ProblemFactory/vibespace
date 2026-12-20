@@ -899,7 +899,7 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
     }
     await taskWarmOf(r); // B-299b A2: the task-tool scan (claude) is read off the loop before taskState answers
     const sm = await sideFileOf(readerFor(r, session));
-    if (typeof sm.rawAsync === 'function') await sm.rawAsync({ bulk: bulkOf(r) }); // lane resume-all-paced (L2): a store that reads its records off the loop does so first (codex) — r1035: in the bulk line while the conversation is a bulk resume's
+    if (typeof sm.rawAsync === 'function') await sm.rawAsync({ bulk: bulkOf(r), statusOnly: true }); // B-54e3 (round 354 M5 (a)): a status reads no kept head · lane resume-all-paced (L2): a store that reads its records off the loop does so first (codex) — r1035: in the bulk line while the conversation is a bulk resume's
     if (typeof sm.prepare === 'function') await sm.prepare(); // S9: a serve-backed reader (opencode stopped conversation) loads here — LOUD on failure, a user opened it
     const chatStatus = sm.chatStatus();
     if (session?._permissionMode && chatStatus && !chatStatus.permissionMode) {

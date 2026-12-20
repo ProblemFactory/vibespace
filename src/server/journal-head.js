@@ -54,55 +54,85 @@ function recordLinesOf(text) {
 
 /** Does a store keep heads, and what do its two words say for THIS session (its keep may have failed in this hub life). PURE */
 const keepsHead = (store) => !!store && store.keepsHead === true;
-const ringReadable = (store, s) => !!store && store.ringReader === true && !(keepsHead(store) && s && s._headFailed);
-const onlyHere = (store, s) => !!store && (store.cardsOnlyHere === true || (keepsHead(store) && !!(s && s._headFailed)));
+const heldWhole = (s) => !!(s && (s._headFailed || s._headPassed));   // a failed keep (M4) or a head past its read bound (S1, round 354)
+const ringReadable = (store, s) => !!store && store.ringReader === true && !(keepsHead(store) && heldWhole(s));
+const onlyHere = (store, s) => !!store && (store.cardsOnlyHere === true || (keepsHead(store) && heldWhole(s)));
 
+/** A FAILED KEEP (round 354 M4): the session's keep has failed for this hub life — its unwritten cuts and every later one stay IN MEMORY
+ *  (session._headHeld, bounded by QUEUE_MAX: past it the oldest goes, said once by the session's id), the whole read joins them after the
+ *  head; the session reads no ring alone and is held «cards-only-here». Said once by its id, never its words. */
 function failed(session, sid, err, log) {
   if (session._headFailed) return;
   session._headFailed = (err && err.code) || 'EWRITE';
-  if (session._headKeep) session._headKeep.drop();
-  try { log(`[journal-head] ${sid}: its kept head could not be written (${session._headFailed}) — held whole («cards-only-here») for this hub life`); } catch { }
+  const K = session._headKeep;
+  session._headHeld = K ? K.unwritten() : [];
+  try { log(`[journal-head] ${sid}: its kept head could not be written (${session._headFailed}) — held whole («cards-only-here») for this hub life, its later cuts kept in memory`); } catch { }
+}
+/** a cut kept in memory after a failed keep (M4), the oldest let go past QUEUE_MAX — said once */
+function holdCut(session, sid, text, log) {
+  const H = session._headHeld || (session._headHeld = []);
+  H.push(text);
+  let n = H.reduce((m, t) => m + t.length, 0);
+  while (n > QUEUE_MAX && H.length > 1) { n -= H.shift().length; if (!session._headHeldCut) { session._headHeldCut = true; try { log(`[journal-head] ${sid}: the cuts kept in memory passed their bound — the oldest goes`); } catch { } } }
 }
 
-/** The session's one queue on the store writer (made at its first cut). */
+/** The session's one queue on the store writer (made at its first cut). The file 0600; NO folder mode asked (round 354 S4: a store's
+ *  dirMode sets a folder that stood to that mode at every write and refuses a file system's root — the buffers' folder is shared and keeps
+ *  its own mode; a missing folder is made by the writer's makeDir alone, 0700). */
 function keepOf(session, sid, { buffersDir, writer = null, log = (l) => console.warn(l) } = {}) {
   if (session._headKeep) return session._headKeep;
   const file = headFileOf(buffersDir, sid);
   if (!file) return null;
   const W = () => writer || require('../store-writer.js').storeWriter();
   const q = [];
-  let queued = 0, inFlight = 0;
-  const produce = () => { if (!q.length) return null; inFlight = q.length; return { append: q.join('') }; };
+  let queued = 0, inFlight = 0, written = 0;
+  const produce = () => { if (!q.length || K.ended) return null; inFlight = q.length; return { append: q.join('') }; };
   const onWritten = (ok, err) => {
-    if (ok) { const done = q.splice(0, inFlight); for (const t of done) queued -= t.length; inFlight = 0; return; }
-    inFlight = 0;
+    const n = inFlight; inFlight = 0;
+    if (K.ended) { removeBoth(file); return; }   // M3: a job in flight at the end landed — both names go again (the writer does not unlink an append's)
+    if (ok) {
+      const done = q.splice(0, n); for (const t of done) { queued -= t.length; written += t.length; }
+      // S1 (round 354): THE HEAD PAST ITS READ BOUND (its first rotation lands past READ_MAX written): held as a failed keep is — a loaded
+      // view keeps every card, as at the release
+      if (written > READ_MAX && !session._headPassed) { session._headPassed = true; try { log(`[journal-head] ${sid}: its kept head passed its read bound (${READ_MAX} bytes) — held whole («cards-only-here») for this hub life`); } catch { } }   // this life's own bytes already past it (a whole read judges the file's size too)
+      return;
+    }
     failed(session, sid, err, log);
   };
-  const opts = { name: 'journal-head.write', produce, onWritten, mode: 0o600, dirMode: 0o700, makeDir: true, rotateAt: HEAD_ROTATE, allowEmpty: false };
+  const opts = { name: 'journal-head.write', produce, onWritten, mode: 0o600, makeDir: true, rotateAt: HEAD_ROTATE, allowEmpty: false };
   const K = session._headKeep = {
-    file,
+    file, ended: false,
     push(text) {
-      if (!text || session._headFailed) return;
-      if (queued + text.length > QUEUE_MAX) { failed(session, sid, Object.assign(new Error('the unwritten cuts passed their bound'), { code: 'EQUEUE' }), log); return; }
+      if (!text || K.ended || KEEPS.get(file) !== K) return;   // M3: a keep the end door forgot asks nothing again
+      if (session._headFailed) { holdCut(session, sid, text, log); return; }
+      if (queued + text.length > QUEUE_MAX) { failed(session, sid, Object.assign(new Error('the unwritten cuts passed their bound'), { code: 'EQUEUE' }), log); holdCut(session, sid, text, log); return; }
       q.push(text); queued += text.length;
       try { W().dirty(file, opts); } catch (e) { failed(session, sid, e, log); }
     },
-    drop() { q.length = 0; queued = 0; inFlight = 0; },
-    forget() { K.drop(); try { W().forget(file); } catch { } KEEPS.delete(file); if (session._headKeep === K) session._headKeep = null; },
+    unwritten() { const out = q.slice(); q.length = 0; queued = 0; return out; },
+    forget() {
+      K.ended = true; session._headEnded = true;
+      q.length = 0; queued = 0;
+      try { W().forget(file); } catch { }
+      KEEPS.delete(file); if (session._headKeep === K) session._headKeep = null;
+    },
     landed: () => { try { return W().durable(file); } catch { return Promise.resolve(false); } },
   };
   KEEPS.set(file, K);
   return K;
 }
 const KEEPS = new Map();   // file → its session's queue (this process's heads)
-/** THE END OF A HEAD (src/server/wrapper-files.js removeWrapperFiles / the age sweep): its queue dropped and the store writer forgets its
- *  file before the file goes — no append still pending writes it back. A head this process never kept: nothing asked of the writer */
+/** both names of a head removed, off the loop (an append or a rotation that landed after the end door) */
+function removeBoth(file) { for (const f of [file, `${file}.1`]) fs.rm(f, { force: true }, () => { }); }
+/** THE END OF A HEAD (src/server/wrapper-files.js removeWrapperFiles / the age sweep): the keep ended (no later push asks the writer again),
+ *  its queue dropped and the store writer forgets its file before the file goes; a job in flight lands and both names go again. A head this
+ *  process never kept: nothing asked of the writer */
 function forgetFile(file) { const K = KEEPS.get(file); if (K) K.forget(); }
 
-/** The last bytes of the head — the live file, or its rotated copy when the live one is empty — from its first whole line. Off the loop.
- *  → '' when none. */
 /** a handle closed once, the number forgotten in the statement that closes it; a failed close said (test-fd-close-census) */
 async function closeOnce(fh, f) { if (!fh) return; await fh.close().catch((e) => { try { console.warn(`[journal-head] ${path.basename(f)}: its close failed (${(e && e.code) || e})`); } catch { } }); }
+/** The last bytes of the head — the live file, or its rotated copy when the live one is empty — from its first whole line, and whether its
+ *  last byte ends a line (round 354 S2: a hub killed during an append leaves a torn last line). Off the loop. → { text, torn } */
 async function headEnd(file, max = END_MAX) {
   for (const f of [file, `${file}.1`]) {
     let fh = null;
@@ -113,35 +143,41 @@ async function headEnd(file, max = END_MAX) {
       const n = Math.min(size, max), buf = Buffer.alloc(n);
       const got = await readExact(fh, buf, 0, n, size - n);
       const text = buf.toString('utf8', 0, got);
-      return n < size ? text.slice(text.indexOf('\n') + 1) : text;
+      const whole = n < size ? text.slice(text.indexOf('\n') + 1) : text;
+      return f === file ? { text: whole, torn: got > 0 && buf[got - 1] !== 10 } : { text: whole, torn: false };
     } catch { /* no such file, or unreadable: the next (a head not read is joined as none — every record appended) */ } finally { const h = fh; fh = null; await closeOnce(h, f); }
   }
-  return '';
+  return { text: '', torn: false };
 }
 
 /** A trim of the hub's ring of a session whose store keeps heads: its cut part's record lines kept. The first of a hub life joins at the
- *  seam; every later one appends plainly; all in the session's own order. Never throws. */
+ *  seam (and starts on a fresh line after a torn one); every later one appends plainly; all in the session's own order. The cut COUNT moves
+ *  here, synchronously, before the ring is cut (round 354 M1: a whole read reading the head meanwhile reads it again). Never throws. */
 function keepCut(session, sid, cutText, opts = {}) {
   try {
-    if (!session || session._headFailed) return;
+    if (!session || session._headEnded) return;   // M3: an ended session keeps nothing
+    session._headCuts = (session._headCuts || 0) + 1;
+    if (session._wholeReads > 0) (session._cutsWhileRead || (session._cutsWhileRead = [])).push(String(cutText || ''));   // M2: a whole read between its snapshot and its rebuild
     const text = recordLinesOf(cutText);
     if (!text) return;   // a cut of no record (acks alone): the seam is still ahead
+    if (session._headFailed) { holdCut(session, sid, text, opts.log || ((l) => console.warn(l))); return; }   // M4
     const K = keepOf(session, sid, opts);
     if (!K) return;
     const first = session._headJoined !== true;
     session._headJoined = true;
-    const step = first ? () => headEnd(K.file).then((end) => K.push(text.slice(RING.seamOverlap(end, text))), () => K.push(text)) : () => K.push(text);
+    const step = first ? () => headEnd(K.file).then((end) => K.push((end.torn ? '\n' : '') + text.slice(RING.seamOverlap(end.text, text))), () => K.push(text)) : () => K.push(text);
     session._headChain = (session._headChain || Promise.resolve()).then(step, step);
   } catch { }
 }
 
-/** The head of a session, its newest READ_MAX, read in pages off the loop after the writer's landing for its file. → text of whole lines */
+/** The head of a session, its newest READ_MAX, read in PAGES off the loop after the writer's landing for its file — each page whole lines,
+ *  handed back as a list (round 354 M5 (c): never one string of the whole head). → [page text…], oldest first */
 async function readHead(session, sid, { buffersDir } = {}) {
   const file = headFileOf(buffersDir, sid);
-  if (!file) return '';
+  if (!file) return [];
   try { if (session && session._headChain) await session._headChain; } catch { }
   try { if (session && session._headKeep) await session._headKeep.landed(); } catch { }
-  const parts = [];
+  const files = [];
   let left = READ_MAX;
   for (const f of [file, `${file}.1`]) {   // the newest first: the live file, then the rotated copy's end
     if (!(left > 0)) break;
@@ -150,38 +186,57 @@ async function readHead(session, sid, { buffersDir } = {}) {
       fh = await fs.promises.open(f, 'r');
       const { size } = await fh.stat();
       if (!(size > 0)) continue;
-      const n = Math.min(size, left), dec = new StringDecoder('utf8'), chunks = [], buf = Buffer.alloc(Math.min(PAGE, n));
+      if (size > left && session && !session._headPassed) session._headPassed = true;   // S1 (round 354): the head passed its read bound — held as a failed keep is
+      const n = Math.min(size, left), dec = new StringDecoder('utf8'), pages = [], buf = Buffer.alloc(Math.min(PAGE, n));
+      let carry = '', first = n < size;
       for (let at = size - n; at < size;) {
         const got = await readExact(fh, buf, 0, Math.min(buf.length, size - at), at);
         if (!got) break;
-        chunks.push(dec.write(buf.subarray(0, got))); at += got;
+        let text = carry + dec.write(buf.subarray(0, got)); at += got;
+        if (first) { text = text.slice(text.indexOf('\n') + 1); first = false; }
+        const cut = text.lastIndexOf('\n') + 1;
+        if (cut > 0) pages.push(text.slice(0, cut));
+        carry = text.slice(cut);
         await RING.turn();
       }
-      chunks.push(dec.end());
-      let text = chunks.join('');
-      if (n < size) text = text.slice(text.indexOf('\n') + 1);
-      parts.unshift(text); left -= n;
+      const rest = carry + dec.end();
+      if (rest) pages.push(rest.endsWith('\n') ? rest : rest + '\n');
+      files.unshift(pages); left -= n;
     } catch { /* none, or unreadable: the rest of the head as read */ } finally { const h = fh; fh = null; await closeOnce(h, f); }
   }
-  return parts.join('');
+  return files.flat();
 }
 
 /** THE READER's WORDS from the hub's wiring (src/server/mounts-plugins-wiring.js createSessionMessages): a WHOLE reader of a store that
- *  keeps heads gets `wholeRead` (this file's wholeText for its session); a ring-only one, or any other store's, nothing. PURE */
+ *  keeps heads gets `wholeRead` (this file's wholeText for its session) — never a ring-only one, never another store's, and never one of a
+ *  session whose history is LOADED (round 354 M5 (a): its re-attach and its status answer from its own manager; they read no head). PURE */
 function readerWords(store, session, sid, { buffersDir = null, ringOnly = false } = {}) {
-  if (!keepsHead(store) || ringOnly === true || !session || !sid) return {};
+  if (!keepsHead(store) || ringOnly === true || !session || !sid || session._historyLoaded === true) return {};
   return { wholeRead: () => wholeText(session, sid, { buffersDir }) };
 }
 
-/** THE WHOLE TEXT a whole reader parses: the head, then the ring — joined at the seam while the ring has not been trimmed since it was
- *  seeded at this hub life's start, plainly after. */
-async function wholeText(session, sid, { buffersDir } = {}) {
-  const head = await readHead(session, sid, { buffersDir });
-  const ring = String((session && session.buffer) || '');
-  if (!head) return ring;
-  if (session && session._headJoined === true) return head + ring;
-  const recs = recordLinesOf(ring);
-  return head + recs.slice(RING.seamOverlap(head, recs));
+/** THE WHOLE TEXT a whole reader parses (round 354 M1, M4, M5): the head's pages, the cuts held in memory after a failed keep, then the
+ *  ring — read in THE ONE RING LINE (src/ring-read.js inLine: one read at a time for the hub). The cut count is taken, the head read (its
+ *  chain, the writer's landing, its pages); IN THE SAME TURN as the count is read again the ring and the held cuts are taken, if no cut moved
+ *  meanwhile — else the head is read again, at most RING.TAIL_ROUNDS times; past them the read FAILS by name (never a short text). Joined at
+ *  the seam (asked of the head's END alone) while the ring was not trimmed since its seed, plainly after.
+ *  → { parts: [text…] (each whole lines, the head's pages then the held cuts), ring (the text of the ring to parse), snapshot (the ring as
+ *  taken — the reader folds what the stream writes after it, M2) } */
+function wholeText(session, sid, { buffersDir } = {}) {
+  return RING.inLine(async () => {
+    for (let round = 0; round < RING.TAIL_ROUNDS; round++) {
+      const cuts0 = (session && session._headCuts) || 0;
+      const pages = await readHead(session, sid, { buffersDir });
+      if (((session && session._headCuts) || 0) !== cuts0) continue;   // a cut moved while the head was read: read it again
+      // THE CHECK's TURN — no await since the count was read again
+      const snapshot = String((session && session.buffer) || ''), held = session && session._headHeld ? session._headHeld.slice() : [];
+      const parts = pages.concat(held);
+      if (!parts.length || (session && session._headJoined === true)) return { parts, ring: snapshot, snapshot };
+      const recs = recordLinesOf(snapshot);
+      return { parts, ring: recs.slice(RING.seamOverlap(parts[parts.length - 1], recs)), snapshot };
+    }
+    throw Object.assign(new Error(`the kept head moved under each of ${RING.TAIL_ROUNDS} reads`), { code: 'EHEADMOVED' });
+  });
 }
 
 module.exports = { headFileOf, recordLinesOf, keepsHead, ringReadable, onlyHere, keepCut, keepOf, forgetFile, headEnd, readHead, wholeText, readerWords, HEAD_ROTATE, READ_MAX, END_MAX, QUEUE_MAX };
