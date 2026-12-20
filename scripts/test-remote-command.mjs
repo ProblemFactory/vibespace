@@ -1025,7 +1025,8 @@ try {
   }
   console.log('⑰ B-3972, unit 1 of the next order (主开发 r14384): the chat\'s worktree probe on another machine — the folder the builder\'s encoded argument, run under each login shell');
   {
-    // the probe's script LIFTED from src/server/stdout/claude-stream-json.js (its six parts, its decode line the builder's own), built with the
+    // the probe's script LIFTED from src/server/stdout/claude-stream-json.js (its six parts, its decode line the builder's own: the REAL function
+    // on a real sh, and its refusal of the builder, run in the heavy test-stdout-registry), built with the
     // chat's folder as the one argument and run by each login shell this machine holds in a scratch home that is no repository: a LINKED
     // WORKTREE named with a quote answers YES; a plain checkout's subfolder answers NO; a folder named with a quote, a dollar-paren and a
     // backquote that is no repository answers NO with no marker; a folder that is not there answers NO. The built command reads as ONE under
@@ -1034,7 +1035,7 @@ try {
     const CSJ = readRel('src/server/stdout/claude-stream-json.js');
     const m17 = /const script = `(\$\{RCP\.decodeArg\('d', 1\)\}; command -v git[^`]*)`\s*\+\s*`([^`]*)`\s*\+\s*`([^`]*)`\s*\+\s*`([^`]*)`\s*\+\s*`([^`]*)`\s*\+\s*`([^`]*)`;/.exec(CSJ);
     const WTP = m17 ? m17.slice(1).join('').replace("${RCP.decodeArg('d', 1)}", RC.decodeArg('d', 1)) : null;
-    const releaseOf = (name) => WTP.replace(`${RC.decodeArg('d', 1)}; `, '').replace('cd -- "$d"', `cd '${name.replace(/'/g, "'\\''")}'`);
+    const releaseOf = (name) => WTP.replace(`${RC.decodeArg('d', 1)}; `, '').replace('case $d in -*) d=./$d ;; esac; cd "$d"', `cd '${name.replace(/'/g, "'\\''")}'`);
     if (!SHELLS.length) notFormed('⑰ the worktree probe', 'no shell found on this machine');
     else if (!WTP || !has('git')) (WTP ? notFormed('⑰ the worktree probe', 'git is not on this machine') : ok(false, '⑰ the worktree probe is found in src/server/stdout/claude-stream-json.js in the builder\'s form'));
     else {

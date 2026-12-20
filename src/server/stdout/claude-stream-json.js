@@ -33,6 +33,7 @@ const { trimRing } = require('../../chat-ring.js');   // B-5a4d: THE ONE TRIM of
 const WD = require('../../watch-door.js');   // 主开发 2026-11-19: every file watch through the one door (a refused watch is a poll, never a throw)
 const os = require('os');
 const path = require('path');
+const RCP = require('../../remote-command.js');   // B-3972 (主开发 r14384 / r14399): the remote worktree probe's command, the one builder's
 const { execFile } = require('child_process');
 const { MessageManager, peerOriginOf } = require('../../message-manager');
 const { cwdToProjectDir, findSessionJsonlPath } = require('../../session-store');
@@ -318,11 +319,10 @@ function create({ activeSessions, engine, CLAUDE_STREAM_TYPES, _seenStreamTypes,
       // 主开发 r14384 (B-3972, unit 1 of the next order): THE FOLDER IS THE ONE BUILDER's ENCODED ARGUMENT, never text — the chat's launched
       // folder (a cloned repository's name: another party's) was single-quoted inline, and a START walks this probe (every remote chat's
       // init): under fish's rule a name with a backslash before a quote ended the span and its tail ran; under csh a line break failed it,
-      // and csh read «2>» as a word. Now the script runs under sh on every login; cd ends its options; a refusal of the builder (a NUL, a
+      // and csh read «2>» as a word. Now the script runs under sh on every login; a folder whose name starts with «-» is read as «./-…» (the save script's own guard: a far sh that does not know «--» never answers a wrong NO); a refusal of the builder (a NUL, a
       // length) answers UNKNOWN (null), as a probe that cannot answer, never a throw into the chat's init
-      const RCP = require('../../remote-command.js');
       const script = `${RCP.decodeArg('d', 1)}; command -v git >/dev/null 2>&1 || { echo __VS_WT_UNKNOWN__; exit 0; }; `
-        + `cd -- "$d" 2>/dev/null || { echo __VS_WT_NO__; exit 0; }; `
+        + `case $d in -*) d=./$d ;; esac; cd "$d" 2>/dev/null || { echo __VS_WT_NO__; exit 0; }; `
         + `git rev-parse --git-dir >/dev/null 2>&1 || { echo __VS_WT_NO__; exit 0; }; `
         + `a=$(git rev-parse --path-format=absolute --git-dir 2>/dev/null); `
         + `b=$(git rev-parse --path-format=absolute --git-common-dir 2>/dev/null); `

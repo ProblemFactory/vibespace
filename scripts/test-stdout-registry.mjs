@@ -1787,7 +1787,7 @@ console.log('— agent→user channel (SendUserMessage / SendUserFile)');
 
         // ONE more consumer, whose transport really executes what it is handed.
         const ranScripts = [];
-        const soSh = require(path.join(REPO, 'src/server/session-stdout.js')).create({
+        const SH_OPTS = {
           rootDir: tmp, BUFFERS_DIR, META_DIR, DTACH_CMD: 'dtach', USAGE_SCANNER_PATH: path.join(tmp, 'nonexistent'),
           CLAUDE_STREAM_TYPES: new Set(['system', 'assistant', 'user', 'result']), _seenStreamTypes: new Set(), activeSessions, engine,
           checkClaudeGoalStatus() { }, broadcastToSession: (s2, id, m) => calls.broadcasts.push({ id, ...m }), broadcastActiveSessions: () => { calls.active++; },
@@ -1796,7 +1796,8 @@ console.log('— agent→user channel (SendUserMessage / SendUserFile)');
           getHosts: () => ({ get: (hid) => ({ id: hid, name: 'probe-host' }), async _hostShell(h, script) { ranScripts.push(script); return runShell(script); } }),
           getUsageHistory: () => ({ _cost: () => 0, ingestRemoteEvents() { } }), getTelemetry: () => null, getNoConvoRef: () => ({ map: new Map() }),
           getDeliver: () => ({ stashFor() { } }), getPages: () => pages,
-        });
+        };
+        const soSh = require(path.join(REPO, 'src/server/session-stdout.js')).create(SH_OPTS);
         const verdictFor = async (cwd, id) => {
           const sx = mkSession('claude', id); sx.cwd = cwd; sx.host = 'h1'; sx._worktree = true;
           const px = fakePty(); soSh.setupSessionPty(sx, id, px);
@@ -1810,7 +1811,8 @@ console.log('— agent→user channel (SendUserMessage / SendUserFile)');
           plainSub === false, JSON.stringify({ plainSub, script: ranScripts[0] }));
         ok('…and a subdirectory of a REAL linked worktree still answers YES (the fix narrows nothing it was right about)',
           linkedSub === true, JSON.stringify({ linkedSub }));
-        // NEGATIVE CONTROL: the pre-fix comparison, on the same directory.
+        // NEGATIVE CONTROL: the pre-fix comparison, on the same directory. (A HISTORICAL COPY of the pre-fix text, the folder single-quoted
+        // inline as it was then: since B-3972 unit 1, 主开发 r14384, the probe's folder is the one builder's encoded argument)
         const preFix = (dir) => {
           const q = dir.replace(/'/g, `'\\''`);
           return 'command -v git >/dev/null 2>&1 || { echo __VS_WT_UNKNOWN__; exit 0; }; '
@@ -1830,6 +1832,25 @@ console.log('— agent→user channel (SendUserMessage / SendUserFile)');
         const emptyProbe = ranScripts[0].replace(/git rev-parse --path-format=absolute --git-dir 2>\/dev\/null/, 'true');
         ok('…and an empty answer from a git that refused the flag reads as UNKNOWN (a probe that cannot answer retires nothing)',
           verdictOf(runShell(emptyProbe).includes('__VS_WT_UNKNOWN__')), JSON.stringify({ out: runShell(emptyProbe).trim() }));
+        // 主开发 r14399 (2), B-3972 unit 1: A REFUSAL OF THE BUILDER IN THE REAL FUNCTION — the chat's launched folder holding a NUL, and one
+        // past the builder's bound (65536 once encoded): the real probe answers null (nothing sent), the worktree fact stays, and the chat's
+        // init line is not dropped; RED (the call without its Promise wrapper, a copy): the builder's throw escapes into the chat's init — the
+        // line dropped as a handler error, its other effects lost
+        const refusedFor = async (S, cwd, id) => {
+          const sx = mkSession('claude', id); sx.cwd = cwd; sx.host = 'h1'; sx._worktree = true;
+          const px = fakePty(); S.setupSessionPty(sx, id, px); const n0 = ranScripts.length; let threw = false;
+          try { px.data(J({ type: 'system', subtype: 'init', session_id: 'sid-' + id, cwd, model: 'claude-fable-5' })); } catch { threw = true; }
+          await settle();
+          return { wt: sx._worktree, dropped: ((sx._droppedLines || {})['cli-line-handler-error']) || 0, sent: ranScripts.length - n0, threw };
+        };
+        const W14399 = mutantCopies('stdout-wt-refusal', REPO), srcOf = (rel) => fs.readFileSync(path.join(REPO, rel), 'utf8');
+        const q1 = W14399.write('src/server/stdout/claude-stream-json.js', anchored(srcOf('src/server/stdout/claude-stream-json.js'), 'Promise.resolve().then(() => hosts._hostShell(h, RCP.remoteCommand(script, [dir]), { timeoutMs: 8000 })),', 'hosts._hostShell(h, RCP.remoteCommand(script, [dir]), { timeoutMs: 8000 }),', 'the Promise wrapper cut'), 'wt-nowrap');
+        const q2 = W14399.write('src/server/stdout/index.js', anchored(srcOf('src/server/stdout/index.js'), "require('./claude-stream-json.js')", `require(${JSON.stringify(q1)})`, 'wt-nowrap-index'), 'wt-nowrap-index');
+        const soRed = W14399.load('src/server/session-stdout.js', anchored(srcOf('src/server/session-stdout.js'), "require('./stdout/index.js')", `require(${JSON.stringify(q2)})`, 'wt-nowrap-consumer'), 'wt-nowrap-consumer').create(SH_OPTS);
+        const NULDIR = path.join(repo, 'a\u0000b'), LONGDIR = '/' + 'x'.repeat(70000);
+        const rN = await refusedFor(soSh, NULDIR, 'w-wt-nul'), rL = await refusedFor(soSh, LONGDIR, 'w-wt-long'), redN = await refusedFor(soRed, NULDIR, 'w-wt-nul-red');
+        ok('THE BUILDER\'s REFUSAL IN THE REAL PROBE (r14399): a folder holding a NUL, and one past the bound — null, nothing sent, the worktree fact kept, the init line NOT dropped; RED (the call without its Promise wrapper, a copy): the init line dropped as a handler error',
+          [rN, rL].every((x) => x.wt === true && x.sent === 0 && x.dropped === 0 && !x.threw) && verdictOf(redN.dropped >= 1 || redN.threw), JSON.stringify({ rN, rL, redN }));
         try { fs.rmSync(lw, { recursive: true, force: true }); fs.rmSync(repo, { recursive: true, force: true }); } catch { }
       }
     }
