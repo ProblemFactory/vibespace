@@ -20,6 +20,13 @@
 //                        // then, as the uncut move does), whether the spend guard noted it, when the move began. land and back keep it; the
 //                        // engine marks `noted` after its note and CLEARS it once its line is kept and its tell sent — a field
 //                        // still standing at the hub's start is a move a stop cut (src/server/usage-pool-engine.js resumeCutMoves)
+//     owed               // B-4373 THE POOL's MOVE LINE SURVIVES A HUB STOP (主开发 r14373): the line a move owes the conversation's next
+//                        // start — { line, pid, move, fromSid }: WHICH of the pool's two sentences (a code word, never words), the pool
+//                        // (its id), the move it belongs to (the row's own `at`) and the session the move ended; the names are read at
+//                        // the line's saying from the row's own from / to (ids, law (5)). Written by oweLine after a landing or a move
+//                        // held back; cleared by lineFed once said. A later move's beginMove builds a new row: an unsaid line of an
+//                        // earlier move goes with it (the newest move's line only)
+//     fed                // …and the instant of the move whose line was said (lineFed): a later owing of THAT move says nothing again
 //   } } }
 // Its laws (memo unit 7, r10991):
 //   (1) ONE writer: this module, through the hub's store writer (off the loop, a temp and a rename, owe 'conversation-holders.write');
@@ -47,6 +54,11 @@ const CONV_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 /** B-4373 the move a stop cut: the pool's field as the row keeps it → { restartOn, sid, pid, until, noted, at } | null (a malformed one reads as none) */
 const poolOf = (p) => (p && typeof p === 'object' && ACCT_RE.test(String(p.restartOn || '')) ? {
   restartOn: String(p.restartOn), sid: p.sid ? clip(p.sid, 80) : null, pid: p.pid ? clip(p.pid, 80) : null, until: Number(p.until) || null, noted: p.noted === true, at: Number(p.at) || null,
+} : null);
+/** r14373: the line a move owes, as the row keeps it → { line, pid, move, fromSid } | null (a malformed one reads as none) */
+const OWED_LINES = new Set(['moved', 'cut-back']);   // the pool's two sentences, by code word (usage-pool-engine.js says which)
+const owedOf = (o) => (o && typeof o === 'object' && OWED_LINES.has(String(o.line || '')) && Number.isFinite(Number(o.move)) && Number(o.move) > 0 ? {
+  line: String(o.line), pid: o.pid ? clip(o.pid, 80) : null, move: Number(o.move), fromSid: o.fromSid ? clip(o.fromSid, 80) : null,
 } : null);
 const setOf = (list, own) => {
   if (!Array.isArray(list)) return null;
@@ -90,6 +102,7 @@ function create({ dataDir, writer, log = console, durable = null } = {}) {   // 
     set: setOf(e.set, k.slice(k.indexOf(':') + 1)),   // r11244 A: what the last landing carried (null: none recorded)
     checked: e.state === 'moving' ? setOf(e.checked, k.slice(k.indexOf(':') + 1)) : null,   // r11328 1: the move in flight's members
     pool: poolOf(e.pool),   // B-4373 the move a stop cut: the pool's own move's field, or null
+    owed: owedOf(e.owed), fed: Number(e.fed) || null,   // r14373: the line a move owes its next start, and the move whose line was said
   } : null);
   function put(k, row) { const rows = { ...doc().rows, [k]: row }; write({ v: 1, rows }); }
   /** r11128 R2 — MEMORY IS WHAT THE DISK HOLDS: a change whose bytes did not land is taken back (the row as it stood, or none), the writer owing
@@ -185,6 +198,25 @@ function create({ dataDir, writer, log = console, durable = null } = {}) {   // 
       if (!e || !e.pool) return false;
       const rest = { ...e }; delete rest.pool;
       put(k, rest);
+      const ok = await onDisk(); if (!ok) restore(k, e); return ok;
+    },
+    /** r14373 THE POOL's MOVE LINE SURVIVES A HUB STOP: a landed (or held-back) row owes its next start ONE line — which sentence, the
+     *  pool, the session the move ended — of THIS move (the row's own `at`) → true | false (a 'moving' row, no row, a line of no known
+     *  kind, or a write that did not land — taken back) */
+    async oweLine(harness, conv, { line, pid = null, fromSid = null } = {}) {
+      const k = keyOf(harness, conv); const e = k && doc().rows[k];
+      if (!e || e.state === 'moving' || !OWED_LINES.has(String(line || '')) || !(Number(e.at) > 0)) return false;
+      put(k, { ...e, owed: { line: String(line), pid: pid ? clip(pid, 80) : null, move: Number(e.at), fromSid: fromSid ? clip(fromSid, 80) : null } });
+      const ok = await onDisk(); if (!ok) restore(k, e); return ok;
+    },
+    /** …and its saying: the row OF THAT MOVE (its own `at`) marked said (`fed`) and its owed line cleared, in one write → true | false.
+     *  r14379: a NEW move that began between the saying and this mark built a new row: that row is not marked (false) — its own line
+     *  stays owed, and the line said belonged to a move no row stands for any more */
+    async lineFed(harness, conv, move) {
+      const k = keyOf(harness, conv); const e = k && doc().rows[k];
+      if (!e || !(Number(move) > 0) || Number(e.at) !== Number(move)) return false;
+      const rest = { ...e }; if (e.owed && Number(e.owed.move) === Number(move)) delete rest.owed;
+      put(k, { ...rest, fed: Number(move) });
       const ok = await onDisk(); if (!ok) restore(k, e); return ok;
     },
     /** a 'moving' row FINISH could not settle stays moving: its sentence is said (resumes refused by name meanwhile) */

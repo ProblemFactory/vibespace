@@ -11480,7 +11480,8 @@ async function boundMoveByPool(b, session, conv, to, w, now = Date.now(), basis 
   // is never counted LESS than it happened (the other order would lose a note). r14152 (1): THE MARK NEVER FOLLOWS A NOTE THAT FAILED —
   // a note that threw leaves the row unmarked AND its field standing (not cleared below), so the next start notes it
   if (notedOk) { try { const CH = holdersStore(); if (CH) await CH.markPoolNoted(backend, conv); } catch { } }
-  boundLanded({ poolId: b.pid, key, conv, backend, from: b.from, to, until: w && w.until ? w.until : null, sid }, r, Date.now());
+  const owing = boundLanded({ poolId: b.pid, key, conv, backend, from: b.from, to, until: w && w.until ? w.until : null, sid }, r, Date.now());
+  if (owing) { try { await owing; } catch { } }   // r14373: the line's landing on the holder row awaited (its write taken back if it did not land)
   boundBroadcastMoved(backend, conv, r);
   // the restart is a PAGE's (road (a)): the page that has it open starts it on the account it landed on, nothing sent; none ⇒ it stays
   // there, stopped: opened, it waits for its Resume press (a resume lands on the account that holds it)
@@ -11492,6 +11493,30 @@ async function boundMoveByPool(b, session, conv, to, w, now = Date.now(), basis 
 /** B-4373 the move a stop cut: the holder record, through its lazy dep (server.js; no require of its own: the engine stays under ROOT_MIN) */
 const holdersStore = () => { try { return conversationHolders() || null; } catch { return null; } };
 const _cutNoteSaid = new Set();   // r14152 (1): a row whose start note threw, said ONCE by its code (guard-threw)
+/** r14373 THE POOL's MOVE LINE SURVIVES A HUB STOP AND IS SAID ONCE. The line a move owes the conversation's next start is kept on its
+ *  holder row as well as in memory (the row keeps WHICH sentence by code word, the pool's id, the move's own instant and the session it
+ *  ended — the names are read at the saying, from the row's own ids): a hub stop before that start no longer loses it */
+const OWED_LINE_KEYS = { moved: BOUND_LINE, 'cut-back': BOUND_CUT_BACK };
+/** the move a conversation's holder row stands for (its own `at`) → instant | null */
+function moveAtOf(backend, conv) {
+  const CH = holdersStore();
+  try { const row = CH && typeof CH.rowOf === 'function' ? CH.rowOf(backend || 'claude', conv) : null; return row && !row.memberOf && Number(row.at) > 0 ? Number(row.at) : null; } catch { return null; }
+}
+/** the line written on the row → the write's promise (true | false) | null (no record, or a conversation it does not key) */
+function oweOnRow(backend, conv, line, pid, fromSid) {
+  const CH = holdersStore();
+  if (!CH || typeof CH.oweLine !== 'function') return null;
+  try { return Promise.resolve(CH.oweLine(backend || 'claude', conv, { line, pid, fromSid })).catch(() => false); } catch { return null; }
+}
+/** a row's owed line as the feed says it (its template and its names, read now) → { text, i18n, at, fromSid, move } | null */
+function owedLineOf(row) {
+  const o = row && row.owed, key = o ? OWED_LINE_KEYS[o.line] : null;
+  if (!key) return null;
+  const params = boundParams({ a: o.pid ? accounts.get(o.pid) : null, pid: o.pid, from: row.from }, row.to);
+  return { text: boundFill(key, params), i18n: { key, params }, at: o.move, fromSid: o.fromSid || null, move: o.move };
+}
+/** a line of THIS move already said (the row's `fed`) or still owed on the row → the start owes none again (r14154's double line) */
+const lineSaidOrOwed = (row) => !!row && Number(row.at) > 0 && (row.fed === row.at || !!(row.owed && row.owed.move === row.at));
 /** r14190 (B) 2: the conversation's row still carrying a field its move never got noted (the move LANDED on the field's account, the note
  *  threw) is noted here, once, and its mark asked — in the caller's own turn (nothing awaited here) → { ok: true, mark: null } (nothing
  *  owed) | { ok: true, mark: <the mark's write> } (noted now) | { ok: false } (the note threw again: the field stands as it was) */
@@ -11557,9 +11582,14 @@ async function resumeCutMoves(now = Date.now()) {
         try { await CH.markPoolNoted(backend, conv); } catch { }
       }
       boundLeftNote(boundKeyOf(backend, conv), row.from, p.until);   // r14190 (B) 1: it LEFT the source — never moved straight back before that reset
-      _boundLinesOwed.delete(String(conv));
-      _boundLinesOwed.set(String(conv), { text: boundFill(BOUND_LINE, params), i18n: { key: BOUND_LINE, params }, at: now, fromSid: sid });
-      while (_boundLinesOwed.size > BOUND_LINES_MAX) _boundLinesOwed.delete(_boundLinesOwed.keys().next().value);
+      // r14373: owed only when THIS move's line was not said already (the row's `fed`) nor stands owed on the row — after a thrown note on
+      // the uncut road its line, said there, is never said a second time (r14154's limit); a line still owed is fed from the row
+      if (!lineSaidOrOwed(row)) {
+        _boundLinesOwed.delete(String(conv));
+        _boundLinesOwed.set(String(conv), { text: boundFill(BOUND_LINE, params), i18n: { key: BOUND_LINE, params }, at: now, fromSid: sid, move: Number(row.at) || null });
+        while (_boundLinesOwed.size > BOUND_LINES_MAX) _boundLinesOwed.delete(_boundLinesOwed.keys().next().value);
+        await oweOnRow(backend, conv, 'moved', p.pid, sid);
+      }
       boundBroadcastMoved(backend, conv, { from: row.from, to: row.to });
       const fresh = Number.isFinite(p.at) && now - p.at >= 0 && now - p.at <= MEMBER_READING_FRESH_MS;
       let live = false; for (const [, s] of activeSessions) if (s && (s.backend || 'claude') === backend && s.backendSessionId === conv && s._webuiId !== sid) { live = true; break; }
@@ -11568,9 +11598,12 @@ async function resumeCutMoves(now = Date.now()) {
       if (page) { try { page.send(JSON.stringify({ type: 'pool-bound-moved', moved: true, backend, backendSessionId: conv, webuiId: sid, restartOn: String(row.to), toName: nameOf(row.to), fromAccountName: nameOf(row.from), parts: [] })); } catch { } }
       out.push({ key: row.key, did: 'landed', noted, restarted: !!page, why: page ? null : !fresh ? 'old' : live ? 'resumed' : 'no-page' });
     } else {
-      _boundLinesOwed.delete(String(conv));
-      _boundLinesOwed.set(String(conv), { text: boundFill(BOUND_CUT_BACK, params), i18n: { key: BOUND_CUT_BACK, params }, at: now, fromSid: null });
-      while (_boundLinesOwed.size > BOUND_LINES_MAX) _boundLinesOwed.delete(_boundLinesOwed.keys().next().value);
+      if (!lineSaidOrOwed(row)) {   // r14373: the cut-back line likewise — once, kept on the row
+        _boundLinesOwed.delete(String(conv));
+        _boundLinesOwed.set(String(conv), { text: boundFill(BOUND_CUT_BACK, params), i18n: { key: BOUND_CUT_BACK, params }, at: now, fromSid: null, move: Number(row.at) || null });
+        while (_boundLinesOwed.size > BOUND_LINES_MAX) _boundLinesOwed.delete(_boundLinesOwed.keys().next().value);
+        await oweOnRow(backend, conv, 'cut-back', p.pid, null);
+      }
       out.push({ key: row.key, did: 'back' });
     }
     try { await CH.clearPool(backend, conv); } catch { }
@@ -11588,9 +11621,10 @@ function boundLanded(q, r, now = Date.now()) {
   const a = accounts.get(q.poolId);
   const params = boundParams({ a, pid: q.poolId, from: q.from }, q.to);
   _boundLinesOwed.delete(String(q.conv));
-  _boundLinesOwed.set(String(q.conv), { text: boundFill(BOUND_LINE, params), i18n: { key: BOUND_LINE, params }, at: now, fromSid: q.sid });
+  _boundLinesOwed.set(String(q.conv), { text: boundFill(BOUND_LINE, params), i18n: { key: BOUND_LINE, params }, at: now, fromSid: q.sid, move: moveAtOf(q.backend, q.conv) });
   while (_boundLinesOwed.size > BOUND_LINES_MAX) _boundLinesOwed.delete(_boundLinesOwed.keys().next().value);
   console.log(`[pool] bound-move ${q.poolId}/${q.sid}: ${journalWordOf(q.from)} → ${journalWordOf(q.to)} — moved (${(r && r.code) || 'moved'})`);
+  return oweOnRow(q.backend, q.conv, 'moved', q.poolId, q.sid);   // r14373: …and on its holder row (a hub stop no longer loses it)
 }
 /** R6 (r13960 (2), r13962): THE PRESS JUDGES AGAIN, by the readings held (no read is made): the NAMED account still a member of the pool,
  *  and room there (an account the card named as not read yet stays the person's to approve). → {ok, basis} | {ok: false, code} */
@@ -11660,7 +11694,9 @@ function boundMoveAnswered(a, r, now = Date.now()) {
   { const k = _boundAskById.get(String(a.askId || '')), q = k ? _boundAsks.get(k) : null; if (q) q.inFlight = false; }   // S3: the move settled
   // r13972 S1: a reply that names no account to restart on (refused before the CLI's end) leaves the session running: its next wall decides
   if (!r || !r.ok) { if (!(r && r.restartOn)) _boundEnded.delete(String(a.sid)); return false; }
-  boundLanded({ poolId: a.poolId, key: a.key || boundKeyOf(a.backend, a.conv), conv: a.conv, backend: a.backend, from: a.from, to: a.to, until: a.until || null, sid: a.sid }, r, now);
+  // r14373: the line's write on the holder row rides the answer (`lineWrite`) — the route awaits its landing before it replies
+  const owing = boundLanded({ poolId: a.poolId, key: a.key || boundKeyOf(a.backend, a.conv), conv: a.conv, backend: a.backend, from: a.from, to: a.to, until: a.until || null, sid: a.sid }, r, now);
+  if (owing) a.lineWrite = owing;
   return true;
 }
 /** The consumer's word when a restarted CLI names its conversation: the line a move owes it, ONCE, into the RESTARTED conversation (any
@@ -11668,13 +11704,22 @@ function boundMoveAnswered(a, r, now = Date.now()) {
  *  pass, so the consumer feeds it here. R11 (r13962): no clock — a conversation the pool moved with no page open meets its line at its next
  *  start, whenever that is (a hub restart forgets it: the map lives in memory, bounded). */
 function feedOwedLine(session) {
-  if (!session || !_boundLinesOwed.size) return;
+  if (!session) return;
   const bsid = session.backendSessionId ? String(session.backendSessionId) : null;
-  const owed = bsid ? _boundLinesOwed.get(bsid) : null;
+  if (!bsid) return;
+  const backend = session.backend || 'claude';
+  // r14373: the memory map first; else the conversation's holder row (after a hub stop the map is empty — the row keeps the line)
+  let row = null;
+  if (!_boundLinesOwed.has(bsid)) { const CH = holdersStore(); try { row = CH && typeof CH.rowOf === 'function' ? CH.rowOf(backend, bsid) : null; } catch { row = null; } }
+  const owed = _boundLinesOwed.get(bsid) || (row && !row.memberOf ? owedLineOf(row) : null);
   if (!owed) return;
   if (session._webuiId === owed.fromSid) return;   // still the process the move ended — the line belongs to the restarted one
   _boundLinesOwed.delete(bsid);
   try { feedPeerCard(session, { fromName: 'VibeSpace', kind: 'notification', text: owed.text, i18n: owed.i18n }); } catch { }
+  // r14373 THE ORDER, CHOSEN (allowed by r14379): the line is said FIRST and its row marked after — a stop between says it again at the
+  // next start, never none. The mark carries the instant of the move it fed: a row a newer move built meanwhile is not marked (its own
+  // line stays owed)
+  if (owed.move) { const CH = holdersStore(); try { if (CH && typeof CH.lineFed === 'function') Promise.resolve(CH.lineFed(backend, bsid, owed.move)).catch(() => { }); } catch { } }
 }
 // ── UNPLACED BY A DELETION (lane pool-provider-latents, design q-055 M2) ─────────────────────────────────────────────
 // A conversation whose account was DELETED with nobody of its provider left to take it is UNPLACED by the store (its

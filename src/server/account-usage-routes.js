@@ -793,6 +793,7 @@ app.post('/api/accounts/pool-bound/asks/:askId', async (req, res) => {
     catch (e) { r = { ok: false, code: 'failed', said: 'The move did not happen.' }; console.warn('[pool] bound-move: the person\'s move threw:', e && e.message); }
     // (round 313 R11) the landing is recorded by the MOVE's own facts (the answer), never by the card a Deny may have closed meanwhile
     try { engine.boundMoveAnswered(a, r); } catch { }
+    if (a.lineWrite) { try { await a.lineWrite; } catch { } }   // B-4373 r14373: the move's line on its holder row, its landing awaited
     if (r && r.ok) { try { broadcastAll({ type: 'conversation-moved', backend: a.backend, id: String(a.conv).toLowerCase(), from: r.from, to: r.to }); } catch { } }
     // (round 313, the should) the reply names the conversation's LIVE id (its session's own), the card's id where none runs
     const live = activeSessions && typeof activeSessions.get === 'function' ? activeSessions.get(a.sid) : null;

@@ -2388,6 +2388,102 @@ console.log('── pool-silent-members r2: the roster is read ONCE per evaluati
             !!timer && iRec > 0 && iCut > iRec, JSON.stringify({ tStart, tEnd, iRec, iCut }));
           ck('cut-move (12) …the hub HANDS THE ENGINE its two lazy deps: the holder record (conversation-holders.js shared()) and the resume road (ws-create.js resumeInFlight)',
             SRV.includes("conversationHolders: () => require('./src/server/conversation-holders.js').shared(),") && SRV.includes("resumeInFlight: (backend, id) => require('./src/ws-create.js').resumeInFlight(backend, id),"), '');
+          // ── r14373 (B-4373, 主开发 r14379 GO): THE POOL's MOVE LINE SURVIVES A HUB STOP AND IS SAID ONCE — the line a move owes rides its
+          // holder row (which sentence by code word, the pool's id, the move's own instant, the session it ended); a hub stop empties
+          // the engine's memory and the row is what stays. A restarted conversation is a session stand-in whose normalizer keeps the
+          // cards fed to it (the feed's own door, feedPeerCard)
+          const LINE_OF = (to, from) => LINE.replace('{to}', to).replace('{from}', from);
+          const restarted = (c, wid, cards) => ({ _webuiId: wid, backend: MBID, backendSessionId: idOf(c), _historyLoaded: true, _normalizer: { injectPeerCard(card) { cards.push(card); return {}; } } });
+          const rowWhen = async (c, pred) => { for (let i = 0; i < 400; i++) { const r = rowOf(c); if (pred(r)) return r; await new Promise((res) => setImmediate(res)); } return rowOf(c); };
+          const stop = (c) => E._boundLinesOwed.delete(idOf(c));   // a hub stop: the engine's memory empty, the holder record as it stands on disk
+          // (13) THE LINE SURVIVES A STOP: the pool's own move, the memory emptied — the next start says it ONCE from the row
+          const c16 = R.conv(uidC());
+          await settle(atEnd(R, c16.s, R.wall));
+          const row16 = rowOf(c16);
+          stop(c16);
+          const cards16 = []; E.feedOwedLine(restarted(c16, 'sb-r16', cards16));
+          const after16 = await rowWhen(c16, (r) => !!(r && r.fed));
+          const cards16b = []; E.feedOwedLine(restarted(c16, 'sb-r16b', cards16b));
+          ck('cut-move (13) THE MOVE LINE SURVIVES A HUB STOP (r14373): the pool\'s own move owes its line on the holder row too — which sentence, the pool, the move (the row\'s own instant); with the memory emptied as a stop empties it, the next start says it ONCE from the row (its names read then) and the row is marked fed; a later start says nothing',
+            !!row16 && !!row16.owed && row16.owed.line === 'moved' && row16.owed.pid === R.PB && row16.owed.move === row16.at && cards16.length === 1 && cards16[0].text === LINE_OF('Home', 'Work') && !!after16 && after16.owed === null && after16.fed === row16.at && cards16b.length === 0,
+            JSON.stringify({ owed: row16 && row16.owed, cards: cards16.map((x) => x.text), fed: after16 && after16.fed, again: cards16b.length }));
+          // …RED: a record that keeps no line on its row (the release keeps the memory only) — the same stop, nothing said at the next start
+          const c16r = R.conv(uidC()), oweWas = CH.oweLine;
+          CH.oweLine = undefined;
+          try { await settle(atEnd(R, c16r.s, R.wall)); } finally { CH.oweLine = oweWas; }
+          stop(c16r);
+          const cards16r = []; E.feedOwedLine(restarted(c16r, 'sb-r16r', cards16r));
+          ck('cut-move RED (13) a record that keeps no line on its row (the release: the memory only) — the same move and stop: NOTHING is said at the next start', cards16r.length === 0 && !(rowOf(c16r) && rowOf(c16r).owed), JSON.stringify({ said: cards16r.length }));
+          // (14) THE ORDER, CHOSEN: said first, marked after — a stop between (the mark never landed) says it twice, never none
+          const c17 = R.conv(uidC());
+          await settle(atEnd(R, c17.s, R.wall));
+          const lfWas = CH.lineFed, cards17 = []; let marks = 0;
+          CH.lineFed = async (...x) => { if (marks++ === 0) return false; return lfWas.apply(CH, x); };   // the first mark never lands: a stop between
+          try {
+            stop(c17); E.feedOwedLine(restarted(c17, 'sb-r17a', cards17));
+            for (let i = 0; i < 20; i++) await new Promise((res) => setImmediate(res));
+            stop(c17); E.feedOwedLine(restarted(c17, 'sb-r17b', cards17));
+            await rowWhen(c17, (r) => !!(r && r.fed));
+            stop(c17); E.feedOwedLine(restarted(c17, 'sb-r17c', cards17));
+          } finally { CH.lineFed = lfWas; }
+          ck('cut-move (14) THE ORDER, CHOSEN (allowed by r14379): the line said FIRST, its row marked after — a stop between the two (the mark never landed) says it again at the next start: TWICE, never none; once marked, a later start says nothing',
+            cards17.length === 2 && rowOf(c17).fed === rowOf(c17).at && rowOf(c17).owed === null, JSON.stringify({ said: cards17.length, row: rowOf(c17) }));
+          // (15) SAID ONCE ACROSS THE CUT ROAD: the uncut road's note throws — its line said at the restart and marked; the next start notes
+          // the move once and owes the line NO second time (r14154's limit)
+          const c18 = R.conv(uidC()); let throws18 = 1;
+          SG.note = (o) => { if (throws18-- > 0) throw new Error('the guard is down'); return noteWas.call(SG, o); };
+          try { await settle(atEnd(R, c18.s, R.wall)); } finally { SG.note = noteWas; }
+          const cards18 = []; E.feedOwedLine(restarted(c18, 'sb-r18', cards18));
+          await rowWhen(c18, (r) => !!(r && r.fed));
+          stop(c18);
+          const n18 = G.noted.length;
+          await quietB(() => E.resumeCutMoves(Date.now()));
+          const cards18b = []; E.feedOwedLine(restarted(c18, 'sb-r18b', cards18b));
+          ck('cut-move (15) SAID ONCE ACROSS THE CUT ROAD (r14154\'s limit, cured): the uncut road\'s note threw — its line said at the restart and its row marked; the next start notes the move ONCE and owes its line no second time',
+            cards18.length === 1 && G.noted.length >= n18 + 1 && !lineOf(c18) && cards18b.length === 0 && !!rowOf(c18) && rowOf(c18).pool === null, JSON.stringify({ first: cards18.length, again: cards18b.length, notes: G.noted.length - n18 }));
+          // (16) A NEW MOVE BETWEEN THE SAYING AND THE MARK (r14379): the mark carries the instant of the move it fed — the new move's row is
+          // not marked and its own line stays owed
+          const c19 = R.conv(uidC());
+          await settle(atEnd(R, c19.s, R.wall));
+          const move19 = rowOf(c19).at, lfWas2 = CH.lineFed, cards19 = [];
+          let freeMark = null; const markGate = new Promise((res) => { freeMark = res; });
+          CH.lineFed = async (...x) => { await markGate; return lfWas2.apply(CH, x); };
+          try {
+            stop(c19); E.feedOwedLine(restarted(c19, 'sb-r19', cards19));   // said; its mark waits
+            await CH.beginMove(MBID, idOf(c19), { from: R.bHm, to: R.bWk, now: move19 + 1000 }); await CH.land(MBID, idOf(c19), {});   // a NEW move lands meanwhile
+            await CH.oweLine(MBID, idOf(c19), { line: 'moved', pid: R.PB, fromSid: 'sb-r19' });   // …and owes its own line
+            freeMark(); for (let i = 0; i < 40; i++) await new Promise((res) => setImmediate(res));
+          } finally { CH.lineFed = lfWas2; }
+          const r19 = rowOf(c19);
+          ck('cut-move (16) A NEW MOVE BETWEEN THE SAYING AND THE MARK (r14379): the mark carries the instant of the move it fed — the NEW move\'s row is not marked, its own line stays owed',
+            cards19.length === 1 && r19.at === move19 + 1000 && !!r19.owed && r19.owed.move === move19 + 1000 && r19.fed === null, JSON.stringify({ r19 }));
+          // (17) ONE LINE, THE NEWEST MOVE's: a person's press over a line still unsaid builds a new row — the earlier line goes with it
+          const c20 = R.conv(uidC());
+          await settle(atEnd(R, c20.s, R.wall));
+          const owed20 = rowOf(c20).owed;
+          await CH.beginMove(MBID, idOf(c20), { from: R.bHm, to: R.bWk, now: rowOf(c20).at + 1000 });
+          const moving20 = rowOf(c20);
+          await CH.land(MBID, idOf(c20), {});
+          ck('cut-move (17) ONE LINE, THE NEWEST MOVE\'s: a person\'s press over a line still unsaid builds a new row — the earlier move\'s line is not carried (its own road owes its own)',
+            !!owed20 && owed20.line === 'moved' && moving20.owed === null && rowOf(c20).owed === null, JSON.stringify({ owed20, moving: moving20 && moving20.owed }));
+          // RED (15), run last (its start reads every row still carrying a field): a copy whose start owes the line again whatever the row
+          // says (today's re-owing) — the same scene says it TWICE
+          {
+            const RR = allowWorld(redEng([['const lineSaidOrOwed = (row) => !!row && Number(row.at) > 0 && (row.fed === row.at || !!(row.owed && row.owed.move === row.at));', 'const lineSaidOrOwed = (row) => false;']], 'owed-line-twice'));
+            const GR = guardOf(RR.wb.eng, { ok: true, hold: 'h-red' }), SGR = RR.wb.eng.spendGuard, noteR = SGR.note, cardsR = [];
+            try {
+              const cr = RR.conv(uidC()); let tr = 1;
+              SGR.note = (o) => { if (tr-- > 0) throw new Error('the guard is down'); return noteR.call(SGR, o); };
+              try { await settle(atEnd(RR, cr.s, RR.wall)); } finally { SGR.note = noteR; }
+              const rsR = (wid) => ({ _webuiId: wid, backend: MBID, backendSessionId: cr.s.backendSessionId, _historyLoaded: true, _normalizer: { injectPeerCard(card) { cardsR.push(card); return {}; } } });
+              RR.wb.eng.feedOwedLine(rsR('sb-rr1'));
+              for (let i = 0; i < 400 && !((CH.rowOf(MBID, cr.s.backendSessionId) || {}).fed); i++) await new Promise((res) => setImmediate(res));
+              RR.wb.eng._boundLinesOwed.delete(cr.s.backendSessionId);
+              await quietB(() => RR.wb.eng.resumeCutMoves(Date.now()));
+              RR.wb.eng.feedOwedLine(rsR('sb-rr2'));
+              ck('cut-move RED (15) a copy whose start owes the line again whatever the row says (today\'s re-owing): the same scene says it TWICE', cardsR.length === 2, JSON.stringify({ said: cardsR.length }));
+            } finally { GR.restore(); try { fsx.rmSync(RR.wb.root, { recursive: true, force: true }); } catch { } }
+          }
         } finally { G.restore(); try { fsx.rmSync(R.wb.root, { recursive: true, force: true }); } catch { } }
       }
     } finally { CM.shared = realShared; }
