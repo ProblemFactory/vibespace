@@ -4,7 +4,9 @@
 // loop 250 ms. With the REAL transcript pool closed for good, a history whose refusal is NOT the storage's and has stood past the
 // stated time is read ON THE MAIN PROCESS in bounded slices (src/adapters/codex.js readJsonlTailSliced / readCodexRolloutSliced):
 //   ① the Claude history: the first warm says «not loaded» (the refusal has not stood yet — nothing read); past the stated time the
-//     warm loads it, NO synchronous read of the transcript, the longest loop turn UNDER THE LAW; its cache entry = the worker's
+//     warm loads it, NO synchronous read of the transcript, the longest loop turn UNDER THE LAW — judged by its HOLD, the wall gap less
+//     the main thread's own wait for a CPU (主开发 r14286: a loaded runner's wait is the one thing taken out; a planted 300 ms blocking
+//     hold is red by the same instrument); its cache entry = the worker's
 //     (readJsonlTail's full read, field for field). The whole-file parse on the loop (readJsonlTail, the release's road) is timed
 //     here and PRINTED beside it (r1243: a premise on the machine's speed is no guard — the guards are the sliced road's longest
 //     turn and its zero synchronous reads).
@@ -111,19 +113,48 @@ const said = [];
 const warnWas = console.warn;
 console.warn = (...a) => { said.push(a.join(' ')); warnWas(...a); };
 
-/** one road: its answer, the transcript's sync reads and async opens on the main thread, the longest loop turn */
+// THE HOLD OF A TURN (主开发 r14286 / r14289, lane hub-loop-stalls — the release's hosted run 50583544603 read ② at 291 ms of WALL on a
+// loaded runner, green on its retry): a turn is judged by its HOLD — its wall gap LESS the main thread's own wait for a CPU inside it (the
+// kernel's count, field 2 of /proc/thread-self/schedstat: the time the thread was ready and given none), as test-boot-loop-hold judges a
+// boot. That wait is the one thing a loaded machine adds; everything the loop did itself — JavaScript, a collection, a call it blocked in —
+// stays in the hold, so a step of a history's read that holds the loop a quarter second is red as before. The wall gap and the wait are
+// printed beside the hold; a machine that keeps no such count says so and judges the wall gap. Read once a turn from ONE open handle (no
+// path the probe above watches).
+const SCHED_FD = (() => { try { return fs.openSync('/proc/thread-self/schedstat', 'r'); } catch { return null; } })();
+const schedBuf = Buffer.alloc(128);
+/** the main thread's wait for a CPU so far, in ms — null where the kernel keeps no such count */
+const cpuWaitMs = () => {
+  if (SCHED_FD === null) return null;
+  try { const n = fs.readSync(SCHED_FD, schedBuf, 0, schedBuf.length, 0); const w = Number(schedBuf.toString('latin1', 0, n).trim().split(/\s+/)[1]); return Number.isFinite(w) ? w / 1e6 : null; } catch { return null; }
+};
+const HOLD_WORDS = cpuWaitMs() !== null ? 'the hold (the wall gap less the main thread\'s own wait for a CPU)' : 'the wall gap (this machine keeps no count of the main thread\'s wait for a CPU)';
+console.log(`each turn judged by ${HOLD_WORDS} against the law's ${250} ms`);
+/** one road: its answer, the transcript's sync reads and async opens on the main thread, the longest loop turn's HOLD */
 async function road(name, fn) {
-  const r = { name, reads: [], longest: 0 };
-  let spin = true, last = performance.now();
-  const tick = () => { const t = performance.now(); if (t - last > r.longest) r.longest = t - last; last = t; if (spin) setImmediate(tick); };
+  const r = { name, reads: [], longest: 0, wallOfLongest: 0, waitOfLongest: 0, longestWall: 0 };
+  let spin = true, last = performance.now(), lastWait = cpuWaitMs();
+  const tick = () => {
+    const t = performance.now(), w = cpuWaitMs();
+    const gap = t - last, waited = w !== null && lastWait !== null ? Math.max(0, w - lastWait) : 0, hold = Math.max(0, gap - waited);
+    if (hold > r.longest) { r.longest = hold; r.wallOfLongest = gap; r.waitOfLongest = waited; }
+    if (gap > r.longestWall) r.longestWall = gap;
+    last = t; lastWait = w;
+    if (spin) setImmediate(tick);
+  };
   setImmediate(tick);
   counting = r;
   try { r.out = await fn(); } catch (e) { r.err = { code: e && e.code, message: String((e && e.message) || e).slice(0, 160) }; }
   finally { counting = null; spin = false; }
   await new Promise((res) => setImmediate(res));
-  r.longest = Math.round(r.longest);
-  console.log(`  · ${name}: ${r.reads.filter((x) => !/^promises\./.test(x)).length} sync call(s), ${r.reads.filter((x) => /^promises\.open /.test(x)).length} async open(s) of the transcript; the longest turn ${r.longest} ms${r.err ? `; threw ${r.err.code || ''} «${r.err.message}»` : ''}`);
+  for (const k of ['longest', 'wallOfLongest', 'waitOfLongest', 'longestWall']) r[k] = Math.round(r[k]);
+  console.log(`  · ${name}: ${r.reads.filter((x) => !/^promises\./.test(x)).length} sync call(s), ${r.reads.filter((x) => /^promises\.open /.test(x)).length} async open(s) of the transcript; the longest hold ${r.longest} ms (its wall gap ${r.wallOfLongest} ms, its wait for a CPU ${r.waitOfLongest} ms; the longest wall gap ${r.longestWall} ms)${r.err ? `; threw ${r.err.code || ''} «${r.err.message}»` : ''}`);
   return r;
+}
+// THE INSTRUMENT's OWN CONTROL (r14286 (3)): a hold PLANTED in one turn — a blocking wait of 300 ms, the thread asleep, not a run of the
+// CPU — read by the same road is over the law: the hold is no vacuous zero, a blocked call stays in it
+{
+  const Rc = await road('control: a planted 300 ms hold', async () => { await new Promise((z) => setImmediate(z)); Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 300); await new Promise((z) => setImmediate(z)); return true; });
+  ok(Rc.out === true && Rc.longest >= 280 && Rc.longest >= LAW_MS, `CONTROL (r14286): a hold of 300 ms planted in one turn (a blocking wait) is read as a hold of ${Rc.longest} ms — over the law's ${LAW_MS} ms, red by the same instrument`, Rc);
 }
 const content = (r) => r.reads.filter((x) => /^(readSync|readFileSync) /.test(x));
 const opens = (r) => r.reads.filter((x) => /^promises\.open /.test(x));
@@ -142,7 +173,7 @@ console.log('① the Claude history, the pool closed for good');
   const R1 = await road('① the warm past the stated time', () => SS.warmSessionJsonlAsync(sid, cwd));
   const kept = SS.parseSessionJsonl(sid, cwd);
   ok(R1.out === true && content(R1).length === 0 && opens(R1).length >= 1 && R1.longest < LAW_MS && Array.isArray(kept) && !kept.notLoaded && kept.length > 300000,
-    `${R1.name}: LOADED on the main process — ${kept.length} records, every file call async (${opens(R1).length} open, ${content(R1).length} sync reads), the longest turn ${R1.longest} ms < ${LAW_MS} ms (the law)`, { out: R1.out, longest: R1.longest, n: kept.length, notLoaded: kept.notLoaded });
+    `${R1.name}: LOADED on the main process — ${kept.length} records, every file call async (${opens(R1).length} open, ${content(R1).length} sync reads), the longest hold ${R1.longest} ms < ${LAW_MS} ms (the law; its wall gap ${R1.wallOfLongest} ms)`, { out: R1.out, longest: R1.longest, n: kept.length, notLoaded: kept.notLoaded });
   const t0 = performance.now();
   const sync = C.readJsonlTail(fp, null, { dropSubagent: true, warnLarge: false });
   const syncMs = Math.round(performance.now() - t0);
@@ -182,7 +213,7 @@ console.log('② the codex history, the pool closed for good');
   const sync = C.parseCodexSessionJsonl(tid, { fp: codexFp });
   const syncMs = Math.round(performance.now() - t0);
   ok(R1.out && !R1.out.notLoaded && R1.out.n > 100000 && content(R1).length === 0 && opens(R1).length >= 1 && R1.longest < LAW_MS,
-    `${R1.name}: LOADED on the main process — ${R1.out && R1.out.n} records after the merges (the sync parse's ${sync.length}), every file call async, the longest turn ${R1.longest} ms < ${LAW_MS} ms`, { out: R1.out, longest: R1.longest, reads: content(R1).slice(0, 3) });
+    `${R1.name}: LOADED on the main process — ${R1.out && R1.out.n} records after the merges (the sync parse's ${sync.length}), every file call async, the longest hold ${R1.longest} ms < ${LAW_MS} ms (its wall gap ${R1.wallOfLongest} ms)`, { out: R1.out, longest: R1.longest, reads: content(R1).slice(0, 3) });
   const viaSlices = await C.readCodexRolloutSliced(codexFp);
   ok(same(viaSlices, sync), `② its records are parseCodexSessionJsonl's, record for record (${sync.length})`);
   console.log(`  · ② the whole-file parse on the loop (parseCodexSessionJsonl): ONE turn of ${syncMs} ms — the sliced road's longest ${R1.longest} ms (printed)`);
