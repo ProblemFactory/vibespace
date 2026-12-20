@@ -887,42 +887,59 @@ console.log('— ⑤ row B-422c: a rebuild of a history the reader refused (notL
       const old = await scene(WSH, 'old-page', { caps: ['op-seq'] });
       ok(old.all && old.hidden.full === 3 && old.hidden.reads === 3 && old.hidden.ring === 0 && old.hidden.warms >= 3 && old.hidden.line.admitted === 3 && old.hidden.causes.every((x) => x === null),
         'STAGE B CONTROL (an older page — no caps word, even with shown:false): every window loads as today (3 reads, 3 slots, the warm)', JSON.stringify(old.hidden));
-      const oc = await scene(WSH, 'no-ring-reader', { backend: 'opencode' });
-      const OCSTx = require(path.join(REPO, 'src/harnesses')).get('opencode').store;
-      ok(oc.all && oc.hidden.full === 3 && oc.hidden.reads === 3 && oc.hidden.ring === 0 && oc.hidden.line.admitted === 3 && oc.hidden.causes.every((x) => x === null) && H.store.ringReader === true && OCSTx.ringReader !== true && OCSTx.cardsOnlyHere === true,
-        'STAGE B CONTROL (a harness whose store does not declare ringReader — opencode, whose store declares cardsOnlyHere since B-54e3 round 350): the hidden attach loads as today (3 reads, 3 slots)', JSON.stringify(oc.hidden));
+      const OCSTx = require(path.join(REPO, 'src/harnesses')).get('opencode').store, rrKept = OCSTx.ringReader;
+      let oc = null;
+      try { OCSTx.ringReader = undefined; oc = await scene(WSH, 'no-ring-reader', { backend: 'opencode' }); } finally { OCSTx.ringReader = rrKept; }
+      ok(oc.all && oc.hidden.full === 3 && oc.hidden.reads === 3 && oc.hidden.ring === 0 && oc.hidden.line.admitted === 3 && oc.hidden.causes.every((x) => x === null) && H.store.ringReader === true && rrKept === true && OCSTx.keepsHead === true,
+        'STAGE B CONTROL (a store that does not declare ringReader — opencode\'s with the word planted out; since B-54e3 the kept head every chat store declares it): the hidden attach loads as today (3 reads, 3 slots)', JSON.stringify(oc.hidden));
       // B-54e3 (主开发 r14465): ANTIGRAVITY's windows not on screen are answered from the ring like claude's and codex's
       const agR = await scene(WSH, 'agy-ring', { backend: 'antigravity' });
       ok(agR.all && agR.hidden.full === 0 && agR.hidden.reads === 0 && agR.hidden.ring === 3 && agR.hidden.line.admitted === 0 && agR.hidden.causes.every((c) => c === 'not_shown') && agR.shownOk && agR.shown.full === 1 && agR.shown.cause === null,
         'B-54e3 (主开发 r14465): 3 ANTIGRAVITY windows not on screen are answered from the ring alone (no transcript read, no slot; not_shown), the first shown one loads whole as today', JSON.stringify(agR.hidden));
-      // B-54e3 ROUND 350's MUST (主开发 r14483): A LIVE OPENCODE WINDOW HIDDEN AT A START, ITS RING CUT BY LIVE OUTPUT, THEN SHOWN — every card
-      // drawn since the start still stands (its hidden attach loads whole, the live feed grows that manager, the shown attach rebuilds
-      // nothing). RED (0fa2767c4's form by construction: the store declaring a ring reader): the hidden attach leaves it not loaded, and the
-      // shown attach rebuilds from the CUT ring — the card fed live before the cut is gone
+      // B-54e3 ROUND 350's MUST UNDER THE KEPT HEAD (主开发 r14483, r14502): A LIVE OPENCODE WINDOW HIDDEN AT A START is answered from its
+      // ring alone again (its store reads its ring since the head is kept); its live feed grows it and the journal ring is cut past its
+      // bound — the cut's record lines handed to the head as acp-events' trim hands them (src/server/journal-head.js keepCut) — and at its
+      // first SHOWN attach the real factory's whole reader reads the head then the ring: every card drawn since the start stands, the live
+      // one the cut took among them. RED (round 350's fault): the trim that hands nothing — the cards the cut took are gone
       {
-        const OCST = require(path.join(REPO, 'src/harnesses')).get('opencode').store;
-        const acpRec = (k, text) => ({ type: 'acp', kind: 'update', sessionId: 'oc-must', update: { sessionUpdate: 'agent_message_chunk', messageId: 'm-' + k, content: { type: 'text', text } } });
-        const startRing = [acpRec(1, 'start card one'), acpRec(2, 'start card two')], cutRing = [acpRec(9, 'after the cut')];
-        const mustScene = async (tag) => {
+        const HEADm = require(path.join(REPO, 'src/server/journal-head.js'));
+        const WIREm = fs.readFileSync(path.join(REPO, 'src/server/mounts-plugins-wiring.js'), 'utf8');
+        const atM = WIREm.indexOf('function createSessionMessages(session, sessionId, { ringOnly = false } = {}) {'), endM = WIREm.indexOf('\n}\n', atM);
+        const facM = new Function('activeSessions', 'BUFFERS_DIR', 'PERMISSION_MODES', 'CodexSessionMessages', 'SessionMessages', 'require', WIREm.slice(atM, endM + 2) + '\nreturn createSessionMessages;');
+        const OCID = 'b1b2c3d4-e5f6-4a7b-8c9d-0123456789cd';
+        const rec = (k, text) => JSON.stringify({ ts: `2026-12-20T22:00:${String(k % 60).padStart(2, '0')}.000Z`, type: 'acp', kind: 'update', sessionId: OCID, update: { sessionUpdate: 'agent_message_chunk', messageId: 'm-' + k, content: { type: 'text', text } } }) + '\n';
+        const writerOf = () => ({ dirty(file, o) { const p = o.produce(); if (p && p.append) { fs.appendFileSync(file, p.append, { mode: 0o600 }); o.onWritten(true, null); } }, durable: async () => true, forget() { } });
+        const mustScene = async (tag, { handCut }) => {
           LLQ.resetLoadLine(); LLQ.setLoadLineBound(2);
-          const journal = startRing.slice();   // what a whole read of the journal ring holds — cut below
-          const R = rigB(WSH, 1, tag, { backend: 'opencode', ring: startRing, full: journal }), sid = R.sids[0], s = R.sessions.get(sid), A = R.connect();
-          A.h.message(JSON.stringify({ type: 'attach', sessionId: sid, attachId: 1, caps: SHOW_CAPS, shown: false }));
-          await until(() => R.attached(A, sid).length === 1, 4000);
-          const hiddenLoaded = s._historyLoaded === true;
-          feedLive(s, acpRec(3, 'live card before the cut'));   // the live feed while the window is off screen
-          // the journal ring cut past its bound: from now on a whole read of the ring holds only what came after the cut
-          journal.splice(0, journal.length, ...cutRing);
-          A.h.message(JSON.stringify({ type: 'attach', sessionId: sid, attachId: 2, caps: SHOW_CAPS }));
-          await until(() => R.attached(A, sid).length === 2 && s._historyLoaded === true, 4000);
+          const headDir = path.join(scratchDir, `heads-must-${tag}`); fs.mkdirSync(headDir, { recursive: true });
+          const sessionsM = new Map(), sid = `sb-must-${tag}`;
+          const factory = facM(sessionsM, headDir, ['default'], require(path.join(REPO, 'src/codex-session-store.js')).CodexSessionMessages, require(path.join(REPO, 'src/session-store.js')).SessionMessages, createRequire(path.join(REPO, 'src/server/mounts-plugins-wiring.js')));
+          const ctxM = new Proxy({ activeSessions: sessionsM, WS_OPEN: 1, BUFFERS_DIR: headDir, SOCKETS_DIR: scratchDir, fs, path, os, telemetry: { record() { } }, serverNotice() { }, activeSessionsPayload: () => [], resizeSessionToMin() { },
+            broadcastActiveSessions() { }, broadcastToSession() { }, refreshWebuiPids() { }, readSessionMeta: () => null, writeSessionMeta() { }, readLayouts: () => ({}), writeLayouts() { }, createSessionMessages: factory }, { has: () => true, get: (t, k) => (k in t ? t[k] : undefined) });
+          const onM = {}, wssM = { _heartbeatTimer: true, clients: new Set(), on: (ev, fn) => { onM[ev] = fn; } };
+          WSH.registerWsHandler(wssM, ctxM);
+          const s = { backend: 'opencode', mode: 'chat', backendSessionId: OCID, cwd: '/srv/stand-in', buffer: [1, 2, 3, 4].map((k) => rec(k, `start card ${k}`)).join(''), clients: new Map(), name: sid, _normalizer: createMessageManager('opencode', sid), _historyLoaded: false, _normEpoch: 1 };
+          sessionsM.set(sid, s);
+          const h = {}, frames = []; const sock = { readyState: 1, bufferedAmount: 0, send: (t) => frames.push(JSON.parse(t)), on: (ev, fn) => { h[ev] = fn; }, ping() { }, terminate() { }, close() { } }; wssM.clients.add(sock); onM.connection(sock);
+          const attachedN = () => frames.filter((f) => f.type === 'attached' && f.sessionId === sid).length;
+          h.message(JSON.stringify({ type: 'attach', sessionId: sid, attachId: 1, caps: SHOW_CAPS, shown: false }));
+          await until(() => attachedN() === 1, 4000);
+          const hidden = { loaded: s._historyLoaded === true, cause: s._historyNotLoaded || null };
+          // the live feed while it is off screen: each record in the ring (acp-events' append) and its card in the manager
+          for (const [k, text] of [[5, 'live card before the cut'], [6, 'after the cut one'], [7, 'after the cut two']]) { const r = rec(k, text); s.buffer += r; feedLive(s, JSON.parse(r)); }
+          // THE TRIM (acp-events: past its bound the ring is cut at a whole line, its oldest part) — its cut handed to the head
+          const cutAt = s.buffer.indexOf(rec(6, 'after the cut one')), cutPart = s.buffer.slice(0, cutAt);
+          if (handCut) HEADm.keepCut(s, sid, cutPart, { buffersDir: headDir, writer: writerOf() });
+          s.buffer = s.buffer.slice(cutAt);
+          h.message(JSON.stringify({ type: 'attach', sessionId: sid, attachId: 2, caps: SHOW_CAPS }));
+          await until(() => attachedN() === 2 && s._historyLoaded === true, 4000);
           const shown = JSON.stringify((s._normalizer && s._normalizer.messages || []).map((m) => m.content));
-          return { hiddenLoaded, start: shown.includes('start card one'), live: shown.includes('live card before the cut') };
+          fs.rmSync(headDir, { recursive: true, force: true });
+          return { hidden, start1: shown.includes('start card 1'), live: shown.includes('live card before the cut'), last: shown.includes('after the cut two') };
         };
-        const M = await mustScene('acp-must');
-        const kept = OCST.ringReader; let MR = null;
-        try { OCST.ringReader = true; MR = await mustScene('acp-must-red'); } finally { OCST.ringReader = kept; }
-        ok(M.hiddenLoaded === true && M.start && M.live && kept !== true && !!MR && MR.hiddenLoaded === false && !MR.live,
-          `B-54e3 ROUND 350's MUST (主开发 r14483): a live OPENCODE window hidden at a start loads whole, its live card stands through a ring cut and the shown attach (${JSON.stringify(M)}); RED (the store declaring a ring reader — 0fa2767c4's form): hidden not loaded, then rebuilt from the cut ring at the shown attach — the live card is gone (${JSON.stringify(MR)})`, JSON.stringify({ M, MR }));
+        const M = await mustScene('kept', { handCut: true }), MR = await mustScene('red', { handCut: false });
+        ok(M.hidden.loaded === false && M.hidden.cause === 'not_shown' && M.start1 && M.live && M.last && !MR.start1 && !MR.live && MR.last,
+          `B-54e3 ROUND 350's MUST UNDER THE KEPT HEAD (主开发 r14483, r14502): a live OPENCODE window hidden at a start is answered from its ring (${JSON.stringify(M.hidden)}); its ring cut past a live card, the cut handed to the head; shown, every card since the start stands (${JSON.stringify(M)}); RED (the trim that hands nothing): the cards the cut took are gone (${JSON.stringify(MR)})`, JSON.stringify({ M, MR }));
       }
       // B-54e3 (主开发 r14378): CODEX's store declares the ring reader too — its windows not on screen are answered from the ring like
       // claude's, its first shown one loads whole as today. RED (the release's store: codex without the declaration): they load whole
@@ -1070,13 +1087,13 @@ console.log('— ⑤ row B-422c: a rebuild of a history the reader refused (notL
         asking: { prep: ({ s }) => { s._normalizer._askIds = new Set(['ask-1']); s._normalizer.pendingAsks = () => [{ id: 'ask-1' }]; } },
         'old-page': { caps: SHOW_CAPS },
         rebuild: { prep: ({ s }) => { s._rebuildPromise = new Promise(() => { }); } },
-        harness: { prep: ({ s }) => { s.backend = 'opencode'; require(path.join(REPO, 'src/harnesses')).get('opencode').store.cardsOnlyHere = undefined; } },   // B-54e3 (r14483): a store with no ring reader and no cardsOnlyHere — opencode's with its word taken out (put back after the bars)
-        'cards-only-here': { prep: ({ s }) => { s.backend = 'opencode'; require(path.join(REPO, 'src/harnesses')).get('opencode').store.cardsOnlyHere = true; } },   // B-54e3 (r14465 (c), r14483): a live opencode / ACP conversation, its older cards only here
+        harness: { prep: ({ s }) => { s.backend = 'opencode'; require(path.join(REPO, 'src/harnesses')).get('opencode').store.ringReader = undefined; } },   // B-54e3 the kept head (r14502): every chat store reads its ring — a store with its ring word planted out (put back after the bars)
+        'cards-only-here': { prep: ({ s }) => { s.backend = 'opencode'; s._headFailed = 'ENOSPC'; } },   // B-54e3 the kept head (r14502): a live opencode / ACP session whose keep FAILED in this hub life — its older cards only here
         queued: { prep: ({ s }) => { s.backend = 'codex'; s.pty = { write() { } }; s._normalizer.queueState = () => [{ id: 'q-1', text: 'the next message' }]; } },   // B-54e3 (r14394 M2): a CODEX queue item, its process live
         attaching: { prep: ({ s }) => { for (const e of s.clients.values()) e.pending = true; } },   // r8975 (1): an entry still in its attach's waits
         unreadable: { prep: ({ s }) => { s.host = 'machine-away'; } },   // r8975 (4): on a paired machine whose link is not online
       })) { const b = await letGo('c3-bar-' + k, { ...o, act: 'one' }); await turns(3); bars[k] = { why: b.res.why, loaded: b.loaded, frames: b.frames, w: b.w1 === b.w0 }; }
-      require(path.join(REPO, 'src/harnesses')).get('opencode').store.cardsOnlyHere = true;   // the planted bar put back
+      require(path.join(REPO, 'src/harnesses')).get('opencode').store.ringReader = true;   // the planted bar put back
       { const b = await letGo('c3-bar-asking-codex', { act: 'one', prep: ({ s }) => { s.backend = 'codex'; s.pty = { write() { } }; s._normalizer.pendingApprovals = new Map([['req-1', { method: 'item/commandExecution/requestApproval' }]]); } }); await turns(3); bars['asking (codex\'s own list)'] = { why: b.res.why === 'asking' ? 'asking (codex\'s own list)' : b.res.why, loaded: b.loaded, frames: b.frames, w: b.w1 === b.w0 }; }   // B-54e3 (r14378 (4)): a codex question waiting
       ok(Object.entries(bars).every(([k, b]) => b.why === k && b.loaded === true && b.frames === 0 && b.w),
         'C3 (memo 2 + r8894 (4) + r8975 (1) (4) + B-54e3 r14378 (4)): NOT let go — off screen for less than the whole floor; shown on a page; a turn running; a question waiting (and a codex question in its manager\'s own list, its process live); a CODEX queue item, its process live; a page attached that never said «history-let-go» (an older page); a rebuild in flight; a harness that reads no output ring (a store planted without it); an opencode or ACP conversation whose older cards are only here («cards-only-here»); an attach still in its waits; a paired machine whose link is not online — each said by name, the history kept whole, no frame', JSON.stringify(bars));
@@ -1267,7 +1284,7 @@ console.log('— ⑤ row B-422c: a rebuild of a history the reader refused (notL
       }
       // B-54e3 (主开发 r14465, ROUND 350 r14483): THE ACP-FAMILY READERS, the real ones. (1) the generic ACP reader asked for the ring alone
       // (antigravity's base) reads it in slices — the same records as the whole read — and ONLY a ring-only reader has the off-loop read;
-      // (2) opencode's reader reads no ring alone (its store declares cardsOnlyHere and NO ring reader): a conversation in the live map reads
+      // (2) opencode's reader (B-54e3 the kept head, r14502: its store reads its ring again and keeps heads): a conversation in the live map reads
       // the journal, one not in it the serve; (3) antigravity's ring-only reader reads the journal ring alone — no kept steps (planted in its
       // cache), while its whole reader splices them before the ring. (4) the clock: a store that says the older cards of a live conversation
       // are only here is never let go, said «cards-only-here», asked BEFORE the bare harness word. REDS: antigravity's reader without its
@@ -1290,8 +1307,9 @@ console.log('— ⑤ row B-422c: a rebuild of a history the reader refused (notL
         const fL = facts(), fW = facts();
         const ocLive = new OCS.OpencodeServeSessionMessages(acpS(), 'oc-live', { live: true, facts: fL }); await ocLive.prepare();
         const ocWhole = new OCS.OpencodeServeSessionMessages(acpS(''), 'oc-whole', { live: false, facts: fW }); await ocWhole.prepare();
-        const ocAsk = new OCS.OpencodeServeSessionMessages(acpS(), 'oc-asked', { live: true, ringOnly: true, facts: facts() });   // the word handed anyway: no ring-only road is made
-        const oc = { liveAsked: fL.asked, liveRing: said(ocLive.raw(), 'ring answer 3'), wholeAsked: fW.asked, wholeServed: said(ocWhole.raw(), 'served whole'), noRingOnly: ocAsk._ringOnly !== true && typeof ocAsk.rawAsync !== 'function' };
+        const ocAsk = new OCS.OpencodeServeSessionMessages(acpS(), 'oc-asked', { live: true, ringOnly: true, facts: facts() });   // B-54e3 the kept head (r14502): a live conversation's ring-only road again
+        const ocStopAsk = new OCS.OpencodeServeSessionMessages(acpS(''), 'oc-stopped-asked', { live: false, ringOnly: true, facts: facts() });   // one not in the live map reads the serve whole, the word or not
+        const oc = { liveAsked: fL.asked, liveRing: said(ocLive.raw(), 'ring answer 3'), wholeAsked: fW.asked, wholeServed: said(ocWhole.raw(), 'served whole'), ringOnlyLive: ocAsk._ringOnly === true && typeof ocAsk.rawAsync === 'function', stoppedWhole: ocStopAsk._ringOnly !== true };
         // (3) antigravity's reader, its kept steps planted in its cache
         const plant = (M) => M._historyCache.set(AID, { account: null, steps: [{ idx: 0, type: 'PLANNER_RESPONSE', content: 'kept older answer', toolCalls: [], at: Date.now() - 60000 }], at: Date.now() });   // a planner step as the store reads it (src/agy-store.js conversationRecords walks its toolCalls)
         plant(AGYB);
@@ -1317,12 +1335,12 @@ console.log('— ⑤ row B-422c: a rebuild of a history the reader refused (notL
           ringWithin: SCa.letGoBar({ mode: 'chat', _historyLoaded: false, _historyNotLoaded: 'not_shown', _ringChars: 500, _normalizer: { queueState: () => [] }, clients: new Map() }, AT2, { ...OH, weight: 500 }),
           grown: SCa.letGoBar({ mode: 'chat', _historyLoaded: false, _normalizer: { queueState: () => [] }, clients: new Map() }, AT2, { ...OH, weight: 1e9 }),
           loaded: SCa.letGoBar(freeConv(), AT2, OH), stopped: SCa.letGoBar({ ...freeConv(), pty: null }, AT2, OH) };
-        const stores = { opencode: HREG.get('opencode').store.cardsOnlyHere === true && HREG.get('opencode').store.ringReader !== true, agy: HREG.get('antigravity').store.ringReader === true && HREG.get('antigravity').store.cardsOnlyHere !== true };
-        ok(gen.same && gen.wholeHasNoAsync && gen.ringHasAsync && oc.liveAsked === 0 && oc.liveRing && oc.noRingOnly && oc.wholeAsked === 1 && oc.wholeServed
+        const stores = { opencode: HREG.get('opencode').store.ringReader === true && HREG.get('opencode').store.keepsHead === true && HREG.get('opencode').store.cardsOnlyHere !== true, agy: HREG.get('antigravity').store.ringReader === true && HREG.get('antigravity').store.cardsOnlyHere !== true && HREG.get('antigravity').store.keepsHead !== true };
+        ok(gen.same && gen.wholeHasNoAsync && gen.ringHasAsync && oc.liveAsked === 0 && oc.liveRing && oc.ringOnlyLive && oc.stoppedWhole && oc.wholeAsked === 1 && oc.wholeServed
           && ag && !ag.ringKept && ag.ringRing && ag.wholeKept && ag.redKept
           && clk.word === 'cards-only-here' && clk.harness === 'harness' && clk.free === null && clk.red === 'harness'
           && clk.notLoaded === 'not-loaded' && clk.ringWithin === 'ring-within' && clk.grown === 'cards-only-here' && clk.loaded === 'cards-only-here' && clk.stopped === 'cards-only-here' && stores.opencode && stores.agy,
-          `B-54e3 (主开发 r14465, round 350 r14483): THE ACP-FAMILY READERS — the generic ACP reader reads the ring alone in slices (${JSON.stringify(gen)}); opencode's reader has no ring-only road: live it reads the journal, not in the live map the serve (${JSON.stringify(oc)}); antigravity's ring-only reader holds no kept step while its whole reader splices them (${JSON.stringify(ag)}); the clock — a store whose older cards are only here is held by its own word, asked before the harness word; the residence words win (nothing loaded: «not-loaded»; drawn within its ring: «ring-within»; loaded or grown past its ring: «cards-only-here»); a stopped conversation kept in the live map: «cards-only-here» (${JSON.stringify(clk)}); the stores (${JSON.stringify(stores)}) — REDS: the antigravity reader without its line splices the kept steps, the clock with its word after the harness check says «harness»`,
+          `B-54e3 (主开发 r14465, round 350 r14483): THE ACP-FAMILY READERS — the generic ACP reader reads the ring alone in slices (${JSON.stringify(gen)}); opencode's reader — live it reads the journal (the ring alone when asked, B-54e3 the kept head), not in the live map the serve whole (${JSON.stringify(oc)}); antigravity's ring-only reader holds no kept step while its whole reader splices them (${JSON.stringify(ag)}); the clock — a store whose older cards are only here is held by its own word, asked before the harness word; the residence words win (nothing loaded: «not-loaded»; drawn within its ring: «ring-within»; loaded or grown past its ring: «cards-only-here»); a stopped conversation kept in the live map: «cards-only-here» (${JSON.stringify(clk)}); the stores (${JSON.stringify(stores)}) — REDS: the antigravity reader without its line splices the kept steps, the clock with its word after the harness check says «harness»`,
           JSON.stringify({ gen, oc, ag, clk, stores }));
 
         // (3) ROUND 350 (主开发 r14483): A RECORD THAT ARRIVES WHILE THE SLICED PARSE YIELDS is not lost to the hidden window — the tail past
@@ -1498,18 +1516,20 @@ console.log('— ⑤ row B-422c: a rebuild of a history the reader refused (notL
             JSON.stringify({ E, ER }));
         }
 
-        // (4) ROUND 350 (主开发 r14483): THE ROADS CARRY THE DECLARATION — the act's verdict (barOf), the free judge (freeOf), the held count
-        // (offPart's held, heldNow) and the pass's plan each read the store's cardsOnlyHere. The scene: a loaded OPENCODE conversation off
-        // screen past the floor whose store, for the scene, declares a ring reader too — so the declaration alone holds it. RED: a copy whose
-        // reading of the declaration says nothing — every road lets it go
+        // (4) ROUND 350 (主开发 r14483), UNDER THE KEPT HEAD (r14502): THE ROADS CARRY THE WORD — the act's verdict (barOf), the free judge
+        // (freeOf), the held count (offPart's held, heldNow) and the pass's plan each read it. The scene: a loaded OPENCODE session off screen
+        // past the floor whose keep FAILED in this hub life — held «cards-only-here» by that alone. RED: a copy reading neither the word nor
+        // the failed keep — every road lets it go
         {
           const OCST4 = HREG.get('opencode').store, keptRR = OCST4.ringReader, MIN4 = 60 * 1000, CLK4 = Date.now() + 11 * MIN4;
           const hrSrc4 = fs.readFileSync(path.join(REPO, 'src/server/history-release.js'), 'utf8');
-          const HRno = require(mcA('b54e3-roads', REPO).write('src/server/history-release.js', anchA(hrSrc4, "const onlyHere = (s) => { try { return !!deps && deps.harnessOf(s.backend || 'claude').store?.cardsOnlyHere === true; } catch { return false; } };", 'const onlyHere = () => false;   // B-54e3 RED: the declaration read nowhere', 'b54e3-roads'), 'b54e3-roads'));
+          const roadsRed = anchA(anchA(hrSrc4, "const onlyHere = (s) => { try { return !!deps && require('./journal-head.js').onlyHere(deps.harnessOf(s.backend || 'claude').store, s); } catch { return false; } };", 'const onlyHere = () => false;   // B-54e3 RED: the declaration read nowhere', 'b54e3-roads'),
+            "const ringOk = (s) => { try { return !!deps && require('./journal-head.js').ringReadable(deps.harnessOf(s.backend || 'claude').store, s); } catch { return false; } };", "const ringOk = (s) => { try { return !!deps && deps.harnessOf(s.backend || 'claude').store?.ringReader === true; } catch { return false; } };   // B-54e3 RED: the failed keep read nowhere", 'b54e3-roads-ring');
+          const HRno = require(mcA('b54e3-roads', REPO).write('src/server/history-release.js', roadsRed, 'b54e3-roads'));
           const roads = async (HRx, tag) => {
             const s = { backend: 'opencode', mode: 'chat', backendSessionId: 'oc-' + tag, cwd: '/srv/stand-in', buffer: '', clients: new Map(), name: tag, _normalizer: createMessageManager('opencode', tag), _historyLoaded: false, _normEpoch: 1 };
             await NZ.rebuildHistory(s, tag, [1, 2, 3, 4].map((k) => JSON.parse(chunk('road-' + k, 'road answer ' + k + ' ' + 'y'.repeat(400)))), {});
-            s._loadedAt = 1; s._shown = { by: new Set(), endAt: 1, startAt: 0 };
+            s._loadedAt = 1; s._shown = { by: new Set(), endAt: 1, startAt: 0 }; s._headFailed = 'ENOSPC';   // B-54e3 the kept head: this session's keep failed — its older cards only here
             const m = new Map([[tag, s]]);
             HRx.wire({ activeSessions: m, createSessionMessages: () => ({ rawAsync: async () => [], raw: () => [] }), harnessOf: HREG.get, rebuildHistory: NZ.rebuildHistory, serverSetting: () => undefined, hosts: null });
             HRx.setNow(() => CLK4); HRx.setFloor(10 * MIN4); HRx.setBudget(1); HRx.setJournal(() => { });
@@ -1519,11 +1539,131 @@ console.log('— ⑤ row B-422c: a rebuild of a history the reader refused (notL
             return { bar, free, held: part ? part.held : null, passHeld: res.held, letGo: res.letGo, loaded: s._historyLoaded };
           };
           let RD = null, RR = null;
-          try { OCST4.ringReader = true; RD = await roads(HR, 'oc-roads'); RR = await roads(HRno, 'oc-roads-red'); } finally { OCST4.ringReader = keptRR; }
+          try { RD = await roads(HR, 'oc-roads'); RR = await roads(HRno, 'oc-roads-red'); } finally { OCST4.ringReader = keptRR; }
           ok(!!RD && RD.bar === 'cards-only-here' && RD.free === false && RD.held > 0 && RD.passHeld > 0 && RD.letGo === 0 && RD.loaded === true
             && !!RR && RR.bar === null && RR.free === true && RR.held === 0 && RR.letGo === 1 && RR.loaded === false,
             `B-54e3 ROUND 350 (4) (主开发 r14483): the declaration rides every road of the release — the act's verdict «${RD && RD.bar}», the free judge ${RD && RD.free}, the held count ${RD && RD.held} (the pass's ${RD && RD.passHeld}), the pass let go ${RD && RD.letGo}; RED (the declaration read nowhere): ${JSON.stringify(RR)}`,
             JSON.stringify({ RD, RR }));
+        }
+
+        // B-54e3 THE KEPT HEAD (主开发 r14502): src/server/journal-head.js, its own legs over stand-in writers (the store writer's three verbs:
+        // dirty with its produce and onWritten, durable, forget) and once over the real store writer (the file's mode).
+        {
+          const HD = require(path.join(REPO, 'src/server/journal-head.js')), WF = require(path.join(REPO, 'src/server/wrapper-files.js'));
+          const hdSrc = fs.readFileSync(path.join(REPO, 'src/server/journal-head.js'), 'utf8');
+          const KID = 'c1b2c3d4-e5f6-4a7b-8c9d-0123456789ef';
+          const R = (k, text = `record ${k}`) => JSON.stringify({ ts: `2026-12-20T23:00:${String(k % 60).padStart(2, '0')}.000Z`, type: 'acp', kind: 'update', sessionId: KID, update: { sessionUpdate: 'agent_message_chunk', messageId: 'k-' + k, content: { type: 'text', text } } }) + '\n';
+          const ACK = (n) => JSON.stringify({ type: '_stdin_ack', timestamp: 1797800000000 + n }) + '\r\n';
+          const syncWriter = (log = []) => ({ dirty(file, o) { const p = o.produce(); if (p && p.append) { fs.appendFileSync(file, p.append, { mode: o.mode }); o.onWritten(true, null); } log.push(o); }, durable: async () => true, forget(f) { log.push({ forgot: f }); } });
+          const countOf = (text, k) => text.split(R(k)).length - 1;
+          const dirOf = (tag) => { const d = path.join(scratchDir, `heads-${tag}`); fs.rmSync(d, { recursive: true, force: true }); fs.mkdirSync(d, { recursive: true }); return d; };
+
+          // (a) (r14502 (a)) THE SEAM ACROSS TWO HUB LIVES, other lines interleaved in the hub's ring: life one's ring holds records with acks, a
+          // dtach preamble and carriage returns among them; its trim keeps the RECORD lines alone, in the wrapper's bytes. Life two's ring is
+          // seeded from the wrapper's buffer (records alone), beginning before the head's end; its first trim appends only what lies past the
+          // seam — every record once. RED: the plain cut handed whole (life one's head then holds the acks, its end never meets the seeded ring,
+          // and the overlap is appended a second time)
+          const twoLives = async (M, tag) => {
+            const dir = dirOf(tag), sid = `sess-head-${tag}`, file = M.headFileOf(dir, sid);
+            const s1 = { backend: 'opencode', mode: 'chat', buffer: '' };
+            const ring1 = '\x1b[H\x1b[2J' + R(1) + ACK(1) + R(2) + R(3).replace(/\n$/, '\r\n') + ACK(2) + R(4) + ACK(3) + R(5) + 'a line that is no record\n';
+            M.keepCut(s1, sid, ring1, { buffersDir: dir, writer: syncWriter() }); await s1._headChain;
+            const s2 = { backend: 'opencode', mode: 'chat', buffer: '' };   // the restart: a new session object, its ring the wrapper's buffer
+            const cut2 = [4, 5, 6, 7, 8].map((k) => R(k)).join('');
+            M.keepCut(s2, sid, cut2, { buffersDir: dir, writer: syncWriter() }); await s2._headChain;
+            const head = fs.readFileSync(file, 'utf8');
+            return { head, counts: [1, 2, 3, 4, 5, 6, 7, 8].map((k) => countOf(head, k)), acks: head.includes('_stdin_ack'), joined: s2._headJoined === true };
+          };
+          const HDplain = require(mcA('b54e3-head-plain', REPO).write('src/server/journal-head.js', anchA(hdSrc, '    const text = recordLinesOf(cutText);\n', '    const text = String(cutText || \'\');   // B-54e3 RED: the plain cut handed whole\n', 'b54e3-head-plain'), 'b54e3-head-plain'));
+          const L2 = await twoLives(HD, 'lives'), L2R = await twoLives(HDplain, 'lives-red');
+          ok(L2.counts.every((n) => n === 1) && !L2.acks && L2.joined && L2R.counts[3] === 2 && L2R.counts[4] === 2 && L2R.acks,
+            `B-54e3 THE KEPT HEAD (a) (主开发 r14502 (a)): across two hub lives with acks, a preamble and carriage returns among the records of the first ring — the head holds the RECORD lines alone and every record once (${JSON.stringify(L2.counts)}); RED (the plain cut handed whole): life one's acks stand in the head, its end does not meet the seeded ring, and the overlap is appended twice (${JSON.stringify(L2R.counts)})`, JSON.stringify({ L2: L2.counts, L2R: L2R.counts }));
+
+          // (b) A LATER TRIM OF A LIFE APPENDS PLAINLY — a true repeat (a record written again byte for byte, a repeated delta in one
+          // millisecond) at the start of a later cut stands. RED: the join at every trim — it takes the repeat for the seam and drops it
+          const repeat = async (M, tag) => {
+            const dir = dirOf(tag), sid = `sess-head-${tag}`, file = M.headFileOf(dir, sid), s = { backend: 'opencode', mode: 'chat', buffer: '' };
+            M.keepCut(s, sid, R(1) + R(2) + R(3), { buffersDir: dir, writer: syncWriter() }); await s._headChain;
+            M.keepCut(s, sid, R(3) + R(4), { buffersDir: dir, writer: syncWriter() }); await s._headChain;   // its first line the head's last, byte for byte: a NEW record
+            return { threes: countOf(fs.readFileSync(file, 'utf8'), 3), four: countOf(fs.readFileSync(file, 'utf8'), 4) };
+          };
+          const HDjoin = require(mcA('b54e3-head-join', REPO).write('src/server/journal-head.js', anchA(hdSrc, '    const first = session._headJoined !== true;\n', '    const first = true;   // B-54e3 RED: the join at every trim\n', 'b54e3-head-join'), 'b54e3-head-join'));
+          const RP = await repeat(HD, 'repeat'), RPR = await repeat(HDjoin, 'repeat-red');
+          ok(RP.threes === 2 && RP.four === 1 && RPR.threes === 1 && RPR.four === 1,
+            `B-54e3 THE KEPT HEAD (b): a later trim of a hub life appends plainly — a true repeat stands (${JSON.stringify(RP)}); RED (the join at every trim): the repeat is taken for the seam and dropped (${JSON.stringify(RPR)})`, JSON.stringify({ RP, RPR }));
+
+          // (c) A FAILED APPEND (no space): the session's keep has failed for this hub life — said ONCE by its id however often it fails; its
+          // store reads no ring for it (its hidden attach loads whole) and holds it «cards-only-here»; nothing more is queued
+          {
+            const said = [], s = { backend: 'opencode', mode: 'chat', buffer: '' }, store = HREG.get('opencode').store;
+            const failing = { dirty(file, o) { o.produce(); o.onWritten(false, Object.assign(new Error('no space'), { code: 'ENOSPC' })); }, durable: async () => false, forget() { } };
+            HD.keepCut(s, 'sess-head-full', R(1), { buffersDir: dirOf('full'), writer: failing, log: (l) => said.push(l) }); await s._headChain;
+            HD.keepCut(s, 'sess-head-full', R(2), { buffersDir: dirOf('full2'), writer: failing, log: (l) => said.push(l) }); await s._headChain;
+            const F = { failed: s._headFailed, said: said.length, byId: said.every((l) => l.includes('sess-head-full') && !l.includes('record ')), ring: HD.ringReadable(store, s), held: HD.onlyHere(store, s), fresh: HD.ringReadable(store, {}) && !HD.onlyHere(store, {}) };
+            ok(F.failed === 'ENOSPC' && F.said === 1 && F.byId && F.ring === false && F.held === true && F.fresh,
+              `B-54e3 THE KEPT HEAD (c): a failed append — the keep failed for this hub life (${F.failed}), said once by the session's id and never its words; its store reads no ring for it and holds it «cards-only-here»; a session whose keep stands reads its ring (${JSON.stringify(F)})`, JSON.stringify(F));
+          }
+
+          // (d) EVERY DOOR BY THE ONE LIST: the head and its rotated copy are kinds of THE ONE LIST — the end of a session (removeWrapperFiles,
+          // which the kill, the exit's teardown, the boot's retires and a move read) and the age sweep remove them; before the list removes the
+          // head the store writer FORGETS it and its queue is dropped (no append still pending writes it back). RED: a removal without the forget
+          {
+            const doors = async (W, tag) => {
+              const dir = dirOf(tag), sid = `sess-door-${tag}`, log = [], s = { backend: 'opencode', mode: 'chat', buffer: '' };
+              const queuing = { dirty(file, o) { log.push(o); }, durable: async () => true, forget(f) { log.push({ forgot: f }); } };   // writes nothing yet: the append stays pending
+              HD.keepCut(s, sid, R(1), { buffersDir: dir, writer: queuing }); await s._headChain;
+              fs.writeFileSync(path.join(dir, `${sid}.head`), R(0)); fs.writeFileSync(path.join(dir, `${sid}.head.1`), R(0));
+              W.removeWrapperFiles(dir, sid);
+              await until(() => !fs.existsSync(path.join(dir, `${sid}.head.1`)), 2000);
+              const o = log.find((x) => x.produce), late = o ? o.produce() : 'none';
+              return { gone: !fs.existsSync(path.join(dir, `${sid}.head`)) && !fs.existsSync(path.join(dir, `${sid}.head.1`)), forgot: log.some((x) => x.forgot === path.join(dir, `${sid}.head`)), late };
+            };
+            const wfSrc = fs.readFileSync(path.join(REPO, 'src/server/wrapper-files.js'), 'utf8');
+            const WFno = require(mcA('b54e3-head-door', REPO).write('src/server/wrapper-files.js', anchA(wfSrc, "    if (k === 'head') forgetHead(f);", '    /* B-54e3 RED: no forget */', 'b54e3-head-door'), 'b54e3-head-door'));
+            const D1 = await doors(WF, 'door'), DR = await doors(WFno, 'door-red');
+            const swDir = dirOf('sweep'); fs.writeFileSync(path.join(swDir, 'sess-old-1.head'), R(0)); fs.writeFileSync(path.join(swDir, 'sess-old-1.head.1'), R(0));
+            const swept = WF.sweepAgedWrapperFiles(swDir, { cutoff: Date.now() + 60000, isActive: () => false });
+            const K = { kinds: WF.WRAPPER_FILE_KINDS.includes('head') && WF.WRAPPER_FILE_KINDS.includes('head.1'), pattern: WF.AGED_WRAPPER_FILE.test('sess-1-2.head') && WF.AGED_WRAPPER_FILE.test('sess-1-2.head.1') && !WF.AGED_WRAPPER_FILE.test('sess-1-2.headx'), swept };
+            ok(D1.gone && D1.forgot && D1.late === null && K.kinds && K.pattern && K.swept === 2 && DR.gone && !DR.forgot && DR.late !== null,
+              `B-54e3 THE KEPT HEAD (d): the head and its rotated copy are kinds of THE ONE LIST — the end of a session removes both, the writer forgetting the head first and its pending append dropped (${JSON.stringify(D1)}), the age sweep takes them (${JSON.stringify(K)}); RED (a removal without the forget): the append still pending would write it back (${JSON.stringify(DR)})`, JSON.stringify({ D1, DR, K }));
+          }
+
+          // (e) THE WRITER's WORDS AND THE FILE's MODE: the store writer is asked under the timed-sync row's literal name, an append ring of
+          // 32 MiB with its rotated copy, the file 0600 (no rank 0, never urgent); over the REAL store writer the file lands 0600
+          {
+            const log = [], s = { backend: 'opencode', mode: 'chat', buffer: '' };
+            HD.keepCut(s, 'sess-head-words', R(1), { buffersDir: dirOf('words'), writer: syncWriter(log) }); await s._headChain;
+            const o = log.find((x) => x.produce) || {};
+            const realDir = dirOf('real'), sr = { backend: 'opencode', mode: 'chat', buffer: '' };
+            HD.keepCut(sr, 'sess-head-real', R(1) + R(2), { buffersDir: realDir }); await sr._headChain;
+            const landed = sr._headKeep ? await sr._headKeep.landed() : false;
+            let mode = null; try { mode = fs.statSync(path.join(realDir, 'sess-head-real.head')).mode & 0o777; } catch { }
+            const TSR = require(path.join(REPO, 'src/timed-sync.js'));
+            const Wd = { name: o.name === 'journal-head.write' && !!(TSR.STORES && TSR.STORES['journal-head.write']), ring: o.rotateAt === 32 * 1024 * 1024, mode: o.mode === 0o600, rank: o.rank === undefined && o.urgent !== true, real: landed === true && mode === 0o600 };
+            ok(Object.values(Wd).every(Boolean), `B-54e3 THE KEPT HEAD (e): the store writer is asked under its timed-sync row's name, an append ring of 32 MiB, the file 0600, rank 1 and never urgent; over the real store writer the file lands 0600 (${JSON.stringify({ ...Wd, modeRead: mode == null ? null : mode.toString(8) })})`, JSON.stringify(Wd));
+          }
+
+          // (f) THE READ WAITS FOR THE WRITER's LANDING: a whole read asked while the cut's append is still on its way reads the head WITH it
+          // (the session's chain, then the writer's durable for the file). RED: a read that does not wait — the cut is missing from the head
+          const landing = async (M, tag) => {
+            const dir = dirOf(tag), sid = `sess-head-${tag}`, s = { backend: 'opencode', mode: 'chat', buffer: R(9) };
+            let land = null;
+            const later = { dirty(file, o) { land = new Promise((res) => setImmediate(() => setImmediate(() => { const p = o.produce(); if (p && p.append) fs.appendFileSync(file, p.append); o.onWritten(true, null); res(true); }))); }, durable: () => land || Promise.resolve(true), forget() { } };
+            M.keepCut(s, sid, R(1) + R(2), { buffersDir: dir, writer: later });
+            const text = await M.wholeText(s, sid, { buffersDir: dir });
+            if (land) await land;
+            return { one: text.includes(R(1)), ring: text.includes(R(9)) };
+          };
+          const HDnoWait = require(mcA('b54e3-head-wait', REPO).write('src/server/journal-head.js', anchA(anchA(hdSrc, '  try { if (session && session._headChain) await session._headChain; } catch { }\n', '', 'b54e3-head-wait-chain'), '  try { if (session && session._headKeep) await session._headKeep.landed(); } catch { }\n', '   // B-54e3 RED: the read does not wait\n', 'b54e3-head-wait'), 'b54e3-head-wait'));
+          const LW = await landing(HD, 'land'), LWR = await landing(HDnoWait, 'land-red');
+          ok(LW.one && LW.ring && !LWR.one && LWR.ring,
+            `B-54e3 THE KEPT HEAD (f): a whole read asked while the cut's append is on its way waits for the writer's landing and reads it (${JSON.stringify(LW)}); RED (a read that does not wait): the cut is missing (${JSON.stringify(LWR)})`, JSON.stringify({ LW, LWR }));
+
+          // (g) KEYED BY THE HUB SESSION on the hub's own disk, a paired machine's session alike (its trim is the hub's); the settings export,
+          // an allow list of named sections, never names the buffers' folder
+          const persist = fs.readFileSync(path.join(REPO, 'src/routes/persistence.js'), 'utf8');
+          const G = { sameForHost: HD.headFileOf('/b', 'sess-9-9') === path.join('/b', 'sess-9-9.head'), noExport: !/take\(['"]session-buffers/.test(persist) && !/take\(['"]sessionBuffers/.test(persist) };
+          ok(G.sameForHost && G.noExport, `B-54e3 THE KEPT HEAD (g): the head's file is the hub session's, on the hub's disk, whatever machine runs the conversation; the settings export names no buffers' folder (${JSON.stringify(G)})`, JSON.stringify(G));
         }
       }
       // the ONE SEAM: off (0) lets nothing go; a hub within its budget lets nothing go

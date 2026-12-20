@@ -59,11 +59,11 @@ const isOn = () => budgetNow() > 0;
 /** The ws-handler hands what the act needs (its sessions' map, the reader factory, the harness registry, the rebuild, the setting
  *  reader, the machines) — once. */
 function wire(d) { deps = d && typeof d === 'object' ? d : null; }
-const ringOk = (s) => { try { return !!deps && deps.harnessOf(s.backend || 'claude').store?.ringReader === true; } catch { return false; } };
+const ringOk = (s) => { try { return !!deps && require('./journal-head.js').ringReadable(deps.harnessOf(s.backend || 'claude').store, s); } catch { return false; } };   // B-54e3 the kept head: a store's word, judged per session (a failed keep reads no ring)
 /** B-54e3 (主开发 r14394 M2): its store declares that its output ring carries the owed queue record through every cut (claude's chat-ring) */
 const queueKept = (s) => { try { return !!deps && deps.harnessOf(s.backend || 'claude').store?.ringKeepsQueue === true; } catch { return false; } };
 /** B-54e3 (主开发 r14465 (c)): its store says the older cards of a conversation in the live map are only in the hub's memory (opencode, every ACP store) */
-const onlyHere = (s) => { try { return !!deps && deps.harnessOf(s.backend || 'claude').store?.cardsOnlyHere === true; } catch { return false; } };
+const onlyHere = (s) => { try { return !!deps && require('./journal-head.js').onlyHere(deps.harnessOf(s.backend || 'claude').store, s); } catch { return false; } };   // B-54e3: the store's word, or this session's failed keep
 /** r8975 (4): its history can be read back NOW — a conversation on this machine, or on a paired machine whose link is online this
  *  moment (hosts.linkState: never probes); offline or unknown ⇒ held (a copy here is not judged: held either way, the safe side) */
 const readable = (s) => { if (!s || !s.host) return true; try { return !!deps && !!deps.hosts && typeof deps.hosts.linkState === 'function' && deps.hosts.linkState(s.host) === 'online'; } catch { return false; } };

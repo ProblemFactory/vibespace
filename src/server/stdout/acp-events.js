@@ -82,11 +82,16 @@ function create({ engine, noteHarnessModels, deliverRef, permissionRulesRef }) {
         } catch (e) { console.error(`[acp] late record handling failed (${msg && msg.kind}): ${e.message}`); }
       }
     };
+    const HEAD = require('../journal-head.js');
+    const keepHead = (() => { try { return HEAD.keepsHead(require('../../harnesses').get(session.backend || '').store); } catch { return false; } })();   // B-54e3: the store's word, read once at the attach
     session._acpLate = routeLate; // B-299b A1 r2: the warm's cards that land after the attach drew its history (agy-backfill warmCards)
     ptyProcess.onData((output) => {
       session.buffer += output;
       // the ring keeps the last 800 000 bytes FROM A WHOLE LINE (lane agy-harness-fixes): a cut mid-line left a corrupt
       // half record as the history's first line
+      // B-54e3 THE KEPT HEAD (主开发 r14502): what the trim below cuts is kept on disk for a store that keeps heads — its record lines, by
+      // src/server/journal-head.js (the first trim of a hub life joined at the seam); the cut itself stays the one line below
+      if (keepHead && session.buffer.length > 1200000) { const c = session.buffer.indexOf('\n', session.buffer.length - 800000); HEAD.keepCut(session, id, c >= 0 ? session.buffer.slice(0, c + 1) : session.buffer); }
       if (session.buffer.length > 1200000) { const cut = session.buffer.indexOf('\n', session.buffer.length - 800000); session.buffer = cut >= 0 ? session.buffer.slice(cut + 1) : ''; }
       lineBuf += output;
       let nlIdx;

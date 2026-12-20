@@ -2279,9 +2279,12 @@ function createFacts(locator, { now = Date.now, nameBatch = NAME_BATCH, listCach
  *  records come from the serve API on prepare() (transcript-service awaits
  *  it; a consumer that does not is simply empty, never wrong). */
 class OpencodeServeSessionMessages extends AcpSessionMessages {
-  constructor(session, sessionId, { buffersDir = null, live = false, facts = null } = {}) {
-    super(session, sessionId, { buffersDir });
-    this._live = !!live || !!(session && typeof session.buffer === 'string' && session.buffer.length);
+  constructor(session, sessionId, { buffersDir = null, live = false, facts = null, ringOnly = false, wholeRead = null } = {}) {
+    // B-54e3 THE KEPT HEAD (主开发 r14502): a conversation in the live map reads its journal — the ring alone when asked for it (stage B,
+    // C3), else the kept head then the ring (`wholeRead`); one not in the live map reads the serve, whole, as before
+    const isLive = !!live || !!(session && typeof session.buffer === 'string' && session.buffer.length);
+    super(session, sessionId, { buffersDir, ringOnly: isLive && ringOnly === true, wholeRead: isLive ? wholeRead : null });
+    this._live = isLive;
     this._facts = facts;
     this._serveLoaded = false;
     this.source = this._live ? 'journal' : 'serve';

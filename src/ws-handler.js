@@ -287,7 +287,7 @@ async function warmTaskStateFor(session) {
 // neither word ⇒ today's road.
 const HISTORY_ON_SHOW = 'history-on-show';
 const notShownAttach = (data, session) => !!(data && data.shown === false && session && session.mode === 'chat' && session._normalizer && !session._historyLoaded
-  && (clientCaps(data) || []).includes(HISTORY_ON_SHOW) && harnessOf(session.backend || 'claude').store?.ringReader === true);
+  && (clientCaps(data) || []).includes(HISTORY_ON_SHOW) && require('./server/journal-head.js').ringReadable(harnessOf(session.backend || 'claude').store, session));   // B-54e3 the kept head: a session whose keep failed loads whole
 
 // row B-422c (r1243): the time the page asks again, said as a DELAY too (`retryIn`, ms from the hub's now) — a page's clock is not
 // the hub's; the page counts from its own now when the frame lands

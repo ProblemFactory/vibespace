@@ -1445,9 +1445,9 @@ function createSessionMessages(session, sessionId, { ringOnly = false } = {}) { 
       if (typeof h?.store?.createReader === 'function') {
         let live = false;
         for (const s of activeSessions.values()) if (s === session) { live = true; break; }
-        return h.store.createReader(session, sessionId, { buffersDir: BUFFERS_DIR, live });
+        return h.store.createReader(session, sessionId, { buffersDir: BUFFERS_DIR, live, ringOnly, ...require('./journal-head.js').readerWords(h.store, session, sessionId, { buffersDir: BUFFERS_DIR, ringOnly }) });   // B-54e3 the kept head (r14502): the ring word again, and a whole reader's head
       }
-      if (h?.store?.SessionMessages) return new h.store.SessionMessages(session, sessionId, { buffersDir: BUFFERS_DIR, ringOnly });   // B-54e3 (r14465, r14483): antigravity's ring reader (opencode's store builds its own and reads no ring alone)
+      if (h?.store?.SessionMessages) return new h.store.SessionMessages(session, sessionId, { buffersDir: BUFFERS_DIR, ringOnly, ...require('./journal-head.js').readerWords(h.store, session, sessionId, { buffersDir: BUFFERS_DIR, ringOnly }) });   // B-54e3 (r14465, r14483, r14502): antigravity's ring reader; the ACP store's ring reader and its kept head
     } catch (e) { console.error(`[session-messages] ${e.message}`); }
   }
   return session?.backend === 'codex'

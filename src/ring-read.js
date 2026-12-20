@@ -47,6 +47,26 @@ function tailSince(seen, now) {
   return null;
 }
 
+/** THE SEAM OF A KEPT HEAD (B-54e3 the kept head, 主开发 r14502): how much of `cut` (whole record lines) the end of `head` (the kept head's
+ *  last lines, its position 0 a line start) already holds — the LONGEST suffix of the head that equals a prefix of the cut: the cut's first
+ *  line found at a line start of the head, each such place in order checked byte for byte, at most MAX_CANDIDATES places. A restart seeds
+ *  the ring from the wrapper's buffer, which can begin before the head's end; the first trim of a hub life leaves this much out.
+ *  → the characters of `cut` the head already holds (0: none) */
+function seamOverlap(head, cut) {
+  const h = String(head || ''), c = String(cut || '');
+  const e = c.indexOf('\n');
+  if (!h || e < 0) return 0;
+  const first = c.slice(0, e + 1);
+  let checked = 0;
+  for (let p = h.indexOf(first); p >= 0 && checked < MAX_CANDIDATES; p = h.indexOf(first, p + 1)) {
+    if (p > 0 && h.charCodeAt(p - 1) !== 10) continue;
+    checked++;
+    const rest = h.length - p;
+    if (rest <= c.length && c.startsWith(p === 0 ? h : h.slice(p))) return rest;
+  }
+  return 0;
+}
+
 const TAIL_ROUNDS = 8;   // joins (or whole re-reads) at most; a stream that writes faster than a join yields is read again at the next ask
 /** ONE ring-only read, its tail joined: `ringOf()` → the ring text now; `read(text)` → (a promise of) the records of those whole lines,
  *  parsed (and merged) in slices; `join(out, text)` → out with a tail's whole lines added, in slices. Asked in the line by the caller. */
@@ -64,4 +84,4 @@ async function readWithTail(ringOf, read, join, { rounds = TAIL_ROUNDS } = {}) {
   return out;
 }
 
-module.exports = { inLine, turn, tailSince, wholeLines, readWithTail, MAX_CANDIDATES, TAIL_ROUNDS };
+module.exports = { inLine, turn, tailSince, wholeLines, readWithTail, seamOverlap, MAX_CANDIDATES, TAIL_ROUNDS };

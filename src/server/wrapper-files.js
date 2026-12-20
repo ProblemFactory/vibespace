@@ -295,8 +295,10 @@ function notificationSteerOf(wc, { inBand = null, published = false } = {}) {
  *  pattern (AGED_WRAPPER_FILE) and every end path — a kill (ws-handler endSession), the wrapper's exit teardown
  *  (session-stdout), a duplicate retired at boot (boot-restore retireDuplicate) — read THIS, never a list of their own
  *  (round 4 added `.receipts` to two of the three end paths by hand and missed the third). */
-const WRAPPER_FILE_KINDS = ['buf', 'json', 'img', 'receipts', 'settings'];   // img = the copies' kept pictures (lane claude-steer-inject r5): a folder; settings = B-e7c0's merged settings file (0600)
+const WRAPPER_FILE_KINDS = ['buf', 'json', 'img', 'receipts', 'settings', 'head', 'head.1'];   // head = B-54e3's KEPT HEAD of an ACP journal (src/server/journal-head.js, 0600) and its rotated copy   // img = the copies' kept pictures (lane claude-steer-inject r5): a folder; settings = B-e7c0's merged settings file (0600)
 const SAME_BREATH = new Set(['buf', 'json']);   // removed at once, as every end path always did (test-exit-forensics §4 reads their absence on the next line)
+/** B-54e3: a head this process keeps is forgotten by its queue and the store writer before its file goes (none kept: nothing asked) */
+function forgetHead(f) { try { require('./journal-head.js').forgetFile(f); } catch { } }
 /** A session's wrapper files go with it: the buffer and the sidecar at once, every other kind OFF THE LOOP (`fs.rm` with
  *  a callback — a file or a folder alike); one already gone is no error. */
 function removeWrapperFiles(BUFFERS_DIR, id, { keepBuf = false } = {}) {
@@ -304,6 +306,7 @@ function removeWrapperFiles(BUFFERS_DIR, id, { keepBuf = false } = {}) {
   for (const k of WRAPPER_FILE_KINDS) {
     if (keepBuf && k === 'buf') continue;   // r7308 (lane card-door-in-chat): the exit tomb could not read its tail whole — the buffer IS the evidence; the age sweep takes it
     const f = path.join(BUFFERS_DIR, `${id}.${k}`);
+    if (k === 'head') forgetHead(f);   // B-54e3: the store writer forgets the head first — no append still pending writes it back
     if (SAME_BREATH.has(k)) { try { fs.unlinkSync(f); } catch { } } else fs.rm(f, { recursive: true, force: true }, () => { });
   }
 }
@@ -313,7 +316,7 @@ function removeWrapperFiles(BUFFERS_DIR, id, { keepBuf = false } = {}) {
  *  renames over its sidecar (ci358-reds item 7), left behind when the wrapper is killed between its write and its rename.
  *  A file is unlinked only when untouched since `cutoff` AND its id is not live: a dead wrapper's files stop being
  *  written, so age is race-free by construction. Returns the count unlinked. */
-const AGED_WRAPPER_FILE = new RegExp(`^(.+)\\.(${[...WRAPPER_FILE_KINDS, 'json\\.\\d+\\.tmp'].join('|')})$`); // THE ONE LIST's kinds (lane human-cli r5) + the json.<pid>.tmp a wrapper killed between its sidecar temp and the rename leaves (ci358-reds item 7)
+const AGED_WRAPPER_FILE = new RegExp(`^(.+)\\.(${[...WRAPPER_FILE_KINDS.map((k) => k.replace(/\./g, '\\.')), 'json\\.\\d+\\.tmp'].join('|')})$`); // THE ONE LIST's kinds (lane human-cli r5) + the json.<pid>.tmp a wrapper killed between its sidecar temp and the rename leaves (ci358-reds item 7)
 function sweepAgedWrapperFiles(BUFFERS_DIR, { cutoff, isActive = () => false } = {}) {
   let swept = 0, names;
   try { names = fs.readdirSync(BUFFERS_DIR); } catch { return 0; }
@@ -323,6 +326,7 @@ function sweepAgedWrapperFiles(BUFFERS_DIR, { cutoff, isActive = () => false } =
     try {
       const st = fs.statSync(path.join(BUFFERS_DIR, fn));
       if (st.mtimeMs > cutoff) continue; // recently written → possibly a live-but-unadopted session
+      if (m[2] === 'head') forgetHead(path.join(BUFFERS_DIR, fn));   // B-54e3 (a head no live session keeps: nothing pending; forgotten all the same)
       if (m[2] === 'img') fs.rmSync(path.join(BUFFERS_DIR, fn), { recursive: true, force: true }); else fs.unlinkSync(path.join(BUFFERS_DIR, fn)); swept++;
     } catch {}
   }

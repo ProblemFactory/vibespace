@@ -1184,7 +1184,7 @@ function statusOf(records, id = 'status') {
 }
 
 class AcpSessionMessages {
-  constructor(session, sessionId, { buffersDir, ringOnly = false } = {}) {
+  constructor(session, sessionId, { buffersDir, ringOnly = false, wholeRead = null } = {}) {
     this._session = session;
     this._sessionId = sessionId;
     this._buffersDir = buffersDir;
@@ -1195,6 +1195,10 @@ class AcpSessionMessages {
     // and helper cards), and ONLY it has an off-loop read, in slices: a whole reader keeps today's road (its parse where it is asked)
     this._ringOnly = ringOnly === true;
     if (this._ringOnly) this.rawAsync = () => (this._rawAsync = this._rawAsync || RING.inLine(() => readRingWithTail(this._session)).then((all) => (this._all = this._all || all)));   // r14483: in the line, the tail fed
+    // B-54e3 THE KEPT HEAD (主开发 r14502): the WHOLE reader of a store that keeps heads gets its whole text from the hub (`wholeRead`, handed
+    // by src/server/mounts-plugins-wiring.js — src/server/journal-head.js wholeText: the head off the loop after the writer's landing, then
+    // the ring, joined at the seam), parsed in slices; the ring-only reader above reads no head. Neither module rides into the device bundle
+    else if (typeof wholeRead === 'function') this.rawAsync = () => (this._rawAsync = this._rawAsync || Promise.resolve().then(wholeRead).then((text) => parseAcpBufferRecordsAsync(text)).then((all) => (this._all = this._all || all)));
   }
   _ensureParsed() { if (!this._all) this._all = parseAcpBufferRecords(this._session?.buffer || ''); }
   get total() { this._ensureParsed(); return this._all.length; }

@@ -62,12 +62,13 @@ function acpHarness({ ui, id, label, command, args = ['acp'], env = {}, store = 
       // continuation. A harness whose agent DOES name it adds the hook to its
       // own store: src/harnesses/opencode.js reads it off `opencode serve`.
       SessionMessages: AcpSessionMessages,
-      // B-54e3 (主开发 r14465 (c), r14483 round 350's must): the OLDER CARDS of a conversation in the live map exist ONLY in the hub's
-      // memory (the journal is a ring; opencode's serve answers only a stopped conversation): C3 never lets one go, said «cards-only-here».
-      // NO RING READER: a hidden attach answered from the ring alone would leave it not loaded while the live feed grows it and the ring
-      // is cut, and its first shown attach would rebuild from the cut ring and drop every card drawn since the start — so its hidden
-      // attach takes the release's road (a whole load) and no ring-only reader is ever made for it
-      cardsOnlyHere: true,
+      // B-54e3 THE KEPT HEAD (主开发 r14502; r14465 (c), r14483 round 350's must before it): what the hub's ring of the journal cuts is
+      // KEPT ON DISK (src/server/journal-head.js), so the store reads its ring again: a hidden window is answered from the ring alone, C3
+      // lets a live conversation go, and its whole reader reads the head then the ring — every card drawn since the start comes back.
+      // A session whose keep FAILED in this hub life (a failed append) is judged per session: its hidden attach loads whole and C3 holds it
+      // «cards-only-here» (journal-head ringReadable / onlyHere)
+      ringReader: true,
+      keepsHead: true,
     },
     quota: NULL_QUOTA,            // no quota concept over ACP (usage_update is context size, not a subscription window)
     // AUTO-RESUME'S RESUME VERB (owner ruling 2026-09-08) — see the claude
