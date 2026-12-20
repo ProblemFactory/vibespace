@@ -22,6 +22,8 @@ import WebSocket from 'ws';
 export const JOINT_FRAME_CSS = 'position:fixed;left:0;top:0;width:380px;height:220px;z-index:2147483647;border:0';
 const LOOK = `(() => { const a = document.querySelector('a'), r = a ? a.getBoundingClientRect() : null; return { iw: innerWidth, ih: innerHeight, dpr: devicePixelRatio, link: r ? { x: Math.round(r.x), y: Math.round(r.y), w: Math.round(r.width), h: Math.round(r.height) } : null }; })()`;
 const BOUND_MS = 5000;
+/** r14403 (2): the joint step's waits are facts, each with its own bound (the frame's link read twice alike; the step formed) */
+const POLL_MS = 100, LOOK_BOUND_MS = 10000, STEP_BOUND_MS = 6000;
 
 const bounded = (p) => { let t = null; return Promise.race([p, new Promise((r) => { t = setTimeout(() => r({ error: { message: `no answer in ${BOUND_MS / 1000} s` } }), BOUND_MS); })]).finally(() => clearTimeout(t)); };
 
@@ -73,15 +75,33 @@ export async function jointStep({ cdp, evalJs, tapAt, sleep, cdpPort, linkUrl })
   const chrome = await cdp('Browser.getVersion').then((v) => (v && v.product) || '?').catch(() => '?');
   const e0 = (await cdp('Page.getNavigationHistory')).entries.length;
   await evalJs(`(() => { const f = document.createElement('iframe'); f.src = ${JSON.stringify(linkUrl)}; f.style.cssText = ${JSON.stringify(JOINT_FRAME_CSS)}; document.body.appendChild(f); return true; })()`);
-  await sleep(1500);
-  const frame = await frameLook({ cdp, cdpPort, linkUrl });
-  const point = jointPoint(frame);
+  // 主开发 r14403 (2), a speed unit of the heavy tier: the two fixed waits (1.5 s, then 1.2 s) are the facts they stood for, each
+  // asked again every POLL_MS up to its own bound — the frame's own link read the same twice in a row (its layout settled: Chrome 159
+  // lays it out at its box ÷ the pixel ratio), then, after the press, the tab's entries up by one with the frame off its link page.
+  // A bound that runs out reads as before: no point, or the step not formed — the suite's red by its own name
+  const t0 = Date.now();
+  let frame = null, seen = null;
+  for (;;) {
+    frame = await frameLook({ cdp, cdpPort, linkUrl });
+    const p = jointPoint(frame), key = p ? JSON.stringify([frame.iw, frame.ih, frame.link]) : null;
+    if (key && key === seen) break;
+    seen = key;
+    if (Date.now() - t0 >= LOOK_BOUND_MS) break;
+    await sleep(POLL_MS);
+  }
+  const point = jointPoint(frame), lookMs = Date.now() - t0;
   if (point) await tapAt(point[0], point[1]);
-  await sleep(1200);
-  const e1 = (await cdp('Page.getNavigationHistory')).entries.length;
-  const left = frame.own ? !(await frameTarget(cdpPort, linkUrl)) : null;   // the frame's own target no longer on its link page
+  const t1 = Date.now();
+  let e1 = e0, left = null;
+  for (;;) {
+    e1 = (await cdp('Page.getNavigationHistory')).entries.length;
+    left = frame.own ? !(await frameTarget(cdpPort, linkUrl)) : null;   // the frame's own target no longer on its link page
+    if (!point || (e1 === e0 + 1 && left !== false) || Date.now() - t1 >= STEP_BOUND_MS) break;
+    await sleep(POLL_MS);
+  }
+  const stepMs = Date.now() - t1;
   const formed = !!point && e1 === e0 + 1 && left !== false;
   const size = frame.error ? `the frame not read (${frame.error})` : `the frame's own ${frame.iw}×${frame.ih} at devicePixelRatio ${frame.dpr}, its link ${frame.link ? `at ${frame.link.x},${frame.link.y} ${frame.link.w}×${frame.link.h}` : 'none'}`;
   const words = `${size}; ${point ? `pressed at ${point[0]},${point[1]}` : 'NOT PRESSED (no point inside both the link and the frame\'s own size)'}; the tab's entries ${e0} → ${e1}${left === null ? '' : left ? ', the frame off its link page' : ', the frame STILL on its link page'}`;
-  return { formed, chrome, point, frame, entries: [e0, e1], on: left, words };
+  return { formed, chrome, point, frame, entries: [e0, e1], on: left, words, ms: { look: lookMs, step: stepMs } };
 }
