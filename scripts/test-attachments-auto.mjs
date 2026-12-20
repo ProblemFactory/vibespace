@@ -904,9 +904,18 @@ console.log('⑥ THE ENGINE: the door queues and answers at once; the worker fet
     let low = null;
     const R = await rig(`push-${tag}`, files, { seams: { floorHold: async () => low, share: () => null }, E0 });
     await settle(() => R.W.calls.length >= 2);
-    await new Promise((r) => setTimeout(r, 60));
+    // 主开发 r14535 / r14538 (lane bl-tests-a): THE RIG HELD STILL BY FACTS before the floor turns low — no pass running, the queue empty,
+    // the tally answered and counting every file the rig's vendor was asked for (no fetch in flight): the engine's other pushers of a whole
+    // digest (the first tally answer, a fetch's end, a pass) are done — at C's first hosted proof one landed in the red copy's look
+    // («pushed 1»). A quiet span AFTER the facts is a formation check only: a broadcast in it is NOT FORMED by name, never judged.
+    const bcs = () => R.bc.filter((m) => m && m.type === 'channels-updated').length;
+    await R.eng.idle('pics');
+    const facts = () => { const v = R.eng.autoView('pics'), asked = new Set(R.W.calls).size, q = R.eng.refreshQueueOf('pics'); return { passing: !!q.passing, queued: v.queued, aside: v.aside, kept: v.kept, asked, waiting: v.waiting }; };
+    const held = await settle(() => { const f = facts(); return !f.passing && f.queued === 0 && f.aside === 0 && !!f.kept && f.kept.files >= f.asked; });
+    const n1 = bcs(); await new Promise((r) => setTimeout(r, PUSH_QUIET_MS));
+    const before = { held, formed: held && bcs() === n1, broadcasts: bcs(), inQuiet: bcs() - n1, facts: facts() };
     low = { why: 'low', free: 4 * 1073741824, floor: 5 * 1073741824 };
-    const n0 = R.bc.filter((m) => m && m.type === 'channels-updated').length;
+    const n0 = bcs();
     R.eng.attachmentsAuto('pics', 'room', R.eng.store.readTail('pics', 'room', { limit: 10 }), { by: 'keep' });
     await settle(() => { const v = R.eng.autoView('pics'); return !!(v.paused && v.paused.why === 'low'); });
     // r13598: the push waited on under the ONE named bound — the paused line is pushed when it changes, or OWED to the end of a running
@@ -914,13 +923,17 @@ console.log('⑥ THE ENGINE: the door queues and answers at once; the worker fet
     const pushed = () => R.bc.filter((m) => m && m.type === 'channels-updated').length - n0;
     if (red) await new Promise((r) => setTimeout(r, 30));
     else await settle(() => pushed() >= 1, FACT_MS);
-    return { paused: R.eng.autoView('pics').paused, pushed: pushed() };
+    return { paused: R.eng.autoView('pics').paused, pushed: pushed(), before };
   };
+  const PUSH_QUIET_MS = 250;   // a LOOK after the facts (a formation check: nothing may come in it), never a bound on a fact
   const pp = await pausePushed(ENG, 'own');
   const NOPUSH = MUT.load('src/server/channels-engine.js', anchored(ESRC, "        if (!stopped && autoCardKey(id) !== said) autoSay(id);   // the card's paused line: pushed when it changes\n", '', 'the paused line not pushed'), 'no-push');
   const pr = await pausePushed(NOPUSH, 'red', { red: true });
-  ok(pp.paused && pp.paused.why === 'low' && pp.pushed >= 1, 'the card\'s PAUSED line is PUSHED when it changes (the floor turned low between two stored messages): every client draws it — never a digest field no push said', pp);
-  ok(pr.paused && pr.paused.why === 'low' && pr.pushed === 0, 'RED: a copy that sets the pause without a push leaves every other client\'s card unpaused', pr);
+  if (!pp.before.formed || !pr.before.formed) ok(false, `THE PUSH SCENE NOT FORMED (主开发 r14538): ${!pp.before.held || !pr.before.held ? 'the rig never held still by its facts (a pass, the queue, a fetch in flight or the tally unanswered)' : 'a broadcast landed in the quiet span after the facts held'} — neither leg is judged on it`, { own: pp, red: pr });
+  else {
+    ok(pp.paused && pp.paused.why === 'low' && pp.pushed >= 1, 'the card\'s PAUSED line is PUSHED when it changes (the floor turned low between two stored messages): every client draws it — never a digest field no push said', pp);
+    ok(pr.paused && pr.paused.why === 'low' && pr.pushed === 0, 'RED: a copy that sets the pause without a push leaves every other client\'s card unpaused', pr);
+  }
 
   // ── THE FORM (B-5ab4 unit 2 on the walk's form, 主开发 r7801 / r7808): THE REAL READERS — the channels' wiring passes `autoReal`
   // (src/server/channels-wiring.js): the walk's disk reader as the floor and the open floor, the ONE background share. A suite's engine
