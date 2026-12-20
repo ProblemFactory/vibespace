@@ -188,13 +188,18 @@ function mkVendor() {
     const acct = byAccess.get(String(auth || '').replace(/^Bearer /, ''));
     if (!acct) return jsonRes({ error: { code: 401, message: 'Invalid Credentials' } }, 401);
     const p = u.pathname.replace('/gmail/v1/users/me', '');
-    if (p === '/profile') return jsonRes({ emailAddress: acct.email, historyId: '100' });
-    if (p === '/threads') { if (holds[acct.thread]) await holds[acct.thread]; return jsonRes({ threads: [{ id: acct.thread, snippet: `hello from ${acct.email}` }] }); }
-    if (/^\/threads\/[^/]+$/.test(p)) return jsonRes({ id: acct.thread, messages: [{ id: 'm1', internalDate: String(T0), payload: { headers: [{ name: 'Subject', value: `Subject of ${acct.thread}` }, { name: 'From', value: 'Someone <someone@example.com>' }, { name: 'Date', value: 'x' }] } }] });
-    if (p === '/history') return jsonRes({ historyId: '100' });
+    // r14194's cure (B-5ab4 ⑳): an account's LIVE messages (`more`, a scene pushes one) are served beside m1 and move its history id —
+    // the real pass ingests them, so the store's counters and the watchers' wakes count them as any live mail
+    const hid = String(100 + (acct.more || []).length);
+    if (p === '/profile') return jsonRes({ emailAddress: acct.email, historyId: hid });
+    if (p === '/threads') { if (holds[acct.thread]) await holds[acct.thread]; return jsonRes({ threads: [{ id: acct.thread, snippet: `hello from ${acct.email}`, ...(acct.more && acct.more.length ? { historyId: hid } : {}) }] }); }
+    if (/^\/threads\/[^/]+$/.test(p)) return jsonRes({ id: acct.thread, ...(acct.more && acct.more.length ? { historyId: hid } : {}), messages: [{ id: 'm1', internalDate: String(T0), payload: { headers: [{ name: 'Subject', value: `Subject of ${acct.thread}` }, { name: 'From', value: 'Someone <someone@example.com>' }, { name: 'Date', value: 'x' }] } }, ...(acct.more || [])] });
+    // the adapter learns a new mail from history.list (messagesAdded after its cursor → that thread is read again): each live message the
+    // cursor has not passed is named there, in the INBOX
+    if (p === '/history') { const from = Number(u.searchParams.get('startHistoryId')) || 0; const adds = (acct.more || []).filter((m, i) => 100 + i + 1 > from).map((m) => ({ messagesAdded: [{ message: { id: m.id, threadId: acct.thread, labelIds: ['INBOX', 'UNREAD'] } }] })); return jsonRes({ historyId: hid, ...(adds.length ? { history: adds } : {}) }); }
     return jsonRes({ error: { code: 404, message: `unrouted ${p}` } }, 404);
   };
-  return { fetchFn, calls, holds, tokenCalls: () => calls.filter((c) => c.host === 'oauth2.googleapis.com' && c.form && c.form.grant_type === 'refresh_token') };
+  return { fetchFn, calls, holds, accounts, tokenCalls: () => calls.filter((c) => c.host === 'oauth2.googleapis.com' && c.form && c.form.grant_type === 'refresh_token') };
 }
 const PRESETS = [
   { key: 'org1', label: 'Org 1', clientId: 'org1.apps.googleusercontent.com', clientSecret: 'org1-secret-000000' },
@@ -1391,16 +1396,21 @@ console.log('⑳ B-5ab4 (主开发 r13975): THE SAME MAILBOX ADDED BACK TAKES IT
     const keptBack = !!(kb && kb.file && fs.readFileSync(kb.file, 'utf8') === 'DECK!');
     let u2 = null, w2 = null;
     if (C) {
-      const got = e.messages(again, C, { limit: 1 }), r0 = (got.records || got)[0];
-      if (r0) {
-        await e.onFresh(recOf(e, again), C, [{ ...r0, id: `${r0.id}-live-1`, vendorId: 'live-1', at: now() + 60e3, author: { id: 'u-peer', name: 'Peer', isSelf: false, isBot: false }, text: 'a live line', replyTo: null, root: null, threadKey: null }], { origin: 'test' });
+      // POSITIVE CONTROL (r14194's cure): one LIVE mail the vendor serves on the same mailbox, ingested by the real pass — the store's count
+      // and the watcher's wake both see it (a record handed to onFresh alone is wakes only: it is never stored, so it counts no unread)
+      v.accounts['c-d'].more = [...(v.accounts['c-d'].more || []), { id: 'live-1', threadId: 'thr_d', labelIds: ['INBOX', 'UNREAD'], internalDate: String(now() + 60e3), payload: { headers: [{ name: 'Subject', value: 'a live line' }, { name: 'From', value: 'Peer <peer@example.com>' }, { name: 'Date', value: 'x' }] } }];
+      {
+        await e.pass(again, { force: true });
         await e.settleWakes();
         u2 = await until(() => { const x = unread(); return typeof x === 'number' && x > u1 ? x : null; }, 3000, '⑳ the live message counted');
         w2 = woke();
       }
     }
     const journal = logLines.slice(log0).filter((l) => /take-back/.test(l));   // K7: the journal's take-back lines — the id and a code word
-    // ANOTHER MAILBOX after it: member.d's archive removed again; member.e links — nothing of it is taken
+    // ANOTHER MAILBOX after it: member.d's archive removed again; member.e links — nothing of it is taken. The removal refuses an account
+    // still referenced (account-referenced, by design): the scene releases what it granted above first (the agent's access, the watcher)
+    await e.setAccess(again, { kind: 'account' }, []);
+    if (C) await e.setGrain(again, { kind: 'conversation', convId: C }, { watchers: [] });
     await e.remove(again);
     const otherId = await linkAs(e, 'c-e');
     const o = recOf(e, otherId);
