@@ -1389,6 +1389,44 @@ console.log('— ⑤ row B-422c: a rebuild of a history the reader refused (notL
             `B-54e3 unit 1 (r13917): THE NEVER-DRAWN CLOCK over a hub of ${ND} conversations restored, fed live (${NDK} records each) with no page — THE MEASURE, the hub's own census: ${NDG.before} resident characters before, ${NDG.mid} after the first pass (each stamped at its first sight: ${NDG.stamped}; none let go inside the floor), ${NDG.after} after a pass past the floor (${NDG.gone} let go, the budget ${NDBUDGET}); RED (the pass without the stamp, the release's road): ${NDR.before} before, ${NDR.after} after, ${NDR.gone} let go — every one's live output stays resident`,
             JSON.stringify({ NDG, NDR }));
         }
+        // B-54e3 (主开发 r14405), THE TRAIN FORM's OWN LEG — THE NEVER-DRAWN CLOCK (record 4424) AND THE CODEX RING READER TOGETHER, a behaviour
+        // neither unit's gate read: N CODEX conversations restored, fed live with no page ever attached; the first run stamps each one's
+        // moment and lets none go, a run past the floor lets them go by the codex ring reader (drawn from the ring as not loaded). REDS: the
+        // codex store without its ring declaration (the release's) holds every one («harness»); the run without the never-drawn stamp (the
+        // release's clock) lets none go
+        {
+          const N2 = 4, K2 = 220, SHOWNx = require(path.join(REPO, 'src/shown-clock.js')), CXSn = require(path.join(REPO, 'src/codex-session-store.js')), CXST2 = HREG.get('codex').store;
+          const cxLine = (o) => JSON.stringify(o) + '\n';
+          const cxRec = (sid, k) => ({ timestamp: new Date(Date.UTC(2026, 11, 20) + k * 1000).toISOString(), type: 'response_item', payload: { type: 'message', role: 'assistant', content: [{ type: 'output_text', text: `${sid} ${k} ` + 'w'.repeat(4000) }] } });
+          const cxNever = (sid, i) => {
+            const s = { backend: 'codex', mode: 'chat', name: sid, backendSessionId: `019b0000-0000-7000-8000-${String(900 + i).padStart(12, '0')}`, cwd: '/srv/stand-in', buffer: [0, 1, 2].map((k) => cxLine(cxRec(sid, 1000 + k))).join(''), clients: new Map(), _normalizer: NZ.createMessageManager('codex', sid) };
+            for (let k = 0; k < K2; k++) NZ.feedLive(s, cxRec(sid, k));
+            return s;
+          };
+          const cxReader = (s0, id, o) => new CXSn.CodexSessionMessages(s0, id, { buffersDir: scratchDir, ringOnly: !!(o && o.ringOnly === true) });
+          const cxRun = async (HRx, m, at) => { HRx.wire({ activeSessions: m, createSessionMessages: cxReader, harnessOf: HREG.get, rebuildHistory: NZ.rebuildHistory, serverSetting: () => undefined, hosts: null }); HRx.setNow(() => at); HRx.setFloor(10 * MINS); HRx.setBudget(1); HRx.setJournal(() => { }); const r = await HRx.pass(); await turns(3); return r; };
+          const cxMeasure = async (HRx, tag, { declared = true } = {}) => {
+            const m = new Map(); for (let i = 0; i < N2; i++) m.set(`cxnd-${tag}-${i}`, cxNever(`cxnd-${tag}-${i}`, i));
+            const kept = CXST2.ringReader; if (!declared) CXST2.ringReader = undefined;
+            try {
+              const census = () => HWc.historyCensus([...m.values()]).chars;
+              const before = census(), grown = [...m.values()].filter((s) => SHOWNx.residentKind(s, HWc.historyCensus([s]).chars) === 'grown').length;
+              const p1 = await cxRun(HRx, m, CLK);
+              const stamped = [...m.values()].filter((s) => Number(s._unseenAt) === CLK).length;
+              const p2 = await cxRun(HRx, m, CLK + 11 * MINS);
+              const after = census(), gone = [...m.values()].filter((s) => s._historyNotLoaded === 'not_shown').length;
+              return { before, grown, stamped, first: p1.letGo || 0, letGo: p2.letGo || 0, stop: p2.stop, after, gone };
+            } finally { CXST2.ringReader = kept; HRx.setNow(null); HRx.setBudget(null); HRx.setJournal(null); HRx.setFloor(null); }
+          };
+          const CXG = await cxMeasure(HR, 'cure');
+          const CXR1 = await cxMeasure(HR, 'red-store', { declared: false });
+          const CXNOCLOCK = require(mcS2('cxnd-no-stamp', REPO).write('src/server/history-release.js', anchS2(hrSrc2, '    SHOWN.noteUnseen(s, now());\n', '', "the run without the never-drawn stamp (the release's clock)"), 'cxnd-no-stamp'));
+          const CXR2 = await cxMeasure(CXNOCLOCK, 'red-clock');
+          ok(CXG.grown === N2 && CXG.stamped === N2 && CXG.first === 0 && CXG.gone === N2 && CXG.after < CXG.before
+            && CXR1.grown === N2 && CXR1.gone === 0 && CXR1.after === CXR1.before && CXR2.grown === N2 && CXR2.stamped === 0 && CXR2.gone === 0 && CXR2.after === CXR2.before,
+            `B-54e3 (主开发 r14405) THE CLOCK AND THE CODEX RING READER TOGETHER: ${N2} codex conversations restored and fed live with no page (${CXG.before} resident characters, each «grown») — stamped at the first run (${CXG.stamped}, none let go), let go past the floor by the ring reader (${CXG.gone} drawn from the ring, ${CXG.after} characters after); REDS: the codex store without its declaration lets none go (${CXR1.gone}), the run without the never-drawn stamp lets none go (${CXR2.gone})`,
+            JSON.stringify({ CXG, CXR1, CXR2 }));
+        }
         // THE PACE (r9049 (1)): one act, then the loop's turn — the loop's LONGEST TURN (a setImmediate chain's widest gap) in one act at
         // the ring's bound (its parse by the real ring reader, then its rebuild) and in a first pass over 300 candidates
         {
