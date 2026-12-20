@@ -92,8 +92,8 @@ console.log('§2 #0 the reply id is per-caller opaque (the adapter; a stub fence
     const run = async (W) => {
       const sent = [];
       const st = W.callersStore(d0, { secrets });
-      if (!st.path('ci')) st.putPath('ci', { title: 'CI' });
-      const ids = st.callersRaw('ci').length ? st.callersRaw('ci').map((c) => c.id) : [st.register('ci', { name: 'poller', auth: 'hmac', delivery: { mode: 'poll' } }).caller.id, st.register('ci', { name: 'url', auth: 'bearer', delivery: { mode: 'reply-url', replyUrl: 'https://example.com/in' } }).caller.id, st.pair('ci', { id: 'c-0000beef', name: 'Hub', token: PT.mintToken('webhook'), outToken: PT.mintToken('webhook'), outCaller: 'c-0000cafe', replyUrl: 'https://peer.example/hook/x' }).id];
+      if (!st.path('ci')) await st.putPath('ci', { title: 'CI' });
+      const ids = st.callersRaw('ci').length ? st.callersRaw('ci').map((c) => c.id) : [(await st.register('ci', { name: 'poller', auth: 'hmac', delivery: { mode: 'poll' } })).caller.id, (await st.register('ci', { name: 'url', auth: 'bearer', delivery: { mode: 'reply-url', replyUrl: 'https://example.com/in' } })).caller.id, (await st.pair('ci', { id: 'c-0000beef', name: 'Hub', token: PT.mintToken('webhook'), outToken: PT.mintToken('webhook'), outCaller: 'c-0000cafe', replyUrl: 'https://peer.example/hook/x' })).id];
       const ad = W.create({ id: 'webhook' }, { ownDir: d0, secrets, findRecord: () => null, fenceFetch: async (url, o) => { sent.push({ url, o }); return { ok: true, status: 200 }; } });
       const outs = [];
       for (const [i, id] of ids.entries()) outs.push(await ad.send('ci', { text: 'reply ' + i, idemKey: `p-mv2ij7up-${i + 1}`, envelope: { to: id } }));
@@ -231,7 +231,7 @@ try {
   const gh = await call('POST', '/api/channels/webhook/paths/ci/callers', { body: { name: 'ghost', auth: 'bearer', delivery: { mode: 'poll' } } });
   eng.store.index.update = upd;
   ok(gh.status === 500 && !gh.body.includes('vswh_') && !cj().includes('ghost'), '#16 a register whose sync throws ⇒ 500, no token, and NO row left behind (no ghost)', [gh.status, cj()]);
-  const callM16 = await rig(mutant(ROUTE, [['    try { await syncRow(slug, null); } catch (e) { try { st.unregister(slug, r.caller.id); } catch { } throw e; }', '    await syncRow(slug, null);']]));
+  const callM16 = await rig(mutant(ROUTE, [['    try { await syncRow(slug, null); } catch (e) { try { await st.unregister(slug, r.caller.id); } catch { } throw e; }', '    await syncRow(slug, null);']]));
   eng.store.index.update = async () => { throw new Error('index down'); };
   const gh2 = await callM16('POST', '/api/channels/webhook/paths/ci/callers', { body: { name: 'ghost2', auth: 'bearer', delivery: { mode: 'poll' } } });
   eng.store.index.update = upd;

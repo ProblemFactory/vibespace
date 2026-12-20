@@ -84,6 +84,9 @@ const STORES = Object.freeze({
   'browser-trace-index.write': row('write', 'browser-traces/<scope>/index.ndjson', 'src/server/browser-trace.js', ['rewriteIndexAsync']),
   'channels-index.write': row('write', 'channels/index', 'src/channel-store.js', ['markDirty', 'flush']),   // through the store writer (lane hub-loop-stalls commit 2)
   'channels-index.read': row('read', 'channels/index', 'src/channel-store.js'),
+  // B-574d «webhook» (lane lg-store-writes, 主开发 r14464): the callers (rank 0 — a person's press waits for its landing) and the pending pairing codes, through the store writer
+  'webhook-callers.write': row('write', 'channels/webhook/callers', 'src/channels/webhook.js', ['save']),
+  'webhook-pair-pending.write': row('write', 'channels/webhook/pair-pending', 'src/channels/webhook.js', ['write']),
   'webhook-replies.write': row('write', 'channels/webhook/replies', 'src/channels/webhook.js', ['queueAppend']),   // B-574d slice «channels-small-stores» (lane nl-journals, r4939): a poll-mode caller's reply queue — handed, its sender answered once it landed
   'gmail-state.write': row('write', 'gmail-state', 'src/gmail-sync.js', ['_saveState']),   // B-574d slice «channels-small-stores» (lane nl-journals, r4939): the Gmail poll's cursor — handed only when it moved, the pass waits for its landing
   'api-proposals.write': row('write', 'channels/api-proposals', 'src/server/channel-api.js', ['save']),   // B-574d slice «channels-small-stores» (lane nl-journals, r4939): the API proposals and the always-allow shapes — an agent's proposal handed, a person's decision landed by the writer's synchronous flush

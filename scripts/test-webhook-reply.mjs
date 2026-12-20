@@ -44,9 +44,9 @@ const dir = scratch('webhook-reply');
 try {
   const secrets = { seal: (v) => 'S' + Buffer.from(v).toString('hex'), open: (v) => Buffer.from(String(v).slice(1), 'hex').toString() };
   const st = WH.callersStore(dir, { secrets });
-  st.putPath('ci', { title: 'CI' });
-  const a = st.register('ci', { name: 'alpha', auth: 'hmac', delivery: { mode: 'poll' } });
-  const b = st.register('ci', { name: 'beta', auth: 'bearer', delivery: { mode: 'poll' } });
+  await st.putPath('ci', { title: 'CI' });   // B-574d «webhook» (主开发 r14464): each verb answers at its landing (the process's writer here)
+  const a = await st.register('ci', { name: 'alpha', auth: 'hmac', delivery: { mode: 'poll' } });
+  const b = await st.register('ci', { name: 'beta', auth: 'bearer', delivery: { mode: 'poll' } });
   const store = new Map([['v-a', { id: 'webhook:ci:v-a', convId: 'ci', vendorId: 'v-a', author: { id: 'caller:' + a.caller.id } }]]);
   const ad = WH.create({ id: 'webhook' }, { ownDir: dir, secrets, findRecord: (conv, vid) => (conv === 'ci' ? store.get(vid) || null : null) });
   const env = await ad.replyEnvelope('ci', { anchorId: 'v-a' });
@@ -60,15 +60,15 @@ try {
   const q = WH.pollAnswer(st, 'ci', st.caller('ci', a.caller.id), '', Date.now());
   ok(q.replies.length === 1 && q.replies[0].text === 'first' && q.replies[0].from.name === 'VibeSpace' && gateOf(/^[0-9a-f]{16}$/.test(q.replies[0].inReplyTo)) && J(Object.keys(q)) === J(['ok', 'replies', 'cursor', 'dropped']), 'alpha\'s poll: its reply, from the path\'s replyName, inReplyTo = alpha\'s OWN receipt id (16 hex), nothing internal');
   ok(WH.pollAnswer(st, 'ci', st.caller('ci', b.caller.id), '', Date.now()).replies.length === 0 && WH.pollAnswer(st, 'ci', st.caller('ci', b.caller.id), q.cursor, Date.now()) === null, 'beta sees none of alpha\'s replies, and alpha\'s cursor is not beta\'s (refused)');
-  st.rotate('ci', a.caller.id);
+  await st.rotate('ci', a.caller.id);
   const s2 = await ad.send('ci', { text: 'after rotate', idemKey: 'p-2', envelope: env });
   ok(verdictOf(s2.ok), 'a ROTATED caller is re-read at send time (its new key) — still delivered');
-  st.revoke('ci', a.caller.id);
+  await st.revoke('ci', a.caller.id);
   const s3 = await ad.send('ci', { text: 'after revoke', idemKey: 'p-3', envelope: env });
   ok(!s3.ok && s3.code === 'not-found' && s3.detail.why === 'caller-revoked', 'a REVOKED caller is re-read at send time ⇒ not-found (nothing queued)');
   let err2 = null; try { await ad.replyEnvelope('ci', { anchorId: 'v-a' }); } catch (e) { err2 = e; }
   ok(gateOf(err2) && err2.detail.why === 'caller-revoked' && verdictOf(err2.message.includes('beta')), 'reply --to a record of a revoked caller ⇒ refused, naming the live caller (beta)');
-  st.setDelivery('ci', b.caller.id, { mode: 'none' });
+  await st.setDelivery('ci', b.caller.id, { mode: 'none' });
   let err3 = null; try { await ad.prepareSend('ci', { text: 'x', recipients: b.caller.id }); } catch (e) { err3 = e; }
   ok(gateOf(err3) && err3.detail.why === 'delivery-none', 'compose --caller <a none caller> ⇒ refused by name');
   ok((await ad.reconcile()).unknown === true, 'reconcile ⇒ {unknown: true} (no caller-side lookup; a person re-sends)');
@@ -80,12 +80,14 @@ try {
   const queueScene = async (Mod, name, { lands = false } = {}) => {
     const qd = scratch('webhook-reply-' + name), sec = secrets;
     let release, owed = new Map(); const gate = new Promise((r) => { release = r; }), calls = [];
-    const w = { dirty(file, o) { calls.push({ file, name: o.name, mode: o.mode, wakes: typeof o.onWritten === 'function' }); owed.set(file, o.produce()); }, owed: (f) => (owed.has(f) ? owed.get(f) : null), durable: async (f) => { const ok2 = await gate; if (ok2) owed.delete(f); return ok2; }, pending: () => false, forget() { } };
-    const qs = Mod.callersStore(qd, { secrets: sec, writer: w }); qs.putPath('ci', { title: 'CI' });
-    const al = qs.register('ci', { name: 'alpha', auth: 'hmac', delivery: { mode: 'poll' } });
+    const qf = (n) => String(n).includes(require('node:path').join('replies', 'ci'));
+    // B-574d «webhook» (主开发 r14464): the callers file rides the same writer now — its landings answer at once here (the scene holds the
+    // QUEUE's landing alone), and only the queue's hand-overs are counted
+    const w = { dirty(file, o) { if (qf(file)) calls.push({ file, name: o.name, mode: o.mode, wakes: typeof o.onWritten === 'function' }); owed.set(file, o.produce()); }, owed: (f) => (owed.has(f) ? owed.get(f) : null), durable: async (f) => { if (!qf(f)) { owed.delete(f); return true; } const ok2 = await gate; if (ok2) owed.delete(f); return ok2; }, pending: () => false, forget() { } };
+    const qs = Mod.callersStore(qd, { secrets: sec, writer: w }); await qs.putPath('ci', { title: 'CI' });
+    const al = await qs.register('ci', { name: 'alpha', auth: 'hmac', delivery: { mode: 'poll' } });
     const qa = Mod.create({ id: 'webhook' }, { ownDir: qd, secrets: sec, writer: w, findRecord: () => null });
     const o = { writeFileSync: fs.writeFileSync, renameSync: fs.renameSync }, loop = [];
-    const qf = (n) => String(n).includes(require('node:path').join('replies', 'ci'));
     fs.writeFileSync = function (p0, ...x) { if (qf(p0)) loop.push('write'); return o.writeFileSync.call(this, p0, ...x); };
     fs.renameSync = function (a0, b0, ...x) { if (qf(b0)) loop.push('rename'); return o.renameSync.call(this, a0, b0, ...x); };
     let answered = false, sent, before;
@@ -117,7 +119,7 @@ try {
   const early = MW.load('src/channels/webhook.js', anchored(WSRC, 'const onDisk = await queueAppend(', 'const onDisk = !!queueAppend(', 'a send answered before its landing'), 'early');
   const r4 = await queueScene(early, 'red-early');
   ok(r4.before.answered === true, 'RED B-574d a copy that answers the send BEFORE its line landed: answered while the line is still owed', r4.before);
-  const relApp = MW.load('src/channels/webhook.js', anchored(WSRC, "  W.dirty(f, { name: 'webhook-replies.write', mode: 0o600, produce: () => text, onWritten: (ok) => { if (ok) { try { S.bus.emit('reply', { slug, id }); } catch { /* a listener's */ } } } });", "  { const tmp = `${f}.tmp-${process.pid}`; fs.writeFileSync(tmp, text, { mode: 0o600 }); fs.renameSync(tmp, f); S.bus.emit('reply', { slug, id }); }", 'the release append'), 'release-append');
+  const relApp = MW.load('src/channels/webhook.js', anchored(WSRC, "  W.dirty(f, { name: 'webhook-replies.write', mode: FILE_MODE, makeDir: true, dirMode: DIR_MODE, produce: () => text, onWritten: (ok) => { if (ok) { try { S.bus.emit('reply', { slug, id }); } catch { /* a listener's */ } } } });", "  { fs.mkdirSync(path.dirname(f), { recursive: true, mode: 0o700 }); const tmp = `${f}.tmp-${process.pid}`; fs.writeFileSync(tmp, text, { mode: 0o600 }); fs.renameSync(tmp, f); S.bus.emit('reply', { slug, id }); }", 'the release append'), 'release-append');
   const r2 = await queueScene(relApp, 'red-append');
   ok(gateOf(/write/.test(r2.loop)) && gateOf(/rename/.test(r2.loop)) && r2.calls.length === 0, 'RED B-574d the release\'s append: the queue written and renamed ON the hub\'s loop, nothing handed to the writer', { loop: r2.loop, calls: r2.calls.length });
 } catch (e) { fail++; console.error('  ✗ threw:', e.stack || e.message); }

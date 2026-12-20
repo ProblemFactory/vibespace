@@ -7323,11 +7323,11 @@ console.log('\nwebhook: the engine side (budget before pace, digest default, ded
   ok(e.honestyLineFor(wrec) === false && e.honestyLineFor(arec) === true, "honestyLine 'never': the instance switch ON appends a line on agents (control), never on a webhook path");
   const st = WH.callersStore(path.join(dataDir, 'channels', 'webhook'), { secrets: e.secrets, now: () => clock });
   for (const slug of ['ci', 'plain']) {
-    st.putPath(slug, { title: slug.toUpperCase() });
+    await st.putPath(slug, { title: slug.toUpperCase() });
     await e.store.index.update(() => { const en = e.store.index.entry('webhook', slug); en.title = slug.toUpperCase(); en.kind = 'dm'; en.readAt = clock; if (slug === 'ci') en.options = { wakesPerHour: 2 }; });
   }
-  const c = st.register('ci', { name: 'deploy-bot', auth: 'bearer', delivery: { mode: 'poll' } }).caller;
-  st.register('plain', { name: 'other', auth: 'bearer', delivery: { mode: 'poll' } });
+  const c = (await st.register('ci', { name: 'deploy-bot', auth: 'bearer', delivery: { mode: 'poll' } })).caller;
+  await st.register('plain', { name: 'other', auth: 'bearer', delivery: { mode: 'poll' } });
   const AL = { kind: 'agent', id: 'agent-A', name: 'Alpha' };
   for (const slug of ['ci', 'plain']) await e.setAccess('webhook', { kind: 'conversation', convId: slug }, [{ principal: AL }]);
   const wd = await e.setWatchers('webhook', { kind: 'conversation', convId: 'ci' }, [{ principal: AL }]);

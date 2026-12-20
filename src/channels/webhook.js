@@ -88,24 +88,37 @@ const holdLog = (s) => console.warn(`[webhook] ${s}`);
 // r3223 (2): a reply refused while the list is held is NOT sent again by anything — said plainly, the person's or agent's act to repeat
 const NOT_SENT_WHILE_HELD = 'not sent: VibeSpace cannot read its webhook callers right now — send it again once the list reads (it reads the list again by itself every few minutes)';
 
-function writeJsonAtomic(file, obj) {
-  fs.mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 });
-  const tmp = `${file}.tmp-${process.pid}-${crypto.randomBytes(4).toString('hex')}`;
-  const fd = fs.openSync(tmp, 'wx', 0o600);
-  try { fs.writeSync(fd, JSON.stringify(obj, null, 2)); fs.fsyncSync(fd); } finally { fs.closeSync(fd); }
-  fs.renameSync(tmp, file);
+// B-574d «webhook» (lane lg-store-writes, 主开发 r14464): BOTH FILES RIDE THE STORE WRITER — a change is made in MEMORY at once (every road
+// reads it from that turn: a revoked caller is refused at once) and handed to the writer, whose thread writes the 0600 temp, syncs it
+// and renames it OFF the hub's loop (a press, or a dropped poll, never holds the loop for an fsync again; the release's own writer did
+// that synchronously). callers.json is RANK 0 (the credentials and their revokes — nothing can make them again); pair-pending.json keeps
+// the writer's own rank (a lost code is made again by one press; a code a person waits on rides rank 0 until it lands — r13213). An
+// ANSWER that tells the person a change is kept — a credential shown once, a pairing code, «revoked» — waits for ITS landing (durable():
+// its own version on disk). A miss answers as a failed write did (500, the store not written); the change stays OWED in memory and the
+// writer writes it when the storage answers — nothing is rolled back (the writer's law). At a stop the exit's rank-0 pass writes an owed
+// callers change, its second pass the pending codes.
+const writerOf = (S) => (S && S.writer) || require('../store-writer.js').storeWriter();
+const DIR_MODE = 0o700, FILE_MODE = 0o600;
+/** the state owed at this call, ON DISK — resolves at its landing; a miss throws a failed write's answer (500 `failed`; the change owed) */
+function landedOr(W, file, what) {
+  return Promise.resolve(W.durable(file)).then((ok) => {
+    if (ok) return;
+    const nd = (typeof W.whyNotDurable === 'function' && W.whyNotDurable(file)) || {};
+    throw Object.assign(new Error(`${what} could not be written (${nd.code || nd.why || 'failed'})`), { code: 'failed', notOnDisk: true });
+  });
 }
 const cleanName = (s, max = NAME_MAX) => String(s == null ? '' : s).replace(/[\u0000-\u001f\u007f\u2028\u2029\u202a-\u202e\u2066-\u2069]+/g, ' ').trim().slice(0, max);
 
 /** THE PENDING PAIR CODES' STORE DOOR (lane webhook-pair-join, B-5ee0 b) — what webhook-pair's createPending binds:
  *  `read()` opens each sealed token (a row whose token will not open is dropped: its code is void, the owner mints a
- *  new one); `write(rows)` seals each token and writes the file atomically at 0600. Never a GET, never a broadcast. */
-function pairPendingDoor(dir, { secrets }) {
+ *  new one); `write(rows)` seals each token and hands the file to the store writer (0600, off the loop); `landed()` = those rows
+ *  on disk (a code is shown only after it). Never a GET, never a broadcast. */
+function pairPendingDoor(dir, { secrets, writer = null } = {}) {
   const file = path.join(dir, PENDING_FILE);
   // B-f276's family (r3145): the file HOLDS — a read that failed is never «no code pending» (the next mint wrote its one row over
   // the others); `read()` throws the refusal while held, `write()` refuses, the lift calls the door's `onLift` (the routes bind again)
   let value = null, started = false;
-  const door = { file, onLift: null };
+  const door = { file, onLift: null, writer };
   const hold = HOLD.create({ file, valid: PENDING_SHAPE, code: PENDING_UNREAD, aside: (mark) => `${file}.corrupt-${mark}`, words: pendingWords, log: holdLog,
     onLift: (v) => { value = v || { v: 1, rows: [] }; if (typeof door.onLift === 'function') door.onLift(); } });
   return Object.assign(door, {
@@ -128,9 +141,12 @@ function pairPendingDoor(dir, { secrets }) {
     },
     write(rows) {
       if (!hold.writable('a pairing code change')) throw hold.refusal('this pairing code change');   // held: nothing written over it
-      const next = { v: 1, rows: rows.map(({ token, ...r }) => ({ ...r, tokenEnc: secrets.seal(token) })) };
-      writeJsonAtomic(file, next); value = next;
+      value = { v: 1, rows: rows.map(({ token, ...r }) => ({ ...r, tokenEnc: secrets.seal(token) })) };
+      // B-574d «webhook»: the writer's — its producer has no memory (the rows as they are when the write is due; a held door owes nothing)
+      writerOf(door).dirty(file, { name: 'webhook-pair-pending.write', produce: () => (value ? JSON.stringify(value, null, 2) : null), mode: FILE_MODE, makeDir: true, dirMode: DIR_MODE, answers: true });
     },
+    /** the codes as last handed to the writer, ON DISK — a pairing code is shown only after it (a miss: a failed write's answer) */
+    landed: () => landedOr(writerOf(door), file, 'the pending pairing codes'),
   });
 }
 
@@ -141,8 +157,9 @@ function callerView(c) {
 
 /**
  * THE CALLERS STORE — one per directory (the routes and the adapter share it): callers.json is the adapter's ONLY
- * credential file. `secrets` = {seal, open} (the channels secret-box). Every mint writes FIRST and returns the token
- * after: a failed write throws, and nobody ever saw a token that is not on disk.
+ * credential file. `secrets` = {seal, open} (the channels secret-box). Every mint lands FIRST and returns the token
+ * after: each writing verb answers a PROMISE that resolves only once its change is on disk (B-574d «webhook»: the store
+ * writer's landing) — a miss rejects (500 `failed`) and nobody ever saw a token that is not on disk.
  */
 const STORES = new Map();
 function callersStore(dir, { secrets, now = Date.now, writer = null } = {}) {
@@ -164,7 +181,13 @@ function callersStore(dir, { secrets, now = Date.now, writer = null } = {}) {
     hold.refuse('reading the webhook callers');
     return doc;
   };
-  const save = (next) => { if (!hold.writable('a webhook callers change')) throw hold.refusal('this change'); writeJsonAtomic(file, next); doc = next; };
+  // B-574d «webhook»: memory FIRST (every road reads the change from this turn — a revoked caller is refused at once), then the store
+  // writer's (rank 0; its producer has no memory: the list as it is when the write is due — nothing while it was never read; a held
+  // store owes nothing: `save` refuses while held)
+  function save(next) { if (!hold.writable('a webhook callers change')) throw hold.refusal('this change'); doc = next;
+    writerOf(S).dirty(file, { name: 'webhook-callers.write', produce: () => (doc ? JSON.stringify(doc, null, 2) : null), mode: FILE_MODE, makeDir: true, dirMode: DIR_MODE, rank: 0, answers: true }); }
+  /** the change just saved, ON DISK (its version landed) — a miss rejects with a failed write's answer; the change stays owed */
+  const landed = () => landedOr(writerOf(S), file, 'the webhook callers');
   const clone = () => JSON.parse(JSON.stringify(load()));
   const S = {
     secrets: secrets || null, bus, file, dir, writer: writer || null,   // writer: the reply queues' store writer (B-574d) — the process's unless a suite hands one
@@ -186,7 +209,7 @@ function callersStore(dir, { secrets, now = Date.now, writer = null } = {}) {
     callersRaw(slug) { const p = load().paths[slug]; return p && Array.isArray(p.callers) ? p.callers : []; },
     callers(slug) { return S.callersRaw(slug).map(callerView); },
     caller(slug, id) { return S.callersRaw(slug).find((c) => c.id === id) || null; },
-    putPath(slug, patch = {}) {
+    async putPath(slug, patch = {}) {
       const next = clone();
       const p = next.paths[slug] || (next.paths[slug] = { title: slug, replyName: REPLY_NAME_DEFAULT, callers: [], createdAt: now() });
       if (patch.title !== undefined) p.title = cleanName(patch.title, 200) || slug;
@@ -194,10 +217,11 @@ function callersStore(dir, { secrets, now = Date.now, writer = null } = {}) {
       if (patch.disabled !== undefined) p.disabled = patch.disabled === true;
       if (patch.ipAllow !== undefined) p.ipAllow = (Array.isArray(patch.ipAllow) ? patch.ipAllow : []).map((x) => String(x).trim()).filter((x) => /^[0-9a-f:.]{2,45}$/i.test(x)).slice(0, 32);
       save(next);
+      await landed();
       return S.path(slug);
     },
-    /** REGISTER = mint ONCE → write → the token in this answer and nowhere else. */
-    register(slug, { name, kind = 'system', auth = 'hmac', delivery = { mode: 'none' } } = {}) {
+    /** REGISTER = mint ONCE → its row LANDED → the token in this answer and nowhere else. */
+    async register(slug, { name, kind = 'system', auth = 'hmac', delivery = { mode: 'none' } } = {}) {
       if (!load().paths[slug]) throw Object.assign(new Error(`no path ${slug}`), { code: 'not-found' });
       const dv = deliveryVerdict(delivery);
       if (!dv.ok) throw Object.assign(new Error(dv.error), { code: 'bad-request' });
@@ -214,39 +238,47 @@ function callersStore(dir, { secrets, now = Date.now, writer = null } = {}) {
       p.callers.push(row);
       save(next);
       bus.emit('change', { slug, id });
+      await landed();   // the token leaves only with its row on disk
       return { caller: callerView(row), token };
     },
-    rotate(slug, id) {
+    async rotate(slug, id) {
       const next = clone();
       const c = ((next.paths[slug] || {}).callers || []).find((x) => x.id === id);
       if (!c || c.revokedAt) throw Object.assign(new Error(`no live caller ${id} on ${slug}`), { code: 'not-found' });
       const token = PT.mintToken('webhook');
       if (c.auth === 'bearer') { c.tokenHash = PT.tokenHash(token); delete c.tokenEnc; } else { c.tokenEnc = S.secrets.seal(token); delete c.tokenHash; }
       c.generation = (Number(c.generation) || 1) + 1; c.rotatedAt = now();
-      save(next);
+      save(next);   // the old token refused from this turn on (memory)
       bus.emit('change', { slug, id });
+      await landed();   // the new token leaves only with its row on disk
       return { caller: callerView(c), token };
     },
     /** verify r1 #16 (int248 r2): take back a row the register route could not finish (its index / people sync threw) —
      *  the token was never shown, so no holder exists; the row leaves callers.json whole. */
-    unregister(slug, id) {
+    async unregister(slug, id) {
       const next = clone();
       const p = next.paths[slug];
       if (!p || !(p.callers || []).some((x) => x.id === id)) return false;
       p.callers = p.callers.filter((x) => x.id !== id);
       save(next);
       bus.emit('change', { slug, id });
+      await landed();
       return true;
     },
-    revoke(slug, id) {
+    /** 主开发 r14464 (a): the revoke is REFUSED IN MEMORY at once (every call of that caller refused from this turn) and ANSWERED only
+     *  once on disk — a person who saw «revoked» has it on disk; a hub that stops between the two never answered it (the ordinary
+     *  stop's rank-0 pass writes it; a kill leaves the file as it was — the caller as it was before the press, which nobody was told
+     *  had changed: the release's own kill before its synchronous write) */
+    async revoke(slug, id) {
       const next = clone();
       const c = ((next.paths[slug] || {}).callers || []).find((x) => x.id === id);
       if (!c) throw Object.assign(new Error(`no caller ${id} on ${slug}`), { code: 'not-found' });
       if (!c.revokedAt) { c.revokedAt = now(); c.generation = (Number(c.generation) || 1) + 1; delete c.tokenHash; delete c.tokenEnc; delete c.outEnc; save(next); }
       bus.emit('change', { slug, id });
+      await landed();
       return callerView(c);
     },
-    setDelivery(slug, id, delivery) {
+    async setDelivery(slug, id, delivery) {
       const dv = deliveryVerdict(delivery);
       if (!dv.ok) throw Object.assign(new Error(dv.error), { code: 'bad-request' });
       const next = clone();
@@ -254,6 +286,7 @@ function callersStore(dir, { secrets, now = Date.now, writer = null } = {}) {
       if (!c) throw Object.assign(new Error(`no live caller ${id} on ${slug}`), { code: 'not-found' });
       c.delivery = dv.delivery;
       save(next);
+      await landed();
       return callerView(c);
     },
     /** A caller id nobody on this path holds (a pairing code reserves one before the row exists). */
@@ -262,7 +295,7 @@ function callersStore(dir, { secrets, now = Date.now, writer = null } = {}) {
      *  minted by the route through pairing-token) and the token the OTHER side issued (`outToken` — what this side signs its
      *  sends to the peer's hook with, as `outCaller` there), both sealed in the secret box; delivery reply-url = the peer's
      *  hook. An existing peer row of that id is ROTATED IN PLACE (generation + 1) — its old tokens stop working at once. */
-    pair(slug, { id, name, token, outToken, outCaller, replyUrl } = {}) {
+    async pair(slug, { id, name, token, outToken, outCaller, replyUrl } = {}) {
       if (!load().paths[slug]) throw Object.assign(new Error(`no path ${slug}`), { code: 'not-found' });
       if (!S.secrets) throw Object.assign(new Error('the secret box is not available'), { code: 'unavailable' });
       if (!WP.CALLER_RE.test(String(id)) || !WP.CALLER_RE.test(String(outCaller)) || !WP.TOKEN_RE.test(String(token)) || !WP.TOKEN_RE.test(String(outToken))) throw Object.assign(new Error('a pairing names caller ids and tokens of the expected shape'), { code: 'bad-request' });
@@ -279,6 +312,7 @@ function callersStore(dir, { secrets, now = Date.now, writer = null } = {}) {
       c.delivery = dv.delivery; c.generation = (Number(c.generation) || 0) + 1;
       save(next);
       bus.emit('change', { slug, id });
+      await landed();
       return callerView(c);
     },
     /** The token a PEER issued to this side (what a send to its hook is signed with) — null for any other caller. */
@@ -287,6 +321,7 @@ function callersStore(dir, { secrets, now = Date.now, writer = null } = {}) {
       try { return S.secrets ? S.secrets.open(c.outEnc) : null; } catch { return null; }
     },
     noteCall(slug, id, t) { const c = S.caller(slug, id); if (c) c.lastCallAt = t; },   // in memory; the next write keeps it
+    // a COUNT: it rides the writer's pace (no landing waited for, never a write of its own at the drop — B-574d «webhook»)
     notePollDropped(slug, id, n) { if (!n) return; const next = clone(); const c = ((next.paths[slug] || {}).callers || []).find((x) => x.id === id); if (c) { c.pollDropped = (Number(c.pollDropped) || 0) + n; save(next); } },
     /** THE KEY a caller's receipts, cursors and reply signatures are made with: an HMAC caller's token (opened from
      *  the box), a Bearer caller's token HASH (the record holds nothing else — the caller computes sha256(token)). */
@@ -295,7 +330,7 @@ function callersStore(dir, { secrets, now = Date.now, writer = null } = {}) {
       if (c.auth === 'bearer') return typeof c.tokenHash === 'string' ? c.tokenHash : null;
       try { return S.secrets && c.tokenEnc ? S.secrets.open(c.tokenEnc) : null; } catch { return null; }
     },
-    reset() { if (!hold.held()) doc = null; },   // a held store is read again by its ladder, never here
+    reset() { const W = writerOf(S); if (!hold.held() && !(typeof W.pending === 'function' && W.pending(file))) doc = null; },   // a held store is read again by its ladder, never here; a change still owed to the writer is kept (B-574d)
   };
   STORES.set(file, S);
   return S;
@@ -317,8 +352,7 @@ function queueFile(dir, slug, id) { return path.join(dir, 'replies', slug, `${id
 // THE CALLER'S POLL hands out LANDED lines only (the file): a caller's cursor never moves past a line a dying hub could still lose — a
 // restart would number the next reply with that same seq and the cursor would hide it (the slice's own adversarial read). A long-poll is
 // woken at the LANDING (onWritten), so a wake finds the reply. THE TAKE (r4939): a poll removes nothing it hands over — its cursor and the
-// 7-day age decide what it sees — kept exactly as the release did: no new duplicate, no new loss
-const writerOf = (S) => (S && S.writer) || require('../store-writer.js').storeWriter();
+// 7-day age decide what it sees — kept exactly as the release did: no new duplicate, no new loss (writerOf: the module's one, above)
 function queueText(S, f) { const W = writerOf(S), owed = W && typeof W.owed === 'function' ? W.owed(f) : null; return owed != null ? owed : fs.readFileSync(f, 'utf-8'); }
 function queueRead(S, slug, id, t, { landed = false } = {}) {
   let lines = [];
@@ -335,12 +369,12 @@ function queueAppend(S, slug, id, item, t) {
   const keep = all.slice(-POLL_MAX);
   const dropped = (raw - (all.length - 1)) + (all.length - keep.length);
   const f = queueFile(S.dir, slug, id);
-  fs.mkdirSync(path.dirname(f), { recursive: true, mode: 0o700 });
   // B-574d: handed to THE STORE WRITER (its thread writes, syncs and renames the queue, 0600) — readable at once by the poll (the owed
   // bytes), its sender answered once it LANDED (`landed`, off the loop — whoever sends: an agent's reply or a person's, nothing waits on
-  // the loop); a landing that fails is said by the writer and the reply stays queued in it, written again
+  // the loop); a landing that fails is said by the writer and the reply stays queued in it, written again. B-574d «webhook» (lane
+  // lg-store-writes, 主开发 r14464): its folder (replies/<slug>, 0700) is made by the writer's thread at the write — never on the loop
   const text = keep.map((x) => JSON.stringify(x)).join('\n') + '\n', W = writerOf(S);
-  W.dirty(f, { name: 'webhook-replies.write', mode: 0o600, produce: () => text, onWritten: (ok) => { if (ok) { try { S.bus.emit('reply', { slug, id }); } catch { /* a listener's */ } } } });   // the long-poll woken at the LANDING
+  W.dirty(f, { name: 'webhook-replies.write', mode: FILE_MODE, makeDir: true, dirMode: DIR_MODE, produce: () => text, onWritten: (ok) => { if (ok) { try { S.bus.emit('reply', { slug, id }); } catch { /* a listener's */ } } } });   // the long-poll woken at the LANDING
   if (dropped > 0) S.notePollDropped(slug, id, dropped);
   return { seq, landed: (opts) => Promise.resolve(W.durable(f, opts)).catch(() => false) };
 }

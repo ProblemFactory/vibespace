@@ -23,6 +23,10 @@
 //      torn) reaches the account's digest row and the section's words; the engine names the accounts a hold kept out of the Vault
 //      listing (vaultHeld → the inventory's `held`); a joiner words a held peer's true cause; the stranger gate's slots counted; the
 //      engine's own journal and the pending codes' sealed fields in the secret lens.
+//   ⑤ B-574d «webhook» (lane lg-store-writes, 主开发 r14464): both files ride THE STORE WRITER (off the loop) — W1 each writing verb, and
+//      the pending codes' door, answers only once its change LANDED; W2 a revoke refused in memory at once, «revoked» answered only
+//      with it on disk; W3 a mint whose write fails hands out no credential, its row owed (nothing rolled back); W4 a dropped-poll count
+//      writes nothing at once; W5 the exit's rank-0 pass writes an owed callers change — each with its RED.
 // At the release (the base of this row) the law's legs are RED: that is the harm, as the release has it.
 import fs from 'node:fs';
 import path from 'node:path';
@@ -52,6 +56,8 @@ const mutant = (rel, edits) => {
   const m = new Module(file, null); m.filename = file; m.paths = Module._nodeModulePaths(path.dirname(file)); m._compile(src, file); return m.exports;
 };
 const codeOf = (fn) => { try { fn(); return null; } catch (e) { return { code: e && e.code, status: e && e.status, message: String((e && e.message) || '') }; } };
+// B-574d «webhook» (主开发 r14464): a writing verb answers a PROMISE (its landing) — its refusal is a rejection, caught here as a throw is
+const codeOfAsync = async (fn) => { try { await fn(); return null; } catch (e) { return { code: e && e.code, status: e && e.status, message: String((e && e.message) || '') }; } };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const until = async (fn, ms = 3000) => { const end = Date.now() + ms; while (Date.now() < end) { if (fn()) return true; await sleep(20); } return !!fn(); };
 const WH = require('../src/channels/webhook.js');
@@ -113,7 +119,7 @@ console.log('① THE STORE: callers.json held on a failed read — nothing reads
     ['a take-back', () => S.unregister('ci', 'c-0000aaaa')],
     ['a poll count', () => S.notePollDropped('ci', 'c-0000aaaa', 3)],
   ];
-  const got = acts.map(([what, fn]) => [what, codeOf(fn)]);
+  const got = []; for (const [what, fn] of acts) got.push([what, await codeOfAsync(fn)]);
   ok(got.every(([, e]) => e && e.code === CODE && e.status === 503), 'every writer is refused BY NAME before its side effect (a new path, a registration, a rotation, a revocation, a delivery, a pairing, a take-back, a poll count)', got.map(([w, e]) => `${w}: ${e ? e.code : 'WROTE'}`));
   { const h = heldFiles(dir, [['callers', file, snap]]);   // r6429: one rule for the law — the facts printed are the ones judged
     ok(h.ok && h.facts.otherTemps.length === 0, 'the file is byte for byte what it was, no temp file left — nothing was written over the unread list', h.facts); }
@@ -134,7 +140,7 @@ console.log('① THE STORE: callers.json held on a failed read — nothing reads
   // the read again LIFTS: the rows back, and the next registration keeps them
   undo();
   const lifted = await HOLD.readAgainOf('callers.json');
-  let reg = null; try { reg = S.register('ci', { name: 'third made-up caller', auth: 'bearer', delivery: { mode: 'none' } }); } catch (e) { reg = { error: e.code || e.message }; }
+  let reg = null; try { reg = await S.register('ci', { name: 'third made-up caller', auth: 'bearer', delivery: { mode: 'none' } }); } catch (e) { reg = { error: e.code || e.message }; }
   const after = JSON.parse(onDisk(file) || '{}');
   const ids = ((after.paths || {}).ci || {}).callers?.map((c) => c.id) || [];
   ok(lifted === true && ids.includes('c-0000aaaa') && ids.includes('c-0000bbbb') && ids.length === 3 && !!(reg && reg.token), 'the read again LIFTS with no restart: both made-up callers are back and the next registration keeps them (three rows on disk)', { lifted, ids, reg: reg && (reg.error || 'ok') });
@@ -364,11 +370,148 @@ console.log('④ RED CONTROLS');
   stopAll(s1);
   const cutBoth = mutant('src/channels/webhook.js', [["    hold.refuse('reading the webhook callers');\n", ''], ["if (!hold.writable('a webhook callers change')) throw hold.refusal('this change'); ", '']]);
   let s2 = null; try { s2 = cutBoth && cutBoth.callersStore(path.join(dir), { secrets: box }); } catch { s2 = null; }
-  try { s2 && s2.putPath('made-up-new', { title: 'new' }); } catch { }
+  try { if (s2) await s2.putPath('made-up-new', { title: 'new' }); } catch { }   // B-574d: its landing awaited (the process's writer)
   const after = onDisk(file);
   ok(!!s2 && after !== before && JSON.parse(after).paths['made-up-new'] && !JSON.parse(after).paths.ci, 'CONTROL: with its read and save guards cut, a new path writes over the file — every made-up caller gone (the release\'s shape)', { after: after && after.slice(0, 120) });
   stopAll(s2);
   undo();
+}
+
+// ── ⑤ B-574d «webhook» (lane lg-store-writes, 主开发 r14464): BOTH FILES RIDE THE STORE WRITER ────────────────────────────────────
+// Each writer here is the real store writer over the STAND-IN thread (scripts/fixtures/store-stand-writer.cjs): a placed hold («until»,
+// lifted by the leg — a fact, never a clock), a placed failure, its witness `applied`. W1 each writing verb answers only once its change
+// LANDED (no answer while the write is held; the file holds the change at the answer) — and the pending codes' door the same. W2 a revoke
+// is refused IN MEMORY during that hold, and the person who saw «revoked» has it ON DISK (the file read at the answer). W3 a mint whose
+// write FAILS hands out no credential (a failed write's answer, 500 `failed`) — its row stays OWED in memory and lands when the storage
+// answers, nothing rolled back. W4 a dropped-poll count writes nothing at once (owed, the writer's pace). W5 an owed callers change is
+// written by the exit's rank-0 pass. Each with its RED (an in-memory copy of the module).
+console.log('⑤ B-574d «webhook»: callers.json and the pending codes ride the store writer — each answer at its landing');
+{
+  const SW = require('../src/store-writer.js');
+  const SAND = require('./fixtures/store-stand-writer.cjs').make(dirOf('stand'));
+  const quietW = { log() { }, warn() { }, error() { } };
+  const writers = [];
+  const mkW = () => { const W = SW.create({ log: quietW, workerPath: SAND.path, graceMs: 30000, durableMs: 60000 }); writers.push(W); return W; };
+  const inFlight = (W, f) => W.stats().some((x) => x.file === f && x.inflight);
+  const CF = 'callers.json', PF = WH.PENDING_FILE;
+  const holds = (base) => SAND.applied(base).filter((x) => x === 'hold').length;
+  const rowOf = (f, id) => { try { return (JSON.parse(onDisk(f)).paths.ci.callers || []).find((c) => c.id === id) || null; } catch { return null; } };
+  const W5SRC = 'src/channels/webhook.js';
+  const VERBS = {
+    putPath: (S) => S.putPath('w1-new', { title: 'W1' }),
+    register: (S) => S.register('ci', { name: 'w1 made-up bot', auth: 'bearer', delivery: { mode: 'none' } }),
+    rotate: (S) => S.rotate('ci', 'c-0000aaaa'),
+    revoke: (S) => S.revoke('ci', 'c-0000aaaa'),
+    setDelivery: (S) => S.setDelivery('ci', 'c-0000aaaa', { mode: 'none' }),
+    pair: (S) => S.pair('ci', { id: 'c-0000dddd', name: 'made-up peer', token: PT.mintToken('webhook'), outToken: PT.mintToken('webhook'), outCaller: 'c-0000eeee', replyUrl: 'https://peer.example.invalid/hook/ci' }),
+    unregister: (S) => S.unregister('ci', 'c-0000bbbb'),
+  };
+  /** one verb over a planted list, its write HELD on the thread: answered while held? the file at the answer? */
+  const verbScene = async (Mod, verb, tag) => {
+    const dir = dirOf(`w1-${verb}-${tag}`); const file = plant(dir); const W = mkW();
+    const S = Mod.callersStore(dir, { secrets: box, writer: W }); S.paths();   // the first read: the planted list
+    const before = onDisk(file);
+    SAND.clearApplied(CF); SAND.holdUntil(CF);
+    let answered = false, atAnswer = null;
+    const p = VERBS[verb](S).then((v) => { answered = true; atAnswer = onDisk(file); return v; }, (e) => { answered = true; throw e; });
+    p.catch(() => { });
+    const flying = await until(() => inFlight(W, file) || answered, 5000);
+    const r = { flying: inFlight(W, file), heldAnswered: answered, heldDisk: onDisk(file) === before, held: holds(CF) };
+    SAND.unhold(CF);
+    try { r.out = await p; } catch (e) { r.err = e && e.code; }
+    r.changedAtAnswer = atAnswer !== null && atAnswer !== before; r.flyingSeen = flying;
+    stopAll(S);
+    return r;
+  };
+  const law = {};
+  for (const verb of Object.keys(VERBS)) law[verb] = await verbScene(WH, verb, 'law');
+  ok(Object.values(law).every((r) => r.flying && !r.heldAnswered && r.heldDisk && r.held >= 1 && !r.err && r.changedAtAnswer), 'W1 each writing verb (a new path, a registration, a rotation, a revocation, a delivery change, a pairing, a take-back) answers only once its change LANDED — no answer while its write is held on the thread (the file as it was), the file holding the change at the answer', Object.fromEntries(Object.entries(law).map(([v, r]) => [v, `${r.flying ? 'held' : 'NOT held'}/${r.heldAnswered ? 'ANSWERED while held' : 'waited'}/${r.changedAtAnswer ? 'on disk at the answer' : 'NOT on disk'}${r.err ? '/' + r.err : ''}`])));
+  ok(!!(law.register.out && law.register.out.token) && !!(law.rotate.out && law.rotate.out.token), 'W1 …the registration and the rotation hand out their credential at that answer (shown once, with its row on disk)');
+  const early = mutant(W5SRC, [["  const landed = () => landedOr(writerOf(S), file, 'the webhook callers');", '  const landed = () => Promise.resolve();']]);
+  if (!early) ok(false, 'RED W1: its anchor is gone from src/channels/webhook.js (the copy could not be made)');
+  else {
+    const rx = { register: await verbScene(early, 'register', 'red'), revoke: await verbScene(early, 'revoke', 'red') };
+    ok(Object.values(rx).every((r) => r.held >= 1 && r.heldAnswered), 'RED W1 (a copy whose verbs answer before their landing — the hold applied on the thread): a registration hands out its credential, and a revocation says «revoked», while the write is still held', Object.fromEntries(Object.entries(rx).map(([v, r]) => [v, { held: r.held, answeredWhileHeld: r.heldAnswered }])));
+  }
+  { // W1 (the pending codes' door): its landed() answers only once the codes handed to it are on disk
+    const dir = dirOf('w1-pending'); const file = path.join(dir, PF); const W = mkW();
+    const door = WH.pairPendingDoor(dir, { secrets: box, writer: W }); door.read();
+    SAND.clearApplied(PF); SAND.holdUntil(PF);
+    door.write([{ slug: 'ci', callerId: 'c-0000ffff', token: PT.mintToken('webhook'), nonce: 'e'.repeat(32), exp: Date.now() + 60000 }]);
+    let landed = false; const lp = door.landed().then(() => { landed = true; });
+    await until(() => inFlight(W, file) || landed, 5000);
+    const during = { landed, disk: onDisk(file), held: holds(PF) };
+    SAND.unhold(PF); await lp;
+    let rows = null; try { rows = JSON.parse(onDisk(file)).rows; } catch { rows = null; }
+    ok(during.held >= 1 && !during.landed && during.disk === null && Array.isArray(rows) && rows.length === 1 && typeof rows[0].tokenEnc === 'string' && !('token' in rows[0]), 'W1 …the pending codes\' door hands its sealed rows to the writer and its landed() — what a pairing code waits for before it is shown — answers only once they are on disk', { during, rows: rows && rows.length });
+    try { door.stop(); } catch { }
+  }
+  // W2 — 主开发 r14464 (a): the revoke refused in MEMORY during the hold, its «revoked» answered only with it ON DISK
+  const revokeScene = async (Mod, tag) => {
+    const dir = dirOf('w2-' + tag); const file = plant(dir); const W = mkW();
+    const S = Mod.callersStore(dir, { secrets: box, writer: W }); S.paths();
+    SAND.clearApplied(CF); SAND.holdUntil(CF);
+    let atAnswer = null;
+    const p = S.revoke('ci', 'c-0000aaaa').then((v) => { atAnswer = rowOf(file, 'c-0000aaaa'); return v; });
+    p.catch(() => { });
+    await until(() => inFlight(W, file) || atAnswer !== null, 5000);
+    const c = S.caller('ci', 'c-0000aaaa'), dd = rowOf(file, 'c-0000aaaa');
+    const r = { held: holds(CF), refusedInMemory: !!(c && c.revokedAt && !c.tokenHash && S.keyOf(c) === null), oldOnDisk: !!(dd && !dd.revokedAt && dd.tokenHash), answeredWhileHeld: atAnswer !== null };
+    SAND.unhold(CF);
+    let v = null; try { v = await p; } catch (e) { r.err = e && e.code; }
+    r.saidRevoked = !!(v && v.revokedAt); r.onDiskAtAnswer = !!(atAnswer && atAnswer.revokedAt && !atAnswer.tokenHash);
+    stopAll(S);
+    return r;
+  };
+  const w2 = await revokeScene(WH, 'law');
+  ok(w2.held >= 1 && w2.refusedInMemory && w2.oldOnDisk && !w2.answeredWhileHeld && w2.saidRevoked && w2.onDiskAtAnswer, 'W2 a revoke is refused IN MEMORY at once (its credential gone, the caller refused) while its write is held — the file still the old one — and «revoked» is answered ONLY with it on disk: a person who saw «revoked» always has it on disk (a hub killed before the landing never said it: the next life reads the file as it was, which nobody was told had changed — the release\'s own kill before its synchronous write)', w2);
+  const late = mutant(W5SRC, [
+    ["doc = next;\n    writerOf(S).dirty(file, { name: 'webhook-callers.write', produce: () => (doc ? JSON.stringify(doc, null, 2) : null),", "globalThis.__whPend = next;\n    writerOf(S).dirty(file, { name: 'webhook-callers.write', produce: () => JSON.stringify(globalThis.__whPend || doc, null, 2),"],
+    ["  const landed = () => landedOr(writerOf(S), file, 'the webhook callers');", "  const landed = () => landedOr(writerOf(S), file, 'the webhook callers').then(() => { if (globalThis.__whPend) { doc = globalThis.__whPend; globalThis.__whPend = null; } });"]]);
+  if (!late) ok(false, 'RED W2: its anchors are gone from src/channels/webhook.js (the copy could not be made)');
+  else { const w2x = await revokeScene(late, 'red'); ok(w2x.held >= 1 && !w2x.refusedInMemory, 'RED W2 (a copy whose memory changes only at the landing — the release\'s order: written first, then believed; the hold applied): while the revoke\'s write is held its caller is still ACCEPTED', w2x); }
+  // W3 — a mint whose write FAILS: no credential handed out; the row OWED in memory, landing when the storage answers (nothing rolled back)
+  const failScene = async (Mod, tag) => {
+    const dir = dirOf('w3-' + tag); const file = plant(dir); const W = mkW();
+    const S = Mod.callersStore(dir, { secrets: box, writer: W }); S.paths();
+    SAND.clearApplied(CF); SAND.failOn(CF, true);
+    let out = null, err = null;
+    try { out = await S.register('ci', { name: 'w3 made-up bot', auth: 'bearer', delivery: { mode: 'none' } }); } catch (e) { err = e; } finally { SAND.failOn(CF, false); }
+    const mine = (c) => c.name === 'w3 made-up bot';
+    const r = { failed: SAND.applied(CF).filter((x) => x === 'fail').length, token: !!(out && out.token), code: err && err.code, notOnDisk: !!(err && err.notOnDisk), lens: !err || ![TOKEN_A, dir].some((x) => String(err.message).includes(x)),
+      owed: S.callersRaw('ci').some(mine), diskBefore: (JSON.parse(onDisk(file)).paths.ci.callers || []).some(mine) };
+    W.flushSync([file]);   // the storage answers: the owed row lands (the synchronous road sets the writer's 1 s backoff aside)
+    r.landedLater = (JSON.parse(onDisk(file)).paths.ci.callers || []).some(mine);
+    stopAll(S);
+    return r;
+  };
+  const w3 = await failScene(WH, 'law');
+  ok(w3.failed >= 1 && !w3.token && w3.code === 'failed' && w3.notOnDisk && w3.lens && w3.owed && !w3.diskBefore && w3.landedLater, 'W3 a registration whose write FAILS hands out NO credential — a failed write\'s answer (500 `failed`, no token, no path in its words) — its row stays OWED in memory (nothing rolled back) and lands when the storage answers', w3);
+  const first = mutant(W5SRC, [["      await landed();   // the token leaves only with its row on disk\n", '      landed().catch(() => { });\n']]);
+  if (!first) ok(false, 'RED W3: its anchor is gone from src/channels/webhook.js (the copy could not be made)');
+  else { const w3x = await failScene(first, 'red'); ok(w3x.failed >= 1 && w3x.token && !w3x.diskBefore, 'RED W3 (a copy that hands the credential out before its landing — the placed failure applied): the token is shown while its row is NOT on disk', w3x); }
+  // W4 + W5 — a dropped-poll count writes nothing at once (owed, on the writer's pace); the exit's rank-0 pass writes it
+  const dropScene = async (Mod, tag) => {
+    const dir = dirOf('w4-' + tag); const file = plant(dir); const W = mkW();
+    const S = Mod.callersStore(dir, { secrets: box, writer: W }); S.paths();
+    const before = onDisk(file);
+    S.notePollDropped('ci', 'c-0000aaaa', 3);
+    const r = { inflight: inFlight(W, file), disk: onDisk(file) === before, mem: (S.caller('ci', 'c-0000aaaa') || {}).pollDropped === 3, owed: typeof W.pending === 'function' && !!W.pending(file) };
+    W.exitFlush({ only: 'rank0' });
+    r.rank0 = (rowOf(file, 'c-0000aaaa') || {}).pollDropped === 3;
+    stopAll(S);
+    return r;
+  };
+  const w4 = await dropScene(WH, 'law');
+  ok(!w4.inflight && w4.disk && w4.mem && w4.owed, 'W4 a dropped-poll count writes NOTHING at once — the count in memory, owed to the writer (its pace), no write in flight, the file as it was', w4);
+  ok(w4.rank0, 'W5 the exit\'s rank-0 pass writes an owed callers change (callers.json is rank 0: the credentials and their revokes, nothing can make them again)', w4);
+  const atDrop = mutant(W5SRC, [['c.pollDropped = (Number(c.pollDropped) || 0) + n; save(next); } },', 'c.pollDropped = (Number(c.pollDropped) || 0) + n; save(next); writerOf(S).flushSync([file]); } },']]);
+  if (!atDrop) ok(false, 'RED W4: its anchor is gone from src/channels/webhook.js (the copy could not be made)');
+  else { const w4x = await dropScene(atDrop, 'red-drop'); ok(!w4x.disk, 'RED W4 (a copy that writes at each drop — the release\'s shape): the file changes at the drop itself', w4x); }
+  const noRank = mutant(W5SRC, [[', rank: 0, answers: true }); }', ', answers: true }); }']]);
+  if (!noRank) ok(false, 'RED W5: its anchor is gone from src/channels/webhook.js (the copy could not be made)');
+  else { const w5x = await dropScene(noRank, 'red-rank'); ok(w5x.owed && !w5x.rank0, 'RED W5 (a copy without rank 0): the exit\'s rank-0 pass leaves the owed callers change unwritten', w5x); }
+  for (const W of writers) { try { W.stop(); } catch { } }
 }
 console.log(`\n${fail ? `${fail} FAILED (${pass} passed)` : `ALL PASS (${pass})`} — ${((Date.now() - T0) / 1000).toFixed(1)} s`);
 process.exit(fail ? 1 : 0);

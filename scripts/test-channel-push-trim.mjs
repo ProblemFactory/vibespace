@@ -80,9 +80,9 @@ async function world(EM, tag, { retention } = {}) {   // retention: channels.ret
   let clock = T0;
   const e = EM.create({ dataDir, env: {}, broadcast: () => {}, log: quiet, deliver: { deliverToConversation: async () => ({ ok: true, lane: 'message' }), stashFor() {} }, serverSetting: (k) => (k === 'channels.retention' ? retention : undefined), liveSessions: () => [], now: () => clock, httpInbound: true });
   const st = WH.callersStore(path.join(dataDir, 'channels', 'webhook'), { secrets: e.secrets, now: () => clock });
-  st.putPath('ci', { title: 'CI' });
+  await st.putPath('ci', { title: 'CI' });
   await e.store.index.update(() => { const en = e.store.index.entry('webhook', 'ci'); en.title = 'CI'; en.kind = 'dm'; en.readAt = clock; });
-  const c = st.register('ci', { name: 'deploy-bot', auth: 'bearer', delivery: { mode: 'poll' } }).caller;
+  const c = (await st.register('ci', { name: 'deploy-bot', auth: 'bearer', delivery: { mode: 'poll' } })).caller;
   const calls = { trim: 0, trimAsync: 0 };
   for (const k of Object.keys(calls)) { const f = e.store[k]; if (typeof f === 'function') e.store[k] = function (...a) { calls[k]++; const p = f.apply(this, a); if (k === 'trimAsync') calls.pending = p; return p; }; }
   let k = 0;
@@ -193,9 +193,9 @@ async function paceLeg(EM, tag) {
   const st = WH.callersStore(path.join(dataDir, 'channels', 'webhook'), { secrets: e.secrets, now: () => clock });
   const convs = ['p1', 'p2', 'p3'], callers = {};
   for (const id of convs) {
-    st.putPath(id, { title: id });
+    await st.putPath(id, { title: id });
     await e.store.index.update(() => { const en = e.store.index.entry('webhook', id); en.title = id; en.kind = 'dm'; en.readAt = clock; });
-    callers[id] = st.register(id, { name: `bot-${id}`, auth: 'bearer', delivery: { mode: 'poll' } }).caller;
+    callers[id] = (await st.register(id, { name: `bot-${id}`, auth: 'bearer', delivery: { mode: 'poll' } })).caller;
   }
   const trimmed = [];
   const f = e.store.trimAsync; e.store.trimAsync = function (a, c, ...x) { trimmed.push(c); return f.call(this, a, c, ...x); };

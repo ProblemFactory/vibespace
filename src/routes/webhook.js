@@ -269,12 +269,14 @@ router.post('/api/channels/webhook/:slug/pair', async (req, res) => {
   try {
     let held = null;   // r6: judged AFTER the frame proved the code (an unproven frame hears nothing), BEFORE the one write
     let paused = null;   // B-f276 1c (主开发 r1143 (4)): the channels paused — asked at the same place: nothing stored, the code not spent
+    let pairing = null;   // B-574d «webhook» (lane lg-store-writes, 主开发 r14464): the one write's LANDING — awaited before the code is spent and the 200
     const v = WP.complete({ slug, headers: req.headers, body: rb.body, now: D.now(), pending: p, allowPrivate: allowPrivate() },
-      { hmacHex: WH.hmacHex, safeEqual, write: (f) => { paused = pausedNow(); if (paused) return; held = heldAtCompletion(p, slug); if (!held) st.pair(slug, { id: callerId, name: f.name, token: p.token, outToken: f.token, outCaller: f.caller, replyUrl: f.hookUrl }); } });
+      { hmacHex: WH.hmacHex, safeEqual, write: (f) => { paused = pausedNow(); if (paused) return; held = heldAtCompletion(p, slug); if (!held) { pairing = st.pair(slug, { id: callerId, name: f.name, token: p.token, outToken: f.token, outCaller: f.caller, replyUrl: f.hookUrl }); pairing.catch(() => { }); } } });   // its miss is answered below, by the await
     if (v.ok && paused) return res.status(503).set('Cache-Control', 'no-store').json({ ok: false, code: 'store-blocked', error: paused.error });   // refused BY NAME, the path not half-made
     if (v.ok && held) return res.status(403).set('Cache-Control', 'no-store').json({ ok: false, code: 'pair-wake-held', error: held });
     if (!v.ok && v.answer === 'spent') return res.status(409).set('Cache-Control', 'no-store').json({ ok: false, code: 'code-used', error: 'this pairing code was already used — ask for a new one' });
     if (!v.ok) return v.answer === 'unauthorized' ? answer(res, 'unauthorized') : res.status(400).set('Cache-Control', 'no-store').json({ ok: false, code: v.why, error: v.error });
+    if (pairing) await pairing;   // the peer's row ON DISK (a miss: the 500 below — the code not spent; the row owed, written when the storage answers)
     try { pending.spend(slug, callerId, D.now()); } catch (e) { console.warn('[webhook] pair-pending spend:', e && e.message); }
     memos.forget(callerId);
     await syncRow(slug, null);
@@ -354,7 +356,7 @@ router.post('/api/channels/webhook/paths', json, async (req, res) => {
     if (st.path(slug)) return bad(res, 409, `path ${slug} exists`, 'exists');
     const ov = pathOptions(b);
     if (!ov.ok) return bad(res, 400, ov.error);
-    st.putPath(slug, { title: b.title || slug, replyName: ov.options.replyName, disabled: ov.options.disabled, ipAllow: ov.options.ipAllow });
+    await st.putPath(slug, { title: b.title || slug, replyName: ov.options.replyName, disabled: ov.options.disabled, ipAllow: ov.options.ipAllow });   // B-574d «webhook»: its landing
     await syncRow(slug, ov.options);
     res.json({ ok: true, path: pathView(st, slug) });
   } catch (e) { bad(res, 500, (e && e.message) || 'failed', 'failed'); }
@@ -370,7 +372,7 @@ router.put('/api/channels/webhook/paths/:slug', json, async (req, res) => {
     const b = req.body || {};
     const ov = pathOptions(b, optionsOf(slug));
     if (!ov.ok) return bad(res, 400, ov.error);
-    st.putPath(slug, { ...(b.title !== undefined ? { title: b.title } : {}), replyName: ov.options.replyName, disabled: ov.options.disabled, ipAllow: ov.options.ipAllow });
+    await st.putPath(slug, { ...(b.title !== undefined ? { title: b.title } : {}), replyName: ov.options.replyName, disabled: ov.options.disabled, ipAllow: ov.options.ipAllow });   // B-574d «webhook»: its landing
     await syncRow(slug, ov.options);
     res.json({ ok: true, path: pathView(st, slug) });
   } catch (e) { bad(res, 500, (e && e.message) || 'failed', 'failed'); }
@@ -389,7 +391,7 @@ router.post('/api/channels/webhook/paths/:slug/send', json, async (req, res) => 
     res.status(r && r.code === 'not-found' ? 404 : r && (r.ok || Array.isArray(r.proposals)) ? 200 : 409).json(r);
   } catch (e) { bad(res, 500, (e && e.message) || 'failed', 'failed'); }
 });
-/** REGISTER — mint → atomic write → the token in THIS answer and nowhere else (a failed write answers 500, no token). */
+/** REGISTER — mint → its row LANDED (the store writer's, B-574d «webhook») → the token in THIS answer and nowhere else (a miss answers 500, no token). */
 router.post('/api/channels/webhook/paths/:slug/callers', json, async (req, res) => {
   if (!owner(req, res)) return;
   if (pausedRefused(res)) return;   // B-f276: the channels paused — refused BY NAME before any state change (no half-made path)
@@ -399,9 +401,9 @@ router.post('/api/channels/webhook/paths/:slug/callers', json, async (req, res) 
     const st = store(); const slug = String(req.params.slug || '');
     if (!st || !st.path(slug)) return bad(res, 404, `no path ${slug.slice(0, 64)}`, 'not-found');
     const b = req.body || {};
-    const r = st.register(slug, { name: b.name, kind: b.kind, auth: b.auth === 'bearer' ? 'bearer' : 'hmac', delivery: b.delivery || { mode: 'none' } });
+    const r = await st.register(slug, { name: b.name, kind: b.kind, auth: b.auth === 'bearer' ? 'bearer' : 'hmac', delivery: b.delivery || { mode: 'none' } });
     // verify r1 #16 (int248 r2): no GHOST — a row whose index / people sync fails is taken back before the 500 (no token)
-    try { await syncRow(slug, null); } catch (e) { try { st.unregister(slug, r.caller.id); } catch { } throw e; }
+    try { await syncRow(slug, null); } catch (e) { try { await st.unregister(slug, r.caller.id); } catch { } throw e; }
     res.set('Cache-Control', 'no-store').json({ ok: true, caller: r.caller, token: r.token, shownOnce: true });
   } catch (e) { bad(res, e && e.code === 'bad-request' ? 400 : e && e.code === 'not-found' ? 404 : 500, (e && e.message) || 'failed', (e && e.code) || 'failed'); }
 });
@@ -415,9 +417,10 @@ router.post('/api/channels/webhook/paths/:slug/callers/:id/:verb', json, async (
     if (!st || !st.path(slug)) return bad(res, 404, `no path ${slug.slice(0, 64)}`, 'not-found');
     let out;
     switch (req.params.verb) {
-      case 'rotate': { const r = st.rotate(slug, id); memos.forget(id); out = { ok: true, caller: r.caller, token: r.token, shownOnce: true }; break; }
-      case 'revoke': out = { ok: true, caller: st.revoke(slug, id) }; memos.forget(id); break;
-      case 'delivery': out = { ok: true, caller: st.setDelivery(slug, id, (req.body || {}).delivery) }; break;
+      // B-574d «webhook» (主开发 r14464): each verb answers once its change LANDED — a rotate's token and a revoke's «revoked» never before
+      case 'rotate': { const r = await st.rotate(slug, id); memos.forget(id); out = { ok: true, caller: r.caller, token: r.token, shownOnce: true }; break; }
+      case 'revoke': out = { ok: true, caller: await st.revoke(slug, id) }; memos.forget(id); break;
+      case 'delivery': out = { ok: true, caller: await st.setDelivery(slug, id, (req.body || {}).delivery) }; break;
       default: return bad(res, 404, `no caller verb ${String(req.params.verb).slice(0, 20)}`);
     }
     await syncRow(slug, null);
@@ -427,8 +430,8 @@ router.post('/api/channels/webhook/paths/:slug/callers/:id/:verb', json, async (
 /** THE PAIRING CODE (A's owner, §12): ONE code, 10 min, single use — A's hook URL (instanceUrl), the caller id kept for the
  *  other side (fresh, or `callerId` = a live peer ⇒ re-pairing rotates it in place), the token issued to it. The code is
  *  in THIS answer and nowhere else; its pending half is written (sealed) BEFORE it is shown — a restart inside the 10
- *  minutes keeps it valid (lane webhook-pair-join). */
-router.post('/api/channels/webhook/paths/:slug/pair-code', json, (req, res) => {
+ *  minutes keeps it valid (lane webhook-pair-join; B-574d «webhook»: the store writer's landing, awaited). */
+router.post('/api/channels/webhook/paths/:slug/pair-code', json, async (req, res) => {
   if (!owner(req, res)) return;
   if (pausedRefused(res)) return;   // B-f276: the channels paused — refused BY NAME before any state change (no half-made path)
   if (heldRefused(res, { pairing: true })) return;   // r3145: callers.json or pair-pending.json held — refused BY NAME before a code is made
@@ -449,7 +452,9 @@ router.post('/api/channels/webhook/paths/:slug/pair-code', json, (req, res) => {
     } else callerId = st.freshId(slug);
     const t = D.now();
     const token = PT.mintToken('webhook');
+    const door = pendingDoor;   // the door the memo is bound to NOW (none: no secret box — the code lives in memory only, as before)
     const row = pending.put({ slug, callerId, token, nonce: crypto.randomBytes(16).toString('hex'), repair: b.callerId !== undefined, name: String(b.name || st.path(slug).replyName).slice(0, 80), person: personVerdict(req).ok === true }, t);   // r6: the code remembers a person minted it (its completion's authority on a held path)
+    if (door) await door.landed();   // B-574d «webhook»: its pending half ON DISK before the code is shown (a miss: the 500 below, no code)
     const code = WP.encodeCode({ hook: hv.url, caller: callerId, token, nonce: row.nonce, exp: row.exp, name: row.name });
     res.set('Cache-Control', 'no-store').json({ ok: true, code, callerId, hookUrl: hv.url, expiresAt: row.exp, repair: row.repair, shownOnce: true });
   } catch (e) { bad(res, 500, (e && e.message) || 'failed', 'failed'); }
@@ -506,8 +511,10 @@ router.post('/api/channels/webhook/join', json, async (req, res) => {
     // refused at every event (an unknown caller here) and the journal says so.
     if (pathRefused(req, res, slug)) { console.warn(`[webhook] ${slug}: a join refused AT THE WRITE — a wake reached this path while the frame was out; the other side completed its half and holds a pairing this side never wrote (its events are refused here) — revoke it there`); return; }
     const ov = had ? null : pathOptions({});
-    if (ov) st.putPath(slug, { title: String(b.title || cv.name || slug), replyName: ov.options.replyName, disabled: false, ipAllow: [] });
-    const caller = st.pair(slug, { id: myId, name: cv.name, token, outToken: cv.token, outCaller: cv.caller, replyUrl: av.url });
+    // B-574d «webhook» (主开发 r14464): both changes made in memory in THIS turn (each verb's memory half runs before its first await —
+    // r9's «no await between» kept), then both landings awaited
+    const [, caller] = await Promise.all([ov ? st.putPath(slug, { title: String(b.title || cv.name || slug), replyName: ov.options.replyName, disabled: false, ipAllow: [] }) : null,
+      st.pair(slug, { id: myId, name: cv.name, token, outToken: cv.token, outCaller: cv.caller, replyUrl: av.url })]);
     memos.forget(myId);
     await syncRow(slug, ov ? ov.options : null);
     res.set('Cache-Control', 'no-store').json({ ok: true, path: pathView(st, slug), caller, repaired: !!existing });

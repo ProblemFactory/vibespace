@@ -92,10 +92,10 @@ const stubEngine = { secrets, pausedState: () => pausedFact, store: { index: { p
 const R = require('../src/routes/webhook.js');
 R.setup({ getEngine: () => stubEngine, dataDir: dir, now: () => clock, serverSetting: () => undefined });
 const st = WH.callersStore(path.join(dir, 'channels', 'webhook'), { secrets, now: () => clock });
-st.putPath('ci', { title: 'CI' }); st.putPath('quiet', { title: 'nobody' }); st.putPath('off', { title: 'off' }); st.putPath('off', { disabled: true });
-const bear = st.register('ci', { name: 'deploy-bot', auth: 'bearer', delivery: { mode: 'poll' } });
-const hm = st.register('ci', { name: 'monitor', auth: 'hmac', delivery: { mode: 'none' } });
-st.register('off', { name: 'x', auth: 'bearer' });
+await st.putPath('ci', { title: 'CI' }); await st.putPath('quiet', { title: 'nobody' }); await st.putPath('off', { title: 'off' }); await st.putPath('off', { disabled: true });   // B-574d «webhook»: each verb answers at its landing
+const bear = await st.register('ci', { name: 'deploy-bot', auth: 'bearer', delivery: { mode: 'poll' } });
+const hm = await st.register('ci', { name: 'monitor', auth: 'hmac', delivery: { mode: 'none' } });
+await st.register('off', { name: 'x', auth: 'bearer' });
 const express = require('express');
 const app = express();
 app.use(R.router);
