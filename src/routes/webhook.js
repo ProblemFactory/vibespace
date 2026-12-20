@@ -58,7 +58,7 @@ const engine = () => (D && typeof D.getEngine === 'function' ? D.getEngine() : n
 function store() {
   const e = engine();
   if (!e || !D.dataDir) return null;
-  return WH.callersStore(path.join(D.dataDir, 'channels', ADAPTER_ID), { secrets: e.secrets || null, now: () => D.now() });
+  return WH.callersStore(path.join(D.dataDir, 'channels', ADAPTER_ID), { secrets: e.secrets || null, now: () => D.now(), ...(D.writer ? { writer: D.writer } : {}) });   // D.writer: a suite's store writer (B-574d «webhook»); the process's otherwise
 }
 const optionsOf = (slug) => { const e = engine(); const en = e && e.store && e.store.index.peek(`${ADAPTER_ID}/${slug}`); return (en && en.options && typeof en.options === 'object') ? en.options : {}; };
 
@@ -220,7 +220,7 @@ function bindPending() {
   try {
     if (!e || !e.secrets || !D.dataDir) pending.bind(null, D.now());
     else {
-      const door = WH.pairPendingDoor(path.join(D.dataDir, 'channels', ADAPTER_ID), { secrets: e.secrets });
+      const door = WH.pairPendingDoor(path.join(D.dataDir, 'channels', ADAPTER_ID), { secrets: e.secrets, writer: D.writer || null });
       pendingDoor = door;
       const bindTo = () => pending.bind({ read: door.read, write: (rows) => { door.write(rows); armSweep(); } }, D.now());
       door.onLift = () => { try { bindTo(); } catch (err) { console.warn('[webhook] pair-pending reload at the lift:', err && err.message); } armSweep(); };
@@ -269,15 +269,25 @@ router.post('/api/channels/webhook/:slug/pair', async (req, res) => {
   try {
     let held = null;   // r6: judged AFTER the frame proved the code (an unproven frame hears nothing), BEFORE the one write
     let paused = null;   // B-f276 1c (主开发 r1143 (4)): the channels paused — asked at the same place: nothing stored, the code not spent
-    let pairing = null;   // B-574d «webhook» (lane lg-store-writes, 主开发 r14464): the one write's LANDING — awaited before the code is spent and the 200
+    let pairing = null;   // B-574d «webhook» (lane lg-store-writes, 主开发 r14464): the one write's LANDING — awaited before the 200
+    // 主开发 r14486 R3: ONE CODE, ONE PAIRING, THROUGH THE LANDING — the code is spent in the turn of the one write (as the release spent it
+    // with its synchronous write): a second completion proving it while the peer's row is out hears «already used»; a miss gives it back
+    const spendNow = () => { try { pending.spend(slug, callerId, D.now()); } catch (e) { console.warn('[webhook] pair-pending spend:', e && e.message); } };
     const v = WP.complete({ slug, headers: req.headers, body: rb.body, now: D.now(), pending: p, allowPrivate: allowPrivate() },
-      { hmacHex: WH.hmacHex, safeEqual, write: (f) => { paused = pausedNow(); if (paused) return; held = heldAtCompletion(p, slug); if (!held) { pairing = st.pair(slug, { id: callerId, name: f.name, token: p.token, outToken: f.token, outCaller: f.caller, replyUrl: f.hookUrl }); pairing.catch(() => { }); } } });   // its miss is answered below, by the await
+      { hmacHex: WH.hmacHex, safeEqual, write: (f) => { paused = pausedNow(); if (paused) return; held = heldAtCompletion(p, slug); if (!held) { pairing = st.pair(slug, { id: callerId, name: f.name, token: p.token, outToken: f.token, outCaller: f.caller, replyUrl: f.hookUrl }); pairing.catch(() => { }); spendNow(); } } });   // its miss is answered below, by the await
     if (v.ok && paused) return res.status(503).set('Cache-Control', 'no-store').json({ ok: false, code: 'store-blocked', error: paused.error });   // refused BY NAME, the path not half-made
     if (v.ok && held) return res.status(403).set('Cache-Control', 'no-store').json({ ok: false, code: 'pair-wake-held', error: held });
     if (!v.ok && v.answer === 'spent') return res.status(409).set('Cache-Control', 'no-store').json({ ok: false, code: 'code-used', error: 'this pairing code was already used — ask for a new one' });
     if (!v.ok) return v.answer === 'unauthorized' ? answer(res, 'unauthorized') : res.status(400).set('Cache-Control', 'no-store').json({ ok: false, code: v.why, error: v.error });
-    if (pairing) await pairing;   // the peer's row ON DISK (a miss: the 500 below — the code not spent; the row owed, written when the storage answers)
-    try { pending.spend(slug, callerId, D.now()); } catch (e) { console.warn('[webhook] pair-pending spend:', e && e.message); }
+    if (pairing) {   // the peer's row ON DISK before the 200 — a miss gives the code back (R3) and says what holds here
+      try { await pairing; } catch (e) {
+        try { pending.giveBack(slug, callerId); } catch { }
+        // r14486 M1: a re-pair IN PLACE whose landing missed — the peer's old credentials stopped here at once, the new ones are kept but
+        // not saved: said by its own code (the joiner words it); a NEW peer's miss took its row back (R1): «could not be stored», below
+        if (e && e.code === WH.REPAIR_NOT_SAVED) return res.status(500).set('Cache-Control', 'no-store').json({ ok: false, code: WH.REPAIR_NOT_SAVED, error: e.message });
+        throw e;
+      }
+    }
     memos.forget(callerId);
     await syncRow(slug, null);
     res.set('Cache-Control', 'no-store').json({ ok: true, v: 1 });
@@ -467,6 +477,8 @@ function joinRefusal(r, from) {
   if (r.status === 401) return { code: 'code-unknown', error: `${from} does not know this code (expired there, replaced by a newer code, or altered) — nothing was written; ask for a new code` };
   // r3223 (5): the other side's callers list or pairing codes are held — its true cause, never «its channels are paused»
   if (r.status === 503 && named === 'store-blocked' && whyNamed === 'callers-held') return { code: 'peer-paused', error: `${from} cannot read its webhook callers or pairing codes right now — nothing was written and the code is not spent: try the same code again in a few minutes` };
+  // 主开发 r14486 M1: the other side re-paired IN PLACE and could not save it — its old pairing with this side stopped there, the code is given back
+  if (r.status === 500 && named === 'repair-not-saved') return { code: 'peer-repair-not-saved', error: `${from} could not save the new pairing — its old pairing with this side no longer works there, and the code is not spent: try the same code again once its storage answers` };
   if (r.status === 503 && named === 'store-blocked') return { code: 'peer-paused', error: `${from}'s channels are paused (a file of theirs could not be read) — nothing was written and the code is not spent: try the same code again once it reads` };   // B-f276 1c follow (r1588 (6))
   if (r.status === 429) return { code: 'rate-limited', error: `${from} is refusing calls from this address for now — try again in a few minutes` };
   if (r.status === 403 && named === 'pair-wake-held') return { code: 'pair-wake-held', error: `${from}'s path now holds a wake — a code not minted on its owner's page is refused there; nothing was written — ask its owner for a new code from their page` };   // r6
@@ -518,7 +530,7 @@ router.post('/api/channels/webhook/join', json, async (req, res) => {
     memos.forget(myId);
     await syncRow(slug, ov ? ov.options : null);
     res.set('Cache-Control', 'no-store').json({ ok: true, path: pathView(st, slug), caller, repaired: !!existing });
-  } catch (e) { bad(res, 500, (e && e.message) || 'failed', 'failed'); }
+  } catch (e) { bad(res, 500, (e && e.message) || 'failed', e && e.code === WH.REPAIR_NOT_SAVED ? WH.REPAIR_NOT_SAVED : 'failed'); }   // r14486 M1: a re-pair in place not saved here says so by its code
 });
 
 module.exports = { router, setup, pending, stats: () => JSON.parse(JSON.stringify(STATS)), ipGate, memos, ADAPTER_ID, joinRefusal };   // joinRefusal: a suite reads the joiner's words (r3223 (5))

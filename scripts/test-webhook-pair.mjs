@@ -42,6 +42,8 @@ const PT = require('../src/pairing-token.js');
 const ENG = require('../src/server/channels-engine.js');
 const express = require('express');
 const hmacHex = (k, t) => crypto.createHmac('sha256', String(k)).update(String(t)).digest('hex');
+/** B-574d «webhook» (主开发 r14464): a wait ON A FACT, bounded (a write that rides the store writer's pace lands a little later) */
+const untilP = async (fn, ms = 5000) => { const end = Date.now() + ms; while (Date.now() < end) { if (fn()) return true; await new Promise((r) => setTimeout(r, 10)); } return !!fn(); };
 const safeEqual = (a, b) => { const x = Buffer.from(String(a)), y = Buffer.from(String(b)); return x.length === y.length && crypto.timingSafeEqual(x, y); };
 
 console.log('§1 PURE src/webhook-pair.js');
@@ -146,7 +148,7 @@ async function instance(tag, settings, o = {}) {
   const R = o.routes ? o.routes() : require(routePath);
   const bc = [];
   const eng = ENG.create({ dataDir, env: {}, broadcast: (m) => bc.push(m), log: { log() {}, warn() {}, error() {} }, deliver: { async deliverToConversation() { return { ok: true, lane: 'message' }; }, stashFor() {} }, serverSetting: (k) => settings[k], liveSessions: () => [], httpInbound: true });
-  R.setup({ getEngine: () => eng, dataDir, serverSetting: (k) => settings[k], now });
+  R.setup({ getEngine: () => eng, dataDir, serverSetting: (k) => settings[k], now, ...(o.writer ? { writer: o.writer } : {}) });   // B-574d «webhook»: §4 hands a store writer over the stand-in thread
   require(chanPath).setup({ getEngine: () => eng });
   const app = express(); app.use(R.router);
   const srv = http.createServer(app);
@@ -302,6 +304,7 @@ try {
   ok(j1.status === 200 && a2Row.id === k1.j.callerId && a2Row.kind === 'peer' && a2Row.name === 'Hub B' && b3Row.kind === 'peer' && b3Row.name === 'Hub A' && a2Row.outCaller === b3Row.id,
     'A RESTARTED inside the 10 minutes: the code still pairs — B joins, the new A process stores B as its peer (and B stores A)', j1.t.slice(0, 300));
   SECRETS.push(A2.eng.secrets.open(a2Row.tokenEnc), B3.eng.secrets.open(b3Row.tokenEnc));
+  await untilP(() => { const f = readPF(A2); return !!(f && f.rows.some((r) => r.spent === true)); });   // B-574d «webhook» (r14486, named): the spend rides the writer's pace — waited for as a fact
   const f2 = readPF(A2);
   ok(gateOf(f2) && f2.rows.length === 1 && f2.rows[0].spent === true && gateOf(Number.isFinite(f2.rows[0].spentAt)) && typeof f2.rows[0].tokenEnc === 'string', 'the used code stays a sealed TOMBSTONE (spent) until its deadline', f2);
   const j2 = await B3.call('POST', '/api/channels/webhook/join', { body: { code: k1.j.code, slug: 'hub-a' } });
@@ -323,6 +326,7 @@ try {
   // past the deadline: a restart sweeps every row (the tombstone and the pending code) — nothing sealed is left
   await A2.halt();
   A3 = await instance('a3', S3(), { dataDir: A1.dataDir, port: A1.port, skew: WP.CODE_TTL_MS + 1000 });
+  await untilP(() => { const f = readPF(A3); return !!(f && Array.isArray(f.rows) && f.rows.length === 0); });   // B-574d «webhook»: the boot's sweep rides the writer's pace — waited for as a fact
   const f3 = readPF(A3);
   ok(gateOf(f3) && gateOf(Array.isArray(f3.rows)) && f3.rows.length === 0, 'a restart PAST the deadline sweeps both rows (spent + pending) — the file keeps no row, no ciphertext', f3);
   const j3 = await B3.call('POST', '/api/channels/webhook/join', { body: { code: k2.j.code, slug: 'late' } });
@@ -352,7 +356,7 @@ try {
   const DOOR_FROM = 'rows.map(({ token, ...r }) => ({ ...r, tokenEnc: secrets.seal(token) }))';
   const clear = mutant('src/channels/webhook.js', DOOR_FROM, 'rows.map(({ token, ...r }) => ({ ...r, tokenEnc: token }))');
   const cdir = scratch('webhook-pair-door');
-  clear.pairPendingDoor(cdir, { secrets: AM.eng.secrets }).write([{ slug: 'ci', callerId: 'c-0e0e0e0e', token: d2.token, nonce: d2.nonce, exp: d2.exp }]);
+  { const cd = clear.pairPendingDoor(cdir, { secrets: AM.eng.secrets }); cd.write([{ slug: 'ci', callerId: 'c-0e0e0e0e', token: d2.token, nonce: d2.nonce, exp: d2.exp }]); await cd.landed(); }   // B-574d «webhook»: the door's write rides the store writer — read once landed
   ok(leaks(fs.readFileSync(path.join(cdir, 'pair-pending.json'), 'latin1')) === 1, 'CONTROL: a door that writes the token in the clear is caught by the same file census (RED)');
   fs.rmSync(cdir, { recursive: true, force: true });
 } catch (e) { fail++; console.error('  ✗ threw:', e.stack || e.message); }
@@ -361,6 +365,119 @@ finally {
   for (const I of [A2, A3]) if (I) try { await I.halt(); } catch { }
   if (AM) AM.stop(); else A1.stop();
   B3.stop();
+}
+// ── §4 B-574d «webhook» (lane lg-store-writes, 主开发 r14464 / r14486): THE ROUTES ANSWER AT THEIR STORES' LANDINGS ─────────────────
+// Each instance hands its routes a store writer over the STAND-IN thread (scripts/fixtures/store-stand-writer.cjs — its own control folder,
+// so a hold on one side never holds the other): a placed hold («until», lifted by the leg), a placed failure, the thread's witness. A law's
+// answer can never come while its write is held, so it is read at any moment of the hold; a RED copy's early answer is waited for, the hold
+// still on. R4: the pairing code shown only after its pending row landed; the completion's 200 only after the peer's row landed; the
+// join's answer only after its own rows landed — each await cut in a copy turns its leg red. R3: one code, one pairing, through the
+// landing (a second completion of the same code while the first one's row is out hears «already used»; a miss gives the code back).
+// M1: a re-pair IN PLACE that misses says so by its own code, and the joiner words it.
+console.log('§4 B-574d «webhook»: the routes answer at their stores\' landings — one code, one pairing, through the landing');
+{
+  const WH = require('../src/channels/webhook.js');
+  const SW = require('../src/store-writer.js');
+  const quietW = { log() { }, warn() { }, error() { } };
+  const writers = [], insts = [];
+  const sandOf = (tag) => require('./fixtures/store-stand-writer.cjs').make(scratch('webhook-pair-stand-' + tag));
+  const writerOn = (S) => { const W = SW.create({ log: quietW, workerPath: S.path, graceMs: 30000, durableMs: 60000 }); writers.push(W); return W; };
+  const S4 = () => ({ 'channels.pushCoalesceSeconds': 0, 'webhook.allowPrivateReplyUrl': true });
+  const CALLERS = (I) => path.join(I.dataDir, 'channels', 'webhook', 'callers.json');
+  const flying = (W, f) => W.stats().some((x) => x.file === f && x.inflight);
+  const holdsOf = (S, base) => S.applied(base).filter((x) => x === 'hold').length;
+  /** a call whose answer is read later: `answered` while a write is held */
+  const pend = (p) => { const o = { answered: false }; o.p = p.then((r) => { o.answered = true; return r; }); return o; };
+  const ROUTES = 'src/routes/webhook.js';
+  const side = async (tag, routes = null) => { const S = sandOf(tag); const W = writerOn(S); const I = await instance('p4-' + tag, S4(), { writer: W, ...(routes ? { routes } : {}) }); insts.push(I); return { S, W, I }; };
+  const joinBody = (code, slug = 'side-a') => ({ body: { code, slug, name: 'Hub B' } });
+  try {
+    // R4 (1): THE PAIRING CODE SHOWN ONLY AFTER ITS PENDING ROW LANDED
+    const mintScene = async (tag, routes, red) => {
+      const a = await side('mint-' + tag, routes);
+      await a.I.call('POST', '/api/channels/webhook/paths', { body: { slug: 'ci', title: 'CI' } });
+      a.S.holdUntil('pair-pending.json');
+      const c = pend(a.I.call('POST', '/api/channels/webhook/paths/ci/pair-code', { body: { name: 'Hub A' } }));
+      const fly = await untilP(() => flying(a.W, PF(a.I)) || c.answered);
+      if (red) await untilP(() => c.answered);
+      const r = { held: holdsOf(a.S, 'pair-pending.json'), fly, answeredWhileHeld: c.answered };
+      a.S.unhold('pair-pending.json');
+      const res = await c.p; r.status = res.status; r.onDisk = ((readPF(a.I) || {}).rows || []).length === 1;
+      return r;
+    };
+    const m1 = await mintScene('law', null, false);
+    ok(m1.held >= 1 && m1.fly && !m1.answeredWhileHeld && m1.status === 200 && m1.onDisk, 'R4 the pairing code is shown only after its pending row LANDED — no answer while that write is held; at the 200 the row is on disk', m1);
+    const mx = await mintScene('red', () => mutant(ROUTES, '    if (door) await door.landed();', ''), true);
+    ok(mx.held >= 1 && mx.answeredWhileHeld, 'RED R4 (a copy that shows the code before its pending row landed — the hold applied): the code is shown while its pending half is not on disk', mx);
+    // R4 (2) + R3: THE COMPLETION's 200 ONLY AFTER THE PEER's ROW LANDED; ONE CODE, ONE PAIRING THROUGH THAT LANDING
+    const completeScene = async (tag, routesA, red) => {
+      const a = await side('done-a-' + tag, routesA), b = await side('done-b-' + tag);
+      await a.I.call('POST', '/api/channels/webhook/paths', { body: { slug: 'ci', title: 'CI' } });
+      const code = (await a.I.call('POST', '/api/channels/webhook/paths/ci/pair-code', { body: { name: 'Hub A' } })).j.code;
+      const d = WP.decodeCode(code, Date.now());
+      const gen = () => { try { const c = WH.callersStore(path.dirname(CALLERS(a.I))).caller('ci', d.caller); return c ? c.generation : 0; } catch { return -1; } };
+      a.S.holdUntil('callers.json');
+      const j = pend(b.I.call('POST', '/api/channels/webhook/join', joinBody(code)));
+      const fly = await untilP(() => flying(a.W, CALLERS(a.I)) || j.answered);
+      if (red === 'await') await untilP(() => j.answered);
+      // R3: a SECOND completion proving the same code while the first one's row is still out
+      const fr = WP.frameOf({ nonce: d.nonce, hookUrl: `http://127.0.0.1:${b.I.port}/hook/x`, caller: 'c-0f0f0f0f', token: PT.mintToken('webhook'), name: 'second' });
+      const s2 = pend(a.I.call('POST', '/api/channels/webhook/ci/pair', { headers: WP.frameHeaders({ slug: 'ci', callerId: d.caller, token: d.token, body: fr, now: Date.now() }, { hmacHex }), body: fr }));
+      await untilP(() => s2.answered || gen() >= 2);
+      const r = { held: holdsOf(a.S, 'callers.json'), fly, answeredWhileHeld: j.answered, secondAnswered: s2.answered, genWhileHeld: gen() };
+      if (s2.answered) { const x = await s2.p; r.second = x.status; r.secondCode = x.j && x.j.code; }
+      a.S.unhold('callers.json');
+      const res = await j.p; await s2.p;
+      r.status = res.status; r.rows = a.I.callers('ci').length; r.gen = (a.I.callers('ci')[0] || {}).generation;
+      return r;
+    };
+    const c1 = await completeScene('law', null, null);
+    ok(c1.held >= 1 && c1.fly && !c1.answeredWhileHeld && c1.status === 200 && c1.rows === 1, 'R4 the completion answers the joiner only after the peer\'s row LANDED — the join waits while that write is held, and is 200 after it with one row on disk', c1);
+    ok(c1.second === 409 && c1.secondCode === 'code-used' && c1.genWhileHeld === 1 && c1.gen === 1, 'R3 one code, one pairing, through the landing — a second completion proving the same code while the first one\'s row is out hears «already used» (409), and the peer is paired once (generation 1)', c1);
+    const cxa = await completeScene('red-await', () => mutant(ROUTES, '      try { await pairing; } catch (e) {', '      try { pairing.catch(() => { }); } catch (e) {'), 'await');
+    ok(cxa.held >= 1 && cxa.answeredWhileHeld, 'RED R4 (a completion copy that answers before the peer\'s row landed — the hold applied): the joiner hears 200 while that row is not on disk', cxa);
+    const cxs = await completeScene('red-spend', () => mutant(ROUTES, 'pairing.catch(() => { }); spendNow(); } } });', 'pairing.catch(() => { }); } } });'), null);
+    ok(cxs.held >= 1 && cxs.genWhileHeld >= 2, 'RED R3 (a copy that spends the code only after the landing — the hold applied): the same code pairs a SECOND time while the first one\'s row is out', cxs);
+    // R4 (3): THE JOIN's ANSWER ONLY AFTER ITS OWN ROWS LANDED (the path and the peer made in one turn, both awaited)
+    const joinScene = async (tag, routesB, red) => {
+      const a = await side('join-a-' + tag), b = await side('join-b-' + tag, routesB);
+      await a.I.call('POST', '/api/channels/webhook/paths', { body: { slug: 'ci', title: 'CI' } });
+      const code = (await a.I.call('POST', '/api/channels/webhook/paths/ci/pair-code', { body: { name: 'Hub A' } })).j.code;
+      b.S.holdUntil('callers.json');
+      const j = pend(b.I.call('POST', '/api/channels/webhook/join', joinBody(code)));
+      const fly = await untilP(() => flying(b.W, CALLERS(b.I)) || j.answered);
+      if (red) await untilP(() => j.answered);
+      const r = { held: holdsOf(b.S, 'callers.json'), fly, answeredWhileHeld: j.answered };
+      b.S.unhold('callers.json');
+      const res = await j.p; r.status = res.status; r.bRows = b.I.callers('side-a').length;
+      return r;
+    };
+    const j1 = await joinScene('law', null, false);
+    ok(j1.held >= 1 && j1.fly && !j1.answeredWhileHeld && j1.status === 200 && j1.bRows === 1, 'R4 the join answers only after its own path and peer row LANDED — no answer while that write is held; 200 after it, the row on disk', j1);
+    const jx = await joinScene('red', () => mutant(ROUTES, '    const [, caller] = await Promise.all([', '    const [, caller] = ((a) => { for (const x of a) if (x && x.catch) x.catch(() => { }); return [null, null]; })(['), true);
+    ok(jx.held >= 1 && jx.answeredWhileHeld, 'RED R4 (a join copy that answers before its rows landed — the hold applied): the join is answered while its peer row is not on disk', jx);
+    // M1 + R3: A RE-PAIR IN PLACE WHOSE LANDING MISSES — said by its own code (the joiner words it); the code given back
+    const repairScene = async (tag, routesA) => {
+      const a = await side('rep-a-' + tag, routesA), b = await side('rep-b-' + tag);
+      await a.I.call('POST', '/api/channels/webhook/paths', { body: { slug: 'ci', title: 'CI' } });
+      const k1 = (await a.I.call('POST', '/api/channels/webhook/paths/ci/pair-code', { body: { name: 'Hub A' } })).j;
+      await b.I.call('POST', '/api/channels/webhook/join', joinBody(k1.code));
+      const k2 = (await a.I.call('POST', '/api/channels/webhook/paths/ci/pair-code', { body: { callerId: k1.callerId } })).j;   // a re-pair code
+      a.S.clearApplied('callers.json'); a.S.failOn('callers.json', true);
+      let rj = null; try { rj = await b.I.call('POST', '/api/channels/webhook/join', joinBody(k2.code)); } finally { a.S.failOn('callers.json', false); }
+      a.W.flushSync([CALLERS(a.I)]);   // the storage answers (what A owes lands now; the writer's 1 s backoff set aside)
+      const again = await b.I.call('POST', '/api/channels/webhook/join', joinBody(k2.code));
+      return { failed: a.S.applied('callers.json').filter((x) => x === 'fail').length, status: rj.status, code: rj.j && rj.j.code, words: rj.j && rj.j.error, again: again.status, againCode: again.j && again.j.code };
+    };
+    const r1 = await repairScene('law', null);
+    ok(r1.failed >= 1 && r1.status === 502 && r1.code === 'peer-repair-not-saved' && /no longer works there/.test(r1.words || '') && /code is not spent/.test(r1.words || ''), 'M1 a re-pair IN PLACE whose write misses on the code\'s side is said by its own code (repair-not-saved) — the joiner words it (peer-repair-not-saved): the old pairing stopped there, the code not spent (主开发 r14486)', r1);
+    ok(r1.again === 200, 'R3 …the miss gave the code back: once the storage answers the SAME code pairs', r1);
+    const rx = await repairScene('red-words', () => mutant(ROUTES, "        if (e && e.code === WH.REPAIR_NOT_SAVED) return res.status(500).set('Cache-Control', 'no-store').json({ ok: false, code: WH.REPAIR_NOT_SAVED, error: e.message });\n", ''));
+    ok(rx.failed >= 1 && rx.status === 502 && rx.code !== 'peer-repair-not-saved', 'RED M1 (the release\'s words — «could not be stored, mint a new code» — over a re-pair that already stopped the old pairing; the placed failure applied): the joiner is told nothing of what changed', rx);
+    const rb = await repairScene('red-back', () => mutant(ROUTES, '        try { pending.giveBack(slug, callerId); } catch { }\n', ''));
+    ok(rb.failed >= 1 && rb.again === 502 && rb.againCode === 'code-used', 'RED R3 (a copy that keeps the code spent after the miss — the placed failure applied): the same code is «already used» though nothing was stored', rb);
+  } catch (e) { fail++; console.error('  ✗ §4 threw:', e.stack || e.message); }
+  finally { for (const I of insts) { try { I.stop(); } catch { } } for (const W of writers) { try { W.stop(); } catch { } } }
 }
 function signedHook(slug, b, tok, id) { const t = String(Math.floor(Date.now() / 1000)); return { 'Content-Type': 'application/json', 'X-Webhook-Caller': id, 'X-Webhook-Timestamp': t, 'X-Webhook-Signature': 'v1=' + hmacHex(tok, WA.signatureBase(t, '/hook/' + slug, b)) }; }
 console.log(`\n${fail ? `${fail} FAILED (${pass} passed)` : `ALL PASS (${pass})`} — ${((Date.now() - T0) / 1000).toFixed(1)} s`);

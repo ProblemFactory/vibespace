@@ -224,7 +224,7 @@ export function showCallersDialog(app, slug, { adapterId = 'webhook', title = ''
     const rot = btn(t('Rotate…'), async () => {
       if (!(await showConfirmDialog({ title: t('Rotate the token'), message: t('Rotate the token of {name}? Its old token stops working at once.', { name: v.name }), confirmText: t('Rotate'), danger: true }))) return;
       const a = await post(`${BASE}/${enc(slug)}/callers/${enc(v.id)}/rotate`, {});
-      if (!a || !a.ok) { showToast(t('Not rotated: {why}', { why: why(a) }), { type: 'error' }); return; }
+      if (!a || !a.ok) { const ns = V.notSavedWords(a, { name: v.name, t }); showToast(ns || t('Not rotated: {why}', { why: why(a) }), { type: 'error' }); if (ns) load(); return; }   // r14486 M1: the true state (the old token stopped)
       showTokenOnce({ caller: a.caller, token: a.token, rotated: true });
       load();
     });
@@ -232,7 +232,7 @@ export function showCallersDialog(app, slug, { adapterId = 'webhook', title = ''
     const rev = btn(t('Revoke…'), async () => {
       if (!(await showConfirmDialog({ title: t('Revoke the caller'), message: t('Revoke {name}? Its calls are refused from now on; its messages stay.', { name: v.name }), confirmText: t('Revoke'), danger: true }))) return;
       const a = await post(`${BASE}/${enc(slug)}/callers/${enc(v.id)}/revoke`, {});
-      if (!a || !a.ok) { showToast(t('Not revoked: {why}', { why: why(a) }), { type: 'error' }); return; }
+      if (!a || !a.ok) { const ns = V.notSavedWords(a, { name: v.name, t }); showToast(ns || t('Not revoked: {why}', { why: why(a) }), { type: 'error' }); if (ns) load(); return; }   // r14486 R2: refused here, not saved yet
       showToast(t('{name} revoked', { name: v.name }));
       load();
     });

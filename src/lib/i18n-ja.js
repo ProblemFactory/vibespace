@@ -11190,6 +11190,10 @@ export default {
   "Revoke {name}? Its calls are refused from now on; its messages stay.": "{name} を取り消しますか？以後の呼び出しは拒否されます。メッセージは残ります。",
   "Not revoked: {why}": "取り消されませんでした：{why}",
   "{name} revoked": "{name} を取り消しました",
+  "The old token of {name} no longer works here; the new one is not saved yet and was not shown — rotate again when the storage answers": "{name} の古いトークンはここではもう使えません。新しいトークンはまだ保存されておらず、表示もされていません — ストレージが応答したらもう一度ローテーションしてください",   // 主开发 r14486 (B-574d «webhook», lane lg-store-writes): a miss that already changed what holds here, by its own code
+  "{name} is refused here from now, but the revoke is not saved yet — press Revoke again: it says revoked once it is saved": "{name} はこれ以降ここで拒否されますが、取り消しはまだ保存されていません — もう一度「取り消し」を押してください：保存されると取り消し済みと表示されます",   // 主开发 r14486 (B-574d «webhook», lane lg-store-writes): a miss that already changed what holds here, by its own code
+  "{from} could not save the new pairing — its old pairing with this side no longer works there, and the code is not spent: try the same code again once its storage answers": "{from} は新しいペアリングを保存できませんでした — こちらとの古いペアリングは向こうではもう使えず、コードは使用済みになっていません：ストレージが応答したら同じコードでもう一度試してください",   // 主开发 r14486 (B-574d «webhook», lane lg-store-writes): a miss that already changed what holds here, by its own code
+  "The old pairing with {from} no longer works here; the new one works but is not saved yet — it is written when the storage answers (if VibeSpace restarts first, ask {from} for a new code)": "{from} との古いペアリングはここではもう使えません。新しいペアリングは使えますが、まだ保存されていません — ストレージが応答すると書き込まれます（その前に VibeSpace が再起動したら、{from} に新しいコードを頼んでください）",   // 主开发 r14486 (B-574d «webhook», lane lg-store-writes): a miss that already changed what holds here, by its own code
   "Delivery…": "返信の届け方…",
   "Delivery not saved: {why}": "届け方は保存されませんでした：{why}",
   "Delivery saved": "届け方を保存しました",

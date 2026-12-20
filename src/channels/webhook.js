@@ -99,6 +99,16 @@ const NOT_SENT_WHILE_HELD = 'not sent: VibeSpace cannot read its webhook callers
 // callers change, its second pass the pending codes.
 const writerOf = (S) => (S && S.writer) || require('../store-writer.js').storeWriter();
 const DIR_MODE = 0o700, FILE_MODE = 0o600;
+// 主开发 r14486 (round 351) M1 / R2: A MISS THAT ALREADY CHANGED WHAT HOLDS HERE SAYS THE TRUE STATE — by a code and words of its own (the
+// page words each code: src/lib/webhook-view.js). A rotate and a re-pair over an existing peer put the new credential in memory first (the
+// old one is refused from that turn — the safe direction, as a revoke); a revoke is refused in memory at once. Never «nothing changed».
+const ROTATE_NOT_SAVED = 'rotate-not-saved', REVOKE_NOT_SAVED = 'revoke-not-saved', REPAIR_NOT_SAVED = 'repair-not-saved';
+const NOT_SAVED_WORDS = {
+  [ROTATE_NOT_SAVED]: 'the old token of this caller no longer works here; the new one is not saved yet and was not shown — rotate again when the storage answers',
+  [REVOKE_NOT_SAVED]: 'this caller is refused here from now, but the revoke is not saved yet — press revoke again: it answers revoked once it is saved',
+  [REPAIR_NOT_SAVED]: 'the old pairing with this peer no longer works here; the new one is kept here but not saved yet — it is written when the storage answers',
+};
+const notSaved = (code, e) => Object.assign(new Error(NOT_SAVED_WORDS[code]), { code, notOnDisk: true, why: (e && e.message) || null });
 /** the state owed at this call, ON DISK — resolves at its landing; a miss throws a failed write's answer (500 `failed`; the change owed) */
 function landedOr(W, file, what) {
   return Promise.resolve(W.durable(file)).then((ok) => {
@@ -189,6 +199,11 @@ function callersStore(dir, { secrets, now = Date.now, writer = null } = {}) {
   /** the change just saved, ON DISK (its version landed) — a miss rejects with a failed write's answer; the change stays owed */
   const landed = () => landedOr(writerOf(S), file, 'the webhook callers');
   const clone = () => JSON.parse(JSON.stringify(load()));
+  /** 主开发 r14486 R1: NO GHOST — a row whose landing MISSED (a registration, a pairing with a NEW peer) leaves memory; the store then
+   *  owes a write without it (what lands later holds none), and the miss's words are true as they stand (not registered, nothing stored) */
+  function takeBack(slug, id) {
+    try { const n2 = clone(); const p2 = n2.paths[slug]; if (!p2 || !(p2.callers || []).some((x) => x.id === id)) return; p2.callers = p2.callers.filter((x) => x.id !== id); save(n2); bus.emit('change', { slug, id }); } catch { /* held since: nothing is written over it */ }
+  }
   const S = {
     secrets: secrets || null, bus, file, dir, writer: writer || null,   // writer: the reply queues' store writer (B-574d) — the process's unless a suite hands one
     /** the hold's facts {file, code, since} while callers.json could not be read — null when it reads (asked after the first read) */
@@ -238,7 +253,7 @@ function callersStore(dir, { secrets, now = Date.now, writer = null } = {}) {
       p.callers.push(row);
       save(next);
       bus.emit('change', { slug, id });
-      await landed();   // the token leaves only with its row on disk
+      try { await landed(); } catch (e) { takeBack(slug, id); throw e; }   // the token leaves only with its row on disk; a miss: no ghost (R1)
       return { caller: callerView(row), token };
     },
     async rotate(slug, id) {
@@ -250,7 +265,7 @@ function callersStore(dir, { secrets, now = Date.now, writer = null } = {}) {
       c.generation = (Number(c.generation) || 1) + 1; c.rotatedAt = now();
       save(next);   // the old token refused from this turn on (memory)
       bus.emit('change', { slug, id });
-      await landed();   // the new token leaves only with its row on disk
+      try { await landed(); } catch (e) { throw notSaved(ROTATE_NOT_SAVED, e); }   // the new token leaves only with its row on disk; a miss says the true state (M1)
       return { caller: callerView(c), token };
     },
     /** verify r1 #16 (int248 r2): take back a row the register route could not finish (its index / people sync threw) —
@@ -275,7 +290,7 @@ function callersStore(dir, { secrets, now = Date.now, writer = null } = {}) {
       if (!c) throw Object.assign(new Error(`no caller ${id} on ${slug}`), { code: 'not-found' });
       if (!c.revokedAt) { c.revokedAt = now(); c.generation = (Number(c.generation) || 1) + 1; delete c.tokenHash; delete c.tokenEnc; delete c.outEnc; save(next); }
       bus.emit('change', { slug, id });
-      await landed();
+      try { await landed(); } catch (e) { throw notSaved(REVOKE_NOT_SAVED, e); }   // r14486 R2: refused here from now, not yet on disk (a second press answers «revoked» once it lands)
       return callerView(c);
     },
     async setDelivery(slug, id, delivery) {
@@ -306,13 +321,14 @@ function callersStore(dir, { secrets, now = Date.now, writer = null } = {}) {
       const t = now();
       let c = p.callers.find((x) => x.id === id);
       if (c && (c.revokedAt || c.kind !== 'peer')) throw Object.assign(new Error(`${id} is ${c.revokedAt ? 'revoked' : 'not a peer'} on ${slug} — mint a new code`), { code: 'bad-request' });
+      const fresh = !c;   // r14486: a NEW peer's row leaves memory on a miss (R1); a re-pair in place keeps memory and says so (M1)
       if (!c) { c = { id, name: cleanName(name) || 'VibeSpace', kind: 'peer', auth: 'hmac', generation: 0, registeredAt: t, rotatedAt: null, revokedAt: null, lastCallAt: null }; p.callers.push(c); }
       else c.rotatedAt = t;
       c.name = cleanName(name) || c.name; c.tokenEnc = S.secrets.seal(token); delete c.tokenHash; c.outEnc = S.secrets.seal(outToken); c.outCaller = outCaller;
       c.delivery = dv.delivery; c.generation = (Number(c.generation) || 0) + 1;
       save(next);
       bus.emit('change', { slug, id });
-      await landed();
+      try { await landed(); } catch (e) { if (fresh) { takeBack(slug, id); throw e; } throw notSaved(REPAIR_NOT_SAVED, e); }
       return callerView(c);
     },
     /** The token a PEER issued to this side (what a send to its hook is signed with) — null for any other caller. */
@@ -570,4 +586,5 @@ module.exports = {
   removable: false, consent: null, reach: 'grants', listed: true, seed: true,
   callersStore, callerView, deliveryVerdict, pollAnswer, cursorOf, cursorSeq, queueAppend, hmacHex, POLL_MAX, POLL_TTL_MS, REPLY_NAME_DEFAULT, pairPendingDoor, PENDING_FILE, CALLERS_FILE,
   CALLERS_UNREAD, PENDING_UNREAD,   // B-f276's family (r3145): the two held codes (503) the routes and the page answer by name
+  ROTATE_NOT_SAVED, REVOKE_NOT_SAVED, REPAIR_NOT_SAVED,   // 主开发 r14486 (B-574d «webhook»): a miss that already changed what holds here, by its own code
 };

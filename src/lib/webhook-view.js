@@ -144,8 +144,19 @@ export function joinWhyText(r, { from = '', t = tDevice } = {}) {
     case 'code-unknown': return t('{from} does not know this code — it expired there, a newer code replaced it, or it was altered; ask for a new one', { from: who });
     case 'rate-limited': return t('{from} is refusing calls from this address for now — try again in a few minutes', { from: who });
     case 'peer-paused': return t('{from}\'s channels are paused (a file of theirs could not be read) — nothing was written and the code is not spent; try the same code again once it reads', { from: who });   // B-f276 1c follow (r1588 (6))
+    case 'peer-repair-not-saved': return t('{from} could not save the new pairing — its old pairing with this side no longer works there, and the code is not spent: try the same code again once its storage answers', { from: who });   // 主开发 r14486 M1 (B-574d «webhook»)
+    case 'repair-not-saved': return t('The old pairing with {from} no longer works here; the new one works but is not saved yet — it is written when the storage answers (if VibeSpace restarts first, ask {from} for a new code)', { from: who });   // 主开发 r14486 M1
     case 'pair-wake-held': return t('{from}\'s path now wakes an agent — a code not made on its owner\'s page is refused there; ask {from} for a new code from their page', { from: who });   // lane wake-approve-card r6: the gate judges at completion
     default: return t('The pairing did not complete: {why}', { why: (r && r.error) || t('no answer') });
+  }
+}
+/** 主开发 r14486 (B-574d «webhook»): a rotate or a revoke whose landing MISSED already changed what holds here — its own words by code
+ *  (the old token stopped / the caller refused, not saved yet); null for any other answer */
+export function notSavedWords(r, { name = '', t = tDevice } = {}) {
+  switch (r && r.code) {
+    case 'rotate-not-saved': return t('The old token of {name} no longer works here; the new one is not saved yet and was not shown — rotate again when the storage answers', { name });
+    case 'revoke-not-saved': return t('{name} is refused here from now, but the revoke is not saved yet — press Revoke again: it says revoked once it is saved', { name });
+    default: return null;
   }
 }
 /** the mint door's refusal (no instance URL, an http one…): a named code worded, else the server's own words */

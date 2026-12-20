@@ -470,47 +470,139 @@ console.log('⑤ B-574d «webhook»: callers.json and the pending codes ride the
     ["  const landed = () => landedOr(writerOf(S), file, 'the webhook callers');", "  const landed = () => landedOr(writerOf(S), file, 'the webhook callers').then(() => { if (globalThis.__whPend) { doc = globalThis.__whPend; globalThis.__whPend = null; } });"]]);
   if (!late) ok(false, 'RED W2: its anchors are gone from src/channels/webhook.js (the copy could not be made)');
   else { const w2x = await revokeScene(late, 'red'); ok(w2x.held >= 1 && !w2x.refusedInMemory, 'RED W2 (a copy whose memory changes only at the landing — the release\'s order: written first, then believed; the hold applied): while the revoke\'s write is held its caller is still ACCEPTED', w2x); }
-  // W3 — a mint whose write FAILS: no credential handed out; the row OWED in memory, landing when the storage answers (nothing rolled back)
-  const failScene = async (Mod, tag) => {
-    const dir = dirOf('w3-' + tag); const file = plant(dir); const W = mkW();
+  // ── the misses (主开发 r14486): a verb whose landing MISSES (a placed failure on the thread) — its answer, what memory holds, the file
+  const missScene = async (Mod, tag, prep, act) => {
+    const dir = dirOf('miss-' + tag); const file = plant(dir); const W = mkW();
     const S = Mod.callersStore(dir, { secrets: box, writer: W }); S.paths();
+    if (prep) await prep(S);
+    const before = onDisk(file);
     SAND.clearApplied(CF); SAND.failOn(CF, true);
     let out = null, err = null;
-    try { out = await S.register('ci', { name: 'w3 made-up bot', auth: 'bearer', delivery: { mode: 'none' } }); } catch (e) { err = e; } finally { SAND.failOn(CF, false); }
-    const mine = (c) => c.name === 'w3 made-up bot';
-    const r = { failed: SAND.applied(CF).filter((x) => x === 'fail').length, token: !!(out && out.token), code: err && err.code, notOnDisk: !!(err && err.notOnDisk), lens: !err || ![TOKEN_A, dir].some((x) => String(err.message).includes(x)),
-      owed: S.callersRaw('ci').some(mine), diskBefore: (JSON.parse(onDisk(file)).paths.ci.callers || []).some(mine) };
-    W.flushSync([file]);   // the storage answers: the owed row lands (the synchronous road sets the writer's 1 s backoff aside)
-    r.landedLater = (JSON.parse(onDisk(file)).paths.ci.callers || []).some(mine);
-    stopAll(S);
-    return r;
+    try { out = await act(S); } catch (e) { err = e; } finally { SAND.failOn(CF, false); }
+    return { failed: SAND.applied(CF).filter((x) => x === 'fail').length, out, code: err && err.code, words: err ? String(err.message) : null, sameDisk: onDisk(file) === before, S, file, W };
   };
-  const w3 = await failScene(WH, 'law');
-  ok(w3.failed >= 1 && !w3.token && w3.code === 'failed' && w3.notOnDisk && w3.lens && w3.owed && !w3.diskBefore && w3.landedLater, 'W3 a registration whose write FAILS hands out NO credential — a failed write\'s answer (500 `failed`, no token, no path in its words) — its row stays OWED in memory (nothing rolled back) and lands when the storage answers', w3);
-  const first = mutant(W5SRC, [["      await landed();   // the token leaves only with its row on disk\n", '      landed().catch(() => { });\n']]);
-  if (!first) ok(false, 'RED W3: its anchor is gone from src/channels/webhook.js (the copy could not be made)');
-  else { const w3x = await failScene(first, 'red'); ok(w3x.failed >= 1 && w3x.token && !w3x.diskBefore, 'RED W3 (a copy that hands the credential out before its landing — the placed failure applied): the token is shown while its row is NOT on disk', w3x); }
-  // W4 + W5 — a dropped-poll count writes nothing at once (owed, on the writer's pace); the exit's rank-0 pass writes it
+  const PEER = { id: 'c-0000dddd', name: 'made-up peer', outCaller: 'c-0000eeee', replyUrl: 'https://peer.example.invalid/hook/ci' };
+  const pairArgs = () => ({ ...PEER, token: PT.mintToken('webhook'), outToken: PT.mintToken('webhook') });
+  const redOf = (label, edits) => { const m = mutant(W5SRC, edits); if (!m) ok(false, `${label}: its anchor is gone from src/channels/webhook.js (the copy could not be made)`); return m; };
+  // W3 — r14486 R1: a registration whose write FAILS hands out no credential and leaves NO GHOST (its row out of memory; what lands later holds none)
+  const regMiss = async (Mod, tag) => {
+    const m = await missScene(Mod, 'w3-' + tag, null, (S) => S.register('ci', { name: 'w3 made-up bot', auth: 'bearer', delivery: { mode: 'none' } }));
+    const mine = (c) => c.name === 'w3 made-up bot';
+    const r = { failed: m.failed, token: !!(m.out && m.out.token), code: m.code, lens: !m.words || !m.words.includes(TOKEN_A), ghost: m.S.callersRaw('ci').some(mine), sameDisk: m.sameDisk };
+    m.W.flushSync([m.file]);   // the storage answers: what was owed lands (the synchronous road sets the writer's 1 s backoff aside)
+    r.landedGhost = (JSON.parse(onDisk(m.file)).paths.ci.callers || []).some(mine);
+    stopAll(m.S); return r;
+  };
+  const w3 = await regMiss(WH, 'law');
+  ok(w3.failed >= 1 && !w3.token && w3.code === 'failed' && w3.lens && !w3.ghost && w3.sameDisk && !w3.landedGhost, 'W3 a registration whose write FAILS hands out NO credential — a failed write\'s answer (500 `failed`, true as it stands: not registered) — and leaves NO GHOST: its row out of memory, and what lands later holds none (主开发 r14486 R1)', w3);
+  { const c = redOf('RED W3', [["      try { await landed(); } catch (e) { takeBack(slug, id); throw e; }   // the token leaves only with its row on disk; a miss: no ghost (R1)\n", '      landed().catch(() => { });\n']]);
+    if (c) { const x = await regMiss(c, 'red-first'); ok(x.failed >= 1 && x.token && x.sameDisk, 'RED W3 (a copy that hands the credential out before its landing — the placed failure applied): the token is shown while its row is NOT on disk', x); } }
+  { const c = redOf('RED W3 (R1)', [['catch (e) { takeBack(slug, id); throw e; }   // the token leaves', 'catch (e) { throw e; }   // the token leaves']]);
+    if (c) { const x = await regMiss(c, 'red-ghost'); ok(x.failed >= 1 && x.ghost && x.landedGhost, 'RED W3 (R1: a copy that keeps the missed row — the placed failure applied): a caller nobody holds a credential for stays in the list and lands later', x); } }
+  // W6 — r14486 M1: a ROTATE whose write fails: the old token stops at once (memory first, the safe direction) and the answer SAYS SO
+  const rotMiss = async (Mod, tag) => {
+    const m = await missScene(Mod, 'w6-' + tag, null, (S) => S.rotate('ci', 'c-0000aaaa'));
+    const c = m.S.caller('ci', 'c-0000aaaa');
+    const r = { failed: m.failed, token: !!(m.out && m.out.token), code: m.code, words: m.words, oldRefused: !!c && c.tokenHash !== PT.tokenHash(TOKEN_A), sameDisk: m.sameDisk };
+    m.W.flushSync([m.file]); stopAll(m.S); return r;   // what is owed lands now: no retry left to meet a later scene's placed hold
+  };
+  const w6 = await rotMiss(WH, 'law');
+  ok(w6.failed >= 1 && !w6.token && w6.code === WH.ROTATE_NOT_SAVED && /no longer works here/.test(w6.words || '') && /not saved yet and was not shown/.test(w6.words || '') && w6.oldRefused && w6.sameDisk, 'W6 a rotate whose write FAILS: the old token is refused here at once (memory first — a rotate revokes the old one), the new one is not shown, and the answer says EXACTLY that by its own code (rotate-not-saved) — never «nothing changed» (主开发 r14486 M1)', w6);
+  { const c = redOf('RED W6', [['try { await landed(); } catch (e) { throw notSaved(ROTATE_NOT_SAVED, e); }', 'await landed();']]);
+    if (c) { const x = await rotMiss(c, 'red'); ok(x.failed >= 1 && x.code === 'failed' && x.oldRefused, 'RED W6 (the release\'s words over the changed state — the placed failure applied): «could not be written» while the old token is already refused here', x); } }
+  // W7 — r14486 M1: a RE-PAIR in place whose write fails: the peer's old credentials stop at once and the answer says so (repair-not-saved)
+  const repairMiss = async (Mod, tag) => {
+    let oldEnc = null;
+    const m = await missScene(Mod, 'w7-' + tag, async (S) => { await S.pair('ci', pairArgs()); oldEnc = (S.caller('ci', PEER.id) || {}).tokenEnc; }, (S) => S.pair('ci', pairArgs()));
+    const c = m.S.caller('ci', PEER.id);
+    const r = { failed: m.failed, code: m.code, words: m.words, oldRefused: !!c && !!oldEnc && c.tokenEnc !== oldEnc && c.generation === 2, sameDisk: m.sameDisk };
+    m.W.flushSync([m.file]); stopAll(m.S); return r;
+  };
+  const w7 = await repairMiss(WH, 'law');
+  ok(w7.failed >= 1 && w7.code === WH.REPAIR_NOT_SAVED && /no longer works here/.test(w7.words || '') && /not saved yet/.test(w7.words || '') && w7.oldRefused && w7.sameDisk, 'W7 a re-pair IN PLACE whose write FAILS: the peer\'s old credentials stop at once (generation 2 in memory) and the answer says so by its own code (repair-not-saved) — the file as it was (主开发 r14486 M1)', w7);
+  { const c = redOf('RED W7', [['if (fresh) { takeBack(slug, id); throw e; } throw notSaved(REPAIR_NOT_SAVED, e); }', 'if (fresh) { takeBack(slug, id); throw e; } throw e; }']]);
+    if (c) { const x = await repairMiss(c, 'red'); ok(x.failed >= 1 && x.code === 'failed' && x.oldRefused, 'RED W7 (the release\'s words over the changed state — the placed failure applied): «could not be stored» while the peer\'s old credentials are already refused here', x); } }
+  // W8 — r14486 R1: a pairing with a NEW peer whose write fails leaves NO GHOST (the row this side never kept is out of memory)
+  const newPeerMiss = async (Mod, tag) => {
+    const m = await missScene(Mod, 'w8-' + tag, null, (S) => S.pair('ci', pairArgs()));
+    const r = { failed: m.failed, code: m.code, ghost: !!m.S.caller('ci', PEER.id), sameDisk: m.sameDisk };
+    m.W.flushSync([m.file]); r.landedGhost = !!rowOf(m.file, PEER.id);
+    stopAll(m.S); return r;
+  };
+  const w8 = await newPeerMiss(WH, 'law');
+  ok(w8.failed >= 1 && w8.code === 'failed' && !w8.ghost && w8.sameDisk && !w8.landedGhost, 'W8 a pairing with a NEW peer whose write FAILS leaves no ghost — the peer row out of memory, nothing of it lands later; «could not be stored» is true (主开发 r14486 R1)', w8);
+  { const c = redOf('RED W8', [['if (fresh) { takeBack(slug, id); throw e; }', 'if (fresh) { throw e; }']]);
+    if (c) { const x = await newPeerMiss(c, 'red'); ok(x.failed >= 1 && x.ghost && x.landedGhost, 'RED W8 (a copy that keeps the new peer\'s missed row — the placed failure applied): a peer row the other side never wrote stays and lands later', x); } }
+  // W9 — r14486 R2: a revoke whose write fails says what is: refused here from now, not yet saved; a second press answers «revoked» once on disk
+  const revMiss = async (Mod, tag) => {
+    const m = await missScene(Mod, 'w9-' + tag, null, (S) => S.revoke('ci', 'c-0000aaaa'));
+    const c = m.S.caller('ci', 'c-0000aaaa');
+    const r = { failed: m.failed, code: m.code, words: m.words, refused: !!(c && c.revokedAt && m.S.keyOf(c) === null), sameDisk: m.sameDisk };
+    m.W.flushSync([m.file]);   // the storage answers
+    let again = null; try { again = await m.S.revoke('ci', 'c-0000aaaa'); } catch (e) { again = { err: e && e.code }; }
+    r.secondSaysRevoked = !!(again && again.revokedAt); r.onDisk = !!(rowOf(m.file, 'c-0000aaaa') || {}).revokedAt;
+    stopAll(m.S); return r;
+  };
+  const w9 = await revMiss(WH, 'law');
+  ok(w9.failed >= 1 && w9.code === WH.REVOKE_NOT_SAVED && /refused here from now/.test(w9.words || '') && /not saved yet/.test(w9.words || '') && w9.refused && w9.sameDisk && w9.secondSaysRevoked && w9.onDisk, 'W9 a revoke whose write FAILS says what is — refused here from now, not saved yet (revoke-not-saved) — and once the storage answers a second press answers «revoked» with it on disk (主开发 r14486 R2)', w9);
+  { const c = redOf('RED W9', [['throw notSaved(REVOKE_NOT_SAVED, e); }   // r14486 R2', 'throw e; }   // r14486 R2']]);
+    if (c) { const x = await revMiss(c, 'red'); ok(x.failed >= 1 && x.code === 'failed' && x.refused, 'RED W9 (the release\'s words over the changed state — the placed failure applied): «could not be written» while the caller is already refused here', x); } }
+  // W10 — r14486 R4: callers.json 0600 and its folder 0700 under the writer (the folder's mode set at the write: a 0755 folder made 0700)
+  const modeScene = async (Mod, tag) => {
+    const dir = path.join(dirOf('w10-' + tag), 'webhook'); fs.mkdirSync(dir, { mode: 0o755 }); fs.chmodSync(dir, 0o755); const W = mkW();
+    const S = Mod.callersStore(dir, { secrets: box, writer: W }); S.paths();   // nothing there: it starts empty
+    await S.putPath('ci', { title: 'CI' }); await S.register('ci', { name: 'w10 made-up bot', auth: 'bearer', delivery: { mode: 'none' } });
+    const r = { file: (fs.statSync(path.join(dir, CF)).mode & 0o777).toString(8), dir: (fs.statSync(dir).mode & 0o777).toString(8) };
+    stopAll(S); return r;
+  };
+  const w10 = await modeScene(WH, 'law');
+  ok(w10.file === '600' && w10.dir === '700', 'W10 under the store writer callers.json is 0600 and its folder 0700 — a folder found 0755 is made 0700 at the write (主开发 r14486 R4)', w10);
+  { const c = redOf('RED W10', [['mode: FILE_MODE, makeDir: true, dirMode: DIR_MODE, rank: 0', 'makeDir: true, rank: 0']]);
+    if (c) { const x = await modeScene(c, 'red'); ok(x.dir !== '700', 'RED W10 (a copy that hands the writer no modes): the folder keeps 0755', x); } }
+  // W11 — r14486 R4: reset() keeps memory while a change is still owed to the writer (else the next read takes the OLD file back)
+  const resetScene = async (Mod, tag) => {
+    const dir = dirOf('w11-' + tag); const file = plant(dir); const W = mkW();
+    const S = Mod.callersStore(dir, { secrets: box, writer: W }); S.paths();
+    SAND.clearApplied(CF); SAND.holdUntil(CF);
+    const p = S.putPath('w11-new', { title: 'W11' }); p.catch(() => { });
+    await until(() => inFlight(W, file), 5000);
+    S.reset();   // a reset while that change is still owed
+    let kept = null; try { kept = !!S.path('w11-new'); } catch (e) { kept = e && e.code; }
+    const r = { held: holds(CF), kept };
+    SAND.unhold(CF); try { await p; } catch { }
+    try { r.landed = !!JSON.parse(onDisk(file)).paths['w11-new']; } catch { r.landed = false; }
+    stopAll(S); return r;
+  };
+  const w11 = await resetScene(WH, 'law');
+  ok(w11.held >= 1 && w11.kept === true && w11.landed, 'W11 a reset while a change is still owed to the writer keeps memory — the change is still read, and lands (主开发 r14486 R4)', w11);
+  { const c = redOf('RED W11', [['if (!hold.held() && !(typeof W.pending === \'function\' && W.pending(file))) doc = null;', 'if (!hold.held()) doc = null;']]);
+    if (c) { const x = await resetScene(c, 'red'); ok(x.held >= 1 && x.kept === false, 'RED W11 (a copy whose reset drops memory with a write owed — the hold applied): the next read takes the old file back, the change gone from memory', x); } }
+  // W4 + W5 — a dropped-poll count writes nothing at once (owed, the writer's pace: not urgent, nothing in flight); the exit's rank-0 pass writes it
   const dropScene = async (Mod, tag) => {
     const dir = dirOf('w4-' + tag); const file = plant(dir); const W = mkW();
     const S = Mod.callersStore(dir, { secrets: box, writer: W }); S.paths();
     const before = onDisk(file);
     S.notePollDropped('ci', 'c-0000aaaa', 3);
-    const r = { inflight: inFlight(W, file), disk: onDisk(file) === before, mem: (S.caller('ci', 'c-0000aaaa') || {}).pollDropped === 3, owed: typeof W.pending === 'function' && !!W.pending(file) };
+    const st = W.stats().find((x) => x.file === file) || {};
+    const r = { inflight: inFlight(W, file), urgent: !!st.urgent, disk: onDisk(file) === before, mem: (S.caller('ci', 'c-0000aaaa') || {}).pollDropped === 3, owed: typeof W.pending === 'function' && !!W.pending(file) };
     W.exitFlush({ only: 'rank0' });
     r.rank0 = (rowOf(file, 'c-0000aaaa') || {}).pollDropped === 3;
     stopAll(S);
     return r;
   };
   const w4 = await dropScene(WH, 'law');
-  ok(!w4.inflight && w4.disk && w4.mem && w4.owed, 'W4 a dropped-poll count writes NOTHING at once — the count in memory, owed to the writer (its pace), no write in flight, the file as it was', w4);
+  ok(!w4.inflight && !w4.urgent && w4.disk && w4.mem && w4.owed, 'W4 a dropped-poll count writes NOTHING at once — the count in memory, owed to the writer on its pace (not urgent, no write in flight), the file as it was', w4);
   ok(w4.rank0, 'W5 the exit\'s rank-0 pass writes an owed callers change (callers.json is rank 0: the credentials and their revokes, nothing can make them again)', w4);
-  const atDrop = mutant(W5SRC, [['c.pollDropped = (Number(c.pollDropped) || 0) + n; save(next); } },', 'c.pollDropped = (Number(c.pollDropped) || 0) + n; save(next); writerOf(S).flushSync([file]); } },']]);
-  if (!atDrop) ok(false, 'RED W4: its anchor is gone from src/channels/webhook.js (the copy could not be made)');
-  else { const w4x = await dropScene(atDrop, 'red-drop'); ok(!w4x.disk, 'RED W4 (a copy that writes at each drop — the release\'s shape): the file changes at the drop itself', w4x); }
-  const noRank = mutant(W5SRC, [[', rank: 0, answers: true }); }', ', answers: true }); }']]);
-  if (!noRank) ok(false, 'RED W5: its anchor is gone from src/channels/webhook.js (the copy could not be made)');
-  else { const w5x = await dropScene(noRank, 'red-rank'); ok(w5x.owed && !w5x.rank0, 'RED W5 (a copy without rank 0): the exit\'s rank-0 pass leaves the owed callers change unwritten', w5x); }
+  const DROP = 'c.pollDropped = (Number(c.pollDropped) || 0) + n; save(next); } },';
+  for (const [label, plant2, words] of [
+    ['RED W4 (at the drop)', 'c.pollDropped = (Number(c.pollDropped) || 0) + n; save(next); writerOf(S).flushSync([file]); } },', 'a copy that writes at each drop — the release\'s shape: the file changes at the drop itself'],
+    ['RED W4 (a landing asked)', 'c.pollDropped = (Number(c.pollDropped) || 0) + n; save(next); landed().catch(() => { }); } },', 'a copy whose count asks for its landing: the count rides urgent at once'],
+    ['RED W4 (urgent)', "c.pollDropped = (Number(c.pollDropped) || 0) + n; save(next); writerOf(S).dirty(file, { name: 'webhook-callers.write', urgent: true }); } },", 'a copy whose count rides urgent: it jumps the writer\'s pace']]) {
+    const c = redOf(label, [[DROP, plant2]]);
+    if (c) { const x = await dropScene(c, label.replace(/\W+/g, '-')); ok(x.inflight || x.urgent || !x.disk, `${label}: ${words} (W4's own leg reads red on it)`, x); }
+  }
+  const noRank = redOf('RED W5', [[', rank: 0, answers: true }); }', ', answers: true }); }']]);
+  if (noRank) { const w5x = await dropScene(noRank, 'red-rank'); ok(w5x.owed && !w5x.rank0, 'RED W5 (a copy without rank 0): the exit\'s rank-0 pass leaves the owed callers change unwritten', w5x); }
   for (const W of writers) { try { W.stop(); } catch { } }
 }
 console.log(`\n${fail ? `${fail} FAILED (${pass} passed)` : `ALL PASS (${pass})`} — ${((Date.now() - T0) / 1000).toFixed(1)} s`);

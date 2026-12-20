@@ -11191,6 +11191,10 @@ export default {
   "Revoke {name}? Its calls are refused from now on; its messages stay.": "撤销 {name}？此后它的调用都会被拒绝；已有消息保留。",
   "Not revoked: {why}": "未撤销：{why}",
   "{name} revoked": "{name} 已撤销",
+  "The old token of {name} no longer works here; the new one is not saved yet and was not shown — rotate again when the storage answers": "{name} 的旧 token 在此已失效；新 token 尚未保存，也未显示——存储恢复后请再次轮换",   // 主开发 r14486 (B-574d «webhook», lane lg-store-writes): a miss that already changed what holds here, by its own code
+  "{name} is refused here from now, but the revoke is not saved yet — press Revoke again: it says revoked once it is saved": "{name} 从现在起在此被拒绝，但撤销尚未保存——请再按一次「撤销」：保存后会显示已撤销",   // 主开发 r14486 (B-574d «webhook», lane lg-store-writes): a miss that already changed what holds here, by its own code
+  "{from} could not save the new pairing — its old pairing with this side no longer works there, and the code is not spent: try the same code again once its storage answers": "{from} 未能保存新的配对——它与这一侧的旧配对在那边已失效，这个码也没有用掉：等它的存储恢复后，用同一个码再试一次",   // 主开发 r14486 (B-574d «webhook», lane lg-store-writes): a miss that already changed what holds here, by its own code
+  "The old pairing with {from} no longer works here; the new one works but is not saved yet — it is written when the storage answers (if VibeSpace restarts first, ask {from} for a new code)": "与 {from} 的旧配对在此已失效；新配对可以用，但尚未保存——存储恢复后会写入（如果 VibeSpace 先重启，请向 {from} 要一个新码）",   // 主开发 r14486 (B-574d «webhook», lane lg-store-writes): a miss that already changed what holds here, by its own code
   "Delivery…": "送达方式…",
   "Delivery not saved: {why}": "送达方式未保存：{why}",
   "Delivery saved": "送达方式已保存",
