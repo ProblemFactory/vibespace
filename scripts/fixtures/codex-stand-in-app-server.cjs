@@ -72,7 +72,10 @@ const GOAL_TURN_TO_LIST = Number(process.env.STAND_IN_GOAL_TURN_TO_LIST) || 0;
 const GOAL_ITEM_LATE = process.env.STAND_IN_GOAL_ITEM_LATE === '1';
 const TURN_AT_RESUME = process.env.STAND_IN_TURN_AT_RESUME || '';
 const START_DROPS = process.env.STAND_IN_START_DROPS === '1';
-const LIST_WITNESS = !!(DRAIN_LATE_MS || DRAIN_ON_LIST || GOAL_TURN_TO_LIST);
+// r14382 M1: $STAND_IN_DRAIN_AT_LIST=<n> — the n-th list after a resume finds the head taken: its turn begins BEFORE that list is answered
+// (the list then lacks the row) and shows its items only once the NEXT list is answered ({ev:'drain-at-list'}, {ev:'item-late'})
+const DRAIN_AT_LIST = Number(process.env.STAND_IN_DRAIN_AT_LIST) || 0;
+const LIST_WITNESS = !!(DRAIN_LATE_MS || DRAIN_ON_LIST || GOAL_TURN_TO_LIST || DRAIN_AT_LIST);
 let listsAfterResume = 0, pendingDrain = null;
 /** a turn of the program's own with no queued row: silent (turn/started only), agentfirst (an agent item first), goal-late (the goal's,
  *  its items held for the n-th list) — each runs on until ended */
@@ -87,6 +90,14 @@ function beginBare(kind) {
   save();
 }
 function onListAfterResume(n) {
+  if (turn && turn.heldItems && n > turn.heldFrom) {   // r14382 M1: the drained turn shows its items after the list that missed its row
+    const q = turn.heldItems; turn.heldItems = null;
+    note('item/started', { threadId, turnId: turn.id, item: { type: 'userMessage', id: 'item-' + (++itemSeq), content: q.input, ...(q.clientUserMessageId ? { clientId: q.clientUserMessageId } : {}) } });
+    note('item/completed', { threadId, turnId: turn.id, item: { type: 'agentMessage', id: 'item-' + (++itemSeq), text: 'working on: ' + turn.text } });
+    evLog({ ev: 'item-late', n });
+    end('completed');
+    return;
+  }
   if (turn && turn.toList === n) {
     if (turn.late) { note('item/started', { threadId, turnId: turn.id, item: { type: 'userMessage', id: 'item-' + (++itemSeq), content: [{ type: 'text', text: turn.text }] } }); evLog({ ev: 'goal-item', n }); }
     end('completed');
@@ -219,7 +230,9 @@ process.stdin.on('data', (d) => {
         reply({ queuedSubmission: q });
         break;
       }
-      case 'thread/queue/list': { const n = resumedHere ? ++listsAfterResume : 0; if (LIST_WITNESS && n) evLog({ ev: 'list', n, rows: queue.length }); reply({ data: queue.slice(), nextCursor: null }); if (n) setImmediate(() => onListAfterResume(n)); break; }
+      case 'thread/queue/list': { const n = resumedHere ? ++listsAfterResume : 0;
+        if (n && DRAIN_AT_LIST === n && queue.length && !turn) { const q = queue.shift(); save(); const id = 'turn-' + (++turnSeq); turn = { id, text: textOf(q.input), timer: null, heldItems: q, heldFrom: n }; interrupted = false; note('thread/queue/changed', { threadId }); note('turn/started', { threadId, turn: { id, status: 'inProgress' } }); evLog({ ev: 'drain-at-list', n }); evLog({ ev: 'begin', text: turn.text }); }
+        if (LIST_WITNESS && n) evLog({ ev: 'list', n, rows: queue.length }); reply({ data: queue.slice(), nextCursor: null }); if (n) setImmediate(() => onListAfterResume(n)); break; }
       case 'thread/queue/delete': { const n = queue.length; queue = queue.filter((q) => q.id !== p.queuedSubmissionId); reply({ deleted: queue.length < n }); break; }
       case 'thread/queue/update': { const q = queue.find((x) => x.id === p.queuedSubmissionId); if (!q) { out({ id: m.id, error: { code: -32600, message: 'no such queued submission' } }); break; } q.input = p.input || q.input; reply({ queuedSubmission: q }); break; }
       case 'thread/queue/reorder': { const ids = Array.isArray(p.queuedSubmissionIds) ? p.queuedSubmissionIds : []; queue = ids.map((id) => queue.find((q) => q.id === id)).filter(Boolean); reply({}); break; }

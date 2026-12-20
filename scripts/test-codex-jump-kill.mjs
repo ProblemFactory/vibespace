@@ -418,7 +418,9 @@ section('PROOF 2 — r14364: a turn that showed nothing is no proof (not known, 
   const at = (w, pred) => p2evs(w).findIndex(pred);
   const held = (text) => async (w) => { w.send({ type: 'chat-input', text, msgId: 'm-' + text.slice(0, 6) }); await until(() => w.log().includes('held until the kill'), HUNG_MS); };
   const P_HELD = 'P-HELD a person\'s message typed while the process was replaced';
-  const [A1, A1R, A2, HB, HBR, UB, UBR, SD, SDR, SL, P1, P1R] = await Promise.all([
+  const ACTOFF = "function actOff(entry) { if (jumpAct && jumpAct.entry === entry) { clearTimeout(jumpAct.bound); jumpAct = null; } }";
+  const WATCH_ENV = { STAND_IN_RESUME_NO_DRAIN: '1', STAND_IN_REFUSE: 'thread/queue/start,thread/queue/delete', STAND_IN_DRAIN_AT_LIST: '3' };
+  const [A1, A1R, A2, HB, HBR, UB, UBR, SD, SDR, SL, P1, P1R, MW, MWR] = await Promise.all([
     killScene('p2-untold', { person: false, settle: false, env: { STAND_IN_LOSE_AT_RESUME: 'row', STAND_IN_TURN_AT_RESUME: 'silent' } }),
     killScene('p2-untold-red', { person: false, settle: false, env: { STAND_IN_LOSE_AT_RESUME: 'row', STAND_IN_TURN_AT_RESUME: 'silent' }, script: mut(UNTOLD_CUT, '  const untold = [];\n', 'untold-cut') }),
     killScene('p2-agentfirst', { person: false, settle: false, env: { STAND_IN_LOSE_AT_RESUME: 'row', STAND_IN_TURN_AT_RESUME: 'agentfirst' } }),
@@ -430,7 +432,9 @@ section('PROOF 2 — r14364: a turn that showed nothing is no proof (not known, 
     killScene('p2-drops-red', { person: false, settle: false, env: { STAND_IN_RESUME_NO_DRAIN: '1', STAND_IN_START_DROPS: '1' }, script: mut(C1_DELETE, '', 'c1-cut') }),
     killScene('p2-drops-list', { person: false, settle: false, env: { STAND_IN_RESUME_NO_DRAIN: '1', STAND_IN_START_DROPS: '1', STAND_IN_REFUSE: 'thread/queue/delete' } }),
     killScene('p2-live', { person: false, settle: false, env: { STAND_IN_GOAL_ACTIVE: OBJ, STAND_IN_LOSE_AT_RESUME: 'pause', STAND_IN_GOAL_TURN_TO_LIST: '2', STAND_IN_GOAL_ITEM_LATE: '1' } }),
-    killScene('p2-live-red', { person: false, settle: false, env: { STAND_IN_GOAL_ACTIVE: OBJ, STAND_IN_LOSE_AT_RESUME: 'pause', STAND_IN_GOAL_TURN_TO_LIST: '2', STAND_IN_GOAL_ITEM_LATE: '1' }, script: mut(LIVE, '', 'live-cut') })]);
+    killScene('p2-live-red', { person: false, settle: false, env: { STAND_IN_GOAL_ACTIVE: OBJ, STAND_IN_LOSE_AT_RESUME: 'pause', STAND_IN_GOAL_TURN_TO_LIST: '2', STAND_IN_GOAL_ITEM_LATE: '1' }, script: mut(LIVE, '', 'live-cut') }),
+    killScene('p2-watch', { person: false, settle: false, env: WATCH_ENV }),
+    killScene('p2-watch-red', { person: false, settle: false, env: WATCH_ENV, script: mut(ACTOFF, "function actOff(entry) { if (jumpAct && jumpAct.entry === entry) { clearTimeout(jumpAct.bound); jumpAct = null; if (entry.level === 'kill') restartWatch = false; } }", 'watch-off-at-actoff') })]);
   await Promise.all([
     until(() => kept(A1.w).length >= 1 || backs(A1.w).length >= 1, HUNG_MS),
     until(() => backs(A1R.w).length >= 1 || kept(A1R.w).length >= 1, HUNG_MS),
@@ -443,7 +447,9 @@ section('PROOF 2 — r14364: a turn that showed nothing is no proof (not known, 
     until(() => SDR.w.log().includes(RAN) || kept(SDR.w).length >= 1, HUNG_MS),
     until(() => backs(SL.w).length >= 1 || kept(SL.w).length >= 1, HUNG_MS),
     until(() => heads(P1.w).length >= 1 && notices(P1.w).length >= 1 && P1.w.events('task_complete').length >= 2, HUNG_MS),
-    until(() => heads(P1R.w).length >= 1 && notices(P1R.w).length >= 1, HUNG_MS)]);
+    until(() => heads(P1R.w).length >= 1 && notices(P1R.w).length >= 1, HUNG_MS),
+    until(() => (MW.w.log().includes(RAN) || backs(MW.w).length >= 1) && MW.w.events('task_complete').length >= 1, HUNG_MS),
+    until(() => (backs(MWR.w).length >= 1 || MWR.w.log().includes(RAN)) && MWR.w.events('task_complete').length >= 1, HUNG_MS)]);
   // A — a turn that showed NOTHING is no proof: not known, kept, nothing handed back
   okw(ok, A1.w, kept(A1.w).length === 1 && UNTOLD.test(String(kept(A1.w)[0].why || '')) && backs(A1.w).length === 0 && lostLines(A1.w).length === 0 && notices(A1.w).every((x) => !x.text.includes('runs now')) && A1.w.log().includes('NOT KNOWN: kept, nothing handed back'), 'A: the list read to its end without the row, a turn that began showed NOTHING within the bound — NOT KNOWN: kept with its own words (the list WAS read), no hand-back, no «did not run» line, the notice claims no run', { kept: kept(A1.w), backs: backs(A1.w).length });
   okw(ok, A1R.w, backs(A1R.w).length === 1 && handBack(A1R.w).length === 1, 'RED CONTROL A (the check cut, in a copy): the turn that showed nothing is read as another message\'s — the message is handed back', { backs: backs(A1R.w).length });
@@ -469,7 +475,13 @@ section('PROOF 2 — r14364: a turn that showed nothing is no proof (not known, 
     else { const n = notices(w);
       okw(ok, w, n.length === 1 && n[0].jump.stayed === 'queued' && JSON.stringify(n[0].jump.back) === JSON.stringify(['goal-resumed']) && !n[0].text.includes('runs now') && heads(w).length === 1, 'C3 live: the goal\'s turn showed its first item AFTER the proof — the ONE notice is said at that item (the message waits in the queue), never «runs now»', n.map((x) => x.text)); } }
   okw(ok, P1R.w, notices(P1R.w).some((x) => /runs now on a new process/.test(x.text)), 'RED CONTROL C3 live (the live notice cut, in a copy): «runs now» said after the goal\'s turn went first', notices(P1R.w).map((x) => x.text));
-  for (const s of [A1, A1R, A2, HB, HBR, UB, UBR, SD, SDR, SL, P1, P1R]) await s.w.end();
+  // r14382 M1 — the restart watch ends AFTER the verdict: the proof held the row, the wrapper's start and the delete refused, the drain takes
+  // the row and begins its turn while the fresh list is read, the list answers without it before that turn shows its user item
+  { const w = MW.w, iD = at(w, (e) => e.ev === 'drain-at-list'), iL = at(w, (e) => e.ev === 'list' && e.n === 3), iI = at(w, (e) => e.ev === 'item-late');
+    if (!(iD >= 0 && iL > iD && iI > iL)) okw(ok, w, false, 'M1 — NOT FORMED: the fresh list did not answer between the drained turn\'s start and its user item (the scene\'s order)', { iD, iL, iI });
+    else okw(ok, w, backs(w).length === 0 && lostLines(w).length === 0 && w.log().includes(RAN) && heads(w).length === 1, 'M1: a turn that began on the new process while the fresh list was read is COUNTED (the watch ends after the verdict) — «left, it ran», nothing goes back; the message ran once', { backs: backs(w).length, heads: heads(w).length }); }
+  okw(ok, MWR.w, backs(MWR.w).length === 1 && heads(MWR.w).length === 1, 'RED CONTROL M1 (the watch off at actOff, in a copy): the turn is not counted, the held proof reads «gone» — handed back AND run', { backs: backs(MWR.w).length, heads: heads(MWR.w).length });
+  for (const s of [A1, A1R, A2, HB, HBR, UB, UBR, SD, SDR, SL, P1, P1R, MW, MWR]) await s.w.end();
 });
 
 await runSections(SECTIONS, [[0, 2, 4], [1, 3], [5], [6, 7, 8], [9]], ok);

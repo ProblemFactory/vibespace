@@ -1521,7 +1521,7 @@ function handleNotification(method, params) {
     if (!itemId) return;
     itemCtx = { threadId: asString(params?.threadId || params?.thread_id) || meta.threadId || null, turnId: asString(params?.turnId || params?.turn_id) || currentTurnId || null };
     noteTurnFirst(itemCtx.turnId, item.type);   // r14364 A (2): each turn's first item of any kind
-    if (item.type === 'userMessage') { noteCidTurn(item.clientId || item.client_id, itemCtx.turnId); noteTurnUser(itemCtx.turnId, item.clientId || item.client_id); }   // the turn a drained submission entered (the Stop sweep's witness); U5: which message each turn carries
+    if (item.type === 'userMessage') { noteTurnUser(itemCtx.turnId, item.clientId || item.client_id); noteCidTurn(item.clientId || item.client_id, itemCtx.turnId); }   // the turn a drained submission entered (the Stop sweep's witness); U5: which message each turn carries
     try {
       if (method === 'item/started') handleItemStarted(item, itemId);
       else handleItemCompleted(item, itemId);
@@ -2107,14 +2107,15 @@ function noteCidTurn(cid, turnId) {
  *  proof tells apart what began before its list answered and after. */
 const turnUserCid = new Map();   // turnId → the clientId its first userMessage item names ('' none)
 const turnFirstKind = new Map();   // turnId → the type of its FIRST item of any kind (r14364 A (2))
-function noteTurnFirst(turnId, type) { const t = asString(turnId); if (!t || turnFirstKind.has(t)) return; turnFirstKind.set(t, asString(type)); if (turnFirstKind.size > 200) turnFirstKind.delete(turnFirstKind.keys().next().value); jumpFactNews(); }
-let restartWatch = false, restartTurnCount = 0;
+function noteTurnFirst(turnId, type) { const t = asString(turnId); if (!t || turnFirstKind.has(t)) return; turnFirstKind.set(t, asString(type)); if (restartWatch && restartTurnIds.includes(t)) log(`jump kill: a turn of the new process (${t.slice(-8)}) — its first item: ${asString(type) || '?'}`); if (turnFirstKind.size > 200) turnFirstKind.delete(turnFirstKind.keys().next().value); jumpFactNews(); }
+let restartWatch = false, restartTurnCount = 0, restartCid = '';   // restartCid: the kill's message on the new process (the measure's yes / no)
 const restartTurnIds = [];
 function noteTurnUser(turnId, cid) {
   const t = asString(turnId); if (!t || turnUserCid.has(t)) return;
   const c = asString(cid);
   turnUserCid.set(t, c);
   if (turnUserCid.size > 200) turnUserCid.delete(turnUserCid.keys().next().value);
+  if (restartWatch && restartCid && restartTurnIds.includes(t)) log(`jump kill: a turn of the new process (${t.slice(-8)}) — its first user item names the message: ${c === restartCid ? 'yes' : 'no'}`);   // r14382 SMALL 2: yes / no only
   const ke = jumpAct && jumpAct.entry;   // r14363 line 7: the goal resumed and ANOTHER turn went first — the notice says so at that fact, never «runs now»
   if (ke && ke.level === 'kill' && ke.goalResumed && !ke.told && !ke.left && !ke.ending && ke.proof && ke.proof.state === 'held' && restartTurnIds.includes(t) && c !== ke.cid) { ke.stayed = 'queued'; sayJump(ke); }
   jumpFactNews();
@@ -2654,7 +2655,11 @@ function sayJump(entry) {
   const j = { level: entry.level, sender: entry.sender, cliName: CLI_NAME, ...(entry.kill && entry.kill.noList ? { noList: true } : {}), ...(entry.goalStuck ? { back: ['goal-paused'] } : entry.goalKept ? { back: ['goal-kept'] } : entry.goalResumed ? { back: ['goal-resumed'] } : {}), ...(entry.held ? { held: true } : {}), ...(entry.stayed ? { stayed: entry.stayed } : {}), ...(entry.cmdRunning ? { cmdRunning: true } : {}) };   // a kill's facts (r14081 R5 (b); r14198 F1 held: nothing was ended; F2 stayed: where the message stays)
   record('event_msg', { type: 'jump_notice', jump: j, text: JK.jumpNoticeText(j) });
 }
-function actOff(entry) { if (jumpAct && jumpAct.entry === entry) { clearTimeout(jumpAct.bound); jumpAct = null; if (entry.level === 'kill') restartWatch = false; } }   // B-60a0 U5 (r14364 C5): the restart watch does not outlive its act
+function actOff(entry) { if (jumpAct && jumpAct.entry === entry) { clearTimeout(jumpAct.bound); jumpAct = null; } }
+/** B-60a0 U5 (r14364 C5; r14382 M1): THE RESTART WATCH ENDS WHEN THE END OF THE ACT IS OVER — after jumpEnd's verdict (its finally), at
+ *  the message's witness, at the kept end of the run bound, at a person's Stop or removal (jumpLeft) — never at actOff: jumpEnd calls it
+ *  BEFORE jumpRowGone reads the count of turns begun after the proof */
+function restartWatchEnd(entry) { if (entry && entry.level === 'kill') { restartWatch = false; restartCid = ''; } }
 /** A waiting jump leaves unrun (a person's Stop or remove — whose own road already handed its words back —, or the act's end): its act
  *  ends, it is said once (jump_result lost) and, where the receiver was told, ONE more line (by its code). */
 function jumpLeft(entry, why, code) {
@@ -2663,6 +2668,7 @@ function jumpLeft(entry, why, code) {
   if (entry.left) return;
   if (entry.level === 'kill' && !entry.settled && (jumpKillEntries.has(entry.cid) || entry.paused)) { jumpKillSettle(entry, { ended: jumpKillEntries.has(entry.cid), unrun: true, keepPause: code === 'stop' || code === 'removed' }).then(() => jumpLeft(entry, why, code), () => jumpLeft(entry, why, code)); return; }   // r14241 M-B: a person's Stop or removal keeps the pause, said; (4): a row removed before the kill settles too   // r14198 F1: the pause given back or said, the notice once, then the one more line
   entry.left = true;
+  restartWatchEnd(entry);   // r14382 M1: a Stop's or a removal's end of the act (it reads no count)
   emitTaskEvent('jump_result', { jumpId: entry.jumpId, level: entry.level, did: 'lost', why: String(why), at: Date.now() });
   if (entry.told) { const n = { level: entry.level, sender: entry.sender, cliName: CLI_NAME, lost: Object.prototype.hasOwnProperty.call(JK.JUMP_LOST, code) ? code : 'ended' }; record('event_msg', { type: 'jump_notice', jump: n, text: JK.jumpLostText(n) }); }
 }
@@ -2670,7 +2676,7 @@ function jumpLeft(entry, why, code) {
 function jumpWritten(cid) {
   const i = jumpsQueued.indexOf(cid); if (i >= 0) jumpsQueued.splice(i, 1);
   if (jumpAct && jumpAct.entry.cid === cid) actOff(jumpAct.entry);
-  { const ke = jumpKillEntries.get(cid); if (ke) jumpKillRan(ke); }   // a kill's message began: the pause given back, then its notice — whether or not its act still stood (r14198 F1)
+  { const ke = jumpKillEntries.get(cid); if (ke) { restartWatchEnd(ke); jumpKillRan(ke); } }   // a kill's message began: the pause given back, then its notice — whether or not its act still stood (r14198 F1)
 }
 /** The jump at the queue's head, behind the jumps already there — the order computed from a FRESH full list (the reorder's discipline:
  *  a list read to its end, or nothing is moved). → true ONLY when the message stands first behind earlier jumps alone (r14080 M4); a
@@ -2714,6 +2720,9 @@ async function jumpRowGone(entry, meant) {
 async function jumpEnd(entry, meant, why, code, given = null) {   // `given`: a verdict already known (U5: known gone at a restart — no delete, no second list)
   if (entry.ending || entry.left) return;
   entry.ending = true;
+  try { await jumpEndOf(entry, meant, why, code, given); } finally { restartWatchEnd(entry); }   // r14382 M1: the watch ends AFTER the verdict
+}
+async function jumpEndOf(entry, meant, why, code, given) {
   actOff(entry);
   if (cidTurns.has(entry.cid)) return;   // its own turn began meanwhile: it runs
   if (entry.level === 'kill' && entry.proof && entry.proof.state !== 'held' && !entry.stayed) entry.stayed = 'unrun';   // B-60a0 U5 (r14363): no proof its row is held — the notice claims no run
@@ -2767,6 +2776,7 @@ async function jumpRunBound(entry) {
       emitTaskEvent('jump_result', { jumpId: entry.jumpId, level: entry.level, did: 'kept', why: 'another turn began before its own after the stop — it waits at the head of the queue', at: Date.now() });
     }
     if (entry.goalResumed && !entry.told) { entry.stayed = entry.proof && entry.proof.state === 'held' ? 'queued' : 'unrun'; sayJump(entry); }   // r14363 line 7: another turn went first — never «runs now»
+    restartWatchEnd(entry);   // r14382 M1: the kept end of the run bound
     return;
   }
   if (!entry.qid) { await jumpEnd(entry, meant, 'the app-server named no queued row of it to start after the stop', 'unstarted'); return; }
@@ -2989,7 +2999,7 @@ async function jumpRestartGo(r) {
   if (personality) params.personality = personality;
   { const pinned = meta.modelPinned === false ? null : (meta.model || model); if (pinned) params.model = pinned; }   // r14198 F6: a model only where one is pinned now (the person's «no model» passes none)
   if (asksExcludeTurns()) params.excludeTurns = true;
-  restartWatch = true; restartTurnCount = 0; restartTurnIds.length = 0;   // B-60a0 U5: the new process's turns, from its resume on
+  restartWatch = true; restartTurnCount = 0; restartTurnIds.length = 0; restartCid = r.entry ? r.entry.cid : '';   // B-60a0 U5: the new process's turns, from its resume on
   const resp = await request('thread/resume', params, JUMP_RESTART_BOUND_MS);
   updateMetaFromThread(resp || {});
   if (jumpRestart === r) jumpRestart = null;
