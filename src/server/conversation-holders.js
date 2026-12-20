@@ -204,6 +204,8 @@ function create({ dataDir, writer, log = console, durable = null } = {}) {   // 
      *  pool, the session the move ended — of THIS move (the row's own `at`) → true | false (a 'moving' row, no row, a line of no known
      *  kind, or a write that did not land — taken back) */
     async oweLine(harness, conv, { line, pid = null, fromSid = null } = {}) {
+      // r14387: a MEMBER of another conversation (an id only in a parent row's set) has no row of its own under its key: nothing is
+      // written for it (false) — the one answer rowOf's readers give it too (moveAtOf, the feed: a row marked memberOf is none)
       const k = keyOf(harness, conv); const e = k && doc().rows[k];
       if (!e || e.state === 'moving' || !OWED_LINES.has(String(line || '')) || !(Number(e.at) > 0)) return false;
       put(k, { ...e, owed: { line: String(line), pid: pid ? clip(pid, 80) : null, move: Number(e.at), fromSid: fromSid ? clip(fromSid, 80) : null } });

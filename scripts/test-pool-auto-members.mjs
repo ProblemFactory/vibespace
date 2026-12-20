@@ -2466,6 +2466,15 @@ console.log('── pool-silent-members r2: the roster is read ONCE per evaluati
           await CH.land(MBID, idOf(c20), {});
           ck('cut-move (17) ONE LINE, THE NEWEST MOVE\'s: a person\'s press over a line still unsaid builds a new row — the earlier move\'s line is not carried (its own road owes its own)',
             !!owed20 && owed20.line === 'moved' && moving20.owed === null && rowOf(c20).owed === null, JSON.stringify({ owed20, moving: moving20 && moving20.owed }));
+          // (18) r14387: A MEMBER OF ANOTHER CONVERSATION — ONE ANSWER: an id only in a parent row's set has no row of its own; oweLine writes
+          // nothing for it, rowOf answers the parent's row marked memberOf (its owed none), and the feed says nothing to it
+          const pId = uidC().backendSessionId, mId = uidC().backendSessionId;
+          await CH.beginMove(MBID, pId, { from: R.bWk, to: R.bHm, now: T0 }); await CH.land(MBID, pId, { set: [mId] });
+          const owedM = await CH.oweLine(MBID, mId, { line: 'moved', pid: R.PB, fromSid: 'sb-m' });
+          const viaM = CH.rowOf(MBID, mId), cardsM = [];
+          E.feedOwedLine({ _webuiId: 'sb-m2', backend: MBID, backendSessionId: mId, _historyLoaded: true, _normalizer: { injectPeerCard(card) { cardsM.push(card); return {}; } } });
+          ck('cut-move (18) A MEMBER OF ANOTHER CONVERSATION, ONE ANSWER (r14387): oweLine writes nothing for an id that has no row of its own (false), rowOf answers its parent\'s row marked memberOf with no owed line, and the feed says nothing to it',
+            owedM === false && !!viaM && viaM.memberOf === pId && viaM.owed === null && CH.rowOf(MBID, pId).owed === null && cardsM.length === 0, JSON.stringify({ owedM, viaM }));
           // RED (15), run last (its start reads every row still carrying a field): a copy whose start owes the line again whatever the row
           // says (today's re-owing) — the same scene says it TWICE
           {
