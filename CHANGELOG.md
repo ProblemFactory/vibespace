@@ -2,6 +2,11 @@
 
 What changed for you, newest first. Engineers' notes: docs/changelog-engineering.md.
 
+## 2.369.450 — 2026-12-20
+
+### Added
+- Storage: API access… on a connected storage now lets chosen agents use it directly with rclone; deletes ask you first unless the agent has Full trust.
+
 ## 2.369.449 — 2026-12-19
 
 ### Fixed
