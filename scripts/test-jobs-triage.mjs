@@ -261,8 +261,13 @@ console.log('§6 the archive cap');
   for (const r of rows.slice(-5)) { fs.mkdirSync(path.join(dir2, 'job-logs', r.id), { recursive: true }); fs.writeFileSync(path.join(dir2, 'job-logs', r.id, 'current.log'), 'x'); }
   fs.mkdirSync(path.join(dir2, 'job-logs', rows[0].id), { recursive: true }); fs.writeFileSync(path.join(dir2, 'job-logs', rows[0].id, 'current.log'), 'keep');
   const C = new JobManager({ dataDir: dir2, broadcast: () => { }, notifyUser: () => { }, log: () => { }, archivePolicy: () => policy });
-  C.init(); // the boot sweep runs at the real clock — every row is ≥ 30 h old
-  flushU4(); flushU4();   // B-0248 step 3: the boot sweep's archive lands (the store writer), then jobs.json's save
+  C.init(); // every row is ≥ 30 h old at the real clock
+  // row B-1ec1 slice A (主开发 r14283): the boot archives nothing by itself — no record is read on the boot for housekeeping; THE FIRST PASS
+  // archives, on its awaited read (here the pass itself, as its 5 s tick runs it)
+  flushU4(); flushU4();
+  ok(C.jobs.size === N && readArchive(dir2) === null, `r14283: the boot archives nothing by itself (${C.jobs.size} of ${N} live, no archive file)`);
+  await C._sweep();
+  flushU4(); flushU4();   // B-0248 step 3: the first pass's archive lands (the store writer), then jobs.json's save
   const arch = readArchive(dir2);
   ok(arch.length === ARCHIVE_CAP && C.jobs.size === 0, `${N} archived at once ⇒ the file holds exactly ARCHIVE_CAP=${ARCHIVE_CAP}`);
   const kept = new Set(arch.map((r) => r.id));
@@ -293,8 +298,8 @@ console.log('§6b an archive write that fails releases nothing');
   fs.mkdirSync(tmp); fs.mkdirSync(tmp + '-w'); // B-0248 step 3: both temp names (this thread's, the store writer thread's) are directories ⇒ the write fails EISDIR
   const logs = [], bcs = [];
   const E = new JobManager({ dataDir: dir3, broadcast: (t, p) => bcs.push({ t, p }), notifyUser: () => { }, log: (...a) => logs.push(a.join(' ')), archivePolicy: () => policy });
-  E.init(); // the boot sweep hands the archive at the real clock — the storage refuses it: it must fail LOUDLY, releasing nothing
-  flushU4(); flushU4();   // the writer tries it (refused) — B-0248 step 3: the records leave only at a LANDING
+  E.init();
+  await sweepNow(E);   // row B-1ec1 slice A (主开发 r14283): the boot archives nothing by itself: the first pass's archive, as the pass makes it, hands the archive at the real clock — the storage refuses it: it must fail LOUDLY, releasing nothing (the writer tries it, refused — B-0248 step 3: the records leave only at a LANDING)
   const onDisk3 = () => JSON.parse(fs.readFileSync(path.join(dir3, 'jobs.json'), 'utf-8'));
   ok(E.jobs.size === N && onDisk3().length === N, `every record is still LIVE in memory and on disk (${E.jobs.size} / ${onDisk3().length} of ${N})`);
   ok(readArchive(dir3) === null, 'no archive file was written');
@@ -310,8 +315,8 @@ console.log('§6b an archive write that fails releases nothing');
   fs.writeFileSync(path.join(dir3, 'jobs.json'), JSON.stringify([rows[0]]));
   fs.rmSync(path.join(dir3, 'jobs.lock'), { force: true });
   const E2 = new JobManager({ dataDir: dir3, broadcast: () => { }, notifyUser: () => { }, log: () => { }, archivePolicy: () => policy });
-  E2.init(); // the boot sweep re-archives rows[0] at the real clock
-  flushU4(); flushU4();   // B-0248 step 3: the boot sweep's archive lands (the store writer), then jobs.json's save
+  E2.init();
+  await sweepNow(E2);   // row B-1ec1 slice A (主开发 r14283): the boot archives nothing by itself: the first pass's archive re-archives rows[0] at the real clock; it lands (the store writer), then jobs.json's save
   const arch = readArchive(dir3);
   ok(E2.jobs.size === 0 && arch.length === N && arch.filter((a) => a.id === rows[0].id).length === 1, `a record re-archived after a failed store flush replaces its archive copy (${arch.length} = ${N}, one copy of ${rows[0].id})`);
   E2.shutdown();
@@ -323,7 +328,7 @@ console.log('§7 cadence + pins');
   const src = fs.readFileSync(path.join(ROOT, 'src/jobs.js'), 'utf-8');
   ok(gateOf(/now\(\) - this\._lastArchiveSweep >= ARCHIVE_SWEEP_MS/.test(src)) && !/setInterval\([^)]*archiveSweep/.test(src), 'the archive cadence is a clause of _sweep (5 s tick), never a second timer');
   ok(ARCHIVE_SWEEP_MS === 5 * 60 * 1000, 'ARCHIVE_SWEEP_MS = 5 min');
-  ok(verdictOf(/archiveSweep\(\{ why: 'boot' \}\)/.test(src)), 'the boot sweep runs inside init()');
+  ok(verdictOf(!/archiveSweep\(\{ why: 'boot' \}\)/.test(src) && /this\._lastArchiveSweep = 0;/.test(src)), 'row B-1ec1 slice A (主开发 r14283): the boot asks NO archive sweep (it would judge on records not read yet) — the first pass\'s archive is due at once, on its awaited read');
   const ar = fs.readFileSync(path.join(ROOT, 'src/agent-routes.js'), 'utf-8');
   ok(gateOf(/req\.query\.archived/.test(ar)) && verdictOf(/findVisibleIn\(a\.jm\.archivedList\(\), a\.caller, ref\)/.test(ar)), 'agent routes: ?archived=1 list + read-through of an archived ref (view-filtered by the SAME predicate)');
   const cli = fs.readFileSync(path.join(ROOT, 'data/bin/vibespace-job'), 'utf-8');
@@ -807,12 +812,13 @@ console.log('§14 B-f276: an unreadable store is kept as it is, written by nothi
       const zh = fs.readFileSync(path.join(ROOT, 'src/lib/i18n-zh.js'), 'utf8'), ja = fs.readFileSync(path.join(ROOT, 'src/lib/i18n-ja.js'), 'utf8');
       ok(gateOf(WG.includes("if (r && r.code === 'records-unread') return Object.assign([], { held: true });")) && gateOf(WG.includes("if (!rows.length) return rows.held ? { node: wakeGrantHeldNode(), save: async () => 0 } : null;")) && gateOf(UT.includes('if (!rows.length) { if (rows.held) place.replaceChildren(wakeGrantHeldNode()); return; }')) && gateOf(WG.includes(`t('${W}')`)) && gateOf(zh.includes(`"${W}":`)) && verdictOf(ja.includes(`"${W}":`)), 'the reader table (pins): the wake-grant rows\' loader keeps the hold; the Terminate confirm and the proposal card say it (zh, ja beside) — never an empty list read as «none owned»'); }
   }
-  // B. THE ARCHIVE, EISDIR (a real mode): the boot's sweep would write over it — it keeps its records in the store instead
+  // B. THE ARCHIVE, EISDIR (a real mode): the first pass's sweep (主开发 r14283: none at the boot) would write over it — it keeps its records in the store instead
   const dB = mkDir('jobs-triage-unread-archive'), AF = path.join(dB, 'jobs-archive.json');
   fs.writeFileSync(path.join(dB, 'jobs.json'), JSON.stringify([rec('jb-f2760b01')]));
   fs.mkdirSync(AF);
   const lB = [];
   const Bj = engine({ JobManager }, dB, lB);
+  await sweepNow(Bj);   // row B-1ec1 slice A (主开发 r14283): the boot archives nothing by itself: the first pass's archive, as the pass makes it
   ok(gateOf(Bj._unread.archive) && Bj._unread.archive.code === 'EISDIR' && gateOf(fs.statSync(AF).isDirectory()) && asides(dB, 'jobs-archive.json').length === 0 && gateOf(Bj.jobs.has('jb-f2760b01')) && verdictOf(lB.some((l) => /NOT archived — the store keeps them/.test(l))), 'B-f276: an archive whose read fails (EISDIR) is not set aside and not written over — the boot sweep\'s record stays in the store', { unread: Bj._unread.archive, asides: asides(dB, 'jobs-archive.json') });
   fs.rmdirSync(AF); fs.writeFileSync(AF, JSON.stringify([{ ...rec('jb-f2760b02'), archivedAt: T0 - D, archivedWhy: 'done' }]));
   const backB = await until(() => !Bj._unread.archive && Bj.archive && Bj.archive.some((r) => r.id === 'jb-f2760b02'));
@@ -822,19 +828,18 @@ console.log('§14 B-f276: an unreadable store is kept as it is, written by nothi
   if (Bj._logsNoteP) await Bj._logsNoteP;
   Bj.shutdown();
   // B2. THE ARCHIVE'S WRITE GUARD (an EIO stand-in on its read — a real file, so only the guard keeps the sweep's write off it)
-  const guardScene = (Mod, name) => {
+  const guardScene = async (Mod, name) => {
     const d = mkDir(name), F = path.join(d, 'jobs-archive.json');
     fs.writeFileSync(path.join(d, 'jobs.json'), JSON.stringify([rec('jb-f2760g01')]));
     fs.writeFileSync(F, JSON.stringify([{ ...rec('jb-f2760g02'), archivedAt: T0 - D, archivedWhy: 'done' }]));
     const before = fs.readFileSync(F, 'utf-8'), rfg = fs.readFileSync;
     fs.readFileSync = function (f, ...a) { if (String(f) === F) throw Object.assign(new Error('EIO: i/o error, read'), { code: 'EIO' }); return rfg.call(this, f, ...a); };
-    let J; try { J = engine(Mod, d, []); } finally { fs.readFileSync = rfg; }
+    let J; try { J = engine(Mod, d, []); await sweepNow(J); } finally { fs.readFileSync = rfg; }   // row B-1ec1 slice A (主开发 r14283): the boot archives nothing by itself: the first pass's archive, as the pass makes it, inside the planted read — B-0248 step 3: its write (if any) lands before the file is read
     J._unreadStopped = true;
-    flushU4(); flushU4();   // B-0248 step 3: the boot sweep's archive write (if any) lands before the file is read
     return { J, kept: fs.readFileSync(F, 'utf-8') === before, inStore: J.jobs.has('jb-f2760g01') };
   };
-  const g = guardScene({ JobManager }, 'jobs-triage-unread-archive-guard');
-  ok(gateOf(g.kept) && gateOf(g.inStore) && gateOf(g.J._unread.archive) && g.J._unread.archive.code === 'EIO', 'B-f276: the boot sweep NEVER writes over an archive whose read failed (EIO) — its bytes are as they were, the due record stays in the store', g.J._unread.archive);
+  const g = await guardScene({ JobManager }, 'jobs-triage-unread-archive-guard');
+  ok(gateOf(g.kept) && gateOf(g.inStore) && gateOf(g.J._unread.archive) && g.J._unread.archive.code === 'EIO', 'B-f276: the first pass\'s sweep (主开发 r14283: none at the boot) NEVER writes over an archive whose read failed (EIO) — its bytes are as they were, the due record stays in the store', g.J._unread.archive);
   if (g.J._logsNoteP) await g.J._logsNoteP;
   g.J.shutdown();
   // C. TORN BYTES THAT COULD NOT BE SET ASIDE (the rename AND the copy refused): the live file is their only copy — never written over
@@ -933,11 +938,13 @@ console.log('§14 B-f276: an unreadable store is kept as it is, written by nothi
   }
   const dY = mkDir('jobs-triage-unread-mut-arch'), YF = path.join(dY, 'jobs-archive.json');
   fs.writeFileSync(path.join(dY, 'jobs.json'), JSON.stringify([rec('jb-f2760y01')])); fs.mkdirSync(YF);
-  const Y = engine(JMod, dY, []); Y._unreadStopped = true;
+  const Y = engine(JMod, dY, []);
+  await sweepNow(Y);   // row B-1ec1 slice A (主开发 r14283): the boot archives nothing by itself: the first pass's archive, as the pass makes it
+  Y._unreadStopped = true;
   const yAside = asides(dY, 'jobs-archive.json');
   if (Y._logsNoteP) await Y._logsNoteP;
   Y.shutdown();
-  ok(yAside.length === 1, 'B-f276 CONTROL (the release, in a copy): the EISDIR archive is SET ASIDE by the boot sweep', yAside);
+  ok(yAside.length === 1, 'B-f276 CONTROL (the release, in a copy): the EISDIR archive is SET ASIDE by the first pass\'s sweep', yAside);
   const dZ = mkDir('jobs-triage-torn-mut'), ZF = path.join(dZ, 'jobs.json');
   fs.writeFileSync(ZF, torn); fs.mkdirSync(path.join(dZ, 'job-logs', 'jb-f2760c01'), { recursive: true });
   fs.renameSync = function (f, ...a) { if (String(f) === ZF) throw Object.assign(new Error('EBUSY'), { code: 'EBUSY' }); return rn.call(this, f, ...a); };
@@ -951,8 +958,8 @@ console.log('§14 B-f276: an unreadable store is kept as it is, written by nothi
   const guardW = "    if (this._unread.archive) return { ok: false, error: `${path.basename(this.archiveFile)} could not be read (${this._unread.archive.code}) — it is not written over until a read answers` };\n";
   ok(jsrc.split(guardW).length === 2, 'B-f276 control setup: the archive\'s write guard is one line');
   const JG = MJ.load('src/jobs.js', editAnchor(jsrc, guardW, '    // MUTANT: no write guard\n', "src/jobs.js"), 'guard');
-  const gx = guardScene(JG, 'jobs-triage-unread-archive-guard-mut');
-  ok(!gx.kept && !gx.inStore, 'B-f276 CONTROL (no write guard, in a copy): the boot sweep WRITES OVER the unread archive — its record is gone from the file', { kept: gx.kept });
+  const gx = await guardScene(JG, 'jobs-triage-unread-archive-guard-mut');
+  ok(!gx.kept && !gx.inStore, 'B-f276 CONTROL (no write guard, in a copy): the first pass\'s sweep WRITES OVER the unread archive — its record is gone from the file', { kept: gx.kept });
   if (gx.J._logsNoteP) await gx.J._logsNoteP;
   gx.J.shutdown();
   // cure r2 (主开发 02:23Z): THE LATE LOAD MAKES NO FILE CALL ON THE LOOP — every synchronous fs call on the data folder while the read

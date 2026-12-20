@@ -713,9 +713,9 @@ const TipRm = cut("    if (unknown && !orphan && !stop) return { error:", "    i
     '⑧ (d) a removal while its live run\'s record cannot be read is REFUSED with the way out (a person\'s Stop, or --orphan) — never an end by a number or a file; --orphan goes', d8b);
   judged(d8br.hit > 0, !!(!d8br.kept), 'RED — the tip\'s removal (a copy): the record goes at once, its live process tracked nowhere', d8br);
   // (e) the collapse of old cron children and (f) the archive: an unknown record KEEPS the record (pins: both read through _stampAnswer;
-  // row B-1ec1 slice A: the collapse and the boot's sweep read as the boot reads, the pass's sweep what its pre-read answered)
+  // row B-1ec1 slice A, 主开发 r14283: both at the first pass, each reading what its pre-read answered — nothing read on the boot for them)
   const J8 = realRead.call(fs, path.join(ROOT, 'src/jobs.js'), 'utf8');
-  ok(J8.includes("        { const sa = this._stampAnswer(old, 'boot-read'); if (sa.state === 'unknown' || this._liveOf(sa.stamp) !== false) continue; }") && J8.includes("      { const sa = this._stampAnswer(job, why === 'boot' ? 'boot-read' : 'archive'); if (sa.state === 'unknown' || this._liveOf(sa.stamp, listing, job.runs && job.runs[job.runs.length - 1]) !== false) continue; }"),
+  ok(J8.includes("      { const sa = this._stampAnswer(old, 'awaited'); if (sa.state === 'unknown' || this._liveOf(sa.stamp) !== false) continue; }") && J8.includes("      { const sa = this._stampAnswer(job, 'awaited'); if (sa.state === 'unknown' || this._liveOf(sa.stamp, listing, job.runs && job.runs[job.runs.length - 1]) !== false) continue; }"),
     '⑧ (e)(f) PINS: the collapse of old cron children and the archive keep a record whose run\'s process record cannot be read');
 }
 

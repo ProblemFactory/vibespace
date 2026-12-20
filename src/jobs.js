@@ -452,9 +452,9 @@ class JobManager {
       this._bootAt = now(); // this server generation's start: a run begun before it was an older generation's (update window)
       this._adoptAndReplay();
       this._goneSaid = new Set(); this._keepOutOff = PI.keepOut('jobs', () => this._wrappersHeld());   // B-c134 cure (MUST A): no stop's walk enters another job's wrapper
-      // boot sweep (triage §13 rule 5): housekeeping happens as soon as the
-      // store is trustworthy again, isolated like every other init step
-      try { this.archiveSweep({ why: 'boot' }); } catch (e) { this.d.log('[jobs] archive sweep at boot failed:', e.message); }
+      // boot sweep (triage §13 rule 5): housekeeping happens as soon as the store is trustworthy again — row B-1ec1 slice A (主开发
+      // r14283): AT THE FIRST PASS, on its awaited read. The boot asks no sweep (it would judge on records not read yet; no record is
+      // read on the boot for housekeeping): _lastArchiveSweep stays 0, so the first pass's archive is due (an archive can wait 5 s)
       const t1 = setInterval(() => this._sweep().catch((e) => this.d.log('[jobs] sweep failed:', e.message)), 5000);
       const t2 = setInterval(() => this._cronTick().catch((e) => this.d.log('[jobs] cron tick failed:', e.message)), 30_000);
       const t3 = setInterval(() => this._gc().catch((e) => this.d.log('[jobs] gc failed:', e.message)), 3600_000);
@@ -1309,8 +1309,13 @@ class JobManager {
       const run = v.archive && job.runs && job.runs[job.runs.length - 1], k = run && run._rec && run._rec['pid.json'];
       if (run && !recHeld(k)) rows.push([job, run]);
     }
-    if (!rows.length) return null;
-    const most = this.d.recLineMax || REC_LINE_MAX;   // never more asked at once than the line holds (an ELINE answer keeps a record «not read»)
+    return rows.length ? this._recAskChunks(rows) : null;
+  }
+  /** row B-1ec1 slice A: the process records of a road that can wait ([job, run] rows), asked and awaited in chunks the line holds —
+   *  never more asked at once than its places (an ELINE answer keeps a record «not read»); a chunk that met the read's bound or a full
+   *  line ends the asks (the rest: the next pass) */
+  _recAskChunks(rows) {
+    const most = this.d.recLineMax || REC_LINE_MAX;
     return (async () => {
       for (let i = 0; i < rows.length; i += most) {
         const ans = await Promise.all(rows.slice(i, i + most).map(([j, r]) => this._recWait(j, r, 'pid.json')));
@@ -1331,7 +1336,7 @@ class JobManager {
       if (!v.archive) continue;
       // the pid stamp is read only for a record the clock already released —
       // never a per-record /proc read for the whole store every tick
-      { const sa = this._stampAnswer(job, why === 'boot' ? 'boot-read' : 'archive'); if (sa.state === 'unknown' || this._liveOf(sa.stamp, listing, job.runs && job.runs[job.runs.length - 1]) !== false) continue; }   // B-f276, the stamp unit (f): unknown ⇒ KEPT (r12779: an unjudged process too); row B-1ec1 slice A: the boot's sweep reads as the boot reads, the pass's reads what archiveReady answered
+      { const sa = this._stampAnswer(job, 'awaited'); if (sa.state === 'unknown' || this._liveOf(sa.stamp, listing, job.runs && job.runs[job.runs.length - 1]) !== false) continue; }   // B-f276, the stamp unit (f): unknown ⇒ KEPT (r12779: an unjudged process too); row B-1ec1 slice A: what archiveReady answered
       const rec = JSON.parse(JSON.stringify(job, (k, val) => (k.startsWith('_') ? undefined : val))); // runtime-only keys never persist
       rec.archivedAt = at; rec.archivedWhy = v.why;
       { const lr = Array.isArray(rec.runs) ? rec.runs[rec.runs.length - 1] : null; if (lr && lr.endedAt && lr.lastLine == null && !lr.lastLineNot && !coveredByClear(rec, lr)) lr.lastLineNot = 'its last line was not read before the job was archived'; }   // 主开发 r11096 R3: a line never read is said, never an empty line for good
@@ -2900,7 +2905,7 @@ class JobManager {
     const f = path.join(this._ctlDir(job, run.startedAt), 'pid.json'), holds = this._stampHolds || (this._stampHolds = new Map());
     const h = holds.get(f);
     if (h) return { state: 'unknown', code: h.code, held: true };   // no read while held: the hold reads, off the loop
-    const a = this._ctlAnswer(job, run, 'pid.json', { sync: road === 'boot' || road === 'boot-read', ask: road !== 'archive' });   // row B-1ec1 slice A: the boot's read before the first turn ('boot-read': the boot's archive sweep and its collapse of old cron children — read, never held); every other road the kept record ('archive': the answer archiveReady asked, nothing asked again)
+    const a = this._ctlAnswer(job, run, 'pid.json', { sync: road === 'boot', ask: road !== 'awaited' });   // row B-1ec1 slice A: the boot's read before the first turn (the adoption's alone); every other road the kept record ('awaited': a road that awaited its records — the archive's, the collapse's — reads those answers and asks nothing again)
     if (a.state === 'data') return { state: 'data', stamp: a.value };
     if (a.state === 'missing') return { state: 'missing', stamp: null };
     const code = a.state === 'corrupt' ? 'torn bytes' : String(a.code || 'unreadable');
@@ -5616,27 +5621,45 @@ class JobManager {
     for (const job of this.jobs.values()) {
       try { this._bootAdoptOne(job); } catch (e) { this.d.log(`[jobs] adopt failed for ${job.id}:`, e.message); }
     }
-    // one-shot collapse of pre-2.343.3 per-fire child records: keep the newest
-    // child per cron, drop older TERMINAL ones (stamp-verified not alive)
-    const byParent = new Map(), collapsed = [];
-    for (const j of this.jobs.values()) if (j.cronParent) (byParent.get(j.cronParent) || byParent.set(j.cronParent, []).get(j.cronParent)).push(j);
-    for (const [, kids] of byParent) {
-      if (kids.length < 2) continue;
-      kids.sort((x, y) => (y.createdAt || 0) - (x.createdAt || 0));
-      for (const old of kids.slice(1)) {
-        if (!['done', 'interrupted', 'failed', 'missed'].includes(old.state)) continue;
-        { const sa = this._stampAnswer(old, 'boot-read'); if (sa.state === 'unknown' || this._liveOf(sa.stamp) !== false) continue; }   // B-f276, the stamp unit (e): unknown ⇒ KEPT (r12779: a process not judged at the boot too); row B-1ec1 slice A: read as the boot reads
-        this.jobs.delete(old.id); this._dirty = true;
-        (this._collapsed = this._collapsed || new Map()).set(old.id, kids[0].id); // poll of a stale id names the survivor
-        collapsed.push(old.id);
-      }
-    }
-    if (collapsed.length) this._logsWhole(collapsed); // lane job-logs-sweep: off the main thread (the remover's worker)
+    // one-shot collapse of pre-2.343.3 per-fire child records — row B-1ec1 slice A (主开发 r14283): at the FIRST PASS, on the answers
+    // its read awaited (_collapseOld); nothing is read on the boot for it
+    this._collapseOwed = true;
     for (const job of this.jobs.values()) {
       try { this._bootReplayOne(job); } catch (e) { this.d.log(`[jobs] replay failed for ${job.id}:`, e.message); }
     }
     // 主开发 r12779 B2: ONE listing for every record set aside above, asked now, off the loop; judged at its answer (_liftSetAside)
     if (this._setAside && this._setAside.size) this._passListing().then((L) => this._liftSetAside(L));
+  }
+  /** the old per-fire children of the schedules (pre-2.343.3 records): every TERMINAL child but the newest of its cron, each with the
+   *  survivor a poll of its id is named */
+  _oldCronChildren() {
+    const byParent = new Map(), out = [];
+    for (const j of this.jobs.values()) if (j.cronParent) (byParent.get(j.cronParent) || byParent.set(j.cronParent, []).get(j.cronParent)).push(j);
+    for (const [, kids] of byParent) {
+      if (kids.length < 2) continue;
+      kids.sort((x, y) => (y.createdAt || 0) - (x.createdAt || 0));
+      for (const old of kids.slice(1)) if (['done', 'interrupted', 'failed', 'missed'].includes(old.state)) out.push([old, kids[0].id]);
+    }
+    return out;
+  }
+  /** row B-1ec1 slice A (主开发 r14283): THE COLLAPSE's RECORDS, at the first pass — each old child's last run's process record asked
+   *  afresh unless KEPT, awaited in the line's chunks; null when there is none to ask */
+  _collapseReady() {
+    const rows = this._oldCronChildren().map(([old]) => [old, old.runs && old.runs[old.runs.length - 1]]).filter(([, run]) => run && !recHeld(run._rec && run._rec['pid.json']));
+    return rows.length ? this._recAskChunks(rows) : null;
+  }
+  /** the one-shot collapse of pre-2.343.3 per-fire child records: keep the newest child per cron, drop older TERMINAL ones (stamp-verified
+   *  not alive) — ONCE a life, at its first pass, on the answers _collapseReady awaited (主开发 r14283: never a read on the boot); a child
+   *  whose record did not answer stays (unknown ⇒ KEPT) to the next life's first pass, as an unknown one stayed at the boot */
+  _collapseOld() {
+    const collapsed = [];
+    for (const [old, survivor] of this._oldCronChildren()) {
+      { const sa = this._stampAnswer(old, 'awaited'); if (sa.state === 'unknown' || this._liveOf(sa.stamp) !== false) continue; }   // B-f276, the stamp unit (e): unknown ⇒ KEPT (r12779: a process not judged at the boot too)
+      this.jobs.delete(old.id); this._dirty = true;
+      (this._collapsed = this._collapsed || new Map()).set(old.id, survivor); // poll of a stale id names the survivor
+      collapsed.push(old.id);
+    }
+    if (collapsed.length) { this._logsWhole(collapsed); try { this.d.broadcast('jobs-updated', { collapsed }); } catch { } }   // lane job-logs-sweep: off the main thread (the remover's worker); an open page repaints without them
   }
   /** THE BOOT'S ADOPTION of ONE job — the boot's loop, and (B-f276, the stamp unit) a run whose process record was held at the boot, at
    *  its lift (_stampLift): the same door, once. `stampA` = the lift's answer (no second read) */
@@ -5765,7 +5788,7 @@ class JobManager {
     if (!run) return { state: 'missing' };
     const f = path.join(this._ctlDir(job, run.startedAt), name);
     const kept = REC_NAMES.has(name);   // slice A: a run's process record and its bound — read off the loop ONCE, kept with the run
-    if (kept && !sync && !ask && !(this._ctlPre && this._ctlPre.has(f))) return (run._rec && run._rec[name]) || { state: 'unreadable', code: 'not read yet', waiting: true };   // the archive's road: what its pre-read (archiveReady) answered — no second ask
+    if (kept && !sync && !ask && !(this._ctlPre && this._ctlPre.has(f))) return (run._rec && run._rec[name]) || { state: 'unreadable', code: 'not read yet', waiting: true };   // a road that awaited its records (the archive's, the collapse's): what its pre-read answered — no second ask
     if (kept && recHeld(run._rec && run._rec[name])) return run._rec[name];   // 主开发 r14210 should 2: a KEPT record answers first, whatever the caller (no read on the loop)
     if (kept && !sync && !(this._ctlPre && this._ctlPre.has(f))) return this._recKept(job, run, name);
     let read;
@@ -6359,6 +6382,7 @@ class JobManager {
       const w1 = this._recAwait(live.map(([j, r]) => [j, r, 'pid.json'])), a1 = w1 ? await w1 : []; if (this.readOnly || this._unreadStopped) return;   // 主开发 r14222 c: a pass resumed after the engine stopped judges nothing
       const met = a1.some((x) => x && (x.code === 'ETIMEDOUT' || x.code === 'EWAITED'));   // r14222 (smaller): a folder that met the read's bound is not awaited a second time this pass
       const w2 = met ? null : this._recAwait(live.filter(([, r]) => r._rec && r._rec['pid.json'] && r._rec['pid.json'].state === 'data').map(([j, r]) => [j, r, 'bound.json'])); if (w2) { await w2; if (this.readOnly || this._unreadStopped) return; } }
+      if (this._collapseOwed) { const wc = this._collapseReady(); if (wc) { await wc; if (this.readOnly || this._unreadStopped) return; } this._collapseOwed = false; this._collapseOld(); }   // 主开发 r14283: the collapse of old cron children, at the first pass on its awaited read
       if (now() - (this._lastArchiveSweep || 0) >= ARCHIVE_SWEEP_MS) { const wa = this.archiveReady({ now: now() }); if (wa) { await wa; if (this.readOnly || this._unreadStopped) return; } }   // r14247: the archive's records answered before its sweep
     // 主开发 r12779 B1: WHERE THERE IS NO PROCESS FILE SYSTEM, ONE LISTING THIS PASS, asked as a child and awaited, FIRST — the archive
     // sweep, the late look and every run's judge below read it alone (no child a record); on a procfs nothing is asked, nothing awaited

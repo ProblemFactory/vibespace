@@ -74,7 +74,7 @@ try {
   const JS = fs.readFileSync(path.join(ROOT, 'src/jobs.js'), 'utf8');
   ok(!/\bfs\.(rmSync|rmdirSync|unlinkSync|promises\.rm)\([^)]*logsDir/.test(JS) && !/rmSync\(/.test(JS), 'jobs.js removes nothing under job-logs itself (no rmSync left): every removal is the remover\'s');
   const wholeSites = (JS.replace(/async _logsPass\([\s\S]*?\n  \}\n/, '').replace(/async _logsOwedWhilePaused\([\s\S]*?\n  \}\n/, '').match(/this\._logsWhole\(/g) || []).length;   // the re-sends of what is owed (the pass's, the pause's) are not verdicts
-  ok(wholeSites === 4, 'the whole-dir verdicts reach the remover at exactly four sites (the gc\'s two legs, the archive cap, the ✕, the boot collapse)', wholeSites);
+  ok(wholeSites === 4, 'the whole-dir verdicts reach the remover at exactly four sites (the gc\'s two legs, the archive cap, the ✕, the collapse of old cron children)', wholeSites);
   const WW = fs.readFileSync(path.join(ROOT, 'src/server/jobs-wiring.js'), 'utf8'), AR = fs.readFileSync(path.join(ROOT, 'src/agent-routes.js'), 'utf8'), CLI = fs.readFileSync(path.join(ROOT, 'data/bin/vibespace-job'), 'utf8'), PANEL = fs.readFileSync(path.join(ROOT, 'src/lib/jobs-panel.js'), 'utf8');
   const ROUTE = '.then((v) => res.json({ success: true, ok: true, ...(v.gone ? {} : v.kept && v.kept !== \'pending\' ? { logsKept: v.kept } : { logsPending: true }) }))';   // B-0248 step 3: answered at the removal's landing
   ok(gateOf(WW.includes('jm.logsGone(rec.id)' + ROUTE)) && verdictOf(AR.includes('a.jm.logsGone(arc.id)' + ROUTE)), 'both ✕ routes (the owner\'s and the agent\'s) answer after logsGone: gone, or what stays and why (`logsKept`), or `logsPending`');
