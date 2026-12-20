@@ -70,7 +70,7 @@ async function killScene(tag, { script = undefined, env = {}, person = true, dur
     await until(() => methods(w, 'thread/queue/add').some((r) => r.params.clientUserMessageId === 'm-k'), HUNG_MS);
   }
   w.send(frame('kill'));
-  await until(() => !!answer(w) || w.events('peer_message_result').some((x) => x.mode === 'undelivered'), HUNG_MS);
+  await until(() => answers(w).length >= 1, HUNG_MS);   // r14324: the kill frame's answer WHATEVER it is (a refused add answers {ok: false} with no jump and no mode) — no other peer frame goes before it
   if (during) { await during(w, state); fs.writeFileSync(hold, 'go'); }
   if (answer(w) && answer(w).jump.did === 'killed') await until(() => { const m2 = recOf(w.meta) || {}; return w.starts().length < 2 || (m2.childPid > 1 && m2.childPid === w.starts()[1].pid); }, HUNG_MS).then(() => { const m2 = recOf(w.meta) || {}; if (m2.childPid > 1) holdPids(w.k.pid, m2.childPid); });   // r14198 F4.6: the replacement held too
   if (settle && answer(w) && answer(w).jump.did === 'killed') await until(() => w.gone() || (idxOf(w, 'working on: ' + HEAD('kill')) >= 0 && notices(w).length >= 1 && (!person || idxOf(w, 'working on: HOLD-P2') >= 0)), HUNG_MS);   // r14323 (2): the message's own turn after the restart, by FACT (or the wrapper gone: nothing more comes)
@@ -131,7 +131,7 @@ section('KILL — the window: what arrives while the process is replaced waits f
     await until(() => w.starts().length === 1 && answer(w) && answer(w).jump.did === 'killed', HUNG_MS);
     w.send({ type: 'chat-input', text: 'P-window the person\'s message, typed meanwhile', msgId: 'm-win' });
     w.send(frame('now', TEXT + ' (second)', { jumpId: 'agent-groups:g-00000001:gm-2' }));
-    await until(() => (w.log().match(/held until the kill's new process holds the conversation/g) || []).length >= 2, HUNG_MS);   // r14198 F4.2: BOTH frames reached the hold (its own line), never a sleep
+    await until(() => w.gone() || (w.log().match(/held until the kill's new process holds the conversation/g) || []).length >= 2, HUNG_MS);   // r14198 F4.2: BOTH frames reached the hold (its own line), never a sleep; r14324: or the wrapper ended (the red copy's road) — nothing more is held
     const ro = path.join(state, 'rollout.jsonl');
     try { const b = fs.readFileSync(ro); fs.writeFileSync(ro, b.subarray(0, Math.max(0, b.length - 6))); } catch { }   // R4: the last line torn
   };
@@ -215,6 +215,11 @@ const noKill = '  const k = { killed: false, listed: 0, ended: 0, stale: 0, unkn
 const noExitScript = (tag, extra = []) => M.write(WREL, [['  const k = JK.killWithDescendants(old, { PI, log });', noKill], ['  try { old.stdin.destroy(); } catch { }', '  '], ...extra].reduce((t, [a, b]) => editAnchor(t, a, b, WREL), WSRC), tag);
 section('F1 — the pause a kill made is given back or SAID at every end of the act (law 6): the no-exit road, the refused add, the not-placed road, a person\'s Stop while it waits, the kept road', async (ok) => {
   const SAY_A = '    await jumpKillSettle(entry, { noProcess: true });   // r14198 F1 a';
+  // r14323 (3): the d scenes need an ORDER — the person's Stop reaches the wrapper before its own start of the message's row (the scenes'
+  // 20 s bound, set long so the order forms). Each Stop is CHAINED to ITS OWN scene's promise — sent at its restart's witness, at once,
+  // never behind another scene's wait (r14324); the order is read from its witness: the wrapper's own start said before the Stop is red by name NOT FORMED
+  const OWN_START = (w) => w.log().includes("the wrapper starts the message's row");
+  const stopAtRestart = (D) => until(() => D.w.starts().length === 2 && D.w.events('jump_restart').length >= 1, HUNG_MS).then(() => { D.formed = !OWN_START(D.w); D.w.send({ type: 'interrupt' }); return D; });
   const [A0, AR, B0, BR, C0, CR, D0, DR, DW, E0, ER] = await Promise.all([
     killScene('f1-noexit', { person: false, settle: false, env: { STAND_IN_GOAL_ACTIVE: OBJ, CODEX_WEBUI_JUMP_EXIT_MS: '500' }, script: noExitScript('f1-noexit') }),
     killScene('f1-noexit-red', { person: false, settle: false, env: { STAND_IN_GOAL_ACTIVE: OBJ, CODEX_WEBUI_JUMP_EXIT_MS: '500' }, script: noExitScript('f1-noexit-red', [[SAY_A, '    if (!entry.told && !entry.left) sayJump(entry);']]) }),
@@ -222,16 +227,11 @@ section('F1 — the pause a kill made is given back or SAID at every end of the 
     killScene('f1-add-red', { person: false, settle: false, env: { STAND_IN_GOAL_ACTIVE: OBJ, STAND_IN_ADD_FAIL: 'jump-', STAND_IN_GOAL_REFUSE: 'active' }, script: mut('if (entry.paused) await jumpKillSettle(entry, { ended: false }); throw e; }', 'if (entry.paused) await jumpGoalBack(entry); throw e; }', 'add-unsaid') }),
     killScene('f1-unplaced', { person: true, settle: false, env: { STAND_IN_GOAL_ACTIVE: OBJ, STAND_IN_REFUSE: 'thread/queue/reorder', STAND_IN_GOAL_REFUSE: 'active' } }),
     killScene('f1-unplaced-red', { person: true, settle: false, env: { STAND_IN_GOAL_ACTIVE: OBJ, STAND_IN_REFUSE: 'thread/queue/reorder', STAND_IN_GOAL_REFUSE: 'active' }, script: mut('  if (entry.paused) await jumpKillSettle(entry, { ended: false });   // nothing was ended: the pause this act made goes back at once, or is said (r14198 F1)', '  if (entry.paused) await jumpGoalBack(entry);', 'unplaced-unsaid') }),
-    killScene('f1-stop', { person: false, settle: false, env: { STAND_IN_GOAL_ACTIVE: OBJ, STAND_IN_RESUME_NO_DRAIN: '1', CODEX_WEBUI_JUMP_RUN_MS: '20000' }, during: async (w) => { } }),
-    killScene('f1-stop-red', { person: false, settle: false, env: { STAND_IN_GOAL_ACTIVE: OBJ, STAND_IN_RESUME_NO_DRAIN: '1', CODEX_WEBUI_JUMP_RUN_MS: '20000' }, during: async (w) => { }, script: mut("keepPause: code === 'stop' || code === 'removed' })", 'keepPause: false })', 'stop-gives-back') }),
-    killScene('f1-stop-whole-red', { person: false, settle: false, env: { STAND_IN_GOAL_ACTIVE: OBJ, STAND_IN_RESUME_NO_DRAIN: '1', CODEX_WEBUI_JUMP_RUN_MS: '20000' }, during: async (w) => { }, script: mut('unrun: true, ', '', 'stop-whole-sentence') }),   // r14243 red
+    killScene('f1-stop', { person: false, settle: false, env: { STAND_IN_GOAL_ACTIVE: OBJ, STAND_IN_RESUME_NO_DRAIN: '1', CODEX_WEBUI_JUMP_RUN_MS: '20000' }, during: async (w) => { } }).then(stopAtRestart),
+    killScene('f1-stop-red', { person: false, settle: false, env: { STAND_IN_GOAL_ACTIVE: OBJ, STAND_IN_RESUME_NO_DRAIN: '1', CODEX_WEBUI_JUMP_RUN_MS: '20000' }, during: async (w) => { }, script: mut("keepPause: code === 'stop' || code === 'removed' })", 'keepPause: false })', 'stop-gives-back') }).then(stopAtRestart),
+    killScene('f1-stop-whole-red', { person: false, settle: false, env: { STAND_IN_GOAL_ACTIVE: OBJ, STAND_IN_RESUME_NO_DRAIN: '1', CODEX_WEBUI_JUMP_RUN_MS: '20000' }, during: async (w) => { }, script: mut('unrun: true, ', '', 'stop-whole-sentence') }).then(stopAtRestart),   // r14243 red
     killScene('f1-kept', { person: false, settle: false, env: { STAND_IN_GOAL_ACTIVE: OBJ, STAND_IN_RESUME_NO_DRAIN: '1' }, during: async (w) => { w.send({ type: 'chat-input', text: 'HOLD-K2 a person\'s message typed while the process was replaced', msgId: 'm-k2' }); await until(() => w.log().includes('held until the kill'), HUNG_MS); } }),
     killScene('f1-kept-red', { person: false, settle: false, env: { STAND_IN_GOAL_ACTIVE: OBJ, STAND_IN_RESUME_NO_DRAIN: '1' }, during: async (w) => { w.send({ type: 'chat-input', text: 'HOLD-K2 a person\'s message typed while the process was replaced', msgId: 'm-k2' }); await until(() => w.log().includes('held until the kill'), HUNG_MS); }, script: mut("did: 'kept', why: 'another turn began before its own after the stop — it waits at the head of the queue', at: Date.now() });", "did: 'kept', why: 'another turn began before its own after the stop — it waits at the head of the queue', at: Date.now() }); if (entry.level === 'kill') await jumpKillSettle(entry);", 'kept-settles') })]);
-  // r14323 (3): the d scenes need an ORDER — the person's Stop reaches the wrapper before its own start of the message's row (the scenes'
-  // 20 s bound, set long so the order forms). Each Stop is sent at ITS OWN restart's witness, at once, beside the section's other waits —
-  // never after them; the order is read from its witness: the wrapper's own start said before the Stop is red by name NOT FORMED
-  const OWN_START = (w) => w.log().includes("the wrapper starts the message's row");
-  const stops = [D0, DR, DW].map((D) => until(() => D.w.starts().length === 2 && D.w.events('jump_restart').length >= 1, HUNG_MS).then(() => { D.formed = !OWN_START(D.w); D.w.send({ type: 'interrupt' }); }));
   await until(() => A0.w.gone() && AR.w.gone(), HUNG_MS);
   const na = notices(A0.w)[0], nar = notices(AR.w)[0];
   okw(ok, A0.w, !!na && JSON.stringify(na.jump.back) === JSON.stringify(['goal-paused']) && na.text.includes(GOAL_LINE), 'a: the no-exit road — none to ask, the pause stays, SAID as the notice\'s goal fact', na);
@@ -249,7 +249,6 @@ section('F1 — the pause a kill made is given back or SAID at every end of the 
   await until(() => !!answer(CR.w), HUNG_MS); await sleep(300);
   okw(ok, CR.w, !notices(CR.w).length, 'RED CONTROL c (the give-back alone, in a copy): nothing said');
   await C0.w.end(); await CR.w.end();
-  await Promise.all(stops);
   for (const D of [D0, DR, DW]) if (D.formed) await until(() => D.w.events('jump_result').some((x) => x.did === 'lost') || D.w.events('peer_message_result').some((x) => /dropped by Stop/.test(x.reason || '')), HUNG_MS);
   const formedD = (D, name) => { if (!D.formed) okw(ok, D.w, false, `${name} — NOT FORMED: the wrapper's own start of the message's row came before the person's Stop (the scene's order, not a verdict on the product)`, { ownStart: OWN_START(D.w) }); return !!D.formed; };
   if (formedD(D0, 'd (r14241 M-B)')) {
