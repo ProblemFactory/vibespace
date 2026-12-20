@@ -26,7 +26,9 @@
 //      the roads stay «not known», RED without the latch.
 //   ⑤ THE RE-ADOPTION's CLOSES (F1, F2, F7): kept stopped by its mark, no road, already live, the machine's exit 3 and exit 4,
 //      re-adopted, a machine gone from the hosts, a dial link — each road closed; a machine that did not answer keeps its own. RED no
-//      close at all; RED F1 this tip's bare continue; F2 a pass asked before the listing waits for the roads, RED this tip's wait.
+//      close at all; RED F1 this tip's bare continue; F2 a pass asked before the listing waits for the roads, RED this tip's wait —
+//      BY CONSTRUCTION (主开发 r14359): the listing is held by the suite's own hand until the early pass is read (the cure's can never
+//      end before it; the red copy's is awaited to its end, so its closes fall on a listing not begun), «not formed» said by name.
 //   ⑥ THE KEEPER (F7, F6): its wiring's live keys carry the open roads' keys (RED the release's); the kept browsers' sweep on the same
 //      fact, throwing while not known (RED this tip's); the keeper's reconcile keeps a lease nobody carries while the holders are not
 //      known (RED without its rule).
@@ -162,6 +164,7 @@ try {
   const HOSTS = { exit3: { id: 'exit3' }, exit4: { id: 'exit4' }, down: { id: 'down' }, live: { id: 'live' }, dial: { id: 'dial', transport: 'dial' } };
   const hostsStub = { get: (id) => HOSTS[id] || null, sshArgs: (h) => ['h=' + h.id], sshEnv: () => ({ ...process.env }), held: () => false };
   const MARK = { state: 'may-run', pid: 4242, why: 'no-birth', at: 1796200000000 };
+  const F2_RED_END_MS = 20000;   // ⑤ RED F2's bound for the copy's early pass to END with the listing held (its own few ms, any load): past it, NOT FORMED by name
   /** a restore's folders: `survivors` local ones, the paired machines' records `orphans` ([{ name, n, host, mode, cid, mark }]) */
   function roadsScene(tag, { BRm = BR, survivors = 2, orphans = [], active = null, extra = {} } = {}) {
     const d = path.join(DIR, tag), SOCK = path.join(d, 'sockets'), META = path.join(d, 'meta'), BUF = path.join(d, 'buffers');
@@ -258,11 +261,23 @@ try {
     const ORPH = [{ name: 'marked', n: 71, host: 'live', mark: MARK }, { name: 'noroad', n: 72, host: 'live', mode: 'terminal' }, { name: 'dup', n: 73, host: 'live', cid: 'c0ffee00-0000-4000-8000-0000000000aa' },
       { name: 'exit3', n: 74, host: 'exit3' }, { name: 'exit4', n: 75, host: 'exit4' }, { name: 'down', n: 76, host: 'down' }, { name: 'gone', n: 77, host: 'nowhere' }, { name: 'dial', n: 78, host: 'dial' }, { name: 'live', n: 79, host: 'live' },
       { name: 'garbled', n: 80, host: 'live', raw: '{"webuiSessionId": "sess-80-' }];   // r11311 (3): bytes that do not parse (r11273 G3 b)
-    const readoptScene = async (BRm, tag, { early = false, orph = ORPH } = {}) => {
+    // F2 BY CONSTRUCTION (主开发 r14359: a red control is red by construction, never formed by a race against a wait). The re-adoption is
+    // asked BEFORE the listing has begun, and the listing stays HELD BY THE SUITE's OWN HAND — the restore that starts it (restoreOf) is
+    // not called — until the early pass is READ. The cure's pass waits for the roads' fact, so while the listing is held it cannot end:
+    // it is read as still waiting at `hold` (0.4 s), whatever the machine's load. The red copy's pass does not wait: it is awaited to
+    // ITS OWN END (bounded by `hold`, F2_RED_END_MS), so every close it makes falls on the empty maps of a listing not begun. Only then is
+    // the listing released. (The release's scene released it at 0.4 s for both: at a load of 46.98 the copy's pass ran past 0.4 s, its
+    // closes landed after the listing had opened the roads, and RED F2 did not form.) A red scene whose pass did not end inside its
+    // bound is NOT FORMED, said by name
+    const readoptScene = async (BRm, tag, { early = false, orph = ORPH, hold = 400 } = {}) => {
       const sc = roadsScene(tag, { BRm, orphans: orph });
       sc.active.set('sess-dup-live', { claudeSessionId: 'c0ffee00-0000-4000-8000-0000000000aa', name: 'already live' });
-      let pass = null, earlyState = null;
-      if (early) { pass = withPath(() => quietly(() => sc.api.readoptOrphanKeeperSessions())); earlyState = await within(pass, 400); }   // F2: asked before the listing has begun — the tip's pass runs out on empty maps; the cure's waits
+      let pass = null, earlyState = null, atEnd = null;
+      if (early) {   // F2: asked before the listing has begun; the listing is held (no restoreOf) until this pass is read
+        pass = withPath(() => quietly(() => sc.api.readoptOrphanKeeperSessions()));
+        earlyState = await within(pass.then(() => 'ended', (e) => `threw (${(e && e.message) || e})`), hold);
+        if (earlyState !== 'late') { const o = sc.api.openRoads(); atEnd = { done: o.done, open: o.ids.size }; }   // read at the pass's end, the listing still held: nothing known, nothing open
+      }
       await restoreOf(sc);
       await within(sc.api.whenRoadsKnown(), 3000);
       const before = nRoads(sc);
@@ -270,7 +285,7 @@ try {
       else if (earlyState === 'late') await pass;
       const after = nRoads(sc);
       for (const [, s] of sc.active) { try { if (s && s.pty && s.pty.kill) s.pty.kill(); } catch { } }
-      return { before, after, earlyState };
+      return { before, after, earlyState, atEnd };
     };
     const r = await readoptScene(BR, 'readopt');
     const closed = ['marked', 'noroad', 'dup', 'exit3', 'exit4', 'gone', 'dial', 'live', 'garbled'];
@@ -284,9 +299,11 @@ try {
     const f1R = await readoptScene(brCopy('f1-continue', [["    if (!h || h.transport === 'dial') { closeRoad(orphanIdOf(f, meta)); continue; }", "    if (!h || h.transport === 'dial') continue;"]]), 'readopt-f1-red');
     ok(f1R.after.gone === 'machine' && f1R.after.dial === 'machine' && f1R.after.exit3 === null, 'RED F1 (this tip\'s bare continue): a machine gone from the hosts and a dial link keep the roads of those conversations open at EVERY start — nothing of the hub can ever close those roads', f1R.after);
     const e2 = await readoptScene(BR, 'readopt-early', { early: true });
-    const e2R = await readoptScene(brCopy('f2-listing-only', [['  await whenRoadsKnown();   // r10918 / r11153 F2', '  if (roads.listing) await roads.listing.catch(() => { });   // r10918 / r11153 F2']]), 'readopt-early-red', { early: true });
-    ok(e2.earlyState === 'late' && e2.after.noroad === null && e2.after.exit3 === null, 'F2: a re-adoption asked before the listing began waits for the roads\' fact (still waiting at 0.4 s; this tip\'s pass runs out in a few ms) — then its closes stand', { early: e2.earlyState, after: e2.after });
-    ok(e2R.after.noroad === 'machine' && e2R.after.exit3 === 'machine', 'RED F2 (this tip\'s wait, only on a listing already begun): its closes fall on empty maps and the listing re-opens those roads for the hub\'s life', e2R.after);
+    const e2R = await readoptScene(brCopy('f2-listing-only', [['  await whenRoadsKnown();   // r10918 / r11153 F2', '  if (roads.listing) await roads.listing.catch(() => { });   // r10918 / r11153 F2']]), 'readopt-early-red', { early: true, hold: F2_RED_END_MS });
+    ok(e2.earlyState === 'late' && e2.after.noroad === null && e2.after.exit3 === null, 'F2: a re-adoption asked before the listing began waits for the roads\' fact (still waiting at 0.4 s with the listing held by the suite: it cannot end before the listing, by construction) — then its closes stand', { early: e2.earlyState, after: e2.after });
+    const f2Formed = e2R.earlyState === 'ended' && !!e2R.atEnd && e2R.atEnd.done === false && e2R.atEnd.open === 0;
+    if (!f2Formed) ok(false, `RED F2 NOT FORMED — this tip's copy's pass did not end while the listing was held (${e2R.earlyState} within ${F2_RED_END_MS} ms; at its end ${JSON.stringify(e2R.atEnd)}), so its closes could not be shown falling on a listing not begun`, { early: e2R.earlyState, atEnd: e2R.atEnd, after: e2R.after });
+    else ok(e2R.after.noroad === 'machine' && e2R.after.exit3 === 'machine', 'RED F2 (this tip\'s wait, only on a listing already begun): its pass ended while the suite held the listing (its closes on empty maps, by construction) and the listing re-opens those roads for the hub\'s life', { early: e2R.earlyState, atEnd: e2R.atEnd, after: e2R.after });
     // 主开发 r11311 (3) — r11273 G3 (b): a record whose bytes do not parse has its road closed by the pass (the scene's «garbled»); RED the
     // bare continue (the two records alone: no machine is asked)
     ok(r.before.garbled === 'machine' && r.after.garbled === null, `r11273 G3 (b): a record whose bytes do not parse — listed with its road open («${r.before.garbled}»), closed by the pass (no road brings it back this process)`, { before: r.before.garbled, after: r.after.garbled });
