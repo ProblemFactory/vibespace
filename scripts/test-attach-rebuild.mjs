@@ -1177,13 +1177,20 @@ console.log('— ⑤ row B-422c: a rebuild of a history the reader refused (notL
           const waitMs = () => { if (SCHED == null) return 0; try { const n = fs.readSync(SCHED, sbuf, 0, 128, 0); return Number(sbuf.toString('utf8', 0, n).trim().split(/\s+/)[1]) / 1e6 || 0; } catch { return 0; } };
           const holdWatch = () => { let last = performance.now(), lastW = waitMs(), max = 0, on = true; const tick = () => { const t = performance.now(), w = waitMs(); const hold = (t - last) - (w - lastW); if (hold > max) max = hold; last = t; lastW = w; if (on) setImmediate(tick); }; setImmediate(tick); return () => { on = false; return max; }; };
           const ringSess = () => ({ ...sess(), buffer: big });
-          const stop1 = holdWatch(); const r1 = new CXS.CodexSessionMessages(ringSess(), 'cx-pace-1', { ringOnly: true }); const recs1 = (await r1.rawAsync()).length; const one = stop1();
-          const stop10 = holdWatch(); const all10 = await Promise.all(Array.from({ length: 10 }, (_, i) => new CXS.CodexSessionMessages(ringSess(), 'cx-pace-x' + i, { ringOnly: true }).rawAsync())); const ten = stop10();
+          // the gate of 5c0bf8db1 read «ten at once 210 ms»: every reader's own slice clock let whole parses run back to back in one turn.
+          // THE CURE (one read at a time, each in a turn of its own) and ITS RED (the reads as 5c0bf8db1 had them), both at the largest ring
+          const KN = 16;
+          const holdOf = async (R, n, tag) => { const stop = holdWatch(); await turns(2); const all = await Promise.all(Array.from({ length: n }, (_, i) => new R.CodexSessionMessages(ringSess(), `cx-pace-${tag}-${i}`, { ringOnly: true }).rawAsync())); await turns(2); return { hold: stop(), all }; };
+          const O1 = await holdOf(CXS, 1, 'one'), OK = await holdOf(CXS, KN, 'many');
+          const cxSrcP = fs.readFileSync(path.join(REPO, 'src/codex-session-store.js'), 'utf8');
+          const CXP = require(mcR('b54e3-pace-red', REPO).write('src/codex-session-store.js', anchR(cxSrcP, /    if \(this\._ringOnly\) return \(this\._rawAsync = [^\n]*\n/, "    if (this._ringOnly) return (this._rawAsync = this._rawAsync || this._ringRecordsAsync().then((recs) => mergeCodexRecordsAsync([], recs)).then((all) => (this._all = this._all || all)));\n", 'b54e3-pace-red'), 'b54e3-pace-red'));
+          const OR = await holdOf(CXP, KN, 'red');
+          const recs1 = O1.all[0].length;
           const t0 = performance.now(); const recsSync = new CXS.CodexSessionMessages(ringSess(), 'cx-pace-sync', { ringOnly: true }).raw().length; const syncMs = performance.now() - t0;
           if (SCHED != null) fs.closeSync(SCHED);
-          CX_PACE = `the codex ring at its largest (${big.length} characters, ${recs1} records): one ring-only read's longest hold ${one.toFixed(1)} ms, ten at once ${ten.toFixed(1)} ms; the same ring on the sync road in one turn ${syncMs.toFixed(1)} ms`;
-          ok(recs1 > 0 && all10.every((r) => r.length === recs1) && recsSync === recs1 && one < 50 && ten < 50,
-            `B-54e3 S3 (主开发 r14394) THE PACE: ${CX_PACE} — no hold past 50 ms (the start's 250 ms law not approached)`, JSON.stringify({ one, ten, syncMs, recs1 }));
+          CX_PACE = `the codex ring at its largest (${big.length} characters, ${recs1} records): one ring-only read's longest hold ${O1.hold.toFixed(1)} ms, ${KN} at once ${OK.hold.toFixed(1)} ms (one read at a time, each in a turn of its own); RED the reads without that line, ${KN} at once ${OR.hold.toFixed(1)} ms; the same ring on the sync road in one turn ${syncMs.toFixed(1)} ms`;
+          ok(recs1 > 0 && OK.all.every((r) => r.length === recs1) && OR.all.every((r) => r.length === recs1) && recsSync === recs1 && O1.hold < 50 && OK.hold < 50 && OR.hold > 50,
+            `B-54e3 S3 (主开发 r14394) THE PACE: ${CX_PACE} — no hold past 50 ms (the start's 250 ms law not approached); RED: the reads on their own slice clocks hold the loop past it`, JSON.stringify({ one: O1.hold, many: OK.hold, red: OR.hold, syncMs, recs1 }));
         }
       }
       // the ONE SEAM: off (0) lets nothing go; a hub within its budget lets nothing go

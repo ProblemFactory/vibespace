@@ -1005,6 +1005,14 @@ function readsWaiting() { return { person: _readLine.person.length, bulk: _readL
 // before its off-loop read (src/attach-read.js readOffLoop) — a caller that does is named by this line in the hub's log
 const SYNC_ROAD = 'a reader was read before its off-loop read (raw / chatStatus / slice on a fresh reader)';
 
+// B-54e3 (主开发 r14394 S3, its gate's red): ONE RING READ AT A TIME, EACH STARTING IN A TURN OF ITS OWN. A start's hidden attaches can
+// arrive in ONE turn (several frames in one socket read), and each reader's own slice clock let a whole parse (a 1.2 M-character ring in
+// about 16 ms, under its 20 ms slice) run back to back with the others in that turn: ten at once held the loop 210 ms. In this line the
+// next read begins only after the previous one ended AND a turn of the loop passed; inside a read the parse and the merge keep their slices
+let ringLine = Promise.resolve();
+const ringTurn = () => new Promise((res) => setImmediate(res));
+function ringReadInLine(job) { const p = ringLine.then(ringTurn).then(job); ringLine = p.catch(() => { }); return p; }
+
 class CodexSessionMessages {
   constructor(session, sessionId, { buffersDir, ringOnly = false } = {}) {
     this._session = session;
@@ -1095,7 +1103,7 @@ class CodexSessionMessages {
     // view and status, await it before they read raw(). NOT named prepare(): a reader with prepare() is «serve-backed» to the search
     // index (src/search-index-worker.js), which then skips it — codex conversations must stay searchable.
     if (this._all && !this._partial) return Promise.resolve(this._all);
-    if (this._ringOnly) return (this._rawAsync = this._rawAsync || this._ringRecordsAsync().then((recs) => mergeCodexRecordsAsync([], recs)).then((all) => (this._all = this._all || all)));   // B-54e3 (r14378, r14394 S3): the ring alone, its parse and its merge in slices — no line, no lookup, no worker read
+    if (this._ringOnly) return (this._rawAsync = this._rawAsync || ringReadInLine(() => this._ringRecordsAsync().then((recs) => ringTurn().then(() => mergeCodexRecordsAsync([], recs)))).then((all) => (this._all = this._all || all)));   // B-54e3 (r14378, r14394 S3): the ring alone, one read at a time in a turn of its own, its parse and its merge in slices — no read line, no lookup, no worker read
     if (this._rawAsync) return this._rawAsync;
     const job = oneReadAtATime(async () => {
       if (this._all && !this._partial) return this._all;   // the sync road filled it while this one waited its turn
