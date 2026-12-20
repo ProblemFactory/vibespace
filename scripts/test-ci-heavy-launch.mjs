@@ -762,6 +762,26 @@ try {
     try { fs.rmSync(LS.root, { recursive: true, force: true }); } catch { }
   }
 
+  // 主开发 r14404 (lane bl-tests-a): THE TABLE, CUT ONCE. (4)'s cut (主开发 r7260 / r7314: the REAL ci.mjs whose fast rows are cut, IN
+  // THE TABLE's TEXT, to seven fixed by position) is lifted here word for word, so (3) takes it too: (3)'s three stub tiers ran a stub
+  // of EVERY fast row (1225 at 2.369.451, 108.2 s of this row's own clock) where its legs read ONE probe row — the first in tier order,
+  // which the cut keeps. Both sections call it; each says its own red by name when the table's anchors move.
+  const cutTable = () => {
+      const CI_SRC_FULL = fs.readFileSync(path.join(REPO, 'scripts', 'ci.mjs'), 'utf-8');
+      const FAST_ALL = SUITES.filter((s) => s.tier === 'fast').map((s) => s.name);
+      const KEEP = [...new Set([...FAST_ALL.slice(0, 3), ...(FAST_ALL.includes('test-chat-e2e') ? ['test-chat-e2e'] : []), ...FAST_ALL.slice(-3)])];
+      const TABLE_HEAD = '\nexport const SUITES = [\n', TABLE_END = '\n];\n\n// Suites that are in NEITHER tier';
+      const cutAt = CI_SRC_FULL.split(TABLE_HEAD).length === 2 && CI_SRC_FULL.split(TABLE_END).length === 2;
+      if (!cutAt) return { CI_SRC_FULL, FAST_ALL, KEEP, cutAt };
+      const ROW_RE = /^  \{ name: '([a-z0-9-]+)', tier: 'fast'/;
+      const h = CI_SRC_FULL.indexOf(TABLE_HEAD) + TABLE_HEAD.length, e = CI_SRC_FULL.indexOf(TABLE_END);
+      const kept = CI_SRC_FULL.slice(h, e).split('\n').filter((l) => { const m = ROW_RE.exec(l); return !m || KEEP.includes(m[1]); });
+      const CI_SRC_A = CI_SRC_FULL.slice(0, h) + kept.join('\n') + CI_SRC_FULL.slice(e);
+      const fastNames = FAST_ALL.filter((n) => KEEP.includes(n));
+      const keptRows = kept.filter((l) => ROW_RE.test(l)).map((l) => ROW_RE.exec(l)[1]);
+      return { CI_SRC_FULL, FAST_ALL, KEEP, cutAt, ROW_RE, kept, CI_SRC_A, fastNames, keptRows };
+  };
+
   section('(3) the fast tier gates a commit');
   // ── (3) THE FAST TIER ALSO GATES A COMMIT, NOT JUST "THIS TREE" (round 5)
   //     The hook now runs `ci.mjs --isolate --sha=<x>` when a pushed ref's tip
@@ -771,12 +791,15 @@ try {
   //     Two commits: the base, and a HEAD that adds `marker-b`. Isolated at the
   //     base, the probe suite must NOT see marker-b; run in place it must.
   {
-    const fastNames = SUITES.filter((s) => s.tier === 'fast').map((s) => s.name);
+    const CUT3 = cutTable(), FAST_ALL3 = SUITES.filter((s) => s.tier === 'fast').map((s) => s.name);   // 主开发 r14404: (4)'s cut, not every fast row
+    ok(verdictOf(CUT3.cutAt && CUT3.fastNames[0] === FAST_ALL3[0]),
+      `(3) runs its three stub tiers over the cut table — ${CUT3.cutAt ? CUT3.fastNames.length : 'NOT CUT, all'} of the ${FAST_ALL3.length} fast rows, the probe row (the first in tier order) kept (主开发 r14404)`);
+    const fastNames = CUT3.cutAt ? CUT3.fastNames : FAST_ALL3;
     const PROBE = fastNames[0];
     const suites = {};
     for (const n of fastNames) suites[n] = "console.log('ALL PASS (1)');\n";
     suites[PROBE] = "import fs from 'node:fs';\nfs.appendFileSync(process.env.VS_FAST_PROBE, JSON.stringify({ cwd: process.cwd(), sawMarkerB: fs.existsSync('marker-b') }) + '\\n');\nconsole.log('ALL PASS (1)');\n";
-    const CI_SRC_F = fs.readFileSync(path.join(REPO, 'scripts', 'ci.mjs'), 'utf-8');
+    const CI_SRC_F = CUT3.cutAt ? CUT3.CI_SRC_A : fs.readFileSync(path.join(REPO, 'scripts', 'ci.mjs'), 'utf-8');   // the table's TEXT cut too: no gap line
     const fastArm = (ciSource, args) => {
       const s = stubGateRepo('fastiso', { ciSource, suites, commits: 1 });
       fs.writeFileSync(path.join(s.root, 'marker-b'), 'b\n');
@@ -842,24 +865,15 @@ try {
     // the last three (the absent one last) — so each stub tier runs seven stubs, not one per fast row: written at 73 rows, the
     // section ran three whole tiers of 1022 stubs at 1023, and grew with every row. The seven are fixed by position, so the count
     // cannot grow with the table.
-    const CI_SRC_FULL = fs.readFileSync(path.join(REPO, 'scripts', 'ci.mjs'), 'utf-8');
-    const FAST_ALL = SUITES.filter((s) => s.tier === 'fast').map((s) => s.name);
-    const KEEP = [...new Set([...FAST_ALL.slice(0, 3), ...(FAST_ALL.includes('test-chat-e2e') ? ['test-chat-e2e'] : []), ...FAST_ALL.slice(-3)])];
+    const CUT4 = cutTable(), { CI_SRC_FULL, FAST_ALL, KEEP, cutAt } = CUT4;   // 主开发 r14404: the cut, lifted (above (3))
     // THE CUT IS MADE IN THE TABLE's TEXT (主开发 r7314, the cut's own heavy read): an isolated run reads the GATED commit's table
     // from its ci.mjs TEXT (fastTableGapAt) — a cut made only at run time left that text naming every fast row, and every closing
     // line carried «apart from these reds, … NOT RUN BY THIS STEP» (the isolated red's control read it as a different line). Each
     // fast row of the table is ONE line (`  { name: '<n>', tier: 'fast', …`): the rows outside the seven are dropped from the text,
     // so the running table and the gated table are the same seven and no gap is said.
-    const TABLE_HEAD = '\nexport const SUITES = [\n', TABLE_END = '\n];\n\n// Suites that are in NEITHER tier';
-    const cutAt = CI_SRC_FULL.split(TABLE_HEAD).length === 2 && CI_SRC_FULL.split(TABLE_END).length === 2;
     ok(verdictOf(cutAt), 'the cut finds the ONE head and the ONE end of the real suite table in ci.mjs (a moved anchor STOPS this section here, by name)');
     if (!cutAt) { console.log('  (4) STOPPED: the table\'s anchors moved — no stub tier runs over the whole table (the cost the cut removed)'); break absences; }
-    const ROW_RE = /^  \{ name: '([a-z0-9-]+)', tier: 'fast'/;
-    const h = CI_SRC_FULL.indexOf(TABLE_HEAD) + TABLE_HEAD.length, e = CI_SRC_FULL.indexOf(TABLE_END);
-    const kept = CI_SRC_FULL.slice(h, e).split('\n').filter((l) => { const m = ROW_RE.exec(l); return !m || KEEP.includes(m[1]); });
-    const CI_SRC_A = CI_SRC_FULL.slice(0, h) + kept.join('\n') + CI_SRC_FULL.slice(e);
-    const fastNames = FAST_ALL.filter((n) => KEEP.includes(n));
-    const keptRows = kept.filter((l) => ROW_RE.test(l)).map((l) => ROW_RE.exec(l)[1]);
+    const { kept, CI_SRC_A, fastNames, keptRows } = CUT4;
     // what bites: the text holds EXACTLY the kept rows, and the gap leg below reads «— N of <that count> suites ran» exact
     ok(JSON.stringify(keptRows) === JSON.stringify(fastNames) && fastNames.length === KEEP.length,
       `the table's text keeps exactly ${fastNames.length} of its ${FAST_ALL.length} fast rows (the first three, the real-turn row, the last three — fixed by position, whatever the table grows to): ${fastNames.join(', ')}`);
