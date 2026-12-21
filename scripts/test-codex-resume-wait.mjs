@@ -21,6 +21,10 @@
 //   ⑦ the normalizer: an ended resume is ONE notice (its facts); loading / loaded are never a card
 //   ⑧ the hub and the page by their text: the record kept and said, the attach carries it, the adapter names the file it knows, the
 //      line's Cancel is the Stop frame and its seconds the page's own; the six sentences in three languages
+//   ⑪ THE THREAD'S FOLDER (主开发 r14859, unit one): through the REAL codex-events reader and the REAL Task Groups store, a command
+//      run elsewhere moves nothing — the conversation stays its folder group's member (the report), a command inside ANOTHER
+//      group's folder row hands it nothing of that group (THE FENCE), before and after a restore from the meta the reader wrote;
+//      the thread's own records still move it. RED: a copy of the reader with the release's line (a folder from any record)
 import './scratch.mjs';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -854,6 +858,60 @@ console.log('⑩ AN ENDED FORK IS A FACT OF THE WINDOW (主开发 r13459 A / r13
     '⑩ r13553 F1 — the apply\'s «close what another page\'s record does not list» loop spares an ended fork\'s window (its behaviour: test-layout-stopped-window §F1)');
   ok(gateOf(cv.includes('this.noteForkSend();   // 主开发 r13471')) && verdictOf(life.includes('chatView.noteForkSend?.();')),
     '⑩ THE COUNT: every message this page sends to the window (its input, the Fork dialog\'s first message) is counted — said only where the fork ended (nothing sent to a fork that never became a conversation reached Codex)');
+}
+
+console.log('— ⑪ THE THREAD\'S FOLDER (主开发 r14859, unit one): a Codex conversation\'s folder comes from the thread\'s own records only');
+{
+  // The release moved the conversation's folder at EVERY record that carried one (src/server/stdout/codex-events.js), and the
+  // wrapper's exec_command_begin carries THE COMMAND's folder (data/bin/codex-chat-wrapper.js handleItemStarted): a folder member
+  // was «not in any Task Group» at its own call after one command elsewhere, and one command inside ANOTHER group's folder row
+  // made it that group's member (its context block, its log). The reader is the REAL one, the groups the REAL store (rooted
+  // folder rows; the drawing door and the deciding door). RED: a copy of the reader with the release's line.
+  const CE11_PATH = 'src/server/stdout/codex-events.js', CE11_SRC = read(CE11_PATH);
+  const THREAD_ONLY = "          if ((msg.type === 'session_meta' || msg.type === 'turn_context') && payload.cwd && session.cwd !== payload.cwd) {\n";
+  const CEany = MK.load(CE11_PATH, anchored(CE11_SRC, THREAD_ONLY, '          if (payload.cwd && session.cwd !== payload.cwd) {\n', 'the release\'s line: a folder from any record'), 'any-record-cwd');
+  const { TaskGroupManager } = require(path.join(REPO, 'src/task-groups.js'));
+  const base = fs.mkdtempSync(path.join(TMP, 'cwd-'));
+  const home = path.join(base, 'home-a'), other = path.join(base, 'other-b'), loose = path.join(base, 'loose'), moved = path.join(base, 'moved-c');
+  for (const d of [home, other, loose, moved, path.join(base, 'tg')]) fs.mkdirSync(d, { recursive: true });
+  const tasks = new TaskGroupManager({ dataDir: path.join(base, 'tg'), onChange() { } });
+  const GA = tasks.create({ title: 'Folder A', folders: [home] }).id, GB = tasks.create({ title: 'Folder B', folders: [other] }).id;
+  const askOf = (S) => ({ sessionKey: `codex:${S.backendSessionId || 'none'}`, cwd: S.cwd, hostId: null });
+  const doors = async (S) => ({ cwd: S.cwd, drawn: tasks.groupsForSession(askOf(S)).map((g) => g.id).sort().join(','), decided: (await tasks.groupsForSessionDecided(askOf(S))).map((g) => g.id).sort().join(',') });
+  const engine11 = new Proxy({}, { get: () => () => { } });
+  const sceneOf = async (CEm) => {
+    const metas = new Map();
+    const S = { backend: 'codex', mode: 'chat', name: 'cwd', host: null, cwd: home, sockName: 'cw-cwd11', buffer: '' };
+    let feed = null; const pty = { onData: (cb) => { feed = cb; }, onExit() { }, write() { } };
+    CEm.create({ engine: engine11, deliverRef: null, permissionRulesRef: null }).attach(S, 'w-cwd11', pty, { feedLive() { }, broadcastToSession() { }, broadcastActiveSessions() { }, readSessionMeta: (k) => metas.get(k) || null, writeSessionMeta: (k, m) => { metas.set(k, m); }, updateSessionTodos() { } });
+    const line = async (o) => { feed(JSON.stringify({ timestamp: new Date().toISOString(), ...o }) + '\n'); await sleep(5); };
+    await line({ type: 'session_meta', payload: { id: 'thr-cwd11', cwd: home } });
+    const start = await doors(S);
+    await line({ type: 'event_msg', payload: { type: 'exec_command_begin', call_id: 'c1', command: 'ls', cwd: loose } });
+    const inLoose = await doors(S);
+    await line({ type: 'event_msg', payload: { type: 'exec_command_begin', call_id: 'c2', command: 'ls', cwd: other } });
+    const inOther = await doors(S);
+    await line({ type: 'wrapper_meta', payload: { threadId: 'thr-cwd11', threadName: 'renamed after the commands' } });   // a meta write AFTER them
+    const m = metas.get('cw-cwd11') || {};
+    const R = { backend: 'codex', host: null, backendSessionId: 'thr-cwd11', cwd: '' };
+    if (m && m.cwd) R.cwd = m.cwd;   // the restore's own step (src/server/boot-restore.js adoptRestoredThread, pinned below)
+    const restored = { meta: m.cwd || null, ...(await doors(R)) };
+    await line({ type: 'turn_context', payload: { turn_id: 't2', cwd: moved } });
+    return { start, inLoose, inOther, restored, turnMoved: S.cwd };
+  };
+  const real = await sceneOf(require(path.join(REPO, CE11_PATH))), any = await sceneOf(CEany);
+  ok(real.start.cwd === home && real.start.drawn === GA && real.start.decided === GA && any.start.drawn === GA,
+    '⑪ (0) control: the thread\'s own folder at its start makes the conversation its folder group\'s member on both doors (both readers)', JSON.stringify({ real: real.start, any: any.start }));
+  ok(real.inLoose.cwd === home && real.inLoose.drawn === GA && real.inLoose.decided === GA && any.inLoose.cwd === loose && any.inLoose.drawn === '' && any.inLoose.decided === '',
+    '⑪ (a) THE REPORT: a command run in a folder no group holds moves nothing — the conversation stays its group\'s member on both doors; RED (the release\'s line): its folder becomes the command\'s and the door finds no group («not in any Task Group»)', JSON.stringify({ real: real.inLoose, any: any.inLoose }));
+  ok(real.inOther.cwd === home && real.inOther.drawn === GA && real.inOther.decided === GA && any.inOther.cwd === other && any.inOther.drawn === GB && any.inOther.decided === GB,
+    '⑪ (b) THE FENCE: a command run inside ANOTHER group\'s folder row hands the conversation nothing of that group — no member of it on either door (no context block, no log line); RED: the release\'s line makes it that group\'s member, and its own group\'s no more', JSON.stringify({ real: real.inOther, any: any.inOther }));
+  ok(real.restored.meta === home && real.restored.drawn === GA && real.restored.decided === GA && any.restored.meta === other && any.restored.drawn === GB,
+    '⑪ (c) THE FENCE AFTER A RESTORE: the session meta written after those commands carries the thread\'s folder, so the restored conversation is its own group\'s member and nothing of the other\'s; RED: the release wrote the command\'s folder and the restore made it the other group\'s member', JSON.stringify({ real: real.restored, any: any.restored }));
+  ok(real.turnMoved === moved && any.turnMoved === moved,
+    '⑪ (d) control: the thread\'s own records still move its folder (a turn_context in a new folder) — the cure gates the record\'s kind, never the move', JSON.stringify({ real: real.turnMoved, any: any.turnMoved }));
+  ok(gateOf(read('src/server/boot-restore.js').includes('    if (m && m.cwd) s.cwd = m.cwd;')) && gateOf(CE11_SRC.includes(THREAD_ONLY)),
+    '⑪ pins: the restore takes the conversation\'s folder from its session meta (boot-restore adoptRestoredThread — the step leg (c) stands in for), and the reader\'s one gate is the line the red copy undoes');
 }
 
 try { fs.rmSync(TMP, { recursive: true, force: true }); } catch { }

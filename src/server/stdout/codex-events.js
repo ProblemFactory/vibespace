@@ -159,7 +159,13 @@ function create({ engine, deliverRef, permissionRulesRef }) {
             session.name = nextThreadName;
             changed = true;
           }
-          if (payload.cwd && session.cwd !== payload.cwd) {
+          // THE THREAD'S OWN FOLDER, FROM THE THREAD'S OWN RECORDS ONLY (主开发 r14859, unit one): session_meta and turn_context
+          // carry the folder the thread runs in; every command's exec_command_begin carries THE COMMAND's folder (the wrapper's
+          // item cwd) — read here, it moved the conversation's folder to wherever one command ran, so a Codex conversation that
+          // is a member of its group by folder was found in no group at its own task call, and one command inside a folder row
+          // of ANOTHER group made it a member of that group (its context block, its log) until the next turn.
+          // The folder is the conversation's — a FENCE between groups; a card that shows where a command ran reads the event.
+          if ((msg.type === 'session_meta' || msg.type === 'turn_context') && payload.cwd && session.cwd !== payload.cwd) {
             session.cwd = payload.cwd;
             changed = true;
           }

@@ -1074,6 +1074,19 @@
 - (2026-12-19) A CODEX LOOK CARD SHOWED THE FILE AS IT IS NOW (B-38ce, 主开发 r13978; hotfix .449). 不变量 = a look answers by its OWN id: the wrapper's pair gets its place in the hub; a look inside a call binds IN ORDER to that call's pictures, else «missing» ⇒ «A CODEX LOOK CARD»
 - (2026-12-17) A FORK THAT ENDED BEFORE ITS OWN ID CAME WAS KEPT AS ITS SOURCE'S END (主开发 r13621; in .447). 不变量 = an end's kept record carries the session's fork facts, so a fork still holding its source's id is filed by its own socket — no act and no row of the source reads it
 - (2026-12-13) ON A HUB WITH NO /proc EVERY JOB RUN READ ENDED AT ITS FIRST TICK (B-8e39, 主开发 r11620 / r11752). 不变量 = a run's start is proved where it runs (the start text U1 recorded) or its start is refused by name, no run made — never a run no stop could name (kb-bugfix-invariants)
+- (2026-12-21) A CODEX COMMAND RUN ELSEWHERE MOVED ITS CONVERSATION OUT OF ITS TASK GROUP, AND INTO ANOTHER'S (主开发 r14859). 不变量 = a Codex conversation's folder is the thread's (session_meta / turn_context), never a command's (kb-bugfix-invariants)
+## A CODEX COMMAND RUN ELSEWHERE MOVED ITS CONVERSATION OUT OF ITS TASK GROUP, AND INTO ANOTHER'S (主开发 r14855 / r14857 / r14859, lane hub-loop-stalls — unit one on .453)
+
+THE REPORT (an agent, through the feedback door): a conversation whose start prompt named a Task Group set its status («working») and was then refused its progress line — «this session is not in any Task Group». The status door reads no group at all; the task door and the start prompt make ONE call (groupsForSession, the same key and the same `cwd: s.cwd`), so the field had moved between the two.
+
+THE CAUSE: src/server/stdout/codex-events.js took a Codex conversation's `cwd` from EVERY record whose payload carried one, with no look at the record's kind — and the chat wrapper's `exec_command_begin` carries THE COMMAND's folder (data/bin/codex-chat-wrapper.js handleItemStarted, the item's cwd). One command run elsewhere moved the folder every Task Group door reads until the next `turn_context`; the command that runs the task CLI is itself such a command. The move was written to the session meta (the same `changed` write) and a hub restart restored it (boot-restore adoptRestoredThread `m.cwd`).
+
+THE FENCE: the same line made a Codex conversation that ran ONE command inside a folder row of ANOTHER group that group's member for a while — handed its context block, writing its log, admitted by its grants (every `groupsForSession` / `grantMemberIds` reader passes `s.cwd`).
+
+THE CURE: the folder is adopted only from the thread's own records, `session_meta` and `turn_context` (the wrapper's `meta.cwd`, the app-server's answer for the thread); an event moves nothing. A card that shows where a command ran reads the event itself, never the session.
+
+不变量: a conversation's folder is the folder its thread runs in — a command's folder is a fact of that command. Gated by test-codex-resume-wait ⑪ (the REAL reader and the REAL store: the report, the fence, the fence after a restore, the thread's own records still move it; red — a copy with the release's line).
+
 ## A CODEX CONVERSATION WHOSE HISTORY LOADS PAST TWO MINUTES COULD NEVER BE RESUMED (r12881 / r12883, lane lg-providers — a hotfix-class unit on .444)
 
 THE INCIDENT (a colleague's instance, read by 主开发 from the cluster's own record): a Codex conversation resumed after its instance was rebuilt; the window said «Error: thread/resume timed out after 120000ms», then that the conversation ended by itself; five tries, each ending ~124 s after its start, with the image's Codex and with an updated one (NOT the CLI's version); the history file the hub's log named: 825 MB.
