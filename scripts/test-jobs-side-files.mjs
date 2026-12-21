@@ -102,6 +102,10 @@ let n = 0;
 function world(tag) { const dir = path.join(BASE, `${tag}-${++n}`); fs.mkdirSync(dir, { recursive: true }); return dir; }
 function engine(JM, dir) { const logs = []; const jm = new JM({ dataDir: dir, broadcast() { }, notifyUser() { return { ok: true }; }, log: (...a) => logs.push(a.join(' ')), apiBase: 'http://127.0.0.1:9', memoryRungs: [] }); return { jm, logs }; }
 const quiet = (jm) => { for (const t of jm._timers || []) { clearInterval(t); clearTimeout(t); } jm._timers = []; };
+// row B-1ec1 slice C (its gate's reds, 主开发 r14702): after the boot's first turn a LIFT's judge (the late door, the late judge) AWAITS the
+// run's records on the records' line before it judges — a leg that judges after a lift awaits that run's own lift promise (a fact: each new
+// promise in turn while a shared older answer is asked again; a count of them, never a time)
+const lateSettled = async (run) => { for (let i = 0; i < 20 && run && run._lateLift; i++) await run._lateLift.catch(() => { }); };
 const end = (jm) => { try { quiet(jm); jm.shutdown(); } catch { } };
 
 // ① THE HISTORY ─────────────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -332,7 +336,7 @@ console.log('③ a gone wrapper\'s exit record that could not be read judges not
     // row B-1ec1 slice C (its gate's red, 主开发 r14702): at the lift with no exit record the boot's judge AWAITS the run's memory sample on
     // the records' line before it judges (and the boot's replay after it) — the leg awaits that lift's own promise (a fact; asked again
     // while a shared older answer is re-asked: each new promise awaited in turn, a count of them, never a time)
-    { const run = j.runs[j.runs.length - 1]; for (let i = 0; i < 20 && run && run._lateLift; i++) await run._lateLift.catch(() => { }); }
+    await lateSettled(j.runs[j.runs.length - 1]);
     const once = starts.length;
     await jm._sweepPass().catch(() => { }); await jm._sweepPass().catch(() => { });
     const out = { atBoot, pressed, lifted: !!(h && h.lifted), once, starts: starts.slice(), state: j.state, desiredUp: j.desiredUp, hit: hitsOf(w.exitF) };
@@ -359,6 +363,7 @@ console.log('③ a gone wrapper\'s exit record that could not be read judges not
     const j = jm.jobs.get(w.id), run = j.runs[j.runs.length - 1];
     if (!run.endedAt) await until(() => !!(jm._exitHolds && jm._exitHolds.get(w.exitF) && jm._exitHolds.get(w.exitF).lifted), 'the torn record kept aside');
     await jm._sweepPass().catch(() => { });
+    await lateSettled(run);   // row B-1ec1 slice C: the lift's judge awaits the run's memory sample on the line
     const copies = fs.readdirSync(path.dirname(w.exitF)).filter((x) => x.startsWith('exit.json.corrupt-'));
     const out = { copies, kept: copies.length === 1 && realRead.call(fs, path.join(path.dirname(w.exitF), copies[0]), 'utf8') === TORN, endedAt: run.endedAt || null, read: asked.get(w.exitF) || 0 };
     end(jm);
@@ -525,6 +530,7 @@ const TipRm = cut("    if (unknown && !orphan && !stop) return { error:", "    i
     refused.delete(w.pidF);
     const h = jm._stampHolds && [...jm._stampHolds.values()][0];
     const lifted = h ? await h.hold.again() : null;
+    await lateSettled(run);   // row B-1ec1 slice C: the lift's door awaits the run's exit and memory records on the line before it judges
     const after = { state: j.state, ended: !!run.endedAt, starts: starts.length, adopted: logs.some((l) => l.includes(`adopted ${w.id}`)) };
     const out = { atBoot, lifted, after, hit: hitsOf(w.pidF) };
     end(jm); return out;
@@ -578,6 +584,7 @@ const TipRm = cut("    if (unknown && !orphan && !stop) return { error:", "    i
     const tick = { reads: (asked.get(w.pidF) || 0) - before, ended: !!run.endedAt, recAsked: !!((run._recAsk && run._recAsk.size) || (run._rec && run._rec['pid.json'])) };   // row B-1ec1 slice A: a record read off the loop is ASKED (the kept read)
     const h = jm._stampHolds && [...jm._stampHolds.values()][0];
     const lifted = h ? await h.hold.again() : null;
+    await lateSettled(run);   // row B-1ec1 slice C: the lift's door awaits the run's records on the line before it judges
     const out = { tick, lifted, ended: !!run.endedAt, hit: hitsOf(w.pidF) };
     end(jm); return out;
   };

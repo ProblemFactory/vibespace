@@ -994,14 +994,18 @@ console.log('§14 B-f276: an unreadable store is kept as it is, written by nothi
   const MJ = mutantCopies('jobs-unread-f276', ROOT);
   const jsrc = fs.readFileSync(path.join(ROOT, 'src/jobs.js'), 'utf-8');
   const readLine = 'this._loadAnswer(SR.storeAnswer(read, { valid: STORE_SHAPE }));';
-  const archLine = 'this._archiveAnswer(SR.storeAnswer(read, { valid: Array.isArray }));';
+  // row B-1ec1 slice C (its gate's red): the archive has TWO reads now — the boot's before its first turn (synchronous) and the first read
+  // off the loop after it — each anchored by its own text, each classified as the release did
+  const archLine = "try { read = { text: fs.readFileSync(this.archiveFile, 'utf-8') }; } catch (error) { read = { error }; }\n    this._archiveAnswer(SR.storeAnswer(read, { valid: Array.isArray }));";
+  const archLine2 = 'this._archiveAnswer(SR.storeAnswer(read, { valid: Array.isArray }));   // r14702 (1)';
   const saveLine = "if (!this._unread.store) {";   // lane lg-store-writes U4: the store's write hold now guards its hand-off to the store writer
-  ok(verdictOf([readLine, archLine, saveLine].every((x) => jsrc.split(x).length === 2)), 'B-f276 control setup: the two reads and the store\'s write hold are each one line');
+  ok(verdictOf([readLine, archLine, archLine2, saveLine].every((x) => jsrc.split(x).length === 2)), 'B-f276 control setup: the store\'s read, the archive\'s two reads and the store\'s write hold are each one line');
   const release = (r, f) => `((r) => (r.state === 'unreadable' && fs.existsSync(${f}) ? { ...r, state: 'corrupt' } : r))(${r})`;   // MUTANT: the release
   // (the moved line's must 1: the release had no producer guard either — the bytes refused while held at the write, cut too)
-  const JMod = MJ.load('src/jobs.js', anchored(editAnchor(editAnchor(editAnchor(jsrc,
+  const JMod = MJ.load('src/jobs.js', anchored(editAnchor(editAnchor(editAnchor(editAnchor(jsrc,
     readLine, `this._loadAnswer(${release('SR.storeAnswer(read, { valid: STORE_SHAPE })', 'this.file')});`, "src/jobs.js"),
-    archLine, `this._archiveAnswer(${release('SR.storeAnswer(read, { valid: Array.isArray })', 'this.archiveFile')});`, "src/jobs.js"),
+    archLine, `try { read = { text: fs.readFileSync(this.archiveFile, 'utf-8') }; } catch (error) { read = { error }; }\n    this._archiveAnswer(${release('SR.storeAnswer(read, { valid: Array.isArray })', 'this.archiveFile')});`, "src/jobs.js"),
+    archLine2, `this._archiveAnswer(${release('SR.storeAnswer(read, { valid: Array.isArray })', 'this.archiveFile')});   // r14702 (1)`, "src/jobs.js"),
     saveLine, "if (true) {", "src/jobs.js"), "  _recordsBytes() { if (this._unread && this._unread.store) throw", "  _recordsBytes() { if (false) throw", 'the release: no producer guard'));
   if (!asRoot) {
   const dX = mkDir('jobs-triage-unread-mut'), XF = path.join(dX, 'jobs.json');
@@ -1337,8 +1341,11 @@ console.log('§14 B-f276: an unreadable store is kept as it is, written by nothi
     return out;
   };
   const AR_A = "      if (which === 'store' && this.archive == null) {";
-  ok(jsrc.split(AR_A).length === 2, 'B-f276 cure 3 control setup: the archive prefetch is one line');
-  const JR = MJ.load('src/jobs.js', editAnchor(jsrc, AR_A, '      if (false /* MUTANT: cure 2 — the load reads the archive on the loop */) {', "src/jobs.js"), 'ro-archive');
+  // row B-1ec1 slice C (its gate's red): after the boot's first turn the archive is never read on the loop (asked off it) — cure 2's form
+  // reads it there only with that guard cut too: the copy cuts both
+  const AR_T = '    if (this._turned) { this._archiveAsk(); return []; }';
+  ok(jsrc.split(AR_A).length === 2 && jsrc.split(AR_T).length === 2, 'B-f276 cure 3 control setup: the archive prefetch and the first turn\'s guard are each one line');
+  const JR = MJ.load('src/jobs.js', editAnchor(editAnchor(jsrc, AR_A, '      if (false /* MUTANT: cure 2 — the load reads the archive on the loop */) {', "src/jobs.js"), AR_T, '    /* MUTANT: cure 2 had no off-loop road — the archive read on the loop after the first turn too */', "src/jobs.js"), 'ro-archive');
   const ro = await roScene({ JobManager }, 'jobs-triage-reread-ro'), rox = await roScene(JR, 'jobs-triage-reread-ro-mut');
   ok(gateOf(ro.ro) && ro.sync === 0 && gateOf(ro.skel) && !ro.archivedSkel, 'cure 3: a READ-ONLY engine\'s torn read again makes no synchronous read on the loop — the archive\'s ids come with the prefetch (its skeletons skip the archived job)', ro);
   ok(gateOf(rox.ro) && rox.sync > 0, 'cure 3 CONTROL (cure 2, in a copy): the load reads jobs-archive.json synchronously on the loop', rox);
