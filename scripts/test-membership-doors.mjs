@@ -24,9 +24,11 @@
 //     waited for or flagged; the hub's own is (the control).
 //   ⑪ THE LAW AT THE AGENT DOOR (主开发 r14859, unit two — «not read is never "not a member"»): through the REAL agent routes
 //     over a REAL store, a conversation whose group's RELATIVE folder row on a storage mount is still being read (its reader
-//     placed to never answer: neither waited for nor flagged) is answered 503 by name, never 403 «not in any» / «does not
-//     belong»; CONTROLS: the same row read is a member (200), and a conversation no row could hold beside nothing in flight
-//     keeps its 403. RED: a copy of the agent routes with the release's lines.
+//     placed to never answer: neither waited for nor flagged) is answered 503 by name — WHETHER it is in a group could not be
+//     read, the reading row's group named (r14862 (a)) — never 403 «not in any» / «does not belong»; THE BOUND (r14862 (b)): a
+//     conversation whose folder none of the reading rows' candidate folders holds keeps its 403 (red: the first form, every
+//     reading row anywhere); CONTROLS: the same row read is a member (200), and a conversation no row could hold beside
+//     nothing in flight keeps its 403. RED: a copy of the agent routes with the release's lines.
 // Run: node scripts/test-membership-doors.mjs
 import './scratch.mjs';   // FIRST (B-ba47): a suite that reads a home or loads a module that does takes the re-home before any of its code (§113 THE ROW: a NEW one takes the import)
 import fs from 'node:fs';
@@ -441,12 +443,19 @@ fs.realpathSync.native = real.native;
   const AR_PATH = 'src/agent-routes.js', AR_SRC = fs.readFileSync(path.join(REPO, AR_PATH), 'utf8');
   const AR = require(path.join(REPO, AR_PATH));
   const MK = mutantCopies('membership-doors', REPO);
-  const EMPTY_GATE = "    if (membershipReading(groups)) { res.status(503).json({ error: MEMBERSHIP_READING, code: 'TASK_GROUP_READING' }); return null; }   // r14859 unit two\n";
-  const WANT_GATE = "    if (membershipReading(groups, want)) { res.status(503).json({ error: MEMBERSHIP_READING, code: 'TASK_GROUP_READING' }); return null; }   // r14859 unit two\n";
+  const EMPTY_GATE = "    const reading = membershipReadingWords(groups, s);   // r14859 unit two, r14862 (a) (b)\n    if (reading) { res.status(503).json({ error: reading, code: 'TASK_GROUP_READING' }); return null; }\n";
+  const WANT_GATE = "    const readingNamed = membershipReadingWords(groups, s, want);   // r14859 unit two\n    if (readingNamed) { res.status(503).json({ error: readingNamed, code: 'TASK_GROUP_READING' }); return null; }\n";
   const ARrel = MK.load(AR_PATH, anchored(anchored(AR_SRC, EMPTY_GATE, '', 'the empty answer\'s 503 gate cut (the release)'), WANT_GATE, '', 'the named group\'s 503 gate cut (the release)'), 'release-403');
-  const STORE = P('store'), CWD = P('store', 'proj', 'w');
-  fs.mkdirSync(CWD, { recursive: true });
-  const T11 = tasksOf({ 'T-store': { ctx: [row('proj', 'discover')] } });   // relative ⇒ home's candidate; home IS the storage mount below
+  // r14862 (b)'s red: the first form — every reading row anywhere counted, whatever the conversation's folder
+  const ARwide = MK.load(AR_PATH, anchored(AR_SRC, 'tasks.membershipRowsReading({ cwd: s.cwd, hostId: s.host || null })', 'tasks.membershipRowsReading()', 'the rows not bounded by the conversation\'s folder (the first form)'), 'unbounded-rows');
+  const STORE = P('store'), CWD = P('store', 'proj', 'w'), OUT = P('store', 'other', 'w');
+  for (const d of [CWD, OUT]) fs.mkdirSync(d, { recursive: true });
+  // two groups whose relative 'proj' row could each hold CWD (home's candidate, and the second's rooted row's parent); OUT no candidate holds
+  const T11 = tasksOf({ 'T-store': { ctx: [row('proj', 'discover')] }, 'T-store2': { ctx: [row(P('store', 'x'), 'notes'), row('proj', 'discover')] } });   // home IS the storage mount below
+  const TCm = require(path.join(REPO, 'src/task-context.js'));
+  const rc = (TCm.relativeCandidates([row(P('A'), 'notes'), row('sub', 'discover')], { home: HOME })[1] || []);
+  ok(rc.includes(P('A', 'sub')) && rc.includes(P('home', 'sub')) && rc.includes(P('sub')),
+    '⑪ (b) the candidates of a relative row, read from the rows and home alone (TC.relativeCandidates): the earlier row\'s folder, the group\'s first folder (and its parent, were it a file) and home, each with the row\'s relative part', rc);
   const stalled = { call: () => new Promise(() => { }) };   // a storage reader that never answers (a placed stall, never load)
   const answering = { call: async (op, p) => { if (op === 'realpath') return { path: await fs.promises.realpath(p.path) }; const st = await fs.promises.stat(p.path); return { isDirectory: st.isDirectory(), isFile: st.isFile() }; } };
   const doorOf = (ARm, tg, cwd) => {
@@ -463,32 +472,37 @@ fs.realpathSync.native = real.native;
       routes['POST /api/agent/task-progress']({ headers: { authorization: 'Bearer vsst_m11' }, query: {}, body }, res);
     });
   };
-  const WORDS = 'this session\'s Task Group could not be read now (a folder row is still being read) — try again';
+  const WORDS_NONE = 'whether this session is in a Task Group could not be read now (a folder row of group T-store is still being read, and of 1 more group) — try again';
+  const WORDS_NAMED = 'whether this session is in Task Group T-store could not be read now (a folder row of it is still being read) — try again';
   SP.setRoots([{ root: STORE, kind: 'storage', name: 'placed' }]);
-  let inFlight, cut, pre;
+  let inFlight, cut, pre, outside, wide;
   try {
     const { tg } = store(T11, { homeDir: STORE, mirrorFs: () => stalled });
-    const a0 = tg.groupsForSession({ cwd: CWD });
-    pre = { drawn: ids(a0), unread: !!a0.unread, reading: tg.membershipRowsReading().join(','), needs: tg._memberNeeds({ cwd: CWD }).length };
+    const a0 = tg.groupsForSession({ cwd: CWD }), o0 = tg.groupsForSession({ cwd: OUT });
+    pre = { drawn: ids(a0), unread: !!a0.unread, outDrawn: ids(o0), outUnread: !!o0.unread, reading: tg.membershipRowsReading().join(','), forCwd: tg.membershipRowsReading({ cwd: CWD }).join(','), forOut: tg.membershipRowsReading({ cwd: OUT }).join(','), forRemote: tg.membershipRowsReading({ cwd: CWD, hostId: 'h-remote' }).join(','), needs: tg._memberNeeds({ cwd: CWD }).length };
     const cure = doorOf(AR, tg, CWD), rel = doorOf(ARrel, tg, CWD);
     inFlight = { none: await cure({ note: 'n' }), named: await cure({ note: 'n', group: 'T-store' }) };
     cut = { none: await rel({ note: 'n' }), named: await rel({ note: 'n', group: 'T-store' }) };
+    outside = await doorOf(AR, tg, OUT)({ note: 'n' });
+    wide = await doorOf(ARwide, tg, OUT)({ note: 'n' });
   } finally { SP.setRoots([]); }
-  ok(pre.drawn === '' && pre.unread === false && pre.reading === 'T-store' && pre.needs === 0,
-    '⑪ the scene: a relative folder row on a storage mount, its read in flight — no member, NOT flagged, nothing to wait for; the store names it reading (membershipRowsReading)', pre);
-  ok(inFlight.none.code === 503 && inFlight.none.out.code === 'TASK_GROUP_READING' && inFlight.none.out.error === WORDS && inFlight.named.code === 503 && inFlight.named.out.error === WORDS
+  ok(pre.drawn === '' && pre.unread === false && pre.outDrawn === '' && pre.outUnread === false && pre.reading === 'T-store,T-store2' && pre.forCwd === 'T-store,T-store2' && pre.forOut === '' && pre.forRemote === '' && pre.needs === 0,
+    '⑪ the scene: two relative folder rows on a storage mount, their reads in flight — no member, NOT flagged, nothing to wait for; the store names both reading, both for a conversation under their candidates, none for one under no candidate or on another machine', pre);
+  ok(inFlight.none.code === 503 && inFlight.none.out.code === 'TASK_GROUP_READING' && inFlight.none.out.error === WORDS_NONE && inFlight.named.code === 503 && inFlight.named.out.error === WORDS_NAMED
     && cut.none.code === 403 && cut.none.out.error === 'this session is not in any Task Group' && cut.named.code === 403 && /does not belong to Task Group T-store/.test(cut.named.out.error),
-    '⑪ THE LAW: the task door answers 503 by name («could not be read now … try again»), with or without --group, never «not in any» / «does not belong»; RED: the release\'s lines say 403 «not in any Task Group» of a row not read', { inFlight, cut });
+    '⑪ THE LAW (r14862 (a)): the task door answers 503 by name — WHETHER this session is in a group could not be read now, the reading row\'s group named, the others counted; with --group, that group — never «not in any» / «does not belong»; RED: the release\'s lines say 403 «not in any Task Group» of a row not read', { inFlight, cut });
+  ok(outside.code === 403 && outside.out.error === 'this session is not in any Task Group' && wide.code === 503,
+    '⑪ (b) THE BOUND (r14862 (b)): a conversation whose folder no reading row\'s candidate holds keeps its decided 403 while those rows read; RED: the first form (every reading row anywhere) answered it 503', { outside, wide: wide.code });
   // CONTROLS (no storage root: the same row on this machine's own disk, READ): a member (200); a conversation no row could
   // hold, beside nothing in flight, keeps its 403 (a decided «not a member» is still said)
-  const { tg: read11 } = store(T11, { homeDir: STORE, mirrorFs: () => answering });
+  const { tg: read11 } = store(tasksOf({ 'T-store': { ctx: [row('proj', 'discover')] } }), { homeDir: STORE, mirrorFs: () => answering });
   read11.groupsForSession({ cwd: CWD }); await alive(read11.groupsForSessionDecided({ cwd: CWD })); await refresh(read11);
   const member = await doorOf(AR, read11, CWD)({ note: 'n' });
   const { tg: none11 } = store(tasksOf({ 'T-rooted': GROUPS['T-rooted'] }), { mirrorFs: () => answering });
   await refresh(none11);
-  const outside = await doorOf(AR, none11, P('C'))({ note: 'n' });
-  ok(member.code === 200 && outside.code === 403 && outside.out.error === 'this session is not in any Task Group' && read11.membershipRowsReading().length === 0 && none11.membershipRowsReading().length === 0,
-    '⑪ CONTROLS: the same row READ makes the conversation a member (200), and one no row could hold, beside nothing in flight, keeps its 403', { member: member.code, outside });
+  const noRow = await doorOf(AR, none11, P('C'))({ note: 'n' });
+  ok(member.code === 200 && noRow.code === 403 && noRow.out.error === 'this session is not in any Task Group' && read11.membershipRowsReading().length === 0 && none11.membershipRowsReading().length === 0,
+    '⑪ CONTROLS: the same row READ makes the conversation a member (200), and one no row could hold, beside nothing in flight, keeps its 403', { member: member.code, noRow });
 }
 
 report();

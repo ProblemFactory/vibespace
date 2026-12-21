@@ -136,6 +136,32 @@ function resolveRows(rows, { home = '/', kindOf = () => 'missing' } = {}) {
   return out;
 }
 
+/** 主开发 r14862, unit two's follow: EVERY folder a RELATIVE row could resolve to, whatever the facts not read yet answer — a
+ *  superset of resolveRows' candidates read from the rows and home alone (no kind asked): each base is home, every rooted row
+ *  (the group's first folder is one of them) and every folder an earlier path row could leave behind (its folder, or its parent
+ *  when it is a file; an earlier relative row by its own candidates), joined with the row's relative part. For a row still
+ *  «reading» resolveRows keeps only the candidate in flight (and membership's under-include drops even that), so a door that
+ *  must say whether such a row COULD hold a conversation asks this. → { [row index]: string[] } for every relative path row
+ *  (or only those `wanted` names). */
+function relativeCandidates(rows, { home = '/' } = {}, wanted = null) {
+  const H = trimSlash(home || '/');
+  const rooted = (p) => (p === '~' ? H : p.startsWith('~/') ? normAbs(joinPath(H, p.slice(2))) : normAbs(p));
+  const list = Array.isArray(rows) ? rows : [];
+  const firsts = list.filter((r) => r && !r.ref && typeof r.path === 'string' && isRooted(r.path) && !isRemote(r.path)).map((r) => rooted(r.path));
+  const could = [], out = {};
+  list.forEach((r, i) => {
+    could[i] = [];
+    if (!r || r.ref || typeof r.path !== 'string' || !r.path || isRemote(r.path)) return;
+    if (isRooted(r.path)) { const a = rooted(r.path); could[i] = [a, parentOf(a)]; return; }
+    const bases = new Set([H, ...firsts]);
+    for (let k = 0; k < i; k++) for (const f of could[k]) bases.add(f);
+    const cands = [...new Set([...bases].map((b) => normAbs(joinPath(b, r.path))))];
+    could[i] = [...new Set(cands.flatMap((c) => [c, parentOf(c)]))];
+    if (!Array.isArray(wanted) || wanted.includes(i)) out[i] = cands;
+  });
+  return out;
+}
+
 /** The old folders[]: every 'discover' row with a path (a rooted folder matches by its string even while it is not
  *  there — the old behaviour; a relative one only once it resolves; a file never). [{ path, recursive: true }] */
 function discoverFolders(rows, res) {
@@ -268,5 +294,5 @@ function applyLegacyPatch(rows, res, { folders, contextDir } = {}) {
 module.exports = {
   TELL, TAGS, SHARES, KEY_FILES, DEFAULT_BUDGET, MAX_ROWS, LIMITS, GROUP_ID_RE,
   sanitizeRow, sanitizeRows, resolveRows, discoverFolders, notesDir, chosenTell, stepDown, planRows, sharedRows, childRows,
-  rowsFromLegacy, applyLegacyPatch, isRemote, parentOf,
+  rowsFromLegacy, applyLegacyPatch, isRemote, parentOf, relativeCandidates,
 };

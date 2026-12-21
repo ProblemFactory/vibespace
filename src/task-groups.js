@@ -2398,17 +2398,31 @@ class TaskGroupManager {
    *  row is «reading» for membership NOW (its candidate or a base above it not read: a storage row in flight or refused, which
    *  the deciding door never waits for and membershipUnread never names — _memberNeeds keeps local paths only). Such a row
    *  admits nothing (_memberUnderInclude), so an empty answer beside it is not «not a member»: an agent door asks this before
-   *  it says so. A ROOTED row matches by its string whatever its kind — never here. No file call (the membership resolution). */
-  membershipRowsReading() {
+   *  it says so. A ROOTED row matches by its string whatever its kind — never here. No file call (the membership resolution).
+   *  r14862 (b): given a conversation (`cwd`, `realCwd`, `hostId`), only the rows that COULD hold it count — one of the row's
+   *  candidate folders (TC.relativeCandidates: home, the rooted rows, every earlier row's folder, each joined with the row's
+   *  relative part) holds its folder or that folder's real path as last read; a relative row is the hub's, so a conversation of
+   *  another machine is held by none. With no conversation: every reading row (the store's own view). */
+  membershipRowsReading({ cwd = null, realCwd = null, hostId = null } = {}) {
     const out = [];
     const discover = (r) => r && !r.ref && Array.isArray(r.tags) && r.tags.includes('discover') && typeof r.path === 'string';
+    const asked = typeof cwd === 'string' && !!cwd;
+    if (asked && onOtherMachine(hostId)) return out;
+    let cwds = [];
+    if (asked) { let real = null; try { real = this._realHere(cwd, realCwd, hostId); } catch { real = null; } cwds = [cwd, real && real !== cwd ? real : null].filter(Boolean); }
     for (const t of Object.values((this._state && this._state.tasks) || {})) {
       if (!t || typeof t !== 'object' || t.archived) continue;
       const rows = this._ctxRows(t);
       if (!rows.some((r) => discover(r) && !ROOTED_ROW(r.path) && !TC.isRemote(r.path))) continue;
       let res = [];
       try { res = this._memberRes(t); } catch { res = []; }
-      if (rows.some((r, i) => discover(r) && !ROOTED_ROW(r.path) && !TC.isRemote(r.path) && res[i] && res[i].kind === 'reading')) out.push(t.id);
+      const reading = [];
+      rows.forEach((r, i) => { if (discover(r) && !ROOTED_ROW(r.path) && !TC.isRemote(r.path) && res[i] && res[i].kind === 'reading') reading.push(i); });
+      if (!reading.length) continue;
+      if (!asked) { out.push(t.id); continue; }
+      let cands = {};
+      try { cands = TC.relativeCandidates(rows, { home: this._home }, reading); } catch { cands = null; }
+      if (!cands || reading.some((i) => (cands[i] || []).some((f) => cwds.some((c) => insideFolder(c, f))))) out.push(t.id);   // a doubt in the bound itself: counted
     }
     return out;
   }
