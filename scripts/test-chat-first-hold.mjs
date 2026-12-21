@@ -207,6 +207,10 @@ const VIEW_QUIET = `async (v, list, bound) => { const t0 = performance.now(); le
     if (sig !== last) { last = sig; since = now; } else if (!pend && now - since >= ${VIEW_QUIET_MS}) return Math.round(now - t0);
     if (now - t0 >= bound) return -1; } }`;
 const quietSaid = (where, ms) => { if (ms === -1) console.log(`  ⓘ ${where}: the view was not quiet within ${VIEW_QUIET_BOUND_MS} ms — it waited the bound, as the fixed sleep did`); return ms; };
+// the view's own paging gates (src/lib/chat-view.js _autoPagingBlocked: 1.5 s after a structural change; the resume settle, 1.2 s + 40 ms)
+// — the open answers once they have passed, bounded by GATES_BOUND_MS and SAID when it is reached
+const PAGING_HORIZON_MS = 1500, GATES_BOUND_MS = 3000;
+const gatesSaid = (where, o) => { if (o && o.ok && o.gatesMs === -1) console.log(`  ⓘ ${where}: the view's own paging gates were still shut after ${GATES_BOUND_MS} ms («${o.gatesWhy}») — the open went on at the bound`); return o; };
 const OPEN_HUGE = (sid, cwd, title) => `(async () => {
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const painted = () => new Promise((r) => requestAnimationFrame(() => setTimeout(r, 0)));
@@ -242,9 +246,17 @@ const OPEN_HUGE = (sid, cwd, title) => `(async () => {
   v._readOnly = false; v._container.classList.remove('chat-no-content-visibility');
   try { await document.fonts.ready; } catch {} // the self-hosted mono faces (fonts.css, font-display: swap) are in before anything is measured
   const quietMs = await (${VIEW_QUIET})(v, list, ${VIEW_QUIET_BOUND_MS}); // initial render + fold + attach fill settle: the view's own quiet (r9740 (1))
+  // THE VIEW's OWN PAGING GATES OPEN (gate 1's red at 7202291a9, run 7202291a9-20261221181010-both — every hold's first notches read
+  // «gapSkip», none at the release): an automatic page is refused for 1.5 s after the view's last structural change (a resume from the
+  // open's own hiding stamps one) and through its resume settle (src/lib/chat-view.js _autoPagingBlocked, _applySuspend). The polls'
+  // overshoot and the 0.6 s this unit cut had covered both by their length; cut, a held first notch fell inside them and asked no slab.
+  // Read off the view's own stamps (the verdict itself answers «pinned» first at an open view), bounded, and SAID when the bound is reached
+  const g0 = performance.now(), gateWhy = () => (v._suspended ? 'suspended' : Date.now() < (v._resumeSettleUntil || 0) ? 'resume-settle' : Date.now() - (v._lastStructuralAt || 0) < ${PAGING_HORIZON_MS} ? 'settling' : null);
+  while (gateWhy() && performance.now() - g0 < ${GATES_BOUND_MS}) await painted();
+  const gatesMs = gateWhy() ? -1 : Math.round(performance.now() - g0), gatesWhy = gateWhy();
   window.__v = v; window.__list = list;
   const r = list.getBoundingClientRect();
-  return { ok: true, armed, quietMs, n: list.querySelectorAll('.chat-msg').length, ch: list.clientHeight, sh: list.scrollHeight, st: list.scrollTop, ws: v._windowStart, we: v._windowEnd, total: v._total, gap: v._gapBounds, cv: !v._container.classList.contains('chat-no-content-visibility'), compact: v._container.classList.contains('chat-compact'), rect: { x: r.x, y: r.y, w: r.width, h: r.height } };
+  return { ok: true, armed, quietMs, gatesMs, gatesWhy, n: list.querySelectorAll('.chat-msg').length, ch: list.clientHeight, sh: list.scrollHeight, st: list.scrollTop, ws: v._windowStart, we: v._windowEnd, total: v._total, gap: v._gapBounds, cv: !v._container.classList.contains('chat-no-content-visibility'), compact: v._container.classList.contains('chat-compact'), rect: { x: r.x, y: r.y, w: r.width, h: r.height } };
 })()`;
 const TRIM_WITNESS_SOURCE = `(() => {
   const v = window.__v; if (!v || v.__trimWitnessed) return 0;
@@ -271,7 +283,7 @@ const TRIM_WITNESS_SOURCE = `(() => {
 })()`;
 const runGestures = async (plan, label) => {
   const opened = await evaljs(OPEN_HUGE(SID3, CWD, 'huge test ' + label));
-  if (opened?.ok) quietSaid(`[${label}] the open`, opened.quietMs);
+  if (opened?.ok) { quietSaid(`[${label}] the open`, opened.quietMs); gatesSaid(`[${label}] the open`, opened); }
   console.log(`  [${label}] opened:`, JSON.stringify(opened));
   if (!opened?.ok) return { opened, rows: [] };
   const rect = opened.rect;
@@ -335,6 +347,9 @@ const runGestures = async (plan, label) => {
     const row = { name, dir, speed, wheelPx: sent * c.deltaY * (dir === 'up' ? -1 : 1), before, after, ring, pointerMoved: pt.moved ? 1 : 0, wheelFallback: pt.fallback ? 1 : 0, pt };
     row.verdict = judgeGesture(row); rows.push(row);
     const tags = {}; for (const e of ring) tags[e.tag] = (tags[e.tag] || 0) + 1;
+    // a page the view's own gate refused is printed by its reason (printed only — gate 1's red at 7202291a9 read «gapSkip» by its tag alone)
+    const skips = {}; for (const e of ring) if (e.tag === 'gapSkip') skips[e.why || '?'] = (skips[e.why || '?'] || 0) + 1;
+    if (Object.keys(skips).length) tags['gapSkip by its reason: ' + Object.entries(skips).map(([k, v]) => k + (v > 1 ? '×' + v : '')).join(', ')] = 1;
     if (row.verdict.reasons.some((x) => /gone from the DOM/.test(x))) {
       const w = await evaljs('window.__trimWitness || []');
       console.log(`      [evidence] reader ${before.topId} at ${before.topOff}px before the gesture; trims (reader as the trim read it): ${JSON.stringify(w)}`);
@@ -1436,7 +1451,7 @@ const landingOrder = async (order, { aimMs = null } = {}) => {
   try {
     const opened = await evaljs(OPEN_HUGE(SID3, CWD, 'huge test landing ' + order));
     if (!opened?.ok) return { order, ok: false, why: 'the page did not open' };
-    quietSaid(`[landing ${order}] the open`, opened.quietMs);
+    quietSaid(`[landing ${order}] the open`, opened.quietMs); gatesSaid(`[landing ${order}] the open`, opened);
     await evaljs(JUMP_TOP_SRC); quietSaid(`[landing ${order}] the jump`, await evaljs(`(${VIEW_QUIET})(window.__v, window.__list, ${VIEW_QUIET_BOUND_MS})`));   // the registered tail's start: the gap above it (r9740 (1): the view's own quiet)
     const rect = opened.rect, NOTCH = CADENCE.hold.deltaY;
     const pt = (await evaljs(WHEEL_POINT_SOURCE('up', 2 * NOTCH))) || { x: Math.round(rect.x + rect.w / 2), y: Math.round(rect.y + rect.h / 2) };
