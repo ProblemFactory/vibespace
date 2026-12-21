@@ -601,6 +601,16 @@ function agentSession(req, res) {
 // explicit --group must be one this session belongs to. 0 groups → 403; >1
 // without --group → 400 (agent must disambiguate). Returns a group id or null
 // (and has already replied).
+// 主开发 r14859, unit two — THE LAW «not read is never "not a member"»: an answer that leaned on a folder row (or a cwd's real
+// path) not read yet is refused BY NAME with 503, never 403 «not in any» / «does not belong». A folder row on a storage mount
+// matched as written stays decided (the sync guard reads no real path there) — the law is not stretched to it.
+const MEMBERSHIP_READING = 'this session\'s Task Group could not be read now (a folder row is still being read) — try again';
+const membershipReading = (groups, want = null) => {
+  if (groups && groups.unread) return true;   // B-55dc's flag: the deciding door's bound passed with a read in flight
+  let ids = [];
+  try { ids = typeof tasks.membershipRowsReading === 'function' ? tasks.membershipRowsReading() : []; } catch { ids = []; }
+  return want ? ids.includes(want) : ids.length > 0;
+};
 function resolveAgentGroup(hit, req, res) {
   // THE STORE HELD UNREAD (lane bl-windows): task-groups.json could not be read — the request is refused BY NAME, never
   // «no Task Group» (the store is held, not empty: an agent's progress line or a parked row must not vanish in silence)
@@ -622,10 +632,12 @@ function resolveAgentGroup(hit, req, res) {
       catch { res.status(404).json({ error: `no Task Group ${want} (run \`vibespace-task group-list\`)` }); return null; }
     }
     if (mgr === null) { res.status(503).json({ error: MANAGER_UNKNOWN, code: 'store_unread' }); return null; }   // B-225b R3: by name, never «does not belong»
+    if (membershipReading(groups, want)) { res.status(503).json({ error: MEMBERSHIP_READING, code: 'TASK_GROUP_READING' }); return null; }   // r14859 unit two
     res.status(403).json({ error: `this session does not belong to Task Group ${want}` });
     return null;
   }
   if (!groups.length) {
+    if (membershipReading(groups)) { res.status(503).json({ error: MEMBERSHIP_READING, code: 'TASK_GROUP_READING' }); return null; }   // r14859 unit two
     res.status(403).json({ error: 'this session is not in any Task Group' + (isManagerSession(key) ? ' — as a Group manager, target one explicitly: --group <id> (see `vibespace-task group-list`)' : '') });
     return null;
   }

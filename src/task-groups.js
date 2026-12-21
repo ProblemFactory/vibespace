@@ -2394,6 +2394,25 @@ class TaskGroupManager {
     return ids;
   }
 
+  /** 主开发 r14859, unit two — THE LAW «not read is never "not a member"»: the ids of the live groups whose RELATIVE discover
+   *  row is «reading» for membership NOW (its candidate or a base above it not read: a storage row in flight or refused, which
+   *  the deciding door never waits for and membershipUnread never names — _memberNeeds keeps local paths only). Such a row
+   *  admits nothing (_memberUnderInclude), so an empty answer beside it is not «not a member»: an agent door asks this before
+   *  it says so. A ROOTED row matches by its string whatever its kind — never here. No file call (the membership resolution). */
+  membershipRowsReading() {
+    const out = [];
+    const discover = (r) => r && !r.ref && Array.isArray(r.tags) && r.tags.includes('discover') && typeof r.path === 'string';
+    for (const t of Object.values((this._state && this._state.tasks) || {})) {
+      if (!t || typeof t !== 'object' || t.archived) continue;
+      const rows = this._ctxRows(t);
+      if (!rows.some((r) => discover(r) && !ROOTED_ROW(r.path) && !TC.isRemote(r.path))) continue;
+      let res = [];
+      try { res = this._memberRes(t); } catch { res = []; }
+      if (rows.some((r, i) => discover(r) && !ROOTED_ROW(r.path) && !TC.isRemote(r.path) && res[i] && res[i].kind === 'reading')) out.push(t.id);
+    }
+    return out;
+  }
+
   /** B-55dc: does THIS ask's answer depend on a path not read yet? (a cwd whose realpath, or a discover group whose row,
    *  has no fact yet — every such read is started by the asking). A key alone depends on no file fact ⇒ false. */
   membershipUnread(args = {}) {
