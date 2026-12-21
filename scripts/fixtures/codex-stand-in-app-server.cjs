@@ -6,8 +6,9 @@
 // turn ends — an interrupted one too by default (the wrapper's Stop comment: measured on 0.153.4); $STAND_IN_NO_DRAIN_ON_INTERRUPT=1: NOT
 // after an interrupt (the vendor's source at 0.177.3, r14081 Q2 — «now» holds under both, R1), and $STAND_IN_START_REFUSE_INTERRUPTED=1
 // refuses thread/queue/start on a thread an interrupt left idle (whether 0.177.3 admits it is not established: both roads are legged).
-// THE ADD (r14701 (3a), R1 — the vendor's public source at the tag rust-v0.177.3, its file codex-rs/ext/queue/src/service.rs:
-// enqueue_item → wake_if_loaded → on_thread_idle → dispatch_if_idle): an add on an IDLE thread that is NOT interrupted starts the queue's
+// THE ADD (r14701 (3a), R1 — the vendor's public source at the tag rust-v0.177.3, two files: codex-rs/ext/queue/src/service.rs
+// (enqueue_item → wake_if_loaded → on_thread_idle → dispatch_if_idle) and codex-rs/core/src/tasks/lifecycle.rs
+// (emit_thread_idle_lifecycle_if_idle)): an add on an IDLE thread that is NOT interrupted starts the queue's
 // HEAD at once, inside the add (its order on the wire against the add's own answer NOT ESTABLISHED); an add while a drain is in flight (the head taken, its turn not yet begun:
 // $STAND_IN_DRAIN_ON_LIST, $STAND_IN_DRAIN_LATE_MS) finds the thread busy and starts nothing (the source's per-thread guard). This rule
 // is the source's at 0.177.3 and NOT ESTABLISHED at 0.153.4. $STAND_IN_RESUME_NO_DRAIN=1 plays what the source allows for a resume that
@@ -209,7 +210,7 @@ function resumed() {
   if (ROLLOUT) try { const raw = fs.readFileSync(ROLLOUT, 'utf8'); for (const l of raw.split('\n')) { if (!l) continue; try { JSON.parse(l); } catch { torn++; } } if (raw && !raw.endsWith('\n')) fs.appendFileSync(ROLLOUT, '\n'); } catch { }
   if (process.env.STAND_IN_GOAL_CHANGE_AT_RESUME) { goal = { objective: process.env.STAND_IN_GOAL_CHANGE_AT_RESUME, status: 'paused' }; save(); }
   resumedHere = true;
-  if (process.env.STAND_IN_RESUME_NO_DRAIN === '1') interrupted = true;   // r14701 (3a): the thread RESTORED INTERRUPTED — the one resume that starts nothing the scenes play (the source names three cases)
+  if (process.env.STAND_IN_RESUME_NO_DRAIN === '1') interrupted = true;   // r14701 (3a): the thread RESTORED INTERRUPTED — the one resume that starts nothing the scenes play (the source names three cases where a queued row waits with nothing to start it)
   if (LOSE_AT_RESUME === 'row' || LOSE_AT_RESUME === 'both' || loseRowOnce()) { const n = queue.length; queue = queue.filter((q) => !String(q.clientUserMessageId || '').startsWith('jump-')); evLog({ ev: 'lost', what: 'row', rows: n - queue.length }); }
   if ((LOSE_AT_RESUME === 'pause' || LOSE_AT_RESUME === 'both') && goal && goal.status === 'paused') { goal = { ...goal, status: 'active' }; evLog({ ev: 'lost', what: 'pause' }); }
   if (LOSE_AT_RESUME) save();

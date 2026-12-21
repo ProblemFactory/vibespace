@@ -219,8 +219,9 @@ section('HUB — the Codex reader hands the ladder what the jump did (r13989: ro
 
 // ── M1: the interrupt refused after the answer went (r14080 M1) ──
 // r14701 (3a): the refused scene's facts, each under ONE ceiling (it ends a hung scene, never judges one) — not seen: NOT FORMED by name.
-// The red copy's order is formed by construction now that the stand-in plays the source's add rule: the person's message, added while the
-// wrapper still read the jump row's short turn running, starts at its add on the idle thread (the kit's UTC first-try red at ca4727042)
+// Both copies are formed by FACTS read after the scene (r14723: the answer «stopped», the turn's own end, the person's message begun; the
+// product's hand-back) — with the stand-in playing the source's add rule, the person's message added while the wrapper still read the
+// jump row's short turn running starts at its add on the idle thread (the kit's UTC first-try red at ca4727042)
 const FACT_CEIL_MS = 30000;
 async function refusedScene(tag, { script = undefined } = {}) {
   const w = start(tag, { script, env: { STAND_IN_REFUSE: 'turn/interrupt', CODEX_WEBUI_JUMP_STOP_MS: '4000' } });
@@ -253,16 +254,13 @@ section('M1 — the interrupt refused after «stopped» was said: the act ends b
   ok(!!pr && !!pr.jump, 'RED CONTROL (the refused turn left in the kept set, in a copy): the person\'s own Stop is drawn as the jump\'s', pr);
   await P0.w.end(); await PR.w.end();
   const [F0, FR] = await Promise.all([refusedScene('refused'), refusedScene('refused-red', { script: mut("    if (!(await interruptTurn(meant))) { jumpStops.delete(meant); if (jumpAct && jumpAct.entry === entry && !jumpAct.ended) await jumpEnd(entry, meant, 'the running turn refused the interrupt', 'bound'); }   // r14102: a refused interrupt stopped nothing — a later Stop of that turn is the person's own", '    await interruptTurn(meant);', 'refusal-unread') })]);
-  // r14711 (round 373): THE ORDER EACH SCENE NEEDS, read from the wrapper's OWN records in their order (the 900 ms turn ends by itself, and
-  // a slow machine can end it inside the wrapper's chain) — the product (F0): its hand-back stands BEFORE the turn's first end (the delete
-  // won the row); the copy (FR): the turn's first end stands BEFORE any hand-back (it gives none). Not so: NOT FORMED by name, never a verdict
-  const recAt = (w, fn) => w.recs.findIndex((r) => r && r.type === 'event_msg' && r.payload && fn(r.payload));
-  const isBack = (p) => p.type === 'peer_message_result' && p.ok === false && p.text === TEXT, isEnd = (p) => p.type === 'task_complete';
-  { const iB = recAt(F0.w, isBack), iE = recAt(F0.w, isEnd); F0.formed.backBeforeTurnEnd = iB >= 0 && iE >= 0 && iB < iE; }
-  { const iB = recAt(FR.w, isBack), iE = recAt(FR.w, isEnd); FR.formed.turnEndBeforeBack = iE >= 0 && (iB < 0 || iE < iB); }
+  // r14723 (round 375): THE FACT, NOT AN ORDER — the product's hand-back EXISTS (it is given only where the delete answered that it took the
+  // row). The wrapper writes the turn's end at once from its read loop and the hand-back after the delete's await chain, so the two records'
+  // order is no fact of the scene. The copy has no hand-back road: its formation is the answer «stopped» and the turn's end (above)
+  F0.formed.handBack = answers(F0.w).some((p) => p.ok === false && p.text === TEXT);
   const { w, ran } = F0;
   const backs = answers(w).filter((p) => p.ok === false && p.text === TEXT), lines = notices(w).filter((x) => x.jump && x.jump.lost);
-  if (unformedOf(F0).length) ok(false, `M1 (the refusal read) — NOT FORMED within ${FACT_CEIL_MS} ms: ${unformedOf(F0).join(', ')} (the scene's order, not a verdict)`, F0.formed);
+  if (unformedOf(F0).length) ok(false, unformedOf(F0).join(',') === 'handBack' ? 'M1 (the refusal read) — NO HAND-BACK: the order did not form, or the product gave none (its refusal road) — red either way, never a scene\'s accident' : `M1 (the refusal read) — NOT FORMED within ${FACT_CEIL_MS} ms: ${unformedOf(F0).join(', ')} (the scene's order, not a verdict)`, F0.formed);
   else {
     ok(ran && !!answer(w) && answer(w).jump.did === 'stopped' && methods(w, 'turn/interrupt').length === 1, 'the answer «stopped» went, then the interrupt was refused (the stand-in answered it with an error; the turn ran on)', answer(w));
     ok(backs.length === 1 && methods(w, 'thread/queue/delete').length === 1 && idxOf(w, 'working on: ' + TEXT) < 0 && idxOf(w, 'working on: ' + HEAD('now')) < 0 && idxOf(w, 'working on: P-after') >= 0, 'ONE hand-back with the queued row deleted first — and when the turn ended by itself the message did NOT run as well (the person\'s next message ran with nothing before it)', { backs: backs.length, deletes: methods(w, 'thread/queue/delete').length });
