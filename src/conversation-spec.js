@@ -91,7 +91,8 @@ function membersVerdict(members) {
 /** The OPEN SPEC (closed): backend ∈ the harness registry (default claude), mode chat | terminal (default chat — a chat
  *  needs a chat harness), cwd an absolute path, name per nameVerdict, model / effort / permissionMode from the backend's
  *  spawn rows (a combobox row takes any well-formed value, an enum row only its options; a backend without the row takes
- *  none — except a model, which the adapter passes as given), taskId per taskIdVerdict, accountId an account / pool id. */
+ *  none — except a model, which the adapter passes as given) — a harness whose CLI states its levels per model is judged against
+ *  the levels its tables READ (`effortsOf`, r14916), taskId per taskIdVerdict, accountId an account / pool id. */
 function openSpecVerdict(spec, tables) {
   const s = spec && typeof spec === 'object' && !Array.isArray(spec) ? spec : null;
   if (!s) return no('bad_spec', null, 'the open spec is an object');
@@ -114,14 +115,20 @@ function openSpecVerdict(spec, tables) {
     out.model = s.model;
   }
   if (has(s, 'effort') && s.effort !== undefined) {
-    const known = list(row.efforts);
-    if (!isStr(s.effort) || !(known.includes(s.effort) || (row.effortFree === true && EFFORT_RE.test(s.effort)))) return no('bad_effort', 'effort', known.length || row.effortFree ? `the effort is one of ${known.join(', ')}${row.effortFree ? ' or a level word (xhigh)' : ''}` : `${backend} takes no effort`);
+    // 主开发 r14916: A HARNESS WHOSE LEVELS ITS CLI STATES PER MODEL (its tables hand `effortsOf`: codex) — the levels are the ones READ
+    // from the one source the menus read (the conversation's own home's list, else the join), never the spawn row's static list: a level
+    // the CLI added opens. Not read is refused BY NAME — never «not a level», never «any level»; bad_effort names the levels read
+    const acct = isStr(s.accountId) && ACCOUNT_RE.test(s.accountId) ? s.accountId : null;
+    const cat = typeof row.effortsOf === 'function' ? row.effortsOf(out.model || '', acct) : null;
+    if (cat && cat.read !== true) return no('effort_unread', 'effort', `${backend}'s levels are not read yet (its CLI's own list of models and levels has not been read on this hub): open without an effort, or ask again once it is read`);
+    const known = cat ? list(cat.levels) : list(row.efforts), free = !cat && row.effortFree === true;
+    if (!isStr(s.effort) || !(known.includes(s.effort) || (free && EFFORT_RE.test(s.effort)))) return no('bad_effort', 'effort', known.length || free ? `the effort is one of ${known.join(', ')}${free ? ' or a level word (xhigh)' : ''}` : `${backend} takes no effort`);
     out.effort = s.effort;
     // THE MODEL / EFFORT VERDICT (lane lg-providers, 主开发 r5749): an effort the asked model does not take is REFUSED BY NAME —
     // never a conversation the harness's CLI ends at once (src/effort-verdict.js: a model whose own slug fixes its effort, a model
     // with none, a level not among the model's own); the words name the model's own effort or levels
     // (PURE: the verdict rides IN the tables — src/server/conversation-ops.js specTables hands `effortPair`, this file imports nothing)
-    const pair = typeof T.effortPair === 'function' ? T.effortPair(backend, out.model || '', out.effort) : null;
+    const pair = typeof T.effortPair === 'function' ? T.effortPair(backend, out.model || '', out.effort, cat ? cat.row || null : null) : null;   // r14916: the model's own catalog row, where one was read (its levels judge the pair)
     if (pair) return no('effort_not_for_model', 'effort', pair.message.replace(/^Effort not changed: /, ''));   // agent-facing: the fact, no «not changed» (nothing was yet)
   }
   if (has(s, 'permissionMode') && s.permissionMode !== undefined) {

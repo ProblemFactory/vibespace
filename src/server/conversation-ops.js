@@ -121,6 +121,20 @@ function renameSession(deps, data) {
 }
 
 
+/** 主开发 r14916: THE LEVELS A CATALOG HARNESS's CLI STATES, read from the ONE source the menus read — the hub's catalog of that harness
+ *  (`catalogOf`, provided by its owner src/server/account-usage-routes.js: the conversation's own home's list, else the join; the same
+ *  function the provider menu reads) — and ranked by the menu's own rule (src/harness-efforts.js effortLevelsOf: every model's levels).
+ *  → {read: true, levels, row} (`row` = the asked model's own row, null for the default or a model the list does not name) |
+ *  {read: false} — the hub holds no list it read (nothing read yet, or no row stating a level): never «no level», never «any level». */
+function catalogLevels(backend, ui, model = '', home = null) {
+  let cat = null;
+  try { cat = typeof shared.catalogOf === 'function' ? shared.catalogOf(backend, home || null) : null; } catch { cat = null; }
+  const rows = Array.isArray(cat) ? cat.filter((r) => r && r.id && Array.isArray(r.efforts) && r.efforts.length) : [];
+  if (!rows.length) return { read: false };
+  const levels = require('../harness-efforts.js').effortLevelsOf(ui, { catalogModels: rows, model: '' });
+  return { read: true, levels, row: (model && rows.find((r) => r.id === model)) || null };
+}
+
 /** The harness registry + its spawn rows, as the open spec's tables (src/conversation-spec.js openSpecVerdict). */
 function specTables() {
   let ids = [], chat = null, HS = null;
@@ -135,9 +149,13 @@ function specTables() {
     const m = via('model'), e = via('effort'), p = via('permissionMode');
     const ui = (() => { try { const u = require('../harnesses').get(id)?.ui; return u ? { effortLevels: u.effortLevels === undefined ? undefined : u.effortLevels, modelEffort: u.modelEffort || null } : null; } catch { return null; } })();   // the model / effort verdict's facts (lane lg-providers, r5749)
     byBackend[id] = { models: vals(m), modelFree: !m || !!m.combobox, efforts: vals(e), effortFree: !!(e && e.combobox), permissionModes: vals(p), ui };
+    // 主开发 r14916: A HARNESS WHOSE LEVELS ITS CLI STATES PER MODEL (ui.effortLevels 'model-catalog': codex) — the open spec READS them
+    // from the one source the menus read (catalogLevels, below), never the spawn row's static list: a level the CLI added opens
+    if (ui && ui.effortLevels === 'model-catalog') byBackend[id].effortsOf = (model, home) => catalogLevels(id, ui, model, home);
   }
   // the model / effort verdict (lane lg-providers, r5749) for the PURE open spec: a pair the harness's CLI refuses is refused by name
-  const effortPair = (backend, model, effort) => { try { const EV = require('../effort-verdict.js'), ui = byBackend[backend] && byBackend[backend].ui; return EV.effortRefusal(EV.effortVerdict({ ui, levels: EV.declaredLevelsOf(ui), model, effort }), { model: model || `${backend}'s default model` }); } catch { return null; } };
+  // r14916: `row` = the asked model's own catalog row where its levels were read (a model whose row lacks the level is refused by name)
+  const effortPair = (backend, model, effort, row = null) => { try { const EV = require('../effort-verdict.js'), ui = byBackend[backend] && byBackend[backend].ui; return EV.effortRefusal(EV.effortVerdict({ ui, levels: EV.declaredLevelsOf(ui), model, effort, row }), { model: model || `${backend}'s default model` }); } catch { return null; } };
   return { backends: ids, chatBackends: Array.isArray(chat) ? chat : null, byBackend, effortPair };
 }
 

@@ -117,6 +117,8 @@ vibespace-api conversations propose <target>[,<target>…] --why "…"   propose
   `sessionKey`). Still `pending: true`? Poll `conversations status <sess-…>` before you bind or invite it.
 - Only these choices cross: backend, mode, cwd, name (≤ 60 characters), model, effort, permission mode (the backend's own
   values — a refused one is named: `bad_model`, `bad_effort`, `bad_permission_mode`, …), Task Group, account or pool.
+  Codex's levels are the ones its own CLI lists for the model (the same list the person's menu shows): a level that model does
+  not take is `effort_not_for_model`; `effort_unread` = the hub has not read Codex's list yet — open without `--effort`, or ask again.
   A resume, a fork, a remote machine or extra CLI arguments are not an automation's to ask for.
 - **--task** makes the new conversation a MEMBER of that Task Group — it shows in the group's list with one activity line («session …
   bound by …») the moment it has its own id, so no `bind` is needed after it. The Task Group must be one the calling conversation
@@ -215,6 +217,7 @@ To send the person to a conversation or a desktop, put its link in your reply �
 | `not_ended` / `archived` / `needs_a_page` / `harness_unread` / `goal_active` / `timer_marked` / `queue_kept` / `queue_unknown` / `goal_unknown` (409), `line_full` (429), `resume_failed` (503) | a resume refused — see «Resuming an ended conversation» |
 | `subject_busy` / `asks_open` / `already_archived` (409) | an archive met a running turn (`--force` ends it anyway) / the target's open For-you asks (the answer lists their ids; `--resolve-asks` dismisses them) / a conversation already archived |
 | `bad_args` / `unknown_field` / `bad_cwd` / `bad_name` / `bad_model` / `bad_effort` / `bad_permission_mode` / … | the argument it names is malformed or not allowed |
+| `effort_not_for_model` / `effort_unread` | the level is not one the asked model takes (its levels are named) / the hub has not read that harness's own list of levels yet — open without `--effort`, or ask again |
 | `cwd_outside_roots` / `account_not_allowed` / `permission_not_allowed` / `model_not_allowed` / `mode_not_allowed` (403) | an open outside its key's limits (the table under «The typed verbs») — nothing was charged or opened; the answer prints the key's limits |
 
 ## The audit
