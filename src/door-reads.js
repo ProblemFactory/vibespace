@@ -83,7 +83,7 @@ function bumpDoorRead(cacheDir, key, caller, atMs, opts = {}) {
   try {
     w = typeof writer === 'function' ? writer() : writer;   // the store writer, or (suites) an object with its two verbs
     w.dirty(f, { name: 'door-reads.write', rank: 0, produce: () => JSON.stringify(mem.get(f)),
-      onWritten: (ok, e) => { /* r12716 (2): a DROP is the writer's own line, once an episode */ if (!ok && !(e && e.code === 'EDROPPED')) log(`[door-reads] ${f}: its write failed (${(e && (e.code || e.message)) || e})`); } });
+      onWritten: (ok, e) => { /* r12716 (2): a DROP is the writer's own line, once an episode */ if (!ok && !(e && e.code === 'EDROPPED')) log(`[door-reads] ${f}: its write failed (${(e && (e.code || e.name)) || 'an error'})`); } });
   } catch (e) { log(`[door-reads] ${f}: the writer threw (${e.message}) — not counted`); return Promise.resolve(undo()); }   // a throw is a failed write too
   return Promise.resolve(w.durable(f)).then((ok) => (ok === true ? true : undo()), undo);
 }
@@ -108,7 +108,7 @@ function noteDoorAnswer(cacheDir, key, { understood, atMs, code = null } = {}, o
   try {
     w = typeof writer === 'function' ? writer() : writer;
     w.dirty(f, { name: 'door-reads.write', rank: 0, produce: () => JSON.stringify(mem.get(f)),
-      onWritten: (ok, e) => { /* r12716 (2): a DROP is the writer's own line, once an episode */ if (!ok && !(e && e.code === 'EDROPPED')) log(`[door-reads] ${f}: its write failed (${(e && (e.code || e.message)) || e})`); } });
+      onWritten: (ok, e) => { /* r12716 (2): a DROP is the writer's own line, once an episode */ if (!ok && !(e && e.code === 'EDROPPED')) log(`[door-reads] ${f}: its write failed (${(e && (e.code || e.name)) || 'an error'})`); } });
   } catch (e) { log(`[door-reads] ${f}: the writer threw (${e.message}) — the answer's mark is not kept`); return Promise.resolve(unmark()); }
   return Promise.resolve(w.durable(f)).then((ok) => (ok === true ? true : unmark()), unmark);
 }

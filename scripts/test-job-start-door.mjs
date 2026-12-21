@@ -167,6 +167,26 @@ T('§F4 R1 the bound');
   // R1 PAST THE BOUND: told «waiting for the disk» at the bound (the same words as before the cure), ONE child at the later landing
   const pastG = await heldStart(JM, 'past', { deps: { startBoundMs: 0 }, between: async ({ answer }) => { await until4(() => answer.done, 2000); return { at: answer.v }; } });
   ok(!!pastG.mid && !!pastG.mid.at && pastG.mid.at.waiting === 'disk' && /^waiting for the disk: its run is not on disk yet \(its write was still held by the storage at the bound \(\d+\.\d s\)\) — it starts once, when the storage answers$/.test(pastG.mid.at.words || '') && pastG.spawned === 1, 'R1 THE BOUND KEPT: a start whose record is still held at its bound is told «waiting for the disk» (the words a slow disk gave before) — and ONE child at the later landing', pastG);
+  // 主开发 r14809 (the round's must): a start whose record's write FAILS by a coded error (the stand-in's EIO, its message «the storage
+  // failed»): at its bound the words reach the job's OWNER CONVERSATION (the events ring), the next start's answer (_waitWords) and the
+  // press — every one reads the writer's CODE, never its message. RED: the tip's own line (the writer's message, forPerson, handed in)
+  const failScene = async (JMod, tag, id) => {
+    const w = await f4world(JMod, tag, u2task(id), { startBoundMs: 400 }), J = w.J, job = [...J.jobs.values()][0];
+    SANDf.clearApplied('jobs.json'); SANDf.failOn('jobs.json', true);
+    try { J._spawn(job, 'manual'); } catch { }
+    const answer = settledOf(J.startAnswer(job, 0));
+    await until4(() => answer.done, 3000);
+    const run = job.runs[job.runs.length - 1] || {};
+    const out = { failed: SANDf.applied('jobs.json').includes('fail'), answered: answer.done, words: String((answer.v && answer.v.words) || ''), wait: String(run._waitWords || ''), ring: (J.events || []).filter((e) => e.jobId === job.id).map((e) => String(e.what || '')).join('\n') };
+    SANDf.failOn('jobs.json', false); J.shutdown();
+    return out;
+  };
+  const coded = (x) => /the write failed \(EIO\)/.test(x) && !/the storage failed/.test(x);
+  const fg = await failScene(JM, 'fail', 'jb-0574d4f0');
+  ok(fg.failed && fg.answered && coded(fg.words) && coded(fg.wait) && coded(fg.ring), 'r14809 THE DISK WAIT\'s WORDS READ THE CODE: a start whose record\'s write failed (EIO, its message «the storage failed») is told at its bound «the write failed (EIO)» — the press\'s answer, the next start\'s wait words and the owner conversation\'s ring hold the code, never the message', fg);
+  const TIPLINE = u2copy("    if (w && w.why === 'failed') return `the write failed (${w.code || 'an error'})`;", "    if (w && w.why === 'failed') return `the write failed (${w.forPerson || w.code || 'an error'})`;", 'the tip\'s person word handed in', 'f4-person');
+  const fr = await failScene(TIPLINE, 'failred', 'jb-0574d4f1');
+  ok(fr.failed && /the storage failed/.test(fr.words) && /the storage failed/.test(fr.ring), 'RED (96eacbdb4\'s line, in a copy: the writer\'s message handed in): the press\'s answer and the owner conversation\'s ring read the writer\'s whole message (the law above bites)', fr);
   // R1 THE BOUND IS THE WRITER's OWN — its synchronous bound (a third of its grace), measured on ITS clock: with no seam, a start held is not
   // told «waiting» at once but at that bound. RED: the bound read across two clocks (the writer's monotonic deadline less the engine's
   // Date.now — the tip before this cure): every start told «waiting for the disk» at once

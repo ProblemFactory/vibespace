@@ -311,7 +311,7 @@ function ledgerWrittenOf(f, ok, e) {
   if (!ok) {
     L.unsure = w; L.recheck = true;   // offered again at the next write unless the file holds it (reofferLedger)
     if (e && e.code === 'EDROPPED') return;   // r12667 R2 (a): a DROP is owed again (the writer says it) — never a failure line, never the failure's one saying spent
-    if (!L.failSaid) { L.failSaid = true; ledgerSay(L, `[browser] the lineage ledger could not be written (${(e && (e.code || e.message)) || 'an error'}) — its lines stay owed (the writer writes them again; past ${LEDGER_OWED_MAX} the oldest go); the file stays whole`); }
+    if (!L.failSaid) { L.failSaid = true; ledgerSay(L, `[browser] the lineage ledger could not be written (${(e && (e.code || e.name)) || 'an error'}) — its lines stay owed (the writer writes them again; past ${LEDGER_OWED_MAX} the oldest go); the file stays whole`); }
     return;
   }
   if (w.at === null) return;   // its size was not known: no line starts kept (read again before the next write)
@@ -1243,7 +1243,7 @@ function create({ refusedTellMs = 3000 /* row B-ae8c r12523 (a): a refusal's tel
       // must 1's class (主开发 2026-11-19 22:38Z): the bytes are made AT the write — a write queued before the hold came back (a
       // read again whose load threw) refuses while held (EHELD), never the EMPTY registry over the held file
       W.dirty(storeKey, { name: 'browser-profiles.write', rank: 0, mode: FILE_MODE, makeDir: true, produce: () => { if (heldReg) throw Object.assign(new Error(`${STORE_FILE} is held (its read failed) — nothing is written over it until it reads`), { code: 'EHELD' }); return JSON.stringify(diskObj(), null, 2); }, keyOf: () => regKey(diskObj()),   // r5919: equal to the disk (its host stamp aside) ⇒ nothing to write
-        onWritten: (ok, e) => { /* r12716 (2): a DROP is the writer's own line, once an episode */ if (!ok && !(e && e.code === 'EDROPPED')) log.warn?.(`[browser] could not write ${STORE_FILE}: ${(e && (e.code || e.message)) || 'an error'} — kept in memory, the store writer retries`); } });
+        onWritten: (ok, e) => { /* r12716 (2): a DROP is the writer's own line, once an episode */ if (!ok && !(e && e.code === 'EDROPPED')) log.warn?.(`[browser] could not write ${STORE_FILE}: ${(e && (e.code || e.name)) || 'an error'} — kept in memory, the store writer retries`); } });
       W.durable(storeKey).catch(() => { });
       dirty = false; return true;
     } catch (e) { log.warn?.(`[browser] could not write ${STORE_FILE}: ${e.message}`); return false; } // verify r9 (④): a caller that must know (a Forget's move) asks

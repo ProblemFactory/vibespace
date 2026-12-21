@@ -1438,7 +1438,7 @@ console.log('⑨ the Task Groups store: a store that could not be read is never 
         const heldAgain = !!m.unreadState();
         const lw = require('../src/store-writer.js').storeWriter().flushSync();   // what the writer owes is landed NOW (a refused one is left, by name)
         const absent = !fs.existsSync(w.file);
-        const refusedByName = (lw.left || []).some((x) => x.file === w.file && /\(EHELD\)/.test(x.why || '') && /held/.test(x.forPerson || ''));   // r14791: the reason by its code (EHELD), the hold's own sentence on forPerson
+        const refusedByName = (lw.left || []).some((x) => x.file === w.file && /\(EHELD\)/.test(x.why || '') && !x.forPerson);   // r14791 / r14810: the reason by its code (EHELD) — a coded error carries no forPerson (parity with the release)
         const back = await m.readAgain();
         const groups = m.list().map((g) => g.title).join(',');
         require('../src/store-writer.js').storeWriter().flushSync();
@@ -2731,13 +2731,26 @@ console.log('⑰ THE JOURNAL LAW AT THE ONE WRITER (主开发 r14788 / r14791): 
   const pinOf = (texts) => { const bad = []; for (const [f, t] of texts) t.split('\n').forEach((line, i) => { if (line.includes('forPerson') && LOGCALL.test(line)) bad.push(`${f}:${i + 1}`); }); return bad; };
   const saidOf = (t) => t.split('\n').map((line, i) => [line, i + 1]).filter(([line]) => /\bsay\(|log\.warn/.test(line) && /\.message\b/.test(line) && !/^\s*(\/\/|\*)/.test(line)).map(([, n]) => `src/store-writer.js:${n}`);
   const texts17 = new Map(censusFiles(REPO).filter((f) => f.startsWith('src/')).map((f) => [f, repoText(f)]));
-  const carriers = [...texts17].filter(([, t]) => t.includes('forPerson')).map(([f]) => f);
-  const bad17 = pinOf(texts17), said17 = saidOf(repoText('src/store-writer.js'));
-  ok(carriers.includes('src/store-writer.js') && carriers.length >= 2 && !bad17.length && !said17.length, `⑰ (A) forPerson is named in ${carriers.length} files of src and in NO log call; the writer's own said lines read no error's message`, { bad: bad17, said: said17 });
+  // r14809 (10) / r14810: A CLOSED LIST of the files that may name the field — the writer and the doors that read the code on the release
+  // and now read «the field, else the code» (src/jobs.js NOT among them: its words reach an agent's context); a new file is red by name
+  const MAY_NAME = ['src/accounts.js', 'src/hosts.js', 'src/routes/persistence.js', 'src/server/account-usage-routes.js', 'src/server/exit-routes.js', 'src/store-writer.js', 'src/task-groups.js'];
+  const outside = (texts) => [...texts].filter(([f, t]) => t.includes('forPerson') && !MAY_NAME.includes(f)).map(([f]) => f);
+  // each listed door reads «the field, else the code» — its read, by its own line (r14810: parity with the release)
+  const DOORS = [
+    ['src/server/exit-routes.js', 'w.forPerson || w.code || w.why'], ['src/routes/persistence.js', '(${w.forPerson || w.code})'],
+    ['src/hosts.js', "w.forPerson || w.code || w.why || 'the storage did not answer'"], ['src/server/account-usage-routes.js', 'error: e.forPerson || e.message'],
+    ['src/accounts.js', '...(miss.forPerson ? { forPerson: missWords(miss.forPerson) } : {})'], ['src/accounts.js', '...(e.forPerson ? { forPerson: finishWords(e.forPerson) } : {})'],
+    ['src/accounts.js', '${e.forPerson || e.message}, so the new sign-in was not set aside'], ['src/task-groups.js', 'if (!stopping && n && n.forPerson) why = String(n.forPerson);']];
+  const doorsOff = (texts) => DOORS.filter(([f, s]) => ((texts.get(f) || '').split(s).length - 1) !== 1).map(([f, s]) => `${f}: ${s.slice(0, 50)}`);
+  const carriers = [...texts17].filter(([, t]) => t.includes('forPerson')).map(([f]) => f).sort();
+  const bad17 = pinOf(texts17), said17 = saidOf(repoText('src/store-writer.js')), out17 = outside(texts17), off17 = doorsOff(texts17);
+  ok(JSON.stringify(carriers) === JSON.stringify(MAY_NAME) && !out17.length && !off17.length && !bad17.length && !said17.length, `⑰ (A) forPerson is named in exactly the ${MAY_NAME.length} listed files (src/jobs.js not among them), each door reads the field, else the code (${DOORS.length} reads), NO log call prints it; the writer's own said lines read no error's message`, { carriers, outside: out17, doorsOff: off17, bad: bad17, said: said17 });
   const planted17 = new Map([...texts17, ['src/zz-new.js', "W.flushSync([f]); console.warn(`[zz] not written (${left.forPerson})`);\n"]]);
+  const jobs17 = new Map([...texts17].map(([f, t]) => [f, f === 'src/jobs.js' ? t + '\n// const w = W.whyNotDurable(file); return w.forPerson;\n' : t]));
+  const cut17 = new Map([...texts17].map(([f, t]) => [f, f === 'src/routes/persistence.js' ? t.replace('(${w.forPerson || w.code})', '(${w.code})') : t]));
   const today17 = "    for (const l of LANES) { if (l.inflight) continue; try { step(l); } catch (e) { say(`[store-write] the writer's own step failed (${(e && e.message) || e}) — the stores stay owed`); } }\n";
-  ok(pinOf(planted17).some((x) => x.startsWith('src/zz-new.js:')) && saidOf(repoText('src/store-writer.js') + today17).length === 1,
-    'RED CONTROL ⑰ — a log call that prints forPerson, and today\'s said line that reads an error\'s message, are each red by name');
+  ok(pinOf(planted17).some((x) => x.startsWith('src/zz-new.js:')) && outside(planted17).includes('src/zz-new.js') && outside(jobs17).includes('src/jobs.js') && doorsOff(cut17).some((x) => x.startsWith('src/routes/persistence.js')) && saidOf(repoText('src/store-writer.js') + today17).length === 1,
+    'RED CONTROL ⑰ — a new file naming forPerson (a log call printing it), the field read in src/jobs.js, a listed door\'s read cut, and today\'s said line that reads an error\'s message, are each red by name');
 }
 
 console.log(fail ? `\n${fail} FAILED (${pass} passed)` : `\nALL PASS (${pass})`);

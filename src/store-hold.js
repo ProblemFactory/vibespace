@@ -363,7 +363,7 @@ function create({ file, valid = () => true, parse = JSON.parse, readWhole = null
     if (r.nothing) { endOwed('nothing to write any more'); return true; }   // nothing owed: no landing said, nothing kept
     if (named(r.error)) { endOwed((r.error && r.error.message) || String(r.error)); throw r.error; }   // the same clearing as the ladder's road
     const code = (r.error && r.error.code) || null, why = String((r.error && r.error.message) || r.error).slice(0, 200);
-    if (!owed) { owed = { produce, code, why, since: now(), rung: 'silent', tries: 0 }; log.warn?.(`[store-hold] ${file} could not be written (${code || why}) — the change is kept in memory and written again`); begun(); }
+    if (!owed) { owed = { produce, code, why, since: now(), rung: 'silent', tries: 0 }; log.warn?.(`[store-hold] ${file} could not be written (${code || (r.error && r.error.name) || 'an error'}) — the change is kept in memory and written again`); begun(); }   // r14809 (5): the twin of the writer's road — the code, else the name
     else { owed.produce = produce; owed.code = code || owed.code; owed.why = why; }
     if (press && owed.rung !== 'said') say();
     armOwed();

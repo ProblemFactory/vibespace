@@ -204,7 +204,7 @@ function create({ dataDir, PORT, getUsageHistory, identityGroups, listAccounts, 
     if (tTimer) { clearTimeout(tTimer); tTimer = null; }
     if (lifted.write) {   // this life's value becomes the file's — through the store writer, 0600 (sessions started meanwhile already carry it)
       try { W().dirty(tokenFile, { name: 'otel-token.write', rank: 0, mode: 0o600, makeDir: true, produce: () => token }); }
-      catch (e) { tokenLog(`otel-token: its value could not be handed to the store writer (${(e && e.message) || e}) — this run keeps it`); }
+      catch (e) { tokenLog(`otel-token: its value could not be handed to the store writer (${(e && (e.code || e.name)) || 'an error'}) — this run keeps it`); }   // r14809 (6): the code, else the name
     }
     tokenLog(`otel-token read again (held since ${new Date(was.since).toISOString()}, ${was.code}): ${lifted.write ? (was.copy ? `its torn bytes kept aside as ${was.copy} — this run's value is the file's now` : 'not there twice — this run\'s value is the file\'s now') : 'the file\'s value is back — sessions started meanwhile keep this run\'s'}`);
     for (const fn of [...tLifts]) { try { fn(); } catch { /* a listener's own */ } }
@@ -277,7 +277,7 @@ function create({ dataDir, PORT, getUsageHistory, identityGroups, listAccounts, 
     if (!ok && t && err && err.code === 'ERENAMEDNOSYNC') { console.warn(`[otel] the stash trimmed by its writer: ${t.size} → ${t.kept} bytes (+ this start's appends) — ${t.what}; but its directory's fsync failed (${err.code}): a power cut may bring the old file back`); ok = true; t = null; }   // r14791 (C): its code (ERENAMEDNOSYNC, tested above) — never its message
     if (t) {
       if (ok) console.log(`[otel] the stash trimmed by its writer: ${t.size} → ${t.kept} bytes (+ this start's appends) — ${t.what}`);
-      else { trimFailed = true; console.warn(`[otel] the stash's trim FAILED (${(err && (err.code || err.message)) || 'an error'}) — the stash stays whole as it was; the next start trims it`); }
+      else { trimFailed = true; console.warn(`[otel] the stash's trim FAILED (${(err && (err.code || err.name)) || 'an error'}) — the stash stays whole as it was; the next start trims it`); }
     }
     if (!w) return;
     if (!ok) { if (!t) stashTorn = true; stashOwed = w.concat(stashOwed); return; }   // a failed REWRITE left the file as it was: no torn tail

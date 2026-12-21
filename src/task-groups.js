@@ -742,7 +742,7 @@ class TaskGroupManager {
     if (!ok && e && e.code === 'EEXIST') { this._appeared(); return; }
     if (!ok && e && e.code === 'EFOLDER') { if (!this._storeOwedSaid) { this._storeOwedSaid = true; console.warn('[tasks] task-groups.json not written: its folder is not the folder this start read (another drive or share is mounted there?) — kept in memory, written once that folder is back'); } return; }   // B-574d: the writer holds the folder; every act is answered «not kept» by its landing
     if (!ok && e && e.code === 'EDROPPED') return;   // r12667 R2 (a): a DROP is owed again (the writer says it) — never a failure line, never the failure's one saying spent
-    if (!ok) { if (!this._storeOwedSaid) { this._storeOwedSaid = true; console.warn(`[tasks] task-groups.json not written: ${(e && (e.code || e.message)) || 'an error'} — kept in memory, the store writer retries`); } return; }
+    if (!ok) { if (!this._storeOwedSaid) { this._storeOwedSaid = true; console.warn(`[tasks] task-groups.json not written: ${(e && (e.code || e.name)) || 'an error'} — kept in memory, the store writer retries`); } return; }
     if (this._storeOwedSaid) { this._storeOwedSaid = false; console.warn('[tasks] task-groups.json is on disk again'); }
   }
 
@@ -3461,8 +3461,8 @@ class TaskGroupManager {
       // forgets this store (the append asked again is never made) and takes the folder; a clear clears the live entries and the append
       // asked again writes them CLEARED (each entry once in the file, its words nowhere)
       if (e && e.code === 'EDROPPED') { if (q.ids.size) this._archiveAsk(file); return; }
-      q.failWhy = String((e && (e.code || e.message)) || 'an error');   // r2292: an import's settle names a write that keeps failing
-      if (!this._archiveFailSaid) { this._archiveFailSaid = true; console.warn(`[tasks] an Activity-log archive append was not written (${(e && (e.code || e.message)) || 'an error'}) — its entries stay in the live list, the store writer retries`); }
+      q.failWhy = String((e && (e.code || e.name)) || 'an error');   // r2292: an import's settle names a write that keeps failing
+      if (!this._archiveFailSaid) { this._archiveFailSaid = true; console.warn(`[tasks] an Activity-log archive append was not written (${(e && (e.code || e.name)) || 'an error'}) — its entries stay in the live list, the store writer retries`); }
       if (q.ids.size) this._archiveAsk(file);
       return;
     }

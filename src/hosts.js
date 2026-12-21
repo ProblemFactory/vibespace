@@ -2941,7 +2941,7 @@ class HostManager {
       }
     }
     this._save();
-    throw Object.assign(new Error(`${h.name || h.id} is NOT ${what}: hosts.json is not on disk (${w.why === 'queued' ? `queued behind ${w.ahead || 'other'} write(s)` : w.code || w.why || 'the storage did not answer'}) — nothing changed; try again in a moment`), { code: 'host-key-not-durable', hostId: h.id });
+    throw Object.assign(new Error(`${h.name || h.id} is NOT ${what}: hosts.json is not on disk (${w.why === 'queued' ? `queued behind ${w.ahead || 'other'} write(s)` : w.forPerson || w.code || w.why || 'the storage did not answer'}) — nothing changed; try again in a moment`), { code: 'host-key-not-durable', hostId: h.id });
   }
 
   /** The pin removed: the record is dialled as before (the first key ssh meets is trusted). → the pin view. */

@@ -632,4 +632,32 @@ console.log('⑧ (B) — THE CENSUS: the membership decides a verdict only throu
     && (PX.match(/this\._ctxAgain\(session, sessionId, /g) || []).length === 3, 'the run\'s two verdicts after the judge — and use\'s one after its await (B-36d1, 主开发 r5918 (3)) — ask the membership again exactly when the lists they read name a group (to or except)');
 }
 
+// 主开发 r14809 (11) / r14810 — THE HOST-KEY PIN's REFUSAL (a door that read the code on the release) reads «the field, else the code»:
+// the store writer's OWN answer for a CODED failure (no forPerson) shows the code and never the message; for a failure with NO code its
+// message (bounded at 240), as the release did. RED: 96eacbdb4's writer form (the field set for a coded failure too, in a copy) — the
+// coded failure's message shown at the door, wider than the release
+console.log('⑧ r14810 the host-key pin\'s refusal: the field, else the code (parity with the release)');
+{
+  const MSG = ['', 'made', 'up', 'data', 'hosts', 'a message of the storage'].join('/');
+  const answerOf = async (SWm, err) => {
+    const d = path.join(SCR, 'k' + (++wn)); fs.mkdirSync(d, { recursive: true }); const f = path.join(d, 'k.json');
+    const W = SWm.create({ log: { warn() { } } });
+    try { W.dirty(f, { name: 'k.write', produce: () => { throw err(); }, debounceMs: 0, urgent: true }); await W.durable(f, { timeoutMs: 3000 }); return W.whyNotDurable(f); } finally { try { W.stop(); } catch { } }
+  };
+  const refusalOf = async (ans) => {
+    const w = await world(); await w.hm.persisted();
+    w.hm._storeWriter = { dirty: () => { }, durable: async () => false, whyNotDurable: () => ans, flushSync: () => ({ written: [], left: [] }) };
+    const h = w.hm._state.hosts[0];
+    try { await w.hm._landedOrUndo(h, { hostKeys: h.hostKeys }, 'pinned'); return null; } catch (e) { return String(e && e.message); }
+  };
+  const SWr = require(path.join(REPO, 'src/store-writer.js'));
+  const codedErr = () => Object.assign(new Error(MSG), { code: 'EIO' }), plainErr = () => new Error(MSG);
+  const coded = await refusalOf(await answerOf(SWr, codedErr)), plain = await refusalOf(await answerOf(SWr, plainErr));
+  ok(!!coded && /hosts\.json is not on disk \(EIO\)/.test(coded) && !coded.includes(MSG) && !!plain && plain.includes(MSG),
+    'the host-key pin\'s refusal: a CODED failure shows its code (EIO) and not the message; a failure with NO code shows the message (as the release did)', { coded, plain });
+  const SWold = compileAt('src/store-writer.js', [['const forPersonOf = (e) => { if (e && e.code) return {}; const m', 'const forPersonOf = (e) => { const m']]);
+  const codedR = await refusalOf(await answerOf(SWold, codedErr));
+  ok(!!codedR && codedR.includes(MSG), 'RED (96eacbdb4\'s form, in a copy: the field set for a coded failure too): the coded failure\'s message is shown at the door — wider than the release', codedR);
+}
+
 report();

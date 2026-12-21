@@ -171,10 +171,13 @@ function create({ log = console, now = mono, record = null, graceMs: graceIn = n
   // prints by its CODE, else its NAME, else a closed word — never its MESSAGE (a message can carry a path under the data folder, or a
   // person's words: a store's bytes-maker throws what it likes). The message rides ONE field of its own, `forPerson` (bounded at
   // PERSON_MAX), on the answers a person's door reads (whyNotDurable, a flush's `left` entry): no said line and no journal seam prints it
-  // (pinned by test-store-writer-words: no line that names the field makes a log call)
+  // (pinned by test-store-write-census ⑰: a closed list of the files that may name the field, and no line that names it makes a log call)
   const PERSON_MAX = 240;
   const codeOf = (e, word = 'an error') => String((e && (e.code || e.name)) || word).slice(0, 80);
-  const forPersonOf = (e) => { const m = e && typeof e.message === 'string' ? e.message : typeof e === 'string' ? e : ''; return m ? { forPerson: m.slice(0, PERSON_MAX) } : {}; };
+  // r14810 (PARITY WITH THE RELEASE: no door shows more than the release showed there, the journal shows less): the release's not-durable code
+  // was «the code, else the message» — a door read the MESSAGE only for an error with NO code. So forPerson is set ONLY for an error with no
+  // code; a coded error gives its code alone, at every door, as the release did
+  const forPersonOf = (e) => { if (e && e.code) return {}; const m = e && typeof e.message === 'string' ? e.message : typeof e === 'string' ? e : ''; return m ? { forPerson: m.slice(0, PERSON_MAX) } : {}; };
   const waitSaid = new Map();   // r7856 (2): «<store name>\n<caller kind>» → { at, unsaid, longest }
   /** 主开发 r5002 / r5010: a store's write whose SYNC its file system does not do at all LANDED (the thread's answer, its cells, or the
    *  main thread's own road) — SAID ONCE for this writer's whole life (both lanes, a restarted thread, the main-thread road), in the hub
@@ -936,7 +939,9 @@ function create({ log = console, now = mono, record = null, graceMs: graceIn = n
     if (err && err.code === 'EEXIST' && (s.exclusive || s.ownOnly || err.familyHeld)) { appearedHere(s, err); return; }   // B-f276 1c: or not its own file; its round wp3niroz5 (1): or a producer refusing for its family held «appeared» — FINAL, never retried
     // r14791: its code by the error's code, else its name — never its message; the message rides `forPerson` alone (a person's door reads it,
     // bounded); EFOLDERMODE's detail is the thread's own closed sentence (its mode and the system's code — store-writer-worker.js folderMode)
-    s.failures++; s.failedAt = now(); s.droppedRoad = null; s.notDurable = { why: 'failed', code: (err && (err.code || err.name)) || null, ...forPersonOf(err), ...(err && err.code === 'EFOLDERMODE' ? { detail: String(err.message || '').slice(0, PERSON_MAX) } : {}) };   // B-574d FEATURE ONE: a refused folder mode named in its words
+    // r14809 (2): A FAILED WRITE NEVER HAS A NULL CODE — the thread hands a plain record ({ code: null, message }) where its error had no code:
+    // codeOf's closed word stands there (the release said the message; a door that reads the code would drop the reason whole)
+    s.failures++; s.failedAt = now(); s.droppedRoad = null; s.notDurable = { why: 'failed', code: err ? codeOf(err) : null, ...forPersonOf(err), ...(err && err.code === 'EFOLDERMODE' ? { detail: String(err.message || '').slice(0, PERSON_MAX) } : {}) };   // B-574d FEATURE ONE: a refused folder mode named in its words
     if (!s.dirty) { s.dirty = true; s.dirtySince = since != null ? since : now(); } else if (since != null && since < s.dirtySince) s.dirtySince = since;
     // the waiters hear it NOW (false — the change stays owed and the writer retries; the caller says so) — AFTER the store is
     // owed again (the U4/U5 cure's own read: an answer that asks durable() again finds it dirty, so urgent)

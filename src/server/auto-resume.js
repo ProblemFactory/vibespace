@@ -681,7 +681,7 @@ function create({ dataDir, activeSessions, sendToSession, serverSetting, broadca
     try { save(); } finally { saveHeld = was; }
     let r = null;
     const t0 = wNow();
-    try { r = W.flushSync([file], { waitedBy: `auto-resume.json: ${why}`, ...(budget != null ? { budgetMs: budget } : {}) }); } catch (e) { r = { left: [{ file, why: (e && e.message) || 'the writer threw' }] }; }
+    try { r = W.flushSync([file], { waitedBy: `auto-resume.json: ${why}`, ...(budget != null ? { budgetMs: budget } : {}) }); } catch (e) { r = { left: [{ file, why: `the writer threw (${(e && (e.code || e.name)) || 'an error'})` }] }; }   // r14809 (6): the twin of accounts' catch — the code, else the name
     const waited = Math.max(0, wNow() - t0);
     if (tick) tick.held += waited;   // r6226: what this landing HELD the loop
     // r4812 REQUIRED 2: LANDED means this store is among the files the flush WROTE — a flush that wrote nothing and left nothing (the

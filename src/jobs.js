@@ -5140,18 +5140,18 @@ class JobManager {
     if (run._spawned) { a.settle(job._startAnswer && job._startAnswer !== a.p ? job._startAnswer : { ok: true }); return; }
     if (run.endedAt || run.cancelled || !this._specLive(job, run, true)) { a.settle({ error: `not started: ${run.startFailed || 'its start ended before its child was spawned'} — no process was started`, code: 'not-started' }); return; }
     if (!heldWhy) { const f = this._flying(); this._intentHeld = f ? { ...f, at: now() } : null; }
-    // 主开发 r14791 (A): the person's words keep the writer's message (forPerson, bounded); the journal's line its code, else its name
-    const onDisk = !!run._recordLanded, boundFile = onDisk ? run._specPath : this.file, why = heldWhy || this._boundWhy(boundFile, a.at, { person: true }), said = heldWhy || this._boundWhy(boundFile, a.at);
-    const waitWords = (w) => `waiting for the disk: ${onDisk ? 'its spec' : 'its run'} is not on disk yet (${w}) — it starts once, when the storage answers`;
-    const words = run._waitWords = waitWords(why);
+    // 主开发 r14809 (the round's must): these words reach the job's OWNER CONVERSATION (the events ring), the next start's answer
+    // (_waitWords) and a press an agent can make — never a person's door alone: the writer's code, else its name (_boundWhy), never its message
+    const onDisk = !!run._recordLanded, why = heldWhy || this._boundWhy(onDisk ? run._specPath : this.file, a.at);
+    const words = run._waitWords = `waiting for the disk: ${onDisk ? 'its spec' : 'its run'} is not on disk yet (${why}) — it starts once, when the storage answers`;
     this._touch(job, { what: words });
-    this.d.log(`[jobs] ${job.id}: ${waitWords(said)}`);
+    this.d.log(`[jobs] ${job.id}: ${words}`);
     a.settle({ ok: true, waiting: 'disk', words });
   }
   /** why a start's store is not on disk at its bound: the writer's refusal by its code, else its write held since the press */
-  _boundWhy(file, since, { person = false } = {}) {   // person: a person's words — the writer's message (forPerson, bounded) where it has one
+  _boundWhy(file, since) {
     let w = null; try { const W = this._writer(); w = W && typeof W.whyNotDurable === 'function' ? W.whyNotDurable(file) : null; } catch { }
-    if (w && w.why === 'failed') return `the write failed (${(person && w.forPerson) || w.code || 'an error'})`;
+    if (w && w.why === 'failed') return `the write failed (${w.code || 'an error'})`;
     return `its write was still held by the storage at the bound (${((now() - since) / 1000).toFixed(1)} s)`;
   }
   /** A START REFUSED WITHIN ITS BOUND (r9665's law: a start told refused never runs by itself later) — the writer refused its spec for
@@ -5327,13 +5327,13 @@ class JobManager {
   }
   /** A FAILED START — the starter's refusal or silence, or a wrapper that wrote no pid record within START_LOOK_MS (the bounded look):
    *  the run ENDED (no process of it is held), the record failed, said where the person looks (and to its owner when nobody pressed) */
-  _failedStart(job, run, trigger, why, said = why) {   // said: the journal's words where `why` holds a person's (r14791: never an error's message)
+  _failedStart(job, run, trigger, why) {
     run.endedAt = now(); run.code = null; run.cause = 'start_failed'; run.startFailed = why;
     job.state = 'failed'; job.proc = null;
     const what = `not started (${trigger}): ${why}`;
     this._touch(job, { what, alarm: true });
     if (trigger !== 'manual') this._notifyOwner(job, { what });
-    this.d.log(`[jobs] ${job.id}: not started (${trigger}): ${said}`);
+    this.d.log(`[jobs] ${job.id}: ${what}`);
     this._save();
   }
   /** a person's press waits for ITS start's answer (r4591 (2)): the promise of the start asked at or after `since` (null: none asked —
@@ -5394,15 +5394,14 @@ class JobManager {
   /** a start that waited for the disk, its spec refused for good by the writer after the bound — the run ends a FAILED START, said; it
    *  never runs later (r9665's law) */
   _specRefusedLater(job, run, specPath, err) {
-    if (run._answer && !run._answer.done) { this._takenBack(job, run, `its spec could not be written (${this._specRefusal(specPath, { why: (err && err.code) || '' }) || (err && (String(err.message || '').slice(0, 240) || err.code)) || 'refused'})`); return; }   // r11620: within its bound — refused by name, its record as it was (U4/U5); r14791 (A): a person's words (no journal line), the message bounded
+    if (run._answer && !run._answer.done) { this._takenBack(job, run, `its spec could not be written (${this._specRefusal(specPath, { why: (err && err.code) || '' }) || (err && (err.code || err.name)) || 'refused'})`); return; }   // r11620: within its bound — refused by name, its record as it was (U4/U5); r14809: these words reach the owner conversation and a press an agent can make — the code, else the name
     const live = this._specLive(job, run, true);   // 主开发 r10007 (R3): read BEFORE the cancel (a cancelled run is never live: the failed start went unsaid, its run never ended)
     run.cancelled = true; delete run.diskWait; run.notSpawned = true;   // r10129 (R6): it never ran — no clock
     try { this._writer().forget(specPath); } catch { }
-    // r14791 (A) / (C): the person's words keep the message (bounded); the journal's line (_failedStart's said) its code, else its name
-    const exists = err && err.code === 'EEXIST' ? 'a file of its name was already there — not ours to write over' : null;
-    const why = exists || (err && String(err.message || '').slice(0, 240)) || (err && err.code) || 'refused', said = exists || (err && (err.code || err.name)) || 'refused';
-    const spoke = (w) => `its spec could not be written (${w}) — it waited for the disk and is NOT started`;
-    if (live) this._failedStart(job, run, run.trigger || 'its start', spoke(why), spoke(said));
+    // 主开发 r14809 (point 7): these words become run.startFailed — the journal (_failedStart), the owner conversation, a press's answer and the
+    // late-start line (its wrapper stopped by its stamp) read them: the code, else the name, never the error's message
+    const why = err && err.code === 'EEXIST' ? 'a file of its name was already there — not ours to write over' : (err && (err.code || err.name)) || 'refused';
+    if (live) this._failedStart(job, run, run.trigger || 'its start', `its spec could not be written (${why}) — it waited for the disk and is NOT started`);
   }
   /** a start that waited past the bound and is no longer wanted (a stop, the hub's stop, its job removed): its spec forgotten — never
    *  written, or removed on the writer's thread when it landed */

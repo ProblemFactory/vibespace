@@ -534,7 +534,7 @@ class AccountManager {
     // throws `not-durable` by name (the caller rolls the change back where it can: nothing is handed out from memory). Every other save
     // (the pool's ticks, the display, the billing marks: the many) rides the writer off the loop
     if (now) {
-      let r = null; try { r = W.flushSync([this._file], { waitedBy: `accounts.json: ${why}` }); } catch (e) { r = { left: [{ file: this._file, why: `the writer threw (${(e && (e.code || e.name)) || 'an error'})`, ...(e && e.message ? { forPerson: String(e.message).slice(0, 240) } : {}) }] }; }
+      let r = null; try { r = W.flushSync([this._file], { waitedBy: `accounts.json: ${why}` }); } catch (e) { r = { left: [{ file: this._file, why: `the writer threw (${(e && (e.code || e.name)) || 'an error'})`, ...(e && e.message && !e.code ? { forPerson: String(e.message).slice(0, 240) } : {}) }] }; }   // r14810: the field for an error with no code alone
       const miss = !r ? { why: 'the store writer did not answer' } : r.deferred ? { why: 'the hub is stopping' } : (r.left || []).find((x) => x && x.file === this._file);
       // r14791 (A): the error's message (any reader may print it) holds the writer's closed words; the person's door reads forPerson — the
       // same sentence with the writer's message (bounded) where the writer gave one
@@ -557,7 +557,9 @@ class AccountManager {
     try { this._save({ now: true, why }); return null; }
     catch (e) {
       if (!e || !e.signInSave) throw e;
-      return Object.assign(new Error(`${why[0].toUpperCase()}${why.slice(1)} was done here, but accounts.json could not be written (${String(e.message || '').replace(/^accounts\.json could not be written \((.*?)\).*$/, '$1') || 'the write failed'}) — VibeSpace keeps it in memory and writes it again`), { code: 'not-durable', status: 503, landingOwed: true });
+      // r14809 (4) / r14810: the second wrap carries the field on, built as the first wraps it (the field, else the code)
+      const finishWords = (m) => `${why[0].toUpperCase()}${why.slice(1)} was done here, but accounts.json could not be written (${String(m || '').replace(/^accounts\.json could not be written \((.*?)\).*$/, '$1') || 'the write failed'}) — VibeSpace keeps it in memory and writes it again`;
+      return Object.assign(new Error(finishWords(e.message)), { code: 'not-durable', status: 503, landingOwed: true, ...(e.forPerson ? { forPerson: finishWords(e.forPerson) } : {}) });
     }
   }
   /** a sign-in act's memory before it (r3782): restored when its synchronous landing fails — nothing is handed out from memory */
@@ -1256,7 +1258,7 @@ class AccountManager {
       // moves nothing: it comes off (queued behind the write that carries it — never a second wait of the writer's bound), and the
       // resolve refuses as when the move fails (the page's own sentence), its cause by name
       try { this._save({ now: true, why: 'the question about the new sign-in' }); }
-      catch (e) { if (!e || e.code !== 'not-durable') throw e; delete a.reloginAsk; this._save(); return { outcome: 'refused', code: 'not-durable', notOnDisk: true, error: `${e.message}, so the new sign-in was not set aside and this row was not asked — sign in again` }; }
+      catch (e) { if (!e || e.code !== 'not-durable') throw e; delete a.reloginAsk; this._save(); return { outcome: 'refused', code: 'not-durable', notOnDisk: true, error: `${e.forPerson || e.message}, so the new sign-in was not set aside and this row was not asked — sign in again` }; }   // r14809 (4) / r14810: the field, else the code
       let moved = 0;
       try { moved = this._moveLogin(src, path.join(src, RELOGIN_HELD)); } catch { moved = 0; }
       // r2915 (c): the refusal REACHES THE PERSON — an answer the page shows (and stops on), never a throw it polls into every 3 s;

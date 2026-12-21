@@ -45,8 +45,11 @@ const writerCopy = (name, patches) => { const f = copyOf('src/store-writer.js', 
 /** a stand-in thread of this suite's own: the REAL worker's answer (serve) behind a port, its starts and the removals it saw counted in
  *  files; `mode`: die-every (dies at every removal, before it runs) · die-after-unlink (once: runs the unlink, its answer never sent, dies)
  *  · die-first-write (once: dies at its first whole write) · hold-begun (the unlink held INSIDE the job, the job begun) · hold-not-begun
- *  (held before the job reaches the worker's answer) · hold-write (a whole write held before the worker's answer, its begun mark set) —
+ *  (held before the job reaches the worker's answer) · hold-write (a whole write held before the worker's answer, its begun mark set) ·
+ *  fail-plain (its storage throws an error with no code at a temp's open: the worker's plain record { code: null, message }) —
  *  a hold waits for the leg's RELEASE file, bounded 5 s */
+// fail-plain's storage throws an error with NO code (a message naming a made-up path): the thread hands back a plain record ({ code: null })
+const PLAIN_FAIL = ['', 'made', 'up', 'data', 'a plain failure with no code'].join('/');
 const standIn = (dir, name, mode) => {
   const f = path.join(dir, name + '.cjs'), starts = path.join(dir, name + '.starts'), seen = path.join(dir, name + '.seen'), begun = path.join(dir, name + '.begun'), rel = path.join(dir, name + '.release'), died = path.join(dir, name + '.died');
   fs.writeFileSync(f, `'use strict';
@@ -65,7 +68,8 @@ const port = { on: (ev, fn) => (ev !== 'message' ? parentPort.on(ev, fn) : paren
   fn(m);
   if (rem && mode === 'die-after-unlink' && !fs.existsSync(${J(died)})) { fs.writeFileSync(${J(died)}, '1'); process.exit(7); }
 })), postMessage: (x) => { if (mode === 'die-after-unlink' && x && x.ev === 'unlinked' && !fs.existsSync(${J(died)})) return; parentPort.postMessage(x); } };
-const fsx = mode === 'hold-begun' ? { ...fs, unlinkSync: (p) => { fs.writeFileSync(${J(begun)}, '1'); waitRelease(); return fs.unlinkSync(p); } } : fs;
+const fsx = mode === 'hold-begun' ? { ...fs, unlinkSync: (p) => { fs.writeFileSync(${J(begun)}, '1'); waitRelease(); return fs.unlinkSync(p); } }
+  : mode === 'fail-plain' ? { ...fs, openSync: (p, ...a) => { if (String(p).includes('.tmp')) throw new Error(${J(PLAIN_FAIL)}); return fs.openSync(p, ...a); } } : fs;
 W.serve(port, S, fsx);
 `);
   const lines = (p) => { try { return fs.readFileSync(p, 'utf8').split('\n').filter(Boolean).length; } catch { return 0; } };
@@ -221,10 +225,17 @@ try {
       try {
         w.dirty(store, { name: tag, produce: () => { throw err(); }, debounceMs: 0, urgent: true, ...opts });
         await w.durable(store, { timeoutMs: 3000 });
-        const nd = w.whyNotDurable(store) || {}; return { code: nd.code || null, detail: nd.detail || null };
+        const nd = w.whyNotDurable(store) || {}; return { code: nd.code || null, detail: nd.detail || null, forPerson: nd.forPerson || null };
       } finally { try { w.stop(); } catch { } }
     };
     const SPEC_REFUSED = new Set(['EEXIST', 'EFOLDER', 'EFOLDERMODE']);   // src/jobs.js's set (r9665), read by its codes alone
+    // r14810 PARITY WITH THE RELEASE: a CODED failure gives its code alone — no forPerson (the release showed a coded error's code, never its
+    // message); the codeless one (the law above) carries the message. RED: 96eacbdb4's form — the field set for a coded failure too
+    const cf = await codeRun(SW, 'code-coded', () => Object.assign(new Error(LONG), { code: 'EIO' }));
+    ok(cf.code === 'EIO' && cf.forPerson === null, `F5 (r14810) a CODED failure: its code «${cf.code}» and NO forPerson — no door shows its message, as on the release`, cf);
+    const SWc = writerCopy('code-coded-r', [['const forPersonOf = (e) => { if (e && e.code) return {}; const m', 'const forPersonOf = (e) => { const m']]);
+    const cfr = SWc ? await codeRun(SWc, 'code-coded-r', () => Object.assign(new Error(LONG), { code: 'EIO' })) : null;
+    ok(gateOf(cfr) && typeof cfr.forPerson === 'string' && cfr.forPerson.startsWith(PLANT), 'F5 (r14810) RED CONTROL (96eacbdb4\'s form: the field for a coded failure too): the coded failure\'s message rides forPerson — a door would show more than the release', cfr);
     const coded = (code, message = 'the made-up words') => () => Object.assign(new Error(message), { code });
     const eex = await codeRun(SW, 'code-eexist', coded('EEXIST'), { exclusive: true });
     ok(eex.code === 'EEXIST' && SPEC_REFUSED.has(eex.code), `F5 (B) an exclusive write whose file appeared: its code «${eex.code}», byte-equal (channel-store, channel-cold-store and jobs compare it)`, eex);
@@ -239,7 +250,7 @@ try {
     const MODE_WORDS = 'its folder could not be set to mode 0700 (EPERM)';   // the thread's own closed sentence (store-writer-worker.js folderMode)
     const efm = await codeRun(SW, 'code-efoldermode', coded('EFOLDERMODE', MODE_WORDS));
     ok(efm.code === 'EFOLDERMODE' && SPEC_REFUSED.has(efm.code) && efm.detail === MODE_WORDS, `F5 (B) a refused folder mode: its code «${efm.code}» byte-equal (jobs' SPEC_REFUSED set), its detail the thread's own sentence`, efm);
-    const SWn = writerCopy('code-name-first', [["code: (err && (err.code || err.name)) || null, ...forPersonOf(err)", "code: (err && (err.name || err.code)) || null, ...forPersonOf(err)"]]);
+    const SWn = writerCopy('code-name-first', [["code: err ? codeOf(err) : null, ...forPersonOf(err)", "code: err ? String(err.name || err.code) : null, ...forPersonOf(err)"]]);
     const efmr = SWn ? await codeRun(SWn, 'code-efoldermode-r', coded('EFOLDERMODE', MODE_WORDS)) : null;
     ok(gateOf(efmr) && !SPEC_REFUSED.has(efmr.code), 'F5 (B) RED CONTROL (the name read before the code): a refused folder mode is no longer in jobs\' refused set — its start would wait instead of being refused by name', efmr);
     // «absent»: a removal of a file that is not there (mounts.js goneOf, jobs' lock and spec reads compare it)
@@ -268,6 +279,24 @@ try {
     const SWh = writerCopy('held-why-r', [["why: `its write was still held by the storage at the bound (${((now() - (l.inflight ? l.inflight.startedAt : t0)) / 1000).toFixed(1)} s)`", "why: `its write was held at the bound (${((now() - (l.inflight ? l.inflight.startedAt : t0)) / 1000).toFixed(1)} s)`"]]);
     const hwr = SWh ? await heldWhy(SWh, 'held-why-r') : null;
     ok(gateOf(hwr) && !hwr.matches, 'F5 (B) RED CONTROL (the reason reworded): conversation-deliver\'s pattern no longer reads the held write — the stash said failed instead of in flight', hwr);
+    // 主开发 r14809 (2) / (11): A FAILED WRITE NEVER HAS A NULL CODE — the thread's plain record ({ code: null, message }, no name) where its
+    // storage threw an error with no code: the not-durable code is codeOf's closed word, the message on forPerson alone. RED: 96eacbdb4's
+    // line (code, else name, else null) — the code null, and a door that reads the code drops the reason whole
+    const plainRun = async (SWm, tag) => {
+      const dir = path.join(T, tag); fs.mkdirSync(dir); const store = path.join(dir, 'made.json'), st = standIn(dir, 'plain', 'fail-plain'), said = [];
+      const w = SWm.create({ log: { warn: (l) => said.push(String(l)) }, workerPath: st.path });
+      try {
+        w.dirty(store, { name: tag, produce: () => '{}', debounceMs: 0, urgent: true });
+        const landed = await w.durable(store, { timeoutMs: 3000 });
+        const nd = w.whyNotDurable(store) || {};
+        return { landed, code: nd.code === undefined ? 'undefined' : nd.code, forPerson: nd.forPerson || '', said: said.join('\n') };
+      } finally { try { w.stop(); } catch { } }
+    };
+    const pl = await plainRun(SW, 'plain-code');
+    ok(pl.landed === false && pl.code === 'an error' && pl.forPerson === PLAIN_FAIL && !pl.said.includes(PLAIN_FAIL), `F5 (2) the thread's plain record with NO code: the not-durable code «${pl.code}» (a closed word, never null), the message on forPerson alone and in no said line`, pl);
+    const SWp = writerCopy('plain-code-r', [["code: err ? codeOf(err) : null, ...forPersonOf(err)", "code: (err && (err.code || err.name)) || null, ...forPersonOf(err)"]]);
+    const plr = SWp ? await plainRun(SWp, 'plain-code-r') : null;
+    ok(gateOf(plr) && plr.code === null, 'F5 (2) RED CONTROL (96eacbdb4\'s line: the code, else the name, else null): the plain record\'s code is null — a door that reads the code says nothing of the failure', plr);
   }
 } finally { try { fs.rmSync(T, { recursive: true, force: true }); } catch { } }
 
