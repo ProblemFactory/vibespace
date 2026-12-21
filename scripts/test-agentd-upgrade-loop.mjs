@@ -117,7 +117,7 @@ console.log('— the ledger across rebuilt instances (a fake never-converging da
   // the marker past 400 000 bytes is what `expected` reads (the whole file), so 9.9.9 — not the package version
   const dmv = new DeviceManager({ dataDir: t2, bundlePath: bundle, version: '1.1.1', log: () => {} });
   ok(dmv._expectedVersion() === '9.9.9', 'the marker is found wherever esbuild put it (past the first 400 000 bytes)');
-  // device-update unit 1 (主开发 r14718 / r14730): the dial road's ledger is THE ONE try ledger (device-upgrade-watch ledgerFor,
+  // device-update unit 1 (主开发 r14718 / r14730 / r14752): the dial road's record lives in the try ledger (device-upgrade-watch ledgerFor,
   // 'dev:<id>'), mirrored through the watch's door; a rebuilt bundle starts over; the release's 10-minute decay is GONE
   const doorEvents = [];
   const DP2 = create({ rootDir: t2, AGENTD_DIR: t2, agentdHostToken: () => 'x', getHosts: () => ({ onAgentUpgrade: (ev, f) => { doorEvents.push([ev, f]); return null; } }), getMounts: () => null, getMachineMounts: () => null, getPortForwards: () => null, getExitProxy: () => null });
@@ -318,18 +318,18 @@ console.log('— device-update unit 1: the bounds by progress, the marks, the re
     // the version its hello says; `done` = it lands a push (then says hello at 9.9.9); `silent` = it takes a push and says nothing (a try
     // left in flight); else, its bytes taken, it answers a failure with NO code — landing-error, the spaced kind, judged at once (the
     // bounds read the stand-in clock here)
-    // `windowMs` (r14742 MUST 1): after its done the OLD agent still answers hello at the old version for that long (the re-exec window)
-    const dmode = { helloV: '0.0.1', done: false, silent: false, windowMs: 0, newAt: 0 };
-    const helloVersion = () => (dmode.newAt ? (Date.now() >= dmode.newAt ? '9.9.9' : '0.0.1') : dmode.helloV);
+    // `stay` (r14742 MUST 1, r14752 (e)(1)): after its done the OLD agent still answers hello at the old version (its re-exec window)
+    // until the leg says it re-exec'd — a FACT the leg sets, never a span of the wall clock
+    const dmode = { helloV: '0.0.1', done: false, silent: false, stay: false };
     dsrv.on('connection', (sock) => {
       let expect = 0, got = 0;
       const mux = new Mux(sock, {
-        onControl: (m) => { if (m.op === 'hello') mux.control({ op: 'hello-ack', protoVersion: PROTO_VERSION, daemonVersion: helloVersion(), capabilities: [], platform: 'win32' }); if (m.op === 'upgrade') { pushes++; expect = m.size; got = 0; } },
+        onControl: (m) => { if (m.op === 'hello') mux.control({ op: 'hello-ack', protoVersion: PROTO_VERSION, daemonVersion: dmode.helloV, capabilities: [], platform: 'win32' }); if (m.op === 'upgrade') { pushes++; expect = m.size; got = 0; } },
         onData: (chan, buf) => {
           mux.credit(chan, buf.length); got += buf.length;
           if (!expect || got < expect) return;
           expect = 0;
-          if (dmode.done) { mux.control({ op: 'upgrade-done' }); if (dmode.windowMs) dmode.newAt = Date.now() + dmode.windowMs; else dmode.helloV = '9.9.9'; setTimeout(() => sock.destroy(), 30); }
+          if (dmode.done) { mux.control({ op: 'upgrade-done' }); if (!dmode.stay) dmode.helloV = '9.9.9'; setTimeout(() => sock.destroy(), 30); }
           else if (!dmode.silent) mux.control({ op: 'upgrade-failed', error: 'EIO: i/o error, fsync' });
         },
         onDead: () => { },
@@ -337,7 +337,8 @@ console.log('— device-update unit 1: the bounds by progress, the marks, the re
     });
     await new Promise((r) => dsrv.listen(0, '127.0.0.1', r));
     let clock = 5000000; const timers = [];
-    const C = { now: () => clock, setTimeout: (fn, ms) => { const t = { fn, ms, unref() { } }; timers.push(t); return t; }, clearTimeout: (t) => { const i = timers.indexOf(t); if (i >= 0) timers.splice(i, 1); } };
+    // (`reads` counts the clock's reads: a leg waits on «the looks read the moved clock», a fact, never a window of the wall)
+    const C = { reads: 0, now: () => { C.reads++; return clock; }, setTimeout: (fn, ms) => { const t = { fn, ms, unref() { } }; timers.push(t); return t; }, clearTimeout: (t) => { const i = timers.indexOf(t); if (i >= 0) timers.splice(i, 1); } };
     const journal = [];
     const DPm = create({ rootDir: t3, AGENTD_DIR: t3, agentdHostToken: () => 'x', getHosts: () => null, getMounts: () => null, getMachineMounts: () => null, getPortForwards: () => null, getExitProxy: () => null });
     const dialIn = async (key, DM = DeviceManager, ledger = null, extra = {}) => {
@@ -373,7 +374,7 @@ console.log('— device-update unit 1: the bounds by progress, the marks, the re
     clock += 15 * 60000; timers.splice(timers.indexOf(mk2), 1); mk2.fn();
     await sleep(60);
     const slowLook = timers.some((t) => t.ms === 60000);
-    ok(c.r === 'connected' && pushes === 2 && slowLook && journal.some((l) => /its mark came while its link holds a live session/.test(l)), `⑪ mark 2 came while the link holds a live session: NO try (nothing of a person's ends), a SLOW LOOK stays on that link — said in the journal`);
+    ok(c.r === 'connected' && pushes === 2 && slowLook && journal.some((l) => /its mark came while its link holds live work \(a byte channel, a stream, a followed window or a request in flight\)/.test(l)), `⑪ mark 2 came while the link holds a live session: NO try (nothing of a person's ends), a SLOW LOOK stays on that link — said in the journal`);
     c.dm._conn.sessions.clear(); c.dm.stop();
     ok(!timers.some((t) => t.ms === 60000), '⑤c / ⑪ the TIMERS AT STOP: the slow look ends with its manager (stop clears it)');
     const d = await dialIn('devM'); d.dm.stop();
@@ -441,7 +442,7 @@ console.log('— device-update unit 1: the bounds by progress, the marks, the re
       dmode.silent = false;
       return end === 'pushed';
     };
-    const NOJUDGE = copyOf("            if (msg.daemonVersion !== expected && !elsewhere && led.code === 'pushing') {", "            if (false) {", 'no-judge');
+    const NOJUDGE = copyOf("            if (msg.daemonVersion !== expected && led.code === 'pushing') {", "            if (false) {", 'no-judge');
     const threeLives = async (key, DM) => {
       const p0 = pushes;
       for (let i = 0; i < 3; i++) await crashIn(key, DM);
@@ -462,8 +463,10 @@ console.log('— device-update unit 1: the bounds by progress, the marks, the re
     ok(mmR.pushes === 1, `RED (no judge): the same mark, still due, is pushed again at every start (${JSON.stringify(mmR)})`);
     // ⑬c round 378's MUST 1 (r14735): A MARK's PUSH HOLDS ITS LINK — a session asked during that push lands on the link that FOLLOWS it
     // and lives (the failed try drops the pushing link; the device dials again)
-    const holdLeg = async (key, DM, { landed = false, windowMs = 0, tries = 1 } = {}) => {
-      dmode.done = landed; dmode.helloV = '0.0.1'; dmode.windowMs = windowMs; dmode.newAt = 0;   // landed: the push lands and the device (re-exec'd) says hello at 9.9.9
+    const REDIAL_MS = 700;   // the re-exec window's wait after a push's end, on the manager's clock (_afterReexec)
+    const fireRedial = () => { const rd = timers.find((t) => t.ms === REDIAL_MS); if (rd) { timers.splice(timers.indexOf(rd), 1); rd.fn(); } return !!rd; };
+    const holdLeg = async (key, DM, { landed = false, stay = false, tries = 1 } = {}) => {
+      dmode.done = landed; dmode.helloV = '0.0.1'; dmode.stay = stay;   // landed: the push lands; `stay`: the OLD agent answers at the old version until the leg says it re-exec'd
       const jl = [];
       // the device dials again AT ONCE whenever its link is gone (a stream asked for finds a fresh one): a waiter released early meets
       // the old agent inside its window, never a backoff
@@ -475,11 +478,20 @@ console.log('— device-update unit 1: the bounds by progress, the marks, the re
       const first = await dm.connect();
       const mk = timers[timers.length - 1]; timers.splice(timers.indexOf(mk), 1);
       clock += 120000; mk.fn();   // the mark: the push goes over the idle link
-      const asked = await Promise.race([dm.connect(), sleep(4000).then(() => null)]);   // a person's session asks for the link meanwhile
+      const askedP = Promise.race([dm.connect(), sleep(4000).then(() => null)]);   // a person's session asks for the link meanwhile
+      if (landed) {
+        // THE FACTS the leg waits on (r14752 (e)(1)): the landed end armed its re-dial on the manager's clock; no dial is in flight (a
+        // waiter released early has had its hello answered — by the OLD agent); only then does the device re-exec and the re-dial get its time
+        await waitFor(() => timers.some((t) => t.ms === REDIAL_MS));
+        await waitFor(() => !dm._connecting);
+        dmode.helloV = '9.9.9';
+        fireRedial();
+      }
+      const asked = await askedP;
       await sleep(100);
       const lives = !!asked && dm._conn === asked && !asked.mux._dead;
       dm.stop(); try { cur && cur.destroy(); } catch { }
-      dmode.done = false; dmode.helloV = '0.0.1'; dmode.windowMs = 0; dmode.newAt = 0;
+      dmode.done = false; dmode.helloV = '0.0.1'; dmode.stay = false;
       return { same: asked === first, lives, notConverged: jl.some((l) => /not-converged/.test(l)) };
     };
     const hl = await holdLeg('devQ', DeviceManager);
@@ -490,15 +502,17 @@ console.log('— device-update unit 1: the bounds by progress, the marks, the re
     const hlR = await holdLeg('devQR', NOHOLD);
     ok(hlR.same === true, `RED (no hold): the session lands on the PUSHING link, which the failed try then drops (${JSON.stringify(hlR)})`);
     // ⑬d round 380's MUST 1 (r14742): THE HOLD STANDS THROUGH THE RE-EXEC WINDOW — the old agent still answers hello at the old version
-    // for 300 ms after its done; the waiter joins the dial that follows (at 700 ms): no false «not converged», a link that lives. The
-    // record holds two tries, so the mark's is the third: a false «not converged» gives the version up at that hello (no second push)
-    const hlW = await holdLeg('devQW', DeviceManager, { landed: true, windowMs: 300, tries: 2 });
+    // until its re-exec (a fact the leg sets once the hub's re-dial is armed and no dial is in flight); the waiter joins the dial that
+    // follows: no false «not converged», a link that lives. The record holds two tries, so the mark's is the third: a false «not
+    // converged» gives the version up at that hello (no second push)
+    const hlW = await holdLeg('devQW', DeviceManager, { landed: true, stay: true, tries: 2 });
     ok(hlW.same === false && hlW.lives === true && hlW.notConverged === false, `⑬d a landed mark's waiter joins the dial that follows the re-exec window: no «not converged», a link that lives (${JSON.stringify(hlW)})`);
-    const hlWR = await holdLeg('devQWR', copyOf('      if (!landed) { this._flight(false); resolve(); }\n', '      this._flight(false); resolve();\n', 'release-at-once'), { landed: true, windowMs: 300, tries: 2 });
-    ok(hlWR.notConverged === true, `RED (the hold released at once): the waiter dials inside the window, meets the OLD agent and counts a false «not converged» (${JSON.stringify(hlWR)})`);
-    // ⑬e round 380's MUST 2: NO RE-DIAL ONCE STOPPED — a mark's push in flight, then stop(): no connect after it
-    // (the copy and the product stop one after the other, then ONE wait past the 700 ms re-dial reads both counts)
+    const hlWR = await holdLeg('devQWR', copyOf('      if (!landed) resolve();\n', '      resolve();\n', 'release-at-once'), { landed: true, stay: true, tries: 2 });
+    ok(hlWR.notConverged === true, `RED (the hold released at once): the waiter dials before the re-exec, meets the OLD agent and counts a false «not converged» (${JSON.stringify(hlWR)})`);
+    // ⑬e round 380's MUST 2: NO RE-DIAL ONCE STOPPED — a mark's push in flight, then stop(): once the try's end is judged (a fact: its
+    // record says link-lost), no re-dial is armed, and none connects when each one armed is given its time on the manager's clock
     const stopLeg = async (key, DM) => {
+      dmode.silent = true;
       const s = net.connect(dsrv.address().port, '127.0.0.1'); await new Promise((r) => s.on('connect', r));
       DPm.upgradeLedgerFor(key).set('9.9.9', { tries: 1, spaced: true, mark: 0, nextAt: clock + 120000, code: 'landing-silent' });
       const dm = new DM({ dataDir: t3, bundlePath: SMALL, version: '1.1.1', log: () => { }, journal: () => { }, helloKey: 'dev:' + key, transport: { kind: 'stream', hostToken: 'vsht_x', getStream: () => s }, upgradeLedger: DPm.upgradeLedgerFor(key), upgradeBounds: B, upgradeClock: C });
@@ -506,18 +520,20 @@ console.log('— device-update unit 1: the bounds by progress, the marks, the re
       const mk = timers[timers.length - 1]; timers.splice(timers.indexOf(mk), 1);
       const p0 = pushes; clock += 120000; mk.fn();
       await waitFor(() => pushes > p0, 1500);
-      const seen = { after: 0, s }; const real = dm._connectNow.bind(dm); dm._connectNow = (...a) => { seen.after++; return real(...a); };
+      let after = 0; const real = dm._connectNow.bind(dm); dm._connectNow = (...a) => { after++; return real(...a); };
+      const before = new Set(timers);
       dm.stop();
-      return seen;
+      await waitFor(() => (DPm.upgradeLedgerFor(key).get('9.9.9') || {}).code === 'link-lost');   // the end judged: its timers are armed by now
+      const armed = timers.filter((t) => !before.has(t) && t.ms === REDIAL_MS);
+      for (const t of armed) { timers.splice(timers.indexOf(t), 1); t.fn(); }   // each re-dial armed after the stop gets its time
+      try { s.destroy(); } catch { } dmode.silent = false;
+      return { armed: armed.length, after };
     };
-    const REDIAL = MC.load('src/agentd/client.js', patchOf(patchOf(CL, '      if (this._stopped) { this._flight(false); resolve(); return; }\n', ''), 'if (!this._stopped) this._connectNow().catch(() => { });', 'this._connectNow().catch(() => { });'), 'redial-after-stop').DeviceManager;
-    dmode.silent = true;
-    const st2 = await stopLeg('devX', DeviceManager), st2R = await stopLeg('devXR', REDIAL);
-    await sleep(850);
-    for (const x of [st2, st2R]) { try { x.s.destroy(); } catch { } }
-    dmode.silent = false;
-    ok(st2.after === 0, `⑬e a mark's try ended by stop() arms NO re-dial: no connect after the stop (${st2.after})`);
-    ok(st2R.after >= 1, `RED (a re-dial armed after the stop): a connect runs on the stopped manager 700 ms later (${st2R.after})`);
+    const st2 = await stopLeg('devX', DeviceManager);
+    ok(st2.armed === 0 && st2.after === 0, `⑬e a mark's try ended by stop() arms NO re-dial: no connect after the stop (${JSON.stringify(st2)})`);
+    const REDIAL = MC.load('src/agentd/client.js', patchOf(patchOf(CL, '      if (this._stopped) { resolve(); return; }\n', ''), 'if (this._stopped) stopped(); else go();', 'go();'), 'redial-after-stop').DeviceManager;
+    const st2R = await stopLeg('devXR', REDIAL);
+    ok(st2R.armed === 1 && st2R.after === 1, `RED (a re-dial armed after the stop): it outlives the stop and connects on the stopped manager (${JSON.stringify(st2R)})`);
     // ⑬f r14742 (g): A REVERSE FORWARD's ACCEPT on a pushing link is REFUSED (no new work on it)
     const acceptOn = (DM) => {
       const dm = new DM({ dataDir: t3, bundlePath: SMALL, version: '1.1.1', log: () => { } });
@@ -547,28 +563,11 @@ console.log('— device-update unit 1: the bounds by progress, the marks, the re
     ok(al.dropped === true && /its link was dropped; the update is asked again at the next hello/.test(al.line), `⑬g an owner's Allow whose try fails DROPS its link and says so: «${al.line.slice(0, 160)}»`);
     const alR = await allowLeg('devAlR', copyOf('return again(false).then(() => { if (e && typeof e === \'object\') e.linkDropped = true; throw e; }); });', 'throw e; });', 'allow-keeps-link'));
     ok(alR.dropped === false && !/its link was dropped/.test(alR.line), `RED (no drop): the failed Allow keeps its link, and its line says no drop (${JSON.stringify(alR)})`);
-    // ⑬h r14742 (b)/(g): TWO ROADS, ONE RECORD — while one road's push is in flight, the other road's hello judges nothing and opens
-    // WITHOUT a push; a signature refusal is written whatever the record's push id
-    const twoRoads = async (key, DM) => {
-      dmode.silent = true;
-      // road one: its hello pushes and the device says nothing — the try stays in flight (its connect() waits for it: not awaited)
-      const s1 = net.connect(dsrv.address().port, '127.0.0.1'); await new Promise((r) => s1.on('connect', r));
-      const one = new DM({ dataDir: t3, bundlePath: SMALL, version: '1.1.1', log: () => { }, journal: () => { }, helloKey: 'dev:' + key, transport: { kind: 'stream', hostToken: 'vsht_x', getStream: () => s1 }, upgradeLedger: DPm.upgradeLedgerFor(key), upgradeBounds: { ...B, landingMs: 5000, stallMs: 5000 }, upgradeClock: C });
-      const p0 = pushes; one.connect().catch(() => { });
-      await waitFor(() => pushes > p0, 1500);
-      const inFlight = (DPm.upgradeLedgerFor(key).get('9.9.9') || {}).code === 'pushing';
-      const two = await dialIn(key, DM);                 // road two, the same machine's record
-      const rec = DPm.upgradeLedgerFor(key).get('9.9.9') || {};
-      one.stop(); two.dm.stop(); try { s1.destroy(); } catch { } dmode.silent = false;
-      return { inFlight, pushes: pushes - p0, two: two.r, code: rec.code };
-    };
-    const tr = await twoRoads('devTwo', DeviceManager);
-    ok(tr.inFlight && tr.pushes === 1 && tr.two === 'connected' && tr.code === 'pushing', `⑬h two roads, one record: while road one's push is in flight, road two's hello judges nothing and opens WITHOUT a push (${JSON.stringify(tr)})`);
-    const trR = await twoRoads('devTwoR', copyOf('            const elsewhere = msg.daemonVersion !== expected && this._pushElsewhere();', '            const elsewhere = false;', 'no-elsewhere'));
-    ok(trR.code !== 'pushing', `RED (no one-push-a-record): road two judges road one's LIVE push as lost (${JSON.stringify(trR)})`);
+    // ⑬h r14742 (b), kept by r14752 (C): a signature refusal is written WHATEVER the record's push id (the id moves on ONE road too,
+    // by a second link's hello) — its give-up and its item
     const sigFact = (DM) => {
       const Ls = DPm.upgradeLedgerFor('devSig' + (DM === DeviceManager ? '' : 'R')), heard = [];
-      Ls.set('9.9.9', { tries: 1, code: 'pushing', pushId: 'aaaa0000' });   // the record moved on: another road's try is in it
+      Ls.set('9.9.9', { tries: 1, code: 'pushing', pushId: 'aaaa0000' });   // the record moved on: a later try's id is in it
       const dm = new DM({ dataDir: t3, bundlePath: SMALL, version: '1.1.1', log: () => { }, journal: () => { }, upgradeLedger: Ls, onUpgradeRefused: (...a) => heard.push(a) });
       const e = Object.assign(new Error('bad-signature: no'), { code: 'bad-signature' });
       dm._refused(e, '0.0.1', '9.9.9', null, 'bbbb1111'); dm._tryFailed(e, { from: '0.0.1', expected: '9.9.9', pushId: 'bbbb1111' });
@@ -580,6 +579,30 @@ console.log('— device-update unit 1: the bounds by progress, the marks, the re
     const SIGR = MC.load('src/agentd/client.js', patchOf(patchOf(CL, '    const cur = this._ledgerRead(to);\n    cur.tries = Math.max(3, cur.tries);', '    const cur = this._ledgerRead(to);\n    if (pushId != null && cur.pushId !== pushId) return;\n    cur.tries = Math.max(3, cur.tries);'), ' && !SIG.REFUSALS.includes(code)) return;', ') return;'), 'sig-by-id').DeviceManager;   // stale-pins: kept — the red's replacement: the id check round 380 removed
     const sfR = sigFact(SIGR);
     ok(!sfR.final && sfR.heard === 0, `RED (the refusal dropped because the record's id moved): no give-up, no item (${JSON.stringify(sfR)})`);
+    // ⑬i r14752 (e)(2): A MARK's PUSH TAKES THE HELLO's CEILING — the two ceilings DIFFERENT (the hello's 2 s, an open link's 50 s, on
+    // the stand-in clock; the stall and landing bounds out of reach); the device takes every byte and says nothing. The clock moves past
+    // the hello's ceiling alone, and the leg waits for a FACT: the record judged, or the looks having read the moved clock three times
+    const ceilLeg = async (key, DM) => {
+      dmode.silent = true;
+      const s = net.connect(dsrv.address().port, '127.0.0.1'); await new Promise((r) => s.on('connect', r));
+      const Lc = DPm.upgradeLedgerFor(key);
+      Lc.set('9.9.9', { tries: 1, spaced: true, mark: 0, nextAt: clock + 120000, code: 'landing-silent' });
+      const dm = new DM({ dataDir: t3, bundlePath: SMALL, version: '1.1.1', log: () => { }, journal: () => { }, helloKey: 'dev:' + key, transport: { kind: 'stream', hostToken: 'vsht_x', getStream: () => s }, upgradeLedger: Lc, upgradeBounds: { stallMs: 1e9, landingMs: 1e9, helloCeilingMs: 2000, linkCeilingMs: 50000, tickMs: 20 }, upgradeClock: C });
+      await dm.connect();
+      const mk = timers[timers.length - 1]; timers.splice(timers.indexOf(mk), 1);
+      const p0 = pushes; clock += 120000; mk.fn();
+      await waitFor(() => pushes > p0);   // the device saw the push: the try began (its ceiling counts from its start)
+      clock += 2500;                      // past the hello's ceiling, far under an open link's
+      const r0 = C.reads;
+      await waitFor(() => (Lc.get('9.9.9') || {}).code !== 'pushing' || C.reads >= r0 + 3);
+      const code = (Lc.get('9.9.9') || {}).code, looked = C.reads - r0;
+      dm.stop(); try { s.destroy(); } catch { } dmode.silent = false;
+      return { code, looked };
+    };
+    const cl = await ceilLeg('devC', DeviceManager);
+    ok(cl.code === 'try-ceiling', `⑬i a mark's push ends at the HELLO's ceiling (2 s of 50 s): try-ceiling (${JSON.stringify(cl)})`);
+    const clR = await ceilLeg('devCR', copyOf('ceilingMs: mark ? this._upBounds.helloCeilingMs : this._upBounds.linkCeilingMs', 'ceilingMs: this._upBounds.linkCeilingMs', 'no-mark-ceiling'));
+    ok(clR.code === 'pushing' && clR.looked >= 3, `RED (the mark word dropped): the looks read the moved clock and the try runs on under an open link's ceiling (${JSON.stringify(clR)})`);
     // ⑭ THE LEDGER HOLDS ACROSS A RESTART: a fresh module (its memory empty) reads the record its store kept
     const store = new Map(), S = { get: (k) => store.get(k), set: (k, r) => store.set(k, r) };
     const W = require('../src/server/device-upgrade-watch.js');
@@ -593,7 +616,7 @@ console.log('— device-update unit 1: the bounds by progress, the marks, the re
     const got = watch.onAgentUpgrade('tries-get', { key: 'dev:devW' });
     ok(kept === true && !!got && got.expected === '9.9.9' && got.code === 'link-lost' && !!watch.tries()['dev:devW'], 'the watch\'s door keeps the record in its own record (tries-set / tries-get, written through its store writer)', got);
     try { watch.stop(); } catch { }
-    // ⑮ THE SSH ROAD (hosts._deviceConnect, its REAL construction): THE ONE ledger keyed as its hello key, and a journal of its own; and
+    // ⑮ THE SSH ROAD (hosts._deviceConnect, its REAL construction): its OWN record (host:<id>), and a journal of its own; and
     // ⑯ THE AUDIT through each road's REAL construction into the REAL audit file — a push is ONE line there
     const { HostManager } = require('../src/hosts.js');
     const pushOver = (dm) => { const fm = { onControl: () => { }, data: () => true, control: (m) => { if (m.op === 'upgrade') setImmediate(() => fm.onControl({ op: 'upgrade-done' })); } }; return dm._upgrade(fm, { from: '0.0.1' }); };
@@ -615,7 +638,7 @@ console.log('— device-update unit 1: the bounds by progress, the marks, the re
       return { id, lines, kept, journals };
     };
     const ss = await sshRoad(HostManager, 'real');
-    ok(!!ss.kept && ss.kept.tries === 1 && ss.kept.spaced === true && ss.journals, `⑮ the SSH road keeps THE ONE ledger (keyed host:<id>, its hello key) and a journal of its own (its log is silent)`, ss.kept);
+    ok(!!ss.kept && ss.kept.tries === 1 && ss.kept.spaced === true && ss.journals, `⑮ the SSH road keeps its OWN record (keyed host:<id>) and a journal of its own (its log is silent)`, ss.kept);
     ok(ss.lines.length === 1 && ss.lines[0].hostId === ss.id && ss.lines[0].by === 'system:device-upgrade' && ss.lines[0].ok === true && ss.lines[0].layer === 'code', `⑯ THE AUDIT, ssh road (its REAL construction): a push is ONE line in the REAL audit file, by the machine's row id`, ss.lines);
     const HSRC = fs.readFileSync(path.join(REPO, 'src/hosts.js'), 'utf8');
     const HNA = MC.load('src/hosts.js', patchOf(HSRC, '      onAct: (line) => this.noteAct(id, line), // lane device-act-audit: every act sent over this link = one line of data/device-audit.jsonl\n', ''), 'no-act').HostManager;
@@ -640,6 +663,48 @@ console.log('— device-update unit 1: the bounds by progress, the marks, the re
     const DNA = MC.load('src/server/dial-pairing.js', patchOf(DSRC, "      onAct: (line) => { const h = hosts.findByDeviceId(deviceId); hosts.noteAct(h ? h.id : 'host-dial-' + deviceId, line); },\n", ''), 'no-act-dial');
     const dsR = await dialRoad(DNA, 'red');
     ok(dsR.lines.length === 0, `RED (the dial road without its audit writer): the push leaves NO line (${dsR.lines.length})`);
+    // ⑰ r14752 (A) / (e)(3): TWO ROADS, TWO RECORDS, BY CONSTRUCTION — a GRADUATED host's ssh road (hosts.js, its real construction) and
+    // its device's dial road (dial-pairing's upgradeLedgerFor) reach two agent PROCESSES that can stand at different versions; each keeps
+    // its own record. (1) Road A (the dial road) lands; road B (the ssh road) then says hello at ITS OWN old version: no «not converged»,
+    // no try of A's counted against B, B is due and pushed. (2) Road A given up: B is still due and pushed. (3) A match on B leaves A's
+    // record as it is. Each road's link stands in over the stand-in device, with the record its construction built.
+    const roadsOf = async (HM, tag) => {
+      const dir = path.join(t3, 'roads-' + tag); fs.mkdirSync(dir, { recursive: true });
+      const H = new HM({ dataDir: dir });
+      const id = H.add({ name: 'studio', host: 'studio.example', user: 'u' });
+      const dev = H.graduateDial(id).deviceId;
+      H.agentdDeps = { ensureAgentdOnHost: async () => { }, bundlePath: SMALL, version: '1.1.1', agentdHostToken: () => 'vsht_x' };
+      H._armDirtyPush = () => { };
+      const ssh = await stubConnect(() => H.device(id));
+      const LB = ssh._upgradeLedger; try { ssh.stop(); } catch { }
+      return { dev, LA: DPm.upgradeLedgerFor(dev), LB };
+    };
+    const twoRoads = async (HM, tag) => {
+      const { dev, LA, LB } = await roadsOf(HM, tag);
+      LA.set('9.9.9', {}); LB.set('9.9.9', {});   // both records clean (a row id may repeat across runs; the map is the module's)
+      const nc = (j0) => journal.slice(j0).some((l) => /not-converged/.test(l));
+      dmode.done = true; dmode.helloV = '0.0.1';
+      let p0 = pushes; const j0 = journal.length;
+      const a = await dialIn(dev, DeviceManager, LA); a.dm.stop();   // (1) road A's hello pushes; the push lands
+      const aCode = (LA.get('9.9.9') || {}).code;
+      dmode.helloV = '0.0.1';                                        // road B's agent: its own old version
+      const b = await dialIn(dev, DeviceManager, LB); b.dm.stop();
+      const one = { pushes: pushes - p0, notConverged: nc(j0), aCode, bTries: (LB.get('9.9.9') || {}).tries };
+      LB.set('9.9.9', {}); LA.set('9.9.9', { tries: 3, gaveUp: true, final: true, code: 'not-converged' });   // (2) road A given up
+      dmode.helloV = '0.0.1'; p0 = pushes;
+      const b2 = await dialIn(dev, DeviceManager, LB); b2.dm.stop();
+      const two = { pushes: pushes - p0 };
+      dmode.helloV = '9.9.9';                                        // (3) road B's agent at the expected version
+      const b3 = await dialIn(dev, DeviceManager, LB); b3.dm.stop();
+      const three = { aFinal: (LA.get('9.9.9') || {}).final === true, b: b3.r };
+      dmode.done = false; dmode.helloV = '0.0.1';
+      return { one, two, three };
+    };
+    const rd = await twoRoads(HostManager, 'real');
+    ok(rd.one.pushes === 2 && rd.one.notConverged === false && rd.one.aCode === 'done' && rd.one.bTries === 1 && rd.two.pushes === 1 && rd.three.aFinal === true && rd.three.b === 'connected', `⑰ two roads, TWO records (by each road's construction): road A's landing makes no false «not converged» on road B, counts nothing against it, B is pushed; road A given up, B is still pushed; a match on B leaves A's record (${JSON.stringify(rd)})`);
+    const HSHARED = MC.load('src/hosts.js', patchOf(HSRC, "ledgerFor('host:' + id, { store:", "ledgerFor(h.deviceId ? 'dev:' + h.deviceId : 'host:' + id, { store:"), 'shared-key').HostManager;   // stale-pins: kept — the red's replacement: the shared key round 381 took out
+    const rdR = await twoRoads(HSHARED, 'red');
+    ok(rdR.one.notConverged === true && rdR.two.pushes === 0 && rdR.three.aFinal === false, `RED (the shared key put back): road A's landing is road B's false «not converged», A's give-up closes B, B's match clears A (${JSON.stringify(rdR)})`);
   } finally {
     try { dsrv.close(); } catch { }
     fs.rmSync(t3, { recursive: true, force: true });

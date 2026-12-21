@@ -2512,9 +2512,12 @@ class HostManager {
       onUpgradeStuck: (from, to, info) => this.onAgentUpgrade?.('stuck', { ...(info || {}), hostKey: id, machine: h.name || id, from, to }),
       helloKey: h.deviceId ? 'dev:' + h.deviceId : 'host:' + id,   // B-0194: the update refused at each reconnect folds across these instances — ONE store with the dial road for a graduated host; host ids and device ids never share a name
       onVersionMatch: (v) => this.onAgentUpgrade?.('matched', { hostKey: id, version: v }),
-      // device-update unit 1 (主开发 r14718 (6)): the ssh road keeps THE ONE try ledger too, keyed as its hello key (a graduated host
-      // shares its device's), mirrored through the watch's door; its try lines speak in the journal (this road's `log` is silent)
-      upgradeLedger: require('./server/device-upgrade-watch.js').ledgerFor(h.deviceId ? 'dev:' + h.deviceId : 'host:' + id, { store: { get: (k) => this.onAgentUpgrade?.('tries-get', { key: k }), set: (k, r) => this.onAgentUpgrade?.('tries-set', { key: k, rec: r }) } }),
+      // device-update unit 1 (主开发 r14752 (A)): ONE TRY RECORD A ROAD — this road's own, keyed by its row id ('host:<id>'), a
+      // graduated host's too: its ssh road reaches the STANDING agent behind the stdio bridge, its dial road the dial agent — two
+      // processes that can stand at different versions, so one road's tries never judge the other's (the release kept them apart).
+      // Mirrored through the watch's door; its try lines speak in the journal (this road's `log` is silent). The refusals' fold store
+      // (helloKey above) stays shared: it folds a notice and judges no try.
+      upgradeLedger: require('./server/device-upgrade-watch.js').ledgerFor('host:' + id, { store: { get: (k) => this.onAgentUpgrade?.('tries-get', { key: k }), set: (k, r) => this.onAgentUpgrade?.('tries-set', { key: k, rec: r }) } }),
       journal: (line) => console.log(line),
       onUpgradeBegin: (from, to) => this.onAgentUpgrade?.('begun', { hostKey: id, machine: h.name || id, from, to }), // lane win-upgrade-pipe
       onUnitCure: (facts) => this.onAgentUpgrade?.('cure', { ...(facts || {}), hostKey: id, machine: h.name || id }), // B-43ba road (i): the unit's read before an update, on the row

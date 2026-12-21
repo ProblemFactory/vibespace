@@ -91,10 +91,10 @@ function goneItemOf({ machine, to }) {
   return { text: fill(T, p), detail: fill(D1, p), i18n: { text: { key: T, params: p }, detail: [{ key: D1, params: p }] } };
 }
 
-// THE UPDATE's TRY LEDGER (device-update unit 1, 主开发 r14718 (6) / r14724 (3)): a machine's tries of ONE bundle version —
-// {expected, tries, gaveUp, mark, nextAt, code, bytes, size, final} (src/agentd/client.js reads and writes it). ONE map in memory for
-// every road, keyed as the hub's hello keys a machine (a dial device 'dev:<id>', an ssh row 'host:<id>', a graduated host its device's
-// 'dev:<id>'), so a rebuilt manager never starts over; MIRRORED into the watch's record (`tries`, through the watch's door: the
+// THE UPDATE's TRY LEDGER (device-update unit 1, 主开发 r14718 / r14724 (3) / r14752 (A)): a road's tries of ONE bundle version —
+// {expected, tries, gaveUp, mark, nextAt, code, bytes, size, final} (src/agentd/client.js reads and writes it). ONE map in memory,
+// ONE RECORD A ROAD (a dial device 'dev:<id>', an ssh row 'host:<id>' — a graduated host's ssh road too: its two roads reach two agent
+// processes that can stand at different versions), so a rebuilt manager never starts over; MIRRORED into the watch's record (`tries`, through the watch's door: the
 // events 'tries-get' / 'tries-set') so a hub restart neither forgets a given-up version nor gives a restart loop fresh tries. A key
 // the memory has not seen asks the record once; a record HELD unread answers nothing — the release's three tries, the hold said.
 const TRY_LEDGERS = new Map();
