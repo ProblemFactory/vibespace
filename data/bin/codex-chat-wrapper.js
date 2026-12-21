@@ -612,7 +612,17 @@ const resetCreditGoWaiters = new Map(); // idempotencyKey → resolve({go, why})
 // A reply that meets no waiting ask takes nothing: an ask whose bound expired (its entry deleted below), a resume whose load ended
 // (endResumeLoad drops its entry: a superseded ask), a line of a process the kill ended (its listeners removed, jumpRestartGo)
 const THREAD_ASKS = new Set(['thread/start', 'thread/resume', 'thread/fork']);
-function takeThreadAtReply(result) { const tid = asString(result?.thread?.id); if (tid) meta.threadId = tid; }
+// r14879 (2): when the reply CHANGES the held id (a fork; a resume that answers another id; the first start, none held), the record that
+// re-points the hub (updateMetaFromThread's session_meta + wrapper_meta) goes out HERE, before any follower of the chunk is filed — a
+// program build that sends no announcement after a fork's reply would otherwise have the fork's lines (a usage count among them) filed
+// under the parent's key. The ask's continuation writes it again with the same values
+function takeThreadAtReply(result) {
+  const tid = asString(result?.thread?.id);
+  if (!tid) return;
+  const changed = tid !== meta.threadId;
+  meta.threadId = tid;
+  if (changed) updateMetaFromThread(result);
+}
 function request(method, params, timeoutMs = 30000) {
   const id = nextId++;
   send({ id, method, params });
@@ -1371,11 +1381,12 @@ function handleNotification(method, params) {
     return;
   }
   if (method === 'thread/name/updated') {
-    // r14869 (2): a rename applies ONLY when it names the thread held — the gate above cannot judge it while no id is held, and the
-    // release took «the id it names, else the held one» then (another connection's rename before the first reply set the id and the
-    // name, and the name could stick); any other is counted and changes nothing
+    // r14869 (2) / r14879 (1): a rename applies when an id is HELD and the rename names it or names none (the release applied a rename
+    // naming no thread to the held one); while none is held — the gate above cannot judge it, and the release took «the id it names, else
+    // the held one» (another connection's rename before the first reply set the id and the name, and the name could stick) — or when it
+    // names another, it is counted and changes nothing
     const named = asString(params?.threadId);
-    if (named && meta.threadId && named === meta.threadId) updateMetaFromThread({ thread: { id: named, name: resolveThreadName(params) } });
+    if (meta.threadId && (!named || named === meta.threadId)) updateMetaFromThread({ thread: { id: meta.threadId, name: resolveThreadName(params) } });
     else noteForeignDrop(method, named || '(no thread id)', 'rename');
     return;
   }
@@ -4237,7 +4248,7 @@ async function handleInput(msg) {
     if (!meta.threadId) throw new Error('No threadId available for thread/name/set');
     const name = typeof msg.name === 'string' ? msg.name.trim() : '';
     const response = await request('thread/name/set', { threadId: meta.threadId, name }, 30000);
-    updateMetaFromThread(response || { thread: { id: meta.threadId, name } });
+    updateMetaFromThread(response?.thread ? response : { thread: { id: meta.threadId, name } });   // r14879 (5): a reply with no thread keeps the person's new name
   }
 }
 
