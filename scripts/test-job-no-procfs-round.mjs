@@ -262,7 +262,9 @@ const tN = turnScene(REAL, 'turn'), tNR = turnScene(FBJ([["    const k = stamp.l
 console.log('§8 r12854 F-D — R3 and r12858 (1)');
 ok(eC.first && eC.during.asks === 1 && eC.during.b && eC.during.c && eC.after === 2, 'r12858 (1) ONE LISTING, NEVER TWO AT ONCE: a child not yet ended holds the next two passes (no ask, unknown at once); after its end the next pass asks one', eC);
 ok(eCR.during.asks >= 2, 'RED (today\'s, in a copy): the pass after the settle asks a SECOND listing while the first child still runs — the law above bites', eCR);
-ok(eI.settled && eI.settledIn < IGNORE_RACE_MS && !eI.outAfter && eI.fresh, `F-D R3 (a) A LISTING CHILD THAT IGNORES ITS FIRST SIGNAL: the pass's promise settled by itself (${eI.settledIn} ms against a ${IGNORE_LISTING_MS} ms bound), nothing left out, the next pass asked a FRESH listing`, eI);
+// 主开发 r14754 (the family read): «settled» is the fact — the pass's own promise won its race against the window's own bound; its length,
+// read on this suite's loop after that race, is printed and no longer judged (a loaded loop can read it past the window it won inside)
+ok(eI.settled && !eI.outAfter && eI.fresh, `F-D R3 (a) A LISTING CHILD THAT IGNORES ITS FIRST SIGNAL: the pass's promise settled by itself inside its ${IGNORE_RACE_MS} ms window (read ${eI.settledIn} ms; the listing's bound ${IGNORE_LISTING_MS} ms), nothing left out, the next pass asked a FRESH listing`, eI);
 ok(!eIR.settled && eIR.outAfter, 'RED (today\'s, in a copy: SIGTERM and no settle of its own): the pass stays out while the child ignores its signal — every later pass would join it for good — the law above bites', eIR);
 // r14631: a scene judged only where it FORMED (its listing held while the ticks waited), EVERY tick of its engine settled (the boot tick's
 // too: the one that waits) and its runs' own starts SETTLED — each else named
