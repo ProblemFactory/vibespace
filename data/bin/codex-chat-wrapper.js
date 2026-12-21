@@ -3805,6 +3805,11 @@ async function handleInput(msg) {
       // one stops too), captured ONCE so the coalescing key and the RPC name
       // the same turn.
       const stopTurnId = meta.activeTurnId;
+      // r14953 (item 2): A PERSON's STOP that names a turn a jump marked takes that turn's end as the PERSON's — the jump's mark leaves
+      // before the interrupt, so its end is drawn «Interrupted» (src/codex-message-manager.js draws none for a jump-marked end). Only
+      // where no jump act still stands for it: the sweep above handed the jump's row back (jumpLeft → actOff), so its notice and its
+      // «did not run» line stay, both true; a row the sweep could not take back keeps its act, and that end stays the jump's
+      if (stopTurnId && !(jumpAct && jumpAct.turnId === stopTurnId)) jumpStops.delete(stopTurnId);
       if (stopTurnId) await interruptTurn(stopTurnId);
       // Re-read once more: the interrupt itself is a queue-mutating event on
       // the server side, and an unreadable/undeletable item must still be shown.

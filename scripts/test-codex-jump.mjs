@@ -529,7 +529,45 @@ section('STILL RUNNING (r14302 / r14303) — a turn stopped with a command still
   } finally { if (hadDoc) globalThis.document = doc0; else delete globalThis.document; }
 });
 
-await runSections(SECTIONS, [[0, 1, 6], [2, 3, 4, 5, 7], [8, 9, 10, 11, 12]], ok);
+// ── r14953 (item 2): A PERSON's STOP CROSSING A «now» — the turn a jump marked, stopped by the person too, is drawn as the person's ──
+// The stand-in answers the jump's interrupt and ends the turn 900 ms later ($STAND_IN_LATE_INTERRUPT_MS), so the person's Stop comes
+// while that turn still runs: its sweep hands the jump's row back (the jump's «did not run» line) and its own interrupt names the same
+// turn — two turn/interrupt requests naming one turn are the scene's formation fact (NOT FORMED by name otherwise). The product: the
+// turn's end carries NO jump mark, and the REAL Codex normalizer over this run's own records draws ONE «Interrupted»; the jump's notice
+// and its «did not run» line stay. RED in a copy with the release's line (the mark kept): the end is the jump's, no «Interrupted».
+async function crossScene(tag, { script = undefined } = {}) {
+  const w = start(tag, { script, env: { STAND_IN_LATE_INTERRUPT_MS: '900', CODEX_WEBUI_JUMP_STOP_MS: '60000' } });
+  await w.up();
+  const ran = await w.running('HOLD-C the turn a jump and then the person stop');
+  w.send(frame('now'));
+  const formed = { stopped: await until(() => !!answer(w) && answer(w).jump.did === 'stopped', 6000) };
+  w.send({ type: 'interrupt' });   // the person's Stop, the jump's interrupt in flight
+  formed.ended = await until(() => w.events('turn_aborted').length >= 1, 6000);
+  formed.dropped = await until(() => !!back(w) && !!lostLine(w), 6000);   // the sweep handed the jump's row back, said
+  const ints = methods(w, 'turn/interrupt');
+  formed.crossed = ints.length === 2 && !!ints[0].params.turnId && ints[1].params.turnId === ints[0].params.turnId;
+  return { w, ran, formed };
+}
+section('STOP CROSSES A «now» (r14953) — the person\'s Stop of a turn a jump marked: that turn\'s end is the person\'s — ONE «Interrupted»; the jump\'s notice and its «did not run» line stay', async (ok) => {
+  const CROSS_LINE = '      if (stopTurnId && !(jumpAct && jumpAct.turnId === stopTurnId)) jumpStops.delete(stopTurnId);\n';
+  const [X0, XR] = await Promise.all([crossScene('cross'), crossScene('cross-red', { script: mut(CROSS_LINE, '', 'stop-keeps-jump-mark') })]);
+  const { CodexMessageManager } = require(path.join(REPO, 'src/codex-message-manager.js'));
+  const drawn = (w) => { const mm = new CodexMessageManager('cx-cross-' + Math.random().toString(36).slice(2)); for (const r of w.recs.slice()) { try { mm.processLive(r); } catch { } } return { cancels: mm.messages.filter((m) => m.status === 'interrupted').length, jumps: mm.messages.filter((m) => m.noticeKind === 'jump').length }; };
+  const unformed = (s) => Object.entries(s.formed).filter(([, v]) => !v).map(([k]) => k);
+  if (unformed(X0).length) ok(false, `STOP CROSSES A «now» — NOT FORMED: ${unformed(X0).join(', ')} (the scene's facts, not a verdict)`, X0.formed);
+  else {
+    const ab = X0.w.events('turn_aborted')[0], d = drawn(X0.w);
+    ok(X0.ran && !ab.jump && d.cancels === 1, 'a person\'s Stop crossing a «now» takes that turn\'s end as the PERSON\'s: no jump mark on its end, and the REAL Codex normalizer draws ONE «Interrupted»', { ab, d });
+    ok(d.jumps >= 2 && !!lostLine(X0.w) && lostLine(X0.w).jump.lost === 'stop', '…the jump\'s notice and its «did not run» line (a Stop dropped it) stay — both true', d);
+  }
+  await X0.w.end();
+  if (unformed(XR).length) ok(false, `STOP CROSSES A «now» RED — NOT FORMED: ${unformed(XR).join(', ')}`, XR.formed);
+  else { const ab = XR.w.events('turn_aborted')[0], d = drawn(XR.w);
+    ok(!!ab.jump && d.cancels === 0, 'RED CONTROL (the release\'s line, the jump\'s mark kept, in a copy): the turn\'s end is the jump\'s — the person\'s own Stop draws no «Interrupted»', { ab, d }); }
+  await XR.w.end();
+});
+
+await runSections(SECTIONS, [[0, 1, 6], [2, 3, 4, 5, 7], [8, 9, 10, 11, 12, 13]], ok);
 { const met = ALL.filter((w) => w.inputLost && w.inputLost.length).map((w) => ({ scene: path.basename(w.d), met: w.inputLost }));
   ok(met.length === 0, `every frame a leg wrote went to a wrapper still to read it (${ALL.length} scenes; r14570 / r14630 (h))`, met); }
 console.log(`\n${pass} passed, ${fail} failed`);
