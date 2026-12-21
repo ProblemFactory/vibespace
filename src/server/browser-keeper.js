@@ -115,8 +115,12 @@ function webmcpNamedBy({ configs = [], args = '' } = {}) {
   return { keys, switches };
 }
 const WEBMCP_NONE = Object.freeze({ keys: Object.freeze([]), switches: Object.freeze([]) });
+/** row B-4112 (round 379): a verdict NOT KNOWN (the person's config not readable, or not yet read and its one seed failed) — the rule
+ *  WITHHOLDS the pair there (the safe side: a pair of ours would beat a value of theirs), never sets it. */
+const WEBMCP_UNKNOWN = Object.freeze({ keys: Object.freeze([]), switches: Object.freeze([]), unknown: true });
 /** row B-4112 (round 378): THE VERDICT KEPT BESIDE A COMPOSED CONFIG'S PATH, in memory — set by whoever composed the file, from the
- *  objects it held; the rule reads it here and never the file. Bounded (the oldest entries go first). */
+ *  objects it held; the rule reads it here and never the file. Bounded (the oldest entries go first): a path dropped from it, like a
+ *  path nobody kept, falls to the person's own verdict (seeded once a hub life; unknown ⇒ the pair withheld — round 379). */
 const webmcpNamedAt = new Map();
 function keepWebmcpAt(file, verdict) {
   if (typeof file !== 'string' || !file) return file;
@@ -124,12 +128,12 @@ function keepWebmcpAt(file, verdict) {
   while (webmcpNamedAt.size > 4096) webmcpNamedAt.delete(webmcpNamedAt.keys().next().value);
   return file;
 }
-const webmcpMerge = (...vs) => ({ keys: vs.flatMap((v) => (v && v.keys) || []), switches: vs.flatMap((v) => (v && v.switches) || []) });
+const webmcpMerge = (...vs) => ({ keys: vs.flatMap((v) => (v && v.keys) || []), switches: vs.flatMap((v) => (v && v.switches) || []), ...(vs.some((v) => v && v.unknown) ? { unknown: true } : {}) });
 const webmcpArgsText = (a) => (Array.isArray(a) ? a.filter((x) => typeof x === 'string').join(' ') : typeof a === 'string' ? a : '');
 /** PURE → the env pairs a driver call gets: WEBMCP_PAIR's, or none where the person's own config or a launch's switches name the feature. */
 function webmcpPairsFor({ configs = [], args = '', named = null } = {}) {
   const n = webmcpMerge(webmcpNamedBy({ configs, args }), named);
-  return n.keys.length || n.switches.length ? {} : { ...WEBMCP_PAIR };
+  return n.unknown || n.keys.length || n.switches.length ? {} : { ...WEBMCP_PAIR };   // round 379: unknown ⇒ withheld
 }
 const GR = require('../browser-gone-record.js'); // B-346d's recorder (r1228): THE one journal record at «daemon gone» (PURE)
 const SL = require('./signal-ledger.js'); // B-346d's recorder (c): the hub's own signals, one small ledger a pid
@@ -460,6 +464,7 @@ function create({ refusedTellMs = 3000 /* row B-ae8c r12523 (a): a refusal's tel
   hubClaim = true /* row B-456e U1: false = a PRIVATE keeper (the legacy-adopt migration's) — not a hub: it writes no claim, whatever home it is handed */,
   claimStall = null /* r10133 (d): a suite's placed stall, called right before the claim's write (a rival start at that very moment) */ } = {}) {
   let personWebmcp = null;   // row B-4112 (round 378): the person's own config's verdict, kept at the keeper's existing read of it (userConfigRead) — declared first, read by every call's wrapper
+  let personSeeded = false;  // row B-4112 (round 379): the ONE seed of that verdict this hub life has spent (webmcpKeptFor)
   // row B-456e U1 (主开发 r9829 (1)): THE CLAIM's HOME is the one this keeper is HANDED — never a home read inside it (the default
   // above): a keeper made with no home makes no claim (its reason said once), so a suite's keeper never writes under a real home
   const handedHome = (() => { const o = arguments[0]; return o && typeof o === 'object' && Object.prototype.hasOwnProperty.call(o, 'homeDir') && typeof o.homeDir === 'string' && o.homeDir ? o.homeDir : null; })();
@@ -2632,10 +2637,10 @@ function create({ refusedTellMs = 3000 /* row B-ae8c r12523 (a): a refusal's tel
     const src = path.join(homeDir, B.USER_CONFIG_REL);
     let user = null;
     try { user = JSON.parse(fs.readFileSync(src, 'utf8')); } catch (e) {
-      if (e && e.code !== 'ENOENT') return { user: null, say: [`unreadable:${src}`, `${src} does not parse (${e.message}) — the browser CLI would refuse it too; the keeper's calls keep the CLI's own config search until it is fixed`] };
+      if (e && e.code !== 'ENOENT') { personWebmcp = WEBMCP_UNKNOWN; return { user: null, say: [`unreadable:${src}`, `${src} does not parse (${e.message}) — the browser CLI would refuse it too; the keeper's calls keep the CLI's own config search until it is fixed`] }; }
       user = null;
     }
-    personWebmcp = user && typeof user === 'object' && !Array.isArray(user) ? webmcpNamedBy({ configs: [user] }) : WEBMCP_NONE;   // row B-4112: kept at THIS read (made at each composition) — no read of its own
+    personWebmcp = user === null ? WEBMCP_NONE : typeof user === 'object' && !Array.isArray(user) ? webmcpNamedBy({ configs: [user] }) : WEBMCP_UNKNOWN;   // row B-4112: kept at THIS read (made at each composition) — no read of its own; not an object ⇒ unknown
     if (user !== null && (typeof user !== 'object' || Array.isArray(user))) return { user: null, say: [`notobj:${src}`, `${src} is not a JSON object — the keeper's calls keep the CLI's own config search until it is fixed`] };
     return { user, say: null };
   }
@@ -2698,11 +2703,15 @@ function create({ refusedTellMs = 3000 /* row B-ae8c r12523 (a): a refusal's tel
   }
   /** lane tailnet-names: a browser's launch stamp (the audit route's LAW 2 words) — undefined when it has no record */
   function tailnetOf(profileId) { const r = reg.browsers[String(profileId || '')]; return r ? (r.tailnet || null) : undefined; }
-  /** row B-4112 (round 378): the verdict for a config path — the one kept beside it when it was composed, else the person's own
-   *  (kept at the keeper's last read of their config — made at each composition), else none. In memory only: no file is read. */
+  /** row B-4112 (round 378 / 379): the verdict for a config path — the one kept beside it when it was composed, else the person's own
+   *  (kept at the keeper's last read of their config — made at each composition). Not yet read this hub life ⇒ SEEDED ONCE through that
+   *  same existing read (the first time a verdict is asked while it is still unknown: one read a life, none a call); unknown after it ⇒
+   *  WEBMCP_UNKNOWN, and the pair is withheld. */
   function webmcpKeptFor(file) {
     const v = typeof file === 'string' ? webmcpNamedAt.get(file) : null;
-    return v || personWebmcp || WEBMCP_NONE;
+    if (v) return v;
+    if (personWebmcp === null && !personSeeded) { personSeeded = true; try { userConfigRead(); } catch { /* it stays unknown: withheld */ } }
+    return personWebmcp || WEBMCP_UNKNOWN;
   }
   /** row B-4112: an engine's own arguments (the record's engineView, in memory) — where they name the feature. */
   function webmcpOfEngine(rec) { return rec && rec.engineView ? webmcpNamedBy({ args: webmcpArgsText(rec.engineView.args) }) : WEBMCP_NONE; }

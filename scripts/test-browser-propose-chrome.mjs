@@ -312,20 +312,25 @@ try {
       if (!ans || ans.status !== 200 || !ans.body || !Array.isArray(ans.body.env)) return { formed: false, why: 'its /resolve answer did not come', ans: ans && { status: ans.status, code: ans.body && ans.body.code } };
       const built = V.childEnv({ PATH: HUB_PATH, HOME: fakeHome }, ans.body, { home: fakeHome, uid: typeof process.getuid === 'function' ? process.getuid() : null });
       const hadPair = built.env.AGENT_BROWSER_NO_WEBMCP === '1';
-      const envC = { ...built.env, AGENT_BROWSER_SESSION: `${built.env.AGENT_BROWSER_SESSION || 'vs'}-wctl` };
+      // round 379 (e): the control's session has a PROFILE FOLDER OF ITS OWN (AGENT_BROWSER_PROFILE, the environment ranking over any
+      // config) — a second Chrome on the agent's own folder would not launch, a NOT FORMED on a correct tree
+      const ownProfile = path.join(stubDir, 'wctl-profile'); fs.mkdirSync(ownProfile, { recursive: true });
+      const envC = { ...built.env, AGENT_BROWSER_SESSION: `${built.env.AGENT_BROWSER_SESSION || 'vs'}-wctl`, AGENT_BROWSER_PROFILE: ownProfile };
       delete envC.AGENT_BROWSER_NO_WEBMCP;
       const cwdC = path.join(stubDir, 'wctl'); fs.mkdirSync(cwdC, { recursive: true });
       const runC = (argv) => new Promise((resolve) => { let out = ''; let c = null; try { c = spawn(realAb.path, argv, { env: envC, cwd: cwdC, stdio: ['ignore', 'pipe', 'pipe'] }); } catch (e) { resolve({ code: 'spawn', out: String(e && e.message) }); return; } c.stdout.on('data', (d) => { out += d; }); c.stderr.on('data', (d) => { out += d; }); const t = setTimeout(() => { try { c.kill('SIGKILL'); } catch { } }, 90000); c.on('close', (code) => { clearTimeout(t); resolve({ code, out: out.slice(-600) }); }); });
+      const ver = await runC(['--version']);   // round 379 (e): the driver's version the control met, named in its words
+      const version = (String(ver.out || '').match(/\d+\.\d+\.\d+/) || [String(ver.out || '').trim().slice(0, 40) || 'unread'])[0];
       const opened = await runC(['open', CTL_URL]);
       const t0 = Date.now();
       while (Date.now() - t0 < 15000 && !hits.some((h) => h.path === '/beacon' && h.p === '/control' && h.t === 'late')) await sleep(200);
       const closed = await runC(['close']);
       const bc = hits.filter((h) => h.path === '/beacon' && h.p === '/control');
-      return { formed: true, hadPair, opened: opened.code, closed: closed.code, beacons: bc.length, names: [...new Set(bc.flatMap(namesOf))] };
+      return { formed: true, version, hadPair, opened: opened.code, closed: closed.code, beacons: bc.length, names: [...new Set(bc.flatMap(namesOf))] };
     })();
-    if (!ctl.formed || !ctl.beacons) check('① B-4112 the WebMCP names — NOT FORMED: the control page never reported (its /resolve answer or its own browser did not come)', false, ctl);
-    else if (!ctl.names.length) check('① B-4112 the WebMCP names — NOT FORMED: the composition WITHOUT the pair shows none of the names — a Chrome that shows none measures nothing', false, ctl);
-    else check(`① B-4112 the WebMCP names on a real page: WITH the pair (the agent's own browser) NONE of them; its CONTROL (the same composition, the pair taken out, a session of its own) shows ${ctl.names.join(', ')}`, mine.length > 0 && gateOf(ctl.hadPair) && verdictOf(mine.every((h) => namesOf(h).length === 0)), { mine: mine.map((h) => ({ p: h.p, t: h.t, mc: h.mc })), control: ctl });
+    if (!ctl.formed || !ctl.beacons) check(`① B-4112 the WebMCP names — NOT FORMED: the control page never reported (its /resolve answer or its own browser did not come; the driver ${ctl.version || 'unread'})`, false, ctl);
+    else if (!ctl.names.length) check(`① B-4112 the WebMCP names — NOT FORMED: the composition WITHOUT the pair shows none of the names on the driver ${ctl.version} — a Chrome that shows none measures nothing`, false, ctl);
+    else check(`① B-4112 the WebMCP names on a real page (the driver ${ctl.version}): WITH the pair (the agent's own browser) NONE of them; its CONTROL (the same composition, the pair taken out, a session and a profile folder of its own) shows ${ctl.names.join(', ')}`, mine.length > 0 && gateOf(ctl.hadPair) && verdictOf(mine.every((h) => namesOf(h).length === 0)), { mine: mine.map((h) => ({ p: h.p, t: h.t, mc: h.mc })), control: ctl });
   } else skip('① the automation flag on a real browser: ' + realAb.error);
   const c0 = await cardState();
   const order = await evalJs(`(() => { const all = [...document.querySelectorAll('.chat-msg')]; const card = all.findIndex((m) => m.matches('${CARD}')); const bash = all.findIndex((m) => m.matches('[data-tool-id="toolu_bp1"]') || !!m.querySelector('[data-tool-id="toolu_bp1"]')); const words = all.findIndex((m) => /I told you on the card in the chat/.test(m.textContent) && !m.matches('${CARD}')); return { card, bash, words, n: all.length }; })()`);

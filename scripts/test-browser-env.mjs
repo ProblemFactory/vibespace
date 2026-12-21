@@ -631,21 +631,78 @@ const webmcpRun = async (Kmod, tag, userCfg) => {
   // round 378 MUST — ZERO ADDED SYNCHRONOUS READS A CALL: a counting stand-in of the file system over a run of keeper calls (launch,
   // reads, close) and answers, each read attributed by its stack to the rule's own functions; red: the code at 9dc2db4e3 (its two reads
   // a call — the file the call names and the person's config — put back by an anchored copy)
+  const FS_SYNC = ['readFileSync', 'statSync', 'lstatSync', 'existsSync', 'openSync', 'readSync', 'accessSync', 'readdirSync', 'realpathSync', 'fstatSync'];
+  const RULE_FN = /\b(webmcpOff|webmcpKeptFor|webmcpPairsForAnswer|webmcpOfEngine|driverConfigsOf)\b/;
+  /** round 379 (a): every SYNCHRONOUS ENTRY of the file system (a read, a stat, an exists, an open …) made while `fn` runs, attributed by
+   *  its stack to the rule's own functions — `byRule` of `all` */
+  const countRuleFs = async (fn) => {
+    const real = {}; let byRule = 0, all = 0;
+    for (const m of FS_SYNC) { real[m] = fs[m]; fs[m] = function (...args) { all++; if (RULE_FN.test(String(new Error().stack || ''))) byRule++; return real[m].apply(this, args); }; }
+    let out = null;
+    try { out = await fn(); } finally { for (const m of FS_SYNC) fs[m] = real[m]; }
+    return { byRule, all, out };
+  };
   const ruleReads = async (Kmod, tag) => {
-    const real = fs.readFileSync; let byRule = 0, all = 0;
-    fs.readFileSync = function (...args) { all++; if (/\b(webmcpOff|webmcpKeptFor|webmcpPairsForAnswer|webmcpOfEngine|driverConfigsOf)\b/.test(String(new Error().stack || ''))) byRule++; return real.apply(this, args); };
-    let w = null;
-    try { w = await webmcpRun(Kmod, tag, { args: '--no-sandbox' }); } finally { fs.readFileSync = real; }
-    return { byRule, all, calls: w.calls.length, carried: w.calls.filter((c) => c.webmcp === '1').length, answer: w.answer };
+    const c = await countRuleFs(() => webmcpRun(Kmod, tag, { args: '--no-sandbox' }));
+    const w = c.out;
+    return { byRule: c.byRule, all: c.all, calls: w.calls.length, carried: w.calls.filter((x) => x.webmcp === '1').length, answer: w.answer };
   };
   const rTip = await ruleReads(K, 'reads-tip');
-  ok(rTip.calls >= 2 && gateOf(rTip.carried === rTip.calls) && verdictOf(rTip.byRule === 0), `B-4112 MUST (round 378): over ${rTip.calls} keeper calls and the answers, every call carried the pair and the rule made ZERO synchronous reads (all reads in the run: ${rTip.all}) — red: a read of its own a call`, rTip);
+  ok(rTip.calls >= 2 && gateOf(rTip.carried === rTip.calls) && verdictOf(rTip.byRule === 0), `B-4112 MUST (round 378): over ${rTip.calls} keeper calls and the answers, every call carried the pair and the rule made ZERO synchronous entries of the file system (a read, a stat, an exists, an open … — all of them in the run: ${rTip.all}) — red: one of its own a call`, rTip);
   const KEPT = '  function webmcpKeptFor(file) {\n';
   ok(verdictOf(ksrc.includes(KEPT)), 'B-4112 the rule\'s one reader of a path\'s verdict is where the red copy puts the old reads back');
   const Kr = MW.load('src/server/browser-keeper.js', editAnchor(ksrc, KEPT, KEPT + "    try { if (typeof file === 'string' && file.startsWith('/')) JSON.parse(fs.readFileSync(file, 'utf8')); } catch { /* the code at 9dc2db4e3 */ }\n    userConfigRead();\n", 'src/server/browser-keeper.js'), 'reads-9dc2db4e3');
   const rOld = await ruleReads(Kr, 'reads-old');
   ok(rOld.calls >= 2 && verdictOf(rOld.byRule >= rOld.calls), `B-4112 MUST RED (the code at 9dc2db4e3's reads, put back): the rule reads files on every call (${rOld.byRule} reads over ${rOld.calls} calls and the answers) — the MUST above is red on it`, rOld);
-  for (const r of copiesCensus(MW.files, MW.dir, REPO, { label: 'B-4112 CONTROL: ', minCopies: 2 })) ok(verdictOf(r.pass), r.name, r.detail);
+  // round 379 MUST — A PATH NOBODY KEPT, BEFORE THIS HUB LIFE HAS READ THE PERSON'S CONFIG: the person's verdict is SEEDED ONCE through
+  // the keeper's existing read (one entry a life, none a call) and the pair is withheld where theirs names the feature. RED: the code
+  // at 4ab0b71e8 (no seed, an unknown verdict read as «none») sets the pair over their value.
+  const freshAnswer = async (Kmod, tag, userText) => {
+    fs.writeFileSync(path.join(HOME, '.agent-browser', 'config.json'), userText);
+    try {
+      const kk = Kmod.create({ dataDir: path.join(ROOT, 'data-s-' + tag), homeDir: HOME, env: () => ({ PATH: PATH_ENV, HOME, FAKE_AB_STATE: path.join(ROOT, 'ab-state'), FAKE_AB_CDP_PORT: String(CDP_PORT) }), serverSetting: () => undefined, liveKeys: () => new Set() });
+      const unkept = path.join(ROOT, `kept-by-nobody-${tag}.json`);   // a spawn file of an EARLIER hub life: its verdict is in no map of this one
+      return await countRuleFs(async () => [0, 1, 2].map(() => kk.webmcpPairsForAnswer({ config: unkept, pairs: [] })));
+    } finally { fs.writeFileSync(path.join(HOME, '.agent-browser', 'config.json'), JSON.stringify({ args: '--no-sandbox' })); }
+  };
+  const sTip = await freshAnswer(K, 'tip', JSON.stringify({ args: '--no-sandbox', noWebmcp: false }));
+  ok(verdictOf(sTip.out.every((a) => a.length === 0)) && gateOf(sTip.byRule === 1), 'B-4112 MUST (round 379): a FRESH keeper, the person\'s config naming the feature, three answers on a path nobody kept — NO pair in any; their verdict seeded by ONE entry of the file system this life (the keeper\'s own read), none for the next two', { answers: sTip.out, ruleEntries: sTip.byRule });
+  const SEED = "    if (personWebmcp === null && !personSeeded) { personSeeded = true; try { userConfigRead(); } catch { /* it stays unknown: withheld */ } }\n    return personWebmcp || WEBMCP_UNKNOWN;\n";
+  ok(verdictOf(ksrc.includes(SEED)), 'B-4112 the seed and the unknown verdict stand where the red copy takes them out');
+  const Ks = MW.load('src/server/browser-keeper.js', editAnchor(ksrc, SEED, '    return personWebmcp || WEBMCP_NONE;\n', 'src/server/browser-keeper.js'), 'no-seed-4ab0b71e8');
+  const sOld = await freshAnswer(Ks, 'old', JSON.stringify({ args: '--no-sandbox', noWebmcp: false }));
+  ok(verdictOf(sOld.out.some((a) => a.join() === 'AGENT_BROWSER_NO_WEBMCP=1')), 'B-4112 MUST RED (the code at 4ab0b71e8 — no seed, an unknown verdict read as none): the answer sets the pair OVER the person\'s own value — the MUST above is red on it', sOld.out);
+  const sTorn = await freshAnswer(K, 'torn', '{ torn');
+  ok(verdictOf(sTorn.out.every((a) => a.length === 0)), 'B-4112 round 379: the person\'s config does not parse (their verdict UNKNOWN after its one seed) ⇒ the pair WITHHELD — the safe side, never set', sTorn.out);
+  for (const r of copiesCensus(MW.files, MW.dir, REPO, { label: 'B-4112 CONTROL: ', minCopies: 3 })) ok(verdictOf(r.pass), r.name, r.detail);
+}
+// round 379 (b): THE ONE FOLD at route level — no answer of /resolve or of a job carries a raw driverEnv field, and a same-key pair is
+// never laid over; every answer that spreads envBasis goes through it (the route's own lines, read)
+{
+  const RB = require('../src/routes/browser.js');
+  const F = RB.foldDriverEnv;
+  const a1 = F({ ok: true, env: ['AGENT_BROWSER_SESSION=s'], spawnEnv: ['AGENT_BROWSER_SESSION=s'], driverEnv: ['AGENT_BROWSER_NO_WEBMCP=1'] });
+  const a2 = F({ ok: true, env: ['AGENT_BROWSER_NO_WEBMCP=0'], driverEnv: ['AGENT_BROWSER_NO_WEBMCP=1'] });
+  const a3 = F({ ok: true, kind: 'attachment', driverEnv: ['AGENT_BROWSER_NO_WEBMCP=1'] });
+  ok(typeof F === 'function' && !('driverEnv' in a1) && a1.env.join() === 'AGENT_BROWSER_SESSION=s,AGENT_BROWSER_NO_WEBMCP=1' && a1.spawnEnv.join() === 'AGENT_BROWSER_SESSION=s' && verdictOf(a2.env.join() === 'AGENT_BROWSER_NO_WEBMCP=0' && !('driverEnv' in a2)) && verdictOf(!('driverEnv' in a3) && !('env' in a3)), 'B-4112 (b) the ONE fold: the pair joins env once and never spawnEnv; a same-key pair already in env is never laid over; an answer with no env array loses the raw field and gains nothing', { a1, a2, a3 });
+  const rsrc = fs.readFileSync(path.join(REPO, 'src/routes/browser.js'), 'utf8').split('\n');
+  const spreads = rsrc.map((l, i) => ({ l, n: i + 1 })).filter((x) => /\benvBasis\(f\b/.test(x.l) && !/^function envBasis/.test(x.l));
+  const unfolded = spreads.filter((x) => !/^\s*(return )?send\(\{/.test(x.l) && !/foldDriverEnv\(\{/.test(x.l)).map((x) => `${x.n}: ${x.l.trim().slice(0, 90)}`);
+  ok(spreads.length >= 5 && verdictOf(unfolded.length === 0), `B-4112 (b) every answer that spreads envBasis (${spreads.length} in src/routes/browser.js — an agent's /resolve and a job's) is sent through the fold (send, or foldDriverEnv) — none raw`, unfolded);
+}
+// round 379 (c): the kept verdicts made OUTSIDE the keeper — browser-env's spawn file and a helper's copy
+{
+  const KC = 'bk-00000c41';
+  const { be } = mkEnv({}, { args: '--no-sandbox', noWebmcp: false });
+  const r = be.envFor({ browserKey: KC });
+  const vS = r.configPath ? K.webmcpVerdictAt(r.configPath) : null;
+  const ch = be.childConfigFor(KC + '.1');
+  const vC = ch && ch.path ? K.webmcpVerdictAt(ch.path) : null;
+  ok(gateOf(!!r.configPath) && verdictOf(!!vS && vS.keys.includes('noWebmcp')) && gateOf(!!(ch && ch.path)) && verdictOf(!!vC && vC.keys.includes('noWebmcp')), 'B-4112 (c) browser-env keeps the verdict beside its SPAWN FILE (the person\'s key naming the feature) and beside a HELPER\'s copy (its parent\'s verdict carried) — the rule reads them by path, never the file', { spawn: vS, child: vC });
+  const { be: be2 } = mkEnv({}, { args: '--no-sandbox' });
+  const r2 = be2.envFor({ browserKey: 'bk-00000c42' });
+  const v2 = r2.configPath ? K.webmcpVerdictAt(r2.configPath) : null;
+  ok(gateOf(!!v2) && verdictOf(v2.keys.length === 0 && v2.switches.length === 0 && Object.keys(K.webmcpPairsFor({ named: v2 })).length === 1), 'B-4112 (c) …and a spawn file whose person names nothing keeps «none named» — the pair', v2);
 }
 console.log(`\n${fail ? 'FAILED' : 'ALL PASS'} (${pass}${fail ? ` passed, ${fail} failed` : ''})`);
 process.exit(fail ? 1 : 0);
