@@ -680,8 +680,8 @@ try {
     // reads EMPTY (inside its exec), one whose command line cannot be read — each answered -1 «not read», never 0; a zombie 0; a hub of this
     // checkout 1; a plain program 0. RED: a copy of proc-identity that answers «not a hub» there
     const PR = path.join(T, 'b6eabf-proc'), CO = path.resolve(ROOT);
-    const fakeProc = (pid, { state = 'S', ppid = 1, exe = '/usr/bin/node', cmd = null, fifo = false } = {}) => {
-      const d = path.join(PR, String(pid)); fs.mkdirSync(d, { recursive: true });
+    const fakeProc = (pid, { state = 'S', ppid = 1, exe = '/usr/bin/node', cmd = null, fifo = false, root = PR } = {}) => {   // `root`: a stand-in /proc of its own (主开发 r14908, K5)
+      const d = path.join(root, String(pid)); fs.mkdirSync(d, { recursive: true });
       fs.writeFileSync(path.join(d, 'stat'), `${pid} (x) ${fakeStat(state, ppid, 5).join(' ')}`);
       try { fs.symlinkSync(exe, path.join(d, 'exe')); } catch { }
       if (fifo) spawnSync('mkfifo', [path.join(d, 'cmdline')]); else if (cmd !== null) fs.writeFileSync(path.join(d, 'cmdline'), cmd);
@@ -702,12 +702,18 @@ try {
     // K5 THE CHILD's ANSWER IS NOT ALL OR NOTHING — the product's road (the starter and the walk's own child) over the stand-in /proc: P read,
     // then F, whose command line is a FIFO (its read blocks, as a hung mount's), then Q. Cut at its deadline, the answer keeps P's shape; Q's
     // is unknown. RED: a copy of the child that writes its one answer at the end (all lost at the cut)
-    fakeProc(111, { cmd: 'sh\0' }); fakeProc(112, { fifo: true }); fakeProc(113, { cmd: 'sh\0' });
+    // 主开发 r14908 (K5): THE TWO WALKS SIDE BY SIDE WITH NOTHING SHARED — the red walk on a stand-in /proc of its own (the same three
+    // processes; the walk reads only each pid's own files under its root) and each walk on a starter of its own; walkMarked keeps no
+    // queue (its runImpl is the call's own): two waits of 1500 ms side by side, each keeping its deadline and its claim (was: 3.0 s)
+    const PR5R = path.join(T, 'b6eabf-proc-k5r');
+    for (const root of [PR, PR5R]) { fakeProc(111, { cmd: 'sh\0', root }); fakeProc(112, { fifo: true, root }); fakeProc(113, { cmd: 'sh\0', root }); }
     const CHILD = path.join(ROOT, 'src/server/marked-walk-child.js');
     const REDCHILD = MC.write('src/server/marked-walk-child.js', anchored(fs.readFileSync(CHILD, 'utf8'), ", { onShape: (x) => process.stdout.write(JSON.stringify({ shape: x }) + '\\n') })", ')', 'K5: one answer at the end'), 'b6eabf-k5-red');
-    const viaChild = (child) => (c, a, o) => require(path.join(ROOT, 'src/server/child-starter.js')).childStarter().run(c, a.map((x) => (x === MW.WALKER ? child : x)), o);
-    const k5 = await MW.walkMarked({ shapesOnly: true, first: [111, 112, 113], procRoot: PR, deadlineMs: 1500, runImpl: viaChild(CHILD) });
-    const k5r = await MW.walkMarked({ shapesOnly: true, first: [111, 112, 113], procRoot: PR, deadlineMs: 1500, runImpl: viaChild(REDCHILD) });
+    const CSK = require(path.join(ROOT, 'src/server/child-starter.js'));
+    const ownStarter = (child) => { const S = CSK.createChildStarter({ log: { log() { }, warn() { }, error() { } } }); return { run: (c, a, o) => S.run(c, a.map((x) => (x === MW.WALKER ? child : x)), o), close: () => { try { S.closePipe(); } catch { } } }; };
+    const g5 = ownStarter(CHILD), r5 = ownStarter(REDCHILD);
+    let k5, k5r;
+    try { [k5, k5r] = await Promise.all([MW.walkMarked({ shapesOnly: true, first: [111, 112, 113], procRoot: PR, deadlineMs: 1500, runImpl: g5.run }), MW.walkMarked({ shapesOnly: true, first: [111, 112, 113], procRoot: PR5R, deadlineMs: 1500, runImpl: r5.run })]); } finally { g5.close(); r5.close(); }
     const k5s = (k5.shapes || []).map(({ pid, start, v }) => ({ pid, start, v }));   // r11921 (S1): each shape carries its program's name too
     ok(k5.ended === 'deadline' && JSON.stringify(k5s) === JSON.stringify([{ pid: 111, start: 5, v: 0 }]) && typeof (k5.shapes[0] || {}).comm === 'string', 'K5 THE CHILD\'s ANSWER IS NOT ALL OR NOTHING: a read that blocks (its command line a FIFO) cut at the deadline — the shape read before it kept, the one after unknown', { ended: k5.ended, shapes: k5.shapes });
     ok(k5r.ended === 'deadline' && !k5r.shapes, 'RED (one answer at the end, in a copy of the child): every shape lost at the cut (the law above bites)', { ended: k5r.ended, shapes: k5r.shapes });
@@ -746,11 +752,17 @@ try {
     // reap's own, then each read after it; the last one stays), `shapes` 1 a hub of this checkout / 0 not, `dstate` read «not read» (D),
     // every signal a note (a member listed again after it survived). Each RED first reads its own scene formed (the pass's counts, the cause)
     const KF8 = path.join(T, 'b6eabf-drop'); fs.mkdirSync(KF8, { recursive: true });
+    // 主开发 r14908 (M2): THE DRAIN AFTER THE PASS ENDS ON ITS FACT — the kill act still in flight settles, or it is HELD AGAIN: it asks a
+    // shape after the held asks were answered, this scene holds that ask too, and nothing ever answers it (its resolver lives in `held`
+    // alone); every ask the act makes is an await with no bound of its own (src/jobs.js at 1d1de9cff: 3261, 3497, 3576, 4121, 4397),
+    // so a held act cannot settle, and no signal and no kill write can follow it (sent and written are read after the drain as ever).
+    // The 3000 ms stays as the drain's bound; which end it took is returned (drained). Was: a race against a fixed 3000 ms that a held
+    // act always ran out (d7 and d7r: 6.4 s of the suite, dbg-mw-phases at 6d92ec73c)
     const dropScene = async (Mod, tag, { reads, shapes = {}, dstate = [], thisHub = false, realSaid = false, hold = false, reapMs = 3000, kept = [] }) => {
       fs.writeFileSync(path.join(KF8, 'cgroup.kill'), '');
       const scope = { unit: `jobs-b6eabf-${tag}.scope`, dir: KF8, cg: '/fake/b6eabf-drop' };
       const jm = new Mod.JobManager({ dataDir: path.join(T, `b6eabf-${tag}`), broadcast() { }, notifyUser() { return { ok: true }; }, log: () => { }, apiBase: 'http://127.0.0.1:9', memoryRungs: [], hubCgroup: thisHub ? scope.cg : '/not/this/hub', reapReadMs: reapMs, reapConfirmMs: 5, killActMs: 600 });
-      const held = []; if (hold) jm._askShapes = () => new Promise((res) => held.push(res));   // r11921 (M2): its shape ask held past the reap's read bound
+      const held = []; let heldAgain = null; if (hold) jm._askShapes = () => new Promise((res) => { held.push(res); if (heldAgain) heldAgain(); });   // r11921 (M2): its shape ask held past the reap's read bound
       if (kept.length) jm._keepShapes(kept);   // a shape kept by an earlier act (a hub for sure)
       const all = new Set(reads.flat()), up = (p) => (all.has(Number(p)) ? WR7 : 0);
       const keep = {}; for (const k of ['statRest', 'keptByChain', 'identityOf', 'signalIdentity', 'starttimeOf', 'hubShapedIn']) keep[k] = PI[k];
@@ -766,11 +778,11 @@ try {
       const outs = []; const ks = jm._killScope.bind(jm); jm._killScope = (sc, out, ...rest) => { outs.push(out); return ks(sc, out, ...rest); };
       const job = { id: `jb-b6eabf-${tag}`, kind: 'task', runs: [{ startedAt: T7 }] };
       let r = null, words = '';
-      let lastWhy = null;
-      try { r = await jm._reapOnce(job, job.runs[0]); lastWhy = (job.runs[0]._reap && job.runs[0]._reap.last && job.runs[0]._reap.last.why) || null; words = r === false ? jm._reapDropWords(job.runs[0], scope, 12) : ''; for (const f of held.splice(0)) f(false); { const k = job.runs[0]._reap && job.runs[0]._reap.kill; if (k && k.p) await Promise.race([k.p, new Promise((res) => setTimeout(res, 3000))]); } } finally { Object.assign(PI, keep); MW.setRunImpl(null); }
+      let lastWhy = null, drained = null;
+      try { r = await jm._reapOnce(job, job.runs[0]); lastWhy = (job.runs[0]._reap && job.runs[0]._reap.last && job.runs[0]._reap.last.why) || null; words = r === false ? jm._reapDropWords(job.runs[0], scope, 12) : ''; for (const f of held.splice(0)) f(false); { const k = job.runs[0]._reap && job.runs[0]._reap.kill; if (k && k.p) { let tm = null; drained = await Promise.race([k.p.then(() => 'the act settled', () => 'the act settled'), new Promise((res) => { heldAgain = () => res('the act held again'); if (held.length) heldAgain(); }), new Promise((res) => { tm = setTimeout(() => res('its 3000 ms bound'), 3000); })]); clearTimeout(tm); } } } finally { Object.assign(PI, keep); MW.setRunImpl(null); }
       const o = outs[0] || {}, h = o.hub || {};
       try { jm.shutdown(); } catch { }
-      return { r, words, lastWhy, forced: job.runs[0].forced || '', sent: [...new Set(sent)], scene: { kept: h.kept || 0, unjudged: h.unshaped || 0, left: h.left || 0, born: o.born || 0, thisHub: !!thisHub, readNone: !!(h.unread && !o.hubReads), shaped: !!o.shaped }, written: fs.readFileSync(path.join(KF8, 'cgroup.kill'), 'utf8') === '1' };
+      return { r, words, lastWhy, drained, forced: job.runs[0].forced || '', sent: [...new Set(sent)], scene: { kept: h.kept || 0, unjudged: h.unshaped || 0, left: h.left || 0, born: o.born || 0, thisHub: !!thisHub, readNone: !!(h.unread && !o.hubReads), shaped: !!o.shaped }, written: fs.readFileSync(path.join(KF8, 'cgroup.kill'), 'utf8') === '1' };
     };
     const ADVISE = /systemctl --user kill/;
     // its red: the road at 36daf7fcb — the mark taken off for a member not judged or a newcomer, the words then on the last try's «unshaped» alone
@@ -821,6 +833,7 @@ try {
     const AT_A8_TRY = copy7("    if (r === null && k.r === undefined && pids !== null) { st.last = { why: 'judging', ...(pass || {}), ...(k.out.thisHub ? { thisHub: true } : {}), ...(k.out.shaped ? { rungHub: true } : {}) }; return false; }\n", '', 'M2: the try still judging', 'b6eabf2-judging');
     const s7 = { reads: [[P81]], hold: true, reapMs: 200 }, s8 = { reads: [[P81, U81]], hold: true, reapMs: 200, kept: [{ pid: P81, start: 5, v: 1 }] };
     const d7 = await dropScene(REAL7, 'drop-judging', s7), d7r = await dropScene(AT_A8_TRY, 'drop-judging-red', s7);
+    console.log(`    · M2's drains (主开发 r14908): ${d7.drained} · its red copy ${d7r.drained}`);
     ok(d7.r === false && d7.lastWhy === 'judging' && /its processes were still being judged when its last try ended \(12 tries\) — not reaped: stop what is left of the job one by one \(never systemctl kill its scope: a process it could not judge may be a VibeSpace hub\)/.test(d7.words) && !ADVISE.test(d7.words) && !/did not answer a read/.test(d7.words), `r11921 (M2) THE KILL STILL JUDGING AT THE TRY's BOUND: «still being judged», «could not judge» — never the scope's kill, never «did not answer a read» — «${d7.words}»`, d7);
     ok(d7r.lastWhy === 'unread' && ADVISE.test(d7r.words) && /did not answer a read/.test(d7r.words), 'RED (a8b533abd\'s try, in a copy; its scene formed: the kill still judging at the try\'s bound): «did not answer a read» and the scope\'s kill ADVISED (the law above bites)', { lastWhy: d7r.lastWhy, words: d7r.words });
     const d8 = await dropScene(REAL7, 'drop-judging-hub', s8), d8r = await dropScene(AT_A8_TRY, 'drop-judging-hub-red', s8);
@@ -844,7 +857,9 @@ try {
     const CS = require(path.join(ROOT, 'src/server/child-starter.js'));
     const TIP_PROC = MC.write('src/server/child-starter-proc.js', anchored(fs.readFileSync(CS.STARTER_SCRIPT, 'utf8'), "if (handCut) send({ id, ev: 'cut'", "if (capture) send({ id, ev: 'cut'", 'R1: the cut to every captured caller'), 'b6eabf2-cut-all');
     const cutOf = async (script, o) => { const S = CS.createChildStarter({ script, log: { log() { }, warn() { }, error() { } } }); try { return await S.run('sh', ['-c', 'printf partial; sleep 5'], { capture: true, timeoutMs: 700, ...o }); } finally { try { S.closePipe(); } catch { } } };
-    const c0 = await cutOf(CS.STARTER_SCRIPT, {}), c1 = await cutOf(CS.STARTER_SCRIPT, { handCut: true }), c0r = await cutOf(TIP_PROC, {});
+    // 主开发 r14908 (R1): THE THREE CUT RUNS AT ONCE — each on a starter of its own (cutOf makes one a call), nothing shared between them:
+    // three waits side by side, each keeping its 700 ms timeout and its claim (was: one after the other, 2.2 s)
+    const [c0, c1, c0r] = await Promise.all([cutOf(CS.STARTER_SCRIPT, {}), cutOf(CS.STARTER_SCRIPT, { handCut: true }), cutOf(TIP_PROC, {})]);
     ok(c0.timedOut === true && c0.stdout === '' && c1.timedOut === true && c1.stdout === 'partial', 'r11921 (R1) A CUT CHILD\'s OUTPUT ONLY TO A CALLER THAT ASKS: without the field its timeout answer is empty (the release\'s, byte for byte); the walk\'s field hands what it wrote', { c0: { timedOut: c0.timedOut, stdout: c0.stdout }, c1: { timedOut: c1.timedOut, stdout: c1.stdout } });
     ok(c0r.timedOut === true && c0r.stdout === 'partial', 'RED (this tip\'s starter, in a copy: the cut sent to every captured caller): a caller that never asked reads half an output at its timeout (the law above bites)', { timedOut: c0r.timedOut, stdout: c0r.stdout });
     // r11925 (W2's pin): EVERY PLACE THAT WORDS THE REAP's LAST TRY KNOWS EVERY WORD A TRY CAN WRITE — the writers' words read from the file
