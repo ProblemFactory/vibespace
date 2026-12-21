@@ -1162,6 +1162,19 @@ async function legHeldSaid() {
   row(!!c1.id && f1.program && f1.program.unread === true && !f1.held && !!c2.id && f2.program && f2.program.unread === true && f2.held === true && okBefore === 0 && /every card says its file facts could not be read/.test(String(c2.detail || '')) && said.length === 1,
     'A READ THAT NEVER REPLIES (主开发 r1042 items 1 + 3): its card says «could not be read in time»; a LATER card, on a healthy folder, reads nothing while that read holds the slot — still filed, its card says the earlier read did not reply and that this lasts until it replies or the hub restarts; the journal says it ONCE', { f1: f1.program, f2: { program: f2.program, held: f2.held }, okBefore, said });
   rows[rows.length - 1].push(said);   // the journal lines it judged
+  // row B-ae8c (主开发 r14758 (c)): the late read's ONE journal line names WHICH look was late by its closed word and the job by its id —
+  // never the folder of the program the card checks (a folder a person chose); the card itself keeps what it shows (checked above)
+  const LOOKS = /^\[vault-job\] (?:the owner check|the real path|the file check) for a Background job's approval card \(job (jb-[0-9a-f]+)\) did not reply within /;
+  const namesLook = (lines, job, folder) => lines.length === 1 && (LOOKS.exec(lines[0]) || [])[1] === job && !lines[0].includes(folder);
+  row(namesLook(said, 'jb-1f000101', '/srv/held'), '…its ONE journal line names WHICH look was late by its closed word and the job by its id, never the folder of the script (主开发 r14758 (c))', said);
+  {   // RED: a copy whose line gives the folder back (the release's form) — the leg above reads it as not naming the look alone
+    const red = DOOR_SRC.split("log(`[vault-job] ${look || 'a file read'} for a Background job's approval card${jobId ? ` (job ${jobId})` : ''} did not reply within ${ms} ms").join("log(`[vault-job] a file read for a Background job's approval card did not reply within ${ms} ms (in ${path.dirname(String(p))})");
+    const hr = heldFs(), redLogs = [];
+    const RD = red !== DOOR_SRC ? doorOf(red) : null;
+    if (RD) { await RD.programFacts({ argv: ['/srv/held/bin/prog'], cwd: '/srv/held' }, { fsp: hr.fsp, ms: 300, state: RD.newReadState(), log: (m) => redLogs.push(String(m)), jobId: 'jb-1f00010f' }).catch(() => null); hr.free(); }
+    const saidRed = redLogs.filter((l) => /did not reply/.test(l));
+    row(!!RD && saidRed.length === 1 && saidRed[0].includes('/srv/held') && !namesLook(saidRed, 'jb-1f00010f', '/srv/held'), 'RED (the line with the folder given back, a copy): it names the folder of the script — the leg above is red on it', { patched: !!RD, saidRed });
+  }
   row(!!c3.id && f3.program && !f3.program.unread && !f3.held && f3.program.writable === false, '…and once that read REPLIES the slot is free: the next card reads its facts again (root-owned here: not writable)', f3.program);
   W.end();
   return rows;
@@ -1621,7 +1634,7 @@ const [held, heldMut] = await Promise.all([legHeld(), MUT_HELD ? legHeld(MUT_HEL
 // ⑫'s runs and controls: the bound removed (the card waits for the stall) · the read made SYNCHRONOUS (the loop held) · the listener of
 // another door's close removed (the job waits for ever with no card)
 const MUT_NOBOUND = dmut('t = setTimeout(() => res(LATE), left);', 't = setTimeout(() => res(LATE), left + 60e3);');
-const MUT_SYNCREAD = dmut('const realOf = async (p) => (await call((x) => fsp.realpath(x), p)).v || null;', 'const realOf = async (p) => fsp.realpathSync(p);');
+const MUT_SYNCREAD = dmut('const realOf = async (p) => (await call((x) => fsp.realpath(x), p, LATE_LOOK.real)).v || null;', 'const realOf = async (p) => fsp.realpathSync(p);');
 // ⑫c's controls: the slot guard cut (a second card reads while the first is held) · an option's value named as the program (planted)
 const MUT_NOSLOT = dmut('    if (lateHere || !(await take())) throw LATE;', '    if (lateHere) throw LATE;');
 const MUT_VALUEPROG = dmut('function pastWrapper(argv, i) {\n', "function pastWrapper(argv, i) {\n  if (argv[i + 1] === '-s') return i + 2;\n");

@@ -48,9 +48,6 @@
     "a name looked up by id": 1,
     "unseen: a name-shaped value": 3
    },
-   "src/server/vault-job-door.js": {
-    "unseen: a name-shaped call": 1
-   },
    "src/store-read-hold.js": {
     "unseen: a path (the path half's)": 1
    },

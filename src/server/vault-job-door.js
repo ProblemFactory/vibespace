@@ -119,7 +119,10 @@ function pastWrapper(argv, i) {
   }
   return pos < g.positional.length || j >= argv.length ? -1 : j;
 }
-async function programFacts(cmd = {}, { fsp = fs.promises, ms = FACTS_MS, state: given = null, log = () => { } } = {}) {
+// row B-ae8c (主开发 r14758 (c)): a late read is said by WHICH look it was (a closed word) and the job by its id — never the folder of
+// the program the card checks (it may be a folder a person chose); the approval card keeps what it shows
+const LATE_LOOK = Object.freeze({ owner: 'the owner check', real: 'the real path', file: 'the file check' });
+async function programFacts(cmd = {}, { fsp = fs.promises, ms = FACTS_MS, state: given = null, log = () => { }, jobId = null } = {}) {
   const state = given && Array.isArray(given.waiters) ? given : newReadState();   // a state of another shape starts a fresh one (never a crash in release)
   const deadline = Date.now() + ms;
   let held = false;   // a fact not read because an EARLIER read holds the slot past its own deadline (it never replied)
@@ -140,7 +143,7 @@ async function programFacts(cmd = {}, { fsp = fs.promises, ms = FACTS_MS, state:
   // earlier cards finish first; the slot goes back at the card's end — or, when a read ran past the deadline, only when THAT read returns
   let mine = false, lateHere = false;
   const take = async () => { if (mine) return true; if (await slot()) { mine = true; return true; } return false; };
-  const call = async (fn, p) => {
+  const call = async (fn, p, look) => {
     if (DOOR.blocked(p)) return {};   // a mount the sweep found dead: never touched
     if (lateHere || !(await take())) throw LATE;   // THE one slot (a card that cannot have it before its deadline reads nothing)
     const left = deadline - Date.now();
@@ -151,7 +154,7 @@ async function programFacts(cmd = {}, { fsp = fs.promises, ms = FACTS_MS, state:
     clearTimeout(t);
     if (r === LATE) {
       state.late = true;
-      if (!state.said) { state.said = true; try { log(`[vault-job] a file read for a Background job's approval card did not reply within ${ms} ms (in ${SS.redactSecrets(path.dirname(String(p))).text}) — every later card says its file facts could not be read until it replies or the hub restarts`); } catch { } }
+      if (!state.said) { state.said = true; try { log(`[vault-job] ${look || 'a file read'} for a Background job's approval card${jobId ? ` (job ${jobId})` : ''} did not reply within ${ms} ms — every later card says its file facts could not be read until it replies or the hub restarts`); } catch { } }
       lateHere = true; mine = false;
       raw.then(release, release);   // the slot is freed only when the read RETURNS
       throw LATE;
@@ -159,10 +162,10 @@ async function programFacts(cmd = {}, { fsp = fs.promises, ms = FACTS_MS, state:
     return r;
   };
   try {
-  const rootOwned = async (p) => { const r = await call((x) => fsp.stat(x), p); return !!(r.v && r.v.uid === 0 && (r.v.mode & 0o022) === 0); };
+  const rootOwned = async (p) => { const r = await call((x) => fsp.stat(x), p, LATE_LOOK.owner); return !!(r.v && r.v.uid === 0 && (r.v.mode & 0o022) === 0); };
   const chainRootOwned = async (p) => { const parts = String(p).split('/'); let cur = ''; for (let i = 1; i < parts.length; i++) { cur += '/' + parts[i]; if (!(await rootOwned(cur))) return false; } return true; };
-  const realOf = async (p) => (await call((x) => fsp.realpath(x), p)).v || null;
-  const isFile = async (p) => { const r = await call((x) => fsp.stat(x), p); return !!(r.v && r.v.isFile()); };
+  const realOf = async (p) => (await call((x) => fsp.realpath(x), p, LATE_LOOK.real)).v || null;
+  const isFile = async (p) => { const r = await call((x) => fsp.stat(x), p, LATE_LOOK.file); return !!(r.v && r.v.isFile()); };
   const late = (e) => { if (e !== LATE) throw e; return true; };
   const argv = Array.isArray(cmd.argv) ? cmd.argv.map(String) : [];
   const cwd = typeof cmd.cwd === 'string' && cmd.cwd ? cmd.cwd : '/';
@@ -392,7 +395,7 @@ function create({ vault, grants = () => null, log = () => { }, userTodos = null,
     // landing it is judged again (still this engine's, still waiting for an approval) and a card that cannot be filed then refuses
     // it by name, as a refusal here would have
     pend.set(jobId, { jobId, conv, missing: new Set(need.map((r) => r.name)) });
-    const work = programFacts(cmd, { fsp, ms: factsMs, state: readState, log })
+    const work = programFacts(cmd, { fsp, ms: factsMs, state: readState, log, jobId })
       .then((p) => fileCards({ job, jobId, o, conv, who, label, head, p }))
       .catch((e) => { log(`[vault-job] the approval card of ${jobId} could not be filed (${(e && e.message) || e})`); refuseLater(jobId, named('ask_unfiled')); })
       .finally(() => { pend.delete(jobId); });
