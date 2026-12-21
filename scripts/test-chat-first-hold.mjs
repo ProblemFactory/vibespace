@@ -175,13 +175,22 @@ const pageReady = async (port, label, ms = 150000) => {
   while (Date.now() < end) {
     await cdp('Page.navigate', { url: `http://127.0.0.1:${port}/` }); navs++;
     const until = Math.min(end, Date.now() + 30000);
-    while (Date.now() < until) { if (await evaljs('!!(window.app && window.app.ready && window.app.wm && window.app.viewSession)').catch(() => false)) return true; await sleep(400); }
+    while (Date.now() < until) { if (await evaljs('!!(window.app && window.app.ready && window.app.wm && window.app.viewSession)').catch(() => false)) return true; await sleep(50); }   // 主开发 r14845 (b): polled each 50 ms (was 400), its bounds the clocks they were
   }
   check(`${label}: the app booted on the page (${navs} navigation(s) in ${Math.round(ms / 1000)} s)`, false, 'the page never exposed window.app — the legs on it are not run');
   return false;
 };
+// 主开发 r14845 (c): THE BOOT's OWN FACT in place of a fixed 1.5 s — pageReady reads app.ready's PRESENCE (a promise), never its end; the
+// product resolves it after its own 1.5 s timer, the boot check and the layout restore (src/lib/app.js, this.ready). Awaited here, bounded:
+// a ready that never ends (the boot check gave up) is SAID and the page goes on, as the fixed sleep went on
+const BOOT_READY_BOUND_MS = 30000;
+const bootRestored = async (label) => {
+  const ended = await evaljs(`(async () => { const a = window.app; if (!a || !a.ready) return 0; return await Promise.race([Promise.resolve(a.ready).then(() => 1), new Promise((r) => setTimeout(() => r(0), ${BOOT_READY_BOUND_MS}))]); })()`).catch(() => 0);
+  if (!ended) console.log(`  ⓘ ${label}: the app's ready (its boot check and layout restore) did not end within ${BOOT_READY_BOUND_MS / 1000} s — the page goes on, as the fixed 1.5 s went on`);
+  return ended;
+};
 await pageReady(PORT, 'boot');
-await sleep(1500);
+await bootRestored('boot');
 
 // ── THE GESTURE DRIVER (test-chat-paging §4c's: its constants, the view's open, the trim witness and runGestures — copied verbatim, §4h's hooks in it) ──
 const LIST_H = 650;   // A CEILING the window is shrunk to (OPEN_HUGE shrinks only a taller list; a shorter one stays and the geometry check names it). THE SECTION's OWN GEOMETRY (主开发 r4847): the list stands 650 px tall on every machine — the hosted runner's own height, below the kit's (706) and the box's — so no leg reads a distance its machine happens to give (test-chat-paging's §4c keeps the owner's 790)
@@ -200,29 +209,35 @@ const VIEW_QUIET = `async (v, list, bound) => { const t0 = performance.now(); le
 const quietSaid = (where, ms) => { if (ms === -1) console.log(`  ⓘ ${where}: the view was not quiet within ${VIEW_QUIET_BOUND_MS} ms — it waited the bound, as the fixed sleep did`); return ms; };
 const OPEN_HUGE = (sid, cwd, title) => `(async () => {
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  const painted = () => new Promise((r) => requestAnimationFrame(() => setTimeout(r, 0)));
   if (!window.app || typeof window.app.viewSession !== 'function') return { ok: false, why: 'no app on this page (see the boot check)' };
   window.app.viewSession(${JSON.stringify(sid)}, ${JSON.stringify(cwd)}, ${JSON.stringify(title)});
   let v = null, w = null, n = 0, armed = false;
-  for (let i = 0; i < 300; i++) {
+  // 主开发 r14845 (b): polled each 50 ms (was 400 ms a poll, 300 polls) — its bounds kept as the clocks they were: 120 s in all, and the
+  // minimap's arm waited 40 s once the rows are in (was «i > 100»)
+  const t0 = performance.now();
+  for (; performance.now() - t0 < 120000;) {
     // by the view's OWN id — the sidebar renames the window by the first-user-message rule
     const hit = [...window.app.sessions.entries()].find(([, cv]) => cv && cv.sessionId === 'view-' + ${JSON.stringify(sid)});
     v = hit ? hit[1] : null; w = hit ? window.app.wm.windows.get(hit[0]) : null;
     n = v && v._messageList ? v._messageList.querySelectorAll('.chat-msg').length : 0;
     armed = !!(v && v._gapMinimapActive);
     if (n > 10 && armed) break;
-    if (n > 10 && i > 100) break;
-    await sleep(400);
+    if (n > 10 && performance.now() - t0 > 40000) break;
+    await sleep(50);
   }
   if (!v || n <= 10) return { ok: false, n, armed, total: v ? v._total : null };
   const ws = document.getElementById('workspace') || document.querySelector('.workspace');
   const wr = ws.getBoundingClientRect();
   const el = w.element; el.style.left = '0px'; el.style.top = '0px'; el.style.width = wr.width + 'px'; el.style.height = wr.height + 'px';
   if (w.onResize) try { w.onResize(); } catch {}
-  await sleep(300);
+  // 主开发 r14845 (d): the resize's own frames in place of 0.3 s — a chat window has no onResize; its resize is answered by the view's
+  // ResizeObserver callbacks (the status bar's _onSize, the needs cards' rooms), each re-rendering in that frame, no timer
+  await painted(); await painted();
   const list = v._messageList;
   const d = list.clientHeight - ${LIST_H};
   if (d > 0) { el.style.height = (wr.height - d) + 'px'; if (w.onResize) try { w.onResize(); } catch {} }
-  await sleep(300);
+  await painted(); await painted();
   // the LIVE window's content-visibility (a read-only viewer runs with it off)
   v._readOnly = false; v._container.classList.remove('chat-no-content-visibility');
   try { await document.fonts.ready; } catch {} // the self-hosted mono faces (fonts.css, font-display: swap) are in before anything is measured
@@ -301,17 +316,23 @@ const runGestures = async (plan, label) => {
     const reads = globalThis.__notchReads && name === 'gap-up-hold-1' ? globalThis.__notchReads : null;   // §4h's law, per notch
     if (reads) reads.push(await evaljs(NOTCH_READ));
     if (reads && globalThis.__firstNotchUntil) await evaljs('(() => { const R = window.__ral; if (R) { R.armed = 1; R.landed = 0; R.runs = 0; R.between = []; } const G = window.__grow; if (G) { G.armed = 1; G.landed = 0; } return 1; })()');   // §4h (r3822 / r3898): armed at the hold's start
+    // 主开发 r14845 (a): A SCENE THAT ENDS AT ITS OWN WAIT — a scene whose every check reads only what its held first notch fixed (its
+    // family sets globalThis.__firstNotchEnds) ends its hold when that wait returns TRUE: no notch 2 to 10, no settle. A wait that ran
+    // out its bound keeps the whole hold, as before (every not-formed line reads as it did)
+    let sent = 0, endedAtWait = false;
     for (let i = 0; i < c.notches; i++) {
       if (reads && i > 0) reads.push(await evaljs(NOTCH_BEFORE));   // §4h (r4518): the read right before the notch — its own baseline, once the page is quiet
-      await cdp('Input.dispatchMouseEvent', { type: 'mouseWheel', x: pt.x, y: pt.y, deltaX: 0, deltaY: dir === 'up' ? -c.deltaY : c.deltaY });
+      await cdp('Input.dispatchMouseEvent', { type: 'mouseWheel', x: pt.x, y: pt.y, deltaX: 0, deltaY: dir === 'up' ? -c.deltaY : c.deltaY }); sent++;
       if (c.gap) await sleep(c.gap);
       // §4h (主开发 r3822): THE FIRST NOTCH HELD until a placed condition — the race PLACED, never load (law 2)
-      if (reads && i === 0 && globalThis.__firstNotchUntil) { const t = Date.now() + (globalThis.__firstNotchUntilMs || 4000); while (Date.now() < t && !(await evaljs(globalThis.__firstNotchUntil))) await sleep(20); }
+      let formed = false;
+      if (reads && i === 0 && globalThis.__firstNotchUntil) { const t = Date.now() + (globalThis.__firstNotchUntilMs || 4000); while (Date.now() < t) { if (await evaljs(globalThis.__firstNotchUntil)) { formed = true; break; } await sleep(20); } }
       if (reads) reads.push(await evaljs(NOTCH_READ));
+      if (formed && globalThis.__firstNotchEnds) { endedAtWait = true; console.log(`    ${name.padEnd(14)} the scene's own wait returned true inside the held first notch: the hold ends there (${sent} of ${c.notches} notches, no settle — 主开发 r14845 (a))`); break; }
     }
-    await sleep(c.settle);
+    if (!endedAtWait) await sleep(c.settle);
     const after = await snap(before.topId, before.topOff); const ring = await ringSince(mark);
-    const row = { name, dir, speed, wheelPx: c.notches * c.deltaY * (dir === 'up' ? -1 : 1), before, after, ring, pointerMoved: pt.moved ? 1 : 0, wheelFallback: pt.fallback ? 1 : 0, pt };
+    const row = { name, dir, speed, wheelPx: sent * c.deltaY * (dir === 'up' ? -1 : 1), before, after, ring, pointerMoved: pt.moved ? 1 : 0, wheelFallback: pt.fallback ? 1 : 0, pt };
     row.verdict = judgeGesture(row); rows.push(row);
     const tags = {}; for (const e of ring) tags[e.tag] = (tags[e.tag] || 0) + 1;
     if (row.verdict.reasons.some((x) => /gone from the DOM/.test(x))) {
@@ -946,13 +967,15 @@ const BLIND = {
   '(2) twice': withPlant(`(() => { const v = window.__v, w = v._watchGapSettle; v._watchGapSettle = function (...a) { const r = w.apply(this, a); this._messageList.style.overflowAnchor = ''; return r; }; return { blinded: '(2) answered beside the browser anchoring' }; })()`),
 };
 const STORE = (o, set) => `(() => { ${Object.keys(o).map((k) => set ? `localStorage.setItem(${JSON.stringify(k)}, ${JSON.stringify(o[k])});` : `localStorage.removeItem(${JSON.stringify(k)});`).join(' ')} return 1; })()`;
-const firstHold = async (label, blind, { store = null, after = null, cadence = 'hold' } = {}) => {
+// endAtWait (主开发 r14845 (a)): the scene's family reads only what the held first notch fixed — the hold ends at that wait's TRUE
+const firstHold = async (label, blind, { store = null, after = null, cadence = 'hold', endAtWait = false } = {}) => {
   if (store) await evaljs(STORE(store, true));   // a person's own setting, read by the page at its boot (the product's own road)
-  try { return await firstHoldOn(label, blind, after, cadence); } finally { if (store) await evaljs(STORE(store, false)).catch(() => 0); }
+  globalThis.__firstNotchEnds = endAtWait;
+  try { return await firstHoldOn(label, blind, after, cadence); } finally { globalThis.__firstNotchEnds = false; if (store) await evaljs(STORE(store, false)).catch(() => 0); }
 };
 const firstHoldOn = async (label, blind, after, cadence = 'hold') => {
   if (!(await pageReady(PORT, 'first hold ' + label))) return { label, law: { ok: false, why: 'no page' } };
-  await sleep(1500);
+  await bootRestored('first hold ' + label);
   globalThis.__notchReads = [];
   const r = await runGestures([...(blind ? [['blind ' + blind, 'eval', BLIND[blind]]] : []), ['gap-jump', 'jump', 0], ['gap-up-hold-1', 'up', cadence]], 'first hold ' + label);
   const reads = globalThis.__notchReads; globalThis.__notchReads = null;
@@ -1059,7 +1082,7 @@ const SEARCH_OPEN = `(async () => { ${READ_TOP}
 Object.assign(CADENCE, { near1: { notches: 1, deltaY: 120, gap: 0, settle: 900 }, near2: { notches: 2, deltaY: 120, gap: 150, settle: 900 }, near3: { notches: 3, deltaY: 120, gap: 150, settle: 900 } });
 const searchScene = async (tail) => {
   if (!(await pageReady(PORT, 'search scene ' + tail))) return { tail, ok: false, why: 'no page' };
-  await sleep(1500);
+  await bootRestored('search scene ' + tail);
   // a slab lands (a short hold up), the person comes back down through it and a little into the registered tail
   const r = await runGestures([['gap-jump', 'jump', 0], ['scene-up', 'up', 'shortHold'], ['scene-down', 'down', 'shortHold'], ['scene-' + tail, 'down', tail]], 'search scene ' + tail);
   if (!r.opened?.ok) return { tail, ok: false, why: 'not opened' };
@@ -1098,7 +1121,7 @@ const searchScene = async (tail) => {
   // gap): one short hold first, NOT JUDGED, keeps that footing (the hub's first open and first gap read of the 48 MB fixture)
   await firstHold('the short row\'s first hold (not judged: the hub\'s first open and gap read)', null, { cadence: 'shortHold' });
   const WIN = '(() => { const R = window.__ral; return R ? { landed: R.landed, natural: R.natural, step: R.step, skip: !!R.skip, owedAtGrowth: R.owedAtGrowth ?? null, why: R.why || null, dt: R.dt ?? null, g: R.g ?? null, hMoved: R.hMoved ?? null, tMoved: R.tMoved ?? null, hInFrame: R.hInFrame ?? null, heldLive: R.heldLive ?? null, between: R.between ?? null, lateAt: R.lateAt ?? null, answered: R.answered || null, alive: !!R.alive, inForce: R.inForce ?? null, plantReads: R.plantReads ?? null, readsAfterGrowth: R.readsAtGrowth != null ? R.plantReads - R.readsAtGrowth : null } : null; })()';
-  const winHold = async (label, kind, control) => { globalThis.__firstNotchUntil = WINDOW_UNTIL(kind); try { return await firstHold(label, control ? 'window placed, control' : 'window placed', { after: WIN, cadence: 'shortHold' }); } finally { globalThis.__firstNotchUntil = null; } };
+  const winHold = async (label, kind, control) => { globalThis.__firstNotchUntil = WINDOW_UNTIL(kind); try { return await firstHold(label, control ? 'window placed, control' : 'window placed', { after: WIN, cadence: 'shortHold', endAtWait: true }); } finally { globalThis.__firstNotchUntil = null; } };
   const wI = await winHold('a row the scroll brought in grows inside the window', 'inside', false), wIc = await winHold('a row the scroll brought in grows inside the window, control', 'inside', true);
   const wX = await winHold('a row the scroll brought in grows inside the window, another took its height in the gap before that frame', 'coincide', false), wXs = await winHold('the same coincidence, the watch stopped at the growth (the painted measure control)', 'stopped', false);
   const wA = await winHold('a row the scroll brought in grows after the window', 'after', false), wAc = await winHold('a row the scroll brought in grows after the window, control', 'after', true);
@@ -1136,7 +1159,7 @@ const searchScene = async (tail) => {
   await cdp('Fetch.enable', { patterns: [{ urlPattern: '*vs-bc22-held*', requestStage: 'Request' }] });
   const owedHold = async (label, kind, control) => {
     globalThis.__firstNotchUntil = OWED_UNTIL(kind); globalThis.__firstNotchUntilMs = kind === 'never' ? 14000 : 6000; const stop = releaseLoop();
-    try { return await firstHold(label, control ? 'window placed, control' : 'window placed', { after: OWED, cadence: 'shortHold' }); } finally { await stop(); globalThis.__firstNotchUntil = null; globalThis.__firstNotchUntilMs = null; }
+    try { return await firstHold(label, control ? 'window placed, control' : 'window placed', { after: OWED, cadence: 'shortHold', endAtWait: true }); } finally { await stop(); globalThis.__firstNotchUntil = null; globalThis.__firstNotchUntilMs = null; }
   };
   const oP = await owedHold('an eager picture the scroll brought in loads 400 ms after it', 'picture', false), oPc = await owedHold('an eager picture the scroll brought in loads 400 ms after it, control', 'picture', true);
   const oL = await owedHold('a lazy picture the scroll brings in is asked for and loads 400 ms after it', 'lazy', false), oLc = await owedHold('a lazy picture the scroll brings in is asked for and loads 400 ms after it, control', 'lazy', true);
@@ -1144,7 +1167,7 @@ const searchScene = async (tail) => {
   const oN = await owedHold('a picture the scroll brought in never loads', 'never', false);
   const owed2Hold = async (label, kind, control) => {
     globalThis.__firstNotchUntil = OWED2_UNTIL(kind); globalThis.__firstNotchUntilMs = 8000; const stop = releaseLoop();
-    try { return await firstHold(label, control ? 'window placed, control' : 'window placed', { after: OWED2, cadence: 'shortHold' }); } finally { await stop(); globalThis.__firstNotchUntil = null; globalThis.__firstNotchUntilMs = null; }
+    try { return await firstHold(label, control ? 'window placed, control' : 'window placed', { after: OWED2, cadence: 'shortHold', endAtWait: true }); } finally { await stop(); globalThis.__firstNotchUntil = null; globalThis.__firstNotchUntilMs = null; }
   };
   const OWED2 = '(() => { const R = window.__ral; return R ? { landed: R.landed, step: R.step, why: R.why || null, skip: !!R.skip, paused: R.paused || 0, inView: R.inView ?? null, factAt: R.factAt ?? null, releasedAt: R.releasedAt ?? null, downAt: R.downAt ?? null, padAt: R.padAt ?? null, g: R.g ?? null, gLoad: R.gLoad ?? null, dMoved: R.dMoved ?? null, tMoved: R.tMoved ?? null, owingAfterDown: R.owingAfterDown ?? null, owingBefore: R.owingBefore ?? null, heldLive: R.heldLive ?? null, answered: R.ans || null, alive: !!R.alive, inForce: R.inForce ?? null, plantReads: R.plantReads ?? null, readsAfterFact: R.readsAtFact != null ? R.plantReads - R.readsAtFact : null } : null; })()';
   const oD = await owed2Hold('an owed picture, then the person scrolls down, then it loads', 'down', false), oDc = await owed2Hold('an owed picture, then the person scrolls down, then it loads, control', 'down', true);
@@ -1229,7 +1252,9 @@ const searchScene = async (tail) => {
   const RAL = '(() => { const R = window.__ral; return R ? { landed: R.landed, natural: R.natural, step: R.step, cardMoved: R.cardMoved ?? null, topMoved: R.topMoved ?? null, alive: !!R.alive, read: R.read ?? null, anchorIs: R.anchorIs ?? null } : null; })()';
   const placedHold = async (label, control, after = RAL) => {
     globalThis.__firstNotchUntil = RUNS_UNTIL;
-    try { return await firstHold(label, control ? 'runs placed, control' : 'runs placed', { after, cadence: 'shortHold' }); } finally { globalThis.__firstNotchUntil = null; }
+    // 主开发 r14845 (a): the page that carries BOTH_RULES keeps its whole hold — its card() comes by the road of the card read before the
+    // latest notch (a person's scroll recorded), never the landing's seed it reads before any scroll (chat-view-seek.js, card())
+    try { return await firstHold(label, control ? 'runs placed, control' : 'runs placed', { after, cadence: 'shortHold', endAtWait: after !== BOTH_RULES }); } finally { globalThis.__firstNotchUntil = null; }
   };
   const placed = [], placedCtl = [];
   for (let k = 1; k <= 3; k++) placed.push(await placedHold(`a runs rebuild inside the first notch, ${k} of 3`, false, k === 1 ? BOTH_RULES : RAL));
@@ -1252,7 +1277,7 @@ const searchScene = async (tail) => {
   const RACE = '(() => { const R = window.__ral; return R ? { landed: R.landed, natural: R.natural, step: R.step, bMoved: R.bMoved ?? null, alive: !!R.alive, read: R.read ?? null, anchorIs: R.anchorIs ?? null, aReadable: R.aReadable ?? null } : null; })()';
   const raceHold = async (label, control) => {
     globalThis.__firstNotchUntil = RACE_UNTIL;
-    try { return await firstHold(label, control ? 'race placed, control' : 'race placed', { after: RACE, cadence: 'shortHold' }); } finally { globalThis.__firstNotchUntil = null; }
+    try { return await firstHold(label, control ? 'race placed, control' : 'race placed', { after: RACE, cadence: 'shortHold', endAtWait: true }); } finally { globalThis.__firstNotchUntil = null; }
   };
   const rc = await raceHold('a rebuild in the frame of a notch, before the watch records it', false), rcc = await raceHold('a rebuild in the frame of a notch, before the watch records it, control', true);
   const rcScene = (h) => !!h.after && h.after.landed === 1 && h.after.step === 3 && h.after.alive && h.after.bMoved != null;
@@ -1265,7 +1290,7 @@ const searchScene = async (tail) => {
   const EDGE = '(() => { const R = window.__ral; return R ? { landed: R.landed, natural: R.natural, step: R.step, why: R.why || null, skip: !!R.skip, cardAt: R.cardAt ?? null, ch: R.ch ?? null, same: !!R.same, pushed: R.pushed ?? null, cardAtRebuild: R.cardAtRebuild ?? null, sameAtRebuild: !!R.sameAtRebuild, alive: !!R.alive, read: R.read ?? null, anchorIs: R.anchorIs ?? null, topMoved: R.topMoved ?? null, cardMoved: R.cardMoved ?? null } : null; })()';
   const edgeHold = async (label, kind, control) => {
     globalThis.__firstNotchUntil = EDGE_UNTIL(kind);
-    try { return await firstHold(label, control ? 'edge placed, control' : 'edge placed', { after: EDGE, cadence: 'shortHold' }); } finally { globalThis.__firstNotchUntil = null; }
+    try { return await firstHold(label, control ? 'edge placed, control' : 'edge placed', { after: EDGE, cadence: 'shortHold', endAtWait: true }); } finally { globalThis.__firstNotchUntil = null; }
   };
   const eS = await edgeHold('the watch card a sliver at the bottom edge, then a runs rebuild', 'sliver', false), eW = await edgeHold('the watch card well in view, then a runs rebuild', 'well', false), eC = await edgeHold('the watch card a sliver at the bottom edge, then a runs rebuild, control', 'sliver', true);
   const edgeScene = (h) => !!h.after && h.after.landed === 1 && h.after.step === 3 && h.after.alive && h.after.same && h.after.sameAtRebuild;
@@ -1286,7 +1311,7 @@ const searchScene = async (tail) => {
   const LN = '(() => { const R = window.__ral; return R ? { landed: R.landed, natural: R.natural, step: R.step, why: R.why || null, skip: !!R.skip, lines: R.lines || null, bMoved: R.bMoved ?? null, alive: !!R.alive } : null; })()';
   const lineHold = async (label, control, blind) => {
     globalThis.__firstNotchUntil = LINE_UNTIL;
-    try { return await firstHold(label, blind || (control ? 'line placed, control' : 'line placed'), { after: LN, cadence: 'shortHold' }); } finally { globalThis.__firstNotchUntil = null; }
+    try { return await firstHold(label, blind || (control ? 'line placed, control' : 'line placed'), { after: LN, cadence: 'shortHold', endAtWait: true }); } finally { globalThis.__firstNotchUntil = null; }
   };
   const ln = await lineHold('the settle answers in the task of a notch, before the watch records it', false), lnc = await lineHold('the settle answers in the task of a notch, before the watch records it, control', true);
   const lnScene = (h) => !!h.after && h.after.landed === 1 && h.after.step === 3 && h.after.alive && h.after.bMoved != null;
@@ -1307,7 +1332,7 @@ const searchScene = async (tail) => {
   const SP = '(() => { const R = window.__ral; return R ? { landed: R.landed, natural: R.natural, step: R.step, why: R.why || null, same: R.same ?? null, wrote: R.wrote ?? null, alive: !!R.alive } : null; })()';
   const stampHold = async (label, control) => {
     globalThis.__firstNotchUntil = STAMP_UNTIL;
-    try { return await firstHold(label, control ? 'stamp placed, control' : 'stamp placed', { after: SP, cadence: 'shortHold' }); } finally { globalThis.__firstNotchUntil = null; }
+    try { return await firstHold(label, control ? 'stamp placed, control' : 'stamp placed', { after: SP, cadence: 'shortHold', endAtWait: true }); } finally { globalThis.__firstNotchUntil = null; }
   };
   const sp = await stampHold('a stamped write in the task of a runs pass, before its re-seed', false), spc = await stampHold('a stamped write in the task of a runs pass, before its re-seed, control', true);
   const spScene = (h) => !!h.after && h.after.landed === 1 && h.after.step === 3 && h.after.alive && h.after.wrote === -27;
@@ -1322,7 +1347,7 @@ const searchScene = async (tail) => {
     // r9735: held up to 8 s (the drag starts 1.5 s after the slab lands, then 30 steps, 150 ms of quiet and two 120 ms steps: the 4 s
     // default left a slow runner's late landing no room — the hosted run 47773300761's first try read «null px»), as the owed scenes are
     globalThis.__firstNotchUntil = FLING_UNTIL; globalThis.__firstNotchUntilMs = 8000;
-    try { return await firstHold(label, control ? 'fling placed, control' : 'fling placed', { after: FL, cadence: 'shortHold' }); } finally { globalThis.__firstNotchUntil = null; globalThis.__firstNotchUntilMs = null; }
+    try { return await firstHold(label, control ? 'fling placed, control' : 'fling placed', { after: FL, cadence: 'shortHold', endAtWait: true }); } finally { globalThis.__firstNotchUntil = null; globalThis.__firstNotchUntilMs = null; }
   };
   const fl = await flingHold('a continuous scroll away from the card, then a runs rebuild', false), flc = await flingHold('a continuous scroll away from the card, then a runs rebuild, control', true);
   // the scene: the card OUT OF VIEW (below the view's bottom: more than a viewport from its top) when the rebuild runs — measured on
@@ -1404,7 +1429,7 @@ const END_SRC = `(async () => { ${READ_TOP} await (${QUIET})(list); await paint(
 parsePageSources({ BEFORE_SRC, END_SRC }, 'before §4i');
 const landingOrder = async (order, { aimMs = null } = {}) => {
   if (!(await pageReady(PORT, 'landing order ' + order))) return { order, ok: false, why: 'no page' };
-  await sleep(1500);
+  await bootRestored('landing order ' + order);
   SLAB.on = true; SLAB.id = null; SLAB.paused = 0;
   await cdp('Fetch.enable', { patterns: [{ urlPattern: '*session-history-gap*', requestStage: 'Response' }] });
   const release = async () => { const id = SLAB.id; SLAB.id = null; if (id) await cdp('Fetch.continueRequest', { requestId: id }); return !!id; };
