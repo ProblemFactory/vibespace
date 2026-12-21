@@ -44,10 +44,25 @@ import { scratchDir } from './scratch.mjs';
 // after a reconnect, and no save DUE (asked after the last save left while the page is dirty or owes a desktop). A wait after an act
 // whose checks read only that save and its answer waits for every page of its leg to be settled, the old tick its CEILING: reached,
 // the leg goes on exactly as it did. A wait whose claim is an ABSENCE keeps its time (only time shows an absence).
+// 主开发 r14600 (round 363's must): the asked and saved stamps are wall-clock and the stand-in hub answers by a 1 ms timer on the loop's
+// own clock, so an answer can land in the save's own millisecond: an asked stamp EQUAL to the saved one counts as DUE (>=), or a refusal
+// re-armed in that millisecond reads settled before its re-send (the worst case left: an idle page waits out the old ceiling).
+// TWO TIMERS OF THE PRODUCT ARE IN NONE OF THESE FIELDS: desktop-manager's keep re-send of a relay for a hidden desktop
+// (cacheRemoteState → resendKeptShown, one second later) and its chain-disagrees re-arm (_chainsDisagreed → rearmSave after a member's
+// build grace). This wait is not for a leg that leans on either: those legs kept their time.
 const settledOf = (P) => { const lm = P.lm, dm = P.dm;
   return !dm._restoring && !lm._restoring && !lm._deferT && !(lm._pendingRemote && lm._pendingRemote.size) && !(lm._unacked && lm._unacked.length) && !lm._resyncing
-    && (!(lm._saveAskedAt > (lm._savedAt || 0)) || !(lm._userDirty || (typeof lm._owedDesks === 'function' && lm._owedDesks().size))); };
-const answered = async (ceilingMs, ...pages) => { const t0 = Date.now(); await tick(0); while (Date.now() - t0 < ceilingMs) { if (pages.every(settledOf)) return true; await tick(20); } return false; };
+    && (!(lm._saveAskedAt >= (lm._savedAt || 0)) || !(lm._userDirty || (typeof lm._owedDesks === 'function' && lm._owedDesks().size))); };
+// what holds a page that is not settled, by field (the line a reached ceiling prints)
+const heldBy = (P) => { const lm = P.lm, dm = P.dm, h = [];
+  if (dm._restoring) h.push('dm._restoring'); if (lm._restoring) h.push('lm._restoring'); if (lm._deferT) h.push('lm._deferT');
+  if (lm._pendingRemote && lm._pendingRemote.size) h.push(`lm._pendingRemote ${lm._pendingRemote.size}`); if (lm._unacked && lm._unacked.length) h.push(`lm._unacked ${lm._unacked.length}`);
+  if (lm._resyncing) h.push('lm._resyncing'); if (!h.length && !settledOf(P)) h.push('a save due'); return h.length ? h.join(', ') : 'settled after the last look'; };
+// 主开发 r14600: a ceiling reached is PRINTED, in a green run too (a fact that never comes true is otherwise unseen): the caller's line,
+// the ceiling and what held each page (in the order the site names them)
+const answered = async (ceilingMs, ...pages) => { const at = ((new Error().stack || '').split('\n')[2] || '').match(/:(\d+):\d+\)?\s*$/); const t0 = Date.now(); await tick(0); while (Date.now() - t0 < ceilingMs) { if (pages.every(settledOf)) return true; await tick(20); }
+  console.log(`  · A SETTLED WAIT REACHED ITS CEILING (主开发 r14600): line ${at ? at[1] : '?'}, ${ceilingMs} ms — ${pages.map((P, i) => `page ${i + 1}: ${heldBy(P)}`).join('; ')} — the leg went on at its old time`);
+  return false; };
 import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
