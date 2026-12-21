@@ -167,6 +167,14 @@ function create({ log = console, now = mono, record = null, graceMs: graceIn = n
   const holder = (file) => LANES.find((l) => (l.inflight && l.inflight.name === file) || l.parked.some((j) => j.s.file === file) || (l.sidelined || []).some((x) => x.inflight && x.inflight.name === file)) || null;
   const inflightOf = (file) => { const l = LANES.find((x) => x.inflight && x.inflight.name === file); if (l) return l.inflight; const x = sideOf(file); return x ? x.inflight : null; };
   const say = (line) => { try { log.warn?.(line); } catch { } };
+  // 主开发 r14788 / r14791 — THE JOURNAL LAW AT THE ONE WRITER: an error reaches a said line, a journal seam or a word a store's reader
+  // prints by its CODE, else its NAME, else a closed word — never its MESSAGE (a message can carry a path under the data folder, or a
+  // person's words: a store's bytes-maker throws what it likes). The message rides ONE field of its own, `forPerson` (bounded at
+  // PERSON_MAX), on the answers a person's door reads (whyNotDurable, a flush's `left` entry): no said line and no journal seam prints it
+  // (pinned by test-store-writer-words: no line that names the field makes a log call)
+  const PERSON_MAX = 240;
+  const codeOf = (e, word = 'an error') => String((e && (e.code || e.name)) || word).slice(0, 80);
+  const forPersonOf = (e) => { const m = e && typeof e.message === 'string' ? e.message : typeof e === 'string' ? e : ''; return m ? { forPerson: m.slice(0, PERSON_MAX) } : {}; };
   const waitSaid = new Map();   // r7856 (2): «<store name>\n<caller kind>» → { at, unsaid, longest }
   /** 主开发 r5002 / r5010: a store's write whose SYNC its file system does not do at all LANDED (the thread's answer, its cells, or the
    *  main thread's own road) — SAID ONCE for this writer's whole life (both lanes, a restarted thread, the main-thread road), in the hub
@@ -293,10 +301,10 @@ function create({ log = console, now = mono, record = null, graceMs: graceIn = n
       l.worker = w;
       try { require('./worker-memory.js').trackWorker(l === LW ? 'store-writer' : l === LA ? 'store-writer-append' : 'store-writer-answer', w); } catch { }   // the memory census (src/worker-memory.js)
       w.on('message', (m) => { if (l.worker === w) onMessage(l, m); });   // r10513 F1: a lane hears only the thread it holds (a thread let go is heard by none)
-      w.on('error', (e) => { if (l.worker === w) lost(l, `an error: ${(e && e.message) || e}`); });
+      w.on('error', (e) => { if (l.worker === w) lost(l, `an error: ${codeOf(e)}`); });
       w.on('exit', (code) => { if (l.worker === w && !stopped) lost(l, `it exited (${code})`); });
       w.unref();
-    } catch (e) { goMain(l, `no ${threadWord(l)} (${(e && e.message) || e})`); }
+    } catch (e) { goMain(l, `no ${threadWord(l)} (${codeOf(e)})`); }
     return l.worker;
   }
   /** A LANE'S THREAD IS GONE (round 2, law E i — per lane since the writer unit): its job in flight is owed again; the thread
@@ -548,7 +556,7 @@ function create({ log = console, now = mono, record = null, graceMs: graceIn = n
     try { r.resolve(res); } catch { /* a promise resolves once */ }
   }
   const REMOVAL_WORDS = { ENOENT: 'absent', EISDIR: 'a folder is never removed', EXDEV: "it is not on its folder's file system — nothing removed", EFOLDER: 'its folder is another file system now — nothing removed' };
-  const removalOf = (err) => (err ? { removed: false, why: REMOVAL_WORDS[err.code] || String(err.code || err.message || 'an error').slice(0, 80) } : { removed: true, why: null });
+  const removalOf = (err) => (err ? { removed: false, why: REMOVAL_WORDS[err.code] || codeOf(err) } : { removed: true, why: null });
   function removeAfter(file, { after = [], answer = null } = {}) {
     const r = { file: path.resolve(String(file || '')), after: [...new Set([].concat(after || []).map((x) => String(x)))], answer: typeof answer === 'function' ? answer : null, posted: false, done: false };   // r10348 (4): the writer's own keys
     const out = new Promise((resolve) => { r.resolve = resolve; });
@@ -580,7 +588,7 @@ function create({ log = console, now = mono, record = null, graceMs: graceIn = n
     l.posted++;
     const fm = folderMsg({ dir: path.dirname(r.file) });   // the writer's own reading of its folder, when a store of it read it: the thread judges it (r9666's law)
     try { l.worker.postMessage({ ev: 'unlink', id, file: r.file, removal: true, ...(fm ? { folder: fm } : {}) }); }
-    catch (e) { l.inflight = null; l.posted--; settleRemoval(r, { removed: false, why: String((e && (e.code || e.message)) || e).slice(0, 80) }); }
+    catch (e) { l.inflight = null; l.posted--; settleRemoval(r, { removed: false, why: codeOf(e) }); }
   }
   /** at the exit, in its own synchronous run: a removal handed to the thread is settled through the lane's shared cells (bounded) */
   function exitRemoval(r, deadline) {   // deadline: r10348 (5), ONE for every removal of this exit
@@ -618,7 +626,7 @@ function create({ log = console, now = mono, record = null, graceMs: graceIn = n
   function tick() {
     timer = null; timerAt = 0;
     if (stopped || exiting) return;
-    for (const l of LANES) { if (l.inflight) continue; try { step(l); } catch (e) { say(`[store-write] the writer's own step failed (${(e && e.message) || e}) — the stores stay owed`); } }
+    for (const l of LANES) { if (l.inflight) continue; try { step(l); } catch (e) { say(`[store-write] the writer's own step failed (${codeOf(e)}) — the stores stay owed`); } }
     schedule();
   }
   /** ONE job for a FREE lane: a job made earlier and waiting for it, first; else the lane's next due store, its bytes made now.
@@ -721,7 +729,7 @@ function create({ log = console, now = mono, record = null, graceMs: graceIn = n
         msg = { ...f.msg, ev: 'piece', parts: [ab], first: f.first, last }; transfer = [ab];
       }
     } catch (e) {
-      msg = { ...f.msg, ev: 'piece', parts: [], first: f.first, last: true, abort: true, code: (e && e.code) || 'EBYREF', why: `its bytes handed by reference could not be read (${(e && e.message) || e})` }; transfer = [];
+      msg = { ...f.msg, ev: 'piece', parts: [], first: f.first, last: true, abort: true, code: (e && e.code) || 'EBYREF', why: `its bytes handed by reference could not be read (${codeOf(e)})` }; transfer = [];
     }
     const last = !!msg.last;
     f.first = false;
@@ -875,14 +883,14 @@ function create({ log = console, now = mono, record = null, graceMs: graceIn = n
   const stepThrewSaid = new Set();
   function stepThrew(word, what, e) {   // `word`: the store's (storeWordOf)
     if (stepThrewSaid.has(word)) return; stepThrewSaid.add(word);
-    try { say(`[store-write] a step riding ${word}'s landing${what ? ` (${what})` : ''} threw (${(e && (e.code || e.message)) || e})`); } catch { }
+    try { say(`[store-write] a step riding ${word}'s landing${what ? ` (${what})` : ''} threw (${codeOf(e)})`); } catch { }
   }
   /** an answer that THREW is SAID — once a store (a route's res.json that failed: its caller sees no answer, so the hub's
    *  log names it) */
   const answerThrewSaid = new Set();
   function answerThrew(word, e) {   // `word`: the store's (storeWordOf), or the files its caller names
     if (answerThrewSaid.has(word)) return; answerThrewSaid.add(word);
-    try { say(`[store-write] an answer waiting on ${word} threw (${(e && (e.code || e.message)) || e}) — its caller got no answer`); } catch { }
+    try { say(`[store-write] an answer waiting on ${word} threw (${codeOf(e)}) — its caller got no answer`); } catch { }
   }
   /** the writes CERTAINLY ahead of this store's (round 6, smaller 2 — a lower bound, never more): the one in flight of
    *  another store + the urgent stores DUE NOW (not in their failure backoff) whose place in the urgent order comes first
@@ -926,13 +934,15 @@ function create({ log = console, now = mono, record = null, graceMs: graceIn = n
   function fail(s, since, err) {
     if (err && err.code === 'EFOLDER') { folderRefused(s, since, err); return; }   // B-574d: ANOTHER folder at the path — the folder refused, never retried by the clock (its look lifts it)
     if (err && err.code === 'EEXIST' && (s.exclusive || s.ownOnly || err.familyHeld)) { appearedHere(s, err); return; }   // B-f276 1c: or not its own file; its round wp3niroz5 (1): or a producer refusing for its family held «appeared» — FINAL, never retried
-    s.failures++; s.failedAt = now(); s.droppedRoad = null; s.notDurable = { why: 'failed', code: (err && (err.code || err.message)) || null, ...(err && err.code === 'EFOLDERMODE' ? { detail: String(err.message || '') } : {}) };   // B-574d FEATURE ONE: a refused folder mode named in its words
+    // r14791: its code by the error's code, else its name — never its message; the message rides `forPerson` alone (a person's door reads it,
+    // bounded); EFOLDERMODE's detail is the thread's own closed sentence (its mode and the system's code — store-writer-worker.js folderMode)
+    s.failures++; s.failedAt = now(); s.droppedRoad = null; s.notDurable = { why: 'failed', code: (err && (err.code || err.name)) || null, ...forPersonOf(err), ...(err && err.code === 'EFOLDERMODE' ? { detail: String(err.message || '').slice(0, PERSON_MAX) } : {}) };   // B-574d FEATURE ONE: a refused folder mode named in its words
     if (!s.dirty) { s.dirty = true; s.dirtySince = since != null ? since : now(); } else if (since != null && since < s.dirtySince) s.dirtySince = since;
     // the waiters hear it NOW (false — the change stays owed and the writer retries; the caller says so) — AFTER the store is
     // owed again (the U4/U5 cure's own read: an answer that asks durable() again finds it dirty, so urgent)
     if (s.waiters.length) { const ws = s.waiters; s.waiters = []; for (const w of ws) { try { w.resolve(false); } catch { } } }
-    const code = (err && (err.code || err.message)) || String(err);
-    const why = err && (err.code === 'EBADBYTES' || err.code === 'EEMPTY') ? `${err.message} — its store gave no bytes to write` : code;
+    const code = codeOf(err);
+    const why = err && (err.code === 'EBADBYTES' || err.code === 'EEMPTY') ? `${err.code} — its store gave no bytes to write` : code;
     // round 6's amend: at the exit there is no «retrying in 1 s» — the rank-0 pass's failure gets the exit's last pass, the
     // last pass's failure is named in the exit's own line (never a promise the next line takes back)
     const next = !exiting ? `kept in memory, retrying in ${Math.round(P.retryMs(s.failures) / 1000)} s` : exited ? 'not retried at the exit — named in its exit line' : 'the exit\'s last pass tries it once more';
@@ -1062,7 +1072,7 @@ function create({ log = console, now = mono, record = null, graceMs: graceIn = n
       sidelineFor(l, s, deadline, waitedBy);   // r8104: never behind ANOTHER store's hung write on the answer lane
       const r = writeWaiting(s, p, since, deadline, waitedBy);
       if (r === 'ok') written.push(s.name);
-      else if (r === 'failed') left.push({ name: s.name, file: s.file, why: `the write failed (${(s.notDurable && s.notDurable.code) || 'an error'}; ${s.failures} attempt${s.failures === 1 ? '' : 's'})` });   // round 6's amend: its own code
+      else if (r === 'failed') left.push({ name: s.name, file: s.file, why: `the write failed (${(s.notDurable && s.notDurable.code) || 'an error'}; ${s.failures} attempt${s.failures === 1 ? '' : 's'})`, ...(s.notDurable && s.notDurable.forPerson ? { forPerson: s.notDurable.forPerson } : {}) });   // round 6's amend: its own code (r14791: never its message — that rides forPerson)
       else if (r === 'unposted') { held.add(l); l.heldBy = l.inflight; dropped(s, since, 'its lane was held');   // r12547 F1: the job made here is told (EDROPPED); laneHeld() reads the lane
         left.push({ name: s.name, file: s.file, why: s.noCopy ? 'not kept: its write was not posted (its lane was held) and this store keeps no copy of what it hands' : `its write was still held by the storage at the bound (${((now() - (l.inflight ? l.inflight.startedAt : t0)) / 1000).toFixed(1)} s)` }); }
       else { held.add(l); l.heldBy = l.inflight; s.dirty = true; s.dirtySince = since;   // F1 (row B-9a24 R9's follow, r4551): laneHeld() reads it
@@ -1083,7 +1093,7 @@ function create({ log = console, now = mono, record = null, graceMs: graceIn = n
         p = laneMark(s, partsOf(bytes, { allowEmpty: s.allowEmpty, verify }));
         if (key !== undefined) p.landKey = key;
       }
-      catch (e) { fail(s, since, e); left.push({ name: s.name, file: s.file, why: `its bytes could not be made (${(e && e.message) || e})` }); return; }
+      catch (e) { fail(s, since, e); left.push({ name: s.name, file: s.file, why: `its bytes could not be made (${codeOf(e)})`, ...forPersonOf(e) }); return; }
       land(s, p, since);
     };
     // the writes in flight of the files asked (every lane's, for a flush of all) land first — their state is older than any

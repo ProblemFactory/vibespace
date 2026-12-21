@@ -3590,6 +3590,7 @@ class TaskGroupManager {
         let n = null; try { n = typeof W.whyNotDurable === 'function' ? W.whyNotDurable(this._file) : null; } catch { n = null; }
         why = stopping ? 'the hub is stopping — its exit flush writes it next' : String((n && (n.code || n.why)) || 'not landed');
         console.warn(`[tasks] a config import: task-groups.json not on disk yet (${why})`);
+        if (!stopping && n && n.forPerson) why = String(n.forPerson);   // r14791 (A): the person's answer keeps the writer's message (bounded); the journal line above its code
       }
       try { answer(!!ok, why); } catch (e) { console.warn(`[tasks] an import's answer on its landing threw: ${(e && e.code) || 'an error without a code'}`); }
     };

@@ -534,9 +534,12 @@ class AccountManager {
     // throws `not-durable` by name (the caller rolls the change back where it can: nothing is handed out from memory). Every other save
     // (the pool's ticks, the display, the billing marks: the many) rides the writer off the loop
     if (now) {
-      let r = null; try { r = W.flushSync([this._file], { waitedBy: `accounts.json: ${why}` }); } catch (e) { r = { left: [{ file: this._file, why: (e && e.message) || 'the writer threw' }] }; }
+      let r = null; try { r = W.flushSync([this._file], { waitedBy: `accounts.json: ${why}` }); } catch (e) { r = { left: [{ file: this._file, why: `the writer threw (${(e && (e.code || e.name)) || 'an error'})`, ...(e && e.message ? { forPerson: String(e.message).slice(0, 240) } : {}) }] }; }
       const miss = !r ? { why: 'the store writer did not answer' } : r.deferred ? { why: 'the hub is stopping' } : (r.left || []).find((x) => x && x.file === this._file);
-      if (miss) throw Object.assign(new Error(`accounts.json could not be written (${miss.why || 'the write failed'}) — ${why} was not saved`), { code: 'not-durable', status: 503, signInSave: true });
+      // r14791 (A): the error's message (any reader may print it) holds the writer's closed words; the person's door reads forPerson — the
+      // same sentence with the writer's message (bounded) where the writer gave one
+      const missWords = (w) => `accounts.json could not be written (${w || 'the write failed'}) — ${why} was not saved`;
+      if (miss) throw Object.assign(new Error(missWords(miss.why)), { code: 'not-durable', status: 503, signInSave: true, ...(miss.forPerson ? { forPerson: missWords(miss.forPerson) } : {}) });
       return true;
     }
     W.durable(this._file).catch(() => { });

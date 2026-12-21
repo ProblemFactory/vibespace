@@ -204,7 +204,7 @@ function setup({ dataDir, wss, WS_OPEN, getSyncStore, activeSessions, auth, getH
    *  the change and writes it again (a page keeps its acts pending and sends them again: each is held as its own duplicate) */
   const notOnDisk = (res, hold, extra = {}) => {
     const w = hold.notDurable() || {};
-    const why = w.code ? ` (${w.code})` : w.why === 'queued' ? ' in time (its write is still queued)' : '';
+    const why = w.code ? ` (${w.forPerson || w.code})` : w.why === 'queued' ? ' in time (its write is still queued)' : '';   // r14791 (A): the writer's message for the person (forPerson, bounded), else its code
     return res.status(503).json({ error: `not on disk yet: ${path.basename(hold.file)} could not be written${why} — the change is kept and written again`, code: 'not-durable', why: w.why || null, ...extra });
   };
   /** an answer made on the landing's road may be made INSIDE the hub's exit flush: unencoded (the store writer's identityAtExit —

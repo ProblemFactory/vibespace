@@ -1059,7 +1059,7 @@ console.log('§5 job-notifications.json (src/jobs.js) — every job notice still
         J._unread.store = hold; J._notifsUnread = hold;   // …and the holds stand before the writer writes
         const W = require(path.join(ROOT, 'src/store-writer.js')).storeWriter();
         const lw = W.flushSync([JF, NF]);
-        const out = { read, notifsKept: fs.readFileSync(NF, 'utf8') === nbody, recordsKept: fs.readFileSync(JF, 'utf8') === jbody, refused: (lw.left || []).filter((x) => /held/.test(x.why || '')).length };
+        const out = { read, notifsKept: fs.readFileSync(NF, 'utf8') === nbody, recordsKept: fs.readFileSync(JF, 'utf8') === jbody, refused: (lw.left || []).filter((x) => /\(EHELD\)/.test(x.why || '') && /held/.test(x.forPerson || '')).length };   // r14791: the reason by its code (EHELD), the hold's own sentence on forPerson
         J._unread.store = null; J._notifsUnread = null; W.flushSync([JF, NF]);   // the holds lifted: what was owed lands (nothing left for the next scene)
         clearTimeout(J._unreadT && J._unreadT.store); J.shutdown();
         return out;

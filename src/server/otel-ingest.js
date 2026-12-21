@@ -274,7 +274,7 @@ function create({ dataDir, PORT, getUsageHistory, identityGroups, listAccounts, 
     const w = stashWriting; let t = trimWriting; stashWriting = null; trimWriting = null;
     // THE REWRITE LANDED, ITS DIRECTORY'S FSYNC DID NOT (主开发 r915 2): the trimmed file is in place and holds this job's lines — told
     // apart from a failed trim (never «stays whole»), its lines never owed again
-    if (!ok && t && err && err.code === 'ERENAMEDNOSYNC') { console.warn(`[otel] the stash trimmed by its writer: ${t.size} → ${t.kept} bytes (+ this start's appends) — ${t.what}; but its directory's fsync failed (${err.message || err.code}): a power cut may bring the old file back`); ok = true; t = null; }
+    if (!ok && t && err && err.code === 'ERENAMEDNOSYNC') { console.warn(`[otel] the stash trimmed by its writer: ${t.size} → ${t.kept} bytes (+ this start's appends) — ${t.what}; but its directory's fsync failed (${err.code}): a power cut may bring the old file back`); ok = true; t = null; }   // r14791 (C): its code (ERENAMEDNOSYNC, tested above) — never its message
     if (t) {
       if (ok) console.log(`[otel] the stash trimmed by its writer: ${t.size} → ${t.kept} bytes (+ this start's appends) — ${t.what}`);
       else { trimFailed = true; console.warn(`[otel] the stash's trim FAILED (${(err && (err.code || err.message)) || 'an error'}) — the stash stays whole as it was; the next start trims it`); }

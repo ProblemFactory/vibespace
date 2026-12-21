@@ -1438,7 +1438,7 @@ console.log('⑨ the Task Groups store: a store that could not be read is never 
         const heldAgain = !!m.unreadState();
         const lw = require('../src/store-writer.js').storeWriter().flushSync();   // what the writer owes is landed NOW (a refused one is left, by name)
         const absent = !fs.existsSync(w.file);
-        const refusedByName = (lw.left || []).some((x) => x.file === w.file && /held/.test(x.why || ''));
+        const refusedByName = (lw.left || []).some((x) => x.file === w.file && /\(EHELD\)/.test(x.why || '') && /held/.test(x.forPerson || ''));   // r14791: the reason by its code (EHELD), the hold's own sentence on forPerson
         const back = await m.readAgain();
         const groups = m.list().map((g) => g.title).join(',');
         require('../src/store-writer.js').storeWriter().flushSync();
@@ -2719,6 +2719,25 @@ console.log('⑯ the urgent and rank-0 writers by class (主开发 r13209 / r132
   const r3 = judge(plant(ag, 'rederived: true, answers: true,', 'rank: 0, rederived: true, answers: true,'));
   ok(r1.length === 1 && r1[0].startsWith('src/zz-new.js zz-new.write: ') && r2.some((x) => x.startsWith(`${ag} agent-tools.write: a store made again`)) && r3.some((x) => x.startsWith(`${ag} agent-tools.write: a store made again`)),
     'RED CONTROL ⑯ — a new urgent writer with no row, the tools urgent at every write (the road before r13213), and the tools asked rank 0 are each red by name', { r1, r2, r3 });
+}
+
+console.log('⑰ THE JOURNAL LAW AT THE ONE WRITER (主开发 r14788 / r14791): an error\'s message rides forPerson alone — no log call prints it');
+{
+  // (A) THE PIN: the writer's message for a person rides ONE field, forPerson (bounded at 240); NO line of src that names that field makes a
+  // log call (say, log, a console call, a warn or an error call) — the field reaches a person's door, never the journal. (b) The writer's
+  // OWN said lines read an error by its code, else its name (codeOf): no line of src/store-writer.js that calls say or the log's warn
+  // reads an error's message. RED: a planted log call naming forPerson, and today's said line (the code, else the message), each by name
+  const LOGCALL = /\bsay\(|\blog\(|\.log\(|\.warn\??\.?\(|\.error\??\.?\(|\bconsole\./;
+  const pinOf = (texts) => { const bad = []; for (const [f, t] of texts) t.split('\n').forEach((line, i) => { if (line.includes('forPerson') && LOGCALL.test(line)) bad.push(`${f}:${i + 1}`); }); return bad; };
+  const saidOf = (t) => t.split('\n').map((line, i) => [line, i + 1]).filter(([line]) => /\bsay\(|log\.warn/.test(line) && /\.message\b/.test(line) && !/^\s*(\/\/|\*)/.test(line)).map(([, n]) => `src/store-writer.js:${n}`);
+  const texts17 = new Map(censusFiles(REPO).filter((f) => f.startsWith('src/')).map((f) => [f, repoText(f)]));
+  const carriers = [...texts17].filter(([, t]) => t.includes('forPerson')).map(([f]) => f);
+  const bad17 = pinOf(texts17), said17 = saidOf(repoText('src/store-writer.js'));
+  ok(carriers.includes('src/store-writer.js') && carriers.length >= 2 && !bad17.length && !said17.length, `⑰ (A) forPerson is named in ${carriers.length} files of src and in NO log call; the writer's own said lines read no error's message`, { bad: bad17, said: said17 });
+  const planted17 = new Map([...texts17, ['src/zz-new.js', "W.flushSync([f]); console.warn(`[zz] not written (${left.forPerson})`);\n"]]);
+  const today17 = "    for (const l of LANES) { if (l.inflight) continue; try { step(l); } catch (e) { say(`[store-write] the writer's own step failed (${(e && e.message) || e}) — the stores stay owed`); } }\n";
+  ok(pinOf(planted17).some((x) => x.startsWith('src/zz-new.js:')) && saidOf(repoText('src/store-writer.js') + today17).length === 1,
+    'RED CONTROL ⑰ — a log call that prints forPerson, and today\'s said line that reads an error\'s message, are each red by name');
 }
 
 console.log(fail ? `\n${fail} FAILED (${pass} passed)` : `\nALL PASS (${pass})`);

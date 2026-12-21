@@ -12,6 +12,10 @@
 //   F4 the exit's words are true — «still held by the storage» only of a job its thread began; a thread that never began it says so
 //   owed legs: «absent» after a thread that died AFTER its unlink ran (its answer lost); a removal that waits while its lane's thread is
 //      lost and started again
+//   F5 (主开发 r14788 / r14791) THE JOURNAL LAW AT THE ONE WRITER — a store's bytes-maker that throws a message naming a path and a person's
+//      words: every said line, the flush's left reason and the not-durable code read its NAME, never the message; the message rides
+//      forPerson alone, bounded at 240 (RED: today's code-else-message); and every code a reader compares stays byte-equal — «absent»,
+//      EEXIST, EFOLDER, EFOLDERMODE (jobs' SPEC_REFUSED set) and the left reasons conversation-deliver's pattern reads — each with its red
 // Run: node scripts/test-store-writer-edges.mjs
 import './scratch.mjs';   // FIRST (B-ba47 B2): it loads scratch.mjs at run time too (a dynamic import) — the re-home comes before any of its code
 import fs from 'node:fs';
@@ -41,7 +45,8 @@ const writerCopy = (name, patches) => { const f = copyOf('src/store-writer.js', 
 /** a stand-in thread of this suite's own: the REAL worker's answer (serve) behind a port, its starts and the removals it saw counted in
  *  files; `mode`: die-every (dies at every removal, before it runs) · die-after-unlink (once: runs the unlink, its answer never sent, dies)
  *  · die-first-write (once: dies at its first whole write) · hold-begun (the unlink held INSIDE the job, the job begun) · hold-not-begun
- *  (held before the job reaches the worker's answer) — a hold waits for the leg's RELEASE file, bounded 5 s */
+ *  (held before the job reaches the worker's answer) · hold-write (a whole write held before the worker's answer, its begun mark set) —
+ *  a hold waits for the leg's RELEASE file, bounded 5 s */
 const standIn = (dir, name, mode) => {
   const f = path.join(dir, name + '.cjs'), starts = path.join(dir, name + '.starts'), seen = path.join(dir, name + '.seen'), begun = path.join(dir, name + '.begun'), rel = path.join(dir, name + '.release'), died = path.join(dir, name + '.died');
   fs.writeFileSync(f, `'use strict';
@@ -56,6 +61,7 @@ const port = { on: (ev, fn) => (ev !== 'message' ? parentPort.on(ev, fn) : paren
   if (rem && mode === 'die-every') process.exit(7);
   if (rem && mode === 'hold-not-begun') waitRelease();
   if (m && m.ev === 'write' && mode === 'die-first-write' && !fs.existsSync(${J(died)})) { fs.writeFileSync(${J(died)}, '1'); process.exit(7); }
+  if (m && m.ev === 'write' && mode === 'hold-write') { fs.writeFileSync(${J(begun)}, '1'); waitRelease(); }
   fn(m);
   if (rem && mode === 'die-after-unlink' && !fs.existsSync(${J(died)})) { fs.writeFileSync(${J(died)}, '1'); process.exit(7); }
 })), postMessage: (x) => { if (mode === 'die-after-unlink' && x && x.ev === 'unlinked' && !fs.existsSync(${J(died)})) return; parentPort.postMessage(x); } };
@@ -182,6 +188,86 @@ try {
       landed = await w.durable(store, { timeoutMs: 2000 }); try { lockAtLanding = JSON.parse(fs.readFileSync(store, 'utf8')).lockStood; } catch { lockAtLanding = null; }
     } finally { try { w.stop(); } catch { } }
     ok(res && res.removed === true && ans.length === 1 && landed === true && lockAtLanding === true && st.starts() === 2, `A REMOVAL WAITS WHILE ITS LANE's THREAD IS LOST AND STARTED AGAIN: asked while the store's write was in flight on a thread that died, it waited for that store to land on the next thread (its bytes made with the lock still standing), then ran there — ONE answer, removed`, { res, ans: ans.length, landed, lockAtLanding, starts: st.starts() });
+  }
+
+  console.log('F5 THE JOURNAL LAW AT THE ONE WRITER (主开发 r14788 / r14791): an error by its code, else its name — never its message; the message on forPerson alone');
+  {
+    // a message that names a path under a data folder and a person's words — built at run time, made up; longer than the person's bound
+    const PLANT = ['', 'made', 'up', 'data', 'mounts', 'a person wrote this'].join('/'), LONG = PLANT + ' ' + 'x'.repeat(400);
+    const lawRun = async (SWm, tag) => {
+      const dir = path.join(T, tag); fs.mkdirSync(dir); const store = path.join(dir, 'made.json'), said = [];
+      const w = SWm.create({ log: { warn: (l) => said.push(String(l)) }, workerPath: REAL_WORKER });
+      try {
+        w.dirty(store, { name: tag, produce: () => { throw new Error(LONG); }, debounceMs: 0, urgent: true });
+        const landed = await w.durable(store, { timeoutMs: 3000 });   // its bytes-maker throws: the waiter hears false at the failure
+        const nd = w.whyNotDurable(store) || {};
+        const fl = w.flushSync([store]), left = ((fl && fl.left) || []).find((x) => x.file === store) || {};
+        w.beginExit(); w.exitFlush();   // the exit's own pass and its line
+        return { landed, code: nd.code, forPerson: nd.forPerson || '', leftWhy: left.why || '', leftPerson: left.forPerson || '', said: said.join('\n') };
+      } finally { try { w.stop(); } catch { } }
+    };
+    const l = await lawRun(SW, 'law-words');
+    ok(l.landed === false && l.code === 'Error' && l.leftWhy === 'its bytes could not be made (Error)' && /not written \(Error; attempt 1\)/.test(l.said) && /NOT written/.test(l.said) && !l.said.includes(PLANT)
+      && l.forPerson.startsWith(PLANT) && l.forPerson.length === 240 && l.leftPerson.startsWith(PLANT) && l.leftPerson.length === 240,
+      'F5 a store\'s bytes-maker throws a message naming a path and a person\'s words: the not-durable code, the flush\'s left reason, the «not written» line and the exit line read its NAME (Error) — the message in NO said line; it rides forPerson alone (whyNotDurable and the left entry), bounded at 240', { ...l, said: l.said.slice(0, 400) });
+    const SWm1 = writerCopy('law-words-old', [["const codeOf = (e, word = 'an error') => String((e && (e.code || e.name)) || word).slice(0, 80);", "const codeOf = (e, word = 'an error') => String((e && (e.code || e.message)) || word).slice(0, 80);"]]);
+    const lr = SWm1 ? await lawRun(SWm1, 'law-words-r') : null;
+    ok(gateOf(lr) && lr.said.includes(PLANT), 'F5 RED CONTROL (today\'s words: the code, else the MESSAGE): the planted path and the person\'s words reach the said lines — the journal', lr ? { said: lr.said.slice(0, 300) } : lr);
+
+    // (B) EVERY CODE A READER COMPARES STAYS BYTE-EQUAL — one leg each, each with its red
+    const codeRun = async (SWm, tag, err, opts = {}) => {
+      const dir = path.join(T, tag); fs.mkdirSync(dir); const store = path.join(dir, 'made.json');
+      const w = SWm.create({ log: quiet, workerPath: REAL_WORKER });
+      try {
+        w.dirty(store, { name: tag, produce: () => { throw err(); }, debounceMs: 0, urgent: true, ...opts });
+        await w.durable(store, { timeoutMs: 3000 });
+        const nd = w.whyNotDurable(store) || {}; return { code: nd.code || null, detail: nd.detail || null };
+      } finally { try { w.stop(); } catch { } }
+    };
+    const SPEC_REFUSED = new Set(['EEXIST', 'EFOLDER', 'EFOLDERMODE']);   // src/jobs.js's set (r9665), read by its codes alone
+    const coded = (code, message = 'the made-up words') => () => Object.assign(new Error(message), { code });
+    const eex = await codeRun(SW, 'code-eexist', coded('EEXIST'), { exclusive: true });
+    ok(eex.code === 'EEXIST' && SPEC_REFUSED.has(eex.code), `F5 (B) an exclusive write whose file appeared: its code «${eex.code}», byte-equal (channel-store, channel-cold-store and jobs compare it)`, eex);
+    const SWe = writerCopy('code-eexist-r', [["    s.notDurable = { why: 'failed', code: 'EEXIST' };", "    s.notDurable = { why: 'failed', code: 'EEXIST.' };"]]);
+    const eexr = SWe ? await codeRun(SWe, 'code-eexist-r', coded('EEXIST'), { exclusive: true }) : null;
+    ok(gateOf(eexr) && eexr.code !== 'EEXIST', 'F5 (B) RED CONTROL (the code moved): a reader comparing EEXIST no longer finds it', eexr);
+    const efo = await codeRun(SW, 'code-efolder', coded('EFOLDER'));
+    ok(efo.code === 'EFOLDER' && SPEC_REFUSED.has(efo.code), `F5 (B) a refused folder: its code «${efo.code}», byte-equal`, efo);
+    const SWf = writerCopy('code-efolder-r', [["      x.notDurable = { why: 'failed', code: 'EFOLDER' }; held++;", "      x.notDurable = { why: 'failed', code: 'EFOLDER.' }; held++;"]]);
+    const efor = SWf ? await codeRun(SWf, 'code-efolder-r', coded('EFOLDER')) : null;
+    ok(gateOf(efor) && efor.code !== 'EFOLDER', 'F5 (B) RED CONTROL (the code moved): a reader comparing EFOLDER no longer finds it', efor);
+    const MODE_WORDS = 'its folder could not be set to mode 0700 (EPERM)';   // the thread's own closed sentence (store-writer-worker.js folderMode)
+    const efm = await codeRun(SW, 'code-efoldermode', coded('EFOLDERMODE', MODE_WORDS));
+    ok(efm.code === 'EFOLDERMODE' && SPEC_REFUSED.has(efm.code) && efm.detail === MODE_WORDS, `F5 (B) a refused folder mode: its code «${efm.code}» byte-equal (jobs' SPEC_REFUSED set), its detail the thread's own sentence`, efm);
+    const SWn = writerCopy('code-name-first', [["code: (err && (err.code || err.name)) || null, ...forPersonOf(err)", "code: (err && (err.name || err.code)) || null, ...forPersonOf(err)"]]);
+    const efmr = SWn ? await codeRun(SWn, 'code-efoldermode-r', coded('EFOLDERMODE', MODE_WORDS)) : null;
+    ok(gateOf(efmr) && !SPEC_REFUSED.has(efmr.code), 'F5 (B) RED CONTROL (the name read before the code): a refused folder mode is no longer in jobs\' refused set — its start would wait instead of being refused by name', efmr);
+    // «absent»: a removal of a file that is not there (mounts.js goneOf, jobs' lock and spec reads compare it)
+    const absentRun = async (SWm, tag) => {
+      const dir = path.join(T, tag); fs.mkdirSync(dir); const w = SWm.create({ log: quiet, workerPath: REAL_WORKER });
+      try { return await Promise.race([w.removeAfter(path.join(dir, 'never.lock')), sleep(4000).then(() => ({ timeout: true }))]); } finally { try { w.stop(); } catch { } }
+    };
+    const ab = await absentRun(SW, 'absent-b');
+    ok(ab && ab.removed === false && ab.why === 'absent', `F5 (B) a removal of a file not there answers «${ab && ab.why}», byte-equal`, ab);
+    const SWa = writerCopy('absent-r', [["const REMOVAL_WORDS = { ENOENT: 'absent',", "const REMOVAL_WORDS = { ENOENT: 'gone',"]]);
+    const abr = SWa ? await absentRun(SWa, 'absent-r') : null;
+    ok(gateOf(abr) && abr.why !== 'absent', 'F5 (B) RED CONTROL (the word moved): a removal of a file not there is no longer «absent» to its readers', abr);
+    // conversation-deliver.js's pattern on a flush's left reason (/still held by the storage|^the bound was spent$/): a write held past the bound
+    const PATTERN = /still held by the storage|^the bound was spent$/;
+    const heldWhy = async (SWm, tag) => {
+      const dir = path.join(T, tag); fs.mkdirSync(dir); const store = path.join(dir, 'made.json'), st = standIn(dir, 'hold', 'hold-write');
+      const w = SWm.create({ log: quiet, workerPath: st.path, graceMs: 600 });
+      try {
+        w.dirty(store, { name: tag, produce: () => '{}', debounceMs: 0 });
+        const fl = w.flushSync([store]), left = ((fl && fl.left) || []).find((x) => x.file === store) || {};
+        return { why: left.why || null, matches: PATTERN.test(String(left.why || '')) };
+      } finally { st.release(); try { w.stop(); } catch { } }
+    };
+    const hw = await heldWhy(SW, 'held-why');
+    ok(hw.matches, `F5 (B) a write held past a flush's bound: its left reason «${hw.why}» still matches the pattern conversation-deliver reads (the stash said in flight)`, hw);
+    const SWh = writerCopy('held-why-r', [["why: `its write was still held by the storage at the bound (${((now() - (l.inflight ? l.inflight.startedAt : t0)) / 1000).toFixed(1)} s)`", "why: `its write was held at the bound (${((now() - (l.inflight ? l.inflight.startedAt : t0)) / 1000).toFixed(1)} s)`"]]);
+    const hwr = SWh ? await heldWhy(SWh, 'held-why-r') : null;
+    ok(gateOf(hwr) && !hwr.matches, 'F5 (B) RED CONTROL (the reason reworded): conversation-deliver\'s pattern no longer reads the held write — the stash said failed instead of in flight', hwr);
   }
 } finally { try { fs.rmSync(T, { recursive: true, force: true }); } catch { } }
 

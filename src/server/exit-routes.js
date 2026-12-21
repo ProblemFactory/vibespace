@@ -47,7 +47,7 @@ function agentOr401(req, res) {
 async function notDurable(res) {
   if (typeof hosts.persisted !== 'function' || await hosts.persisted()) return false;   // a hosts without a store (a suite's stand-in) answers as before
   const w = (typeof hosts.whyNotDurable === 'function' && hosts.whyNotDurable()) || {};
-  res.status(503).json({ error: `the change is kept, but hosts.json is not on disk yet (${w.why === 'queued' ? `queued behind ${w.ahead || 'other'} write(s)` : w.code || w.why || 'the storage did not answer'}) — the hub keeps trying; a restart before it lands would lose it`, code: 'not_durable' });
+  res.status(503).json({ error: `the change is kept, but hosts.json is not on disk yet (${w.why === 'queued' ? `queued behind ${w.ahead || 'other'} write(s)` : w.forPerson || w.code || w.why || 'the storage did not answer'}) — the hub keeps trying; a restart before it lands would lose it`, code: 'not_durable' });   // r14791 (A): the writer's message for the person (forPerson, bounded), else its code
   return true;
 }
 const { addressableId } = require('../claude-lock-capture.js');   // THE predicate of a conversation's own id (a pending fork carrying it is nobody's address)

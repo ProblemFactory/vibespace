@@ -328,7 +328,7 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
     if (ok) { lastWriteError = null; if (madeRefs) onDiskRefs = madeRefs; noteLanded(); runAfterWrite(); return; }
     landingOwed = true;
     if (err && err.code === 'EDROPPED') { runAfterWrite(); return; }   // r12547 F1 (主开发 r12594 (B)): a write the WRITER DROPPED (EDROPPED: not posted, or its thread lost) is written again by itself — owed, never «could not be saved to disk» (no last error)
-    if (!(err && err.code === 'EHELD')) { lastWriteError = { at: Date.now(), message: String((err && (err.message || err.code)) || err), code: (err && err.code) || null }; log('[deliver] stash persist failed:', lastWriteError.message); }   // the thread's answer carries its code alone
+    if (!(err && err.code === 'EHELD')) { lastWriteError = { at: Date.now(), message: String((err && (err.message || err.code)) || err).slice(0, 240), code: (err && err.code) || null }; log('[deliver] stash persist failed:', (err && (err.code || err.name)) || 'an error'); }   // the thread's answer carries its code alone; r14791 (C): the journal hears its code, else its name — the message (bounded) stays for the person's words (notOnDiskWhy, stashHealth)
     runAfterWrite();   // U3a: a step waiting on the list's attempt runs one turn after it, landed or not
   };
   /** HANDED: the list's next write (urgent, no debounce) — the loop never waits. → false while HELD (memory keeps it; the lift writes) */

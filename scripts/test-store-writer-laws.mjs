@@ -75,7 +75,7 @@ parentPort.on('message', (m) => {
     w1.dirty(path.join(T, 'empty.json'), { name: 'empty.write', produce: () => [], debounceMs: 0 });
     const okEmpty = await w1.durable(path.join(T, 'empty.json'), { timeoutMs: 3000 });
     await sleep(50); process.off('uncaughtException', onU); w1.stop();
-    ok(uncaught === 0 && okBad === false && okEmpty === false && fs.readFileSync(bad, 'utf8') === '{"old":2}' && !fs.existsSync(path.join(T, 'empty.json')) && gateOf(lines.some((l) => /bad\.write not written \(its bytes are not a string or a Buffer/.test(l))) && verdictOf(lines.some((l) => /empty\.write not written \(its bytes are empty/.test(l))),
+    ok(uncaught === 0 && okBad === false && okEmpty === false && fs.readFileSync(bad, 'utf8') === '{"old":2}' && !fs.existsSync(path.join(T, 'empty.json')) && gateOf(lines.some((l) => /bad\.write not written \(EBADBYTES — its store gave no bytes to write/.test(l))) && verdictOf(lines.some((l) => /empty\.write not written \(EEMPTY — its store gave no bytes to write/.test(l))),   // r14791: the said line reads the code, never the message
       '(E iii) a produce() that returns a number or [] is THAT store\'s failed write — said, durable() false, the file untouched; nothing thrown out of the timer', { uncaught, okBad, okEmpty });
     // (C i) A PERSON'S ACT IS THE NEXT WRITE: with one write in flight (300 ms) and four small stores due, a durable act goes next
     withEnv({ VS_R2_DELAY: '300' });
@@ -445,7 +445,7 @@ console.log('⑧ round 3 — smaller 4 and 7');
     const f = path.join(T, 'u.json'); fs.writeFileSync(f, '{"old":1}');
     w.dirty(f, { name: 'undef.write', produce: () => undefined, debounceMs: 0 });
     const okU = await w.durable(f, { timeoutMs: 3000 }); w.stop();
-    ok(okU === false && gateOf(said.some((l) => /undef\.write not written \(its bytes are not a string or a Buffer \(undefined\)/.test(l))) && fs.readFileSync(f, 'utf8') === '{"old":1}',
+    ok(okU === false && gateOf(said.some((l) => /undef\.write not written \(EBADBYTES — its store gave no bytes to write/.test(l))) && fs.readFileSync(f, 'utf8') === '{"old":1}',
       'smaller 4: a produce() that returns undefined is THAT store\'s failed write, said — durable() false, the file untouched (only null says «nothing to write»)', said);
     // (7) an outage: five acts fail — ONE line for the cause, the rest counted and said when a write lands
     const d1 = path.join(T, 'o'); fs.mkdirSync(d1);
