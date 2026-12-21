@@ -509,9 +509,23 @@ async function legRestartRevoke() {
   const past = await B.untilMs(() => (jb && jb.runs.length > runs0) || Date.now() - t0 >= WAIT, WAIT + 4000);
   row(up.ok && rv.ok && rv.stopped === true && down.ok && past.ok && !!jb && jb.desiredUp === false && jb.runs.length === runs0 && !['up', 'starting'].includes(jb.state) && B.grants.rowsFor('vault-job', a.entry).length === 0,
     'TAKEN BACK, THEN A HUB RESTART (a new engine over the same data folder): the restart:always service does NOT start on the old approval — no new run after the supervisor\'s back-off', { up, rv, down, past, state: jb && jb.state, desiredUp: jb && jb.desiredUp, runs: [runs0, jb && jb.runs.length] });
-  const st = jb ? B.jm.start(jb) : {};
+  const tStart = Date.now(), st = jb ? B.jm.start(jb) : {};
+  // train 2.369.452's second hosted proof (主开发 r14564): THE START's OWN DECISION, NOT A CLOCK — on a new engine the last run's bound record is not
+  // answered (row B-1ec1 slice A), so a run with no scopeEmpty (no cgroup scope: its group drained) leaves the start PENDING behind its clear;
+  // its answer is already the wait (_startReply: «its vault values would wait now») while the gate's ask — the card — comes at that start's go().
+  // The leg awaits the start's pending decision (jb._starting, the product's promise), then the card's file facts, then reads
+  const formed = !!st.ok && st.state === 'waiting' && st.waitFor === 'approval';   // the start's answer is the wait for an approval
+  const pendingAtStart = !!(jb && jb._starting);
+  if (jb && jb._starting) await jb._starting;
+  const clearMs = Date.now() - tStart;
   await B.door.factsLanded();
-  row(st.ok && st.state === 'waiting' && st.waitFor === 'approval' && cards(B).filter((i) => i.action.jobId === job.id).length === 1, '…and a start asks AGAIN — a fresh card (the old approval is gone)', { st: { ok: st.ok, state: st.state, waitFor: st.waitFor }, cards: cards(B).filter((i) => i.action.jobId === job.id).length });
+  const cardMs = Date.now() - tStart, fresh = cards(B).filter((i) => i.action.jobId === job.id).length;
+  // 主开发 r14567: THE WAIT WITH NO CARD, MEASURED — between the answer «waiting for approval» and the card's filing a person sees the wait with
+  // no card for the length of the clear (the product's own bounds); printed at every run (a machine with a scope empties it: no clear)
+  console.log(`  · the start's clear on this machine: ${pendingAtStart ? `the start pending ${clearMs} ms behind its last run's records, its card filed ${cardMs} ms after the answer` : 'none — the start went at once (its last run\'s scope measured empty: a machine with a scope)'}`);
+  const facts = { st: { ok: st.ok, state: st.state, waitFor: st.waitFor }, pendingAtStart, clearMs, cardMs, stillPending: !!(jb && jb._starting), after: jb ? { state: jb.state, waitFor: jb.waitFor || null, runs: jb.runs.length } : null, cards: fresh };
+  if (!formed) row(false, 'NOT FORMED — …and a start asks AGAIN: the start\'s answer was not the wait for an approval — nothing of it is judged', facts);
+  else row(!!jb && jb.state === 'waiting' && jb.waitFor === 'approval' && jb.runs.length === runs0 && fresh === 1, '…and a start asks AGAIN — a fresh card (the old approval is gone), read at the start\'s own decision (its pending start awaited), never a clock\'s moment', facts);
   B.release(); B.end();
   return rows;
 }
