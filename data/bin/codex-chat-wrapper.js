@@ -607,15 +607,22 @@ const RESET_CREDIT_CONSUME_TIMEOUT_MS = Math.max(50, Number(process.env.VIBESPAC
 const RESET_CREDIT_GO_TIMEOUT_MS = Math.max(50, Number(process.env.VIBESPACE_CODEX_RESET_GO_TIMEOUT_MS) || 25000);
 const resetCreditGoWaiters = new Map(); // idempotencyKey → resolve({go, why})
 // timeoutMs null (r12881 law 1): NO DEADLINE OF OURS — the ask is answered by the app-server, or ended by its exit / a person's cancel
+// r14869: THE THREAD ASKS — the reply's thread id is taken AT THE REPLY's OWN LINE (takeChildLine's reply branch, takeThreadAtReply),
+// before the next line of its chunk is judged; the ask's own continuation then adopts the whole reply (the same id, its other values).
+// A reply that meets no waiting ask takes nothing: an ask whose bound expired (its entry deleted below), a resume whose load ended
+// (endResumeLoad drops its entry: a superseded ask), a line of a process the kill ended (its listeners removed, jumpRestartGo)
+const THREAD_ASKS = new Set(['thread/start', 'thread/resume', 'thread/fork']);
+function takeThreadAtReply(result) { const tid = asString(result?.thread?.id); if (tid) meta.threadId = tid; }
 function request(method, params, timeoutMs = 30000) {
   const id = nextId++;
   send({ id, method, params });
-  return new Promise((resolve, reject) => {
+  const asked = new Promise((resolve, reject) => {
     const timeout = timeoutMs == null ? null : setTimeout(() => {
       pendingRequests.delete(id);
       reject(new Error(`${method} timed out after ${timeoutMs}ms`));
     }, timeoutMs);
     pendingRequests.set(id, {
+      method,
       resolve: (value) => {
         clearTimeout(timeout);
         resolve(value);
@@ -626,6 +633,8 @@ function request(method, params, timeoutMs = 30000) {
       },
     });
   });
+  asked.askId = id;   // r14869: the ask's own entry, for a superseded ask to be dropped by (endResumeLoad)
+  return asked;
 }
 
 function notify(method, params) {
@@ -1290,16 +1299,13 @@ function handleNotification(method, params) {
   // r14863 / r14864: A CONVERSATION IS BOUND TO ITS THREAD ONLY BY A REPLY TO ITS OWN ASK (startThread's thread/start | resume | fork,
   // the kill's restart resume), NEVER BY AN ANNOUNCEMENT. The program BROADCASTS thread/started to every connection of its process (its
   // source at rust-v0.177.3 builds it after its own thread/start and thread/fork replies alone), so an announcement updates the meta ONLY
-  // for the thread this wrapper holds; any other is counted (meta.foreignDrops) and changes nothing. One naming another id is judged a
-  // tick later: a reply read in the same chunk adopts its id first (its await goes on in a microtask) — a fork's own announcement,
-  // sent right after its reply, is then the held thread's
+  // for the thread this wrapper holds; any other (a held id that differs, or none held yet) is counted (meta.foreignDrops) and changes
+  // nothing. It is judged AT ONCE (r14869): the reply of a thread ask took its id at its own line (takeThreadAtReply), so a fork's own
+  // announcement and every line of the fork's thread after its reply already meet the fork's id
   if (method === 'thread/started' || method === 'thread/resumed') {
     const announced = asString(params?.thread?.id);
-    const judge = () => {
-      if (announced && meta.threadId && announced === meta.threadId) updateMetaFromThread(params || {});
-      else noteForeignDrop(method, announced || '(no thread id)', 'announcement');
-    };
-    if (announced && meta.threadId && announced === meta.threadId) judge(); else setImmediate(judge);
+    if (announced && meta.threadId && announced === meta.threadId) updateMetaFromThread(params || {});
+    else noteForeignDrop(method, announced || '(no thread id)', 'announcement');
     return;
   }
   // THREAD GATE (B-7473, inverted B-7473 integration 2026-09-06): anything that NAMES another thread
@@ -1365,7 +1371,12 @@ function handleNotification(method, params) {
     return;
   }
   if (method === 'thread/name/updated') {
-    updateMetaFromThread({ thread: { id: params?.threadId || meta.threadId, name: resolveThreadName(params) } });
+    // r14869 (2): a rename applies ONLY when it names the thread held — the gate above cannot judge it while no id is held, and the
+    // release took «the id it names, else the held one» then (another connection's rename before the first reply set the id and the
+    // name, and the name could stick); any other is counted and changes nothing
+    const named = asString(params?.threadId);
+    if (named && meta.threadId && named === meta.threadId) updateMetaFromThread({ thread: { id: named, name: resolveThreadName(params) } });
+    else noteForeignDrop(method, named || '(no thread id)', 'rename');
     return;
   }
   if (method === 'turn/plan/updated') {
@@ -1602,6 +1613,7 @@ function endResumeLoad(why, extra = {}) {
   resumeLoad.done = true;
   resumeLoadRecord('ended', { why, ms: Date.now() - resumeLoad.startedAt, unsent: heldMessages, ...extra });
   const err = new Error(`resume ended: ${why}`); err.resumeEnded = why;
+  if (resumeLoad.askId != null) pendingRequests.delete(resumeLoad.askId);   // r14869: the ask is superseded — a late reply of it takes no thread
   try { resumeLoad.reject && resumeLoad.reject(err); } catch { }
   return true;
 }
@@ -1655,6 +1667,7 @@ async function startThread() {
   // ONE ask (the vendor-whitelist's shape census: startThread's closed ternary is the wrapper's one non-literal method): a resume / fork
   // with NO deadline of ours, a start with its own
   const asked = request(method, params, resumeId ? null : THREAD_START_TIMEOUT_MS);
+  if (resumeLoad) resumeLoad.askId = asked.askId;   // r14869: the load's own ask — an ended load drops it (endResumeLoad)
   if (resumeId) {
     resp = await new Promise((resolve, reject) => { resumeLoad.reject = reject; asked.then(resolve, reject); })
       // r13238 (4): THE APP-SERVER REFUSED THE RESUME — the load ended, by its cause, before the rethrow (the stream's last word and the
@@ -4262,7 +4275,7 @@ function handleStdoutLine(line) {
     if (!pending) return;
     pendingRequests.delete(msg.id);
     if (msg.error) pending.reject(Object.assign(new Error(msg.error.message || `JSON-RPC ${msg.id} failed`), { rpcCode: msg.error.code }));   // B-60a0 U4 (r14144 K1): the error's own code kept beside its words
-    else pending.resolve(msg.result);
+    else { if (THREAD_ASKS.has(pending.method)) takeThreadAtReply(msg.result); pending.resolve(msg.result); }   // r14869: the thread taken at the reply's own line
     return;
   }
 
