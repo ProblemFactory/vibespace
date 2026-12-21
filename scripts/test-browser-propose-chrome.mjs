@@ -319,7 +319,13 @@ try {
       if (!agentEnvNow) return { formed: false, why: 'the agent\'s own environment was not recorded by the stand-in' };
       const built = V.childEnv(agentEnvNow, ans.body, { home: fakeHome, uid: typeof process.getuid === 'function' ? process.getuid() : null });
       const hadPair = built.env.AGENT_BROWSER_NO_WEBMCP === '1';
-      const envC = { ...built.env, AGENT_BROWSER_SESSION: `${built.env.AGENT_BROWSER_SESSION || 'vs'}-wctl` };   // difference 1: its own session
+      // r14794 (row 3633: «Session name … -wctl is too long. Socket path would be 106 bytes (max 103)» — the driver's own words): the
+      // control's session name is NO LONGER than the agent's own — its LAST CHARACTER replaced by «w», which is no hex digit, while the
+      // agent's name (vs-<browserKey>) ends in one — so the two names always differ (two sessions, never one) and the control's socket
+      // path is exactly as long as the agent's: within the limit wherever the agent's own is
+      const s0 = String(built.env.AGENT_BROWSER_SESSION || 'vs-ctl');
+      const ctlSession = s0.slice(0, -1) + (s0.endsWith('w') ? 'x' : 'w');
+      const envC = { ...built.env, AGENT_BROWSER_SESSION: ctlSession };   // difference 1: its own session, the same length
       delete envC.AGENT_BROWSER_NO_WEBMCP;                                                                       // difference 2: the pair out
       const cwdC = path.join(stubDir, 'wctl'); fs.mkdirSync(cwdC, { recursive: true });
       const runC = (argv) => new Promise((resolve) => { let out = ''; let c = null; try { c = spawn(realAb.path, argv, { env: envC, cwd: cwdC, stdio: ['ignore', 'pipe', 'pipe'] }); } catch (e) { resolve({ code: 'spawn', out: String(e && e.message) }); return; } c.stdout.on('data', (d) => { out += d; }); c.stderr.on('data', (d) => { out += d; }); const t = setTimeout(() => { try { c.kill('SIGKILL'); } catch { } }, 90000); c.on('close', (code) => { clearTimeout(t); resolve({ code, out: out.slice(-600) }); }); });
