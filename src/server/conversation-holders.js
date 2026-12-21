@@ -27,7 +27,12 @@
 //                        // held back; cleared by lineFed once said. A later move's beginMove builds a new row: an unsaid line of an
 //                        // earlier move goes with it (the newest move's line only)
 //     fed                // …and the instant of the move whose line was said (lineFed): a later owing of THAT move says nothing again
-//   } } }
+//   } },
+//   quiet: { "<harness>:<uuid>": {   // r14602 THE DENY HOLDS ACROSS A HUB STOP — a TABLE BESIDE the rows, never a row (a conversation that
+//                        // never moved has no row, and a row names a holder: resumes route by it): a person's Deny of the pool's move card
+//     account, scope,    // the account it sat on (a code word) and the wall's scope (its limit id) — the quiet holds for those alone
+//     until, mode, at    // the until the memory form uses (a reading already held), the pool's mode then, when it was kept
+//   } } }   (written by keepQuiet / endQuiet; read by keptQuiet; every row write carries the table as it stands)
 // Its laws (memo unit 7, r10991):
 //   (1) ONE writer: this module, through the hub's store writer (off the loop, a temp and a rename, owe 'conversation-holders.write');
 //   (2) THE 'moving' ROW IS ON DISK, its identities and its direction in it, BEFORE THE FIRST MOVE: beginMove answers only once the
@@ -59,6 +64,12 @@ const poolOf = (p) => (p && typeof p === 'object' && ACCT_RE.test(String(p.resta
 const OWED_LINES = new Set(['moved', 'cut-back']);   // the pool's two sentences, by code word (usage-pool-engine.js says which)
 const owedOf = (o) => (o && typeof o === 'object' && OWED_LINES.has(String(o.line || '')) && Number.isFinite(Number(o.move)) && Number(o.move) > 0 ? {
   line: String(o.line), pid: o.pid ? clip(o.pid, 80) : null, move: Number(o.move), fromSid: o.fromSid ? clip(o.fromSid, 80) : null,
+} : null);
+/** r14602 THE DENY HOLDS ACROSS A HUB STOP: a kept quiet as the record keeps it → { account, scope, until, mode, at } | null — an until
+ *  that cannot be read (absent, not a positive number) or an account that is not a code word is NO quiet (the card is asked) */
+const QUIET_MAX = 500;
+const quietOf = (q) => (q && typeof q === 'object' && ACCT_RE.test(String(q.account || '')) && Number.isFinite(Number(q.until)) && Number(q.until) > 0 ? {
+  account: String(q.account), scope: q.scope ? clip(q.scope, 80) : null, until: Number(q.until), mode: q.mode === 'allow' ? 'allow' : 'ask', at: Number(q.at) || null,
 } : null);
 const setOf = (list, own) => {
   if (!Array.isArray(list)) return null;
@@ -104,10 +115,13 @@ function create({ dataDir, writer, log = console, durable = null } = {}) {   // 
     pool: poolOf(e.pool),   // B-4373 the move a stop cut: the pool's own move's field, or null
     owed: owedOf(e.owed), fed: Number(e.fed) || null,   // r14373: the line a move owes its next start, and the move whose line was said
   } : null);
-  function put(k, row) { const rows = { ...doc().rows, [k]: row }; write({ v: 1, rows }); }
+  // r14602: every write carries the record's quiet table as it stands (a write of the rows never drops a kept Deny)
+  function put(k, row) { const d = doc(), rows = { ...d.rows, [k]: row }; write({ ...d, v: 1, rows }); }
   /** r11128 R2 — MEMORY IS WHAT THE DISK HOLDS: a change whose bytes did not land is taken back (the row as it stood, or none), the writer owing
    *  that state instead — never a row standing in memory under words that say otherwise */
-  function restore(k, was) { const rows = { ...doc().rows }; if (was) rows[k] = was; else delete rows[k]; write({ v: 1, rows }); }
+  function restore(k, was) { const d = doc(), rows = { ...d.rows }; if (was) rows[k] = was; else delete rows[k]; write({ ...d, v: 1, rows }); }
+  /** r14602: the quiet table's own put and take-back (the same law as a row's) */
+  function putQuiet(k, q) { const d = doc(), quiet = { ...(d.quiet || {}) }; if (q) quiet[k] = q; else delete quiet[k]; write({ ...d, v: 1, quiet }); }
   /** r11246 D7: member key → its parent's key, built once per record value (every write is a new value); a member two rows name: the
    *  row whose move began last (its `at`) */
   let members = null, membersFor = null;
@@ -221,6 +235,29 @@ function create({ dataDir, writer, log = console, durable = null } = {}) {   // 
       const rest = { ...e }; if (e.owed && Number(e.owed.move) === Number(move)) delete rest.owed;
       put(k, { ...rest, fed: Number(move) });
       const ok = await onDisk(); if (!ok) restore(k, e); return ok;
+    },
+    /** r14602 THE DENY HOLDS ACROSS A HUB STOP: a person's Deny of the pool's move card (or its card closed in the tray), kept for THAT
+     *  conversation — the account it sat on (a code word, never a name), the wall's scope (its limit id), the until the memory form uses
+     *  (a reading already held), the pool's mode then — in the record's own QUIET TABLE beside its rows (a conversation that never moved
+     *  has no row, and a row would name a holder: resumes route by it). Bounded (the oldest dropped past QUIET_MAX) → true | false (a
+     *  quiet that cannot be read, or a write that did not land — taken back) */
+    async keepQuiet(harness, conv, { account, scope = null, until, mode = 'ask', at = null } = {}) {
+      const k = keyOf(harness, conv); if (!k) return false;
+      const q = quietOf({ account, scope, until, mode, at: Number(at) || Date.now() }); if (!q) return false;
+      const was = (doc().quiet || {})[k];
+      putQuiet(k, q);
+      { const all = Object.entries(doc().quiet || {}); if (all.length > QUIET_MAX) { all.sort((a, b) => (Number(a[1] && a[1].at) || 0) - (Number(b[1] && b[1].at) || 0)); for (const [old] of all.slice(0, all.length - QUIET_MAX)) putQuiet(old, null); } }
+      const ok = await onDisk(); if (!ok) putQuiet(k, was || null); return ok;
+    },
+    /** …the conversation's kept quiet → { account, scope, until, mode, at } | null (none, or one that cannot be read); throws the hold's
+     *  refusal while the record is held (its caller asks the card then) */
+    keptQuiet(harness, conv) { const k = keyOf(harness, conv); if (!k) return null; return quietOf((doc().quiet || {})[k]); },
+    /** …and its end (its until passed, the conversation on another account, the pool's later «Always») → true | false */
+    async endQuiet(harness, conv) {
+      const k = keyOf(harness, conv); if (!k) return false;
+      const was = (doc().quiet || {})[k]; if (was === undefined) return false;
+      putQuiet(k, null);
+      const ok = await onDisk(); if (!ok) putQuiet(k, was); return ok;
     },
     /** a 'moving' row FINISH could not settle stays moving: its sentence is said (resumes refused by name meanwhile) */
     async sayMoving(harness, conv, said) {

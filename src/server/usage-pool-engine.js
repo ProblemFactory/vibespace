@@ -11242,7 +11242,7 @@ function reconcileBoundAsks() {
     if (typeof t.onStatus === 'function') t.onStatus((it, { status } = {}) => {
       if (!it || !it.action || it.action.type !== BOUND_ASK_TYPE || status === 'open') return;
       const bk = _boundAskById.get(String(it.action.askId || '')), bq = bk ? _boundAsks.get(bk) : null;
-      if (bq && bq.todoId === String(it.id)) { _boundAsks.delete(bq.key); _boundAskById.delete(bq.askId); const now = Date.now(); _boundQuiet.set(bq.key, bq.until && bq.until > now ? bq.until : now + CROSS_ASK_QUIET_MS); }
+      if (bq && bq.todoId === String(it.id)) { _boundAsks.delete(bq.key); _boundAskById.delete(bq.askId); keepDenyQuiet(bq, Date.now()); }   // r14602: a tray close is a Deny, kept as one
     });
   } catch { }
 }
@@ -11286,7 +11286,7 @@ const BOUND_IN_PROGRESS = i18nKey('A move of it is already in progress.');
 const boundShown = (basis) => basis === 'read' || basis === 'tightest' || basis === 'lifted-unread';
 const _boundAsks = new Map();      // conversation key `${backend}:${conv}` → {askId, key, poolId, sid, conv, backend, from, to, todoId, at, until, limitId, basis}
 const _boundAskById = new Map();   // askId → conversation key
-const _boundQuiet = new Map();     // conversation key → until (ms): a Deny, held until its limit lifts
+const _boundQuiet = new Map();     // conversation key → {until (ms), account, scope, mode, at}: a Deny, held until its limit lifts (r14602: kept on the holder record's quiet table too)
 const _boundLeft = new Map();      // conversation key → [{account, until (s)}]: the accounts it left at a wall (never offered again before that reset)
 const _boundMoving = new Set();    // conversation keys the pool's own move holds now (one move at a time a conversation)
 const _boundLinesOwed = new Map(); // conversation id → {text, i18n, at, fromSid}: the line owed to the RESTARTED conversation (its template carried: the page says it in its own language)
@@ -11360,10 +11360,9 @@ function boundAtTurnEnd(session, now = Date.now()) {
   const key = boundKeyOf(session.backend, conv);
   if (_boundAsks.has(key)) return null;   // r13915: one card a conversation — a second wall while it stands files nothing more
   if (_boundMoving.has(key)) return null;
-  const quiet = _boundQuiet.get(key);
-  if (quiet && quiet > now) return null;   // a Deny holds until the limit lifts
-  if (quiet) _boundQuiet.delete(key);
   const limitId = boundLimitIdOf(b, session, w);
+  // r14602: a Deny holds until the limit lifts — for this account and this wall's scope alone, across a hub stop (the record's quiet table)
+  if (boundQuietHolds(session.backend || 'claude', conv, key, b.from, limitId, require('../account-pool-auto.js').boundMoveMode(b.a.boundMove), now)) return null;
   const nowSec = nowSecOf(now);
   const d = require('../account-pool-auto.js').decideBoundMove({ members: boundMembersOf(b.pid), limitId, walls: [], left: boundLeftOf(key, nowSec), pinned: false, from: b.from, nowSec });
   if (!d || !d.member) { console.log(`[pool] bound-move ${b.pid}/${session._webuiId}: ${journalWordOf(b.from)} met its limit — no other member has room (${(d && d.basis) || 'none'}); nothing is asked`); return null; }
@@ -11515,6 +11514,46 @@ function owedLineOf(row) {
   const params = boundParams({ a: o.pid ? accounts.get(o.pid) : null, pid: o.pid, from: row.from }, row.to);
   return { text: boundFill(key, params), i18n: { key, params }, at: o.move, fromSid: o.fromSid || null, move: o.move };
 }
+/** r14602 THE DENY HOLDS ACROSS A HUB STOP. A person's Deny of the pool's move card (or its card closed in the tray) is THE PERSON's ANSWER
+ *  AND NO WIDER: kept for that conversation, the account it sat on (a code word), that wall's scope (its limit id), the until the memory
+ *  form has always used (the wall's stated reset, else the cross card's 6 h: a reading already held, no read of the vendor, no timer) and
+ *  the pool's mode then — in memory for this life and on the holder record's QUIET TABLE for the next (its one writer, its verbs). */
+function quietOfDeny(q, now) {
+  const a = accounts.get(q.poolId);
+  return { until: q.until && q.until > now ? q.until : now + CROSS_ASK_QUIET_MS, account: q.from, scope: q.limitId || null, mode: require('../account-pool-auto.js').boundMoveMode(a && a.boundMove), at: now };
+}
+/** a Deny kept → the record write's promise (true | false: a write that did not land is taken back there) | null (no record) */
+function keepDenyQuiet(q, now = Date.now()) {
+  const quiet = quietOfDeny(q, now);
+  _boundQuiet.set(q.key, quiet);
+  const CH = holdersStore();
+  if (!CH || typeof CH.keepQuiet !== 'function') return null;
+  try { return Promise.resolve(CH.keepQuiet(q.backend || 'claude', q.conv, quiet)).catch(() => false); } catch { return null; }
+}
+function endDenyQuiet(backend, conv, key) {
+  _boundQuiet.delete(key);
+  const CH = holdersStore();
+  try { if (CH && typeof CH.endQuiet === 'function') Promise.resolve(CH.endQuiet(backend, conv)).catch(() => { }); } catch { }
+}
+/** a move of the conversation LANDED at or after `at` (its holder row's landedAt: the person's own move, an Allow's, the pool's) */
+function movedSince(backend, conv, at) {
+  if (!(Number(at) > 0)) return false;
+  const CH = holdersStore();
+  try { const row = CH && typeof CH.rowOf === 'function' ? CH.rowOf(backend, conv) : null; return !!row && Number(row.landedAt) >= Number(at); } catch { return false; }
+}
+/** the quiet at THIS wall → true (it holds: nothing is asked) | false (none; one whose until cannot be read; one that ENDED — its until
+ *  passed, the conversation on another account, the pool set to «Always» after it, a move landed after it; or one of another scope,
+ *  which stays for its own) */
+function boundQuietHolds(backend, conv, key, from, scope, modeNow, now) {
+  let q = _boundQuiet.get(key) || null;
+  if (!q) { const CH = holdersStore(); try { q = CH && typeof CH.keptQuiet === 'function' ? CH.keptQuiet(backend, conv) : null; } catch { q = null; } }
+  if (!q || !(Number(q.until) > 0)) return false;
+  if (q.until <= now || q.account !== from || (modeNow === 'allow' && q.mode !== 'allow')) { endDenyQuiet(backend, conv, key); return false; }
+  if (movedSince(backend, conv, q.at)) { endDenyQuiet(backend, conv, key); return false; }   // the person's own move (or an Allow's) after it
+  if ((q.scope || null) !== (scope || null)) return false;
+  _boundQuiet.set(key, q);   // a kept quiet back in this life's memory
+  return true;
+}
 /** a line of THIS move already said (the row's `fed`) or still owed on the row → the start owes none again (r14154's double line) */
 const lineSaidOrOwed = (row) => !!row && Number(row.at) > 0 && (row.fed === row.at || !!(row.owed && row.owed.move === row.at));
 /** r14190 (B) 2: the conversation's row still carrying a field its move never got noted (the move LANDED on the field's account, the note
@@ -11643,12 +11682,15 @@ function answerBoundMoveAsk(askId, { answer, now = Date.now() } = {}) {
   if (!['once', 'always', 'deny'].includes(answer)) return { ok: false, status: 400, code: 'bad_args', error: 'the answer is once, always or deny' };
   if (answer === 'deny') {
     settleBoundAsk(q, 'done', 'denied');
-    _boundQuiet.set(q.key, q.until && q.until > now ? q.until : now + CROSS_ASK_QUIET_MS);   // until its limit lifts (a wall with no stated reset: the cross card's own quiet)
-    return { ok: true, state: 'denied' };
+    // until its limit lifts (a wall with no stated reset: the cross card's own quiet) — r14602: kept on the record too, the route awaiting
+    // its landing before it replies (`done`)
+    const kept = keepDenyQuiet(q, now);
+    return kept ? { ok: true, state: 'denied', done: kept.then(() => ({ ok: true, state: 'denied' })) } : { ok: true, state: 'denied' };
   }
   // r13972 S3: the card's first press marked it IN FLIGHT — a second press (once / always) is refused by name before any second call of the
   // mover, and never touches the first move's marks (a Deny meanwhile stays the person's: R11)
   if (q.inFlight) return { ok: false, status: 409, code: 'move_in_progress', state: 'not-moved', toName: nameOf(q.to), next: null, parts: [{ key: BOUND_IN_PROGRESS, params: {} }], error: 'a move of it is already in progress' };
+  endDenyQuiet(q.backend || 'claude', q.conv, q.key);   // r14602: a later Allow (once or always) ends a Deny kept for another scope
   if (answer === 'always') { try { accounts.updatePool(q.poolId, { boundMove: 'allow' }); } catch (e) { return { ok: false, status: 409, code: e.code || 'pool_refused', error: e.message }; } }
   const v = boundRoomAt(q, now);
   if (!v.ok) {

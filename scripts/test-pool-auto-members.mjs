@@ -1643,7 +1643,7 @@ console.log('── pool-silent-members r2: the roster is read ONCE per evaluati
       const d3 = quietly(() => B.wb.eng.answerBoundMoveAsk(a1.askId, { answer: 'deny' }));
       quietly(() => B.wb.eng.noteBoundWall(c1.s, B.wall));
       ck('bound card: Deny ⇒ nothing moves — the card settled «denied», and a new wall before the limit lifts asks nothing',
-        !!d3 && d3.ok && d3.state === 'denied' && moves.length === 0 && B.todos.added.length === 1 && B.todos.statuses.some((x) => x.by === 'denied') && (B.wb.eng._boundQuiet.get(`${MBID}:${c1.s.backendSessionId}`) || 0) > Date.now());
+        !!d3 && d3.ok && d3.state === 'denied' && moves.length === 0 && B.todos.added.length === 1 && B.todos.statuses.some((x) => x.by === 'denied') && ((B.wb.eng._boundQuiet.get(`${MBID}:${c1.s.backendSessionId}`) || {}).until || 0) > Date.now());
       // the limit lifted (its Deny's hold over): the next wall asks again
       B.wb.eng._boundQuiet.clear();
       quietly(() => B.wb.eng.noteBoundWall(c1.s, B.wall));
@@ -1905,7 +1905,7 @@ console.log('── pool-silent-members r2: the roster is read ONCE per evaluati
       for (const fn of R2w.todos.listeners) quietly(() => fn({ id: 'it1', action: it2.o.action }, { status: 'done' }));
       const k2 = `${MBID}:${c2r.s.backendSessionId}`;
       ck('step 2 R2 (r13962) + S4 (r13972) on a hub whose only pool is member-bound (its record saying no «auto»): the pool\'s pass closes a card a past process filed; a card closed in the tray is a Deny (no card stands, held until its limit lifts)',
-        orphanClosed && R2w.todos.listeners.length >= 1 && !R2w.wb.eng._boundAsks.has(k2) && (R2w.wb.eng._boundQuiet.get(k2) || 0) > Date.now(), JSON.stringify({ orphanClosed, listeners: R2w.todos.listeners.length }));
+        orphanClosed && R2w.todos.listeners.length >= 1 && !R2w.wb.eng._boundAsks.has(k2) && ((R2w.wb.eng._boundQuiet.get(k2) || {}).until || 0) > Date.now(), JSON.stringify({ orphanClosed, listeners: R2w.todos.listeners.length }));
       fsx.rmSync(R2w.wb.root, { recursive: true, force: true });
 
       // R1 + R9 (r13962): THE ROUTES, by real requests over the real person verdict
@@ -1974,7 +1974,7 @@ console.log('── pool-silent-members r2: the roster is read ONCE per evaluati
       }
       // red (3): the Deny's hold out ⇒ a new wall asks again before the limit lifts
       {
-        const E = redEng([['  if (quiet && quiet > now) return null;   // a Deny holds until the limit lifts\n', '']], 'bound-deny-hold');
+        const E = redEng([["  if (boundQuietHolds(session.backend || 'claude', conv, key, b.from, limitId, require('../account-pool-auto.js').boundMoveMode(b.a.boundMove), now)) return null;\n", '']], 'bound-deny-hold');   // r14602: the Deny's hold is boundQuietHolds now
         const R = boundWorld(E), cr = R.conv();
         quietly(() => R.wb.eng.noteBoundWall(cr.s, R.wall));
         const q = R.todos.added[0] && R.todos.added[0].o.action;
@@ -2509,6 +2509,123 @@ console.log('── pool-silent-members r2: the roster is read ONCE per evaluati
           const again24 = await CH.oweLine(MBID, idOf(c24), { line: 'moved', pid: R.PB, fromSid: c24.s._webuiId });
           ck('cut-move (21) SAID ONCE IS THE RECORD\'s LAW (round 345 (c)): oweLine refuses a row whose fed mark is already that move\'s — nothing owed again',
             again24 === false && rowOf(c24).owed === null && rowOf(c24).fed === rowOf(c24).at, JSON.stringify({ again24, row: rowOf(c24) }));
+          // ── r14602 THE DENY HOLDS ACROSS A HUB STOP (主开发 r14602 (a)–(e)): a person's Deny of the pool's move card is kept for that
+          // conversation, that account and that wall's scope, with the memory form's until, on the holder record's quiet table; a hub stop
+          // empties the engine's memory and the table is what stays. Each scene a wall (its card, the pool «Ask me first»), the Deny (its
+          // record write awaited, as the route awaits it), the memory emptied, the next wall — and each law's red copy over the same scene
+          const denyIn = async (W, c) => {
+            const n = W.todos.added.length;
+            quietly(() => W.wb.eng.noteBoundWall(c.s, W.wall));
+            const card = W.todos.added[n] && W.todos.added[n].o.action;
+            const d = card ? quietly(() => W.wb.eng.answerBoundMoveAsk(card.askId, { answer: 'deny' })) : null;
+            if (d && d.done) await d.done;
+            return { card, d };
+          };
+          const cardsAt = (W, c) => { const n = W.todos.added.length; quietly(() => W.wb.eng.noteBoundWall(c.s, W.wall)); return W.todos.added.length - n; };   // the cards the next wall files
+          const quietWhen = async (id, pred) => { for (let i = 0; i < 400; i++) { const q = CH.keptQuiet(MBID, id); if (pred(q)) return q; await new Promise((res) => setImmediate(res)); } return CH.keptQuiet(MBID, id); };
+          quietly(() => R.wb.am.updatePool(R.PB, { boundMove: 'ask' }));   // the card's road (the block ran «allow» since leg (8))
+          // (22) a Deny, the memory emptied as a stop empties it — the next wall asks NOTHING until the until; its order before the write landed
+          const c25 = R.conv(uidC());
+          const { card: card25, d: den25 } = await denyIn(R, c25);
+          const kept25 = CH.keptQuiet(MBID, idOf(c25));
+          E._boundQuiet.clear();
+          const again25 = cardsAt(R, c25);
+          ck('cut-move (22) THE DENY HOLDS ACROSS A HUB STOP (r14602): kept on the record\'s quiet table for THAT conversation, the account it sat on (Work, its code word), that wall\'s scope and the memory form\'s until (the wall\'s stated reset); with the memory emptied as a stop empties it, the next wall files NO card',
+            !!card25 && !!den25 && den25.state === 'denied' && !!kept25 && kept25.account === R.bWk && kept25.scope === R.wall.limitId && kept25.until === R.wall.resetsAtMs && again25 === 0, JSON.stringify({ kept25, again25 }));
+          const c25b = R.conv(uidC()), kqWas = CH.keepQuiet;
+          CH.keepQuiet = async () => false;   // the stop BEFORE the Deny's write landed (it did not land: taken back)
+          let den25b = null; try { ({ d: den25b } = await denyIn(R, c25b)); } finally { CH.keepQuiet = kqWas; }
+          E._boundQuiet.clear();
+          const again25b = cardsAt(R, c25b);
+          ck('cut-move (22) …its order BEFORE the Deny\'s write landed: nothing kept on the record — after the stop the next wall asks again (as today; the route had not answered the press)',
+            !!den25b && CH.keptQuiet(MBID, idOf(c25b)) === null && again25b === 1, JSON.stringify({ again25b }));
+          // (23) the until passed — asked again, the kept quiet ended
+          const c26 = R.conv(uidC());
+          await denyIn(R, c26);
+          E._boundQuiet.clear();
+          c26.s._boundWall = { at: Date.now(), until: null, limitId: R.wall.limitId };
+          const nb26 = R.todos.added.length; quietly(() => E.boundAtTurnEnd(c26.s, R.wall.resetsAtMs + 1000));
+          const q26 = await quietWhen(idOf(c26), (q) => q === null);
+          ck('cut-move (23) THE UNTIL PASSED: the next wall after the wall\'s reset asks again, and the kept quiet is ended on the record', R.todos.added.length === nb26 + 1 && q26 === null, JSON.stringify({ cards: R.todos.added.length - nb26, q26 }));
+          // (24) the pool set to «Always» after the Deny ends it: its next wall moves it by the pool's own road
+          const c27 = R.conv(uidC());
+          await denyIn(R, c27);
+          E._boundQuiet.clear();
+          quietly(() => R.wb.am.updatePool(R.PB, { boundMove: 'allow' }));
+          const mv27 = moves.length;
+          try { await settle(atEnd(R, c27.s, R.wall)); } finally { quietly(() => R.wb.am.updatePool(R.PB, { boundMove: 'ask' })); }
+          const q27 = await quietWhen(idOf(c27), (q) => q === null);
+          ck('cut-move (24) A LATER «ALWAYS» ENDS IT: the pool set to «Move without asking» after the Deny — its next wall is moved by the pool\'s own road, the kept quiet ended', moves.length === mv27 + 1 && q27 === null, JSON.stringify({ moved: moves.length - mv27, q27 }));
+          // (25) another account's wall asks (a person moved it meanwhile: the conversation sits on Home)
+          const c28 = R.conv(uidC());
+          await denyIn(R, c28);
+          E._boundQuiet.clear();
+          c28.s._accountId = R.bHm;
+          const again28 = cardsAt(R, c28);
+          ck('cut-move (25) ANOTHER ACCOUNT\'s WALL ASKS: the quiet was kept for Work; the conversation now on Home meets a wall there — a card is filed (the quiet does not meet it, and is ended)', again28 === 1, JSON.stringify({ again28 }));
+          // (26) a malformed until asks — the record refuses to keep one, and one read back that cannot be read is NO quiet
+          const refused26 = await CH.keepQuiet(MBID, uidC().backendSessionId, { account: R.bWk, scope: R.wall.limitId, until: 'later' });
+          const c29 = R.conv(uidC()), kq29 = CH.keptQuiet;
+          CH.keptQuiet = (h, id) => (id === idOf(c29) ? { account: R.bWk, scope: R.wall.limitId, until: 'later', mode: 'ask' } : kq29.call(CH, h, id));
+          let again29 = -1; try { again29 = cardsAt(R, c29); } finally { CH.keptQuiet = kq29; }
+          ck('cut-move (26) A MALFORMED UNTIL ASKS: the record refuses to keep a quiet whose until is not a positive number, and a kept quiet read back with an until that cannot be read holds nothing — the card is asked, never silently held for good',
+            refused26 === false && again29 === 1, JSON.stringify({ refused26, again29 }));
+          // (27) the person's own move ends it: moved to Home and back to Work after the Deny (two landings on the record) — the next wall on Work asks
+          const c30 = R.conv(uidC());
+          await denyIn(R, c30);
+          E._boundQuiet.clear();
+          await CH.beginMove(MBID, idOf(c30), { from: R.bWk, to: R.bHm }); await CH.land(MBID, idOf(c30), {});
+          await CH.beginMove(MBID, idOf(c30), { from: R.bHm, to: R.bWk }); await CH.land(MBID, idOf(c30), {});
+          const again30 = cardsAt(R, c30);
+          const q30 = await quietWhen(idOf(c30), (q) => q === null);
+          ck('cut-move (27) THE PERSON\'s OWN MOVE ENDS IT: moved to Home and back to Work after the Deny — the next wall on Work asks again, the kept quiet ended', again30 === 1 && q30 === null, JSON.stringify({ again30, q30 }));
+          // (28) a wall of ANOTHER scope asks (the quiet is its wall's scope alone, and stays), and a later Allow pressed on that card ends the kept Deny
+          const c31 = R.conv(uidC());
+          await denyIn(R, c31);
+          E._boundQuiet.clear();
+          const n31 = R.todos.added.length;
+          quietly(() => E.noteBoundWall(c31.s, { limitId: 'another-scope', resetsAtMs: R.wall.resetsAtMs }));
+          const card31 = R.todos.added[n31] && R.todos.added[n31].o.action;
+          const keptB31 = CH.keptQuiet(MBID, idOf(c31));
+          const p31 = card31 ? quietly(() => E.answerBoundMoveAsk(card31.askId, { answer: 'once' })) : null;
+          const q31 = CH.keptQuiet(MBID, idOf(c31));
+          await settle(await Promise.resolve(p31));
+          ck('cut-move (28) ANOTHER SCOPE ASKS, A LATER ALLOW ENDS IT: a wall of another limit after the Deny files its card (the kept quiet stays, its scope alone), and «Allow once» pressed on it ends the kept Deny',
+            !!card31 && !!keptB31 && keptB31.scope === R.wall.limitId && q31 === null, JSON.stringify({ card31: !!card31, keptB31, q31 }));
+          // ── r14602's REDS: each law's copy over its own scene (a world of its own, the shared record)
+          const quietRed = async (name, edits, scene) => { const W = boundWorld(redEng(edits, name)); const G2 = guardOf(W.wb.eng, { ok: true, hold: 'h-' + name }); try { return await scene(W); } finally { G2.restore(); try { fsx.rmSync(W.wb.root, { recursive: true, force: true }); } catch { } } };
+          const KEEP_LINE = "  try { return Promise.resolve(CH.keepQuiet(q.backend || 'claude', q.conv, quiet)).catch(() => false); } catch { return null; }\n";
+          const END_LINE = "  if (q.until <= now || q.account !== from || (modeNow === 'allow' && q.mode !== 'allow')) { endDenyQuiet(backend, conv, key); return false; }\n";
+          const r22 = await quietRed('deny-memory-only', [[KEEP_LINE, '  return null;\n']], async (W) => { const c = W.conv(uidC()); await denyIn(W, c); W.wb.eng._boundQuiet.clear(); return cardsAt(W, c); });
+          ck('cut-move RED (22) a copy that keeps the Deny in memory only (the release): after the stop the next wall asks AGAIN', r22 === 1, JSON.stringify({ r22 }));
+          const r23 = await quietRed('deny-no-until', [[END_LINE, "  if (q.account !== from || (modeNow === 'allow' && q.mode !== 'allow')) { endDenyQuiet(backend, conv, key); return false; }\n"]], async (W) => {
+            const c = W.conv(uidC()); await denyIn(W, c); W.wb.eng._boundQuiet.clear(); c.s._boundWall = { at: Date.now(), until: null, limitId: W.wall.limitId };
+            const n = W.todos.added.length; quietly(() => W.wb.eng.boundAtTurnEnd(c.s, W.wall.resetsAtMs + 1000)); return W.todos.added.length - n; });
+          ck('cut-move RED (23) a copy whose quiet ignores its until: past the wall\'s reset the next wall asks NOTHING (held for good)', r23 === 0, JSON.stringify({ r23 }));
+          const r24 = await quietRed('deny-no-mode', [[END_LINE, "  if (q.until <= now || q.account !== from) { endDenyQuiet(backend, conv, key); return false; }\n"]], async (W) => {
+            const c = W.conv(uidC()); await denyIn(W, c); W.wb.eng._boundQuiet.clear(); quietly(() => W.wb.am.updatePool(W.PB, { boundMove: 'allow' }));
+            const mv = moves.length; await settle(atEnd(W, c.s, W.wall)); return moves.length - mv; });
+          ck('cut-move RED (24) a copy whose quiet ignores the pool\'s later «Always»: the next wall moves NOTHING', r24 === 0, JSON.stringify({ r24 }));
+          const r25 = await quietRed('deny-no-account', [[END_LINE, "  if (q.until <= now || (modeNow === 'allow' && q.mode !== 'allow')) { endDenyQuiet(backend, conv, key); return false; }\n"]], async (W) => {
+            const c = W.conv(uidC()); await denyIn(W, c); W.wb.eng._boundQuiet.clear(); c.s._accountId = W.bHm; return cardsAt(W, c); });
+          ck('cut-move RED (25) a copy whose quiet ignores the account: the conversation on Home meets a wall and NOTHING is asked', r25 === 0, JSON.stringify({ r25 }));
+          const r26 = await quietRed('deny-no-until-read', [['  if (!q || !(Number(q.until) > 0)) return false;\n', '  if (!q) return false;\n']], async (W) => {
+            const c = W.conv(uidC()), kq = CH.keptQuiet;
+            CH.keptQuiet = (h, id) => (id === c.s.backendSessionId ? { account: W.bWk, scope: W.wall.limitId, until: 'later', mode: 'ask' } : kq.call(CH, h, id));
+            try { return cardsAt(W, c); } finally { CH.keptQuiet = kq; } });
+          ck('cut-move RED (26) a copy that holds a quiet whose until cannot be read: the wall asks NOTHING (silently held for good)', r26 === 0, JSON.stringify({ r26 }));
+          const r27 = await quietRed('deny-no-move-end', [["  if (movedSince(backend, conv, q.at)) { endDenyQuiet(backend, conv, key); return false; }   // the person's own move (or an Allow's) after it\n", '']], async (W) => {
+            const c = W.conv(uidC()); await denyIn(W, c); W.wb.eng._boundQuiet.clear(); const id = c.s.backendSessionId;
+            await CH.beginMove(MBID, id, { from: W.bWk, to: W.bHm }); await CH.land(MBID, id, {}); await CH.beginMove(MBID, id, { from: W.bHm, to: W.bWk }); await CH.land(MBID, id, {});
+            return cardsAt(W, c); });
+          ck('cut-move RED (27) a copy whose quiet ignores a move landed after it: moved to Home and back, the next wall on Work asks NOTHING', r27 === 0, JSON.stringify({ r27 }));
+          const r28 = await quietRed('deny-no-allow-end', [["  endDenyQuiet(q.backend || 'claude', q.conv, q.key);   // r14602: a later Allow (once or always) ends a Deny kept for another scope\n", '']], async (W) => {
+            const c = W.conv(uidC()); await denyIn(W, c); W.wb.eng._boundQuiet.clear(); const n = W.todos.added.length;
+            quietly(() => W.wb.eng.noteBoundWall(c.s, { limitId: 'another-scope', resetsAtMs: W.wall.resetsAtMs }));
+            const cd = W.todos.added[n] && W.todos.added[n].o.action; if (!cd) return 'no-card';
+            const p = quietly(() => W.wb.eng.answerBoundMoveAsk(cd.askId, { answer: 'once' })); const kept = CH.keptQuiet(MBID, c.s.backendSessionId);
+            await settle(await Promise.resolve(p)); return kept; });
+          ck('cut-move RED (28) a copy whose Allow press leaves the kept Deny: after «Allow once» the quiet is STILL kept', !!r28 && typeof r28 === 'object' && !!r28.account, JSON.stringify({ r28 }));
           // ── round 345 (a): THE REDS of (14), (16), (18) — each a copy of one law, run over its own scene
           // RED (16): a record copy whose lineFed marks whatever row stands (no instant check) — a NEWER move's row is marked by an older
           // line's saying
