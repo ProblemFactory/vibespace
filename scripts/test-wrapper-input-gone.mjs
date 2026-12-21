@@ -9,6 +9,9 @@
 // once that close is a FACT (a marker file, under a counted expiry of 15 s). Legs: the chat wrapper local and remote, the ACP wrapper,
 // each with its RED, the release's write planted back in a copy. A scene where the write failed in neither copy is ONE «NOT FORMED»
 // line, never reds. The two wrappers' sections run at once.
+// (3) 主开发 r14953 (item 5): the input that waits for the next transport holds 200 lines; past it the NEW line is refused and said by
+// its kind (a person's message put back, cause «held»; a control request answered as failed) — REDs: the release's bound (the oldest
+// dropped unsaid) and the refused turn left open. Its three wrappers run beside the remote pair.
 // Run: node scripts/test-wrapper-input-gone.mjs
 import './scratch.mjs';
 import fs from 'node:fs';
@@ -108,12 +111,72 @@ const chatSection = (async () => {
     const up = fs.existsSync(path.join(d, 'up.1'));
     return { closed, up, delivered, runs, said: /child input: EPIPE — the line is queued for the reconnect/.test(journal), uncaught: /Uncaught: write EPIPE/.test(journal), tail: journal.slice(-240) };
   };
-  const [rr, rd] = await Promise.all([remote(CW), remote(RED)]);
+  // (3) r14953 (item 5): THE BOUND OF THE INPUT THAT WAITS (remote: a transport gone, 200 lines held for the next one) — past it the NEW
+  // line is refused and SAID by its kind, an older held line is never dropped: a person's message by the put-back (one queue_dropped,
+  // its cause «held»), a relay (a control request) by its own control_response, an error; the turn the refused message would have
+  // opened is not running (the person's next message after the reconnect reaches the CLI). Placed by FACT: the first relay's write
+  // failed and was queued (the input is gone, the stream ended), then ONE chunk — 199 relays, the person's message, one relay more —
+  // formed when the journal says 200 pending. REDs: the release's bound (the oldest dropped unsaid) and the refused turn left open
+  const heldText = 'a message past the held bound', laterText = 'a message after the reconnect';
+  const BOUND_LINE = "    if (inputQueue.length >= HELD_MAX) { refuseLine(line, 'held'); return; }   // r14953 (item 5): the NEW line refused and said — an older held line is never dropped\n    inputQueue.push(line);\n";
+  const RED_SHIFT = MM.write('data/bin/chat-wrapper.js', anchored(cwSrc, BOUND_LINE, '    inputQueue.push(line);\n    if (inputQueue.length > 200) inputQueue.shift();\n', 'the release\'s bound: the oldest dropped'), 'held-shift');
+  const RED_OPEN = MM.write('data/bin/chat-wrapper.js', anchored(cwSrc, '    if (opensTurn(o)) { turnBusy = false; awaitingStart = false; }\n', '', 'the refused turn left open'), 'held-open');
+  const relay = (i) => JSON.stringify({ type: 'control_request', request_id: `ig-c${i}`, request: { subtype: 'mcp_status' } });
+  const said = (id, text) => JSON.stringify({ type: 'user', message: { role: 'user', content: [{ type: 'text', text }] }, webui_msg_id: id });
+  // the chunk's lines the wrapper took while the transport was gone: each one's journal line between the first write's failure and the flush
+  const handledBeforeFlush = (j) => { const i0 = j.indexOf('the line is queued for the reconnect'); if (i0 < 0) return 0; const i1 = j.indexOf('flushing ', i0); return (j.slice(i0, i1 < 0 ? j.length : i1).match(/queued input while disconnected|input refused/g) || []).length; };
+  const bound = async (wrapper) => {
+    const d = fs.mkdtempSync(path.join(tmp, 'b-'));
+    const w = spawn(process.execPath, [wrapper, path.join(d, 's.buf'), path.join(d, 's.json'), 'sh', '-c', REMOTE], { env: { ...CLEAN_ENV, VIBESPACE_REMOTE_SID: 'ig-bound-1', IG_DIR: d, IG_NODE: process.execPath, IG_LOG: LOGGER }, stdio: ['pipe', 'pipe', 'pipe'] });
+    const recs = []; let out = '';
+    w.stdout.on('data', (x) => { out += x; let i; while ((i = out.indexOf('\n')) >= 0) { const l = out.slice(0, i); out = out.slice(i + 1); try { recs.push(JSON.parse(l)); } catch { } } });
+    w.stderr.on('data', () => { }); w.stdin.on('error', () => { });
+    const ended = new Promise((r) => w.on('exit', r));
+    const journal = () => { try { return fs.readFileSync(path.join(d, 'chat-wrapper.log'), 'utf8'); } catch { return ''; } };
+    const got = () => { try { return fs.readFileSync(path.join(d, 'in.1'), 'utf8').split('\n').map((l) => { try { return JSON.parse(l); } catch { return null; } }).filter(Boolean); } catch { return []; } };
+    const until = async (f, ms) => { for (const t0 = Date.now(); Date.now() - t0 < ms && w.exitCode === null; await sleep(50)) if (f()) return true; return !!f(); };   // a fact, under a counted expiry
+    const closed = await until(() => fs.existsSync(path.join(d, 'closed')), 15000);
+    let queued = false, formed = false, flushed = false, later = false;
+    if (closed) {
+      try { w.stdin.write(relay(0) + '\n'); } catch { }
+      queued = await until(() => /child input: EPIPE — the line is queued for the reconnect/.test(journal()), 5000);
+      if (queued) {
+        try { w.stdin.write([...Array.from({ length: 199 }, (_, i) => relay(i + 1)), said('ig-p1', heldText), relay(200)].join('\n') + '\n'); } catch { }   // ONE chunk
+        formed = await until(() => handledBeforeFlush(journal()) >= 201, 5000);   // every line of the chunk met the gone transport, before the next one's flush
+        flushed = await until(() => fs.existsSync(path.join(d, 'up.1')) && got().some((x) => x.request_id === 'ig-c199'), 12000);
+        if (flushed) {
+          try { w.stdin.write(said('ig-p2', laterText) + '\n'); } catch { }
+          later = await until(() => got().some((x) => JSON.stringify(x).includes(laterText)) || recs.some((r) => r.type === 'queued_input' && r.msg_id === 'ig-p2'), 5000);
+        }
+      }
+    }
+    const cap = got(), j = journal();
+    if (w.exitCode === null) { try { w.kill('SIGKILL'); } catch { } await ended; }   // this suite's own wrapper, by its handle
+    return { closed, queued, formed, flushed, later, ids: cap.filter((x) => x.type === 'control_request').map((x) => x.request_id),
+      heldAt: cap.some((x) => JSON.stringify(x).includes(heldText)), laterAt: cap.some((x) => JSON.stringify(x).includes(laterText)),
+      dropped: recs.filter((r) => r.type === 'queue_dropped'), answered: recs.filter((r) => r.type === 'control_response' && r.response && r.response.request_id === 'ig-c200'),
+      laterHeld: recs.some((r) => r.type === 'queued_input' && r.msg_id === 'ig-p2'), saidPerson: /input refused \(the held input is at its bound of 200\): the person's message ig-p1 put back/.test(j), tail: j.slice(-300) };
+  };
+  const brief = (s) => ({ ...s, ids: `${s.ids.length}: ${s.ids.slice(0, 2).join(',')}…${s.ids.slice(-2).join(',')}` });
+  const [rr, rd, b0, bS, bO] = await Promise.all([remote(CW), remote(RED), bound(CW), bound(RED_SHIFT), bound(RED_OPEN)]);
   if (!rr.closed || !rd.closed || !rr.up || !rd.up) ok(`NOT FORMED (the claude chat wrapper, remote): a transport never closed its input, or the next transport never started (runs ${rr.runs} / ${rd.runs})`, false, { rr, rd });
   else if (!rr.said && !rd.uncaught) ok('NOT FORMED (the claude chat wrapper, remote): the write into the closed transport failed in neither copy', false, { rr, rd });
   else {
     ok(`the claude chat wrapper, remote: the turn written into a transport whose input is gone is QUEUED by the write's callback and reaches the NEXT transport (${rr.runs} runs)`, rr.delivered && rr.said && !rr.uncaught, rr);
     ok('RED (the claude chat wrapper, remote): the release\'s write LOSES that turn — never at the next transport, an «Uncaught» stack in its place', !rd.delivered && rd.uncaught, rd);
+  }
+  const want = Array.from({ length: 200 }, (_, i) => `ig-c${i}`);
+  if (![b0, bS, bO].every((s) => s.closed && s.queued && s.formed && s.flushed && s.later)) ok('NOT FORMED (the claude chat wrapper, the held bound): a transport never closed its input, the first write never failed, the chunk did not meet the gone transport whole, or the next transport never took the held lines', false, [b0, bS, bO].map(brief));
+  else {
+    const d0 = b0.dropped[0], a0 = b0.answered[0];
+    ok('r14953 (item 5), remote: 200 lines held through a reconnect — every one reaches the NEXT transport in its order, never one dropped; the person\'s message past the bound is REFUSED and PUT BACK (one queue_dropped, its cause «held», its words whole), said in the journal',
+      b0.ids.length === 200 && b0.ids.every((x, i) => x === want[i]) && !b0.heldAt && b0.dropped.length === 1 && d0.by === 'held' && d0.items.length === 1 && d0.items[0].msgId === 'ig-p1' && d0.items[0].text === heldText && b0.saidPerson, brief(b0));
+    ok('…the relay past the bound is ANSWERED as failed by its own control_response (an error naming the bound), never written', b0.answered.length === 1 && a0.response.subtype === 'error' && /held input is at its bound of 200/.test(a0.response.error || '') && !b0.ids.includes('ig-c200'), b0.answered);
+    ok('…and the turn the refused message would have opened is not running: the person\'s next message after the reconnect reaches the CLI, never held', b0.laterAt && !b0.laterHeld, brief(b0));
+    ok('RED (the release\'s bound — the oldest held line dropped, in a copy): ig-c0 and ig-c1 never reach the next transport and NOTHING says it — the message past the bound is written in their place, nothing put back, no answer',
+      !bS.ids.includes('ig-c0') && !bS.ids.includes('ig-c1') && bS.heldAt && bS.ids.includes('ig-c200') && !bS.dropped.length && !bS.answered.length, brief(bS));
+    ok('RED CONTROL (the refused turn left open, in a copy; its message put back as in the real one): the person\'s next message is HELD behind a turn that never started',
+      bO.dropped.length === 1 && bO.laterHeld && !bO.laterAt, brief(bO));
   }
   return printOf(lines);
 })();

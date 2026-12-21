@@ -423,6 +423,16 @@ console.log('§4 the normalizers — ONE base method, the three envelopes');
   ok(gateOf(clb) && clb.webuiMsgId === 'm-cl1' && queuedChip === 'queued' && clb.queueState === 'removed' && metaOps(clops).length === 1 && metaOps(clops)[0].n === 1 && unknown(cl) === 0 && cl.queueState().length === 0 && S(cl.queueVerbsPublished()) === S(VERBS),
     'claude: the live bubble carries its msgId, the held row chips it queued, Stop\'s result marks it removed (the emptied republish leaves that alone), ONE meta op, zero unknown-record cards', { chip: queuedChip, now: clb && clb.queueState, metas: metaOps(clops), cards: cl.messages.map((m) => m.noticeKind) });
   ok(verdictOf(/case 'queue_dropped': return this\._processQueueDropped\(raw, emit\);/.test(read('src/message-manager.js'))), 'claude routes the raw top-level record to the base method too (no second reader)');
+  // r14953 (item 5): a person's message the input that waits (a restart, a reconnect) could not hold — the wrapper refuses it at its
+  // bound and puts it back by the same record, its cause «held»: the bubble the server drew marks removed, the ONE meta op carries the
+  // cause to its own toast (a message never sent, never queued: no row, no per-item result)
+  const ch = createMessageManager('claude', 'putback-held');
+  const chops = []; ch.onOp((o) => chops.push(o));
+  ch.processLive(new ClaudeCodeAdapter({ buffersDir: os.tmpdir() }).formatChatInput('past the held bound', 'm-held').userMsg);
+  ch.processLive({ type: 'queue_dropped', dropId: '9-2', by: 'held', turnId: null, items: [{ id: '', msgId: 'm-held', ts: 1, text: 'past the held bound', cut: false, attachments: [] }], omitted: 0 });
+  const chb = ch.messages.find((m) => m.role === 'user'), chm = metaOps(chops);
+  ok(gateOf(chb) && chb.queueState === 'removed' && chm.length === 1 && chm[0].by === 'held' && chm[0].n === 1 && unknown(ch) === 0,
+    'r14953 (item 5), claude: a message refused at the held bound — its put-back (by «held») marks the bubble removed, and its ONE meta op carries the cause to the toast', { chip: chb && chb.queueState, metas: chm, cards: ch.messages.map((m) => m.noticeKind).filter(Boolean) });
 }
 
 // ── §5 WIRING PINS ──
@@ -456,6 +466,10 @@ console.log('§5 wiring pins');
   const zh = read('src/lib/i18n-zh.js'), ja = read('src/lib/i18n-ja.js');
   const keys = ['Stop put {n} queued message(s) back into the input box', '{k} attached image(s) were not put back — attach them again', '{k} other attachment(s) were not put back — attach them again', '{m} message(s) came back shortened', '{k} more queued message(s) were too long to put back'];
   ok(verdictOf(keys.every((k) => view.includes(`t('${k}'`) && zh.includes(`"${k}":`) && ja.includes(`"${k}":`))), 'the toast\'s five strings go through t() with zh AND ja entries');
+  const HELD_KEY = 'While the agent was restarting or reconnecting it could not hold {n} more message(s) — put back into the input box';
+  ok(gateOf(view.includes("op.subtype === 'queue-putback' && op.by === 'held' && op.n > 0")) && verdictOf(view.includes(`t('${HELD_KEY}'`) && zh.includes(`"${HELD_KEY}":`) && ja.includes(`"${HELD_KEY}":`)),
+    'r14953 (item 5): the held bound\'s put-back has its own toast (its cause, not a Stop\'s) through t() with zh AND ja entries');
+  ok(verdictOf(read('src/message-window.js').includes("...(d.by === 'exit' || d.by === 'held' ? { by: d.by } : {})")), 'src/message-window.js: the meta op carries the cause «held» as it carries «exit»');
 }
 
 // ── §6 CLAUDE, LIVE ──

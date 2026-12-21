@@ -625,23 +625,60 @@ let child = null;
 let childDead = true;
 let childExit = null;        // {code, signal} of the LAST child exit (the wrapper-signal record says what it knew)
 
+// r14953 (item 5): A HELD LINE IS NEVER DROPPED UNSAID — the input that waits (a kill's restart, a remote reconnect) holds at most
+// HELD_MAX lines; past it the NEW line is refused, never an older one, and SAID by its kind; a line with no CLI input left to take it
+// (no restart, no remote: the CLI has ended) is said the same way. A person's message: the put-back (queue_dropped — its words back
+// into the input box, its bubble's chip «removed», one toast), its cause «held» or the conversation's end «exit»; a jump's own frame:
+// its words back to its sender (jumpBack); a control request: its own control_response, an error by its request_id; any other line
+// (VibeSpace's own frame, an answer to the CLI's ask): its kind in the log line
+const HELD_MAX = 200;
+function heldJumpOf(line) {
+  return promptQueue.find((q) => q.jump && q.line === line) || (jumpAct && jumpAct.entry && jumpAct.entry.line === line ? jumpAct.entry : null)
+    || (jumpRestart && jumpRestart.entry && jumpRestart.entry.line === line ? jumpRestart.entry : null);
+}
+function refuseLine(line, why) {
+  let o = null; try { o = JSON.parse(line); } catch { o = null; }
+  const kind = o && typeof o.type === 'string' ? o.type : 'unreadable';
+  const cause = why === 'held' ? `the held input is at its bound of ${HELD_MAX}` : 'the CLI has ended';
+  const origin = o && typeof o.webui_origin === 'string' ? o.webui_origin : '';
+  if (kind === 'user' && origin === 'jump') {
+    const entry = heldJumpOf(line);
+    if (entry) { jumpBack(entry, why === 'held' ? "the agent's restart could not hold it" : 'its CLI ended before it was written', 'ended'); log(`input refused (${cause}): a jump's message — its words back to its sender`); return; }
+  } else if (kind === 'user' && !origin && typeof o.webui_msg_id === 'string' && o.webui_msg_id) {
+    // it never reached the CLI: what its sending set is undone — the turn it opened is not running (a later message is never held
+    // behind it), its copy settled and its kept files gone (as at a Stop's drop)
+    if (opensTurn(o)) { turnBusy = false; awaitingStart = false; }
+    const si = startingCopies.indexOf(o.webui_msg_id); if (si >= 0) startingCopies.splice(si, 1);
+    settleCopies([o.webui_msg_id]);
+    record('queue_dropped',{ ...droppedRecordFor([{ id: '', msgId: o.webui_msg_id, ts: Date.now(), text: frameText(o), attachments: frameAttachments(o) }], { dropId: `${process.pid}-${++dropSeq}`, turnId: null }), by: why });
+    log(`input refused (${cause}): the person's message ${o.webui_msg_id} put back into the input box`);
+    return;
+  } else if (kind === 'control_request' && typeof o.request_id === 'string' && o.request_id) {
+    record('control_response', { response: { subtype: 'error', request_id: o.request_id, error: `not written to the CLI: ${cause}` } });
+    log(`input refused (${cause}): the control request ${o.request_id} answered as failed`);
+    return;
+  }
+  log(`input refused (${cause}): a ${origin ? origin + ' ' : ''}${kind} line not written — said here only`);
+}
+
 function sendChild(line) { // line WITHOUT trailing \n
   if (child && !childDead && child.stdin && child.stdin.writable && !jumpRestart) {   // r13983 N4: through a kill's restart every line waits, written after the stored settings
     // 主开发 r8121: the write's OWN callback says a failed write (an input already gone: EPIPE) — remote, the line goes back to the queue
     // the reconnect flushes; local, the child's exit that follows says it as before. Never the wrapper's own end with a stack
     try { child.stdin.write(line + '\n', (err) => {
       if (!err) return;
-      const requeue = OFFSET_MODE && !shuttingDown && inputQueue.length < 200;
+      const requeue = OFFSET_MODE && !shuttingDown && inputQueue.length < HELD_MAX;
       log(`child input: ${(err && (err.code || err.message)) || err} — ${requeue ? 'the line is queued for the reconnect' : 'left to the child\'s exit'}`);
       if (requeue) inputQueue.push(line);
+      else if (OFFSET_MODE && !shuttingDown) refuseLine(line, 'held');   // r14953 (item 5): the bound reached — said, never dropped unsaid
     }); return; } catch {}
   }
   if (OFFSET_MODE || jumpRestart) { // queue while the pipe is down — flushed after reconnect (r13973 J3: and through a kill's restart — flushed into the NEW CLI)
+    if (inputQueue.length >= HELD_MAX) { refuseLine(line, 'held'); return; }   // r14953 (item 5): the NEW line refused and said — an older held line is never dropped
     inputQueue.push(line);
-    if (inputQueue.length > 200) inputQueue.shift();
     log(`queued input while disconnected (${inputQueue.length} pending)`);
   } else {
-    log('dropped input: child stdin not writable');
+    refuseLine(line, 'exit');   // r14953 (item 5)'s sibling: the CLI has ended (no restart, no remote) — said by its kind, never dropped unsaid
   }
 }
 

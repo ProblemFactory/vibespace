@@ -6528,6 +6528,15 @@ class ChatView {
       showToast(said.join(' · '), { duration: 6000 });
       return;
     }
+    // r14953 (item 5): a message the input that waits (a restart, a reconnect) could not hold — refused at its bound, put back, said
+    if (op.subtype === 'queue-putback' && op.by === 'held' && op.n > 0) {
+      const said = [t('While the agent was restarting or reconnecting it could not hold {n} more message(s) — put back into the input box', { n: op.n })];
+      if (op.images > 0) said.push(t('{k} attached image(s) were not put back — attach them again', { k: op.images }));
+      if (op.others > 0) said.push(t('{k} other attachment(s) were not put back — attach them again', { k: op.others }));
+      if (op.cut > 0) said.push(t('{m} message(s) came back shortened', { m: op.cut }));
+      showToast(said.join(' · '), { duration: 6000 });
+      return;
+    }
     if (op.subtype === 'queue-putback') {
       const parts = [];
       if (op.n > 0) parts.push(t('Stop put {n} queued message(s) back into the input box', { n: op.n }) + (op.started > 0 ? t(', {n} had already started and was stopped — put back too', { n: op.started }) : '')); // codex: a drained row this Stop cut off (lane codex-interrupted-putback)
