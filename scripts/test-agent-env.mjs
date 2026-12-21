@@ -183,7 +183,7 @@ const { SSH_ENV_KEEP, EGRESS_ENV, RCLONE_ENV_KEEP } = require('../src/agent-env.
   const D = scratch('agent-env'); fs.rmSync(D, { recursive: true, force: true }); fs.mkdirSync(path.join(D, 'bin'), { recursive: true });
   let realSsh = ''; try { realSsh = execFileSync('sh', ['-c', 'command -v ssh'], { encoding: 'utf8' }).trim(); } catch { }
   const fake = (n, body) => { const f = path.join(D, 'bin', n); fs.writeFileSync(f, body); fs.chmodSync(f, 0o755); };
-  fake('ssh', `#!/bin/sh\nenv > "${D}/env.ssh.$$"\ncase "$*" in *"cat >"*) cat > /dev/null;; esac\necho ok\n`);
+  fake('ssh', `#!/bin/sh\nenv > "${D}/env.ssh.$$"\ncase "$*" in *"cat >"*) cat > /dev/null;; *VS-RSYNC-*) echo VS-RSYNC-PLAIN;; esac\necho ok\n`);
   fake('rsync', `#!/bin/sh\nenv > "${D}/env.rsync.$$"\n`);
   const r8 = () => crypto.randomBytes(8).toString('hex');
   const PLANT = { VIBESPACE_SESSION_TOKEN: 'vs-sess-' + r8(), CLAUDE_CODE_MESSAGING_TOKEN: 'cc-msg-' + r8(), VIBESPACE_FRPS_TOKEN: 'frps-' + r8(), AWS_SECRET_ACCESS_KEY: 'aws-' + r8() };

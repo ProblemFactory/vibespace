@@ -15,9 +15,15 @@
   },
   {
    "file": "src/ctx-sync.js",
-   "at": "await hosts._ssh(host, `mkdir -p \"${remoteDir}\"`);",
+   "at": "await hosts._ssh(host, RC.remoteCommand(`${RC.decodeArg('d', 1)}; mkdir -p -- \"$d\"`, [remoteDir]));",
    "n": 1,
-   "cls": "debt"
+   "cls": "built"
+  },
+  {
+   "file": "src/ctx-sync.js",
+   "at": "try { out = String(await hosts._ssh(host, RC.remoteCommand(FAR_RSYNC_PROBE), { timeoutMs: PROBE_MS })); } catch { out = ''; }",
+   "n": 1,
+   "cls": "built"
   },
   {
    "file": "src/ctx-sync.js",

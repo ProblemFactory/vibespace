@@ -34,6 +34,7 @@ const fsp = require('fs').promises;
 const path = require('path');
 const crypto = require('crypto');
 const DOOR = require('./mount-door'); // B-afc4: the blocked-path door — asked BEFORE a user-path read
+const RC = require('./remote-command.js');   // B-3972 unit 3 (主开发 r14604): the rsync fallback's far commands, the one builder's
 
 // Bounds: a sync must stay bounded (this runs on a 60s timer over a mux that
 // also carries live sessions) — but the old 2MB/400 silently ate real files.
@@ -145,15 +146,50 @@ async function syncGroupCtxOverDevice({ hosts, hostId, group, remoteDir, onSkip 
   return { pushed, pulled, via: 'device' };
 }
 
+// ── B-3972 unit 3 (主开发 r14604): THE FOLDER NEVER BECOMES TEXT OF A FAR COMMAND ──
+// The folder (the far machine's own home + .vibespace/ctx/<group id>) rides as the one builder's encoded argument in the mkdir, and
+// rsync keeps it off the far login shell by its own option (-s: the path sent inside rsync's protocol) WHERE BOTH rsyncs SPEAK IT —
+// decided by a PROBE at run time (each rsync's own --help names the option), never stated as a fact of any make. Where they do not,
+// NOTHING THAT WORKS TODAY STOPS WORKING: a path made only of the SAFE set goes as today; only a path outside it is REFUSED (where
+// today the far login shell would split it), by its code word, nothing made on the far side. An UNREAD probe is never «speaks it»
+// and never «does not»: the sync does not run, and says so by its code word.
+const SAFE_PATH = /^[A-Za-z0-9/._-]+$/;   // letters, digits, slash, dot, underscore, dash: no word a login shell splits or reads
+const SECLUDED_WORDS = /--secluded-args|--protect-args/;   // the option's two names in rsync's own --help
+const FAR_RSYNC_PROBE = 'command -v rsync >/dev/null 2>&1 || { echo VS-RSYNC-NONE; exit 0; }; h=$(rsync --help 2>&1); case $h in *--secluded-args*|*--protect-args*) echo VS-RSYNC-SECLUDED ;; *) echo VS-RSYNC-PLAIN ;; esac';
+const PROBE_MS = 10000;
+const refused = (code, words) => Object.assign(new Error(`the context sync over rsync did not run: ${words} (${code})`), { code });
+let localSecluded = null;   // the hub's own rsync, asked once a hub life (a read answer is kept; an unread one asked again)
+const localSpeaks = (hosts) => localSecluded || (localSecluded = new Promise((resolve) => {
+  const { execFile } = require('child_process');
+  execFile('rsync', ['--help'], { env: hosts.sshEnv(), timeout: PROBE_MS, maxBuffer: 1024 * 1024 }, (err, so, se) => resolve({ read: !(err && err.code === 'ENOENT') && !!String(so || se || '').trim(), speaks: SECLUDED_WORDS.test(String(so || '') + String(se || '')) }));
+}).then((r) => { if (!r.read) localSecluded = null; return r; }));
+const farSecluded = new Map();   // machine id → 'secluded' | 'plain' | 'none' — a READ answer, once a hub life
+async function rsyncRoadOf(hosts, host) {
+  let far = farSecluded.get(host.id);
+  if (!far) {
+    let out = '';
+    try { out = String(await hosts._ssh(host, RC.remoteCommand(FAR_RSYNC_PROBE), { timeoutMs: PROBE_MS })); } catch { out = ''; }
+    const m = /VS-RSYNC-(SECLUDED|PLAIN|NONE)/.exec(out);
+    if (!m) throw refused('ctx_sync_probe_unread', "that machine's rsync could not be asked what it speaks");
+    far = m[1].toLowerCase(); farSecluded.set(host.id, far);
+  }
+  if (far !== 'secluded') return 'plain';   // the hub's own rsync is asked only where the far one speaks it
+  const local = await localSpeaks(hosts);
+  if (!local.read) throw refused('ctx_sync_probe_unread', "this hub's rsync could not be asked what it speaks");
+  return local.speaks ? 'secluded' : 'plain';
+}
+
 /** Legacy ssh fallback: the bidirectional rsync pair this feature shipped
  *  with (2.45.0). Used ONLY when the device link is down on an ssh host —
  *  dial has no second channel, local needs none. */
 async function syncGroupCtxOverRsync({ hosts, host, group, remoteDir }) {
-  await hosts._ssh(host, `mkdir -p "${remoteDir}"`);
+  const road = await rsyncRoadOf(hosts, host);
+  if (road !== 'secluded' && !SAFE_PATH.test(String(remoteDir))) throw refused('ctx_sync_path_refused', "the folder holds a character that machine's login shell would read, and its rsync cannot keep the path from it");
+  await hosts._ssh(host, RC.remoteCommand(`${RC.decodeArg('d', 1)}; mkdir -p -- "$d"`, [remoteDir]));
   const e = hosts.sshCmd(host);
   const local = group.contextDir.replace(/\/+$/, '') + '/';
   const remote = `${hosts.dest(host)}:${remoteDir}/`;
-  const opts = ['-az', '--update', '--exclude', '.vibespace', '--timeout', '25', '-e', e];
+  const opts = ['-az', ...(road === 'secluded' ? ['-s'] : []), '--update', '--exclude', '.vibespace', '--timeout', '25', '-e', e];
   const rsync = (args) => new Promise((resolve, reject) => {
     const { execFile } = require('child_process');
     execFile('rsync', args, { env: hosts.sshEnv(), timeout: 60000 }, (err, so, se) => err ? reject(new Error(String(se || err.message).slice(0, 200))) : resolve());
@@ -174,4 +210,4 @@ async function syncGroupCtx({ hosts, host, group, remoteDir, onSkip }) {
   }
 }
 
-module.exports = { syncGroupCtx, syncGroupCtxOverDevice, syncGroupCtxOverRsync, FILE_CAP, MAX_FILES, LINE_FILE_MAX };
+module.exports = { syncGroupCtx, syncGroupCtxOverDevice, syncGroupCtxOverRsync, FILE_CAP, MAX_FILES, LINE_FILE_MAX, SAFE_PATH, FAR_RSYNC_PROBE };

@@ -222,6 +222,18 @@ try {
       ok(oneCommand(fishModel, builtSave, wantSave) && oneCommand(cshModel, builtSave, wantSave) && !!relCsh.error,
         `MODELS: the save's built command (its fixed script; the file and its four other values encoded) reads as ONE command, its words the intended ones, under the fish and the csh model — RED (the release's save command, the oracle): «${relCsh.error || 'no fault'}» under the csh model`);
     }
+    // B-3972 unit 3 (主开发 r14604): ctx-sync's rsync road — its mkdir (the folder its one encoded argument) and its probe read as ONE
+    // command, their words the intended ones, under the fish and the csh model; the release's mkdir text (the folder inside it, quoted
+    // for sh alone) fails the csh model on a line break
+    {
+      const CS3 = require(path.join(REPO, 'src/ctx-sync.js'));
+      const MK3 = `${RC.decodeArg('d', 1)}; mkdir -p -- "$d"`, dir3 = "/home/a b/.vibespace/ctx/it's \\x";
+      const builtMk = RC.remoteCommand(MK3, [dir3]), builtProbe = RC.remoteCommand(CS3.FAR_RSYNC_PROBE);
+      const wantMk = ['sh', '-c', MK3, 'sh', RC.encodeArg(dir3)], wantProbe = ['sh', '-c', CS3.FAR_RSYNC_PROBE, 'sh'];
+      const relCsh3 = cshModel(`mkdir -p "/home/a\nb/.vibespace/ctx/g1"`);
+      ok(oneCommand(fishModel, builtMk, wantMk) && oneCommand(cshModel, builtMk, wantMk) && oneCommand(fishModel, builtProbe, wantProbe) && oneCommand(cshModel, builtProbe, wantProbe) && !!relCsh3.error,
+        `MODELS: ctx-sync's built mkdir and its rsync probe read as ONE command each, their words the intended ones, under the fish and the csh model — RED (the release's mkdir text): «${relCsh3.error || 'no fault'}» under the csh model`);
+    }
   }
 
   console.log('⑤ THE TWO SITES that broke under sh itself (r11648 line 1), driven for real');
@@ -332,7 +344,7 @@ try {
       'src/spawn/ssh.js': 6, 'src/server/mounts-plugins-wiring.js': 3,   // B-3972 slice 3, THE CENSUS WORDS (主开发 r14161 / r14163): ssh.js 8 → 6 (the terminal's and the keeper road's program word, S14), mounts-plugins-wiring 5 → 3 (the graduation's precheck and installer, built by record 4445); (ii-c): ssh.js 9 → 7 (the terminal, the chat's keeper road); THE CHAIN's TRAIN FORM (a rise at the pick's
       // meeting, 主开发's word r12439): ssh.js 7 → 8 — the train's own bounded register call, entering the census for the first time (record 3285, B-1bdf unit 2a's follow: the train's 78ad2dc21)
       'src/ws-create.js': 0, 'src/server/sysinfo-wiring.js': 3, 'src/server/design-engine.js': 0, 'src/server/boot-restore.js': 1,   // B-3972 slice 2 of the order by harm (主开发 r14161): design-engine 3 → 0 (the sh rung's read, meta and user.json write built); (ii-c): boot-restore 3 → 1 (the restore, its probe); B-3972 S2 (主开发 r14049): ws-create 3 → 1 (the create preflight's probe and recreate built); B-3972 S3 (主开发 r14049, built on S2 by r14124): 1 → 0 (the worktree preflight built)
-      'src/server/account-usage-routes.js': 2, 'src/ctx-sync.js': 2, 'src/server/remote-cli.js': 2, 'src/ws-handler.js': 0, 'src/writer-sweep.js': 0,   /* B-3972 slice 3 (主开发 r14161): writer-sweep 1 → 0 (the sweep's ssh road built) */   // r13927 S0 (b): ws-handler 1 → 0 (the ssh Terminate built: its id an argument)
+      'src/server/account-usage-routes.js': 2, 'src/ctx-sync.js': 1,   /* B-3972 unit 3 (主开发 r14604): ctx-sync 2 → 1 — its mkdir built; the rsync program call stays a row, its far path on -s or the closed safe set */ 'src/server/remote-cli.js': 2, 'src/ws-handler.js': 0, 'src/writer-sweep.js': 0,   /* B-3972 slice 3 (主开发 r14161): writer-sweep 1 → 0 (the sweep's ssh road built) */   // r13927 S0 (b): ws-handler 1 → 0 (the ssh Terminate built: its id an argument)
       'src/server/stdout/claude-stream-json.js': 0, 'src/incident.js': 1,   /* B-3972 unit 1 of the next order (主开发 r14384): the worktree probe built (1 → 0) */ 'src/agentd/client.js': 1, 'src/agentd/attach-cli.js': 1,
     };
     const FIX = JSON.parse(readRel('scripts/fixtures/remote-command-census.json'));
