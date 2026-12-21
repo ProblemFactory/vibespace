@@ -605,11 +605,13 @@ function agentSession(req, res) {
 // path) not read yet is refused BY NAME with 503, never 403 «not in any» / «does not belong». A folder row on a storage mount
 // matched as written stays decided (the sync guard reads no real path there) — the law is not stretched to it.
 // r14862: the words say what is known — WHETHER this session is in a group, the reading row's group named (the first, the
-// others counted); with no group named, only a row whose candidate folders could hold THIS conversation's folder counts (the
-// rest is a decided 403). → the words, or null (nothing in flight that could change the answer)
+// others counted); with a group named or none, only a row whose candidate folders could hold THIS conversation's folder counts
+// (r14888: the named branch takes the same bound — a conversation that could never be in that group keeps the decided 403; the
+// real path asked there is the membership's last fact, the read the door already makes — no new file call). → the words, or null
+// (nothing in flight that could change the answer)
 const membershipReadingWords = (groups, s, want = null) => {
   let ids = [];
-  try { ids = typeof tasks.membershipRowsReading !== 'function' ? [] : want ? tasks.membershipRowsReading() : tasks.membershipRowsReading({ cwd: s.cwd, hostId: s.host || null }); } catch { ids = []; }
+  try { ids = typeof tasks.membershipRowsReading !== 'function' ? [] : tasks.membershipRowsReading({ cwd: s.cwd, hostId: s.host || null }); } catch { ids = []; }
   const who = want ? `whether this session is in Task Group ${want}` : 'whether this session is in a Task Group';
   if (want ? ids.includes(want) : ids.length > 0) {
     const more = !want && ids.length > 1 ? `, and of ${ids.length - 1} more group${ids.length > 2 ? 's' : ''}` : '';

@@ -475,7 +475,7 @@ fs.realpathSync.native = real.native;
   const WORDS_NONE = 'whether this session is in a Task Group could not be read now (a folder row of group T-store is still being read, and of 1 more group) — try again';
   const WORDS_NAMED = 'whether this session is in Task Group T-store could not be read now (a folder row of it is still being read) — try again';
   SP.setRoots([{ root: STORE, kind: 'storage', name: 'placed' }]);
-  let inFlight, cut, pre, outside, wide;
+  let inFlight, cut, pre, outside, wide, outsideNamed, wideNamed;
   try {
     const { tg } = store(T11, { homeDir: STORE, mirrorFs: () => stalled });
     const a0 = tg.groupsForSession({ cwd: CWD }), o0 = tg.groupsForSession({ cwd: OUT });
@@ -485,14 +485,17 @@ fs.realpathSync.native = real.native;
     cut = { none: await rel({ note: 'n' }), named: await rel({ note: 'n', group: 'T-store' }) };
     outside = await doorOf(AR, tg, OUT)({ note: 'n' });
     wide = await doorOf(ARwide, tg, OUT)({ note: 'n' });
+    outsideNamed = await doorOf(AR, tg, OUT)({ note: 'n', group: 'T-store' });   // r14888: the named branch under the same bound
+    wideNamed = await doorOf(ARwide, tg, OUT)({ note: 'n', group: 'T-store' });
   } finally { SP.setRoots([]); }
   ok(pre.drawn === '' && pre.unread === false && pre.outDrawn === '' && pre.outUnread === false && pre.reading === 'T-store,T-store2' && pre.forCwd === 'T-store,T-store2' && pre.forOut === '' && pre.forRemote === '' && pre.needs === 0,
     '⑪ the scene: two relative folder rows on a storage mount, their reads in flight — no member, NOT flagged, nothing to wait for; the store names both reading, both for a conversation under their candidates, none for one under no candidate or on another machine', pre);
   ok(inFlight.none.code === 503 && inFlight.none.out.code === 'TASK_GROUP_READING' && inFlight.none.out.error === WORDS_NONE && inFlight.named.code === 503 && inFlight.named.out.error === WORDS_NAMED
     && cut.none.code === 403 && cut.none.out.error === 'this session is not in any Task Group' && cut.named.code === 403 && /does not belong to Task Group T-store/.test(cut.named.out.error),
     '⑪ THE LAW (r14862 (a)): the task door answers 503 by name — WHETHER this session is in a group could not be read now, the reading row\'s group named, the others counted; with --group, that group — never «not in any» / «does not belong»; RED: the release\'s lines say 403 «not in any Task Group» of a row not read', { inFlight, cut });
-  ok(outside.code === 403 && outside.out.error === 'this session is not in any Task Group' && wide.code === 503,
-    '⑪ (b) THE BOUND (r14862 (b)): a conversation whose folder no reading row\'s candidate holds keeps its decided 403 while those rows read; RED: the first form (every reading row anywhere) answered it 503', { outside, wide: wide.code });
+  ok(outside.code === 403 && outside.out.error === 'this session is not in any Task Group' && wide.code === 503
+    && outsideNamed.code === 403 && /does not belong to Task Group T-store/.test(outsideNamed.out.error) && wideNamed.code === 503,
+    '⑪ (b) THE BOUND (r14862 (b), r14888): a conversation whose folder no reading row\'s candidate holds keeps its decided 403 while those rows read — with no group named, and with --group naming that row\'s group («does not belong»); RED: the first form (every reading row anywhere) answered both 503', { outside, wide: wide.code, outsideNamed, wideNamed: wideNamed.code });
   // CONTROLS (no storage root: the same row on this machine's own disk, READ): a member (200); a conversation no row could
   // hold, beside nothing in flight, keeps its 403 (a decided «not a member» is still said)
   const { tg: read11 } = store(tasksOf({ 'T-store': { ctx: [row('proj', 'discover')] } }), { homeDir: STORE, mirrorFs: () => answering });
