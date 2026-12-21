@@ -201,15 +201,17 @@ async function ticksScene(JM, tag, { hold = false } = {}) {
   const dd = path.join(D, 'fd-ticks-' + tag); fs.mkdirSync(dd, { recursive: true });
   fs.writeFileSync(path.join(dd, 'jobs.json'), JSON.stringify([cronRec(dd, `jb-fdtick${tag}`)]));
   const e = fbEngine(JM, dd, { listingMs: 4000 });
-  let waiters = 0; const pl0 = e.jm._passListing.bind(e.jm); e.jm._passListing = () => { waiters++; return pl0(); };
+  // r14646 (1): `waiters` counts only the listings a TICK asks — the engine's own 5 s sweep asks one at its first pass through the same door;
+  // in this scene no record wait is owed, so a tick that waits asks in its first synchronous segment: counted under a flag set around that call
+  let waiters = 0, inTick = false; const pl0 = e.jm._passListing.bind(e.jm); e.jm._passListing = () => { if (inTick) waiters++; return pl0(); };
   const started = new Set(), sr0 = e.jm._spawnRun; e.jm._spawnRun = (j, r, ...a) => { started.add(r); return sr0.call(e.jm, j, r, ...a); };   // each run's own counted start
   // r14631 follow: EVERY TICK OF THIS ENGINE's LIFE, kept before init — the one that waits is the ENGINE's OWN BOOT TICK (init calls _cronTick
   // at once and the record's slot is already due), so the scene's own ticks each find it waited on and return at once; only its resume fires
-  const allTicks = [], ct0 = e.jm._cronTick; e.jm._cronTick = (...a) => { const p = ct0.apply(e.jm, a); allTicks.push(p); return p; };
+  const allTicks = [], ct0 = e.jm._cronTick; e.jm._cronTick = (...a) => { inTick = true; let p; try { p = ct0.apply(e.jm, a); } finally { inTick = false; } allTicks.push(p); return p; };
   const out = {};
   try {
+    fs.writeFileSync(HOLDE, ''); setA({ holdWhile: HOLDE });   // r14646 (3): the hold BEFORE init — the boot tick's listing (asked inside init) is held by construction
     e.jm.init();
-    fs.writeFileSync(HOLDE, ''); setA({ holdWhile: HOLDE });
     const ticks = hold ? [e.jm._cronTick()] : [e.jm._cronTick(), e.jm._cronTick(), e.jm._cronTick()];
     await sleep(200);
     if (hold) { e.jm._cronHeld = 'placed'; e.jm._onDisk = () => ({ ok: false, why: 'placed' }); }   // PLACED: the schedule held while the tick waits
@@ -220,8 +222,9 @@ async function ticksScene(JM, tag, { hold = false } = {}) {
     setA(null);
     // 主开发 r14606 / r14631 (R3 (b)): EACH RUN's OWN START IS THE FACT, NEVER A WINDOW — _spawn makes no start at once: the run's intent rides the
     // jobs file; at THAT landing the engine hands the run's SPEC and rides it; the counted start (_spawnRun) runs at the SPEC's landing
-    // (_spawn, _specStore, its ride, _spawnLanded) — and the writer answers its waiters before it runs what rode a landing. So the leg awaits the
-    // jobs file's landing (every fire's run exists by then: EVERY tick of the engine's life has settled, the boot tick's too), then for EVERY run
+    // (_spawn, _specStore, its ride, _spawnLanded) — and the writer answers its waiters before it runs what rode a landing. r14646 (4): THE RUN
+    // EXISTS WHEN THE TICK RESUMES (the fire makes it in the tick's own synchronous run after its wait), so EVERY tick of the engine's life is
+    // awaited above, the boot tick's too; the jobs file's landing is awaited for the run's START, never for its existence; then for EVERY run
     // made in this life its OWN fact — started (counted), cancelled, or ended not started — bounded long, its expiry said by name; with no run
     // at all the absence is the fact. What the read can miss: nothing a settled tick made (a second fire's run is awaited like the first); what
     // it cannot see: a tick that had not settled — named red (ticksSettled), never read as an absence
