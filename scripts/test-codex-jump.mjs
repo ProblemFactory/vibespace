@@ -35,7 +35,10 @@ const WREL = 'data/bin/codex-chat-wrapper.js', WSRC = read(WREL);
 const mut = (from, to, tag) => M.write(WREL, editAnchor(WSRC, from, to, WREL), tag);
 const mutAll = (pairs, tag) => M.write(WREL, pairs.reduce((t, [a, b]) => editAnchor(t, a, b, WREL), WSRC), tag);
 const idxOf = (w, s) => w.recs.findIndex((r) => JSON.stringify(r).includes(s));
-const start = makeStart(ROOT);
+const start0 = makeStart(ROOT);
+// r14630 (h): every wrapper a scene starts — a frame a leg wrote that met no reader is said BY NAME at the end (the kill suite's check, r14570)
+const ALL = [];
+const start = (...a) => { const w = start0(...a); ALL.push(w); return w; };
 const SECTIONS = [];
 const section = (title, fn) => SECTIONS.push([title, fn]);
 const methods = (w, name) => w.rpc().filter((r) => r.method === name);
@@ -503,5 +506,7 @@ section('STILL RUNNING (r14302 / r14303) — a turn stopped with a command still
 });
 
 await runSections(SECTIONS, [[0, 1, 6], [2, 3, 4, 5, 7], [8, 9, 10, 11, 12]], ok);
+{ const met = ALL.filter((w) => w.inputLost && w.inputLost.length).map((w) => ({ scene: path.basename(w.d), met: w.inputLost }));
+  ok(met.length === 0, `every frame a leg wrote went to a wrapper still to read it (${ALL.length} scenes; r14570 / r14630 (h))`, met); }
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);
