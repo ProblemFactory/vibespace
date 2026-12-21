@@ -530,6 +530,15 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
             const bare = require('./user-state-ops.js').bareFolder(cwd);   // THE ONE label rule (the follow, 主开发 r11489 F1: a POSIX, a drive-letter and a UNC path)
             if (bare !== cwd) { console.warn(`[session] stripped display host-label from cwd: ${cwd}`); cwd = bare; }
           }
+          // 主开发 r14865 / r14868 (lane hub-loop-stalls, unit three): A CODEX CONVERSATION RUNS IN ITS THREAD'S OWN FOLDER — at every
+          // resume the folder handed here is judged against the thread's own (src/server/resume-thread-folder.js, the descriptor's
+          // store hook read off the loop): moved back only on the proof, else kept where it was and said once by id
+          if (cwd && data.resume && data.resumeId && !data.fork) {
+            try {
+              const tst = harnessOf(backend)?.store;
+              if (tst && typeof tst.threadFolder === 'function') cwd = (await require('./server/resume-thread-folder.js').startFolder({ data, cwd, hstore: tst })).cwd || cwd;
+            } catch (e) { console.warn(`[codex-folder] ${String(data.resumeId).slice(0, 40)} — the thread's own folder was not judged (${(e && (e.code || e.name)) || 'Error'}), kept where it was`); }
+          }
           if (!cwd) {
             if (data.hostId && hosts) {
               try { const hh = hosts.get(data.hostId); cwd = (hh && await hosts.homeDir(hh)) || ''; } catch { }

@@ -17,7 +17,8 @@
 //   null — no recorded mount down on the path: the folder's own verdict stands.
 // The managers register where the server wires them (src/server/mounts-plugins-wiring.js: the vault + the storage mounts;
 // src/server/dial-pairing.js: the hosts + the machine mounts) — before that, in a worker, and in a process with neither,
-// nothing waits. No fs of its own: the managers' answers (shadowedBy / list) only — its one child is the folder probe (missingAt, r7317).
+// nothing waits. No fs of its own: the managers' answers (shadowedBy / list) only — its one child is the folder probe (missingAt, r7317;
+// dirAt, the same child on the same line, r14865).
 
 const { execFile } = require('child_process');   // 主开发 r7317: the ONE folder probe of every start door (missingAt, below)
 const HEAL_MS = 90e3;   // an unlock's restore: every storage mount re-mounted in turn, every machine re-dialed and its pulls healed
@@ -124,28 +125,49 @@ function missingAt(cwd, opts = {}) {
   probeLine = p.catch(() => false);
   return p;
 }
-function probeOnce(cwd, { bound = PROBE_BOUND_MS, timeout = PROBE_MS, warn = (m) => console.warn(m) } = {}) {
-  if (wedged) return Promise.resolve(false);
-  if (slowAt && Date.now() - slowAt < PROBE_COOL_MS) return Promise.resolve(false);   // a path that blocked until its probe was killed: «not read», no child (the queue never holds a create for N × 4 s)   // one wedged probe at a time: «not read» (a probe failure never blocks a start by itself)
+function probeOnce(cwd, opts = {}) {
+  return probeChild('test', ['-d', String(cwd)], cwd, opts).then((r) => r.code === 1);   // exit 1 = no folder there; «not read» is never missing
+}
+/** THE ONE PROBE CHILD (r8170 (8)), shared by missingAt and dirAt (主开发 r14865, unit three): → { code, out } — the child's exit
+ *  (0 with its stdout), or code null for «not read» (a probe wedged or cooling, one its own timeout ended, one that could not start). */
+function probeChild(file, args, cwd, { bound = PROBE_BOUND_MS, timeout = PROBE_MS, warn = (m) => console.warn(m) } = {}) {
+  const notRead = { code: null, out: '' };
+  if (wedged) return Promise.resolve(notRead);
+  if (slowAt && Date.now() - slowAt < PROBE_COOL_MS) return Promise.resolve(notRead);   // a path that blocked until its probe was killed: «not read», no child (the queue never holds a create for N × 4 s)   // one wedged probe at a time: «not read» (a probe failure never blocks a start by itself)
   return new Promise((resolve) => {
     let done = false, t = null;
     const end = (v) => { if (done) return; done = true; clearTimeout(t); resolve(v); };
     let child = null;
     try {
-      child = execFile('test', ['-d', String(cwd)], { timeout, env: require('../agent-env.js').serviceEnv(process.env) }, (err) => {
+      child = execFile(file, args, { timeout, env: require('../agent-env.js').serviceEnv(process.env) }, (err, stdout) => {
         if (wedged && wedged.child === child) wedged = null;   // the wedged probe ended at last
         if (err && err.killed && !done) { slowAt = Date.now(); try { warn(`[cwd-wait] the folder probe of ${String(cwd)} was ended by its own ${timeout} ms timeout — read as «not read»; for ${PROBE_COOL_MS / 1000} s no probe starts`); } catch { } }
-        end(!!err && err.code === 1);
+        end(!err ? { code: 0, out: String(stdout || '') } : (!err.killed && Number.isInteger(err.code)) ? { code: err.code, out: '' } : notRead);
       });
-    } catch { end(false); return; }
+    } catch { end(notRead); return; }
     t = setTimeout(() => {
       if (done) return;
       wedged = { child, cwd: String(cwd), at: Date.now() };
       try { warn(`[cwd-wait] the folder probe of ${String(cwd)} did not end within ${bound} ms (a path wedged in the kernel?) — read as «not read»; no other probe starts until it ends`); } catch { }
-      end(false);
+      end(notRead);
     }, bound);
     if (t && t.unref) t.unref();
   });
+}
+/** 主开发 r14865 (lane hub-loop-stalls, unit three) — A FOLDER'S PROOF on the same one probe line: is `p` a directory on THIS
+ *  machine now, and its real path. → { state: 'dir', real } | { state: 'gone' } | { state: 'not-dir' } | { state: 'not-read' }
+ *  (wedged, cooling, killed, or a directory the probe could not enter). Never node fs: one bounded child, the service env, the
+ *  path as an argument (never in the script's text). */
+const DIR_SCRIPT = 'if [ -d "$1" ]; then cd -P -- "$1" 2>/dev/null && pwd -P || exit 4; elif [ -e "$1" ]; then exit 3; else exit 1; fi';
+function dirAt(p, opts = {}) {
+  const run = probeLine.then(() => probeChild('sh', ['-c', DIR_SCRIPT, 'dir-at', String(p)], p, opts));
+  probeLine = run.catch(() => null);
+  return run.then((r) => {
+    if (r.code === 0) { const real = String(r.out).replace(/\n+$/, ''); return real.startsWith('/') ? { state: 'dir', real } : { state: 'not-read' }; }
+    if (r.code === 1) return { state: 'gone' };
+    if (r.code === 3) return { state: 'not-dir' };
+    return { state: 'not-read' };
+  }, () => ({ state: 'not-read' }));
 }
 const probeWedged = () => (wedged ? { cwd: wedged.cwd, at: wedged.at } : null);
 async function ask(cwd, { now } = {}) {
@@ -175,4 +197,4 @@ const doorWords = (w, cwd, tail = null) => (!w ? ''
 const lockedWords = (cwd, w) => doorWords({ ...(w || {}), why: 'vault_locked' }, cwd);
 const downWords = (cwd, w) => doorWords({ ...(w || {}), why: 'mount_down' }, cwd);
 
-module.exports = { register, verdict, whenBack, missingAt, probeWedged, ask, askNow, doorWords, lockedWords, downWords, HEAL_MS, BACK_MS, PROBE_MS, PROBE_BOUND_MS, PROBE_COOL_MS };
+module.exports = { register, verdict, whenBack, missingAt, dirAt, probeWedged, ask, askNow, doorWords, lockedWords, downWords, HEAL_MS, BACK_MS, PROBE_MS, PROBE_BOUND_MS, PROBE_COOL_MS };

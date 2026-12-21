@@ -4,7 +4,7 @@ const { BACKEND_CAPS } = require('../backend-caps');
 const { HARNESS_SETTINGS } = require('../harness-settings'); // PURE: THE declared settings table (design-harness-settings §2)
 const { cliConfigFile } = require('../harness-config');       // SHARED: the descriptor-side file objects over the table's `files`
 const { CodexAdapter } = require('../adapters/codex');
-const { findCodexSessionJsonlPath, findCodexSessionJsonlPathAsync, codexRolloutLookupAsync, noteCodexRollout, extractCodexThreadMeta, lastCodexTurnContextAsync } = require('../adapters/codex');
+const { findCodexSessionJsonlPath, findCodexSessionJsonlPathAsync, codexRolloutLookupAsync, noteCodexRollout, extractCodexThreadMeta, lastCodexTurnContextAsync, codexThreadOwnFolderAsync } = require('../adapters/codex');
 const { CodexMessageManager } = require('../codex-message-manager');
 const codexStore = require('../codex-session-store');
 const codexThreadRead = require('../codex-thread-read');
@@ -228,6 +228,9 @@ module.exports = {
     // read off the loop, one read for both (lane resume-all-paced L2)
     lastTurnModel: async (id) => ((await lastCodexTurnContextAsync(id)) || {}).model || null,
     lastTurnEffort: async (id) => ((await lastCodexTurnContextAsync(id)) || {}).effort || null,
+    // 主开发 r14865 / r14868 (unit three): THE THREAD'S OWN FOLDER — its own session_meta's (the id-matched one), read off the loop at
+    // a resume's start (src/server/resume-thread-folder.js): a Codex conversation runs in its thread's own folder
+    threadFolder: (id) => codexThreadOwnFolderAsync(id),
     // (id, cwd, {remote}) → Promise<bool>: the pre-read hook consumers await before
     // constructing a reader (claude warms its worker parse cache here). For codex
     // it is the 0.153 `thread/read` FALLBACK: a thread with NO rollout file on this

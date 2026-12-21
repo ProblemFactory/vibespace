@@ -229,6 +229,41 @@ async function lastCodexTurnContextAsync(threadId, { fsp = fs.promises } = {}) {
   } catch { return null; } finally { if (fh) { try { await fh.close(); } catch { } } }
 }
 
+/** 主开发 r14865 / r14868 (lane hub-loop-stalls, unit three) — THE THREAD'S OWN FOLDER, read off the loop: the `cwd` of the
+ *  rollout's session_meta whose id IS the thread's (a sub-agent's and a fork's rollout carry copied ancestor metas before their
+ *  own — never theirs). The program writes it once, at the thread's create (codex 0.177.3, codex-rs/rollout/src recorder: a
+ *  resume's arm sets no meta and only appends), so it is the folder the thread was made in. The rollout's HEAD only
+ *  (THREAD_META_HEAD_BYTES), read whole through the counted reader. → { state: 'read', folder } | { state: 'not-found' } (no
+ *  rollout) | { state: 'no-own-meta' } (none in the head names the thread) | { state: 'not-read', code } (a read that failed) */
+async function codexThreadOwnFolderAsync(threadId, { fsp = fs.promises } = {}) {
+  const id = String(threadId || '');
+  const code = (e, d) => String((e && e.code) || d).slice(0, 40);
+  if (!id) return { state: 'not-found' };
+  let found = null;
+  try { found = await findCodexSessionJsonlPathAsync(id); } catch (e) { return { state: 'not-read', code: code(e, 'index') }; }
+  if (!found) return { state: 'not-found' };
+  let fp; try { fp = plainJsonlPath(found); } catch (e) { return { state: 'not-read', code: code(e, 'compressed') }; }
+  let fh = null;
+  try {
+    const st = await fsp.stat(fp);
+    const n = Math.min(st.size, THREAD_META_HEAD_BYTES);
+    const buf = Buffer.alloc(n);
+    fh = await fsp.open(fp, 'r');
+    if (n > 0) await readWhole(fh, buf, 0, n, 0, 'a Codex rollout\'s head');
+    const lines = buf.toString('utf-8').split('\n');
+    if (st.size > n) lines.pop();   // the line the bound cut
+    for (const l of lines) {
+      if (l.indexOf('"session_meta"') < 0) continue;
+      let r = null; try { r = JSON.parse(l); } catch { continue; }
+      if (!r || r.type !== 'session_meta' || !r.payload || String(r.payload.id || '') !== id) continue;
+      const folder = typeof r.payload.cwd === 'string' ? r.payload.cwd : '';
+      return folder ? { state: 'read', folder } : { state: 'no-own-meta' };
+    }
+    return { state: 'no-own-meta' };
+  } catch (e) { return { state: 'not-read', code: code(e, 'error') }; }
+  finally { if (fh) { try { await fh.close(); } catch (e) { console.warn(`[codex] a rollout's head: its handle could not be closed (${code(e, 'error')})`); } } }
+}
+
 /** lane roster-per-pass: every rollout `findCodexSessionJsonlPath(id)` would find, read ONCE for a liveness sweep — the
  *  same walk as `_walkJsonlFiles` (the sessions tree, directories followed, `.jsonl` / `.jsonl.zst` files) plus the remote
  *  cache's codex directories (data/remote-jsonl/<host>/codex/: exact names, as its existsSync asks), through fs.promises, one directory at a time. Keyed by the
@@ -2703,7 +2738,7 @@ module.exports = { codexTranscriptIndex, transcriptPool: _transcriptPoolGet, kno
   transcriptFolds, transcriptFoldsAsync, foldLineJudged, pagedOp, _foldsForTest: () => _folds, _setPageForTest, // E3 (lane lg-store-writes, 主开发 r7106): the folds
   readJsonlTailSliced, readCodexRolloutSliced, slicedRoadFor, readerRefusedAnswer, readerCauseOf, readerCauseFor, fileStorageHung, fileRefused, poolRefusing, poolGone, storageRetryDue, storageRetryClaim, nextReadAt, slicedState, _setSlicedForTest, // row B-422c unit 2: the histories' sliced road
   jsonlGapInfoAsync, readJsonlLineRangeAsync, scanJsonlUserTurnsAsync, readJsonlBoundedParsedAsync, readJsonlBoundedParsedPagedAsync, readJsonlTailAsync, probeTranscriptAsync, transcriptWorkerCall,
-  plainJsonlPath, fileIsZst, ZST_MAX_PLAIN, deriveCodexSessionName, CODEX_ROLLOUT_RE, lastCodexTurnContextAsync,
+  plainJsonlPath, fileIsZst, ZST_MAX_PLAIN, deriveCodexSessionName, CODEX_ROLLOUT_RE, lastCodexTurnContextAsync, codexThreadOwnFolderAsync,
   CODEX_SESSIONS_DIR,
   CodexAdapter,
   findCodexSessionJsonlPath, findCodexSessionJsonlPathAsync, codexRolloutLookup, codexRolloutLookupAsync, warmCodexRolloutIndex, refreshCodexRolloutIndex, rolloutIndexEpoch, rolloutIndexUnreadable, rolloutIndexStats, noteCodexRollout, _resetRolloutIndexForTests, _setRolloutTimingForTests,   // B-a60e remainder: THE ROLLOUT INDEX

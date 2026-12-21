@@ -27,6 +27,10 @@
 //      the thread's own records still move it; THE REPORT'S OWN DOOR, the REAL agent task route, logs the member's progress
 //      (r14862 (1)); THE FENCE'S PREMISE pinned — the wrapper assigns the thread's folder once, buildTurnContext reads it (red: a
 //      planted second assignment). RED: a copy of the reader with the release's line (a folder from any record)
+//   ⑫ THE THREAD'S OWN FOLDER AT A RESUME (主开发 r14865 / r14868, unit three): over planted rollouts, the REAL store hook and the
+//      REAL probe line — moved back only on the proof (a second start writes and says nothing), the same by its real path, kept and
+//      said once (gone after a home rename, not a directory, not found, only a copied meta, a paired machine), a sub-agent's own
+//      meta; and through the REAL start road (the wrapper's CODEX_WEBUI_CWD). REDs: copies of the step and of the adapter's reader
 import './scratch.mjs';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -946,6 +950,115 @@ console.log('— ⑪ THE THREAD\'S FOLDER (主开发 r14859, unit one): a Codex 
   const W11two = anchored(W11, '    const input = { command, cwd: item.cwd || meta.cwd };\n', '    meta.cwd = item.cwd || meta.cwd;\n    const input = { command, cwd: item.cwd || meta.cwd };\n', 'a second assignment of the thread\'s folder (a command\'s)');
   ok(premiseOf(W11) && !premiseOf(W11two),
     '⑪ (f) THE FENCE\'S PREMISE (r14862 (2)): the wrapper assigns the thread\'s folder ONCE (updateMetaFromThread) and buildTurnContext reads it — the turn_context the reader takes cannot move by a command; RED: a planted second assignment fails the pin');
+}
+
+console.log('— ⑫ THE THREAD\'S OWN FOLDER AT A RESUME (主开发 r14865 / r14868, unit three): moved back only on the proof, else kept and said once by id');
+{
+  // A conversation the release moved (a respawn after a command elsewhere started its thread there) stays moved; at EVERY resume the
+  // folder handed to the start is judged against the thread's own — its rollout's id-matched session_meta (the program writes it
+  // once, at the create), read off the loop by the REAL adapter through the codex descriptor's store hook; the proof's directory
+  // read by the REAL one probe line (cwd-wait dirAt). Planted rollouts under this suite's own home; REDs: copies of the step (the
+  // act, the link, the proof, the paired guard, the said-once) and of the adapter's reader (the id match).
+  const RTF_PATH = 'src/server/resume-thread-folder.js', RTF_SRC = read(RTF_PATH);
+  const RTF = require(path.join(REPO, RTF_PATH));
+  const hstore = require(path.join(REPO, 'src/harnesses')).get('codex').store;
+  const base12 = fs.mkdtempSync(path.join(TMP, 'tf-'));
+  const A = path.join(base12, 'home-a'), B = path.join(base12, 'moved-b'), LINK = path.join(base12, 'link-a'), PX = path.join(base12, 'parent-x');
+  const GONE = path.join(base12, 'old-home', 'proj'), FILE = path.join(base12, 'a-file');   // GONE: the home's OLD path after a home rename
+  for (const d of [A, B, PX]) fs.mkdirSync(d, { recursive: true });
+  fs.symlinkSync(A, LINK); fs.writeFileSync(FILE, 'x');
+  const SDIR = path.join(os.homedir(), '.codex', 'sessions', '2026', '12', '21'); fs.mkdirSync(SDIR, { recursive: true });
+  const T = (n) => `019b2c3d-0000-7000-8000-0000000a${String(n).padStart(4, '0')}`;
+  const meta = (id, cwd) => JSON.stringify({ timestamp: '2026-12-21T00:00:00.000Z', type: 'session_meta', payload: { id, cwd, originator: 'codex_cli_rs' } });
+  const turn = (cwd) => JSON.stringify({ timestamp: '2026-12-21T00:00:01.000Z', type: 'turn_context', payload: { cwd, model: 'gpt-x' } });
+  const plant = (id, lines) => fs.writeFileSync(path.join(SDIR, `rollout-2026-12-21T00-00-00-${id}.jsonl`), lines.join('\n') + '\n');
+  const P0 = '019b2c3d-0000-7000-8000-00000000ffff';   // a parent thread whose meta a fork's / a sub-agent's rollout copies
+  plant(T(1), [meta(T(1), A), turn(A), turn(B)]);                 // MOVED: born in A, a respawn ran it in B
+  plant(T(2), [meta(T(2), A), turn(A)]);                          // SAME
+  plant(T(3), [meta(T(3), A), turn(A)]);                          // handed the link to A
+  plant(T(4), [meta(T(4), GONE), turn(GONE), turn(B)]);           // its own folder gone (a home renamed)
+  plant(T(5), [meta(T(5), FILE), turn(B)]);                       // its own «folder» a file now
+  plant(T(7), [meta(P0, A), turn(B)]);                            // only a COPIED meta (the parent's): its own folder not read
+  plant(T(8), [meta(P0, PX), meta(T(8), A), turn(B)]);            // a sub-agent's rollout: the parent's meta first, its own second
+  plant(T(9), [meta(T(9), A), turn(B)]);                          // a PAIRED machine's conversation whose id this disk also holds
+  plant(T(10), [meta(T(10), A), turn(B)]);                        // the start road's own leg
+  const judge = async (M, id, handed, extra = {}, store = hstore) => {
+    const lines = [];
+    const r = await M.startFolder({ data: { resume: true, resumeId: id, ...extra }, cwd: handed, hstore: store, log: (l) => lines.push(l) });
+    return { ...r, lines };
+  };
+  const cut = (src, find, repl, why, tag) => MK.load(RTF_PATH, anchored(src, find, repl, why), tag);   // a copy of the step with ONE named edit
+  const NO_ACT = cut(RTF_SRC, "  return out('moved', own.folder);\n", "  return out('moved');\n", 'the act cut (the own folder never handed back)', 'tf-no-act');
+  const NO_LINK = cut(RTF_SRC, "  if (h && h.state === 'dir' && h.real === o.real) return out('same');", "  if (false) return out('same');", 'the real-path sameness cut', 'tf-no-link');
+  const NO_PROOF = MK.load(RTF_PATH, anchored(anchored(anchored(RTF_SRC, "  if (st === 'gone') return keep('gone');\n", '', 'the proof cut: gone'), "  if (st === 'not-dir') return keep('not-dir');\n", '', 'the proof cut: not a directory'), "  if (st !== 'dir') return keep('not-read');\n", '', 'the proof cut: not read'), 'tf-no-proof');
+  const NO_PAIRED = cut(RTF_SRC, "  if (data.hostId && data.hostId !== 'local') return keep('paired', String(data.hostId));\n", '', 'the paired guard cut', 'tf-no-paired');
+  const NO_ONCE = cut(RTF_SRC, '    if (!said.has(k)) { said.add(k); try {', '    { try {', 'the said-once memory cut', 'tf-no-once');
+  // the ADAPTER's reader with its id match cut — the head's FIRST session_meta taken, whoever's it is
+  const CX_PATH = 'src/adapters/codex.js', CX_SRC = read(CX_PATH);
+  const CXfirst = MK.load(CX_PATH, anchored(CX_SRC, "      if (!r || r.type !== 'session_meta' || !r.payload || String(r.payload.id || '') !== id) continue;\n", "      if (!r || r.type !== 'session_meta' || !r.payload) continue;\n", 'the own-meta id match cut'), 'tf-first-meta');
+  const firstStore = { threadFolder: (id) => CXfirst.codexThreadOwnFolderAsync(id) };
+
+  // (a) THE ACT, ONCE: moved back on the proof, said by id; the NEXT start is handed that folder (the new meta's) and writes and says nothing
+  const m1 = await judge(RTF, T(1), B), m2 = await judge(RTF, T(1), A), mR = await judge(NO_ACT, T(1), B);
+  ok(m1.verdict === 'moved' && m1.cwd === A && m1.lines.length === 1 && m1.lines[0] === RTF.WORDS.moved(T(1)) && !m1.lines[0].includes(base12)
+    && m2.verdict === 'same' && m2.cwd === A && m2.lines.length === 0 && mR.cwd === B,
+    '⑫ (a) THE ACT: a conversation born in A that a respawn ran in B starts in A again, said once by id (never a path); a SECOND start (handed A) writes nothing and says nothing; RED: the act cut leaves it in B', JSON.stringify({ m1, m2, mR: mR.cwd }));
+  // (b) SAME, and SAME BY ITS REAL PATH (a link): nothing written, nothing said
+  const s1 = await judge(RTF, T(2), A), l1 = await judge(RTF, T(3), LINK), lR = await judge(NO_LINK, T(3), LINK);
+  ok(s1.verdict === 'same' && s1.lines.length === 0 && l1.verdict === 'same' && l1.cwd === LINK && l1.lines.length === 0 && lR.verdict === 'moved' && lR.cwd === A,
+    '⑫ (b) the same folder, and one that differs only by its real path (a link to it): the SAME — nothing written, nothing said; RED: without the real-path sameness the link would be «moved»', JSON.stringify({ s1, l1, lR: lR.verdict }));
+  // (c) KEPT, SAID ONCE: gone (a home renamed) and not a directory — never moved; a second judgement says nothing more
+  const g1 = await judge(RTF, T(4), B), g2 = await judge(RTF, T(4), B), f1 = await judge(RTF, T(5), B);
+  const gR = await judge(NO_PROOF, T(4), B), fR = await judge(NO_PROOF, T(5), B);
+  await judge(NO_ONCE, T(4), B); const gO = await judge(NO_ONCE, T(4), B);   // the copy's SECOND judgement of the same conversation
+  ok(g1.verdict === 'kept-gone' && g1.cwd === B && g1.lines.length === 1 && g1.lines[0] === RTF.WORDS.gone(T(4)) && g2.verdict === 'kept-gone' && g2.lines.length === 0
+    && f1.verdict === 'kept-not-dir' && f1.cwd === B && f1.lines[0] === RTF.WORDS['not-dir'](T(5))
+    && gR.cwd === GONE && fR.cwd === FILE && gO.lines.length === 1,
+    '⑫ (c) KEPT, SAID ONCE A HUB LIFE: its own folder gone (the home\'s old path after a rename) and its own «folder» a file — kept where it was, said by id; judged again, said no more; RED: without the proof it is moved into a folder that is not there; without the said-once memory its second judgement is said again', JSON.stringify({ g1, g2, f1, gR: gR.cwd, fR: fR.cwd, gO: gO.lines.length }));
+  // (d) NOT FOUND, NOT READ (only a copied meta), and a sub-agent's rollout — its OWN meta, never the copied parent's
+  const n1 = await judge(RTF, T(6), B), c1 = await judge(RTF, T(7), B), u1 = await judge(RTF, T(8), B);
+  const cR = await judge(RTF, T(7), B, {}, firstStore), uR = await judge(RTF, T(8), B, {}, firstStore);
+  ok(n1.verdict === 'kept-not-found' && n1.cwd === B && n1.lines[0] === RTF.WORDS['not-found'](T(6))
+    && c1.verdict === 'kept-not-read' && c1.cwd === B && c1.lines[0] === RTF.WORDS['not-read'](T(7))
+    && u1.verdict === 'moved' && u1.cwd === A && cR.cwd === A && uR.cwd === PX,
+    '⑫ (d) no rollout ⇒ kept «not found»; a rollout holding only a COPIED meta (the parent\'s) ⇒ kept «not read», never the parent\'s folder; a sub-agent\'s rollout ⇒ its OWN meta\'s folder; RED: the reader taking the head\'s first meta moves the first into the parent\'s folder and the second into the parent\'s', JSON.stringify({ n1, c1, u1, cR: cR.cwd, uR: uR.cwd }));
+  // (e) A PAIRED MACHINE: kept, said with its own words (the start holds no lineage record); a fork and a store with no hook: not asked
+  const p1 = await judge(RTF, T(9), B, { hostId: 'h-lab' }), pR = await judge(NO_PAIRED, T(9), B, { hostId: 'h-lab' });
+  const k1 = await judge(RTF, T(1), B, { fork: true }), k2 = await judge(RTF, T(1), B, {}, { lastTurnModel: async () => null });
+  ok(p1.verdict === 'kept-paired' && p1.cwd === B && p1.lines[0] === RTF.WORDS.paired(T(9), 'h-lab') && pR.cwd === A
+    && k1.verdict === 'not-asked' && k1.cwd === B && k2.verdict === 'not-asked',
+    '⑫ (e) a PAIRED machine\'s conversation: kept, «its own folder not established on that machine» by id and machine id; a fork\'s start and a harness that states no thread folder: not asked; RED: without the paired guard this disk\'s rollout would move a paired conversation', JSON.stringify({ p1, pR: pR.cwd, k1: k1.verdict, k2: k2.verdict }));
+  // (f) THROUGH THE REAL START ROAD (src/ws-create.js): a Codex chat resume handed B spawns its wrapper in A (CODEX_WEBUI_CWD)
+  const { createAdapterRegistry } = require(path.join(REPO, 'src/adapters/index.js'));
+  const Wp12 = (f) => '/w/' + f;
+  const reg12 = createAdapterRegistry({ claudeCmd: '/opt/bin/claude', codexCmd: '/opt/bin/codex', chatWrapper: Wp12('chat-wrapper.js'), codexChatWrapper: Wp12('codex-chat-wrapper.js'),
+    acpWrapper: Wp12('acp-wrapper.js'), acpCommands: { opencode: '/opt/bin/opencode', antigravity: '/opt/bin/agy' }, ptyWrapper: Wp12('pty-wrapper.js'), buffersDir: '/b' });
+  const SOCK12 = fs.mkdtempSync(path.join(TMP, 'tf-sock-')), BUF12 = fs.mkdtempSync(path.join(TMP, 'tf-buf-'));
+  const road = async (WCm, data) => {
+    const sent = [], spawned = [], noop = () => undefined;
+    const ctx = new Proxy({
+      activeSessions: new Map(), WS_OPEN: 1, sessionCounterRef: { value: 0 }, adapterRegistry: reg12, hosts: null, accounts: null, os, fs, path,
+      execFileSync: require('child_process').execFileSync, ensureDir: (d) => fs.mkdirSync(d, { recursive: true }),
+      SOCKETS_DIR: SOCK12, BUFFERS_DIR: BUF12, PTY_WRAPPER: Wp12('pty-wrapper.js'), CHAT_WRAPPER: Wp12('chat-wrapper.js'),
+      NODE_CMD: '/n/node', DTACH_CMD: '/stub/dtach', ENV_CMD: '/usr/bin/env', CLAUDE_CMD: '/opt/bin/claude', EDITOR_CMD: '/stub/editor/code', AGENT_BIN_DIR: '/stub/bin', PORT: 1, X_ENV: {},
+      cliCmds: { forSpawn: async (b, c) => c }, USAGE_STATUSLINE_CMD: '/stub/vibespace-usage', userStatuslineCmd: () => '',
+      serverSetting: noop, harnessSetting: noop, harnessDeclares: () => false, harnessSpawnSettings: () => ({}),
+      integrationEnabled: () => true, readSessionMeta: () => null, readLayouts: () => ({}), getSyncStore: () => null,
+      pty: { spawn: (cmd, args, opts) => { spawned.push({ cmd, args, env: opts.env }); return { pid: noProcessPid(4343), onData() { }, onExit() { }, write() { }, resize() { }, kill() { } }; } },
+      setupSessionPty: (s, id, p) => { s.pty = p; },
+    }, { get: (t, k) => (k in t ? t[k] : (typeof k === 'string' && /^[a-z]/.test(k) ? noop : undefined)) });
+    const handler = WCm.createWsCreateHandler({ ctx, agentEnv: () => ({ PATH: '/usr/bin:/bin', HOME: os.homedir() }), crashLoopRef: { map: new Map() }, noConvoRef: { map: new Map() },
+      execFileAsync: async () => ({ stdout: '', stderr: '' }), pickCodexThreadCandidate: () => null, getSessionKey: (s) => `${s.backend}:${s.backendSessionId}`, normalizeComparablePath: (p) => p });
+    await handler({ readyState: 1, send: (t) => sent.push(JSON.parse(t)) }, { type: 'create', mode: 'chat', reqId: 'r12', ...data }, new Set());
+    return { sent, spawned };
+  };
+  const WS_PATH = 'src/ws-create.js', WS_SRC = read(WS_PATH);
+  const WSno = MK.load(WS_PATH, anchored(WS_SRC, "              if (tst && typeof tst.threadFolder === 'function') cwd = (await require('./server/resume-thread-folder.js').startFolder({ data, cwd, hstore: tst })).cwd || cwd;\n", '', 'the start road\'s step cut (the release)'), 'tf-ws-no-step');
+  const rd = await road(require(path.join(REPO, WS_PATH)), { backend: 'codex', resume: true, resumeId: T(10), cwd: B });
+  const rdR = await road(WSno, { backend: 'codex', resume: true, resumeId: T(10), cwd: B });
+  const cwdOf = (x) => (x.spawned[0] && x.spawned[0].env && x.spawned[0].env.CODEX_WEBUI_CWD) || null;
+  ok(cwdOf(rd) === A && cwdOf(rdR) === B,
+    '⑫ (f) THROUGH THE REAL START ROAD: a Codex chat resume handed B spawns its wrapper in the thread\'s own folder A (CODEX_WEBUI_CWD); RED (the release\'s road, the step cut): in B', JSON.stringify({ rd: cwdOf(rd), rdR: cwdOf(rdR), errors: rd.sent.filter((m) => m.type === 'error').map((m) => m.code || m.message) }));
 }
 
 try { fs.rmSync(TMP, { recursive: true, force: true }); } catch { }
