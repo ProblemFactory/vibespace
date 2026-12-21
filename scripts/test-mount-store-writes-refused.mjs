@@ -255,12 +255,34 @@ try {
       return { m, file };
     };
     const MOm = require(path.join(REPO, MO)), MMm = require(path.join(REPO, MM));
+    // 主开发 r14749 (r14566; r14587 (2)): A SCENE JUDGED ONLY AFTER ITS RECORD LANDS IS JUDGED ONLY WHERE IT FORMED. Two one-zone reds of
+    // 2026-12-20 / 21 (S1 r12394 at UTC, S7 in the box zone, on trees older than this file's 5 s released span) were the product answering
+    // truly «not on disk yet» under a loaded machine: the scene never reached what it judges. Each such scene watches ITS OWN writer after
+    // its setup (the setup's landing is never the scene's): every landing its acts ask (W.durable), and — on the cursor's scenes — every
+    // cursor wait that ends while its removal is still on the thread (its bound won, not the writer's answer). FORMED: no landing answered
+    // false and no cursor wait ended at its bound — the record reached the disk inside its placed span and the act's answer is not the
+    // not-on-disk one (machine-mounts.json answers that as notOnDisk, never a throw). A red whose defect skips the wait asks nothing and still
+    // forms. A scene that did not form judged nothing: its leg, and its red control's, says NOT FORMED by name and is a RED, its words kept.
+    // A scene whose CLAIM is the bound's own answer (THE BOUND legs) keeps the writer's short span and is watched by nothing here
+    const watchOf = (W, m = null) => {
+      const w = { asks: [], removals: [], boundWon: false }, d0 = W.durable;
+      W.durable = (f, o) => { const a = { file: path.basename(f), ok: null }; w.asks.push(a); const p = d0(f, o); Promise.resolve(p).then((v) => { a.ok = v; }, () => { a.ok = false; }); return p; };
+      if (m && typeof W.removeAfter === 'function') {
+        const r0 = W.removeAfter, c0 = m._cursorWait.bind(m);
+        W.removeAfter = (f, o) => { const r = { answered: false }; w.removals.push(r); const p = Promise.resolve(r0(f, o)); p.then(() => { r.answered = true; }, () => { r.answered = true; }); return p; };
+        m._cursorWait = (id) => { const p = c0(id); Promise.resolve(p).then((x) => { if (x && x.gone === false && w.removals.some((r) => !r.answered)) w.boundWon = true; }, () => { }); return p; };
+      }
+      return w;
+    };
+    const formedOf = (w) => w.asks.every((a) => a.ok !== false) && !w.boundWon;
+    const NOT_FORMED = ' — NOT FORMED: a landing its act waited for answered false or a cursor wait ended at its bound (the record not on disk inside its span), or the copy could not be made — the scene never reached what this leg judges (主开发 r14749: a red by its name)';
+    const judged = (x, law, words, shown = x) => { if (!x || x.formed !== true) return ok(false, words + NOT_FORMED, shown); let held = false; try { held = !!law(x); } catch { held = false; } return ok(held, words, shown); };
 
     // S1 mounts.json — the route's road (POST /api/mounts: add, then replySaved)
     const s1 = async (M, tag) => {
       const W = heldW(RELEASED), ev = [];
       try {
-        const { m, file } = await mountsAt(M, W, tag, ev);
+        const { m, file } = await mountsAt(M, W, tag, ev); const wt = watchOf(W);
         STAND.holdUntil('mounts.json');
         let fired = false; setTimeout(() => { fired = true; ev.push('timer'); }, 0);
         const res = resOf(), id = m.add(s3(1)); m.replySaved(res, () => { ev.push('answer'); return { success: true, id }; });
@@ -268,15 +290,15 @@ try {
         const whileHeld = { fired, answered: res.n, broadcasts: nOf(ev, 'broadcast'), onDisk: (bytes(file) || '').includes('made-up-bucket-1'), applied: STAND.applied('mounts.json') };
         STAND.unhold('mounts.json');
         await until(() => res.n > 0, 'the answer'); await tick(20);
-        return { whileHeld, answered: res.n, code: res.code, body: res.body, id, onDisk: (bytes(file) || '').includes('made-up-bucket-1'), order: ev.join(','), broadcasts: nOf(ev, 'broadcast') };
+        return { formed: formedOf(wt), whileHeld, answered: res.n, code: res.code, body: res.body, id, onDisk: (bytes(file) || '').includes('made-up-bucket-1'), order: ev.join(','), broadcasts: nOf(ev, 'broadcast') };
       } finally { STAND.unhold('mounts.json'); try { W.stop(); } catch { } }
     };
     const t1 = await s1(MOm, 's1');
-    ok(t1.whileHeld.fired && t1.whileHeld.answered === 0 && t1.whileHeld.broadcasts === 0 && !t1.whileHeld.onDisk && t1.whileHeld.applied.includes('hold')
-      && t1.answered === 1 && t1.code === 200 && !!t1.body && t1.body.success === true && t1.body.id === t1.id && t1.onDisk && t1.order === 'timer,broadcast,answer' && t1.broadcasts === 1,
-      'S1 mounts.json, a storage added on the route\'s road: its write HELD — the loop turns (a timer fires), nothing broadcast, nothing answered; released — on disk, THEN the broadcast, THEN the answer (today\'s order), once each', t1);
+    judged(t1, (x) => x.whileHeld.fired && x.whileHeld.answered === 0 && x.whileHeld.broadcasts === 0 && !x.whileHeld.onDisk && x.whileHeld.applied.includes('hold')
+      && x.answered === 1 && x.code === 200 && !!x.body && x.body.success === true && x.body.id === x.id && x.onDisk && x.order === 'timer,broadcast,answer' && x.broadcasts === 1,
+      'S1 mounts.json, a storage added on the route\'s road: its write HELD — the loop turns (a timer fires), nothing broadcast, nothing answered; released — on disk, THEN the broadcast, THEN the answer (today\'s order), once each');
 
-    const s1b = async (M, tag) => {   // the bound
+    const s1b = async (M, tag) => {   // the bound — ITS CLAIM is the bound's own answer: it keeps the writer's short span (200 ms), watched by nothing
       const W = heldW(), ev = [];
       try {
         const { m, file } = await mountsAt(M, W, tag, ev);
@@ -297,29 +319,29 @@ try {
     const s1c = async (M, tag) => {   // R3: pressed TWICE while held, then the hub's stop while held
       const W = heldW(RELEASED), ev = [];
       try {
-        const { m, file } = await mountsAt(M, W, tag, ev);
+        const { m, file } = await mountsAt(M, W, tag, ev); const wt = watchOf(W);
         STAND.holdUntil('mounts.json');
         const r1 = resOf(), id1 = m.add(s3(1)); m.replySaved(r1, () => ({ success: true, id: id1 }));
         await until(() => inflight(W, file) && STAND.applied('mounts.json').includes('hold'), 'the held write (its hold applied)');
         const r2 = resOf(), id2 = m.add(s3(2)); m.replySaved(r2, () => ({ success: true, id: id2 }));
         await tick(20);
-        const before = { n1: r1.n, n2: r2.n, broadcasts: nOf(ev, 'broadcast') };
+        const before = { n1: r1.n, n2: r2.n, broadcasts: nOf(ev, 'broadcast') }, formed = formedOf(wt);   // FORMED: nothing answered at the bound while held
         W.beginExit(); STAND.unhold('mounts.json'); W.exitFlush();
         const inFlush = { n1: r1.n, n2: r2.n, b1: r1.body, b2: r2.body, broadcasts: nOf(ev, 'broadcast') };   // read in the SAME run as exitFlush: no turn between
         const doc = bytes(file) || '';
-        return { before, inFlush, id1, id2, onDisk: doc.includes('made-up-bucket-1') && doc.includes('made-up-bucket-2') };
+        return { formed, before, inFlush, id1, id2, onDisk: doc.includes('made-up-bucket-1') && doc.includes('made-up-bucket-2') };
       } finally { STAND.unhold('mounts.json'); try { W.stop(); } catch { } }
     };
     const t1c = await s1c(MOm, 's1c');
-    ok(t1c.before.n1 === 0 && t1c.before.n2 === 0 && t1c.before.broadcasts === 0 && t1c.inFlush.n1 === 1 && t1c.inFlush.n2 === 1 && !!t1c.inFlush.b1 && t1c.inFlush.b1.id === t1c.id1 && !!t1c.inFlush.b2 && t1c.inFlush.b2.id === t1c.id2
-      && t1c.id1 !== t1c.id2 && t1c.inFlush.broadcasts === 2 && t1c.onDisk,
-      'S1 R3: two storages added while the write is held, then THE HUB\'s STOP (beginExit, released, exitFlush): both rows on disk by the exit\'s flush and EACH press answered once INSIDE it — in the same run, before any later turn (a reply from a promise\'s then is never sent there) — each broadcast once', t1c);
+    judged(t1c, (x) => x.before.n1 === 0 && x.before.n2 === 0 && x.before.broadcasts === 0 && x.inFlush.n1 === 1 && x.inFlush.n2 === 1 && !!x.inFlush.b1 && x.inFlush.b1.id === x.id1 && !!x.inFlush.b2 && x.inFlush.b2.id === x.id2
+      && x.id1 !== x.id2 && x.inFlush.broadcasts === 2 && x.onDisk,
+      'S1 R3: two storages added while the write is held, then THE HUB\'s STOP (beginExit, released, exitFlush): both rows on disk by the exit\'s flush and EACH press answered once INSIDE it — in the same run, before any later turn (a reply from a promise\'s then is never sent there) — each broadcast once');
 
     // S2 mounts.json — an EDIT of a connected storage: the reconnect is the step after the landing
     const s2 = async (M, tag, { bound = false } = {}) => {
       const W = heldW(bound ? 600 : RELEASED), ev = [];
       try {
-        const { m, file } = await mountsAt(M, W, tag, ev);
+        const { m, file } = await mountsAt(M, W, tag, ev); const wt = watchOf(W);   // the bound's leg (bound: true) keeps the short span: its claim is the bound's answer
         const id = m._state.mounts[0].id; m._state.mounts[0].desired = 'mounted'; m.isMounted = () => false;   // connected by the person: its edit reconnects it after the edit
         const remounts = []; m.mount = async (x) => { remounts.push(x); return true; };
         STAND.holdUntil('mounts.json');
@@ -334,12 +356,12 @@ try {
         await until(() => inflight(W, file) && fired && STAND.applied('mounts.json').includes('hold'), 'the held write (its hold applied) and the timer');
         const whileHeld = { fired, done, err: err && err.message, remounts: remounts.length };
         STAND.unhold('mounts.json'); await p;
-        return { whileHeld, done, err: err && err.message, remounts: remounts.length, onDisk: (bytes(file) || '').includes('made-up-renamed') };
+        return { formed: formedOf(wt), whileHeld, done, err: err && err.message, remounts: remounts.length, onDisk: (bytes(file) || '').includes('made-up-renamed') };
       } finally { STAND.unhold('mounts.json'); try { W.stop(); } catch { } }
     };
     const t2 = await s2(MOm, 's2');
-    ok(t2.whileHeld.fired && !t2.whileHeld.done && !t2.whileHeld.err && t2.whileHeld.remounts === 0 && t2.done && !t2.err && t2.remounts === 1 && t2.onDisk,
-      'S2 mounts.json, an edit of a connected storage: held — the loop turns, the edit has not answered, its reconnect (the step after the landing) has not run; released — answered, reconnected ONCE', t2);
+    judged(t2, (x) => x.whileHeld.fired && !x.whileHeld.done && !x.whileHeld.err && x.whileHeld.remounts === 0 && x.done && !x.err && x.remounts === 1 && x.onDisk,
+      'S2 mounts.json, an edit of a connected storage: held — the loop turns, the edit has not answered, its reconnect (the step after the landing) has not run; released — answered, reconnected ONCE');
     const t2b = await s2(MOm, 's2b', { bound: true });
     ok(!!t2b.atBound.err && t2b.atBound.err.code === 'not-durable' && t2b.atBound.err.sentence && t2b.atBound.remounts === 0 && !t2b.atBound.onDisk && t2b.remountsLater === 0 && t2b.onDiskLater,
       'S2 the bound: the edit throws today\'s not-durable with its one sentence and is NOT reconnected (as at the release); the edit lands later on the writer', t2b);
@@ -352,6 +374,7 @@ try {
         w.m.hosts = { ...HOSTS(), get: () => ({ id: 'host-made', name: 'made' }) };
         w.m._realpath = async (p) => p; w.m._resolveReals = async () => [];   // the folder's real path answered (a child's realpath: not this suite's)
         const ups = []; w.m._liveConflict = (rec) => { ups.push(rec.id); throw Object.assign(new Error('the suite ends the up here'), { code: 'suite-up' }); };   // past every check of _up: the mount itself starts here
+        const wt = watchOf(W);
         STAND.clearApplied('machine-mounts.json'); STAND.holdUntil('machine-mounts.json');
         let fired = false; setTimeout(() => { fired = true; }, 0);
         let done = false, err = null; const p = w.m._mountPullInner('host-made', { remotePath: '/srv/made9', mountpoint: path.join(w.d, 'mnt9'), now: true }).then(() => { done = true; }, (e) => { err = e; });
@@ -362,18 +385,18 @@ try {
         if (removeMeanwhile) await w.m.unmount(rec.id);   // the same record removed from another page meanwhile (memory, the writer's road)
         const whileHeld = { fired, done, err: err && err.code, ups: ups.length, applied: STAND.applied('machine-mounts.json') };
         STAND.unhold('machine-mounts.json'); await p;
-        return { whileHeld, ups: ups.slice(), id: rec && rec.id, err: err && err.code, onDisk: (bytes(w.file) || '').includes('/srv/made9') };
+        return { formed: formedOf(wt), whileHeld, ups: ups.slice(), id: rec && rec.id, err: err && err.code, onDisk: (bytes(w.file) || '').includes('/srv/made9') };
       } finally { STAND.unhold('machine-mounts.json'); try { W.stop(); } catch { } }
     };
     const t3 = await s3scene(MMm, 's3');
-    ok(t3.whileHeld.fired && !t3.whileHeld.done && !t3.whileHeld.err && t3.whileHeld.ups === 0 && t3.whileHeld.applied.includes('hold') && t3.ups.length === 1 && t3.ups[0] === t3.id && t3.err === 'suite-up' && t3.onDisk,
-      'S3 machine-mounts.json, a pull added: held — the loop turns, the pull is NOT brought up (by its press, or by another road entering _up meanwhile); released — on disk, brought up ONCE (the step after the landing)', t3);
+    judged(t3, (x) => x.whileHeld.fired && !x.whileHeld.done && !x.whileHeld.err && x.whileHeld.ups === 0 && x.whileHeld.applied.includes('hold') && x.ups.length === 1 && x.ups[0] === x.id && x.err === 'suite-up' && x.onDisk,
+      'S3 machine-mounts.json, a pull added: held — the loop turns, the pull is NOT brought up (by its press, or by another road entering _up meanwhile); released — on disk, brought up ONCE (the step after the landing)');
     const t3r = await s3scene(MMm, 's3r', { removeMeanwhile: true });
-    ok(t3r.whileHeld.ups === 0 && t3r.ups.length === 0 && t3r.err === 'mount_removed',
-      'S3 R2: the pull removed meanwhile (another page) — never brought up, its press answers by name (mount_removed)', t3r);
+    judged(t3r, (x) => x.whileHeld.ups === 0 && x.ups.length === 0 && x.err === 'mount_removed',
+      'S3 R2: the pull removed meanwhile (another page) — never brought up, its press answers by name (mount_removed)');
     let t3x = null, y3x = null;
     try { t3x = await s3scene(copyOf(MM, [[" || this._landingOwed?.has(rec.id)) return;   // up or being made", ") return;   // up or being made"]], 's3-no-guard'), 's3x'); } catch (e) { y3x = e.message; }
-    ok(!!t3x && t3x.whileHeld.applied.includes('hold') && t3x.whileHeld.ups >= 1,
+    judged(t3x, (x) => x.whileHeld.applied.includes('hold') && x.whileHeld.ups >= 1,
       'S3 RED CONTROL (_up without the landing\'s guard): another road brings the pull up while its record is not on disk yet', t3x || y3x);
 
     // S4 machine-mounts.json — a mount REMOVED (server.js passes now): answered and broadcast after the landing
@@ -382,6 +405,7 @@ try {
       try {
         const w = machineWorld(MX, W, (d) => [pull(1, d), pull(2, d)]);
         let notes = 0; const n0 = w.m._notify.bind(w.m); w.m._notify = () => { notes++; n0(); };
+        const wt = watchOf(W);   // the bound's leg (bound: true) keeps the short span: its claim is the bound's answer
         STAND.clearApplied('machine-mounts.json'); STAND.holdUntil('machine-mounts.json');
         let fired = false; setTimeout(() => { fired = true; }, 0);
         let done = false, err = null; const p = w.m.unmount('mm-made1', { now: true }).then(() => { done = true; }, (e) => { err = e; });
@@ -389,27 +413,27 @@ try {
         if (bound) { await p; const atBound = { done, err: err && err.message, notes, onDisk: gone() }; STAND.unhold('machine-mounts.json'); await W.durable(w.file, { timeoutMs: 15000 }); return { atBound, onDiskLater: gone() }; }
         await until(() => inflight(W, w.file) && fired && STAND.applied('machine-mounts.json').includes('hold'), 'the held write (its hold applied) and the timer');
         const whileHeld = { fired, done, notes, onDisk: gone(), applied: STAND.applied('machine-mounts.json') };
-        if (stop) { W.beginExit(); STAND.unhold('machine-mounts.json'); W.exitFlush(); return { whileHeld, inFlush: { onDisk: gone() } }; }
+        if (stop) { const formed = formedOf(wt); W.beginExit(); STAND.unhold('machine-mounts.json'); W.exitFlush(); return { formed, whileHeld, inFlush: { onDisk: gone() } }; }   // FORMED: nothing answered at the bound while held
         STAND.unhold('machine-mounts.json'); await p;
-        return { whileHeld, done, err: err && err.message, notes, onDisk: gone() };
+        return { formed: formedOf(wt), whileHeld, done, err: err && err.message, notes, onDisk: gone() };
       } finally { STAND.unhold('machine-mounts.json'); try { W.stop(); } catch { } }
     };
     const t4 = await s4(MMm, 's4');
-    ok(t4.whileHeld.fired && !t4.whileHeld.done && t4.whileHeld.notes === 0 && !t4.whileHeld.onDisk && t4.whileHeld.applied.includes('hold') && t4.done && !t4.err && t4.notes === 1 && t4.onDisk,
-      'S4 machine-mounts.json, a mount removed by a person: held — the loop turns, not answered, not broadcast; released — on disk, answered, broadcast ONCE', t4);
+    judged(t4, (x) => x.whileHeld.fired && !x.whileHeld.done && x.whileHeld.notes === 0 && !x.whileHeld.onDisk && x.whileHeld.applied.includes('hold') && x.done && !x.err && x.notes === 1 && x.onDisk,
+      'S4 machine-mounts.json, a mount removed by a person: held — the loop turns, not answered, not broadcast; released — on disk, answered, broadcast ONCE');
     const t4b = await s4(MMm, 's4b', { bound: true });
     ok(t4b.atBound.done && !t4b.atBound.err && t4b.atBound.notes === 1 && !t4b.atBound.onDisk && t4b.onDiskLater,
       'S4 the bound: answered as at the release (nothing thrown: a mount\'s change never failed its act on the file), broadcast once; on disk later', t4b);
     const t4s = await s4(MMm, 's4s', { stop: true });
-    ok(t4s.whileHeld.notes === 0 && !t4s.whileHeld.onDisk && t4s.inFlush.onDisk,
-      'S4 THE HUB\'s STOP while held (beginExit, released, exitFlush): the exit\'s flush lands the removal (the route\'s reply is server.js\'s, made after the await: not sent at a stop — said in the line)', t4s);
+    judged(t4s, (x) => x.whileHeld.notes === 0 && !x.whileHeld.onDisk && x.inFlush.onDisk,
+      'S4 THE HUB\'s STOP while held (beginExit, released, exitFlush): the exit\'s flush lands the removal (the route\'s reply is server.js\'s, made after the await: not sent at a stop — said in the line)');
     // S5 (主开发 r12289 MUST) mounts.json — THE rclone.conf IMPORT: the records its loop added LAND FIRST; on a true landing each is mounted,
     // then the answer (mounts.importedAnswer, the route's one call). The bound: today's not-on-disk words and NOTHING mounted
     const RC = (n) => ({ name: `made-up-rc${n}`, type: 'webdav', params: { url: `https://dav.example.test/rc${n}` } });
     const s5 = async (M, tag, { bound = false } = {}) => {
       const W = heldW(bound ? 600 : RELEASED), ev = [];
       try {
-        const { m, file } = await mountsAt(M, W, tag, ev);
+        const { m, file } = await mountsAt(M, W, tag, ev); const wt = watchOf(W);   // the bound's leg (bound: true) keeps the short span: its claim is the bound's answer
         const mounted = []; m.mount = async (id) => { mounted.push(id); return true; };   // the mount itself (a daemon) is not this suite's: its CALL is the step
         STAND.holdUntil('mounts.json');
         let fired = false; setTimeout(() => { fired = true; }, 0);
@@ -425,19 +449,19 @@ try {
         const whileHeld = { fired, answered: res.n, mounted: mounted.length };
         STAND.unhold('mounts.json');
         await until(() => res.n > 0, 'the answer after the landing'); await tick(20);
-        return { whileHeld, answered: res.n, code: res.code, body: res.body, mounted: mounted.slice(), ids: added.map((a) => a.id), onDisk: ['made-up-rc1', 'made-up-rc2'].every((x) => (bytes(file) || '').includes(x)) };
+        return { formed: formedOf(wt), whileHeld, answered: res.n, code: res.code, body: res.body, mounted: mounted.slice(), ids: added.map((a) => a.id), onDisk: ['made-up-rc1', 'made-up-rc2'].every((x) => (bytes(file) || '').includes(x)) };
       } finally { STAND.unhold('mounts.json'); try { W.stop(); } catch { } }
     };
     const t5 = await s5(MOm, 's5');
-    ok(t5.whileHeld.fired && t5.whileHeld.answered === 0 && t5.whileHeld.mounted === 0 && t5.answered === 1 && t5.code === 200 && !!t5.body && t5.body.success === true && Array.isArray(t5.body.added) && t5.body.added.length === 2
-      && t5.mounted.length === 2 && t5.mounted[0] === t5.ids[0] && t5.mounted[1] === t5.ids[1] && t5.onDisk,
-      'S5 (r12289 MUST) the rclone.conf import: its two records\' write HELD — the loop turns, nothing mounted, nothing answered; released — both on disk, EACH mounted once, then the answer once', t5);
+    judged(t5, (x) => x.whileHeld.fired && x.whileHeld.answered === 0 && x.whileHeld.mounted === 0 && x.answered === 1 && x.code === 200 && !!x.body && x.body.success === true && Array.isArray(x.body.added) && x.body.added.length === 2
+      && x.mounted.length === 2 && x.mounted[0] === x.ids[0] && x.mounted[1] === x.ids[1] && x.onDisk,
+      'S5 (r12289 MUST) the rclone.conf import: its two records\' write HELD — the loop turns, nothing mounted, nothing answered; released — both on disk, EACH mounted once, then the answer once');
     const t5b = await s5(MOm, 's5b', { bound: true });
     ok(t5b.atBound.answered === 1 && t5b.atBound.code === 400 && !!t5b.atBound.body && t5b.atBound.body.error === NOT_DURABLE && t5b.atBound.mounted === 0 && !t5b.atBound.onDisk && t5b.answered === 1 && t5b.mountedLater === 0 && t5b.onDiskLater,
       'S5 the bound: today\'s not-on-disk words (400), NOTHING mounted — the records land later on the writer and stay unmounted (the person imports again or connects them)', t5b);
     let t5x = null, y5x = null;
     try { t5x = await s5(copyOf(MO, [["  importedAnswer(res, added, { mount = true } = {}) {\n", "  importedAnswer(res, added, { mount = true } = {}) {\n    if (mount) for (const a of added) this.mount(a.id); res.json({ success: true, added }); return;\n"]], 's5-before-landing'), 's5x'); } catch (e) { y5x = e.message; }   // stale-pins: kept — the lined tip's road (mounted and answered at once), compiled back in as the red control
-    ok(!!t5x && (t5x.whileHeld.mounted === 2 || t5x.whileHeld.answered === 1),
+    judged(t5x, (x) => x.whileHeld.mounted === 2 || x.whileHeld.answered === 1,
       'S5 RED CONTROL (the lined tip\'s road: mounted and answered with no landing awaited): while the write is held the storages are mounted and the person told «imported»', t5x || y5x);
 
     // (主开发 r12293) THE HUB's STOP while the import's write is held: the exit's flush lands it and the import is answered INSIDE that flush
@@ -445,24 +469,25 @@ try {
     const s5s = async (M, tag) => {
       const W = heldW(RELEASED), ev = [];
       try {
-        const { m, file } = await mountsAt(M, W, tag, ev);
+        const { m, file } = await mountsAt(M, W, tag, ev); const wt = watchOf(W);
         const mounted = []; m.mount = async (id) => { mounted.push(id); return true; };
         STAND.holdUntil('mounts.json');
         const added = [1, 2].map((n) => ({ name: RC(n).name, id: m.addFromRcloneRemote(RC(n), { mode: 'rw' }) }));
         const res = resOf(); m.importedAnswer(res, added, { mount: true });
         await until(() => inflight(W, file) && STAND.applied('mounts.json').includes('hold'), 'the held write (its hold applied)');
+        const formed = formedOf(wt);   // FORMED: nothing answered at the bound while held
         W.beginExit(); STAND.unhold('mounts.json'); W.exitFlush();
         const inFlush = { answered: res.n, body: res.body, mounted: mounted.length };   // read in the SAME run as exitFlush
         await tick(20);
-        return { inFlush, mountedLater: mounted.length, onDisk: ['made-up-rc1', 'made-up-rc2'].every((x) => (bytes(file) || '').includes(x)) };
+        return { formed, inFlush, mountedLater: mounted.length, onDisk: ['made-up-rc1', 'made-up-rc2'].every((x) => (bytes(file) || '').includes(x)) };
       } finally { STAND.unhold('mounts.json'); try { W.stop(); } catch { } }
     };
     const t5s = await s5s(MOm, 's5s');
-    ok(t5s.inFlush.answered === 1 && !!t5s.inFlush.body && t5s.inFlush.body.success === true && Array.isArray(t5s.inFlush.body.added) && t5s.inFlush.body.added.length === 2 && t5s.inFlush.mounted === 0 && t5s.mountedLater === 0 && t5s.onDisk,
-      'S5 (r12293) THE HUB\'s STOP while the import\'s write is held: both records land in the exit\'s flush, the import is answered INSIDE it with its added list, and NOTHING is mounted (mount() never called)', t5s);
+    judged(t5s, (x) => x.inFlush.answered === 1 && !!x.inFlush.body && x.inFlush.body.success === true && Array.isArray(x.inFlush.body.added) && x.inFlush.body.added.length === 2 && x.inFlush.mounted === 0 && x.mountedLater === 0 && x.onDisk,
+      'S5 (r12293) THE HUB\'s STOP while the import\'s write is held: both records land in the exit\'s flush, the import is answered INSIDE it with its added list, and NOTHING is mounted (mount() never called)');
     let t5sx = null, y5sx = null;
     try { t5sx = await s5s(copyOf(MO, [["      if (!mount || stopping()) return res.json({ success: true, added: present() });", "      if (!mount) return res.json({ success: true, added: present() });"], ["{ if (stopping()) break; if (!here(a)) continue; try {", "{ if (!here(a)) continue; try {"]], 's5-mounts-at-stop'), 's5sx'); } catch (e) { y5sx = e.message; }
-    ok(!!t5sx && t5sx.inFlush.mounted >= 1 && t5sx.inFlush.answered === 0,
+    judged(t5sx, (x) => x.inFlush.mounted >= 1 && x.inFlush.answered === 0,
       'S5 RED CONTROL (the stop not read): inside the exit\'s flush a mount BEGINS (mount() called) and the import is not answered', t5sx || y5sx);
 
     // S6 (r12289 S1) machine-mounts.json — WHILE a machine's removal runs (its landing held), a pull for that machine is refused by name
@@ -473,18 +498,19 @@ try {
         w.m.hosts = { ...HOSTS(), get: () => ({ id: 'host-made', name: 'made' }) };
         w.m._realpath = async (p) => p; w.m._resolveReals = async () => [];
         w.m._liveConflict = () => { throw Object.assign(new Error('the suite ends the up here'), { code: 'suite-up' }); };
+        const wt = watchOf(W);
         STAND.clearApplied('machine-mounts.json'); STAND.holdUntil('machine-mounts.json');
         let done = false; const rm = w.m.onMachineUnpaired('host-made', { now: true, bound: {} }).then(() => { done = true; });
         await until(() => inflight(W, w.file) && STAND.applied('machine-mounts.json').includes('hold'), 'the removal\'s held landing');
         let err = null; try { await w.m._mountPullInner('host-made', { remotePath: '/srv/made8', mountpoint: path.join(w.d, 'mnt8'), now: false }); } catch (e) { err = (e && e.code) || String(e); }   // another page's pull meanwhile
-        const recsWhile = w.m._state.mounts.filter((x) => x.hostId === 'host-made').map((x) => x.id), doneWhile = done;
+        const recsWhile = w.m._state.mounts.filter((x) => x.hostId === 'host-made').map((x) => x.id), doneWhile = done, formed = formedOf(wt);   // FORMED: the removal's landing not answered at its bound while held
         STAND.unhold('machine-mounts.json'); await rm;
-        return { err, recsWhile, doneWhile, recsAfter: w.m._state.mounts.filter((x) => x.hostId === 'host-made').map((x) => x.id), removing: !!(w.m._removingHosts && w.m._removingHosts.size) };
+        return { formed, err, recsWhile, doneWhile, recsAfter: w.m._state.mounts.filter((x) => x.hostId === 'host-made').map((x) => x.id), removing: !!(w.m._removingHosts && w.m._removingHosts.size) };
       } finally { STAND.unhold('machine-mounts.json'); try { W.stop(); } catch { } }
     };
     const t6 = await s6(MMm, 's6');
-    ok(t6.err === 'machine_being_removed' && t6.recsWhile.length === 0 && t6.doneWhile === false && t6.recsAfter.length === 0 && t6.removing === false,
-      'S6 (r12289 S1) a pull for a machine pressed WHILE its removal awaits its landing: refused by name (machine_being_removed), no record added; the removal ends with none of that machine\'s records, its mark gone', t6);
+    judged(t6, (x) => x.err === 'machine_being_removed' && x.recsWhile.length === 0 && x.doneWhile === false && x.recsAfter.length === 0 && x.removing === false,
+      'S6 (r12289 S1) a pull for a machine pressed WHILE its removal awaits its landing: refused by name (machine_being_removed), no record added; the removal ends with none of that machine\'s records, its mark gone');
     const GUARD = "    if (this._removingHosts?.has(hostId)) throw MW.refusal('machine_being_removed');   // B-574d S-mounts follow";
     let t6x = null, y6x = null;
     const RECG = "      if (this._removingHosts?.has(hostId)) throw MW.refusal('machine_being_removed');   // (r12289 S1)", MMSRC = srcOf(MM);
@@ -492,14 +518,14 @@ try {
       if (MMSRC.split(GUARD).length !== 3 || MMSRC.split(RECG).length !== 2) throw new Error('S6 control: the guard stands twice at the entries and once where the record is made — not so in src/machine-mounts.js');
       t6x = await s6(asModule(MM, MMSRC.split(GUARD).join('    //').split(RECG).join('      //')), 's6x');   // the three guards taken out (the lined tip's machine-mounts)
     } catch (e) { y6x = e.message; }
-    ok(!!t6x && t6x.err !== 'machine_being_removed' && t6x.recsWhile.length === 1,
+    judged(t6x, (x) => x.err !== 'machine_being_removed' && x.recsWhile.length === 1,
       'S6 RED CONTROL (no guard, the lined tip): the pull pressed during the removal adds a record the removal\'s list never held — it outlives its machine', t6x || y6x);
 
     // S7 (r12289 S2) mounts.json — an EDIT whose storage was removed (another page) while its landing waited: said by name, nothing reconnected
     const s7 = async (M, tag) => {
       const W = heldW(RELEASED), ev = [];
       try {
-        const { m, file } = await mountsAt(M, W, tag, ev);
+        const { m, file } = await mountsAt(M, W, tag, ev); const wt = watchOf(W);
         const id = m._state.mounts[0].id; m._state.mounts[0].desired = 'mounted'; m.isMounted = () => false;
         const remounts = []; m.mount = async (x) => { remounts.push(x); return true; };
         STAND.holdUntil('mounts.json');
@@ -507,16 +533,16 @@ try {
         await until(() => inflight(W, file) && STAND.applied('mounts.json').includes('hold'), 'the held write (its hold applied)');
         m._state.mounts = m._state.mounts.filter((x) => x.id !== id);   // PLACED: another page's removal meanwhile — its memory half (remove()'s own roads are its own legs')
         STAND.unhold('mounts.json'); await p;
-        return { done, err: err ? { code: err.code, words: err.message } : null, remounts: remounts.length };
+        return { formed: formedOf(wt), done, err: err ? { code: err.code, words: err.message } : null, remounts: remounts.length };
       } finally { STAND.unhold('mounts.json'); try { W.stop(); } catch { } }
     };
     const REMOVED_WORDS = 'this storage was removed (from another page) while the change was being saved — nothing more was done to it';
     const t7 = await s7(MOm, 's7');
-    ok(!t7.done && !!t7.err && t7.err.code === 'storage_removed_meanwhile' && t7.err.words === REMOVED_WORDS && t7.remounts === 0,
-      'S7 (r12289 S2) an edit whose storage was removed while its save landed: answered by NAME (storage_removed_meanwhile, its words in the three languages), never «saved»; nothing reconnected', t7);
+    judged(t7, (x) => !x.done && !!x.err && x.err.code === 'storage_removed_meanwhile' && x.err.words === REMOVED_WORDS && x.remounts === 0,
+      'S7 (r12289 S2) an edit whose storage was removed while its save landed: answered by NAME (storage_removed_meanwhile, its words in the three languages), never «saved»; nothing reconnected');
     let t7x = null, y7x = null;
     try { t7x = await s7(copyOf(MO, [["    if (!this._state.mounts.some((x) => x.id === id)) throw MW.refusal('storage_removed_meanwhile');", "    if (!this._state.mounts.some((x) => x.id === id)) return m.id;"]], 's7-quiet'), 's7x'); } catch (e) { y7x = e.message; }   // stale-pins: kept — the lined tip's line, compiled back in as the red control
-    ok(!!t7x && t7x.done === true && t7x.err === null,
+    judged(t7x, (x) => x.done === true && x.err === null,
       'S7 RED CONTROL (the lined tip\'s line: return quietly): the edit answers as done for a storage that is gone', t7x || y7x);
 
     // ── THE SECOND FOLLOW (主开发 r12394): M1, M2, M3 and the five shoulds — each scene with its red ──────────────────────────────────
@@ -575,7 +601,7 @@ try {
     const s1f = async (M, tag) => {
       const W = heldW(RELEASED), ev = [];
       try {
-        const { m, file } = await mountsAt(M, W, tag, ev);
+        const { m, file } = await mountsAt(M, W, tag, ev); const wt = watchOf(W);
         const mounted = []; m.mount = async (id) => { mounted.push(id); if (mounted.length === 1) W.noteSignal(); return true; };
         STAND.holdUntil('mounts.json');
         const added = [1, 2].map((n) => ({ name: RC(n).name, id: m.addFromRcloneRemote(RC(n), { mode: 'rw' }) }));
@@ -583,22 +609,22 @@ try {
         await until(() => inflight(W, file) && STAND.applied('mounts.json').includes('hold'), 'the held write');
         STAND.unhold('mounts.json');
         await until(() => res.n > 0, 'the answer'); await tick(20);
-        return { mounted: mounted.slice(), ids: added.map((a) => a.id), answered: res.n, body: res.body, signalSaid: W.exitStartedAt() != null };
+        return { formed: formedOf(wt), mounted: mounted.slice(), ids: added.map((a) => a.id), answered: res.n, body: res.body, signalSaid: W.exitStartedAt() != null };
       } finally { STAND.unhold('mounts.json'); try { W.stop(); } catch { } }
     };
     const c1 = await s1f(MOm, 's1f');
-    ok(c1.signalSaid && c1.mounted.length === 1 && c1.mounted[0] === c1.ids[0] && c1.answered === 1 && !!c1.body && c1.body.success === true && c1.body.added.length === 2,
-      'S1 (r12394) the signal noted while the first storage mounts (the writer\'s exitStartedAt is set by noteSignal itself): the loop reads it before the NEXT mount — nothing more mounted, the answer made with the added list', c1);
+    judged(c1, (x) => x.signalSaid && x.mounted.length === 1 && x.mounted[0] === x.ids[0] && x.answered === 1 && !!x.body && x.body.success === true && x.body.added.length === 2,
+      'S1 (r12394) the signal noted while the first storage mounts (the writer\'s exitStartedAt is set by noteSignal itself): the loop reads it before the NEXT mount — nothing more mounted, the answer made with the added list');
     let c1x = null, z1c = null;
     try { c1x = await s1f(copyOf(MO, [ONCE], 's1f-once'), 's1f-x'); } catch (e) { z1c = e.message; }
-    ok(!!c1x && c1x.mounted.length === 2,
+    judged(c1x, (x) => x.mounted.length === 2,
       'S1 RED CONTROL (b5ecaeffb: the stop read once, before the loop): the second storage is mounted after the signal', c1x || z1c);
 
     // S2 (r12394) a storage removed by another page while the import's landing waited: neither mounted nor counted
     const s2f = async (M, tag) => {
       const W = heldW(RELEASED), ev = [];
       try {
-        const { m, file } = await mountsAt(M, W, tag, ev);
+        const { m, file } = await mountsAt(M, W, tag, ev); const wt = watchOf(W);
         const mounted = []; m.mount = async (id) => { mounted.push(id); return true; };
         STAND.holdUntil('mounts.json');
         const added = [1, 2].map((n) => ({ name: RC(n).name, id: m.addFromRcloneRemote(RC(n), { mode: 'rw' }) }));
@@ -606,15 +632,15 @@ try {
         await until(() => inflight(W, file) && STAND.applied('mounts.json').includes('hold'), 'the held write');
         m._state.mounts = m._state.mounts.filter((x) => x.id !== added[1].id);   // PLACED: another page's removal meanwhile — its memory half
         STAND.unhold('mounts.json'); await until(() => res.n > 0, 'the answer'); await tick(20);
-        return { mounted: mounted.slice(), ids: added.map((a) => a.id), body: res.body };
+        return { formed: formedOf(wt), mounted: mounted.slice(), ids: added.map((a) => a.id), body: res.body };
       } finally { STAND.unhold('mounts.json'); try { W.stop(); } catch { } }
     };
     const d2 = await s2f(MOm, 's2f');
-    ok(d2.mounted.length === 1 && d2.mounted[0] === d2.ids[0] && !!d2.body && d2.body.added.length === 1 && d2.body.added[0].id === d2.ids[0],
-      'S2 (r12394) a storage removed (another page) while the import\'s landing waited: not mounted, not counted — the answer names the one that stands', d2);
+    judged(d2, (x) => x.mounted.length === 1 && x.mounted[0] === x.ids[0] && !!x.body && x.body.added.length === 1 && x.body.added[0].id === x.ids[0],
+      'S2 (r12394) a storage removed (another page) while the import\'s landing waited: not mounted, not counted — the answer names the one that stands');
     let d2x = null, z2d = null;
     try { d2x = await s2f(copyOf(MO, [NOW_HERE], 's2f-all'), 's2f-x'); } catch (e) { z2d = e.message; }
-    ok(!!d2x && d2x.body && d2x.body.added.length === 2,
+    judged(d2x, (x) => !!x.body && x.body.added.length === 2,
       'S2 RED CONTROL (b5ecaeffb: the added list as the loop made it): the removed storage is counted «imported»', d2x || z2d);
 
     // S3 (r12394) THE ROUTE PINNED: the route's two lines call the one function the legs above drive; that function answers through
@@ -637,28 +663,29 @@ try {
         w.m._liveConflict = () => { throw Object.assign(new Error('the suite ends the up here'), { code: 'suite-up' }); };
         let err = null; const pp = w.m._mountPullInner('host-made', { remotePath: '/srv/made8', mountpoint: path.join(w.d, 'mnt8'), now: false }).then(() => { }, (e) => { err = (e && e.code) || String(e); });
         await tick(5);   // ENTERED (no removal yet): it waits on its folder's real path
+        const wt = watchOf(W);
         STAND.clearApplied('machine-mounts.json'); STAND.holdUntil('machine-mounts.json');
         const rm = w.m.onMachineUnpaired('host-made', { now: true, bound: {} });
         await until(() => inflight(W, w.file) && STAND.applied('machine-mounts.json').includes('hold'), 'the removal\'s held landing');
         open(); await pp;
-        const recsWhile = w.m._state.mounts.filter((x) => x.hostId === 'host-made').map((x) => x.id);
+        const recsWhile = w.m._state.mounts.filter((x) => x.hostId === 'host-made').map((x) => x.id), formed = formedOf(wt);   // FORMED: the removal's landing not answered at its bound while held
         const strays = [...w.m._realMp.keys()].filter((k) => !w.m._state.mounts.some((x) => x.id === k)).length;
         STAND.unhold('machine-mounts.json'); await rm;
-        return { err, recsWhile, strays };
+        return { formed, err, recsWhile, strays };
       } finally { STAND.unhold('machine-mounts.json'); try { W.stop(); } catch { } }
     };
     const e4 = await s4pull(MMm, 's4pull');
-    ok(e4.err === 'machine_being_removed' && e4.recsWhile.length === 0 && e4.strays === 0,
-      'S4 (r12394) a pull that passed its entry BEFORE the machine\'s removal began: refused where its record is made (machine_being_removed), no record, no stray map entry', e4);
+    judged(e4, (x) => x.err === 'machine_being_removed' && x.recsWhile.length === 0 && x.strays === 0,
+      'S4 (r12394) a pull that passed its entry BEFORE the machine\'s removal began: refused where its record is made (machine_being_removed), no record, no stray map entry');
     const RECG2 = "      if (this._removingHosts?.has(hostId)) throw MW.refusal('machine_being_removed');   // (r12289 S1)";
     let e4x = null, z4x = null;
     try { const t = srcOf(MM); if (t.split(RECG2).length !== 2) throw new Error('S4 control: the pull\'s record guard is not in src/machine-mounts.js once'); e4x = await s4pull(asModule(MM, t.split(RECG2).join('      //')), 's4pull-x'); } catch (e) { z4x = e.message; }
-    ok(!!e4x && e4x.err !== 'machine_being_removed' && e4x.recsWhile.length === 1,
+    judged(e4x, (x) => x.err !== 'machine_being_removed' && x.recsWhile.length === 1,
       'S4 RED CONTROL (the pull\'s record guard alone taken out; its entry guard stays): the pull adds a record the removal\'s list never held', e4x || z4x);
     const MAPSET = "      if (askedReal) this._realMp.set(rec.id, askedReal);   // r6 (read 5 #1): only a REAL answer is kept — no answer is asked again (never the path as written); (r12394) after the guards: a refused pull leaves no entry\n";
     let e4y = null, z4y = null;
     try { e4y = await s4pull(copyOf(MM, [[MAPSET, ''], ["      rec = { id: 'mm-' + require('crypto').randomBytes(4).toString('hex'), dir: 'pull', hostId, remotePath, mountpoint: mp, createdAt: Date.now() };\n", "      rec = { id: 'mm-' + require('crypto').randomBytes(4).toString('hex'), dir: 'pull', hostId, remotePath, mountpoint: mp, createdAt: Date.now() };\n      if (askedReal) this._realMp.set(rec.id, askedReal);\n"]], 's4pull-map'), 's4pull-y'); } catch (e) { z4y = e.message; }
-    ok(!!e4y && e4y.err === 'machine_being_removed' && e4y.strays === 1,
+    judged(e4y, (x) => x.err === 'machine_being_removed' && x.strays === 1,
       'S4 RED CONTROL (b5ecaeffb\'s order: the real path kept BEFORE the guards): the refused pull leaves a stray map entry', e4y || z4y);
 
     // THE PUSH's WORLD: every machine act a stand-in (its runs recorded); the hook runs at the mount's own rung (the mount MADE on the machine)
@@ -745,15 +772,19 @@ try {
         w.m.hosts = { ...HOSTS(), get: () => ({ id: 'host-made', name: 'made' }) };
         w.m._realpath = async (p) => p; w.m._resolveReals = async () => []; w.m._up = async () => { };   // the mount itself is not this leg's: its ANSWER is
         const held = async (fn) => { STAND.clearApplied('machine-mounts.json'); STAND.holdUntil('machine-mounts.json'); try { const x = await fn(); return { x, held: STAND.applied('machine-mounts.json').includes('hold') }; } finally { STAND.unhold('machine-mounts.json'); await W.durable(w.file, { timeoutMs: 15000 }); } };
+        // the first pull and the Unmount: THEIR CLAIM is the bound's own answer — they keep the writer's short span (200 ms), watched by nothing
         const p1 = await held(() => w.m._mountPullInner('host-made', { remotePath: '/srv/made9', mountpoint: path.join(w.d, 'mnt9'), now: true }));
         const u1 = await held(() => w.m.unmount(p1.x.id, { now: true }));
-        const p2 = await w.m._mountPullInner('host-made', { remotePath: '/srv/made10', mountpoint: path.join(w.d, 'mnt10'), now: true });   // its landing answered true
-        return { pullMiss: { held: p1.held, notOnDisk: p1.x.notOnDisk === true }, unmountMiss: { held: u1.held, notOnDisk: u1.x.notOnDisk === true, ok: u1.x.ok === true }, pullLanded: { notOnDisk: p2.notOnDisk === true, has: 'notOnDisk' in p2 } };
+        // the third pull is judged only AFTER its landing (主开发 r14749): its unheld write takes the siblings' placed span (5 s — machine-mounts
+        // reads its bound as W.flushDeadline() less W.flushDeadline(0)) and is judged only where it FORMED (its landing answered true)
+        const fd0 = W.flushDeadline, wt = watchOf(W); W.flushDeadline = (b = 5000) => fd0(b);
+        let p2; try { p2 = await w.m._mountPullInner('host-made', { remotePath: '/srv/made10', mountpoint: path.join(w.d, 'mnt10'), now: true }); } finally { W.flushDeadline = fd0; }   // its landing answered true
+        return { formed: formedOf(wt) && wt.asks.length >= 1, pullMiss: { held: p1.held, notOnDisk: p1.x.notOnDisk === true }, unmountMiss: { held: u1.held, notOnDisk: u1.x.notOnDisk === true, ok: u1.x.ok === true }, pullLanded: { notOnDisk: p2.notOnDisk === true, has: 'notOnDisk' in p2 } };
       } finally { STAND.unhold('machine-mounts.json'); try { W.stop(); } catch { } }
     };
     const n3 = await nod(MMm, 'nod');
-    ok(n3.pullMiss.held && n3.pullMiss.notOnDisk && n3.unmountMiss.held && n3.unmountMiss.ok && n3.unmountMiss.notOnDisk && !n3.pullLanded.has,
-      'r12412 (c): a pull and an Unmount whose landing the writer did not answer inside its bound are answered WITH the not-on-disk word (notOnDisk); a pull that landed carries none', n3);
+    judged(n3, (x) => x.pullMiss.held && x.pullMiss.notOnDisk && x.unmountMiss.held && x.unmountMiss.ok && x.unmountMiss.notOnDisk && !x.pullLanded.has,
+      'r12412 (c): a pull and an Unmount whose landing the writer did not answer inside its bound are answered WITH the not-on-disk word (notOnDisk); a pull that landed carries none');
     let n3x = null, z3n = null;
     try { n3x = await nod(copyOf(MM, [["    return { ...rec, live: this._live.has(rec.id), ...(landed === false ? { notOnDisk: true } : {}) };\n", "    return { ...rec, live: this._live.has(rec.id) };\n"]], 'nod-silent'), 'nod-x'); } catch (e) { z3n = e.message; }   // stale-pins: kept — b5ecaeffb's silent answer, compiled back in as the red
     ok(!!n3x && n3x.pullMiss.held && !n3x.pullMiss.notOnDisk,
@@ -1277,6 +1308,7 @@ try {
       try {
         const { m, SF, connects } = await sixWorld(M, W, tag, ev);
         m._bound = () => 5000;   // released INSIDE the bound: a bound far from the hold's length, so a loaded machine never reads it as past
+        const wt = watchOf(W, m);   // the record's landing AND the cursor's wait (r14749)
         STAND.clearApplied(CUR); STAND.holdUntil(CUR);
         let fired = false; setTimeout(() => { fired = true; }, 0);
         let done = false, err = null; const p = m.update('gm-made', { query: 'in:anywhere' }).then(() => { done = true; }, (e) => { err = e; });
@@ -1284,12 +1316,12 @@ try {
         await until(() => STAND.applied(CUR).includes('hold') && fired, 'the cursor\'s unlink held (its hold applied) and the timer');
         const whileHeld = { fired, done, connects: connects.length, cursorStands: fs.existsSync(SF) };
         STAND.unhold(CUR); await p; await tick(20);
-        return { atCall, whileHeld, done, err: err && err.code, connects: connects.slice(), cursorGone: !fs.existsSync(SF) };
+        return { formed: formedOf(wt), atCall, whileHeld, done, err: err && err.code, connects: connects.slice(), cursorGone: !fs.existsSync(SF) };
       } finally { STAND.unhold(CUR); try { W.stop(); } catch { } }
     };
     const x6 = await sixSoon(MOm, 'six-soon');
-    ok(x6.atCall && x6.whileHeld.fired && !x6.whileHeld.done && x6.whileHeld.connects === 0 && x6.whileHeld.cursorStands && x6.done && x6.err === null && x6.connects.length === 1 && x6.connects[0].cursorStood === false && x6.cursorGone,
-      'ITEM SIX (a) a Gmail edit that changes its scope: the old cursor is removed on the WRITER\'s THREAD — held there, the loop turns, the edit neither answered nor reconnected; released, the cursor is gone, then ONE reconnect (its worker never sees the old cursor) and the answer', x6);
+    judged(x6, (x) => x.atCall && x.whileHeld.fired && !x.whileHeld.done && x.whileHeld.connects === 0 && x.whileHeld.cursorStands && x.done && x.err === null && x.connects.length === 1 && x.connects[0].cursorStood === false && x.cursorGone,
+      'ITEM SIX (a) a Gmail edit that changes its scope: the old cursor is removed on the WRITER\'s THREAD — held there, the loop turns, the edit neither answered nor reconnected; released, the cursor is gone, then ONE reconnect (its worker never sees the old cursor) and the answer');
     const RESEED_NOW = "if (said === 'reseed' && row.syncStateFile) { reseeded = true; this._cursorOwe(m.id, path.join(this.pathOf(m), row.syncStateFile)); }";
     let x6r = null, y6r = null;
     try { const MR = copyOf(MO, [[RESEED_NOW, "if (said === 'reseed' && row.syncStateFile) { const sf = path.join(this.pathOf(m), row.syncStateFile); try { require('./store-writer.js').storeWriter().forget(sf); } catch { } try { fs.rmSync(sf, { force: true }); } catch { } }"]], 'six-rmsync');   // stale-pins: kept — the release's line, compiled back in as the red
@@ -1304,23 +1336,24 @@ try {
         // the edit's OWN record lands inside a bound far from the hold's length (a loaded box never reads it as past: it answered
         // not-durable before the removal was even handed, 2026-12-19); the removal's wait keeps the WRITER's bound, the leg's fact
         const writerBound = W.flushDeadline() - W.flushDeadline(0); m._bound = () => 5000; m._cursorBound = () => writerBound;
+        const wt = watchOf(W);   // the record's landing alone (r14749): the cursor's wait past ITS short bound is this leg's CLAIM, watched by nothing
         STAND.clearApplied(CUR); STAND.holdUntil(CUR);
         let done = false, err = null; await m.update('gm-made', { query: 'in:anywhere' }).then(() => { done = true; }, (e) => { err = e; });
-        const atBound = { done, err: err && err.code, words: err && err.message, connects: connects.length, cursorStands: fs.existsSync(SF), held: STAND.applied(CUR).includes('hold') };
+        const atBound = { done, err: err && err.code, words: err && err.message, connects: connects.length, cursorStands: fs.existsSync(SF), held: STAND.applied(CUR).includes('hold') }, formed = formedOf(wt);
         let late = null; await m.mount('gm-made').then(() => { late = 'connected'; }, (e) => { late = e.code; });
         const connectsLate = connects.length;
         STAND.unhold(CUR); await until(() => !(m._cursorOwed && m._cursorOwed.has('gm-made')), 'the removal landing by itself');
         await m.mount('gm-made');
-        return { atBound, late, connectsLate, cursorGone: !fs.existsSync(SF), after: connects.slice() };
+        return { formed, atBound, late, connectsLate, cursorGone: !fs.existsSync(SF), after: connects.slice() };
       } finally { STAND.unhold(CUR); try { W.stop(); } catch { } }
     };
     const b6 = await sixBound(MOm, 'six-bound');
-    ok(b6.atBound.held && !b6.atBound.done && b6.atBound.err === 'sync_point_not_removed' && b6.atBound.words === SIXW && b6.atBound.connects === 0 && b6.atBound.cursorStands
-      && b6.late === 'sync_point_not_removed' && b6.connectsLate === 0 && b6.cursorGone && b6.after.length === 1 && b6.after[0].cursorStood === false,
-      'ITEM SIX (b) past the writer\'s bound: the edit is answered by NAME (sync_point_not_removed — saved, its old sync point not removed yet, it stays disconnected), never reconnected; a Connect then is told the same at once; the removal lands by itself; a Connect after it connects (no old cursor)', b6);
+    judged(b6, (x) => x.atBound.held && !x.atBound.done && x.atBound.err === 'sync_point_not_removed' && x.atBound.words === SIXW && x.atBound.connects === 0 && x.atBound.cursorStands
+      && x.late === 'sync_point_not_removed' && x.connectsLate === 0 && x.cursorGone && x.after.length === 1 && x.after[0].cursorStood === false,
+      'ITEM SIX (b) past the writer\'s bound: the edit is answered by NAME (sync_point_not_removed — saved, its old sync point not removed yet, it stays disconnected), never reconnected; a Connect then is told the same at once; the removal lands by itself; a Connect after it connects (no old cursor)');
     let b6x = null, y6b = null;
     try { b6x = await sixBound(copyOf(MO, [["    const cursor = reseeded && wasMounted ? await this._cursorWait(id) : { gone: true };", "    const cursor = { gone: true }; if (reseeded) this._cursorWait(id);"]], 'six-nowait'), 'six-nowait'); } catch (e) { y6b = e.message; }
-    ok(!!b6x && b6x.atBound.done === true && b6x.atBound.err === null && b6x.atBound.connects === 0,
+    judged(b6x, (x) => x.atBound.done === true && x.atBound.err === null && x.atBound.connects === 0,
       'ITEM SIX RED CONTROL (the edit not waiting for the removal): past the bound the edit is answered as done — the person never told it stays disconnected', b6x || y6b);
     // (c) r12393 THE CHOICE: a Connect pressed WHILE the removal is pending (inside the bound) JOINS the same wait, then connects — once
     const sixJoin = async (M, tag) => {
@@ -1328,6 +1361,7 @@ try {
       try {
         const { m, SF, connects } = await sixWorld(M, W, tag, ev);
         m._bound = () => 5000;   // released INSIDE the bound: a bound far from the hold's length, so a loaded machine never reads it as past
+        const wt = watchOf(W, m);   // the record's landing AND the cursor's wait (r14749)
         STAND.clearApplied(CUR); STAND.holdUntil(CUR);
         const p = m.update('gm-made', { query: 'in:anywhere' }).catch(() => { });
         await until(() => STAND.applied(CUR).includes('hold'), 'the cursor\'s unlink held');
@@ -1335,15 +1369,15 @@ try {
         await tick(10);
         const whileHeld = { joined, connects: connects.length, cursorStands: fs.existsSync(SF) };
         STAND.unhold(CUR); await c; await p; await tick(20);
-        return { whileHeld, joined, connects: connects.slice() };
+        return { formed: formedOf(wt), whileHeld, joined, connects: connects.slice() };
       } finally { STAND.unhold(CUR); try { W.stop(); } catch { } }
     };
     const j6 = await sixJoin(MOm, 'six-join');
-    ok(j6.whileHeld.joined === null && j6.whileHeld.connects === 0 && j6.whileHeld.cursorStands && j6.joined === 'connected' && j6.connects.length === 1 && j6.connects[0].cursorStood === false,
-      'ITEM SIX (c, r12393) a Connect pressed while the old cursor\'s removal is pending: it WAITS (the same wait), then connects — ONE start, after the cursor is gone', j6);
+    judged(j6, (x) => x.whileHeld.joined === null && x.whileHeld.connects === 0 && x.whileHeld.cursorStands && x.joined === 'connected' && x.connects.length === 1 && x.connects[0].cursorStood === false,
+      'ITEM SIX (c, r12393) a Connect pressed while the old cursor\'s removal is pending: it WAITS (the same wait), then connects — ONE start, after the cursor is gone');
     let j6x = null, y6j = null;
     try { j6x = await sixJoin(copyOf(MO, [["    if (this._cursorOwed?.has(id)) { const cw = await this._cursorWait(id); if (!cw.gone) throw MW.refusal('sync_point_not_removed'); }", "    "]], 'six-nojoin'), 'six-nojoin'); } catch (e) { y6j = e.message; }
-    ok(!!j6x && j6x.whileHeld.connects >= 1 && j6x.connects[0].cursorStood === true,
+    judged(j6x, (x) => x.whileHeld.connects >= 1 && x.connects[0].cursorStood === true,
       'ITEM SIX RED CONTROL (a Connect that does not wait): the worker starts while the OLD cursor still stands — the new scope read from the old point', j6x || y6j);
     // 主开发 r12934 (a): GONE IS TRUE AND NOTHING ELSE — a writer whose answer's removed is a WORD (not true) has not removed the cursor: the
     // edit is told sync_point_not_removed, nothing reconnects, the storage stays owed. RED: the answer read by its truthiness (the word = gone)
@@ -1411,7 +1445,7 @@ try {
       const W = heldW(), ev = [];
       try {
         const { m, SF, connects } = await sixWorld(M, W, tag, ev);
-        m._bound = () => 5000;
+        m._bound = () => 5000; const wt = watchOf(W, m);   // the record's landing AND the cursor's wait (r14749)
         STAND.clearApplied('mounts.json'); STAND.holdUntil('mounts.json');
         const p = m.update('gm-made', { query: 'in:anywhere' }).then(() => 'answered', (e) => e.code || e.message);
         await until(() => STAND.applied('mounts.json').includes('hold'), 'the edit\'s record held');
@@ -1420,15 +1454,15 @@ try {
         const whileHeld = { cursorStands: fs.existsSync(SF), connects: connects.length };
         STAND.unhold('mounts.json');
         const [edit, conn] = await Promise.all([p, c]); await tick(20);
-        return { whileHeld, edit, conn, cursorGone: !fs.existsSync(SF), starts: connects.map((x) => x.cursorStood) };
+        return { formed: formedOf(wt), whileHeld, edit, conn, cursorGone: !fs.existsSync(SF), starts: connects.map((x) => x.cursorStood) };
       } finally { STAND.unhold('mounts.json'); try { W.stop(); } catch { } }
     };
     const lf = await sixLandFirst(MOm, 'six-land-first');
-    ok(lf.whileHeld.cursorStands && lf.whileHeld.connects === 0 && lf.edit === 'answered' && lf.conn === 'connected' && lf.cursorGone && lf.starts.length >= 1 && lf.starts.every((x) => x === false),
-      'r13011 (1): with the edit\'s record held, another page\'s Connect hands the removal — the cursor stands until that record lands, then goes; no worker starts from it', lf);
+    judged(lf, (x) => x.whileHeld.cursorStands && x.whileHeld.connects === 0 && x.edit === 'answered' && x.conn === 'connected' && x.cursorGone && x.starts.length >= 1 && x.starts.every((s) => s === false),
+      'r13011 (1): with the edit\'s record held, another page\'s Connect hands the removal — the cursor stands until that record lands, then goes; no worker starts from it');
     let lfx = null, zlf = null;
     try { lfx = await sixLandFirst(copyOf(MO, [['Promise.resolve(W.removeAfter(e.file, { after: [this._file] }))', 'Promise.resolve(W.removeAfter(e.file))']], 'six-no-after'), 'six-no-after'); } catch (e) { zlf = e.message; }   // stale-pins: kept — 2c3910dd6's removal without its after, compiled back in as the red
-    ok(!!lfx && lfx.whileHeld.cursorStands === false,
+    judged(lfx, (x) => x.whileHeld.cursorStands === false,
       'r13011 (1) RED CONTROL (the removal handed without its after): the cursor is removed while the edit\'s record is still held — before it is on disk', lfx || zlf);
     // (2) THE PERSON's WORD READ AGAIN: the edit waits on a held removal, another page presses Disconnect meanwhile — once the removal lands
     // the edit answers saved and does NOT reconnect (the Disconnect stands). RED: the reconnect on the word read before the waits
@@ -1436,22 +1470,22 @@ try {
       const W = heldW(), ev = [];
       try {
         const { m, SF, connects } = await sixWorld(M, W, tag, ev);
-        m._bound = () => 5000;
+        m._bound = () => 5000; const wt = watchOf(W, m);   // the record's landing AND the cursor's wait (r14749)
         STAND.clearApplied(CUR); STAND.holdUntil(CUR);
         const p = m.update('gm-made', { query: 'in:anywhere' }).then(() => 'answered', (e) => e.code || e.message);
         await until(() => STAND.applied(CUR).includes('hold'), 'the cursor\'s unlink held');
         await m.unmount('gm-made');   // another page's Disconnect during the wait
         STAND.unhold(CUR);
         const edit = await p; await tick(20);
-        return { edit, connects: connects.length, desired: (m._state.mounts.find((x) => x.id === 'gm-made') || {}).desired, cursorGone: !fs.existsSync(SF) };
+        return { formed: formedOf(wt), edit, connects: connects.length, desired: (m._state.mounts.find((x) => x.id === 'gm-made') || {}).desired, cursorGone: !fs.existsSync(SF) };
       } finally { STAND.unhold(CUR); try { W.stop(); } catch { } }
     };
     const dc = await sixDisconnect(MOm, 'six-disconnect');
-    ok(dc.edit === 'answered' && dc.connects === 0 && dc.desired === 'unmounted' && dc.cursorGone,
-      'r13011 (2): a Disconnect pressed during the edit\'s wait stands — the edit answers saved and reconnects nothing', dc);
+    judged(dc, (x) => x.edit === 'answered' && x.connects === 0 && x.desired === 'unmounted' && x.cursorGone,
+      'r13011 (2): a Disconnect pressed during the edit\'s wait stands — the edit answers saved and reconnects nothing');
     let dcx = null, zdc = null;
     try { dcx = await sixDisconnect(copyOf(MO, [['    if (wasMounted && (this._word?.get(id) || 0) === word0) {', '    if (wasMounted) {']], 'six-stale-word'), 'six-stale-word'); } catch (e) { zdc = e.message; }   // stale-pins: kept — 2c3910dd6's reconnect on the word read before the waits, compiled back in as the red
-    ok(!!dcx && dcx.connects === 1,
+    judged(dcx, (x) => x.connects === 1,
       'r13011 (2) RED CONTROL (the reconnect on the word read before the waits): the edit connects the storage against the person\'s Disconnect', dcx || zdc);
     // (3) NO WAIT WHERE NOTHING RECONNECTS: a storage NOT connected (not mounted, not wanted mounted) — the edit answers saved while its
     // removal is still held; the owed mark stays for the connect's own gate. RED: the edit waits as before (past the bound, the sentence)
@@ -1460,20 +1494,21 @@ try {
       try {
         const { m, SF, connects } = await sixWorld(M, W, tag, ev);
         m._bound = () => 5000; m._cursorBound = () => 300;   // the edit's own record: a bound far from any hold; the removal's wait: the scene's 300 ms
+        const wt = watchOf(W);   // the record's landing alone (r14749): the removal's 300 ms wait is its red's CLAIM, watched by nothing
         m._state.mounts.find((x) => x.id === 'gm-made').desired = 'unmounted';
         STAND.clearApplied(CUR); STAND.holdUntil(CUR);
         const edit = await m.update('gm-made', { query: 'in:anywhere' }).then(() => 'answered', (e) => e.code || e.message);
-        const atAnswer = { owed: !!(m._cursorOwed && m._cursorOwed.has('gm-made')), cursorStands: fs.existsSync(SF) };
+        const atAnswer = { owed: !!(m._cursorOwed && m._cursorOwed.has('gm-made')), cursorStands: fs.existsSync(SF) }, formed = formedOf(wt);
         STAND.unhold(CUR); await until(() => !(m._cursorOwed && m._cursorOwed.has('gm-made')), 'the removal landing by itself');
-        return { edit, atAnswer, connects: connects.length, cursorGone: !fs.existsSync(SF) };
+        return { formed, edit, atAnswer, connects: connects.length, cursorGone: !fs.existsSync(SF) };
       } finally { STAND.unhold(CUR); try { W.stop(); } catch { } }
     };
     const id6 = await sixIdle(MOm, 'six-idle');
-    ok(id6.edit === 'answered' && id6.atAnswer.owed && id6.atAnswer.cursorStands && id6.connects === 0 && id6.cursorGone,
-      'r13011 (3): a reseeding edit of a storage that is not connected answers saved at once — its removal goes on by itself, the owed mark kept for a connect', id6);
+    judged(id6, (x) => x.edit === 'answered' && x.atAnswer.owed && x.atAnswer.cursorStands && x.connects === 0 && x.cursorGone,
+      'r13011 (3): a reseeding edit of a storage that is not connected answers saved at once — its removal goes on by itself, the owed mark kept for a connect');
     let idx = null, zid = null;
     try { idx = await sixIdle(copyOf(MO, [['    const cursor = reseeded && wasMounted ? await this._cursorWait(id) : { gone: true };', '    const cursor = reseeded ? await this._cursorWait(id) : { gone: true };']], 'six-idle-waits'), 'six-idle-waits'); } catch (e) { zid = e.message; }   // stale-pins: kept — 2c3910dd6's wait where nothing reconnects, compiled back in as the red
-    ok(!!idx && idx.edit === 'sync_point_not_removed',
+    judged(idx, (x) => x.edit === 'sync_point_not_removed',
       'r13011 (3) RED CONTROL (the edit waits though nothing reconnects): a storage never connected is told it «stays disconnected» past the bound', idx || zid);
     // (5) M6: a removal REFUSED (the storage failing the unlink) — the edit is told the sentence, the storage stays owed; the next Connect
     // hands it AGAIN, the file goes and it connects (once, never from the old cursor). RED: a refused removal kept as the folder's answer
@@ -1481,21 +1516,21 @@ try {
       const W = heldW(), ev = [];
       try {
         const { m, SF, connects } = await sixWorld(M, W, tag, ev);
-        m._bound = () => 5000;
+        m._bound = () => 5000; const wt = watchOf(W, m);   // the record's landing AND the cursor's waits: the edit's refused removal is ANSWERED (refused), never a bound
         STAND.failOn(CUR, true);
         const edit = await m.update('gm-made', { query: 'in:anywhere' }).then(() => 'answered', (e) => e.code || e.message);
         const owed = !!(m._cursorOwed && m._cursorOwed.has('gm-made')), stood = fs.existsSync(SF);
         STAND.failOn(CUR, false);
         const conn = await m.mount('gm-made').then(() => 'connected', (e) => e.code || e.message); await tick(20);
-        return { edit, owed, stood, conn, starts: connects.map((x) => x.cursorStood), owedAfter: !!(m._cursorOwed && m._cursorOwed.has('gm-made')), cursorGone: !fs.existsSync(SF) };
+        return { formed: formedOf(wt), edit, owed, stood, conn, starts: connects.map((x) => x.cursorStood), owedAfter: !!(m._cursorOwed && m._cursorOwed.has('gm-made')), cursorGone: !fs.existsSync(SF) };
       } finally { STAND.failOn(CUR, false); try { W.stop(); } catch { } }
     };
     const rf = await sixRefused(MOm, 'six-refused');
-    ok(rf.edit === 'sync_point_not_removed' && rf.owed && rf.stood && rf.conn === 'connected' && rf.starts.length === 1 && rf.starts[0] === false && !rf.owedAfter && rf.cursorGone,
-      'r13011 (5) M6: a refused removal leaves the storage owed; the next Connect hands it again, the file goes, and it connects once — never from the old cursor', rf);
+    judged(rf, (x) => x.edit === 'sync_point_not_removed' && x.owed && x.stood && x.conn === 'connected' && x.starts.length === 1 && x.starts[0] === false && !x.owedAfter && x.cursorGone,
+      'r13011 (5) M6: a refused removal leaves the storage owed; the next Connect hands it again, the file goes, and it connects once — never from the old cursor');
     let rfx = null, zrf = null;
     try { rfx = await sixRefused(copyOf(MO, [['if (goneOf(r)) this._cursorOwed.delete(id); else e.run = null; });', 'if (goneOf(r)) this._cursorOwed.delete(id); });']], 'six-refusal-kept'), 'six-refusal-kept'); } catch (e) { zrf = e.message; }
-    ok(!!rfx && rfx.conn === 'sync_point_not_removed' && rfx.starts.length === 0,
+    judged(rfx, (x) => x.conn === 'sync_point_not_removed' && x.starts.length === 0,
       'r13011 (5) RED CONTROL (a refused removal kept as the answer): every later Connect is refused though the storage could remove the file now', rfx || zrf);
     // (5) remove() DROPS THE OWED ENTRY, the removal's late answer IGNORED: the record removed while its removal is held — the entry goes
     // with it; an entry planted under that id meanwhile is untouched by the first removal's late answer. RED: the identity check cut
@@ -1503,7 +1538,7 @@ try {
       const W = heldW(), ev = [];
       try {
         const { m } = await sixWorld(M, W, tag, ev);
-        m._bound = () => 5000;
+        m._bound = () => 5000; const wt = watchOf(W, m);   // the record's landing AND the cursor's wait (r14749)
         STAND.clearApplied(CUR); STAND.holdUntil(CUR);
         const p = m.update('gm-made', { query: 'in:anywhere' }).then(() => 'answered', (e) => e.code || e.message);
         await until(() => STAND.applied(CUR).includes('hold'), 'the cursor\'s unlink held');
@@ -1513,22 +1548,22 @@ try {
         STAND.unhold(CUR);
         const edit = await p; await tick(20);
         const kept = m._cursorOwed.get('gm-made') === planted; m._cursorOwed.delete('gm-made');
-        return { edit, dropped, kept };
+        return { formed: formedOf(wt), edit, dropped, kept };
       } finally { STAND.unhold(CUR); try { W.stop(); } catch { } }
     };
     const rm6 = await sixRemoved(MOm, 'six-removed');
-    ok(rm6.edit === 'storage_removed_meanwhile' && rm6.dropped && rm6.kept,
-      'r13011 (5): remove() drops the owed entry with its record, and the removal\'s late answer touches nothing it does not own (the edit is told storage_removed_meanwhile)', rm6);
+    judged(rm6, (x) => x.edit === 'storage_removed_meanwhile' && x.dropped && x.kept,
+      'r13011 (5): remove() drops the owed entry with its record, and the removal\'s late answer touches nothing it does not own (the edit is told storage_removed_meanwhile)');
     let rm6x = null, zrm6 = null;
     try { rm6x = await sixRemoved(copyOf(MO, [['run.then((r) => { if (this._cursorOwed?.get(id) !== e) return; if (goneOf(r))', 'run.then((r) => { if (goneOf(r))']], 'six-no-identity'), 'six-no-identity'); } catch (e) { zrm6 = e.message; }
-    ok(!!rm6x && rm6x.kept === false,
+    judged(rm6x, (x) => x.kept === false,
       'r13011 (5) RED CONTROL (the identity check cut): a removal\'s late answer deletes an entry that is not its own', rm6x || zrm6);
     // (5) A SECOND RESEED DURING THE WAIT: the first removal held, a second scope edit replaces the owed entry — both edits answer saved,
     // the cursor goes, nothing owed stays, and no worker starts from the old cursor (the first answer ignored by identity, held by the red above)
     { const W = heldW(), ev = [];
       try {
         const { m, SF, connects } = await sixWorld(MOm, W, 'six-twice', ev);
-        m._bound = () => 5000;
+        m._bound = () => 5000; const wt = watchOf(W, m);   // the records' landings AND the cursor's waits (r14749)
         STAND.clearApplied(CUR); STAND.holdUntil(CUR);
         const p1 = m.update('gm-made', { query: 'in:anywhere' }).then(() => 'answered', (e) => e.code || e.message);
         await until(() => STAND.applied(CUR).includes('hold'), 'the cursor\'s unlink held');
@@ -1536,9 +1571,9 @@ try {
         await tick(20); const heldConnects = connects.length;
         STAND.unhold(CUR);
         const [a1, a2] = await Promise.all([p1, p2]); await tick(20);
-        const tw = { a1, a2, heldConnects, starts: connects.map((x) => x.cursorStood), owed: !!(m._cursorOwed && m._cursorOwed.has('gm-made')), cursorGone: !fs.existsSync(SF) };
-        ok(tw.a1 === 'answered' && tw.a2 === 'answered' && tw.heldConnects === 0 && tw.starts.length >= 1 && tw.starts.every((x) => x === false) && !tw.owed && tw.cursorGone,
-          'r13011 (5): a second reseed during the wait — both edits answer saved, the cursor goes, nothing stays owed, and no worker starts from the old cursor', tw);
+        const tw = { formed: formedOf(wt), a1, a2, heldConnects, starts: connects.map((x) => x.cursorStood), owed: !!(m._cursorOwed && m._cursorOwed.has('gm-made')), cursorGone: !fs.existsSync(SF) };
+        judged(tw, (x) => x.a1 === 'answered' && x.a2 === 'answered' && x.heldConnects === 0 && x.starts.length >= 1 && x.starts.every((s) => s === false) && !x.owed && x.cursorGone,
+          'r13011 (5): a second reseed during the wait — both edits answer saved, the cursor goes, nothing stays owed, and no worker starts from the old cursor');
       } finally { STAND.unhold(CUR); try { W.stop(); } catch { } } }
     // (4) THE DIALOG ON THAT CODE (pinned in the page's text; a page drives it in no fast suite): both Edit-dialog saves read
     // sync_point_not_removed as SAVED — the dialog closes, the list is drawn again, its sentence in the page's error toast
