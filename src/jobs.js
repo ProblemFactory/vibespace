@@ -436,6 +436,10 @@ class JobManager {
   readCopies() { return this._copies().warm(); }   // (round wxzvih2as: read once if never read; round wjgchwl6a (4): a promise again, settled once the read in flight ends)
   _copies() { return this.__copies || (this.__copies = HOLD.copiesOf({ file: this.file, prefix: path.basename(asideOf(this.file)).replace(/\d+$/, ''), log: (m) => { try { this.d.log(m); } catch { } } })); }
   init({ lockRead = null } = {}) {   // lockRead: the lock hold's lift (B-f276 s1126) — its answer, never a second read on the loop
+    // row B-1ec1 slice C (主开发 r14702): THE BOOT's FIRST TURN — before it the boot's own reads stay synchronous (r14412 (c)); after it
+    // nothing of the data folder is read on the loop: the archive's first read is asked OFF the loop at that turn (_archiveAsk), and the
+    // boot's door, reached late (a set-aside record's lift, a held stamp's lift), reads only what its lift awaited (_lateDoor)
+    { const t = setImmediate(() => { this._turned = true; if (this.ready && !this.archive && !this._unreadStopped) this._archiveAsk(); }); t.unref?.(); }
     try {
       this._identityAnswer();   // B-8e39 (r11752 M1): the probe starts with the boot (on a procfs: answered at once, no exec)
       // B-574d's jobs slice, its last debt site (主开发 r10912): the job-logs folder is made OFF THE LOOP — nothing waits on it (a start
@@ -783,7 +787,8 @@ class JobManager {
     const u = this._unread[which], base = path.basename(which === 'store' ? this.file : this.archiveFile);
     if (u && u.early && this.initError) return `Background Work: ${what} — jobs engine down: ${this.initError}. VibeSpace reads ${base} at its next start. No record is lost: nothing is written over it.`;   // its start failed before that read: nothing to wait for, as the doors that ask `ready` say it
     if (u && u.early) return `Background Work: ${what} — VibeSpace has just started and has not read ${base} yet; ask again in a moment. No record is lost: nothing is written over it.`;   // B-574d
-    return `Background Work: ${what} — ${base} in VibeSpace's data folder could not be read (${u ? u.code : 'unknown'}); VibeSpace reads it again every few minutes, and For you says what to check. No record is lost: nothing is written over it.`;
+    const code = which === 'archive' && (u || this.archiveUnknown()) ? this._archiveCode() : u ? u.code : 'unknown';   // row B-1ec1 slice C (r14702): the archive's own hold, «not read yet» as its words say it
+    return `Background Work: ${what} — ${base} in VibeSpace's data folder could not be read (${code}); VibeSpace reads it again every few minutes, and For you says what to check. No record is lost: nothing is written over it.`;
   }
   /** one read again of an unreadable store, off this thread (fs.promises) — an answer is loaded as the boot loads it. Cure r1: the
    *  read is BOUNDED (READ_AGAIN_MS) and the NEXT try is armed BEFORE it is awaited — a mount that hangs rather than fails never
@@ -1114,7 +1119,7 @@ class JobManager {
   }
   _judgeNotifs() { for (const list of this.pendingNotifs.values()) this._judgeNotifsIn(list || []); }
   /** store (5) cure: the job records (jobs.json) or the archive are held — a missing record is UNKNOWN, a clear unjudgeable */
-  _recordsHeld() { return !!(this._unread && (this._unread.store || this._unread.archive)); }
+  _recordsHeld() { return !!(this._unread && (this._unread.store || this._unread.archive)) || this.archiveUnknown(); }   // row B-1ec1 slice C: an archive not read yet is held too (r14702 (3): unknown keeps)
   /** a notice that waits for the records' first whole read (cure (2)) */
   _waitsForRecords(n) { return !!n && this._recordsHeld() && this._unjudged.has(n); }
   /** the boot's archive for the notices' judge (its read r3, N1): a throw is said, never the boot's end */
@@ -1211,10 +1216,77 @@ class JobManager {
     try { const W = this._writer(); if (typeof W.pending === 'function' && W.pending(this.archiveFile)) owedStill = 'its write has not landed yet'; } catch { /* no writer: nothing owed */ }
     if (owedStill) return this._archiveOwedHold(owedStill);
     if (this._unread.archive && this._unread.archive.owed) return [];   // held until ITS read again lifts it (never a read on the loop past the hold)
+    // row B-1ec1 slice C (主开发 r14702): AFTER THE BOOT's FIRST TURN THE ARCHIVE IS NEVER READ ON THE LOOP — its first read is asked off
+    // it (one ask in flight for the engine: a held one is asked again here); until it answers a caller that cannot wait gets nothing of
+    // it (`this.archive` stays null: NOT READ, never «an empty archive») and judges on «unknown» (_archiveUnknown) — never «no such job»
+    if (this._turned) { this._archiveAsk(); return []; }
     let read;
     try { read = { text: fs.readFileSync(this.archiveFile, 'utf-8') }; } catch (error) { read = { error }; }
     this._archiveAnswer(SR.storeAnswer(read, { valid: Array.isArray }));
     return this.archive;
+  }
+  /** row B-1ec1 slice C (主开发 r14702): THE ARCHIVE NOT READ YET — after the boot's first turn and before its first read answered (out,
+   *  or held: a read that did not answer inside the line's bound). Every road that would judge «not in the archive» asks this first:
+   *  unknown keeps (a view, the owner lookup, the Ports' «is its job gone»), a writer refuses by name, the job-logs clean removes nothing */
+  archiveUnknown() { return !this.archive && !!this._turned; }
+  /** the hold's code as its words say it: «not read yet» (and the line's own codes) worded by recWaitWords, any other code as it is */
+  _archiveCode() { const u = this._unread.archive, code = u ? u.code : 'not read yet'; return REC_UNANSWERED.has(code) ? recWaitWords(code) : String(code || 'unknown'); }
+  /** row B-1ec1 slice C (主开发 r14702 (1), (2)): THE ARCHIVE's FIRST READ, OFF THE LOOP — ONE ask in flight for the whole engine (a second
+   *  asker joins it). Its answer takes TODAY's roads (_archiveAnswer): whole data is the archive; NO FILE is an empty archive at once,
+   *  never held; torn bytes or a read that FAILED take their own road (their notes and items as today). Only a read that did not ANSWER
+   *  inside the line's bound HOLDS (_archiveFirstHold: none of a failed read's notes or items); a held archive is asked again by its next
+   *  asker (a road that can wait, the sweep's archive turn, a read-through) — never a timer of its own — and the answer, when it comes,
+   *  lifts the hold. An archive write this process still owes is never read past (the owed hold). → Promise of the archive, or null (the
+   *  engine stopped, an owed write holds it) */
+  _archiveAsk() {
+    if (this.archive) return Promise.resolve(this.archive);
+    if (this._archiveAskP) return this._archiveAskP;
+    if (this._unreadStopped || this._archiveDisarmed || (this._unread.archive && this._unread.archive.owed)) return Promise.resolve(null);
+    { let owed = false; try { const W = this._writer(); owed = typeof W.pending === 'function' && W.pending(this.archiveFile); } catch { /* no writer: nothing owed */ } if (owed) { this._archiveOwedHold('its write has not landed yet'); return Promise.resolve(null); } }
+    const bound = this.d.recReadBoundMs || REC_READ_BOUND_MS;
+    let inBound = null; const bounded = new Promise((r) => { inBound = r; });
+    const t = setTimeout(() => { if (this._archiveAskP === p && !this.archive && !this._unread.archive && !this._unreadStopped) this._archiveFirstHold(bound); inBound(); }, bound); t.unref?.();
+    const p = this._archiveAskP = (this.d.recFs || fs.promises).readFile(this.archiveFile, 'utf-8').then((text) => ({ text }), (error) => ({ error })).then((read) => {   // d.recFs: a suite's stand-in file layer (the records' own seam)
+      clearTimeout(t); if (this._archiveAskP === p) { this._archiveAskP = null; this._archiveInBound = null; }
+      inBound();
+      if (this._unreadStopped || this._archiveDisarmed) return null;
+      const held = this._unread.archive && this._unread.archive.first ? this._unread.archive : null;
+      if (this.archive || (this._unread.archive && !held)) return this.archive;   // read by another road meanwhile, or another hold owns it (an owed write's)
+      if (held) { this._unread.archive = null; this._unreadSweepSaid = false; }
+      this._archiveAnswer(SR.storeAnswer(read, { valid: Array.isArray }));   // r14702 (1): today's roads — data, no file (empty, never held), torn, failed
+      this._archiveFirstLanded(held);
+      return this.archive;
+    });
+    this._archiveInBound = bounded;
+    return p;
+  }
+  /** r14702 (1): the first read did not ANSWER inside the line's bound — the archive is HELD, its own words (unreadWords), none of a failed
+   *  read's notes or items (nothing failed), said once in the journal in the hold's own form; asked again by its next asker */
+  _archiveFirstHold(bound) {
+    const base = path.basename(this.archiveFile), code = 'not read yet', why = `its first read did not answer within ${Math.round(bound / 1000)} s`;
+    this._unread.archive = { code, why, at: now(), first: true };
+    this.d.log(`[jobs] ${base} could not be read (${recWaitWords(code)}: ${why}) — kept as it is, never set aside: nothing writes ${base} until a read answers`);
+  }
+  /** the first read ANSWERED (inside the bound, or at last after its hold): what waited for the records is judged now, as a lifted hold's
+   *  read judges it — the waiting notices, each conversation holding one told, the forwards' pass a held archive refused, the panel */
+  _archiveFirstLanded(held) {
+    if (held) this.d.log(`[jobs] ${path.basename(this.archiveFile)} read again after 1 try: ${this._unread.archive ? `it could not be read (${this._unread.archive.code}) — held by its own road` : `${this.archive.length} record(s)`}`);
+    if (this._recordsHeld()) return;
+    if (this._unjudged && this._unjudged.size) {
+      try { this._judgeNotifs(); } catch (e) { this.d.log('[jobs] the waiting notices could not be judged again:', e && e.message); }
+      for (const [cid, l] of this.pendingNotifs) if ((l || []).some((n) => n && n.jobId)) { try { this.d.onStash?.(cid); } catch { } }
+    }
+    if (this._fwdWaitsArchive) { this._fwdWaitsArchive = false; this.forwardsReconcile('the archive read'); }
+    if (held) { try { this.d.broadcast('jobs-updated', { archived: [] }); } catch { } }
+  }
+  /** row B-1ec1 slice C (主开发 r14702): what a road that CAN WAIT awaits before it reads the archive — the first read's answer inside the
+   *  line's bound; null when there is nothing to wait for (read, or before the boot's first turn). A HELD archive is asked again here and
+   *  answered at once, held: one stall is waited for once, never at every asker */
+  archiveRead() {
+    if (this.archive || !this._turned) return null;
+    this._archiveAsk();
+    if (this._unread.archive) return null;
+    return this._archiveInBound || null;
   }
   /** B-0248 step 3 (r1908 (5), its fresh read's should): an archive write this PROCESS still owes (a second engine in one process) holds
    *  the archive UNREAD — refused to every writer, «not reached» to a clear, none of its records in memory (the clean-up reads the file
@@ -1280,7 +1352,7 @@ class JobManager {
   _writeArchive(next, { onLanded = null, answer = null, replyMs = null, ended = null } = {}) {
     if (this.readOnly) return { ok: false, error: 'read-only' };
     // B-f276: an UNREAD archive is never written over — its records are on disk, not in memory (every caller keeps its records)
-    if (this._unread.archive) return { ok: false, error: `${path.basename(this.archiveFile)} could not be read (${this._unread.archive.code}) — it is not written over until a read answers` };
+    if (this._unread.archive || this.archiveUnknown()) return { ok: false, error: `${path.basename(this.archiveFile)} could not be read (${this._archiveCode()}) — it is not written over until a read answers` };   // row B-1ec1 slice C: an archive not read yet too — its builders started from nothing of it
     const arr = next || this._archiveNext();
     let bytes, W;
     try { bytes = storeBytes(arr); W = this._writer(); } catch (e) { return { ok: false, error: e.message }; }
@@ -1422,7 +1494,7 @@ class JobManager {
     // LANDED and the store as it was — a record moving out is listed ONCE, as a live job; never twice, never in neither
     const handedSigs = new Map(moved.map((m) => [m.id, storeBytes(this.jobs.get(m.id))]));   // what each live record WAS at the hand-off (the store's own serializer)
     const w = this._writeArchive(next, { onLanded: () => this._sweepLanded({ moved, dropped, why, answer, handedSigs }), ended: () => early({ archived: [], ended: true }), answer: (r) => { if (!r.ok) early({ archived: [], notLanded: true, error: r.error }); } });   // its fresh read's should: the stop answers too
-    if (!w.ok && this._unread.archive) {   // cure r2: an UNREAD archive refuses every sweep — said once a hold, never every tick
+    if (!w.ok && (this._unread.archive || this.archiveUnknown())) {   // cure r2: an UNREAD archive refuses every sweep — said once a hold, never every tick (row B-1ec1 slice C: one not read yet too)
       if (!this._unreadSweepSaid) { this._unreadSweepSaid = true; this.d.log(`[jobs] archive sweep (${why}): ${moved.length} record(s) released but NOT archived — the store keeps them while ${path.basename(this.archiveFile)} cannot be read (said once until it reads)`); }
       return early({ archived: [], failed: 'archive-unread', kept: moved.length, error: w.error });
     }
@@ -1533,7 +1605,7 @@ class JobManager {
   clearJobs(ids, { by = 'owner', at = now(), allow = null } = {}) {
     if (this.readOnly) return { error: this._roWords() };
     const out = { cleared: [], already: [], unknown: [], refused: [] };
-    if (this._unread.archive) out.archiveUnread = this._unread.archive.owed ? `Background Work: archived records could not be reached, so their words were not cleared — a write of ${path.basename(this.archiveFile)} this process made has not landed yet; it is read again by itself the moment it lands, then clear them again` : this.unreadWords('archived records could not be reached, so their words were not cleared — clear them again once it reads', 'archive');   // cure r2; r2255 (2): an OWED write's hold says its own words (no For-you item, no read every few minutes)
+    if (this._unread.archive || this.archiveUnknown()) out.archiveUnread = this._unread.archive && this._unread.archive.owed ?`Background Work: archived records could not be reached, so their words were not cleared — a write of ${path.basename(this.archiveFile)} this process made has not landed yet; it is read again by itself the moment it lands, then clear them again` : this.unreadWords('archived records could not be reached, so their words were not cleared — clear them again once it reads', 'archive');   // cure r2; r2255 (2): an OWED write's hold says its own words (no For-you item, no read every few minutes)
     const want = new Set((Array.isArray(ids) ? ids : [ids]).map(String));
     const arch = this._archiveNext();   // B-0248 step 3: the builders' base (an archive handed, not landed yet, else what landed); its door answers through persisted()
     const family = (j) => want.has(j.id) || (j.cronParent && want.has(j.cronParent));
@@ -2992,7 +3064,7 @@ class JobManager {
     const f = path.join(this._ctlDir(job, run.startedAt), 'pid.json'), holds = this._stampHolds || (this._stampHolds = new Map());
     const h = holds.get(f);
     if (h) return { state: 'unknown', code: h.code, held: true };   // no read while held: the hold reads, off the loop
-    const a = this._ctlAnswer(job, run, 'pid.json', { sync: road === 'boot', ask: road !== 'awaited' });   // row B-1ec1 slice A: the boot's door's read (the adoption's alone: at the boot before its first turn, and at its late lifts — OWED, slice C: 主开发 r14450 M1); every other road the kept record ('awaited': a road that awaited its records — the archive's, the collapse's — reads those answers and asks nothing again)
+    const a = this._ctlAnswer(job, run, 'pid.json', { sync: road === 'boot', ask: road !== 'awaited' });   // row B-1ec1 slice A: the boot's door's read (the adoption's alone, at the boot before its first turn; slice C: its late lifts read the kept record, road 'late', and await the rest — _lateDoor); every other road the kept record ('awaited': a road that awaited its records — the archive's, the collapse's — reads those answers and asks nothing again)
     if (a.state === 'data') return { state: 'data', stamp: a.value };
     if (a.state === 'missing') return { state: 'missing', stamp: null };
     const code = a.state === 'corrupt' ? 'torn bytes' : String(a.code || 'unreadable');
@@ -3184,14 +3256,59 @@ class JobManager {
    *  next sweep's listing lifts them. A person's act on one takes the act road (one bounded read, then its signal) */
   _liftSetAside(L) {
     if (!L || !L.rows || !this._setAside || !this._setAside.size || this._unreadStopped || this.readOnly) return;
-    const jobs = [...this._setAside]; this._setAside.clear();
-    for (const job of jobs) {
+    for (const job of [...this._setAside]) {
       const run = job.runs && job.runs[job.runs.length - 1];
+      if (run && run._lateLift) continue;   // row B-1ec1 slice C (主开发 r14702 (5)): its lift awaits its records — that lift judges it
+      this._setAside.delete(job);
       if (this.jobs.get(job.id) !== job || !run || run.endedAt) continue;
-      try { this._bootAdoptOne(job, { listing: L }); } catch (e) { this.d.log(`[jobs] the adoption of ${job.id} at its listing failed:`, e.message); continue; }
-      if (this._setAside.has(job)) continue;   // still not judged (C2): the next listing
-      try { this._bootReplayOne(job); }
-      catch (e) { if (e && e.code === 'memory-budget' && job.kind === 'service' && job.state === 'down' && job.desiredUp) this._budgetLadder(job, e); else this.d.log(`[jobs] the replay of ${job.id} at its listing failed:`, e.message); }
+      this._lateDoor(job, run, { listing: L, aside: true });   // the boot's door after the first turn: still not judged (C2) — set aside again, the next listing
+    }
+  }
+  /** row B-1ec1 slice C (主开发 r14702): THE BOOT's DOOR AFTER THE FIRST TURN — a set-aside record at a listing's answer (`aside`), a held
+   *  process record at its lift (`stampA`). The door first says what it owes, changing nothing; its run's exit record and memory sample
+   *  are then AWAITED on the records' own line (the promise form, the line's 5 s bound; a lift's asks behind every other ask, at most half
+   *  the line), and the door judges on those answers — never a read on the loop. (4) A FACT READ BEFORE THE AWAIT IS READ AGAIN AFTER
+   *  IT: the record still this lift's (still set aside, or still owed), its run still the job's live last run, the engine not stopping —
+   *  else nothing is judged, finalized or saved. (5) ONE LIFT IN FLIGHT A RECORD (run._lateLift): a second lift returns, and the pass
+   *  skips the run meanwhile (it is set aside, or owed). An exit record not answered within the bound: the record stays this lift's, said
+   *  ONCE a run (slice B's sentence), asked again at a later pass. → 'awaits' | 'kept' | 'aside' | 'done' | 'gone' */
+  _lateDoor(job, run, { listing, stampA = null, aside = false, late = null } = {}) {
+    if (this._unreadStopped || this.readOnly || this.jobs.get(job.id) !== job || !run || run.endedAt || job.runs[job.runs.length - 1] !== run) return 'gone';
+    if (run._lateLift) return 'awaits';
+    const keep = () => { if (aside) (this._setAside || (this._setAside = new Set())).add(job); else (this._lateDoors || (this._lateDoors = new Map())).set(run, { job, stampA }); return 'kept'; };
+    let r;
+    try { r = this._bootAdoptOne(job, { listing, stampA, late: late || {} }); }
+    catch (e) { this.d.log(aside ? `[jobs] the adoption of ${job.id} at its listing failed:` : `[jobs] the late adoption of ${job.id} (its process record read at last) failed:`, e.message); return 'done'; }
+    if (r && r.owed === 'stamp') return keep();   // its process record not answered: asked off the loop already (the kept road); a later pass
+    if (r && r.owed === 'exit') { this._exitUnreadOnce(job, run, r.k); return keep(); }   // NOT READ IS NEVER «NO EXIT RECORD»: kept, said once a run
+    if (r && r.owed === 'records') {
+      const half = Math.max(1, Math.floor((this.d.recLineMax || REC_LINE_MAX) / 2));
+      if (((this._recQ && this._recQ.length) || 0) + 2 > half) return keep();   // (6) a lift never takes the line past half: a later pass
+      keep();   // the pass skips it while its lift waits
+      const ask = (name) => this._recRead(job, run, name, { lift: true });
+      const p = run._lateLift = Promise.all([ask('exit.json'), ask('pressure.json')]).then(([exit, pressure]) => {
+        if (run._lateLift === p) delete run._lateLift;
+        const mine = aside ? !!(this._setAside && this._setAside.has(job)) : !!(this._lateDoors && this._lateDoors.has(run));
+        if (this._unreadStopped || this.readOnly || this.jobs.get(job.id) !== job || run.endedAt || job.runs[job.runs.length - 1] !== run || !mine) return;   // (4): read again after the await
+        if (aside) this._setAside.delete(job); else this._lateDoors.delete(run);
+        this._lateDoor(job, run, { listing, stampA, aside, late: { asked: true, exit, pressure } });
+      }, (e) => { if (run._lateLift === p) delete run._lateLift; this.d.log(`[jobs] ${job.id}: the late door's record reads failed:`, (e && e.message) || e); });
+      return 'awaits';
+    }
+    if (this._setAside && this._setAside.has(job)) return 'aside';   // still not judged (C2): the next listing
+    try { this._bootReplayOne(job); }
+    catch (e) { if (e && e.code === 'memory-budget' && job.kind === 'service' && job.state === 'down' && job.desiredUp) this._budgetLadder(job, e); else this.d.log(aside ? `[jobs] the replay of ${job.id} at its listing failed:` : `[jobs] the late replay of ${job.id} (its process record read at last) refused:`, e.message); }
+    return 'done';
+  }
+  /** row B-1ec1 slice C: each pass lifts again what a late door still owes (a held stamp's lift whose records did not answer, or found the
+   *  line past half) — one lift in flight a record; a set-aside record's lift is the listing's (_liftSetAside) */
+  _lateDoorsAgain() {
+    if (!this._lateDoors || !this._lateDoors.size || this._unreadStopped || this.readOnly) return;
+    for (const [run, { job, stampA, judge }] of [...this._lateDoors]) {
+      if (run._lateLift) continue;
+      this._lateDoors.delete(run);
+      if (judge) { if (!(this._unreadStopped || this.readOnly || this.jobs.get(job.id) !== job || run.endedAt || job.runs[job.runs.length - 1] !== run)) this._bootJudgeLate(job, run, judge.stamp, null); continue; }   // the late judge's own owed sample
+      this._lateDoor(job, run, { stampA });
     }
   }
   _killGroup(job, sig, word = null, { onDone = null } = {}) { // handle-kill with act-time re-verification (B-16d9 law); word: the stop's at its bound (r12417)
@@ -5330,7 +5447,7 @@ class JobManager {
     const pf = this.d.getPorts && this.d.getPorts();
     if (!pf || (typeof pf.heldWords === 'function' && pf.heldWords())) return null;   // held: nothing is known — the lift runs it
     for (const job of this.jobs.values()) { if (job.kind !== 'service') continue; delete job.publishHeld; if (job._publish && job._publish.state === 'held') job._publish = null; }   // r3327: the Ports list reads now: its held words go, whatever else waits
-    if (this._recordsHeld()) return null;   // r3287 (a): its records held — their lift asks
+    if (this._recordsHeld()) { if (this.archiveUnknown()) this._fwdWaitsArchive = true; return null; }   // r3287 (a): its records held — their lift asks (row B-1ec1 slice C: the archive's first read, at its answer)
     if (typeof pf.replayedOnce !== 'function' || !pf.replayedOnce()) return null;     // r3287: the Ports list has not replayed yet — its replay's end asks; r3428 law 2: a store that cannot SAY it has replayed (a suite's stand-in) never gets a pass
     const boundMs = Number(pf.relayBoundMs) > 0 ? Number(pf.relayBoundMs) : 20000;
     const out = { why, claimed: [], kept: [], down: [], published: [], unknown: [], unanswered: [], inFlight: [] }, served = new Set();
@@ -5783,10 +5900,10 @@ class JobManager {
   }
   /** THE BOOT'S ADOPTION of ONE job — the boot's loop, and (B-f276, the stamp unit) a run whose process record was held at the boot, at
    *  its lift (_stampLift): the same door, once. `stampA` = the lift's answer (no second read) */
-  _bootAdoptOne(job, { stampA = null, listing } = {}) {   // listing: the ONE listing a set-aside record is judged by (r12779 B2)
+  _bootAdoptOne(job, { stampA = null, listing, late = null } = {}) {   // listing: the ONE listing a set-aside record is judged by (r12779 B2); late (row B-1ec1 slice C): the door AFTER the boot's first turn — what its lift awaited ({} before the await: the door says what it owes, changing nothing)
     if (!['up', 'starting', 'awaiting-user'].includes(job.state)) return;
-    const sa = stampA || this._stampAnswer(job, 'boot');   // B-f276, the stamp unit: an UNKNOWN process record is HELD here — the boot judges nothing (its lift runs this again)
-    if (sa.state === 'unknown') return;
+    const sa = stampA || this._stampAnswer(job, late ? 'late' : 'boot');   // B-f276, the stamp unit: an UNKNOWN process record is HELD here — the boot judges nothing (its lift runs this again); late: the kept record, never a read on the loop
+    if (sa.state === 'unknown') return late ? { owed: 'stamp' } : undefined;
     const stamp = sa.stamp;
     // 主开发 r12779 B2: where there is no process file system a stamp with a start text is judged by ONE listing alone — none in hand, or
     // a verdict it cannot give (C2), and the record is SET ASIDE: not adopted, not judged, not replayed (no child a record at the boot)
@@ -5806,9 +5923,14 @@ class JobManager {
       return;
     }
     const run = job.runs && job.runs[job.runs.length - 1];
-    const exA = stamp && run ? this._exitAnswer(job, run, 'boot') : null;   // B-f276 (s1126): a wrapper that stamped and is gone — its record HELD judges nothing
+    // row B-1ec1 slice C (主开发 r14702): AFTER THE BOOT's FIRST TURN the door reads NOTHING on the loop — its lift awaits the run's exit
+    // record and memory sample on the records' own line first (_lateDoor), and the door judges on those answers; one not answered within
+    // the line's bound is OWED (NOT READ IS NEVER «NO EXIT RECORD»: that road would end the run as died with its environment and REPLAY it)
+    if (late && !late.asked && run) return { owed: 'records' };
+    const exA = stamp && run ? this._exitAnswer(job, run, 'boot', late ? late.exit : null) : null;   // B-f276 (s1126): a wrapper that stamped and is gone — its record HELD judges nothing
     if (exA && exA.state === 'held') return;
-    const exit = exA ? exA.value : this._readExit(job, run, { sync: true });   // slice B: the boot's door reads synchronously — before the first turn at the boot, and after it at the lift of a set-aside record and of a held stamp (OWED: row B-1ec1 slice C, 主开发 r14450 M1)
+    if (late && run && (exA ? exA.state === 'waiting' : recWaits(late.exit))) return { owed: 'exit', k: late.exit };
+    const exit = exA ? exA.value : late ? (late.exit && late.exit.state === 'data' ? late.exit.value : null) : this._readExit(job, run, { sync: true });   // slice B: the boot's door reads synchronously — before the first turn, at the boot alone (slice C: after it, what its lift awaited)
     // round 4: its wrapper is gone — what is left in its scope is an ended run's (a service's KEPT processes excepted —
     // round 5, the ruling: its replay stops them first); round 5: a service's replay AWAITS this reap (_startAfter); round
     // 6: a reap past its read's bound is never dropped — it enqueues itself and every tick retries it (_reapScope)
@@ -5830,7 +5952,7 @@ class JobManager {
     // says what happened — the wrapper's last pressure sample and the instance's own OOM count do (src/job-model.js
     // bootEndCause: `oom` only when the SAME cgroup's oom_kill rose and this job held most of its anon memory; page cache
     // is never pressure). Every verdict — `oom` or env-restart — ends the run through the ONE road of the park law
-    this._bootNoExit(job, run, this._bootEndOf(job, run));
+    this._bootNoExit(job, run, this._bootEndOf(job, run, late ? late.pressure : undefined));   // slice C: a late door's memory sample is what its lift awaited
   }
   /** THE BOOT'S REPLAY of ONE job — the boot's loop above, and (B-f276 s1126, 主开发 r4994) a run the boot met with its exit record
    *  HELD, at its lift (_bootJudgeLate): what the start would have done for it, through the SAME door and the SAME conditions, read at
@@ -5867,9 +5989,9 @@ class JobManager {
   /** the boot's verdict on a run that left no exit record: its wrapper's last pressure sample and the instance's OOM count
    *  (src/job-model.js bootEndCause). 主开发 r9287 (B-574d unit 1 (3)): a sample that could not be read (or is torn) is NEVER «no
    *  pressure» — the run ended with the instance (a fact), and whether memory ended it is NOT KNOWN, said, never judged «not memory» */
-  _bootEndOf(job, run) {
-    const pa = run && !run.endedAt ? this._ctlAnswer(job, run, 'pressure.json') : null;
-    if (pa && (pa.state === 'unreadable' || pa.state === 'corrupt')) return { cause: 'env-restart', unknown: true, why: `its memory sample could not be read (${pa.state === 'corrupt' ? 'torn' : pa.code || 'unreadable'}) — whether memory ended it is not known` };   // r9404: `unknown` — the park's count is neither counted nor reset
+  _bootEndOf(job, run, given) {   // given (row B-1ec1 slice C): the memory sample a late lift awaited on the records' line — no read here
+    const pa = run && !run.endedAt ? (given !== undefined ? given : this._ctlAnswer(job, run, 'pressure.json')) : null;
+    if (pa && (pa.state === 'unreadable' || pa.state === 'corrupt')) return { cause: 'env-restart', unknown: true, why: `its memory sample could not be read (${pa.state === 'corrupt' || pa.code === 'torn bytes' ? 'torn' : REC_UNANSWERED.has(pa.code) ? recWaitWords(pa.code) : pa.code || 'unreadable'}) — whether memory ended it is not known` };   // r9404: `unknown` — the park's count is neither counted nor reset
     const sample = pa && pa.state === 'data' ? pa.value : null;
     return M.bootEndCause(sample, sample ? this._cgroupNow() : null);
   }
@@ -5904,7 +6026,7 @@ class JobManager {
   /** B-f276 (lane bl-proposals s1126): THE STORE READ of a run's own record → { state: 'data', value } | { state: 'missing' } |
    *  { state: 'unreadable' | 'corrupt', code } — only ENOENT is «absent» (the release answered null for a read that failed and for torn
    *  bytes alike: «no exit record», saved into the job's record) */
-  _ctlAnswer(job, run, name, { sync = false, ask = true } = {}) {   // sync (row B-1ec1 slice A): the boot's door's own read — before the first turn at the boot, and still after it at its late lifts and the late judge's pressure.json (OWED: slice C, 主开发 r14450 M1); ask false: the last answer only, no read asked
+  _ctlAnswer(job, run, name, { sync = false, ask = true } = {}) {   // sync (row B-1ec1 slice A): the boot's door's own read — before the boot's first turn ALONE (slice C, 主开发 r14702: after it, a late lift awaits its records on the line and hands them in — _lateDoor); ask false: the last answer only, no read asked
     if (!run) return { state: 'missing' };
     const f = path.join(this._ctlDir(job, run.startedAt), name);
     const kept = REC_NAMES.has(name);   // slice A: a run's process record and its bound — read off the loop ONCE, kept with the run
@@ -5955,12 +6077,12 @@ class JobManager {
   /** ONE read in flight a run and a name, on the records' line; its promise resolves with the answer it stores. NOT ANSWERED (its
    *  bound, a wait, a full line) is `waiting`; an ANSWERED failure (torn bytes, an errno that is not absent) is not; a stamp that parses
    *  is answered as data to its reader (r14210 M3: «whole» is a rule of what is KEPT) and kept only whole (the others are asked again) */
-  _recRead(job, run, name) {
+  _recRead(job, run, name, { lift = false } = {}) {   // lift (row B-1ec1 slice C): a late lift's ask — behind every other ask on the line
     const asks = run._recAsk || (run._recAsk = new Map());
     if (asks.has(name)) return asks.get(name);
     const r = run._rec || (run._rec = {});
     const f = path.join(this._ctlDir(job, run.startedAt), name), askedAt = now();
-    const p = this._recAsk(() => (this.d.recFs || fs.promises).readFile(f, 'utf-8').then((text) => ({ text }), (error) => ({ error }))).then((read) => {   // d.recFs: a suite's stand-in file layer (readFile)
+    const p = this._recAsk(() => (this.d.recFs || fs.promises).readFile(f, 'utf-8').then((text) => ({ text }), (error) => ({ error })), { lift }).then((read) => {   // d.recFs: a suite's stand-in file layer (readFile)
       asks.delete(name);
       if (recHeld(r[name])) return r[name];   // kept meanwhile (the boot's read)
       const a = SR.storeAnswer(read, { valid: (v) => !!v && typeof v === 'object' && !Array.isArray(v) });
@@ -5995,11 +6117,11 @@ class JobManager {
    *  once, each asker answered within REC_READ_BOUND_MS ({ error } ETIMEDOUT: «not read within 5 s»; EWAITED: it only waited), at most
    *  REC_LINE_MAX waiting (ELINE at once); a read that returns after its asker was answered is dropped; the verdict waits past this turn's
    *  I/O (the log line's r11226 S1: the bound measures the read, never the hub's own loop) */
-  _recAsk(fn) {
+  _recAsk(fn, { lift = false } = {}) {   // lift (row B-1ec1 slice C, 主开发 r14702 (6)): a person's press — every other ask — keeps its place AHEAD of every lift's
     const q = this._recQ || (this._recQ = []), most = this.d.recLineMax || REC_LINE_MAX, bound = this.d.recReadBoundMs || REC_READ_BOUND_MS;
     if (q.length >= most) return Promise.resolve({ error: Object.assign(new Error(`${q.length} record reads already wait`), { code: 'ELINE' }) });
     return new Promise((resolve) => {
-      const a = { fn, done: false, out: false };
+      const a = { fn, done: false, out: false, lift };
       a.answer = (v) => { if (a.done) return; a.done = true; clearTimeout(a.timer); resolve(v); };
       a.timer = setTimeout(() => { const waited = !a.out; setImmediate(() => {
         if (a.done) return;
@@ -6007,7 +6129,8 @@ class JobManager {
         a.answer({ error: Object.assign(new Error(waited ? 'it waited on a record read that has not returned' : 'the data folder did not answer'), { code: waited ? 'EWAITED' : 'ETIMEDOUT' }) });
       }); }, bound);
       if (typeof a.timer.unref === 'function') a.timer.unref();
-      q.push(a); this._recPump();
+      { const i = lift ? -1 : q.findIndex((x) => x.lift); if (i < 0) q.push(a); else q.splice(i, 0, a); }   // a lift's ask waits behind every other
+      this._recPump();
     });
   }
   _recPump() {
@@ -6025,12 +6148,12 @@ class JobManager {
    *  flight, the family's ceiling; torn bytes kept beside it first, then «no record»). At the lift the sweep's next tick judges the run
    *  ONCE, with what was read, on the road that met the hold (a record held at the boot: the boot's own judge — _bootJudgeLate).
    *  → { state: 'data', value } | { state: 'missing', value: null } | { state: 'held' } (+ `road`, `setAside` once lifted) */
-  _exitAnswer(job, run, road) {
+  _exitAnswer(job, run, road, given = null) {   // given (row B-1ec1 slice C): the answer a late lift awaited on the records' line — no read here
     if (!run) return { state: 'missing', value: null };
     const f = path.join(this._ctlDir(job, run.startedAt), 'exit.json'), holds = this._exitHolds || (this._exitHolds = new Map());
     const h = holds.get(f);
     if (h) { if (!h.lifted) return { state: 'held' }; holds.delete(f); h.hold.stop(); return h.lifted; }   // no read while held: the hold reads, off the loop
-    const a = this._ctlAnswer(job, run, 'exit.json', { sync: road === 'boot' });   // slice B: the boot's door reads synchronously (before the first turn at the boot; after it at the lift of a set-aside record and of a held stamp — OWED: row B-1ec1 slice C, 主开发 r14450 M1); every other road the kept or last answer
+    const a = given || this._ctlAnswer(job, run, 'exit.json', { sync: road === 'boot' });   // slice B: the boot's door reads synchronously before the boot's first turn alone (slice C: after it, what its late lift awaited — `given`); every other road the kept or last answer
     if (recWaits(a)) return { state: 'waiting' };   // row B-1ec1 slice B (主开发 r14412 (b)): NOT READ IS NEVER «NO EXIT RECORD» — not answered: no hold, nothing judged (its road awaits it)
     if (a.state === 'data') return { state: 'data', value: a.value };
     if (a.state === 'missing') return { state: 'missing', value: null };
@@ -6063,18 +6186,29 @@ class JobManager {
   _stampLift(job, run, value) {
     if (this._unreadStopped || this.readOnly || this.jobs.get(job.id) !== job) return;
     if (run.endedAt || job.runs[job.runs.length - 1] !== run) return;
-    try { this._bootAdoptOne(job, { stampA: value ? { state: 'data', stamp: value } : { state: 'missing', stamp: null } }); }
-    catch (e) { this.d.log(`[jobs] the late adoption of ${job.id} (its process record read at last) failed:`, e.message); return; }
-    try { this._bootReplayOne(job); }
-    catch (e) { if (e && e.code === 'memory-budget' && job.kind === 'service' && job.state === 'down' && job.desiredUp) this._budgetLadder(job, e); else this.d.log(`[jobs] the late replay of ${job.id} (its process record read at last) refused:`, e.message); }
+    this._lateDoor(job, run, { stampA: value ? { state: 'data', stamp: value } : { state: 'missing', stamp: null } });   // row B-1ec1 slice C: the boot's door after the first turn — its records awaited, never read on the loop
   }
   /** B-f276 (lane bl-proposals s1126): a run the BOOT met with its exit record held is judged at the lift by the boot's own judge (the
    *  boot's lines in _adoptAndReplay, after the record's read): its record's end, else a stamp of no boot unverified, else a wrapper that
    *  died with its environment (the boot's judge) — never the sweep's «ended, no code» */
-  _bootJudgeLate(job, run, stamp, exit) {
+  _bootJudgeLate(job, run, stamp, exit, pressure) {   // pressure (row B-1ec1 slice C): the memory sample awaited on the records' line
+    // row B-1ec1 slice C (主开发 r14702): the boot's judge of an end with no record reads the run's memory sample — AWAITED on the records'
+    // own line first (a lift's ask, behind every other; at most half the line, else a later pass), never read on the loop; after the await
+    // the facts are read again (4); one lift in flight a record (5); not answered within the bound: «whether memory ended it is not known»
+    if (!exit && !(stamp && !stamp.bootId) && pressure === undefined && run && !run.endedAt) {
+      if (run._lateLift) return;
+      const half = Math.max(1, Math.floor((this.d.recLineMax || REC_LINE_MAX) / 2));
+      if (((this._recQ && this._recQ.length) || 0) + 1 > half) { (this._lateDoors || (this._lateDoors = new Map())).set(run, { job, judge: { stamp } }); return; }
+      const p = run._lateLift = this._recRead(job, run, 'pressure.json', { lift: true }).then((pa) => {
+        if (run._lateLift === p) delete run._lateLift;
+        if (this._unreadStopped || this.readOnly || this.jobs.get(job.id) !== job || run.endedAt || job.runs[job.runs.length - 1] !== run) return;   // (4): read again after the await
+        this._bootJudgeLate(job, run, stamp, exit, pa);
+      }, (e) => { if (run._lateLift === p) delete run._lateLift; this.d.log(`[jobs] ${job.id}: the late judge's memory sample read failed:`, (e && e.message) || e); });
+      return;
+    }
     if (exit) this._finalizeRun(job, run, exit, 'boot');
     else if (stamp && !stamp.bootId) { job.state = 'unverified'; this._touch(job, { what: 'unverified after restart — resolve in the panel' }); }
-    else this._bootNoExit(job, run, this._bootEndOf(job, run));
+    else this._bootNoExit(job, run, this._bootEndOf(job, run, pressure));
     try { this._bootReplayOne(job); }   // r4994: and the boot's REPLAY of it, once (a wanted service up again, an update window's task run) — its words true
     catch (e) { if (e && e.code === 'memory-budget' && job.kind === 'service' && job.state === 'down' && job.desiredUp) this._budgetLadder(job, e); else this.d.log(`[jobs] the late replay of ${job.id} (its exit record read at last) refused:`, e.message); }   // r5017 (lens two): a refused replay said — never out of the sweep's pass
   }
@@ -6529,7 +6663,7 @@ class JobManager {
     // promise form, the line's own bound), then the bound record of each run whose stamp answered; the pass judges on answers, never on
     // «not read yet» (one pass judges an end, as before). Only records not yet kept are awaited: a pass over kept records awaits nothing
     let met = false;   // r14222 (smaller); row B-1ec1 slice B follow (主开发 r14450 R6 b): a folder that met the read's bound is awaited no more this pass — its second phase neither
-    { const live = [...this.jobs.values()].filter((j) => ['up', 'starting', 'awaiting-user'].includes(j.state) && !(this._setAside && this._setAside.has(j))).map((j) => [j, j.runs && j.runs[j.runs.length - 1]]).filter(([j, r]) => r && !r.endedAt && !(this._stampHolds && this._stampHolds.has(path.join(this._ctlDir(j, r.startedAt), 'pid.json'))));
+    { const live = [...this.jobs.values()].filter((j) => ['up', 'starting', 'awaiting-user'].includes(j.state) && !(this._setAside && this._setAside.has(j))).map((j) => [j, j.runs && j.runs[j.runs.length - 1]]).filter(([j, r]) => r && !r.endedAt && !(this._stampHolds && this._stampHolds.has(path.join(this._ctlDir(j, r.startedAt), 'pid.json'))) && !r._lateLift && !(this._lateDoors && this._lateDoors.has(r)));   // row B-1ec1 slice C: a run its late door judges is not this pass's
       const w1 = this._recAwait(live.map(([j, r]) => [j, r, 'pid.json'])), a1 = w1 ? await w1 : []; if (this.readOnly || this._unreadStopped) return;   // 主开发 r14222 c: a pass resumed after the engine stopped judges nothing
       met = a1.some((x) => x && (x.code === 'ETIMEDOUT' || x.code === 'EWAITED'));   // r14222 (smaller): a folder that met the read's bound is not awaited a second time this pass
       const w2 = met ? null : this._recAwait(live.filter(([, r]) => r._rec && r._rec['pid.json'] && r._rec['pid.json'].state === 'data').map(([j, r]) => [j, r, 'bound.json'])); if (w2) { await w2; if (this.readOnly || this._unreadStopped) return; }
@@ -6540,7 +6674,8 @@ class JobManager {
       const w3 = met ? null : this._recAwait(live.filter(([j, r]) => signals(j, r)).map(([j, r]) => [j, r, 'stopping.json']), { fresh: true }); if (w3) { await w3; if (this.readOnly || this._unreadStopped) return; } }
     let goneOwed = null;   // row B-1ec1 slice B: the runs this pass found gone whose exit record is not answered after the proof (judged after the loop)
       if (this._collapseOwed) { try { const wc = this._collapseReady(); if (wc) { await wc; if (this.readOnly || this._unreadStopped) return; } this._collapseOwed = this._collapseOld(); } catch (e) { this._collapseOwed = false; this.d.log('[jobs] the collapse of old cron children failed (not tried again in this life):', (e && e.message) || e); } }   // 主开发 r14283: the collapse of old cron children, at the first pass on its awaited read; r14284 B, D: a throw is said and the pass goes on; owed while a record is not answered
-      if (now() - (this._lastArchiveSweep || 0) >= ARCHIVE_SWEEP_MS || this._archiveLeft) { this._archiveAsked = true; try { const wa = this.archiveReady({ now: now() }); this._archiveLeft = false; if (wa) { const r = await wa; if (this.readOnly || this._unreadStopped) return; this._archiveLeft = !!(r && r.left); } } catch (e) { this._archiveLeft = false; this.d.log('[jobs] the archive\'s pre-read failed:', (e && e.message) || e); } }   // r14247: the archive's records answered before its sweep; 主开发 r14284 A, B: one chunk a pass — the archive stays due while records are left to ask; a throw is said, the pass goes on
+      if (now() - (this._lastArchiveSweep || 0) >= ARCHIVE_SWEEP_MS || this._archiveLeft) { this._archiveAsked = true; { const w0 = this.archiveRead(); if (w0) { await w0; if (this.readOnly || this._unreadStopped) return; } }   // row B-1ec1 slice C (r14702 (2)): the sweep's own archive turn asks the archive (again, when held) and awaits it inside the line's bound
+        try { const wa = this.archiveReady({ now: now() }); this._archiveLeft = false; if (wa) { const r = await wa; if (this.readOnly || this._unreadStopped) return; this._archiveLeft = !!(r && r.left); } } catch (e) { this._archiveLeft = false; this.d.log('[jobs] the archive\'s pre-read failed:', (e && e.message) || e); } }   // r14247: the archive's records answered before its sweep; 主开发 r14284 A, B: one chunk a pass — the archive stays due while records are left to ask; a throw is said, the pass goes on
     // 主开发 r12779 B1: WHERE THERE IS NO PROCESS FILE SYSTEM, ONE LISTING THIS PASS, asked as a child and awaited, FIRST — the archive
     // sweep, the late look and every run's judge below read it alone (no child a record); on a procfs nothing is asked, nothing awaited
     // (asked only when the pass has a process to judge: a run in a live state, a record set aside, a late look, the archive's turn)
@@ -6550,6 +6685,7 @@ class JobManager {
       if (this.readOnly || this._unreadStopped) return;
       this._liftSetAside(L);   // B2: the boot's set-aside records, judged at an answer through the boot's own door
     }
+    this._lateDoorsAgain();   // row B-1ec1 slice C: what a late door still owes, lifted again (one lift in flight a record)
     // t3 (C3): a probe that FAILED is asked again by this pass while a job waits for it (at most once a minute, one out at a time)
     if (this._listingRoad() && this._idFailedAt && !this._idProbe && now() - this._idFailedAt >= (this.d.identityRetryMs || ID_RETRY_MS) && [...this.jobs.values()].some((j) => j.state === 'waiting' && j.waitFor === 'identity')) this._identityAnswer();
     // the archive cadence rides THIS tick (rule 5: no second timer)
@@ -6562,6 +6698,7 @@ class JobManager {
       if (!['up', 'starting', 'awaiting-user'].includes(job.state)) continue;
       if (this._setAside && this._setAside.has(job)) continue;   // r12779 B2: set aside at the boot — judged at a listing's answer alone
       const run = job.runs && job.runs[job.runs.length - 1];
+      if (run && (run._lateLift || (this._lateDoors && this._lateDoors.has(run)))) continue;   // row B-1ec1 slice C (主开发 r14702 (5)): its late door judges it — never two judges of one run
       // the stamp unit (r5291's should): a run the boot HOLDS is judged at the hold's lift alone — the tick reads nothing of it on the
       // loop beside the hold's own off-loop read (it read the record at the base: a tick that won ended the run by its own road)
       if (run && !run.endedAt && this._stampHolds && this._stampHolds.has(path.join(this._ctlDir(job, run.startedAt), 'pid.json'))) continue;
@@ -7153,6 +7290,9 @@ class JobManager {
     if (this._logsNoteOwed.store || this._logsNoteOwed.archive) await this._logsNoteSoon();
     if (this._logsNoteOwed.store || this._logsNoteOwed.archive) return this._logsHeldUnnoted(cfg);
     if (this._logsOwed.size) await this._logsWhole([...this._logsOwed]);   // what the storage did not take last time, first
+    // row B-1ec1 slice C (主开发 r14702 (3)): THE ARCHIVE NOT READ YET — the walk removes NOTHING (a job not found in an archive not read is
+    // never «no such job, its logs may go»); the read is asked again here, and the walk goes at a pass after it answers
+    if (this.archiveUnknown()) { this._archiveAsk(); if (this._logsState && this._logsState.catchUp) this._logsNext(Math.max(cfg.gapMs, LOGS_RETRY_MS)); return { heldBy: 'archive-unread', removed: 0, heldFiles: [] }; }
     // the runs the hub still holds work for: a scope reap that has not finished re-reads its run's pid.json every tick
     const held = [...this._reapLater].map(([run, v]) => (run && v && v.job ? `${v.job.id}/${run.startedAt}` : null)).filter(Boolean);
     // the archive from memory when it is loaded; otherwise the worker reads its file (never _loadArchive's synchronous read here)
