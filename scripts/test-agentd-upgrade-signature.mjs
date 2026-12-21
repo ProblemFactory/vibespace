@@ -224,11 +224,18 @@ try {
   const r2 = await hubRun({}, ledger);
   ok(lines.length === 1, `a DEVICE's bad-signature refusal is never pushed again (1 push over two dial-ins, not 3) (${lines.length})`);
   ok(r1.refused.length === 1 && r1.refused[0][2].code === 'bad-signature' && r1.refused[0][2].keyId === K1.keyId && r2.refused.length === 0 && ledger.get('9.9.9')?.gaveUp === true, 'the refusal reaches the door once with its code + key; the ledger gives up at once', { r1: r1.refused, r2: r2.refused });
-  answer = (m) => ({ op: 'upgrade-failed', version: m.version, error: 'EPERM: rename' });
+  // device-update unit 1 (主开发 r14730): a CODED landing failure that is NOT a signature refusal keeps the release's three tries;
+  // one with NO code is landing-error, the spaced kind — its first failure puts the version in the marks (one push, not three)
+  answer = (m) => ({ op: 'upgrade-failed', version: m.version, code: 'bundle-not-synced', error: 'bundle-not-synced: rename' });
   const ledger2 = createDP({ rootDir: hb, AGENTD_DIR: hb, agentdHostToken: () => 'x', getHosts: () => null, getMounts: () => null, getMachineMounts: () => null, getPortForwards: () => null, getExitProxy: () => null }).upgradeLedgerFor('devE');
   lines = [];
   for (let i = 0; i < 4; i++) await hubRun({}, ledger2);
-  ok(lines.length === 3, `CONTROL: a landing failure that is NOT a signature refusal keeps its 3 tries (${lines.length})`);
+  ok(lines.length === 3, `CONTROL: a coded landing failure that is NOT a signature refusal keeps its 3 tries (${lines.length})`);
+  answer = (m) => ({ op: 'upgrade-failed', version: m.version, error: 'EPERM: rename' });
+  const ledger2b = createDP({ rootDir: hb, AGENTD_DIR: hb, agentdHostToken: () => 'x', getHosts: () => null, getMounts: () => null, getMachineMounts: () => null, getPortForwards: () => null, getExitProxy: () => null }).upgradeLedgerFor('devE2');
+  lines = [];
+  for (let i = 0; i < 4; i++) await hubRun({}, ledger2b);
+  ok(lines.length === 1 && ledger2b.get('9.9.9')?.spaced === true && ledger2b.get('9.9.9')?.code === 'landing-error', `a landing failure with NO code is landing-error, the spaced kind: ONE push, then the marks (${lines.length})`, ledger2b.get('9.9.9'));
   // fix r2: a DOWNGRADE refusal is a refusal (pushed once, never again; the door hears the floor) …
   answer = (m) => ({ op: 'upgrade-failed', version: m.version, code: 'downgrade', floor: '9.9.10', keyId: K1.keyId, error: 'downgrade: older' });
   const ledger3 = createDP({ rootDir: hb, AGENTD_DIR: hb, agentdHostToken: () => 'x', getHosts: () => null, getMounts: () => null, getMachineMounts: () => null, getPortForwards: () => null, getExitProxy: () => null }).upgradeLedgerFor('devD');

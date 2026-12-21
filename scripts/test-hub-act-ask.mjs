@@ -462,7 +462,8 @@ console.log('  · the agent update at hello');
   const src = read('src/agentd/client.js');
   // int316: merged with device-allow-flags (`upgrade` off = its own branch, never asked) and device-bundle-signing (only a
   // build this hub WOULD push — the signed release — is asked about)
-  ok(gateOf(/const held = msg\.daemonVersion !== expected && led\.tries <= 2 && DP\.allows\(pol, 'upgrade'\) && fs\.existsSync\(this\._bundlePath\) && this\._mayPush\(msg\.daemonVersion, expected\) \? this\._upgradeHeld\(msg\.daemonVersion\) : null;/.test(src)) && gateOf(/else if \(msg\.daemonVersion !== expected && fs\.existsSync\(this\._bundlePath\) && this\._mayPush\(msg\.daemonVersion, expected\) && !held\) \{/.test(src)) && verdictOf(/if \(held === 'ask'\) this\._askUpgrade\(msg\.daemonVersion, \{ mux, sock, platform: msg\.platform \}\);/.test(src)),
+  // device-update unit 1 (主开发 r14730): `due` = the release's three, then the spaced kind's marks (src/agentd/client.js _tryDue)
+  ok(gateOf(/const held = msg\.daemonVersion !== expected && due && DP\.allows\(pol, 'upgrade'\) && fs\.existsSync\(this\._bundlePath\) && this\._mayPush\(msg\.daemonVersion, expected\) \? this\._upgradeHeld\(msg\.daemonVersion\) : null;/.test(src)) && gateOf(/else if \(msg\.daemonVersion !== expected && fs\.existsSync\(this\._bundlePath\) && this\._mayPush\(msg\.daemonVersion, expected\) && !held\) \{/.test(src)) && verdictOf(/if \(held === 'ask'\) this\._askUpgrade\(msg\.daemonVersion, \{ mux, sock, platform: msg\.platform \}\);/.test(src)),
     'the hello: judged before the push, never holding the link (an ask is filed AFTER the link resolves)');
   w.fire(); wn2.fire(); wl.fire();
 }
