@@ -371,7 +371,7 @@ await guard('§11 m6', () => {
   for (const r of [R.queue(), R.send('A go', 'm-a'), R.running(), R.init(), R.toolUse('toolu_1'), R.send('B held', 'm-b'), R.queueOf('m-b'), R.queued('m-b'), R.toolResult('toolu_1'), R.toolUse('toolu_2'), R.toolResult('toolu_2'), R.said('final answer'), R.result(false)]) { mm.processLive(r); flush(); }
   const missing = mm.messages.filter((m) => (!m.status || m.status === 'complete') && !cur.sent.has(m.id)).map((m) => m.role + ':' + textOf(m).slice(0, 14));
   ok(typeof SM.liveWalk === 'function' && missing.length === 0, 'm6 the live search index sends every card inserted above an afloat message (its cursor never passes the afloat block)', missing);
-  ok(verdictOf(/const walk = M\.liveWalk\(msgs, Math\.min\(cur\.from, msgs\.length\), cur\.sent, Array\.isArray\(mm\._afloat\) \? mm\._afloat\.length : 0, cur\.walked\);/.test(read('src/server/search-index.js'))), '…the hub\'s flushLive walks with that rule');
+  ok(verdictOf(/const walk = M\.liveWalk\(msgs, Math\.max\(0, Math\.min\(idxOf\(cur\.from\), msgs\.length\)\), cur\.sent, Array\.isArray\(mm\._afloat\) \? mm\._afloat\.length : 0, cur\.walked\);/.test(read('src/server/search-index.js'))), '…the hub\'s flushLive walks with that rule (E8 cut (i): its cursor a position in the epoch, read as a list index here)');
 });
 await guard('§11 m7', () => {
   // a send INSIDE the Stop window (after the stop's first result, before the follow-up's interrupt) — the wrapper HOLDS it
