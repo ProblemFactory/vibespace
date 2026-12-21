@@ -201,6 +201,7 @@ async function ticksScene(JM, tag, { hold = false } = {}) {
   fs.writeFileSync(path.join(dd, 'jobs.json'), JSON.stringify([cronRec(dd, `jb-fdtick${tag}`)]));
   const e = fbEngine(JM, dd, { listingMs: 4000 });
   let waiters = 0; const pl0 = e.jm._passListing.bind(e.jm); e.jm._passListing = () => { waiters++; return pl0(); };
+  const started = new Set(), sr0 = e.jm._spawnRun; e.jm._spawnRun = (j, r, ...a) => { started.add(r); return sr0.call(e.jm, j, r, ...a); };   // each run's own counted start
   const out = {};
   try {
     e.jm.init();
@@ -208,15 +209,21 @@ async function ticksScene(JM, tag, { hold = false } = {}) {
     const ticks = hold ? [e.jm._cronTick()] : [e.jm._cronTick(), e.jm._cronTick(), e.jm._cronTick()];
     await sleep(200);
     if (hold) { e.jm._cronHeld = 'placed'; e.jm._onDisk = () => ({ ok: false, why: 'placed' }); }   // PLACED: the schedule held while the tick waits
+    out.listingHeld = !!e.jm._listingOut;   // r14631 (c): THE FORMATION — the one listing still out (held) when the hold is let go: the ticks waited on it
     fs.rmSync(HOLDE, { force: true });
     await Promise.all(ticks.map((t) => t.catch(() => { })));
     setA(null);
-    // 主开发 r14606 (R3 (b), red under load): THE FIRE's START IS THE FACT, NEVER A WINDOW — _spawn makes no start at once: the run's intent rides
-    // the jobs file's write and _spawnRun (the counted start) runs at its landing; the leg awaits that start (bounded long), then the jobs
-    // file's own landing at the writer (a second fire would have had its chance), and only then reads the count. A held schedule fires none:
-    // its scene awaits the landing alone
-    out.fired = hold ? null : await until(() => e.spawns() >= 1, 10000);
+    // 主开发 r14606 / r14631 (R3 (b)): EACH RUN's OWN START IS THE FACT, NEVER A WINDOW — _spawn makes no start at once: the run's intent rides the
+    // jobs file; at THAT landing the engine hands the run's SPEC and rides it; the counted start (_spawnRun) runs at the SPEC's landing
+    // (_spawn, _specStore, its ride, _spawnLanded) — and the writer answers its waiters before it runs what rode a landing. So the leg awaits the
+    // jobs file's landing (every fire's run exists by then: the ticks have settled), then for EVERY run made in this life its OWN fact — started
+    // (counted), cancelled, or ended not started — bounded long, its expiry said by name; with no run at all the absence is the fact. What the
+    // read can miss: nothing a settled tick made (a second fire's run is awaited like the first); what it cannot see: a tick that had not
+    // settled — none (the ticks are awaited first)
     try { await e.jm._writer().whenDurable([e.jm.file]); } catch { }
+    const runs = [...e.jm.jobs.values()].flatMap((j) => (j.runs || []).filter((r) => r._waitsHere));
+    out.runs = runs.length;
+    out.settled = runs.length ? await until(() => runs.every((r) => started.has(r) || r.cancelled || r.notSpawned || !!r.endedAt), 10000) : true;
     out.waiters = waiters; out.spawns = e.spawns();
   } finally { try { e.jm.shutdown(); } catch { } setA(null); fs.rmSync(HOLDE, { force: true }); }
   return out;
@@ -249,10 +256,12 @@ ok(eC.first && eC.during.asks === 1 && eC.during.b && eC.during.c && eC.after ==
 ok(eCR.during.asks >= 2, 'RED (today\'s, in a copy): the pass after the settle asks a SECOND listing while the first child still runs — the law above bites', eCR);
 ok(eI.settled && eI.settledIn < IGNORE_RACE_MS && !eI.outAfter && eI.fresh, `F-D R3 (a) A LISTING CHILD THAT IGNORES ITS FIRST SIGNAL: the pass's promise settled by itself (${eI.settledIn} ms against a ${IGNORE_LISTING_MS} ms bound), nothing left out, the next pass asked a FRESH listing`, eI);
 ok(!eIR.settled && eIR.outAfter, 'RED (today\'s, in a copy: SIGTERM and no settle of its own): the pass stays out while the child ignores its signal — every later pass would join it for good — the law above bites', eIR);
-ok(eT.waiters === 1 && eT.spawns === 1, 'F-D R3 (b) THREE TICKS during one slow listing: ONE waited, ONE fire', eT);
-ok(eTR.waiters >= 3, 'RED (today\'s, in a copy): every tick waited on the one listing (the engine\'s own boot tick too; each would resume with what it read before) — the law above bites', eTR);
-ok(eH.spawns === 0, 'F-D R3 (b) A TICK RESUMED AFTER ITS SCHEDULE WAS HELD fires NOTHING (its guard read again after the wait)', eH);
-ok(eHR.spawns === 1, 'RED (today\'s, in a copy): the resumed tick fired over the hold it read before its wait — the law above bites', eHR);
+// r14631: a scene judged only where it FORMED (its listing held while the ticks waited) and its runs' own starts SETTLED — each else named
+const r3b = (x, cond, name) => (!x.listingHeld ? ok(false, `NOT FORMED — ${name}: the listing was not held while the ticks waited — nothing of it is judged`, x) : !x.settled ? ok(false, `${name}: a run's own start did not settle in 10 s (not started, not cancelled, not ended) — nothing more is read`, x) : ok(cond, name, x));
+r3b(eT, eT.waiters === 1 && eT.spawns === 1, 'F-D R3 (b) THREE TICKS during one slow listing: ONE waited, ONE fire (each run\'s own start awaited)');
+r3b(eTR, eTR.waiters >= 3, 'RED (today\'s, in a copy): every tick waited on the one listing (the engine\'s own boot tick too; each would resume with what it read before) — the law above bites');
+r3b(eH, eH.spawns === 0 && eH.runs === 0, 'F-D R3 (b) A TICK RESUMED AFTER ITS SCHEDULE WAS HELD fires NOTHING (its guard read again after the wait; no run made: the absence is the fact)');
+r3b(eHR, eHR.spawns === 1, 'RED (today\'s, in a copy): the resumed tick fired over the hold it read before its wait — the law above bites');
 
 console.log('§10 主开发 r13809 — the main door where there is no process file system (the act\'s one listing, r13812; here for -acts\' ten seconds)');
 ok(mA.code === 'hub-is-main' && !mA.unread && /this job is the running VibeSpace/.test(mA.error) && !mA.signalled, '主开发 r13809 (a) A JOB THAT HOLDS THIS HUB (its wrapper the hub\'s parent on the act\'s listing): its Stop REFUSED by the main door, nothing signalled — the job stands', mA);
