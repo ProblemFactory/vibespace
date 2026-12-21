@@ -547,13 +547,14 @@ ok(verdictOf(ops.some((o) => o.op === 'edit' && o.id === mcpCard?.id && o.fields
 // from the main stub would poison every assertion above.
 console.log('— ②d Stop, round 2: the refused delete, the mid-sweep republish, the wedged app-server');
 // `wrapper` (⑪, B-f3d9's last piece): a COPY of the wrapper a leg wrote (a red control, or the wrapper as it is with no src/ beside it)
-const spawnStub = (tag, stubBody, { wrapper = path.join(REPO, 'data/bin/codex-chat-wrapper.js') } = {}) => {
+// `env` (⑫, r14864): the spawn's own wrapper switches (a fork the person asked: CODEX_WEBUI_RESUME_ID + CODEX_WEBUI_FORK)
+const spawnStub = (tag, stubBody, { wrapper = path.join(REPO, 'data/bin/codex-chat-wrapper.js'), env: extraEnv = {} } = {}) => {
   const d = fs.mkdtempSync(path.join(os.tmpdir(), `vs-cxp2-${tag}-`));
   const sid = `sess-${tag}-1700000000009`;
   const b = path.join(d, sid + '.buf'), mt = path.join(d, sid + '.json'), rl = path.join(d, 'rpc.jsonl');
   const proc = spawn(process.execPath, [wrapper, b, mt, process.execPath, '-e', stubSrc(stubBody.replace(/__RPCLOG__/g, JSON.stringify(rl)))], {
     stdio: ['pipe', 'pipe', 'pipe'],
-    env: { ...process.env, CODEX_WEBUI_CWD: d, VIBESPACE_API: '', VIBESPACE_SESSION_TOKEN: '', VIBESPACE_SKIP_AGENT_HOOKS: '1' },
+    env: { ...process.env, CODEX_WEBUI_CWD: d, VIBESPACE_API: '', VIBESPACE_SESSION_TOKEN: '', VIBESPACE_SKIP_AGENT_HOOKS: '1', ...extraEnv },
   });
   let o = ''; proc.stdout.on('data', (x) => { o += x; }); proc.stderr.on('data', () => {});
   const evs = () => o.split('\n').filter(Boolean).map((l) => { try { return JSON.parse(l); } catch { return null; } }).filter(Boolean);
@@ -2484,6 +2485,95 @@ process.stdin.on('data', (d) => {
     `FAIL CLOSED: the wrapper copied AS IT IS, no src/ beside it, cannot ask the gate — it steers NOTHING, deletes nothing, every row stays, and ONE result says why («${closed}»)`, JSON.stringify({ result: bare.result, steers: bare.steers }));
   ok(ran(open) && open.steers.length === 3 && peerIn(open.steers) && open.result?.done === 3,
     `RED, run here (a copy through anchored(): a fallback that steers every row when the gate cannot load): the frame is steered (${JSON.stringify(open.steers.map((st) => st.cid))})`, JSON.stringify(open.result));
+}
+
+// ── ⑫ A CONVERSATION IS BOUND TO ITS THREAD ONLY BY A REPLY TO ITS OWN ASK (主开发 r14863 / r14864) ─────────────────
+// The program BROADCASTS thread/started to every connection of its process (its source at rust-v0.177.3:
+// request_processors/thread_processor.rs builds it after its own thread/start and thread/fork replies alone; outgoing_message.rs
+// sends a notification with no connection list to every connection) — so another connection's thread can be announced on ours.
+// (a) another thread's announcement BEFORE the root's own reply: the meta keeps its id and folder, no session_meta names the other
+// id, the root's reply is recorded as the root's, the drop is counted; RED in a copy with the release's lines: a session_meta names
+// the other thread and its folder, and the root's own reply is dropped as another thread's. (b) the HELD thread's own announcement
+// with a changed name and model still updates them. (c) a fork the person asked: the reply's new id adopted, and its own
+// announcement — written in ONE write with the reply, right after it (atomic in a pipe: one chunk, one synchronous loop of the
+// wrapper's line reader) — accepted; RED in a copy that judges at once (no tick): that announcement is counted as another thread's
+// and its name lost.
+console.log('— ⑫ a thread announcement updates the meta only for the thread held (主开发 r14863 / r14864)');
+const STUB_ANNOUNCE = `
+const fs = require('fs');
+let b = ''; let held = null;
+const send = (o) => process.stdout.write(JSON.stringify(o) + '\\n');
+process.stdin.setEncoding('utf8');
+process.stdin.on('data', (d) => {
+  b += d; let i;
+  while ((i = b.indexOf('\\n')) !== -1) {
+    const line = b.slice(0, i); b = b.slice(i + 1);
+    if (!line.trim()) continue;
+    let m; try { m = JSON.parse(line); } catch { continue; }
+    if (m.id === undefined || !m.method) continue;
+    fs.appendFileSync(__RPCLOG__, line + '\\n');
+    if (m.method === 'thread/start') { held = 'th-own'; send({ id: m.id, result: { thread: { id: held, name: 'own thread', cwd: '/own/folder' } } }); continue; }
+    // the program's order for a fork (its reply, then its announcement) — in ONE write
+    if (m.method === 'thread/fork') { held = 'th-forked'; process.stdout.write(JSON.stringify({ id: m.id, result: { thread: { id: held, name: 'forked (its reply)', cwd: '/own/folder', forkedFromId: m.params.threadId } } }) + '\\n' + JSON.stringify({ method: 'thread/started', params: { thread: { id: held, name: 'forked (its own announcement)' } } }) + '\\n'); continue; }
+    if (m.method === 'turn/start') {
+      send({ id: m.id, result: { turn: { id: 'turn-1' } } });
+      send({ method: 'turn/started', params: { threadId: held, turn: { id: 'turn-1' } } });
+      send({ method: 'thread/started', params: { thread: { id: 'th-other', name: 'another connection thread', cwd: '/elsewhere', model: 'm-other' } } });
+      send({ method: 'item/completed', params: { threadId: held, turnId: 'turn-1', item: { type: 'agentMessage', id: 'msg-root', text: 'the root reply after the announcement', phase: 'final_answer' } } });
+      send({ method: 'thread/started', params: { thread: { id: held, name: 'renamed by its own announcement', model: 'm-renamed' } } });
+      send({ method: 'turn/completed', params: { threadId: held, turn: { id: 'turn-1', status: 'completed' } } });
+      continue;
+    }
+    send({ id: m.id, result: {} });
+  }
+});
+`;
+{
+  const WREL = 'data/bin/codex-chat-wrapper.js', REAL = fs.readFileSync(path.join(REPO, WREL), 'utf8');
+  const MA = mutantCopies('codex-p2-announce', REPO);
+  const GUARD_LINE = '    if (announced && meta.threadId && announced === meta.threadId) judge(); else setImmediate(judge);\n';
+  const RELEASE = MA.write(WREL, editAnchor(REAL, GUARD_LINE, '    updateMetaFromThread(params || {});\n', WREL), 'release-adopts-any');   // the release's road: every announcement adopted
+  const AT_ONCE = MA.write(WREL, editAnchor(REAL, GUARD_LINE, '    judge();\n', WREL), 'judged-at-once');   // the guard with no tick
+  const REPLY = 'the root reply after the announcement';
+  const has = (r, s) => JSON.stringify(r.payload?.content || '').includes(s);
+  const rootReply = (X) => X.events().some((r) => r.type === 'response_item' && r.payload?.type === 'message' && r.payload.role === 'assistant' && has(r, REPLY));
+  const otherReply = (X) => X.events().some((r) => r.type === 'response_item' && r.payload?.type === 'agent_message' && has(r, REPLY));
+  const metaRec = (X, fn) => X.events().some((r) => r.type === 'session_meta' && r.payload && fn(r.payload));
+  const turnScene = async (tag, wrapper) => {
+    const X = spawnStub(tag, STUB_ANNOUNCE, { wrapper, env: { CODEX_WEBUI_MODEL: '' } });
+    const f = { ready: await waitFor(() => X.meta()?.threadId === 'th-own', 15000) };
+    X.send({ type: 'chat-input', text: 'go', msgId: 'a0' });
+    f.replyRead = await waitFor(() => rootReply(X) || otherReply(X), 15000);   // the root's reply read, as the root's or as another thread's
+    f.renamed = await waitFor(() => metaRec(X, (p) => p.id === 'th-own' && p.session_name === 'renamed by its own announcement'), 15000);   // the held announcement came after it
+    f.written = await waitFor(() => X.meta()?.threadName === 'renamed by its own announcement', 8000);   // the side file's debounced write
+    return { X, f };
+  };
+  const forkScene = async (tag, wrapper) => {
+    const X = spawnStub(tag, STUB_ANNOUNCE, { wrapper, env: { CODEX_WEBUI_MODEL: '', CODEX_WEBUI_RESUME_ID: 'th-parent', CODEX_WEBUI_FORK: '1' } });
+    const f = { forked: await waitFor(() => X.meta()?.threadId === 'th-forked', 15000) };
+    f.asked = X.rpc().some((m) => m.method === 'thread/fork' && m.params?.threadId === 'th-parent');
+    f.judged = await waitFor(() => X.meta()?.threadName === 'forked (its own announcement)' || !!X.meta()?.foreignDrops?.threads?.['th-forked'], 8000);
+    return { X, f };
+  };
+  const unformed = (s) => Object.entries(s.f).filter(([, v]) => !v).map(([k]) => k);
+  const [A0, AR, F0, FR] = await Promise.all([turnScene('announce', undefined), turnScene('announce-red', RELEASE), forkScene('announce-fork', undefined), forkScene('announce-fork-red', AT_ONCE)]);
+  if (unformed(A0).length) ok(false, `⑫ (a)/(b) NOT FORMED: ${unformed(A0).join(', ')} (the scene's facts, not a verdict)`, JSON.stringify(A0.f));
+  else {
+    const m = A0.X.meta();
+    ok(m.threadId === 'th-own' && m.cwd === '/own/folder' && !metaRec(A0.X, (p) => p.id === 'th-other'), "(a) another connection's thread announced before the root's reply changes nothing: the meta keeps its thread id and its folder, and no session_meta names the other thread", JSON.stringify({ threadId: m.threadId, cwd: m.cwd }));
+    ok(rootReply(A0.X) && !otherReply(A0.X), "(a) …the root's own reply after it is recorded as the ROOT's (an assistant message), never as another thread's");
+    ok((m.foreignDrops?.threads?.['th-other']?.dropped || 0) >= 1, "(a) …and the other thread's announcement is COUNTED (meta.foreignDrops), never silent", JSON.stringify(m.foreignDrops));
+    ok(m.threadName === 'renamed by its own announcement' && m.model === 'm-renamed' && metaRec(A0.X, (p) => p.id === 'th-own' && p.model === 'm-renamed'), "(b) the HELD thread's own announcement with a changed name and model still updates them, as it did before (nothing of today's lawful road lost)", JSON.stringify({ name: m.threadName, model: m.model }));
+  }
+  if (!AR.f.ready || !AR.f.replyRead) ok(false, `⑫ RED (a) NOT FORMED: ${unformed(AR).join(', ')}`, JSON.stringify(AR.f));
+  else ok(metaRec(AR.X, (p) => p.id === 'th-other' && p.cwd === '/elsewhere') && otherReply(AR.X) && !rootReply(AR.X), "RED (the release's lines, in a copy): another connection's announcement takes the conversation — a session_meta names that thread and its folder — and the root's own reply is then dropped as another thread's", JSON.stringify(AR.f));
+  if (unformed(F0).length) ok(false, `⑫ (c) NOT FORMED: ${unformed(F0).join(', ')}`, JSON.stringify(F0.f));
+  else { const m = F0.X.meta();
+    ok(m.threadId === 'th-forked' && m.threadName === 'forked (its own announcement)' && !m.foreignDrops?.threads?.['th-forked'], "(c) a fork the person asked: its reply's new id adopted, and its own announcement — read in the same chunk right after the reply — taken as the held thread's", JSON.stringify({ threadId: m.threadId, name: m.threadName, drops: m.foreignDrops })); }
+  if (!FR.f.forked || !FR.f.asked) ok(false, `⑫ RED (c) NOT FORMED: ${unformed(FR).join(', ')}`, JSON.stringify(FR.f));
+  else { const m = FR.X.meta();
+    ok(m.threadName === 'forked (its reply)' && !!m.foreignDrops?.threads?.['th-forked'], "RED (the guard judging at once, no tick, in a copy): the fork's own announcement, read before its reply's id was adopted, is counted as another thread's and its name lost", JSON.stringify({ name: m.threadName, drops: m.foreignDrops })); }
+  for (const S of [A0, AR, F0, FR]) await S.X.stop();
 }
 
 await stopWrapper(w, { dir });

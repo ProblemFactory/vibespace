@@ -846,8 +846,9 @@ function recordItem(payload) {
 // counted in meta.foreignDrops.
 // Allowlist: methods whose threadId names something OTHER than the conversation
 // scope and must be processed anyway. thread/started + thread/resumed are NOT
-// here because they are handled ABOVE the gate — they are what TEACHES us our
-// own id. Empty today; a new method goes in here only with a reason.
+// here: they are judged ABOVE the gate by their own rule (r14864 — they update
+// the meta only for the thread held; the replies to our own asks teach the id).
+// Empty today; a new method goes in here only with a reason.
 const THREAD_ID_NOT_SCOPE = new Set([]);
 function foreignThreadOf(params) {
   const tid = asString(params?.threadId || params?.thread_id);
@@ -1286,8 +1287,19 @@ function noteUnhandledItem(type) {
 }
 
 function handleNotification(method, params) {
+  // r14863 / r14864: A CONVERSATION IS BOUND TO ITS THREAD ONLY BY A REPLY TO ITS OWN ASK (startThread's thread/start | resume | fork,
+  // the kill's restart resume), NEVER BY AN ANNOUNCEMENT. The program BROADCASTS thread/started to every connection of its process (its
+  // source at rust-v0.177.3 builds it after its own thread/start and thread/fork replies alone), so an announcement updates the meta ONLY
+  // for the thread this wrapper holds; any other is counted (meta.foreignDrops) and changes nothing. One naming another id is judged a
+  // tick later: a reply read in the same chunk adopts its id first (its await goes on in a microtask) — a fork's own announcement,
+  // sent right after its reply, is then the held thread's
   if (method === 'thread/started' || method === 'thread/resumed') {
-    updateMetaFromThread(params || {});
+    const announced = asString(params?.thread?.id);
+    const judge = () => {
+      if (announced && meta.threadId && announced === meta.threadId) updateMetaFromThread(params || {});
+      else noteForeignDrop(method, announced || '(no thread id)', 'announcement');
+    };
+    if (announced && meta.threadId && announced === meta.threadId) judge(); else setImmediate(judge);
     return;
   }
   // THREAD GATE (B-7473, inverted B-7473 integration 2026-09-06): anything that NAMES another thread
