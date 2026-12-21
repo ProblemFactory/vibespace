@@ -209,61 +209,88 @@ console.log('— device-update unit 1: the bounds by progress, the marks, the re
   const B = { stallMs: 250, landingMs: 250, helloCeilingMs: 1200, linkCeilingMs: 1200, tickMs: 20 };   // the bounds scaled down (a credit gap of 100 ms is under half the stall)
   const dsrv = net.createServer();
   try {
-    // THE DEVICE STAND-IN for the bounds: one socket, the upgrade's receive alone — each slice credited `creditEveryMs` after the one
-    // before (never past `creditUpTo`), the link dropped after `dropAfter` bytes; once every byte is credited, its answer
-    const deviceOn = ({ creditEveryMs = 0, creditUpTo = Infinity, answer = 'done', dropAfter = 0 } = {}) => new Promise((res) => {
+    // THE BOUNDS ON THE MANAGER's CLOCK (r14735 (c): no bounds leg runs on the wall): a stand-in clock `vclock` the leg moves; the
+    // look's own pace stays real and small (tickMs), so after a move the leg gives the looks a few real milliseconds.
+    // THE DEVICE STAND-IN: one socket, the upgrade's receive alone — it credits a slice only when told (`give(n)`; `auto` = at once),
+    // drops the link after `dropAfter` bytes, and once every byte is credited says `answer`; `late()` = an upgrade-done sent afterwards
+    let vclock = 1000; const VC = { now: () => vclock };
+    const deviceOn = ({ auto = false, answer = 'done', dropAfter = 0 } = {}) => new Promise((res) => {
+      const st = { owed: [], got: 0, credited: 0, size: 0, chan: 1, mux: null };
+      const say = () => { if (answer === 'done') st.mux.control({ op: 'upgrade-done' }); else if (answer === 'uncoded') st.mux.control({ op: 'upgrade-failed', error: 'EIO: i/o error, fsync' }); else if (answer === 'coded') st.mux.control({ op: 'upgrade-failed', code: 'bundle-not-synced', error: 'bundle-not-synced: not on disk' }); };
+      st.give = (n = 1) => { for (let i = 0; i < n && st.owed.length; i++) { const k = st.owed.shift(); st.credited += k; st.mux.credit(st.chan, k); } if (st.size && st.credited >= st.size) { say(); st.size = 0; } };
+      st.late = () => st.mux.control({ op: 'upgrade-done' });
       const srv = net.createServer((sock) => {
-        let size = 0, got = 0, credited = 0, busy = false, stopped = false; const owed = [];
-        const say = () => { if (answer === 'done') mux.control({ op: 'upgrade-done' }); else if (answer === 'uncoded') mux.control({ op: 'upgrade-failed', error: 'EIO: i/o error, fsync' }); else if (answer === 'coded') mux.control({ op: 'upgrade-failed', code: 'bundle-not-synced', error: 'bundle-not-synced: not on disk' }); };
-        const pump = (chan) => {
-          if (busy || stopped || !owed.length) return;
-          const n = owed.shift();
-          if (credited + n > creditUpTo) { stopped = true; owed.length = 0; return; }   // it takes no more: no credit, no answer
-          const give = () => { busy = false; credited += n; mux.credit(chan, n); if (size && credited >= size) say(); pump(chan); };
-          if (creditEveryMs) { busy = true; setTimeout(give, creditEveryMs); } else give();
-        };
-        const mux = new Mux(sock, {
-          onControl: (m) => { if (m.op === 'upgrade') size = m.size; },
-          onData: (chan, buf) => { got += buf.length; if (dropAfter && got >= dropAfter) { sock.destroy(); return; } owed.push(buf.length); pump(chan); },
+        st.mux = new Mux(sock, {
+          onControl: (m) => { if (m.op === 'upgrade') st.size = m.size; },
+          onData: (chan, buf) => { st.got += buf.length; st.chan = chan; if (dropAfter && st.got >= dropAfter) { sock.destroy(); return; } st.owed.push(buf.length); if (auto) st.give(st.owed.length); },
           onDead: () => { },
         });
       });
-      srv.listen(0, '127.0.0.1', () => res(srv));
+      srv.listen(0, '127.0.0.1', () => res({ srv, st }));
     });
-    const linkTo = async (port) => { const sock = net.connect(port, '127.0.0.1'); await new Promise((r) => sock.on('connect', r)); return new Mux(sock, { onControl: () => { }, onData: () => { }, onDead: () => { } }); };
-    const pushTo = async (DM, bundle, dev, { bounds = B } = {}) => {
-      const srv = await deviceOn(dev), mux = await linkTo(srv.address().port);
-      const dm = new DM({ dataDir: t3, bundlePath: bundle, version: '1.1.1', log: () => { }, transport: { kind: 'stream', hostToken: 'vsht_x', getStream: () => null }, upgradeBounds: bounds });
-      const t0 = Date.now();
-      const r = await dm._upgrade(mux, { from: '0.0.1' }).then(() => ({ ok: true }), (e) => ({ ok: false, code: e.code, bytes: e.bytes, size: e.size }));
-      r.ms = Date.now() - t0;
-      try { mux.destroy(); } catch { } srv.close();
-      return r;
+    const linkTo = async (port, onControl = () => { }) => { const sock = net.connect(port, '127.0.0.1'); await new Promise((r) => sock.on('connect', r)); return new Mux(sock, { onControl, onData: () => { }, onDead: () => { } }); };
+    const begin = async (DM, bundle, dev, { bounds = B, onControl } = {}) => {
+      const { srv, st } = await deviceOn(dev), mux = await linkTo(srv.address().port, onControl);
+      const dm = new DM({ dataDir: t3, bundlePath: bundle, version: '1.1.1', log: () => { }, transport: { kind: 'stream', hostToken: 'vsht_x', getStream: () => null }, upgradeBounds: bounds, upgradeClock: VC });
+      const v0 = vclock;
+      const p = dm._upgrade(mux, { from: '0.0.1' }).then(() => ({ ok: true }), (e) => ({ ok: false, code: e.code, bytes: e.bytes, size: e.size }));
+      const out = async () => { const r = await p; r.vms = vclock - v0; return r; };
+      return { p, st, mux, dm, out, close: () => { try { mux.destroy(); } catch { } srv.close(); } };
     };
+    const looks = () => sleep(6 * B.tickMs);   // a few of the looks' real turns
     const STALL_LINE = '        if (now - movedAt >= B.stallMs) failWith(';
     const LANDING_LINE = '        if (allAt != null) { if (now - allAt >= B.landingMs) failWith(';
     const LOOK_LINE = 'looking = true; setImmediate(() => { looking = false; judge(); });';
-    // ① A DEVICE THAT TAKES THE BUNDLE SLOWLY BUT MOVES (one slice every 100 ms: the whole push far past the stall bound's span) LANDS
-    const slow = await pushTo(DeviceManager, BIG, { creditEveryMs: 100 });
-    ok(slow.ok === true && slow.ms > 2 * B.stallMs, `① a device that takes the bundle slowly but MOVES lands — the stall bound counts from the LAST credit, never from the start (${JSON.stringify(slow)})`);
-    const slowR = await pushTo(copyOf(STALL_LINE, '        if (now - t0 >= B.stallMs) failWith(', 'from-start'), BIG, { creditEveryMs: 100 });
+    const run = async (h, step) => { for (let i = 0; i < 40; i++) { const r = await Promise.race([h.p, looks().then(() => null)]); if (r) break; await step(i); } const r = await h.out(); h.close(); return r; };
+    // ① A DEVICE THAT TAKES THE BUNDLE SLOWLY BUT MOVES: one slice each 0.8 of the stall bound on the manager's clock, the whole push far
+    // past the stall bound's span — it LANDS (the bound counts from the LAST credit)
+    const slowly = (h) => run(h, async () => { vclock += 0.8 * B.stallMs; h.st.give(1); });
+    const slow = await slowly(await begin(DeviceManager, BIG, {}));
+    ok(slow.ok === true && slow.vms > 2 * B.stallMs, `① a device that takes the bundle slowly but MOVES lands — the stall bound counts from the LAST credit, on the manager's clock (${JSON.stringify(slow)})`);
+    const slowR = await slowly(await begin(copyOf(STALL_LINE, '        if (now - u0 >= B.stallMs) failWith(', 'from-start'), BIG, {}));
     ok(slowR.ok === false && slowR.code === 'transfer-stalled', `RED (one wall clock: the bound judged from the start, the release's shape): the same moving push is ENDED (${JSON.stringify(slowR)})`);
     // ② CREDITS STOP after two slices: transfer-stalled, with the bytes the device took
-    const stop = await pushTo(DeviceManager, BIG, { creditUpTo: 131072 });
-    ok(stop.ok === false && stop.code === 'transfer-stalled' && stop.bytes === 131072 && stop.size === SIZE_BIG && stop.ms < B.linkCeilingMs, `② the device stops taking: transfer-stalled, «${stop.bytes} of ${stop.size} bytes» — the bytes it took, read from the Mux's own send state (${JSON.stringify(stop)})`);
-    const stopR = await pushTo(copyOf(STALL_LINE, '        if (false) failWith(', 'no-stall'), BIG, { creditUpTo: 131072 }, { bounds: { ...B, linkCeilingMs: 600 } });
+    const stopsAt2 = (h, jump) => run(h, async (i) => { if (i === 0) h.st.give(2); else vclock += jump; });
+    const stop = await stopsAt2(await begin(DeviceManager, BIG, {}), B.stallMs + 1);
+    ok(stop.ok === false && stop.code === 'transfer-stalled' && stop.bytes === 131072 && stop.size === SIZE_BIG, `② the device stops taking: transfer-stalled, «${stop.bytes} of ${stop.size} bytes» — the bytes it took, read from the Mux's own send state (${JSON.stringify(stop)})`);
+    const stopR = await stopsAt2(await begin(copyOf(STALL_LINE, '        if (false) failWith(', 'no-stall'), BIG, {}), B.linkCeilingMs + 1);
     ok(stopR.ok === false && stopR.code === 'try-ceiling', `RED (no stall bound): the stalled push holds on until the try's ceiling (${JSON.stringify(stopR)})`);
     // ③ EVERY BYTE TAKEN, NO ANSWER: landing-silent, every byte named
-    const mute = await pushTo(DeviceManager, SMALL, { answer: 'none' });
+    const silent = (h, jump) => run(h, async () => { vclock += jump; });
+    const mute = await silent(await begin(DeviceManager, SMALL, { auto: true, answer: 'none' }), B.landingMs + 1);
     ok(mute.ok === false && mute.code === 'landing-silent' && mute.bytes === SIZE_SMALL && mute.size === SIZE_SMALL, `③ every byte taken, no answer: landing-silent, «${mute.bytes} of ${mute.size} bytes» (${JSON.stringify(mute)})`);
-    const muteR = await pushTo(copyOf(LANDING_LINE, '        if (allAt != null) { if (false) failWith(', 'no-landing'), SMALL, { answer: 'none' }, { bounds: { ...B, linkCeilingMs: 600 } });
+    const muteR = await silent(await begin(copyOf(LANDING_LINE, '        if (allAt != null) { if (false) failWith(', 'no-landing'), SMALL, { auto: true, answer: 'none' }), B.linkCeilingMs + 1);
     ok(muteR.ok === false && muteR.code === 'try-ceiling', `RED (no landing bound): the silent landing holds on until the try's ceiling (${JSON.stringify(muteR)})`);
-    // ④ THE LINK ENDS during the push: link-lost AT ONCE (the release waited out its timer)
-    const lost = await pushTo(DeviceManager, BIG, { dropAfter: 65536 });
-    ok(lost.ok === false && lost.code === 'link-lost' && lost.ms < B.stallMs && lost.bytes < lost.size, `④ the link ends mid-push: link-lost at once (${JSON.stringify(lost)})`);
+    // ④ THE LINK ENDS during the push: link-lost AT ONCE, with the last bytes SEEN (r14735 (b): the dead link's queue is cleared before
+    // its death is told — a reading of it then counts the never-sent bytes as taken)
+    const lostOf = async (DM) => { const h = await begin(DM, BIG, { auto: false, dropAfter: 65536 }); return run(h, async () => { }); };
+    const lost = await lostOf(DeviceManager);
+    ok(lost.ok === false && lost.code === 'link-lost' && lost.bytes === 0 && lost.vms === 0, `④ the link ends mid-push: link-lost at once, «0 of ${lost.size} bytes» — the last bytes SEEN (${JSON.stringify(lost)})`);
+    const lostR = await lostOf(copyOf('        const took = mux && mux._dead ? lastTaken : this._bytesTaken(mux, size);', '        const took = this._bytesTaken(mux, size);', 'read-dead'));
+    ok(lostR.ok === false && lostR.code === 'link-lost' && lostR.bytes > 0, `RED (the dead link read): its cleared queue counts never-sent bytes as taken («${lostR.bytes}»)`);
     // ⑤ THE DEVICE's OWN END: an answer with no code is landing-error (the spaced kind); a coded one keeps its own word
-    const unc = await pushTo(DeviceManager, SMALL, { answer: 'uncoded' }), cod = await pushTo(DeviceManager, SMALL, { answer: 'coded' });
+    const ends = async (answer) => { const h = await begin(DeviceManager, SMALL, { auto: true, answer }); return run(h, async () => { }); };
+    const unc = await ends('uncoded'), cod = await ends('coded');
     ok(unc.code === 'landing-error' && cod.code === 'bundle-not-synced', `⑤ the device's answer with no code: landing-error; with one: its own word (${unc.code}, ${cod.code})`);
+    // ⑤b A LATE DONE AFTER A BOUND (r14735 (g)): the try ended landing-silent; the device's done that comes after it reaches the link's OWN
+    // handler again (put back at the try's end) — the next hello meets the new version
+    const lateOf = async (DM) => {
+      const seen = []; const h = await begin(DM, SMALL, { auto: true, answer: 'none' }, { onControl: (m) => seen.push(m.op) });
+      vclock += B.landingMs + 1; const r = await h.out();
+      h.st.late(); await sleep(40);
+      h.close();
+      return { code: r.code, seen };
+    };
+    const late = await lateOf(DeviceManager);
+    ok(late.code === 'landing-silent' && late.seen.includes('upgrade-done'), `⑤b a done that comes after the bound reaches the link's own handler again (${JSON.stringify(late)})`);
+    const lateR = await lateOf(copyOf('ended = true; clearInterval(tick); this._liveTries.delete(onStop); mux.onControl = origOnControl;', 'ended = true; clearInterval(tick); this._liveTries.delete(onStop);', 'no-restore'));
+    ok(lateR.code === 'landing-silent' && !lateR.seen.includes('upgrade-done'), `RED (the handler not put back): the late done is swallowed by the ended try (${JSON.stringify(lateR)})`);
+    // ⑤c THE TIMERS AT STOP (r14735 (c)/(g)): a try in flight ENDS when its manager stops (link-lost), its look's timer with it
+    const stopOf = async (DM) => { const h = await begin(DM, BIG, {}); await looks(); h.dm.stop(); const r = await Promise.race([h.p, sleep(300).then(() => null)]); h.close(); return r; };
+    const st1 = await stopOf(DeviceManager);
+    ok(!!st1 && st1.ok === false && st1.code === 'link-lost', `⑤c a manager that stops ends its try in flight at once — no look's timer outlives it (${JSON.stringify(st1)})`);
+    const st1R = await stopOf(copyOf(' for (const f of [...this._liveTries]) { try { f(); } catch { } }', '', 'no-stop-end'));
+    ok(st1R === null, 'RED (stop not ending the try): the push and its look go on after the manager stopped');
     // ⑥ THE HUB's LOOP HELD during the push while the device (its own thread) takes every byte and answers: it LANDS
     const WORKER = "const { parentPort, workerData } = require('worker_threads'); const net = require('net'); const { Mux } = require(workerData.mux);\n" +
       "const srv = net.createServer((sock) => { let size = 0, got = 0; const mux = new Mux(sock, { onControl: (m) => { if (m.op === 'upgrade') size = m.size; }, onData: (chan, buf) => { got += buf.length; mux.credit(chan, buf.length); if (size && got >= size) mux.control({ op: 'upgrade-done' }); }, onDead: () => {} }); });\n" +
@@ -288,10 +315,21 @@ console.log('— device-update unit 1: the bounds by progress, the marks, the re
     // ⑦–⑫ THE MARKS by a stand-in clock, through the HELLO: a fake daemon at the OLD version over the real Mux that takes every byte of an
     // upgrade and says nothing (landing-silent under the bounds above)
     let pushes = 0;
+    // the version its hello says; `done` = it lands a push (then says hello at 9.9.9); `silent` = it takes a push and says nothing (a try
+    // left in flight); else, its bytes taken, it answers a failure with NO code — landing-error, the spaced kind, judged at once (the
+    // bounds read the stand-in clock here)
+    const dmode = { helloV: '0.0.1', done: false, silent: false };
     dsrv.on('connection', (sock) => {
+      let expect = 0, got = 0;
       const mux = new Mux(sock, {
-        onControl: (m) => { if (m.op === 'hello') mux.control({ op: 'hello-ack', protoVersion: PROTO_VERSION, daemonVersion: '0.0.1', capabilities: [], platform: 'win32' }); if (m.op === 'upgrade') pushes++; },
-        onData: (chan, buf) => { mux.credit(chan, buf.length); },
+        onControl: (m) => { if (m.op === 'hello') mux.control({ op: 'hello-ack', protoVersion: PROTO_VERSION, daemonVersion: dmode.helloV, capabilities: [], platform: 'win32' }); if (m.op === 'upgrade') { pushes++; expect = m.size; got = 0; } },
+        onData: (chan, buf) => {
+          mux.credit(chan, buf.length); got += buf.length;
+          if (!expect || got < expect) return;
+          expect = 0;
+          if (dmode.done) { mux.control({ op: 'upgrade-done' }); dmode.helloV = '9.9.9'; setTimeout(() => sock.destroy(), 30); }
+          else if (!dmode.silent) mux.control({ op: 'upgrade-failed', error: 'EIO: i/o error, fsync' });
+        },
         onDead: () => { },
       });
     });
@@ -300,10 +338,10 @@ console.log('— device-update unit 1: the bounds by progress, the marks, the re
     const C = { now: () => clock, setTimeout: (fn, ms) => { const t = { fn, ms, unref() { } }; timers.push(t); return t; }, clearTimeout: (t) => { const i = timers.indexOf(t); if (i >= 0) timers.splice(i, 1); } };
     const journal = [];
     const DPm = create({ rootDir: t3, AGENTD_DIR: t3, agentdHostToken: () => 'x', getHosts: () => null, getMounts: () => null, getMachineMounts: () => null, getPortForwards: () => null, getExitProxy: () => null });
-    const dialIn = async (key, DM = DeviceManager) => {
+    const dialIn = async (key, DM = DeviceManager, ledger = null) => {
       const s = net.connect(dsrv.address().port, '127.0.0.1'); await new Promise((r) => s.on('connect', r));
       let live = s; const closed = new Promise((res) => s.on('close', () => { live = null; setTimeout(() => res('pending'), 30); }));
-      const dm = new DM({ dataDir: t3, bundlePath: SMALL, version: '1.1.1', log: () => { }, journal: (l) => journal.push(l), helloKey: 'dev:' + key, transport: { kind: 'stream', hostToken: 'vsht_x', getStream: () => live }, upgradeLedger: DPm.upgradeLedgerFor(key), upgradeBounds: B, upgradeClock: C });
+      const dm = new DM({ dataDir: t3, bundlePath: SMALL, version: '1.1.1', log: () => { }, journal: (l) => journal.push(l), helloKey: 'dev:' + key, transport: { kind: 'stream', hostToken: 'vsht_x', getStream: () => live }, upgradeLedger: ledger || DPm.upgradeLedgerFor(key), upgradeBounds: B, upgradeClock: C });
       const r = await Promise.race([dm.connect().then(() => 'connected'), closed, sleep(3000).then(() => 'pending')]);
       return { dm, r };
     };
@@ -311,8 +349,8 @@ console.log('— device-update unit 1: the bounds by progress, the marks, the re
     // ⑦ THE FIRST SILENCE puts the version in the marks: ONE try at a hello, said in ONE journal line by the machine's key
     const a = await dialIn('devM'); a.dm.stop();
     const l1 = L.get('9.9.9') || {};
-    ok(pushes === 1 && l1.spaced === true && l1.mark === 0 && l1.tries === 1 && l1.code === 'landing-silent' && l1.nextAt === clock + 120000, `⑦ the FIRST silence puts the version in the marks (mark 1 in 2 min), after ONE try`, l1);
-    ok(journal.some((l) => /^\[agentd\] update try 1 to 9\.9\.9 of machine dev:devM: landing-silent after \d+ of \d+ bytes — the next try at mark 1 of 5, in 2 min/.test(l)) && !journal.some((l) => /127\.0\.0\.1|Error:/.test(l)), `the REASON: ONE journal line — the machine by its key, the closed word, the bytes; no address, no error's message (${journal[journal.length - 1]})`);
+    ok(pushes === 1 && l1.spaced === true && l1.mark === 0 && l1.tries === 1 && l1.code === 'landing-error' && l1.nextAt === clock + 120000, `⑦ the FIRST failure of the spaced kind puts the version in the marks (mark 1 in 2 min), after ONE try`, l1);
+    ok(journal.some((l) => /^\[agentd\] update try 1 to 9\.9\.9 of machine dev:devM: landing-error after \d+ of \d+ bytes — the next try at mark 1 of 5, in 2 min/.test(l)) && !journal.some((l) => /127\.0\.0\.1|Error:/.test(l)), `the REASON: ONE journal line — the machine by its key, the closed word, the bytes; no address, no error's message (${journal[journal.length - 1]})`);
     const b = await dialIn('devM');
     ok(pushes === 1 && b.r === 'connected' && timers.length === 1 && timers[0].ms === 120000, `⑧ a hello BEFORE mark 1 is due opens the link WITHOUT a push (a person waits behind ONE try an update), mark 1 armed on it (${JSON.stringify({ pushes, r: b.r, timers: timers.map((t) => t.ms) })})`);
     // ⑨ mark 1 on an IDLE link: the try goes over it (counted), ends landing-silent, the next mark (15 min); its link is dropped
@@ -332,8 +370,10 @@ console.log('— device-update unit 1: the bounds by progress, the marks, the re
     c.dm._conn.sessions.set(99, { onExit() { } });   // a person's live terminal on that link
     clock += 15 * 60000; timers.splice(timers.indexOf(mk2), 1); mk2.fn();
     await sleep(60);
-    ok(c.r === 'connected' && pushes === 2 && journal.some((l) => /its mark came while its link holds a live session/.test(l)), `⑪ mark 2 came while the link holds a live session: NO try (nothing of a person's ends) — said in the journal`);
+    const slowLook = timers.some((t) => t.ms === 60000);
+    ok(c.r === 'connected' && pushes === 2 && slowLook && journal.some((l) => /its mark came while its link holds a live session/.test(l)), `⑪ mark 2 came while the link holds a live session: NO try (nothing of a person's ends), a SLOW LOOK stays on that link — said in the journal`);
     c.dm._conn.sessions.clear(); c.dm.stop();
+    ok(!timers.some((t) => t.ms === 60000), '⑤c / ⑪ the TIMERS AT STOP: the slow look ends with its manager (stop clears it)');
     const d = await dialIn('devM'); d.dm.stop();
     ok(pushes === 3 && (L.get('9.9.9') || {}).mark === 2, `a machine whose link is never idle: ITS TRIES ARE ITS HELLOS — the first hello after the due mark pushes, before the ok`, L.get('9.9.9'));
     // ⑫ THE FIFTH MARK's failure gives the version up: the next hello opens the link with no push and no mark
@@ -343,6 +383,33 @@ console.log('— device-update unit 1: the bounds by progress, the marks, the re
     const f = await dialIn('devM');
     ok(pushes === 4 && lf.final === true && f.r === 'connected' && timers.length === tb, `⑫ the FIFTH mark's failure gives the version up: the next hello opens the link with no push and no mark (never without end)`, lf);
     f.dm.stop();
+    // ⑪b THE SLOW LOOK (r14735 (d)): a link busy at its mark gets its try once it goes idle — the look counts no try while it is busy
+    const SLOW_LINE = '      this._markTimer = this._upSet(() => { this._markTimer = null; this._markTry(expected, conn); }, this._upBounds.slowLookMs);\n';
+    const busyLeg = async (key, DM) => {
+      DPm.upgradeLedgerFor(key).set('9.9.9', { tries: 2, spaced: true, mark: 1, nextAt: clock + 15 * 60000, code: 'landing-silent' });
+      const p0 = pushes, cb = await dialIn(key, DM);
+      const mk = timers[timers.length - 1]; timers.splice(timers.indexOf(mk), 1);
+      cb.dm._conn.sessions.set(99, { onExit() { } });   // a person's live terminal on that link
+      clock += 15 * 60000; mk.fn(); await sleep(30);
+      const busy = pushes - p0, look = timers.find((t) => t.ms === 60000);
+      cb.dm._conn.sessions.clear();   // the person closes it: the link is idle
+      if (look) { timers.splice(timers.indexOf(look), 1); look.fn(); }
+      await waitFor(() => pushes - p0 === 1, 1500);
+      const tried = pushes - p0; cb.dm.stop();
+      return { busy, look: !!look, tried };
+    };
+    const bz = await busyLeg('devB', DeviceManager);
+    ok(bz.busy === 0 && bz.look === true && bz.tried === 1, `⑪b a link busy at its mark: no try; its slow look gives the try once the link is idle (${JSON.stringify(bz)})`);
+    const bzR = await busyLeg('devBR', copyOf(SLOW_LINE, '', 'no-slow-look'));
+    ok(bzR.busy === 0 && bzR.look === false && bzR.tried === 0, `RED (no slow look): the busy link that went idle waits for a hello it may never send (${JSON.stringify(bzR)})`);
+    // ⑫b r14735 (e): a hello at the EXPECTED version writes the ledger only where the record differs — a clean record, no write
+    const writesAt = async (key, DM) => {
+      let sets = 0; const Lw = DPm.upgradeLedgerFor(key); const counted = { get: (v) => Lw.get(v), set: (v, r) => { sets++; Lw.set(v, r); } };
+      dmode.helloV = '9.9.9';
+      try { const x = await dialIn(key, DM, counted); x.dm.stop(); const y = await dialIn(key, DM, counted); y.dm.stop(); return { sets, r: x.r }; } finally { dmode.helloV = '0.0.1'; }
+    };
+    const wr = await writesAt('devV', DeviceManager), wrR = await writesAt('devVR', copyOf('if (ledgerDirty(this._ledgerRead(expected))) this._ledgerWrite(', 'this._ledgerWrite(', 'write-always'));
+    ok(wr.r === 'connected' && wr.sets === 0 && wrR.sets === 2, `⑫b two hellos at the expected version over a clean record write NOTHING (RED, written at each hello: ${wrR.sets})`, { wr, wrR });
     // ⑬ EACH END's ROAD (the codes table): the spaced kind enters the marks at its first failure; every other end keeps the release's
     // three; a signature refusal is never pushed again
     const roadOf = (code, tries) => {
@@ -360,6 +427,7 @@ console.log('— device-update unit 1: the bounds by progress, the marks, the re
     // its record at «pushing». The next life's hello judges it FIRST, as a lost link: a restart loop never turns into a loop of pushes.
     // The crash stands in: a manager whose push is in flight loses its judges (nothing of it is written again), then it stops.
     const crashIn = async (key, DM) => {
+      dmode.silent = true;   // the device takes the push and says nothing: the try is in flight when the hub dies
       const s = net.connect(dsrv.address().port, '127.0.0.1'); await new Promise((r) => s.on('connect', r));
       const before = pushes;
       const dm = new DM({ dataDir: t3, bundlePath: SMALL, version: '1.1.1', log: () => { }, journal: (l) => journal.push(l), helloKey: 'dev:' + key, transport: { kind: 'stream', hostToken: 'vsht_x', getStream: () => s }, upgradeLedger: DPm.upgradeLedgerFor(key), upgradeBounds: { ...B, landingMs: 5000, stallMs: 5000 }, upgradeClock: C });
@@ -368,6 +436,7 @@ console.log('— device-update unit 1: the bounds by progress, the marks, the re
       if (end === 'pushed') { dm._tryFailed = () => { }; dm._refused = () => { }; dm._tryDone = () => { }; }   // the hub DIES: nothing of this try is judged
       dm.stop(); try { s.destroy(); } catch { }
       await Promise.race([conn, sleep(200)]);
+      dmode.silent = false;
       return end === 'pushed';
     };
     const NOJUDGE = copyOf("            if (msg.daemonVersion !== expected && led.code === 'pushing') {", "            if (false) {", 'no-judge');
@@ -391,7 +460,8 @@ console.log('— device-update unit 1: the bounds by progress, the marks, the re
     ok(mmR.pushes === 1, `RED (no judge): the same mark, still due, is pushed again at every start (${JSON.stringify(mmR)})`);
     // ⑬c round 378's MUST 1 (r14735): A MARK's PUSH HOLDS ITS LINK — a session asked during that push lands on the link that FOLLOWS it
     // and lives (the failed try drops the pushing link; the device dials again)
-    const holdLeg = async (key, DM) => {
+    const holdLeg = async (key, DM, { landed = false } = {}) => {
+      dmode.done = landed; dmode.helloV = '0.0.1';   // landed: the push lands and the device (re-exec'd) says hello at 9.9.9
       let cur = null, redial = true;
       const open = async () => { const s = net.connect(dsrv.address().port, '127.0.0.1'); await new Promise((r) => s.on('connect', r)); s.on('close', () => { if (cur === s) cur = null; if (redial) setTimeout(() => { open().catch(() => { }); }, 20); }); cur = s; };
       await open();
@@ -404,11 +474,14 @@ console.log('— device-update unit 1: the bounds by progress, the marks, the re
       await sleep(100);
       const lives = !!asked && dm._conn === asked && !asked.mux._dead;
       redial = false; dm.stop(); try { cur && cur.destroy(); } catch { }
+      dmode.done = false; dmode.helloV = '0.0.1';
       return { same: asked === first, lives };
     };
     const hl = await holdLeg('devQ', DeviceManager);
     ok(hl.same === false && hl.lives === true, `⑬c a session asked during a mark's push waits, lands on the link that FOLLOWS the push and lives (${JSON.stringify(hl)})`);
     const NOHOLD = copyOf('    while (this._pushing && !(on && on === this._pushing.on)) { try { await this._pushing.done; } catch { } }\n', '', 'no-hold');
+    const hlL = await holdLeg('devQL', DeviceManager, { landed: true });
+    ok(hlL.same === false && hlL.lives === true, `⑬c THE INSTANT A MARK's PUSH LANDS (r14738): a caller waiting in connect() gets the link that FOLLOWS — the pushing link is let go before the hold is released, by construction — and it lives (${JSON.stringify(hlL)})`);
     const hlR = await holdLeg('devQR', NOHOLD);
     ok(hlR.same === true, `RED (no hold): the session lands on the PUSHING link, which the failed try then drops (${JSON.stringify(hlR)})`);
     // ⑭ THE LEDGER HOLDS ACROSS A RESTART: a fresh module (its memory empty) reads the record its store kept

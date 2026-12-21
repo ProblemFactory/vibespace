@@ -68,7 +68,8 @@ const BY_UNIT_CURE = 'system:unit-cure'; // B-43ba road (i): the hub reads (and 
 //     linkCeilingMs   5 min over an OPEN link (a mark, an owner's Allow): the ok went before it, nobody waits behind it
 //   tickMs     the progress look's pace. Each look first lets the loop READ what waits in the socket (setImmediate runs after the
 //              turn's poll), then judges: a credit or an answer that arrived while the hub's loop was held is seen before any bound.
-const UPGRADE_BOUNDS = Object.freeze({ stallMs: 20000, landingMs: 30000, helloCeilingMs: 120000, linkCeilingMs: 300000, tickMs: 1000 });
+//   slowLookMs the pace of a mark's look on a link that holds something (r14735 (d)): no try is counted until the link is idle
+const UPGRADE_BOUNDS = Object.freeze({ stallMs: 20000, landingMs: 30000, helloCeilingMs: 120000, linkCeilingMs: 300000, tickMs: 1000, slowLookMs: 60000 });
 // THE MARKS from the FIRST failure of the SPACED kind (主开发 r14730 (1)): the next hellos open the link WITHOUT a push until the first
 // mark is due, so a slow machine costs a person ONE try's wait an update, never three back to back. ONE closed list a machine and
 // version; at a mark a try goes only on a link that holds nothing a re-exec would end (_holdsLive), else at the first hello after the
@@ -81,6 +82,8 @@ const SPACED_CODES = Object.freeze(['transfer-stalled', 'landing-silent', 'try-c
 /** one ledger record, whole: {tries, gaveUp (the stuck item said), spaced (in the marks), mark, nextAt, code, bytes, size, final, pushId
  *  (the try in flight: code `pushing`)} (the release's {tries, gaveUp} reads as one) */
 const ledOf = (r) => ({ tries: Number(r && r.tries) || 0, gaveUp: !!(r && r.gaveUp), spaced: !!(r && r.spaced), mark: Number(r && r.mark) || 0, nextAt: Number(r && r.nextAt) || 0, code: r && typeof r.code === 'string' ? r.code : null, bytes: r && Number.isFinite(r.bytes) ? r.bytes : null, size: r && Number.isFinite(r.size) ? r.size : null, final: !!(r && r.final), pushId: r && typeof r.pushId === 'string' ? r.pushId : null });
+/** a record that is not the clean one (r14735 (e): a hello at the expected version writes the ledger only where it differs) */
+const ledgerDirty = (l) => !!(l.tries || l.gaveUp || l.spaced || l.final || l.code || l.pushId || l.mark || l.nextAt || l.bytes != null || l.size != null);
 /** a try's end → its CLOSED code word: the bounds' own (SPACED_CODES), the device's code as it said it (its own closed list, [\w-], at
  *  most 40), landing-error for its answer with none, unsigned-local-build, not-converged; a throw of this hub's own by its code, else error */
 const codeOf = (e) => { const c = e && typeof e.code === 'string' ? e.code.replace(/[^\w-]/g, '').slice(0, 40) : ''; return c || (e && e.fromDevice ? 'landing-error' : 'error'); };
@@ -209,6 +212,7 @@ class DeviceManager {
     this._upClear = typeof uc.clearTimeout === 'function' ? uc.clearTimeout : clearTimeout;
     this._journal = typeof journal === 'function' ? journal : null;
     this._markTimer = null;
+    this._liveTries = new Set();   // each try in flight's end (stop() ends them: r14735 (c))
     // B-43ba road (i) (r10606 L5): the unit's read and its cure each run under the agent's own bound (its run-cmd timeoutMs), the hub
     // waiting `wait` more for the answer. THE WINDOW in front of the ok (every caller waiting on this connection waits through it) is
     // at most 4 + 1 + 8 + 1 = 14 s before the push — within the shortest bound a create waits on a machine with: the CLI-location ask
@@ -425,7 +429,7 @@ class DeviceManager {
    *  in the marks (the next hellos open the link without a push until the first is due); a failed try in the marks moves to the next,
    *  the fifth mark's failure gives the version up. EVERY OTHER END keeps the release's road: a signature refusal was given up by
    *  _refused; any other is counted and the third gives the version up. The stuck item is said once, when three tries have failed. */
-  _tryFailed(e, { from, expected, info = null, pushId = null }) {
+  _tryFailed(e, { from, expected, info = null, pushId = null, dropped = false }) {
     // r14735 MUST 2: the record as it stands, judged once — a try whose record a later hello already judged (its push id gone) moves nothing
     const led = this._ledgerRead(expected);
     if (pushId != null && led.pushId !== pushId) return;
@@ -447,7 +451,7 @@ class DeviceManager {
     }
     if (led.tries >= 3 && !led.gaveUp) this._giveUp(led, from, expected, info);
     this._ledgerWrite(expected, led);
-    this._journalLine(`[agentd] update try ${led.tries} to ${expected} of machine ${this._machineKey()}: ${code}${led.bytes != null && led.size != null ? ` after ${led.bytes} of ${led.size} bytes` : ''} — ${next}`);
+    this._journalLine(`[agentd] update try ${led.tries} to ${expected} of machine ${this._machineKey()}: ${code}${led.bytes != null && led.size != null ? ` after ${led.bytes} of ${led.size} bytes` : ''}${dropped ? ' — its link dropped' : ''} — ${next}`);
   }
   /** device-update unit 1 (主开发 r14735 MUST 2): A TRY's START writes its own word with the count — code `pushing` and a push id — so a
    *  hello that finds the record still at that word (a hub restarted in the middle of a push: an update, a crash loop) judges that try
@@ -509,13 +513,20 @@ class DeviceManager {
     const led = this._ledgerRead(expected);
     if (!this._tryDue(led)) { this._armMark(expected, conn); return; }   // not due yet (a clock moved back), or given up
     if (!DP.allows(DP.reportOf(conn.info.policy), 'upgrade') || !fs.existsSync(this._bundlePath) || !this._mayPush(from, expected) || this._upgradeHeld(from) !== null) return;   // their own roads say why
-    if (this._holdsLive(conn)) { this._journalLine(`[agentd] update to ${expected} of machine ${this._machineKey()}: its mark came while its link holds a live session, a stream or a request — the try waits for the next hello`); return; }
+    if (this._holdsLive(conn)) {
+      // r14735 (d): a SLOW LOOK stays on this same link (it counts no try), so a link that goes idle later gets its try; the next hello
+      // stays the try's other place. Said once a link.
+      if (!conn._upBusySaid) { conn._upBusySaid = true; this._journalLine(`[agentd] update to ${expected} of machine ${this._machineKey()}: its mark came while its link holds a live session, a stream or a request — a slow look stays on the link (no try counted); the try's other place is the next hello`); }
+      this._markTimer = this._upSet(() => { this._markTimer = null; this._markTry(expected, conn); }, this._upBounds.slowLookMs);
+      try { this._markTimer && this._markTimer.unref && this._markTimer.unref(); } catch { }
+      return;
+    }
     // ONE STEP (r14735 MUST 1): the look above and the mark here, nothing between them — from now to the push's end the link takes no
     // new work (connect() waits and gets the link that follows; a reverse forward's accept is refused)
     let release = null; const holding = { on: conn, done: new Promise((r) => { release = r; }) };
     this._pushing = holding;
     this._journalLine(`[agentd] update to ${expected} of machine ${this._machineKey()}: its mark (${led.mark + 1} of ${this._upMarks.length}) on an idle link — try ${led.tries + 1}`);
-    this._pushOverLink({ from, expected, mux: conn.mux, platform: conn.info.platform, info: conn.info, dropOnFail: true }).catch(() => { })
+    this._pushOverLink({ from, expected, mux: conn.mux, platform: conn.info.platform, info: conn.info }).catch(() => { })
       .finally(() => { if (this._pushing === holding) this._pushing = null; release(); });
   }
 
@@ -756,7 +767,7 @@ class DeviceManager {
             // agent older than the installer's first unit (2.162.0) never ran under one.
             const cureFirst = held !== 'deny' && this._transport.kind !== 'local' && UC.asksFirst(msg.platform) && !UC.predatesUnit(msg.daemonVersion) && msg.daemonVersion !== expected && due && DP.allows(pol, 'upgrade') && fs.existsSync(this._bundlePath) && this._mayPush(msg.daemonVersion, expected);
             const openLink = () => {
-              if (msg.daemonVersion === expected) { this._ledgerWrite(expected, { tries: 0, gaveUp: false }); try { this._onVersionMatch?.(expected); } catch { } }
+              if (msg.daemonVersion === expected) { if (ledgerDirty(this._ledgerRead(expected))) this._ledgerWrite(expected, { tries: 0, gaveUp: false }); try { this._onVersionMatch?.(expected); } catch { } }   // r14735 (e): written only where the record differs
               mux.control({ op: 'ok' });
               settled = true;
               const sessions = new Map(); // chan → { onData, onExit }
@@ -942,23 +953,30 @@ class DeviceManager {
       // device-update unit 1: THE BOUNDS BY PROGRESS (UPGRADE_BOUNDS) in place of the release's one 30 s timer; every end is ONE audit
       // line by its closed code word, and a failed end carries the bytes the device took (e.bytes of e.size)
       const B = this._upBounds, size = bundle.length, ceiling = Number(ceilingMs) > 0 ? Number(ceilingMs) : B.linkCeilingMs;   // the hello hands its own (2 min); an open link's is 5 min
-      let ended = false, looking = false, lastTaken = 0, movedAt = t0, allAt = null;
+      // the bounds read THE MANAGER's CLOCK (r14735 (c): a suite hands its stand-in one — no leg waits on the wall); the look's own pace
+      // is unref'd, and a try ENDS when its manager stops (stop() calls every live try's end: link-lost)
+      const u0 = this._upNow();
+      let ended = false, looking = false, lastTaken = 0, movedAt = u0, allAt = null;
       const origOnControl = mux.onControl, origOnDead = mux.onDead;
       const tick = setInterval(() => { if (ended || looking) return; looking = true; setImmediate(() => { looking = false; judge(); }); }, B.tickMs);
-      const end = () => { ended = true; clearInterval(tick); mux.onControl = origOnControl; if (mux.onDead === onDead) mux.onDead = origOnDead; };
+      try { tick.unref?.(); } catch { }
+      const onStop = () => failWith('link-lost', 'upgrade: its manager stopped');
+      this._liveTries.add(onStop);
+      const end = () => { ended = true; clearInterval(tick); this._liveTries.delete(onStop); mux.onControl = origOnControl; if (mux.onDead === onDead) mux.onDead = origOnDead; };
       const failWith = (code, words, extra = {}) => {
         if (ended) return;
-        const took = this._bytesTaken(mux, size);
+        // a dead link's queue is cleared BEFORE its death is told (Mux._die): its bytes are the last SEEN (r14735 (b)), never a reading of it
+        const took = mux && mux._dead ? lastTaken : this._bytesTaken(mux, size);
         end(); said(false, code);
         reject(Object.assign(new Error(words), { code, bytes: took, size }, extra));
       };
       // the bounds, judged AFTER the turn's poll read what waited in the socket (a held hub loop's credits and answers come first)
       const judge = () => {
         if (ended) return;
-        const now = Date.now(), taken = this._bytesTaken(mux, size);
+        const now = this._upNow(), taken = this._bytesTaken(mux, size);
         if (taken > lastTaken) { lastTaken = taken; movedAt = now; }
         if (taken >= size && allAt == null) allAt = now;
-        if (now - t0 >= ceiling) return failWith('try-ceiling', `upgrade: not landed within the try's ceiling (${Math.round(ceiling / 1000)} s)`);
+        if (now - u0 >= ceiling) return failWith('try-ceiling', `upgrade: not landed within the try's ceiling (${Math.round(ceiling / 1000)} s)`);
         if (allAt != null) { if (now - allAt >= B.landingMs) failWith('landing-silent', `upgrade: every byte taken, no answer in ${Math.round(B.landingMs / 1000)} s`); return; }
         if (now - movedAt >= B.stallMs) failWith('transfer-stalled', `upgrade: no byte taken in ${Math.round(B.stallMs / 1000)} s`);
       };
@@ -1335,12 +1353,15 @@ class DeviceManager {
   }
   /** ONE push over an OPEN link — the road an owner's Allow takes (lane hub-act-ask) and a mark's try (device-update unit 1): a Linux
    *  agent's unit read (and cured) first where it asks it, the try counted at its start, the push, then the link dropped and dialed
-   *  again (the re-exec). A failed try is said and kept (_tryFailed); a MARK's failed try drops its link too (`dropOnFail`): the device's
-   *  half-received bundle never meets a second push on the same channel, and the next hello is the next place. A mark runs only on a
-   *  link that holds nothing (_holdsLive), so nothing of a person's ends with that drop. */
-  _pushOverLink({ from, expected, mux, sock = null, platform, info = null, asked = null, cure = null, dropOnFail = false }) {
+   *  again (the re-exec). A failed try is said and kept (_tryFailed) and its link is DROPPED TOO, on every road (r14735 (a)): bytes of
+   *  the bundle still queued never land after «failed» was said, and the device's half-received bundle never meets a second push on the
+   *  same channel; the next hello is the next place. A mark runs only on a link that holds nothing (_holdsLive), so nothing of a
+   *  person's ends with that drop; an owner's Allow is asked again at that hello. */
+  _pushOverLink({ from, expected, mux, sock = null, platform, info = null, asked = null, cure = null }) {
     const cureNow = cure != null ? cure : (this._transport.kind !== 'local' && UC.asksFirst(platform) && !UC.predatesUnit(from));
-    const again = () => { try { (sock || mux).destroy(); } catch { } setTimeout(() => { this.connect().catch(() => { }); }, 700); };   // the re-exec window, as at hello
+    // THE LINK THAT FOLLOWS, BY CONSTRUCTION (r14738): the pushing link is let go HERE, before the push's promise settles and a mark's
+    // hold is released — so a caller waiting in connect() can never be handed the dying link (Mux._die also tells its death at once)
+    const again = () => { if (this._conn && this._conn.mux === mux) this._conn = null; try { (sock || mux).destroy(); } catch { } setTimeout(() => { this.connect().catch(() => { }); }, 700); };   // the re-exec window, as at hello
     // the unit's read on THIS link: a mark's push holds it (r14735), so the read's requests name it (`on`) and pass that hold
     const on = this._pushing && this._pushing.on && this._pushing.on.mux === mux ? this._pushing.on : null;
     return (cureNow ? this._unitCure(DP.reportOf(this._conn.info && this._conn.info.policy), (line, ms) => this._request({ op: 'run-cmd', cmd: 'sh', args: ['-c', line], timeoutMs: ms, waitMs: ms + this._unitCureMs.wait, by: BY_UNIT_CURE }, { asked, on })) : Promise.resolve(null)).then((v) => {
@@ -1352,7 +1373,7 @@ class DeviceManager {
         this._trusted(done, from, expected); // int316: device-bundle-signing's first-trust door, as at hello
         this._tryDone(expected, pushId);
         again();
-      }, (e) => { this._refused(e, from, expected, null, pushId); this._tryFailed(e, { from, expected, info: info || (this._conn && this._conn.info), pushId }); if (dropOnFail) again(); throw e; }); // int316: a signature the device refused gives up at once, as at hello
+      }, (e) => { this._refused(e, from, expected, null, pushId); this._tryFailed(e, { from, expected, info: info || (this._conn && this._conn.info), pushId, dropped: true }); again(); throw e; }); // int316: a signature the device refused gives up at once, as at hello
     });
   }
   /** B-43ba ROAD (i) (主开发 r10402 (C), r10421): THE UNIT's CURE BEFORE AN UPDATE. A paired Linux agent this hub would update is read by
@@ -2449,7 +2470,7 @@ class DeviceManager {
 
   /** Is the device answering on THIS link right now? (a bounded mux ping; false when not connected) */
   ping(ms = 1500) { const mux = this._conn?.mux; return mux ? mux.ping(ms) : Promise.resolve(false); }
-  stop() { this._foldEndAll(); this._clearMark(); this._stopped = true; this._conn?.mux?.destroy(); this._conn = null; }   // B-c632: an open fold is said
+  stop() { this._foldEndAll(); this._clearMark(); for (const f of [...this._liveTries]) { try { f(); } catch { } } this._stopped = true; this._conn?.mux?.destroy(); this._conn = null; }   // B-c632: an open fold is said; unit 1: no try outlives its manager
 }
 
 // THE GREETING IS JUDGED BEFORE IT IS BELIEVED (lane lg-remote-hardening, B-7f0b — design q-042 D8a). A device's hello-ack
