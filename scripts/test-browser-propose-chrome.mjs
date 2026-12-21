@@ -300,9 +300,9 @@ try {
     check('① the agent\'s own chromium browser reached the fixture page by its name (host-resolver-rules) and its script read navigator.webdriver = false — the AUTOMATION FLAG, in the production shape (rung D\'s spawn config)', !!b0 && b0.wd === 'false', hits.slice(0, 6));
     // r14784: THE CONTROL IS FORMED BY WHAT THE DRIVER REALLY TAKES — the agent's own composition: the CLI's own rule (childEnv) over
     // the environment the agent's CLI ran with (the stand-in records it, env-<pid>.json — the very process.env its CLI calls inherit),
-    // with exactly TWO differences: a session name of its own, and the pair taken out. No profile folder is handed: the driver mints
-    // each launch's own temporary profile (src/browser-facts.js 630 — under the TMPDIR the answer names), so two sessions never share
-    // one. A failed step's NOT FORMED carries the DRIVER'S OWN WORDS for it, bounded, sign-ins and addresses masked before the cut.
+    // with THREE differences: a session name of its own, the pair taken out, and a profile folder of its own (r14836 — the agent's config
+    // names its KEPT folder, so a control without its own would share the live agent browser's profile: Chrome's exit 21, PROFILE_IN_USE).
+    // A failed step's NOT FORMED carries the DRIVER'S OWN WORDS for it, bounded, sign-ins and addresses masked before the cut.
     // row B-4112 (主开发 r14732 (1)): THE WebMCP NAMES ON A REAL PAGE — the measure made ours. The fixture page reports, at its load and
     // 1 s later, every own name of navigator, Navigator.prototype, document, Document.prototype and window holding «modelContext» or
     // «webmcp» (the five a peer group measured are among them). WITH the pair (the agent's own browser — /resolve's answer, the CLI,
@@ -325,8 +325,16 @@ try {
       // path is exactly as long as the agent's: within the limit wherever the agent's own is
       const s0 = String(built.env.AGENT_BROWSER_SESSION || 'vs-ctl');
       const ctlSession = s0.slice(0, -1) + (s0.endsWith('w') ? 'x' : 'w');
-      const envC = { ...built.env, AGENT_BROWSER_SESSION: ctlSession };   // difference 1: its own session, the same length
+      // r14836 (row 3685: Chrome exited 21 — Chromium 159's chrome_result_codes.h CHROME_RESULT_CODE_PROFILE_IN_USE, «The profile was in
+      // use on another host»): the agent's spawn file names its KEPT folder as the browser's profile (browser-env keptDir →
+      // generatedConfigParts' config.profile), and the control ran over that same config — the agent's own folder, held by its live
+      // Chrome. So the control has a PROFILE FOLDER OF ITS OWN under the leg's scratch root (never the agent's, never a person's), handed
+      // by AGENT_BROWSER_PROFILE — the driver takes it (help-0.38.2 203–205) and ranks the environment over a config file (282–287)
+      const ownProfile = path.join(stubDir, 'wctl-profile'); fs.mkdirSync(ownProfile, { recursive: true });
+      const envC = { ...built.env, AGENT_BROWSER_SESSION: ctlSession, AGENT_BROWSER_PROFILE: ownProfile };   // difference 1: its own session, the same length · difference 3: its own profile folder
       delete envC.AGENT_BROWSER_NO_WEBMCP;                                                                       // difference 2: the pair out
+      const agentProfile = (() => { try { const c = JSON.parse(fs.readFileSync(String(built.env.AGENT_BROWSER_CONFIG || ''), 'utf8')); return c && typeof c.profile === 'string' ? c.profile : null; } catch { return null; } })();
+      if (agentProfile && path.resolve(agentProfile) === path.resolve(ownProfile)) return { formed: false, why: 'the control\'s profile folder is the one the agent\'s config names — it would never launch beside the live agent browser' };
       const cwdC = path.join(stubDir, 'wctl'); fs.mkdirSync(cwdC, { recursive: true });
       const runC = (argv) => new Promise((resolve) => { let out = ''; let c = null; try { c = spawn(realAb.path, argv, { env: envC, cwd: cwdC, stdio: ['ignore', 'pipe', 'pipe'] }); } catch (e) { resolve({ code: 'spawn', out: String(e && e.message) }); return; } c.stdout.on('data', (d) => { out += d; }); c.stderr.on('data', (d) => { out += d; }); const t = setTimeout(() => { try { c.kill('SIGKILL'); } catch { } }, 90000); c.on('close', (code) => { clearTimeout(t); resolve({ code, out: out.slice(-600) }); }); });
       const ver = await runC(['--version']);   // round 379 (e): the driver's version the control met, named in its words
@@ -338,11 +346,11 @@ try {
       while (Date.now() - t0 < 15000 && !hits.some((h) => h.path === '/beacon' && h.p === '/control' && h.t === 'late')) await sleep(200);
       const closed = await runC(['close']);
       const bc = hits.filter((h) => h.path === '/beacon' && h.p === '/control');
-      return { formed: true, version, hadPair, opened: opened.code, said: opened.code === 0 ? null : wordsOf(opened), closed: closed.code, beacons: bc.length, names: [...new Set(bc.flatMap(namesOf))] };
+      return { formed: true, version, hadPair, ownProfile: path.basename(ownProfile), agentNamesAProfile: !!agentProfile, opened: opened.code, said: opened.code === 0 ? null : wordsOf(opened), closed: closed.code, beacons: bc.length, names: [...new Set(bc.flatMap(namesOf))] };
     })();
     if (!ctl.formed || !ctl.beacons) check(`① B-4112 the WebMCP names — NOT FORMED: the control page never reported (${!ctl.formed ? ctl.why : ctl.opened !== 0 ? `the control's own «open» exited ${ctl.opened} — the driver said «${ctl.said || 'nothing'}»` : 'its own browser opened and no beacon came'}; the driver ${ctl.version || 'unread'})`, false, ctl);
     else if (!ctl.names.length) check(`① B-4112 the WebMCP names — NOT FORMED: the composition WITHOUT the pair shows none of the names on the driver ${ctl.version} — a Chrome that shows none measures nothing`, false, ctl);
-    else check(`① B-4112 the WebMCP names on a real page (the driver ${ctl.version}): WITH the pair (the agent's own browser) NONE of them; its CONTROL (the agent's own composition, the pair taken out, a session of its own — the driver's own temporary profile) shows ${ctl.names.join(', ')}`, mine.length > 0 && gateOf(ctl.hadPair) && verdictOf(mine.every((h) => namesOf(h).length === 0)), { mine: mine.map((h) => ({ p: h.p, t: h.t, mc: h.mc })), control: ctl });
+    else check(`① B-4112 the WebMCP names on a real page (the driver ${ctl.version}): WITH the pair (the agent's own browser) NONE of them; its CONTROL (the agent's own composition, the pair taken out, a session and a profile folder of its own) shows ${ctl.names.join(', ')}`, mine.length > 0 && gateOf(ctl.hadPair) && verdictOf(mine.every((h) => namesOf(h).length === 0)), { mine: mine.map((h) => ({ p: h.p, t: h.t, mc: h.mc })), control: ctl });
   } else skip('① the automation flag on a real browser: ' + realAb.error);
   const c0 = await cardState();
   const order = await evalJs(`(() => { const all = [...document.querySelectorAll('.chat-msg')]; const card = all.findIndex((m) => m.matches('${CARD}')); const bash = all.findIndex((m) => m.matches('[data-tool-id="toolu_bp1"]') || !!m.querySelector('[data-tool-id="toolu_bp1"]')); const words = all.findIndex((m) => /I told you on the card in the chat/.test(m.textContent) && !m.matches('${CARD}')); return { card, bash, words, n: all.length }; })()`);
