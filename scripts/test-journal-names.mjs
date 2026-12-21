@@ -123,6 +123,7 @@ const JOURNAL_NAMES_RATCHET = Object.freeze({
     [5, 44],   // 2026-12-20, lane lg-vault-file (B-ae8c's rest, the third family nobody holds, 主开发 r14585, on channel-store's tip): secret-shapes' six are calls of the masking module's own COLLECTOR (sayer: a push of the trigger's head into the caller's said list, for the sender's answer) — the NOT A SEAM list's third row, kind collector, EXACT 16 calls, its three proofs (the maker pushes and never logs; say bound once from it; THE HEAD, NEVER THE VALUE); no product byte; the file's row leaves the block
     [5, 39],   // 2026-12-20/21, lane lg-vault-file (B-ae8c's rest, the fourth family nobody holds, 主开发 r14651, on the digest follow's tip): desktop-serve's four X-display members on the code-name member table (five rows), its one log of the backend fallback's line on DECLARED HERE (one row, its one seam, the sign-in's binding of the same name a finding); no product byte; the file's row leaves the block
     [5, 36],   // 2026-12-21, lane lg-vault-file (B-ae8c's rest, the fifth family nobody holds, on desktop-serve's tip): apps-ops-door's three are path.dirname of the operator door's own socket path (its fixed folder and name under the home: a path, the path half's), read as a name call only by «dirname» — one row of the code-name call table (3); no product byte; the file's row leaves the block
+    [5, 31],   // 2026-12-21, lane lg-vault-file (B-ae8c's rest, name-shaped calls of four files of the block the release left as they were, a restatement of the ruled call-table form, on apps-ops-door's tip): path.basename of files the hub made — bridge-watch's dtach socket, browser-env's generated config, home-rename's store file, window-targets-engine's store files and a grab's image — one row each (five calls); no product byte; bridge-watch's and window-targets-engine's rows leave the block
   ]),
   'bl-jobs': Object.freeze([
     [0, 4],   // record 3998: its files' rows as they moved in from lane bl-ci's block
@@ -141,6 +142,7 @@ const JOURNAL_NAMES_RATCHET = Object.freeze({
     [2, 25, { move: 'r12447', from: 'bl-ci' }],   // 2026-12-15, the pick-4 end state (lane bl-ci, 主开发 r12469 (4)): record 4114's files' rows moved in from lane bl-ci, every count as it stood
     [2, 18],   // 2026-12-19, lane lg-vault-file (B-ae8c's rest, 主开发 r14112 / r14114): claude-oat-probe names a measurement variant by its binding variant (seven lines: a variant's code word, never a name-shaped value); its folder line (the version run's) stays
     [2, 7],   // 2026-12-20, lane lg-vault-file (B-ae8c's rest, the families nobody holds, 主开发 r14381 / r14436: usage-hold-road, on the keeper three's tip): its eleven name-shaped calls are path.basename of the road's OWN files — the ledger's month shards, a hold's disk files, its segments, folders and a machine's cursor by its registry id — three rows of the code-name call table (6 / 2 / 3), as usage-history.js's; no product byte; the file's row leaves the block
+    [2, 6],   // 2026-12-21, lane lg-vault-file (B-ae8c's rest, the same restatement): vault-run-door's kept-aside copy, path.basename(to), one row of the code-name call table; no product byte; the file's row leaves the block
   ]),
   'card-door-in-chat': Object.freeze([
     [11, 17],   // record 4025: its files' rows as they moved in from lane bl-ci's block
@@ -237,13 +239,22 @@ const codeNameMet = new Set();   // «file helper» of every table entry the cen
  *  rule (the last part of a person's own folder, path.basename of it, leaves the machine whole past the doors). Counted and pinned:
  *  an entry says how many calls it ADMITS (主开发 r12114 (3)): the census meets it exactly that many times, a call more of the same
  *  text is read UNSEEN as before (a later line printing another folder by the same words is no pass), a call fewer is RED (lower
- *  the entry). */
+ *  the entry). A call met more than once in ONE line's parts (a nested template's part repeats it) is met once for that line, as a
+ *  member is (r14651): the line is what a row admits. */
 const CODE_NAME_CALLS = Object.freeze({
   'src/server/boot-restore.js': Object.freeze({ 'path.basename(n)': Object.freeze({ calls: 1, why: "a hub socket's own file name in the walk's unanswered list (the [boot] line of sockets no walk can carry): a name the hub made for its socket, never a name a person gave (B-ae8c, 主开发 r13797, lane bl-ci)" }) }),
   'src/server/vault-paste-door.js': Object.freeze({ 'P.intoOf(q.target)': Object.freeze({ calls: 1, why: "a field target's row and field name (P.intoOf): code names — read as an address only because another object of the file carries a login site under the key target (主开发 r12938)" }) }),
   'src/usage-history.js': Object.freeze({ 'path.basename(file)': Object.freeze({ calls: 1, why: "a ledger shard's own file name, events-YYYY-MM.ndjson — a month the ledger made, a code name (the read handle's close line; lane bl-windows' survey, 主开发 r12314 (3))" }), 'path.basename(shard)': Object.freeze({ calls: 1, why: "a ledger shard's MONTH, its file name events-YYYY-MM.ndjson cut to YYYY-MM (.slice(7, 14)): a month the ledger made, a code name (the append's size line, record 4181 of lane lg-providers; the pick-4 end state, lane bl-ci, 主开发 r12951)" }) }),
   'src/module-guard.js': Object.freeze({ 'path.basename(String(request))': Object.freeze({ calls: 1, why: "the base name of the module being loaded — its own require request (a file of the install, a package's name): a code name; never the path of an open made inside its body, which can carry a name a person gave (主开发 r13692 (3), lane hub-loop-stalls: the loader guard's rescue line)" }) }),
   'src/server/browser-keeper.js': Object.freeze({ 'path.basename(String(dir))': Object.freeze({ calls: 1, why: "the lock line's folder: the last part of the profile's OWN folder, a code name the keeper made (主开发 r12113: the product is not bent to please the census)" }) }),
+  'src/server/bridge-watch.js': Object.freeze({ 'path.basename(o.socket)': Object.freeze({ calls: 1, why: "an orphaned dtach attach client's socket file name (cw-<id>: the socket the hub made for a session; BL.orphanAttachVerdict's socket under SOCKETS_DIR) — a code name, never a name a person gave (B-ae8c, lane lg-vault-file)" }) }),
+  'src/server/browser-env.js': Object.freeze({ 'path.basename(p)': Object.freeze({ calls: 1, why: "the generated browser config's own file name (n = path.basename(p), the config the hub writes for a conversation's browser) — a code name the hub made" }) }),
+  'src/server/home-rename.js': Object.freeze({ 'path.basename(f)': Object.freeze({ calls: 1, why: "a store's own file name the home rename rewrites (a session meta <id>.json or a data store the hub keeps) — a code name the hub made" }) }),
+  'src/server/vault-run-door.js': Object.freeze({ 'path.basename(to)': Object.freeze({ calls: 1, why: "the kept-aside copy's own file name (a stamped name the door makes in data/ for a store that did not parse) — a code name the hub made" }) }),
+  'src/server/window-targets-engine.js': Object.freeze({
+    'path.basename(x)': Object.freeze({ calls: 1, why: "a store file of the window targets not on disk yet (the files the share act's writer holds) — a code name the hub made" }),
+    'path.basename(file)': Object.freeze({ calls: 1, why: "a revoked grab's own image file (the screenshot file the grab wrote under the hub's folder) — a code name the hub made" }),
+  }),
   'src/server/apps-ops-door.js': Object.freeze({ 'path.dirname(sock)': Object.freeze({ calls: 3, why: "the operator door's own socket folder, read through sock's one declaration (const sock = socketPath(home), dir = path.dirname(sock)): socketPath is the home's fixed door folder and socket name (DOOR_DIR_REL, SOCKET_NAME) — a path, the path half's (masked at the journal's doors), never a name a person gave; read as a name call only because dirname ends in «name» (B-ae8c, lane lg-vault-file, 主开发 r14381)" }) }),
   'src/usage-hold-road.js': Object.freeze({
     'path.basename(shard)': Object.freeze({ calls: 6, why: "a ledger shard's own file name, events-YYYY-MM.ndjson — a month the ledger made, a code name (its index read, its remedy, its shape wait: B-ae8c, lane lg-vault-file, 主开发 r14381)" }),
@@ -954,6 +965,7 @@ function judgeWith(text, { literals = LITERAL, each = true, file = null, codeNam
           }
           shapes.add('unseen: a name-shaped value'); break;
         }
+        const callHere = new Set();
         callRead: for (const src of READ.call ? pieces : [vals]) {   // (e): a part's last word and the next part's bracket are no call
           for (const mm of src.matchAll(NAME_CALL)) {
             if (mm[1] === 'nameOf') continue;
@@ -961,7 +973,8 @@ function judgeWith(text, { literals = LITERAL, each = true, file = null, codeNam
               const recv = /[\w$.?]*$/.exec(src.slice(0, mm.index))[0], [args] = callFrom(src, mm.index + mm[0].length - 1);
               const said = (recv + mm[1] + args).replace(/\s+/g, ''), key = Object.keys(codeCalls[file]).find((k) => k.replace(/\s+/g, '') === said);
               const at = `${file} ${key}`, n = codeCallMet.get(at) || 0;
-              if (key && n < (codeCalls[file][key].calls || 0)) { codeCallMet.set(at, n + 1); continue; }   // within what it admits
+              if (key && callHere.has(at)) continue;   // met once for this line (a nested template's part repeats it), as a member is (r14651)
+              if (key && n < (codeCalls[file][key].calls || 0)) { codeCallMet.set(at, n + 1); callHere.add(at); continue; }   // within what it admits
             }
             shapes.add('unseen: a name-shaped call'); break callRead;
           }
@@ -1263,8 +1276,14 @@ function tableFindings(census, table, ratchet = JOURNAL_NAMES_RATCHET, lanes = L
   // handed path.dirname of ANOTHER binding in that file is RED by name (a name-shaped call)
   const AO = `function f(home, other) {\n  const sock = socketPath(home), dir = path.dirname(sock);\n  log.log?.(${W}[apps] door: \${sock}${W});\n  log.log?.(${W}[apps] beside: \${path.dirname(other)}${W});\n}\n`, aoT = { 'a.js': { 'path.dirname(sock)': { calls: 1, why: 'the door\'s own folder' } } };
   const aoJ = judgeText(AO, { file: 'a.js', codeCalls: aoT });
+  // the six restatements' gate (bridge-watch 76): a call in a nested template's part is met in the outer part and the inner one
+  const CW = `function f(list) {\n  log.log?.(${W}[x] ended (\${list.map((o) => ${W}pid \${o.pid} \${path.basename(o.socket)}${W}).join(', ')})${W});\n}\n`;
+  const CW2 = `function g(o) {\n  log.log?.(${W}[x] again \${path.basename(o.socket)}${W});\n}\n`;
+  const cwT = (f) => ({ [f]: { 'path.basename(o.socket)': { calls: 1, why: 'a socket the hub made' } } });
   const r14707 = {
     'the call on sock\'s declaration admitted, its line clean; CONTROL (RED): path.dirname of ANOTHER binding in the same file stays a name-shaped call': U(aoJ, 'a name-shaped call') === 1 && codeCallMet.get('a.js path.dirname(sock)') === 1,
+    'a call the table names, met twice in one line (a nested template, bridge-watch 76\'s form), is met once for the line': same(judgeText(CW, { file: 'cw.js', codeCalls: cwT('cw.js') }), EMPTY) && codeCallMet.get('cw.js path.basename(o.socket)') === 1,
+    'CONTROL (RED): the same call on a SECOND line is no pass — met once a line, never once a file': U(judgeText(CW + CW2, { file: 'cw2.js', codeCalls: cwT('cw2.js') }), 'a name-shaped call') === 1 && codeCallMet.get('cw2.js path.basename(o.socket)') === 1,
   };
   const r14707Bad = Object.entries(r14707).filter(([, v]) => !v).map(([k]) => k);
   // 主开发 r12103 (3): THE FALSE READS LEARNED — each planted, each with its RED (the reader with that one read off)

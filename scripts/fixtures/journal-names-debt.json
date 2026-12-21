@@ -11,11 +11,7 @@
    "src/server/auto-cli-loop.js": {
     "unseen: a name-shaped value": 1
    },
-   "src/server/bridge-watch.js": {
-    "unseen: a name-shaped call": 1
-   },
    "src/server/browser-env.js": {
-    "unseen: a name-shaped call": 1,
     "unseen: a variable not followed": 1
    },
    "src/server/cluster-presets.js": {
@@ -31,7 +27,6 @@
     "unseen: a variable not followed": 2
    },
    "src/server/home-rename.js": {
-    "unseen: a name-shaped call": 1,
     "unseen: a variable not followed": 1
    },
    "src/server/live-socket.js": {
@@ -55,9 +50,6 @@
    },
    "src/server/vault-job-door.js": {
     "unseen: a name-shaped call": 1
-   },
-   "src/server/window-targets-engine.js": {
-    "unseen: a name-shaped call": 2
    },
    "src/store-read-hold.js": {
     "unseen: a path (the path half's)": 1
@@ -86,9 +78,6 @@
    },
    "src/server/ledger-shape-notice.js": {
     "unseen: a variable not followed": 1
-   },
-   "src/server/vault-run-door.js": {
-    "unseen: a name-shaped call": 1
    },
    "src/usage-history.js": {
     "unseen: a name-shaped call": 1
