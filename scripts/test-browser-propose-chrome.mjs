@@ -303,12 +303,19 @@ try {
     // with THREE differences: a session name of its own, the pair taken out, and a profile folder of its own (r14836 — the agent's config
     // names its KEPT folder, so a control without its own would share the live agent browser's profile: Chrome's exit 21, PROFILE_IN_USE).
     // A failed step's NOT FORMED carries the DRIVER'S OWN WORDS for it, bounded, sign-ins and addresses masked before the cut.
-    // row B-4112 (主开发 r14732 (1)): THE WebMCP NAMES ON A REAL PAGE — the measure made ours. The fixture page reports, at its load and
-    // 1 s later, every own name of navigator, Navigator.prototype, document, Document.prototype and window holding «modelContext» or
-    // «webmcp» (the five a peer group measured are among them). WITH the pair (the agent's own browser — /resolve's answer, the CLI,
-    // the real driver) NONE of them. Its CONTROL: the same answer's composition (the CLI's own childEnv over /resolve), run through the
-    // real driver with the pair TAKEN OUT, in a session of its own, onto /control — at least one name present, else NOT FORMED by name
-    // (a Chrome that shows none measures nothing). Its daemon is closed here and ended by the run's end (its socket root is the run's).
+    // row B-4112 (主开发 r14732 (1); row 3690 placed by the published source, 主开发 r14891): WHAT THE PAIR REMOVES, ON A REAL PAGE. The
+    // fixture page reports, at its load and 1 s later, every own name of navigator, Navigator.prototype, document, Document.prototype and
+    // window holding «modelContext» or «webmcp», and its browser's own user agent. The pair drops the driver's two TESTING switches
+    // (agent-browser 0.38.2 cli/src/native/cdp/chrome.rs 439–442 — «--enable-features» WebMCPTesting, DevToolsWebMCPSupport) and with them
+    // the TESTING interface's page names — navigator.modelContextTesting, RuntimeEnabled=WebMCPTesting in Chromium's
+    // model_context_supplement.idl until main 1658818: a name holding «testing». THE JUDGMENT: WITH the pair (the agent's own browser —
+    // /resolve's answer, the CLI, the real driver) no testing name; its CONTROL (the same answer's composition, the CLI's own childEnv over
+    // /resolve, run through the real driver with the pair TAKEN OUT, a session and a profile folder of its own, onto /control) shows at
+    // least one — else NOT FORMED by name with the browser's version (a build with no testing interface measures nothing). The PAGE-FACING
+    // feature's names (WebMCPEvent, document.modelContext, ModelContext — RuntimeEnabled=WebMCP) are SAID by name, never judged: a Chrome
+    // for Testing build switches that feature on through its own field-trial testing config, and this unit does not switch it off (a
+    // decision about a person's browser). Each side's browser version is read from its own beacons and printed (row 3690's build was not).
+    // Its daemon is closed here and ended by the run's end (its socket root is the run's).
     const namesOf = (h) => String(h.mc || '').split(',').filter(Boolean);
     const mine = hits.filter((h) => h.path === '/beacon' && h.p !== '/control' && h.host.startsWith(HOST));
     const ctl = await (async () => {
@@ -348,9 +355,17 @@ try {
       const bc = hits.filter((h) => h.path === '/beacon' && h.p === '/control');
       return { formed: true, version, hadPair, ownProfile: path.basename(ownProfile), agentNamesAProfile: !!agentProfile, opened: opened.code, said: opened.code === 0 ? null : wordsOf(opened), closed: closed.code, beacons: bc.length, names: [...new Set(bc.flatMap(namesOf))] };
     })();
-    if (!ctl.formed || !ctl.beacons) check(`① B-4112 the WebMCP names — NOT FORMED: the control page never reported (${!ctl.formed ? ctl.why : ctl.opened !== 0 ? `the control's own «open» exited ${ctl.opened} — the driver said «${ctl.said || 'nothing'}»` : 'its own browser opened and no beacon came'}; the driver ${ctl.version || 'unread'})`, false, ctl);
-    else if (!ctl.names.length) check(`① B-4112 the WebMCP names — NOT FORMED: the composition WITHOUT the pair shows none of the names on the driver ${ctl.version} — a Chrome that shows none measures nothing`, false, ctl);
-    else check(`① B-4112 the WebMCP names on a real page (the driver ${ctl.version}): WITH the pair (the agent's own browser) NONE of them; its CONTROL (the agent's own composition, the pair taken out, a session and a profile folder of its own) shows ${ctl.names.join(', ')}`, mine.length > 0 && gateOf(ctl.hadPair) && verdictOf(mine.every((h) => namesOf(h).length === 0)), { mine: mine.map((h) => ({ p: h.p, t: h.t, mc: h.mc })), control: ctl });
+    // row 3690 (主开发 r14891): the testing interface's names are judged; the page-facing feature's are said; each side's browser named
+    const TESTING = (n) => /testing/i.test(n);   // navigator.modelContextTesting (and its interface object, where a build exposes one)
+    const chromeOf = (hs) => [...new Set(hs.map((h) => (String(h.ua || '').match(/Chrome\/(\d+(?:\.\d+){3})/) || [])[1]).filter(Boolean))].join(' + ') || 'not read';
+    const mineNames = [...new Set(mine.flatMap(namesOf))];
+    const mineTesting = mineNames.filter(TESTING), minePage = mineNames.filter((n) => !TESTING(n));
+    const ctlNames = ctl.names || [], ctlTesting = ctlNames.filter(TESTING), ctlPage = ctlNames.filter((n) => !TESTING(n));
+    const chromeMine = chromeOf(mine), chromeCtl = chromeOf(hits.filter((h) => h.path === '/beacon' && h.p === '/control'));
+    const said = { mine: mine.map((h) => ({ p: h.p, t: h.t, mc: h.mc })), chrome: { mine: chromeMine, control: chromeCtl }, control: ctl };
+    if (!ctl.formed || !ctl.beacons) check(`① B-4112 the WebMCP testing interface — NOT FORMED: the control page never reported (${!ctl.formed ? ctl.why : ctl.opened !== 0 ? `the control's own «open» exited ${ctl.opened} — the driver said «${ctl.said || 'nothing'}»` : 'its own browser opened and no beacon came'}; the driver ${ctl.version || 'unread'})`, false, said);
+    else if (!ctlTesting.length) check(`① B-4112 the WebMCP testing interface — NOT FORMED: the composition WITHOUT the pair shows no name of the testing interface on the driver ${ctl.version}, Chrome ${chromeCtl} (its page shows ${ctlNames.join(', ') || 'no WebMCP name'}) — a build without the testing interface measures nothing`, false, said);
+    else check(`① B-4112 the WebMCP testing interface on a real page (the driver ${ctl.version}; Chrome ${chromeMine} for the agent, ${chromeCtl} for the control): WITH the pair (the agent's own browser) none of its names; its CONTROL (the agent's own composition, the pair taken out, a session and a profile folder of its own) shows ${ctlTesting.join(', ')} · the page-facing feature's names, said and not judged — the agent's page ${minePage.join(', ') || 'none'}, the control's ${ctlPage.join(', ') || 'none'}`, mine.length > 0 && gateOf(ctl.hadPair) && verdictOf(mineTesting.length === 0), said);
   } else skip('① the automation flag on a real browser: ' + realAb.error);
   const c0 = await cardState();
   const order = await evalJs(`(() => { const all = [...document.querySelectorAll('.chat-msg')]; const card = all.findIndex((m) => m.matches('${CARD}')); const bash = all.findIndex((m) => m.matches('[data-tool-id="toolu_bp1"]') || !!m.querySelector('[data-tool-id="toolu_bp1"]')); const words = all.findIndex((m) => /I told you on the card in the chat/.test(m.textContent) && !m.matches('${CARD}')); return { card, bash, words, n: all.length }; })()`);

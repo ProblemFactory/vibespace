@@ -96,11 +96,14 @@ const VERBS = require('../browser-verbs.js'); // takeover r3: the ONE config rul
 // config where browser-env layers one; and every launch SWITCH — each token of a config's `args`, of the call's AGENT_BROWSER_ARGS, of a
 // session's own pairs' and of an engine's arguments (the record's engineView) — a key or a token whose text holds «webmcp», in any
 // case. A VALUE elsewhere (an address, a path) is not read; the word in a switch's own value (a path, an address) DOES withhold the
-// pair — the safe direction. The ATTACH road (the keeper starts Chrome itself; the driver connects by --cdp) gets the pair harmlessly
-// and never had the names — the pair is no cure there, only one rule for every call. What the driver does with a config key we cannot spell (its help names
-// none for this switch) is NOT
-// ESTABLISHED. Measured by a peer group, not by us: with the pair, the five page-visible names are gone (kb-features «The WebMCP testing
-// interface off by default»).
+// pair — the safe direction. The ATTACH road (the keeper starts Chrome itself; the driver connects by --cdp) never carried the driver's
+// testing switches and gets the pair harmlessly — no cure there, only one rule for every call. What the driver does with a config key
+// we cannot spell (its help names none for this switch) is NOT ESTABLISHED. WHAT THE PAIR REMOVES (box row 3690, placed from the
+// published source, 主开发 r14891): the driver's two TESTING switches (agent-browser 0.38.2 cli/src/native/cdp/chrome.rs 439–442,
+// «--enable-features» WebMCPTesting and DevToolsWebMCPSupport) and with them the testing interface's page name,
+// navigator.modelContextTesting. NOT Chrome's page-facing WebMCP feature (WebMCPEvent; on a secure page document.modelContext and
+// ModelContext), which a Chrome for Testing build switches on by its own field-trial testing config — never switched off here (a
+// decision about a person's browser; kb-features «The WebMCP testing interface off by default» says what a page sees, by build).
 const WEBMCP_KEY = 'AGENT_BROWSER_NO_WEBMCP';
 const WEBMCP_PAIR = Object.freeze({ [WEBMCP_KEY]: '1' });
 const namesWebmcp = (x) => /webmcp/i.test(String(x));
