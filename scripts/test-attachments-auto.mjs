@@ -853,20 +853,36 @@ console.log('⑥ THE ENGINE: the door queues and answers at once; the worker fet
   ok(sv === 200, 'r7197 (b): a stored -5 reads the DEFAULT 200 MB — only the one stored value means no limit', sv);
   ok(sr === -1, 'RED (the engine\'s bound row clamps -5 to -1): a junk value WIDENED to no limit', sr);
   // (e) «NEVER PAID TWICE»: a file found over the size by its CUT, handed again, is not asked again
-  const twice = async (E0, tag) => {
+  const twice = async (E0, tag, { red = false } = {}) => {
     const R = await rig(`twice-${tag}`, [{ name: 'lark.bin', stated: null, real: 3 * MB }], { E0, mb: 1, seams: OPEN });
     // r13598: the finds' record (over by its cut) waited on under the ONE named bound; recordOf0's own 200 looks stay for the heavy twin
     const rec0 = (await untilFact(() => R.eng.store.files.recordOf(specOf(0)), (r) => !!(r && (r.over || r.kept)))).v;
+    // 主开发 r14611 (the release's hosted run, first try: the copy read «calls 1» at load 4.9 to 9.5): «the queue empty» is the moment
+    // the worker TAKES the handed file, before its floor read, its share gate and its fetch; a fixed 40 ms after it raced the copy's
+    // second call. Each copy now counts on its OWN fact: the copy (the finds not read back) on its second vendor call, waited on
+    // under the one named bound; the own engine on the worker's read of the finds back (store.files.recordOf after the hand-again,
+    // watched at the store), its absence then shown by the same 40 ms LOOK (only time shows an absence).
+    const rd = R.eng.store.files.recordOf; let handed = false, readsBack = 0;
+    R.eng.store.files.recordOf = (...a) => { if (handed) readsBack++; return rd(...a); };
+    handed = true;
     const again = R.eng.attachmentsAuto('pics', 'room', R.eng.store.readTail('pics', 'room', { limit: 10 }), { by: 'keep' });
-    await settle(() => again.queued === 1 && R.eng.autoView('pics').queued === 0);
-    await sleep(40);
-    const out = { over: rec0 && rec0.over && rec0.over.by, calls: R.W.calls.length };
+    const taken = await settle(() => again.queued === 1 && R.eng.autoView('pics').queued === 0);
+    let judged = false;
+    if (red) judged = await settle(() => R.W.calls.length >= 2);
+    else { judged = await settle(() => readsBack >= 1); await sleep(40); }
+    const out = { over: rec0 && rec0.over && rec0.over.by, calls: R.W.calls.length, taken, readsBack, judged };
     stop(R);
     return out;
   };
-  const w1 = await twice(ENG, 'own'), w2 = await twice(copyOf([['    let record = null; try { record = store.files ? await store.files.recordOf(spec) : null; } catch { record = null; }\n', '    let record = null;\n']], 'the finds not read back'), 'red');
-  ok(w1.over === 'cut' && w1.calls === 1, 'never paid twice (A3): a file found over the size by its cut, handed again, is NOT asked again', w1);
-  ok(w2.calls === 2, 'RED: a worker that does not read the finds back asks the vendor for it again', w2);
+  const w1 = await twice(ENG, 'own'), w2 = await twice(copyOf([['    let record = null; try { record = store.files ? await store.files.recordOf(spec) : null; } catch { record = null; }\n', '    let record = null;\n']], 'the finds not read back'), 'red', { red: true });
+  // 主开发 r14611: NOT FORMED by name — the first fetch's find never stood as over by its cut, the hand-again was never queued and taken,
+  // or the own engine's worker never read the finds back (its absence would be looked at before it judged)
+  const twiceUnformed = [['the own engine', w1], ['the red copy', w2]].map(([who, x]) => [who, x.over !== 'cut' ? `the first fetch's find never stood as over by its cut (${x.over || 'none'})` : !x.taken ? 'the hand-again was never queued and taken by the worker' : who === 'the own engine' && !x.judged ? 'its worker never read the finds back after the hand-again' : '']).filter(([, why]) => why).map(([who, why]) => `${who}: ${why}`).join('; ');
+  if (twiceUnformed) ok(false, `THE NEVER-PAID-TWICE SCENE NOT FORMED (主开发 r14611): ${twiceUnformed} — neither leg is judged on it`, { own: w1, red: w2 });
+  else {
+    ok(w1.over === 'cut' && w1.calls === 1, 'never paid twice (A3): a file found over the size by its cut, handed again, is NOT asked again', w1);
+    ok(w2.calls === 2, 'RED: a worker that does not read the finds back asks the vendor for it again', w2);
+  }
   // (e) «THE UPDATE's ONE START»: a second boot of the same account runs no pass of its own
   const boots = async (E0, tag) => {
     const R1 = await rig(`once-${tag}`, files, { E0, seams: OPEN, pager: {} });
