@@ -179,7 +179,7 @@ function armCodexWitness({ id, session, activeSessions, wrapperOf, onAdopt, onNo
   WITNESS_ARMED.add(session);
   session._codexWitness = 'waiting';
   const t0 = now();
-  let n = 0, saidWait = false, saidTwo = false, saidThrow = false, refusedTid = null;
+  let n = 0, saidWait = false, saidTwo = false, saidThrow = false, refusedTid = null, roadTaken = false;   // roadTaken (r14722 (a)): the release's road already started
   const over = () => activeSessions.get(id) !== session || !!session.backendSessionId || !!session.claudeSessionId;
   const end = () => { WITNESS_ARMED.delete(session); if (session._codexWitness === 'waiting') delete session._codexWitness; };
   const next = () => {
@@ -192,10 +192,10 @@ function armCodexWitness({ id, session, activeSessions, wrapperOf, onAdopt, onNo
     if (typeof ownAsync === 'function') {   // r14696: the device judges where its facts live
       Promise.resolve().then(() => ownAsync()).then((v) => {
         if (over()) { end(); return; }
-        if (v && v.noRoad) { end(); if (typeof onNoBirth === 'function') onNoBirth(); return; }
+        if (v && v.noRoad) { end(); if (!roadTaken && typeof onNoBirth === 'function') onNoBirth(); return; }   // r14722 (a): one picker a conversation
         // r14710 (3): the release's road starts (its picker; its words — no «waiting» mark left to say «not matched yet» for good), the
         // asks go on behind it: an own answer that comes later still adopts while the conversation has no id
-        if (v && v.fallback) { if (session._codexWitness === 'waiting') delete session._codexWitness; if (typeof onNoBirth === 'function') onNoBirth(); next(); return; }
+        if (v && v.fallback) { if (session._codexWitness === 'waiting') delete session._codexWitness; if (!roadTaken) { roadTaken = true; if (typeof onNoBirth === 'function') onNoBirth(); } next(); return; }
         onOwn(v || {});
       }).catch(() => next());
       return;
@@ -237,7 +237,8 @@ function armCodexWitness({ id, session, activeSessions, wrapperOf, onAdopt, onNo
 /** B-7e2d (主开发 r14696 / r14710): A HOSTED TERMINAL conversation's judge (armCodexWitness's `ownAsync`) — its paired machine's own
  *  answer by the op codex-own-thread, asked by the conversation's id ALONE, on the machine's link as it stands (`deviceOf`: never a
  *  connect ladder), one ask at a time and at most one in ASK_GAP_MS. The device's answer → ownThreadOf's shape: own ⇒ { threadId } ·
- *  ambiguous ⇒ { ambiguous: [] } (a device names no ids) · none (its terminal held, nothing held by it yet: no prompt typed) ⇒ {} ·
+ *  ambiguous ⇒ { ambiguous: [] } (a device names no ids; r14722 (b): counted, as unread is) · none (its terminal held, nothing held by
+ *  it yet: no prompt typed — never counted) ⇒ {} ·
  *  an agent WITHOUT the op (its hello lacks the word: never asked, client.js) or a machine with no process file system ⇒
  *  { noRoad: true } (the release's road, at once). r14710 (3) A BOUND BACK TO THE RELEASE's ROAD: NOT YET THAT MAY NEVER END — no link
  *  up, not held (no terminal under that id), unread (a walk that cannot be read), a throw — counted, NOT_YET_ASKS in a row ⇒
@@ -258,8 +259,9 @@ function deviceOwnThreadAsk({ deviceOf, sid, now = Date.now }) {
       if (st === 'own' && typeof a.threadId === 'string' && THREAD_ID_RE.test(a.threadId)) return { threadId: a.threadId };
       if (st === 'no-procfs') return { noRoad: true };
       if (st === 'not-held' || st === 'unread' || !st) return counted();
-      notYet = 0;   // none, ambiguous: the device holds the terminal and read the walk
-      return st === 'ambiguous' ? { ambiguous: [] } : {};
+      if (st === 'ambiguous') { const c = counted(); return c.fallback ? c : { ambiguous: [] }; }   // r14722 (b): two primary threads for good would never end — counted as unread is
+      notYet = 0;   // none: the device holds the terminal and read the walk, and its rollout does not exist yet — never counted
+      return {};
     }, (e) => (e && e.code === 'host_needs_daemon' ? { noRoad: true } : counted())).finally(() => { inFlight = false; });
   };
 }

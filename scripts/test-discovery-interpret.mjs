@@ -848,6 +848,8 @@ if (fs.existsSync('/proc/self')) {
     for (let i = 0; i < CS.NOT_YET_ASKS; i++) D6.unreadRun.push(await step6(aUnread));
     const tNL = { v: 0 }, noLink = CS.deviceOwnThreadAsk({ deviceOf: () => null, sid: 'dial-s1', now: () => tNL.v });
     for (let i = 0; i < CS.NOT_YET_ASKS; i++) { D6.noLinkRun.push(noLink()); tNL.v += 6000; }
+    const aAmbRun = askOf({ state: 'ambiguous' }), ambRun = [];   // r14722 (b): two primary threads for good — counted as unread is
+    for (let i = 0; i < CS.NOT_YET_ASKS; i++) ambRun.push(await step6(aAmbRun));
     const mixed = askOf(() => Promise.resolve(mixed.next.shift() || { state: 'none' })); mixed.next = [{ state: 'not-held' }, { state: 'not-held' }, { state: 'none' }, { state: 'not-held' }, { state: 'not-held' }, { state: 'not-held' }, { state: 'not-held' }];
     const mixedRun = []; for (let i = 0; i < 7; i++) mixedRun.push(await step6(mixed));
     const gap = askOf({ state: 'none' }); await gap.ask(); await gap.ask();   // the second within its gap: not asked
@@ -857,8 +859,9 @@ if (fs.existsSync('/proc/self')) {
        && quiet(D6.held.slice(0, 5)) && D6.held[5].fallback === true && JSON.stringify(D6.held[6]) === '{}' && lateOwn6.threadId === tid(41)
        && quiet([D6.unread, ...D6.unreadRun.slice(0, 4)]) && D6.unreadRun[4].fallback === true
        && quiet(D6.noLinkRun.slice(0, 5)) && D6.noLinkRun[5].fallback === true && quiet(mixedRun)
+       && ambRun.slice(0, 5).every((x) => Array.isArray(x.ambiguous)) && ambRun[5].fallback === true
        && gap.calls.length === 1 && slow.calls.length === 1 && JSON.stringify(second) === '{}',
-      `B-7e2d r14710 (3) (D6): the hub asks by the conversation's id alone — its own thread adopted; an agent without the op or a machine with no process file system: the release's road at once; none / ambiguous: not yet, never counted; NOT HELD, UNREAD, NO LINK counted — six in a row: the release's road ONCE, the asks going on behind it (a later own answer adopts); a run broken by a real answer starts again; one ask in flight and one in its gap (${JSON.stringify(D6)})`);
+      `B-7e2d r14710 (3) (D6): the hub asks by the conversation's id alone — its own thread adopted; an agent without the op or a machine with no process file system: the release's road at once; none: not yet, never counted (its rollout does not exist yet); NOT HELD, UNREAD, NO LINK and (r14722 (b)) AMBIGUOUS counted — six in a row: the release's road ONCE, the asks going on behind it (a later own answer adopts); a run broken by a real answer starts again; one ask in flight and one in its gap (${JSON.stringify(D6)})`);
     // D7: THE WITNESS ON THE DEVICE's ANSWER — a hosted terminal conversation adopts its thread (its words «not matched yet» while it waits);
     //     an agent without the op: the picker's road (onNoBirth), the capture ended. RED (the release's witness — no device judge): never
     const sceneD = async (store, ownAsync) => { const c = clockOf(), s = { backend: 'codex', mode: 'terminal', host: 'dev-1', _agentdSession: true }, act = new Map([['wD', s]]), logs = [];
@@ -877,12 +880,18 @@ if (fs.existsSync('/proc/self')) {
       CS.armCodexWitness({ id: 'wF', session: s, activeSessions: act, wrapperOf: () => null, ownAsync: () => Promise.resolve(seqF.shift() || {}), onAdopt: (t) => { adopted = t; s.backendSessionId = t; return true; },
         onNoBirth: () => { picker++; whyAfterFallback = String(s._codexWitness); }, log: () => { }, schedule: c.schedule, now: c.now });
       await c.runUntil(20000); return { adopted, picker, whyAfterFallback, witness: s._codexWitness }; })();
+    // r14722 (a): ONE PICKER A CONVERSATION — a no-road answer after the fallback ends the capture and starts no second picker. RED (the
+    // guard cut): a second picker beside the first
+    const sceneN = async (store) => { const seqN = [{ fallback: true }, {}, { noRoad: true }]; const c = clockOf(), s = { backend: 'codex', mode: 'terminal', host: 'dev-1', _agentdSession: true }, act = new Map([['wN', s]]); let picker = 0;
+      store.armCodexWitness({ id: 'wN', session: s, activeSessions: act, wrapperOf: () => null, ownAsync: () => Promise.resolve(seqN.shift() || {}), onAdopt: () => true, onNoBirth: () => { picker++; }, log: () => { }, schedule: c.schedule, now: c.now });
+      await c.runUntil(20000); return { picker }; };
+    const D7n = await sceneN(CS), D7nRed = await sceneN(compileStore(csSrc.replace("if (!roadTaken && typeof onNoBirth === 'function') onNoBirth(); return; }   // r14722 (a): one picker a conversation", "if (typeof onNoBirth === 'function') onNoBirth(); return; }")));
     const CSnoDevice = compileStore(csSrc.replace("    if (typeof ownAsync === 'function') {   // r14696: the device judges where its facts live\n", '    if (false) {\n'));
     nD = 0; const D7r = await sceneD(CSnoDevice, lateOwn);
     ok(D7a.adopted === tid(41) && D7a.whyWaiting === CS.CID_NOT_MATCHED && D7a.witness === undefined && D7a.adoptLines === 1 && D7b.picker === 1 && D7b.adopted === null && D7b.witness === undefined
-       && D7f.picker === 1 && D7f.whyAfterFallback === 'undefined' && D7f.adopted === tid(41) && D7f.witness === undefined
+       && D7f.picker === 1 && D7f.whyAfterFallback === 'undefined' && D7f.adopted === tid(41) && D7f.witness === undefined && D7n.picker === 1 && D7nRed.picker === 2
        && D7r.adopted === null && D7r.witness === 'waiting',
-      `B-7e2d r14696 / r14710 (3) (D7): a hosted terminal conversation adopts the thread its device answers — «not matched yet» while it waits, ONE adoption line; an agent without the op: the picker's road, the capture ended; a «not yet» run: the release's road ONCE with no «waiting» mark left, and the device's later own answer still adopted. RED (the release's witness, no device judge): it waits forever (${JSON.stringify({ D7a, D7b, D7f, D7r })})`);
+      `B-7e2d r14696 / r14710 (3) (D7): a hosted terminal conversation adopts the thread its device answers — «not matched yet» while it waits, ONE adoption line; an agent without the op: the picker's road, the capture ended; a «not yet» run: the release's road ONCE with no «waiting» mark left, and the device's later own answer still adopted; a no-road answer after the fallback starts NO second picker (r14722 (a); RED, its guard cut: two). RED (the release's witness, no device judge): it waits forever (${JSON.stringify({ D7a, D7b, D7f, D7n, D7nRed, D7r })})`);
   } finally {
     const PI7 = require(REPO + '/src/proc-identity.js');   // the stand-in codex children are grandchildren: ended through an identity, never a bare number
     const last = walk() || [];

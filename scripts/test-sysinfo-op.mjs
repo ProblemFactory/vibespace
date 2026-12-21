@@ -489,14 +489,17 @@ console.log(JSON.stringify({ procs: (r.procs || []).length, ok: (r.procs || []).
     const aX = await dm.codexOwnThread(`b7e2d-none-${process.pid}`);
     ok(held && !!aA && aA.threadId === tid7(1) && aA.kind === 'primary' && !!aB && aB.threadId === tid7(2) && !!aX && aX.state === 'not-held'
        && JSON.stringify(Object.keys(bare(aA)).sort()) === JSON.stringify(['kind', 'state', 'threadId']) && !JSON.stringify([aA, aB]).includes(home),
-      `B-7e2d r14710 (MUST 1): END TO END THROUGH THE DIAL BRIDGE on the REAL agent — once each stand-in holds its rollout (a fact), the two asked together answer each its own thread by the conversation's id alone, the id and the kind and nothing else; an id with no terminal: not-held (${JSON.stringify({ held, aA: bare(aA), aB: bare(aB), aX: bare(aX) })})`);
+      held ? `B-7e2d r14710 (MUST 1): END TO END THROUGH THE DIAL BRIDGE on the REAL agent — once each stand-in holds its rollout (a fact), the two asked together answer each its own thread by the conversation's id alone, the id and the kind and nothing else; an id with no terminal: not-held (${JSON.stringify({ aA: bare(aA), aB: bare(aB), aX: bare(aX) })})`
+        : `B-7e2d r14710 (MUST 1) NOT FORMED — the two terminals' stand-ins did not hold their rollouts inside CEIL_MS ${CEIL_MS} ms (${JSON.stringify({ pids: [tA.pid, tB.pid] })})`);
     // RED: the bridge without the id (the unit's first tip) — the terminal opened, held, and the op names nothing under its id
     const noIdSrc = editAnchor(fs.readFileSync(path.join(REPO, 'src/dial-session-bridge.js'), 'utf-8'), 'manualCredit: true, sid });', 'manualCredit: true });', 'src/dial-session-bridge.js');
     const NoId = mutantCopies('sysinfo-op-b7e2d-bridge', REPO).load('src/dial-session-bridge.js', noIdSrc, 'b7e2d-bridge-no-id');
     const sidR = `b7e2d-r-${process.pid}`, tR = await termVia(bridgeOf(NoId), sidR, 3);
     const heldR = await factWithin(() => tR.pid > 1 && holdsFile(tR.pid, tR.file));
     const aR = await dm.codexOwnThread(sidR);
-    ok(heldR && !!aR && aR.state === 'not-held', `B-7e2d r14710 (MUST 1) RED — the bridge without the id: its terminal holds its rollout, and the op answers not-held (${JSON.stringify({ heldR, aR: bare(aR) })})`);
+    ok(heldR && !!aR && aR.state === 'not-held', heldR
+      ? `B-7e2d r14710 (MUST 1) RED — the bridge without the id: its terminal holds its rollout, and the op answers not-held (${JSON.stringify({ aR: bare(aR) })})`
+      : `B-7e2d r14710 (MUST 1) RED NOT FORMED — the red's terminal (the bridge without the id) did not hold its rollout inside CEIL_MS ${CEIL_MS} ms: the red proves nothing (r14722 (c))`);
     // the end — the attach's own kill-session; its session-exit (a fact); then ONE ask: the agent holds nothing under that id
     tA.A.control({ op: 'kill-session', chan: 1 });
     const exitA = await factWithin(() => tA.ctl.some((m) => m.op === 'session-exit'));
@@ -564,6 +567,27 @@ console.log(JSON.stringify({ procs: (r.procs || []).length, ok: (r.procs || []).
      && /OWN_ROOTS\.exit\(own\);/.test(adG) && /const rec = OWN_ROOTS\.heldFor\(msg\.sid, linkHub\);/.test(adG)
      && /linkHub = typeof msg\.hubPub === 'string' && msg\.hubPub \? msg\.hubPub : null;/.test(adG),
     'B-7e2d r14696 / r14710 (D8, moved here): the bridge opens under its own id; the create and the restore arm the device witness for a terminal on a paired machine; a running picker stops once the device gave the id; the agent records the root with its link\'s hub at the open, drops it through the table at the exit, and answers only for this link\'s hub');
+  // r14722 (MUST): A PICK ALREADY IN FLIGHT NEVER OVERWRITES THE THREAD THE DEVICE PROVED — the create picker's own adoption lines, lifted
+  // from src/ws-create.js and run: the pick held in its holders walk by THIS LEG's own hold, the device's own answer landed meanwhile, the
+  // walk released — the id stays the device's and the pick ends. RED (today's line: no look at the id before the adoption): the guess
+  // replaces the proven thread
+  const PICK_OPEN = 'codexStore.pickStands(activeSessions, id, tid).then((ok) => {';
+  const PICK_CHECK = "                  if (session.backendSessionId) { delete session._codexPicking; return; }   // B-7e2d (r14722): an id set while the pick waited (its device's own answer) ends the pick — as the restore's picker looks again\n";
+  const pickOf = (src) => { const a = src.indexOf(PICK_OPEN), b = a < 0 ? -1 : src.indexOf('\n                });\n', a); return a < 0 || b < 0 ? null : src.slice(a, b + '\n                });'.length); };
+  const PROVEN = '7e2d0000-0000-4000-8000-0000000000a1', GUESS = '7e2d0000-0000-4000-8000-0000000000b2';
+  const pickScene = async (snippet) => {
+    let release = null; const hold = new Promise((r) => { release = r; });
+    const S = { _codexPicking: true }, act = new Map([['wP', S]]); let adopts = 0;
+    const run = new Function('codexStore', 'activeSessions', 'id', 'tid', 'session', 'adoptCodexThread', 'matched', 'tryCapture', 'attempts', 'setTimeout', 'return ' + snippet);
+    const p = run({ pickStands: () => hold }, act, 'wP', GUESS, S, (t) => { adopts++; S.backendSessionId = t; return true; }, {}, () => { }, 5, () => { });
+    S.backendSessionId = PROVEN;   // the device's own answer landed while the pick waited in its walk
+    release(true); await p;
+    return { id: S.backendSessionId === PROVEN ? 'proven' : S.backendSessionId === GUESS ? 'guess' : String(S.backendSessionId), adopts, picking: !!S._codexPicking };
+  };
+  const pickNow = pickOf(wcG), pickToday = pickNow ? pickNow.replace(PICK_CHECK, '') : null;
+  const pk = pickNow ? await pickScene(pickNow) : null, pkRed = pickToday && pickToday !== pickNow ? await pickScene(pickToday) : null;
+  ok(!!pk && pk.id === 'proven' && pk.adopts === 0 && pk.picking === false && !!pkRed && pkRed.id === 'guess' && pkRed.adopts === 1,
+    `B-7e2d r14722 (MUST): a pick already in flight never overwrites the thread the device proved — the create picker's own adoption lines, the pick held in its walk by this leg's hold, the device's answer landed, the walk released: the id stays the device's and the pick ends. RED (today's line, no look at the id): the guess replaces it (${JSON.stringify({ pk, pkRed })})`);
 }
 
 try { await dm.stop?.(); } catch { }
