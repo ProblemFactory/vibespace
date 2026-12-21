@@ -89,6 +89,15 @@ const setupLanded = (W, f) => waitFor(() => !W.laneHeld(f) && !W.stats().some((x
 const applied = (kind) => SAND.applied('auto-resume.json').filter((x) => x === kind).length;
 const plantWindow = () => { PLANTS.clear(); SAND.clearApplied('auto-resume.json'); };
 const redIf = (inForce, witness, cond, words, detail) => { if (inForce) return ok(cond, words, detail); console.log(`  ⊘ SKIP: ${words} — NOT JUDGED: its plant was not read in the window (${witness}; 主开发 r5135 law 1)`); return true; };
+// 主开发 r14846 (b): A RED COPY's SOFT WAIT ENDS ON THE COPY's OWN FACT, where by the copy's own construction NOTHING CAN SETTLE
+// after it (scenes I and T say why, by line); the green's ends on its settle. Neither by the harness bound is a NAMED NOT FORMED,
+// never the leg's verdict (was: a race against a fixed sleep(3000) / sleep(2000))
+const SETTLE_OR_FACT_MS = 10000;
+const settledOr = async (ar, fact, scene, what) => {
+  let settled = false; ar.whenSettled().then(() => { settled = true; });
+  try { await waitFor(() => settled || fact(), SETTLE_OR_FACT_MS, `scene ${scene}'s settle or ${what}`); return true; }
+  catch { ok(false, `THE SCENE ${scene} NOT FORMED (主开发 r14846): neither its settle nor ${what} came in ${SETTLE_OR_FACT_MS} ms — a harness line, never the leg's verdict`); return false; }
+};
 
 console.log('K. a REAL KILL inside the first continue\'s delivery, then a fresh start');
 {
@@ -369,14 +378,14 @@ console.log('M5. r4812 M2: while the store is held nothing touches the arms — 
 {
   const PRESS = require(path.join(REPO, 'src/write-origin.js')).pressOf({ headers: { 'sec-fetch-site': 'same-origin' } });
   const heldPress = async (Mod) => {
-    const d = dirOf('m5'), F = fileOf(d), now = Date.now();
+    const d = dirOf('m5'), F = fileOf(d), now = Date.now(), W = mkW();
     fs.writeFileSync(F, JSON.stringify({ armed: { w1: { at: now - 60e3, resetsAt: now + 3600e3, reason: '5h limit', fired: false } }, fires: {} }));
     const sw = { backend: 'claude', mode: 'chat', pty: {}, name: 'W1', _slot: 'A', _stoppedBy: { kind: 'quota', at: now - 60000, resetsAt: now - 1000 } };
     const rs0 = fs.readFileSync;   // PLACED: the module's start read of its file answers EIO — the store starts HELD
     fs.readFileSync = function (p2, ...a) { if (String(p2) === F) throw Object.assign(new Error('EIO: a placed refusal'), { code: 'EIO' }); return rs0.call(this, p2, ...a); };
     let ar = null;
     try {
-      ar = hush(() => Mod.create({ dataDir: d, activeSessions: new Map([['w1', sw]]), serverSetting: () => false, sendToSession: () => true, storeWriter: mkW(),
+      ar = hush(() => Mod.create({ dataDir: d, activeSessions: new Map([['w1', sw]]), serverSetting: () => false, sendToSession: () => true, storeWriter: W,
         fireIdentity: (id, s2) => ({ key: s2._slot, name: s2._slot }), authorizeSpendBatch: (items) => ({ ok: true, holds: items.map((x, i) => ({ sessionId: x.id, identity: x.identity, hold: 'p' + i })) }),
         renewSpend: () => { }, releaseSpend: () => { }, noteBatchSpend: () => { }, wallVerdict: () => ({ usable: true, blockedUntil: 0 }), bulkPaceMs: 5, bulkGateWaitMs: 20, bulkGateHoldMs: 40 }));
     } finally { fs.readFileSync = rs0; }
@@ -384,7 +393,9 @@ console.log('M5. r4812 M2: while the store is held nothing touches the arms — 
     const r0 = hush(() => ar.resumeBatch({ pressed: PRESS }));
     if (r0 && r0.batchId) await waitFor(() => { const st = ar.batchStatus(r0.batchId); return !!(st && st.done); }, 10000, 'the pressed batch to end');
     const lifted = await ar._hold.again();
-    await sleep(50);
+    // 主开发 r14846 (c): the nap made a fact: the lift's own write landed (lifted() saves at once, src/server/auto-resume.js; while
+    // held nothing wrote the file): the store has a landed write and nothing dirty or out, then the disk is read
+    await waitFor(() => W.stats().some((x) => x.file === F && x.writes >= 1 && !x.dirty && !x.inflight), 10000, 'the lift\'s write to land');
     let onDisk = null; try { onDisk = !!(JSON.parse(fs.readFileSync(F, 'utf8')).armed || {}).w1; } catch { onDisk = null; }
     return { heldAtPress, refused: !!(r0 && r0.ok === false && r0.code === 'auto_resume_unread'), lifted, armInMemory: ar._armed.has('w1'), onDisk };
   };
@@ -427,7 +438,8 @@ console.log('O. r5209: LANDED is the CURRENT version WRITTEN — an older job of
   // r11645: the record rides durable(), which answers its OWN version (src/store-writer.js: a waiter resolves only when the written
   // version reaches the one it asked for). The scene: another store's write holds the whole-write lane (PLACED, 600 ms); auto-resume.json's
   // first job, made meanwhile, waits for it MADE (parked) — the older job. The tick's record is a NEWER version: when the lane frees, the
-  // older job is written at once and the current version's write is held 4 s (PLACED: holdSeq — the thread's own witness, its second hold
+  // older job is written at once and the current version's write is held UNTIL the leg lifts it after the record's answer (PLACED: holdSeq 0 then until, 主开发 r14846 (a),
+  // was a fixed 4 s; the thread's own witness, its second hold
   // applied), past the tick's bound (1 s: a grace of 3 s); the record's answer at its bound is NO — nothing sent, the hold given back
   const olderRun = async (Mod, SWm = SW) => {
     plantWindow();
@@ -443,7 +455,7 @@ console.log('O. r5209: LANDED is the CURRENT version WRITTEN — an older job of
     hush(() => ar.armIfEnabled('o1', sessions.get('o1'), resets, '5h limit')); W.durable(F).catch(() => { });
     await waitFor(() => W.stats().some((x) => x.file === F && x.inflight && !x.dirty), 5000, 'auto-resume.json\'s first job to wait for the lane, made');
     const parked = W.stats().some((x) => x.file === BUSY && x.inflight);
-    SAND.clearApplied('auto-resume.json'); SAND.holdSeq('auto-resume.json', [0, 4000]);   // PLACED: the older job written at once; the current version's write held 4 s
+    SAND.clearApplied('auto-resume.json'); SAND.holdSeq('auto-resume.json', [0, 'until']);   // PLACED: the older job written at once; the current version's write held UNTIL the leg lifts it below (主开发 r14846 (a): never a fixed 4 s)
     const n = hush(() => ar.tick(resets + AR.GRACE_MS + 1));
     await ar.whenSettled();
     // the current version's write begins once the older job is written. In a writer copy whose waiters answer at ANY landing the record
@@ -538,7 +550,13 @@ console.log('I. 主开发 r11646 (i): A THROW ON THE WRITER\'s REPLY ROAD IS THI
     W.dirty(OTHER, { name: 'other.write', produce: () => '{"o":1}' });
     const otherP = W.durable(OTHER, { timeoutMs: 10000 });   // another store's reply in the same window
     const n = hush(() => ar.tick(resets + AR.GRACE_MS + 1)); armThrow = true;
-    await Promise.race([ar.whenSettled(), sleep(3000)]);   // soft: the red's mark never comes down
+    // 主开发 r14846 (b): the green ends on its settle; the red copy on its OWN fact, its marked catch, read right before its rethrow.
+    // NOTHING CAN SETTLE AFTER THAT READ in the copy (src/server/auto-resume.js at 6731e3e75): the plant throws at the re-check's read
+    // of the conversation (1942), before any put-back is handed (1947, 1951); the copy's catch rethrows on its first line (1973), so the
+    // rest of it, the only put-back and close of a throw (1975-1978), is never reached; close (1930) is called only inside that one
+    // reply of the record (1931), so the continue's promise (1928) never resolves, track() keeps it (744, 2037) and whenSettled (745)
+    // never returns: the mark, lowered only at that settle (2037), stays up for good
+    await settledOr(ar, () => plantRead('I') > 0, 'I', 'the copy\'s marked catch');
     armThrow = false;   // the plant read once on the reply road — the leg's own reads below see the conversation as it is
     const otherOk = await otherP;
     return { n, sent: sent.length, released: rel.length, mark: !!sessions.get('i1')._arFiring, armed: hush(() => ar.statusFor('i1')).armed === true, said: logs.filter((l) => /the continue's delivery threw/.test(l)).length, otherOk, read: plantRead('I') };
@@ -600,7 +618,13 @@ console.log('T. r6130 restated (主开发 r11652): ONE TICK SPENDS AT MOST ONE B
     W.flushSync([F]); await setupLanded(W, F);
     SAND.holdUntil('auto-resume.json');
     const n1 = hush(() => ar.tick(resets + 2000 + AR.GRACE_MS + 1));
-    await Promise.race([ar.whenSettled(), sleep(2000)]);   // a soft wait: the green settles at its 200 ms bound; the red's records stay out
+    // 主开发 r14846 (b): the green ends on its settle (its 200 ms bound answers each landing NO); the red copy on its OWN fact, its
+    // marked site read where the tick's guard stood, once a landing (three), with the records' write out on the held storage.
+    // NOTHING CAN SETTLE BEFORE THE LEG LIFTS THE HOLD in the copy (src/server/auto-resume.js at 6731e3e75): its landing hands durable()
+    // no bound (the timeoutMs removed at 736), so the landing's answer (end, 723) is the writer's alone: the held write (holdUntil, the
+    // stand-in's thread waits while the hold file stands) or the writer's own durable bound (this scene's durableMs 60000, past the
+    // harness bound); the continue settles only on that answer (1928, 1931)
+    await settledOr(ar, () => plantRead('T') >= 3 && W.stats().some((x) => x.file === F && x.inflight), 'T', 'the copy\'s marked site read three times with the write out');
     const sent1 = sent.slice(), rel1 = rel.length;
     SAND.unhold('auto-resume.json');
     await waitFor(() => !W.stats().some((x) => x.file === F && x.inflight), 10000, 'the held write to land');
@@ -796,10 +820,11 @@ console.log('R. 主开发 r11891 / r11894 — THE FOLLOW: gone is the product\'s
     plantWindow(); const d = dirOf('f2'), W = mkW({ graceMs: 30000, durableMs: 60000 }), F = fileOf(d), sent = [];
     const row = { backend: 'claude', mode: 'chat', pty: {}, name: 'B1', _slot: 'A', _stoppedBy: { kind: 'quota', at: Date.now() - 60000, resetsAt: Date.now() - 1000 } };
     const rows = new Map([['b', row]]);
-    let gates = 0, openGate = null; let hn = 0;
+    let gates = 0, openGate = null; let hn = 0, frees = 0;
     const ar = hush(() => Mod.create({ dataDir: d, activeSessions: rows, serverSetting: () => false, sendToSession: (id) => { sent.push(id); return true; }, storeWriter: W,
       fireIdentity: (id, s2) => ({ key: s2._slot, name: s2._slot }),
       beforeFire: () => { gates++; if (gates === 1) return new Promise((r) => { openGate = r; }); return true; },   // the first press's gate answers only when the leg opens it
+      noteDelivered: (id, delivered, gateWas) => { if (gateWas) frees++; },   // 主开发 r14846 (c): the free's own word, with the gate's state (only the free hands one)
       authorizeSpendBatch: (items) => ({ ok: true, holds: items.map((x) => ({ sessionId: x.id, identity: x.identity, hold: 'h' + (++hn) })) }),
       renewSpend: () => { }, releaseSpend: () => { }, noteBatchSpend: () => { }, wallVerdict: () => ({ usable: true, blockedUntil: 0 }),
       bulkPaceMs: 5, bulkGateWaitMs: 20, bulkGateHoldMs: 60000 }));
@@ -811,7 +836,9 @@ console.log('R. 主开发 r11891 / r11894 — THE FOLLOW: gone is the product\'s
     SAND.holdUntil('auto-resume.json');
     const r2 = press();
     await waitFor(() => W.stats().some((x) => x.file === F && x.inflight), 5000, 'the second press\'s record to be out');
-    openGate(true); await sleep(20);   // the abandoned gate settles: its hold's free runs
+    // 主开发 r14846 (c): the nap made a fact: the abandoned gate settles and its hold's free runs; the free's own word (noteDelivered
+    // with the gate's state, src/server/auto-resume.js 1169, said only when the free held its token) is waited on
+    openGate(true); await waitFor(() => frees > 0, 10000, 'the abandoned gate\'s free to run');
     const markAfterFree = row._arFiring === true;
     SAND.unhold('auto-resume.json');
     let st2 = null; await waitFor(() => { st2 = ar.batchStatus(r2.batchId); return !!(st2 && st2.done); }, 10000, 'the second press to end');

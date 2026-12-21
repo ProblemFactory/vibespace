@@ -42,7 +42,9 @@ parentPort.on('message', (m) => {
     path: file,
     hold: (base, ms) => fs.writeFileSync(path.join(ctl, 'hold-' + base), String(ms)),
     // a SEQUENCE of holds (r5209's leg): each write of the file takes the next number, the last one stays — holdSeq(base, [0, 400])
-    holdSeq: (base, list) => fs.writeFileSync(path.join(ctl, 'hold-' + base), list.map((x) => String(Number(x) || 0)).join(' ')),
+    // 主开发 r14846 (a): its LAST may be the word until: that write held until unhold(base) removes the file (the thread reads the word
+    // as holdUntil's); never before the last (a lifted hold would write the rest back)
+    holdSeq: (base, list) => { if (list.slice(0, -1).includes('until')) throw new Error('holdSeq: until only as the last of a sequence'); fs.writeFileSync(path.join(ctl, 'hold-' + base), list.map((x) => (x === 'until' ? 'until' : String(Number(x) || 0))).join(' ')); },
     unhold: (base) => { try { fs.unlinkSync(path.join(ctl, 'hold-' + base)); } catch { } },
     // 主开发 r10680: a hold that stands until unhold(base) removes its file — the thread waits on the file, never on a clock (bound 60 s)
     holdUntil: (base) => fs.writeFileSync(path.join(ctl, 'hold-' + base), 'until'),
