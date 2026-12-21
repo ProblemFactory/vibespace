@@ -3,9 +3,11 @@
 // B-60a0 U4 (主开发 r14060 / r14067, lane card-door-in-chat): A STAND-IN for `codex app-server` — the JSON-RPC over stdio the Codex chat
 // wrapper (data/bin/codex-chat-wrapper.js) speaks to it, the shapes it reads (its own comments name them, measured on 0.153.4): no real
 // codex and no network in any leg. It holds ONE thread; its QUEUE is its own (as the real app-server's is) and it DRAINS the head when a
-// turn ends — an interrupted one too by default (the wrapper's Stop comment: measured on 0.153.4); $STAND_IN_NO_DRAIN_ON_INTERRUPT=1: NOT
-// after an interrupt (the vendor's source at 0.177.3, r14081 Q2 — «now» holds under both, R1), and $STAND_IN_START_REFUSE_INTERRUPTED=1
-// refuses thread/queue/start on a thread an interrupt left idle (whether 0.177.3 admits it is not established: both roads are legged).
+// turn ends — NOT after an interrupt, BY DEFAULT (r14701 (3b), R2: the vendor's source at 0.177.3, r14081 Q2 — the thread stays Interrupted
+// until a turn starts: an add then starts nothing, thread/queue/start works; «now» holds under both, R1); $STAND_IN_DRAIN_AFTER_INTERRUPT_0153=1:
+// the drain after an interrupted end too — 0.153.4's road (measured: the wrapper's Stop comment), for a scene that names that version.
+// $STAND_IN_START_REFUSE_INTERRUPTED=1 refuses thread/queue/start on a thread an interrupt left idle — THE STAND-IN's OWN refusal: 0.177.3's
+// start has no Interrupted check (its one refusal there is a start while a turn is active or pending), so it is no refusal 0.177.3 gives.
 // THE ADD (r14701 (3a), R1 — the vendor's public source at the tag rust-v0.177.3, two files: codex-rs/ext/queue/src/service.rs
 // (enqueue_item → wake_if_loaded → on_thread_idle → dispatch_if_idle) and codex-rs/core/src/tasks/lifecycle.rs
 // (emit_thread_idle_lifecycle_if_idle)): an add on an IDLE thread that is NOT interrupted starts the queue's
@@ -52,7 +54,7 @@ const argv = process.argv.slice(2);
 if (process.env.STAND_IN_ARGV_LOG) fs.appendFileSync(process.env.STAND_IN_ARGV_LOG, JSON.stringify({ pid: process.pid, argv, cwd: process.cwd() }) + '\n');
 const DEAF = process.env.STAND_IN_DEAF === '1';
 const END_ON_ADD = process.env.STAND_IN_END_ON_ADD || '';
-const NO_DRAIN_ON_INTERRUPT = process.env.STAND_IN_NO_DRAIN_ON_INTERRUPT === '1';
+const DRAIN_AFTER_INTERRUPT_0153 = process.env.STAND_IN_DRAIN_AFTER_INTERRUPT_0153 === '1';   // r14701 (3b): 0.153.4's road, named for its version
 const START_REFUSE_INTERRUPTED = process.env.STAND_IN_START_REFUSE_INTERRUPTED === '1';
 const REFUSE = new Set(String(process.env.STAND_IN_REFUSE || '').split(',').filter(Boolean));
 const ADD_FAIL = process.env.STAND_IN_ADD_FAIL || '';
@@ -188,7 +190,7 @@ function end(status) {
   const id = turn.id;
   turn = null;
   note('turn/completed', { threadId, turn: { id, status } });
-  if (status === 'interrupted' && NO_DRAIN_ON_INTERRUPT) { interrupted = true; save(); return; }
+  if (status === 'interrupted' && !DRAIN_AFTER_INTERRUPT_0153) { interrupted = true; save(); return; }   // r14701 (3b) R2: the source's road by default — Interrupted, nothing drained
   save();
   drain();
 }
@@ -284,7 +286,7 @@ process.stdin.on('data', (d) => {
       case 'thread/queue/delete': { const n = queue.length; queue = queue.filter((q) => q.id !== p.queuedSubmissionId); reply({ deleted: queue.length < n }); break; }
       case 'thread/queue/update': { const q = queue.find((x) => x.id === p.queuedSubmissionId); if (!q) { out({ id: m.id, error: { code: -32600, message: 'no such queued submission' } }); break; } q.input = p.input || q.input; reply({ queuedSubmission: q }); break; }
       case 'thread/queue/reorder': { const ids = Array.isArray(p.queuedSubmissionIds) ? p.queuedSubmissionIds : []; queue = ids.map((id) => queue.find((q) => q.id === id)).filter(Boolean); reply({}); break; }
-      case 'thread/queue/start': { if (START_DROPS) { const k = queue.length; queue = queue.filter((x) => x.id !== p.queuedSubmissionId); evLog({ ev: 'dropped', rows: k - queue.length }); reply({ turn: null }); break; } if (START_SILENT) { reply({ turn: { id: 'turn-silent' } }); break; } if (START_REFUSE_INTERRUPTED && interrupted) { out({ id: m.id, error: { code: -32600, message: 'the thread was interrupted' } }); break; } if (turn) { out({ id: m.id, error: { code: -32600, message: 'a turn is running' } }); break; } const q = p.queuedSubmissionId ? queue.find((x) => x.id === p.queuedSubmissionId) : queue[0]; if (q) { queue = queue.filter((x) => x !== q); const id = begin(q.input, q.clientUserMessageId); reply({ turn: { id } }); } else reply({ turn: null }); break; }
+      case 'thread/queue/start': { if (START_DROPS) { const k = queue.length; queue = queue.filter((x) => x.id !== p.queuedSubmissionId); evLog({ ev: 'dropped', rows: k - queue.length }); reply({ turn: null }); break; } if (START_SILENT) { reply({ turn: { id: 'turn-silent' } }); break; } if (START_REFUSE_INTERRUPTED && interrupted) { out({ id: m.id, error: { code: -32600, message: 'the thread was interrupted (the stand-in\'s own refusal: 0.177.3 gives none for that cause)' } }); break; } if (turn) { out({ id: m.id, error: { code: -32600, message: 'a turn is running' } }); break; } const q = p.queuedSubmissionId ? queue.find((x) => x.id === p.queuedSubmissionId) : queue[0]; if (q) { queue = queue.filter((x) => x !== q); const id = begin(q.input, q.clientUserMessageId); reply({ turn: { id } }); } else reply({ turn: null }); break; }
       default: reply({});
     }
     if (/^thread\/queue\//.test(m.method)) save();

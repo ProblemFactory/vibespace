@@ -13,6 +13,9 @@
 //   M1-M4 (主开发 r14080): a refused interrupt ends the act by ONE road; a hand-back only for a row KNOWN gone; the act never outlives its
 //         cause — with no drain after the interrupt (0.177.3's source, r14081 R1) the wrapper starts the message's own row, a refused
 //         start is the act's end; no interrupt unless the message stands first
+//   r14701 (3b): THE STAND-IN PLAYS 0.177.3's SOURCE AFTER AN INTERRUPT BY DEFAULT (no drain: the wrapper's own start past its run bound);
+//         each leg is judged for the version its scene names — the NOW scenes name 0.153.4's drain ($STAND_IN_DRAIN_AFTER_INTERRUPT_0153);
+//         the scenes that judge no road take the wrapper's own test-sized run bound; nodrain-refused's refusal is the stand-in's own
 //   TWO   two jumps at once: one interrupt, one notice (the frames one at a time)   DRAWN  the stopped turn's end (r14080 (ii), fence 2)
 //   round 326 (r14090): the plain words queued, the head line set only on a row that stands first (Q4); not placed = out of the head list
 //         (Q3); a late end of an interrupted turn still a jump's stop (Q2); the wrapper's start judged by its turn's witness (Q5); the drawn
@@ -47,6 +50,11 @@ const updOf = (w) => methods(w, 'thread/queue/update').filter((r) => r.params &&
 const jumpCid = (w) => { const a = methods(w, 'thread/queue/add').find((r) => String(r.params.clientUserMessageId || '').startsWith('jump-')); return a ? a.params.clientUserMessageId : null; };
 
 // ── NOW ──
+// r14701 (3b) line 6: the NOW scenes judge 0.153.4's road — the app-server's own drain after the interrupt begins the message's turn — so
+// they NAME that version (its switch); 0.177.3's road (no drain: the wrapper's own start of its row) is judged in M3. Line 8: a scene that
+// judges no road takes the wrapper's own test-sized run bound (its knob $CODEX_WEBUI_JUMP_RUN_MS; no new product knob for a test)
+const V0153 = { STAND_IN_DRAIN_AFTER_INTERRUPT_0153: '1' };
+const RUN_BOUND_TEST = { CODEX_WEBUI_JUMP_RUN_MS: '300' };
 async function nowScene(tag, { script = undefined, env = {}, text = 'HOLD-N the long thing' } = {}) {
   const w = start(tag, { script, env });
   await w.up();
@@ -60,8 +68,8 @@ async function nowScene(tag, { script = undefined, env = {}, text = 'HOLD-N the 
   await sleep(100);
   return { w, ran, meant };
 }
-section('NOW — the message at the queue\'s head, the turn it meant interrupted, the person\'s row kept behind it; ONE notice', async (ok) => {
-  const [N0, NR, NE] = await Promise.all([nowScene('now'), nowScene('now-red-head', { script: mut("  try { placed = await jumpToHead(entry); } catch (e) {", "  try { placed = true; } catch (e) {", 'no-head') }), nowScene('now-reply-at-end', { env: { STAND_IN_INTERRUPT_REPLY_AT_END: '1' } })]);
+section('NOW (0.153.4: the drain after the interrupt) — the message at the queue\'s head, the turn it meant interrupted, the person\'s row kept behind it; ONE notice', async (ok) => {
+  const [N0, NR, NE] = await Promise.all([nowScene('now', { env: V0153 }), nowScene('now-red-head', { env: V0153, script: mut("  try { placed = await jumpToHead(entry); } catch (e) {", "  try { placed = true; } catch (e) {", 'no-head') }), nowScene('now-reply-at-end', { env: { ...V0153, STAND_IN_INTERRUPT_REPLY_AT_END: '1' } })]);
   const { w, ran, meant } = N0;
   const p = answer(w), cid = jumpCid(w);
   ok(ran && !!p && p.ok === true && p.mode === 'queued' && p.jump.level === 'now' && p.jump.did === 'stopped', 'the answer: ok, mode queued (its money waits for the frame\'s turn), did «stopped»', p);
@@ -73,12 +81,12 @@ section('NOW — the message at the queue\'s head, the turn it meant interrupted
   const reorder = methods(w, 'thread/queue/reorder').pop();
   ok(!!reorder && reorder.params.queuedSubmissionIds.length === 2, 'the message moved to the HEAD of the queue (a full order from a fresh list), the person\'s row behind it', reorder && reorder.params);
   const iJ = idxOf(w, 'working on: ' + HEAD('now')), iP = idxOf(w, 'working on: HOLD-P');
-  ok(iJ >= 0 && iP > iJ, 'the queue drained the jump\'s message FIRST after the interrupted turn, then the person\'s row (kept, never swept)', { iJ, iP });
+  ok(iJ >= 0 && iP > iJ, 'the queue drained the jump\'s message FIRST after the interrupted turn (0.153.4\'s drain), then the person\'s row (kept, never swept)', { iJ, iP });
   const n = notices(w).find((x) => x.jump && !x.jump.lost);
   ok(!!n && n.jump.level === 'now' && n.jump.sender === FROM && n.jump.cliName === 'Codex' && /^Jumped — alpha · crew stopped the running turn/.test(n.text), 'ONE notice — the level, the sender, the program named as data (Codex)', n);
-  ok(!methods(w, 'thread/queue/start').length, 'the app-server\'s own drain began the message\'s turn: the wrapper started NOTHING beside it (r14081 R1: never a second start)', methods(w, 'thread/queue/start').map((r) => r.params));
+  ok(!methods(w, 'thread/queue/start').length, 'the app-server\'s own drain began the message\'s turn (0.153.4\'s road, the scene\'s version): the wrapper started NOTHING beside it (r14081 R1: never a second start)', methods(w, 'thread/queue/start').map((r) => r.params));
   { const e = NE.w, pe = answer(e), jE = idxOf(e, 'working on: ' + HEAD('now')), pE = idxOf(e, 'working on: HOLD-P');
-    ok(!!pe && pe.jump.did === 'stopped' && methods(e, 'turn/interrupt').length === 1 && jE >= 0 && pE > jE && !methods(e, 'thread/queue/start').length, 'r14090 Q5\'s ORDER: the interrupt answered only at the turn\'s end (the source\'s order) — the same: «stopped», the message first, the person\'s row behind it, no start beside the drain', { pe, jE, pE });
+    ok(!!pe && pe.jump.did === 'stopped' && methods(e, 'turn/interrupt').length === 1 && jE >= 0 && pE > jE && !methods(e, 'thread/queue/start').length, 'r14090 Q5\'s ORDER: the interrupt answered only at the turn\'s end (the source\'s order) — the same (0.153.4\'s drain): «stopped», the message first, the person\'s row behind it, no start beside the drain', { pe, jE, pE });
     await e.end(); }
   await w.end();
   const rJ = idxOf(NR.w, 'working on: ' + HEAD('now')), rP = idxOf(NR.w, 'working on: HOLD-P');
@@ -298,7 +306,7 @@ section('M2 — past the bound the queued row cannot be deleted: NO hand-back �
 
 // ── M3: the act never outlives its cause (r14080 M3 / r14081 R1) ──
 async function drainScene(tag, { script = undefined, refuse = false, silent = false } = {}) {
-  const w = start(tag, { script, env: { STAND_IN_NO_DRAIN_ON_INTERRUPT: '1', CODEX_WEBUI_JUMP_RUN_MS: '300', ...(refuse ? { STAND_IN_START_REFUSE_INTERRUPTED: '1' } : {}), ...(silent ? { STAND_IN_START_SILENT: '1' } : {}) } });
+  const w = start(tag, { script, env: { ...RUN_BOUND_TEST, ...(refuse ? { STAND_IN_START_REFUSE_INTERRUPTED: '1' } : {}), ...(silent ? { STAND_IN_START_SILENT: '1' } : {}) } });   // r14701 (3b): no drain after the interrupt is the stand-in's default (0.177.3's source)
   await w.up();
   const ran = await w.running('HOLD-M the turn the jump stops');
   w.send(frame('now'));
@@ -312,7 +320,7 @@ async function drainScene(tag, { script = undefined, refuse = false, silent = fa
   await sleep(100);
   return { w, ran, ran2 };
 }
-section('M3 — no drain after the interrupt (0.177.3\'s source): the wrapper starts the message\'s own row; a refused start ends the act by its one road; a later «now» stops again', async (ok) => {
+section('M3 — no drain after the interrupt (0.177.3\'s source, the stand-in\'s default): the wrapper starts the message\'s own row; a refused start ends the act by its one road; a later «now» stops again', async (ok) => {
   const [S0, SF, SR, SS, SSR] = await Promise.all([drainScene('nodrain'), drainScene('nodrain-refused', { refuse: true }), drainScene('nodrain-red', { script: mut('  clearTimeout(jumpAct.bound);\n  jumpAct.bound = setTimeout(() => { jumpRunBound(entry); }, JUMP_RUN_BOUND_MS);', '  clearTimeout(jumpAct.bound);\n  jumpAct.bound = setTimeout(() => { }, JUMP_RUN_BOUND_MS);', 'no-run-bound') }),
     drainScene('silent', { silent: true }), drainScene('silent-red', { silent: true, script: mut("  // r14090 Q5: THE START's SUCCESS IS ITS TURN's WITNESS (the answer's shape is not established): no turn of it within the bound ⇒ the act's end\n", '  if (asString(r?.turn?.id)) { actOff(entry); return; }\n', 'answer-trusted') })]);
   const starts = methods(S0.w, 'thread/queue/start');
@@ -322,7 +330,7 @@ section('M3 — no drain after the interrupt (0.177.3\'s source): the wrapper st
   ok(S0.ran2 && !!p2 && p2.jump.did === 'stopped', 'a LATER «now» stops the running turn again — the act ended with its cause', p2);
   await S0.w.end();
   const b = back(SF.w), line = lostLine(SF.w), f2 = answers(SF.w).filter((p) => p.jump)[1];
-  ok(!!b && methods(SF.w, 'thread/queue/start').length >= 1 && methods(SF.w, 'thread/queue/delete').length >= 1 && idxOf(SF.w, 'working on: ' + HEAD('now')) < 0 && !!line && line.jump.lost === 'unstarted' && /its turn did not start after the stop/.test(line.text), 'the start REFUSED (an interrupted thread, in the stand-in): the act ends by its one road — the row deleted, ONE hand-back, ONE more line (its turn did not start)', { b, line });
+  ok(!!b && methods(SF.w, 'thread/queue/start').length >= 1 && methods(SF.w, 'thread/queue/delete').length >= 1 && idxOf(SF.w, 'working on: ' + HEAD('now')) < 0 && !!line && line.jump.lost === 'unstarted' && /its turn did not start after the stop/.test(line.text), 'the start REFUSED — the STAND-IN\'s OWN refusal (an interrupted thread), NOT one 0.177.3 gives: its start has no Interrupted check, and its one refusal (a start while a turn is active or pending) no turn of this scene can form (r14701 (3b) line 7) — kept as a failure road the wrapper must keep: the act ends by its one road — the row deleted, ONE hand-back, ONE more line (its turn did not start)', { b, line });
   ok(!!f2 && f2.jump.did === 'stopped', '…and a later «now» stops again', f2);
   await SF.w.end();
   const r2 = answers(SR.w).filter((p) => p.jump)[1];
@@ -347,7 +355,7 @@ async function unplacedScene(tag, { script = undefined } = {}) {
   return { w, ran };
 }
 async function headListScene(tag, { script = undefined } = {}) {   // r14090 Q3: a jump not placed, then one that is
-  const w = start(tag, { script, env: { STAND_IN_REFUSE_ONCE: 'thread/queue/reorder' } });
+  const w = start(tag, { script, env: { STAND_IN_REFUSE_ONCE: 'thread/queue/reorder', ...RUN_BOUND_TEST } });   // r14701 (3b) line 8: B's turn begins by the wrapper's own start
   await w.up();
   const ran = await w.running('HOLD-H the long thing');
   w.send(person('HOLD-P the person\'s row', 'm-h'));
@@ -403,7 +411,7 @@ section('TWO — two jumps at once: the frames are taken one at a time — ONE i
 
 // ── DRAWN: the end of a turn a jump stopped (r14080 (ii), fence 2) ──
 section('DRAWN — a turn a jump stopped: its record names the jump; no «Interrupted» of the person\'s on the page (Codex, Claude); the Codex reader ends that turn under the jump\'s mark', async (ok) => {
-  const w = start('drawn');
+  const w = start('drawn', { env: RUN_BOUND_TEST });   // r14701 (3b) line 8: the message's turn begins by the wrapper's own start
   await w.up();
   await w.running('HOLD-W the turn the jump stops');
   w.send(frame('now'));
@@ -456,10 +464,10 @@ const RUNNING_EN = 'A command that turn started may still be running in the back
 section('STILL RUNNING (r14302 / r14303) — a turn stopped with a command still running says it may still run; with none, nothing more; Codex alone; three languages', async (ok) => {
   const NOW_FACT = "    if (commandOpenIn(meant)) entry.cmdRunning = true;   // r14303: «now» only (a kill ends the command, measured): the turn it stops has a command still running";
   const [C0, C1, C2, CR] = await Promise.all([
-    nowScene('run-cmd', { text: 'HOLD-CMD the long thing' }),
-    nowScene('run-cmd-ended', { text: 'HOLD-CMDEND the long thing' }),
-    nowScene('run-none'),
-    nowScene('run-cmd-red', { text: 'HOLD-CMD the long thing', script: mut(NOW_FACT, '', 'no-cmd-fact') }),
+    nowScene('run-cmd', { text: 'HOLD-CMD the long thing', env: RUN_BOUND_TEST }),   // r14701 (3b) line 8: the message's turn begins by the wrapper's own start
+    nowScene('run-cmd-ended', { text: 'HOLD-CMDEND the long thing', env: RUN_BOUND_TEST }),
+    nowScene('run-none', { env: RUN_BOUND_TEST }),
+    nowScene('run-cmd-red', { text: 'HOLD-CMD the long thing', env: RUN_BOUND_TEST, script: mut(NOW_FACT, '', 'no-cmd-fact') }),
   ]);
   const nOf = (S) => notices(S.w).find((x) => x.jump && !x.jump.lost);
   const n0 = nOf(C0), n1 = nOf(C1), n2 = nOf(C2), nr = nOf(CR);
