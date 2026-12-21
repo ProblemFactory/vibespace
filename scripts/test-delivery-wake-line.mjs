@@ -833,21 +833,25 @@ console.log('㉑b a claim taken is ALWAYS ended; a delivery reopens only a kind 
   // each copy then waits for ITS OWN facts (the reopen ended; the late rest's words landed where its copy hands them; on the cure, the late
   // end written) — bounded, a fact never a clock judged; a scene that did not form says NOT FORMED by name and is a red
   const fact = async (fn, ms = 5000) => { const t0 = Date.now(); while (!fn()) { if (Date.now() - t0 > ms) return false; await sleep(5); } return true; };
+  // (the line's bound timer and the retries' own bound are unref'd: while the leg's hand holds the reopen, a ref'd keep-alive holds the
+  // process — the 120 ms sleep did it before; the hold is always released in finally, so a scene that did not form never hangs the suite)
   const late = async (mod, tag, { words = true, end = false } = {}) => {
     const X = cidOf(tag === 'cured' ? 100 : 101);
-    let open = null; const held = new Promise((r) => { open = r; });
-    const R = rig('late-' + tag, { kept: { [X]: RESTART }, lineBound: 30, reopenHold: () => held, mod });
-    R.result(X, 'jb-late', 'nightly report', 'nightly report finished: the start answered late');
-    await R.at(10);
-    const bounded = await fact(() => R.wakes.some((w) => w.cid === X && w.code === 'start_bound'));   // the line's bound ANSWERED while the reopen is held
-    open();   // the leg's own hand releases the reopen: it answers AFTER the bound, by construction
-    const ended = await fact(() => R.reopens.length === 1 && R.inReopen === 0);
-    const landed = !words || await fact(() => R.framesTo(X).length > 0);   // the late rest's words (a red that never hands them asks no such fact)
-    const wrote = !end || await fact(() => R.wakes.filter((w) => w.cid === X).length > 1);   // the cure's own late end
-    const again = R.view.claimForWake(X);
-    if (again.ok) R.view.releaseWake(X, again);
-    const ws = R.wakes.filter((w) => w.cid === X);
-    return { formed: bounded && ended && landed && wrote, facts: { bounded, ended, landed, wrote }, wake: (ws[0] || {}).why || null, first: (ws[0] || {}).code || null, last: ws.length > 1 ? { outcome: ws[ws.length - 1].outcome, late: ws[ws.length - 1].late === true } : null, answer: R.deliver.endedAnswerOf(X), frames: R.framesTo(X).length, claimed: R.deliver.claimedCount(X), stash: R.deliver.stashCount(X), again: again.code || (again.ok ? 'claimed' : null) };
+    let open = null; const held = new Promise((r) => { open = r; }); const keep = setInterval(() => { }, 1000);
+    try {
+      const R = rig('late-' + tag, { kept: { [X]: RESTART }, lineBound: 30, reopenHold: () => held, mod });
+      R.result(X, 'jb-late', 'nightly report', 'nightly report finished: the start answered late');
+      await R.at(10);
+      const bounded = await fact(() => R.wakes.some((w) => w.cid === X && w.code === 'start_bound'));   // the line's bound ANSWERED while the reopen is held
+      open();   // the leg's own hand releases the reopen: it answers AFTER the bound, by construction
+      const ended = await fact(() => R.reopens.length === 1 && R.inReopen === 0);
+      const landed = !words || await fact(() => R.framesTo(X).length > 0);   // the late rest's words (a red that never hands them asks no such fact)
+      const wrote = !end || await fact(() => R.wakes.filter((w) => w.cid === X).length > 1);   // the cure's own late end
+      const again = R.view.claimForWake(X);
+      if (again.ok) R.view.releaseWake(X, again);
+      const ws = R.wakes.filter((w) => w.cid === X);
+      return { formed: bounded && ended && landed && wrote, facts: { bounded, ended, landed, wrote }, wake: (ws[0] || {}).why || null, first: (ws[0] || {}).code || null, last: ws.length > 1 ? { outcome: ws[ws.length - 1].outcome, late: ws[ws.length - 1].late === true } : null, answer: R.deliver.endedAnswerOf(X), frames: R.framesTo(X).length, claimed: R.deliver.claimedCount(X), stash: R.deliver.stashCount(X), again: again.code || (again.ok ? 'claimed' : null) };
+    } finally { open(); clearInterval(keep); }
   };
   const NOT_FORMED_21B = ' — NOT FORMED: its scene did not form (the line\'s bound unanswered while the reopen was held, the reopen never ended, or its own late words or end never came inside the bound): it judged nothing (主开发 r14963: a red by its name)';
   const judged21b = (x, law, words) => (x.formed ? ok(law(x), words, x) : ok(false, words + NOT_FORMED_21B, x));
@@ -1403,26 +1407,43 @@ console.log('㉗ r10937 THE RESUME IS THE WAKE\'S FROM THE MOMENT THE REOPEN ANS
   } else twin('r10993-no-last-door');
 
   // T4: EACH MARK FINDS ITS OWN ENTRY — a late start (its entry ended at the line's bound) beside a NEWER wake of the conversation in flight
+  // 主开发 r14966 (the same defect as ㉑b's, not red yet): THE ORDER BY CONSTRUCTION, never a wall-clock window — the first start's reopen is
+  // held OPEN BY THE LEG's OWN HAND (not a 120 ms sleep against the line's 30 ms bound): the line's bound ANSWERS that wake first (its
+  // start_bound wake, a fact), the NEWER wake goes to the line while the first start is still in flight (by construction: its reopen held),
+  // then the leg releases the reopen and waits for the late start's own frame (a fact, bounded) — never 60 looks of 10 ms; a scene that did
+  // not form says NOT FORMED by name and is a red
+  const factT4 = async (fn, ms = 5000) => { const t0 = Date.now(); while (!fn()) { if (Date.now() - t0 > ms) return false; await sleep(5); } return true; };
   const lateNewer = async (tag, { deliverMod = DELIVER, mod = DWO } = {}) => {
     const X = cidOf(2700 + (++n27));
-    const R = rig(`r10993-late-${tag}`, { kept: { [X]: RESTART }, lineBound: 30, reopenHold: () => sleep(120), deliverMod, mod });
-    R.result(X, 'jb-l1', 'nightly report', 'the first result');
-    await R.at(10);   // the line's bound answers first: the park ends that wake «failed»; its start goes on
-    R.result(X, 'jb-l2', 'second', 'the second result');
-    await R.at(20);   // the NEWER wake goes to the line: in flight while the first start's reopen answers, late
-    for (let i = 0; i < 60; i++) await sleep(10);
-    await R.settle();
-    return { marks: R.marks.length, frames: R.framesTo(X).length, wakes: R.wakes.filter((w) => w.cid === X).map((w) => w.outcome) };
+    let open = null; const held = new Promise((r) => { open = r; }); const keep = setInterval(() => { }, 1000);   // a ref'd keep-alive while the hand holds the reopen (㉑b's note)
+    try {
+      const R = rig(`r10993-late-${tag}`, { kept: { [X]: RESTART }, lineBound: 30, reopenHold: () => held, deliverMod, mod });
+      let submits = 0; const sub0 = R.line.submit.bind(R.line);
+      R.line.submit = (e) => { if (e && String(e.target || '').endsWith(X)) submits++; return sub0(e); };   // the line's own door (delivery-wake hands each wake to it by this object)
+      R.result(X, 'jb-l1', 'nightly report', 'the first result');
+      await R.at(10);
+      const bounded = await factT4(() => R.wakes.some((w) => w.cid === X && w.code === 'start_bound'));   // the line's bound answers first: the park ends that wake «failed»; its start goes on
+      R.result(X, 'jb-l2', 'second', 'the second result');
+      const at20 = R.at(20);   // the NEWER wake goes to the line …
+      const handed = await factT4(() => submits >= 2);   // … a fact: handed to the line while the first start's reopen is still held
+      open();   // the leg's own hand: the first start's reopen answers, late
+      await at20;
+      const landed = await factT4(() => R.framesTo(X).length > 0);   // the late start's own frame
+      await R.settle();
+      return { formed: bounded && handed && landed, facts: { bounded, handed, landed, submits }, marks: R.marks.length, frames: R.framesTo(X).length, wakes: R.wakes.filter((w) => w.cid === X).map((w) => w.outcome) };
+    } finally { open(); clearInterval(keep); }
   };
+  const NOT_FORMED_T4 = ' — NOT FORMED: its scene did not form (the line\'s bound unanswered while the first reopen was held, the newer wake never handed to the line before the release, or the late start\'s frame never came inside the bound): it judged nothing (主开发 r14966: a red by its name)';
+  const judgedT4 = (x, law, words) => (x.formed ? ok(law(x), words, x) : ok(false, words + NOT_FORMED_T4, x));
   // THE SCENE THE READERS NAMED DOES NOT FORM: the line answers the newer wake at once with the late start's settled answer (joined: «again»,
   // the third ends it), and once the late reopen answered the conversation is live (the rung: «running») — never in flight at either mark
   const t4 = await lateNewer('cured');
-  ok(t4.marks === 0 && t4.frames === 1, 'T4 a late start (its entry ended by the line\'s bound) and a NEWER wake of the conversation: the late start asks no mark, and the newer wake is never in flight when it answers — no mark on any entry, ONE frame (the late start\'s own)', t4);
+  judgedT4(t4, (x) => x.marks === 0 && x.frames === 1, 'T4 a late start (its entry ended by the line\'s bound) and a NEWER wake of the conversation: the late start asks no mark, and the newer wake is never in flight when it answers — no mark on any entry, ONE frame (the late start\'s own)');
   if (REDS) {
   const LATEMARK = MJ_DWL.load('src/server/delivery-wake.js', anchored(DW27, "seams.markResumed === 'function' && !late.has(entry)) seams.markResumed(", "seams.markResumed === 'function') seams.markResumed(", 'r10993-late-marks'), 'r10993-late-marks');
   const ANYENTRY = MJ_DWL.load('src/server/conversation-deliver.js', anchored(DELIVER_SRC, '(!facts || !facts.id || x.id === facts.id)', 'true', 'r10993-first-in-flight'), 'r10993-first-in-flight');
   const t4x = await lateNewer('red', { deliverMod: ANYENTRY, mod: LATEMARK });
-  ok(t4x.marks === 0 && t4x.frames === 1, 'T4 …and on the road before («the first ended entry in flight», the late start asking both marks): no mark either — the newer wake is not in flight at the late answer; the id and the late skip stand as the belt', t4x);
+  judgedT4(t4x, (x) => x.marks === 0 && x.frames === 1, 'T4 …and on the road before («the first ended entry in flight», the late start asking both marks): no mark either — the newer wake is not in flight at the late answer; the id and the late skip stand as the belt');
   } else twin('r10993-late-marks + r10993-first-in-flight');
 }
 
