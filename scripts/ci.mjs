@@ -2280,6 +2280,7 @@ export const EXCLUDED = [
 // the suites' code runs (the every-gate reader's binding grain): a walk missing here is red, an entry no walk stands for too.
 export const WALKS = Object.freeze({
   'test-account-reset-door': ['src/'],
+  'test-account-reset-door-controls': ['src/'],
   'test-agent-end-census': ['scripts/'],
   'test-anchor-census': ['scripts/'],
   'test-app-display-secrets': ['src/'],
@@ -2300,9 +2301,12 @@ export const WALKS = Object.freeze({
   'test-channels-egress': ['data/bin/', 'src/'],
   'test-chat-hygiene': ['data/bin/', 'src/'],
   'test-ci-gate': ['scripts/'],
+  'test-ci-gate-deep': ['scripts/'],
   'test-ci-gate-push': ['scripts/'],
+  'test-ci-gate-push-deep': ['scripts/'],
   'test-ci-gate-reaper': ['data/bin/', 'src/'],
   'test-ci-gate-tiers': ['scripts/'],
+  'test-ci-gate-tiers-deep': ['scripts/'],
   'test-ci-gate-watchdog': ['scripts/'],
   'test-ci-heavy-verdict-real': ['scripts/'],
   'test-claude-bash-edit-diff': ['data/bin/', 'src/'],
@@ -2354,6 +2358,7 @@ export const WALKS = Object.freeze({
   'test-setting-links': ['src/'],
   'test-sock-path': ['data/bin/', 'src/'],
   'test-spend-paths': ['data/bin/', 'src/'],
+  'test-spend-paths-real': ['data/bin/', 'src/'],
   'test-spend-rows-owner': ['data/bin/', 'scripts/', 'src/'],
   'test-start-door-census': ['data/bin/', 'src/'],
   'test-start-scrub-debt': ['scripts/'],

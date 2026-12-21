@@ -113,6 +113,9 @@ const resolveSpec = (fromRel, spec) => {
   return rel.startsWith('../') ? null : rel;
 };
 const isTwin = (rel) => /(^|\/)test-[^/]*\.mjs$/.test(rel);
+/** every spec a module imports, in any form — bound, bare (`import './x.mjs'`), a dynamic import assigned or not — for its twins */
+const ANY_IMPORT = /\bimport\s*\(\s*(['"])([^'"\n]+)\1\s*\)/g;
+const twinSpecs = (b) => [...[...b.matchAll(IMPORT)].map((x) => x[5]), ...[...b.matchAll(ANY_IMPORT)].map((x) => x[2])];
 /** PURE: the walks the code of suite `name` RUNS — [{ dir, at }]; `read(rel)` = the text of a repo-relative file or null */
 export function suiteWalks(name, { read, memo = new Map() } = {}) {
   const mod = (rel) => { if (!memo.has(rel)) memo.set(rel, moduleOf(read(rel))); return memo.get(rel); };
@@ -121,7 +124,7 @@ export function suiteWalks(name, { read, memo = new Map() } = {}) {
     for (const w of walksIn(text)) found.push({ dir: w.dir, at: `${via} line ${line0 + w.line - 1}` });
     const m = mod(rel);
     if (!m) return;
-    const used = namesIn(text);
+    const used = namesIn(text.replace(IMPORT, ' ').replace(DYNAMIC, ' '));   // an import statement's own names are no use of them
     for (const im of m.imports) {
       if (!used.has(im.local)) continue;
       const r = resolveSpec(rel, im.spec);
@@ -146,8 +149,8 @@ export function suiteWalks(name, { read, memo = new Map() } = {}) {
   const own = `scripts/${name}.mjs`, m = mod(own);
   if (!m) return found;
   judge(m.b, own, own, 1);
-  for (const im of m.imports) {   // a twin: read whole
-    const r = resolveSpec(own, im.spec);
+  for (const spec of twinSpecs(m.b)) {   // a twin: read whole, however it is imported
+    const r = resolveSpec(own, spec);
     if (r && isTwin(r) && !seen.has(`${r}\0*`)) { seen.add(`${r}\0*`); const t = mod(r); if (t) judge(t.b, r, r, 1); }
   }
   return found;
