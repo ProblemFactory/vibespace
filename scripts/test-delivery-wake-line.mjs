@@ -826,33 +826,44 @@ console.log('㉑b a claim taken is ALWAYS ended; a delivery reopens only a kind 
 {
   const DWSRC = fs.readFileSync(path.join(REPO, 'src/server/delivery-wake.js'), 'utf8');
   const until = async (fn) => { for (let i = 0; i < 200; i++) { if (fn()) return true; await sleep(5); } return false; };
-  // THE MUST: the reopen is held past a small line bound — the line answers «did not answer», the start answers late with its rest
-  const late = async (mod, tag) => {
+  // THE MUST: the reopen is held past a small line bound — the line answers «did not answer», the start answers late with its rest.
+  // 主开发 r14963 (a red of another lane's gate under load, its scene not formed: the late rest's words had not landed inside the leg's
+  // ten 5 ms looks, and the order stood on a 30 ms line bound against a 120 ms sleep): THE ORDER BY CONSTRUCTION, never a wall-clock
+  // window — the reopen is held OPEN BY THE LEG's OWN HAND until the line's bound has ANSWERED (its start_bound wake, a fact), then released;
+  // each copy then waits for ITS OWN facts (the reopen ended; the late rest's words landed where its copy hands them; on the cure, the late
+  // end written) — bounded, a fact never a clock judged; a scene that did not form says NOT FORMED by name and is a red
+  const fact = async (fn, ms = 5000) => { const t0 = Date.now(); while (!fn()) { if (Date.now() - t0 > ms) return false; await sleep(5); } return true; };
+  const late = async (mod, tag, { words = true, end = false } = {}) => {
     const X = cidOf(tag === 'cured' ? 100 : 101);
-    const R = rig('late-' + tag, { kept: { [X]: RESTART }, lineBound: 30, reopenHold: () => sleep(120), mod });
+    let open = null; const held = new Promise((r) => { open = r; });
+    const R = rig('late-' + tag, { kept: { [X]: RESTART }, lineBound: 30, reopenHold: () => held, mod });
     R.result(X, 'jb-late', 'nightly report', 'nightly report finished: the start answered late');
     await R.at(10);
-    // the late reopen ends, then its rest (cured) lands within a few turns — a red's never-coming frame is not waited for
-    await until(() => R.reopens.length === 1 && R.inReopen === 0);
-    for (let i = 0; i < 10 && R.framesTo(X).length === 0; i++) await sleep(5);
+    const bounded = await fact(() => R.wakes.some((w) => w.cid === X && w.code === 'start_bound'));   // the line's bound ANSWERED while the reopen is held
+    open();   // the leg's own hand releases the reopen: it answers AFTER the bound, by construction
+    const ended = await fact(() => R.reopens.length === 1 && R.inReopen === 0);
+    const landed = !words || await fact(() => R.framesTo(X).length > 0);   // the late rest's words (a red that never hands them asks no such fact)
+    const wrote = !end || await fact(() => R.wakes.filter((w) => w.cid === X).length > 1);   // the cure's own late end
     const again = R.view.claimForWake(X);
     if (again.ok) R.view.releaseWake(X, again);
     const ws = R.wakes.filter((w) => w.cid === X);
-    return { wake: (ws[0] || {}).why || null, first: (ws[0] || {}).code || null, last: ws.length > 1 ? { outcome: ws[ws.length - 1].outcome, late: ws[ws.length - 1].late === true } : null, answer: R.deliver.endedAnswerOf(X), frames: R.framesTo(X).length, claimed: R.deliver.claimedCount(X), stash: R.deliver.stashCount(X), again: again.code || (again.ok ? 'claimed' : null) };
+    return { formed: bounded && ended && landed && wrote, facts: { bounded, ended, landed, wrote }, wake: (ws[0] || {}).why || null, first: (ws[0] || {}).code || null, last: ws.length > 1 ? { outcome: ws[ws.length - 1].outcome, late: ws[ws.length - 1].late === true } : null, answer: R.deliver.endedAnswerOf(X), frames: R.framesTo(X).length, claimed: R.deliver.claimedCount(X), stash: R.deliver.stashCount(X), again: again.code || (again.ok ? 'claimed' : null) };
   };
-  const cured = await late(DWO, 'cured');
-  ok(/did not answer in/.test(cured.wake || '') && cured.first === 'start_bound' && cured.frames === 1 && cured.claimed === 0 && cured.stash === 0 && cured.again !== 'in_flight',
-    'a start that answers AFTER the line\'s bound (its answer dropped there, told by the line\'s CODE start_bound): its rest still runs — the words handed over, no claim left, no hand-over «in flight» for good', cured);
-  ok(!!cured.last && cured.last.outcome === 'delivered' && cured.last.late === true && cured.answer === null,
-    '…and THE RECORD SAYS WHAT HAPPENED: the late rest writes its own end — the producers\' last «wake» (the jobs journal\'s line) says delivered; no «failed» answer is left on the row (主开发 04:50Z)', cured);
+  const NOT_FORMED_21B = ' — NOT FORMED: its scene did not form (the line\'s bound unanswered while the reopen was held, the reopen never ended, or its own late words or end never came inside the bound): it judged nothing (主开发 r14963: a red by its name)';
+  const judged21b = (x, law, words) => (x.formed ? ok(law(x), words, x) : ok(false, words + NOT_FORMED_21B, x));
+  const cured = await late(DWO, 'cured', { end: true });
+  judged21b(cured, (x) => /did not answer in/.test(x.wake || '') && x.first === 'start_bound' && x.frames === 1 && x.claimed === 0 && x.stash === 0 && x.again !== 'in_flight',
+    'a start that answers AFTER the line\'s bound (its answer dropped there, told by the line\'s CODE start_bound): its rest still runs — the words handed over, no claim left, no hand-over «in flight» for good');
+  judged21b(cured, (x) => !!x.last && x.last.outcome === 'delivered' && x.last.late === true && x.answer === null,
+    '…and THE RECORD SAYS WHAT HAPPENED: the late rest writes its own end — the producers\' last «wake» (the jobs journal\'s line) says delivered; no «failed» answer is left on the row (主开发 04:50Z)');
   const NOREC = mutantCopies('wake-late-unrecorded', REPO).load('src/server/delivery-wake.js', anchored(DWSRC, '      if (late.has(entry)) { late.delete(entry);', '      if (false) { late.delete(entry);', 'late-unrecorded'), 'late-unrecorded');
   const norec = await late(NOREC, 'norec');
-  ok(norec.frames === 1 && norec.last === null && norec.first === 'start_bound',
-    '㉑b RED CONTROL: the late end not written — the words landed, yet the producers\' only «wake» still says «failed: the start did not answer» (the jobs journal\'s last line is wrong; the row clears itself when the words land)', norec);
+  judged21b(norec, (x) => x.frames === 1 && x.last === null && x.first === 'start_bound',
+    '㉑b RED CONTROL: the late end not written — the words landed, yet the producers\' only «wake» still says «failed: the start did not answer» (the jobs journal\'s last line is wrong; the row clears itself when the words land)');
   const LAZY = mutantCopies('wake-rest-lazy', REPO).load('src/server/delivery-wake.js', anchored(DWSRC, '    const rest = handOverResumed(cid, entry,', '    const rest = () => handOverResumed(cid, entry,', 'rest-lazy'), 'rest-lazy');
-  const red = await late(LAZY, 'red');
-  ok(red.frames === 0 && red.claimed === 1 && red.again === 'in_flight',
-    '㉑b RED CONTROL: the rest started only by its asker (88fc70195\'s shape) — the late answer is dropped with its claim: the words stay CLAIMED, hidden from every drain, every later claim «in flight»', red);
+  const red = await late(LAZY, 'red', { words: false });
+  judged21b(red, (x) => x.frames === 0 && x.claimed === 1 && x.again === 'in_flight',
+    '㉑b RED CONTROL: the rest started only by its asker (88fc70195\'s shape) — the late answer is dropped with its claim: the words stay CLAIMED, hidden from every drain, every later claim «in flight»');
   // REFUSE BEFORE THE RESUME: opencode's own row takes no message mid-session — a delivery never reopens it
   const RLP = require(path.join(REPO, 'src/resume-line.js')), CAPS = require(path.join(REPO, 'src/backend-caps.js'));
   const O = cidOf(102);
