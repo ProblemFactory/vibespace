@@ -2785,7 +2785,7 @@ async function jumpRunBound(entry) {
   log(`jump now: the turn ${meant} ended ${JUMP_RUN_BOUND_MS} ms ago and the app-server started nothing — the wrapper starts the message's row (r14081 R1)`);
   let r = null;
   try { r = await request('thread/queue/start', { threadId: meta.threadId, queuedSubmissionId: entry.qid }, JUMP_STOP_BOUND_MS); }
-  catch (e) { if (!cidTurns.has(entry.cid)) await jumpEnd(entry, meant, `the app-server did not start it after the stop (${(e && e.message) || 'error'})`, 'unstarted'); return; }
+  catch (e) { if (!cidTurns.has(entry.cid) && jumpAct && jumpAct.entry === entry) await jumpEnd(entry, meant, `the app-server did not start it after the stop (${(e && e.message) || 'error'})`, 'unstarted'); return; }   // r14581 (a): the act retold at its use after the await
   // r14090 Q5: THE START's SUCCESS IS ITS TURN's WITNESS (the answer's shape is not established): no turn of it within the bound ⇒ the act's end
   if (!cidTurns.has(entry.cid)) await awaitCidTurns([entry.cid], Date.now() + JUMP_RUN_BOUND_MS);
   if (cidTurns.has(entry.cid) || !jumpAct || jumpAct.entry !== entry) return;
@@ -2793,11 +2793,12 @@ async function jumpRunBound(entry) {
 }
 /** THE FRAME → the answer, with what it did: ran (no turn of its own to stop: an idle conversation runs it now; another jump acting:
  *  behind it; the turn it meant already over, or the message not first: in its place) · stopped. `c.answered` once the answer went. */
-async function takeJumpFrame(msg, c) {
-  const heldFor = jumpRestartHold ? jumpRestartHold.entry : null;   // r14408: a frame held through a kill's restart goes BEHIND that kill's message
+async function takeJumpFrame(msg, c, metHold = null) {
+  const heldFor = metHold || (jumpRestartHold ? jumpRestartHold.entry : null);   // r14408 / r14581: a frame held through a kill's restart goes BEHIND that kill's message — the hold it MET (handleInput reads it before its wait), or one it meets here
   while (jumpRestartHold) await jumpRestartHold.promise;   // a kill's new process first (one start, one child)
   jumpDeadCheck();   // r14198 F3: no process holds the conversation — refused by name (its words back)
   const level = String(msg.jump).slice(0, 12);
+  if (heldFor) { const at = meta.activeTurnId; log(`jump ${level}: held through a kill's restart — taken while ${at ? `the turn ${at} runs${cidTurns.get(heldFor.cid) === at ? ", the kill's own message" : ''}` : 'no turn runs'}, the kill's act ${jumpAct ? 'standing' : 'ended'}`); }   // r14581: the take's own fact
   const refuse = (reason) => emitTaskEvent('peer_message_result', { ok: false, mode: 'undelivered', reason, text: c.text, fromName: c.fromName, kind: c.peerKind });
   if (c.peerKind !== 'peer' || !JUMP_SERVED.includes(level)) { refuse(`this agent's wrapper serves no «${level}» jump`); return; }
   if (!meta.threadId) { refuse('its conversation has not started yet'); return; }
@@ -3637,6 +3638,9 @@ async function handleInput(msg) {
     if (held) heldMessages++;
     try { await readyPromise; } finally { if (held) heldMessages--; }
   }
+  // r14581: THE KILL A HELD FRAME BELONGS TO is read where the frame MEETS the hold, before its wait — after it the hold is gone (r14408's
+  // read in takeJumpFrame came after this wait and was always none) — and handed on to takeJumpFrame
+  const metHold = jumpRestartHold ? jumpRestartHold.entry : null;
   if (jumpRestartHold) log(`frame ${String(msg.type).slice(0, 40)} held until the kill's new process holds the conversation`);   // r14198 F4: the hold says itself
   while (jumpRestartHold) await jumpRestartHold.promise;   // B-60a0 U4: a jump's kill is replacing the process — every frame waits for the new one
   if (jumpNoProcess && msg.type === 'chat-input') jumpDeadCheck();   // r14198 F3: a person's message refused by name (its own failure line), never sent to a child that cannot take it
@@ -3835,7 +3839,7 @@ async function handleInput(msg) {
     });
     if (msg.jump != null) {   // B-60a0 U4: a message that jumps the queue (U2's contract) — never the plain peer road
       const c = { text, fromName, cardText, peerKind, record: recordPeerMessage, answered: false };
-      const take = () => takeJumpFrame(msg, c).catch((e) => {
+      const take = () => takeJumpFrame(msg, c, metHold).catch((e) => {
         log('jump: delivery failed: ' + e.message);
         if (!c.answered) emitTaskEvent('peer_message_result', { ok: false, reason: e.message, text, fromName, kind: peerKind });   // r14080 M1: never for a frame whose answer went — its act ends by its own road
       });

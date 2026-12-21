@@ -162,6 +162,7 @@ section('KILL — the window: what arrives while the process is replaced waits f
   };
   const BEHIND = "  const meant = jumpAct || (heldFor && meta.activeTurnId && cidTurns.get(heldFor.cid) === meta.activeTurnId) ? null : meta.activeTurnId;";
   const WB = killScene('window-behind-red', { person: false, during, env: { STAND_IN_ROLLOUT: '1', STAND_IN_TURN_MS: '3000' }, script: mut(BEHIND, '  const meant = jumpAct ? null : meta.activeTurnId;', 'behind-cut') });   // r14408: its turns last 3 s, so the held «now» meets the kill's message running
+  const WP = killScene('window-behind', { person: false, during, env: { STAND_IN_ROLLOUT: '1', STAND_IN_TURN_MS: '3000' } });   // r14581: THE PRODUCT in the red copy's scene — the two differ by the one line (BEHIND)
   const { W0, WR } = await scenes({W0: killScene('window', { person: false, during, env: { STAND_IN_ROLLOUT: '1' } }), WR: killScene('window-red', { person: false, during, env: { STAND_IN_ROLLOUT: '1' }, script: mut('    if (jumpRestart && jumpRestart.old === me) { jumpRestartExited(me); return; }   // B-60a0 U4: a jump\'s kill owns this exit — one new process follows\n', '', 'exit-unowned') })});
   const { w } = W0;
   w.inputSaid = true;   // r14570: its own legs say what its frames met
@@ -178,9 +179,22 @@ section('KILL — the window: what arrives while the process is replaced waits f
   WR.w.inputSaid = true;   // r14570: its end IS its scene — the shared part wrote nothing to it
   okw(ok, WR.w, WR.w.road === 'ended' && WR.w.inputLost.length === 0 && WR.w.starts().length === 1 && WR.w.gone(), 'RED CONTROL (the kill\'s exit taken as the wrapper\'s end, in a copy): no new process — the conversation ends with the process the jump ended; its end read before any frame, nothing written to it (r14570)', { road: WR.w.road, met: WR.w.inputLost });
   await WR.w.end();
+  // r14581: THE TAKE's OWN FACT — the held «now» taken while the kill's own message runs and the kill's act has ended (the absent road: the
+  // witness ended it, then the frames opened) — formed by construction (its turns last 3 s); not formed: a red BY NAME. The product and its
+  // red copy: the same scene, the one line (BEHIND) apart
+  const TAKEN_OWN = /jump now: held through a kill's restart — taken while the turn \S+ runs, the kill's own message, the kill's act ended/;
+  { const P = await WP, wp = P.w; await until(() => answers(wp).filter((x) => x.jump).length >= 2 && wp.evs().some((e) => e.ev === 'begin' && e.text.startsWith('P-window')), HUNG_MS); const pp = answers(wp).filter((x) => x.jump);
+    const r2 = wp.starts()[1] ? wp.rpc(wp.starts()[1].pid) : [], ev = wp.evs(), iK = ev.findIndex((e) => e.ev === 'begin' && e.text.startsWith(HEAD('kill'))), iP = ev.findIndex((e) => e.ev === 'begin' && e.text.startsWith('P-window'));
+    const stops = r2.filter((r) => r.method === 'turn/interrupt').length;
+    if (!TAKEN_OWN.test(wp.log())) okw(ok, wp, false, 'FENCE 1 (r14581) — NOT FORMED: the held «now» was not taken while the kill\'s own message ran with the kill\'s act ended (the take\'s own line)', pp.map((x) => x.jump));
+    else {
+      okw(ok, wp, !!pp[1] && pp[1].jump.did === 'ran' && stops === 0, 'FENCE 1 (r14581): the held «now», taken while the kill\'s own message runs and the kill\'s act has ended, goes BEHIND it — «ran», no interrupt asked of the new process (the kill it waited for, read where it met the hold)', { ps: pp.map((x) => x.jump), stops });
+      okw(ok, wp, iK >= 0 && iP > iK && stops === 0, 'r14581 (b): the person\'s message held in the same window stays BEHIND the kill\'s message — it begins after it, and the kill\'s message ran to its end (no interrupt)', { iK, iP, stops });
+    }
+    await wp.end(); }
   { const B = await WB, wb = B.w; await until(() => answers(wb).filter((x) => x.jump).length >= 2, HUNG_MS); const pb = answers(wb).filter((x) => x.jump);
-    if (!wb.log().includes('the message is NOT there') || !pb[1] || pb[1].jump.did === 'ran') okw(ok, wb, false, 'RED CONTROL FENCE 1 — NOT FORMED: the drain was not in flight, or the kill\'s message turn had ended when the held «now» was taken (the scene\'s order)', pb.map((x) => x.jump));
-    else okw(ok, wb, pb[1].jump.did === 'stopped', 'RED CONTROL FENCE 1 (r14408; the frame judged without the kill it waited for, in a copy): the held «now» STOPS the turn of the kill\'s own message', pb.map((x) => x.jump));
+    if (!TAKEN_OWN.test(wb.log())) okw(ok, wb, false, 'RED CONTROL FENCE 1 — NOT FORMED: the held «now» was not taken while the kill\'s own message ran with the kill\'s act ended (the take\'s own line)', pb.map((x) => x.jump));
+    else okw(ok, wb, !!pb[1] && pb[1].jump.did === 'stopped', 'RED CONTROL FENCE 1 (r14408 / r14581; the product\'s scene with the kill it waited for unread, in a copy — the one line cut): the held «now» STOPS the turn of the kill\'s own message', pb.map((x) => x.jump));
     await wb.end(); }
 });
 
