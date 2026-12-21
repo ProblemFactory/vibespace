@@ -169,7 +169,11 @@ console.log('⑩ the lent passkey\'s clean-up (moved from test-browser-passkey �
     }
     return false;
   };
-  const cancelRun = async (order, { modPath = null, next = false } = {}) => {
+  // THE TIMER CONTROL's HELD END (主开发 r14913 — the 50 ms timer of the release lost its race to the 20 ms quiet at a load of 76, and
+  // the control went green for the wrong cause): the mutant's one end waits on THIS gate, never on a wall-clock timer, and the leg lifts
+  // it only AFTER its at-rest read, then awaits every end it held — it never lands before that read, and nothing runs past the world's end
+  const heldEnd97 = () => { let lift = null; const gate = new Promise((go) => { lift = go; }); const ends = []; return { lift: () => lift(), hold: (fn) => { const p = gate.then(fn); ends.push(p.catch(() => {})); return p; }, held: () => ends.length, ended: () => Promise.all(ends) }; };
+  const cancelRun = async (order, { modPath = null, next = false, held = null } = {}) => {
     const X = world2({ holders: 'human', print: false, store: lentStore(), modPath });
     X.world.chrome = chrome97(); X.world.trace = [];
     await X.opened();
@@ -189,8 +193,10 @@ console.log('⑩ the lent passkey\'s clean-up (moved from test-browser-passkey �
     const on1 = (method) => X.calls(method, (m) => m.params.authenticatorId === auth1);
     const after = { rest, removedIds: X.calls('WebAuthn.removeVirtualAuthenticator').map((m) => m.params.authenticatorId), keyRemoved: on1('WebAuthn.removeCredential').map((m) => m.params.credentialId), uvOff: on1('WebAuthn.setUserVerified').filter((m) => m.params.isUserVerified === false).length,
       auth: T().auth || null, chromeAuths: [...ch.auths], keysOn1: [...(ch.creds.get(auth1) || [])], uvOn: [...ch.uv].filter(([, v]) => v).map(([a]) => a), keysOn2: auth2 ? [...(ch.creds.get(auth2) || [])] : [], opening, said: X.world.said.slice(opening.length) };
+    const heldAtRest = held ? held.held() : null;   // the TIMER CONTROL: how many ends the mutant reached and held by the at-rest read
+    if (held) { held.lift(); await held.ended(); }   // …lifted only now, after the read above, and awaited before the world ends
     X.D.shutdown();
-    return { order, lent, cn: { ok: cn.ok, n: cn.n }, auth1, auth2, after };
+    return { order, lent, cn: { ok: cn.ok, n: cn.n }, auth1, auth2, after, ...(held ? { heldAtRest } : {}) };
   };
   const VAULT5 = () => { const cipher = PS2.cipherOf(crypto2, crypto2.randomBytes(32)); return { file: PS2.withRow(null, PID, { credentialId: 'Kvault005', rpId: 'vercel.com', userName: 'me', displayName: 'Me', keySealed: cipher.seal('pkcs8-key-text'), signCount: 1, createdBy: 'human', createdAt: 1, lastUsedAt: 0, uses: 0, policy: 'yes' }), cipher }; };
   const authOf5 = (X) => X.w().targets.get('T1').pk.auth || null;
@@ -747,13 +753,17 @@ console.log('⑩ the lent passkey\'s clean-up (moved from test-browser-passkey �
     const r = await cancelRun('answer-first', { modPath: mut });
     ok(dsrc.split(ONE_END).length === 2 && gateOf(r.lent.auth) && r.after.removedIds.length === 0 && r.after.auth === r.auth1,
       'B-97ae RED CONTROL: a Cancel that marks the ceremony ended without the one end (05082bbd0\'s cancelPasskey) leaves the person\'s key lent on the tab — the order that was red on real Chrome', r);
-    // TIMER CONTROL (acceptance): the one end reached, but 50 ms late — at rest the key, its UV and the authenticator are still on
-    // the tab: the legs above are red by BEHAVIOUR on a delayed end, not by a text anchor
-    const late = MUTP.write('src/server/browser-dialogs.js', editAnchor(dsrc, ONE_END, " rpId = rpId || rec.rpId; new Promise((go) => setTimeout(go, 50)).then(() => pkEnd(w, e, rec)).catch(", "src/server/browser-dialogs.js"), 'b97ae-late-end');
+    // TIMER CONTROL (acceptance): the one end reached, but LATE — at rest the key, its UV and the authenticator are still on the
+    // tab: the legs above are red by BEHAVIOUR on a delayed end, not by a text anchor. The late end is HELD on the leg's own gate
+    // (heldEnd97), lifted only after the at-rest read, then awaited: red by construction. (主开发 r14913: the release's 50 ms timer was
+    // outrun by the 20 ms quiet at a load of 76 — 7d90cff92's gate — and the control went green for the wrong cause.)
+    const late = MUTP.write('src/server/browser-dialogs.js', editAnchor(dsrc, ONE_END, " rpId = rpId || rec.rpId; globalThis.__b97aeHeld.hold(() => pkEnd(w, e, rec)).catch(", "src/server/browser-dialogs.js"), 'b97ae-late-end');
     for (const order of ['answer-first', 'never-reported']) {
-      const t = await cancelRun(order, { modPath: late });
-      ok(dsrc.split(ONE_END).length === 2 && gateOf(lentOk(t)) && !backOk(t) && t.after.auth === t.auth1 && t.after.keysOn1.length === 1 && verdictOf(t.after.uvOn.includes(t.auth1)),
-        `B-97ae TIMER CONTROL: the one end reached 50 ms late — ${order}: at rest the key, its UV and the authenticator are still lent (the legs above red by behaviour)`, t);
+      const held = heldEnd97(); globalThis.__b97aeHeld = held;
+      let t = null;
+      try { t = await cancelRun(order, { modPath: late, held }); } finally { delete globalThis.__b97aeHeld; }
+      ok(dsrc.split(ONE_END).length === 2 && gateOf(t.heldAtRest >= 1) && gateOf(lentOk(t)) && !backOk(t) && t.after.auth === t.auth1 && t.after.keysOn1.length === 1 && verdictOf(t.after.uvOn.includes(t.auth1)),
+        `B-97ae TIMER CONTROL: the one end reached LATE — held on the leg's gate until after its at-rest read, never a wall-clock timer — ${order}: at rest the key, its UV and the authenticator are still lent (the legs above red by behaviour)`, t);
     }
   }
   // THE HOLDER ROWS (found by r4's live ⑪ a2 / g on real Chrome): ONE production composer (browser-dialogs.holdersOfKeeper) gives
