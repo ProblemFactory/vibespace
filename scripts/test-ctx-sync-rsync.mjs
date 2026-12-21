@@ -100,6 +100,7 @@ const hostsOf = (m, h) => {
     _ssh: async (host, cmd) => {
       runs.push(cmd);
       if (host.unread && cmd.includes('VS-RSYNC-')) throw new Error('ssh: connect to host 192.0.2.7 port 22: Connection timed out');   // a planted unread probe, its words naming an address
+      if (host.mkdirRefused && cmd.includes('mkdir -p --')) throw new Error(`Command failed: ssh u@192.0.2.7 -- ${cmd}\nmkdir: cannot create directory: Permission denied`);   // a far side that refuses the mkdir, ssh's words holding the address and the command line
       if (!RC.isBuilt(cmd)) throw new Error('the stand-in machine plays only the builder\'s own form');
       const r = cp.spawnSync('/bin/sh', ['-c', cmd], { encoding: 'utf8', env: { PATH: m.bin, HOME: m.home }, cwd: m.home, timeout: 15000 });
       if (r.status !== 0) throw new Error(String(r.stderr || 'exit ' + r.status));
@@ -228,6 +229,19 @@ try {
     for (let i = 0; i < 3; i++) await tryRun(NEVER, x2.hosts, { id: 'mkept2' }, g2, d2);
     ok(rootSafe && probesOf(runs) === 1 && fs.existsSync(path.join(dir, 'notes.md')) && probesOf(x2.runs) === 3,
       `a machine's read answer kept for the hub's life: three syncs, ${probesOf(runs)} probe — RED (a copy that never keeps): ${probesOf(x2.runs)} probes`);
+  }
+
+  console.log('⑧ a far side that refuses the mkdir: its own code word and a closed cause word, nothing of ssh\'s text');
+  {
+    const m = machineOf('plain'), h = hubOf('speaks'), { hosts } = hostsOf(m, h), g = groupWith('notes.md'), dir = path.join(m.home, 'mk1', '.vibespace', 'ctx', g.id);
+    const e = await tryRun(CS, hosts, { id: 'mmkdir', mkdirRefused: true }, g, dir);
+    const clean = (x) => !!x && !x.message.includes('192.0.2.7') && !x.message.includes(dir) && !x.message.includes(RC.encodeArg(dir)) && !x.message.includes('mkdir -p');
+    ok(!!e && e.code === 'ctx_sync_mkdir_failed' && /\(denied\)/.test(e.message) && clean(e),
+      'the mkdir refused on that machine: ctx_sync_mkdir_failed with the cause word «denied» — neither the folder, its encoded form, the command line nor the address in its words', { e: e && { code: e.code, message: e.message } });
+    const PASSED = require(MC.write(CS_REL, anchored(CS_SRC, "  catch (err) { throw refused('ctx_sync_mkdir_failed', `the folder could not be made on that machine (${causeOf(err)})`); }", "  catch (err) { throw Object.assign(new Error(String(err && err.message).slice(0, 200)), { code: err && err.code }); }", 'the mkdir failure passed through'), 'mkdir-passed'));
+    const m2 = machineOf('plain'), h2 = hubOf('speaks'), x2 = hostsOf(m2, h2), g2 = groupWith('notes.md'), d2 = path.join(m2.home, 'mk2', '.vibespace', 'ctx', g2.id);
+    const e2 = await tryRun(PASSED, x2.hosts, { id: 'mmkdir2', mkdirRefused: true }, g2, d2);
+    ok(!!e2 && e2.message.includes('192.0.2.7'), 'RED (the copy that passes the mkdir failure through): ssh\'s own words — the address and the command line — reach the journal', { e2: e2 && e2.message.slice(0, 160) });
   }
 } finally { fs.rmSync(ROOT, { recursive: true, force: true }); }
 report();

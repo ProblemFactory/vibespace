@@ -202,7 +202,7 @@ async function syncGroupCtxOverRsync({ hosts, host, group, remoteDir }) {
   // a failure's words never hold a folder (the journal names the machine and the group by their ids): each by its role
   const noPath = (t) => String(t || '').split(dir).join('<the group folder on that machine>').split(group.contextDir).join('<the group folder here>');
   try { await hosts._ssh(host, RC.remoteCommand(`${RC.decodeArg('d', 1)}; mkdir -p -- "$d"`, [remoteDir])); }
-  catch (err) { throw Object.assign(new Error(noPath(err && err.message).slice(0, 200)), { code: err && err.code }); }
+  catch (err) { throw refused('ctx_sync_mkdir_failed', `the folder could not be made on that machine (${causeOf(err)})`); }   // r14620: a code word of its own and the closed cause word — never ssh's text (its command line holds the address and the encoded folder)
   const e = hosts.sshCmd(host);
   const local = group.contextDir.replace(/\/+$/, '') + '/';
   const remote = `${hosts.dest(host)}:${remoteDir}/`;
