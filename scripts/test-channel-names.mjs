@@ -237,7 +237,7 @@ const swap = (src, from, to) => { if (!src.includes(from)) throw new Error('cont
   // the wake's own line (its comment makes the anchor unique: lane channel-agent-watch's next-turn wake spells the same ladder)
   s = swap(s, "    const title = humanNameOf(rec, en) || convId;   // B-c127 THE NAME LADDER: the id only", "    const title = en.title || convId;   // B-c127 THE NAME LADDER: the id only");
   s = swap(s, "spendReason: 'channel-message', fromName, cardText, channel }); }", "spendReason: 'channel-message', fromName, cardText }); }");
-  s = swap(s, "adapterLabel: rec.label || rec.id, title: humanNameOf(rec, en), kind: en.kind,", "adapterLabel: rec.label || rec.id, title: titleOf(c, en.title) || dmTitleOf(rec, en), kind: en.kind,");
+  s = swap(s, "adapterLabel: rec.label || rec.id, title: humanNameOf(rec, en, self), kind: en.kind,", "adapterLabel: rec.label || rec.id, title: titleOf(c, en.title) || dmTitleOf(rec, en), kind: en.kind,");   // lane hub-loop-stalls (r14753): the row's line hands the walk's `self`
   s = swap(s, "      const title = String((rec && humanNameOf(rec, en)) || en.id).slice(0, 120);", "      const title = String(en.title || en.id).slice(0, 120);");
   s = swap(s, ", action: { type: 'open-channel', adapterId: en.adapterId, convId: en.id, key: en.key } });   // B-c127: a click opens the conversation; verify r1 F2: `key` = the item's identity", " });");
   s = swap(s, "      ...p, ...(p.convId && conversationName(p.adapterId, p.convId) ? { title: conversationName(p.adapterId, p.convId) } : {}),", "      ...p,");
@@ -358,7 +358,7 @@ async function verifyRun(EM, UT, tag) {
   ok(CR.nameOf(['⁢\u{E0041}'], 'oc_x') === 'oc_x' && CR.nameOf(['Ada⁣'], 'oc_x') === 'Ada' && CR.nameOf(['\u{1F469}‍\u{1F4BB} dev'], 'x') === '\u{1F469}‍\u{1F4BB} dev', 'F5 the pure ladder drops what is not drawn (src/hidden-chars.js) and keeps the joiners an emoji needs');
   // the pre-fix CONTROLS: the lane head's lines restored — each leg above goes red
   let s = eng;
-  s = swap(s, "    return said(titleOf(registry.capsOf(rec.kind), en.title)) || said(dmTitleOf(rec, en)) || CR.describeOf(en, { selfId: self }) || null;", "    return titleOf(registry.capsOf(rec.kind), en.title) || dmTitleOf(rec, en) || CR.describeOf(en, { selfId: self }) || null;");
+  s = swap(s, "    return said(titleOf(registry.capsOf(rec.kind), en.title)) || said(dmTitleOf(rec, en, self)) || CR.describeOf(en, { selfId: self }) || null;", "    return titleOf(registry.capsOf(rec.kind), en.title) || dmTitleOf(rec, en) || CR.describeOf(en, { selfId: self }) || null;");   // lane hub-loop-stalls (r14753): dmTitleOf takes humanNameOf's `self`
   s = swap(s, "    const en = indexReading() ? null : store.index.live()[`${adapterId}/${convId}`];", "    const en = indexReading() ? null : store.index.snapshot().conversations[`${adapterId}/${convId}`];");   // r12339: the line moved with its reading guard
   s = swap(s, "    const cardText = `${CR.nameOf([title], convId)}: ${n} message", "    const cardText = `${title}: ${n} message");
   // lane chat-needs-you-card (amendment 1): ACTION_IDENTITY is THE registry's — the pre-fix copy drops open-channel's identity in its own line

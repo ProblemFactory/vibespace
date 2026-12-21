@@ -3715,7 +3715,7 @@ function create(deps = {}) {
     const have = new Set(recs.adapters.map((r) => r.kind));
     const available = REAL_ADAPTERS.filter((m) => !have.has(m.kind)).map((m) => ({ kind: m.kind, label: m.label || m.kind, integration: m.integration || null, credential: credentialFacts(m.integration), credentials: offeredCredentials(m.integration), credentialDefault: defaultCredentialKey(m.integration), receive: m.caps.receive, sendAs: m.caps.sendAs }));
     const byId = new Map(recs.adapters.map((r) => [r.id, r]));
-    const ctx = viewCtx(t);
+    const ctx = viewCtx(t, { walk: true });   // lane hub-loop-stalls (r14753): ONE synchronous walk (a page's first read, a partial's keys) — its account memo dies with it
     let conversations = null, first = null;
     if (keys) {
       conversations = keys.map((k) => liveIx[k]).filter(Boolean).map((en) => { const rec = byId.get(en.adapterId); return rec ? rowView(rec, en, ctx) : null; }).filter(Boolean);
@@ -3838,7 +3838,7 @@ function create(deps = {}) {
       const en = liveIx[k], rec = en && ids.get(en.adapterId);
       if (!rec || en.unlistedAt || !listedAccount(rec)) { attnKept.rows.delete(k); continue; }
       let v = have.get(k);
-      if (!v) { if (!ctx) ctx = viewCtx(t); v = rowView(rec, en, ctx); }
+      if (!v) { if (!ctx) ctx = viewCtx(t, { walk: true }); v = rowView(rec, en, ctx); }
       if (v && FO.statusTag(v, t)) attnKept.rows.set(k, FO.attentionRowOf(v, t, pol.rules)); else attnKept.rows.delete(k);
     }
     return pol;
@@ -3852,7 +3852,7 @@ function create(deps = {}) {
   function attnCount(t = now()) {   // B-dfa4: reached only inside digest's walk (digest, totalsNow) — test-decision-attention ⑬'s census holds it
     try {
       if (!attnKept.rows) {
-        const recs = adapterRecords(), byId = new Map(recs.adapters.map((r) => [r.id, r])), liveIx = store.index.live(), ctx = viewCtx(t);
+        const recs = adapterRecords(), byId = new Map(recs.adapters.map((r) => [r.id, r])), liveIx = store.index.live(), ctx = viewCtx(t, { walk: true });
         const views = [];
         for (const k in liveIx) {
           const en = liveIx[k], rec = en && byId.get(en.adapterId);
@@ -4770,7 +4770,20 @@ function create(deps = {}) {
   }
   /** Per-digest precomputation: the outbox counts by conversation (ONE walk
    *  over the proposals, never a clone per row) and the tiers. */
-  function viewCtx(t = now()) {
+  /** ONE WALK's MEMO (lane hub-loop-stalls, 主开发 r14753 — the loop holds after a start; THE GRANT CLASS: a kept answer that outlives its
+   *  truth is a leak). An account's facts read ONCE for a whole synchronous walk — its rules, grain, account-scope grants and their keys
+   *  (channels-access accountFactsOf, stamped with the grants store's generation) and its own id (selfIdOf). It lives on the context a
+   *  walk's OWN function makes (viewCtx(t, { walk: true }): digestWalk, attnRederive, attnCount; scheduleBootPending keeps its own) and
+   *  on nothing that outlives the call — no engine field, no module variable. Every one of those walks is synchronous: no await between
+   *  two rows. A context made without it (every other road, and every walk that awaits: rowsMerged, convMerged, the warm-up) answers
+   *  nothing from a memo. → the account's facts, or null */
+  function walkAccountOf(memo, rec) {
+    if (!memo || !(memo.accounts instanceof Map) || !rec || !rec.id) return null;
+    let a = memo.accounts.get(rec.id);
+    if (!a) { a = { facts: accountFactsOf(rec.id), self: selfIdOf(rec) }; memo.accounts.set(rec.id, a); }
+    return a;
+  }
+  function viewCtx(t = now(), { walk = false } = {}) {
     const outbox = new Map();
     for (const p of Object.values(store.outbox.live().proposals || {})) {
       if (!p || !p.key) continue;
@@ -4783,7 +4796,7 @@ function create(deps = {}) {
       if (at && (!c.latestAt || at > c.latestAt)) c.latestAt = at;
       outbox.set(p.key, c);
     }
-    return { t, T: tiers(), outbox };
+    return { t, T: tiers(), outbox, ...(walk === true ? { walk: { accounts: new Map() } } : {}) };   // lane hub-loop-stalls (r14753): the walk's memo, asked by the walk's own function alone
   }
   /**
    * THE LIST ROW (2026-09-26, slimmed): what the panel's list, the first
@@ -5148,28 +5161,26 @@ function create(deps = {}) {
     return name === a.name && !alt ? a : { ...a, name: name || a.name || '', ...(alt ? { alt } : {}) };
   }
   /** A conversation's authors as every surface reads them — an index written before the identity was known HEALS here. */
-  function authorsView(rec, en) {
-    const self = selfIdOf(rec);
+  // lane hub-loop-stalls (主开发 r14753): `self` = the account's own id as ONE walk read it (rowView's walk memo); absent, read here as always
+  function authorsView(rec, en, self = selfIdOf(rec)) {
     return (Array.isArray(en && en.authors) ? en.authors : []).map((a) => personView(rec, a, self));
   }
-  function dmTitleOf(rec, en) {
+  function dmTitleOf(rec, en, self = selfIdOf(rec)) {
     if (!en || en.kind !== 'dm') return null;
-    const self = selfIdOf(rec);
     if (!self) return null;   // lane channels-list-polish: the OTHER member cannot be told without the account's own id
-    const a = authorsView(rec, en).find((x) => x && x.name && !x.isSelf && x.id !== self);
+    const a = authorsView(rec, en, self).find((x) => x && x.name && !x.isSelf && x.id !== self);
     return a ? peerName(String(a.name), 200) : null;
   }
   /** B-c127 THE NAME LADDER (src/channel-ref.js) — what a HUMAN reads for a conversation: ① its own name (a chat's
    *  title, a mail's cleaned subject) → ② a single chat's other party, the description / participants the vendor
    *  listed, the authors seen in it → null, the caller's ③ (the id, only when nothing else is known). */
-  function humanNameOf(rec, en) {
+  function humanNameOf(rec, en, self = rec ? selfIdOf(rec) : null) {
     if (!rec || !en) return null;
-    const self = selfIdOf(rec);
-    en = { ...en, authors: authorsView(rec, en) };   // lane channels-list-polish: the healed authors (self stamped, names from the memo)
+    en = { ...en, authors: authorsView(rec, en, self) };   // lane channels-list-polish: the healed authors (self stamped, names from the memo)
     // verify r1 (F1/F5): a title that IS the conversation's id (an adapter's own fallback — lark `name || chat_id`, gmail
     // `… || id`) or shows nothing (only invisible characters the name door keeps) names nothing — the next rung goes on
     const said = (s) => (s && s !== en.id && s !== en.vendorId && CR.nameOf([s], '') ? s : null);
-    return said(titleOf(registry.capsOf(rec.kind), en.title)) || said(dmTitleOf(rec, en)) || CR.describeOf(en, { selfId: self }) || null;
+    return said(titleOf(registry.capsOf(rec.kind), en.title)) || said(dmTitleOf(rec, en, self)) || CR.describeOf(en, { selfId: self }) || null;
   }
   /** B-5fe1: the ACCOUNTS as an account badge reads them (id, kind, label, builtin) — every surface that draws a badge
    *  gets the WHOLE list, because a badge's hue is a function of it (two accounts of one vendor never share a hue). */
@@ -5186,15 +5197,21 @@ function create(deps = {}) {
   function rowView(rec, en, ctx = viewCtx()) {
     viewStats.rowViews++;
     const t = ctx.t;
+    // lane hub-loop-stalls (主开发 r14753 — the loop holds after a start): W = ONE WALK's facts of the row's ACCOUNT (walkAccountOf: only a
+    // context one synchronous walk made carries them — every other context reads as always). capsNow and convCaps are read ONCE A ROW:
+    // authorityCapsFor(rec, en, t) is handed no principal and none of its callees reads one (policyFor's audience step reads the
+    // CONVERSATION's caps), so its one answer is every principal's of this row, and its assignment's (effectiveView)
+    const W = walkAccountOf(ctx.walk, rec), self = W ? W.self : undefined;
     const c = registry.capsOf(rec.kind);
     const lane = laneOrScan(rec, en);
     const cadence = caps.cadenceFor(c, lane, en, t, { tiers: ctx.T, watched: isWatched(en.key, t) });
-    const eff = effectiveFor(en);
+    const eff = W ? effectiveFor(en, null, W.facts) : effectiveFor(en);
+    const convCaps = effectiveConvCaps(rec, en), capsNow = eff ? authorityCapsFor(rec, en, t) : null;
     const ob = ctx.outbox.get(en.key) || { awaiting: 0, unknown: 0 };
     const lw = en.stats && Array.isArray(en.stats.wakes) && en.stats.wakes.length ? en.stats.wakes[en.stats.wakes.length - 1] : null;
     return {
-      key: en.key, id: en.id, adapterId: en.adapterId, adapterLabel: rec.label || rec.id, title: humanNameOf(rec, en), kind: en.kind, ...(en.app ? { app: true } : {}), ...picOf(rec, en, c),   // B-c127: THE NAME LADDER (null = nothing known; the client's ③)
-      participants: en.participants, lastAt: en.lastAt, lastText: en.lastText || '', ...lastWhoOf(rec, en), unread: en.unread || 0,
+      key: en.key, id: en.id, adapterId: en.adapterId, adapterLabel: rec.label || rec.id, title: humanNameOf(rec, en, self), kind: en.kind, ...(en.app ? { app: true } : {}), ...picOf(rec, en, c, self),   // B-c127: THE NAME LADDER (null = nothing known; the client's ③)
+      participants: en.participants, lastAt: en.lastAt, lastText: en.lastText || '', ...lastWhoOf(rec, en, self), unread: en.unread || 0,
       ...atYouView(en),   // lane attention-rule-at-you: the @-me instants past the read line + the newest one's words
       ...(en.lastRecalled && Number(en.lastRecalled.at) >= (Number(en.lastAt) || 0) ? { lastRecalled: true } : {}),   // lane channel-record-revisions
       unlisted: !!en.unlistedAt,
@@ -5202,12 +5219,12 @@ function create(deps = {}) {
       cadence: { seconds: cadence.seconds, tier: cadence.tier, source: cadence.source, paused: !!cadence.paused },
       freshness: caps.freshnessClaim(c, lane, { ...en, lane: laneOf(en) }, t, { enabled: rec.enabled !== false, cadence }),
       offers: {
-        sendAsUser: caps.offers(c, effectiveConvCaps(rec, en), 'send-as-user', t),
-        sendAsBot: caps.offers(c, effectiveConvCaps(rec, en), 'send-as-bot', t),
+        sendAsUser: caps.offers(c, convCaps, 'send-as-user', t),
+        sendAsBot: caps.offers(c, convCaps, 'send-as-bot', t),
       },
-      assignment: eff ? effectiveView(rec, en, eff, t) : null,
-      // R4: WHO HAS ACCESS and WHO IS WOKEN, each principal once (its finest grain)
-      access: eff ? eff.access.map((x) => ({ principal: { kind: x.row.principal.kind, id: x.row.principal.id, name: x.row.principal.name || null }, authority: F.effectiveAuthority(x.row, authorityCapsFor(rec, en, t)).authority, source: x.source })) : [],
+      assignment: eff ? effectiveView(rec, en, eff, t, capsNow) : null,
+      // R4: WHO HAS ACCESS and WHO IS WOKEN, each principal once (its finest grain) — each principal's authority judged from ITS OWN row
+      access: eff ? eff.access.map((x) => ({ principal: { kind: x.row.principal.kind, id: x.row.principal.id, name: x.row.principal.name || null }, authority: F.effectiveAuthority(x.row, capsNow).authority, source: x.source })) : [],
       watchers: eff ? eff.watchers.map((x) => ({ principal: { kind: x.watcher.principal.kind, id: x.watcher.principal.id, name: x.watcher.principal.name || null }, notify: x.watcher.notify, mode: x.watcher.mode, digestMinutes: x.watcher.digestMinutes, source: x.source })) : [],
       held: wakeHeld(lw),
       outbox: { awaiting: ob.awaiting, unknown: ob.unknown },
@@ -5284,12 +5301,12 @@ function create(deps = {}) {
    *  (`source`), the pattern's summary, the authority of THAT principal's
    *  access row clamped by THIS conversation's two caps (§7.3). The whole
    *  answer is `access` + `watchers` beside it. */
-  function effectiveView(rec, en, eff, t = now()) {
+  function effectiveView(rec, en, eff, t = now(), capsNow = null) {   // lane hub-loop-stalls (r14753): `capsNow` = rowView's one read for this row; absent, read here
     const lead = eff.watchers[0] || null;
     const leadPk = lead ? pkOf(lead.watcher.principal) : null;
     const acc = (leadPk ? eff.access.find((x) => pkOf(x.row.principal) === leadPk) : null) || eff.access[0] || null;
     const p = lead ? lead.watcher.principal : acc.row.principal;
-    const cl = F.effectiveAuthority(acc ? acc.row : null, authorityCapsFor(rec, en, t));
+    const cl = F.effectiveAuthority(acc ? acc.row : null, capsNow || authorityCapsFor(rec, en, t));
     const src = lead || acc;
     const w = lead ? lead.watcher : null;
     return {
@@ -10601,20 +10618,21 @@ function create(deps = {}) {
   // lane channels-list-polish (the owner: "这个是我的头像，却展示在 Bob 私聊里"): a direct chat's peer is the author that
   // is NOT the account's identity — and the identity is a resolved fact (Av.peerOf: unknown ⇒ no peer, initials, never
   // the owner's face); a group chat's own picture is `chat~<id>`, a bot's `bot~<id>` — only the kinds the row fetches
-  function picOf(rec, en, c) {
+  function picOf(rec, en, c, self = undefined) {   // lane hub-loop-stalls (r14753): `self` as authorsView's — absent, read here as always
     const row = Av.avatarRow(c);
     if (!row.fetch) return {};
     if (en.kind === 'group' && row.kinds.includes('chat') && Av.authorOk(Av.memoKey('chat', en.id))) return { peer: Av.memoKey('chat', en.id) };
     if (en.kind !== 'dm') return {};
-    const authors = authorsView(rec, en);
-    const id = Av.peerOf(authors, selfIdOf(rec));
+    const me = self === undefined ? selfIdOf(rec) : self;
+    const authors = authorsView(rec, en, me);
+    const id = Av.peerOf(authors, me);
     const a = id ? authors.find((x) => x && String(x.id) === id) : null;
     const kind = a && a.isBot ? 'bot' : 'person';
     return id && row.kinds.includes(kind) ? { peer: Av.memoKey(kind, id) } : {};
   }
   /** The list row's LAST LINE head: who wrote the newest message (the authors are newest first) — `self` for the owner. */
-  function lastWhoOf(rec, en) {
-    const a = authorsView(rec, en)[0];
+  function lastWhoOf(rec, en, self = undefined) {   // lane hub-loop-stalls (r14753): `self` as authorsView's — absent, read here as always
+    const a = authorsView(rec, en, self === undefined ? selfIdOf(rec) : self)[0];
     if (!a || !en.lastText) return {};
     if (a.isSelf) return { lastWho: { self: true } };
     const alt = a.alt && typeof a.alt === 'object' ? a.alt : null;
@@ -13378,7 +13396,7 @@ function create(deps = {}) {
   const {
     mayUseFor,   // unit what-it-may-use (channels-access)
     policyFor, authorityCapsFor, healP2, rotationsOf, filterFor, assignmentView, pendingOf, clearCarried, elidedTotal, statsView, wakeLatencyFor,
-    accountGrainOf, patternsOf, patternById, pkOf, legacyConvAssignment, convGrainOf, convFacts, effectiveFor, fanTargets, wakeEffOf,
+    accountGrainOf, patternsOf, patternById, pkOf, legacyConvAssignment, convGrainOf, convFacts, effectiveFor, accountFactsOf, fanTargets, wakeEffOf,
     storedWatcherFor, itemIs, scopeKeyOf, watcherRef, accessRowView, watcherView, eligibleAboveView, grainView, reachFor, reachWalkOf, groupsOfSession, inheritedOfSession, liveGroupsOf, convFor,
     stillSees, effectiveForAccount, searchFor, readAroundFor, setPolicy, setReach, reachView, request, requestView, decideRequest, directoryLists,
     setAgentDirectory, agentWatch, agentUnwatch, agentWatchesFor, listFor, listColdFor, reachCountFor, signinExpiredFor, readFor, readForAsync, readThreadFor, statusFor, proposalsListFor, setGrain, setAccess, setWatchers, removePattern,
@@ -13432,12 +13450,14 @@ function create(deps = {}) {
       p0.n += pend.hits.length + pend.elided;
       plan.set(key, p0);
     };
+    const factsByAccount = new Map();   // lane hub-loop-stalls (r14753): THIS synchronous loop's facts of each account (accountFactsOf) — it dies with the call
+    const factsOf = (aid) => { if (!factsByAccount.has(aid)) factsByAccount.set(aid, accountFactsOf(aid)); return factsByAccount.get(aid); };
     for (const k of Object.keys(live)) {
       const en0 = live[k];
       if (!en0 || !Array.isArray(en0.pending) || (!en0.pending.length && !elidedTotal(en0))) continue;
       parkedKeys.add(k);   // lane stash-pending-live: what nobody live takes at the boot flush, a member's turn carries later
       const en = store.index.peek(k);   // B-f32b: the rows holding hits are copied, never the index
-      const eff = wakeEffOf(en);
+      const eff = wakeEffOf(en, en ? factsOf(en.adapterId) : null);
       if (!eff || !eff.watchers.length) continue;
       const rec = adapterRecords().adapters.find((r) => r.id === en.adapterId);
       if (!rec) continue;

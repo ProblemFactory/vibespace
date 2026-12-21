@@ -1667,19 +1667,33 @@ function patternSummary(pattern) {
 /** THE rules' precedence — oldest first, then id (lane lg-group-parents, cure 3's read: ONE ranker). effectiveGrants reads the
  *  matching rules in this order, and channels-access lists the rows above a conversation in it (the via judge's first row per group). */
 function rankPatterns(list) { return (Array.isArray(list) ? list : []).filter(Boolean).slice().sort((a, b) => (Number(a.createdAt) || 0) - (Number(b.createdAt) || 0) || String(a.id).localeCompare(String(b.id))); }
-function effectiveGrants({ conversation = null, patterns = [], account = null } = {}, facts = {}, { grantKeys = [], accountKeys = [] } = {}) {
+/** ONE ACCOUNT's HALF OF effectiveGrants (lane hub-loop-stalls, 主开发 r14753 — the loop holds after a start): the rules ranked, the
+ *  account grain as fired, and each rule's grain as fired — the same for every conversation of the account. Made by the caller's ONE
+ *  walk from the very objects it then hands effectiveGrants; effectiveGrants takes it only for THOSE objects (identity), else
+ *  computes all three as it always did. Its rule grains are filled as the walk meets the rules. PURE */
+function grantsPre({ patterns = [], account = null, accountKeys = [] } = {}) {
+  return { patterns, account, accountKeys, ranked: rankPatterns((Array.isArray(patterns) ? patterns : []).filter((x) => x && x.pattern)), accountG: grainAsFired('account', account, { accountKeys }), ruleG: new Map() };
+}
+function effectiveGrants({ conversation = null, patterns = [], account = null } = {}, facts = {}, { grantKeys = [], accountKeys = [], pre = null } = {}) {
   /* PRECEDENCE: conversation > pattern > account */
   // lane channel-agent-watch W3: each grain is READ with the access ABOVE it — the account's rows (+ the account-scope
   // grants, `accountKeys`), then a matching rule's, then (for the conversation) every visible grant that reaches it
   // (`grantKeys`: an approved request, a hand-written grant, the account's) — so a notification set on one chat for an
   // agent that holds the whole account is in effect, never dropped as "no access at this grain"
   // lane wake-approve-card r5: every grain read through grainAsFired — the one reader «held» and the grain writer read by
-  const accountG = grainAsFired('account', account, { accountKeys });
-  const ranked = rankPatterns((Array.isArray(patterns) ? patterns : []).filter((x) => x && x.pattern));
+  // lane hub-loop-stalls (r14753): `pre` (grantsPre) answers the account's half ONLY when made from these very inputs
+  const P = pre && pre.patterns === patterns && pre.account === account && pre.accountKeys === accountKeys ? pre : null;
+  const accountG = P ? P.accountG : grainAsFired('account', account, { accountKeys });
+  const ranked = P ? P.ranked : rankPatterns((Array.isArray(patterns) ? patterns : []).filter((x) => x && x.pattern));
+  const ruleGrainOf = (pa) => {
+    if (!P) return grainAsFired('pattern', pa, { account, accountKeys });
+    if (!P.ruleG.has(pa)) P.ruleG.set(pa, grainAsFired('pattern', pa, { account, accountKeys }));
+    return P.ruleG.get(pa);
+  };
   const matched = [];
   for (const pa of ranked) {
     const m = matchConversation(pa.pattern, facts);
-    if (m.hit) matched.push({ source: 'pattern', patternId: pa.id || null, why: m.why, g: grainAsFired('pattern', pa, { account, accountKeys }) });
+    if (m.hit) matched.push({ source: 'pattern', patternId: pa.id || null, why: m.why, g: ruleGrainOf(pa) });
   }
   const above = [...accountG.access, ...accountKeys, ...matched.flatMap((x) => x.g.access), ...grantKeys];
   const grains = [{ source: 'conversation', patternId: null, why: [], g: grainAsFired('conversation', conversation, { above }) }, ...matched,
@@ -2031,5 +2045,5 @@ module.exports = {
   // lane channel-agent-watch: the delivery choice, who wrote a row, and THE eligibility rule (access over the grain and its ancestors)
   DELIVERY_MODES, WATCH_ORIGINS, deliveryModeOf, watchOriginOf, eligibleKeys, eligibleFor,
   memberVia, memberStill, memberOffer, repickRowsOf, REGEX_MAX, REGEX_FLAGS, REGEX_TEXT_MAX, REGEX_REFUSALS, regexVerdict, regexText, regexSpan,
-  splitAssignment, grainOf, grainRowsOf, grainAsFired, grainStamp, grainBaseVerdict, liftGrainRecord, LEGACY_ASSIGNMENT_FIELDS, effectiveGrants, rankPatterns, effectiveAccess, effectiveWatchers, rowNames, rowVerdict, expectedWakesTotal, othersLine,
+  splitAssignment, grainOf, grainRowsOf, grainAsFired, grainStamp, grainBaseVerdict, liftGrainRecord, LEGACY_ASSIGNMENT_FIELDS, effectiveGrants, grantsPre, rankPatterns, effectiveAccess, effectiveWatchers, rowNames, rowVerdict, expectedWakesTotal, othersLine,
 };

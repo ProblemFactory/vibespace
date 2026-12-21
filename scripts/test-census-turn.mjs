@@ -356,4 +356,130 @@ async function asksLeg(EM, tag, { warm }) {
   ok(rw.seen !== rel.seen, `③b RED (a merge that replaces a conversation's map whole): the page sees ${rw.seen === rel.seen ? 'the same' : 'otherwise'} — a record of the first ask lost — the leg above would go red`, { red: rw.seen, release: rel.seen });
 }
 
+// ═══ ④ ONE WALK's ACCOUNT FACTS (lane hub-loop-stalls, 主开发 r14753 — the loop holds after a start; THE GRANT CLASS) ═══
+// After a start a real hub's loop was held again and again in the channel access computations: every row of a walk re-read its
+// ACCOUNT's rules, grain and grant keys (channels-access effectiveFor / grantsOfConversation, channel-filter effectiveGrants) and
+// asked authorityCapsFor once per PRINCIPAL. The cut: one walk's facts of each account (viewCtx(t, { walk: true }) on the three
+// synchronous walks; the boot flush's own map) and the row's caps read once a row. A kept answer that outlives its truth is a leak,
+// so parity and freshness come first, the counts after. THE PLANTED INDEX (its sizes a choice of this suite: WR rows on the first
+// account, 10 on the second): the first account's grain (an agent at send, a group at draft with a member left out, the agent's
+// watcher), two rules (one at send with its watcher, one at draft), a conversation's own access, a grant written and then revoked,
+// pending hits parked for the boot flush; the second account on the SLOW ROAD (its credential changed after its rows' verdicts).
+//   ④a PARITY: the digest's first read, the badge's totals and the boot plan of the cut equal the release's road byte for byte — and
+//      every row's principals' authorities, one by one.
+//   ④b FRESHNESS: two walks with a grant changed between them (a rule's own pattern edited; a conversation's access revoked) — the
+//      second reads the new answer. RED (a walk context kept across walks, the generation's stamp out): a change is missed.
+//   ④c THE COUNTS of one first read: the rules overlaid once a walk, authorityCapsFor once a row. RED (the release's road): a rule
+//      overlay per rule per row, an authorityCapsFor per principal.
+console.log('④ one walk\'s account facts: parity with the release\'s road, a grant moved between two walks read anew, the per-row reads counted');
+const WR = 40;
+const WA = 'mail', WS = 'slow';
+const AG1 = { kind: 'agent', id: 'agent-1', name: 'Worker' }, AG2 = { kind: 'agent', id: 'agent-2', name: 'Second' }, AG3 = { kind: 'agent', id: 'agent-3', name: 'Third' };
+const AG4 = { kind: 'agent', id: 'agent-4', name: 'Fourth' }, AG5 = { kind: 'agent', id: 'agent-5', name: 'Fifth' }, GRW = { kind: 'group', id: 'g-walk', name: 'Walk crew' };
+const WLIVE = [{ cid: 'agent-1', name: 'Worker', groups: ['g-walk'] }, { cid: 'agent-2', name: 'Second', groups: [] }, { cid: 'agent-3', name: 'Third', groups: ['g-walk'] }];
+const mkWalkEng = (EM, dataDir) => EM.create({ dataDir, env: { VIBESPACE_CHANNELS_FAKE: '1' }, broadcast: () => {}, now: () => T, log: quiet, liveSessions: () => WLIVE, censusTimer: () => ({ cancel() {} }), walk: { syncRows: 1e9 } });
+const RULE_ONE = { match: 'any', rules: [{ kind: 'title', value: 'Thread 1' }] };
+async function walkTemplate() {
+  const D = path.join(ROOT, 'tpl-walk');
+  fs.mkdirSync(path.join(D, 'channels'), { recursive: true });
+  const acct = (id, extra = {}) => ({ id, kind: 'fake-poll', label: id, enabled: true, options: {}, state: {}, auth: { tokenEnc: null, expiresAt: null, scopes: [] }, lastPass: null, consecutiveFailures: 0, ...extra });
+  fs.writeFileSync(path.join(D, 'channels', 'adapters.json'), JSON.stringify({ v: 1, adapters: [acct(WA), acct(WS, { lastAuthAt: T - H })] }));   // the second account's credential changed AFTER its rows' verdicts
+  const e0 = mkWalkEng(ENG, D);
+  const ix = e0.store.index;
+  await ix.update(() => {
+    for (let i = 0; i < WR; i++) Object.assign(ix.entry(WA, `m-${i}`), rowShape(i), { unread: 1 + (i % 3), lastText: `words ${i}`, authors: [{ id: `p-${i % 4}`, name: `Person ${i % 4}` }], ...(i % 5 === 0 ? { pending: [{ for: 'agent:agent-2', at: T - 60e3, record: { id: `r-${i}` }, why: [] }, { for: 'agent:agent-1', at: T - 90e3, record: { id: `q-${i}` }, why: [] }] } : {}) });
+    for (let i = 0; i < 10; i++) Object.assign(ix.entry(WS, `s-${i}`), rowShape(i), { unread: 1, lastText: `slow ${i}`, convCaps: { read: 'yes', sendAs: ['user'], at: T - 2 * H } });
+  });
+  ix.flush();
+  const w = [];
+  w.push(await e0.setGrain(WA, { kind: 'account' }, { access: [{ principal: AG1, authority: 'send' }, { principal: GRW, authority: 'draft' }], except: [AG3], watchers: [{ principal: AG1, delivery: 'wake' }] }));
+  w.push(await e0.setGrain(WA, { kind: 'pattern' }, { pattern: RULE_ONE, access: [{ principal: AG2, authority: 'send' }], watchers: [{ principal: AG2, delivery: 'wake' }] }));
+  w.push(await e0.setGrain(WA, { kind: 'pattern' }, { pattern: { match: 'any', rules: [{ kind: 'title', value: 'Thread 2' }] }, access: [{ principal: AG4, authority: 'draft' }] }));
+  w.push(await e0.setGrain(WA, { kind: 'conversation', convId: 'm-5' }, { access: [{ principal: AG4, authority: 'send' }] }));
+  w.push(await e0.setGrain(WA, { kind: 'conversation', convId: 'm-7' }, { access: [{ principal: AG5, authority: 'send' }] }));
+  w.push(await e0.setGrain(WA, { kind: 'conversation', convId: 'm-7' }, { access: [] }));   // the grant revoked
+  w.push(await e0.setGrain(WS, { kind: 'account' }, { access: [{ principal: AG1, authority: 'send' }] }));
+  ix.flush();
+  const ruleId = Object.values(ix.table('patternAssignments') || {}).find((p) => p && p.adapterId === WA && JSON.stringify(p.pattern) === JSON.stringify(RULE_ONE))?.id || null;
+  try { await e0.store.close?.(); } catch { }
+  try { e0.stop(); } catch { }
+  return { D, ruleId, writes: w.map((x) => !!(x && x.ok)) };
+}
+const WTPL = await walkTemplate();
+ok(WTPL.writes.every(Boolean) && !!WTPL.ruleId, `④ the planted grants are written through the engine's own door (${WTPL.writes.filter(Boolean).length} of ${WTPL.writes.length}; the rule's id ${WTPL.ruleId ? 'read' : 'NOT read'}) — else the legs below form nothing`, WTPL);
+// THE RELEASE's ROAD as a copy: no walk memo, the caps per principal, the boot flush without its facts
+const releaseRoad = (s) => anchored(anchored(anchored(s,
+  "    return { t, T: tiers(), outbox, ...(walk === true ? { walk: { accounts: new Map() } } : {}) };", "    return { t, T: tiers(), outbox };", 'walk: no memo'),
+  'authority: F.effectiveAuthority(x.row, capsNow).authority, source: x.source }))', 'authority: F.effectiveAuthority(x.row, authorityCapsFor(rec, en, t)).authority, source: x.source }))', 'walk: caps per principal'),
+  '      const eff = wakeEffOf(en, en ? factsOf(en.adapterId) : null);', '      const eff = wakeEffOf(en);', 'walk: boot without facts');
+const ENGrel = M.load('src/server/channels-engine.js', releaseRoad(SRC), 'walk-release-road');
+const principalsOf = (first) => (first && Array.isArray(first.conversations) ? first.conversations : []).map((r) => [r.key, (r.access || []).map((a) => `${a.principal.kind}:${a.principal.id}=${a.authority}/${a.source}`).sort().join(' ')]).sort((a, b) => a[0].localeCompare(b[0]));
+async function walkSnap(EM, tag) {
+  const e = mkWalkEng(EM, copyOf(WTPL.D, `w-${tag}`));
+  await e.digestWarm();
+  const first = e.digest({ scope: 'first' }), totals = e.digest({ scope: 'totals' });
+  e.start();
+  const boot = e.pendingWindows().map(({ key, principal, kind }) => `${key}|${principal}|${kind}`).sort();
+  e.stop();
+  return { first: JSON.stringify(first), totals: JSON.stringify(totals), boot, principals: principalsOf(first), rows: (first.conversations || []).length };
+}
+{
+  const cut = await walkSnap(ENG, 'cut'), rel = await walkSnap(ENGrel, 'release');
+  const diffP = cut.principals.filter(([k, v], i) => !rel.principals[i] || rel.principals[i][0] !== k || rel.principals[i][1] !== v).map(([k]) => k);
+  const mixed = cut.principals.filter(([, v]) => /=send/.test(v) && /=draft/.test(v)).length;
+  ok(cut.rows > 0 && cut.boot.length > 0 && mixed > 0 && cut.first === rel.first && cut.totals === rel.totals && JSON.stringify(cut.boot) === JSON.stringify(rel.boot) && diffP.length === 0 && cut.principals.length === rel.principals.length,
+    `④a PARITY: the first read (${cut.rows} rows), the badge's totals and the boot plan (${cut.boot.length} windows) the same byte for byte as the release's road; every row's principals one by one (${cut.principals.length} rows, ${mixed} with principals at send AND at draft) — ${diffP.length ? 'DIFFER on ' + diffP.join(', ') : 'none differs'}`, { cutRows: cut.rows, relRows: rel.rows, boot: cut.boot.length, sameFirst: cut.first === rel.first, sameTotals: cut.totals === rel.totals });
+}
+// ④b FRESHNESS — two walks over ONE engine with a grant changed between them
+const keptRoad = (s, { stamp = true } = {}) => {
+  let x = anchored(s, "    return { t, T: tiers(), outbox, ...(walk === true ? { walk: { accounts: new Map() } } : {}) };", "    return { t, T: tiers(), outbox, ...(walk === true ? { walk: (globalThis.__walkKept || (globalThis.__walkKept = { accounts: new Map() })) } : {}) };", 'walk: kept across walks');
+  if (!stamp) x = anchored(x, '  function factsFor(pre, adapterId) { return pre && pre.adapterId === adapterId && pre.gen === CG.generation() ? pre : null; }', '  function factsFor(pre, adapterId) { return pre && pre.adapterId === adapterId ? pre : null; }', 'walk: the stamp out');
+  return x;
+};
+async function freshLeg(EM, tag) {
+  delete globalThis.__walkKept;
+  const e = mkWalkEng(EM, copyOf(WTPL.D, `f-${tag}`));
+  await e.digestWarm();
+  const before = new Map(principalsOf(e.digest({ scope: 'first' })));
+  const r1 = await e.setGrain(WA, { kind: 'pattern', id: WTPL.ruleId }, { pattern: { match: 'any', rules: [{ kind: 'title', value: 'Thread 3' }] } });   // the rule now names other rows
+  const r2 = await e.setGrain(WA, { kind: 'conversation', convId: 'm-5' }, { access: [] });   // the conversation's own access revoked
+  const after = new Map(principalsOf(e.digest({ scope: 'first' })));
+  e.stop();
+  delete globalThis.__walkKept;
+  const has = (m, k, s) => (m.get(k) || '').includes(s);
+  return { wrote: !!(r1 && r1.ok) && !!(r2 && r2.ok), ruleOld: has(before, `${WA}/m-12`, 'agent:agent-2='), ruleGone: !has(after, `${WA}/m-12`, 'agent:agent-2='), ruleNew: has(after, `${WA}/m-3`, 'agent:agent-2='), convOld: has(before, `${WA}/m-5`, 'agent:agent-4=send/conversation'), convGone: !has(after, `${WA}/m-5`, 'agent:agent-4=send/conversation') };
+}
+{
+  const cure = await freshLeg(ENG, 'cure');
+  const keptOnly = await freshLeg(M.load('src/server/channels-engine.js', keptRoad(SRC), 'walk-kept'), 'kept');
+  const keptNoStamp = await freshLeg(M.load('src/server/channels-engine.js', keptRoad(SRC, { stamp: false }), 'walk-kept-nostamp'), 'kept-nostamp');
+  const fresh = (r) => r.ruleGone && r.ruleNew && r.convGone;
+  ok(cure.wrote && cure.ruleOld && cure.convOld && fresh(cure), `④b FRESHNESS: a rule's pattern edited and a conversation's access revoked between two walks — the second walk reads both (${JSON.stringify(cure)})`, cure);
+  ok(keptNoStamp.wrote && !fresh(keptNoStamp), `④b RED (a walk context kept across walks, the grants store's stamp out): the second walk answers the first's facts — ${JSON.stringify(keptNoStamp)}`, keptNoStamp);
+  info(`④b with the context kept and the stamp IN, the second walk reads ${fresh(keptOnly) ? 'the new answer — the stamp catches a grants write by itself' : 'the old answer'} (${JSON.stringify(keptOnly)})`);
+}
+// ④c THE COUNTS of one first read — counters planted in a copy of the cut and of the release's road
+const counted = (s) => anchored(anchored(anchored(anchored(s,
+  '  function overlay(holder, kind, id, legacy = undefined) {\n', '  function overlay(holder, kind, id, legacy = undefined) {\n    if (globalThis.__walkCount) globalThis.__walkCount.overlay++;\n', 'count: overlay'),
+  '  function authorityCapsFor(rec, en, t) {\n', '  function authorityCapsFor(rec, en, t) {\n    if (globalThis.__walkCount) globalThis.__walkCount.caps++;\n', 'count: caps'),
+  '  function effectiveConvCaps(rec, en) {\n', '  function effectiveConvCaps(rec, en) {\n    if (globalThis.__walkCount) globalThis.__walkCount.conv++;\n', 'count: convCaps'),
+  '  function rowView(rec, en, ctx = viewCtx()) {\n', '  function rowView(rec, en, ctx = viewCtx()) {\n    if (globalThis.__walkCount) globalThis.__walkCount.rows++;\n', 'count: rows');
+async function countLeg(EM, tag) {
+  const e = mkWalkEng(EM, copyOf(WTPL.D, `c-${tag}`));
+  await e.digestWarm();
+  globalThis.__walkCount = { overlay: 0, caps: 0, conv: 0, rows: 0 };
+  e.digest({ scope: 'first' });
+  const c = globalThis.__walkCount;
+  delete globalThis.__walkCount;
+  e.stop();
+  return c;
+}
+{
+  const cut = await countLeg(M.load('src/server/channels-engine.js', counted(SRC), 'walk-count-cut'), 'cut');
+  const rel = await countLeg(M.load('src/server/channels-engine.js', counted(releaseRoad(SRC)), 'walk-count-release'), 'release');
+  const RULES = 2;   // the first account's rules (④'s plant)
+  ok(cut.rows > 0 && cut.rows === rel.rows && cut.caps <= cut.rows && rel.caps > cut.caps && rel.overlay - cut.overlay >= RULES * (cut.rows - 10) && cut.conv < rel.conv,
+    `④c THE COUNTS of one first read over ${cut.rows} rows: authorityCapsFor ${cut.caps} (at most one a row), overlays ${cut.overlay}, effectiveConvCaps ${cut.conv}; RED (the release's road): authorityCapsFor ${rel.caps} (one per principal), overlays ${rel.overlay} (the account's ${RULES} rules again on every row), effectiveConvCaps ${rel.conv}`, { cut, rel });
+}
+
 report();

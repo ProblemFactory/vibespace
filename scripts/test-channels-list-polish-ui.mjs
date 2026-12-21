@@ -167,7 +167,7 @@ p2.close();
 // PLACED FIRST, RED AT WILL: the kill HELD past the old fixed wait — the first server is alive and its /api/home answers: read as the
 // leg stood, «booted» is true while no copy was started; let go, the kill lands, its exit is awaited, then the copy boots
 const engRel = 'src/server/channels-engine.js', engSrc = fs.readFileSync(path.join(wt, engRel), 'utf-8');
-const NEW_PEER = 'const id = Av.peerOf(authors, selfIdOf(rec));';
+const NEW_PEER = 'const id = Av.peerOf(authors, me);';   // lane hub-loop-stalls (r14753): picOf reads the account's own id once (`me`, a walk's or its own)
 ok(verdictOf(engSrc.includes(NEW_PEER)), 'CONTROL: the lane\'s peer line is where the control patches it');
 fs.writeFileSync(path.join(wt, engRel), engSrc.replace(NEW_PEER, 'const id = ((en.authors || []).find((a) => a && a.id && !a.isSelf) || {}).id || null;'));   // the SCRATCH copy only
 await sleep(500);   // the leg as it stood — the kill held

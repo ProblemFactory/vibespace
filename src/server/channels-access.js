@@ -355,10 +355,27 @@ function create(engineCtx) {
   /** The facts a pattern matches over (PURE input). */
   function convFacts(en) { return { title: (en && en.title) || '', participants: (en && en.participants) || '', kind: (en && en.kind) || '', authors: (en && Array.isArray(en.authors)) ? en.authors : [] }; }
   /** WHO HAS ACCESS AND WHO WATCHES — the ONE answer for a conversation. */
-  function effectiveFor(en, grants = null) {   // B-fbd6 item 6: `grants` = this conversation's grants as the caller read them (the wake: one read)
+  function effectiveFor(en, grants = null, pre = null) {   // B-fbd6 item 6: `grants` = this conversation's grants as the caller read them (the wake: one read)
     if (!en) return null;
-    return F.effectiveGrants({ conversation: convGrainOf(en), patterns: patternsOf(en.adapterId), account: accountGrainOf(en.adapterId) }, convFacts(en), { grantKeys: visibleKeysOf(grants || grantsOfConversation(en)), accountKeys: accountGrantKeys(en.adapterId) });
+    // lane hub-loop-stalls (主开发 r14753): `pre` = ONE WALK's facts of the row's ACCOUNT (accountFactsOf); answered from only when they are
+    // this account's and the grants store has not moved since they were read — else, and for every caller that hands none, as always
+    const A = factsFor(pre, en.adapterId);
+    if (!A) return F.effectiveGrants({ conversation: convGrainOf(en), patterns: patternsOf(en.adapterId), account: accountGrainOf(en.adapterId) }, convFacts(en), { grantKeys: visibleKeysOf(grants || grantsOfConversation(en)), accountKeys: accountGrantKeys(en.adapterId) });
+    return F.effectiveGrants({ conversation: convGrainOf(en), patterns: A.patterns, account: A.account }, convFacts(en), { grantKeys: visibleKeysOf(grants || grantsOfConversation(en, undefined, { pre: A })), accountKeys: A.accountKeys, pre: A.grants });
   }
+  /** ONE WALK's FACTS OF AN ACCOUNT (lane hub-loop-stalls, 主开发 r14753 — the loop holds after a start): what effectiveFor and
+   *  grantsOfConversation read for an ACCOUNT, the same for each of its conversations — its rules (raw, and overlaid through the grants
+   *  store), its grain, its account-scope grants and their keys, and the account's half of effectiveGrants (F.grantsPre). Made by a
+   *  walk's OWN function for that one synchronous walk (src/server/channels-engine.js viewCtx; the boot's pending flush), held by
+   *  nothing that outlives it, and stamped with the grants store's generation: a set read after a grants write answers nothing. */
+  function accountFactsOf(adapterId) {
+    const gen = CG.generation();
+    const raw = rawPatternsOf(adapterId), scope = accountScopeGrants(adapterId), accountKeys = visibleKeysOf(scope), account = accountGrainOf(adapterId);
+    const patterns = raw.map((pa) => overlay(pa, 'pattern', pa.id)).filter(Boolean);
+    return { adapterId, gen, raw, scope, accountKeys, account, patterns, grants: F.grantsPre({ patterns, account, accountKeys }) };
+  }
+  /** a walk's account facts, when they are THIS account's and still the grants store's generation — else null (compute as always) */
+  function factsFor(pre, adapterId) { return pre && pre.adapterId === adapterId && pre.gen === CG.generation() ? pre : null; }
   /** The running agent conversations an ALL-AGENTS watcher fans out to (`[{cid, name}]`, the live roster now). */
   function fanTargets() {
     let live = [];
@@ -369,10 +386,10 @@ function create(engineCtx) {
    *  out to one item per RUNNING conversation (F.fanOutWatchers — each its own key, pending, timers, scope chain and
    *  pace LEDGER: a cap of N is N wakes per conversation, never N shared and never uncapped). `base` = the answer as
    *  the views read it (one All row). Every view path keeps `effectiveFor`. */
-  function wakeEffOf(en) {
+  function wakeEffOf(en, pre = null) {   // lane hub-loop-stalls (r14753): `pre` = the boot's pending flush's facts of the row's account (one walk)
     if (!en) return effectiveFor(en);
-    const grants = grantsOfConversation(en);   // B-fbd6 item 6 (主开发 r4365): ONE read of the conversation's grants a wake — effectiveFor's keys and the via judge's rows
-    const e0 = effectiveFor(en, grants);
+    const grants = grantsOfConversation(en, undefined, { pre });   // B-fbd6 item 6 (主开发 r4365): ONE read of the conversation's grants a wake — effectiveFor's keys and the via judge's rows
+    const e0 = effectiveFor(en, grants, pre);
     if (!e0) return e0;
     // lane notify-rules-r2: a member session's watcher (`via` its group) is RE-JUDGED on every wake — a session that left
     // the group (or is not running: membership unknown) is not woken; its row stays, inert, until it is a member again
@@ -675,16 +692,18 @@ function create(engineCtx) {
    *  list implies (R4: one per access row) — derived here at read time,
    *  never stored. A conversation's own access rows before the migration
    *  reached it (a legacy `assignment` with no reach row) grant too. */
-  function grantsOfConversation(en, target = { key: en.key, adapterId: en.adapterId }, { skipAccount = false, skipRule = null } = {}) {
+  function grantsOfConversation(en, target = { key: en.key, adapterId: en.adapterId }, { skipAccount = false, skipRule = null, pre = null } = {}) {
     // lane grants-unify: every home is a row of the grants store (CG) — the conversation's own (its access, the owner's
     // hand-written rows, approved requests), the account's, a matching rule's (derived here, never stored) — each grant
     // carrying its row's `except`
+    // lane hub-loop-stalls (r14753): the account's rules and account-scope grants from ONE walk's facts (factsFor), else read as always
+    const A = factsFor(pre, en.adapterId);
     const derived = [];
-    for (const pa of rawPatternsOf(en.adapterId)) {
+    for (const pa of (A ? A.raw : rawPatternsOf(en.adapterId))) {
       if (!pa || !pa.pattern || pa.id === skipRule || !F.matchConversation(pa.pattern, convFacts(en)).hit) continue;   // r6: `skipRule` — read without that rule's access
       derived.push(...CG.ruleGrants(pa.id, en.key));
     }
-    const acct = accountScopeGrants(en.adapterId).filter((g) => !skipAccount || (g.origin !== 'access' && g.origin !== 'assignment'));   // r6: `skipAccount` — without the account grain's access rows
+    const acct = (A ? A.scope : accountScopeGrants(en.adapterId)).filter((g) => !skipAccount || (g.origin !== 'access' && g.origin !== 'assignment'));   // r6: `skipAccount` — without the account grain's access rows
     return ACL.grantsForConversation(target, { entries: CG.conversationGrants(en.key), accountGrants: acct, patternGrants: derived });
   }
   /** THE MEMBERSHIP CROSSWALK (lane notify-rules-r2): the live roster as `[{cid, groups}]` — the task groups each live
@@ -4301,7 +4320,7 @@ function create(engineCtx) {
     coldMayReach, coldReachOf,   // B-f37d C3: the agents' reach on a cold key
     mayUseFor,   // unit what-it-may-use
     policyFor, policyRequiresReview, authorityCapsFor, healP2, rotationsOf, filterFor, assignmentView, pendingOf, clearCarried, elidedTotal,
-    statsView, wakeLatencyFor, accountGrainOf, patternsOf, patternById, pkOf, legacyConvAssignment, convGrainOf, convFacts, effectiveFor, fanTargets,
+    statsView, wakeLatencyFor, accountGrainOf, patternsOf, patternById, pkOf, legacyConvAssignment, convGrainOf, convFacts, effectiveFor, accountFactsOf, fanTargets,
     wakeEffOf, storedWatcherFor, itemIs, scopeKeyOf, watcherRef, accessRowView, watcherView, eligibleAboveView, grainView, reachFor, reachWalkOf, groupsOfSession, inheritedOfSession, liveGroupsOf,
     convFor, stillSees, effectiveForAccount, accountScopeGrants, searchFor, readAroundFor, setPolicy, setReach, reachView, request, requestView, decideRequest,
     directoryLists, setAgentDirectory, agentWatch, agentUnwatch, agentWatchesFor, listFor, listColdFor, reachCountFor, signinExpiredFor, readFor, readForAsync, readThreadFor, statusFor, proposalsListFor, setGrain, setAccess, setWatchers,
