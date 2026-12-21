@@ -74,6 +74,37 @@ console.log('\n§2e no fast suite asserts a wall-clock bound on its own run');
     ok(!!got && !extra.length && !unused.length && got.otherSpellings === 0 && plantSrc !== wcSrc && !!plant && plant.kinds.includes('ForInStatement') && !K.includes('ForInStatement'),
       `THE FIXED POINT'S KINDS (r3135 (1)): the census's fixed point acts on exactly its ${K.length} listed kinds (${got ? got.kinds.join(', ') : 'the body not found'})${extra && extra.length ? ' — NOT LISTED: ' + extra.join(', ') : ''}${unused && unused.length ? ' — listed, never acted on: ' + unused.join(', ') : ''}${got && got.otherSpellings ? ' — ' + got.otherSpellings + ' other spelling(s) of n.type' : ''}; CONTROL: a branch planted on an eighth kind (ForInStatement) is seen`);
   }
+  // 主开发 r14861 (a): THE LINES FROM OFFSETS — the census parses with locations off and counts a finding's line from its node's start
+  // offset. A planted text with a finding after each of acorn's five line terminators (LF, CR, CRLF, U+2028, U+2029) and one on the
+  // LAST line with no closing break: each finding's line is held to a locations-on parse of the same text (the old answer beside the
+  // new); a rule counting LF alone reads them otherwise (the leg bites)
+  {
+    const acorn = (await import('node:module')).createRequire(import.meta.url)('acorn');
+    const BR = ['\n', '\r', '\r\n', ' ', ' ', '\n'];
+    const planted = 'const t0 = Date.now();' + BR.map((b, i) => `${b}f(Date.now() - t0 < ${1001 + i});`).join('');
+    const found = WC.wallClockFindings(planted), lineOn = new Map();
+    (function each(n) { if (!n || typeof n.type !== 'string') return; if (n.type === 'BinaryExpression' && n.operator === '<') lineOn.set(planted.slice(n.start, n.end).replace(/\s+/g, ' '), n.loc.start.line); for (const k of Object.keys(n)) { const c = n[k]; if (Array.isArray(c)) c.forEach(each); else if (c && typeof c.type === 'string') each(c); } })(acorn.parse(planted, WC.PARSE_OPTIONS));
+    const pairs = found.map((f) => [f.text, f.line, lineOn.get(f.text)]);
+    const lfOnly = (t) => planted.slice(0, planted.indexOf(t)).split('\n').length;
+    ok(WC.CENSUS_PARSE_OPTIONS.locations === false && WC.PARSE_OPTIONS.locations === true && found.length === 6 && pairs.every(([, a, b]) => a === b) && pairs.map(([, a]) => a).join() === '2,3,4,5,6,7' && pairs.some(([t, a]) => lfOnly(t) !== a),
+      `THE LINES FROM OFFSETS (主开发 r14861 (a)): a finding after each of the five line terminators and one on the last line with no closing break — the census's lines ${pairs.map(([, a]) => a).join(',')} (its own parse, locations off) are a locations-on parse's own (${pairs.map(([, , b]) => b).join(',')}); a rule counting LF alone would read ${pairs.map(([t]) => lfOnly(t)).join(',')}`);
+  }
+  // 主开发 r14861 (b): ONE WALK — the compared names read off censusRow's node list (nodesOf) are a whole visit's, on a PLANTED set,
+  // never the tier: each shape a duration name takes beside a relational operator (a field, a destructured name, a parenthesized
+  // member, an optional chain, a class method, a template, a computed key, a for-of tuple, a name on both sides) and two that are no
+  // comparison (a computed member, a sum); a list that misses a subtree reads fewer (the leg bites)
+  {
+    const acorn = (await import('node:module')).createRequire(import.meta.url)('acorn');
+    const SET = [
+      ['ok(r.fsMs < 100); ok(({ ms }) => ms > 800);', 'fsMs,ms'],
+      ['if ((x.loopMs) >= 5 && a?.b.waitMs <= c) f();', 'loopMs,waitMs'],
+      ['class K { m() { return `${this.gapMs > 3}`; } } const g = function () { return y < z.slowMs; };', 'gapMs,slowMs'],
+      ["const q = { [k.keyMs < 2 ? 'a' : 'b']: 1 }; x['fooMs'] < 3; ms + 1; for (const [, ms] of rows) if (ms >= LIMIT_ms) break;", 'keyMs,LIMIT_ms,ms'],
+    ];
+    const rows = SET.map(([src, want]) => { const ast = acorn.parse(src, WC.CENSUS_PARSE_OPTIONS); const byList = [...WC.comparedNames(ast, WC.nodesOf(ast))].sort().join(','), byVisit = [...WC.comparedNames(ast)].sort().join(','), cut = [...WC.comparedNames(ast, WC.nodesOf(ast.body[0]))].sort().join(','); return { want: want.split(',').sort().join(','), byList, byVisit, cut }; });
+    ok(rows.every((x) => x.byList === x.byVisit && x.byList === x.want) && rows.some((x) => x.cut !== x.byList),
+      `ONE WALK (主开发 r14861 (b)): the compared names off censusRow's one node list are a whole visit's on ${rows.length} planted texts (${rows.map((x) => x.byList).join(' · ')}); a list of the first statement alone reads ${rows.map((x) => x.cut || '—').join(' · ')}`);
+  }
   ok(!v.problems.length, `no literal wall-clock bound under ${WC.LITERAL_FLOOR_MS} ms in a fast suite; the ≥ ${WC.LITERAL_FLOOR_MS} ms ones are the ratchet's (${held.length} in ${Object.keys(baseline).length} suites, only falling)${v.problems.length ? ' — ' + v.problems.join(' | ') : ''}`);
   ok(!held.length && !Object.keys(baseline).length, `THE RATCHET IS AT 0 (lane wall-clock-ratchet-down): no literal wall-clock bound held in any fast suite, the baseline empty — the next one is a NEW one, RED (${held.length} held, ${Object.keys(baseline).length} baseline rows)`);
   // THE RATIO (lane cpu-ratio-controls): no fast suite judges a growth on the clock — one measurement at two input sizes compared

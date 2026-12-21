@@ -109,17 +109,20 @@ const CLOCK_FN_TEXT = /\btime\.(?:monotonic|time|perf_counter)(?:_ns)?\(\)/;   /
 const GROWTH_TEXT = /\bgrowth\s*\(/;   // scripts/cost-ratio.mjs's growth(): a ratio on CPU time with no clock word in the suite
 const anyNode = (n, pred) => { let hit = false; visit(n, (m) => { if (!hit && pred(m)) hit = true; }); return hit; };
 
-const parse = (src) => acorn.parse(src, PARSE_OPTIONS);   // PARSE_OPTIONS (below): one truth for this parse and test-ci-gate's ONE PASS
+const parse = (src) => acorn.parse(src, CENSUS_PARSE_OPTIONS);   // CENSUS_PARSE_OPTIONS (below): PARSE_OPTIONS, locations off (主开发 r14861 (a))
 const fnOf = (n) => !!n && /Function/.test(n.type);
 
 /** the data flow of one source — a suite, or a product module it loads — to a fixed point: marks, spans, span fields,
  *  helpers that return a span, arrays / tuples / Maps of spans. `seed` = field names already known to carry a span
  *  (a product's `{ ms }`, a child's JSON `ms`); `injected` = clock parameters the suite hands the product (a module's
  *  `now = () => Date.now()` default is no clock when the suite passes its own `now`). Throws on a parse error. */
-function flow(src, { seed = [], injected = new Set(), ast = null } = {}) {
+function flow(src, { seed = [], injected = new Set(), ast = null, all: handed = null } = {}) {
+  // 主开发 r14861 (b): a node list handed WITH its tree (censusRow's one walk of it: walk's order, each node's parent set) is used as
+  // it is; a list without its tree is never read
+  const own = !ast || !handed;
   ast = ast || parse(src);
-  const all = [];
-  walk(ast, null, (n) => all.push(n));
+  const all = own ? [] : handed;
+  if (own) walk(ast, null, (n) => all.push(n));
   // each function's own `return` arguments, once (a body is never re-walked inside the fixed point)
   const returnsOf = new Map();
   for (const n of all) if (n.type === 'ReturnStatement' && n.argument) { let o = n._p; while (o && !fnOf(o)) o = o._p; if (o) returnsOf.set(o, [...(returnsOf.get(o) || []), n.argument]); }
@@ -329,16 +332,30 @@ function moduleSpanFields(file, src, seed, injected) {
   return fieldMemo.get(key);
 }
 
+// 主开发 r14861 (a): A FINDING's LINE FROM ITS NODE's START OFFSET — the line terminators acorn counts (LF, CR, CRLF, U+2028, U+2029)
+// before it, plus one (acorn's own rule); the census parses with locations off, so no node it made carries a loc (a tree handed in
+// may: its offsets are the same). The line starts are read once a source, and only when it has a finding
+const LINE_BREAK = /\r\n?|\n|\u2028|\u2029/g;
+function lineAt(src) {
+  let starts = null;
+  return (offset) => {
+    if (!starts) { starts = [0]; for (const m of src.matchAll(LINE_BREAK)) starts.push(m.index + m[0].length); }
+    let lo = 0, hi = starts.length - 1;
+    while (lo < hi) { const mid = (lo + hi + 1) >> 1; if (starts[mid] <= offset) lo = mid; else hi = mid - 1; }
+    return lo + 1;
+  };
+}
+
 /** PURE: every comparison of a measured wall-clock span in one suite's source, classified (see the header).
  *  `fields` = the field names the product (or a child) fills with a span — productSpanFields() of the suite. */
-export function wallClockFindings(src, { fields = [], ast = null } = {}) {
+export function wallClockFindings(src, { fields = [], ast = null, nodes = null } = {}) {   // `nodes`: censusRow's one walk of `ast` (主开发 r14861 (b))
   // every span starts at a clock read IN THIS FILE or in a field the product / a child fills from its clock, so a
   // source with neither has no finding — exact, and it spares the parse of most of the tier
   if (!CLOCK_TEXT.test(src) && !CLOCK_FN_TEXT.test(src) && !GROWTH_TEXT.test(src) && ![...fields].some((f) => new RegExp(`\\b${f}\\b`).test(src))) return [];
   let all, isSpan;
-  try { ({ all, isSpan } = flow(src, { seed: fields, ast })); }
+  try { ({ all, isSpan } = flow(src, { seed: fields, ast, all: nodes })); }
   catch (e) { return [{ line: 0, kind: 'PARSE', text: e.message, boundMs: null }]; }
-  const text = (n) => src.slice(n.start, n.end).replace(/\s+/g, ' ');
+  const text = (n) => src.slice(n.start, n.end).replace(/\s+/g, ' '), lineOf = lineAt(src);
   // a literal const = declared once with a numbers-only init; a MECHANISM const = one the suite also uses outside
   // a wall-clock bound and outside a message (a template literal) — it reaches the product or a fake
   const decl = new Map();
@@ -481,7 +498,7 @@ export function wallClockFindings(src, { fields = [], ast = null } = {}) {
   };
   const ratios = new Set(all.filter((n) => n.type === 'BinaryExpression' && ['<', '<=', '>', '>='].includes(n.operator)
     && ((ratioOf(n.left) && numbersOnly(n.right)) || (ratioOf(n.right) && numbersOnly(n.left)) || (isSpan(core(n.left)) && isSpan(core(n.right)) && twoSizes(n.left, n.right)))));
-  const out = [...ratios].map((n) => ({ line: n.loc.start.line, kind: 'RATIO', boundMs: null, text: text(n).slice(0, 140) }));
+  const out = [...ratios].map((n) => ({ line: lineOf(n.start), kind: 'RATIO', boundMs: null, text: text(n).slice(0, 140) }));
   for (const n of comparisons) {
     if (ratios.has(n)) continue;
     // both sides measured (`ctl + 25 >= fix`): the side carrying the band is the bound
@@ -530,7 +547,7 @@ export function wallClockFindings(src, { fields = [], ast = null } = {}) {
       else if (!numbersOnly(bound)) kind = 'control';
       else { kind = 'LITERAL'; boundMs = evalNumbers(bound) * unit; }
     }
-    out.push({ line: n.loc.start.line, kind, boundMs, text: text(n).slice(0, 140) });
+    out.push({ line: lineOf(n.start), kind, boundMs, text: text(n).slice(0, 140) });
   }
   return out;
 }
@@ -556,18 +573,21 @@ const readRepo = (rel) => { if (!readMemo.has(rel)) { let t = null; try { t = fs
 // the duration NAMES one source compares (`r.fsMs < 100`, `({ ms }) => ms > 800`) — off the AST, so a comment or a
 // message that quotes `ms < 100` names nothing
 const DURATION_CMP = /(?<![=<>])[<>]=?\s*[\w.?]*\b(?:ms|\w*Ms|\w*_ms)\b|\b(?:ms|\w*Ms|\w*_ms)\s*[<>]/;   // a cheap gate before the parse
-const comparedNames = (ast) => {
+// 主开发 r14861 (b): from a node list handed with its tree (censusRow's one walk), a filter of that list — the same set as a whole
+// visit (a set over the relational comparisons, whatever their order); with no list, a visit as ever
+export const comparedNames = (ast, nodes = null) => {
   const out = new Set();
-  visit(ast, (n) => { if (n.type === 'BinaryExpression' && ['<', '<=', '>', '>='].includes(n.operator)) for (const x of [un(n.left), un(n.right)]) { const nm = x && (x.type === 'Identifier' ? x.name : x.type === 'MemberExpression' && !x.computed ? x.property.name : null); if (nm && DURATION_NAME.test(nm)) out.add(nm); } });
+  const one = (n) => { if (n.type === 'BinaryExpression' && ['<', '<=', '>', '>='].includes(n.operator)) for (const x of [un(n.left), un(n.right)]) { const nm = x && (x.type === 'Identifier' ? x.name : x.type === 'MemberExpression' && !x.computed ? x.property.name : null); if (nm && DURATION_NAME.test(nm)) out.add(nm); } };
+  if (nodes) { for (const n of nodes) one(n); } else visit(ast, one);
   return out;
 };
 /** the clock-filled DURATION fields of what one suite loads; `readFile` = repo-relative path → text (or null) */
-export function productSpanFields(src, readFile = readRepo, ast = null) {
+export function productSpanFields(src, readFile = readRepo, ast = null, nodes = null) {   // `nodes`: censusRow's one walk of `ast` (主开发 r14861 (b))
   const fields = new Set(childFields(src));
   for (const m of src.matchAll(CHILD_REF)) { const t = readFile(m[2]); if (t) for (const f of childFields(t)) fields.add(f); }
   // only a module that names a duration the suite COMPARES can fill it (`r.fsMs < 100` ⇒ the modules naming fsMs)
   let compared;
-  try { compared = comparedNames(ast || parse(src)); } catch { return fields; }
+  try { compared = ast && nodes ? comparedNames(ast, nodes) : comparedNames(ast || parse(src)); } catch { return fields; }
   if (!compared.size) return fields;
   // the clock parameters the suite hands the product (`now: () => clock`, `{ now }`): those defaults are not its clock
   const injected = new Set([...src.matchAll(/\b(now|clock|nowMs)\s*[:,}]/g)].map((m) => m[1]));
@@ -605,6 +625,9 @@ export function censusOver(rows, readSource = (name) => fs.readFileSync(path.joi
   return suites;
 }
 
+/** 主开发 r14861 (b): censusRow's ONE walk of a suite's tree — every node in walk's order, each node's parent set (the flow's own list) */
+export function nodesOf(ast) { const all = []; walk(ast, null, (n) => all.push(n)); return all; }
+
 /** ONE fast suite's row of the census (censusOver's body for one row). `parseSuite` parses the suite's text as this module's
  *  own parse does (test-ci-gate's ONE PASS handed its tree here, 主开发 r2572 (5), until B-54a9's ninth part: test-ci-gate-scripts §2e
  *  now asks this module's own parse); it throws as acorn throws. */
@@ -612,8 +635,11 @@ export function censusRow(r, src, parseSuite = parse, readFile = undefined) {
   // one parse per suite, shared by the product read and the flow (a suite with no clock and no duration name skips both)
   let ast = null;
   if (CLOCK_TEXT.test(src) || CLOCK_FN_TEXT.test(src) || GROWTH_TEXT.test(src) || DURATION_CMP.test(src)) { try { ast = parseSuite(src); } catch (e) { return { name: r.name, findings: [{ line: 0, kind: 'PARSE', text: e.message, boundMs: null }] }; } }
-  const fields = ast ? productSpanFields(src, readFile, ast) : [];
-  return { name: r.name, findings: ast ? wallClockFindings(src, { fields, ast }) : [] };
+  // 主开发 r14861 (b): ONE walk of its tree (measured: the compared names' own visit cost 863 ms of the pass, dbg-census-split at
+  // 937a0392c) — the node list handed to the compared names (a filter of it) and to the flow (which then skips its own walk)
+  const nodes = ast ? nodesOf(ast) : null;
+  const fields = ast ? productSpanFields(src, readFile, ast, nodes) : [];
+  return { name: r.name, findings: ast ? wallClockFindings(src, { fields, ast, nodes }) : [] };
 }
 
 /** THE NODE KINDS the census's fixed point acts on (flow's loop over `kin`): each statement of its body opens with `n.type === '<one of
@@ -624,6 +650,10 @@ const FLOW_KIND_SET = new Set(FLOW_KINDS);
 
 /** the census's own parse options (test-ci-gate's ONE PASS parses each script once with these) */
 export const PARSE_OPTIONS = Object.freeze({ ecmaVersion: 'latest', sourceType: 'module', locations: true, allowHashBang: true, allowAwaitOutsideFunction: true });
+/** 主开发 r14861 (a): THE CENSUS's OWN PARSE — PARSE_OPTIONS with locations off. acorn builds the same tree but for the loc fields
+ *  (measured: about 850 ms of the pass's 4 s of parsing, the suites' and the modules' — dbg-census-split at 937a0392c); a finding's
+ *  line is counted from its node's start offset (lineAt). test-ci-gate's ONE PASS keeps PARSE_OPTIONS */
+export const CENSUS_PARSE_OPTIONS = Object.freeze({ ...PARSE_OPTIONS, locations: false });
 
 /** PURE: the verdict over a census + the baseline ({ suite: count of ≥ 1 s literal bounds }) */
 export function ratchetVerdict(suites, baseline) {
