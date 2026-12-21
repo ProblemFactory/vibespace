@@ -54,6 +54,7 @@ const TABLE = Object.freeze({
   // ── read ──
   'sysinfo': 'read', 'display-facts': 'read', 'stream-facts': 'read', 'remoteapp-facts': 'read', 'desktop-apps-list': 'read',
   'discovery-snapshot': 'read', 'discovery-claims': 'read', 'discovery-watch': 'read', 'session-events-watch': 'read',
+  'codex-own-thread': 'read',   // B-7e2d (主开发 r14696): a fact — the thread a terminal's own CLI holds
   'usage-scan': 'read', 'usage-events-watch': 'read', 'usage-events-ack': 'read', 'pool-orders-log-ack': 'read',
   'stream-offer': 'read', 'stream-answer': 'read', 'stream-stop': 'read', 'stream-stats': 'read', 'stream-windows': 'read',
   'stream-audio': 'read', // lane speaker-passthrough-v1: the strip's 「声音」 on the person's OWN stream session (its sound captured for that session only, like its picture — stream-offer's class)

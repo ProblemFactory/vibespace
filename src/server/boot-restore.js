@@ -2311,7 +2311,19 @@ function restoreSessionsBody() {
       if (s.backend === 'codex' && !s.backendSessionId) {
         if ((s._codexPicking && !restorePicks.has(id)) || s._codexWitness === 'waiting') continue;   // S4 (主开发 r11625): a capture already running (the create's picker, a witness) is its own — never swept, never marked ended
         // F2: another machine — nothing on this hub reaches its file; its refusal says so (never a restart's promise)
-        if (s.host) { if (s.mode !== 'chat') s._codexCaptureEnded = true; continue; }
+        if (s.host) {
+          // B-7e2d (主开发 r14696): a terminal conversation on a PAIRED MACHINE asks its own device, as at its create (the op
+          // codex-own-thread, by its id alone); an agent without the op, or a machine with no process file system, ends as the release does
+          if (s.mode !== 'chat' && s._agentdSession && hosts && typeof hosts.connectedDevice === 'function') {
+            const CSd = require('../codex-session-store');
+            CSd.armCodexWitness({ id, session: s, activeSessions, wrapperOf: () => null,
+              ownAsync: CSd.deviceOwnThreadAsk({ deviceOf: () => hosts.connectedDevice(s.host), sid: id }),
+              onAdopt: (tid) => { const ok = adoptRestoredThread(id, s, tid, CSd.keptThreadEntryOf(tid)); if (ok) broadcastActiveSessions(); return ok; },
+              onNoBirth: () => { if (!s.backendSessionId) s._codexCaptureEnded = true; }, announce: broadcastActiveSessions });
+            continue;
+          }
+          if (s.mode !== 'chat') s._codexCaptureEnded = true; continue;
+        }
         const CS = require('../codex-session-store');
         // F3 (主开发 r11503): a LOCAL terminal conversation is armed with the SAME witness as at its create — its wrapper's birth from its
         // own sidecar, off the loop; no end while it lives without an id — never the five tries of the folder and the clock

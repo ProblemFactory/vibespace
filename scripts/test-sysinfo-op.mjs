@@ -438,6 +438,53 @@ console.log(JSON.stringify({ procs: (r.procs || []).length, ok: (r.procs || []).
   ok(none === null && !!nowRead && nowRead.state === 'no-check' && asked === 0 && verdictOf((real.capabilities || []).includes('probe-sandbox')), `r6246 (H): an agent whose hello lacks the word is never asked — null at once, no request; a create reads that no check is possible there (r6325) (${JSON.stringify({ none, nowRead, asked })})`);
 }
 
+// 4f. B-7e2d (主开发 r14696): THE THREAD A TERMINAL's OWN CLI HOLDS, END TO END ON THE REAL AGENT — two terminals opened under two
+// conversation ids (open-session's sid, as the hub's attach sends it), each a stand-in codex (this node under that name — never a real
+// codex) holding a planted rollout under the agent's own home; codex-own-thread answers EACH by its id alone (its root as the agent
+// recorded it at the open, the walk in its child): the thread's id and kind, no path; an id it holds no terminal under: not-held; the
+// root dropped at the terminal's exit. An agent whose hello lacks the word is NEVER asked (the client refuses by name, nothing sent).
+// RED (the client's gate taken out): the op goes out to that agent and hangs (the leg's own bound catches it).
+{
+  const conn7 = await dm.connect();
+  const bin7 = mint('b7e2d-bin'), codex7 = path.join(bin7, 'codex'); fs.symlinkSync(process.execPath, codex7);
+  const day7 = path.join(home, '.codex', 'sessions', '2026', '12', '21'); fs.mkdirSync(day7, { recursive: true });
+  const tid7 = (n) => `7e2d0000-0000-4000-8000-${String(n).padStart(12, '0')}`;   // the thread id's form in a rollout's own name
+  const roll7 = (n) => { const f = path.join(day7, `rollout-2026-12-21T09-00-0${n}-${tid7(n)}.jsonl`); fs.writeFileSync(f, JSON.stringify({ type: 'session_meta', payload: { id: tid7(n), cwd: home, timestamp: '2026-12-21T09:00:00Z', source: 'cli' } }) + '\n'); return f; };
+  const HOLD = "require('fs').openSync(process.argv[1], 'r'); setInterval(() => {}, 60000)";
+  const opened = [];
+  const term = async (sid, n) => { const h = await dm.openSession({ cmd: codex7, args: ['-e', HOLD, roll7(n)], cwd: home, env: {}, sid }); const r = await h.ready; opened.push({ h, pid: r.pid }); return r.pid; };
+  const gone7 = (pid) => { try { const s = fs.readFileSync(`/proc/${pid}/stat`, 'utf8'); const st = s.slice(s.lastIndexOf(')') + 2)[0]; return st === 'Z' || st === 'X'; } catch { return true; } };
+  try {
+    ok(verdictOf((conn7.info?.capabilities || []).includes('codex-own-thread')), 'B-7e2d r14696: the REAL agent advertises codex-own-thread in its hello');
+    const sidA = `b7e2d-a-${process.pid}`, sidB = `b7e2d-b-${process.pid}`;
+    await term(sidA, 1); await term(sidB, 2);
+    const until7 = async (sid, want) => { let a = null; const end = Date.now() + 15000; while (Date.now() < end) { a = await dm.codexOwnThread(sid); if (a && a.state === want) return a; await new Promise((res) => setTimeout(res, 100)); } return a; };
+    const aA = await until7(sidA, 'own'), aB = await until7(sidB, 'own'), aX = await dm.codexOwnThread(`b7e2d-none-${process.pid}`);
+    const bare = (a) => a && Object.fromEntries(Object.entries(a).filter(([k]) => k !== 'op' && k !== 'id'));
+    ok(!!aA && aA.threadId === tid7(1) && aA.kind === 'primary' && !!aB && aB.threadId === tid7(2) && !!aX && aX.state === 'not-held'
+       && JSON.stringify(Object.keys(bare(aA)).sort()) === JSON.stringify(['kind', 'state', 'threadId']) && !JSON.stringify(aA).includes(home),
+      `B-7e2d r14696: END TO END on the REAL agent — each terminal's own thread by its conversation's id alone (its root as the agent recorded it at the open), the id and the kind and nothing else; an id it holds no terminal under: not-held (${JSON.stringify({ aA: bare(aA), aB: bare(aB), aX: bare(aX) })})`);
+    // the root dropped at the terminal's exit
+    const first = opened[0]; try { first.h.kill(); } catch { }
+    { const end = Date.now() + 5000; while (!gone7(first.pid) && Date.now() < end) await new Promise((res) => setTimeout(res, 20)); }
+    const afterA = await until7(sidA, 'not-held');
+    ok(gone7(first.pid) && !!afterA && afterA.state === 'not-held', `B-7e2d r14696: the terminal ended, the agent holds nothing under its id any more (${JSON.stringify(bare(afterA))})`);
+    // an agent whose hello lacks the word: never asked — and the RED, the client's gate taken out
+    const withoutWord = (conn7.info?.capabilities || []).filter((c) => c !== 'codex-own-thread');
+    const standOf = () => { const s = { asked: 0 }; s.connect = async () => ({ info: { capabilities: withoutWord } }); s._request = () => { s.asked++; return new Promise(() => { }); }; return s; };
+    const old = standOf(); let oldErr = null; try { await DeviceManager.prototype.codexOwnThread.call(old, sidB); } catch (e) { oldErr = e; }
+    const clientSrc7 = fs.readFileSync(path.join(REPO, 'src/agentd/client.js'), 'utf-8');
+    const noGate = mutantCopies('sysinfo-op-b7e2d', REPO).load('src/agentd/client.js', editAnchor(clientSrc7, "    if (!conn.info?.capabilities?.includes?.('codex-own-thread')) { const e = new Error('daemon lacks codex-own-thread (capabilities gate)'); e.code = 'host_needs_daemon'; throw e; }\n", '', 'src/agentd/client.js'), 'b7e2d-nogate').DeviceManager;
+    const red = standOf(); const redOut = await Promise.race([noGate.prototype.codexOwnThread.call(red, sidB).then(() => 'answered', () => 'refused'), new Promise((res) => setTimeout(() => res('hung'), 300))]);
+    ok(!!oldErr && oldErr.code === 'host_needs_daemon' && old.asked === 0 && redOut === 'hung' && red.asked === 1,
+      `B-7e2d r14696: an agent whose hello lacks codex-own-thread is NEVER asked (host_needs_daemon, nothing sent). RED (the gate taken out): the op goes out and hangs (${JSON.stringify({ old: old.asked, redOut, red: red.asked })})`);
+  } finally {
+    for (const o of opened) { try { o.h.kill(); } catch { } }
+    const end = Date.now() + 5000;
+    while (opened.some((o) => !gone7(o.pid)) && Date.now() < end) await new Promise((res) => setTimeout(res, 20));
+  }
+}
+
 try { await dm.stop?.(); } catch { }
 // B-b403 (lane bl-scratch, 2026-11-17): the daemon is setsid-detached by design (it outlives a hub), and dm.stop() drops the link
 // only — so it outlived every run, adopted by the user manager. The suite ends the daemon of its own root, and waits.

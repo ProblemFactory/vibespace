@@ -612,7 +612,7 @@ class DeviceManager {
               const prevControl = mux.onControl;
               mux.onControl = (m, bytes) => {
                 if (m.op === 'line-refused') { this._lineRefused(m); return; }   // lane lg-remote-hardening (D8): a push the agent refused by name
-                if (m.op === 'fs-result' || m.op === 'discovery-result' || m.op === 'discovery-watching' || m.op === 'usage-events-watching' || m.op === 'session-events-watching' || m.op === 'cmd-result' || m.op === 'probe-result' || m.op === 'secret-result' || m.op === 'quota-result' || m.op === 'sysinfo-result' || m.op === 'dir-collect-result' /* r1636 */ || m.op === 'dir-collect-end-result' /* r1633 */ || m.op === 'run-stream-end-result' /* r10878 (2) */ || m.op === 'desktop-apps-list-result' || m.op === 'design-fs-result' || m.op === 'dial-status-result' || m.op === 'proc-list-result' || m.op === 'left-behind-result' /* B-69a7 */ || m.op === 'settings-merge-result' /* B-e7c0 */ || m.op === 'left-behind-end-result' /* B-69a7 (b) */ || m.op === 'opencode-serve-result' || m.op === 'browser-serve-result' || m.op === 'desktop-serve-result' || m.op === 'window-track-result' || m.op === 'window-untrack-result' || m.op === 'window-pin-result' || m.op === 'display-facts-result' || m.op === 'remoteapp-facts-result' || m.op === 'stream-offer-result' || m.op === 'stream-answer-result' || m.op === 'stream-stop-result' || m.op === 'stream-stats-result' || m.op === 'input-events-result' || m.op === 'stream-facts-result' || m.op === 'stream-windows-result' || m.op === 'settings-open-result' || m.op === 'desktop-grab-result' || m.op === 'desktop-input-result' || m.op === 'stream-mic-result' || m.op === 'stream-audio-result' || m.op === 'peer-post-result' || m.op === 'peer-state-result' || m.op === 'pool-orders-ok' || m.op === 'tcp-open' || m.op === 'listen-open' || m.op === 'serve-folder-result' || m.op === 'kill-result' /* B-0bd4 U0 */ || m.op === 'serve-socks-result' || m.op === 'op-refused') {
+                if (m.op === 'fs-result' || m.op === 'discovery-result' || m.op === 'codex-own-thread-result' /* B-7e2d r14696 */ || m.op === 'discovery-watching' || m.op === 'usage-events-watching' || m.op === 'session-events-watching' || m.op === 'cmd-result' || m.op === 'probe-result' || m.op === 'secret-result' || m.op === 'quota-result' || m.op === 'sysinfo-result' || m.op === 'dir-collect-result' /* r1636 */ || m.op === 'dir-collect-end-result' /* r1633 */ || m.op === 'run-stream-end-result' /* r10878 (2) */ || m.op === 'desktop-apps-list-result' || m.op === 'design-fs-result' || m.op === 'dial-status-result' || m.op === 'proc-list-result' || m.op === 'left-behind-result' /* B-69a7 */ || m.op === 'settings-merge-result' /* B-e7c0 */ || m.op === 'left-behind-end-result' /* B-69a7 (b) */ || m.op === 'opencode-serve-result' || m.op === 'browser-serve-result' || m.op === 'desktop-serve-result' || m.op === 'window-track-result' || m.op === 'window-untrack-result' || m.op === 'window-pin-result' || m.op === 'display-facts-result' || m.op === 'remoteapp-facts-result' || m.op === 'stream-offer-result' || m.op === 'stream-answer-result' || m.op === 'stream-stop-result' || m.op === 'stream-stats-result' || m.op === 'input-events-result' || m.op === 'stream-facts-result' || m.op === 'stream-windows-result' || m.op === 'settings-open-result' || m.op === 'desktop-grab-result' || m.op === 'desktop-input-result' || m.op === 'stream-mic-result' || m.op === 'stream-audio-result' || m.op === 'peer-post-result' || m.op === 'peer-state-result' || m.op === 'pool-orders-ok' || m.op === 'tcp-open' || m.op === 'listen-open' || m.op === 'serve-folder-result' || m.op === 'kill-result' /* B-0bd4 U0 */ || m.op === 'serve-socks-result' || m.op === 'op-refused') {
                   const r = pending.get(m.id); if (r) { pending.delete(m.id); r(m, bytes); }
                   if (m.op === 'tcp-open' && !m.error) return; // channel stays live
                   return;
@@ -800,7 +800,7 @@ class DeviceManager {
    * with {pid} on session-open or rejects on session-error. An exit that
    * arrives before onExit is set is KEPT and handed over once it is set.
    */
-  async openSession({ cmd, args, cols, rows, cwd, env, manualCredit = false }) {
+  async openSession({ cmd, args, cols, rows, cwd, env, manualCredit = false, sid = undefined }) {   // sid (B-7e2d r14696): the conversation's id, recorded by the agent at the open
     const conn = await this.connect();
     const noShell = posixShellRefusal(conn.info, cmd); if (noShell) throw noShell; // lane windows-device-fs: THE DOOR
     const noFlag = this._policyError(conn, { op: 'open-session' }, true); if (noFlag) throw noFlag; // lane device-allow-flags
@@ -841,7 +841,7 @@ class DeviceManager {
     handle.credit = (n) => conn.mux.credit(chan, n);
     handle.resize = (c, r) => conn.mux.control({ op: 'resize-session', chan, cols: c, rows: r });
     handle.kill = () => conn.mux.control({ op: 'kill-session', chan });
-    conn.mux.control({ op: 'open-session', chan, cmd, args, cols, rows, cwd, env });
+    conn.mux.control({ op: 'open-session', chan, cmd, args, cols, rows, cwd, env, ...(typeof sid === 'string' ? { sid } : {}) });
     return handle;
   }
 
@@ -1414,6 +1414,15 @@ class DeviceManager {
     return r;
   }
   async watchDiscovery(onDirty) { this._onDiscoveryDirty = onDirty; return this._request({ op: 'discovery-watch' }); }
+  /** B-7e2d (主开发 r14696): THE THREAD a terminal codex conversation's OWN CLI holds on this machine — asked by the conversation's id
+   *  ALONE; the agent answers only for a terminal it opened under that id. Capability-gated: an older agent is NEVER asked (an unknown op
+   *  hangs it) — `host_needs_daemon` by name. → { state: 'own', threadId, kind } | { state: 'ambiguous' | 'unread' | 'none' |
+   *  'no-procfs' | 'not-held' } */
+  async codexOwnThread(sid) {
+    const conn = await this.connect();
+    if (!conn.info?.capabilities?.includes?.('codex-own-thread')) { const e = new Error('daemon lacks codex-own-thread (capabilities gate)'); e.code = 'host_needs_daemon'; throw e; }
+    return this._request({ op: 'codex-own-thread', sid: String(sid), timeoutMs: 40000 });
+  }
 
   /** Subscribe the usage-events PUSH stream (R4 finale). onBatch({batch, seq})
    *  fires per chunk; when a chunk carries `seq`, call ackUsageEvents(seq)

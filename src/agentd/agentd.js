@@ -484,6 +484,18 @@ function computeDiscoverySnapshot() {
   const left = { ...(foldersLeft ? { folders: foldersLeft } : {}), ...(locksLeft ? { locks: locksLeft } : {}), ...(typeof codexOpenLeft === 'number' && codexOpenLeft ? { codexOpen: codexOpenLeft } : {}) };
   return { locks, jsonls: top, codexRollouts, codexOpen: codexOpen || [], ...(Object.keys(left).length ? { left } : {}) };
 }
+if (process.argv.includes('--codex-own-thread-child')) {
+  // B-7e2d (主开发 r14696): codex-own-thread's walk, in a child as the snapshot's is — the root's birth as its parent recorded it at the
+  // terminal's open; one answer line (ownThreadAnswerOf: a state, the thread's id and kind alone)
+  try {
+    process.stdout.on('error', () => process.exit(1));
+    const i = process.argv.indexOf('--codex-own-thread-child'), [pid, start, boot] = process.argv.slice(i + 1, i + 4);
+    const DF = require('../discovery-facts');
+    const a = DF.ownThreadAnswerOf(DF.ownCodexThread({ birth: { pid: Number(pid), start: String(start || ''), boot: boot && boot !== '-' ? String(boot) : '' } }));
+    process.stdout.write(JSON.stringify(a), () => process.exit(0));
+  } catch (e) { process.exit(1); }
+  return;
+}
 if (process.argv.includes('--discovery-snapshot-child')) {
   (async () => {
     try {
@@ -2321,6 +2333,11 @@ function orphanRunStream(rec, reason) {
   log(`run-stream pid ${child.pid}: the hub's link was lost — its output continues into ${file}`);
 }
 
+// B-7e2d (主开发 r14696): the terminals THIS agent opened under a conversation's id (open-session's `sid`, the hub's attach) — across
+// every link of this agent, read by codex-own-thread alone: sid → { sid, pid, birth: Promise<{pid, start, boot} | null> }
+const OWN_ROOTS = new Map();
+const OWN_SID_RE = /^[A-Za-z0-9_.:-]{1,128}$/;
+const OWN_THREAD_CHILD_MAX_BYTES = 4096;   // the walk child's answer: a state, an id, a kind
 function serveConnection(sock, { dialed = false, onAuthed = null } = {}) {
   let authed = false;
   let upgrade = null;
@@ -2457,7 +2474,7 @@ function serveConnection(sock, { dialed = false, onAuthed = null } = {}) {
           // per-op capability gating (three-tier design): consumers check the
           // capability, NEVER parse daemonVersion — unknown ops on an old
           // daemon get no reply and hang the request until its timeout
-          capabilities: ['probe', 'transcript-op', 'transcript-picture', 'pipe-detach' /* B-beaf: a CLOSE on a pipe session's channel ends its tail */, 'pipe-attach-end' /* B-5a4d: attach-pipe-session's offset 'end' = its file's end at the attach (a hub that read the history from the wrapper's own file) */, 'device-key', 'hub-key', 'answer-bounds' /* lane lg-remote-hardening (q-042 D8): an over-long answer or push is refused by name, the link kept */, 'producer-bounds' /* B-5278 unit 2: each producer bounded by construction — the hub lowers its caps for this agent (answer-caps BOUNDED_CAPS) */, 'probe-sandbox' /* lane lg-providers (r5751): this machine's command-sandbox fact */, 'kill-result' /* B-0bd4 U0: kill-pipe-session asked with an id answers its outcome — a kill refused (no birth) is said where the person pressed */, 'usage-scan', 'usage-scan-hub-cursor', 'discovery-claims', 'place-secret', 'quota-refresh', 'quota-refresh-bearer-law' /* B-5e0d: this agent's quota-refresh never sends a long-lived token */, 'settings-reveal' /* B-cef0 U1: settings-open's `reveal: 'helper'` — a Finder window with the Mac's screen helper selected beside the pane */, 'usage-events', 'pool-orders', 'sysinfo', 'dir-collect' /* r1636: the folder field's facts collected HERE (src/dir-collect.js; the hub plans and shapes) — an agent without it is asked nothing (the hub keeps the sh road) */, 'design-fs', 'session-events', 'proc-list', 'left-behind' /* B-69a7: a READ of what a stopped turn's tool left (pid, name, start only) */, 'left-behind-end' /* B-69a7 (b): a person's press on that line, ended HERE (each row re-proven) */, 'settings-merge' /* B-e7c0: a subscription pick's merge of the person's own settings file, made HERE */, 'peer-post', 'opencode-serve', 'browser-serve', 'browser-builds', 'browser-remove', 'browser-end-daemon', 'browser-stop-facts' /* B-e799: the stop answers its outcome in fields */, 'desktop-serve', 'window-track', 'window-pin', 'dial-status', 'run-shell', 'app-install', 'fs-portable', 'fs-write-stream', 'read-range-counted' /* r7308 (lane card-door-in-chat): read-range sends a short read SHORT — never zeros padded and hashed as the file's bytes; the hub trusts such a read by its count (an agent without it: re-stated) */, 'desktop-apps-list', 'display-facts', 'remoteapp-facts', 'run-stream-end' /* r10878 (2): the hub ends ONE run-stream it started, by its channel on this link — the one program it started, nothing that program started (src/agentd/stream-end.js) — an agent without it is never asked: an unknown op HANGS; placed before cli-level (the run from cli-level to stream-offer is pinned whole) */, 'cli-level' /* B-24e2: probe-cli answers `level` for the build a conversation runs (an agent without it is asked nothing) — placed before the stream run: suites pin the list's head, its last twelve and its tail */, 'transcript-folds' /* E3 (lane lg-store-writes, 主开发 r7106): transcript-op 'folds' — an agent without the word is never asked it */, 'gap-snap' /* E1 (主开发 r8097 / r8119): this agent's gap info and slabs keep the ONE cut rule (its unstamped ceiling snapped on the file, its slab run-snapped when the hub asks `snap`) — a hub asks an agent's gap ONLY when it names this; else its own road on its own copy */, 'gap-results' /* THE SLAB's RESULTS (主开发 r10681, lane lg-rewind): this agent's slab draws the calls it leaves open WITH their results when the hub asks `results` (inside the page's wait it hands down, `waitMs`), and says every cause BY NAME as its answer ({ refused }) — a hub asks it so ONLY when it names this; else the old slab, the older agent's road */, 'peer-state' /* B-95fc U1: is a conversation running here and its inbox open (an agent without it is asked nothing) */, 'peer-post-wait' /* B-95fc U2: peer-post's waitMs — the machine waits for its own registry record, then posts */, 'sent-rows' /* B-9a2e: a transcript op's params may carry {id: rows} — what VibeSpace sent, held for that op's reads */, 'stream-offer', 'input-events', 'stream-facts', 'stream-screen', 'stream-mac', 'stream-window', 'stream-windows', 'settings-open', 'desktop-grab', 'desktop-input', 'stream-mic', 'stream-audio'],
+          capabilities: ['probe', 'transcript-op', 'transcript-picture', 'pipe-detach' /* B-beaf: a CLOSE on a pipe session's channel ends its tail */, 'pipe-attach-end' /* B-5a4d: attach-pipe-session's offset 'end' = its file's end at the attach (a hub that read the history from the wrapper's own file) */, 'device-key', 'hub-key', 'answer-bounds' /* lane lg-remote-hardening (q-042 D8): an over-long answer or push is refused by name, the link kept */, 'producer-bounds' /* B-5278 unit 2: each producer bounded by construction — the hub lowers its caps for this agent (answer-caps BOUNDED_CAPS) */, 'probe-sandbox' /* lane lg-providers (r5751): this machine's command-sandbox fact */, 'kill-result' /* B-0bd4 U0: kill-pipe-session asked with an id answers its outcome — a kill refused (no birth) is said where the person pressed */, 'usage-scan', 'usage-scan-hub-cursor', 'discovery-claims', 'place-secret', 'quota-refresh', 'quota-refresh-bearer-law' /* B-5e0d: this agent's quota-refresh never sends a long-lived token */, 'settings-reveal' /* B-cef0 U1: settings-open's `reveal: 'helper'` — a Finder window with the Mac's screen helper selected beside the pane */, 'usage-events', 'pool-orders', 'sysinfo', 'dir-collect' /* r1636: the folder field's facts collected HERE (src/dir-collect.js; the hub plans and shapes) — an agent without it is asked nothing (the hub keeps the sh road) */, 'design-fs', 'session-events', 'proc-list', 'left-behind' /* B-69a7: a READ of what a stopped turn's tool left (pid, name, start only) */, 'left-behind-end' /* B-69a7 (b): a person's press on that line, ended HERE (each row re-proven) */, 'settings-merge' /* B-e7c0: a subscription pick's merge of the person's own settings file, made HERE */, 'peer-post', 'opencode-serve', 'browser-serve', 'browser-builds', 'browser-remove', 'browser-end-daemon', 'browser-stop-facts' /* B-e799: the stop answers its outcome in fields */, 'desktop-serve', 'window-track', 'window-pin', 'dial-status', 'run-shell', 'app-install', 'fs-portable', 'fs-write-stream', 'read-range-counted' /* r7308 (lane card-door-in-chat): read-range sends a short read SHORT — never zeros padded and hashed as the file's bytes; the hub trusts such a read by its count (an agent without it: re-stated) */, 'desktop-apps-list', 'display-facts', 'remoteapp-facts', 'run-stream-end' /* r10878 (2): the hub ends ONE run-stream it started, by its channel on this link — the one program it started, nothing that program started (src/agentd/stream-end.js) — an agent without it is never asked: an unknown op HANGS; placed before cli-level (the run from cli-level to stream-offer is pinned whole) */, 'cli-level' /* B-24e2: probe-cli answers `level` for the build a conversation runs (an agent without it is asked nothing) — placed before the stream run: suites pin the list's head, its last twelve and its tail */, 'transcript-folds' /* E3 (lane lg-store-writes, 主开发 r7106): transcript-op 'folds' — an agent without the word is never asked it */, 'gap-snap' /* E1 (主开发 r8097 / r8119): this agent's gap info and slabs keep the ONE cut rule (its unstamped ceiling snapped on the file, its slab run-snapped when the hub asks `snap`) — a hub asks an agent's gap ONLY when it names this; else its own road on its own copy */, 'gap-results' /* THE SLAB's RESULTS (主开发 r10681, lane lg-rewind): this agent's slab draws the calls it leaves open WITH their results when the hub asks `results` (inside the page's wait it hands down, `waitMs`), and says every cause BY NAME as its answer ({ refused }) — a hub asks it so ONLY when it names this; else the old slab, the older agent's road */, 'peer-state' /* B-95fc U1: is a conversation running here and its inbox open (an agent without it is asked nothing) */, 'peer-post-wait' /* B-95fc U2: peer-post's waitMs — the machine waits for its own registry record, then posts */, 'sent-rows' /* B-9a2e: a transcript op's params may carry {id: rows} — what VibeSpace sent, held for that op's reads */, 'stream-offer', 'input-events', 'stream-facts', 'stream-screen', 'stream-mac', 'stream-window', 'stream-windows', 'settings-open', 'desktop-grab', 'desktop-input', 'stream-mic', 'stream-audio', 'codex-own-thread' /* B-7e2d (主开发 r14696): a terminal this agent opened under a conversation's id answers the thread its own CLI holds */],
         }));
         return;
       }
@@ -2571,6 +2588,30 @@ function serveConnection(sock, { dialed = false, onAuthed = null } = {}) {
             } else throw new Error('unknown fs action: ' + msg.action);
           } catch (e) { mux.control({ op: 'fs-result', id: msg.id, error: e.message }); }
         })();
+        return;
+      }
+      // ── B-7e2d (主开发 r14696): THE THREAD A TERMINAL CONVERSATION's OWN CLI HOLDS — answered ONLY for a terminal THIS agent opened
+      // under that conversation's id (the request names the id and nothing else; the root is what this agent recorded at that open, never
+      // a number or a path of the request). The walk runs in a CHILD — the discovery walk's road and time bound, never this loop; its
+      // answer is passed through ownThreadAnswerOf: a state, and the thread's id and kind alone. A walk not read answers unread, never none ──
+      if (msg.op === 'codex-own-thread') {
+        const reply = (a) => mux.control({ op: 'codex-own-thread-result', id: msg.id, ...a });
+        (async () => {
+          const DF = require('./../discovery-facts.js');
+          const rec = typeof msg.sid === 'string' ? OWN_ROOTS.get(msg.sid) : null;
+          if (!rec) { reply({ state: 'not-held' }); return; }
+          let birth = null; try { birth = await rec.birth; } catch { birth = null; }
+          if (!birth) { reply({ state: process.platform === 'linux' ? 'unread' : 'no-procfs' }); return; }
+          const a = await new Promise((resolve) => {
+            const { execFile } = require('child_process');
+            execFile(process.execPath, [__filename, '--codex-own-thread-child', String(birth.pid), birth.start, birth.boot || '-'], { windowsHide: true, timeout: 30000, maxBuffer: OWN_THREAD_CHILD_MAX_BYTES, env: spawnEnv() }, (err, out) => {
+              if (err) { resolve({ state: 'unread' }); return; }
+              let v = null; try { v = JSON.parse(String(out || '')); } catch { v = null; }
+              resolve(DF.ownThreadAnswerOf(v));
+            });
+          });
+          reply(a);
+        })().catch(() => { try { reply({ state: 'unread' }); } catch { } });
         return;
       }
       // ── M3: session discovery RAW FACTS (locks + jsonl inventory + tail
@@ -3485,7 +3526,7 @@ function serveConnection(sock, { dialed = false, onAuthed = null } = {}) {
       }
       if (msg.op === 'open-session') {
         try {
-          const { chan, cmd, args, cols, rows, cwd, env } = msg;
+          const { chan, cmd, args, cols, rows, cwd, env, sid } = msg;
           if (!chan || chan < 1) throw new Error('bad session channel');
           // same cwd-exists fallback as pipe-sessions — a stale/deleted cwd
           // otherwise dies at chdir instead of opening in $HOME
@@ -3501,8 +3542,13 @@ function serveConnection(sock, { dialed = false, onAuthed = null } = {}) {
           const out = AR.heldSender({ send: (b) => mux.data(chan, b), pause: () => proc.pause(), resume: () => proc.resume() });
           sessions.set(chan, { proc, out, input: ptyInput((s) => proc.write(s)) });   // B-5019: the session's input, decoded as ONE stream
           proc.onData((d) => { out.send(Buffer.from(d, 'utf-8')); });
+          // B-7e2d (主开发 r14696): THE TERMINAL's ROOT UNDER ITS CONVERSATION's ID — what this device records at the open, for
+          // codex-own-thread alone: its number, and its start and boot read OFF the loop (discovery-facts rootBirthAsync); dropped at its exit
+          const own = typeof sid === 'string' && OWN_SID_RE.test(sid) ? { sid, pid: proc.pid, birth: require('./../discovery-facts.js').rootBirthAsync(proc.pid) } : null;
+          if (own) OWN_ROOTS.set(own.sid, own);
           proc.onExit(({ exitCode }) => {
             sessions.delete(chan);
+            if (own && OWN_ROOTS.get(own.sid) === own) OWN_ROOTS.delete(own.sid);   // a newer open under the same id keeps its own
             mux.control({ op: 'session-exit', chan, code: exitCode });
           });
           mux.control({ op: 'session-open', chan, pid: proc.pid });

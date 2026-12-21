@@ -111,27 +111,9 @@ function birthOfSidecar(f) {
  *  wrapper older than the birth's record, a token of another form: the witness can never come, so the capture takes the picker's
  *  road at once); null = not written yet (waited for, as before). */
 const sidecarBirthOf = (f) => (f ? (birthOfSidecar(f) || { noBirth: true }) : null);
-const birthTicks = (t) => (typeof t === 'string' && t[0] === 'l' && /^l\d+$/.test(t) ? Number(t.slice(1)) : NaN);
-/** PURE — WHICH THREAD IS THE CONVERSATION'S. A holder is the conversation's own only when its chain (read fresh, in the walk that
- *  found it) passes through THAT wrapper — the same number AND the same start, under the same boot: a reused number adopts nothing —
- *  and it began no earlier than the wrapper. Of the threads its own processes hold, the conversation's is the one that is no
- *  sub-agent's and no review's BY ITS OWN HEAD. → { threadId, pid } · { ambiguous: [ids] } (two such: nothing adopted) ·
- *  { unread: [ids] } (a head not read yet: nothing yet) · {} (none held). */
-function ownThreadOf(wrapper, holders) {
-  const w = wrapper && Number.isInteger(Number(wrapper.pid)) && Number(wrapper.pid) > 1 && Number.isFinite(birthTicks(wrapper.start)) ? wrapper : null;
-  if (!w || !Array.isArray(holders)) return {};
-  const mine = holders.filter((h) => h && typeof h.threadId === 'string' && h.threadId
-    && !(w.boot && h.boot && h.boot !== w.boot)
-    && Array.isArray(h.chain) && h.chain.some((a) => a && Number(a.pid) === Number(w.pid) && a.start === w.start)
-    && birthTicks(h.start) >= birthTicks(w.start));
-  if (!mine.length) return {};
-  const unread = [...new Set(mine.filter((h) => h.kind == null).map((h) => h.threadId))];
-  if (unread.length) return { unread };
-  const primaries = [...new Set(mine.filter((h) => h.kind === 'primary').map((h) => h.threadId))];
-  if (primaries.length > 1) return { ambiguous: primaries };
-  if (primaries.length === 1) return { threadId: primaries[0], pid: mine.find((h) => h.threadId === primaries[0]).pid };
-  return {};
-}
+// PURE — WHICH THREAD IS THE CONVERSATION'S: ownThreadOf (B-7e2d r14696: MOVED to src/discovery-facts.js — the hub's witness here and
+// the device's op codex-own-thread judge with that ONE function)
+const { ownThreadOf } = require('./discovery-facts');
 /** A live LOCAL codex conversation the hub started that has no id yet and whose wrapper is known — the ones a witness serves. */
 const waitsForWitness = (s) => !!s && !s.host && s.mode !== 'chat' && !s.backendSessionId && !s.claudeSessionId && !!s._ownWrapper;   // _ownWrapper: set by the codex capture alone
 /** The threads held open by the OWN process of a live hub conversation not yet adopted: threadId → { id, session } — no listing row
@@ -188,7 +170,10 @@ const WITNESS_ARMED = new WeakSet();
  *  and answers true (false: refused — another live conversation holds that thread). Ends when the adoption returned true or the conversation
  *  ends. The journal hears ONE line at the first minute of a wait, ONE if its own process holds two threads that are no sub-agent's,
  *  and ONE at the adoption (the conversation's id and the thread's — no name, no path). */
-function armCodexWitness({ id, session, activeSessions, wrapperOf, onAdopt, onNoBirth = null, announce = null, holdersAsync = listCodexRolloutHoldersAsync, log = console.log, schedule = setTimeout, now = Date.now }) {
+// B-7e2d (主开发 r14696): `ownAsync` — a HOSTED terminal conversation's judge, its device's own answer (deviceOwnThreadAsk): it stands
+// for the birth and the holders walk (those facts live on that machine) and answers ownThreadOf's shape, or { noRoad: true } (an agent
+// without the op, a machine with no process file system): the capture ends and onNoBirth takes the picker's road, as the release does
+function armCodexWitness({ id, session, activeSessions, wrapperOf, onAdopt, onNoBirth = null, announce = null, holdersAsync = listCodexRolloutHoldersAsync, ownAsync = null, log = console.log, schedule = setTimeout, now = Date.now }) {
   if (!session || WITNESS_ARMED.has(session)) return false;
   WITNESS_ARMED.add(session);
   session._codexWitness = 'waiting';
@@ -203,6 +188,14 @@ function armCodexWitness({ id, session, activeSessions, wrapperOf, onAdopt, onNo
   };
   function step() {
     if (over()) { end(); return; }
+    if (typeof ownAsync === 'function') {   // r14696: the device judges where its facts live
+      Promise.resolve().then(() => ownAsync()).then((v) => {
+        if (over()) { end(); return; }
+        if (v && v.noRoad) { end(); if (typeof onNoBirth === 'function') onNoBirth(); return; }
+        onOwn(v || {});
+      }).catch(() => next());
+      return;
+    }
     const birth = session._ownWrapper ? Promise.resolve(session._ownWrapper) : Promise.resolve().then(() => wrapperOf()).catch(() => null);   // read off the loop; kept once found
     birth.then((w) => {
       if (over()) { end(); return undefined; }
@@ -214,7 +207,9 @@ function armCodexWitness({ id, session, activeSessions, wrapperOf, onAdopt, onNo
   }
   function onHolders(holders) {
       if (over()) { end(); return; }
-      const v = ownThreadOf(session._ownWrapper, holders);
+      onOwn(ownThreadOf(session._ownWrapper, holders));
+  }
+  function onOwn(v) {
       if (v.threadId && v.threadId !== refusedTid) {
         // F6 (主开发 r11503): THE CAPTURE STAYS ARMED UNTIL THE ADOPTION HAS RETURNED — a throw keeps it waiting (said once by its code or
         // its name, never its message: a message can carry a path); a refusal (F4: the thread is another live conversation's) is said by
@@ -228,12 +223,39 @@ function armCodexWitness({ id, session, activeSessions, wrapperOf, onAdopt, onNo
         log(`[session] ${id}: codex thread ${v.threadId} adopted — held open by its own process`);
         return;
       }
-      if (v.ambiguous && !saidTwo) { saidTwo = true; log(`[session] ${id}: its own process holds ${v.ambiguous.length} codex threads that are no sub-agent's — none adopted (which one is the conversation's cannot be told)`); }
+      if (v.ambiguous && !saidTwo) { saidTwo = true; log(`[session] ${id}: its own process holds ${v.ambiguous.length || 'two or more'} codex threads that are no sub-agent's — none adopted (which one is the conversation's cannot be told)`); }   // r14696: a device answers no ids
       next();
   }
   const t = schedule(step, witnessDelay(0));
   if (t && typeof t.unref === 'function') t.unref();
   return true;
+}
+/** B-7e2d (主开发 r14696): A HOSTED TERMINAL conversation's judge (armCodexWitness's `ownAsync`) — its paired machine's own answer by the
+ *  op codex-own-thread, asked by the conversation's id ALONE, on the machine's link as it stands (`deviceOf`: never a connect ladder —
+ *  a link not up answers «not yet»), one ask at a time and at most one in ASK_GAP_MS. The device's answer → ownThreadOf's shape: own ⇒
+ *  { threadId } · ambiguous ⇒ { ambiguous: [] } (a device names no ids) · unread, none, a throw ⇒ {} (not yet: the capture asks again) ·
+ *  an agent WITHOUT the op (its hello lacks the word: never asked, client.js) or a machine with no process file system ⇒ { noRoad: true }
+ *  (the release's road, its words unchanged). NOT HELD — the device holds no terminal under that id (not opened yet, or opened by an
+ *  attach older than the id it now carries) — is «not yet» for NOT_HELD_ASKS asks in a row, then the release's road. */
+const NOT_HELD_ASKS = 6, ASK_GAP_MS = 5000;
+const THREAD_ID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+function deviceOwnThreadAsk({ deviceOf, sid, now = Date.now }) {
+  let notHeld = 0, inFlight = false, lastAt = -Infinity;
+  return () => {
+    if (inFlight || now() - lastAt < ASK_GAP_MS) return {};
+    let dm = null; try { dm = deviceOf(); } catch { dm = null; }
+    if (!dm || typeof dm.codexOwnThread !== 'function') return {};
+    inFlight = true; lastAt = now();
+    return Promise.resolve().then(() => dm.codexOwnThread(sid)).then((a) => {
+      const st = a && a.state;
+      if (st !== 'not-held') notHeld = 0;
+      if (st === 'own' && typeof a.threadId === 'string' && THREAD_ID_RE.test(a.threadId)) return { threadId: a.threadId };
+      if (st === 'ambiguous') return { ambiguous: [] };
+      if (st === 'no-procfs') return { noRoad: true };
+      if (st === 'not-held') return ++notHeld >= NOT_HELD_ASKS ? { noRoad: true } : {};
+      return {};
+    }, (e) => (e && e.code === 'host_needs_daemon' ? { noRoad: true } : {})).finally(() => { inFlight = false; });
+  };
 }
 /** The listing entry shape of a thread the worker's last metas walk read (name, cwd, kind…) — null when that walk has not seen it. */
 function keptThreadEntryOf(threadId) {
@@ -1370,7 +1392,7 @@ module.exports = {
   getCodexHistorySessionId,
   listCodexThreads,
   listCodexThreadsAsync,
-  listCodexRolloutHoldersAsync, holdersWalkSince, pickStands, ownThreadOf, ownedThreads, ownedThreadIds, captureRoadOf, armCodexWitness, witnessDelay, birthOfSidecar, sidecarBirthOf, witnessReadable, keptThreadEntryOf, codexIdWhy, CID_NOT_MATCHED, CID_NOT_MATCHABLE, CID_ELSEWHERE,   // B-7e2d
+  listCodexRolloutHoldersAsync, holdersWalkSince, pickStands, ownThreadOf, ownedThreads, ownedThreadIds, captureRoadOf, armCodexWitness, deviceOwnThreadAsk, witnessDelay, birthOfSidecar, sidecarBirthOf, witnessReadable, keptThreadEntryOf, codexIdWhy, CID_NOT_MATCHED, CID_NOT_MATCHABLE, CID_ELSEWHERE,   // B-7e2d
   collectCodexThreadMetas,
   collectCodexThreadMetasAsync,
   assembleCodexThreads,

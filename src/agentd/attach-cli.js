@@ -159,7 +159,7 @@ if (cfg.pty) {
   const mux = new Mux(stream, {
     onControl(msg) {
       if (msg.op === 'hello-ack') {
-        afterProof(mux, msg, () => { const s = size(); mux.control({ op: 'open-session', chan: CHAN, cmd: cfg.pty.cmd, args: cfg.pty.args, cwd: cfg.pty.cwd, env: cfg.pty.env, cols: s.cols, rows: s.rows }); });
+        afterProof(mux, msg, () => { const s = size(); mux.control({ op: 'open-session', chan: CHAN, cmd: cfg.pty.cmd, args: cfg.pty.args, cwd: cfg.pty.cwd, env: cfg.pty.env, cols: s.cols, rows: s.rows, ...(typeof cfg.sid === 'string' ? { sid: cfg.sid } : {}) /* B-7e2d (r14696): the conversation's id — the agent records this terminal's root under it (codex-own-thread) */ }); });
         return;
       }
       if (msg.op === 'session-open') {

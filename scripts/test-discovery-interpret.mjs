@@ -435,10 +435,12 @@ if (fs.existsSync('/proc/self')) {
     // H1: A REUSED NUMBER ADOPTS NOTHING — the wrapper's pid with another start
     const forged = { ...bB, start: 'l' + (Number(bB.start.slice(1)) + 1) };
     const csSrc = fs.readFileSync(REPO + '/src/codex-session-store.js', 'utf8');
-    const liftOwn = (src) => new Function(src.slice(src.indexOf('const birthTicks = '), src.indexOf('/** A live LOCAL codex conversation the hub started')) + '\nreturn ownThreadOf;')();
-    const pidOnly = liftOwn(csSrc.replace('&& a.start === w.start)', ')'));
+    // B-7e2d (主开发 r14696): ownThreadOf MOVED to src/discovery-facts.js (the hub's witness and the device's op judge with the ONE
+    // function) — lifted from there; the store keeps no copy (D1 below)
+    const liftOwn = (src) => new Function(src.slice(src.indexOf('const birthTicks = '), src.indexOf("/** B-7e2d (主开发 r14696): THE DEVICE's ANSWER")) + '\nreturn ownThreadOf;')();
+    const pidOnly = liftOwn(dfSrc.replace('&& a.start === w.start)', ')'));
     ok(!CS.ownThreadOf(forged, H).threadId && pidOnly(forged, H).threadId === tid(2), 'B-7e2d (H1): a wrapper\'s number with another start adopts NOTHING — RED (a lineage by the number alone): the forged record takes B\'s thread');
-    const anyKind = liftOwn(csSrc.replace("mine.filter((h) => h.kind === 'primary')", 'mine.filter((h) => true)'));
+    const anyKind = liftOwn(dfSrc.replace("mine.filter((h) => h.kind === 'primary')", 'mine.filter((h) => true)'));
     ok(JSON.stringify((anyKind(bC, H).ambiguous || []).sort()) === JSON.stringify([tid(3), tid(4)]), 'B-7e2d (H2): RED (the kind not read): C\'s sub-agent rollout cannot be told from its own — nothing adopted, though its own head says which');
     // RED: the release's folder-and-time picker (src/ws-handler.js pickCodexThreadCandidate, lifted and run) gives A a NEIGHBOUR's thread
     const wsh = fs.readFileSync(REPO + '/src/ws-handler.js', 'utf8');
@@ -802,6 +804,78 @@ if (fs.existsSync('/proc/self')) {
        && /readSidecarFacts\(BUFFERS_DIR, id, null\)\.then\(codexStore\.sidecarBirthOf\)/.test(wc) && /onNoBirth: startCodexPicker, announce: broadcastActiveSessions \}\);/.test(wc)
        && /codexStore\.pickStands\(activeSessions, id, tid\)\.then\(\(ok\) => \{\n\s*let adopted = false;\n\s*try \{ adopted = ok && activeSessions\.has\(id\) && adoptCodexThread\(tid, matched\) === true; \} catch \{ adopted = false; \}[^\n]*\n\s*if \(adopted\) return;/.test(wc),
       'B-7e2d (H3, H4): the create arms the WITNESS for a local terminal conversation where a process file system can be read; the folder-and-time picker runs only where none can (a remote host, no procfs); CHAT MODE never guesses (its stream names its thread)');
+    // ── B-7e2d (主开发 r14696): A TERMINAL CODEX CONVERSATION ON A PAIRED MACHINE — its device judges with the SAME function (moved, not
+    //    copied) from the root it recorded at the terminal's open; the hub's witness asks it by the conversation's id alone. Stand-ins
+    //    only: the suite's own stand-in codex (node under that name), planted rollouts, a stand-in device and clock. No real codex. ──
+    // D1: MOVED, NOT COPIED
+    ok(CS.ownThreadOf === D7.ownThreadOf && !/function ownThreadOf\(/.test(csSrc) && (dfSrc.match(/function ownThreadOf\(/g) || []).length === 1,
+      'B-7e2d r14696 (D1): ownThreadOf MOVED to discovery-facts — the store\'s is the SAME function object, the store\'s text holds no copy, the module holds the one');
+    // D2: A TERMINAL THAT EXEC'D ITS CLI (the dial road: the root the device recorded IS the CLI — the same number, the same start)
+    write(41);
+    const fd41 = fs.openSync(rp(41), 'r'); const root41 = spawn(codex7, ['-e', 'setTimeout(()=>{},600000)'], { stdio: ['ignore', 'ignore', 'ignore', fd41] }); fs.closeSync(fd41); procs7.push(root41);
+    let b41 = ''; for (let i = 0; i < 200 && !(b41 = birth(root41.pid)); i++) await sleep7(25);
+    const H41 = await heldUntil([tid(41)]), rootB = { pid: root41.pid, start: b41, boot: boot7 };
+    const chainOnly = liftOwn(dfSrc.replace("\n      || (Number(h.pid) === Number(w.pid) && h.start === w.start))   // r14696: the root itself (a terminal that exec'd its CLI)", ')'));
+    const v41 = D7.ownThreadOf(rootB, H41), r41 = chainOnly(rootB, H41);
+    ok(v41.threadId === tid(41) && !r41.threadId && !D7.ownThreadOf({ ...rootB, start: 'l' + (Number(b41.slice(1)) + 1) }, H41).threadId,
+      `B-7e2d r14696 (D2): a holder that IS the root — a terminal that exec'd its CLI, the dial road — is its own (its number AND its start); the same number with another start adopts nothing. RED (the release's match, the chain alone): nothing (${JSON.stringify({ v41, r41 })})`);
+    // D3: THE DEVICE's ANSWER (ownCodexThread) — the real walk over the planted rollouts, and each state by a stand-in walk
+    const oc = (b, holders, procfs = true) => D7.ownCodexThread({ birth: b, listHolders: () => holders, procfs });
+    const D3 = { real: D7.ownCodexThread({ birth: rootB, sessionsDir: sess7 }), own: oc(rootB, H41), none: oc(rootB, []), walkUnread: oc(rootB, null), noBirth: oc(null, H41),
+      noProc: oc(rootB, H41, false), amb: oc(bE, H), sibling: oc(bB, H41) };
+    ok(D3.real.state === 'own' && D3.real.threadId === tid(41) && D3.real.kind === 'primary' && D3.own.threadId === tid(41) && D3.none.state === 'none' && D3.walkUnread.state === 'unread'
+       && D3.noBirth.state === 'unread' && D3.noProc.state === 'no-procfs' && D3.amb.state === 'ambiguous' && !('threadId' in D3.amb) && D3.sibling.threadId !== tid(41),
+      `B-7e2d r14696 (D3): the device's answer — its own thread on the REAL walk; a walk not read and a birth not read answer UNREAD, never none; no process file system says so; two primaries: ambiguous, no ids; another conversation's root takes NOT this one's (${JSON.stringify(D3)})`);
+    // D4: WHAT CROSSES THE LINK — a state, an id of the rollout name's form, its kind; nothing else
+    const A4 = D7.ownThreadAnswerOf;
+    const D4 = [A4({ state: 'own', threadId: tid(41), kind: 'primary', path: rp(41), pid: 9 }), A4({ state: 'own', threadId: '../etc/x' }), A4({ state: 'weird' }), A4(null), A4({ state: 'none', threadId: tid(41) })];
+    ok(JSON.stringify(D4) === JSON.stringify([{ state: 'own', threadId: tid(41), kind: 'primary' }, { state: 'unread' }, { state: 'unread' }, { state: 'unread' }, { state: 'none' }]),
+      `B-7e2d r14696 (D4): what crosses the link is a state, and for its own thread the id and the kind alone — no path, no number; an id of another form or a line not understood: unread (${JSON.stringify(D4)})`);
+    // D5: THE ROOT's BIRTH, read OFF the loop at the open — the same token the suite reads, under this boot
+    const rb5 = await D7.rootBirthAsync(root41.pid), rbBad = await D7.rootBirthAsync(root41.pid, { read: async () => 'not a stat line' }), rbOne = await D7.rootBirthAsync(1);
+    ok(!!rb5 && rb5.pid === root41.pid && rb5.start === b41 && rb5.boot === boot7 && rbBad === null && rbOne === null,
+      `B-7e2d r14696 (D5): the root's birth read off the loop is its number, its start (the token the walk reads) and this boot; a line not understood or no real number: none (${JSON.stringify({ rb5, rbBad, rbOne })})`);
+    // D6: THE HUB's ASK (deviceOwnThreadAsk) — by the conversation's id alone, one at a time, at most one in its gap; each answer mapped
+    const askOf = (answer) => { const t = { v: 0 }, calls = []; const dev = { codexOwnThread: (sid) => { calls.push(sid); return typeof answer === 'function' ? answer() : Promise.resolve(answer); } };
+      return { t, calls, ask: CS.deviceOwnThreadAsk({ deviceOf: () => dev, sid: 'dial-s1', now: () => t.v }) }; };
+    const step6 = async (o) => { const r = await o.ask(); o.t.v += 6000; return r; };
+    const aOwn = askOf({ state: 'own', threadId: tid(41), kind: 'primary' }), aOld = askOf(() => Promise.reject(Object.assign(new Error('daemon lacks codex-own-thread (capabilities gate)'), { code: 'host_needs_daemon' })));
+    const aNoProc = askOf({ state: 'no-procfs' }), aHeld = askOf({ state: 'not-held' }), aUnread = askOf({ state: 'unread' }), aNone = askOf({ state: 'none' }), aAmb = askOf({ state: 'ambiguous' });
+    const D6 = { own: await step6(aOwn), old: await step6(aOld), noProc: await step6(aNoProc), unread: await step6(aUnread), none: await step6(aNone), amb: await step6(aAmb), held: [] };
+    for (let i = 0; i < 6; i++) D6.held.push(await step6(aHeld));
+    const gap = askOf({ state: 'none' }); await gap.ask(); await gap.ask();   // the second within its gap: not asked
+    let release = null; const slow = askOf(() => new Promise((r) => { release = r; })); const p1 = slow.ask(); slow.t.v += 6000; const second = await slow.ask(); release({ state: 'none' }); await p1;
+    const noLink = CS.deviceOwnThreadAsk({ deviceOf: () => null, sid: 'dial-s1' });
+    ok(D6.own.threadId === tid(41) && aOwn.calls.join() === 'dial-s1' && D6.old.noRoad === true && D6.noProc.noRoad === true && JSON.stringify(D6.unread) === '{}' && JSON.stringify(D6.none) === '{}'
+       && Array.isArray(D6.amb.ambiguous) && D6.held.slice(0, 5).every((x) => JSON.stringify(x) === '{}') && D6.held[5].noRoad === true && gap.calls.length === 1 && slow.calls.length === 1
+       && JSON.stringify(second) === '{}' && JSON.stringify(noLink()) === '{}',
+      `B-7e2d r14696 (D6): the hub asks by the conversation's id alone — its own thread adopted; an agent without the op or a machine with no process file system: the release's road; unread / none: not yet; not held six asks in a row: the release's road; one ask in flight and one in its gap; no link up: not yet (${JSON.stringify(D6)})`);
+    // D7: THE WITNESS ON THE DEVICE's ANSWER — a hosted terminal conversation adopts its thread (its words «not matched yet» while it waits);
+    //     an agent without the op: the picker's road (onNoBirth), the capture ended. RED (the release's witness — no device judge): never
+    const sceneD = async (store, ownAsync) => { const c = clockOf(), s = { backend: 'codex', mode: 'terminal', host: 'dev-1', _agentdSession: true }, act = new Map([['wD', s]]), logs = [];
+      let adopted = null, picker = 0;
+      store.armCodexWitness({ id: 'wD', session: s, activeSessions: act, wrapperOf: () => null, ownAsync, onAdopt: (t) => { adopted = t; s.backendSessionId = t; return true; }, onNoBirth: () => { picker++; },
+        log: (l) => logs.push(l), schedule: c.schedule, now: c.now });
+      const whyWaiting = store.codexIdWhy(s);
+      await c.runUntil(20000);
+      return { adopted, picker, whyWaiting, witness: s._codexWitness, adoptLines: logs.filter((l) => /adopted/.test(l)).length }; };
+    let nD = 0; const lateOwn = () => (++nD < 3 ? Promise.resolve({}) : Promise.resolve({ threadId: tid(41) }));
+    const D7a = await sceneD(CS, lateOwn), D7b = await sceneD(CS, () => Promise.resolve({ noRoad: true }));
+    const CSnoDevice = compileStore(csSrc.replace("    if (typeof ownAsync === 'function') {   // r14696: the device judges where its facts live\n", '    if (false) {\n'));
+    nD = 0; const D7r = await sceneD(CSnoDevice, lateOwn);
+    ok(D7a.adopted === tid(41) && D7a.whyWaiting === CS.CID_NOT_MATCHED && D7a.witness === undefined && D7a.adoptLines === 1 && D7b.picker === 1 && D7b.adopted === null && D7b.witness === undefined
+       && D7r.adopted === null && D7r.witness === 'waiting',
+      `B-7e2d r14696 (D7): a hosted terminal conversation adopts the thread its device answers — «not matched yet» while it waits, ONE adoption line; an agent without the op: the picker's road, the capture ended. RED (the release's witness, no device judge): it waits forever (${JSON.stringify({ D7a, D7b, D7r })})`);
+    // D8: THE WIRING — the create and the restore arm it for a terminal on a paired machine (by its id alone, on the link as it stands);
+    //     the attach sends the conversation's id at the terminal's open; the agent records the root there and drops it at the exit
+    const br8 = fs.readFileSync(REPO + '/src/server/boot-restore.js', 'utf8'), ad8 = fs.readFileSync(REPO + '/src/agentd/agentd.js', 'utf8'), at8 = fs.readFileSync(REPO + '/src/agentd/attach-cli.js', 'utf8');
+    ok(/\} else if \(codexRoad === 'picker' && session\._agentdSession && hosts && typeof hosts\.connectedDevice === 'function'\) \{/.test(wc)
+       && /ownAsync: codexStore\.deviceOwnThreadAsk\(\{ deviceOf: \(\) => hosts\.connectedDevice\(session\.host\), sid: id \}\)/.test(wc)
+       && /ownAsync: CSd\.deviceOwnThreadAsk\(\{ deviceOf: \(\) => hosts\.connectedDevice\(s\.host\), sid: id \}\)/.test(br8)
+       && /\.\.\.\(typeof cfg\.sid === 'string' \? \{ sid: cfg\.sid \} : \{\}\)/.test(at8)
+       && /const own = typeof sid === 'string' && OWN_SID_RE\.test\(sid\) \? \{ sid, pid: proc\.pid, birth: require\('\.\/\.\.\/discovery-facts\.js'\)\.rootBirthAsync\(proc\.pid\) \} : null;/.test(ad8)
+       && /if \(own && OWN_ROOTS\.get\(own\.sid\) === own\) OWN_ROOTS\.delete\(own\.sid\);/.test(ad8),
+      'B-7e2d r14696 (D8): the create and the restore arm the device witness for a terminal on a paired machine; the attach sends the conversation\'s id at the open; the agent records the root under it and drops it at the exit');
   } finally {
     const PI7 = require(REPO + '/src/proc-identity.js');   // the stand-in codex children are grandchildren: ended through an identity, never a bare number
     const last = walk() || [];

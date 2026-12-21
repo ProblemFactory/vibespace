@@ -2393,6 +2393,13 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
           if (codexRoad === 'witness') {
             codexStore.armCodexWitness({ id, session, activeSessions, wrapperOf: () => require('./server/wrapper-files.js').readSidecarFacts(BUFFERS_DIR, id, null).then(codexStore.sidecarBirthOf),   // this create's own sidecar (no resolver walk), off the loop
               onAdopt: (threadId) => adoptCodexThread(threadId, codexStore.keptThreadEntryOf(threadId)), onNoBirth: startCodexPicker, announce: broadcastActiveSessions });
+          } else if (codexRoad === 'picker' && session._agentdSession && hosts && typeof hosts.connectedDevice === 'function') {
+            // B-7e2d (主开发 r14696): a terminal conversation on a PAIRED MACHINE — its own device answers its thread (the op
+            // codex-own-thread, asked by this conversation's id alone; the device judges the terminal it opened under that id). An agent
+            // without the op, or a machine with no process file system: the picker, as the release does
+            codexStore.armCodexWitness({ id, session, activeSessions, wrapperOf: () => null,
+              ownAsync: codexStore.deviceOwnThreadAsk({ deviceOf: () => hosts.connectedDevice(session.host), sid: id }),
+              onAdopt: (threadId) => adoptCodexThread(threadId, codexStore.keptThreadEntryOf(threadId)), onNoBirth: startCodexPicker, announce: broadcastActiveSessions });
           } else if (codexRoad === 'picker') startCodexPicker();
 
           // Read childPid from wrapper metadata after it has time to spawn

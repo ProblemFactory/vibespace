@@ -718,6 +718,73 @@ function listOpenCodexRolloutHolders({ sessionsDir, maxHops = 8, statOf: statRea
   HELD_KIND = seen;
   return out;
 }
+// B-7e2d (主开发 r14696): MOVED HERE from src/codex-session-store.js, not copied — the hub's own witness and the device's op
+// (codex-own-thread) judge a conversation's thread with this ONE function (the routing table's first row: a fact about a machine runs
+// where the facts live). Its one addition: a holder that IS the root — its pid AND its start — is the conversation's own too. On a
+// paired machine the root the device recorded at the terminal's open is that terminal's `sh -lc`, which `exec`s the CLI itself
+// (src/spawn/dial.js, buildRemoteExec's `exec env`): the same number and the same start. On the hub the root is the node
+// pty-wrapper, never a codex process, so nothing changes there.
+const birthTicks = (t) => (typeof t === 'string' && t[0] === 'l' && /^l\d+$/.test(t) ? Number(t.slice(1)) : NaN);
+/** PURE — WHICH THREAD IS THE CONVERSATION'S. A holder is the conversation's own only when its chain (read fresh, in the walk that
+ *  found it) passes through THAT wrapper — the same number AND the same start, under the same boot: a reused number adopts nothing —
+ *  and it began no earlier than the wrapper. Of the threads its own processes hold, the conversation's is the one that is no
+ *  sub-agent's and no review's BY ITS OWN HEAD. → { threadId, pid } · { ambiguous: [ids] } (two such: nothing adopted) ·
+ *  { unread: [ids] } (a head not read yet: nothing yet) · {} (none held). */
+function ownThreadOf(wrapper, holders) {
+  const w = wrapper && Number.isInteger(Number(wrapper.pid)) && Number(wrapper.pid) > 1 && Number.isFinite(birthTicks(wrapper.start)) ? wrapper : null;
+  if (!w || !Array.isArray(holders)) return {};
+  const mine = holders.filter((h) => h && typeof h.threadId === 'string' && h.threadId
+    && !(w.boot && h.boot && h.boot !== w.boot)
+    && ((Array.isArray(h.chain) && h.chain.some((a) => a && Number(a.pid) === Number(w.pid) && a.start === w.start))
+      || (Number(h.pid) === Number(w.pid) && h.start === w.start))   // r14696: the root itself (a terminal that exec'd its CLI)
+    && birthTicks(h.start) >= birthTicks(w.start));
+  if (!mine.length) return {};
+  const unread = [...new Set(mine.filter((h) => h.kind == null).map((h) => h.threadId))];
+  if (unread.length) return { unread };
+  const primaries = [...new Set(mine.filter((h) => h.kind === 'primary').map((h) => h.threadId))];
+  if (primaries.length > 1) return { ambiguous: primaries };
+  if (primaries.length === 1) return { threadId: primaries[0], pid: mine.find((h) => h.threadId === primaries[0]).pid };
+  return {};
+}
+/** B-7e2d (主开发 r14696): THE DEVICE's ANSWER for a terminal conversation it opened — `birth` is the root as the device recorded it at
+ *  that open (never a request's), the holders walk is THIS machine's, the judge is ownThreadOf above. Runs in the device's walk child,
+ *  never on its loop. → { state: 'own', threadId, kind } · { state: 'ambiguous' } · { state: 'unread' } (a walk not known, a birth or a
+ *  head not read: never «none») · { state: 'none' } (nothing held yet: its CLI writes its rollout at its first prompt) ·
+ *  { state: 'no-procfs' } (no process file system: no witness on this machine). No path and no other conversation's id. */
+function ownCodexThread({ birth, sessionsDir = null, listHolders = listOpenCodexRolloutHolders, procfs = null } = {}) {
+  const readable = procfs !== null ? procfs === true : (process.platform === 'linux' && require('./proc-identity').hasProc());
+  if (!readable) return { state: 'no-procfs' };
+  if (!birth || !Number.isFinite(birthTicks(birth.start))) return { state: 'unread' };
+  let holders = null;
+  try { holders = listHolders(sessionsDir ? { sessionsDir } : {}); } catch { holders = null; }
+  if (!Array.isArray(holders)) return { state: 'unread' };
+  const v = ownThreadOf(birth, holders);
+  if (v.threadId) return { state: 'own', threadId: v.threadId, kind: 'primary' };
+  if (v.ambiguous) return { state: 'ambiguous' };
+  if (v.unread) return { state: 'unread' };
+  return { state: 'none' };
+}
+/** B-7e2d (主开发 r14696): WHAT CROSSES THE LINK — the one shape of codex-own-thread's answer, whatever the walk child printed: a known
+ *  state, and for 'own' a thread id of the rollout name's form with its kind; anything else (a line not understood, an id of another
+ *  form) is 'unread' — never 'none', never a path. PURE. */
+const OWN_STATES = new Set(['own', 'ambiguous', 'unread', 'none', 'no-procfs']);
+const OWN_TID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+function ownThreadAnswerOf(a) {
+  const st = a && typeof a === 'object' && OWN_STATES.has(a.state) ? a.state : 'unread';
+  if (st !== 'own') return { state: st };
+  return typeof a.threadId === 'string' && OWN_TID_RE.test(a.threadId) ? { state: 'own', threadId: a.threadId, kind: 'primary' } : { state: 'unread' };
+}
+/** B-7e2d (主开发 r14696): A TERMINAL's ROOT, AS THE DEVICE RECORDS IT AT THE OPEN — one read of its /proc stat and one of the boot id,
+ *  OFF the loop → { pid, start, boot } | null (no process file system, the process gone, a line not understood). `read`: a suite's
+ *  stand-in. A start does not change at an exec, so the root read here is the CLI's own when the terminal exec'd it. */
+async function rootBirthAsync(pid, { read = (f) => fs.promises.readFile(f, 'utf8') } = {}) {
+  if (!Number.isInteger(pid) || pid <= 1) return null;
+  try {
+    const [st, boot] = await Promise.all([read('/proc/' + pid + '/stat'), Promise.resolve().then(() => read('/proc/sys/kernel/random/boot_id')).catch(() => '')]);
+    const rest = String(st).slice(String(st).lastIndexOf(')') + 2).split(' ');
+    return /^\d+$/.test(rest[19] || '') ? { pid, start: 'l' + rest[19], boot: String(boot).trim() } : null;
+  } catch { return null; }
+}
 
 /** "is this pid actually claude" — the PID-reuse verification the local sweep
  *  has had for years and the daemon snapshot's lock scan never had.
@@ -1105,6 +1172,6 @@ module.exports = {
   // S3 (codex facts + zstd rollouts)
   deriveCodexSessionName, nameFromCodexUserLine,
   // codex thread classification (2026-09-24): ONE rule for local/daemon/ssh
-  classifyCodexThread, formatCodexRoleLabel, deriveCodexAgentName, codexAgentFieldsFromScTokens, codexMetaFromAgentFields, codexScTokensFromHead, SC_KEYS, listOpenCodexRolloutPaths, listOpenRolloutPathsViaLsof, listOpenCodexRolloutHolders, LSOF_BUDGET_MS, isCliProcess, CODEX_TID_RE, CODEX_ROLLOUT_RE, codexThreadIdOf,
+  classifyCodexThread, formatCodexRoleLabel, deriveCodexAgentName, codexAgentFieldsFromScTokens, codexMetaFromAgentFields, codexScTokensFromHead, SC_KEYS, listOpenCodexRolloutPaths, listOpenRolloutPathsViaLsof, listOpenCodexRolloutHolders, ownThreadOf, ownCodexThread, ownThreadAnswerOf, rootBirthAsync, LSOF_BUDGET_MS, isCliProcess, CODEX_TID_RE, CODEX_ROLLOUT_RE, codexThreadIdOf,
   ZSTD_SUPPORTED, ZSTD_MAGIC, isZstPath, isZstBuffer, zstdDecompressFrames, zstdDecompressHead, readHeadText,
 };
