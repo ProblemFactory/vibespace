@@ -3,6 +3,9 @@ import './scratch.mjs';   // FIRST (B-ba47): a temp home of its own before any o
 // U3c unit C (主开发 r11120 C1–C5): ㉑ THE START — once, through the store's own ledger, nothing while dark (RED: no ledger read: written
 // again); ㉒ THE ACCOUNT's OWN PAGE through the real row — dark nothing, the working line, the end lines, the spend road, a person's hold
 // and its lift by a sign-in.
+// THE WIRING UNIT (主开发 r14829): ㉔ the hub's own wiring (src/server/channels-wiring.js) hands the engine oldMailOn true — read from a
+// copy of the wiring loaded while the engine's create is held for one call — and the run on that switch asks; RED: the wiring without
+// the line hands no switch, and the run is dark.
 // test-old-mail-wiring — U3c unit B (lane lg-providers, 主开发 r11120): THE OLDER MAILS' RUN WIRED INTO THE CHANNELS ENGINE, DARK — through
 // the REAL engine (src/server/channels-engine.js) over a FAKE Gmail (made-up ids, no real mailbox, no real provider), each law with its RED
 // where it can have one:
@@ -596,6 +599,40 @@ console.log('㉓ r11839 (smalls): another hub\'s hold — ONE journal line a pro
   ok(end.kept2 && end.kept === 1 && end.line && end.line.line === 'end' && end.line.kept === 1,
     `N COUNTS WHAT LANDED: the asked mail ended, its sibling landed in that same ask — the state counts it (kept ${end.kept}) and the end line says it (${J(end.line)})`, end);
   ok(endRed.kept2 && endRed.kept === 0, `RED (4a286acee — the ended ask's count dropped): the sibling landed on disk yet the run counts ${endRed.kept}`, endRed);
+}
+
+// ═══ ㉔ THE WIRING PASSES THE SWITCH (主开发 r14829) ═══
+console.log('㉔ the hub\'s wiring passes the switch: the engine it makes reads oldMailOn true, and the run on that switch asks — RED: the wiring without the line, the run dark');
+{
+  const WSRC = fs.readFileSync(path.join(REPO, 'src/server/channels-wiring.js'), 'utf8');
+  const W_OFF = anchored(WSRC, ', oldMailOn: true });', ' });', 'the wiring without the switch (the release before r14829)');
+  /** the options the wiring hands the engine's create: a copy of the wiring loaded while that create is held for ONE call (it reads the
+   *  options and stops the wiring there — no router, no groups, no timer made), then the real create put back */
+  const optsOf = (src, tag, opts = {}) => {
+    const real = ENG.create;
+    let seen = null, stop = null;
+    ENG.create = (o) => { seen = o; throw Object.assign(new Error('the options read'), { code: 'OPTS_READ' }); };
+    try { MK.load('src/server/channels-wiring.js', src, tag, opts).create({ app: {}, dataDir: path.join(ROOT, `wiring-${tag}`) }); } catch (e) { stop = e; } finally { ENG.create = real; }
+    return { opts: seen, stopped: !!stop && stop.code === 'OPTS_READ', why: stop && stop.code !== 'OPTS_READ' ? String(stop.message || stop) : null };
+  };
+  const wired = optsOf(WSRC, 'wiring-as-is', { same: true }), wiredRed = optsOf(W_OFF, 'wiring-no-switch');   // the wiring AS IT IS: a deliberate unpatched copy (its own loading, inside the held create)
+  ok(wired.stopped && !!wired.opts && wired.opts.autoReal === true && wired.opts.oldMailOn === true,
+    `THE WIRING PASSES THE SWITCH: the engine the hub makes is handed oldMailOn ${J(wired.opts && wired.opts.oldMailOn)} with its real roads (autoReal ${J(wired.opts && wired.opts.autoReal)})`, wired.why);
+  ok(wiredRed.stopped && !!wiredRed.opts && wiredRed.opts.oldMailOn !== true, `RED (the wiring without the line): the engine is handed oldMailOn ${J(wiredRed.opts && wiredRed.opts.oldMailOn)}`, wiredRed.why);
+  // the run on the switch the wiring handed: it asks; on the red's, it is dark. A switch NOT handed goes to the engine as null (the rig's
+  // own default would read a missing one as on; the engine reads only `oldMailOn === true` as on)
+  const runLeg = async (opts, tag) => {
+    const on = opts && opts.oldMailOn !== undefined ? opts.oldMailOn : null;
+    const h = await rig(tag, { on });
+    const c0 = h.calls.length;
+    const t = await ticks(h, 4);
+    const out = { t: t[0], reads: threadReads(h.calls, c0).length, calls: vendorCalls(h.calls, c0).length, kept: await keptOf(h.e2, 'm-old-1') };
+    close(h);
+    return out;
+  };
+  const run = await runLeg(wired.opts, 'wired-on'), runRed = await runLeg(wiredRed.opts, 'wired-off');
+  ok(run.reads >= 1 && run.kept !== null && (run.kept.fact === 'plain' || run.kept.fact === 'html'), `ON THE WIRING's SWITCH THE RUN ASKS: ${run.reads} thread read(s), the old mail's formatted part kept with its fact (${J(run.kept && run.kept.fact)})`, run);
+  ok(runRed.t.off === true && runRed.calls === 0 && runRed.kept === null, `RED (the wiring without the line): the run is DARK (${J(runRed.t)}) — ${runRed.calls} calls of any kind to Gmail's host, nothing kept`, runRed);
 }
 
 for (const x of copiesCensus(MK.files, MK.dir, REPO, { minCopies: 13, label: '' })) ok(x.pass, x.name, x.detail);

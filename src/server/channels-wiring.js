@@ -131,7 +131,11 @@ function create({ indexSteps = false, app, dataDir, lineageOf = null, bcastAll =
   // B-f37d A2: a boot step named in this process's boot trace (src/server/boot-trace.js current(): server.js started it at its sixth line);
   // none started (a suite's world) — the step simply runs
   const step = typeof bootStep === 'function' ? bootStep : (name, fn) => { const bt = require('./boot-trace.js').current(); return bt && typeof bt.step === 'function' ? bt.step(name, fn) : fn(); };
-  const channels = createEngine({ dataDir, autoReal: true, broadcast: (msg) => bcastAll(msg), now, env, integrations, userTodos, deliver, serverSetting, liveSessions, lineageOf, readMembership, mountClients, httpInbound: true, decisionEngine, publicUrl, bootStep: step, indexSteps: indexSteps || null });   // lane pod-oauth-callback: the instance's address (a redirect consent lands on its route)   // + D1's ONE decision engine: lane decision-attention's judged rows + lane decision-rule's pre-judge
+  // THE OLDER MAILS' RUN, ON (主开发 r14829, after the owner was told its length): `oldMailOn` — every Gmail account standing at the run's
+  // first start has its older mails' full text fetched in the background, slowly (src/server/channels-engine.js, U3c; kb-features «The
+  // older mails' run»). No person's off switch (the owner's rule on buttons): an account's run pauses while the account is off or a
+  // storage limit is set, and ends with the account's removal
+  const channels = createEngine({ dataDir, autoReal: true, broadcast: (msg) => bcastAll(msg), now, env, integrations, userTodos, deliver, serverSetting, liveSessions, lineageOf, readMembership, mountClients, httpInbound: true, decisionEngine, publicUrl, bootStep: step, indexSteps: indexSteps || null, oldMailOn: true });   // lane pod-oauth-callback: the instance's address (a redirect consent lands on its route)   // + D1's ONE decision engine: lane decision-attention's judged rows + lane decision-rule's pre-judge
   // B-2198: the raw API pass-through's orchestrator (src/server/channel-api.js) — reached by the agent and owner routes as `channels.rawApi`
   // B-3774 (b) (主开发 r8076): the hub's knowledge of its conversations (src/server/chat-attachments.js hubKnowledge — its live sessions, its
   // records) — a kept api file of a conversation that no longer exists is listed with the orphans
