@@ -448,12 +448,21 @@ console.log('\n── S1 (主开发 r14059): the ask never dies of its LENGTH, a
   // the whole ask by name and nothing is sent
   const LONG = Array.from({ length: 40 }, (_, i) => `~/${'文件夹'.repeat(150)}-${i}`);
   const NOFIT = mutantCopies('dir-slice-remote-s1fit', REPO).load('src/hosts.js', anchored(HSRC1, '[\'sh\', \'-s\', \'--\', ...sliceFit(args)]', "['sh', '-s', '--', ...args]", 'the ask fitted to the bound'), 's1fit').HostManager;   // stale-pins: kept — the RED
-  const restOf = async (HM, id) => { const hm = mkS1(HM, id); const a1 = await hm.dirSlice(id, { text: '~/work/', bases: ['~/tools', '~/real'], probe: LONG, waitMs: 4000 }).catch((e) => ({ threw: String((e && e.message) || e).slice(0, 120) }));
-    const end = Date.now() + 15000; while (Date.now() < end && !hm.runs.some((r) => r.cmd.includes("'L\\0176/tools'") && r.out != null)) await new Promise((r) => setTimeout(r, 50));
+  // 主开发 r14853 (THE COPY's FACT): NOTHING CAN SEND THE REST AFTER dirSlice's ANSWER in the fit-cut copy (src/hosts.js at 1d1de9cff):
+  // the rest's run is asked only inside dirSlice, once a call (1974); the copy builds its command without the fit (1938) and
+  // RC.remoteCommand refuses it by name before _ssh is called, so the run rejects with no child, its rejection kept as an error (1985);
+  // restOf calls dirSlice once. So the COPY's poll ends at once when the scene's own run list, read AFTER the awaited answer, holds no
+  // rest; a copy whose rest WAS asked polls as ever and is judged by its own words, never passed by the early end. The green keeps its
+  // 15 s and its judgment (r14853 (b)). Which end each poll took is in the printed line (was: the copy's absence ran out the 15 s)
+  const restOf = async (HM, id, { copy = false } = {}) => { const hm = mkS1(HM, id); const a1 = await hm.dirSlice(id, { text: '~/work/', bases: ['~/tools', '~/real'], probe: LONG, waitMs: 4000 }).catch((e) => ({ threw: String((e && e.message) || e).slice(0, 120) }));
+    const isRest = (r) => r.cmd.includes("'L\\0176/tools'"), askedAtAnswer = hm.runs.some(isRest);
+    let endedOn = null;
+    if (copy && !askedAtAnswer) endedOn = 'the fact: no rest asked by its answer';
+    else { const end = Date.now() + 15000; while (Date.now() < end && !hm.runs.some((r) => isRest(r) && r.out != null)) await new Promise((r) => setTimeout(r, 50)); endedOn = hm.runs.some((r) => isRest(r) && r.out != null) ? 'the rest landed' : 'the 15 s bound'; }
     const rest = hm.runs.find((r) => r.cmd.includes("'L\\0176/tools'"));
-    return { sent: !!rest, len: rest ? rest.cmd.length : 0, probes: rest ? rest.cmd.split(" 'P").length - 1 : 0, landed: !!(rest && rest.out && rest.out.includes('VS-SLICE-END') && rest.out.includes(path.join(H2, 'tools')) && rest.out.includes(path.join(H2, 'real'))), threw: a1 && a1.threw }; };
-  const f1 = await restOf(require('../src/hosts.js').HostManager, 'h-s1fit'), f1r = await restOf(NOFIT, 'h-s1nofit');
-  ok(`S1 F1 (主开发 r14059): forty long non-Latin probes beside two folders — the ask sent with ${f1.probes} of 40 probes in ${f1.len} characters (the bound ${RCx.MAX_COMMAND}), the two folders ${f1.landed ? 'LANDED' : 'NOT landed'} — RED (the fit cut, a copy): the ask ${f1r.sent ? 'SENT' : 'never sent (the builder refused it whole)'}`,
+    return { sent: !!rest, len: rest ? rest.cmd.length : 0, probes: rest ? rest.cmd.split(" 'P").length - 1 : 0, landed: !!(rest && rest.out && rest.out.includes('VS-SLICE-END') && rest.out.includes(path.join(H2, 'tools')) && rest.out.includes(path.join(H2, 'real'))), threw: a1 && a1.threw, endedOn }; };
+  const f1 = await restOf(require('../src/hosts.js').HostManager, 'h-s1fit'), f1r = await restOf(NOFIT, 'h-s1nofit', { copy: true });
+  ok(`S1 F1 (主开发 r14059): forty long non-Latin probes beside two folders — the ask sent with ${f1.probes} of 40 probes in ${f1.len} characters (the bound ${RCx.MAX_COMMAND}), the two folders ${f1.landed ? 'LANDED' : 'NOT landed'} (its poll ended on ${f1.endedOn}) — RED (the fit cut, a copy): the ask ${f1r.sent ? 'SENT' : 'never sent (the builder refused it whole)'} (its poll ended on ${f1r.endedOn})`,
     f1.sent && f1.len <= RCx.MAX_COMMAND && f1.probes > 0 && f1.probes < 40 && f1.landed && !f1r.sent, { f1, f1r });
   // F2: the completion's typed parent that the builder refuses (a NUL in it; a length past the bound) answers the EMPTY LIST, as the
   // release's spawn did; RED (the promise's wrap cut, a copy): the list call REJECTS
