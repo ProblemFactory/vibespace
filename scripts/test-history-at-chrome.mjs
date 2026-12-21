@@ -271,6 +271,18 @@ async function living(P, sid, title) {
   return live ? S0 : null;
 }
 const VIEW = (S0) => `[...app.sessions.values()].find((x) => x && x.sessionId === ${JSON.stringify(S0)})`;
+/** r14568: what stood at the attach bound — the frames this page sent since the ask, its socket, the view's attach in flight, and the
+ *  hub's own row of the session (every key naming a model or a state; the stand-in's init says claude-fable-5) */
+const ATTACH_LATE_MS = 60000;
+const attachMiss = {};
+const attachFacts = (P, S0, t0) => P.ev(`(async () => {
+  const sent = (window.__attachOut || []).filter((x) => x.sid === ${JSON.stringify(S0)} && x.at >= ${t0}).map((x) => x.at - ${t0});
+  const v = ${VIEW(S0)};
+  let row = null;
+  try { const j = await (await fetch('/api/sessions')).json(); const list = Array.isArray(j) ? j : [].concat(j.sessions || [], j.local || [], j.webui || []); row = list.find((x) => x && (x.id === ${JSON.stringify(S0)} || x.sessionId === ${JSON.stringify(S0)})) || null; } catch (e) { row = { error: String(e && e.message || e) }; }
+  const hub = row ? Object.fromEntries(Object.keys(row).filter((k) => /model|status|state|stream|attach|client|pid|error/i.test(k)).map((k) => [k, row[k]])) : null;
+  return { attachSentMs: sent, socketOpen: !!(app.ws && app.ws.ws && app.ws.ws.readyState === 1), viewAttachId: v ? v._liveAttachId || null : null, viewHeld: v ? !!v._attachHold : null, hub };
+})()`).catch((e) => ({ error: String(e && e.message || e) }));
 const WIN = (S0) => `([...app.sessions].find(([, v]) => v && v.sessionId === ${JSON.stringify(S0)}) || [])[0]`;
 const sysinfo = async () => { try { return await (await fetch(`http://127.0.0.1:${PORT}/api/sysinfo`)).json(); } catch { return null; } };
 const shotOf = async (P, file, S0) => {
@@ -303,6 +315,20 @@ try {
     const t0 = await P.ev('Date.now()');
     await P.ev(`(${VIEW(S0)}._reattach(), true)`);
     const ans = await waitFor('the attach answer of ' + key, () => P.ev(`window.__attached.filter((x) => x.sid === ${JSON.stringify(S0)} && x.at >= ${t0}).pop() || null`), 30000, 50);
+    // 主开发 r14562 / r14568 (train 2.369.452's second candidate C2, its first hosted try: «the wait for the attach answer of f expired after
+    // 30 s» and nothing more — late or never was not in the output): the 30 s bound STAYS (never restated from one late reading); at its
+    // end the leg keeps listening ONCE more, bounded (ATTACH_LATE_MS), and SAYS «late by N ms» or «never», with the session's facts at the
+    // bound — the attach frames this page sent, its socket, the view's attach in flight, and the hub's own row of the session (its model
+    // names whether the stand-in's init had come: it says claude-fable-5, and record 4511 made it come at once). The scene stays
+    // red at the bound (the harness line above), and each scene that needed it says NOT FORMED by name
+    if (!ans) {
+      const facts = await attachFacts(P, S0, t0), t1 = Date.now();
+      let got = null;
+      while (!got && Date.now() - t1 < ATTACH_LATE_MS) { got = await P.ev(`window.__attached.filter((x) => x.sid === ${JSON.stringify(S0)} && x.at >= ${t0}).pop() || null`).catch(() => null); if (!got) await sleep(200); }
+      const words = got ? `LATE — it came ${got.at - t0} ms after the ask, ${got.at - t0 - 30000} ms past the 30 s bound` : `NEVER — none in the ${Math.round((30000 + ATTACH_LATE_MS) / 1000)} s since the ask`;
+      console.error(`    · the attach answer of ${key}: ${words}; the session's facts at the bound ${JSON.stringify(facts)}`);
+      attachMiss[key] = { late: !!got, ms: got ? got.at - t0 : null, facts };
+    }
     // the view has TAKEN that answer (its epoch) and its window stands still (the same first card over a second) — a window drawn
     // by the resume road's own read is replaced by the attach's answer, and nothing is judged on the one it replaces
     const took = ans && await waitFor('the view of ' + key + ' to take its attach answer', () => P.ev(`(() => { const v = ${VIEW(S0)}; return v && v._normEpoch === ${JSON.stringify(ans.normEpoch)} && (v._lastAttachedAt || 0) >= ${t0} ? true : null; })()`), 30000, 100);
@@ -1180,6 +1206,7 @@ try {
   // ── F: the ONE rollback — history.rangeCards OFF: the attach says no road, the older page is an index ask (the witness's CONTROL) ──
   const off = await P.ev(`fetch('/api/settings', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ 'history.rangeCards': false }) }).then((r) => r.ok)`);
   const F = await open('f');
+  if (!F.ans) check(`F NOT FORMED — its attach answer did not come in 30 s (${attachMiss.f ? (attachMiss.f.late ? `late, at ${attachMiss.f.ms} ms` : 'never in the second listen') : 'no second listen'}): the control cannot judge historyAt without it`, false, attachMiss.f || null);
   const tF = await P.ev('Date.now()');
   const ptF = await listPoint(F.S0);
   for (let n = 0; n < 6; n++) await P.S('Input.dispatchMouseEvent', { type: 'mouseWheel', x: ptF.x, y: ptF.y, deltaX: 0, deltaY: -1200 });
