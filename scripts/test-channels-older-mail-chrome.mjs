@@ -192,7 +192,7 @@ const WAIT_MS = 40000;
 const ROWS_SPY = `(() => { if (window.__vsRows) return true; const of = window.fetch.bind(window); const S = window.__vsRows = { inFlight: 0, answers: [], cut: false };
   window.fetch = (u, ...a) => { const s = String(u && u.url || u); if (!/\\/api\\/channels\\/rows\\?/.test(s) || /[?&](adapter|q|who)=/.test(s)) return of(u, ...a);
     S.inFlight++; const t0 = Date.now();
-    return of(u, ...a).then(async (r) => { const j = await r.clone().json().catch(() => null); S.answers.push({ more: /beforeAt=/.test(s), next: S.cut ? false : !!(j && j.next), cut: S.cut, status: r.status, code: j && j.error ? String(j.code || 'error').slice(0, 40) : null, ms: Date.now() - t0 });   /* the answer AS THE PAGE GETS IT (r14637: its status, a refusal's code, its time) */
+    return of(u, ...a).then(async (r) => { const j = await r.clone().json().catch(() => null); S.answers.push({ more: /beforeAt=/.test(s), next: S.cut ? false : !!(j && j.next), cut: S.cut, status: r.status, code: j && j.error ? String(j.code || 'error').slice(0, 40) : (r.status < 200 || r.status > 299) ? 'http-' + r.status : null, ms: Date.now() - t0 });   /* the answer AS THE PAGE GETS IT (r14637: its status, a refusal's code, its time; r14669 (b): a non-2xx with no error field is a refusal by its status) */
       return S.cut && j ? new Response(JSON.stringify({ ...j, next: null }), { status: r.status, headers: { 'content-type': 'application/json' } }) : r; }, (e) => { S.answers.push({ more: /beforeAt=/.test(s), next: null, cut: S.cut, status: 0, code: 'fetch-failed', ms: Date.now() - t0 }); throw e; }).finally(() => { S.inFlight--; }); };
   return true; })()`;
 const ROWS_STATE = `(() => { const S = window.__vsRows; const p = document.querySelector('.rail-panel-channels'); const e = p && p.querySelector('.chan-groups .chan-list-end');
@@ -203,9 +203,12 @@ async function settledAll(deadline) { for (;;) { const s = await evaljs(ROWS_STA
   if (s && s.inFlight === 0 && (s.end ? !s.busy : s.lastNext === false)) return { ...s, whole: !s.end };
   if (Date.now() > deadline) return { ...(s || {}), whole: false, timedOut: true }; await sleep(100); } }
 /** ③'s road: All's own end scrolled into view, page after page — before and between looks the end SETTLED (above); a scroll's
- *  read awaited as an answer of All (a fact); ends at the oldest row, the list read whole, or the deadline (WAIT_MS) */
-async function pageOn(olderWord) { const deadline = Date.now() + WAIT_MS; let s = await settledAll(deadline), r = await facts(olderWord), looks = 0;
+ *  read awaited as an answer of All (a fact); ends at the oldest row, the list read whole, or a page's deadline. r14669 (a): EACH PAGE's
+ *  read has WAIT_MS of its own (the deadline set again at each look) — the road is bounded by its pages (≤ 60 looks), never one 40 s
+ *  for the whole road to the oldest row (four to five page reads: a slow runner would read NOT FORMED with the product right) */
+async function pageOn(olderWord) { let deadline = Date.now() + WAIT_MS; let s = await settledAll(deadline), r = await facts(olderWord), looks = 0;
   for (; looks < 60 && r && r.older.length < 200 && !s.whole && !s.timedOut && s.end; looks++) {
+    deadline = Date.now() + WAIT_MS;   // this page's own bound
     const n0 = s.answers;
     await evaljs(`(() => { const e = document.querySelector('.rail-panel-channels .chan-groups .chan-list-end'); if (e) e.scrollIntoView({ block: 'end' }); return !!e; })()`);   // All's own end brought into view: its sentinel reads the next page
     for (;;) { const a = await evaljs(ROWS_STATE).catch(() => null); if ((a && a.answers > n0) || Date.now() > deadline) break; await sleep(100); }   // that page's read answered (a fact)
@@ -217,7 +220,7 @@ async function pageOn(olderWord) { const deadline = Date.now() + WAIT_MS; let s 
 // the leg never saw that read — OR the list stood as read (fresh: no read) with no next page, which no wait can change. Now the spy is in
 // FIRST, so the read the click starts (synchronously: wantAll → readList → fetch) is seen at once; that read is awaited as a SETUP step
 // under its own bound (never WAIT_MS, the scene's — standing rule r14587 (2)) and its answer said (status, a refusal's code, its time).
-// No read started and no end drawn = All stood with no next page: NOT FORMED by name at once, with the rows it held — never a wait
+// No read seen by the spy and no end drawn: NOT FORMED by name at once, saying what was seen, with the rows it held — never a wait
 const SETUP_MS = 120000;
 async function switchRead(go) {
   await evaljs(ROWS_SPY);
@@ -227,7 +230,9 @@ async function switchRead(go) {
   const started = (at.inFlight || 0) > 0 || (at.answers || 0) > n0;
   const f = await facts(W.en.older).catch(() => null), held = f ? { all: f.all.length, older: f.older.length } : null;
   if (!went) return { went, started, formed: false, why: 'never started (the view button was not found)', ms: Date.now() - t0, read: null, s: at, held };
-  if (!started && !at.end) return { went, started, formed: false, why: 'stood as read with NO next page (no read started, no end drawn) — nothing to page', ms: Date.now() - t0, read: null, s: at, held };
+  if (!started && !at.end) return { went, started, formed: false, why: 'no read seen by the spy, no end drawn — nothing to page', ms: Date.now() - t0, read: null, s: at, held };   // r14669 (c): the words say what was seen
+  // r14669 (d): the setup settles on the SPY's answer (the read answered, in flight none), not on the page applying it; what follows
+  // waits on facts — the end drawn idle, or the last answer naming no next page (settledAll), and each page's own read (pageOn)
   const s = await settledAll(Date.now() + SETUP_MS);
   const read = (s.answers || 0) > n0 ? s.last : null;   // the switch's own read (a list loaded and fresh is not read again)
   const why = s.timedOut ? `did not settle inside ${SETUP_MS} ms` : read && read.code ? `was refused (${read.code})` : null;
