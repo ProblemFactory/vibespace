@@ -236,10 +236,51 @@ export function imCensus(shot) {
   return out;
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  let pass = 0, fail = 0;
-  const ok = (c, n, e) => { if (typeof c !== 'boolean') throw new TypeError(`ok: its condition is a ${typeof c}, not a boolean — the arguments are swapped, or a value stands where a comparison belongs`); if (c) { pass++; console.log('  ✓ ' + n); } else { fail++; console.error('  ✗ ' + n + (e ? '\n    ' + e : '')); } };
+// 主开发 r14616 (lane bl-tests-a): THE THREE PASS FAMILIES. The row read 656.9 s alone (an eleven-minute row is the long pole of its
+// shard; no wait left in it becomes a fact that takes minutes off), so its three pass families run as THREE heavy rows: ONE table, each
+// section named once with its part. scripts/test-channels-i18n-im.mjs and scripts/test-channels-i18n-auto.mjs set the part IN THEIR OWN
+// PROCESS (a global: no row, kit or machine can hand it in) before they load this file; this file run by itself runs 'census'. A section
+// is a section() call: one off the table runs in no part, a leg outside every section in each — each red. Each part keeps its own red
+// controls and its own boot (its own driver run: its own worktree server and chrome); the debug driver stays one file.
+export const I18N_PARTS = ['census', 'im', 'auto'];
+export const I18N_ROW = { census: 'test-channels-i18n', im: 'test-channels-i18n-im', auto: 'test-channels-i18n-auto' };
+export const I18N_SECTIONS = [
+  ['① the pure census can go red', 'census'], ['① the rect census can go red', 'im'],
+  ['②–③ the census passes, every surface in every language', 'census'], ['④ the look', 'im'], ['⑤ the fetch by itself’s pictures', 'auto'],
+];
+/** r14616: the parts of `table` as `part` sees them — PURE: its own count, every part's, a section named twice, one in no part; whole = a
+ *  known part, every id once, none in two parts, none in no part, every part holding a section */
+export function partsOf(table, part, parts = I18N_PARTS) {
+  const ids = table.map(([x]) => x), byId = new Map();
+  for (const [x, q] of table) byId.set(x, [...(byId.get(x) || []), q]);
+  const twice = [...byId].filter(([, qs]) => qs.length > 1).map(([x]) => x), none = table.filter(([, q]) => !parts.includes(q)).map(([x]) => x);
+  const count = Object.fromEntries(parts.map((q) => [q, table.filter(([, r]) => r === q).length]));
+  return { mine: count[part] || 0, count, twice, none, whole: parts.includes(part) && new Set(ids).size === ids.length && !twice.length && !none.length && parts.every((q) => count[q] > 0) };
+}
 
+const RUN_HERE = (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) || globalThis.__VS_CHANNELS_I18N_PART !== undefined;
+if (RUN_HERE) {
+  let pass = 0, fail = 0, CUR = null; const STRAY = [];   // r14616: CUR = the section running (a leg outside every section is STRAY)
+  const ok = (c, n, e) => { if (typeof c !== 'boolean') throw new TypeError(`ok: its condition is a ${typeof c}, not a boolean — the arguments are swapped, or a value stands where a comparison belongs`); if (!CUR) STRAY.push(String(n).slice(0, 80)); if (c) { pass++; console.log('  ✓ ' + n); } else { fail++; console.error('  ✗ ' + n + (e ? '\n    ' + e : '')); } };
+
+  const PART = globalThis.__VS_CHANNELS_I18N_PART === undefined ? 'census' : globalThis.__VS_CHANNELS_I18N_PART;
+  const MET = new Map();
+  const section = async (id, fn) => {
+    MET.set(id, (MET.get(id) || 0) + 1);
+    const row = I18N_SECTIONS.find(([x]) => x === id);
+    if (!row || row[1] !== PART) { console.log(`    (${id}: ${row ? `the ${row[1]} part — ${I18N_ROW[row[1]]}` : 'OFF THE TABLE'})`); return; }
+    CUR = id; try { await fn(); } finally { CUR = null; }
+  };
+  // r14616: this run's part and the other two are disjoint, their union the whole table (a pure check, its controls planted)
+  CUR = 'the table';
+  const H = partsOf(I18N_SECTIONS, PART);
+  ok(verdictOf(H.whole), `r14616 THE THREE PARTS: this run is the ${PART} part (${H.mine} sections, ${I18N_ROW[PART] || '?'}), the others ${I18N_PARTS.filter((q) => q !== PART).map((q) => `${I18N_ROW[q]} (${H.count[q]})`).join(' and ')} — disjoint, their union the whole table of ${I18N_SECTIONS.length}`, JSON.stringify(H));
+  const another = (q) => I18N_PARTS[(I18N_PARTS.indexOf(q) + 1) % I18N_PARTS.length];
+  ok(!partsOf([...I18N_SECTIONS, [I18N_SECTIONS[0][0], another(I18N_SECTIONS[0][1])]], PART).whole && !partsOf([...I18N_SECTIONS, ['⑥ planted', 'neither']], PART).whole && !partsOf(I18N_SECTIONS, 'all').whole && !partsOf(I18N_SECTIONS.filter(([, q]) => q !== 'auto'), PART).whole,
+    'r14616 CONTROLS: a section named in two parts, one in no part, a part that is no part, a part left empty — each is red');
+  CUR = null;
+
+  await section('① the pure census can go red', async () => {
   // ── ① the negative control, BEFORE chrome ──
   console.log('① the PURE census can go red');
   const planted = census([{ text: 'Nothing is fetched yet', paths: ['div.chan-empty < div.chan-list'], surfaces: ['panel-01-fresh'] }]);
@@ -257,6 +298,11 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     const prose = census([{ text: SCOPES + ' then retry', paths: ['div.mounts-oauth-narrow'], surfaces: ['wizard-04-reauth-port-busy'] }, { text: 'Note: retry later', paths: ['div.mounts-field-hint'], surfaces: ['wizard-04-reauth-port-busy'] }]);
     ok(sl.violations.length === 0 && gateOf(Object.keys(sl.excused).some((k) => k.startsWith('pattern:^[a-z][\\w.-]*(:'))) && prose.violations.length === 2, 'CONTROL: an OAuth scope list is excused by the scope-list pattern; a prose word in it, or a "Label: words" sentence, is still a leak', JSON.stringify({ sl, prose: prose.violations.map((v) => v.why) }));
   }
+  console.log('  … allowed words: ' + ALLOWED_WORDS.join(', '));
+  console.log('  … allowed patterns: ' + ALLOWED_PATTERNS.map((r) => r.source).join('  |  '));
+  console.log('  … data-path classes: ' + DATA_PATH_CLASSES.join(', '));
+  });
+  await section('① the rect census can go red', async () => {
   // the rect census's negative control (④ below): every rule fires on a planted shot
   {
     const planted = { tag: 'control', name: 'planted', im: { viewport: [375, 667], groups: [
@@ -272,17 +318,12 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     const clean = imCensus({ tag: 'control', name: 'clean', im: { viewport: [1200, 800], groups: [{ name: 'seg', idx: 0, r: [0, 0, 200, 26], parts: { focus: { r: [0, 0, 101, 26], cut: false, text: 'a' }, all: { r: [100, 0, 100, 26], cut: false, text: 'b' } } }], targets: [{ tag: 'button', cls: 'icon-btn', text: '', iconOnly: true, r: [0, 0, 20, 20] }], avatars: [{ text: 'AE', color: 'color(srgb 0.9 0.9 0.95)', background: 'color(srgb 0.12 0.12 0.2)', ariaHidden: 'true' }], hscroll: [] } });
     ok(clean.length === 0, 'CONTROL: a segmented control\'s shared 1 px seam, a 20 px desktop icon button and a 12 : 1 avatar (a `color(srgb …)` computed value) are NOT violations', JSON.stringify(clean));
   }
-  console.log('  … allowed words: ' + ALLOWED_WORDS.join(', '));
-  console.log('  … allowed patterns: ' + ALLOWED_PATTERNS.map((r) => r.source).join('  |  '));
-  console.log('  … data-path classes: ' + DATA_PATH_CLASSES.join(', '));
+  });
 
   // ── ② the driver, zh AND ja, desktop, dark ──
   const CHROME = ['/usr/bin/google-chrome', '/usr/bin/google-chrome-stable', '/usr/bin/chromium', '/usr/bin/chromium-browser'].find((p) => fs.existsSync(p));
   if (!CHROME) { console.log('SKIP: no chrome/chromium — the census needs the rendered surfaces'); console.log(`\n${fail ? 'FAILED' : 'ALL PASS'} (${pass} passed, ${fail} failed) — chrome legs skipped`); process.exit(fail ? 1 : 0); }
-  const LANGS = (process.env.VS_UI_LANGS || 'zh,ja').split(',').map((s) => s.trim()).filter(Boolean);
-  const out = scratch('chan-i18n');
-  fs.mkdirSync(out, { recursive: true });
-  console.log(`② rendering every surface under ${LANGS.join(' + ')} (scripts/dbg-comm-surfaces.mjs → ${out})`);
+  // r14616: the helpers every part's driver run reads (each part boots its own driver run below)
   // WHERE THE TIME GOES (lane bl-mail, 主开发 r5685): the driver stamps each of its lines (+N s since its start); each pass's time and
   // the largest gaps between two of its lines (the line that ENDED each gap: what was waited for) are printed — read, never judged
   const timeOf = (what, text) => {
@@ -296,6 +337,21 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     const gaps = rows.slice(1).map((r, k) => ({ ms: Math.round((r.t - rows[k].t) * 1000), l: r.l })).sort((a, b) => b.ms - a.ms).slice(0, 15);
     console.log(`  · ⏱ ${what}: the 15 largest gaps — ${gaps.map((x) => `${(x.ms / 1000).toFixed(1)} s → ${x.l.slice(0, 70)}`).join(' | ')}`);
   };
+  // THE SCENES' WITNESSES (主开发 r5727 / r5874): the driver says of each scene it stages whether it FORMED (rows `name: 'SCENE'`); a
+  // scene that did not form is the SUITE's OWN RED, by name — a premise it sets up and cannot reach (sixteen stood unformed while the row
+  // read green); never a pass over a shot that does not hold it
+  const sceneOf = (rows) => rows.filter((s) => s && s.name === 'SCENE');
+  const sayScenes = (what, rows) => {
+    const formed = rows.filter((r) => r.formed), not = rows.filter((r) => !r.formed);
+    console.log(`  · ${what}: ${formed.length} of ${rows.length} scene(s) FORMED, each witnessed — ${[...new Set(formed.map((r) => r.scene))].join(' · ') || 'none'}`);
+    for (const r of not) ok(false, `${r.tag}: the scene did not form — ${r.scene}: ${r.why} (主开发 r5874: a premise the suite sets up and cannot reach is the suite's own red)`);
+    ok(rows.length > 0 && !not.length, `${what}: every scene the driver staged FORMED (${formed.length} of ${rows.length}, each witnessed)`);
+  };
+  await section('②–③ the census passes, every surface in every language', async () => {
+  const LANGS = (process.env.VS_UI_LANGS || 'zh,ja').split(',').map((s) => s.trim()).filter(Boolean);
+  const out = scratch('chan-i18n');
+  fs.mkdirSync(out, { recursive: true });
+  console.log(`② rendering every surface under ${LANGS.join(' + ')} (scripts/dbg-comm-surfaces.mjs → ${out})`);
   const t0 = Date.now();
   const r = spawnSync(process.execPath, [path.join(repo, 'scripts/dbg-comm-surfaces.mjs')], {
     cwd: repo, encoding: 'utf-8', maxBuffer: 64 * 1024 * 1024, timeout: 15 * 60 * 1000,
@@ -308,16 +364,6 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   let index = null;
   try { index = JSON.parse(fs.readFileSync(path.join(out, 'index.json'), 'utf-8')); } catch {}
   ok(!!index, 'the driver wrote its index');
-  // THE SCENES' WITNESSES (主开发 r5727 / r5874): the driver says of each scene it stages whether it FORMED (rows `name: 'SCENE'`); a
-  // scene that did not form is the SUITE's OWN RED, by name — a premise it sets up and cannot reach (sixteen stood unformed while the row
-  // read green); never a pass over a shot that does not hold it
-  const sceneOf = (rows) => rows.filter((s) => s && s.name === 'SCENE');
-  const sayScenes = (what, rows) => {
-    const formed = rows.filter((r) => r.formed), not = rows.filter((r) => !r.formed);
-    console.log(`  · ${what}: ${formed.length} of ${rows.length} scene(s) FORMED, each witnessed — ${[...new Set(formed.map((r) => r.scene))].join(' · ') || 'none'}`);
-    for (const r of not) ok(false, `${r.tag}: the scene did not form — ${r.scene}: ${r.why} (主开发 r5874: a premise the suite sets up and cannot reach is the suite's own red)`);
-    ok(rows.length > 0 && !not.length, `${what}: every scene the driver staged FORMED (${formed.length} of ${rows.length}, each witnessed)`);
-  };
   const shots = ((index && index.shots) || []).filter((s) => s.name !== 'SCENE');
   sayScenes('② the census passes', sceneOf((index && index.shots) || []));
   ok(!shots.some((s) => s.name === 'PASS-FAILED'), 'no language pass failed', JSON.stringify(shots.filter((s) => s.name === 'PASS-FAILED')));
@@ -341,6 +387,9 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     ok((leaks || []).length > 0 && verdictOf(Object.keys(c.excused).some((k) => k.startsWith('data-path:'))), `${lang}: the census saw the fixture's data and excused it by path (a census that sees nothing is not a census)`);
   }
 
+  });
+
+  await section('④ the look', async () => {
   // ── ④ THE LOOK: the IM pass under the runner's face, the rect census over every shot ──
   {
     const hasDejaVu = (() => { try { return /DejaVu Sans/.test(execSync('fc-list : family', { encoding: 'utf8' })); } catch { return false; } })();
@@ -411,6 +460,9 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
       viol.slice(0, 30).map((v) => `${v.what} ${v.where}: ${v.detail}`).join('\n    '));
   }
 
+  });
+
+  await section('⑤ the fetch by itself’s pictures', async () => {
   // ── ⑤ THE FETCH BY ITSELF's PICTURES (B-5ab4 part B unit 2, lane bl-vault; 主开发 r7403 (1) / r7430): the driver's AUTO pass —
   // the account card paused and why, its kept line, a room's kept pictures, the tiles' finds (PLANTS, each said: unit 1's own door
   // wrote them), a too-large file before and after a person's open, the size's row — Chinese and English, desktop and phone. Every
@@ -448,6 +500,13 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     }
   }
 
+  });
+
+  CUR = 'the table';   // r14616: every row of the table met ONE section call, none off it, no leg outside a section
+  const unmet = I18N_SECTIONS.map(([x]) => x).filter((x) => MET.get(x) !== 1), offTable = [...MET.keys()].filter((x) => !I18N_SECTIONS.some(([y]) => y === x));
+  ok(unmet.length === 0 && offTable.length === 0 && STRAY.length === 0, `r14616 NO LEG FALLS BETWEEN THE THREE: each of the table's ${I18N_SECTIONS.length} rows met ONE section call (${H.mine} run here, the rest named for the other two rows), none off the table, no leg outside a section`, JSON.stringify({ unmet, offTable, stray: STRAY.slice(0, 4) }));
+  CUR = null;
+  console.log(`the ${PART} part (主开发 r14616) — the other rows: ${I18N_PARTS.filter((q) => q !== PART).map((q) => I18N_ROW[q]).join(', ')}`);
   console.log(`\n${fail ? 'FAILED' : 'ALL PASS'} (${pass} passed, ${fail} failed)`);
   process.exit(fail ? 1 : 0);
 }

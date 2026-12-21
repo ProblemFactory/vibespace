@@ -14725,6 +14725,11 @@ surfaces rendered under zh AND ja through scripts/dbg-comm-surfaces.mjs, ZERO
 Latin-only visible text outside a PRINTED allowlist, a planted-literal negative
 control before chrome; a digest code that reaches the screen as English is
 what it catches).
+Since 主开发 r14616 its three pass families are three heavy rows: test-channels-i18n
+(the census part), scripts/test-channels-i18n-im.mjs (④ the look) and
+scripts/test-channels-i18n-auto.mjs (⑤ the fetch by itself's pictures) — ONE
+section table in the suite, each twin setting its part in its own process; every
+run asserts the three parts disjoint and their union whole.
 
 P1a (2026-09-16), the real adapters wired: `REAL_ADAPTERS` (lark, gmail) is
 the ONE list the engine reads for what is connectable and what each row
