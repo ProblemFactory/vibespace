@@ -528,8 +528,43 @@ function strEnd(s, k) { const q = s[k]; let j = k + 1; while (j < s.length && s[
  *  is read as CODE (the words of a template inside it are text); and 主开发 r12314 (3) (e) call — a name-shaped CALL is read in each piece
  *  of the values alone (a part, a bare argument, a followed value), never across the join of two pieces; and 主开发 r12931 (2) (f) test —
  *  a ternary's test and a guard's left side are no printed value (a part, a followed declaration, a helper's return) */
-const READ_ALL = Object.freeze({ regex: true, decl: true, param: true, parts: true, call: true, test: true, json: true, bare: true, nest: true });   // r12931 (2) test: the test-only read; r13006 json: a parse error's message; r13217 / r13221 bare: the fault itself printed, nest: a parse an inner try answers
+const READ_ALL = Object.freeze({ regex: true, decl: true, param: true, parts: true, call: true, test: true, json: true, bare: true, nest: true, errMember: true, errCatch: true, errPromise: true });   // r14812: the three forms of an error by its message, each a read a RED control hands off   // r12931 (2) test: the test-only read; r13006 json: a parse error's message; r13217 / r13221 bare: the fault itself printed, nest: a parse an inner try answers
 let READ = READ_ALL;
+/** 主开发 r14803 (2) / r14812 (C) (row B-ae8c's end, lane lg-vault-file): AN ERROR BY ITS MESSAGE — a RATCHET, not a cure list.
+ *  Inside the argument of a journal seam as the census judges it (read as code: a string's words dropped, a template kept as its
+ *  parts): the member message or stack of an identifier (X.message, X?.stack — never a call of it); or, BARE (a template part, an
+ *  operand, String of it — never a member's receiver nor a test: !, &&, the ternary's test, equality, instanceof, typeof), an
+ *  identifier an enclosing catch clause binds, or the parameter of a callback handed to a .catch call or as a .then call's second
+ *  argument. Counted once a line, by file. THE ROWS (scripts/fixtures/journal-names-debt.json errorByMessage) ARE CEILINGS: a file at
+ *  or under its row is green, a file with no row has the ceiling nought; the rows' sum never rises above ERROR_BY_MESSAGE_PIN's last
+ *  entry, and the pin only falls. A lane that cures a line does NOT touch the rows: they are laid to the measure once a train, at the
+ *  tree, by the integrator (the census prints the measured table to lay — «ERROR-BY-MESSAGE TO LAY» — whenever it differs from the
+ *  rows); a move of lines between files (a split) is the one lane edit: the destination's row up and the source's down in one
+ *  commit, the sum not rising. A member named message that is the product's own words is counted as any (no table of exceptions);
+ *  the files the device agent bundles are counted as every file. A new or changed line adds nothing to this debt: say an error by
+ *  its code, else its name, else a closed cause word. */
+const ERR_MEMBER = /(?<![\w$.])[A-Za-z_$][\w$]*\s*(?:\?\.|\.)\s*(?:message|stack)\b(?!\s*\()/;
+const ERR_CALLBACK = /^\s*(?:async\s*)?(?:\(\s*([A-Za-z_$][\w$]*)\s*(?:,[^()]*)?\)|([A-Za-z_$][\w$]*))\s*=>|^\s*(?:async\s+)?function\b\s*[\w$]*\s*\(\s*([A-Za-z_$][\w$]*)/;
+const errBare = (code, b) => new RegExp(`(?<![\\w$.!])(?<!typeof )${esc(b)}(?![\\w$]|\\s*(?:\\?\\.|\\.|\\[|&&|\\?(?!\\?)|[=!]==?|instanceof\\b))`).test(code);
+/** the seam's argument as code, and the error bindings over the seam → true when it prints an error by its message */
+function errByMessage(code, bound) {
+  if (READ.errMember && ERR_MEMBER.test(code)) return true;
+  return bound.some((b) => errBare(code, b));
+}
+/** the pinned total of the rows: entries [total, why] that only fall (r14812 (2)) */
+const ERROR_BY_MESSAGE_PIN = Object.freeze([
+  Object.freeze([1828, '2026-12-21, lane lg-vault-file (主开发 r14803 (2) / r14812): the first measure of the tree, on the browser-env seam\'s tip — 1828 lines in 246 files, the rows laid to it (run cc2a290ac-20261221174738-box)']),
+]);
+/** measured { file: lines } against the rows { file: ceiling } and the pin → the RED items, each by name */
+function errTableFindings(measured, rows, pin = ERROR_BY_MESSAGE_PIN) {
+  const bad = [];
+  for (const [f, n] of Object.entries(measured).sort()) if (n > (rows[f] || 0)) bad.push(`${f}: ${n} line(s) print an error by its message, its row ${rows[f] || 0}${rows[f] ? '' : ' (no row: the ceiling is nought)'} — a NEW or changed line: say the error by its code, else its name, else a closed cause word`);
+  for (const [f, n] of Object.entries(rows)) if (!Number.isInteger(n) || n < 1) bad.push(`${f}: a row is a whole count of one or more (${n})`);
+  const sum = Object.values(rows).reduce((a, b) => a + b, 0), last = pin[pin.length - 1][0];
+  if (sum > last) bad.push(`the rows' sum ${sum} is above the pinned total ${last} (a move of lines between files keeps the sum)`);
+  for (let k = 1; k < pin.length; k++) if (pin[k][0] > pin[k - 1][0]) bad.push(`the pinned total rose at its entry ${k + 1}: ${pin[k - 1][0]} → ${pin[k][0]}`);
+  return bad;
+}
 const KW_BEFORE_RE = new Set(['return', 'typeof', 'case', 'do', 'else', 'in', 'of', 'new', 'delete', 'void', 'throw', 'instanceof', 'yield', 'await']);
 /** (a1) s[k] is '/' and no comment: does a regex literal open here (never a division)? */
 function reStart(s, k) {
@@ -828,6 +863,21 @@ function judgeWith(text, { literals = LITERAL, each = true, file = null, codeNam
     }
     if (c1 !== null && /\bJSON\.parse\s*\(/.test(codeOnly(block))) jsonCatch.push([c0, c1, cm[1] || null]);
   }
+  // r14803 (2) / r14812: an error's bindings — a catch clause's over its block; the parameter of a callback handed to a .catch call
+  // (its first argument) or as a .then call's second argument, over that callback
+  const errBinds = [];
+  for (const cm of String(text).matchAll(/(?<![\w$.])catch\s*\(\s*([A-Za-z_$][\w$]*)\s*\)\s*\{/g)) { const c0 = cm.index + cm[0].length, c1 = codeEnd(text, c0); if (c1 !== null) errBinds.push([c0, c1, cm[1], 'catch']); }
+  for (const pm of text.matchAll(/\.(catch|then)\s*\(/g)) {
+    const at = pm.index + pm[0].length - 1, [args, closed] = callFrom(text, at), want = pm[1] === 'catch' ? 0 : 1;
+    if (!closed) continue;
+    const parts = splitTop(args.slice(1, -1));
+    if (parts.length <= want) continue;
+    let off = at + 1; for (let k = 0; k < want; k++) off += parts[k].length + 1;
+    const hm = ERR_CALLBACK.exec(parts[want]);
+    if (hm) errBinds.push([off, off + parts[want].length, hm[1] || hm[2] || hm[3], 'promise']);
+  }
+  const errAt = new Set();
+  Object.defineProperty(out, 'errLines', { value: errAt, enumerable: false });   // never in a judgement's JSON (the plants compare it)
   const helpers = new Map();
   for (const m of text.matchAll(/\b(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*=\s*(?:async\s*)?(?:\(([^()]*)\)|[A-Za-z_$][\w$]*)\s*=>\s*|\bfunction\s+([A-Za-z_$][\w$]*)\s*\([^()]*\)\s*\{/g)) {
     const nm = m[1] || m[3], k = m.index + m[0].length;
@@ -929,6 +979,10 @@ function judgeWith(text, { literals = LITERAL, each = true, file = null, codeNam
       if (kind === 'file') { const one = (splitTop(inner0)[frow.textArg] || '').trim(); call = `(${one})`; inner = one; fileSeamMet.set(`${file} ${fnName}`, (fileSeamMet.get(`${file} ${fnName}`) || 0) + 1); }   // r14758 (a): its text argument alone
       if (spans.some(([a0, a1, ps0]) => a0 <= op && op < a1 && splitTop(inner).length && splitTop(inner).every((x) => ps0.has(x.trim())))) continue;   // the wrapper's own body, forwarding its parameters
       const isWrapCall = kind === 'wrap';
+      if (kind !== 'maybe') {   // r14803 (2) / r14812: AN ERROR BY ITS MESSAGE, once a line
+        const bound = errBinds.filter(([a, z, , k]) => a <= op && op < z && (k === 'catch' ? READ.errCatch : READ.errPromise)).map((x) => x[2]);
+        if (errByMessage(codeOnly(inner), bound)) errAt.add(i + 1);
+      }
       const pa = /(?:\(([^()]*)\)|([A-Za-z_$][\w$]*))\s*=>\s*(?:\{\s*(?:try\s*\{\s*)?)?$/.exec(line.slice(0, m.index).trimEnd());
       if (pa) {   // A WRITER HANDED ON: an arrow whose body only forwards its own parameters to the seam (its callers are read)
         const ps = new Set((pa[1] !== undefined ? pa[1] : pa[2]).split(',').filter((x) => x.trim()).map((x) => x.trim().replace(/^\.+/, '').split('=')[0].trim()));
@@ -1043,7 +1097,7 @@ function censusOf(repo) {
   const read = (f) => { try { return fs.readFileSync(path.join(repo, f), 'utf8'); } catch { return null; } };
   const exists = (f) => { try { return fs.statSync(path.join(repo, f)).isFile(); } catch { return false; } };
   const server = closureOf('server.js', { read, exists });
-  const files = {}, texts = {};   // texts: the files holding a callback row's `of` (r14540), read once here
+  const files = {}, texts = {}, errs = {};   // texts: the files holding a callback row's `of` (r14540), read once here
   const ofNames = Object.values(NOT_A_SEAM).flatMap((rs) => Object.values(rs)).filter((r) => r.kind === 'callback').map((r) => r.of);
   let lines = 0;
   for (const f of server) {
@@ -1053,8 +1107,9 @@ function censusOf(repo) {
     lines += s.split('\n').filter((l) => !l.trimStart().startsWith('//') && SEAM.test(l)).length;
     const j = judgeText(s, { file: f });
     if (Object.keys(j.hits).length || Object.keys(j.unseen).length) files[f] = j;
+    if (j.errLines.size) errs[f] = j.errLines.size;   // r14812: the lines printing an error by its message
   }
-  return { files, lines, server: server.length, list: server, texts };
+  return { files, lines, server: server.length, list: server, texts, errs };
 }
 /** 主开发 r12933 / r12938: A KIND'S PROOF over the tree → { found: [words], bad: [why] } — the literals assigned to an origin in its files
  *  (comment lines out: `origin: 'x'`, `origin = 'x'`), and for a parameter the literal each call of its function hands (a call
@@ -1140,6 +1195,13 @@ function tableFindings(census, table, ratchet = JOURNAL_NAMES_RATCHET, lanes = L
   const fsEntries = Object.entries(FILE_SEAMS).flatMap(([f, rs]) => Object.entries(rs).map(([n, e]) => ({ at: `${f} ${n}`, f, n, e })));
   const fsOff = fsEntries.map((x) => ({ ...x, met: fileSeamMet.get(x.at) || 0, proof: fileSeamHolds(fs.readFileSync(path.join(REPO, x.f), 'utf8'), x.n, x.e) })).filter((x) => x.met !== x.e.calls || !x.proof.ok).map((x) => `${x.at}: judged ${x.met} call(s) (the row: ${x.e.calls}); ${x.proof.why}`);
   ok(fsEntries.length === 1 && fsOff.length === 0, `A SEAM OF ONE FILE (r14758 (a)), ${fsEntries.length} row (read by 主开发): ${fsEntries.map((x) => `${x.at} — its text argument ${x.e.textArg} judged at each of its ${x.e.calls} calls; ${x.e.why}`).join('; ')}`, fsOff);
+  // r14803 (2) / r14812: AN ERROR BY ITS MESSAGE — each file at or under its row (a ceiling), the rows' sum at or under the pin
+  {
+    const rows = (table.errorByMessage && table.errorByMessage.rows) || {}, bad = errTableFindings(census.errs, rows), sumOf = (o) => Object.values(o).reduce((a, b) => a + b, 0);
+    const sorted = (o) => Object.fromEntries(Object.entries(o).sort(([a], [b]) => (a < b ? -1 : 1))), measured = sorted(census.errs);
+    ok(bad.length === 0, `AN ERROR BY ITS MESSAGE (r14803 (2) / r14812), a ratchet of ceilings: ${sumOf(measured)} line(s) in ${Object.keys(measured).length} file(s) measured, each file at or under its row (the rows' sum ${sumOf(rows)}, the pinned total ${ERROR_BY_MESSAGE_PIN[ERROR_BY_MESSAGE_PIN.length - 1][0]}); a file with no row has the ceiling nought; a lane that cures a line leaves the rows to the integrator`, bad);
+    if (JSON.stringify(measured) !== JSON.stringify(sorted(rows))) console.log(`ERROR-BY-MESSAGE TO LAY (the integrator, once a train, at the tree — the object errorByMessage.rows of scripts/fixtures/journal-names-debt.json becomes this one; the pin may fall to its sum, ${sumOf(measured)}): ${JSON.stringify(measured)}`);
+  }
   const declEntries = Object.entries(DECLARED_HERE).flatMap(([f, rs]) => Object.entries(rs).map(([n, e]) => ({ at: `${f} ${n}`, f, n, e })));
   const declOff = declEntries.filter((x) => (declMet.get(x.at) || 0) !== 1 || (fs.readFileSync(path.join(REPO, x.f), 'utf8').split(x.e.decl).length - 1) !== 1).map((x) => `${x.at}: met ${declMet.get(x.at) || 0} (admits one), its declaration found ${fs.readFileSync(path.join(REPO, x.f), 'utf8').split(x.e.decl).length - 1} time(s) (one meant)`);
   for (const x of declEntries) if (paramUnruled(x.e)) declOff.push(`${x.at}: a parameter row admits everything its door prints — it stands only by the coordinator's word naming the file and its reason (by, said in its why): ${x.e.by || 'none'}`);
@@ -1372,6 +1434,38 @@ function tableFindings(census, table, ratchet = JOURNAL_NAMES_RATCHET, lanes = L
     'the proofs: the file\'s seam hands its text to a hub seam; the helper holds no log call and writes through it — RED when the helper logs on its own': fileSeamHolds(FSRC(''), 'journalOnce', { textArg: 1 }).ok && helperHolds(FSRC(''), 'journal', { writesThrough: 'journalOnce' }).ok && !helperHolds(FSRC('').replace("function journal(key, res) {\n", "function journal(key, res) {\n  log.warn('[x] ' + key);\n"), 'journal', { writesThrough: 'journalOnce' }).ok,
   };
   const r14758Bad = Object.entries(r14758).filter(([, v]) => !v).map(([k]) => k);
+  // 主开发 r14803 (2) / r14812 (C): AN ERROR BY ITS MESSAGE — each form counted, each with its RED copy of the reader without it; what
+  // is never counted; once a line; the ceilings: a rise RED, a fall not laid down GREEN, a file with no row RED, the sum above the pin RED
+  const EL = (src, offRead) => judgeText(src, offRead ? { read: { ...READ_ALL, [offRead]: false } } : {}).errLines.size;
+  const EF = {   // [the text, the read whose RED copy counts it nowhere]
+    'the member message of an identifier': [`function f(e) {\n  log(${W}[x] the read failed: \${e.message}${W});\n}\n`, 'errMember'],
+    'the member stack of a catch binding': [`function f() {\n  try { a(); } catch (err) { console.warn('[x] ' + err.stack); }\n}\n`, 'errMember'],
+    'a catch binding bare in a template part': [`function f() {\n  try { a(); } catch (e) { log(${W}[x] \${e}${W}); }\n}\n`, 'errCatch'],
+    'a catch binding bare as an operand': [`function f() {\n  try { a(); } catch (e) { log('[x] ' + ((e && e.code) || e)); }\n}\n`, 'errCatch'],
+    'a catch binding handed to String': [`function f() {\n  try { a(); } catch (e) { log('[x] ' + String(e)); }\n}\n`, 'errCatch'],
+    'a .catch callback\'s parameter bare': [`function f(p) {\n  p.catch((e) => log(${W}[x] \${e}${W}));\n}\n`, 'errPromise'],
+    'a .then call\'s second callback\'s parameter bare': [`function f(p) {\n  p.then((v) => v, (err) => console.warn('[x] ' + err));\n}\n`, 'errPromise'],
+  };
+  const EN = [   // never counted
+    `function f() {\n  try { a(); } catch (e) { log(${W}[x] \${e instanceof TypeError ? 'a type' : 'other'} \${e && e.code} \${typeof e} \${!e}${W}); }\n}\n`,
+    `function f(q) {\n  log(${W}[x] \${q.message()}${W});\n}\n`,
+    `function f() {\n  try { a(); } catch (e) { log('[x] the message and its stack could not be sent (' + ((e && e.code) || 'an error') + ')'); }\n}\n`,
+    `function f(p) {\n  p.then((v) => log(${W}[x] \${v}${W}));\n}\n`,
+    `function f(e) {\n  log(${W}[x] \${e}${W});\n}\n`,
+  ];
+  const ET = (m, r, p = [[9, 'the pin']]) => errTableFindings(m, r, p);
+  const r14812 = {
+    ...Object.fromEntries(Object.entries(EF).map(([k, [src, rd]]) => [`counted: ${k}; RED: the reader without ${rd} counts it nowhere`, EL(src) === 1 && EL(src, rd) === 0])),
+    'never counted: a test of the error (instanceof, &&, typeof, !), a method named message, the words of a string, a then call\'s first callback, a parameter no catch binds': EN.every((s) => EL(s) === 0),
+    'once a line: three forms on one line are one line': EL(`function f() {\n  try { a(); } catch (e) { log(${W}\${e.message} \${e.stack} \${e}${W}); }\n}\n`) === 1,
+    'a rise is RED by its file': ET({ 'a.js': 3 }, { 'a.js': 2 }).some((x) => x.startsWith('a.js: 3 line(s)')),
+    'a fall not laid down is GREEN (the row a ceiling)': ET({ 'a.js': 1 }, { 'a.js': 2 }).length === 0,
+    'a file with no row is RED (its ceiling nought)': ET({ 'b.js': 1 }, { 'a.js': 2 }).some((x) => x.startsWith('b.js: 1 line(s)')),
+    'the rows\' sum above the pinned total is RED': ET({}, { 'a.js': 5, 'b.js': 5 }).some((x) => x.startsWith('the rows\' sum 10')),
+    'a move of lines between files (the destination\'s row up, the source\'s down, the sum kept) is GREEN': ET({ 'a.js': 2, 'c.js': 3 }, { 'a.js': 2, 'c.js': 3 }, [[5, 'the pin']]).length === 0,
+    'the pin only falls: an entry above the one before is RED': ET({}, {}, [[5, 'x'], [6, 'y']]).some((x) => x.startsWith('the pinned total rose')),
+  };
+  const r14812Bad = Object.entries(r14812).filter(([, v]) => !v).map(([k]) => k);
   // 主开发 r12103 (3): THE FALSE READS LEARNED — each planted, each with its RED (the reader with that one read off)
   const off = (k) => ({ read: { ...READ_ALL, [k]: false } });
   const FR = {
@@ -1492,6 +1586,7 @@ function tableFindings(census, table, ratchet = JOURNAL_NAMES_RATCHET, lanes = L
   ok(r14707Bad.length === 0, `PLANTED (r14707): ${Object.keys(r14707).join('; ')}`, r14707Bad);
   ok(r14762Bad.length === 0, `PLANTED (r14762): ${Object.keys(r14762).join('; ')}`, r14762Bad);
   ok(r14758Bad.length === 0, `PLANTED (r14758 (a)): ${Object.keys(r14758).join('; ')}`, r14758Bad);
+  ok(r14812Bad.length === 0, `PLANTED (r14803 (2) / r14812): ${Object.keys(r14812).join('; ')}`, r14812Bad);
   ok(r12027Bad.length === 0, `PLANTED (r12027): ${Object.keys(r12027).join('; ')}`, r12027Bad);
   ok(r12017Bad.length === 0, `PLANTED (r12017): ${Object.keys(r12017).join('; ')}`, r12017Bad);
   ok(fourBad.length === 0, `PLANTED (r11949 / r11951 / r11960): ${Object.keys(four).join('; ')}`, fourBad);
