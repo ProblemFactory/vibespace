@@ -150,29 +150,44 @@ console.log('M1 the channel store\'s clean stop: owed at the exit, never failed'
 const CSm = require(path.join(REPO, 'src/channel-store.js'));
 const sceneClose = async (SWmod, CSmod, tag) => { const ctx = writerOf(SWmod, tag); const { W, dir } = ctx;
   const warns = []; let t0 = 2e12;
-  const st = CSmod.createChannelStore({ dir: path.join(dir, 'ch'), now: () => (t0 += 1000), log: { log() { }, info() { }, error() { }, warn: (...x) => warns.push(x.map(String).join(' ')) }, writer: W });
-  await st.attachmentPut('acc', 'conv-m1', 'att-1', { data: Buffer.alloc(64, 97), mime: 'image/png', msg: 'm1' }, { budgetBytes: 1e9 });
-  const lru = path.join(dir, 'ch', 'attachments', 'acc', 'lru.json');
-  const usedOf = () => { try { const l = JSON.parse(fs.readFileSync(lru, 'utf8')); return Object.values(l.items || {}).map((x) => x.usedAt)[0] || null; } catch { return null; } };
-  const before = usedOf();   // the ledger's own coalesced save has not come: nothing of it on disk before the close
-  await st.index.update(() => { st.index.entry('acc', 'c-m1', { create: true }); });   // a journal line owed (its debounce not past)
-  st.attachmentGet('acc', 'conv-m1', 'att-1', 'm1');   // a ledger touch owed (coalesced: it reaches the writer only at the close)
+  // 主开发 r14755 (3) — the train's hosted run 50803377467 (fast 1/2, Node 24, load 5.5 → 6.9), red at its first try: the store's OPEN
+  // writes its first, empty index.json at once (src/channel-store.js firstWriteIfNew: a synchronous flush bounded by the writer's sync
+  // span, 200 ms on this suite's writer) and said truly that it was not written yet — the SETUP's word, read by this leg as the close's.
+  // The setup takes a placed span far from any machine's write time (5 s, its synchronous flushes only; the writer's own span is back
+  // before the exit begins) and the scene is judged only where it FORMED — nothing said «not written» before the exit began; else the
+  // leg and its red say NOT FORMED by name and are reds (r14566: a leg that judged nothing never reads as passed)
+  const fs0 = W.flushSync; W.flushSync = (names, o = {}) => fs0(names, { budgetMs: 5000, ...o });
+  let st, before = null, usedOf = () => null;
+  try {
+    st = CSmod.createChannelStore({ dir: path.join(dir, 'ch'), now: () => (t0 += 1000), log: { log() { }, info() { }, error() { }, warn: (...x) => warns.push(x.map(String).join(' ')) }, writer: W });
+    await st.attachmentPut('acc', 'conv-m1', 'att-1', { data: Buffer.alloc(64, 97), mime: 'image/png', msg: 'm1' }, { budgetBytes: 1e9 });
+    const lru = path.join(dir, 'ch', 'attachments', 'acc', 'lru.json');
+    usedOf = () => { try { const l = JSON.parse(fs.readFileSync(lru, 'utf8')); return Object.values(l.items || {}).map((x) => x.usedAt)[0] || null; } catch { return null; } };
+    before = usedOf();   // the ledger's own coalesced save has not come: nothing of it on disk before the close
+    await st.index.update(() => { st.index.entry('acc', 'c-m1', { create: true }); });   // a journal line owed (its debounce not past)
+    st.attachmentGet('acc', 'conv-m1', 'att-1', 'm1');   // a ledger touch owed (coalesced: it reaches the writer only at the close)
+  } finally { W.flushSync = fs0; }
+  const setupSaid = warns.filter((w) => /not written/.test(w));   // the setup's own «not written» words: the scene did not form
   W.beginExit();
   let threw = null; try { st.close(); } catch (e) { threw = (e && e.message) || String(e); }
   // F1's tiny follow (主开发 r12716 (1)): the closed store's durable ask during the exit answers false (owed, not on disk) and says WHY — the
   // exit's flush only deferred it (`deferred()`), so its readers say no failure
   let durableAtExit = null, deferredAtExit = null; try { durableAtExit = await st.index.durable(); deferredAtExit = typeof st.index.deferred === 'function' ? st.index.deferred() : null; } catch (e) { durableAtExit = 'threw'; }
   W.exitFlush();
-  return { threw, failed: warns.filter((w) => /not written/.test(w)), before, after: usedOf(), durableAtExit, deferredAtExit };
+  return { formed: setupSaid.length === 0, setupSaid, threw, failed: warns.filter((w) => /not written/.test(w)), before, after: usedOf(), durableAtExit, deferredAtExit };
 };
+const M1_NOT_FORMED = ' — NOT FORMED: the scene\'s setup said «not written» before the exit began (its store\'s open or its first writes did not land inside their placed span), so the close was never judged (主开发 r14755: a red by its name)';
 { const r = await sceneClose(SWm, CSm, 'm1');
-  ok(r.threw === null && r.failed.length === 0 && r.before === null && r.after !== null && r.durableAtExit === false && r.deferredAtExit === true,
-    'M1 a channel store closed between the exit\'s start and its flush (a journal line and a ledger touch owed): NO throw, NO «not written» line, the close ran to its end — the exit\'s flush WROTE the attachment ledger; its durable ask meanwhile answered false and SAID it was deferred (deferred(): true — no reader\'s «failed»)', r);
+  const M1W = 'M1 a channel store closed between the exit\'s start and its flush (a journal line and a ledger touch owed): NO throw, NO «not written» line, the close ran to its end — the exit\'s flush WROTE the attachment ledger; its durable ask meanwhile answered false and SAID it was deferred (deferred(): true — no reader\'s «failed»)';
+  if (!r.formed) ok(false, M1W + M1_NOT_FORMED, r);
+  else ok(r.threw === null && r.failed.length === 0 && r.before === null && r.after !== null && r.durableAtExit === false && r.deferredAtExit === true, M1W, r);
   const OLD_W = redCopy('m1-red-w', "if (exiting && !exited && names) { const owed = []; for (const f of names) if (pending(f)) {", "if (exiting && !exited && names) { const owed = left; for (const f of names) if (pending(f)) {");
   const CS_SRC = srcOf('src/channel-store.js');
   const OLD_CS = MUT.load('src/channel-store.js', anchored(CS_SRC, "    if (r && r.deferred) { flushDeferred = true; return false; }", '', 'm1-red-cs'), 'm1-red-cs');
   const q = await sceneClose(OLD_W, OLD_CS, 'm1r');
-  ok(q.threw !== null && q.after === null && q.deferredAtExit !== true, 'M1 RED — TODAY\'s READ (F1\'s named left, the store\'s flush taking an entry of it for «not written»): the close THROWS at the index and the ledger\'s touch never reaches the writer (lost at a clean stop); deferred() never says the deferral (its readers would say «failed»)', q); }
+  const M1R = 'M1 RED — TODAY\'s READ (F1\'s named left, the store\'s flush taking an entry of it for «not written»): the close THROWS at the index and the ledger\'s touch never reaches the writer (lost at a clean stop); deferred() never says the deferral (its readers would say «failed»)';
+  if (!q.formed) ok(false, M1R + M1_NOT_FORMED, q);
+  else ok(q.threw !== null && q.after === null && q.deferredAtExit !== true, M1R, q); }
 
 // ── A7 · THE ONE PLACE STAYS THE ONE (r12585 (3)): every exit of a made job from a lane, by name ────────────────────────────────────
 console.log('A7 every statement where a made job leaves a lane meets the landing, fail, dropped — or is named here');
