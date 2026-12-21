@@ -1282,7 +1282,9 @@ class JobManager {
     if (held) this.d.log(`[jobs] ${path.basename(this.archiveFile)} read again after 1 try: ${this._unread.archive ? `it could not be read (${this._unread.archive.code}) — held by its own road` : `${this.archive.length} record(s)`}`);
     try { this.d.broadcast('jobs-updated', { archived: [] }); } catch { }   // 主开发 r14721 point 4: the pages told at EVERY first answer (a panel that asked in the first moments never keeps «none»)
     if (this._recordsHeld()) return;
-    if (this._unjudged && this._unjudged.size) {
+    // the notices that waited for the records (_unjudged is a WeakSet — no size: asked of the pending lists themselves; the kit's quiet read of
+    // ⑮ (z4) at 67cc8e67b found the size test always false — nothing that waited was ever judged at the archive's answer)
+    if (this._unjudged && [...this.pendingNotifs.values()].some((l) => (l || []).some((n) => n && this._unjudged.has(n)))) {
       try { this._judgeNotifs(); } catch (e) { this.d.log(`[jobs] the waiting notices could not be judged again at the archive's answer (${(e && (e.code || e.name)) || 'error'})`); }   // r14731 (d): its code alone
       for (const [cid, l] of this.pendingNotifs) if ((l || []).some((n) => n && n.jobId)) { try { this.d.onStash?.(cid); } catch { } }
     }

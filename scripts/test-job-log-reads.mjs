@@ -1471,7 +1471,7 @@ console.log('⑮ row B-1ec1 slice C (主开发 r14702) — after the boot\'s fir
   // (z4) 主开发 r14721 point 7: THE FIRST ANSWER's ROAD — a notice of a job not live judged while the archive is not read WAITS, and the
   // forwards' pass is refused with its wait set; at the answer the waiting notices are judged and the forwards' pass runs. RED: a first
   // answer that judges nothing that waited
-  const LANDS_NOTHING = copy([['    if (this._unjudged && this._unjudged.size) {', '    return; if (this._unjudged && this._unjudged.size) {   /* MUTANT: the first answer judges nothing that waited */']]);
+  const LANDS_NOTHING = copy([['    if (this._unjudged && [...this.pendingNotifs.values()].some((l) => (l || []).some((n) => n && this._unjudged.has(n)))) {', '    return; if (this._unjudged && [...this.pendingNotifs.values()].some((l) => (l || []).some((n) => n && this._unjudged.has(n)))) {   /* MUTANT: the first answer judges nothing that waited */']]);
   const sceneZ4 = async (Mod, tag) => {
     const dir = mkDir('slicec-land-' + tag); fs.writeFileSync(path.join(dir, 'jobs-archive.json'), JSON.stringify([archRec('jb-1ec1d0e1')]));
     const A = layer(() => true); let J = null;
