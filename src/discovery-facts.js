@@ -774,6 +774,68 @@ function ownThreadAnswerOf(a) {
   if (st !== 'own') return { state: st };
   return typeof a.threadId === 'string' && OWN_TID_RE.test(a.threadId) ? { state: 'own', threadId: a.threadId, kind: 'primary' } : { state: 'unread' };
 }
+/** B-7e2d (主开发 r14710 (4)): ONE HOLDER ROW AS THE JUDGE NEEDS IT — the thread's id, the holder's pid, start and boot, its chain
+ *  (at most 8 hops of { pid, start }) and its kind; NO path. → the row | null (a row of another shape). PURE. */
+const HOLDER_START_RE = /^l\d+$/;
+function holderRowOf(h) {
+  if (!h || typeof h !== 'object' || typeof h.threadId !== 'string' || !OWN_TID_RE.test(h.threadId) || !Number.isInteger(h.pid) || h.pid <= 1 || !HOLDER_START_RE.test(String(h.start || ''))) return null;
+  const chain = (Array.isArray(h.chain) ? h.chain : []).slice(0, 8).filter((a) => a && Number.isInteger(a.pid) && HOLDER_START_RE.test(String(a.start || ''))).map((a) => ({ pid: a.pid, start: a.start }));
+  return { threadId: h.threadId, pid: h.pid, start: h.start, boot: typeof h.boot === 'string' ? h.boot.slice(0, 64) : '', chain, kind: ['primary', 'subagent', 'review'].includes(h.kind) ? h.kind : null };
+}
+/** …the device's walk CHILD's answer (agentd --codex-holders-child): { procfs: false } (no process file system) · { procfs: true,
+ *  holders: null } (a walk not known, or a list past DISCOVERY_CODEX_OPEN_MAX: never a part of it) · { procfs: true, holders: rows }.
+ *  Its bytes: at most 1000 rows of at most ~600 bytes each (an id, a pid, a start, a boot id, 8 hops, a kind) — the agent reads it
+ *  under OWN_HOLDERS_CHILD_MAX_BYTES (1 MiB). */
+function holdersForJudge({ sessionsDir = null, listHolders = listOpenCodexRolloutHolders, procfs = null } = {}) {
+  const readable = procfs !== null ? procfs === true : (process.platform === 'linux' && require('./proc-identity').hasProc());
+  if (!readable) return { procfs: false, holders: null };
+  let rows = null; try { rows = listHolders(sessionsDir ? { sessionsDir } : {}); } catch { rows = null; }
+  if (!Array.isArray(rows) || rows.length > DISCOVERY_CODEX_OPEN_MAX) return { procfs: true, holders: null };
+  return { procfs: true, holders: rows.map(holderRowOf).filter(Boolean) };
+}
+/** …and the agent's read of that answer (whatever the child printed): the same shape, every row passed through holderRowOf. PURE. */
+function holdersAnswerOf(v) {
+  if (!v || typeof v !== 'object' || (v.procfs !== true && v.procfs !== false)) return { procfs: null, holders: null };
+  if (v.procfs === false) return { procfs: false, holders: null };
+  if (!Array.isArray(v.holders) || v.holders.length > DISCOVERY_CODEX_OPEN_MAX) return { procfs: true, holders: null };
+  return { procfs: true, holders: v.holders.map(holderRowOf).filter(Boolean) };
+}
+/** B-7e2d (主开发 r14710 (4)): THE DEVICE PAYS ONE WALK AT A TIME — one walk child in flight, its answer kept `keepMs`; every sid asked
+ *  meanwhile is judged (ownThreadOf, in the agent) against that ONE list. `runChild(cb)` starts the walk child (cb(err, stdout)); a
+ *  child that fails answers { procfs: null, holders: null } (not known). → walk(): Promise<{ procfs, holders }> */
+function ownWalkKeeper({ runChild, keepMs = 5000, now = Date.now } = {}) {
+  let cur = null;
+  return function walk() {
+    if (cur && !cur.done) return cur.p;
+    if (cur && cur.done && now() - cur.at < keepMs) return Promise.resolve(cur.r);
+    const w = { done: false, at: now(), r: null };
+    w.p = new Promise((resolve) => {
+      let ended = false;
+      const fin = (r) => { if (ended) return; ended = true; w.r = r; w.done = true; w.at = now(); resolve(r); };
+      try {
+        runChild((err, out) => {
+          if (err) { fin({ procfs: null, holders: null }); return; }
+          let v = null; try { v = JSON.parse(String(out || '')); } catch { v = null; }
+          fin(holdersAnswerOf(v));
+        });
+      } catch { fin({ procfs: null, holders: null }); }
+    });
+    cur = w;
+    return w.p;
+  };
+}
+/** B-7e2d (主开发 r14696 / r14710 (5), (7)): THE AGENT's RECORD OF ITS TERMINALS' ROOTS — sid → the record of the LAST open under that
+ *  id; dropped at ITS terminal's exit only (a newer open under the same id keeps its own); held FOR the hub whose link opened it (its key,
+ *  none from an older hub): another hub's link is answered nothing. PURE (a Map). */
+function ownRootsTable() {
+  const t = new Map();
+  return {
+    open(rec) { t.set(rec.sid, rec); return rec; },
+    exit(rec) { if (rec && t.get(rec.sid) === rec) t.delete(rec.sid); },
+    heldFor(sid, hub = null) { const r = typeof sid === 'string' ? t.get(sid) : null; return r && (r.hub || null) === (hub || null) ? r : null; },
+    size() { return t.size; },
+  };
+}
 /** B-7e2d (主开发 r14696): A TERMINAL's ROOT, AS THE DEVICE RECORDS IT AT THE OPEN — one read of its /proc stat and one of the boot id,
  *  OFF the loop → { pid, start, boot } | null (no process file system, the process gone, a line not understood). `read`: a suite's
  *  stand-in. A start does not change at an exec, so the root read here is the CLI's own when the terminal exec'd it. */
@@ -1172,6 +1234,6 @@ module.exports = {
   // S3 (codex facts + zstd rollouts)
   deriveCodexSessionName, nameFromCodexUserLine,
   // codex thread classification (2026-09-24): ONE rule for local/daemon/ssh
-  classifyCodexThread, formatCodexRoleLabel, deriveCodexAgentName, codexAgentFieldsFromScTokens, codexMetaFromAgentFields, codexScTokensFromHead, SC_KEYS, listOpenCodexRolloutPaths, listOpenRolloutPathsViaLsof, listOpenCodexRolloutHolders, ownThreadOf, ownCodexThread, ownThreadAnswerOf, rootBirthAsync, LSOF_BUDGET_MS, isCliProcess, CODEX_TID_RE, CODEX_ROLLOUT_RE, codexThreadIdOf,
+  classifyCodexThread, formatCodexRoleLabel, deriveCodexAgentName, codexAgentFieldsFromScTokens, codexMetaFromAgentFields, codexScTokensFromHead, SC_KEYS, listOpenCodexRolloutPaths, listOpenRolloutPathsViaLsof, listOpenCodexRolloutHolders, ownThreadOf, ownCodexThread, ownThreadAnswerOf, rootBirthAsync, holderRowOf, holdersForJudge, holdersAnswerOf, ownWalkKeeper, ownRootsTable, LSOF_BUDGET_MS, isCliProcess, CODEX_TID_RE, CODEX_ROLLOUT_RE, codexThreadIdOf,
   ZSTD_SUPPORTED, ZSTD_MAGIC, isZstPath, isZstBuffer, zstdDecompressFrames, zstdDecompressHead, readHeadText,
 };

@@ -170,9 +170,10 @@ const WITNESS_ARMED = new WeakSet();
  *  and answers true (false: refused — another live conversation holds that thread). Ends when the adoption returned true or the conversation
  *  ends. The journal hears ONE line at the first minute of a wait, ONE if its own process holds two threads that are no sub-agent's,
  *  and ONE at the adoption (the conversation's id and the thread's — no name, no path). */
-// B-7e2d (主开发 r14696): `ownAsync` — a HOSTED terminal conversation's judge, its device's own answer (deviceOwnThreadAsk): it stands
-// for the birth and the holders walk (those facts live on that machine) and answers ownThreadOf's shape, or { noRoad: true } (an agent
-// without the op, a machine with no process file system): the capture ends and onNoBirth takes the picker's road, as the release does
+// B-7e2d (主开发 r14696 / r14710): `ownAsync` — a HOSTED terminal conversation's judge, its device's own answer (deviceOwnThreadAsk): it
+// stands for the birth and the holders walk (those facts live on that machine) and answers ownThreadOf's shape, or { noRoad: true } (an
+// agent without the op, a machine with no process file system: the capture ends and onNoBirth takes the picker's road, as the release
+// does), or { fallback: true } (not yet, six asks in a row: onNoBirth takes the release's road, the asks go on behind it)
 function armCodexWitness({ id, session, activeSessions, wrapperOf, onAdopt, onNoBirth = null, announce = null, holdersAsync = listCodexRolloutHoldersAsync, ownAsync = null, log = console.log, schedule = setTimeout, now = Date.now }) {
   if (!session || WITNESS_ARMED.has(session)) return false;
   WITNESS_ARMED.add(session);
@@ -192,6 +193,9 @@ function armCodexWitness({ id, session, activeSessions, wrapperOf, onAdopt, onNo
       Promise.resolve().then(() => ownAsync()).then((v) => {
         if (over()) { end(); return; }
         if (v && v.noRoad) { end(); if (typeof onNoBirth === 'function') onNoBirth(); return; }
+        // r14710 (3): the release's road starts (its picker; its words — no «waiting» mark left to say «not matched yet» for good), the
+        // asks go on behind it: an own answer that comes later still adopts while the conversation has no id
+        if (v && v.fallback) { if (session._codexWitness === 'waiting') delete session._codexWitness; if (typeof onNoBirth === 'function') onNoBirth(); next(); return; }
         onOwn(v || {});
       }).catch(() => next());
       return;
@@ -230,31 +234,33 @@ function armCodexWitness({ id, session, activeSessions, wrapperOf, onAdopt, onNo
   if (t && typeof t.unref === 'function') t.unref();
   return true;
 }
-/** B-7e2d (主开发 r14696): A HOSTED TERMINAL conversation's judge (armCodexWitness's `ownAsync`) — its paired machine's own answer by the
- *  op codex-own-thread, asked by the conversation's id ALONE, on the machine's link as it stands (`deviceOf`: never a connect ladder —
- *  a link not up answers «not yet»), one ask at a time and at most one in ASK_GAP_MS. The device's answer → ownThreadOf's shape: own ⇒
- *  { threadId } · ambiguous ⇒ { ambiguous: [] } (a device names no ids) · unread, none, a throw ⇒ {} (not yet: the capture asks again) ·
- *  an agent WITHOUT the op (its hello lacks the word: never asked, client.js) or a machine with no process file system ⇒ { noRoad: true }
- *  (the release's road, its words unchanged). NOT HELD — the device holds no terminal under that id (not opened yet, or opened by an
- *  attach older than the id it now carries) — is «not yet» for NOT_HELD_ASKS asks in a row, then the release's road. */
-const NOT_HELD_ASKS = 6, ASK_GAP_MS = 5000;
+/** B-7e2d (主开发 r14696 / r14710): A HOSTED TERMINAL conversation's judge (armCodexWitness's `ownAsync`) — its paired machine's own
+ *  answer by the op codex-own-thread, asked by the conversation's id ALONE, on the machine's link as it stands (`deviceOf`: never a
+ *  connect ladder), one ask at a time and at most one in ASK_GAP_MS. The device's answer → ownThreadOf's shape: own ⇒ { threadId } ·
+ *  ambiguous ⇒ { ambiguous: [] } (a device names no ids) · none (its terminal held, nothing held by it yet: no prompt typed) ⇒ {} ·
+ *  an agent WITHOUT the op (its hello lacks the word: never asked, client.js) or a machine with no process file system ⇒
+ *  { noRoad: true } (the release's road, at once). r14710 (3) A BOUND BACK TO THE RELEASE's ROAD: NOT YET THAT MAY NEVER END — no link
+ *  up, not held (no terminal under that id), unread (a walk that cannot be read), a throw — counted, NOT_YET_ASKS in a row ⇒
+ *  { fallback: true } ONCE (the release's road starts: its picker, its words); the asks go on behind it, and an own answer that comes
+ *  later still adopts where the release's road allows (a conversation the picker has not given an id). */
+const NOT_YET_ASKS = 6, ASK_GAP_MS = 5000;
 const THREAD_ID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 function deviceOwnThreadAsk({ deviceOf, sid, now = Date.now }) {
-  let notHeld = 0, inFlight = false, lastAt = -Infinity;
+  let notYet = 0, fellBack = false, inFlight = false, lastAt = -Infinity;
+  const counted = () => { if (fellBack) return {}; if (++notYet >= NOT_YET_ASKS) { fellBack = true; return { fallback: true }; } return {}; };
   return () => {
     if (inFlight || now() - lastAt < ASK_GAP_MS) return {};
     let dm = null; try { dm = deviceOf(); } catch { dm = null; }
-    if (!dm || typeof dm.codexOwnThread !== 'function') return {};
+    if (!dm || typeof dm.codexOwnThread !== 'function') return counted();   // no link up: counted
     inFlight = true; lastAt = now();
     return Promise.resolve().then(() => dm.codexOwnThread(sid)).then((a) => {
       const st = a && a.state;
-      if (st !== 'not-held') notHeld = 0;
       if (st === 'own' && typeof a.threadId === 'string' && THREAD_ID_RE.test(a.threadId)) return { threadId: a.threadId };
-      if (st === 'ambiguous') return { ambiguous: [] };
       if (st === 'no-procfs') return { noRoad: true };
-      if (st === 'not-held') return ++notHeld >= NOT_HELD_ASKS ? { noRoad: true } : {};
-      return {};
-    }, (e) => (e && e.code === 'host_needs_daemon' ? { noRoad: true } : {})).finally(() => { inFlight = false; });
+      if (st === 'not-held' || st === 'unread' || !st) return counted();
+      notYet = 0;   // none, ambiguous: the device holds the terminal and read the walk
+      return st === 'ambiguous' ? { ambiguous: [] } : {};
+    }, (e) => (e && e.code === 'host_needs_daemon' ? { noRoad: true } : counted())).finally(() => { inFlight = false; });
   };
 }
 /** The listing entry shape of a thread the worker's last metas walk read (name, cwd, kind…) — null when that walk has not seen it. */
@@ -1392,7 +1398,7 @@ module.exports = {
   getCodexHistorySessionId,
   listCodexThreads,
   listCodexThreadsAsync,
-  listCodexRolloutHoldersAsync, holdersWalkSince, pickStands, ownThreadOf, ownedThreads, ownedThreadIds, captureRoadOf, armCodexWitness, deviceOwnThreadAsk, witnessDelay, birthOfSidecar, sidecarBirthOf, witnessReadable, keptThreadEntryOf, codexIdWhy, CID_NOT_MATCHED, CID_NOT_MATCHABLE, CID_ELSEWHERE,   // B-7e2d
+  listCodexRolloutHoldersAsync, holdersWalkSince, pickStands, ownThreadOf, ownedThreads, ownedThreadIds, captureRoadOf, armCodexWitness, deviceOwnThreadAsk, NOT_YET_ASKS, witnessDelay, birthOfSidecar, sidecarBirthOf, witnessReadable, keptThreadEntryOf, codexIdWhy, CID_NOT_MATCHED, CID_NOT_MATCHABLE, CID_ELSEWHERE,   // B-7e2d
   collectCodexThreadMetas,
   collectCodexThreadMetasAsync,
   assembleCodexThreads,

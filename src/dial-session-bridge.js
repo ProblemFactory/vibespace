@@ -134,7 +134,9 @@ class DialSessionBridge {
           isPty = true;
           try {
             const dm = await this.deviceForDial(deviceId);
-            handle = await dm.openSession({ cmd: msg.cmd, args: msg.args, cols: msg.cols, rows: msg.rows, cwd: msg.cwd, env: msg.env, manualCredit: true });
+            // B-7e2d (主开发 r14696 / r14710 MUST 1): the conversation's id is THIS bridge's own (the one the dial's ensure made it with),
+            // never a field of the loopback message — the agent records this terminal's root under it (codex-own-thread)
+            handle = await dm.openSession({ cmd: msg.cmd, args: msg.args, cols: msg.cols, rows: msg.rows, cwd: msg.cwd, env: msg.env, manualCredit: true, sid });
             prewire(chan);
             if (bridge) bridge.ptyHandle = handle; // so close(sid) can kill it
             const ready = await handle.ready;

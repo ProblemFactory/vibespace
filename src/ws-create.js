@@ -2364,6 +2364,7 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
             session._codexPicking = true;   // the refusal says «not matched yet» while it runs (codex-session-store codexIdWhy)
             const tryCapture = (attempts) => {
               if (!activeSessions.has(id)) return;
+              if (session.backendSessionId) { delete session._codexPicking; return; }   // B-7e2d (r14710 (3)): its device's own answer came first — the picker stops, never a guess over it
               if (attempts <= 0) { delete session._codexPicking; if (!session.backendSessionId) session._codexCaptureEnded = true; return; }   // its true way out, said
 
               const matched = pickCodexThreadCandidate({

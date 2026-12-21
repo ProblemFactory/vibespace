@@ -438,51 +438,132 @@ console.log(JSON.stringify({ procs: (r.procs || []).length, ok: (r.procs || []).
   ok(none === null && !!nowRead && nowRead.state === 'no-check' && asked === 0 && verdictOf((real.capabilities || []).includes('probe-sandbox')), `r6246 (H): an agent whose hello lacks the word is never asked — null at once, no request; a create reads that no check is possible there (r6325) (${JSON.stringify({ none, nowRead, asked })})`);
 }
 
-// 4f. B-7e2d (主开发 r14696): THE THREAD A TERMINAL's OWN CLI HOLDS, END TO END ON THE REAL AGENT — two terminals opened under two
-// conversation ids (open-session's sid, as the hub's attach sends it), each a stand-in codex (this node under that name — never a real
-// codex) holding a planted rollout under the agent's own home; codex-own-thread answers EACH by its id alone (its root as the agent
-// recorded it at the open, the walk in its child): the thread's id and kind, no path; an id it holds no terminal under: not-held; the
-// root dropped at the terminal's exit. An agent whose hello lacks the word is NEVER asked (the client refuses by name, nothing sent).
-// RED (the client's gate taken out): the op goes out to that agent and hangs (the leg's own bound catches it).
+// 4f. B-7e2d (主开发 r14696 / r14710): THE THREAD A TERMINAL's OWN CLI HOLDS, END TO END ON THE REAL AGENT, THROUGH THE DIAL BRIDGE — the
+// one road a paired machine's terminal takes (src/dial-session-bridge.js: the attach speaks to the bridge's loopback port, the bridge
+// opens the terminal on the agent under ITS OWN id). Each terminal a stand-in codex (this node under that name — never a real codex)
+// holding a planted rollout under the agent's own home. EVERY WAIT IS A FACT under one ceiling (CEIL_MS): the bridge's hello-ack and
+// session-open, the stand-in holding its rollout (its own /proc fd links), the terminal's session-exit — then ONE ask is judged. The two
+// conversations asked together: each its own thread by its id alone; an id with no terminal: not-held; after the end: not-held. RED (the
+// bridge without the id — the unit's first tip): its terminal is held by nothing the op can name. An agent whose hello lacks the word is
+// NEVER asked; RED (the client's gate taken out): the op goes out and hangs — caught by THIS LEG's OWN BOUND, RED_HANG_MS.
 {
   const conn7 = await dm.connect();
+  const net7 = require('node:net');
+  const { Mux: Mux7, PROTO_VERSION: PV7 } = require(path.join(REPO, 'src/agentd/mux.js'));
+  const BR7 = require(path.join(REPO, 'src/dial-session-bridge.js'));
   const bin7 = mint('b7e2d-bin'), codex7 = path.join(bin7, 'codex'); fs.symlinkSync(process.execPath, codex7);
   const day7 = path.join(home, '.codex', 'sessions', '2026', '12', '21'); fs.mkdirSync(day7, { recursive: true });
   const tid7 = (n) => `7e2d0000-0000-4000-8000-${String(n).padStart(12, '0')}`;   // the thread id's form in a rollout's own name
   const roll7 = (n) => { const f = path.join(day7, `rollout-2026-12-21T09-00-0${n}-${tid7(n)}.jsonl`); fs.writeFileSync(f, JSON.stringify({ type: 'session_meta', payload: { id: tid7(n), cwd: home, timestamp: '2026-12-21T09:00:00Z', source: 'cli' } }) + '\n'); return f; };
   const HOLD = "require('fs').openSync(process.argv[1], 'r'); setInterval(() => {}, 60000)";
-  const opened = [];
-  const term = async (sid, n) => { const h = await dm.openSession({ cmd: codex7, args: ['-e', HOLD, roll7(n)], cwd: home, env: {}, sid }); const r = await h.ready; opened.push({ h, pid: r.pid }); return r.pid; };
+  const CEIL_MS = 10000, RED_HANG_MS = 300;   // the ceiling of every wait for a fact; the red's own bound (an unknown op never answers)
+  const factWithin = async (fn, ms = CEIL_MS) => { const end = Date.now() + ms; let v = fn(); while (!v && Date.now() < end) { await new Promise((res) => setTimeout(res, 20)); v = fn(); } return v; };
+  const holdsFile = (pid, f) => { try { return fs.readdirSync(`/proc/${pid}/fd`).some((n) => { try { return fs.readlinkSync(`/proc/${pid}/fd/${n}`) === f; } catch { return false; } }); } catch { return false; } };
   const gone7 = (pid) => { try { const s = fs.readFileSync(`/proc/${pid}/stat`, 'utf8'); const st = s.slice(s.lastIndexOf(')') + 2)[0]; return st === 'Z' || st === 'X'; } catch { return true; } };
+  const TOK7 = `b7e2d-attach-${process.pid}`;
+  const bridgeOf = (Lib) => new Lib.DialSessionBridge({ deviceForDial: async () => dm, hostTokenFor: () => TOK7, log: () => { } });
+  const opened = [];
+  // a terminal THROUGH a bridge, by the attach's own words (hello, open-session) on the bridge's port → { sid, pid, file, ctl, A, sock, bridge }
+  const termVia = async (bridge, sid, n) => {
+    const port = await bridge.ensure({ sid, deviceId: 'b7e2d-device' });
+    const sock = net7.connect(port, '127.0.0.1'); await new Promise((r) => sock.once('connect', r));
+    const ctl = []; const A = new Mux7(sock, { heartbeat: false, onControl: (m) => ctl.push(m), onData: (c, b) => A.credit(c, b.length) });
+    const t = { sid, pid: 0, file: roll7(n), ctl, A, sock, bridge };
+    opened.push(t);
+    A.control({ op: 'hello', protoVersion: PV7, hostToken: TOK7 });
+    await factWithin(() => ctl.some((m) => m.op === 'hello-ack'));
+    A.control({ op: 'open-session', chan: 1, cmd: codex7, args: ['-e', HOLD, t.file], cols: 80, rows: 24, cwd: home, env: {} });
+    const open = await factWithin(() => ctl.find((m) => m.op === 'session-open'));
+    t.pid = open ? open.pid : 0;
+    return t;
+  };
+  const bare = (a) => a && Object.fromEntries(Object.entries(a).filter(([k]) => k !== 'op' && k !== 'id'));
   try {
-    ok(verdictOf((conn7.info?.capabilities || []).includes('codex-own-thread')), 'B-7e2d r14696: the REAL agent advertises codex-own-thread in its hello');
-    const sidA = `b7e2d-a-${process.pid}`, sidB = `b7e2d-b-${process.pid}`;
-    await term(sidA, 1); await term(sidB, 2);
-    const until7 = async (sid, want) => { let a = null; const end = Date.now() + 15000; while (Date.now() < end) { a = await dm.codexOwnThread(sid); if (a && a.state === want) return a; await new Promise((res) => setTimeout(res, 100)); } return a; };
-    const aA = await until7(sidA, 'own'), aB = await until7(sidB, 'own'), aX = await dm.codexOwnThread(`b7e2d-none-${process.pid}`);
-    const bare = (a) => a && Object.fromEntries(Object.entries(a).filter(([k]) => k !== 'op' && k !== 'id'));
-    ok(!!aA && aA.threadId === tid7(1) && aA.kind === 'primary' && !!aB && aB.threadId === tid7(2) && !!aX && aX.state === 'not-held'
-       && JSON.stringify(Object.keys(bare(aA)).sort()) === JSON.stringify(['kind', 'state', 'threadId']) && !JSON.stringify(aA).includes(home),
-      `B-7e2d r14696: END TO END on the REAL agent — each terminal's own thread by its conversation's id alone (its root as the agent recorded it at the open), the id and the kind and nothing else; an id it holds no terminal under: not-held (${JSON.stringify({ aA: bare(aA), aB: bare(aB), aX: bare(aX) })})`);
-    // the root dropped at the terminal's exit
-    const first = opened[0]; try { first.h.kill(); } catch { }
-    { const end = Date.now() + 5000; while (!gone7(first.pid) && Date.now() < end) await new Promise((res) => setTimeout(res, 20)); }
-    const afterA = await until7(sidA, 'not-held');
-    ok(gone7(first.pid) && !!afterA && afterA.state === 'not-held', `B-7e2d r14696: the terminal ended, the agent holds nothing under its id any more (${JSON.stringify(bare(afterA))})`);
-    // an agent whose hello lacks the word: never asked — and the RED, the client's gate taken out
-    const withoutWord = (conn7.info?.capabilities || []).filter((c) => c !== 'codex-own-thread');
+    const caps7 = conn7.info?.capabilities || [];
+    ok(caps7.includes('codex-own-thread') && caps7.indexOf('codex-own-thread') === caps7.indexOf('remoteapp-facts') + 1 && caps7.indexOf('run-stream-end') === caps7.indexOf('codex-own-thread') + 1 && caps7[caps7.length - 1] === 'stream-audio',
+      'B-7e2d r14710: the REAL agent advertises codex-own-thread in its hello — after remoteapp-facts, before run-stream-end; the list still ends at stream-audio');
+    const sidA = `b7e2d-a-${process.pid}`, sidB = `b7e2d-b-${process.pid}`, bridge = bridgeOf(BR7);
+    const tA = await termVia(bridge, sidA, 1), tB = await termVia(bridge, sidB, 2);
+    const held = await factWithin(() => tA.pid > 1 && tB.pid > 1 && holdsFile(tA.pid, tA.file) && holdsFile(tB.pid, tB.file));
+    const [aA, aB] = await Promise.all([dm.codexOwnThread(sidA), dm.codexOwnThread(sidB)]);   // asked together: one walk on the agent
+    const aX = await dm.codexOwnThread(`b7e2d-none-${process.pid}`);
+    ok(held && !!aA && aA.threadId === tid7(1) && aA.kind === 'primary' && !!aB && aB.threadId === tid7(2) && !!aX && aX.state === 'not-held'
+       && JSON.stringify(Object.keys(bare(aA)).sort()) === JSON.stringify(['kind', 'state', 'threadId']) && !JSON.stringify([aA, aB]).includes(home),
+      `B-7e2d r14710 (MUST 1): END TO END THROUGH THE DIAL BRIDGE on the REAL agent — once each stand-in holds its rollout (a fact), the two asked together answer each its own thread by the conversation's id alone, the id and the kind and nothing else; an id with no terminal: not-held (${JSON.stringify({ held, aA: bare(aA), aB: bare(aB), aX: bare(aX) })})`);
+    // RED: the bridge without the id (the unit's first tip) — the terminal opened, held, and the op names nothing under its id
+    const noIdSrc = editAnchor(fs.readFileSync(path.join(REPO, 'src/dial-session-bridge.js'), 'utf-8'), 'manualCredit: true, sid });', 'manualCredit: true });', 'src/dial-session-bridge.js');
+    const NoId = mutantCopies('sysinfo-op-b7e2d-bridge', REPO).load('src/dial-session-bridge.js', noIdSrc, 'b7e2d-bridge-no-id');
+    const sidR = `b7e2d-r-${process.pid}`, tR = await termVia(bridgeOf(NoId), sidR, 3);
+    const heldR = await factWithin(() => tR.pid > 1 && holdsFile(tR.pid, tR.file));
+    const aR = await dm.codexOwnThread(sidR);
+    ok(heldR && !!aR && aR.state === 'not-held', `B-7e2d r14710 (MUST 1) RED — the bridge without the id: its terminal holds its rollout, and the op answers not-held (${JSON.stringify({ heldR, aR: bare(aR) })})`);
+    // the end — the attach's own kill-session; its session-exit (a fact); then ONE ask: the agent holds nothing under that id
+    tA.A.control({ op: 'kill-session', chan: 1 });
+    const exitA = await factWithin(() => tA.ctl.some((m) => m.op === 'session-exit'));
+    const afterA = await dm.codexOwnThread(sidA);
+    ok(exitA && !!afterA && afterA.state === 'not-held', `B-7e2d r14710: the terminal ended (its session-exit, a fact) — the agent holds nothing under its id any more (${JSON.stringify(bare(afterA))})`);
+    // an agent whose hello lacks the word: never asked — and the RED, the client's gate taken out, caught by RED_HANG_MS
+    const withoutWord = caps7.filter((c) => c !== 'codex-own-thread');
     const standOf = () => { const s = { asked: 0 }; s.connect = async () => ({ info: { capabilities: withoutWord } }); s._request = () => { s.asked++; return new Promise(() => { }); }; return s; };
     const old = standOf(); let oldErr = null; try { await DeviceManager.prototype.codexOwnThread.call(old, sidB); } catch (e) { oldErr = e; }
     const clientSrc7 = fs.readFileSync(path.join(REPO, 'src/agentd/client.js'), 'utf-8');
     const noGate = mutantCopies('sysinfo-op-b7e2d', REPO).load('src/agentd/client.js', editAnchor(clientSrc7, "    if (!conn.info?.capabilities?.includes?.('codex-own-thread')) { const e = new Error('daemon lacks codex-own-thread (capabilities gate)'); e.code = 'host_needs_daemon'; throw e; }\n", '', 'src/agentd/client.js'), 'b7e2d-nogate').DeviceManager;
-    const red = standOf(); const redOut = await Promise.race([noGate.prototype.codexOwnThread.call(red, sidB).then(() => 'answered', () => 'refused'), new Promise((res) => setTimeout(() => res('hung'), 300))]);
+    const red = standOf(); const redOut = await Promise.race([noGate.prototype.codexOwnThread.call(red, sidB).then(() => 'answered', () => 'refused'), new Promise((res) => setTimeout(() => res('hung'), RED_HANG_MS))]);
     ok(!!oldErr && oldErr.code === 'host_needs_daemon' && old.asked === 0 && redOut === 'hung' && red.asked === 1,
-      `B-7e2d r14696: an agent whose hello lacks codex-own-thread is NEVER asked (host_needs_daemon, nothing sent). RED (the gate taken out): the op goes out and hangs (${JSON.stringify({ old: old.asked, redOut, red: red.asked })})`);
+      `B-7e2d r14710: an agent whose hello lacks codex-own-thread is NEVER asked (host_needs_daemon, nothing sent). RED (the gate taken out): the op goes out and is still unanswered at this leg's own bound, RED_HANG_MS ${RED_HANG_MS} ms (${JSON.stringify({ old: old.asked, redOut, red: red.asked })})`);
   } finally {
-    for (const o of opened) { try { o.h.kill(); } catch { } }
-    const end = Date.now() + 5000;
-    while (opened.some((o) => !gone7(o.pid)) && Date.now() < end) await new Promise((res) => setTimeout(res, 20));
+    for (const t of opened) { try { t.A.control({ op: 'kill-session', chan: 1 }); } catch { } try { t.bridge.close(t.sid); } catch { } }
+    await factWithin(() => opened.every((t) => !(t.pid > 1) || gone7(t.pid)));
+    for (const t of opened) { try { t.sock.destroy(); } catch { } }
   }
+}
+
+// 4g. B-7e2d (主开发 r14710 (4), (5), (7)): THE AGENT's PIECES IN THEIR PURE FORM, and the source pins moved here (a FAST suite) from the
+// heavy parity suite. ONE walk at a time: two sids asked together start one child, its answer kept, a failed child not known; the child's
+// answer bounded (past 1000 rows not known, no path); the record's guards (dropped at ITS exit, a newer open keeps its own, another hub's
+// link answered nothing) — with ONE mutant red each for the walk's join and the record's guard.
+{
+  const DFg = require(path.join(REPO, 'src/discovery-facts.js')), CSg = require(path.join(REPO, 'src/codex-session-store.js'));
+  const dfSrcG = fs.readFileSync(path.join(REPO, 'src/discovery-facts.js'), 'utf-8'), csSrcG = fs.readFileSync(path.join(REPO, 'src/codex-session-store.js'), 'utf-8');
+  ok(CSg.ownThreadOf === DFg.ownThreadOf && !/function ownThreadOf\(/.test(csSrcG) && (dfSrcG.match(/function ownThreadOf\(/g) || []).length === 1,
+    'B-7e2d r14696 (D1, moved here by r14710 (5)): ownThreadOf MOVED to discovery-facts — the store\'s is the SAME function object, the store\'s text holds no copy, the module holds the one');
+  const ROWg = { path: '/home/x/.codex/sessions/rollout-a.jsonl', threadId: '7e2d0000-0000-4000-8000-000000000099', pid: 4242, start: 'l123', boot: 'b', chain: [{ pid: 4241, start: 'l120' }], kind: 'primary' };
+  const keeperOf = (Lib) => { const s = { runs: 0, pend: [], t: 0 }; s.walk = Lib.ownWalkKeeper({ runChild: (cb) => { s.runs++; s.pend.push(cb); }, keepMs: 5000, now: () => s.t }); return s; };
+  const K = keeperOf(DFg);
+  const p1 = K.walk(), p2 = K.walk(); K.pend.shift()(null, JSON.stringify({ procfs: true, holders: [ROWg] }));
+  const [w1, w2] = await Promise.all([p1, p2]);
+  K.t = 4000; const w3 = await K.walk();
+  K.t = 9500; const p4 = K.walk(); K.pend.shift()(new Error('the child failed')); const w4 = await p4;
+  const joinCut = mutantCopies('sysinfo-op-b7e2d-walk', REPO).load('src/discovery-facts.js', editAnchor(dfSrcG, '    if (cur && !cur.done) return cur.p;\n', '', 'src/discovery-facts.js'), 'b7e2d-walk-no-join');
+  const KR = keeperOf(joinCut); KR.walk(); KR.walk();
+  ok(K.runs === 2 && w1 === w2 && w3 === w1 && Array.isArray(w1.holders) && w1.holders.length === 1 && !('path' in w1.holders[0]) && w4.procfs === null && w4.holders === null && KR.runs === 2,
+    `B-7e2d r14710 (4): ONE WALK AT A TIME — two sids asked together start ONE child, its answer kept 5 s, a new walk after; a failed child: not known; the rows carry no path. RED (the in-flight join taken out): the two asks start two children (${JSON.stringify({ runs: K.runs, red: KR.runs })})`);
+  const many = Array.from({ length: 1001 }, () => ROWg);
+  ok(DFg.holdersAnswerOf({ procfs: true, holders: many }).holders === null && DFg.holdersForJudge({ listHolders: () => many, procfs: true }).holders === null
+     && DFg.holdersForJudge({ procfs: false }).procfs === false && DFg.holdersForJudge({ listHolders: () => null, procfs: true }).holders === null
+     && JSON.stringify(Object.keys(DFg.holdersForJudge({ listHolders: () => [ROWg], procfs: true }).holders[0]).sort()) === JSON.stringify(['boot', 'chain', 'kind', 'pid', 'start', 'threadId']),
+    'B-7e2d r14710 (4): the walk child\'s answer — past 1000 rows NOT KNOWN (never a part of it), no process file system said so, a walk not read not known, each row what the judge needs and no path (≤ 1 MiB, OWN_HOLDERS_CHILD_MAX_BYTES)');
+  const tableRun = (Lib) => { const T = Lib.ownRootsTable(); const r1 = T.open({ sid: 's1', pid: 10, hub: 'hk1' }); const r2 = T.open({ sid: 's1', pid: 11, hub: 'hk1' }); T.exit(r1);
+    const kept = T.heldFor('s1', 'hk1'), other = T.heldFor('s1', 'hk2'), keyless = T.heldFor('s1', null); T.exit(r2); return { kept: kept === r2, other, keyless, after: T.heldFor('s1', 'hk1') }; };
+  const tg = tableRun(DFg);
+  const guardCut = mutantCopies('sysinfo-op-b7e2d-roots', REPO).load('src/discovery-facts.js', editAnchor(dfSrcG, '    exit(rec) { if (rec && t.get(rec.sid) === rec) t.delete(rec.sid); },\n', '    exit(rec) { if (rec) t.delete(rec.sid); },\n', 'src/discovery-facts.js'), 'b7e2d-roots-no-guard');
+  const tr = tableRun(guardCut);
+  ok(tg.kept && tg.other === null && tg.keyless === null && tg.after === null && tr.kept === false,
+    `B-7e2d r14710 (5), (7): the record — dropped at ITS terminal's exit only (a newer open under the same id keeps its own), held FOR the hub whose link opened it (another hub's link, or one with no key: nothing). RED (the exit's guard taken out): the older terminal's end drops the newer one's record (${JSON.stringify({ tg, tr: { kept: tr.kept } })})`);
+  // D8 (moved here by r14710 (5)): THE WIRING — the bridge opens under its own id; the create and the restore arm the device witness; the
+  // picker stops once the device's answer gave the id; the agent records the root with its link's hub at the open, drops it through the
+  // table at the exit, answers only heldFor this link's hub
+  const rd = (f) => fs.readFileSync(path.join(REPO, f), 'utf-8');
+  const wcG = rd('src/ws-create.js'), brG = rd('src/server/boot-restore.js'), adG = rd('src/agentd/agentd.js'), bgG = rd('src/dial-session-bridge.js');
+  ok(/env: msg\.env, manualCredit: true, sid \}\);/.test(bgG)
+     && /\} else if \(codexRoad === 'picker' && session\._agentdSession && hosts && typeof hosts\.connectedDevice === 'function'\) \{/.test(wcG)
+     && /ownAsync: codexStore\.deviceOwnThreadAsk\(\{ deviceOf: \(\) => hosts\.connectedDevice\(session\.host\), sid: id \}\)/.test(wcG)
+     && /if \(session\.backendSessionId\) \{ delete session\._codexPicking; return; \}/.test(wcG)
+     && /ownAsync: CSd\.deviceOwnThreadAsk\(\{ deviceOf: \(\) => hosts\.connectedDevice\(s\.host\), sid: id \}\)/.test(brG)
+     && /OWN_ROOTS\.open\(\{ sid, pid: proc\.pid, hub: linkHub, birth: require\('\.\/\.\.\/discovery-facts\.js'\)\.rootBirthAsync\(proc\.pid\) \}\)/.test(adG)
+     && /OWN_ROOTS\.exit\(own\);/.test(adG) && /const rec = OWN_ROOTS\.heldFor\(msg\.sid, linkHub\);/.test(adG)
+     && /linkHub = typeof msg\.hubPub === 'string' && msg\.hubPub \? msg\.hubPub : null;/.test(adG),
+    'B-7e2d r14696 / r14710 (D8, moved here): the bridge opens under its own id; the create and the restore arm the device witness for a terminal on a paired machine; a running picker stops once the device gave the id; the agent records the root with its link\'s hub at the open, drops it through the table at the exit, and answers only for this link\'s hub');
 }
 
 try { await dm.stop?.(); } catch { }
