@@ -105,6 +105,24 @@ console.log('\n§2e no fast suite asserts a wall-clock bound on its own run');
     ok(rows.every((x) => x.byList === x.byVisit && x.byList === x.want) && rows.some((x) => x.cut !== x.byList),
       `ONE WALK (主开发 r14861 (b)): the compared names off censusRow's one node list are a whole visit's on ${rows.length} planted texts (${rows.map((x) => x.byList).join(' · ')}); a list of the first statement alone reads ${rows.map((x) => x.cut || '—').join(' · ')}`);
   }
+  // 主开发 r14944 (a): A NAME BY ITS BINDING — the trap lane bl-jobs met (a helper's parameter n given a span made another function's
+  // «{ length: n }» a span field, and every «.length» compared with a number a bound): a planted text of that shape with two TRUE spans
+  // handed ACROSS functions, one by a parameter (judge's ms) and one by a return (took()). The census holds the two true bounds and not
+  // the count; its RED, the old rule (the flow's keys 'name', today's beside the new), holds the count as a literal bound as well
+  {
+    const planted = [
+      'const t0 = Date.now();',
+      'const tick = (n) => n; tick(Date.now() - t0);',
+      'const rows = (n) => Array.from({ length: n }, (_, i) => i);',
+      "const j = { runs: rows(3) }; ok(j.runs.length < 5, 'a count');",
+      "const judge = (ms) => ok(ms < 900, 'a span handed by a parameter'); judge(Date.now() - t0);",
+      "const took = () => Date.now() - t0; ok(took() < 800, 'a span handed by a return');",
+    ].join('\n');
+    const lits = (keys) => WC.wallClockFindings(planted, { keys }).filter((f) => f.kind === 'LITERAL').map((f) => f.text).sort();
+    const byBinding = lits('binding'), byName = lits('name');
+    ok(byBinding.join(' | ') === 'ms < 900 | took() < 800' && byName.join(' | ') === 'j.runs.length < 5 | ms < 900 | took() < 800',
+      `A NAME BY ITS BINDING (主开发 r14944): a count compared with a number, in a file where another function's parameter of the same spelling carries a clock subtraction, is NOT held (held: ${byBinding.join(' | ') || 'none'}); a span handed across functions by a parameter or a return still is — RED, the old rule by name: ${byName.join(' | ') || 'none'}`);
+  }
   ok(!v.problems.length, `no literal wall-clock bound under ${WC.LITERAL_FLOOR_MS} ms in a fast suite; the ≥ ${WC.LITERAL_FLOOR_MS} ms ones are the ratchet's (${held.length} in ${Object.keys(baseline).length} suites, only falling)${v.problems.length ? ' — ' + v.problems.join(' | ') : ''}`);
   ok(!held.length && !Object.keys(baseline).length, `THE RATCHET IS AT 0 (lane wall-clock-ratchet-down): no literal wall-clock bound held in any fast suite, the baseline empty — the next one is a NEW one, RED (${held.length} held, ${Object.keys(baseline).length} baseline rows)`);
   // THE RATIO (lane cpu-ratio-controls): no fast suite judges a growth on the clock — one measurement at two input sizes compared

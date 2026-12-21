@@ -7,7 +7,9 @@
 // This census reads every FAST suite with acorn and classifies each comparison of a measured wall-clock SPAN:
 //   span     `<clock> - x` / `x - <mark>` (Date.now(), performance.now(), process.hrtime[.bigint](), new Date()), a
 //            variable or an object field (`{ ms: Date.now() - t0 }`, `r.ms = …`) assigned one — data flow inside the
-//            suite file by name (a duration the PRODUCT measures and returns: THE PRODUCT'S CLOCK, below);
+//            suite file, a name held by the function that BINDS it (主开发 r14944: never by its spelling elsewhere; a
+//            parameter or a return still carries a span across functions) (a duration the PRODUCT measures and returns:
+//            THE PRODUCT'S CLOCK, below);
 //            through a coercion (`+ms.toFixed(1)`, `-ms`, `~~ms`, `ms | 0`), a sum (`a + ms`, `total += ms`), a
 //            destructured field (`const { ms } = r`), `process.hrtime(t0)`'s [s, ns] tuple, and an ARRAY of spans
 //            (`gaps.push(t - last)` across a loop, then `Math.max(...gaps)`, `gaps[i]`, `gaps.at(-1)`, `r.gaps` of a
@@ -116,13 +118,47 @@ const fnOf = (n) => !!n && /Function/.test(n.type);
  *  helpers that return a span, arrays / tuples / Maps of spans. `seed` = field names already known to carry a span
  *  (a product's `{ ms }`, a child's JSON `ms`); `injected` = clock parameters the suite hands the product (a module's
  *  `now = () => Date.now()` default is no clock when the suite passes its own `now`). Throws on a parse error. */
-function flow(src, { seed = [], injected = new Set(), ast = null, all: handed = null } = {}) {
+function flow(src, { seed = [], injected = new Set(), ast = null, all: handed = null, keys = 'binding' } = {}) {
   // 主开发 r14861 (b): a node list handed WITH its tree (censusRow's one walk of it: walk's order, each node's parent set) is used as
   // it is; a list without its tree is never read
   const own = !ast || !handed;
   ast = ast || parse(src);
   const all = own ? [] : handed;
   if (own) walk(ast, null, (n) => all.push(n));
+  // 主开发 r14944 (a): A NAME BY ITS BINDING — every span set below is keyed by the function that DECLARES the name (a parameter by its
+  // own function; a var, let or const, a function or class declared, a catch's parameter by the nearest enclosing function; an import,
+  // or a name declared nowhere, by the module), a reference resolved OUTWARD to the nearest function that declares its name. One span
+  // bound in one function never makes a name of the same spelling a span in another (the trap: a helper's parameter n given a span, then
+  // another function's «{ length: n }» made length a span field, then every «.length» compared with a number read as a bound). Fields
+  // stay names (a property has no scope). `keys: 'name'` keeps the old rule for the census's own control (test-ci-gate-scripts §2e)
+  const scopeMemo = new Map(), declared = new Map(), keyMemo = new Map(), scopeIds = new Map(), NONE = new Set();
+  const scopeOf = (n) => { let f = scopeMemo.get(n); if (f) return f; let q = n._p; while (q && !fnOf(q) && q.type !== 'Program') q = q._p; f = q || ast; scopeMemo.set(n, f); return f; };
+  const declare = (f, p) => {
+    if (!p) return;
+    if (p.type === 'Identifier') { let d = declared.get(f); if (!d) declared.set(f, d = new Set()); d.add(p.name); }
+    else if (p.type === 'AssignmentPattern') declare(f, p.left);
+    else if (p.type === 'RestElement') declare(f, p.argument);
+    else if (p.type === 'ArrayPattern') { for (const e of p.elements) declare(f, e); }
+    else if (p.type === 'ObjectPattern') { for (const q of p.properties) declare(f, q.type === 'RestElement' ? q.argument : q.value); }
+  };
+  if (keys === 'binding') for (const n of all) {
+    if (fnOf(n)) { for (const q of n.params) declare(n, q); }
+    else if (n.type === 'VariableDeclarator') declare(scopeOf(n), n.id);
+    else if (n.type === 'CatchClause' && n.param) declare(scopeOf(n), n.param);
+    else if (/^Import(?:Default|Namespace)?Specifier$/.test(n.type) && n.local) declare(ast, n.local);
+    if ((n.type === 'FunctionDeclaration' || n.type === 'ClassDeclaration') && n.id) declare(scopeOf(n), n.id);
+  }
+  const K = (id) => {
+    if (keys !== 'binding') return id.name;
+    let k = keyMemo.get(id);
+    if (k !== undefined) return k;
+    let f = scopeOf(id);
+    while (f !== ast && !(declared.get(f) || NONE).has(id.name)) f = scopeOf(f);
+    if (!scopeIds.has(f)) scopeIds.set(f, scopeIds.size);
+    k = `${scopeIds.get(f)}\0${id.name}`;
+    keyMemo.set(id, k);
+    return k;
+  };
   // each function's own `return` arguments, once (a body is never re-walked inside the fixed point)
   const returnsOf = new Map();
   for (const n of all) if (n.type === 'ReturnStatement' && n.argument) { let o = n._p; while (o && !fnOf(o)) o = o._p; if (o) returnsOf.set(o, [...(returnsOf.get(o) || []), n.argument]); }
@@ -135,21 +171,21 @@ function flow(src, { seed = [], injected = new Set(), ast = null, all: handed = 
   const binds = (p, name) => !!p && (p.type === 'Identifier' ? p.name === name : p.type === 'AssignmentPattern' ? binds(p.left, name) : p.type === 'RestElement' ? binds(p.argument, name)
     : p.type === 'ArrayPattern' ? p.elements.some((e) => binds(e, name)) : p.type === 'ObjectPattern' ? p.properties.some((q) => binds(q.type === 'RestElement' ? q : q.value, name)) : false);
   const isParam = (n) => { for (let q = n._p; q; q = q._p) if (fnOf(q) && q.params.some((p) => binds(p, n.name))) return true; return false; };
-  const fromCall = (n) => { n = un(n); if (!n) return false; if (n.type === 'Identifier') return callBound.has(n.name) && !isParam(n); if (n.type === 'MemberExpression') return fromCall(n.object); return isCallResult(n); };
+  const fromCall = (n) => { n = un(n); if (!n) return false; if (n.type === 'Identifier') return callBound.has(K(n)) && !isParam(n); if (n.type === 'MemberExpression') return fromCall(n.object); return isCallResult(n); };
   const marks = new Set(), spans = new Set(), spanFields = new Set(), spanFns = new Set(), spanArrays = new Set(), spanArrayFields = new Set();
   const clockFns = new Set(), spanMaps = new Set(), tupleArrays = new Map();
   // a CLOCK FUNCTION — `const now = () => Date.now()`, a product's injectable default `{ now = () => Date.now() }`,
   // `function now() { return Date.now(); }`: its calls read the wall clock
-  const isClock = (n) => { n = un(n); return isClockRead(n) || (!!n && n.type === 'CallExpression' && un(n.callee).type === 'Identifier' && clockFns.has(un(n.callee).name)); };
+  const isClock = (n) => { n = un(n); return isClockRead(n) || (!!n && n.type === 'CallExpression' && un(n.callee).type === 'Identifier' && clockFns.has(K(un(n.callee)))); };
   const returnsClock = (f) => (f.expression ? isClock(f.body) : f.body.body.length === 1 && f.body.body[0].type === 'ReturnStatement' && isClock(f.body.body[0].argument));
-  const isMark = (n) => { n = un(n); return isClock(n) || (!!n && n.type === 'Identifier' && marks.has(n.name)); };
+  const isMark = (n) => { n = un(n); return isClock(n) || (!!n && n.type === 'Identifier' && marks.has(K(n))); };
   // `anyNode(left, isClock)` per `-`, memoized while the clock functions stand still
   const clockIn = new Map();
   const hasClock = (n) => { const c = clockIn.get(n); if (c && c[0] === clockFns.size) return c[1]; const v = anyNode(n, isClock); clockIn.set(n, [clockFns.size, v]); return v; };
   const isSpanExpr = (n) => {
     n = un(n);
     if (!n) return false;
-    if (n.type === 'BinaryExpression' && n.operator === '-') return isMark(n.left) || hasClock(n.left) || (un(n.right).type === 'Identifier' && marks.has(un(n.right).name));
+    if (n.type === 'BinaryExpression' && n.operator === '-') return isMark(n.left) || hasClock(n.left) || (un(n.right).type === 'Identifier' && marks.has(K(un(n.right))));
     // a SUM of spans (a mark + a number is a deadline, not a span), a span truncated (`ms | 0`), coerced or negated
     // (`+ms.toFixed(1)` — F13's helper returned `maxGap: +maxGap.toFixed(1)`, and its `< 50` went unseen)
     if (n.type === 'BinaryExpression' && (n.operator === '+' || n.operator === '|')) return (isSpan(n.left) || isSpan(n.right)) && !isMark(n.left) && !isMark(n.right);
@@ -158,7 +194,7 @@ function flow(src, { seed = [], injected = new Set(), ast = null, all: handed = 
     if (n.type === 'MemberExpression' && n.computed) return isSpanArray(n.object);
     if (n.type === 'CallExpression' && un(n.callee).type === 'MemberExpression' && !un(n.callee).computed && /^(?:at|reduce|pop|shift)$/.test(un(n.callee).property.name)) return isSpanArray(un(n.callee).object);
     // `m.get(k)` of a Map of spans (`m.set(k, span)`)
-    if (n.type === 'CallExpression' && un(n.callee).type === 'MemberExpression' && !un(n.callee).computed && un(n.callee).property.name === 'get' && un(un(n.callee).object).type === 'Identifier') return spanMaps.has(un(un(n.callee).object).name);
+    if (n.type === 'CallExpression' && un(n.callee).type === 'MemberExpression' && !un(n.callee).computed && un(n.callee).property.name === 'get' && un(un(n.callee).object).type === 'Identifier') return spanMaps.has(K(un(un(n.callee).object)));
     // span ÷ a number is a span; span ÷ span is a RATIO (dimensionless — relative to a control by construction)
     if (n.type === 'BinaryExpression' && n.operator === '/') return isSpan(n.left) && !isSpan(n.right);
     if (n.type === 'BinaryExpression' && n.operator === '*') return isSpan(n.left) || isSpan(n.right);
@@ -171,10 +207,10 @@ function flow(src, { seed = [], injected = new Set(), ast = null, all: handed = 
     n = un(n);
     if (!n) return false;
     if (isSpanExpr(n)) return true;
-    if (n.type === 'Identifier') return spans.has(n.name);
+    if (n.type === 'Identifier') return spans.has(K(n));
     if (n.type === 'MemberExpression' && !n.computed) return spanFields.has(n.property.name) || (productFields.has(n.property.name) && fromCall(n.object));
     if ((n.type === 'CallExpression' || n.type === 'AwaitExpression') && n.type === 'AwaitExpression') return isSpan(n.argument);
-    if (n.type === 'CallExpression' && un(n.callee).type === 'Identifier') return spanFns.has(un(n.callee).name);
+    if (n.type === 'CallExpression' && un(n.callee).type === 'Identifier') return spanFns.has(K(un(n.callee)));
     return false;
   };
   // a helper that RETURNS a span (`const timeIt = (fn) => { …; return best; }`, `msOf`) makes its calls spans
@@ -185,7 +221,7 @@ function flow(src, { seed = [], injected = new Set(), ast = null, all: handed = 
   const isSpanArray = (n) => {
     n = un(n);
     if (!n) return false;
-    if (n.type === 'Identifier') return spanArrays.has(n.name);
+    if (n.type === 'Identifier') return spanArrays.has(K(n));
     if (n.type === 'MemberExpression' && !n.computed) return spanArrayFields.has(n.property.name);
     if (n.type === 'ArrayExpression') return n.elements.length > 0 && n.elements.every((e) => e && (e.type === 'SpreadElement' ? isSpanArray(e.argument) : isSpan(e)));
     // process.hrtime(t0) is the [s, ns] SINCE t0
@@ -194,7 +230,7 @@ function flow(src, { seed = [], injected = new Set(), ast = null, all: handed = 
     if (n.type === 'CallExpression' && un(n.callee).type === 'MemberExpression' && !un(n.callee).computed && /^(?:sort|toSorted|slice|filter|concat|reverse|toReversed)$/.test(un(n.callee).property.name)) return isSpanArray(un(n.callee).object);
     if (n.type === 'CallExpression' && un(n.callee).type === 'MemberExpression' && un(n.callee).property.name === 'map') { const cb = n.arguments[0]; return !!cb && /Function/.test(cb.type) && returnsSpan(cb); }
     // a Map's values (`[...m.values()]`)
-    if (n.type === 'CallExpression' && un(n.callee).type === 'MemberExpression' && !un(n.callee).computed && un(n.callee).property.name === 'values' && un(un(n.callee).object).type === 'Identifier') return spanMaps.has(un(un(n.callee).object).name);
+    if (n.type === 'CallExpression' && un(n.callee).type === 'MemberExpression' && !un(n.callee).computed && un(n.callee).property.name === 'values' && un(un(n.callee).object).type === 'Identifier') return spanMaps.has(K(un(un(n.callee).object)));
     return false;
   };
   // a TUPLE that carries a span (`[n, msOf(fn)]`) and an array of them (`xs.map((x) => [x, span])`): the index set of
@@ -210,7 +246,7 @@ function flow(src, { seed = [], injected = new Set(), ast = null, all: handed = 
     n = un(n);
     const s = new Set();
     if (!n) return s;
-    if (n.type === 'Identifier') return tupleArrays.get(n.name) || s;
+    if (n.type === 'Identifier') return tupleArrays.get(K(n)) || s;
     if (n.type === 'ArrayExpression') { for (const e of n.elements) if (e && e.type !== 'SpreadElement') for (const i of tupleIdx(e)) s.add(i); return s; }
     if (n.type === 'CallExpression' && un(n.callee).type === 'MemberExpression' && !un(n.callee).computed) {
       const m = un(n.callee).property.name;
@@ -220,12 +256,12 @@ function flow(src, { seed = [], injected = new Set(), ast = null, all: handed = 
     return s;
   };
   const addTuples = (name, idx) => { if (!idx.size) return; const t = tupleArrays.get(name) || new Set(); for (const i of idx) t.add(i); tupleArrays.set(name, t); };
-  const spanAt = (pat, idx) => { if (pat && pat.type === 'ArrayPattern') pat.elements.forEach((e, i) => { const v = e && e.type === 'AssignmentPattern' ? e.left : e; if (v && v.type === 'Identifier' && idx.has(i)) spans.add(v.name); }); };
+  const spanAt = (pat, idx) => { if (pat && pat.type === 'ArrayPattern') pat.elements.forEach((e, i) => { const v = e && e.type === 'AssignmentPattern' ? e.left : e; if (v && v.type === 'Identifier' && idx.has(i)) spans.add(K(v)); }); };
   // the helpers by name — a span handed to one makes its parameter at that position a span
   const fnDefs = new Map();
   for (const n of all) {
-    if (n.type === 'FunctionDeclaration' && n.id) fnDefs.set(n.id.name, [...(fnDefs.get(n.id.name) || []), n]);
-    if (n.type === 'VariableDeclarator' && n.id.type === 'Identifier' && fnOf(n.init)) fnDefs.set(n.id.name, [...(fnDefs.get(n.id.name) || []), n.init]);
+    if (n.type === 'FunctionDeclaration' && n.id) fnDefs.set(K(n.id), [...(fnDefs.get(K(n.id)) || []), n]);
+    if (n.type === 'VariableDeclarator' && n.id.type === 'Identifier' && fnOf(n.init)) fnDefs.set(K(n.id), [...(fnDefs.get(K(n.id)) || []), n.init]);
   }
   const sizeOf = () => marks.size + spans.size + spanFields.size + spanFns.size + spanArrays.size + spanArrayFields.size + clockFns.size + spanMaps.size + [...tupleArrays.values()].reduce((a, t) => a + t.size, 0);
   // THE FIXED POINT READS ONLY THESE NODE KINDS (every statement of its body opens with one of them; B-54a9, 主开发 r2572 (3)):
@@ -233,53 +269,53 @@ function flow(src, { seed = [], injected = new Set(), ast = null, all: handed = 
   const kin = all.filter((n) => FLOW_KIND_SET.has(n.type));   // FLOW_KINDS (below), held to this body by test-ci-gate §2e
   const bind = (id, v) => {   // (once per flow, not once per node and pass)
     if (!v || !id || id.type !== 'Identifier') return;
-    if (isClock(v) || (un(v).type === 'Identifier' && marks.has(un(v).name))) marks.add(id.name);
-    if (isSpan(v)) spans.add(id.name);
+    if (isClock(v) || (un(v).type === 'Identifier' && marks.has(K(un(v))))) marks.add(K(id));
+    if (isSpan(v)) spans.add(K(id));
   };
   for (let size = -1; size !== sizeOf();) {
     size = sizeOf();
     for (const n of kin) {
-      if (n.type === 'VariableDeclarator' && n.id.type === 'Identifier' && fnOf(n.init) && returnsClock(n.init)) clockFns.add(n.id.name);
-      if (n.type === 'VariableDeclarator' && n.id.type === 'Identifier' && n.init && isCallResult(n.init)) callBound.add(n.id.name);
-      if (n.type === 'AssignmentExpression' && n.operator === '=' && un(n.left).type === 'Identifier' && isCallResult(n.right)) callBound.add(un(n.left).name);
-      if (n.type === 'FunctionDeclaration' && n.id && returnsClock(n)) clockFns.add(n.id.name);
-      if (n.type === 'AssignmentPattern' && n.left.type === 'Identifier' && fnOf(n.right) && returnsClock(n.right) && !injected.has(n.left.name)) clockFns.add(n.left.name);
+      if (n.type === 'VariableDeclarator' && n.id.type === 'Identifier' && fnOf(n.init) && returnsClock(n.init)) clockFns.add(K(n.id));
+      if (n.type === 'VariableDeclarator' && n.id.type === 'Identifier' && n.init && isCallResult(n.init)) callBound.add(K(n.id));
+      if (n.type === 'AssignmentExpression' && n.operator === '=' && un(n.left).type === 'Identifier' && isCallResult(n.right)) callBound.add(K(un(n.left)));
+      if (n.type === 'FunctionDeclaration' && n.id && returnsClock(n)) clockFns.add(K(n.id));
+      if (n.type === 'AssignmentPattern' && n.left.type === 'Identifier' && fnOf(n.right) && returnsClock(n.right) && !injected.has(n.left.name)) clockFns.add(K(n.left));
       // `m.set(k, span)`: a Map of spans; `s.add(span)`: a Set of them (an array, spread)
       if (n.type === 'CallExpression' && un(n.callee).type === 'MemberExpression' && !un(n.callee).computed && un(un(n.callee).object).type === 'Identifier') {
-        const m = un(n.callee).property.name, o = un(un(n.callee).object).name;
+        const m = un(n.callee).property.name, o = K(un(un(n.callee).object));
         if (m === 'set' && n.arguments.length === 2 && isSpan(n.arguments[1])) spanMaps.add(o);
         if (m === 'add' && n.arguments.length === 1 && isSpan(n.arguments[0])) spanArrays.add(o);
       }
       // tuples: `const rows = xs.map((x) => [x, span])`, then their destructured span elements
-      if (n.type === 'VariableDeclarator' && n.id.type === 'Identifier' && n.init) addTuples(n.id.name, tupleArrayIdx(n.init));
-      if (n.type === 'AssignmentExpression' && n.operator === '=' && un(n.left).type === 'Identifier') addTuples(un(n.left).name, tupleArrayIdx(n.right));
+      if (n.type === 'VariableDeclarator' && n.id.type === 'Identifier' && n.init) addTuples(K(n.id), tupleArrayIdx(n.init));
+      if (n.type === 'AssignmentExpression' && n.operator === '=' && un(n.left).type === 'Identifier') addTuples(K(un(n.left)), tupleArrayIdx(n.right));
       if (n.type === 'VariableDeclarator' && n.id.type === 'ArrayPattern' && n.init) spanAt(n.id, un(n.init).type === 'MemberExpression' && un(n.init).computed ? tupleArrayIdx(un(n.init).object) : tupleIdx(n.init));
       if (n.type === 'CallExpression' && un(n.callee).type === 'MemberExpression' && !un(n.callee).computed && /^(?:filter|some|every|find|findIndex|findLast|forEach|map|flatMap)$/.test(un(n.callee).property.name) && fnOf(n.arguments[0])) spanAt(n.arguments[0].params[0], tupleArrayIdx(un(n.callee).object));
       if (n.type === 'ForOfStatement' && n.left.type === 'VariableDeclaration' && n.left.declarations[0]) {
         const id = n.left.declarations[0].id;
         if (id.type === 'ArrayPattern') spanAt(id, tupleArrayIdx(n.right));
-        else if (id.type === 'Identifier' && isSpanArray(n.right)) spans.add(id.name);
+        else if (id.type === 'Identifier' && isSpanArray(n.right)) spans.add(K(id));
       }
       // a span handed to a helper by name: `check(Date.now() - t0, 'x')` ⇒ check's parameter 0 is a span
-      if (n.type === 'CallExpression' && un(n.callee).type === 'Identifier' && fnDefs.has(un(n.callee).name)) {
+      if (n.type === 'CallExpression' && un(n.callee).type === 'Identifier' && fnDefs.has(K(un(n.callee)))) {
         n.arguments.forEach((a, i) => {
           if (a.type === 'SpreadElement' || !isSpan(a)) return;
-          for (const f of fnDefs.get(un(n.callee).name)) { const p = f.params[i]; const v = p && p.type === 'AssignmentPattern' ? p.left : p; if (v && v.type === 'Identifier') spans.add(v.name); }
+          for (const f of fnDefs.get(K(un(n.callee)))) { const p = f.params[i]; const v = p && p.type === 'AssignmentPattern' ? p.left : p; if (v && v.type === 'Identifier') spans.add(K(v)); }
         });
       }
-      if (n.type === 'VariableDeclarator' && n.id.type === 'Identifier' && n.init && isSpanArray(n.init)) spanArrays.add(n.id.name);
-      if (n.type === 'AssignmentExpression' && n.operator === '=' && un(n.left).type === 'Identifier' && isSpanArray(n.right)) spanArrays.add(un(n.left).name);
+      if (n.type === 'VariableDeclarator' && n.id.type === 'Identifier' && n.init && isSpanArray(n.init)) spanArrays.add(K(n.id));
+      if (n.type === 'AssignmentExpression' && n.operator === '=' && un(n.left).type === 'Identifier' && isSpanArray(n.right)) spanArrays.add(K(un(n.left)));
       // `const [s, ns] = process.hrtime(t0)`, `const [worst] = gaps.sort(…)`: each element of an array of spans
-      if (n.type === 'VariableDeclarator' && n.id.type === 'ArrayPattern' && n.init && isSpanArray(n.init)) for (const e of n.id.elements) if (e && e.type === 'Identifier') spans.add(e.name);
+      if (n.type === 'VariableDeclarator' && n.id.type === 'ArrayPattern' && n.init && isSpanArray(n.init)) for (const e of n.id.elements) if (e && e.type === 'Identifier') spans.add(K(e));
       // ACROSS A LOOP: `gaps.push(t - last)` makes `gaps` an array of spans (`r.gaps.push(…)` a field of one)
       if (n.type === 'CallExpression' && un(n.callee).type === 'MemberExpression' && !un(n.callee).computed && /^(?:push|unshift)$/.test(un(n.callee).property.name) && n.arguments.some((a) => (a.type === 'SpreadElement' ? isSpanArray(a.argument) : isSpan(a)))) {
         const o = un(un(n.callee).object);
-        if (o.type === 'Identifier') spanArrays.add(o.name);
+        if (o.type === 'Identifier') spanArrays.add(K(o));
         else if (o.type === 'MemberExpression' && !o.computed) spanArrayFields.add(o.property.name);
       }
       // `total += performance.now() - t`: a sum of spans across a loop
       if (n.type === 'AssignmentExpression' && n.operator === '+=' && isSpan(n.right)) {
-        if (n.left.type === 'Identifier') spans.add(n.left.name);
+        if (n.left.type === 'Identifier') spans.add(K(n.left));
         else if (n.left.type === 'MemberExpression' && !n.left.computed) spanFields.add(n.left.property.name);
       }
       // `const { maxGap } = await f13()`, `({ ms }) => ms < 50`: a destructured span field (or array-of-spans field)
@@ -287,19 +323,19 @@ function flow(src, { seed = [], injected = new Set(), ast = null, all: handed = 
         const k = n.key.type === 'Identifier' ? n.key.name : n.key.value;
         const v = n.value && n.value.type === 'AssignmentPattern' ? n.value.left : n.value;
         if (typeof k === 'string' && v && v.type === 'Identifier') {
-          if (spanFields.has(k)) spans.add(v.name);
-          if (spanArrayFields.has(k)) spanArrays.add(v.name);
+          if (spanFields.has(k)) spans.add(K(v));
+          if (spanArrayFields.has(k)) spanArrays.add(K(v));
           // `const { ms } = await probe()`: a product field off a call result
           const decl = n._p._p;
-          if (productFields.has(k) && decl && decl.type === 'VariableDeclarator' && decl.id === n._p && isCallResult(decl.init)) spans.add(v.name);
+          if (productFields.has(k) && decl && decl.type === 'VariableDeclarator' && decl.id === n._p && isCallResult(decl.init)) spans.add(K(v));
         }
       }
       if (n.type === 'CallExpression' && un(n.callee).type === 'MemberExpression' && /^(?:filter|some|every|find|findIndex|findLast|forEach)$/.test(un(n.callee).property.name) && isSpanArray(un(n.callee).object)) {
         const cb = n.arguments[0];
-        if (cb && /Function/.test(cb.type) && cb.params[0] && cb.params[0].type === 'Identifier') spans.add(cb.params[0].name);
+        if (cb && /Function/.test(cb.type) && cb.params[0] && cb.params[0].type === 'Identifier') spans.add(K(cb.params[0]));
       }
-      if (n.type === 'FunctionDeclaration' && n.id && returnsSpan(n)) spanFns.add(n.id.name);
-      if (n.type === 'VariableDeclarator' && n.id.type === 'Identifier' && n.init && /Function/.test(n.init.type) && returnsSpan(n.init)) spanFns.add(n.id.name);
+      if (n.type === 'FunctionDeclaration' && n.id && returnsSpan(n)) spanFns.add(K(n.id));
+      if (n.type === 'VariableDeclarator' && n.id.type === 'Identifier' && n.init && /Function/.test(n.init.type) && returnsSpan(n.init)) spanFns.add(K(n.id));
       if (n.type === 'VariableDeclarator') bind(n.id, n.init);
       if (n.type === 'AssignmentExpression' && n.operator === '=') {
         bind(n.left, n.right);
@@ -348,12 +384,12 @@ function lineAt(src) {
 
 /** PURE: every comparison of a measured wall-clock span in one suite's source, classified (see the header).
  *  `fields` = the field names the product (or a child) fills with a span — productSpanFields() of the suite. */
-export function wallClockFindings(src, { fields = [], ast = null, nodes = null } = {}) {   // `nodes`: censusRow's one walk of `ast` (主开发 r14861 (b))
+export function wallClockFindings(src, { fields = [], ast = null, nodes = null, keys = 'binding' } = {}) {   // `nodes`: censusRow's one walk of `ast` (主开发 r14861 (b))
   // every span starts at a clock read IN THIS FILE or in a field the product / a child fills from its clock, so a
   // source with neither has no finding — exact, and it spares the parse of most of the tier
   if (!CLOCK_TEXT.test(src) && !CLOCK_FN_TEXT.test(src) && !GROWTH_TEXT.test(src) && ![...fields].some((f) => new RegExp(`\\b${f}\\b`).test(src))) return [];
   let all, isSpan;
-  try { ({ all, isSpan } = flow(src, { seed: fields, ast, all: nodes })); }
+  try { ({ all, isSpan } = flow(src, { seed: fields, ast, all: nodes, keys })); }   // `keys`: 'binding', or the old 'name' (r14944)
   catch (e) { return [{ line: 0, kind: 'PARSE', text: e.message, boundMs: null }]; }
   const text = (n) => src.slice(n.start, n.end).replace(/\s+/g, ' '), lineOf = lineAt(src);
   // a literal const = declared once with a numbers-only init; a MECHANISM const = one the suite also uses outside
