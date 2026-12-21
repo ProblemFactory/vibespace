@@ -98,7 +98,7 @@ function goneItemOf({ machine, to }) {
 // events 'tries-get' / 'tries-set') so a hub restart neither forgets a given-up version nor gives a restart loop fresh tries. A key
 // the memory has not seen asks the record once; a record HELD unread answers nothing — the release's three tries, the hold said.
 const TRY_LEDGERS = new Map();
-const tryRecOf = (r) => ({ expected: verOf(r && r.expected) || null, tries: Math.max(0, Math.floor(Number(r && r.tries) || 0)), gaveUp: !!(r && r.gaveUp), spaced: !!(r && r.spaced), mark: Math.max(0, Math.floor(Number(r && r.mark) || 0)), nextAt: Number(r && r.nextAt) || 0, code: r && typeof r.code === 'string' ? r.code.replace(/[^\w-]/g, '').slice(0, 40) || null : null, bytes: r && Number.isFinite(r.bytes) ? r.bytes : null, size: r && Number.isFinite(r.size) ? r.size : null, final: !!(r && r.final) });
+const tryRecOf = (r) => ({ expected: verOf(r && r.expected) || null, tries: Math.max(0, Math.floor(Number(r && r.tries) || 0)), gaveUp: !!(r && r.gaveUp), spaced: !!(r && r.spaced), mark: Math.max(0, Math.floor(Number(r && r.mark) || 0)), nextAt: Number(r && r.nextAt) || 0, code: r && typeof r.code === 'string' ? r.code.replace(/[^\w-]/g, '').slice(0, 40) || null : null, bytes: r && Number.isFinite(r.bytes) ? r.bytes : null, size: r && Number.isFinite(r.size) ? r.size : null, final: !!(r && r.final), pushId: r && typeof r.pushId === 'string' ? r.pushId.replace(/[^0-9a-f]/g, '').slice(0, 16) || null : null });
 function ledgerFor(key, { store = null } = {}) {
   const k = String(key || '').slice(0, 160);
   return {

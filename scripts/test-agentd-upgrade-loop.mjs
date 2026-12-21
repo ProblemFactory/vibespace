@@ -348,13 +348,69 @@ console.log('— device-update unit 1: the bounds by progress, the marks, the re
     const roadOf = (code, tries) => {
       const k = `road-${code}-${tries}`, Lr = DPm.upgradeLedgerFor(k);
       const dm = new DeviceManager({ dataDir: t3, bundlePath: SMALL, version: '1.1.1', log: () => { }, journal: () => { }, helloKey: 'dev:' + k, upgradeLedger: Lr, upgradeClock: C });
-      dm._tryFailed(Object.assign(new Error(code), { code }), { from: '0.0.1', expected: '9.9.9', led: { tries, gaveUp: false, spaced: false, mark: 0, nextAt: 0, code: null, final: false }, info: { platform: 'win32', capabilities: [] } });
+      Lr.set('9.9.9', { tries, gaveUp: false, spaced: false, mark: 0, nextAt: 0, code: 'pushing', pushId: 'a1b2c3d4', final: false });
+      dm._tryFailed(Object.assign(new Error(code), { code }), { from: '0.0.1', expected: '9.9.9', info: { platform: 'win32', capabilities: [] }, pushId: 'a1b2c3d4' });
       return Lr.get('9.9.9') || {};
     };
     const spacedRoads = ['transfer-stalled', 'landing-silent', 'try-ceiling', 'link-lost', 'landing-error'].map((x) => [x, roadOf(x, 1)]);
     const nc1 = roadOf('not-converged', 1), nc3 = roadOf('not-converged', 3), bs3 = roadOf('bundle-not-synced', 3), sig = roadOf('bad-signature', 1);
     ok(spacedRoads.every(([, r]) => r.spaced === true && r.final === false && r.mark === 0) && nc1.spaced === false && nc1.final === false && nc3.final === true && bs3.final === true && sig.final === true,
       '⑬ the spaced kind (transfer-stalled, landing-silent, try-ceiling, link-lost, landing-error) enters the marks at its FIRST failure; not-converged and a coded refusal keep the release\'s three (the third gives up); a signature refusal is never pushed again', { spacedRoads, nc1, nc3, bs3, sig });
+    // ⑬b round 378's MUST 2 (主开发 r14735): A TRY COUNTED AT ITS START AND NEVER JUDGED — a hub that dies in the middle of a push leaves
+    // its record at «pushing». The next life's hello judges it FIRST, as a lost link: a restart loop never turns into a loop of pushes.
+    // The crash stands in: a manager whose push is in flight loses its judges (nothing of it is written again), then it stops.
+    const crashIn = async (key, DM) => {
+      const s = net.connect(dsrv.address().port, '127.0.0.1'); await new Promise((r) => s.on('connect', r));
+      const before = pushes;
+      const dm = new DM({ dataDir: t3, bundlePath: SMALL, version: '1.1.1', log: () => { }, journal: (l) => journal.push(l), helloKey: 'dev:' + key, transport: { kind: 'stream', hostToken: 'vsht_x', getStream: () => s }, upgradeLedger: DPm.upgradeLedgerFor(key), upgradeBounds: { ...B, landingMs: 5000, stallMs: 5000 }, upgradeClock: C });
+      const conn = dm.connect().then(() => 'open', () => 'failed');
+      const end = await Promise.race([conn, waitFor(() => pushes > before, 1500).then((p) => (p ? 'pushed' : 'none'))]);
+      if (end === 'pushed') { dm._tryFailed = () => { }; dm._refused = () => { }; dm._tryDone = () => { }; }   // the hub DIES: nothing of this try is judged
+      dm.stop(); try { s.destroy(); } catch { }
+      await Promise.race([conn, sleep(200)]);
+      return end === 'pushed';
+    };
+    const NOJUDGE = copyOf("            if (msg.daemonVersion !== expected && led.code === 'pushing') {", "            if (false) {", 'no-judge');
+    const threeLives = async (key, DM) => {
+      const p0 = pushes;
+      for (let i = 0; i < 3; i++) await crashIn(key, DM);
+      const after = await dialIn(key, DM); after.dm.stop();
+      return { pushes: pushes - p0, rec: DPm.upgradeLedgerFor(key).get('9.9.9') || {} };
+    };
+    const lives = await threeLives('devS', DeviceManager);
+    ok(lives.pushes === 1 && lives.rec.spaced === true && lives.rec.final === false && lives.rec.code === 'link-lost', `⑬b three hub restarts in the middle of first tries: ONE push — the second life's hello judges the first try as a lost link (the marks), nothing is pushed again before its mark (${JSON.stringify(lives)})`);
+    const livesR = await threeLives('devSR', NOJUDGE);
+    ok(livesR.pushes === 3 && livesR.rec.final === true, `RED (no judge of an unjudged try): three restarts push three times, spend the three tries with nothing judged, and give the version up for good (${JSON.stringify(livesR)})`);
+    const midMark = async (key, DM) => {
+      DPm.upgradeLedgerFor(key).set('9.9.9', { tries: 4, gaveUp: true, spaced: true, mark: 1, nextAt: clock - 1, code: 'pushing', pushId: 'feed0001' });   // a spaced try in flight when the hub died
+      const p0 = pushes, x = await dialIn(key, DM); x.dm.stop();
+      return { pushes: pushes - p0, rec: DPm.upgradeLedgerFor(key).get('9.9.9') || {} };
+    };
+    const mm = await midMark('devT', DeviceManager), mmR = await midMark('devTR', NOJUDGE);
+    ok(mm.pushes === 0 && mm.rec.mark === 2 && mm.rec.code === 'link-lost' && mm.rec.nextAt === clock + 60 * 60000, `a restart in the middle of a SPACED try: the hello judges it (mark 2, in 1 h) and pushes nothing (${JSON.stringify(mm)})`);
+    ok(mmR.pushes === 1, `RED (no judge): the same mark, still due, is pushed again at every start (${JSON.stringify(mmR)})`);
+    // ⑬c round 378's MUST 1 (r14735): A MARK's PUSH HOLDS ITS LINK — a session asked during that push lands on the link that FOLLOWS it
+    // and lives (the failed try drops the pushing link; the device dials again)
+    const holdLeg = async (key, DM) => {
+      let cur = null, redial = true;
+      const open = async () => { const s = net.connect(dsrv.address().port, '127.0.0.1'); await new Promise((r) => s.on('connect', r)); s.on('close', () => { if (cur === s) cur = null; if (redial) setTimeout(() => { open().catch(() => { }); }, 20); }); cur = s; };
+      await open();
+      DPm.upgradeLedgerFor(key).set('9.9.9', { tries: 1, spaced: true, mark: 0, nextAt: clock + 120000, code: 'landing-silent' });
+      const dm = new DM({ dataDir: t3, bundlePath: SMALL, version: '1.1.1', log: () => { }, journal: () => { }, helloKey: 'dev:' + key, transport: { kind: 'stream', hostToken: 'vsht_x', getStream: () => cur }, upgradeLedger: DPm.upgradeLedgerFor(key), upgradeBounds: B, upgradeClock: C });
+      const first = await dm.connect();
+      const mk = timers[timers.length - 1]; timers.splice(timers.indexOf(mk), 1);
+      clock += 120000; mk.fn();   // the mark: the push goes over the idle link
+      const asked = await Promise.race([dm.connect(), sleep(4000).then(() => null)]);   // a person's session asks for the link meanwhile
+      await sleep(100);
+      const lives = !!asked && dm._conn === asked && !asked.mux._dead;
+      redial = false; dm.stop(); try { cur && cur.destroy(); } catch { }
+      return { same: asked === first, lives };
+    };
+    const hl = await holdLeg('devQ', DeviceManager);
+    ok(hl.same === false && hl.lives === true, `⑬c a session asked during a mark's push waits, lands on the link that FOLLOWS the push and lives (${JSON.stringify(hl)})`);
+    const NOHOLD = copyOf('    while (this._pushing && !(on && on === this._pushing.on)) { try { await this._pushing.done; } catch { } }\n', '', 'no-hold');
+    const hlR = await holdLeg('devQR', NOHOLD);
+    ok(hlR.same === true, `RED (no hold): the session lands on the PUSHING link, which the failed try then drops (${JSON.stringify(hlR)})`);
     // ⑭ THE LEDGER HOLDS ACROSS A RESTART: a fresh module (its memory empty) reads the record its store kept
     const store = new Map(), S = { get: (k) => store.get(k), set: (k, r) => store.set(k, r) };
     const W = require('../src/server/device-upgrade-watch.js');

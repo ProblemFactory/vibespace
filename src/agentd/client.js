@@ -78,9 +78,9 @@ const UPGRADE_MARKS_MS = Object.freeze([2 * 60000, 15 * 60000, 60 * 60000, 6 * 3
 // a signature refusal is never pushed again (SIG.REFUSALS, _refused); any other code of the device's, an unsigned local build and an
 // update that answered done but came back at the old version (not-converged) are counted, and the third gives the version up.
 const SPACED_CODES = Object.freeze(['transfer-stalled', 'landing-silent', 'try-ceiling', 'link-lost', 'landing-error']);
-/** one ledger record, whole: {tries, gaveUp (the stuck item said), spaced (in the marks), mark, nextAt, code, bytes, size, final} (the
- *  release's {tries, gaveUp} reads as one) */
-const ledOf = (r) => ({ tries: Number(r && r.tries) || 0, gaveUp: !!(r && r.gaveUp), spaced: !!(r && r.spaced), mark: Number(r && r.mark) || 0, nextAt: Number(r && r.nextAt) || 0, code: r && typeof r.code === 'string' ? r.code : null, bytes: r && Number.isFinite(r.bytes) ? r.bytes : null, size: r && Number.isFinite(r.size) ? r.size : null, final: !!(r && r.final) });
+/** one ledger record, whole: {tries, gaveUp (the stuck item said), spaced (in the marks), mark, nextAt, code, bytes, size, final, pushId
+ *  (the try in flight: code `pushing`)} (the release's {tries, gaveUp} reads as one) */
+const ledOf = (r) => ({ tries: Number(r && r.tries) || 0, gaveUp: !!(r && r.gaveUp), spaced: !!(r && r.spaced), mark: Number(r && r.mark) || 0, nextAt: Number(r && r.nextAt) || 0, code: r && typeof r.code === 'string' ? r.code : null, bytes: r && Number.isFinite(r.bytes) ? r.bytes : null, size: r && Number.isFinite(r.size) ? r.size : null, final: !!(r && r.final), pushId: r && typeof r.pushId === 'string' ? r.pushId : null });
 /** a try's end → its CLOSED code word: the bounds' own (SPACED_CODES), the device's code as it said it (its own closed list, [\w-], at
  *  most 40), landing-error for its answer with none, unsigned-local-build, not-converged; a throw of this hub's own by its code, else error */
 const codeOf = (e) => { const c = e && typeof e.code === 'string' ? e.code.replace(/[^\w-]/g, '').slice(0, 40) : ''; return c || (e && e.fromDevice ? 'landing-error' : 'error'); };
@@ -375,9 +375,13 @@ class DeviceManager {
   }
   /** The DEVICE refused the bundle (design q-042 D2 — its signature did not check): never pushed again for this version
    *  (the ledger gives up at once), and the hub's door files the urgent For-you item. Other failures keep the 3 tries. */
-  _refused(e, from, to, led) {
+  _refused(e, from, to, led, pushId = null) {
     if (!e || !SIG.REFUSALS.includes(e.code)) return;
-    led.tries = Math.max(3, led.tries); led.gaveUp = true; this._ledgerWrite(to, led);
+    // device-update unit 1 (r14735 MUST 2): the record as it stands, and only while it is still THIS try's (a later hello may have
+    // judged it already — never a stale copy written over that)
+    const cur = this._ledgerRead(to);
+    if (pushId != null && cur.pushId !== pushId) return;
+    cur.tries = Math.max(3, cur.tries); cur.gaveUp = true; this._ledgerWrite(to, cur);
     this._log(`[agentd] daemon ${from} REFUSED the upgrade to ${to} — ${e.code}${e.keyId ? ' (key ' + e.keyId + ')' : ''}: never pushing this bundle again`);
     try { this._onUpgradeRefused?.(from, to, { code: e.code, keyId: e.keyId || null, floor: e.floor || null, sha256: this._releaseState().sha256 || null, by: BY_UPGRADE }); } catch { }
   }
@@ -421,9 +425,12 @@ class DeviceManager {
    *  in the marks (the next hellos open the link without a push until the first is due); a failed try in the marks moves to the next,
    *  the fifth mark's failure gives the version up. EVERY OTHER END keeps the release's road: a signature refusal was given up by
    *  _refused; any other is counted and the third gives the version up. The stuck item is said once, when three tries have failed. */
-  _tryFailed(e, { from, expected, led, info = null }) {
+  _tryFailed(e, { from, expected, info = null, pushId = null }) {
+    // r14735 MUST 2: the record as it stands, judged once — a try whose record a later hello already judged (its push id gone) moves nothing
+    const led = this._ledgerRead(expected);
+    if (pushId != null && led.pushId !== pushId) return;
     const now = this._upNow(), code = codeOf(e), marks = this._upMarks;
-    led.code = code; led.bytes = e && Number.isFinite(e.bytes) ? e.bytes : null; led.size = e && Number.isFinite(e.size) ? e.size : null;
+    led.pushId = null; led.code = code; led.bytes = e && Number.isFinite(e.bytes) ? e.bytes : null; led.size = e && Number.isFinite(e.size) ? e.size : null;
     const inMin = (ms) => `${Math.round(ms / 60000)} min`;
     let next;
     if (SIG.REFUSALS.includes(code)) { led.final = true; next = 'the device refused it: never pushed again for this version'; }
@@ -441,6 +448,20 @@ class DeviceManager {
     if (led.tries >= 3 && !led.gaveUp) this._giveUp(led, from, expected, info);
     this._ledgerWrite(expected, led);
     this._journalLine(`[agentd] update try ${led.tries} to ${expected} of machine ${this._machineKey()}: ${code}${led.bytes != null && led.size != null ? ` after ${led.bytes} of ${led.size} bytes` : ''} — ${next}`);
+  }
+  /** device-update unit 1 (主开发 r14735 MUST 2): A TRY's START writes its own word with the count — code `pushing` and a push id — so a
+   *  hello that finds the record still at that word (a hub restarted in the middle of a push: an update, a crash loop) judges that try
+   *  as a lost link before anything else: a restart loop never turns into a loop of pushes. → the push id */
+  _tryStart(expected, led) {
+    led.code = 'pushing'; led.pushId = crypto.randomBytes(4).toString('hex');
+    led.tries += 1; this._ledgerWrite(expected, led);
+    return led.pushId;
+  }
+  /** a try that answered done: said in the record only while it is still THIS try's */
+  _tryDone(expected, pushId) {
+    const led = this._ledgerRead(expected);
+    if (pushId != null && led.pushId !== pushId) return;
+    led.code = 'done'; led.pushId = null; this._ledgerWrite(expected, led);
   }
   /** the release's give-up of its three tries, said once: the journal, the event, the stuck item (onUpgradeStuck) */
   _giveUp(led, from, expected, info = null) {
@@ -489,8 +510,13 @@ class DeviceManager {
     if (!this._tryDue(led)) { this._armMark(expected, conn); return; }   // not due yet (a clock moved back), or given up
     if (!DP.allows(DP.reportOf(conn.info.policy), 'upgrade') || !fs.existsSync(this._bundlePath) || !this._mayPush(from, expected) || this._upgradeHeld(from) !== null) return;   // their own roads say why
     if (this._holdsLive(conn)) { this._journalLine(`[agentd] update to ${expected} of machine ${this._machineKey()}: its mark came while its link holds a live session, a stream or a request — the try waits for the next hello`); return; }
+    // ONE STEP (r14735 MUST 1): the look above and the mark here, nothing between them — from now to the push's end the link takes no
+    // new work (connect() waits and gets the link that follows; a reverse forward's accept is refused)
+    let release = null; const holding = { on: conn, done: new Promise((r) => { release = r; }) };
+    this._pushing = holding;
     this._journalLine(`[agentd] update to ${expected} of machine ${this._machineKey()}: its mark (${led.mark + 1} of ${this._upMarks.length}) on an idle link — try ${led.tries + 1}`);
-    this._pushOverLink({ from, expected, mux: conn.mux, platform: conn.info.platform, info: conn.info, dropOnFail: true }).catch(() => { });
+    this._pushOverLink({ from, expected, mux: conn.mux, platform: conn.info.platform, info: conn.info, dropOnFail: true }).catch(() => { })
+      .finally(() => { if (this._pushing === holding) this._pushing = null; release(); });
   }
 
   // ── install: land the built bundle into <root>/<version>/ + repoint current ──
@@ -539,7 +565,11 @@ class DeviceManager {
    *  `stage: 'connect'` HERE, at its one exit (every caller and every joiner awaits this promise) — a throw before any channel, whatever its code
    *  (a locked vault's `vault_locked` from the token function, `auth_failed`, «cannot reach the local daemon», «stopped»): a caller tells «never
    *  sent» by that shape, never by a message's words (the hub's signed-helper push spends no try on it — src/server/desktop-webrtc.js). */
-  async connect() {
+  async connect({ on = null } = {}) {
+    // device-update unit 1 (主开发 r14735, round 378's MUST 1): A MARK's PUSH HOLDS ITS LINK from the look to the push's end — a caller
+    // meanwhile waits and gets the link that follows it (the re-exec, or the failed try's drop), never the pushing one; only the push's
+    // own requests (`on` = that link: its unit's read) pass
+    while (this._pushing && !(on && on === this._pushing.on)) { try { await this._pushing.done; } catch { } }
     if (this._conn) return this._conn;
     if (this._connecting) return this._connectPromise;
     this._connecting = true;
@@ -708,7 +738,10 @@ class DeviceManager {
             const led = this._ledgerRead(expected);
             // device-update unit 1: a try that answered done but says hello at the old version did not converge (its own closed word,
             // the release's road: counted, the third gives the version up); `due` = the release's three, then the spaced kind's marks
-            if (msg.daemonVersion !== expected && led.code === 'done') this._tryFailed(Object.assign(new Error('not-converged'), { code: 'not-converged' }), { from: msg.daemonVersion, expected, led, info: msg });
+            // r14735 MUST 2: a try counted at its start and never judged (a hub that restarted in the middle of a push) is judged FIRST,
+            // as a lost link (the spaced kind): a restart loop never turns into a loop of pushes, nor spends the three with nothing judged
+            if (msg.daemonVersion !== expected && led.code === 'pushing') { this._tryFailed(Object.assign(new Error('link-lost'), { code: 'link-lost' }), { from: msg.daemonVersion, expected, info: msg, pushId: led.pushId }); Object.assign(led, this._ledgerRead(expected)); }
+            if (msg.daemonVersion !== expected && led.code === 'done') { this._tryFailed(Object.assign(new Error('not-converged'), { code: 'not-converged' }), { from: msg.daemonVersion, expected, info: msg }); Object.assign(led, this._ledgerRead(expected)); }
             const due = msg.daemonVersion !== expected && this._tryDue(led);
             // lane hub-act-ask: the update is an act too (`code`) — and it NEVER holds this link (every op behind the hello would
             // wait on the owner): asked ⇒ the link opens on the agent as it is (capability-gated) and an Allow pushes the update
@@ -818,17 +851,17 @@ class DeviceManager {
             };
             // version drift → stream the new bundle (self-upgrade) BEFORE the ok, then reconnect (the release's place)
             const pushNow = () => {
-              led.tries += 1; this._ledgerWrite(expected, led);
+              const pushId = this._tryStart(expected, led);   // r14735 MUST 2: counted at its start WITH its own word (pushing)
               this._helloFoldEnd({ op: 'upgrade', version: expected, from: msg.daemonVersion || undefined, by: BY_UPGRADE });   // B-0194: the update goes — its refusals' count said first
               this._log(`[agentd] daemon ${msg.daemonVersion} ≠ ${expected} — upgrading (attempt ${led.tries}${led.spaced ? `, at mark ${led.mark + 1}` : '/3'})`);
               try { this._onUpgradeBegin?.(msg.daemonVersion, expected, { platform: msg.platform }); } catch { }
               this._upgrade(mux, { from: msg.daemonVersion, ceilingMs: this._upBounds.helloCeilingMs }).then((done) => {   // unit 1: people wait behind a hello's push
                 this._trusted(done, msg.daemonVersion, expected);
-                led.code = 'done'; this._ledgerWrite(expected, led);   // unit 1: a hello at the old version after it is a try that did not converge
+                this._tryDone(expected, pushId);   // unit 1: a hello at the old version after it is a try that did not converge
                 settled = true;
                 try { sock.destroy(); } catch { }
                 setTimeout(() => resolve(this._connectLoop()), 700); // re-exec window
-              }).catch((e) => { this._refused(e, msg.daemonVersion, expected, led); this._tryFailed(e, { from: msg.daemonVersion, expected, led, info: msg }); fail(e); });
+              }).catch((e) => { this._refused(e, msg.daemonVersion, expected, led, pushId); this._tryFailed(e, { from: msg.daemonVersion, expected, info: msg, pushId }); fail(e); });
             };
             let armMark = false;
             if (msg.daemonVersion !== expected && !due) {
@@ -1077,7 +1110,7 @@ class DeviceManager {
     // lane hub-act-ask: THE ASK — an act is judged (and HELD while the owner is asked) BEFORE the send; a refusal throws, never
     // sent. `asked` = the caller judged it already (a stream's request, a write-stream's open)
     const facts = asked !== undefined ? asked : act && DA.auditable(payload) ? await this._gate(payload, { consent }) : null;
-    const conn = await this.connect();
+    const conn = await this.connect({ on });
     if (on && conn !== on) return Promise.reject(Object.assign(new Error(`${payload.op}: its link changed while it waited — not sent`), { code: 'link-gone', op: payload.op }));   // r10878 (3) P4: the same test after the connect — a fact, not an order of awaits
     const noFlag = this._policyError(conn, payload, true); if (noFlag) return Promise.reject(gateRefusal(noFlag)); // lane device-allow-flags: never travels (r11: marked so)
     const id = conn.nextId++;
@@ -1308,16 +1341,18 @@ class DeviceManager {
   _pushOverLink({ from, expected, mux, sock = null, platform, info = null, asked = null, cure = null, dropOnFail = false }) {
     const cureNow = cure != null ? cure : (this._transport.kind !== 'local' && UC.asksFirst(platform) && !UC.predatesUnit(from));
     const again = () => { try { (sock || mux).destroy(); } catch { } setTimeout(() => { this.connect().catch(() => { }); }, 700); };   // the re-exec window, as at hello
-    return (cureNow ? this._unitCure(DP.reportOf(this._conn.info && this._conn.info.policy), (line, ms) => this._request({ op: 'run-cmd', cmd: 'sh', args: ['-c', line], timeoutMs: ms, waitMs: ms + this._unitCureMs.wait, by: BY_UNIT_CURE }, { asked })) : Promise.resolve(null)).then((v) => {
+    // the unit's read on THIS link: a mark's push holds it (r14735), so the read's requests name it (`on`) and pass that hold
+    const on = this._pushing && this._pushing.on && this._pushing.on.mux === mux ? this._pushing.on : null;
+    return (cureNow ? this._unitCure(DP.reportOf(this._conn.info && this._conn.info.policy), (line, ms) => this._request({ op: 'run-cmd', cmd: 'sh', args: ['-c', line], timeoutMs: ms, waitMs: ms + this._unitCureMs.wait, by: BY_UNIT_CURE }, { asked, on })) : Promise.resolve(null)).then((v) => {
       if (!this._conn || this._conn.mux !== mux) { this._log('[agentd] the unit was read but its link is gone — the next hello asks again'); return; }   // r10430: nothing of a gone link writes a row
       if (v) { this._saidUnitCure(v, from, expected); if (v.act === 'hold') return; }
-      const led = this._ledgerRead(expected); led.tries += 1; this._ledgerWrite(expected, led);
+      const pushId = this._tryStart(expected, this._ledgerRead(expected));   // r14735 MUST 2: counted at its start WITH its own word
       try { this._onUpgradeBegin?.(from, expected, { platform }); } catch { }
       return this._upgrade(mux, { from, asked }).then((done) => {
         this._trusted(done, from, expected); // int316: device-bundle-signing's first-trust door, as at hello
-        led.code = 'done'; this._ledgerWrite(expected, led);
+        this._tryDone(expected, pushId);
         again();
-      }, (e) => { this._refused(e, from, expected, led); this._tryFailed(e, { from, expected, led, info: info || (this._conn && this._conn.info) }); if (dropOnFail) again(); throw e; }); // int316: a signature the device refused gives up at once, as at hello
+      }, (e) => { this._refused(e, from, expected, null, pushId); this._tryFailed(e, { from, expected, info: info || (this._conn && this._conn.info), pushId }); if (dropOnFail) again(); throw e; }); // int316: a signature the device refused gives up at once, as at hello
     });
   }
   /** B-43ba ROAD (i) (主开发 r10402 (C), r10421): THE UNIT's CURE BEFORE AN UPDATE. A paired Linux agent this hub would update is read by
@@ -2393,6 +2428,7 @@ class DeviceManager {
     const mkLocal = this._reverseForwards.get(m.port);
     const reject = () => { try { conn.mux.closeChan(m.chan); } catch { } };
     if (!mkLocal) return reject();
+    if (this._pushing && this._pushing.on === conn) return reject();   // device-update unit 1 (r14735): a mark's push holds this link — no new work on it
     let sock;
     try { sock = mkLocal(); } catch { return reject(); }
     const { mux, sessions } = conn;
