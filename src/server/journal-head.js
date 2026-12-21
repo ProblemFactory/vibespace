@@ -35,6 +35,7 @@ const RING_BOUND = 1200000;             // the hub's ring of the stream (acp-eve
 // the dtach attach's clear-screen preamble that can lead the wrapper's first line (src/server/stdout/acp-events.js, its twin)
 const DTACH_CLEAR_PREAMBLE = /^(?:\x1b\[H|\x1b\[[0-3]?J)+/;
 const RECORD_LINE = /^\{"ts":"[^"\n]*","type":"acp",/;
+const WARN = (l) => console.warn(l);   // the default journal of a keep (one name: test-architecture §72 reads keepOf's site by its parameter list)
 
 // = server.js BUFFERS_DIR (the wrappers' buffers' folder) — ONLY in the hub's own process (src/handed-records.js's rule): a suite or a tool
 // keeps and reads no head unless it names its own folder (`buffersDir`), so nothing outside its scratch is ever written for it
@@ -86,7 +87,7 @@ function boundHeld(session, sid, log) {
 /** The session's one queue on the store writer (made at its first cut). The file 0600; NO folder mode asked (round 354 S4: a store's
  *  dirMode sets a folder that stood to that mode at every write and refuses a file system's root — the buffers' folder is shared and keeps
  *  its own mode; a missing folder is made by the writer's makeDir alone, 0700). */
-function keepOf(session, sid, { buffersDir, writer = null, log = (l) => console.warn(l) } = {}) {
+function keepOf(session, sid, { buffersDir, writer = null, log = WARN } = {}) {
   if (session._headKeep) return session._headKeep;
   const file = headFileOf(buffersDir, sid);
   if (!file) return null;
@@ -115,7 +116,7 @@ function keepOf(session, sid, { buffersDir, writer = null, log = (l) => console.
       if (session._headFailed) { holdCut(session, sid, text, log); return; }
       if (queued + text.length > QUEUE_MAX) { failed(session, sid, Object.assign(new Error('the unwritten cuts passed their bound'), { code: 'EQUEUE' }), log); holdCut(session, sid, text, log); return; }
       q.push(text); queued += text.length;
-      try { W().dirty(file, opts); } catch (e) { failed(session, sid, e, log); }
+      try { W().dirty(file, { name: 'journal-head.write', ...opts }); } catch (e) { failed(session, sid, e, log); }   // the hand-off by its row's name (src/timed-sync.js; test-architecture §72)
     },
     unwritten(withFlight = false) { const out = withFlight ? q.slice() : q.slice(inFlight); if (withFlight) inFlight = 0; q.length = withFlight ? 0 : inFlight; queued = q.reduce((n, t) => n + t.length, 0); return out; },   // s2: a batch still in flight stays with its job — it lands on disk, or fails and is held then
     forget() {
@@ -137,11 +138,12 @@ function removeBoth(file) { for (const f of [file, `${file}.1`]) fs.rm(f, { forc
  *  process never kept: nothing asked of the writer */
 function forgetFile(file) { const K = KEEPS.get(file); if (K) K.forget(); }
 
-/** a handle closed once, the number forgotten in the statement that closes it; a failed close said (test-fd-close-census) */
-async function closeOnce(fh, f) { if (!fh) return; await fh.close().catch((e) => { try { console.warn(`[journal-head] ${path.basename(f)}: its close failed (${(e && e.code) || e})`); } catch { } }); }
+/** a handle closed once, the number forgotten in the statement that closes it; a failed close said by the SESSION's id, never a file's
+ *  name (test-fd-close-census; test-journal-names) */
+async function closeOnce(fh, sid) { if (!fh) return; await fh.close().catch((e) => { try { console.warn(`[journal-head] ${sid}: a head file's close failed (${(e && e.code) || e})`); } catch { } }); }
 /** The last bytes of the head — the live file, or its rotated copy when the live one is empty — from its first whole line, and whether its
  *  last byte ends a line (round 354 S2: a hub killed during an append leaves a torn last line). Off the loop. → { text, torn } */
-async function headEnd(file, max = END_MAX) {
+async function headEnd(file, max = END_MAX, sid = null) {
   for (const f of [file, `${file}.1`]) {
     let fh = null;
     try {
@@ -153,7 +155,7 @@ async function headEnd(file, max = END_MAX) {
       const text = buf.toString('utf8', 0, got);
       const whole = n < size ? text.slice(text.indexOf('\n') + 1) : text;
       return f === file ? { text: whole, torn: got > 0 && buf[got - 1] !== 10 } : { text: whole, torn: false };
-    } catch { /* no such file, or unreadable: the next (a head not read is joined as none — every record appended) */ } finally { const h = fh; fh = null; await closeOnce(h, f); }
+    } catch { /* no such file, or unreadable: the next (a head not read is joined as none — every record appended) */ } finally { const h = fh; fh = null; await closeOnce(h, sid); }
   }
   return { text: '', torn: false };
 }
@@ -173,12 +175,12 @@ function keepCut(session, sid, cutText, opts = {}) {
     }
     const text = recordLinesOf(cutText);
     if (!text) return;   // a cut of no record (acks alone): the seam is still ahead
-    if (session._headFailed) { holdCut(session, sid, text, opts.log || ((l) => console.warn(l))); return; }   // M4
+    if (session._headFailed) { holdCut(session, sid, text, opts.log || WARN); return; }   // M4
     const K = keepOf(session, sid, opts);
     if (!K) return;
     const first = session._headJoined !== true;
     session._headJoined = true;
-    const step = first ? () => headEnd(K.file).then((end) => K.push((end.torn ? '\n' : '') + text.slice(RING.seamOverlap(end.text.slice(0, end.text.lastIndexOf('\n') + 1), text))), () => K.push(text)) : () => K.push(text);   // s4 (round 360): the seam against the end's whole lines, then the fresh line
+    const step = first ? () => headEnd(K.file, END_MAX, sid).then((end) => K.push((end.torn ? '\n' : '') + text.slice(RING.seamOverlap(end.text.slice(0, end.text.lastIndexOf('\n') + 1), text))), () => K.push(text)) : () => K.push(text);   // s4 (round 360): the seam against the end's whole lines, then the fresh line
     session._headChain = (session._headChain || Promise.resolve()).then(step, step);
   } catch { }
 }
@@ -215,7 +217,7 @@ async function readHead(session, sid, { buffersDir } = {}) {
       const rest = carry + dec.end();
       if (rest) pages.push(rest.endsWith('\n') ? rest : rest + '\n');
       files.unshift(pages); left -= n;
-    } catch { /* none, or unreadable: the rest of the head as read */ } finally { const h = fh; fh = null; await closeOnce(h, f); }
+    } catch { /* none, or unreadable: the rest of the head as read */ } finally { const h = fh; fh = null; await closeOnce(h, sid); }
   }
   return files.flat();
 }

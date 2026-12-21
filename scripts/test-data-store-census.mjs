@@ -513,6 +513,7 @@ const DELETION_CALLS = Object.freeze({
   // B-574d follow 4 (lane nl-migrations, 主开发 r5221): home-rename.js +1 — the synced replace's own temp removed when its final rename fails
   'src/server/engine-distribution.js': 16, 'src/server/handed-sweep.js': 1, 'src/server/home-rename.js': 3, 'src/server/hook-root-watch.js': 1, 'src/server/host-tokens.js': 3,
   'src/server/hub-tmp.js': 1, 'src/server/incident-wiring.js': 2, 'src/server/job-secrets-door.js': 2, 'src/server/jobs-wiring.js': 1,
+  'src/server/journal-head.js': 1,   /* B-54e3 THE KEPT HEAD (lane hub-loop-stalls, 主开发 r14746 (d)): removeBoth — a head file and its rotated copy removed again when an append in flight lands after the end door (round 354 M3); no remover row: its keep list is no store */
   'src/server/local-index.js': 1, 'src/server/migrations.js': 5, 'src/server/oat-mint.js': 3, 'src/server/otel-ingest.js': 1, 'src/server/ops-routes.js': 1,
   'src/server/plugin-install.js': 6, 'src/server/plugin-loader.js': 2, 'src/server/provider-spawn.js': 2, 'src/server/provider-test.js': 1,
   /* lane lg-store-writes (B-574d, the pages' small unit, 主开发 r6600): +2 — each publish road's own landed file removed again when its page was taken down during the twin's removal (the row read after the last await) */ 'src/server/published-pages.js': 12, 'src/server/rewind-keep-worker.js': 7, 'src/server/rewind-kept-door.js': 2, 'src/server/sealed-json.js': 1,

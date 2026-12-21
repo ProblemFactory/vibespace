@@ -906,8 +906,14 @@ console.log('— ⑬ the whole history: the steps before the journal\'s 800 KB r
     ok(bounded.won === 'next' && bounded.said === 1 && unbounded.won === 'still waiting',
       'a warm whose store read never returns holds the queue\'s head 50 ms at most here (10 s on the hub): the next warm goes on, said ONCE; CONTROL a copy with the head unbounded keeps the next one waiting', { bounded, unbounded });
   } finally { process.env.HOME = preHome; }
-  // the base ACP reader is UNCHANGED (only agy has a transcript)
-  ok(!/historySplice|warmHistory|transcript/.test(fs.readFileSync(path.join(REPO, 'src/acp-message-manager.js'), 'utf8').split('class AcpSessionMessages')[1].split('\nAcpMessageManager._seen')[0]), 'the base AcpSessionMessages is unchanged (no transcript read — the backfill lives in the agy subclass)');
+  // the base ACP reader is UNCHANGED (only agy has a transcript). B-54e3 THE KEPT HEAD (主开发 r14746 (e)): the law holds at its tip — the
+  // class's one new word is the readers' own «not loaded» code, 'transcript_reader_restarting' (the code every reader and the page already
+  // share), a word and no read; its whole read parses what the hub HANDS it (wholeRead: the hub's own kept head, read by
+  // src/server/journal-head.js), never a transcript. RED (by construction): a transcript read planted in the class is caught
+  const baseOf = (t) => t.split('class AcpSessionMessages')[1].split('\nAcpMessageManager._seen')[0].replace(/'transcript_reader_restarting'/g, "'NOT_LOADED_CODE'");
+  const baseSrc = fs.readFileSync(path.join(REPO, 'src/acp-message-manager.js'), 'utf8'), BASE_LAW = /historySplice|warmHistory|transcript/;
+  const basePlanted = baseSrc.replace('class AcpSessionMessages {', 'class AcpSessionMessages {\n  _readTranscript(f) { return fs.readFileSync(f); }');
+  ok(!BASE_LAW.test(baseOf(baseSrc)) && basePlanted !== baseSrc && BASE_LAW.test(baseOf(basePlanted)), 'the base AcpSessionMessages is unchanged (no transcript read — the backfill lives in the agy subclass; the «not loaded» code word is no read); RED: a transcript read planted in it is caught');
   ok(!/openSync|readdirSync|readFileSync/.test(fs.readFileSync(path.join(REPO, 'src/agy-backfill.js'), 'utf8')), 'the backfill reads through the ONE gate (agy-store-fs linesFrom), never fs itself');
   // THE RING CUT (acp-events): the live buffer's 800 000-byte bound starts on a whole line
   const evSrc = fs.readFileSync(path.join(REPO, 'src/server/stdout/acp-events.js'), 'utf8');
