@@ -1239,7 +1239,7 @@ class JobManager {
    *  unknown keeps (a view, the owner lookup, the Ports' «is its job gone»), a writer refuses by name, the job-logs clean removes nothing */
   archiveUnknown() { return !this.archive && !!this._turned; }
   /** the hold's code as its words say it: «not read yet» (and the line's own codes) worded by recWaitWords, any other code as it is */
-  _archiveCode() { const u = this._unread.archive, code = u ? u.code : 'not read yet'; return REC_UNANSWERED.has(code) ? recWaitWords(code) : String(code || 'unknown'); }
+  _archiveCode() { const u = this._unread.archive, code = u ? u.code : 'not read yet'; if (u && u.owed) return 'its last write has not landed yet'; return REC_UNANSWERED.has(code) ? recWaitWords(code) : String(code || 'unknown'); }   // 主开发 r14731 (b): an owed write's hold worded, never the raw code to a person
   /** row B-1ec1 slice C (主开发 r14702 (1), (2)): THE ARCHIVE's FIRST READ, OFF THE LOOP — ONE ask in flight for the whole engine (a second
    *  asker joins it). Its answer takes TODAY's roads (_archiveAnswer): whole data is the archive; NO FILE is an empty archive at once,
    *  never held; torn bytes or a read that FAILED take their own road (their notes and items as today). Only a read that did not ANSWER
@@ -1283,10 +1283,9 @@ class JobManager {
     try { this.d.broadcast('jobs-updated', { archived: [] }); } catch { }   // 主开发 r14721 point 4: the pages told at EVERY first answer (a panel that asked in the first moments never keeps «none»)
     if (this._recordsHeld()) return;
     if (this._unjudged && this._unjudged.size) {
-      try { this._judgeNotifs(); } catch (e) { this.d.log('[jobs] the waiting notices could not be judged again:', e && e.message); }
+      try { this._judgeNotifs(); } catch (e) { this.d.log(`[jobs] the waiting notices could not be judged again at the archive's answer (${(e && (e.code || e.name)) || 'error'})`); }   // r14731 (d): its code alone
       for (const [cid, l] of this.pendingNotifs) if ((l || []).some((n) => n && n.jobId)) { try { this.d.onStash?.(cid); } catch { } }
     }
-    if (this._fwdWaitsArchive) { this._fwdWaitsArchive = false; this.forwardsReconcile('the archive read'); }
   }
   /** row B-1ec1 slice C (主开发 r14702): what a road that CAN WAIT awaits before it reads the archive — the first read's answer inside the
    *  line's bound; null when there is nothing to wait for (read, or before the boot's first turn). A HELD archive is asked again here and
@@ -1350,6 +1349,25 @@ class JobManager {
     }
     this.archive.sort(archiveOrder);
     if (a.state === 'data' || a.state === 'missing') { this._skeletonsOwedBuild(); this._takeOutsOwed(); }   // row B-1ec1 slice C (主开发 r14721 point 3): what waited for the archive's whole answer
+    else if (a.state === 'corrupt' && !this._unread.archive) this._owedAtTorn();   // 主开发 r14731 (a): torn bytes SET ASIDE — the owed paid or cleared, said which (not set aside: held, both kept owed)
+    this._fwdAtAnswer();   // 主开发 r14731 (e): every road of an answer clears the forwards' wait
+  }
+  /** 主开发 r14731 (a): THE ARCHIVE ANSWERED TORN and its bytes were SET ASIDE (an empty archive now, its old records a person's to move):
+   *  the owed skeletons are PAID (no record of the archive stands now, so none is beside one — as a boot over a torn archive builds
+   *  them) and the owed take-outs are CLEARED (the stale copies are in the bytes set aside, no longer in the archive) — said once */
+  _owedAtTorn() {
+    const sk = this._skeletonsAfterArchive, n = sk ? sk.ids.length : 0, t = this._takeOutOwed ? this._takeOutOwed.size : 0;
+    if (!sk && !t) return;
+    this._skeletonsOwedBuild();
+    if (this._takeOutOwed) this._takeOutOwed.clear();
+    this.d.log(`[jobs] ${path.basename(this.archiveFile)} answered torn and its bytes were set aside: ${n} owed skeleton(s) built, ${t} owed take-out(s) dropped (their stale copies are in the bytes set aside)`);
+  }
+  /** 主开发 r14731 (e): a forwards' pass refused while the archive was not read runs at the archive's answer, on every road (the first ask,
+   *  the owed hold's read, a failed read's read again); still held by another hold: the flag clears and that hold's lift asks it */
+  _fwdAtAnswer() {
+    if (!this._fwdWaitsArchive || this.archiveUnknown()) return;
+    this._fwdWaitsArchive = false;
+    if (!this._recordsHeld()) this.forwardsReconcile('the archive read');
   }
   /** 主开发 r14721 point 3: A TORN STORE's SKELETONS whose archive ids could not be read at the late load (the archive not read) are built
    *  at the archive's whole answer — never one beside an id the archive holds (the double record of an older row) */
@@ -1364,11 +1382,13 @@ class JobManager {
    *  and jobs.json's) is taken out at the archive's whole answer, hidden while it is taken out; never skipped for good */
   _takeOutsOwed() {
     const owed = this._takeOutOwed; if (!owed || !owed.size || !this.archive || this._unread.archive || this.readOnly) return;
-    const ids = [...owed].filter((id) => !this.jobs.has(id) && !this._archiveHandedIds.has(id) && this.archive.some((r) => r && r.id === id)); owed.clear();
+    const ids = [...owed].filter((id) => !this.jobs.has(id) && !this._archiveHandedIds.has(id) && this.archive.some((r) => r && r.id === id));
+    owed.clear(); for (const id of ids) owed.add(id);   // an id the archive does not hold (or live again) owes nothing
     if (!ids.length) return;
     for (const id of ids) this._archiveTakingOut.add(id);
     const w = this._writeArchive(this._archiveNext().filter((r) => !ids.includes(r.id)), { onLanded: () => { for (const id of ids) this._archiveTakingOut.delete(id); } });
-    if (!w.ok) for (const id of ids) this._archiveTakingOut.delete(id);
+    if (!w.ok) { for (const id of ids) this._archiveTakingOut.delete(id); return; }   // 主开发 r14731 (a): the write REFUSED — the take-outs stay OWED (paid at the archive's next whole answer), never skipped for good
+    owed.clear();
   }
   /** THE archive write — THROUGH THE STORE WRITER (B-0248 step 3, lane bl-loop-b, 主开发 r1478/r1506): an act (jobs-archive.write,
    *  rank 0), its bytes made NOW, at the hand-off (frozen: never the live array). → at once {ok:false, error} for a refusal BY NAME
@@ -1785,13 +1805,13 @@ class JobManager {
     // kept — unless the job was cleared AGAIN (verify r4, reproduced): a frame rendered BETWEEN two clears reads the
     // sentence too and carries the words the second clear took; the frame has no time, so that case fails closed
     const reads = text.includes(CLEARED_TEXT);
-    let cleared = false;
+    let cleared = false, unknown = false;
     for (const id of new Set(ids)) {
       const j = this.jobs.get(id) || (this._archiveNext() || []).find((r) => r && r.id === id) || null;   // B-0248 step 3: a clear handed and not landed yet is a clear
-      if (!j && (this.archiveUnknown() || this._unread.archive)) { cleared = true; break; }   // row B-1ec1 slice C (主开发 r14721 must 1): an id neither live nor found while the archive is NOT READ (its first read out or held, or a failed read's hold) — FAILS CLOSED, held as the sentence (a cleared archived job's old words are never delivered)
+      if (!j && (this.archiveUnknown() || this._unread.archive)) { unknown = true; continue; }   // row B-1ec1 slice C (主开发 r14731 must 1): an id neither live nor found while the archive is NOT READ (its first read out or held, a failed read's hold, an owed write's) — whether it was cleared cannot be told
       if (j && j.clearedAt && (!reads || j.reclearedAt)) { cleared = true; break; }
     }
-    if (!cleared) return null;
+    if (!cleared) return unknown ? { keep: true } : null;   // the ladder's own KEEP: the entry held, its text unchanged, judged again at every read — never the cleared sentence written over it
     const label = typeof e.fromName === 'string' && /^Background Work · /.test(e.fromName);
     return { text: CLEARED_TEXT, ...(label ? { fromName: 'Background Work · ' + CLEARED_TEXT } : {}) };
   }
@@ -3326,7 +3346,7 @@ class JobManager {
       // 主开发 r14721 must 2 (the law of slices A and B): THE LIFT JUDGES ONLY AN ANSWER ASKED AT OR AFTER ITS OWN PROOF — the listing's
       // picture (a set-aside record), else this look (the stamp's process judged gone just now). _recRead shares an ask already in flight
       // (a press's own read): a shared answer older than the proof is OWED — asked again in the lift's place, never judged
-      const proofAt = Number(listing && listing.askedAt) > 0 ? Math.min(Number(listing.askedAt), now()) : now();
+      const proofMono = Number(listing && listing.askedMono) > 0 ? Math.min(Number(listing.askedMono), monoNow()) : monoNow();   // 主开发 r14731 (e): on the hub's monotonic clock (a wall clock's step back never makes a lift ask again)
       const ask = (name) => this._recRead(job, run, name, { lift: true });
       const p = run._lateLift = Promise.all([ask('exit.json'), ask('pressure.json')]).then(([exit, pressure]) => {
         if (run._lateLift === p) delete run._lateLift;
@@ -3334,11 +3354,11 @@ class JobManager {
           const mine = aside ? !!(this._setAside && this._setAside.has(job)) : !!(this._lateDoors && this._lateDoors.has(run));
           if (!this._lateStill(job, run) || !mine) return;   // (4): read again after the await
           if (aside) this._setAside.delete(job); else this._lateDoors.delete(run);
-          const fresh = (a) => !!a && (recHeld(a) || Number(a.askedAt) >= proofAt);   // a KEPT record is the record (whole after its proof, or a final absent)
+          const fresh = (a) => !!a && (recHeld(a) || Number(a.askedMono) >= proofMono);   // a KEPT record is the record (whole after its proof, or a final absent)
           if (!fresh(exit) || !fresh(pressure)) { this._lateDoor(job, run, { listing, stampA, aside }); return; }   // must 2: a shared answer from before the proof — asked again
           this._lateDoor(job, run, { listing, stampA, aside, late: { asked: true, exit, pressure } });
-        } catch (e) { this.d.log(`[jobs] ${job.id}: the late door's judge failed (${(e && (e.code || e.name)) || 'error'}): ${(e && e.message) || e}`); }   // 主开发 r14721 point 6: said by its code, never an unhandled rejection
-      }, (e) => { if (run._lateLift === p) delete run._lateLift; this.d.log(`[jobs] ${job.id}: the late door's record reads failed (${(e && (e.code || e.name)) || 'error'}): ${(e && e.message) || e}`); });
+        } catch (e) { this.d.log(`[jobs] ${job.id}: the late door's judge failed (${(e && (e.code || e.name)) || 'error'})`); }   // 主开发 r14721 point 6 / r14731 (d): said by its code (else its name) alone, never a message
+      }, (e) => { if (run._lateLift === p) delete run._lateLift; this.d.log(`[jobs] ${job.id}: the late door's record reads failed (${(e && (e.code || e.name)) || 'error'})`); });
       return 'awaits';
     }
     if (this._setAside && this._setAside.has(job)) return 'aside';   // still not judged (C2): the next listing
@@ -6127,7 +6147,7 @@ class JobManager {
     const asks = run._recAsk || (run._recAsk = new Map());
     if (asks.has(name)) return asks.get(name);
     const r = run._rec || (run._rec = {});
-    const f = path.join(this._ctlDir(job, run.startedAt), name), askedAt = now();
+    const f = path.join(this._ctlDir(job, run.startedAt), name), askedAt = now(), askedMono = monoNow();   // askedMono (row B-1ec1 slice C, 主开发 r14731 (e)): the ask's moment on the hub's monotonic clock — a lift's proof is ordered on it
     const p = this._recAsk(() => (this.d.recFs || fs.promises).readFile(f, 'utf-8').then((text) => ({ text }), (error) => ({ error })), { lift }).then((read) => {   // d.recFs: a suite's stand-in file layer (readFile)
       asks.delete(name);
       if (recHeld(r[name])) return r[name];   // kept meanwhile (the boot's read)
@@ -6138,9 +6158,9 @@ class JobManager {
       // before that proof is that read's answer and is asked again; a missing one asked after the proof is FINAL («no exit record»,
       // answered). A STOPPING RECORD IS NEVER KEPT (each stop of the wrapper writes its own): every press reads it afresh
       const gone = name === 'exit.json' && !!run._goneAt && askedAt >= run._goneAt;
-      r[name] = a.state === 'data' ? { state: 'data', value: a.value, askedAt, ...((name === 'exit.json' ? gone : recWhole(name, a.value)) ? {} : { notWhole: true }) }
-        : a.state === 'missing' ? { state: 'missing', askedAt, ...(gone || (name === 'bound.json' && askedAt >= spawnOf(run) + (this.d.startLookMs || START_LOOK_MS) + (this.d.recBoundLookMs || REC_BOUND_LOOK_MS)) ? { final: true } : {}) }
-          : { state: 'unreadable', code, askedAt, ...(REC_UNANSWERED.has(code) ? { waiting: true } : {}) };
+      r[name] = a.state === 'data' ? { state: 'data', value: a.value, askedAt, askedMono, ...((name === 'exit.json' ? gone : recWhole(name, a.value)) ? {} : { notWhole: true }) }
+        : a.state === 'missing' ? { state: 'missing', askedAt, askedMono, ...(gone || (name === 'bound.json' && askedAt >= spawnOf(run) + (this.d.startLookMs || START_LOOK_MS) + (this.d.recBoundLookMs || REC_BOUND_LOOK_MS)) ? { final: true } : {}) }
+          : { state: 'unreadable', code, askedAt, askedMono, ...(REC_UNANSWERED.has(code) ? { waiting: true } : {}) };
       try { this._recAnswered(job, run, name, r[name]); } catch (e) { this.d.log(`[jobs] ${job.id}: the answer of its ${name} could not be taken: ${(e && e.message) || e}`); }   // 主开发 r14222 b: the stored answer still resolves every awaiter
       return r[name];
     });
@@ -6245,15 +6265,16 @@ class JobManager {
       if (run._lateLift) return;
       const half = Math.max(1, Math.floor((this.d.recLineMax || REC_LINE_MAX) / 2));
       if (((this._recQ && this._recQ.length) || 0) + 1 > half) { (this._lateDoors || (this._lateDoors = new Map())).set(run, { job, judge: { stamp } }); return; }
-      const proofAt = now();   // must 2: the sample asked at or after this judge's own look, never a shared older answer
+      const proofMono = monoNow();   // must 2: the sample asked at or after this judge's own look, never a shared older answer (the monotonic clock)
       const p = run._lateLift = this._recRead(job, run, 'pressure.json', { lift: true }).then((pa) => {
         if (run._lateLift === p) delete run._lateLift;
         try {
           if (!this._lateStill(job, run)) return;   // (4): read again after the await
-          if (!(pa && Number(pa.askedAt) >= proofAt)) { this._bootJudgeLate(job, run, stamp, exit); return; }   // a shared answer from before its look: asked again
+          // a shared answer from before its look: asked again — no KEPT clause here (as the lift's has): the memory sample is never kept
+          if (!(pa && Number(pa.askedMono) >= proofMono)) { this._bootJudgeLate(job, run, stamp, exit); return; }
           this._bootJudgeLate(job, run, stamp, exit, pa);
-        } catch (e) { this.d.log(`[jobs] ${job.id}: the late judge failed (${(e && (e.code || e.name)) || 'error'}): ${(e && e.message) || e}`); }   // 主开发 r14721 point 6: said by its code
-      }, (e) => { if (run._lateLift === p) delete run._lateLift; this.d.log(`[jobs] ${job.id}: the late judge's memory sample read failed (${(e && (e.code || e.name)) || 'error'}): ${(e && e.message) || e}`); });
+        } catch (e) { this.d.log(`[jobs] ${job.id}: the late judge failed (${(e && (e.code || e.name)) || 'error'})`); }   // 主开发 r14721 point 6 / r14731 (d): its code (else its name) alone
+      }, (e) => { if (run._lateLift === p) delete run._lateLift; this.d.log(`[jobs] ${job.id}: the late judge's memory sample read failed (${(e && (e.code || e.name)) || 'error'})`); });
       return;
     }
     if (exit) this._finalizeRun(job, run, exit, 'boot');

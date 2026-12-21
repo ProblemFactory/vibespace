@@ -16452,7 +16452,7 @@ export default {
   "New records": "新しいレコードの種類",
   "exit code {n}": "終了コード {n}",
   "The job records cannot be read right now ({why}). VibeSpace reads them again every few minutes; For you says what to check.": "ジョブの記録を今は読めません（{why}）。VibeSpace は数分ごとに読み直します。確認することは「あなた宛て」に書かれています。",
-  "The job records cannot be read right now ({why}).": "ジョブの記録を今は読めません（{why}）。",
+  "The job records cannot be read right now — {file} in VibeSpace's data folder could not be read ({why}). No record is lost: nothing is written over it.": "ジョブの記録を今は読めません——VibeSpace のデータフォルダーの {file} を読めませんでした（{why}）。記録は失われていません：上書きはしません。",
   "session-card::Mark": "マーク",
   "msg-role::Assistant": "エージェント",
   "msg-role::Tool": "ツール",

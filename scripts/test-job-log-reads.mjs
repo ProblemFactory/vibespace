@@ -1383,27 +1383,30 @@ console.log('⑮ row B-1ec1 slice C (主开发 r14702) — after the boot\'s fir
   // judged — «no exit record»: the run ended as died with its environment
   const STALE_JUDGED = copy([['          if (!fresh(exit) || !fresh(pressure)) { this._lateDoor(job, run, { listing, stampA, aside }); return; }', '          /* MUTANT: a shared answer from before the proof judged */']]);
   // a layer whose read is TAKEN when asked (its bytes then) and DELIVERED at the gate: an answer older than what the disk holds now
-  const snap = (held = () => false) => { let open = null; const L = { reads: 0, names: [], gate: new Promise((r) => { open = r; }) }; L.open = () => open(); L.readFile = async (p) => { L.reads++; L.names.push(path.basename(p)); const v = fs.promises.readFile(p, 'utf-8').then((text) => ({ text }), (error) => ({ error })); if (held(p)) await L.gate; const r = await v; if (r.error) throw r.error; return r.text; }; return L; };
+  // (主开发 r14731: `taken` says when a held read's inner read has TAKEN its bytes — the leg awaits it before the wrapper's last write)
+  const snap = (held = () => false) => { let open = null, tookIt = null; const L = { reads: 0, names: [], gate: new Promise((r) => { open = r; }), taken: new Promise((r) => { tookIt = r; }) }; L.open = () => open(); L.readFile = async (p) => { L.reads++; L.names.push(path.basename(p)); const v = fs.promises.readFile(p, 'utf-8').then((text) => ({ text }), (error) => ({ error })); if (held(p)) { await v; tookIt(); await L.gate; } const r = await v; if (r.error) throw r.error; return r.text; }; return L; };
   const sceneW2 = async (Mod, tag) => {
     const S = snap((p) => /exit\.json$/.test(p)); let J = null;
     try {
       J = started(engineOf(Mod, mkDir('slicec-proof-' + tag), undefined, { recFs: S, recReadBoundMs: 60000 }));
       await waitFact(() => !!J._turned, 2000);
       const n = replaysOf(J), { j, run } = lateJob(J, 'jb-1ec1a0b1', 'task');
-      const t0 = Date.now(), press = J._recRead(j, run, 'exit.json');   // a press's own read, asked before the wrapper's last write
-      fs.writeFileSync(path.join(J._ctlDir(j, T2), 'exit.json'), JSON.stringify({ code: 9, endedAt: Date.now() }));   // its last write lands after that ask
-      await waitFact(() => Date.now() > t0, 1000);   // the clock past the press's ask: the proof comes after it by construction
+      const press = J._recRead(j, run, 'exit.json');   // a press's own read of the set-aside job
+      await S.taken;   // ITS INNER READ HAS TAKEN ITS BYTES (no record then): by construction, before the wrapper's last write
+      fs.writeFileSync(path.join(J._ctlDir(j, T2), 'exit.json'), JSON.stringify({ code: 9, endedAt: Date.now() }));   // its last write lands after that read
       (J._setAside || (J._setAside = new Set())).add(j);
-      J._liftSetAside({ rows: new Map(), askedAt: Date.now() });   // the listing that proves the wrapper gone
+      J._liftSetAside({ rows: new Map(), askedAt: Date.now() });   // the listing that proves the wrapper gone (its look after the press's ask)
       const shared = !!run._lateLift;
-      S.open(); await press;   // the press's read answers what it read when asked: no record
+      S.open(); const pa = await press;   // the press's read answers what it took when asked
+      const formed = !!pa && pa.state === 'missing';
       while (run._lateLift) await run._lateLift;   // the lift's own promises (asked again where its answer was older than its proof)
-      return { shared, ended: !!run.endedAt, exit: run.exit === undefined ? 'unset' : run.exit, cause: run.cause || null, replays: n.replays };
+      return { formed, shared, ended: !!run.endedAt, exit: run.exit === undefined ? 'unset' : run.exit, cause: run.cause || null, replays: n.replays };
     } finally { S.open(); if (J) try { J.shutdown(); } catch { } }
   };
   const w2b = await sceneW2(MOD, 'real'), w2R = await sceneW2(STALE_JUDGED, 'red');
-  ok(w2b.shared && w2b.ended && w2b.exit === 9, '(w) 主开发 r14721 must 2: A SHARED ANSWER FROM BEFORE THE LIFT\'s PROOF IS ASKED AGAIN, NEVER JUDGED — the press\'s read older than the listing\'s proof (no record then); asked again, the run ended on its record (code 9)', w2b);
-  ok(w2R.ended && w2R.exit === null && w2R.cause === 'env-restart', 'RED (a copy judging the shared answer): «no exit record» — the run ended as died with its environment while its record (code 9) stood — the law above bites', w2R);
+  const w2row = (x, cond, name) => (x.formed ? ok(cond, name, x) : ok(false, `NOT FORMED — ${name}: the press's shared answer was not «missing» (its read did not take its bytes before the wrapper's last write)`, x));
+  w2row(w2b, w2b.shared && w2b.ended && w2b.exit === 9, '(w) 主开发 r14721 must 2: A SHARED ANSWER FROM BEFORE THE LIFT\'s PROOF IS ASKED AGAIN, NEVER JUDGED — the press\'s read older than the listing\'s proof (no record then); asked again, the run ended on its record (code 9)');
+  w2row(w2R, w2R.ended && w2R.exit === null && w2R.cause === 'env-restart', 'RED (a copy judging the shared answer): «no exit record» — the run ended as died with its environment while its record (code 9) stood — the law above bites');
 
   // (6) 主开发 r14721 point 7: A LIFT NEVER TAKES THE LINE PAST HALF — the line at three of its half (one read out, three waiting): the lift
   // asks nothing and its record stays set aside for a later pass. RED: a copy with no cap
@@ -1444,22 +1447,26 @@ console.log('⑮ row B-1ec1 slice C (主开发 r14702) — after the boot\'s fir
   ok(y2.asked === 0 && y2.parked && !y2.ended, '(y) 主开发 r14721: THE LATE JUDGE PARKED past half the line — no ask, the run owed to a later pass (not ended)', y2);
   ok(y2R.asked === 1 && !y2R.parked, 'RED (a copy with no cap): the late judge asks past half the line — the law above bites', y2R);
 
-  // must 1 (主开发 r14721): THE STASH JUDGE FAILS CLOSED while the archive is not read — a hand-back naming a CLEARED archived job, judged
-  // while the archive's first read is held: held as the sentence, never delivered with its old words. RED: a judge that answers null
-  const JUDGE_NULL = copy([['      if (!j && (this.archiveUnknown() || this._unread.archive)) { cleared = true; break; }', '      /* MUTANT: the stash judge answers null over an archive not read */']]);
+  // must 1 (主开发 r14731): THE STASH JUDGE KEEPS WHAT IT CANNOT JUDGE — while the archive is not read, a hand-back naming an archived job NOT
+  // cleared is KEPT (the ladder's own verdict: held, its text unchanged, judged again at every read); once the archive has been read, that
+  // entry is delivered as it is (null) and a CLEARED job's is held as the sentence. RED: a copy answering the cleared sentence while held
+  const JUDGE_SENTENCE = copy([['      if (!j && (this.archiveUnknown() || this._unread.archive)) { unknown = true; continue; }', '      if (!j && (this.archiveUnknown() || this._unread.archive)) { cleared = true; break; }   /* MUTANT: the cleared sentence over an archive not read */']]);
   const sceneZ3 = async (Mod, tag) => {
-    const dir = mkDir('slicec-stash-' + tag); fs.writeFileSync(path.join(dir, 'jobs-archive.json'), JSON.stringify([{ ...archRec('jb-1ec1c0d1'), clearedAt: T2 + 3000 }]));
-    const A = never(() => true); let J = null;
+    const dir = mkDir('slicec-stash-' + tag); fs.writeFileSync(path.join(dir, 'jobs-archive.json'), JSON.stringify([archRec('jb-1ec1c0d1'), { ...archRec('jb-1ec1c0d2'), clearedAt: T2 + 3000 }]));
+    const entry = (id) => ({ text: `task "made-up" (${id}): done exit=0 — poll ${id}`, fromName: 'Background Work · made-up' });
+    const A = layer(() => true); let J = null;
     try {
       J = started(engineOf(Mod, dir, undefined, { archiveFs: A, recReadBoundMs: 150 }));
       await waitFact(() => !!(J._unread.archive && J._unread.archive.first), 3000);
-      const v = J.judgeHeldEntry({ text: 'task "made-up d1" (jb-1ec1c0d1): done exit=0 — poll jb-1ec1c0d1', fromName: 'Background Work · made-up d1' });
-      return { held: !!v, text: v ? v.text : null, label: v ? v.fromName || null : null };
-    } finally { if (J) try { J.shutdown(); } catch { } }
+      const held = J.judgeHeldEntry(entry('jb-1ec1c0d1'));   // an archived job nobody cleared, judged while the archive is not read
+      A.open(); await waitFact(() => !!J.archive && !J._archiveAskP, 3000);
+      return { held, plain: J.judgeHeldEntry(entry('jb-1ec1c0d1')), cleared: J.judgeHeldEntry(entry('jb-1ec1c0d2')) };
+    } finally { A.open(); if (J) try { J.shutdown(); } catch { } }
   };
-  const z3 = await sceneZ3(MOD, 'real'), z3R = await sceneZ3(JUDGE_NULL, 'red');
-  ok(z3.held && !/jb-1ec1c0d1/.test(z3.text || '') && /^Background Work · /.test(z3.label || ''), '(z3) 主开发 r14721 must 1: THE STASH JUDGE FAILS CLOSED while the archive is not read — a hand-back naming a cleared archived job is held as the sentence (its label too), never its old words', z3);
-  ok(!z3R.held, 'RED (a judge that answers null, a copy): the cleared job\'s old words would be delivered whole — the law above bites', z3R);
+  const z3 = await sceneZ3(MOD, 'real'), z3R = await sceneZ3(JUDGE_SENTENCE, 'red');
+  ok(!!z3.held && z3.held.keep === true && z3.held.text === undefined, '(z3) 主开发 r14731 must 1: WHILE THE ARCHIVE IS NOT READ an archived job nobody cleared is KEPT — the ladder\'s own verdict, its text unchanged (judged again at every read)', z3);
+  ok(z3.plain === null && !!z3.cleared && typeof z3.cleared.text === 'string' && !/jb-1ec1c0d2/.test(z3.cleared.text), '(z3) …ONCE THE ARCHIVE HAS BEEN READ the same entry is delivered as it is (null), and a CLEARED job\'s is held as the sentence', z3);
+  ok(!!z3R.held && typeof z3R.held.text === 'string' && !z3R.held.keep, 'RED (a copy answering the cleared sentence while not read): an uncleared archived job\'s words written over for good — the law above bites', z3R);
 
   // (z4) 主开发 r14721 point 7: THE FIRST ANSWER's ROAD — a notice of a job not live judged while the archive is not read WAITS, and the
   // forwards' pass is refused with its wait set; at the answer the waiting notices are judged and the forwards' pass runs. RED: a first
@@ -1481,9 +1488,11 @@ console.log('⑮ row B-1ec1 slice C (主开发 r14702) — after the boot\'s fir
       return { waited, fwdWaits, judged, fwd };
     } finally { A.open(); if (J) try { J.shutdown(); } catch { } }
   };
-  const z4 = await sceneZ4(MOD, 'real'), z4R = await sceneZ4(LANDS_NOTHING, 'red');
-  ok(z4.waited && z4.fwdWaits && z4.judged >= 1 && z4.fwd >= 1, '(z4) 主开发 r14721: THE FIRST ANSWER\'s ROAD — a notice that waited for the archive is judged at its answer, and the forwards\' pass it refused runs then', z4);
-  ok(z4R.waited && z4R.judged === 0 && z4R.fwd === 0, 'RED (a first answer that judges nothing that waited, a copy): the notice waits for good and the forwards\' pass never runs — the law above bites', z4R);
+  const FWD_NEVER = copy([["    this._fwdAtAnswer();   // 主开发 r14731 (e): every road of an answer clears the forwards' wait", '    /* MUTANT: the forwards\' wait never answered */']]);
+  const z4 = await sceneZ4(MOD, 'real'), z4R = await sceneZ4(LANDS_NOTHING, 'red'), z4F = await sceneZ4(FWD_NEVER, 'red-fwd');
+  ok(z4.waited && z4.fwdWaits && z4.judged >= 1 && z4.fwd >= 1, '(z4) 主开发 r14721 / r14731 (e): THE FIRST ANSWER\'s ROAD — a notice that waited for the archive is judged at its answer, and the forwards\' pass it refused runs then (its wait cleared on the answer\'s road)', z4);
+  ok(z4R.waited && z4R.judged === 0, 'RED (a first answer that judges nothing that waited, a copy): the notice waits for good — the law above bites', z4R);
+  ok(z4F.fwdWaits && z4F.fwd === 0, 'RED (a copy whose answer never clears the forwards\' wait): the refused pass never runs — the law above bites', z4F);
 
   // (z5) 主开发 r14721 point 7: THE ROUTES WHILE THE ARCHIVE IS HELD (the real wiring, its fake app): the archived list, a read by id and a
   // ✕ on an archived id each answer 503 records-unread with the first hold's own words and code — never an empty list, never «no such

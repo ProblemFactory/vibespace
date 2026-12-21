@@ -30,9 +30,9 @@ const KIND_ICON = {
 };
 
 // B-f276 cure r1: the list's error in the person's words — while jobs.json cannot be read the panel says why, never an empty list
-// row B-1ec1 slice C (主开发 r14721 point 5): the archive's FIRST read held (`first`: no For-you item, no timer of its own) says the sentence
-// without what is not true of it
-const listErrorText = (r) => (r && r.code === 'records-unread' ? (r.first ? t('The job records cannot be read right now ({why}).', { why: r.why || '' }) : t('The job records cannot be read right now ({why}). VibeSpace reads them again every few minutes; For you says what to check.', { why: r.why || '' })) : r.error);
+// row B-1ec1 slice C (主开发 r14721 point 5, r14731 (b) (c)): the archive's FIRST read held, or an owed write's (`first`: no For-you item, no
+// timer of its own) says the sentence without what is not true of it — and keeps what is: the file's name, «No record is lost»
+const listErrorText = (r) => (r && r.code === 'records-unread' ? (r.first ? t('The job records cannot be read right now — {file} in VibeSpace\'s data folder could not be read ({why}). No record is lost: nothing is written over it.', { why: r.why || '', file: r.file || 'jobs-archive.json' }) : t('The job records cannot be read right now ({why}). VibeSpace reads them again every few minutes; For you says what to check.', { why: r.why || '' })) : r.error);
 
 // expanded-card state survives the jobs-updated full re-render (2.357.0
 // sidebar unification — the rail panel is THE surface now, so it must not
