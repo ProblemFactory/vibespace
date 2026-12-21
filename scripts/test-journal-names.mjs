@@ -118,6 +118,7 @@ const JOURNAL_NAMES_RATCHET = Object.freeze({
     [5, 57],   // 2026-12-20, lane lg-vault-file (B-ae8c's rest, the browser keeper's three, 主开发 r14381 / r14436, on record 4477's tip): finishOwed's owed list on the census's kept list (its egress mark a boolean printed as fixed words — read as an address by the file's egress name), the two display members (the fresh daemon's display key, the display session's X display) on the code-name member table — no product byte; the file's row leaves the block
     [5, 50],   // 2026-12-20, lane lg-vault-file (B-ae8c's rest, the second family nobody holds, 主开发 r14540, on usage-hold-road's tip): channel-store's seven are NO journal line of the hub — six calls of its own stamps-file appender named journal, one call of pauseDoorsOf's say callback whose two callers print only their own words — the NOT A SEAM list (two rows, each proved: the appender's body and file, the callers pinned); no product byte; the file's row leaves the block
     [5, 44],   // 2026-12-20, lane lg-vault-file (B-ae8c's rest, the third family nobody holds, 主开发 r14585, on channel-store's tip): secret-shapes' six are calls of the masking module's own COLLECTOR (sayer: a push of the trigger's head into the caller's said list, for the sender's answer) — the NOT A SEAM list's third row, kind collector, EXACT 16 calls, its three proofs (the maker pushes and never logs; say bound once from it; THE HEAD, NEVER THE VALUE); no product byte; the file's row leaves the block
+    [5, 39],   // 2026-12-20/21, lane lg-vault-file (B-ae8c's rest, the fourth family nobody holds, 主开发 r14651, on the digest follow's tip): desktop-serve's four X-display members on the code-name member table (five rows), its one log of the backend fallback's line on DECLARED HERE (one row, its one seam, the sign-in's binding of the same name a finding); no product byte; the file's row leaves the block
   ]),
   'bl-jobs': Object.freeze([
     [0, 4],   // record 3998: its files' rows as they moved in from lane bl-ci's block
@@ -251,11 +252,17 @@ const codeCallMet = new Map();   // «file call» → how many times the census 
  *  (its receiver chain and its last part, blanks dropped) · how many times it is met · why. A ROW MAY BE ONLY A CODE NAME OF THE
  *  MACHINE's OWN (a display's number or word, a socket the hub made) — NEVER A NAME A PERSON GAVE. The census learns THAT member in
  *  THAT file, never a general rule. Counted and pinned as the call table: met exactly as many times as it admits; one more of the
- *  same text is UNSEEN as before, one fewer is RED (lower the entry). Two rows, no more without a ruling. */
+ *  same text is UNSEEN as before, one fewer is RED (lower the entry). Five rows (主开发 r14436: two; r14651: three more), no more without a
+ *  ruling. A member met more than once in ONE line's values is met once for that line (the line is what the row admits). */
 const CODE_NAME_MEMBERS = Object.freeze({
   'src/server/browser-keeper.js': Object.freeze({
     'nrec.display': Object.freeze({ members: 1, why: "the fresh daemon's display as ONE comparable word (src/browser-display.js displayKey: the display's kind, its socket, the platforms it offers, whether its Xvfb is) — a fact of the machine's own display, never a name a person gave" }),
     'rec.displaySession.display': Object.freeze({ members: 1, why: "the display session's X display (its number, :NN) the attach road's Chrome runs on — the display keeper's own, never a name a person gave" }),
+  }),
+  'src/desktop-serve.js': Object.freeze({   // 主开发 r14651: each the X display an app runs on — built by the product as a colon and the X server's own number (src/desktop-display.js 626 and 733), set on the record from the recipe's result or a part's facts (desktop-serve.js 1288, 1303), an adopted record's from the keeper's own record
+    'lv.target.display': Object.freeze({ members: 1, why: "the X display the launched app's attached instance runs on (':' and the X server's own number, src/desktop-display.js 626 / 733; set at desktop-serve.js 1288 / 1303) — a code name of the machine's own, never a name a person gave, never an address" }),
+    'rec.display': Object.freeze({ members: 2, why: "an app record's X display, ready and adopted (':' and the X server's own number, src/desktop-display.js 626 / 733; set at desktop-serve.js 1288 / 1303, an adopted record's from the keeper's own record) — a code name of the machine's own, never a name a person gave, never an address" }),
+    'other.display': Object.freeze({ members: 1, why: "the X display the app's other instance runs on (':' and the X server's own number, src/desktop-display.js 626 / 733; set at desktop-serve.js 1288 / 1303) — a code name of the machine's own, never a name a person gave, never an address" }),
   }),
 });
 const codeMemberMet = new Map();   // «file member» → how many times the census met it (filled by judgeText)
@@ -288,6 +295,17 @@ const NOT_A_SEAM = Object.freeze({
   }),
 });
 const notSeamMet = new Map();   // «file name» → how many times the census met it (filled by judgeText)
+/** 主开发 r14651 (B-ae8c, lane lg-vault-file): DECLARED HERE — a bare name a seam hands that the census cannot follow (the file
+ *  declares it more than once), read by the ONE declaration named here: file · the name · the exact text of that declaration · the
+ *  seam's line counted from it (`next`: 1 = the line after) · why. THE ROW ADMITS THAT ONE SEAM AND NO OTHER: a seam handed the name
+ *  anywhere else in the file stays a finding (unseen, red by name), and the declaration's text changed or moved leaves the seam unseen
+ *  and the row met 0 — RED. Counted and pinned (met exactly once a row); one row, no more without a ruling. */
+const DECLARED_HERE = Object.freeze({
+  'src/desktop-serve.js': Object.freeze({
+    line: Object.freeze({ decl: 'const line = M.fallbackLogLine(resolved);', next: 1, why: "the backend fallback's line (src/desktop-backends.js fallbackLogLine: «[desktop] backend fallback: <backend>→<backend> (<why>)», backend ids and a reason the code words), logged on the next line; the file binds line again at its sign-in (the sign-in's own value, read once for the run's stdin) — a seam handed THAT line is no seam this row admits, and stays a finding" }),
+  }),
+});
+const declMet = new Map();   // «file name» → how many seams the census read by the row's declaration (filled by judgeText)
 const reNm = (nm) => new RegExp(`(?<![\\w$.])${nm.replace(/\$/g, '\\$')}(?![\\w$])`);
 const logCallsIn = (body) => [...body.matchAll(SEAM_G), ...body.matchAll(MAYBE_G)].map((m) => callFrom(body, m.index + m[0].length - 1)[0]);
 const bodyOfFn = (text, open) => { let k = open; while (k < text.length && ' \t\r\n'.includes(text[k])) k++; return text[k] === '{' ? text.slice(k, codeEnd(text, k + 1) || k) : null; };
@@ -689,7 +707,7 @@ function judgeText(text, opts = {}) {   // the reader's switch (READ) holds for 
   const before = READ; READ = opts.read || READ_ALL;
   try { return judgeWith(text, opts); } finally { READ = before; }
 }
-function judgeWith(text, { literals = LITERAL, each = true, file = null, codeNames = CODE_NAME_HELPERS, codeCalls = CODE_NAME_CALLS, codeMembers = CODE_NAME_MEMBERS, notSeams = NOT_A_SEAM, kept = ADDRESS_KEPT, kinds = KIND_PARTS } = {}) {   // the two options are the r12017 RED controls' readers alone
+function judgeWith(text, { literals = LITERAL, each = true, file = null, codeNames = CODE_NAME_HELPERS, codeCalls = CODE_NAME_CALLS, codeMembers = CODE_NAME_MEMBERS, notSeams = NOT_A_SEAM, declHere = DECLARED_HERE, kept = ADDRESS_KEPT, kinds = KIND_PARTS } = {}) {   // the two options are the r12017 RED controls' readers alone
   const L = String(text).split('\n'), out = { hits: {}, unseen: {}, at: [], blind: [] }, add = (o, k) => { o[k] = (o[k] || 0) + 1; };
   const starts = [0];
   for (const l of L.slice(0, -1)) starts.push(starts[starts.length - 1] + l.length + 1);
@@ -868,6 +886,10 @@ function judgeWith(text, { literals = LITERAL, each = true, file = null, codeNam
         const isParam = READ.param && paramHere(p, op);   // (b): a parameter is the caller's value — never followed here
         let d = isParam ? null : follow(p);
         if (d === null && !isParam) d = followAll(p);   // RULE 2
+        if (d === null && !isParam && file && declHere[file] && declHere[file][p]) {   // r14651: DECLARED HERE — the one seam the row names, read by its one declaration
+          const row = declHere[file][p], at = `${file} ${p}`;
+          if (i - (row.next || 1) >= 0 && L[i - (row.next || 1)].trim() === row.decl && (declMet.get(at) || 0) < 1) { declMet.set(at, (declMet.get(at) || 0) + 1); d = row.decl.replace(/^(?:const|let|var)\s+[A-Za-z_$][\w$]*\s*=\s*/, '').replace(/;\s*$/, ''); }
+        }
         if (d !== null && READ.test) d = printedOf(d);   // (f): a declaration's own test is no value of the name
         if (d !== null) { const dd = READ.parts ? codeOnly(d) : d; vals += ' ' + dd; pieces.push(dd); followed.set(p, dd); }
         else if (bareArgs.includes(p) && !isWrapCall) shapes.add('unseen: a variable not followed');
@@ -915,13 +937,15 @@ function judgeWith(text, { literals = LITERAL, each = true, file = null, codeNam
       const faultAt = (b) => READ.bare && b !== null && new RegExp(`(?<![\\w$.!])(?<!typeof )${esc(b)}(?![\\w$]|\\s*(?:\\?\\.|\\.|\\[|&&|\\?|[=!]==?|instanceof\\b))`).test(vals);
       if (READ.json && jsonCatch.some(([c0, c1, b]) => c0 <= op && op < c1 && (/\.message\b/.test(vals) || faultAt(b)))) shapes.add(JSON_SHAPE);
       if (!hits.length) {
+        const memberHere = new Set();
         for (const mm of vals.matchAll(NAME_MEMBER)) {
           const recv = mm[1].replace(/\?/g, ''), last = recv.split('.').pop(), tail = vals.slice(mm.index, mm.index + mm[0].length);
           if (/\.name\b/.test(tail) && (NO_PERSON.includes(last) || last === 'constructor')) continue;
           if (file && codeMembers[file]) {   // r14436 (4): a member the table names for this file, by its own text, is a code name
             const said = tail.replace(/[\s?]/g, ''), key = Object.keys(codeMembers[file]).find((k) => k.replace(/\s+/g, '') === said);
             const at = `${file} ${key}`, n = codeMemberMet.get(at) || 0;
-            if (key && n < (codeMembers[file][key].members || 0)) { codeMemberMet.set(at, n + 1); continue; }   // within what it admits
+            if (key && memberHere.has(at)) continue;   // r14651: met once for this line (a nested template repeats it)
+            if (key && n < (codeMembers[file][key].members || 0)) { codeMemberMet.set(at, n + 1); memberHere.add(at); continue; }   // within what it admits
           }
           shapes.add('unseen: a name-shaped value'); break;
         }
@@ -1048,7 +1072,10 @@ function tableFindings(census, table, ratchet = JOURNAL_NAMES_RATCHET, lanes = L
   ok(codeCallEntries.length > 0 && codeCallOff.length === 0, `THE CODE-NAME CALLS (r12113 / r12114), ${codeCallEntries.length} counted, each met by the census exactly as many times as it admits: ${Object.entries(CODE_NAME_CALLS).map(([f, cs]) => Object.entries(cs).map(([c, e]) => `${f} ${c} (${e.calls}) — ${e.why}`).join('; ')).join('; ')}`, codeCallOff);
   const codeMemberEntries = Object.entries(CODE_NAME_MEMBERS).flatMap(([f, ms]) => Object.keys(ms).map((m) => `${f} ${m}`));
   const codeMemberOff = Object.entries(CODE_NAME_MEMBERS).flatMap(([f, ms]) => Object.entries(ms).filter(([m, e]) => (codeMemberMet.get(`${f} ${m}`) || 0) !== e.members).map(([m, e]) => `${f} ${m}: admits ${e.members}, met ${codeMemberMet.get(`${f} ${m}`) || 0}`));
-  ok(codeMemberEntries.length === 2 && codeMemberOff.length === 0, `THE CODE-NAME MEMBERS (r14436 (4)), ${codeMemberEntries.length} counted (two rows, no more without a ruling), each met by the census exactly as many times as it admits: ${Object.entries(CODE_NAME_MEMBERS).map(([f, ms]) => Object.entries(ms).map(([m, e]) => `${f} ${m} (${e.members}) — ${e.why}`).join('; ')).join('; ')}`, codeMemberOff);
+  ok(codeMemberEntries.length === 5 && codeMemberOff.length === 0, `THE CODE-NAME MEMBERS (r14436 (4) / r14651), ${codeMemberEntries.length} counted (five rows, no more without a ruling), each met by the census exactly as many times as it admits: ${Object.entries(CODE_NAME_MEMBERS).map(([f, ms]) => Object.entries(ms).map(([m, e]) => `${f} ${m} (${e.members}) — ${e.why}`).join('; ')).join('; ')}`, codeMemberOff);
+  const declEntries = Object.entries(DECLARED_HERE).flatMap(([f, rs]) => Object.entries(rs).map(([n, e]) => ({ at: `${f} ${n}`, f, n, e })));
+  const declOff = declEntries.filter((x) => (declMet.get(x.at) || 0) !== 1 || (fs.readFileSync(path.join(REPO, x.f), 'utf8').split(x.e.decl).length - 1) !== 1).map((x) => `${x.at}: met ${declMet.get(x.at) || 0} (admits one), its declaration found ${fs.readFileSync(path.join(REPO, x.f), 'utf8').split(x.e.decl).length - 1} time(s) (one meant)`);
+  ok(declEntries.length === 1 && declOff.length === 0, `DECLARED HERE (r14651), ${declEntries.length} row (no more without a ruling), its one seam read by its one declaration, the declaration found once: ${declEntries.map((x) => `${x.at} — «${x.e.decl}», the seam ${x.e.next} line after — ${x.e.why}`).join('; ')}`, declOff);
   const notSeamEntries = Object.entries(NOT_A_SEAM).flatMap(([f, rs]) => Object.keys(rs).map((n) => `${f} ${n}`));
   const notSeamOff = Object.entries(NOT_A_SEAM).flatMap(([f, rs]) => Object.entries(rs).filter(([n, e]) => (notSeamMet.get(`${f} ${n}`) || 0) !== e.calls).map(([n, e]) => `${f} ${n}: admits ${e.calls}, met ${notSeamMet.get(`${f} ${n}`) || 0}`));
   ok(notSeamEntries.length === 3 && notSeamOff.length === 0, `NOT A SEAM (r14540), ${notSeamEntries.length} rows (each read by 主开发; a new row needs 主开发's word), each met by the census exactly as many times as it admits: ${Object.entries(NOT_A_SEAM).map(([f, rs]) => Object.entries(rs).map(([n, e]) => `${f} ${n} (${e.calls}, ${e.kind}) — ${e.why}`).join('; ')).join('; ')}`, notSeamOff);
@@ -1216,6 +1243,17 @@ function tableFindings(census, table, ratchet = JOURNAL_NAMES_RATCHET, lanes = L
     'RED (r14624, the argument digest): one argument changed to ANOTHER NAME OF THE SAME FORM (the head\'s group to the value\'s) — every form still admitted, the digest is not': (() => { const v = collectorHolds(CF({ call: 'if (say) say(v);' }), 'say', cfRow); return !v.ok && /argument texts are not the ones/.test(v.why) && !/a form the row does not admit|hands the matched value/.test(v.why); })(),
   };
   const r14585Bad = Object.entries(r14585).filter(([, v]) => !v).map(([k]) => k);
+  // 主开发 r14651: DECLARED HERE, planted — its one seam clean; the same name handed to a log call after ANOTHER binding of it (the
+  // sign-in's own value) RED; the declaration moved RED; a member met twice in one line met once (the five-row member table)
+  const DH = `function f(resolved) {\n  const line = M.fallbackLogLine(resolved);\n  if (line) log.log?.(line);\n}\n`, dhT = { 'p.js': { line: { decl: 'const line = M.fallbackLogLine(resolved);', next: 1, why: 'one' } } };
+  const DH2 = DH + `async function g(signin) {\n  let line = String(await signin.password());\n  log.log?.(line);\n}\n`;
+  const r14651 = {
+    'the one seam DECLARED HERE reads clean (the name read by its one declaration)': same(judgeText(DH + `function h() { const line = 1; }\n`, { file: 'p.js', declHere: dhT }), EMPTY) && declMet.get('p.js line') === 1,
+    'CONTROL (RED, r14651 (ii)): a log call handed the name after the sign-in\'s own binding of it stays a finding (a variable not followed)': U(judgeText(DH2, { file: 'p2.js', declHere: { 'p2.js': dhT['p.js'] } }), 'a variable not followed') === 1,
+    'CONTROL (RED): the declaration moved one line up — the seam unseen, the row met 0': U(judgeText(`function f(resolved) {\n  const line = M.fallbackLogLine(resolved);\n  const x = 1;\n  if (line) log.log?.(line);\n}\nfunction h() { const line = 2; }\n`, { file: 'p3.js', declHere: { 'p3.js': dhT['p.js'] } }), 'a variable not followed') === 1 && !declMet.get('p3.js line'),
+    'a member the table names, met twice in one line (a nested template), is met once for the line': same(judgeText(`function f(o, other) { log.warn?.(${W}[x] \${o ? ${W}on \${other.display}${W} : ''}${W}); }\n`, { file: 'q.js', codeMembers: { 'q.js': { 'other.display': { members: 1, why: 'one' } } } }), EMPTY) && codeMemberMet.get('q.js other.display') === 1,
+  };
+  const r14651Bad = Object.entries(r14651).filter(([, v]) => !v).map(([k]) => k);
   // 主开发 r12103 (3): THE FALSE READS LEARNED — each planted, each with its RED (the reader with that one read off)
   const off = (k) => ({ read: { ...READ_ALL, [k]: false } });
   const FR = {
@@ -1332,6 +1370,7 @@ function tableFindings(census, table, ratchet = JOURNAL_NAMES_RATCHET, lanes = L
   ok(r14436Bad.length === 0, `PLANTED (r14436 (4)): ${Object.keys(r14436).join('; ')}`, r14436Bad);
   ok(r14540Bad.length === 0, `PLANTED (r14540): ${Object.keys(r14540).join('; ')}`, r14540Bad);
   ok(r14585Bad.length === 0, `PLANTED (r14585): ${Object.keys(r14585).join('; ')}`, r14585Bad);
+  ok(r14651Bad.length === 0, `PLANTED (r14651): ${Object.keys(r14651).join('; ')}`, r14651Bad);
   ok(r12027Bad.length === 0, `PLANTED (r12027): ${Object.keys(r12027).join('; ')}`, r12027Bad);
   ok(r12017Bad.length === 0, `PLANTED (r12017): ${Object.keys(r12017).join('; ')}`, r12017Bad);
   ok(fourBad.length === 0, `PLANTED (r11949 / r11951 / r11960): ${Object.keys(four).join('; ')}`, fourBad);
