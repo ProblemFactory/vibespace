@@ -80,6 +80,38 @@ const M = require('../browser-mediation.js'); // P6: the per-session url + env o
 const TQ = require('../browser-takeover-request.js'); // lane browser-takeover-queue: a request for a human is a RECORD (one per lease, written here)
 const INT = require('../browser-interrupt.js'); // the owner's ruling (2026-09-27): a takeover interrupts, tells, and the handback reminds
 const VERBS = require('../browser-verbs.js'); // takeover r3: the ONE config rule (sanctionedConfig)
+
+// row B-4112 (主开发 r14729 / r14732): THE DRIVER'S WebMCP TESTING INTERFACE, OFF BY DEFAULT — the ONE rule, hub-only (this module is
+// outside the device's signed bundle; a paired machine's own browser-serve calls follow with the next signed agent). The driver (0.38.2)
+// switches on «default experimental WebMCP support for locally launched Chrome» and names its own off switch, AGENT_BROWSER_NO_WEBMCP
+// (scripts/fixtures/browser-verbs/help-0.38.2.txt 255–256); nothing of ours uses WebMCP (its flag and its verb stay refused to agents,
+// src/browser-verbs.js). The pair is set on every driver call the keeper makes (`add` in the runtime's wrapper below) and handed in
+// /resolve's answer for the agent's own commands (src/routes/browser.js envBasis) — UNLESS the person's own config or an engine's own
+// switches name the feature: the driver ranks its environment over a config file (help-0.38.2 282–287), so a pair of ours would beat
+// their value; there nothing is set and theirs stands (the automation flag's rule). WHAT IS READ: every key, at any depth, of the config
+// the call names (an engine's view is composed into it) AND of the person's own user config (~/.agent-browser/config.json — read
+// itself, so a key the composition would not carry still counts as theirs), and every launch switch of the call (its AGENT_BROWSER_ARGS
+// and each config's `args`) — a key or a switch whose text holds «webmcp», in any case. What the driver does with a config key we cannot spell (its help names none for this switch) is NOT
+// ESTABLISHED. Measured by a peer group, not by us: with the pair, the five page-visible names are gone (kb-features «The WebMCP testing
+// interface off by default»).
+const WEBMCP_KEY = 'AGENT_BROWSER_NO_WEBMCP';
+const WEBMCP_PAIR = Object.freeze({ [WEBMCP_KEY]: '1' });
+const namesWebmcp = (x) => /webmcp/i.test(String(x));
+/** PURE → `{ keys, switches }`: where a person's own config or a launch's switches name the feature (empty lists: nowhere). */
+function webmcpNamedBy({ configs = [], args = '' } = {}) {
+  const keys = [];
+  const walk = (v, depth) => { if (!v || typeof v !== 'object' || depth > 8) return; for (const [k, x] of Object.entries(v)) { if (namesWebmcp(k)) keys.push(k); walk(x, depth + 1); } };
+  const list = (Array.isArray(configs) ? configs : [configs]).filter((c) => c && typeof c === 'object' && !Array.isArray(c));
+  for (const c of list) walk(c, 0);
+  const cfgArgs = list.flatMap((c) => (Array.isArray(c.args) ? c.args : [c.args]));
+  const switches = [args, ...cfgArgs].filter((x) => typeof x === 'string').flatMap((x) => x.split(/[\s,]+/)).filter((x) => x && namesWebmcp(x));
+  return { keys, switches };
+}
+/** PURE → the env pairs a driver call gets: WEBMCP_PAIR's, or none where the person's own config or a launch's switches name the feature. */
+function webmcpPairsFor({ configs = [], args = '' } = {}) {
+  const n = webmcpNamedBy({ configs, args });
+  return n.keys.length || n.switches.length ? {} : { ...WEBMCP_PAIR };
+}
 const GR = require('../browser-gone-record.js'); // B-346d's recorder (r1228): THE one journal record at «daemon gone» (PURE)
 const SL = require('./signal-ledger.js'); // B-346d's recorder (c): the hub's own signals, one small ledger a pid
 const BS = require('../browser-stuck.js'); // lane browser-unresponsive: THE hung-browser verdict (PURE) + its words
@@ -509,7 +541,7 @@ function create({ refusedTellMs = 3000 /* row B-ae8c r12523 (a): a refusal's tel
       return { ...opts, extraEnv: { ...ex, AGENT_BROWSER_SOCKET_DIR: typeof rr.socketRoot === 'string' && rr.socketRoot ? rr.socketRoot : null } };
     };
     const add = async (ns, o, m) => {
-      const opts = ownRoot(ns, attachOpts(ns, o) || withConfig(ns, o, m));
+      const opts = webmcpOff(ownRoot(ns, attachOpts(ns, o) || withConfig(ns, o, m)));
       if (opts.cli) return opts;
       // verify r3 (Y1): a binary never asked its version is ASKED before the call is judged (cliOptReady) — a same-version
       // re-install at the same path used to be refused once, "no longer installed"
@@ -557,6 +589,15 @@ function create({ refusedTellMs = 3000 /* row B-ae8c r12523 (a): a refusal's tel
       try { eff = rec && rec.proxyRoad && rec.proxyRoad.arg ? displays.proxyFileFor(eff2, rec.proxyRoad) : eff2; }
       catch (e) { if (!(e && e.code === 'egress_proxy_missing' && NO_PAGE_CALLS.has(m))) throw e; log.warn?.(`[browser] ${rec.profileId}: its ${m} keeps the base config — ${e.message} (a ${m === 'closeAll' ? 'teardown' : 'read'} opens no page)`); } // B-8b87: the profile's proxy (its forwarder's port) at every call // lane tailnet-names: a browser LAUNCHED with the tailnet PAC names it at every call (a different view relaunches)
       return eff === ex[VERBS.CONFIG_KEY] ? opts : { ...opts, extraEnv: { ...ex, [VERBS.CONFIG_KEY]: eff } };
+    };
+    // row B-4112: every call this wrapper composes carries the WebMCP pair by the ONE rule (webmcpPairsFor, at the module's head) — a
+    // call that names the key itself keeps its own value; the config the call names (else the person's own) and its switches are read
+    const webmcpOff = (opts) => {
+      if (!opts) return opts;
+      const ex = opts.extraEnv && typeof opts.extraEnv === 'object' ? opts.extraEnv : {};
+      if (Object.prototype.hasOwnProperty.call(ex, WEBMCP_KEY)) return opts;
+      const pairs = webmcpPairsFor({ configs: driverConfigsOf(ex[VERBS.CONFIG_KEY]), args: typeof ex.AGENT_BROWSER_ARGS === 'string' ? ex.AGENT_BROWSER_ARGS : '' });
+      return Object.keys(pairs).length ? { ...opts, extraEnv: { ...ex, ...pairs } } : opts;
     };
     const out = { ...r };
     for (const m of ['info', 'launch', 'cdpUrl', 'closeAll', 'streamStatus', 'streamEnable', 'streamPort']) {
@@ -2638,6 +2679,23 @@ function create({ refusedTellMs = 3000 /* row B-ae8c r12523 (a): a refusal's tel
    *  names to the CLI (the file the keeper's own calls use): the pairs' own
    *  AGENT_BROWSER_CONFIG, else the keeper's file for the kind. null = none
    *  could be written (the CLI composes its own). */
+  /** row B-4112: what the rule reads for a driver call or an answer — the config it names, parsed (unreadable ⇒ nothing from it), and
+   *  the person's own user config (~/.agent-browser/config.json), read itself. */
+  function driverConfigsOf(file) {
+    const out = [];
+    if (typeof file === 'string' && file.startsWith('/')) { try { const c = JSON.parse(fs.readFileSync(file, 'utf8')); if (c && typeof c === 'object' && !Array.isArray(c)) out.push(c); } catch { /* nothing named there */ } }
+    const ur = userConfigRead();
+    if (ur && ur.user && typeof ur.user === 'object') out.push(ur.user);
+    return out;
+  }
+  /** row B-4112: the WebMCP pair for /resolve's answer (src/routes/browser.js envBasis) — `KEY=value` strings, the CLI lays them on the
+   *  driver child last; by the ONE rule over the config the answer names and the session's own launch switches. */
+  function webmcpPairsForAnswer({ config = null, pairs = null } = {}) {
+    const pe = S0.pairsToEnv(Array.isArray(pairs) ? pairs : []);
+    if (Object.prototype.hasOwnProperty.call(pe, WEBMCP_KEY)) return [];
+    const add = webmcpPairsFor({ configs: driverConfigsOf(config), args: typeof pe.AGENT_BROWSER_ARGS === 'string' ? pe.AGENT_BROWSER_ARGS : '' });
+    return Object.entries(add).map(([k, v]) => `${k}=${v}`);
+  }
   function configFileFor({ ephemeral = false, pairs = null } = {}) {
     const pe = S0.pairsToEnv(Array.isArray(pairs) ? pairs : []);
     const own = pe[VERBS.CONFIG_KEY];
@@ -12283,7 +12341,7 @@ function create({ refusedTellMs = 3000 /* row B-ae8c r12523 (a): a refusal's tel
     factView, factFor, pinnedBy, clearPin, removeVerdict, removeOnMachine, onChange, creditUserInput, // lane S2: THE browser fact, the delete's refuse-or-warn, the re-publish hook, the input receipt's credit
     holdersFor: (browserKey) => { ensureLoaded(); return holders(B.leasesOf(reg.leases, String(browserKey || ''), { children: true })); }, // lane H: THE holder rows of one conversation (the recorder arms only on a holder)
     socketRootOf, // takeover r2: the root every command of a browser this keeper runs must land under
-    configFileFor, machineConfigFile, tailnetOf, configForCall /* row B-a2fc C1: the config ONE keeper call names — read-only */, // takeover r3: the config a command on a browser this keeper runs is NAMED with; lane tailnet-names: tailnetOf = a browser's launch stamp (the audit's LAW 2 words)
+    configFileFor, webmcpPairsForAnswer /* row B-4112 */, machineConfigFile, tailnetOf, configForCall /* row B-a2fc C1: the config ONE keeper call names — read-only */, // takeover r3: the config a command on a browser this keeper runs is NAMED with; lane tailnet-names: tailnetOf = a browser's launch stamp (the audit's LAW 2 words)
     setOtherHolders: (fn) => { othersFn = typeof fn === 'function' ? fn : null; },
     setDisplaySessions: (dk) => { displayKeeper = dk && typeof dk === 'object' ? dk : null; wireDisplayKeeper(); }, // lane one-browser-b1: the desktop keeper (the attach road's display sessions); lane browser-display-holders: its records read the holders, its person's stop reaches the keeper
     pictureSourceFor, xWindowFor, nativeDialogsFor, // lane browser-x-in-window (B2): the picture switch — the source verdict, the holder's X window, Chrome's own dialog windows over it
@@ -12422,4 +12480,4 @@ function openLeftFor(out, { eph = false, runDir = null, at = 0 } = {}) {
   ol.at = at;
   return ol;
 }
-module.exports = { create, keeper, browserIdentityOfRecord, uptimeTicksOf, openLeftFor, SWEEP_PIECE_MS, STORE_FILE, AUDIT_FILE, TICK_MS, STOP_GRACE_MS, ARM_WAIT_MS, RESOURCE_METRIC, EPHEMERAL_DETACH_NOTE, personStop, _ledger: { ledOf, produceLedgerOf, ledgerWrittenOf } };   // _ledger (B-574d browser-stores 8/8): a suite's handle on the lineage ledger's own state
+module.exports = { create, keeper, webmcpPairsFor, webmcpNamedBy, WEBMCP_KEY, browserIdentityOfRecord, uptimeTicksOf, openLeftFor, SWEEP_PIECE_MS, STORE_FILE, AUDIT_FILE, TICK_MS, STOP_GRACE_MS, ARM_WAIT_MS, RESOURCE_METRIC, EPHEMERAL_DETACH_NOTE, personStop, _ledger: { ledOf, produceLedgerOf, ledgerWrittenOf } };   // _ledger (B-574d browser-stores 8/8): a suite's handle on the lineage ledger's own state

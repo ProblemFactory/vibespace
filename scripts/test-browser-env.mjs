@@ -576,5 +576,50 @@ console.log('— r14847: a failure by its code, never its message — the journa
   } finally { fs.rmSync(FB, { force: true }); }
   for (const r of copiesCensus(M21.files, M21.dir, REPO, { label: 'r14847 CONTROL: ' })) ok(verdictOf(r.pass), r.name, r.detail);
 }
+// ═══ ⑥ row B-4112 (主开发 r14729 / r14732): the driver's WebMCP testing interface OFF BY DEFAULT ════════════════════════════
+// The ONE rule (src/server/browser-keeper.js webmcpPairsFor) over stand-ins only: what a real page sees is read by
+// test-browser-propose-chrome's page leg on a box row (a kit row cannot hand the driver)
+console.log('— ⑥ row B-4112: the WebMCP pair — the ONE rule (PURE), every keeper call carries it, the answer for the agent\'s commands, a person\'s own value wins');
+{
+  const PAIR = { AGENT_BROWSER_NO_WEBMCP: '1' };
+  ok(JSON.stringify(K.webmcpPairsFor({})) === JSON.stringify(PAIR) && K.WEBMCP_KEY === 'AGENT_BROWSER_NO_WEBMCP', 'B-4112 ① PURE: nothing names the feature ⇒ the pair (the driver\'s own off switch, help-0.38.2 255–256)', K.webmcpPairsFor({}));
+  const theirs = [
+    [{ configs: [{ noWebmcp: false }] }, 'a key of the person\'s config whose name holds it'],
+    [{ configs: [{ launch: { WebMCP: true } }] }, 'a nested key, another case'],
+    [{ args: '--no-sandbox,--no-webmcp' }, 'a launch switch of the call'],
+    [{ configs: [{ args: '--enable-features=WebMCPTesting' }] }, 'a config\'s args naming the feature in a switch'],
+    [{ configs: [{ args: ['--x', '--disable-features=WebMCP'] }] }, 'a config\'s args as a list'],
+  ];
+  for (const [inp, why] of theirs) ok(Object.keys(K.webmcpPairsFor(inp)).length === 0, `B-4112 ① PURE: ${why} ⇒ NO pair — theirs stands (the driver ranks its environment over a config file)`, { inp, named: K.webmcpNamedBy(inp) });
+  ok(JSON.stringify(K.webmcpPairsFor({ configs: [{ args: '--no-sandbox', headed: true }, null, 'x'], args: '--window-size=1,1' })) === JSON.stringify(PAIR), 'B-4112 ① PURE: configs and switches that name something else (and no config at all) ⇒ the pair', null);
+}
+const webmcpRun = async (Kmod, tag, userCfg) => {
+  fs.writeFileSync(path.join(HOME, '.agent-browser', 'config.json'), JSON.stringify(userCfg));
+  try {
+    const kk = Kmod.create({ dataDir: path.join(ROOT, 'data-w-' + tag), homeDir: HOME, env: () => ({ PATH: PATH_ENV, HOME, FAKE_AB_STATE: path.join(ROOT, 'ab-state'), FAKE_AB_CDP_PORT: String(CDP_PORT) }), serverSetting: () => undefined, liveKeys: () => new Set() });
+    const pw = kk.createProfile({ label: 'WebMCP ' + tag }, { owner: { kind: 'instance', id: null } });
+    const c0 = fake.calls().length;
+    await kk.start(pw.id, { why: 'test' });
+    await kk.stop(pw.id, { why: 'test' });
+    return { calls: fake.calls().slice(c0).map((c) => ({ verb: c.verb, webmcp: c.webmcp })), answer: kk.webmcpPairsForAnswer({ config: null, pairs: [] }), answerOwn: kk.webmcpPairsForAnswer({ config: null, pairs: ['AGENT_BROWSER_NO_WEBMCP=0'] }) };
+  } finally { fs.writeFileSync(path.join(HOME, '.agent-browser', 'config.json'), JSON.stringify({ args: '--no-sandbox' })); }
+};
+{
+  const w = await webmcpRun(K, 'on', { args: '--no-sandbox' });
+  ok(w.calls.length >= 2 && verdictOf(w.calls.every((c) => c.webmcp === '1')), 'B-4112 ② the KEEPER\'s door: every driver call it made for a browser (its launch, its reads, its close) carried AGENT_BROWSER_NO_WEBMCP set to 1 — red: one call without it', w.calls);
+  ok(JSON.stringify(w.answer) === JSON.stringify(['AGENT_BROWSER_NO_WEBMCP=1']) && verdictOf(w.answerOwn.length === 0), 'B-4112 ③ the ANSWER for the agent\'s own commands (/resolve, folded into its env) names the pair — and none where the session\'s own pairs already name the key', { answer: w.answer, answerOwn: w.answerOwn });
+  const VB = require('../src/browser-verbs.js');
+  const ce = VB.childEnv({ PATH: '/x' }, { spawnEnv: [], env: w.answer });
+  ok(verdictOf(ce.env.AGENT_BROWSER_NO_WEBMCP === '1'), 'B-4112 ③ …and the CLI\'s own rule (childEnv, unchanged) lays the answer\'s pair on the driver child', ce.env.AGENT_BROWSER_NO_WEBMCP);
+  const t = await webmcpRun(K, 'theirs', { args: '--no-sandbox', noWebmcp: false });
+  ok(t.calls.length >= 2 && verdictOf(t.calls.every((c) => c.webmcp === null)) && verdictOf(t.answer.length === 0), 'B-4112 ④ a PERSON\'s own config naming the feature (a key whose name holds «webmcp») ⇒ NO pair on any keeper call nor in the answer — their value stands; red: ours set over theirs', { calls: t.calls, answer: t.answer });
+  // CONTROL: the keeper's wrapper without the rule — the ② judgment above would be red on it
+  const ksrc = fs.readFileSync(path.join(REPO, 'src/server/browser-keeper.js'), 'utf8');
+  const cut = '      const opts = webmcpOff(ownRoot(ns, attachOpts(ns, o) || withConfig(ns, o, m)));\n';
+  ok(verdictOf(ksrc.includes(cut)), 'B-4112 the keeper composes every call through the rule where the control cuts it');
+  const Km = M.load('src/server/browser-keeper.js', editAnchor(ksrc, cut, '      const opts = ownRoot(ns, attachOpts(ns, o) || withConfig(ns, o, m));\n', 'src/server/browser-keeper.js'), 'no-webmcp');
+  const wm = await webmcpRun(Km, 'control', { args: '--no-sandbox' });
+  ok(wm.calls.length >= 2 && verdictOf(wm.calls.some((c) => c.webmcp !== '1')), 'B-4112 CONTROL: the wrapper without the rule — its calls go without the pair, so ② above would be red on it', wm.calls);
+}
 console.log(`\n${fail ? 'FAILED' : 'ALL PASS'} (${pass}${fail ? ` passed, ${fail} failed` : ''})`);
 process.exit(fail ? 1 : 0);

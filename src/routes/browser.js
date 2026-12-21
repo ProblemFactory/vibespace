@@ -1936,6 +1936,10 @@ function envBasis(f, { k = null, pairs = null, ephemeral = true } = {}) {
     // so the binary never searches ./agent-browser.json in the agent's directory (a remote session gets none:
     // its CLI composes one there by the same rule)
     if (typeof k.configFileFor === 'function') { const c = k.configFileFor({ ephemeral, pairs: Array.isArray(pairs) ? pairs : null }); if (c) out.config = c; }
+    // row B-4112: the WebMCP pair for the agent's own commands — the keeper's ONE rule over the config this answer names and the
+    // session's switches; `send` folds it into the answer's env (the CLI lays env on the driver child last). A remote session gets none
+    // here: its machine reads its own person's config (the paired machine's road follows with the next signed agent)
+    if (typeof k.webmcpPairsForAnswer === 'function') { const w = k.webmcpPairsForAnswer({ config: out.config || null, pairs: Array.isArray(pairs) ? pairs : null }); if (w.length) out.driverEnv = w; }
   }
   return out;
 }
@@ -1986,7 +1990,10 @@ router.post('/api/agent/browser/resolve', async (req, res) => {
   // lane browser-viewport-answer (the 2026-10-14 ruling 「a pin RULES」): an agent's raw `set viewport|device` (the verb, or a
   // batch line — the CLI says `viewportSet`) is told whether a PINNED picture size rules it; the CLI then runs nothing
   const vpRuling = () => (req.body?.viewportSet === true && ctx.browserViewport ? ctx.browserViewport.ruling({ sessionId: f.sessionId, profileRef: String(req.body?.handle || '') }) : null);
-  const send = (o) => { const vr = vpRuling(); const o2 = vr ? { ...o, viewportRuling: vr } : o; return res.json(f.minted ? { ...o2, minted: f.minted } : o2); };
+  // row B-4112: envBasis's `driverEnv` (the WebMCP pair) is folded into the answer's env here, ONCE — never into spawnEnv (the session's
+  // own pairs), and never over a pair of the same key the env already names
+  const withDriverEnv = (o) => { if (!o || !Array.isArray(o.driverEnv)) return o; const { driverEnv, ...rest } = o; if (!Array.isArray(rest.env)) return rest; const has = (kv) => rest.env.some((e) => String(e).split('=')[0] === String(kv).split('=')[0]); return { ...rest, env: [...rest.env, ...driverEnv.filter((kv) => !has(kv))] }; };
+  const send = (o0) => { const o = withDriverEnv(o0); const vr = vpRuling(); const o2 = vr ? { ...o, viewportRuling: vr } : o; return res.json(f.minted ? { ...o2, minted: f.minted } : o2); };
   // lane e2a (§E2.1 Driving): a handle naming THIS conversation's desktop-app browser — no CDP is that rung's definition
   { const da = windowEngine && req.body?.handle ? windowEngine.agentBrowserFor(String(req.body.handle), f.browserKey) : null;
     if (da) return res.status(409).json({ error: `${da.handle} is your desktop-app browser: it has no CDP, so browser page verbs do not run there — drive it with \`vibespace-window snapshot ${da.handle}\`, then \`vibespace-window click / type / key / screenshot ${da.handle} …\``, code: 'no_cdp_on_this_backend', handle: da.handle, remedy: `vibespace-window snapshot ${da.handle}` }); }
