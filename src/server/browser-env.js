@@ -494,6 +494,9 @@ function create({ dataDir, serverSetting = () => undefined, serverNotice = null,
       // switch wins — then the mark, last), so this file carries them, and so does a helper's copy (childConfigFor)
       writeReadBack(p, cfg);   // 7/8: read back, or written again once, said once by name
       cfgPath = p;
+      // row B-4112 (round 378): the WebMCP verdict KEPT BESIDE this spawn file, from the objects in hand — the composed config, the
+      // person's own user config and the project config it layered (src/server/browser-keeper.js webmcpNamedAt; no file is read for it)
+      { const KW = require('./browser-keeper.js'); KW.keepWebmcpAt(p, KW.webmcpNamedBy({ configs: [cfg, eff.user, eff.projectFile] })); }
     } catch (e) { reasons[0] = `generated config unusable (${errWord(e)})`; }
     // (C) — our own scratch directory, named by the browser key, under data/,
     // swept. Reached only when (D) failed AND the config is not fenced. 0700:
@@ -907,6 +910,7 @@ function create({ dataDir, serverSetting = () => undefined, serverNotice = null,
       ensureDirs();
       const p = configPathFor(childKey);
       const back = writeReadBack(p, out);   // 7/8: read back, or written again once
+      { const KW = require('./browser-keeper.js'); KW.keepWebmcpAt(p, KW.webmcpMerge(KW.webmcpNamedBy({ configs: [out] }), KW.webmcpVerdictAt(parentPath))); }   // row B-4112: a helper's copy keeps its parent's verdict + its own
       if (B.configNamesProfile(back)) throw new Error('read-back names a profile');
       return { path: p, namesProfile, why: null };
     } catch (e) { return { path: null, namesProfile, why: `child config unusable: ${e && e.message}` }; }

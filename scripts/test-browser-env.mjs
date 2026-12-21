@@ -592,6 +592,13 @@ console.log('— ⑥ row B-4112: the WebMCP pair — the ONE rule (PURE), every 
   ];
   for (const [inp, why] of theirs) ok(Object.keys(K.webmcpPairsFor(inp)).length === 0, `B-4112 ① PURE: ${why} ⇒ NO pair — theirs stands (the driver ranks its environment over a config file)`, { inp, named: K.webmcpNamedBy(inp) });
   ok(JSON.stringify(K.webmcpPairsFor({ configs: [{ args: '--no-sandbox', headed: true }, null, 'x'], args: '--window-size=1,1' })) === JSON.stringify(PAIR), 'B-4112 ① PURE: configs and switches that name something else (and no config at all) ⇒ the pair', null);
+  // round 378: a VALUE elsewhere (an address, a path) is not read — only keys and each switch token
+  ok(JSON.stringify(K.webmcpPairsFor({ configs: [{ proxy: 'http://webmcp.example:8080', profile: '/home/x/webmcp-notes', args: '--user-data-dir=/tmp/a' }] })) === JSON.stringify(PAIR), 'B-4112 ① PURE: the word in a VALUE elsewhere (a proxy address, a profile path) is not read ⇒ the pair', null);
+  // round 378: the verdict KEPT BESIDE a composed config's path, in memory — read back by its path, never by the file
+  const fK = path.join(ROOT, 'kept-webmcp.json');
+  K.keepWebmcpAt(fK, K.webmcpNamedBy({ configs: [{ noWebmcp: false }] }));
+  ok(gateOf(!fs.existsSync(fK)) && verdictOf(K.webmcpVerdictAt(fK) && K.webmcpVerdictAt(fK).keys.join() === 'noWebmcp') && Object.keys(K.webmcpPairsFor({ named: K.webmcpVerdictAt(fK) })).length === 0, 'B-4112 ① the verdict is kept beside a path IN MEMORY (no file there at all) and the rule reads it — no read of the file a call makes', K.webmcpVerdictAt(fK));
+  ok(Object.keys(K.webmcpPairsFor({ named: K.webmcpNamedBy({ args: '--no-sandbox --enable-features=WebMCP' }) })).length === 0, 'B-4112 ① an engine\'s own arguments naming the feature (kept with its derived file) ⇒ NO pair', null);
 }
 const webmcpRun = async (Kmod, tag, userCfg) => {
   fs.writeFileSync(path.join(HOME, '.agent-browser', 'config.json'), JSON.stringify(userCfg));
@@ -613,13 +620,32 @@ const webmcpRun = async (Kmod, tag, userCfg) => {
   ok(verdictOf(ce.env.AGENT_BROWSER_NO_WEBMCP === '1'), 'B-4112 ③ …and the CLI\'s own rule (childEnv, unchanged) lays the answer\'s pair on the driver child', ce.env.AGENT_BROWSER_NO_WEBMCP);
   const t = await webmcpRun(K, 'theirs', { args: '--no-sandbox', noWebmcp: false });
   ok(t.calls.length >= 2 && verdictOf(t.calls.every((c) => c.webmcp === null)) && verdictOf(t.answer.length === 0), 'B-4112 ④ a PERSON\'s own config naming the feature (a key whose name holds «webmcp») ⇒ NO pair on any keeper call nor in the answer — their value stands; red: ours set over theirs', { calls: t.calls, answer: t.answer });
-  // CONTROL: the keeper's wrapper without the rule — the ② judgment above would be red on it
+  // CONTROLS — their own copies (round 378 (4): counted by their own census below, never after another's)
+  const MW = mutantCopies('b4112-env', REPO);
   const ksrc = fs.readFileSync(path.join(REPO, 'src/server/browser-keeper.js'), 'utf8');
   const cut = '      const opts = webmcpOff(ownRoot(ns, attachOpts(ns, o) || withConfig(ns, o, m)));\n';
   ok(verdictOf(ksrc.includes(cut)), 'B-4112 the keeper composes every call through the rule where the control cuts it');
-  const Km = M.load('src/server/browser-keeper.js', editAnchor(ksrc, cut, '      const opts = ownRoot(ns, attachOpts(ns, o) || withConfig(ns, o, m));\n', 'src/server/browser-keeper.js'), 'no-webmcp');
+  const Km = MW.load('src/server/browser-keeper.js', editAnchor(ksrc, cut, '      const opts = ownRoot(ns, attachOpts(ns, o) || withConfig(ns, o, m));\n', 'src/server/browser-keeper.js'), 'no-webmcp');
   const wm = await webmcpRun(Km, 'control', { args: '--no-sandbox' });
   ok(wm.calls.length >= 2 && verdictOf(wm.calls.some((c) => c.webmcp !== '1')), 'B-4112 CONTROL: the wrapper without the rule — its calls go without the pair, so ② above would be red on it', wm.calls);
+  // round 378 MUST — ZERO ADDED SYNCHRONOUS READS A CALL: a counting stand-in of the file system over a run of keeper calls (launch,
+  // reads, close) and answers, each read attributed by its stack to the rule's own functions; red: the code at 9dc2db4e3 (its two reads
+  // a call — the file the call names and the person's config — put back by an anchored copy)
+  const ruleReads = async (Kmod, tag) => {
+    const real = fs.readFileSync; let byRule = 0, all = 0;
+    fs.readFileSync = function (...args) { all++; if (/\b(webmcpOff|webmcpKeptFor|webmcpPairsForAnswer|webmcpOfEngine|driverConfigsOf)\b/.test(String(new Error().stack || ''))) byRule++; return real.apply(this, args); };
+    let w = null;
+    try { w = await webmcpRun(Kmod, tag, { args: '--no-sandbox' }); } finally { fs.readFileSync = real; }
+    return { byRule, all, calls: w.calls.length, carried: w.calls.filter((c) => c.webmcp === '1').length, answer: w.answer };
+  };
+  const rTip = await ruleReads(K, 'reads-tip');
+  ok(rTip.calls >= 2 && gateOf(rTip.carried === rTip.calls) && verdictOf(rTip.byRule === 0), `B-4112 MUST (round 378): over ${rTip.calls} keeper calls and the answers, every call carried the pair and the rule made ZERO synchronous reads (all reads in the run: ${rTip.all}) — red: a read of its own a call`, rTip);
+  const KEPT = '  function webmcpKeptFor(file) {\n';
+  ok(verdictOf(ksrc.includes(KEPT)), 'B-4112 the rule\'s one reader of a path\'s verdict is where the red copy puts the old reads back');
+  const Kr = MW.load('src/server/browser-keeper.js', editAnchor(ksrc, KEPT, KEPT + "    try { if (typeof file === 'string' && file.startsWith('/')) JSON.parse(fs.readFileSync(file, 'utf8')); } catch { /* the code at 9dc2db4e3 */ }\n    userConfigRead();\n", 'src/server/browser-keeper.js'), 'reads-9dc2db4e3');
+  const rOld = await ruleReads(Kr, 'reads-old');
+  ok(rOld.calls >= 2 && verdictOf(rOld.byRule >= rOld.calls), `B-4112 MUST RED (the code at 9dc2db4e3's reads, put back): the rule reads files on every call (${rOld.byRule} reads over ${rOld.calls} calls and the answers) — the MUST above is red on it`, rOld);
+  for (const r of copiesCensus(MW.files, MW.dir, REPO, { label: 'B-4112 CONTROL: ', minCopies: 2 })) ok(verdictOf(r.pass), r.name, r.detail);
 }
 console.log(`\n${fail ? 'FAILED' : 'ALL PASS'} (${pass}${fail ? ` passed, ${fail} failed` : ''})`);
 process.exit(fail ? 1 : 0);

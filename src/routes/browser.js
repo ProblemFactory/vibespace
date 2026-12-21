@@ -1915,6 +1915,16 @@ function hostSocketBase() {
   try { base = ctx.browserEnv?.()?.socketDirBase || null; } catch { base = null; }
   return B.socketDirBaseOf(typeof base === 'string' ? base : B.SOCKET_DIR_BASE);
 }
+/** row B-4112 (round 378 (2)): THE ONE FOLD — envBasis's `driverEnv` (the WebMCP pair) goes into the answer's env, once, before any
+ *  answer that spreads envBasis is sent (an agent's /resolve and a job's): never into spawnEnv (the session's own pairs), never over a
+ *  pair of the same key the env already names; an answer with no env array loses the raw field and gains nothing. */
+function foldDriverEnv(o) {
+  if (!o || !Array.isArray(o.driverEnv)) return o;
+  const { driverEnv, ...rest } = o;
+  if (!Array.isArray(rest.env)) return rest;
+  const keyOf = (kv) => String(kv).split('=')[0];
+  return { ...rest, env: [...rest.env, ...driverEnv.filter((kv) => !rest.env.some((e) => keyOf(e) === keyOf(kv)))] };
+}
 function envBasis(f, { k = null, pairs = null, ephemeral = true } = {}) {
   const B = require('../browser-profiles.js');
   const s = f.session || {};
@@ -1990,10 +2000,7 @@ router.post('/api/agent/browser/resolve', async (req, res) => {
   // lane browser-viewport-answer (the 2026-10-14 ruling 「a pin RULES」): an agent's raw `set viewport|device` (the verb, or a
   // batch line — the CLI says `viewportSet`) is told whether a PINNED picture size rules it; the CLI then runs nothing
   const vpRuling = () => (req.body?.viewportSet === true && ctx.browserViewport ? ctx.browserViewport.ruling({ sessionId: f.sessionId, profileRef: String(req.body?.handle || '') }) : null);
-  // row B-4112: envBasis's `driverEnv` (the WebMCP pair) is folded into the answer's env here, ONCE — never into spawnEnv (the session's
-  // own pairs), and never over a pair of the same key the env already names
-  const withDriverEnv = (o) => { if (!o || !Array.isArray(o.driverEnv)) return o; const { driverEnv, ...rest } = o; if (!Array.isArray(rest.env)) return rest; const has = (kv) => rest.env.some((e) => String(e).split('=')[0] === String(kv).split('=')[0]); return { ...rest, env: [...rest.env, ...driverEnv.filter((kv) => !has(kv))] }; };
-  const send = (o0) => { const o = withDriverEnv(o0); const vr = vpRuling(); const o2 = vr ? { ...o, viewportRuling: vr } : o; return res.json(f.minted ? { ...o2, minted: f.minted } : o2); };
+  const send = (o0) => { const o = foldDriverEnv(o0); const vr = vpRuling(); const o2 = vr ? { ...o, viewportRuling: vr } : o; return res.json(f.minted ? { ...o2, minted: f.minted } : o2); };
   // lane e2a (§E2.1 Driving): a handle naming THIS conversation's desktop-app browser — no CDP is that rung's definition
   { const da = windowEngine && req.body?.handle ? windowEngine.agentBrowserFor(String(req.body.handle), f.browserKey) : null;
     if (da) return res.status(409).json({ error: `${da.handle} is your desktop-app browser: it has no CDP, so browser page verbs do not run there — drive it with \`vibespace-window snapshot ${da.handle}\`, then \`vibespace-window click / type / key / screenshot ${da.handle} …\``, code: 'no_cdp_on_this_backend', handle: da.handle, remedy: `vibespace-window snapshot ${da.handle}` }); }
@@ -2100,7 +2107,7 @@ async function resolveForJob(req, res, k, f) {
     if (!v.ok) return failVerdict(res, v);
     if (await liveFillRefusal(res, k, f, r.profile && r.profile.id, req, verb)) return;
     const at = typeof k.clock === 'function' ? k.clock() : Date.now();
-    res.json({ ok: true, kind: 'attachment', job: true, handle: v.handle, ...attachAnswer(r, { cdp: req.body?.wrapper === true, agent: agentFactsOf(f) }), ...(isServerVaultFill ? { cdpUrl: undefined, env: [] } : envBasis(f, { k, pairs: r.env, ephemeral: false })), handles: v.handles, isDefault: true, at, ...(await dialogAnswerFor(k, f, r.profile && r.profile.id, { verb, arm: !isServerVaultFill, started: true, argv: Array.isArray(req.body?.argv) ? req.body.argv.map(String).slice(0, 4) : null })), ...displayNoteOf(r.browser, at) });
+    res.json(foldDriverEnv({ ok: true, kind: 'attachment', job: true, handle: v.handle, ...attachAnswer(r, { cdp: req.body?.wrapper === true, agent: agentFactsOf(f) }), ...(isServerVaultFill ? { cdpUrl: undefined, env: [] } : envBasis(f, { k, pairs: r.env, ephemeral: false })), handles: v.handles, isDefault: true, at, ...(await dialogAnswerFor(k, f, r.profile && r.profile.id, { verb, arm: !isServerVaultFill, started: true, argv: Array.isArray(req.body?.argv) ? req.body.argv.map(String).slice(0, 4) : null })), ...displayNoteOf(r.browser, at) }));   // row B-4112: the job's answer folds the pair like an agent's (the one fold)
   } catch (e) { fail(res, e); }
 }
 /** lane browser-resume B (§3.9): what a start did with the conversation's KEPT browser, as the agent's answer — ONE field
