@@ -987,36 +987,57 @@ const envReads = (seen) => [...new Set(seen.filter((f) => /\/(\d+)\/environ$/.te
 // ── 主开发 r9166 (B): A «NEAR» PROCESS IS SAID «LEFT ALONE» ONLY IF IT STILL STANDS after the graced end's wait — REAL stand-ins (the
 // crashpad measure: Chrome's handlers leave by themselves within milliseconds of their Chrome, and the end's listing in that instant
 // said them as left). The scene: a process of the run's own (a child of this suite, its HOME in the root) that obeys SIGTERM 900 ms
-// late gives the graced end its wait; stand-in A (its argv in the root, orphaned at its start: no lineage to the run) ends itself
-// 400 ms after its start, INSIDE that wait; stand-in B stands past it. RED: the release's form (reread: false) says A. Scratch's own
+// late gives the graced end its wait; stand-in A (its argv in the root, orphaned at its start: no lineage to the run) leaves
+// INSIDE that wait (主开发 r14759: on a fact the leg controls, below — never its own clock); stand-in B stands past it. RED: the release's form (reread: false) says A. Scratch's own
 // end is read the same way in test-scratch-reaper (§57d rule nine: a suite on the boot helper calls no old rooted end)
 {
   const stat9166 = (pid) => { try { const s = fs.readFileSync(`/proc/${pid}/stat`, 'latin1'); const f = s.slice(s.lastIndexOf(')') + 2).split(' '); return { ppid: Number(f[1]), starttime: f[19] }; } catch { return null; } };
   const nap = (ms) => new Promise((r) => setTimeout(r, ms));
   // a node that writes its pid beside its name, then lives `ms`; its parent shell exits at once (no lineage to this suite)
   const orphan = (root, name, ms) => spawnSync('sh', ['-c', '"$0" -e "require(\'fs\').writeFileSync(process.argv[1] + \'.pid\', String(process.pid)); setTimeout(() => { }, Number(process.argv[2]))" "$1" "$2" >/dev/null 2>&1 & exit 0', process.execPath, path.join(root, name), String(ms)], { stdio: 'ignore' });
+  // 主开发 r14759 (the train's hosted run at 8460bee9f: first try red, A still stood — its leave was a WALL CLOCK, 400 ms from its own
+  // start, inside a graced wait of 900 ms the run's own child made; nothing waited for A to be gone before the end read): A's LEAVE IS
+  // A FACT the leg controls. Stand-in A leaves the moment its leave file stands; the run's own child, at the graced end's SIGTERM, writes
+  // that file and does not exit until A is GONE BY ITS IDENTITY (its pid and start, taken at A's start — as the house's ends by
+  // identity; never a walk of the process table), then says what it saw in a file; only then does it exit and the graced wait end.
+  // Past OWN_BOUND_MS (inside the graced end's GRACE_MS, so the child always exits before its hard end) it says «stood»: NOT FORMED
+  const OWN_BOUND_MS = 1500;
+  const ownJs = `const fs = require('fs'), a = Number(process.env.NEAR_A), st = process.env.NEAR_A_START;
+const standing = () => { try { const s = fs.readFileSync('/proc/' + a + '/stat', 'latin1'); return s.slice(s.lastIndexOf(')') + 2).split(' ')[19] === st; } catch { return false; } };
+process.on('SIGTERM', () => { fs.writeFileSync(process.env.NEAR_LEAVE, ''); const t0 = Date.now(); const iv = setInterval(() => { const gone = !standing(); if (gone || Date.now() - t0 > ${OWN_BOUND_MS}) { clearInterval(iv); fs.writeFileSync(process.env.NEAR_SEEN, gone ? 'gone ' + (Date.now() - t0) + ' ms' : 'stood'); process.exit(0); } }, 5); });
+setInterval(() => { }, 1000);`;
+  // stand-in A: a node that writes its pid beside its name and leaves the moment its leave file stands, or at `bound` ms (never left behind)
+  const orphanA = (root, name, bound) => spawnSync('sh', ['-c', '"$0" -e "const fs = require(\'fs\'); fs.writeFileSync(process.argv[1] + \'.pid\', String(process.pid)); setInterval(() => { if (fs.existsSync(process.argv[1] + \'.leave\')) process.exit(0); }, 5); setTimeout(() => process.exit(0), Number(process.argv[2]))" "$1" "$2" >/dev/null 2>&1 & exit 0', process.execPath, path.join(root, name), String(bound)], { stdio: 'ignore' });
   const scene = async (root) => {
     fs.mkdirSync(path.join(root, 'h'), { recursive: true });
-    const own = spawn(process.execPath, ['-e', 'process.on("SIGTERM", () => setTimeout(() => process.exit(0), 900)); setInterval(() => { }, 1000)'], { env: { ...process.env, HOME: path.join(root, 'h') }, stdio: 'ignore' });
-    orphan(root, 'near-a', 400); orphan(root, 'near-b', 8000);
+    orphanA(root, 'near-a', 20000); orphan(root, 'near-b', 8000);
     let a = null, b = null;
     for (let i = 0; i < 200 && !(a && b); i++) { await nap(10); try { a = a || Number(fs.readFileSync(path.join(root, 'near-a.pid'), 'utf8')) || null; } catch { } try { b = b || Number(fs.readFileSync(path.join(root, 'near-b.pid'), 'utf8')) || null; } catch { } }
+    const ida = a ? stat9166(a) : null;   // A's identity, taken at its start
+    const own = spawn(process.execPath, ['-e', ownJs], { env: { ...process.env, HOME: path.join(root, 'h'), NEAR_A: String(a || 0), NEAR_A_START: ida ? String(ida.starttime) : '', NEAR_LEAVE: path.join(root, 'near-a.leave'), NEAR_SEEN: path.join(root, 'near-a.seen') }, stdio: 'ignore' });
     for (let i = 0; i < 100 && !(own.pid && stat9166(own.pid)); i++) await nap(10);
-    return { own, a, b, ida: a ? stat9166(a) : null, idb: b ? stat9166(b) : null };
+    const seen = () => { try { return fs.readFileSync(path.join(root, 'near-a.seen'), 'utf8'); } catch { return null; } };
+    return { own, a, b, ida, idb: b ? stat9166(b) : null, seen };
   };
+  // NOT FORMED by name: A never left inside the graced end's wait (the run's own child saw it stand, or wrote nothing)
+  const unformed = (sc) => { const f = sc.seen(); return f && f.startsWith('gone') ? null : `stand-in A did not leave inside the graced end's wait — the run's own child read ${f === null ? 'nothing (it never wrote what it saw)' : `«${f}»`}`; };
   const endB = (s) => { if (s.b && s.idb) { try { HB.endGraced([{ pid: s.b, starttime: Number(s.idb.starttime) }], { graceMs: 500 }); } catch { } } };
   const names = (said, pid) => said.some((l) => l.includes(`left pid ${pid} `));
   // hub-boot's end
   const RN = HB.mintRoot('hb-near'), s1 = await scene(RN);
   const { out: e1, said: l1 } = saidDuring(() => HB.endRooted(RN));
-  ok(!!s1.ida && !!s1.idb && !names(l1, s1.a) && !e1.left.some((x) => x.pid === s1.a) && names(l1, s1.b) && e1.left.some((x) => x.pid === s1.b) && !stat9166(s1.a),
-    'r9166 (B), hub-boot: a near process that left during the graced end\'s wait gets no «left alone» line and is not counted; one that stands past it is said and counted', { a: s1.a, b: s1.b, said: l1, left: e1.left });
+  const nf1 = unformed(s1);
+  if (nf1) ok(false, `r9166 (B) SCENE NOT FORMED (主开发 r14759): ${nf1} — the judgment is not read on it`, { a: s1.a, ida: s1.ida, said: l1, left: e1.left });
+  else ok(!!s1.ida && !!s1.idb && !names(l1, s1.a) && !e1.left.some((x) => x.pid === s1.a) && names(l1, s1.b) && e1.left.some((x) => x.pid === s1.b) && !stat9166(s1.a),
+    'r9166 (B), hub-boot: a near process that left during the graced end\'s wait gets no «left alone» line and is not counted; one that stands past it is said and counted', { a: s1.a, b: s1.b, seen: s1.seen(), said: l1, left: e1.left });
   endB(s1);
   if (!REDS) console.log('  r9166 (B) RED CONTROL (the release\'s form — reread: false): run by the heavy twin test-hub-boot-reds (B-7e49)');
   if (REDS) {
   const RR = HB.mintRoot('hb-near-red'), s2 = await scene(RR);
   const { out: e2, said: l2 } = saidDuring(() => HB.endRooted(RR, { reread: false }));
-  ok(!!s2.ida && names(l2, s2.a) && e2.left.some((x) => x.pid === s2.a),
+  const nf2 = unformed(s2);   // r14759: the red control reads the same scene, formed the same way
+  if (nf2) ok(false, `r9166 (B) RED CONTROL's SCENE NOT FORMED (主开发 r14759): ${nf2} — the red is not read on it`, { a: s2.a, ida: s2.ida, said: l2, left: e2.left });
+  else ok(!!s2.ida && names(l2, s2.a) && e2.left.some((x) => x.pid === s2.a),
     'RED CONTROL (hub-boot, the release\'s form — reread: false): the same stand-in, gone during the wait, is said «left alone» and counted', { a: s2.a, said: l2, left: e2.left });
   endB(s2);
   }
