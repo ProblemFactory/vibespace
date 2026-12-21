@@ -91,11 +91,11 @@ fs.writeFileSync(path.join(fakeHome, '.agent-browser', 'config.json'), JSON.stri
 const hits = [];
 const pageSrv = http.createServer((req, res) => {
   const u = new URL(req.url, `http://${req.headers.host || HOST}`);
-  hits.push({ at: Date.now(), path: u.pathname, host: String(req.headers.host || ''), wd: u.searchParams.get('wd'), ua: u.searchParams.get('ua') || '', via: String(req.headers['proxy-connection'] || req.headers.via || '') });
+  hits.push({ at: Date.now(), path: u.pathname, host: String(req.headers.host || ''), wd: u.searchParams.get('wd'), p: u.searchParams.get('p') || '', mc: u.searchParams.get('mc'), t: u.searchParams.get('t') || '', ua: u.searchParams.get('ua') || '', via: String(req.headers['proxy-connection'] || req.headers.via || '') });
   if (u.pathname === '/beacon') { res.writeHead(204); res.end(); return; }
   const title = /\/signin\/rejected/.test(u.pathname) ? 'This browser or app may not be secure' : 'Sign in';
   res.writeHead(200, { 'content-type': 'text/html' });
-  res.end(`<!doctype html><title>${title}</title><p>${title}</p><script>fetch('/beacon?wd=' + navigator.webdriver + '&p=' + encodeURIComponent(location.pathname) + '&ua=' + encodeURIComponent(navigator.userAgent))</script>`);
+  res.end(`<!doctype html><title>${title}</title><p>${title}</p><script>const mc = () => [...new Set([navigator, Navigator.prototype, document, Document.prototype, window].flatMap((o) => Object.getOwnPropertyNames(o)))].filter((n) => /modelcontext|webmcp/i.test(n)).sort().join(','); const b = (t) => fetch('/beacon?wd=' + navigator.webdriver + '&p=' + encodeURIComponent(location.pathname) + '&t=' + t + '&mc=' + encodeURIComponent(mc()) + '&ua=' + encodeURIComponent(navigator.userAgent)); b('load'); setTimeout(() => b('late'), 1000);</script>`);
 });
 await new Promise((r) => pageSrv.listen(PAGE_PORT, '127.0.0.1', r));
 
@@ -298,6 +298,34 @@ try {
   if (realAb.ok) {
     const b0 = hits.find((h) => h.path === '/beacon' && h.host.startsWith(HOST));
     check('① the agent\'s own chromium browser reached the fixture page by its name (host-resolver-rules) and its script read navigator.webdriver = false — the AUTOMATION FLAG, in the production shape (rung D\'s spawn config)', !!b0 && b0.wd === 'false', hits.slice(0, 6));
+    // row B-4112 (主开发 r14732 (1)): THE WebMCP NAMES ON A REAL PAGE — the measure made ours. The fixture page reports, at its load and
+    // 1 s later, every own name of navigator, Navigator.prototype, document, Document.prototype and window holding «modelContext» or
+    // «webmcp» (the five a peer group measured are among them). WITH the pair (the agent's own browser — /resolve's answer, the CLI,
+    // the real driver) NONE of them. Its CONTROL: the same answer's composition (the CLI's own childEnv over /resolve), run through the
+    // real driver with the pair TAKEN OUT, in a session of its own, onto /control — at least one name present, else NOT FORMED by name
+    // (a Chrome that shows none measures nothing). Its daemon is closed here and ended by the run's end (its socket root is the run's).
+    const namesOf = (h) => String(h.mc || '').split(',').filter(Boolean);
+    const mine = hits.filter((h) => h.path === '/beacon' && h.p !== '/control' && h.host.startsWith(HOST));
+    const ctl = await (async () => {
+      const CTL_URL = `http://${HOST}:${PAGE_PORT}/control`;
+      const ans = await api('POST', '/api/agent/browser/resolve', { handle: '', argv: ['open', CTL_URL], wrapper: true }, { Authorization: `Bearer ${TOKEN}` }).catch((e) => ({ status: 0, body: { error: String(e && e.message) } }));
+      if (!ans || ans.status !== 200 || !ans.body || !Array.isArray(ans.body.env)) return { formed: false, why: 'its /resolve answer did not come', ans: ans && { status: ans.status, code: ans.body && ans.body.code } };
+      const built = V.childEnv({ PATH: HUB_PATH, HOME: fakeHome }, ans.body, { home: fakeHome, uid: typeof process.getuid === 'function' ? process.getuid() : null });
+      const hadPair = built.env.AGENT_BROWSER_NO_WEBMCP === '1';
+      const envC = { ...built.env, AGENT_BROWSER_SESSION: `${built.env.AGENT_BROWSER_SESSION || 'vs'}-wctl` };
+      delete envC.AGENT_BROWSER_NO_WEBMCP;
+      const cwdC = path.join(stubDir, 'wctl'); fs.mkdirSync(cwdC, { recursive: true });
+      const runC = (argv) => new Promise((resolve) => { let out = ''; let c = null; try { c = spawn(realAb.path, argv, { env: envC, cwd: cwdC, stdio: ['ignore', 'pipe', 'pipe'] }); } catch (e) { resolve({ code: 'spawn', out: String(e && e.message) }); return; } c.stdout.on('data', (d) => { out += d; }); c.stderr.on('data', (d) => { out += d; }); const t = setTimeout(() => { try { c.kill('SIGKILL'); } catch { } }, 90000); c.on('close', (code) => { clearTimeout(t); resolve({ code, out: out.slice(-600) }); }); });
+      const opened = await runC(['open', CTL_URL]);
+      const t0 = Date.now();
+      while (Date.now() - t0 < 15000 && !hits.some((h) => h.path === '/beacon' && h.p === '/control' && h.t === 'late')) await sleep(200);
+      const closed = await runC(['close']);
+      const bc = hits.filter((h) => h.path === '/beacon' && h.p === '/control');
+      return { formed: true, hadPair, opened: opened.code, closed: closed.code, beacons: bc.length, names: [...new Set(bc.flatMap(namesOf))] };
+    })();
+    if (!ctl.formed || !ctl.beacons) check('① B-4112 the WebMCP names — NOT FORMED: the control page never reported (its /resolve answer or its own browser did not come)', false, ctl);
+    else if (!ctl.names.length) check('① B-4112 the WebMCP names — NOT FORMED: the composition WITHOUT the pair shows none of the names — a Chrome that shows none measures nothing', false, ctl);
+    else check(`① B-4112 the WebMCP names on a real page: WITH the pair (the agent's own browser) NONE of them; its CONTROL (the same composition, the pair taken out, a session of its own) shows ${ctl.names.join(', ')}`, mine.length > 0 && gateOf(ctl.hadPair) && verdictOf(mine.every((h) => namesOf(h).length === 0)), { mine: mine.map((h) => ({ p: h.p, t: h.t, mc: h.mc })), control: ctl });
   } else skip('① the automation flag on a real browser: ' + realAb.error);
   const c0 = await cardState();
   const order = await evalJs(`(() => { const all = [...document.querySelectorAll('.chat-msg')]; const card = all.findIndex((m) => m.matches('${CARD}')); const bash = all.findIndex((m) => m.matches('[data-tool-id="toolu_bp1"]') || !!m.querySelector('[data-tool-id="toolu_bp1"]')); const words = all.findIndex((m) => /I told you on the card in the chat/.test(m.textContent) && !m.matches('${CARD}')); return { card, bash, words, n: all.length }; })()`);
