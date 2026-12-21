@@ -183,19 +183,20 @@ const openCard = (olderWord) => evaljs(`(async () => { const sleep = (ms) => new
 /** back on All (its end rows are drawn there only) */
 const allView = () => evaljs(`(() => { const b = document.querySelector('.rail-panel-channels .chan-view-btn[data-view="all"]'); if (!b) return false; b.click(); return true; })()`);
 async function openAll() { return evaljs(`(async () => { const sb = window.app.sidebar; if (!sb._railEl) return false; sb._railGo('channels'); for (let i = 0; i < 80; i++) { const b = document.querySelector('.rail-panel-channels .chan-view-btn[data-view="all"]'); if (b) { b.click(); return true; } await new Promise((r) => setTimeout(r, 250)); } return false; })()`); }
-// 主开发 r13907 (record 4357's law): the suite's ONE named bound — every wait of a fact of the page judges under it
+// 主开发 r13907 (record 4357's law): the suite's ONE named bound — every wait of a fact of the page judges under it; a SETUP step
+// (All's read at a switch, r14637) waits under its own ceiling SETUP_MS below, never this one (standing rule r14587 (2))
 const WAIT_MS = 40000;
 // ③'s FACTS of All's paging (主开发 r13907): the page's own reads of All's rows (/api/channels/rows, view all, no adapter, no words)
 // SPIED — how many are in flight and whether each answer named a next page; never changed, but for the red control's CUT (an
 // answer with its next page taken out: a list that truly has no end)
 const ROWS_SPY = `(() => { if (window.__vsRows) return true; const of = window.fetch.bind(window); const S = window.__vsRows = { inFlight: 0, answers: [], cut: false };
   window.fetch = (u, ...a) => { const s = String(u && u.url || u); if (!/\\/api\\/channels\\/rows\\?/.test(s) || /[?&](adapter|q|who)=/.test(s)) return of(u, ...a);
-    S.inFlight++;
-    return of(u, ...a).then(async (r) => { const j = await r.clone().json().catch(() => null); S.answers.push({ more: /beforeAt=/.test(s), next: S.cut ? false : !!(j && j.next), cut: S.cut });   /* the answer AS THE PAGE GETS IT */
-      return S.cut && j ? new Response(JSON.stringify({ ...j, next: null }), { status: r.status, headers: { 'content-type': 'application/json' } }) : r; }).finally(() => { S.inFlight--; }); };
+    S.inFlight++; const t0 = Date.now();
+    return of(u, ...a).then(async (r) => { const j = await r.clone().json().catch(() => null); S.answers.push({ more: /beforeAt=/.test(s), next: S.cut ? false : !!(j && j.next), cut: S.cut, status: r.status, code: j && j.error ? String(j.code || 'error').slice(0, 40) : null, ms: Date.now() - t0 });   /* the answer AS THE PAGE GETS IT (r14637: its status, a refusal's code, its time) */
+      return S.cut && j ? new Response(JSON.stringify({ ...j, next: null }), { status: r.status, headers: { 'content-type': 'application/json' } }) : r; }, (e) => { S.answers.push({ more: /beforeAt=/.test(s), next: null, cut: S.cut, status: 0, code: 'fetch-failed', ms: Date.now() - t0 }); throw e; }).finally(() => { S.inFlight--; }); };
   return true; })()`;
 const ROWS_STATE = `(() => { const S = window.__vsRows; const p = document.querySelector('.rail-panel-channels'); const e = p && p.querySelector('.chan-groups .chan-list-end');
-  return { inFlight: S ? S.inFlight : -1, answers: S ? S.answers.length : 0, lastNext: S && S.answers.length ? S.answers[S.answers.length - 1].next : null, end: !!e, busy: !!e && e.classList.contains('chan-row-skeleton') }; })()`;
+  return { inFlight: S ? S.inFlight : -1, answers: S ? S.answers.length : 0, lastNext: S && S.answers.length ? S.answers[S.answers.length - 1].next : null, end: !!e, busy: !!e && e.classList.contains('chan-row-skeleton'), last: S && S.answers.length ? S.answers[S.answers.length - 1] : null }; })()`;
 /** A SETTLED look at All's end, never one look: no read in flight, and either its end drawn and idle (more to read) or, with no end,
  *  the last answer named no next page (read whole, by the server's own word) — under the deadline, else said timed out */
 async function settledAll(deadline) { for (;;) { const s = await evaljs(ROWS_STATE).catch(() => null);
@@ -211,6 +212,28 @@ async function pageOn(olderWord) { const deadline = Date.now() + WAIT_MS; let s 
     s = await settledAll(deadline); r = await facts(olderWord);
   }
   return { r, s, looks }; }
+// 主开发 r14637 (the hosted first try at 2.369.453's dry tip, run 50740081964: ③'s red control timed out before it looked — looks 0,
+// answers 0, no end): THE SWITCH TO ALL STARTS ALL's READ (the view button → wantAll → readList), and the spy went in AFTER it, so
+// the leg never saw that read — OR the list stood as read (fresh: no read) with no next page, which no wait can change. Now the spy is in
+// FIRST, so the read the click starts (synchronously: wantAll → readList → fetch) is seen at once; that read is awaited as a SETUP step
+// under its own bound (never WAIT_MS, the scene's — standing rule r14587 (2)) and its answer said (status, a refusal's code, its time).
+// No read started and no end drawn = All stood with no next page: NOT FORMED by name at once, with the rows it held — never a wait
+const SETUP_MS = 120000;
+async function switchRead(go) {
+  await evaljs(ROWS_SPY);
+  const n0 = ((await evaljs(ROWS_STATE).catch(() => null)) || {}).answers || 0, t0 = Date.now();
+  const went = !!(await go());
+  const at = (await evaljs(ROWS_STATE).catch(() => null)) || {};
+  const started = (at.inFlight || 0) > 0 || (at.answers || 0) > n0;
+  const f = await facts(W.en.older).catch(() => null), held = f ? { all: f.all.length, older: f.older.length } : null;
+  if (!went) return { went, started, formed: false, why: 'never started (the view button was not found)', ms: Date.now() - t0, read: null, s: at, held };
+  if (!started && !at.end) return { went, started, formed: false, why: 'stood as read with NO next page (no read started, no end drawn) — nothing to page', ms: Date.now() - t0, read: null, s: at, held };
+  const s = await settledAll(Date.now() + SETUP_MS);
+  const read = (s.answers || 0) > n0 ? s.last : null;   // the switch's own read (a list loaded and fresh is not read again)
+  const why = s.timedOut ? `did not settle inside ${SETUP_MS} ms` : read && read.code ? `was refused (${read.code})` : null;
+  return { went, started, formed: !why, why, ms: Date.now() - t0, read, s, held };
+}
+const notFormed = (where, sw) => `NOT FORMED: ${where} — All at the switch (its setup: the read the click started, bound ${SETUP_MS} ms) ${sw.why} — nothing judged`;
 async function waitFor(olderWord, cond, ms = WAIT_MS) { const t0 = Date.now(); let f = null; for (;;) { f = await facts(olderWord); if (f && cond(f)) return { ok: true, f }; if (Date.now() - t0 > ms) return { ok: false, f }; await sleep(250); } }
 const W = { en: { older: 'older mail', reading: 'Older mail is being read…', cannot: 'The older mail of this account cannot be read now', searching: 'Searching older mail…', busy: 'Many searches are running — older mail is searched when one ends', over: 'Older mail further down is searched as you scroll', unread: 'Part of the older mail could not be searched', none: 'No conversation matches' } };
 const zhRow = (k) => { const line = fs.readFileSync(path.join(repo, 'src/lib/i18n-zh.js'), 'utf8').split('\n').find((x) => x.trim().startsWith(JSON.stringify(k) + ':')); return line ? JSON.parse(line.trim().replace(/^"(?:[^"\\]|\\.)*":\s*/, '').replace(/,\s*(\/\/.*)?$/, '')) : null; };
@@ -241,22 +264,31 @@ try {
   const c2 = await openCard(W.en.older);
   ok(!!(c2 && c2.row && c2.inView), `the attention view, the Accounts part and fake-poll's card opened (a person's presses): its row ${c2 && c2.row} wears «${W.en.older}», in view at the shot`, c2);
   await shot('3-older-pill-en');
-  ok(verdictOf(await allView()), 'back on the All list');
+  const sw3 = await switchRead(allView);   // r14637: the spy in first, the switch's own read awaited (its setup)
+  ok(sw3.went, 'back on the All list', JSON.stringify({ ms: sw3.ms, started: sw3.started, read: sw3.read, held: sw3.held }));
 
   console.log('③ scrolled into the older mail: All\'s own end loads itself, page after page, no row twice');
   // 主开发 r13907: pick 6's hosted first try broke at its FIRST look on «no end», which it read as «All is whole»: the leg had just
   // come back to All (the list read again on view) and its read had not answered. Now a SETTLED look before and between looks
   // (settledAll), under WAIT_MS. RED CONTROL first: a list that TRULY has no end (the spy cuts the next page from All's answers,
   // as a server with no more) must read red — whole by the server's word, short of the oldest row — never a wait that passes
-  await evaljs(ROWS_SPY); await evaljs('window.__vsRows.cut = true');
-  const cutRoad = await pageOn(W.en.older);
-  ok(!!cutRoad.r && cutRoad.s.whole === true && !cutRoad.s.timedOut && cutRoad.r.older.length < 200 && !cutRoad.r.older.includes('fake-poll/old0199'), `RED CONTROL (a list that truly has no end — the next page cut from All's answers): the leg reads it whole at ${cutRoad.r && cutRoad.r.older.length} older rows, short of the oldest (its judge below would read it red)`, { looks: cutRoad.looks, s: cutRoad.s });
+  // r14637: the cut goes in only after the switch's own read settled (that read is All's re-read, never cut); a scroll's read that does
+  // not answer inside WAIT_MS is NOT FORMED by name, never the control's words over «timed out»
+  if (!sw3.formed) ok(false, notFormed('③\'s red control', sw3), JSON.stringify(sw3));
+  else {
+    await evaljs('window.__vsRows.cut = true');
+    const cutRoad = await pageOn(W.en.older);
+    if (cutRoad.s.timedOut) ok(false, `NOT FORMED: ③'s red control — a scroll's read of All did not settle inside WAIT_MS (${WAIT_MS} ms) after ${cutRoad.looks} look(s) — nothing judged`, JSON.stringify({ looks: cutRoad.looks, s: cutRoad.s }));
+    else ok(!!cutRoad.r && cutRoad.s.whole === true && cutRoad.r.older.length < 200 && !cutRoad.r.older.includes('fake-poll/old0199'), `RED CONTROL (a list that truly has no end — the next page cut from All's answers): the leg reads it whole at ${cutRoad.r && cutRoad.r.older.length} older rows, short of the oldest (its judge below would read it red)`, JSON.stringify({ looks: cutRoad.looks, s: cutRoad.s, setup: { ms: sw3.ms, read: sw3.read } }));
+  }
   ok(verdictOf(await load('en')), 'the page loaded again (en) — the cut gone with it');
-  ok(verdictOf(await openAll()), 'the Channels rail opened on its All list again');
-  await evaljs(ROWS_SPY);
-  const road3 = await pageOn(W.en.older), r3 = road3.r;
+  const sw4 = await switchRead(openAll);   // the spy in first (the page is new), the switch's own read awaited
+  ok(sw4.went, 'the Channels rail opened on its All list again', JSON.stringify({ ms: sw4.ms, started: sw4.started, read: sw4.read, held: sw4.held }));
+  const road3 = sw4.formed ? await pageOn(W.en.older) : null, r3 = road3 && road3.r;
   const twice = r3 ? r3.all.length - new Set(r3.all).size : -1;
-  ok(!!r3 && r3.older.length >= 200 && twice === 0 && r3.older.includes('fake-poll/old0199'), `${r3 && r3.older.length} older rows in All read by scrolling its own end (the oldest reached, old0199: ${!!r3 && r3.older.includes('fake-poll/old0199')}), ${r3 && r3.all.length} rows, ${twice} twice`, { first: r3 && r3.all.slice(0, 3), last: r3 && r3.all.slice(-3), page: PAGE_SAYS.slice(-8) });
+  if (!sw4.formed) ok(false, notFormed('③\'s road to the oldest row', sw4), JSON.stringify(sw4));
+  else if (road3.s.timedOut) ok(false, `NOT FORMED: ③'s road to the oldest row — a scroll's read of All did not settle inside WAIT_MS (${WAIT_MS} ms) after ${road3.looks} look(s), at ${r3 && r3.older.length} older rows — nothing judged`, JSON.stringify({ looks: road3.looks, s: road3.s }));
+  else ok(!!r3 && r3.older.length >= 200 && twice === 0 && r3.older.includes('fake-poll/old0199'), `${r3 && r3.older.length} older rows in All read by scrolling its own end (the oldest reached, old0199: ${!!r3 && r3.older.includes('fake-poll/old0199')}), ${r3 && r3.all.length} rows, ${twice} twice`, { first: r3 && r3.all.slice(0, 3), last: r3 && r3.all.slice(-3), page: PAGE_SAYS.slice(-8) });
   await shot('4-scrolled-en');
 
   console.log('⑤ a stored id: the chat card\'s door (rows?conv=, then openChannel) opens the archived thread as a window');
