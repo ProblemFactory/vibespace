@@ -9,12 +9,11 @@
 // fully landed (the loss-window fix: a link death mid-transfer leaves the
 // cursor put, re-emit + rid-dedup absorb); (3) the committed cursor makes the
 // next op incremental; (4) an append is picked up.
-import { scratchDir } from './scratch.mjs';
+import { endDaemonsAndWait, scratchDir } from './scratch.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { createRequire } from 'node:module';
-import { endAgent } from './lib/ends-by-identity.mjs';   // B-0bd4 U1 (r6740): a device agent ended by its own birth record
 import { verdictOf, gateOf } from './lib/check.mjs';
 const require = createRequire(import.meta.url);
 const REPO = path.resolve(new URL('..', import.meta.url).pathname);
@@ -52,10 +51,11 @@ const refLines = refOut.split('\n').filter(Boolean);
 // real daemon
 // B-a2fc slice A1 (主开发 r14380 / r14385, record 4084's form): the root is minted by scratchDir under /tmp and STAMPED with this
 // run's record; the end is armed BEFORE the first start — on exit and on SIGTERM, SIGINT and SIGHUP — and ends every agent under
-// that root by its own birth record (endAgent), then the root; the suite's own end at its last lines still ends its agents first
+// that root by its own birth record and WAITS until it is gone (endDaemonsAndWait, as the other eight: 主开发 r14600 (B)), then the
+// roots; the suite's own end at its last lines still ends its agents first, the same way
 const dataDir = scratchDir('uscan-data');
 process.env.VIBESPACE_AGENTD_ROOT = path.join(home, 'agentd-root');
-process.on('exit', () => { try { endAgent(path.join(home, 'agentd-root', 'state'), 'SIGTERM'); } catch { } for (const d of [home, dataDir]) { try { fs.rmSync(d, { recursive: true, force: true }); } catch { } } });
+process.on('exit', () => { try { endDaemonsAndWait(path.join(home, 'agentd-root')); } catch { } for (const d of [home, dataDir]) { try { fs.rmSync(d, { recursive: true, force: true }); } catch { } } });
 for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(sig, () => process.exit(1));
 const { DeviceManager } = require(REPO + '/src/agentd/client.js');
 const dm = new DeviceManager({ dataDir, bundlePath: path.join(REPO, 'data/bin/vibespace-agentd.js'), version: '0.0.0-t', nodeModules: path.join(REPO, 'node_modules'), log: () => { } });
@@ -189,7 +189,7 @@ ok(verdictOf(snapChild.jsonls[0].tailIds?.includes(SID)), 'tail-id enrichment su
   ok(shipEvs.length >= 5 && verdictOf(shipEvs.some((l) => JSON.parse(l).be === 'codex')), `ship-lane emits the full fixture incl. codex (${shipEvs.length} events, own default cursor)`);
 }
 
-try { endAgent(path.join(process.env.VIBESPACE_AGENTD_ROOT, 'state'), 'SIGTERM'); } catch { }
+endDaemonsAndWait(process.env.VIBESPACE_AGENTD_ROOT);
 fs.rmSync(home, { recursive: true, force: true });
 fs.rmSync(dataDir, { recursive: true, force: true });
 console.log(fail ? `FAIL (${fail})` : `ALL PASS (${pass})`);

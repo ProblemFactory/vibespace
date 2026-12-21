@@ -11,7 +11,7 @@ import { execFileSync, spawn, execSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { endDaemonsAndWait, scratchDir } from './scratch.mjs';
+import { endDaemonsAndWait, removeOwnTree, scratchDir } from './scratch.mjs';
 import { agentdBundle } from './agentd-bundle.mjs';   // B-ba47's class: the daemon bundled at a stamp, nothing written under src/
 import { verdictOf, gateOf } from './lib/check.mjs';
 const dir = path.dirname(fileURLToPath(import.meta.url));
@@ -23,7 +23,10 @@ if (!fs.existsSync(RCLONE) || !fs.existsSync('/dev/fuse')) { console.log('SKIP: 
 // run's record; the end is armed BEFORE the first start — on exit and on SIGTERM, SIGINT and SIGHUP — and ends every agent under
 // that root by its own birth record (endDaemonsAndWait), then the root; the suite's own end at its last lines still ends its agents first
 const tmp = scratchDir('dmr');
-process.on('exit', () => { try { endDaemonsAndWait(tmp); } catch { } try { fs.rmSync(tmp, { recursive: true, force: true }); } catch { } });
+// 主开发 r14600 (B): on the SIGNAL road the suite's own unmount (its last lines) never ran: the tree goes through removeOwnTree, which never
+// enters another file system and leaves a unit holding a mount point for a person, said by name (a plain recursive removal would reach
+// through the live mount)
+process.on('exit', () => { try { endDaemonsAndWait(tmp); } catch { } const r = removeOwnTree(tmp); if (r !== true) { try { process.stderr.write(`test-device-mount-rclone: ${tmp} not removed (${(r && r.code) || 'failed'}: ${String((r && r.message) || r).slice(0, 200)})\n`); } catch { } } });
 for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(sig, () => process.exit(1));
 process.env.VIBESPACE_AGENTD_ROOT = path.join(tmp, 'agentd');
 const dataDir = path.join(tmp, 'data'); fs.mkdirSync(dataDir, { recursive: true });
