@@ -229,6 +229,7 @@ async function refusedScene(tag, { script = undefined } = {}) {
   w.send(frame('now'));
   const formed = {};
   formed.answered = await until(() => !!answer(w), FACT_CEIL_MS);
+  formed.stopped = !!answer(w) && !!answer(w).jump && answer(w).jump.did === 'stopped';   // r14711: the wrapper's chain (add, list, reorder, update) finished inside the 900 ms turn: lined, «stopped»
   formed.turnEnded = await until(() => w.events('task_complete').length >= 1, FACT_CEIL_MS);   // the turn ends by itself
   w.send(person('P-after the order fence', 'm-fence'));   // r14090 Q6: an ORDER, not a sleep — a row left standing drained at the turn's end, before this
   formed.personBegan = await until(() => idxOf(w, 'working on: P-after') >= 0, FACT_CEIL_MS);
@@ -252,6 +253,13 @@ section('M1 — the interrupt refused after «stopped» was said: the act ends b
   ok(!!pr && !!pr.jump, 'RED CONTROL (the refused turn left in the kept set, in a copy): the person\'s own Stop is drawn as the jump\'s', pr);
   await P0.w.end(); await PR.w.end();
   const [F0, FR] = await Promise.all([refusedScene('refused'), refusedScene('refused-red', { script: mut("    if (!(await interruptTurn(meant))) { jumpStops.delete(meant); if (jumpAct && jumpAct.entry === entry && !jumpAct.ended) await jumpEnd(entry, meant, 'the running turn refused the interrupt', 'bound'); }   // r14102: a refused interrupt stopped nothing — a later Stop of that turn is the person's own", '    await interruptTurn(meant);', 'refusal-unread') })]);
+  // r14711 (round 373): THE ORDER EACH SCENE NEEDS, read from the wrapper's OWN records in their order (the 900 ms turn ends by itself, and
+  // a slow machine can end it inside the wrapper's chain) — the product (F0): its hand-back stands BEFORE the turn's first end (the delete
+  // won the row); the copy (FR): the turn's first end stands BEFORE any hand-back (it gives none). Not so: NOT FORMED by name, never a verdict
+  const recAt = (w, fn) => w.recs.findIndex((r) => r && r.type === 'event_msg' && r.payload && fn(r.payload));
+  const isBack = (p) => p.type === 'peer_message_result' && p.ok === false && p.text === TEXT, isEnd = (p) => p.type === 'task_complete';
+  { const iB = recAt(F0.w, isBack), iE = recAt(F0.w, isEnd); F0.formed.backBeforeTurnEnd = iB >= 0 && iE >= 0 && iB < iE; }
+  { const iB = recAt(FR.w, isBack), iE = recAt(FR.w, isEnd); FR.formed.turnEndBeforeBack = iE >= 0 && (iB < 0 || iE < iB); }
   const { w, ran } = F0;
   const backs = answers(w).filter((p) => p.ok === false && p.text === TEXT), lines = notices(w).filter((x) => x.jump && x.jump.lost);
   if (unformedOf(F0).length) ok(false, `M1 (the refusal read) — NOT FORMED within ${FACT_CEIL_MS} ms: ${unformedOf(F0).join(', ')} (the scene's order, not a verdict)`, F0.formed);

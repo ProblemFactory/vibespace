@@ -194,7 +194,8 @@ section('KILL — the window: what arrives while the process is replaced waits f
   else if (w.road !== 'held') okw(ok, w, false, 'FENCE 1 — NOT FORMED: after the kill\'s answer neither the product\'s act on the old exit (the killed turn\'s end) nor the wrapper\'s end was read (the scene\'s order, not a verdict)', { road: w.road });
   else {
     // r14626: WHAT THIS SCENE FORMS BY CONSTRUCTION — its turns last 5 ms, so the kill's message can end before the wrapper's two adds reach
-    // the stand-in, which starts a queued row only at a turn's END (a clock, never waited on): the rows reached the NEW process (an add, or a
+    // the stand-in (which before 144be945e started a queued row only at a turn's END; it now plays the source's add rule — the verdict below
+    // holds on both, a clock never waited on): the rows reached the NEW process (an add, or a
     // start where no turn ran), the second jump «ran», no interrupt asked; that they RUN after the message is judged where it forms by
     // construction (FENCE 1 r14581 and (b): 6 s turns)
     const textOf = (r) => ((r && r.params && Array.isArray(r.params.input)) ? r.params.input : []).filter((x) => x && x.type === 'text').map((x) => x.text).join(' ');
@@ -315,8 +316,8 @@ section('TWICE — r14151: a turn the kill ended ends ONCE at the reader: the en
 
 // ── THE FOLLOW (主开发 r14198, round 335) ──
 // r14701 (3a): EVERY SCENE ON $STAND_IN_RESUME_NO_DRAIN (f1-stop and its two reds, f1-kept and its red, f4-onerun, p2-unread-turn and its
-// red, p2-drops and its two, p2-watch and its red, own-watch and its red) plays the thread RESTORED INTERRUPTED — the only resume the
-// source allows to start nothing — and is NOT the measured road after a kill (r14406: the real program's resume drained); the wrapper's
+// red, p2-drops and its two, p2-watch and its red, own-watch and its red) plays the thread RESTORED INTERRUPTED — the one resume that
+// starts nothing the scenes play (the source names three cases where nothing starts) — and is NOT the measured road after a kill (r14406: the real program's resume drained); the wrapper's
 // defensive road, its order unchanged (an add on an Interrupted thread starts nothing)
 const GOAL_LINE = 'The running goal was paused for the message and could not be set going again — resume it to go on with it.';
 const noKill = '  const k = { killed: false, listed: 0, ended: 0, stale: 0, unknown: 0, refused: 0, noList: true, cut: false };';
