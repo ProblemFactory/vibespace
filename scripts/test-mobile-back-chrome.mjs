@@ -55,7 +55,7 @@ import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
 import { freePorts, scratch, scratchHome, ONBOARDED_SOURCE, vncEnv, endRootedProcesses, CHROME_STORE, CHROME_QUIET } from './scratch.mjs';
 import { loadPage, afterNavigation } from './cdp-page-load.mjs';
-import { jointStep } from './joint-step.mjs';   // 主开发 r12016 / r12102: THE JOINT STEP, one helper for the four iframe-road suites
+import { jointStep, bootSettled } from './joint-step.mjs';   // 主开发 r12016 / r12102: THE JOINT STEP, one helper for the four iframe-road suites
 import { armWatchdog } from './suite-watchdog.mjs';
 import { verdictOf, gateOf } from './lib/check.mjs';
 import { driverEnv } from './lib/keeper-record-ends.mjs';   // B-1279 hub slice A2 (主开发 r11409, lane bl-ci): THE ONE SCRUB of this suite's hub and browser starts
@@ -203,7 +203,7 @@ const boot = async (query = '') => {
   await cdp('Page.navigate', { url: PREV }); await sleep(300);
   await loadPage(cdp, `${ORIGIN}/${query}`, { bootMs: 20000 });   // B-1217 (13): the wait is tied to THIS navigation's document; a timeout is a named red (scripts/cdp-page-load.mjs)
   await waitFor('!app.layoutManager._restoring', 15000);
-  await bootSettled(1200, `boot(${query || '/'})`);
+  await bootSettled({ evalJs, sleep, ceiling: 1200, where: `boot(${query || '/'})` });   // the same fact, its old 1200 ms the ceiling
 };
 /** A harmless tap (the person touched the page once — Chrome's activation): the empty window area. */
 const touchOnce = async () => {
@@ -222,25 +222,8 @@ const diary = () => evalJs(`JSON.parse(sessionStorage.getItem('vibespace.navLog'
 // freshness check whose reload may be HELD (the same document answers, rightly). Its boot wait is CHECKED: a timeout is a named
 // red, never a later ReferenceError. A navigation the suite STARTS and settles at once goes through loadPage / afterNavigation
 // (scripts/cdp-page-load.mjs: the old document is marked; the wait is the new one's), then afterBoot().
-// 主开发 r14627 (a): THE FIXED WAIT AFTER A BOOT IS THE FACT IT STOOD FOR. The wait before it (the autosave gate, _restoring — it opens
-// 5 s after the restore, src/lib/layout.js) stays. Then: the restore ended (B-c87d's _bootRestoring); on a phone with the back guard on,
-// the page's sentinel stands (the guard armed at its install — back-guard.js isSentinel's shape) and the phone's first screen has run
-// (its inbox's first snapshot: bootHome runs in that same task; a `?` link skips it); and the history (its length, the entry, its state)
-// and the service worker's control (the client registers none) read the SAME twice, a turn of the page apart (a frame, then a task —
-// never two reads in one millisecond). The old wait is its CEILING: a ceiling reached prints one line (a fact that never came true is
-// otherwise unseen) and the road goes on as it did
-const BOOT_FACTS = `(() => { const a = window.app, phone = !!(a && a.isMobile), guard = phone && a.settings?.get?.('mobile.backGuard') !== false; return { restored: !!a && a.layoutManager?._bootRestoring !== true, sentinel: !guard || !!(history.state && typeof history.state === 'object' && history.state.vs === 1), home: !phone || !!location.search || !!(a && a._inboxModel && a._inboxModel.loaded), len: history.length, at: globalThis.navigation?.currentEntry?.index ?? null, st: JSON.stringify(history.state), sw: !!navigator.serviceWorker?.controller, loc: location.pathname + location.search }; })()`;
-const bootSettled = async (ceiling, where) => {
-  const t0 = Date.now(); let last = null;
-  while (Date.now() - t0 < ceiling) {
-    last = await evalJs(`(async () => { const read = () => ${BOOT_FACTS}; const a = read(), t1 = performance.now(); await new Promise((res) => { let d = false; const go = () => { if (!d) { d = true; setTimeout(res, 0); } }; requestAnimationFrame(go); setTimeout(go, 50); }); const b = read(); return { a, b, gap: Math.round((performance.now() - t1) * 10) / 10 }; })()`).catch((e) => ({ error: String(e && e.message || e) }));
-    if (last && last.a && last.gap >= 1 && last.a.restored && last.a.sentinel && last.a.home && JSON.stringify(last.a) === JSON.stringify(last.b)) return true;
-    await sleep(50);
-  }
-  console.log(`  · after a boot (${where}): its facts did not settle within the ${ceiling} ms ceiling — ${JSON.stringify(last).replace(/\b\d{1,3}(?:\.\d{1,3}){3}(?::\d+)?/g, '<addr>')}`);   // a page error's words never print an address
-  return false;
-};
-const afterBoot = async (where = 'afterBoot') => { await waitFor('!app.layoutManager._restoring', 15000); await bootSettled(900, where); };
+// 主开发 r14627 (a) / r14632: the fixed sleep after the gate is THE BOOT'S FACT — scripts/joint-step.mjs bootSettled, one copy for the four (its head says what it holds)
+const afterBoot = async (where = 'afterBoot') => { await waitFor('!app.layoutManager._restoring', 15000); await bootSettled({ evalJs, sleep, ceiling: 900, where }); };
 const settle = async () => { if (!(await waitFor('!!(window.app && app.ready)', 25000))) throw new Error('settle: the app never booted in 25 s on the page this suite saw land'); await evalJs('app.ready.then(() => true)'); await afterBoot(); };
 const touch382 = () => tapAt(191, 300); // the 382×580 phone's empty window area
 const atHome = async () => { await evalJs('document.querySelectorAll("[data-popover]").forEach((e) => e.remove()); if (!app.sidebar.isOpen) app.sidebar.toggle(true); true'); await sleep(300); };

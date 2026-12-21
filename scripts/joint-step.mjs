@@ -60,6 +60,42 @@ async function frameLook({ cdp, cdpPort, linkUrl }) {
   } catch (e) { return { own: false, error: String((e && e.message) || e) }; }
 }
 
+
+// ── THE BOOT'S FACT (主开发 r14627 (a), round 367 / r14632): ONE copy for the same four suites — exit-slow-world's roads,
+// test-exit-late-chrome, test-exit-hop-chrome and test-mobile-back-chrome import it, so no copy drifts from another. (Not
+// exit-slow-world.mjs: importing that module builds its whole world — a worktree, a hub, an aux server, a watchdog.)
+// Each suite waits the autosave gate first (_restoring — it opens 5 s after the restore, src/lib/layout.js loadAutoSave) and KEEPS
+// that wait; then the fixed sleep that followed it (900 ms in afterBoot, 1200 ms in mobile-back's boot()) is THIS: the facts below
+// hold and read the SAME twice, a turn of the page apart (one read, a frame — requestAnimationFrame, 50 ms if none comes — then a
+// task, then the second read; the two performance.now stamps at least 1 ms apart, never two reads inside one act). The old sleep
+// is the CEILING: a ceiling reached prints ONE line (a fact that never comes true is otherwise unseen) and the road goes on as it did.
+//  · restored — the restore ended (B-c87d's _bootRestoring). Behind the gate it holds at once today; it stays because it is the boot's
+//    own fact (the wait does not lean on the gate's 5 s to be true — the gate's own cut is a separate proposal, (a2)).
+//  · sentinel — on a phone with the back guard on, history.state in back-guard.js isSentinel's shape: the guard's own arming
+//    (installMobileBack, App's constructor, pushes it at once; a later push only when the setting turns on).
+//  · home — the phone's first screen has run. THE ORDER IT LEANS ON: the inbox's first snapshot sets the loaded field and emits in
+//    ONE task (src/lib/user-todos-actions.js setTodos: «loaded = true; emit('todos', todos)»), and bootHome's go() — show the page,
+//    close the sidebar — runs inside that emit (src/lib/user-todos-panel.js bootHome: «model.on('todos', () => { off(); go(); })»,
+//    or at once when the snapshot came first). A deep link (a query in the address) skips it.
+//  · still — no animation running on the sidebar or the main wrapper: the close that go() starts SLIDES (public/style.css .sidebar —
+//    «transition: transform 0.2s ease», its .open «transform: translateX(0)»; #main-wrapper's «transition: margin-left 0.2s ease»,
+//    held at margin 0 on a phone by the compact rule «#main-wrapper { margin-left: 0 !important; }»), so the next tap waits it out
+//    as the old sleep did (each element's OWN animations — a running spinner inside the list is not the sidebar moving).
+//  · len · at · st — the history (its length, the entry, its state), equal in both reads: a late history write shows as a change.
+//    (The service worker's control is not read: the client registers none — only published pages do — so it judged nothing.)
+const BOOT_FACTS = `(() => { const a = window.app, phone = !!(a && a.isMobile), guard = phone && a.settings?.get?.('mobile.backGuard') !== false; const moving = (el) => !!el && el.getAnimations().some((x) => x.playState === 'running' || x.pending); return { restored: !!a && a.layoutManager?._bootRestoring !== true, sentinel: !guard || !!(history.state && typeof history.state === 'object' && history.state.vs === 1), home: !phone || !!location.search || !!(a && a._inboxModel && a._inboxModel.loaded), still: !moving(a && a.sidebar && a.sidebar.el) && !moving(document.getElementById('main-wrapper')), len: history.length, at: globalThis.navigation?.currentEntry?.index ?? null, st: JSON.stringify(history.state), loc: location.pathname + location.search }; })()`;
+/** The boot's fact (above), the suite's old sleep its ceiling → true when settled, false when the ceiling was reached (its line printed). */
+export async function bootSettled({ evalJs, sleep, ceiling, where, log = console.log }) {
+  const t0 = Date.now(); let last = null;
+  while (Date.now() - t0 < ceiling) {
+    last = await evalJs(`(async () => { const read = () => ${BOOT_FACTS}; const a = read(), t1 = performance.now(); await new Promise((res) => { let d = false; const go = () => { if (!d) { d = true; setTimeout(res, 0); } }; requestAnimationFrame(go); setTimeout(go, 50); }); const b = read(); return { a, b, gap: Math.round((performance.now() - t1) * 10) / 10 }; })()`).catch((e) => ({ error: String((e && e.message) || e) }));
+    if (last && last.a && last.gap >= 1 && last.a.restored && last.a.sentinel && last.a.home && last.a.still && JSON.stringify(last.a) === JSON.stringify(last.b)) return true;
+    await sleep(50);
+  }
+  log(`  · after a boot (${where}): its facts did not settle within the ${ceiling} ms ceiling — ${JSON.stringify(last).replace(/\b\d{1,3}(?:\.\d{1,3}){3}(?::\d+)?/g, '<addr>')}`);   // a page error's words never print an address
+  return false;
+}
+
 /** The point inside BOTH the link and the frame's own size (the centre of their overlap), or null. The frame stands at the page's
  *  0,0 and hears the page's point unchanged, so the frame's point is the page's. */
 export function jointPoint(look) {
