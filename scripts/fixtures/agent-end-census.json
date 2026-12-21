@@ -150,7 +150,7 @@
   },
   "scripts/test-agentd-upgrade-loop.mjs": {
    "kind": "not-a-start",
-   "why": "Local DMs at :27, :55 and :118 are never connected (_expectedVersion only). ; :104 uses a stream transport. ; :152 calls _upgrade(fm) over a fake mux, which never connects (client.js:759-770)."
+   "why": "Local DMs at :27, :55 and :118 are never connected (_expectedVersion only). ; :104 uses a stream transport. ; :152 calls _upgrade(fm) over a fake mux, which never connects (client.js:759-770). ; device-update unit 1's legs: stream-transport DMs over stand-in devices and a stand-in daemon on loopback (no agent is started); the roads' DMs call _tryFailed only, never connected; the ssh and dial roads' real construction runs with DeviceManager.prototype.connect stubbed (nothing is spawned)."
   },
   "scripts/test-agentd-upgrade-signature.mjs": {
    "kind": "meets",

@@ -472,21 +472,13 @@ const authFailedError = (deviceId) => Object.assign(new Error(`agentd auth faile
 // the link) counted on the DeviceManager instance — and every fresh dial stream REBUILDS that instance (the
 // stale-stream guard below), so a device whose upgrade never moved its reported version re-dialed after each
 // re-exec into a fresh counter: measured 180 upgrades in 45 s once the handshake ran on every dial-in. The count
-// lives HERE, keyed by the bundle version it was made against (a rebuilt bundle starts over), and a given-up device
-// gets another 3 tries only after UPGRADE_RETRY_AFTER_MS (an operator may have fixed the install meanwhile).
-const UPGRADE_RETRY_AFTER_MS = 10 * 60 * 1000;
-const upgradeLedgers = new Map(); // deviceId → { expected, tries, gaveUp, at }
-function upgradeLedgerFor(deviceId, now = () => Date.now()) {
-  return {
-    get: (expected) => {
-      const r = upgradeLedgers.get(deviceId);
-      if (!r || r.expected !== expected) return null;
-      if (r.gaveUp && now() - r.at >= UPGRADE_RETRY_AFTER_MS) { upgradeLedgers.delete(deviceId); return null; }
-      return { tries: r.tries, gaveUp: r.gaveUp };
-    },
-    set: (expected, { tries, gaveUp }) => { upgradeLedgers.set(deviceId, { expected, tries: Number(tries) || 0, gaveUp: !!gaveUp, at: now() }); },
-  };
-}
+// lives in THE ONE TRY LEDGER (device-update unit 1, 主开发 r14718 / r14724: src/server/device-upgrade-watch.js ledgerFor),
+// keyed 'dev:<id>' and by the bundle version it was made against (a rebuilt bundle starts over), MIRRORED into the watch's
+// record through its door so a hub restart keeps it. The release's 10-minute decay (three more tries, again and again, never
+// ending) is GONE: a silence or a loss is tried again at the closed marks (src/agentd/client.js); any other end gives the
+// version up until a new version or a person's act.
+const tryStore = { get: (k) => hosts.onAgentUpgrade?.('tries-get', { key: k }), set: (k, r) => hosts.onAgentUpgrade?.('tries-set', { key: k, rec: r }) };
+function upgradeLedgerFor(deviceId) { return require('./device-upgrade-watch.js').ledgerFor('dev:' + deviceId, { store: tryStore }); }
 async function deviceForDial(deviceId, _retried = false, { probe = false } = {}) {
   // FAIL FAST when the device isn't dialed in: the stream transport's connect
   // loop otherwise backs off and retries FOREVER, so every operation against
@@ -644,7 +636,7 @@ function ensureDir(dir) { if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive
 
   return { CHAT_WRAPPER, agentdDialDevices, agentdDials,
     agentdMintDialPair, daemonPtyShim, deviceForDial, ensureAgentdOnHost, hubId,
-    unpairDialDevice, gateDialUpgrade, admitDial, noteDialEvent, lockOutDialHolder, upgradeLedgerFor, UPGRADE_RETRY_AFTER_MS, AUTH_FAIL_REHELLO_MS, DUP_PROBE_MS, SPARES_MAX, wsStream, adoptDialStream, knownCount: (deviceId) => refusedBoots.get(deviceId)?.size || 0 };
+    unpairDialDevice, gateDialUpgrade, admitDial, noteDialEvent, lockOutDialHolder, upgradeLedgerFor, AUTH_FAIL_REHELLO_MS, DUP_PROBE_MS, SPARES_MAX, wsStream, adoptDialStream, knownCount: (deviceId) => refusedBoots.get(deviceId)?.size || 0 };
 }
 // THE DIALED STREAM (moved from server.js by unit 4's cure r2, so a test drives the hub's own adapter): a device's ws as the
 // duplex shape a Mux consumes. removeListener lets the Mux a refused handshake kept leave the stream (Mux.detach);

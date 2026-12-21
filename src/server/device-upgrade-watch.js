@@ -91,6 +91,25 @@ function goneItemOf({ machine, to }) {
   return { text: fill(T, p), detail: fill(D1, p), i18n: { text: { key: T, params: p }, detail: [{ key: D1, params: p }] } };
 }
 
+// THE UPDATE's TRY LEDGER (device-update unit 1, 主开发 r14718 (6) / r14724 (3)): a machine's tries of ONE bundle version —
+// {expected, tries, gaveUp, mark, nextAt, code, bytes, size, final} (src/agentd/client.js reads and writes it). ONE map in memory for
+// every road, keyed as the hub's hello keys a machine (a dial device 'dev:<id>', an ssh row 'host:<id>', a graduated host its device's
+// 'dev:<id>'), so a rebuilt manager never starts over; MIRRORED into the watch's record (`tries`, through the watch's door: the
+// events 'tries-get' / 'tries-set') so a hub restart neither forgets a given-up version nor gives a restart loop fresh tries. A key
+// the memory has not seen asks the record once; a record HELD unread answers nothing — the release's three tries, the hold said.
+const TRY_LEDGERS = new Map();
+const tryRecOf = (r) => ({ expected: verOf(r && r.expected) || null, tries: Math.max(0, Math.floor(Number(r && r.tries) || 0)), gaveUp: !!(r && r.gaveUp), spaced: !!(r && r.spaced), mark: Math.max(0, Math.floor(Number(r && r.mark) || 0)), nextAt: Number(r && r.nextAt) || 0, code: r && typeof r.code === 'string' ? r.code.replace(/[^\w-]/g, '').slice(0, 40) || null : null, bytes: r && Number.isFinite(r.bytes) ? r.bytes : null, size: r && Number.isFinite(r.size) ? r.size : null, final: !!(r && r.final) });
+function ledgerFor(key, { store = null } = {}) {
+  const k = String(key || '').slice(0, 160);
+  return {
+    get: (expected) => {
+      let r = TRY_LEDGERS.get(k);
+      if (!r && store) { try { const s = store.get(k); if (s && typeof s === 'object') { r = tryRecOf(s); TRY_LEDGERS.set(k, r); } } catch { } }
+      return r && r.expected === expected ? { ...r } : null;
+    },
+    set: (expected, rec) => { const r = tryRecOf({ ...rec, expected }); TRY_LEDGERS.set(k, r); if (store) { try { store.set(k, r); } catch { } } },
+  };
+}
 const REFUSAL_CODES = ['bad-signature', 'unknown-key', 'version-mismatch', 'malformed', 'unsigned', 'downgrade'];
 const keyOf = (k) => (typeof k === 'string' && /^[0-9a-f]{16}$/.test(k) ? k : null);
 /** The refused-upgrade item's words (an URGENT item) — the same shape as itemOf. */
@@ -136,7 +155,8 @@ function create({ userTodos = null, dataDir, log = () => {}, now = () => Date.no
   // start (the next event of each device judges it); TORN, kept aside once, then empty (a re-filed item of the same words is the SAME
   // item in For you: its add matches by its text)
   const isObj = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
-  function load(j) { ledger = {}; gone = {}; cures = {}; if (j && isObj(j.devices)) ledger = j.devices; if (j && isObj(j.gone)) gone = j.gone; if (j && isObj(j.cures)) cures = j.cures; }
+  let tries = {}; // ledger key → the try ledger of one version (device-update unit 1: ledgerFor's record, mirrored here)
+  function load(j) { ledger = {}; gone = {}; cures = {}; tries = {}; if (j && isObj(j.devices)) ledger = j.devices; if (j && isObj(j.gone)) gone = j.gone; if (j && isObj(j.cures)) cures = j.cures; if (j && isObj(j.tries)) tries = j.tries; }
   let heldSaid = false;
   const hold = HOLD.create({ file, valid: isObj, code: 'device_upgrades_unread', aside: (m) => file + '.corrupt-' + m,
     words: (h) => `the record of the machines' agent updates could not be read (${h && h.code}) — VibeSpace reads it again by itself every few minutes. Nothing was lost or changed: nothing is written over it, and an update event waits for it`,
@@ -171,7 +191,7 @@ function create({ userTodos = null, dataDir, log = () => {}, now = () => Date.no
   }
   function save() {
     if (!hold.writable('a write of the machines\' agent updates record')) return;   // HELD: never over a file that could not be read
-    try { SW().dirty(file, { name: 'device-upgrades.write', mode: 0o600, produce: () => JSON.stringify({ version: 1, devices: ledger, gone, cures }, null, 2) }); }
+    try { SW().dirty(file, { name: 'device-upgrades.write', mode: 0o600, produce: () => JSON.stringify({ version: 1, devices: ledger, gone, cures, tries }, null, 2) }); }
     catch (e) { log(`[device-upgrade] ledger not written: ${e.message}`); }
   }
   /** the record as memory holds it is on disk — true when written, false when the writer's write failed or passed its bound (it stays
@@ -387,8 +407,23 @@ function create({ userTodos = null, dataDir, log = () => {}, now = () => Date.no
   const tick = tickMs > 0 ? setInterval(sweep, tickMs) : null;
   if (tick && tick.unref) tick.unref();
   /** THE door (hosts.onAgentUpgrade): 'stuck' | 'matched' | 'begun' | 'answered' | 'refused' | 'trusted' | 'cure'. */
-  function onAgentUpgrade(event, facts) { return event === 'cure' ? cure(facts) : event === 'stuck' ? stuck(facts) : event === 'matched' ? matched(facts) : event === 'begun' ? begun(facts) : event === 'answered' ? answered(facts) : event === 'refused' ? refused(facts) : event === 'trusted' ? trusted(facts) : null; }
-  return { stuck, matched, begun, answered, refused, trusted, cure, sweep, rowOf, onAgentUpgrade, ledger: () => JSON.parse(JSON.stringify(ledger)), gone: () => JSON.parse(JSON.stringify(gone)), held: () => hold.held(), heldWords: () => hold.words(), readAgain: () => hold.again(), whenWritten, stop: () => { if (tick) clearInterval(tick); hold.stop(); }, INBOX_KEY };
+  /** device-update unit 1: the try ledger's record of a key (null while the record is HELD unread: the release's three tries) */
+  function triesOf({ key } = {}) {
+    const k = String(key || '').slice(0, 160);
+    if (!k || hold.held()) return null;
+    return isObj(tries[k]) ? tryRecOf(tries[k]) : null;
+  }
+  /** …and its write (never over a record HELD unread: the memory keeps it, the hold is said once) → true when kept */
+  function noteTries({ key, rec } = {}) {
+    const k = String(key || '').slice(0, 160);
+    if (!k || !isObj(rec)) return false;
+    if (heldNow('an update try')) return false;
+    tries[k] = { ...tryRecOf(rec), at: now() };
+    save();
+    return true;
+  }
+  function onAgentUpgrade(event, facts) { return event === 'tries-get' ? triesOf(facts) : event === 'tries-set' ? noteTries(facts) : event === 'cure' ? cure(facts) : event === 'stuck' ? stuck(facts) : event === 'matched' ? matched(facts) : event === 'begun' ? begun(facts) : event === 'answered' ? answered(facts) : event === 'refused' ? refused(facts) : event === 'trusted' ? trusted(facts) : null; }
+  return { stuck, matched, begun, answered, refused, trusted, cure, sweep, rowOf, onAgentUpgrade, triesOf, noteTries, tries: () => JSON.parse(JSON.stringify(tries)), ledger: () => JSON.parse(JSON.stringify(ledger)), gone: () => JSON.parse(JSON.stringify(gone)), held: () => hold.held(), heldWords: () => hold.words(), readAgain: () => hold.again(), whenWritten, stop: () => { if (tick) clearInterval(tick); hold.stop(); }, INBOX_KEY };
 }
 
-module.exports = { create, itemOf, goneItemOf, refusedItemOf, trustedItemOf, REFUSAL_CODES, lostOf, INBOX_KEY, RESOLVED_BY, GONE_AFTER_MS };
+module.exports = { create, itemOf, goneItemOf, refusedItemOf, trustedItemOf, REFUSAL_CODES, lostOf, INBOX_KEY, RESOLVED_BY, GONE_AFTER_MS, ledgerFor };

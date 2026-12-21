@@ -332,6 +332,7 @@ data/bin/agy-wrapper.js tailSub (B-0f7b) — an ended sub with no answer read ke
 data/bin/agy-wrapper.js lateSkip (r11401) — a skip line of a process replaced after its own turn is said ONCE a line (soft-deny-late), beside its late error; judged by its own start; a Stop says nothing; no card ⇒
 src/lib/page-wake.js (NEW, PURE) · src/client.js wake tick · ws.js rxCount (B-8165) — the wake toast only when the page fell behind (frames after the wake beyond the count before the gap, at a 1.5 s settle); the measure + the store belt always ⇒ kb-file-structure.md
 src/agentd/client.js _refusedLine · _policyFoldEnd · _helloFold (B-2fa8, B-0194) — the device's own allow-list refusals and the update refused at each hello (a per-device store) fold as B-c632's: one line, then a count ⇒ kb-file-structure.md
+src/agentd/client.js _upgrade · _tryFailed · _armMark (device-update unit 1) — a push ends by progress (stall 20 s, landing 30 s, ceiling 2 min hello / 5 min link), a closed word + bytes in ONE journal line; marks from the first silence ⇒ essay «THE UPDATE BY PROGRESS»
 src/browser-notes.js (NEW, PURE) (B-402f) — the browser's ResizeObserver loop note is a note: the page records it once as kind event «browser-note» (telemetry-client windowErrorEntry), the summary never counts it as an error ⇒ kb-file-structure.md
 src/helper-fact.js (NEW, PURE) · src/machine-probes.js · hosts.backendStatus (B-bc9f) — a paired machine's Claude settings file that cannot be read says so (keyHelperUnread; the ssh rung «unread») and billing wins there, as on this machine: ONE rule ⇒ kb-file-structure.md
 src/billing-pick.js (NEW, PURE) + ws-create's ONE spec built after the account (unit billing pick alive) — a subscription pick sets the machine's apiKeyHelper aside on every road; a person's own settings file only when a helper is named ⇒ kb-file-structure.md
@@ -3082,6 +3083,32 @@ Before: on its own signal (SIGTERM, SIGINT, SIGHUP) the wrapper closed its CLI's
 - **Bounded:** opened non-blocking (a FIFO never holds a start), a regular file ≤ 1 MiB, ONE of each read in flight across starts (`once`: a file, the folder's stat / statfs / listing, each policy query), the whole answer within MANAGED_FACT_MS; a network or FUSE filesystem never read (statfs) — a local mount is.
 - **The refusals:** ws-create (a `pv-` Claude Code start, after the provider's model, before `resolveForSpawn`; a start aimed at a paired machine is refused by ITS reason first) → `provider-managed-helper` with `refusalOf` words naming the file (named / cannot tell / the Windows policy unread — its own words, no administrator door); src/server/provider-test.js → `managed-helper` / `windows-policy-unread` BEFORE the vault key is read. A suite hands a stand-in folder through ws-create's factory seam `managedClaudeDir` (never a ctx key) and the Test's `managedDir`; a stand-in `reg.exe` rides `reg.regExe` (its full path — the CLI never searches PATH).
 - **Not relied on:** the host switches the bundle names (`CLAUDE_CODE_PROVIDER_MANAGED_BY_HOST`, `--bare`) — wide effects, unmeasured.
+
+### src/agentd/client.js + src/server/device-upgrade-watch.js + dial-pairing.js + hosts.js — THE UPDATE BY PROGRESS, THE MARKS, THE ONE LEDGER (device-update unit 1, 主开发 r14718 / r14724 / r14730)
+
+- **THE HARM.** One 30 s wall clock judged the transfer and the landing together. It ended pushes that were still moving: a held hub loop counted as the device's silence, because expired timers run before the socket's poll. Each try was counted before it started, and its end was said nowhere (the connect loop kept the error). So three tries burned in about 90 s at a hub's start, and the link then stayed on the old agent. «Never again» was that kept link.
+- **THE BOUNDS (UPGRADE_BOUNDS).**
+  - stallMs 20 s: bytes outstanding and none credited back, transfer-stalled.
+  - landingMs 30 s: every byte credited and no answer, landing-silent.
+  - One ceiling over a whole try (try-ceiling): 2 min at a HELLO, where people wait behind the hello's ok; 5 min on an OPEN link (a mark, an owner's Allow).
+  - A progress look each second that first lets the loop read the socket (setImmediate, after the turn's poll).
+  - link-lost ends a try at once.
+  - The bytes the device TOOK = the size − what is queued − (INITIAL_WINDOW − the window), read from the Mux's own send state. mux.js is unchanged: it rides the signed bundle. A stand-in mux with no send state answers the size.
+- **THE CODES AND THEIR ROADS.**
+  - SPACED (silence and loss): transfer-stalled, landing-silent, try-ceiling, link-lost, and landing-error (the device's upgrade-failed with no code).
+  - Every other end keeps the release's road. SIG.REFUSALS: never pushed again (_refused). Counted, and the third gives the version up: not-converged (a try that answered done, then a hello at the old version), the device's coded refusals (bundle-not-synced, its own policy's) and unsigned-local-build.
+- **THE MARKS (UPGRADE_MARKS_MS: 2 min, 15 min, 1 h, 6 h, 24 h), from the FIRST spaced failure.**
+  - The next hellos open the link WITHOUT a push until the first mark is due, so a person waits behind ONE try an update.
+  - At a mark a try goes over the open link ONLY when the link holds nothing a re-exec would end — THE STRICT READING (_holdsLive): no live byte channel, no stream, no followed window, no request in flight. A live channel of any kind holds the link, because the hub's map of channels does not say which of them survive a re-exec.
+  - Otherwise the try goes at the first hello after the mark is due. A machine whose link is never idle: its tries are its hellos.
+  - A mark's failed try drops its link and dials again: the device's half-received bundle never meets a second push on that channel, and the try ran only on a link that held nothing.
+  - The fifth mark's failure gives the version up, until a new version or a person's act. The stuck item is said once, when three tries have failed.
+- **THE REASON.** Each failed try's closed word and bytes go in the ledger and in ONE journal line: «[agentd] update try N to V of machine <key>: <code> after B of S bytes — <next>». The machine is named by its hello key; no error's message, no address. The ssh road hands a `journal` (its log is silent).
+- **THE ONE LEDGER (src/server/device-upgrade-watch.js ledgerFor).** ONE memory map for every road, keyed as the hello keys a machine ('dev:<id>', 'host:<id>'). It is mirrored as `tries` in data/device-upgrades.json through the watch's door ('tries-get' / 'tries-set'), so a restart keeps it. A record held unread answers nothing: the release's three tries, the hold said.
+- **WHAT CHANGES.** The dial road's ten-minute decay is GONE: three fresh tries every ten minutes at a next hello are no more. The ssh road now keeps the ledger too (hosts.js).
+- **ONE PUSH OVER AN OPEN LINK.** The owner's Allow and a mark share it (_pushOverLink, factored from _askUpgrade). The Allow road keeps its open link on a failure.
+- **NOT IN UNIT 1:** the row and the item with «try again» (unit 3); the device's own bounds (unit 4, a signed release).
+- **GATE:** scripts/test-agentd-upgrade-loop.mjs (fast) ①–⑯ — the bounds over stand-in devices on the real Mux and a held loop, the marks by a stand-in clock, the roads, the ledger across a restart, and the audit through each road's real construction into the real audit file.
 
 ### src/agentd/client.js — REPEATED REFUSALS FOLD (B-c632, bl-loop-a; the device's own list: B-2fa8; the update at the hello: B-0194, bl-machines-b)
 - **The fold** (`_foldCount`): a refusal of an act — op, by, its summary and a hash of its whole argv — whose verdict (code, ask, who answered) equals its open fold's is a REPEAT: counted, nothing said. The first is said at once (a journal line + ONE audit line); the fold is said in ONE line (`repeats`, `since`) when the verdict changes, when the act goes, every `_foldSayMs` (an hour, its own unref'd timer) while repeats come, at stop() and at the process's exit. FOLDS_MAX = 256 open folds. The fold lives on the DeviceManager instance.
