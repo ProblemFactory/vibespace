@@ -2047,9 +2047,11 @@ console.log('⑥ wiring pins');
   // ENTRY POINT of a change of held notices and says for every writer that calls it — the write, the drain, the restore, and the drop at
   // the drain (_judgeHeldView: r972 gave it its say — its frame went before, its strip did not); the merge, the records' read again and
   // the announce say directly. Each site ONCE, directly or through the entry point; the say is written only in the entry point and the
-  // direct sites; the entry point is called only by the sites this table names — seven in all
+  // direct sites; the entry point is called only by the sites this table names — eight in all (row B-1ec1 slice C's archive answer the eighth)
   const SAY = /this\.d\.onStash\?\.\(cid\)/g, VIA = /this\._notifsChanged\(cid\b/g, ENTRY = '  _notifsChanged(cid, payload = null) {';
-  const SAYS = { write: '  _stashNotif(cid, job, ev, reason, {', drain: '  drainNotifs(cid, only = null) {', restore: '  restoreNotifs(cid, items) {', drop: '  _judgeHeldView(cid) {', merge: '  async _notifsRetry() {', records: '  async _unreadRetry(which) {', announce: '  announceOwedWakes() {' };
+  // row B-1ec1 slice C (主开发 r14721 point 3): the ARCHIVE's FIRST ANSWER (_archiveFirstLanded) judges the notices that waited for it and
+  // says each waiting conversation's strip directly — the records' read again's twin for the archive read off the loop: eight in all
+  const SAYS = { write: '  _stashNotif(cid, job, ev, reason, {', drain: '  drainNotifs(cid, only = null) {', restore: '  restoreNotifs(cid, items) {', drop: '  _judgeHeldView(cid) {', merge: '  async _notifsRetry() {', records: '  async _unreadRetry(which) {', archive: '  _archiveFirstLanded(held) {', announce: '  announceOwedWakes() {' };
   const ONE_LINE = new Set(['announce']);   // a method written on its own line: its site is that line
   const bodyOf = (src, k, head) => { const i = src.indexOf(head), j = i < 0 ? -1 : src.indexOf(ONE_LINE.has(k) ? '\n' : '\n  }\n', i); return i < 0 || j < 0 ? null : src.slice(i, j); };
   const sitesOf = (src) => {
@@ -2060,8 +2062,8 @@ console.log('⑥ wiring pins');
     return { per, entrySays, says, vias, ok: rows.every((x) => x && x.say + x.via === 1) && entrySays === 1 && says === 1 + direct && vias === through };
   };
   const live = sitesOf(jb);
-  ok((cd.match(/stashChanged\(cid\)/g) || []).length >= 3 && gateOf(/stashEntries,/.test(cd)) && gateOf(live.ok) && Object.keys(SAYS).length === 7 && verdictOf(/peekNotifs\(cid\)/.test(jb)),
-    'the ladder\'s stash and the jobs stash each say every write, every drain and every restore — the jobs stash by site: the write, the drain, the restore and the drop at the drain through its ONE entry point (r972), the merge at the lift, the records\' read again and the boot\'s announce of the conversations owed a wake (their strips show what the boot read) directly — once each, seven in all', live);
+  ok((cd.match(/stashChanged\(cid\)/g) || []).length >= 3 && gateOf(/stashEntries,/.test(cd)) && gateOf(live.ok) && Object.keys(SAYS).length === 8 && verdictOf(/peekNotifs\(cid\)/.test(jb)),
+    'the ladder\'s stash and the jobs stash each say every write, every drain and every restore — the jobs stash by site: the write, the drain, the restore and the drop at the drain through its ONE entry point (r972), the merge at the lift, the records\' read again, the archive\'s first answer (row B-1ec1 slice C) and the boot\'s announce of the conversations owed a wake (their strips show what the boot read) directly — once each, eight in all', live);
   {
     // CONTROLS (line 148's side cure; r2071): the by-site count refuses a say the table does not name — directly or through the entry
     // point, in any method — and an entry point that no longer says

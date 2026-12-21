@@ -101,12 +101,15 @@ const unreadDuring = (file, fn, { stat = false, noNote = false } = {}) => {
 };
 // row B-1ec1 slice A (主开发 r14283): the same window around an ASYNC act — closed only when the act has ended (the first pass's archive
 // is read inside a pass that awaits its records)
+// row B-1ec1 slice C (its gate's red): after the boot's first turn the archive's FIRST read goes off the loop through fs.promises.readFile
+// (src/jobs.js _archiveAsk) — the window stands on that road too, for the same file
 const unreadDuringAsync = async (file, fn, { stat = false, noNote = false } = {}) => {
-  const rf = fs.readFileSync, ex = fs.existsSync, wf = fs.writeFileSync;
+  const rf = fs.readFileSync, ex = fs.existsSync, wf = fs.writeFileSync, rpf = fs.promises.readFile;
   fs.readFileSync = function (f, ...a) { if (String(f) === file) throw Object.assign(new Error('EIO: i/o error, read'), { code: 'EIO' }); return rf.call(this, f, ...a); };
+  fs.promises.readFile = function (f, ...a) { if (String(f) === file) return Promise.reject(Object.assign(new Error('EIO: i/o error, read'), { code: 'EIO' })); return rpf.call(this, f, ...a); };
   if (!stat) fs.existsSync = function (f, ...a) { if (String(f) === file) return false; return ex.call(this, f, ...a); };
   if (noNote) fs.writeFileSync = function (f, ...a) { if (/corrupt-unread/.test(String(f))) throw Object.assign(new Error('EROFS: read-only file system'), { code: 'EROFS' }); return wf.call(this, f, ...a); };
-  try { return await fn(); } finally { fs.readFileSync = rf; fs.existsSync = ex; fs.writeFileSync = wf; }
+  try { return await fn(); } finally { fs.readFileSync = rf; fs.existsSync = ex; fs.writeFileSync = wf; fs.promises.readFile = rpf; }
 };
 /** every fs call THIS thread makes on a path under `dir` while fn runs: [name, basename] */
 const callsDuring = (dir, fn) => {
@@ -263,9 +266,19 @@ try {
   const arc2 = 'jb-a2c0ffee', arc2Ts = Date.now() - 20 * DAY;
   fs.writeFileSync(path.join(d1, 'jobs-archive.json'), JSON.stringify([{ id: arc2, kind: 'task', name: 'archived-two', state: 'done', owner, access: { view: 'all', control: 'session' }, runs: [{ startedAt: arc2Ts, endedAt: arc2Ts + 1000 }], archivedAt: Date.now() - DAY, archivedWhy: 'done' }]));
   const arc2Run = seedRun(d1, arc2, arc2Ts, { ageMs: 20 * DAY }), arc2Dropped = seedRun(d1, arc2, arc2Ts - DAY, { ageMs: 21 * DAY });
+  // row B-1ec1 slice C (主开发 r14702 (3), its gate's red): after the boot's first turn an archive not loaded is NOT READ YET — the pass
+  // removes NOTHING and asks it OFF the loop; once that read answers (its own promise: a fact), the next pass's walk keeps the run it lists
+  // and removes the run it dropped. Still never _loadArchive's synchronous read on the main thread: the file's synchronous reads counted
   J1.archive = null;
-  await sweepAt(J1, Date.now());
-  ok(J1.archive === null && gateOf(has(arc2Run)) && !has(arc2Dropped), 'an archive the hub has not loaded is read in the worker: its listed run stays, its dropped run goes — and the main thread loaded nothing');
+  const arcF = path.join(d1, 'jobs-archive.json'), rfa = fs.readFileSync; let syncArc = 0, heldFirst = null;
+  fs.readFileSync = function (f, ...a) { if (String(f) === arcF) syncArc++; return rfa.call(this, f, ...a); };
+  try {
+    await sweepAt(J1, Date.now());
+    heldFirst = has(arc2Run) && has(arc2Dropped);
+    { const w = typeof J1.archiveRead === 'function' ? J1.archiveRead() : null; if (w) await w; }
+    await sweepAt(J1, Date.now());
+  } finally { fs.readFileSync = rfa; }
+  ok(gateOf(heldFirst) && syncArc === 0 && gateOf(!!J1.archive) && gateOf(has(arc2Run)) && !has(arc2Dropped), 'an archive the hub has not loaded is NOT READ YET (row B-1ec1 slice C): the first pass removes nothing and asks it off the loop; at its answer the next pass keeps its listed run and removes its dropped run — and the main thread read it synchronously never', { heldFirst, syncArc, loaded: !!J1.archive });
   fs.writeFileSync(path.join(d1, 'jobs-archive.json'), '[{ torn');
   const orphanOld = seedRun(d1, 'jb-0e1a0001', Date.now() - 30 * DAY, { ageMs: 30 * DAY });
   await sweepAt(J1, Date.now());
