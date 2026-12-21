@@ -212,8 +212,20 @@ function callersStore(dir, { secrets, now = Date.now, writer = null } = {}) {
   }
   /** 主开发 r14494 (1): a re-pair IN PLACE on the COMPLETING side whose landing missed puts the peer's PREVIOUS row back — the joiner never
    *  stored the new pairing, so the old one goes on in both directions (as at the release); the store then owes a write of that row */
-  function putBack(slug, row, mark) {
-    try { const n2 = clone(); const p2 = n2.paths[slug]; const i = p2 ? (p2.callers || []).findIndex((x) => x.id === row.id) : -1; if (i < 0 || !stillMine(p2.callers[i], mark)) return; p2.callers[i] = row; save(n2); bus.emit('change', { slug, id: row.id }); } catch { /* held since: nothing is written over it */ }
+  // 主开发 r14682 (1): THE PUT-BACK RESTORES BY GROUP, each group only while it still holds what THIS call wrote — the credential group
+  // (the mark as it is, never split: a rotate or a revoke since leaves it), the delivery, the name; the last call's time and the dropped
+  // count are never put back (they stay as the row holds them now). A delivery a person saved inside the window stands
+  const CRED_GROUP = ['tokenEnc', 'tokenHash', 'outEnc', 'outCaller', 'generation', 'rotatedAt'];
+  const sameJ = (a, b) => JSON.stringify(a === undefined ? null : a) === JSON.stringify(b === undefined ? null : b);
+  function putBack(slug, row, mark, wrote) {
+    try {
+      const n2 = clone(); const p2 = n2.paths[slug]; const i = p2 ? (p2.callers || []).findIndex((x) => x.id === row.id) : -1; if (i < 0) return;
+      const cur = p2.callers[i]; let back = false;
+      if (stillMine(cur, mark)) { for (const k of CRED_GROUP) { if (row[k] === undefined) delete cur[k]; else cur[k] = row[k]; } back = true; }
+      if (wrote && sameJ(cur.delivery, wrote.delivery)) { cur.delivery = JSON.parse(JSON.stringify(row.delivery)); back = true; }
+      if (wrote && cur.name === wrote.name) { cur.name = row.name; back = true; }
+      if (back) { save(n2); bus.emit('change', { slug, id: row.id }); }
+    } catch { /* held since: nothing is written over it */ }
   }
   const S = {
     secrets: secrets || null, bus, file, dir, writer: writer || null,   // writer: the reply queues' store writer (B-574d) — the process's unless a suite hands one
@@ -340,8 +352,8 @@ function callersStore(dir, { secrets, now = Date.now, writer = null } = {}) {
       c.delivery = dv.delivery; c.generation = (Number(c.generation) || 0) + 1;
       save(next);
       bus.emit('change', { slug, id });
-      const mark = markOf(c);   // r14525: the row as THIS call left it
-      try { await landed(); } catch (e) { if (fresh) { takeBack(slug, id, mark); throw e; } if (restoreOnMiss) { putBack(slug, before, mark); throw e; } throw notSaved(REPAIR_NOT_SAVED, e); }
+      const mark = markOf(c), wrote = { delivery: JSON.parse(JSON.stringify(c.delivery)), name: c.name };   // r14525 / r14682: the row as THIS call left it
+      try { await landed(); } catch (e) { if (fresh) { takeBack(slug, id, mark); throw e; } if (restoreOnMiss) { putBack(slug, before, mark, wrote); throw e; } throw notSaved(REPAIR_NOT_SAVED, e); }
       return callerView(c);
     },
     /** The token a PEER issued to this side (what a send to its hook is signed with) — null for any other caller. */

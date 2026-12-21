@@ -29,7 +29,8 @@
 //      writes nothing at once (never urgent, never a landing asked); W5 the exit's rank-0 pass writes an owed callers change; W6 a rotate's
 //      miss says the true state; W7 a re-pair's miss — the completing side puts the previous row back, the joiner keeps the new and says
 //      so; W8 a new peer's miss leaves no ghost; W9 a revoke's miss says what is; W10 the file 0600 and its folder 0700; W11 reset() keeps
-//      memory while a write is owed; W12 / W13 a take-back or a put-back touches only the row its own call left (r14525) — each with its RED.
+//      memory while a write is owed; W12 / W13 a take-back or a put-back touches only the row its own call left (r14525); W14 the put-back
+//      by group (a saved delivery and the last call stand); W15 a registration's take-back keeps its own mark (r14682) — each with its RED.
 // At the release (the base of this row) the law's legs are RED: that is the harm, as the release has it.
 import fs from 'node:fs';
 import path from 'node:path';
@@ -530,7 +531,7 @@ console.log('⑤ B-574d «webhook»: callers.json and the pending codes ride the
   };
   const w7a = await repairMiss(WH, 'law-restore', true);
   ok(w7a.failed >= 1 && w7a.code === 'failed' && w7a.oldBack && w7a.sameDisk && w7a.landedOld, 'W7 the COMPLETING side\'s re-pair in place whose write FAILS puts the peer\'s PREVIOUS row back (restoreOnMiss) — the old pairing goes on in both directions (the joiner never stored the new one), the plain not-stored answer is true, and what lands later is the old row (主开发 r14494)', w7a);
-  { const c = redOf('RED W7 (the restore)', [['if (restoreOnMiss) { putBack(slug, before, mark); throw e; } ', '']]);
+  { const c = redOf('RED W7 (the restore)', [['if (restoreOnMiss) { putBack(slug, before, mark, wrote); throw e; } ', '']]);
     if (c) { const x = await repairMiss(c, 'red-restore', true); ok(x.failed >= 1 && x.newKept && !x.oldBack, 'RED W7 (12fb92244\'s form: the new row kept on the completing side — the placed failure applied): the old pairing is gone here while the joiner keeps it — down both ways', x); } }
   const w7b = await repairMiss(WH, 'law-keep', false);
   ok(w7b.failed >= 1 && w7b.code === WH.REPAIR_NOT_SAVED && /no longer works here/.test(w7b.words || '') && /not saved yet/.test(w7b.words || '') && w7b.newKept && w7b.sameDisk, 'W7 …the JOINER\'s own re-pair (after the other side landed) whose write FAILS keeps the new row — both sides hold the new pairing — and says so by its code (repair-not-saved)', w7b);
@@ -586,12 +587,64 @@ console.log('⑤ B-574d «webhook»: callers.json and the pending codes ride the
   };
   const w12 = await raceScene(WH, 'law-revoke', 'revoke');
   ok(w12.held >= 1 && w12.code === 'failed' && w12.notOnDisk && w12.revoked && w12.oldRefused && w12.laterLanded && w12.diskRevoked, 'W12 a REVOKE between the completing side\'s save and its missed landing STANDS — the put-back leaves the revoked row alone (the old credential refused, the revoke on disk once the storage answers), and the completion\'s answer is the plain not-stored one (主开发 r14525)', w12);
-  { const c = redOf('RED W12', [['if (i < 0 || !stillMine(p2.callers[i], mark)) return;', 'if (i < 0) return;']]);
+  { const c = redOf('RED W12', [['      if (stillMine(cur, mark)) { for (const k of CRED_GROUP)', '      if (true) { for (const k of CRED_GROUP)']]);
     if (c) { const x = await raceScene(c, 'red-revoke', 'revoke'); ok(x.held >= 1 && x.code === 'failed' && !x.revoked && !x.oldRefused, 'RED W12 (a put-back with no check — the hold and the placed bound applied): the revoke is UNDONE, the old credential works again', x); } }
   const w13 = await raceScene(WH, 'law-second', 'second');
   ok(w13.held >= 1 && w13.code === 'failed' && w13.notOnDisk && w13.row && w13.gen === 2 && w13.laterLanded && w13.diskRow && w13.diskGen === 2, 'W13 a SECOND completion that re-paired the new peer\'s row in the window STANDS — the first one\'s take-back leaves that row alone (generation 2, on disk once the storage answers) (主开发 r14525)', w13);
   { const c = redOf('RED W13', [['if (!p2 || !(p2.callers || []).some((x) => x.id === id && stillMine(x, mark))) return;', 'if (!p2 || !(p2.callers || []).some((x) => x.id === id)) return;']]);
     if (c) { const x = await raceScene(c, 'red-second', 'second'); ok(x.held >= 1 && x.code === 'failed' && !x.row, 'RED W13 (a take-back with no check — the hold and the placed bound applied): the second pairing\'s row is removed', x); } }
+  // W14 + W15 — 主开发 r14682 (1) (3): THE PUT-BACK RESTORES BY GROUP; THE TAKE-BACK KEEPS ITS MARK. A slow landing that MISSES BY ITS
+  // BOUND (placed, as W12). W14 — a re-pair on the completing side; inside its window a person SAVES A DELIVERY and the peer CALLS (its
+  // last call's time): the miss puts the OLD credentials back and keeps the edit and the last call. W15 — a registration; inside its
+  // window a ROTATE (the row's own mark moves: the take-back leaves it, the rotated row stands) or a DELIVERY edit (the mark stands: the
+  // row leaves memory — no ghost first — and the edit with it, NAMED in the line)
+  const EDITED = { mode: 'reply-url', replyUrl: 'https://peer.example.invalid/hook/edited' }, CALLED = 1234567;
+  const groupScene = async (Mod, tag) => {
+    const dir = dirOf('w14-' + tag); const file = plant(dir); const W = mkW();
+    const S = Mod.callersStore(dir, { secrets: box, writer: W }); S.paths();
+    await S.pair('ci', pairArgs());   // the existing peer, landed
+    const c0 = S.caller('ci', PEER.id) || {}; const oldEnc = c0.tokenEnc, oldOut = c0.outEnc;
+    let asks = 0; const d0 = W.durable; W.durable = (f, o = {}) => d0(f, { ...o, timeoutMs: asks++ === 0 ? 300 : 60000 });   // PLACED: the re-pair's landing bound short
+    SAND.clearApplied(CF); SAND.holdUntil(CF);
+    const p = S.pair('ci', { ...pairArgs(), restoreOnMiss: true }); p.catch(() => { });
+    await until(() => holds(CF) >= 1, 5000);
+    const ed = S.setDelivery('ci', PEER.id, EDITED); ed.catch(() => { });   // a person's delivery edit inside the window
+    S.noteCall('ci', PEER.id, CALLED);   // the peer's call inside the window
+    let err = null; try { await p; } catch (e) { err = e; }
+    const c = S.caller('ci', PEER.id) || {};
+    const r = { held: holds(CF), code: err && err.code, oldBack: c.tokenEnc === oldEnc && c.outEnc === oldOut && c.generation === 1, editKept: (c.delivery || {}).replyUrl === EDITED.replyUrl, callKept: c.lastCallAt === CALLED };
+    SAND.unhold(CF);
+    try { await ed; r.editSaved = true; } catch { r.editSaved = false; }
+    const d = rowOf(file, PEER.id) || {}; r.diskOld = d.tokenEnc === oldEnc && d.generation === 1; r.diskEdit = (d.delivery || {}).replyUrl === EDITED.replyUrl;
+    stopAll(S); return r;
+  };
+  const w14 = await groupScene(WH, 'law');
+  ok(w14.held >= 1 && w14.code === 'failed' && w14.oldBack && w14.editKept && w14.callKept && w14.editSaved && w14.diskOld && w14.diskEdit, 'W14 a re-pair\'s slow MISS on the completing side puts back BY GROUP — the old credentials back (generation 1), while a delivery a person SAVED inside the window and the peer\'s last call stand (the edit on disk with the old credentials) (主开发 r14682 (1))', w14);
+  { const c = redOf('RED W14', [["      const cur = p2.callers[i]; let back = false;\n", "      p2.callers[i] = row; save(n2); bus.emit('change', { slug, id: row.id }); return; const cur = p2.callers[i]; let back = false;\n"]]);
+    if (c) { const x = await groupScene(c, 'red'); ok(x.held >= 1 && x.oldBack && !x.editKept && !x.callKept, 'RED W14 (the whole previous row laid back — 09197b64d\'s form; the placed bound applied): the saved delivery edit and the last call are gone', x); } }
+  const regRace = async (Mod, tag, act) => {
+    const dir = dirOf('w15-' + tag); const file = plant(dir); const W = mkW();
+    const S = Mod.callersStore(dir, { secrets: box, writer: W }); S.paths();
+    let asks = 0; const d0 = W.durable; W.durable = (f, o = {}) => d0(f, { ...o, timeoutMs: asks++ === 0 ? 300 : 60000 });   // PLACED: the registration's landing bound short
+    SAND.clearApplied(CF); SAND.holdUntil(CF);
+    const p = S.register('ci', { name: 'w15 made-up bot', auth: 'bearer', delivery: { mode: 'none' } }); p.catch(() => { });
+    const id = (S.callersRaw('ci').find((x) => x.name === 'w15 made-up bot') || {}).id;   // the row in memory from its call
+    await until(() => holds(CF) >= 1, 5000);
+    const later = act === 'rotate' ? S.rotate('ci', id) : S.setDelivery('ci', id, { mode: 'poll' }); later.catch(() => { });
+    let err = null; try { await p; } catch (e) { err = e; }
+    const c = id ? S.caller('ci', id) : null;
+    const r = { act, held: holds(CF), code: err && err.code, row: !!c, gen: c ? c.generation : null };
+    SAND.unhold(CF);
+    try { await later; r.laterLanded = true; } catch { r.laterLanded = false; }
+    r.diskRow = !!(id && rowOf(file, id));
+    stopAll(S); return r;
+  };
+  const w15r = await regRace(WH, 'law-rotate', 'rotate');
+  ok(w15r.held >= 1 && w15r.code === 'failed' && w15r.row && w15r.gen === 2 && w15r.laterLanded && w15r.diskRow, 'W15 a registration\'s take-back keeps ITS OWN MARK — a rotate inside its slow miss moved the row on (generation 2, its new credential shown to the person): the take-back leaves it and the rotated row lands (主开发 r14682 (3))', w15r);
+  { const c = redOf('RED W15', [['if (!p2 || !(p2.callers || []).some((x) => x.id === id && stillMine(x, mark))) return;', 'if (!p2 || !(p2.callers || []).some((x) => x.id === id)) return;']]);
+    if (c) { const x = await regRace(c, 'red-rotate', 'rotate'); ok(x.held >= 1 && x.code === 'failed' && !x.row, 'RED W15 (a take-back without its mark — the hold and the placed bound applied): the rotated row is removed, its shown credential with it', x); } }
+  const w15d = await regRace(WH, 'law-delivery', 'delivery');
+  ok(w15d.held >= 1 && w15d.code === 'failed' && !w15d.row && !w15d.diskRow, 'W15 …a DELIVERY edit inside a registration\'s miss leaves its mark as it was: the row nobody holds a credential for leaves memory (no ghost first) and the edit with it — NAMED in the line (主开发 r14682 (1))', w15d);
   // W10 — r14486 R4: callers.json 0600 and its folder 0700 under the writer (the folder's mode set at the write: a 0755 folder made 0700)
   const modeScene = async (Mod, tag) => {
     const dir = path.join(dirOf('w10-' + tag), 'webhook'); fs.mkdirSync(dir, { mode: 0o755 }); fs.chmodSync(dir, 0o755); const W = mkW();

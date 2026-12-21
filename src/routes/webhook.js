@@ -282,7 +282,11 @@ router.post('/api/channels/webhook/:slug/pair', async (req, res) => {
     if (!v.ok) return v.answer === 'unauthorized' ? answer(res, 'unauthorized') : res.status(400).set('Cache-Control', 'no-store').json({ ok: false, code: v.why, error: v.error });
     if (pairing) {   // the peer's row ON DISK before the 200 — a miss gives the code back (R3) and says what holds here
       try { await pairing; } catch (e) {
-        try { pending.giveBack(slug, callerId, p); } catch { }   // r14494 (2): only the code THIS completion spent
+        let gaveBack = false; try { gaveBack = pending.giveBack(slug, callerId, p) === true; } catch { }   // r14494 (2): only the code THIS completion spent
+        // 主开发 r14682 (2): «the code is not spent» ONLY where it was given back — where a NEWER code of that peer replaced it, the completing
+        // side answers as for a code it does not know (the same-shape 401): the joiner's existing words (code-unknown) — a newer code
+        // replaced it, nothing was written, ask for a new one
+        if (e && e.notOnDisk && !gaveBack) return answer(res, 'unauthorized');
         // r14494 (1)/(4): a landing that MISSED stored nothing — a new peer's row taken back (R1), a re-pair's previous row put back
         // (restoreOnMiss: the old pairing goes on both ways) — and the code is not spent: said by its code, the joiner words it
         if (e && e.notOnDisk) return res.status(500).set('Cache-Control', 'no-store').json({ ok: false, code: 'pair-not-stored', error: PAIR_NOT_STORED });

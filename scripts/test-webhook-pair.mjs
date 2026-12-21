@@ -524,6 +524,31 @@ console.log('§4 B-574d «webhook»: the routes answer at their stores\' landing
     ok(rx.failed >= 1 && rx.after.intoA !== 200 && rx.after.intoB !== 200, 'RED r14494 (1) (12fb92244\'s form: the completing side keeps the new row — the placed failure applied): down BOTH ways — the joiner\'s old credential refused there, the new one it never kept refused here', rx);
     const rb = await repairScene('red-back', () => mutant(ROUTES, '        try { pending.giveBack(slug, callerId, p); } catch { }   // r14494 (2): only the code THIS completion spent\n', ''));
     ok(rb.failed >= 1 && rb.again === 502 && rb.againCode === 'code-used', 'RED R3 (a copy that keeps the code spent after the miss — the placed failure applied): the same code is «already used» though nothing was stored', rb);
+    // 主开发 r14682 (2): «THE CODE IS NOT SPENT» ONLY WHERE IT WAS GIVEN BACK — a re-pair completion's write held, a NEWER code of the same
+    // peer put in its place (straight into the routes' memo: the mint route would park behind the held write on the answer lane), then
+    // the held write FAILS: the give-back answers no (another code's nonce), so the completing side answers as for a code it does not
+    // know (the same-shape 401) and the joiner says its EXISTING words — a newer code replaced it, nothing was written, ask for a new one
+    const replacedScene = async (tag, routesA) => {
+      const a = await side('repl-a-' + tag, routesA), b = await side('repl-b-' + tag);
+      await a.I.call('POST', '/api/channels/webhook/paths', { body: { slug: 'ci', title: 'CI' } });
+      const k1 = (await a.I.call('POST', '/api/channels/webhook/paths/ci/pair-code', { body: { name: 'Hub A' } })).j;
+      await b.I.call('POST', '/api/channels/webhook/join', joinBody(k1.code));
+      const k2 = (await a.I.call('POST', '/api/channels/webhook/paths/ci/pair-code', { body: { callerId: k1.callerId } })).j;   // a re-pair code
+      a.S.clearApplied('callers.json'); a.S.holdUntil('callers.json');
+      const j = pend(b.I.call('POST', '/api/channels/webhook/join', joinBody(k2.code)));
+      await untilP(() => holdsOf(a.S, 'callers.json') >= 1);   // the completion's write held on the thread
+      const before = (a.I.R.pending.get('ci', k1.callerId, Date.now()) || {}).nonce;
+      a.I.R.pending.put({ slug: 'ci', callerId: k1.callerId, token: PT.mintToken('webhook'), nonce: crypto.randomBytes(16).toString('hex'), name: 'Hub A' }, Date.now());   // a NEWER code of the same peer
+      const after = (a.I.R.pending.get('ci', k1.callerId, Date.now()) || {}).nonce;
+      a.S.failOn('callers.json', true); a.S.unhold('callers.json');
+      let res = null; try { res = await j.p; } finally { a.S.failOn('callers.json', false); }
+      a.W.flushSync([CALLERS(a.I)]);
+      return { failed: a.S.applied('callers.json').filter((x) => x === 'fail').length, replaced: !!before && !!after && before !== after, status: res && res.status, code: res && res.j && res.j.code, words: res && res.j && res.j.error };
+    };
+    const rp = await replacedScene('law', null);
+    ok(rp.failed >= 1 && rp.replaced && rp.status === 502 && rp.code === 'code-unknown' && /does not know this code/.test(rp.words || '') && /replaced by a newer code/.test(rp.words || '') && /nothing was written/.test(rp.words || ''), 'r14682 (2) where a NEWER code replaced the one a missed completion spent, its give-back answers no and the joiner hears the existing true words (code-unknown — a newer code replaced it, nothing was written), never «the code is not spent»', rp);
+    const rpx = await replacedScene('red', () => mutant(ROUTES, "        if (e && e.notOnDisk && !gaveBack) return answer(res, 'unauthorized');\n", ''));
+    ok(rpx.failed >= 1 && rpx.replaced && rpx.code === 'peer-not-stored', 'RED r14682 (2) (a copy that says «not spent» whatever the give-back answered — the placed failure applied): the joiner is told to try a code that no longer exists', rpx);
   } catch (e) { fail++; console.error('  ✗ §4 threw:', e.stack || e.message); }
   finally { for (const I of insts) { try { I.stop(); } catch { } } for (const W of writers) { try { W.stop(); } catch { } } }
 }
