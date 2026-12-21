@@ -869,7 +869,7 @@ async function hubStandIn(ctxMs) {
   await new Promise((r) => srv.listen(0, '127.0.0.1', r));
   return { port: srv.address().port, calls, close: () => srv.close() };
 }
-async function realWrapper(label, { postMs = 0, hookCtxMs = null, holds = null } = {}) {
+async function realWrapper(label, { postMs = 0, hookCtxMs = null, holds = null, script = null } = {}) {   // r14670 3: `script` — a copy of the wrapper (wrapperCopy)
   const mock = await startMock({ postMs, holds });
   const dir = scratchDir('cst-real-' + label);
   const home = path.join(dir, 'home'), work = path.join(dir, 'work');
@@ -883,7 +883,7 @@ async function realWrapper(label, { postMs = 0, hookCtxMs = null, holds = null }
     Object.assign(env, { VIBESPACE_API: 'http://127.0.0.1:' + hub.port, VIBESPACE_SESSION_TOKEN: ['vsst', 'suite', 'not-a-token'].join('_'), HTTPS_PROXY: 'http://127.0.0.1:9', HTTP_PROXY: 'http://127.0.0.1:9', NO_PROXY: '127.0.0.1,localhost' });
     delete env.VIBESPACE_SKIP_AGENT_HOOKS;
   }
-  const w = spawn(process.execPath, [path.join(REPO, 'data/bin/chat-wrapper.js'), path.join(dir, 's.buf'), path.join(dir, 's.json'), claudeBin, '--model', 'claude-sonnet-4-5'], { cwd: work, env, stdio: ['pipe', 'pipe', 'pipe'] });
+  const w = spawn(process.execPath, [script || path.join(REPO, 'data/bin/chat-wrapper.js'), path.join(dir, 's.buf'), path.join(dir, 's.json'), claudeBin, '--model', 'claude-sonnet-4-5'], { cwd: work, env, stdio: ['pipe', 'pipe', 'pipe'] });
   atExit.push(() => { try { w.kill('SIGKILL'); } catch { } try { endRootedProcesses(dir); } catch { } });
   const recs = []; let lb = '';
   w.stdout.setEncoding('utf8');
@@ -1016,8 +1016,14 @@ const leakedOf = (l) => (l.reqsAfterStop || []).filter((q) => !q.carries.include
     'THE STOP LAW (B-28b1 + the rulings of 2026-11-19 and 2026-11-20), PURE: (a) none · (b) the CLI\'s own records show the follow-up reached the model, told once · (c) WITNESSED — gone before the first write, or closed before the reply\'s finish — with an empty CLI record: told nothing · (c) UNWITNESSED — the reply written whole, the CLI\'s record empty: told nothing, counted by name; RED: an untold (b) — a reply written whole AND consumed, or answered — a told (c), two leaks, a fact told where nothing leaked, C in a leak');
 }
 const cReqsOf = (l) => (l.reqsAfterStop || []).filter((q) => q.carries.includes('MARK-C'));
-async function realLateC(at) {
-  const r = await realWrapper('late-' + at);
+// r14670 2: every word the wrapper closes a Stop window with (data/bin/chat-wrapper.js settleStop and onBound)
+const SETTLE_WORDS = /stop settled \(|(?:bound: the CLI owes nothing|backstop: no prompt hook)[^\n]*the Stop window/;
+// r14670 3: THE RED COPY of «after the drain» — the drain does NOT wait for the stop in flight. Formed by construction: the real CLI says
+// its interrupted RESULT before its IDLE word (the wrapper settles a CLI that says state words at the idle), and the drain runs at every
+// turn end — so the copy hands C to the CLI at the result, before the window's close: the one-stream order reads it
+const DRAIN_UNHELD = wrapperCopy('drain-unheld', anchored(LANE_SRC, '  if (turnBusy || cliOwesTurn || stopping || jumpRestart || !promptQueue.length) return;', '  if (turnBusy || cliOwesTurn || jumpRestart || !promptQueue.length) return;', 'r14670 3 RED: the drain not waiting for the stop in flight'));
+async function realLateC(at, { script = null } = {}) {
+  const r = await realWrapper('late-' + at + (script ? '-red' : ''), { script });
   r.say('TOOL-5S run a slow command', 'm-a');
   await until(r.toolUse, 30000);
   await sleep(1200);
@@ -1035,7 +1041,8 @@ async function realLateC(at) {
   // own result, and every request after the Stop that is not C's finished at the mock: gone before the first write, closed before the
   // reply's finish, or its reply written whole); each under the suite's FACT_MS — not seen: NOT FORMED by name, never a verdict
   const answeredCNow = () => r.recs.some((x) => x.type === 'assistant' && /MARK-C/.test(S(x.message?.content || [])));
-  const formed = { cAnswered: await until(answeredCNow, FACT_MS) };
+  await until(answeredCNow, FACT_MS);   // r14670 1: C's own turn answered is the LAW's to judge (a lost C is its red), never a formation fact
+  const formed = {};
   formed.followSettled = await until(() => followFactsOf(r.recs, tStop).result && r.mock.reqs.slice(reqsAtStop).filter((q) => !(q.all || []).includes('MARK-C')).every((q) => { const o = asLeak(q).order; return !!q.hungUpBeforeFirst || o.includes('close-before-finish') || o.includes('finish'); }), FACT_MS);
   // r14642: «AFTER THE DRAIN» IN ONE STREAM — the wrapper's own output in its order (never two events the suite read from two places by
   // its own clock: the wrapper's line and the mock's socket): the queue line without C BEFORE the init record of the turn that answered
@@ -1044,14 +1051,19 @@ async function realLateC(at) {
   const iDrain = iq < 0 ? -1 : r.recs.findIndex((x, k) => k > iq && x.type === 'queue_changed' && !(x.items || []).some((it) => it.msgId === 'm-c'));
   const iAns = r.recs.findIndex((x) => x.type === 'assistant' && /MARK-C/.test(S(x.message?.content || [])));
   const iCTurn = iAns < 0 ? -1 : r.recs.slice(0, iAns).map((x) => x.type === 'system' && x.subtype === 'init').lastIndexOf(true);
-  const lgOrd = r.log(), iSettled = lgOrd.indexOf('stop settled'), iDrained = lgOrd.indexOf('drained a held frame');
-  const streamOrder = { drainBeforeCTurn: iDrain >= 0 && iCTurn > iDrain, settledBeforeDrained: iSettled >= 0 && iDrained > iSettled, iDrain, iCTurn };
+  // r14670 2: THE WINDOW's CLOSE BY EVERY WORD the wrapper closes it with — «stop settled (idle | result | a jump's kill)», its BOUND
+  // («bound: the CLI owes nothing …, closed … the Stop window», SETTLE_BOUND_MS 2 s) and its BACKSTOP («backstop: no prompt hook … disarmed
+  // … the Stop window», OWED_BACKSTOP_MS 30 s); each then drains C lawfully. THE TWO BOUNDS against FACT_MS (15 s): the bound closes inside
+  // it; the backstop closes PAST it — a C drained by the backstop is not answered inside the wait, and the lost-C red names that road
+  const lgOrd = r.log(), mSettled = SETTLE_WORDS.exec(lgOrd), iSettled = mSettled ? mSettled.index : -1, iDrained = lgOrd.indexOf('drained a held frame');
+  const streamOrder = { drainBeforeCTurn: iDrain >= 0 && iCTurn > iDrain, settledBeforeDrained: iSettled >= 0 && iDrained > iSettled, closedBy: mSettled ? mSettled[0].slice(0, 40) : null, iDrain, iCTurn };
   const after = r.mock.reqs.slice(reqsAtStop);
   const out = {
     at, tC, delta: at, cHeld: r.queued('m-c'), cHanded: r.hand('handed').includes('m-c'), follows: r.follows(), drops: r.drops(),
     // the wrapper's own order of events: its settle line before C's «held» line (or C never held) = C came after the settle
     settledBeforeC: (() => { const lg = r.log(); const iS = lg.indexOf('stop settled'), iC = lg.indexOf('held a mid-turn frame'); return iS >= 0 && (iC < 0 || iS < iC); })(),
     formed, streamOrder,   // r14642: the facts the scene waited on, and «after the drain» read in one stream
+    saysState: r.recs.some((x) => x.type === 'system' && x.subtype === 'session_state_changed'),   // r14670 3: the CLI says state words (the wrapper then settles at its idle)
     reqsAfterStop: after.map((q) => ({ carries: q.all, hungUp: !!q.hungUpBeforeFirst, order: asLeak(q).order })),
     cli: followFactsOf(r.recs, tStop),   // the follow-up's own records: the kind is read from them first
     answeredC: r.recs.some((x) => x.type === 'assistant' && /MARK-C/.test(S(x.message?.content || []))),
@@ -1172,7 +1184,7 @@ else {
   // count's marker is this comment's own words: a marker holding a brace would unbalance §A's own count around it)
   if (STEER_ONLY === 'A8') { const n = legsOf('VS_STEER_ONLY=A8 (row B-fcd6): §A ⑧ alone —'); skip(`§A ①–⑦ (${n} checks)`, 'VS_STEER_ONLY=A8: the row runs §A ⑧ alone'); }
   else {
-  const [lands, stops, rl0, rlRes, rlSet, rl20, rl45, rride] = await Promise.all([
+  const [lands, stops, rl0, rlRes, rlSet, rl20, rl45, rlRed, rride] = await Promise.all([
     (async () => {
       const r = await realWrapper('lands');
       r.say('TOOL-6S run a slow command', 'm-a');
@@ -1213,7 +1225,7 @@ else {
       const out = { reqsAfterStop, leaked, late, shown, follow, kept, drop, nextCarries: next ? next.all : null };
       await r.end(); return out;
     })(),
-    realLateC('stop'), realLateC('result'), realLateC('settled'), realLateC(20), realLateC(45),
+    realLateC('stop'), realLateC('result'), realLateC('settled'), realLateC(20), realLateC(45), realLateC('stop', { script: DRAIN_UNHELD }),
     (async () => {
       // ④ B rides the tool result, the model takes 1.5 s to answer it — Stop in that window
       const r = await realWrapper('ride', { postMs: 1500 });
@@ -1245,15 +1257,22 @@ else {
   const lawFacts = (l) => `    §A ③ «${l.at}» THE LAW's facts, whole (r14642): kind ${kindOf(leakedOf(l))} · the follow-up's own record ${S(l.cli)} · told ${l.late} · shown ${l.shown} · C's requests ${cReqsOf(l).length} · answered C ${l.answeredC} · the requests after the Stop ${S((l.reqsAfterStop || []).map((q) => ({ carries: q.carries, order: q.order })))} · the wrapper's stream ${S(l.streamOrder)}`;
   const notFormed = (l, name) => { if (!unformed(l).length) return false; ok(false, `${name} — NOT FORMED under ${FACT_MS} ms: ${unformed(l).join(', ')} (the scene's order, not a verdict)`, l); return true; };
   const drainedAfter = (l) => !!l.streamOrder && l.streamOrder.drainBeforeCTurn && l.streamOrder.settledBeforeDrained;
+  // r14670 1: A LOST C IS THE LAW's RED, SAID AS ONE — words true of every cause, the facts printed whole
+  const lostC = (l, name) => { if (l.answeredC) return false; ok(false, `${name} — C's own turn was NOT ANSWERED within ${FACT_MS} ms: the product lost C, or the runner was slow, or the window closed on the wrapper's 30 s backstop (past the wait) — red whichever (the facts below)`, l); console.log(lawFacts(l)); return true; };
   for (const l of [rl0, rlRes]) {
     ok(gateOf(l.cHeld) && !l.cHanded && S(l.drops?.map((d) => d.keptIds)) === S([['m-b']]), `§A ③ the REAL CLI, C stamped at «${l.at}» (inside the Stop window by its signal, +${l.tC} ms): HELD as a plain queued send, never handed — ONE record keeps B`, l);
-    if (!notFormed(l, `§A ③ …«${l.at}»: THE LAW (B-28b1)`)) {
+    if (!notFormed(l, `§A ③ …«${l.at}»: THE LAW (B-28b1)`) && !lostC(l, `§A ③ …«${l.at}»: THE LAW (B-28b1)`)) {
       const lawOk = cReqsOf(l).length === 1 && drainedAfter(l) && gateOf(stopLaw(leakedOf(l), l.late, l.shown)) && verdictOf(l.answeredC);
       ok(lawOk, `§A ③ …«${l.at}»: THE LAW (B-28b1) — before the stop settled no request reached the model, or the held frame's ONE follow-up did and it was told; C's own turn came after the drain, read in ONE stream: the wrapper's own output and log in their order (eeece327 at δ=20: a billed follow-up answered B and C)`, l);
       if (!lawOk) console.log(lawFacts(l));
     }
   }
-  if (!notFormed(rlSet, '§A ③ C stamped once the stop SETTLED')) {
+  // r14670 3: THE RED COPY (the drain not waiting for the stop in flight): C held at the Stop, then drained BEFORE the window closed —
+  // the one-stream order reads it; C not held, or no drain line: NOT FORMED by name
+  { const fr = !!rlRed.cHeld && !!rlRed.saysState && !!rlRed.streamOrder && rlRed.streamOrder.iDrain >= 0;   // formed: C held at the Stop, the CLI says state words (its idle comes after its result), the copy drained C
+    if (!fr) ok(false, '§A ③ RED CONTROL (the drain not waiting for the stop in flight, in a copy) — NOT FORMED: C was not held at the Stop, the CLI said no state word (it settles at its result, where the drain follows as in the product), or the copy drained nothing (the scene\'s order)', rlRed);
+    else { ok(!drainedAfter(rlRed), '§A ③ RED CONTROL (the drain not waiting for the stop in flight, in a copy): C handed to the CLI BEFORE the Stop window closed — the law row is red by the order read in ONE stream (the wrapper\'s output and log)', rlRed); console.log(lawFacts(rlRed)); } }
+  if (!notFormed(rlSet, '§A ③ C stamped once the stop SETTLED') && !lostC(rlSet, '§A ③ C stamped once the stop SETTLED')) {
     const setOk = !rlSet.cHeld && !rlSet.cHanded && gateOf(rlSet.answeredC) && cReqsOf(rlSet).length === 1 && gateOf(stopLaw(leakedOf(rlSet), rlSet.late, rlSet.shown)) && rlSet.follows === 1;
     ok(setOk, `§A ③ C stamped once the stop SETTLED (+${rlSet.tC} ms, the wrapper's own settle line): a plain send — it runs as its own turn, and B's follow-up was still interrupted`, rlSet);
     if (!setOk) console.log(lawFacts(rlSet));
@@ -1261,7 +1280,7 @@ else {
   for (const l of [rl20, rl45]) {
     const inside = l.cHeld;
     console.log(`    §A ③ δ=${l.at} ms: C came ${inside ? 'INSIDE the window (held)' : 'AFTER the settle (a plain send)'} — the settle ${l.settledBeforeC ? 'preceded' : 'followed'} it`);
-    if (!notFormed(l, `§A ③ δ=${l.at} ms`)) {
+    if (!notFormed(l, `§A ③ δ=${l.at} ms`) && !lostC(l, `§A ③ δ=${l.at} ms`)) {
       const dOk = !l.cHanded && gateOf(l.answeredC) && cReqsOf(l).length === 1 && (!inside || drainedAfter(l)) && gateOf(stopLaw(leakedOf(l), l.late, l.shown)) && S(l.drops?.map((d) => d.keptIds)) === S([['m-b']]) && (verdictOf(inside) || verdictOf(l.settledBeforeC));
       ok(dOk, `§A ③ δ=${l.at} ms, judged by its signal: never handed, nothing answered B, C ran as its own turn — ${inside ? 'held until the settle' : 'a plain send after it'}`, l);
       if (!dOk) console.log(lawFacts(l));
