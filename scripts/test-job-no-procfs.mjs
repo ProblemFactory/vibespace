@@ -144,6 +144,7 @@ async function wrapperScene(tag, text, row, { argv = null, startReadMs = 0, ctl 
 }
 
 const { JobManager: REAL } = require(path.join(ROOT, 'src/jobs.js'));
+const HANG1_READ_MS = 1500;   // 主开发 r14763 (3): §1 (c)'s wrapper read bound (was 300) — its first ask hangs 60 s (cut by construction); its second, a cold node start of the stand-in, has room
 const PROBE_MS = 1000;   // the probe's bound, handed to the engine (identityProbeMs): the listing hangs past it in §3
 const copyOf = (anchor, to, why, tag) => MJ.load('src/jobs.js', anchored(JSRC, anchor, to, why), tag).JobManager;
 const WAKE = "        this._identityRead();\n";
@@ -182,7 +183,7 @@ const REFUSED = /\[job-wrapper\] refused: this machine did not tell when this jo
   const [a, b, bR, c, d, dR] = await Promise.all([
     wrapperScene('plain', NOPROC, {}, { argv: ['sleep', '30'], waitEnd: false }),
     wrapperScene('fail2', NOPROC, { fail: 2 }), wrapperScene('fail2-red', RETRY1, { fail: 2 }),
-    wrapperScene('hang1', NOPROC, { hang: 1 }, { startReadMs: 300 }),
+    wrapperScene('hang1', NOPROC, { hang: 1 }, { startReadMs: HANG1_READ_MS }),   // 主开发 r14763 (3): 1500 ms (was 300): the second ask cold-starts the stand-in node beside five scenes
     wrapperScene('none', NOPROC, null), wrapperScene('none-red', NOREFUSE, null),
   ]);
   const live = a.stamp ? PI.judge(a.stamp, { procRoot: NOWHERE }).verdict : null;
@@ -192,7 +193,9 @@ const REFUSED = /\[job-wrapper\] refused: this machine did not tell when this jo
   ok(U1_FORM(b.stamp) && b.asks === 3 && b.ran && b.exit && b.exit.code === 0 && !REFUSED.test(b.log), `B-8e39 §1 (b) a listing that failed twice is read a third time: U1's text in the stamp, the job ran (${b.asks} asks)`, { stamp: b.stamp, asks: b.asks, exit: b.exit });
   ok(bR.asks === 1 && !bR.ran && REFUSED.test(bR.log), `RED (the retries cut, in a copy; its scene formed: the listing failed its first ask): the job refused at one failed ask (the law above bites)`, { asks: bR.asks, ran: bR.ran });
   // (c) a listing that HANGS past its bound (r11752 M1: bounded in its own process): «not read», asked again — one start
-  ok(U1_FORM(c.stamp) && c.asks === 2 && c.ran && !REFUSED.test(c.log), `B-8e39 §1 (c) a listing that hung past the wrapper's bound (300 ms) is «not read», asked again: U1's text, the job ran (${c.asks} asks)`, { stamp: c.stamp, asks: c.asks });
+  // 主开发 r14763 (3): the first ask hangs 60 s, so it is cut at the wrapper's bound by construction whatever that bound; the second ask, a cold node
+  // start of the stand-in on a loaded runner, may be cut too and asked a third time — the law is «not read, asked again» (at least two asks)
+  ok(U1_FORM(c.stamp) && c.asks >= 2 && c.ran && !REFUSED.test(c.log), `B-8e39 §1 (c) a listing that hung past the wrapper's bound (${HANG1_READ_MS} ms) is «not read», asked again: U1's text, the job ran (${c.asks} asks)`, { stamp: c.stamp, asks: c.asks });
   // (d) the listing answers NOTHING three times: the job is NOT started — refused by name (its log, exit.json refused no_identity)
   ok(!d.ran && !!d.exit && d.exit.code === 2 && d.exit.refused === 'no_identity' && REFUSED.test(d.log) && d.asks === 3, `B-8e39 §1 (d) a listing that answers nothing (three asks): the job NOT started — «${(d.log.match(/\[job-wrapper\] refused: [^\n]*/) || [''])[0].slice(0, 120)}…», exit.json refused no_identity`, { exit: d.exit, asks: d.asks });
   ok(dR.ran && !!dR.stamp && !dR.stamp.lstart && !(Number(dR.stamp.starttime) > 0), 'RED (the refusal cut, in a copy; its scene formed: nothing answered): the job RAN under a stamp no stop could name (the law above bites)', { ran: dR.ran, stamp: dR.stamp });

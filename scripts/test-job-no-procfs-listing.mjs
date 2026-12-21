@@ -175,17 +175,20 @@ async function hangScene(JM, tag, red) {
   const saidBefore = !!w.run(0)._unknownSaid;   // r14631 (a): said already by an earlier pass of the engine (then named, never «just now» again)
   // r14646 (2): THE LOOP TURNS WHILE THE LISTING IS OUT — a REPEATING timer notes every turn of the loop in which the product's own flag
   // (_listingChild: the child asked and not ended) is set; never one fixed shot (load can place a single shot before the ask: the record
-  // reads come first). The single 100 ms shot stays for the red copy's judgment — against the synchronous ps's own bound (r14754)
-  const t0 = Date.now(); let turnAt = 0, outTurns = 0, outFirstAt = 0; const tm = setTimeout(() => { turnAt = Date.now() - t0; }, 100);
+  // reads come first). The single 100 ms shot is printed only (r14763: the red copy's hold is measured at its own judge, below)
+  // 主开发 r14763 (1): THE HOLD MEASURED WHERE IT HAPPENS — the instance's own judge wrapped (the red copy's live read calls it): its calls
+  // counted and its longest SYNCHRONOUS span kept on the monotonic clock (a green road that never calls it: no calls)
+  let judgeCalls = 0, judgeHeldMs = 0; const va0 = w.jm._verifyAlive.bind(w.jm); w.jm._verifyAlive = (s) => { judgeCalls++; const a = performance.now(); try { return va0(s); } finally { judgeHeldMs = Math.max(judgeHeldMs, performance.now() - a); } };
+  const t0 = Date.now(), m0 = performance.now(); let turnAt = 0, outTurns = 0, outFirstAt = 0; const tm = setTimeout(() => { turnAt = Date.now() - t0; }, 100);
   const iv = setInterval(() => { if (w.jm._listingChild) { outTurns++; if (!outFirstAt) outFirstAt = Date.now() - t0; } }, 20);
   await w.jm._sweep().catch(() => { });
-  const passMs = Date.now() - t0;
+  const passMs = Math.round(performance.now() - m0);   // r14763 (2): the pass's span on the monotonic clock (bounded from below only)
   clearTimeout(tm); clearInterval(iv); fs.rmSync(HANGA, { force: true }); setA(null); setRow(w.ws[0].w.pid, {});
   // 主开发 r14606 (B6, a whole-tree reader red under load): «SAID» IS THE KEPT SENTENCE OF WHATEVER REASON, ONCE — _keptUnknown says it in the
   // pass that judges the run, with the reason _liveOf gave (first, newer, stuck, or silent: «just now»); the run's journal lines and its reason
   // printed. A run the pass never judged (no reason set, nothing said) is a run KEPT AND NOT SAID: red by name (a product unit if ever red)
   const keptLines = w.logs.filter((l) => l.includes(w.ids[0]) && /its process could not be judged/.test(l));
-  const out = { turnAt, outTurns, outFirstAt, passMs, ended: !!w.run(0).endedAt, spawns: w.spawns(), said: keptLines.length === 1, saidBefore, why: w.run(0)._unknownWhy || null, kept: keptLines.map((l) => l.slice(0, 240)), journal: w.logs.filter((l) => l.includes(w.ids[0])).slice(-4).map((l) => l.slice(0, 240)) };
+  const out = { turnAt, outTurns, outFirstAt, passMs, judgeCalls, judgeHeldMs: Math.round(judgeHeldMs), ended: !!w.run(0).endedAt, spawns: w.spawns(), said: keptLines.length === 1, saidBefore, why: w.run(0)._unknownWhy || null, kept: keptLines.map((l) => l.slice(0, 240)), journal: w.logs.filter((l) => l.includes(w.ids[0])).slice(-4).map((l) => l.slice(0, 240)) };
   await w.end();
   return out;
 }
@@ -358,19 +361,22 @@ console.log('§7 r12779 F-B — one listing a pass, off the loop; C1; C2; the bo
 // r14631 (a): the reason must be one A HANG can lawfully give (silent: «just now»; stuck: the last look not ended) — said once, or said already by
 // an earlier pass of the engine (named); (b) r14646 (2): THE LOOP TURNED WHILE THE LISTING WAS OUT — at least one turn in which the product's
 // own flag said the child was asked and not ended (an asynchronous listing gives one by construction; a listing held on the loop gives none) —
-// never a single shot a loaded machine can place before the ask. 主开发 r14754: the pass's own length is no longer judged (a time against the
-// pass's return): the listing could answer only at its bound by construction (its stand-in hangs while the scene's file stands, and the file goes
-// only after the sweep returns), and this pass's reason (silent or stuck) is the engine's own word of a listing with no answer; passMs printed
+// never a single shot a loaded machine can place before the ask. (c) 主开发 r14763 (2): THE PASS WAITED FOR THE LISTING's BOUND — its span, on the
+// monotonic clock, at least half that bound: a bound FROM BELOW on a span the product's own timer ends (load can only lengthen it; a product that
+// cut the hanging listing early would read under it)
 if (!fh.why && !fh.said) ok(false, `F-B B6 A LISTING THAT HANGS: A RUN KEPT AND NOT SAID — the pass never judged the run (no reason set, nothing said): a person would not be told`, fh);
-else ok(fh.outTurns >= 1 && !fh.ended && fh.spawns === 0 && fh.said && ['silent', 'stuck'].includes(fh.why), `F-B B6 A LISTING THAT HANGS: the loop turned while the listing was out (${fh.outTurns} such turns seen, the first at ${fh.outFirstAt} ms; the pass took ${fh.passMs} ms), no run finalized, none started again, the run KEPT (this pass's reason: ${fh.why}) and its sentence said once${fh.saidBefore ? ' (by an earlier pass of the engine, with the reason that pass had)' : ' (by this pass)'}`, fh);
-// 主开发 r14754 (the train's hosted red, run 50803377467): THE RED COPY IS JUDGED BY A FACT OF THE HANG, never by two readings of this suite's
-// own loop — the copy's synchronous `ps -p` holds the loop for its WHOLE bound (src/proc-identity.js, its spawnSync's timeout, read here by
-// name): the 100 ms shot cannot fire before that bound has passed (it fires at once when the loop is let go — the sweep's own return may come
-// a few milliseconds before or after it, which proves nothing); a shot that never fired: the pass itself lasted that bound. And the live run ENDED
-const SYNC_PS_MS = (() => { const m = fs.readFileSync(path.join(ROOT, 'src/proc-identity.js'), 'utf8').match(/spawnSync\('ps', args, \{ encoding: 'utf8', timeout: (\d+)/); return m ? Number(m[1]) : 0; })();
-const heldWhole = (x) => (x.turnAt ? x.turnAt >= SYNC_PS_MS : x.passMs >= SYNC_PS_MS);
-if (!SYNC_PS_MS) ok(false, 'NOT FORMED — the synchronous ps\'s bound is not found in src/proc-identity.js (its spawnSync line moved): the red copy is not judged', {});
-else ok(heldWhole(fhR) && fhR.ended, `RED (the tip's synchronous judge, in a copy): the loop held for the synchronous ps's whole bound (${SYNC_PS_MS} ms) — ${fhR.turnAt ? `the 100 ms timer fired only at ${fhR.turnAt} ms` : `no timer fired while the pass ran (${fhR.passMs} ms)`} — and the live run was ENDED (a listing past its bound read as gone) — the law above bites`, fhR);
+else ok(fh.outTurns >= 1 && fh.passMs >= HANG_LISTING_MS / 2 && !fh.ended && fh.spawns === 0 && fh.said && ['silent', 'stuck'].includes(fh.why), `F-B B6 A LISTING THAT HANGS: the loop turned while the listing was out (${fh.outTurns} such turns seen, the first at ${fh.outFirstAt} ms; the pass took ${fh.passMs} ms), no run finalized, none started again, the run KEPT (this pass's reason: ${fh.why}) and its sentence said once${fh.saidBefore ? ' (by an earlier pass of the engine, with the reason that pass had)' : ' (by this pass)'}`, fh);
+// 主开发 r14754 / r14763 (1) (4), the train's hosted red (run 50803377467): THE RED COPY IS JUDGED WHERE ITS HOLD HAPPENS — the copy's live read
+// calls the instance's own judge (_verifyAlive → PI.aliveIdentity → psOf → psSync: one bounded synchronous `ps -p`); the scene wraps it and keeps
+// its longest synchronous span on the monotonic clock: «ran at least once, held at least the ps's own bound less one millisecond, and the live
+// run ENDED»; NOT FORMED by name where it never ran. The bound is read by name from psSync's own line, and the pin below says the judge's
+// one-number read goes through psSync (a later edit cannot leave a stale bound read in silence). The single 100 ms shot is printed only
+const PI_SRC = fs.readFileSync(path.join(ROOT, 'src/proc-identity.js'), 'utf8');
+const SYNC_PS_MS = (() => { const m = PI_SRC.match(/function psSync\(args[^\n]*\n[^\n]*\n\s*return spawnSync\('ps', args, \{ encoding: 'utf8', timeout: (\d+)/); return m ? Number(m[1]) : 0; })();
+ok(!!SYNC_PS_MS && /function psOf\(pid[^\n]*\n[^\n]*\n\s*const r = psSync\(\['-o', 'stat=', '-o', 'lstart=', '-p'/.test(PI_SRC), `r14763 (4) THE BOUND READ BY NAME: psSync holds the synchronous ps's bound (${SYNC_PS_MS} ms), and the judge's one-number read (psOf) goes through psSync`, { SYNC_PS_MS });
+if (!SYNC_PS_MS) ok(false, 'NOT FORMED — the synchronous ps\'s bound is not found in psSync (src/proc-identity.js): the red copy is not judged', {});
+else if (!fhR.judgeCalls) ok(false, 'NOT FORMED — the red copy\'s synchronous judge never ran (no call of the instance\'s _verifyAlive): its hold is not measured', fhR);
+else ok(fhR.judgeHeldMs >= SYNC_PS_MS - 1 && fhR.ended, `RED (the tip's synchronous judge, in a copy): its own judge held the loop ${fhR.judgeHeldMs} ms (${fhR.judgeCalls} call(s)) — the synchronous ps's whole bound (${SYNC_PS_MS} ms) — and the live run was ENDED (a listing past its bound read as gone) — the law above bites`, fhR);
 ok(!fl.mid.b && !fl.mid.c && !fl.b && fl.c, 'F-B B6 THE LISTING ANSWERS LATE: nothing judged while it is out; at its answer the live run is kept and the run whose wrapper ended is finalized', fl);
 // r14649: each run's kept sentence by its id, of whatever reason, said once; this pass's reason one a listing with no answer lawfully gives (silent:
 // «just now»; stuck: the cut child not yet ended at its bound and settle) — a run with no reason set and nothing said is named red
