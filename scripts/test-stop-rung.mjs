@@ -535,8 +535,10 @@ console.log('§13b B-6eab (主开发 r11363) — the kill road reads no job proc
   const cut6 = (from, to) => { const a = JS6.indexOf(from), b = JS6.indexOf(to, a); if (a < 0 || b < 0) throw new Error(`B-6eab: the copy's anchor is not in the source (${from.slice(0, 60)})`); return JS6.slice(a, b + to.length); };
   // the job: its main (sh) in its group, and under it a member OUTSIDE its group (setsid) — the tree's to judge by its shape; `late`: the
   // main forks one more outside its group when the leg drops its trigger file (born on the leg's word)
+  // 主开发 r14772 (a): that one is born RE-PARENTED (a subshell starts it and ends at once) — in no tree under the wrapper, so no act's tree
+  // read, the first or a later one (the sweep honours a forced stop again while the wrapper lives), can list it: only the run's mark reaches it
   const argvOf = (dd, { late = false } = {}) => ['sh', '-c', `setsid sh -c 'echo $$ > ${JSON.stringify(path.join(dd, 'out.pid'))}; exec sleep 341' & `
-    + `while :; do ${late ? `if [ -e ${JSON.stringify(path.join(dd, 'trig'))} ]; then rm -f ${JSON.stringify(path.join(dd, 'trig'))}; setsid sh -c 'echo $$ > ${JSON.stringify(path.join(dd, 'late.pid'))}; exec sleep 342' & fi; ` : ''}sleep 0.05; done`];
+    + `while :; do ${late ? `if [ -e ${JSON.stringify(path.join(dd, 'trig'))} ]; then rm -f ${JSON.stringify(path.join(dd, 'trig'))}; ( setsid sh -c 'echo $$ > ${JSON.stringify(path.join(dd, 'late.pid'))}; exec sleep 342' & ); fi; ` : ''}sleep 0.05; done`];
   const pidIn = (f) => { try { return Number(fs.readFileSync(f, 'utf8').trim()) || 0; } catch { return 0; } };
   const logOf = (r) => r.log || '';
   // the press, captured: the forced stop's reply as the routes send it (stopIntentAnswer) — when it came, what it said, whether the act was done
@@ -550,7 +552,7 @@ console.log('§13b B-6eab (主开发 r11363) — the kill road reads no job proc
         ids.out = PI.identityOf(pidIn(path.join(dd, 'out.pid'))); mine.push(ids.out);
         cap.baseOut = tree.filter((m) => m.pid !== Number(stamp && stamp.pid) && m.pgid !== Number(stamp && stamp.pid)).length;   // the scene's own members outside the wrapper's group at the press — printed as a FACT, never the formation's measure (主开发 r14598 (3))
         if (pids) for (const m of [...tree, ids.out]) pids.add(Number(m.pid));   // the law's witness: this scene's own processes
-        if (hook) hook({ jm, dd, cap, ids });
+        if (hook) hook({ jm, dd, cap, ids, stamp });
         if (!cap.hooked) pressOf(jm, cap);
         return { ...(keepAll ? { keep: new Set(tree.map((m) => m.pid)) } : {}), after: async () => {
           for (const k of expect) if (ids[k]) await until(() => PI.aliveIdentity(ids[k]) === false, 4000);
@@ -611,26 +613,51 @@ console.log('§13b B-6eab (主开发 r11363) — the kill road reads no job proc
   // by the shapes that walk read. RED: a copy with no mark walk after the act — the child born in the gap is left
   // train 2.369.452's hosted try (主开发 r14530): THE SCENE FORMS BY CONSTRUCTION — the trigger drops only at a shape ask made while the act is
   // in flight (its record on the job, not done): the child is then born after the act read its tree, never before it
+  // 主开发 r14772 (a) — run 50803377467's hosted try (listed 2 against base 1, road none): THE DROP ONLY AFTER THE ACT's OWN RECORD OF ITS
+  // LISTING. The scene's wrap of the tree read (below) marks the act in flight whose tree it has read; the trigger drops only at an ask made
+  // while THAT act is in flight — the child is born after that act's first listing by a fact the leg holds, not by the code's order alone
   const LATE = (dd, ids, at = {}) => { let first = true; return { shapeWalk: { runImpl: (c, a, o) => {
-    const inAct = !!at.jm && [...at.jm.jobs.values()].some((j) => j._killAct && !j._killAct.done);
+    const act = at.jm ? [...at.jm.jobs.values()].map((j) => j._killAct).find((x) => x && !x.done) : null;
+    const inAct = !!act && at.listedAct === act;
     if (!first || !inAct) return inProcessWalker(PI)(c, a, o);
     first = false; fs.writeFileSync(path.join(dd, 'trig'), '');
     // 主开发 r14598 (1), (2): THE DROP MARKED, THE CHILD's WAIT's OWN RESULT KEPT — and that wait sits well INSIDE the act's own shape ask (3 s of
     // its 5 s bound: a child born at 4.9 s would time the act's ask out and read the leg red with the product right)
     const lf = at.facts || (at.facts = {}); lf.droppedAt = Date.now();
-    return until(() => pidIn(path.join(dd, 'late.pid')) > 1 && PI.aliveIdentity(PI.identityOf(pidIn(path.join(dd, 'late.pid')))) === true, 3000).then((born) => { lf.childWait = born ? `born ${Date.now() - lf.droppedAt} ms after the drop` : `TIMED OUT after ${Date.now() - lf.droppedAt} ms (its bound 3 s)`; ids.late = PI.identityOf(pidIn(path.join(dd, 'late.pid'))); if (ids.late) mine.push(ids.late); return inProcessWalker(PI)(c, a, o); });
+    // r14772 (a): its birth waited for as a fact — alive, AND in no tree under the wrapper (re-parented: its starter's subshell ended)
+    const lp = () => pidIn(path.join(dd, 'late.pid'));
+    return until(() => lp() > 1 && PI.aliveIdentity(PI.identityOf(lp())) === true && !tree0([at.wpid]).some((m) => Number(m.pid) === lp()), 3000).then((born) => { lf.childWait = born ? `born (re-parented) ${Date.now() - lf.droppedAt} ms after the drop` : `TIMED OUT after ${Date.now() - lf.droppedAt} ms (its bound 3 s)`; ids.late = PI.identityOf(pidIn(path.join(dd, 'late.pid'))); if (ids.late) mine.push(ids.late); return inProcessWalker(PI)(c, a, o); });
   } } }; };
   const R_NOMARK = MJ.load('src/jobs.js', anchored(JS6, '    const marks = !!(run0 && run0.startedAt) && !(sc && sc.dir), ko = marks ? ', '    const marks = false, ko = marks ? ', 'B-6eab: no mark walk after the act'), 'b6eab-nomark');
-  const aScene = (Mod, tag, expect) => { const dd = path.join(D, tag), ids0 = {}, at = {}; fs.mkdirSync(dd, { recursive: true }); return scene6(Mod, tag, { late: true, expect, deps: { ...LATE(dd, ids0, at), killActMs: 5000 }, hook: ({ ids, jm, cap }) => { at.jm = jm; cap.lateFacts = at.facts || (at.facts = {}); Object.defineProperty(ids, 'late', { get: () => ids0.late, set: (v) => { ids0.late = v; }, enumerable: true }); } }); };
+  const lateAts = [];   // r14772 (a): the late scenes, read by the tree read's and the signal's wraps below
+  const aScene = (Mod, tag, expect) => { const dd = path.join(D, tag), ids0 = {}, at = { ids: ids0 }; lateAts.push(at); fs.mkdirSync(dd, { recursive: true }); return scene6(Mod, tag, { late: true, expect, deps: { ...LATE(dd, ids0, at), killActMs: 5000 }, hook: ({ ids, jm, cap, stamp }) => { at.jm = jm; at.wpid = Number(stamp && stamp.pid) || 0; cap.lateFacts = at.facts || (at.facts = {}); Object.defineProperty(ids, 'late', { get: () => ids0.late, set: (v) => { ids0.late = v; }, enumerable: true }); } }); };
   MW.setRunImpl(null);   // the walk's own child (the product's road) — a scene's stand-in rides its own engine's seam
   PI.hubShapedIn = (p, ...rest) => { const k = Number(p); calls.push(k); if (lawPids.has(k) || lawRPids.has(k)) { const t = Date.now(); Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 100); heldMs += Date.now() - t; } return sh0(p, ...rest); };
+  // r14772 (a): THE ACT's OWN RECORD OF ITS LISTING — a tree read rooted at a late scene's wrapper, made while that scene's act is in flight,
+  // marks that act once the read is made; and every SIGKILL of the late child (by its identity) is kept with the step that sent it (the
+  // act's tree «job …'s tree», its mark walk «job …'s mark», the scene's own end): the facts its formation is judged by
+  const tree0 = PI.treeOf, sig0 = PI.signalIdentity;
+  PI.treeOf = function (roots, ...rest) {
+    const out = tree0.call(this, roots, ...rest);
+    for (const at of lateAts) {
+      if (!at.jm || !at.wpid || !Array.isArray(roots) || !roots.some((p) => Number(p) === at.wpid)) continue;
+      const act = [...at.jm.jobs.values()].map((j) => j._killAct).find((x) => x && !x.done);
+      if (act) at.listedAct = act;
+    }
+    return out;
+  };
+  PI.signalIdentity = function (id, sig, o, ...rest) {
+    const r = sig0.call(this, id, sig, o, ...rest);
+    for (const at of lateAts) { const L = at.ids.late; if (sig !== 'SIGKILL' || !L || !id || Number(id.pid) !== Number(L.pid) || Number(id.starttime) !== Number(L.starttime)) continue; const lf = at.facts || (at.facts = {}); (lf.lateBy || (lf.lateBy = [])).push({ by: (o && o.what) || 'the scene', ok: !!(r && r.ok), ...(r && !r.ok ? { why: r.why } : {}) }); }
+    return r;
+  };
   let law, lawR, b, bR, c, cR, a, aR;
   try {
     [law, lawR, b, bR, c, cR, a, aR] = await Promise.all([lawOf(require(path.join(ROOT, 'src/jobs.js')), 'b6eab-law', lawPids), lawOf(R_SYNC, 'b6eab-law-red', lawRPids),
       scene6(require(path.join(ROOT, 'src/jobs.js')), 'b6eab-never', { deps: NEVER, keepAll: true }), scene6(R_BLIND6, 'b6eab-never-red', { deps: NEVER }),
       cScene(require(path.join(ROOT, 'src/jobs.js')), 'b6eab-bound'), cScene(R_UNBOUND, 'b6eab-bound-red'),
       aScene(require(path.join(ROOT, 'src/jobs.js')), 'b6eab-late', ['out', 'late']), aScene(R_NOMARK, 'b6eab-late-red', ['out'])]);
-  } finally { PI.hubShapedIn = sh0; }
+  } finally { PI.hubShapedIn = sh0; PI.treeOf = tree0; PI.signalIdentity = sig0; }
   const lw = { calls: calls.filter((k) => lawPids.has(k)).length, outAlive: law.after && law.after.outAlive }, lwR = { calls: calls.filter((k) => lawRPids.has(k)).length, heldMs, outAlive: lawR.after && lawR.after.outAlive };
   ok(lw.calls === 0 && lw.outAlive === false, `B-6eab THE LAW: the forced stop's act read NO command line of its job's processes on the hub's thread (${lw.calls} calls of the held read for them) — the shapes came from the walk's child; the member outside the group was judged and killed`, lw);
   ok(lwR.calls > 0 && lwR.heldMs >= 100, `RED (this tip's shape read on the loop, in a copy): the act called the held read on the hub's thread for its job's processes ${lwR.calls} time(s) — the hub held ${lwR.heldMs} ms (the law above bites)`, lwR);
@@ -659,13 +686,22 @@ console.log('§13b B-6eab (主开发 r11363) — the kill road reads no job proc
     const born = !!(r.after && r.after.lateAlive !== null && r.after.lateAlive !== undefined), lf = (r.cap && r.cap.lateFacts) || {}, dropped = !!lf.droppedAt, childWait = lf.childWait || (dropped ? 'not ended' : null);
     const roadOne = F.some((l) => /carrying its run's mark outside its group \(re-parented\)/.test(l)), partial = F.some((l) => /its mark could not be read|its mark's scan read|its walk for what carries its mark was ended at its/.test(l));   // r14598 (3): an ended walk's honest «may be left» too
     const later = lastF >= 0 ? L.slice(lastF + 1).filter((x) => x.includes('[jobs]') && /mark/.test(x)) : [];
-    return { born, dropped, childWait, listed, base, formed: born, road: roadOne ? 'one' : partial && later.length ? 'two' : partial ? 'two (no later line)' : 'none', forced: F.map((x) => x.slice(-300)), later: later.map((x) => x.slice(0, 300)), jobsLines: L.filter((x) => x.includes('[jobs]')).slice(-6).map((x) => x.slice(0, 300)) };
+    // 主开发 r14772 (a): A CHILD AN ACT's TREE KILL ENDED (by its identity, the step's own name on the signal) stood in that act's listing —
+    // in its count, never in no listing of the act: NOT FORMED by name, whatever the count says
+    const lateBy = lf.lateBy || [], byTree = lateBy.some((x) => x.ok && /'s tree$/.test(String(x.by)));
+    return { born, dropped, childWait, listed, base, lateBy, byTree, formed: born && !byTree, road: roadOne ? 'one' : partial && later.length ? 'two' : partial ? 'two (no later line)' : 'none', forced: F.map((x) => x.slice(-300)), later: later.map((x) => x.slice(0, 300)), jobsLines: L.filter((x) => x.includes('[jobs]')).slice(-6).map((x) => x.slice(0, 300)) };
   };
+  // 主开发 r14783 (2): «BY THE TREE» RESTS ON THE PRODUCT's OWN WORD — the act's tree kill (src/jobs.js _killTreeAct) hands its signal the
+  // step name «job <id>'s tree»; pinned where it is passed, so a changed word reads red HERE, never the formation above silently true
+  const TREE_WORD = "for (const m of tree) { const r = PI.signalIdentity(m, 'SIGKILL', { what: `job ${job.id}'s tree` });";
+  const ktaAt = JS6.indexOf('  async _killTreeAct('), twAt = ktaAt < 0 ? -1 : JS6.indexOf(TREE_WORD, ktaAt), endAt = ktaAt < 0 ? -1 : JS6.indexOf('\n  _walkMarked(', ktaAt);
+  ok(ktaAt >= 0 && twAt > ktaAt && endAt > twAt && JS6.split(TREE_WORD).length === 2, '(a) THE STEP\'s NAME PINNED (r14783 (2)): the act\'s tree kill passes «job …\'s tree» to its signal, once, inside _killTreeAct — the word the leg\'s «by the tree» fact reads', { ktaAt, twAt, endAt });
   const aForm = formOf(a), aRForm = formOf(aR);
   const aw = { lateAlive: a.after && a.after.lateAlive, outAlive: a.after && a.after.outAlive, ...aForm };
-  if (!aForm.formed) ok(false, `NOT FORMED — (a) A CHILD BORN BETWEEN THE LISTING AND THE WALK's ANSWER: ${!aForm.dropped ? 'the trigger never dropped (no shape ask while the act ran)' : `the trigger dropped and the late child's own wait ${aForm.childWait}`} — nothing of it is judged`, aw);
+  const whyNot = (fm) => (!fm.dropped ? 'the trigger never dropped (no shape ask while an act whose own listing was read ran)' : fm.byTree ? `the child stood in an act's listing: that act's tree kill ended it by its identity (its count «killed ${fm.listed} …», the scene's own outside its group at the press ${fm.base}) — no road of the mark walk's` : `the trigger dropped and the late child's own wait ${fm.childWait}`);
+  if (!aForm.formed) ok(false, `NOT FORMED — (a) A CHILD BORN BETWEEN THE LISTING AND THE WALK's ANSWER: ${whyNot(aForm)} — nothing of it is judged`, aw);
   else ok(aw.lateAlive === false && aw.outAlive === false && (aForm.road === 'one' || aForm.road === 'two'), `(a) A CHILD BORN BETWEEN THE LISTING AND THE WALK's ANSWER (outside its group, in no listing of the act) does not escape — judged by the road the product took: ${aForm.road === 'one' ? 'ROAD ONE, the run\'s mark walk the act starts after its kills signalled it (its sentence said)' : aForm.road === 'two' ? 'ROAD TWO, the act\'s walk could not read the mark whole (said) and the next road ended it (its own words)' : `NO ROAD SAID its end (road: ${aForm.road})`}`, aw);
-  if (!aRForm.formed) ok(false, `NOT FORMED — RED (no mark walk after the act, in a copy): ${!aRForm.dropped ? 'the trigger never dropped (no shape ask while the act ran)' : `the trigger dropped and the late child's own wait ${aRForm.childWait}`} — nothing of it is judged`, { lateAlive: aR.after && aR.after.lateAlive, ...aRForm });
+  if (!aRForm.formed) ok(false, `NOT FORMED — RED (no mark walk after the act, in a copy): ${whyNot(aRForm)} — nothing of it is judged`, { lateAlive: aR.after && aR.after.lateAlive, ...aRForm });
   else ok(aR.after && aR.after.lateAlive === true, 'RED (no mark walk after the act, in a copy): the child born in the gap is left running (the law above bites) — red by a child ALIVE, whatever the road', { lateAlive: aR.after && aR.after.lateAlive, ...aRForm });
 }
 console.log('§15 主开发 r12408 / r12417 / r12425 — THE STOP AT ITS INTENT\'s BOUND: one telling a process, by construction (the word in memory before the group\'s signal)');

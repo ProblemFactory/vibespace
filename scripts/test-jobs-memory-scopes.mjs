@@ -1675,6 +1675,10 @@ leg('§3 REAL ㊿ B-e212 (主开发 r8001 / r8008): WHAT A PROCESS THAT HEARD TH
   const BY_TIME = (src) => anchored(src, PARENT_BLOCK, "      { let mx = 0; for (const [tk, tv] of termed) if (tv && tv.ok) mx = Math.max(mx, Number(String(tk).split(':')[1]) || 0); if (mx > 0 && Number(r[1]) >= mx) { spared.add(k); grew = true; } }   /* PLACED: a time rule, «born after the stop» */\n", 'a drain that spares by a time');
   const NO_CLOSE = (src) => anchored(src, '    if (stopping) for (const k of closeSpared(passes, { heard: (q) => landed(q) || spared.has(q) })) spared.add(k);', '    if (false) { }   /* RED: the close spares nothing of its own */', 'a close without its own spare');
   const NO_PASS = (src) => anchored(src, '      if (heard(pk) || spared.has(pk)) { spared.add(k); grew = true; }\n', '      if (heard(pk)) { spared.add(k); grew = true; }\n', 'a drain that does not pass it down');
+  // 主开发 r14772 (E): THE CLOSE HELD FOR THE LEG's WORD — the copy's kill pass waits for a file the leg writes only once the second
+  // worker's number stands, so «forked before the close's first listing» is an order the leg made, never a time it read after it (a
+  // bound of its own: never a wrapper held for good)
+  const HOLD = (src, f) => anchored(src, "  const killed = new Set(), passes = [];   // r8125 (h): the close's rounds, kept for the spare across them\n", `  { const h0 = Date.now(); while (!fs.existsSync(${J(f)}) && Date.now() - h0 < 60000) await nap(25); }   /* PLACED (r14772): the close waits for the leg's word */\n  const killed = new Set(), passes = [];   // r8125 (h): the close's rounds, kept for the spare across them\n`, 'the close held for the leg\'s word');
   const MISS = (src, f) => anchored(src, "  for (const p of rows) termOnce(p); // what the engine's signal did not reach", `  for (const p of rows) if (String(p[0]) !== (() => { try { return fs.readFileSync(${J(f)}, 'utf8').trim(); } catch { return ''; } })()) termOnce(p); /* PLACED: the stop step misses the named process */ // what the engine's signal did not reach`, 'the stop step misses one named process');
   const pidIn = (f) => { try { return Number(fs.readFileSync(f, 'utf8')) || 0; } catch { return 0; } };
   const lines = (f) => { try { return fs.readFileSync(f, 'utf8').trim().split('\n').filter(Boolean); } catch { return []; } };
@@ -1685,7 +1689,12 @@ leg('§3 REAL ㊿ B-e212 (主开发 r8001 / r8008): WHAT A PROCESS THAT HEARD TH
     // the worker (node): notes every SIGTERM it hears; D's ends by itself on the leg's word (its mark first — a fact, r8125 (i)); E's forks
     // a second worker on that word, AFTER the drain listed it (r8125 (h): the close's own spare)
     // r13197 (4): E's second worker a SHELL whose FIRST act is its pid (a fresh node did not write it before the close on the loaded runner)
-    const W2 = put(dir, 'worker2.sh', `echo $$ > ${f('w2.pid')}\ntrap 'date +%s%N >> ${f('w2.term')}' TERM\nwhile :; do sleep 0.05 & wait $!; done\n`);
+    // 主开发 r14772 (E) — run 50803377467's hosted try (spared 2, sparedEnded 2, short 1): that worker's own loop forked a sleep every 50 ms,
+    // and one was born between a round of the close's listing and its kill — re-parented when its starter was killed, read in the next
+    // round under another parent: counted «got less than the full grace» (true: it got none — the limit, named in the kb). Now the worker
+    // FORKS ONCE, before its pid: its trap set, its one child started, THEN its number — so when its number stands, everything it will
+    // ever start stands with it, and nothing of the scene is born inside the close (its child's number kept: the scene ends it by identity)
+    const W2 = put(dir, 'worker2.sh', `trap 'date +%s%N >> ${f('w2.term')}' TERM\nsleep 600 & s=$!\necho $s > ${f('w2c.pid')}\necho $$ > ${f('w2.pid')}\nwhile kill -0 $s 2>/dev/null; do wait $s; done\n`);
     const W = put(dir, 'worker.js', `const fs=require('fs');process.on('SIGTERM',()=>{fs.appendFileSync(${J(f('w.term'))},Date.now()+'\\n');${scene === 'D' ? 'process.exit(1);' : ''}});fs.writeFileSync(${J(f('w.pid'))},String(process.pid));${scene === 'D' ? `const g=setInterval(()=>{if(!fs.existsSync(${J(go3)}))return;clearInterval(g);fs.writeFileSync(${J(f('w.done'))},'1');process.exit(0)},20);` : scene === 'E' ? `const g=setInterval(()=>{if(!fs.existsSync(${J(go3)}))return;clearInterval(g);require('child_process').spawn('sh',[${J(W2)}],{stdio:'ignore'})},20);` : ''}setInterval(()=>{},1e5);`);
     // r13155: C's slow twin (Cs) — a worker whose SIGTERM handler stands only 0.5 s after it starts (its own pid file written after it):
     // the gap the hosted job's load opened on its own, formed at will
@@ -1703,6 +1712,7 @@ leg('§3 REAL ㊿ B-e212 (主开发 r8001 / r8008): WHAT A PROCESS THAT HEARD TH
     const P = put(dir, 'p.sh', `echo $$ > ${f('p.pid')}\nwhile [ ! -e ${go2} ]; do sleep 0.05; done\n"${NODE}" "${scene === 'Cs' ? W_SLOW : W}" & echo $! > ${f('c.pid')}\nwait\n`);
     let src = isC ? MISS(WRAPPER_SRC, f('p.pid')) : WRAPPER_SRC;
     if (form === 'red') src = scene === 'C' ? BY_TIME(src) : scene === 'D' ? NO_PASS(src) : scene === 'E' ? NO_CLOSE(src) : RELEASE(src);
+    if (scene === 'E') src = HOLD(src, f('hold'));   // r14772 (E): both copies — the red differs from the cure by its close's spare alone
     fs.writeFileSync(path.join(dir, 'bin', 'job-wrapper.js'), src);
     const E = engineIn(dir)({ memoryRungs: ['rlimit-data'], memorySample: { stopMs: grace } });
     // the main starts the member (or P) BEFORE it ignores TERM, then waits for the leg's word: the drain comes when IT ends — once
@@ -1726,13 +1736,19 @@ leg('§3 REAL ㊿ B-e212 (主开发 r8001 / r8008): WHAT A PROCESS THAT HEARD TH
     const logNow = () => { try { return fs.readFileSync(lastRun(j).log, 'utf8'); } catch { return ''; } };
     const drained = await fact(() => /left to finish within the grace/.test(logNow()) || lines(f('w.term')).length > 0 || !alive(pidIn(f(kid))), `B-e212 ${scene} ${form}: the drain seen (its spare line, the worker's SIGTERM, or the cleanup ended)`);
     fs.writeFileSync(go3, '');
-    if (scene === 'E') await fact(() => alive(pidIn(f('w2.pid'))) || !alive(pidIn(f('w.pid'))), `B-e212 E ${form}: the second worker, forked after the drain`);
+    // 主开发 r14772 (E): THE CLOSE IS ASKED ONLY AFTER THE SECOND WORKER's NUMBER STANDS — the held close gets the leg's word here, on every
+    // road (one whose worker never stood is NOT FORMED by name below; its close is let go all the same). The worker's one child is read by
+    // identity at the word (ended by it at the scene's end, whatever the road)
+    const w2AtWord = scene === 'E' && await fact(() => alive(pidIn(f('w2.pid'))) || !alive(pidIn(f('w.pid'))), `B-e212 E ${form}: the second worker, forked after the drain`) && alive(pidIn(f('w2.pid')));
+    const w2c = w2AtWord ? PI.identityOf(pidIn(f('w2c.pid'))) : null;
+    if (scene === 'E') fs.writeFileSync(f('hold'), '');
     await until(async () => { await E._sweep(); return fs.existsSync(exitOf(j)) && !alive(st.pid); }, grace + 30000, 50);   // a hang guard
     await E._sweep();
     const w = pidIn(f('w.pid')), ex = readJson(exitOf(j)) || {}, snap = E.snapshot(j), log = (() => { try { return fs.readFileSync(lastRun(j).log, 'utf8'); } catch { return ''; } })();
     const w2 = pidIn(f('w2.pid'));
-    const r = { scene, form, formed: formed && drained, w2: w2 > 1, w2Terms: lines(f('w2.term')).length, mark: lines(f('m.term')).length > 0, wTerms: lines(f('w.term')).length, wDone: fs.existsSync(f('w.done')), wAlive: alive(w), left: ex.left ? { ...ex.left, pids: undefined } : null, end: (snap.run && snap.run.endWords) || '', said: /\[job-wrapper\] stop: \d+ process(es)? started by what heard the stop (is|are) left to finish within the grace/.test(log) };
+    const r = { scene, form, formed: formed && drained, w2: w2 > 1, w2AtWord, w2Terms: lines(f('w2.term')).length, mark: lines(f('m.term')).length > 0, wTerms: lines(f('w.term')).length, wDone: fs.existsSync(f('w.done')), wAlive: alive(w), left: ex.left ? { ...ex.left, pids: undefined } : null, end: (snap.run && snap.run.endWords) || '', said: /\[job-wrapper\] stop: \d+ process(es)? started by what heard the stop (is|are) left to finish within the grace/.test(log) };
     for (const p of [w, w2, pidIn(f('p.pid')), pidIn(f('m.pid'))]) if (p && alive(p)) { try { const id = PI.identityOf(p); if (id && fs.readFileSync(`/proc/${p}/cmdline`, 'latin1').includes(dir)) PI.signalIdentity(id, 'SIGKILL'); } catch { } }   // a RED run's leftover: ours by its command line, ended by its identity
+    if (w2c) PI.signalIdentity(w2c, 'SIGKILL');   // the second worker's one child, by the identity read at the word (ended at the close on every green road)
     PI.signalIdentity(st, 'SIGKILL');   // the wrapper, by its identity (gone already on every green road)
     stopEngine(E);
     return r;
@@ -1751,8 +1767,10 @@ leg('§3 REAL ㊿ B-e212 (主开发 r8001 / r8008): WHAT A PROCESS THAT HEARD TH
   ok(Cs.formed && Cs.wTerms >= 1, '(C) r13155 THE SCENE FORMS ON THE WORKER\'s OWN WORD: a worker whose SIGTERM handler stands 0.5 s after its start (placed) — the leg waits for its own pid file (written after the handler), and the drain\'s first SIGTERM is HEARD (noted)', Cs);
   ok(Cso.formed && Cso.wTerms === 0 && !Cso.wAlive, 'RED (the wait before it — the shell\'s number alone — in that scene): the drain\'s SIGTERM meets the worker before its handler: killed by the default action, no note (2.369.445\'s hosted first-try red, formed at will)', Cso);
   ok(D.wDone && D.wTerms === 0, '(D) A CLEANUP SCRIPT\'S OWN COMMAND, listed under the spared script, is spared too: it finished its work (its mark) and heard no SIGTERM', D);
-  if (!E5.w2) { skip++; ok.say('  - NOT FORMED (E) (r13197 (4)): the second worker never wrote its pid before the close — the scene is not judged on this run'); } else ok(E5.w2 && E5.w2Terms === 0 && !!E5.left && E5.left.spared >= 2 && E5.left.sparedEnded >= 2 && !E5.left.short, `(E) r8125 (h): the worker the spared worker forked AFTER the drain is the close's own spare — never a SIGTERM, ended at the close, counted «left to finish within the grace», never «short»: the record ${J(E5.left)}`, E5);
-  if (!E5r.w2) { skip++; ok.say('  - NOT FORMED (E) RED (r13197 (4)): the second worker never wrote its pid before the close — the control is not judged on this run'); } else ok(E5r.formed && E5r.w2 && !!E5r.left && E5r.left.short >= 1, '(E) RED (a close without its own spare): that worker is counted «got less than the full grace» (the law above bites)', E5r);
+  // 主开发 r14783 (1): FORMED BY CONSTRUCTION, so a scene that did not form is the scene's fault — RED BY ITS NAME, on the leg and on its red
+  // control alike (r13197 (4)'s skip stood only while the scene could not be formed); the skip counter is not moved by it
+  if (!E5.w2AtWord) ok(false, 'NOT FORMED (E) (r13197 (4), r14772): the second worker\'s number did not stand when the leg gave the held close its word (its starter ended first) — the scene is not judged on this run', E5); else ok(E5.w2AtWord && E5.w2Terms === 0 && !!E5.left && E5.left.spared >= 2 && E5.left.sparedEnded >= 2 && !E5.left.short, `(E) r8125 (h): the worker the spared worker forked AFTER the drain — its number standing before the close was asked (the leg held the close for it, r14772) — is the close's own spare: never a SIGTERM, ended at the close, counted «left to finish within the grace», never «short»: the record ${J(E5.left)}`, E5);
+  if (!E5r.w2AtWord) ok(false, 'NOT FORMED (E) RED (r13197 (4), r14772): the second worker\'s number did not stand when the leg gave the held close its word (its starter ended first) — the control is not judged on this run', E5r); else ok(E5r.formed && E5r.w2AtWord && !!E5r.left && E5r.left.short >= 1, '(E) RED (a close without its own spare, held for the same word): that worker is counted «got less than the full grace» (the law above bites)', E5r);
   ok(Dr.formed && Dr.wTerms >= 1 && !Dr.wDone, '(D) RED (no passing down): the script\'s own command hears a SIGTERM at the drain and its work is cut', Dr);
 });
 
