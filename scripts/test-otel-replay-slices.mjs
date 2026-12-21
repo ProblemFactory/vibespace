@@ -50,6 +50,11 @@ const groups = new Map([['org:' + ORG, { accountIds: ['sub-true'] }]]);
 const INGEST = path.join(REPO, 'src/server/otel-ingest.js');
 const SRC = fs.readFileSync(path.join(REPO, 'src/server/otel-ingest.js'), 'utf8');
 const RELEASE = fs.readFileSync(path.join(REPO, 'scripts/fixtures/otel-replay/otel-ingest-944de13f9.js.frozen'), 'utf8');
+// THE FROZEN TEXT'S OWN REQUIRES (主开发 r14931 (4), lane bl-ci): its copy runs where src/server/otel-ingest.js stands, so these src
+// files are what it loads — named whole here, so the walk sees them (it resolves the frozen file's requires from the fixture's own
+// folder and finds none); one the tree no longer holds stops the suite by name before the copy is made
+const RELEASE_REQUIRES = ['src/timed-sync.js', 'src/pairing-token.js', 'src/otel-truth.js', 'src/harnesses/index.js', 'src/store-writer.js'];
+for (const f of RELEASE_REQUIRES) if (!fs.existsSync(path.join(REPO, f))) throw new Error(`the frozen release text requires ${f}, which this tree no longer holds — its copy cannot load`);
 const SW = require(path.join(REPO, 'src/store-writer.js')).storeWriter();
 const M = mutantCopies('otel-replay-slices', REPO);
 const READ_LINE = 'const STASH_READ = { readBytes: READ_BYTES, maxLine: READ_BYTES, sliceMs: REPLAY_SLICE_MS, turn: nextTurn };';

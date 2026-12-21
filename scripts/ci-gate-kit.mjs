@@ -60,9 +60,10 @@ export const STUB_SLICE = 'test-eml';
 export function stubGateRepo(tag) {
   const root = mktmp('stub-' + tag);
   fs.mkdirSync(path.join(root, 'scripts'), { recursive: true });
-  fs.copyFileSync(path.join(REPO, 'scripts', 'ci.mjs'), path.join(root, 'scripts', 'ci.mjs'));
-  fs.copyFileSync(path.join(REPO, 'scripts', 'git-env.mjs'), path.join(root, 'scripts', 'git-env.mjs'));
-  fs.copyFileSync(path.join(REPO, 'scripts', 'scratch-run.mjs'), path.join(root, 'scripts', 'scratch-run.mjs')); // ci.mjs's other sibling (B-1d08: the run record its reaper reads)
+  // the copies' sources as WHOLE repo literals (主开发 r14931 (4), lane bl-ci): the walk sees a stub's real files by name, never by pieces
+  fs.copyFileSync(path.join(REPO, 'scripts/ci.mjs'), path.join(root, 'scripts', 'ci.mjs'));
+  fs.copyFileSync(path.join(REPO, 'scripts/git-env.mjs'), path.join(root, 'scripts', 'git-env.mjs'));
+  fs.copyFileSync(path.join(REPO, 'scripts/scratch-run.mjs'), path.join(root, 'scripts', 'scratch-run.mjs')); // ci.mjs's other sibling (B-1d08: the run record its reaper reads)
   // B-60d2: the directory sweep (scratch-sweep.mjs) and the unit declarations it reads (scratch.mjs ← src/fixture-guard.js,
   // and src/conversation-env.js — B-ba47's follow-up: scratch.mjs removes a caller conversation's names at import; and
   // B-ba47 pick B: scratch.mjs ← src/home-verdict.js ← src/server-root.js — the import-time re-home)
@@ -96,7 +97,7 @@ export function hookRig(tag) {
   const repo = makeRepo(tag);
   fs.mkdirSync(path.join(repo, 'scripts'), { recursive: true });
   fs.mkdirSync(path.join(repo, 'data', 'ci-heavy'), { recursive: true });
-  const realCi = path.join(REPO, 'scripts', 'ci.mjs').replace(/\\/g, '/');
+  const realCi = path.join(REPO, 'scripts/ci.mjs').replace(/\\/g, '/');   // r14931 (4): the stub imports the real ci.mjs — named whole
   fs.writeFileSync(path.join(repo, 'scripts', 'ci.mjs'), `#!/usr/bin/env node
 import fs from 'node:fs'; import path from 'node:path';
 const repo = ${JSON.stringify(repo)};

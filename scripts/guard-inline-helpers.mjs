@@ -686,9 +686,9 @@ export async function runTree(repo, { apply = false, list = false, log = (l) => 
   // B-1747 (the dry's find): a temp takes its file's MODE before the rename — written fresh it had the default, and 27 executable
   // suites lost their executable bit in the dry's generated commit
   io = { writeFile: (p, t) => fs.writeFileSync(p, t), keepMode: (tmp, orig) => { try { fs.chmodSync(tmp, fs.statSync(orig).mode & 0o7777); } catch { } }, rename: (a, b) => fs.renameSync(a, b), unlink: (p) => fs.unlinkSync(p), dirty: gitDirty, ...io };
-  const C = await import(pathToFileURL(path.join(repo, 'scripts', 'lib', 'check.mjs')).href);
+  const C = await import(pathToFileURL(path.join(repo, 'scripts/lib/check.mjs')).href);   // r14931 (4): named whole, the walk sees it
   const acorn = createRequire(path.join(repo, 'package.json'))('acorn');
-  const wcc = path.join(repo, 'scripts', 'wall-clock-census.mjs'), W = fs.existsSync(wcc) ? await import(pathToFileURL(wcc).href) : null;
+  const wcc = path.join(repo, 'scripts/wall-clock-census.mjs'), W = fs.existsSync(wcc) ? await import(pathToFileURL(wcc).href) : null;
   const dir = path.join(repo, 'scripts');
   // the file set §7b reads (scripts/*.mjs and scripts/lib/*.mjs) — scripts/lib/check.mjs read and counted, never a target
   const files = [...fs.readdirSync(dir).filter((f) => f.endsWith('.mjs')), ...fs.readdirSync(path.join(dir, 'lib')).filter((f) => f.endsWith('.mjs')).map((f) => 'lib/' + f)].sort();
