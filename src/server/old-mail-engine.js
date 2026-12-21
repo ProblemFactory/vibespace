@@ -48,6 +48,7 @@ function createOldMailRuns({ files, self, verdictOf, now = () => Date.now(), mon
   const retryUntil = new Map();    // C4: account → the instant its SELF hold is lifted (the state carries it too: a restart reads it back)
   const goneSet = new Set();       // C4: accounts whose run ended «account-gone» in this process (nothing written: no folder) — never taken again
   const done = new Set();          // accounts whose run has ended (its end line written)
+  const doneAnswer = new Map();    // 主开发 r14858 (1): account → what its end answered, handed back at once by every step after it
   const owners = new Map();        // account → the generation of the run's owner this process holds
   // 主开发 r14063 (B-5ab4 round 316's read of what rides an id): A STEP WHOSE ACCOUNT WAS DROPPED WHILE IT WAS OUT (its ask in flight at a
   // removal) WRITES NOTHING AND KEEPS NO MARK — the drop removed the state; a late write would bring it back, and a new link of the same
@@ -58,7 +59,7 @@ function createOldMailRuns({ files, self, verdictOf, now = () => Date.now(), mon
   /** the step's ONE door to the state's write: refused (not landed) for an account dropped since the step began — the step ends there */
   const writeState = (a, st, o) => (droppedSince(a) ? Promise.resolve(false) : store.oldMailWrite(a, st, o));
   /** every mark this process keeps of an account's run, forgotten (a drop, or a step that outlived its account's drop) */
-  function forget(a) { held.delete(a); heldWords.delete(a); retryUntil.delete(a); goneSet.delete(a); done.delete(a); owners.delete(a); if (running === a) running = null; }
+  function forget(a) { held.delete(a); heldWords.delete(a); retryUntil.delete(a); goneSet.delete(a); done.delete(a); doneAnswer.delete(a); owners.delete(a); if (running === a) running = null; }
   const asks = [];                 // the hub's calls of this run in the last minute (its six), each at the instant it is KNOWN SENT BY — r11839 M4 below
   /** 主开发 r11839 M4 — SIX CALLS IN ANY MINUTE OF THE INSTANTS THEY LEAVE, FOR THE RUN's OWN DOORS (the ask, the live read, the read owed
    *  before an ask): a call is counted at the instant its door ANSWERED. The adapter may send a call seconds after the door was entered (its
@@ -154,6 +155,8 @@ function createOldMailRuns({ files, self, verdictOf, now = () => Date.now(), mon
     stepAt = { account: a, gen: dropGen.get(a) || 0 };
     try {
       const out = await stepOne(a, { page, ask, live, prepare });
+      // r14858 (1): the end's own answer kept for the steps after it (its counts with the end said; an end under a hold's name by that name)
+      if (done.has(a) && !doneAnswer.has(a) && out && !out.quiet) { if (out.done === true) doneAnswer.set(a, { done: true, counts: out.counts, said: false }); else if (typeof out.ended === 'string') doneAnswer.set(a, { ended: out.ended }); }
       // r14063: THE ACCOUNT WAS DROPPED WHILE THIS STEP WAS OUT — its writes were refused (writeState) and nothing it marked stands: a
       // new link of the same id finds no run, as the removal left it
       if (droppedSince(a)) { forget(a); return { dropped: true }; }
@@ -164,6 +167,9 @@ function createOldMailRuns({ files, self, verdictOf, now = () => Date.now(), mon
     // a HELD run asks nothing until its hold is lifted (lift(): a person's act, or U3c's own retry of a hold that lifts by itself — r10434 (iv))
     if (held.has(account)) return { hold: held.get(account), still: true };
     if (goneSet.has(account)) return { ended: 'account-gone', quiet: true };   // C4: ended quietly — never a new owner taken on a folder its own mark left
+    // 主开发 r14858 (1): a run that ENDED in this process costs nothing a step — no state read, no walk of its rows: the step answers what
+    // the end answered (its counts, or the hold's name it ended under), its end never said again (a removal forgets it)
+    if (done.has(account)) return { ...(doneAnswer.get(account) || { done: true }), still: true };
     // r11290 Q2: THE STATE FIRST — an account whose run never started (no state) or has ended gets nothing of the run: no owner mark,
     // no listing of its folder
     const rd = OMR.stateRead(await store.oldMailRead(account));

@@ -647,6 +647,7 @@ function create(deps = {}) {
   let oldMailSince = null;              // L10: the driver's start — an account's first ask only after its own live pass since then
   let oldMailStarting = false;          // C5: the start's one road, in flight
   const oldMailDrops = new Map();       // 主开发 r14105 W3: account → its removals in this process (the start writes no state past one)
+  const oldMailEndDrawn = new Set();    // 主开发 r14858 (1): accounts whose run is DONE and whose end line was drawn — no tick reads them again
   // B-f37d A2: the boot trace's step (server.js wires bootTrace.step through channels-wiring): a start step's hold carries its name
   const bootStep = typeof deps.bootStep === 'function' ? deps.bootStep : (name, fn) => fn();
   // B-f276 (主开发 r460): A HELD INDEX PAUSES THE CHANNELS ENGINE — nothing runs half-blind over the empty list. While the
@@ -8549,7 +8550,7 @@ function create(deps = {}) {
   async function oldMailKept(adapterId, convId, vid) {
     const name = OldMailRun.keptBodyName(vid);
     if (!(await store.attachmentKnownAsync(adapterId, convId, name, vid))) return false;
-    const hit = await store.attachmentGetAsync(adapterId, convId, name, vid);
+    const hit = await store.attachmentMetaAsync(adapterId, convId, name, vid);   // 主开发 r14858 (2): the run's own read is not a use — no touch of the part's used time
     const f = hit && hit.meta && hit.meta.textFrom;
     return f === 'plain' || f === 'html';
   }
@@ -8670,6 +8671,9 @@ function create(deps = {}) {
     const order = running ? [...recs.filter((r) => r.id === running), ...recs.filter((r) => r.id !== running)] : recs;
     const seen = [];
     for (const rec of order) {
+      // 主开发 r14858 (1): A DONE ACCOUNT COSTS NOTHING A TICK — once its end was met and its line drawn, nothing more is read for it (no
+      // state read, no walk of its rows): the view keeps the end line it computed; a removal forgets both (oldMailForget)
+      if (oldMail.doneOf(rec.id) && oldMailEndDrawn.has(rec.id)) { seen.push({ account: rec.id, done: true, still: true }); continue; }
       const e = adapterFor(rec), ad = oldMailAdapter(rec);
       // r11335 N1 / N2: a scope hold of the driver's is LIFTED once the scope's words change (a person edited the labels or the scope): the
       // step's own door asks the new question
@@ -8692,11 +8696,14 @@ function create(deps = {}) {
         prepare: () => oldMailPrepare(rec, e, ad),   // r11290 M2: the labels listing, where the step itself would ask
       });
       seen.push({ account: rec.id, ...v });
-      if (v.notStarted === true) oldMailStart().catch((err) => log.warn(`[channels] the older mails' run: its start failed (it is tried again at the next tick): ${(err && err.code) || (err && err.message) || err}`));   // C5: the accounts standing at the switch, once
+      // 主开发 r14858 (round 385's must): THE TICK NEVER STARTS THE RUN — the start is the engine's own, once a process (start()); an account
+      // with no state is said ONCE a process by its id and left as it is until the next start of the hub
+      if (v.notStarted === true && !oldMailSaid.has(`nostate:${rec.id}`)) { oldMailSaid.add(`nostate:${rec.id}`); log.log(`[channels] ${rec.id}: the older mails' run has no state for this account — nothing is asked for it (only the run's own start gives a state, at a start of the hub, while that start is not yet recorded)`); }
       if (typeof v.hold === 'string' && OldMailRun.PERSON_HOLDS.includes(v.hold) && !oldMailPersonSig.has(rec.id)) oldMailPersonSig.set(rec.id, oldMailPersonOf(rec));
       if (v.hold === 'another-hub' && !oldMailSaid.has(`another:${rec.id}`)) { oldMailSaid.add(`another:${rec.id}`); log.log(`[channels] ${rec.id}: the older mails' run is held — another hub process owns it (another-hub)`); }   // r11839 (small): another hub's hold — ONE journal line a process, by the account's id (the page stays silent)
       if (typeof v.ended === 'string' && !oldMailSaid.has(`end:${rec.id}:${v.ended}`)) { oldMailSaid.add(`end:${rec.id}:${v.ended}`); log.log(v.ended === 'account-gone' ? `[channels] ${rec.id}: the older mails' run ended — the account's folder is gone (account-gone)` : `[channels] ${rec.id}: the older mails' run ended under «${v.ended}» after ${OldMailRun.RETRY_TRIES} tries with no change`); }   // C4: the journal once (an account's id, never an address)
       await oldMailView(rec, null);
+      if (oldMail.doneOf(rec.id)) oldMailEndDrawn.add(rec.id);   // r14858 (1): its end line drawn (or none, for an account whose folder is gone): no further tick reads it
       if (oldMail.callsMade() > c0 || v.asked !== undefined || v.prepared === true || v.wait === 'hub-minute' || v.wait === 'start-minute' || v.wait === 'busy' || v.wait === 'pages' || v.wait === 'live-minute') break;   // r11390 (6): one step that reached the provider a tick
     }
     return { seen, minute: oldMail.callsLastMinute() };
@@ -8767,8 +8774,9 @@ function create(deps = {}) {
   /** C5 — THE START (主开发 r11120 C5; L10): the engine's own ledger road — the migrations' runner with its ledger beside the store (the
    *  old cache's move's), its entry read off the loop first: ONCE, it names the accounts standing at the switch that the run reads (an
    *  older-mails adapter) and writes each one's state ONCE, one account at a time (each write landed before the next); an account with a
-   *  state already is never written again. Only while the switch is on (the tick calls it); an account's first ask then waits for its own
-   *  live pass since the start (oldMailWhy). */
+   *  state already is never written again. Only while the switch is on, and ONCE A PROCESS, from the engine's own start beside its
+   *  precedent (主开发 r14858, round 385's must: never from the tick — the runner's ledger read and write are the boot's); an account's
+   *  first ask then waits for its own live pass since the start (oldMailWhy). A start with no such account records nothing. */
   const OLD_MAIL_START_ID = '2026-12-old-mail-start';
   async function oldMailStart() {
     if (oldMailStarting || stopped || oldMailOn !== true) return;
@@ -8776,6 +8784,7 @@ function create(deps = {}) {
     try {
       if (typeof store.oldAttachmentsMoved !== 'function' || (await store.oldAttachmentsMoved(OLD_MAIL_START_ID))) return;   // the ledger read OFF the loop: once recorded, nothing more
       const accounts = adapterRecords().adapters.filter((r) => oldMailAdapter(r)).map((r) => r.id);
+      if (!accounts.length) return;   // r14858: no account the run reads stands now — nothing given, nothing recorded (a later start, with one standing, gives it its state)
       const drops0 = new Map(accounts.map((id) => [id, oldMailDrops.get(id) || 0]));   // r14105 W3: the count each account stood at when it was read
       let ran = null;   // the runner records a stepped migration when it ENDS and returns at once: the start stays in flight until then
       require('../migration-runner.js').runMigrations({
@@ -8789,13 +8798,13 @@ function create(deps = {}) {
               // r14105 W3: THE START IS A WRITER OF THE SAME STATE — an account removed since it was read (its drop counted) is given
               // nothing: the check and the write's call in ONE synchronous step (no await between), so a drop lands before or after both
               if ((oldMailDrops.get(id) || 0) !== drops0.get(id)) continue;
-              if (!(await oldMailFiles.oldMailWrite(id, OldMailRun.stateNew(), { land: true }))) throw new Error(`the state of ${id} did not land`);   // a start not on disk is not recorded: tried again at the next tick
+              if (!(await oldMailFiles.oldMailWrite(id, OldMailRun.stateNew(), { land: true }))) throw new Error(`the state of ${id} did not land`);   // a start not on disk is not recorded: it runs again at the next start of the hub
               wrote++;
             }
             log.log(`[channels] the older mails' run: ${wrote} account(s) given their state (${accounts.length} read by the run)`);
           })()) }],
       });
-      if (ran) await ran;
+      if (ran) await ran.catch(() => { });   // r14858: a run that failed is said ONCE, by the runner («FAILED (will retry next boot)» — true: only the hub's start runs it), never a second line here
     } finally { oldMailStarting = false; }
   }
   function oldMailKick() {
@@ -8829,7 +8838,7 @@ function create(deps = {}) {
     oldMailOrders.clear(); oldMailConv.clear(); oldMailHeldScope.clear();   // r11290 Q5: the run's order and the conversation its pages stand in go with the driver
   }
   /** r11290 Q5: a REMOVED account's run's memories go with it (its order, the conversation its pages stood in, its labels listing) */
-  function oldMailForget(id) { oldMailOrders.delete(id); oldMailConv.delete(id); oldMailLabels.delete(id); oldMailHeldScope.delete(id); oldMailViews.delete(id); oldMailPersonSig.delete(id); oldMailCounts.delete(id); }
+  function oldMailForget(id) { oldMailOrders.delete(id); oldMailConv.delete(id); oldMailLabels.delete(id); oldMailHeldScope.delete(id); oldMailViews.delete(id); oldMailPersonSig.delete(id); oldMailCounts.delete(id); oldMailEndDrawn.delete(id); }
 
   // ══ lane message-facts (B-f066, design 007 S5): THE FACTS OF A MESSAGE STORED BEFORE THEM ═══════════════
   // The owner opens Details on a message whose record carries no facts (stored before the lane): ONE `factsOf` of the
@@ -13865,6 +13874,11 @@ function create(deps = {}) {
             .then((r) => { log.log(`[channels] the old attachment cache: ${r.moved} file(s) moved into the kept layout, ${r.stayed} stayed where they were`); }) }],
       })).catch((err) => log.warn(`[channels] boot: the old attachment cache's move failed (it is tried again at the next start): ${(err && err.message) || err}`)));
     }
+    // 主开发 r14858 (round 385's must, shape (a)): THE OLDER MAILS' RUN's START — ONCE A PROCESS, HERE beside its precedent (the same
+    // runner, its own entry in the same ledger: each stepped entry re-reads the ledger when it ends), never from the tick. The accounts
+    // standing now are given their state once; one linked later, or one whose state did not land, stays not started until the next
+    // start of the hub (a failure said ONCE, by the runner)
+    if (oldMailOn === true) track(oldMailStart().catch((err) => log.warn(`[channels] the older mails' run: its start failed (it runs again at the next start of the hub): ${(err && err.code) || (err && err.message) || err}`)));
     // B-dfa4 cut 3: the three censuses and the heal's plan — ONE walk (bootSweep), in this turn for a small store, in slices for a big one
     const bootSaid = (r) => {
       if (!r) return;

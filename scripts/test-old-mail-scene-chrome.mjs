@@ -98,10 +98,18 @@ Module._load = function (request, parent, isMain) {
   if (!wrapped && m && typeof m.create === 'function') {
     let f = null; try { f = Module._resolveFilename(request, parent, isMain); } catch { }
     if (f === ENG) { wrapped = true; const c0 = m.create; m.create = function (o = {}, ...rest) {
-      // THE SWITCH, for THIS suite's hub only: the run on, its first ask not held a whole minute (the scene is short)
-      const ss = o.serverSetting;   // r11839 M2: the storage limit read as set while the suite's mark stands (a person's setting, here the suite's)
-      const e = c0.call(this, { ...o, oldMailOn: true, oldMailFirstAskMs: 0, serverSetting: (k) => (k === 'channels.attachmentBudgetMB' && fs.existsSync(LIMIT) ? 64 : (typeof ss === 'function' ? ss(k) : undefined)) }, ...rest);
-      if (!seeded) { seeded = true; seed(e).catch((err) => { try { fs.writeFileSync(DONE, JSON.stringify({ failed: String((err && err.stack) || err) })); } catch { } }); }
+      // THE SWITCH is the hub's own since the wiring unit (主开发 r14829: the channels' wiring hands oldMailOn true) — this suite no longer
+      // patches it (r14858 (5)). The suite keeps two things of its own: the run's first ask not held a whole minute (the scene is short)
+      // and the storage limit read as set while the suite's mark stands (r11839 M2: a person's setting, here the suite's)
+      const ss = o.serverSetting;
+      const e = c0.call(this, { ...o, oldMailFirstAskMs: 0, serverSetting: (k) => (k === 'channels.attachmentBudgetMB' && fs.existsSync(LIMIT) ? 64 : (typeof ss === 'function' ? ss(k) : undefined)) }, ...rest);
+      // r14858 (round 385's must, shape (a)): THE RUN's START IS THE ENGINE's OWN, once a process, at its start — the scene's two accounts
+      // must stand at it, as a person's accounts do at the restart onto this release: the engine's start waits for the seed, then each
+      // account's pass runs once after it (an account's first ask waits for its own live pass since the start)
+      let seedDone = Promise.resolve(null);
+      if (!seeded) { seeded = true; seedDone = seed(e).catch((err) => { try { fs.writeFileSync(DONE, JSON.stringify({ failed: String((err && err.stack) || err) })); } catch { } return null; }); }
+      const s0 = e.start;
+      e.start = function (...a) { const self = this; seedDone.then(async (ids) => { s0.apply(self, a); for (const id of ids ? [ids.a, ids.b] : []) { try { await self.pass(id, { force: true }); } catch { } } }); };
       return e; }; }
   }
   return m;
@@ -118,7 +126,7 @@ async function connectOne(e, opts, code) {
 }
 async function seed(e) {
   for (let i = 0; i < 600 && typeof e.connect !== 'function'; i++) await sleep(100);
-  await sleep(1500);   // the engine started (the run's «since the start» is its start's instant)
+  await sleep(1500);   // the hub up behind the engine (its consent route answers); the engine's start waits for this seed (r14858)
   const gm = require(path.join(WT, 'src/channels/gmail.js'));
   const oldRecordOf = (id, m) => { const r = gm.toRecord(id, m.threadId, { ...m, payload: { ...m.payload, mimeType: 'text/plain', parts: undefined, body: { data: b64u('Your parking is confirmed. Booking P-123.') } } }, {}); if (r.raw) delete r.raw.textForm; return r; };
   const land = async (id, convs) => {
@@ -131,6 +139,7 @@ async function seed(e) {
   await e.store.adapters.update((ad) => { const r0 = ad.adapters.find((x) => x.id === b); r0.options = { ...(r0.options || {}), scope: 'labels', labels: 'Nowhere' }; });   // a label name its listing does not hold
   await land(b, [CONV_B]);
   fs.writeFileSync(DONE, JSON.stringify({ a, b }));
+  return { a, b };
 }
 `);
 

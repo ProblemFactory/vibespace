@@ -474,8 +474,13 @@ console.log('㉑ C5 THE START: the engine\'s own ledger road — each account st
   const START_ID = "        migrations: [{ id: OLD_MAIL_START_ID, note:";
   ok(ESRC.split(START_ID).length === 2, 'control setup: the start\'s ledger entry is named ONCE');
   const ENG_noLedger = MK.load('src/server/channels-engine.js', ESRC.replace(START_GATE, () => "      if (typeof store.oldAttachmentsMoved !== 'function') return;").replace(START_ID, () => "        migrations: [{ id: OLD_MAIL_START_ID + ':' + Date.now(), note:"), 'start-no-ledger');   // no ledger: neither the entry read nor one id recorded
-  const startLeg = async (eng, tag, on = true, recordedId = '2026-12-old-mail-start') => {
+  // r14858 (round 385's must, shape (a)): THE START IS THE ENGINE's OWN, once a process — the leg starts the engine (its start(), as the
+  // hub's wiring does at its boot) with the account standing, and settles what the start tracked; the ticks after it never start the run
+  const startLeg = async (eng, tag, on = true, recordedId = '2026-12-old-mail-start', { prior = false } = {}) => {
     const h = await rig(tag, { on, eng, own: false });
+    // `prior`: the start's entry already in the store's own ledger, as a PREVIOUS process recorded it — this start must give nothing
+    if (prior) fs.writeFileSync(path.join(h.dir, 'channels', 'files-moved.json'), JSON.stringify({ applied: { '2026-12-old-mail-start': T0 } }));
+    h.e2.start(); await h.e2.settleWakes();
     await ticks(h, 3);
     const first = stateOf(h.dir);
     // r14288 (the 2.369.450 hosted run's first-try red: «the ledger's applied map empty»): the start's ledger entry is written by the
@@ -483,7 +488,7 @@ console.log('㉑ C5 THE START: the engine\'s own ledger road — each account st
     // tick). So the leg reads the ledger only once the store's OWN read says the entry is recorded — the start's own gate
     // (store.oldAttachmentsMoved) — a fact, never a number of ticks. The dark leg (nothing to record) and the red copy (its entry is
     // recorded under another id) read at once, as before.
-    if (on && recordedId) for (let i = 0; i < 4000 && !(await h.e2.store.oldAttachmentsMoved(recordedId)); i++) await new Promise((z) => setTimeout(z, 5));
+    if (on && recordedId && !prior) for (let i = 0; i < 4000 && !(await h.e2.store.oldAttachmentsMoved(recordedId)); i++) await new Promise((z) => setTimeout(z, 5));
     let ledger = null; try { ledger = JSON.parse(fs.readFileSync(path.join(h.dir, 'channels', 'files-moved.json'), 'utf8')); } catch { }
     // an account connected AFTER the start ran: the start names the accounts standing at the switch, ONCE — it gives this one nothing
     const r = await h.e2.connect('gmail', { clientPreset: 'channels', newAccount: true }), id2 = r.adapter.id;
@@ -496,11 +501,13 @@ console.log('㉑ C5 THE START: the engine\'s own ledger road — each account st
     close(h);
     return { first, ledger, later };
   };
-  const real = await startLeg(ENG, 'start'), off = await startLeg(ENG, 'start-off', false), red = await startLeg(ENG_noLedger, 'start-red', true, null);
+  const real = await startLeg(ENG, 'start'), off = await startLeg(ENG, 'start-off', false);
+  const prior = await startLeg(ENG, 'start-prior', true, '2026-12-old-mail-start', { prior: true }), red = await startLeg(ENG_noLedger, 'start-red', true, null, { prior: true });
   ok(!!real.first && real.first.pass >= 1 && !!(real.ledger && real.ledger.applied && real.ledger.applied['2026-12-old-mail-start']) && real.later === null,
-    `THE START with the switch on: the account standing at the switch given its state, recorded ONCE in the store's own ledger — an account connected after it is given nothing (${J(real.later)})`, { ledger: real.ledger });
+    `THE START with the switch on: the account standing at the engine's start given its state, recorded ONCE in the store's own ledger — an account connected after it is given nothing by any tick (${J(real.later)})`, { ledger: real.ledger });
   ok(off.first === null && !(off.ledger && off.ledger.applied && off.ledger.applied['2026-12-old-mail-start']), 'the switch off: no state written, nothing recorded (the run dark)');
-  ok(!!red.later, 'RED (no ledger read): the start runs again and writes the later account\'s state — never once');
+  ok(prior.first === null && prior.later === null, `A START AFTER ONE RECORDED (a previous process's entry in the ledger): nothing given — the standing account ${J(prior.first)}, the later one ${J(prior.later)}`);
+  ok(!!red.first, 'RED (no ledger read): the start after one recorded runs again and writes the standing account\'s state — never once');
 }
 
 console.log('㉑b r14105 W3: THE START IS A WRITER OF THE SAME STATE — an account removed while the start is out is given no state (a take-back of its id finds no run)');
@@ -518,7 +525,7 @@ console.log('㉑b r14105 W3: THE START IS A WRITER OF THE SAME STATE — an acco
     MR.runMigrations = (opts) => run0({ ...opts, migrations: opts.migrations.map((m) => ({ ...m, run: async (...a) => { held = true; await gate; return m.run(...a); } })) });
     let state = null, said = null;
     try {
-      await ticks(h, 1);   // the step answers «not started»: the start goes out and is held at its run
+      h.e2.start();   // r14858: the engine's own start (never a tick) — the run's start goes out and is held at its run
       for (let i = 0; i < 2000 && !held; i++) await new Promise((z) => setImmediate(z));
       await h.e2.remove('gmail');   // the removal lands while the start is out
       letGo();
@@ -633,6 +640,119 @@ console.log('㉔ the hub\'s wiring passes the switch: the engine it makes reads 
   const run = await runLeg(wired.opts, 'wired-on'), runRed = await runLeg(wiredRed.opts, 'wired-off');
   ok(run.reads >= 1 && run.kept !== null && (run.kept.fact === 'plain' || run.kept.fact === 'html'), `ON THE WIRING's SWITCH THE RUN ASKS: ${run.reads} thread read(s), the old mail's formatted part kept with its fact (${J(run.kept && run.kept.fact)})`, run);
   ok(runRed.t.off === true && runRed.calls === 0 && runRed.kept === null, `RED (the wiring without the line): the run is DARK (${J(runRed.t)}) — ${runRed.calls} calls of any kind to Gmail's host, nothing kept`, runRed);
+}
+
+// ═══ ㉕ THE START ONCE A PROCESS (主开发 r14858, round 385's must, shape (a)) ═══
+console.log('㉕ r14858 (round 385\'s must): the run\'s start once a process, from the engine\'s own start — a state write that does not land is said ONCE and no tick starts the run again; RED (the release: the tick starts it): the runner entered at every tick');
+{
+  const MR = require(path.join(REPO, 'src/migration-runner.js'));
+  const SAY_ONCE = "      if (v.notStarted === true && !oldMailSaid.has(`nostate:${rec.id}`)) {";
+  const ENG_tickStarts = MK.load('src/server/channels-engine.js', anchored(ESRC, SAY_ONCE, "      if (v.notStarted === true) oldMailStart().catch(() => { });\n" + SAY_ONCE, 'the release: the tick starts the run at every «not started»'), 'tick-starts-the-run');
+  const failLeg = async (eng, tag) => {
+    const mk0 = OMF.createOldMailFiles, run0 = MR.runMigrations, lines = [];
+    let entered = 0, asked = 0, last = Promise.resolve(), h = null;
+    // every state write REFUSED (as a stalled data mount answers): the files the engine makes, held for this rig's create only
+    OMF.createOldMailFiles = (o) => { const f = mk0(o); return { ...f, oldMailWrite: async () => false }; };
+    // the runner entered for the start's entry, counted; its run's end kept, so the leg waits for a start a tick began (a fact, never a clock)
+    MR.runMigrations = (opts) => {
+      if (!(opts && Array.isArray(opts.migrations) && opts.migrations.some((m) => m && m.id === '2026-12-old-mail-start'))) return run0(opts);
+      entered++;
+      return run0({ ...opts, migrations: opts.migrations.map((m) => ({ ...m, run: (...a) => { const p = m.run(...a); last = Promise.resolve(p).then(() => { }, () => { }); return p; } })) });
+    };
+    // a start that settles: every start the engine began (its ledger asked for the start's entry) has entered the runner and its run ended
+    const settled = async () => { for (let i = 0; i < 2000 && entered < asked; i++) await new Promise((z) => setImmediate(z)); await last; for (let i = 0; i < 4; i++) await new Promise((z) => setImmediate(z)); };
+    try {
+      try { h = await rig(tag, { on: true, eng, own: false, log: { log: (l) => lines.push(String(l)), warn: (l) => lines.push(String(l)), error() {} } }); } finally { OMF.createOldMailFiles = mk0; }
+      const om0 = h.e2.store.oldAttachmentsMoved;
+      h.e2.store.oldAttachmentsMoved = (id, ...rest) => { if (id === '2026-12-old-mail-start') asked++; return om0(id, ...rest); };
+      h.e2.start(); await h.e2.settleWakes(); await settled();
+      for (let i = 0; i < 5; i++) { await tick1(h); h.mono.t += 10e3; h.pace.t += 600e3; await settled(); }
+      await h.e2.settleWakes();
+    } finally { MR.runMigrations = run0; if (h) close(h); }
+    return { entered, failed: lines.filter((l) => /2026-12-old-mail-start FAILED/.test(l)).length, nostate: lines.filter((l) => /: the older mails' run has no state for this account/.test(l)), state: h ? stateOf(h.dir) : null };
+  };
+  const once = await failLeg(ENG, 'start-once'), every = await failLeg(ENG_tickStarts, 'start-every-tick');
+  ok(once.entered === 1 && once.failed === 1 && once.nostate.length === 1 && /^\[channels\] gmail: /.test(once.nostate[0]) && once.state === null,
+    `A STATE WRITE THAT DOES NOT LAND: the runner entered ONCE (${once.entered}) by the engine's start, its failure said ONCE (${once.failed}); five ticks after it start nothing — the account said ONCE by its id («${once.nostate[0]}»)`, once);
+  ok(every.entered >= 5 && every.failed >= 5, `RED (the release: the tick starts the run): the runner entered ${every.entered} times and said ${every.failed} failures in five ticks`, every);
+}
+
+// ═══ ㉖ A DONE ACCOUNT COSTS NOTHING A TICK (主开发 r14858 (1)) ═══
+console.log('㉖ r14858 (1): a done account costs nothing a tick — once its end line is drawn, no tick reads its state; RED (a copy without the skip): its state read at every tick');
+{
+  const SKIP = "      if (oldMail.doneOf(rec.id) && oldMailEndDrawn.has(rec.id)) { seen.push({ account: rec.id, done: true, still: true }); continue; }\n";
+  const ENG_noSkip = MK.load('src/server/channels-engine.js', anchored(ESRC, SKIP, '', 'the tick without the done skip'), 'done-not-skipped');
+  const lineOf = (h) => { const a = (h.e2.digest({ scope: 'accounts' }).adapters || []).find((x) => x.id === 'gmail'); return a ? a.oldMail : null; };
+  const doneLeg = async (eng, tag) => {
+    const mk0 = OMF.createOldMailFiles;
+    let reads = 0, h = null;
+    OMF.createOldMailFiles = (o) => { const f = mk0(o); return { ...f, oldMailRead: async (...a) => { reads++; return f.oldMailRead(...a); } }; };
+    try { h = await rig(tag, { eng }); } finally { OMF.createOldMailFiles = mk0; }
+    try {
+      let end = null;
+      for (let i = 0; i < 16 && !(end && end.line === 'end'); i++) { await tick1(h); h.mono.t += 10e3; h.pace.t += 600e3; end = lineOf(h); }
+      await tick1(h); h.mono.t += 10e3; h.pace.t += 600e3;   // the tick after the end: its line drawn, the account marked
+      const r0 = reads;
+      await ticks(h, 5);
+      return { end, reads: reads - r0, after: lineOf(h) };
+    } finally { close(h); }
+  };
+  const done = await doneLeg(ENG, 'done-quiet'), doneRed = await doneLeg(ENG_noSkip, 'done-read');
+  ok(!!done.end && done.end.line === 'end' && done.reads === 0 && !!done.after && done.after.line === 'end',
+    `A DONE ACCOUNT COSTS NOTHING: its end line drawn (${J(done.end)}), then five ticks read its state ${done.reads} times — the end line kept (${J(done.after)})`, done);
+  ok(!!doneRed.end && doneRed.end.line === 'end' && doneRed.reads >= 5, `RED (no skip): the done account's state read ${doneRed.reads} times in five ticks`, doneRed);
+}
+
+// ═══ ㉗ THE RUN's READ IS NOT A USE (主开发 r14858 (2)) ═══
+console.log('㉗ r14858 (2): the run\'s own read of a kept part is not a use — it never moves the part\'s used time; RED (the touching read): the part read outlives a newer one at the eviction');
+{
+  const KEPT_READ = '    const hit = await store.attachmentMetaAsync(adapterId, convId, name, vid);';
+  ok(ESRC.split(KEPT_READ).length === 2, 'control setup: the run\'s kept-part check (its page, its ask, its count) reads through the store\'s no-touch door, ONCE');
+  const CSM = require(path.join(REPO, 'src/channel-store.js')), SW = require(path.join(REPO, 'src/store-writer.js'));
+  const still = { log() {}, info() {}, warn() {}, error() {} };
+  const useLeg = async (read, tag) => {
+    const dir = path.join(ROOT, `use-${tag}`); fs.mkdirSync(dir, { recursive: true });
+    let t = 2e12; const w = SW.create({ log: still });
+    const st = CSM.createChannelStore({ dir, now: () => (t += 1000), log: still, writer: w });
+    const name = (vid) => OMR.keptBodyName(vid);
+    const put = (vid, budget = Infinity) => st.attachmentPut('gmail', 'thr_use', name(vid), { msg: vid, data: Buffer.from('<p>x</p>'), mime: 'text/html', textFrom: 'html' }, { budgetBytes: budget });
+    try {
+      await put('a'); await put('b');   // A older than B
+      await st.attachmentLedgerSettled('gmail');
+      const r0 = await read(st, 'a');   // the run's read of A
+      const r = await put('c', 16);   // room for two parts of eight bytes: one goes, the least recently USED
+      const left = { a: !!(await st.attachmentMetaAsync('gmail', 'thr_use', name('a'), 'a')), b: !!(await st.attachmentMetaAsync('gmail', 'thr_use', name('b'), 'b')) };
+      return { read: !!r0, evicted: r && Array.isArray(r.evicted) ? r.evicted.length : null, left };
+    } finally { try { st.close(); } catch { } try { w.stop(); } catch { } }
+  };
+  const real = await useLeg((st, v) => st.attachmentMetaAsync('gmail', 'thr_use', OMR.keptBodyName(v), v), 'meta');
+  const red = await useLeg((st, v) => st.attachmentGetAsync('gmail', 'thr_use', OMR.keptBodyName(v), v), 'get');
+  ok(real.read && real.evicted === 1 && real.left.a === false && real.left.b === true, `THE RUN's READ IS NOT A USE: the part it read (the older) is the one the eviction takes (${J(real)})`, real);
+  ok(red.read && red.evicted === 1 && red.left.a === true && red.left.b === false, `RED (the touching read): the part read outlives the newer one (${J(red)})`, red);
+}
+
+// ═══ ㉘ A MEASURE, THEN THE COORDINATOR's BOUND (主开发 r14858 (3)) ═══
+console.log('㉘ r14858 (3): A MEASURE — the main thread\'s time for one put\'s own turn (the ledger\'s reduce) and for the ledger\'s bytes (its stringify), over made-up ledgers of 10 000, 50 000 and 100 000 entries; the run\'s order (one sort of the conversation ids) beside');
+{
+  const CS_SRC = fs.readFileSync(path.join(REPO, 'src/channel-store.js'), 'utf8');
+  const REDUCE = '    let total = Object.values(l.items).reduce((n, x) => n + (Number(x && x.bytes) || 0), 0);';
+  const BYTES = "    return JSON.stringify(l, RUNTIME_KEYS, 1);   // writeJsonAtomic's own bytes";
+  const RK = "const RUNTIME_KEYS = (k, v) => (k.startsWith('_') ? undefined : v);";
+  ok([REDUCE, BYTES, RK].every((x) => CS_SRC.split(x).length === 2), 'control setup: the put\'s reduce, the ledger\'s stringify and its replacer are each ONE line of the store — the measure times those very expressions');
+  const RUNTIME_KEYS = (k, v) => (k.startsWith('_') ? undefined : v);
+  const ledgerOf = (n) => { const items = {}; for (let i = 0; i < n; i++) items[`thr_${String(i % 4000).padStart(6, '0')}/${i.toString(16).padStart(8, '0').repeat(5)}`] = { bytes: 20000 + (i % 7000), usedAt: T0 + i }; return { v: 2, items }; };
+  const best = (fn, k = 3) => { let m = Infinity, out; for (let i = 0; i < k; i++) { const t0 = performance.now(); out = fn(); m = Math.min(m, performance.now() - t0); } return { ms: m, out }; };
+  const rows = [];
+  for (const n of [10000, 50000, 100000]) {
+    const l = ledgerOf(n);
+    const r = best(() => Object.values(l.items).reduce((s, x) => s + (Number(x && x.bytes) || 0), 0));
+    const b = best(() => JSON.stringify(l, RUNTIME_KEYS, 1));
+    const ids = Array.from({ length: n }, (_, i) => `thr_${(n * 7 - i * 3).toString(36)}`);
+    const s = best(() => [...new Set(ids)].sort(), 1);
+    rows.push({ n, reduceMs: Number(r.ms.toFixed(2)), stringifyMs: Number(b.ms.toFixed(2)), bytes: b.out.length, orderSortMs: Number(s.ms.toFixed(2)) });
+  }
+  console.log(`  MEASURE (r14858 (3), the best of three, in process): ${rows.map((x) => `${x.n} entries — the put's reduce ${x.reduceMs} ms, the ledger's stringify ${x.stringifyMs} ms (${x.bytes} bytes); the run's order sort ${x.orderSortMs} ms`).join(' · ')}`);
+  ok(rows.length === 3 && rows.every((x) => Number.isFinite(x.reduceMs) && Number.isFinite(x.stringifyMs) && x.bytes > 0), `the measure ran at the three sizes: ${J(rows)}`);
 }
 
 for (const x of copiesCensus(MK.files, MK.dir, REPO, { minCopies: 13, label: '' })) ok(x.pass, x.name, x.detail);

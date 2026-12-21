@@ -4646,6 +4646,19 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
     if (!l.items[`${safeSeg(convId)}/${attSlot(attId, msg)}`] && lruRebuilding.has(adapterId) && meta && Number.isFinite(Number(meta.bytes))) { l.items[`${safeSeg(convId)}/${attSlot(attId, msg)}`] = { bytes: Number(meta.bytes), usedAt: now() }; lruAdmit(adapterId, `${safeSeg(convId)}/${attSlot(attId, msg)}`); }   // r3188: a hit while it is rebuilt counts in memory (a statement of its own)
     return { file, meta };
   }
+  /** 主开发 r14858 (2): THE OLDER MAILS' RUN's OWN READ of a kept part — its record and its file on disk, and NO TOUCH: the run's reads
+   *  (its page, its ask, its count) are not a use, so they never move a part's used time nor owe the account's ledger a write. A purge
+   *  during the wait answers null, as attachmentGetAsync does. → {file, meta} | null */
+  async function attachmentMetaAsync(adapterId, convId, attId, msg = null) {
+    const ep = purgeSeq.get(adapterId) || 0;
+    const file = path.join(attDir(adapterId, convId), attSlot(attId, msg));
+    let meta;
+    try { meta = JSON.parse(await fs.promises.readFile(file + '.json', 'utf-8')); } catch { return null; }
+    let bytes = null;
+    try { bytes = await fs.promises.stat(file); } catch { bytes = null; }
+    if (!bytes || !bytes.isFile() || (purgeSeq.get(adapterId) || 0) !== ep) return null;   // a record with no part beside it is no part; a purge meanwhile: no answer
+    return { file, meta };
+  }
 
   /** Store ONE attachment (0600, beside its meta) and evict the account's
    *  least-recently-used files down to `budgetBytes` — never the one just
@@ -5808,7 +5821,7 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
     // 2026-09-26 (the aggregated IM): backfill, search, attachments
     searchStats: () => ({ ...searchStats }),   // B-360d found holder 3: the search's own counts (files, rows read, fallbacks, rows passed over)
     prependRecords, oldestRecord, oldestRecordAsync, search: notReadingAsync('a search of the conversations', search), searchSlice: notReadingAsync('a search of the conversations', searchSlice), arrivalsState,   // r12339: the search reads the index (logFilesOf) — refused by name while it is READING
-    attachmentGet, attachmentGetAsync, attachmentKnownAsync, attachmentPut, attachmentUsage, attachmentLedgerSettled, avatarGet, avatarPut, avatarRefuse, peopleRead, peopleWrite, peopleHeld, peopleUpdate, onPeopleLift, peopleDrop,
+    attachmentGet, attachmentGetAsync, attachmentKnownAsync, attachmentMetaAsync, attachmentPut, attachmentUsage, attachmentLedgerSettled, avatarGet, avatarPut, avatarRefuse, peopleRead, peopleWrite, peopleHeld, peopleUpdate, onPeopleLift, peopleDrop,
     searchMemoRead, searchMemoWrite, searchMemoDrop,
     feedMissRead, feedMissWrite, feedMissDrop,
     // R3 (§23): one record by its vendorId (the attachment's owner), the LRU ledger's coalesced flush
