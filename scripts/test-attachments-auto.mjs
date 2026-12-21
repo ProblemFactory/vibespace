@@ -929,6 +929,8 @@ console.log('⑥ THE ENGINE: the door queues and answers at once; the worker fet
   const pp = await pausePushed(ENG, 'own');
   const NOPUSH = MUT.load('src/server/channels-engine.js', anchored(ESRC, "        if (!stopped && autoCardKey(id) !== said) autoSay(id);   // the card's paused line: pushed when it changes\n", '', 'the paused line not pushed'), 'no-push');
   const pr = await pausePushed(NOPUSH, 'red', { red: true });
+  // 主开发 r14538: the leg and the copy PRINT their facts — the counts before and after, the view's facts, the scene's formation
+  console.log(`  · the push scene (主开发 r14538): own ${JSON.stringify(pp)} · red copy ${JSON.stringify(pr)}`);
   if (!pp.before.formed || !pr.before.formed) ok(false, `THE PUSH SCENE NOT FORMED (主开发 r14538): ${!pp.before.held || !pr.before.held ? 'the rig never held still by its facts (a pass, the queue, a fetch in flight or the tally unanswered)' : 'a broadcast landed in the quiet span after the facts held'} — neither leg is judged on it`, { own: pp, red: pr });
   else {
     ok(pp.paused && pp.paused.why === 'low' && pp.pushed >= 1, 'the card\'s PAUSED line is PUSHED when it changes (the floor turned low between two stored messages): every client draws it — never a digest field no push said', pp);
