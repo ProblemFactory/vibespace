@@ -189,13 +189,16 @@ function drain() {
 }
 load();
 if (!goal && process.env.STAND_IN_GOAL_ACTIVE) { goal = { objective: process.env.STAND_IN_GOAL_ACTIVE, status: 'active' }; save(); }
+// r14583: $STAND_IN_LOSE_AT_RESUME=row@1 — the jump's row lost at the thread's FIRST resume only (marked in $STAND_IN_STATE_DIR): a later
+// resume keeps its queue, so a second kill's row is there
+function loseRowOnce() { if (LOSE_AT_RESUME !== 'row@1' || !STATE_DIR) return false; const m = path.join(STATE_DIR, 'lost-once'); if (fs.existsSync(m)) return false; fs.writeFileSync(m, '1'); return true; }
 /** a resume (r14081 Q4): the rollout read as the source reads it, then idle at once — an Active goal continues first, then the queue's head */
 function resumed() {
   let torn = 0;
   if (ROLLOUT) try { const raw = fs.readFileSync(ROLLOUT, 'utf8'); for (const l of raw.split('\n')) { if (!l) continue; try { JSON.parse(l); } catch { torn++; } } if (raw && !raw.endsWith('\n')) fs.appendFileSync(ROLLOUT, '\n'); } catch { }
   if (process.env.STAND_IN_GOAL_CHANGE_AT_RESUME) { goal = { objective: process.env.STAND_IN_GOAL_CHANGE_AT_RESUME, status: 'paused' }; save(); }
   resumedHere = true;
-  if (LOSE_AT_RESUME === 'row' || LOSE_AT_RESUME === 'both') { const n = queue.length; queue = queue.filter((q) => !String(q.clientUserMessageId || '').startsWith('jump-')); evLog({ ev: 'lost', what: 'row', rows: n - queue.length }); }
+  if (LOSE_AT_RESUME === 'row' || LOSE_AT_RESUME === 'both' || loseRowOnce()) { const n = queue.length; queue = queue.filter((q) => !String(q.clientUserMessageId || '').startsWith('jump-')); evLog({ ev: 'lost', what: 'row', rows: n - queue.length }); }
   if ((LOSE_AT_RESUME === 'pause' || LOSE_AT_RESUME === 'both') && goal && goal.status === 'paused') { goal = { ...goal, status: 'active' }; evLog({ ev: 'lost', what: 'pause' }); }
   if (LOSE_AT_RESUME) save();
   evLog({ ev: 'resume', torn });

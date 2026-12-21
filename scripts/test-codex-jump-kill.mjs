@@ -163,6 +163,24 @@ section('KILL — the window: what arrives while the process is replaced waits f
   const BEHIND = "  const meant = jumpAct || (heldFor && meta.activeTurnId && cidTurns.get(heldFor.cid) === meta.activeTurnId) ? null : meta.activeTurnId;";
   const WB = killScene('window-behind-red', { person: false, during, env: { STAND_IN_ROLLOUT: '1', STAND_IN_TURN_MS: '3000' }, script: mut(BEHIND, '  const meant = jumpAct ? null : meta.activeTurnId;', 'behind-cut') });   // r14408: its turns last 3 s, so the held «now» meets the kill's message running
   const WP = killScene('window-behind', { person: false, during, env: { STAND_IN_ROLLOUT: '1', STAND_IN_TURN_MS: '3000' } });   // r14581: THE PRODUCT in the red copy's scene — the two differ by the one line (BEHIND)
+  // r14583 (1): THE LATEST HOLD WINS — three frames held through the first kill: a «now», a kill, a «now». The first kill's row is lost at its
+  // resume (row@1: the first resume only) — known gone, no turn — so the first «now» wakes a turn that holds (HOLD-); the held kill stops it
+  // (a second hold); the last «now», which MET the first hold, is taken under the SECOND: it goes behind the second kill's own message (its
+  // turns last 3 s). The product and its red copy (the met hold first) differ by the one line
+  const LATEST = '  const heldFor = (jumpRestartHold ? jumpRestartHold.entry : null) || metHold;';
+  const during3 = async (w) => {
+    await until(() => w.starts().length === 1 && answer(w) && answer(w).jump.did === 'killed', HUNG_MS);
+    await until(() => w.gone() || killedEnd(w), HUNG_MS);
+    w.road = w.gone() ? 'ended' : killedEnd(w) ? 'held' : null;
+    if (w.road !== 'held') return;
+    w.send(frame('now', 'HOLD-N1 the first held now — a turn that holds', { jumpId: 'agent-groups:g-00000001:gm-2' }));
+    w.send(frame('kill', TEXT + ' (the second kill)', { jumpId: 'agent-groups:g-00000001:gm-3' }));
+    w.send(frame('now', TEXT + ' (the last held now)', { jumpId: 'agent-groups:g-00000001:gm-4' }));
+    await until(() => w.gone() || (w.log().match(/held until the kill's new process holds the conversation/g) || []).length >= 3, HUNG_MS);
+  };
+  const S3 = { person: false, settle: false, during: during3, env: { STAND_IN_LOSE_AT_RESUME: 'row@1', STAND_IN_TURN_MS: '3000' } };
+  const WS = killScene('window-latest', S3);
+  const WSR = killScene('window-latest-red', { ...S3, script: mut(LATEST, '  const heldFor = metHold || (jumpRestartHold ? jumpRestartHold.entry : null);', 'met-first') });
   const { W0, WR } = await scenes({W0: killScene('window', { person: false, during, env: { STAND_IN_ROLLOUT: '1' } }), WR: killScene('window-red', { person: false, during, env: { STAND_IN_ROLLOUT: '1' }, script: mut('    if (jumpRestart && jumpRestart.old === me) { jumpRestartExited(me); return; }   // B-60a0 U4: a jump\'s kill owns this exit — one new process follows\n', '', 'exit-unowned') })});
   const { w } = W0;
   w.inputSaid = true;   // r14570: its own legs say what its frames met
@@ -188,7 +206,7 @@ section('KILL — the window: what arrives while the process is replaced waits f
     const stops = r2.filter((r) => r.method === 'turn/interrupt').length;
     if (!TAKEN_OWN.test(wp.log())) okw(ok, wp, false, 'FENCE 1 (r14581) — NOT FORMED: the held «now» was not taken while the kill\'s own message ran with the kill\'s act ended (the take\'s own line)', pp.map((x) => x.jump));
     else {
-      okw(ok, wp, !!pp[1] && pp[1].jump.did === 'ran' && stops === 0, 'FENCE 1 (r14581): the held «now», taken while the kill\'s own message runs and the kill\'s act has ended, goes BEHIND it — «ran», no interrupt asked of the new process (the kill it waited for, read where it met the hold)', { ps: pp.map((x) => x.jump), stops });
+      okw(ok, wp, !!pp[1] && pp[1].jump.did === 'ran' && stops === 0 && wp.log().includes("held through the kill's restart — it goes behind that kill's own message"), 'FENCE 1 (r14581): the held «now», taken while the kill\'s own message runs and the kill\'s act has ended, goes BEHIND it — «ran», no interrupt asked of the new process (the kill it waited for, read where it met the hold); its closing words name the held road (r14583 (3))', { ps: pp.map((x) => x.jump), stops });
       okw(ok, wp, iK >= 0 && iP > iK && stops === 0, 'r14581 (b): the person\'s message held in the same window stays BEHIND the kill\'s message — it begins after it, and the kill\'s message ran to its end (no interrupt)', { iK, iP, stops });
     }
     await wp.end(); }
@@ -196,6 +214,17 @@ section('KILL — the window: what arrives while the process is replaced waits f
     if (!TAKEN_OWN.test(wb.log())) okw(ok, wb, false, 'RED CONTROL FENCE 1 — NOT FORMED: the held «now» was not taken while the kill\'s own message ran with the kill\'s act ended (the take\'s own line)', pb.map((x) => x.jump));
     else okw(ok, wb, !!pb[1] && pb[1].jump.did === 'stopped', 'RED CONTROL FENCE 1 (r14408 / r14581; the product\'s scene with the kill it waited for unread, in a copy — the one line cut): the held «now» STOPS the turn of the kill\'s own message', pb.map((x) => x.jump));
     await wb.end(); }
+  // r14583 (1): the last «now»'s take — the turn running then, and that turn's first user item naming the second kill's message (the new
+  // process's own line) — read for both, the product and its red copy; not formed: a red BY NAME
+  const latestFormed = (w) => { const m = [...w.log().matchAll(/jump now: held through a kill's restart — taken while the turn (\S+) runs(?:, the kill's own message)?, the kill's act ended/g)].pop(); return !!m && w.log().includes(`a turn of the new process (${m[1].slice(-8)}) — its first user item names the message: yes`); };
+  for (const [S, red] of [[WS, false], [WSR, true]]) { const { w } = await S;
+    await until(() => w.gone() || (w.starts().length === 3 && answers(w).filter((x) => x.jump).length >= 4), HUNG_MS);
+    const ps = answers(w).filter((x) => x.jump), r3 = w.starts()[2] ? w.rpc(w.starts()[2].pid) : [], stops = r3.filter((r) => r.method === 'turn/interrupt').length;
+    const name = red ? 'RED CONTROL r14583 (1) (the met hold first, in a copy — the one line)' : 'r14583 (1): THE LATEST HOLD WINS';
+    if (!latestFormed(w) || !ps[2] || ps[2].jump.did !== 'killed') okw(ok, w, false, `${name} — NOT FORMED: the last held «now» was not taken under the second kill's hold while that kill's own message ran with its act ended (the take's own line, the new process's)`, ps.map((x) => x.jump));
+    else if (red) okw(ok, w, !!ps[3] && ps[3].jump.did === 'stopped', `${name}: the last held «now», judged by the FIRST kill it met, STOPS the second kill's own message`, ps.map((x) => x.jump));
+    else okw(ok, w, !!ps[3] && ps[3].jump.did === 'ran' && stops === 0, `${name} — the last «now», which met the first kill's hold and was taken under the second's, goes BEHIND the second kill's own message («ran», no interrupt asked of the third process)`, { ps: ps.map((x) => x.jump), stops });
+    await w.end(); }
 });
 
 section('DOOR — r14144 K1 / r14150: no goal door lets the kill go on (the goals switch off: quoted; an older CLI\'s unknown method: inferred); any other refusal of the read refuses; the exit waited on within a bound', async (ok) => {

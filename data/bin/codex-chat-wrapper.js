@@ -2794,14 +2794,17 @@ async function jumpRunBound(entry) {
 /** THE FRAME → the answer, with what it did: ran (no turn of its own to stop: an idle conversation runs it now; another jump acting:
  *  behind it; the turn it meant already over, or the message not first: in its place) · stopped. `c.answered` once the answer went. */
 async function takeJumpFrame(msg, c, metHold = null) {
-  const heldFor = metHold || (jumpRestartHold ? jumpRestartHold.entry : null);   // r14408 / r14581: a frame held through a kill's restart goes BEHIND that kill's message — the hold it MET (handleInput reads it before its wait), or one it meets here
+  // r14583 (1): THE LATEST HOLD WINS — the hold this frame meets HERE, at the turnstile, first (no newer hold can begin while it holds the
+  // turnstile: only a frame begins one); the hold it MET in handleInput (read before that wait) only when none stands here. r14408 / r14581:
+  // a frame held through a kill's restart goes BEHIND that kill's message
+  const heldFor = (jumpRestartHold ? jumpRestartHold.entry : null) || metHold;
   while (jumpRestartHold) await jumpRestartHold.promise;   // a kill's new process first (one start, one child)
   jumpDeadCheck();   // r14198 F3: no process holds the conversation — refused by name (its words back)
   const level = String(msg.jump).slice(0, 12);
-  if (heldFor) { const at = meta.activeTurnId; log(`jump ${level}: held through a kill's restart — taken while ${at ? `the turn ${at} runs${cidTurns.get(heldFor.cid) === at ? ", the kill's own message" : ''}` : 'no turn runs'}, the kill's act ${jumpAct ? 'standing' : 'ended'}`); }   // r14581: the take's own fact
   const refuse = (reason) => emitTaskEvent('peer_message_result', { ok: false, mode: 'undelivered', reason, text: c.text, fromName: c.fromName, kind: c.peerKind });
   if (c.peerKind !== 'peer' || !JUMP_SERVED.includes(level)) { refuse(`this agent's wrapper serves no «${level}» jump`); return; }
   if (!meta.threadId) { refuse('its conversation has not started yet'); return; }
+  if (heldFor) { const at = meta.activeTurnId; log(`jump ${level}: held through a kill's restart — taken while ${at ? `the turn ${at} runs${cidTurns.get(heldFor.cid) === at ? ", the kill's own message" : ''}` : 'no turn runs'}, the kill's act ${jumpAct ? 'standing' : 'ended'}`); }   // r14581: the take's own fact — r14583 (2): after the two refusals, a served level only
   const sender = c.fromName || 'another session';
   const entry = { level, jumpId: typeof msg.jumpId === 'string' && msg.jumpId ? msg.jumpId.slice(0, 80) : null, sender, fromName: c.fromName, text: c.text, n: ++jumpSeq, cid: '', qid: '', told: false, left: false, ending: false };
   if (!meta.activeTurnId && !jumpAct) {   // no turn runs: the wake it is, its level unused
@@ -2812,6 +2815,7 @@ async function takeJumpFrame(msg, c, metHold = null) {
     return;
   }
   const meant = jumpAct || (heldFor && meta.activeTurnId && cidTurns.get(heldFor.cid) === meta.activeTurnId) ? null : meta.activeTurnId;   // another jump acting: this one waits behind it — nothing more to stop; r14408: never the turn of the kill's message it waited for (the absent road opens the frames after that act's witness)
+  const behindKill = !meant && !jumpAct && !!heldFor && !!meta.activeTurnId && cidTurns.get(heldFor.cid) === meta.activeTurnId;   // r14583 (3): none meant because the frame was held behind the kill's own message — its closing words say so
   if (level === 'kill' && meant) {   // r14081 R5 (b): an Active goal paused on the old process first — refused ⇒ the kill does not go on
     try { entry.paused = await jumpGoalPause(); }
     catch (e) { refuse(`its running goal could not be paused before its process was ended (${(e && e.message) || 'error'}) — nothing was ended`); return; }
@@ -2861,7 +2865,7 @@ async function takeJumpFrame(msg, c, metHold = null) {
   c.record(false, entry.cid, c.text);
   c.answered = true;
   emitTaskEvent('peer_message_result', { ok: true, mode: 'queued', jump: { level, did: 'ran', first: placed } });
-  log(`jump now: ${!meant ? 'another jump is acting' : !placed ? 'the message could not be placed first — none sent' : `the turn it meant (${meant}) ended by itself before the interrupt — none sent`}; the message runs ${placed ? 'first' : 'in its place'} in the queue`);
+  log(`jump now: ${!meant ? (behindKill ? "held through the kill's restart — it goes behind that kill's own message, whose turn is not stopped" : 'another jump is acting') : !placed ? 'the message could not be placed first — none sent' : `the turn it meant (${meant}) ended by itself before the interrupt — none sent`}; the message runs ${placed ? 'first' : 'in its place'} in the queue`);
   refreshQueue();
 }
 
