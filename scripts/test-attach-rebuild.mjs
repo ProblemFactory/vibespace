@@ -1657,7 +1657,10 @@ console.log('— ⑤ row B-422c: a rebuild of a history the reader refused (notL
             if (land) await land;
             return { one: text.includes(R(1)), ring: text.includes(R(9)) };
           };
-          const noWaitSrc = anchA(hdSrc, '    try { if (session && session._headChain) await session._headChain; } catch { }\n    try { if (session && session._headKeep) await session._headKeep.landed(); } catch { }\n', '    /* B-54e3 RED: the read does not wait */\n', 'b54e3-head-wait', { count: 2 });
+          // (round 371: the whole read's own waits are its chain line before «round 371 (3)» and its landing line; readHead's pair is the other)
+          const noWaitSrc = anchA(anchA(anchA(hdSrc, '    try { if (session && session._headChain) await session._headChain; } catch { }\n    try { if (session && session._headKeep) await session._headKeep.landed(); } catch { }\n', '    /* B-54e3 RED: the read does not wait */\n', 'b54e3-head-wait'),
+            '    try { if (session && session._headChain) await session._headChain; } catch { }\n    // round 371 (3)', '    /* B-54e3 RED: the read does not wait */\n    // round 371 (3)', 'b54e3-head-wait2'),
+            '    try { if (session && session._headKeep) landed = (await session._headKeep.landed()) !== false; } catch { landed = false; }\n', '', 'b54e3-head-wait3');
           const HDnoWait = require(mcA('b54e3-head-wait', REPO).write('src/server/journal-head.js', noWaitSrc, 'b54e3-head-wait'));
           const LW = await landing(HD, 'land'), LWR = await landing(HDnoWait, 'land-red');
           ok(LW.one && LW.ring && !LWR.one && LWR.ring,
@@ -1696,7 +1699,7 @@ console.log('— ⑤ row B-422c: a rebuild of a history the reader refused (notL
           // M2: THE REBUILD's TURN folds what the stream wrote after the whole read's snapshot — a record written between rawAsync and the
           // rebuild's raw(), and one more with a trim between. RED: the fold removed (the records go to the manager the rebuild throws away)
           const acSrc2 = fs.readFileSync(path.join(REPO, 'src/acp-message-manager.js'), 'utf8');
-          const ACPnoFold = require(mcA('b54e3-m2', REPO).write('src/acp-message-manager.js', anchA(acSrc2, '  raw() { this._ensureParsed(); if (this._snapRing != null) this._foldTail(); else if (this._foldLate) {', '  raw() { this._ensureParsed(); if (false) this._foldTail(); else if (this._foldLate) {   // B-54e3 RED: no fold', 'b54e3-m2'), 'b54e3-m2'));
+          const ACPnoFold = require(mcA('b54e3-m2', REPO).write('src/acp-message-manager.js', anchA(acSrc2, '  raw() { this._ensureParsed(); const m = this._foldMark; if (m && m.live) this._foldTail();', '  raw() { this._ensureParsed(); const m = this._foldMark; if (false) this._foldTail(); /* B-54e3 RED: no fold */', 'b54e3-m2'), 'b54e3-m2'));
           const fold = async (M, tag, { trim }) => {
             const dir = dirOf(tag), sid = `sess-m2-${tag}`, s = { backend: 'opencode', mode: 'chat', buffer: R(1) + R(2) };
             const r = new M.AcpSessionMessages(s, sid, { buffersDir: dir, wholeRead: () => HD.wholeText(s, sid, { buffersDir: dir }) });
@@ -1800,7 +1803,7 @@ console.log('— ⑤ row B-422c: a rebuild of a history the reader refused (notL
           // count comes back at its give-back (a test-sized bound here); a later attach folds right. RED: the bound and the give-back removed —
           // the list grows by every cut
           const ACPgive = require(mcA('b54e3-a', REPO).write('src/acp-message-manager.js', anchA(acSrc3, 'const FOLD_GIVE_BACK_MS = 5 * 60 * 1000;', 'const FOLD_GIVE_BACK_MS = 20;   // a test-sized bound', 'b54e3-a'), 'b54e3-a'));
-          const ACPnoGive = require(mcA('b54e3-ar', REPO).write('src/acp-message-manager.js', anchA(acSrc3, "      this._foldTimer = setTimeout(() => { if (this._snapRing == null) return; this._snapRing = null; this._foldLate = true; this._foldDone(s); }, FOLD_GIVE_BACK_MS);", '      /* B-54e3 RED: no give-back */', 'b54e3-ar'), 'b54e3-ar'));
+          const ACPnoGive = require(mcA('b54e3-ar', REPO).write('src/acp-message-manager.js', anchA(acSrc3, '      this._foldTimer = setTimeout(foldGiveBack, FOLD_GIVE_BACK_MS, s, mark);', '      /* B-54e3 RED: no give-back */', 'b54e3-ar'), 'b54e3-ar'));
           const HDnoBound = require(mcA('b54e3-ar2', REPO).write('src/server/journal-head.js', anchA(hdSrc, '      while (n > RING_BOUND && L.length > 1) n -= L.shift().length;\n', '', 'b54e3-ar2'), 'b54e3-ar2'));
           const abandoned = async (Reader, M, tag) => {
             const dir = dirOf(tag), sid = `sess-a-${tag}`, s = { backend: 'opencode', mode: 'chat', buffer: R(1) };
@@ -1815,9 +1818,12 @@ console.log('— ⑤ row B-422c: a rebuild of a history the reader refused (notL
             const t = JSON.stringify(r2.raw());
             return { kept, count, later: t.includes('record 99') && !r2.notLoaded };
           };
-          const A1 = await abandoned(ACPgive, HD, 'a'), A1R = await abandoned(ACPnoGive, HDnoBound, 'a-red');
-          ok(A1.kept <= HD.RING_BOUND && A1.count === 0 && A1.later && A1R.kept > HD.RING_BOUND,
-            `B-54e3 ROUND 360 A: a whole read abandoned before its rebuild — the cuts kept for it stay within the ring's bound and its count comes back (${JSON.stringify(A1)}); RED (no bound, no give-back): the list grows by every cut (${JSON.stringify(A1R)})`, JSON.stringify({ A1, A1R }));
+          // round 371 (4): ONE RED FOR EACH ALONE — the bound removed with the give-back kept (the real five minutes, pending here: every cut
+          // comes while the read is counted), and the give-back removed with the bound kept
+          const A1 = await abandoned(ACPgive, HD, 'a'), AB = await abandoned(ACPM, HD, 'a-bound');
+          const ABR = await abandoned(ACPM, HDnoBound, 'a-bound-red'), AGR = await abandoned(ACPnoGive, HD, 'a-give-red');
+          ok(A1.kept <= HD.RING_BOUND && A1.count === 0 && A1.later && AB.kept <= HD.RING_BOUND && AB.later && ABR.kept > HD.RING_BOUND && AGR.count > 0 && AGR.kept <= HD.RING_BOUND,
+            `B-54e3 ROUND 360 A: a whole read abandoned before its rebuild — the cuts kept for it stay within the ring's bound and its count comes back (${JSON.stringify(A1)}); the bound alone, the give-back pending (${JSON.stringify(AB)}); RED (no bound, the give-back kept): the list grows by every cut (${JSON.stringify(ABR)}); RED (no give-back, the bound kept): the count never comes back (${JSON.stringify(AGR)})`, JSON.stringify({ A1, AB, ABR, AGR }));
 
           // B: THE READ's SEAM ON THE TRAILING PAGES — a head of several pages (a test-sized page) and a seeded ring that overlaps its last
           // 500 000 characters: every record once. RED: the seam asked of the last page alone — the overlap drawn twice
@@ -1840,7 +1846,9 @@ console.log('— ⑤ row B-422c: a rebuild of a history the reader refused (notL
 
           // s1: NO WAIT FOR A DISK INSIDE THE ONE LINE — a session's landing held open: another session's ring read answers meanwhile. RED: the
           // waits inside the line (the other read stands behind the stuck disk)
-          const s1Src = anchA(anchA(hdSrc, '    try { if (session && session._headChain) await session._headChain; } catch { }\n    try { if (session && session._headKeep) await session._headKeep.landed(); } catch { }\n    const got = await RING.inLine(async () => {\n', '    const got = await RING.inLine(async () => {\n', 'b54e3-s1w'), "      const pages = await readHead(session, sid, { buffersDir, wait: false });", "      const pages = await readHead(session, sid, { buffersDir, wait: true });   // B-54e3 RED: the waits inside the line", 'b54e3-s1w2');
+          const s1Src = anchA(anchA(anchA(hdSrc, '    try { if (session && session._headChain) await session._headChain; } catch { }\n    // round 371 (3)', '    // round 371 (3)', 'b54e3-s1w'),
+            '    try { if (session && session._headKeep) landed = (await session._headKeep.landed()) !== false; } catch { landed = false; }\n', '', 'b54e3-s1w3'),
+            "      const pages = await readHead(session, sid, { buffersDir, wait: false });", "      const pages = await readHead(session, sid, { buffersDir, wait: true });   // B-54e3 RED: the waits inside the line", 'b54e3-s1w2');
           const HDinLine = require(mcA('b54e3-s1w', REPO).write('src/server/journal-head.js', s1Src, 'b54e3-s1w'));
           const stuck = async (M, tag) => {
             const dir = dirOf(tag), sid = `sess-s1w-${tag}`, s = { backend: 'opencode', mode: 'chat', buffer: R(2) };
@@ -1947,6 +1955,94 @@ console.log('— ⑤ row B-422c: a rebuild of a history the reader refused (notL
             const M5d = { pages: got.parts.length, longest, bound: 1024 * 1024 + lineMax, whole: got.parts.every((p) => p.endsWith('\n')), ringApart: got.ring.includes('the ring') && !got.parts.some((p) => p.includes('the ring')) };
             ok(M5d.pages >= 3 && M5d.longest <= M5d.bound && M5d.whole && M5d.ringApart, `B-54e3 ROUND 360 M5 (d) by construction: a head of three pages comes back in pages of whole lines, none past a page and a line, the ring apart (${JSON.stringify(M5d)})`, JSON.stringify(M5d));
           }
+
+          // ROUND 371 (主开发 r14693), THE FOLLOW's FOLLOW — each leg with its red control by construction
+          const RINGM = require(path.join(REPO, 'src/ring-read.js'));   // THE one ring line (a copy's own require reaches the same module)
+          // MUST 1: A CUT BETWEEN THE OUTSIDE AWAITS AND THE RING LINE — the read's landing has resolved, an earlier ring job holds the one line,
+          // and a trim comes then (its append not landed yet): every record once. RED: the count read inside the line (c4eb18e7f's form) —
+          // the cut has left the ring, is not on disk when the head is read, and is in no part
+          const countInSrc = anchA(anchA(hdSrc, '    const cuts0 = (session && session._headCuts) || 0;\n', '', 'b54e3-r371-1'), "      if (((session && session._headCuts) || 0) !== cuts0) return null;   // round 371 MUST 1: a cut came while the chain or the landing was awaited: the round again\n", '      const cuts0 = (session && session._headCuts) || 0;   // B-54e3 RED: the count read inside the line (c4eb18e7f)\n', 'b54e3-r371-1b');
+          const HDcountIn = require(mcA('b54e3-r371-1', REPO).write('src/server/journal-head.js', countInSrc, 'b54e3-r371-1'));
+          const gapCut = async (M, tag) => {
+            const dir = dirOf(tag), sid = `sess-r371-1-${tag}`, s = { backend: 'opencode', mode: 'chat', buffer: '' };
+            let release = null; const gate = new Promise((r) => { release = r; }), lands = [];
+            const W = { dirty(file, o) { const p = o.produce(); if (!p || !p.append) return; const first = !lands.length; const land = (first ? Promise.resolve() : gate).then(() => { fs.appendFileSync(file, p.append); o.onWritten(true, null); return true; }); lands.push(land); }, durable: () => Promise.all(lands).then(() => true), forget() { } };
+            M.keepCut(s, sid, R(1) + R(2) + R(3), { buffersDir: dir, writer: W }); await s._headChain; await W.durable();
+            s.buffer = R(4) + R(5) + R(6) + R(7);
+            let free = null; const holding = RINGM.inLine(() => new Promise((r) => { free = r; }));   // an earlier ring job holds the line
+            await until(() => free !== null);
+            const reading = M.wholeText(s, sid, { buffersDir: dir });
+            await turns(3);   // its count taken, its chain and its landing resolved: it waits for the line
+            M.keepCut(s, sid, R(4) + R(5), { buffersDir: dir, writer: W }); s.buffer = R(6) + R(7); await s._headChain;   // the trim in the gap: its append held
+            free(); await holding;
+            setTimeout(() => release(), 200);
+            let got = null; try { got = await reading; } catch (e) { got = { parts: [], ring: '', err: e && e.code }; }
+            const t = recs(got);
+            return { counts: [1, 2, 3, 4, 5, 6, 7].map((k) => countOf(t, k)), err: got.err || null };
+          };
+          const G1 = await gapCut(HD, 'r371-1'), G1R = await gapCut(HDcountIn, 'r371-1-red');
+          ok(G1.counts.every((n) => n === 1) && G1R.counts[3] === 0 && G1R.counts[4] === 0,
+            `B-54e3 ROUND 371 MUST 1: a cut between the outside awaits and the ring line — the count read before the awaits moves, the round runs again and waits for that cut: every record once (${JSON.stringify(G1)}); RED (the count read inside the line): the cut is in no part (${JSON.stringify(G1R)})`, JSON.stringify({ G1, G1R }));
+
+          // MUST 2: THE GIVE-BACK HOLDS NO READER — a whole read resolved and abandoned (no raw()), its give-back pending (the real five minutes):
+          // the reader, and the history it parsed, is collected; the timer's arguments are the session and a mark of two flags (its count comes
+          // back at the bound: leg A above). RED: the timer closing over the reader (c4eb18e7f's form) — the reader stays for the bound
+          const acSrc4 = fs.readFileSync(path.join(REPO, 'src/acp-message-manager.js'), 'utf8');
+          const ACPholds = require(mcA('b54e3-r371-2', REPO).write('src/acp-message-manager.js', anchA(acSrc4, '      this._foldTimer = setTimeout(foldGiveBack, FOLD_GIVE_BACK_MS, s, mark);', '      this._foldTimer = setTimeout(() => { if (this._foldMark === mark) foldGiveBack(s, mark); }, FOLD_GIVE_BACK_MS);   /* B-54e3 RED: the closure holds the reader (c4eb18e7f) */', 'b54e3-r371-2'), 'b54e3-r371-2'));
+          const v8m = require('node:v8'), vmm = require('node:vm');
+          v8m.setFlagsFromString('--expose-gc'); const gcm = vmm.runInNewContext('gc');
+          const dropped = async (M, tag) => {
+            const dir = dirOf(tag), sid = `sess-r371-2-${tag}`, s = { backend: 'opencode', mode: 'chat', buffer: R(2) };
+            fs.writeFileSync(path.join(dir, `${sid}.head`), R(1));
+            // a SYNC helper: the reader lives in no frame of this leg — only the WeakRef and the read's promise (it resolves to the list) leave it
+            const start = () => { const r = new M.AcpSessionMessages(s, sid, { buffersDir: dir, wholeRead: () => HD.wholeText(s, sid, { buffersDir: dir }) }); return { ref: new WeakRef(r), p: r.rawAsync().then(() => true) }; };
+            const { ref, p } = start();
+            await p;
+            const counted = s._wholeReads || 0;
+            for (let i = 0; i < 3; i++) { await new Promise((res) => setTimeout(res, 5)); gcm(); }
+            const shape = /setTimeout\(foldGiveBack, FOLD_GIVE_BACK_MS, s, mark\)/.test(acSrc4) && /function foldGiveBack\(s, mark\) \{[^}]*\}/.test(acSrc4) && !/function foldGiveBack\(s, mark\) \{[^}]*this[^}]*\}/.test(acSrc4);
+            return { counted, held: ref.deref() !== undefined, shape };
+          };
+          const D2 = await dropped(ACPM, 'r371-2'), D2R = await dropped(ACPholds, 'r371-2-red');
+          ok(D2.counted === 1 && !D2.held && D2.shape && D2R.counted === 1 && D2R.held,
+            `B-54e3 ROUND 371 MUST 2: an abandoned whole read's reader is held by nothing while its give-back is pending — the timer's arguments are the session and the mark alone (${JSON.stringify(D2)}); RED (the timer closing over the reader): the reader and its parsed history stay for the bound (${JSON.stringify(D2R)})`, JSON.stringify({ D2, D2R }));
+
+          // (3): A LANDING THAT DOES NOT LAND — the writer answers false at its bound (its append still queued) while the keep stands: the whole
+          // read fails by its own code and the reader says «not loaded» (the page's re-ask reads again). RED: the answer thrown away
+          // (c4eb18e7f's form) — the head drawn without the queued cut, as whole
+          const HDlandIgnored = require(mcA('b54e3-r371-3', REPO).write('src/server/journal-head.js', anchA(hdSrc, '    try { if (session && session._headKeep) landed = (await session._headKeep.landed()) !== false; } catch { landed = false; }\n', '    try { if (session && session._headKeep) await session._headKeep.landed(); } catch { }   // B-54e3 RED: the answer thrown away (c4eb18e7f)\n', 'b54e3-r371-3'), 'b54e3-r371-3'));
+          const unlanded = async (M, tag) => {
+            const dir = dirOf(tag), sid = `sess-r371-3-${tag}`, s = { backend: 'opencode', mode: 'chat', buffer: '' };
+            fs.writeFileSync(path.join(dir, `${sid}.head`), R(1));
+            const slow = { dirty(file, o) { o.produce(); /* still queued at the bound: it lands after this read */ }, durable: async () => false, forget() { } };
+            M.keepCut(s, sid, R(2), { buffersDir: dir, writer: slow, log: () => { } }); await s._headChain;
+            s.buffer = R(3);
+            const r = new ACPM.AcpSessionMessages(s, sid, { buffersDir: dir, wholeRead: () => M.wholeText(s, sid, { buffersDir: dir }) });
+            await r.rawAsync(); const t = JSON.stringify(r.raw());
+            return { why: r.notLoadedWhy || null, notLoaded: r.notLoaded || null, two: t.includes('record 2'), failed: s._headFailed || null };
+          };
+          const U3 = await unlanded(HD, 'r371-3'), U3R = await unlanded(HDlandIgnored, 'r371-3-red');
+          ok(U3.why === 'EHEADNOTLANDED' && U3.notLoaded === 'transcript_reader_restarting' && !U3.failed && U3R.why === null && U3R.notLoaded === null && !U3R.two,
+            `B-54e3 ROUND 371 (3): a landing that answers false at its bound is never read as landed — the read fails by its own code and the reader says «not loaded» (${JSON.stringify(U3)}); RED (the answer thrown away): the head drawn without the queued cut, as whole (${JSON.stringify(U3R)})`, JSON.stringify({ U3, U3R }));
+
+          // (5): THE IN-FLIGHT BATCH OF A FAILED KEEP within the held list's bound — a batch in flight, the keep failing meanwhile, three cuts held
+          // just under a test-sized bound, then the batch fails too: it goes in front and the oldest goes. RED: the batch put in front unbounded
+          const big = (k) => R(k, `record ${k} ` + 'p'.repeat(300)), per = big(1).length, QB = Math.floor(per * 3.5);   // four such cuts pass the bound, three do not
+          const qSrc = anchA(hdSrc, 'const QUEUE_MAX = 64 * 1024 * 1024;', `const QUEUE_MAX = ${QB};   // a test-sized bound`, 'b54e3-r371-5');
+          const HDq = require(mcA('b54e3-r371-5', REPO).write('src/server/journal-head.js', qSrc, 'b54e3-r371-5'));
+          const HDqR = require(mcA('b54e3-r371-5r', REPO).write('src/server/journal-head.js', anchA(qSrc, 'session._headHeld = lost.concat(session._headHeld || []); boundHeld(session, sid, log); return; }', 'session._headHeld = lost.concat(session._headHeld || []); return; /* B-54e3 RED: unbounded */ }', 'b54e3-r371-5r'), 'b54e3-r371-5r'));
+          const flightBound = async (M, tag) => {
+            const dir = dirOf(tag), sid = `sess-r371-5-${tag}`, s = { backend: 'opencode', mode: 'chat', buffer: '' };
+            let release = null, calls = 0; const gate = new Promise((r) => { release = r; });
+            const W = { dirty(file, o) { calls++; if (calls === 1) { o.produce(); gate.then(() => o.onWritten(false, Object.assign(new Error('no space'), { code: 'ENOSPC' }))); return; } throw Object.assign(new Error('a refused folder'), { code: 'EFOLDER' }); }, durable: () => gate.then(() => false), forget() { } };
+            for (const k of [1, 2, 3, 4]) { M.keepCut(s, sid, big(k), { buffersDir: dir, writer: W, log: () => { } }); await s._headChain; }   // 1 in flight; the keep fails at 2
+            release(); await gate; await turns(2);
+            const H = s._headHeld || [], n = H.reduce((m, x) => m + x.length, 0);
+            return { held: H.length, chars: n, first: H.length ? (H[0].match(/record (\d+) /) || [])[1] || null : null };
+          };
+          const F5 = await flightBound(HDq, 'r371-5'), F5R = await flightBound(HDqR, 'r371-5-red');
+          ok(F5.chars <= QB && F5.held === 3 && F5.first === '2' && F5R.chars > QB && F5R.first === '1',
+            `B-54e3 ROUND 371 (5): the in-flight batch of a failed keep goes in front of the held cuts within their bound — the oldest goes (${JSON.stringify(F5)}); RED (unbounded): the held cuts pass their bound (${JSON.stringify(F5R)})`, JSON.stringify({ F5, F5R }));
         }
       }
       // the ONE SEAM: off (0) lets nothing go; a hub within its budget lets nothing go

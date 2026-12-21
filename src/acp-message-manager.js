@@ -144,6 +144,12 @@ async function parseAcpBufferRecordsAsync(buffer, sliceMs = 20) {
 // time, codex's and this reader's alike), its tail joined by the one exact rule, every parse in slices (a re-read after a cut too)
 const RING = require('./ring-read.js');
 const FOLD_GIVE_BACK_MS = 5 * 60 * 1000;   // B-54e3 round 360 A: a whole read's snapshot waits this long for its rebuild's raw(), then gives its count back
+/** a whole read's count given back (its fold done, folded or given up): the cuts kept for the session's folds stop when none is left */
+function foldDone(s) { if (s && s._wholeReads > 0) { s._wholeReads--; if (!s._wholeReads) s._cutsWhileRead = null; } }
+/** THE GIVE-BACK (round 371 MUST 2): its timer closes over the SESSION and the read's small MARK only ({ live, late }) — never the reader,
+ *  so an abandoned reader (an ask superseded, a page reloaded mid-read) and the whole history it parsed are held by nothing. A read not yet
+ *  folded gives its count back and is marked late; its raw() reads the mark */
+function foldGiveBack(s, mark) { if (!mark.live) return; mark.live = false; mark.late = true; foldDone(s); }
 const readRingWithTail = (session) => RING.readWithTail(() => String((session && session.buffer) || ''), (text) => parseAcpBufferRecordsAsync(text), async (recs, text) => recs.concat(await parseAcpBufferRecordsAsync(text)));
 
 /** ACP ToolKind → the chat view's semantic fold kinds (chat.collapseKinds vocabulary). */
@@ -1215,34 +1221,36 @@ class AcpSessionMessages {
       for (const r of await parseAcpBufferRecordsAsync(got.ring)) all.push(r);
       this._snapRing = got.snapshot;
       // round 360 A: a read ABANDONED before its rebuild (a reload, a socket dropped while it waited) gives its count back — the cuts kept
-      // for its fold stop, and a raw() after that bound says «not loaded» rather than a history missing what the stream wrote since
-      this._foldTimer = setTimeout(() => { if (this._snapRing == null) return; this._snapRing = null; this._foldLate = true; this._foldDone(s); }, FOLD_GIVE_BACK_MS);
+      // for its fold stop, and a raw() after that bound says «not loaded» rather than a history missing what the stream wrote since.
+      // round 371 MUST 2: the timer holds the session and the mark alone (foldGiveBack), never this reader
+      const mark = this._foldMark = { live: true, late: false };
+      this._foldTimer = setTimeout(foldGiveBack, FOLD_GIVE_BACK_MS, s, mark);
       if (this._foldTimer && this._foldTimer.unref) this._foldTimer.unref();
       return (this._all = all);
     } catch (e) {
-      this.notLoaded = 'transcript_reader_restarting'; this.notLoadedWhy = (e && e.code) || 'EHEAD';   // the page's line: «not loaded yet, or not all of it … fills in by itself»
-      this._snapRing = null; this._foldDone(s);
+      this.notLoaded = 'transcript_reader_restarting'; this.notLoadedWhy = (e && e.code) || 'EHEAD';   // the page's line: «not loaded yet, or not all of it … fills in by itself» (EHEADMOVED, EHEADNOTLANDED, an unreadable head)
+      this._snapRing = null; foldDone(s);
       return (this._all = parseAcpBufferRecords(s?.buffer || ''));
     }
   }
   /** M2 (round 354): THE REBUILD's TURN — what the stream wrote after the whole read's snapshot, folded in by the ring reader's own rule
    *  (src/ring-read.js tailSince; the cuts made since, when the ring was trimmed between); no answer = «not loaded» by the reader's word */
   _foldTail() {
-    const s = this._session, snap = this._snapRing;
-    this._snapRing = null;
+    const s = this._session, snap = this._snapRing, mark = this._foldMark;
+    this._snapRing = null; this._foldMark = null;
+    if (mark) mark.live = false;   // round 371 MUST 2: the fold clears the mark (a give-back pending asks nothing)
     if (this._foldTimer) { clearTimeout(this._foldTimer); this._foldTimer = null; }
     const now = String(s?.buffer || '');
     let tail = RING.tailSince(snap, now);
     if (tail === null && s && Array.isArray(s._cutsWhileRead)) tail = RING.tailSince(snap, s._cutsWhileRead.join('') + now);
-    this._foldDone(s);
+    foldDone(s);
     if (tail === null) { this.notLoaded = 'transcript_reader_restarting'; this.notLoadedWhy = 'ring-moved'; return; }
     const t = RING.wholeLines(tail);
     if (t) for (const r of parseAcpBufferRecords(t)) this._all.push(r);
   }
-  _foldDone(s) { if (s && s._wholeReads > 0) { s._wholeReads--; if (!s._wholeReads) s._cutsWhileRead = null; } }
   _ensureParsed() { if (!this._all) this._all = parseAcpBufferRecords(this._session?.buffer || ''); }
   get total() { this._ensureParsed(); return this._all.length; }
-  raw() { this._ensureParsed(); if (this._snapRing != null) this._foldTail(); else if (this._foldLate) { this._foldLate = false; this.notLoaded = 'transcript_reader_restarting'; this.notLoadedWhy = 'fold-late'; } return this._all; }
+  raw() { this._ensureParsed(); const m = this._foldMark; if (m && m.live) this._foldTail(); else if (m && m.late) { this._foldMark = null; this._snapRing = null; this.notLoaded = 'transcript_reader_restarting'; this.notLoadedWhy = 'fold-late'; } return this._all; }
   tail(n = 50) { this._ensureParsed(); return this._all.slice(-n); }
   slice(offset, limit) { this._ensureParsed(); return this._all.slice(offset, offset + limit); }
   get isStreaming() { return !!this.wrapperMeta()?.streaming; }

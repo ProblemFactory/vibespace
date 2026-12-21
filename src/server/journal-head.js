@@ -73,6 +73,12 @@ function failed(session, sid, err, log, { fromFlight = false } = {}) {   // from
 function holdCut(session, sid, text, log) {
   const H = session._headHeld || (session._headHeld = []);
   H.push(text);
+  boundHeld(session, sid, log);
+}
+/** THE HELD CUTS' ONE BOUND (QUEUE_MAX, the oldest let go — said once by the session's id): every road that adds to them asks it, the
+ *  in-flight batch of a keep that failed meanwhile too (round 371 (5): it goes in front of the held list, and is trimmed as every held cut is) */
+function boundHeld(session, sid, log) {
+  const H = session._headHeld || [];
   let n = H.reduce((m, t) => m + t.length, 0);
   while (n > QUEUE_MAX && H.length > 1) { n -= H.shift().length; if (!session._headHeldCut) { session._headHeldCut = true; try { log(`[journal-head] ${sid}: the cuts kept in memory passed their bound — the oldest goes`); } catch { } } }
 }
@@ -98,7 +104,7 @@ function keepOf(session, sid, { buffersDir, writer = null, log = (l) => console.
       if (written > READ_MAX && !session._headPassed) { session._headPassed = true; try { log(`[journal-head] ${sid}: its kept head passed its read bound (${READ_MAX} bytes) — held whole («cards-only-here») for this hub life`); } catch { } }   // this life's own bytes already past it (a whole read judges the file's size too)
       return;
     }
-    if (session._headFailed) { const lost = q.splice(0, n); session._headHeld = lost.concat(session._headHeld || []); return; }   // s2: the in-flight batch of a keep that failed meanwhile, held now (in order)
+    if (session._headFailed) { const lost = q.splice(0, n); session._headHeld = lost.concat(session._headHeld || []); boundHeld(session, sid, log); return; }   // s2: the in-flight batch of a keep that failed meanwhile, held now (in order) — within the held list's own bound (round 371 (5))
     failed(session, sid, err, log, { fromFlight: true });
   };
   const opts = { name: 'journal-head.write', produce, onWritten, mode: 0o600, makeDir: true, rotateAt: HEAD_ROTATE, allowEmpty: false };
@@ -225,20 +231,29 @@ function readerWords(store, session, sid, { buffersDir = null, ringOnly = false 
 }
 
 /** THE WHOLE TEXT a whole reader parses (round 354 M1, M4, M5): the head's pages, the cuts held in memory after a failed keep, then the
- *  ring — read in THE ONE RING LINE (src/ring-read.js inLine: one read at a time for the hub). The cut count is taken, the head read (its
- *  chain, the writer's landing, its pages); IN THE SAME TURN as the count is read again the ring and the held cuts are taken, if no cut moved
- *  meanwhile — else the head is read again, at most RING.TAIL_ROUNDS times; past them the read FAILS by name (never a short text). Joined at
- *  the seam (asked of the head's END alone) while the ring was not trimmed since its seed, plainly after.
+ *  ring — read in THE ONE RING LINE (src/ring-read.js inLine: one read at a time for the hub). The cut count is taken FIRST (round 371), then
+ *  the head's chain and the writer's landing awaited (a landing that answers false fails the read: EHEADNOTLANDED), then in the line the count
+ *  compared on entry, the pages read; IN THE SAME TURN as the count is read again the ring and the held cuts are taken, if no cut moved
+ *  meanwhile — else the round runs again, at most RING.TAIL_ROUNDS times; past them the read FAILS by name (never a short text). Joined at
+ *  the seam (asked of the trailing parts) while the ring was not trimmed since its seed, plainly after.
  *  → { parts: [text…] (each whole lines, the head's pages then the held cuts), ring (the text of the ring to parse), snapshot (the ring as
  *  taken — the reader folds what the stream writes after it, M2) } */
 async function wholeText(session, sid, { buffersDir } = {}) {
   for (let round = 0; round < RING.TAIL_ROUNDS; round++) {
+    // round 371 MUST 1: THE COUNT BEFORE THE AWAITS — read at the top of the round, before the chain and the landing: a cut the stream makes
+    // in the gap before the ring line (it has left the ring and is not landed) moves it, and the round runs again (its awaits cover that cut)
+    const cuts0 = (session && session._headCuts) || 0;
     // round 360 s1: the session's chain and the writer's landing awaited OUTSIDE the hub's one ring line (a slow data disk never holds
-    // another conversation's ring read); the count check inside covers a cut that comes after
+    // another conversation's ring read)
     try { if (session && session._headChain) await session._headChain; } catch { }
-    try { if (session && session._headKeep) await session._headKeep.landed(); } catch { }
+    // round 371 (3): A LANDING THAT DOES NOT LAND is never read as landed — the writer answering false at its bound (a slow data disk) while
+    // the keep stands: the read fails by its own code, the reader says «not loaded» and the page's re-ask reads again (a failed keep's cuts
+    // are held in memory and joined: no landing is owed for them)
+    let landed = true;
+    try { if (session && session._headKeep) landed = (await session._headKeep.landed()) !== false; } catch { landed = false; }
+    if (!landed && !(session && session._headFailed)) throw Object.assign(new Error('the kept head\'s cuts did not land within the writer\'s bound'), { code: 'EHEADNOTLANDED' });
     const got = await RING.inLine(async () => {
-      const cuts0 = (session && session._headCuts) || 0;
+      if (((session && session._headCuts) || 0) !== cuts0) return null;   // round 371 MUST 1: a cut came while the chain or the landing was awaited: the round again
       const pages = await readHead(session, sid, { buffersDir, wait: false });
       if (((session && session._headCuts) || 0) !== cuts0) return null;   // a cut moved while the head was read: read it again
       // THE CHECK's TURN — no await since the count was read again
