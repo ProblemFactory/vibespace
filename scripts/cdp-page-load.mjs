@@ -23,6 +23,17 @@
 // (oldAppWaits over acorn) and is red by name outside its named debt rows; the helper's legs run a fake page over node:vm (the old
 // document answering first, a commit that never comes, a failed navigation, a same-document navigation) with the old helper's own
 // shape as the RED CONTROL (it throws the hosted ReferenceError on the same fake).
+//
+// THE SETTLED OPTION (主开发 r14973, lane bl-tests-chrome — a NAMED option, never a default): loadPage(call, url, { settled: {
+// ceilingMs, where?, log? } }) loads exactly as below, then awaits THE BOOT'S SETTLED FACTS — scripts/joint-step.mjs bootSettled, the
+// one copy: the restore ended, the phone's back-guard sentinel and first screen, the sidebar and the main wrapper still, the history the
+// same twice a turn of the page apart — bounded by the ceiling THE CALLER names (the fixed sleep it stands for; none named is a named
+// error before anything navigates). A ceiling reached is ONE line by name («· after a boot (where): its facts did not settle within
+// the N ms ceiling — …»), never silent, and the load goes on; the answer carries `settled: true | false`. A caller that passes no
+// `settled` runs the very lines it ran before (the option is one added branch at loadPage's head). No suite takes it in the unit
+// that adds it: each suite moves in its own cut, its old sleep its ceiling (17 suites write such a sleep after the loading screen).
+import { bootSettled } from './joint-step.mjs';
+
 export const APP_BOOTED = '!!(window.app && app.ready)';
 export const APP_READY = 'app.ready.then(() => true)';
 export const LOAD_MARK = '__vsOldDocument';
@@ -78,8 +89,22 @@ async function markOld(call, o) {
 /** The caller's options over the defaults — a key passed as undefined keeps its default (the round's should). */
 const optsOf = (who, opts) => ({ ...DEFAULTS, who, ...Object.fromEntries(Object.entries(opts || {}).filter(([, v]) => v !== undefined)) });
 
+/** THE SETTLED OPTION (see the head): the load below with the option taken out, then the boot's settled facts, bounded by the
+ *  caller's own ceiling — a ceiling not named is a named error before anything navigates. → the load's answer + `settled`. */
+async function loadPageSettled(call, url, opts) {
+  const { settled, ...rest } = opts;
+  const ceiling = settled && typeof settled === 'object' ? Number(settled.ceilingMs) : NaN;
+  if (!(ceiling > 0)) throw named(`loadPage: the settled option needs the caller's own ceiling — settled.ceilingMs, the fixed sleep it stands for (got ${JSON.stringify(settled)}); nothing was navigated`);
+  const booted = await loadPage(call, url, rest);   // the very road a caller with no option runs
+  const o = optsOf('loadPage', rest);
+  const evalJs = async (expression) => { const r = await call('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true }); if (r && r.exceptionDetails) throw new Error(`page threw: ${thrown(r)}`); return r && r.result ? r.result.value : undefined; };
+  const ok = await bootSettled({ evalJs, sleep: o.sleep, now: o.now, ceiling, where: settled.where || `${o.who} ${url}`, log: settled.log || console.log });
+  return { ...booted, settled: ok };
+}
+
 /** Navigate to `url` and wait for THAT navigation's document to boot (see the head). */
 export async function loadPage(call, url, opts = {}) {
+  if (opts && opts.settled !== undefined) return loadPageSettled(call, url, opts);   // r14973: THE NAMED OPTION — the one added branch; no `settled`, the lines below as before
   const o = optsOf('loadPage', opts);
   const { mark } = await markOld(call, o);   // a failed mark leaves the loader to tie the wait (no document yet: nothing old can answer)
   const nav = (await call('Page.navigate', { url })) || {};

@@ -10,7 +10,10 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
+import { pathToFileURL } from 'node:url';
 import './scratch.mjs';   // THE ORDER (r1857): scratch.mjs is the first import after node's own
+import { anchored } from './scratch.mjs';
+import { mutantCopies } from './mutant-copy.mjs';
 import { SUITES } from './ci.mjs';
 import { REPO, ok, report } from './ci-gate-kit.mjs'; // the shared kit of the gate's parts
 // B-54a9 (主开发 r2462): THE SECTION PROFILE — PRINTED, never judged. Each «\n§…» header this file prints opens a section; the
@@ -298,6 +301,39 @@ console.log('\n§2m one page load: a suite waits for the NEW document\'s app, ti
   const fl = fakePage({ commitAfter: 2, bootAfter: 3 }), rl = await tryLoad(fl);
   ok(!!red && red.message === 'page threw: ReferenceError: app is not defined' && !!rl.ok,
     `RED CONTROL: the copied load over the same fake throws the hosted red («${red ? red.message : 'it did not throw'}»: the old document answered the wait, the bare evaluate landed in the new one before its boot); loadPage over it is green (${rl.ok ? rl.ok.asks + ' ask(s)' : rl.err.message})`);
+  // ── THE SETTLED OPTION (主开发 r14973, lane bl-tests-chrome): the boot's settled facts through the loader, a NAMED option ──
+  // THE SCENE, by construction: a fake document whose restore ends only `settleAfter` asks after its app is there, so a loader that
+  // returns at app.ready returns while it is STILL RESTORING. The facts are scripts/joint-step.mjs bootSettled's (one copy); the page
+  // gets the few globals they read (history, location, document, performance, timers — a desktop page: no phone, no sidebar).
+  const settledPage = (o = {}, settleAfter = 6) => {
+    const f = fakePage(o); let asks = 0;
+    const dress = (ctx) => { if (!ctx.app || ctx.__settleAt) return; ctx.__settleAt = asks + settleAfter; ctx.app.layoutManager = { _bootRestoring: true }; Object.assign(ctx, { history: { length: 1, state: null }, location: { pathname: '/', search: '' }, document: { getElementById: () => null }, performance, setTimeout, requestAnimationFrame: (cb) => setTimeout(cb, 0) }); };
+    const call = async (method, params) => { asks++; const ctx = f.doc().ctx; dress(ctx); if (ctx.__settleAt && asks >= ctx.__settleAt) ctx.app.layoutManager._bootRestoring = false; return f.call(method, params); };
+    return { ...f, call, restoring: () => { const a = f.doc().ctx.app; return !!(a && a.layoutManager && a.layoutManager._bootRestoring !== false); } };
+  };
+  const settledLoad = async (load, page, settled) => { const c = clock(), lines = []; try { return { ok: await load(page.call, U, { ...c, settled: settled && { log: (l) => lines.push(l), ...settled } }), tookMs: c.now(), lines }; } catch (e) { return { err: e, tookMs: c.now(), lines }; } };
+  // (S1) the option awaits the facts: it returns with the restore ENDED, no ceiling line
+  const sp1 = settledPage({ commitAfter: 2, bootAfter: 2 }, 6), s1 = await settledLoad(loadPage, sp1, { ceilingMs: 1000, where: 'a fake' });
+  ok(!!s1.ok && s1.ok.settled === true && !sp1.restoring() && s1.lines.length === 0,
+    `THE SETTLED OPTION (r14973): loadPage({ settled }) returned only once the boot's settled facts held — the fake's restore, ending 6 asks after its app, ENDED at the return (settled ${s1.ok ? s1.ok.settled : '?'}, no ceiling line)${s1.err ? ' — threw: ' + s1.err.message : ''}`);
+  // (S0) FENCE (a): the default untouched — the same scene with no option returns at app.ready, as before (no `settled` in its answer)
+  const sp0 = settledPage({ commitAfter: 2, bootAfter: 2 }, 6), s0 = await tryLoad(sp0);
+  ok(!!s0.ok && !('settled' in s0.ok) && sp0.restoring(), `…and the DEFAULT is untouched: with no option the same scene returns at app.ready as it did — the fake STILL restoring, no «settled» in the answer (${s0.ok ? Object.keys(s0.ok).join(',') : s0.err.message})`);
+  // (S2) the ceiling THE CALLER names: a document whose facts never settle — ONE line by name, the load goes on, settled false
+  const sp2 = settledPage({ commitAfter: 2, bootAfter: 2 }, Infinity), s2 = await settledLoad(loadPage, sp2, { ceilingMs: 400, where: 'a fake that never settles' });
+  ok(!!s2.ok && s2.ok.settled === false && s2.lines.length === 1 && /^ {2}· after a boot \(a fake that never settles\): its facts did not settle within the 400 ms ceiling — /.test(s2.lines[0]) && s2.tookMs >= 400,
+    `…a ceiling reached is ONE line by name, never silent, and the load goes on («${(s2.lines[0] || 'no line').slice(0, 110)}…», ${s2.lines.length} line(s), settled ${s2.ok ? s2.ok.settled : '?'}, ${s2.tookMs} ms on the injected clock)`);
+  // (S3) a ceiling not named by the caller: a named error BEFORE anything navigates
+  const sp3 = settledPage(), s3 = await settledLoad(loadPage, sp3, {});
+  ok(!!s3.err && /^loadPage: the settled option needs the caller's own ceiling — settled\.ceilingMs/.test(s3.err.message) && sp3.asked.length === 0,
+    `…the ceiling is the CALLER's: an option naming none is a named error before anything navigates («${s3.err ? s3.err.message.slice(0, 90) : 'no error'}…», ${sp3.asked.length} ask(s))`);
+  // RED CONTROL: a copy whose option returns BEFORE the facts — over the same scene as (S1) it returns while the fake is still restoring
+  const MS = mutantCopies('ci-gate-settled', REPO);
+  const LSRC = fs.readFileSync(path.join(REPO, 'scripts/cdp-page-load.mjs'), 'utf8');
+  const early = await import(pathToFileURL(MS.write('scripts/cdp-page-load.mjs', anchored(LSRC, '  const ok = await bootSettled(', '  const ok = true || await bootSettled(', 'r14973 red: the option returns before the facts'), 'settled-early')).href);
+  const spR = settledPage({ commitAfter: 2, bootAfter: 2 }, 6), sR = await settledLoad(early.loadPage, spR, { ceilingMs: 1000, where: 'a fake' });
+  ok(!!sR.ok && sR.ok.settled === true && spR.restoring(),
+    `RED CONTROL (r14973): a copy whose option returns BEFORE the facts answers «settled» over the same scene while the fake is STILL RESTORING — (S1)'s judgment is red on it (restoring ${spR.restoring()})${sR.err ? ' — threw: ' + sR.err.message : ''}`);
 }
 
 // ── §2p A WAIT THAT RUNS OUT SAYS SO (主开发 r1141 (2), 2026-11-21, lane bl-tests-chrome — the class of 2.369.414's mirror: the

@@ -86,9 +86,9 @@ async function frameLook({ cdp, cdpPort, linkUrl }) {
 //    (The service worker's control is not read: the client registers none — only published pages do — so it judged nothing.)
 const BOOT_FACTS = `(() => { const a = window.app, phone = !!(a && a.isMobile), guard = phone && a.settings?.get?.('mobile.backGuard') !== false; const moving = (el) => !!el && el.getAnimations().some((x) => x.playState === 'running' || x.pending); return { restored: !!a && a.layoutManager?._bootRestoring !== true, sentinel: !guard || !!(history.state && typeof history.state === 'object' && history.state.vs === 1), home: !phone || !!location.search || !!(a && a._inboxModel && a._inboxModel.loaded), still: !moving(a && a.sidebar && a.sidebar.el) && !moving(document.getElementById('main-wrapper')), len: history.length, at: globalThis.navigation?.currentEntry?.index ?? null, st: JSON.stringify(history.state), loc: location.pathname + location.search }; })()`;
 /** The boot's fact (above), the suite's old sleep its ceiling → true when settled, false when the ceiling was reached (its line printed). */
-export async function bootSettled({ evalJs, sleep, ceiling, where, log = console.log }) {
-  const t0 = Date.now(); let last = null;
-  while (Date.now() - t0 < ceiling) {
+export async function bootSettled({ evalJs, sleep, ceiling, where, log = console.log, now = Date.now }) {   // `now` injectable (r14973: the shared loader's fake-page legs run on an injected clock; every suite's call keeps Date.now)
+  const t0 = now(); let last = null;
+  while (now() - t0 < ceiling) {
     last = await evalJs(`(async () => { const read = () => ${BOOT_FACTS}; const a = read(), t1 = performance.now(); await new Promise((res) => { let d = false; const go = () => { if (!d) { d = true; setTimeout(res, 0); } }; requestAnimationFrame(go); setTimeout(go, 50); }); while (performance.now() - t1 < 1) await new Promise((res) => setTimeout(res, 1)); const b = read(); return { a, b, gap: Math.round((performance.now() - t1) * 10) / 10 }; })()`).catch((e) => ({ error: String((e && e.message) || e) }));
     if (last && last.a && last.gap >= 1 && last.a.restored && last.a.sentinel && last.a.home && last.a.still && JSON.stringify(last.a) === JSON.stringify(last.b)) return true;
     await sleep(50);
