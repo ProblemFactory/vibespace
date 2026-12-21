@@ -214,7 +214,7 @@ console.log('④b the hello end to end (the real Mux): the read IN FRONT of the 
   const src = read('src/agentd/client.js');
   const calls = (re) => (src.match(re) || []).length;
   ok(gateOf(src.includes("const cureFirst = held !== 'deny' && this._transport.kind !== 'local' && UC.asksFirst(msg.platform) && !UC.predatesUnit(msg.daemonVersion)")) && gateOf(src.includes('this._cureBeforeOk(mux, msg, pol, gate).then((v) => { if (settled) return; this._saidUnitCure(v, msg.daemonVersion, expected); if (v.act === \'hold\') openLink(); else pushNow(); }'))
-    && calls(/this\._upgrade\(mux/g) === 2 && calls(/pushNow\(\)/g) === 2 && calls(/this\._askUpgrade\(/g) === 1 && gateOf(src.includes('return (cure ? this._unitCure(')),
+    && calls(/this\._upgrade\(mux/g) === 2 && calls(/pushNow\(\)/g) === 2 && calls(/this\._askUpgrade\(/g) === 1 && gateOf(src.includes('return (cureNow ? this._unitCure(')),
   'R5: the hello\'s push (pushNow, after the read when cureFirst) and the allowed ask (after its read) are the only two pushes; the read runs before either');
   // ── ④c L5 (r10606): A RESTORE AND A CREATE DURING THE WINDOW, on the stream road with stand-ins. The read and the cure each answered
   // AT ITS BOUND (scaled here: read 300 ms, cure 600 ms — the product's are 4 s and 8 s, each answer waited 1 s more), then the push and

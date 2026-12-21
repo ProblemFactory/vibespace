@@ -3112,7 +3112,17 @@ Before: on its own signal (SIGTERM, SIGINT, SIGHUP) the wrapper closed its CLI's
   - (d) A mark that finds the link busy keeps a SLOW LOOK on that same link (slowLookMs, 1 min; it counts no try), so a link that goes idle later gets its try; the next hello stays the try's other place.
   - (e) A hello at the expected version writes the ledger only where the record differs.
   - THE INSTANT A MARK's PUSH ENDS: `again()` lets the pushing link go (`this._conn = null`, then the Mux's destroy, whose death is told at once) BEFORE the push's promise settles and the hold is released. A caller waiting in connect() therefore gets the link that FOLLOWS, by construction.
+- **ROUND 380 (r14742).**
+  - MUST 1, THROUGH THE RE-EXEC WINDOW: on a LANDED end over an open link, the push's promise settles, and a mark's hold is released, only when the dial that follows has STARTED (700 ms; the device re-execs about 200 ms after its done). A waiter JOINS that dial and never reaches the old agent in its last moments, so there is no false «not converged» and no link that ends at once.
+  - MUST 2, NO RE-DIAL ONCE STOPPED: none is armed after `stop()`; the re-dial timer is unref'd, and `stop()` clears it and settles its wait.
+  - (a) A MARK's push takes the hello's ceiling (2 min): people wait behind it (its hold). An owner's Allow alone keeps 5 min.
+  - (b) TWO ROADS, ONE RECORD. A signature refusal is written whatever the record's push id: a fact about the bundle. While a push of a record is in flight in this hub life (`PUSHING`, by the hello key; a landed one until the dial that follows), another road's hello judges nothing of it and opens WITHOUT a push, and its mark takes the slow look.
+  - (c) An owner's ALLOW whose try fails now drops its link, which may hold a person's work (the release kept it). Its journal line says so: «[agentd] the allowed update did not land: … — its link was dropped; the update is asked again at the next hello». No page or item says an Allowed update's failure, in any language.
+  - (d) An old link's death never clears a NEWER link: the death handler lets go of the manager's link only while it is still that link.
+  - (e) The slow look reads the link's state BEFORE the bundle's existence check.
+  - (g) THE LEGS, each with its red (scripts/test-agentd-upgrade-loop.mjs ⑬d–⑬h): a landed mark's waiter across a stand-in re-exec window (red: the hold released at once, a false «not converged»); no connect after a stop that ended a try (red: the re-dial armed after it); a reverse forward's accept refused on the pushing link; a failed Allow drops its link and says so; two roads on one record; a signature refusal written whatever the push id.
 - **NAMED LIMITS (r14735 (f)).**
+  - A caller that took the link and registers its channel after a wait of its own (an upload's gate) can meet a mark that saw an idle link: its act fails by name and is tried again (r14742 (f)).
   - Two agents of one machine on two roads (a graduated host's ssh road and its dial road) share ONE record ('dev:<id>').
   - A caller of connect() whose own bound is under the hello's ceiling (2 min) fails at a hello where a try is due: it waits behind the push.
   - After a long stop of the hub, each machine with a due mark is tried at its first hello: one try each.
