@@ -40,21 +40,30 @@ const SMALL = bundleAt(path.join(t3, 'signed', 'agentd.js'));
 const UNSIGNED = bundleAt(path.join(t3, 'unsigned', 'agentd.js'), { signed: false });
 // THE DEVICE STAND-IN: says hello at `helloV` (with its own allow list when `policy`), counts each push, and once every byte is credited
 // answers `done` (then says hello at 9.9.9), an `uncoded` failure (landing-error), or nothing (`silent`: the try stays in flight)
-const dmode = { helloV: '0.0.1', answer: 'done', policy: null };
-let pushes = 0;
+// `platform` linux: the hub reads the agent's unit first (src/device-unit-cure.js), each read answered `unitOut` (empty: unread ⇒ hold);
+// `coded`: a failure with the device's own code (bundle-not-synced: the release's road)
+// THE LEG's STAMP (the kit's alone reading blscr2014, b41d0461c-20261221225913-both, read 4 / 2 legs red by THIS suite's own race): a
+// red copy's press STARTS a real push, and its leg ends at once; that push's bytes can land after the next leg's reset — its «done»
+// switched the shared hello version to 9.9.9 there (the next leg read «at-version»). Each connection keeps the stamp of the leg that
+// opened it (`reset()` moves it): only a connection of the CURRENT leg moves the shared state (its landing, its push count)
+const dmode = { helloV: '0.0.1', answer: 'done', policy: null, platform: 'win32', unitOut: '', leg: 0 };
+let pushes = 0, unitReads = 0;
 const dsrv = net.createServer((sock) => {
   let expect = 0, got = 0;
+  const leg = dmode.leg, mine = () => leg === dmode.leg;
   const mux = new Mux(sock, {
     onControl: (m) => {
-      if (m.op === 'hello') mux.control({ op: 'hello-ack', protoVersion: PROTO_VERSION, daemonVersion: dmode.helloV, capabilities: [], platform: 'win32', ...(dmode.policy ? { policy: dmode.policy } : {}) });
-      if (m.op === 'upgrade') { pushes++; expect = m.size; got = 0; }
+      if (m.op === 'hello') mux.control({ op: 'hello-ack', protoVersion: PROTO_VERSION, daemonVersion: dmode.helloV, capabilities: [], platform: dmode.platform, ...(dmode.policy ? { policy: dmode.policy } : {}) });
+      if (m.op === 'upgrade') { if (mine()) pushes++; expect = m.size; got = 0; }
+      if (m.op === 'run-cmd') { unitReads++; mux.control({ op: 'cmd-result', id: m.id, code: 0, stdout: dmode.unitOut, stderr: '', timedOut: false }); }
     },
     onData: (chan, buf) => {
       mux.credit(chan, buf.length); got += buf.length;
       if (!expect || got < expect) return;
       expect = 0;
-      if (dmode.answer === 'done') { mux.control({ op: 'upgrade-done' }); dmode.helloV = '9.9.9'; setTimeout(() => sock.destroy(), 30); }
+      if (dmode.answer === 'done') { mux.control({ op: 'upgrade-done' }); if (mine()) dmode.helloV = '9.9.9'; setTimeout(() => sock.destroy(), 30); }
       else if (dmode.answer === 'uncoded') mux.control({ op: 'upgrade-failed', error: 'EIO: i/o error, fsync' });
+      else if (dmode.answer === 'coded') mux.control({ op: 'upgrade-failed', code: 'bundle-not-synced', error: 'bundle-not-synced: not on disk' });
     },
     onDead: () => { },
   });
@@ -68,16 +77,16 @@ const journal = [];
 const ledgerOf = (key) => W.ledgerFor('dev:' + key);
 // a record a hello does NOT push on (a spaced version before its mark): the link opens, its mark armed
 const WAITING = () => ({ tries: 1, spaced: true, mark: 0, nextAt: clock + MARKS[0], code: 'landing-silent' });
-const open = async (key, { DM = DeviceManager, bundle = SMALL, actGate = null, rec = WAITING() } = {}) => {
+const open = async (key, { DM = DeviceManager, bundle = SMALL, actGate = null, rec = WAITING(), log = () => { } } = {}) => {
   ledgerOf(key).set('9.9.9', rec);
   const s = net.connect(dsrv.address().port, '127.0.0.1'); await new Promise((r) => s.on('connect', r));
   let live = s; s.on('close', () => { live = null; });
-  const dm = new DM({ dataDir: t3, bundlePath: bundle, version: '1.1.1', log: () => { }, journal: (l) => journal.push(l), helloKey: 'dev:' + key, transport: { kind: 'stream', hostToken: 'vsht_x', getStream: () => live }, upgradeLedger: ledgerOf(key), upgradeBounds: B, upgradeClock: C, ...(actGate ? { actGate } : {}) });
+  const dm = new DM({ dataDir: t3, bundlePath: bundle, version: '1.1.1', log, journal: (l) => journal.push(l), helloKey: 'dev:' + key, transport: { kind: 'stream', hostToken: 'vsht_x', getStream: () => live }, upgradeLedger: ledgerOf(key), upgradeBounds: B, upgradeClock: C, ...(actGate ? { actGate } : {}) });
   await Promise.race([dm.connect().catch(() => null), sleep(3000)]);
   return { dm, s, close: () => { try { dm.stop(); } catch { } try { s.destroy(); } catch { } } };
 };
 const press = (dm) => { try { return dm.tryUpdateNow({ by: 'human:0123456789ab' }); } catch (e) { return { ok: false, code: 'threw', why: e && e.message }; } };
-const reset = () => { dmode.helloV = '0.0.1'; dmode.answer = 'done'; dmode.policy = null; };
+const reset = () => { dmode.helloV = '0.0.1'; dmode.answer = 'done'; dmode.policy = null; dmode.platform = 'win32'; dmode.unitOut = ''; dmode.leg++; };   // a new leg: an earlier leg's late bytes move nothing shared
 const ASK = { verdict: () => ({ verdict: 'ask' }), check: async () => ({ ok: false, code: 'hub_act_denied' }) };
 const DENY = { verdict: () => ({ verdict: 'deny', code: 'hub_act_denied' }), check: async () => ({ ok: false, code: 'hub_act_denied' }) };
 try {
@@ -191,6 +200,167 @@ try {
     const red = await twice(copyOf("    this._clearMark();   // the press's own: its link's mark goes\n", '', 'keep-mark'), 'p-mark-r');
     ok(g.armed && g.code === 'started' && !g.left && g.pushed === 1, 'the press CLEARS the mark armed on its link: one try, one push', g);
     ok(red.left && red.pushed === 2, `RED (the mark kept): it fires inside the press's try and pushes again (${red.pushed} pushes)`, red);
+  }
+
+  console.log('— round 390 (主开发 r14897): the unit\'s cure, the hold, the Allow, the last try —');
+  const PRESS_ROAD = "mark: true, press: true }); } catch (e) {";
+  // (2) + (4) THE UNIT's CURE ON THE PRESS's ROAD: a Linux agent's unit is read first; a read that holds it pushes NOTHING (no upgrade
+  // frame, no try counted), the press's end says «held», and the mark it cleared is armed again on the link that still stands
+  {
+    const cured = async (DM, k) => {
+      dmode.platform = 'linux'; dmode.helloV = '2.300.0'; dmode.unitOut = '';   // an agent of the installer's unit; its read answers nothing: unread ⇒ hold
+      dmode.answer = 'uncoded';   // the red's push (no read) ends at once: its press settles without a re-dial
+      const x = await open(k, { DM });
+      const p0 = pushes, u0 = unitReads, t0 = triesOf(k);
+      const r = press(x.dm);
+      const end = r.done ? await r.done : null;
+      const markAgain = timers.some((t) => t.ms === MARKS[0]);
+      const out = { code: r.code, end, pushed: pushes - p0, read: unitReads - u0, counted: triesOf(k) !== t0, markAgain };
+      x.close(); reset();
+      return out;
+    };
+    const g = await cured(DeviceManager, 'p-cure-g');
+    ok(g.code === 'started' && g.read >= 1 && g.pushed === 0 && !g.counted && !!g.end && g.end.ok === false && g.end.code === 'held' && g.markAgain, 'THE UNIT\'s CURE on the press\'s road: a Linux agent\'s unit is read first; a read that holds it pushes NO upgrade frame, counts no try, the press\'s end says «held», the mark is armed again', g);
+    const red = await cured(copyOf(PRESS_ROAD, "mark: true, press: true, cure: false }); } catch (e) {", 'press-no-cure'), 'p-cure-r');
+    ok(red.pushed === 1 && red.read === 0, `RED (the press handing cure false): no read, the update PUSHED to an agent whose unit was never read (${red.pushed} push)`, red);
+    const redArm = await cured(copyOf("      .then((end) => { if (!end.ok) this._armMarkAgain(expected, conn); return end; })   // the press's own mark again\n", '', 'press-no-rearm'), 'p-cure-a');
+    ok(redArm.end && redArm.end.code === 'held' && !redArm.markAgain, 'RED (no mark again): the held press leaves its link with NO mark until the next hello', redArm);
+  }
+  // (3) THE HOLD IS NEVER LEFT STANDING: a push road that throws at once (after the hold is set) releases it — a connect is handed the
+  // link at once; the same in unit 1's mark (cured here)
+  {
+    // (r14901 (2)) the throw is SAID — its code, «no try counted» — and the mark is armed again on the link that stands
+    const PRESS_PUSH = "this._pushOverLink({ from, expected, mux: conn.mux, platform: conn.info.platform, info: conn.info, asked: { ok: true, ask: 'allowed', answeredBy: by }, mark: true, press: true })";
+    const PRESS_GUARD = "    let road; try { road = " + PRESS_PUSH + "; } catch (e) { this._journalLine(`[agentd] update to ${expected} of machine ${this._machineKey()}: the owner's press ended at once — ${codeOf(e)}, no try counted`); road = Promise.reject(e); }\n";
+    const MARK_PUSH = 'this._pushOverLink({ from, expected, mux: conn.mux, platform: conn.info.platform, info: conn.info, mark: true })';
+    const MARK_GUARD = "    let road; try { road = " + MARK_PUSH + "; } catch (e) { threw = true; this._journalLine(`[agentd] update to ${expected} of machine ${this._machineKey()}: its mark's try ended at once — ${codeOf(e)}, no try counted`); road = Promise.reject(e); }\n";
+    const threw = async (DM, k) => {
+      const x = await open(k, { DM });
+      x.dm._pushOverLink = () => { throw new Error('a road that throws at once'); };
+      const j0 = journal.length, t0 = triesOf(k);
+      const r = press(x.dm);
+      let got = null; x.dm.connect().then((c) => { got = c; }, () => { got = 'failed'; });
+      await sleep(0);
+      const said = journal.slice(j0).some((l) => l.includes("the owner's press ended at once — error, no try counted"));
+      const out = { code: r.code, held: !!x.dm._pushing, handed: got !== null, said, counted: triesOf(k) !== t0, markAgain: timers.some((t) => t.ms === MARKS[0]) };
+      x.close(); reset();
+      return out;
+    };
+    const g = await threw(DeviceManager, 'p-throw-g');
+    ok(g.code === 'started' && !g.held && g.handed && g.said && !g.counted && g.markAgain, 'THE HOLD IS NEVER LEFT STANDING (the press): a push road that throws at once releases it, is SAID («no try counted»), counts no try, and the mark is armed again', g);
+    const red = await threw(copyOf(PRESS_GUARD, '    const road = ' + PRESS_PUSH + ';\n', 'press-hold-stands'), 'p-throw-r');
+    ok(red.held && !red.handed, 'RED (no guard): the hold stands for ever — every later connect of the machine waits', red);
+    const markThrew = async (DM, k) => {
+      const x = await open(k, { DM });   // its record waits for mark 1: the mark is armed on the link
+      x.dm._pushOverLink = () => { throw new Error('a road that throws at once'); };
+      const j0 = journal.length, t0 = triesOf(k);
+      const mk = timers.find((t) => t.ms === MARKS[0]);
+      if (mk) { timers.splice(timers.indexOf(mk), 1); clock += MARKS[0]; try { mk.fn(); } catch { } }   // the clock moves only before a timer fired by hand
+      let got = null; x.dm.connect().then((c) => { got = c; }, () => { got = 'failed'; });
+      await sleep(0);
+      const said = journal.slice(j0).some((l) => l.includes("its mark's try ended at once — error, no try counted"));
+      // the record is DUE now (its mark came): armed again at the slow look's wait, never at nought
+      const out = { fired: !!mk, held: !!x.dm._pushing, handed: got !== null, said, counted: triesOf(k) !== t0, again: timers.filter((t) => t.ms === 60000).length, atNought: timers.some((t) => t.ms === 0) };
+      x.close(); reset();
+      return out;
+    };
+    const gm = await markThrew(DeviceManager, 'p-mthrow-g');
+    ok(gm.fired && !gm.held && gm.handed && gm.said && !gm.counted && gm.again === 1 && !gm.atNought, 'THE HOLD IS NEVER LEFT STANDING (unit 1\'s mark, cured here): its push road throwing at once releases the hold, is said, counts NO try, and its mark is armed again at the slow look\'s wait', gm);
+    const rm = await markThrew(copyOf(MARK_GUARD, '    const road = ' + MARK_PUSH + ';\n', 'mark-hold-stands'), 'p-mthrow-r');
+    ok(rm.fired && rm.held && !rm.handed, 'RED (the mark without the guard): its hold stands for ever', rm);
+  }
+  // (r14901 (3)) A DUE RECORD is armed again at the slow look's wait, never at nought: a press held for its unit on a due record (red: at
+  // nought — the mark's try would read the unit again at once)
+  {
+    const dueHeld = async (DM, k) => {
+      dmode.platform = 'linux'; dmode.helloV = '2.300.0'; dmode.unitOut = '';
+      const x = await open(k, { DM });
+      ledgerOf(k).set('9.9.9', { tries: 1, spaced: true, mark: 0, nextAt: clock - 1, code: 'landing-silent' });   // due, set on the open link
+      const r = press(x.dm);
+      const end = r.done ? await r.done : null;
+      const out = { end, slow: timers.filter((t) => t.ms === 60000).length, atNought: timers.some((t) => t.ms === 0) };
+      x.close(); reset();
+      return out;
+    };
+    const g = await dueHeld(DeviceManager, 'p-due-g');
+    ok(!!g.end && g.end.code === 'held' && g.slow === 1 && !g.atNought, 'a DUE record held for its unit is armed again at the slow look\'s wait (1 min), never at nought', g);
+    const red = await dueHeld(copyOf('led.nextAt > now ? led.nextAt - now : this._upBounds.slowLookMs', 'Math.max(0, led.nextAt - now)', 'again-at-nought'), 'p-due-r');
+    ok(red.atNought, 'RED (the record\'s time alone): a due record is armed at NOUGHT — its mark would read the unit again at once', red);
+  }
+  // (6) THE PRESS's OWN HOLD: a connect during its silent try waits (it gets the link that follows); without the hold line it is handed
+  // the pushing link
+  {
+    const holds = async (DM, k) => {
+      dmode.answer = 'silent';
+      const x = await open(k, { DM });
+      const conn = x.dm._conn, p0 = pushes, r = press(x.dm);
+      await waitFor(() => pushes > p0);
+      let got = null; x.dm.connect().then((c) => { got = c; }, () => { got = 'failed'; });
+      await sleep(0);
+      const out = { code: r.code, waits: got === null, handedPushing: got === conn };
+      x.close(); reset();
+      return out;
+    };
+    const g = await holds(DeviceManager, 'p-hold-g');
+    ok(g.code === 'started' && g.waits, 'THE PRESS HOLDS ITS LINK: a connect during its try waits (it gets the link that follows)', g);
+    const red = await holds(copyOf("    this._pushing = holding;   // the press's own hold\n", '', 'press-no-hold'), 'p-hold-r');
+    ok(red.handedPushing, 'RED (no hold line): the connect is handed the PUSHING link', red);
+  }
+  // (5) NEVER TWO UPDATES ON ONE CHANNEL: a standing ask card's Allow while a push runs on that link (its Hub automation set to allow
+  // meanwhile, a press pushing) is refused and said; the next hello asks again
+  {
+    const allowDuring = async (DM, k) => {
+      const logs = []; let verdict = 'ask', answer = null;
+      const answered = new Promise((r) => { answer = r; });
+      const gate = { verdict: () => ({ verdict }), check: () => answered };
+      const x = await open(k, { DM, actGate: gate, rec: {}, log: (l) => logs.push(String(l)) });   // a fresh record: the hello asks (its card stands)
+      const asked = logs.some((l) => l.includes('waits for the owner\'s answer'));
+      verdict = 'allow'; dmode.answer = 'silent';
+      const p0 = pushes, r = press(x.dm);
+      await waitFor(() => pushes > p0);
+      answer({ ok: true, ask: 'allowed', answeredBy: 'human:0123456789ab' });
+      // r14901 (1): said in the JOURNAL (where a person's Allow that vanished is told where its answer went), in true words
+      const WORDS = "an Allow came while another update runs on its link — not pushed twice: the running update is its road, its end on the machine's row";
+      const j0 = journal.length;
+      const settled = await waitFor(() => journal.slice(j0).some((l) => l.includes(WORDS)) || pushes - p0 > 1);
+      const out = { asked, code: r.code, said: settled && journal.slice(j0).some((l) => l.includes(`of machine dev:${k}: ${WORDS}`)), logOnly: logs.some((l) => l.includes('not pushed twice')), pushed: pushes - p0 };
+      x.close(); reset();
+      return out;
+    };
+    const g = await allowDuring(DeviceManager, 'p-allow-g');
+    ok(g.asked && g.code === 'started' && g.said && !g.logOnly && g.pushed === 1, 'NEVER TWO UPDATES ON ONE CHANNEL: an Allow of the standing card while the press pushes is refused and SAID in the journal, in true words (one push)', g);
+    const red = await allowDuring(copyOf("      if (this._pushing || this._liveTries.size) { this._journalLine(`[agentd] update to ${expected} of machine ${this._machineKey()}: an Allow came while another update runs on its link — not pushed twice: the running update is its road, its end on the machine's row`); return; }   // r14901 (1): where the person's answer went, in the journal\n", '', 'allow-twice'), 'p-allow-r');
+    ok(red.pushed === 2, `RED (no refusal): the Allow pushes a SECOND update on the same channel (${red.pushed} pushes)`, red);
+  }
+  // (8) A PRESS THAT SPENDS THE VERSION's LAST TRY says so: the release's road, the third try (r14901 (5): with its red)
+  {
+    const lastTry = async (DM, k) => {
+      dmode.answer = 'coded';
+      const x = await open(k, { DM });
+      ledgerOf(k).set('9.9.9', { tries: 2, code: 'bundle-not-synced' });   // the release's road, two tries spent (set on the open link: no hello pushes)
+      const j0 = journal.length, r = press(x.dm);
+      const end = r.done ? await r.done : null;
+      const rec = ledgerOf(k).get('9.9.9') || {};
+      const line = journal.slice(j0).find((l) => l.includes(`of machine dev:${k} (the owner's press): bundle-not-synced`)) || '';
+      x.close(); reset();
+      return { code: r.code, end, rec, spentSaid: line.includes("the owner's press spent the last") };
+    };
+    const g = await lastTry(DeviceManager, 'p-last-g');
+    ok(g.code === 'started' && !!g.end && g.end.code === 'bundle-not-synced' && g.rec.final === true && g.rec.tries === 3 && g.spentSaid, 'a press that spends the version\'s LAST try gives it up and SAYS so in its journal line', g);
+    const red = await lastTry(copyOf("next = press ? 'three tries spent — the owner\\'s press spent the last: given up for this version' : 'three tries spent: given up for this version';", "next = 'three tries spent: given up for this version';", 'last-unsaid'), 'p-last-r');   // stale-pins: kept — the red's replacement is the release's words, gone from the product on purpose
+    ok(red.rec.final === true && !red.spentSaid, 'RED (the press\'s words taken out): the last try is given up and NOT said to be the press\'s', red);
+  }
+  // NAMED (r14897): a machine reached by two roads — the press takes the manager the machines list holds for it NOW, and its look sees
+  // that manager's link alone (the other road's agent is not pressed)
+  {
+    const { HostManager } = require('../src/hosts.js');
+    const dir = path.join(t3, 'hosts-roads'); fs.mkdirSync(dir, { recursive: true });
+    const H = new HostManager({ dataDir: dir });
+    const id = H.add({ name: 'studio', host: 'studio.example', user: 'u' });
+    const seen = [];
+    H._devices = new Map([[id, { isLinked: () => true, tryUpdateNow: ({ by }) => { seen.push(['held-now', by]); return { ok: true, code: 'started' }; } }]]);
+    const r = H.updateAgentNow(id, { by: 'human:0123456789ab' });
+    ok(r.code === 'started' && seen.length === 1 && seen[0][0] === 'held-now', 'TWO ROADS (named): the press takes the manager the list holds for that machine now — that manager\'s link alone', { r, seen });
   }
 
   console.log('— the door: POST /api/hosts/:id/agent-update (src/server/exit-routes.js) —');

@@ -148,10 +148,6 @@
    "ender": "endDaemonsAndWait",
    "start": "const dm = new DeviceManager({ dataDir, bundlePath: bundle, version, log: () => {} });"
   },
-  "scripts/test-agentd-update-press.mjs": {
-   "kind": "not-a-start",
-   "why": "device-update unit 3's legs: stream-transport DMs over a stand-in device on loopback (the real Mux; no agent is started), one DM never connected; hosts.updateAgentNow on a HostManager whose device() is stubbed (a press never connects); the door through an in-process app with a stand-in hosts"
-  },
   "scripts/test-agentd-upgrade-loop.mjs": {
    "kind": "not-a-start",
    "why": "Local DMs at :28, :56 and :119 are never connected (_expectedVersion only). ; :105 uses a stream transport. ; :153 calls _upgrade(fm) over a fake mux, which never connects (client.js DeviceManager._upgrade). ; device-update unit 1's legs: stream-transport DMs over stand-in devices and a stand-in daemon on loopback (no agent is started); the roads' DMs call _tryFailed only, never connected; the ssh and dial roads' real construction runs with DeviceManager.prototype.connect stubbed (nothing is spawned)."

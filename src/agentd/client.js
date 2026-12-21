@@ -455,7 +455,7 @@ class DeviceManager {
       else next = 'the fifth mark failed: given up for this version';
     } else {
       led.spaced = false;   // the release's road for every other end
-      if (led.tries >= 3) { led.final = true; next = 'three tries spent: given up for this version'; }
+      if (led.tries >= 3) { led.final = true; next = press ? 'three tries spent — the owner\'s press spent the last: given up for this version' : 'three tries spent: given up for this version'; }   // r14897 (8)
       else next = `try ${led.tries + 1} at the next hello`;
     }
     if (led.tries >= 3 && !led.gaveUp) this._giveUp(led, from, expected, info);
@@ -524,6 +524,19 @@ class DeviceManager {
     this._markTimer = this._upSet(() => { this._markTimer = null; this._markTry(expected, conn); }, Math.max(0, led.nextAt - this._upNow()));
     try { this._markTimer && this._markTimer.unref && this._markTimer.unref(); } catch { }
   }
+  /** device-update unit 3 (r14897 (4), r14901 (2)(3)): THE MARK AGAIN after a try that pushed nothing on a link that still stands (a press
+   *  held for its unit, a push road that threw at once): the record's own time — a DUE record at the slow look's wait, never at nought
+   *  (its mark's try would read the unit a second time right after the read that held it). Never throws into its caller's end. */
+  _armMarkAgain(expected, conn) {
+    try {
+      if (this._stopped || !conn || this._conn !== conn) return;
+      this._clearMark();
+      const led = this._ledgerRead(expected), now = this._upNow();
+      if (led.final || !led.spaced || led.mark >= this._upMarks.length) return;
+      this._markTimer = this._upSet(() => { this._markTimer = null; this._markTry(expected, conn); }, led.nextAt > now ? led.nextAt - now : this._upBounds.slowLookMs);
+      try { this._markTimer && this._markTimer.unref && this._markTimer.unref(); } catch { }
+    } catch { }
+  }
   _markTry(expected, conn) {
     if (this._stopped || !this._conn || this._conn !== conn) return;   // the link is gone: the next hello is the try's place
     const from = conn.info && conn.info.daemonVersion;
@@ -545,8 +558,13 @@ class DeviceManager {
     let release = null; const holding = { on: conn, done: new Promise((r) => { release = r; }) };
     this._pushing = holding;
     this._journalLine(`[agentd] update to ${expected} of machine ${this._machineKey()}: its mark (${led.mark + 1} of ${this._upMarks.length}) on an idle link — try ${led.tries + 1}`);
-    this._pushOverLink({ from, expected, mux: conn.mux, platform: conn.info.platform, info: conn.info, mark: true }).catch(() => { })
-      .finally(() => { if (this._pushing === holding) this._pushing = null; release(); });
+    // r14897 (3) — device-update unit 3 cures unit 1's mark here too: a synchronous throw of the push road never leaves the hold standing;
+    // r14901 (2): it is said (its code, no try counted) and the mark is armed again on the link that stands. A mark's OWN try held for its
+    // unit leaves the link without a mark until the next hello, as before (its re-arm would read the unit again at every slow look)
+    let threw = false;
+    let road; try { road = this._pushOverLink({ from, expected, mux: conn.mux, platform: conn.info.platform, info: conn.info, mark: true }); } catch (e) { threw = true; this._journalLine(`[agentd] update to ${expected} of machine ${this._machineKey()}: its mark's try ended at once — ${codeOf(e)}, no try counted`); road = Promise.reject(e); }
+    road.catch(() => { })
+      .finally(() => { if (this._pushing === holding) this._pushing = null; release(); if (threw) this._armMarkAgain(expected, conn); });
   }
   /** device-update unit 3 (主开发 r14890): THE OWNER's PRESS — ONE try now of this machine's agent update over its OPEN link, by a
    *  mark's own road (the hold, the hello's ceiling, the drop and the dial that follows). Refused BEFORE anything is sent, by a closed
@@ -583,10 +601,16 @@ class DeviceManager {
     // inside this one); the next hello arms it again from the record
     this._clearMark();   // the press's own: its link's mark goes
     let release = null; const holding = { on: conn, done: new Promise((r) => { release = r; }) };
-    this._pushing = holding;
+    this._pushing = holding;   // the press's own hold
     this._journalLine(`[agentd] update to ${expected} of machine ${this._machineKey()}: the owner's press on an idle link — try ${led.tries + 1}`);
-    const done = this._pushOverLink({ from, expected, mux: conn.mux, platform: conn.info.platform, info: conn.info, asked: { ok: true, ask: 'allowed', answeredBy: by }, mark: true, press: true })
-      .then(() => ({ ok: true }), (e) => ({ ok: false, code: codeOf(e) }))
+    // r14897 (3): THE HOLD IS NEVER LEFT STANDING — a synchronous throw of the push road after the hold is set settles as a failure, and
+    // the hold goes with it (else every later connect of this machine would wait for ever)
+    let road; try { road = this._pushOverLink({ from, expected, mux: conn.mux, platform: conn.info.platform, info: conn.info, asked: { ok: true, ask: 'allowed', answeredBy: by }, mark: true, press: true }); } catch (e) { this._journalLine(`[agentd] update to ${expected} of machine ${this._machineKey()}: the owner's press ended at once — ${codeOf(e)}, no try counted`); road = Promise.reject(e); }
+    // r14897 (4), r14901 (2)(4): a press that pushed NOTHING says so — never «ok» — and ONLY a press that pushed nothing on a link that
+    // still stands arms its mark again («held» for its unit, or a road that threw at once): a gone link never passes the guard of
+    // _armMarkAgain, and a failed push dropped its own link. The re-arm never throws into the press's end
+    const done = road.then((v) => (v && v.pushed === false ? { ok: false, code: v.why } : { ok: true }), (e) => ({ ok: false, code: codeOf(e) }))
+      .then((end) => { if (!end.ok) this._armMarkAgain(expected, conn); return end; })   // the press's own mark again
       .finally(() => { if (this._pushing === holding) this._pushing = null; release(); });
     return { ok: true, code: 'started', done };
   }
@@ -1416,6 +1440,10 @@ class DeviceManager {
       }
       this._helloFoldEnd(req, gen0);   // B-0194: allowed — its refusals' count said first
       if (!this._conn || this._conn.mux !== mux) { this._log('[agentd] the update was allowed but its link is gone — the next hello asks again'); return; }
+      // device-update unit 3 (r14897 (5)): NEVER TWO UPDATES ON ONE CHANNEL — an Allow of a standing card while a push runs on this link
+      // (a press or a mark, after its Hub automation was set to allow) is refused and said: the running update is its road (with the
+      // automation at allow the next hello pushes, it does not ask)
+      if (this._pushing || this._liveTries.size) { this._journalLine(`[agentd] update to ${expected} of machine ${this._machineKey()}: an Allow came while another update runs on its link — not pushed twice: the running update is its road, its end on the machine's row`); return; }   // r14901 (1): where the person's answer went, in the journal
       return this._pushOverLink({ from, expected, mux, sock, platform, asked: g, cure });
     }).catch((e) => this._log(`[agentd] the allowed update did not land: ${e && e.message}${e && e.linkDropped ? ' — its link was dropped; the update is asked again at the next hello' : ''}`));   // r14742 (c): the drop said, where it happened
   }
@@ -1445,8 +1473,8 @@ class DeviceManager {
     // the unit's read on THIS link: a mark's push holds it (r14735), so the read's requests name it (`on`) and pass that hold
     const on = this._pushing && this._pushing.on && this._pushing.on.mux === mux ? this._pushing.on : null;
     return (cureNow ? this._unitCure(DP.reportOf(this._conn.info && this._conn.info.policy), (line, ms) => this._request({ op: 'run-cmd', cmd: 'sh', args: ['-c', line], timeoutMs: ms, waitMs: ms + this._unitCureMs.wait, by: BY_UNIT_CURE }, { asked, on })) : Promise.resolve(null)).then((v) => {
-      if (!this._conn || this._conn.mux !== mux) { this._log('[agentd] the unit was read but its link is gone — the next hello asks again'); return; }   // r10430: nothing of a gone link writes a row
-      if (v) { this._saidUnitCure(v, from, expected); if (v.act === 'hold') return; }
+      if (!this._conn || this._conn.mux !== mux) { this._log('[agentd] the unit was read but its link is gone — the next hello asks again'); return { pushed: false, why: 'link-gone' }; }   // r10430: nothing of a gone link writes a row
+      if (v) { this._saidUnitCure(v, from, expected); if (v.act === 'hold') return { pushed: false, why: 'held' }; }   // unit 3 (r14897 (4)): a road that pushed nothing says so
       const pushId = this._tryStart(expected, this._ledgerRead(expected));   // r14735 MUST 2: counted at its start WITH its own word
       try { this._onUpgradeBegin?.(from, expected, { platform }); } catch { }
       // r14742 (a): a MARK's push has people waiting behind it (its hold): the hello's ceiling (2 min); an owner's Allow alone keeps 5
