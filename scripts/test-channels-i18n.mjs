@@ -257,6 +257,8 @@ export function partsOf(table, part, parts = I18N_PARTS) {
   const count = Object.fromEntries(parts.map((q) => [q, table.filter(([, r]) => r === q).length]));
   return { mine: count[part] || 0, count, twice, none, whole: parts.includes(part) && new Set(ids).size === ids.length && !twice.length && !none.length && parts.every((q) => count[q] > 0) };
 }
+/** 主开发 r14633 (1): THE PROCESS IS BOUND TO ITS PART — PURE: `file` (a process's own script) is the row the table names for `part` */
+export function boundTo(file, part) { return path.basename(String(file || '')).replace(/\.mjs$/, '') === I18N_ROW[part]; }
 
 const RUN_HERE = (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) || globalThis.__VS_CHANNELS_I18N_PART !== undefined;
 if (RUN_HERE) {
@@ -278,6 +280,12 @@ if (RUN_HERE) {
   const another = (q) => I18N_PARTS[(I18N_PARTS.indexOf(q) + 1) % I18N_PARTS.length];
   ok(!partsOf([...I18N_SECTIONS, [I18N_SECTIONS[0][0], another(I18N_SECTIONS[0][1])]], PART).whole && !partsOf([...I18N_SECTIONS, ['⑥ planted', 'neither']], PART).whole && !partsOf(I18N_SECTIONS, 'all').whole && !partsOf(I18N_SECTIONS.filter(([, q]) => q !== 'auto'), PART).whole,
     'r14616 CONTROLS: a section named in two parts, one in no part, a part that is no part, a part left empty — each is red');
+  // 主开发 r14633 (1): the table proves itself disjoint and whole, not that each row's process runs its own part (a twin copied with the
+  // wrong part word leaves a family run by no process while every row reads green): this process's own file is the row the table names
+  // for the part it was handed
+  ok(verdictOf(boundTo(process.argv[1], PART)), `r14633 THIS PROCESS RUNS ITS OWN ROW'S PART: ${path.basename(String(process.argv[1] || '?'))} is ${I18N_ROW[PART] || '?'}, the row the table names for the ${PART} part`, JSON.stringify({ file: process.argv[1] || null, part: PART }));
+  ok(!boundTo(path.join(repo, 'scripts', `${I18N_ROW[another(PART)]}.mjs`), PART) && !boundTo(path.join(repo, 'scripts', 'test-channels-i18n-im.mjs'), 'auto') && !boundTo(path.join(repo, 'scripts', 'test-channels-i18n.mjs'), 'im') && verdictOf(boundTo(path.join(repo, 'scripts', 'test-channels-i18n-auto.mjs'), 'auto')),
+    'r14633 CONTROLS: another row\'s file handed this part, the IM twin handed the auto part, the census file handed the IM part — each is red; the auto twin handed its own part is bound');
   CUR = null;
 
   await section('① the pure census can go red', async () => {
