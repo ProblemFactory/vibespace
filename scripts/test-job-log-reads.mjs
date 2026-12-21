@@ -1279,7 +1279,9 @@ console.log('⑮ row B-1ec1 slice C (主开发 r14702) — after the boot\'s fir
 {
   const PI = require(path.join(ROOT, 'src/proc-identity.js'));
   const { spawn } = require('node:child_process');
-  const T2 = Date.now() - 180e3;
+  // 主开发 r14941 (c): a FIXED start with no clock read (2025-12-21T00:00:00Z) — a run started long ago serves every leg that uses it, and a
+  // start time is no span: the one clock subtraction slice C added was taken by the wall-clock census as a span seed by name
+  const T2 = 1766275200000;
   // stand-in file layers (the engine's recFs and archiveFs seams), each scene FORMED BY CONSTRUCTION: a read that matches `held` never
   // answers until `gate` opens (open: the disk's own answer) — a data folder that does not answer, never a timing
   const layer = (held = () => false) => { let open = null; const L = { reads: 0, names: [], gate: new Promise((r) => { open = r; }) }; L.open = () => open(); L.readFile = async (p) => { L.reads++; L.names.push(path.basename(p)); if (held(p)) await L.gate; return fs.promises.readFile(p, 'utf-8'); }; return L; };
