@@ -233,8 +233,9 @@ async function lastCodexTurnContextAsync(threadId, { fsp = fs.promises } = {}) {
  *  rollout's session_meta whose id IS the thread's (a sub-agent's and a fork's rollout carry copied ancestor metas before their
  *  own — never theirs). The program writes it once, at the thread's create (codex 0.177.3, codex-rs/rollout/src recorder: a
  *  resume's arm sets no meta and only appends), so it is the folder the thread was made in. The rollout's HEAD only
- *  (THREAD_META_HEAD_BYTES), read whole through the counted reader. → { state: 'read', folder } | { state: 'not-found' } (no
- *  rollout) | { state: 'no-own-meta' } (none in the head names the thread) | { state: 'not-read', code } (a read that failed) */
+ *  (THREAD_META_HEAD_BYTES), read whole through the counted reader, never a synchronous call. → { state: 'read', folder } |
+ *  { state: 'not-found' } (no rollout) | { state: 'no-own-meta' } (none in the head names the thread) | { state: 'other-machine' }
+ *  (the rollout found is the remote-rollouts cache's copy) | { state: 'not-read', code } (compressed, by its name; a failed read) */
 async function codexThreadOwnFolderAsync(threadId, { fsp = fs.promises } = {}) {
   const id = String(threadId || '');
   const code = (e, d) => String((e && e.code) || d).slice(0, 40);
@@ -242,7 +243,12 @@ async function codexThreadOwnFolderAsync(threadId, { fsp = fs.promises } = {}) {
   let found = null;
   try { found = await findCodexSessionJsonlPathAsync(id); } catch (e) { return { state: 'not-read', code: code(e, 'index') }; }
   if (!found) return { state: 'not-found' };
-  let fp; try { fp = plainJsonlPath(found); } catch (e) { return { state: 'not-read', code: code(e, 'compressed') }; }
+  // round 388 (主开发 r14880): NO SYNCHRONOUS CALL on this road — a compressed rollout is told by its NAME alone and not read (its
+  // plain copy would be a whole decompress and a whole-file write on the hub's thread); a rollout found under the remote-rollouts
+  // cache is ANOTHER machine's copy, never judged as this machine's; the found file itself is read through fs.promises
+  if (String(found).startsWith(CODEX_REMOTE_ROOT + path.sep)) return { state: 'other-machine' };
+  if (isZstPath(found)) return { state: 'not-read', code: 'compressed' };
+  const fp = found;
   let fh = null;
   try {
     const st = await fsp.stat(fp);

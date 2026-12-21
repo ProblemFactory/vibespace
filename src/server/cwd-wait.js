@@ -157,10 +157,12 @@ function probeChild(file, args, cwd, { bound = PROBE_BOUND_MS, timeout = PROBE_M
 /** 主开发 r14865 (lane hub-loop-stalls, unit three) — A FOLDER'S PROOF on the same one probe line: is `p` a directory on THIS
  *  machine now, and its real path. → { state: 'dir', real } | { state: 'gone' } | { state: 'not-dir' } | { state: 'not-read' }
  *  (wedged, cooling, killed, or a directory the probe could not enter). Never node fs: one bounded child, the service env, the
- *  path as an argument (never in the script's text). */
+ *  path as an argument (never in the script's text). `opts.label` (round 388): what the probe's own warnings and its wedged record
+ *  name — the asking step's label, never the folder's path. */
 const DIR_SCRIPT = 'if [ -d "$1" ]; then cd -P -- "$1" 2>/dev/null && pwd -P || exit 4; elif [ -e "$1" ]; then exit 3; else exit 1; fi';
 function dirAt(p, opts = {}) {
-  const run = probeLine.then(() => probeChild('sh', ['-c', DIR_SCRIPT, 'dir-at', String(p)], p, opts));
+  const label = typeof opts.label === 'string' && opts.label ? opts.label : 'a folder (dirAt)';
+  const run = probeLine.then(() => probeChild('sh', ['-c', DIR_SCRIPT, 'dir-at', String(p)], label, opts));
   probeLine = run.catch(() => null);
   return run.then((r) => {
     if (r.code === 0) { const real = String(r.out).replace(/\n+$/, ''); return real.startsWith('/') ? { state: 'dir', real } : { state: 'not-read' }; }

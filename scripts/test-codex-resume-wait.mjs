@@ -30,7 +30,10 @@
 //   ⑫ THE THREAD'S OWN FOLDER AT A RESUME (主开发 r14865 / r14868, unit three): over planted rollouts, the REAL store hook and the
 //      REAL probe line — moved back only on the proof (a second start writes and says nothing), the same by its real path, kept and
 //      said once (gone after a home rename, not a directory, not found, only a copied meta, a paired machine), a sub-agent's own
-//      meta; and through the REAL start road (the wrapper's CODEX_WEBUI_CWD). REDs: copies of the step and of the adapter's reader
+//      meta; and through the REAL start road (the wrapper's CODEX_WEBUI_CWD). REDs: copies of the step and of the adapter's reader.
+//      ROUND 388 (主开发 r14880): a compressed rollout kept with NO synchronous call (its sync open made to throw), a meta past the
+//      head's bound, a failed read and the read's bound, the probe's «not read» (own and handed; a shut folder; a wedged line, its
+//      label never a path), a dash-led path, the shared child equal to the base's probe, another machine's copy, the words, the cap
 import './scratch.mjs';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -982,6 +985,9 @@ console.log('— ⑫ THE THREAD\'S OWN FOLDER AT A RESUME (主开发 r14865 / r1
   plant(T(8), [meta(P0, PX), meta(T(8), A), turn(B)]);            // a sub-agent's rollout: the parent's meta first, its own second
   plant(T(9), [meta(T(9), A), turn(B)]);                          // a PAIRED machine's conversation whose id this disk also holds
   plant(T(10), [meta(T(10), A), turn(B)]);                        // the start road's own leg
+  plant(T(11), [meta(T(11), A)]);                                 // round 388: a COMPRESSED rollout (renamed .jsonl.zst below, before any lookup walks)
+  fs.renameSync(path.join(SDIR, `rollout-2026-12-21T00-00-00-${T(11)}.jsonl`), path.join(SDIR, `rollout-2026-12-21T00-00-00-${T(11)}.jsonl.zst`));
+  plant(T(12), [...Array.from({ length: 3000 }, () => turn(B)), meta(T(12), A)]);   // round 388: its own meta past the head's bound (300 KB in)
   const judge = async (M, id, handed, extra = {}, store = hstore) => {
     const lines = [];
     const r = await M.startFolder({ data: { resume: true, resumeId: id, ...extra }, cwd: handed, hstore: store, log: (l) => lines.push(l) });
@@ -992,7 +998,7 @@ console.log('— ⑫ THE THREAD\'S OWN FOLDER AT A RESUME (主开发 r14865 / r1
   const NO_LINK = cut(RTF_SRC, "  if (h && h.state === 'dir' && h.real === o.real) return out('same');", "  if (false) return out('same');", 'the real-path sameness cut', 'tf-no-link');
   const NO_PROOF = MK.load(RTF_PATH, anchored(anchored(anchored(RTF_SRC, "  if (st === 'gone') return keep('gone');\n", '', 'the proof cut: gone'), "  if (st === 'not-dir') return keep('not-dir');\n", '', 'the proof cut: not a directory'), "  if (st !== 'dir') return keep('not-read');\n", '', 'the proof cut: not read'), 'tf-no-proof');
   const NO_PAIRED = cut(RTF_SRC, "  if (data.hostId && data.hostId !== 'local') return keep('paired', String(data.hostId));\n", '', 'the paired guard cut', 'tf-no-paired');
-  const NO_ONCE = cut(RTF_SRC, '    if (!said.has(k)) { said.add(k); try {', '    { try {', 'the said-once memory cut', 'tf-no-once');
+  const NO_ONCE = cut(RTF_SRC, '    if (!said.has(k)) {\n', '    {\n', 'the said-once memory cut', 'tf-no-once');
   // the ADAPTER's reader with its id match cut — the head's FIRST session_meta taken, whoever's it is
   const CX_PATH = 'src/adapters/codex.js', CX_SRC = read(CX_PATH);
   const CXfirst = MK.load(CX_PATH, anchored(CX_SRC, "      if (!r || r.type !== 'session_meta' || !r.payload || String(r.payload.id || '') !== id) continue;\n", "      if (!r || r.type !== 'session_meta' || !r.payload) continue;\n", 'the own-meta id match cut'), 'tf-first-meta');
@@ -1059,6 +1065,80 @@ console.log('— ⑫ THE THREAD\'S OWN FOLDER AT A RESUME (主开发 r14865 / r1
   const cwdOf = (x) => (x.spawned[0] && x.spawned[0].env && x.spawned[0].env.CODEX_WEBUI_CWD) || null;
   ok(cwdOf(rd) === A && cwdOf(rdR) === B,
     '⑫ (f) THROUGH THE REAL START ROAD: a Codex chat resume handed B spawns its wrapper in the thread\'s own folder A (CODEX_WEBUI_CWD); RED (the release\'s road, the step cut): in B', JSON.stringify({ rd: cwdOf(rd), rdR: cwdOf(rdR), errors: rd.sent.filter((m) => m.type === 'error').map((m) => m.code || m.message) }));
+
+  // ── round 388 (主开发 r14880): the follow's must and its seven ──
+  const CXA = require(path.join(REPO, CX_PATH)), CW_PATH = 'src/server/cwd-wait.js', CW_SRC = read(CW_PATH), CW = require(path.join(REPO, CW_PATH));
+  // (g) THE MUST — NO SYNCHRONOUS CALL: a COMPRESSED rollout is told by its name alone and kept, with the synchronous calls on its path
+  // made to throw (and counted); RED: the unit's first form (the plain copy asked synchronously) makes them
+  const syncHits = async (fn) => {
+    const names = ['openSync', 'readFileSync', 'statSync'], saved = names.map((n) => fs[n]); let hits = 0;
+    names.forEach((n, i) => { fs[n] = function (p, ...a) { if (String(p).includes(T(11))) { hits++; throw Object.assign(new Error('the hub\'s thread read a compressed rollout synchronously'), { code: 'EPLANTED' }); } return saved[i].call(this, p, ...a); }; });
+    try { return { r: await fn(), hits }; } finally { names.forEach((n, i) => { fs[n] = saved[i]; }); }
+  };
+  const CXsync = MK.load(CX_PATH, anchored(CX_SRC, "  if (isZstPath(found)) return { state: 'not-read', code: 'compressed' };\n  const fp = found;\n", "  let fp; try { fp = plainJsonlPath(found); } catch (e) { return { state: 'not-read', code: code(e, 'compressed') }; }\n", 'the unit\'s first form: the plain copy asked synchronously'), 'tf-sync-plain');
+  const z1 = await syncHits(() => judge(RTF, T(11), B)), zR = await syncHits(() => judge(RTF, T(11), B, {}, { threadFolder: (id) => CXsync.codexThreadOwnFolderAsync(id) }));
+  ok(z1.r.verdict === 'kept-not-read' && z1.r.cwd === B && z1.hits === 0 && zR.hits > 0,
+    '⑫ (g) THE MUST (round 388): a COMPRESSED rollout is told by its name and kept («not read»), NO synchronous call on the hub\'s thread (the open, the read and the stat of its path made to throw: none made); RED: the first form asks the plain copy synchronously', JSON.stringify({ z1: z1.r, hits: z1.hits, redHits: zR.hits }));
+  // (h) a META PAST THE HEAD's BOUND (its own meta after 300 KB of records): kept «not read», never a later or a copied folder
+  const hd = await judge(RTF, T(12), B);
+  ok(hd.verdict === 'kept-not-read' && hd.cwd === B && hd.lines[0] === RTF.WORDS['not-read'](T(12)), '⑫ (h) its own meta past the head\'s bound: kept «not read», said once', JSON.stringify(hd));
+  // (i) THE READER's FAILED READ and THE BOUND: a stat that fails is «not read» with its code; a hook that answers past the bound is
+  // «not read» (kept) — RED: the bound cut takes the late answer and moves it
+  const failing = { stat: async () => { throw Object.assign(new Error('planted'), { code: 'EIO' }); }, open: async () => { throw Object.assign(new Error('planted'), { code: 'EIO' }); } };
+  const rf = await CXA.codexThreadOwnFolderAsync(T(1), { fsp: failing });
+  const fk = await judge(RTF, T(13), B, {}, { threadFolder: (id) => CXA.codexThreadOwnFolderAsync(T(1), { fsp: failing }) });
+  const late = { threadFolder: () => new Promise((r) => setTimeout(() => r({ state: 'read', folder: A }), 300)) };
+  const NO_BOUND = cut(RTF_SRC, "    own = await Promise.race([hstore.threadFolder(id), new Promise((res) => { timer = setTimeout(() => res({ state: 'not-read', code: 'bound' }), boundMs); if (timer.unref) timer.unref(); })]);\n", '    own = await hstore.threadFolder(id);\n', 'the bound cut', 'tf-no-bound');
+  const bd = await RTF.startFolder({ data: { resume: true, resumeId: T(14) }, cwd: B, hstore: late, log: () => { }, boundMs: 50 });
+  const bdR = await NO_BOUND.startFolder({ data: { resume: true, resumeId: T(14) }, cwd: B, hstore: late, log: () => { }, boundMs: 50 });
+  ok(rf.state === 'not-read' && rf.code === 'EIO' && fk.verdict === 'kept-not-read' && bd.verdict === 'kept-not-read' && bd.cwd === B && bdR.verdict === 'moved',
+    '⑫ (i) the reader\'s failed read: «not read» with its code, kept; a home that answers past the bound (a few seconds; 50 ms here): kept «not read», the start never held; RED: without the bound the late answer moves it', JSON.stringify({ rf, fk: fk.verdict, bd: bd.verdict, bdR: bdR.verdict }));
+  // (j) THE PROBE's «not read», for the own folder (kept) and for the handed one (the own folder proved: moved); the REAL probe on a
+  // directory that cannot be entered; a WEDGED line answers «not read» — for an ordinary start's probe too — its record and warning
+  // naming the step's LABEL, never the folder's path
+  const stubDir = (map) => async (p) => map[p] || { state: 'not-read' };
+  const jo = await RTF.startFolder({ data: { resume: true, resumeId: T(15) }, cwd: B, hstore: { threadFolder: async () => ({ state: 'read', folder: A }) }, dirAt: stubDir({}), log: () => { } });
+  const jh = await RTF.startFolder({ data: { resume: true, resumeId: T(16) }, cwd: B, hstore: { threadFolder: async () => ({ state: 'read', folder: A }) }, dirAt: stubDir({ [A]: { state: 'dir', real: A } }), log: () => { } });
+  const SHUT = path.join(base12, 'shut'); fs.mkdirSync(SHUT); fs.chmodSync(SHUT, 0o000);
+  const asRoot = typeof process.getuid === 'function' && process.getuid() === 0;
+  const shut = await CW.dirAt(SHUT, { label: 'a suite\'s shut folder' }); fs.chmodSync(SHUT, 0o755);
+  const FAKE = fs.mkdtempSync(path.join(TMP, 'tf-fake-')); fs.writeFileSync(path.join(FAKE, 'sh'), '#!/bin/bash\nsleep 0.6\nexit 0\n', { mode: 0o755 });
+  const warned = [], LABEL = '[codex-folder] a suite — its thread\'s own folder', OLD_PATH = process.env.PATH;
+  process.env.PATH = `${FAKE}:${OLD_PATH}`;
+  let wedge, during, rec;
+  try { wedge = await CW.dirAt(A, { label: LABEL, bound: 150, warn: (m) => warned.push(m) }); rec = CW.probeWedged(); during = await CW.missingAt(GONE); }
+  finally { process.env.PATH = OLD_PATH; }
+  await sleep(800);   // the planted child ends: the line is free again
+  const after = await CW.dirAt(A, { label: LABEL });
+  ok(jo.verdict === 'kept-not-read' && jo.cwd === B && jh.verdict === 'moved' && jh.cwd === A
+    && (asRoot || shut.state === 'not-read') && wedge.state === 'not-read' && during === false && rec && rec.cwd === LABEL && !String(rec.cwd).includes(base12)
+    && warned.length === 1 && warned[0].includes(LABEL) && !warned[0].includes(A) && CW.probeWedged() === null && after.state === 'dir',
+    '⑫ (j) the probe\'s «not read»: for the own folder kept, for the handed one (the own folder proved) moved; a directory that cannot be entered reads «not read» (the real probe' + (asRoot ? ', not judged as root' : '') + '); a WEDGED line answers «not read» to an ordinary start\'s probe too, its record and its warning naming the step\'s label, never the folder\'s path; the line free again when the child ends', JSON.stringify({ jo: jo.verdict, jh: jh.verdict, shut, wedge, during, rec, warned, after }));
+  // (k) A PATH THAT BEGINS WITH A DASH: an own «folder» that is no absolute path is kept «not read»; the probe takes a dash-led path as
+  // an operand, never an option
+  const dk = await RTF.startFolder({ data: { resume: true, resumeId: T(17) }, cwd: B, hstore: { threadFolder: async () => ({ state: 'read', folder: '-rf' }) }, log: () => { } });
+  const dd = await CW.dirAt('-n', { label: 'a suite' }), dm = await CW.missingAt('-n');
+  ok(dk.verdict === 'kept-not-read' && dk.cwd === B && dd.state === 'gone' && dm === true, '⑫ (k) a path that begins with a dash: no absolute own folder ⇒ kept; the probe reads «-n» as a path (gone), never as an option', JSON.stringify({ dk: dk.verdict, dd, dm }));
+  // (l) THE SHARED CHILD ANSWERS AS THE BASE's PROBE DID: missingAt over a folder, a missing path, a file and a dash-led path, the
+  // base's own probeOnce (its text set back in a copy) beside this tree's
+  const NEW_PROBE = CW_SRC.slice(CW_SRC.indexOf('function probeOnce('), CW_SRC.indexOf('/** 主开发 r14865 (lane hub-loop-stalls, unit three) — A FOLDER'));
+  const BASE_PROBE = "function probeOnce(cwd, { bound = PROBE_BOUND_MS, timeout = PROBE_MS, warn = (m) => console.warn(m) } = {}) {\n  if (wedged) return Promise.resolve(false);\n  if (slowAt && Date.now() - slowAt < PROBE_COOL_MS) return Promise.resolve(false);\n  return new Promise((resolve) => {\n    let done = false, t = null;\n    const end = (v) => { if (done) return; done = true; clearTimeout(t); resolve(v); };\n    let child = null;\n    try {\n      child = execFile('test', ['-d', String(cwd)], { timeout, env: require('../agent-env.js').serviceEnv(process.env) }, (err) => {\n        if (wedged && wedged.child === child) wedged = null;\n        if (err && err.killed && !done) { slowAt = Date.now(); }\n        end(!!err && err.code === 1);\n      });\n    } catch { end(false); return; }\n    t = setTimeout(() => { if (done) return; wedged = { child, cwd: String(cwd), at: Date.now() }; end(false); }, bound);\n    if (t && t.unref) t.unref();\n  });\n}\n";
+  const CWbase = MK.load(CW_PATH, anchored(CW_SRC, NEW_PROBE, BASE_PROBE, 'the base\'s own probeOnce set back'), 'tf-base-probe');
+  const probeSet = [A, GONE, FILE, '-n'];
+  const now = [], was = [];
+  for (const p of probeSet) { now.push(await CW.missingAt(p)); was.push(await CWbase.missingAt(p)); }
+  ok(JSON.stringify(now) === JSON.stringify(was) && JSON.stringify(now) === JSON.stringify([false, true, true, true]),
+    '⑫ (l) missingAt through the shared child answers as the base\'s probeOnce did: a folder not missing; a missing path, a file and a dash-led path missing', JSON.stringify({ now, was }));
+  // (m) ANOTHER MACHINE's COPY of the rollout (the remote-rollouts cache) is kept, never judged as this machine's; the adapter's line
+  const om = await judge(RTF, T(18), B, {}, { threadFolder: async () => ({ state: 'other-machine' }) });
+  ok(om.verdict === 'kept-other-machine' && om.cwd === B && om.lines[0] === RTF.WORDS['other-machine'](T(18))
+    && gateOf(CX_SRC.includes("  if (String(found).startsWith(CODEX_REMOTE_ROOT + path.sep)) return { state: 'other-machine' };")),
+    '⑫ (m) a rollout found in the remote-rollouts cache is another machine\'s copy: kept, said once; the adapter answers it so by its path', JSON.stringify(om));
+  // (n) THE WORDS are true in every case (round 388 (4)), and THE SAID-ONCE MEMORY IS CAPPED (the oldest forgotten first)
+  const nf = { threadFolder: async () => ({ state: 'not-found' }) };
+  for (let i = 0; i < RTF.SAID_MAX + 10; i++) await RTF.startFolder({ data: { resume: true, resumeId: `cap-${i}` }, cwd: B, hstore: nf, log: () => { } });
+  ok(RTF.WORDS.moved('X') === '[codex-folder] X — started in its thread\'s own folder (the folder it was handed was another)' && RTF._said.size <= RTF.SAID_MAX,
+    '⑫ (n) the moved line says what is true in every case («the folder it was handed was another»); the said-once memory stays within its cap', JSON.stringify({ size: RTF._said.size, max: RTF.SAID_MAX }));
 }
 
 try { fs.rmSync(TMP, { recursive: true, force: true }); } catch { }
