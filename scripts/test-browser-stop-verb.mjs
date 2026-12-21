@@ -300,8 +300,8 @@ cdpTargets.set('ws://127.0.0.1:1/devtools/browser/fake-vs-' + KEY_A, [{ targetId
   const NU = "  if (known.some((h) => h.unreadable === true)) return no('groups_unreadable'";
   const MU = MUT.load('src/browser-profiles.js', anchored(src, NU, "  if (false) return no('groups_unreadable'", 'no-unreadable'), 'no-unreadable');
   ok(src.split(NU).length === 2 && MU.stopVerdict({ live: true, holders: [{ turn: 'idle', granted: false, unreadable: true }], kind: 'own', takenOver: false, watched: false, personBrowsing: false, tabsKept: true }).stop === true, '⑤ RED without the unreadable line a holder whose Task Groups could not be read would have its browser STOPPED — an unknown reach admitted');
-  const N3 = "  if (holders.length === 0) return no('no_holder'";
-  const M3 = MUT.load('src/browser-profiles.js', src.replace(N3, "  if (false) return no('no_holder'"), 'vacuous');
+  const N3 = "  if (holders.length === 0) { const w = noHolderWords(";   // 主开发 r14958 (D): the no-holder line says each cause in its own words
+  const M3 = MUT.load('src/browser-profiles.js', src.replace(N3, "  if (false) { const w = noHolderWords("), 'vacuous');
   // 主开发's four in-suite mutants: reach moved below the live facts; the in-flight line removed; the new refusal removed; a helper's tabs forced kept
   const base5 = { live: true, holders: [{ turn: 'idle', granted: true }], kind: 'own', takenOver: false, watched: false, personBrowsing: false, inFlight: null, tabsKept: true };
   const RL = "  if (known.some((h) => h.granted !== true && h.unreadable !== true)) return no('not_granted', 'it is not yours: a conversation outside this key\\'s reach holds it');\n";
@@ -466,6 +466,124 @@ console.log('— B-346d U2a\'s form: a daemon that is not the process the hub re
       ok(unkOld.r2.notStartedByHub === true && unkOld.kept, `RED CONTROL: a copy that reads an unknown start as «not the recorded process» says what it does not know (the daemon still adopted)`, { mark: unkOld.r2.notStartedByHub, kept: unkOld.kept });
     }
   } finally { for (const c of owned) { try { c.kill('SIGKILL'); } catch { } } }
+}
+
+// ── 主开发 r14958 (A) (B) (D): A LEASE FOLLOWS ITS CONVERSATION; ONE READER OF ITS HOLDER; THE DOOR's WORDS TRUE FOR EACH CAUSE ──
+// A RESUME starts a NEW session id and keeps the conversation's browser key (browser-profiles browserKeyFor): a lease taken before it
+// names the old id. (B) the stop rows name the LIVE conversation carrying the lease's key (the keeper's holderOf), so the door finds
+// that holder and judges it — RED: a keeper copy whose rows read the lease's stored id answers «not yours» (the old id runs nowhere).
+// (A) the reconcile re-points the lease (and a child's handle and lease, by its parent's key) to the live id, said once by ids — at the
+// LOAD (the boot's own call, graceMs 0) and at a tick; a lease whose key nobody carries is dropped as today — RED: a copy without the
+// re-point keeps the old id; a copy that carries every lease (the blanket) keeps the one nobody carries. (D) «no conversation holds
+// it» is said only when no lease stands, in each cause's own words — RED: the release's one sentence, said first, for every cause.
+console.log('— 主开发 r14958: a lease follows its conversation (a resume\'s new id); the door reads the live holder by its key; the no-holder words per cause');
+{
+  const HM = require('../src/browser-human.js');
+  const MUT3 = mutantCopies('browser-stop-verb-lease', path.resolve(path.dirname(new URL(import.meta.url).pathname), '..'));
+  const ksrcL = fs.readFileSync(path.resolve(path.dirname(new URL(import.meta.url).pathname), '..', 'src', 'server', 'browser-keeper.js'), 'utf8');
+  const psrcL = fs.readFileSync(path.resolve(path.dirname(new URL(import.meta.url).pathname), '..', 'src', 'browser-profiles.js'), 'utf8');
+  const ROWS_AT = 'return l ? holderOf(l) || l.sessionId || null : null; };';
+  const KROWS = MUT3.load('src/server/browser-keeper.js', anchored(ksrcL, ROWS_AT, 'return l ? l.sessionId || null : null; };', 'rows-by-stored-id'), 'rows-by-stored-id');   // stale-pins: kept — the red copy's text IS the release's row (the stored id), put back on purpose
+  const MOVE_AT = '    for (const l of reg.leases) { const h = holderOf(l); if (h && l.sessionId !== h) {';
+  const KNOMOVE = MUT3.load('src/server/browser-keeper.js', anchored(anchored(ksrcL, MOVE_AT, '    for (const l of []) { const h = holderOf(l); if (h && l.sessionId !== h) {', 'no-repoint'),
+    "    for (const [k, c] of Object.entries(reg.children)) { if (!c || typeof c !== 'object' || !c.sessionId) continue; const h = holderOf({ browserKey: k });", "    for (const [k, c] of []) { if (!c || typeof c !== 'object' || !c.sessionId) continue; const h = holderOf({ browserKey: k });", 'no-repoint-children'), 'no-repoint');
+  const DROP_AT = '    const r = B.reconcileLeases({ leases: reg.leases, liveKeys: live, now: now(), graceMs });';
+  const KBLANKET = MUT3.load('src/server/browser-keeper.js', anchored(ksrcL, DROP_AT, '    const r = B.reconcileLeases({ leases: reg.leases, liveKeys: new Set([...live, ...reg.leases.map((l) => l.browserKey)]), now: now(), graceMs });', 'blanket'), 'blanket');
+  ok(ksrcL.includes('    const r = reconcile({ graceMs: 0 });') && ksrcL.includes('  async function boot() {'), 'r14958 the LOAD\'s reconcile is the boot\'s own call (graceMs 0) — the store legs below call it as the boot does (source pin)');
+  const mk = (Km, tag, live) => {
+    const dataDir = path.join(ROOT, 'lease-' + tag); fs.mkdirSync(dataDir, { recursive: true });
+    const lines = [], log = { log: (l) => lines.push(String(l)), warn: (l) => lines.push(String(l)), error() { }, info() { } };
+    const k = Km.create({ dataDir, homeDir: HOME, env: () => rtEnv, serverSetting: (x) => settings[x], liveKeys: () => new Set(live.keys()), liveSessionOf: (bk) => live.get(bk) || null,
+      runtime: F.createBrowserRuntime({ env: rtEnv }), facts: F.createBrowserFacts({ env: rtEnv }), limits: { ...LIMITS, CONCURRENT_CAP: 8 }, log, tickMs: 3600e3, install: false, conversationFacts: () => ({ turn: 'idle' }) });
+    keepers.push(k);
+    return { k, lines };
+  };
+  // (B) the door: a named profile attached BEFORE the resume (under its old id); the conversation runs as sess-a now, its key the same
+  const doorScene = async (Km, tag) => {
+    const { k } = mk(Km, tag, new Map([[KEY_A, 'sess-a']]));
+    const p = k.createProfile({ label: 'Before the resume ' + tag }, { owner: { kind: 'instance', id: null } });
+    try { await k.attach({ profileId: p.id, browserKey: KEY_A, sessionId: 'sess-a-before', by: 'user' }); } catch { }
+    await until(() => k.stopRows().some((r) => r.id === p.id), 5000);
+    const row = k.stopRows().find((r) => r.id === p.id) || null;
+    const stored = (k._reg().leases.find((l) => l.profileId === p.id) || {}).sessionId || null;   // read before the door (no reconcile has run)
+    const v = OPS.automationVerbs({ activeSessions: sessions, browsers: { rows: () => k.stopRows(), stop: (id) => k.managerStop(id) } });
+    const door = await v['browsers.stop']({ id: p.id, closeTabs: true }, { caller: { conversationId: 'e2e00000-0000-4000-8000-0000000000ee' }, keyId: 'k1', reach: KEY1 });
+    try { await k.stop(p.id, { why: 'user' }); } catch { }
+    return { row, door, stored };
+  };
+  const D1 = await doorScene(K, 'live'), D0 = await doorScene(KROWS, 'stored-id');
+  ok(!!D1.row && D1.row.holders.length === 1 && D1.row.holders[0].sessionId === 'sess-a' && D1.stored === 'sess-a-before' && D1.door.ok === true && D1.door.freed === true,
+    'r14958 (B) a lease taken BEFORE a resume (its stored id the old one): the stop rows name the LIVE conversation carrying its key, and the door judges THAT holder — idle, within reach ⇒ stopped (the lease\'s own id untouched until the reconcile)', { row: D1.row && D1.row.holders, stored: D1.stored, door: D1.door });
+  ok(!!D0.row && D0.row.holders[0].sessionId === 'sess-a-before' && D0.door.ok === false && D0.door.code === 'not_granted', 'RED CONTROL (B): a keeper copy whose rows read the lease\'s STORED id answers «not yours» for the conversation\'s own browser (the old id runs nowhere)', { row: D0.row && D0.row.holders, door: D0.door });
+  // (A) + the two STORE legs: a store written before this unit (leases under older ids), judged at the LOAD by the boot's own reconcile
+  const KEY_C = 'bk-0000c003';
+  const storeScene = (Km, tag) => {
+    const { k, lines } = mk(Km, tag, new Map([[KEY_A, 'sess-a']]));
+    const p = k.createProfile({ label: 'Store ' + tag }, { owner: { kind: 'instance', id: null } });
+    const lease = (browserKey, sessionId) => ({ profileId: p.id, browserKey, sessionId, targetId: null, since: Date.now() - 86400e3, input: 'agent', viewers: 0, carrierLostAt: null });
+    k.reshapeStore((reg) => { reg.leases.push(lease(KEY_A, 'sess-a-before'), lease(KEY_A + '.1', 'sess-a-before'), lease(KEY_C, 'sess-gone')); reg.children[KEY_A + '.1'] = { parent: KEY_A, since: Date.now() - 86400e3, sessionId: 'sess-a-before', carrierLostAt: null }; });
+    const r = k.reconcile({ graceMs: 0 });   // the LOAD: boot()'s own call
+    const L = k._reg().leases.filter((l) => l.profileId === p.id), byKey = (bk) => L.find((l) => l.browserKey === bk) || null;
+    return { r, a: byKey(KEY_A), child: byKey(KEY_A + '.1'), handle: k._reg().children[KEY_A + '.1'] || null, c: byKey(KEY_C), lines };
+  };
+  const S1 = storeScene(K, 'cure'), S0 = storeScene(KNOMOVE, 'no-repoint'), SB = storeScene(KBLANKET, 'blanket');
+  ok(!!S1.a && S1.a.sessionId === 'sess-a' && !!S1.child && S1.child.sessionId === 'sess-a' && !!S1.handle && S1.handle.sessionId === 'sess-a' && S1.r.moved.length === 3 && S1.lines.filter((l) => /re-pointed 3 lease\(s\) to the live conversation/.test(l)).length === 1 && S1.lines.some((l) => l.includes(`${KEY_A} on `) && l.includes('sess-a-before → sess-a')),
+    'r14958 STORE LEG (i): at the LOAD a lease whose id is not live but whose KEY a live conversation carries is RE-POINTED to that id — the child\'s lease and handle by its parent\'s key — said ONCE, by ids', { a: S1.a, child: S1.child, handle: S1.handle, moved: S1.r.moved, said: S1.lines.filter((l) => /re-pointed/.test(l)) });
+  ok(!S1.c && S1.r.dropped.some((d) => d.lease.browserKey === KEY_C && /no live session carries/.test(d.why)), 'r14958 STORE LEG (ii): a lease whose key NOBODY carries (its conversation has no record) is DROPPED by the reconcile, as today', S1.r.dropped.map((d) => [d.lease.browserKey, d.why]));
+  ok(!!S0.a && S0.a.sessionId === 'sess-a-before' && !!S0.handle && S0.handle.sessionId === 'sess-a-before', 'RED CONTROL (A): a keeper copy without the re-point keeps the OLD id on the lease and the child\'s handle (the door then answers «not yours»)', { a: S0.a, handle: S0.handle });
+  ok(!!SB.c && SB.c.sessionId === 'sess-gone', 'RED CONTROL (ii): a copy that carries every lease (the blanket) KEEPS the lease nobody carries', SB.c);
+  // a TICK re-points too (the resume after the load): the live id moves on, the lease follows within one reconcile
+  { const live = new Map([[KEY_A, 'sess-a']]); const { k } = mk(K, 'tick', live);
+    const p = k.createProfile({ label: 'Tick' }, { owner: { kind: 'instance', id: null } });
+    k.reshapeStore((reg) => { reg.leases.push({ profileId: p.id, browserKey: KEY_A, sessionId: 'sess-a', targetId: null, since: Date.now(), input: 'agent', viewers: 0, carrierLostAt: null }); });
+    live.set(KEY_A, 'sess-a-resumed');
+    const r = k.reconcile({ graceMs: B.LEASE_DROP_GRACE_MS });
+    const l = k._reg().leases.find((x) => x.profileId === p.id);
+    ok(!!l && l.sessionId === 'sess-a-resumed' && r.moved.length === 1 && r.dropped.length === 0, 'r14958 (A) a RESUME while running: the tick\'s reconcile re-points the lease to the new id (nothing dropped)', { l, moved: r.moved }); }
+  // (D) the door's words for each cause, through the REAL keeper's rows (no conversation's lease on the browser)
+  const MD = MUT3.load('src/browser-profiles.js', anchored(psrcL, '  if (holders.length === 0) { const w = noHolderWords({ person, personBrowsing, awayForMs, keepMs, idleLimitMs, idleForMs, settingsHeld }); return no(w.code, w.why); }', "  if (holders.length === 0) return no('no_holder', 'no conversation holds it — its own idle clock stops it');", 'release-no-holder'), 'release-no-holder');   // stale-pins: kept — the red copy's text IS the release's no-holder line, put back on purpose
+  const np3 = keeper.createProfile({ label: 'The person\'s own' }, { owner: { kind: 'instance', id: null } });
+  let browsed3 = null; try { browsed3 = await keeper.browse(np3.id); } catch (e) { browsed3 = { error: e && e.message }; }
+  const HK = HM.humanKeyFor(np3.id);
+  try { keeper.humanTake({ key: HK, viewerId: 51 }); } catch { }
+  const rowDrv = keeper.stopRows().find((x) => x.id === np3.id) || null;
+  const drv = await call(np3.id, KEY1, { closeTabs: true });
+  try { keeper.humanRelease({ key: HK, viewerId: 51 }); } catch { }
+  const rowAwy = keeper.stopRows().find((x) => x.id === np3.id) || null;
+  const awy = await call(np3.id, KEY1, { closeTabs: true });
+  const verdictOn = (M, row) => M.stopVerdict({ live: true, holders: row.holders, kind: row.kind, takenOver: row.takenOver, watched: row.viewers > 0, personBrowsing: row.personBrowsing, inFlight: row.inFlight, tabsKept: row.tabsKept, closeTabs: true, person: row.person, awayForMs: row.awayForMs, keepMs: row.keepMs, idleLimitMs: row.idleLimitMs, idleForMs: row.idleForMs, settingsHeld: row.settingsHeld });
+  if (!rowDrv || !rowAwy || rowDrv.person !== 'driving' || rowAwy.person !== 'away') ok(false, 'r14958 (D) NOT FORMED: the person\'s own row did not read driving, then away (the scene is red by name)', { browsed3, drv: rowDrv && rowDrv.person, awy: rowAwy && rowAwy.person });
+  else {
+    ok(rowDrv.holders.length === 0 && drv.code === 'person_browsing' && liveId(np3.id), 'r14958 (D) no conversation\'s lease and the person\'s own row DRIVING ⇒ person_browsing (never «no conversation holds it — its own idle clock stops it»)', drv);
+    ok(awy.code === 'no_holder' && /a person's own browsing holds it \(away for under a minute\)/.test(awy.why) && rowAwy.keepMs > 0 && /their browsing lapses \d+ (h|min) after they left \(in \d+ (h|min)\)/.test(awy.why) && /its idle clock stops it 10 min later/.test(awy.why) && liveId(np3.id),
+      'r14958 (D) the person\'s row AWAY ⇒ «a person\'s own browsing holds it (away for …)», when it lapses and what follows (the idle clock\'s 10 min)', awy);
+    const rd = verdictOn(MD, rowDrv), ra = verdictOn(MD, rowAwy);
+    ok(rd.code === 'no_holder' && /its own idle clock stops it/.test(rd.why) && /its own idle clock stops it/.test(ra.why) && !/person/.test(ra.why), 'RED CONTROL (D): the release\'s line says «no conversation holds it — its own idle clock stops it» while the person DRIVES it and while their row holds it away', { rd: rd.why, ra: ra.why });
+  }
+  try { await keeper.stop(np3.id, { why: 'user' }); } catch { }
+  // no row: the clock ON (its end in minutes) and OFF (browser.idleTimeoutMs 0)
+  const np4 = keeper.createProfile({ label: 'Nobody' }, { owner: { kind: 'instance', id: null } });
+  try { await keeper.attach({ profileId: np4.id, browserKey: KEY_A, sessionId: 'sess-a', by: 'user' }); } catch { }
+  await until(() => liveId(np4.id), 5000);
+  keeper.reshapeStore((reg) => { reg.leases = reg.leases.filter((l) => l.profileId !== np4.id); });
+  const on = await call(np4.id, KEY1, { closeTabs: true });
+  const was = settings['browser.idleTimeoutMs']; settings['browser.idleTimeoutMs'] = 0;
+  const off = await call(np4.id, KEY1, { closeTabs: true });
+  const rowOff = keeper.stopRows().find((x) => x.id === np4.id) || null;
+  settings['browser.idleTimeoutMs'] = was;
+  ok(on.code === 'no_holder' && /no conversation holds it — its own idle clock stops it in (10|9) min/.test(on.why), 'r14958 (D) no lease, no person\'s row, the clock ON ⇒ «its own idle clock stops it in N min» (its end said)', on);
+  ok(off.code === 'no_holder' && /no conversation holds it, and its idle end is off \(browser\.idleTimeoutMs is 0\)/.test(off.why) && !/idle clock stops/.test(off.why), 'r14958 (D) the clock OFF ⇒ «its idle end is off (browser.idleTimeoutMs is 0)» — never «its own idle clock stops it»', off);
+  ok(!!rowOff && /its own idle clock stops it\./.test(verdictOn(MD, rowOff).why), 'RED CONTROL (D): the release\'s line promises the idle clock while the clock is OFF', rowOff && verdictOn(MD, rowOff).why);
+  try { await keeper.stop(np4.id, { why: 'user' }); } catch { }
+  // the PURE words beside them: a keep of 0, the settings unread, a fact not known keeps the words it knows
+  const nh = { live: true, holders: [], kind: 'profile', takenOver: false, watched: false, inFlight: null, tabsKept: false, closeTabs: true };
+  const k0 = B.stopVerdict({ ...nh, person: 'away', personBrowsing: true, awayForMs: 3 * 3600e3, keepMs: 0, idleLimitMs: 600000 });
+  const held = B.stopVerdict({ ...nh, person: 'none', personBrowsing: false, idleLimitMs: 0, settingsHeld: true });
+  const old = B.stopVerdict({ ...nh, personBrowsing: false });
+  const oldP = B.stopVerdict({ ...nh, personBrowsing: true });
+  ok(k0.code === 'no_holder' && /\(away for 3 h\); their browsing does not lapse on its own/.test(k0.why) && /idle end is off while the settings cannot be read/.test(held.why) && old.code === 'no_holder' && /no conversation holds it — its own idle clock stops it\./.test(old.why) && oldP.code === 'person_browsing',
+    'r14958 (D) PURE: a keep of 0 ⇒ «does not lapse on its own»; the settings unread ⇒ said; a row without the facts keeps the words it knows (no guess); a person browsing with no state ⇒ person_browsing', { k0: k0.why, held: held.why, old: old.why, oldP: oldP.code });
+  for (const r of copiesCensus(MUT3.files, MUT3.dir, path.resolve(path.dirname(new URL(import.meta.url).pathname), '..'), { label: 'r14958 controls: ' })) ok(r.pass === true, r.name, r.detail);
 }
 
 report();

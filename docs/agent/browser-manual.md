@@ -931,7 +931,7 @@ With a key that carries `browsers.stop` (the person grants it), you can stop a r
 
 It is REFUSED, with the reason, and nothing is stopped:
 - when your key does not reach every conversation holding it (`not_granted`, asked before anything else is said);
-- when no conversation holds it (`no_holder` — its own idle clock stops it);
+- when no conversation holds it (`no_holder` — the reason says what keeps it running or when it ends: a person's own browsing left away and when that lapses, its idle clock's end, or that its idle end is off; a person browsing in it right now is `person_browsing`);
 - when a holder is not running here (`holder_unknown`);
 - when a holder's Task Groups could not be read just now (`groups_unreadable` — whether it is yours is unknown; ask again);
 - when VibeSpace could not read its browser registry just now (`store_unread` — nothing is stopped; ask again);

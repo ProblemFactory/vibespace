@@ -2742,15 +2742,46 @@ function idleReleaseVerdict({ live = false, turn = null, idleSince = null, now =
  *   inFlight       null | what the dialog watch reports in flight on THIS browser (a page dialog, a browser prompt, a passkey ceremony)
  *   tabsKept       true only where the keeper really keeps the tabs (a conversation's own browser, the kept store wired)
  *   closeTabs      the call accepts that the tabs close
+ *   主开发 r14958 (D) — THE WORDS OF «NO CONVERSATION HOLDS IT», true for each cause (the keeper's row facts; null = not known):
+ *   person         'driving' | 'away' | 'none' — the person's own holder row (BROWSE YOURSELF); null ⇒ read off personBrowsing
+ *   awayForMs      how long the person's row has been AWAY · keepMs its keep while away (0 = it never lapses)
+ *   idleLimitMs    the idle clock's limit (0 = off) · idleForMs how long it has stood with no holder · settingsHeld the settings unread
  */
 const STOP_DOOR = 'A person can stop it from the Browser panel (Stop on its row).';
-function stopVerdict({ live = null, holders = null, kind = null, takenOver = null, watched = null, personBrowsing = null, inFlight = null, tabsKept = null, closeTabs = false } = {}) {
+/** A span in the door's words: «under a minute», «N min», «N h», «N days». */
+function spanWords(ms) {
+  const m = Math.max(0, Number(ms) || 0);
+  if (m < 60000) return 'under a minute';
+  if (m < 120 * 60000) return `${Math.round(m / 60000)} min`;
+  if (m < 48 * 3600000) return `${Math.round(m / 3600000)} h`;
+  return `${Math.round(m / 86400000)} days`;
+}
+/** 主开发 r14958 (D) / lane lg-vault-file's r14948 (4): with NO conversation's lease on it, what holds it or when it ends — each cause
+ *  in its own words: a person's own row DRIVING is person_browsing; AWAY says its lapse and what follows; no row says the idle
+ *  clock's end, or that it is off. A fact not known keeps the words it knows (never a guess). */
+function noHolderWords({ person = null, personBrowsing = null, awayForMs = null, keepMs = null, idleLimitMs = null, idleForMs = null, settingsHeld = false } = {}) {
+  const p = person === 'driving' || person === 'away' || person === 'none' ? person : personBrowsing === false ? 'none' : personBrowsing === true ? 'browsing' : null;
+  if (p === 'driving' || p === 'browsing') return { code: 'person_browsing', why: 'a person browses in it' };
+  const lim = Number.isFinite(idleLimitMs) ? Number(idleLimitMs) : null;
+  const clock = lim === 0 ? (settingsHeld ? 'its idle end is off while the settings cannot be read' : 'its idle end is off (browser.idleTimeoutMs is 0)') : null;
+  if (p === 'away') {
+    const away = Number.isFinite(awayForMs) ? ` (away for ${spanWords(awayForMs)})` : '';
+    const keep = Number.isFinite(keepMs) ? Number(keepMs) : null;
+    const then = clock ? `it then runs on: ${clock}` : lim > 0 ? `its idle clock stops it ${spanWords(lim)} later` : 'its idle clock then judges it';
+    const lapse = keep === null ? `when their browsing lapses, ${then}` : keep > 0 ? `their browsing lapses ${spanWords(keep)} after they left${Number.isFinite(awayForMs) ? ` (in ${spanWords(keep - awayForMs)})` : ''}; ${then}` : 'their browsing does not lapse on its own';
+    return { code: 'no_holder', why: `no conversation holds it — a person's own browsing holds it${away}; ${lapse}` };
+  }
+  if (clock) return { code: 'no_holder', why: `no conversation holds it, and ${clock}` };
+  if (lim > 0 && Number.isFinite(idleForMs)) return { code: 'no_holder', why: `no conversation holds it — its own idle clock stops it in ${spanWords(lim - idleForMs)}` };
+  return { code: 'no_holder', why: 'no conversation holds it — its own idle clock stops it' };
+}
+function stopVerdict({ live = null, holders = null, kind = null, takenOver = null, watched = null, personBrowsing = null, inFlight = null, tabsKept = null, closeTabs = false, person = null, awayForMs = null, keepMs = null, idleLimitMs = null, idleForMs = null, settingsHeld = false } = {}) {
   const no = (code, why) => ({ stop: false, code, why: `not stopped — ${why}. ${STOP_DOOR}` });
   if (live === false) return { stop: false, code: 'already_stopped', why: 'it is not running — nothing to stop' };
   if (live !== true) return no('browser_unknown', 'whether it runs is unknown');
   // reach first — nothing below is said to a key that does not reach every holder
   if (!Array.isArray(holders)) return no('holder_unknown', 'which conversations hold it is unknown');
-  if (holders.length === 0) return no('no_holder', 'no conversation holds it — its own idle clock stops it');
+  if (holders.length === 0) { const w = noHolderWords({ person, personBrowsing, awayForMs, keepMs, idleLimitMs, idleForMs, settingsHeld }); return no(w.code, w.why); }   // r14958 (D): each cause in its own words
   const known = holders.filter((h) => h && !h.unknown);
   // round wztkervx5 (a): a holder the grant EXCEPTS is refused in the exception's own words (the reach's), as the neighbouring doors say it
   const exc = known.find((h) => h.granted !== true && h.excepted && typeof h.excepted.why === 'string' && h.excepted.why);

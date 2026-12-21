@@ -922,7 +922,7 @@ function taskOpeningsOf(msg) {
   for (const b of content) {
     if (!isObj(b) || b.type !== 'tool_use' || (b.name !== 'Task' && b.name !== 'Agent') || typeof b.id !== 'string') continue;
     const inp = isObj(b.input) ? b.input : {};
-    out.push({ id: b.id, description: typeof inp.description === 'string' ? inp.description.slice(0, 120) : '', agentType: typeof inp.subagent_type === 'string' ? inp.subagent_type.slice(0, 60) : '' });
+    out.push({ id: b.id, description: typeof inp.description === 'string' ? inp.description.slice(0, 120) : '', agentType: typeof inp.subagent_type === 'string' ? inp.subagent_type.slice(0, 60) : '', background: inp.run_in_background === true });
   }
   return out;
 }
@@ -955,6 +955,29 @@ function witnessClosesOf(msg, parentToolUseId = null) {
   }
   return out;
 }
+/** A background Agent's launch answer (the CLI's own words — src/message-manager.js parseBackgroundLaunch reads the same): the
+ *  helper RUNS on; 2.1.312 backgrounds an Agent whose input says nothing (src/channel-touch.js producerOf), so the input alone never tells. */
+const ASYNC_LAUNCH_RE = /^\s*Async agent launched/i;
+const resultTextOf = (b) => (typeof b.content === 'string' ? b.content : Array.isArray(b.content) ? b.content.map((x) => (isObj(x) && typeof x.text === 'string' ? x.text : '')).join('') : '');
+/** 主开发 r14958 (C): A HELPER's END — a parent-line user record's tool_results: [{id, launched}] (the caller keeps only ids that are
+ *  known Tasks). A Task's result on the parent line is its sub-agent's own end — unless it is a background launch's answer
+ *  (`launched`: the helper runs on; the parent's rule ends its handles). */
+function taskClosesOf(msg) {
+  if (!isObj(msg) || msg.type !== 'user' || msg.parent_tool_use_id || msg.isSidechain) return [];
+  const content = isObj(msg.message) && Array.isArray(msg.message.content) ? msg.message.content : [];
+  const out = [];
+  for (const b of content) if (isObj(b) && b.type === 'tool_result' && typeof b.tool_use_id === 'string') out.push({ id: b.tool_use_id, launched: ASYNC_LAUNCH_RE.test(resultTextOf(b)) });
+  return out;
+}
+/** The child handles a Task's sub-agent minted, WITNESSED (a numbered one is never claimed) — the ones its end releases; none for a
+ *  Task in the background (launched so, or its answer a launch's: its helper still runs — the parent's rule ends those). */
+function handlesOfTask(state, taskId) {
+  if (!isObj(state) || typeof taskId !== 'string') return [];
+  const t = isObj(state.tasks) ? state.tasks[taskId] : null;
+  if (!t || t.background === true) return [];
+  const ws = new Set((Array.isArray(state.witnesses) ? state.witnesses : []).filter((w) => isObj(w) && w.parent === taskId).map((w) => w.id));
+  return (Array.isArray(state.children) ? state.children : []).filter((c) => isObj(c) && c.witness && ws.has(c.witness)).map((c) => String(c.handle));
+}
 /** Does `text` name `handle` as a whole token (`bk-….1` is not named by `bk-….10`)? */
 function namesHandle(text, handle) {
   const h = String(handle || ''); if (!h) return false;
@@ -971,8 +994,10 @@ function namesHandle(text, handle) {
 function newHelperState() { return { tasks: {}, witnesses: [], children: [] }; }
 /**
  * ONE event into the witness state (PURE — returns a NEW state):
- *   { kind:'task', id, description, agentType }   a Task tool_use opened on the parent line
- *   { kind:'witness', id, parent }                 a sidechain Bash tool_use naming `new-child` — its window OPENS
+ *   { kind:'task', id, description, agentType, background }   a Task tool_use opened on the parent line
+ *   { kind:'task-close', id, launched }            that Task's tool_result on the parent line — its helper ENDED (r14958 C);
+ *                                                  `launched` = a background launch's answer: the task is marked background instead
+ *   { kind:'witness', id, parent }               a sidechain Bash tool_use naming `new-child` — its window OPENS
  *   { kind:'child', handle }                       the keeper minted a child handle for this conversation
  *   { kind:'witness-close', id, text }             that Bash call's tool_result — its window CLOSES and is judged
  * A witness = { id, parent, open, mints (≤ 2 kept: two already means "not one"), overlapped, handle };
@@ -987,7 +1012,8 @@ function bindHelpers(state, ev) {
   };
   if (!isObj(ev)) return next;
   const open = () => next.witnesses.filter((w) => w.open);
-  if (ev.kind === 'task' && typeof ev.id === 'string') next.tasks[ev.id] = { description: String(ev.description || '').slice(0, 120), agentType: String(ev.agentType || '').slice(0, 60) };
+  if (ev.kind === 'task' && typeof ev.id === 'string') next.tasks[ev.id] = { description: String(ev.description || '').slice(0, 120), agentType: String(ev.agentType || '').slice(0, 60), ...(ev.background === true ? { background: true } : {}) };
+  else if (ev.kind === 'task-close' && typeof ev.id === 'string' && isObj(next.tasks[ev.id])) next.tasks[ev.id] = { ...next.tasks[ev.id], ...(ev.launched === true ? { background: true } : { ended: true }) };   // r14958 (C): its helper ended (a launch's answer: it runs in the background)
   else if (ev.kind === 'witness' && typeof ev.id === 'string' && !next.witnesses.some((w) => w.id === ev.id)) {
     const o = open();
     for (const w of o) w.overlapped = true;           // two windows open at once ⇒ neither can be judged
@@ -1071,5 +1097,5 @@ module.exports = {
   CHAR_TEXT_MAX_UNITS, textChunks, inputTextRecord,
   // MULTIVIEW (design-browser-multiview §2 / §4 / D3): the strip's list, the helper witness
   LIST_KINDS, ROW_STATES, CHILD_HANDLE_RE, rowStateOf, browserListFor, ownLiveCount, childN,
-  NEW_CHILD_RE, taskOpeningsOf, newChildWitnessesOf, witnessClosesOf, namesHandle, newHelperState, bindHelpers, helperNames,
+  NEW_CHILD_RE, taskOpeningsOf, newChildWitnessesOf, witnessClosesOf, namesHandle, newHelperState, bindHelpers, helperNames, taskClosesOf, handlesOfTask,
 };

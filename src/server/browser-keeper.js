@@ -368,6 +368,9 @@ function create({ refusedTellMs = 3000 /* row B-ae8c r12523 (a): a refusal's tel
   pictureTaker: pictureTakerIn = null,
   cliFileFact = null, cliActMs = 5 * 1000, cliEveryMs = 10 * 1000,
   serverNotice = null, getTelemetry = () => null, liveKeys: sessionLiveKeys = () => new Set(), holdersKnown = () => true, remoteKeys = () => new Set(), userTodos = null,
+  // 主开发 r14958 (B): THE LIVE CONVERSATION carrying a browser key — its session id (the wiring reads the live sessions' own key),
+  // or null; the one reader of a lease's holder (holderOf) asks it by the lease's key, a child's by its parent's
+  liveSessionOf = () => null,
   oomEventsPath = null, // B-346d's recorder (d): the hub unit's cgroup memory.events (default: read off /proc/self/cgroup; a stand-in file in the fast gate)
   stderrPipeProbe = null, // lane browser-stderr-pipe: the /proc facts of a hung Chrome (default BE.probeStderrPipe; a fixture in the fast gate)
   tailnet = null, // lane tailnet-names: the tailnet door ({launch, missFor} — default the hub's shared one, src/server/tailnet-door.js)
@@ -1349,6 +1352,21 @@ function create({ refusedTellMs = 3000 /* row B-ae8c r12523 (a): a refusal's tel
    *  a reader that needs a CONVERSATION (admission, caps, pins, the takeover's siblings, the re-judge) reads the leases —
    *  test-browser-human's holder census classifies every `reg.leases` site of this file. */
   function holdersOn(profileId) { ensureLoaded(); return [...reg.leases.filter((l) => l.profileId === profileId), ...humanRowsOn(profileId)]; }
+  /** 主开发 r14958 (B): THE ONE READER OF A LEASE's HOLDER — the live conversation carrying the lease's browser key (a child's by its
+   *  parent's): its session id, or null. A resume keeps the key under a NEW id, so the key is the conversation's identity, never the
+   *  id the lease stored. Read by the reconcile (a lease follows its holder), the stop door's rows (the holder found, then judged
+   *  by its own state) and the idle clock's one place (holdersForIdle). */
+  function holderOf(lease) {
+    const k = lease && lease.browserKey ? String(lease.browserKey) : '';
+    if (!k) return null;
+    let id = null;
+    try { id = liveSessionOf(k) || (B.isChildKey(k) ? liveSessionOf(B.parentKeyOf(k)) : null) || null; } catch { id = null; }
+    return id ? String(id) : null;
+  }
+  /** THE IDLE CLOCK's HOLDERS — its ONE place (主开发 r14958 (B)): today every holder holdersOn names (a lease stands only while a live
+   *  conversation carries its key: the reconcile's rule). 主开发 r14958 (E) — whether a lease its holder (holderOf) has not used for
+   *  long stops counting — is the owner's choice, NOT built: it is taken here and nowhere else. */
+  function holdersForIdle(profileId) { return holdersOn(profileId); }
   /** Is a viewer's socket live anywhere (the bridge's fact; none installed ⇒ unknown ⇒ treated live — never a double seat). */
   const viewerAliveOf = (id) => { if (id === null || id === undefined) return false; if (typeof viewerAliveFn !== 'function') return true; try { return !!viewerAliveFn(id); } catch { return true; } };
   /** The event fields every lease-seam event about a managed ephemeral
@@ -1573,6 +1591,14 @@ function create({ refusedTellMs = 3000 /* row B-ae8c r12523 (a): a refusal's tel
     if (r.outcome === 'failed') return `${host}: its stop failed (${String(r.error || 'close --all failed').slice(0, 160)}) — the browser may still run there`;
     return `${host}: its stop answered an outcome VibeSpace does not know (${String(r.outcome).slice(0, 40)})`;
   };
+  /** 主开发 r14958 (D): a stop row's facts for the door's «no conversation holds it» words (src/browser-profiles.js stopVerdict). */
+  function noHolderFacts(rec, human) {
+    const t = now(), lim = idleMs();
+    let held = false; try { held = !!heldNow(); } catch { held = false; }
+    const away = human && human.state !== 'driving';
+    return { person: human ? (away ? 'away' : 'driving') : 'none', awayForMs: away && Number(human.awaySince) > 0 ? Math.max(0, t - Number(human.awaySince)) : null,
+      keepMs: human && Number.isFinite(Number(human.keepMs)) ? Number(human.keepMs) : null, idleLimitMs: lim, idleForMs: B.browserIdle(rec, [], t, lim).idleMs, settingsHeld: held };
+  }
   function stopRows() {
     refuseIfHeld('the running browsers');   // piece 6 meets the hold laws: while held the registry is EMPTY because it is unread — «none runs» would be a false answer
     const out = [];
@@ -1584,7 +1610,7 @@ function create({ refusedTellMs = 3000 /* row B-ae8c r12523 (a): a refusal's tel
       const scope = own ? null : p.id;
       const leases = leasesOn(p.id);
       const keys = own ? [p.owner.id] : [...new Set(leases.map((l) => l.browserKey))];
-      const sessionOf = (bk) => { const l = leases.find((x) => x.browserKey === bk); return l ? l.sessionId || null : null; };
+      const sessionOf = (bk) => { const l = leases.find((x) => x.browserKey === bk); return l ? holderOf(l) || l.sessionId || null : null; };   // r14958 (B): the live holder by its KEY (a resume's new id), the stored id only when none carries it
       const holders = keys.map((bk) => { const f = convFacts(bk); return { browserKey: bk, sessionId: sessionOf(bk), turn: f.turn === undefined ? null : f.turn }; });
       const takenOver = takeoversHeld() ? null : keys.some((bk) => inputStateFor(bk, scope).input === 'user' || !!openRequestFor(bk, scope));   // r4130 MUST 2: the requests HELD ⇒ «unknown», never «nobody asked»
       const human = own ? null : humanOf(p.id);
@@ -1597,6 +1623,9 @@ function create({ refusedTellMs = 3000 /* row B-ae8c r12523 (a): a refusal's tel
       const u = live.get(p.id);
       out.push({ id: p.id, kind: rec.external ? 'external' : helper ? 'helper' : own ? 'own' : 'profile', machine: !rec.external && !isLocalRec(rec) ? (rec.hostId || null) : null, name: p.label || null, running: true,   // B-e799: a paired machine's browser is a named profile on its machine (own and helper browsers run only here)
         memBytes: u && Number.isFinite(u.memBytes) ? u.memBytes : null, lastCommandAt: Number.isFinite(p.lastVerbAt) ? p.lastVerbAt : null,
+        // 主开发 r14958 (D): the facts «no conversation holds it» is said by — the person's own row (driving / away, its age and keep)
+        // and the idle clock (its limit, 0 = off; how long it has stood with no holder; the settings unread)
+        ...noHolderFacts(rec, human),
         holders, takenOver, viewers, personBrowsing: !!human, inFlight, tabsKept: own && !helper && !!keptStore() });
     }
     return out;
@@ -10359,6 +10388,22 @@ function create({ refusedTellMs = 3000 /* row B-ae8c r12523 (a): a refusal's tel
     for (const p of reg.profiles.filter((x) => isEph(x) && x.owner.id === handle)) retireEphemeral(p.id, 'child handle dropped').catch(() => { });
     return true;
   }
+  /** 主开发 r14958 (C): A HELPER's END — the sub-agent that minted `handle` ENDED (its Task's result on the parent line,
+   *  src/server/browser-helpers.js): the handle is marked, and the next reconcile (the tick's, within TICK_MS; the boot's) drops its
+   *  leases and then the handle by the ONE drop road (a held profile's lease stays, as every lease; its page noted left; its own
+   *  ephemeral browser retired as an orphan). The parent rule (§3.7: a child lives as long as its parent is carried) stays behind
+   *  it. A job's handle is never a helper's (its job's run ends it). → true when marked now. */
+  function endHelper(handle, why = 'its sub-agent ended') {
+    ensureLoaded();
+    if (heldReg) return false;   // the registry held: nothing written (the parent rule ends it after the read)
+    const c = reg.children[handle];
+    if (!c || typeof c !== 'object' || c.job || c.endedAt) return false;
+    c.endedAt = now();
+    commit();
+    ensureTimer();
+    log.log?.(`[browser] ${handle}: its helper ended (${why}) — its leases and the handle go at the next reconcile`);
+    return true;
+  }
   // B-574d family (2) (主开发 r11373 / r11374, lane bl-vault): THE KEEPER's TWO AUDIT FILES — the conversations' data/browser-audit.jsonl
   // (one line a browser command of every agent: the CLI posts after each) and the linked VibeSpaces' data/browser-peer-audit.jsonl (one
   // writer a file) — go through the tree's ONE APPENDER (src/device-audit.js journal, B-48a4), never an append on the hub's loop: a line
@@ -11649,7 +11694,20 @@ function create({ refusedTellMs = 3000 /* row B-ae8c r12523 (a): a refusal's tel
     // boot and on every tick (a run that ended without its finalize hook too)
     for (const { handle } of J.jobChildrenToRelease(reg.children, jobRunning)) releaseJobHandle(handle, 'its job is not running');
     const live = liveKeys();
+    // 主开发 r14958 (A): A LEASE FOLLOWS ITS CONVERSATION — a lease (and a child's handle) whose stored id is not the live holder's
+    // (holderOf: a resume keeps the key under a NEW id; a store written before this unit) is re-pointed to the holder's id, at every
+    // tick and at the boot, said once by ids; a lease no live conversation carries is the reconcile's below, as before
+    const moved = [];
+    for (const l of reg.leases) { const h = holderOf(l); if (h && l.sessionId !== h) { moved.push(`${l.browserKey} on ${l.profileId}: ${l.sessionId || 'no id'} → ${h}`); l.sessionId = h; } }
+    for (const [k, c] of Object.entries(reg.children)) { if (!c || typeof c !== 'object' || !c.sessionId) continue; const h = holderOf({ browserKey: k }); if (h && c.sessionId !== h) { moved.push(`${k} (a child's handle): ${c.sessionId} → ${h}`); c.sessionId = h; } }
+    if (moved.length) log.log?.(`[browser] re-pointed ${moved.length} lease(s) to the live conversation that carries their key (a resume keeps the key under a new id): ${moved.join('; ')}`);
     const r = B.reconcileLeases({ leases: reg.leases, liveKeys: live, now: now(), graceMs });
+    r.moved = moved;
+    // 主开发 r14958 (C): A HELPER's END — a child handle its sub-agent's end marked (endHelper): its leases are dropped NOW, carried
+    // or not, by the drop road below (a held profile's lease stays there, as every lease); the handle goes in the children's loop
+    const ended = new Set(Object.keys(reg.children).filter((k) => reg.children[k] && typeof reg.children[k] === 'object' && reg.children[k].endedAt));
+    const helperGone = ended.size ? r.kept.filter((x) => ended.has(x.browserKey)) : [];
+    if (helperGone.length) { r.kept = r.kept.filter((x) => !ended.has(x.browserKey)); for (const l of helperGone) r.dropped.push({ lease: l, why: 'its helper (the sub-agent that minted its handle) ended' }); }
     // 主开发 r11584 R6 (b): A HELD PROFILE's LEASE IS RELEASED BY NOBODY — a lease no live session carries, on a profile held or whose
     // folder's holder is kept, stays (its revoke closes that conversation's tabs in the browser the record names); the reconcile after
     // the lift judges it again
@@ -11675,6 +11733,8 @@ function create({ refusedTellMs = 3000 /* row B-ae8c r12523 (a): a refusal's tel
     const t = now();
     for (const [k, c] of Object.entries(reg.children)) {
       if (!c || typeof c !== 'object') { delete reg.children[k]; continue; }
+      // r14958 (C): an ended helper's handle goes once none of its leases stands (a held profile's kept one keeps it until its lift)
+      if (c.endedAt && !r.kept.some((l) => l.browserKey === k)) { delete reg.children[k]; r.dropped.push({ lease: { browserKey: k, profileId: null }, why: 'child handle: its helper ended' }); log.log?.(`[browser] ended child handle ${k} (its helper ended; parent ${c.parent || B.parentKeyOf(k)})`); continue; }
       if (B.keyCarried(k, live)) { if (c.carrierLostAt) c.carrierLostAt = null; continue; }
       if (!(graceMs > 0) || (c.carrierLostAt && t - c.carrierLostAt >= graceMs)) { delete reg.children[k]; r.dropped.push({ lease: { browserKey: k, profileId: null }, why: 'child handle: no live session carries its parent' }); log.log?.(`[browser] reaped child handle ${k} (parent ${c.parent || B.parentKeyOf(k)} not carried)`); continue; }
       if (!c.carrierLostAt) { c.carrierLostAt = t; r.stamped.push(c); }
@@ -11868,7 +11928,7 @@ function create({ refusedTellMs = 3000 /* row B-ae8c r12523 (a): a refusal's tel
     refreshOom(); forgetEndedRuns(); // B-346d's recorder (r1311): the counter's own flight (never awaited) + runs no longer live forgotten
     askSilent(); // B-346d r9551 (S2): its own flight, never awaited
     const r = reconcile({ graceMs: B.LEASE_DROP_GRACE_MS });
-    if (r.dropped.length || r.stamped.length) dirty = true;
+    if (r.dropped.length || r.stamped.length || r.moved.length) dirty = true;
     await r.retired;
     reconcileDisplays(); // lane one-browser-b1: a display-only session no live attach record names is stopped
     const asks = []; // lane browser-unresponsive: each live local browser's `/json/version` ask (parallel, awaited below)
@@ -11889,7 +11949,7 @@ function create({ refusedTellMs = 3000 /* row B-ae8c r12523 (a): a refusal's tel
       if (isLocalRec(rec) && rec.state === 'ready') { await followRelaunch(rec, 'the tick', { heal: leasedNow(rec.profileId) }); if (stopping.has(rec.profileId) || reg.browsers[rec.profileId] !== rec) continue; }
       if (p && isLocalRec(rec) && rec.state === 'ready' && rec.cdpUrl) asks.push(askAnswer(rec, p, 'the tick'));
       // BROWSE YOURSELF (B-6ae8): the user's own holder row counts — a browser he browses (or keeps while away) is USED
-      const idle = B.browserIdle(rec, holdersOn(rec.profileId), t, idleMs());
+      const idle = B.browserIdle(rec, holdersForIdle(rec.profileId), t, idleMs());   // r14958 (B): the idle clock's one place
       if (idle.expired) { stop(rec.profileId, { why: 'idle' }).catch(() => { }); continue; }
       const g = guard.get(rec.profileId) || { prev: null, hotSince: 0, lastSampleAt: 0 };
       if (isLocalRec(rec) && t - g.lastSampleAt >= sampleEvery) {
@@ -12477,7 +12537,7 @@ function create({ refusedTellMs = 3000 /* row B-ae8c r12523 (a): a refusal's tel
     clock: () => now(), // the ONE clock a takeover's instant and a /resolve's instant are compared on (the route stamps with it)
     notePending, resolvePending, pendingFor, pendingAllFor, answerConfirmation, onConfirmation,
     // P1 second half (§3.7/§3.8): the set, handles, the one-time refusal, children, the audit, adopt
-    setFor, tell, resolveFor, newChild, dropChild, jobHandleFor, findJobHandle, jobOf, releaseJob, audit, auditWritten, adoptScratch, auditFile: path.join(dataDir, AUDIT_FILE),
+    setFor, tell, resolveFor, newChild, dropChild, endHelper, jobHandleFor, findJobHandle, jobOf, releaseJob, audit, auditWritten, adoptScratch, auditFile: path.join(dataDir, AUDIT_FILE),
     reconcile, adoptAll, boot, tick, startTimer, shutdown, orphanCensus, egressRefusedOf /* row B-ae8c: the row's refused sites */, _tellRefused: tellRefused /* r12523 (a): the suite's seam for the tell's pace */, _machineForward: machineForward /* r12690 (3): the suite's seam — the one road's forward, driven once with a held record */, _machineCall: machineCall /* r12694 (e): the one road's call, past the doors */, _egressUrlFor: egressUrlFor /* r12722: the suite's seam — a profile's proxy made as a launch makes it */, keepsFolderOf /* 主开发 r12474 (1): the Forget road's folder door asks it */,
     recorderRuns: () => [...aliveRuns.keys()], // B-346d's recorder (r1311 (3)): the runs it holds — a run no longer live is forgotten
     // P4 (§7.3): the paired-machine question the routes ask before a create is judged

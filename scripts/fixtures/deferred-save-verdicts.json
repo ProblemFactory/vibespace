@@ -994,6 +994,11 @@
   "why": "child record; reconcile reaps it again"
  },
  {
+  "key": "browser-keeper · src/server/browser-keeper.js · create > endHelper · commit()",
+  "verdict": "none",
+  "why": "an end mark; parent rule behind"
+ },
+ {
   "key": "browser-keeper · src/server/browser-keeper.js · create > adoptScratch · commit()",
   "verdict": "rides",
   "why": "The folder move and the kept entry's end ride the new record's landing (rideLanding 6616) and the route waits for it. Residue (rare): on a failed move the record's removal (6623) is queued while its grant row is already removed and the route answers adopt_failed - a kill there leaves a folderless record no list admits.",

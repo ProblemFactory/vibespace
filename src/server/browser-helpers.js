@@ -31,13 +31,32 @@ function observe(session, msg, parentToolUseId = null) {
       // (every other sidechain tool_result is none of this module's business and never copies the state)
       const openIds = new Set(((session._browserHelpers && session._browserHelpers.witnesses) || []).filter((w) => w && w.open).map((w) => w.id));
       if (openIds.size) for (const c of S.witnessClosesOf(msg, parentToolUseId)) if (openIds.has(c.id)) events.push({ kind: 'witness-close', ...c });
+    } else {
+      // 主开发 r14958 (C): a Task's result on the parent line = its helper ENDED — only ids that ARE known Tasks not yet closed (every
+      // other tool_result is none of this module's business and never copies the state)
+      const tasks = (session._browserHelpers && session._browserHelpers.tasks) || {};
+      for (const c of S.taskClosesOf(msg)) if (tasks[c.id] && !tasks[c.id].ended) events.push({ kind: 'task-close', ...c });
     }
     if (!events.length) return;
     let st = session._browserHelpers || null;
-    for (const ev of events) st = S.bindHelpers(st, ev);
+    const ended = [];
+    for (const ev of events) { if (ev.kind === 'task-close' && !ev.launched) ended.push(...S.handlesOfTask(st, ev.id)); st = S.bindHelpers(st, ev); }
     session._browserHelpers = st;
+    if (ended.length) endHelpers(ended);
   } catch (e) { console.warn('[browser] helper witness not recorded — ' + (e && e.message)); }
 }
+/** 主开发 r14958 (C): each handle a helper that ENDED minted (witnessed) goes to the keeper's endHelper — its leases and the handle
+ *  go at the keeper's next reconcile; no keeper installed (a suite, a hub without browsers) ⇒ nothing to end. Never throws. */
+function endHelpers(handles) {
+  let k = null;
+  try { k = keeperOf(); } catch { k = null; }
+  if (!k || typeof k.endHelper !== 'function') return;
+  for (const h of handles) {
+    try { k.endHelper(h, 'its sub-agent ended: its Task answered on the parent line'); }
+    catch (e) { console.warn(`[browser] ${h}: its helper's end not recorded — ${(e && (e.code || e.name)) || 'error'} (the parent rule ends it with its conversation)`); }
+  }
+}
+let keeperOf = () => require('./browser-keeper.js').keeper();
 /** The keeper minted `handle` for this session's conversation. */
 function noteChild(session, handle) {
   if (!session) return;
@@ -47,4 +66,7 @@ function noteChild(session, handle) {
 /** handle → the helper's witnessed name (only paired ones). */
 function namesOf(session) { return S.helperNames(session && session._browserHelpers); }
 
-module.exports = { observe, noteChild, namesOf };
+/** A suite's keeper (null = back to the installed one). */
+function useKeeper(fn) { keeperOf = typeof fn === 'function' ? fn : () => require('./browser-keeper.js').keeper(); }
+
+module.exports = { observe, noteChild, namesOf, useKeeper };

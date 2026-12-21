@@ -844,7 +844,9 @@ function automationVerbs({ activeSessions, groupsOf = () => [], lineageOf = null
       });
       const v = require('../browser-profiles.js').stopVerdict({ live: true, holders, kind: row.kind || null, takenOver: typeof row.takenOver === 'boolean' ? row.takenOver : null,
         watched: Number.isInteger(row.viewers) ? row.viewers > 0 : null, personBrowsing: typeof row.personBrowsing === 'boolean' ? row.personBrowsing : null,
-        inFlight: row.inFlight || null, tabsKept: row.tabsKept === true, closeTabs: args.closeTabs === true });
+        inFlight: row.inFlight || null, tabsKept: row.tabsKept === true, closeTabs: args.closeTabs === true,
+        // 主开发 r14958 (D): the facts «no conversation holds it» is said by (the person's own row, the idle clock) — the keeper's row
+        person: row.person || null, awayForMs: row.awayForMs, keepMs: row.keepMs, idleLimitMs: row.idleLimitMs, idleForMs: row.idleForMs, settingsHeld: row.settingsHeld === true });
       if (!v.stop) return { ok: false, code: v.code, why: v.why, noticeName: row.name || row.id, ...(v.reach ? { reach: v.reach } : {}) };   // an exception's refusal names the grant's reach, as reached() does
       let r = null;
       try { r = await browsers.stop(row.id); } catch (e) { if (e && (e.code === 'store_unread' || e.code === 'stop_facts_unsupported' || e.code === 'host_unavailable')) return { ok: false, code: e.code, why: `${e.message} — ${e.code === 'host_unavailable' ? 'whether it stopped there is not known (the request may have reached the machine)' : 'nothing was stopped'}`, noticeName: row.name || row.id }; /* B-e799: a paired machine that cannot be asked (unreachable, or its agent predates the structured answer) refuses by name */ return { ok: false, code: 'not_freed', why: `the keeper could not stop it — ${(e && e.message) || 'no reason given'}; nothing was freed`, noticeName: row.name || row.id }; }
