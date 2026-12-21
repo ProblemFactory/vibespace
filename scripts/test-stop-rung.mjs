@@ -546,8 +546,9 @@ console.log('§13b B-6eab (主开发 r11363) — the kill road reads no job proc
     const dd = path.join(D, tag); fs.mkdirSync(dd, { recursive: true });
     const cap = {}, ids = {};
     const r = await jobScene(WRAP, tag, { force: true, jobsMod: Mod, deps, argv: argvOf(dd, { late }), ready: () => pidIn(path.join(dd, 'out.pid')) > 1,
-      before: ({ jm, tree }) => {
+      before: ({ jm, tree, stamp }) => {
         ids.out = PI.identityOf(pidIn(path.join(dd, 'out.pid'))); mine.push(ids.out);
+        cap.baseOut = tree.filter((m) => m.pid !== Number(stamp && stamp.pid) && m.pgid !== Number(stamp && stamp.pid)).length;   // the scene's own members outside the wrapper's group at the press (the act's listing kills these: the formation's measure)
         if (pids) for (const m of [...tree, ids.out]) pids.add(Number(m.pid));   // the law's witness: this scene's own processes
         if (hook) hook({ jm, dd, cap, ids });
         if (!cap.hooked) pressOf(jm, cap);
@@ -640,25 +641,28 @@ console.log('§13b B-6eab (主开发 r11363) — the kill road reads no job proc
   ok(cw.priorHeld === true && cw.doneAtRelease === true && cw.askInAtRelease != null, `(c) THE BOUND FROM THE ACT's START: with an earlier shape ask HELD — still held when the act ended — the act ENDED ON ITS OWN, its asks ending ${cw.askInAtRelease} ms into its ${C_ACT_MS} ms bound (its own record; its wait for that ask counted in it); the press answered while the earlier ask was still held (${cw.actDone ? 'the act done' : cw.kill && cw.kill.pending ? '«still being judged» at its bound' : 'its reply in'} at ${cw.answeredIn} ms)`, cw);
   ok(cR.cap.priorHeldAtAnswer === true && cR.cap.doneAtRelease === false, 'RED (the wait for an earlier ask not bounded, in a copy): one act bound past the press\'s answer the act was still waiting on the earlier ask — it never ends on its own (the law above bites)', { actDone: cR.cap.actDone, doneAtRelease: cR.cap.doneAtRelease });
   // 主开发 r14530 / r14539: THE LAW JUDGED BY THE ROAD THE PRODUCT TOOK, AND SAID — the forced end's own line and the job's [jobs] lines
-  // printed beside the facts. NOT FORMED by name only where the scene did not form: no child born, or the act's FIRST listing already counted
-  // it («2 processes it started outside its group»: born before the act read its tree). ROAD ONE: the act's own mark walk signalled the child
-  // (its sentence «… carrying its run's mark outside its group (re-parented)»). ROAD TWO (a loaded machine's lawful road): the forced line says
-  // the mark could not be read whole, and a later line of the job's log names what carried its mark (the next road's own words). Red only
-  // for a child left alive or an end that no road said
+  // printed beside the facts (every forced-end line: the act's tree and its mark walk may say theirs on two lines; the act's count of what it
+  // killed outside its group and the scene's own members there at the press, as facts). THE CHILD IS BORN AFTER THE ACT's FIRST LISTING BY
+  // CONSTRUCTION: its trigger rides the act's own shape ask, which _killTreeAct makes after it read its tree (src/jobs.js: the listing, then
+  // _askShapes) — never a count that a transient member could move; NOT FORMED by name for a child never born. ROAD ONE: the act's own
+  // mark walk signalled the child (its sentence «… carrying its run's mark outside its group (re-parented)»). ROAD TWO (a loaded machine's
+  // lawful road): a forced line says the mark could not be read whole, and a later line of the job's log names what carried its mark (the
+  // next road's own words). Red only for a child left alive or an end that no road said
   const logLines = (r) => logOf(r).split('\n');
   const formOf = (r) => {
-    const L = logLines(r), fi = L.map((l) => l.includes('its forced end')).lastIndexOf(true), l = fi >= 0 ? L[fi] : '';
-    const m = /killed (\d+) process(?:es)? it started outside its group/.exec(l), listed = m ? Number(m[1]) : 0;
+    const L = logLines(r), F = L.filter((l) => l.includes('its forced end')), lastF = L.map((l) => l.includes('its forced end')).lastIndexOf(true);
+    const counts = F.map((l) => /killed (\d+) process(?:es)? it started outside its group/.exec(l)).filter(Boolean).map((m) => Number(m[1]));
+    const listed = counts.length ? Math.max(...counts) : 0, base = r.cap && Number.isFinite(r.cap.baseOut) ? r.cap.baseOut : null;
     const born = !!(r.after && r.after.lateAlive !== null && r.after.lateAlive !== undefined);
-    const roadOne = /carrying its run's mark outside its group \(re-parented\)/.test(l), partial = /its mark could not be read|its mark's scan read/.test(l);
-    const later = fi >= 0 ? L.slice(fi + 1).filter((x) => x.includes('[jobs]') && /mark/.test(x)) : [];
-    return { born, listed, formed: born && listed === 1, road: roadOne ? 'one' : partial && later.length ? 'two' : partial ? 'two (no later line)' : 'none', line: l.slice(-400), later: later.map((x) => x.slice(0, 300)), jobsLines: L.filter((x) => x.includes('[jobs]')).slice(-6).map((x) => x.slice(0, 300)) };
+    const roadOne = F.some((l) => /carrying its run's mark outside its group \(re-parented\)/.test(l)), partial = F.some((l) => /its mark could not be read|its mark's scan read/.test(l));
+    const later = lastF >= 0 ? L.slice(lastF + 1).filter((x) => x.includes('[jobs]') && /mark/.test(x)) : [];
+    return { born, listed, base, formed: born, road: roadOne ? 'one' : partial && later.length ? 'two' : partial ? 'two (no later line)' : 'none', forced: F.map((x) => x.slice(-300)), later: later.map((x) => x.slice(0, 300)), jobsLines: L.filter((x) => x.includes('[jobs]')).slice(-6).map((x) => x.slice(0, 300)) };
   };
   const aForm = formOf(a), aRForm = formOf(aR);
   const aw = { lateAlive: a.after && a.after.lateAlive, outAlive: a.after && a.after.outAlive, ...aForm };
-  if (!aForm.formed) ok(false, `NOT FORMED — (a) A CHILD BORN BETWEEN THE LISTING AND THE WALK's ANSWER: ${!aForm.born ? 'the child was never born (no shape ask while the act ran)' : `the act's FIRST listing already counted it (${aForm.listed} processes it started outside its group: born before the act read its tree)`} — nothing of it is judged`, aw);
+  if (!aForm.formed) ok(false, `NOT FORMED — (a) A CHILD BORN BETWEEN THE LISTING AND THE WALK's ANSWER: the child was never born (no shape ask while the act ran) — nothing of it is judged`, aw);
   else ok(aw.lateAlive === false && aw.outAlive === false && (aForm.road === 'one' || aForm.road === 'two'), `(a) A CHILD BORN BETWEEN THE LISTING AND THE WALK's ANSWER (outside its group, in no listing of the act) does not escape — judged by the road the product took: ${aForm.road === 'one' ? 'ROAD ONE, the run\'s mark walk the act starts after its kills signalled it (its sentence said)' : aForm.road === 'two' ? 'ROAD TWO, the act\'s walk could not read the mark whole (said) and the next road ended it (its own words)' : `NO ROAD SAID its end (road: ${aForm.road})`}`, aw);
-  if (!(aRForm.born && aRForm.listed === 1)) ok(false, `NOT FORMED — RED (no mark walk after the act, in a copy): ${!aRForm.born ? 'the child was never born (no shape ask while the act ran)' : `the act's FIRST listing already counted it (${aRForm.listed})`} — nothing of it is judged`, { lateAlive: aR.after && aR.after.lateAlive, ...aRForm });
+  if (!aRForm.formed) ok(false, `NOT FORMED — RED (no mark walk after the act, in a copy): the child was never born (no shape ask while the act ran) — nothing of it is judged`, { lateAlive: aR.after && aR.after.lateAlive, ...aRForm });
   else ok(aR.after && aR.after.lateAlive === true, 'RED (no mark walk after the act, in a copy): the child born in the gap is left running (the law above bites) — red by a child ALIVE, whatever the road', { lateAlive: aR.after && aR.after.lateAlive, ...aRForm });
 }
 console.log('§15 主开发 r12408 / r12417 / r12425 — THE STOP AT ITS INTENT\'s BOUND: one telling a process, by construction (the word in memory before the group\'s signal)');
