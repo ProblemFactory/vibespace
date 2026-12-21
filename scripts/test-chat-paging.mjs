@@ -136,8 +136,10 @@ for (const f of ['src', 'public', 'server.js']) {
 fs.symlinkSync(path.join(repo, 'node_modules'), path.join(wt, 'node_modules'));
 execSync('npm run build:bundles', { cwd: wt, stdio: 'ignore' });
 // UNMINIFIED bundle for the worktree: scrollTop-write stacks must carry real
-// function names so each jump can be attributed to its exact call site.
-execSync('npx esbuild src/client.js --bundle --outfile=public/bundle.js --format=iife --platform=browser --target=es2020 --loader:.css=css', { cwd: wt, stdio: 'ignore' });
+// function names so each jump can be attributed to its exact call site. Its METAFILE (the build's own list of inputs and outputs) is the
+// fact §4f's tail(50) control reads before it copies this client (主开发 r14850 (d)); it changes nothing the build writes
+const FIX_CLIENT_META = path.join(wt, 'paging-client-meta.json');
+execSync('npx esbuild src/client.js --bundle --outfile=public/bundle.js --format=iife --platform=browser --target=es2020 --loader:.css=css --metafile=paging-client-meta.json', { cwd: wt, stdio: 'ignore' });
 // B-1279 hub slice A1 (主开发 r11409, lane bl-ci): the hub starts through THE ONE SCRUB (the train's hub form), TMPDIR this suite's own folder
 const srv = spawn(process.execPath, ['server.js'], { cwd: wt, env: { ...driverEnv(process.env), TMPDIR: SCRUB_TMP, ...VNC_ENV, PORT: String(PORT), HOME: fakeHome, VIBESPACE_SKIP_AGENT_HOOKS: '1' }, stdio: 'ignore' });
 // B-1279 hub slice A1 (主开发 r11409, lane bl-ci): the browser starts through THE ONE SCRUB, handed this suite's own temp folder
@@ -210,13 +212,22 @@ const pageReady = async (port, label, ms = 150000) => {
   while (Date.now() < end) {
     await cdp('Page.navigate', { url: `http://127.0.0.1:${port}/` }); navs++;
     const until = Math.min(end, Date.now() + 30000);
-    while (Date.now() < until) { if (await evaljs('!!(window.app && window.app.ready && window.app.wm && window.app.viewSession)').catch(() => false)) return true; await sleep(400); }
+    while (Date.now() < until) { if (await evaljs('!!(window.app && window.app.ready && window.app.wm && window.app.viewSession)').catch(() => false)) return true; await sleep(50); }   // 主开发 r14850 (b): polled each 50 ms (was 400), its bounds the clocks they were
   }
   check(`${label}: the app booted on the page (${navs} navigation(s) in ${Math.round(ms / 1000)} s)`, false, 'the page never exposed window.app — the legs on it are not run');
   return false;
 };
+// 主开发 r14850 (b): THE BOOT's OWN FACT in place of a fixed 1.5 s — pageReady reads app.ready's PRESENCE (a promise), never its end; the
+// product resolves it after its own 1.5 s timer, the boot check and the layout restore (src/lib/app.js, this.ready). Awaited here, bounded:
+// a ready that never ends (the boot check gave up) is SAID and the page goes on, as the fixed sleep went on (test-chat-first-hold's form)
+const BOOT_READY_BOUND_MS = 30000;
+const bootRestored = async (label) => {
+  const ended = await evaljs(`(async () => { const a = window.app; if (!a || !a.ready) return 0; return await Promise.race([Promise.resolve(a.ready).then(() => 1), new Promise((r) => setTimeout(() => r(0), ${BOOT_READY_BOUND_MS}))]); })()`).catch(() => 0);
+  if (!ended) console.log(`  ⓘ ${label}: the app's ready (its boot check and layout restore) did not end within ${BOOT_READY_BOUND_MS / 1000} s — the page goes on, as the fixed 1.5 s went on`);
+  return ended;
+};
 await pageReady(PORT, 'boot');
-await sleep(1500);
+await bootRestored('boot');
 
 // ── 3. open the view-only chat + install the drift recorder ──
 const opened = await evaljs(`(async () => {
@@ -480,39 +491,88 @@ const FOLD_TALL = 120, NOTCH_PX = 120;
 console.log('§4c huge compact-mode session: no jump back > 1.5 viewports, no pin / bottom landing before the window reaches the tail, no blank > 25 %, the ring never empty after a page');
 const LIST_H = 790;
 const CADENCE = { slow: { notches: 1, deltaY: 120, gap: 0, settle: 1500 }, mid: { notches: 6, deltaY: 120, gap: 70, settle: 1500 }, fast: { notches: 4, deltaY: 700, gap: 30, settle: 2000 }, hold: { notches: 40, deltaY: 300, gap: 100, settle: 2400 }, shortHold: { notches: 10, deltaY: 300, gap: 100, settle: 700 }, tail1: { notches: 1, deltaY: 300, gap: 0, settle: 900 }, tail2: { notches: 2, deltaY: 300, gap: 150, settle: 900 }, tail3: { notches: 3, deltaY: 300, gap: 150, settle: 900 } };
+// 主开发 r14850 (a): THE OPEN's OWN FACTS in place of its fixed waits — the polls each 50 ms (was 400 ms a poll, 300 polls; its bounds kept as
+// the clocks they were: 120 s in all, and the minimap's arm waited 40 s once the rows are in, was «i > 100»), the resize's own frames (a chat
+// window has no onResize: its resize is answered by the view's ResizeObserver callbacks, each re-rendering in that frame, no timer), and the
+// 2.5 s «initial render + fold + attach fill settle» as two facts in order, BOUNDED by that 2.5 s and SAID when it is reached:
+//  (1) THE ATTACH FILL's OWN SCHEDULE ENDED — its two readings come 0.7 s and 1.6 s after the history's load (src/lib/chat-view.js
+//      _scheduleAttachFill), counted from the poll that first saw the rows (the load came at or before it) or from a later schedule the
+//      view made (its calls noted from the first sight of the view: the note calls the view's own, unchanged);
+//  (2) THE VIEW's OWN QUIET (test-chat-first-hold's form, 主开发 r9740 (1)): its trace, the list's height and scroll, its gap bounds and the
+//      pictures in view unchanged for VIEW_QUIET_MS over painted frames.
+const VIEW_QUIET_MS = 400, OPEN_SETTLE_BOUND_MS = 2500, ATTACH_FILL_MS = 700 + 900;
+const VIEW_QUIET = `async (v, list, bound) => { const t0 = performance.now(); let last = null, since = t0;
+  for (;;) { await new Promise((r) => requestAnimationFrame(() => setTimeout(r, 0)));
+    const L = list.getBoundingClientRect(); let pend = 0;
+    for (const i of list.querySelectorAll('img')) { if (i.complete) continue; const r = i.getBoundingClientRect(); if (r.bottom > L.top && r.top < L.bottom) pend++; }
+    const sig = (v._traceSeq || 0) + ':' + list.scrollHeight + ':' + Math.round(list.scrollTop) + ':' + JSON.stringify(v._gapBounds || null) + ':' + pend, now = performance.now();
+    if (sig !== last) { last = sig; since = now; } else if (!pend && now - since >= ${VIEW_QUIET_MS}) return Math.round(now - t0);
+    if (now - t0 >= bound) return -1; } }`;
 const OPEN_HUGE = (sid, cwd, title) => `(async () => {
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  const painted = () => new Promise((r) => requestAnimationFrame(() => setTimeout(r, 0)));
   if (!window.app || typeof window.app.viewSession !== 'function') return { ok: false, why: 'no app on this page (see the boot check)' };
   window.app.viewSession(${JSON.stringify(sid)}, ${JSON.stringify(cwd)}, ${JSON.stringify(title)});
-  let v = null, w = null, n = 0, armed = false;
-  for (let i = 0; i < 300; i++) {
+  let v = null, w = null, n = 0, armed = false, rowsAt = null;
+  const t0 = performance.now();
+  for (; performance.now() - t0 < 120000;) {
     // by the view's OWN id — the sidebar renames the window by the first-user-message rule
     const hit = [...window.app.sessions.entries()].find(([, cv]) => cv && cv.sessionId === 'view-' + ${JSON.stringify(sid)});
     v = hit ? hit[1] : null; w = hit ? window.app.wm.windows.get(hit[0]) : null;
+    if (v && !v.__vsFillNoted && typeof v._scheduleAttachFill === 'function') { const f0 = v._scheduleAttachFill; v.__vsFillNoted = true; v._scheduleAttachFill = function (...a) { v.__vsFillAt = performance.now(); return f0.apply(this, a); }; }
     n = v && v._messageList ? v._messageList.querySelectorAll('.chat-msg').length : 0;
+    if (n > 10 && rowsAt == null) rowsAt = performance.now();
     armed = !!(v && v._gapMinimapActive);
     if (n > 10 && armed) break;
-    if (n > 10 && i > 100) break;
-    await sleep(400);
+    if (n > 10 && performance.now() - t0 > 40000) break;
+    await sleep(50);
   }
   if (!v || n <= 10) return { ok: false, n, armed, total: v ? v._total : null };
   const ws = document.getElementById('workspace') || document.querySelector('.workspace');
   const wr = ws.getBoundingClientRect();
   const el = w.element; el.style.left = '0px'; el.style.top = '0px'; el.style.width = wr.width + 'px'; el.style.height = wr.height + 'px';
   if (w.onResize) try { w.onResize(); } catch {}
-  await sleep(300);
+  await painted(); await painted();
   const list = v._messageList;
   const d = list.clientHeight - ${LIST_H};
   if (d > 0) { el.style.height = (wr.height - d) + 'px'; if (w.onResize) try { w.onResize(); } catch {} }
-  await sleep(300);
+  await painted(); await painted();
   // the LIVE window's content-visibility (a read-only viewer runs with it off)
   v._readOnly = false; v._container.classList.remove('chat-no-content-visibility');
   try { await document.fonts.ready; } catch {} // the self-hosted mono faces (fonts.css, font-display: swap) are in before anything is measured
-  await sleep(2500); // initial render + fold + attach fill settle
+  // initial render + fold + attach fill settle: (1) the attach fill's own schedule ended, (2) the view's own quiet — bounded by the 2.5 s
+  const s0 = performance.now(), fillFrom = () => Math.max(rowsAt || 0, v.__vsFillAt || 0);
+  while (performance.now() < fillFrom() + ${ATTACH_FILL_MS} + 50 && performance.now() - s0 < ${OPEN_SETTLE_BOUND_MS}) await painted();
+  const fillMs = Math.round(performance.now() - s0), left = ${OPEN_SETTLE_BOUND_MS} - (performance.now() - s0);
+  const quietMs = left > 0 ? await (${VIEW_QUIET})(v, list, left) : -1;
+  const settledMs = quietMs === -1 ? -1 : Math.round(performance.now() - s0);
   window.__v = v; window.__list = list;
   const r = list.getBoundingClientRect();
-  return { ok: true, armed, n: list.querySelectorAll('.chat-msg').length, ch: list.clientHeight, sh: list.scrollHeight, st: list.scrollTop, ws: v._windowStart, we: v._windowEnd, total: v._total, gap: v._gapBounds, cv: !v._container.classList.contains('chat-no-content-visibility'), compact: v._container.classList.contains('chat-compact'), rect: { x: r.x, y: r.y, w: r.width, h: r.height } };
+  return { ok: true, armed, fillMs, settledMs, n: list.querySelectorAll('.chat-msg').length, ch: list.clientHeight, sh: list.scrollHeight, st: list.scrollTop, ws: v._windowStart, we: v._windowEnd, total: v._total, gap: v._gapBounds, cv: !v._container.classList.contains('chat-no-content-visibility'), compact: v._container.classList.contains('chat-compact'), rect: { x: r.x, y: r.y, w: r.width, h: r.height } };
 })()`;
+// 主开发 r14850 (c): A SETTLE BY ITS FACTS, for the settles longer than the paging gates' own horizon (the fast and hold cadences' 2.0
+// and 2.4 s, the jump's and the scroll button's 2.5 s; the slow and mid settles ARE the horizon and stay fixed). In order: (1) THE GATES'
+// HORIZON PASSED — no auto-page starts 1.5 s past the last input (src/lib/chat-view.js _autoPagingBlocked: «no-input»), read off the
+// view's own stamp of the last input and never sooner than 1.5 s after the suite's last notch; (2) NO LOAD IN FLIGHT — the snapshot's
+// own `loading` (an extend, its lock, or a gap slab: paging-gesture-rules.mjs SNAP_SOURCE); (3) THE VIEW's OWN QUIET. BOUNDED by the
+// fixed settle it replaces, counted from where that sleep began, and SAID when the bound is reached (it waited the bound, as the sleep did)
+const PAGING_HORIZON_MS = 1500;
+const SETTLE_FACTS = (lastAt, bound) => `(async () => { const v = window.__v, list = window.__list, t0 = performance.now();
+  const painted = () => new Promise((r) => requestAnimationFrame(() => setTimeout(r, 0)));
+  const floor = () => Math.max(${Number(lastAt) || 0} + ${PAGING_HORIZON_MS} + 50, (v._lastUserScrollAt || 0) + ${PAGING_HORIZON_MS});
+  const loading = () => { const s = v._seekSentinel && v._seekSentinel.isConnected ? v._seekSentinel : null; return !!(v._loading || (s && s._gapLoading)); };
+  for (;;) { if (performance.now() - t0 >= ${bound}) return -1; if (Date.now() >= floor() && !loading()) break; await painted(); }
+  const left = ${bound} - (performance.now() - t0); if (left <= 0) return -1;
+  const q = await (${VIEW_QUIET})(v, list, left); return q === -1 ? -1 : Math.round(performance.now() - t0); })()`;
+const settleSaid = (where, bound, ms) => { if (ms === -1) console.log(`  ⓘ ${where}: the settle's facts (the gates' horizon passed, no load in flight, the view's own quiet) did not come within the ${bound} ms the fixed settle was — it waited that bound, as the sleep did`); return ms; };
+// a cadence's settle: FIXED where it is no longer than the gates' horizon (slow, mid: the settle IS the horizon), by its FACTS where longer
+const settleAfter = async (c, lastAt, where) => { if (c.settle <= PAGING_HORIZON_MS) { await sleep(c.settle); return null; } return settleSaid(where, c.settle, await evaljs(SETTLE_FACTS(lastAt, c.settle))); };
+// THE OPEN, SAID: a bound reached is a line of its own (the open waited the fixed sleep's 2.5 s, as the sleep did — never a silent pass)
+const openHuge = async (title, where) => {
+  const o = await evaljs(OPEN_HUGE(SID3, CWD, title));
+  if (o?.ok && o.settledMs === -1) console.log(`  ⓘ ${where}: the open's facts (the attach fill's own schedule ended, then the view's own quiet) did not come within the ${OPEN_SETTLE_BOUND_MS} ms the fixed sleep was — it waited that bound, as the sleep did`);
+  return o;
+};
 const TRIM_WITNESS_SOURCE = `(() => {
   const v = window.__v; if (!v || v.__trimWitnessed) return 0;
   const orig = v._trimEdge;
@@ -537,7 +597,7 @@ const TRIM_WITNESS_SOURCE = `(() => {
   return 1;
 })()`;
 const runGestures = async (plan, label) => {
-  const opened = await evaljs(OPEN_HUGE(SID3, CWD, 'huge test ' + label));
+  const opened = await openHuge('huge test ' + label, `[${label}] the open`);
   console.log(`  [${label}] opened:`, JSON.stringify(opened));
   if (!opened?.ok) return { opened, rows: [] };
   const rect = opened.rect;
@@ -559,7 +619,7 @@ const runGestures = async (plan, label) => {
       // message index — used to reach the start of the registered tail cheaply
       const before = await snap(); const mark = before.ringSeq;
       await evaljs(`(async () => { await window.__v.jumpToIndex(${Number(speed) || 0}); return true; })()`);
-      await sleep(2500);
+      settleSaid(`[${label}] ${name}`, 2500, await evaljs(SETTLE_FACTS(Date.now(), 2500)));   // 主开发 r14850 (c): the settle's facts, bounded by the 2.5 s
       const after = await snap(); const ring = await ringSince(mark);
       console.log(`    ${name.padEnd(14)} jump → idx ${speed}: st ${before.st}→${after.st} ws ${before.ws}→${after.ws} we ${before.we}→${after.we} pin ${before.pin}→${after.pin} gapAbove=${after.gapAbove} gapCursor=${after.gapCursor} ring=${ring.length}`);
       continue;
@@ -567,7 +627,7 @@ const runGestures = async (plan, label) => {
     if (dir === 'btn') {
       const before = await snap(); const mark = before.ringSeq;
       await evaljs(`(() => { const b = window.__v._scrollBtn; if (b) b.click(); return !!b; })()`);
-      await sleep(2500);
+      settleSaid(`[${label}] ${name}`, 2500, await evaljs(SETTLE_FACTS(Date.now(), 2500)));   // 主开发 r14850 (c): the settle's facts, bounded by the 2.5 s
       const after = await snap(before.topId, before.topOff); const ring = await ringSince(mark);
       const row = { name, dir, wheelPx: 0, before, after, ring }; row.verdict = judgeGesture(row); rows.push(row);
       console.log('    ' + formatGesture(row, row.verdict));
@@ -578,11 +638,12 @@ const runGestures = async (plan, label) => {
     await evaljs(`(() => { window.__pgReader = ${JSON.stringify(before.topId)}; window.__trimWitness = []; return 1; })()`);
     // over a PLAIN point of the viewport (never a card's own scroll box — that box would take the notches)
     const pt = (await evaljs(WHEEL_POINT_SOURCE(dir, c.notches * c.deltaY))) || { x: cx, y: cy, moved: 0 };
+    let lastAt = 0;
     for (let i = 0; i < c.notches; i++) {
-      await cdp('Input.dispatchMouseEvent', { type: 'mouseWheel', x: pt.x, y: pt.y, deltaX: 0, deltaY: dir === 'up' ? -c.deltaY : c.deltaY });
+      await cdp('Input.dispatchMouseEvent', { type: 'mouseWheel', x: pt.x, y: pt.y, deltaX: 0, deltaY: dir === 'up' ? -c.deltaY : c.deltaY }); lastAt = Date.now();
       if (c.gap) await sleep(c.gap);
     }
-    await sleep(c.settle);
+    await settleAfter(c, lastAt, `[${label}] ${name}`);   // 主开发 r14850 (c): fixed where the settle IS the gates' horizon, by its facts where longer
     const after = await snap(before.topId, before.topOff); const ring = await ringSince(mark);
     const row = { name, dir, speed, wheelPx: c.notches * c.deltaY * (dir === 'up' ? -1 : 1), before, after, ring, pointerMoved: pt.moved ? 1 : 0, wheelFallback: pt.fallback ? 1 : 0, pt };
     row.verdict = judgeGesture(row); rows.push(row);
@@ -628,15 +689,16 @@ const PROBE_D = 80;
 const PROBE_UPS = [['probe-up-mid', 'mid'], ['probe-up-fast-1', 'fast'], ['probe-up-fast-2', 'fast']];
 const pinProbe = async (port, label) => {
   await pageReady(port, 'probe ' + label);
-  await sleep(1500);
-  const opened = await evaljs(OPEN_HUGE(SID3, CWD, 'huge probe ' + label));
+  await bootRestored('probe ' + label);
+  const opened = await openHuge('huge probe ' + label, `[${label}] the probe's open`);
   if (!opened?.ok) return { opened };
   // leave the live tail with the product's OWN paging (three real upward gestures)
-  for (const [, speed] of PROBE_UPS) {
+  for (const [name, speed] of PROBE_UPS) {
     const c = CADENCE[speed];
     const pt = (await evaljs(WHEEL_POINT_SOURCE('up', c.notches * c.deltaY))) || { x: Math.round(opened.rect.x + opened.rect.w / 2), y: Math.round(opened.rect.y + opened.rect.h / 2) };
-    for (let i = 0; i < c.notches; i++) { await cdp('Input.dispatchMouseEvent', { type: 'mouseWheel', x: pt.x, y: pt.y, deltaX: 0, deltaY: -c.deltaY }); if (c.gap) await sleep(c.gap); }
-    await sleep(c.settle);
+    let lastAt = 0;
+    for (let i = 0; i < c.notches; i++) { await cdp('Input.dispatchMouseEvent', { type: 'mouseWheel', x: pt.x, y: pt.y, deltaX: 0, deltaY: -c.deltaY }); lastAt = Date.now(); if (c.gap) await sleep(c.gap); }
+    await settleAfter(c, lastAt, `[${label}] ${name}`);   // 主开发 r14850 (c)
   }
   // PARK: the viewport PROBE_D px above the DOM's bottom, re-parked until the geometry holds (content-visibility
   // resolves heights after a write, so one write can drift); a scripted scrollTop is no user input, so it pages nothing
@@ -737,7 +799,8 @@ if (huge.opened?.ok) {
 // size-contained (automatic minimum 0), so the release frame's NEW lock was shrunk to nothing — once .chat-msg is
 // flex-shrink 0 even the pre-fix release lays no fresh card out off its height (measured: 0 of 11 landings). The control
 // therefore restores the pre-fix WORLD — the two-frame release AND the base's shrinkable cards (`flex-shrink: 1`, last in
-// the cascade); the pre-fix release alone on today's list is run and reported too (informational).
+// the cascade). (主开发 r14850 (f): the pre-fix release ALONE on today's shrink-proof list was run too and only printed — its landings'
+// lines, no judgment; a leg that prints and judges nothing is no leg, and it is out.)
 // On a red, the first offending frame's geometry is printed — the evidence.
 const RELEASE_LEG = (control, shrink = control) => `(async () => {
   const v = window.__v, list = v._messageList, ch = list.clientHeight;
@@ -810,8 +873,8 @@ const RELEASE_LEG = (control, shrink = control) => `(async () => {
 })()`;
 const releaseLeg = async (control, shrink = control) => {
   await pageReady(PORT, 'release ' + (control ? 'control' : 'fix'));
-  await sleep(1500);
-  const opened = await evaljs(OPEN_HUGE(SID3, CWD, 'huge release ' + (control ? 'control' : 'fix')));
+  await bootRestored('release ' + (control ? 'control' : 'fix'));
+  const opened = await openHuge('huge release ' + (control ? 'control' : 'fix'), `[release ${control ? 'control' : 'fix'}] the open`);
   if (!opened?.ok) return { opened };
   return { opened, ...(await evaljs(RELEASE_LEG(control, shrink))) };
 };
@@ -829,8 +892,6 @@ console.log('§4e the release frame (B-1192): a paging landing under a 3-frame s
   // THE RULE UNDER IT (ci358-reds): no card of the list may shrink — every .chat-msg computes flex-shrink 0
   const shrinkable = await evaljs(`(() => { const all = [...document.querySelectorAll('.chat-message-list > .chat-msg')]; return { n: all.length, shrink: all.filter((e) => getComputedStyle(e).flexShrink !== '0').length }; })()`);
   check(`§4e every card of the list computes flex-shrink 0 — a flex column never shrinks a size-contained card to nothing (${shrinkable?.shrink} of ${shrinkable?.n} could)`, shrinkable?.n > 0 && shrinkable.shrink === 0, shrinkable);
-  const alone = await releaseLeg(true, false); // the pre-fix release on today's shrink-proof cards (informational)
-  for (const l of alone.landings || []) console.log(line('pre-fix release, cards that cannot shrink', l));
   const ctl = await releaseLeg(true);
   const C = ctl.landings || [];
   for (const l of C) console.log(line('control: pre-fix release + shrinkable cards', l));
@@ -852,8 +913,8 @@ const LOCK_PROBE_ST = 170;
 const lockProbe = async (control) => {
   const label = control ? 'control' : 'fix';
   await pageReady(PORT, 'lock ' + label);
-  await sleep(1500);
-  const opened = await evaljs(OPEN_HUGE(SID3, CWD, 'huge lock ' + label));
+  await bootRestored('lock ' + label);
+  const opened = await openHuge('huge lock ' + label, `[lock ${label}] the open`);
   if (!opened?.ok) return { opened, rows: [] };
   if (control) await evaljs('(() => { window.__v._lockSkippedPageUp = () => false; return 1; })()');
   const pt = (await evaljs(WHEEL_POINT_SOURCE('up', 2400))) || { x: Math.round(opened.rect.x + opened.rect.w / 2), y: Math.round(opened.rect.y + opened.rect.h / 2) };
@@ -946,7 +1007,7 @@ console.log('§4d pre-fix control: the same legs on a copy with the keep zone an
   process.on('exit', cleanupControl);
   check('control: the patched copy\'s server answered', verdictOf(await serverUp(CPORT)));
   await pageReady(CPORT, 'control');
-  await sleep(1500);
+  await bootRestored('control');
   const CONTROL_PLAN = [['up-slow-1', 'up', 'slow'], ['up-slow-2', 'up', 'slow'], ['up-mid-1', 'up', 'mid'], ['up-mid-2', 'up', 'mid'], ['up-fast-1', 'up', 'fast'], ['up-fast-2', 'up', 'fast'],
     ['down-mid-1', 'down', 'mid'], ['down-mid-2', 'down', 'mid'], ['down-fast-1', 'down', 'fast'], ['down-fast-2', 'down', 'fast'], ['down-fast-3', 'down', 'fast'], ['down-fast-4', 'down', 'fast']];
   const ctl = await runGestures(CONTROL_PLAN, 'control');
@@ -1007,9 +1068,10 @@ console.log('§4f first paint by text count: the §1c attach slab holds ≥ minT
   })()`;
   const firstPaint = async (port, label) => {
     await cdp('Page.navigate', { url: `http://127.0.0.1:${port}/` });
-    for (let i = 0; i < 60; i++) { if (await evaljs('!!(window.app && window.app.ready && window.app.wm)').catch(() => false)) break; await sleep(400); }
-    await sleep(1500);
-    const opened = await evaljs(OPEN_HUGE(SID3, CWD, 'huge first ' + label));
+    // 主开发 r14850 (b): polled each 50 ms, its bound the clock it was (60 polls of 400 ms: 24 s); the boot's own fact in place of the 1.5 s
+    for (const end = Date.now() + 24000; Date.now() < end;) { if (await evaljs('!!(window.app && window.app.ready && window.app.wm)').catch(() => false)) break; await sleep(50); }
+    await bootRestored('first paint ' + label);
+    const opened = await openHuge('huge first ' + label, `[${label}] the first paint's open`);
     if (!opened?.ok) return { opened };
     const m = await evaljs(FIRST);
     console.log(`  [${label}] first paint ${m.renderMs} ms; ${m.n} cards (${m.textCards} text) = window ${m.ws}..${m.total}; sh/ch ${m.sh}/${m.ch} = ${(m.sh / m.ch).toFixed(2)}; autoFill ${m.autoFill}, grown ${m.grown}, extends ${m.extends}; attached frame ${m.frame ? (m.frame.len / 1024).toFixed(0) + ' KB / ' + m.frame.n + ' records' : 'NOT SEEN'}`);
@@ -1055,7 +1117,28 @@ console.log('§4f first paint by text count: the §1c attach slab holds ≥ minT
   let tp = 0;
   for (const [f, from, to] of TAIL50) { const fp = path.join(twt, f); const src = fs.readFileSync(fp, 'utf8'); if (src.split(from).length === 2) { fs.writeFileSync(fp, src.replace(from, to)); tp++; } }
   check(`§4f control setup: all ${TAIL50.length} tail(50) anchors found exactly once (a control that cannot be built proves nothing)`, tp === TAIL50.length, `${tp} patched`);
-  execSync('npx esbuild src/client.js --bundle --outfile=public/bundle.js --format=iife --platform=browser --target=es2020 --loader:.css=css', { cwd: twt, stdio: 'ignore' });
+  // 主开发 r14850 (d): THE CONTROL's CLIENT BY A FACT THE SUITE READS HERE, never a comment's say-so. The fix's client build (§2) wrote its
+  // own list of inputs and outputs (its esbuild metafile). When none of the patched files is an input of that bundle AND every input
+  // outside node_modules (the one shared link) reads byte for byte the same in this copy, the same command over the same inputs would
+  // write the same client: the fix's outputs are copied. When the fact fails (a patched file is an input, an input differs or is missing,
+  // or the list cannot be read) this copy builds its own client, as before. Either way the road taken is SAID
+  {
+    const patchedFiles = [...new Set(TAIL50.map(([f]) => f))];
+    let meta = null; try { meta = JSON.parse(fs.readFileSync(FIX_CLIENT_META, 'utf8')); } catch { meta = null; }
+    const inputs = meta && meta.inputs ? Object.keys(meta.inputs) : null, outputs = meta && meta.outputs ? Object.keys(meta.outputs) : [];
+    const inBundle = inputs ? patchedFiles.filter((f) => inputs.includes(f)) : [];
+    let nm = ''; try { nm = fs.realpathSync(path.join(repo, 'node_modules')) + path.sep; } catch { nm = ''; }
+    const shared = (f) => f.startsWith('node_modules/') || (!!nm && path.resolve(wt, f).startsWith(nm));   // the one shared link, by its name or its real path
+    const own = inputs ? inputs.filter((f) => !shared(f)) : [];
+    const differ = own.filter((f) => { try { return !fs.readFileSync(path.join(wt, f)).equals(fs.readFileSync(path.join(twt, f))); } catch { return true; } });
+    if (inputs && outputs.length && !inBundle.length && !differ.length) {
+      for (const o of outputs) { fs.mkdirSync(path.dirname(path.join(twt, o)), { recursive: true }); fs.copyFileSync(path.join(wt, o), path.join(twt, o)); }
+      console.log(`  [control tail(50)] its client COPIED from the fix's build (${outputs.join(', ')}): none of the patched files (${patchedFiles.join(', ')}) is an input of that bundle and its ${own.length} inputs outside node_modules read byte for byte the same here (the build's own list: ${inputs.length} inputs)`);
+    } else {
+      console.log(`  [control tail(50)] its client BUILT here — the copy's fact did not hold: ${!inputs ? 'the fix build\'s list of inputs could not be read' : !outputs.length ? 'that list names no output' : inBundle.length ? 'a patched file is an input of the bundle (' + inBundle.join(', ') + ')' : differ.length + ' input(s) differ here (' + differ.slice(0, 3).join(', ') + ')'}`);
+      execSync('npx esbuild src/client.js --bundle --outfile=public/bundle.js --format=iife --platform=browser --target=es2020 --loader:.css=css', { cwd: twt, stdio: 'ignore' });
+    }
+  }
   // B-1279 hub slice A1 (主开发 r11409, lane bl-ci): the hub starts through THE ONE SCRUB (the train's hub form), TMPDIR this suite's own folder
   const tsrv = spawn(process.execPath, ['server.js'], { cwd: twt, env: { ...driverEnv(process.env), TMPDIR: SCRUB_TMP, ...VNC_ENV, PORT: String(TPORT), HOME: fakeHome, VIBESPACE_SKIP_AGENT_HOOKS: '1' }, stdio: 'ignore' });
   const cleanupTail = () => { try { tsrv.kill('SIGKILL'); } catch {} try { execSync(`git worktree remove --force ${twt}`, { cwd: repo, stdio: 'ignore' }); } catch {} };
@@ -1173,7 +1256,7 @@ console.log('§4i E1: a cause at the top, never a false end — a failed older p
       row: pill ? { text: pill.firstChild && pill.firstChild.nodeType === 3 ? pill.firstChild.textContent : pill.textContent, kind: st.dataset.kind, retry: link ? link.textContent : null, at: r && r.width ? { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2) } : null } : null,
       pt: lr.width && lr.height ? { x: Math.round(lr.left + lr.width / 2), y: Math.round(lr.top + Math.min(lr.height / 2, 200)) } : null };
   })()`;
-  const until = async (sid, pred, ms, what) => { const end = Date.now() + ms; let s = null; while (Date.now() < end) { try { s = await evaljs(STATE(sid)); } catch { s = null; } if (s && pred(s)) return s; await sleep(300); } return markTimedOut(s, ms, what); };
+  const until = async (sid, pred, ms, what) => { const end = Date.now() + ms; let s = null; while (Date.now() < end) { try { s = await evaljs(STATE(sid)); } catch { s = null; } if (s && pred(s)) return s; await sleep(50); } return markTimedOut(s, ms, what); };   // 主开发 r14850 (b): read each 50 ms (was 300), its bound the same
   // a person's wheel: one real notch up over the list, then the state read — until the fact comes
   const wheelUntil = async (sid, pred, ms, what) => { const end = Date.now() + ms; let s = null, notches = 0; while (Date.now() < end) { try { s = await evaljs(STATE(sid)); } catch { s = null; } if (s && pred(s)) return { ...s, notches }; if (s && s.pt) { await cdp('Input.dispatchMouseEvent', { type: 'mouseMoved', x: s.pt.x, y: s.pt.y }); await cdp('Input.dispatchMouseEvent', { type: 'mouseWheel', x: s.pt.x, y: s.pt.y, deltaX: 0, deltaY: -800 }); notches++; } await sleep(250); } return markTimedOut(s, ms, what); };
   // a person's press on a view's Retry, through THE still door (test-still-press: it lands only on a target that stands still)
@@ -1209,10 +1292,13 @@ console.log('§4i E1: a cause at the top, never a false end — a failed older p
     return s;
   };
   const closeView = (sid) => evaljs(`(() => { const hit = [...window.app.sessions.entries()].find(([, cv]) => cv && cv.sessionId === 'view-' + ${JSON.stringify(sid)}); if (hit) window.app.wm.closeWindow(hit[0]); return 1; })()`);
-  // a picture of the page AS DRAWN: brought to the front, the splash gone (a fact), the view in front
-  const shoot = async (sid, name) => {
+  // a picture of the page AS DRAWN: brought to the front, the splash gone (a fact), the view in front. `reveal` (主开发 r14850 (e)): the
+  // picture's own framing — a card scrolled into view and 0.3 s for it — run only when a picture is taken (it served the picture alone;
+  // every scene closes its view right after its picture, so a run with no pictures takes none of it)
+  const shoot = async (sid, name, reveal = null) => {
     if (!shotDir) return;
     fs.mkdirSync(shotDir, { recursive: true });
+    if (reveal) { await evaljs(reveal); await sleep(300); }
     try { await cdp('Page.bringToFront'); } catch {}
     let gone = false; for (const end = Date.now() + 5000; Date.now() < end && !gone;) { try { gone = await evaljs(`!document.getElementById('loading-screen')`); } catch { gone = false; } if (!gone) await sleep(100); }
     if (!gone) markTimedOut({ splash: 'still there' }, 5000, `§4i shoot ${name} (the splash gone)`);
@@ -1376,9 +1462,7 @@ console.log('§4i E1: a cause at the top, never a false end — a failed older p
       const f = o ? await wheelUntil(SIDE, (x) => !!x.farTool, 150000, `§4i (e) ${lang}: the far call's card drawn by an older page`) : null;
       check(`§4i (e) ${lang}: an older page's tool call whose result lies inside the resident is drawn WITH its result (${f && f.farTool ? (f.farTool.pending ? 'running…' : f.farTool.result ? 'its result' : 'no result') : 'not drawn'}; an older card: ${f && f.farTool && f.farTool.gap}) — the range's cards when the resident is seeded, E1's slab WITH its result when not (E4 stage 1; THE SLAB's RESULTS, 主开发 r10571; REDs: test-range-identity §13, test-slab-results §4)`,
         !!f && !!f.farTool && f.farTool.pending === false && f.farTool.result === true && f.farTool.gap === true, sayRow(f));
-      await evaljs(`(() => { const c = document.querySelector('.chat-msg[data-tool-id="toolu_e4far_0001"]'); if (c) c.scrollIntoView({ block: 'center' }); return 1; })()`);
-      await sleep(300);
-      await shoot(SIDE, `${no}-range-far-result-${lang}-1280.png`);
+      await shoot(SIDE, `${no}-range-far-result-${lang}-1280.png`, `(() => { const c = document.querySelector('.chat-msg[data-tool-id="toolu_e4far_0001"]'); if (c) c.scrollIntoView({ block: 'center' }); return 1; })()`);
       await closeView(SIDE);
     }
     // (f) the plain sentence: the answer's word planted in the page's own fetch (every older page: past the budget; the first only: late)
@@ -1397,9 +1481,7 @@ console.log('§4i E1: a cause at the top, never a false end — a failed older p
           const more = more2 ? await wheelUntil(SIDF, (x) => x.cards > more2.cards + 50, 60000, `§4i (f) ${word} ${lang}: one more older page`) : null;
           check(`§4i (f) ${word} ${lang}: an older page the hub drew by itself says so in plain words, ${want === 1 ? 'ONCE among the drawn pages' : 'at EACH such page (two planted)'} (${more && more.rangeNotes ? more.rangeNotes.length : 0} sentence(s) after ${more ? more.cards : 0} cards): «${f && f.rangeNotes && f.rangeNotes[0]}» (主开发 r8943 / r9089 (5); the word planted in the page's fetch, said)`,
             !!f && !!more && more.rangeNotes.length === want && more.rangeNotes.every((x) => NOTE[word][lang].test(x)), sayRow(more || f));
-          await evaljs(`(() => { const n = document.querySelector('.chat-range-note'); if (n) n.scrollIntoView({ block: 'center' }); return 1; })()`);
-          await sleep(300);
-          await shoot(SIDF, `${nos[lang]}-range-note-${word}-${lang}-1280.png`);
+          await shoot(SIDF, `${nos[lang]}-range-note-${word}-${lang}-1280.png`, `(() => { const n = document.querySelector('.chat-range-note'); if (n) n.scrollIntoView({ block: 'center' }); return 1; })()`);
           await closeView(SIDF);
         } finally { await evaljs(UNPLANT); }
       }
@@ -1493,9 +1575,7 @@ console.log('§4i E1: a cause at the top, never a false end — a failed older p
         else check(`§4i (g) ${lang}: the range after${reloaded ? ' (formed by a NEW LOAD after the hub\'s walk landed: ' + JSON.stringify(reloaded) + ')' : ''} (the setting back: ${on}; the copy carried by the plant: ${JSON.stringify(r && r.carried)}) — the far call REPLACED IN PLACE: ${r && r.n} card, a new element ${r && r.replaced}, its place kept ${r && r.placeKept}, its result drawn ${r && r.result} (running… ${r && r.pending}), its Input still open ${r && r.inputOpen}, a short mark «${r && r.mark}» (the whole copy kept: ${r && r.wholeKept}); the page above drawn above the slab's first card (${r && r.above ? `line ${r.above.line} < ${r.above.firstLine}` : 'none'}) (主开发 r9089 (6))`,
           !!on && !!r && r.n === 1 && r.replaced === true && r.placeKept === true && r.result === true && r.pending === false && r.inputOpen === true && /^\d+:[0-9a-f]+$/.test(r.mark || '') && r.wholeKept === false
             && !!r.above && r.above.gap === true && r.above.line < r.above.firstLine, JSON.stringify(r));
-        await evaljs(`(() => { const c = document.querySelector('.chat-msg[data-tool-id="toolu_e4far_0001"]'); if (c) c.scrollIntoView({ block: 'center' }); return 1; })()`);
-        await sleep(300);
-        await shoot(SIDG, `${nos[1]}-range-after-${lang}-1280.png`);
+        await shoot(SIDG, `${nos[1]}-range-after-${lang}-1280.png`, `(() => { const c = document.querySelector('.chat-msg[data-tool-id="toolu_e4far_0001"]'); if (c) c.scrollIntoView({ block: 'center' }); return 1; })()`);
         await closeView(SIDG);
       } finally { await evaljs(UNPLANT); await evaljs(SETTING(null)); }
     }
@@ -1568,9 +1648,7 @@ console.log('§4i E1: a cause at the top, never a false end — a failed older p
           console.log(`  ⊘ SKIP §4i (h) ${lang}: NOT FORMED — the page that drew the helper's card was answered «${word}», never the range; the chip is not judged`);
         } else check(`§4i (h) ${lang}: an older page's background helper whose close lies inside the resident is drawn CLOSED (${f && f.farTask ? (f.farTask.chip ? `the chip «${f.farTask.chip}»` : 'no running chip') : 'not drawn'}; its summary its first line: ${f && f.farTask && f.farTask.summary}; an older card: ${f && f.farTask && f.farTask.gap}) — the page that drew it answered «${word}»${reloaded ? ' (formed by a NEW LOAD after the hub\'s walk landed)' : ''} — the pass's live copy (E4 stage 2a, 主开发 r9280 (4); RED: test-range-identity §23, stage 1's copy «running»)`,
           closedOf(f), sayRow(f));
-        await evaljs(`(() => { const c = document.querySelector('.chat-msg[data-tool-id="toolu_e4task_0001"]'); if (c) c.scrollIntoView({ block: 'center' }); return 1; })()`);
-        await sleep(300);
-        await shoot(SIDH, `${no}-range-far-task-${lang}-1280.png`);
+        await shoot(SIDH, `${no}-range-far-task-${lang}-1280.png`, `(() => { const c = document.querySelector('.chat-msg[data-tool-id="toolu_e4task_0001"]'); if (c) c.scrollIntoView({ block: 'center' }); return 1; })()`);
         await closeView(SIDH);
       } finally { await evaljs(UNPLANT); }
     }
