@@ -886,19 +886,33 @@ console.log('⑥ THE ENGINE: the door queues and answers at once; the worker fet
   // engine's whole build against the sliced one): three views of an account whose files never landed ask unit 1's tally nothing
   const ESRC = fs.readFileSync(path.join(REPO, 'src/server/channels-engine.js'), 'utf8');
   const viewAsks = async (E0, tag) => {
-    const R = await rig(`view-${tag}`, files, { E0 });   // the seams HOLD: nothing lands, so nothing of the engine asks after the pass
-    await new Promise((r) => setTimeout(r, 60));
+    const R = await rig(`view-${tag}`, files, { E0, pass: false });   // the seams HOLD: nothing lands, so nothing of the engine asks after the pass
+    // 主开发 r14593 (1), lane bl-tests-a: THE SCENE WRAPS ON FACTS, NOT A NAP. When the pass hands more than one append, the first tally
+    // ask is still in flight and marked to ask again; its re-ask could land after a fixed 60 ms nap and be counted as a view's ask (red
+    // with the product right). The tally's reader is watched from BEFORE the pass (every ask open until it answers); the scene waits for
+    // the engine's idle and NO tally ask in flight, read after a turn of the loop (a re-ask queued at an answer's end has started by
+    // then), and only then wraps the reader to count the views' asks.
+    const tr = R.eng.store.files.tallyOf; let open = 0, answered = 0;
+    R.eng.store.files.tallyOf = (...a) => { open++; return new Promise((res) => res(tr(...a))).finally(() => { open--; answered++; }); };
+    await R.eng.pass('pics', { force: true });
+    await R.eng.idle('pics');
+    await new Promise((r) => setTimeout(r, 0));
+    const still = await settle(() => open === 0);
     const t0 = R.eng.store.files.tallyOf; let asks = 0;
     R.eng.store.files.tallyOf = (...a) => { asks++; return t0(...a); };
     for (let k = 0; k < 3; k++) R.eng.autoView('pics');
     await new Promise((r) => setTimeout(r, 30));
-    return asks;
+    return { asks, still, open, answered };
   };
-  const ownAsks = await viewAsks(ENG, 'own');
+  const viewOwn = await viewAsks(ENG, 'own');
   const ASKS = MUT.load('src/server/channels-engine.js', anchored(ESRC, '  const autoTallyOf = (adapterId) => autoTally.get(adapterId) || null;', '  const autoTallyOf = (adapterId) => { autoTallyAsk(adapterId); return autoTally.get(adapterId) || null; };', 'the view asks the tally'), 'view-asks');
-  const redAsks = await viewAsks(ASKS, 'red');
-  ok(ownAsks === 0, 'the card\'s VIEW asks unit 1\'s tally NOTHING (three views, no ask): the kept line is the last answer of an ask made where the engine changed kept files — a digest never changes by a read that answers later', ownAsks);
-  ok(redAsks > 0, 'RED: a copy whose view asks the tally (the road test-sliced-walk caught) asks at every view', redAsks);
+  const viewRed = await viewAsks(ASKS, 'red');
+  const unstill = [['the own engine', viewOwn], ['the red copy', viewRed]].filter(([, x]) => !x.still).map(([who, x]) => `${who}: ${x.open} tally ask(s) still in flight after the engine's idle (${x.answered} answered)`).join('; ');
+  if (unstill) ok(false, `THE VIEW-ASKS SCENE NOT FORMED (主开发 r14593): ${unstill} — neither leg is judged on it`, { own: viewOwn, red: viewRed });
+  else {
+    ok(viewOwn.asks === 0, 'the card\'s VIEW asks unit 1\'s tally NOTHING (three views, no ask): the kept line is the last answer of an ask made where the engine changed kept files — a digest never changes by a read that answers later', viewOwn);
+    ok(viewRed.asks > 0, 'RED: a copy whose view asks the tally (the road test-sliced-walk caught) asks at every view', viewRed);
+  }
   // THE CARD's WORDS ARE PUSHED (the cache law): the floor turns low between two stored messages — the paused line goes to every client
   const pausePushed = async (E0, tag, { red = false } = {}) => {
     let low = null;
@@ -911,9 +925,14 @@ console.log('⑥ THE ENGINE: the door queues and answers at once; the worker fet
     const bcs = () => R.bc.filter((m) => m && m.type === 'channels-updated').length;
     await R.eng.idle('pics');
     const facts = () => { const v = R.eng.autoView('pics'), asked = new Set(R.W.calls).size, q = R.eng.refreshQueueOf('pics'); return { passing: !!q.passing, queued: v.queued, aside: v.aside, kept: v.kept, asked, waiting: v.waiting }; };
+    // The card's waiting (printed in the facts) is left out of the still check ON PURPOSE: after a fetch it is the pace's idle time
+    // (waitCode 'pace'), a clock with no words on the card (autoCardKey leaves it out, so it pushes nothing), and this rig's vendor says
+    // no «slow down»; waiting on it would be waiting on a clock.
     const held = await settle(() => { const f = facts(); return !f.passing && f.queued === 0 && f.aside === 0 && !!f.kept && f.kept.files >= f.asked; });
+    // 主开发 r14593 (2): the step that never came, read at the hold's last look
+    const notCome = held ? null : ((f) => f.passing ? 'a pass still running' : f.queued ? `${f.queued} still queued` : f.aside ? `${f.aside} still aside` : !f.kept ? 'the tally never answered (no kept line)' : f.kept.files < f.asked ? `the kept line counts ${f.kept.files} of the ${f.asked} files asked (a fetch still in flight)` : 'every fact held only after the last look')(facts());
     const n1 = bcs(); await new Promise((r) => setTimeout(r, PUSH_QUIET_MS));
-    const before = { held, formed: held && bcs() === n1, broadcasts: bcs(), inQuiet: bcs() - n1, facts: facts() };
+    const before = { held, formed: held && bcs() === n1, broadcasts: bcs(), inQuiet: bcs() - n1, facts: facts(), ...(notCome ? { notCome } : {}) };
     low = { why: 'low', free: 4 * 1073741824, floor: 5 * 1073741824 };
     const n0 = bcs();
     R.eng.attachmentsAuto('pics', 'room', R.eng.store.readTail('pics', 'room', { limit: 10 }), { by: 'keep' });
@@ -931,7 +950,9 @@ console.log('⑥ THE ENGINE: the door queues and answers at once; the worker fet
   const pr = await pausePushed(NOPUSH, 'red', { red: true });
   // 主开发 r14538: the leg and the copy PRINT their facts — the counts before and after, the view's facts, the scene's formation
   console.log(`  · the push scene (主开发 r14538): own ${JSON.stringify(pp)} · red copy ${JSON.stringify(pr)}`);
-  if (!pp.before.formed || !pr.before.formed) ok(false, `THE PUSH SCENE NOT FORMED (主开发 r14538): ${!pp.before.held || !pr.before.held ? 'the rig never held still by its facts (a pass, the queue, a fetch in flight or the tally unanswered)' : 'a broadcast landed in the quiet span after the facts held'} — neither leg is judged on it`, { own: pp, red: pr });
+  // 主开发 r14593 (2): the words name WHICH copy did not hold still and the step that never came (the count asked is in its printed facts)
+  const unformed = [['the own engine', pp], ['the red copy', pr]].filter(([, x]) => !x.before.formed).map(([who, x]) => `${who}: ${x.before.held ? `${x.before.inQuiet} broadcast(s) landed in the ${PUSH_QUIET_MS} ms quiet span after its facts held` : `never held still — ${x.before.notCome}`}`).join('; ');
+  if (unformed) ok(false, `THE PUSH SCENE NOT FORMED (主开发 r14538 / r14593): ${unformed} — neither leg is judged on it`, { own: pp, red: pr });
   else {
     ok(pp.paused && pp.paused.why === 'low' && pp.pushed >= 1, 'the card\'s PAUSED line is PUSHED when it changes (the floor turned low between two stored messages): every client draws it — never a digest field no push said', pp);
     ok(pr.paused && pr.paused.why === 'low' && pr.pushed === 0, 'RED: a copy that sets the pause without a push leaves every other client\'s card unpaused', pr);
