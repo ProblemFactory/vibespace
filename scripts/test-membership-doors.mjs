@@ -498,14 +498,16 @@ fs.realpathSync.native = real.native;
     '⑪ (b) THE BOUND (r14862 (b), r14888): a conversation whose folder no reading row\'s candidate holds keeps its decided 403 while those rows read — with no group named, and with --group naming that row\'s group («does not belong»); RED: the first form (every reading row anywhere) answered both 503', { outside, wide: wide.code, outsideNamed, wideNamed: wideNamed.code });
   // CONTROLS (no storage root: the same row on this machine's own disk, READ): a member (200); a conversation no row could
   // hold, beside nothing in flight, keeps its 403 (a decided «not a member» is still said)
-  const { tg: read11 } = store(tasksOf({ 'T-store': { ctx: [row('proj', 'discover')] } }), { homeDir: STORE, mirrorFs: () => answering });
+  const T11read = tasksOf({ 'T-store': { ctx: [row('proj', 'discover')] } });
+  T11read['T-store'].progress = [];   // the activity log a kept group always has (the member's line is written into it; tasksOf's fixtures carry none)
+  const { tg: read11 } = store(T11read, { homeDir: STORE, mirrorFs: () => answering });
   read11.groupsForSession({ cwd: CWD }); await alive(read11.groupsForSessionDecided({ cwd: CWD })); await refresh(read11);
   const member = await doorOf(AR, read11, CWD)({ note: 'n' });
   const { tg: none11 } = store(tasksOf({ 'T-rooted': GROUPS['T-rooted'] }), { mirrorFs: () => answering });
   await refresh(none11);
   const noRow = await doorOf(AR, none11, P('C'))({ note: 'n' });
   ok(member.code === 200 && noRow.code === 403 && noRow.out.error === 'this session is not in any Task Group' && read11.membershipRowsReading().length === 0 && none11.membershipRowsReading().length === 0,
-    '⑪ CONTROLS: the same row READ makes the conversation a member (200), and one no row could hold, beside nothing in flight, keeps its 403', { member: member.code, noRow });
+    '⑪ CONTROLS: the same row READ makes the conversation a member (200), and one no row could hold, beside nothing in flight, keeps its 403', { member, noRow });
 }
 
 report();
