@@ -1568,6 +1568,7 @@ export const SUITES = [
   { name: 'test-ci-gate-deep', tier: 'heavy', why: 'slow for the fast tier — child processes (§2f\'s stub apt-gets at their real bounds; §2n\'s planted suites through the runner and their node children) · 14.9 s (alone on the test machine, machine 1, both zones: 14 880 / 14 547 ms, run 5e5e50861-20261123101941-both (the kit\'s timing run, r2502; 27 878 / 28 880 ms on machine 2) — the tip\'s bytes with this row dropped, as `--one` runs no heavy row; B-54a9, lane bl-tests-a, 主开发 r2572 (2): a part whose seconds are real children goes to a heavy twin, its tables fast): test-ci-gate WHOLE with CI_GATE_DEEP=1 — §2f\'s stalled-mirror, second-mirror and install-retry legs, §2n\'s ten planted suites with and without the reader and their retry refusals, B-9dd0\'s planted children and their control, §2s\'s green notice stand-ins and their control (r13905), beside every leg of the fast row', reads: ['scripts/ci-apt.sh', 'scripts/egress-sampler.cjs'] },
   { name: 'test-suite-files-parse', tier: 'fast', why: 'in-process · 4.2 s (restated 2026-11-22, lane bl-release, 主开发 r2478 / r2713: ALONE on the FIRST test machine, the kit serial lane, both zones paired in one run, 4189 / 4225 ms at loads 1.40 → 1.36 / 2.64 → 2.51, run 5b5fb7a9d-20261122213949-both; its suite file unchanged since 5b5fb7a9d by the train log; before that: 9.0 s)  (B-7e49 slice 3, lane lg-recovery, 主开发 r2206: PROFILED — §1\'s one walk is all of it, acorn\'s parse of 1 539 files (82.8 MB) about 8 s of CPU and the two census walks about 3 s; the two censuses now share ONE walk an AST (scripts/mutant-copy.mjs scriptCensus), every file\'s census identical (1 467 of 1 467, both zones); alone, paired with the original, box 8978 / 8123 ms, UTC 7809 / 8583 ms (the original 10020 / 9900 and 9403 / 8817 ms) on the test machine; was 11.1 s) (restated 2026-11-22, lane bl-release, 主开发 r1531 — stated 5.9 s, read 11.9 s in the whole fast tiers of 11-21 (median of 12, the larger zone): ALONE on the test machine, both zones, 9342 / 11053 ms, run d1505e694-20261122004503-both) (B-0d3e, lane lg-leak-census: + §3, the unanchored control edits and the anchor helpers on §1\'s one parse — alone ×2: 5.63 / 5.70 s at load 7–8 before the helper walk; 5.53 / 5.92 s with it, measured at load 44 and scaled by that run\'s median 1.54 over 407 unchanged suites; was 4.1 s) — EVERY SUITE FILE PARSES (the coordinator\'s law, the train int402, 2026-11-14): every *.mjs / *.cjs / *.js under scripts/ (node_modules aside) is parsed ONCE in-process by acorn as the module kind Node gives it (.mjs a module, .cjs CommonJS as Node wraps it, .js by the nearest package.json or Node\'s detection); an unparseable file is red by its name and line. Born of a hosted-only heavy that had not parsed since a lane\'s first pick, which only the mirror would have met; the controls are a scratch tree with six planted reds — the parse of every suite file is its law: about eight seconds of CPU (主开发 r2206); read under 10 s after the cut, so no over (a paid debt keeps no field)' },
   { name: 'test-anchor-census', tier: 'fast', reads: ['scripts/anchor-census.mjs', 'scripts/channels-engine-src.mjs'], why: 'in-process · 4.0 s (four worker threads of the one process; read ALONE on the first machine, run 2d7a37aba-20261202052230-box, 4020 ms) — lane bl-tests-a, 主开发 r7466: THE ANCHOR CENSUS — every suite\'s copy-edits whose anchor and product file resolve to literals (anchored(), a suite\'s editAnchor(), a helper whose anchor is its own parameter, a bare replace / replaceAll / split-join on a product text, the composite engineSource) judged STATICALLY against the tree: the anchor stands as many times as its call means, a chain judged in its order; each miss its own red by name; what it cannot read counted by family; its own three controls (moved, twice, a chain that removes its next anchor)' },
+  { name: 'test-walk-reach-census', tier: 'fast', reads: ['scripts/'], why: 'in-process · 1.5 s (stated before its first reading, restated from the kit\'s alone reading) — lane bl-ci, 主开发 r14867 (2)(b) / r14874 (1): THE WALKS CENSUS — every directory a suite\'s code lists (a directory listing on a bare top directory, git ls-files with it, listSuiteFiles; the every-gate reader\'s binding grain) is declared in WALKS beside the rows, the table EQUAL to the walks (a walk it does not hold red, an entry no walk stands for red), the gate\'s walk reading each entry as a reads prefix; the list printed; its planted controls (the reader\'s forms and its limit)' },
   { name: 'test-ci-gate-push', tier: 'fast', why: 'LAW architecture · 7.6 s (restated 2026-11-22, lane bl-release, 主开发 r1531 — stated 6.0 s, read 15.0 s in the whole fast tiers of 11-21 (median of 12, the larger zone): ALONE on the test machine, both zones, 7084 / 7576 ms, run d1505e694-20261122021256-both) (B-e381 r6, 主开发 r1063: ALONE on the test machine at 6a2d47b4e, both zones — 5997 / 5463 ms, runs 6a2d47b4e-20261121091340-box and -091451-UTC — the tip\'s suite code, only comments and the rows\' text moved after; was 6.3 s stated, a false row: 13.1 / 14.5 s alone at 9629b65dc, ~15.9 s at 2849f713e) — the gate\'s own gate, part 2/11: §3 the block rule over real commits, §4 the real pre-push hook end to end (the kit\'s rig; its rounds 5 (a), 5 (b), 5 (c) and 6 are the HEAVY twin test-ci-gate-push-deep\'s, B-e381 r6), §5 the detached child\'s git environment (a real git worktree add, the damage as the control)', allow: ['checkout'] },
   { name: 'test-ci-gate-push-deep', tier: 'heavy', why: 'slow for the fast tier — in-process (the real pre-push hook over a scratch repository and a stub ci.mjs) · 13.5 s (alone on the test machine, box zone: 13 455 ms, run a19fbac03-20261121090432-box — the tip\'s bytes with this row dropped, as `--one` runs no heavy row; B-e381 r6, lane bl-release 2026-11-21, 主开发 r1063: each gate row stands ALONE under 10 s, its deepest legs going to a heavy twin as the consent-road suite did): test-ci-gate-push WHOLE with CI_GATE_PUSH_DEEP=1 — §4\'s round 5 (a) the gate-input docs derived from the table\'s own suite sources, round 5 (b) their pushes end to end, round 5 (c) the pushed commit is the tier\'s subject, round 6 the multi-ref pushes, beside every leg of the fast row', reads: ['scripts/', 'src/'] },
   { name: 'test-ci-gate-tiers', tier: 'fast', why: 'LAW architecture · 6.8 s (restated 2026-11-22, lane bl-release, 主开发 r1531 — stated 6.0 s, read 16.5 s in the whole fast tiers of 11-21 (median of 12, the larger zone): ALONE on the test machine, both zones, 6824 / 6510 ms, the median of 5 serial runs a zone (001753, 004503, 012009, 014824, 021256 of d1505e694 …-both)) (B-e381 r6, 主开发 r1063: ALONE on the test machine at 6a2d47b4e, both zones — 4971 / 6027 ms, runs 6a2d47b4e-20261121091640-box and -091812-UTC — the tip\'s suite code, only comments and the rows\' text moved after; was 9.5 s stated, a false row: 14.2 / 14.2 s alone at 9629b65dc, ~15.8 s at 2849f713e) — the gate\'s own gate, part 3/11: §6 machine-global fixtures + no-verdict honesty, §7 no literal date, §7b a leg never passes by its name (B-1747: the swap census over every script), §8 lanes / the serial table / the impact scope (a real git worktree add), §8d the xpra window family, §8e–§8g the fast tier\'s keep-going, retry and version-only rules, §8h a skip is never a green; its three censuses over the REAL table (§6\'s fixed-port scan of every gated suite, §8\'s four real-table selections and every heavy row\'s product input) are the HEAVY twin test-ci-gate-tiers-deep\'s (B-e381 r6); §8i left it — its ALL GREEN pin for test-ci-gate-hook-env, its mount-guard legs with the label (主开发 r1063\'s other option)', allow: ['checkout'] },
@@ -2269,6 +2270,112 @@ export const EXCLUDED = [
   { name: 'test-session-schema', why: 'chained by `npm run build` (the live-session `_field` registry)' },
   { name: 'test-ws-contract', why: 'chained by `npm run build` (WS_CTX_CONTRACT ⇄ destructures ⇄ call site)' },
 ];
+
+// THE WALKS (主开发 r14867 (2) / r14874 (1), lane bl-ci, 2026-12-21): a suite whose CODE lists a top directory — a directory
+// listing on a path built from the bare directory's name, git ls-files with that pathspec, or listSuiteFiles — reads every file
+// in it, and the walk below (suiteInputs) sees a path only as a LITERAL: such a suite was selected for a change there only when a
+// chain of literals happened to reach the changed file (the backtest's lost red, test-agent-end-census at ff4ac9d91). Each entry
+// is a suite's walked directories, read by suiteInputs exactly as a row's reads are (a prefix of its own, never a boot); ONE
+// table beside the rows, so no row line moves; sorted by name. scripts/test-walk-reach-census.mjs holds it EQUAL to the walks
+// the suites' code runs (the every-gate reader's binding grain): a walk missing here is red, an entry no walk stands for too.
+export const WALKS = Object.freeze({
+  'test-account-reset-door': ['src/'],
+  'test-agent-end-census': ['scripts/'],
+  'test-anchor-census': ['scripts/'],
+  'test-app-display-secrets': ['src/'],
+  'test-app-manifest': ['data/bin/', 'src/'],
+  'test-automation-keys': ['data/bin/', 'src/'],
+  'test-boot-sentinel': ['src/'],
+  'test-browser-human-pins': ['data/bin/'],
+  'test-browser-login': ['src/'],
+  'test-browser-profiles-ui': ['data/bin/'],
+  'test-browser-replay-ui': ['data/bin/'],
+  'test-browser-switcher-ui': ['data/bin/'],
+  'test-browser-who-ui': ['data/bin/'],
+  'test-cache-bounds': ['scripts/'],
+  'test-channel-api': ['src/'],
+  'test-channel-groups': ['data/bin/', 'src/'],
+  'test-channel-outbox-sends': ['src/'],
+  'test-channel-quote-topic': ['src/'],
+  'test-channels-egress': ['data/bin/', 'src/'],
+  'test-chat-hygiene': ['data/bin/', 'src/'],
+  'test-ci-gate': ['scripts/'],
+  'test-ci-gate-push': ['scripts/'],
+  'test-ci-gate-reaper': ['data/bin/', 'src/'],
+  'test-ci-gate-tiers': ['scripts/'],
+  'test-ci-gate-watchdog': ['scripts/'],
+  'test-ci-heavy-verdict-real': ['scripts/'],
+  'test-claude-bash-edit-diff': ['data/bin/', 'src/'],
+  'test-claude-retention': ['data/bin/', 'scripts/', 'src/'],
+  'test-cli-registration': ['data/bin/', 'src/'],
+  'test-cli-registration-reds': ['data/bin/', 'src/'],
+  'test-cli-registry': ['data/bin/'],
+  'test-connections-record': ['src/'],
+  'test-csp-report': ['public/'],
+  'test-deliverable-kinds': ['src/'],
+  'test-desktop-pin': ['data/bin/', 'src/'],
+  'test-device-acts': ['src/'],
+  'test-dial-facts': ['data/bin/', 'src/'],
+  'test-egress-census': ['data/bin/', 'src/'],
+  'test-end-proposal': ['src/'],
+  'test-everyone-principal': ['src/'],
+  'test-fd-close-census': ['data/bin/', 'src/'],
+  'test-ffmpeg-install': ['src/'],
+  'test-fork-flag': ['src/'],
+  'test-foryou-fit': ['public/'],
+  'test-harness-contract': ['data/bin/', 'src/'],
+  'test-helper-ask': ['scripts/', 'src/'],
+  'test-home-verdict': ['scripts/', 'src/'],
+  'test-hub-port': ['scripts/'],
+  'test-incident-recorder': ['src/'],
+  'test-job-model': ['data/bin/', 'src/'],
+  'test-ledger-boot-load': ['src/'],
+  'test-ledger-rebuild': ['data/bin/', 'src/'],
+  'test-membership-index': ['src/'],
+  'test-mermaid-render': ['src/'],
+  'test-mount-liveness': ['src/'],
+  'test-mount-probe-starts': ['data/bin/', 'src/'],
+  'test-mount-store-writes-refused': ['scripts/'],
+  'test-new-session-form': ['src/'],
+  'test-oat-identity': ['data/bin/', 'scripts/', 'src/'],
+  'test-peer-text-census': ['data/bin/', 'src/'],
+  'test-peer-text-census-attacks': ['data/bin/', 'src/'],
+  'test-permission-rules-pins': ['src/'],
+  'test-phone-surface-fit': ['public/'],
+  'test-pid-identity': ['scripts/'],
+  'test-plain-words': ['data/bin/', 'src/'],
+  'test-plugins-grammar': ['data/bin/', 'public/', 'scripts/', 'src/'],
+  'test-pool-auto-writers': ['src/'],
+  'test-pool-never-bill-engine': ['src/'],
+  'test-pool-pass-reads': ['src/'],
+  'test-positional-read-census': ['src/'],
+  'test-raw-filename': ['src/'],
+  'test-reach-model': ['src/'],
+  'test-setting-links': ['src/'],
+  'test-sock-path': ['data/bin/', 'src/'],
+  'test-spend-paths': ['data/bin/', 'src/'],
+  'test-spend-rows-owner': ['data/bin/', 'scripts/', 'src/'],
+  'test-start-door-census': ['data/bin/', 'src/'],
+  'test-start-scrub-debt': ['scripts/'],
+  'test-stop-rung': ['data/bin/', 'src/'],
+  'test-store-writer-lanes': ['src/'],
+  'test-suite-files-parse': ['scripts/'],
+  'test-task-injection': ['data/bin/', 'src/'],
+  'test-taskbar-group': ['public/'],
+  'test-ui-fit': ['public/'],
+  'test-undeclared-names': ['data/bin/', 'src/'],
+  'test-vault-job': ['src/'],
+  'test-vault-job-wrapper': ['src/'],
+  'test-vault-law': ['data/bin/', 'src/'],
+  'test-vault-words': ['data/bin/', 'src/'],
+  'test-vendor-whitelist': ['src/'],
+  'test-windows-device-fs-pins': ['src/'],
+  'test-worktree-userchan-ui': ['src/'],
+  'test-wrapper-said-journal': ['src/'],
+  'test-write-only-secrets': ['src/'],
+  'test-writer-sweep': ['data/bin/'],
+  'test-x-display-leftovers': ['scripts/'],
+});
 
 export const listSuiteFiles = (root = repo) =>
   fs.readdirSync(path.join(root, 'scripts')).filter((f) => /^test-.*\.mjs$/.test(f)).map((f) => f.replace(/\.mjs$/, '')).sort();
@@ -5190,6 +5297,7 @@ export function suiteInputs(s, { root = repo, memo = null, leaves = null } = {})
     }
   }
   for (const r of s.reads || []) { (r.endsWith('/') ? prefixes : files).add(r); if (!via.has(r)) via.set(r, 'reads'); }
+  for (const d of WALKS[s.name] || []) { prefixes.add(d); if (!via.has(d)) via.set(d, 'walks'); }   // r14874: the directories its code walks, read as its reads are
   return { files, prefixes, via };
 }
 // What reading ONE file adds, in order: ['enq', rel, how] | ['prefix', dir] | ['boot'].
@@ -5221,7 +5329,7 @@ function fileExpansion(root, rel, memo) {
 }
 /** The sentence a selection prints: how `s` depends on the changed file `hit` (`p` = the directory prefix that matched, if any). */
 const dependsHow = (kind, hit, p) => {
-  if (p) return kind === 'boot' ? `boots the product (${hit} changed under ${p})` : kind === 'reads' ? `declares reads: ${p} (${hit} changed)` : `names ${p} (${hit} changed)`;
+  if (p) return kind === 'boot' ? `boots the product (${hit} changed under ${p})` : kind === 'reads' ? `declares reads: ${p} (${hit} changed)` : kind === 'walks' ? `walks ${p} (${hit} changed — its code lists the directory, WALKS)` : `names ${p} (${hit} changed)`;
   return kind === 'suite' ? `is the suite file (${hit} changed)` : kind === 'import' ? `loads ${hit} (through its import graph)` : kind === 'boot' ? `boots the product (${hit} changed)` : kind === 'reads' ? `declares reads: ${hit}` : `names ${hit}`;
 };
 /** The files a range changed — `a..b` = `git diff a b`; a lone sha = its whole unpublished range. null = git could not answer. */
@@ -5310,6 +5418,7 @@ export function reachContext({ suites, root = repo, memo = new Map() } = {}) {
   /** Does `s` depend on `f` through its OWN closure (it loads, names or declares it — never only by booting)? */
   const own = (s, f) => {
     if ((s.reads || []).some((r) => (r.endsWith('/') ? f.startsWith(r) : f === r))) return true;   // a file its DECLARED reads cover is its own, never a boot (主开发 r12195, lane bl-ci)
+    if ((WALKS[s.name] || []).some((d) => f.startsWith(d))) return true;   // and a file in a directory its code WALKS (WALKS, r14874)
     const { files, prefixes, via } = ownOf(s);
     if (files.has(f) && via.get(f) !== 'boot') return true;
     return [...prefixes].some((p) => f.startsWith(p) && via.get(p) !== 'boot');
@@ -5363,7 +5472,7 @@ export function affectedSuites({ range, suites, root = repo, gitRoot = root, cha
   const ch = Array.isArray(changed) ? { files: changed } : changedFiles(range, gitRoot);
   const why = new Map(), ruleOf = new Map();   // ruleOf: name → { rule, file } — the ONE rule that selected it (--rules)
   const pick = (s, reason, rule = 'other', file = null) => { if (!why.has(s.name)) { why.set(s.name, reason); ruleOf.set(s.name, { rule, file }); } };
-  const VIA_RULE = { suite: 'own', import: 'closure', literal: 'names', boot: 'boot', reads: 'reads' };
+  const VIA_RULE = { suite: 'own', import: 'closure', literal: 'names', boot: 'boot', reads: 'reads', walks: 'walks' };
   const viaOf = (s, f) => { const { files, prefixes, via } = inputsOf.get(s.name); const p = files.has(f) ? f : [...prefixes].find((pre) => f.startsWith(pre)); return VIA_RULE[via.get(p)] || 'names'; };
   // the old rule for ONE file: how `s` depends on `f` (null = it does not)
   const inputsOf = new Map();
