@@ -727,6 +727,17 @@ const PAIR_UNTIL = `(() => { const R = window.__ral; if (!R) return false; R.arm
 const WINDOW_UNTIL = (kind) => `(() => { const R = window.__ral; if (!R) return false; R.armed = 1; if (!R.landed) return false;
   const v = window.__v, list = v._messageList, now = performance.now(), top = ${TOP_CARD}, pos = (e) => e.getBoundingClientRect().top - list.getBoundingClientRect().top;
   if (R.step === 0 && (!R.natural || now - R.landedAt < 600) && now - R.landedAt < 1500) return false;
+  ${kind === 'after' ? `// 主开发 r14981 (road B — the first alone reading after the speed cut left this scene and its control unformed, 1 in 3; the release's
+  // file 0 in 27): THE SCENE FORMS BY ITS OWN FACT BEFORE ITS SCROLL — the rows the scroll will bring in (every row above the view's top
+  // within the scroll's distance) owe nothing by the scene's own test (every picture in them loaded, a child laid out); polled here,
+  // bounded at 3 s (what the cut notches and settle gave), its count, its wait and what still owed at the bound kept for the after-read;
+  // at the bound the scene goes on as it did
+  if (R.step === 0 && !R.preDone) { const st = list.scrollTop, dist = Math.round(list.clientHeight * 300 / ${LIST_H});
+    const owing = (el) => { if (el.children.length && ![...el.children].some((k) => k.checkVisibility({ contentVisibilityAuto: true }))) return true; for (const im of el.getElementsByTagName('img')) if (!im.complete && !im.closest('details:not([open])')) return true; return false; };
+    let owe = 0; for (const el of list.children) { if (el._isSeekSentinel || !(el.offsetHeight > 0)) continue; const t = el.offsetTop, b = t + el.offsetHeight; if (b > st - dist && t < st && owing(el)) owe++; }
+    if (R.preT0 == null) { R.preT0 = now; R.preOwed = owe; }
+    if (owe && now - R.preT0 < 3000) return false;
+    R.preDone = 1; R.preStill = owe; R.preMs = Math.round(now - R.preT0); }` : ''}
   if (R.step === 0) { const held = top(list, list.getBoundingClientRect().top);
     if (!held || !v._gapSettle) { R.step = -1; R.why = !held ? 'no card at the top' : 'the watch has ended'; return true; }
     R.lineOff = list.scrollTop - held.offsetTop; R.plantReads = 0; R.readsAtGrowth = null;
@@ -1135,8 +1146,10 @@ const searchScene = async (tail) => {
   // its first placed scene stood third on a fresh hub in the whole suite (the fix and the late row had opened the fixture and read its
   // gap): one short hold first, NOT JUDGED, keeps that footing (the hub's first open and first gap read of the 48 MB fixture)
   await firstHold('the short row\'s first hold (not judged: the hub\'s first open and gap read)', null, { cadence: 'shortHold' });
-  const WIN = '(() => { const R = window.__ral; return R ? { landed: R.landed, natural: R.natural, step: R.step, skip: !!R.skip, owedAtGrowth: R.owedAtGrowth ?? null, why: R.why || null, dt: R.dt ?? null, g: R.g ?? null, hMoved: R.hMoved ?? null, tMoved: R.tMoved ?? null, hInFrame: R.hInFrame ?? null, heldLive: R.heldLive ?? null, between: R.between ?? null, lateAt: R.lateAt ?? null, answered: R.answered || null, alive: !!R.alive, inForce: R.inForce ?? null, plantReads: R.plantReads ?? null, readsAfterGrowth: R.readsAtGrowth != null ? R.plantReads - R.readsAtGrowth : null } : null; })()';
-  const winHold = async (label, kind, control) => { globalThis.__firstNotchUntil = WINDOW_UNTIL(kind); try { return await firstHold(label, control ? 'window placed, control' : 'window placed', { after: WIN, cadence: 'shortHold', endAtWait: true }); } finally { globalThis.__firstNotchUntil = null; } };
+  const WIN = '(() => { const R = window.__ral; return R ? { landed: R.landed, natural: R.natural, step: R.step, skip: !!R.skip, owedAtGrowth: R.owedAtGrowth ?? null, why: R.why || null, dt: R.dt ?? null, g: R.g ?? null, hMoved: R.hMoved ?? null, tMoved: R.tMoved ?? null, hInFrame: R.hInFrame ?? null, heldLive: R.heldLive ?? null, between: R.between ?? null, lateAt: R.lateAt ?? null, answered: R.answered || null, alive: !!R.alive, inForce: R.inForce ?? null, plantReads: R.plantReads ?? null, readsAfterGrowth: R.readsAtGrowth != null ? R.plantReads - R.readsAtGrowth : null, preOwed: R.preOwed ?? null, preStill: R.preStill ?? null, preMs: R.preMs ?? null } : null; })()';
+  // 主开发 r14981: the «after» scenes' held first notch has an 8 s ceiling (4 s before): their own fact before the scroll may take up to 3 s,
+  // and a ceiling only bounds a wait that ends at its fact — the added wait never turns a formed scene into a timed-out one
+  const winHold = async (label, kind, control) => { globalThis.__firstNotchUntil = WINDOW_UNTIL(kind); globalThis.__firstNotchUntilMs = kind === 'after' ? 8000 : null; try { return await firstHold(label, control ? 'window placed, control' : 'window placed', { after: WIN, cadence: 'shortHold', endAtWait: true }); } finally { globalThis.__firstNotchUntil = null; globalThis.__firstNotchUntilMs = null; } };
   const wI = await winHold('a row the scroll brought in grows inside the window', 'inside', false), wIc = await winHold('a row the scroll brought in grows inside the window, control', 'inside', true);
   const wX = await winHold('a row the scroll brought in grows inside the window, another took its height in the gap before that frame', 'coincide', false), wXs = await winHold('the same coincidence, the watch stopped at the growth (the painted measure control)', 'stopped', false);
   const wA = await winHold('a row the scroll brought in grows after the window', 'after', false), wAc = await winHold('a row the scroll brought in grows after the window, control', 'after', true);
