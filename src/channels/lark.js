@@ -2659,6 +2659,9 @@ function create(record = {}, deps = {}) {
       const known = selfOpenId();
       if (known || now() < selfAskedUntil) return known;
       selfAskedUntil = now() + MEMBERS_TTL_MS;
+      // B-c756's sibling, round 358: the app is read off the record the request is SENT with, BEFORE the await — a sign-in under another
+      // app landing during the call never stamps this answer's open id with that app
+      const t0 = readToken().token;
       let d;
       try { d = await api('/authen/v1/user_info', { what: 'lark user info' }); }
       catch (e) {
@@ -2670,7 +2673,7 @@ function create(record = {}, deps = {}) {
       if (!Feed.idOf(id)) return null;
       // B-c756's sibling, round 357: WHAT THE SELF WAS LEARNED UNDER — the app of the token this read was made with (an open id is
       // per app; a token from before apps were recorded: none), and user_info's union id and user id (they compare across apps)
-      const t0 = readToken().token, str = (v) => (typeof v === 'string' && v.trim() ? v.trim() : null);
+      const str = (v) => (typeof v === 'string' && v.trim() ? v.trim() : null);
       const selfOf = { app: str(t0 && t0.appId), unionId: str(d.data.union_id), userId: str(d.data.user_id) };
       for (const k of Object.keys(selfOf)) if (!selfOf[k]) delete selfOf[k];
       memo.self = id; memo.selfOf = Object.keys(selfOf).length ? selfOf : null; selfStated = true; memoDirty = true; flushMemo(true);

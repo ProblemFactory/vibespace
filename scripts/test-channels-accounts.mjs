@@ -108,6 +108,7 @@ const ENG = ownHook(require(path.join(REPO, 'src/server/channels-engine.js')));
 const STORE = require(path.join(REPO, 'src/server/integration-store.js'));
 const CH = require(path.join(REPO, 'src/channels/index.js'));
 const SB = require(path.join(REPO, 'src/secret-box.js'));
+const SRH = require(path.join(REPO, 'src/store-read-hold.js'));   // B-c756's sibling, round 358 (4): a held memo's read again
 const gmail = require(path.join(REPO, 'src/channels/gmail.js'));
 const lark = require(path.join(REPO, 'src/channels/lark.js'));
 const routes = require(path.join(REPO, 'src/routes/channels.js'));
@@ -1011,16 +1012,24 @@ console.log('⑫ verify r5: refresh races + the identity door');
       'RED B-c756 (the removal\'s drop cut, in a copy): the removed Lark account\'s people memo stays on disk and the next hub life reads it under the id', JSON.stringify({ fileAbsent: ldr.fileAbsent, next: ldr.next }));
     // B-c756's SIBLING (主开发 r14470; round 357, r14553): A RECORD SIGNED IN AGAIN — «ANOTHER PERSON» JUDGED ONLY BY WHAT CAN BE
     // COMPARED (an open id is per app; the union id and the user id compare across apps; nothing compared keeps). THE SETUP, by the
-    // product: person a's Lark account under app A, its people memo holding a person a knew, made an older release's record (no
-    // identity, a token naming no one); on a second engine the adapter reads who the account is (its own resolveSelf) and the memo's
-    // self is written WITH what it was learned under (app A, a's union id and user id). THEN, on a third engine, the re-sign-in as
-    // `code`'s person — on the record's OWN client (onAuthDone's road; `env` LENVB = the preset's app replaced behind the same word) or
-    // on ANOTHER client (`to`: the switched client's road, applyRebind). `nextBoot`: a fourth engine (the next start) makes its adapter
+    // product: person a's Lark account under app A, its people memo holding a person a knew, made the TRUE shape of an older release's
+    // record (round 358: no identity, a token naming no one and no app — a token from before identities); on a second engine the
+    // adapter reads who the account is (its own resolveSelf) and the memo's self is written WITH what it was learned under — the union
+    // id and the user id (that token names no app, so none). THEN, on a third engine, the re-sign-in as `code`'s person — on the
+    // record's OWN client (onAuthDone's road; `env` LENVB = the preset's app replaced behind the same word) or on ANOTHER client (`to`:
+    // the switched client's road, applyRebind). `madeApp`: a MADE record no product writes today (its token keeps its app with no open
+    // id) — the branch for a self learned from now on, the open ids compared under one app. `held`: the memo's read fails on the third
+    // engine and is lifted after the landing. `nextBoot`: a fourth engine (the next start) makes its adapter
     const LENV3 = { VIBESPACE_INTEGRATIONS: JSON.stringify([{ id: 'lark', key: 'tA', label: 'Tenant app A', values: { appId: 'cli_appa', appSecret: 'fs-a' } }, { id: 'lark', key: 'tB', label: 'Tenant app B', values: { appId: 'cli_appb', appSecret: 'fs-b' } }, { id: 'lark', key: 'tC', label: 'Tenant app A, a second word', values: { appId: 'cli_appa', appSecret: 'fs-a' } }]) };
     const LENVB = { VIBESPACE_INTEGRATIONS: JSON.stringify([{ id: 'lark', key: 'tA', label: 'Tenant app A, its app replaced', values: { appId: 'cli_appb', appSecret: 'fs-b' } }]) };
     const FRIEND = () => ({ 'u-a-friend': { name: 'A person member a knew', at: 1 } });
     const regOf = (into) => { const reg = CH.createChannelRegistry(); reg.register({ ...lark.adapter, create: (rec, deps) => { const a = lark.adapter.create(rec, deps); into.push({ a, people: deps.people }); return a; } }); return reg; };
-    const larkSwap = async (E, tag, { code, env = LENV3, to = null }, nextBoot = null) => {
+    // round 358 (4): the memo's file refuses every read (EIO) until let go — the store HOLDS it (its self unknown), as test-channel-people-held
+    const refusePeople = (file) => { const R1 = fs.readFileSync, P1 = fs.promises.readFile, eio = () => Object.assign(new Error('EIO: placed'), { code: 'EIO' });
+      fs.readFileSync = function (q, ...x) { if (path.resolve(String(q)) === file) throw eio(); return R1.call(this, q, ...x); };
+      fs.promises.readFile = async function (q, ...x) { if (path.resolve(String(q)) === file) throw eio(); return P1.call(this, q, ...x); };
+      return () => { fs.readFileSync = R1; fs.promises.readFile = P1; }; };
+    const larkSwap = async (E, tag, { code, env = LENV3, to = null, madeApp = false, held = false }, nextBoot = null) => {
       const d3 = path.join(ROOT, tag), v3 = larkV(), pf = path.join(d3, 'channels', 'lark', 'people.json');
       const b = await bootL(d3, v3, ENG, null, LENV3);
       const r3 = await b.e.connect('lark', { credentialKey: 'cluster:tA' }); await landL(r3.flow, 'c-a', b.e);
@@ -1028,7 +1037,7 @@ console.log('⑫ verify r5: refresh races + the identity door');
       const planted = await untilC(() => (textOrNull(pf) || '').includes('u-a-friend'));
       b.stop();
       const f3 = path.join(d3, 'channels', 'adapters.json'), j3 = JSON.parse(fs.readFileSync(f3, 'utf-8')), l3 = j3.adapters.find((x) => x.id === 'lark'), box3 = SB.secretBox(path.join(d3, '.channels-key'));
-      delete l3.identity; const t3 = JSON.parse(box3.dec(l3.auth.tokenEnc)); delete t3.openId; delete t3.unionId; delete t3.userId; l3.auth.tokenEnc = box3.enc(JSON.stringify(t3)); fs.writeFileSync(f3, JSON.stringify(j3));
+      delete l3.identity; const t3 = JSON.parse(box3.dec(l3.auth.tokenEnc)); delete t3.openId; delete t3.unionId; delete t3.userId; if (!madeApp) delete t3.appId; l3.auth.tokenEnc = box3.enc(JSON.stringify(t3)); fs.writeFileSync(f3, JSON.stringify(j3));
       const made2 = [], b2 = await bootL(d3, v3, ENG, regOf(made2), LENV3);
       await b2.e.pass('lark', { force: true }).catch(() => { });   // its adapter made
       if (made2.length) await made2[made2.length - 1].a.resolveSelf().catch(() => null);
@@ -1036,27 +1045,34 @@ console.log('⑫ verify r5: refresh races + the identity door');
       let memo0 = {}; try { memo0 = JSON.parse(textOrNull(pf) || '{}'); } catch { memo0 = {}; }
       b2.stop();
       // every Lark adapter the landing engine makes, by its OWN people door (the write its flush makes from the memo it holds in memory)
-      const made = [], b3 = await bootL(d3, v3, E, regOf(made), env);
-      const rr = await b3.e.reauthorize('lark', to ? { credentialKey: to } : {}); const n0 = made.length;
-      await landL(rr.flow, code);   // its done hook ENDED = its landing's door ended (onAuthDone / applyRebind), the judgment made
+      const letGo = held ? refusePeople(pf) : null;
+      let heldAtLanding = null, lifted = null, rr = null, n0 = 0, made = [], b3 = null;
+      try {
+        b3 = await bootL(d3, v3, E, regOf(made), env);
+        rr = await b3.e.reauthorize('lark', to ? { credentialKey: to } : {}); n0 = made.length;
+        await landL(rr.flow, code);   // its done hook ENDED = its landing's door ended (onAuthDone / applyRebind), the judgment made
+        if (held) heldAtLanding = !!(b3.e.store.peopleHeld && b3.e.store.peopleHeld('lark'));
+      } finally { if (letGo) letGo(); }
+      if (held) lifted = await SRH.readAgainOf('people.json');   // the read again ANSWERS now: the lift (the engine's wrapped hook first)
       const lr = b3.e.adapterRecords().adapters.find((x) => x.id === 'lark') || {}, idn = lr.identity || {};
       const remade = made.length > n0;
-      // THE ADAPTER THAT RAN THE SIGN-IN writes the earlier memo LATE (what its own flush writes from memory)
-      const late = n0 ? made[n0 - 1].people.write({ self: memo0.self || null, ...(memo0.selfOf ? { selfOf: memo0.selfOf } : {}), people: FRIEND() }) : undefined;
+      // THE ADAPTER THAT RAN THE SIGN-IN writes the earlier memo LATE (what its own flush writes from memory); a held memo's adapter
+      // never held it (the lift's hook is the adapter's only road to it)
+      const late = n0 && !held ? made[n0 - 1].people.write({ self: memo0.self || null, ...(memo0.selfOf ? { selfOf: memo0.selfOf } : {}), people: FRIEND() }) : undefined;
       const m = b3.e.store.peopleRead('lark'), kept = !!(m.people || {})['u-a-friend'];
       const fileClean = kept ? null : await untilC(() => !(textOrNull(pf) || '').includes('u-a-friend'), 3000);
       b3.stop();
       let next = null;
       if (nextBoot) { const b4 = await bootL(d3, v3, nextBoot, null, env); await b4.e.pass('lark', { force: true }).catch(() => { }); const m4 = b4.e.store.peopleRead('lark'); next = { kept: !!(m4.people || {})['u-a-friend'], self: m4.self }; b4.stop(); }
-      return { planted, learned, selfOf: memo0.selfOf || null, memoSelf: memo0.self || null, who: idn.openId || null, union: idn.unionId || null, lastErr: lr.lastAuthError || null, made: made.length, remade, lateRefused: late === null, self: m.self, kept, fileClean, next };
+      return { planted, learned, selfOf: memo0.selfOf || null, memoSelf: memo0.self || null, who: idn.openId || null, union: idn.unionId || null, lastErr: lr.lastAuthError || null, made: made.length, remade, lateRefused: late === null, heldAtLanding, lifted, self: m.self, kept, fileClean, next };
     };
     const formedS = (s) => s.planted && s.learned && s.memoSelf === 'ou_appa_a' && s.lastErr === null;
     const KEPT = (s) => formedS(s) && s.kept;
     const GONE = (s) => formedS(s) && !s.kept && s.self !== 'ou_appa_a' && s.fileClean === true;
     // THE RECORD's OWN CLIENT's road (onAuthDone)
     const o1 = await larkSwap(ENG, 'c756-own-a', { code: 'c-a' });
-    ok(formedS(o1) && JSON.stringify(o1.selfOf) === JSON.stringify({ app: 'cli_appa', unionId: 'on_a', userId: 'uid_a' }),
-      'B-c756 SIBLING (round 357): the memo\'s self is written WITH what it was learned under — the app of the token user_info read it with, the union id, the user id', JSON.stringify(o1));
+    ok(formedS(o1) && JSON.stringify(o1.selfOf) === JSON.stringify({ unionId: 'on_a', userId: 'uid_a' }),
+      'B-c756 SIBLING (round 357): the memo\'s self is written WITH what it was learned under — the union id and the user id; an older record\'s token names no app, so none', JSON.stringify(o1));
     ok(KEPT(o1) && o1.who === 'ou_appa_a' && !o1.remade,
       'B-c756 SIBLING POSITIVE CONTROL (own client): the SAME person under the same app keeps the memo and its adapter', JSON.stringify(o1));
     const o2 = await larkSwap(ENG, 'c756-own-x', { code: 'c-x' });
@@ -1073,6 +1089,18 @@ console.log('⑫ verify r5: refresh races + the identity door');
     const o5 = await larkSwap(ENG, 'c756-own-xbare-appb', { code: 'c-x-bare', env: LENVB });
     ok(KEPT(o5) && o5.who === 'ou_appb_x' && o5.union === null,
       'B-c756 SIBLING (own client, another app): NO common key (the sign-in names its open id alone, under another app) — unknown, the memo kept', JSON.stringify(o5));
+    const o7 = await larkSwap(ENG, 'c756-own-xbare-appa', { code: 'c-x-bare' });
+    ok(KEPT(o7) && o7.who === 'ou_appa_x' && o7.union === null,
+      'B-c756 SIBLING (own client, the same app): an older record\'s self carries no app — an open id alone is never compared: unknown, the memo kept (as at the release)', JSON.stringify(o7));
+    // round 358 (3): THE BRANCH FOR A SELF LEARNED FROM NOW ON — formed by a MADE record (no product writes a token keeping its app with
+    // no open id today): the self carries its app, and the open ids compare under that one app
+    const o6 = await larkSwap(ENG, 'c756-own-xbare-made', { code: 'c-x-bare', madeApp: true });
+    ok(GONE(o6) && o6.who === 'ou_appa_x' && o6.union === null && !!o6.selfOf && o6.selfOf.app === 'cli_appa',
+      'B-c756 SIBLING (a MADE record — the branch for a self learned from now on): the self carries its app, and another person under that same app naming the open id alone is judged by the open id — the memo dropped', JSON.stringify(o6));
+    // round 358 (4): A MEMO HELD AT THE LANDING (its read failing) lifts after it — judged at the lift, before the adapter's merge
+    const h1 = await larkSwap(ENG, 'c756-own-x-held', { code: 'c-x', held: true });
+    ok(GONE(h1) && h1.who === 'ou_appa_x' && h1.heldAtLanding === true && h1.lifted === true,
+      'B-c756 SIBLING (a held memo): held at a landing as another person, it lifts after it — the engine\'s wrapped lift hook judges it before the adapter merges it, and the memo is dropped', JSON.stringify(h1));
     // THE SWITCHED CLIENT's road (applyRebind)
     const s1 = await larkSwap(ENG, 'c756-switch-a-appb', { code: 'c-a', to: 'cluster:tB' });
     ok(KEPT(s1) && s1.who === 'ou_appb_a' && s1.union === 'on_a',
@@ -1102,6 +1130,9 @@ console.log('⑫ verify r5: refresh races + the identity door');
       'RED B-c756 SIBLING (the own client\'s road keeping its adapter live, in a copy): the earlier person\'s people stay with the live adapter', JSON.stringify(rlive));
     ok(!!rlive.next && rlive.next.kept === false,
       'B-c756 SIBLING: a hub stopped between the sign-in\'s stamp and its drop (that copy) — the NEXT start\'s first adapter is judged at the one door and the memo is dropped', JSON.stringify(rlive));
+    const rlift = await larkSwap(patchedEngine([['store.onPeopleLift(rec.id, (m) => (peopleJudged(rec) ? undefined : fn(m)))', 'store.onPeopleLift(rec.id, fn)']]), 'c756-red-lift', { code: 'c-x', held: true });
+    ok(formedS(rlift) && rlift.heldAtLanding === true && rlift.lifted === true && rlift.kept,
+      'RED B-c756 SIBLING (the lift\'s wrap cut, in a copy): the held memo lifts after the landing as another person\'s and the earlier person\'s people are shown', JSON.stringify(rlift));
     const rent = await larkSwap(patchedEngine([['le.record === rec && (!own || le === own()) ?', 'le.record === rec ?']]), 'c756-red-entry', { code: 'c-x' });
     ok(formedS(rent) && rent.remade && !rent.lateRefused && rent.kept,
       'RED B-c756 SIBLING (the people write judged by its record alone, in a copy): the adapter is made again, yet the dropped one\'s late write lands the earlier person\'s people under the same record', JSON.stringify(rent));
