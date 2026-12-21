@@ -123,6 +123,17 @@ const SP = require('../storage-path.js'); // lane hub-fuse-sync-guard: the witne
 const os = require('os');
 const crypto = require('crypto');
 const B = require('../browser-profiles.js');
+// 主开发 r14803 (3) / r14847 (row B-ae8c's end, lane lg-vault-file): what this file journals — and what its telemetry carries — of a
+// failure is the error's code, else its name, else a closed word (the house form, r13010); never its message (a read error's message
+// names a path, a parse error's quotes the file). The short socket folder's refusal is said by its KIND (src/socket-dir.js's), each
+// kind by its closed sentence — the folder by no path.
+const errWord = (e) => String((e && (e.code || e.name)) || 'error');
+const SOCKET_REFUSED = Object.freeze({
+  unwritable: 'it could not be made or used (unwritable)',
+  planted: 'something else holds that name — a link or a file, not a directory (planted)',
+  foreign: 'another user owns it (foreign)',
+  unanswered: 'the temp folder did not answer (unanswered)',
+});
 const { createBrowserFacts, dirIdentity, makeBrowserTmpDir } = require('../browser-facts.js');
 const { repointPoolSymlink } = require('../account-material.js');
 const browserBindings = require('./browser-bindings.js');
@@ -314,10 +325,10 @@ function create({ dataDir, serverSetting = () => undefined, serverNotice = null,
         project.path = p;
         try {
           const parsed = JSON.parse(raw);
-          if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) throw new Error('not a JSON object');
+          if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) throw Object.assign(new Error('not a JSON object'), { code: 'not a JSON object' });
           project.keys = Object.keys(parsed);
           return { config: B.layerProjectConfig(user, parsed), user, project, projectFile: parsed };
-        } catch (e) { project.error = String(e && e.message); }
+        } catch (e) { project.error = errWord(e); }   // r14847: SyntaxError / its code — a parse error's message quotes the person's file
       }
     }
     return { config: B.layerProjectConfig(user, null), user, project, projectFile: null };
@@ -456,7 +467,7 @@ function create({ dataDir, serverSetting = () => undefined, serverNotice = null,
     if (keepOff) keptWhy = 'the setting browser.keepConversationBrowser is off';
     else if (fenced) keptWhy = 'fenced';
     else if (!pin) {
-      try { mkdirPrivate(scratchDirFor(key)); keptDir = scratchDirFor(key); } catch (e) { keptWhy = `its directory could not be made: ${e && e.message}`; }
+      try { mkdirPrivate(scratchDirFor(key)); keptDir = scratchDirFor(key); } catch (e) { keptWhy = `its directory could not be made (${errWord(e)})`; }
     }
     // (D) — write the generated config and PROVE it readable before the env
     // variable can name it. The read-back is not belt and braces: a missing or
@@ -483,7 +494,7 @@ function create({ dataDir, serverSetting = () => undefined, serverNotice = null,
       // switch wins — then the mark, last), so this file carries them, and so does a helper's copy (childConfigFor)
       writeReadBack(p, cfg);   // 7/8: read back, or written again once, said once by name
       cfgPath = p;
-    } catch (e) { reasons[0] = `generated config unusable: ${e && e.message}`; }
+    } catch (e) { reasons[0] = `generated config unusable (${errWord(e)})`; }
     // (C) — our own scratch directory, named by the browser key, under data/,
     // swept. Reached only when (D) failed AND the config is not fenced. 0700:
     // it is a chromium user-data-dir.
@@ -502,7 +513,7 @@ function create({ dataDir, serverSetting = () => undefined, serverNotice = null,
         // before it landed the pin finds no record and refuses by name (a new session pins it).
         writeCwdSidecar(key, { cwd: typeof cwd === 'string' && cwd && path.isAbsolute(cwd) ? cwd : null });   // 7/8: a record, on the store writer
         profDir = link;
-      } catch (e) { reasons[1] = `per-session profile directory unusable: ${e && e.message}`; }
+      } catch (e) { reasons[1] = `per-session profile directory unusable (${errWord(e)})`; }
     } else if (!cfgPath) {
       reasons[1] = B.fencedRungReason(fence);
     }
@@ -516,8 +527,8 @@ function create({ dataDir, serverSetting = () => undefined, serverNotice = null,
     if (ladder.variant !== B.VARIANTS.NONE) {
       socket = B.socketDirDecision({ browserKey: key, home: homeDir, xdgRuntimeDir: env && env.XDG_RUNTIME_DIR, socketDir: null, uid: uid(), base: socketDirBase });
       if (socket.needed) {
-        if (!socket.fits) socket.refused = `the short directory ${socket.dir} would itself put the socket at ${socket.dirBytes} bytes (max ${socket.max})`;
-        else { const r = ensureSocketDir(socket.dir); if (r.ok) socketDir = socket.dir; else socket.refused = r.why; }
+        if (!socket.fits) { socket.refusedKind = 'too-long'; socket.refused = `it would itself put the socket at ${socket.dirBytes} bytes (max ${socket.max})`; }
+        else { const r = ensureSocketDir(socket.dir); if (r.ok) socketDir = socket.dir; else { socket.refusedKind = String(r.kind || 'unusable'); socket.refused = SOCKET_REFUSED[r.kind] || `it could not be used (${socket.refusedKind})`; } }   // r14847: by its kind, never socket-dir's why (a stat's message names the folder)
       }
     }
     // lane browser-resume: what this conversation's browser keeps — its directory on D (the config names it) and C (the
@@ -569,7 +580,7 @@ function create({ dataDir, serverSetting = () => undefined, serverNotice = null,
     if (pc && pc.path) {
       if (pc.error) {
         journalOnce(`project-unreadable:${pc.path}`, `${key}: the project's ${B.PROJECT_CONFIG_NAME} (in this conversation's working folder) exists but could not be layered into the generated config — ${pc.error}. The CLI would refuse it too; fix the file and start a new session.`);
-        try { telemetry?.event?.('browser-project-config-unreadable', pc.path); } catch { }
+        try { telemetry?.event?.('browser-project-config-unreadable', `${B.PROJECT_CONFIG_NAME}: ${pc.error}`); } catch { }   // r14847 (B): the file by its code name, never its path
       } else {
         const took = pc.keys.filter((k) => !(res.projectDropped || []).includes(k));
         journalOnce(`project:${pc.path}`, `${key}: the generated agent-browser config also carries the project-level ${B.PROJECT_CONFIG_NAME} of this conversation's working folder (keys: ${took.join(', ') || 'none'}), layered over ~/${B.USER_CONFIG_REL} the way the CLI does — `
@@ -597,7 +608,7 @@ function create({ dataDir, serverSetting = () => undefined, serverNotice = null,
     // vanished by OMISSION — no line, nothing in the journal, no way to notice.
     // One line per KEY (the throttle key is the key, not the session) so a
     // reader learns which restriction of theirs does not apply here and why.
-    const carriedFrom = `~/${B.USER_CONFIG_REL}` + (pc && pc.path && !pc.error ? ` and ${pc.path}` : '');
+    const carriedFrom = `~/${B.USER_CONFIG_REL}` + (pc && pc.path && !pc.error ? ` and the project's ${B.PROJECT_CONFIG_NAME}` : '');   // r14847: the project file by its code name, never the folder a person chose
     for (const k of (res.dropped || [])) {
       journalOnce(`drop:${k}`, `${key}: the generated agent-browser config drops \`${k}\` — ${B.EPHEMERAL_DENY[k]}. `
         + `Every other key of ${carriedFrom} is carried across unchanged.`);
@@ -621,11 +632,15 @@ function create({ dataDir, serverSetting = () => undefined, serverNotice = null,
     if (sk && sk.needed) {
       const head = `${key}: the agent-browser daemon socket would be ${sk.bytes} bytes under ${sk.root} (${sk.via} decides the root; max ${sk.max}), so every agent-browser command would answer "Session name … is too long"`;
       if (res.socketDir) {
-        journalOnce(`socket-dir:${sk.root}`, `${head} — AGENT_BROWSER_SOCKET_DIR=${res.socketDir} is set for this session (a 0700 directory this user owns; ${sk.dirBytes} bytes)`);
+        // r14847 (A): the folder the hub made under the machine's place (B.SOCKET_DIR_BASE, /tmp) is a code name of the hub's own and
+        // stays as printed; under the operator's VIBESPACE_BROWSER_SOCKET_BASE (any 0700 folder of this user — it can sit under a home)
+        // the line names it by its code name there
+        const shownDir = B.socketDirBaseOf(socketDirBase) === B.SOCKET_DIR_BASE ? res.socketDir : `${String(res.socketDir).split('/').pop()} under the operator's VIBESPACE_BROWSER_SOCKET_BASE`;   // its last part: vs-ab-<uid>, the hub's own name
+        journalOnce(`socket-dir:${sk.root}`, `${head} — AGENT_BROWSER_SOCKET_DIR=${shownDir} is set for this session (a 0700 directory this user owns; ${sk.dirBytes} bytes)`);
         try { telemetry?.event?.('browser-socket-dir', `${sk.via} ${sk.bytes}`); } catch { }
       } else {
-        journalOnce(`socket-dir-refused:${sk.refused}`, `${head}, and the short directory ${sk.dir} could NOT be used — ${sk.refused}. Nothing is set: the CLI will refuse every command in this session with that sentence until the directory is fixed or the home path is shorter.`);
-        try { telemetry?.event?.('browser-socket-dir-refused', String(sk.refused).slice(0, 80)); } catch { }
+        journalOnce(`socket-dir-refused:${sk.refused}`, `${head}, and the short socket directory could NOT be used — ${sk.refused}. Nothing is set: the CLI will refuse every command in this session with that sentence until the directory is fixed or the home path is shorter.`);
+        try { telemetry?.event?.('browser-socket-dir-refused', String(sk.refusedKind || 'unusable')); } catch { }   // r14847 (B): the refusal by its kind
       }
     }
   }
@@ -658,7 +673,7 @@ function create({ dataDir, serverSetting = () => undefined, serverNotice = null,
       // cannot make a browser stop starting, and say why.
       res = {
         variant: B.VARIANTS.NONE, configPath: null, profileDir: null, socketDir: null,
-        fallbacks: [{ from: B.VARIANTS.D, to: B.VARIANTS.NONE, why: `resolver threw: ${e && e.message} — with the config unread the names alone might point every session at one profile dir, so nothing is emitted (today's shared browser)` }],
+        fallbacks: [{ from: B.VARIANTS.D, to: B.VARIANTS.NONE, why: `resolver threw (${errWord(e)}) — with the config unread the names alone might point every session at one profile dir, so nothing is emitted (today's shared browser)` }],
       };
     }
     journal(browserKey, res, { remote });

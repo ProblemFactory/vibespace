@@ -1179,6 +1179,36 @@ async function legHeldSaid() {
   W.end();
   return rows;
 }
+// row B-ae8c's end (主开发 r14803 (3) / r14847): a card that cannot be filed, and a job its refusal cannot reach, are said by the
+// error's CODE (else its name), never its message (a store's error names its file) — 400 (the filing's own catch), 470 (the add), 437
+// (the refusal); each with its RED copy (the three lines as they stood)
+async function legUnfiledSaid() {
+  const rows = [], row = (c, n, e) => rows.push([c, n, e]);
+  const W = await world('unfiled');
+  const PL = '/home/planted-14847';
+  const boom = (code) => Object.assign(new Error(`${code || 'cannot read'}: ${PL}/user-todos.json`), code ? { code } : {});
+  const job = (n) => ({ id: `jb-1f0002a${n}`, kind: 'task', state: 'waiting', waitFor: 'approval', owner: { conversation: { id: 'conv-a' } }, cmd: { argv: ['/srv/ok/bin/prog'], cwd: '/srv/ok' }, vault: [{ name: 'TOK', ref: 'vault://agent:conv-a/tok' }] });
+  const run = async (src, n, { add = false, held = false, refuse = false } = {}) => {
+    const logs = [], ut = Object.create(W.todos), j = job(n);
+    let armed = false;   // ask() reads the held flag itself, at once: the planted throw is armed only after it returns — inside the filing
+    if (add) ut.add = () => { throw boom('EACCES'); };
+    if (held) ut.isHeldUnread = () => { if (armed) throw boom(null); return false; };
+    const D = doorOf(src).create({ vault: W.vault, grants: () => W.grants, userTodos: ut, factsMs: 300, log: (m) => logs.push(String(m)) });
+    if (refuse) D.bindJobs({ jobs: new Map([[j.id, j]]), vaultRefused() { throw boom('EPERM'); } });
+    D.ask(j, { missing: ['TOK'] }); armed = true; await D.factsLanded(); await nap(20);
+    return logs.filter((l) => /could not be filed/.test(l));
+  };
+  const HOUSE = "(${(e && (e.code || e.name)) || 'error'})", AS_WAS = '(${(e && e.message) || e})';
+  const red = DOOR_SRC.split(HOUSE).join(AS_WAS), sites = DOOR_SRC.split(HOUSE).length - 1;
+  const a = await run(null, 1, { add: true, refuse: true }), b = await run(null, 2, { held: true });
+  row(a.some((l) => l.includes('the approval card of jb-1f0002a1 could not be filed (EACCES)')) && a.some((l) => l.includes('jb-1f0002a1: its card could not be filed and the job could not be refused (EPERM)')) && !a.some((l) => l.includes(PL)),
+    '470 / 437: a card the For-you store refuses, and the job its refusal cannot reach, are said by the error\'s CODE — never its message (it names the store\'s file)', a);
+  row(b.some((l) => l.includes('the approval card of jb-1f0002a2 could not be filed (Error)')) && !b.some((l) => l.includes(PL)), '400: a filing that throws outside the add is said by the error\'s NAME (it has no code) — never its message', b);
+  const ra = sites === 3 ? await run(red, 3, { add: true, refuse: true }) : [], rb = sites === 3 ? await run(red, 4, { held: true }) : [];
+  row(sites === 3 && ra.filter((l) => l.includes(PL)).length === 2 && rb.some((l) => l.includes(PL)), `RED (the three lines as they stood, a copy; ${sites} sites): each prints the error's message — the planted folder in the journal`, [...ra, ...rb]);
+  W.end();
+  return rows;
+}
 // stage L3's word findings (主开发 r2570): every refusal and waiting sentence of the road names the vault (F4); the card says what the
 // program writes to its own files is not protected (F12 — design §4 T6, «卡上写»); the manual promises no more than the design (F5)
 // and says who else starts a job with its values (F8)
@@ -1826,6 +1856,7 @@ print('⑫b THE CARD AT ITS LANDING · THE WRAPPERS IN FRONT · THE SMALLS (a ca
   ok(!!o.pair && o.pair.read1 > 0 && o.pair.read2 > 0 && !o.pair.unread && o.pair.inOrder === true, '…two cards on a HEALTHY folder both read — the second card\'s reads all after the first card\'s (the slot is a card\'s for its whole sequence: in a burst the earlier cards finish first)', o.pair); }
 ok(!!MUT_NOSLOT && !!oneSlotMut && oneSlotMut.okReads > 0, 'CONTROL — the slot guard cut: the second card reads while the first is held (another pool thread) — RED on the copy', MUT_NOSLOT ? oneSlotMut && { okReads: oneSlotMut.okReads } : 'the copy could not be built (its anchor is missing)');
 print('⑫c A HELD READ, SAID · THE NEXT CARD READS AGAIN', heldSaid);
+print('⑫d A CARD NOT FILED, A JOB NOT REFUSED — SAID BY THE ERROR\'S CODE (r14847)', await legUnfiledSaid());
 ok(!!MUT_VALUEPROG && !!wrapMut && ((wrapMut.got || []).find((g) => g.pre === 'timeout -s KILL 60') || {}).program === 'KILL', 'CONTROL — an option\'s value taken for the program (planted: `-s` skipped without its value): the card says «Program: KILL» — RED on the copy', MUT_VALUEPROG ? wrapMut && ((wrapMut.got || []).find((g) => g.pre === 'timeout -s KILL 60') || {}) : 'the copy could not be built (its anchor is missing)');
 print('⑪ WHAT THE OWNER SEES (L2) — the Vault row\'s jobs, a job\'s uses, the starts counted, the chips', [...surfaces, ...chips]);
 ok(!!MUT_STARTS && surfacesMut.starts === 0, 'CONTROL — the Vault row\'s starts never counted (the door\'s tally removed): «started 0×» for a job that started — RED on the copy', MUT_STARTS ? surfacesMut.starts : 'the copy could not be built (its anchor is missing)');

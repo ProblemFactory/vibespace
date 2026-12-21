@@ -482,5 +482,99 @@ console.log('— r9827: a conversation\'s own browser environment on the run\'s 
     `r9827: a conversation's own browser environment with the one export, on a home too long for the names, decides its socket folder under the run's OWN short socket folder (${basec}) — never the machine's shared one`, { socket: rc.socket, socketDir: rc.socketDir });
   ok(rr.socketDir === `${MBc}/vs-ab-${process.getuid()}`, 'r9827 RED (the same environment handed the stand-in for the machine\'s base) — its socket folder is that stand-in\'s short folder, as production\'s is the machine\'s; the leg above is red on it', rr.socketDir);
 }
+
+// ═══ 主开发 r14803 (3) / r14847 (row B-ae8c's end): a FAILURE by its CODE, never its message — the journal AND the telemetry ═══
+// Each line driven with an error whose message carries a planted folder (or a word of the person's file): the folder and the word in
+// NO journal line and NO telemetry field, the code there; each with its RED copy (the line as it stood, a patched copy of the module)
+console.log('— r14847: a failure by its code, never its message — the journal and the telemetry');
+{
+  const KRE = await import('./lib/keeper-record-ends.mjs');
+  const PD = 'vs-person-folder-14847', PW = 'vsplant1', R21 = fs.mkdtempSync(path.join(ROOT, 'r14847-'));
+  const H21 = path.join(R21, 'home'); fs.mkdirSync(path.join(H21, '.agent-browser'), { recursive: true });
+  fs.writeFileSync(path.join(H21, '.agent-browser', 'config.json'), JSON.stringify({ args: '--no-sandbox', profile: '/shared' }));   // its `profile` is a dropped key
+  const HL21 = path.join(R21, 'h'.repeat(60)); fs.mkdirSync(path.join(HL21, '.agent-browser'), { recursive: true });
+  fs.writeFileSync(path.join(HL21, '.agent-browser', 'config.json'), JSON.stringify({ args: '--no-sandbox' }));   // a home too long for the names (rung D; no driver runs here)
+  const has = (xs, s) => xs.some((x) => String(x).includes(s));
+  const runOf = (mod, over = {}) => {
+    const l = [], t = [];
+    const e = (mod || BE).create({ dataDir: path.join(R21, 'data'), homeDir: H21, serverSetting: () => undefined, env: {}, socketDirBase: path.join(R21, 'sock'), facts: { floor: async () => ({ state: 'ok' }) }, keepOn: () => false, ...over,
+      telemetry: { event: (k, v) => t.push(`${k} ${v}`) }, log: { log() { }, error() { }, warn: (s) => l.push(String(s)) } });
+    return { e, l, t };
+  };
+  const NOT = (r, ...xs) => xs.every((x) => !has(r.l, x) && !has(r.t, x));
+  const M21 = mutantCopies('r14847-env', REPO), BE_SRC = fs.readFileSync(path.join(REPO, 'src/server/browser-env.js'), 'utf8');
+  const mutBE = (edits) => { let src = BE_SRC; for (const [from, to] of edits) src = editAnchor(src, from, to, 'src/server/browser-env.js'); return M21.load('src/server/browser-env.js', src); };
+  // 571 + 572: the project file does not parse (a parse message quotes the person's file)
+  const PJ = path.join(R21, PD, 'proj-torn'); fs.mkdirSync(PJ, { recursive: true }); fs.writeFileSync(path.join(PJ, 'agent-browser.json'), PW);
+  let parseMsg = ''; try { JSON.parse(PW); } catch (x) { parseMsg = x.message; }
+  const a = runOf(); const ra = a.e.envFor({ browserKey: 'bk-21212101', integrationOn: true, cwd: PJ });
+  ok(!!parseMsg && !!ra.projectConfig && ra.projectConfig.error === 'SyntaxError' && a.l.some((x) => /could not be layered into the generated config — SyntaxError\./.test(x)) && NOT(a, parseMsg, PW, PD),
+    '571: a project file that does not parse is said by its error\'s NAME (SyntaxError) — never the parse message, which quotes the person\'s file', a.l);
+  ok(has(a.t, `browser-project-config-unreadable ${B.PROJECT_CONFIG_NAME}: SyntaxError`), '572 (r14847 (B)): its telemetry event carries the file by its code name and the error by its name', a.t);
+  { const q = runOf(mutBE([['project.error = errWord(e);', 'project.error = String(e && e.message);'], ["telemetry?.event?.('browser-project-config-unreadable', `${B.PROJECT_CONFIG_NAME}: ${pc.error}`)", "telemetry?.event?.('browser-project-config-unreadable', pc.path)"]]));   // stale-pins: kept — a RED copy's text: the line as it stood, gone on purpose
+    q.e.envFor({ browserKey: 'bk-21212102', integrationOn: true, cwd: PJ });
+    ok(has(q.l, parseMsg) && has(q.t, PD), 'RED (a copy: 571 / 572 as they stood): the parse message — the file\'s own word — in the journal, the folder a person chose in the event', [q.l, q.t]); }
+  // 602: a dropped key's line names the project file by its code name, never the folder a person chose
+  const PJ2 = path.join(R21, PD, 'proj-ok'); fs.mkdirSync(PJ2, { recursive: true }); fs.writeFileSync(path.join(PJ2, 'agent-browser.json'), JSON.stringify({ confirmActions: 'navigate' }));
+  const b = runOf(); b.e.envFor({ browserKey: 'bk-21212103', integrationOn: true, cwd: PJ2 });
+  const db = b.l.filter((x) => /config drops `profile`/.test(x));
+  ok(db.length === 1 && db[0].includes(`and the project's ${B.PROJECT_CONFIG_NAME} is carried across unchanged`) && NOT(b, PD), '602: a dropped key\'s line names the project file by its code name — no folder', b.l);
+  { const q = runOf(mutBE([["? ` and the project's ${B.PROJECT_CONFIG_NAME}` : '')", "? ` and ${pc.path}` : '')"]]));   // stale-pins: kept — a RED copy's text: the line as it stood, gone on purpose
+    q.e.envFor({ browserKey: 'bk-21212104', integrationOn: true, cwd: PJ2 });
+    ok(has(q.l.filter((x) => /config drops `profile`/.test(x)), PJ2), 'RED (a copy: 602 as it stood): the folder a person chose in the line', q.l); }
+  // 486 + 505 + 558 / 559: the generated config and the per-session folder each fail with a message naming a planted folder
+  const D3 = path.join(R21, PD, 'data-3'), K3 = 'bk-21212105', K3R = 'bk-21212106';
+  fs.mkdirSync(path.join(D3, 'browser-profiles'), { recursive: true });
+  for (const k of [K3, K3R]) fs.writeFileSync(path.join(D3, 'browser-profiles', k), 'a file where the folder goes');
+  const wErr = () => { throw Object.assign(new Error(`EACCES: permission denied, open '${path.join(R21, PD, 'cfg.json')}'`), { code: 'EACCES' }); };
+  const c = runOf(null, { dataDir: D3, writeJson: wErr }); const rc3 = c.e.envFor({ browserKey: K3, integrationOn: true });
+  const whys = (rc3.fallbacks || []).map((f) => f.why).join(' | ');
+  ok(/generated config unusable \(EACCES\)/.test(whys) && /per-session profile directory unusable \(EEXIST\)/.test(whys) && !whys.includes(PD) && NOT(c, PD),
+    `486 / 505 / 558: each fallback says its failure by its code (${whys.slice(0, 160)})`, c.l);
+  ok(c.t.some((x) => /^browser-variant-fallback .*generated config unusable \(EACCES\)/.test(x)), '559 (r14847 (B)): the fallback\'s telemetry carries the same words', c.t);
+  { const q = runOf(mutBE([['reasons[0] = `generated config unusable (${errWord(e)})`;', 'reasons[0] = `generated config unusable: ${e && e.message}`;'], ['reasons[1] = `per-session profile directory unusable (${errWord(e)})`;', 'reasons[1] = `per-session profile directory unusable: ${e && e.message}`;']]), { dataDir: D3, writeJson: wErr });   // stale-pins: kept — a RED copy's text: the line as it stood, gone on purpose
+    q.e.envFor({ browserKey: K3R, integrationOn: true });
+    ok(has(q.l, PD) && has(q.t, PD), 'RED (a copy: 486 / 505 as they stood): the messages — the planted folder — in the journal and the telemetry', [q.l, q.t]); }
+  // 459 + 614: the kept folder cannot be made (a file where it goes)
+  const D4 = path.join(R21, PD, 'data-4'), K4 = 'bk-21212107', K4R = 'bk-21212108';
+  fs.mkdirSync(path.join(D4, 'browser-profiles'), { recursive: true });
+  for (const k of [K4, K4R]) fs.writeFileSync(path.join(D4, 'browser-profiles', k), 'a file where the kept folder goes');
+  const d = runOf(null, { dataDir: D4, keepOn: () => true }); const rd = d.e.envFor({ browserKey: K4, integrationOn: true });
+  ok(d.l.some((x) => /keeps its tabs but not its logins after it stops — its directory could not be made \(EEXIST\)/.test(x)) && NOT(d, PD),
+    `459 / 614: the kept folder's failure by its code (${rd.kept && rd.kept.why})`, d.l);
+  { const q = runOf(mutBE([['keptWhy = `its directory could not be made (${errWord(e)})`;', 'keptWhy = `its directory could not be made: ${e && e.message}`;']]), { dataDir: D4, keepOn: () => true });   // stale-pins: kept — a RED copy's text: the line as it stood, gone on purpose
+    q.e.envFor({ browserKey: K4R, integrationOn: true });
+    ok(has(q.l, PD), 'RED (a copy: 459 as it stood): the mkdir\'s message — the planted folder — in the journal', q.l); }
+  // 661 + 558 / 559: the resolver itself throws — said by the error's name
+  const vl = B.variantLadder, boom = () => { throw new Error(`cannot read ${path.join(R21, PD, 'ladder')}`); };
+  const thrown = (mod, key) => { B.variantLadder = boom; try { const r = runOf(mod); r.r = r.e.envFor({ browserKey: key, integrationOn: true }); return r; } finally { B.variantLadder = vl; } };
+  const f6 = thrown(null, 'bk-21212109'), w6 = ((f6.r.fallbacks || [])[0] || {}).why || '';
+  ok(f6.r.variant === B.VARIANTS.NONE && /^resolver threw \(Error\) — /.test(w6) && f6.l.some((x) => /resolver threw \(Error\)/.test(x)) && f6.t.some((x) => /^browser-variant-fallback .*resolver threw \(Error\)/.test(x)) && NOT(f6, PD),
+    `661 / 558 / 559: a resolver that throws is said by the error's name, in the journal and the telemetry (${w6.slice(0, 60)})`, [f6.l, f6.t]);
+  { const q = thrown(mutBE([['why: `resolver threw (${errWord(e)}) — with the config', 'why: `resolver threw: ${e && e.message} — with the config']]), 'bk-21212110');   // stale-pins: kept — a RED copy's text: the line as it stood, gone on purpose
+    ok(has(q.l, PD) && has(q.t, PD), 'RED (a copy: 661 as it stood): the message — the planted folder — in the journal and the telemetry', [q.l, q.t]); }
+  // 624 (r14847 (A)): the run's own short socket base stands for an operator's VIBESPACE_BROWSER_SOCKET_BASE (not the machine's place):
+  // the line names the folder by its code name; 627 + 628: a short folder that cannot be made (its base a FILE) — refused by its KIND
+  const pc = KRE.socketPlaces(), basec = KRE.runSocketBaseMade(), uid = process.getuid();
+  const s = runOf(null, { ...pc, dataDir: path.join(R21, 'data-sock'), homeDir: HL21 });
+  const rs = s.e.envFor({ browserKey: 'bk-21212111', integrationOn: true }), s1 = s.l.filter((x) => /AGENT_BROWSER_SOCKET_DIR=/.test(x));
+  ok(!!basec && rs.socketDir === `${basec}/vs-ab-${uid}` && s1.length === 1 && s1[0].includes(`AGENT_BROWSER_SOCKET_DIR=vs-ab-${uid} under the operator's VIBESPACE_BROWSER_SOCKET_BASE is set`) && NOT(s, basec),
+    '624: a folder under a base that is not the machine\'s place is named by its code name in the line (the pair itself is the folder)', s.l);
+  { const q = runOf(mutBE([['AGENT_BROWSER_SOCKET_DIR=${shownDir} is set', 'AGENT_BROWSER_SOCKET_DIR=${res.socketDir} is set']]), { ...pc, dataDir: path.join(R21, 'data-sock-r'), homeDir: HL21 });   // stale-pins: kept — a RED copy's text: the line as it stood, gone on purpose
+    q.e.envFor({ browserKey: 'bk-21212112', integrationOn: true });
+    ok(has(q.l, basec), 'RED (a copy: 624 as it stood): the folder itself in the line', q.l); }
+  const FB = `${basec}/pf`; fs.writeFileSync(FB, 'a file where the socket base goes');
+  try {
+    const u = runOf(null, { dataDir: path.join(R21, 'data-sock-2'), homeDir: HL21, socketDirBase: FB });
+    const ru = u.e.envFor({ browserKey: 'bk-21212113', integrationOn: true });
+    ok(!!ru.socket && ru.socket.refusedKind === 'unwritable', `setup: a short folder under a FILE is refused, unwritable (${ru.socket && ru.socket.refusedKind})`, ru.socket);
+    ok(u.l.some((x) => /the short socket directory could NOT be used — it could not be made or used \(unwritable\)\. Nothing is set/.test(x)) && NOT(u, FB) && has(u.t, 'browser-socket-dir-refused unwritable'),
+      '627 / 628: the short folder\'s refusal by its KIND, in the journal and the telemetry — never the folder, never the stat\'s message', [u.l, u.t]);
+    const q = runOf(mutBE([['socket.refused = SOCKET_REFUSED[r.kind] || `it could not be used (${socket.refusedKind})`;', 'socket.refused = r.why;'], ['and the short socket directory could NOT be used', 'and the short directory ${sk.dir} could NOT be used']]), { dataDir: path.join(R21, 'data-sock-2r'), homeDir: HL21, socketDirBase: FB });   // stale-pins: kept — a RED copy's text: the line as it stood, gone on purpose
+    q.e.envFor({ browserKey: 'bk-21212114', integrationOn: true });
+    ok(has(q.l, FB), 'RED (a copy: 627 as it stood): the folder and the stat\'s message in the line', q.l);
+  } finally { fs.rmSync(FB, { force: true }); }
+  for (const r of copiesCensus(M21.files, M21.dir, REPO, { label: 'r14847 CONTROL: ' })) ok(verdictOf(r.pass), r.name, r.detail);
+}
 console.log(`\n${fail ? 'FAILED' : 'ALL PASS'} (${pass}${fail ? ` passed, ${fail} failed` : ''})`);
 process.exit(fail ? 1 : 0);

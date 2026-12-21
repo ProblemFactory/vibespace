@@ -1389,9 +1389,9 @@ console.log('\n⑱ AGENT_BROWSER_SOCKET_DIR when the CLI\'s own root is over 103
   const lh = [];
   const eh = BE.create({ ...socketPlaces(), dataDir: path.join(ROOT, 'data-sock-h'), homeDir: HL, env: {}, socketDirBase: SOCKBASE, log: { warn: (s) => lh.push(String(s)), log() { } } });
   const rh = eh.envFor({ browserKey: 'bk-18181813', integrationOn: true });
-  ok(!('AGENT_BROWSER_SOCKET_DIR' in pairsMap(rh.pairs)) && !!rh.socket.refused && verdictOf(/SYMLINK/.test(rh.socket.refused)),
+  ok(!('AGENT_BROWSER_SOCKET_DIR' in pairsMap(rh.pairs)) && !!rh.socket.refused && verdictOf(rh.socket.refusedKind === 'planted' && /\(planted\)/.test(rh.socket.refused)),   // r14847: by its kind
     'a planted SYMLINK at the fixed name ⇒ NO variable (a socket may not live in somebody else\'s directory)');
-  ok(verdictOf(lh.some((x) => /could NOT be used/.test(x) && /SYMLINK/.test(x) && /refuse every command/.test(x))), '…and the journal says so, with the CLI\'s consequence');
+  ok(verdictOf(lh.some((x) => /could NOT be used/.test(x) && /\(planted\)/.test(x) && /refuse every command/.test(x) && !x.includes(sdir))), '…and the journal says so by the refusal\'s kind (never the folder, r14847), with the CLI\'s consequence');
   ok(gateOf(fs.lstatSync(sdir).isSymbolicLink()) && fs.readlinkSync(sdir) === SHORT, '…and the planted link was not touched (no chmod through it)');
   fs.unlinkSync(sdir);
   fs.writeFileSync(sdir, 'x');

@@ -493,6 +493,25 @@ console.log('B-574d browser-stores 8/8: the lineage ledger\'s cures');
     const Gx = await sceneG(mutantCopies('bdisk-bs8g', REPO).load('src/server/browser-keeper.js', anchored(KS8, MAIN, "  if (false) {   /* RED: EREWRITEMAIN a failed write like any other */", 'a main-only trim stops the trims'), 'bs8-main-again'), 'red');
     if (!Gx.witness) skip8('8/8 (g) RED', 'the copy took no write for the EREWRITEMAIN answer');
     else ok(gateOf(Gx.indexed) && !Gx.p3append, 'RED (anchored copy: EREWRITEMAIN a failed write like any other): once the file is indexed again the next line is a trim again (and fails again) — 8/8 (g) goes red', Gx); }
+  // row B-ae8c's end (主开发 r14803 (3) / r14847): the ledger's index read that fails is said by the error's CODE, else its NAME —
+  // never its message (a read's message names the file); THE PLANT — the read of this one file rejected with a code-less error
+  // naming a planted folder; its RED the line as it stood (code, else the message)
+  const sceneR = async (Kmod, tag) => {
+    const G = Kmod._ledger, S = path.join(SCR, `r14847-${tag}`); fs.mkdirSync(S, { recursive: true });
+    const LF = path.join(S, 'ledger.ndjson'); fs.writeFileSync(LF, JSON.stringify({ kind: 'base' }) + '\n');
+    const said = [], L = G.ledOf(LF); L.log = logOf8(said); L.recheck = true; L.owed = [JSON.stringify({ kind: 'next' }) + '\n'];
+    const rf = fs.promises.readFile, PL = '/home/planted-14847';
+    fs.promises.readFile = (f, ...a) => (String(f) === LF ? Promise.reject(new Error(`cannot read ${PL}/ledger.ndjson`)) : rf.call(fs.promises, f, ...a));
+    try { G.produceLedgerOf(LF, {}); for (let i = 0; i < 100 && !said.some((m) => /lines could not be read/.test(m)); i++) await new Promise((r) => setTimeout(r, 10)); }
+    finally { fs.promises.readFile = rf; }
+    const line = said.find((m) => /the lineage ledger's lines could not be read/.test(m)) || '';
+    return { line, named: line.includes('lines could not be read (Error)'), planted: line.includes(PL) };
+  };
+  const R8 = await sceneR(K, 'real');
+  ok(R8.named && !R8.planted, `r14847: the ledger's failed index read is said by the error's name (no code here) — never its message, which names the file (${R8.line.slice(0, 110)})`, R8);
+  { const NOW = "could not be read (${(e && (e.code || e.name)) || 'an error'})", AS_WAS = /* stale-pins: kept — the RED copy's text: the line as it stood, gone on purpose */ "could not be read (${(e && (e.code || e.message)) || 'an error'})";
+    const Rx = await sceneR(mutantCopies('bdisk-r14847', REPO).load('src/server/browser-keeper.js', anchored(KS8, NOW, AS_WAS, 'the ledger\'s failed read said by its code')), 'red');
+    ok(!!Rx.line && Rx.planted, 'RED (anchored copy: the line as it stood): the read\'s message — the planted folder — in the journal', Rx); }
 }
 
 console.log(`\n${fail ? 'FAILED' : 'ALL PASS'} (${pass}${fail ? `, ${fail} failed` : ''})`);

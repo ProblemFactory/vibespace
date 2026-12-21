@@ -311,7 +311,7 @@ function create({ activeSessions, buffersDir = null, getDeliver = () => null, ge
   function armWake(cid, step, ms = null) {
     if (wakeChains.has(cid)) return;   // ONE chain a conversation
     wakeChains.set(cid, { step });
-    schedule(() => { wakeChains.delete(cid); tryWake(cid, step).catch((e) => log.warn?.(`[stash] ${cid}: a wake check failed — ${(e && e.message) || e}`)); },
+    schedule(() => { wakeChains.delete(cid); tryWake(cid, step).catch((e) => log.warn?.(`[stash] ${cid}: a wake check failed — ${(e && (e.code || e.name)) || 'error'}`)); },
       ms != null ? ms : WAKE_STEPS_MS[Math.min(step, WAKE_STEPS_MS.length - 1)]);
   }
   async function tryWake(cid, step) {

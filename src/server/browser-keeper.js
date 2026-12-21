@@ -178,7 +178,7 @@ function ledgerTailOf(f) {
 function ledgerIndex(f, L, size) {
   const g = ++L.gen; L.reading = true; L.readAt = Date.now(); L.early = [];
   fs.promises.readFile(f).then((buf) => { if (L.gen !== g) return; L.reading = false; L.starts = ledgerStartsOf(buf, Math.min(buf.length, size)).filter((x) => x < size).concat(L.early); L.early = []; },
-    (e) => { if (L.gen !== g) return; L.reading = false; ledgerSay(L, `[browser] the lineage ledger's lines could not be read (${(e && (e.code || e.message)) || 'an error'}) — no trim until they are read again`); });
+    (e) => { if (L.gen !== g) return; L.reading = false; ledgerSay(L, `[browser] the lineage ledger's lines could not be read (${(e && (e.code || e.name)) || 'an error'}) — no trim until they are read again`); });
 }
 /** a write whose outcome is not known here — FAILED (the writer truncates a failed append back) or never answered (its thread stopped
  *  mid-job) — offers its lines again before the next write, unless the file's size now says they landed (never written twice);

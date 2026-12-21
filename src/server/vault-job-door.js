@@ -397,7 +397,7 @@ function create({ vault, grants = () => null, log = () => { }, userTodos = null,
     pend.set(jobId, { jobId, conv, missing: new Set(need.map((r) => r.name)) });
     const work = programFacts(cmd, { fsp, ms: factsMs, state: readState, log, jobId })
       .then((p) => fileCards({ job, jobId, o, conv, who, label, head, p }))
-      .catch((e) => { log(`[vault-job] the approval card of ${jobId} could not be filed (${(e && e.message) || e})`); refuseLater(jobId, named('ask_unfiled')); })
+      .catch((e) => { log(`[vault-job] the approval card of ${jobId} could not be filed (${(e && (e.code || e.name)) || 'error'})`); refuseLater(jobId, named('ask_unfiled')); })
       .finally(() => { pend.delete(jobId); });
     inflight.add(work); work.finally(() => inflight.delete(work));
     return { ok: true, filed: 0, reading: fresh.length };
@@ -434,7 +434,7 @@ function create({ vault, grants = () => null, log = () => { }, userTodos = null,
   const inflight = new Set(), readState = newReadState();
   /** → a promise that resolves once no card's file facts are being read (the suites wait on it — never a fixed sleep) */
   function factsLanded() { return inflight.size ? Promise.allSettled([...inflight]).then(() => factsLanded()) : Promise.resolve(); }
-  const refuseLater = (jobId, v) => { try { if (jm && typeof jm.vaultRefused === 'function') jm.vaultRefused(jobId, v, 'vault-card-unfiled'); } catch (e) { log(`[vault-job] ${jobId}: its card could not be filed and the job could not be refused (${(e && e.message) || e})`); } };
+  const refuseLater = (jobId, v) => { try { if (jm && typeof jm.vaultRefused === 'function') jm.vaultRefused(jobId, v, 'vault-card-unfiled'); } catch (e) { log(`[vault-job] ${jobId}: its card could not be filed and the job could not be refused (${(e && (e.code || e.name)) || 'error'})`); } };
   function fileCards({ job, jobId, o, conv, who, label, head, p }) {
     const now0 = jm ? jm.jobs.get(job.id) : job;
     if (jm && (now0 !== job || job.state !== 'waiting' || job.waitFor !== 'approval')) return;   // it left its wait meanwhile (started, stopped, removed)
@@ -467,7 +467,7 @@ function create({ vault, grants = () => null, log = () => { }, userTodos = null,
         text: card.text, detail: card.detail, i18n: card.i18n, facts: card.facts,
         action: { type: 'vault-job-ask', ...fieldsOf({ askId, jobId, conv, rev: 1, ids }) },   // = VJ.ASK_TYPE (spelled for the approval census's grep) — ids and the revision only
       });
-    } catch (e) { log(`[vault-job] the approval card of ${jobId} could not be filed (${(e && e.message) || e})`); }
+    } catch (e) { log(`[vault-job] the approval card of ${jobId} could not be filed (${(e && (e.code || e.name)) || 'error'})`); }
     if (!it || !it.id) { refuseLater(jobId, named('ask_unfiled')); return; }
     asks.set(askId, { askId, todoId: it.id, jobId, conv, rev: 1, entries: ids });
     for (const x of need) audit({ op: 'ask', job: jobId, entry: x.ref, conv, askId });

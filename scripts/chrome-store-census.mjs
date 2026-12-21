@@ -192,7 +192,7 @@ export const DRIVER_ROWS = Object.freeze({
   'scripts/test-browser-builds-keeper.mjs': { n: 1, why: 'a FAKE driver (FAKE_BIN): the egress home\'s config.json fixture (pac and ozone switches) the keeper reads and asserts — no Chrome starts' },
   'scripts/test-browser-display-chrome.mjs': { n: 2, why: 'the user config\'s PATH (UCFG) and its write: the file holds OWNER_ARGS, built by driverArgs on its own line (the pin)', pin: /const OWNER_ARGS = driverArgs\(/ },
   'scripts/test-browser-display.mjs': { n: 3, why: 'in-process over a FAKE driver: a read inside the fake\'s source and two config PATHS the display reader is handed — no Chrome' },
-  'scripts/test-browser-env.mjs': { n: 2, why: 'in-process: config.json fixtures for the environment builder under test — no driver runs' },
+  'scripts/test-browser-env.mjs': { n: 4, why: 'in-process: config.json fixtures for the environment builder under test — no driver runs (two more since r14847: its failure-words section\'s short and long homes)' },
   'scripts/test-browser-ephemeral.mjs': { n: 1, why: 'FAKE Chromes (node) under a fake driver: a config PATH — no Chrome' },
   'scripts/test-browser-kept.mjs': { n: 5, why: 'a FAKE driver: kept-profile config.json fixtures the keeper reads — no Chrome' },
   'scripts/test-browser-mediation-chrome.mjs': { n: 5, why: 'r3\'s user, project and named configs whose executablePath is a recording shell script (exit 1: no Chrome), an engine fixture\'s launch row (its own --vibespace-engine=fixture), and a decoy shell environment (AGENT_BROWSER_ARGS among the twins the mediation refuses) handed to the VibeSpace CLI under test — none reaches a real Chrome' },

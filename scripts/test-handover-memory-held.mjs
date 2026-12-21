@@ -358,4 +358,30 @@ console.log('§9 THE STOP STOPS THE HOLD: after close() no read again, no lift, 
   ok(r.lifted === true && !r.untouched, 'RED: a stop that leaves the hold — a lift after it merges and writes over the file', r);
 }
 
+// row B-ae8c's end (主开发 r14803 (3) / r14847): a wake check that throws is said by the error's CODE, else its NAME — never its message
+// (a store's error names its file). THE PLANT — a store change arms the owed conversation's wake (changed → its check), and the ladder's
+// getter throws a code-less error naming a planted folder inside the check; its RED the line as it stood (a copy)
+{
+  const PL = '/home/planted-14847', CIDW = 'c0ffee00-0000-4000-8000-0000000014e7';
+  const wakeLine = async (Mod) => {
+    const said = [];
+    const jm = { peekNotifs: () => [], pendingNotifs: new Map([[CIDW, [{ ts: 1 }]]]), wakeOwed: (cid) => (cid === CIDW ? [{ ts: 1 }] : []), readOnly: false };
+    // the ladder answers create's own two registrations (a stand-in that takes them), and throws only once armed — inside the wake check
+    const d0 = { registerStashGate() { }, onTurnEnd() { } };
+    let armed = false;
+    const v = Mod.create({ activeSessions: new Map(), getJobs: () => jm, getDeliver: () => { if (armed) throw new Error(`cannot read ${PL}/conversation-deliver.json`); return d0; }, broadcastSessions: () => { },
+      renderMsgStash, renderNotifStash, debounceMs: 1, schedule: (fn) => setTimeout(fn, 0), log: { log() { }, warn: (...a) => said.push(a.join(' ')) } });
+    armed = true;
+    v.changed();
+    for (let i = 0; i < 100 && !said.some((m) => /a wake check failed/.test(m)); i++) await sleep(10);
+    try { v.close(); } catch { }
+    return said.find((m) => /a wake check failed/.test(m)) || '';
+  };
+  const line = await wakeLine(SH);
+  ok(/: a wake check failed — Error$/.test(line) && !line.includes(PL), `r14847: a wake check that throws is said by the error's name (no code here) — never its message, which names a file (${line.slice(0, 100)})`, line);
+  const RED = M.load('src/server/stash-handover.js', anchored(SRC, "a wake check failed — ${(e && (e.code || e.name)) || 'error'}", /* stale-pins: kept — the RED copy's text: the line as it stood, gone on purpose */ 'a wake check failed — ${(e && e.message) || e}', 'the wake line as it stood'), 'wake-line-as-was');
+  const redLine = await wakeLine(RED);
+  ok(redLine.includes(PL), 'RED (a copy: the line as it stood): the error\'s message — the planted folder — in the journal', redLine);
+}
+
 report();
