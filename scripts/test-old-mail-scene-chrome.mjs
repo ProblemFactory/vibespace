@@ -150,9 +150,6 @@ buildClientBundle({ repo, root: wt, outFile: path.join(wt, 'public/bundle.js') }
 const bootHub = () => startHub({ root: ROOT, tree: wt, port: PORT, nodeArgs: ['--require', PRELOAD], env: { ...strippedEnv(), ...VNC_ENV, HOME: fakeHome, VIBESPACE_SKIP_AGENT_HOOKS: '1', VIBESPACE_PASSWORD: '',
   VIBESPACE_GDRIVE_CLIENTS: DRIVE_CLIENTS, NODE_OPTIONS: `--require ${path.join(wt, 'scripts/fixtures/channels-vendor-stub.cjs')}`, VS_VENDOR_STUB_DIR: STUB } });
 let hub = bootHub();
-const chrome = launchChrome(CHROME, [...CHROME_QUIET, ...CHROME_STORE, '--headless=new', `--remote-debugging-port=${CDP_PORT}`, '--no-first-run', '--disable-gpu',
-  '--no-sandbox', '--disable-dev-shm-usage', '--window-size=1400,1000', '--disable-background-timer-throttling', `--user-data-dir=${wt}-chrome`, 'about:blank'], { stdio: 'ignore', env: { ...driverEnv(process.env, { runnerNames: false, tmp: SCRUB_TMP }), HOME: chromeHome } });
-process.on('exit', () => { try { chrome.kill('SIGKILL'); } catch { } });
 
 const up = await hub.ready({ ms: 60000 });
 ok(verdictOf(up), 'the worktree server booted through hub-boot.mjs (the vendor stub and the suite\'s preload)');
@@ -170,6 +167,10 @@ const A = seeded && seeded.a, B = seeded && seeded.b;
   const again = await hub.ready({ ms: 60000 });
   ok(gone && ended.left.length === 0 && verdictOf(again), `THE RESTART: the first hub ended (${ended.signalled.length} by identity, ${ended.left.length} left) and the hub came up again over its data, its two accounts standing at its start`, { gone, left: ended.left });
 }
+// The browser starts AFTER the restart: its HOME lies in the root (hub-boot rule 9), so a hub's stop ends it with everything rooted
+const chrome = launchChrome(CHROME, [...CHROME_QUIET, ...CHROME_STORE, '--headless=new', `--remote-debugging-port=${CDP_PORT}`, '--no-first-run', '--disable-gpu',
+  '--no-sandbox', '--disable-dev-shm-usage', '--window-size=1400,1000', '--disable-background-timer-throttling', `--user-data-dir=${wt}-chrome`, 'about:blank'], { stdio: 'ignore', env: { ...driverEnv(process.env, { runnerNames: false, tmp: SCRUB_TMP }), HOME: chromeHome } });
+process.on('exit', () => { try { chrome.kill('SIGKILL'); } catch { } });
 
 // ── CDP: one page, in front; every picture through frontShot ──
 const WebSocket = require('ws');
