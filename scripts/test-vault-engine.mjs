@@ -51,7 +51,15 @@ let pass = 0, fail = 0;
 // 主开发 r14565: A FAILED CHECK's DETAIL IS PRINTED AS WORDS — an object handed as the detail printed «[object Object]» (2.369.452's second
 // hosted proof, round 4's first try: its facts unread). JSON, a Buffer by its length only (no byte of a key or a plain copy in a log),
 // a long string cut, the whole bounded; a value JSON cannot hold is said by its own String
-const wordsOf = (e) => { if (typeof e === 'string') return e; try { const t = JSON.stringify(e, (k, v) => (v && v.type === 'Buffer' && Array.isArray(v.data) ? `<Buffer ${v.data.length} bytes>` : Buffer.isBuffer(v) ? `<Buffer ${v.length} bytes>` : typeof v === 'bigint' ? `${v}n` : typeof v === 'string' && v.length > 300 ? `${v.slice(0, 300)}…` : v)); return t === undefined ? String(e) : t.length > 1200 ? `${t.slice(0, 1200)}…` : t; } catch { return String(e); } };
+const wordsOf = (e) => {
+  const errWords = (x) => `${x.name || 'Error'}${x.code ? ' ' + x.code : ''}: ${String(x.message || '').slice(0, 300)}`;   // r14594 (b): an Error by its code and its message
+  if (typeof e === 'string') return e;
+  if (e instanceof Error) return errWords(e);
+  try {
+    const t = JSON.stringify(e, (k, v) => (v instanceof Error ? errWords(v) : v && v.type === 'Buffer' && Array.isArray(v.data) ? `<Buffer ${v.data.length} bytes>` : Buffer.isBuffer(v) ? `<Buffer ${v.length} bytes>` : ArrayBuffer.isView(v) ? `<${v.constructor.name} ${v.byteLength} bytes>` : typeof v === 'bigint' ? `${v}n` : typeof v === 'string' && v.length > 300 ? `${v.slice(0, 300)}…` : v));   // r14594 (b): a typed array that is no Buffer by its length
+    return t === undefined ? String(e) : t.length > 1200 ? `${t.slice(0, 1200)}…` : t;
+  } catch { return String(e); }
+};
 const ok = (c, n, e) => { if (typeof c !== 'boolean') throw new TypeError(`ok: its condition is a ${typeof c}, not a boolean — the arguments are swapped, or a value stands where a comparison belongs`); if (c) { pass++; console.log('  ✓ ' + n); } else { fail++; console.error('  ✗ ' + n + (e !== undefined && e !== null && e !== '' ? '\n    ' + wordsOf(e) : '')); } };
 // B-0d3e: a red control's product edit, its anchor judged BY NAME — any count but one (for 'all' / 'join' / 'first' or a /g
 // anchor: none) is a red row of this suite's own check naming the anchor and the file; the copy is then built as before (nothing
@@ -1669,13 +1677,14 @@ console.log('R  A FILE ENTRY (lane lg-vault-file, B-0830): sealed beside the rec
       // in-queue refusal taken out) asks the fs for the queued read's file, by construction
       const stuckLeg = async (create) => {
         const fsp = fs.promises, keepOpen = fsp.open, rel = gate(), HUNG = '0f1f2f3f4f', OTHER = '0a1a2a3a4a';
+        const dataDir = path.join(ROOT, `files-stuck-${Date.now()}-${crypto.randomBytes(3).toString('hex')}`), own = path.join(dataDir, require(path.join(REPO, 'src/vault-file.js')).FILE_DIR) + path.sep;   // r14594 (a): THIS store's own folder (the hook is the process's)
         let asked = 0, held = false;
-        fsp.open = async function (p, ...a) { const s = String(p); if (s.includes(`${path.sep}vault-files`)) { if (path.basename(s).startsWith(HUNG)) { if (!held) { held = true; await rel.p; } } else asked++; } return keepOpen.call(this, p, ...a); };
+        fsp.open = async function (p, ...a) { const s = String(p); if (s.startsWith(own)) { if (path.basename(s).startsWith(HUNG)) { if (!held) { held = true; await rel.p; } } else asked++; } return keepOpen.call(this, p, ...a); };
         const out = {};
         try {
-          const st = create({ dataDir: path.join(ROOT, `files-stuck-${Date.now()}-${crypto.randomBytes(3).toString('hex')}`), opMs: 60 }), key = crypto.randomBytes(32);
+          const st = create({ dataDir, opMs: 60 }), key = crypto.randomBytes(32);
           const p1 = st.write(HUNG, key, bin).then(() => 'ok', (e) => e.code);
-          const early = st.read(OTHER, key, { size: bin.length }).then((b) => { b.fill(0); return 'ok'; }, (e) => e.code);   // queued BEHIND the hung write, before its bound
+          const early = st.read(OTHER, key, { size: bin.length }).then((b) => { b.fill(0); return 'ok'; }, (e) => e.code);   // queued BEHIND the hung write, before its bound — r14594 (d): in the red copy this read reaches the fs after the bound, so it can only ADD to the count
           const w1 = await p1;
           out.early = await early;
           const r2 = await st.read(OTHER, key, { size: bin.length }).then((b) => { b.fill(0); return 'ok'; }, (e) => e.code);
@@ -1683,12 +1692,16 @@ console.log('R  A FILE ENTRY (lane lg-vault-file, B-0830): sealed beside the rec
           // THE SCENE's FACT, awaited: the write answered files_stuck AND its own open held (it may reach its open after its answer)
           const tf = Date.now();
           while (!held && Date.now() - tf < FACT_MS3) await tick();
-          out.formed = w1 === 'files_stuck' && held;
+          out.formed = held;   // r14594 (c): the ONE fact that can fail — held, the write cannot end before its release (so it was answered at its bound)
           rel.open();
-          // the store answers again once the hung one settles — its own answer is the fact (B-3dbd r6533: was 200 ticks, then read on)
+          // the store answers again once the hung one settles — its own answer is the fact (B-3dbd r6533: was 200 ticks, then read on).
+          // 主开发 r14594 (THE MUST, round 361): this was a WRITE of one fixed id under the scene's own 60 ms bound — a real write (the folder,
+          // two looks, the seal, a temp file, two syncs, a rename) past the bound on a slow runner is answered files_stuck and still lands,
+          // and the next try of the same id is answered file_id_taken: red with the product right. A closing step never sits under the
+          // scene's small bound: the fact is now a READ of the other id (one open of a missing file, no sync) — any answer but files_stuck
           let w3 = 'files_stuck';
           const t3 = Date.now();
-          while (w3 === 'files_stuck' && Date.now() - t3 < FACT_MS3) { await tick(); w3 = await st.write('0e1e2e3e4e', key, bin).then(() => 'ok', (e) => e.code); }
+          while (w3 === 'files_stuck' && Date.now() - t3 < FACT_MS3) { await tick(); w3 = await st.read(OTHER, key, { size: bin.length }).then((b) => { b.fill(0); return 'ok'; }, (e) => e.code); }
           if (w3 === 'files_stuck') ok(false, `round 4 waited ${FACT_MS3} ms for the hung operation to settle — the store never answered again (a harness line, never the leg's verdict)`);
           out.after = w3;
           key.fill(0);
@@ -1696,12 +1709,12 @@ console.log('R  A FILE ENTRY (lane lg-vault-file, B-0830): sealed beside the rec
         return out;
       };
       const sk = await stuckLeg(realCreate);
-      if (!sk.formed) ok(false, 'round 4: NOT FORMED — the write was not answered files_stuck with its own open held (the scene the leg judges)', sk);
-      else ok(sk.whileStuck.write === 'files_stuck' && sk.whileStuck.early === 'files_stuck' && sk.whileStuck.read === 'files_stuck' && sk.whileStuck.fsAsked === 0 && sk.after === 'ok',
-        'round 4: a sealed-file operation past its bound ⇒ files_stuck; one queued behind it before the bound and one called after are refused (the fs never asked); once the hung one settles the store works again', sk);
+      if (!sk.formed) ok(false, `round 4: NOT FORMED — the write's own open was never held within ${FACT_MS3} ms (the one fact that can fail: held, the write cannot end before its release)`, sk);
+      else ok(sk.whileStuck.write === 'files_stuck' && sk.whileStuck.early === 'files_stuck' && sk.whileStuck.read === 'files_stuck' && sk.whileStuck.fsAsked === 0 && typeof sk.after === 'string' && sk.after !== 'files_stuck',
+        'round 4: a sealed-file operation past its bound ⇒ files_stuck; one queued behind it before the bound and one called after are refused (the fs never asked); once the hung one settles the store answers again (a read of another id answered by the fs, never files_stuck)', sk);
       const mS2 = patch('src/server/vault-files.js', SF3, '      if (stuck) throw stuckErr();\n', '', 'nostuck2');   // round 5 (the fourth read): the IN-QUEUE refusal alone — an operation queued before the bound fired
       const skm = mS2 ? await stuckLeg(mS2.create) : null;
-      if (skm && !skm.formed) ok(false, 'MUTANT «an operation queued behind a stuck one still asks the fs»: NOT FORMED — the write was not answered files_stuck with its own open held', skm);
+      if (skm && !skm.formed) ok(false, `MUTANT «an operation queued behind a stuck one still asks the fs»: NOT FORMED — the write's own open was never held within ${FACT_MS3} ms (the one fact that can fail)`, skm);
       else ok(gateOf(skm) && skm.whileStuck.fsAsked > 0, 'MUTANT «an operation queued behind a stuck one still asks the fs»: the patch hits once and the leg goes RED — the queued read went to the mount', skm);
     } finally { VFS.create = realCreate; hold = {}; }
   }
