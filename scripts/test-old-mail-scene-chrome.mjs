@@ -104,12 +104,10 @@ Module._load = function (request, parent, isMain) {
       const ss = o.serverSetting;
       const e = c0.call(this, { ...o, oldMailFirstAskMs: 0, serverSetting: (k) => (k === 'channels.attachmentBudgetMB' && fs.existsSync(LIMIT) ? 64 : (typeof ss === 'function' ? ss(k) : undefined)) }, ...rest);
       // r14858 (round 385's must, shape (a)): THE RUN's START IS THE ENGINE's OWN, once a process, at its start — the scene's two accounts
-      // must stand at it, as a person's accounts do at the restart onto this release: the engine's start waits for the seed, then each
-      // account's pass runs once after it (an account's first ask waits for its own live pass since the start)
-      let seedDone = Promise.resolve(null);
-      if (!seeded) { seeded = true; seedDone = seed(e).catch((err) => { try { fs.writeFileSync(DONE, JSON.stringify({ failed: String((err && err.stack) || err) })); } catch { } return null; }); }
-      const s0 = e.start;
-      e.start = function (...a) { const self = this; seedDone.then(async (ids) => { s0.apply(self, a); for (const id of ids ? [ids.a, ids.b] : []) { try { await self.pass(id, { force: true }); } catch { } } }); };
+      // must stand at a start, as a person's accounts do at the restart onto this release: the FIRST boot seeds them (its start finds no
+      // mail account and records nothing), then the suite RESTARTS the hub (its data kept) and that start gives both their state; the
+      // second boot seeds nothing (the seed's own mark stands)
+      if (!seeded && !fs.existsSync(DONE)) { seeded = true; seed(e).catch((err) => { try { fs.writeFileSync(DONE, JSON.stringify({ failed: String((err && err.stack) || err) })); } catch { } }); }
       return e; }; }
   }
   return m;
@@ -126,7 +124,7 @@ async function connectOne(e, opts, code) {
 }
 async function seed(e) {
   for (let i = 0; i < 600 && typeof e.connect !== 'function'; i++) await sleep(100);
-  await sleep(1500);   // the hub up behind the engine (its consent route answers); the engine's start waits for this seed (r14858)
+  await sleep(1500);   // the engine started (the first boot's start: no mail account yet — the run's start comes at the restart, r14858)
   const gm = require(path.join(WT, 'src/channels/gmail.js'));
   const oldRecordOf = (id, m) => { const r = gm.toRecord(id, m.threadId, { ...m, payload: { ...m.payload, mimeType: 'text/plain', parts: undefined, body: { data: b64u('Your parking is confirmed. Booking P-123.') } } }, {}); if (r.raw) delete r.raw.textForm; return r; };
   const land = async (id, convs) => {
@@ -139,7 +137,6 @@ async function seed(e) {
   await e.store.adapters.update((ad) => { const r0 = ad.adapters.find((x) => x.id === b); r0.options = { ...(r0.options || {}), scope: 'labels', labels: 'Nowhere' }; });   // a label name its listing does not hold
   await land(b, [CONV_B]);
   fs.writeFileSync(DONE, JSON.stringify({ a, b }));
-  return { a, b };
 }
 `);
 
@@ -150,8 +147,9 @@ fs.symlinkSync(path.join(repo, 'node_modules'), path.join(wt, 'node_modules'));
 fs.writeFileSync(path.join(wt, 'src/lib/build-version.js'), `export const BUILD_VERSION = ${JSON.stringify(require(path.join(repo, 'package.json')).version)};\n`);
 buildClientBundle({ repo, root: wt, outFile: path.join(wt, 'public/bundle.js') });
 
-const hub = startHub({ root: ROOT, tree: wt, port: PORT, nodeArgs: ['--require', PRELOAD], env: { ...strippedEnv(), ...VNC_ENV, HOME: fakeHome, VIBESPACE_SKIP_AGENT_HOOKS: '1', VIBESPACE_PASSWORD: '',
+const bootHub = () => startHub({ root: ROOT, tree: wt, port: PORT, nodeArgs: ['--require', PRELOAD], env: { ...strippedEnv(), ...VNC_ENV, HOME: fakeHome, VIBESPACE_SKIP_AGENT_HOOKS: '1', VIBESPACE_PASSWORD: '',
   VIBESPACE_GDRIVE_CLIENTS: DRIVE_CLIENTS, NODE_OPTIONS: `--require ${path.join(wt, 'scripts/fixtures/channels-vendor-stub.cjs')}`, VS_VENDOR_STUB_DIR: STUB } });
+let hub = bootHub();
 const chrome = launchChrome(CHROME, [...CHROME_QUIET, ...CHROME_STORE, '--headless=new', `--remote-debugging-port=${CDP_PORT}`, '--no-first-run', '--disable-gpu',
   '--no-sandbox', '--disable-dev-shm-usage', '--window-size=1400,1000', '--disable-background-timer-throttling', `--user-data-dir=${wt}-chrome`, 'about:blank'], { stdio: 'ignore', env: { ...driverEnv(process.env, { runnerNames: false, tmp: SCRUB_TMP }), HOME: chromeHome } });
 process.on('exit', () => { try { chrome.kill('SIGKILL'); } catch { } });
@@ -162,6 +160,16 @@ let seeded = null;
 for (let i = 0; i < 480 && !seeded; i++) { try { seeded = JSON.parse(fs.readFileSync(DONE, 'utf8')); } catch { } if (!seeded) await sleep(250); }
 ok(!!(seeded && seeded.a && seeded.b), `the preload connected two Gmail accounts by the engine's own consent road and stored their old mails (${JSON.stringify(seeded).slice(0, 400)})`);
 const A = seeded && seeded.a, B = seeded && seeded.b;
+// r14858 (shape (a)): THE RESTART ONTO THIS RELEASE — the accounts stand now, and the run's start is the engine's own at a start: the hub
+// is ended (graced: SIGTERM first, so its stores land) and started again over the same data; that start gives each account its state
+{
+  const first = hub, ended = first.stop({});
+  let gone = false;
+  for (let i = 0; i < 200 && !(gone = first.child.exitCode !== null || !!first.child.signalCode); i++) await sleep(100);
+  hub = bootHub();
+  const again = await hub.ready({ ms: 60000 });
+  ok(gone && ended.left.length === 0 && verdictOf(again), `THE RESTART: the first hub ended (${ended.signalled.length} by identity, ${ended.left.length} left) and the hub came up again over its data, its two accounts standing at its start`, { gone, left: ended.left });
+}
 
 // ── CDP: one page, in front; every picture through frontShot ──
 const WebSocket = require('ws');
