@@ -177,7 +177,11 @@ async function hangScene(JM, tag, red) {
   await w.jm._sweep().catch(() => { });
   const passMs = Date.now() - t0;
   clearTimeout(tm); fs.rmSync(HANGA, { force: true }); setA(null); setRow(w.ws[0].w.pid, {});
-  const out = { turnAt, passMs, ended: !!w.run(0).endedAt, spawns: w.spawns(), said: w.logs.some((l) => KEPT.test(l)) };
+  // 主开发 r14606 (B6, a whole-tree reader red under load): «SAID» IS THE KEPT SENTENCE OF WHATEVER REASON, ONCE — _keptUnknown says it in the
+  // pass that judges the run, with the reason _liveOf gave (first, newer, stuck, or silent: «just now»); the run's journal lines and its reason
+  // printed. A run the pass never judged (no reason set, nothing said) is a run KEPT AND NOT SAID: red by name (a product unit if ever red)
+  const keptLines = w.logs.filter((l) => l.includes(w.ids[0]) && /its process could not be judged/.test(l));
+  const out = { turnAt, passMs, ended: !!w.run(0).endedAt, spawns: w.spawns(), said: keptLines.length === 1, why: w.run(0)._unknownWhy || null, kept: keptLines.map((l) => l.slice(0, 240)), journal: w.logs.filter((l) => l.includes(w.ids[0])).slice(-4).map((l) => l.slice(0, 240)) };
   await w.end();
   return out;
 }
@@ -342,7 +346,8 @@ const [[fh, fhR, fl, fc, fk, fkR], [fa, faR, f4, f4R, f2t, f2tR, ff, ffR, f2p, f
 T('§7 C2 alone');
 const f2 = await c2Scene(REAL, 'c2'), f2R = await c2Scene(FBJ([["    return Number.isFinite(at) && at > 0 && at < L.askedAt - age ? false : unknown('newer');", "    return false;   /* RED: C2 cut — any stamp judged by any picture */", 'C2\'s age test']], 'fb-no-c2'), 'c2-red');
 console.log('§7 r12779 F-B — one listing a pass, off the loop; C1; C2; the boot; an act\'s one read; t1 to t4');
-ok(fh.turnAt > 0 && fh.turnAt < HANG_LISTING_MS / 2 && fh.passMs >= HANG_LISTING_MS / 2 && !fh.ended && fh.spawns === 0 && fh.said, `F-B B6 A LISTING THAT HANGS: the loop turns (a 100 ms timer fired at ${fh.turnAt} ms, inside the listing's bound; the pass took ${fh.passMs} ms), no run finalized, none started again, the run KEPT and said`, fh);
+if (!fh.why && !fh.said) ok(false, `F-B B6 A LISTING THAT HANGS: A RUN KEPT AND NOT SAID — the pass never judged the run (no reason set, nothing said): a person would not be told`, fh);
+else ok(fh.turnAt > 0 && fh.turnAt < HANG_LISTING_MS / 2 && fh.passMs >= HANG_LISTING_MS / 2 && !fh.ended && fh.spawns === 0 && fh.said, `F-B B6 A LISTING THAT HANGS (said with the reason ${fh.why}): the loop turns (a 100 ms timer fired at ${fh.turnAt} ms, inside the listing's bound; the pass took ${fh.passMs} ms), no run finalized, none started again, the run KEPT and said`, fh);
 ok((fhR.turnAt === 0 || fhR.turnAt >= HANG_LISTING_MS / 2) && fhR.ended, `RED (the tip's synchronous judge, in a copy): no timer turned while the pass ran (${fhR.passMs} ms on the loop), and the live run was ENDED (a listing past its bound read as gone) — the law above bites`, fhR);
 ok(!fl.mid.b && !fl.mid.c && !fl.b && fl.c, 'F-B B6 THE LISTING ANSWERS LATE: nothing judged while it is out; at its answer the live run is kept and the run whose wrapper ended is finalized', fl);
 ok(fc.formed && !fc.a && !fc.b && !fc.c && fc.said, 'F-B C1 A LISTING CUT SHORT (one row, then its bound): NO answer — no run finalized (not even the one whose wrapper ended), each kept and said', fc);

@@ -211,7 +211,12 @@ async function ticksScene(JM, tag, { hold = false } = {}) {
     fs.rmSync(HOLDE, { force: true });
     await Promise.all(ticks.map((t) => t.catch(() => { })));
     setA(null);
-    await sleep(300);
+    // 主开发 r14606 (R3 (b), red under load): THE FIRE's START IS THE FACT, NEVER A WINDOW — _spawn makes no start at once: the run's intent rides
+    // the jobs file's write and _spawnRun (the counted start) runs at its landing; the leg awaits that start (bounded long), then the jobs
+    // file's own landing at the writer (a second fire would have had its chance), and only then reads the count. A held schedule fires none:
+    // its scene awaits the landing alone
+    out.fired = hold ? null : await until(() => e.spawns() >= 1, 10000);
+    try { await e.jm._writer().whenDurable([e.jm.file]); } catch { }
     out.waiters = waiters; out.spawns = e.spawns();
   } finally { try { e.jm.shutdown(); } catch { } setA(null); fs.rmSync(HOLDE, { force: true }); }
   return out;
