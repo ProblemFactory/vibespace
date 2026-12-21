@@ -77,14 +77,14 @@ console.log('§F4 B-574d family (4), the jobs door (主开发 r11357 / r11620): 
 // told «waiting for the disk» (today's words). REDS: the one wait planted back (the loop held); a spawn at the record's landing
 {
   const SANDf = require(path.join(ROOT, 'scripts/fixtures/store-stand-writer.cjs')).make(path.join(D, 'f4-stand')), writersF = [], SWf = require(path.join(ROOT, 'src/store-writer.js'));
-  const mkWf = () => { const W = SWf.create({ log: { log() { }, warn() { }, error() { } }, workerPath: SANDf.path, durableMs: 1500, graceMs: 600 }); writersF.push(W); return W; };
+  const mkWf = (SWm = SWf) => { const W = SWm.create({ log: { log() { }, warn() { }, error() { } }, workerPath: SANDf.path, durableMs: 1500, graceMs: 600 }); writersF.push(W); return W; };   // SWm: a writer copy (r14809's red)
   const ACC = { view: 'all', control: 'all' }, T0 = Date.now(), H = 3600e3;
   const u2task = (id) => (dd) => [{ id, kind: 'task', name: 'f4 ' + id.slice(-2), state: 'done', owner: OWNER, access: ACC, cmd: { argv: ['/bin/true'], cwd: dd }, runs: [], createdAt: T0 - H }];
   const u2copy = (from, to, why, tag) => MJ.load('src/jobs.js', anchored(JSRC, from, to, why), tag);
   const u2read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
   const killKid = () => { };   // a /bin/true job's wrapper ends by itself
-  const f4world = async (JMod, tag, seed, deps = {}) => {
-    const d = folder('f4-' + tag), W = mkWf(), owner = [], recs = seed(d);
+  const f4world = async (JMod, tag, seed, { SWm, ...deps } = {}) => {
+    const d = folder('f4-' + tag), W = mkWf(SWm), owner = [], recs = seed(d);
     fs.writeFileSync(path.join(d, 'jobs.json'), JSON.stringify(recs));
     const J = engine(JMod, d, { writer: W, startBoundMs: 60000, ...deps });
     const n0 = J._notifyOwner.bind(J); J._notifyOwner = (job, ev) => { owner.push(job.id); return n0(job, ev); };   // the owner's notices (what the spend guard can count)
@@ -170,8 +170,8 @@ T('§F4 R1 the bound');
   // 主开发 r14809 (the round's must): a start whose record's write FAILS by a coded error (the stand-in's EIO, its message «the storage
   // failed»): at its bound the words reach the job's OWNER CONVERSATION (the events ring), the next start's answer (_waitWords) and the
   // press — every one reads the writer's CODE, never its message. RED: the tip's own line (the writer's message, forPerson, handed in)
-  const failScene = async (JMod, tag, id) => {
-    const w = await f4world(JMod, tag, u2task(id), { startBoundMs: 400 }), J = w.J, job = [...J.jobs.values()][0];
+  const failScene = async (JMod, tag, id, SWm) => {
+    const w = await f4world(JMod, tag, u2task(id), { startBoundMs: 400, SWm }), J = w.J, job = [...J.jobs.values()][0];
     SANDf.clearApplied('jobs.json'); SANDf.failOn('jobs.json', true);
     try { J._spawn(job, 'manual'); } catch { }
     const answer = settledOf(J.startAnswer(job, 0));
@@ -184,9 +184,12 @@ T('§F4 R1 the bound');
   const coded = (x) => /the write failed \(EIO\)/.test(x) && !/the storage failed/.test(x);
   const fg = await failScene(JM, 'fail', 'jb-0574d4f0');
   ok(fg.failed && fg.answered && coded(fg.words) && coded(fg.wait) && coded(fg.ring), 'r14809 THE DISK WAIT\'s WORDS READ THE CODE: a start whose record\'s write failed (EIO, its message «the storage failed») is told at its bound «the write failed (EIO)» — the press\'s answer, the next start\'s wait words and the owner conversation\'s ring hold the code, never the message', fg);
+  // the red is 96eacbdb4 WHOLE: its jobs line (the person's word handed in) AND its writer (the field set for a coded failure too —
+  // r14810 keeps the field for a codeless failure alone, so the jobs line by itself would read the code)
   const TIPLINE = u2copy("    if (w && w.why === 'failed') return `the write failed (${w.code || 'an error'})`;", "    if (w && w.why === 'failed') return `the write failed (${w.forPerson || w.code || 'an error'})`;", 'the tip\'s person word handed in', 'f4-person');
-  const fr = await failScene(TIPLINE, 'failred', 'jb-0574d4f1');
-  ok(fr.failed && /the storage failed/.test(fr.words) && /the storage failed/.test(fr.ring), 'RED (96eacbdb4\'s line, in a copy: the writer\'s message handed in): the press\'s answer and the owner conversation\'s ring read the writer\'s whole message (the law above bites)', fr);
+  const SW96 = MJ.load('src/store-writer.js', anchored(fs.readFileSync(path.join(ROOT, 'src/store-writer.js'), 'utf8'), 'const forPersonOf = (e) => { if (e && e.code) return {}; const m', 'const forPersonOf = (e) => { const m', 'the field for a coded failure too'), 'f4-writer-96');
+  const fr = await failScene(TIPLINE, 'failred', 'jb-0574d4f1', SW96);
+  ok(fr.failed && /the storage failed/.test(fr.words) && /the storage failed/.test(fr.ring), 'RED (96eacbdb4 whole, in a copy — its jobs line and its writer: the writer\'s message handed in): the press\'s answer and the owner conversation\'s ring read the writer\'s whole message (the law above bites)', fr);
   // R1 THE BOUND IS THE WRITER's OWN — its synchronous bound (a third of its grace), measured on ITS clock: with no seam, a start held is not
   // told «waiting» at once but at that bound. RED: the bound read across two clocks (the writer's monotonic deadline less the engine's
   // Date.now — the tip before this cure): every start told «waiting for the disk» at once

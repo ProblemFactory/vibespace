@@ -899,6 +899,23 @@ const I_RECV = {
   // text check over the three whole files (every journal call: no `.message`, no caught Error handed whole)
   'src/usage-routes.js|e': ['error', 'B-ae8c unit 6 (主开发 r12575 (a)): the Error the pool wake, the press\'s test or the try again threw — its code, else its class name ((e.code || e.name) || «error») in the journal (that no line prints its message is test-host-key-pin\'s whole-file check, not this row)'],
   'src/usage-cache-folder.js|e': ['error', 'B-ae8c unit 6 (主开发 r12575 (a)): the Error a reader of the folder\'s reply threw (the ingestion, the groups memo) — its code, else its class name in the journal (that no line prints its message is test-host-key-pin\'s whole-file check, not this row)'],
+  // 主开发 r14791 / r14809 (6) (lane lg-store-writes, the store writer's words): the store writer's hooks and the catches around its calls say a
+  // failure by its code, else its class name — never its message. The same caveat as B-ae8c unit 6 above: a `file|e` row classes every read
+  // of that receiver in the file as an Error's; in the files that also use the name for a record (auto-resume, browser-keeper,
+  // cli-models-door, desktop-app-keeper, task-groups) no record's text field reaches a sink through it today (the release's census passed)
+  'src/door-reads.js|e': ['error', 'r14809 (6): the Error a door-reads store\'s write answered (its onWritten hook) — its code, else its class name in the journal, never its message'],
+  'src/server/auto-resume.js|e': ['error', 'r14809 (6): the Error the store writer threw at the auto-resume flush (accounts\' twin) — its code, else its class name in its left reason, never its message'],
+  'src/server/browser-bindings.js|e': ['error', 'r14809 (6): the Error the bindings store\'s write answered (its onWritten hook) — its code, else its class name in the journal, never its message'],
+  'src/server/browser-keeper.js|e': ['error', 'r14809 (6): the Error a browser keeper store\'s write answered (its onWritten hook) — its code, else its class name in the journal, never its message'],
+  'src/server/cli-models-door.js|e': ['error', 'r14809 (6): the Error the models cache\'s write answered or its dirty() threw — its code, else its class name in the journal, never its message'],
+  'src/server/cli-registration.js|e': ['error', 'r14791 (C): the Error the registration store\'s write answered or its dirty() threw — its code, else its class name in the journal, never its message'],
+  'src/server/conversation-deliver.js|err': ['error', 'r14791 (C): the Error the stash\'s write answered (its onWritten hook) — its code, else its class name in the journal (its bounded message kept for the person\'s words alone)'],
+  'src/server/desktop-app-keeper.js|e': ['error', 'r14791 (C) / r14809 (6): the Error the remote apps file\'s write answered or threw — its code, else its class name in the journal, never its message'],
+  'src/server/device-alerts.js|e': ['error', 'r14809 (6): the Error the alerts ledger\'s write answered or its dirty() threw — its code, else its class name in the journal, never its message'],
+  'src/server/otel-ingest.js|err': ['error', 'r14791 (C) / r14809 (6): the Error the stash\'s trim or its write answered — its code, else its class name in the journal, never its message'],
+  'src/store-hold.js|err': ['error', 'r14791 (C): the Error the hold\'s store write answered (failedAtWriter) — its code, else its class name in the journal, never its message'],
+  'src/store-hold.js|r.error': ['error', 'r14809 (5): the Error the hold\'s own flush met (tryWrite) — its code, else its class name in the journal, never its message'],
+  'src/task-groups.js|e': ['error', 'r14809 (6): the Error the task-groups store or its archive append answered — its code, else its class name in the journal and the archive\'s failWhy, never its message'],
   'src/server/spend-guard.js|e': ['error', 'B-ae8c unit 6 (主开发 r12575 (c)): the Error the For-you store threw at an add or a close — its code, else its class name in the journal (that no line prints its message is test-host-key-pin\'s whole-file check, not this row)'],
   'src/channel-store.js|e': ['error', 'B-c756 (lane lg-providers, 主开发 r14669 (1)): the Error the store writer threw AT ONCE at peopleDrop\'s removal — its code, else its class name ((e.code || e.name) || «error») in the journal (that no line prints its message is test-journal-names\' run of the seam, not this row)'],
 };
