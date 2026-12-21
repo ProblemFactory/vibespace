@@ -138,12 +138,15 @@ async function toolTurn(k, prompt, command, argvs, text) {
   await wait(300);
   let log = '';
   for (const a of argvs) log += await run(a);
+  // 主开发 r14640 (the hosted first try of 2.369.453's first dry tip): the turns file is written HERE — before the tool's result and
+  // the closing words — so the words on the page imply the file by construction (it was appended last, after the result line, and the
+  // leg read it the instant the words stood: a loaded runner showed the words with no file yet)
+  fs.appendFileSync(${JSON.stringify(stubDir)} + '/turns.log', k + ' ' + log.replace(/\\n/g, ' | ') + '\\n');
   await wait(300);
   both({ type: 'user', message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: tid, content: log.slice(0, 4000) || '(no output)', is_error: false }] } });
   await wait(250);
   both({ type: 'assistant', message: { id: 'msg_bp' + k + 'b', type: 'message', role: 'assistant', model: 'claude-fable-5', content: [{ type: 'text', text }], stop_reason: 'end_turn', usage } });
   out({ type: 'result', subtype: 'success', is_error: false, duration_ms: 5, num_turns: 1, result: text, total_cost_usd: 0, usage, uuid: U() });
-  fs.appendFileSync(${JSON.stringify(stubDir)} + '/turns.log', k + ' ' + log.replace(/\\n/g, ' | ') + '\\n');
 }
 let buf = '', chain = Promise.resolve();
 process.stdin.on('data', (d) => {
@@ -287,7 +290,11 @@ try {
   await evalJs(`app.ws.send({ type: 'chat-input', sessionId: ${JSON.stringify(sid)}, text: 'sign in to the portal' }); true`);
   const gotCard = await waitFor(`!!document.querySelector('${CARD}') && [...document.querySelectorAll('.chat-msg')].some((m) => /I told you on the card in the chat/.test(m.textContent))`, 90000);
   const turns = () => (fs.existsSync(path.join(stubDir, 'turns.log')) ? fs.readFileSync(path.join(stubDir, 'turns.log'), 'utf8').slice(0, 3000) : null);
-  check('the turn ran: the CLI opened the page and filed the claim (its proposal offers nothing)', gateOf(gotCard) && verdictOf(/proposal bl-[0-9a-f]{8}: nothing can be offered here/.test(turns() || '')), turns());
+  const tl = turns();
+  // r14640 (2): the words stand on the page and the stand-in wrote its turns file BEFORE them — a file missing here did not form (a red by
+  // name), never a null read as the judgment's failure
+  if (gotCard && tl === null) check('the turn ran — NOT FORMED: the card and the stand-in\'s closing words stand on the page, but its turns file (written before those words) does not — the CLI\'s own words cannot be read', false, { gotCard, turnsFile: 'absent' });
+  else check('the turn ran: the CLI opened the page and filed the claim (its proposal offers nothing)', gateOf(gotCard) && verdictOf(/proposal bl-[0-9a-f]{8}: nothing can be offered here/.test(tl || '')), tl);
   if (realAb.ok) {
     const b0 = hits.find((h) => h.path === '/beacon' && h.host.startsWith(HOST));
     check('① the agent\'s own chromium browser reached the fixture page by its name (host-resolver-rules) and its script read navigator.webdriver = false — the AUTOMATION FLAG, in the production shape (rung D\'s spawn config)', !!b0 && b0.wd === 'false', hits.slice(0, 6));
