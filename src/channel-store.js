@@ -4228,7 +4228,11 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
   // it (peopleWrite asks writable; a read-modify-write waits — peopleUpdate), read again off the loop, and at its LIFT taken in and
   // handed to the account's hooks (the adapter's copy merges, the engine settles what it indexed meanwhile). Torn bytes are kept aside
   // once, then it starts empty: nobody removes by its silence (avatars are keyed by the author, never by the memo)
-  const peopleShape = (v) => (v && typeof v === 'object' ? { self: typeof v.self === 'string' && v.self.length <= 128 ? v.self : null, people: v.people && typeof v.people === 'object' && !Array.isArray(v.people) ? v.people : {} } : { self: null, people: {} });
+  // B-c756's sibling, round 357 (主开发 r14553): what the memo's self was LEARNED UNDER (`selfOf` — the vendor app, the union id, the
+  // user id; short strings, each optional) rides beside its self; a memo without one reads exactly as before (no key added)
+  const selfOfShape = (s) => { if (!s || typeof s !== 'object' || Array.isArray(s)) return null; const o = {}; for (const k of ['app', 'unionId', 'userId']) if (typeof s[k] === 'string' && s[k] && s[k].length <= 128) o[k] = s[k]; return Object.keys(o).length ? o : null; };
+  const withSelfOf = (out, v) => { const so = out.self && v && typeof v === 'object' ? selfOfShape(v.selfOf) : null; return so ? { self: out.self, selfOf: so, people: out.people } : out; };
+  const peopleShape = (v) => withSelfOf(v && typeof v === 'object' ? { self: typeof v.self === 'string' && v.self.length <= 128 ? v.self : null, people: v.people && typeof v.people === 'object' && !Array.isArray(v.people) ? v.people : {} } : { self: null, people: {} }, v);
   const PEOPLE_OK = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
   const peopleHolds = new Map();     // adapterId → its hold (made at the account's first read)
   const peopleQueued = new Map();    // adapterId → [fn] the read-modify-writes waiting for its lift, in order
@@ -4254,7 +4258,7 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
   function peopleUpdate(adapterId, fn) {
     const cur = peopleRead(adapterId);
     if (peopleHeld(adapterId)) { const q = peopleQueued.get(adapterId) || []; q.push(fn); peopleQueued.set(adapterId, q); return false; }
-    peopleWrite(adapterId, fn({ self: cur.self, people: { ...cur.people } }));
+    peopleWrite(adapterId, fn({ self: cur.self, ...(cur.selfOf ? { selfOf: cur.selfOf } : {}), people: { ...cur.people } }));
     return true;
   }
   /** a hook told at the memo's lift with the memo taken in (the adapter's copy, the engine's settle) → its remover */
@@ -4271,7 +4275,7 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
     peopleCache.set(adapterId, out);
     const q = peopleQueued.get(adapterId) || [];
     peopleQueued.delete(adapterId);
-    for (const fn of q) { try { out = peopleShape(fn({ self: out.self, people: { ...out.people } })); } catch (e) { warn(`[channels] ${adapterId}: a people-memo change waiting for its read was not applied: ${(e && e.message) || e}`); } }
+    for (const fn of q) { try { out = peopleShape(fn({ self: out.self, ...(out.selfOf ? { selfOf: out.selfOf } : {}), people: { ...out.people } })); } catch (e) { warn(`[channels] ${adapterId}: a people-memo change waiting for its read was not applied: ${(e && e.message) || e}`); } }
     if (q.length) peopleWrite(adapterId, out);
     for (const fn of [...(peopleLiftHooks.get(adapterId) || [])]) { try { fn(peopleCache.get(adapterId)); } catch (e) { warn(`[channels] ${adapterId}: a people-memo lift hook threw: ${(e && e.message) || e}`); } }
   }
@@ -4285,7 +4289,7 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
     peopleRead(adapterId);   // its first read made (the hold known before any write)
     const H = peopleHolds.get(adapterId);
     if (H && !H.writable(`the people memo of ${adapterId}`)) return null;   // r3188: HELD — nothing written over it (the caller keeps its copy; the lift takes it in)
-    const out = { self: memo && typeof memo.self === 'string' ? memo.self : null, people: memo && memo.people && typeof memo.people === 'object' ? memo.people : {} };
+    const out = withSelfOf({ self: memo && typeof memo.self === 'string' ? memo.self : null, people: memo && memo.people && typeof memo.people === 'object' ? memo.people : {} }, memo);   // round 357: its selfOf kept
     peopleCache.set(adapterId, out);
     const file = peopleFile(adapterId);
     owe(file, { name: 'channels-people.write', produce: () => (peopleCache.has(adapterId) ? JSON.stringify(peopleCache.get(adapterId), RUNTIME_KEYS, 1) : null), mode: 0o600, makeDir: true });

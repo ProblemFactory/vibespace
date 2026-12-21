@@ -1034,9 +1034,48 @@ function create(deps = {}) {
   // B-c756's sibling: and only while that live entry is the very ENTRY the adapter was made for (`own`) — an adapter dropped at a
   // re-sign-in as another person (the same record, a new entry) writes the earlier person's memo back no more than a removed one
   const peopleWriteOf = (rec, m, own = null) => { const le = live.get(rec.id); return le && le.record === rec && (!own || le === own()) ? store.peopleWrite(rec.id, m) : null; };
+  // B-c756's sibling, round 357 (主开发 r14553): «ANOTHER PERSON» IS JUDGED ONLY BY WHAT CAN BE COMPARED. The memo's self carries what
+  // it was learned under (`selfOf` — the vendor app of the token user_info read it with, its union id, its user id; written from now
+  // on); the record holds the identity its last accepted sign-in named, its token the app that sign-in was made under. The union id
+  // and the user id compare across apps; the kind's own id (PEOPLE_SELF_KEY: Lark's open id, PER APP) ONLY when both apps are known
+  // and the same. A match on any compared key = the same person; nothing compared = unknown; another person = every compared key
+  // differs. Unknown KEEPS: an app change alone is never another person, and a self with no app recorded is never compared by id.
+  function otherSelf(rec, memo) {
+    if (!rec || !memo || typeof memo.self !== 'string' || !memo.self) return false;
+    let mod = null; try { mod = registry.vendor(rec.kind); } catch { mod = null; }
+    const key = mod && typeof mod.PEOPLE_SELF_KEY === 'string' ? mod.PEOPLE_SELF_KEY : null;
+    if (!key) return false;
+    const idn = identityOf(rec.identity || {}), of = memo.selfOf && typeof memo.selfOf === 'object' ? memo.selfOf : {};
+    const low = (v) => (typeof v === 'string' && v.trim() ? v.trim().toLowerCase() : null);
+    let app = null; try { const t = tokensFor(rec).read().token; app = t ? low(t.appId) : null; } catch { app = null; }   // a locked vault: the app unknown
+    const pairs = [[low(of.unionId), idn.unionId || null], [low(of.userId), idn.userId || null]];
+    if (low(of.app) && app && low(of.app) === app) pairs.push([low(memo.self), idn[key] || null]);
+    const compared = pairs.filter(([a, b]) => a && b);
+    return compared.length > 0 && compared.every(([a, b]) => a !== b);
+  }
+  /** the record's people memo is another person's (a held memo: its self unknown — kept); kinds stating no self key are never read here */
+  function peopleOther(rec) {
+    let mod = null; try { mod = registry.vendor(rec.kind); } catch { mod = null; }
+    if (!(mod && typeof mod.PEOPLE_SELF_KEY === 'string') || typeof store.peopleRead !== 'function') return false;
+    let m = null; try { m = store.peopleRead(rec.id); } catch { m = null; }
+    if (store.peopleHeld && store.peopleHeld(rec.id)) return false;
+    return otherSelf(rec, m);
+  }
+  /** THE ONE DOOR (round 357): the memo a NEW adapter is about to read is judged here — both re-sign-in roads (each makes its adapter
+   *  afresh), every boot (a hub stopped between a sign-in's stamp and its drop judges at its next start), a held memo's LIFT (the adapter's
+   *  lift hook is handed the memo only when it is not another person's) — and another person's is
+   *  dropped before the adapter reads it, with the account's two other memos (a later sign-in may be someone else). → true when dropped */
+  function peopleJudged(rec) {
+    if (typeof store.peopleDrop !== 'function' || !peopleOther(rec)) return false;
+    store.peopleDrop(rec.id).catch(() => { });
+    forgetSearchMemo(rec.id); forgetFeedMemo(rec.id);
+    log.log(`[channels] ${rec.id}: another person signed in — the earlier person's people memo is dropped`);
+    return true;
+  }
   function adapterFor(rec) {
     let e = live.get(rec.id);
     if (!e || e.kind !== rec.kind) {
+      peopleJudged(rec);   // B-c756's sibling, round 357: THE ONE DOOR — before the new adapter reads the memo
       // The resolver goes in FIRST and by name (the registry suite's
       // card-only control patches exactly this call); the P1 deps — the
       // record's token store, its scratch state, the consent machine, the
@@ -1051,7 +1090,7 @@ function create(deps = {}) {
       // `pace` (lane R5): the adapter AWAITS it before every request it sends
       // (drain rule 18's bucket, the SAME one the pass's `wait` reads) and
       // then meters it — the per-second shape is enforced call by call.
-      const adapterDeps = { fetch: fetchFn, log, tokens: tokensFor(rec), state: stateFor(rec), people: { read: () => store.peopleRead(rec.id), write: (m) => peopleWriteOf(rec, m, () => e), held: () => !!(store.peopleHeld && store.peopleHeld(rec.id)), onLift: (fn) => { const off = store.onPeopleLift ? store.onPeopleLift(rec.id, fn) : () => { }; const l = liftOffs.get(rec.id) || []; l.push(off); liftOffs.set(rec.id, l); return off; } }, oauth: flows, consent: consentDepsOf(rec.kind), onAuthDone: (adapterId, r) => onAuthDone(adapterId, r), deliver, liveSessions, credentialKey: rec.credentialKey || null, meter: (units) => { const x = live.get(rec.id) || paceCarry.get(rec.id); if (x) charge(x, units); }, pace: (units) => paceWait(rec.id, units, rec), named: (convId) => { const en = store.index.entry(rec.id, String(convId), { create: false }); if (en) return en.named === true; const cd = coldOf(); return !!(cd && cd.namedCold(rec, String(convId))); },   /* B-f37d C3 (a): a hot row answers by its own mark; only a key with none asks the archive */ held: (convId) => !!store.index.entry(rec.id, String(convId), { create: false }),   /* B-2f6c: the row exists (a lost cursor reads it once) */
+      const adapterDeps = { fetch: fetchFn, log, tokens: tokensFor(rec), state: stateFor(rec), people: { read: () => store.peopleRead(rec.id), write: (m) => peopleWriteOf(rec, m, () => e), held: () => !!(store.peopleHeld && store.peopleHeld(rec.id)), onLift: (fn) => { const off = store.onPeopleLift ? store.onPeopleLift(rec.id, (m) => (peopleJudged(rec) ? undefined : fn(m))) : () => { }; const l = liftOffs.get(rec.id) || []; l.push(off); liftOffs.set(rec.id, l); return off; } }, oauth: flows, consent: consentDepsOf(rec.kind), onAuthDone: (adapterId, r) => onAuthDone(adapterId, r), deliver, liveSessions, credentialKey: rec.credentialKey || null, meter: (units) => { const x = live.get(rec.id) || paceCarry.get(rec.id); if (x) charge(x, units); }, pace: (units) => paceWait(rec.id, units, rec), named: (convId) => { const en = store.index.entry(rec.id, String(convId), { create: false }); if (en) return en.named === true; const cd = coldOf(); return !!(cd && cd.namedCold(rec, String(convId))); },   /* B-f37d C3 (a): a hot row answers by its own mark; only a key with none asks the archive */ held: (convId) => !!store.index.entry(rec.id, String(convId), { create: false }),   /* B-2f6c: the row exists (a lost cursor reads it once) */
         // lane webhook-l1-server: the account's OWN data directory (data/channels/<id>/), the channels secret-box, a stored
         // record by its vendor id, an instance setting — handed to every adapter, read by the ones that need them
         ownDir: path.join(dataDir, 'channels', String(rec.id)), secrets: { seal: (v) => box.enc(v), open: (v) => box.dec(v) }, findRecord: async (convId, vendorId) => (store.index.entry(rec.id, String(convId), { create: false }) ? await findStored(rec.id, String(convId), String(vendorId)) : null), setting: (key) => { try { return serverSetting(key); } catch { return undefined; } },
@@ -6548,8 +6587,8 @@ function create(deps = {}) {
     for (const off of liftOffs.get(id) || []) { try { off(); } catch { } }
     liftOffs.delete(id);
     // lane search-card-open (.233): the vendor-search memo outlives a rebuild (options, client, disabled) but not the
-    // account — a disconnect or a removal forgets it, file and all (a later sign-in may be someone else)
-    if (why === 'disconnected' || why === 'removed') { forgetSearchMemo(id); forgetFeedMemo(id); }   // lane lark-search-miss: the miss memo too
+    // account — a disconnect, a removal or another person signed in (B-c756's sibling) forgets it, file and all (a later sign-in may be someone else)
+    if (why === 'disconnected' || why === 'removed' || why === 'another person signed in') { forgetSearchMemo(id); forgetFeedMemo(id); }   // lane lark-search-miss: the miss memo too
     if (why === 'removed') walkForget(id);   // U1's cure (r7111): a removed account's walk timer and memories go with it
     if (why === 'removed') { const r0 = adapterRecords().adapters.find((x) => x.id === id); fullerForget(r0 ? r0.kind : String(id).split(':')[0]); }   // r14105 W2: a new orphan of the kind may stand now
     if (why === 'removed') oldMailDrops.set(id, (oldMailDrops.get(id) || 0) + 1);   // r14105 W3: the older mails' start writes no state past this drop
@@ -13294,7 +13333,7 @@ function create(deps = {}) {
     agentTitle, agentId, agentEnvelope, KEY_FILE, CUSTOM_KEY, PENDING_FLOW_TTL_MS, DUPLICATE_FIELDS, INBOX_KEY, i18nKey, INBOX_SOURCE, RESOLVED_BY,
     RECONCILE_SECONDS, ESTIMATE_CAP, registry, liveSessions, log, now, userTodos, serverSetting, broadcast, deliver, integrations, mountClients,
     fetchFn, store, box, flows, signState, consentRowOf, consentDepsOf, agentsWanted, resolveIntegration, rowOf, live, paceCarry, BOOT_ID,
-    adapterRecords, saveAdapters, refusedScopesOf, morePendingOf, pendingScopesOf, tokensFor, adapterFor, refreshAuth, tiers, agentShareRefusal, affordable, vendor, isWatched,
+    adapterRecords, saveAdapters, refusedScopesOf, morePendingOf, pendingScopesOf, tokensFor, adapterFor, peopleOther, refreshAuth, tiers, agentShareRefusal, affordable, vendor, isWatched,
     keptRecordsFor,   // B-dbe2 r9003: the agent's read derives an old mail's text from its kept body
     laneOf, EMPTY_SCAN, pass, effectiveConvCaps, rejudgeConvCaps, rawFactsOf, ownRecordOf, viewOf, agentCopy, humanNameOf, accountsBrief, conversationName,
     presetsOf, clientFieldDecls, customClientView, vendorNameOf, adapterView, notify, disarmPush, syncPushLanes, kick, known, budgetRefusal,

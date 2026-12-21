@@ -32,7 +32,7 @@ function create(engineCtx) {
   const {
     KEY_FILE, CUSTOM_KEY, PENDING_FLOW_TTL_MS, DUPLICATE_FIELDS, registry, integrations, mountClients, now, log, fetchFn, deliver, liveSessions,
     store, box, flows, signState, consentRowOf, consentDepsOf, resolveIntegration, rowOf, live, paceCarry, adapterRecords, saveAdapters,
-    refusedScopesOf, morePendingOf, pendingScopesOf, tokensFor, adapterFor, refreshAuth, EMPTY_SCAN, pass, rejudgeConvCaps, conversationName, presetsOf, clientFieldDecls,
+    refusedScopesOf, morePendingOf, pendingScopesOf, tokensFor, adapterFor, peopleOther, refreshAuth, EMPTY_SCAN, pass, rejudgeConvCaps, conversationName, presetsOf, clientFieldDecls,
     customClientView, vendorNameOf, adapterView, notify, disarmPush, syncPushLanes, dropLive, retractUnsaved, retractFailure, wakeTimers, policyFor,
     speakSignin, retractSignin, landSignin,   // lane channel-reauth-visible: an unfinished consent re-asserts the dead sign-in's item; a removal / a disconnect ends it; lane lark-refresh-stall r2: a landing verifies
     clientSwapCheck,   // B-166e part 2 (1): a sign-in that landed under a company preset recounts its key's client-swap item
@@ -269,25 +269,10 @@ function create(engineCtx) {
   /** B-c756 (主开发 r14451): A FRESH ID CARRIES NO EARLIER ACCOUNT's PEOPLE — the people memo an earlier account of that id left (a
    *  kind that keeps its folder at a removal; Gmail where no archive stands) is DROPPED before the record is made, by the store's own
    *  door (its hold, its cache, its lift hooks, its file). A take-back of the same mailbox (`coldTakenBack`) KEEPS its memo: its own */
-  /** B-c756's sibling (主开发 r14470): A RE-SIGN-IN AS ANOTHER PERSON — the people memo is dropped when the consent states an own id (the
-   *  kind's PEOPLE_SELF_KEY in its identity) that DIFFERS from the memo's self, BOTH KNOWN; an unknown on either side keeps it (a held
-   *  memo, no self, a kind with no key, a consent naming none) — never a memo of the same person dropped on a doubt. → true when dropped */
-  function otherPerson(rec, p) {
-    if (!otherSelf(rec, p && p.identity)) return false;
-    store.peopleDrop(rec.id).catch(() => { });
-    return true;
-  }
-  /** otherPerson's judgement alone (both roads read it): true when the identity's own id (the kind's PEOPLE_SELF_KEY) and the memo's
-   *  self are BOTH KNOWN and DIFFER — a held memo, no self, a kind with no key or an identity naming none answers false (kept) */
-  function otherSelf(rec, identity) {
-    let mod = null; try { mod = registry.vendor(rec.kind); } catch { mod = null; }
-    const key = mod && typeof mod.PEOPLE_SELF_KEY === 'string' ? mod.PEOPLE_SELF_KEY : null;
-    const own = key && identity && typeof identity[key] === 'string' && identity[key] ? identity[key] : null;
-    if (!own || typeof store.peopleDrop !== 'function') return false;
-    if (typeof store.peopleHeld === 'function' && store.peopleHeld(rec.id)) return false;   // held: its self is unknown — kept
-    let self = null; try { self = store.peopleRead(rec.id).self; } catch { self = null; }
-    return !!self && self !== own;
-  }
+  /** B-c756's sibling (主开发 r14470; round 357, r14553): A RE-SIGN-IN AS ANOTHER PERSON drops the people memo — judged ONCE, by the
+   *  engine (`peopleOther`: only what can be compared; an app change alone is never another person), and dropped at THE ONE DOOR
+   *  where a new adapter reads the memo (channels-engine.js `peopleJudged`, in adapterFor): the switched client's road makes its adapter
+   *  afresh anyway; the record's own client's road drops its live adapter first when the engine says another person signed in */
   function freshPeople(rec) {
     if (rec.coldTakenBack || typeof store.peopleDrop !== 'function') return;
     store.peopleDrop(rec.id).catch(() => { });
@@ -827,8 +812,7 @@ function create(engineCtx) {
       if (rec.lastPass && rec.lastPass.ok === false) rec.lastPass = null;   // lane lark-signin-dialog: as at the record's own door (onAuthDone)
     });
     if (learned) log.log(`[channels] ${rec.id}: the sign-in names the organisation ${learned} the account's identity did not — the same account; its identity learned it`);
-    dropLive(rec.id, 'client switched');
-    otherPerson(rec, p);   // B-c756's sibling (主开发 r14470): ANOTHER person signed in — the earlier person's people memo dropped before the new adapter reads it
+    dropLive(rec.id, 'client switched');   // B-c756's sibling: the adapter below is made afresh — adapterFor's ONE DOOR judges its people memo
     log.log(`[channels] ${rec.id}: re-authorized under ${rec.credentialKey}`);   // B-ae8c (r11934): the account by its row id, never the person's address
     const e = adapterFor(rec);
     await refreshAuth(e);
@@ -1185,10 +1169,10 @@ function create(engineCtx) {
     // landing's broadcast says `connected`, the forced pass writes the real verdict
     await store.adapters.update(() => { rec.lastAuthError = r && r.ok ? null : String((r && r.error) || 'the consent flow failed'); rec.lastAuthAt = now(); if (r && r.ok && rec.lastPass && rec.lastPass.ok === false) rec.lastPass = null; });
     // B-c756's sibling, THE RECORD's OWN CLIENT (the road the heavy read of 9f0c6e18f took; applyRebind is the switched client's): a
-    // consent that LANDED as ANOTHER person (a record holding no identity to compare — the token door stamped this one) drops the live
-    // adapter FIRST (its memo is in memory and would write the earlier person's people back), then the memo; the adapter below is made
-    // afresh over an empty memo. The same person, or any unknown, keeps both
-    if (r && r.ok && otherSelf(rec, rec.identity)) { dropLive(rec.id, 'another person signed in'); otherPerson(rec, { identity: rec.identity }); }   // B-c756's sibling: the own client's road
+    // consent that LANDED as ANOTHER person (the engine's judgment, round 357 — only by what can be compared) drops the live adapter
+    // FIRST (its memo is in memory and would write the earlier person's people back); adapterFor below makes it afresh, its ONE DOOR
+    // dropping the memo before the new adapter reads it. The same person, or any unknown, keeps both
+    if (r && r.ok && peopleOther(rec)) dropLive(rec.id, 'another person signed in');   // B-c756's sibling: the own client's road
     const e = adapterFor(rec);
     await refreshAuth(e);
     // verify r8: THE WRITE IS THE FACT, and so is what came after it — a consent that landed and was DISCONNECTED

@@ -1312,7 +1312,9 @@ function create(record = {}, deps = {}) {
   // `isSelf` and his own face stood on a direct chat) and what each author was named by (member list, a message's sender
   // name, the profile + its alternatives) — so a restart forgets nobody; bounded PEOPLE_MEMO_MAX, written at most every 10 s
   const peopleStore = deps.people && typeof deps.people.read === 'function' ? deps.people : null;
-  const memo = (() => { let m = null; try { m = peopleStore ? peopleStore.read() : null; } catch { m = null; } return { self: m && typeof m.self === 'string' ? m.self : null, people: { ...((m && m.people) || {}) } }; })();
+  // B-c756's sibling, round 357: `selfOf` = what the self was learned under (the token's app, user_info's union id and user id) — the
+  // engine compares an open id only under the same app; it travels with the self (read, written, lifted), never apart from it
+  const memo = (() => { let m = null; try { m = peopleStore ? peopleStore.read() : null; } catch { m = null; } const self = m && typeof m.self === 'string' ? m.self : null; return { self, selfOf: self && m.selfOf && typeof m.selfOf === 'object' ? { ...m.selfOf } : null, people: { ...((m && m.people) || {}) } }; })();
   let memoDirty = false, memoWrittenAt = 0, selfAskedUntil = 0, selfStated = false;   // selfStated: the vendor named the own id in THIS life
   const memoHeld = () => { try { return !!(peopleStore && typeof peopleStore.held === 'function' && peopleStore.held()); } catch { return false; } };
   const flushMemo = (force = false) => {
@@ -1321,7 +1323,7 @@ function create(record = {}, deps = {}) {
     const ids = Object.keys(memo.people);
     if (ids.length > PEOPLE_MEMO_MAX) for (const id of ids.sort((a, b) => (Number(memo.people[a].at) || 0) - (Number(memo.people[b].at) || 0)).slice(0, ids.length - PEOPLE_MEMO_MAX)) delete memo.people[id];
     memoDirty = false; memoWrittenAt = now();
-    try { peopleStore.write({ self: memo.self, people: memo.people }); } catch (e) { log.warn && log.warn(`[channels] lark: the people memo was not written (${(e && e.message) || e})`); }
+    try { peopleStore.write({ self: memo.self, ...(memo.self && memo.selfOf ? { selfOf: memo.selfOf } : {}), people: memo.people }); } catch (e) { log.warn && log.warn(`[channels] lark: the people memo was not written (${(e && e.message) || e})`); }
   };
   // r3188 (a): AT THE LIFT the file's memo is taken in, merged with what this copy learned meanwhile — an author's fields learned since
   // win over the file's (they are newer), the file's fill the rest; the own id from the file stands unless the vendor named another since
@@ -1332,7 +1334,7 @@ function create(record = {}, deps = {}) {
       const merged = { ...fp };
       for (const [id, p] of Object.entries(memo.people)) { const f = fp[id] || {}; merged[id] = { ...f, ...p, at: Math.min(Number(f.at) || Infinity, Number(p.at) || Infinity) === Infinity ? now() : Math.min(Number(f.at) || Infinity, Number(p.at) || Infinity) }; }
       memo.people = merged;
-      if (!selfStated && file && typeof file.self === 'string' && file.self) memo.self = file.self;
+      if (!selfStated && file && typeof file.self === 'string' && file.self) { memo.self = file.self; memo.selfOf = file.selfOf && typeof file.selfOf === 'object' ? { ...file.selfOf } : null; }   // round 357: its selfOf with it
       memoDirty = true;
       flushMemo(true);
     });
@@ -1609,7 +1611,7 @@ function create(record = {}, deps = {}) {
       refresh_token: String(d.refresh_token || prev.refresh_token || ''),
       refreshExpiresAt: d.refresh_token_expires_in ? t + Number(d.refresh_token_expires_in) * 1000 : (prev.refreshExpiresAt || null),
       scopes: String(d.scope || (prev.scopes || []).join(' ')).split(/\s+/).filter(Boolean),
-      openId: prev.openId || null, name: prev.name || null, unionId: prev.unionId || null, userId: prev.userId || null, tenantKey: prev.tenantKey || null, brand,
+      openId: prev.openId || null, name: prev.name || null, unionId: prev.unionId || null, userId: prev.userId || null, tenantKey: prev.tenantKey || null, appId: prev.appId || null, brand,   // appId: B-c756's sibling, round 357
     };
   }
 
@@ -2435,6 +2437,7 @@ function create(record = {}, deps = {}) {
               body: { grant_type: 'authorization_code', client_id: appId, client_secret: appSecret, code, redirect_uri: redirectUri },
             });
             const tok = tokenFromExchange(d, {}, sentAt);
+            tok.appId = String(appId || '') || null;   // B-c756's sibling, round 357: the app this sign-in was made under (an open id is per app)
             // verify r6: A CONSENT MUST NAME ITS ACCOUNT — a token user_info could not name bound nothing (the record
             // then took anyone's next consent) and, on a bound record, landed unjudged; refused, nothing stored
             try {
@@ -2665,7 +2668,12 @@ function create(record = {}, deps = {}) {
       }
       const id = d && d.data && typeof d.data.open_id === 'string' ? d.data.open_id.trim() : '';
       if (!Feed.idOf(id)) return null;
-      memo.self = id; selfStated = true; memoDirty = true; flushMemo(true);
+      // B-c756's sibling, round 357: WHAT THE SELF WAS LEARNED UNDER — the app of the token this read was made with (an open id is
+      // per app; a token from before apps were recorded: none), and user_info's union id and user id (they compare across apps)
+      const t0 = readToken().token, str = (v) => (typeof v === 'string' && v.trim() ? v.trim() : null);
+      const selfOf = { app: str(t0 && t0.appId), unionId: str(d.data.union_id), userId: str(d.data.user_id) };
+      for (const k of Object.keys(selfOf)) if (!selfOf[k]) delete selfOf[k];
+      memo.self = id; memo.selfOf = Object.keys(selfOf).length ? selfOf : null; selfStated = true; memoDirty = true; flushMemo(true);
       return id;
     },
     /** lane channels-list-polish (the owner's "Kit" is Lark's "Mia (Marketing)"): EVERY author id a conversation carries
