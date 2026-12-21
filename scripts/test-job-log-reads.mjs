@@ -1275,6 +1275,202 @@ console.log('⑭ row B-1ec1 slice A (主开发 r14077 / r14113) — a run\'s pro
   ok(vR.tornFirst && !vR.ended && vR.tornSaid === 1, 'RED (a copy holding from the torn answer read before the proof): «its exit record could not be read (torn bytes)» said of a file whole by then, the run not judged — the law above bites', vR);
 }
 
+console.log('⑮ row B-1ec1 slice C (主开发 r14702) — after the boot\'s first turn nothing of the data folder is read on the loop: the boot\'s late door awaits its records on the line; the archive\'s first read is asked off it');
+{
+  const PI = require(path.join(ROOT, 'src/proc-identity.js'));
+  const { spawn } = require('node:child_process');
+  const T2 = Date.now() - 180e3;
+  // stand-in file layers (the engine's recFs and archiveFs seams), each scene FORMED BY CONSTRUCTION: a read that matches `held` never
+  // answers until `gate` opens (open: the disk's own answer) — a data folder that does not answer, never a timing
+  const layer = (held = () => false) => { let open = null; const L = { reads: 0, names: [], gate: new Promise((r) => { open = r; }) }; L.open = () => open(); L.readFile = async (p) => { L.reads++; L.names.push(path.basename(p)); if (held(p)) await L.gate; return fs.promises.readFile(p, 'utf-8'); }; return L; };
+  const never = (held = () => false) => { const L = { reads: 0, names: [] }; L.readFile = async (p) => { L.reads++; L.names.push(path.basename(p)); if (held(p)) return new Promise(() => { }); return fs.promises.readFile(p, 'utf-8'); }; return L; };
+  // ONE stamp of a process that has ENDED (spawned, read, killed): its run's wrapper is gone by construction
+  const kid = spawn(process.execPath, ['-e', 'setTimeout(() => { }, 60000)'], { detached: true, stdio: 'ignore' });
+  await waitFact(() => !!PI.identityOf(kid.pid), 3000);
+  const goneStamp = PI.identityOf(kid.pid);
+  try { kid.kill('SIGKILL'); } catch { }
+  await waitFact(() => !PI.identityOf(kid.pid), 3000);
+  const MOD = { JobManager };
+  const saidOf = (J) => { const said = [], T0f = J._touch.bind(J); J._touch = (jb, ev) => { if (ev && ev.what) said.push(ev.what); return T0f(jb, ev); }; return said; };
+  const replaysOf = (J) => { const n = { replays: 0 }; J._bootReplayOne = () => { n.replays++; }; return n; };   // counted, never made (no child)
+  // the records ASKED on the line (a held read keeps the line's one slot for good: what is asked after it waits, so asks are counted at the ask)
+  const asksOf = (J) => { const a = []; const rr = J._recRead.bind(J); J._recRead = (jb, r, name, o) => { a.push(name); return rr(jb, r, name, o); }; return a; };
+  const lateJob = (J, id, kind = 'service') => { const j = mkJob(id, { kind, runs: [{ startedAt: T2, trigger: 'manual', spawnedAt: T2 }] }); J.jobs.set(j.id, j); const run = j.runs[0]; const ctl = J._ctlDir(j, T2); fs.mkdirSync(ctl, { recursive: true }); fs.writeFileSync(path.join(ctl, 'pid.json'), JSON.stringify(goneStamp)); (run._rec || (run._rec = {}))['pid.json'] = { state: 'data', value: goneStamp }; return { j, run }; };   // its process record kept whole at the boot's read
+  const UNREAD = /its end record has not been read yet \(this machine's data folder has not answered\)/;
+  const archRec = (id) => ({ id, kind: 'task', name: 'made-up ' + id.slice(-2), state: 'done', desiredUp: false, owner: {}, access: { view: 'all', control: 'session' }, runs: [{ startedAt: T2, endedAt: T2 + 1000, exit: 0 }], archivedAt: T2 + 2000, archivedWhy: 'done' });
+
+  // (w) THE LATE DOOR OF A SET-ASIDE RECORD (主开发 r14702, NOT READ IS NEVER «NO EXIT RECORD»): its wrapper gone, its exit record and memory
+  // sample HELD — lifted at a listing's answer after the boot's first turn, the door AWAITS them on the records' line; past the bound the
+  // record stays set aside, the run not ended, nothing replayed, slice B's sentence said once. (5) ONE LIFT IN FLIGHT: a second listing's
+  // lift while the first awaits asks nothing and keeps the record set aside. RED: the tip's door after the first turn (its reads on the
+  // loop: the disk answers «no exit record») — the run ended as died with its environment and the service replayed
+  const TIP_DOOR = copy([['    try { r = this._bootAdoptOne(job, { listing, stampA, late: late || {} }); }', '    try { r = this._bootAdoptOne(job, { listing, stampA }); }   /* MUTANT: the tip\'s door after the first turn — its reads on the loop */']]);
+  const LIFT_TWICE = copy([['      if (run && run._lateLift) continue;   // row B-1ec1 slice C (主开发 r14702 (5))', '      if (false) continue;   /* MUTANT: a second lift over the first */ // row B-1ec1 slice C (主开发 r14702 (5))']]);
+  const sceneW = async (Mod, tag) => {
+    const R = never((p) => /(exit|pressure)\.json$/.test(p)); let J = null;
+    try {
+      J = started(engineOf(Mod, mkDir('slicec-aside-' + tag), undefined, { recFs: R, recReadBoundMs: 150 }));
+      await waitFact(() => !!J._turned, 2000);   // the boot's first turn
+      const said = saidOf(J), n = replaysOf(J), asks = asksOf(J), { j, run } = lateJob(J, 'jb-1ec1w001');
+      (J._setAside || (J._setAside = new Set())).add(j);   // set aside at the boot (no listing in hand)
+      J._liftSetAside({ rows: new Map(), askedAt: Date.now() });   // a listing's answer after the boot's first turn
+      const lifting = !!run._lateLift, p1 = run._lateLift, asked1 = asks.length;
+      J._liftSetAside({ rows: new Map(), askedAt: Date.now() });   // (5) a second listing's lift while the first awaits
+      const asked2 = asks.length, keptMeanwhile = !!(J._setAside && J._setAside.has(j));
+      if (p1) await p1; else await waitFact(() => !!run.endedAt, 500);   // the product's own promise (its reads' bound): never a nap
+      return { lifting, asked1, asked2, keptMeanwhile, ended: !!run.endedAt, aside: !!(J._setAside && J._setAside.has(j)), replays: n.replays, unread: said.filter((w) => UNREAD.test(w)).length };
+    } finally { if (J) try { J.shutdown(); } catch { } }
+  };
+  const w = await sceneW(MOD, 'real'), wR = await sceneW(TIP_DOOR, 'red'), w2 = await sceneW(LIFT_TWICE, 'red-twice');
+  ok(w.lifting && w.asked1 === 2 && !w.ended && w.aside && w.replays === 0 && w.unread === 1, '(w) 主开发 r14702: A SET-ASIDE RECORD LIFTED AFTER THE BOOT\'s FIRST TURN — the door awaits its exit record and memory sample on the records\' line (2 asked); not answered within the bound: the run NOT ended, the record still set aside, nothing replayed, «its end record has not been read yet (…)» said once', w);
+  ok(w.asked2 === w.asked1 && w.keptMeanwhile, '(w) (5) ONE LIFT IN FLIGHT A RECORD: a second listing\'s lift while the first awaits asks nothing and the record stays set aside', w);
+  ok(wR.ended && wR.replays === 1 && wR.unread === 0, 'RED (the tip\'s door after the first turn, a copy): the exit record read on the loop as «none» — the run ended as died with its environment and the service REPLAYED while its record could not be read — the law above bites', wR);
+  ok(!w2.aside && !w2.ended, 'RED (a second lift over the first, a copy): the record left neither set aside nor judged — the pass would judge it beside its lift — the law above bites', w2);
+
+  // (x) THE LATE DOOR OF A HELD STAMP's LIFT: the same door, its run OWED (not set aside: any machine) — the pass skips it and lifts it
+  // again (_lateDoorsAgain), said once a run. RED: the tip's door — ended at the lift
+  const sceneX = async (Mod, tag) => {
+    const R = never((p) => /(exit|pressure)\.json$/.test(p)); let J = null;
+    try {
+      J = started(engineOf(Mod, mkDir('slicec-stamp-' + tag), undefined, { recFs: R, recReadBoundMs: 150 }));
+      await waitFact(() => !!J._turned, 2000);
+      const said = saidOf(J), n = replaysOf(J), asks = asksOf(J), { j, run } = lateJob(J, 'jb-1ec1x001');
+      J._stampLift(j, run, goneStamp);   // the boot's hold of its process record lifted (read at last), after the first turn
+      if (run._lateLift) await run._lateLift;
+      const owed1 = !!(J._lateDoors && J._lateDoors.has(run)), asked1 = asks.length;
+      J._lateDoorsAgain();   // a later pass lifts it again
+      const again = !!run._lateLift; if (run._lateLift) await run._lateLift;
+      return { owed1, asked1, again, asked2: asks.length, owed2: !!(J._lateDoors && J._lateDoors.has(run)), ended: !!run.endedAt, replays: n.replays, unread: said.filter((x) => UNREAD.test(x)).length };
+    } finally { if (J) try { J.shutdown(); } catch { } }
+  };
+  const x = await sceneX(MOD, 'real'), xR = await sceneX(TIP_DOOR, 'red');
+  ok(x.owed1 && x.asked1 === 2 && x.again && x.asked2 === 4 && x.owed2 && !x.ended && x.replays === 0 && x.unread === 1, '(x) 主开发 r14702: A HELD STAMP LIFTED AFTER THE FIRST TURN — its records awaited on the line; not answered: the run OWED (not ended, nothing replayed), lifted again at a later pass (asked again: 4 reads), said once', x);
+  ok(xR.ended && xR.replays === 1, 'RED (the tip\'s door, a copy): ended at the lift on a record never read — the law above bites', xR);
+
+  // (4) A FACT READ BEFORE THE AWAIT IS READ AGAIN AFTER IT: the engine stopped while the lift awaited; then the folder answers (no exit
+  // record) — nothing judged, finalized or saved. RED: a copy reading no fact again (neither the door's own look nor the lift's)
+  const NO_LOOK_AGAIN = copy([
+    ["    if (this._unreadStopped || this.readOnly || this.jobs.get(job.id) !== job || !run || run.endedAt || job.runs[job.runs.length - 1] !== run) return 'gone';", "    if (!run) return 'gone';   /* MUTANT: the door's own look gone */"],
+    ['        if (this._unreadStopped || this.readOnly || this.jobs.get(job.id) !== job || run.endedAt || job.runs[job.runs.length - 1] !== run || !mine) return;   // (4): read again after the await', '        if (!mine) return;   /* MUTANT: nothing read again after the await */']]);
+  const sceneS4 = async (Mod, tag) => {
+    const R = layer((p) => /(exit|pressure)\.json$/.test(p)); let J = null;
+    try {
+      J = started(engineOf(Mod, mkDir('slicec-stop-' + tag), undefined, { recFs: R, recReadBoundMs: 60000 }));
+      await waitFact(() => !!J._turned, 2000);
+      const n = replaysOf(J), { j, run } = lateJob(J, 'jb-1ec1s401');
+      (J._setAside || (J._setAside = new Set())).add(j);
+      J._liftSetAside({ rows: new Map(), askedAt: Date.now() });
+      const p = run._lateLift;
+      J.shutdown(); let saves = 0; J._save = () => { saves++; };   // the engine stops while the lift awaits
+      R.open(); if (p) await p;   // then the folder answers: no exit record
+      return { waited: !!p, ended: !!run.endedAt, replays: n.replays, saves };
+    } finally { R.open(); }
+  };
+  const s4 = await sceneS4(MOD, 'real'), s4R = await sceneS4(NO_LOOK_AGAIN, 'red');
+  ok(s4.waited && !s4.ended && s4.replays === 0 && s4.saves === 0, '(4) 主开发 r14702: A LIFT RESUMED AFTER THE ENGINE STOPPED judges, finalizes and saves NOTHING (its facts read again after the await)', s4);
+  ok(s4R.ended, 'RED (a copy reading no fact again after the await): the run ended by an engine already stopped — the law above bites', s4R);
+
+  // (6) A PERSON's PRESS KEEPS ITS PLACE AHEAD OF EVERY LIFT: one read out (held), two lifts' asks wait, a press's ask comes last — it goes
+  // out NEXT. RED: a copy queueing a lift's ask in the line's plain order
+  const LIFT_ORDER = copy([['      { const i = lift ? -1 : q.findIndex((x) => x.lift); if (i < 0) q.push(a); else q.splice(i, 0, a); }   // a lift\'s ask waits behind every other', '      q.push(a);   /* MUTANT: a lift\'s ask in the line\'s plain order */']]);
+  const sceneL6 = async (Mod, tag) => {
+    const R = layer(() => true); let J = null;
+    try {
+      J = started(engineOf(Mod, mkDir('slicec-order-' + tag), undefined, { recFs: R, recReadBoundMs: 60000 }));
+      const { j: j1, run: r1 } = lateJob(J, 'jb-1ec1l601'), { j: j2, run: r2 } = lateJob(J, 'jb-1ec1l602'), { j: j3, run: r3 } = lateJob(J, 'jb-1ec1l603');
+      J._recRead(j1, r1, 'exit.json', { lift: true });   // out at once, held
+      J._recRead(j2, r2, 'exit.json', { lift: true }); J._recRead(j2, r2, 'pressure.json', { lift: true });   // two lifts' asks wait
+      J._recRead(j3, r3, 'stopping.json');   // a press's ask, last in time
+      R.open(); await waitFact(() => R.reads >= 4, 3000);
+      return { order: R.names.slice(0, 4) };
+    } finally { R.open(); if (J) try { J.shutdown(); } catch { } }
+  };
+  const l6 = await sceneL6(MOD, 'real'), l6R = await sceneL6(LIFT_ORDER, 'red');
+  ok(l6.order[1] === 'stopping.json', `(6) 主开发 r14702: A PERSON's PRESS KEEPS ITS PLACE AHEAD OF EVERY LIFT — its ask, last in time, goes out next (${l6.order.join(' → ')})`, l6);
+  ok(l6R.order[1] !== 'stopping.json', `RED (a lift's ask in the line's plain order, a copy): the press waits behind the lifts (${l6R.order.join(' → ')}) — the law above bites`, l6R);
+
+  // (y) THE LATE JUDGE's MEMORY SAMPLE (an exit hold lifted by the pass, no record): AWAITED on the line, never read on the loop; not answered
+  // within the bound: «whether memory ended it is not known», its code worded. RED: the tip's late judge reading it on the loop
+  const JUDGE_SYNC = copy([['    if (!exit && !(stamp && !stamp.bootId) && pressure === undefined && run && !run.endedAt) {', '    if (false) {   /* MUTANT: the late judge\'s sample read on the loop */']]);
+  const sceneY = async (Mod, tag) => {
+    const R = never((p) => /pressure\.json$/.test(p)); let J = null;
+    try {
+      J = started(engineOf(Mod, mkDir('slicec-judge-' + tag), undefined, { recFs: R, recReadBoundMs: 150 }));
+      await waitFact(() => !!J._turned, 2000);
+      replaysOf(J); const { j, run } = lateJob(J, 'jb-1ec1y001', 'task');
+      J._bootJudgeLate(j, run, { ...goneStamp, bootId: 'b' }, null);
+      const waiting = !!run._lateLift && !run.endedAt; if (run._lateLift) await run._lateLift;
+      return { waiting, ended: !!run.endedAt, why: (run.memoryJudge && run.memoryJudge.why) || null, asked: R.names.filter((m) => m === 'pressure.json').length };
+    } finally { if (J) try { J.shutdown(); } catch { } }
+  };
+  const y = await sceneY(MOD, 'real'), yR = await sceneY(JUDGE_SYNC, 'red');
+  ok(y.waiting && y.ended && y.asked === 1 && /its memory sample could not be read \(this machine's data folder has not answered\) — whether memory ended it is not known/.test(y.why || ''), '(y) 主开发 r14702: THE LATE JUDGE AWAITS THE RUN\'s MEMORY SAMPLE on the records\' line (asked once, never on the loop); not answered within the bound: the run ended «whether memory ended it is not known», its code worded', y);
+  ok(!yR.waiting && yR.asked === 0, 'RED (the tip\'s late judge, a copy): the sample read on the loop, never asked on the line — the law above bites', yR);
+
+  // (z) THE ARCHIVE's FIRST READ, OFF THE LOOP (主开发 r14702 (1), (2), (3)): asked at the boot's first turn; its read HELD past the bound —
+  // the archive is held: not read is UNKNOWN (no list, nothing by id, a view «unknown» never «gone», a write refused, a road that can wait
+  // answered at once, the read never doubled); the read answers at last — the hold lifted, the archive whole, its file untouched. RED (two
+  // copies): the tip's read on the loop after the first turn; a hold its read's answer never lifts
+  const LOOP_READ = copy([['    if (this._turned) { this._archiveAsk(); return []; }', '    /* MUTANT: the archive read on the loop after the first turn */']]);
+  const NEVER_LIFTS = copy([['      if (held) { this._unread.archive = null; this._unreadSweepSaid = false; }', '      if (held) return null;   /* MUTANT: a hold its read\'s answer never lifts */']]);
+  const sceneZ = async (Mod, tag) => {
+    const dir = mkDir('slicec-arch-' + tag), af = path.join(dir, 'jobs-archive.json'); fs.writeFileSync(af, JSON.stringify([archRec('jb-1ec1z001')]));
+    const A = layer(() => true); let J = null;
+    try {
+      J = started(engineOf(Mod, dir, undefined, { archiveFs: A, recReadBoundMs: 150 }));
+      await waitFact(() => !!J._turned, 2000);
+      const asked = A.reads;
+      await waitFact(() => !!(J._unread.archive && J._unread.archive.first) || !!J.archive, 3000);
+      const held = { first: !!(J._unread.archive && J._unread.archive.first), list: J.archivedList().length, byId: !!J.archivedById('jb-1ec1z001'), unknown: J.archiveUnknown(), view: J.viewVerdict('c-1ec1', 'jb-1ec1z001', { sub: true, viewer: null }), write: J._writeArchive([]).ok, read: J.archiveRead(), reads: A.reads };
+      A.open(); await waitFact(() => !J._archiveAskP, 3000);   // its read answered and taken (the product's own ask settled)
+      const after = { list: J.archivedList().length, held: !!J._unread.archive, reads: A.reads, onDisk: JSON.parse(fs.readFileSync(af, 'utf8')).length };
+      return { asked, held, after };
+    } finally { A.open(); if (J) try { J.shutdown(); } catch { } }
+  };
+  const z = await sceneZ(MOD, 'real'), zL = await sceneZ(LOOP_READ, 'red-loop'), zN = await sceneZ(NEVER_LIFTS, 'red-lift');
+  ok(z.asked === 1 && z.held.first && z.held.list === 0 && !z.held.byId && z.held.unknown && z.held.view === 'unknown' && z.held.write === false && z.held.read === null && z.held.reads === 1, '(z) 主开发 r14702 (1) (2) (3): THE ARCHIVE\'s FIRST READ asked OFF the loop at the boot\'s first turn; held past the bound: UNKNOWN — no list, nothing by id, a subscriber\'s view «unknown» (never «gone»), a write refused by name, a road that can wait answered at once (held), the read never doubled', z);
+  ok(z.after.list === 1 && !z.after.held && z.after.reads === 1 && z.after.onDisk === 1, '(z) …its read answers at last: the hold LIFTED, the archive whole (1 record), its file untouched', z);
+  ok(zL.held.list === 1, 'RED (the tip\'s read on the loop after the first turn, a copy): the archive read while its read on the line was held — the law above bites', zL);
+  ok(zN.after.held && zN.after.list === 0, 'RED (a hold its read\'s answer never lifts, a copy): archiving stopped for the hub\'s life after one slow read — the law above bites', zN);
+
+  // (z1) NOT ANSWERED AND ANSWERED-FAILED STAY TWO THINGS (主开发 r14702 (1)): no file is an empty archive AT ONCE, never held; torn bytes take
+  // today's road (set aside, never the first read's hold). RED: a copy holding at the ask, before any answer
+  const HOLD_AT_ASK = copy([['    this._archiveInBound = bounded;', '    this._archiveInBound = bounded; this._archiveFirstHold(bound);   /* MUTANT: held at the ask, before any answer */']]);
+  const sceneZ1 = async (Mod, tag, bytes) => {
+    const dir = mkDir('slicec-arch1-' + tag), logs = [];
+    if (bytes != null) fs.writeFileSync(path.join(dir, 'jobs-archive.json'), bytes);
+    let J = null;
+    try {
+      J = started(engineOf(Mod, dir, undefined, { recReadBoundMs: 150, log: (...a) => logs.push(a.join(' ')) }));
+      await waitFact(() => !!J.archive, 3000);
+      return { archive: J.archive ? J.archive.length : null, first: !!(J._unread.archive && J._unread.archive.first), holdSaid: logs.filter((m) => /jobs-archive\.json could not be read \(this machine's data folder has not answered/.test(m)).length, aside: fs.readdirSync(dir).some((n) => n.startsWith('jobs-archive.json.corrupt-')) };
+    } finally { if (J) try { J.shutdown(); } catch { } }
+  };
+  const z1 = await sceneZ1(MOD, 'none', null), z1t = await sceneZ1(MOD, 'torn', '[{"id": "jb-1ec1'), z1R = await sceneZ1(HOLD_AT_ASK, 'red-none', null);
+  ok(z1.archive === 0 && !z1.first && z1.holdSaid === 0, '(z1) 主开发 r14702 (1): NO FILE answers an EMPTY archive at once — never held, no hold said', z1);
+  ok(!z1t.first && z1t.holdSaid === 0 && z1t.aside, '(z1) …TORN BYTES take today\'s own road (set aside beside the archive), never the first read\'s hold', z1t);
+  ok(z1R.holdSaid === 1, 'RED (a copy holding at the ask, a copy): «could not be read» said of an archive that answered «no file» — the law above bites', z1R);
+
+  // (z2) THE JOB-LOGS CLEAN REMOVES NOTHING WHILE THE ARCHIVE IS NOT READ (主开发 r14702 (3), by name): an archived job's run folder is never
+  // «no such job, its logs may go». RED: a copy whose hold reads as an EMPTY archive — the walk handed a keep set without the archived job
+  const HOLD_AS_EMPTY = copy([['    this._unread.archive = { code, why, at: now(), first: true };', '    this._unread.archive = { code, why, at: now(), first: true }; this.archive = [];   /* MUTANT: the hold read as an empty archive */']]);
+  const sceneZ2 = async (Mod, tag) => {
+    const dir = mkDir('slicec-clean-' + tag); fs.writeFileSync(path.join(dir, 'jobs-archive.json'), JSON.stringify([archRec('jb-1ec1z201')]));
+    const A = never(() => true); let J = null;
+    try {
+      J = started(engineOf(Mod, dir, undefined, { archiveFs: A, recReadBoundMs: 150 }));
+      await waitFact(() => !!(J._unread.archive && J._unread.archive.first), 3000);
+      let handed = null; J._logsRemover = () => ({ sweep: async (o) => { handed = o; return { removed: 0 }; }, note: async () => ({}) });
+      J._logsState = { catchUp: null, last: null, heldSaid: [] };
+      let r = null; try { r = await J._logsPass(Date.now(), 'slice-c'); } catch (e) { r = { threw: (e && e.message) || String(e) }; }
+      return { heldBy: (r && r.heldBy) || null, handed: !!handed, keepsIt: !!handed && (JSON.stringify(handed.keep || {}).includes('jb-1ec1z201') || !!handed.archiveFile) };
+    } finally { if (J) try { J.shutdown(); } catch { } }
+  };
+  const z2 = await sceneZ2(MOD, 'real'), z2R = await sceneZ2(HOLD_AS_EMPTY, 'red');
+  ok(z2.heldBy === 'archive-unread' && !z2.handed, '(z2) 主开发 r14702 (3): THE JOB-LOGS CLEAN REMOVES NOTHING while the archive is not read — the walk is not handed at all', z2);
+  ok(z2R.handed && !z2R.keepsIt, 'RED (a copy whose hold reads as an empty archive): the walk handed a keep set WITHOUT the archived job and no archive file to read — its logs would go — the law above bites', z2R);
+}
+
 for (const r of copiesCensus(MJ.files, MJ.dir, ROOT, { minCopies: 17, label: 'r11096 / r11226 / r11345 ' })) ok(verdictOf(r.pass), r.name + (r.pass ? '' : ' — ' + r.detail));
 console.log(`\n${fail ? `${fail} FAILED, ${pass} passed` : `ALL PASS (${pass})`}`);
 process.exit(fail ? 1 : 0);
