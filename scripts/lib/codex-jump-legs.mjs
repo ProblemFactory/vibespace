@@ -39,6 +39,11 @@ export function makeStart(root) {
       env: { ...env0, HOME: d, CODEX_WEBUI_CWD: d, VIBESPACE_API: '', VIBESPACE_SESSION_TOKEN: '', STAND_IN_ARGV_LOG: argvLog, STAND_IN_CAPTURE_DIR: caps, ...env } });
     kids.push(k);
     const recs = []; let out = '';
+    // r14561 / r14570: THE SUITE's PIPE INTO THE WRAPPER's INPUT IS HEARD (the product's own r7736 form) — a write that meets a wrapper no
+    // longer reading (EPIPE) is a FACT kept on its scene by the write's own callback (send: its code, the frame's type), never the
+    // suite's death by an error event nobody heard (the first try at C2 0d6396d46)
+    const inputLost = [];
+    k.stdin.on('error', () => { });
     k.stdout.setEncoding('utf8');
     k.stdout.on('data', (c) => { out += c; let i; while ((i = out.indexOf('\n')) >= 0) { const l = out.slice(0, i); out = out.slice(i + 1); try { recs.push(JSON.parse(l)); } catch { } } });
     const w = {
@@ -48,7 +53,8 @@ export function makeStart(root) {
       /** every JSON-RPC request the stand-in process `pid` got (the first process when none named) */
       rpc: (pid = null) => { const st = lines(argvLog).filter((x) => x && !x.ev); const p = pid || (st[0] && st[0].pid); return p ? lines(path.join(caps, p + '.jsonl')).filter((x) => x && x.method) : []; },
       events: (type) => recs.map(ev).filter((p) => p && p.type === type),
-      send: (o) => k.stdin.write(JSON.stringify(o) + '\n'),
+      inputLost,
+      send: (o) => k.stdin.write(JSON.stringify(o) + '\n', (e) => { if (e) inputLost.push({ code: e.code || String(e.message || e), type: (o && o.type) || null }); }),
       log: () => { try { return fs.readFileSync(path.join(d, 'codex-chat-wrapper.log'), 'utf8'); } catch { return ''; } },
       gone: () => k.exitCode !== null || k.signalCode !== null,
       up: () => until(() => !!(recOf(meta) || {}).threadId && (recOf(meta) || {}).childPid > 1, 8000).then((ok) => { const m = recOf(meta) || {}; hold(k.pid, m.childPid); return ok; }),

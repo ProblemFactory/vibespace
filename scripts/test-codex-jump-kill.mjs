@@ -30,7 +30,10 @@ const M = mutantCopies('codex-jump-kill', REPO);
 const WREL = 'data/bin/codex-chat-wrapper.js', WSRC = read(WREL);
 const mut = (from, to, tag) => M.write(WREL, editAnchor(WSRC, from, to, WREL), tag);
 const idxOf = (w, s) => w.recs.findIndex((r) => JSON.stringify(r).includes(s));
-const start = makeStart(ROOT);
+const start0 = makeStart(ROOT);
+// r14570: every wrapper a scene starts — a frame a leg wrote that met no reader is said BY NAME at the end where no leg of its own said it
+const ALL = [];
+const start = (...a) => { const w = start0(...a); ALL.push(w); return w; };
 const SECTIONS = [];
 const section = (title, fn) => SECTIONS.push([title, fn]);
 const methods = (w, name) => w.rpc().filter((r) => r.method === name);
@@ -52,6 +55,7 @@ function sceneSays(w) {
   const evs = lines(path.join(w.d, 'argv.jsonl')).filter((x) => x && x.pid).map((x) => (x.ev ? x : { pid: x.pid, start: true }));
   const out = [`── the scene «${path.basename(w.d)}» under a red leg: its wrapper's log, the last ${Math.min(TAIL, log.length)} of ${log.length} lines ──`, ...log.slice(-TAIL).map((l) => '    ' + l),
     `── its stand-in's events, the last ${Math.min(TAIL, evs.length)} of ${evs.length} ──`, ...evs.slice(-TAIL).map((e) => '    ' + JSON.stringify(e))];
+  if (w.inputLost && w.inputLost.length) out.push(`── what a leg wrote to it that met no reader (r14570): ${JSON.stringify(w.inputLost)}`);
   for (const s of w.starts()) {
     const asked = w.rpc(s.pid).map((r) => { const q = r.params || {}; const k = q.clientUserMessageId || q.queuedSubmissionId || q.status || ''; return r.method + (k ? ' ' + k : ''); });
     out.push(`── what its process ${s.pid} was asked, the last ${Math.min(TAIL, asked.length)} of ${asked.length} ──`, ...asked.slice(-TAIL).map((a) => '    ' + a));
@@ -140,8 +144,16 @@ section('KILL — the goal\'s roads: a pause refused ends nothing; a give-back r
   await GD.w.end();
 });
 section('KILL — the window: what arrives while the process is replaced waits for the new one (one start, one child); the record\'s last line torn (R4: the notice promises nothing of it)', async (ok) => {
+  // r14561 / r14570: THE SHARED PART WRITES ONLY TO A WRAPPER STILL TO READ IT, BY CONSTRUCTION — after the kill's answer it waits for the
+  // FACT of its road: the product's own act on the old process's exit (the killed turn's made-up end, turn_aborted with level kill, written
+  // by jumpRestartExited — the suite's hold file then keeps the wrapper until this returns) → the frames go «meanwhile»; or the wrapper
+  // ENDED (the red copy's road: the kill's exit taken as its end — that end IS its scene, nothing is written to it). Neither: NOT FORMED
+  const killedEnd = (w) => w.events('turn_aborted').some((p) => p.jump && p.jump.level === 'kill');
   const during = async (w, state) => {
     await until(() => w.starts().length === 1 && answer(w) && answer(w).jump.did === 'killed', HUNG_MS);
+    await until(() => w.gone() || killedEnd(w), HUNG_MS);
+    w.road = w.gone() ? 'ended' : killedEnd(w) ? 'held' : null;
+    if (w.road !== 'held') return;
     w.send({ type: 'chat-input', text: 'P-window the person\'s message, typed meanwhile', msgId: 'm-win' });
     w.send(frame('now', TEXT + ' (second)', { jumpId: 'agent-groups:g-00000001:gm-2' }));
     await until(() => w.gone() || (w.log().match(/held until the kill's new process holds the conversation/g) || []).length >= 2, HUNG_MS);   // r14198 F4.2: BOTH frames reached the hold (its own line), never a sleep; r14324: or the wrapper ended (the red copy's road) — nothing more is held
@@ -152,13 +164,19 @@ section('KILL — the window: what arrives while the process is replaced waits f
   const WB = killScene('window-behind-red', { person: false, during, env: { STAND_IN_ROLLOUT: '1', STAND_IN_TURN_MS: '3000' }, script: mut(BEHIND, '  const meant = jumpAct ? null : meta.activeTurnId;', 'behind-cut') });   // r14408: its turns last 3 s, so the held «now» meets the kill's message running
   const { W0, WR } = await scenes({W0: killScene('window', { person: false, during, env: { STAND_IN_ROLLOUT: '1' } }), WR: killScene('window-red', { person: false, during, env: { STAND_IN_ROLLOUT: '1' }, script: mut('    if (jumpRestart && jumpRestart.old === me) { jumpRestartExited(me); return; }   // B-60a0 U4: a jump\'s kill owns this exit — one new process follows\n', '', 'exit-unowned') })});
   const { w } = W0;
-  await until(() => idxOf(w, 'working on: ' + HEAD('kill')) >= 0 && idxOf(w, 'working on: P-window') >= 0 && answers(w).filter((x) => x.jump).length >= 2, HUNG_MS);   // r14323 (2): the message's own turn and the person's after it, by FACT
-  const ps = answers(w).filter((x) => x.jump), rsm = w.evs().find((e) => e.ev === 'resume');
-  okw(ok, w, w.starts().length === 2 && ps.length === 2 && ps[1].jump.did === 'ran' && idxOf(w, 'working on: ' + HEAD('kill')) >= 0 && idxOf(w, 'working on: P-window') > idxOf(w, 'working on: ' + HEAD('kill')), 'FENCE 1: ONE new process — the person\'s message and a second jump that arrived meanwhile waited for it, then went behind the message (the second: «ran», nothing more to stop)', { starts: w.starts().length, ps: ps.map((x) => x.jump) });
-  okw(ok, w, !!rsm && rsm.torn === 1 && idxOf(w, 'working on: ' + HEAD('kill')) >= 0 && !/record|history/i.test((notices(w)[0] || {}).text || ''), 'R4: the record\'s last line torn while the process was replaced — the resume skipped it (the source\'s reader), the message ran, and the notice promises nothing of the record', { rsm, n: notices(w)[0] });
+  w.inputSaid = true;   // r14570: its own legs say what its frames met
+  if (w.road === 'ended') okw(ok, w, false, 'FENCE 1 — THE WRAPPER ENDED at the kill\'s exit (no new process): the frames meant for the window were not written (r14570)', { road: w.road });
+  else if (w.road !== 'held') okw(ok, w, false, 'FENCE 1 — NOT FORMED: after the kill\'s answer neither the product\'s act on the old exit (the killed turn\'s end) nor the wrapper\'s end was read (the scene\'s order, not a verdict)', { road: w.road });
+  else {
+    await until(() => idxOf(w, 'working on: ' + HEAD('kill')) >= 0 && idxOf(w, 'working on: P-window') >= 0 && answers(w).filter((x) => x.jump).length >= 2, HUNG_MS);   // r14323 (2): the message's own turn and the person's after it, by FACT
+    const ps = answers(w).filter((x) => x.jump), rsm = w.evs().find((e) => e.ev === 'resume');
+    okw(ok, w, w.inputLost.length === 0 && w.starts().length === 2 && ps.length === 2 && ps[1].jump.did === 'ran' && idxOf(w, 'working on: ' + HEAD('kill')) >= 0 && idxOf(w, 'working on: P-window') > idxOf(w, 'working on: ' + HEAD('kill')), 'FENCE 1: ONE new process — the person\'s message and a second jump that arrived meanwhile waited for it, then went behind the message (the second: «ran», nothing more to stop); both frames went to a wrapper still to read them (r14570)', { starts: w.starts().length, ps: ps.map((x) => x.jump), met: w.inputLost });
+    okw(ok, w, !!rsm && rsm.torn === 1 && idxOf(w, 'working on: ' + HEAD('kill')) >= 0 && !/record|history/i.test((notices(w)[0] || {}).text || ''), 'R4: the record\'s last line torn while the process was replaced — the resume skipped it (the source\'s reader), the message ran, and the notice promises nothing of the record', { rsm, n: notices(w)[0] });
+  }
   await w.end();
   await until(() => WR.w.gone(), HUNG_MS);
-  okw(ok, WR.w, WR.w.starts().length === 1 && WR.w.gone(), 'RED CONTROL (the kill\'s exit taken as the wrapper\'s end, in a copy): no new process — the conversation ends with the process the jump ended');
+  WR.w.inputSaid = true;   // r14570: its end IS its scene — the shared part wrote nothing to it
+  okw(ok, WR.w, WR.w.road === 'ended' && WR.w.inputLost.length === 0 && WR.w.starts().length === 1 && WR.w.gone(), 'RED CONTROL (the kill\'s exit taken as the wrapper\'s end, in a copy): no new process — the conversation ends with the process the jump ended; its end read before any frame, nothing written to it (r14570)', { road: WR.w.road, met: WR.w.inputLost });
   await WR.w.end();
   { const B = await WB, wb = B.w; await until(() => answers(wb).filter((x) => x.jump).length >= 2, HUNG_MS); const pb = answers(wb).filter((x) => x.jump);
     if (!wb.log().includes('the message is NOT there') || !pb[1] || pb[1].jump.did === 'ran') okw(ok, wb, false, 'RED CONTROL FENCE 1 — NOT FORMED: the drain was not in flight, or the kill\'s message turn had ended when the held «now» was taken (the scene\'s order)', pb.map((x) => x.jump));
@@ -540,7 +558,49 @@ section('PROOF 3 — r14389: the restart watch is its act\'s own — a first kil
   await O0.end(); await OR.end();
 });
 
-await runSections(SECTIONS, [[0, 2, 4], [1, 3], [5], [6, 7, 8], [9], [10]], ok);
+section('INPUT — r14561 / r14570: a frame a leg writes to a wrapper that no longer reads is HEARD — its scene keeps what it met and the writer lives (its red: the pipe\'s error unheard, in a copy of the helper — the writer dies)', async (ok) => {
+  // THE SCENE BY CONSTRUCTION: a «wrapper» that closes its own input, says so (a fact, never a clock) and lives — a write after that fact meets
+  // no reader, certainly (EPIPE). Each side is a driver of its own started by the helper (its death is the driver's, never this suite's); the
+  // driver WATCHES an unheard error (uncaughtExceptionMonitor: watched, never handled — the process still ends by it) and says its code
+  const closer = path.join(ROOT, 'input-closer.cjs'), driver = path.join(ROOT, 'input-driver.mjs');
+  fs.writeFileSync(closer, [
+    "const fs = require('fs'); const parent = process.ppid;",
+    "fs.closeSync(0);   // the only reader of its input gone",
+    "process.stdout.write(JSON.stringify({ type: 'input_closed' }) + '\\n');",
+    "setInterval(() => { if (process.ppid !== parent) process.exit(0); }, 100);   // lives until ended by its handle, or its driver is gone",
+  ].join('\n') + '\n');
+  fs.writeFileSync(driver, [
+    "import { pathToFileURL } from 'node:url';",
+    "const say = (o) => process.stdout.write(JSON.stringify(o) + '\\n');",
+    "process.on('uncaughtExceptionMonitor', (e) => say({ type: 'unheard', code: (e && e.code) || String((e && e.message) || e) }));",
+    "const { makeStart, until } = await import(pathToFileURL(process.env.INPUT_HELPER).href);",
+    "const hung = Number(process.env.INPUT_HUNG), w = makeStart(process.cwd())('closer', { script: process.env.INPUT_CLOSER });",
+    "if (!(await until(() => w.recs.some((r) => r && r.type === 'input_closed'), hung))) { say({ type: 'formed', formed: false }); await w.end(); process.exit(3); }",
+    "say({ type: 'formed', formed: true });",
+    "w.send({ type: 'chat-input', text: 'a frame to no reader', msgId: 'm-none' });",
+    "await until(() => w.inputLost.length >= 1, hung);",
+    "say({ type: 'met', met: w.inputLost });",
+    "await w.end();",
+    "process.exit(0);",
+  ].join('\n') + '\n');
+  const HREL = 'scripts/lib/codex-jump-legs.mjs';
+  const drive = (tag, helper) => start(tag, { script: driver, env: { INPUT_HELPER: helper, INPUT_CLOSER: closer, INPUT_HUNG: String(HUNG_MS) } });
+  const I0 = drive('input-heard', path.join(REPO, HREL));
+  const IR = drive('input-unheard-red', M.write(HREL, editAnchor(read(HREL), "    k.stdin.on('error', () => { });\n", '', HREL), 'listener-off'));
+  await until(() => I0.gone() && IR.gone(), HUNG_MS);
+  const said1 = (w, type) => w.recs.find((r) => r && r.type === type) || null;
+  const facts = (w) => ({ exit: w.k.exitCode, signal: w.k.signalCode, formed: said1(w, 'formed'), met: said1(w, 'met'), unheard: said1(w, 'unheard') });
+  for (const [w, name] of [[I0, 'INPUT'], [IR, 'RED CONTROL INPUT']]) if (!(said1(w, 'formed') || {}).formed) ok(false, `${name} — NOT FORMED: the closer never said its input closed (the scene's order, not a verdict)`, facts(w));
+  if ((said1(I0, 'formed') || {}).formed) { const m = (said1(I0, 'met') || {}).met || [];
+    ok(I0.k.exitCode === 0 && !said1(I0, 'unheard') && m.length === 1 && m[0].code === 'EPIPE' && m[0].type === 'chat-input', 'INPUT (r14570): a frame written to a wrapper that no longer reads is HEARD — its scene keeps what it met (EPIPE, the frame\'s type) and the writer lives', facts(I0)); }
+  if ((said1(IR, 'formed') || {}).formed) ok(IR.k.exitCode !== 0 && (said1(IR, 'unheard') || {}).code === 'EPIPE' && !said1(IR, 'met'), 'RED CONTROL INPUT (the pipe\'s error unheard, in a copy of the helper): the writer DIES of the unheard «write EPIPE» before any verdict — the first try at C2', facts(IR));
+  await I0.end(); await IR.end();
+});
+
+await runSections(SECTIONS, [[0, 2, 4], [1, 3], [5], [6, 7, 8], [9], [10], [11]], ok);
+// r14570: a frame a leg wrote that met no reader where no leg of its own said it — said BY NAME (the scene, what it met)
+{ const met = ALL.filter((w) => w.inputLost.length && !w.inputSaid).map((w) => ({ scene: path.basename(w.d), met: w.inputLost }));
+  ok(met.length === 0, `every frame a leg wrote went to a wrapper still to read it (${ALL.length} scenes; r14570)`, met); }
 if (WAITED_OUT.length) console.log(`\nWAITED OUT — ${WAITED_OUT.length} wait(s) reached the ceiling of ${HUNG_MS} ms (r14323: each a hung scene's end, to be cured): ${[...new Set(WAITED_OUT)].map((a) => `${a} ×${WAITED_OUT.filter((x) => x === a).length}`).join(' · ')}`);
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);
