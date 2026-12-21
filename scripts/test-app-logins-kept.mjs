@@ -180,13 +180,17 @@ try {
       COUNT.n = 0; COUNT.per = new Map(); COUNT.on = true;
       try {
         w.AS.appSecretListing({ dataDir: w.d });
-        const formed = await until(() => waited && COUNT.n >= 1, 30000) === true && w.AS._kept.stores === null;   // its own second store held, its first decrypted, nothing landed
-        const before = COUNT.n;
+        // 主开发 r14615: FORMED BY ITS OWN READ ALONE — its own second store held (the read is one store a turn: a store's file is read only
+        // after the one before it was decrypted, so its first is decrypted) and nothing landed; no decrypt of another read is asked
+        const formed = await until(() => waited, 30000) === true && w.AS._kept.stores === null;
+        const before = COUNT.n, nAt = n;   // the decrypts and THIS folder's store reads at the lock
         w.eng.lock('door');
         if (unlock) await w.eng.unlock(PW);
         release();
         const ended = await until(() => !w.AS._kept.reading, 30000);
-        const out = { formed, ended: ended === true, after: COUNT.n - before, kept: w.AS._kept.stores !== null, state: w.vc.list().state };
+        // reads: THIS folder's store reads after the release — the read's own positive fact that it read on (a store's file read after the
+        // held one means the held one was decrypted: one store a turn); after: the decrypts since the lock
+        const out = { formed, ended: ended === true, reads: n - nAt, after: COUNT.n - before, kept: w.AS._kept.stores !== null, state: w.vc.list().state };
         await until(() => !w.AS._kept.reading, 30000);   // the window's list (unlocked) asked a read of its own: waited out here, never the next scene's
         return out;
       } finally { COUNT.on = false; release(); fs.promises.readFile = rf0; }
@@ -194,10 +198,10 @@ try {
     const s = await scene('mid', AS_SRC, false);
     ok(s.formed && s.ended && !s.kept && s.state === 'locked', `a lock between two turns (its scene formed): the read ends, nothing kept, the window answers locked (${s.state})`, s);
     const u = await scene('mid-unlock', AS_SRC, true);
-    ok(u.formed && u.ended && !u.kept && u.after === 0, `a lock AND an unlock between two turns: the read ends at its next turn — no store decrypted under the new unlock (${u.after}), nothing kept`, u);
+    ok(u.formed && u.ended && !u.kept && u.after === 0 && u.reads === 0, `a lock AND an unlock between two turns: the read ends at its next turn — no store of its own read on (${u.reads}) nor decrypted under the new unlock (${u.after}), nothing kept`, u);
     const r = await scene('mid-red', editAnchor(AS_SRC, "    if (epochOf(v) !== ep0) return 'moved';   // a lock (or an unlock) between two turns: the read ends, nothing kept\n", '', 'src/app-secrets.js'), true);
     if (!r.formed) ok(false, 'RED (no check at the turn): NOT FORMED — its own read was not held at its second store with one decrypted and nothing kept', r);
-    else ok(r.after >= 1, `RED (no check at the turn): the read begun before the lock decrypts on under the new unlock (${r.after} stores)`, r);
+    else ok(r.reads >= 1 && r.after >= 1, `RED (no check at the turn), BY ITS OWN READ (主开发 r14615): the read begun before the lock reads on in its own folder (${r.reads} stores read after the release) and decrypts under the new unlock (${r.after}) — no foreign decrypt makes it red`, r);
   }
   console.log('⑥ RED — the door without its one condition notes the listing as a use');
   {
