@@ -70,7 +70,7 @@ import { pathToFileURL } from 'node:url';
 import { verdictOf, gateOf } from './lib/check.mjs';
 const require = createRequire(import.meta.url);
 let pass = 0, fail = 0;
-const ok = (c, n, extra) => { if (typeof c !== 'boolean') throw new TypeError(`ok: its condition is a ${typeof c}, not a boolean — the arguments are swapped, or a value stands where a comparison belongs`); if (c) { pass++; console.log('  ✓ ' + n); } else { fail++; console.error('  ✗ ' + n + (extra !== undefined ? '\n    ' + String(typeof extra === 'string' ? extra : J(extra)).slice(0, 900) : '')); } return !!c; };
+const ok = (c, n, extra) => { if (typeof c !== 'boolean') throw new TypeError(`ok: its condition is a ${typeof c}, not a boolean — the arguments are swapped, or a value stands where a comparison belongs`); if (!CUR) STRAY.push(String(n).slice(0, 80)); if (c) { pass++; console.log('  ✓ ' + n); } else { fail++; console.error('  ✗ ' + n + (extra !== undefined ? '\n    ' + String(typeof extra === 'string' ? extra : J(extra)).slice(0, 900) : '')); } return !!c; };
 // B-0d3e: a red control's product edit, its anchor judged BY NAME — any count but one (for 'all' / 'join' / 'first' or a /g
 // anchor: none) is a red row of this suite's own check naming the anchor and the file; the copy is then built as before (nothing
 // crashes). 'first' = an anchor the product holds more than once today: the first one is patched, as it always was
@@ -80,7 +80,47 @@ function editAnchor(text, from, to, file, mode = 'one') {
   if (many ? n === 0 : n !== 1) { const shown = re ? String(from) : JSON.stringify(String(from)).slice(0, 100); ok(false, `ANCHOR (${file}): ${shown} — found ${n} times, ${many ? 'at least one' : 'one'} meant: the copy is not the control it says`); }
   return mode === 'join' ? t.split(from).join(to) : mode === 'all' ? t.replaceAll(from, to) : t.replace(from, to);
 }
-const section = async (title, fn) => { console.log('— ' + title); try { await fn(); } catch (e) { ok(false, title + ' — threw', e && e.stack ? e.stack.split('\n').slice(0, 4).join(' | ') : String(e)); } };
+// 主开发 r14676 (2), lane bl-tests-a: THE MUTANTS AS A ROW OF THEIR OWN. The row read 803 s alone at f2f19259d after its real cut (the
+// rest is the product's own 1 s gate after a relayed record's apply, which no fact shortens), so §6 MUTANTS runs as a heavy row of its
+// own: ONE table names each section (by its id, the title's first word) with its part; scripts/test-layout-dup-storm-loop-mutants.mjs
+// sets the part IN ITS OWN PROCESS (a global: no row, kit or machine can hand it in) before it loads this file; this file run by itself
+// runs 'main'. A section is a section() call: one off the table runs in no part, a leg outside every section in each — each red. The
+// setup between the sections (the lifecycle bundle, the shared data folders, the helpers) runs in both: each part keeps its own boot.
+const LOOP_PARTS = ['main', 'mutants'];
+const LOOP_ROW = { main: 'test-layout-dup-storm-loop', mutants: 'test-layout-dup-storm-loop-mutants' };
+const LOOP_SECTIONS = [['§3', 'main'], ['§5', 'main'], ['§7', 'main'], ['§8', 'main'], ['§9', 'main'], ['§10', 'main'], ['§11', 'main'], ['§12', 'main'], ['§13', 'main'], ['§6', 'mutants'], ['§14', 'main'], ['§14b', 'main'], ['§14c', 'main']];
+const PART = globalThis.__VS_LDS_LOOP_PART === undefined ? 'main' : globalThis.__VS_LDS_LOOP_PART;
+/** r14676: the parts of `table` as `part` sees them — PURE: every part's count, a section named twice, one in no part; whole = a known
+ *  part, every id once, none in two parts, none in no part, every part holding a section */
+const partsOf = (table, part, parts = LOOP_PARTS) => {
+  const ids = table.map(([x]) => x), byId = new Map();
+  for (const [x, q] of table) byId.set(x, [...(byId.get(x) || []), q]);
+  const twice = [...byId].filter(([, qs]) => qs.length > 1).map(([x]) => x), none = table.filter(([, q]) => !parts.includes(q)).map(([x]) => x);
+  const count = Object.fromEntries(parts.map((q) => [q, table.filter(([, r]) => r === q).length]));
+  return { mine: count[part] || 0, count, twice, none, whole: parts.includes(part) && new Set(ids).size === ids.length && !twice.length && !none.length && parts.every((q) => count[q] > 0) };
+};
+/** r14676 (as 主开发 r14633 for the i18n split): THE PROCESS IS BOUND TO ITS PART — PURE: `file` is the row the table names for `part` */
+const boundTo = (file, part) => path.basename(String(file || '')).replace(/\.mjs$/, '') === LOOP_ROW[part];
+let CUR = null; const STRAY = [], MET = new Map();   // CUR = the section running (a leg outside every section is STRAY)
+const section = async (title, fn) => {
+  const id = String(title).split(' ')[0];
+  MET.set(id, (MET.get(id) || 0) + 1);
+  const row = LOOP_SECTIONS.find(([x]) => x === id);
+  if (!row || row[1] !== PART) { console.log(`— (${id}: ${row ? `the ${row[1]} part — ${LOOP_ROW[row[1]]}` : 'OFF THE TABLE'})`); return; }
+  console.log('— ' + title); CUR = id;
+  try { await fn(); } catch (e) { ok(false, title + ' — threw', e && e.stack ? e.stack.split('\n').slice(0, 4).join(' | ') : String(e)); } finally { CUR = null; }
+};
+CUR = 'the table';   // r14676: this run's part and the other are disjoint, their union the whole table; this process runs its own row's part
+{
+  const H = partsOf(LOOP_SECTIONS, PART), other = (q) => LOOP_PARTS.find((r) => r !== q);
+  ok(verdictOf(H.whole), `r14676 THE TWO PARTS: this run is the ${PART} part (${H.mine} sections, ${LOOP_ROW[PART] || '?'}), the other ${LOOP_ROW[other(PART)] || '?'} (${H.count[other(PART)] || 0}) — disjoint, their union the whole table of ${LOOP_SECTIONS.length}`, H);
+  ok(!partsOf([...LOOP_SECTIONS, [LOOP_SECTIONS[0][0], other(LOOP_SECTIONS[0][1])]], PART).whole && !partsOf([...LOOP_SECTIONS, ['§99', 'neither']], PART).whole && !partsOf(LOOP_SECTIONS, 'both').whole && !partsOf(LOOP_SECTIONS.filter(([, q]) => q !== 'mutants'), PART).whole,
+    'r14676 CONTROLS: a section named in two parts, one in no part, a part that is no part, a part left empty — each is red');
+  ok(verdictOf(boundTo(process.argv[1], PART)), `r14676 THIS PROCESS RUNS ITS OWN ROW'S PART: ${path.basename(String(process.argv[1] || '?'))} is ${LOOP_ROW[PART] || '?'}, the row the table names for the ${PART} part`, { file: process.argv[1] || null, part: PART });
+  ok(!boundTo(path.join(REPO, 'scripts', `${LOOP_ROW[other(PART)]}.mjs`), PART) && !boundTo(path.join(REPO, 'scripts', 'test-layout-dup-storm-loop.mjs'), 'mutants') && verdictOf(boundTo(path.join(REPO, 'scripts', 'test-layout-dup-storm-loop-mutants.mjs'), 'mutants')),
+    'r14676 CONTROLS: the other row\'s file handed this part, the main file handed the mutants part — each red; the mutants twin handed its own part — bound');
+}
+CUR = null;
 // ════════════════════════════════════════════════════════════════════════════════════════════════════════════════════
 /** §3: the page boots on X (X built), switches to V (the person's act) and is left alone for `ms` — what saves now is the page's
  *  own (2.369.374: each refusal re-armed the save; a person's input inside the debounce would only have delayed it) */
@@ -1687,5 +1727,12 @@ await section('§14c THE RETRY BAR AND THE DOUBLE PRESS ON THE REAL TIMING (lane
   }
 });
 
+CUR = 'the table';   // r14676: every row of the table met ONE section call, none off it, no leg outside a section
+{
+  const unmet = LOOP_SECTIONS.map(([x]) => x).filter((x) => MET.get(x) !== 1), offTable = [...MET.keys()].filter((x) => !LOOP_SECTIONS.some(([y]) => y === x));
+  ok(unmet.length === 0 && offTable.length === 0 && STRAY.length === 0, `r14676 NO LEG FALLS BETWEEN THE TWO: each of the table's ${LOOP_SECTIONS.length} rows met ONE section call, none off the table, no leg outside a section`, { unmet, offTable, stray: STRAY.slice(0, 4) });
+}
+CUR = null;
+console.log(`the ${PART} part (主开发 r14676) — the other row: ${LOOP_ROW[LOOP_PARTS.find((q) => q !== PART)]}`);
 console.log(`\n${fail ? 'FAIL' : 'ALL PASS'} (${pass} passed, ${fail} failed)`);
 process.exit(fail ? 1 : 0);

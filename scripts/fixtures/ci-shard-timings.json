@@ -325,7 +325,6 @@
   "test-lark-consent-chain": 18643,
   "test-lark-refresh-stall": 28925,
   "test-late-focus-chrome": 24788,
-  "test-layout-dup-storm-loop": 910642,
   "test-layout-history": 288,
   "test-layout-placeholder-ui": 133218,
   "test-ledger-rebuild-measure": 10587,
