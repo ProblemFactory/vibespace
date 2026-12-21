@@ -122,13 +122,15 @@ function renameSession(deps, data) {
 
 
 /** 主开发 r14916: THE LEVELS A CATALOG HARNESS's CLI STATES, read from the ONE source the menus read — the hub's catalog of that harness
- *  (`catalogOf`, provided by its owner src/server/account-usage-routes.js: the conversation's own home's list, else the join; the same
- *  function the provider menu reads) — and ranked by the menu's own rule (src/harness-efforts.js effortLevelsOf: every model's levels).
- *  → {read: true, levels, row} (`row` = the asked model's own row, null for the default or a model the list does not name) |
- *  {read: false} — the hub holds no list it read (nothing read yet, or no row stating a level): never «no level», never «any level». */
-function catalogLevels(backend, ui, model = '', home = null) {
+ *  (`catalogOf`, provided by its owner src/server/account-usage-routes.js; the same function the provider menu reads) asked for NO home:
+ *  THE HUB's LIST, the join of every home's (r14923 (1): a home list is keyed by its home — «machine» or a subscription account's id, a
+ *  pool runs under its current member's — so an open's account is not handed as one) — and ranked by the menu's own rule
+ *  (src/harness-efforts.js effortLevelsOf: every model's levels). → {read: true, levels, row} (`row` = the asked model's own row, null for
+ *  the default or a model the list does not name) | {read: false} — the hub holds no list it read (nothing read yet, or no row stating a
+ *  level): never «no level», never «any level». */
+function catalogLevels(backend, ui, model = '') {
   let cat = null;
-  try { cat = typeof shared.catalogOf === 'function' ? shared.catalogOf(backend, home || null) : null; } catch { cat = null; }
+  try { cat = typeof shared.catalogOf === 'function' ? shared.catalogOf(backend, null) : null; } catch { cat = null; }
   const rows = Array.isArray(cat) ? cat.filter((r) => r && r.id && Array.isArray(r.efforts) && r.efforts.length) : [];
   if (!rows.length) return { read: false };
   const levels = require('../harness-efforts.js').effortLevelsOf(ui, { catalogModels: rows, model: '' });
@@ -151,7 +153,7 @@ function specTables() {
     byBackend[id] = { models: vals(m), modelFree: !m || !!m.combobox, efforts: vals(e), effortFree: !!(e && e.combobox), permissionModes: vals(p), ui };
     // 主开发 r14916: A HARNESS WHOSE LEVELS ITS CLI STATES PER MODEL (ui.effortLevels 'model-catalog': codex) — the open spec READS them
     // from the one source the menus read (catalogLevels, below), never the spawn row's static list: a level the CLI added opens
-    if (ui && ui.effortLevels === 'model-catalog') byBackend[id].effortsOf = (model, home) => catalogLevels(id, ui, model, home);
+    if (ui && ui.effortLevels === 'model-catalog') byBackend[id].effortsOf = (model) => catalogLevels(id, ui, model);
   }
   // the model / effort verdict (lane lg-providers, r5749) for the PURE open spec: a pair the harness's CLI refuses is refused by name
   // r14916: `row` = the asked model's own catalog row where its levels were read (a model whose row lacks the level is refused by name)

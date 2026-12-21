@@ -117,9 +117,10 @@ function openSpecVerdict(spec, tables) {
   if (has(s, 'effort') && s.effort !== undefined) {
     // 主开发 r14916: A HARNESS WHOSE LEVELS ITS CLI STATES PER MODEL (its tables hand `effortsOf`: codex) — the levels are the ones READ
     // from the one source the menus read (the conversation's own home's list, else the join), never the spawn row's static list: a level
-    // the CLI added opens. Not read is refused BY NAME — never «not a level», never «any level»; bad_effort names the levels read
-    const acct = isStr(s.accountId) && ACCOUNT_RE.test(s.accountId) ? s.accountId : null;
-    const cat = typeof row.effortsOf === 'function' ? row.effortsOf(out.model || '', acct) : null;
+    // the CLI added opens. Not read is refused BY NAME — never «not a level», never «any level»; bad_effort names the levels read.
+    // r14923 (1): THE HUB's LIST (the join) decides — the open's account is not mapped to a home here (a home list is keyed by its home,
+    // «machine» or a subscription account's id; a pool runs under its current member's): one list for every open, said in the kb
+    const cat = typeof row.effortsOf === 'function' ? row.effortsOf(out.model || '') : null;
     if (cat && cat.read !== true) return no('effort_unread', 'effort', `${backend}'s levels are not read yet (its CLI's own list of models and levels has not been read on this hub): open without an effort, or ask again once it is read`);
     const known = cat ? list(cat.levels) : list(row.efforts), free = !cat && row.effortFree === true;
     if (!isStr(s.effort) || !(known.includes(s.effort) || (free && EFFORT_RE.test(s.effort)))) return no('bad_effort', 'effort', known.length || free ? `the effort is one of ${known.join(', ')}${free ? ' or a level word (xhigh)' : ''}` : `${backend} takes no effort`);

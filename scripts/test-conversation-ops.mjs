@@ -419,7 +419,8 @@ console.log('⑦ 主开发 r14916: a harness whose levels its CLI states per mod
   const CAT = { codex: [{ id: '', label: 'Default' }, { id: 'gpt-a', label: 'A', efforts: ['low', 'medium', 'high', 'persistent'] }, { id: 'gpt-b', label: 'B', efforts: ['low', 'medium', 'high'] }] };
   const HOME = { 'acct-own': [{ id: '', label: 'Default' }, { id: 'gpt-c', label: 'C', efforts: ['low', 'deep'] }] };
   let unread = false;
-  const catalogOf = (h, home) => (unread ? [{ id: '', label: 'Default' }] : (home && HOME[home]) || CAT[h] || null);
+  const homesAsked = [];   // r14923 (1): every home the ops hand the catalog — the leg below judges the REAL code's argument, never the stub's answer alone
+  const catalogOf = (h, home) => { homesAsked.push(home); return unread ? [{ id: '', label: 'Default' }] : (home && HOME[home]) || CAT[h] || null; };
   const judge = (M, spec) => { const r = SPEC.openSpecVerdict({ backend: 'codex', mode: 'chat', cwd: '/w', ...spec }, M.specTables()); return r.ok ? 'ok' : `${r.code}: ${r.why}`; };
   OPS.provide({ catalogOf });
   const got = {
@@ -438,13 +439,14 @@ console.log('⑦ 主开发 r14916: a harness whose levels its CLI states per mod
   ok(got.own === 'ok' && got.dflt === 'ok', `A LEVEL THE CLI ADDED OPENS: «persistent» for a model whose own row names it (${got.own}), and for the default model (the menu's union: ${got.dflt})`, got);
   ok(/^effort_not_for_model: «persistent» is not one of gpt-b's efforts \(low, medium, high\)/.test(got.lacks), `a level the model's own row lacks is refused BY NAME by the pair verdict, naming that model's levels (${got.lacks})`, got);
   ok(got.none === 'bad_effort: the effort is one of low, medium, high, persistent', `a word no model's row states: bad_effort names the levels READ (${got.none})`, got);
-  ok(got.home === 'ok' && /^bad_effort: the effort is one of low, medium, high, persistent$/.test(got.join), `the conversation's own home's list decides for its account (${got.home}); the join for none (${got.join})`, got);
+  ok(got.home === got.join && /^bad_effort: the effort is one of low, medium, high, persistent$/.test(got.join) && homesAsked.length > 0 && homesAsked.every((x) => x === null),
+    `THE HUB's LIST DECIDES (r14923 (1)): the ops ask the catalog for NO home (${JSON.stringify([...new Set(homesAsked)])}) — an open naming an account is judged as one naming none (${got.home} / ${got.join}); a home list is keyed by its home, never by an open's account`, { got, homesAsked });
   ok(/^effort_unread: codex's levels are not read yet/.test(got.unread) && /^effort_unread: /.test(got.noSource) && got.unreadNoEffort === 'ok',
     `THE SOURCE NOT READ IS REFUSED BY NAME (${got.unread}) — no catalog handed at all the same (${got.noSource}); an open that asks no level still opens (${got.unreadNoEffort})`, got);
   // RED: a copy whose tables hand the spawn row's STATIC list (the release) — the level the CLI added is refused
   const { mutantCopies } = await import('./mutant-copy.mjs');
   const MKC = mutantCopies('convops-levels', ROOT);
-  const OF = "    if (ui && ui.effortLevels === 'model-catalog') byBackend[id].effortsOf = (model, home) => catalogLevels(id, ui, model, home);\n";
+  const OF = "    if (ui && ui.effortLevels === 'model-catalog') byBackend[id].effortsOf = (model) => catalogLevels(id, ui, model);\n";
   const RED = MKC.load('src/server/conversation-ops.js', editAnchor(read('src/server/conversation-ops.js'), OF, '', 'src/server/conversation-ops.js'), 'static-levels');
   RED.provide({ catalogOf });
   const red = judge(RED, { model: 'gpt-a', effort: 'persistent' });
