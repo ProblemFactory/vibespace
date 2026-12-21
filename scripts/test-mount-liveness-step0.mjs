@@ -60,7 +60,7 @@ let mount3 = null, mounted3 = false, MNT3 = null;   // ③'s own mount (主开�
 const probes = new Set();   // probe children that never answered (a stopped mount leaves them waiting) — ended after SIGCONT
 const walkers = new Set();  // ③'s walkers still running — each ended by its held handle at its deadline, any left ended here
 const cleanup = () => {
-  for (const c of [serve, mount, mount3]) { try { c && process.kill(c.pid, 'SIGCONT'); } catch { } }
+  for (const c of [serve, mount, mount3]) { try { c && c.kill('SIGCONT'); } catch { } }   // 主开发 r14719, row B-a2fc slice B: a state signal through the handle (its premise legs judge it)
   if (mounted) { try { spawnSync(FUSERMOUNT, ['-u', '-z', MNT], { timeout: 5000 }); } catch { } mounted = false; }
   if (mounted3) { try { spawnSync(FUSERMOUNT, ['-u', '-z', MNT3], { timeout: 5000 }); } catch { } mounted3 = false; }
   for (const c of [mount3, mount, serve, ...probes, ...walkers]) { try { c && c.kill('SIGKILL'); } catch { } }
@@ -116,23 +116,23 @@ console.log(`  (rclone ${spawnSync(RCLONE, ['version'], { encoding: 'utf8' }).st
 console.log('① warm, then cold with the BACKEND stopped: the root getattr is the daemon\'s own');
 const warm = await probe('ls', ['-d', MNT], 5000), warmList = await probe('ls', [MNT], 10000);
 ok(!warm.hung && warm.rc === 0 && !warmList.hung && warmList.rc === 0, `warm: ls -d answers (${warm.ms?.toFixed?.(0)} ms) and a listing answers (${warmList.ms?.toFixed?.(0)} ms)`, { warm, warmList });
-process.kill(serve.pid, 'SIGSTOP');
+serve.kill('SIGSTOP');   // 主开发 r14719, row B-a2fc slice B: a state signal through the handle (its premise legs judge it)
 await sleep(ttlMs + 1500);   // past the daemon's directory cache (the argv's --dir-cache-time) AND the kernel's attribute cache: truly cold
 const cold = await probe('ls', ['-d', MNT], 2000);
 ok(!cold.hung && cold.rc === 0, `cold, the backend SIGSTOPped past the cache's ${ttlMs} ms: ls -d STILL answers (${cold.hung ? 'hung' : cold.ms.toFixed(0) + ' ms'}) — the root getattr needs no backend call (the rule the liveness probe rests on)`, cold);
 const coldList = await probe('ls', [MNT], 3000);
 ok(coldList.hung === true, 'PREMISE: a LISTING with the backend stopped gets no answer in 3 s — the backend really is stopped (a stop that missed would pass the leg above for nothing)', coldList);
-process.kill(serve.pid, 'SIGCONT');
+serve.kill('SIGCONT');
 await sleep(1000);
 const back = await probe('ls', ['-d', MNT], 5000);
 ok(!back.hung && back.rc === 0, `the backend resumed: ls -d answers (${back.ms?.toFixed?.(0)} ms)`, back);
 
 console.log('② NEGATIVE CONTROL: the mount DAEMON stopped — the same probe says «hung»');
-process.kill(mount.pid, 'SIGSTOP');
+mount.kill('SIGSTOP');
 await sleep(2500);   // past the KERNEL's attribute cache (rclone's --attr-timeout, 1 s by default): the getattr must reach the daemon
 const stuck = await probe('ls', ['-d', MNT], 4000);
 ok(stuck.hung === true, 'the daemon SIGSTOPped: ls -d does NOT answer within 4 s — the probe can tell a stuck daemon from a stalled network', stuck);
-process.kill(mount.pid, 'SIGCONT');
+mount.kill('SIGCONT');
 await sleep(1000);
 const after = await probe('ls', ['-d', MNT], 5000);
 ok(!after.hung && after.rc === 0, `the daemon resumed: ls -d answers again (${after.ms?.toFixed?.(0)} ms)`, after);

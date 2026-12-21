@@ -52,6 +52,7 @@ import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { verdictOf, gateOf } from './lib/check.mjs';
 import { noProcessPid } from './lib/no-process.mjs';   // 主开发 r11152: a planted process number no process can hold
+import { endChild } from './lib/ends-by-identity.mjs';   // 主开发 r14719, row B-a2fc slice B: an END through the handle
 const require = createRequire(import.meta.url);
 const landedU5b = () => { try { require('../src/store-writer.js').storeWriter().flushSync(); } catch { } };   // lane lg-store-writes U5b: browser-profiles.json is the store writer's — a read or a fixture write of the FILE lands what the writer owes first (the release's order)
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -64,6 +65,9 @@ const PLANTED = { procless: false, alive: (pid, st) => { const v = require('../s
 const B = require('../src/browser-profiles.js');
 let pass = 0, fail = 0;
 const ok = (c, msg, extra) => { if (typeof c !== 'boolean') throw new TypeError(`ok: its condition is a ${typeof c}, not a boolean — the arguments are swapped, or a value stands where a comparison belongs`); if (c) { pass++; console.log('  ✓ ' + msg); } else { fail++; console.log('  ✗ ' + msg + (extra !== undefined ? ' — ' + JSON.stringify(extra).slice(0, 600) : '')); } };
+// 主开发 r14719 (2), row B-a2fc slice B (lane bl-tests-a): an END of this suite's own child goes through its HANDLE (endChild) and its
+// answer is READ — sent, or the handle's own exit already in; an end that sent nothing to a child still standing is a red by name
+const endOwn = (c, signal = 'SIGKILL') => { const r = endChild(c, signal); if (!r.ok && c && c.exitCode === null && c.signalCode === null) ok(false, `END NOT SENT: ${signal} to this suite's own child ${c.pid} — ${r.why} (its exit is not in)`, r); return r; };
 // B-0d3e: a red control's product edit, its anchor judged BY NAME — any count but one (for 'all' / 'join' / 'first' or a /g
 // anchor: none) is a red row of this suite's own check naming the anchor and the file; the copy is then built as before (nothing
 // crashes). 'first' = an anchor the product holds more than once today: the first one is patched, as it always was
@@ -190,7 +194,7 @@ console.log('— ② L2: a record whose daemon is GONE starts no browser-CLI chi
   const st = F.procStart(proc.pid);
   const id = 'bp-1fffffff', key = `${PARENT}.999`;
   const extra = [{ profile: B.newProfileRecord({ id, label: '(ephemeral) Chat child live', dir: null, ephemeral: true, owner: { kind: 'conversation', id: key }, now: 1790000000000 }), browser: { profileId: id, state: 'ready', pid: proc.pid, starttime: st, cdpUrl: null, ns: 'vs-' + key, startedAt: 1790000000000 } }];
-  closeHook = () => { try { process.kill(proc.pid, 'SIGTERM'); } catch { /* gone */ } };   // the CLI's own close ends its daemon
+  closeHook = () => { endOwn(proc, 'SIGTERM'); };   // the CLI's own close ends its daemon
   const c = await sweep(K, registry(3, { live: true, extra }), { stallMs: 0 });
   closeHook = null;
   const procGone = await new Promise((r) => { if (proc.exitCode !== null || proc.signalCode) return r(true); proc.once('exit', () => r(true)); setTimeout(() => r(false), 2000); });
@@ -247,7 +251,7 @@ const f2 = async (Km) => {
   F.markedBrowsers = async (m) => { if (/^vsk-sweep-/.test(String(m))) { entered(); await gate; return []; } return origMB(m); };   // THE PLACED STALL: the reap's scan held open
   const closes = [];
   let proc = null;   // the browser the resumed conversation starts (below); the CLI's own close ends its daemon, as the real one does
-  const execFileImpl = (bin, args, opts, cb) => { if (Array.isArray(args) && args[0] === 'close') { closes.push(args.join(' ')); try { if (proc) process.kill(proc.pid, 'SIGTERM'); } catch { /* gone */ } } const c = typeof opts === 'function' ? opts : cb; setTimeout(() => c(null, '{"success":true,"data":{}}', ''), 30); return { on() { }, kill() { } }; };
+  const execFileImpl = (bin, args, opts, cb) => { if (Array.isArray(args) && args[0] === 'close') { closes.push(args.join(' ')); if (proc) endOwn(proc, 'SIGTERM'); } const c = typeof opts === 'function' ? opts : cb; setTimeout(() => c(null, '{"success":true,"data":{}}', ''), 30); return { on() { }, kill() { } }; };
   const quiet = { log() { }, warn() { }, error() { }, info() { } };
   const k = Km.create({ dataDir, homeDir: ROOT, hubFacts: PLANTED, env: () => kenv, runtime: F.createBrowserRuntime({ env: kenv, execFileImpl }), liveKeys: () => new Set(), install: false, log: quiet, tickMs: 3600e3 });
   proc = spawn('sleep', ['30'], { stdio: 'ignore' });
@@ -344,7 +348,7 @@ const unseen = async (Km, shape, waitMs = 1500, hubFacts = PLANTED) => {   // wa
   const id = 'bp-1ffffffd', key = `${PARENT}.997`;
   const facts = shape === 'no pid' ? { pid: null, starttime: null } : { pid: proc.pid, starttime: null };
   const extra = [{ profile: B.newProfileRecord({ id, label: '(ephemeral) Chat child unseen', dir: null, ephemeral: true, owner: { kind: 'conversation', id: key }, now: 1790000000000 }), browser: { profileId: id, state: 'ready', ...facts, cdpUrl: null, ns: 'vs-' + key, startedAt: 1790000000000 } }];
-  closeHook = () => { try { process.kill(proc.pid, 'SIGTERM'); } catch { /* gone */ } };   // the CLI's own close ends its daemon
+  closeHook = () => { endOwn(proc, 'SIGTERM'); };   // the CLI's own close ends its daemon
   try {
     const s = await sweep(Km, registry(0, { live: true, extra }), { stallMs: 0, hubFacts });
     const ended = await new Promise((r) => { if (proc.exitCode !== null || proc.signalCode) return r(true); proc.once('exit', () => r(true)); setTimeout(() => r(false), waitMs); });
@@ -387,7 +391,7 @@ const carriedRetire = async (Km, detachFirst) => {
     browsers: { [id]: { profileId: id, state: 'ready', pid: daemon.pid, starttime: F.procStart(daemon.pid), cdpUrl: null, ns: 'vs-' + KEY, startedAt: 1790000000000 } },
     children: {}, told: {}, pins: {} }));
   const closes = [];
-  const execFileImpl = (bin, args, opts, cb) => { if (Array.isArray(args) && args[0] === 'close') { closes.push(1); try { process.kill(daemon.pid, 'SIGTERM'); } catch { /* gone */ } } const cbk = typeof opts === 'function' ? opts : cb; setTimeout(() => cbk(null, '{"success":true,"data":{}}', ''), 20); return { on() { }, kill() { } }; };
+  const execFileImpl = (bin, args, opts, cb) => { if (Array.isArray(args) && args[0] === 'close') { closes.push(1); endOwn(daemon, 'SIGTERM'); } const cbk = typeof opts === 'function' ? opts : cb; setTimeout(() => cbk(null, '{"success":true,"data":{}}', ''), 20); return { on() { }, kill() { } }; };
   const k = Km.create({ dataDir, homeDir: ROOT, hubFacts: PLANTED, env: () => kenv, runtime: F.createBrowserRuntime({ env: kenv, execFileImpl }), liveKeys: () => new Set([KEY]), install: false, log: { log() { }, warn() { }, error() { }, info() { } }, tickMs: 3600e3 });
   try {
     if (detachFirst) { try { k.detach({ profileId: id, browserKey: KEY, by: 'user' }); } catch { /* none */ } }

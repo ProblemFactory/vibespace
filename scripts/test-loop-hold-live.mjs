@@ -855,7 +855,7 @@ async function legAcceptance() {
   const st6 = [], su6 = [], ac6 = [];
   for (let i = 0; i < 3; i++) {
     st6.push(holdLines(await run({ plan: 'openSameTick', countEvals: true }))[0]);
-    su6.push(holdLines(await run({ plan: 'sigusr1' }, { args: ['--inspect-port=127.0.0.1:0'], onReady: (c) => { try { process.kill(c.pid, 'SIGUSR1'); } catch { } } }))[0]);
+    su6.push(holdLines(await run({ plan: 'sigusr1' }, { args: ['--inspect-port=127.0.0.1:0'], onReady: (c) => { try { c.kill('SIGUSR1'); } catch { } } }))[0]);
     ac6.push(holdLines(await run({ plan: 'accessorHog' }))[0]);
   }
   ok(verdictOf(st6.every((l) => l && /not sampled \(a debugger is attached\)/.test(l) && !NATIVE_WORDS.test(l))), `6 — a port opened in the same tick as a hold, 3 runs: the sample itself answers «stand down» — «not sampled (a debugger is attached)», never native: ${st6[0]}`, st6);
@@ -912,7 +912,7 @@ async function legConditions() {
   const pr = await run({ plan: 'prep' });
   const pl = holdLines(pr).find((l) => /src\/hogs\.js:12/.test(l));
   ok(gateOf(pl) && !pl.includes(ROOT) && gateOf(new RegExp(` — JavaScript${WAITED}: `).test(pl)) && !/slowPrepHook/.test(pl), `condition 2: a hold inside the program's own stack formatting — V8's string form read for LOCATIONS only (a name there cannot be told from the text around it), repo-relative, no absolute path: ${pl}`, pr.lines);
-  const sc = await run({ plan: 'stopcont' }, { onReady: (c) => { setTimeout(() => { try { process.kill(c.pid, 'SIGSTOP'); } catch { } setTimeout(() => { try { process.kill(c.pid, 'SIGCONT'); } catch { } }, 1300); }, 100); } });
+  const sc = await run({ plan: 'stopcont' }, { onReady: (c) => { setTimeout(() => { try { c.kill('SIGSTOP'); } catch { } setTimeout(() => { try { c.kill('SIGCONT'); } catch { } }, 1300); }, 100); } });
   const sl = holdLines(sc).find((l) => /not running \(stopped, frozen or blocked\)/.test(l));
   ok(gateOf(sl) && verdictOf(/^\[loop-hold\] the main loop was held 1\.[0-5](–1\.[0-5])? s — not running \(stopped, frozen or blocked\): the main thread ran 0\.0 s of the 1\.\d s measured/.test(sl)), `condition 9: a process stopped 1.3 s (SIGSTOP / SIGCONT — a paused container or VM) ⇒ the fifth verdict, not running: ${sl}`, sc.lines);
   const op = await run({ plan: 'openPort' });
@@ -980,7 +980,7 @@ async function legRound3(node, tag) {
       const seen = { stopAt: null, contAt: null }, flag = path.join(ROOT, `stop-flag-${++sceneN}`);
       const r = await run1({ plan: 'lateJs', hogAt: 500, hogMs: 400, samplesPerHold: 1, tree }, { node, env: { LH_STOP_FLAG: flag }, onReady: (c) => {
         const iv = setInterval(() => { let st = ''; try { const t = fs.readFileSync(`/proc/${c.pid}/stat`, 'utf8'); st = t.charAt(t.lastIndexOf(')') + 2); } catch { clearInterval(iv); return; }
-          if (st === 'T') { clearInterval(iv); seen.stopAt = Date.now(); setTimeout(() => { seen.contAt = Date.now(); try { process.kill(c.pid, 'SIGCONT'); } catch { } }, STOP_MS); } }, 2);
+          if (st === 'T') { clearInterval(iv); seen.stopAt = Date.now(); setTimeout(() => { seen.contAt = Date.now(); try { c.kill('SIGCONT'); } catch { } }, STOP_MS); } }, 2);
         c.once('exit', () => clearInterval(iv)); } });
       const tw = r.out && r.out.checks.truth, line = holdLines(r).find((l) => l.startsWith('[loop-hold] the main loop was held')) || null;
       const h = ((r.out && r.out.report.holds) || []).find((x) => !x.boot && x.ms >= 100) || null;

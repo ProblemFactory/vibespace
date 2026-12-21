@@ -47,12 +47,15 @@ import { scratch, freePort } from './scratch.mjs';
 import { markTimedOut } from './lib/timed-out.mjs'; // the flake census r2: a wait that runs out SAYS so
 import { mutantCopies, copiesCensus, sweepLegacy } from './mutant-copy.mjs';
 import { verdictOf, gateOf } from './lib/check.mjs';
-import { endIdsGraced, idOf, signalRoad } from './lib/ends-by-identity.mjs';   // r7311 (lane bl-windows): its display processes end SIGTERM first
+import { endChild, endGroup, endIdsGraced, holdGroup, idOf, signalRoad } from './lib/ends-by-identity.mjs';   // r7311 (lane bl-windows): its display processes end SIGTERM first
 const require = createRequire(import.meta.url);
 
 const repo = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 let pass = 0, fail = 0, skipped = 0;
 const ok = (c, name, extra) => { if (typeof c !== 'boolean') throw new TypeError(`ok: its condition is a ${typeof c}, not a boolean — the arguments are swapped, or a value stands where a comparison belongs`); if (c) { pass++; console.log(`  ✓ ${name}`); } else { fail++; console.error(`  ✗ ${name}${extra !== undefined ? '\n    ' + (typeof extra === 'string' ? extra : JSON.stringify(extra)) : ''}`); } };
+// 主开发 r14719 (2), row B-a2fc slice B (lane bl-tests-a): an END of this suite's own child goes through its HANDLE (endChild) and its
+// answer is READ — sent, or the handle's own exit already in; an end that sent nothing to a child still standing is a red by name
+const endOwn = (c, signal = 'SIGKILL') => { const r = endChild(c, signal); if (!r.ok && c && c.exitCode === null && c.signalCode === null) ok(false, `END NOT SENT: ${signal} to this suite's own child ${c.pid} — ${r.why} (its exit is not in)`, r); return r; };
 // B-0d3e: a red control's product edit, its anchor judged BY NAME — any count but one (for 'all' / 'join' / 'first' or a /g
 // anchor: none) is a red row of this suite's own check naming the anchor and the file; the copy is then built as before (nothing
 // crashes). 'first' = an anchor the product holds more than once today: the first one is patched, as it always was
@@ -1180,7 +1183,7 @@ function markerPids(id) {
   ok(gateOf(alive(liveRec.pid)) && k.get('da-r3b-live').state === 'ready', 'a process carrying a LIVE record\'s marker is adopted, never reaped by the belt');
   ok(k.get('da-r3b-ours').state === 'exited', 'the terminal record stays terminal (the belt reaps, it does not re-judge)');
   await k.stop('da-r3b-live'); k.shutdown(); await new Promise((r) => rfb.close(r));
-  try { process.kill(foreign.pid, 'SIGKILL'); } catch {}
+  endOwn(foreign);
 }
 { // (c) an identity nobody recorded is NOT proven: null starttimes never make a recycled pid a verified leader
   const strangers = [0, 1, 2].map(() => { const c = spawn('sleep', ['3600'], { detached: true, stdio: 'ignore' }); c.unref(); children.push(c); return c; });
@@ -1206,7 +1209,7 @@ function markerPids(id) {
   const k2 = K.create({ ...PINNED, dataDir: dataDir2, env: baseEnv, broadcast: () => {}, display: { ...D, sameProcess: preFixSame }, log: { log() {}, warn() {}, error() {} } }); keepers.push(k2);
   await k2.adoptAll(); await sleep(300);
   ok(verdictOf(victims.every((c) => !alive(c.pid))), 'CONTROL: with the pre-fix sameProcess (null starttime ⇒ liveness) the same adoption SIGKILLs all three strangers', victims.map((c) => alive(c.pid)));
-  for (const c of [...strangers, ...victims]) { try { process.kill(c.pid, 'SIGKILL'); } catch {} }
+  for (const c of [...strangers, ...victims]) endOwn(c);
 }
 { // (d) the runaway guard counts the work of children the application has already REAPED
   const churn = { id: 'churn', label: 'churning burner', exec: 'sh', args: ['-c', 'while :; do yes | head -c 30000000 >/dev/null; done'], category: 'test' };
@@ -1237,10 +1240,11 @@ function markerPids(id) {
   // (2026-09-21). So the leg kills the parent FIRST (`kill -9 $$` right after the fork) and the burner 0.7 s later.
   const pidFile = path.join(root, 'orphan-burner.pid');
   const loop = spawn('sh', ['-c', `while :; do sh -c 'yes >/dev/null & echo $! > "${pidFile}"; kill -9 $$'; sleep 0.7; kill -9 "$(cat "${pidFile}")" 2>/dev/null; done`], { detached: true, stdio: 'ignore' }); loop.unref(); children.push(loop);
+  const loopRec = holdGroup(loop);   // 主开发 r14719, row B-a2fc slice B: the burner's group held at its leader's spawn (a detached leader leads its own session)
   await sleep(2500);
   const parent = D.procSample(loop.pid);
   ok(gateOf(parent) && parent.reapedTicks < 20 && parent.cpuTicks < 5, `BOUNDARY: after 2.5 s of orphaned-burner churn (~3 × 70 ticks burned) the loop's own reaped ticks are ${parent && parent.reapedTicks} (init reaped every yes — its parent was dead first; a per-session cgroup odometer is the only reader that would see it — deferred, named in the kb)`, parent);
-  try { process.kill(-loop.pid, 'SIGKILL'); } catch {}
+  { const g = endGroup(loopRec, 'SIGKILL'); if (!g.ok) ok(false, `END NOT SENT: the burner loop's group (leader ${loop.pid}) — ${g.why}`, g); }   // 主开发 r14719: the group ended by its record, its answer read
   try { const op = Number(fs.readFileSync(pidFile, 'utf8').trim()); if (op > 1) process.kill(op, 'SIGKILL'); } catch {}
 }
 { // (e) an EnableContinuousUpdates from the shipped client does not blind the idle clock (through the real bridge)
@@ -1512,7 +1516,7 @@ console.log('§12 THE XPRA RUNG (P8-2): the default ladder picks it, one xpra pe
     await sleep(200);
     ok(!D.pidAlive(stray.pid), 'a terminal record\'s recorded x (pid AND starttime match) is reaped at boot by IDENTITY — the marker was never needed');
     ok(verdictOf(D.pidAlive(stray2.pid)), 'CONTROL: the same shape with a WRONG starttime (a recycled pid) is never signalled');
-    try { process.kill(stray2.pid, 'SIGKILL'); } catch {}
+    endOwn(stray2);
     kb.shutdown();
     // (g) A CRASHED xpra LEAKS NOTHING (2026-09-22, the verifier's xvfb-leak repro): xpra's own Xvfb inherits a
     // SANITISED env — no session marker — so a DEAD xpra's Xvfb (sid = that dead pid) was proven by nothing and
@@ -1569,7 +1573,7 @@ setInterval(() => {}, 1000);
     await until(() => (!D.pidAlive(strayA.pid) ? true : null), 6000);
     ok(!D.pidAlive(strayA.pid), 'the boot belt reaps a terminal record\'s leftover that carries only its XAUTHORITY (the Xvfb shape: sanitised env, own session)');
     ok(verdictOf(D.pidAlive(strayB.pid)), 'CONTROL: the same shape naming ANOTHER id\'s Xauthority path is never signalled');
-    try { process.kill(strayB.pid, 'SIGKILL'); } catch {}
+    endOwn(strayB);
     kg3.shutdown();
     // CONTROL: the pre-fix keeper (the marker was the only evidence) leaks the Xvfb on the same crash
     const { mod: KX } = mutant('xvfb', [["  const needlesOf = (rec) => (!M.capsOf(rec, backends).ownsDisplay ? [sessionMarker(rec.id)] : [sessionMarker(rec.id), `XAUTHORITY=${path.join(logRoot, rec.id, 'Xauthority')}`]);", "  const needlesOf = (rec) => [sessionMarker(rec.id)]; // pre-fix: the marker was the only evidence"]]);
@@ -2081,7 +2085,7 @@ console.log('§17 the exit sweep\'s Xvfb-for-Xpra rule — by EVIDENCE (dead own
   ok(verdictOf(hit.includes(gone.pid)), `an Xvfb-for-Xpra-S<dead owner> whose cwd was a DELETED scratch dir of this suite's family (run pid dead) is an orphan by evidence (${gone.pid})`, hit);
   ok(!hit.includes(live.pid), 'CONTROL: the same name and a dead owner, but its scratch dir still EXISTS (a live run\'s) — not touched', hit);
   ok(!hit.includes(ownerAlive.pid), 'CONTROL: a gone scratch dir, but its named xpra owner is ALIVE — not touched', hit);
-  for (const c of [gone, live, ownerAlive]) { try { process.kill(c.pid, 'SIGKILL'); } catch {} }
+  for (const c of [gone, live, ownerAlive]) endOwn(c);
 }
 
 console.log('§18 B-bfe6 — a BROWSER as a desktop app: its OWN profile dir (created 0700, the argv names it, removed with the session unless kept), refusals by name, the boot belt');

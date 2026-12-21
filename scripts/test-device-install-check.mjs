@@ -30,12 +30,16 @@ import { createRequire } from 'node:module';
 import { scratch, endDaemonsAndWait, deadPort } from './scratch.mjs';   // r5404: + the harness's own end-and-wait
 import { agentdBundle } from './agentd-bundle.mjs';   // B-ba47's class: the daemon bundled at a stamp, nothing written under src/
 import { verdictOf, gateOf } from './lib/check.mjs';
+import { endChild } from './lib/ends-by-identity.mjs';   // 主开发 r14719, row B-a2fc slice B: an END through the handle
 const require = createRequire(import.meta.url);
 const REPO = path.resolve(new URL('..', import.meta.url).pathname);
 const T0 = Date.now();
 
 let pass = 0, fail = 0;
 const ok = (c, n, d) => { if (typeof c !== 'boolean') throw new TypeError(`ok: its condition is a ${typeof c}, not a boolean — the arguments are swapped, or a value stands where a comparison belongs`); if (c) { pass++; console.log('  ✓ ' + n); } else { fail++; console.error('  ✗ ' + n + (d !== undefined ? '\n    ' + (typeof d === 'string' ? d : JSON.stringify(d)) : '')); } };
+// 主开发 r14719 (2), row B-a2fc slice B (lane bl-tests-a): an END of this suite's own child goes through its HANDLE (endChild) and its
+// answer is READ — sent, or the handle's own exit already in; an end that sent nothing to a child still standing is a red by name
+const endOwn = (c, signal = 'SIGKILL') => { const r = endChild(c, signal); if (!r.ok && c && c.exitCode === null && c.signalCode === null) ok(false, `END NOT SENT: ${signal} to this suite's own child ${c.pid} — ${r.why} (its exit is not in)`, r); return r; };
 // B-0d3e: a red control's product edit, its anchor judged BY NAME — any count but one (for 'all' / 'join' / 'first' or a /g
 // anchor: none) is a red row of this suite's own check naming the anchor and the file; the copy is then built as before (nothing
 // crashes). 'first' = an anchor the product holds more than once today: the first one is patched, as it always was
@@ -257,7 +261,7 @@ console.log('--no-check writes them; the right token installs and dials in');
     const mj = await waitFor(() => { try { return JSON.parse(fs.readFileSync(path.join(mroot, 'state', 'dial.json'), 'utf8')); } catch { return null; } }, 8000);
     const mup = await waitFor(() => DP.agentdDials.has('icdev'), 20000);
     ok(gateOf(mj) && mj.token === pair.dialToken && (fs.statSync(path.join(mroot, 'state', 'dial.json')).mode & 0o777) === 0o600 && !!mup, 'verify-r3 B-inst: the manual form (the token in the daemon\'s environment, `--dial <url>` alone) persists the token at 0600 and dials in — r2 read argv[0] (the node binary\'s path) as the token when the flag was absent', mj);
-    try { process.kill(md.pid, 'SIGTERM'); } catch { }
+    endOwn(md, 'SIGTERM');
     await waitFor(() => !DP.agentdDials.has('icdev'), 8000);
     // B-inst r2: its SELF-UPGRADE RE-EXEC carries the flags (`--dial <url>`) and not the token (removed from the environment
     // on purpose) — the re-exec'd daemon must keep the pairing on disk, not write `token: ''` over it (reproduced before the fix)
@@ -417,7 +421,7 @@ console.log('a re-pair retires the older installs of the SAME hub, after the new
     let dm = null; try { dm = await DP.deviceForDial('icdev'); } catch (e) { dm = { error: e.message }; }
     const hub = await waitFor(() => { try { return JSON.parse(fs.readFileSync(dj, 'utf8')).hub || null; } catch { return null; } }, 6000, 200);
     try { dm && dm.stop && dm.stop(); } catch { }
-    try { process.kill(d.pid, 'SIGTERM'); } catch { }
+    endOwn(d, 'SIGTERM');
     await waitFor(() => !DP.agentdDials.has('icdev'), 10000);
     let said = ''; try { said = fs.readFileSync(errFile, 'utf8').trim().split('\n').slice(-2).join(' / ').slice(-300); } catch { }
     return { up: !!up, hello: !!(dm && !dm.error), hub, cfg: JSON.parse(fs.readFileSync(dj, 'utf8')), cleanStart: was.gone, exit, said };

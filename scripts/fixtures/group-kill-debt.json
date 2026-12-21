@@ -11,7 +11,7 @@
 "scripts/test-cli-env.mjs": 1,
 "scripts/test-cli-missing-chrome.mjs": 2,
 "scripts/test-desktop-app-fixed.mjs": 2,
-"scripts/test-desktop-app-keeper.mjs": 3,
+"scripts/test-desktop-app-keeper.mjs": 2,
 "scripts/test-desktop-app-rung-chrome.mjs": 4,
 "scripts/test-desktop-app-snap.mjs": 1,
 "scripts/test-desktop-display-modes-chrome.mjs": 1,

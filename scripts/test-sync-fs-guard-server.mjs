@@ -36,7 +36,7 @@ const PLACE = (p) => createRequire(import.meta.url)(path.join(repo, 'src/server/
 // the exit hooks run in order: OURS first (unmount, end the daemon), then the scratch dirs' removal (a mounted dir stays)
 let rclone = null, srv = null, mounted = false, wt = null, MNT = null;
 const cleanup = () => {
-  try { rclone && process.kill(rclone.pid, 'SIGCONT'); } catch { }
+  try { rclone && rclone.kill('SIGCONT'); } catch { }   // 主开发 r14719, row B-a2fc slice B: a state signal through the handle (its premise legs judge it)
   try { srv && srv.kill('SIGKILL'); } catch { }
   try { wt && endRootedProcesses(wt); } catch { }
   if (mounted) { try { spawnSync(FUSERMOUNT, ['-u', '-z', MNT], { timeout: 5000 }); } catch { } }
@@ -94,7 +94,7 @@ const said = await untilLog(new RegExp(`\\[mount-guard\\] readFileSync\\(${esc(P
 ok(!!said, `the journal names the call, its site and the mount: ${said}`, log().split('\n').filter((l) => /mount-guard/.test(l)));
 
 console.log('② the mount hung: the server keeps answering');
-process.kill(rclone.pid, 'SIGSTOP');
+rclone.kill('SIGSTOP');
 const probe = spawnSync('timeout', ['-s', 'KILL', '2', 'stat', TASK], { encoding: 'utf8' }); // a CHILD asks the mount (never this process)
 ok(probe.status !== 0 && !/Size:/.test(probe.stdout || ''), `PREMISE: the mount is hung (a child's stat got no answer in 2 s: exit ${probe.status} ${probe.signal || ''})`);
 const [b, during] = await Promise.all([importTask(), (async () => { await sleep(50); return get('/api/boot'); })()]);
@@ -105,16 +105,16 @@ await stop();
 
 console.log('③ CONTROL — the guard off (log only): the same call holds the whole server, and the witness names it');
 start('logonly', { 'mounts.mainThreadSyncGuard': false });
-process.kill(rclone.pid, 'SIGCONT');
+rclone.kill('SIGCONT');
 ok(verdictOf(await untilUp()), 'the scratch server answers (mounts.mainThreadSyncGuard = false)');
-process.kill(rclone.pid, 'SIGSTOP');
+rclone.kill('SIGSTOP');
 const held = importTask(30000);
 await sleep(300);
 const frozen = await get('/api/boot', 2000);
 ok(frozen.status === 0, `CONTROL: GET /api/boot gets NO answer while the call waits on the hung mount (${frozen.error || frozen.status}, ${frozen.ms} ms)`, frozen);
 const live = await untilLog(new RegExp(`\\[sync-fs\\] the main thread has waited \\d+ s in readFileSync\\(${esc(PLACE(TASK))}\\) — the kernel: \\S+ in \\S+`), 14000);
 ok(!!live, `WHILE it holds, the watchdog thread names the call and the kernel's wait: ${live}`);
-process.kill(rclone.pid, 'SIGCONT');   // ≥ 10 s held by now (the watchdog's own threshold): past the For-you item's 5 s
+rclone.kill('SIGCONT');   // ≥ 10 s held by now (the watchdog's own threshold): past the For-you item's 5 s
 const c = await held;
 ok(c.status === 200 || c.status === 400, `the call returns once the mount answers (${c.status} after ${c.ms} ms)`, c);
 const allowed = await untilLog(new RegExp(`\\[mount-guard\\] readFileSync\\(${esc(PLACE(TASK))}\\) from src/task-groups\\.js:\\d+ TaskGroupManager\\.importFromFile ran on the mount ${esc(PLACE(MNT))} — mounts\\.mainThreadSyncGuard is off \\(log only\\)`));

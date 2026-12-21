@@ -106,10 +106,14 @@ import { createRequire } from 'node:module';
 import { scratch } from './scratch.mjs';
 import { mutantCopies, copiesCensus, sweepLegacy } from './mutant-copy.mjs';
 import { verdictOf, gateOf } from './lib/check.mjs';
+import { endChild } from './lib/ends-by-identity.mjs';   // 主开发 r14719, row B-a2fc slice B: an END through the handle
 const require = createRequire(import.meta.url);
 
 let pass = 0, fail = 0, skipped = 0;
 const ok = (c, name, extra) => { if (typeof c !== 'boolean') throw new TypeError(`ok: its condition is a ${typeof c}, not a boolean — the arguments are swapped, or a value stands where a comparison belongs`); if (c) { pass++; console.log(`  ✓ ${name}`); } else { fail++; console.error(`  ✗ ${name}${extra !== undefined ? '\n    ' + (typeof extra === 'string' ? extra : JSON.stringify(extra)) : ''}`); } };
+// 主开发 r14719 (2), row B-a2fc slice B (lane bl-tests-a): an END of this suite's own child goes through its HANDLE (endChild) and its
+// answer is READ — sent, or the handle's own exit already in; an end that sent nothing to a child still standing is a red by name
+const endOwn = (c, signal = 'SIGKILL') => { const r = endChild(c, signal); if (!r.ok && c && c.exitCode === null && c.signalCode === null) ok(false, `END NOT SENT: ${signal} to this suite's own child ${c.pid} — ${r.why} (its exit is not in)`, r); return r; };
 const skip = (why) => { skipped++; console.log(`  ⚠ SKIP: ${why}`); };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const run = (bin, args, env = process.env, timeout = 8000) => new Promise((res) => execFile(bin, args, { env, timeout, encoding: 'utf8' }, (err, stdout, stderr) => res({ err, stdout: String(stdout || ''), stderr: String(stderr || '') })));
@@ -306,7 +310,7 @@ console.log('§2b the cancellable injection (lane E verify r2, L5): killed by IT
   ok(typePid > 0 && !typeAlive && verdictOf(decoyAlive), `the cancel killed THE child the lease owned (pid ${typePid} gone) and nothing else — the same-named decoy (pid ${decoy.pid}) still runs`);
   const keyup = lines.find((l) => / keyup /.test(l)) || '';
   ok(gateOf(r.released) && r.released.via === 'xdotool' && gateOf(/\bU0068\b/.test(keyup)) && gateOf(/\bU0057\b/.test(keyup)) && gateOf(/\bReturn\b/.test(keyup)) && verdictOf(/\bShift_L\b/.test(keyup)), `…then the release pass: no display for XTEST here, so \`xdotool keyup\` of every key the text could hold (${keyup.split(' ').slice(2, 9).join(' ')} …)`);
-  try { process.kill(decoy.pid, 'SIGKILL'); } catch { }
+  endOwn(decoy);
   // the TIMEOUT kill releases too (the old fixed timeout killed a long type mid-text and left the key held)
   fs.writeFileSync(log, '');
   const k = await WT.injectKey({ bins: { xdotool: fake }, xenv: xenv0, chord: WT.parseChord('ctrl+s'), timeout: 200 });
@@ -1545,7 +1549,7 @@ console.log('§4 the engine over a fake keeper + the routes');
       const cu = await f5(Eu.plain);
       ok(!(cu.during.unmatched === 1 && cu.during.undecided === 1 && cu.groupRowUndecided), `control (F5) FAILS: the fault is counted as nobody (${JSON.stringify(cu.during)})`);
       for (const E of [Eu.plain, Eu.win, Eu.desk]) E.shutdown();
-      try { process.kill(sleeper.pid, 'SIGKILL'); } catch { }
+      endOwn(sleeper);
       for (const r of copiesCensus(MUTW.files, MUTW.dir, repo, { minCopies: 1 + sites.filter((x) => !x.annotated).length + 5 })) ok(verdictOf(r.pass), '§5 tree: ' + r.name, r.pass ? undefined : r.detail);
     }
     // THE REQUEST (D3) over a stub ladder
