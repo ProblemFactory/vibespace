@@ -1246,7 +1246,7 @@ class JobManager {
     const bound = this.d.recReadBoundMs || REC_READ_BOUND_MS;
     let inBound = null; const bounded = new Promise((r) => { inBound = r; });
     const t = setTimeout(() => { if (this._archiveAskP === p && !this.archive && !this._unread.archive && !this._unreadStopped) this._archiveFirstHold(bound); inBound(); }, bound); t.unref?.();
-    const p = this._archiveAskP = (this.d.recFs || fs.promises).readFile(this.archiveFile, 'utf-8').then((text) => ({ text }), (error) => ({ error })).then((read) => {   // d.recFs: a suite's stand-in file layer (the records' own seam)
+    const p = this._archiveAskP = (this.d.archiveFs || fs.promises).readFile(this.archiveFile, 'utf-8').then((text) => ({ text }), (error) => ({ error })).then((read) => {   // d.archiveFs: a suite's stand-in file layer for the archive (its own seam: a records' stand-in never holds it)
       clearTimeout(t); if (this._archiveAskP === p) { this._archiveAskP = null; this._archiveInBound = null; }
       inBound();
       if (this._unreadStopped || this._archiveDisarmed) return null;
