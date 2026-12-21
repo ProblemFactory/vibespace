@@ -155,6 +155,7 @@ const AGE_MS = 150;   // C2: the margin handed to these engines (listingAgeMs) �
 // ════════ §8 主开发 r12854 F-D (R1–R6, N1, N5): THE SHORT ROUND's SMALL REQUIRED THINGS ════════
 const IGNORE_LISTING_MS = 400;   // R3: the listing bound handed to the engine (listingMs) in the scene whose child ignores its first signal
 const IGNORE_RACE_MS = IGNORE_LISTING_MS * 3 + 1000;   // r13120 (1): the window the pass must settle in — its bound and the engine's settle margin (500 ms) leave 1.3 s of slack, not 0.3; only the red (it never settles) waits it out
+const TICKS_WAIT_MS = 15000;   // R3 (b), r14631 follow: the bound on every tick of a scene's engine (the boot tick waits on a listing bound 4000 ms, then its settle)
 const HOLDE = path.join(D, 'listing-e-held'), HANGE = path.join(D, 'listing-e-hangs');
 const cronRec = (dd, id) => ({ id, kind: 'cron', name: 'fd cron ' + id, state: 'scheduled', desiredUp: true, owner: {}, access: { view: 'all', control: 'all' }, schedule: { everyMs: 3600e3 }, action: { type: 'spawn-task', task: { cmd: { argv: ['/bin/true'], cwd: dd } } }, nextFireAt: Date.now() - 1000, createdAt: Date.now() - 7200e3 });
 // r12858 (1): NEVER TWO CHILDREN — a listing child that has not ENDED (its pass settled at its bound) holds the next passes: they ask nothing
@@ -202,6 +203,9 @@ async function ticksScene(JM, tag, { hold = false } = {}) {
   const e = fbEngine(JM, dd, { listingMs: 4000 });
   let waiters = 0; const pl0 = e.jm._passListing.bind(e.jm); e.jm._passListing = () => { waiters++; return pl0(); };
   const started = new Set(), sr0 = e.jm._spawnRun; e.jm._spawnRun = (j, r, ...a) => { started.add(r); return sr0.call(e.jm, j, r, ...a); };   // each run's own counted start
+  // r14631 follow: EVERY TICK OF THIS ENGINE's LIFE, kept before init — the one that waits is the ENGINE's OWN BOOT TICK (init calls _cronTick
+  // at once and the record's slot is already due), so the scene's own ticks each find it waited on and return at once; only its resume fires
+  const allTicks = [], ct0 = e.jm._cronTick; e.jm._cronTick = (...a) => { const p = ct0.apply(e.jm, a); allTicks.push(p); return p; };
   const out = {};
   try {
     e.jm.init();
@@ -211,15 +215,16 @@ async function ticksScene(JM, tag, { hold = false } = {}) {
     if (hold) { e.jm._cronHeld = 'placed'; e.jm._onDisk = () => ({ ok: false, why: 'placed' }); }   // PLACED: the schedule held while the tick waits
     out.listingHeld = !!e.jm._listingOut;   // r14631 (c): THE FORMATION — the one listing still out (held) when the hold is let go: the ticks waited on it
     fs.rmSync(HOLDE, { force: true });
-    await Promise.all(ticks.map((t) => t.catch(() => { })));
+    out.ticks = allTicks.length; out.mine = ticks.length;
+    out.ticksSettled = await Promise.race([Promise.all(allTicks.map((t) => t.catch(() => { }))).then(() => true), sleep(TICKS_WAIT_MS).then(() => false)]);   // the boot tick's too: its listing's bound and settle, well inside
     setA(null);
     // 主开发 r14606 / r14631 (R3 (b)): EACH RUN's OWN START IS THE FACT, NEVER A WINDOW — _spawn makes no start at once: the run's intent rides the
     // jobs file; at THAT landing the engine hands the run's SPEC and rides it; the counted start (_spawnRun) runs at the SPEC's landing
     // (_spawn, _specStore, its ride, _spawnLanded) — and the writer answers its waiters before it runs what rode a landing. So the leg awaits the
-    // jobs file's landing (every fire's run exists by then: the ticks have settled), then for EVERY run made in this life its OWN fact — started
-    // (counted), cancelled, or ended not started — bounded long, its expiry said by name; with no run at all the absence is the fact. What the
-    // read can miss: nothing a settled tick made (a second fire's run is awaited like the first); what it cannot see: a tick that had not
-    // settled — none (the ticks are awaited first)
+    // jobs file's landing (every fire's run exists by then: EVERY tick of the engine's life has settled, the boot tick's too), then for EVERY run
+    // made in this life its OWN fact — started (counted), cancelled, or ended not started — bounded long, its expiry said by name; with no run
+    // at all the absence is the fact. What the read can miss: nothing a settled tick made (a second fire's run is awaited like the first); what
+    // it cannot see: a tick that had not settled — named red (ticksSettled), never read as an absence
     try { await e.jm._writer().whenDurable([e.jm.file]); } catch { }
     const runs = [...e.jm.jobs.values()].flatMap((j) => (j.runs || []).filter((r) => r._waitsHere));
     out.runs = runs.length;
@@ -256,8 +261,9 @@ ok(eC.first && eC.during.asks === 1 && eC.during.b && eC.during.c && eC.after ==
 ok(eCR.during.asks >= 2, 'RED (today\'s, in a copy): the pass after the settle asks a SECOND listing while the first child still runs — the law above bites', eCR);
 ok(eI.settled && eI.settledIn < IGNORE_RACE_MS && !eI.outAfter && eI.fresh, `F-D R3 (a) A LISTING CHILD THAT IGNORES ITS FIRST SIGNAL: the pass's promise settled by itself (${eI.settledIn} ms against a ${IGNORE_LISTING_MS} ms bound), nothing left out, the next pass asked a FRESH listing`, eI);
 ok(!eIR.settled && eIR.outAfter, 'RED (today\'s, in a copy: SIGTERM and no settle of its own): the pass stays out while the child ignores its signal — every later pass would join it for good — the law above bites', eIR);
-// r14631: a scene judged only where it FORMED (its listing held while the ticks waited) and its runs' own starts SETTLED — each else named
-const r3b = (x, cond, name) => (!x.listingHeld ? ok(false, `NOT FORMED — ${name}: the listing was not held while the ticks waited — nothing of it is judged`, x) : !x.settled ? ok(false, `${name}: a run's own start did not settle in 10 s (not started, not cancelled, not ended) — nothing more is read`, x) : ok(cond, name, x));
+// r14631: a scene judged only where it FORMED (its listing held while the ticks waited), EVERY tick of its engine settled (the boot tick's
+// too: the one that waits) and its runs' own starts SETTLED — each else named
+const r3b = (x, cond, name) => (!x.listingHeld ? ok(false, `NOT FORMED — ${name}: the listing was not held while the ticks waited — nothing of it is judged`, x) : !x.ticksSettled ? ok(false, `${name}: a tick of the engine (its boot tick's included) did not settle in ${TICKS_WAIT_MS / 1000} s — nothing more is read`, x) : !x.settled ? ok(false, `${name}: a run's own start did not settle in 10 s (not started, not cancelled, not ended) — nothing more is read`, x) : ok(cond, name, x));
 r3b(eT, eT.waiters === 1 && eT.spawns === 1, 'F-D R3 (b) THREE TICKS during one slow listing: ONE waited, ONE fire (each run\'s own start awaited)');
 r3b(eTR, eTR.waiters >= 3, 'RED (today\'s, in a copy): every tick waited on the one listing (the engine\'s own boot tick too; each would resume with what it read before) — the law above bites');
 r3b(eH, eH.spawns === 0 && eH.runs === 0, 'F-D R3 (b) A TICK RESUMED AFTER ITS SCHEDULE WAS HELD fires NOTHING (its guard read again after the wait; no run made: the absence is the fact)');
