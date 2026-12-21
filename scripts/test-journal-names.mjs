@@ -775,9 +775,9 @@ function judgeWith(text, { literals = LITERAL, each = true, file = null, codeNam
     if (WRAP_G) for (const x of line.matchAll(WRAP_G)) if (!inSeam(x)) seams.push([x, 'wrap']);
     seams.sort((a, b) => a[0].index - b[0].index);
     if (file && notSeams[file] && seams.length) {   // r14540: a bare say( / journal( / log( the NOT A SEAM list names for this file, within what it admits
-      const kept0 = seams.splice(0);
+      const kept0 = seams.splice(0), docLine = /^\s*(?:\*|\/\*)/.test(line);   // a row's calls are CODE: a doc comment's line (« *  say() …») is never admitted
       for (const sm of kept0) {
-        const nm = sm[1] === 'seam' ? (/^(say|journal|log)\($/.exec(sm[0][0]) || [])[1] : undefined, row = nm ? notSeams[file][nm] : undefined;
+        const nm = sm[1] === 'seam' && !docLine ? (/^(say|journal|log)\($/.exec(sm[0][0]) || [])[1] : undefined, row = nm ? notSeams[file][nm] : undefined;
         const at = `${file} ${nm}`, n = notSeamMet.get(at) || 0;
         if (row && n < (row.calls || 0)) { notSeamMet.set(at, n + 1); continue; }
         seams.push(sm);
@@ -1132,6 +1132,7 @@ function tableFindings(census, table, ratchet = JOURNAL_NAMES_RATCHET, lanes = L
     'CONTROL: the same call in a file the list does not name stays a seam (a variable not followed)': U(judgeText(NS, { file: 'y.js', notSeams: nsT }), 'a variable not followed') === 1,
     'CONTROL: one call more in that file stays a seam, the row admitting one': U(judgeText(NS2, { file: 'w.js', notSeams: { 'w.js': { journal: { calls: 1, kind: 'data-file', why: 'one' } } } }), 'a variable not followed') === 1,
     'CONTROL (RED): a row whose call the file does not hold meets nothing (the pin reads it idle)': notSeamMet.get('x.js journal') >= 1 && !notSeamMet.get('z.js journal'),
+    'a doc comment\'s line naming the call is never admitted — the row admits the code call (its gate\'s one red: channel-store\'s « *  say() …» line took the admission)': same(judgeText(`/**\n *  say() — a word of a doc comment\n */\nfunction f(ns) { for (const n of ns) say(n); }\n`, { file: 'v.js', notSeams: { 'v.js': { say: { calls: 1, kind: 'callback', why: 'one' } } } }), EMPTY) && notSeamMet.get('v.js say') === 1,
     'the data-file proof holds over a body that appends its file and logs its own failure alone': dataFileHolds(DF("if (e) warn(`[x] the file not written (${e.code})`);"), 'journal', dfRow).ok,
     'RED: a data-file body that GAINS a log call is no proof': !dataFileHolds(DF("warn(`[x] not written`); log.warn('[x] more');"), 'journal', dfRow).ok,
     'RED: a data-file body whose log call carries its keys is no proof': !dataFileHolds(DF('warn(`[x] not written: ${keys}`);'), 'journal', dfRow).ok,
