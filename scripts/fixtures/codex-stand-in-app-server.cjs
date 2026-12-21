@@ -6,6 +6,16 @@
 // turn ends — an interrupted one too by default (the wrapper's Stop comment: measured on 0.153.4); $STAND_IN_NO_DRAIN_ON_INTERRUPT=1: NOT
 // after an interrupt (the vendor's source at 0.177.3, r14081 Q2 — «now» holds under both, R1), and $STAND_IN_START_REFUSE_INTERRUPTED=1
 // refuses thread/queue/start on a thread an interrupt left idle (whether 0.177.3 admits it is not established: both roads are legged).
+// THE ADD (r14701 (3a), R1 — the vendor's source at rust-v0.177.3, quoted in int359/board/rows/r14634-codex-queue-drain-source.md: add
+// → enqueue_item → wake_if_loaded → the idle hook → dispatch_if_idle): an add on an IDLE thread that is NOT interrupted starts the queue's
+// HEAD at once, inside the add, before its answer; an add while a drain is in flight (the head taken, its turn not yet begun:
+// $STAND_IN_DRAIN_ON_LIST, $STAND_IN_DRAIN_LATE_MS) finds the thread busy and starts nothing (the source's per-thread guard). This rule
+// is the source's at 0.177.3 and NOT ESTABLISHED at 0.153.4. $STAND_IN_RESUME_NO_DRAIN=1 plays what the source allows for a resume that
+// starts nothing: the thread RESTORED INTERRUPTED (an add then starts nothing; thread/queue/start works) — NOT the measured road after a
+// kill (r14406 measured a draining resume). No ten-second watcher is played: the source never wakes an Interrupted thread, and no scene
+// holds a row on a not-interrupted idle thread that long. NOT ESTABLISHED (no run on the real program; the three measures are spent):
+// whether a killed — not interrupted — turn can ever restore a thread Interrupted (the measure saw a draining resume once); the real
+// order of a resume's goal turn against the queue's head.
 // $STAND_IN_REFUSE=<method,…>: each named request answered with an error, nothing done (turn/interrupt, thread/queue/delete, …);
 // $STAND_IN_ADD_FAIL=<prefix>: an add whose clientUserMessageId starts with it is answered with an error. $STAND_IN_REFUSE_ONCE=<method,…>:
 // only the FIRST call of each named request is refused. $STAND_IN_LATE_INTERRUPT_MS=<n>: turn/interrupt is answered and the turn ends as
@@ -89,6 +99,7 @@ const DRAIN_AFTER_DELETE = process.env.STAND_IN_DRAIN_AFTER_DELETE === '1';
 let drainNextList = false;
 const LIST_WITNESS = !!(DRAIN_LATE_MS || DRAIN_ON_LIST || GOAL_TURN_TO_LIST || DRAIN_AT_LIST);
 let listsAfterResume = 0, pendingDrain = null;
+let lateDrain = null;        // r14701 (3a): a $STAND_IN_DRAIN_LATE_MS drain in flight — the head taken, its turn not yet begun
 /** a turn of the program's own with no queued row: silent (turn/started only), agentfirst (an agent item first), goal-late (the goal's,
  *  its items held for the n-th list) — each runs on until ended */
 function beginBare(kind) {
@@ -198,6 +209,7 @@ function resumed() {
   if (ROLLOUT) try { const raw = fs.readFileSync(ROLLOUT, 'utf8'); for (const l of raw.split('\n')) { if (!l) continue; try { JSON.parse(l); } catch { torn++; } } if (raw && !raw.endsWith('\n')) fs.appendFileSync(ROLLOUT, '\n'); } catch { }
   if (process.env.STAND_IN_GOAL_CHANGE_AT_RESUME) { goal = { objective: process.env.STAND_IN_GOAL_CHANGE_AT_RESUME, status: 'paused' }; save(); }
   resumedHere = true;
+  if (process.env.STAND_IN_RESUME_NO_DRAIN === '1') interrupted = true;   // r14701 (3a): the thread RESTORED INTERRUPTED — the only resume that starts nothing (the source)
   if (LOSE_AT_RESUME === 'row' || LOSE_AT_RESUME === 'both' || loseRowOnce()) { const n = queue.length; queue = queue.filter((q) => !String(q.clientUserMessageId || '').startsWith('jump-')); evLog({ ev: 'lost', what: 'row', rows: n - queue.length }); }
   if ((LOSE_AT_RESUME === 'pause' || LOSE_AT_RESUME === 'both') && goal && goal.status === 'paused') { goal = { ...goal, status: 'active' }; evLog({ ev: 'lost', what: 'pause' }); }
   if (LOSE_AT_RESUME) save();
@@ -205,7 +217,7 @@ function resumed() {
   setImmediate(() => {
     if (TURN_AT_RESUME && !turn) beginBare(TURN_AT_RESUME);
     if (!turn && goal && goal.status === 'active') { if (GOAL_ITEM_LATE) beginBare('goal-late'); else begin([{ type: 'text', text: 'GOAL-TURN the goal goes on' }]); if (GOAL_TURN_TO_LIST && turn) { clearTimeout(turn.timer); turn.timer = null; turn.toList = GOAL_TURN_TO_LIST; } }
-    if (!turn && !interrupted && process.env.STAND_IN_RESUME_NO_DRAIN !== '1') { if (DRAIN_ON_LIST && queue.length) { pendingDrain = queue.shift(); save(); evLog({ ev: 'took', cid: pendingDrain.clientUserMessageId || null }); } else if (DRAIN_LATE_MS && queue.length) { const q = queue.shift(); save(); evLog({ ev: 'took', cid: q.clientUserMessageId || null }); setTimeout(() => { if (!turn) begin(q.input, q.clientUserMessageId); else { pendingDrain = { ...q, atEnd: true }; } }, DRAIN_LATE_MS); } else drain(); }   // $STAND_IN_RESUME_NO_DRAIN=1: the resume starts nothing of the queue (the wrapper's own start of its row then runs: r14198 F4.4)
+    if (!turn && !interrupted && process.env.STAND_IN_RESUME_NO_DRAIN !== '1') { if (DRAIN_ON_LIST && queue.length) { pendingDrain = queue.shift(); save(); evLog({ ev: 'took', cid: pendingDrain.clientUserMessageId || null }); } else if (DRAIN_LATE_MS && queue.length) { const q = queue.shift(); save(); evLog({ ev: 'took', cid: q.clientUserMessageId || null }); lateDrain = q; setTimeout(() => { lateDrain = null; if (!turn) begin(q.input, q.clientUserMessageId); else { pendingDrain = { ...q, atEnd: true }; } }, DRAIN_LATE_MS); } else drain(); }   // $STAND_IN_RESUME_NO_DRAIN=1: the resume starts nothing of the queue (the wrapper's own start of its row then runs: r14198 F4.4)
   });
 }
 let buf = '';
@@ -261,6 +273,7 @@ process.stdin.on('data', (d) => {
         const q = { id: 'qs-' + (++qSeq), input: p.input || [], clientUserMessageId: p.clientUserMessageId || null };
         queue.push(q);
         if (END_ON_ADD && turn && String(q.clientUserMessageId || '').startsWith(END_ON_ADD)) end('completed');   // the turn ends (and the queue drains its old head) before the add is answered
+        if (!turn && !interrupted && !pendingDrain && !lateDrain) drain();   // r14701 (3a) R1: an add on an idle, not-interrupted thread starts the HEAD inside the add (no drain in flight)
         reply({ queuedSubmission: q });
         break;
       }

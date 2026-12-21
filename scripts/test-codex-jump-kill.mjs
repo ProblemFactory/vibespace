@@ -314,6 +314,10 @@ section('TWICE — r14151: a turn the kill ended ends ONCE at the reader: the en
 });
 
 // ── THE FOLLOW (主开发 r14198, round 335) ──
+// r14701 (3a): EVERY SCENE ON $STAND_IN_RESUME_NO_DRAIN (f1-stop and its two reds, f1-kept and its red, f4-onerun, p2-unread-turn and its
+// red, p2-drops and its two, p2-watch and its red, own-watch and its red) plays the thread RESTORED INTERRUPTED — the only resume the
+// source allows to start nothing — and is NOT the measured road after a kill (r14406: the real program's resume drained); the wrapper's
+// defensive road, its order unchanged (an add on an Interrupted thread starts nothing)
 const GOAL_LINE = 'The running goal was paused for the message and could not be set going again — resume it to go on with it.';
 const noKill = '  const k = { killed: false, listed: 0, ended: 0, stale: 0, unknown: 0, refused: 0, noList: true, cut: false };';
 const noExitScript = (tag, extra = []) => M.write(WREL, [['  const k = JK.killWithDescendants(old, { PI, log });', noKill], ['  try { old.stdin.destroy(); } catch { }', '  '], ...extra].reduce((t, [a, b]) => editAnchor(t, a, b, WREL), WSRC), tag);
