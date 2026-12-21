@@ -126,6 +126,7 @@ const JOURNAL_NAMES_RATCHET = Object.freeze({
     [5, 31],   // 2026-12-21, lane lg-vault-file (B-ae8c's rest, name-shaped calls of four files of the block the release left as they were, a restatement of the ruled call-table form, on apps-ops-door's tip): path.basename of files the hub made — bridge-watch's dtach socket, browser-env's generated config, home-rename's store file, window-targets-engine's store files and a grab's image — one row each (five calls); no product byte; bridge-watch's and window-targets-engine's rows leave the block
     [5, 30],   // 2026-12-21, lane lg-vault-file (B-ae8c's rest, 主开发 r14758 (c), a product byte on the five-file unit's tip): vault-job-door's late read is said by WHICH look was late (its closed word) and the job by its id, never the folder of the program the card checks; the file's row leaves the block
     [5, 29],   // 2026-12-21, lane lg-vault-file (B-ae8c's rest, 主开发 r14762, on vault-job-door's tip): home-rename 192, the refused look's callback handing say the line homeGoneOnDisk formed, is the SECOND row DECLARED HERE (the callback's own parameter, the seam on the line that declares it) — the migration's journal is its admin's only instruction, its lines carry the old home's path and a runnable hint on purpose; the file's row leaves the block
+    [5, 28],   // 2026-12-21, lane lg-vault-file (B-ae8c's rest, 主开发 r14758 (a), on home-rename's tip): browser-env's journalOnce is a SEAM OF ONE FILE (its twelve calls, the text argument alone judged) and its helper journal (664) NOT A SEAM (kind helper: no log call, every line formed inside it written through journalOnce) — the file's row leaves the block
   ]),
   'bl-jobs': Object.freeze([
     [0, 4],   // record 3998: its files' rows as they moved in from lane bl-ci's block
@@ -302,17 +303,47 @@ const codeMemberMet = new Map();   // «file member» → how many times the cen
  *    an exec's whole match; the helpers that hand a head (`heads`) hand their callback the same forms. AND ITS ARGUMENTS PINNED (主开发
  *    r14624): the form check admits a bare name and cannot tell a pattern's captured head from a captured value, so the row pins a
  *    DIGEST of its calls' argument texts (sha256 of them, in their order, one a line): ANY edit of an argument is RED until 主开发 reads
- *    the row again (and the digest is restated with that read). */
+ *    the row again (and the digest is restated with that read);
+ *  - 'helper' (主开发 r14758 (a)): the call's function is the file's own local helper that FORMS its lines inside and writes them only
+ *    through a seam of that file (FILE_SEAMS) — the helper's body holds no log call of its own, and the lines are judged where formed. */
 const NOT_A_SEAM = Object.freeze({
   'src/channel-store.js': Object.freeze({
     journal: Object.freeze({ calls: 6, kind: 'data-file', appends: 'stampsLog', logs: 1, bytes: Object.freeze(['b', 'lineOf']), why: "the store's own stamps file (stampsLog, poll-stamps.log): one JSON line a key, the key and its stamps, appended by fs.writeSync — a data file of the store, never the hub's journal; its one log call is its own write failure (the file's name and the error's code)" }),
     say: Object.freeze({ calls: 1, kind: 'callback', of: 'pauseDoorsOf', callers: Object.freeze({ 'src/server/channels-engine.js': 'sayPaused', 'src/server/groups-engine.js': 'sayPausedDoor' }), why: "pauseDoorsOf's own parameter, the caller's callback, handed a held door's method name (a key of the api: a code name); its two callers print only their own words — channels-engine's sayPaused takes no argument, groups-engine's sayPausedDoor compares the door's code name" }),
+  }),
+  'src/server/browser-env.js': Object.freeze({
+    journal: Object.freeze({ calls: 1, kind: 'helper', writesThrough: 'journalOnce', why: "browser-env's own helper journal(key, res, …): it hands objects (the conversation's browser key, the decision's result), no words; every line it writes is formed INSIDE it from fields of res and goes out through journalOnce(reason, line) — a seam of this file, judged where each line is formed (主开发 r14758 (a), lane lg-vault-file)" }),
   }),
   'src/secret-shapes.js': Object.freeze({
     say: Object.freeze({ calls: 16, kind: 'collector', maker: 'sayer', heads: Object.freeze(['redactUserinfo', 'redactQuery']), argsDigest: '2a2f91d424e98f21cb8f4cb9ad6e2c50f081339ffdbc95361a43855a3589c520', why: "the masking module's own collector of what triggered each mask (sayer: a push of the trigger's head — trimmed, capped by SAID_LEN and SAID_MAX, each once — into the CALLER's said list, for the sender's own answer); redactSecrets binds it once, every other say is a parameter handed it; each call hands a head as written or a fixed phrase, never the value masked (主开发 r14585, lane lg-vault-file); its sixteen argument texts are pinned by their digest — any edit of one is RED until 主开发 reads the row again (r14624)" }),
   }),
 });
 const notSeamMet = new Map();   // «file name» → how many times the census met it (filled by judgeText)
+/** 主开发 r14758 (a) (B-ae8c, lane lg-vault-file): A SEAM OF ONE FILE — a local function of that file that writes the hub's journal by
+ *  another name (its line handed on to a seam inside it): every call of it is a seam of that file, and ONLY its text argument (`textArg`,
+ *  0-based) is judged — what it prints; a dedupe key beside it is never printed. Counted and pinned (exactly `calls` calls on its code lines)
+ *  and PROVED: the file's local function hands its text parameter to a seam of the hub in its body. A row is read by 主开发. */
+const FILE_SEAMS = Object.freeze({
+  'src/server/browser-env.js': Object.freeze({ journalOnce: Object.freeze({ textArg: 1, calls: 12, why: "browser-env's journal of the browser's decisions, a line once a reason a while: journalOnce(reason, line) writes [browser] line through log.warn; the reason is its dedupe key, never printed" }) }),
+});
+const fileSeamMet = new Map();   // «file name» → how many calls of the file's seam the census judged (filled by judgeText)
+/** a FILE_SEAMS row's proof: the file's local function hands its text parameter to a hub seam in its body → { ok, why } */
+function fileSeamHolds(text, name, row) {
+  const m = new RegExp(`\\bfunction\\s+${name}\\s*\\(`).exec(String(text || ''));
+  if (!m) return { ok: false, why: `no local function ${name}` };
+  const [params] = callFrom(text, m.index + m[0].length - 1), ps = splitTop(params.slice(1, -1)).map((x) => x.trim().split('=')[0].trim());
+  const body = bodyOfFn(text, m.index + m[0].length - 1 + params.length) || '', tp = ps[row.textArg];
+  const handed = tp && logCallsIn(body).some((c) => reNm(tp).test(c));
+  return handed ? { ok: true, why: `${name} hands its ${tp} to a seam of the hub` } : { ok: false, why: `${name}'s body hands its text parameter (${tp || '?'}) to no seam` };
+}
+/** a 'helper' NOT A SEAM row's proof: the file's local helper holds no log call of its own and writes through the named file seam */
+function helperHolds(text, name, row) {
+  const m = new RegExp(`\\bfunction\\s+${name}\\s*\\(`).exec(String(text || ''));
+  if (!m) return { ok: false, why: `no local function ${name}` };
+  const [params] = callFrom(text, m.index + m[0].length - 1), body = bodyOfFn(text, m.index + m[0].length - 1 + params.length) || '';
+  const own = logCallsIn(body).length, through = (body.match(new RegExp(`(?<![\\w$.])${row.writesThrough}\\(`, 'g')) || []).length;
+  return own === 0 && through > 0 ? { ok: true, why: `${name} holds no log call of its own, writes ${through} line(s) through ${row.writesThrough}` } : { ok: false, why: `${name}: ${own} log call(s) of its own, ${through} through ${row.writesThrough}` };
+}
 /** 主开发 r14651 (B-ae8c, lane lg-vault-file): DECLARED HERE — a bare name a seam hands that the census cannot follow (the file
  *  declares it more than once), read by the ONE declaration named here: file · the name · the exact text of that declaration · the
  *  seam's line counted from it (`next`: 1 = the line after) · why. THE ROW ADMITS THAT ONE SEAM AND NO OTHER: a seam handed the name
@@ -735,7 +766,7 @@ function judgeText(text, opts = {}) {   // the reader's switch (READ) holds for 
   const before = READ; READ = opts.read || READ_ALL;
   try { return judgeWith(text, opts); } finally { READ = before; }
 }
-function judgeWith(text, { literals = LITERAL, each = true, file = null, codeNames = CODE_NAME_HELPERS, codeCalls = CODE_NAME_CALLS, codeMembers = CODE_NAME_MEMBERS, notSeams = NOT_A_SEAM, declHere = DECLARED_HERE, kept = ADDRESS_KEPT, kinds = KIND_PARTS } = {}) {   // the two options are the r12017 RED controls' readers alone
+function judgeWith(text, { literals = LITERAL, each = true, file = null, codeNames = CODE_NAME_HELPERS, codeCalls = CODE_NAME_CALLS, codeMembers = CODE_NAME_MEMBERS, notSeams = NOT_A_SEAM, declHere = DECLARED_HERE, fileSeams = FILE_SEAMS, kept = ADDRESS_KEPT, kinds = KIND_PARTS } = {}) {   // the two options are the r12017 RED controls' readers alone
   const L = String(text).split('\n'), out = { hits: {}, unseen: {}, at: [], blind: [] }, add = (o, k) => { o[k] = (o[k] || 0) + 1; };
   const starts = [0];
   for (const l of L.slice(0, -1)) starts.push(starts[starts.length - 1] + l.length + 1);
@@ -876,6 +907,7 @@ function judgeWith(text, { literals = LITERAL, each = true, file = null, codeNam
     const seams = [...line.matchAll(SEAM_G)].filter((x) => !(READ.decl && /\bfunction\s*$/.test(line.slice(0, x.index)))).map((x) => [x, 'seam']);   // (a2)
     const inSeam = (x) => seams.some(([y]) => x.index >= y.index && x.index < y.index + y[0].length);
     if (WRAP_G) for (const x of line.matchAll(WRAP_G)) if (!inSeam(x)) seams.push([x, 'wrap']);
+    if (file && fileSeams[file] && !/^\s*(?:\*|\/\*)/.test(line)) for (const [fn, frow] of Object.entries(fileSeams[file])) for (const x of line.matchAll(new RegExp(`(?<![\\w$.])${esc(fn)}\\(`, 'g'))) if (!/\bfunction\s*$/.test(line.slice(0, x.index)) && !inSeam(x)) seams.push([x, 'file', frow, fn]);   // r14758 (a): a seam of this file
     seams.sort((a, b) => a[0].index - b[0].index);
     if (file && notSeams[file] && seams.length) {   // r14540: a bare say( / journal( / log( the NOT A SEAM list names for this file, within what it admits
       const kept0 = seams.splice(0), docLine = /^\s*(?:\*|\/\*)/.test(line);   // a row's calls are CODE: a doc comment's line (« *  say() …») is never admitted
@@ -888,11 +920,13 @@ function judgeWith(text, { literals = LITERAL, each = true, file = null, codeNam
     }
     if (!seams.length) for (const x of line.matchAll(MAYBE_G)) seams.push([x, 'maybe']);
     if (!each) { const s0 = seams.find(([, k]) => k === 'seam') || seams[0]; seams.length = 0; if (s0) seams.push(s0); }   // RED's reader: the first seam alone
-    for (const [m, kind] of seams) {
+    for (const [m, kind, frow, fnName] of seams) {
       const maybe = kind === 'maybe';
       if (kind === 'wrap' && new RegExp(`\\b(?:const|let|var|function)\\s+${esc(m[1])}\\b`).test(line.slice(0, m.index + m[0].length))) continue;   // the wrapper's own definition
       const op = starts[i] + m.index + m[0].length - 1;
-      const [call, closed] = callFrom(text, op), inner = closed ? call.slice(1, -1) : call.slice(1);
+      const [call0, closed] = callFrom(text, op), inner0 = closed ? call0.slice(1, -1) : call0.slice(1);
+      let call = call0, inner = inner0;
+      if (kind === 'file') { const one = (splitTop(inner0)[frow.textArg] || '').trim(); call = `(${one})`; inner = one; fileSeamMet.set(`${file} ${fnName}`, (fileSeamMet.get(`${file} ${fnName}`) || 0) + 1); }   // r14758 (a): its text argument alone
       if (spans.some(([a0, a1, ps0]) => a0 <= op && op < a1 && splitTop(inner).length && splitTop(inner).every((x) => ps0.has(x.trim())))) continue;   // the wrapper's own body, forwarding its parameters
       const isWrapCall = kind === 'wrap';
       const pa = /(?:\(([^()]*)\)|([A-Za-z_$][\w$]*))\s*=>\s*(?:\{\s*(?:try\s*\{\s*)?)?$/.exec(line.slice(0, m.index).trimEnd());
@@ -1103,14 +1137,17 @@ function tableFindings(census, table, ratchet = JOURNAL_NAMES_RATCHET, lanes = L
   const codeMemberEntries = Object.entries(CODE_NAME_MEMBERS).flatMap(([f, ms]) => Object.keys(ms).map((m) => `${f} ${m}`));
   const codeMemberOff = Object.entries(CODE_NAME_MEMBERS).flatMap(([f, ms]) => Object.entries(ms).filter(([m, e]) => (codeMemberMet.get(`${f} ${m}`) || 0) !== e.members).map(([m, e]) => `${f} ${m}: admits ${e.members}, met ${codeMemberMet.get(`${f} ${m}`) || 0}`));
   ok(codeMemberEntries.length === 5 && codeMemberOff.length === 0, `THE CODE-NAME MEMBERS (r14436 (4) / r14651), ${codeMemberEntries.length} counted (five rows, no more without a ruling), each met by the census exactly as many times as it admits: ${Object.entries(CODE_NAME_MEMBERS).map(([f, ms]) => Object.entries(ms).map(([m, e]) => `${f} ${m} (${e.members}) — ${e.why}`).join('; ')).join('; ')}`, codeMemberOff);
+  const fsEntries = Object.entries(FILE_SEAMS).flatMap(([f, rs]) => Object.entries(rs).map(([n, e]) => ({ at: `${f} ${n}`, f, n, e })));
+  const fsOff = fsEntries.map((x) => ({ ...x, met: fileSeamMet.get(x.at) || 0, proof: fileSeamHolds(fs.readFileSync(path.join(REPO, x.f), 'utf8'), x.n, x.e) })).filter((x) => x.met !== x.e.calls || !x.proof.ok).map((x) => `${x.at}: judged ${x.met} call(s) (the row: ${x.e.calls}); ${x.proof.why}`);
+  ok(fsEntries.length === 1 && fsOff.length === 0, `A SEAM OF ONE FILE (r14758 (a)), ${fsEntries.length} row (read by 主开发): ${fsEntries.map((x) => `${x.at} — its text argument ${x.e.textArg} judged at each of its ${x.e.calls} calls; ${x.e.why}`).join('; ')}`, fsOff);
   const declEntries = Object.entries(DECLARED_HERE).flatMap(([f, rs]) => Object.entries(rs).map(([n, e]) => ({ at: `${f} ${n}`, f, n, e })));
   const declOff = declEntries.filter((x) => (declMet.get(x.at) || 0) !== 1 || (fs.readFileSync(path.join(REPO, x.f), 'utf8').split(x.e.decl).length - 1) !== 1).map((x) => `${x.at}: met ${declMet.get(x.at) || 0} (admits one), its declaration found ${fs.readFileSync(path.join(REPO, x.f), 'utf8').split(x.e.decl).length - 1} time(s) (one meant)`);
   for (const x of declEntries) if (paramUnruled(x.e)) declOff.push(`${x.at}: a parameter row admits everything its door prints — it stands only by the coordinator's word naming the file and its reason (by, said in its why): ${x.e.by || 'none'}`);
   ok(declEntries.length === 2 && declOff.length === 0, `DECLARED HERE (r14651 / r14762), ${declEntries.length} rows (pinned at two: a third only by a ruling), each its one seam read by its one declaration, the declaration found once: ${declEntries.map((x) => `${x.at} — «${x.e.decl}», the seam ${x.e.next ? `${x.e.next} line after` : 'on its own line'}${x.e.param ? ' (its own parameter: no value read)' : ''} — ${x.e.why}`).join('; ')}`, declOff);
   const notSeamEntries = Object.entries(NOT_A_SEAM).flatMap(([f, rs]) => Object.keys(rs).map((n) => `${f} ${n}`));
   const notSeamOff = Object.entries(NOT_A_SEAM).flatMap(([f, rs]) => Object.entries(rs).filter(([n, e]) => (notSeamMet.get(`${f} ${n}`) || 0) !== e.calls).map(([n, e]) => `${f} ${n}: admits ${e.calls}, met ${notSeamMet.get(`${f} ${n}`) || 0}`));
-  ok(notSeamEntries.length === 3 && notSeamOff.length === 0, `NOT A SEAM (r14540), ${notSeamEntries.length} rows (each read by 主开发; a new row needs 主开发's word), each met by the census exactly as many times as it admits: ${Object.entries(NOT_A_SEAM).map(([f, rs]) => Object.entries(rs).map(([n, e]) => `${f} ${n} (${e.calls}, ${e.kind}) — ${e.why}`).join('; ')).join('; ')}`, notSeamOff);
-  const notSeamProofs = Object.entries(NOT_A_SEAM).flatMap(([f, rs]) => Object.entries(rs).map(([n, e]) => ({ at: `${f} ${n}`, ...(e.kind === 'data-file' ? dataFileHolds(census.texts[f] || fs.readFileSync(path.join(REPO, f), 'utf8'), n, e) : e.kind === 'callback' ? callbackHolds(census.texts, e) : e.kind === 'collector' ? collectorHolds(census.texts[f] || fs.readFileSync(path.join(REPO, f), 'utf8'), n, e) : { ok: false, why: `no kind ${e.kind}` }) })));
+  ok(notSeamEntries.length === 4 && notSeamOff.length === 0, `NOT A SEAM (r14540), ${notSeamEntries.length} rows (each read by 主开发; a new row needs 主开发's word), each met by the census exactly as many times as it admits: ${Object.entries(NOT_A_SEAM).map(([f, rs]) => Object.entries(rs).map(([n, e]) => `${f} ${n} (${e.calls}, ${e.kind}) — ${e.why}`).join('; ')).join('; ')}`, notSeamOff);
+  const notSeamProofs = Object.entries(NOT_A_SEAM).flatMap(([f, rs]) => Object.entries(rs).map(([n, e]) => ({ at: `${f} ${n}`, ...(e.kind === 'data-file' ? dataFileHolds(census.texts[f] || fs.readFileSync(path.join(REPO, f), 'utf8'), n, e) : e.kind === 'callback' ? callbackHolds(census.texts, e) : e.kind === 'collector' ? collectorHolds(census.texts[f] || fs.readFileSync(path.join(REPO, f), 'utf8'), n, e) : e.kind === 'helper' ? helperHolds(fs.readFileSync(path.join(REPO, f), 'utf8'), n, e) : { ok: false, why: `no kind ${e.kind}` }) })));
   ok(notSeamProofs.every((x) => x.ok), `NOT A SEAM, each row PROVED (r14540): ${notSeamProofs.map((x) => `${x.at} — ${x.why}`).join('; ')}`, notSeamProofs.filter((x) => !x.ok));
   ok(codeNameIdle.length === 0, `THE CODE-NAME HELPERS (r12027 (1)), ${codeNameEntries.length} counted, each met by the census as a helper returning a field: ${Object.entries(CODE_NAME_HELPERS).map(([f, hs]) => Object.entries(hs).map(([h, why]) => `${f} ${h} — ${why}`).join('; ')).join('; ')}`, codeNameIdle);
   // 主开发 r12938: THE ADDRESS CLASS'S TABLES, each entry met exactly as many times as it admits; each kind proved by its code's literals
@@ -1314,6 +1351,27 @@ function tableFindings(census, table, ratchet = JOURNAL_NAMES_RATCHET, lanes = L
     'r14789 (2): a parameter row stands by the coordinator\'s word named in it; CONTROL (RED): one without by, or whose why does not name it, is refused by the pin': !paramUnruled(DECLARED_HERE['src/server/home-rename.js'].l) && paramUnruled({ param: true, why: 'the door' }) && paramUnruled({ param: true, by: 'r14762', why: 'the door' }) && !paramUnruled({ why: 'a value row' }),
   };
   const r14762Bad = Object.entries(r14762).filter(([, v]) => !v).map(([k]) => k);
+  // 主开发 r14758 (a): A SEAM OF ONE FILE and the helper row, planted each way. The helper's call is browser-env 664's form (a local
+  // key, the resolver's answer the file binds more than once, an options object) — never a bare forward of the caller's parameters,
+  // which the census reads as a wrapper's own body and judges nowhere (a control built on it could never be red: the probe at
+  // c8365dbbc read it so)
+  const HELPER_CALL = `function g(s) {\n  const res = resolve(s);\n  journal(s.key, res, { remote: false });\n}\nfunction other() { const res = 2; return res; }\n`;
+  const FSRC = (extra) => `function journalOnce(reason, line) {\n  log.warn?.(${W}[x] \${line}${W});\n}\nfunction journal(key, res) {\n  journalOnce(${W}r:\${res.why}${W}, ${W}\${key}: \${res.why}${W});\n}\n${HELPER_CALL}${extra}`;
+  const fsT = (calls) => ({ 'j.js': { journalOnce: { textArg: 1, calls, why: 'one' } } }), hT = { 'j.js': { journal: { calls: 1, kind: 'helper', writesThrough: 'journalOnce', why: 'one' } } };
+  const fsClean = judgeText(FSRC(''), { file: 'j.js', fileSeams: fsT(1), notSeams: hT });
+  const fsName = judgeText(FSRC(`function h(key, p) { journalOnce('r2', ${W}\${key}: \${labelOf(p)}${W}); }\n`), { file: 'j2.js', fileSeams: { 'j2.js': fsT(2)['j.js'] }, notSeams: { 'j2.js': hT['j.js'] } });
+  const fsPerson = judgeText(FSRC(`function h(key, session) { journalOnce('r3', ${W}\${key}: \${session.name}${W}); }\n`), { file: 'j3.js', fileSeams: { 'j3.js': fsT(2)['j.js'] }, notSeams: { 'j3.js': hT['j.js'] } });
+  const fsKey = judgeText(FSRC(`function h(key, session) { journalOnce(${W}\${session.title}${W}, 'a fixed line'); }\n`), { file: 'j4.js', fileSeams: { 'j4.js': fsT(2)['j.js'] }, notSeams: { 'j4.js': hT['j.js'] } });
+  const elsewhere = judgeText(HELPER_CALL, { file: 'k.js' });
+  const r14758 = {
+    'a line formed inside the helper and written through the file\'s seam reads clean; the helper\'s call admitted': same(fsClean, EMPTY) && notSeamMet.get('j.js journal') === 1 && fileSeamMet.get('j.js journalOnce') === 1,
+    'CONTROL (RED): a line written through the file\'s seam with a name-shaped call is a finding (a name-shaped call)': U(fsName, 'a name-shaped call') === 1,
+    'CONTROL (RED): a line written through the file\'s seam with a person-given value is a hit (conversation name/title)': (fsPerson.hits['conversation name/title'] || 0) === 1,
+    'the dedupe key beside the text is never judged (only the text argument is printed)': same(fsKey, EMPTY),
+    'CONTROL (RED): a call of a function named journal in a file the row does not name stays a seam (its bare arguments unfollowed)': U(elsewhere, 'a variable not followed') === 1,
+    'the proofs: the file\'s seam hands its text to a hub seam; the helper holds no log call and writes through it — RED when the helper logs on its own': fileSeamHolds(FSRC(''), 'journalOnce', { textArg: 1 }).ok && helperHolds(FSRC(''), 'journal', { writesThrough: 'journalOnce' }).ok && !helperHolds(FSRC('').replace("function journal(key, res) {\n", "function journal(key, res) {\n  log.warn('[x] ' + key);\n"), 'journal', { writesThrough: 'journalOnce' }).ok,
+  };
+  const r14758Bad = Object.entries(r14758).filter(([, v]) => !v).map(([k]) => k);
   // 主开发 r12103 (3): THE FALSE READS LEARNED — each planted, each with its RED (the reader with that one read off)
   const off = (k) => ({ read: { ...READ_ALL, [k]: false } });
   const FR = {
@@ -1433,6 +1491,7 @@ function tableFindings(census, table, ratchet = JOURNAL_NAMES_RATCHET, lanes = L
   ok(r14651Bad.length === 0, `PLANTED (r14651): ${Object.keys(r14651).join('; ')}`, r14651Bad);
   ok(r14707Bad.length === 0, `PLANTED (r14707): ${Object.keys(r14707).join('; ')}`, r14707Bad);
   ok(r14762Bad.length === 0, `PLANTED (r14762): ${Object.keys(r14762).join('; ')}`, r14762Bad);
+  ok(r14758Bad.length === 0, `PLANTED (r14758 (a)): ${Object.keys(r14758).join('; ')}`, r14758Bad);
   ok(r12027Bad.length === 0, `PLANTED (r12027): ${Object.keys(r12027).join('; ')}`, r12027Bad);
   ok(r12017Bad.length === 0, `PLANTED (r12017): ${Object.keys(r12017).join('; ')}`, r12017Bad);
   ok(fourBad.length === 0, `PLANTED (r11949 / r11951 / r11960): ${Object.keys(four).join('; ')}`, fourBad);

@@ -11,9 +11,6 @@
    "src/server/auto-cli-loop.js": {
     "unseen: a name-shaped value": 1
    },
-   "src/server/browser-env.js": {
-    "unseen: a variable not followed": 1
-   },
    "src/server/cluster-presets.js": {
     "unseen: a variable not followed": 2
    },
