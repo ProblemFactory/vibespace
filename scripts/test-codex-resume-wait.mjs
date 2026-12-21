@@ -24,7 +24,9 @@
 //   ⑪ THE THREAD'S FOLDER (主开发 r14859, unit one): through the REAL codex-events reader and the REAL Task Groups store, a command
 //      run elsewhere moves nothing — the conversation stays its folder group's member (the report), a command inside ANOTHER
 //      group's folder row hands it nothing of that group (THE FENCE), before and after a restore from the meta the reader wrote;
-//      the thread's own records still move it. RED: a copy of the reader with the release's line (a folder from any record)
+//      the thread's own records still move it; THE REPORT'S OWN DOOR, the REAL agent task route, logs the member's progress
+//      (r14862 (1)); THE FENCE'S PREMISE pinned — the wrapper assigns the thread's folder once, buildTurnContext reads it (red: a
+//      planted second assignment). RED: a copy of the reader with the release's line (a folder from any record)
 import './scratch.mjs';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -879,16 +881,33 @@ console.log('— ⑪ THE THREAD\'S FOLDER (主开发 r14859, unit one): a Codex 
   const askOf = (S) => ({ sessionKey: `codex:${S.backendSessionId || 'none'}`, cwd: S.cwd, hostId: null });
   const doors = async (S) => ({ cwd: S.cwd, drawn: tasks.groupsForSession(askOf(S)).map((g) => g.id).sort().join(','), decided: (await tasks.groupsForSessionDecided(askOf(S))).map((g) => g.id).sort().join(',') });
   const engine11 = new Proxy({}, { get: () => () => { } });
+  // r14862 (1): THE REPORT'S OWN DOOR — the REAL agent routes (src/agent-routes.js) over the same store and the same live record
+  // the reader moves; the task progress call is the agent's vibespace-task progress
+  const { setupAgentRoutes } = require(path.join(REPO, 'src/agent-routes.js'));
+  const taskDoorOf = (S) => {
+    const routes = {}, app = { get: (p, h) => { routes[`GET ${p}`] = h; }, post: (p, h) => { routes[`POST ${p}`] = h; } };
+    setupAgentRoutes({ app, activeSessions: new Map([['w-cwd11', S]]), tasks,
+      sessionStatus: { snapshot: () => ({}), get: () => null, consumeNotice: () => null, consumeNotices: () => [], pendingNotices: () => [], rekey: () => {}, clear: () => null, setByUser: () => null, setByAgent: () => ({ state: 'working' }), history: () => [] },
+      SessionStatusManager: { renderNotice: () => '', renderNotices: () => '' },
+      userTodos: { rekey: () => {}, forSession: () => [], resolveByAgent: () => null, add: () => ({ id: 'x', text: 'q' }) },
+      sessionStatusKey: (s, id) => `codex:${s.backendSessionId || id}`, serverSetting: () => undefined, scheduleCtxSync: () => {}, remoteCtxBaseFor: () => null });
+    return (body) => new Promise((resolve) => {
+      let code = 200;
+      const res = { status: (c) => { code = c; return res; }, json: (o) => { resolve({ code, out: o }); return res; } };
+      routes['POST /api/agent/task-progress']({ headers: { authorization: 'Bearer vsst_cwd11' }, query: {}, body }, res);
+    });
+  };
   const sceneOf = async (CEm) => {
     const metas = new Map();
-    const S = { backend: 'codex', mode: 'chat', name: 'cwd', host: null, cwd: home, sockName: 'cw-cwd11', buffer: '' };
+    const S = { backend: 'codex', mode: 'chat', name: 'cwd', host: null, cwd: home, sockName: 'cw-cwd11', buffer: '', agentToken: 'vsst_cwd11' };
+    const taskDoor = taskDoorOf(S);
     let feed = null; const pty = { onData: (cb) => { feed = cb; }, onExit() { }, write() { } };
     CEm.create({ engine: engine11, deliverRef: null, permissionRulesRef: null }).attach(S, 'w-cwd11', pty, { feedLive() { }, broadcastToSession() { }, broadcastActiveSessions() { }, readSessionMeta: (k) => metas.get(k) || null, writeSessionMeta: (k, m) => { metas.set(k, m); }, updateSessionTodos() { } });
     const line = async (o) => { feed(JSON.stringify({ timestamp: new Date().toISOString(), ...o }) + '\n'); await sleep(5); };
     await line({ type: 'session_meta', payload: { id: 'thr-cwd11', cwd: home } });
     const start = await doors(S);
     await line({ type: 'event_msg', payload: { type: 'exec_command_begin', call_id: 'c1', command: 'ls', cwd: loose } });
-    const inLoose = await doors(S);
+    const inLoose = { ...(await doors(S)), door: await taskDoor({ note: 'progress after a command elsewhere' }) };
     await line({ type: 'event_msg', payload: { type: 'exec_command_begin', call_id: 'c2', command: 'ls', cwd: other } });
     const inOther = await doors(S);
     await line({ type: 'wrapper_meta', payload: { threadId: 'thr-cwd11', threadName: 'renamed after the commands' } });   // a meta write AFTER them
@@ -912,6 +931,21 @@ console.log('— ⑪ THE THREAD\'S FOLDER (主开发 r14859, unit one): a Codex 
     '⑪ (d) control: the thread\'s own records still move its folder (a turn_context in a new folder) — the cure gates the record\'s kind, never the move', JSON.stringify({ real: real.turnMoved, any: any.turnMoved }));
   ok(gateOf(read('src/server/boot-restore.js').includes('    if (m && m.cwd) s.cwd = m.cwd;')) && gateOf(CE11_SRC.includes(THREAD_ONLY)),
     '⑪ pins: the restore takes the conversation\'s folder from its session meta (boot-restore adoptRestoredThread — the step leg (c) stands in for), and the reader\'s one gate is the line the red copy undoes');
+  ok(real.inLoose.door.code === 200 && any.inLoose.door.code === 403 && any.inLoose.door.out && any.inLoose.door.out.error === 'this session is not in any Task Group',
+    '⑪ (e) THE REPORT\'S OWN DOOR (r14862 (1)): through the REAL agent task route, a member by folder that ran a command elsewhere logs its progress (200); RED (the release\'s line): 403 «this session is not in any Task Group»', JSON.stringify({ real: real.inLoose.door, any: any.inLoose.door }));
+  // r14862 (2): THE FENCE'S PREMISE — the thread's folder the wrapper reports (session_meta, turn_context) is assigned ONCE, in
+  // updateMetaFromThread (the thread's start / resume / fork reply and the thread notifications), and buildTurnContext reads it:
+  // no command, tool or approval moves it. RED: a planted copy of the wrapper with a second assignment (a command's folder)
+  const W11 = read('data/bin/codex-chat-wrapper.js');
+  const premiseOf = (src) => {
+    const all = src.match(/\bmeta\.cwd\s*=(?!=)/g) || [];
+    const upd = (src.match(/\nfunction updateMetaFromThread\([\s\S]*?\n\}\n/) || [''])[0];
+    const btc = (src.match(/\nfunction buildTurnContext\([\s\S]*?\n\}\n/) || [''])[0];
+    return all.length === 1 && /\bmeta\.cwd\s*=(?!=)/.test(upd) && /\n {4}cwd: meta\.cwd,\n/.test(btc) && !/Object\.assign\(meta\b/.test(src) && !/\bmeta\[[^\]]+\]\s*=(?!=)/.test(src);
+  };
+  const W11two = anchored(W11, '    const input = { command, cwd: item.cwd || meta.cwd };\n', '    meta.cwd = item.cwd || meta.cwd;\n    const input = { command, cwd: item.cwd || meta.cwd };\n', 'a second assignment of the thread\'s folder (a command\'s)');
+  ok(premiseOf(W11) && !premiseOf(W11two),
+    '⑪ (f) THE FENCE\'S PREMISE (r14862 (2)): the wrapper assigns the thread\'s folder ONCE (updateMetaFromThread) and buildTurnContext reads it — the turn_context the reader takes cannot move by a command; RED: a planted second assignment fails the pin');
 }
 
 try { fs.rmSync(TMP, { recursive: true, force: true }); } catch { }
