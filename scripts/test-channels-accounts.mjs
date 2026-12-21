@@ -1023,7 +1023,9 @@ console.log('⑫ verify r5: refresh races + the identity door');
     const LENV3 = { VIBESPACE_INTEGRATIONS: JSON.stringify([{ id: 'lark', key: 'tA', label: 'Tenant app A', values: { appId: 'cli_appa', appSecret: 'fs-a' } }, { id: 'lark', key: 'tB', label: 'Tenant app B', values: { appId: 'cli_appb', appSecret: 'fs-b' } }, { id: 'lark', key: 'tC', label: 'Tenant app A, a second word', values: { appId: 'cli_appa', appSecret: 'fs-a' } }]) };
     const LENVB = { VIBESPACE_INTEGRATIONS: JSON.stringify([{ id: 'lark', key: 'tA', label: 'Tenant app A, its app replaced', values: { appId: 'cli_appb', appSecret: 'fs-b' } }]) };
     const FRIEND = () => ({ 'u-a-friend': { name: 'A person member a knew', at: 1 } });
-    const regOf = (into) => { const reg = CH.createChannelRegistry(); reg.register({ ...lark.adapter, create: (rec, deps) => { const a = lark.adapter.create(rec, deps); into.push({ a, people: deps.people }); return a; } }); return reg; };
+    // the RECORD's adapters only — those handed a people door (a rebind's pending adapter is made with none: it holds no memo; the first
+    // heavy read of fd7a8efa5 crashed at the switched client's road on one)
+    const regOf = (into) => { const reg = CH.createChannelRegistry(); reg.register({ ...lark.adapter, create: (rec, deps) => { const a = lark.adapter.create(rec, deps); if (deps && deps.people && typeof deps.people.write === 'function') into.push({ a, people: deps.people }); return a; } }); return reg; };
     // round 358 (4): the memo's file refuses every read (EIO) until let go — the store HOLDS it (its self unknown), as test-channel-people-held
     const refusePeople = (file) => { const R1 = fs.readFileSync, P1 = fs.promises.readFile, eio = () => Object.assign(new Error('EIO: placed'), { code: 'EIO' });
       fs.readFileSync = function (q, ...x) { if (path.resolve(String(q)) === file) throw eio(); return R1.call(this, q, ...x); };
