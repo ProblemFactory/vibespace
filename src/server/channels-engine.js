@@ -8697,8 +8697,9 @@ function create(deps = {}) {
       });
       seen.push({ account: rec.id, ...v });
       // 主开发 r14858 (round 385's must): THE TICK NEVER STARTS THE RUN — the start is the engine's own, once a process (start()); an account
-      // with no state is said ONCE a process by its id and left as it is until the next start of the hub
-      if (v.notStarted === true && !oldMailSaid.has(`nostate:${rec.id}`)) { oldMailSaid.add(`nostate:${rec.id}`); log.log(`[channels] ${rec.id}: the older mails' run has no state for this account — nothing is asked for it (only the run's own start gives a state, at a start of the hub, while that start is not yet recorded)`); }
+      // with no state is said ONCE a process by its id and left as it is until the next start of the hub. r14893 (1): NEVER while the start
+      // is still in flight (a slow data mount: a tick before the states land — the account runs at the next tick; the line would be false)
+      if (v.notStarted === true && !oldMailStarting && !oldMailSaid.has(`nostate:${rec.id}`)) { oldMailSaid.add(`nostate:${rec.id}`); log.log(`[channels] ${rec.id}: the older mails' run has no state for this account — nothing is asked for it (only the run's own start gives a state, at a start of the hub, while that start is not yet recorded)`); }
       if (typeof v.hold === 'string' && OldMailRun.PERSON_HOLDS.includes(v.hold) && !oldMailPersonSig.has(rec.id)) oldMailPersonSig.set(rec.id, oldMailPersonOf(rec));
       if (v.hold === 'another-hub' && !oldMailSaid.has(`another:${rec.id}`)) { oldMailSaid.add(`another:${rec.id}`); log.log(`[channels] ${rec.id}: the older mails' run is held — another hub process owns it (another-hub)`); }   // r11839 (small): another hub's hold — ONE journal line a process, by the account's id (the page stays silent)
       if (typeof v.ended === 'string' && !oldMailSaid.has(`end:${rec.id}:${v.ended}`)) { oldMailSaid.add(`end:${rec.id}:${v.ended}`); log.log(v.ended === 'account-gone' ? `[channels] ${rec.id}: the older mails' run ended — the account's folder is gone (account-gone)` : `[channels] ${rec.id}: the older mails' run ended under «${v.ended}» after ${OldMailRun.RETRY_TRIES} tries with no change`); }   // C4: the journal once (an account's id, never an address)
@@ -8838,7 +8839,7 @@ function create(deps = {}) {
     oldMailOrders.clear(); oldMailConv.clear(); oldMailHeldScope.clear();   // r11290 Q5: the run's order and the conversation its pages stand in go with the driver
   }
   /** r11290 Q5: a REMOVED account's run's memories go with it (its order, the conversation its pages stood in, its labels listing) */
-  function oldMailForget(id) { oldMailOrders.delete(id); oldMailConv.delete(id); oldMailLabels.delete(id); oldMailHeldScope.delete(id); oldMailViews.delete(id); oldMailPersonSig.delete(id); oldMailCounts.delete(id); oldMailEndDrawn.delete(id); }
+  function oldMailForget(id) { oldMailOrders.delete(id); oldMailConv.delete(id); oldMailLabels.delete(id); oldMailHeldScope.delete(id); oldMailViews.delete(id); oldMailPersonSig.delete(id); oldMailCounts.delete(id); oldMailEndDrawn.delete(id); oldMailSaid.delete(`nostate:${id}`); }   // r14893 (3): the no-state mark goes with the account's other marks
 
   // ══ lane message-facts (B-f066, design 007 S5): THE FACTS OF A MESSAGE STORED BEFORE THEM ═══════════════
   // The owner opens Details on a message whose record carries no facts (stored before the lane): ONE `factsOf` of the

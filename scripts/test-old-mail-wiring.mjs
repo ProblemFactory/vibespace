@@ -646,7 +646,7 @@ console.log('㉔ the hub\'s wiring passes the switch: the engine it makes reads 
 console.log('㉕ r14858 (round 385\'s must): the run\'s start once a process, from the engine\'s own start — a state write that does not land is said ONCE and no tick starts the run again; RED (the release: the tick starts it): the runner entered at every tick');
 {
   const MR = require(path.join(REPO, 'src/migration-runner.js'));
-  const SAY_ONCE = "      if (v.notStarted === true && !oldMailSaid.has(`nostate:${rec.id}`)) {";
+  const SAY_ONCE = "      if (v.notStarted === true && !oldMailStarting && !oldMailSaid.has(`nostate:${rec.id}`)) {";
   const ENG_tickStarts = MK.load('src/server/channels-engine.js', anchored(ESRC, SAY_ONCE, "      if (v.notStarted === true) oldMailStart().catch(() => { });\n" + SAY_ONCE, 'the release: the tick starts the run at every «not started»'), 'tick-starts-the-run');
   const failLeg = async (eng, tag) => {
     const mk0 = OMF.createOldMailFiles, run0 = MR.runMigrations, lines = [];
@@ -675,6 +675,40 @@ console.log('㉕ r14858 (round 385\'s must): the run\'s start once a process, fr
   ok(once.entered === 1 && once.failed === 1 && once.nostate.length === 1 && /^\[channels\] gmail: /.test(once.nostate[0]) && once.state === null,
     `A STATE WRITE THAT DOES NOT LAND: the runner entered ONCE (${once.entered}) by the engine's start, its failure said ONCE (${once.failed}); five ticks after it start nothing — the account said ONCE by its id («${once.nostate[0]}»)`, once);
   ok(every.entered >= 5 && every.failed >= 5, `RED (the release: the tick starts the run): the runner entered ${every.entered} times and said ${every.failed} failures in five ticks`, every);
+}
+
+// ═══ ㉕b THE «NO STATE» LINE NEVER SAID WHILE THE START IS IN FLIGHT (主开发 r14893 (1)) ═══
+console.log('㉕b r14893 (1): the «no state» line is never said while the start is in flight — ticks before the states land say nothing, and the account runs once they land; RED (the line said in flight): a line false when written');
+{
+  const IN_FLIGHT = "      if (v.notStarted === true && !oldMailStarting && !oldMailSaid.has(`nostate:${rec.id}`)) {";
+  const ENG_saysInFlight = MK.load('src/server/channels-engine.js', anchored(ESRC, IN_FLIGHT, "      if (v.notStarted === true && !oldMailSaid.has(`nostate:${rec.id}`)) {", 'the line said while the start is in flight'), 'nostate-in-flight');
+  const said = (lines) => lines.filter((l) => /: the older mails' run has no state for this account/.test(l)).length;
+  const flightLeg = async (eng, tag) => {
+    const lines = [], mk0 = OMF.createOldMailFiles;
+    let held = false, letGo = null; const gate = new Promise((z) => { letGo = z; });
+    // ONE seam, A SLOW DATA MOUNT by construction: the start's state write waits inside the start's own run (the runner has called it, the
+    // engine's start awaits it) until the leg lets it go — the files the engine makes, held for this rig's create only. (A seam around the
+    // runner's call instead would hold the run BEFORE the engine holds its promise: the start would read as ended while still out.)
+    OMF.createOldMailFiles = (o) => { const f = mk0(o); return { ...f, oldMailWrite: async (...a) => { held = true; await gate; return f.oldMailWrite(...a); } }; };
+    let h = null, out = null;
+    try {
+      try { h = await rig(tag, { on: true, eng, own: false, log: { log: (l) => lines.push(String(l)), warn: (l) => lines.push(String(l)), error() {} } }); } finally { OMF.createOldMailFiles = mk0; }
+      h.e2.start();
+      for (let i = 0; i < 2000 && !held; i++) await new Promise((z) => setImmediate(z));
+      // two ticks WHILE the start is out (no settle of the engine's tracked work: the start is part of it and is held)
+      const flight = [];
+      for (let i = 0; i < 2; i++) { await h.e2.idle('gmail'); flight.push(await h.e2.oldMailTick()); h.mono.t += 10e3; h.pace.t += 600e3; }
+      const inFlight = said(lines), notStarted = flight.some((t) => (t.seen || []).some((y) => y.notStarted === true));
+      letGo(); await h.e2.settleWakes();
+      const t = await ticks(h, 3);
+      out = { held, notStarted, inFlight, after: said(lines), state: !!stateOf(h.dir), asked: t.some((x) => (x.seen || []).some((y) => y.asked !== undefined)) };
+    } finally { letGo(); if (h) close(h); }
+    return out;
+  };
+  const real = await flightLeg(ENG, 'start-in-flight'), red = await flightLeg(ENG_saysInFlight, 'start-in-flight-red');
+  ok(real.held && real.notStarted && real.inFlight === 0 && real.after === 0 && real.state && real.asked,
+    `THE START IN FLIGHT: two ticks met the account not started and said NOTHING (${real.inFlight} line); once the states landed the run asked (${J(real)})`, real);
+  ok(red.held && red.notStarted && red.inFlight >= 1, `RED (the line said in flight): ${red.inFlight} «no state» line(s) written while the start was still giving the state — false when written`, red);
 }
 
 // ═══ ㉖ A DONE ACCOUNT COSTS NOTHING A TICK (主开发 r14858 (1)) ═══
