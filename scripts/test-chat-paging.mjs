@@ -546,9 +546,16 @@ const OPEN_HUGE = (sid, cwd, title) => `(async () => {
   const fillMs = Math.round(performance.now() - s0), left = ${OPEN_SETTLE_BOUND_MS} - (performance.now() - s0);
   const quietMs = left > 0 ? await (${VIEW_QUIET})(v, list, left) : -1;
   const settledMs = quietMs === -1 ? -1 : Math.round(performance.now() - s0);
+  // THE VIEW's OWN PAGING GATES OPEN (test-chat-first-hold's gate 1 red at 7202291a9: its holds' first notches read «gapSkip» once the
+  // fixed waits were cut): an automatic page is refused for 1.5 s after the view's last structural change (a resume from the open's own
+  // hiding stamps one) and through its resume settle (src/lib/chat-view.js _autoPagingBlocked, _applySuspend) — read off the view's own
+  // stamps (the verdict itself answers «pinned» first at an open view), bounded by GATES_BOUND_MS and SAID when it is reached
+  const g0 = performance.now(), gateWhy = () => (v._suspended ? 'suspended' : Date.now() < (v._resumeSettleUntil || 0) ? 'resume-settle' : Date.now() - (v._lastStructuralAt || 0) < ${PAGING_HORIZON_MS} ? 'settling' : null);
+  while (gateWhy() && performance.now() - g0 < ${GATES_BOUND_MS}) await painted();
+  const gatesMs = gateWhy() ? -1 : Math.round(performance.now() - g0), gatesWhy = gateWhy();
   window.__v = v; window.__list = list;
   const r = list.getBoundingClientRect();
-  return { ok: true, armed, fillMs, settledMs, n: list.querySelectorAll('.chat-msg').length, ch: list.clientHeight, sh: list.scrollHeight, st: list.scrollTop, ws: v._windowStart, we: v._windowEnd, total: v._total, gap: v._gapBounds, cv: !v._container.classList.contains('chat-no-content-visibility'), compact: v._container.classList.contains('chat-compact'), rect: { x: r.x, y: r.y, w: r.width, h: r.height } };
+  return { ok: true, armed, fillMs, settledMs, gatesMs, gatesWhy, n: list.querySelectorAll('.chat-msg').length, ch: list.clientHeight, sh: list.scrollHeight, st: list.scrollTop, ws: v._windowStart, we: v._windowEnd, total: v._total, gap: v._gapBounds, cv: !v._container.classList.contains('chat-no-content-visibility'), compact: v._container.classList.contains('chat-compact'), rect: { x: r.x, y: r.y, w: r.width, h: r.height } };
 })()`;
 // 主开发 r14850 (c): A SETTLE BY ITS FACTS, for the settles longer than the paging gates' own horizon (the fast and hold cadences' 2.0
 // and 2.4 s, the jump's and the scroll button's 2.5 s; the slow and mid settles ARE the horizon and stay fixed). In order: (1) THE GATES'
@@ -556,7 +563,7 @@ const OPEN_HUGE = (sid, cwd, title) => `(async () => {
 // view's own stamp of the last input and never sooner than 1.5 s after the suite's last notch; (2) NO LOAD IN FLIGHT — the snapshot's
 // own `loading` (an extend, its lock, or a gap slab: paging-gesture-rules.mjs SNAP_SOURCE); (3) THE VIEW's OWN QUIET. BOUNDED by the
 // fixed settle it replaces, counted from where that sleep began, and SAID when the bound is reached (it waited the bound, as the sleep did)
-const PAGING_HORIZON_MS = 1500;
+const PAGING_HORIZON_MS = 1500, GATES_BOUND_MS = 3000;   // the gates' horizon (chat-view.js _autoPagingBlocked); the open's bound on its gates
 const SETTLE_FACTS = (lastAt, bound) => `(async () => { const v = window.__v, list = window.__list, t0 = performance.now();
   const painted = () => new Promise((r) => requestAnimationFrame(() => setTimeout(r, 0)));
   const floor = () => Math.max(${Number(lastAt) || 0} + ${PAGING_HORIZON_MS} + 50, (v._lastUserScrollAt || 0) + ${PAGING_HORIZON_MS});
@@ -571,6 +578,7 @@ const settleAfter = async (c, lastAt, where) => { if (c.settle <= PAGING_HORIZON
 const openHuge = async (title, where) => {
   const o = await evaljs(OPEN_HUGE(SID3, CWD, title));
   if (o?.ok && o.settledMs === -1) console.log(`  ⓘ ${where}: the open's facts (the attach fill's own schedule ended, then the view's own quiet) did not come within the ${OPEN_SETTLE_BOUND_MS} ms the fixed sleep was — it waited that bound, as the sleep did`);
+  if (o?.ok && o.gatesMs === -1) console.log(`  ⓘ ${where}: the view's own paging gates were still shut after ${GATES_BOUND_MS} ms («${o.gatesWhy}») — the open went on at the bound`);
   return o;
 };
 const TRIM_WITNESS_SOURCE = `(() => {
@@ -648,6 +656,9 @@ const runGestures = async (plan, label) => {
     const row = { name, dir, speed, wheelPx: c.notches * c.deltaY * (dir === 'up' ? -1 : 1), before, after, ring, pointerMoved: pt.moved ? 1 : 0, wheelFallback: pt.fallback ? 1 : 0, pt };
     row.verdict = judgeGesture(row); rows.push(row);
     const tags = {}; for (const e of ring) tags[e.tag] = (tags[e.tag] || 0) + 1;
+    // a page the view's own gate refused is printed by its reason (printed only, never judged)
+    const skips = {}; for (const e of ring) if (e.tag === 'gapSkip') skips[e.why || '?'] = (skips[e.why || '?'] || 0) + 1;
+    if (Object.keys(skips).length) tags['gapSkip by its reason: ' + Object.entries(skips).map(([k, v]) => k + (v > 1 ? '×' + v : '')).join(', ')] = 1;
     if (row.verdict.reasons.some((x) => /gone from the DOM/.test(x))) {
       const w = await evaljs('window.__trimWitness || []');
       console.log(`      [evidence] reader ${before.topId} at ${before.topOff}px before the gesture; trims (reader as the trim read it): ${JSON.stringify(w)}`);
