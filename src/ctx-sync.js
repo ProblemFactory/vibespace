@@ -146,36 +146,50 @@ async function syncGroupCtxOverDevice({ hosts, hostId, group, remoteDir, onSkip 
   return { pushed, pulled, via: 'device' };
 }
 
-// ── B-3972 unit 3 (主开发 r14604): THE FOLDER NEVER BECOMES TEXT OF A FAR COMMAND ──
+// ── B-3972 unit 3 (主开发 r14604 / r14613, round 365): THE FOLDER NEVER BECOMES TEXT OF A FAR COMMAND ──
 // The folder (the far machine's own home + .vibespace/ctx/<group id>) rides as the one builder's encoded argument in the mkdir, and
 // rsync keeps it off the far login shell by its own option (-s: the path sent inside rsync's protocol) WHERE BOTH rsyncs SPEAK IT —
 // decided by a PROBE at run time (each rsync's own --help names the option), never stated as a fact of any make. Where they do not,
-// NOTHING THAT WORKS TODAY STOPS WORKING: a path made only of the SAFE set goes as today; only a path outside it is REFUSED (where
-// today the far login shell would split it), by its code word, nothing made on the far side. An UNREAD probe is never «speaks it»
-// and never «does not»: the sync does not run, and says so by its code word.
-const SAFE_PATH = /^[A-Za-z0-9/._-]+$/;   // letters, digits, slash, dot, underscore, dash: no word a login shell splits or reads
+// NOTHING THAT WORKS TODAY STOPS WORKING for a folder of the closed SAFE set; any other is REFUSED by its code word, nothing made on
+// the far side. An UNREAD probe is never «speaks it» and never «does not»: the sync does not run, and says why by a closed word.
+// THE PLAIN ROAD's closed set, by class — IN: ASCII letters and digits (no shell reads them); «/» «.» «_» «-» (the words of a path);
+// «+» «@» «,» «=» (no login shell of ours — sh, dash, bash, zsh, BusyBox, fish, csh, tcsh — reads them in the middle of a word that
+// begins with a slash). OUT: white space of every kind (it splits), quotes, backslash, «$», backtick, «;» «&» «|» «<» «>», parentheses
+// (shell syntax), «*» «?» brackets and braces (globs), «~» (a home), «!» (csh history), «#» (a comment in some), «^», «:» (rsync's own
+// host split), «%» and every byte above 0x7F (not established for every shell and locale), control characters.
+const SAFE_PATH = /^[A-Za-z0-9/._+@,=-]+$/;
+const PATTERN_CHARS = /[*?[]/;   // THE SECLUDED ROAD's one closed check: the far rsync itself reads «*», «?», «[» as a pattern on the pull
 const SECLUDED_WORDS = /--secluded-args|--protect-args/;   // the option's two names in rsync's own --help
 const FAR_RSYNC_PROBE = 'command -v rsync >/dev/null 2>&1 || { echo VS-RSYNC-NONE; exit 0; }; h=$(rsync --help 2>&1); case $h in *--secluded-args*|*--protect-args*) echo VS-RSYNC-SECLUDED ;; *) echo VS-RSYNC-PLAIN ;; esac';
 const PROBE_MS = 10000;
 const refused = (code, words) => Object.assign(new Error(`the context sync over rsync did not run: ${words} (${code})`), { code });
-let localSecluded = null;   // the hub's own rsync, asked once a hub life (a read answer is kept; an unread one asked again)
-const localSpeaks = (hosts) => localSecluded || (localSecluded = new Promise((resolve) => {
+// an unread probe says its cause by a CLOSED word, never ssh's own message (it can hold an address)
+const causeOf = (e) => { const t = `${(e && e.message) || ''} ${(e && e.code) || ''}`; return (e && e.killed) || /timed? ?out|ETIMEDOUT/i.test(t) ? 'timed out' : /refused|ECONNREFUSED/i.test(t) ? 'refused' : /denied|Host key verification failed|publickey/i.test(t) ? 'denied' : /No route to host|could not resolve|unreachable|Name or service not known|EHOSTUNREACH|ENETUNREACH/i.test(t) ? 'unreachable' : 'other'; };
+// THE ONE rsync START of this file (主开发 r14613, round 365's must): the hub's own --help (once a hub life) and the two transfers —
+// one site, on the ssh road's env and its bound (the start census row and the kb name both uses)
+const rsyncRun = (hosts, args) => new Promise((resolve) => {
   const { execFile } = require('child_process');
-  execFile('rsync', ['--help'], { env: hosts.sshEnv(), timeout: PROBE_MS, maxBuffer: 1024 * 1024 }, (err, so, se) => resolve({ read: !(err && err.code === 'ENOENT') && !!String(so || se || '').trim(), speaks: SECLUDED_WORDS.test(String(so || '') + String(se || '')) }));
-}).then((r) => { if (!r.read) localSecluded = null; return r; }));
-const farSecluded = new Map();   // machine id → 'secluded' | 'plain' | 'none' — a READ answer, once a hub life
+  execFile('rsync', args, { env: hosts.sshEnv(), timeout: 60000 }, (err, so, se) => resolve({ err, so: String(so || ''), se: String(se || '') }));
+});
+let localSecluded = null;   // the hub's own rsync, asked once a hub life (a read answer is kept; an unread one asked again)
+const localSpeaks = (hosts) => localSecluded || (localSecluded = rsyncRun(hosts, ['--help']).then((r) => {
+  const text = r.so + r.se, read = !!text.trim() && !(r.err && (r.err.code === 'ENOENT' || r.err.killed));
+  if (!read) localSecluded = null;
+  return { read, speaks: SECLUDED_WORDS.test(text), cause: r.err && r.err.killed ? 'timed out' : 'other' };
+}));
+const farSecluded = new Map();   // machine id → 'secluded' | 'plain' | 'none' — a READ answer, kept until that machine's rsync run fails
 async function rsyncRoadOf(hosts, host) {
   let far = farSecluded.get(host.id);
   if (!far) {
-    let out = '';
-    try { out = String(await hosts._ssh(host, RC.remoteCommand(FAR_RSYNC_PROBE), { timeoutMs: PROBE_MS })); } catch { out = ''; }
+    let out = '', cause = 'other';
+    try { out = String(await hosts._ssh(host, RC.remoteCommand(FAR_RSYNC_PROBE), { timeoutMs: PROBE_MS })); } catch (e) { out = ''; cause = causeOf(e); }
     const m = /VS-RSYNC-(SECLUDED|PLAIN|NONE)/.exec(out);
-    if (!m) throw refused('ctx_sync_probe_unread', "that machine's rsync could not be asked what it speaks");
+    if (!m) throw refused('ctx_sync_probe_unread', `that machine's rsync could not be asked what it speaks (${cause})`);
     far = m[1].toLowerCase(); farSecluded.set(host.id, far);
   }
   if (far !== 'secluded') return 'plain';   // the hub's own rsync is asked only where the far one speaks it
   const local = await localSpeaks(hosts);
-  if (!local.read) throw refused('ctx_sync_probe_unread', "this hub's rsync could not be asked what it speaks");
+  if (!local.read) throw refused('ctx_sync_probe_unread', `this hub's rsync could not be asked what it speaks (${local.cause})`);
   return local.speaks ? 'secluded' : 'plain';
 }
 
@@ -183,17 +197,23 @@ async function rsyncRoadOf(hosts, host) {
  *  with (2.45.0). Used ONLY when the device link is down on an ssh host —
  *  dial has no second channel, local needs none. */
 async function syncGroupCtxOverRsync({ hosts, host, group, remoteDir }) {
-  const road = await rsyncRoadOf(hosts, host);
-  if (road !== 'secluded' && !SAFE_PATH.test(String(remoteDir))) throw refused('ctx_sync_path_refused', "the folder holds a character that machine's login shell would read, and its rsync cannot keep the path from it");
-  await hosts._ssh(host, RC.remoteCommand(`${RC.decodeArg('d', 1)}; mkdir -p -- "$d"`, [remoteDir]));
+  const road = await rsyncRoadOf(hosts, host), dir = String(remoteDir);
+  if (road === 'secluded' ? PATTERN_CHARS.test(dir) : !SAFE_PATH.test(dir)) throw refused('ctx_sync_path_refused', road === 'secluded' ? "the folder holds a character that machine's rsync reads as a pattern" : "the folder holds a character that machine's login shell would read, and its rsync cannot keep the path from it");
+  // a failure's words never hold a folder (the journal names the machine and the group by their ids): each by its role
+  const noPath = (t) => String(t || '').split(dir).join('<the group folder on that machine>').split(group.contextDir).join('<the group folder here>');
+  try { await hosts._ssh(host, RC.remoteCommand(`${RC.decodeArg('d', 1)}; mkdir -p -- "$d"`, [remoteDir])); }
+  catch (err) { throw Object.assign(new Error(noPath(err && err.message).slice(0, 200)), { code: err && err.code }); }
   const e = hosts.sshCmd(host);
   const local = group.contextDir.replace(/\/+$/, '') + '/';
   const remote = `${hosts.dest(host)}:${remoteDir}/`;
   const opts = ['-az', ...(road === 'secluded' ? ['-s'] : []), '--update', '--exclude', '.vibespace', '--timeout', '25', '-e', e];
-  const rsync = (args) => new Promise((resolve, reject) => {
-    const { execFile } = require('child_process');
-    execFile('rsync', args, { env: hosts.sshEnv(), timeout: 60000 }, (err, so, se) => err ? reject(new Error(String(se || err.message).slice(0, 200))) : resolve());
-  });
+  const rsync = async (args) => {
+    const r = await rsyncRun(hosts, args);
+    if (!r.err) return;
+    farSecluded.delete(host.id); if (road === 'secluded') localSecluded = null;   // r14613 (1): the kept answer dropped — the next sync asks again
+    // its error stream (its folders by role), or with none its exit status — never the command line (it holds the folder)
+    throw new Error((noPath(r.se).trim() || `rsync ended with exit status ${r.err.code != null ? r.err.code : (r.err.signal || '?')}`).slice(0, 200));
+  };
   await rsync([...opts, local, remote]); // push newer local files
   await rsync([...opts, remote, local]); // pull newer remote artifacts back
   return { via: 'rsync' };

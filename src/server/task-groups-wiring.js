@@ -271,6 +271,7 @@ function ctxSync({ tasks, hosts, activeSessions, integrationEnabled, serverNotic
   const { syncGroupCtx, FILE_CAP: CTX_FILE_CAP, MAX_FILES: MAX_CTX_FILES } = require('../ctx-sync');
   const _ctxSyncBusy = new Set(); // `${hostId}:${groupId}` in-flight guard
   const _ctxSkipNoticed = new Set(); // one honest notice per host:group:file per boot
+  const _ctxFailSaid = new Map(); // `${hostId}:${groupId}` → the cause last said (B-3972 unit 3, 主开发 r14608 (5)): a failure's cause said ONCE, again only when it changes; a sync that lands clears it
   async function syncRemoteGroupCtx(h, g) {
     const key = `${h.id}:${g.id}`;
     if (_ctxSyncBusy.has(key)) return;
@@ -298,7 +299,8 @@ function ctxSync({ tasks, hosts, activeSessions, integrationEnabled, serverNotic
           try { serverNotice(`ctx-skip:${k}`, msg, { level: 2 }); } catch { }
         },
       });
-    } catch (e) { console.warn(`[ctx-sync] group ${g.id} on machine ${h.id}: ${e && e.message}`); }   // B-ae8c: the machine by its id
+      _ctxFailSaid.delete(key);
+    } catch (e) { const cause = (e && (e.code || e.message)) || String(e); if (_ctxFailSaid.get(key) !== cause) { _ctxFailSaid.set(key, cause); console.warn(`[ctx-sync] group ${g.id} on machine ${h.id}: ${e && e.message}`); } }   // B-ae8c: the machine by its id; a machine simply down (the 60 s tick) says its cause once
     finally { _ctxSyncBusy.delete(key); }
   }
   // Groups a session belongs to that have a syncable context folder.

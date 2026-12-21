@@ -15,19 +15,19 @@
   },
   {
    "file": "src/ctx-sync.js",
-   "at": "await hosts._ssh(host, RC.remoteCommand(`${RC.decodeArg('d', 1)}; mkdir -p -- \"$d\"`, [remoteDir]));",
+   "at": "try { await hosts._ssh(host, RC.remoteCommand(`${RC.decodeArg('d', 1)}; mkdir -p -- \"$d\"`, [remoteDir])); }",
    "n": 1,
    "cls": "built"
   },
   {
    "file": "src/ctx-sync.js",
-   "at": "try { out = String(await hosts._ssh(host, RC.remoteCommand(FAR_RSYNC_PROBE), { timeoutMs: PROBE_MS })); } catch { out = ''; }",
+   "at": "try { out = String(await hosts._ssh(host, RC.remoteCommand(FAR_RSYNC_PROBE), { timeoutMs: PROBE_MS })); } catch (e) { out = ''; cause = causeOf(e); }",
    "n": 1,
    "cls": "built"
   },
   {
    "file": "src/ctx-sync.js",
-   "at": "execFile('rsync', args, { env: hosts.sshEnv(), timeout: 60000 }, (err, so, se) => err ? reject(new Error(String(se || err.message).slice(0, 200))) : resolve());",
+   "at": "execFile('rsync', args, { env: hosts.sshEnv(), timeout: 60000 }, (err, so, se) => resolve({ err, so: String(so || ''), se: String(se || '') }));",
    "n": 1,
    "cls": "debt"
   },

@@ -45,7 +45,7 @@ export const ROWS = Object.freeze([
   ['src/cli-identity.js', "'pgrep'", 'press', 1, 'Terminate / a conversation\'s end, on a hub without /proc'],
   ['src/codex-reset-helper.js', 'cmd', 'press', 1, 'a person\'s reset-credit press'],
   ['src/codex-thread-read.js', 'cmd', 'press', 1, 'opening a local codex conversation whose rollout file is missing'],
-  ['src/ctx-sync.js', "'rsync'", 'timer', 1, 'ctx-sync\'s 60 s tick — ' + LINK],
+  ['src/ctx-sync.js', "'rsync'", 'timer', 1, 'ctx-sync\'s 60 s tick — its ONE rsync start (rsyncRun, B-3972 unit 3, 主开发 r14613): the hub\'s own --help, once a hub life, and the two transfers — ' + LINK],
   ['src/desktop-display.js', 'bin', 'long', 1, 'a display\'s parts (X, xpra, x11vnc, the WM, an app) at a launch'],
   ['src/desktop-display.js', 'bin', 'press', 1, 'run(): launch probes, install facts, unmount at stop, an agent\'s locale probe (belt calls ride the starter)'],
   ['src/desktop-display.js', 'binPath', 'press', 3, 'a RemoteApp client\'s facts, xrdb at a launch (its 5 s poll after the launch)'],
