@@ -128,6 +128,14 @@ function renameSession(deps, data) {
  *  (src/harness-efforts.js effortLevelsOf: every model's levels). → {read: true, levels, row} (`row` = the asked model's own row, null for
  *  the default or a model the list does not name) | {read: false} — the hub holds no list it read (nothing read yet, or no row stating a
  *  level): never «no level», never «any level». */
+/** 主开发 r14962 (1): THE MODELS the menus read for one harness — the catalog's rows that name a model (the «Default» head dropped), or
+ *  null while the hub holds no list it read for it (the caller keeps its static rows). The same function, asked for no home. */
+function catalogRows(backend) {
+  let cat = null;
+  try { cat = typeof shared.catalogOf === 'function' ? shared.catalogOf(backend, null) : null; } catch { cat = null; }
+  const rows = Array.isArray(cat) ? cat.filter((r) => r && typeof r.id === 'string' && r.id) : [];
+  return rows.length ? rows : null;
+}
 function catalogLevels(backend, ui, model = '') {
   let cat = null;
   try { cat = typeof shared.catalogOf === 'function' ? shared.catalogOf(backend, null) : null; } catch { cat = null; }
@@ -189,7 +197,11 @@ function limitChoices({ accounts = null } = {}) {
     const rows = table && HS ? HS.rowsOfKind(table, 'spawn') : [];
     const via = (v) => rows.find((r) => r && r.apply && r.apply.via === v) || null;
     for (const [row, out] of [[via('permissionMode'), permissionModes], [via('model'), models]]) {
-      for (const o of (row && Array.isArray(row.options) ? row.options : [])) if (o && typeof o.value === 'string') out.push({ backend: id, value: o.value || 'default', label: String(o.label || o.value || 'default') });
+      // 主开发 r14962 (1): THE MODELS A KEY MAY BE LIMITED TO are the models the menus read (catalogRows: the one catalog function, asked
+      // for no home) — the spawn row's own «default» kept first; a list NOT READ keeps the row's static options (nothing new on the page)
+      const read = out === models ? catalogRows(id) : null;
+      const opts = read ? [...(row && Array.isArray(row.options) ? row.options.filter((o) => o && o.value === '') : []), ...read.map((r) => ({ value: r.id, label: r.label || r.id }))] : (row && Array.isArray(row.options) ? row.options : []);
+      for (const o of opts) if (o && typeof o.value === 'string') out.push({ backend: id, value: o.value || 'default', label: String(o.label || o.value || 'default') });
     }
   }
   let list = [];
@@ -848,5 +860,5 @@ function automationVerbs({ activeSessions, groupsOf = () => [], lineageOf = null
 
 module.exports = {
   OPEN_REASON, OPEN_TIMEOUT_MS,
-  OPEN_ID_WAIT_MS, provide, callOp, renameSession, automationVerbs, forDeps, opsOver, specTables, openDefaults, limitChoices, ...sharedOps,
+  OPEN_ID_WAIT_MS, provide, callOp, renameSession, automationVerbs, forDeps, opsOver, specTables, openDefaults, limitChoices, catalogLevels, ...sharedOps,
 };

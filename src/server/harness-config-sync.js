@@ -67,6 +67,17 @@ function configPlanSpecs(harnessList, { valueOf = () => undefined, hooksOnly = f
  *  instance is not injected (a suite that builds the engine with only a
  *  `serverSetting` stub must still reach the declared rows — the reset-credit
  *  path is one of the four money sites test-spend-paths drives). */
+/** 主开发 r14962 (2): THE LEVEL ROW OF A HARNESS WHOSE CLI STATES ITS LEVELS PER MODEL (ui.effortLevels 'model-catalog': codex) is read
+ *  against the levels READ — the one catalog function the menus read (src/server/conversation-ops.js catalogLevels, asked for no home;
+ *  the union, as the page's own default-level menu offers it) — never only the shipped static options: a saved default the CLI added
+ *  («persistent») rides a resume and an open that asks no level. Not read: the row as shipped (today's static options). */
+function levelRowRead(h, row) {
+  if (!row || !row.apply || row.apply.via !== 'effort' || !h || !h.ui || h.ui.effortLevels !== 'model-catalog') return row;
+  let cat = null;
+  try { cat = require('./conversation-ops.js').catalogLevels(h.id, h.ui, ''); } catch { cat = null; }
+  if (!cat || cat.read !== true || !Array.isArray(cat.levels) || !cat.levels.length) return row;
+  return { ...row, options: [{ value: '' }, ...cat.levels.map((v) => ({ value: String(v) }))] };
+}
 function accessorsFor({ serverSetting, harnesses }) {
   const tableOf = (id) => { const h = harnesses.get(id); return h.settings || null; };
   function harnessDeclares(id, key) {
@@ -76,16 +87,16 @@ function accessorsFor({ serverSetting, harnesses }) {
     const h = harnesses.get(id);
     const row = rowOf(h.settings, key);
     if (!row) throw new Error(`harness '${id}' declares no setting '${key}'`);
-    return readRow(h.settings, row, serverSetting);   // coerce over the stored value; a row with no value that declares `unsetFollows` reads the followed answer
+    return readRow(h.settings, levelRowRead(h, row), serverSetting);   // coerce over the stored value; a row with no value that declares `unsetFollows` reads the followed answer; r14962 (2): a level row against the levels read
   }
   /** Every spawn row's typed value, keyed by row key — the `settings` field of
    *  buildSessionArgs. Rows with `via` are ALSO here (harmless; the adapter
    *  reads the explicit field ws-create resolves through the resume ladder). */
   function harnessSpawnSettings(id) {
     const out = {};
-    let table = null;
-    try { table = tableOf(id); } catch { return out; }
-    for (const row of rowsOfKind(table, 'spawn')) out[row.key] = coerce(row, serverSetting(settingPath(table.prefix, row.key)));
+    let table = null, h = null;
+    try { h = harnesses.get(id); table = tableOf(id); } catch { return out; }
+    for (const row of rowsOfKind(table, 'spawn')) out[row.key] = coerce(levelRowRead(h, row), serverSetting(settingPath(table.prefix, row.key)));
     return out;
   }
   return { harnessSetting, harnessDeclares, harnessSpawnSettings };

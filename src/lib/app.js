@@ -185,6 +185,7 @@ const applyAvailableModels = (data) => {
         ...union.map(e => ({ value: e, label: effortLabel('codex', e, { capitalize: true }) }))]; // 'ultra' carries its delegation hint (META.effortHints)
       BACKEND_SESSION_OPTIONS.codex.efforts = efforts;
       SETTINGS_SCHEMA['codex.defaultEffort'].options = efforts.map(e => ({ value: e.value, label: e.label }));
+      SETTINGS_SCHEMA['codex.defaultEffort'].optionsRead = true;   // 主开发 r14962: options READ from the CLI's list — a stored level it does not name is drawn as itself (settings-ui)
     }
   }
 };

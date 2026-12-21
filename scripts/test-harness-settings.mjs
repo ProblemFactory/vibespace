@@ -569,6 +569,36 @@ console.log('§10 the shipped helper');
   ok('the helper mints require with createRequire (ESM host, CJS applier)', verdictOf(/const require = createRequire\(import\.meta\.url\)/.test(helper)));
 }
 
+// ── §3b 主开发 r14962 (2): codex's STORED default level read against the levels its CLI lists (the one catalog function the menus read) ──
+console.log('§3b codex.defaultEffort read against the levels read — a level the CLI added rides a resume and an open that asks none; not read, the shipped row');
+{
+  const OPS = require(path.join(repo, 'src/server/conversation-ops.js'));
+  const store = { 'codex.defaultEffort': 'persistent' };
+  const mk = (S) => S({ serverSetting: (k) => store[k], harnesses, adapterRegistry: { get: () => null }, activeSessions: new Map(), hookRegistrationSafe: () => false, log: () => {}, warn: () => {} });
+  const sync = mk(createSync);
+  const CAT = [{ id: '', label: 'Default' }, { id: 'gpt-a', label: 'A', efforts: ['low', 'medium', 'high', 'persistent'] }];
+  let unread = false;
+  OPS.provide({ catalogOf: (h) => (h === 'codex' ? (unread ? [{ id: '', label: 'Default' }] : CAT) : null) });
+  const read = sync.harnessSetting('codex', 'defaultEffort'), spawn = sync.harnessSpawnSettings('codex').defaultEffort;
+  store['codex.defaultEffort'] = 'xhigh';   // a shipped level the list read does not name
+  const notNamed = sync.harnessSetting('codex', 'defaultEffort');
+  unread = true; store['codex.defaultEffort'] = 'persistent';
+  const unreadP = sync.harnessSetting('codex', 'defaultEffort');
+  store['codex.defaultEffort'] = 'xhigh';
+  const unreadX = sync.harnessSetting('codex', 'defaultEffort');
+  unread = false;
+  ok(`THE LEVEL READ: a stored «persistent» reads as itself where the CLI's list names it (${JSON.stringify([read, spawn])}); a stored level the list read does not name reads the default (${JSON.stringify(notNamed)}), the store itself untouched`, read === 'persistent' && spawn === 'persistent' && notNamed === '' && store['codex.defaultEffort'] === 'xhigh');
+  ok(`NOT READ: the shipped row as today — «persistent» reads the default (${JSON.stringify(unreadP)}), «xhigh» itself (${JSON.stringify(unreadX)})`, unreadP === '' && unreadX === 'xhigh');
+  // RED: a copy of the sync whose level row is the shipped static one (the release)
+  const SRC = fs.readFileSync(path.join(repo, 'src/server/harness-config-sync.js'), 'utf8');
+  const M = mutantCopies('harness-settings-level-read', repo);
+  const RED = M.load('src/server/harness-config-sync.js', anchored(SRC, '    return readRow(h.settings, levelRowRead(h, row), serverSetting);', '    return readRow(h.settings, row, serverSetting);', 'the stored level against the static row'), 'static-level-row');
+  store['codex.defaultEffort'] = 'persistent';
+  const red = mk(RED.create).harnessSetting('codex', 'defaultEffort');
+  OPS.provide({ catalogOf: null });
+  ok(`RED (the static row): a stored «persistent» reads the default (${JSON.stringify(red)}), so a resume or an open asking no level loses it`, red === '');
+}
+
 fs.rmSync(root, { recursive: true, force: true });
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

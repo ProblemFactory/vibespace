@@ -453,5 +453,30 @@ console.log('⑦ 主开发 r14916: a harness whose levels its CLI states per mod
   ok(red === 'bad_effort: the effort is one of minimal, low, medium, high, xhigh', `RED (the static table): a level the CLI added is refused (${red})`, red);
 }
 
+console.log('⑧ 主开发 r14962 (1): a key\'s limit choices of models are the models the menus read (the one catalog function, asked for no home); not read, the static rows; RED: the static rows always');
+{
+  const CAT8 = [{ id: '', label: 'Default' }, { id: 'gpt-a', label: 'A' }, { id: 'gpt-new', label: 'New' }];
+  let unread8 = false;
+  const cat8 = (h, home) => { if (home !== null) throw new Error('a home was handed'); return h === 'codex' ? (unread8 ? [{ id: '', label: 'Default' }] : CAT8) : null; };
+  const codexModels = (M) => M.limitChoices({}).models.filter((m) => m.backend === 'codex').map((m) => m.value);
+  const HS8 = require(path.join(ROOT, 'src/harness-settings.js'));
+  const staticRow = ((HS8.rowsOfKind(HS8.HARNESS_SETTINGS.codex, 'spawn').find((r) => r && r.apply && r.apply.via === 'model') || {}).options || []).filter((o) => o && typeof o.value === 'string').map((o) => o.value || 'default');
+  const headOf = staticRow.filter((v) => v === 'default');
+  OPS.provide({ catalogOf: cat8 });
+  const read8 = codexModels(OPS), claudeRead = OPS.limitChoices({}).models.filter((m) => m.backend === 'claude').length;
+  unread8 = true; const unread8v = codexModels(OPS); unread8 = false;
+  const { mutantCopies } = await import('./mutant-copy.mjs');
+  const MK8 = mutantCopies('convops-limits', ROOT);
+  const LC = '      const read = out === models ? catalogRows(id) : null;';
+  const RED8 = MK8.load('src/server/conversation-ops.js', editAnchor(read('src/server/conversation-ops.js'), LC, '      const read = null;', 'src/server/conversation-ops.js'), 'static-model-limits');
+  RED8.provide({ catalogOf: cat8 });
+  const red8 = codexModels(RED8);
+  OPS.provide({ catalogOf: null });
+  ok(JSON.stringify(read8) === JSON.stringify([...headOf, 'gpt-a', 'gpt-new']) && claudeRead > 0,
+    `A KEY's MODEL CHOICES ARE THE MODELS READ: codex offers the row's own «default» then the catalog's models, a model the CLI added among them (${JSON.stringify(read8)}); a harness whose list is not handed keeps its rows (claude, ${claudeRead})`, { read8, staticRow });
+  ok(JSON.stringify(unread8v) === JSON.stringify(staticRow), `NOT READ: the static rows, as today (${JSON.stringify(unread8v)})`, { unread8v, staticRow });
+  ok(JSON.stringify(red8) === JSON.stringify(staticRow) && !red8.includes('gpt-new'), `RED (the static rows always): the model the CLI added cannot be chosen (${JSON.stringify(red8)})`, red8);
+}
+
 console.log(fail ? `\n${fail} FAILED (${pass} passed)` : `\nALL PASS (${pass})`);
 process.exit(fail ? 1 : 0);
