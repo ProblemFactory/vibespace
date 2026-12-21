@@ -537,7 +537,7 @@ async function deviceForDial(deviceId, _retried = false, { probe = false } = {})
       upgradeLedger: upgradeLedgerFor(deviceId), // the loop breaker's count outlives this instance (verify-r1 C1)
       helloKey: 'dev:' + deviceId, // B-0194: the update refused at each re-dial folds across these instances (client.js HELLO_FOLDS)
       // lane device-upgrade-stuck: THE door (hosts.onAgentUpgrade → src/server/device-upgrade-watch.js)
-      onUpgradeStuck: (from, to, info) => { const h = hosts.findByDeviceId(deviceId); hosts.onAgentUpgrade?.('stuck', { ...(info || {}), hostKey: h ? h.id : 'host-dial-' + deviceId, machine: (h && h.name) || deviceId, from, to }); },
+      onUpgradeStuck: (from, to, info) => { const h = hosts.findByDeviceId(deviceId); hosts.onAgentUpgrade?.('stuck', { ...(info || {}), hostKey: h ? h.id : 'host-dial-' + deviceId, machine: (h && h.name) || deviceId, from, to, road: 'dev:' + deviceId, deviceId, ...(h ? {} : { unlisted: true }) }); },   // round 396 S4: a fallback key (no row) carries no press door; round 398 W4: this road's own record, the machine's device id
       onVersionMatch: (v) => { const h = hosts.findByDeviceId(deviceId); hosts.onAgentUpgrade?.('matched', { hostKey: h ? h.id : 'host-dial-' + deviceId, version: v }); },
       // lane win-upgrade-pipe: an upgrade started / the device answered — a device that never dials back reaches the user
       onUpgradeBegin: (from, to) => { const h = hosts.findByDeviceId(deviceId); hosts.onAgentUpgrade?.('begun', { hostKey: h ? h.id : 'host-dial-' + deviceId, machine: (h && h.name) || deviceId, from, to }); },

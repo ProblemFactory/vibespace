@@ -134,14 +134,16 @@ console.log('— the ledger across rebuilt instances (a fake never-converging da
   ok(verdictOf(/upgradeLedger: upgradeLedgerFor\(deviceId\)/.test(dpSrc)), 'WIRING: deviceForDial constructs its DeviceManager with upgradeLedgerFor(deviceId)');
   ok(gateOf(/const led = this\._ledgerRead\(expected\);/.test(clSrc)) && verdictOf(/led\.tries \+= 1; this\._ledgerWrite\(expected, led\);/.test(clSrc)), 'WIRING: the hello-ack loop breaker counts through _ledgerRead / _ledgerWrite (never the bare instance field)');
   ok(verdictOf(/op: 'upgrade', version: this\._expectedVersion\(\)/.test(clSrc)), 'WIRING: the upgrade op carries _expectedVersion() (the bundle\'s), not this._version');
-  // ── lane device-upgrade-stuck: THE DOOR — the give-up reaches `onUpgradeStuck` ONCE with (from, to, {platform, capabilities});
+  // ── lane device-upgrade-stuck: THE DOOR — the give-up reaches `onUpgradeStuck` with (from, to, {platform, capabilities}) at the THIRD
+  // failed try; device-update unit 3 (form A, round 396 S5): EVERY later failed try tells it again (the machine's one item re-worded) —
+  // this run stops at three, so it is told once, with the try's facts (its count, its road);
   // a hello AT the expected version reaches `onVersionMatch`; a daemon that could not land says so (`upgrade-failed`) ──
   {
     const stuckCalls = [], matchCalls = [];
     const hooks = { onUpgradeStuck: (f, t, i) => stuckCalls.push([f, t, i]), onVersionMatch: (v) => matchCalls.push(v) };
     const L = create({ rootDir: t2, AGENTD_DIR: t2, agentdHostToken: () => 'x', getHosts: () => null, getMounts: () => null, getMachineMounts: () => null, getPortForwards: () => null, getExitProxy: () => null }).upgradeLedgerFor('devHook');
     const r1 = await run(L, 'hook', { hooks });
-    ok(r1.upgrades === 3 && stuckCalls.length === 1 && stuckCalls[0][0] === '0.0.1' && stuckCalls[0][1] === '9.9.9' && stuckCalls[0][2].platform === 'win32' && verdictOf(Array.isArray(stuckCalls[0][2].capabilities)), `DUS-H1: the loop breaker's give-up calls onUpgradeStuck exactly once with (from, to, the hello's platform + capabilities) (${JSON.stringify(stuckCalls)})`);
+    ok(r1.upgrades === 3 && stuckCalls.length === 1 && stuckCalls[0][0] === '0.0.1' && stuckCalls[0][1] === '9.9.9' && stuckCalls[0][2].platform === 'win32' && gateOf(Array.isArray(stuckCalls[0][2].capabilities)) && gateOf(stuckCalls[0][2].tries >= 3) && verdictOf(typeof stuckCalls[0][2].road === 'string' && stuckCalls[0][2].road.length > 0), `DUS-H1: the loop breaker's give-up calls onUpgradeStuck at the third failed try — this three-try run tells it once — with (from, to, the hello's platform + capabilities, the try's count and road) (${JSON.stringify(stuckCalls)})`);
     helloVersion = '9.9.9';
     const r2 = await run(null, 'match', { hooks });
     ok(r2.upgrades === 0 && matchCalls.length === 4 && gateOf(matchCalls.every((v) => v === '9.9.9')) && stuckCalls.length === 1, `DUS-H2: a hello AT the expected version calls onVersionMatch (the watch resolves its item) and never onUpgradeStuck (${JSON.stringify(matchCalls)})`);

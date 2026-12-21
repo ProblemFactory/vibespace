@@ -74,7 +74,7 @@ const CAUSE_WORDS = Object.freeze({
   'landing-silent': i18nKey('the machine took the whole update but never said whether it installed it'),
   'try-ceiling': i18nKey('the update took too long and was stopped'),
   'link-lost': i18nKey('the connection dropped during the update'),
-  'landing-error': i18nKey('the machine could not install the update and gave no reason'),
+  'landing-error': i18nKey('the machine could not install this update and gave no reason'),   // «this update», never «install the …»: the machine-needs net (src/machine-needs.js NET) reads «install the» beside «machine» as a need — this is an outcome
   'not-converged': i18nKey('the machine installed it but came back at the old version'),
   'unsigned-local-build': i18nKey('this VibeSpace\'s own agent build is not the signed release, so it sends none'),
   error: i18nKey('this VibeSpace hit a problem of its own while sending the update'),
@@ -89,25 +89,32 @@ const CAUSE_WORDS = Object.freeze({
 });
 const CAUSE_NONE = i18nKey('no cause was said');   // the release's shape: three tries counted with no failure written
 const CAUSE_UNKNOWN = i18nKey('a reason this VibeSpace does not know');   // a device's own word by shape, outside the closed list
-const causeKeyOf = (code) => (code == null || code === '' ? CAUSE_NONE : Object.prototype.hasOwnProperty.call(CAUSE_WORDS, code) ? CAUSE_WORDS[code] : CAUSE_UNKNOWN);
+// round 396 S4: a throw of the hub's OWN that carries a runtime error's code (Node's ERR_… / E…) is «a problem of its own», never «a
+// reason this VibeSpace does not know» — round 398: ONLY when the client says the end was the hub's own error (`own`), never for a word
+// a device sent (an older device's «ENOSPC» stays its own word: the unknown sentence)
+const RUNTIME_CODE = /^(?:ERR_[A-Z0-9_]+|E[A-Z0-9]{2,})$/;
+const causeKeyOf = (code, own = false) => (code == null || code === '' ? CAUSE_NONE : Object.prototype.hasOwnProperty.call(CAUSE_WORDS, code) ? CAUSE_WORDS[code] : own === true && RUNTIME_CODE.test(code) ? CAUSE_WORDS.error : CAUSE_UNKNOWN);
 /** The machine's ONE item's words — English text + the same sentences as STRUCTURE (the client words them per device): trying (the
- *  next try's time as a clause the client words, «soon» once it has passed) or stopped; the commands line where they are lost. */
-function itemOf({ machine, from, to, lost, tries = 3, code = null, nextAt = 0, final = false }) {
+ *  next try as a clause the client words: its time while ahead, what it waits for once passed) or stopped; the commands line. */
+function itemOf({ machine, from, to, lost, tries = 3, code = null, nextAt = 0, final = false, own = false }) {
   const m = nameOf(machine);
   const T = final ? i18nKey("Stopped updating {machine}'s agent") : i18nKey("{machine}'s agent could not update to {to} yet");
   const D_TRIED = i18nKey('Tried {tries} times. The last try: {cause}.');
-  const D_NEXT = i18nKey('It tries again by itself {when}, and again when the machine connects.');
+  const D_NEXT = i18nKey('It tries again by itself {when}.');
   const D2 = i18nKey('What does not work there until it is updated: running commands (vibespace-exit run) — this agent cannot run them on Windows.');
   const fill = (k, p) => k.replace(/\{(\w+)\}/g, (_, n) => (p[n] == null ? '' : typeof p[n] === 'object' ? (p[n].key ? fill(p[n].key, p[n].params || {}) : '') : String(p[n])));
   const n = Math.max(3, Math.floor(Number(tries) || 3)), at = Number(nextAt) || 0;
   const p = { machine: m, from, to };
-  const tried = { key: D_TRIED, params: { tries: n, cause: { key: causeKeyOf(code), params: {} } } };
-  // the card's words only: stopped = its title and the tried line (no line of its own); trying = the next try's time, said in the
-  // viewer's clock while it is ahead and «soon» once passed — a record with no time (none the client writes so) says «soon» at once
-  const SOON = i18nKey('soon');
-  const when = at ? { at, key: i18nKey('at {time}'), gone: SOON } : { key: SOON, params: {} };
+  const tried = { key: D_TRIED, params: { tries: n, cause: { key: causeKeyOf(code, own), params: {} } } };
+  // the card's words, made true when read (round 396 W1 + W2): stopped = its title and the tried line (no line of its own); trying = the
+  // next try's time in the viewer's clock while it is ahead — a hello BEFORE that time tries nothing (and must not), so «or when the
+  // machine next connects after that»; once the time has passed (or none is written) it says what it waits for: a connected, free machine
+  const AHEAD = i18nKey('at {time}, or when the machine next connects after that');
+  const WAITS = i18nKey('once the machine is connected and free');
+  const when = at ? { at, key: AHEAD, gone: WAITS } : { key: WAITS, params: {} };
   const lines = [tried, ...(final ? [] : [{ key: D_NEXT, params: { when } }]), ...(lost === 'commands' ? [{ key: D2 }] : [])];
-  const plain = (l) => (l.key === D_NEXT ? fill(D_NEXT, { when: at ? `at ${new Date(at).toISOString().slice(11, 16)} UTC` : 'soon' }) : fill(l.key, l.params || {}));
+  // the English text an agent reads names the WHOLE instant (test-task-injection §8: no sliced ISO time renders for an agent)
+  const plain = (l) => (l.key === D_NEXT ? fill(D_NEXT, { when: at ? fill(AHEAD, { time: new Date(at).toISOString() }) : WAITS }) : fill(l.key, l.params || {}));
   return {
     text: fill(T, p),
     detail: lines.map(plain).join('\n'),
@@ -244,7 +251,7 @@ function create({ userTodos = null, dataDir, log = () => {}, now = () => Date.no
   };
   // device-update unit 3 (form A): the facts a failed try hands (client.js _saidStuck) — the tries, the last closed word, the next try's
   // time, given up or not
-  const factsOf = ({ tries = null, code = null, nextAt = 0, final = false } = {}) => ({ tries: Math.max(3, Math.floor(Number(tries) || 3)), code: typeof code === 'string' ? code.replace(/[^\w-]/g, '').slice(0, 40) || null : null, nextAt: Math.max(0, Number(nextAt) || 0), final: !!final });
+  const factsOf = ({ tries = null, code = null, nextAt = 0, final = false, hubOwn = false } = {}) => ({ tries: Math.max(3, Math.floor(Number(tries) || 3)), code: typeof code === 'string' ? code.replace(/[^\w-]/g, '').slice(0, 40) || null : null, nextAt: Math.max(0, Number(nextAt) || 0), final: !!final, own: hubOwn === true });
   /** THE ONE ITEM RE-WORDED IN PLACE (form A): only while it is open (a dismissed item stays dismissed); its words follow its record */
   function redraw(key, rec) {
     if (!userTodos || !rec.itemId || typeof userTodos.redrawItem !== 'function') return;
@@ -252,31 +259,84 @@ function create({ userTodos = null, dataDir, log = () => {}, now = () => Date.no
     try { userTodos.redrawItem((i) => i.id === rec.itemId, { text: w.text, detail: w.detail, i18n: w.i18n }); const it = userTodos.get(rec.itemId); if (it && it.status === 'open') rec.text = it.text; }
     catch (e) { log(`[device-upgrade] ${key}: the update item was not re-worded (${codeOf(e)})`); }
   }
+  // round 396 W4: EACH ROAD of the machine keeps its own record (its record's key, handed by its wiring: dev:<device id> for the dial
+  // road, host:<row id> for the ssh road — round 398); the one item shows the last failed try's count and word (whichever road failed
+  // last), the EARLIEST next try of a road still trying, and says «stopped» only once every road has stopped. Round 398 W4 (2): a road of
+  // this machine that has not told the item yet (its tries one and two) is read from the record the watch already mirrors (`tries`, the
+  // 'tries-set' door — no new read): of this version and not given up, it still tries. A call that names no road is the road '-'
+  const ROADS_MAX = 4;
+  const roadOf = (more) => (typeof more.road === 'string' && more.road ? more.road.replace(/[^\w:.-]/g, '').slice(0, 80) || '-' : '-');
+  const roadsOfMachine = (key, deviceId) => ['host:' + key, ...(typeof deviceId === 'string' && deviceId ? ['dev:' + deviceId.slice(0, 120)] : [])];
+  const mergeRoads = (prev, road, facts, { to = null, mirrors = [] } = {}) => {
+    const all = { ...(prev && isObj(prev.roads) ? prev.roads : {}), [road]: { ...facts, at: now() } };
+    const roads = Object.fromEntries(Object.entries(all).sort((a, b) => (Number(b[1].at) || 0) - (Number(a[1].at) || 0)).slice(0, ROADS_MAX));
+    const quiet = mirrors.filter((k) => !roads[k] && isObj(tries[k])).map((k) => tries[k]).filter((r) => r.expected === to && !r.final && Number(r.tries) > 0);
+    const open = [...Object.values(roads).filter((r) => !r.final), ...quiet], nexts = open.map((r) => Number(r.nextAt) || 0).filter((x) => x > 0);
+    return { roads, tries: facts.tries, code: facts.code, own: facts.own, final: open.length === 0, nextAt: open.length && nexts.length ? Math.min(...nexts) : 0 };
+  };
+  /** THE MACHINE's ONE ITEM FILED THROUGH ITS KEY — a first filing; one the list refused before, at the next failed try (round 396 S1: not
+   *  filed is never «told»); a release hub's open item re-filed with its door (S2). Its press door unless the hub's own agent (it updates
+   *  with the hub) or a key with no row of the machines list (S4: the dial road's fallback key) */
+  function fileItem(key, rec) {
+    if (!userTodos) return;
+    const w = itemOf(rec);
+    try {
+      const it = userTodos.add(INBOX_KEY, { origin: 'machines', itemKey: itemKeyOf(key), text: w.text, detail: w.detail, i18n: w.i18n, urgency: rec.lost ? 'high' : 'normal', by: 'agent', sessionName: 'Machines', ...(key !== 'local' && !rec.unlisted ? { action: { type: AGENT_UPDATE_TYPE, hostId: key } } : {}) });
+      if (it && it.id) { rec.itemId = it.id; rec.text = it.text; rec.keyed = true; }
+    } catch (e) { log(`[device-upgrade] ${key}: the stuck update's For-you item was not filed (${codeOf(e)})`); }
+  }
   function stuck({ hostKey, machine, from, to, platform = null, capabilities = null, ...more } = {}) {
     const f = verOf(from), t = verOf(to), key = String(hostKey || '').slice(0, 160);
     if (!key || !f || !t || f === t) return null;
     if (heldNow('a stuck update', () => stuck(arguments[0]))) return { filed: false, held: true, row: null };
+    payFirst(key);   // F1 (stuck): a row still marked removed under this record name is settled FIRST
     const prev = ledger[key];
-    const lost = lostOf({ platform, capabilities }), facts = factsOf(more);
+    if (prev && prev.removed) {   // round 398 F1: its retract is STILL owed (For you unread, or the retract refused) — told once it is paid, said once
+      if (!prev.saidOwed) { prev.saidOwed = true; save(); log(`[device-upgrade] ${key}: a failed update try under a record name whose removed machine's item is still owed its retract — told once that is paid`); }
+      if (userTodos && userTodos.isHeldUnread?.()) atListRead(`stuck-after-removed:${key}`, () => stuck(arguments[0]));   // after the read's payment (owed in order)
+      return { filed: false, row: null };
+    }
+    const lost = lostOf({ platform, capabilities }), facts = factsOf(more), unlisted = more.unlisted === true;
+    const merge = (p) => mergeRoads(p, roadOf(more), facts, { to: t, mirrors: roadsOfMachine(key, more.deviceId) });
     if (prev && prev.to === t) { // the same (device, version): never a second item
       if (prev.refused || prev.unsigned) { // a refusal's or an unsigned build's record keeps its own item and words — refresh the row's facts only
         if (prev.from !== f || prev.lost !== lost) { prev.from = f; prev.lost = lost; save(); try { bcast(); } catch { } }
         return { filed: false, row: rowOf(key) };
       }
-      prev.from = f; prev.lost = lost; Object.assign(prev, facts);   // form A: the machine's ONE item re-worded in place
+      prev.from = f; prev.lost = lost; prev.unlisted = unlisted; Object.assign(prev, merge(prev));   // form A: the machine's ONE item
+      // S2: an item a release hub filed (no key, no door). Round 398: WAITS while For you is held unread (its answer there is no answer);
+      // still open: the keyed item is added FIRST, the release's retracted only once the add answered, its state read after the retract
+      // (still open: the keyed one is withdrawn — ONE item stands, judged again at the next try); gone from the list: filed below;
+      // dismissed (or ended): it stays so
+      if (prev.itemId && !prev.keyed && userTodos && !userTodos.isHeldUnread?.()) {
+        let old; try { old = userTodos.get(prev.itemId); } catch { old = undefined; }
+        if (old && old.status === 'open') {
+          const fresh = { ...prev, itemId: null, text: null };
+          fileItem(key, fresh);
+          if (fresh.itemId) {
+            retract({ itemId: prev.itemId, text: old.text });
+            let still = true; try { const o2 = userTodos.get(prev.itemId); still = !!(o2 && o2.status === 'open'); } catch { still = true; }
+            if (!still) { prev.itemId = fresh.itemId; prev.text = fresh.text; prev.keyed = true; }
+            else {
+              try { userTodos.setStatus(fresh.itemId, 'done', RESOLVED_BY); } catch (e) { log(`[device-upgrade] ${key}: the keyed item beside a release hub's could not be withdrawn (${codeOf(e)})`); }
+              log(`[device-upgrade] ${key}: a release hub's item could not be retracted — it stays, the keyed one withdrawn (judged again at the next try)`);
+            }
+          }
+        } else if (old === null) { prev.itemId = null; prev.text = null; }   // gone from the list: filed now, through its key
+        else if (old) prev.keyed = true;
+      }
+      if (!prev.itemId) {   // S1 + S2: filed now, through its key
+        fileItem(key, prev); save();
+        log(`[device-upgrade] ${key}: agent stays at ${f} (expected ${t}) — ${prev.itemId ? 'told the user (For you) at this later try' : 'NOT told (no item filed)'}`);
+        try { bcast(); } catch { }
+        return { filed: !!prev.itemId, row: rowOf(key) };
+      }
       redraw(key, prev); save(); try { bcast(); } catch { }
       return { filed: false, row: rowOf(key) };
     }
     if (prev) retract(prev); // a NEWER expected version failed too: the older item is superseded
-    const rec = { machine: nameOf(machine), from: f, to: t, at: now(), lost, ...facts, itemId: null, text: null };
-    if (userTodos) {
-      const w = itemOf(rec);
-      try {
-        // its machine's press door rides it (the hub's own agent updates with the hub: no button)
-        const it = userTodos.add(INBOX_KEY, { origin: 'machines', itemKey: itemKeyOf(key), text: w.text, detail: w.detail, i18n: w.i18n, urgency: lost ? 'high' : 'normal', by: 'agent', sessionName: 'Machines', ...(key !== 'local' ? { action: { type: AGENT_UPDATE_TYPE, hostId: key } } : {}) });
-        if (it && it.id) { rec.itemId = it.id; rec.text = it.text; }
-      } catch (e) { log(`[device-upgrade] ${key}: the stuck update's For-you item was not filed (${codeOf(e)})`); }
-    }
+    const rec = { machine: nameOf(machine), from: f, to: t, at: now(), lost, ...merge(null), unlisted, itemId: null, text: null };
+    fileItem(key, rec);
     ledger[key] = rec; save();
     // r12972 (e): the machine by its KEY; never «told» when nothing was filed
     log(`[device-upgrade] ${key}: agent stays at ${f} (expected ${t})${lost ? ' — it cannot run commands there' : ''} — ${rec.itemId ? 'told the user (For you)' : 'NOT told (no item filed)'}`);
@@ -299,9 +359,11 @@ function create({ userTodos = null, dataDir, log = () => {}, now = () => Date.no
   }
   function rowOf(hostKey) {
     { const h = hold.held(); if (h) return { held: h.code || 'unread' }; }   // B-f276 (r4718): HELD — answered by name, never an empty ledger's «nothing»
-    const r = ledger[String(hostKey || '')], c = cureRowOf(hostKey);
+    const r0 = ledger[String(hostKey || '')], r = r0 && !r0.removed ? r0 : null, c = cureRowOf(hostKey);   // round 398: a removed machine's kept row is no row
     if (!r) return c ? { cure: c } : null;
-    return { from: r.from, to: r.to, at: r.at, lost: r.lost || null, ...(r.refused ? { refused: r.refused } : {}), ...(r.unsigned ? { unsigned: true } : {}), ...(c ? { cure: c } : {}) };
+    // round 396 W5: the row's line agrees with the item — `trying` while it says «yet» (a record this tree wrote, a road still trying);
+    // stopped, or a release hub's record, keeps the release's words
+    return { from: r.from, to: r.to, at: r.at, lost: r.lost || null, ...(r.refused ? { refused: r.refused } : {}), ...(r.unsigned ? { unsigned: true } : {}), ...(isObj(r.roads) && !r.final && !r.refused && !r.unsigned ? { trying: true } : {}), ...(c ? { cure: c } : {}) };
   }
   /** B-43ba road (i): the row's unit facts — { held?: { why, read, key, to, at, n, last }, did?: { at, key, read } } | null */
   function cureRowOf(hostKey) {
@@ -344,6 +406,7 @@ function create({ userTodos = null, dataDir, log = () => {}, now = () => Date.no
     const f = verOf(from), t = verOf(to), key = String(hostKey || '').slice(0, 160);
     if (!key || !f || !t || f === t) return null;
     if (heldNow('a refused update', () => refused(arguments[0]))) return { filed: false, held: true, row: null };
+    payFirst(key);   // F1 (refused): a row still marked removed under this record name is settled FIRST
     const prev = ledger[key];
     if (code === 'unsigned-local-build') {
       if (prev && prev.to === t && prev.unsigned) return { filed: false, row: rowOf(key) };
@@ -408,7 +471,11 @@ function create({ userTodos = null, dataDir, log = () => {}, now = () => Date.no
     // B-f276 (r4718): the push's alert is device-alerts' own store (filed above, at once); only the deadline waits for THIS record —
     // replayed at the lift, its deadline counts from the lift (as the sweep's silence does)
     if (heldNow('an update that began', () => begun(arguments[0], { alerted: true }))) return false;
-    gone[key] = { ...(gone[key] || {}), machine: nameOf(machine), to: t, at: now(), pending: true };
+    payFirst(key);   // F1 (begun): a row still marked removed under this record name is settled FIRST
+    // round 398 F1: the mark is NEVER spread into the new deadline record — a debt still owed rides it only as the old item's id and
+    // words, so this machine's answer retracts it
+    const g0 = gone[key] ? (gone[key].removed ? { itemId: gone[key].itemId || null, text: gone[key].text || null } : gone[key]) : {};
+    gone[key] = { ...g0, machine: nameOf(machine), to: t, at: now(), pending: true };
     save();
     return true;
   }
@@ -459,7 +526,7 @@ function create({ userTodos = null, dataDir, log = () => {}, now = () => Date.no
   }
   const tick = tickMs > 0 ? setInterval(sweep, tickMs) : null;
   if (tick && tick.unref) tick.unref();
-  /** THE door (hosts.onAgentUpgrade): 'stuck' | 'matched' | 'begun' | 'answered' | 'refused' | 'trusted' | 'cure'. */
+  /** THE door (hosts.onAgentUpgrade): 'stuck' | 'matched' | 'begun' | 'answered' | 'refused' | 'trusted' | 'cure' | 'removed'. */
   /** device-update unit 1: the try ledger's record of a key (null while the record is HELD unread: the release's three tries) */
   function triesOf({ key } = {}) {
     const k = String(key || '').slice(0, 160);
@@ -475,8 +542,48 @@ function create({ userTodos = null, dataDir, log = () => {}, now = () => Date.no
     save();
     return true;
   }
-  function onAgentUpgrade(event, facts) { return event === 'tries-get' ? triesOf(facts) : event === 'tries-set' ? noteTries(facts) : event === 'cure' ? cure(facts) : event === 'stuck' ? stuck(facts) : event === 'matched' ? matched(facts) : event === 'begun' ? begun(facts) : event === 'answered' ? answered(facts) : event === 'refused' ? refused(facts) : event === 'trusted' ? trusted(facts) : null; }
-  return { stuck, matched, begun, answered, refused, trusted, cure, sweep, rowOf, onAgentUpgrade, triesOf, noteTries, tries: () => JSON.parse(JSON.stringify(tries)), ledger: () => JSON.parse(JSON.stringify(ledger)), gone: () => JSON.parse(JSON.stringify(gone)), held: () => hold.held(), heldWords: () => hold.words(), readAgain: () => hold.again(), whenWritten, stop: () => { if (tick) clearInterval(tick); hold.stop(); }, INBOX_KEY };
+  /** round 396 M1: A MACHINE REMOVED from the list (hosts.remove, once its removal landed): its «could not update» item and its
+   *  never-came-back item go (retracted by the hub — never one the person already handled), and its records with them: the update's,
+   *  the deadline, the unit's cure facts and the try records of its roads (host:<row id>, dev:<device id>). Round 398: THE RECORDS GO AT
+   *  ONCE; what stays is only the DEBT of a retract, DURABLE — an item's row kept, marked `removed` (saved: nothing else of it), until
+   *  that item no longer stands open; settled now, at For you's read when it is held unread, and at every boot (a restart before the
+   *  read keeps the debt). A retract that leaves the item open keeps its row the same way */
+  function removed({ hostKey, deviceId = null } = {}) {
+    const key = String(hostKey || '').slice(0, 160);
+    if (!key) return false;
+    if (heldNow('a machine removed', () => removed(arguments[0]))) return false;
+    const roads = roadsOfMachine(key, typeof deviceId === 'string' ? deviceId : null);
+    const had = !!(ledger[key] || gone[key] || cures[key] || roads.some((r) => tries[r]));
+    delete cures[key];
+    for (const r of roads) { delete tries[r]; TRY_LEDGERS.delete(r); }
+    for (const m of [ledger, gone]) if (m[key]) m[key] = { machine: m[key].machine, itemId: m[key].itemId || null, text: m[key].text || null, removed: true, pending: false };
+    if (!had) return false;
+    settleRemoved(); save();
+    log(`[device-upgrade] ${key}: removed from the machines list — its records dropped${ledger[key] || gone[key] ? '; its item\'s retract is owed (kept as its row until done)' : ', its update items retracted'}`);
+    try { bcast(); } catch { }
+    return true;
+  }
+  /** round 398: THE REMOVED MACHINES' ROWS — each item retracted (by the hub, never one the person handled); a row whose item no longer
+   *  stands open goes, one still open stays (the next read, the next boot). For you held unread: owed to its read. → how many went */
+  function settleRemoved() {
+    const rows = [ledger, gone].flatMap((m) => Object.keys(m).filter((k) => m[k] && m[k].removed).map((k) => [m, k]));
+    if (!rows.length) return 0;
+    if (userTodos && userTodos.isHeldUnread?.()) { atListRead('removed-rows', () => { if (settleRemoved()) { save(); try { bcast(); } catch { } } }); return 0; }
+    let n = 0;
+    for (const [m, k] of rows) {
+      const r = m[k];
+      retract(r);
+      let still = false; try { const it = userTodos && r.itemId ? userTodos.get(r.itemId) : null; still = !!(it && it.status === 'open' && it.text === r.text); } catch { still = true; }
+      if (!still) { delete m[k]; n++; }
+    }
+    return n;
+  }
+  /** round 398 F1 (r14959): a call that meets a row still marked removed under its record name (the machine back under the same name
+   *  while its debt is owed) settles the debt FIRST */
+  function payFirst(key) { if ((ledger[key] && ledger[key].removed) || (gone[key] && gone[key].removed)) { if (settleRemoved()) { save(); try { bcast(); } catch { } } } }
+  if (settleRemoved()) save();   // round 398: at every boot — a removed machine's item whose retract a restart interrupted
+  function onAgentUpgrade(event, facts) { return event === 'tries-get' ? triesOf(facts) : event === 'tries-set' ? noteTries(facts) : event === 'cure' ? cure(facts) : event === 'stuck' ? stuck(facts) : event === 'matched' ? matched(facts) : event === 'begun' ? begun(facts) : event === 'answered' ? answered(facts) : event === 'refused' ? refused(facts) : event === 'trusted' ? trusted(facts) : event === 'removed' ? removed(facts) : null; }
+  return { stuck, matched, begun, answered, refused, trusted, removed, cure, sweep, rowOf, onAgentUpgrade, triesOf, noteTries, tries: () => JSON.parse(JSON.stringify(tries)), ledger: () => JSON.parse(JSON.stringify(ledger)), gone: () => JSON.parse(JSON.stringify(gone)), held: () => hold.held(), heldWords: () => hold.words(), readAgain: () => hold.again(), whenWritten, stop: () => { if (tick) clearInterval(tick); hold.stop(); }, INBOX_KEY };
 }
 
 module.exports = { create, itemOf, goneItemOf, refusedItemOf, trustedItemOf, REFUSAL_CODES, lostOf, INBOX_KEY, RESOLVED_BY, GONE_AFTER_MS, ledgerFor, CAUSE_WORDS, CAUSE_NONE, CAUSE_UNKNOWN, AGENT_UPDATE_TYPE };

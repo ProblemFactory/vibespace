@@ -463,6 +463,40 @@ const MEDIA = { path: '/home/u/shots/a b.png', mediaType: 'image/png', bytes: 12
 const fyItem = (rec) => todos.add(`channels-${rec.id}`, { ...C.forYouOf(rec), origin: 'channels' });
 const fyRow = (M, item, resolved = false) => M.renderRow({ item, resolved }, M.inboxModel({ ws: { onGlobal() {}, on() {} } }).rowCtx);
 const docOrder = (root, a, b) => { const list = all(root, () => true); return list.indexOf(a) >= 0 && list.indexOf(a) < list.indexOf(b); };
+// device-update unit 3 (round 396 S5): «Try once more» PRESSED FROM THE PAGE — the model's ONE declared-buttons door posts the machine's
+// press door (POST /api/hosts/:id/agent-update); a refusal is said on THAT item's own line (the row context the row draws it from) in its
+// sentence, in the page's language; an answer outside the list says «could not be tried»; a try that started clears the line.
+// RED: a bundle without the line's write.
+if (B) {
+  const upd = todos.add('machines', { origin: 'machines', itemKey: 'agent-update:host-dial-P1', text: "P1's agent could not update to 9.9.9 yet", detail: 'Tried 3 times.', action: { type: 'agent-update-failed', hostId: 'host-dial-P1' }, by: 'agent', sessionName: 'Machines' });
+  const pressLeg = async (M, answers) => {
+    const posts = [], said = [], keep = globalThis.fetch;
+    let k = 0;
+    // the page reads its list first (GET /api/user-todos — the kit's first reading, blscr2234n: that read took the first answer): the list
+    // answers with the item; only the press door's posts take the answers, in order
+    globalThis.fetch = async (url, opts = {}) => {
+      const u = String(url);
+      if (!/\/agent-update$/.test(u)) return { ok: true, status: 200, json: async () => ({ todos: { open: [upd], resolved: [] } }) };
+      posts.push(`${opts.method || 'GET'} ${u}`); const body = answers[Math.min(k++, answers.length - 1)]; return { ok: body.ok === true, status: body.ok ? 202 : 409, json: async () => body };
+    };
+    try {
+      const model = M.inboxModel({ ws: { onGlobal() {}, on() {} } });
+      await new Promise((res) => setTimeout(res, 20));   // the list's read lands before the first press (a fact of the page: it reads, then is pressed)
+      for (let i = 0; i < answers.length; i++) { const r = await model.runAction(upd, 'retry'); said.push([r, model.rowCtx.movedOf(upd.id) ? model.rowCtx.movedWords(upd.id) : '']); }
+    } finally { globalThis.fetch = keep; }
+    return { posts, said };
+  };
+  const ANS = [{ ok: false, code: 'in-use' }, { ok: false, code: 'a-word-of-its-own' }, { ok: false, code: 'not-connected' }, { ok: true, code: 'started' }];
+  const PW = { en: ['In use — try again once the machine is free', 'The update could not be tried', 'The machine is not connected — try again once it connects'], zh: ['正在使用中，等空了再试', '这次没能试成更新', '机器没有连上，等连上了再试'] };
+  for (const lang of ['en', 'zh']) {
+    const g = await pressLeg(B[lang], ANS), w = PW[lang];
+    ok(g.posts.length === 4 && g.posts.every((p) => p === 'POST /api/hosts/host-dial-P1/agent-update') && g.said[0][0] === false && g.said[0][1] === w[0] && g.said[1][1] === w[1] && g.said[2][1] === w[2] && g.said[3][0] === true && verdictOf(g.said[3][1] === ''),
+      `(${lang}) «Try once more» from the page: each press posts the machine's door; «in use», an answer outside the list and «not connected» are said on that item's own line in their sentences; a try that started clears it`, g);
+  }
+  let RB = null; try { RB = await cardBundle('nopress', { 'src/lib/user-todos-actions.js': ["        pressSaid.set(rec.id, { code: (r && typeof r.code === 'string' && r.code) || 'failed', sig: wordsSig(byId(rec.id) || rec) }); ", '        '] }); } catch (e) { RB = null; }
+  const rg = RB ? await pressLeg(RB.en, ANS.slice(0, 1)) : null;
+  ok(!!rg && rg.said[0][0] === false && rg.said[0][1] === '', 'RED (a bundle without the line\'s write): the refusal is said nowhere — the leg above would go red', rg);
+}
 if (B) for (const lang of ['en', 'zh']) {
   const M = B[lang], W8 = ROWWANT[lang], TW = WANT[lang];
   console.log(`  (${lang})`);

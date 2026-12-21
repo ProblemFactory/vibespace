@@ -458,7 +458,7 @@ class DeviceManager {
       if (led.tries >= 3) { led.final = true; next = press ? 'three tries spent — the owner\'s press spent the last: given up for this version' : 'three tries spent: given up for this version'; }   // r14897 (8)
       else next = `try ${led.tries + 1} at the next hello`;
     }
-    if (led.tries >= 3 && !SIG.REFUSALS.includes(code)) { if (!led.gaveUp) this._giveUp(led, from, expected, info); else this._saidStuck(led, from, expected, info); }   // unit 3: the machine's one item, re-worded at each later failure
+    if (led.tries >= 3 && !SIG.REFUSALS.includes(code)) { const own = !(e && e.fromDevice); if (!led.gaveUp) this._giveUp(led, from, expected, info, own); else this._saidStuck(led, from, expected, info, own); }   // unit 3: the machine's one item, re-worded at each later failure (round 398: whether the end was the hub's own error)
     this._ledgerWrite(expected, led);
     this._journalLine(`[agentd] update try ${led.tries} to ${expected} of machine ${this._machineKey()}${press ? ' (the owner\'s press)' : ''}: ${code}${led.bytes != null && led.size != null ? ` after ${led.bytes} of ${led.size} bytes` : ''}${dropped ? ' — its link dropped' : ''} — ${next}`);
   }
@@ -486,18 +486,21 @@ class DeviceManager {
     led.code = 'done'; led.pushId = null; this._ledgerWrite(expected, led);
   }
   /** the release's give-up of its three tries, said once: the journal, the event, the stuck item (onUpgradeStuck) */
-  _giveUp(led, from, expected, info = null) {
+  _giveUp(led, from, expected, info = null, own = null) {
     if (led.gaveUp) return;
     led.gaveUp = true;
     this._log(`[agentd] daemon stays at ${from} after ${led.tries} upgrade attempts to ${expected} — using it as-is (capability-gated); ${led.final ? 'GIVEN UP for this version. Fix the device install manually.' : 'its next tries at its marks.'}`);
     try { global.__vsEvent?.('agentd-upgrade-stuck', { detail: `${from}→${expected}` }); } catch { }
-    this._saidStuck(led, from, expected, info);
+    this._saidStuck(led, from, expected, info, own);
   }
   /** device-update unit 3 (the owner's form A, 主开发 r14914): THE MACHINE's ONE ITEM is told the record's facts at the third failed try
    *  and at EVERY failed try after it (the item is re-worded in place, never a second one): the tries, the last try's closed word, the next
    *  try's time (0 once the version is given up), whether it is given up. A signature refusal never comes here (its own urgent item). */
-  _saidStuck(led, from, expected, info = null) {
-    try { this._onUpgradeStuck?.(from, expected, { platform: info && info.platform, capabilities: info && info.capabilities, tries: led.tries, code: led.code || null, nextAt: led.final ? 0 : (Number(led.nextAt) || 0), final: !!led.final }); } catch { }
+  _saidStuck(led, from, expected, info = null, own = null) {
+    // round 396 W4: `road` = this manager's hello key — a construction site whose try record is keyed otherwise hands its record's key
+    // in its own wiring (round 398: a graduated host's ssh road, 'host:<row id>'); the machine's one item says «stopped» only once EVERY
+    // road of the machine has stopped. `hubOwn` (round 398): the last try ended by the hub's OWN error, never a word the device sent
+    try { this._onUpgradeStuck?.(from, expected, { platform: info && info.platform, capabilities: info && info.capabilities, tries: led.tries, code: led.code || null, nextAt: led.final ? 0 : (Number(led.nextAt) || 0), final: !!led.final, road: this._machineKey(), ...(own === true ? { hubOwn: true } : {}) }); } catch { }
   }
   /** the machine a try line names: the hub's key for it (dev:<device id> | host:<row id>), never the name a person gave it */
   _machineKey() { return this._helloKey || (this._transport && this._transport.kind === 'local' ? 'local' : 'unknown'); }
@@ -568,9 +571,18 @@ class DeviceManager {
     // r14901 (2): it is said (its code, no try counted) and the mark is armed again on the link that stands. A mark's OWN try held for its
     // unit leaves the link without a mark until the next hello, as before (its re-arm would read the unit again at every slow look)
     let threw = false;
-    let road; try { road = this._pushOverLink({ from, expected, mux: conn.mux, platform: conn.info.platform, info: conn.info, mark: true }); } catch (e) { threw = true; this._journalLine(`[agentd] update to ${expected} of machine ${this._machineKey()}: its mark's try ended at once — ${codeOf(e)}, no try counted`); road = Promise.reject(e); }
+    // 主开发 r14978: a refusal of ONE cause is said ONCE in the journal — the throw's line once a link for one code (the busy line's own
+    // rule), said again only after a real try started on the link; the mark is armed again every time
+    let road; try { road = this._pushOverLink({ from, expected, mux: conn.mux, platform: conn.info.platform, info: conn.info, mark: true }); conn._upThrewSaid = null; } catch (e) { threw = true; const c = codeOf(e); if (conn._upThrewSaid !== c) { conn._upThrewSaid = c; this._journalLine(`[agentd] update to ${expected} of machine ${this._machineKey()}: its mark's try ended at once — ${c}, no try counted (said once a link; its mark armed again)`); } road = Promise.reject(e); }
     road.catch(() => { })
       .finally(() => { if (this._pushing === holding) this._pushing = null; release(); if (threw) this._armMarkAgain(expected, conn); });
+  }
+  /** device-update unit 3: the machine's Hub automation's VERDICT on an update — a READ of its gate, never a send (the press asks it
+   *  before anything moves; a gate that throws is a deny). Its own method: the act census (test-device-acts CLIENT_ACT_METHODS) reads a
+   *  public method that spells an op as one that sends it — the press sends only through _pushOverLink, as a mark does */
+  _upgradeVerdict(expected, from) {
+    if (!this._actGate || typeof this._actGate.verdict !== 'function') return null;
+    try { return this._actGate.verdict({ op: 'upgrade', version: expected, from, by: BY_UPGRADE }); } catch { return { verdict: 'deny' }; }
   }
   /** device-update unit 3 (主开发 r14890): THE OWNER's PRESS — ONE try now of this machine's agent update over its OPEN link, by a
    *  mark's own road (the hold, the hello's ceiling, the drop and the dial that follows). Refused BEFORE anything is sent, by a closed
@@ -598,8 +610,7 @@ class DeviceManager {
     if (this._transport.kind !== 'local' && !this._releaseState().signed) return no('unsigned-build');
     if (!DP.allows(DP.reportOf(conn.info.policy), 'upgrade')) return no('not-allowed');
     // its Hub automation's verdict for the hub's update (as at a hello), read without filing anything: an ask machine's road is its card
-    let v = null;
-    if (this._actGate && typeof this._actGate.verdict === 'function') { try { v = this._actGate.verdict({ op: 'upgrade', version: expected, from, by: BY_UPGRADE }); } catch { v = { verdict: 'deny' }; } }
+    const v = this._upgradeVerdict(expected, from);
     if (v && v.verdict === 'ask') return no('asks-first');
     if (v && v.verdict && v.verdict !== 'allow') return no('not-allowed');
     if (this._holdsLive(conn)) return no('in-use');

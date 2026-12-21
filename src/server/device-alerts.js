@@ -18,7 +18,8 @@
  * DOWNGRADE (`to` older than `from`) or a version we cannot compare stays URGENT (`upgradeIsNotice`).
  * FORM A (device-update unit 3, the owner 2026-12-21, 主开发 r14914 (5)) SUPERSEDES THE NOTICE: that ordinary push files NOTHING —
  * its one line in the machine's activity record is its audit; the urgent three are unchanged. The laws below that SETTLE notices
- * (2: at the machine's hello, its removal; 4: the pile at the load) stay for the notices a hub up to the release filed.
+ * (2: at the machine's hello, its removal; 4: at the load — now EVERY open notice, round 396 M2) are for the notices a hub up to the
+ * release filed.
  * FILED ONCE PER EVENT: a dedup key per event (the pairing's generation, the address, from → to + code) in a bounded ledger
  * (data/device-alerts.json, atomic tmp + rename) — a hub restart, a retried upgrade, a re-dial never file it again.
  * RESOLVED BY THE OWNER'S CLICK: an URGENT item is never retracted by the system (an urgent item that heals itself is one nobody read).
@@ -31,9 +32,10 @@
  *      agent says hello at the pushed version or a newer one (device-upgrade-watch `answered` → settleUpgrades).
  *   3. NOT FILED IS NEVER «TOLD»: the event is marked seen only once its item is in the list; a refusal is said by its CODE and the
  *      event stays unseen — filed at its next call, or (a held list: todos-unread) at the list's read (whenRead).
- *   4. WHAT PILED UP IS SETTLED BY THE HUB, ONCE, AT THE LOAD: of each machine's open upgrade notices all but the newest (the newest
- *      goes at that machine's hello at its version — no record keeps a machine's running version across a restart); off the start's
- *      turn (schedule), by the list's own batch door (one save, one broadcast — no synchronous write), at the list's read when held.
+ *   4. WHAT PILED UP IS SETTLED BY THE HUB, ONCE, AT THE LOAD: EVERY open upgrade notice (device-update unit 3, round 396 M2 — form A
+ *      files none, so none is superseded any more; the release kept each machine's newest until its hello at its version); off the
+ *      start's turn (schedule), by the list's own batch door (one save, one broadcast — no synchronous write), at the list's read when
+ *      held. Only notices: the urgent items are never the hub's to settle (isUpgNotice).
  * The words are STRUCTURE beside the English (`i18n` — the client words them in the device's language).
  */
 const fs = require('fs');
@@ -258,23 +260,16 @@ function create({ userTodos = null, dataDir = null, log = () => {}, now = () => 
     if (n) log(`[device-alerts] ${hk}: ${n} upgrade notice(s) settled — the machine was removed`);
     return n;
   }
-  /** B-a824 law 4: AT THE LOAD, ONCE — of each machine's open upgrade notices all but the newest are settled (the newest goes at that
-   *  machine's hello at its version: law 2). A second load finds one a machine and settles nothing. r12972 (c): a machine is its KEY
-   *  where the notice carries one (two machines of one name keep a notice each); the name only for the release's unkeyed notices. */
+  /** B-a824 law 4: AT THE LOAD, ONCE — every open upgrade notice is settled (round 396 M2, below); a second load finds none and settles
+   *  nothing. (The release settled all but each machine's newest — by its key where it carried one, r12972 (c).) */
+  // device-update unit 3 (round 396 M2): FORM A FILES NO NOTICE — so none is ever superseded at a newer filing, and a machine that fails
+  // or never comes back would keep the release's «pushed» notice open beside its «could not update» item for good (the very pile the
+  // owner's card ends). At the load EVERY open upgrade notice is settled: each push stays a line of its machine's activity record
   function settlePile() {
-    if (!userTodos || typeof userTodos.idsWhere !== 'function' || typeof userTodos.get !== 'function') return 0;
+    if (!userTodos || typeof userTodos.idsWhere !== 'function') return 0;
     if (listHeld()) { atRead('pile', settlePile); return 0; }
-    const newest = new Map();   // the machine (its key, else — the release's unkeyed notice — its name) → the newest open notice {id, at}
-    try {
-      for (const id of userTodos.idsWhere(isUpgNotice)) {
-        const it = userTodos.get(id); if (!it) continue;
-        const m = it.itemKey ? `key:${it.itemKey}` : `name:${paramsOf(it).machine}`, at = Number(it.createdAt) || 0, b = newest.get(m);
-        if (!b || at >= b.at) newest.set(m, { id, at });
-      }
-    } catch (e) { log(`[device-alerts] the load's upgrade notices were not read (${codeOf(e)})`); return 0; }
-    const keep = new Set([...newest.values()].map((x) => x.id));
-    const n = settleWhere((i) => !keep.has(i.id));
-    if (n) log(`[device-alerts] at the load: ${n} upgrade notice(s) superseded by a newer one of the same machine — settled; ${keep.size} machine(s) keep their newest until its hello at that version`);
+    const n = settleWhere(() => true);
+    if (n) log(`[device-alerts] at the load: ${n} «pushed» notice(s) a hub up to the release filed — settled (form A files none; each push stays a line of its machine's activity record)`);
     return n;
   }
   if (userTodos) schedule(() => { try { settlePile(); } catch (e) { log(`[device-alerts] the load's settle failed (${codeOf(e)})`); } });   // law 4: off the start's turn

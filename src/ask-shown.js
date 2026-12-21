@@ -108,6 +108,7 @@ const PRESS_DOORS = Object.freeze([
   { file: 'src/lib/user-todos-actions.js', route: '/api/browser/profiles/:x/restart', how: 'record', what: 'the named profile restarted (its producer settles the item)' },
   { file: 'src/lib/user-todos-actions.js', route: 'route', how: 'record', what: 'a declared check run again now (idempotent: «already running»)' },
   { file: 'src/lib/user-todos-actions.js', route: '/api/browser/floor/check', how: 'record', what: 'the browser floor checked now (idempotent)' },
+  { file: 'src/lib/user-todos-actions.js', route: '/api/hosts/:x/agent-update', how: 'record', what: 'device-update unit 3: «Try once more» — ONE try now of that machine\'s agent update (the manager judges the link and the record AT the press; a try in flight answers «in-flight»): no words of the item answered' },
   { file: 'src/lib/user-todos-actions.js', route: '/api/exits/asks/:x', how: 'held', judge: 'src/exit-proxy.js answerAsk (the exit ask\'s own id; an Allow judged on the item as shown)', words: 'ask_unknown / ask_settled / ask_expired / ask_changed' },
   { file: 'src/lib/user-todos-actions.js', route: '/api/hub-acts/asks/:x', how: 'held', judge: 'src/server/hub-act-ask.js (the ask\'s own id)', words: 'ask_unknown / ask_settled / ask_expired' },
   { file: 'src/lib/user-todos-actions.js', route: '/api/accounts/pool-cross/asks/:x', how: 'held', judge: 'src/server/usage-pool-engine.js answerCrossProviderAsk (the ask\'s own id)', words: 'ask_unknown' },

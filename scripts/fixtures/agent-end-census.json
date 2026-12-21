@@ -256,6 +256,10 @@
    "ender": "endDaemonsAndWait",
    "start": "const dm = new DeviceManager({ dataDir: tmp, bundlePath: path.join(tmp, 'no-bundle.js'), version: '0', log: (...a) => logs.push(a.join(' ')), onAct: (l) => lines.push(l) });"
   },
+  "scripts/test-device-upgrade-watch.mjs": {
+   "kind": "not-a-start",
+   "why": "device-update unit 3's legs: stream-transport managers that are never connected (their try's end handed by the leg through _tryFailed, a stand-in record and clock), a graduated host's dial road among them; its ssh road built by the real hosts.device with DeviceManager.prototype.connect stood in — nothing is spawned, no agent started"
+  },
   "scripts/test-device-agent-setup.mjs": {
    "kind": "meets",
    "ender": "endDaemonsAndWait",

@@ -540,6 +540,7 @@ console.log('— ⑦b ROW B-a824 (主开发 r12939): the Machines alerts through
       releaseFile(1, '2.369.441', '2.369.442'); releaseFile(1, '2.369.442', '2.369.443'); const newest1 = releaseFile(1, '2.369.443', '2.369.444');
       releaseFile(2, '2.369.442', '2.369.443'); const newest2 = releaseFile(2, '2.369.443', '2.369.444');
       const down = releaseFile(1, '2.369.444', '2.369.440');   // a downgrade: URGENT — never the hub's to settle
+      const keyed = releaseNotice(T, UPG(3, '2.369.443', '2.369.444'));   // a later release's keyed notice (a machine that never came back)
       const L = []; let later = null;
       const al = alertsOf(M, T, d, L, (fn) => { later = fn; });
       const inTurn = openOf(T).length;
@@ -547,18 +548,21 @@ console.log('— ⑦b ROW B-a824 (主开发 r12939): the Machines alerts through
       const left = openOf(T).map((i) => i.id).sort();
       const L2 = []; alertsOf(M, T, d, L2);   // a second load
       const left2 = openOf(T).map((i) => i.id).sort();
-      watchOf(T, d, al).answered({ hostKey: 'm1', version: '2.369.444', machine: 'Machine 1' });
-      const left3 = openOf(T).map((i) => i.id).sort();
-      return { newest1, newest2, down, inTurn, left, left2, left3, L, L2 };
+      return { newest1, newest2, keyed, down, inTurn, left, left2, L, L2, al };
     };
+    // round 396 M2: FORM A FILES NO NOTICE — the load settles EVERY open «pushed» notice (keyed or not, the newest too): a machine that
+    // fails or never comes back keeps none beside its «could not update» item; the urgent downgrade stays (never the hub's to settle)
     const g4 = law4(ALERTS, 'tip'), same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
-    ok(g4.inTurn === 6 && same(g4.left, [g4.newest1, g4.newest2, g4.down].sort()) && same(g4.left2, g4.left) && same(g4.left3, [g4.newest2, g4.down].sort())
-      && g4.L.some((l) => /^\[device-alerts\] at the load: 3 upgrade notice\(s\) superseded by a newer one of the same machine — settled; 2 machine\(s\) keep their newest until its hello at that version$/.test(l)) && !g4.L2.some((l) => /at the load/.test(l)),
-      `(4) law 4: the release's pile (five notices of two machines and one urgent downgrade) — nothing settled in the start's own turn (${g4.inTurn} open), then of each machine all but the newest (${g4.left.length} left, the urgent one among them); a second load settles nothing (${g4.left2.length}); the newest of Machine 1 goes at its hello at that version (${g4.left3.length} left)`, g4);
+    ok(g4.inTurn === 7 && same(g4.left, [g4.down]) && same(g4.left2, g4.left)
+      && g4.L.some((l) => /^\[device-alerts\] at the load: 6 «pushed» notice\(s\) a hub up to the release filed — settled \(form A files none; each push stays a line of its machine's activity record\)$/.test(l)) && !g4.L2.some((l) => /at the load/.test(l)),
+      `(4) law 4 (M2): the release's pile (five unkeyed notices of two machines, one keyed of a machine that never came back, one urgent downgrade) — nothing settled in the start's own turn (${g4.inTurn} open), then EVERY notice, the newest too (${g4.left.length} left: the urgent one); a second load settles nothing (${g4.left2.length})`, g4);
     const R4 = MUT8.load(F8, editAnchor(SRC8, '  if (userTodos) schedule(() => { try { settlePile(); }', '  if (false) schedule(() => { try { settlePile(); }', F8), 'no-load-settle');
     const r4 = law4(R4, 'red');
-    ok(r4.left.length === 6,
+    ok(r4.left.length === 7,
       `RED (a copy whose load settles nothing): the pile stays (${r4.left.length} open) — the leg above would go red`, r4.left.length);
+    const R4n = MUT8.load(F8, editAnchor(SRC8, '    const n = settleWhere(() => true);\n', "    const n = settleWhere((i) => !i.itemKey);\n", F8), 'keyed-kept');
+    const r4n = law4(R4n, 'red-keyed');
+    ok(r4n.left.length === 2 && r4n.left.includes(r4n.keyed), `RED (a copy whose load keeps a keyed notice — a later release's, the newest of its machine): it stays open beside its machine's item (${r4n.left.length} open) — M2's leg would go red`, r4n.left);
 
     // (5) r12943: THE WATCH's OWN URGENT ITEMS TOO — twenty open items under the key, then a refused bundle and a first trust: FILED
     const law5 = (WM, tag) => {
@@ -631,7 +635,8 @@ console.log('— ⑦b ROW B-a824 (主开发 r12939): the Machines alerts through
         `(7) a HELD list refuses the watch's refused bundle and first trust; at the list's read both are filed (${back} urgent)`, LH);
     }
 
-    // (8) (c) THE PILE BY ITS KEY: two machines of one name keep a notice each
+    // (8) (c) THE PILE BY ITS KEY, restated by round 396 M2: two machines of one name, each its keyed notice — the release kept each
+    // machine's newest; form A files none, so the load settles BOTH (no grouping is left to lose one)
     const law8 = (M, tag) => {
       const d = dirOf('law8-' + tag), T = listAt(d);
       releaseNotice(T, { hostKey: 'm70', machine: 'Twin', from: '2.369.443', to: '2.369.444' });   // the release's keyed notices
@@ -640,10 +645,9 @@ console.log('— ⑦b ROW B-a824 (主开发 r12939): the Machines alerts through
       return openOf(T).length;
     };
     const g8 = law8(ALERTS, 'tip');
-    ok(g8 === 2, `(8) r12972 (c): two machines of one name, each its keyed notice — the load settles neither (${g8} open)`, g8);
-    const R8 = MUT8.load(F8, editAnchor(SRC8, "const m = it.itemKey ? `key:${it.itemKey}` : `name:${paramsOf(it).machine}`,", "const m = paramsOf(it).machine,", F8), 'pile-by-name');
-    const r8 = law8(R8, 'red');
-    ok(r8 === 1, `RED (a copy grouping the pile by the name): one of the two machines loses its notice (${r8} open) — the leg above would go red`, r8);
+    ok(g8 === 0, `(8) r12972 (c) under M2: two machines of one name, each its keyed notice — the load settles both (${g8} open)`, g8);
+    const r8 = law8(R4, 'red');
+    ok(r8 === 2, `RED (the copy whose load settles nothing): both stay open (${r8}) — the leg above would go red`, r8);
 
     // (9) (d) A REMOVED MACHINE's NOTICE GOES — through the real hosts.remove and server.js's own wiring
     const SERVER = read('server.js');

@@ -233,7 +233,7 @@ try {
     const PRESS_PUSH = "this._pushOverLink({ from, expected, mux: conn.mux, platform: conn.info.platform, info: conn.info, asked: { ok: true, ask: 'allowed', answeredBy: by }, mark: true, press: true })";
     const PRESS_GUARD = "    let road; try { road = " + PRESS_PUSH + "; } catch (e) { this._journalLine(`[agentd] update to ${expected} of machine ${this._machineKey()}: the owner's press ended at once — ${codeOf(e)}, no try counted`); road = Promise.reject(e); }\n";
     const MARK_PUSH = 'this._pushOverLink({ from, expected, mux: conn.mux, platform: conn.info.platform, info: conn.info, mark: true })';
-    const MARK_GUARD = "    let road; try { road = " + MARK_PUSH + "; } catch (e) { threw = true; this._journalLine(`[agentd] update to ${expected} of machine ${this._machineKey()}: its mark's try ended at once — ${codeOf(e)}, no try counted`); road = Promise.reject(e); }\n";
+    const MARK_GUARD = "    let road; try { road = " + MARK_PUSH + "; conn._upThrewSaid = null; } catch (e) { threw = true; const c = codeOf(e); if (conn._upThrewSaid !== c) { conn._upThrewSaid = c; this._journalLine(`[agentd] update to ${expected} of machine ${this._machineKey()}: its mark's try ended at once — ${c}, no try counted (said once a link; its mark armed again)`); } road = Promise.reject(e); }\n";
     const threw = async (DM, k) => {
       const x = await open(k, { DM });
       x.dm._pushOverLink = () => { throw new Error('a road that throws at once'); };
@@ -268,6 +268,20 @@ try {
     ok(gm.fired && !gm.held && gm.handed && gm.said && !gm.counted && gm.again === 1 && !gm.atNought, 'THE HOLD IS NEVER LEFT STANDING (unit 1\'s mark, cured here): its push road throwing at once releases the hold, is said, counts NO try, and its mark is armed again at the slow look\'s wait', gm);
     const rm = await markThrew(copyOf(MARK_GUARD, '    const road = ' + MARK_PUSH + ';\n', 'mark-hold-stands'), 'p-mthrow-r');
     ok(rm.fired && rm.held && !rm.handed, 'RED (the mark without the guard): its hold stands for ever', rm);
+    // 主开发 r14978: the road keeps throwing on a link that stands — its mark fires, then its slow look: the line said ONCE, the mark armed
+    // again each time. RED: a copy that says it at every look
+    const markTwice = async (DM, k) => {
+      const x = await open(k, { DM });
+      x.dm._pushOverLink = () => { throw new Error('a road that throws at once'); };
+      const j0 = journal.length;
+      for (const ms of [MARKS[0], 60000]) { const mk = timers.find((t) => t.ms === ms); if (mk) { timers.splice(timers.indexOf(mk), 1); clock += ms; try { mk.fn(); } catch { } } await sleep(0); }
+      const out = { said: journal.slice(j0).filter((l) => l.includes("its mark's try ended at once — error, no try counted")).length, again: timers.filter((t) => t.ms === 60000).length };
+      x.close(); reset();
+      return out;
+    };
+    const g2 = await markTwice(DeviceManager, 'p-mtwice-g');
+    const r2 = await markTwice(copyOf("if (conn._upThrewSaid !== c) { conn._upThrewSaid = c; this._journalLine(`[agentd] update to ${expected} of machine ${this._machineKey()}: its mark's try ended at once", "{ this._journalLine(`[agentd] update to ${expected} of machine ${this._machineKey()}: its mark's try ended at once", 'mark-said-each-look'), 'p-mtwice-r');
+    ok(g2.said === 1 && g2.again === 1 && r2.said === 2, `THE THROW SAID ONCE A LINK (r14978): the mark and its slow look both throw — one journal line (${g2.said}), the mark armed again; RED (said at every look): ${r2.said}`, { g2, r2 });
   }
   // (r14901 (3)) A DUE RECORD is armed again at the slow look's wait, never at nought: a press held for its unit on a due record (red: at
   // nought — the mark's try would read the unit again at once)

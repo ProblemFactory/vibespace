@@ -1216,6 +1216,7 @@ const BELT = [
   ['src/lib/channel-groups-view.js', "title: g.name || g.id, lastAt: num(g.lastAt || g.createdAt), lastText: g.lastText || '',", 'the PURE row model (data): the panel words lastCleared'],
   ['src/lib/channel-groups-view.js', "title: c.title || (typeof untitled === 'function' ? untitled(c.kind) : '') || c.id, lastAt: num(c.lastAt), lastText: c.lastText || '',", 'an ADAPTER conversation (not a group) — lark-search-poll words an untitled one (the .197 integration re-pinned the line)'],
   ['src/lib/channel-groups-view.js', "return (rows || []).filter((r) => r && !r.unlisted && textMatches([r.title || r.id, r.adapterLabel, r.lastText], s));", 'lane channels-fold-default accountMatches: the filter\'s rule over the rows the panel holds — a yes / no per row, no words kept or drawn here'],
+  ['src/lib/user-todos-actions.js', 'const wordsSig = (i) => { if (!i) return null; const s = `${i.text', 'device-update unit 3 (round 396 S3): a refused «Try once more» line\'s SIGNATURE — a HASH of the item\'s words (never the words, never drawn); a re-worded or cleared item changes it, which clears the line'],
 ];
 const beltCensus = (srcs) => {
   const hits = [];
@@ -1243,6 +1244,7 @@ const CACHES = {
   // `${file}|${name}`: what a long-lived Map / Set holds, and how a clear reaches it
   'src/lib/user-todos-actions.js|liveByKey': 'live facts per session key (mode, turn) — no words',
   'src/lib/user-todos-actions.js|keyByWebuiId': 'ids',
+  'src/lib/user-todos-actions.js|pressSaid': 'device-update unit 3: a refused «Try once more» per item id — its closed code and a HASH of the item\'s words (never the words); cleared at the next press, a re-wording or the item gone',
   'src/lib/user-todos-actions.js|drafts': 'the OWNER\'s own unsent reply text per item — never a record\'s words',
   'src/lib/user-todos-actions.js|pictures': 'B-51dd: the OWNER\'s own unsent reply pictures per item (what they pasted / dropped / picked) — never a record\'s words; deleted by the sent reply or a picture\'s ✕',
   'src/lib/user-todos-actions.js|fullById': 'the whole details this client saw — restoreDetails prunes to the ids the snapshot lists and a cleared item carries no detail (r3 + test-user-todos-layout ⑫)',

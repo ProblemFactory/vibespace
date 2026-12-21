@@ -332,8 +332,12 @@ export function inboxModel(app) {
   const movedWords0 = () => t('This changed since you looked — nothing was done; read it again');   // the row's one line (its words, said once)
   // device-update unit 3 — THE OWNER's FORM A (主开发 r14914 (4)): «Try once more» REFUSED says its sentence on the item's OWN line (the
   // moved line's place: one line, no toast) until its next press; a try that started says nothing here (its end is the item's own words)
-  const pressSaid = new Map();   // item id → the press door's refusal code
-  const movedWords = (id) => (id != null && pressSaid.has(id) ? t(AGENT_UPDATE_PRESS_WORDS[pressSaid.get(id)] || AGENT_UPDATE_PRESS_WORDS.failed) : movedWords0());
+  const pressSaid = new Map();   // item id → { code: the press door's refusal code, sig: the item's words when it was said }
+  // round 396 S3: the refusal's line is CLEARED once its item is re-worded (a later try's end, its stopped form) or gone — never a stale
+  // «not connected» under fresh words (read at each snapshot the page applies)
+  const wordsSig = (i) => { if (!i) return null; const s = `${i.text || ''}\n${JSON.stringify(i.i18n || null)}`; let h = 5381; for (let k = 0; k < s.length; k++) h = ((h * 33) ^ s.charCodeAt(k)) | 0; return `${s.length}:${h}`; };   // a HASH of the words (never the words: test-record-clear-census H3 / H4)
+  const pressStale = () => { for (const [id, p] of pressSaid) if (wordsSig(byId(id)) !== p.sig) pressSaid.delete(id); };
+  const movedWords = (id) => (id != null && pressSaid.has(id) ? t(AGENT_UPDATE_PRESS_WORDS[pressSaid.get(id).code] || AGENT_UPDATE_PRESS_WORDS.failed) : movedWords0());
   const pressed = (id) => { const a = moved.delete(id), b = pressSaid.delete(id); if (a || b) emit('todos', todos); };
   const refusedMoved = (ids) => {
     for (const id of [].concat(ids)) moved.set(id, Date.now());
@@ -670,7 +674,7 @@ export function inboxModel(app) {
         const hostId = rec.action && typeof rec.action.hostId === 'string' ? rec.action.hostId : '';
         const r = await fetchJson(`/api/hosts/${encodeURIComponent(hostId)}/agent-update`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
         if (r && r.ok) { if (pressSaid.delete(rec.id)) emit('todos', todos); return true; }   // the try runs: its end re-words the item, or it goes
-        pressSaid.set(rec.id, (r && typeof r.code === 'string' && r.code) || 'failed'); emit('todos', todos); return false;
+        pressSaid.set(rec.id, { code: (r && typeof r.code === 'string' && r.code) || 'failed', sig: wordsSig(byId(rec.id) || rec) }); emit('todos', todos); return false;
       }
       if (btn && btn.door === 'terminal-move') return (await openTerminalMoveDialog(app, rec)) === 'moved';   // B-ca30 unit 2: Move now… (the confirm says first; the pressing page restarts it)
       if (btn && btn.door === 'connect') return !!(await app.openChannelConnect(String(rec.action.kind || ''), { flowId: typeof rec.action.flowId === 'string' ? rec.action.flowId : null }));   // B-8edd: the Connect dialog on the item's type, showing ITS sign-in
@@ -1009,7 +1013,7 @@ export function inboxModel(app) {
   // every snapshot applied bumps `gen`: a list FETCHED before a newer snapshot landed never replaces it (lane-redact verify
   // r5 — the reconnect resync's answer could arrive after a clear's broadcast and bring the item's words back on screen)
   let gen = 0;
-  const setTodos = (next) => { gen++; noteHubClock(next && next.now); const r = restoreDetails(next || { open: [], resolved: [] }, fullById); todos = r.todos; fullById = r.fullById; loaded = true; emit('todos', todos); };
+  const setTodos = (next) => { gen++; noteHubClock(next && next.now); const r = restoreDetails(next || { open: [], resolved: [] }, fullById); todos = r.todos; fullById = r.fullById; loaded = true; if (pressSaid.size) pressStale(); emit('todos', todos); };
   const detailLoads = new Map(); // id → the in-flight load (single-flight)
   /** Resolves to `{detail, error}`: the item's whole detail (the item patched in place and
    *  a `todos` emit when the rest arrives), or the reason it could not be loaded — the

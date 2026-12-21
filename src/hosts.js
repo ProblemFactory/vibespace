@@ -1264,6 +1264,7 @@ class HostManager {
       try { HK.writePinFile(this._sshDir, { id }); } catch { } // lane lg-remote-hardening: its host-key pin goes (an unpinned record has no file)
       try { this.onHostKeyPinned?.(h); this.onHostKeyPinned?.(h, 'device', { notice: true }); } catch { } // …and its host-key items (never an urgent item about a machine that is gone)
       try { this.onHostRemoved?.(h); } catch { }   // B-a824 follow (主开发 r12972 (d)): its upgrade notice goes with it (src/server/device-alerts.js settleRemoved)
+      try { this.onAgentUpgrade?.('removed', { hostKey: id, deviceId: h.deviceId || null }); } catch { }   // device-update unit 3 (round 396 M1): its «could not update» item and its update records go with it (src/server/device-upgrade-watch.js removed)
       // The host's remote-transcript cache is dead weight once the host is gone
       // (files up to 64MB each accumulated forever — audit round-3).
       // r4006 law E: the machine's owed copies and records leave the writer first (forget: one not in flight is dropped, one IN FLIGHT
@@ -2519,7 +2520,7 @@ class HostManager {
       transport: { kind: 'ssh', hostToken: () => this.agentdDeps.agentdHostToken(id), sshBin: 'ssh', sshArgs: this.sshArgs(h, { multiplex: true }), remoteCmd },   // asked at every connect (lane vault-e2e-password-fix-r2: LOCKED ⇒ vault_locked by name)
       log: () => {},
       // lane device-upgrade-stuck: the same door as a dial device (src/server/device-upgrade-watch.js)
-      onUpgradeStuck: (from, to, info) => this.onAgentUpgrade?.('stuck', { ...(info || {}), hostKey: id, machine: h.name || id, from, to }),
+      onUpgradeStuck: (from, to, info) => this.onAgentUpgrade?.('stuck', { ...(info || {}), road: 'host:' + id, deviceId: h.deviceId || null, hostKey: id, machine: h.name || id, from, to }),   // round 398 W4: this road's OWN record (below), never the hello key it shares with a dial road
       helloKey: h.deviceId ? 'dev:' + h.deviceId : 'host:' + id,   // B-0194: the update refused at each reconnect folds across these instances — ONE store with the dial road for a graduated host; host ids and device ids never share a name
       onVersionMatch: (v) => this.onAgentUpgrade?.('matched', { hostKey: id, version: v }),
       // device-update unit 1 (主开发 r14752 (A)): ONE TRY RECORD A ROAD — this road's own, keyed by its row id ('host:<id>'), a

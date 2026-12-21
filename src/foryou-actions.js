@@ -315,8 +315,9 @@ const ROW_OF = Object.freeze(Object.fromEntries(ROWS.map((r) => [r.type, r])));
 // own — every closed code of the press (src/agentd/client.js UPDATE_PRESS_REFUSALS) and of its door (src/server/exit-routes.js), a census
 // holds them equal; nothing is interrupted by a refusal
 const AGENT_UPDATE_PRESS_WORDS = Object.freeze({
-  'in-use': i18nKey('In use — it tries again once the machine is free'),
-  'not-connected': i18nKey('The machine is not connected — it tries again when it connects'),
+  // round 396 W3: these two promise nothing — on a STOPPED item nothing tries again by itself: the person tries again
+  'in-use': i18nKey('In use — try again once the machine is free'),
+  'not-connected': i18nKey('The machine is not connected — try again once it connects'),
   'at-version': i18nKey('The machine already runs this version'),
   'in-flight': i18nKey('An update of this machine is already running'),
   'no-bundle': i18nKey('This VibeSpace has no agent update to send'),

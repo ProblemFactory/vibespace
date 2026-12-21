@@ -3108,5 +3108,45 @@ console.log('㊵ 主开发 r5164 (2) / r5176 (4): the agent\'s receipt of a pers
   const CN = fs.readFileSync(path.join(ROOT, 'src/lib/chat-needs-card.js'), 'utf8');
   ok(gateOf(CN.includes('const rw = receiptWords(e.item.resolvedFact && e.item.resolvedFact.receipt, t);')) && gateOf(CN.includes('\\u0000${words}\\u0000${rw}`')) && verdictOfGuard(CN.includes('${escHtml(verb + (rw ? ` · ${rw}` : \'\'))}')), '㊵ …the chat card\'s resolved line says the same words, and the mark redraws it (its key carries them)');
 }
+// device-update unit 3 (round 396 S5): THE MACHINE's ONE «could not update» ITEM DRAWN by THE ONE RENDERER (saidLine) on a zh page and a ja
+// page, through the real i18n — its NESTED words: the cause a words param, the next try an instant clause ahead and past, a record with
+// no time, the stopped title, a runtime error's code said as «a problem of its own». Every word the dictionary's, no brace, no object,
+// no code word. RED: a renderer copy that hands a words param through unsaid.
+console.log('— device-update unit 3: the agent update item\'s nested words drawn in zh and ja —');
+{
+  const { mutantCopies, copiesCensus } = await import('./mutant-copy.mjs');
+  const { pathToFileURL } = await import('node:url');
+  const MU = mutantCopies('ut-agent-update', ROOT);
+  const LAYOUT = path.join(ROOT, 'src/lib/user-todos-layout.js');
+  const drawUpd = (lang, layoutFile = LAYOUT) => {
+    const drive = `globalThis.localStorage = { getItem: (k) => (k === 'vibespace.lang' ? ${JSON.stringify(lang)} : null), setItem() {}, removeItem() {} };
+      Object.defineProperty(globalThis, 'navigator', { value: { language: ${JSON.stringify(lang === 'zh' ? 'zh-CN' : 'ja-JP')} }, configurable: true });
+      const { createRequire } = await import('node:module'); const require = createRequire(${JSON.stringify(ROOT + '/x.js')});
+      const W = require(${JSON.stringify(ROOT + '/src/server/device-upgrade-watch.js')});
+      const I = await import(${JSON.stringify(pathToFileURL(path.join(ROOT, 'src/lib/i18n.js')).href)}); const LY = await import(${JSON.stringify(pathToFileURL(layoutFile).href)});
+      const now = Date.parse('2026-12-21T12:00:00Z'), at = now + 2 * 3600e3;
+      const it = W.itemOf({ machine: 'M1', from: '2.369.1', to: '2.369.2', lost: null, tries: 3, code: 'link-lost', nextAt: at });
+      const none = W.itemOf({ machine: 'M1', from: '2.369.1', to: '2.369.2', lost: null, tries: 4, code: 'not-converged' });
+      const stop = W.itemOf({ machine: 'M1', from: '2.369.1', to: '2.369.2', lost: null, tries: 6, code: 'ERR_STREAM_DESTROYED', final: true, own: true });
+      const say = (l, t0) => LY.saidLine(l, I.t, { now: t0 });
+      console.log(JSON.stringify({ title: say(it.i18n.text, now), tried: say(it.i18n.detail[0], now), ahead: say(it.i18n.detail[1], now), past: say(it.i18n.detail[1], at + 60e3), none: say(none.i18n.detail[1], now), stop: say(stop.i18n.text, now), stopTried: say(stop.i18n.detail[0], now), lines: stop.i18n.detail.length }));`;
+    try { return JSON.parse(execFileSync(process.execPath, ['--input-type=module', '-e', drive], { encoding: 'utf8', env: { ...process.env, TZ: 'UTC' } }).trim().split('\n').pop()); } catch (e) { return { error: String(e.stderr || e.message).slice(0, 400) }; }
+  };
+  const WANT = {
+    zh: { title: 'M1 的代理暂时没能更新到 2.369.2', tried: '已试 3 次。最近一次：连接在更新途中断开。', ahead: /^它会在 .*14:00.*，或在那之后机器下次连上时，自己再试。$/, past: '它会等机器连上并空闲时自己再试。', stop: '已停止更新 M1 的代理', stopTried: '已试 6 次。最近一次：这个 VibeSpace 发送更新时自己出了问题。' },
+    ja: { title: 'M1 のエージェントはまだ 2.369.2 に更新できていません', tried: '3 回試しました。最後の試み：更新の途中で接続が切れました。', ahead: /14:00.*、またはその後マシンが次に接続したときに自動でもう一度試します。$/, past: 'マシンが接続されて空いたら自動でもう一度試します。', stop: 'M1 のエージェントの更新を停止しました', stopTried: '6 回試しました。最後の試み：この VibeSpace が更新を送る途中で自分の側の問題に当たりました。' },
+  };
+  const clean = (g) => !/[{}]|object Object|link-lost|not-converged|ERR_/.test(Object.values(g).join(' '));
+  for (const lang of ['zh', 'ja']) {
+    const g = drawUpd(lang), w = WANT[lang];
+    ok(!g.error && g.title === w.title && g.tried === w.tried && gateOf(w.ahead.test(String(g.ahead))) && g.past === w.past && g.none === w.past && g.stop === w.stop && g.stopTried === w.stopTried && g.lines === 1 && verdictOfGuard(clean(g)),
+      `(${lang}) the item drawn whole: the title, the cause inside the tried line, the next try at its clock while ahead and what it waits for once past (or with no time), the stopped title, a runtime error's code as «a problem of its own» — no brace, no object, no code word`, g);
+  }
+  const LSRC = fs.readFileSync(LAYOUT, 'utf8');
+  const unsaid = MU.write('src/lib/user-todos-layout.js', editAnchor(LSRC, "    if (typeof v.key === 'string') return t(v.key, v.params || undefined);   // lane lark-refresh-stall: words carry their own params\n", '', 'src/lib/user-todos-layout.js'), 'unsaid', { esm: true });
+  const r = drawUpd('zh', unsaid);
+  ok(!r.error && /object Object/.test(String(r.tried)), 'RED (a renderer copy that hands a words param through unsaid): the cause prints «[object Object]» — the leg above would go red', r);
+  for (const row of copiesCensus(MU.files, MU.dir, ROOT, { minCopies: 1, label: 'agent update words ' })) ok(verdictOfGuard(row.pass), row.name, row.detail);
+}
 console.log(fail ? `\n${fail} FAILED (${pass} passed)` : `\nALL PASS (${pass})`);
 process.exit(fail ? 1 : 0);
