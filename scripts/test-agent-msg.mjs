@@ -129,7 +129,7 @@ const ok = (c, n, e) => { if (typeof c !== 'boolean') throw new TypeError(`ok: i
     ['before the send: an act without a valid sender', '    if (act && !DA.validBy(payload.by)) return this._refuseAct(payload);'],
     ['before the send: the link the request belongs to is gone (r10878 (2), link-gone, nothing sent — only a caller that names its link with `on`; peer-post names none, so its rung never meets it)', "    if (on && this._conn !== on) return Promise.reject(Object.assign(new Error(`${payload.op}: the link it belongs to is gone — not sent`), { code: 'link-gone', op: payload.op }));"],
     ['before the send: the act gate (a refusal throws)', '    const facts = asked !== undefined ? asked : act && DA.auditable(payload) ? await this._gate(payload, { consent }) : null;'],
-    ['before the send: the connect', '    const conn = await this.connect();'],
+    ['before the send: the connect (device-update unit 1: it names its link with `on`, so a mark\'s push lets its own requests by)', '    const conn = await this.connect({ on });'],
     ['before the send: the device\'s allow list', '    const noFlag = this._policyError(conn, payload, true); if (noFlag) return Promise.reject(gateRefusal(noFlag));'],
     ['an ANSWER (the device\'s error, or the lost link\'s synthetic answer)', '        return m.error ? reject(replyError(m)) : resolve(m);'],
     // lane lg-remote-hardening (B-7f0b D8) meets this census: TWO roads more, each by name — an answer over its op's cap, and a

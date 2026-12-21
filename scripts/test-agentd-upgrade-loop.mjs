@@ -16,6 +16,7 @@ import { createRequire } from 'node:module';
 const require = createRequire(import.meta.url);
 const { DeviceManager } = require('../src/agentd/client.js');
 import { mutantCopies } from './mutant-copy.mjs';
+import { anchored } from './scratch.mjs';
 import { verdictOf, gateOf } from './lib/check.mjs';
 let pass = 0, fail = 0;
 const ok = (c, n, e) => { if (typeof c !== 'boolean') throw new TypeError(`ok: its condition is a ${typeof c}, not a boolean — the arguments are swapped, or a value stands where a comparison belongs`); if (c) { pass++; console.log('  ✓ ' + n); } else { fail++; console.error('  ✗ ' + n + (e ? ' — ' + JSON.stringify(e) : '')); } };
@@ -184,7 +185,11 @@ console.log('— the ledger across rebuilt instances (a fake never-converging da
 // ── device-update unit 1 (主开发 r14718 / r14724 / r14730): THE BOUNDS BY PROGRESS in place of the one 30 s timer, THE MARKS from the
 // first silence or loss, THE REASON (a closed code word and the bytes, ONE journal line by the machine's key), THE ONE LEDGER (kept
 // across a restart through the watch's door; the ssh road's too), and THE AUDIT through each road's REAL construction. Every stand-in is
-// a closed world: a device over the real Mux that plays only the upgrade's receive (its credits, its answer); a stand-in clock. ──
+// a closed world: a device over the real Mux that plays only the upgrade's receive (its credits, its answer); a stand-in clock.
+// THE SUITE's ONE RULE FOR THE CLOCK (主开发 r14790): a leg moves a stand-in clock (`vclock`, or `clock` with its `timers`) ONLY AFTER
+// every look of the round has SEEN what the round gave — a round of looks (`looks()`), a fact the leg waits on (a record judged, the
+// device's push seen, the clock's reads counted), or a timer the leg fires by hand. A move before the looks saw the bytes freezes a
+// bound's start at the moved time (leg 5b's hang in its first gate). ──
 console.log('— device-update unit 1: the bounds by progress, the marks, the reason, the one ledger, the audit —');
 {
   const net = await import('node:net');
@@ -196,7 +201,7 @@ console.log('— device-update unit 1: the bounds by progress, the marks, the re
   const REPO = path.join(path.dirname(new URL(import.meta.url).pathname), '..');
   const CL = fs.readFileSync(path.join(REPO, 'src/agentd/client.js'), 'utf8');
   const MC = mutantCopies('upgu1', REPO);
-  const patchOf = (src, from, to) => { const n = src.split(from).length - 1; if (n !== 1) throw new Error(`the anchor is found ${n} times: ${from.slice(0, 80)}`); return src.split(from).join(to); };
+  const patchOf = (src, from, to) => anchored(src, from, to, 'device-update unit 1');   // the anchored door: found once, else it fails by name
   const copyOf = (from, to, tag) => MC.load('src/agentd/client.js', patchOf(CL, from, to), tag).DeviceManager;
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const waitFor = async (fn, ms = 4000) => { const end = Date.now() + ms; while (Date.now() < end) { if (fn()) return true; await sleep(10); } return false; };
@@ -206,7 +211,9 @@ console.log('— device-update unit 1: the bounds by progress, the marks, the re
   const BIG = signedBundle(path.join(t3, 'big', 'agentd.js'), 450000);     // past the 256 KiB window: the Mux queues, each credit moves it
   const SMALL = signedBundle(path.join(t3, 'small', 'agentd.js'), 100000); // inside the window: every byte goes at once
   const SIZE_BIG = fs.statSync(BIG).size, SIZE_SMALL = fs.statSync(SMALL).size;
-  const B = { stallMs: 250, landingMs: 250, helloCeilingMs: 1200, linkCeilingMs: 1200, tickMs: 20 };   // the bounds scaled down (a credit gap of 100 ms is under half the stall)
+  // the bounds scaled down (a credit gap of 100 ms is under half the stall); the ceilings above ①'s slow push (its 7 slices of 65 536
+  // bytes at 200 ms each: 1 400 ms on the manager's clock — 1 200 ended it at try-ceiling in its first gate)
+  const B = { stallMs: 250, landingMs: 250, helloCeilingMs: 2000, linkCeilingMs: 2000, tickMs: 20 };
   const dsrv = net.createServer();
   try {
     // THE BOUNDS ON THE MANAGER's CLOCK (r14735 (c): no bounds leg runs on the wall): a stand-in clock `vclock` the leg moves; the
@@ -276,7 +283,10 @@ console.log('— device-update unit 1: the bounds by progress, the marks, the re
     // handler again (put back at the try's end) — the next hello meets the new version
     const lateOf = async (DM) => {
       const seen = []; const h = await begin(DM, SMALL, { auto: true, answer: 'none' }, { onControl: (m) => seen.push(m.op) });
-      vclock += B.landingMs + 1; const r = await h.out();
+      // the clock moves after each round of looks (③'s pattern): a look must have SEEN every byte taken before the landing bound counts
+      // (one move before any look froze its start at the moved clock: the try never ended, its first gate's bound cut the suite)
+      for (let i = 0; i < 40; i++) { const x = await Promise.race([h.p, looks().then(() => null)]); if (x) break; vclock += B.landingMs + 1; }
+      const r = await h.out();
       h.st.late(); await sleep(40);
       h.close();
       return { code: r.code, seen };
@@ -356,17 +366,20 @@ console.log('— device-update unit 1: the bounds by progress, the marks, the re
     ok(journal.some((l) => /^\[agentd\] update try 1 to 9\.9\.9 of machine dev:devM: landing-error after \d+ of \d+ bytes — the next try at mark 1 of 5, in 2 min/.test(l)) && !journal.some((l) => /127\.0\.0\.1|Error:/.test(l)), `the REASON: ONE journal line — the machine by its key, the closed word, the bytes; no address, no error's message (${journal[journal.length - 1]})`);
     const b = await dialIn('devM');
     ok(pushes === 1 && b.r === 'connected' && timers.length === 1 && timers[0].ms === 120000, `⑧ a hello BEFORE mark 1 is due opens the link WITHOUT a push (a person waits behind ONE try an update), mark 1 armed on it (${JSON.stringify({ pushes, r: b.r, timers: timers.map((t) => t.ms) })})`);
-    // ⑨ mark 1 on an IDLE link: the try goes over it (counted), ends landing-silent, the next mark (15 min); its link is dropped
+    // ⑨ mark 1 on an IDLE link: the try goes over it (counted), ends landing-error (the stand-in's uncoded answer), the next mark (15 min);
+    // its link is dropped
     clock += 120000; timers.shift().fn();
     const moved = await waitFor(() => (L.get('9.9.9') || {}).mark === 1);
     const l2 = L.get('9.9.9') || {}; b.dm.stop();
-    ok(moved && pushes === 2 && l2.tries === 2 && l2.nextAt === clock + 15 * 60000, `⑨ mark 1 on an idle link: the try goes OVER the open link (counted), ends landing-silent, the version moves to mark 2 in 15 min`, l2);
-    // ⑩ RED (the mark never armed): after its first silence the kept link is never tried again
+    ok(moved && pushes === 2 && l2.tries === 2 && l2.nextAt === clock + 15 * 60000, `⑨ mark 1 on an idle link: the try goes OVER the open link (counted), ends landing-error, the version moves to mark 2 in 15 min`, l2);
+    // ⑩ RED (the mark never armed): after its first silence the kept link is never tried again (its first dial PUSHES, on its own
+    // fresh record: the legs below count their pushes from `p10`)
     const NOARM = copyOf('            if (armMark) this._armMark(expected, this._conn);\n', '', 'no-arm');
     const n1 = await dialIn('devN', NOARM); n1.dm.stop();
     const before = timers.length, n2 = await dialIn('devN', NOARM);
     ok(n2.r === 'connected' && timers.length === before, `RED (no mark armed): after its first silence the kept link is NEVER tried again (${timers.length - before} armed)`);
     n2.dm.stop();
+    const p10 = pushes;
     // ⑪ a mark on a link that HOLDS A LIVE SESSION: no try (the strict reading); the try goes at the first hello after the mark is due
     const c = await dialIn('devM');
     const mk2 = timers[timers.length - 1];
@@ -374,17 +387,17 @@ console.log('— device-update unit 1: the bounds by progress, the marks, the re
     clock += 15 * 60000; timers.splice(timers.indexOf(mk2), 1); mk2.fn();
     await sleep(60);
     const slowLook = timers.some((t) => t.ms === 60000);
-    ok(c.r === 'connected' && pushes === 2 && slowLook && journal.some((l) => /its mark came while its link holds live work \(a byte channel, a stream, a followed window or a request in flight\)/.test(l)), `⑪ mark 2 came while the link holds a live session: NO try (nothing of a person's ends), a SLOW LOOK stays on that link — said in the journal`);
+    ok(c.r === 'connected' && pushes === p10 && slowLook && journal.some((l) => /its mark came while its link holds live work \(a byte channel, a stream, a followed window or a request in flight\)/.test(l)), `⑪ mark 2 came while the link holds a live session: NO try (nothing of a person's ends), a SLOW LOOK stays on that link — said in the journal`);
     c.dm._conn.sessions.clear(); c.dm.stop();
     ok(!timers.some((t) => t.ms === 60000), '⑤c / ⑪ the TIMERS AT STOP: the slow look ends with its manager (stop clears it)');
     const d = await dialIn('devM'); d.dm.stop();
-    ok(pushes === 3 && (L.get('9.9.9') || {}).mark === 2, `a machine whose link is never idle: ITS TRIES ARE ITS HELLOS — the first hello after the due mark pushes, before the ok`, L.get('9.9.9'));
+    ok(pushes === p10 + 1 && (L.get('9.9.9') || {}).mark === 2, `a machine whose link is never idle: ITS TRIES ARE ITS HELLOS — the first hello after the due mark pushes, before the ok`, L.get('9.9.9'));
     // ⑫ THE FIFTH MARK's failure gives the version up: the next hello opens the link with no push and no mark
     L.set('9.9.9', { ...L.get('9.9.9'), mark: 4, nextAt: clock });
     const e5 = await dialIn('devM'); e5.dm.stop();
     const lf = L.get('9.9.9') || {}, tb = timers.length;
     const f = await dialIn('devM');
-    ok(pushes === 4 && lf.final === true && f.r === 'connected' && timers.length === tb, `⑫ the FIFTH mark's failure gives the version up: the next hello opens the link with no push and no mark (never without end)`, lf);
+    ok(pushes === p10 + 2 && lf.final === true && f.r === 'connected' && timers.length === tb, `⑫ the FIFTH mark's failure gives the version up: the next hello opens the link with no push and no mark (never without end)`, lf);
     f.dm.stop();
     // ⑪b THE SLOW LOOK (r14735 (d)): a link busy at its mark gets its try once it goes idle — the look counts no try while it is busy
     const SLOW_LINE = '      this._markTimer = this._upSet(() => { this._markTimer = null; this._markTry(expected, conn); }, this._upBounds.slowLookMs);\n';
@@ -592,6 +605,7 @@ console.log('— device-update unit 1: the bounds by progress, the marks, the re
       const mk = timers[timers.length - 1]; timers.splice(timers.indexOf(mk), 1);
       const p0 = pushes; clock += 120000; mk.fn();
       await waitFor(() => pushes > p0);   // the device saw the push: the try began (its ceiling counts from its start)
+      await looks();                      // the suite's clock rule: the round's looks see the credits before the clock moves
       clock += 2500;                      // past the hello's ceiling, far under an open link's
       const r0 = C.reads;
       await waitFor(() => (Lc.get('9.9.9') || {}).code !== 'pushing' || C.reads >= r0 + 3);

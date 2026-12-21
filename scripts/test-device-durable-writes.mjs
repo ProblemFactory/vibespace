@@ -237,7 +237,7 @@ if (realVersion) {
     const i = AD.indexOf('const verdict = landBundle(tmp, dir, version, { sig, localProof }, { dialed });');
     const carries = i > 0 && /if \(!verdict\.ok\) \{\s*try \{ mux\.control\(\{ op: 'upgrade-failed', version, code: verdict\.code,/.test(AD.slice(i, i + 400));
     const { DeviceManager } = require(path.join(REPO, 'src/agentd/client.js'));
-    const reader = (code) => { const led = { tries: 1, gaveUp: false }, heard = []; const me = { _ledgerWrite: () => { }, _log: () => { }, _onUpgradeRefused: (...a) => heard.push(a), _releaseState: () => ({ sha256: null }) }; DeviceManager.prototype._refused.call(me, { code }, '1.0.0', '9.9.9', led); return { gaveUp: led.gaveUp, heard: heard.length }; };
+    const reader = (code) => { const led = { tries: 1, gaveUp: false }, heard = []; const me = { _ledgerRead: () => led, _ledgerWrite: () => { }, _log: () => { }, _onUpgradeRefused: (...a) => heard.push(a), _releaseState: () => ({ sha256: null }) }; DeviceManager.prototype._refused.call(me, { code }, '1.0.0', '9.9.9', led); return { gaveUp: led.gaveUp, heard: heard.length }; };
     const ns = reader('bundle-not-synced'), bs = reader('bad-signature');
     ok(carries && !ns.gaveUp && ns.heard === 0 && bs.gaveUp && bs.heard === 1, 'THE STREAM ROAD: its refused landing answers `upgrade-failed` with the landing\'s code, and the hub\'s own reader does NOT give up on bundle-not-synced (it keeps its tries) — while it does give up on a signature refusal (the contrast: the reader can see)', { carries, notSynced: ns, badSignature: bs });
   }
