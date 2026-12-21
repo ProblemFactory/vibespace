@@ -2679,14 +2679,16 @@ console.log('── pool-silent-members r2: the roster is read ONCE per evaluati
           // r14607 (2)'s red: a holder-record copy whose quiet write writes the ROWS ALONE (its memory keeps the entry, its file does not) —
           // a new store over the file answers nothing, and the next wall asks
           const QWRITE = '      write({ ...d, v: 1, quiet: table });\n';
+          // (the block's own world and engine, the record copy handed as the hub hands it — the engine needs no copy of its own: gate 1 at
+          // b1ed98cbe read an unpatched engine copy refused by the copies' own guard, «CONTROL BUILT NOTHING»)
           const r22d = await (async () => {
             const o = ownStore(redHolders([[QWRITE, "      hold.owe({ v: 1, rows: d.rows }, { name: 'conversation-holders.write', bytes: (v) => JSON.stringify(v) }); cache = { ...d, v: 1, quiet: table };\n"]], 'deny-rows-alone-h'));
-            return quietRed('deny-rows-alone', [], async (W) => asShared(o.S, async () => {
-              const c = W.conv(uidC()); await denyIn(W, c);
-              const mem = !!o.S.keptQuiet(MBID, c.s.backendSessionId), disk = CHm.create({ dataDir: o.dir, writer: null });
-              W.wb.eng._boundQuiet.clear();
-              return { mem, file: !!disk.keptQuiet(MBID, c.s.backendSessionId), cards: await asShared(disk, async () => cardsAt(W, c)) };
-            }));
+            return asShared(o.S, async () => {
+              const c = R.conv(uidC()); await denyIn(R, c);
+              const mem = !!o.S.keptQuiet(MBID, idOf(c)), disk = CHm.create({ dataDir: o.dir, writer: null });
+              E._boundQuiet.clear();
+              return { mem, file: !!disk.keptQuiet(MBID, idOf(c)), cards: await asShared(disk, async () => cardsAt(R, c)) };
+            });
           })();
           ck('cut-move RED (22) r14607 (2): a record copy whose quiet write writes the rows alone — its memory keeps the entry, a new store over its file answers NOTHING and the next wall asks AGAIN',
             r22d.mem === true && r22d.file === false && r22d.cards === 1, JSON.stringify(r22d));
