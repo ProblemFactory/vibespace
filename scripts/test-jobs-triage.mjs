@@ -1021,7 +1021,7 @@ console.log('§14 B-f276: an unreadable store is kept as it is, written by nothi
   if (Z._logsNoteP) await Z._logsNoteP;
   Z.shutdown();
   ok(zNow !== torn, 'B-f276 CONTROL (the release\'s unguarded save, in a copy): the skeletons are written over the torn bytes\' only copy');
-  const guardW = "    if (this._unread.archive) return { ok: false, error: `${path.basename(this.archiveFile)} could not be read (${this._unread.archive.code}) — it is not written over until a read answers` };\n";
+  const guardW = "    if (this._unread.archive || this.archiveUnknown()) return { ok: false, error: `${path.basename(this.archiveFile)} could not be read (${this._archiveCode()}) — it is not written over until a read answers` };   // row B-1ec1 slice C: an archive not read yet too — its builders started from nothing of it\n";   // row B-1ec1 slice C: the anchor restated
   ok(jsrc.split(guardW).length === 2, 'B-f276 control setup: the archive\'s write guard is one line');
   const JG = MJ.load('src/jobs.js', editAnchor(jsrc, guardW, '    // MUTANT: no write guard\n', "src/jobs.js"), 'guard');
   const gx = await guardScene(JG, 'jobs-triage-unread-archive-guard-mut');

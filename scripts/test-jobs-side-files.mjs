@@ -96,7 +96,7 @@ const TipNoFlushStore = cut("      if (which === 'store') this._flushAfterRead()
 const TipLate = cut("    try { this._bootReplayOne(job); }   // r4994: and the boot's REPLAY of it, once (a wanted service up again, an update window's task run) — its words true\n    catch (e) { if (e && e.code === 'memory-budget' && job.kind === 'service' && job.state === 'down' && job.desiredUp) this._budgetLadder(job, e); else this.d.log(`[jobs] the late replay of ${job.id} (its exit record read at last) refused:`, e.message); }   // r5017 (lens two): a refused replay said — never out of the sweep's pass\n", '', 'the late judge with no replay as the tip');   // (its replay and the catch r5017 put round it, cut together)
 // row B-1ec1 slice B (its gate at 3d3067921): the tip's «no exit record» needs the owed road taken away too — slice B's pass keeps an answer
 // that is not kept OWED (never judged on it), so the copy's «missing» alone was never judged and the red could not bite
-const TipExit = MJ.load('src/jobs.js', anchored(anchored(JSRC, "    const a = this._ctlAnswer(job, run, 'exit.json', { sync: road === 'boot' });", "    const a0 = this._ctlAnswer(job, run, 'exit.json', { sync: road === 'boot' }), a = a0.state === 'unreadable' || a0.state === 'corrupt' ? { state: 'missing' } : a0;   /* MUTANT: the tip — «no exit record» */", 'the exit record as the tip'), "  _exitOwed(run, exA) { return !!exA && (", "  _exitOwed(run, exA) { return false && (", 'the exit record as the tip: nothing owed'), 'the-exit-record-as-the-tip').JobManager;
+const TipExit = MJ.load('src/jobs.js', anchored(anchored(JSRC, "    const a = given || this._ctlAnswer(job, run, 'exit.json', { sync: road === 'boot' });", "    const a0 = given || this._ctlAnswer(job, run, 'exit.json', { sync: road === 'boot' }), a = a0.state === 'unreadable' || a0.state === 'corrupt' ? { state: 'missing' } : a0;   /* MUTANT: the tip — «no exit record» */", 'the exit record as the tip'), "  _exitOwed(run, exA) { return !!exA && (", "  _exitOwed(run, exA) { return false && (", 'the exit record as the tip: nothing owed'), 'the-exit-record-as-the-tip').JobManager;
 
 let n = 0;
 function world(tag) { const dir = path.join(BASE, `${tag}-${++n}`); fs.mkdirSync(dir, { recursive: true }); return dir; }
@@ -485,7 +485,7 @@ const censusRed = (files, needles, rows, except = {}) => { const by = countLines
 }
 // ⑧ THE STAMP UNIT (B-f276, lane bl-proposals, 主开发 r5015 / r5074) ───────────────────────────────────────────────────────────────
 console.log('⑧ a run\'s process record (pid.json) that cannot be read is «may still run», never «dead»');
-const TipStampBoot = cut("    if (sa.state === 'unknown') return;\n", '', 'the boot reads an unknown process record as no stamp (the tip)');
+const TipStampBoot = cut("    if (sa.state === 'unknown') return late ? { owed: 'stamp' } : undefined;\n", '', 'the boot reads an unknown process record as no stamp (the tip)');   // row B-1ec1 slice C: the anchor restated (the late door says the stamp owed)
 const TipStop = cut("    if (sa && sa.state === 'unknown') return this._stopUnread(job, run, sa);\n", '', 'a stop with no way out of an unknown record (the tip)');
 // r5238 LAW 6 (the hotfix of 2.369.420): the two orders of a Stop's road this unit owns, each red as the unit first built it
 const TipOrder = cut(`    this._stopDoubt(job, run, { afterForward: endIt }).then(endIt, (e) => { this.d.log(\`[jobs] \${job.id}: the stop of what its run left failed:\`, e && e.message); endIt(); });\n`,

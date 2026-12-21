@@ -286,7 +286,7 @@ async function startScene({ JM = JobManager, PFM = PortForwardManager, rows = []
   try { clearInterval(pf._watch); if (pf._hold && pf._hold.stop) pf._hold.stop(); } catch { }
   return { atReplay, after };
 }
-const GATE = "    if (!this.ready || this.readOnly) return null;   // r3287 (d): this engine not ready / read-only\n", GATE_HELD = "    if (this._recordsHeld()) return null;   // r3287 (a): its records held — their lift asks\n";
+const GATE = "    if (!this.ready || this.readOnly) return null;   // r3287 (d): this engine not ready / read-only\n", GATE_HELD = "    if (this._recordsHeld()) { if (this.archiveUnknown()) this._fwdWaitsArchive = true; return null; }   // r3287 (a): its records held — their lift asks (row B-1ec1 slice C: the archive's first read, at its answer)\n";   // row B-1ec1 slice C: the anchor restated
 const guardsCut = (src) => anchored(anchored(anchored(src, GATE, '', 'r3228-form'), GATE_HELD, '', 'r3228-form'), UNKNOWN_KEEPS, '', 'r3228-form');   // the r3228 form: no gate, no unknown keeps
 
 console.log('§9 MUST 1: the jobs list HELD at a start (a placed refusal of its read), the Ports list readable with a published job row');

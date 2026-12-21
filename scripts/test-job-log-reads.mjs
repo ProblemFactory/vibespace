@@ -869,7 +869,7 @@ console.log('⑭ row B-1ec1 slice A (主开发 r14077 / r14113) — a run\'s pro
   };
   // (j) 主开发 r14210 M3: «WHOLE» IS A RULE OF WHAT IS KEPT — a stamp that parses with no start (a refused wrapper's where there is no
   // procfs) is ANSWERED as data to its reader, as the base did, and not kept (asked again)
-  const WHOLE_ANSWER = copy([["      r[name] = a.state === 'data' ? { state: 'data', value: a.value, askedAt, ...((name === 'exit.json' ? gone : recWhole(name, a.value)) ? {} : { notWhole: true }) }", "      r[name] = a.state === 'data' && (name === 'exit.json' ? gone : recWhole(name, a.value)) ? { state: 'data', value: a.value, askedAt } : a.state === 'data' ? { state: 'unreadable', code: 'not whole yet', askedAt }"]]);   // MUTANT: the tip — such a stamp answered «not whole yet»
+  const WHOLE_ANSWER = copy([["      r[name] = a.state === 'data' ? { state: 'data', value: a.value, askedAt, askedMono, ...((name === 'exit.json' ? gone : recWhole(name, a.value)) ? {} : { notWhole: true }) }", "      r[name] = a.state === 'data' && (name === 'exit.json' ? gone : recWhole(name, a.value)) ? { state: 'data', value: a.value, askedAt, askedMono } : a.state === 'data' ? { state: 'unreadable', code: 'not whole yet', askedAt, askedMono }"]]);   // MUTANT: the tip — such a stamp answered «not whole yet» (row B-1ec1 slice C: the anchor restated — every answer carries askedMono)
   const sceneJ = async (Mod, tag) => {
     const dir = mkDir('slicea-m3-' + tag), J = started(engineOf(Mod, dir, undefined, {}));
     const j = mkJob('jb-1ec1j001', { runs: [{ startedAt: T1, trigger: 'manual', spawnedAt: T1 }] }); J.jobs.set(j.id, j); const run = j.runs[0];
@@ -927,7 +927,7 @@ console.log('⑭ row B-1ec1 slice A (主开发 r14077 / r14113) — a run\'s pro
   // (m) row B-1ec1 slice B (主开发 r14412 (b) 1): AN EXIT RECORD IS KEPT ONLY ONCE WHOLE AND ITS WRAPPER PROVEN GONE — read while its wrapper
   // still lives (its late wait) the record is that read's answer, not kept; rewritten (the leg changes its code to tell the two apart) and the
   // wrapper proven gone, the pass asks it again and ends the run on the REWRITE. RED: a copy that keeps an exit record at its first whole read
-  const KEEP_FIRST = copy([["      r[name] = a.state === 'data' ? { state: 'data', value: a.value, askedAt, ...((name === 'exit.json' ? gone : recWhole(name, a.value)) ? {} : { notWhole: true }) }", "      r[name] = a.state === 'data' ? { state: 'data', value: a.value, askedAt, ...((name === 'exit.json' ? true : recWhole(name, a.value)) ? {} : { notWhole: true }) }"]]);   // MUTANT: kept at its first whole read
+  const KEEP_FIRST = copy([["      r[name] = a.state === 'data' ? { state: 'data', value: a.value, askedAt, askedMono, ...((name === 'exit.json' ? gone : recWhole(name, a.value)) ? {} : { notWhole: true }) }", "      r[name] = a.state === 'data' ? { state: 'data', value: a.value, askedAt, askedMono, ...((name === 'exit.json' ? true : recWhole(name, a.value)) ? {} : { notWhole: true }) }"]]);   // MUTANT: kept at its first whole read (row B-1ec1 slice C: the anchor restated — every answer carries askedMono)
   const deadKid = async (kid) => { try { kid.kill('SIGKILL'); } catch { } await waitFact(() => !PI.identityOf(kid.pid), 3000); };
   const sceneM = async (Mod, tag) => {
     const kid = spawn(process.execPath, ['-e', 'setTimeout(() => { }, 60000)'], { detached: true, stdio: 'ignore' });
