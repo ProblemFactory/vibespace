@@ -189,8 +189,10 @@ const CHILD = path.join(ROOT, 'child.cjs');
 fs.writeFileSync(CHILD, `'use strict';
 const G = require(process.argv[2]); const fs = require('fs');
 const lines = []; const g = G.install({ log: (s) => lines.push(s) });
-const held = []; for (;;) { try { held.push(fs.openSync(process.argv[4], 'r')); } catch (e) { if (e.code === 'EMFILE' || e.code === 'ENFILE') break; throw e; } }
+const held = [], fill = () => { for (;;) { try { held.push(fs.openSync(process.argv[4], 'r')); } catch (e) { if (e.code === 'EMFILE' || e.code === 'ENFILE') break; throw e; } } };
+fill();
 setTimeout(() => {
+  fill();   // FORMED BY CONSTRUCTION (主开发 r14603): a slot freed since the first fill (the runtime's own, under load) is taken again — the table is full AT the load
   const m = require(process.argv[3]); const filled = held.length; const state = g && g.state();
   for (const fd of held.splice(0)) fs.closeSync(fd);
   let nulls = 0; for (const n of fs.readdirSync('/proc/self/fd')) { let to = ''; try { to = fs.readlinkSync('/proc/self/fd/' + n); } catch { to = ''; } if (to === '/dev/null') nulls++; }
@@ -211,8 +213,12 @@ const legChild = (c) => ({ pass: c.code === 0 && !!c.out && c.out.loaded === 'la
   ok(!!lineOf('late-target.js') && !!lineOf('late-dep.js'), `② …its journal lines «${lineOf('late-target.js')}» and «${lineOf('late-dep.js')}»`, c.out && c.out.lines);
   const red = child(M.write(REL, anchored(SRC, RETRY, '      throw e;\n', 'the guard without its retry (a child)'), 'no-retry-child'));
   ok(red.code !== 0 && /EMFILE: too many open files/.test(red.err), `RED (the copy without the retry): the same child ENDS at the timer's first load — exit ${red.code}, «${(red.err.match(/Error: EMFILE[^\n]*/) || [''])[0].replace(/'[^']*\//, "'…/")}»`);
+  // r14603: the unchecked take's red, FORMED by construction (the table full at the load) and judged by its own POSITIVE fact (left
+  // unarmed, or a second handle); a scene where no rescue happened (no EMFILE line for both modules) is NOT FORMED — a red by name
   const un = child(M.write(REL, anchored(SRC, IDEM, '', 'the unchecked take (a child)'), 'unchecked-take-child'));
-  ok(!legChild(un).pass, `RED (the unchecked take): the same child is left unarmed or with a second handle — ${legChild(un).said}`, un.err.slice(-300));
+  const rescued = (x) => !!x.out && ['late-target\\.js', 'late-dep\\.js'].every((n) => x.out.lines.some((l) => new RegExp(`^\\[module-guard\\] EMFILE · \\d+ · ${n}$`).test(l)));
+  if (!rescued(un)) ok(false, `NOT FORMED: the unchecked take's scene — no rescue of both modules in the red copy (the table was not full at the load): ${legChild(un).said}`, un.out ? un.out.lines : un.err.slice(-300));
+  else ok(un.code === 0 && !!un.out.state && (un.out.state.armed === false || un.out.nulls >= 2), `RED (the unchecked take): the same child, its rescue formed, is left UNARMED or with a SECOND handle — ${legChild(un).said}`, un.err.slice(-300));
 }
 
 // ── ③ THE INSTRUMENTS: a hold inside a guarded load names the load's caller ──
