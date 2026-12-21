@@ -4312,7 +4312,9 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
     // beside it; (2): LEFT (refused, no writer thread, an error) ⇒ the memo the cache holds now — empty, or what the id's new account
     // learned since — is OWED through the writer over the file, so the next hub life never reads the earlier memo under this id
     const owedOver = () => { owe(file, { name: 'channels-people.write', produce: () => (peopleCache.has(adapterId) ? JSON.stringify(peopleCache.get(adapterId), RUNTIME_KEYS, 1) : null), mode: 0o600, makeDir: true }); };
-    let asked; try { asked = Promise.resolve(W().removeAfter(file)); } catch (e) { asked = Promise.resolve({ removed: false, why: (e && e.message) || 'error' }); }
+    // 主开发 r14669 (1): a removal refused AT ONCE (removeAfter threw) reaches the journal line below by the error's CODE, else its own
+    // NAME — never its message (r13006's law: a message can carry a path under the data folder, a person's words in it)
+    let asked; try { asked = Promise.resolve(W().removeAfter(file)); } catch (e) { asked = Promise.resolve({ removed: false, why: (e && typeof e.code === 'string' && e.code) || (e && typeof e.name === 'string' && e.name) || 'error' }); }
     return asked.then((res) => {
       if (res && (res.removed === true || res.why === 'absent')) return 'removed';
       warn(`[channels] ${adapterId}: an earlier people memo was not removed (${String((res && res.why) || 'error').slice(0, 80)}) — an empty memo is written over it`);

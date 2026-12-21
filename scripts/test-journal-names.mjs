@@ -71,10 +71,13 @@
 // fault's .stack or toString() are not read here.
 import './scratch.mjs';   // FIRST (B-ba47): a NEW suite takes the re-home before any of its code (test-architecture §113)
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import crypto from 'node:crypto';
+import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { checker } from './lib/check.mjs';
+import { mutantCopies } from './mutant-copy.mjs';   // r14669 (1): the peopleDrop leg's red copy
 
 const { ok, report } = checker({ whole: true });
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -1441,6 +1444,41 @@ function tableFindings(census, table, ratchet = JOURNAL_NAMES_RATCHET, lanes = L
     ok(now.sent.length === 2 && now.sent.every((p) => p.includes(NAME)), 'B-ae8c (r12012 (1)): the person\'s open page still gets the words, the name in them (what a person reads keeps the names)', now.sent.length);
     const red = alone && fnText.includes(LINE) ? runOf(fnText.replace(LINE, RELEASE)) : null;
     ok(!!red && red.said.some((l) => l.includes(NAME)), 'B-ae8c (r12012 (1)) RED: the same function with the release\'s line puts the planted machine\'s name in the journal (the leg can tell)', red && red.said);
+  }
+  // 主开发 r14669 (1) / r14690 (lane lg-providers, on record 4541's tip): AN ERROR REACHES THE JOURNAL BY ITS CODE, ELSE ITS OWN NAME,
+  // NEVER ITS MESSAGE (r13006's law) — src/channel-store.js peopleDrop: a removal the writer refused AT ONCE (its removeAfter threw) is
+  // said by the error's code, else its name. The census reads no such seam (the line prints a callback's parameter: «a variable not
+  // followed»), so this leg RUNS it: the real store over a scratch folder, the real writer whose removeAfter throws an error whose
+  // message names a planted folder; the journal line read. Its red: a copy of the store with the release's catch (the message handed
+  // on) puts the planted words in the journal.
+  {
+    const require = createRequire(import.meta.url);
+    const SW = require(path.join(REPO, 'src/store-writer.js'));
+    const STORE_REL = 'src/channel-store.js', SSRC = fs.readFileSync(path.join(REPO, STORE_REL), 'utf8');
+    const CURE = "why: (e && typeof e.code === 'string' && e.code) || (e && typeof e.name === 'string' && e.name) || 'error' }); }", RELEASE_CATCH = "why: (e && e.message) || 'error' }); }";
+    const PLANT = 'Lab 7 tower';
+    const dropRun = async (CS, err, tag) => {
+      const dir = fs.mkdtempSync(path.join(os.tmpdir(), `jn-people-${tag}-`)), said = [];
+      const w = SW.create({ log: { log() {}, info() {}, warn() {}, error() {} } });
+      w.removeAfter = () => { throw err; };   // the writer refuses the removal AT ONCE
+      const st = CS.createChannelStore({ dir, log: { log() {}, info() {}, warn: (...a) => said.push(a.join(' ')), error() {} }, writer: w });
+      let out = null;
+      try { out = await st.peopleDrop('lark'); } finally { try { st.close(); } catch { } try { w.stop(); } catch { } }
+      return { out, line: said.find((l) => l.includes('people memo was not removed')) || null };
+    };
+    const coded = () => Object.assign(new Error(`EACCES: permission denied, unlink '/data/channels/${PLANT}/people.json'`), { code: 'EACCES' });
+    const named = () => new TypeError(`the writer could not take '/data/channels/${PLANT}/people.json'`);
+    const CS = require(path.join(REPO, STORE_REL));
+    const pa = await dropRun(CS, coded(), 'code'), pb = await dropRun(CS, named(), 'name');
+    ok(SSRC.includes(CURE) && pa.out === 'left' && !!pa.line && pa.line.includes('(EACCES)') && !pa.line.includes(PLANT) && !pa.line.includes('/data/'),
+      'r14669 (1): peopleDrop\'s removal refused at once reaches the journal by the error\'s CODE — never its message (a planted folder name in it is not in the journal)', JSON.stringify(pa));
+    ok(pb.out === 'left' && !!pb.line && pb.line.includes('(TypeError)') && !pb.line.includes(PLANT),
+      'r14669 (1): …and an error with no code by its own NAME', JSON.stringify(pb));
+    const MJ = mutantCopies('journal-names-people', REPO);
+    const RED_CS = SSRC.includes(CURE) ? MJ.load(STORE_REL, SSRC.replace(CURE, RELEASE_CATCH), 'people-release') : null;
+    const pr = RED_CS ? await dropRun(RED_CS, coded(), 'red') : null;
+    ok(!!pr && !!pr.line && pr.line.includes(PLANT),
+      'r14669 (1) RED: a copy of the store with the release\'s catch (the message handed on) puts the planted folder name in the journal (the leg can tell)', JSON.stringify(pr));
   }
   report();
 }

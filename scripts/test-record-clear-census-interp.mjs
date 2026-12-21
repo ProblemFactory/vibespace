@@ -890,6 +890,7 @@ const I_RECV = {
   'src/usage-routes.js|e': ['error', 'B-ae8c unit 6 (主开发 r12575 (a)): the Error the pool wake, the press\'s test or the try again threw — its code, else its class name ((e.code || e.name) || «error») in the journal (that no line prints its message is test-host-key-pin\'s whole-file check, not this row)'],
   'src/usage-cache-folder.js|e': ['error', 'B-ae8c unit 6 (主开发 r12575 (a)): the Error a reader of the folder\'s reply threw (the ingestion, the groups memo) — its code, else its class name in the journal (that no line prints its message is test-host-key-pin\'s whole-file check, not this row)'],
   'src/server/spend-guard.js|e': ['error', 'B-ae8c unit 6 (主开发 r12575 (c)): the Error the For-you store threw at an add or a close — its code, else its class name in the journal (that no line prints its message is test-host-key-pin\'s whole-file check, not this row)'],
+  'src/channel-store.js|e': ['error', 'B-c756 (lane lg-providers, 主开发 r14669 (1)): the Error the store writer threw AT ONCE at peopleDrop\'s removal — its code, else its class name ((e.code || e.name) || «error») in the journal (that no line prints its message is test-journal-names\' run of the seam, not this row)'],
 };
 // the per-site class of every record / carrier read: `file|sink|read` → [class, why]
 const I_SITES = {
