@@ -389,12 +389,15 @@ async function neverConverging({ tag, bundleSrc, ms }) {
   });
   await new Promise((r) => srvC.listen(0, '127.0.0.1', r));
   const PC = srvC.address().port;
-  const pairC = DPC.agentdMintDialPair('devC', { host: `127.0.0.1:${PC}` });
+  // ONE DEVICE A RUN (device-update unit 1: a road's try record is the process's — device-upgrade-watch ledgerFor, keyed by the
+  // device — so a rebuilt server never starts over; the control below is a second device, never the first one's record given up)
+  const DEV = 'devC-' + tag;
+  const pairC = DPC.agentdMintDialPair(DEV, { host: `127.0.0.1:${PC}` });
   const rootC = path.join(tmp, `agentd-${tag}`); const stC = path.join(rootC, 'state');
   fs.mkdirSync(stC, { recursive: true, mode: 0o700 });
   fs.writeFileSync(path.join(stC, 'token'), HOST_C, { mode: 0o600 });
   fs.writeFileSync(path.join(stC, 'trusted-keys.json'), SIGC.trustText([{ keyId: RELEASE_C.keyId, publicKey: RELEASE_C.publicKey }], { from: 'test', at: 'x' }), { mode: 0o600 });
-  fs.writeFileSync(path.join(stC, 'dial.json'), JSON.stringify({ url: `ws://127.0.0.1:${PC}/api/device-dial?device=devC`, token: pairC.dialToken }), { mode: 0o600 });
+  fs.writeFileSync(path.join(stC, 'dial.json'), JSON.stringify({ url: `ws://127.0.0.1:${PC}/api/device-dial?device=${DEV}`, token: pairC.dialToken }), { mode: 0o600 });
   const instC = path.join(rootC, '2.300.0'); fs.mkdirSync(instC, { recursive: true });
   fs.writeFileSync(path.join(instC, 'vibespace-device.js'), pinned);
   fs.symlinkSync(instC, path.join(rootC, 'current'));
@@ -403,8 +406,8 @@ async function neverConverging({ tag, bundleSrc, ms }) {
   await sleep(ms);
   const log = fs.readFileSync(path.join(stC, 'agentd.log'), 'utf8');
   const upgrades = (log.match(/upgrade to [\d.]+ \(\d+ bytes\) begins/g) || []).length;
-  const out = { upgrades, accepts, hellos, log, linked: DPC.agentdDials.has('devC'),
-    acc: HC.list().find((h) => h.deviceId === 'devC')?.dial?.lastAccept,
+  const out = { upgrades, accepts, hellos, log, linked: DPC.agentdDials.has(DEV),
+    acc: HC.list().find((h) => h.deviceId === DEV)?.dial?.lastAccept,
     status: JSON.parse(fs.readFileSync(path.join(stC, 'dial-status.json'), 'utf8')) };
   for (const d of DPC.agentdDialDevices.values()) { try { d.stop(); } catch { } }
   killDaemon(stC);
