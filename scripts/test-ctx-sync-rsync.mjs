@@ -7,7 +7,8 @@
 //     as an rsync without the option sends it (the folder ON the line) or, with -s, the folder on the far server's input, then copies
 //     by the folder the far side REPORTS it received;
 //   · THE FAR MACHINE, A CLOSED WORLD (主开发's standing rule, r14587 (1)): its runner plays ONLY the builder's own form, its rsync
-//     transport plays ONLY `rsync --server`, the played PATH holds only sh, mkdir and its rsync stand-in (speaking, plain, or none).
+//     transport plays ONLY `rsync --server`, the played PATH holds only sh, mkdir and its rsync stand-in (speaking, plain, or none);
+//     its transport and its rsync are sh scripts of builtins (a node start each cost the suite seconds under load).
 //   ⓪ the scratch root inside the safe set, or NOT FORMED by name (a red, never a passing skip)
 //   ① the built mkdir and probe under sh, dash, bash, BusyBox and zsh with a spaced home, on the stand-in machine's own PATH;
 //     RED: the release's text form (a far home holding a dollar-paren RAN it)
@@ -20,6 +21,8 @@
 //   ⑤ the far speaks it, the hub does not: the plain road   ⑥ the far has NO rsync: the transfer's failure says its exit status
 //     (never the command line), and the kept answer is dropped (the next sync asks again)   ⑦ a READ answer KEPT: three syncs, one
 //     probe; RED: a copy that never keeps
+//   ⑧ a far side that refuses the mkdir: ctx_sync_mkdir_failed and a closed cause word, nothing of ssh's text (its address, the
+//     command line, the folder); RED: the copy that passes ssh's message through
 // Run: node scripts/test-ctx-sync-rsync.mjs
 import './scratch.mjs';
 import fs from 'node:fs';
@@ -40,7 +43,8 @@ const CS = require(path.join(REPO, CS_REL));
 const ROOT = scratch('ctx-sync-rsync');
 const MC = mutantCopies('ctx-sync-rsync', REPO);
 const whereIs = (p) => String(cp.spawnSync('sh', ['-c', `command -v ${p}`], { encoding: 'utf8' }).stdout || '').trim();
-const REAL_MKDIR = whereIs('mkdir'), REAL_SH = whereIs('sh');
+const REAL_MKDIR = whereIs('mkdir'), REAL_SH = whereIs('sh'), REAL_ENV = whereIs('env');
+const shq = (s) => "'" + String(s).split("'").join("'\\''") + "'";
 const MKDIR_SCRIPT = `${RC.decodeArg('d', 1)}; mkdir -p -- "$d"`;
 let seq = 0;
 const node = `#!${process.execPath}`;
@@ -52,24 +56,37 @@ const machineOf = (far) => {
   const d = path.join(ROOT, `m-${++seq}`), bin = path.join(d, 'bin'), home = path.join(d, 'home'), log = path.join(d, 'far.log');
   fs.mkdirSync(bin, { recursive: true }); fs.mkdirSync(home, { recursive: true }); fs.writeFileSync(log, '');
   fs.symlinkSync(REAL_SH, path.join(bin, 'sh')); fs.symlinkSync(REAL_MKDIR, path.join(bin, 'mkdir'));
-  if (far !== 'none') fs.writeFileSync(path.join(bin, 'rsync'), `${node}
-// the far rsync: --help ${far === 'speaks' ? 'names --secluded-args' : 'names neither option'}; as a server, it REPORTS the folder it received (its argv words after «.», or with -s its input's line)
-const fs = require('fs'), a = process.argv.slice(2);
-fs.appendFileSync(${JSON.stringify(log)}, 'far-rsync ' + JSON.stringify(a) + '\\n');
-if (a[0] === '--help') { process.stdout.write('rsync stand-in: usage: rsync [OPTION]... SRC DEST\\n -a, --archive\\n${far === 'speaks' ? ' -s, --secluded-args          use the protocol to safely send the args\\n' : ''}'); process.exit(0); }
-if (a[0] !== '--server') process.exit(1);
-const s = a.includes('-s'), words = a.slice(a.indexOf('.') + 1);
-const fromInput = s ? fs.readFileSync(0, 'utf8').replace(/\\n$/, '') : null;
-process.stdout.write(JSON.stringify({ words, fromInput }) + '\\n');
+  // both far stand-ins are sh scripts of builtins only (printf, read, case, shift, test): a node start each would cost a fast suite
+  // seconds under load (fc7f6ecf0's gate); the played PATH stays sh, mkdir and this rsync
+  if (far !== 'none') fs.writeFileSync(path.join(bin, 'rsync'), `#!/bin/sh
+# the far rsync: --help ${far === 'speaks' ? 'names --secluded-args' : 'names neither option'}; as a server, it REPORTS the folder it received:
+# «WORDS <n>» and its words after «.», one a line; or with -s «INPUT» and its input's line
+printf 'far-rsync %s\\n' "$*" >> ${shq(log)}
+case $1 in
+  --help) printf '%s\\n' 'rsync stand-in: usage: rsync [OPTION]... SRC DEST' ' -a, --archive'${far === 'speaks' ? " ' -s, --secluded-args          use the protocol to safely send the args'" : ''}; exit 0 ;;
+  --server) ;;
+  *) exit 1 ;;
+esac
+s=
+for w in "$@"; do if [ "$w" = -s ]; then s=1; fi; done
+if [ -n "$s" ]; then IFS= read -r line; printf 'INPUT\\n%s\\n' "$line"; exit 0; fi
+while [ "$#" -gt 0 ] && [ "$1" != . ]; do shift; done
+if [ "$#" -gt 0 ]; then shift; fi
+printf 'WORDS %s\\n' "$#"
+for w in "$@"; do printf '%s\\n' "$w"; done
 `, { mode: 0o755 });
   // rsync's -e transport: joins its words as ssh does (the far LOGIN SHELL then reads that line), plays only rsync --server
   const transport = path.join(d, 'far-transport');
-  fs.writeFileSync(transport, `${node}
-const { spawnSync } = require('child_process'), a = process.argv.slice(2), line = a.slice(1).join(' ');
-require('fs').appendFileSync(${JSON.stringify(log)}, 'transport ' + line + '\\n');
-if (!/^rsync --server /.test(line)) { process.stderr.write('the stand-in machine plays only rsync --server\\n'); process.exit(1); }
-const r = spawnSync('/bin/sh', ['-c', line], { stdio: 'inherit', env: { PATH: ${JSON.stringify(bin)}, HOME: ${JSON.stringify(home)} }, cwd: ${JSON.stringify(home)} });
-process.exit(r.status == null ? 1 : r.status);
+  fs.writeFileSync(transport, `#!/bin/sh
+shift
+line="$*"
+printf 'transport %s\\n' "$line" >> ${shq(log)}
+case $line in
+  'rsync --server '*) ;;
+  *) echo 'the stand-in machine plays only rsync --server' >&2; exit 1 ;;
+esac
+cd ${shq(home)} || exit 1
+exec ${shq(REAL_ENV)} -i PATH=${shq(bin)} HOME=${shq(home)} /bin/sh -c "$line"
 `, { mode: 0o755 });
   return { d, bin, home, log, transport, far: () => fs.readFileSync(log, 'utf8') };
 };
@@ -80,7 +97,7 @@ const hubOf = (kind) => {
   fs.writeFileSync(path.join(d, 'rsync'), `${node}
 // the hub's rsync: --help ${kind === 'speaks' ? 'names --secluded-args' : kind === 'plain' ? 'names neither option' : 'answers nothing (unread)'}; a transfer:
 // the far command line as an rsync without the option sends it (the folder ON it) or, with -s, the folder on the far input; then the copy
-const fs = require('fs'), { spawnSync } = require('child_process'), a = process.argv.slice(2);
+const { spawnSync } = require('child_process'), a = process.argv.slice(2);
 ${COPY}
 fs.appendFileSync(${JSON.stringify(log)}, 'hub-rsync ' + JSON.stringify(a) + '\\n');
 if (a[0] === '--help') { ${kind === 'unread' ? 'process.exit(1);' : `process.stdout.write('rsync stand-in: usage\\n -a, --archive\\n${kind === 'speaks' ? ' -s, --secluded-args\\n' : ''}'); process.exit(0);`} }
@@ -88,8 +105,9 @@ const s = a.includes('-s'), e = a[a.indexOf('-e') + 1], src = a[a.length - 2], d
 const farPath = (push ? dst : src).slice('farhost:'.length).replace(/\\/$/, ''), here = (push ? src : dst).replace(/\\/$/, '');
 const r = spawnSync(e, ['farhost', ...(s ? ['rsync', '--server', '-s', '.'] : ['rsync', '--server', '.', farPath])], { input: s ? farPath + '\\n' : '', encoding: 'utf8' });
 if (r.status !== 0) { process.stderr.write(String(r.stderr || '')); process.exit(r.status == null ? 12 : r.status); }
-const got = JSON.parse(String(r.stdout).trim().split('\\n').pop()), received = s ? got.fromInput : (got.words.length === 1 ? got.words[0] : null);
-if (received == null) { process.stderr.write('rsync stand-in: the far side received the folder as ' + got.words.length + ' words\\n'); process.exit(23); }
+const out = String(r.stdout).split('\\n'), i = out.findIndex((l) => l === 'INPUT' || /^WORDS \\d+$/.test(l));
+const n = i < 0 ? -1 : out[i] === 'INPUT' ? 1 : Number(out[i].slice(6)), received = n === 1 && out[i + 1] ? out[i + 1] : null;
+if (received == null) { process.stderr.write('rsync stand-in: the far side received the folder as ' + n + ' words\\n'); process.exit(23); }
 try { if (push) copyNewer(here, received); else copyNewer(received, here); } catch (x) { process.stderr.write('rsync stand-in: ' + x.code + '\\n'); process.exit(23); }
 `, { mode: 0o755 });
   return { d, log, hub: () => fs.readFileSync(log, 'utf8') };
