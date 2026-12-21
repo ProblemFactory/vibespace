@@ -1005,6 +1005,7 @@ const envReads = (seen) => [...new Set(seen.filter((f) => /\/(\d+)\/environ$/.te
   const ownJs = `const fs = require('fs'), a = Number(process.env.NEAR_A), st = process.env.NEAR_A_START;
 const standing = () => { try { const s = fs.readFileSync('/proc/' + a + '/stat', 'latin1'); return s.slice(s.lastIndexOf(')') + 2).split(' ')[19] === st; } catch { return false; } };
 process.on('SIGTERM', () => { fs.writeFileSync(process.env.NEAR_LEAVE, ''); const t0 = Date.now(); const iv = setInterval(() => { const gone = !standing(); if (gone || Date.now() - t0 > ${OWN_BOUND_MS}) { clearInterval(iv); fs.writeFileSync(process.env.NEAR_SEEN, gone ? 'gone ' + (Date.now() - t0) + ' ms' : 'stood'); process.exit(0); } }, 5); });
+fs.writeFileSync(process.env.NEAR_READY, '');   // its SIGTERM handler stands: the scene may end it now
 setInterval(() => { }, 1000);`;
   // stand-in A: a node that writes its pid beside its name and leaves the moment its leave file stands, or at `bound` ms (never left behind)
   const orphanA = (root, name, bound) => spawnSync('sh', ['-c', '"$0" -e "const fs = require(\'fs\'); fs.writeFileSync(process.argv[1] + \'.pid\', String(process.pid)); setInterval(() => { if (fs.existsSync(process.argv[1] + \'.leave\')) process.exit(0); }, 5); setTimeout(() => process.exit(0), Number(process.argv[2]))" "$1" "$2" >/dev/null 2>&1 & exit 0', process.execPath, path.join(root, name), String(bound)], { stdio: 'ignore' });
@@ -1014,13 +1015,16 @@ setInterval(() => { }, 1000);`;
     let a = null, b = null;
     for (let i = 0; i < 200 && !(a && b); i++) { await nap(10); try { a = a || Number(fs.readFileSync(path.join(root, 'near-a.pid'), 'utf8')) || null; } catch { } try { b = b || Number(fs.readFileSync(path.join(root, 'near-b.pid'), 'utf8')) || null; } catch { } }
     const ida = a ? stat9166(a) : null;   // A's identity, taken at its start
-    const own = spawn(process.execPath, ['-e', ownJs], { env: { ...process.env, HOME: path.join(root, 'h'), NEAR_A: String(a || 0), NEAR_A_START: ida ? String(ida.starttime) : '', NEAR_LEAVE: path.join(root, 'near-a.leave'), NEAR_SEEN: path.join(root, 'near-a.seen') }, stdio: 'ignore' });
-    for (let i = 0; i < 100 && !(own.pid && stat9166(own.pid)); i++) await nap(10);
+    const own = spawn(process.execPath, ['-e', ownJs], { env: { ...process.env, HOME: path.join(root, 'h'), NEAR_A: String(a || 0), NEAR_A_START: ida ? String(ida.starttime) : '', NEAR_LEAVE: path.join(root, 'near-a.leave'), NEAR_SEEN: path.join(root, 'near-a.seen'), NEAR_READY: path.join(root, 'near-own.ready') }, stdio: 'ignore' });
+    // r14759's gate (both zones NOT FORMED, the child wrote nothing): a process that EXISTS has not yet installed its SIGTERM handler —
+    // the graced end's signal then ends it by default. The scene waits for the child's own READY file (bounded), never for its pid alone
+    let ready = false;
+    for (let i = 0; i < 300 && !ready; i++) { await nap(10); ready = fs.existsSync(path.join(root, 'near-own.ready')); }
     const seen = () => { try { return fs.readFileSync(path.join(root, 'near-a.seen'), 'utf8'); } catch { return null; } };
-    return { own, a, b, ida, idb: b ? stat9166(b) : null, seen };
+    return { own, a, b, ida, idb: b ? stat9166(b) : null, seen, ready };
   };
   // NOT FORMED by name: A never left inside the graced end's wait (the run's own child saw it stand, or wrote nothing)
-  const unformed = (sc) => { const f = sc.seen(); return f && f.startsWith('gone') ? null : `stand-in A did not leave inside the graced end's wait — the run's own child read ${f === null ? 'nothing (it never wrote what it saw)' : `«${f}»`}`; };
+  const unformed = (sc) => { if (!sc.ready) return 'the run\'s own child never said its SIGTERM handler stood (no READY file in 3 s): the graced end would have ended it by default'; const f = sc.seen(); return f && f.startsWith('gone') ? null : `stand-in A did not leave inside the graced end's wait — the run's own child read ${f === null ? 'nothing (it never wrote what it saw)' : `«${f}»`}`; };
   const endB = (s) => { if (s.b && s.idb) { try { HB.endGraced([{ pid: s.b, starttime: Number(s.idb.starttime) }], { graceMs: 500 }); } catch { } } };
   const names = (said, pid) => said.some((l) => l.includes(`left pid ${pid} `));
   // hub-boot's end
