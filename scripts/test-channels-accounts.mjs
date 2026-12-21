@@ -854,12 +854,17 @@ console.log('⑫ verify r5: refresh races + the identity door');
     const r = await e.connect('gmail', { credentialKey: 'cluster:channels' }); await land(r.flow, 'c1');
     await e.pass('gmail', { force: true }); clock += 3600e3;
     let release; v.st.holdRefresh = new Promise((x) => { release = x; });
-    const p = e.pass('gmail', { force: true }); await sleep(30);
-    ok(v.st.refreshes === 1, 'fixture: the pass\'s refresh POST is in flight (held)');
-    await e.disconnect('gmail'); release(); await p; await sleep(50);
-    const rec = row(e); const disk = diskOf(dir).find((x) => x.id === 'gmail'); const view = e.adapterView(rec);
-    const s0 = v.st.sends; clock += 10e3; await e.pass('gmail', { force: true });
-    ok(!rec.auth.tokenEnc && !disk.auth.tokenEnc && rec.lastPass === null && rec.consecutiveFailures === 0 && view.auth.state !== 'connected' && view.auth.state !== 'expired' && v.st.sends === s0, `a disconnect during the refresh: no token written back (live ${!!rec.auth.tokenEnc} / disk ${!!disk.auth.tokenEnc}), the late failure stamped nothing (lastPass ${JSON.stringify(rec.lastPass)}), state ${view.auth.state}, ${v.st.sends - s0} vendor calls by the next pass`);
+    // B-5ab4's 453 follow (主开发 r14530 / r14782): no sleep before a judgment — the refresh in flight is a FACT (its counter rises
+    // before the hold) awaited under a ceiling, and the record read only once the store's adapters file holds what memory holds
+    const p = e.pass('gmail', { force: true }); const inFlight = !!(await until(() => v.st.refreshes === 1, 5000, '(a) the pass\'s refresh POST in flight'));
+    if (!inFlight) { ok(false, 'NOT FORMED: (a) the pass\'s refresh POST never reached the vendor inside 5 s — nothing judged', JSON.stringify({ refreshes: v.st.refreshes })); release(); await p; }
+    else {
+      ok(v.st.refreshes === 1, 'fixture: the pass\'s refresh POST is in flight (held)');
+      await e.disconnect('gmail'); release(); await p; await e.store.adapters.landed();
+      const rec = row(e); const disk = diskOf(dir).find((x) => x.id === 'gmail'); const view = e.adapterView(rec);
+      const s0 = v.st.sends; clock += 10e3; await e.pass('gmail', { force: true });
+      ok(!rec.auth.tokenEnc && !disk.auth.tokenEnc && rec.lastPass === null && rec.consecutiveFailures === 0 && view.auth.state !== 'connected' && view.auth.state !== 'expired' && v.st.sends === s0, `a disconnect during the refresh: no token written back (live ${!!rec.auth.tokenEnc} / disk ${!!disk.auth.tokenEnc}), the late failure stamped nothing (lastPass ${JSON.stringify(rec.lastPass)}), state ${view.auth.state}, ${v.st.sends - s0} vendor calls by the next pass`);
+    }
     e.stop();
   }
   // (b) a CLIENT-SWITCH rebind that lands while the OLD client's refresh is in flight: the record ends with the rebind's token, the next refresh carries the new client and ITS family
@@ -868,12 +873,16 @@ console.log('⑫ verify r5: refresh races + the identity door');
     const r = await e.connect('gmail', { credentialKey: 'cluster:org1' }); await land(r.flow, 'c1');
     await e.pass('gmail', { force: true }); clock += 3600e3;
     let release; v.st.holdRefresh = new Promise((x) => { release = x; }); v.st.holdFor = (form) => /org1/.test(form.client_id);
-    const p = e.pass('gmail', { force: true }); await sleep(20);
-    const rb = await e.reauthorize('gmail', { credentialKey: 'cluster:channels' }); await land(rb.flow, 'c2');
-    release(); await p; await sleep(40);
-    clock += 3600e3; v.st.refreshLog.length = 0; await e.pass('gmail', { force: true });
-    const rec = row(e); const view = e.adapterView(rec); const last = v.st.refreshLog[v.st.refreshLog.length - 1];
-    ok(view.credentialKey === 'cluster:channels' && view.auth.state === 'connected' && gateOf(last) && last.client === 'ch' && last.family === 'ch' && gateOf(rec.lastPass) && rec.lastPass.ok === true, `a rebind landing during the old client's refresh: connected under ${view.credentialKey}, the next refresh carried ${last && last.client} + a token issued by ${last && last.family} (never the old client's), the pass ok`, JSON.stringify({ state: view.auth.state, last, lastPass: rec.lastPass }));
+    const r0 = v.st.refreshes, p = e.pass('gmail', { force: true });
+    const oldHeld = !!(await until(() => v.st.refreshes > r0 && (v.st.refreshLog[v.st.refreshLog.length - 1] || {}).client === 'org1', 5000, '(b) the old client\'s refresh in flight'));   // the OLD client's refresh in flight (a fact, held)
+    if (!oldHeld) { ok(false, 'NOT FORMED: (b) the old client\'s refresh never reached the vendor inside 5 s — the rebind would not land during it; nothing judged', JSON.stringify({ refreshes: v.st.refreshes, log: v.st.refreshLog })); release(); await p; }
+    else {
+      const rb = await e.reauthorize('gmail', { credentialKey: 'cluster:channels' }); await land(rb.flow, 'c2');
+      release(); await p; await e.store.adapters.landed();
+      clock += 3600e3; v.st.refreshLog.length = 0; await e.pass('gmail', { force: true });
+      const rec = row(e); const view = e.adapterView(rec); const last = v.st.refreshLog[v.st.refreshLog.length - 1];
+      ok(view.credentialKey === 'cluster:channels' && view.auth.state === 'connected' && gateOf(last) && last.client === 'ch' && last.family === 'ch' && gateOf(rec.lastPass) && rec.lastPass.ok === true, `a rebind landing during the old client's refresh: connected under ${view.credentialKey}, the next refresh carried ${last && last.client} + a token issued by ${last && last.family} (never the old client's), the pass ok`, JSON.stringify({ state: view.auth.state, last, lastPass: rec.lastPass }));
+    }
     e.stop();
   }
   // (c) WHOSE ACCOUNT: a consent naming another identity is refused at the ONE token door; the same person under another client is what re-authorize is for
@@ -1195,7 +1204,8 @@ console.log('⑫ verify r5: refresh races + the identity door');
       if (act === 'cancel') await e.disconnect('gmail');
       let release; v.st.holdProfile = new Promise((x) => { release = x; }); const pc0 = v.st.profileCalls || 0;
       const r1 = await e.reauthorize('gmail', act === 'rebind' ? { credentialKey: 'cluster:channels' } : {}); const landing = landAsync(r1.flow, 'c1');
-      for (let w = 0; w < 60 && (v.st.profileCalls || 0) === pc0; w++) await sleep(5);
+      // B-5ab4's 453 follow: the consent's profile read in flight (held) is a FACT awaited under a ceiling — never 60 × 5 ms
+      await until(() => (v.st.profileCalls || 0) > pc0, 5000, `(j) the ${act} run's consent profile read in flight`);
       const held = (v.st.profileCalls || 0) === pc0 + 1;
       let newerRt = null;
       if (act === 'disconnect' || act === 'rebind') await e.disconnect('gmail');
@@ -1213,6 +1223,7 @@ console.log('⑫ verify r5: refresh races + the identity door');
     };
     for (const act of ['disconnect', 'cancel', 'newer', 'rebind']) {
       const o = await run(ENG, act, 'real');
+      if (!o.held) { ok(false, `NOT FORMED: (j) ${act} — the consent's profile read never reached the vendor inside 5 s (held false); nothing judged`, JSON.stringify(o)); continue; }
       const good = o.held && (act === 'newer' ? o.rt === o.newerRt && o.err === null && o.state === 'connected' : !o.live && !o.disk && o.state !== 'connected' && o.calls === 0 && /was cancelled while it was being completed/.test(o.err || '') && (act !== 'rebind' || o.key === 'cluster:org1'));
       ok(verdictOf(good), `(j) ${act} while the consent's profile read is in flight: ${act === 'newer' ? `the NEWER sign-in's token is held (${o.rt}), connected, no error line from the older flow` : `nothing written (live ${o.live} / disk ${o.disk}), state ${o.state}, ${o.calls} vendor calls after`}; the late consent refused by name`, JSON.stringify(o));
     }
@@ -1292,16 +1303,28 @@ console.log('⑫ verify r5: refresh races + the identity door');
         return jsonRes({ error: { code: 404, message: 'unrouted' } }, 404);
       };
       const hold = (code) => { let release; const p = new Promise((x) => { release = x; }); st.holds.set(code, { p, release }); return () => { st.holds.delete(code); release(); }; };
-      const waitHeld = async (code) => { for (let w = 0; w < 200 && !(st.profileCalls.get(code) > 0); w++) await sleep(5); return st.profileCalls.get(code) > 0; };
+      const waitHeld = async (code) => !!(await until(() => st.profileCalls.get(code) > 0, 5000, `the ${code} consent's profile read in flight`));   // B-5ab4's 453 follow: a FORMATION fact under a 5 s ceiling (it was 200 × 5 ms)
       return { st, fetchFn, hold, waitHeld };
     };
     /** the real loopback (or a copy), `exchange` wrapped so a human act runs AFTER the adapter's write and BEFORE the exchange returns */
     const wrapped = (OL, { timeoutMs = null } = {}) => { const real = OL.createOAuthLoopback({ now: () => Date.now(), log: quiet }); const h = { after: null }; return { ...real, h, begin: (o) => real.begin({ ...o, ...(timeoutMs ? { timeoutMs } : {}), exchange: async (a) => { const r = await o.exchange(a); if (h.after) { const f = h.after; h.after = null; await f(); } return r; } }) }; };
-    const boot = (engineModule, name, { OL = null, timeoutMs = null } = {}) => {
+    // B-5ab4's 453 follow ((l3) «deadline-after», 主开发 r14530): THE FLOW's OWN DEADLINE, CAPTURED — the timer the loopback arms at its
+    // begin (the one with the flow's own delay, a value nothing else uses) is held by the leg instead of the clock, so the leg FIRES it
+    // after the write has landed (by construction, whatever the machine's speed) and sees whether the loopback released it at the end
+    const captured = (base, cap) => ({ ...base, begin: async (o) => {
+      if (!cap.on) return base.begin(o);   // only the flow the leg names (cap.on) — the connect before it keeps its own clock
+      cap.on = false;
+      const ST = globalThis.setTimeout, CT = globalThis.clearTimeout, handle = { unref() { return handle; }, ref() { return handle; }, hasRef() { return false; } };
+      globalThis.setTimeout = function (fn, ms, ...a) { if (ms === cap.ms && !cap.fire) { cap.fire = () => fn(...a); return handle; } return ST.call(this, fn, ms, ...a); };
+      globalThis.clearTimeout = function (t) { if (t === handle) { cap.released = true; return undefined; } return CT.call(this, t); };
+      cap.restore = () => { globalThis.clearTimeout = CT; };
+      try { return await base.begin(o); } finally { globalThis.setTimeout = ST; }
+    } });
+    const boot = (engineModule, name, { OL = null, timeoutMs = null, capture = null } = {}) => {
       const v = googleR8(); const dir = path.join(ROOT, `r8-${name}`); fs.mkdirSync(dir, { recursive: true });
       const ints = STORE.create({ dataDir: path.join(dir, 'int'), env: {}, now, broadcast: () => {}, drivePresets: () => P12, log: quiet });
       const lines = []; const log = { log: (...a) => lines.push(a.join(' ')), warn: (...a) => lines.push(a.join(' ')), error: (...a) => lines.push(a.join(' ')) };
-      const oauth = OL ? wrapped(OL, { timeoutMs }) : null;
+      const oauth = OL ? (capture ? captured(wrapped(OL, { timeoutMs }), capture) : wrapped(OL, { timeoutMs })) : null;
       const e = engineModule.create({ dataDir: dir, env: {}, now, broadcast: () => {}, integrations: ints, fetch: v.fetchFn, log, ...(oauth ? { oauth } : {}), ...FAST_PACE });
       return { e, v, dir, oauth, lines };
     };
@@ -1394,9 +1417,16 @@ console.log('⑫ verify r5: refresh races + the identity door');
       const st0 = e.oauth.status(r1.flow.flowId); const s0 = v.st.sends; rel(); await landing; await until(() => HOOKS.get(r1.flow.flowId), 5000, '(l3) the refused landing\'s done hook');
       const o = snap(c, s0);
       ok(gateOf(st0) && st0.cancelled === 'timeout' && o.disk === t0 && gateOf(/past its time limit/.test(o.err || '')) && o.calls === 0 && o.state === 'connected', `(l3) the deadline fired mid-exchange: refused by name ("${o.err}"), the record untouched (${o.disk}), no pass`, JSON.stringify(o)); e.stop();
-      const c2 = boot(ENG, 'deadline-after', { OL: OL8, timeoutMs: 300 }); const t02 = await connected(c2);
-      const r2 = await c2.e.reauthorize('gmail', {}); const began = Date.now(), s02 = c2.v.st.sends; await land(r2.flow, 'cA'); const w = snap(c2, s02); await until(() => Date.now() - began > 300 + 100, 1000, '(l3) the flow\'s 300 ms deadline instant passed'); const a = snap(c2, s02); const st2 = c2.e.oauth.status(r2.flow.flowId) || {};
-      ok(w.disk !== t02 && a.disk === w.disk && a.err === null && st2.ok === true && st2.cancelled === null, `(l3) the deadline after the write: the write stands (${a.disk}), no refusal, the flow ok:${st2.ok} cancelled:${st2.cancelled}`, JSON.stringify({ w, a, st2 })); c2.e.stop(); }
+      // B-5ab4's 453 follow (r14530): the deadline AFTER the write, by construction — the reauthorize's own deadline CAPTURED (the leg
+      // holds the timer the loopback armed: a real 300 ms one raced the landing on a slow runner) and FIRED once the write has landed
+      const cap = { ms: 30011, on: false, fire: null, released: false, restore: null };
+      const c2 = boot(ENG, 'deadline-after', { OL: OL8, timeoutMs: cap.ms, capture: cap }); const t02 = await connected(c2);
+      cap.on = true; const r2 = await c2.e.reauthorize('gmail', {}); const s02 = c2.v.st.sends; await land(r2.flow, 'cA'); const w = snap(c2, s02);
+      const armed = typeof cap.fire === 'function', released = cap.released; if (armed) cap.fire();   // the deadline fires NOW — after the write
+      const a = snap(c2, s02); const st2 = c2.e.oauth.status(r2.flow.flowId) || {}; if (cap.restore) cap.restore();
+      if (!armed) ok(false, '(l3) NOT FORMED: the reauthorize\'s flow armed no deadline the leg could hold — nothing judged', JSON.stringify({ w, st2 }));
+      else ok(w.disk !== t02 && a.disk === w.disk && a.err === null && st2.ok === true && st2.cancelled === null && released === true, `(l3) the deadline after the write: the write stands (${a.disk}), no refusal, the flow ok:${st2.ok} cancelled:${st2.cancelled} — its deadline released at the flow's end (${released}) and, fired after the write, a no-op`, JSON.stringify({ w, a, st2, released }));
+      c2.e.stop(); }
     // (l4) THE PENDING PATH UNDER `superseded` — 20 orderings on the real engine (10 the record's door = a same-client
     // re-authorize, 10 the pending path = a client-switch rebind): A's exchange in flight, B (same account) begins ⇒ A
     // superseded; A answering first / after B's write is refused (never a second write); B cancelled or the account
@@ -1679,23 +1709,27 @@ console.log('⑳ B-5ab4 (主开发 r13975): THE SAME MAILBOX ADDED BACK TAKES IT
     const s1 = await e.startOAuth({ kind: 'gmail', clientPreset: 'org1' }); await land(s1.flow, 'c-b');
     const s2 = await e.startOAuth({ kind: 'gmail', clientPreset: 'org1' }); await land(s2.flow, 'c-c');
     const doors = e.coldDoors, orphanFor0 = doors.orphanFor;
-    let met = 0, open = null; const both = new Promise((z) => { open = z; });
-    const fallback = setTimeout(() => open(), 3000);   // never a hang: a connect that never lists is reported by `met`
-    doors.orphanFor = async (...args) => { const res = await orphanFor0(...args); if (++met === 2) open(); await both; return res; };
+    let met = 0, open = null, openedBy = null; const both = new Promise((z) => { open = z; });
+    // B-5ab4's 453 follow (主开发 r14530): the gate opens on the FACT (both connects listed); the ceiling — three times the product's own
+    // 4000 ms take-back bound, never a 3000 ms clock under it — only ends a scene that never formed, said NOT FORMED by name (`openedBy`)
+    const fallback = setTimeout(() => { if (!openedBy) openedBy = 'ceiling'; open(); }, 12000);
+    doors.orphanFor = async (...args) => { const res = await orphanFor0(...args); if (++met === 2) { if (!openedBy) openedBy = 'both'; open(); } await both; return res; };
     let ids = null, threw = null;
     try { ids = (await Promise.all([s1, s2].map((s) => e.connect('gmail', { flowId: s.flowId, credentialKey: 'cluster:org1', newAccount: true })))).map((x) => x.adapter.id); }
     catch (err) { threw = (err && err.code) || String(err); }
     finally { clearTimeout(fallback); doors.orphanFor = orphanFor0; }
     const live = e.adapterRecords().adapters.map((x) => x.id);
-    return { staleBare, met, ids, threw, live, tiers: (ids || []).map((id) => apiRowsOf(e, id)) };
+    return { staleBare, met, openedBy, ids, threw, live, tiers: (ids || []).map((id) => apiRowsOf(e, id)) };
   };
   const once = (t) => !!(t.ids && t.ids.length === 2 && t.ids[0] !== t.ids[1] && t.ids.every((id) => t.live.filter((x) => x === id).length === 1));
   const t2 = await twoScene(mkEng(ENG, 'b5ab4-two'));
-  ok(t2.staleBare && t2.met === 2 && !t2.threw && once(t2) && t2.ids.includes('gmail') && t2.tiers.every((n) => n === 0),
-    'K7 two links at one step: two mailboxes, two ids (the second re-minted inside the write), each held once, neither with the tier row an older removal left on the bare id', t2);
+  if (t2.openedBy !== 'both') ok(false, 'NOT FORMED: K7 two links at one step — both connects did not list inside the ceiling (12 s); nothing judged', JSON.stringify(t2));
+  else ok(t2.staleBare && t2.met === 2 && !t2.threw && once(t2) && t2.ids.includes('gmail') && t2.tiers.every((n) => n === 0),
+    'K7 two links at one step: two mailboxes, two ids (the second re-minted inside the write), each held once, neither with the tier row an older removal left on the bare id', JSON.stringify(t2));
   const REMINT = patchedEngine([['await store.adapters.update((a) => { if (a.adapters.some((r) => r.id === rec.id)) {', 'await store.adapters.update((a) => { if (rec.coldTakenBack && a.adapters.some((r) => r.id === rec.id)) {']]);
   const t2r = await twoScene(mkEng(REMINT, 'b5ab4-two-red'));
-  ok(t2r.met === 2 && !once(t2r), 'RED (the re-mint only for a take-back, the release\'s condition, in a copy): the two links at one step share one id', t2r);
+  if (t2r.openedBy !== 'both') ok(false, 'NOT FORMED: the K7 red (two links at one step, in a copy) — both connects did not list inside the ceiling; nothing judged', JSON.stringify(t2r));
+  else ok(t2r.met === 2 && !once(t2r), 'RED (the re-mint only for a take-back, the release\'s condition, in a copy): the two links at one step share one id', JSON.stringify(t2r));
 
   // 主开发 r14065 V1: AN UNREAD LISTING NEVER HANDS OUT THE BARE ID — member.d's earlier archive stands in the bare kind's folder; the link's
   // listing FAILS (主开发 r14521: formed by construction — orphanFor reads a rejected listing as not read, r14105 W1 — never a held listing
@@ -1765,6 +1799,77 @@ console.log('⑳ B-5ab4 (主开发 r13975): THE SAME MAILBOX ADDED BACK TAKES IT
   const BARE = patchedEngine([['mintAdapterId(mod.kind, avoid, { bare: !tb.unread })', 'mintAdapterId(mod.kind, avoid)']]);
   const u1r = await boundScene(BARE, 'b5ab4-unread-red');   // r14524: the red in the scene that carries the bound's expiry, by construction
   ok(u1r.formed === true && u1r.said && u1r.unreadId === 'gmail', `RED V1 (the tip's mint on the unread road, in a copy): on the UNREAD road (its word said) the new record is born over the earlier archive's bare id (${u1r.unreadId}) — that archive is held under a live id`, JSON.stringify(u1r));
+
+  // B-5ab4's 453 follow (主开发 r14530 / r14782) V3: THE STORE's OWN «NOT READ», END TO END — V1 forms «not read» at the door (its bound
+  // expired; a rejected call the door reads as none); here the COLD STORE itself answers it (src/channel-cold-store.js archivesOf: a store
+  // STOPPED, and a call whose reader ENDED under it — rejected) and the link carries it: a random id, the word said, nothing taken.
+  // Formed by construction: the store stopped before the link; the reader stopped right after the listing's call was posted
+  const storeUnreadScene = async (E, tag, how) => {
+    const d = path.join(ROOT, tag); fs.mkdirSync(d, { recursive: true });
+    const e = E.create({ dataDir: d, env: {}, now, serverSetting: (k) => (/^channels\.(lark|gmail)RelayUrl$/.test(k) ? '' : undefined), broadcast: () => {}, integrations, fetch: v.fetchFn, log: capLog, ...FAST_PACE });
+    engines.push(e);
+    const first = await linkAs(e, 'c-d');   // alone on the hub: the bare kind
+    if (first !== 'gmail') return { formed: false, first };
+    await archiveFor(e, first);
+    await e.remove(first);
+    const cold = e.store.cold, archivesOf0 = cold.archivesOf;
+    let answer = null;
+    // «ended»: the warm reader the setup used is let go first (no account needs it), so the link STARTS A FRESH ONE, posts its listing,
+    // and the leg stops it at once — a thread that has not booted answers nothing: its exit rejects the call (the store's own answer)
+    const letGo = how === 'ended' ? cold.release() : null;
+    if (how === 'stopped') cold.stop();
+    cold.archivesOf = (...args) => { const p = archivesOf0(...args); if (how === 'ended') { try { cold.stop(); } catch { } } return p.then((r) => { answer = r; return r; }); };
+    const unreadId = await linkAs(e, 'c-d');
+    cold.archivesOf = archivesOf0;
+    const rec = recOf(e, unreadId) || {};
+    return { formed: (how !== 'ended' || letGo === true) && !!answer && answer.unread === true, how, first, letGo, answer, unreadId, said: !!rec.coldTakeBackUnread, tookNothing: !rec.coldTakenBack && !rec.archive };
+  };
+  for (const how of ['stopped', 'ended']) {
+    const s3 = await storeUnreadScene(ENG, `b5ab4-store-unread-${how}`, how);
+    if (!s3.formed) ok(false, `V3 (the store's own «not read», ${how}) NOT FORMED: the setup link did not take the bare id, ${how === 'ended' ? 'the warm reader was not let go, ' : ''}or the store answered other than «not read» — nothing judged`, JSON.stringify(s3));
+    else ok(!!s3.answer && s3.answer.unread === true && s3.said && s3.unreadId !== 'gmail' && s3.tookNothing,
+      `V3: the cold store's OWN «not read» (a store ${how === 'stopped' ? 'stopped' : 'whose reader ended under the listing'}) reaches the link — a random id (${s3.unreadId}), the word said, nothing taken`, JSON.stringify(s3));
+  }
+  const s3r = await storeUnreadScene(BARE, 'b5ab4-store-unread-red', 'stopped');
+  ok(s3r.formed === true && !!s3r.answer && s3r.answer.unread === true && s3r.said && s3r.unreadId === 'gmail',
+    `RED V3 (the tip's mint on the unread road, in a copy): the store's own «not read» said, yet the new record is born over the earlier archive's bare id (${s3r.unreadId})`, JSON.stringify(s3r));
+
+  // V4: THE RELEASE REFUSES WHILE ANOTHER LISTING IS IN FLIGHT (the store's guard a link's reader rests on: a reader a link started
+  // alone ends after it only when no account and no OTHER listing needs it). Over a removed mailbox's archive (made by the product, the
+  // engine then stopped), a cold store of that folder: a listing begins and release() is asked while it is in flight — by construction
+  // (archivesOf counts its listing before its first await): refused, the listing read (the archive's id listed); once it has ended,
+  // release() ends the reader. RED: a copy of the store whose release judges the accounts alone — the reader ends under the listing,
+  // whose call is then answered «not read»
+  const CCS_PATH = path.join(REPO, 'src/channel-cold-store.js'), CCS = require(CCS_PATH), { safeSeg } = require(path.join(REPO, 'src/channel-store.js'));
+  const GUARD = '    if (accts.size || listing) return false;';
+  const guardScene = async (CS, tag) => {
+    const d = path.join(ROOT, tag); fs.mkdirSync(d, { recursive: true });
+    const e = ENG.create({ dataDir: d, env: {}, now, serverSetting: (k) => (/^channels\.(lark|gmail)RelayUrl$/.test(k) ? '' : undefined), broadcast: () => {}, integrations, fetch: v.fetchFn, log: capLog, ...FAST_PACE });
+    engines.push(e);
+    const first = await linkAs(e, 'c-d');
+    if (first !== 'gmail') return { formed: false, first };
+    await archiveFor(e, first); await e.remove(first);
+    try { e.oauth && e.oauth.stopAll(); e.stop(); } catch { }
+    const cs = CS.createColdStore({ dir: path.join(d, 'channels'), writer: require(path.join(REPO, 'src/store-writer.js')).storeWriter(), log: quiet, segOf: safeSeg });
+    cs.start();
+    let r = null, refused = null, endedAfter = null;
+    try {
+      const p = cs.archivesOf('gmail', { owner: null, liveIds: [] });
+      refused = cs.release() === false;   // a listing in flight: the reader stays
+      r = await p;
+      endedAfter = cs.release() === true;   // nothing needs it now: it ends
+    } finally { try { cs.stop(); } catch { } }
+    return { formed: true, refused, unread: !!(r && r.unread), ids: r ? r.ids : null, endedAfter };
+  };
+  const g4 = await guardScene(CCS, 'b5ab4-guard');
+  if (!g4.formed) ok(false, 'V4 (the release under a listing in flight) NOT FORMED: the setup link did not take the bare id — nothing judged', JSON.stringify(g4));
+  else ok(g4.refused === true && g4.unread === false && Array.isArray(g4.ids) && g4.ids.includes('gmail') && g4.endedAfter === true,
+    'V4: the release REFUSES while another listing is in flight — the listing reads the archive (its id listed); once it ended, the release ends the reader', JSON.stringify(g4));
+  const CCS_SRC = fs.readFileSync(CCS_PATH, 'utf-8');
+  if (CCS_SRC.split(GUARD).length !== 2) throw new Error('control needle (the cold store release guard) not found exactly once');
+  const g4r = await guardScene(require(MUTA.write(CCS_PATH, CCS_SRC.replace(GUARD, '    if (accts.size) return false;'), 'release-no-listing')), 'b5ab4-guard-red');
+  ok(g4r.formed === true && g4r.refused === false && g4r.unread === true,
+    'RED V4 (the release judging the accounts alone, in a copy): the reader ends under the listing in flight, and that listing is answered «not read»', JSON.stringify(g4r));
 
   // 主开发 r14065 V2: A LINK THAT TAKES AN ARCHIVE BACK SERVES IT AT ONCE — one mailbox alone on the hub, its reader idle (as after a start
   // where no record holds an archive): removed with its archive and linked again, its earlier rows are read and paged with no walk press
