@@ -911,7 +911,11 @@ default with `*`.
   new-child`; it prints ONE line, `export VIBESPACE_BROWSER=bk-….<n>`. Put that
   line in the sub-agent's prompt (it runs it in its own tool call, or passes
   `--profile bk-….<n>` on every command). That child browser is reaped with
-  your conversation. Without it, a sub-agent's commands land on YOUR default —
+  your conversation — except a child the helper minted ITSELF (it ran
+  `vibespace-browser new-child` as its own command): that one ends with that
+  helper, when its Task answers you, and its pages go with it. A helper you
+  write to again afterwards is refused `helper_ended` on that handle (never
+  «attach first»): it mints a new child. Without it, a sub-agent's commands land on YOUR default —
   the larger grant when that is a logged-in profile. The user can WATCH each
   helper's browser: it is a tab of its own in your Agent browser window, named
   after the helper's task when VibeSpace can tell which helper asked — the
@@ -937,6 +941,7 @@ It is REFUSED, with the reason, and nothing is stopped:
 - when VibeSpace could not read its browser registry just now (`store_unread` — nothing is stopped; ask again);
 - when a person drives it, watches it or browses in it;
 - when a page dialog, a browser prompt (a file chooser or a sign-in) or a passkey ceremony is open on THAT browser (`in_flight`);
+- when a running Background Work job uses it, or whether that job still runs is unknown (`job_running`), whatever its owner's turn;
 - when a conversation holding it is mid-turn, or its turn is unknown (`holder_busy`) — your OWN browser is refused while your own turn runs;
 - when it is an attached external browser (`not_ours`).
 

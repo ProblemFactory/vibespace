@@ -489,12 +489,16 @@ console.log('— 主开发 r14958: a lease follows its conversation (a resume\'s
     "    for (const [k, c] of Object.entries(reg.children)) { if (!c || typeof c !== 'object' || !c.sessionId) continue; const h = holderOf({ browserKey: k });", "    for (const [k, c] of []) { if (!c || typeof c !== 'object' || !c.sessionId) continue; const h = holderOf({ browserKey: k });", 'no-repoint-children'), 'no-repoint');
   const DROP_AT = '    const r = B.reconcileLeases({ leases: reg.leases, liveKeys: live, now: now(), graceMs });';
   const KBLANKET = MUT3.load('src/server/browser-keeper.js', anchored(ksrcL, DROP_AT, '    const r = B.reconcileLeases({ leases: reg.leases, liveKeys: new Set([...live, ...reg.leases.map((l) => l.browserKey)]), now: now(), graceMs });', 'blanket'), 'blanket');
-  ok(ksrcL.includes('    const r = reconcile({ graceMs: 0 });') && ksrcL.includes('  async function boot() {'), 'r14958 the LOAD\'s reconcile is the boot\'s own call (graceMs 0) — the store legs below call it as the boot does (source pin)');
-  const mk = (Km, tag, live) => {
+  // r14986 C4: the LOAD's reconcile is pinned INSIDE boot()'s own body — the store legs below make that call as the boot does
+  const bootBody = (t) => { const i = t.indexOf('  async function boot() {'); if (i < 0) return ''; const j = t.indexOf('\n  }\n', i); return j < 0 ? '' : t.slice(i, j); };
+  const BOOT_CALL = '    const r = reconcile({ graceMs: 0 });';
+  ok(bootBody(ksrcL).includes(BOOT_CALL) && ksrcL.split(BOOT_CALL).length === 2 && !bootBody(ksrcL.replace(BOOT_CALL, '    const r = { dropped: [], retired: null };')).includes(BOOT_CALL),
+    'r14986 C4 the LOAD\'s reconcile (graceMs 0) is the call INSIDE boot()\'s own body, once in the file — CONTROL: a boot without it reads red here');
+  const mk = (Km, tag, live, extra = {}) => {
     const dataDir = path.join(ROOT, 'lease-' + tag); fs.mkdirSync(dataDir, { recursive: true });
     const lines = [], log = { log: (l) => lines.push(String(l)), warn: (l) => lines.push(String(l)), error() { }, info() { } };
     const k = Km.create({ dataDir, homeDir: HOME, env: () => rtEnv, serverSetting: (x) => settings[x], liveKeys: () => new Set(live.keys()), liveSessionOf: (bk) => live.get(bk) || null,
-      runtime: F.createBrowserRuntime({ env: rtEnv }), facts: F.createBrowserFacts({ env: rtEnv }), limits: { ...LIMITS, CONCURRENT_CAP: 8 }, log, tickMs: 3600e3, install: false, conversationFacts: () => ({ turn: 'idle' }) });
+      runtime: F.createBrowserRuntime({ env: rtEnv }), facts: F.createBrowserFacts({ env: rtEnv }), limits: { ...LIMITS, CONCURRENT_CAP: 8 }, log, tickMs: 3600e3, install: false, conversationFacts: () => ({ turn: 'idle' }), ...extra });
     keepers.push(k);
     return { k, lines };
   };
@@ -583,6 +587,89 @@ console.log('— 主开发 r14958: a lease follows its conversation (a resume\'s
   const oldP = B.stopVerdict({ ...nh, personBrowsing: true });
   ok(k0.code === 'no_holder' && /\(away for 3 h\); their browsing does not lapse on its own/.test(k0.why) && /idle end is off while the settings cannot be read/.test(held.why) && old.code === 'no_holder' && /no conversation holds it — its own idle clock stops it\./.test(old.why) && oldP.code === 'person_browsing',
     'r14958 (D) PURE: a keep of 0 ⇒ «does not lapse on its own»; the settings unread ⇒ said; a row without the facts keeps the words it knows (no guess); a person browsing with no state ⇒ person_browsing', { k0: k0.why, held: held.why, old: old.why, oldP: oldP.code });
+  // r14986: a person's row AWAY whose keep has ALREADY passed — said so (the keeper's next look ends it), never «in under a minute»
+  const kp = B.stopVerdict({ ...nh, person: 'away', personBrowsing: true, awayForMs: 13 * 3600e3, keepMs: 12 * 3600e3, idleLimitMs: 600000 });
+  ok(kp.code === 'no_holder' && /\(away for 13 h\); their browsing's keep \(12 h\) has passed: the keeper's next look ends it; its idle clock stops it 10 min later/.test(kp.why) && !/under a minute/.test(kp.why), 'r14986 (D) a person away PAST their keep: «their browsing\'s keep (12 h) has passed: the keeper\'s next look ends it», then the idle clock', kp.why);
+  const REPO_ABS = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
+  // r14986 C3 + C4: THE REAL WIRING — the wiring's line is ONE call of the PURE newestCarrierOf over activeSessions (pinned verbatim), run
+  // here over a map shaped as activeSessions: two entries carrying one key (a resume's old and new entry, the OLD inserted first) answer
+  // the NEWEST by its own start, so the attach road (the new entry's id) and the reconcile agree: no move said, none flapping. RED: a
+  // copy of newestCarrierOf that keeps the first entry (the walk the unit's first form had) re-points to the old id at each tick.
+  {
+    const wsrc = fs.readFileSync(path.resolve(REPO_ABS, 'src', 'server', 'mounts-plugins-wiring.js'), 'utf8');
+    const WIRE = "      liveSessionOf: (k) => require('../browser-profiles.js').newestCarrierOf(activeSessions, k),";
+    const PFIRST = MUT3.load('src/browser-profiles.js', anchored(psrcL, '    if (best === null || t >= at) { best = id; at = t; }', '    if (best === null) { best = id; at = t; }', 'first-entry'), 'first-entry');
+    const act = new Map([['sess-old', { _browserKey: KEY_A, createdAt: 1000 }], ['sess-x', { _browserKey: KEY_B, createdAt: 3000 }], ['sess-new', { _browserKey: KEY_A, createdAt: 2000 }], ['sess-none', { createdAt: 4000 }]]);
+    ok(wsrc.split(WIRE).length === 2, 'r14986 C4 the wiring\'s liveSessionOf is ONE call of newestCarrierOf over activeSessions (pinned verbatim — its line gone or changed reads red)');
+    ok(B.newestCarrierOf(act, KEY_A) === 'sess-new' && B.newestCarrierOf(act, KEY_B) === 'sess-x' && B.newestCarrierOf(act, 'bk-0000dead') === null && B.newestCarrierOf(act, '') === null && B.newestCarrierOf(null, KEY_A) === null && PFIRST.newestCarrierOf(act, KEY_A) === 'sess-old',
+      'r14986 C3 over an activeSessions-shaped map: two entries carrying one key answer the NEWEST by its own start; one entry its own; none ⇒ null — RED: the first-entry copy answers the OLD one');
+    const flapOf = (P, tag) => {
+      const { k, lines } = mk(K, tag, new Map([[KEY_A, 'unused']]), { liveSessionOf: (bk) => P.newestCarrierOf(act, bk) });
+      const p = k.createProfile({ label: 'Two entries ' + tag }, { owner: { kind: 'instance', id: null } });
+      k.reshapeStore((reg) => { reg.leases.push({ profileId: p.id, browserKey: KEY_A, sessionId: 'sess-new', targetId: null, since: Date.now(), input: 'agent', viewers: 0, carrierLostAt: null }); });   // the attach road wrote the NEW entry's id
+      const m1 = k.reconcile({ graceMs: B.LEASE_DROP_GRACE_MS }).moved.length;
+      k.reshapeStore((reg) => { for (const l of reg.leases) if (l.profileId === p.id) l.sessionId = 'sess-new'; });   // the new entry attaches again
+      const m2 = k.reconcile({ graceMs: B.LEASE_DROP_GRACE_MS }).moved.length;
+      return { m1, m2, said: lines.filter((l) => /re-pointed/.test(l)).length, id: (k._reg().leases.find((l) => l.profileId === p.id) || {}).sessionId || null };
+    };
+    const W1 = flapOf(B, 'newest'), W0 = flapOf(PFIRST, 'first');
+    ok(W1.m1 === 0 && W1.m2 === 0 && W1.said === 0 && W1.id === 'sess-new', 'r14986 C3 the two roads AGREE: the lease the new entry\'s attach wrote stays its, no re-point said, tick after tick', W1);
+    ok(W0.m1 === 1 && W0.m2 === 1 && W0.said === 2 && W0.id === 'sess-old', 'RED CONTROL C3: the first-entry walk re-points the lease to the OLD entry at every tick after the new entry\'s attach — a line a tick (the flap)', W0);
+  }
+  // r14986 C6: THE RE-POINT's LINE IS BOUNDED — the first twenty moves, then «and N more»
+  {
+    const { k, lines } = mk(K, 'bounded', new Map([[KEY_A, 'sess-a']]));
+    const p = k.createProfile({ label: 'Many leases' }, { owner: { kind: 'instance', id: null } });
+    k.reshapeStore((reg) => { for (let n = 1; n <= 25; n++) { const h = `${KEY_A}.${n}`; reg.children[h] = { parent: KEY_A, since: Date.now(), sessionId: 'sess-old', carrierLostAt: null }; reg.leases.push({ profileId: p.id, browserKey: h, sessionId: 'sess-old', targetId: null, since: Date.now(), input: 'agent', viewers: 0, carrierLostAt: null }); } });
+    const r = k.reconcile({ graceMs: 0 });
+    const said = lines.filter((l) => /re-pointed/.test(l));
+    ok(r.moved.length === 50 && said.length === 1 && /re-pointed 50 lease\(s\)/.test(said[0]) && /; and 30 more$/.test(said[0]) && (said[0].match(/ → sess-a/g) || []).length === 20, 'r14986 C6 the re-point\'s ONE line names the first twenty moves, then «and N more» (50 moves: twenty named, 30 counted)', said[0] && said[0].slice(-160));
+  }
+  // r14986 C2: A RUNNING JOB IS «IN USE» — a named profile whose lease's key is a Background Work job's handle (its owner live and IDLE,
+  // within the key's reach): the door refuses job_running by name while its run is not ended, or not known; ended ⇒ judged as before.
+  // RED: the verdict without the job line stops it, tabs closed, under the running job.
+  {
+    const jobs = new Map([['jb-0000c2c2', true]]);
+    const { k } = mk(K, 'job', new Map([[KEY_A, 'sess-a']]), { jobRunning: (id) => (jobs.has(id) ? jobs.get(id) : false) });
+    const p = k.createProfile({ label: 'A job\'s browser' }, { owner: { kind: 'instance', id: null } });
+    try { await k.attach({ profileId: p.id, browserKey: KEY_A, sessionId: 'sess-a', by: 'user' }); } catch { }
+    await until(() => k.stopRows().some((r) => r.id === p.id), 5000);
+    const JOBH = KEY_A + '.5';
+    k.reshapeStore((reg) => { reg.children[JOBH] = { parent: KEY_A, since: Date.now(), sessionId: null, carrierLostAt: null, job: 'jb-0000c2c2' }; for (const l of reg.leases) if (l.profileId === p.id) { l.browserKey = JOBH; l.sessionId = null; } });
+    const v = OPS.automationVerbs({ activeSessions: sessions, browsers: { rows: () => k.stopRows(), stop: (id) => k.managerStop(id) } });
+    const ask = () => v['browsers.stop']({ id: p.id, closeTabs: true }, { caller: { conversationId: 'e2e00000-0000-4000-8000-0000000000ee' }, keyId: 'k1', reach: KEY1 });
+    const row = k.stopRows().find((r) => r.id === p.id) || null;
+    const run = await ask();
+    jobs.set('jb-0000c2c2', 'unknown'); const unk = await ask();
+    const MJ = MUT3.load('src/browser-profiles.js', anchored(psrcL, "  if (job) return no('job_running'", "  if (false) return no('job_running'", 'no-job-line'), 'no-job-line');
+    const red = MJ.stopVerdict({ live: true, holders: [{ turn: 'idle', granted: true, job: 'running' }], kind: 'profile', takenOver: false, watched: false, personBrowsing: false, inFlight: null, tabsKept: false, closeTabs: true });
+    jobs.set('jb-0000c2c2', false); const ended = await ask();
+    if (!row || !row.holders.length) ok(false, 'r14986 C2 NOT FORMED: the job\'s lease is not on the stop row (red by name)', row);
+    else {
+      ok(row.holders[0].browserKey === JOBH && row.holders[0].sessionId === 'sess-a' && row.holders[0].turn === 'idle' && row.holders[0].job === 'running' && run.ok === false && run.code === 'job_running' && /running Background Work job uses it/.test(run.why) && unk.code === 'job_running' && /still runs is unknown/.test(unk.why),
+        'r14986 C2 a lease whose key is a RUNNING job\'s handle refuses a program\'s stop BY NAME (job_running) though its owner is idle and within reach; a run not known refuses too', { holder: row.holders[0], run, unk });
+      ok(ended.ok === true && ended.freed === true, 'r14986 C2 the job\'s run ENDED ⇒ the browser is judged as before (its owner idle, within reach: stopped)', ended);
+      ok(red.stop === true, 'RED CONTROL C2: the verdict without the job line STOPS a browser a running job uses (the grant widened by the re-point)', red);
+    }
+    try { await k.stop(p.id, { why: 'user' }); } catch { }
+  }
+  // r14986: endHelper while the registry is HELD writes nothing (refused before any write); the parent rule still ends the handle once
+  // the registry reads (a fresh keeper over the same folder, the parent gone, the boot's own call)
+  {
+    const dataDir = path.join(ROOT, 'lease-held'); fs.mkdirSync(dataDir, { recursive: true });
+    const mkAt = (live) => K.create({ dataDir, homeDir: HOME, env: () => rtEnv, serverSetting: (x) => settings[x], liveKeys: () => live, runtime: F.createBrowserRuntime({ env: rtEnv }), facts: F.createBrowserFacts({ env: rtEnv }), limits: { ...LIMITS, CONCURRENT_CAP: 8 }, log: quiet, tickMs: 3600e3, install: false });
+    const k1 = mkAt(new Set([KEY_A])); const c = k1.newChild({ browserKey: KEY_A, sessionId: 'sess-a' }); k1.shutdown();
+    const SF = path.join(dataDir, K.STORE_FILE), before = fs.readFileSync(SF, 'utf8');
+    const asRoot = typeof process.getuid === 'function' && process.getuid() === 0;   // root reads a 000 file: a folder stands in its place instead
+    if (asRoot) { fs.renameSync(SF, SF + '.aside'); fs.mkdirSync(SF); } else fs.chmodSync(SF, 0o000);
+    let heldNow = null, marked = null, threwCode = null, k2 = null;
+    try { k2 = mkAt(new Set([KEY_A])); heldNow = k2.held(); marked = k2.endHelper(c.handle, 'a suite'); } catch (e) { threwCode = (e && (e.code || e.name)) || 'error'; }
+    finally { try { if (k2) k2.shutdown(); } catch { } if (asRoot) { fs.rmdirSync(SF); fs.renameSync(SF + '.aside', SF); } else fs.chmodSync(SF, 0o644); }
+    const after = fs.readFileSync(SF, 'utf8');
+    const k3 = mkAt(new Set()); const kid = { ...(k3._reg().children[c.handle] || {}) }; k3.reconcile({ graceMs: 0 }); const reaped = !k3._reg().children[c.handle]; k3.shutdown();
+    ok(heldNow === true && marked === false && threwCode === null && after === before && kid.parent === KEY_A && !kid.endedAt && reaped,
+      'r14986 endHelper while the registry is HELD: refused (false), NOTHING written (the file\'s bytes unchanged, no end mark); the parent rule still ends the handle once it reads (the parent gone, the boot\'s call)', { heldNow, marked, threwCode, same: after === before, kid, reaped });
+  }
   for (const r of copiesCensus(MUT3.files, MUT3.dir, path.resolve(path.dirname(new URL(import.meta.url).pathname), '..'), { label: 'r14958 controls: ' })) ok(r.pass === true, r.name, r.detail);
 }
 

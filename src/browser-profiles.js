@@ -2732,7 +2732,8 @@ function idleReleaseVerdict({ live = false, turn = null, idleSince = null, now =
  * and a LOSS NOT ACCEPTED BEFORE: a browser whose tabs are not kept is stopped only when the call says it accepts that.
  * EVERY UNKNOWN REFUSES. → { stop, code, why } — `code` null when it may stop. A person's own Stop overrides all of it.
  *   live           true | false | null
- *   holders        [{ turn, granted, unknown, unreadable }] — the conversations holding it (`unknown`: not running here;
+ *   holders        [{ turn, granted, unknown, unreadable, job }] — the conversations holding it (`job`: 'running' | 'unknown' when the
+ *                  lease's key is a Background Work job's handle — r14986 C2; `unknown`: not running here;
  *                  `unreadable`: its Task Groups could not be read, so the reach could not decide — piece 6 meets the hold laws;
  *                  `excepted`: {why, reach} — the grant's EXCEPTION left it out, said in the exception's own words, as the neighbouring doors)
  *   kind           'own' | 'helper' | 'profile' | 'external' — B-e799: a paired machine's browser is a named profile ('profile')
@@ -2748,6 +2749,20 @@ function idleReleaseVerdict({ live = false, turn = null, idleSince = null, now =
  *   idleLimitMs    the idle clock's limit (0 = off) · idleForMs how long it has stood with no holder · settingsHeld the settings unread
  */
 const STOP_DOOR = 'A person can stop it from the Browser panel (Stop on its row).';
+/** 主开发 r14986 C3: THE LIVE CONVERSATION CARRYING A BROWSER KEY — the NEWEST entry by its own start (`createdAt`) when two carry
+ *  it for a moment (a resume's old and new entry; two adopted sockets of one conversation at a boot), so the keeper's reader
+ *  (holderOf, through the wiring's liveSessionOf) and the attach road agree; a tie keeps the later entry. `entries` = the live
+ *  sessions (an iterable of [id, session], as activeSessions). → its id, or null. PURE. */
+function newestCarrierOf(entries, key) {
+  if (!key || !entries || typeof entries[Symbol.iterator] !== 'function') return null;
+  let best = null, at = -Infinity;
+  for (const [id, s] of entries) {
+    if (!s || s._browserKey !== key) continue;
+    const t = Number(s.createdAt) || 0;
+    if (best === null || t >= at) { best = id; at = t; }
+  }
+  return best;
+}
 /** A span in the door's words: «under a minute», «N min», «N h», «N days». */
 function spanWords(ms) {
   const m = Math.max(0, Number(ms) || 0);
@@ -2768,7 +2783,9 @@ function noHolderWords({ person = null, personBrowsing = null, awayForMs = null,
     const away = Number.isFinite(awayForMs) ? ` (away for ${spanWords(awayForMs)})` : '';
     const keep = Number.isFinite(keepMs) ? Number(keepMs) : null;
     const then = clock ? `it then runs on: ${clock}` : lim > 0 ? `its idle clock stops it ${spanWords(lim)} later` : 'its idle clock then judges it';
-    const lapse = keep === null ? `when their browsing lapses, ${then}` : keep > 0 ? `their browsing lapses ${spanWords(keep)} after they left${Number.isFinite(awayForMs) ? ` (in ${spanWords(keep - awayForMs)})` : ''}; ${then}` : 'their browsing does not lapse on its own';
+    // 主开发 r14986: a keep ALREADY PASSED is said so (the keeper's next look ends the row), never «in under a minute»
+    const passed = keep !== null && keep > 0 && Number.isFinite(awayForMs) && awayForMs >= keep;
+    const lapse = keep === null ? `when their browsing lapses, ${then}` : passed ? `their browsing's keep (${spanWords(keep)}) has passed: the keeper's next look ends it; ${then}` : keep > 0 ? `their browsing lapses ${spanWords(keep)} after they left${Number.isFinite(awayForMs) ? ` (in ${spanWords(keep - awayForMs)})` : ''}; ${then}` : 'their browsing does not lapse on its own';
     return { code: 'no_holder', why: `no conversation holds it — a person's own browsing holds it${away}; ${lapse}` };
   }
   if (clock) return { code: 'no_holder', why: `no conversation holds it, and ${clock}` };
@@ -2799,6 +2816,10 @@ function stopVerdict({ live = null, holders = null, kind = null, takenOver = nul
   if (personBrowsing === true) return no('person_browsing', 'a person browses in it');
   if (personBrowsing !== false) return no('person_browsing', 'whether a person browses in it is unknown');
   if (inFlight) return no('in_flight', `${inFlight} is in progress on it — a stop would cut it`);
+  // 主开发 r14986 C2: A RUNNING JOB IS «IN USE» — a lease whose key is a Background Work job's handle, its run not ended (or not
+  // known), refuses a program's stop by name, whatever its owner's turn (a grant is never widened by the holder's re-point)
+  const job = holders.find((h) => h && (h.job === 'running' || h.job === 'unknown'));
+  if (job) return no('job_running', job.job === 'running' ? 'a running Background Work job uses it' : 'whether the Background Work job using it still runs is unknown');
   const busy = holders.find((h) => h.turn !== 'idle');
   if (busy) return no('holder_busy', busy.turn === 'running' || busy.turn === 'waiting' ? `a holding conversation's turn is ${busy.turn} — it may be mid-command` : 'a holding conversation\'s turn is unknown — it may be mid-command');
   if (tabsKept !== true && closeTabs !== true) return no('tabs_lost', `its tabs would close — ${kind === 'helper' ? 'a helper\'s browser keeps nothing' : kind === 'own' ? 'they are not kept here' : 'a named profile\'s tabs are not reopened (its sign-ins stay)'}; call again with closeTabs: true (vibespace-api browsers stop <id> --close-tabs) to accept that`); // ui-words: an agent-facing refusal — English, as the tree's rule keeps every verb answer
@@ -4011,7 +4032,7 @@ module.exports = {
   LEASE_DROP_GRACE_MS, reconcileLeases,
   LIVE_BROWSER_STATES, isLiveBrowser, browserIdle, ceilingVerdict,
   // MULTIVIEW D4 / B-325a: the per-conversation cap + the release after the turn
-  CONVERSATION_CAP_DEFAULT, CONVERSATION_CAP_MIN, CONVERSATION_CAP_MAX, clampConversationCap, conversationCapFor, conversationCapVerdict, DEFAULT_IDLE_RELEASE_MS, idleReleaseMs, idleReleaseVerdict, stopVerdict, STOP_DOOR,
+  CONVERSATION_CAP_DEFAULT, CONVERSATION_CAP_MIN, CONVERSATION_CAP_MAX, clampConversationCap, conversationCapFor, conversationCapVerdict, DEFAULT_IDLE_RELEASE_MS, idleReleaseMs, idleReleaseVerdict, stopVerdict, STOP_DOOR, newestCarrierOf,
   pidVerdict, adoptVerdict, attachedEnvFor, isLoopbackCdpUrl,
   pidLiveness, userDataDirsOf, sameDir, profileLockVerdict, profileLockedRefusal, // lane H verify r2: liveness vs signalling, the orphaned-browser lock
   launchHostsOf, withLaunchHost, renamedFromFact, RENAMED_SHOWN_MS, cleanHost, HOST_MAX, // lane profile-lock-roll: the launch-host lineage, the takeover a profile shows for a day

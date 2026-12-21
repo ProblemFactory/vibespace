@@ -603,12 +603,17 @@ console.log('— r14958 (C): a helper\'s handle and leases end with its sub-agen
       const g = {}; Mod.observe(g, task('T2', 'Background', { run_in_background: true })); Mod.observe(g, bash('B2', 'T2')); Mod.noteChild(g, bk + '.2'); Mod.observe(g, close('B2', 'T2', minted(bk + '.2'))); Mod.observe(g, done('T2'));
       const a = {}; Mod.observe(a, task('T3', 'Backgrounded by the harness')); Mod.observe(a, bash('B3', 'T3')); Mod.noteChild(a, bk + '.3'); Mod.observe(a, close('B3', 'T3', minted(bk + '.3'))); Mod.observe(a, done('T3', LAUNCHED)); Mod.observe(a, done('T3'));
       const o = {}; Mod.observe(o, task('T4', 'Other')); Mod.observe(o, bash('B4', 'T4')); Mod.noteChild(o, bk + '.4'); Mod.observe(o, close('B4', 'T4', minted(bk + '.4'))); Mod.observe(o, done('X9'));   // another tool's result on the parent line
-      return { atEnd, total: ended.length, names: Mod.namesOf(s) };
+      const quiet0 = ended.length;
+      // r14986: a Task whose result is an ERROR (the helper failed or was interrupted) has ended all the same
+      const e = {}; Mod.observe(e, task('T5', 'Failed helper')); Mod.observe(e, bash('B5', 'T5')); Mod.noteChild(e, bk + '.5'); Mod.observe(e, close('B5', 'T5', minted(bk + '.5')));
+      Mod.observe(e, { type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: 'T5', is_error: true, content: [{ type: 'text', text: '[Request interrupted by user for tool use]' }] }] } });
+      return { atEnd, quiet: quiet0, errEnd: ended.slice(quiet0).map((x) => x[0]), total: ended.length, names: Mod.namesOf(s) };
     } finally { Mod.useKeeper(null); }
   };
   const F1 = feed(BH);
-  ok(F1.atEnd.length === 1 && F1.atEnd[0][0] === bk + '.1' && /sub-agent ended/.test(F1.atEnd[0][1]) && F1.total === 1 && F1.names[bk + '.1'] === 'Compare flights',
+  ok(F1.atEnd.length === 1 && F1.atEnd[0][0] === bk + '.1' && /sub-agent ended/.test(F1.atEnd[0][1]) && F1.quiet === 1 && F1.names[bk + '.1'] === 'Compare flights',
     'r14958 (C) the FEED: the Task\'s result on the parent line hands its witnessed handle to the keeper\'s endHelper ONCE; a Task in the background (by its input, or answered «Async agent launched» — even when a later result comes) and another tool\'s result hand nothing; the helper keeps its name', F1);
+  ok(JSON.stringify(F1.errEnd) === JSON.stringify([bk + '.5']) && F1.total === 2, 'r14986 the FEED: a Task result that is an ERROR (interrupted) is its helper\'s end all the same — its handle handed once', F1);
   const MF = mutantCopies('browser-handles-helper-end', REPO);
   const hsrc = fs.readFileSync(path.join(REPO, 'src/server/browser-helpers.js'), 'utf8');
   const FEED_AT = "      for (const c of S.taskClosesOf(msg)) if (tasks[c.id] && !tasks[c.id].ended) events.push({ kind: 'task-close', ...c });";
@@ -617,8 +622,14 @@ console.log('— r14958 (C): a helper\'s handle and leases end with its sub-agen
   ok(F0.total === 0, 'RED CONTROL (C): a feed copy that reads the parent line for openings only — the sub-agent\'s end never reaches the keeper', F0);
   // the KEEPER: endHelper marks; the next reconcile drops the helper's lease and then its handle — the parent still carried
   const ksrc = fs.readFileSync(path.join(REPO, 'src/server/browser-keeper.js'), 'utf8');
-  const DROP_AT = "    if (helperGone.length) { r.kept = r.kept.filter((x) => !ended.has(x.browserKey)); for (const l of helperGone) r.dropped.push({ lease: l, why: 'its helper (the sub-agent that minted its handle) ended' }); }";
+  const DROP_AT = "    if (helperGone.length) { r.kept = r.kept.filter((x) => !helperGone.includes(x)); for (const l of helperGone) r.dropped.push({ lease: l, why: 'its helper (the sub-agent that minted its handle) ended' }); }";
   const K0 = MF.load('src/server/browser-keeper.js', editAnchor(ksrc, DROP_AT, '    // (control) the parent rule alone', 'src/server/browser-keeper.js'), 'parent-rule-alone');
+  // r14986 C5's red: the keeper without the helper_ended refusal — the continued sub-agent is told «attach first» (the release's words)
+  const C5_AT = '    if (helperEndedFor(bk, handle)) {';
+  const KC5 = MF.load('src/server/browser-keeper.js', editAnchor(ksrc, C5_AT, '    if (false) {', 'src/server/browser-keeper.js'), 'no-helper-ended');
+  // r14986 C1's red: the keeper without the person's guard — an ended helper's browser dropped under a person's hands
+  const C1_AT = '    const helperHeld = ended.size ? r.kept.filter((x) => ended.has(x.browserKey) && personHoldsLease(x)) : [];';
+  const KC1 = MF.load('src/server/browser-keeper.js', editAnchor(ksrc, C1_AT, '    const helperHeld = [];', 'src/server/browser-keeper.js'), 'no-person-guard');
   const keeperScene = async (Km, tag) => {
     const live = new Set([bk]);
     const k = mkKeeper(live, { dataDir: path.join(ROOT, 'helper-end-' + tag) }, Km);
@@ -630,8 +641,11 @@ console.log('— r14958 (C): a helper\'s handle and leases end with its sub-agen
     const leased = (h) => k._reg().leases.some((l) => l.browserKey === h);
     const formed = leased(c1.handle) && leased(c2.handle);
     const marked = k.endHelper(c1.handle, 'a suite: its Task answered'), again = k.endHelper(c1.handle, 'twice');
+    const refMarked = k.resolveFor({ browserKey: bk, handle: c1.handle });   // r14986 C5: marked, not reconciled yet
     const r = k.reconcile({ graceMs: B.LEASE_DROP_GRACE_MS });
-    const out = { formed, marked, again, c1Lease: leased(c1.handle), c1Handle: !!k._reg().children[c1.handle], c2Lease: leased(c2.handle), c2Handle: !!k._reg().children[c2.handle], why: r.dropped.map((d) => d.why) };
+    const refGone = k.resolveFor({ browserKey: bk, handle: c1.handle });     // …and gone (the short record)
+    const out = { formed, marked, again, c1Lease: leased(c1.handle), c1Handle: !!k._reg().children[c1.handle], c2Lease: leased(c2.handle), c2Handle: !!k._reg().children[c2.handle], why: r.dropped.map((d) => d.why),
+      refMarked: { code: refMarked.code, error: refMarked.error }, refGone: { code: refGone.code, error: refGone.error }, c2Resolves: k.resolveFor({ browserKey: bk, handle: c2.handle }).ok === true };
     live.delete(bk); k.reconcile({ graceMs: 0 });   // the parent rule behind it: the parent gone ⇒ every other child reaped (the boot's form: at once)
     out.parentRule = !k._reg().children[c2.handle] && !leased(c2.handle);
     try { await k.stop(pid); } catch { }
@@ -644,6 +658,43 @@ console.log('— r14958 (C): a helper\'s handle and leases end with its sub-agen
     ok(E1.marked === true && E1.again === false && !E1.c1Lease && !E1.c1Handle && E1.why.includes('its helper (the sub-agent that minted its handle) ended') && E1.why.includes('child handle: its helper ended') && E1.c2Lease && E1.c2Handle && E1.parentRule,
       'r14958 (C) the KEEPER: endHelper marks the handle once; the next reconcile — its parent STILL carried — drops the helper\'s lease, then its handle (each said); the other helper lives on, and the parent rule still reaps it when the parent goes', E1);
     ok(E0.c1Lease && E0.c1Handle, 'RED CONTROL (C): a keeper copy without the ended drop keeps the ended helper\'s lease and handle while its parent is carried (the release\'s life)', E0);
+    const told = (x) => x.code === 'helper_ended' && /mint a new one: `vibespace-browser new-child`/.test(x.error || '') && !/attach first/.test(x.error || '');
+    ok(told(E1.refMarked) && told(E1.refGone) && E1.c2Resolves, 'r14986 C5 a CONTINUED sub-agent is told the truth: its ended helper\'s handle is refused helper_ended (marked, and after it is gone) with the true remedy (mint a new child), never «attach first»; another helper\'s handle still resolves', { marked: E1.refMarked, gone: E1.refGone });
+    const EC5 = await keeperScene(KC5, 'no-helper-ended');
+    ok(EC5.formed && EC5.refGone.code === 'not_attached' && /attach first/.test(EC5.refGone.error || ''), 'RED CONTROL C5: a keeper copy without the refusal tells the continued sub-agent «attach first» (the release\'s wrong remedy)', EC5.refGone);
+  }
+  // r14986 C1: A PERSON's HANDS ARE HONOURED AT A HELPER's END — a takeover, then a live viewer, on an ended helper's browser keep its
+  // lease (the end mark stays, each tick judges again); once the person lets go, the next tick ends it. RED: the guard cut
+  const personScene = async (Km, tag) => {
+    const live = new Set([bk]);
+    const k = mkKeeper(live, { dataDir: path.join(ROOT, 'helper-person-' + tag) }, Km);
+    await k._facts.probeVersion();
+    const pid = k.createProfile({ label: 'Helper person ' + tag }, { owner: { kind: 'instance', id: null } }).id;
+    const c1 = k.newChild({ browserKey: bk, sessionId: 's1' }), c3 = k.newChild({ browserKey: bk, sessionId: 's1' });
+    try { await k.attach({ profileId: pid, browserKey: c1.handle, sessionId: 's1' }); } catch { }
+    try { await k.attach({ profileId: pid, browserKey: c3.handle, sessionId: 's1' }); } catch { }
+    const leased = (h) => k._reg().leases.some((l) => l.browserKey === h), endMark = (h) => !!(k._reg().children[h] && k._reg().children[h].endedAt);
+    let took = null; try { took = k.takeover({ browserKey: c1.handle, profileId: pid, viewerId: 'v-c1' }); } catch (e) { took = { ok: false, error: e && e.message }; }
+    const formed = leased(c1.handle) && leased(c3.handle) && k.inputStateFor(c1.handle, pid).input === 'user';
+    k.endHelper(c1.handle, 'a suite'); k.reconcile({ graceMs: B.LEASE_DROP_GRACE_MS });
+    const underHands = { lease: leased(c1.handle), mark: endMark(c1.handle) };
+    try { k.handback({ browserKey: c1.handle, profileId: pid, viewerId: 'v-c1' }); } catch { }
+    k.reconcile({ graceMs: B.LEASE_DROP_GRACE_MS });
+    const afterHands = { lease: leased(c1.handle), handle: !!k._reg().children[c1.handle] };
+    k.noteViewers(c3.handle, pid, 1); k.endHelper(c3.handle, 'a suite'); k.reconcile({ graceMs: B.LEASE_DROP_GRACE_MS });
+    const watched = { lease: leased(c3.handle), mark: endMark(c3.handle) };
+    k.noteViewers(c3.handle, pid, 0); k.reconcile({ graceMs: B.LEASE_DROP_GRACE_MS });
+    const afterView = { lease: leased(c3.handle), handle: !!k._reg().children[c3.handle] };
+    try { await k.stop(pid); } catch { }
+    k.shutdown();
+    return { formed, took: took && (took.ok === false ? took : 'ok'), underHands, afterHands, watched, afterView };
+  };
+  const P1 = await personScene(K, 'cure'), P0 = await personScene(KC1, 'no-guard');
+  if (!P1.formed || !P0.formed) ok(false, 'r14986 C1 NOT FORMED: the helper\'s lease or the person\'s takeover was not taken (red by name)', { P1, P0 });
+  else {
+    ok(P1.underHands.lease && P1.underHands.mark && !P1.afterHands.lease && !P1.afterHands.handle && P1.watched.lease && P1.watched.mark && !P1.afterView.lease && !P1.afterView.handle,
+      'r14986 C1 a helper\'s end under a PERSON\'s hands: taken over, then viewed — its lease stays and its end mark stays (judged again each tick); handed back, the viewer gone — the next tick ends it', P1);
+    ok(!P0.underHands.lease && !P0.watched.lease, 'RED CONTROL C1: a keeper copy without the guard drops the ended helper\'s lease while the person drives it and while they watch it', P0);
   }
   for (const r of copiesCensus(MF.files, MF.dir, REPO, { label: 'helper-end control: ' })) ok(verdictOf(r.pass), r.name, r.detail);
 }

@@ -179,6 +179,8 @@ const STORE_FILE = 'browser-profiles.json';
 const AUDIT_FILE = 'browser-audit.jsonl';
 const AUDIT_PEER_FILE = 'browser-peer-audit.jsonl';   // row B-98ea lane A (主开发 r7386 (3)): a linked VibeSpace's command lines — ONE writer a file: the store writer's append, never the loop's
 const TICK_MS = 5000;
+const MOVED_SAID = 20;     // 主开发 r14986 C6: the re-point's line names the first twenty moves, then «and N more»
+const HELPERS_KEPT = 64;   // 主开发 r14986 C5: the ended helpers remembered (in memory) for a continued sub-agent's truth
 const STOP_GRACE_MS = 3000;
 /** Lane H: the longest a verb waits for the lease seam's listeners (the action-trace recorder arming its tap). */
 const ARM_WAIT_MS = 3000;
@@ -1591,6 +1593,14 @@ function create({ refusedTellMs = 3000 /* row B-ae8c r12523 (a): a refusal's tel
     if (r.outcome === 'failed') return `${host}: its stop failed (${String(r.error || 'close --all failed').slice(0, 160)}) — the browser may still run there`;
     return `${host}: its stop answered an outcome VibeSpace does not know (${String(r.outcome).slice(0, 40)})`;
   };
+  /** 主开发 r14986 C2: a lease key that is a Background Work job's handle → { job: 'running' | 'unknown' | 'ended' } (its run, asked of
+   *  the jobs engine as the live set asks it: an ask that throws could not tell), else {} — the stop door refuses a running job's. */
+  function jobFactOf(bk) {
+    const c = reg.children[bk];
+    if (!c || typeof c !== 'object' || typeof c.job !== 'string' || !c.job) return {};
+    let on = 'unknown'; try { on = jobRunning(c.job); } catch { on = 'unknown'; }
+    return { job: on === 'unknown' ? 'unknown' : on ? 'running' : 'ended' };
+  }
   /** 主开发 r14958 (D): a stop row's facts for the door's «no conversation holds it» words (src/browser-profiles.js stopVerdict). */
   function noHolderFacts(rec, human) {
     const t = now(), lim = idleMs();
@@ -1611,7 +1621,7 @@ function create({ refusedTellMs = 3000 /* row B-ae8c r12523 (a): a refusal's tel
       const leases = leasesOn(p.id);
       const keys = own ? [p.owner.id] : [...new Set(leases.map((l) => l.browserKey))];
       const sessionOf = (bk) => { const l = leases.find((x) => x.browserKey === bk); return l ? holderOf(l) || l.sessionId || null : null; };   // r14958 (B): the live holder by its KEY (a resume's new id), the stored id only when none carries it
-      const holders = keys.map((bk) => { const f = convFacts(bk); return { browserKey: bk, sessionId: sessionOf(bk), turn: f.turn === undefined ? null : f.turn }; });
+      const holders = keys.map((bk) => { const f = convFacts(bk); return { browserKey: bk, sessionId: sessionOf(bk), turn: f.turn === undefined ? null : f.turn, ...jobFactOf(bk) }; });   // r14986 C2: + a job's handle, its run
       const takenOver = takeoversHeld() ? null : keys.some((bk) => inputStateFor(bk, scope).input === 'user' || !!openRequestFor(bk, scope));   // r4130 MUST 2: the requests HELD ⇒ «unknown», never «nobody asked»
       const human = own ? null : humanOf(p.id);
       const viewers = keys.reduce((n, bk) => n + (watchers.get(inputKey(bk, scope)) || 0), 0) + (human ? Number(human.viewers) || 0 : 0);
@@ -10333,6 +10343,9 @@ function create({ refusedTellMs = 3000 /* row B-ae8c r12523 (a): a refusal's tel
     tell(bk);
     if (changed) { log.log?.(`[browser] ${bk}: refused once with profile_changed (${changed.was ? (changed.was.default || 'no default') : 'unknown'} → ${changed.now.default || 'no default'})`); return changed; }
     const v = B.resolveHandle({ set, handle, subagent });
+    // 主开发 r14986 C5: A CONTINUED SUB-AGENT IS TOLD THE TRUTH — its handle's helper ended (its Task answered): refused by name with the
+    // true remedy, never «attach first»; its pages went with it (the release kept them until the conversation ended)
+    if (helperEndedFor(bk, handle)) { const h = String(handle).trim(); log.log?.(`[browser] ${bk}: ${h} refused with helper_ended (its helper ended)`); return { ok: false, code: 'helper_ended', handles: v.handles || [], error: `${h} ended with the helper that minted it (its Task answered): its browser and pages are gone — mint a new one: \`vibespace-browser new-child\`` }; }
     // P3 (§4.3): while the user drives THIS browser the command is refused
     // with the typed `browser_paused` — the agent reads who took over and
     // when instead of guessing (the `tab_gone` rule). A child handle is its
@@ -10393,6 +10406,25 @@ function create({ refusedTellMs = 3000 /* row B-ae8c r12523 (a): a refusal's tel
    *  leases and then the handle by the ONE drop road (a held profile's lease stays, as every lease; its page noted left; its own
    *  ephemeral browser retired as an orphan). The parent rule (§3.7: a child lives as long as its parent is carried) stays behind
    *  it. A job's handle is never a helper's (its job's run ends it). → true when marked now. */
+  /** 主开发 r14986 C5: A SHORT BOUNDED RECORD OF ENDED HELPERS (in memory, the newest HELPERS_KEPT): a continued sub-agent's call
+   *  with its gone handle is refused `helper_ended` with the true remedy (mint a new child), never «attach first». A restart forgets
+   *  it (the release's not_attached words then). */
+  const endedHelpers = new Map(), helperKeptSaid = new Set();
+  function noteHelperEnded(handle) { endedHelpers.delete(handle); endedHelpers.set(handle, now()); while (endedHelpers.size > HELPERS_KEPT) endedHelpers.delete(endedHelpers.keys().next().value); }
+  /** r14986 C1: does a PERSON hold this lease's browser now — a takeover (the input is the user's), a request open to a person, or a
+   *  live viewer? The takeover requests held ⇒ not known ⇒ held (a browser is never ended under a person's hands on a silence). */
+  function personHoldsLease(l) {
+    if (takeoversHeld()) return true;
+    const p = profile(l.profileId), scope = p && isEph(p) ? null : l.profileId, bk = String(l.browserKey);
+    try { return inputStateFor(bk, scope).input === 'user' || !!openRequestFor(bk, scope) || (watchers.get(inputKey(bk, scope)) || 0) > 0; } catch { return true; }
+  }
+  /** r14986 C5: is `handle` a helper of this conversation's that ENDED (marked, or ended and gone)? */
+  function helperEndedFor(bk, handle) {
+    const h = String(handle || '').trim();
+    if (!h || !B.isChildKey(h) || B.parentKeyOf(h) !== String(bk || '')) return false;
+    const c = reg.children[h];
+    return c && typeof c === 'object' ? !!c.endedAt : endedHelpers.has(h);
+  }
   function endHelper(handle, why = 'its sub-agent ended') {
     ensureLoaded();
     if (heldReg) return false;   // the registry held: nothing written (the parent rule ends it after the read)
@@ -11700,14 +11732,18 @@ function create({ refusedTellMs = 3000 /* row B-ae8c r12523 (a): a refusal's tel
     const moved = [];
     for (const l of reg.leases) { const h = holderOf(l); if (h && l.sessionId !== h) { moved.push(`${l.browserKey} on ${l.profileId}: ${l.sessionId || 'no id'} → ${h}`); l.sessionId = h; } }
     for (const [k, c] of Object.entries(reg.children)) { if (!c || typeof c !== 'object' || !c.sessionId) continue; const h = holderOf({ browserKey: k }); if (h && c.sessionId !== h) { moved.push(`${k} (a child's handle): ${c.sessionId} → ${h}`); c.sessionId = h; } }
-    if (moved.length) log.log?.(`[browser] re-pointed ${moved.length} lease(s) to the live conversation that carries their key (a resume keeps the key under a new id): ${moved.join('; ')}`);
+    if (moved.length) log.log?.(`[browser] re-pointed ${moved.length} lease(s) to the live conversation that carries their key (a resume keeps the key under a new id): ${moved.slice(0, MOVED_SAID).join('; ')}${moved.length > MOVED_SAID ? `; and ${moved.length - MOVED_SAID} more` : ''}`);   // r14986 C6: bounded
     const r = B.reconcileLeases({ leases: reg.leases, liveKeys: live, now: now(), graceMs });
     r.moved = moved;
     // 主开发 r14958 (C): A HELPER's END — a child handle its sub-agent's end marked (endHelper): its leases are dropped NOW, carried
     // or not, by the drop road below (a held profile's lease stays there, as every lease); the handle goes in the children's loop
     const ended = new Set(Object.keys(reg.children).filter((k) => reg.children[k] && typeof reg.children[k] === 'object' && reg.children[k].endedAt));
-    const helperGone = ended.size ? r.kept.filter((x) => ended.has(x.browserKey)) : [];
-    if (helperGone.length) { r.kept = r.kept.filter((x) => !ended.has(x.browserKey)); for (const l of helperGone) r.dropped.push({ lease: l, why: 'its helper (the sub-agent that minted its handle) ended' }); }
+    // r14986 C1: A PERSON's HANDS ARE HONOURED — a lease whose browser a person holds (a takeover, a request open to them, a live
+    // viewer) is left out of the drop; its end mark stays and the next tick judges it again
+    const helperHeld = ended.size ? r.kept.filter((x) => ended.has(x.browserKey) && personHoldsLease(x)) : [];
+    for (const l of helperHeld) if (!helperKeptSaid.has(l.browserKey)) { helperKeptSaid.add(l.browserKey); log.log?.(`[browser] ${l.browserKey}: its helper ended, but a person holds its browser on ${l.profileId} — kept; judged again at each tick`); }
+    const helperGone = ended.size ? r.kept.filter((x) => ended.has(x.browserKey) && !helperHeld.includes(x)) : [];
+    if (helperGone.length) { r.kept = r.kept.filter((x) => !helperGone.includes(x)); for (const l of helperGone) r.dropped.push({ lease: l, why: 'its helper (the sub-agent that minted its handle) ended' }); }
     // 主开发 r11584 R6 (b): A HELD PROFILE's LEASE IS RELEASED BY NOBODY — a lease no live session carries, on a profile held or whose
     // folder's holder is kept, stays (its revoke closes that conversation's tabs in the browser the record names); the reconcile after
     // the lift judges it again
@@ -11734,7 +11770,7 @@ function create({ refusedTellMs = 3000 /* row B-ae8c r12523 (a): a refusal's tel
     for (const [k, c] of Object.entries(reg.children)) {
       if (!c || typeof c !== 'object') { delete reg.children[k]; continue; }
       // r14958 (C): an ended helper's handle goes once none of its leases stands (a held profile's kept one keeps it until its lift)
-      if (c.endedAt && !r.kept.some((l) => l.browserKey === k)) { delete reg.children[k]; r.dropped.push({ lease: { browserKey: k, profileId: null }, why: 'child handle: its helper ended' }); log.log?.(`[browser] ended child handle ${k} (its helper ended; parent ${c.parent || B.parentKeyOf(k)})`); continue; }
+      if (c.endedAt && !r.kept.some((l) => l.browserKey === k)) { delete reg.children[k]; noteHelperEnded(k); helperKeptSaid.delete(k); r.dropped.push({ lease: { browserKey: k, profileId: null }, why: 'child handle: its helper ended' }); log.log?.(`[browser] ended child handle ${k} (its helper ended; parent ${c.parent || B.parentKeyOf(k)})`); continue; }
       if (B.keyCarried(k, live)) { if (c.carrierLostAt) c.carrierLostAt = null; continue; }
       if (!(graceMs > 0) || (c.carrierLostAt && t - c.carrierLostAt >= graceMs)) { delete reg.children[k]; r.dropped.push({ lease: { browserKey: k, profileId: null }, why: 'child handle: no live session carries its parent' }); log.log?.(`[browser] reaped child handle ${k} (parent ${c.parent || B.parentKeyOf(k)} not carried)`); continue; }
       if (!c.carrierLostAt) { c.carrierLostAt = t; r.stamped.push(c); }

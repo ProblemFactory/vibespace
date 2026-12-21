@@ -1543,8 +1543,9 @@ function createSessionMessages(session, sessionId, { ringOnly = false } = {}) { 
       // lease and handle the keeper holds is carried (`holdersKnown`) — nothing dropped on a live set that is not whole
       liveKeys: () => { const out = new Set([...activeSessions.values()].map((s) => s && s._browserKey).filter(Boolean)); try { if (typeof openRoads === 'function') for (const k of openRoads().keys) out.add(k); } catch { } return out; },
       holdersKnown: () => { try { return typeof openRoads !== 'function' || !!openRoads().done; } catch { return false; } },
-      // 主开发 r14958 (B): the live conversation carrying a browser key — its session id (a resume keeps the key under a new id)
-      liveSessionOf: (k) => { if (!k) return null; for (const [id, s] of activeSessions) if (s && s._browserKey === k) return id; return null; },
+      // 主开发 r14958 (B): the live conversation carrying a browser key — its session id (a resume keeps the key under a new id);
+      // r14986 C3: the NEWEST entry carrying it (two can, for a moment), so this reader and the attach road agree
+      liveSessionOf: (k) => require('../browser-profiles.js').newestCarrierOf(activeSessions, k),
       // lane jobs-browser: a RUNNING job carries its browser handle (its lease outlives its owner conversation until the job ends)
       jobName: (jobId) => { try { const jm = getJobs ? getJobs() : null; const j = jm && jm.jobs && typeof jm.jobs.get === 'function' ? jm.jobs.get(String(jobId)) : null; return j ? require('../job-model.js').labelVia(jm)(j) || null : null; } catch { return null; } }, // accept-fixes-strip F8: the live view names a job's tab
       // r3571: while the jobs engine cannot say (absent, not loaded yet, its start failed) or the ask throws, the answer is UNKNOWN and
