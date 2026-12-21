@@ -664,6 +664,15 @@ const ROWS = [
     c: [pin('src/foryou-actions.js', /\{ type: 'frontend-pair', identity: 'requestId', producer: 'src\/server\/frontends-store\.js',/, 'THE registry row: one producer, one identity (the request), a pointer (closer «Hide») whose door opens the card page')],
     d: [decl('no agent wrote words here: the name and origin are the frontend\'s own, drawn as TEXT; the key words are the hub\'s own computation from the key it holds')],
     gate: [['scripts/test-frontends-store.mjs', 'the limit the press set, who pinned']] },
+  // device-update unit 3 — the owner's form A (主开发 r14914): a machine's ONE «could not update» item; its only door («Try once more»)
+  // presses ONE try now through the person's cookie door, judged again by the manager at the press
+  { id: 'agent-update-failed', surface: 'a machine\'s agent update that failed three times — «X\'s agent could not update to N yet» (at the schedule\'s end «Stopped updating X\'s agent»), the last try\'s cause in words, when it tries again; one button «Try once more»',
+    doors: [['A', 'src/server/device-upgrade-watch.js', /^agent-update-failed$/]],
+    a: [pin('src/server/device-upgrade-watch.js', /redraw\(key, prev\); save\(\); try \{ bcast\(\); \} catch \{ \}/, 'the item IS the record the hub holds for that machine and version: re-worded in place from it at each failed try (its tries, its last closed word, its next try)')],
+    b: [pin('src/server/exit-routes.js', /try \{ r = hosts\.updateAgentNow\(req\.params\.id, \{ by: DAU\.byOfReq\(req\) \}\); \}/, 'the press is judged again AT the press by the manager (tryUpdateNow): each closed refusal — in use, not connected, at the version, a try in flight, the machine\'s own list — sends nothing and is said on the item\'s own line')],
+    c: [pin('src/foryou-actions.js', /\{ type: 'agent-update-failed', identity: 'hostId', producer: 'src\/server\/device-upgrade-watch\.js',/, 'THE registry row: one producer, one identity (the machine), one button whose door is the person\'s press')],
+    d: [decl('no agent wrote words here: the machine\'s name, the versions and the cause sentence are the hub\'s own, drawn as TEXT through their keys')],
+    gate: [['scripts/test-device-upgrade-watch.mjs', 'FA-3: a LATER failed try re-words that ONE item in place']] },
   // B-5ce7 (lane bl-machines-a): a PARKED mount — its listing kept hanging while its provider answered — ONE item per mount; its
   // only door (Reconnect) runs the connect again on the record as it is now; nothing is granted
   { id: 'mount-reconnect', surface: 'a parked storage — "Storage <name> is disconnected: its listing hung <n> times in a row while <provider> answered — VibeSpace tries again by itself at <at> (try <t>)" (Reconnect in For you; one item per mount — B-edbe: updated in place by each try)',

@@ -40,11 +40,25 @@ const world = (Watch = DW, dir = fs.mkdtempSync(path.join(SCR, 'w-'))) => {
 console.log('— PURE: what no longer works, the words —');
 ok(DW.lostOf(WIN) === 'commands' && DW.lostOf({ platform: 'win32', capabilities: ['run-shell'] }) === null && DW.lostOf({ platform: 'linux', capabilities: [] }) === null && DW.lostOf({}) === null, 'lostOf: running commands is lost ONLY on a Windows agent without run-shell (unknown ⇒ nothing claimed)');
 {
-  const it = DW.itemOf({ machine: 'WIN-DESK1', from: '2.369.199', to: '2.369.201', lost: 'commands' });
-  ok(it.text === 'WIN-DESK1: its agent could not update (2.369.199 → 2.369.201)', 'the item names the machine and from → to', it.text);
-  ok(gateOf(/from 2\.369\.199 to 2\.369\.201/.test(it.detail)) && gateOf(/running commands \(vibespace-exit run\)/.test(it.detail)) && gateOf(/rerun the device's install command \(Remote → WIN-DESK1 → Pairing command\)/.test(it.detail)) && verdictOf(/resolves itself when the device reports 2\.369\.201/.test(it.detail)), '…the detail: the attempts, what no longer works, the one step, that it resolves itself', it.detail);
-  ok(gateOf(it.i18n.text.key.includes('{machine}')) && it.i18n.detail.length === 3, '…and the same words as structure (the client words them per device)');
+  // device-update unit 3 — THE OWNER's FORM A (主开发 r14914 (2)): the card's words — «X 的代理暂时没能更新到 N»; tried N times, the last
+  // try's cause as a sentence, when it tries again by itself and on a connect; at the schedule's end «已停止更新 X 的代理»
+  const NEXT = 1_800_000_000_000;
+  const it = DW.itemOf({ machine: 'WIN-DESK1', from: '2.369.199', to: '2.369.201', lost: 'commands', tries: 3, code: 'link-lost', nextAt: NEXT });
+  ok(it.text === "WIN-DESK1's agent could not update to 2.369.201 yet", 'FORM A: the title names the machine and the version it could not reach yet', it.text);
+  ok(gateOf(/^Tried 3 times\. The last try: the connection dropped during the update\.$/m.test(it.detail)) && gateOf(/^It tries again by itself at \d\d:\d\d UTC, and again when the machine connects\.$/m.test(it.detail)) && verdictOf(/running commands \(vibespace-exit run\)/.test(it.detail)),
+    '…the body: the tries, the last try\'s cause as a sentence, when it tries again by itself and on a connect; what no longer works', it.detail);
+  ok(!/link-lost/.test(JSON.stringify(it)), '…the closed code word is said nowhere in it (text, detail, structure)', it);
+  const D = it.i18n.detail, when = D[1] && D[1].params && D[1].params.when;
+  ok(gateOf(it.i18n.text.key.includes('{machine}')) && D.length === 3 && D[0].params.tries === 3 && D[0].params.cause.key === DW.CAUSE_WORDS['link-lost'] && gateOf(!!when) && when.at === NEXT && when.key === 'at {time}' && when.gone === 'soon',
+    '…and the same words as structure: the cause a words param; the next try an instant clause (the viewer\'s clock while ahead, «soon» once passed)', D);
+  const fin = DW.itemOf({ machine: 'WIN-DESK1', from: '2.369.199', to: '2.369.201', lost: null, tries: 6, code: 'transfer-stalled', nextAt: NEXT, final: true });
+  ok(fin.text === "Stopped updating WIN-DESK1's agent" && fin.i18n.detail.length === 1 && verdictOf(/^Tried 6 times\. The last try: the machine stopped taking the update part way, its connection stuck\.$/.test(fin.detail)),
+    'FORM A: at the schedule\'s end the title says it stopped; the tried line stays, no next try is said', fin);
   ok(!/running commands/.test(DW.itemOf({ machine: 'm', from: '1', to: '2', lost: null }).detail), '…an agent whose loss is unknown claims none');
+  ok(gateOf(/The last try: no cause was said\./.test(DW.itemOf({ machine: 'm', from: '1', to: '2', lost: null }).detail)) && verdictOf(/The last try: a reason this VibeSpace does not know\./.test(DW.itemOf({ machine: 'm', from: '1', to: '2', lost: null, code: 'a-word-of-its-own', nextAt: NEXT }).detail)),
+    '…no word written ⇒ «no cause was said»; a word outside the closed list ⇒ «a reason this VibeSpace does not know» — never the word');
+  ok(/It tries again by itself soon,/.test(DW.itemOf({ machine: 'm', from: '1', to: '2', lost: null, code: 'link-lost' }).detail) && DW.itemOf({ machine: 'm', from: '1', to: '2', lost: null, code: 'link-lost' }).i18n.detail[1].params.when.key === 'soon',
+    '…a try still owed with no time written says «soon» (never a clock it does not have)');
 }
 
 console.log('— the door: one item per (machine, version), the row, self-resolve —');
@@ -63,12 +77,13 @@ console.log('— the door: one item per (machine, version), the row, self-resolv
   w2.stuck({ hostKey: 'host-dial-WIN-DESK1', machine: 'WIN-DESK1', from: '2.369.199', to: '2.369.201', ...WIN });
   ok(open().length === 0 && w2.rowOf('host-dial-WIN-DESK1').to === '2.369.201', 'DUS-W5: after a restart the same give-up files nothing new; the row fact survives');
   w2.stuck({ hostKey: 'host-dial-WIN-DESK1', machine: 'WIN-DESK1', from: '2.369.199', to: '2.369.203', ...WIN });
-  ok(open().length === 1 && gateOf(/2\.369\.199 → 2\.369\.203/.test(open()[0].text)) && w2.rowOf('host-dial-WIN-DESK1').to === '2.369.203', 'DUS-W6: RE-ARMED when a newer expected version fails too', open().map((t) => t.text));
+  ok(open().length === 1 && gateOf(/could not update to 2\.369\.203 yet/.test(open()[0].text)) && w2.rowOf('host-dial-WIN-DESK1').to === '2.369.203', 'DUS-W6: RE-ARMED when a newer expected version fails too', open().map((t) => t.text));
+  const id6 = open()[0].id;
   const third = w2.stuck({ hostKey: 'host-dial-WIN-DESK1', machine: 'WIN-DESK1', from: '2.369.199', to: '2.369.204', ...WIN });
   const all = todos._state.items.filter((t) => t.sessionKey === 'machines');
-  ok(gateOf(third.filed) && open().length === 1 && verdictOf(all.some((t) => /→ 2\.369\.203/.test(t.text) && t.status === 'done')), 'DUS-W7: …and the superseded item is retracted (one open item per machine)', all.map((t) => [t.text, t.status]));
+  ok(gateOf(third.filed) && open().length === 1 && all.length === 1 && open()[0].id === id6 && verdictOf(/could not update to 2\.369\.204 yet/.test(open()[0].text)), 'DUS-W7: …ONE item a machine (form A): the newer version takes the machine\'s one item, never a second beside it', all.map((t) => [t.id, t.text, t.status]));
   ok(w2.matched({ hostKey: 'host-dial-WIN-DESK1', version: '2.369.204' }) === true && open().length === 0 && w2.rowOf('host-dial-WIN-DESK1') === null, 'DUS-W8: the device reports the version — the item resolves itself (system) and the row line goes away');
-  const done = todos._state.items.find((t) => /→ 2\.369\.204/.test(t.text));
+  const done = todos._state.items.find((t) => /could not update to 2\.369\.204 yet/.test(t.text));
   ok(gateOf(done) && done.status === 'done', '…retracted as done (by the watch, not the user)', done);
   ok(w2.matched({ hostKey: 'host-dial-WIN-DESK1', version: '2.369.204' }) === false && w2.stuck({ hostKey: 'x', machine: 'm', from: '<b>', to: '2' }) === null && w2.stuck({ hostKey: 'x', machine: 'm', from: '2', to: '2' }) === null, 'DUS-W9: nothing to resolve ⇒ no-op; a version off the shape or from === to ⇒ nothing filed');
   const lin = world();
@@ -336,6 +351,100 @@ console.log('— B-574d (主开发 r4760): device-upgrades.json is THE STORE WRI
   const rx = restart(NoOwed);
   ok(!rx.onDisk && rx.row === null, 'RED: a copy whose read takes the file only — the restarted watch has no record of the update that gave up (until the writer lands)', rx);
   for (const c of copiesCensus(MWr.files, MWr.dir, REPO, { minCopies: 1, label: 'mutant-copy (device-upgrades writer): ' })) ok(verdictOf(c.pass), c.name, c.detail);
+}
+// device-update unit 3 — THE OWNER's FORM A (2026-12-21, 主开发 r14914): (2) ONE item a machine, filed at the THIRD failed try of a version,
+// re-worded IN PLACE at each later one, «stopped» at the schedule's end, gone by itself at the version — through the REAL client
+// (`_tryFailed`, its record on a stand-in store and clock), the REAL watch and the REAL list; (3) + (4) THE CENSUS OF THE WORDS: every
+// closed code word a try can write has its sentence, every closed refusal of the press its own, each in three languages, no code word
+// shown. RED: copies without the re-wording (the client's, the watch's); the census over one code more and one row less.
+console.log('— device-update unit 3: the owner\'s form A — the machine\'s ONE item, the census of its words —');
+{
+  const { DeviceManager, TRY_CODES, UPDATE_PRESS_REFUSALS } = require('../src/agentd/client.js');
+  const FA = require('../src/foryou-actions.js');
+  const ZH = (await import('../src/lib/i18n-zh.js')).default, JA = (await import('../src/lib/i18n-ja.js')).default;
+  const MARKS = [120000, 15 * 60000, 60 * 60000, 6 * 3600000, 24 * 3600000];
+  let clock = 1_900_000_000_000;
+  const C = { now: () => clock, setTimeout: () => ({ unref() { } }), clearTimeout: () => { } };   // no mark fires here: each try's end is handed by the leg
+  const lifeA = (DM = DeviceManager, Watch = DW) => {
+    const dir = fs.mkdtempSync(path.join(SCR, 'fa-')), todos = new UserTodoManager({ dataDir: dir });
+    const w = Watch.create({ userTodos: todos, dataDir: dir, log: () => { }, tickMs: 0 });
+    const said = [], store = new Map(), ledger = { get: (k) => store.get(k), set: (k, r) => { store.set(k, r); } };
+    const dm = new DM({ dataDir: dir, bundlePath: path.join(dir, 'none.js'), version: '1.1.1', log: () => { }, journal: () => { }, helloKey: 'dev:FA', transport: { kind: 'stream', hostToken: 'vsht_x', getStream: () => null },
+      upgradeLedger: ledger, upgradeMarks: MARKS, upgradeClock: C, onUpgradeStuck: (from, to, info) => { said.push(info); w.stuck({ ...(info || {}), hostKey: 'host-dial-FA', machine: 'FA', from, to }); } });
+    const open = () => todos._state.items.filter((t) => t.status === 'open' && t.sessionKey === 'machines');
+    // one try: its start counts it (the record's tries), its end the closed word the leg names
+    const fail = (code) => { const led = store.get('9.9.9') || {}; store.set('9.9.9', { ...led, tries: (Number(led.tries) || 0) + 1 }); clock += 1000; dm._tryFailed(Object.assign(new Error(code), { code }), { from: '0.0.1', expected: '9.9.9', info: WIN }); };
+    return { w, todos, open, fail, said, store };
+  };
+  const A = lifeA();
+  A.fail('link-lost'); A.fail('link-lost');
+  const at2 = A.open().length;
+  A.fail('link-lost');
+  const o3 = A.open(), it3 = o3[0];
+  ok(at2 === 0 && o3.length === 1 && it3.text === "FA's agent could not update to 9.9.9 yet" && gateOf(/^Tried 3 times\. The last try: the connection dropped during the update\.$/m.test(it3.detail)) && gateOf(/^It tries again by itself at \d\d:\d\d UTC, and again when the machine connects\.$/m.test(it3.detail))
+    && verdictOf(it3.i18n.detail[1].params.when.at === A.store.get('9.9.9').nextAt),
+    `FA-1: NOTHING at the first two failed tries (${at2}); at the THIRD the machine's ONE item — the card's title, the tries, the cause in words, the next try at the record's own time`, { at2, it3 });
+  ok(gateOf(!!it3.action) && it3.action.type === DW.AGENT_UPDATE_TYPE && it3.action.hostId === 'host-dial-FA' && it3.itemKey === 'agent-update:host-dial-FA' && gateOf(FA.ROW_OF[DW.AGENT_UPDATE_TYPE].producer === 'src/server/device-upgrade-watch.js')
+    && verdictOf(JSON.stringify(FA.buttonsOf(DW.AGENT_UPDATE_TYPE).map((b) => [b.answer, b.label, b.door])) === JSON.stringify([['retry', 'Try once more', 'agent-update']])),
+    'FA-2: the item carries its machine\'s press door — ONE button «Try once more» (the card\'s «再试一次»), the For-you row of its type', { action: it3.action, buttons: FA.buttonsOf(DW.AGENT_UPDATE_TYPE) });
+  A.fail('transfer-stalled');
+  const o4 = A.open();
+  ok(o4.length === 1 && o4[0].id === it3.id && gateOf(/^Tried 4 times\. The last try: the machine stopped taking the update part way, its connection stuck\.$/m.test(o4[0].detail)) && verdictOf(o4[0].text === it3.text),
+    'FA-3: a LATER failed try re-words that ONE item in place (the same id): the tries, the new cause — never a second item', o4.map((i) => [i.id, i.detail]));
+  A.fail('link-lost'); A.fail('landing-silent');
+  const o6 = A.open(), last = A.said[A.said.length - 1];
+  ok(o6.length === 1 && o6[0].id === it3.id && o6[0].text === "Stopped updating FA's agent" && gateOf(last.final === true) && gateOf(/^Tried 6 times\. The last try: the machine took the whole update but never said whether it installed it\.$/m.test(o6[0].detail)) && gateOf(o6[0].i18n.detail.length === 2) && verdictOf(JSON.stringify(o6[0].action) === JSON.stringify(it3.action)),
+    'FA-4: at the schedule\'s end (the last mark failed) the SAME item says «Stopped updating FA\'s agent» — its button kept, no next try said', { said: A.said, item: o6[0] });
+  ok(A.w.matched({ hostKey: 'host-dial-FA', version: '9.9.9' }) === true && A.open().length === 0 && A.todos.get(it3.id).status === 'done' && A.todos.get(it3.id).resolvedBy === DW.RESOLVED_BY,
+    'FA-5: the machine stands at the version — the item goes by itself (the watch\'s own word)', A.todos.get(it3.id));
+  const L = lifeA(); L.w.stuck({ hostKey: 'local', machine: 'hub', from: '0.0.1', to: '9.9.9', tries: 3, code: 'landing-error', nextAt: clock + 60000 });
+  ok(L.open().length === 1 && !L.open()[0].action, 'FA-6: the hub\'s own agent (it updates with the hub) — its item has no press door', L.open());
+  // RED copies: the client that tells the item only once (the release's give-up), the watch that never re-words it
+  const MF = mutantCopies('dusfa', REPO);
+  const CSRC = fs.readFileSync(path.join(REPO, 'src/agentd/client.js'), 'utf8'), WSRC = fs.readFileSync(path.join(REPO, 'src/server/device-upgrade-watch.js'), 'utf8');
+  const OnceDM = MF.load('src/agentd/client.js', editAnchor(CSRC, ' else this._saidStuck(led, from, expected, info); }', ' }', 'src/agentd/client.js'), 'said-once').DeviceManager;
+  const NoRedraw = MF.load('src/server/device-upgrade-watch.js', editAnchor(WSRC, '      redraw(key, prev); save(); try { bcast(); } catch { }', '      save(); try { bcast(); } catch { }', 'src/server/device-upgrade-watch.js'), 'no-redraw');
+  for (const [tag, life] of [['said-once', () => lifeA(OnceDM)], ['no-redraw', () => lifeA(DeviceManager, NoRedraw)]]) {
+    const R = life(); for (let k = 0; k < 4; k++) R.fail(k === 3 ? 'transfer-stalled' : 'link-lost');
+    ok(R.open().length === 1 && /^Tried 3 times\. The last try: the connection dropped/.test(R.open()[0].detail), `RED (${tag}): the fourth failed try leaves the item at the third's words — FA-3 would go red`, R.open().map((i) => i.detail));
+  }
+  for (const r of copiesCensus(MF.files, MF.dir, REPO, { minCopies: 2, label: 'mutant-copy (device-upgrade-watch form A): ' })) ok(verdictOf(r.pass), r.name, r.detail);
+
+  // THE CENSUS (r14914 (3) + (4)): the codes ↔ their sentences, both ways; each sentence a row in zh and ja; no code word in any of them
+  const census = (codes, words, dicts) => {
+    const has = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
+    const missing = codes.filter((c) => !has(words, c)), stray = Object.keys(words).filter((c) => !codes.includes(c));
+    const keys = [...new Set(Object.values(words))], untranslated = [];
+    for (const [lang, d] of Object.entries(dicts)) for (const k of keys) if (!has(d, k) || typeof d[k] !== 'string' || !d[k].trim()) untranslated.push(`${lang}: ${k}`);
+    const shown = [];
+    for (const k of keys) for (const s of [k, ...Object.values(dicts).map((d) => d[k] || '')]) for (const c of codes) if (/[-_]/.test(c) && s.includes(c)) shown.push(`${c} in «${s}»`);
+    return { missing, stray, untranslated, shown, ok: !missing.length && !stray.length && !untranslated.length && !shown.length };
+  };
+  const DICTS = { zh: ZH, ja: JA };
+  const cause = census([...TRY_CODES], DW.CAUSE_WORDS, DICTS);
+  const said2 = [DW.CAUSE_NONE, DW.CAUSE_UNKNOWN].filter((k) => !ZH[k] || !JA[k]);
+  ok(gateOf(cause.ok) && TRY_CODES.length >= 16 && verdictOf(!said2.length), `CENSUS (r14914 (3)): every closed code word a try can write (${TRY_CODES.length}, src/agentd/client.js TRY_CODES) has its sentence and no sentence is a code's the client does not write; each in zh and ja; no code word shown — and «no cause was said» / «a reason this VibeSpace does not know» too`, { cause, said2 });
+  const caseRed = census([...TRY_CODES, 'a-new-code'], DW.CAUSE_WORDS, DICTS), zhLess = { ...ZH }; delete zhLess[DW.CAUSE_WORDS['link-lost']];
+  const rowRed = census([...TRY_CODES], DW.CAUSE_WORDS, { zh: zhLess, ja: JA });
+  ok(caseRed.missing.join() === 'a-new-code' && rowRed.untranslated.length === 1 && /^zh: /.test(rowRed.untranslated[0]), 'RED: a code word with no sentence is named (a-new-code); a sentence with no zh row is named', { caseRed: caseRed.missing, rowRed: rowRed.untranslated });
+  // the press's refusals: the manager's closed codes + its door's own (POST /api/hosts/:id/agent-update — the literals of the route, the
+  // person's verdict's two)
+  const ER = fs.readFileSync(path.join(REPO, 'src/server/exit-routes.js'), 'utf8'), VR = fs.readFileSync(path.join(REPO, 'src/routes/vault.js'), 'utf8');
+  const route = ER.slice(ER.indexOf("app.post('/api/hosts/:id/agent-update'"), ER.indexOf('app.post(', ER.indexOf("app.post('/api/hosts/:id/agent-update'") + 10));
+  const pv = VR.slice(VR.indexOf('function personVerdict(req)'), VR.indexOf('\n}\n', VR.indexOf('function personVerdict(req)')));
+  const doorCodes = [...new Set([...route.matchAll(/code(?: ===|:) '([\w-]+)'|'(failed)'/g), ...pv.matchAll(/code: '([\w-]+)'/g)].map((m) => m[1] || m[2]))].filter((c) => c !== 'started');
+  const press = census([...UPDATE_PRESS_REFUSALS, ...doorCodes], FA.AGENT_UPDATE_PRESS_WORDS, DICTS);
+  ok(gateOf(route.length > 200) && gateOf(['human_only', 'cross_site', 'hosts-unread', 'host_not_found', 'failed'].every((c) => doorCodes.includes(c))) && verdictOf(press.ok),
+    `CENSUS (r14914 (4)): every closed refusal of «Try once more» — the manager's ${UPDATE_PRESS_REFUSALS.length} and the door's ${doorCodes.length} (${doorCodes.join(', ')}) — has its sentence, in zh and ja, no code word shown; «in use» says the card's words`, press);
+  ok(ZH[FA.AGENT_UPDATE_PRESS_WORDS['in-use']] === '正在使用中，等空了再试' && ZH["{machine}'s agent could not update to {to} yet"] === '{machine} 的代理暂时没能更新到 {to}' && ZH["Stopped updating {machine}'s agent"] === '已停止更新 {machine} 的代理' && ZH['Try once more'] === '再试一次',
+    'the card\'s own words, in zh: the title, the stopped title, the button, «in use»');
+  const pressRed = census([...UPDATE_PRESS_REFUSALS, ...doorCodes, 'a-new-refusal'], FA.AGENT_UPDATE_PRESS_WORDS, DICTS);
+  ok(pressRed.missing.join() === 'a-new-refusal', 'RED: a refusal with no sentence is named', pressRed.missing);
+  // every key the item's words use (titles, lines, the clause's two, every cause) has its zh and ja row
+  const keysOf = (w) => { const out = new Set(); const walk = (l) => { if (!l || typeof l !== 'object') return; if (typeof l.key === 'string') out.add(l.key); if (typeof l.gone === 'string') out.add(l.gone); for (const v of Object.values(l.params || {})) walk(v); }; walk(w.i18n.text); for (const l of w.i18n.detail) walk(l); return out; };
+  const allKeys = new Set([...keysOf(DW.itemOf({ machine: 'm', from: '1', to: '2', lost: 'commands', code: 'link-lost', nextAt: clock })), ...keysOf(DW.itemOf({ machine: 'm', from: '1', to: '2', lost: null, final: true })), ...keysOf(DW.itemOf({ machine: 'm', from: '1', to: '2', lost: null, code: 'link-lost' })), ...FA.buttonsOf(DW.AGENT_UPDATE_TYPE).flatMap((b) => [b.label, b.title])]);
+  const noRow = [...allKeys].filter((k) => !ZH[k] || !JA[k]);
+  ok(allKeys.size >= 9 && noRow.length === 0, `every key of the item's words and its button (${allKeys.size}) has its zh and ja row`, noRow);
 }
 // B-574d: every ledger this suite wrote is on disk before its folder goes (the store writer writes on its thread)
 await require('../src/store-writer.js').storeWriter().whenDurable(fs.readdirSync(SCR, { withFileTypes: true }).filter((d) => d.isDirectory()).map((d) => path.join(SCR, d.name, 'device-upgrades.json')));

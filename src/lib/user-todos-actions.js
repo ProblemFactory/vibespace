@@ -23,7 +23,7 @@ import { i18nParams } from './stopped-why.js'; // B-a5a4 cure 2: a refusal's int
 import { settingsDoor } from './need-line.js'; // lane ui-needs-a-button pick 5: a check's switch
 import { isProposal } from '../end-proposal.js'; // PURE (CJS, lane login-request-card piece 3b): THE proposal card's type, spelled once
 import { wakeGrantRowsNode, loadWakeGrantRows, wakeGrantHeldNode } from './wake-grant-rows.js'; // piece 7's ONE helper — the proposal card's job rows (lane login-request-card piece 3b)
-import { ROW_OF as FORYOU_ROW_OF, buttonsOf, opensOf } from '../foryou-actions.js';   // lane vault-use-grants round 7: the For-you action registry — which items declare `localizeDetail` (a registry read, never a type-literal branch — §78)
+import { ROW_OF as FORYOU_ROW_OF, buttonsOf, opensOf, AGENT_UPDATE_PRESS_WORDS } from '../foryou-actions.js';   // lane vault-use-grants round 7: the For-you action registry — which items declare `localizeDetail` (a registry read, never a type-literal branch — §78)
 import { fetchJson, showToast } from './utils.js';
 import { openTerminalMoveDialog } from './pool-terminal-move-dialog.js';   // B-ca30 unit 2: the terminal notice press, its confirm
 import { replyButtonState, liveDotState, LIVE_DOT_WHY, restoreDetails, badgeWords, saidLine, itemTextOf, itemDetailLinesOf, itemRecordLinesOf, itemFoldLinesOf } from './user-todos-layout.js'; // PURE: the reply verdict + the running dot (design-user-inbox-reply D1.5/D1.7); restoreDetails = the whole detail this client already saw survives a snapshot that previews it
@@ -329,8 +329,12 @@ export function inboxModel(app) {
   // line in its own note place (movedOf) until its next press — no toast, no dialog — and the page reads the list again at once.
   const moved = new Map();   // item id → when its last press here was refused as moved
   const batchMoved = new Map();   // a batch's head (a band, the notices head) → how many ids it left as they are
-  const movedWords = () => t('This changed since you looked — nothing was done; read it again');   // the row's one line (its words, said once)
-  const pressed = (id) => { if (moved.delete(id)) emit('todos', todos); };
+  const movedWords0 = () => t('This changed since you looked — nothing was done; read it again');   // the row's one line (its words, said once)
+  // device-update unit 3 — THE OWNER's FORM A (主开发 r14914 (4)): «Try once more» REFUSED says its sentence on the item's OWN line (the
+  // moved line's place: one line, no toast) until its next press; a try that started says nothing here (its end is the item's own words)
+  const pressSaid = new Map();   // item id → the press door's refusal code
+  const movedWords = (id) => (id != null && pressSaid.has(id) ? t(AGENT_UPDATE_PRESS_WORDS[pressSaid.get(id)] || AGENT_UPDATE_PRESS_WORDS.failed) : movedWords0());
+  const pressed = (id) => { const a = moved.delete(id), b = pressSaid.delete(id); if (a || b) emit('todos', todos); };
   const refusedMoved = (ids) => {
     for (const id of [].concat(ids)) moved.set(id, Date.now());
     const g0 = gen;   // the list read again: a page that slept, a tab not yet repainted, draws the item as it stands
@@ -662,6 +666,12 @@ export function inboxModel(app) {
           : c === 'question_changed' ? t('Not taken: this question is not the one standing now — nothing was answered and nothing moved. Open For you again to see the question that stands.')
           : (r && r.error) || t('The answer was not taken'), { type: 'error' }); return false;
       }   // B-ef1b: the retired job-secrets notice's two buttons (move into the vault / delete the file)
+      if (btn && btn.door === 'agent-update') {   // device-update unit 3 (form A): «Try once more» — ONE try now of this machine's agent update (the person's cookie door)
+        const hostId = rec.action && typeof rec.action.hostId === 'string' ? rec.action.hostId : '';
+        const r = await fetchJson(`/api/hosts/${encodeURIComponent(hostId)}/agent-update`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
+        if (r && r.ok) { if (pressSaid.delete(rec.id)) emit('todos', todos); return true; }   // the try runs: its end re-words the item, or it goes
+        pressSaid.set(rec.id, (r && typeof r.code === 'string' && r.code) || 'failed'); emit('todos', todos); return false;
+      }
       if (btn && btn.door === 'terminal-move') return (await openTerminalMoveDialog(app, rec)) === 'moved';   // B-ca30 unit 2: Move now… (the confirm says first; the pressing page restarts it)
       if (btn && btn.door === 'connect') return !!(await app.openChannelConnect(String(rec.action.kind || ''), { flowId: typeof rec.action.flowId === 'string' ? rec.action.flowId : null }));   // B-8edd: the Connect dialog on the item's type, showing ITS sign-in
     }
@@ -1049,7 +1059,7 @@ export function inboxModel(app) {
     redraw() { if (loaded) emit('todos', todos); },
     /** r10866 (A PRESS SAYS WHAT IT SAW): a row whose last press was refused because its item moved says ONE line in its own note
      *  place until its next press (`movedOf`, its words `movedWords`); a batch head the same (`batchMovedOf` → how many it left). */
-    movedOf: (id) => moved.has(id), movedWords,
+    movedOf: (id) => moved.has(id) || pressSaid.has(id), movedWords,   // device-update unit 3: a refused «Try once more» rides the same line
     batchMovedOf: (head) => batchMoved.get(head) || 0, batchMovedWords: (n) => t('{n} changed since you looked — left as they are; read them again', { n }),
     noteBatchMoved, drawnShownOf, clearBatchMoved: (head) => { if (batchMoved.delete(head)) emit('todos', todos); },
     /** r10911: a press in flight — `trackWorking(id, controlKey, promise)` marks it on every surface until it settles; `isWorking` the guard. */
@@ -1071,7 +1081,7 @@ export function inboxModel(app) {
     },
   };
   model.rowCtx.replyBox = replyBox; // the row's box (lane inbox-reply-dead-session): never disabled — the fact said, an ended conversation reopened
-  model.rowCtx.movedOf = (id) => moved.has(id); model.rowCtx.movedWords = movedWords;
+  model.rowCtx.movedOf = (id) => moved.has(id) || pressSaid.has(id); model.rowCtx.movedWords = movedWords;
   model.rowCtx.isWorking = isWorking; model.rowCtx.workingWords = workingWords;   // r10911: every repaint draws the press in flight   // r10866: the row's one line (user-todos-row.js movedLine)
   app._inboxModel = model;
   return model;

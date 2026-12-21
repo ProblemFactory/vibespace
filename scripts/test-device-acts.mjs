@@ -362,7 +362,8 @@ console.log('— ⑦ the three URGENT For-you items');
   const dir = path.join(tmp, 'alerts'); fs.mkdirSync(dir, { recursive: true });
   const filed = [];
   const userTodos = { add: (k, o) => { filed.push({ k, ...o }); return { id: 'i' + filed.length, text: o.text }; } };
-  const al = ALERTS.create({ userTodos, dataDir: dir });
+  const alLines = [];
+  const al = ALERTS.create({ userTodos, dataDir: dir, log: (l) => alLines.push(String(l)) });
   const p1 = al.file('pairing-minted', { hostKey: 'host-dial-mac', machine: 'Mac', deviceId: 'mac', by: 'human:abcabcabcabc', from: '192.168.1.5', generation: 4 });
   const p2 = al.file('pairing-minted', { hostKey: 'host-dial-mac', machine: 'Mac', deviceId: 'mac', by: 'human:abcabcabcabc', from: '192.168.1.5', generation: 4 });
   const p3 = al.file('pairing-minted', { hostKey: 'host-dial-mac', machine: 'Mac', deviceId: 'mac', by: 'system:graduate', generation: 5 });
@@ -374,10 +375,12 @@ console.log('— ⑦ the three URGENT For-you items');
   uw.begun({ hostKey: 'h1', machine: 'Box', from: '2.369.311', to: '2.369.312' }); uw.begun({ hostKey: 'h1', machine: 'Box', from: '2.369.311', to: '2.369.312' });
   uw.begun({ hostKey: 'local', machine: 'hub', from: '2.369.311', to: '2.369.312' });
   const ups = filed.filter((f) => /update/.test(f.text));
-  ok(ups.length === 1 && gateOf(/Agent update pushed to Box: 2\.369\.311 → 2\.369\.312/.test(ups[0].text)) && verdictOf(/system:device-upgrade/.test(ups[0].detail)), 'an update pushed: ONE item per (device, from → to) — three attempts are one; the hub\'s own daemon never', ups.map((u) => u.text));
-  // DECISION 8 (design q-044, lane foryou-folds): the signature passed and the version goes FORWARD ⇒ a NOTICE (the grey
-  // count — a fleet roll of 18 machines filed 18 urgent rows); a bad signature, a downgrade or an unreadable version stays urgent
-  ok(ups[0].kind === 'notice' && ups[0].urgency === 'normal', 'decision 8: a SIGNED forward update is a notice (kind notice, normal) — not urgent', { kind: ups[0].kind, urgency: ups[0].urgency });
+  const QUIET = /^\[device-alerts\] upgrade-pushed h1 2\.369\.311 → 2\.369\.312 — an ordinary signed update: no notice \(its activity line keeps it\)$/;
+  // device-update unit 3 — THE OWNER's FORM A (主开发 r14914 (5)): the «pushed» notice GOES for an ordinary signed push (decision 8's
+  // notice, design q-044, superseded) — a device lands only what its pinned release key signed; each push stays a line of that machine's
+  // activity record. A bad signature, a downgrade or an unreadable version stays urgent
+  ok(ups.length === 0 && alLines.filter((l) => QUIET.test(l)).length === 2 && verdictOf(!alLines.some((l) => /local|hub/.test(l))),
+    'FORM A: an ordinary SIGNED forward push files NOTHING — each attempt one journal line by the machine\'s key; the hub\'s own daemon never', { ups: ups.map((u) => u.text), alLines });
   const bad = al.file('upgrade-pushed', { hostKey: 'h1', machine: 'Box', from: '2.369.311', to: '2.369.312', code: 'bad-signature' });
   ok(gateOf(bad.filed) && gateOf(/refused an agent update with a bad signature/.test(filed[filed.length - 1].text)) && filed[filed.length - 1].urgency === 'urgent' && !filed[filed.length - 1].kind, 'a bad-signature refusal = the same kind, its own words and key (lane device-bundle-signing only sets the code) — and it stays URGENT');
   const down = al.file('upgrade-pushed', { hostKey: 'h1', machine: 'Box', from: '2.369.312', to: '2.369.300' });
@@ -394,7 +397,28 @@ console.log('— ⑦ the three URGENT For-you items');
     const NoCode = MUT.load('src/server/device-alerts.js', editAnchor(src, aCode, '', "src/server/device-alerts.js"), 'no-code');
     const NoFwd = MUT.load('src/server/device-alerts.js', editAnchor(src, aFwd, 'if (y !== x) return true;', "src/server/device-alerts.js"), 'no-forward');
     ok(NoCode.upgradeIsNotice({ from: '2.369.316', to: '2.369.317', code: 'bad-signature' }) === true && NoFwd.upgradeIsNotice({ from: '2.369.317', to: '2.369.316' }) === true,
-      'MUTANTS RED: without the signature check a bad signature files as a notice; without the forward check a downgrade does — the table above fails on each');
+      'MUTANTS RED: without the signature check a bad signature counts as ordinary (no item); without the forward check a downgrade does — the table above fails on each');
+    // FORM A (r14914 (5)): THE THREE URGENT SAFETY ITEMS ARE UNCHANGED — one leg pins that each still files: a signature that does not
+    // verify (the watch's own refusal item), an older version pushed (the downgrade), the first trust of a release key
+    const three = (AM, tag) => {
+      const got = [], ut = { add: (k, o) => { got.push({ k, ...o }); return { id: 'u' + got.length, text: o.text }; }, get: () => null, setStatus: () => { } };
+      const d3 = path.join(tmp, 'three-' + tag); fs.mkdirSync(d3, { recursive: true });
+      const a3 = AM.create({ userTodos: ut, dataDir: d3 });
+      const w3 = (W.default || W).create({ userTodos: ut, dataDir: d3, tickMs: 0, alerts: a3, log: () => { } });
+      w3.refused({ hostKey: 'h9', machine: 'Nine', from: '2.369.311', to: '2.369.312', code: 'bad-signature', keyId: '0123456789abcdef' });
+      w3.begun({ hostKey: 'h9', machine: 'Nine', from: '2.369.312', to: '2.369.300' });
+      w3.trusted({ hostKey: 'h8', machine: 'Eight', from: '2.369.311', to: '2.369.312', keyIds: ['fedcba9876543210'] });
+      w3.begun({ hostKey: 'h8', machine: 'Eight', from: '2.369.311', to: '2.369.312' });   // and an ordinary push beside them: nothing
+      return got;
+    };
+    const t3 = three(ALERTS, 'tip');
+    ok(t3.length === 3 && gateOf(t3.every((f) => f.urgency === 'urgent' && f.origin === 'machines' && !f.kind)) && gateOf(/^Nine REFUSED an agent update \(2\.369\.311 → 2\.369\.312\)/.test(t3[0].text)) && gateOf(/^Agent update pushed to Nine: 2\.369\.312 → 2\.369\.300$/.test(t3[1].text)) && verdictOf(/^Eight trusted a release key for the first time/.test(t3[2].text)),
+      'FORM A: the three URGENT safety items each still file — a signature that does not verify, an older version pushed, the first trust of a release key; the ordinary push beside them files nothing', t3.map((f) => [f.text, f.urgency]));
+    const Loud = MUT.load('src/server/device-alerts.js', editAnchor(src, "    if (kind === 'upgrade-pushed' && w.notice) {", '    if (false) {', 'src/server/device-alerts.js'), 'loud-push');
+    const AllQuiet = MUT.load('src/server/device-alerts.js', editAnchor(src, "    if (kind === 'upgrade-pushed' && w.notice) {", "    if (kind === 'upgrade-pushed') {", 'src/server/device-alerts.js'), 'all-quiet');
+    const tl = three(Loud, 'loud'), tq = three(AllQuiet, 'quiet');
+    ok(tl.length === 4 && tq.length === 2 && !tq.some((f) => /2\.369\.300/.test(f.text)),
+      `RED: a copy without form A's quiet push files the ordinary one too (${tl.length}); a copy quiet for EVERY push loses the downgrade's urgent item (${tq.length}) — the legs above would go red`, { tl: tl.map((f) => f.text), tq: tq.map((f) => f.text) });
   }
   ok(verdictOf(filed.every((f) => f.i18n && f.i18n.text && f.i18n.text.key && Array.isArray(f.i18n.detail))), 'the words ride as structure (the tray words them in the device\'s language)');
   // the first dial from a new address (hosts.noteDial's known set)
@@ -433,44 +457,49 @@ console.log('— ⑦b ROW B-a824 (主开发 r12939): the Machines alerts through
   const openOf = (T, pred = () => true) => T.idsWhere((i) => i.sessionKey === 'machines' && i.status === 'open').map((id) => copyOf(T.get(id))).filter(pred);
   const UPG = (k, from, to) => ({ hostKey: 'm' + k, machine: 'Machine ' + k, from, to, by: 'system:device-upgrade' });
   const PAIR = (generation) => ({ hostKey: 'host-dial-mac', machine: 'Mac', deviceId: 'mac', by: 'human:abcabcabcabc', from: '192.168.1.5', generation });
+  // device-update unit 3 (form A, r14914 (5)): this tree files NO upgrade notice — the notices these laws settle are the ones a hub up to
+  // the release (2.369.452) filed and a list keeps: its own filing, word for word (keyed `upg:<hostKey>`, kind notice, the hub's cap)
+  const releaseNotice = (T, f) => { const w = ALERTS.itemOf('upgrade-pushed', f); tc += 60_000; return T.add('machines', { origin: 'machines', text: w.text, detail: w.detail, i18n: w.i18n, urgency: 'normal', kind: 'notice', itemKey: `upg:${f.hostKey}`, by: 'agent', sessionName: 'Machines', openCap: ALERTS.OPEN_CAP }).id; };
+  const twenty = (T) => { for (let k = 0; k < 20; k++) releaseNotice(T, UPG(k, '2.369.443', '2.369.444')); };
   const MUT8 = mutantCopies('device-alerts-a824', REPO);
   const SRC8 = read('src/server/device-alerts.js'), F8 = 'src/server/device-alerts.js';
   try {
     // (1) LAW 1: the hub's own alert is never refused by the agent's limit
     const law1 = (M, tag) => {
       const d = dirOf('law1-' + tag), T = listAt(d), lines = [], al = alertsOf(M, T, d, lines);
-      for (let k = 0; k < 20; k++) al.file('upgrade-pushed', UPG(k, '2.369.443', '2.369.444'));
+      twenty(T);
       const n20 = openOf(T).length, p = al.file('pairing-minted', PAIR(7));
-      return { n20, p, urgent: openOf(T, (i) => i.urgency === 'urgent').length, lines, seen: al.seen() };
+      const q = al.file('upgrade-pushed', UPG(7, '2.369.444', '2.369.445'));   // an ordinary push now: a journal line, no item
+      return { n20, p, q, open: openOf(T).length, urgent: openOf(T, (i) => i.urgency === 'urgent').length, lines, seen: al.seen() };
     };
     const g1 = law1(ALERTS, 'tip');
     ok(g1.n20 === 20 && g1.p.filed === true && g1.urgent === 1 && g1.lines.some((l) => /^\[device-alerts\] pairing-minted host-dial-mac — told the owner \(For you, urgent\)$/.test(l)),
-      `(1) law 1: twenty open upgrade notices of twenty machines (${g1.n20}), then a pairing minted — FILED, urgent (${g1.urgent}), and only then «told»`, g1.lines.slice(-2));
-    ok(g1.lines.some((l) => /^\[device-alerts\] upgrade-pushed m7 2\.369\.443 → 2\.369\.444 — told the owner \(For you, a notice\)$/.test(l)) && !g1.lines.some((l) => /Machine \d|\bMac\b/.test(l)),
-      'r12943: the journal names a machine by its KEY (the kind, the host key, the versions, notice or urgent) — never the name a person gave it, nor any word of the item', g1.lines.slice(0, 2));
+      `(1) law 1: twenty open upgrade notices of twenty machines (${g1.n20}, the release's), then a pairing minted — FILED, urgent (${g1.urgent}), and only then «told»`, g1.lines.slice(-2));
+    ok(g1.q.filed === false && g1.q.quiet === true && g1.open === 21 && g1.lines.some((l) => /^\[device-alerts\] upgrade-pushed m7 2\.369\.444 → 2\.369\.445 — an ordinary signed update: no notice \(its activity line keeps it\)$/.test(l)) && !g1.lines.some((l) => /Machine \d|\bMac\b/.test(l)),
+      'r12943: the journal names a machine by its KEY (the kind, the host key, the versions) — never the name a person gave it, nor any word of the item; form A: the ordinary push files nothing', g1.lines);
     const R1 = MUT8.load(F8, editAnchor(SRC8, ", by: 'agent', sessionName: 'Machines', openCap: OPEN_CAP });", ", by: 'agent', sessionName: 'Machines' });", F8), 'no-open-cap');
     const r1 = law1(R1, 'red');
     ok(r1.n20 === 20 && r1.p.filed === false && r1.p.code === 'full' && r1.urgent === 0 && !Object.keys(r1.seen).some((k) => /^pair:/.test(k)),
       `RED (a copy with the release's add — the agent's limit of twenty): the pairing is refused (${r1.p.code}), nothing urgent stands — the leg above would go red`, r1.p);
 
-    // (2) LAW 2: one open notice a machine, the newer in place; settled at its hello at the pushed version
+    // (2) LAW 2, for the notices the release filed (form A files none): a machine's keyed notice stays ONE — the next push files nothing
+    // beside it — and is settled at its hello at the pushed version
     const law2 = (M, tag) => {
       const d = dirOf('law2-' + tag), T = listAt(d), al = alertsOf(M, T, d, []);
-      const a = al.file('upgrade-pushed', UPG(1, '2.369.443', '2.369.444')), b = al.file('upgrade-pushed', UPG(1, '2.369.444', '2.369.445'));
+      const id = releaseNotice(T, UPG(1, '2.369.443', '2.369.444')), b = al.file('upgrade-pushed', UPG(1, '2.369.444', '2.369.445'));
       const one = openOf(T), uw = watchOf(T, d, al);
-      uw.answered({ hostKey: 'm1', version: '2.369.444', machine: 'Machine 1' });
+      uw.answered({ hostKey: 'm1', version: '2.369.443', machine: 'Machine 1' });
       const afterOld = openOf(T).length;
-      uw.answered({ hostKey: 'm1', version: '2.369.445', machine: 'Machine 1' });
-      return { a, b, one, afterOld, settled: copyOf(T.get(b.id)), afterNew: openOf(T).length };
+      uw.answered({ hostKey: 'm1', version: '2.369.444', machine: 'Machine 1' });
+      return { id, b, one, afterOld, settled: copyOf(T.get(id)), afterNew: openOf(T).length };
     };
     const g2 = law2(ALERTS, 'tip');
-    ok(g2.a.filed && g2.b.filed && g2.a.id === g2.b.id && g2.one.length === 1 && /2\.369\.444 → 2\.369\.445/.test(g2.one[0].text) && g2.afterOld === 1 && !!g2.settled && g2.settled.status === 'done' && g2.settled.resolvedBy === 'system',
-      `(2) law 2: a second push to one machine — ONE open notice, the newer words in place under the same id (${g2.one.length}: «${g2.one[0] && g2.one[0].text}»); its hello at 2.369.444 settles nothing (${g2.afterOld} open), at 2.369.445 it is settled (${g2.settled && g2.settled.status} by ${g2.settled && g2.settled.resolvedBy})`, g2);
-    const R2 = MUT8.load(F8, editAnchor(editAnchor(SRC8, "...(w.notice ? { kind: 'notice', itemKey: `upg:${String(facts.hostKey || '').slice(0, 64)}` } : {})", "...(w.notice ? { kind: 'notice' } : {})", F8),
-      "    if (w.notice) { const m = paramsOf(w).machine; settleWhere((i) => !i.itemKey && i.id !== id && paramsOf(i).machine === m); }\n", '', F8), 'one-item-a-push');
+    ok(g2.b.filed === false && g2.b.quiet === true && g2.one.length === 1 && g2.one[0].id === g2.id && g2.afterOld === 1 && !!g2.settled && g2.settled.status === 'done' && g2.settled.resolvedBy === 'system' && g2.afterNew === 0,
+      `(2) law 2: the release's notice of one machine and the next push (form A: nothing filed) — ONE open item (${g2.one.length}); its hello at an older version settles nothing (${g2.afterOld} open), at the pushed one it is settled (${g2.settled && g2.settled.status} by ${g2.settled && g2.settled.resolvedBy})`, g2);
+    const R2 = MUT8.load(F8, editAnchor(SRC8, "    if (kind === 'upgrade-pushed' && w.notice) {", '    if (false) {', F8), 'loud-push');
     const r2 = law2(R2, 'red');
     ok(r2.one.length === 2,
-      `RED (a copy that files a new item a push, as the release did, and settles no older one): ${r2.one.length} open notices of one machine — the leg above would go red`, r2.one.map((i) => i.text));
+      `RED (a copy without form A's quiet push — it files the ordinary push as before): ${r2.one.length} open items of one machine — the leg above would go red`, r2.one.map((i) => i.text));
 
     // (3) LAW 3: not filed is never «told», never seen — filed at the next call; a held list's refusal at the list's read
     const law3 = (M, tag) => {
@@ -534,7 +563,7 @@ console.log('— ⑦b ROW B-a824 (主开发 r12939): the Machines alerts through
     // (5) r12943: THE WATCH's OWN URGENT ITEMS TOO — twenty open items under the key, then a refused bundle and a first trust: FILED
     const law5 = (WM, tag) => {
       const d = dirOf('law5-' + tag), T = listAt(d), al = alertsOf(ALERTS, T, d, []);
-      for (let k = 0; k < 20; k++) al.file('upgrade-pushed', UPG(k, '2.369.443', '2.369.444'));
+      twenty(T);
       const n20 = openOf(T).length, L = [];
       const uw = WM.create({ userTodos: T, dataDir: d, tickMs: 0, alerts: al, writer: sw, log: (l) => L.push(String(l)) });
       const r = uw.refused({ hostKey: 'm30', machine: 'Machine 30', from: '2.369.444', to: '2.369.445', code: 'bad-signature', keyId: '0123456789abcdef' });
@@ -557,8 +586,8 @@ console.log('— ⑦b ROW B-a824 (主开发 r12939): the Machines alerts through
     const HKW = require('../src/server/host-key-watch.js'), PWW = require('../src/server/pairing-word-watch.js');
     const KEYED = (id, fp) => [{ id, name: 'Machine ' + id.slice(1) }, { kind: 'ssh', code: 'host-key-changed', fp }];
     const law6 = (HK, PW, tag) => {
-      const d = dirOf('law6-' + tag), T = listAt(d), al = alertsOf(ALERTS, T, d, []), L = [];
-      for (let k = 0; k < 20; k++) al.file('upgrade-pushed', UPG(k, '2.369.443', '2.369.444'));
+      const d = dirOf('law6-' + tag), T = listAt(d), L = [];
+      twenty(T);
       const hk = HK.create({ userTodos: T, log: (l) => L.push(String(l)) }), pw = PW.create({ userTodos: T, log: (l) => L.push(String(l)) });
       const a = hk.refused(...KEYED('m40', 'SHA256:abcdefghijklmnop'));
       const b = pw.spent({ id: 'm41', name: 'Machine 41', transport: 'dial' }, { fp: 'SHA256:qrstuvwxyz012345' });
@@ -604,9 +633,9 @@ console.log('— ⑦b ROW B-a824 (主开发 r12939): the Machines alerts through
 
     // (8) (c) THE PILE BY ITS KEY: two machines of one name keep a notice each
     const law8 = (M, tag) => {
-      const d = dirOf('law8-' + tag), T = listAt(d), al = alertsOf(M, T, d, []);
-      al.file('upgrade-pushed', { hostKey: 'm70', machine: 'Twin', from: '2.369.443', to: '2.369.444' });
-      al.file('upgrade-pushed', { hostKey: 'm71', machine: 'Twin', from: '2.369.443', to: '2.369.444' });
+      const d = dirOf('law8-' + tag), T = listAt(d);
+      releaseNotice(T, { hostKey: 'm70', machine: 'Twin', from: '2.369.443', to: '2.369.444' });   // the release's keyed notices
+      releaseNotice(T, { hostKey: 'm71', machine: 'Twin', from: '2.369.443', to: '2.369.444' });
       alertsOf(M, T, d, []);   // the next load
       return openOf(T).length;
     };
@@ -624,7 +653,7 @@ console.log('— ⑦b ROW B-a824 (主开发 r12939): the Machines alerts through
       H.setDialToken('rm' + tag, 'r'.repeat(64));
       const hr = H.findByDeviceId('rm' + tag);
       const d = dirOf('law9-' + tag), T = listAt(d), al = alertsOf(ALERTS, T, d, []);
-      al.file('upgrade-pushed', { hostKey: hr.id, machine: hr.name || hr.id, from: '2.369.443', to: '2.369.444' });
+      releaseNotice(T, { hostKey: hr.id, machine: hr.name || hr.id, from: '2.369.443', to: '2.369.444' });   // the release's keyed notice
       H.onHostRemoved = (h) => al.settleRemoved(h && h.id, h && h.name);   // server.js's wiring (its text pinned above)
       const before = openOf(T).length;
       const landed = await Promise.race([H.remove(hr.id), new Promise((r) => setTimeout(() => r('timeout'), 15000))]);
@@ -641,7 +670,7 @@ console.log('— ⑦b ROW B-a824 (主开发 r12939): the Machines alerts through
     // (10) (e) the watch's stuck item: its lines by the KEY, NOT told when nothing was filed
     {
       const d = dirOf('law10'), T = listAt(d), al = alertsOf(ALERTS, T, d, []), L = [];
-      for (let k = 0; k < 20; k++) al.file('upgrade-pushed', UPG(k, '2.369.443', '2.369.444'));   // twenty open: a stuck item (not urgent) keeps the agents' limit
+      twenty(T);   // twenty open: a stuck item (not urgent) keeps the agents' limit
       const uw = WATCH.create({ userTodos: T, dataDir: d, tickMs: 0, alerts: al, writer: sw, log: (l) => L.push(String(l)) });
       const st = uw.stuck({ hostKey: 'm80', machine: 'Machine 80', from: '2.369.444', to: '2.369.445' });
       ok(!!st && st.filed === false && L.some((l) => /^\[device-upgrade\] m80: the stuck update's For-you item was not filed \(full\)$/.test(l)) && L.some((l) => /^\[device-upgrade\] m80: agent stays at 2\.369\.444 \(expected 2\.369\.445\) — NOT told \(no item filed\)$/.test(l)) && !L.some((l) => /Machine 80/.test(l)),
@@ -664,7 +693,7 @@ console.log('— ⑧ the census: every hub act call names who asked');
 }
 
 // r5950 (lane lg-remote-hardening): the watch's ledger and the alerts' record ride the process's store writer — on disk before the folder goes
-try { await require('../src/store-writer.js').storeWriter().whenDurable(['device-upgrades.json', 'device-alerts.json'].map((f) => path.join(tmp, 'alerts', f))); } catch { }
+try { await require('../src/store-writer.js').storeWriter().whenDurable(['alerts', 'three-tip', 'three-loud', 'three-quiet'].flatMap((d) => ['device-upgrades.json', 'device-alerts.json'].map((f) => path.join(tmp, d, f)))); } catch { }
 try { fs.rmSync(tmp, { recursive: true, force: true }); } catch { }
 console.log(fail ? `\n${fail} FAILED (${pass} passed)` : `\nALL PASS (${pass})`);
 process.exit(fail ? 1 : 0);

@@ -64,22 +64,58 @@ const nameOf = (s) => String(s == null ? '' : s).replace(/[\u0000-\u001f\u007f\u
 function lostOf({ platform = null, capabilities = null } = {}) {
   return Array.isArray(capabilities) && !XS.canRunLine(platform, capabilities) ? 'commands' : null;
 }
-/** The item's words — English text + the same sentences as STRUCTURE (the client words them per device). */
-function itemOf({ machine, from, to, lost }) {
+// device-update unit 3 — THE OWNER's FORM A (2026-12-21, 主开发 r14914; the card int359/owner-cards/ask-2026-12-21-agent-update-what-you-see):
+// ONE item a machine, only on failure, filed at the THIRD failed try of a version and re-worded IN PLACE at each later one; at the end of
+// its marks (or the release's three) it becomes «stopped»; it goes by itself once the machine stands at the version. The last try's
+// closed word is said as a SENTENCE — every word a try can write has one (src/agentd/client.js TRY_CODES; a census holds them equal),
+// never the word itself.
+const CAUSE_WORDS = Object.freeze({
+  'transfer-stalled': i18nKey('the machine stopped taking the update part way, its connection stuck'),
+  'landing-silent': i18nKey('the machine took the whole update but never said whether it installed it'),
+  'try-ceiling': i18nKey('the update took too long and was stopped'),
+  'link-lost': i18nKey('the connection dropped during the update'),
+  'landing-error': i18nKey('the machine could not install the update and gave no reason'),
+  'not-converged': i18nKey('the machine installed it but came back at the old version'),
+  'unsigned-local-build': i18nKey('this VibeSpace\'s own agent build is not the signed release, so it sends none'),
+  error: i18nKey('this VibeSpace hit a problem of its own while sending the update'),
+  'bundle-not-synced': i18nKey('the machine could not write the update to its disk (is it full?)'),
+  'op-not-allowed': i18nKey('the machine\'s own settings do not allow agent updates'),
+  malformed: i18nKey('the machine could not read the update it was sent'),
+  'version-mismatch': i18nKey('the update\'s version did not match its signature'),
+  'unknown-key': i18nKey('the update was signed by a key the machine does not trust'),
+  'bad-signature': i18nKey('the update\'s signature did not check'),
+  unsigned: i18nKey('the update carried no signature'),
+  downgrade: i18nKey('the update was older than a version the machine already ran'),
+});
+const CAUSE_NONE = i18nKey('no cause was said');   // the release's shape: three tries counted with no failure written
+const CAUSE_UNKNOWN = i18nKey('a reason this VibeSpace does not know');   // a device's own word by shape, outside the closed list
+const causeKeyOf = (code) => (code == null || code === '' ? CAUSE_NONE : Object.prototype.hasOwnProperty.call(CAUSE_WORDS, code) ? CAUSE_WORDS[code] : CAUSE_UNKNOWN);
+/** The machine's ONE item's words — English text + the same sentences as STRUCTURE (the client words them per device): trying (the
+ *  next try's time as a clause the client words, «soon» once it has passed) or stopped; the commands line where they are lost. */
+function itemOf({ machine, from, to, lost, tries = 3, code = null, nextAt = 0, final = false }) {
   const m = nameOf(machine);
-  const T = i18nKey('{machine}: its agent could not update ({from} → {to})');
-  const D1 = i18nKey('VibeSpace tried 3 times to update the device agent on {machine} from {from} to {to}; it stayed at {from}.');
+  const T = final ? i18nKey("Stopped updating {machine}'s agent") : i18nKey("{machine}'s agent could not update to {to} yet");
+  const D_TRIED = i18nKey('Tried {tries} times. The last try: {cause}.');
+  const D_NEXT = i18nKey('It tries again by itself {when}, and again when the machine connects.');
   const D2 = i18nKey('What does not work there until it is updated: running commands (vibespace-exit run) — this agent cannot run them on Windows.');
-  const D3 = i18nKey("The one step: rerun the device's install command (Remote → {machine} → Pairing command). This item resolves itself when the device reports {to}.");
-  const fill = (k, p) => k.replace(/\{(\w+)\}/g, (_, n) => (p[n] == null ? '' : String(p[n])));
+  const fill = (k, p) => k.replace(/\{(\w+)\}/g, (_, n) => (p[n] == null ? '' : typeof p[n] === 'object' ? (p[n].key ? fill(p[n].key, p[n].params || {}) : '') : String(p[n])));
+  const n = Math.max(3, Math.floor(Number(tries) || 3)), at = Number(nextAt) || 0;
   const p = { machine: m, from, to };
-  const lines = [{ key: D1, params: p }, ...(lost === 'commands' ? [{ key: D2 }] : []), { key: D3, params: p }];
+  const tried = { key: D_TRIED, params: { tries: n, cause: { key: causeKeyOf(code), params: {} } } };
+  // the card's words only: stopped = its title and the tried line (no line of its own); trying = the next try's time, said in the
+  // viewer's clock while it is ahead and «soon» once passed — a record with no time (none the client writes so) says «soon» at once
+  const SOON = i18nKey('soon');
+  const when = at ? { at, key: i18nKey('at {time}'), gone: SOON } : { key: SOON, params: {} };
+  const lines = [tried, ...(final ? [] : [{ key: D_NEXT, params: { when } }]), ...(lost === 'commands' ? [{ key: D2 }] : [])];
+  const plain = (l) => (l.key === D_NEXT ? fill(D_NEXT, { when: at ? `at ${new Date(at).toISOString().slice(11, 16)} UTC` : 'soon' }) : fill(l.key, l.params || {}));
   return {
     text: fill(T, p),
-    detail: lines.map((l) => fill(l.key, l.params || {})).join('\n'),
+    detail: lines.map(plain).join('\n'),
     i18n: { text: { key: T, params: p }, detail: lines },
   };
 }
+const AGENT_UPDATE_TYPE = 'agent-update-failed';   // src/foryou-actions.js ROWS: its one button «Try once more» (the press door)
+const itemKeyOf = (key) => `agent-update:${String(key).slice(0, 160)}`;
 
 /** The never-came-back item's words — the same shape as itemOf. */
 function goneItemOf({ machine, to }) {
@@ -206,22 +242,38 @@ function create({ userTodos = null, dataDir, log = () => {}, now = () => Date.no
       if (it && it.status === 'open' && it.sessionKey === INBOX_KEY && it.text === rec.text) userTodos.setStatus(rec.itemId, 'done', RESOLVED_BY);
     } catch (e) { log(`[device-upgrade] could not clear the For-you item: ${e.message}`); }
   };
-  function stuck({ hostKey, machine, from, to, platform = null, capabilities = null } = {}) {
+  // device-update unit 3 (form A): the facts a failed try hands (client.js _saidStuck) — the tries, the last closed word, the next try's
+  // time, given up or not
+  const factsOf = ({ tries = null, code = null, nextAt = 0, final = false } = {}) => ({ tries: Math.max(3, Math.floor(Number(tries) || 3)), code: typeof code === 'string' ? code.replace(/[^\w-]/g, '').slice(0, 40) || null : null, nextAt: Math.max(0, Number(nextAt) || 0), final: !!final });
+  /** THE ONE ITEM RE-WORDED IN PLACE (form A): only while it is open (a dismissed item stays dismissed); its words follow its record */
+  function redraw(key, rec) {
+    if (!userTodos || !rec.itemId || typeof userTodos.redrawItem !== 'function') return;
+    const w = itemOf(rec);
+    try { userTodos.redrawItem((i) => i.id === rec.itemId, { text: w.text, detail: w.detail, i18n: w.i18n }); const it = userTodos.get(rec.itemId); if (it && it.status === 'open') rec.text = it.text; }
+    catch (e) { log(`[device-upgrade] ${key}: the update item was not re-worded (${codeOf(e)})`); }
+  }
+  function stuck({ hostKey, machine, from, to, platform = null, capabilities = null, ...more } = {}) {
     const f = verOf(from), t = verOf(to), key = String(hostKey || '').slice(0, 160);
     if (!key || !f || !t || f === t) return null;
     if (heldNow('a stuck update', () => stuck(arguments[0]))) return { filed: false, held: true, row: null };
     const prev = ledger[key];
-    const lost = lostOf({ platform, capabilities });
-    if (prev && prev.to === t) { // the same (device, version): never a second item — refresh the row's facts only
-      if (prev.from !== f || prev.lost !== lost) { prev.from = f; prev.lost = lost; save(); try { bcast(); } catch { } }
+    const lost = lostOf({ platform, capabilities }), facts = factsOf(more);
+    if (prev && prev.to === t) { // the same (device, version): never a second item
+      if (prev.refused || prev.unsigned) { // a refusal's or an unsigned build's record keeps its own item and words — refresh the row's facts only
+        if (prev.from !== f || prev.lost !== lost) { prev.from = f; prev.lost = lost; save(); try { bcast(); } catch { } }
+        return { filed: false, row: rowOf(key) };
+      }
+      prev.from = f; prev.lost = lost; Object.assign(prev, facts);   // form A: the machine's ONE item re-worded in place
+      redraw(key, prev); save(); try { bcast(); } catch { }
       return { filed: false, row: rowOf(key) };
     }
     if (prev) retract(prev); // a NEWER expected version failed too: the older item is superseded
-    const rec = { machine: nameOf(machine), from: f, to: t, at: now(), lost, itemId: null, text: null };
+    const rec = { machine: nameOf(machine), from: f, to: t, at: now(), lost, ...facts, itemId: null, text: null };
     if (userTodos) {
       const w = itemOf(rec);
       try {
-        const it = userTodos.add(INBOX_KEY, { origin: 'machines', text: w.text, detail: w.detail, i18n: w.i18n, urgency: lost ? 'high' : 'normal', by: 'agent', sessionName: 'Machines' });
+        // its machine's press door rides it (the hub's own agent updates with the hub: no button)
+        const it = userTodos.add(INBOX_KEY, { origin: 'machines', itemKey: itemKeyOf(key), text: w.text, detail: w.detail, i18n: w.i18n, urgency: lost ? 'high' : 'normal', by: 'agent', sessionName: 'Machines', ...(key !== 'local' ? { action: { type: AGENT_UPDATE_TYPE, hostId: key } } : {}) });
         if (it && it.id) { rec.itemId = it.id; rec.text = it.text; }
       } catch (e) { log(`[device-upgrade] ${key}: the stuck update's For-you item was not filed (${codeOf(e)})`); }
     }
@@ -350,7 +402,8 @@ function create({ userTodos = null, dataDir, log = () => {}, now = () => Date.no
     if (!key || !t) return false;
     // lane device-act-audit (design q-042 D10): a push of new code to a device is an URGENT For-you item, ONCE per (device,
     // from → to) — src/server/device-alerts.js (`upgrade-pushed`); a device's REFUSAL stays this module's own `refused` item
-    // (int315: one item per refusal, never a second `upgrade-pushed` with `code: 'bad-signature'` beside it)
+    // (int315: one item per refusal, never a second `upgrade-pushed` with `code: 'bad-signature'` beside it). Form A (主开发 r14914
+    // (5)): an ordinary signed forward push files nothing there — an older version or an unreadable one stays urgent
     if (!alerted) try { alerts?.file('upgrade-pushed', { hostKey: key, machine, from, to: t, by: 'system:device-upgrade' }); } catch (e) { log(`[device-upgrade] the pushed-update item was not filed: ${e.message}`); }
     // B-f276 (r4718): the push's alert is device-alerts' own store (filed above, at once); only the deadline waits for THIS record —
     // replayed at the lift, its deadline counts from the lift (as the sweep's silence does)
@@ -426,4 +479,4 @@ function create({ userTodos = null, dataDir, log = () => {}, now = () => Date.no
   return { stuck, matched, begun, answered, refused, trusted, cure, sweep, rowOf, onAgentUpgrade, triesOf, noteTries, tries: () => JSON.parse(JSON.stringify(tries)), ledger: () => JSON.parse(JSON.stringify(ledger)), gone: () => JSON.parse(JSON.stringify(gone)), held: () => hold.held(), heldWords: () => hold.words(), readAgain: () => hold.again(), whenWritten, stop: () => { if (tick) clearInterval(tick); hold.stop(); }, INBOX_KEY };
 }
 
-module.exports = { create, itemOf, goneItemOf, refusedItemOf, trustedItemOf, REFUSAL_CODES, lostOf, INBOX_KEY, RESOLVED_BY, GONE_AFTER_MS, ledgerFor };
+module.exports = { create, itemOf, goneItemOf, refusedItemOf, trustedItemOf, REFUSAL_CODES, lostOf, INBOX_KEY, RESOLVED_BY, GONE_AFTER_MS, ledgerFor, CAUSE_WORDS, CAUSE_NONE, CAUSE_UNKNOWN, AGENT_UPDATE_TYPE };

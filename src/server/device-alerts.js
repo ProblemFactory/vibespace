@@ -16,6 +16,9 @@
  * DECISION 8 (design q-044, lane foryou-folds): an upgrade whose signature PASSED (`code` empty) to a NEWER version is a
  * NOTICE (kind notice, normal — the grey count; a fleet roll of 18 machines filed 18 urgent rows) — a bad signature, a
  * DOWNGRADE (`to` older than `from`) or a version we cannot compare stays URGENT (`upgradeIsNotice`).
+ * FORM A (device-update unit 3, the owner 2026-12-21, 主开发 r14914 (5)) SUPERSEDES THE NOTICE: that ordinary push files NOTHING —
+ * its one line in the machine's activity record is its audit; the urgent three are unchanged. The laws below that SETTLE notices
+ * (2: at the machine's hello, its removal; 4: the pile at the load) stay for the notices a hub up to the release filed.
  * FILED ONCE PER EVENT: a dedup key per event (the pairing's generation, the address, from → to + code) in a bounded ledger
  * (data/device-alerts.json, atomic tmp + rename) — a hub restart, a retried upgrade, a re-dial never file it again.
  * RESOLVED BY THE OWNER'S CLICK: an URGENT item is never retracted by the system (an urgent item that heals itself is one nobody read).
@@ -186,18 +189,23 @@ function create({ userTodos = null, dataDir = null, log = () => {}, now = () => 
   // B-a824 law 3: WHAT WAITS FOR FOR YOU's READ — a held list refused it (todos-unread)
   const listHeld = () => { try { return !!(userTodos && typeof userTodos.isHeldUnread === 'function' && userTodos.isHeldUnread()); } catch { return false; } };
   const atRead = owedAtRead({ userTodos, log, step: 'device-alerts' });
-  /** File ONE item for an event (once per its key) — urgent, or a notice for a signed forward upgrade. → {filed, key, id, code?} | null */
+  /** File ONE urgent item for an event (once per its key) — a signed forward upgrade files none (form A). → {filed, key, id?, code?, quiet?} | null */
   function file(kind, facts = {}) {
     if (!KINDS.includes(kind)) return null;
     const w = itemOf(kind, facts);
     if (!w) return null;
+    // device-update unit 3 — THE OWNER's FORM A (2026-12-21, 主开发 r14914 (5)): an ORDINARY push (its signature passed, a newer version)
+    // files NO notice: since design q-042 D2 a device lands only what its pinned release key signed, so a hub that is not the release's
+    // cannot make one up; the push stays ONE line of that machine's activity record (its audit). A bad signature, an older version and
+    // a first trust keep their URGENT items, unchanged
+    if (kind === 'upgrade-pushed' && w.notice) { log(`[device-alerts] upgrade-pushed ${String(facts.hostKey || '').slice(0, 64) || '?'} ${paramsOf(w).from} → ${paramsOf(w).to} — an ordinary signed update: no notice (its activity line keeps it)`); return { filed: false, key: w.key, quiet: true }; }
     if (seen[w.key]) return { filed: false, key: w.key, again: true };
     // B-a824 law 3: the event is SEEN only once its item is in the list — a refusal is said by its code, never «told», and the event
     // stays unseen (filed at its next call; a held list's refusal at the list's read)
     let id = null, code = 'no-list';
     if (userTodos) {
       try {
-        const it = userTodos.add(INBOX_KEY, { origin: 'machines', text: w.text, detail: w.detail, i18n: w.i18n, urgency: w.notice ? 'normal' : 'urgent', ...(w.notice ? { kind: 'notice', itemKey: `upg:${String(facts.hostKey || '').slice(0, 64)}` } : {}), by: 'agent', sessionName: 'Machines', openCap: OPEN_CAP });
+        const it = userTodos.add(INBOX_KEY, { origin: 'machines', text: w.text, detail: w.detail, i18n: w.i18n, urgency: 'urgent', by: 'agent', sessionName: 'Machines', openCap: OPEN_CAP });
         id = it && it.id ? it.id : null;
         if (!id) code = 'no-id';
       } catch (e) { code = codeOf(e); }
@@ -213,11 +221,9 @@ function create({ userTodos = null, dataDir = null, log = () => {}, now = () => 
     }
     seen[w.key] = now();
     save();
-    // B-a824 law 2: a notice of the same machine filed before the key (the release's, one a push) goes with this newer one
-    if (w.notice) { const m = paramsOf(w).machine; settleWhere((i) => !i.itemKey && i.id !== id && paramsOf(i).machine === m); }
     // r12943: the journal names the machine by its KEY and the versions — never the item's words (a name a person gave the machine)
     const vers = kind === 'upgrade-pushed' ? ` ${paramsOf(w).from} → ${paramsOf(w).to}` : '';
-    log(`[device-alerts] ${kind} ${hkOf}${vers} — told the owner (For you, ${w.notice ? 'a notice' : 'urgent'})`);
+    log(`[device-alerts] ${kind} ${hkOf}${vers} — told the owner (For you, urgent)`);
     return { filed: true, key: w.key, id };
   }
   /** B-a824 laws 2 + 4: settle the open upgrade NOTICES `pred` picks, by the list's own batch door (one save, one broadcast) → how many */

@@ -458,7 +458,7 @@ class DeviceManager {
       if (led.tries >= 3) { led.final = true; next = press ? 'three tries spent — the owner\'s press spent the last: given up for this version' : 'three tries spent: given up for this version'; }   // r14897 (8)
       else next = `try ${led.tries + 1} at the next hello`;
     }
-    if (led.tries >= 3 && !led.gaveUp) this._giveUp(led, from, expected, info);
+    if (led.tries >= 3 && !SIG.REFUSALS.includes(code)) { if (!led.gaveUp) this._giveUp(led, from, expected, info); else this._saidStuck(led, from, expected, info); }   // unit 3: the machine's one item, re-worded at each later failure
     this._ledgerWrite(expected, led);
     this._journalLine(`[agentd] update try ${led.tries} to ${expected} of machine ${this._machineKey()}${press ? ' (the owner\'s press)' : ''}: ${code}${led.bytes != null && led.size != null ? ` after ${led.bytes} of ${led.size} bytes` : ''}${dropped ? ' — its link dropped' : ''} — ${next}`);
   }
@@ -491,7 +491,13 @@ class DeviceManager {
     led.gaveUp = true;
     this._log(`[agentd] daemon stays at ${from} after ${led.tries} upgrade attempts to ${expected} — using it as-is (capability-gated); ${led.final ? 'GIVEN UP for this version. Fix the device install manually.' : 'its next tries at its marks.'}`);
     try { global.__vsEvent?.('agentd-upgrade-stuck', { detail: `${from}→${expected}` }); } catch { }
-    try { this._onUpgradeStuck?.(from, expected, { platform: info && info.platform, capabilities: info && info.capabilities }); } catch { }
+    this._saidStuck(led, from, expected, info);
+  }
+  /** device-update unit 3 (the owner's form A, 主开发 r14914): THE MACHINE's ONE ITEM is told the record's facts at the third failed try
+   *  and at EVERY failed try after it (the item is re-worded in place, never a second one): the tries, the last try's closed word, the next
+   *  try's time (0 once the version is given up), whether it is given up. A signature refusal never comes here (its own urgent item). */
+  _saidStuck(led, from, expected, info = null) {
+    try { this._onUpgradeStuck?.(from, expected, { platform: info && info.platform, capabilities: info && info.capabilities, tries: led.tries, code: led.code || null, nextAt: led.final ? 0 : (Number(led.nextAt) || 0), final: !!led.final }); } catch { }
   }
   /** the machine a try line names: the hub's key for it (dev:<device id> | host:<row id>), never the name a person gave it */
   _machineKey() { return this._helloKey || (this._transport && this._transport.kind === 'local' ? 'local' : 'unknown'); }
@@ -2618,4 +2624,10 @@ function helloAckVerdict(msg) {
   return { ok: true };
 }
 
-module.exports = { posixShellRefusal, posixShellFailed, replyError, DeviceManager, helloAckVerdict, HELLO_BOUNDS, TERMINAL_REFUSALS, UPDATE_PRESS_REFUSALS };
+// device-update unit 3 (the owner's form A, r14914 (3)): EVERY CLOSED CODE WORD A TRY CAN WRITE in its record — the bounds' own (the
+// spaced kind), the release's road (not-converged, unsigned-local-build), a throw of this hub's own with no code (error), the device's own
+// (bundle-not-synced: it could not write the bundle; op-not-allowed: its own list) and its signature refusals. The person's item says each
+// in a sentence of its own (src/server/device-upgrade-watch.js CAUSE_WORDS — a census holds them equal); a word outside it (a device's
+// code by shape, kb's named limit) says the one plain «unknown» sentence
+const TRY_CODES = Object.freeze([...SPACED_CODES, 'not-converged', 'unsigned-local-build', 'error', 'bundle-not-synced', 'op-not-allowed', ...SIG.REFUSALS]);
+module.exports = { posixShellRefusal, posixShellFailed, replyError, DeviceManager, helloAckVerdict, HELLO_BOUNDS, TERMINAL_REFUSALS, UPDATE_PRESS_REFUSALS, TRY_CODES };

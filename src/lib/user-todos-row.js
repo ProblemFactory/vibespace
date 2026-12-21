@@ -949,7 +949,7 @@ export function applyLive(el, item, ctx) {
     c.disabled = false;   // r10911: every other control stays free while a reply is in flight (its send says it works)
     c.title = rs.enabled ? t('Reply with "{label}"', { label }) : box.reopen ? t('Reopen and send "{label}"', { label }) : why;
   });
-  movedLine(el.querySelector(':scope > .ut-body'), ctx && ctx.movedOf && item && ctx.movedOf(item.id) ? ctx.movedWords() : '', 'ut-moved');
+  movedLine(el.querySelector(':scope > .ut-body'), ctx && ctx.movedOf && item && ctx.movedOf(item.id) ? ctx.movedWords(item.id) : '', 'ut-moved');   // device-update unit 3: by the item (a refused «Try again» says its own sentence)
   if (item && ctx && ctx.isWorking) paintWorking(el, item.id, ctx.isWorking, ctx.workingWords ? ctx.workingWords() : '');   // r10911: the press in flight, again after a repaint
   const note = el.querySelector(':scope > .ut-body > .ut-reply > .ut-reply-why');
   if (note) {

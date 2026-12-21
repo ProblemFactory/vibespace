@@ -218,7 +218,7 @@ console.log('⑨ the judge\'s candidates · the badge rows · the toast rule');
   ok(!badT.length, 'toastWorthy: an arrival in band 1 or 2 raises a toast; a decision, an ask, a notice moves a number only', badT);
 }
 
-console.log('⑩ DECISION 8 — a signed forward agent upgrade is a NOTICE; a bad signature or a downgrade stays urgent');
+console.log('⑩ DECISION 8, superseded by FORM A (device-update unit 3, 主开发 r14914 (5)) — a signed forward agent upgrade files NOTHING; a bad signature or a downgrade stays urgent');
 {
   const filed = [];
   const da = DA.create({ userTodos: { add: (k, o) => { filed.push(o); return { id: 'x' + filed.length }; } } });
@@ -227,9 +227,9 @@ console.log('⑩ DECISION 8 — a signed forward agent upgrade is a NOTICE; a ba
   da.file('upgrade-pushed', { hostKey: 'h2', machine: 'M2', from: '2.369.317', to: '2.369.300', by: 'system:device-upgrade' });
   da.file('upgrade-pushed', { hostKey: 'h3', machine: 'M3', from: '?', to: '2.369.317', by: 'system:device-upgrade' });
   const placed = filed.map((o) => [o.kind || 'action', o.urgency, A.rowOf({ id: 'i', ...o }, NOW).band]);
-  eq(placed, [['notice', 'normal', 0], ['action', 'urgent', 1], ['action', 'urgent', 1], ['action', 'urgent', 1]], 'signed + forward ⇒ a notice (out of the list: a grey count) · a bad signature, a DOWNGRADE, an unreadable version ⇒ urgent, band 1');
+  eq(placed, [['action', 'urgent', 1], ['action', 'urgent', 1], ['action', 'urgent', 1]], 'signed + forward ⇒ nothing filed (the machine\'s activity line keeps it) · a bad signature, a DOWNGRADE, an unreadable version ⇒ urgent, band 1');
   const r = A.needsMe(filed.map((o, k) => A.rowOf({ id: 'i' + k, ...o }, NOW)), NOW);
-  ok(r.counts.notices === 1 && r.counts[1] === 3, 'a fleet roll of signed upgrades moves the grey count, never the urgent band');
+  ok(r.counts.notices === 0 && r.counts[1] === 3, 'a fleet roll of signed upgrades moves no number at all — the urgent band holds the three');
 }
 
 console.log('⑪ the policy seam (lanes ② and ③)');

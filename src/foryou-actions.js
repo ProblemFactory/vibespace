@@ -153,6 +153,14 @@ const ROWS = Object.freeze([
   // Unit 3 (D3) files its DEVICE-kind item under the same type (action.kind 'device'): it opens the same dialog, which holds
   // the machine's device-key section (Forget the device key) — one door for the machine's keys
   { type: 'host-key', identity: 'hostId', producer: 'src/server/host-key-watch.js', waits: false, answer: 'reply', card: 'none', handled: true, chat: true, kind: 'check', scope: 'group', opens: 'host-key-dialog' },
+  // device-update unit 3 — THE OWNER's FORM A (2026-12-21, 主开发 r14914): a machine whose agent update failed three times — its ONE item
+  // (identity `hostId`: the machines list's id, the press door's), re-worded in place by src/server/device-upgrade-watch.js and gone by
+  // itself once the machine stands at the version. Its ONE button presses one try now (the cookie door POST /api/hosts/:id/agent-update);
+  // a refusal is said on the item's own line in its sentence (AGENT_UPDATE_PRESS_WORDS), never a toast
+  { type: 'agent-update-failed', identity: 'hostId', producer: 'src/server/device-upgrade-watch.js', waits: false, answer: 'buttons', card: 'row', handled: true, chat: true, kind: 'check', scope: 'group',
+    buttons: Object.freeze([
+      Object.freeze({ answer: 'retry', label: i18nKey('Try once more'), title: i18nKey('Try this machine\'s agent update once now'), door: 'agent-update' }),
+    ]) },
   // ── vault ──
   { type: 'automation-ask', identity: 'askId', producer: 'src/server/automation-engine.js', waits: false, answer: 'buttons', card: 'row', handled: true, chat: true, kind: 'approval', cli: C('vibespace-api', 'an automation key\'s first use', 'own'), scope: 'conversation' },
   { type: 'vault-run-ask', identity: 'askId', producer: 'src/server/vault-run-door.js', waits: false, answer: 'buttons', card: 'row', handled: true, chat: true, kind: 'approval', cli: C('vibespace-vault', 'run', 'wait'), scope: 'conversation', localizeDetail: true, decide: 'person', ends: ['allowed', 'always', 'denied', 'expired', 'ask-expired', 'ask-over', 'ask-changed', 'vault_locked', 'conversation-gone'], stamp: 'allow' },   // r7c (the owner's ruling «A»): past its 60 s the command is refused and the card stays answerable — an Allow then lets the agent's next run of that command through once (r8: the door marks it `action.late`; the client never infers it from its own clock)   // int361: + vault-agent-own r25's late-card end (conversation-gone) and vault-use-grants r7's localizeDetail (its plain detail lines through t())
@@ -303,6 +311,27 @@ const PARKED_ASK_TYPES = Object.freeze(['main-ask', 'helper-ask']);
 const isParkedAsk = (item) => !!(item && item.action && PARKED_ASK_TYPES.includes(item.action.type));
 const CLOSERS = Object.freeze(['hide', 'producer']);   // a row's `closer` (absent = the generic ✓ / ✕ / ↺)
 const ROW_OF = Object.freeze(Object.fromEntries(ROWS.map((r) => [r.type, r])));
+// device-update unit 3 — THE OWNER's FORM A (主开发 r14914 (4)): «Try once more» (the card's «再试一次») refused, said on the item's own line in a sentence of its
+// own — every closed code of the press (src/agentd/client.js UPDATE_PRESS_REFUSALS) and of its door (src/server/exit-routes.js), a census
+// holds them equal; nothing is interrupted by a refusal
+const AGENT_UPDATE_PRESS_WORDS = Object.freeze({
+  'in-use': i18nKey('In use — it tries again once the machine is free'),
+  'not-connected': i18nKey('The machine is not connected — it tries again when it connects'),
+  'at-version': i18nKey('The machine already runs this version'),
+  'in-flight': i18nKey('An update of this machine is already running'),
+  'no-bundle': i18nKey('This VibeSpace has no agent update to send'),
+  downgrade: i18nKey('The machine already runs a newer agent'),
+  'refused-by-signature': i18nKey('The machine refused this update\'s signature — it is not sent again'),
+  'unsigned-build': i18nKey('This VibeSpace\'s agent build is not the signed release, so it sends none'),
+  'not-allowed': i18nKey('This machine\'s settings do not allow agent updates'),
+  'asks-first': i18nKey('This machine asks first — answer its own card'),
+  'hub-own': i18nKey('This machine\'s agent updates with VibeSpace itself'),
+  'hosts-unread': i18nKey('The machines list cannot be read right now — try again in a moment'),
+  host_not_found: i18nKey('This machine is no longer in the list'),
+  human_only: i18nKey('Only you can press this, on this page'),
+  cross_site: i18nKey('Only you can press this, on this page'),
+  failed: i18nKey('The update could not be tried'),
+});
 // lane ui-needs-a-button (the verifier's list for picks 3–6 — STORED WORDS; closure 3 — the census): a For-you item keeps the
 // words its hub FILED (the i18n {key, params} it stored) and the page draws them with t(key) at any later time — so a template an
 // older hub already filed is still drawn after the update. A key the last release STORED that no producer files any more stays a
@@ -315,6 +344,13 @@ const ROW_OF = Object.freeze(Object.fromEntries(ROWS.map((r) => [r.type, r])));
 // list is not kept by hand: test-needs-doors ⑩ reads every producer's stored words in this tree and in the last release (git) — a
 // release-stored sentence keeps its rows or is named here.
 const STORED_WORDS_LEGACY = Object.freeze({
+  // device-update unit 3 — THE OWNER's FORM A (主开发 r14914): the machine's «could not update» item took its new words (one item a
+  // machine, the last try's cause, its next try, «Try once more»); the old title and its two lines stored on items a hub up to the release this
+  // tree was cut from filed stay drawable — their zh / ja rows kept. `left` names that release (THE LAW OF `left`: the last that stored
+  // them) — a restack onto a later release names the later one
+  'agent-update-stuck-title': Object.freeze({ left: '2.369.452', filedBy: 'src/server/device-upgrade-watch.js', key: '{machine}: its agent could not update ({from} → {to})' }),
+  'agent-update-stuck-tried': Object.freeze({ left: '2.369.452', filedBy: 'src/server/device-upgrade-watch.js', key: 'VibeSpace tried 3 times to update the device agent on {machine} from {from} to {to}; it stayed at {from}.' }),
+  'agent-update-stuck-step': Object.freeze({ left: '2.369.452', filedBy: 'src/server/device-upgrade-watch.js', key: "The one step: rerun the device's install command (Remote → {machine} → Pairing command). This item resolves itself when the device reports {to}." }),
   // B-1bdf unit 2a's follow (主开发 r9243 (3), lane card-door-in-chat): the sign-in card's words took a DASH for the colon after the kind
   // (the For-you store's belt masked the file word after «key:» in the stored text); the colon sentences stored on the items a hub up to
   // 2.369.447 filed stay drawable — their zh / ja rows kept; `left` names 2.369.447, the LAST release that stored them (主开发 r9552:
@@ -1512,6 +1548,7 @@ const FORYOU_HEADS = Object.freeze({
 function headWordOf(name, t) { return typeof name === 'string' && Object.prototype.hasOwnProperty.call(FORYOU_HEADS, name) ? t(FORYOU_HEADS[name]) : name; }
 
 module.exports = {
+  AGENT_UPDATE_PRESS_WORDS,   // device-update unit 3: «Try once more» refused, its sentence by code
   receiptWords,   // r5176 (4)
   arrivalWords,
   PAGE_TYPES, PAGE_CARDS, pageCardOf, vaultCardOf, PARKED_ASK_TYPES, isParkedAsk, FORYOU_HEADS, headWordOf, buttonsOf, buttonsNoteOf, OPENS, opensOf, endWordsOf, plainWordsOf, ROWS, ROW_OF, CHECK_AGAIN_TYPES, ANSWERS, CARDS, ACTION_IDENTITY, WAIT_ACTIONS, CARD_ACTION_TYPES, ANSWER_ACTION_TYPES, KINDS, KIND_WORDS: ONE, SURFACES, BY_TYPE, BY_ORIGIN, IDENTITY_FIELDS, SKEW_MS, FILED_WINDOW_MS, needOf, needsOf, recordsOf, placementOf, flowPlan, drawnAt, filingIndex, dockWords, dockOf, newestFirst, announceWords, settledWords, surfaceOf, FILED, filedLine, PERSON_DECIDES, DECISION_ROWS, DECISION_ENDS, endsOf, STAMPS, isDecisionRow, offersClosers, CLOSERS, HIDDEN_BY, POINTER_ROWS, isPointer, isHidden, PRODUCER_ROWS, isProducerClosed, producerRefusal, closersOf, expiryWords, VIEWERS, VIEWER_ROLE, canDecide, clockWords, clockWordsPattern, decidedStamp, decisionCard, grantLifeOf, grantWords, verbsOf, runCardOf, standingCardOf, runStripOf, RUN_STRIP_MAX, factsDroppedWords, FACTS_DROPPED_WORDS, RUN_ALWAYS_WHY, RUN_WHY_AGAIN, RUN_HOSTS_WHY, RUN_MASKING, RUN_SHAPE, RUN_CMD_BODY_MAX, RUN_CMD_MAX, deadlineOf, DEADLINE_WORDS, DEADLINE_LIVE_MS, DEADLINE_WARN_MS, OUTCOME_ENDS, endOf, ruledOf, doorOf, STORED_WORDS_LEGACY

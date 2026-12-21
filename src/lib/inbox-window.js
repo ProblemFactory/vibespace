@@ -214,7 +214,7 @@ export function openInboxWindow(app, { itemId = null, sessionKey = null, scope: 
       el.append(dot, b);
       el.dataset.sig = p.sig;
     }
-    movedLine(el.querySelector(':scope > .iw-row-body'), model.movedOf(e.item.id) ? model.movedWords() : '', 'iw-row-moved');   // r10866: its one line
+    movedLine(el.querySelector(':scope > .iw-row-body'), model.movedOf(e.item.id) ? model.movedWords(e.item.id) : '', 'iw-row-moved');   // r10866: its one line (device-update unit 3: by the item)
     if (el.getAttribute('aria-selected') !== String(on)) el.setAttribute('aria-selected', String(on));
   };
   const listRow = (e) => {
@@ -642,7 +642,7 @@ export function openInboxWindow(app, { itemId = null, sessionKey = null, scope: 
     else if (c.why.parentNode !== c.reply) c.reply.prepend(c.why); // above the box (lane inbox-reply-dead-session)
     // r10866 (A PRESS SAYS WHAT IT SAW): the copy THIS paint drew — the pane's every press acts on it and carries its digest
     c.drawn = it; if (it.rowShown) c.el.dataset.shown = it.rowShown; else delete c.el.dataset.shown;
-    const mvW = model.movedOf(it.id) ? model.movedWords() : '';
+    const mvW = model.movedOf(it.id) ? model.movedWords(it.id) : '';
     if (c.moved.textContent !== mvW) c.moved.textContent = mvW;
     c.moved.style.display = mvW ? '' : 'none';
     patchBoardPane();
