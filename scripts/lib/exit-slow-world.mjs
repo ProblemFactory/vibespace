@@ -160,7 +160,28 @@ const phone = async () => {
 };
 // B-1217 (13) unit 2: the boot is the navigation's own (loadPage for a navigate call, afterNavigation for one the PAGE makes —
 // scripts/cdp-page-load.mjs: the old document is marked, a timeout is a named red); afterBoot() is what follows the boot
+// kept AS IT IS (主开发 r14627): row B-0673's road (⑦, cancelBackRoad — its probe leg and its four notices) and the forward measure
+// (test-exit-forward-measure imports it) keep the fixed 900 ms; every other road's boot takes afterBootFact
 const afterBoot = async () => { await waitFor('!app.layoutManager._restoring', 15000); await sleep(900); };
+// 主开发 r14627 (a): THE FIXED WAIT AFTER A BOOT IS THE FACT IT STOOD FOR. The wait before it (the autosave gate, _restoring — it opens
+// 5 s after the restore, src/lib/layout.js) stays. Then: the restore ended (B-c87d's _bootRestoring); on a phone with the back guard on,
+// the page's sentinel stands (the guard armed at its install — back-guard.js isSentinel's shape) and the phone's first screen has run
+// (its inbox's first snapshot: bootHome runs in that same task; a `?` link skips it); and the history (its length, the entry, its state)
+// and the service worker's control (the client registers none) read the SAME twice, a turn of the page apart (a frame, then a task —
+// never two reads in one millisecond). The old wait is its CEILING: a ceiling reached prints one line (a fact that never came true is
+// otherwise unseen) and the road goes on as it did
+const BOOT_FACTS = `(() => { const a = window.app, phone = !!(a && a.isMobile), guard = phone && a.settings?.get?.('mobile.backGuard') !== false; return { restored: !!a && a.layoutManager?._bootRestoring !== true, sentinel: !guard || !!(history.state && typeof history.state === 'object' && history.state.vs === 1), home: !phone || !!location.search || !!(a && a._inboxModel && a._inboxModel.loaded), len: history.length, at: globalThis.navigation?.currentEntry?.index ?? null, st: JSON.stringify(history.state), sw: !!navigator.serviceWorker?.controller, loc: location.pathname + location.search }; })()`;
+const bootSettled = async (ceiling, where) => {
+  const t0 = Date.now(); let last = null;
+  while (Date.now() - t0 < ceiling) {
+    last = await evalJs(`(async () => { const read = () => ${BOOT_FACTS}; const a = read(), t1 = performance.now(); await new Promise((res) => { let d = false; const go = () => { if (!d) { d = true; setTimeout(res, 0); } }; requestAnimationFrame(go); setTimeout(go, 50); }); const b = read(); return { a, b, gap: Math.round((performance.now() - t1) * 10) / 10 }; })()`).catch((e) => ({ error: String(e && e.message || e) }));
+    if (last && last.a && last.gap >= 1 && last.a.restored && last.a.sentinel && last.a.home && JSON.stringify(last.a) === JSON.stringify(last.b)) return true;
+    await sleep(50);
+  }
+  console.log(`  · after a boot (${where}): its facts did not settle within the ${ceiling} ms ceiling — ${JSON.stringify(last).replace(/\b\d{1,3}(?:\.\d{1,3}){3}(?::\d+)?/g, '<addr>')}`);   // a page error's words never print an address
+  return false;
+};
+const afterBootFact = async (where) => { await waitFor('!app.layoutManager._restoring', 15000); await bootSettled(900, where); };
 const atHome = async () => { await evalJs('document.querySelectorAll("[data-popover]").forEach((e) => e.remove()); if (!app.sidebar.isOpen) app.sidebar.toggle(true); true'); await sleep(300); };
 const toasts = () => evalJs(`[...document.querySelectorAll('#global-toasts .global-toast-body')].map((e) => e.textContent)`).catch(() => []);
 const TOAST = 'Press back again to exit';
@@ -217,9 +238,9 @@ let lastJoint = null;
 const iframeRoad = async (prev, tag) => {
   await phone();
   await cdp('Page.navigate', { url: prev }); await sleep(600);
-  await loadPage(cdp, ORIGIN + '/', { bootMs: 25000 }); await afterBoot(); await tapAt(191, 300);
+  await loadPage(cdp, ORIGIN + '/', { bootMs: 25000 }); await afterBootFact(`${tag}'s first boot`); await tapAt(191, 300);
   lastJoint = await jointStep({ cdp, evalJs, tapAt, sleep, cdpPort: CDP_PORT, linkUrl: AUX + '/link' }); // the joint step, from the frame's own numbers (scripts/joint-step.mjs)
-  await afterNavigation(cdp, () => evalJs(`location.href = '/?session=exit-slow-${tag}'; true`), { bootMs: 25000, what: 'after location.href = /?session=exit-slow-…' }); await afterBoot(); await tapAt(191, 300);
+  await afterNavigation(cdp, () => evalJs(`location.href = '/?session=exit-slow-${tag}'; true`), { bootMs: 25000, what: 'after location.href = /?session=exit-slow-…' }); await afterBootFact(`${tag}'s ? load`); await tapAt(191, 300);
   await atHome(); await browserBack(300);
   return (await toasts()).includes(TOAST);
 };
