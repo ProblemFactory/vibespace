@@ -2,6 +2,42 @@
 
 What changed for you, newest first. Engineers' notes: docs/changelog-engineering.md.
 
+## 2.369.452 — 2026-12-21
+
+### Added
+- Antigravity pools: a conversation at its limit can move to another of the pool's accounts; For you asks first, or set the pool to «Move without asking».
+- Public URLs (frp): when a relay client VibeSpace cannot prove is its own keeps public addresses from changing, For you says so and its row says what is known.
+- Gmail: when you add back a mailbox you had removed, its archive of older mail is shown again, and the account card says so.
+
+### Changed
+- Files: when a delete fails, the notice now says why (for several items, the first reason).
+- Antigravity: while a message waits for a running turn that started subagents, the queue now also says how many are still working, or that none are.
+- On a slow data folder, Stop on a Background Work job now says when it waits for the job's process record; if the next read fails too, press Stop again.
+- Removing a channel account now also removes its API access settings; a new account that gets the same id no longer inherits them.
+
+### Fixed
+- Background Work when VibeSpace runs on a Mac: a running job is now known as running, so Stop stops it and a service is not started a second time.
+- VibeSpace no longer stalls while slow storage saves a Background Work job's run, or when a stop meets a process stuck on a hung mount, which is left running.
+- Agent browser: when an agent opens a page with a size in the conversation's own browser, the page now takes that size; the size used to be refused.
+- Antigravity: a reply shows as finished, with its pictures, as soon as its text ends, not only at the next tool call or the end of the turn.
+- Antigravity: a chat opened or reloaded while a turn runs can no longer show one model call's tokens as the conversation's total in the status bar.
+- Codex: once the card of an image the agent looked at shows that look's picture, a late answer no longer hides it behind a line saying it could not be shown.
+- Codex: a terminal conversation an older version made with Fork… that ended while VibeSpace was down keeps the name you gave it, its account and why it stopped.
+- Machines over ssh with zsh as the login shell, as on a Mac: Resume is no longer wrongly refused as not responding, and the Design window opens a folder there.
+- Resuming a Claude or Codex chat on a machine reached by ssh alone whose login shell is zsh no longer warns every time that another process may be writing it.
+- Copying or moving a folder between machines no longer fails when its name, or the path it goes to, contains a backslash.
+- Agent browser: when a browser is set aside or deleted permanently but the list's record of it is not on disk in time, the page now says so.
+- Agent browser: a set-aside browser folder that a restart left unlisted now appears under Deleted profiles (kept aside), so you can delete it permanently.
+- In Mounts in a narrow sidebar, the note saying where connected folders live now wraps a long folder path instead of pushing the column sideways.
+- In What it may use, a Sign-in credentials row no longer repeats its own words after you open or close a section or resize the window.
+- On a machine reached by ssh whose login shell is fish, csh or tcsh, a chat's worktree mark no longer stays on a folder that is not a worktree.
+
+### Security
+- While a cloud storage sign-in is open, its OAuth client secret no longer shows in this machine's process list.
+- Agent browser: if a profile fails to start on a paired machine, the error you and agents read now masks the name and password inside any address in it.
+- A file delete request that names no path is now refused; on a paired machine it used to mean that machine's whole home folder.
+- Chats over ssh: a folder name with a quote or a backslash can no longer run as a command on that machine when the chat checks for a linked worktree.
+
 ## 2.369.451 — 2026-12-20
 
 ### Added
