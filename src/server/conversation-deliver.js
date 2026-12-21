@@ -2811,8 +2811,8 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
   }
   /** B-60a0 (主开发 r12130 / r12131): A JUMP's VERDICT — the sender's level against what the target's harness can do NOW, read
    *  by the send route BEFORE anything is posted and again by the ladder at its door (the target's turn may begin between).
-   *  A conversation ANOTHER machine of this hub runs (paired to it, or reached by ssh) is this hub's own, but no level rides that road yet (U5 carries one over
-   *  it): NOT SERVED YET, as a level no wrapper serves; a target with no turn
+   *  A conversation ANOTHER machine of this hub runs (paired to it, or reached by ssh) is this hub's own, but no level rides that road (r14768: its input has
+   *  no receipt — the kb names the limit and why): REFUSED, as a level no wrapper serves; a target with no turn
    *  running (idle, stopped, or not yet known busy) is SERVED as the wake it is, its level unused; a busy target whose harness
    *  takes a message into its running turn (the descriptor's 'cli-inbox': the CLI reads it at its next step) is served at
    *  the gap that way; every other level on a busy target waits for a wrapper that serves it — refused with its words, never
@@ -2828,8 +2828,8 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
     if (!JUMP_LEVELS.includes(level)) return { ok: false, code: 'bad-jump', why: `a jump's level is one of ${JUMP_LEVELS.join(', ')}` };
     const s = localSessionFor(cid);
     // r12158 S2: ONE RULE for a conversation another machine runs, whichever record the hub holds of it — a local record of a far
-    // session (its `host`) or only a machine's claim (ownerHostOf): not served yet (U5 carries a level over that road)
-    if (s ? !!s.host : !!ownerHostOf(cid)) return { ok: false, code: 'jump-unserved', why: 'it runs on another machine of this hub (one paired to it, or one it reaches by ssh), and a jump does not reach that machine yet — nothing was sent; send it without --jump' };
+    // session (its `host`) or only a machine's claim (ownerHostOf): refused — a jump does not reach that machine (r14768: no level rides that road)
+    if (s ? !!s.host : !!ownerHostOf(cid)) return { ok: false, code: 'jump-unserved', why: 'it runs on another machine of this hub (one paired to it, or one it reaches by ssh), and a jump does not reach that machine — nothing was sent; send it without --jump' };
     if (!s) return { ok: true, outcome: 'idle', stopped: true };   // r12158 S1: not running here nor there — its resume owed: the level never acts
     if (busyOf(cid) !== true) return { ok: true, outcome: 'idle' };
     if (level === 'gap' && capsOf(s.backend).peerDelivery === 'cli-inbox') return { ok: true, outcome: 'into-turn' };

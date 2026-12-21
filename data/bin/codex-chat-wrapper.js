@@ -493,7 +493,7 @@ const JOURNAL = SJ ? SJ.create({ file: bufferFile, rewrite: () => { if (writeTim
 if (JOURNAL) meta.caps.fence = SJ.FENCE_VERSION;   // a restoring hub asks this wrapper's fence (session-stdout's gate)
 // B-60a0 U4 (主开发 r14060): A MESSAGE THAT JUMPS THE QUEUE — the agent's head line, the words and the one kill road are src/jump-kill.js
 // (PURE, every wrapper's); the advert names the levels this wrapper serves (U2's contract: the hub reads it). None on a paired machine's
-// transport (U5 carries a level over that road).
+// transport, and none rides that road: the hub's door refuses a jump to that machine (r14768).
 let JK = null; try { JK = require(path.join(__dirname, '..', '..', 'src', 'jump-kill.js')); } catch { JK = null; }
 const JUMP_SERVED = REMOTE_SID || !JK || typeof JK.jumpHead !== 'function' || typeof JK.jumpNoticeText !== 'function' ? [] : typeof JK.killWithDescendants === 'function' ? ['now', 'kill'] : ['now'];   // r14085 (5): «kill» — the one kill road is in the file
 if (JUMP_SERVED.length) meta.caps.jumpLevels = JUMP_SERVED;

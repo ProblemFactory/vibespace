@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // B-60a0 U1 (主开发 r12130 / r12131, lane bl-jobs): A MESSAGE THAT JUMPS THE QUEUE — THE HUB's PART. Gate row `test-msg-jump`, fast.
 // The sender's level (`vibespace-msg send <agent> --jump gap|now|kill`) is judged in full BEFORE anything is posted, and again
-// at the delivery ladder's door; a jump is a wake in every count and pace; a machine paired to this hub is not served yet; an idle
+// at the delivery ladder's door; a jump is a wake in every count and pace; a machine paired to this hub is refused (no «yet»); an idle
 // target is served as the wake it is; a busy target is served only where its harness takes the message into its running turn
 // (the gap, through the CLI's own inbox) — every other level waits for a wrapper that serves it (U2 / U3), refused with words.
 //   §1 THE ROUTE over the REAL agent routes, the REAL groups engine and the REAL ladder (stand-in sessions, a stand-in CLI inbox,
@@ -191,7 +191,7 @@ const PAIRED_FROM = "    if (s ? !!s.host : !!ownerHostOf(cid)) return";
 const leg8 = async (w) => { const r = await w.send('epsilon', 'gap'); return { r, posts: w.posts.length }; };
 {
   const g = await leg8(world());
-  ok(g.r.status === 409 && g.r.body.code === 'jump-unserved' && /another machine of this hub \(one paired to it, or one it reaches by ssh\), and a jump does not reach that machine yet/.test(g.r.body.error) && g.posts === 0, '(8) a conversation on a machine PAIRED to this hub ⇒ 409 jump-unserved, NOT SERVED YET (r12134: this hub\'s own conversation; U5 carries a level there)', g);
+  ok(g.r.status === 409 && g.r.body.code === 'jump-unserved' && /another machine of this hub \(one paired to it, or one it reaches by ssh\), and a jump does not reach that machine — nothing was sent; send it without --jump$/.test(g.r.body.error) && g.posts === 0, '(8) a conversation on a machine PAIRED to this hub ⇒ 409 jump-unserved, REFUSED in words that say only what is true (r12134: this hub\'s own conversation; r14768: no «yet» — no level rides that road)', g);
   const x = await leg8(world({ DELIVER: red(LADDER, PAIRED_FROM, "    if (false) return", 'crosses') }));
   ok(!(x.r.status === 409 && /another machine of this hub/.test(String(x.r.body.error))), '(8) RED: a ladder that never asks where it runs posts the jump toward that machine as a plain wake', x);
 }
@@ -199,7 +199,7 @@ const FAR_FROM = "    if (s ? !!s.host : !!ownerHostOf(cid)) return";
 const leg8b = async (w) => { const r = await w.send('phi', 'gap'); return { r, posts: w.posts.length }; };
 {
   const g = await leg8b(world());
-  ok(g.r.status === 409 && g.r.body.code === 'jump-unserved' && /another machine of this hub/.test(g.r.body.error) && g.posts === 0, '(8b) ONE RULE for another machine (r12158 S2): a LOCAL record of a far session (its host) is refused the same — not served yet', g);
+  ok(g.r.status === 409 && g.r.body.code === 'jump-unserved' && /another machine of this hub/.test(g.r.body.error) && g.posts === 0, '(8b) ONE RULE for another machine (r12158 S2): a LOCAL record of a far session (its host) is refused the same', g);
   const x = await leg8b(world({ DELIVER: red(LADDER, FAR_FROM, "    if (!s && !!ownerHostOf(cid)) return", 'far-local-passes') }));
   ok(x.r.status === 200, '(8b) RED: the claim-only rule lets a local record of a far session pass as if local', x);
 }
@@ -609,7 +609,7 @@ const leg51 = async (caps, mods = {}, cid = C, name = 'gamma', backend = 'antigr
 // A6 ANOTHER MACHINE STAYS UNSERVED (U1's S2), whatever the advert says
 {
   const g = await leg51(ADV, {}, F, 'phi');
-  ok(g.r.status === 409 && g.r.body.code === 'jump-unserved' && /another machine of this hub/.test(g.r.body.error) && g.frames.length === 0, 'A6 a local record of a FAR session adverting «now»: still not served (a level rides no road to another machine yet)', { status: g.r.status, code: g.r.body.code });
+  ok(g.r.status === 409 && g.r.body.code === 'jump-unserved' && /another machine of this hub/.test(g.r.body.error) && g.frames.length === 0, 'A6 a local record of a FAR session adverting «now»: still refused (no level rides the road to another machine)', { status: g.r.status, code: g.r.body.code });
   const LINE = SRC(LADDER).split('\n').find((l) => l.includes('if (s ? !!s.host : !!ownerHostOf(cid)) return')) + '\n';
   const x = await leg51(ADV, { DELIVER: red(LADDER, LINE, '', 'advert-over-far') }, F, 'phi');
   ok(!(x.r.status === 409 && /another machine of this hub/.test(String(x.r.body.error || ''))) && x.r.status !== 200, 'A6 RED: a verdict without the far rule no longer says the far session runs on another machine (the rung\'s own predicate, r13239 (2), still keeps the frame off it: refused by other words)', { status: x.r.status, code: x.r.body.code, error: String(x.r.body.error || '').slice(0, 80) });

@@ -209,7 +209,7 @@ try { PI = require(path.join(__dirname, '..', '..', 'src', 'proc-identity.js'));
 // B-60a0 U3 (主开发 r13948 / r13950): A PEER's MESSAGE THAT JUMPS THE QUEUE — the restart's list (the ONE builder, beside the adapter's
 // fork flags: src/harnesses/claude-transport.js claudeRestartArgs) and the one kill road (src/jump-kill.js), required at the start.
 // The advert (caps.jumpLevels) names only what THIS process serves: «now» with the kill road's module (its agent line is spelled there),
-// «kill» with the restart's builder too; a REMOTE session's CLI runs on its device — no level here (U5 carries one over that road).
+// «kill» with the restart's builder too; a REMOTE session's CLI runs on its device — no level here, and none rides that road: the hub's door refuses a jump to that machine (r14768).
 let RA = null, RCWD = null, RML = null, RSM = null; try { ({ claudeRestartArgs: RA, claudeRestartCwd: RCWD, claudeModeLost: RML, claudeSpawnMode: RSM } = require(path.join(__dirname, '..', '..', 'src', 'harnesses', 'claude-transport.js'))); } catch { RA = null; RCWD = null; RML = null; RSM = null; }   // r13973 J1: the restart's list AND its folder; r13983 N7: what of the mode did not come back
 let JK = null; try { JK = require(path.join(__dirname, '..', '..', 'src', 'jump-kill.js')); } catch { JK = null; }
 const JUMP_SERVED = OFFSET_MODE || REMOTE_SID || !JK || typeof JK.jumpHead !== 'function' ? [] : (typeof RA === 'function' && typeof RCWD === 'function' && typeof JK.killWithDescendants === 'function' ? ['now', 'kill'] : ['now']);

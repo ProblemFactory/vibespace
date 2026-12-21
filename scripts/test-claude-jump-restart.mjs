@@ -220,7 +220,7 @@ section('J9 — a replaced handle\'s late chunk is never read as the new CLI\'s;
   r.send(frame('now'));
   await until(() => !!r.rec((x) => x.type === 'peer_result'), 6000);
   const no = r.rec((x) => x.type === 'peer_result');
-  ok(!caps.jumpLevels && !!no && no.ok === false && /serves no «now» jump/.test(no.reason || '') && no.text === TEXT, 'a wrapper whose CLI runs on another machine adverts no level and refuses one, its words back (U5 carries a level over that road)', { caps: caps.jumpLevels, no });
+  ok(!caps.jumpLevels && !!no && no.ok === false && /serves no «now» jump/.test(no.reason || '') && no.text === TEXT, 'a wrapper whose CLI runs on another machine adverts no level and refuses one, its words back (no level rides that road: the hub\'s door refuses a jump to that machine, r14768)', { caps: caps.jumpLevels, no });
   await r.end();
 });
 

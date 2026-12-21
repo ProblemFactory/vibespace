@@ -122,8 +122,8 @@ process.stdin.on('data', (d) => {
     //   list → {data:[…], nextCursor}
     //   delete → {deleted:true} (queuedSubmissionId; there is NO 'remove' verb)
     //   steer → {turnId}, or -32600 with the server's own message text
-    //   turn end → the APP-SERVER drains the queue itself (an add on an idle
-    //   thread starts a turn with no turn/start from us — measured)
+    //   turn end → the APP-SERVER drains the queue itself. An add on an IDLE thread: this stub only stores it, on purpose — no
+    //   leg here adds to an idle thread; the real rule is read by test-queue-steer's ⑩ with the real app-server (r14766 (2))
     if (m.method === 'thread/queue/add') {
       const q = { id: 'q' + (++qseq), input: m.params.input, clientUserMessageId: m.params.clientUserMessageId };
       queue.push(q);

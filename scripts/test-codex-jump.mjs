@@ -175,7 +175,7 @@ section('IDLE / REFUSED / ADVERT — the wake it is; a level it does not serve; 
   await w.end();
   const r = start('remote', { env: { VIBESPACE_REMOTE_SID: 'remote-leg' } });
   await until(() => !!recOf(r.meta), 6000);
-  ok(!((recOf(r.meta) || {}).caps || {}).jumpLevels, 'a wrapper whose program runs on another machine adverts no level (U5 carries one over that road)');
+  ok(!((recOf(r.meta) || {}).caps || {}).jumpLevels, 'a wrapper whose program runs on another machine adverts no level (no level rides that road: the hub\'s door refuses a jump to that machine, r14768)');
   await r.end();
 });
 
