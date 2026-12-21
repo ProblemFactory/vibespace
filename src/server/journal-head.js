@@ -31,6 +31,7 @@ const READ_MAX = 32 * 1024 * 1024;      // a whole read takes at most the newest
 const END_MAX = 4 * 1024 * 1024;        // the head's end read at a hub life's first trim (a seeded ring holds at most the wrapper's 800 000 characters)
 const QUEUE_MAX = 64 * 1024 * 1024;     // unwritten cuts held at most; past it the keep has failed (a storage that never answers)
 const PAGE = 1024 * 1024;               // a read's page (one decode a turn)
+const RING_BOUND = 1200000;             // the hub's ring of the stream (acp-events: past it the ring is cut) — the cuts a whole read keeps for its fold, at most this (round 360 A)
 // the dtach attach's clear-screen preamble that can lead the wrapper's first line (src/server/stdout/acp-events.js, its twin)
 const DTACH_CLEAR_PREAMBLE = /^(?:\x1b\[H|\x1b\[[0-3]?J)+/;
 const RECORD_LINE = /^\{"ts":"[^"\n]*","type":"acp",/;
@@ -61,11 +62,11 @@ const onlyHere = (store, s) => !!store && (store.cardsOnlyHere === true || (keep
 /** A FAILED KEEP (round 354 M4): the session's keep has failed for this hub life — its unwritten cuts and every later one stay IN MEMORY
  *  (session._headHeld, bounded by QUEUE_MAX: past it the oldest goes, said once by the session's id), the whole read joins them after the
  *  head; the session reads no ring alone and is held «cards-only-here». Said once by its id, never its words. */
-function failed(session, sid, err, log) {
+function failed(session, sid, err, log, { fromFlight = false } = {}) {   // fromFlight: the job in flight failed (its batch is not on disk — round 360 s2)
   if (session._headFailed) return;
   session._headFailed = (err && err.code) || 'EWRITE';
   const K = session._headKeep;
-  session._headHeld = K ? K.unwritten() : [];
+  session._headHeld = K ? K.unwritten(fromFlight) : [];
   try { log(`[journal-head] ${sid}: its kept head could not be written (${session._headFailed}) — held whole («cards-only-here») for this hub life, its later cuts kept in memory`); } catch { }
 }
 /** a cut kept in memory after a failed keep (M4), the oldest let go past QUEUE_MAX — said once */
@@ -97,7 +98,8 @@ function keepOf(session, sid, { buffersDir, writer = null, log = (l) => console.
       if (written > READ_MAX && !session._headPassed) { session._headPassed = true; try { log(`[journal-head] ${sid}: its kept head passed its read bound (${READ_MAX} bytes) — held whole («cards-only-here») for this hub life`); } catch { } }   // this life's own bytes already past it (a whole read judges the file's size too)
       return;
     }
-    failed(session, sid, err, log);
+    if (session._headFailed) { const lost = q.splice(0, n); session._headHeld = lost.concat(session._headHeld || []); return; }   // s2: the in-flight batch of a keep that failed meanwhile, held now (in order)
+    failed(session, sid, err, log, { fromFlight: true });
   };
   const opts = { name: 'journal-head.write', produce, onWritten, mode: 0o600, makeDir: true, rotateAt: HEAD_ROTATE, allowEmpty: false };
   const K = session._headKeep = {
@@ -109,7 +111,7 @@ function keepOf(session, sid, { buffersDir, writer = null, log = (l) => console.
       q.push(text); queued += text.length;
       try { W().dirty(file, opts); } catch (e) { failed(session, sid, e, log); }
     },
-    unwritten() { const out = q.slice(); q.length = 0; queued = 0; return out; },
+    unwritten(withFlight = false) { const out = withFlight ? q.slice() : q.slice(inFlight); if (withFlight) inFlight = 0; q.length = withFlight ? 0 : inFlight; queued = q.reduce((n, t) => n + t.length, 0); return out; },   // s2: a batch still in flight stays with its job — it lands on disk, or fails and is held then
     forget() {
       K.ended = true; session._headEnded = true;
       q.length = 0; queued = 0;
@@ -157,7 +159,12 @@ function keepCut(session, sid, cutText, opts = {}) {
   try {
     if (!session || session._headEnded) return;   // M3: an ended session keeps nothing
     session._headCuts = (session._headCuts || 0) + 1;
-    if (session._wholeReads > 0) (session._cutsWhileRead || (session._cutsWhileRead = [])).push(String(cutText || ''));   // M2: a whole read between its snapshot and its rebuild
+    if (session._wholeReads > 0) {   // M2: a whole read between its snapshot and its rebuild — round 360 A: at most RING_BOUND characters, the oldest let go
+      const L = session._cutsWhileRead || (session._cutsWhileRead = []);
+      L.push(String(cutText || ''));
+      let n = L.reduce((m, t) => m + t.length, 0);
+      while (n > RING_BOUND && L.length > 1) n -= L.shift().length;
+    }
     const text = recordLinesOf(cutText);
     if (!text) return;   // a cut of no record (acks alone): the seam is still ahead
     if (session._headFailed) { holdCut(session, sid, text, opts.log || ((l) => console.warn(l))); return; }   // M4
@@ -165,18 +172,20 @@ function keepCut(session, sid, cutText, opts = {}) {
     if (!K) return;
     const first = session._headJoined !== true;
     session._headJoined = true;
-    const step = first ? () => headEnd(K.file).then((end) => K.push((end.torn ? '\n' : '') + text.slice(RING.seamOverlap(end.text, text))), () => K.push(text)) : () => K.push(text);
+    const step = first ? () => headEnd(K.file).then((end) => K.push((end.torn ? '\n' : '') + text.slice(RING.seamOverlap(end.text.slice(0, end.text.lastIndexOf('\n') + 1), text))), () => K.push(text)) : () => K.push(text);   // s4 (round 360): the seam against the end's whole lines, then the fresh line
     session._headChain = (session._headChain || Promise.resolve()).then(step, step);
   } catch { }
 }
 
 /** The head of a session, its newest READ_MAX, read in PAGES off the loop after the writer's landing for its file — each page whole lines,
  *  handed back as a list (round 354 M5 (c): never one string of the whole head). → [page text…], oldest first */
-async function readHead(session, sid, { buffersDir } = {}) {
+async function readHead(session, sid, { buffersDir, wait = true } = {}) {
   const file = headFileOf(buffersDir, sid);
   if (!file) return [];
-  try { if (session && session._headChain) await session._headChain; } catch { }
-  try { if (session && session._headKeep) await session._headKeep.landed(); } catch { }
+  if (wait) {
+    try { if (session && session._headChain) await session._headChain; } catch { }
+    try { if (session && session._headKeep) await session._headKeep.landed(); } catch { }
+  }
   const files = [];
   let left = READ_MAX;
   for (const f of [file, `${file}.1`]) {   // the newest first: the live file, then the rotated copy's end
@@ -222,21 +231,30 @@ function readerWords(store, session, sid, { buffersDir = null, ringOnly = false 
  *  the seam (asked of the head's END alone) while the ring was not trimmed since its seed, plainly after.
  *  → { parts: [text…] (each whole lines, the head's pages then the held cuts), ring (the text of the ring to parse), snapshot (the ring as
  *  taken — the reader folds what the stream writes after it, M2) } */
-function wholeText(session, sid, { buffersDir } = {}) {
-  return RING.inLine(async () => {
-    for (let round = 0; round < RING.TAIL_ROUNDS; round++) {
+async function wholeText(session, sid, { buffersDir } = {}) {
+  for (let round = 0; round < RING.TAIL_ROUNDS; round++) {
+    // round 360 s1: the session's chain and the writer's landing awaited OUTSIDE the hub's one ring line (a slow data disk never holds
+    // another conversation's ring read); the count check inside covers a cut that comes after
+    try { if (session && session._headChain) await session._headChain; } catch { }
+    try { if (session && session._headKeep) await session._headKeep.landed(); } catch { }
+    const got = await RING.inLine(async () => {
       const cuts0 = (session && session._headCuts) || 0;
-      const pages = await readHead(session, sid, { buffersDir });
-      if (((session && session._headCuts) || 0) !== cuts0) continue;   // a cut moved while the head was read: read it again
+      const pages = await readHead(session, sid, { buffersDir, wait: false });
+      if (((session && session._headCuts) || 0) !== cuts0) return null;   // a cut moved while the head was read: read it again
       // THE CHECK's TURN — no await since the count was read again
       const snapshot = String((session && session.buffer) || ''), held = session && session._headHeld ? session._headHeld.slice() : [];
       const parts = pages.concat(held);
       if (!parts.length || (session && session._headJoined === true)) return { parts, ring: snapshot, snapshot };
+      // round 360 B: the seam asked of the TRAILING parts joined until they hold the ring's length, bounded as the first trim's own read
+      // of the head's end (END_MAX) — never one string of the whole head
       const recs = recordLinesOf(snapshot);
-      return { parts, ring: recs.slice(RING.seamOverlap(parts[parts.length - 1], recs)), snapshot };
-    }
-    throw Object.assign(new Error(`the kept head moved under each of ${RING.TAIL_ROUNDS} reads`), { code: 'EHEADMOVED' });
-  });
+      let tail = '';
+      for (let i = parts.length - 1; i >= 0 && tail.length < Math.min(recs.length, END_MAX); i--) tail = parts[i] + tail;
+      return { parts, ring: recs.slice(RING.seamOverlap(tail, recs)), snapshot };
+    });
+    if (got) return got;
+  }
+  throw Object.assign(new Error(`the kept head moved under each of ${RING.TAIL_ROUNDS} reads`), { code: 'EHEADMOVED' });
 }
 
-module.exports = { headFileOf, recordLinesOf, keepsHead, ringReadable, onlyHere, keepCut, keepOf, forgetFile, headEnd, readHead, wholeText, readerWords, HEAD_ROTATE, READ_MAX, END_MAX, QUEUE_MAX };
+module.exports = { RING_BOUND, headFileOf, recordLinesOf, keepsHead, ringReadable, onlyHere, keepCut, keepOf, forgetFile, headEnd, readHead, wholeText, readerWords, HEAD_ROTATE, READ_MAX, END_MAX, QUEUE_MAX };

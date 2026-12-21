@@ -143,6 +143,7 @@ async function parseAcpBufferRecordsAsync(buffer, sliceMs = 20) {
 // B-54e3 (主开发 r14483 round 350, r14493 round 352): THE RING-ONLY READ — in THE hub's one ring line (src/ring-read.js: one ring read at a
 // time, codex's and this reader's alike), its tail joined by the one exact rule, every parse in slices (a re-read after a cut too)
 const RING = require('./ring-read.js');
+const FOLD_GIVE_BACK_MS = 5 * 60 * 1000;   // B-54e3 round 360 A: a whole read's snapshot waits this long for its rebuild's raw(), then gives its count back
 const readRingWithTail = (session) => RING.readWithTail(() => String((session && session.buffer) || ''), (text) => parseAcpBufferRecordsAsync(text), async (recs, text) => recs.concat(await parseAcpBufferRecordsAsync(text)));
 
 /** ACP ToolKind → the chat view's semantic fold kinds (chat.collapseKinds vocabulary). */
@@ -1198,14 +1199,13 @@ class AcpSessionMessages {
     // B-54e3 THE KEPT HEAD (主开发 r14502): the WHOLE reader of a store that keeps heads gets its whole text from the hub (`wholeRead`, handed
     // by src/server/mounts-plugins-wiring.js — src/server/journal-head.js wholeText: the head off the loop after the writer's landing, then
     // the ring, joined at the seam), parsed in slices; the ring-only reader above reads no head. Neither module rides into the device bundle
-    else if (typeof wholeRead === 'function') this.rawAsync = (o = {}) => (this._rawAsync = this._rawAsync || this._wholeAsync(wholeRead, o));
+    else if (typeof wholeRead === 'function') this.rawAsync = (o = {}) => (o && o.statusOnly ? Promise.resolve(null) : (this._rawAsync = this._rawAsync || this._wholeAsync(wholeRead, o)));   // round 360 s3: a status ask is no whole read and memoes nothing (its raw() parses the ring, a later whole read answers whole)
   }
   /** B-54e3 THE KEPT HEAD, a whole read (round 354): the parts (the head's pages, the held cuts) parsed PAGE BY PAGE in slices, then the
    *  ring; the answer assigned whole (S5: a synchronous raw() before it does not freeze it). A status ask (`statusOnly`) parses the ring alone,
    *  as before the head (M5 (a)). A read that failed (EHEADMOVED, or the head unreadable) answers the ring and says «not loaded» by the
    *  reader's own word — never a short text silently. The snapshot is kept: the rebuild's raw() folds what the stream wrote after it (M2). */
-  async _wholeAsync(wholeRead, { statusOnly = false } = {}) {
-    if (statusOnly) return (this._all = parseAcpBufferRecords(this._session?.buffer || ''));
+  async _wholeAsync(wholeRead) {
     const s = this._session;
     if (s) s._wholeReads = (s._wholeReads || 0) + 1;   // M2: the cuts made from now on are kept for this read's fold
     try {
@@ -1214,6 +1214,10 @@ class AcpSessionMessages {
       for (const part of got.parts) { const recs = await parseAcpBufferRecordsAsync(part); for (const r of recs) all.push(r); }
       for (const r of await parseAcpBufferRecordsAsync(got.ring)) all.push(r);
       this._snapRing = got.snapshot;
+      // round 360 A: a read ABANDONED before its rebuild (a reload, a socket dropped while it waited) gives its count back — the cuts kept
+      // for its fold stop, and a raw() after that bound says «not loaded» rather than a history missing what the stream wrote since
+      this._foldTimer = setTimeout(() => { if (this._snapRing == null) return; this._snapRing = null; this._foldLate = true; this._foldDone(s); }, FOLD_GIVE_BACK_MS);
+      if (this._foldTimer && this._foldTimer.unref) this._foldTimer.unref();
       return (this._all = all);
     } catch (e) {
       this.notLoaded = 'transcript_reader_restarting'; this.notLoadedWhy = (e && e.code) || 'EHEAD';   // the page's line: «not loaded yet, or not all of it … fills in by itself»
@@ -1226,6 +1230,7 @@ class AcpSessionMessages {
   _foldTail() {
     const s = this._session, snap = this._snapRing;
     this._snapRing = null;
+    if (this._foldTimer) { clearTimeout(this._foldTimer); this._foldTimer = null; }
     const now = String(s?.buffer || '');
     let tail = RING.tailSince(snap, now);
     if (tail === null && s && Array.isArray(s._cutsWhileRead)) tail = RING.tailSince(snap, s._cutsWhileRead.join('') + now);
@@ -1237,7 +1242,7 @@ class AcpSessionMessages {
   _foldDone(s) { if (s && s._wholeReads > 0) { s._wholeReads--; if (!s._wholeReads) s._cutsWhileRead = null; } }
   _ensureParsed() { if (!this._all) this._all = parseAcpBufferRecords(this._session?.buffer || ''); }
   get total() { this._ensureParsed(); return this._all.length; }
-  raw() { this._ensureParsed(); if (this._snapRing != null) this._foldTail(); return this._all; }
+  raw() { this._ensureParsed(); if (this._snapRing != null) this._foldTail(); else if (this._foldLate) { this._foldLate = false; this.notLoaded = 'transcript_reader_restarting'; this.notLoadedWhy = 'fold-late'; } return this._all; }
   tail(n = 50) { this._ensureParsed(); return this._all.slice(-n); }
   slice(offset, limit) { this._ensureParsed(); return this._all.slice(offset, offset + limit); }
   get isStreaming() { return !!this.wrapperMeta()?.streaming; }

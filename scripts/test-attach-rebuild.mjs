@@ -1657,7 +1657,8 @@ console.log('— ⑤ row B-422c: a rebuild of a history the reader refused (notL
             if (land) await land;
             return { one: text.includes(R(1)), ring: text.includes(R(9)) };
           };
-          const HDnoWait = require(mcA('b54e3-head-wait', REPO).write('src/server/journal-head.js', anchA(anchA(hdSrc, '  try { if (session && session._headChain) await session._headChain; } catch { }\n', '', 'b54e3-head-wait-chain'), '  try { if (session && session._headKeep) await session._headKeep.landed(); } catch { }\n', '   // B-54e3 RED: the read does not wait\n', 'b54e3-head-wait'), 'b54e3-head-wait'));
+          const noWaitSrc = anchA(hdSrc, '    try { if (session && session._headChain) await session._headChain; } catch { }\n    try { if (session && session._headKeep) await session._headKeep.landed(); } catch { }\n', '    /* B-54e3 RED: the read does not wait */\n', 'b54e3-head-wait', { count: 2 });
+          const HDnoWait = require(mcA('b54e3-head-wait', REPO).write('src/server/journal-head.js', noWaitSrc, 'b54e3-head-wait'));
           const LW = await landing(HD, 'land'), LWR = await landing(HDnoWait, 'land-red');
           ok(LW.one && LW.ring && !LWR.one && LWR.ring,
             `B-54e3 THE KEPT HEAD (f): a whole read asked while the cut's append is on its way waits for the writer's landing and reads it (${JSON.stringify(LW)}); RED (a read that does not wait): the cut is missing (${JSON.stringify(LWR)})`, JSON.stringify({ LW, LWR }));
@@ -1687,7 +1688,7 @@ console.log('— ⑤ row B-422c: a rebuild of a history the reader refused (notL
             const t = recs(got);
             return { counts: [1, 2, 3, 4, 5, 6, 7].map((k) => countOf(t, k)), err: got.err || null };
           };
-          const HDnoCheck = require(mcA('b54e3-m1', REPO).write('src/server/journal-head.js', anchA(hdSrc, "      if (((session && session._headCuts) || 0) !== cuts0) continue;   // a cut moved while the head was read: read it again\n", '', 'b54e3-m1'), 'b54e3-m1'));
+          const HDnoCheck = require(mcA('b54e3-m1', REPO).write('src/server/journal-head.js', anchA(hdSrc, "      if (((session && session._headCuts) || 0) !== cuts0) return null;   // a cut moved while the head was read: read it again\n", '', 'b54e3-m1'), 'b54e3-m1'));
           const T1 = await midTrim(HD, 'm1'), T1R = await midTrim(HDnoCheck, 'm1-red');
           ok(T1.counts.every((n) => n === 1) && T1R.counts.some((n) => n === 0),
             `B-54e3 ROUND 354 M1: a trim during a whole read — every record once (${JSON.stringify(T1)}); RED (the re-check removed): the cut is in neither part (${JSON.stringify(T1R)})`, JSON.stringify({ T1, T1R }));
@@ -1695,7 +1696,7 @@ console.log('— ⑤ row B-422c: a rebuild of a history the reader refused (notL
           // M2: THE REBUILD's TURN folds what the stream wrote after the whole read's snapshot — a record written between rawAsync and the
           // rebuild's raw(), and one more with a trim between. RED: the fold removed (the records go to the manager the rebuild throws away)
           const acSrc2 = fs.readFileSync(path.join(REPO, 'src/acp-message-manager.js'), 'utf8');
-          const ACPnoFold = require(mcA('b54e3-m2', REPO).write('src/acp-message-manager.js', anchA(acSrc2, '  raw() { this._ensureParsed(); if (this._snapRing != null) this._foldTail(); return this._all; }', '  raw() { this._ensureParsed(); return this._all; }   // B-54e3 RED: no fold', 'b54e3-m2'), 'b54e3-m2'));
+          const ACPnoFold = require(mcA('b54e3-m2', REPO).write('src/acp-message-manager.js', anchA(acSrc2, '  raw() { this._ensureParsed(); if (this._snapRing != null) this._foldTail(); else if (this._foldLate) {', '  raw() { this._ensureParsed(); if (false) this._foldTail(); else if (this._foldLate) {   // B-54e3 RED: no fold', 'b54e3-m2'), 'b54e3-m2'));
           const fold = async (M, tag, { trim }) => {
             const dir = dirOf(tag), sid = `sess-m2-${tag}`, s = { backend: 'opencode', mode: 'chat', buffer: R(1) + R(2) };
             const r = new M.AcpSessionMessages(s, sid, { buffersDir: dir, wholeRead: () => HD.wholeText(s, sid, { buffersDir: dir }) });
@@ -1738,7 +1739,7 @@ console.log('— ⑤ row B-422c: a rebuild of a history the reader refused (notL
             const t = recs(await M.wholeText(s, sid, { buffersDir: dir }));
             return { counts: [1, 2, 3, 4].map((k) => countOf(t, k)), failed: s._headFailed || null };
           };
-          const HDdrop = require(mcA('b54e3-m4', REPO).write('src/server/journal-head.js', anchA(anchA(hdSrc, '  session._headHeld = K ? K.unwritten() : [];\n', '  session._headHeld = [];   // B-54e3 RED: dropped\n', 'b54e3-m4'), '  H.push(text);\n', '  /* B-54e3 RED: not held */\n', 'b54e3-m4b'), 'b54e3-m4'));
+          const HDdrop = require(mcA('b54e3-m4', REPO).write('src/server/journal-head.js', anchA(anchA(hdSrc, '  session._headHeld = K ? K.unwritten(fromFlight) : [];\n', '  session._headHeld = [];   // B-54e3 RED: dropped\n', 'b54e3-m4'), '  H.push(text);\n', '  /* B-54e3 RED: not held */\n', 'b54e3-m4b'), 'b54e3-m4'));
           const H4 = await heldOf(HD, 'm4'), H4R = await heldOf(HDdrop, 'm4-red');
           ok(H4.failed === 'ENOSPC' && H4.counts.every((n) => n === 1) && H4R.counts[1] === 0 && H4R.counts[2] === 0,
             `B-54e3 ROUND 354 M4: a failed keep holds its cuts in memory and the whole read joins them (${JSON.stringify(H4)}); RED (dropped): the cuts are gone (${JSON.stringify(H4R)})`, JSON.stringify({ H4, H4R }));
@@ -1755,7 +1756,7 @@ console.log('— ⑤ row B-422c: a rebuild of a history the reader refused (notL
             return { pages: pages.length, whole: pages.every((p) => p.endsWith('\n')), held: M.onlyHere(store, s), ring: M.ringReadable(store, s) };
           };
           const B1 = await bound(HDsmall, 's1'), B1R = await bound(HDsmallR, 's1-red');
-          const M5 = { line: /function wholeText\([^)]*\) \{\n  return RING\.inLine\(async \(\) => \{/.test(hdSrc), pages: B1.pages > 1 && B1.whole };
+          const M5 = { line: /async function wholeText\([^)]*\) \{[\s\S]{0,900}const got = await RING\.inLine\(async \(\) => \{/.test(hdSrc), pages: B1.pages > 1 && B1.whole };
           ok(M5.line && M5.pages && B1.held === true && B1.ring === false && B1R.ring === true,
             `B-54e3 ROUND 354 M5 (b) (c) + S1: the whole read in the one ring line, the head in pages of whole lines (${JSON.stringify(M5)}); past its read bound the session is held whole (${JSON.stringify(B1)}); RED (no bound word): it reads its ring alone (${JSON.stringify(B1R)})`, JSON.stringify({ M5, B1, B1R }));
 
@@ -1792,6 +1793,160 @@ console.log('— ⑤ row B-422c: a rebuild of a history the reader refused (notL
           const ACPfirst = require(mcA('b54e3-s5', REPO).write('src/acp-message-manager.js', anchA(acSrc2, '      return (this._all = all);\n    } catch (e) {', '      return (this._all = this._all || all);   // B-54e3 RED: the first answer kept\n    } catch (e) {', 'b54e3-s5'), 'b54e3-s5'));
           const S5 = await syncFirst(ACPM, 's5'), S5R = await syncFirst(ACPfirst, 's5-red');
           ok(S5.one && !S5R.one, `B-54e3 ROUND 354 S5: a synchronous raw() before the whole read resolves — the whole answer wins (${JSON.stringify(S5)}); RED (the first answer kept): the head is lost (${JSON.stringify(S5R)})`, JSON.stringify({ S5, S5R }));
+
+          // ROUND 360 (主开发 r14595), THE FOLLOW's FOLLOW — each leg with its red control by construction
+          const acSrc3 = fs.readFileSync(path.join(REPO, 'src/acp-message-manager.js'), 'utf8');
+          // A: AN ABANDONED WHOLE READ — resolved, raw() never called, then five trims: the cuts kept for it stay within the ring's bound and its
+          // count comes back at its give-back (a test-sized bound here); a later attach folds right. RED: the bound and the give-back removed —
+          // the list grows by every cut
+          const ACPgive = require(mcA('b54e3-a', REPO).write('src/acp-message-manager.js', anchA(acSrc3, 'const FOLD_GIVE_BACK_MS = 5 * 60 * 1000;', 'const FOLD_GIVE_BACK_MS = 20;   // a test-sized bound', 'b54e3-a'), 'b54e3-a'));
+          const ACPnoGive = require(mcA('b54e3-ar', REPO).write('src/acp-message-manager.js', anchA(acSrc3, "      this._foldTimer = setTimeout(() => { if (this._snapRing == null) return; this._snapRing = null; this._foldLate = true; this._foldDone(s); }, FOLD_GIVE_BACK_MS);", '      /* B-54e3 RED: no give-back */', 'b54e3-ar'), 'b54e3-ar'));
+          const HDnoBound = require(mcA('b54e3-ar2', REPO).write('src/server/journal-head.js', anchA(hdSrc, '      while (n > RING_BOUND && L.length > 1) n -= L.shift().length;\n', '', 'b54e3-ar2'), 'b54e3-ar2'));
+          const abandoned = async (Reader, M, tag) => {
+            const dir = dirOf(tag), sid = `sess-a-${tag}`, s = { backend: 'opencode', mode: 'chat', buffer: R(1) };
+            const r = new Reader.AcpSessionMessages(s, sid, { buffersDir: dir, wholeRead: () => M.wholeText(s, sid, { buffersDir: dir }) });
+            await r.rawAsync();   // the attach dropped here — no raw()
+            const big = 'x'.repeat(380000) + '\n';
+            for (let k = 0; k < 5; k++) { M.keepCut(s, sid, big + R(10 + k), { buffersDir: dir, writer: syncWriter() }); await s._headChain; }
+            await new Promise((res) => setTimeout(res, 60));
+            const kept = (s._cutsWhileRead || []).reduce((n, t) => n + t.length, 0), count = s._wholeReads || 0;
+            const r2 = new Reader.AcpSessionMessages(s, sid, { buffersDir: dir, wholeRead: () => M.wholeText(s, sid, { buffersDir: dir }) });
+            await r2.rawAsync(); s.buffer += R(99);
+            const t = JSON.stringify(r2.raw());
+            return { kept, count, later: t.includes('record 99') && !r2.notLoaded };
+          };
+          const A1 = await abandoned(ACPgive, HD, 'a'), A1R = await abandoned(ACPnoGive, HDnoBound, 'a-red');
+          ok(A1.kept <= HD.RING_BOUND && A1.count === 0 && A1.later && A1R.kept > HD.RING_BOUND,
+            `B-54e3 ROUND 360 A: a whole read abandoned before its rebuild — the cuts kept for it stay within the ring's bound and its count comes back (${JSON.stringify(A1)}); RED (no bound, no give-back): the list grows by every cut (${JSON.stringify(A1R)})`, JSON.stringify({ A1, A1R }));
+
+          // B: THE READ's SEAM ON THE TRAILING PAGES — a head of several pages (a test-sized page) and a seeded ring that overlaps its last
+          // 500 000 characters: every record once. RED: the seam asked of the last page alone — the overlap drawn twice
+          const pageSrc = anchA(hdSrc, 'const PAGE = 1024 * 1024;', 'const PAGE = 65536;   // a test-sized page', 'b54e3-b');
+          const HDpage = require(mcA('b54e3-b', REPO).write('src/server/journal-head.js', pageSrc, 'b54e3-b'));
+          const HDpageR = require(mcA('b54e3-br', REPO).write('src/server/journal-head.js', anchA(pageSrc, '      for (let i = parts.length - 1; i >= 0 && tail.length < Math.min(recs.length, END_MAX); i--) tail = parts[i] + tail;\n', '      tail = parts[parts.length - 1];   // B-54e3 RED: the last page alone\n', 'b54e3-br'), 'b54e3-br'));
+          const longSeam = async (M, tag) => {
+            const dir = dirOf(tag), sid = `sess-b-${tag}`;
+            const recsAll = Array.from({ length: 6000 }, (_, k) => R(k, `seam record ${k} ` + 'q'.repeat(150)));
+            const head = recsAll.join(''); fs.writeFileSync(path.join(dir, `${sid}.head`), head);
+            let from = recsAll.length, size = 0; while (size < 500000) { from--; size += recsAll[from].length; }
+            const s = { backend: 'opencode', mode: 'chat', buffer: recsAll.slice(from).join('') + R(7000, 'after the head') };   // a restart's seeded ring: overlaps the head's last 500 000 characters
+            const got = await M.wholeText(s, sid, { buffersDir: dir }), t = got.parts.join('') + got.ring;
+            const cnt = (i) => t.split(recsAll[i]).length - 1;
+            return { last: cnt(recsAll.length - 1) === 1, firstOverlap: cnt(from) === 1, after: t.includes('after the head') };
+          };
+          const B2 = await longSeam(HDpage, 'b'), B2R = await longSeam(HDpageR, 'b-red');
+          ok(B2.last && B2.firstOverlap && B2.after && !B2R.last,
+            `B-54e3 ROUND 360 B: a head of several pages and a seeded ring overlapping its last 500 000 characters — every record once, the seam asked of the trailing pages to the ring's length (${JSON.stringify(B2)}); RED (the last page alone): the overlap drawn twice (${JSON.stringify(B2R)})`, JSON.stringify({ B2, B2R }));
+
+          // s1: NO WAIT FOR A DISK INSIDE THE ONE LINE — a session's landing held open: another session's ring read answers meanwhile. RED: the
+          // waits inside the line (the other read stands behind the stuck disk)
+          const s1Src = anchA(anchA(hdSrc, '    try { if (session && session._headChain) await session._headChain; } catch { }\n    try { if (session && session._headKeep) await session._headKeep.landed(); } catch { }\n    const got = await RING.inLine(async () => {\n', '    const got = await RING.inLine(async () => {\n', 'b54e3-s1w'), "      const pages = await readHead(session, sid, { buffersDir, wait: false });", "      const pages = await readHead(session, sid, { buffersDir, wait: true });   // B-54e3 RED: the waits inside the line", 'b54e3-s1w2');
+          const HDinLine = require(mcA('b54e3-s1w', REPO).write('src/server/journal-head.js', s1Src, 'b54e3-s1w'));
+          const stuck = async (M, tag) => {
+            const dir = dirOf(tag), sid = `sess-s1w-${tag}`, s = { backend: 'opencode', mode: 'chat', buffer: R(2) };
+            let release = null; const gate = new Promise((r) => { release = r; });
+            const W = { dirty(file, o) { const p = o.produce(); if (p && p.append) gate.then(() => { fs.appendFileSync(file, p.append); o.onWritten(true, null); }); }, durable: () => gate.then(() => true), forget() { } };
+            M.keepCut(s, sid, R(1), { buffersDir: dir, writer: W }); await s._headChain;
+            const reading = M.wholeText(s, sid, { buffersDir: dir });
+            const other = new ACPM.AcpSessionMessages({ backend: 'antigravity', mode: 'chat', buffer: R(5) }, 'other-ring', { ringOnly: true });
+            const answered = await Promise.race([other.rawAsync().then(() => true), new Promise((r) => setTimeout(() => r(false), 400))]);
+            release(); await reading;
+            return { answered };
+          };
+          const W1 = await stuck(HD, 's1w'), W1R = await stuck(HDinLine, 's1w-red');
+          ok(W1.answered && !W1R.answered, `B-54e3 ROUND 360 s1: a session's landing held open — another session's ring read answers meanwhile (${JSON.stringify(W1)}); RED (the waits inside the one line): it stands behind the stuck disk (${JSON.stringify(W1R)})`, JSON.stringify({ W1, W1R }));
+
+          // s2: A KEEP THAT FAILS WHILE A BATCH IS IN FLIGHT — that batch lands on disk and is not held too: every record once. RED: the queue
+          // taken whole (the in-flight batch on disk AND held)
+          const HDtwice = require(mcA('b54e3-s2f', REPO).write('src/server/journal-head.js', anchA(hdSrc, '  session._headHeld = K ? K.unwritten(fromFlight) : [];', '  session._headHeld = K ? K.unwritten(true) : [];   // B-54e3 RED: the batch in flight taken too', 'b54e3-s2f'), 'b54e3-s2f'));
+          const inFlightFail = async (M, tag) => {
+            const dir = dirOf(tag), sid = `sess-s2f-${tag}`, s = { backend: 'opencode', mode: 'chat', buffer: '' };
+            let release = null, calls = 0; const gate = new Promise((r) => { release = r; });
+            const W = { dirty(file, o) { calls++; if (calls === 1) { const p = o.produce(); gate.then(() => { fs.appendFileSync(file, p.append); o.onWritten(true, null); }); return; } throw Object.assign(new Error('a refused folder'), { code: 'EFOLDER' }); }, durable: () => gate.then(() => true), forget() { } };
+            M.keepCut(s, sid, R(1), { buffersDir: dir, writer: W, log: () => { } }); await s._headChain;   // its batch in flight
+            M.keepCut(s, sid, R(2), { buffersDir: dir, writer: W, log: () => { } }); await s._headChain;   // the keep fails here
+            release(); await gate; await turns(2);
+            s.buffer = R(3);
+            const t = recs(await M.wholeText(s, sid, { buffersDir: dir }));
+            return { counts: [1, 2, 3].map((k) => countOf(t, k)), failed: s._headFailed || null };
+          };
+          const F2s = await inFlightFail(HD, 's2f'), F2sR = await inFlightFail(HDtwice, 's2f-red');
+          ok(F2s.failed === 'EFOLDER' && F2s.counts.every((n) => n === 1) && F2sR.counts[0] === 2,
+            `B-54e3 ROUND 360 s2: a keep that fails while a batch is in flight — the batch lands, held only what never left (${JSON.stringify(F2s)}); RED (the queue taken whole): the batch drawn twice (${JSON.stringify(F2sR)})`, JSON.stringify({ F2s, F2sR }));
+
+          // s3: A STATUS ASK FIRST memoes nothing — a later whole read on that reader reads the head. RED: the status answer memoed
+          const ACPmemo = require(mcA('b54e3-s3m', REPO).write('src/acp-message-manager.js', anchA(acSrc3, "(o && o.statusOnly ? Promise.resolve(null) : (this._rawAsync = this._rawAsync || this._wholeAsync(wholeRead, o)))", "(this._rawAsync = this._rawAsync || (o && o.statusOnly ? Promise.resolve(this._all = parseAcpBufferRecords(this._session?.buffer || '')) : this._wholeAsync(wholeRead, o)))   /* B-54e3 RED: memoed */", 'b54e3-s3m'), 'b54e3-s3m'));
+          const statusFirst = async (M, tag) => {
+            const dir = dirOf(tag), sid = `sess-s3m-${tag}`, s = { backend: 'opencode', mode: 'chat', buffer: R(2) };
+            fs.writeFileSync(path.join(dir, `${sid}.head`), R(1));
+            const r = new M.AcpSessionMessages(s, sid, { buffersDir: dir, wholeRead: () => HD.wholeText(s, sid, { buffersDir: dir }) });
+            await r.rawAsync({ statusOnly: true }); await r.rawAsync();
+            return { head: JSON.stringify(r.raw()).includes('record 1') };
+          };
+          const S3m = await statusFirst(ACPM, 's3m'), S3mR = await statusFirst(ACPmemo, 's3m-red');
+          ok(S3m.head && !S3mR.head, `B-54e3 ROUND 360 s3: a status ask first memoes nothing — the whole read after it reads the head (${JSON.stringify(S3m)}); RED (memoed): the ring alone (${JSON.stringify(S3mR)})`, JSON.stringify({ S3m, S3mR }));
+
+          // s4: AN OVERLAP AND A TORN LAST LINE — the seam is asked of the end's whole lines, then the fresh line: the line stands whole. RED:
+          // the seam over the torn fragment (the fragment matches as a prefix and the line is cut in two)
+          const HDfrag = require(mcA('b54e3-s4f', REPO).write('src/server/journal-head.js', anchA(hdSrc, 'RING.seamOverlap(end.text.slice(0, end.text.lastIndexOf(\'\\n\') + 1), text)', 'RING.seamOverlap(end.text, text)', 'b54e3-s4f'), 'b54e3-s4f'));
+          const tornSeam = async (M, tag) => {
+            const dir = dirOf(tag), sid = `sess-s4f-${tag}`, s = { backend: 'opencode', mode: 'chat', buffer: '' };
+            fs.writeFileSync(path.join(dir, `${sid}.head`), R(1) + R(2) + R(3).slice(0, 30));
+            M.keepCut(s, sid, R(2) + R(3) + R(4), { buffersDir: dir, writer: syncWriter() }); await s._headChain;
+            const lines = fs.readFileSync(path.join(dir, `${sid}.head`), 'utf8').split('\n');
+            return { three: lines.filter((l) => l === R(3).trimEnd()).length, two: lines.filter((l) => l === R(2).trimEnd()).length };
+          };
+          const T4 = await tornSeam(HD, 's4f'), T4R = await tornSeam(HDfrag, 's4f-red');
+          ok(T4.three === 1 && T4.two === 1 && T4R.three === 0, `B-54e3 ROUND 360 s4: an overlap and a torn last line — every record once, whole (${JSON.stringify(T4)}); RED (the seam over the fragment): the line cut in two (${JSON.stringify(T4R)})`, JSON.stringify({ T4, T4R }));
+
+          // s5: M1's TWINS — the first trim of a hub life mid-read, and a rotation mid-read (the writer moves the live file to .1 at the cut's
+          // landing): every record once. RED: the re-check removed. M5 (a): a status ask and a loaded session read no head. RED: no loaded guard
+          const twin = async (M, tag, { rotate }) => {
+            const dir = dirOf(tag), sid = `sess-tw-${tag}`, file = path.join(dir, `${sid}.head`), s = { backend: 'opencode', mode: 'chat', buffer: '' };
+            fs.writeFileSync(file, R(1) + R(2));   // a head from an earlier life; this life has cut nothing yet
+            s.buffer = R(2) + R(3) + R(4) + R(5);   // the seeded ring overlaps its end
+            let release = null; const gate = new Promise((r) => { release = r; });
+            const W = { dirty(f, o) { const p = o.produce(); if (p && p.append) gate.then(() => { if (rotate) fs.renameSync(f, f + '.1'); fs.appendFileSync(f, p.append); o.onWritten(true, null); }); }, durable: () => gate.then(() => true), forget() { } };
+            const reading = M.wholeText(s, sid, { buffersDir: dir });
+            setImmediate(() => setImmediate(() => { M.keepCut(s, sid, R(2) + R(3), { buffersDir: dir, writer: W }); s.buffer = R(4) + R(5); }));   // the life's FIRST trim, mid-read
+            setTimeout(() => release(), 300);
+            let got = null; try { got = await reading; } catch (e) { got = { parts: [], ring: '' }; }
+            const t = recs(got);
+            return { counts: [1, 2, 3, 4, 5].map((k) => countOf(t, k)) };
+          };
+          const TW1 = await twin(HD, 'tw1', { rotate: false }), TW2 = await twin(HD, 'tw2', { rotate: true }), TWR = await twin(HDnoCheck, 'tw-red', { rotate: false });
+          const spy = { n: 0 }, sNoHead = { backend: 'opencode', mode: 'chat', buffer: R(1), _historyLoaded: true };
+          const words = HD.readerWords(HREG.get('opencode').store, sNoHead, 'sess-loaded', {});
+          const rS = new ACPM.AcpSessionMessages({ backend: 'opencode', mode: 'chat', buffer: R(1) }, 'sess-status', { wholeRead: () => { spy.n++; return Promise.resolve({ parts: [], ring: '', snapshot: '' }); } });
+          await rS.rawAsync({ statusOnly: true });
+          const HDnoLoaded = require(mcA('b54e3-m5a', REPO).write('src/server/journal-head.js', anchA(hdSrc, " || session._historyLoaded === true) return {};", ') return {};   // B-54e3 RED: no loaded guard', 'b54e3-m5a'), 'b54e3-m5a'));
+          const wordsR = HDnoLoaded.readerWords(HREG.get('opencode').store, sNoHead, 'sess-loaded', {});
+          ok(TW1.counts.every((n) => n === 1) && TW2.counts.every((n) => n === 1) && TWR.counts.some((n) => n !== 1) && !words.wholeRead && spy.n === 0 && typeof wordsR.wholeRead === 'function',
+            `B-54e3 ROUND 360 s5: M1's twins — the first trim of a hub life mid-read (${JSON.stringify(TW1)}) and a rotation mid-read (${JSON.stringify(TW2)}): every record once; RED (no re-check): not (${JSON.stringify(TWR)}); M5 (a): a loaded session gets no head words and a status ask reads no head (${JSON.stringify({ words: Object.keys(words), statusReads: spy.n })}); RED (no loaded guard): the head words given`, JSON.stringify({ TW1, TW2, TWR }));
+
+          // M3's SECOND CAUSE in a red copy of its own: an append in flight at the end — its landing removes both names. RED: that removal alone out
+          const HDnoRemove = require(mcA('b54e3-m3r', REPO).write('src/server/journal-head.js', anchA(hdSrc, '    if (K.ended) { removeBoth(file); return; }', '    if (K.ended) { /* B-54e3 RED: no removal */ return; }', 'b54e3-m3r'), 'b54e3-m3r'));
+          const flightEnd = async (M, tag) => {
+            const dir = dirOf(tag), sid = `sess-m3f-${tag}`, s = { backend: 'opencode', mode: 'chat', buffer: '' }, W = later();
+            M.keepCut(s, sid, R(1), { buffersDir: dir, writer: W }); await s._headChain;
+            WF.removeWrapperFiles(dir, sid); await W.durable();
+            await until(() => !fs.existsSync(path.join(dir, `${sid}.head`)), 1500);
+            return { stands: fs.existsSync(path.join(dir, `${sid}.head`)) };
+          };
+          const MF = await flightEnd(HD, 'm3f'), MFR = await flightEnd(HDnoRemove, 'm3f-red');
+          ok(!MF.stands && MFR.stands, `B-54e3 ROUND 360 s5 (M3's second cause): an append in flight at the end lands and both names go (${JSON.stringify(MF)}); RED (that removal out): the file stands (${JSON.stringify(MFR)})`, JSON.stringify({ MF, MFR }));
+
+          // M5 (d) BY CONSTRUCTION: a generated head at three pages — the read hands back pages of whole lines, none longer than a page and a
+          // line, and the whole read's parts are those pages with the ring apart (no string of head and ring)
+          {
+            const dir = dirOf('m5d'), sid = 'sess-m5d', recsAll = Array.from({ length: 16000 }, (_, k) => R(k, `page record ${k} ` + 'p'.repeat(150)));
+            fs.writeFileSync(path.join(dir, `${sid}.head`), recsAll.join(''));
+            const s = { backend: 'opencode', mode: 'chat', buffer: R(90000, 'the ring'), _headJoined: true };
+            const got = await HD.wholeText(s, sid, { buffersDir: dir });
+            const longest = Math.max(...got.parts.map((p) => p.length)), lineMax = Math.max(...recsAll.map((r) => r.length));
+            const M5d = { pages: got.parts.length, longest, bound: 1024 * 1024 + lineMax, whole: got.parts.every((p) => p.endsWith('\n')), ringApart: got.ring.includes('the ring') && !got.parts.some((p) => p.includes('the ring')) };
+            ok(M5d.pages >= 3 && M5d.longest <= M5d.bound && M5d.whole && M5d.ringApart, `B-54e3 ROUND 360 M5 (d) by construction: a head of three pages comes back in pages of whole lines, none past a page and a line, the ring apart (${JSON.stringify(M5d)})`, JSON.stringify(M5d));
+          }
         }
       }
       // the ONE SEAM: off (0) lets nothing go; a hub within its budget lets nothing go
