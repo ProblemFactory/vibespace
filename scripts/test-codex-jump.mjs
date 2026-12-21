@@ -530,27 +530,32 @@ section('STILL RUNNING (r14302 / r14303) — a turn stopped with a command still
 });
 
 // ── r14953 (item 2): A PERSON's STOP CROSSING A «now» — the turn a jump marked, stopped by the person too, is drawn as the person's ──
-// The stand-in answers the jump's interrupt and ends the turn 900 ms later ($STAND_IN_LATE_INTERRUPT_MS), so the person's Stop comes
-// while that turn still runs: its sweep hands the jump's row back (the jump's «did not run» line) and its own interrupt names the same
-// turn — two turn/interrupt requests naming one turn are the scene's formation fact (NOT FORMED by name otherwise). The product: the
-// turn's end carries NO jump mark, and the REAL Codex normalizer over this run's own records draws ONE «Interrupted»; the jump's notice
-// and its «did not run» line stay. RED in a copy with the release's line (the mark kept): the end is the jump's, no «Interrupted».
-async function crossScene(tag, { script = undefined } = {}) {
-  const w = start(tag, { script, env: { STAND_IN_LATE_INTERRUPT_MS: '900', CODEX_WEBUI_JUMP_STOP_MS: '60000' } });
+// The order BY CONSTRUCTION (r14967 P1): the stand-in answers every interrupt at once and ends the turn at the SECOND interrupt naming it
+// ($STAND_IN_INTERRUPT_END_AT=2) — the jump's leaves it running, so the person's Stop comes while that turn still runs: its sweep hands
+// the jump's row back (the jump's «did not run» line) and its own interrupt names the same turn and ends it. Two turn/interrupt requests
+// naming one turn are the scene's formation fact (NOT FORMED by name otherwise). The product: the turn's end carries NO jump mark, and
+// the REAL Codex normalizer over this run's own records draws ONE «Interrupted»; the jump's notice and its «did not run» line stay.
+// RED in a copy with the release's line (the mark kept): the end is the jump's, no «Interrupted».
+// THE KEPT CASE (r14967 P2): the sweep cannot take the jump's row back (every thread/queue/delete refused) — the jump's act still
+// stands for that turn, so its mark stays and the end is the jump's (no «Interrupted»); RED in a copy without the condition.
+async function crossScene(tag, { script = undefined, kept = false } = {}) {
+  const w = start(tag, { script, env: { STAND_IN_INTERRUPT_END_AT: '2', CODEX_WEBUI_JUMP_STOP_MS: '60000', ...(kept ? { STAND_IN_REFUSE: 'thread/queue/delete' } : {}) } });
   await w.up();
   const ran = await w.running('HOLD-C the turn a jump and then the person stop');
   w.send(frame('now'));
   const formed = { stopped: await until(() => !!answer(w) && answer(w).jump.did === 'stopped', 6000) };
-  w.send({ type: 'interrupt' });   // the person's Stop, the jump's interrupt in flight
+  w.send({ type: 'interrupt' });   // the person's Stop, the jump's interrupt answered and its turn still running
   formed.ended = await until(() => w.events('turn_aborted').length >= 1, 6000);
-  formed.dropped = await until(() => !!back(w) && !!lostLine(w), 6000);   // the sweep handed the jump's row back, said
+  if (kept) formed.refused = await until(() => w.events('queue_op_result').some((r) => r.op === 'remove' && r.ok === false && r.reason === 'error'), 6000);   // the row stayed
+  else formed.dropped = await until(() => !!back(w) && !!lostLine(w), 6000);   // the sweep handed the jump's row back, said
   const ints = methods(w, 'turn/interrupt');
   formed.crossed = ints.length === 2 && !!ints[0].params.turnId && ints[1].params.turnId === ints[0].params.turnId;
   return { w, ran, formed };
 }
 section('STOP CROSSES A «now» (r14953) — the person\'s Stop of a turn a jump marked: that turn\'s end is the person\'s — ONE «Interrupted»; the jump\'s notice and its «did not run» line stay', async (ok) => {
   const CROSS_LINE = '      if (stopTurnId && !(jumpAct && jumpAct.turnId === stopTurnId)) jumpStops.delete(stopTurnId);\n';
-  const [X0, XR] = await Promise.all([crossScene('cross'), crossScene('cross-red', { script: mut(CROSS_LINE, '', 'stop-keeps-jump-mark') })]);
+  const [X0, XR, K0, KR] = await Promise.all([crossScene('cross'), crossScene('cross-red', { script: mut(CROSS_LINE, '', 'stop-keeps-jump-mark') }),
+    crossScene('cross-kept', { kept: true }), crossScene('cross-kept-red', { kept: true, script: mut(CROSS_LINE, '      if (stopTurnId) jumpStops.delete(stopTurnId);\n', 'stop-takes-kept-mark') })]);
   const { CodexMessageManager } = require(path.join(REPO, 'src/codex-message-manager.js'));
   const drawn = (w) => { const mm = new CodexMessageManager('cx-cross-' + Math.random().toString(36).slice(2)); for (const r of w.recs.slice()) { try { mm.processLive(r); } catch { } } return { cancels: mm.messages.filter((m) => m.status === 'interrupted').length, jumps: mm.messages.filter((m) => m.noticeKind === 'jump').length }; };
   const unformed = (s) => Object.entries(s.formed).filter(([, v]) => !v).map(([k]) => k);
@@ -565,6 +570,15 @@ section('STOP CROSSES A «now» (r14953) — the person\'s Stop of a turn a jump
   else { const ab = XR.w.events('turn_aborted')[0], d = drawn(XR.w);
     ok(!!ab.jump && d.cancels === 0, 'RED CONTROL (the release\'s line, the jump\'s mark kept, in a copy): the turn\'s end is the jump\'s — the person\'s own Stop draws no «Interrupted»', { ab, d }); }
   await XR.w.end();
+  // r14967 P2: THE KEPT CASE — the jump's act still stands for the turn (its row could not be taken back): the mark stays
+  if (unformed(K0).length) ok(false, `STOP CROSSES A «now», KEPT — NOT FORMED: ${unformed(K0).join(', ')}`, K0.formed);
+  else { const ab = K0.w.events('turn_aborted')[0], d = drawn(K0.w);
+    ok(K0.ran && !!ab.jump && d.cancels === 0 && !(lostLine(K0.w) && lostLine(K0.w).jump.lost === 'stop'), 'the KEPT case: the sweep could not take the jump\'s row back, so the jump\'s act still stands for that turn — its mark stays and the end is the jump\'s (no «Interrupted», no «did not run» line)', { ab, d }); }
+  await K0.w.end();
+  if (unformed(KR).length) ok(false, `STOP CROSSES A «now», KEPT RED — NOT FORMED: ${unformed(KR).join(', ')}`, KR.formed);
+  else { const ab = KR.w.events('turn_aborted')[0], d = drawn(KR.w);
+    ok(!ab.jump && d.cancels === 1, 'RED CONTROL (the condition gone, in a copy): the mark leaves a turn the jump\'s act still stands for — its end drawn «Interrupted» though the jump\'s row stays to run', { ab, d }); }
+  await KR.w.end();
 });
 
 await runSections(SECTIONS, [[0, 1, 6], [2, 3, 4, 5, 7], [8, 9, 10, 11, 12, 13]], ok);

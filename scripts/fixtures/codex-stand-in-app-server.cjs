@@ -60,6 +60,9 @@ const REFUSE = new Set(String(process.env.STAND_IN_REFUSE || '').split(',').filt
 const ADD_FAIL = process.env.STAND_IN_ADD_FAIL || '';
 const REFUSE_ONCE = new Set(String(process.env.STAND_IN_REFUSE_ONCE || '').split(',').filter(Boolean));
 const LATE_MS = Number(process.env.STAND_IN_LATE_INTERRUPT_MS) || 0;
+// r14967 P1 (a scene that needs an order forms it by construction): $STAND_IN_INTERRUPT_END_AT=<n> — every turn/interrupt is answered at
+// once, and the turn ends as interrupted at the n-th interrupt naming it (n=2: a jump's interrupt leaves it running, the person's ends it)
+const END_AT_INTERRUPT = Number(process.env.STAND_IN_INTERRUPT_END_AT) || 0;
 const REPLY_AT_END = process.env.STAND_IN_INTERRUPT_REPLY_AT_END === '1';
 const START_SILENT = process.env.STAND_IN_START_SILENT === '1';
 let interrupted = false;    // the last turn ended by an interrupt and nothing has started since
@@ -265,7 +268,8 @@ process.stdin.on('data', (d) => {
         const hit = !!turn && turn.id === p.turnId;
         if (hit && REPLY_AT_END && !DEAF && !LATE_MS) { end('interrupted'); reply({}); break; }
         reply({});
-        if (hit && LATE_MS) { const held = turn; setTimeout(() => { if (turn === held) end('interrupted'); }, LATE_MS); }
+        if (hit && END_AT_INTERRUPT) { turn.interrupts = (turn.interrupts || 0) + 1; if (turn.interrupts >= END_AT_INTERRUPT) end('interrupted'); }   // r14967 P1: by construction
+        else if (hit && LATE_MS) { const held = turn; setTimeout(() => { if (turn === held) end('interrupted'); }, LATE_MS); }
         else if (hit && !DEAF) end('interrupted');
         break;
       }
