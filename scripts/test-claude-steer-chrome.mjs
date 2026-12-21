@@ -1031,17 +1031,28 @@ async function realLateC(at) {
   else if (typeof at === 'number' && at > 0) { const tgt = tStop + at; while (Date.now() < tgt) await sleep(1); }
   const tC = Date.now() - tStop;
   r.say('MARK-C sent after Stop', 'm-c', { steer: true });
-  await sleep(3500);
-  // C left the held queue (the drain) at…
+  // r14642: THE FACTS, never a fixed 3.5 s — C's own turn answered (the CLI's assistant record naming C), and the follow-up settled (its
+  // own result, and every request after the Stop that is not C's finished at the mock: gone before the first write, closed before the
+  // reply's finish, or its reply written whole); each under the suite's FACT_MS — not seen: NOT FORMED by name, never a verdict
+  const answeredCNow = () => r.recs.some((x) => x.type === 'assistant' && /MARK-C/.test(S(x.message?.content || [])));
+  const formed = { cAnswered: await until(answeredCNow, FACT_MS) };
+  formed.followSettled = await until(() => followFactsOf(r.recs, tStop).result && r.mock.reqs.slice(reqsAtStop).filter((q) => !(q.all || []).includes('MARK-C')).every((q) => { const o = asLeak(q).order; return !!q.hungUpBeforeFirst || o.includes('close-before-finish') || o.includes('finish'); }), FACT_MS);
+  // r14642: «AFTER THE DRAIN» IN ONE STREAM — the wrapper's own output in its order (never two events the suite read from two places by
+  // its own clock: the wrapper's line and the mock's socket): the queue line without C BEFORE the init record of the turn that answered
+  // C; and the wrapper's own log: «stop settled» before «drained a held frame» (C reached the CLI only after the stop settled)
   const iq = r.recs.findIndex((y) => y.type === 'queued_input' && y.msg_id === 'm-c');
-  const drained = iq < 0 ? null : r.recs.slice(iq + 1).find((x) => x.type === 'queue_changed' && !(x.items || []).some((it) => it.msgId === 'm-c'));
-  const drainAt = drained ? drained.__at : null;
+  const iDrain = iq < 0 ? -1 : r.recs.findIndex((x, k) => k > iq && x.type === 'queue_changed' && !(x.items || []).some((it) => it.msgId === 'm-c'));
+  const iAns = r.recs.findIndex((x) => x.type === 'assistant' && /MARK-C/.test(S(x.message?.content || [])));
+  const iCTurn = iAns < 0 ? -1 : r.recs.slice(0, iAns).map((x) => x.type === 'system' && x.subtype === 'init').lastIndexOf(true);
+  const lgOrd = r.log(), iSettled = lgOrd.indexOf('stop settled'), iDrained = lgOrd.indexOf('drained a held frame');
+  const streamOrder = { drainBeforeCTurn: iDrain >= 0 && iCTurn > iDrain, settledBeforeDrained: iSettled >= 0 && iDrained > iSettled, iDrain, iCTurn };
   const after = r.mock.reqs.slice(reqsAtStop);
   const out = {
     at, tC, delta: at, cHeld: r.queued('m-c'), cHanded: r.hand('handed').includes('m-c'), follows: r.follows(), drops: r.drops(),
     // the wrapper's own order of events: its settle line before C's «held» line (or C never held) = C came after the settle
     settledBeforeC: (() => { const lg = r.log(); const iS = lg.indexOf('stop settled'), iC = lg.indexOf('held a mid-turn frame'); return iS >= 0 && (iC < 0 || iS < iC); })(),
-    reqsAfterStop: after.map((q) => ({ beforeDrain: drainAt === null || q.t < drainAt, carries: q.all, hungUp: !!q.hungUpBeforeFirst, order: asLeak(q).order })),
+    formed, streamOrder,   // r14642: the facts the scene waited on, and «after the drain» read in one stream
+    reqsAfterStop: after.map((q) => ({ carries: q.all, hungUp: !!q.hungUpBeforeFirst, order: asLeak(q).order })),
     cli: followFactsOf(r.recs, tStop),   // the follow-up's own records: the kind is read from them first
     answeredC: r.recs.some((x) => x.type === 'assistant' && /MARK-C/.test(S(x.message?.content || []))),
     late: lateOf(r.recs), shown: shownOf(r.recs),
@@ -1230,15 +1241,31 @@ else {
   ok(stops.follow === 1 && S(stops.kept) === S(['m-b']) && verdictOf(stopLaw(stops.leaked, stops.late, stops.shown)), '§A ② Stop while the CLI held it: the CLI started a turn for it, the wrapper interrupted it on its init — THE LAW (B-28b1): no request reached the model after Stop, or the held frame\'s ONE follow-up did and the stop-late fact was recorded and shown', stops);
   ok(S(stops.drop) === S([{ items: 0, kept: 1 }]), '§A ② …ONE queue_dropped that puts nothing back and counts the handed frame (the toast\'s «stays with the turn»)', stops);
   ok(gateOf(Array.isArray(stops.nextCarries)) && gateOf(stops.nextCarries.includes('MARK-B')) && verdictOf(stops.nextCarries.includes('MARK-D')), '§A ② …and it stayed in the conversation: the next message\'s request carries it too', stops);
+  // r14642: a red law leg prints its deciding facts WHOLE on a line of their own (the detail of ok() is cut at 900 characters)
+  const lawFacts = (l) => `    §A ③ «${l.at}» THE LAW's facts, whole (r14642): kind ${kindOf(leakedOf(l))} · the follow-up's own record ${S(l.cli)} · told ${l.late} · shown ${l.shown} · C's requests ${cReqsOf(l).length} · answered C ${l.answeredC} · the requests after the Stop ${S((l.reqsAfterStop || []).map((q) => ({ carries: q.carries, order: q.order })))} · the wrapper's stream ${S(l.streamOrder)}`;
+  const notFormed = (l, name) => { if (!unformed(l).length) return false; ok(false, `${name} — NOT FORMED under ${FACT_MS} ms: ${unformed(l).join(', ')} (the scene's order, not a verdict)`, l); return true; };
+  const drainedAfter = (l) => !!l.streamOrder && l.streamOrder.drainBeforeCTurn && l.streamOrder.settledBeforeDrained;
   for (const l of [rl0, rlRes]) {
     ok(gateOf(l.cHeld) && !l.cHanded && S(l.drops?.map((d) => d.keptIds)) === S([['m-b']]), `§A ③ the REAL CLI, C stamped at «${l.at}» (inside the Stop window by its signal, +${l.tC} ms): HELD as a plain queued send, never handed — ONE record keeps B`, l);
-    ok(cReqsOf(l).length === 1 && !cReqsOf(l)[0].beforeDrain && gateOf(stopLaw(leakedOf(l), l.late, l.shown)) && verdictOf(l.answeredC), `§A ③ …«${l.at}»: THE LAW (B-28b1) — before the stop settled no request reached the model, or the held frame's ONE follow-up did and it was told; C's own turn came after the drain (eeece327 at δ=20: a billed follow-up answered B and C)`, l);
+    if (!notFormed(l, `§A ③ …«${l.at}»: THE LAW (B-28b1)`)) {
+      const lawOk = cReqsOf(l).length === 1 && drainedAfter(l) && gateOf(stopLaw(leakedOf(l), l.late, l.shown)) && verdictOf(l.answeredC);
+      ok(lawOk, `§A ③ …«${l.at}»: THE LAW (B-28b1) — before the stop settled no request reached the model, or the held frame's ONE follow-up did and it was told; C's own turn came after the drain, read in ONE stream: the wrapper's own output and log in their order (eeece327 at δ=20: a billed follow-up answered B and C)`, l);
+      if (!lawOk) console.log(lawFacts(l));
+    }
   }
-  ok(!rlSet.cHeld && !rlSet.cHanded && gateOf(rlSet.answeredC) && cReqsOf(rlSet).length === 1 && gateOf(stopLaw(leakedOf(rlSet), rlSet.late, rlSet.shown)) && rlSet.follows === 1, `§A ③ C stamped once the stop SETTLED (+${rlSet.tC} ms, the wrapper's own settle line): a plain send — it runs as its own turn, and B's follow-up was still interrupted`, rlSet);
+  if (!notFormed(rlSet, '§A ③ C stamped once the stop SETTLED')) {
+    const setOk = !rlSet.cHeld && !rlSet.cHanded && gateOf(rlSet.answeredC) && cReqsOf(rlSet).length === 1 && gateOf(stopLaw(leakedOf(rlSet), rlSet.late, rlSet.shown)) && rlSet.follows === 1;
+    ok(setOk, `§A ③ C stamped once the stop SETTLED (+${rlSet.tC} ms, the wrapper's own settle line): a plain send — it runs as its own turn, and B's follow-up was still interrupted`, rlSet);
+    if (!setOk) console.log(lawFacts(rlSet));
+  }
   for (const l of [rl20, rl45]) {
     const inside = l.cHeld;
     console.log(`    §A ③ δ=${l.at} ms: C came ${inside ? 'INSIDE the window (held)' : 'AFTER the settle (a plain send)'} — the settle ${l.settledBeforeC ? 'preceded' : 'followed'} it`);
-    ok(!l.cHanded && gateOf(l.answeredC) && cReqsOf(l).length === 1 && (!inside || !cReqsOf(l)[0].beforeDrain) && gateOf(stopLaw(leakedOf(l), l.late, l.shown)) && S(l.drops?.map((d) => d.keptIds)) === S([['m-b']]) && (verdictOf(inside) || verdictOf(l.settledBeforeC)), `§A ③ δ=${l.at} ms, judged by its signal: never handed, nothing answered B, C ran as its own turn — ${inside ? 'held until the settle' : 'a plain send after it'}`, l);
+    if (!notFormed(l, `§A ③ δ=${l.at} ms`)) {
+      const dOk = !l.cHanded && gateOf(l.answeredC) && cReqsOf(l).length === 1 && (!inside || drainedAfter(l)) && gateOf(stopLaw(leakedOf(l), l.late, l.shown)) && S(l.drops?.map((d) => d.keptIds)) === S([['m-b']]) && (verdictOf(inside) || verdictOf(l.settledBeforeC));
+      ok(dOk, `§A ③ δ=${l.at} ms, judged by its signal: never handed, nothing answered B, C ran as its own turn — ${inside ? 'held until the settle' : 'a plain send after it'}`, l);
+      if (!dOk) console.log(lawFacts(l));
+    }
   }
   ok(gateOf(rride.rodeWith) && S(rride.drops) === S([{ items: 0, kept: 1, keptIds: ['m-b'], landed: 0, landedIds: [] }]) && rride.follows === 0 && S(rride.landedAfter) === S(['m-b']), '§A ④ (r4) the REAL CLI, Stop after B rode the tool result but before the model spoke: not proven read, so the record KEEPS it — the CLI started no follow-up (it had taken it in), so the settle says `landed` afterwards', rride);
   // ── §A, ACCEPTANCE r4: the product's own prompt hook, and the restart ──
