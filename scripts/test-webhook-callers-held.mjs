@@ -579,16 +579,16 @@ console.log('⑤ B-574d «webhook»: callers.json and the pending codes ride the
     later.catch(() => { });
     let err = null; try { await p; } catch (e) { err = e; }   // its bound passes while the write is held: the miss
     const c = S.caller('ci', PEER.id);
-    const r = { held: holds(CF), code: err && err.code, notOnDisk: !!(err && err.notOnDisk), revoked: !!(c && c.revokedAt), oldRefused: !!c && S.keyOf(c) === null, row: !!c, gen: c ? c.generation : null };
+    const r = { held: holds(CF), code: err && err.code, notOnDisk: !!(err && err.notOnDisk), revoked: !!(c && c.revokedAt), oldRefused: !!c && S.keyOf(c) === null, credGone: !!c && !c.tokenEnc && !c.tokenHash && !c.outEnc, row: !!c, gen: c ? c.generation : null };   // credGone: a revoked row holds no credential (r14682: the group put-back)
     SAND.unhold(CF);   // the storage answers
     try { await later; r.laterLanded = true; } catch { r.laterLanded = false; }
     const d = rowOf(file, PEER.id); r.diskRevoked = !!(d && d.revokedAt); r.diskRow = !!d; r.diskGen = d ? d.generation : null;
     stopAll(S); return r;
   };
   const w12 = await raceScene(WH, 'law-revoke', 'revoke');
-  ok(w12.held >= 1 && w12.code === 'failed' && w12.notOnDisk && w12.revoked && w12.oldRefused && w12.laterLanded && w12.diskRevoked, 'W12 a REVOKE between the completing side\'s save and its missed landing STANDS — the put-back leaves the revoked row alone (the old credential refused, the revoke on disk once the storage answers), and the completion\'s answer is the plain not-stored one (主开发 r14525)', w12);
+  ok(w12.held >= 1 && w12.code === 'failed' && w12.notOnDisk && w12.revoked && w12.oldRefused && w12.credGone && w12.laterLanded && w12.diskRevoked, 'W12 a REVOKE between the completing side\'s save and its missed landing STANDS — the put-back leaves the revoked row alone (the old credential refused, the revoke on disk once the storage answers), and the completion\'s answer is the plain not-stored one (主开发 r14525)', w12);
   { const c = redOf('RED W12', [['      if (stillMine(cur, mark)) { for (const k of CRED_GROUP)', '      if (true) { for (const k of CRED_GROUP)']]);
-    if (c) { const x = await raceScene(c, 'red-revoke', 'revoke'); ok(x.held >= 1 && x.code === 'failed' && !x.revoked && !x.oldRefused, 'RED W12 (a put-back with no check — the hold and the placed bound applied): the revoke is UNDONE, the old credential works again', x); } }
+    if (c) { const x = await raceScene(c, 'red-revoke', 'revoke'); ok(x.held >= 1 && x.code === 'failed' && (!x.revoked || !x.credGone), 'RED W12 (a put-back with no check — the hold and the placed bound applied): the revoked row is given its OLD credential back (r14682: by group, revokedAt stays — the credential the revoke dropped returns to memory and the file)', x); } }
   const w13 = await raceScene(WH, 'law-second', 'second');
   ok(w13.held >= 1 && w13.code === 'failed' && w13.notOnDisk && w13.row && w13.gen === 2 && w13.laterLanded && w13.diskRow && w13.diskGen === 2, 'W13 a SECOND completion that re-paired the new peer\'s row in the window STANDS — the first one\'s take-back leaves that row alone (generation 2, on disk once the storage answers) (主开发 r14525)', w13);
   { const c = redOf('RED W13', [['if (!p2 || !(p2.callers || []).some((x) => x.id === id && stillMine(x, mark))) return;', 'if (!p2 || !(p2.callers || []).some((x) => x.id === id)) return;']]);

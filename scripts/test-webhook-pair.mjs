@@ -522,7 +522,7 @@ console.log('§4 B-574d «webhook»: the routes answer at their stores\' landing
     ok(r1.again === 200, 'R3 …the miss gave the code back: once the storage answers the SAME code pairs', r1);
     const rx = await repairScene('red-keep', () => mutant(ROUTES, ', replyUrl: f.hookUrl, restoreOnMiss: true });', ', replyUrl: f.hookUrl });'));
     ok(rx.failed >= 1 && rx.after.intoA !== 200 && rx.after.intoB !== 200, 'RED r14494 (1) (12fb92244\'s form: the completing side keeps the new row — the placed failure applied): down BOTH ways — the joiner\'s old credential refused there, the new one it never kept refused here', rx);
-    const rb = await repairScene('red-back', () => mutant(ROUTES, '        try { pending.giveBack(slug, callerId, p); } catch { }   // r14494 (2): only the code THIS completion spent\n', ''));
+    const rb = await repairScene('red-back', () => mutant(ROUTES, 'try { gaveBack = pending.giveBack(slug, callerId, p) === true; } catch { }', 'gaveBack = true;'));
     ok(rb.failed >= 1 && rb.again === 502 && rb.againCode === 'code-used', 'RED R3 (a copy that keeps the code spent after the miss — the placed failure applied): the same code is «already used» though nothing was stored', rb);
     // 主开发 r14682 (2): «THE CODE IS NOT SPENT» ONLY WHERE IT WAS GIVEN BACK — a re-pair completion's write held, a NEWER code of the same
     // peer put in its place (straight into the routes' memo: the mint route would park behind the held write on the answer lane), then
