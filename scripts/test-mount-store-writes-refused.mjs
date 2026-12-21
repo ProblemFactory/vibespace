@@ -1347,23 +1347,32 @@ try {
       'ITEM SIX RED CONTROL (a Connect that does not wait): the worker starts while the OLD cursor still stands — the new scope read from the old point', j6x || y6j);
     // 主开发 r12934 (a): GONE IS TRUE AND NOTHING ELSE — a writer whose answer's removed is a WORD (not true) has not removed the cursor: the
     // edit is told sync_point_not_removed, nothing reconnects, the storage stays owed. RED: the answer read by its truthiness (the word = gone)
+    // 主开发 r14563 / r14566 (train 2.369.452's second hosted proof, run 50708238314, heavy 2/8 at C2: red at its first try, load 2.1 → 4.2 —
+    // {"err":"not-durable",…}): the edit's OWN record must LAND before the cursor's step (src/mounts.js update: _landed, then _cursorWait) —
+    // with heldW()'s 200 ms sync span a loaded runner's write passed it, the product answered truly «not on disk yet», and the word was never
+    // reached. The scene now takes its siblings' placed bound (5000: far from any machine's write time) and is judged only when it FORMED —
+    // the edit's record on disk (its new query read there); a scene that did not form says NOT FORMED by name and is a RED (it judged nothing)
     const sixWord = async (M, tag) => {
       const W = heldW(), ev = [];
       try {
-        const { m, SF, connects } = await sixWorld(M, W, tag, ev);
-        m._storeWriter = { ...W, removeAfter: async () => ({ removed: 'yes', why: null }) };   // the same writer, its removal answered by a word
+        const { m, file, SF, connects } = await sixWorld(M, W, tag, ev);
+        m._bound = () => 5000;   // the edit's own record lands INSIDE a bound far from any machine's write time, as every sibling scene's
+        m._storeWriter = { ...W, removeAfter: async () => ({ removed: 'yes', why: null }) };   // the same writer, its removal answered by a word (at once: nothing waits on it)
         const err = await m.update('gm-made', { query: 'in:anywhere' }).then(() => null, (e) => e.code || e.message);
         await tick(5);
-        return { err, connects: connects.length, owed: !!(m._cursorOwed && m._cursorOwed.has('gm-made')), cursorStands: fs.existsSync(SF) };
+        let landed = false; try { landed = ((JSON.parse(bytes(file) || '{}').mounts || []).find((x) => x.id === 'gm-made') || {}).query === 'in:anywhere'; } catch { landed = false; }   // the scene FORMED: the edit's record on disk
+        return { err, landed, connects: connects.length, owed: !!(m._cursorOwed && m._cursorOwed.has('gm-made')), cursorStands: fs.existsSync(SF) };
       } finally { try { W.stop(); } catch { } }
     };
     const w6 = await sixWord(MOm, 'six-word');
-    ok(w6.err === 'sync_point_not_removed' && w6.connects === 0 && w6.owed && w6.cursorStands,
+    if (!w6.landed) ok(false, 'r12934 (a) NOT FORMED — the edit\'s own record did not land (its new query not on disk), so the word was never reached: it judged nothing (主开发 r14566: a red by its name)', w6);
+    else ok(w6.err === 'sync_point_not_removed' && w6.connects === 0 && w6.owed && w6.cursorStands,
       'r12934 (a): a removal answered with removed as a WORD (not true) is not gone — the edit is told sync_point_not_removed, nothing reconnects, the storage stays owed', w6);
     let w6x = null, y6w = null;
     try { w6x = await sixWord(copyOf(MO, [["    const goneOf = (r) => !!r && (r.removed === true || r.why === 'absent');", "    const goneOf = (r) => !!(r && (r.removed || r.why === 'absent'));"]], 'six-truthy'), 'six-truthy'); } catch (e) { y6w = e.message; }
-    ok(!!w6x && w6x.err === null && w6x.connects === 1,
-      'r12934 (a) RED CONTROL (the answer read by its truthiness): the word counts as removed — the worker starts while the old cursor stands', w6x || y6w);
+    if (!w6x || !w6x.landed) ok(false, 'r12934 (a) RED CONTROL NOT FORMED — the copy\'s edit record did not land (or the copy could not be made), so the word was never reached: it judged nothing (a red by its name)', w6x || y6w);
+    else ok(w6x.err === null && w6x.connects === 1,
+      'r12934 (a) RED CONTROL (the answer read by its truthiness): the word counts as removed — the worker starts while the old cursor stands', w6x);
     // 主开发 r12934 (c): THE WAIT IS ALWAYS BOUNDED — a writer that states no bound (no flushDeadline: the store's _bound answers nothing)
     // still ends the cursor wait at the writer's own default sync bound (a third of the stop's grace; a 1 s grace here ⇒ 333 ms): the Save is
     // answered sync_point_not_removed while the unlink stays held. RED: no bound when the store's answers nothing — the Save never answers
