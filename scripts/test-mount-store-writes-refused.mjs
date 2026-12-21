@@ -1441,27 +1441,37 @@ try {
     // (1) M2 ON EVERY ROAD: the edit's record HELD on the writer (mounts.json rides the answer lane), another page's Connect hands the
     // removal meanwhile — the cursor still stands until that record lands (`after` names mounts.json); then it goes, and no worker starts
     // from it. RED: the removal handed without `after` — it runs on the whole-writes lane while the record is still held
-    const sixLandFirst = async (M, tag) => {
+    // 主开发 r14814 (the hosted proof of 2.369.453's candidate, run 50837418139, heavy 8/8, red at its first try, green at its rerun): the
+    // RED copy's look came after a fixed 80 ms — its removal, handed without its after, runs on the whole-writes lane's thread, which a slow
+    // runner had not started by then: the cursor still stood at the look and was gone after it (the control formed by a race against the
+    // clock). Now every look waits on a POSITIVE FACT: the Connect HANDED the removal (both copies — the law then reads the cursor standing
+    // while the record is held); the red copy (redRemoval) waits for THAT removal's own ANSWER while the record is still held, and only then
+    // reads the cursor — its scene formed only so, else NOT FORMED by name (bounded: 5 s, a fact never a clock judged)
+    const sixLandFirst = async (M, tag, { redRemoval = false } = {}) => {
       const W = heldW(), ev = [];
       try {
         const { m, SF, connects } = await sixWorld(M, W, tag, ev);
         m._bound = () => 5000; const wt = watchOf(W, m);   // the record's landing AND the cursor's wait (r14749)
+        const rm = { handed: 0, answered: false }, rmA = W.removeAfter;   // the removal's own facts: handed, answered
+        W.removeAfter = (f, o) => { rm.handed++; const q = Promise.resolve(rmA(f, o)); q.then(() => { rm.answered = true; }, () => { rm.answered = true; }); return q; };
         STAND.clearApplied('mounts.json'); STAND.holdUntil('mounts.json');
         const p = m.update('gm-made', { query: 'in:anywhere' }).then(() => 'answered', (e) => e.code || e.message);
         await until(() => STAND.applied('mounts.json').includes('hold'), 'the edit\'s record held');
         const c = m.mount('gm-made').then(() => 'connected', (e) => e.code || e.message);   // another page's Connect: it hands the removal now
-        await tick(80);
-        const whileHeld = { cursorStands: fs.existsSync(SF), connects: connects.length };
+        await until(() => rm.handed > 0, 'the Connect handed the removal');
+        let answeredHeld = null;
+        if (redRemoval) { try { await until(() => rm.answered, 'the removal\'s own answer while the record is held', 5000); answeredHeld = true; } catch { answeredHeld = false; } }
+        const whileHeld = { cursorStands: fs.existsSync(SF), connects: connects.length, handed: rm.handed, answeredHeld };
         STAND.unhold('mounts.json');
         const [edit, conn] = await Promise.all([p, c]); await tick(20);
-        return { formed: formedOf(wt), whileHeld, edit, conn, cursorGone: !fs.existsSync(SF), starts: connects.map((x) => x.cursorStood) };
+        return { formed: formedOf(wt) && (!redRemoval || answeredHeld === true), whileHeld, edit, conn, cursorGone: !fs.existsSync(SF), starts: connects.map((x) => x.cursorStood) };
       } finally { STAND.unhold('mounts.json'); try { W.stop(); } catch { } }
     };
     const lf = await sixLandFirst(MOm, 'six-land-first');
     judged(lf, (x) => x.whileHeld.cursorStands && x.whileHeld.connects === 0 && x.edit === 'answered' && x.conn === 'connected' && x.cursorGone && x.starts.length >= 1 && x.starts.every((s) => s === false),
       'r13011 (1): with the edit\'s record held, another page\'s Connect hands the removal — the cursor stands until that record lands, then goes; no worker starts from it');
     let lfx = null, zlf = null;
-    try { lfx = await sixLandFirst(copyOf(MO, [['Promise.resolve(W.removeAfter(e.file, { after: [this._file] }))', 'Promise.resolve(W.removeAfter(e.file))']], 'six-no-after'), 'six-no-after'); } catch (e) { zlf = e.message; }   // stale-pins: kept — 2c3910dd6's removal without its after, compiled back in as the red
+    try { lfx = await sixLandFirst(copyOf(MO, [['Promise.resolve(W.removeAfter(e.file, { after: [this._file] }))', 'Promise.resolve(W.removeAfter(e.file))']], 'six-no-after'), 'six-no-after', { redRemoval: true }); } catch (e) { zlf = e.message; }   // stale-pins: kept — 2c3910dd6's removal without its after, compiled back in as the red
     judged(lfx, (x) => x.whileHeld.cursorStands === false,
       'r13011 (1) RED CONTROL (the removal handed without its after): the cursor is removed while the edit\'s record is still held — before it is on disk', lfx || zlf);
     // (2) THE PERSON's WORD READ AGAIN: the edit waits on a held removal, another page presses Disconnect meanwhile — once the removal lands
