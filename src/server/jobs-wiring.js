@@ -354,14 +354,15 @@ function create({ app, dataDir, broadcastAll, userTodos, log, serverSetting, tas
   // row B-1ec1 slice C (主开发 r14702): THE ARCHIVE NOT READ YET — a read-through awaits its first read inside the line's bound (archiveRead),
   // then answers what it holds; still not read: the archive hold's own words, never an empty list and never «no such job»
   const archiveUnknown = () => typeof jm.archiveUnknown === 'function' && jm.archiveUnknown();
-  const archiveAnswer = () => ({ error: jm.unreadWords(undefined, 'archive'), code: 'records-unread', why: 'not read yet' });
-  const archiveFirst = (go) => { const w = typeof jm.archiveRead === 'function' ? jm.archiveRead() : null; return w ? void w.then(go, go) : go(); };
+  const archiveAnswer = () => ({ error: jm.unreadWords(undefined, 'archive'), code: 'records-unread', why: (typeof jm._archiveCode === 'function' && jm._archiveCode()) || 'not read yet', first: true });   // 主开发 r14721 points 4, 5: the hold's own code; `first` — the first read's hold (the panel says its sentence without what is not true of it)
+  // 主开发 r14721 point 6: an answer that throws is answered 500 by name — never a request left unanswered
+  const archiveFirst = (res, go) => { const run = () => { try { go(); } catch (e) { if (!res.headersSent) res.status(500).json({ error: `the job could not be read: ${(e && e.message) || e}` }); } }; const w = typeof jm.archiveRead === 'function' ? jm.archiveRead() : null; return w ? void w.then(run, run) : run(); };
   app.get('/api/jobs', (req, res) => {
     if (!jm.ready) return res.status(503).json({ error: (jm.lockHeldWords && jm.lockHeldWords()) || (jm.initError ? `jobs engine down: ${jm.initError}` : 'jobs engine starting') });   // B-f276 (s1126): the lock's hold by name
     if (jm._unread && jm._unread.store && req.query.archived !== '1') return res.status(503).json(unreadAnswer());   // B-f276 cure r1: an empty list says why
     // ?archived=1 = the archive list, SAME snapshot shape + archivedAt/archivedWhy
     // (triage §13 rule 5) — fetched by the panel only when the user asks
-    if (req.query.archived) return archiveFirst(archivedNow);
+    if (req.query.archived) return archiveFirst(res, archivedNow);
     function archivedNow() {
       if (archiveUnknown()) return res.status(503).json(archiveAnswer());
       return res.json({ archived: true, jobs: jm.archivedList().map((r) => ({ ...jm.snapshotArchived(r), access: r.access, ownerSession: ownerOf(r), runs: runsOf(r), vaultUses: vaultUsesOf(r) })) });   // vaultUses: B-a08e (主开发 r1665) — the archived card names the entries it used, as the live one does
@@ -412,7 +413,7 @@ function create({ app, dataDir, broadcastAll, userTodos, log, serverSetting, tas
     const failed = (e) => { if (!res.headersSent) res.status(500).json({ error: `the job could not be read: ${(e && e.message) || e}` }); };
     // READ-THROUGH to the archive (triage §13 rule 5): housekeeping must
     // never turn an id somebody holds into a 404
-    if (!job) return archiveFirst(readThrough);   // row B-1ec1 slice C: its first read awaited inside the bound
+    if (!job) return archiveFirst(res, readThrough);   // row B-1ec1 slice C: its first read awaited inside the bound
     function readThrough() {
       const rec = jm.archivedById(req.params.id);
       if (!rec && archiveUnknown() && !(jm._unread && jm._unread.store)) return res.status(503).json(archiveAnswer());   // row B-1ec1 slice C: an archive not read is never «no such job»
@@ -443,13 +444,14 @@ function create({ app, dataDir, broadcastAll, userTodos, log, serverSetting, tas
     if (!jm.ready) return res.status(503).json({ error: (jm.lockHeldWords && jm.lockHeldWords()) || (jm.initError ? `jobs engine down: ${jm.initError}` : 'jobs engine starting') });   // B-f276 (s1126, r4994): the lock's hold by name — never «no such job» for a job it could not look for
     // row B-1ec1 slice A (主开发 r14247): A PRESS's OWN DOOR CAN WAIT — stop, start, restart and rm first await the job's last run's two
     // records (pressReady: the promise form, inside the line's own bound; kept records await nothing), then the act below, its judges read anew
+    let archiveWaited = false;   // 主开发 r14721 point 6: the archive's wait is taken ONCE a press (the agent's route's flag)
     const pressAct = () => {
     const job = jm.jobs.get(req.params.id);
     const act = req.params.act;
     if (!job) {
       // an ARCHIVED record answers exactly two acts: ✕ (gone for good) and
       // the panel's expand ping (already acknowledged — a no-op that says so)
-      { const w = typeof jm.archiveRead === 'function' ? jm.archiveRead() : null; if (w) return void w.then(pressAct, pressAct); }   // row B-1ec1 slice C: the archive's first read awaited inside the bound, then the press again
+      if (!archiveWaited) { const w = typeof jm.archiveRead === 'function' ? jm.archiveRead() : null; if (w) { archiveWaited = true; const again = () => { try { pressAct(); } catch (e) { if (!res.headersSent) res.status(500).json({ error: `the job could not be read: ${(e && e.message) || e}` }); } }; return void w.then(again, again); } }   // row B-1ec1 slice C: the archive's first read awaited inside the bound, then the press again — once
       const rec = jm.archivedById(req.params.id);
       if (!rec && archiveUnknown() && !(jm._unread && jm._unread.store)) return res.status(503).json(archiveAnswer());   // row B-1ec1 slice C: never «no such job» over an archive not read
       if (!rec) return res.status(jm._unread && jm._unread.store ? 503 : 404).json(jm._unread && jm._unread.store ? unreadAnswer() : { error: 'no such job' });

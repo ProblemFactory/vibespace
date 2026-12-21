@@ -1347,28 +1347,195 @@ console.log('⑮ row B-1ec1 slice C (主开发 r14702) — after the boot\'s fir
   ok(x.owed1 && x.asked1 === 2 && x.again && x.asked2 === 4 && x.owed2 && !x.ended && x.replays === 0 && x.unread === 1, '(x) 主开发 r14702: A HELD STAMP LIFTED AFTER THE FIRST TURN — its records awaited on the line; not answered: the run OWED (not ended, nothing replayed), lifted again at a later pass (asked again: 4 reads), said once', x);
   ok(xR.ended && xR.replays === 1, 'RED (the tip\'s door, a copy): ended at the lift on a record never read — the law above bites', xR);
 
-  // (4) A FACT READ BEFORE THE AWAIT IS READ AGAIN AFTER IT: the engine stopped while the lift awaited; then the folder answers (no exit
-  // record) — nothing judged, finalized or saved. RED: a copy reading no fact again (neither the door's own look nor the lift's)
-  const NO_LOOK_AGAIN = copy([
-    ["    if (this._unreadStopped || this.readOnly || this.jobs.get(job.id) !== job || !run || run.endedAt || job.runs[job.runs.length - 1] !== run) return 'gone';", "    if (!run) return 'gone';   /* MUTANT: the door's own look gone */"],
-    ['        if (this._unreadStopped || this.readOnly || this.jobs.get(job.id) !== job || run.endedAt || job.runs[job.runs.length - 1] !== run || !mine) return;   // (4): read again after the await', '        if (!mine) return;   /* MUTANT: nothing read again after the await */']]);
-  const sceneS4 = async (Mod, tag) => {
+  // (4) 主开发 r14721 point 7: EACH FACT READ AGAIN AFTER THE AWAIT, ALONE — a set-aside record's lift awaits its records (a held layer);
+  // meanwhile ONE fact changes; the folder then answers «no exit record»: nothing judged, saved or replayed. RED, one copy a fact: that one
+  // fact not read again — the run judged (and its service replayed) over the change
+  const FACTS = [
+    ['stopping', (J) => { J.shutdown(); }, '    return !this._unreadStopped   // (4) the engine not stopping', '    return true   /* MUTANT: the engine\'s stop not read again */'],
+    ['read-only', (J) => { J.readOnly = true; }, '      && !this.readOnly   // (4) the engine not read-only', '      && true   /* MUTANT: read-only not read again */'],
+    ['removed', (J, j) => { J.jobs.delete(j.id); }, '      && this.jobs.get(job.id) === job   // (4) the job not removed', '      && true   /* MUTANT: the job\'s removal not read again */'],
+    ['ended', (J, j, run) => { run.endedAt = Date.now(); }, '      && !!run && !run.endedAt   // (4) the run not ended', '      && !!run   /* MUTANT: the run\'s end not read again */'],
+    ['not-last', (J, j) => { const nr = { startedAt: T2 + 5, trigger: 'manual', spawnedAt: T2 + 5 }; nr._rec = { 'pid.json': { state: 'data', value: goneStamp } }; j.runs.push(nr); }, '      && job.runs[job.runs.length - 1] === run;   // (4) the run still the job\'s live last run', '      && true;   /* MUTANT: the job\'s last run not read again */'],
+    ['not-mine', (J, j) => { J._setAside.delete(j); }, '          if (!this._lateStill(job, run) || !mine) return;   // (4): read again after the await', '          if (!this._lateStill(job, run)) return;   /* MUTANT: the lift\'s own record not read again */'],
+  ];
+  const sceneFact = async (Mod, tag, change) => {
     const R = layer((p) => /(exit|pressure)\.json$/.test(p)); let J = null;
     try {
-      J = started(engineOf(Mod, mkDir('slicec-stop-' + tag), undefined, { recFs: R, recReadBoundMs: 60000 }));
+      J = started(engineOf(Mod, mkDir('slicec-fact-' + tag), undefined, { recFs: R, recReadBoundMs: 60000 }));
       await waitFact(() => !!J._turned, 2000);
-      const n = replaysOf(J), { j, run } = lateJob(J, 'jb-1ec1s401');
+      const n = replaysOf(J), { j, run } = lateJob(J, 'jb-1ec1f001');
       (J._setAside || (J._setAside = new Set())).add(j);
       J._liftSetAside({ rows: new Map(), askedAt: Date.now() });
       const p = run._lateLift;
-      J.shutdown(); let saves = 0; J._save = () => { saves++; };   // the engine stops while the lift awaits
-      R.open(); if (p) await p;   // then the folder answers: no exit record
-      return { waited: !!p, ended: !!run.endedAt, replays: n.replays, saves };
-    } finally { R.open(); }
+      change(J, j, run); let saves = 0; const s0 = J._save.bind(J); J._save = (...a) => { saves++; return s0(...a); };
+      R.open(); if (p) await p;   // the folder answers: no exit record
+      return { waited: !!p, replays: n.replays, saves };
+    } finally { R.open(); if (J) try { J.shutdown(); } catch { } }
   };
-  const s4 = await sceneS4(MOD, 'real'), s4R = await sceneS4(NO_LOOK_AGAIN, 'red');
-  ok(s4.waited && !s4.ended && s4.replays === 0 && s4.saves === 0, '(4) 主开发 r14702: A LIFT RESUMED AFTER THE ENGINE STOPPED judges, finalizes and saves NOTHING (its facts read again after the await)', s4);
-  ok(s4R.ended, 'RED (a copy reading no fact again after the await): the run ended by an engine already stopped — the law above bites', s4R);
+  for (const [fact, change, anchor, mutant] of FACTS) {
+    const g = await sceneFact(MOD, fact, change), r = await sceneFact(copy([[anchor, mutant]]), fact + '-red', change);
+    ok(g.waited && g.replays === 0 && g.saves === 0, `(4) 主开发 r14721: READ AGAIN AFTER THE AWAIT — «${fact}»: the lift judges, saves and replays NOTHING`, g);
+    ok(r.replays >= 1, `RED (a copy not reading «${fact}» again): the run judged and its service replayed over it — the law above bites`, r);
+  }
+  // must 2 (主开发 r14721, the law of slices A and B): A SHARED ANSWER FROM BEFORE THE LIFT's PROOF IS NEVER JUDGED — a press's read of the
+  // set-aside job's exit record asked BEFORE its wrapper's last write (it reads no record); the write lands; the listing proves the wrapper
+  // gone; the lift shares the press's ask, finds it older than its proof, asks AGAIN and judges the record (code 9). RED: the shared answer
+  // judged — «no exit record»: the run ended as died with its environment
+  const STALE_JUDGED = copy([['          if (!fresh(exit) || !fresh(pressure)) { this._lateDoor(job, run, { listing, stampA, aside }); return; }', '          /* MUTANT: a shared answer from before the proof judged */']]);
+  // a layer whose read is TAKEN when asked (its bytes then) and DELIVERED at the gate: an answer older than what the disk holds now
+  const snap = (held = () => false) => { let open = null; const L = { reads: 0, names: [], gate: new Promise((r) => { open = r; }) }; L.open = () => open(); L.readFile = async (p) => { L.reads++; L.names.push(path.basename(p)); const v = fs.promises.readFile(p, 'utf-8').then((text) => ({ text }), (error) => ({ error })); if (held(p)) await L.gate; const r = await v; if (r.error) throw r.error; return r.text; }; return L; };
+  const sceneW2 = async (Mod, tag) => {
+    const S = snap((p) => /exit\.json$/.test(p)); let J = null;
+    try {
+      J = started(engineOf(Mod, mkDir('slicec-proof-' + tag), undefined, { recFs: S, recReadBoundMs: 60000 }));
+      await waitFact(() => !!J._turned, 2000);
+      const n = replaysOf(J), { j, run } = lateJob(J, 'jb-1ec1a0b1', 'task');
+      const t0 = Date.now(), press = J._recRead(j, run, 'exit.json');   // a press's own read, asked before the wrapper's last write
+      fs.writeFileSync(path.join(J._ctlDir(j, T2), 'exit.json'), JSON.stringify({ code: 9, endedAt: Date.now() }));   // its last write lands after that ask
+      await waitFact(() => Date.now() > t0, 1000);   // the clock past the press's ask: the proof comes after it by construction
+      (J._setAside || (J._setAside = new Set())).add(j);
+      J._liftSetAside({ rows: new Map(), askedAt: Date.now() });   // the listing that proves the wrapper gone
+      const shared = !!run._lateLift;
+      S.open(); await press;   // the press's read answers what it read when asked: no record
+      while (run._lateLift) await run._lateLift;   // the lift's own promises (asked again where its answer was older than its proof)
+      return { shared, ended: !!run.endedAt, exit: run.exit === undefined ? 'unset' : run.exit, cause: run.cause || null, replays: n.replays };
+    } finally { S.open(); if (J) try { J.shutdown(); } catch { } }
+  };
+  const w2b = await sceneW2(MOD, 'real'), w2R = await sceneW2(STALE_JUDGED, 'red');
+  ok(w2b.shared && w2b.ended && w2b.exit === 9, '(w) 主开发 r14721 must 2: A SHARED ANSWER FROM BEFORE THE LIFT\'s PROOF IS ASKED AGAIN, NEVER JUDGED — the press\'s read older than the listing\'s proof (no record then); asked again, the run ended on its record (code 9)', w2b);
+  ok(w2R.ended && w2R.exit === null && w2R.cause === 'env-restart', 'RED (a copy judging the shared answer): «no exit record» — the run ended as died with its environment while its record (code 9) stood — the law above bites', w2R);
+
+  // (6) 主开发 r14721 point 7: A LIFT NEVER TAKES THE LINE PAST HALF — the line at three of its half (one read out, three waiting): the lift
+  // asks nothing and its record stays set aside for a later pass. RED: a copy with no cap
+  const NO_LIFT_CAP = copy([['      if (((this._recQ && this._recQ.length) || 0) + 2 > half) return keep();   // (6) a lift never takes the line past half: a later pass', '      /* MUTANT: no half-line cap of a lift */']]);
+  const sceneW3 = async (Mod, tag) => {
+    const R = layer(() => true); let J = null;
+    try {
+      J = started(engineOf(Mod, mkDir('slicec-cap-' + tag), undefined, { recFs: R, recReadBoundMs: 60000, recLineMax: 8 }));
+      await waitFact(() => !!J._turned, 2000);
+      replaysOf(J); const asks = asksOf(J);
+      for (const k of [1, 2, 3, 4]) { const { j: f, run: fr } = lateJob(J, 'jb-1ec1c00' + k); J._recRead(f, fr, 'stopping.json'); }   // one out, three waiting
+      const before = asks.length, { j, run } = lateJob(J, 'jb-1ec1c009');
+      (J._setAside || (J._setAside = new Set())).add(j);
+      J._liftSetAside({ rows: new Map(), askedAt: Date.now() });
+      return { asked: asks.length - before, lifting: !!run._lateLift, aside: J._setAside.has(j) };
+    } finally { R.open(); if (J) try { J.shutdown(); } catch { } }
+  };
+  const w3 = await sceneW3(MOD, 'real'), w3R = await sceneW3(NO_LIFT_CAP, 'red');
+  ok(w3.asked === 0 && !w3.lifting && w3.aside, '(6) 主开发 r14721: A LIFT NEVER TAKES THE LINE PAST HALF — at three of its half the lift asks nothing; its record stays set aside for a later pass', w3);
+  ok(w3R.asked === 2 && w3R.lifting, 'RED (a copy with no cap): the lift asks past half the line — the law above bites', w3R);
+
+  // (y) 主开发 r14721 point 7: THE LATE JUDGE PARKED when the line is past half: no ask, owed to a later pass. RED: a copy with no cap
+  const NO_JUDGE_CAP = copy([['      if (((this._recQ && this._recQ.length) || 0) + 1 > half) { (this._lateDoors || (this._lateDoors = new Map())).set(run, { job, judge: { stamp } }); return; }', '      /* MUTANT: no half-line cap of the late judge */']]);
+  const sceneY2 = async (Mod, tag) => {
+    const R = layer(() => true); let J = null;
+    try {
+      J = started(engineOf(Mod, mkDir('slicec-park-' + tag), undefined, { recFs: R, recReadBoundMs: 60000, recLineMax: 8 }));
+      await waitFact(() => !!J._turned, 2000);
+      replaysOf(J); const asks = asksOf(J);
+      for (const k of [1, 2, 3, 4, 5]) { const { j: f, run: fr } = lateJob(J, 'jb-1ec1e00' + k); J._recRead(f, fr, 'stopping.json'); }   // one out, four waiting
+      const before = asks.length, { j, run } = lateJob(J, 'jb-1ec1e009', 'task');
+      J._bootJudgeLate(j, run, { ...goneStamp, bootId: 'b' }, null);
+      const dj = J._lateDoors && J._lateDoors.get(run);
+      return { asked: asks.length - before, parked: !!(dj && dj.judge), ended: !!run.endedAt };
+    } finally { R.open(); if (J) try { J.shutdown(); } catch { } }
+  };
+  const y2 = await sceneY2(MOD, 'real'), y2R = await sceneY2(NO_JUDGE_CAP, 'red');
+  ok(y2.asked === 0 && y2.parked && !y2.ended, '(y) 主开发 r14721: THE LATE JUDGE PARKED past half the line — no ask, the run owed to a later pass (not ended)', y2);
+  ok(y2R.asked === 1 && !y2R.parked, 'RED (a copy with no cap): the late judge asks past half the line — the law above bites', y2R);
+
+  // must 1 (主开发 r14721): THE STASH JUDGE FAILS CLOSED while the archive is not read — a hand-back naming a CLEARED archived job, judged
+  // while the archive's first read is held: held as the sentence, never delivered with its old words. RED: a judge that answers null
+  const JUDGE_NULL = copy([['      if (!j && (this.archiveUnknown() || this._unread.archive)) { cleared = true; break; }', '      /* MUTANT: the stash judge answers null over an archive not read */']]);
+  const sceneZ3 = async (Mod, tag) => {
+    const dir = mkDir('slicec-stash-' + tag); fs.writeFileSync(path.join(dir, 'jobs-archive.json'), JSON.stringify([{ ...archRec('jb-1ec1c0d1'), clearedAt: T2 + 3000 }]));
+    const A = never(() => true); let J = null;
+    try {
+      J = started(engineOf(Mod, dir, undefined, { archiveFs: A, recReadBoundMs: 150 }));
+      await waitFact(() => !!(J._unread.archive && J._unread.archive.first), 3000);
+      const v = J.judgeHeldEntry({ text: 'task "made-up d1" (jb-1ec1c0d1): done exit=0 — poll jb-1ec1c0d1', fromName: 'Background Work · made-up d1' });
+      return { held: !!v, text: v ? v.text : null, label: v ? v.fromName || null : null };
+    } finally { if (J) try { J.shutdown(); } catch { } }
+  };
+  const z3 = await sceneZ3(MOD, 'real'), z3R = await sceneZ3(JUDGE_NULL, 'red');
+  ok(z3.held && !/jb-1ec1c0d1/.test(z3.text || '') && /^Background Work · /.test(z3.label || ''), '(z3) 主开发 r14721 must 1: THE STASH JUDGE FAILS CLOSED while the archive is not read — a hand-back naming a cleared archived job is held as the sentence (its label too), never its old words', z3);
+  ok(!z3R.held, 'RED (a judge that answers null, a copy): the cleared job\'s old words would be delivered whole — the law above bites', z3R);
+
+  // (z4) 主开发 r14721 point 7: THE FIRST ANSWER's ROAD — a notice of a job not live judged while the archive is not read WAITS, and the
+  // forwards' pass is refused with its wait set; at the answer the waiting notices are judged and the forwards' pass runs. RED: a first
+  // answer that judges nothing that waited
+  const LANDS_NOTHING = copy([['    if (this._unjudged && this._unjudged.size) {', '    return; if (this._unjudged && this._unjudged.size) {   /* MUTANT: the first answer judges nothing that waited */']]);
+  const sceneZ4 = async (Mod, tag) => {
+    const dir = mkDir('slicec-land-' + tag); fs.writeFileSync(path.join(dir, 'jobs-archive.json'), JSON.stringify([archRec('jb-1ec1d0e1')]));
+    const A = layer(() => true); let J = null;
+    try {
+      J = started(engineOf(Mod, dir, undefined, { archiveFs: A, recReadBoundMs: 60000 }));
+      await waitFact(() => !!J._turned && !!J._archiveAskP, 2000);
+      let judged = 0, fwd = 0; const jn = J._judgeNotifs.bind(J); J._judgeNotifs = () => { judged++; return jn(); }; J.forwardsReconcile = () => { fwd++; return Promise.resolve(null); };
+      const n = { jobId: 'jb-1ec1d0e1', text: 'made-up' }; J.pendingNotifs.set('c-1ec1', [n]); J._judgeNotifsIn([n]);
+      const waited = J._unjudged.has(n);
+      J.d.getPorts = () => ({ heldWords: () => null, replayedOnce: () => true });
+      await J._forwardsPass('slice-c');
+      const fwdWaits = !!J._fwdWaitsArchive;
+      A.open(); await waitFact(() => !J._archiveAskP, 3000);
+      return { waited, fwdWaits, judged, fwd };
+    } finally { A.open(); if (J) try { J.shutdown(); } catch { } }
+  };
+  const z4 = await sceneZ4(MOD, 'real'), z4R = await sceneZ4(LANDS_NOTHING, 'red');
+  ok(z4.waited && z4.fwdWaits && z4.judged >= 1 && z4.fwd >= 1, '(z4) 主开发 r14721: THE FIRST ANSWER\'s ROAD — a notice that waited for the archive is judged at its answer, and the forwards\' pass it refused runs then', z4);
+  ok(z4R.waited && z4R.judged === 0 && z4R.fwd === 0, 'RED (a first answer that judges nothing that waited, a copy): the notice waits for good and the forwards\' pass never runs — the law above bites', z4R);
+
+  // (z5) 主开发 r14721 point 7: THE ROUTES WHILE THE ARCHIVE IS HELD (the real wiring, its fake app): the archived list, a read by id and a
+  // ✕ on an archived id each answer 503 records-unread with the first hold's own words and code — never an empty list, never «no such
+  // job». RED: an engine that never says «not read» (a copy): the list answers EMPTY
+  const NEVER_UNKNOWN = copy([['  archiveUnknown() { return !this.archive && !!this._turned; }', '  archiveUnknown() { return false; }   /* MUTANT: an archive never «not read» */']]);
+  const { UserTodoManager } = require(path.join(ROOT, 'src/user-todos.js'));
+  const JOBS_PATH = path.join(ROOT, 'src/jobs.js'), WIRING_PATH = path.join(ROOT, 'src/server/jobs-wiring.js');
+  const wiringOver = (Mod) => {   // the REAL wiring file over an engine (a copy, for a red)
+    if (Mod === MOD) return require(WIRING_PATH);
+    const keepW = require.cache[WIRING_PATH], keepJ = require.cache[JOBS_PATH];
+    try { delete require.cache[WIRING_PATH]; require.cache[JOBS_PATH] = { id: JOBS_PATH, filename: JOBS_PATH, loaded: true, exports: Mod, children: [], paths: [] }; return require(WIRING_PATH); }
+    finally { if (keepW) require.cache[WIRING_PATH] = keepW; else delete require.cache[WIRING_PATH]; if (keepJ) require.cache[JOBS_PATH] = keepJ; else delete require.cache[JOBS_PATH]; }
+  };
+  const sceneZ5 = async (Mod, tag) => {
+    const dir = mkDir('slicec-routes-' + tag); fs.writeFileSync(path.join(dir, 'jobs-archive.json'), JSON.stringify([archRec('jb-1ec1e0f1')]));
+    const routes = new Map(), reg = (m) => (p, h) => routes.set(m + ' ' + p, h), todos = new UserTodoManager({ dataDir: dir, expirySweepMs: 0 });
+    const W = wiringOver(Mod).create({ app: { get: reg('GET'), post: reg('POST'), patch: reg('PATCH'), put: reg('PUT'), delete: reg('DELETE'), use() { } }, dataDir: dir, broadcastAll: () => { }, userTodos: todos, log: () => { }, serverSetting: () => undefined, taskGroups: null, activeSessions: new Map(),
+      deliver: { peerReachable: () => false, liveForWake: () => false, deliverToConversation: async () => ({ ok: false }), parkEndedWake: () => ({ parked: true }) } });
+    try {
+      W.jm.d.archiveFs = never(() => true); W.jm.d.recReadBoundMs = 150;   // the archive's read never answers
+      W.initAfterListen();
+      if (Mod === MOD) await waitFact(() => !!(W.jm._unread.archive && W.jm._unread.archive.first), 3000); else await waitFact(() => !!W.jm._turned, 3000);
+      const call = (key, req) => new Promise((resolve) => { const res = { statusCode: 200, headersSent: false, status(c) { this.statusCode = c; return this; }, json(b) { this.headersSent = true; resolve({ status: this.statusCode, body: b }); return this; }, on() { } }; const t = setTimeout(() => resolve({ status: 'unanswered' }), 3000); t.unref?.(); routes.get(key)({ query: {}, params: {}, headers: {}, body: {}, ...req }, res); });
+      return { list: await call('GET /api/jobs', { query: { archived: '1' } }), byId: await call('GET /api/jobs/:id', { params: { id: 'jb-1ec1e0f1' } }), rm: await call('POST /api/jobs/:id/:act', { params: { id: 'jb-1ec1e0f1', act: 'rm' } }) };
+    } finally { try { W.shutdown?.(); } catch { } try { todos.stop(); } catch { } }
+  };
+  const FIRST_WORDS = /could not be read \(this machine's data folder has not answered\)\. No record is lost: nothing is written over it\.$/;
+  const heldAnswer = (x) => !!x && x.status === 503 && !!x.body && x.body.code === 'records-unread' && x.body.first === true && x.body.why === "this machine's data folder has not answered" && FIRST_WORDS.test(x.body.error || '') && !/every few minutes|For you says/.test(x.body.error || '');
+  const z5 = await sceneZ5(MOD, 'real'), z5R = await sceneZ5(NEVER_UNKNOWN, 'red');
+  ok(heldAnswer(z5.list) && heldAnswer(z5.byId) && heldAnswer(z5.rm), '(z5) 主开发 r14721 points 5, 7: WHILE THE ARCHIVE IS HELD the archived list, a read by id and a ✕ on an archived id each answer 503 records-unread with the first hold\'s own code and words (without «every few minutes» and «For you») — never an empty list, never «no such job»', z5);
+  ok(z5R.list.status === 200 && Array.isArray(z5R.list.body && z5R.list.body.jobs) && z5R.list.body.jobs.length === 0, 'RED (an engine that never says «not read», a copy): the archived list answers EMPTY over an archive not read — the law above bites', z5R);
+
+  // (z6) 主开发 r14721 point 7: THE SWEEP's OWN ARCHIVE TURN ASKS THE ARCHIVE and awaits its first read inside the bound (its read out):
+  // the pass waits for it. RED: a copy whose archive turn asks nothing
+  const PASS_NO_ASK = copy([['{ const w0 = this.archiveRead(); if (w0) { await w0; if (this.readOnly || this._unreadStopped) return; } }', '{ }   /* MUTANT: the sweep\'s archive turn asks nothing */']]);
+  const sceneZ6 = async (Mod, tag) => {
+    const A = layer(() => true); let J = null;
+    try {
+      J = started(engineOf(Mod, mkDir('slicec-turn-' + tag), undefined, { archiveFs: A, recReadBoundMs: 60000 }));
+      await waitFact(() => !!J._turned && !!J._archiveAskP, 2000);   // the first read out (inside its bound)
+      let asked = 0; const ar = J.archiveRead.bind(J); J.archiveRead = () => { asked++; return ar(); };
+      let done = false; const pass = J._sweepPass().then(() => { done = true; }, () => { done = true; });
+      await waitFact(() => asked > 0 || done, 3000);
+      for (let k = 0; k < 3; k++) await new Promise((r) => setImmediate(r));
+      const waitedForIt = asked > 0 && !done;
+      A.open(); await pass;
+      return { asked, waitedForIt };
+    } finally { A.open(); if (J) try { J.shutdown(); } catch { } }
+  };
+  const z6 = await sceneZ6(MOD, 'real'), z6R = await sceneZ6(PASS_NO_ASK, 'red');
+  ok(z6.asked >= 1 && z6.waitedForIt, '(z6) 主开发 r14721: THE SWEEP\'s OWN ARCHIVE TURN ASKS THE ARCHIVE and waits for its first read inside the bound', z6);
+  ok(z6R.asked === 0, 'RED (a copy whose archive turn asks nothing): the sweep never asks the archive — the law above bites', z6R);
 
   // (6) A PERSON's PRESS KEEPS ITS PLACE AHEAD OF EVERY LIFT: one read out (held), two lifts' asks wait, a press's ask comes last — it goes
   // out NEXT. RED: a copy queueing a lift's ask in the line's plain order

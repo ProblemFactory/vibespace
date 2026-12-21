@@ -30,7 +30,9 @@ const KIND_ICON = {
 };
 
 // B-f276 cure r1: the list's error in the person's words — while jobs.json cannot be read the panel says why, never an empty list
-const listErrorText = (r) => (r && r.code === 'records-unread' ? t('The job records cannot be read right now ({why}). VibeSpace reads them again every few minutes; For you says what to check.', { why: r.why || '' }) : r.error);
+// row B-1ec1 slice C (主开发 r14721 point 5): the archive's FIRST read held (`first`: no For-you item, no timer of its own) says the sentence
+// without what is not true of it
+const listErrorText = (r) => (r && r.code === 'records-unread' ? (r.first ? t('The job records cannot be read right now ({why}).', { why: r.why || '' }) : t('The job records cannot be read right now ({why}). VibeSpace reads them again every few minutes; For you says what to check.', { why: r.why || '' })) : r.error);
 
 // expanded-card state survives the jobs-updated full re-render (2.357.0
 // sidebar unification — the rail panel is THE surface now, so it must not
@@ -316,7 +318,7 @@ function renderArchivedRow(app, root, n, { compact, refresh }) {
   root.appendChild(box);
   fetchJson('/api/jobs?archived=1').then((r) => {
     if (!box.isConnected) return;
-    if (r?.error) { const e = document.createElement('div'); e.className = 'jobs-empty'; e.style.color = 'var(--red)'; e.textContent = r.error; return box.appendChild(e); }
+    if (r?.error) { const e = document.createElement('div'); e.className = 'jobs-empty'; e.style.color = 'var(--red)'; e.textContent = listErrorText(r); return box.appendChild(e); }   // row B-1ec1 slice C: a held archive in the person's words
     const rows = r?.jobs || [];
     for (const j of rows) renderCard(app, box, j, { compact, refresh, archived: true });
     if (!rows.length) { const e = document.createElement('div'); e.className = 'jobs-empty'; e.textContent = t('none'); box.appendChild(e); }
