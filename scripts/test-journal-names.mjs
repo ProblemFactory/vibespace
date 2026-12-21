@@ -72,6 +72,7 @@
 import './scratch.mjs';   // FIRST (B-ba47): a NEW suite takes the re-home before any of its code (test-architecture §113)
 import fs from 'node:fs';
 import path from 'node:path';
+import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { checker } from './lib/check.mjs';
 
@@ -273,14 +274,17 @@ const codeMemberMet = new Map();   // «file member» → how many times the cen
  *    and THE HEAD, NEVER THE VALUE: each call stands under «if (<name>)» / «if (<name> && …)» in its own statement and hands the
  *    collector one of these FORMS only — a string literal, a template, a name (a pattern's captured group, a head handed by a
  *    helper), «<name> + ':'», or a text.slice(…) — never a replace callback's whole match (its first parameter) nor a name bound to
- *    an exec's whole match; the helpers that hand a head (`heads`) hand their callback the same forms. */
+ *    an exec's whole match; the helpers that hand a head (`heads`) hand their callback the same forms. AND ITS ARGUMENTS PINNED (主开发
+ *    r14624): the form check admits a bare name and cannot tell a pattern's captured head from a captured value, so the row pins a
+ *    DIGEST of its calls' argument texts (sha256 of them, in their order, one a line): ANY edit of an argument is RED until 主开发 reads
+ *    the row again (and the digest is restated with that read). */
 const NOT_A_SEAM = Object.freeze({
   'src/channel-store.js': Object.freeze({
     journal: Object.freeze({ calls: 6, kind: 'data-file', appends: 'stampsLog', logs: 1, bytes: Object.freeze(['b', 'lineOf']), why: "the store's own stamps file (stampsLog, poll-stamps.log): one JSON line a key, the key and its stamps, appended by fs.writeSync — a data file of the store, never the hub's journal; its one log call is its own write failure (the file's name and the error's code)" }),
     say: Object.freeze({ calls: 1, kind: 'callback', of: 'pauseDoorsOf', callers: Object.freeze({ 'src/server/channels-engine.js': 'sayPaused', 'src/server/groups-engine.js': 'sayPausedDoor' }), why: "pauseDoorsOf's own parameter, the caller's callback, handed a held door's method name (a key of the api: a code name); its two callers print only their own words — channels-engine's sayPaused takes no argument, groups-engine's sayPausedDoor compares the door's code name" }),
   }),
   'src/secret-shapes.js': Object.freeze({
-    say: Object.freeze({ calls: 16, kind: 'collector', maker: 'sayer', heads: Object.freeze(['redactUserinfo', 'redactQuery']), why: "the masking module's own collector of what triggered each mask (sayer: a push of the trigger's head — trimmed, capped by SAID_LEN and SAID_MAX, each once — into the CALLER's said list, for the sender's own answer); redactSecrets binds it once, every other say is a parameter handed it; each call hands a head as written or a fixed phrase, never the value masked (主开发 r14585, lane lg-vault-file)" }),
+    say: Object.freeze({ calls: 16, kind: 'collector', maker: 'sayer', heads: Object.freeze(['redactUserinfo', 'redactQuery']), argsDigest: '2a2f91d424e98f21cb8f4cb9ad6e2c50f081339ffdbc95361a43855a3589c520', why: "the masking module's own collector of what triggered each mask (sayer: a push of the trigger's head — trimmed, capped by SAID_LEN and SAID_MAX, each once — into the CALLER's said list, for the sender's own answer); redactSecrets binds it once, every other say is a parameter handed it; each call hands a head as written or a fixed phrase, never the value masked (主开发 r14585, lane lg-vault-file); its sixteen argument texts are pinned by their digest — any edit of one is RED until 主开发 reads the row again (r14624)" }),
   }),
 });
 const notSeamMet = new Map();   // «file name» → how many times the census met it (filled by judgeText)
@@ -304,6 +308,8 @@ const HEAD_FORMS = [/^'[^'\\]*'$/, /^"[^"\\]*"$/, /^`[^`]*`$/, /^[A-Za-z_$][\w$]
 const SLICE_FORM = /^text\.slice\([^;]*\)(?:\.trim\(\))?$/;   // a slice's bounds are numbers, never printed: its form is judged, never its bounds
 const handsWhole = (arg, matchParam, execs) => !SLICE_FORM.test(arg) && ((matchParam && new RegExp(`(?<![\\w$.])${matchParam}(?![\\w$])`).test(arg))
   || execs.some((x) => arg === x || new RegExp(`\\$\\{\\s*${x}\\s*\\}|(?<![\\w$.])${x}\\s*\\[\\s*0\\s*\\]|(?<![\\w$.])${x}\\.input\\b`).test(arg)));
+const collectorArgs = (text, name) => { const out = []; String(text || '').split('\n').forEach((l) => { if (l.trimStart().startsWith('//') || /^\s*(?:\*|\/\*)/.test(l)) return; for (const m of l.matchAll(new RegExp(`(?<![\\w$.])${name}\\(`, 'g'))) { if (/\bfunction\s*$/.test(l.slice(0, m.index))) continue; out.push(callFrom(l, m.index + m[0].length - 1)[0].slice(1, -1).trim()); } }); return out; };
+const argsDigestOf = (args) => crypto.createHash('sha256').update(args.join('\n'), 'utf8').digest('hex');   // r14624: the row's argument texts, in their order, one a line
 function collectorHolds(text, name, row) {
   const t = String(text || ''), bad = [], lines = t.split('\n');
   const mk = new RegExp(`\\bfunction\\s+${row.maker}\\s*\\(`).exec(t);
@@ -328,6 +334,8 @@ function collectorHolds(text, name, row) {
     }
   });
   if (calls !== row.calls) bad.push(`${calls} call(s) of ${name} on its code lines, the row admits ${row.calls}`);
+  const args = collectorArgs(t, name), dg = argsDigestOf(args);
+  if (dg !== row.argsDigest) bad.push(`its ${args.length} argument texts are not the ones 主开发 read (digest ${dg}, the row pins ${row.argsDigest || 'none'}) — an edit of an argument is RED until the row is read again: ${JSON.stringify(args).slice(0, 600)}`);
   for (const h of row.heads || []) {
     const hm = new RegExp(`\\bfunction\\s+${h}\\s*\\(([^()]*)\\)`).exec(t);
     if (!hm) { bad.push(`no helper ${h}`); continue; }
@@ -336,7 +344,7 @@ function collectorHolds(text, name, row) {
     if (!hc.length) bad.push(`${h}: no call of its callback ${cb || '?'}`);
     for (const a of hc) if (!HEAD_FORMS.some((re) => re.test(a)) || handsWhole(a, null, execs)) bad.push(`${h}: ${cb}(${a.slice(0, 50)}) — not a head's form`);
   }
-  return { ok: bad.length === 0, why: bad.length ? bad.join('; ') : `${row.maker} pushes into the caller's list, no log; ${name} declared once (= ${row.maker}(…)); its ${calls} calls each under «if (${name})», each a head's form (a literal, a template, a captured name, «name + ':'», a text.slice), never the whole match; ${(row.heads || []).join(' and ')} hand their callbacks the same forms` };
+  return { ok: bad.length === 0, why: bad.length ? bad.join('; ') : `${row.maker} pushes into the caller's list, no log; ${name} declared once (= ${row.maker}(…)); its ${calls} calls each under «if (${name})», each a head's form (a literal, a template, a captured name, «name + ':'», a text.slice), never the whole match; ${(row.heads || []).join(' and ')} hand their callbacks the same forms; its argument texts the ones read (digest ${dg.slice(0, 12)}…)` };
 }
 /** a 'callback' row's proof over the hub's files ({ file: text }) → { ok, why } */
 function callbackHolds(texts, row) {
@@ -1191,8 +1199,8 @@ function tableFindings(census, table, ratchet = JOURNAL_NAMES_RATCHET, lanes = L
   };
   const r14540Bad = Object.entries(r14540).filter(([, v]) => !v).map(([k]) => k);
   // 主开发 r14585: the COLLECTOR row, planted — the list's three controls, and each of its three proofs RED on a planted change
-  const CF = (o = {}) => `function sayer(said) {\n  if (!Array.isArray(said)) return null;\n  return (w) => { ${o.makerLog || ''}said.push(String(w)); };\n}\nfunction redactUserinfo(text, onMask) { onMask(text.slice(0, 3)); return text; }\nfunction r(raw, { said = null } = {}) {\n  let text = String(raw);\n  const say = sayer(said);\n  ${o.extraBind || ''}\n  text = text.replace(RE, (m, w) => { ${o.call || 'if (say) say(w);'} return w; });\n  text = redactUserinfo(text, (head) => { if (say) say(head); });\n  return text;\n}\n`;
-  const cfRow = { calls: 2, kind: 'collector', maker: 'sayer', heads: ['redactUserinfo'] };
+  const CF = (o = {}) => `function sayer(said) {\n  if (!Array.isArray(said)) return null;\n  return (w) => { ${o.makerLog || ''}said.push(String(w)); };\n}\nfunction redactUserinfo(text, onMask) { onMask(text.slice(0, 3)); return text; }\nfunction r(raw, { said = null } = {}) {\n  let text = String(raw);\n  const say = sayer(said);\n  ${o.extraBind || ''}\n  text = text.replace(RE, (m, w, v) => { ${o.call || 'if (say) say(w);'} return w + v; });\n  text = redactUserinfo(text, (head) => { if (say) say(head); });\n  return text;\n}\n`;
+  const cfRow = { calls: 2, kind: 'collector', maker: 'sayer', heads: ['redactUserinfo'], argsDigest: argsDigestOf(collectorArgs(CF(), 'say')) };
   const CC1 = `function f(ws, say) { for (const w of ws) { if (say) say(w); } }\n`, ccRow = { calls: 1, kind: 'collector', why: 'a collector' };
   judgeText(`function f(w) { const a = w; }\n`, { file: 'z2.js', notSeams: { 'z2.js': { say: ccRow } } });
   const r14585 = {
@@ -1205,6 +1213,7 @@ function tableFindings(census, table, ratchet = JOURNAL_NAMES_RATCHET, lanes = L
     'RED (proof 2): say bound to anything but a parameter or its one declaration from the maker': !collectorHolds(CF({ extraBind: 'say = console.log;' }), 'say', cfRow).ok,
     'RED (proof 3, THE HEAD, NEVER THE VALUE): a call that hands the collector the matched value itself (the replace callback\'s whole match)': !collectorHolds(CF({ call: 'if (say) say(m);' }), 'say', cfRow).ok,
     'RED (proof 3): a call under no «if (say)»': !collectorHolds(CF({ call: 'say(w);' }), 'say', cfRow).ok,
+    'RED (r14624, the argument digest): one argument changed to ANOTHER NAME OF THE SAME FORM (the head\'s group to the value\'s) — every form still admitted, the digest is not': (() => { const v = collectorHolds(CF({ call: 'if (say) say(v);' }), 'say', cfRow); return !v.ok && /argument texts are not the ones/.test(v.why) && !/a form the row does not admit|hands the matched value/.test(v.why); })(),
   };
   const r14585Bad = Object.entries(r14585).filter(([, v]) => !v).map(([k]) => k);
   // 主开发 r12103 (3): THE FALSE READS LEARNED — each planted, each with its RED (the reader with that one read off)
