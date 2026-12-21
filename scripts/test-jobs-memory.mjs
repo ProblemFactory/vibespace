@@ -2056,8 +2056,14 @@ leg('§3 IN-PROCESS ㉜ ONE DEADLINE PER REAP — a retry pass over hung reads a
   for (const s of hung) Object.assign(FAULTS.get(s.unit), { readHang: true, writeHang: true });
   const E = engine(dir, { reapReadMs: 8, reapConfirmMs: 10, cgroupRoot: root });
   for (const [i, s] of hung.entries()) { const j = deadJob(dir, `jb-deadln${i + 1}`, { scope: s, exit: { code: 0, signal: null, endedAt: Date.now() } }); E.jobs.set(j.id, j); }
+  // row B-1ec1 slice B (its gate at 0d763ca16, placed by a probe never lined: ccd573c3c): THE KILLS STAY IN FLIGHT BY CONSTRUCTION — each kill
+  // of pass 1 is HELD by the leg until the retry pass has been counted (a kill whose own listing read hangs resolves «unread» on that read's
+  // bound, 8 ms here: the probe read it 3 ms after the leg's count, so a slower moment made the count short — a clock, not an order); the
+  // scene the law speaks of is formed: the kills still in flight when the retry pass meets them
+  let openKills = null; const killsHeld = new Promise((r) => { openKills = r; }), ks = E._killScope.bind(E);
+  E._killScope = (...a) => killsHeld.then(() => ks(...a));
   await E._sweep();
-  await until(() => E._reapLater.size === 3, FACT_MS, 5); // pass 1's reaps: each read past its bound, each kill written blind (still hung)
+  const reached = await until(() => E._reapLater.size === 3, FACT_MS, 5); // pass 1's reaps: each read past its bound, each kill in flight (held)
   // 主开发 r14360 / r14365 (the L2 unit): JUDGED BY AN ORDER, NOT EIGHT MILLISECONDS — pass 1's attempts all SETTLED before the retry pass is
   // read (at load 20 a straggler of pass 1 was read as the retry's fourth wait: «8, 8, 8, then 1 ms answered»); the retry pass is then
   // counted by WHAT it waits on: ONE read wait per hung scope (by its scope), and the kill still in flight NEVER handed to a wait
@@ -2069,7 +2075,8 @@ leg('§3 IN-PROCESS ㉜ ONE DEADLINE PER REAP — a retry pass over hung reads a
   E._scopeProcs = (scope, ms) => { const rec = { ms, gaveUp: false }; (reads.get(scope.dir) || reads.set(scope.dir, []).get(scope.dir)).push(rec); return sp(scope, ms).then((x) => { if (x === null) rec.gaveUp = true; return x; }); };
   await E._sweep(); // the retry pass
   const per = [...reads.values()], most = Math.max(...per.flat().map((x) => x.ms));
-  ok(killPs.size === 3 && reads.size === 3 && per.every((a) => a.length === 1 && a[0].gaveUp) && killWaits.length === 0 && most <= 8, `the retry pass: ONE bounded read wait for each of the 3 hung scopes, each within its ONE budget (≤ ${most} ms of 8), and the 3 kills still in flight inspected, never handed to a wait (336761e5: the kill awaited again — two bounds a pass)`, { reads: Object.fromEntries([...reads].map(([d, a], i) => [`scope ${i + 1}`, a])), killWaits });
+  openKills();   // the retry pass counted: the held kills go on
+  ok(reached && killPs.size === 3 && reads.size === 3 && per.every((a) => a.length === 1 && a[0].gaveUp) && killWaits.length === 0 && most <= 8, `the retry pass: ONE bounded read wait for each of the 3 hung scopes, each within its ONE budget (≤ ${most} ms of 8), and the 3 kills still in flight inspected, never handed to a wait (336761e5: the kill awaited again — two bounds a pass)`, { reached, reaps: runs.length, killsInFlight: killPs.size, reads: Object.fromEntries([...reads].map(([d, a], i) => [`scope ${i + 1}`, a])), killWaits });
   stopEngine(E);
 });
 
