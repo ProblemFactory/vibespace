@@ -187,9 +187,18 @@ section('KILL — the window: what arrives while the process is replaced waits f
   if (w.road === 'ended') okw(ok, w, false, 'FENCE 1 — THE WRAPPER ENDED at the kill\'s exit (no new process): the frames meant for the window were not written (r14570)', { road: w.road });
   else if (w.road !== 'held') okw(ok, w, false, 'FENCE 1 — NOT FORMED: after the kill\'s answer neither the product\'s act on the old exit (the killed turn\'s end) nor the wrapper\'s end was read (the scene\'s order, not a verdict)', { road: w.road });
   else {
-    await until(() => idxOf(w, 'working on: ' + HEAD('kill')) >= 0 && idxOf(w, 'working on: P-window') >= 0 && answers(w).filter((x) => x.jump).length >= 2, HUNG_MS);   // r14323 (2): the message's own turn and the person's after it, by FACT
+    // r14626: WHAT THIS SCENE FORMS BY CONSTRUCTION — its turns last 5 ms, so the kill's message can end before the wrapper's two adds reach
+    // the stand-in, which starts a queued row only at a turn's END (a clock, never waited on): the rows reached the NEW process (an add, or a
+    // start where no turn ran), the second jump «ran», no interrupt asked; that they RUN after the message is judged where it forms by
+    // construction (FENCE 1 r14581 and (b): 3 s turns)
+    const textOf = (r) => ((r && r.params && Array.isArray(r.params.input)) ? r.params.input : []).filter((x) => x && x.type === 'text').map((x) => x.text).join(' ');
+    const r2of = () => (w.starts()[1] ? w.rpc(w.starts()[1].pid) : []);
+    const reached = (text) => r2of().some((r) => (r.method === 'thread/queue/add' || r.method === 'turn/start') && textOf(r).includes(text));
+    await until(() => idxOf(w, 'working on: ' + HEAD('kill')) >= 0 && answers(w).filter((x) => x.jump).length >= 2 && reached('P-window') && reached(TEXT + ' (second)'), HUNG_MS);   // r14323 (2): facts that form on every order
     const ps = answers(w).filter((x) => x.jump), rsm = w.evs().find((e) => e.ev === 'resume');
-    okw(ok, w, w.inputLost.length === 0 && w.starts().length === 2 && ps.length === 2 && ps[1].jump.did === 'ran' && idxOf(w, 'working on: ' + HEAD('kill')) >= 0 && idxOf(w, 'working on: P-window') > idxOf(w, 'working on: ' + HEAD('kill')), 'FENCE 1: ONE new process — the person\'s message and a second jump that arrived meanwhile waited for it, then went behind the message (the second: «ran», nothing more to stop); both frames went to a wrapper still to read them (r14570)', { starts: w.starts().length, ps: ps.map((x) => x.jump), met: w.inputLost });
+    const holds = (w.log().match(/held until the kill's new process holds the conversation/g) || []).length, stops = r2of().filter((r) => r.method === 'turn/interrupt').length;
+    const afterIt = /jump now: held through a kill's restart — taken while [^\n]*, the kill's act ended/.test(w.log());   // the hold opened after the kill's act ended (its message's turn began): both rows went after it, on either order
+    okw(ok, w, w.inputLost.length === 0 && w.starts().length === 2 && ps.length === 2 && ps[1].jump.did === 'ran' && holds >= 2 && reached('P-window') && reached(TEXT + ' (second)') && stops === 0 && afterIt && idxOf(w, 'working on: ' + HEAD('kill')) >= 0, 'FENCE 1: ONE new process — the person\'s message and a second jump that arrived meanwhile were HELD for it and reached it (the second: «ran», nothing stopped: no interrupt asked); both frames went to a wrapper still to read them (r14570); that they run after the message: FENCE 1 r14581 and (b) (r14626)', { starts: w.starts().length, ps: ps.map((x) => x.jump), holds, stops, afterIt, met: w.inputLost });
     okw(ok, w, !!rsm && rsm.torn === 1 && idxOf(w, 'working on: ' + HEAD('kill')) >= 0 && !/record|history/i.test((notices(w)[0] || {}).text || ''), 'R4: the record\'s last line torn while the process was replaced — the resume skipped it (the source\'s reader), the message ran, and the notice promises nothing of the record', { rsm, n: notices(w)[0] });
   }
   await w.end();
