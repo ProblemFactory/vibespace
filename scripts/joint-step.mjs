@@ -67,7 +67,8 @@ async function frameLook({ cdp, cdpPort, linkUrl }) {
 // Each suite waits the autosave gate first (_restoring — it opens 5 s after the restore, src/lib/layout.js loadAutoSave) and KEEPS
 // that wait; then the fixed sleep that followed it (900 ms in afterBoot, 1200 ms in mobile-back's boot()) is THIS: the facts below
 // hold and read the SAME twice, a turn of the page apart (one read, a frame — requestAnimationFrame, 50 ms if none comes — then a
-// task, then the second read; the two performance.now stamps at least 1 ms apart, never two reads inside one act). The old sleep
+// task, then the rest of the millisecond waited out — the two performance.now stamps at least 1 ms apart BY CONSTRUCTION, never two
+// reads inside one act; measured on the box (aeba03597-20261221132128-box): a frame and a task alone can pass in 0.3 ms). The old sleep
 // is the CEILING: a ceiling reached prints ONE line (a fact that never comes true is otherwise unseen) and the road goes on as it did.
 //  · restored — the restore ended (B-c87d's _bootRestoring). Behind the gate it holds at once today; it stays because it is the boot's
 //    own fact (the wait does not lean on the gate's 5 s to be true — the gate's own cut is a separate proposal, (a2)).
@@ -88,7 +89,7 @@ const BOOT_FACTS = `(() => { const a = window.app, phone = !!(a && a.isMobile), 
 export async function bootSettled({ evalJs, sleep, ceiling, where, log = console.log }) {
   const t0 = Date.now(); let last = null;
   while (Date.now() - t0 < ceiling) {
-    last = await evalJs(`(async () => { const read = () => ${BOOT_FACTS}; const a = read(), t1 = performance.now(); await new Promise((res) => { let d = false; const go = () => { if (!d) { d = true; setTimeout(res, 0); } }; requestAnimationFrame(go); setTimeout(go, 50); }); const b = read(); return { a, b, gap: Math.round((performance.now() - t1) * 10) / 10 }; })()`).catch((e) => ({ error: String((e && e.message) || e) }));
+    last = await evalJs(`(async () => { const read = () => ${BOOT_FACTS}; const a = read(), t1 = performance.now(); await new Promise((res) => { let d = false; const go = () => { if (!d) { d = true; setTimeout(res, 0); } }; requestAnimationFrame(go); setTimeout(go, 50); }); while (performance.now() - t1 < 1) await new Promise((res) => setTimeout(res, 1)); const b = read(); return { a, b, gap: Math.round((performance.now() - t1) * 10) / 10 }; })()`).catch((e) => ({ error: String((e && e.message) || e) }));
     if (last && last.a && last.gap >= 1 && last.a.restored && last.a.sentinel && last.a.home && last.a.still && JSON.stringify(last.a) === JSON.stringify(last.b)) return true;
     await sleep(50);
   }
