@@ -79,6 +79,9 @@ const UPGRADE_MARKS_MS = Object.freeze([2 * 60000, 15 * 60000, 60 * 60000, 6 * 3
 // a signature refusal is never pushed again (SIG.REFUSALS, _refused); any other code of the device's, an unsigned local build and an
 // update that answered done but came back at the old version (not-converged) are counted, and the third gives the version up.
 const SPACED_CODES = Object.freeze(['transfer-stalled', 'landing-silent', 'try-ceiling', 'link-lost', 'landing-error']);
+// device-update unit 3 (主开发 r14890): THE OWNER's PRESS refused, by these closed codes only (DeviceManager.tryUpdateNow; `hub-own` is
+// the machines list's: the hub's own agent updates with the hub, never by a press)
+const UPDATE_PRESS_REFUSALS = Object.freeze(['hub-own', 'not-connected', 'no-bundle', 'at-version', 'in-flight', 'downgrade', 'refused-by-signature', 'unsigned-build', 'not-allowed', 'asks-first', 'in-use']);
 /** one ledger record, whole: {tries, gaveUp (the stuck item said), spaced (in the marks), mark, nextAt, code, bytes, size, final, pushId
  *  (the try in flight: code `pushing`)} (the release's {tries, gaveUp} reads as one) */
 const ledOf = (r) => ({ tries: Number(r && r.tries) || 0, gaveUp: !!(r && r.gaveUp), spaced: !!(r && r.spaced), mark: Number(r && r.mark) || 0, nextAt: Number(r && r.nextAt) || 0, code: r && typeof r.code === 'string' ? r.code : null, bytes: r && Number.isFinite(r.bytes) ? r.bytes : null, size: r && Number.isFinite(r.size) ? r.size : null, final: !!(r && r.final), pushId: r && typeof r.pushId === 'string' ? r.pushId : null });
@@ -430,7 +433,7 @@ class DeviceManager {
    *  in the marks (the next hellos open the link without a push until the first is due); a failed try in the marks moves to the next,
    *  the fifth mark's failure gives the version up. EVERY OTHER END keeps the release's road: a signature refusal was given up by
    *  _refused; any other is counted and the third gives the version up. The stuck item is said once, when three tries have failed. */
-  _tryFailed(e, { from, expected, info = null, pushId = null, dropped = false }) {
+  _tryFailed(e, { from, expected, info = null, pushId = null, dropped = false, press = false }) {
     // r14735 MUST 2: the record as it stands, judged once — a try whose record a later hello already judged (its push id gone) moves
     // nothing; a signature refusal is judged whatever the id (r14742 (b): a fact about the bundle)
     const led = this._ledgerRead(expected), code = codeOf(e);
@@ -440,6 +443,10 @@ class DeviceManager {
     const inMin = (ms) => `${Math.round(ms / 60000)} min`;
     let next;
     if (SIG.REFUSALS.includes(code)) { led.final = true; next = 'the device refused it: never pushed again for this version'; }
+    // device-update unit 3: THE OWNER's PRESS is a try OUTSIDE the marks — a version given up before it stays given up; a spaced one keeps
+    // the mark it stood at, that mark's wait counted from now (the first spaced failure enters the marks as any try's does)
+    else if (press && led.final) next = 'given up before the press: it stays given up';
+    else if (press && led.spaced && SPACED_CODES.includes(code)) { led.nextAt = now + marks[Math.min(led.mark, marks.length - 1)]; next = `the next try at mark ${Math.min(led.mark, marks.length - 1) + 1} of ${marks.length}, in ${inMin(marks[Math.min(led.mark, marks.length - 1)])}, counted from the press`; }
     else if (SPACED_CODES.includes(code)) {
       if (!led.spaced) { led.spaced = true; led.mark = 0; }
       else if (led.mark >= marks.length - 1) led.final = true;   // the fifth mark's failure
@@ -453,7 +460,7 @@ class DeviceManager {
     }
     if (led.tries >= 3 && !led.gaveUp) this._giveUp(led, from, expected, info);
     this._ledgerWrite(expected, led);
-    this._journalLine(`[agentd] update try ${led.tries} to ${expected} of machine ${this._machineKey()}: ${code}${led.bytes != null && led.size != null ? ` after ${led.bytes} of ${led.size} bytes` : ''}${dropped ? ' — its link dropped' : ''} — ${next}`);
+    this._journalLine(`[agentd] update try ${led.tries} to ${expected} of machine ${this._machineKey()}${press ? ' (the owner\'s press)' : ''}: ${code}${led.bytes != null && led.size != null ? ` after ${led.bytes} of ${led.size} bytes` : ''}${dropped ? ' — its link dropped' : ''} — ${next}`);
   }
   /** device-update unit 1 (主开发 r14735 MUST 2): A TRY's START writes its own word with the count — code `pushing` and a push id — so a
    *  hello that finds the record still at that word (a hub restarted in the middle of a push: an update, a crash loop) judges that try
@@ -540,6 +547,48 @@ class DeviceManager {
     this._journalLine(`[agentd] update to ${expected} of machine ${this._machineKey()}: its mark (${led.mark + 1} of ${this._upMarks.length}) on an idle link — try ${led.tries + 1}`);
     this._pushOverLink({ from, expected, mux: conn.mux, platform: conn.info.platform, info: conn.info, mark: true }).catch(() => { })
       .finally(() => { if (this._pushing === holding) this._pushing = null; release(); });
+  }
+  /** device-update unit 3 (主开发 r14890): THE OWNER's PRESS — ONE try now of this machine's agent update over its OPEN link, by a
+   *  mark's own road (the hold, the hello's ceiling, the drop and the dial that follows). Refused BEFORE anything is sent, by a closed
+   *  code said in one journal line (UPDATE_PRESS_REFUSALS): not-connected; at-version (nothing to push); in-flight (a try of this
+   *  manager runs); no-bundle; downgrade (this hub's bundle is OLDER than the agent: never pushed); refused-by-signature (the device
+   *  refused these bytes: never again); unsigned-build (this hub's build is not the signed release); not-allowed (the machine's own allow
+   *  list or its Hub automation refuses an update); asks-first (its Hub automation asks: the standing ask card is its road, no press);
+   *  in-use (the link holds work a re-exec would end — NEVER over a busy link). Every check is synchronous: the look and the hold are
+   *  ONE step, as a mark's. THE RECORD: a try OUTSIDE the marks — counted; a failure keeps the mark it stood at and counts that mark's
+   *  wait from now (`press` in _tryFailed); a version given up is pushed for this one press and stays given up if it fails; the press
+   *  clears nothing by itself. The audit line names who pressed (ask «allowed», answeredBy). → {ok: true, code: 'started', done} |
+   *  {ok: false, code} */
+  tryUpdateNow({ by = null } = {}) {
+    const conn = this._conn;
+    const from = conn && conn.info ? conn.info.daemonVersion : null;
+    const exists = !!this._bundlePath && fs.existsSync(this._bundlePath), expected = exists ? this._expectedVersion() : null;
+    const no = (code) => { this._journalLine(`[agentd] update${expected ? ` to ${expected}` : ''} of machine ${this._machineKey()}: the owner's press refused — ${code}`); return { ok: false, code }; };
+    if (this._stopped || !conn || !conn.mux || conn.mux._dead) return no('not-connected');
+    if (!exists) return no('no-bundle');
+    if (!from || from === expected) return no('at-version');
+    if (this._pushing || this._liveTries.size) return no('in-flight');
+    if (SIG.compareVersions(expected, from) < 0) return no('downgrade');
+    const led = this._ledgerRead(expected);
+    if (SIG.REFUSALS.includes(led.code)) return no(led.code === 'downgrade' ? 'downgrade' : 'refused-by-signature');
+    if (this._transport.kind !== 'local' && !this._releaseState().signed) return no('unsigned-build');
+    if (!DP.allows(DP.reportOf(conn.info.policy), 'upgrade')) return no('not-allowed');
+    // its Hub automation's verdict for the hub's update (as at a hello), read without filing anything: an ask machine's road is its card
+    let v = null;
+    if (this._actGate && typeof this._actGate.verdict === 'function') { try { v = this._actGate.verdict({ op: 'upgrade', version: expected, from, by: BY_UPGRADE }); } catch { v = { verdict: 'deny' }; } }
+    if (v && v.verdict === 'ask') return no('asks-first');
+    if (v && v.verdict && v.verdict !== 'allow') return no('not-allowed');
+    if (this._holdsLive(conn)) return no('in-use');
+    // ONE STEP: the look above and the hold here, nothing between them. The mark armed on this link goes (it would push a second time
+    // inside this one); the next hello arms it again from the record
+    this._clearMark();   // the press's own: its link's mark goes
+    let release = null; const holding = { on: conn, done: new Promise((r) => { release = r; }) };
+    this._pushing = holding;
+    this._journalLine(`[agentd] update to ${expected} of machine ${this._machineKey()}: the owner's press on an idle link — try ${led.tries + 1}`);
+    const done = this._pushOverLink({ from, expected, mux: conn.mux, platform: conn.info.platform, info: conn.info, asked: { ok: true, ask: 'allowed', answeredBy: by }, mark: true, press: true })
+      .then(() => ({ ok: true }), (e) => ({ ok: false, code: codeOf(e) }))
+      .finally(() => { if (this._pushing === holding) this._pushing = null; release(); });
+    return { ok: true, code: 'started', done };
   }
 
   // ── install: land the built bundle into <root>/<version>/ + repoint current ──
@@ -1376,7 +1425,7 @@ class DeviceManager {
    *  the bundle still queued never land after «failed» was said, and the device's half-received bundle never meets a second push on the
    *  same channel; the next hello is the next place. A mark runs only on a link that holds nothing (_holdsLive), so nothing of a
    *  person's ends with that drop; an owner's Allow is asked again at that hello. */
-  _pushOverLink({ from, expected, mux, sock = null, platform, info = null, asked = null, cure = null, mark = false }) {
+  _pushOverLink({ from, expected, mux, sock = null, platform, info = null, asked = null, cure = null, mark = false, press = false }) {
     const cureNow = cure != null ? cure : (this._transport.kind !== 'local' && UC.asksFirst(platform) && !UC.predatesUnit(from));
     // THE LINK THAT FOLLOWS, BY CONSTRUCTION (r14738): the pushing link is let go HERE, before the push's promise settles and a mark's
     // hold is released — so a caller waiting in connect() can never be handed the dying link (Mux._die also tells its death at once).
@@ -1405,7 +1454,7 @@ class DeviceManager {
         this._trusted(done, from, expected); // int316: device-bundle-signing's first-trust door, as at hello
         this._tryDone(expected, pushId);
         return again(true);
-      }, (e) => { this._refused(e, from, expected, null, pushId); this._tryFailed(e, { from, expected, info: info || (this._conn && this._conn.info), pushId, dropped: true }); return again(false).then(() => { if (e && typeof e === 'object') e.linkDropped = true; throw e; }); }); // int316: a signature the device refused gives up at once, as at hello
+      }, (e) => { this._refused(e, from, expected, null, pushId); this._tryFailed(e, { from, expected, info: info || (this._conn && this._conn.info), pushId, dropped: true, press }); return again(false).then(() => { if (e && typeof e === 'object') e.linkDropped = true; throw e; }); }); // int316: a signature the device refused gives up at once, as at hello
     });
   }
   /** B-43ba ROAD (i) (主开发 r10402 (C), r10421): THE UNIT's CURE BEFORE AN UPDATE. A paired Linux agent this hub would update is read by
@@ -2541,4 +2590,4 @@ function helloAckVerdict(msg) {
   return { ok: true };
 }
 
-module.exports = { posixShellRefusal, posixShellFailed, replyError, DeviceManager, helloAckVerdict, HELLO_BOUNDS, TERMINAL_REFUSALS };
+module.exports = { posixShellRefusal, posixShellFailed, replyError, DeviceManager, helloAckVerdict, HELLO_BOUNDS, TERMINAL_REFUSALS, UPDATE_PRESS_REFUSALS };

@@ -2402,6 +2402,16 @@ class HostManager {
     const dm = this._devices?.get(id);
     try { return dm && (typeof dm.isLinked === 'function' ? dm.isLinked() : dm.status().connected) ? dm : null; } catch { return null; }   // B-24e2 follow-up: memory only (status() reads the socket's witness)
   }
+  /** device-update unit 3 (主开发 r14890): THE OWNER's PRESS of one machine — one try now of its agent update over the link it holds
+   *  NOW (connectedDevice: a press never starts a connect), refused by the manager's closed codes (src/agentd/client.js
+   *  UPDATE_PRESS_REFUSALS); the hub's own agent updates with the hub (`hub-own`). An unknown machine throws by its code (get). */
+  updateAgentNow(id, { by = null } = {}) {
+    if (this.isLocal(id)) return { ok: false, code: 'hub-own' };
+    const h = this.get(id);
+    const dm = this.connectedDevice(h.id);
+    if (!dm || typeof dm.tryUpdateNow !== 'function') return { ok: false, code: 'not-connected' };
+    return dm.tryUpdateNow({ by });
+  }
   setLocalDevice(dm) { this._localDevice = dm; }
   isLocal(id) { return !id || id === 'local'; }
 

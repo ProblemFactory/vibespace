@@ -365,6 +365,24 @@ app.post('/api/hosts/key', async (req, res) => {
   try { res.json({ success: true, key: await hosts.generateKey() }); }
   catch (e) { res.status(400).json({ error: e.message }); }
 });
+// device-update unit 3 (主开发 r14890): THE OWNER's PRESS — one try now of one machine's agent update (hosts.updateAgentNow → the
+// manager's tryUpdateNow). THE person's door (personVerdict: any bearer ⇒ human_only, not this instance's page ⇒ cross_site): a press
+// pushes code to a machine. Refused by the manager's closed codes before anything is sent (UPDATE_PRESS_REFUSALS: its Hub automation
+// or its own list ⇒ 403, a state of the machine or the hub ⇒ 409); a try that STARTED answers 202 (its end is the machine's row and the
+// journal's). Who pressed rides the push's audit line.
+const PRESS_REFUSED = require('../agentd/client.js').UPDATE_PRESS_REFUSALS;
+const PRESS_STATUS = { 'not-allowed': 403, 'asks-first': 403, 'hub-own': 400 };
+app.post('/api/hosts/:id/agent-update', (req, res) => {
+  const who = personVerdict(req);
+  if (!who.ok) return res.status(403).json({ error: who.code === 'human_only' ? 'a person presses a machine\'s agent update — an agent\'s token may not' : 'a machine\'s agent update is pressed only on this instance\'s own page', code: who.code });
+  if (hosts.unreadWords && hosts.unreadWords()) return res.status(503).json({ error: `a machine's agent update: ${hosts.unreadWords()}`, code: 'hosts-unread' });
+  let r;
+  try { r = hosts.updateAgentNow(req.params.id, { by: DAU.byOfReq(req) }); }
+  catch (e) { return res.status(e && e.code === 'host_not_found' ? 404 : e && e.status === 503 ? 503 : 400).json({ error: (e && e.message) || 'failed', code: (e && e.code) || 'failed' }); }
+  if (r && r.ok) return res.status(202).json({ ok: true, code: 'started' });
+  const code = r && PRESS_REFUSED.includes(r.code) ? r.code : 'failed';
+  res.status(PRESS_STATUS[code] || 409).json({ ok: false, code, error: `the agent update was not tried: ${code}` });
+});
 app.post('/api/hosts/:id/test', async (req, res) => {
   try { res.json({ success: true, ...(await hosts.test(req.params.id, { by: DAU.byOfReq(req) })) }); }
   catch (e) { const held = !!e && e.status === 503; res.status(held ? 503 : 400).json({ error: e.message, ...(held && e.code ? { code: e.code } : e && e.code === 'host-key-changed' ? { code: e.code, fp: e.fp || null, pinned: !!e.pinned, ...(e.jump ? { jump: e.jump } : {}), ...(e.pinLine ? { pinLine: e.pinLine } : {}) } : e && e.code === 'host-key-name' ? { code: e.code } : {}) }); }   // a held machines list keeps its 503 and its name (bl-jobs, line 124); every other refusal 400 with its words — a changed key (or a pin that cannot be used) with its code and facts (lane lg-remote-hardening)
