@@ -514,17 +514,22 @@ async function legRestartRevoke() {
   // answered (row B-1ec1 slice A), so a run with no scopeEmpty (no cgroup scope: its group drained) leaves the start PENDING behind its clear;
   // its answer is already the wait (_startReply: «its vault values would wait now») while the gate's ask — the card — comes at that start's go().
   // The leg awaits the start's pending decision (jb._starting, the product's promise), then the card's file facts, then reads
-  const formed = !!st.ok && st.state === 'waiting' && st.waitFor === 'approval';   // the start's answer is the wait for an approval
+  const askedAgain = !!st.ok && st.state === 'waiting' && st.waitFor === 'approval';   // the start's answer is the LAW's own fact: the wait for an approval (r14592 (1): judged in the row, never «not formed»)
   const pendingAtStart = !!(jb && jb._starting);
-  if (jb && jb._starting) await jb._starting;
+  // r14592 (2): THE AWAIT HAS A BOUND OF ITS OWN — the product bounds the pending start (the record reads, the clear's grace); a promise that
+  // rejected, or one that hung, is each a NAMED row with the facts (never a throw out of the suite, never the runner's silent timeout)
+  const START_WAIT_MS = 30000;
+  const waited = jb && jb._starting ? await Promise.race([jb._starting.then(() => 'settled', (e) => `rejected: ${(e && (e.code || e.name)) || 'an error'}`), new Promise((r) => { const tm = setTimeout(() => r('expired'), START_WAIT_MS); tm.unref?.(); })]) : 'none pending';
   const clearMs = Date.now() - tStart;
   await B.door.factsLanded();
   const cardMs = Date.now() - tStart, fresh = cards(B).filter((i) => i.action.jobId === job.id).length;
   // 主开发 r14567: THE WAIT WITH NO CARD, MEASURED — between the answer «waiting for approval» and the card's filing a person sees the wait with
   // no card for the length of the clear (the product's own bounds); printed at every run (a machine with a scope empties it: no clear)
   console.log(`  · the start's clear on this machine: ${pendingAtStart ? `the start pending ${clearMs} ms behind its last run's records, its card filed ${cardMs} ms after the answer` : 'none — the start went at once (its last run\'s scope measured empty: a machine with a scope)'}`);
-  const facts = { st: { ok: st.ok, state: st.state, waitFor: st.waitFor }, pendingAtStart, clearMs, cardMs, stillPending: !!(jb && jb._starting), after: jb ? { state: jb.state, waitFor: jb.waitFor || null, runs: jb.runs.length } : null, cards: fresh };
-  if (!formed) row(false, 'NOT FORMED — …and a start asks AGAIN: the start\'s answer was not the wait for an approval — nothing of it is judged', facts);
+  const facts = { st: { ok: st.ok, state: st.state, waitFor: st.waitFor }, pendingAtStart, waited, clearMs, cardMs, stillPending: !!(jb && jb._starting), after: jb ? { state: jb.state, waitFor: jb.waitFor || null, runs: jb.runs.length } : null, cards: fresh };
+  if (waited === 'expired') row(false, `…and a start asks AGAIN: the start's pending decision did not settle in ${START_WAIT_MS / 1000} s (its records' read and the clear's grace bound it) — nothing more is read`, facts);
+  else if (String(waited).startsWith('rejected')) row(false, `…and a start asks AGAIN: the start's pending decision REJECTED (${waited}) — nothing more is read`, facts);
+  else if (!askedAgain) row(false, '…and a start asks AGAIN: THE START DID NOT ASK AGAIN — its answer was not the wait for an approval (an old approval reused, or the start refused)', facts);
   else row(!!jb && jb.state === 'waiting' && jb.waitFor === 'approval' && jb.runs.length === runs0 && fresh === 1, '…and a start asks AGAIN — a fresh card (the old approval is gone), read at the start\'s own decision (its pending start awaited), never a clock\'s moment', facts);
   B.release(); B.end();
   return rows;
