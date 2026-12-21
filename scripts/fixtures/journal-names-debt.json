@@ -8,9 +8,6 @@
    "src/machine-mounts.js": {
     "unseen: a variable not followed": 1
    },
-   "src/server/apps-ops-door.js": {
-    "unseen: a name-shaped call": 3
-   },
    "src/server/auto-cli-loop.js": {
     "unseen: a name-shaped value": 1
    },

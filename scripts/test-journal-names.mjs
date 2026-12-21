@@ -119,6 +119,7 @@ const JOURNAL_NAMES_RATCHET = Object.freeze({
     [5, 50],   // 2026-12-20, lane lg-vault-file (B-ae8c's rest, the second family nobody holds, 主开发 r14540, on usage-hold-road's tip): channel-store's seven are NO journal line of the hub — six calls of its own stamps-file appender named journal, one call of pauseDoorsOf's say callback whose two callers print only their own words — the NOT A SEAM list (two rows, each proved: the appender's body and file, the callers pinned); no product byte; the file's row leaves the block
     [5, 44],   // 2026-12-20, lane lg-vault-file (B-ae8c's rest, the third family nobody holds, 主开发 r14585, on channel-store's tip): secret-shapes' six are calls of the masking module's own COLLECTOR (sayer: a push of the trigger's head into the caller's said list, for the sender's answer) — the NOT A SEAM list's third row, kind collector, EXACT 16 calls, its three proofs (the maker pushes and never logs; say bound once from it; THE HEAD, NEVER THE VALUE); no product byte; the file's row leaves the block
     [5, 39],   // 2026-12-20/21, lane lg-vault-file (B-ae8c's rest, the fourth family nobody holds, 主开发 r14651, on the digest follow's tip): desktop-serve's four X-display members on the code-name member table (five rows), its one log of the backend fallback's line on DECLARED HERE (one row, its one seam, the sign-in's binding of the same name a finding); no product byte; the file's row leaves the block
+    [5, 36],   // 2026-12-21, lane lg-vault-file (B-ae8c's rest, the fifth family nobody holds, on desktop-serve's tip): apps-ops-door's three are path.dirname of the operator door's own socket path (its fixed folder and name under the home: a path, the path half's), read as a name call only by «dirname» — one row of the code-name call table (3); no product byte; the file's row leaves the block
   ]),
   'bl-jobs': Object.freeze([
     [0, 4],   // record 3998: its files' rows as they moved in from lane bl-ci's block
@@ -240,6 +241,7 @@ const CODE_NAME_CALLS = Object.freeze({
   'src/usage-history.js': Object.freeze({ 'path.basename(file)': Object.freeze({ calls: 1, why: "a ledger shard's own file name, events-YYYY-MM.ndjson — a month the ledger made, a code name (the read handle's close line; lane bl-windows' survey, 主开发 r12314 (3))" }), 'path.basename(shard)': Object.freeze({ calls: 1, why: "a ledger shard's MONTH, its file name events-YYYY-MM.ndjson cut to YYYY-MM (.slice(7, 14)): a month the ledger made, a code name (the append's size line, record 4181 of lane lg-providers; the pick-4 end state, lane bl-ci, 主开发 r12951)" }) }),
   'src/module-guard.js': Object.freeze({ 'path.basename(String(request))': Object.freeze({ calls: 1, why: "the base name of the module being loaded — its own require request (a file of the install, a package's name): a code name; never the path of an open made inside its body, which can carry a name a person gave (主开发 r13692 (3), lane hub-loop-stalls: the loader guard's rescue line)" }) }),
   'src/server/browser-keeper.js': Object.freeze({ 'path.basename(String(dir))': Object.freeze({ calls: 1, why: "the lock line's folder: the last part of the profile's OWN folder, a code name the keeper made (主开发 r12113: the product is not bent to please the census)" }) }),
+  'src/server/apps-ops-door.js': Object.freeze({ 'path.dirname(sock)': Object.freeze({ calls: 3, why: "the operator door's own socket folder, read through sock's one declaration (const sock = socketPath(home), dir = path.dirname(sock)): socketPath is the home's fixed door folder and socket name (DOOR_DIR_REL, SOCKET_NAME) — a path, the path half's (masked at the journal's doors), never a name a person gave; read as a name call only because dirname ends in «name» (B-ae8c, lane lg-vault-file, 主开发 r14381)" }) }),
   'src/usage-hold-road.js': Object.freeze({
     'path.basename(shard)': Object.freeze({ calls: 6, why: "a ledger shard's own file name, events-YYYY-MM.ndjson — a month the ledger made, a code name (its index read, its remedy, its shape wait: B-ae8c, lane lg-vault-file, 主开发 r14381)" }),
     'path.basename(df)': Object.freeze({ calls: 2, why: "a hold's own disk file, events-YYYY-MM~<the machine's registry id>.<generation>.ndjson (HOLD_NAME_RE) — a name the hold road made (its mark's removal, an older generation's set)" }),
@@ -1254,6 +1256,14 @@ function tableFindings(census, table, ratchet = JOURNAL_NAMES_RATCHET, lanes = L
     'a member the table names, met twice in one line (a nested template), is met once for the line': same(judgeText(`function f(o, other) { log.warn?.(${W}[x] \${o ? ${W}on \${other.display}${W} : ''}${W}); }\n`, { file: 'q.js', codeMembers: { 'q.js': { 'other.display': { members: 1, why: 'one' } } } }), EMPTY) && codeMemberMet.get('q.js other.display') === 1,
   };
   const r14651Bad = Object.entries(r14651).filter(([, v]) => !v).map(([k]) => k);
+  // 主开发 r14707 (apps-ops-door's one call row): the row admits path.dirname of sock's own declaration and no other — a log call
+  // handed path.dirname of ANOTHER binding in that file is RED by name (a name-shaped call)
+  const AO = `function f(home, other) {\n  const sock = socketPath(home), dir = path.dirname(sock);\n  log.log?.(${W}[apps] door: \${sock}${W});\n  log.log?.(${W}[apps] beside: \${path.dirname(other)}${W});\n}\n`, aoT = { 'a.js': { 'path.dirname(sock)': { calls: 1, why: 'the door\'s own folder' } } };
+  const aoJ = judgeText(AO, { file: 'a.js', codeCalls: aoT });
+  const r14707 = {
+    'the call on sock\'s declaration admitted, its line clean; CONTROL (RED): path.dirname of ANOTHER binding in the same file stays a name-shaped call': U(aoJ, 'a name-shaped call') === 1 && codeCallMet.get('a.js path.dirname(sock)') === 1,
+  };
+  const r14707Bad = Object.entries(r14707).filter(([, v]) => !v).map(([k]) => k);
   // 主开发 r12103 (3): THE FALSE READS LEARNED — each planted, each with its RED (the reader with that one read off)
   const off = (k) => ({ read: { ...READ_ALL, [k]: false } });
   const FR = {
@@ -1371,6 +1381,7 @@ function tableFindings(census, table, ratchet = JOURNAL_NAMES_RATCHET, lanes = L
   ok(r14540Bad.length === 0, `PLANTED (r14540): ${Object.keys(r14540).join('; ')}`, r14540Bad);
   ok(r14585Bad.length === 0, `PLANTED (r14585): ${Object.keys(r14585).join('; ')}`, r14585Bad);
   ok(r14651Bad.length === 0, `PLANTED (r14651): ${Object.keys(r14651).join('; ')}`, r14651Bad);
+  ok(r14707Bad.length === 0, `PLANTED (r14707): ${Object.keys(r14707).join('; ')}`, r14707Bad);
   ok(r12027Bad.length === 0, `PLANTED (r12027): ${Object.keys(r12027).join('; ')}`, r12027Bad);
   ok(r12017Bad.length === 0, `PLANTED (r12017): ${Object.keys(r12017).join('; ')}`, r12017Bad);
   ok(fourBad.length === 0, `PLANTED (r11949 / r11951 / r11960): ${Object.keys(four).join('; ')}`, fourBad);
