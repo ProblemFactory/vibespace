@@ -5165,8 +5165,9 @@ function create(deps = {}) {
   function authorsView(rec, en, self = selfIdOf(rec)) {
     return (Array.isArray(en && en.authors) ? en.authors : []).map((a) => personView(rec, a, self));
   }
-  function dmTitleOf(rec, en, self = selfIdOf(rec)) {
+  function dmTitleOf(rec, en, selfIn = undefined) {   // round 383 (7): the own id read AFTER the guard, as the release did (a walk hands it in)
     if (!en || en.kind !== 'dm') return null;
+    const self = selfIn === undefined ? selfIdOf(rec) : selfIn;
     if (!self) return null;   // lane channels-list-polish: the OTHER member cannot be told without the account's own id
     const a = authorsView(rec, en, self).find((x) => x && x.name && !x.isSelf && x.id !== self);
     return a ? peerName(String(a.name), 200) : null;
@@ -5174,8 +5175,9 @@ function create(deps = {}) {
   /** B-c127 THE NAME LADDER (src/channel-ref.js) — what a HUMAN reads for a conversation: ① its own name (a chat's
    *  title, a mail's cleaned subject) → ② a single chat's other party, the description / participants the vendor
    *  listed, the authors seen in it → null, the caller's ③ (the id, only when nothing else is known). */
-  function humanNameOf(rec, en, self = rec ? selfIdOf(rec) : null) {
+  function humanNameOf(rec, en, selfIn = undefined) {   // round 383 (7): the own id read AFTER the guard, as the release did (a walk hands it in)
     if (!rec || !en) return null;
+    const self = selfIn === undefined ? selfIdOf(rec) : selfIn;
     en = { ...en, authors: authorsView(rec, en, self) };   // lane channels-list-polish: the healed authors (self stamped, names from the memo)
     // verify r1 (F1/F5): a title that IS the conversation's id (an adapter's own fallback — lark `name || chat_id`, gmail
     // `… || id`) or shows nothing (only invisible characters the name door keeps) names nothing — the next rung goes on

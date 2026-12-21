@@ -367,7 +367,11 @@ function create(engineCtx) {
    *  grantsOfConversation read for an ACCOUNT, the same for each of its conversations — its rules (raw, and overlaid through the grants
    *  store), its grain, its account-scope grants and their keys, and the account's half of effectiveGrants (F.grantsPre). Made by a
    *  walk's OWN function for that one synchronous walk (src/server/channels-engine.js viewCtx; the boot's pending flush), held by
-   *  nothing that outlives it, and stamped with the grants store's generation: a set read after a grants write answers nothing. */
+   *  nothing that outlives it, and stamped with the grants store's generation: a set read after a grants write answers nothing.
+   *  WHAT THE STAMP COVERS, AND WHAT IT DOES NOT (round 383 (8)): it moves on every write of a channel door of the grants store and
+   *  on its rebind — the access, watch and reach rows. It does NOT move on a write of the rules' index (patternAssignments), of the
+   *  account's holder (accountAssignments), or of the people memo (the own id): those are held by the walk's two conditions alone —
+   *  one synchronous walk, and no callee of it writes them. So NO caller may keep these facts across an await on the stamp's word. */
   function accountFactsOf(adapterId) {
     const gen = CG.generation();
     const raw = rawPatternsOf(adapterId), scope = accountScopeGrants(adapterId), accountKeys = visibleKeysOf(scope), account = accountGrainOf(adapterId);
