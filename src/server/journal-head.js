@@ -183,15 +183,13 @@ function keepCut(session, sid, cutText, opts = {}) {
   } catch { }
 }
 
-/** The head of a session, its newest READ_MAX, read in PAGES off the loop after the writer's landing for its file — each page whole lines,
- *  handed back as a list (round 354 M5 (c): never one string of the whole head). → [page text…], oldest first */
-async function readHead(session, sid, { buffersDir, wait = true } = {}) {
+/** The head of a session, its newest READ_MAX, read in PAGES off the loop — each page whole lines, handed back as a list (round 354 M5 (c):
+ *  never one string of the whole head). It waits for NOTHING (round 373 (a)): its caller has awaited the session's chain and the writer's
+ *  landing and judged the landing's answer (wholeText, the one road) — no second road reads a landing and throws its answer away.
+ *  → [page text…], oldest first */
+async function readHead(session, sid, { buffersDir } = {}) {
   const file = headFileOf(buffersDir, sid);
   if (!file) return [];
-  if (wait) {
-    try { if (session && session._headChain) await session._headChain; } catch { }
-    try { if (session && session._headKeep) await session._headKeep.landed(); } catch { }
-  }
   const files = [];
   let left = READ_MAX;
   for (const f of [file, `${file}.1`]) {   // the newest first: the live file, then the rotated copy's end
@@ -254,7 +252,7 @@ async function wholeText(session, sid, { buffersDir } = {}) {
     if (!landed && !(session && session._headFailed)) throw Object.assign(new Error('the kept head\'s cuts did not land within the writer\'s bound'), { code: 'EHEADNOTLANDED' });
     const got = await RING.inLine(async () => {
       if (((session && session._headCuts) || 0) !== cuts0) return null;   // round 371 MUST 1: a cut came while the chain or the landing was awaited: the round again
-      const pages = await readHead(session, sid, { buffersDir, wait: false });
+      const pages = await readHead(session, sid, { buffersDir });
       if (((session && session._headCuts) || 0) !== cuts0) return null;   // a cut moved while the head was read: read it again
       // THE CHECK's TURN — no await since the count was read again
       const snapshot = String((session && session.buffer) || ''), held = session && session._headHeld ? session._headHeld.slice() : [];
