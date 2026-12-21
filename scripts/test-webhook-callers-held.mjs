@@ -30,7 +30,9 @@
 //      miss says the true state; W7 a re-pair's miss — the completing side puts the previous row back, the joiner keeps the new and says
 //      so; W8 a new peer's miss leaves no ghost; W9 a revoke's miss says what is; W10 the file 0600 and its folder 0700; W11 reset() keeps
 //      memory while a write is owed; W12 / W13 a take-back or a put-back touches only the row its own call left (r14525); W14 the put-back
-//      by group (a saved delivery and the last call stand); W15 a registration's take-back keeps its own mark (r14682) — each with its RED.
+//      by group (a saved delivery and the last call stand); W15 a registration's take-back keeps its own mark (r14682); W16 / W17 one
+//      look at the mark, three groups under it — a newer pairing's address stands, a plain miss puts a changed address back (r14728) —
+//      each with its RED.
 // At the release (the base of this row) the law's legs are RED: that is the harm, as the release has it.
 import fs from 'node:fs';
 import path from 'node:path';
@@ -587,7 +589,7 @@ console.log('⑤ B-574d «webhook»: callers.json and the pending codes ride the
   };
   const w12 = await raceScene(WH, 'law-revoke', 'revoke');
   ok(w12.held >= 1 && w12.code === 'failed' && w12.notOnDisk && w12.revoked && w12.oldRefused && w12.credGone && w12.laterLanded && w12.diskRevoked, 'W12 a REVOKE between the completing side\'s save and its missed landing STANDS — the put-back leaves the revoked row alone (the old credential refused, the revoke on disk once the storage answers), and the completion\'s answer is the plain not-stored one (主开发 r14525)', w12);
-  { const c = redOf('RED W12', [['      if (stillMine(cur, mark)) { for (const k of CRED_GROUP)', '      if (true) { for (const k of CRED_GROUP)']]);
+  { const c = redOf('RED W12', [['      if (!stillMine(cur, mark)) return;\n', '']]);
     if (c) { const x = await raceScene(c, 'red-revoke', 'revoke'); ok(x.held >= 1 && x.code === 'failed' && (!x.revoked || !x.credGone), 'RED W12 (a put-back with no check — the hold and the placed bound applied): the revoked row is given its OLD credential back (r14682: by group, revokedAt stays — the credential the revoke dropped returns to memory and the file)', x); } }
   const w13 = await raceScene(WH, 'law-second', 'second');
   ok(w13.held >= 1 && w13.code === 'failed' && w13.notOnDisk && w13.row && w13.gen === 2 && w13.laterLanded && w13.diskRow && w13.diskGen === 2, 'W13 a SECOND completion that re-paired the new peer\'s row in the window STANDS — the first one\'s take-back leaves that row alone (generation 2, on disk once the storage answers) (主开发 r14525)', w13);
@@ -620,8 +622,41 @@ console.log('⑤ B-574d «webhook»: callers.json and the pending codes ride the
   };
   const w14 = await groupScene(WH, 'law');
   ok(w14.held >= 1 && w14.code === 'failed' && w14.oldBack && w14.editKept && w14.callKept && w14.editSaved && w14.diskOld && w14.diskEdit, 'W14 a re-pair\'s slow MISS on the completing side puts back BY GROUP — the old credentials back (generation 1), while a delivery a person SAVED inside the window and the peer\'s last call stand (the edit on disk with the old credentials) (主开发 r14682 (1))', w14);
-  { const c = redOf('RED W14', [["      const cur = p2.callers[i]; let back = false;\n", "      p2.callers[i] = row; save(n2); bus.emit('change', { slug, id: row.id }); return; const cur = p2.callers[i]; let back = false;\n"]]);
+  { const c = redOf('RED W14', [["      const cur = p2.callers[i];\n", "      p2.callers[i] = row; save(n2); bus.emit('change', { slug, id: row.id }); return; const cur = p2.callers[i];\n"]]);
     if (c) { const x = await groupScene(c, 'red'); ok(x.held >= 1 && x.oldBack && !x.editKept && !x.callKept, 'RED W14 (the whole previous row laid back — 09197b64d\'s form; the placed bound applied): the saved delivery edit and the last call are gone', x); } }
+  // W16 + W17 — 主开发 r14728: ONE LOOK AT THE MARK, THREE GROUPS UNDER IT. A re-pair on the completing side that CHANGES the reply address
+  // and the name, its landing missing by its placed bound (as W12). W16 — inside its window a SECOND completion of the same peer with the
+  // same new address is made (the generation moves, its own credentials): nothing of the first goes back — the row keeps the newer
+  // pairing's address and name with its credentials, on disk once the storage answers. W17 — no act in the window (r14728 (b)): the old
+  // credentials, the old address and the old name all go back, on disk
+  const MOVED = { replyUrl: 'https://peer.example.invalid/hook/moved', name: 'made-up peer moved' };
+  const changeScene = async (Mod, tag, second) => {
+    const dir = dirOf('w16-' + tag); const file = plant(dir); const W = mkW();
+    const S = Mod.callersStore(dir, { secrets: box, writer: W }); S.paths();
+    await S.pair('ci', pairArgs());   // the existing peer, landed (the old address and name)
+    const c0 = S.caller('ci', PEER.id) || {}; const oldEnc = c0.tokenEnc, oldUrl = (c0.delivery || {}).replyUrl, oldName = c0.name;
+    let asks = 0; const d0 = W.durable; W.durable = (f, o = {}) => d0(f, { ...o, timeoutMs: asks++ === 0 ? 300 : 60000 });   // PLACED: the first re-pair's landing bound short
+    SAND.clearApplied(CF); SAND.holdUntil(CF);
+    const p = S.pair('ci', { ...pairArgs(), ...MOVED, restoreOnMiss: true }); p.catch(() => { });   // completion one: a NEW address and name
+    await until(() => holds(CF) >= 1, 5000);   // its write held on the thread
+    const later = second ? S.pair('ci', { ...pairArgs(), ...MOVED, restoreOnMiss: true }) : null; if (later) later.catch(() => { });   // completion two: the same new address
+    let err = null; try { await p; } catch (e) { err = e; }   // its bound passes while the write is held: the miss
+    const c = S.caller('ci', PEER.id) || {};
+    const r = { held: holds(CF), code: err && err.code, gen: c.generation, oldCred: c.tokenEnc === oldEnc, newUrl: (c.delivery || {}).replyUrl === MOVED.replyUrl, oldUrlBack: (c.delivery || {}).replyUrl === oldUrl, newName: c.name === MOVED.name, oldNameBack: c.name === oldName };
+    SAND.unhold(CF);   // the storage answers
+    if (later) { try { await later; r.laterLanded = true; } catch { r.laterLanded = false; } }
+    r.landed = await W.durable(file);   // the newest version on disk
+    const d = rowOf(file, PEER.id) || {}; r.diskGen = d.generation; r.diskNewUrl = (d.delivery || {}).replyUrl === MOVED.replyUrl; r.diskOldUrl = (d.delivery || {}).replyUrl === oldUrl; r.diskNewName = d.name === MOVED.name; r.diskOldName = d.name === oldName;
+    stopAll(S); return r;
+  };
+  const w16 = await changeScene(WH, 'law-second', true);
+  ok(w16.held >= 1 && w16.code === 'failed' && w16.gen === 3 && !w16.oldCred && w16.newUrl && w16.newName && w16.laterLanded && w16.landed && w16.diskGen === 3 && w16.diskNewUrl && w16.diskNewName, 'W16 a SECOND completion inside a re-pair\'s slow miss STANDS WHOLE — the first one\'s put-back finds the mark moved and puts back nothing: the newer pairing\'s credentials (generation 3) keep its own address and name, in memory and on disk (主开发 r14728)', w16);
+  { const c = redOf('RED W16', [['if (!stillMine(cur, mark)) return;\n      for (const k of CRED_GROUP) {', 'if (stillMine(cur, mark)) for (const k of CRED_GROUP) {']]);
+    if (c) { const x = await changeScene(c, 'red-second', true); ok(x.held >= 1 && x.code === 'failed' && x.gen === 3 && x.oldUrlBack && x.diskGen === 3 && x.diskOldUrl, 'RED W16 (the delivery and the name put back outside the mark — 9497735d5\'s form; the placed bound applied): the newest credentials hold the OLD address, on disk — every send goes to the stale address', x); } }
+  const w17 = await changeScene(WH, 'law-plain', false);
+  ok(w17.held >= 1 && w17.code === 'failed' && w17.gen === 1 && w17.oldCred && w17.oldUrlBack && w17.oldNameBack && w17.landed && w17.diskGen === 1 && w17.diskOldUrl && w17.diskOldName, 'W17 a re-pair that CHANGED the address and the name and missed with nothing in its window puts all three groups back — the old credentials (generation 1), the old address, the old name, on disk (主开发 r14728 (b))', w17);
+  { const c = redOf('RED W17', [['if (wrote && row.delivery && sameJ(cur.delivery, wrote.delivery))', 'if (false)'], ['if (wrote && cur.name === wrote.name)', 'if (false)']]);
+    if (c) { const x = await changeScene(c, 'red-plain', false); ok(x.held >= 1 && x.code === 'failed' && x.gen === 1 && x.oldCred && x.newUrl && x.diskGen === 1 && x.diskNewUrl, 'RED W17 (the credential group alone put back — the placed bound applied): the OLD pairing\'s credentials with the NEW pairing\'s address, on disk — a pairing neither side holds', x); } }
   const regRace = async (Mod, tag, act) => {
     const dir = dirOf('w15-' + tag); const file = plant(dir); const W = mkW();
     const S = Mod.callersStore(dir, { secrets: box, writer: W }); S.paths();

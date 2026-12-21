@@ -214,17 +214,22 @@ function callersStore(dir, { secrets, now = Date.now, writer = null } = {}) {
    *  stored the new pairing, so the old one goes on in both directions (as at the release); the store then owes a write of that row */
   // 主开发 r14682 (1): THE PUT-BACK RESTORES BY GROUP, each group only while it still holds what THIS call wrote — the credential group
   // (the mark as it is, never split: a rotate or a revoke since leaves it), the delivery, the name; the last call's time and the dropped
-  // count are never put back (they stay as the row holds them now). A delivery a person saved inside the window stands
+  // count are never put back (they stay as the row holds them now). A delivery a person saved inside the window stands.
+  // 主开发 r14728: ONE LOOK AT THE MARK, THREE GROUPS UNDER IT — where a newer act moved the mark (a revoke, a rotate, a second completion
+  // that landed), NOTHING of this call goes back: the newer pairing's delivery and name are its own even where they equal what this call
+  // wrote. A person's delivery edit does not move the mark, so it stands. A previous row with no delivery keeps the row's (no writer
+  // makes one; the guard keeps the credential group's put-back from being lost to a throw)
   const CRED_GROUP = ['tokenEnc', 'tokenHash', 'outEnc', 'outCaller', 'generation', 'rotatedAt'];
   const sameJ = (a, b) => JSON.stringify(a === undefined ? null : a) === JSON.stringify(b === undefined ? null : b);
   function putBack(slug, row, mark, wrote) {
     try {
       const n2 = clone(); const p2 = n2.paths[slug]; const i = p2 ? (p2.callers || []).findIndex((x) => x.id === row.id) : -1; if (i < 0) return;
-      const cur = p2.callers[i]; let back = false;
-      if (stillMine(cur, mark)) { for (const k of CRED_GROUP) { if (row[k] === undefined) delete cur[k]; else cur[k] = row[k]; } back = true; }
-      if (wrote && sameJ(cur.delivery, wrote.delivery)) { cur.delivery = JSON.parse(JSON.stringify(row.delivery)); back = true; }
-      if (wrote && cur.name === wrote.name) { cur.name = row.name; back = true; }
-      if (back) { save(n2); bus.emit('change', { slug, id: row.id }); }
+      const cur = p2.callers[i];
+      if (!stillMine(cur, mark)) return;
+      for (const k of CRED_GROUP) { if (row[k] === undefined) delete cur[k]; else cur[k] = row[k]; }
+      if (wrote && row.delivery && sameJ(cur.delivery, wrote.delivery)) cur.delivery = JSON.parse(JSON.stringify(row.delivery));
+      if (wrote && cur.name === wrote.name) cur.name = row.name;
+      save(n2); bus.emit('change', { slug, id: row.id });
     } catch { /* held since: nothing is written over it */ }
   }
   const S = {
