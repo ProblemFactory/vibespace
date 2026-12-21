@@ -354,7 +354,7 @@ function create({ app, dataDir, broadcastAll, userTodos, log, serverSetting, tas
   // row B-1ec1 slice C (主开发 r14702): THE ARCHIVE NOT READ YET — a read-through awaits its first read inside the line's bound (archiveRead),
   // then answers what it holds; still not read: the archive hold's own words, never an empty list and never «no such job»
   const archiveUnknown = () => typeof jm.archiveUnknown === 'function' && jm.archiveUnknown();
-  const archiveAnswer = () => ({ error: jm.unreadWords(undefined, 'archive'), code: 'records-unread', why: (typeof jm._archiveCode === 'function' && jm._archiveCode()) || 'not read yet', first: true, file: String(jm.archiveFile || 'jobs-archive.json').split('/').pop() });   // 主开发 r14721 points 4, 5: the hold's own code; `first` — the first read's hold (the panel says its sentence without what is not true of it)
+  const archiveAnswer = () => ({ error: jm.unreadWords(undefined, 'archive'), code: 'records-unread', why: (typeof jm._archiveCode === 'function' && jm._archiveCode()) || 'not read yet', first: true, file: String(jm.archiveFile || '').split('/').pop() });   // 主开发 r14721 points 4, 5: the hold's own code; `first` — the first read's hold (the panel says its sentence without what is not true of it)
   // 主开发 r14721 point 6: an answer that throws is answered 500 by name — never a request left unanswered
   const archiveFirst = (res, go) => { const run = () => { try { go(); } catch (e) { if (!res.headersSent) res.status(500).json({ error: `the job could not be read: ${(e && e.message) || e}` }); } }; const w = typeof jm.archiveRead === 'function' ? jm.archiveRead() : null; return w ? void w.then(run, run) : run(); };
   app.get('/api/jobs', (req, res) => {

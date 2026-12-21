@@ -1317,7 +1317,7 @@ console.log('⑮ row B-1ec1 slice C (主开发 r14702) — after the boot\'s fir
       const lifting = !!run._lateLift, p1 = run._lateLift, asked1 = asks.length;
       J._liftSetAside({ rows: new Map(), askedAt: Date.now() });   // (5) a second listing's lift while the first awaits
       const asked2 = asks.length, keptMeanwhile = !!(J._setAside && J._setAside.has(j));
-      if (p1) await p1; else await waitFact(() => !!run.endedAt, 500);   // the product's own promise (its reads' bound): never a nap
+      if (p1) await p1; else await waitFact(() => !!run.endedAt, 2000);   // the product's own promise (its reads' bound): never a nap; the fact's bound ≥ 1 s (the wall-clock ratchet), never judged by its length
       return { lifting, asked1, asked2, keptMeanwhile, ended: !!run.endedAt, aside: !!(J._setAside && J._setAside.has(j)), replays: n.replays, unread: said.filter((w) => UNREAD.test(w)).length };
     } finally { if (J) try { J.shutdown(); } catch { } }
   };

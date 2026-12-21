@@ -50,7 +50,11 @@ const landedU4 = () => { const r = SWu4.storeWriter().flushSync(); if (r.deferre
 // B-0248 step 3 (lane bl-loop-b): the archive rides the store writer — a sweep's records leave the store at its LANDING; the suite
 // lands it at once (the process's writer, twice: the archive, then jobs.json's save its landing made) and reads the landing's answer
 const flushU4 = () => { try { SWu4.storeWriter().flushSync(); } catch { /* a held store's own refusal */ } };
-const sweepNow = async (eng, o = {}) => { if (typeof eng.archiveReady === 'function') await eng.archiveReady({ now: o.now });   /* row B-1ec1 slice A (主开发 r14247): the archive's records read as the pass reads them */ let out = null; const h = eng.archiveSweep({ ...o, answer: (x) => { out = x; } }); flushU4(); flushU4(); return out || h; };
+// row B-1ec1 slice C (its gate's red, r14702): the archive's FIRST read goes off the loop at the boot's first turn, and an archive not
+// read yet refuses every sweep (src/jobs.js: «an UNREAD archive refuses every sweep») — the pass awaits archiveRead() before its archive
+// step; the suite's sweep awaits the same answer (the boot's first turn, then that read's own promise: facts, never a time)
+const firstRead = async (eng) => { if (typeof eng.archiveRead !== 'function') return; for (let i = 0; i < 1000 && !eng._turned && eng.ready; i++) await new Promise((r) => setImmediate(r)); const w = eng.archiveRead(); if (w) await w; };
+const sweepNow = async (eng, o = {}) => { await firstRead(eng); if (typeof eng.archiveReady === 'function') await eng.archiveReady({ now: o.now });   /* row B-1ec1 slice A (主开发 r14247): the archive's records read as the pass reads them */ let out = null; const h = eng.archiveSweep({ ...o, answer: (x) => { out = x; } }); flushU4(); flushU4(); return out || h; };
 const readStore = (d) => { landedU4(); return JSON.parse(fs.readFileSync(path.join(d, 'jobs.json'), 'utf-8')); };
 const readArchive = (d) => { try { return JSON.parse(fs.readFileSync(path.join(d, 'jobs-archive.json'), 'utf-8')); } catch { return null; } };
 
@@ -303,12 +307,15 @@ console.log('§6b an archive write that fails releases nothing');
   const logs = [], bcs = [];
   const E = new JobManager({ dataDir: dir3, broadcast: (t, p) => bcs.push({ t, p }), notifyUser: () => { }, log: (...a) => logs.push(a.join(' ')), archivePolicy: () => policy, recLineMax: 8192, recReadBoundMs: 60e3 });   // row B-1ec1 slice A (主开发 r14284 A): the line and its bound sized for this scene's records in ONE pass (a pass asks one chunk of half the line; the chunk's own law: §6c)
   E.init();
+  // row B-1ec1 slice C (its gate's red): the archive's first answer has its own frame («archived: []», the pages told at every first
+  // answer — r14721 point 4) — awaited FIRST, so the judgment below reads only the frames of the sweep itself: none archived at all
+  await firstRead(E); const bcs0 = bcs.length;
   await sweepNow(E);   // row B-1ec1 slice A (主开发 r14283): the boot archives nothing by itself: the first pass's archive, as the pass makes it, hands the archive at the real clock — the storage refuses it: it must fail LOUDLY, releasing nothing (the writer tries it, refused — B-0248 step 3: the records leave only at a LANDING)
   const onDisk3 = () => JSON.parse(fs.readFileSync(path.join(dir3, 'jobs.json'), 'utf-8'));
   ok(E.jobs.size === N && onDisk3().length === N, `every record is still LIVE in memory and on disk (${E.jobs.size} / ${onDisk3().length} of ${N})`);
   ok(readArchive(dir3) === null, 'no archive file was written');
   ok(gateOf(logs.some((l) => /archive write FAILED/.test(l) && /EISDIR/.test(l))) && !logs.some((l) => /archived \d+ one-shot/.test(l)), 'the log says the write FAILED with the verbatim error and never claims "archived N"');
-  ok(!bcs.some((b) => b.t === 'jobs-updated' && b.p && b.p.archived), 'no jobs-updated {archived} broadcast for a sweep that moved nothing');
+  ok(!bcs.slice(bcs0).some((b) => b.t === 'jobs-updated' && b.p && b.p.archived), 'no jobs-updated {archived} broadcast for a sweep that moved nothing');
   // CONTROL (the cheap wrong direction — a sweep that never moves anything):
   // with the obstruction gone the writer's write AGAIN lands and moves all N
   fs.rmdirSync(tmp); fs.rmdirSync(tmp + '-w');
@@ -377,7 +384,8 @@ console.log('§6c the housekeeping chunk (row B-1ec1 slice A, 主开发 r14284 A
   ok(verdictOf(real.early.length === 1 && /the collapse pre-read ended early: 2 record\(s\) asked, 2 left for the next pass/.test(real.early[0])), 'r14284 A: ONE journal line when a pre-read ended early — the count asked and the count left, no job named; not again after one that ended whole', real.early);
   const MC6 = mutantCopies('jobs-chunk-b1ec1', ROOT), jsrc6 = fs.readFileSync(path.join(ROOT, 'src/jobs.js'), 'utf-8');
   const copy6 = (from, to, name) => MC6.load('src/jobs.js', editAnchor(jsrc6, from, to, 'src/jobs.js'), name).JobManager;
-  const rHalf = await chunkScene(copy6("    const half = Math.max(1, Math.floor((this.d.recLineMax || REC_LINE_MAX) / 2));\n", "    const half = this.d.recLineMax || REC_LINE_MAX;   /* RED: the whole line */\n", 'chunk-whole-line'), 'red-half');
+  // row B-1ec1 slice C: its two lift caps hold the same «half» line deeper in — the anchor takes the chunk's start map after it (found once)
+  const rHalf = await chunkScene(copy6("    const half = Math.max(1, Math.floor((this.d.recLineMax || REC_LINE_MAX) / 2));\n    const at = this._recChunkAt || (this._recChunkAt = new Map()), after = at.get(road);\n", "    const half = this.d.recLineMax || REC_LINE_MAX;   /* RED: the whole line */\n    const at = this._recChunkAt || (this._recChunkAt = new Map()), after = at.get(road);\n", 'chunk-whole-line'), 'red-half');
   ok(verdictOf(rHalf.qAt[0] > 32), 'RED (a chunk of the whole line, a copy): its first pass holds every place of the line — the law above bites', rHalf.qAt);
   const rMove = await chunkScene(copy6("    at.set(road, chunk[chunk.length - 1][0].id);\n", "    /* RED: the start never moves */\n", 'chunk-fixed-start'), 'red-move');
   ok(verdictOf(!rMove.restGone), 'RED (a start that never moves, a copy): every pass asks the front again — the back is never archived', { archived: rMove.archived });
@@ -809,7 +817,7 @@ console.log('§14 B-f276: an unreadable store is kept as it is, written by nothi
     ok(mk.status === 400 && verdictOf(/no job is created until they are read/.test(mk.body.error)), 'B-f276 cure: the panel\'s ＋New is refused with its door', mk.body);
     R.shutdown();
     const ar = fs.readFileSync(path.join(ROOT, 'src/agent-routes.js'), 'utf8'), jp = fs.readFileSync(path.join(ROOT, 'src/lib/jobs-panel.js'), 'utf8');
-    ok(gateOf(/if \(!jm\.ready\) \{ res\.status\(503\)[^\n]*\n  if \(jm\._unread && jm\._unread\.store\) \{ res\.status\(503\)\.json\(\{ error: jm\.unreadWords\(\), code: 'records-unread' \}\); return null; \}/.test(ar)) && (jp.match(/listErrorText\(r\)/g) || []).length === 2, 'B-f276 cure WIRING: every agent job verb (jobAuth: list, show, poll, stop, run) answers the same words; the panel\'s two lists word the code in the person\'s language');
+    ok(gateOf(/if \(!jm\.ready\) \{ res\.status\(503\)[^\n]*\n  if \(jm\._unread && jm\._unread\.store\) \{ res\.status\(503\)\.json\(\{ error: jm\.unreadWords\(\), code: 'records-unread' \}\); return null; \}/.test(ar)) && (jp.match(/listErrorText\(r\)/g) || []).length === 3, 'B-f276 cure WIRING: every agent job verb (jobAuth: list, show, poll, stop, run) answers the same words; the panel\'s three lists (row B-1ec1 slice C: the archived list too) word the code in the person\'s language');
   }
   // A3. THE READER TABLE's older roads (r3230), while jobs.json is HELD: the wake-grant rows, a job's token, the logs remover's «a live
   // record names it» — each says the hold or keeps, never «none» / «unknown token» / gone
@@ -898,9 +906,12 @@ console.log('§14 B-f276: an unreadable store is kept as it is, written by nothi
     const d = mkDir(name), F = path.join(d, 'jobs-archive.json');
     fs.writeFileSync(path.join(d, 'jobs.json'), JSON.stringify([rec('jb-f2760g01')]));
     fs.writeFileSync(F, JSON.stringify([{ ...rec('jb-f2760g02'), archivedAt: T0 - D, archivedWhy: 'done' }]));
-    const before = fs.readFileSync(F, 'utf-8'), rfg = fs.readFileSync;
+    const before = fs.readFileSync(F, 'utf-8'), rfg = fs.readFileSync, rpf = fs.promises.readFile;
     fs.readFileSync = function (f, ...a) { if (String(f) === F) throw Object.assign(new Error('EIO: i/o error, read'), { code: 'EIO' }); return rfg.call(this, f, ...a); };
-    let J; try { J = engine(Mod, d, []); await sweepNow(J); } finally { fs.readFileSync = rfg; }   // row B-1ec1 slice A (主开发 r14283): the boot archives nothing by itself: the first pass's archive, as the pass makes it, inside the planted read — B-0248 step 3: its write (if any) lands before the file is read
+    // row B-1ec1 slice C (its gate's red): the archive's first read goes off the loop through fs.promises.readFile (src/jobs.js _archiveAsk)
+    // — the plant stands on that road too, for this one file
+    fs.promises.readFile = function (f, ...a) { if (String(f) === F) return Promise.reject(Object.assign(new Error('EIO: i/o error, read'), { code: 'EIO' })); return rpf.call(this, f, ...a); };
+    let J; try { J = engine(Mod, d, []); await sweepNow(J); } finally { fs.readFileSync = rfg; fs.promises.readFile = rpf; }   // row B-1ec1 slice A (主开发 r14283): the boot archives nothing by itself: the first pass's archive, as the pass makes it, inside the planted read — B-0248 step 3: its write (if any) lands before the file is read
     J._unreadStopped = true;
     return { J, kept: fs.readFileSync(F, 'utf-8') === before, inStore: J.jobs.has('jb-f2760g01') };
   };

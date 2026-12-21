@@ -46,6 +46,11 @@
   "why": "skeleton dropped over its archived copy"
  },
  {
+  "key": "jobs · src/jobs.js · JobManager._skeletonsOwedBuild · _dirty = true",
+  "verdict": "none",
+  "why": "skeletons rebuilt at load"
+ },
+ {
   "key": "jobs · src/jobs.js · JobManager._sweepLanded · _dirty = true",
   "verdict": "none",
   "why": "released at the archive's landing"

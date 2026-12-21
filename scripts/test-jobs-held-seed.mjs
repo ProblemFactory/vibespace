@@ -170,6 +170,11 @@ WD.section('⑤');
   const countOf = (dg, cid) => (dg && dg.byConversation && dg.byConversation[cid] ? dg.byConversation[cid].count : 0);
   async function handBack(Mod, tag) {
     const w = world(Mod, tag), cid = 'conv-road-a';
+    // row B-1ec1 slice C (its gate's red): the archive's first answer has its own frame (r14721 point 4), the held digest riding it as
+    // on every frame — awaited BEFORE the scene's steps, so no frame but the scene's own reaches the page between them (the boot's
+    // first turn, then the first read's own promise: facts, never a time)
+    for (let i = 0; i < 1000 && !w.e._turned; i++) await new Promise((r) => setImmediate(r));
+    { const r0 = typeof w.e.archiveRead === 'function' ? w.e.archiveRead() : null; if (r0) await r0; }
     const f0 = w.frames.length;
     for (let i = 0; i < 3; i++) w.e._stashNotif(cid, w.job, { what: `run ${i}` }, 'not running', { stampLast: false, held: { kind: 'not-running' } });
     await turn();

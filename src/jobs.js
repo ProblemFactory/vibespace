@@ -1285,7 +1285,7 @@ class JobManager {
     // the notices that waited for the records (_unjudged is a WeakSet — no size: asked of the pending lists themselves; the kit's quiet read of
     // ⑮ (z4) at 67cc8e67b found the size test always false — nothing that waited was ever judged at the archive's answer)
     if (this._unjudged && [...this.pendingNotifs.values()].some((l) => (l || []).some((n) => n && this._unjudged.has(n)))) {
-      try { this._judgeNotifs(); } catch (e) { this.d.log(`[jobs] the waiting notices could not be judged again at the archive's answer (${(e && (e.code || e.name)) || 'error'})`); }   // r14731 (d): its code alone
+      try { this._judgeNotifs(); } catch (e) { this.d.log(`[jobs] the waiting notices could not be judged again at the archive's answer (${(e && e.code) || 'error'})`); }   // r14731 (d): its code alone
       for (const [cid, l] of this.pendingNotifs) if ((l || []).some((n) => n && n.jobId)) { try { this.d.onStash?.(cid); } catch { } }
     }
   }
@@ -3359,8 +3359,8 @@ class JobManager {
           const fresh = (a) => !!a && (recHeld(a) || Number(a.askedMono) >= proofMono);   // a KEPT record is the record (whole after its proof, or a final absent)
           if (!fresh(exit) || !fresh(pressure)) { this._lateDoor(job, run, { listing, stampA, aside }); return; }   // must 2: a shared answer from before the proof — asked again
           this._lateDoor(job, run, { listing, stampA, aside, late: { asked: true, exit, pressure } });
-        } catch (e) { this.d.log(`[jobs] ${job.id}: the late door's judge failed (${(e && (e.code || e.name)) || 'error'})`); }   // 主开发 r14721 point 6 / r14731 (d): said by its code (else its name) alone, never a message
-      }, (e) => { if (run._lateLift === p) delete run._lateLift; this.d.log(`[jobs] ${job.id}: the late door's record reads failed (${(e && (e.code || e.name)) || 'error'})`); });
+        } catch (e) { this.d.log(`[jobs] ${job.id}: the late door's judge failed (${(e && e.code) || 'error'})`); }   // 主开发 r14721 point 6 / r14731 (d): said by its code alone, never a message (an error's name is read as text by the censuses)
+      }, (e) => { if (run._lateLift === p) delete run._lateLift; this.d.log(`[jobs] ${job.id}: the late door's record reads failed (${(e && e.code) || 'error'})`); });
       return 'awaits';
     }
     if (this._setAside && this._setAside.has(job)) return 'aside';   // still not judged (C2): the next listing
@@ -6275,8 +6275,8 @@ class JobManager {
           // a shared answer from before its look: asked again — no KEPT clause here (as the lift's has): the memory sample is never kept
           if (!(pa && Number(pa.askedMono) >= proofMono)) { this._bootJudgeLate(job, run, stamp, exit); return; }
           this._bootJudgeLate(job, run, stamp, exit, pa);
-        } catch (e) { this.d.log(`[jobs] ${job.id}: the late judge failed (${(e && (e.code || e.name)) || 'error'})`); }   // 主开发 r14721 point 6 / r14731 (d): its code (else its name) alone
-      }, (e) => { if (run._lateLift === p) delete run._lateLift; this.d.log(`[jobs] ${job.id}: the late judge's memory sample read failed (${(e && (e.code || e.name)) || 'error'})`); });
+        } catch (e) { this.d.log(`[jobs] ${job.id}: the late judge failed (${(e && e.code) || 'error'})`); }   // 主开发 r14721 point 6 / r14731 (d): its code alone
+      }, (e) => { if (run._lateLift === p) delete run._lateLift; this.d.log(`[jobs] ${job.id}: the late judge's memory sample read failed (${(e && e.code) || 'error'})`); });
       return;
     }
     if (exit) this._finalizeRun(job, run, exit, 'boot');

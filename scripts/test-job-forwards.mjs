@@ -298,7 +298,9 @@ ok(h9.atReplay.held === true && !h9.atReplay.calls.some((c) => c[0] === 'unpubli
 ok(h9.after.held === false && countOf(h9.after, 'publish', 'pf-__local__-47421') === 1 && !h9.after.calls.some((c) => c[0] === 'unpublish') && !!h9.after.jobs[A9.id] && h9.after.jobs[A9.id].pfId === 'pf-__local__-47421', '§9: the records\' lift runs the ONE pass — the service knows its row, published once (the replay\'s), nothing taken down', h9.after);
 const h9red = await heldStart(loadJM(guardsCut(JSRC), 'r3228-form'));
 ok(h9red.atReplay.calls.some((c) => c[0] === 'unpublish' && c[1] === 'pf-__local__-47421'), 'RED CONTROL §9: the guards cut (the r3228 form, in a copy) — the held list\'s silence takes the address down', h9red.atReplay.calls);
-const LIFT_ASK = "      if (!this._recordsHeld()) this.forwardsReconcile('the job records read again');   // r3287: the records' lift asks too\n";
+// row B-1ec1 slice C (its gate's red: the cut left slice C's «else if» with no «if»): the copy cuts the lift's ask AND its archive-wait
+// branch, so the lift asks nothing now and nothing at the archive's first answer — the red it means
+const LIFT_ASK = "      if (!this._recordsHeld()) this.forwardsReconcile('the job records read again');   // r3287: the records' lift asks too\n      else if (this.archiveUnknown()) this._fwdWaitsArchive = true;   // row B-1ec1 slice C (主开发 r14721 point 3): the archive not read — the pass runs at its first answer\n";
 const h9red2 = await heldStart(loadJM(anchored(JSRC, LIFT_ASK, '', 'no-lift-ask'), 'no-lift-ask'));
 ok(!!h9red2.after.jobs[A9.id] && !h9red2.after.jobs[A9.id].pfId, 'RED CONTROL §9: the records\' lift not asking (in a copy) — the adopted service never learns its row (a later stop would leave its address up)', h9red2.after.jobs);
 

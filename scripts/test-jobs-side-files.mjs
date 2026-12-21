@@ -329,6 +329,10 @@ console.log('③ a gone wrapper\'s exit record that could not be read judges not
     const h = jm._exitHolds && jm._exitHolds.get(w.exitF);
     if (h) { await h.hold.again(); await h.hold.again(); }
     await jm._sweepPass().catch(() => { });
+    // row B-1ec1 slice C (its gate's red, 主开发 r14702): at the lift with no exit record the boot's judge AWAITS the run's memory sample on
+    // the records' line before it judges (and the boot's replay after it) — the leg awaits that lift's own promise (a fact; asked again
+    // while a shared older answer is re-asked: each new promise awaited in turn, a count of them, never a time)
+    { const run = j.runs[j.runs.length - 1]; for (let i = 0; i < 20 && run && run._lateLift; i++) await run._lateLift.catch(() => { }); }
     const once = starts.length;
     await jm._sweepPass().catch(() => { }); await jm._sweepPass().catch(() => { });
     const out = { atBoot, pressed, lifted: !!(h && h.lifted), once, starts: starts.slice(), state: j.state, desiredUp: j.desiredUp, hit: hitsOf(w.exitF) };
