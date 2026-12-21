@@ -16453,7 +16453,7 @@ export default {
   "New records": "新的记录种类",
   "exit code {n}": "退出码 {n}",
   "The job records cannot be read right now ({why}). VibeSpace reads them again every few minutes; For you says what to check.": "暂时读不出任务记录（{why}）。VibeSpace 每隔几分钟会重新读取；「待你处理」里写了要检查什么。",
-  "The job records cannot be read right now — {file} in VibeSpace's data folder could not be read ({why}). No record is lost: nothing is written over it.": "暂时读不出任务记录——VibeSpace 数据文件夹里的 {file} 读不出来（{why}）。没有丢失任何记录：不会有任何东西写覆盖它。",
+  "The job records cannot be read right now — {file} in VibeSpace's data folder could not be read ({why}). No record is lost: nothing is written over it.": "暂时读不出任务记录——VibeSpace 数据文件夹里的 {file} 读不出来（{why}）。没有丢失任何记录：它不会被覆盖。",
   "session-card::Mark": "标记",
   "msg-role::Assistant": "agent",
   "msg-role::Tool": "工具",
