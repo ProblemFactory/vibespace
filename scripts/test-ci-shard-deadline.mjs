@@ -56,8 +56,12 @@ try {
     git(stub.root, ['add', '-A']); git(stub.root, ['commit', '-q', '-m', 'the deadline stub']);
     const mdir = mktmp('deadline-' + tag + '-m');
     return run([path.join(stub.root, 'scripts', 'ci.mjs'), '--heavy', '--dirty-ok', '--markers=' + mdir, '--only=' + STUB_SLICE, '--lock=' + path.join(mdir, 'lock')],
-      { cwd: stub.root, env: { ...GIT_ENV, VS_CI_JOB_T0: typeof t0 === 'function' ? t0() : t0 } }).then((r) => ({ ...r, root: stub.root }));
+      { cwd: stub.root, env: { ...GIT_ENV, VS_CI_JOB_T0: typeof t0 === 'function' ? t0() : t0 } }).then((r) => ({ ...r, root: stub.root, mdir }));
   };
+  // r14906: the step's READING FILE (its own lines — the plan before the build, the build, each suite's start and end) → its lines
+  const readingOf = (x) => { const fl = path.join(x.mdir, 'fail-logs'); let f = []; try { f = fs.readdirSync(fl).filter((n) => n.endsWith('.shard-reading.log')); } catch { } return f.length === 1 ? fs.readFileSync(path.join(fl, f[0]), 'utf-8').split('\n').filter(Boolean) : []; };
+  const STARTED = 'reading.running.set(lane, { name: s.name, at: Date.now() }); readingWrite(`${s.name} started`);';
+  const NO_STARTED = (t) => t.replace(STARTED, 'reading.running.set(lane, { name: s.name, at: Date.now() });');   // RED: the reading file before r14884 (5)
   const ago = (s) => () => String(Math.floor(Date.now() / 1000) - s);   // the job's start, handed in: that many seconds ago
   const RED = "console.log('  ✗ a planted red'); process.exit(1);\n";
   const RED_T0 = "import fs from 'node:fs';\nfs.writeFileSync(new URL('../.t0', import.meta.url), String(process.env.VS_CI_JOB_T0 ?? 'absent'));\n" + RED;   // what job start its suite was handed
@@ -82,7 +86,7 @@ try {
     stubRun(`greenstop${k}`, { t0: ago(57 * 60 - margin), body: GREEN_ON_STOP }),                // a suite that exits 0 on the stop
     stubRun(`buildstop${k}`, { t0: ago(57 * 60 - margin), build: SLOW_BUILD }),                  // a build still running at the stop
   ]);
-  const [late, tight, roomy, wave1, off, two, one, reds, twice, wrote] = await Promise.all([
+  const [late, tight, roomy, wave1, off, two, one, reds, twice, wrote, said, saidRed] = await Promise.all([
     stubRun('late', { t0: ago(58 * 60) }),                                       // past the stop (3 min of room before the 60)
     stubRun('tight', { t0: ago(10 * 60), body: RED, place: 3600000 }),           // a red placed at 60 min, 47 min left
     stubRun('roomy', { t0: ago(10 * 60), body: RED_T0, place: 1000 }),           // the same red placed at 1 s
@@ -93,7 +97,18 @@ try {
     cli(['--shard-timings', lgRed(1, half), lgRed(2, half + 1000), '--dry-run']),   // two RED tries below its time: no reading
     cli(['--shard-timings', lg(4, half), lg(4, half), '--dry-run']),               // ONE try handed in twice: one reading
     run([path.join(writer.root, 'scripts', 'ci.mjs'), '--shard-timings', lg(5, half), lg(6, half + 1000), lg2(7, 2000)], { cwd: writer.root, env: { ...process.env, ...GIT_ENV } }),
+    stubRun('said', { t0: ago(10 * 60) }),                                       // r14906: a green run's reading file, its own lines
+    stubRun('said-red', { t0: ago(10 * 60), mutate: NO_STARTED }),                // RED: the same, on a ci.mjs with no «started» line
   ]);
+  { // THE READING FILE'S OWN LINES (主开发 r14884 (5) / r14906): the plan before the build, the build, the suite's start, its end — in
+    // that order — so an outside cut reads where the launcher was; RED: a ci.mjs without the «started» line leaves a cut blind to a
+    // suite that runs
+    const at = (ls, re) => ls.findIndex((l) => re.test(l)), L = readingOf(said), R = readingOf(saidRed);
+    const order = (ls) => [/ the plan, before the build: /, / the build (?:done|not done): /, new RegExp(` ${STUB_SLICE} started: `), new RegExp(` ${STUB_SLICE} ended: `)].map((re) => at(ls, re));
+    const o = order(L), oR = order(R);
+    okd(o.every((k) => k >= 0) && o.every((k, i) => i === 0 || k > o[i - 1]),
+      `the reading file holds the plan before the build, the build, ${STUB_SLICE} started, ${STUB_SLICE} ended — in that order`, L);
+    okd(oR[0] >= 0 && oR[2] < 0 && oR[3] >= 0, `RED COPY (no «started» line): the same run's reading file says the suite only once it ENDED — the leg above reads it red`, R); }
   // what runs at the stop: a leg whose child had not started at the stop is run once more with 15 s — not started twice is RED
   const startedIn = (x) => fs.existsSync(path.join(x.root, '.started'));
   let wave = wave1, tries = 1;

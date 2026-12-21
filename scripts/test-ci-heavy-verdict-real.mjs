@@ -13,6 +13,9 @@
 //   §6b THE VERDICT THROUGH THE REAL COMMAND (主开发 r4344) — scripts/ci.mjs --heavy-verdict run as a child against a scratch repository
 //      whose one commit holds the running ci.mjs, with a stand-in gh on PATH: a green run exits 0 and prints one line, a failed run exits
 //      3 with its reason; RED CONTROL: the release's line (the green branch's return inside its trailing comment) exits 3 on a green run;
+//   §6c A TIMED-OUT GIT IS NEVER AN ANSWER (主开发 r14906 M1) — a stand-in git held past a shortened bound: --check-heavy BLOCKS by name,
+//      --heavy-verdict writes nothing (a placed table in the commit), dirtyLookAt throws GitNoAnswer; RED COPIES: the null form (opens
+//      the push, writes a green without its placed check, reads a held look as a failed one) and a failed look read as clean;
 //   §7d THE DIFFERENTIAL ON REAL GIT — one fast-import history, both readers asking git through their own doors; master's reader is
 //      the fast file's §7c copy (verbatim from 2056c98de), held byte for byte by the fast file's §T pin.
 //   §9 U2's PLACED REDS through real children (主开发 r5567): L1 in a real node — a teardown's throw, a rejection, a late exit code, an
@@ -138,12 +141,13 @@ console.log('§6b THE VERDICT THROUGH THE REAL COMMAND (主开发 r4344): a gree
     '      - run: node scripts/ci.mjs --heavy --dirty-ok --host=hosted --shard ${{ matrix.shard }}/7', '  heavy:', '    runs-on: ubuntu-24.04', '    steps:', '      - run: node -e 0', ''].join('\n');
   const ID_ENV = { ...GIT_ENV, GIT_AUTHOR_NAME: 'made-up', GIT_AUTHOR_EMAIL: 'made-up@example.invalid', GIT_COMMITTER_NAME: 'made-up', GIT_COMMITTER_EMAIL: 'made-up@example.invalid' };
   const gitIn = (W, args, input) => { const r = spawnSync('git', ['-C', W, ...args], { input, env: ID_ENV, maxBuffer: 64 << 20 }); if (r.status !== 0) throw new Error(`git ${args[0]}: ${String(r.stderr || '').trim()}`); return String(r.stdout || '').trim(); };
-  const world = (tag, ciBytes) => {
+  const world = (tag, ciBytes, extra = {}) => {   // extra: { <repo path>: <text> } — more files in the one commit (§6c: the placed table)
     const W = scratch(tag);
     gitIn(W, ['init', '-q']); gitIn(W, ['remote', 'add', 'origin', `git@github.com:${SLUG}.git`]);
     const bWf = gitIn(W, ['hash-object', '-w', '--stdin'], Buffer.from(WF)), bCi = gitIn(W, ['hash-object', '-w', '--stdin'], ciBytes);
     gitIn(W, ['update-index', '--add', '--cacheinfo', `100644,${bWf},.github/workflows/ci.yml`]);
     gitIn(W, ['update-index', '--add', '--cacheinfo', `100644,${bCi},scripts/ci.mjs`]);
+    for (const [f, text] of Object.entries(extra)) gitIn(W, ['update-index', '--add', '--cacheinfo', `100644,${gitIn(W, ['hash-object', '-w', '--stdin'], Buffer.from(text))},${f}`]);
     const sha = gitIn(W, ['commit-tree', gitIn(W, ['write-tree']), '-m', 'the mirror commit']);
     fs.mkdirSync(path.join(W, 'scripts'));
     for (const n of fs.readdirSync(path.join(REPO, 'scripts'))) if (n !== 'ci.mjs') fs.symlinkSync(path.join(REPO, 'scripts', n), path.join(W, 'scripts', n));
@@ -169,11 +173,11 @@ console.log('§6b THE VERDICT THROUGH THE REAL COMMAND (主开发 r4344): a gree
   fs.writeFileSync(path.join(BIN, 'gh'), ['#!/usr/bin/env node', "const fs = require('fs');", "const map = JSON.parse(fs.readFileSync(process.env.VS_FAKE_GH_MAP, 'utf8'));",
     'const a = process.argv.slice(2);', "if (a[0] !== 'api' || !Object.prototype.hasOwnProperty.call(map, a[1])) { process.stderr.write('gh: HTTP 404 Not Found ' + a.join(' ')); process.exit(1); }",
     'process.stdout.write(JSON.stringify(map[a[1]]));', ''].join('\n'), { mode: 0o755 });
-  const verdict = (w, runId, map) => {
+  const verdict = (w, runId, map, { pathFirst = '', env: more = {} } = {}) => {   // §6c: a stand-in git first on PATH, its env
     const mapFile = path.join(w.W, `gh-${runId}.json`); fs.writeFileSync(mapFile, JSON.stringify(map));
     const markers = scratch('markers');
     const r = spawnSync(process.execPath, ['--preserve-symlinks', '--preserve-symlinks-main', path.join(w.W, 'scripts', 'ci.mjs'), '--heavy-verdict', w.sha, '--gh-run', runId, `--markers=${markers}`],
-      { cwd: w.W, encoding: 'utf-8', timeout: 180000, env: { ...process.env, PATH: `${BIN}:${process.env.PATH}`, VS_FAKE_GH_MAP: mapFile } });
+      { cwd: w.W, encoding: 'utf-8', timeout: 180000, env: { ...process.env, PATH: `${pathFirst}${BIN}:${process.env.PATH}`, VS_FAKE_GH_MAP: mapFile, ...more } });
     const lines = String(r.stdout || '').split('\n').filter((l) => l.trim());
     return { status: r.status, lines, err: String(r.stderr || '').trim(), wrote: fs.existsSync(markers) ? fs.readdirSync(markers) : [] };
   };
@@ -192,7 +196,64 @@ console.log('§6b THE VERDICT THROUGH THE REAL COMMAND (主开发 r4344): a gree
   const rel = SRC_NOW.includes(CURED) ? world('verdict-release', Buffer.from(SRC_NOW.replace(CURED, RELEASE))) : null;
   const c = rel ? verdict(rel, RUN_OK, answers(rel.sha, RUN_OK, 'success')) : null;
   ok(!!c && c.status === 3 && /heavy verdict REFUSED for [0-9a-f]{40}: undefined — nothing written/.test(c.err),
-    `CONTROL (the release's line, r4344): the same green run exits ${c ? c.status : '(no copy: the cured lines are not in the file)'} and says «${c ? c.err.slice(-120) : ''}» — RED`); }
+    `CONTROL (the release's line, r4344): the same green run exits ${c ? c.status : '(no copy: the cured lines are not in the file)'} and says «${c ? c.err.slice(-120) : ''}» — RED`);
+
+  // §6c A TIMED-OUT GIT IS NEVER AN ANSWER (主开发 r14906 (M1), lane bl-ci). THE STAND-IN GIT, first on PATH, HOLDS (exec sleep, far past
+  // the bound) when its arguments carry the leg's words, FAILS (exit 1) on the other words, and hands every other call to the real git;
+  // the bound is SHORTENED through VS_CI_GIT_BOUND_MS (it can only shorten). Each leg's RED COPY is the NULL FORM — the same ci.mjs with
+  // the helper's throw taken out (a timed-out git read as a git that answered «no») — in a world of its own.
+  console.log('§6c a timed-out git is never an answer (r14906 M1): the push check BLOCKS by name, the verdict writer writes nothing, the dirty look refuses by name');
+  const REAL_GIT = String(process.env.PATH || '').split(':').filter(Boolean).map((d) => path.join(d, 'git')).find((f) => { try { fs.accessSync(f, fs.constants.X_OK); return fs.statSync(f).isFile(); } catch { return false; } });
+  const GBIN = scratch('standin-git');
+  fs.writeFileSync(path.join(GBIN, 'git'), ['#!/bin/sh', 'a=" $* "',
+    'if [ -n "$VS_STANDIN_GIT_HOLD" ]; then case "$a" in *"$VS_STANDIN_GIT_HOLD"*) exec sleep 20 ;; esac; fi',
+    'if [ -n "$VS_STANDIN_GIT_FAIL" ]; then case "$a" in *"$VS_STANDIN_GIT_FAIL"*) exit 1 ;; esac; fi',
+    `exec '${REAL_GIT}' "$@"`, ''].join('\n'), { mode: 0o755 });
+  const NULL_FORM = Buffer.from(anchored(SRC_NOW, "  if (r.error && r.error.code === 'ETIMEDOUT') throw new GitNoAnswer(args);\n", '', 'r14906 M1: the null form (a timed-out git read as null)'));
+  const nullW = world('null-form', NULL_FORM);
+  // (1) THE PUSH CHECK: a red marker under the commit's SHORT name — its lookup (rev-parse --verify) held past the bound
+  const check = (w, env) => {
+    const dir = scratch('check-markers');
+    fs.writeFileSync(path.join(dir, `${w.sha.slice(0, 8)}.red`), JSON.stringify({ sha: w.sha.slice(0, 8), result: 'red', failed: ['test-zz-planted'], endedAt: Date.now(), ms: 1000, suites: 1 }));
+    const r = spawnSync(process.execPath, ['--preserve-symlinks', '--preserve-symlinks-main', path.join(w.W, 'scripts', 'ci.mjs'), '--check-heavy', `--markers=${dir}`, `--head=${w.sha}`],
+      { cwd: w.W, encoding: 'utf-8', timeout: 60000, env: { ...process.env, PATH: `${GBIN}:${process.env.PATH}`, ...env } });
+    return { status: r.status, err: String(r.stderr || '') };
+  };
+  const HOLD_SHORT = { VS_CI_GIT_BOUND_MS: '1500', VS_STANDIN_GIT_HOLD: 'rev-parse --verify -q --end-of-options' };
+  const pcPlain = check(tree, {}), pc = check(tree, HOLD_SHORT), pcNull = check(nullW, HOLD_SHORT);
+  ok(pcPlain.status === 1 && /PUSH BLOCKED — the heavy tier went RED on/.test(pcPlain.err) && pc.status === 1
+    && /PUSH BLOCKED — git gave no answer within 1\.5 s, a bound VS_CI_GIT_BOUND_MS shortened \(git rev-parse --verify\): a git that does not answer never opens the gate/.test(pc.err),
+    `THE PUSH CHECK: a red under the commit's short name blocks when git answers (exit ${pcPlain.status}); its lookup held past the bound BLOCKS by name, «git gave no answer» (exit ${pc.status}: «${pc.err.trim().slice(0, 160)}»)`);
+  ok(pcNull.status === 0 && !/PUSH BLOCKED/.test(pcNull.err),
+    `RED COPY (the null form): the same held lookup reads as «no commit», the red names none and is ignored — the gate OPENS (exit ${pcNull.status})`);
+  // (2) THE VERDICT WRITER: the commit holds a placed table with one entry — the writer's placed look (cat-file -e) held past the bound
+  const PLACED = JSON.stringify({ entries: [{ suite: 'test-zz-planted', line: '✗ a planted line, forty characters at the least, for §6c', placed: 'r14906 §6c', owner: 'lane bl-ci', since: '2.369.453' }] }, null, 1) + '\n';
+  const pw = world('verdict-placed', fs.readFileSync(path.join(REPO, 'scripts', 'ci.mjs')), { 'scripts/fixtures/placed-reds.json': PLACED });
+  const pwNull = world('verdict-placed-null', NULL_FORM, { 'scripts/fixtures/placed-reds.json': PLACED });
+  const holdPlaced = (w) => ({ pathFirst: `${GBIN}:`, env: { VS_CI_GIT_BOUND_MS: '1500', VS_STANDIN_GIT_HOLD: `cat-file -e ${w.sha}:scripts/fixtures/placed-reds.json` } });
+  const vw = verdict(pw, RUN_OK, answers(pw.sha, RUN_OK, 'success'), holdPlaced(pw)), vwNull = verdict(pwNull, RUN_OK, answers(pwNull.sha, RUN_OK, 'success'), holdPlaced(pwNull));
+  ok(vw.status === 3 && new RegExp(`heavy verdict REFUSED for ${pw.sha}: git gave no answer within 1\\.5 s, a bound VS_CI_GIT_BOUND_MS shortened \\(git cat-file -e\\) — nothing written`).test(vw.err) && vw.wrote.length === 0,
+    `THE VERDICT WRITER: its placed look held past the bound — REFUSED by name, NOTHING written (exit ${vw.status}, ${vw.wrote.length} file(s): «${vw.err.slice(-160)}»)`);
+  ok(vwNull.status === 0 && vwNull.wrote.includes(`${pwNull.sha}.mirror.green`),
+    `RED COPY (the null form): the held look reads as «no table» — a GREEN written without its placed check (exit ${vwNull.status}, ${vwNull.wrote.join(', ') || 'nothing'})`);
+  // (3) THE DIRTY LOOK (dirtyLookAt) through a child that imports a world's ci.mjs: held → GitNoAnswer; failed (exit 1) → dirty, said.
+  // RED COPIES: the null form (held → «failed», read as dirty — never «no answer»), and the pre-cure reading (a failed look read as clean)
+  const NULL_CLEAN = Buffer.from(anchored(SRC_NOW, "  return t === null ? { text: '(git status failed)', said: 'the dirty look (git status) failed — the tree is read as DIRTY' } : { text: t, said: null };",
+    "  return { text: t || '', said: null };", 'r14906: the dirty look\'s null read as clean'));
+  const cleanW = world('dirty-null-clean', NULL_CLEAN);
+  const DRIVER = path.join(scratch('dirty-driver'), 'look.mjs');
+  fs.writeFileSync(DRIVER, "import { pathToFileURL } from 'node:url';\nconst C = await import(pathToFileURL(process.argv[2]).href);\ntry { console.log(JSON.stringify({ look: C.dirtyLookAt(process.argv[3]) })); } catch (e) { console.log(JSON.stringify({ threw: e.name, message: e.message })); }\n");
+  const look = (w, env) => {
+    const r = spawnSync(process.execPath, ['--preserve-symlinks', DRIVER, path.join(w.W, 'scripts', 'ci.mjs'), w.W], { cwd: w.W, encoding: 'utf-8', timeout: 60000, env: { ...process.env, PATH: `${GBIN}:${process.env.PATH}`, VS_CI_GIT_BOUND_MS: '1500', ...env } });
+    try { return JSON.parse(String(r.stdout || '').trim().split('\n').pop()); } catch { return { raw: `${r.stdout || ''}${r.stderr || ''}`.slice(-300) }; }
+  };
+  const HOLD_ST = { VS_STANDIN_GIT_HOLD: 'status --porcelain' }, FAIL_ST = { VS_STANDIN_GIT_FAIL: 'status --porcelain' };
+  const dHeld = look(tree, HOLD_ST), dHeldNull = look(nullW, HOLD_ST), dFail = look(tree, FAIL_ST), dFailClean = look(cleanW, FAIL_ST);
+  ok(dHeld.threw === 'GitNoAnswer' && /^git gave no answer within 1\.5 s, a bound VS_CI_GIT_BOUND_MS shortened \(git status --porcelain\)$/.test(dHeld.message || '')
+    && dFail.look && dFail.look.text === '(git status failed)' && /failed — the tree is read as DIRTY/.test(dFail.look.said || ''),
+    `THE DIRTY LOOK: held past the bound → «${dHeld.message || JSON.stringify(dHeld)}» (the heavy gate refuses by it); a git that answered non-zero → dirty, said («${dFail.look ? dFail.look.said : JSON.stringify(dFail)}»)`);
+  ok(dHeldNull.look && dHeldNull.look.text === '(git status failed)' && dFailClean.look && dFailClean.look.text === '',
+    `RED COPIES: the null form reads a held look as a FAILED one (dirty — never «no answer»); the pre-cure reading takes a failed look for a CLEAN tree (${JSON.stringify(dHeldNull.look || dHeldNull)} · ${JSON.stringify(dFailClean.look || dFailClean)})`); }
 
 { // MASTER'S READER, verbatim from 2056c98de — the fast file's §7c copy, held byte for byte there (§T)
   const masterBlocker = ({ dir, head, exists, isAncestor }) => {

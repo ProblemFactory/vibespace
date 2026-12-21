@@ -51,7 +51,12 @@ jobs:
     # Before (B-f4cb): it was CANCELLED at 15 on .202/.203/.205, when the tier had grown back to 269 suites run
     # one after another; lane fast-budget (2026-10-04) moved every suite over 10 s and runs the tier over
     # min(4, cpus) lanes + a serial lane for the clock judges (scripts/ci.mjs FAST LANES).
-    timeout-minutes: 25
+    # 28 (主开发 r14906 (M2), lane bl-ci, 2026-12-21 — THE CUT STANDS WHERE THE PLATFORM'S STOOD): the suite step runs under
+    # scripts/ci-step-bound.mjs, which cuts it 3 min before this bound (it has no stop of its own) so its failure upload still runs.
+    # At 25 the cut would stand at 22:00 — and the slowest green fast job of the train 2.369.453's four hosted runs took 20 min 31 s
+    # (fast 2/2), so a slow green would turn red sooner than the platform's own 25 ever cut it. At 28 the cut stands at 25:00 (its
+    # SIGKILL 25:30, the step's end 26:00 at the latest), the upload inside 28: no fast job is cut sooner than before.
+    timeout-minutes: 28
     # EVERY SETUP STEP IS BOUNDED (lane ci-cjk-fonts, 2.369.346): a stall is a red that names its step in minutes, never
     # a silence until the job's limit (.345's heavy 4/6 sat 21 min in one apt fetch). Each bound is a few times the
     # step's measured worst (2026-10-23, 13 jobs: checkout 6–10 s, setup-node 0–3 s, dtach 7–67 s, claude CLI 3–6 s,

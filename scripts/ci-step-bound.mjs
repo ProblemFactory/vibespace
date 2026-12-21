@@ -74,8 +74,9 @@ export function childWord(cmdline) {
   return script ? `the program node (${clean(script)})` : `the program ${prog}`;
 }
 /** PURE: the cut's one line */
-export function cutLineOf({ job, atMin, boundMin, alive = [], reading = null, last = '' }) {
-  const said = reading === null ? 'this job keeps no reading file'
+export function cutLineOf({ job, atMin, boundMin, alive = [], reading = null, last = '', unnamed = false }) {
+  const said = unnamed ? 'no forty-hex GITHUB_SHA, so the reading file cannot be named'
+    : reading === null ? 'this job keeps no reading file'
     : last ? `the reading file's last line «${String(last).slice(0, 600)}»`
       : 'the reading file is EMPTY — the launcher wrote no reading line (held, or gone, before its plan)';
   return `${CUT_WORDS} — ${job} at ${atMin.toFixed(2)} min of its job (its bound ${boundMin} min): alive under the launcher ${alive.length ? alive.join(', ') : 'nothing'}; ${said}`;
@@ -114,8 +115,9 @@ async function main() {
   const job = JOBS[a.job], b = outsideBoundOf({ t0: mark.t0, boundMin, inProcess: job.inProcess });
   if (Date.now() >= b.outsideAtMs) refuse(`the job's start mark VS_CI_JOB_T0 (${mark.t0}) is past this job's own cut (${((b.outsideAtMs - b.t0Ms) / 60000).toFixed(2)} min of its ${boundMin}) — no room to run and be cut by its instants`);
   const dir = process.env.VS_CI_STEP_BOUND_DIR ? path.resolve(process.env.VS_CI_STEP_BOUND_DIR) : path.join(REPO, job.folder);   // the leg's scratch folder; the job's upload folder otherwise
-  const sha = String(process.env.GITHUB_SHA || '').trim();
+  const sha = /^[0-9a-f]{40}$/.test(String(process.env.GITHUB_SHA || '').trim()) ? String(process.env.GITHUB_SHA).trim() : '';   // forty hex, else «nosha»
   const reading = job.inProcess && sha ? shardReadingPathOf(sha, dir) : null;
+  const unnamed = job.inProcess && !sha;   // a job that keeps a reading file, with no sha to name it by
   const cutFile = reading || path.join(dir, 'fail-logs', stepCutName(sha));
   const minOf = (ms) => (ms - b.t0Ms) / 60000;
   console.log(`[ci-step-bound] ${a.job}: its bound ${boundMin} min from the job's start ${new Date(b.t0Ms).toISOString()} — ${job.inProcess ? `the step's own stop at ${minOf(b.stopAtMs).toFixed(2)} min, its last act at ${minOf(b.stopKillAtMs).toFixed(2)}; ` : ''}the outside cut at ${minOf(b.outsideAtMs).toFixed(2)} min, its SIGKILL at ${minOf(b.outsideKillAtMs).toFixed(2)}, this step's end at ${minOf(b.endAtMs).toFixed(2)} at the latest; the runner's cut at ${minOf(b.limitAtMs).toFixed(2)}`);
@@ -123,15 +125,19 @@ async function main() {
   const env = { ...process.env };
   if (!job.keepsMark) delete env.VS_CI_JOB_T0;
   delete env.VS_CI_STEP_BOUND_DIR;
-  let child;
-  try { child = spawn(a.cmd[0], a.cmd.slice(1), { stdio: ['inherit', 'pipe', 'pipe'], detached: true, env }); } catch (e) { console.error(`[ci-step-bound] the command did not start: ${e.message}`); process.exit(127); }
-  child.stdout.pipe(process.stdout);
-  child.stderr.pipe(process.stderr);
-  let cut = false, ended = false, named = Promise.resolve();
-  // the group the child leads, while its leader is unreaped (`ended` is set in the exit event, before any later timer or signal):
-  // after that its number is nobody's to signal from here — but the one SIGKILL of a cut (below)
-  const group = (sig) => { if (!child.pid || ended) return; try { process.kill(-child.pid, sig); } catch { } };
+  let child = null, cut = false, ended = false, named = Promise.resolve();
+  // the group the child leads, ONLY while its leader is unreaped (`ended` is set in the exit event, before any later timer or signal):
+  // after that its number is nobody's to signal from here — what a cut leader leaves is the runner's, at the job's end
+  const group = (sig) => { if (!child || !child.pid || ended) return; try { process.kill(-child.pid, sig); } catch { } };
+  // the three handlers stand BEFORE the spawn (r14906): a cancel the runner sends at any instant from here is handed to the group
   for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(sig, () => group(sig));
+  // its OWN output's error (a closed pipe) never ends it: its timers stay, the cut still comes — and the child's stream that fed it
+  // is DRAINED to nowhere from then on (r14915 (8)), so the child never blocks on a full pipe until the cut
+  const broken = { stdout: false, stderr: false };
+  const drain = (k) => { if (!child) return; try { child[k].unpipe(process[k]); } catch { } child[k].resume(); };
+  for (const k of ['stdout', 'stderr']) process[k].on('error', () => { broken[k] = true; drain(k); });
+  try { child = spawn(a.cmd[0], a.cmd.slice(1), { stdio: ['inherit', 'pipe', 'pipe'], detached: true, env }); } catch (e) { console.error(`[ci-step-bound] the command did not start: ${e.message}`); process.exit(127); }
+  for (const k of ['stdout', 'stderr']) { if (broken[k]) drain(k); else child[k].pipe(process[k]); }
   const timers = [];
   const at = (ms, fn) => { const t = setTimeout(fn, Math.max(0, ms - Date.now())); timers.push(t); return t; };
   const finish = (code) => { for (const t of timers) clearTimeout(t); process.exit(code); };
@@ -144,7 +150,7 @@ async function main() {
     named = (async () => {
       const alive = child.pid ? (await within(aliveUnder(child.pid), NAMING_MS)) : [];
       const last = reading ? (await within(lastLineOf(reading), 2000)) : '';
-      const line = cutLineOf({ job: a.job, atMin: minOf(Date.now()), boundMin, alive: ended ? ['(the launcher itself had ended)'] : alive || ['(the naming passed its bound)'], reading, last: last === null ? '(the file could not be read within 2 s)' : last });
+      const line = cutLineOf({ job: a.job, atMin: minOf(Date.now()), boundMin, alive: ended ? ['(the launcher itself had ended)'] : alive || ['(the naming passed its bound)'], reading, unnamed, last: last === null ? '(the file could not be read within 2 s)' : last });
       process.stdout.write(`\n::error title=ci-step-bound::${annotate(line)}\n`);   // on a line of its own, whatever the child's last write left open
       console.error(`\n[ci-step-bound] ${line}`);
       await within(fs.promises.mkdir(path.dirname(cutFile), { recursive: true }).then(() => fs.promises.appendFile(cutFile, `${new Date().toISOString()} ${line}\n`)).catch(() => {}), 2000);
@@ -154,9 +160,6 @@ async function main() {
   child.on('error', (e) => { if (ended) return; ended = true; console.error(`[ci-step-bound] the command did not start: ${e.message}`); finish(127); });
   child.on('exit', (code, signal) => {
     if (ended) return;
-    // A CUT's leader gone: what it left in its group (a suite deaf to SIGTERM) is ended at once — the group's number cannot be
-    // anybody else's while one of them lives, and with none left the signal finds nobody
-    if (cut && child.pid) { try { process.kill(-child.pid, 'SIGKILL'); } catch { } }
     ended = true;
     for (const t of timers) clearTimeout(t);
     const status = cut ? CUT_CODE : signal ? 128 + (os.constants.signals[signal] || 0) : code === null ? 1 : code;

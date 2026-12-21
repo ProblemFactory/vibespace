@@ -1587,8 +1587,8 @@ export const SUITES = [
   { name: 'test-ci-gate-pass', tier: 'fast', why: 'LAW architecture · 4.3 s (NEW, 主开发 r10415 / r10428, lane bl-ci, 2026-12-09: 4345 / 4118 ms ALONE on machine 1, both zones, run 5a444be46-20261209034704-both, ALL PASS (36) — THE ONE PASS 4249 / 4022 ms over 1992 scripts by its own print; by that reading, 2.13 ms a script beside 96 ms of the rest, the part passes 10 s at its 4644th script) — the gate\'s own gate, part 10/11: THE ONE PASS, every script under scripts/ read once and parsed at most once, and its three readers word for word, moved from test-ci-gate: §2k one page-target waiter, §2m one page load, §2p a wait that runs out says so; the pass prints its own header (§2kmp)' },
   { name: 'test-ci-gate-hosts', tier: 'fast', why: 'LAW architecture · 6.6 s (NEW, 主开发 r10884 / r10893, lane bl-ci, 2026-12-10: 6508 / 6634 ms ALONE on machine 1, both zones, QUIET (load 3.79), run 50386b24a-20261210004001-both, ALL PASS (69); the never-lined probe d04dd4058 had marked §8c at 6086 / 6049 ms inside the whole suite) — the gate\'s own gate, part 11/11: §8c the self-hosted batch + the hosted shards partition the tier, moved word for word from test-ci-gate-shards: the host census and the stand-in\'s fact, the handed doors and the push road\'s handed rows, THE SHARD LAW\'s need packing against the job\'s bound, the in-shard order, the hub\'s LOAD RULE, the lanes\' private env and the CLI' },
   { name: 'test-ci-heavy-verdict', tier: 'fast', why: 'LAW architecture · 4.3 s (restated 2026-11-26, 主开发 r4727, readings-alone-six — stated 18.2 s by the alone run of 11-22; read ALONE on the first test machine, every row alone on the serial lane, both zones, two runs at a load of 1.0–1.8: 3919 / 4391 and 4265 / 4401 ms (box / UTC), the median of the four 4328 ms; runs 1f3373b4a-20261126230051-both and 1f3373b4a-20261126230646-both, at 1f3373b4a, the suite byte-equal at 2.369.421) (B-18eb, restated 2026-11-18: + the re-run attempt legs and their §5 mutants — alone on the test machine, alternated with the release\'s own suite file, 6 pairs over both zones: 7.47 s against 7.27 s, the medians — ×1.03 over 4.6 s) (B-a2c9, restated 2026-11-18 in the box\'s scale: 5.46 s alone on the test machine × 0.843, the median stated/read ratio of 20 untouched reference rows read in the same gate (quartiles ×0.70–×0.99 ⇒ 3.8–5.4 s); read on a run with legs red that this stack cures — the time of a whole run; was 3.6 s) (measured under the box\'s thermal cap, 2026-11-10: 3.64 s alone — not restated at full speed yet) — B-e381, lane ci-heavy-verdict r4: the CI mirror\'s verified run written as the HOSTED half\'s listed green (never full, the list read from the commit), the union reader (a red clears when every failed suite has run green since), LAW A (a marker that cannot be read never opens the gate; the writer, status and already-green see it too), LAW B (a list-scoped `absent` covers nothing; a FULL green clears), pruning by commits, five mutant controls, the parity over production\'s 30 markers; every refusal writes nothing. B-7e49 (lane card-door-in-chat, 主开发 r2459 / r2496): the legs whose scene is a real child — §2 B-479e\'s and B-737b\'s planted-suite runs (and B-737b\'s control), §4e / §4f / §6\'s scripts/ci.mjs children, §7d the differential on real git — moved to the heavy twin test-ci-heavy-verdict-real (§T pins it); the scratch repositories made once and copied; restated at the kit lane\'s paired reading on the first machine' },
-  { name: 'test-ci-heavy-verdict-real', tier: 'heavy', why: 'children: the legs of test-ci-heavy-verdict whose scene is a real child, moved VERBATIM by the tier rule (B-7e49, lane card-door-in-chat, 主开发 r2459 / r2496: a leg that starts a real child is heavy; every pure verdict leg and every red control whose scene needs no real child stays fast, with a pin that this file holds these legs) — §2 B-479e\'s four planted suites run (a suite that skipped itself), §4e / §4f scripts/ci.mjs --status run as a child (three answers), B-737b\'s nine planted suites run through this tree\'s reader and the release\'s (its RED CONTROL), §6 scripts/ci.mjs run as a child (the --heavy-verdict refusals, --check-heavy\'s three answers), §7d the differential on real git (one fast-import history, both readers asking git through their own doors). Its host is the derivation\'s own: hosted (node and git; no desktop program, no binary the hosted image lacks) · 5 s (by the profile: these legs read about 4.3 s of the suite\'s 14 s alone on the second machine, run 9bdb35330-20261122201521-both — restated at the paired run) — and §6b (主开发 r4344): the --heavy-verdict command run as a child against a scratch repository with a stand-in gh, green exits 0 and failed exits 3, its control the release\'s line' }, // B-7e49: the heavy twin of test-ci-heavy-verdict (the fast suite pins that this file holds the moved legs)
-  { name: 'test-ci-step-bound', tier: 'heavy', why: 'slow — real stand-in launchers and real signals · 52 s (stated from its legs\' own instants before its first reading — the held launcher cut 10 s after its start and SIGKILLed 30 s later, its red copy read 5 s after that, then about 7 s of status and refusal legs; restated from the kit\'s alone reading) — lane bl-ci, 主开发 r14884' }, // THE TIER'S OWN BOUND FROM OUTSIDE: scripts/ci-step-bound.mjs, the one file the workflow's suite steps run — a held launcher cut, named and SIGKILLed at its instants (its red copy on today's line runs on), an EMPTY reading named, a green on the cut no green, the fast job's cut, the status and the runner's signals forwarded (a red copy that swallows it), the refusals (a red copy that runs on with no mark), a sibling untouched; test-ci-gate §2t holds the workflow's lines and the instants
+  { name: 'test-ci-heavy-verdict-real', tier: 'heavy', why: 'children: the legs of test-ci-heavy-verdict whose scene is a real child, moved VERBATIM by the tier rule (B-7e49, lane card-door-in-chat, 主开发 r2459 / r2496: a leg that starts a real child is heavy; every pure verdict leg and every red control whose scene needs no real child stays fast, with a pin that this file holds these legs) — §2 B-479e\'s four planted suites run (a suite that skipped itself), §4e / §4f scripts/ci.mjs --status run as a child (three answers), B-737b\'s nine planted suites run through this tree\'s reader and the release\'s (its RED CONTROL), §6 scripts/ci.mjs run as a child (the --heavy-verdict refusals, --check-heavy\'s three answers), §7d the differential on real git (one fast-import history, both readers asking git through their own doors). Its host is the derivation\'s own: hosted (node and git; no desktop program, no binary the hosted image lacks) · 25 s (5 s by the profile: these legs read about 4.3 s of the suite\'s 14 s alone on the second machine, run 9bdb35330-20261122201521-both — restated at the paired run; and about 20 s stated before its first reading for §6c\'s nine children, each held 1.5 s by its stand-in git, r14906 — restated from the kit\'s alone reading) — and §6b (主开发 r4344): the --heavy-verdict command run as a child against a scratch repository with a stand-in gh, green exits 0 and failed exits 3, its control the release\'s line; §6c (主开发 r14906 M1): a timed-out git is never an answer — the push check BLOCKS by name, the verdict writer writes nothing, the dirty look refuses (red copies: the null form)' }, // B-7e49: the heavy twin of test-ci-heavy-verdict (the fast suite pins that this file holds the moved legs)
+  { name: 'test-ci-step-bound', tier: 'heavy', why: 'slow — real stand-in launchers and real signals · 80 s (stated from its legs\' own instants before its first reading — the held launcher cut 10 s after its start, SIGKILLed 30 s later, its red copy read 2 s past the step\'s last resort 30 s after that (r14906), then about 7 s of status and refusal legs; restated from the kit\'s alone reading) — lane bl-ci, 主开发 r14884 / r14906' }, // THE TIER'S OWN BOUND FROM OUTSIDE: scripts/ci-step-bound.mjs, the one file the workflow's suite steps run — a held launcher cut, named and SIGKILLed at its instants (its red copy on today's line runs on), an EMPTY reading named, a green on the cut no green, the fast job's cut, the status and the runner's signals forwarded (a red copy that swallows it), the refusals (a red copy that runs on with no mark), a sibling untouched; test-ci-gate §2t holds the workflow's lines and the instants
   { name: 'test-ci-heavy-queue', tier: 'fast', why: 'LAW architecture · 9.3 s (restated 2026-11-26 from three alone readings of its trimmed file, 8328–9296 ms both zones; it read 9.5–10.3 s alone before the trim of 主开发 r5130, and 8.9 s was stated from 2026-11-10 under the thermal cap) — lane ci-heavy-queue (+ THE BUILD STAMP: a claim does not rebuild a tree built at its commit; a red build writes no verdict): the machine\'s heavy lock serves its waiters oldest first (a ticket each in <lock>.q, held only while its waiter is alive AND polling — dead, recycled and silent tickets reaped, the head at 200 ms), the wait line names the holder uncut, ONE door (only ci.mjs names the lock); real processes, three mutant controls' },
   { name: 'test-ci-heavy-queue-window', tier: 'fast', why: 'LAW architecture · 4.1 s (measured alone on the test machine, 2026-11-20: 4.08 s, run 966e33dbf-20261120210633-box, node v24.22.1 — its ten scenes side by side; the r406 form was 2.40 s; with r571\'s steal scene, twelve: 4.14 s in run 5becc7b1f-20261120222134-box) — lane bl-ci (r406): the heavy lock\'s FRESH LOOK after the take (a waiter frozen between its head decision and its take gives back a lock an older live ticket is owed, and at its deadline times out by name), each ticket judged by the clock around its own stat, the lock taken in ONE step (never empty: r518), and the steal of a dead holder\'s lock undone when it moved a live one (r571) — every window PLACED by a copy and said when reached, the staleness the queue\'s own 15 s (load decides nothing), each with its red control; real processes, seven mutant copies, an exit guard' },
   { name: 'test-ci-heavy-signal', tier: 'fast', why: 'LAW architecture · 4.1 s (measured alone on the test machine, 2026-11-21: 4.07 s, run 55a2ce065-20261121161123-box, node v24.22.1 — its six real gate runs side by side) — lane bl-ci (B-1217 member 3, r1427): the heavy gate SEES an outside signal that landed in a synchronous stretch (one loopTurn before the pre-build question and again before the post-build one): a SIGTERM before the build builds nothing, one at the build\'s own start starts no suite, and the scratch checkout is gone on the three exit roads — each window PLACED by a stall in a copy of ci.mjs in a stub repository, each with its RED control; real ci.mjs --heavy runs side by side' },
@@ -3883,7 +3883,12 @@ export const clockMoved = (env = process.env) => !!env.VS_CLOCK_FORWARD_MS || !!
 export const CLOCK_MOVED_WORDS = 'a clock-forward reading moved this run\'s clock: NOT A GATE VERDICT';
 export const settleHeavyOfRun = (opts) => (clockMoved() ? { noVerdict: `${CLOCK_MOVED_WORDS} — no heavy mark written`, file: null, writeFailed: false } : settleHeavyMarker(opts));
 export const rerunOfRun = (file, rec) => { if (clockMoved()) throw new Error(`${CLOCK_MOVED_WORDS} — no rerun ledger line`); return appendRerun(file, rec); };
-export const readingsOfRun = (fast, timings, sha, opts = {}) => { if (clockMoved(opts.env || process.env)) { console.log(`[ci] fast readings not recorded: ${CLOCK_MOVED_WORDS}`); return []; } return judgeFastReadings(fast, timings, sha, opts); };
+export const readingsOfRun = (fast, timings, sha, opts = {}) => {
+  if (clockMoved(opts.env || process.env)) { console.log(`[ci] fast readings not recorded: ${CLOCK_MOVED_WORDS}`); return []; }
+  // r14915 (3): the readings only RECORD (a false row is a WARNING, never a red here) — a git with no answer at the record's path
+  // leaves the green standing, said in one line: «not recorded»
+  try { return judgeFastReadings(fast, timings, sha, opts); } catch (e) { if (!isGitNoAnswer(e)) throw e; console.log(`[ci] fast readings not recorded: ${e.message}`); return []; }
+};
 /** A suite's egress file → [{host, port, n}] by count (an unreadable line is a row of its own); `.loaded` = the sampler's
  *  sentinel line is there (a file without it: the reader did not load in that suite). */
 export function egressOf(file) {
@@ -4199,8 +4204,14 @@ function buildEnd(r, { cwd, log, reuse, before, t, npmDir, stamp = true }) {
   const ms = Date.now() - t;
   if (r.status === 0) {
     try { fs.rmSync(npmDir, { recursive: true, force: true }); } catch { }
-    if (reuse && stamp) writeBuildStamp(cwd, { before });   // a stamp only where one will be asked
-    else if (reuse) { try { const p = buildStampPathOf(cwd); if (p) fs.unlinkSync(p); } catch { } log('  · npm run build: a step still held its pipes at its end — NO build stamp (the next run builds again)'); }
+    try {
+      if (reuse && stamp) writeBuildStamp(cwd, { before });   // a stamp only where one will be asked
+      else if (reuse) { try { const p = buildStampPathOf(cwd); if (p) fs.unlinkSync(p); } catch { } log('  · npm run build: a step still held its pipes at its end — NO build stamp (the next run builds again)'); }
+    } catch (e) {   // r14915 (2): a git with no answer AFTER A GREEN BUILD (the stamp's looks) is said by its name — never «the build failed»
+      if (!isGitNoAnswer(e)) throw e;
+      log(`\n✗ npm run build was GREEN (${ms}ms) — then ${e.message} at its stamp: no suite runs`);
+      return { ok: false, ms, gitNoAnswer: e.message };
+    }
     log(`  ✓ npm run build (${ms}ms)`); return { ok: true, ms };
   }
   try { const p = buildStampPathOf(cwd); if (p) fs.unlinkSync(p); } catch { }
@@ -5745,11 +5756,34 @@ function readMarkers(dir, { withMirror = false, withUnreadable = false } = {}) {
   return out.sort((a, b) => (b.endedAt || b.startedAt || b.mtimeMs || 0) - (a.endedAt || a.startedAt || a.mtimeMs || 0));
 }
 
-// r14884 THE ROOT: a synchronous git holds the whole launcher (its deadline timers too) — each one is bounded; one that answers
-// nothing in its bound reads as a failed git (null), never a wait with no end
-export const GIT_SYNC_TIMEOUT_MS = 120000;
+// r14884 THE ROOT / r14906 (M1): a synchronous git holds the whole launcher (its deadline timers too). THIS helper's calls (gitIn /
+// gitOut) and the launcher's for-each-ref are bounded at GIT_SYNC_TIMEOUT_MS; the file's DIRECT spawnSync('git', …) calls are not —
+// they still wait as before (test-ci-gate §2t counts them). A TIMED-OUT GIT IS NEVER AN ANSWER: the helper THROWS GitNoAnswer on its
+// own timeout (null stays for a git that answered non-zero), and every road that asks it refuses by name — the push check BLOCKS, the
+// verdict writer writes nothing, the launch and the verbs say «git gave no answer»; none reads it as empty, clean or «unknown».
+// The launcher's for-each-ref (reachableFromABranch) is the one bounded call NOT through the helper: its timeout is read as «live:
+// queue, never end» ON PURPOSE (the safe side of a supersede — a run is never ended on a git that did not answer).
+// THE BOUND'S LIMIT (r14915 (10), named, not cured): a git in an UNINTERRUPTIBLE wait (a dead mount) is not ended by it — the
+// synchronous spawn sends its ending signal and still waits for the exit; on the hosted runner the outside cut (ci-step-bound.mjs)
+// bounds the job; on a person's machine nothing does.
+// VS_CI_GIT_BOUND_MS may only SHORTEN the bound (the legs' stand-in git, test-ci-heavy-verdict-real §6c); it never lengthens it.
+export const GIT_SYNC_TIMEOUT_MS = Math.min(120000, Math.max(200, Number(process.env.VS_CI_GIT_BOUND_MS) || 120000));
+const GIT_BOUND_SET = !!process.env.VS_CI_GIT_BOUND_MS;   // r14915 (5): named in the error's words when set …
+delete GIT_ENV.VS_CI_GIT_BOUND_MS;                         // … and never handed on — no suite, build or launched run takes it
+export class GitNoAnswer extends Error {
+  constructor(args) { super(`git gave no answer within ${GIT_SYNC_TIMEOUT_MS / 1000} s${GIT_BOUND_SET ? ', a bound VS_CI_GIT_BOUND_MS shortened' : ''} (git ${args.slice(0, 2).join(' ')})`); this.name = 'GitNoAnswer'; }
+}
+export const isGitNoAnswer = (e) => !!e && e.name === 'GitNoAnswer';
+/** THE DIRTY LOOK (r14906): `git status --porcelain` at `root` → { text, said } — '' a clean tree; its lines a dirty one; a git that
+ *  answered non-zero is NO clean tree (text «(git status failed)», said by name); a git with no answer THROWS GitNoAnswer (the
+ *  caller refuses by name — «git gave no answer», never «the tree is not clean») */
+export function dirtyLookAt(root) {
+  const t = gitIn(root, ['status', '--porcelain']);
+  return t === null ? { text: '(git status failed)', said: 'the dirty look (git status) failed — the tree is read as DIRTY' } : { text: t, said: null };
+}
 const gitIn = (root, args) => {
   const r = spawnSync('git', ['-C', root, ...args], { encoding: 'utf-8', env: GIT_ENV, timeout: GIT_SYNC_TIMEOUT_MS });
+  if (r.error && r.error.code === 'ETIMEDOUT') throw new GitNoAnswer(args);
   return r.status === 0 ? (r.stdout || '').trim() : null;
 };
 const gitOut = (args) => gitIn(repo, args);
@@ -6600,15 +6634,16 @@ export function existingVerdictOf(dir, sha, { repoRoot = repo } = {}) {
 }
 /** THE VERDICT'S LAST STEP (lane ci-heavy-queue r2: a seam the suite drives with a failing build and a scratch marker dir). Decide
  *  whether this run may claim anything about `sha`, and write its marker only if so. → { noVerdict, file }. */
-export function settleHeavyMarker({ dir, sha, rec, abandonedWhy = '', buildOk = true, dirtyAtStart = false, allAbsent = false, partial = false, affected = false } = {}) {
+export function settleHeavyMarker({ dir, sha, rec, abandonedWhy = '', buildOk = true, buildNoAnswer = '', dirtyAtStart = false, allAbsent = false, partial = false, affected = false } = {}) {
   let noVerdict = '', unreadableDir = false;
   if (abandonedWhy) noVerdict = abandonedWhy;
   // a RED BUILD is no verdict: no suite ran (2026-11-10: a build that ran out of heap wrote <sha>.red into a marker dir)
   else if (!buildOk) {
-    noVerdict = 'the BUILD failed — no suite ran, so nothing is claimed about this commit';
+    // r14915 (2): a GREEN build whose stamp's git gave no answer is said by that name — never «the build failed»
+    noVerdict = buildNoAnswer ? `${buildNoAnswer} after a green build — no suite ran, so nothing is claimed about this commit` : 'the BUILD failed — no suite ran, so nothing is claimed about this commit';
     // …but it leaves a TRACE (B-88e5's adversarial read: a commit whose clean build fails wrote nothing at all — ci:status was blank):
     // <sha>.skipped with the reason, the run record the lock-timeout road writes too; never a verdict, never over one
-    try { const d = markerDir(dir); fs.mkdirSync(d, { recursive: true }); fs.writeFileSync(path.join(d, `${sha}.skipped`), JSON.stringify({ sha, result: 'skipped', reason: 'the build failed — no suite ran', endedAt: Date.now() }) + '\n'); } catch { }
+    try { const d = markerDir(dir); fs.mkdirSync(d, { recursive: true }); fs.writeFileSync(path.join(d, `${sha}.skipped`), JSON.stringify({ sha, result: 'skipped', reason: buildNoAnswer ? `${buildNoAnswer} after a green build — no suite ran` : 'the build failed — no suite ran', endedAt: Date.now() }) + '\n'); } catch { }
   }
   else if (dirtyAtStart) noVerdict = 'the tree was DIRTY — the sha would not describe what ran';
   // …and a run in which EVERY suite was absent judged nothing (round 6): an
@@ -6627,7 +6662,7 @@ export function settleHeavyMarker({ dir, sha, rec, abandonedWhy = '', buildOk = 
   // a PARTIAL run (--only / --shard / --host) never overwrites a FULL or unreadable verdict
   else if (partial) {
     let existing = null;
-    try { existing = existingVerdictOf(dir, sha); } catch (e) { noVerdict = `the marker directory cannot be read (${(e && (e.code || e.message)) || e}) — no verdict written`; unreadableDir = true; }
+    try { existing = existingVerdictOf(dir, sha); } catch (e) { noVerdict = isGitNoAnswer(e) ? `the standing verdict cannot be looked up — ${e.message} — no verdict written` : `the marker directory cannot be read (${(e && (e.code || e.message)) || e}) — no verdict written`; unreadableDir = true; }   // r14906 (M1)
     if (existing) noVerdict = `partial run — keeping the existing ${existing.unreadable ? 'UNREADABLE' : 'FULL'} ${existing.kind.toUpperCase()} marker for ${shortSha(sha)}${existing.unreadable ? ` (${existing.unreadable})` : ''}`;
   }
   if (noVerdict) return { noVerdict, file: null, writeFailed: unreadableDir };   // a verdict that could not be written at all: non-zero (r3 b)
@@ -6637,7 +6672,8 @@ export function settleHeavyMarker({ dir, sha, rec, abandonedWhy = '', buildOk = 
     for (const ext of ['green', 'red', 'skipped']) { try { fs.unlinkSync(path.join(d, `${sha}.${ext}`)); } catch {} }
     const file = path.join(d, `${sha}.${rec.result}`);
     fs.writeFileSync(file, JSON.stringify(rec, null, 2) + '\n');
-    pruneMarkers(dir);
+    // r14906 (M1): the verdict is written and stands; a git with no answer in the prune's grouping prunes NOTHING, said (never a group misread)
+    try { pruneMarkers(dir); } catch (e) { if (!isGitNoAnswer(e)) throw e; console.error(`[ci:heavy] markers not pruned this time — ${e.message}`); }
     pruneFailLogs(path.join(d, 'fail-logs')); // B-c327: its fail logs are bounded like its markers
     return { noVerdict: '', file };
   } catch (e) { return { noVerdict: `the marker could not be written (${(e && (e.code || e.message)) || e}) — no verdict written`, file: null, writeFailed: true }; }
@@ -7143,10 +7179,13 @@ async function heavyGate({ sha: wantSha, isolate, dir, only, dirtyOk, lock, lock
   // `npm run ci:heavy` now passes --isolate, so the command a blocked push is
   // told to run always earns a marker; --dirty-ok is the deliberate "run it
   // against my working tree, I know there will be no verdict".
-  const dirtyLook = isolate ? '' : gitOut(['status', '--porcelain']);
-  // r14884: the look is bounded (GIT_SYNC_TIMEOUT_MS) — one that answers nothing (null) is NO clean tree: it reads as dirty, said
-  if (dirtyLook === null) console.error(`[ci:heavy] the dirty look (git status) gave no answer within ${GIT_SYNC_TIMEOUT_MS / 1000} s — the tree is read as DIRTY`);
-  const dirtyAtStart = dirtyLook === null ? '(git status gave no answer within its bound)' : dirtyLook;
+  // r14906 (M1): the look (dirtyLookAt) — a git with NO ANSWER refuses by name (never «clean», never «dirty»); one that answered
+  // non-zero is no clean tree (read as dirty, said)
+  let look;
+  try { look = isolate ? { text: '', said: null } : dirtyLookAt(repo); }
+  catch (e) { if (!isGitNoAnswer(e)) throw e; console.error(`\n[ci:heavy] REFUSED — ${e.message}: the tree's dirty look has no answer, so nothing starts`); return 2; }
+  if (look.said) console.error(`[ci:heavy] ${look.said}`);
+  const dirtyAtStart = look.text;
   if (dirtyAtStart && !dirtyOk) {
     console.error('\n[ci:heavy] REFUSED — this tree is DIRTY, so a marker for ' + shortSha(sha) + ' would not describe what ran.');
     console.error('  Commit first, or:');
@@ -7561,7 +7600,7 @@ async function heavyGate({ sha: wantSha, isolate, dir, only, dirtyOk, lock, lock
     // --dirty-ok), and a PARTIAL run trying to overwrite a full verdict (a
     // `--only` re-run must not erase what the whole tier said).
     if (!abandonedWhy) abandonedWhy = abandoned();
-    const { noVerdict, writeFailed } = settleHeavyOfRun({ dir, sha, rec, abandonedWhy, buildOk: build.ok, dirtyAtStart,
+    const { noVerdict, writeFailed } = settleHeavyOfRun({ dir, sha, rec, abandonedWhy, buildOk: build.ok, buildNoAnswer: build.gitNoAnswer || '', dirtyAtStart,
       allAbsent: !!(absent.length && absent.length === heavy.length), partial: !!(only || shard || host), affected: scope === 'affected' });
     if (noVerdict) console.log('\n[ci:heavy] ' + noVerdict);
     // THE CLOSING LINE IS THE ONE PEOPLE READ. "HEAVY GATE GREEN" is a claim
@@ -7727,21 +7766,15 @@ function heavyLaunch(sha, { dir, only, lock, lockWaitMs, range } = {}) {
   const same = running.find((m) => m.sha === sha);
   if (same) { console.error(`[ci:heavy] already running for ${shortSha(sha)} (pid ${same.pid})`); return 0; }
   const isAncestorOfNew = (old) => spawnSync('git', ['-C', repo, 'merge-base', '--is-ancestor', old, sha], { env: GIT_ENV }).status === 0;
+  // EVERY LOOK BEFORE ANY SIGNAL (主开发 r14915 (4)): the runs to supersede are COLLECTED here by git's answers alone, the
+  // already-green looks are taken below, and only then is an older run ended — a git with no answer (GitNoAnswer, thrown) on any
+  // of those looks leaves the older run running
+  const toSupersede = [];
   for (const old of running) {
     if (!old.sha || old.sha === sha || gitOut(['cat-file', '-e', old.sha + '^{commit}']) === null) continue;
     const ancestor = isAncestorOfNew(old.sha);
     if (!ancestor && reachableFromABranch(old.sha)) continue; // a live branch's tip: its verdict is still wanted — queue behind it
-    // Positive identity before a kill (see looksLikeHeavyRun). Without it, this
-    // run queues on the machine lock instead — slower, never destructive.
-    if (!looksLikeHeavyRun(old.pid)) {
-      console.error(`[ci:heavy] NOT superseding ${shortSha(old.sha)} (pid ${old.pid}): that pid does not read as a heavy run — queueing instead`);
-      continue;
-    }
-    // Detached children are process-group leaders (spawn detached:true), so the
-    // negative pid takes the suites down with the runner.
-    try { process.kill(-old.pid, 'SIGTERM'); } catch { try { process.kill(old.pid, 'SIGTERM'); } catch {} }
-    try { fs.unlinkSync(old.file); } catch {}
-    console.error(`[ci:heavy] superseded the run for ${shortSha(old.sha)} (pid ${old.pid}) — ${ancestor ? `${shortSha(sha)} descends from it` : 'that sha is on no local branch and on no remote-tracking ref (amended or rebased away — nobody can push it)'}`);
+    toSupersede.push({ old, ancestor });
   }
   // FULL or AFFECTED. The launcher decides, so no external cron is needed: an
   // affected run needs a range, and a full run is owed when the newest FULL
@@ -7752,10 +7785,10 @@ function heavyLaunch(sha, { dir, only, lock, lockWaitMs, range } = {}) {
   // AFFECTED tier runs instead (the full is the self-hosted batch's + the mirror's); with no range, nothing is launched
   const dayNo = scope === 'full' && !only ? hubFullRefusal({ full: true }) : null;
   if (dayNo && range) { scope = 'affected'; console.error(`[ci:heavy] a FULL tier is owed (${due.why || 'no FULL green on record'}) — but not on the hub by day: launching the AFFECTED tier for ${shortSha(sha)}`); }
-  else if (dayNo) { console.error(`[ci:heavy] not launching: ${dayNo}`); return 0; }
-  // ALREADY GREEN? (B-3ccf, see heavyAlreadyGreen) — asked AFTER supersession
-  // on purpose: a run for an ancestor is still superseded (this sha's green
-  // subsumes it and the machine is freed), only OUR run is not started.
+  // ALREADY GREEN? (B-3ccf, see heavyAlreadyGreen) — its looks are taken BEFORE any signal (r14915 (4)); its answer is acted on
+  // AFTER supersession on purpose: a run for an ancestor is still superseded (this sha's green subsumes it and the machine is
+  // freed), only OUR run is not started.
+  let g;
   {
     const full = gitOut(['rev-parse', sha + '^{commit}']) || sha;
     const ct = Number(gitOut(['show', '-s', '--format=%ct', full]));
@@ -7767,11 +7800,26 @@ function heavyLaunch(sha, { dir, only, lock, lockWaitMs, range } = {}) {
       const commits = m.unreadable && byName && !own.includes(byName) ? [...own, byName] : own;   // an unreadable file: its name's commit too
       return { ...m, mtimeMs, commits, commit: commits[0] || null };
     });
-    const g = heavyAlreadyGreen({ markers, sha, full, commitTimeMs: ct > 0 ? ct * 1000 : 0, scope, range });
-    if (g.skip) {
-      console.error(`[ci:heavy] heavy already GREEN for ${shortSha(sha)} (${g.age}), not relaunching — ${g.why} (${path.relative(repo, g.marker.file)})`);
-      return 0;
+    g = heavyAlreadyGreen({ markers, sha, full, commitTimeMs: ct > 0 ? ct * 1000 : 0, scope, range });
+  }
+  // ONLY NOW — every look taken — the older runs are ended
+  for (const { old, ancestor } of toSupersede) {
+    // Positive identity before a kill (see looksLikeHeavyRun), read FRESH here, at the kill. Without it, this
+    // run queues on the machine lock instead — slower, never destructive.
+    if (!looksLikeHeavyRun(old.pid)) {
+      console.error(`[ci:heavy] NOT superseding ${shortSha(old.sha)} (pid ${old.pid}): that pid does not read as a heavy run — queueing instead`);
+      continue;
     }
+    // Detached children are process-group leaders (spawn detached:true), so the
+    // negative pid takes the suites down with the runner.
+    try { process.kill(-old.pid, 'SIGTERM'); } catch { try { process.kill(old.pid, 'SIGTERM'); } catch {} }
+    try { fs.unlinkSync(old.file); } catch {}
+    console.error(`[ci:heavy] superseded the run for ${shortSha(old.sha)} (pid ${old.pid}) — ${ancestor ? `${shortSha(sha)} descends from it` : 'that sha is on no local branch and on no remote-tracking ref (amended or rebased away — nobody can push it)'}`);
+  }
+  if (dayNo && !range) { console.error(`[ci:heavy] not launching: ${dayNo}`); return 0; }
+  if (g.skip) {
+    console.error(`[ci:heavy] heavy already GREEN for ${shortSha(sha)} (${g.age}), not relaunching — ${g.why} (${path.relative(repo, g.marker.file)})`);
+    return 0;
   }
   fs.mkdirSync(d, { recursive: true });
   const logPath = path.join(d, `${sha}.log`);
@@ -7816,7 +7864,10 @@ export function heavyPlacedOnLine({ dir, head, repoRoot = repo } = {}) {
 }
 export function checkHeavy({ dir, head } = {}) {
   let blocker = null;
+  // r14906 (M1): a git with NO ANSWER (the HEAD look, a marker's commit look, a short name's lookup) never opens the gate: BLOCKED by name
+  const noAnswer = (e) => { console.error(`\n[ci] PUSH BLOCKED — ${e.message}: a git that does not answer never opens the gate.`); console.error('     Try the push again, or — with a written word — VIBESPACE_SKIP_CI=1 git push\n'); return 1; };
   try { blocker = heavyBlocker({ dir, head }); } catch (e) {
+    if (isGitNoAnswer(e)) return noAnswer(e);
     // LAW A (lane ci-heavy-verdict r3): a checker that cannot read the markers does NOT open the gate. A marker directory that does
     // not exist (or holds none) is CLEAR; one that exists and cannot be read is BLOCKED. The way out is the documented switch, with a
     // written word (as .389 itself went).
@@ -7826,7 +7877,8 @@ export function checkHeavy({ dir, head } = {}) {
   }
   if (!blocker) {
     // U2 L4: a clear is never a bare green — every heavy green on HEAD's line that passed with placed lines is said, by name and count
-    const pl = heavyPlacedOnLine({ dir, head });
+    let pl;
+    try { pl = heavyPlacedOnLine({ dir, head }); } catch (e) { if (isGitNoAnswer(e)) return noAnswer(e); throw e; }
     if (pl.length) console.error(`[ci] heavy verdict: not blocked — but ${pl.length} heavy run(s) on this line PASSED WITH PLACED LINES (no green of those suites): ${pl.map((m) => `${shortSha(m.commit)}${placedCount(heavyPlacedOf(m).map((x) => ({ ...x, placed: true })))}`).join(' ; ')}`);
     return 0;
   }
@@ -7891,12 +7943,13 @@ function status({ dir, head: wantHead } = {}) {
   if (holder) console.log(`\nmachine lock: held by pid ${holder.pid} for ${shortSha(holder.sha)}${pidStillRunning(holder) ? '' : ' (DEAD — the next run steals it)'}  ${lockPath}`);
   // An affected green is green for ITS push only; a FULL green is owed once
   // per 24 h, and the next push's launcher will start one when it is.
-  const head = wantHead || gitOut(['rev-parse', 'HEAD']);
+  let head, blocker;   // r14906 (M1): a git with no answer here is said by name — the push check would BLOCK on it — never «not blocked»
+  try { head = wantHead || gitOut(['rev-parse', 'HEAD']); blocker = heavyBlocker({ dir, head: wantHead }); }
+  catch (e) { if (!isGitNoAnswer(e)) throw e; console.log(`\nHEAD: ${e.message} — the push check BLOCKS on it`); return 2; }
   const due = fullTierDue(dir, Date.now(), { sha: head || undefined });
   console.log(due.newest
     ? `\nlast FULL green: ${shortSha(due.newest.sha)} ${new Date(due.newest.endedAt || 0).toLocaleString()} (${dur(due.ageMs || 0)} ago) — the next push launches ${due.due ? `a FULL tier (${due.why})` : 'the AFFECTED tier (a full green is required once per 24 h; this one still counts)'}`
     : '\nno FULL green heavy run on record — the next push launches a FULL tier');
-  const blocker = heavyBlocker({ dir, head: wantHead });
   console.log(blocker
     ? `\nHEAD ${shortSha(head)}: PUSH BLOCKED by the red run on ${shortSha(blocker.commit || blocker.sha)} (${(blocker.failed || []).join(', ')})`
     : `\nHEAD ${shortSha(head)}: not blocked`);
@@ -8288,7 +8341,9 @@ function main(argv) {
     if (argv.includes('--markers')) { console.error('✗ heavy verdict REFUSED: write --markers=<dir> (the space form `--markers <dir>` is not read here, and a marker must never land in the default directory by mistake) — nothing written'); return exitFlushed(3); }
     const vSha = str('heavy-verdict') || argv[argv.indexOf('--heavy-verdict') + 1] || '';
     const vRun = str('gh-run') || (argv.includes('--gh-run') ? argv[argv.indexOf('--gh-run') + 1] || '' : '');
-    const v = heavyVerdict({ sha: vSha, runId: vRun, dir });
+    let v;
+    try { v = heavyVerdict({ sha: vSha, runId: vRun, dir }); } catch (e) { if (!isGitNoAnswer(e)) throw e; v = { ok: false, why: e.message }; }
+    // r14906 (M1): a git with no answer anywhere in the writer (its commit, remote, workflow, plan or PLACED-REDS look) writes NOTHING
     if (v.ok) {
       const ranEarlier = Object.entries(v.rec.vouchedBy || {}).filter(([, w]) => w.attempt !== v.rec.attempt).map(([n, w]) => `${n} at attempt ${w.attempt}`); // B-18eb
       console.log(heavyVerdictSaid(v.rec, vRun, v.file, ranEarlier)); // B-737b: the names that ran no leg on the runner, where the cut is read
@@ -8296,7 +8351,10 @@ function main(argv) {
     }
     console.error(`✗ heavy verdict REFUSED for ${vSha || '(no sha)'}: ${v.why} — nothing written`); return exitFlushed(3);
   }
-  if (arg('heavy-launch') !== undefined) return exitFlushed(heavyLaunch(str('heavy-launch') || argv[argv.indexOf('--heavy-launch') + 1], { dir, only, lock, lockWaitMs, range: rangeArg || undefined }));
+  if (arg('heavy-launch') !== undefined) {   // r14906 (M1): a git with no answer (the commit look, the supersede look, the already-green look) launches nothing, said — never «unknown commit»
+    try { return exitFlushed(heavyLaunch(str('heavy-launch') || argv[argv.indexOf('--heavy-launch') + 1], { dir, only, lock, lockWaitMs, range: rangeArg || undefined })); }
+    catch (e) { if (!isGitNoAnswer(e)) throw e; console.error(`[ci:heavy] not launching: ${e.message}`); return exitFlushed(2); }
+  }
   if (arg('heavy') || arg('heavy-affected')) {
     const affected = !!arg('affected') || !!arg('heavy-affected');
     if (affected && !rangeArg) { console.error('✗ --affected needs --range=<old>..<new> (or --range=<sha> for its whole unpublished range)'); return exitFlushed(2); }

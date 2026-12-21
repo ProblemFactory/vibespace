@@ -46,7 +46,7 @@ try {
   const S = mktmp('stepbound'), SS = path.join(S, 'scripts');
   fs.mkdirSync(SS, { recursive: true });
   const put = (name, body) => { fs.writeFileSync(path.join(SS, name), body); return path.join(SS, name); };
-  const HEAD = "import fs from 'node:fs';\nimport path from 'node:path';\nimport { spawn } from 'node:child_process';\nconst out = process.argv[2];\nfs.mkdirSync(out, { recursive: true });\nfs.writeFileSync(path.join(out, 'mark'), String(process.env.VS_CI_JOB_T0 ?? 'absent'));\n";
+  const HEAD = "import fs from 'node:fs';\nimport path from 'node:path';\nimport { spawn } from 'node:child_process';\nconst out = process.argv[2];\nfs.mkdirSync(out, { recursive: true });\nfs.writeFileSync(path.join(out, 'mark'), String(process.env.VS_CI_JOB_T0 ?? 'absent'));\nfs.writeFileSync(path.join(out, 'pid'), String(process.pid));\n";
   const READY = "fs.writeFileSync(path.join(out, 'ready'), String(Date.now()));\n";
   // every stand-in that keeps a loop ends itself once its parent is gone (a leg ended at its own bound leaves nothing behind)
   const ORPHAN = 'const p0 = process.ppid;\nsetInterval(() => { if (process.ppid !== p0) process.exit(0); }, 250);\nsetTimeout(() => {}, 180000);\n';
@@ -85,12 +85,13 @@ try {
     const o = path.join(S, `held-${leadMs}`), red = path.join(S, `held-red-${leadMs}`), dir = path.join(S, `mk-held-${leadMs}`);
     const reading = C.shardReadingPathOf(SHA, dir), redReading = path.join(red, 'reading.log');
     const { t0, b } = startFor('heavy-shards', leadMs);
-    const hold = String(leadMs + 45000);   // the held loop outlasts the cut, its SIGKILL and the red copy's reading — never the leg
+    const hold = String(leadMs + 45000);   // the wrapped held loop outlasts its cut and its SIGKILL — never the leg
+    const redHold = String(leadMs + 120000);   // the red copy holds FAR longer: past the wrapped step's last resort, read there
     const sib = spawn(process.execPath, [SIBLING], { stdio: 'ignore' }); kids.push(sib);
-    const redCopy = spawn(process.execPath, [HELD, red, redReading, hold], { stdio: 'ignore', detached: true, env: { ...process.env, VS_CI_JOB_T0: String(t0) } }); groups.push(redCopy);
+    const redCopy = spawn(process.execPath, [HELD, red, redReading, redHold], { stdio: 'ignore', detached: true, env: { ...process.env, VS_CI_JOB_T0: String(t0) } }); groups.push(redCopy);
     const run = wrap(['--job', 'heavy-shards', '--', process.execPath, HELD, o, reading, hold], { VS_CI_JOB_T0: String(t0), VS_CI_STEP_BOUND_DIR: dir });
-    // the red copy is read after the wrapped one's SIGKILL instant: nothing of the tier's ended it
-    await sleep(Math.max(0, b.outsideKillAtMs - Date.now()) + 5000);
+    // the red copy is read past the wrapped step's LAST RESORT (its end at the latest): nothing of the tier's ended it
+    await sleep(Math.max(0, b.endAtMs - Date.now()) + 2000);
     const redAlive = alive(redCopy.pid);
     const r = await run;
     return { r, o, dir, reading, t0, b, sib, redAlive, redReady: fs.existsSync(path.join(red, 'ready')) };
@@ -113,14 +114,15 @@ try {
   okd(!line.includes(S) && !line.includes(process.execPath), 'the cut line names no command line (no path of the scratch folder, no program path)', line);
   const lines = readOr(A.reading).split('\n').filter(Boolean);
   okd(lines.length === 3 && /test-held-one started/.test(lines[1]) && lines[2].includes(line), 'the reading file (the job uploads it) holds the cut line after the launcher\'s own last line', lines);
-  // ended BY THE SIGKILL at its instant: after it (the SIGTERM did not end the deaf launcher) and well before the step's own last
-  // resort one kill-grace later (STEP_BOUND_KILL_MS) — a SIGKILL that never went out reads as the end at that last resort
-  okd(A.r.endedAt >= A.b.outsideKillAtMs - 1000 && A.r.endedAt < A.b.outsideKillAtMs + C.STEP_BOUND_KILL_MS / 2 && !A.r.boundHit,
-    `the launcher deaf to SIGTERM (its loop held) is ended by the SIGKILL at ${((A.b.outsideKillAtMs - A.b.t0Ms) / 60000).toFixed(1)} min — not by the SIGTERM, not by the step's last resort at ${((A.b.endAtMs - A.b.t0Ms) / 60000).toFixed(1)}, never by the leg's own bound`,
-    { endedAfterKillMs: A.r.endedAt - A.b.outsideKillAtMs });
+  // ENDED BY THE SIGKILL, AS FACTS (r14906): the step's last-resort line is absent (it ended with its command, not at its latest end)
+  // and the held launcher itself is dead — a SIGKILL that never went out would leave the line and the launcher both
+  const launcherPid = Number(readOr(path.join(A.o, 'pid'), '0'));
+  okd(!/the group outlived its SIGKILL/.test(A.r.out) && launcherPid > 0 && deadOf(launcherPid) && !A.r.boundHit,
+    `the launcher deaf to SIGTERM (its loop held) is ended by the cut's SIGKILL — the step's last-resort line absent, the held launcher dead, never the leg's own bound`,
+    { lastResort: /the group outlived its SIGKILL/.test(A.r.out), launcherDead: launcherPid > 0 && deadOf(launcherPid), out: A.r.out.slice(-600) });
   const kidGone = await (async () => { const until = Date.now() + 3000; while (kidPid > 0 && !deadOf(kidPid) && Date.now() < until) await sleep(50); return kidPid > 0 && deadOf(kidPid); })();   // dead: gone, or a zombie not yet reaped
   okd(kidGone && readOr(path.join(A.o, 'mark')) === String(A.t0), 'its suite child (in the group the wrapper made) is gone; the heavy launcher was handed the job\'s start (its own stop reads it)', { kidPid, mark: readOr(path.join(A.o, 'mark')) });
-  okd(A.redReady && A.redAlive, 'RED COPY: the same held launcher on today\'s line (no wrapper) is ended by nothing of the tier\'s — alive 5 s past the wrapped one\'s SIGKILL; the leg\'s own close ends its group', { redReady: A.redReady, redAlive: A.redAlive });
+  okd(A.redReady && A.redAlive, 'RED COPY: the same held launcher on today\'s line (no wrapper) is ended by nothing of the tier\'s — alive 2 s past the wrapped step\'s LAST RESORT (its end at the latest); the leg\'s own close ends its group', { redReady: A.redReady, redAlive: A.redAlive });
   okd(alive(A.sib.pid), 'a sibling the leg started outside the wrapper\'s group lives on through the cut (the wrapper signals the group its child leads, never another)');
 
   console.log('\n§2 the cut names an EMPTY reading file; a launcher green on the cut is no green; the fast job\'s cut keeps its own file');
@@ -189,7 +191,8 @@ try {
     `RED COPY: a wrapper that runs on with no start mark runs the command, unbounded, in each of its mark cases (${MARK_CASES.join(' · ')}) — the refusal leg's own predicate reads each red`, ro.map((x) => `${x.tag}: ${x.r.status} ran=${x.ran}`));
   okd(W.startMarkOf('1800000000', 1800000000 * 1000 + 5000, 60).t0 === 1800000000 && !!W.startMarkOf(' 0', 0, 60).refusal && !!W.startMarkOf('1e9', 1e12, 60).refusal
     && W.childWord('/usr/bin/node\0--require\0/w/hang.cjs\0/w/scripts/test-held-one.mjs\0') === 'test-held-one.mjs' && W.childWord('/usr/bin/git\0-C\0/w\0status\0') === 'the program git'
-    && W.childWord('/usr/bin/node\0/usr/lib/node_modules/npm/bin/npm-cli.js\0run\0build\0') === 'the program node (npm-cli.js)',
+    && W.childWord('/usr/bin/node\0/usr/lib/node_modules/npm/bin/npm-cli.js\0run\0build\0') === 'the program node (npm-cli.js)'
+    && /; no forty-hex GITHUB_SHA, so the reading file cannot be named$/.test(W.cutLineOf({ job: 'heavy-shards', atMin: 58, boundMin: 60, unnamed: true })),
     'PURE: the start mark read as whole epoch seconds (0, 1e9 refused); a child\'s word is its test file, else its program\'s name (a node program with its script\'s file name — the build) — never an argument or a path');
 } finally {
   for (const k of kids) endChild(k, 'SIGKILL');

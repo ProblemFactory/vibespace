@@ -1098,7 +1098,9 @@ console.log('\n§2i a red names its legs: every ✗ line before the tail; the fa
       'WIRING: both tiers append their rerun lines through appendRerun (the fast ledger and <markers>/reruns.jsonl), no plain append left');
   }
   const SRC = fs.readFileSync(path.join(REPO, 'scripts', 'ci.mjs'), 'utf-8');
-  ok(/\n {4}const pruned = pruneFailLogs\(hangDir\);/.test(SRC) && /\n {4}pruneMarkers\(dir\);\n {4}pruneFailLogs\(path\.join\(d, 'fail-logs'\)\);[^\n]*\n {4}return \{ noVerdict: '', file \};/.test(SRC),
+  // r14906 (M1): the heavy tier's marker prune sits under the no-answer catch (a git with no answer prunes nothing, said) — the
+  // call keeps its place, beside the fail-log prune and before the verdict's return
+  ok(/\n {4}const pruned = pruneFailLogs\(hangDir\);/.test(SRC) && /\n {4}try \{ pruneMarkers\(dir\); \} catch \(e\) \{ if \(!isGitNoAnswer\(e\)\) throw e; [^\n]*\n {4}pruneFailLogs\(path\.join\(d, 'fail-logs'\)\);[^\n]*\n {4}return \{ noVerdict: '', file \};/.test(SRC),
     'WIRING: the fast tier prunes its fail-log dir before its lanes, the heavy tier its <markers>/fail-logs beside its markers (B-c327)');
   // B-6e71: the loop is runFastLanes now (keep-going) — fastGate hands it the dir, the loop keeps every red's output
   ok(/const hangDir = fastFailDir\(\);/.test(SRC) && /\n {6}lanes, keepGoing, inflight, failDir: hangDir, sha,/.test(SRC) && /\n {6}if \(r\.ok\) \{[^\n]*\n {6}if \(failDir\) writeFailLog\(failDir, sha, s, r, 1\);/.test(SRC),
@@ -2114,7 +2116,8 @@ console.log('\n§2r no real agent CLI on the hosted runner but the legs sanction
 // its instants from ci.mjs outsideBoundOf); its fail-log upload comes after that step and runs on a red (heavy always(), fast
 // failure() — the cut's 124 is a failure). THE INSTANTS over each job's stated bound are pinned here: heavy-shards' 60 → the
 // in-process stop 57:00 and its last act 57:30 · the outside cut 58:00, its SIGKILL 58:30, the step's end 59:00 at the latest · the
-// runner's 60:00; fast's 25 → the cut 22:00, 22:30, the end 23:00 · 25:00. The wrapper's own legs (a held launcher cut and named, the
+// runner's 60:00; fast's 28 (r14906 (M2): the cut stands where the platform's 25 stood) → the cut 25:00, 25:30, the end 26:00 · 28:00.
+// After a cut the heavy upload has ONE minute where the in-process stop left three. The wrapper's own legs (a held launcher cut and named, the
 // status forwarded, the refusals, a sibling untouched) run in scripts/test-ci-step-bound.mjs (heavy). PURE over the workflow text and
 // the instants; every mutant below goes through the same judges.
 console.log('\n§2t the outside bound: each suite job notes its start and runs its suite step under scripts/ci-step-bound.mjs (r14884)');
@@ -2180,9 +2183,9 @@ console.log('\n§2t the outside bound: each suite job notes its start and runs i
     if (b.endAtMs >= b.limitAtMs) p.push('the step may end at or after the runner\'s cut — no room for the upload');
     return p;
   };
-  okd(JSON.stringify(minutesOf(heavyB)) === JSON.stringify([57, 57.5, 58, 58.5, 59, 60]) && JSON.stringify(minutesOf(fastB)) === JSON.stringify([22, 22.5, 22, 22.5, 23, 25])
+  okd(JSON.stringify(minutesOf(heavyB)) === JSON.stringify([57, 57.5, 58, 58.5, 59, 60]) && JSON.stringify(minutesOf(fastB)) === JSON.stringify([25, 25.5, 25, 25.5, 26, 28])
     && !law(heavyB, true).length && !law(fastB, false).length,
-    'THE INSTANTS: heavy-shards (60) — the in-process stop 57:00, its last act 57:30 · the outside cut 58:00, its SIGKILL 58:30, the step\'s end 59:00 at the latest · the runner 60:00; fast (25) — the cut 22:00, its SIGKILL 22:30, the end 23:00 · 25:00',
+    'THE INSTANTS: heavy-shards (60) — the in-process stop 57:00, its last act 57:30 · the outside cut 58:00, its SIGKILL 58:30, the step\'s end 59:00 at the latest · the runner 60:00; fast (28, r14906 (M2)) — the cut 25:00 where the platform\'s own 25 stood, its SIGKILL 25:30, the end 26:00 · 28:00',
     { heavy: minutesOf(heavyB), fast: minutesOf(fastB), heavyLaw: law(heavyB, true), fastLaw: law(fastB, false) });
   const IRED = [
     ['the cut before the stop\'s last act', () => law({ ...heavyB, outsideAtMs: heavyB.stopKillAtMs - 1000 }, true), /acts before the in-process stop's last act/],
@@ -2192,14 +2195,42 @@ console.log('\n§2t the outside bound: each suite job notes its start and runs i
   ];
   const ires = IRED.map(([label, run, want]) => ({ label, red: run().some((x) => want.test(x)) }));
   ok(ires.every((r) => r.red), `CONTROL: the instants' law names each planted fault (${ires.map((r) => `${r.label}: ${r.red ? 'named' : 'MISSED'}`).join(' · ')})`);
-  // THE ROOT (r14884): a synchronous git holds the launcher's whole loop (its deadline's timers too) — the heavy road's (gitIn: the
-  // tip's rev-parse, the dirty look) and the launcher's for-each-ref each carry a bound of their own
+  // THE ROOT (r14884) and THE WORDS MADE TRUE (r14906): a synchronous git holds the launcher's whole loop (its deadline's timers
+  // too). BOUNDED: the shared helper's calls (gitIn / gitOut — the tip's rev-parse, the dirty look, the push check's looks, …) and the
+  // launcher's for-each-ref; the helper THROWS GitNoAnswer on its own timeout — a timed-out git is never an answer (M1). NOT BOUNDED:
+  // the file's direct spawnSync('git', …) calls still wait as before — counted here, a count that only falls (a new one is bounded or
+  // counted on purpose). The legs of the throw over a stand-in git: test-ci-heavy-verdict-real §6c.
   const ciSrc = fs.readFileSync(path.join(REPO, 'scripts', 'ci.mjs'), 'utf-8');
   const GIT_BOUNDS = ["const r = spawnSync('git', ['-C', root, ...args], { encoding: 'utf-8', env: GIT_ENV, timeout: GIT_SYNC_TIMEOUT_MS });",
+    "  if (r.error && r.error.code === 'ETIMEDOUT') throw new GitNoAnswer(args);",
+    'delete GIT_ENV.VS_CI_GIT_BOUND_MS;',   // r14915 (5): the legs' shortening is never handed on to a suite, a build or a launched run
     "spawnSync('git', ['-C', repo, 'for-each-ref', '--contains', sha, 'refs/heads/', 'refs/remotes/'], { encoding: 'utf-8', env: GIT_ENV, timeout: GIT_SYNC_TIMEOUT_MS });"];
-  okd(C.GIT_SYNC_TIMEOUT_MS > 0 && GIT_BOUNDS.every((l) => ciSrc.split(l).length === 2),
-    `THE ROOT: the heavy road's synchronous git (gitIn — the tip's rev-parse, status --porcelain) and the launcher's for-each-ref each carry GIT_SYNC_TIMEOUT_MS (${C.GIT_SYNC_TIMEOUT_MS / 1000} s): a git that answers nothing in it reads as a failed git, never a wait with no end`,
-    GIT_BOUNDS.filter((l) => ciSrc.split(l).length !== 2));
+  // THE COUNT (r14906 / r14915 (6)): EVERY direct child-process call of git in ci.mjs — spawnSync / execFileSync / spawn / execFile
+  // with 'git' or "git" first, execSync / exec with a command string opening on git — read over the code with comments blanked; a
+  // call that opens on one line is read to its own close. A call with a `timeout:` of its own is BOUNDED, named by the declaration it
+  // stands in: a CLOSED list. The rest wait as before: a count that only falls (a new one is bounded, or counted on purpose).
+  const DIRECT_WAITING = 18, BOUNDED_BY_NAME = ['gitIn', 'launchEnvOf', 'reachableFromABranch'];
+  const gitCallsOf = (src) => {
+    const code = stripComments(src), CALL = /\b(?:spawnSync|execFileSync|spawn|execFile)\s*\(\s*(['"])git\1|\b(?:execSync|exec)\s*\(\s*(['"`])git\s/g;
+    return [...code.matchAll(CALL)].map((m) => {
+      let k = code.indexOf('(', m.index), depth = 0;
+      for (let i = k; i < code.length; i++) { if (code[i] === '(') depth++; else if (code[i] === ')' && --depth === 0) { k = i; break; } }
+      const before = code.slice(0, m.index).split('\n');
+      let owner = '?';
+      for (let j = before.length - 1; j >= 0; j--) { const d = /^(?:export\s+)?(?:async\s+)?(?:function\*?\s+([\w$]+)|(?:const|let|var)\s+([\w$]+)\s*=)/.exec(before[j]); if (d) { owner = d[1] || d[2]; break; } }
+      return { bounded: /\btimeout\s*:/.test(code.slice(m.index, k + 1)), owner };
+    });
+  };
+  const calls = gitCallsOf(ciSrc), bounded = calls.filter((x) => x.bounded).map((x) => x.owner).sort(), waiting = calls.filter((x) => !x.bounded).length;
+  okd(C.GIT_SYNC_TIMEOUT_MS === 120000 && GIT_BOUNDS.every((l) => ciSrc.split(l).length === 2) && waiting === DIRECT_WAITING && JSON.stringify(bounded) === JSON.stringify(BOUNDED_BY_NAME),
+    `THE ROOT: ${calls.length} direct git calls in ci.mjs — BOUNDED by name ${bounded.join(', ')} (the helper's at GIT_SYNC_TIMEOUT_MS ${C.GIT_SYNC_TIMEOUT_MS / 1000} s, which VS_CI_GIT_BOUND_MS only shortens; the helper THROWS GitNoAnswer on its own timeout — never an answer); ${waiting} wait as before (held at ${DIRECT_WAITING}: a count that only falls)`,
+    { missing: GIT_BOUNDS.filter((l) => ciSrc.split(l).length !== 2), bounded, waiting });
+  const PLANT = gitCallsOf("const a = spawnSync('git', ['x']);\nconst b = execFileSync(\"git\", [\n  'y'], { timeout: 1 });\nfunction c() { return execSync('git status'); }\n// spawnSync('git', ['z'])\n");
+  okd(JSON.stringify(PLANT) === JSON.stringify([{ bounded: false, owner: 'a' }, { bounded: true, owner: 'b' }, { bounded: false, owner: 'c' }]),
+    'CONTROL: the count reads either quote, execFileSync / execSync, a call that closes on a later line, its own bound, and no comment', PLANT);
+  // r14915 (7): the wrapper's exit handler sends NO signal — a group is signalled only while its leader is unreaped
+  const exitBody = (() => { const a = wrapperSrc.indexOf("child.on('exit', (code, signal) => {"); return a < 0 ? null : wrapperSrc.slice(a, wrapperSrc.indexOf('\n  });\n', a)); })();
+  okd(!!exitBody && !/process\.kill\(|\bgroup\(/.test(exitBody), 'the wrapper\'s exit handler sends no signal (a group only while its leader is unreaped — M3)', exitBody && exitBody.slice(0, 300));
 }
 
 // ── §2q THE ONE SUITE-BUILT CLIENT BUNDLE (主开发 r1291 / r1305, row B-1217, lane bl-tests-a, 2026-11-21 — the hotfix's hosted run
