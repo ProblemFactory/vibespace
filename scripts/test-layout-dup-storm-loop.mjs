@@ -1481,7 +1481,7 @@ async function r14Legs({ install = null, DM = RealDM, LM = RealLM, quiet = false
   leg(J(r14Rows(H2)) === J(before) && !refusals(D.sock()).length && !toasts(t1).length, '§14 …after the desktop\'s saves every desktop\'s rows still hold their ids and boxes — 0 refusals on either page, 0 toasts beyond the phone\'s one', { rows: r14Rows(H2), refused: refusals(D.sock()).length, said: toasts(t1).map(toastText) });
   return failed;
 }
-const install14 = await loadLifecycle();
+const install14 = LOOP_SECTIONS.some(([x, q]) => /^§14/.test(x) && q === PART) ? await loadLifecycle() : null;   // r14692 (2): only the part that holds the §14 sections pays this bundle
 await section('§14 THE USER\'S SHAPE (lane phone-resume-keeps-layout): the hub restarts, a PHONE page accepts «Resume all» first, then a DESKTOP page visits every desktop — rows, ids and boxes kept; one toast', async () => {
   await r14Legs({ install: install14 });
   const LSRC = read('src/lib/session-lifecycle.js');
