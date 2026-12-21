@@ -26,9 +26,6 @@
    "src/server/desktop-access.js": {
     "unseen: a variable not followed": 2
    },
-   "src/server/home-rename.js": {
-    "unseen: a variable not followed": 1
-   },
    "src/server/live-socket.js": {
     "unseen: a variable not followed": 1
    },

@@ -125,6 +125,7 @@ const JOURNAL_NAMES_RATCHET = Object.freeze({
     [5, 36],   // 2026-12-21, lane lg-vault-file (B-ae8c's rest, the fifth family nobody holds, on desktop-serve's tip): apps-ops-door's three are path.dirname of the operator door's own socket path (its fixed folder and name under the home: a path, the path half's), read as a name call only by «dirname» — one row of the code-name call table (3); no product byte; the file's row leaves the block
     [5, 31],   // 2026-12-21, lane lg-vault-file (B-ae8c's rest, name-shaped calls of four files of the block the release left as they were, a restatement of the ruled call-table form, on apps-ops-door's tip): path.basename of files the hub made — bridge-watch's dtach socket, browser-env's generated config, home-rename's store file, window-targets-engine's store files and a grab's image — one row each (five calls); no product byte; bridge-watch's and window-targets-engine's rows leave the block
     [5, 30],   // 2026-12-21, lane lg-vault-file (B-ae8c's rest, 主开发 r14758 (c), a product byte on the five-file unit's tip): vault-job-door's late read is said by WHICH look was late (its closed word) and the job by its id, never the folder of the program the card checks; the file's row leaves the block
+    [5, 29],   // 2026-12-21, lane lg-vault-file (B-ae8c's rest, 主开发 r14762, on vault-job-door's tip): home-rename 192, the refused look's callback handing say the line homeGoneOnDisk formed, is the SECOND row DECLARED HERE (the callback's own parameter, the seam on the line that declares it) — the migration's journal is its admin's only instruction, its lines carry the old home's path and a runnable hint on purpose; the file's row leaves the block
   ]),
   'bl-jobs': Object.freeze([
     [0, 4],   // record 3998: its files' rows as they moved in from lane bl-ci's block
@@ -316,13 +317,23 @@ const notSeamMet = new Map();   // «file name» → how many times the census m
  *  declares it more than once), read by the ONE declaration named here: file · the name · the exact text of that declaration · the
  *  seam's line counted from it (`next`: 1 = the line after) · why. THE ROW ADMITS THAT ONE SEAM AND NO OTHER: a seam handed the name
  *  anywhere else in the file stays a finding (unseen, red by name), and the declaration's text changed or moved leaves the seam unseen
- *  and the row met 0 — RED. Counted and pinned (met exactly once a row); one row, no more without a ruling. */
+ *  and the row met 0 — RED. Counted and pinned (met exactly once a row); two rows, no more without a ruling (the second, r14762).
+ *  `next: 0` = the seam on the declaration's own line (the line read as code: a trailing comment holding no quote is no part of it);
+ *  `param: true` = the name is the PARAMETER of a callback that line declares (a line its callee formed, handed on): no value is read
+ *  for it, the row admits the pass by the ruling its why names — and a row whose param word does not match the name is met 0, RED.
+ *  A row with the param word admits EVERYTHING that door prints, wider than a row for one named value: it stands only by a word of
+ *  the coordinator that names the file and its reason (`by`, this one r14762 — a param row without it is RED), and the kind's row
+ *  count is pinned by its number (two), so a third row cannot arrive in silence. */
 const DECLARED_HERE = Object.freeze({
+  'src/server/home-rename.js': Object.freeze({
+    l: Object.freeze({ decl: 'const told = new Set(), gone = homeGone !== homeGoneOnDisk ? homeGone : (old) => homeGoneOnDisk(old, told.has(old) ? null : (l) => { told.add(old); say(l); });', next: 0, param: true, by: 'r14762', why: "the home-rename migration's journal is its admin's only instruction: its lines carry the old home's path and a runnable hint on purpose (主开发 r14762) — this seam is the refused look at an old home, said once a start: the callback hands say the line homeGoneOnDisk formed (its own seam, line 70: the old home's path and the look's error code); a say handed that name anywhere else is no seam this row admits" }),
+  }),
   'src/desktop-serve.js': Object.freeze({
     line: Object.freeze({ decl: 'const line = M.fallbackLogLine(resolved);', next: 1, why: "the backend fallback's line (src/desktop-backends.js fallbackLogLine: «[desktop] backend fallback: <backend>→<backend> (<why>)», backend ids and a reason the code words), logged on the next line; the file binds line again at its sign-in (the sign-in's own value, read once for the run's stdin) — a seam handed THAT line is no seam this row admits, and stays a finding" }),
   }),
 });
 const declMet = new Map();   // «file name» → how many seams the census read by the row's declaration (filled by judgeText)
+const paramUnruled = (e) => !!e.param && !(/^r\d+$/.test(e.by || '') && String(e.why).includes(e.by));   // r14789 (2): a parameter row stands only by a named word
 const reNm = (nm) => new RegExp(`(?<![\\w$.])${nm.replace(/\$/g, '\\$')}(?![\\w$])`);
 const logCallsIn = (body) => [...body.matchAll(SEAM_G), ...body.matchAll(MAYBE_G)].map((m) => callFrom(body, m.index + m[0].length - 1)[0]);
 const bodyOfFn = (text, open) => { let k = open; while (k < text.length && ' \t\r\n'.includes(text[k])) k++; return text[k] === '{' ? text.slice(k, codeEnd(text, k + 1) || k) : null; };
@@ -903,9 +914,9 @@ function judgeWith(text, { literals = LITERAL, each = true, file = null, codeNam
         const isParam = READ.param && paramHere(p, op);   // (b): a parameter is the caller's value — never followed here
         let d = isParam ? null : follow(p);
         if (d === null && !isParam) d = followAll(p);   // RULE 2
-        if (d === null && !isParam && file && declHere[file] && declHere[file][p]) {   // r14651: DECLARED HERE — the one seam the row names, read by its one declaration
-          const row = declHere[file][p], at = `${file} ${p}`;
-          if (i - (row.next || 1) >= 0 && L[i - (row.next || 1)].trim() === row.decl && (declMet.get(at) || 0) < 1) { declMet.set(at, (declMet.get(at) || 0) + 1); d = row.decl.replace(/^(?:const|let|var)\s+[A-Za-z_$][\w$]*\s*=\s*/, '').replace(/;\s*$/, ''); }
+        if (d === null && file && declHere[file] && declHere[file][p] && !!declHere[file][p].param === !!isParam) {   // r14651: DECLARED HERE — the one seam the row names, read by its one declaration
+          const row = declHere[file][p], at = `${file} ${p}`, j = i - (row.next ?? 1);   // r14762: next 0 = the declaration's own line
+          if (j >= 0 && L[j].replace(/\s+\/\/[^'"`]*$/, '').trim() === row.decl && (declMet.get(at) || 0) < 1) { declMet.set(at, (declMet.get(at) || 0) + 1); d = row.param ? '' : row.decl.replace(/^(?:const|let|var)\s+[A-Za-z_$][\w$]*\s*=\s*/, '').replace(/;\s*$/, ''); }
         }
         if (d !== null && READ.test) d = printedOf(d);   // (f): a declaration's own test is no value of the name
         if (d !== null) { const dd = READ.parts ? codeOnly(d) : d; vals += ' ' + dd; pieces.push(dd); followed.set(p, dd); }
@@ -1094,7 +1105,8 @@ function tableFindings(census, table, ratchet = JOURNAL_NAMES_RATCHET, lanes = L
   ok(codeMemberEntries.length === 5 && codeMemberOff.length === 0, `THE CODE-NAME MEMBERS (r14436 (4) / r14651), ${codeMemberEntries.length} counted (five rows, no more without a ruling), each met by the census exactly as many times as it admits: ${Object.entries(CODE_NAME_MEMBERS).map(([f, ms]) => Object.entries(ms).map(([m, e]) => `${f} ${m} (${e.members}) — ${e.why}`).join('; ')).join('; ')}`, codeMemberOff);
   const declEntries = Object.entries(DECLARED_HERE).flatMap(([f, rs]) => Object.entries(rs).map(([n, e]) => ({ at: `${f} ${n}`, f, n, e })));
   const declOff = declEntries.filter((x) => (declMet.get(x.at) || 0) !== 1 || (fs.readFileSync(path.join(REPO, x.f), 'utf8').split(x.e.decl).length - 1) !== 1).map((x) => `${x.at}: met ${declMet.get(x.at) || 0} (admits one), its declaration found ${fs.readFileSync(path.join(REPO, x.f), 'utf8').split(x.e.decl).length - 1} time(s) (one meant)`);
-  ok(declEntries.length === 1 && declOff.length === 0, `DECLARED HERE (r14651), ${declEntries.length} row (no more without a ruling), its one seam read by its one declaration, the declaration found once: ${declEntries.map((x) => `${x.at} — «${x.e.decl}», the seam ${x.e.next} line after — ${x.e.why}`).join('; ')}`, declOff);
+  for (const x of declEntries) if (paramUnruled(x.e)) declOff.push(`${x.at}: a parameter row admits everything its door prints — it stands only by the coordinator's word naming the file and its reason (by, said in its why): ${x.e.by || 'none'}`);
+  ok(declEntries.length === 2 && declOff.length === 0, `DECLARED HERE (r14651 / r14762), ${declEntries.length} rows (pinned at two: a third only by a ruling), each its one seam read by its one declaration, the declaration found once: ${declEntries.map((x) => `${x.at} — «${x.e.decl}», the seam ${x.e.next ? `${x.e.next} line after` : 'on its own line'}${x.e.param ? ' (its own parameter: no value read)' : ''} — ${x.e.why}`).join('; ')}`, declOff);
   const notSeamEntries = Object.entries(NOT_A_SEAM).flatMap(([f, rs]) => Object.keys(rs).map((n) => `${f} ${n}`));
   const notSeamOff = Object.entries(NOT_A_SEAM).flatMap(([f, rs]) => Object.entries(rs).filter(([n, e]) => (notSeamMet.get(`${f} ${n}`) || 0) !== e.calls).map(([n, e]) => `${f} ${n}: admits ${e.calls}, met ${notSeamMet.get(`${f} ${n}`) || 0}`));
   ok(notSeamEntries.length === 3 && notSeamOff.length === 0, `NOT A SEAM (r14540), ${notSeamEntries.length} rows (each read by 主开发; a new row needs 主开发's word), each met by the census exactly as many times as it admits: ${Object.entries(NOT_A_SEAM).map(([f, rs]) => Object.entries(rs).map(([n, e]) => `${f} ${n} (${e.calls}, ${e.kind}) — ${e.why}`).join('; ')).join('; ')}`, notSeamOff);
@@ -1287,6 +1299,21 @@ function tableFindings(census, table, ratchet = JOURNAL_NAMES_RATCHET, lanes = L
     'CONTROL (RED): the same call on a SECOND line is no pass — met once a line, never once a file': U(judgeText(CW + CW2, { file: 'cw2.js', codeCalls: cwT('cw2.js') }), 'a name-shaped call') === 1 && codeCallMet.get('cw2.js path.basename(o.socket)') === 1,
   };
   const r14707Bad = Object.entries(r14707).filter(([, v]) => !v).map(([k]) => k);
+  // 主开发 r14762 (home-rename 192, the SECOND row DECLARED HERE): the refused look's callback hands say the line its callee formed —
+  // the name is the callback's own parameter, the seam on the line that declares it; a say handed that name anywhere else is no seam
+  // the row admits. Planted in 192's own form: the one-line door `const say = (l) => log.warn(l)` forwards its parameter and is read as
+  // a writer handed on (never a finding), so a row naming THAT line would meet nothing — the probe at 0c9c6abd1 read it so
+  const HR_DECL = 'const told = new Set(), gone = (old) => look(old, (l) => { told.add(old); say(l); });';
+  const HR = `function migrate(log, look) {\n  const say = (l) => log.warn(l);\n  ${HR_DECL}   // a refused look, once a start\n}\n`;
+  const hrT = (f, more = {}) => ({ [f]: { l: { decl: HR_DECL, next: 0, param: true, why: 'the look', ...more } } });
+  const r14762 = {
+    'home-rename 192\'s form: the seam DECLARED HERE (a callback\'s own parameter, the seam on the line that declares it, a trailing comment no part of it) reads clean, the row met once': same(judgeText(HR, { file: 'h.js', declHere: hrT('h.js') }), EMPTY) && declMet.get('h.js l') === 1,
+    'CONTROL (RED): the same form in ANOTHER file is no seam this row admits (a variable not followed)': U(judgeText(HR, { file: 'h2.js', declHere: hrT('h.js') }), 'a variable not followed') === 1 && !declMet.get('h2.js l'),
+    'CONTROL (RED): a second callback handing say the same name in the same file stays a finding — the row admits its one declaration': U(judgeText(HR + `function other(log, look) {\n  const say = (l) => log.warn(l);\n  let n = 0;\n  look('x', (l) => { n++; say(l); });\n}\n`, { file: 'h3.js', declHere: hrT('h3.js') }), 'a variable not followed') === 1 && declMet.get('h3.js l') === 1,
+    'CONTROL (RED): the row without its param word is met 0 (a value row never reads a parameter)': U(judgeText(HR, { file: 'h4.js', declHere: hrT('h4.js', { param: false }) }), 'a variable not followed') === 1 && !declMet.get('h4.js l'),
+    'r14789 (2): a parameter row stands by the coordinator\'s word named in it; CONTROL (RED): one without by, or whose why does not name it, is refused by the pin': !paramUnruled(DECLARED_HERE['src/server/home-rename.js'].l) && paramUnruled({ param: true, why: 'the door' }) && paramUnruled({ param: true, by: 'r14762', why: 'the door' }) && !paramUnruled({ why: 'a value row' }),
+  };
+  const r14762Bad = Object.entries(r14762).filter(([, v]) => !v).map(([k]) => k);
   // 主开发 r12103 (3): THE FALSE READS LEARNED — each planted, each with its RED (the reader with that one read off)
   const off = (k) => ({ read: { ...READ_ALL, [k]: false } });
   const FR = {
@@ -1405,6 +1432,7 @@ function tableFindings(census, table, ratchet = JOURNAL_NAMES_RATCHET, lanes = L
   ok(r14585Bad.length === 0, `PLANTED (r14585): ${Object.keys(r14585).join('; ')}`, r14585Bad);
   ok(r14651Bad.length === 0, `PLANTED (r14651): ${Object.keys(r14651).join('; ')}`, r14651Bad);
   ok(r14707Bad.length === 0, `PLANTED (r14707): ${Object.keys(r14707).join('; ')}`, r14707Bad);
+  ok(r14762Bad.length === 0, `PLANTED (r14762): ${Object.keys(r14762).join('; ')}`, r14762Bad);
   ok(r12027Bad.length === 0, `PLANTED (r12027): ${Object.keys(r12027).join('; ')}`, r12027Bad);
   ok(r12017Bad.length === 0, `PLANTED (r12017): ${Object.keys(r12017).join('; ')}`, r12017Bad);
   ok(fourBad.length === 0, `PLANTED (r11949 / r11951 / r11960): ${Object.keys(four).join('; ')}`, fourBad);
