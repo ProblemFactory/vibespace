@@ -162,7 +162,7 @@ try {
     if (y.split('\n').filter((l) => /^\s+(?:- )?run:.*scripts\/ci\.mjs/.test(l)).length !== 1 || !y.includes(LINE + '\n')) bad.push('not ONE suite line in the probe form');   // run lines only: the header's words name ci.mjs too
     const inputsAt = y.split('\n').filter((l) => /\$\{\{[^}]*\b(?:inputs|github\.event)\b|GITHUB_EVENT_PATH/.test(l)).map((l) => l.trim());   // every spelling of an input: inputs.x, github.event.inputs.x, the event file
     if (inputsAt.join('|') !== 'PROBE_SUITES: ${{ inputs.suites }}|PROBE_COUNT: ${{ inputs.count }}' || !y.includes(WRITE + '\n') || JSON.stringify(suiteEnv(y, WRITE)) !== '["PROBE_SUITES","PROBE_COUNT"]') bad.push('the inputs are not handed only to the step that writes them to the file');
-    const own = suiteEnv(y, 'run: node scripts/ci.mjs'), heavyEnv = suiteEnv(CI_YML, 'run: node scripts/ci.mjs --heavy --dirty-ok --host=hosted --shard').filter((n) => n !== 'VIBESPACE_CI_OAT');
+    const own = suiteEnv(y, 'run: node scripts/ci.mjs'), heavyEnv = suiteEnv(CI_YML, 'run: node scripts/ci-step-bound.mjs --job heavy-shards -- node scripts/ci.mjs --heavy --dirty-ok --host=hosted --shard').filter((n) => n !== 'VIBESPACE_CI_OAT');
     if (own.join() !== heavyEnv.join() || !y.includes("VS_NO_REAL_CLI: '1'")) bad.push(`the suite step's environment is not EXACTLY the heavy shards' own less the sign-in (${own.join(', ')} vs ${heavyEnv.join(', ')})`);
     return bad;
   };

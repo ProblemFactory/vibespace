@@ -57,6 +57,12 @@ jobs:
     # step's measured worst (2026-10-23, 13 jobs: checkout 6–10 s, setup-node 0–3 s, dtach 7–67 s, claude CLI 3–6 s,
     # npm ci 8–14 s); the suite step's bound is its job's. test-ci-gate §2h holds every job to it.
     steps:
+      # THE JOB's START (主开发 r14884 (6), lane bl-ci): the suite step runs under scripts/ci-step-bound.mjs, which cuts it from
+      # outside at this instant + the job's bound less 3 min (no stop of its own runs in this step), names what ran, and lets the
+      # failure upload below run — a cancel at the job's limit skips it. The suite step's child is never handed this mark.
+      - name: Note the job's start (the suite step's outside bound)
+        run: echo "VS_CI_JOB_T0=$(date +%s)" >> "$GITHUB_ENV"
+        timeout-minutes: 1
       - uses: actions/checkout@v4
         timeout-minutes: 3
       - uses: actions/setup-node@v4
@@ -154,7 +160,7 @@ jobs:
       - name: npm ci (3 attempts on a registry blip)
         run: bash scripts/ci-npm.sh ci
         timeout-minutes: 6
-      - run: node scripts/ci.mjs --fast-part=${{ matrix.part }}/2 --keep-going
+      - run: node scripts/ci-step-bound.mjs --job fast -- node scripts/ci.mjs --fast-part=${{ matrix.part }}/2 --keep-going
         env:
           # claude setup-token secret; absent on fork PRs → chat E2E SKIPs. THE ONE REAL TURN OF THE FAST TIER (test-chat-e2e) runs
           # ONCE a hosted run (r140): the sign-in is handed to the Node 22 jobs alone, and every other major's job runs under
@@ -272,7 +278,10 @@ jobs:
     # every setup step bounded — the fast job's rule and numbers
     steps:
       # THE JOB's START (r9742 (10)): the suite step's deadline is this instant + the job's bound above, less 3 min for the upload —
-      # ci.mjs stops its own step there, by its own word and with its reading, before the runner would cut the job with neither
+      # ci.mjs stops its own step there, by its own word and with its reading, before the runner would cut the job with neither.
+      # THE OUTSIDE BOUND (主开发 r14884, lane bl-ci): that stop rides the launcher's own loop — heavy 7/8 of 2.369.453's own run
+      # was cut at 60 with no word at all — so the suite step runs under scripts/ci-step-bound.mjs, which cuts it from outside
+      # at 58:00 (after the stop's last act, 57:30), names what ran, SIGKILLs its group at 58:30 and ends the step by 59:00.
       - name: Note the job's start (the suite step's deadline)
         run: echo "VS_CI_JOB_T0=$(date +%s)" >> "$GITHUB_ENV"
         timeout-minutes: 1
@@ -392,7 +401,7 @@ jobs:
           echo "the runner image: ${i}"
           echo "::notice title=ci-browser::${b//%/%25}"
           echo "::notice title=ci-runner-image::${i//%/%25}"
-      - run: node scripts/ci.mjs --heavy --dirty-ok --host=hosted --shard ${{ matrix.shard }}/8
+      - run: node scripts/ci-step-bound.mjs --job heavy-shards -- node scripts/ci.mjs --heavy --dirty-ok --host=hosted --shard ${{ matrix.shard }}/8
         env:
           # THE CI SIGN-IN TO ONE MAJOR'S JOBS IN EACH TIER (the coordinator's law, r144): the Node 22 shards alone (no heavy suite reads
           # it today — test-chat-e2e, the fast tier's, is its one reader); a run hands it to 10 jobs: fast 2, heavy 8 (test-ci-gate §2r).

@@ -1162,7 +1162,7 @@ console.log('§R THE RUN\'S READING (主开发 r5670 (2) / r5672) — EVERY job 
   const blind = CIX.includes(CUTM) ? await import(pathToFileURL(MR.write('scripts/ci.mjs', CIX.replace(CUTM, '    // (the notices not read)'), 'machine-blind', { esm: true })).href) : null;
   const mb = blind ? read({ words: MW }, blind) : null;
   ok(!!mb && !mb.said.lines.some((l) => l.startsWith(MLINE)), 'CONTROL: a reading that does not read the notices names no browser of the same run — the leg above is red without it', mb ? mb.said.lines.slice(-1) : 'the cut line is gone');
-  const WFY = fs.readFileSync(path.join(REPO, '.github', 'workflows', 'ci.yml'), 'utf-8'), STP = WFY.indexOf('      - name: Name the browser and the runner image\n'), SUI = WFY.indexOf('      - run: node scripts/ci.mjs --heavy');
+  const WFY = fs.readFileSync(path.join(REPO, '.github', 'workflows', 'ci.yml'), 'utf-8'), STP = WFY.indexOf('      - name: Name the browser and the runner image\n'), SUI = WFY.indexOf('      - run: node scripts/ci-step-bound.mjs --job heavy-shards -- node scripts/ci.mjs --heavy');
   ok(STP > 0 && STP < SUI && WFY.slice(STP, SUI).includes(`echo "::notice title=${BROWSER_TITLE}::`) && WFY.slice(STP, SUI).includes(`echo "::notice title=${IMAGE_TITLE}::`),
     'WIRING: ci.yml\'s heavy-shards step writes both notices — the titles the reading reads — before the suite step');
   for (const x of copiesCensus(MR.files, MR.dir, REPO, { minCopies: 1, label: '§R ' })) ok(x.pass, x.name + (x.pass ? '' : ' — ' + x.detail)); }

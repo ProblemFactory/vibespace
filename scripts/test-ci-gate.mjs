@@ -660,6 +660,10 @@ console.log('\n§2 tier hygiene');
 
 // ── shared by §2g and §2h: a red names what it saw; a workflow's jobs → steps, line-based (no YAML parser in this tree) ──
 const okd = (c, n, d) => ok(c, c || !d ? n : `${n}\n      ${String(d).trim().split('\n').join('\n      ')}`);
+// THE OUTSIDE BOUND (主开发 r14884, lane bl-ci): a suite step runs `node scripts/ci-step-bound.mjs --job <its job> -- node
+// scripts/ci.mjs …` — the rules below read the launcher's own line inside it (innerRun); §2t holds the wrapper itself
+const STEP_BOUND_PREFIX = /^node scripts\/ci-step-bound\.mjs --job [\w-]+ -- (?=node scripts\/ci\.mjs\b)/;
+const innerRun = (run) => (run == null ? run : String(run).replace(STEP_BOUND_PREFIX, ''));
 // a step is a `- ` item under a `steps:` key, up to the next item at its indent; each job's step list also carries the
 // job's key (`job`) and its own timeout-minutes (`bound`), read between the job's key line and its `steps:`
 const jobsOf = (text) => {
@@ -838,7 +842,7 @@ console.log('\n§2g an install may be retried (scripts/ci-npm.sh), a suite never
           if (!/scripts\/ci\.mjs/.test(st.text)) continue;
           suites++; suiteSteps++;
           const bare = run.replace(/\$\{\{[^}]*\}\}/g, 'X');
-          if (st.uses || st.cont || !SUITE_LINE.test(bare)) bad.push(`${name} job ${k + 1}: a suite step that is not ONE plain line: ${st.text.trim().split('\n').map((l) => l.trim()).join(' ⏎ ')}`);
+          if (st.uses || st.cont || !SUITE_LINE.test(innerRun(bare))) bad.push(`${name} job ${k + 1}: a suite step that is not ONE plain line: ${st.text.trim().split('\n').map((l) => l.trim()).join(' ⏎ ')}`);
           if (ciAt < 0) bad.push(`${name} job ${k + 1}: scripts/ci.mjs with no \`scripts/ci-npm.sh ci\` before it`);
         }
         if (suites > 1) bad.push(`${name} job ${k + 1}: scripts/ci.mjs runs in ${suites} steps (a second run is a retry)`);
@@ -853,7 +857,7 @@ console.log('\n§2g an install may be retried (scripts/ci-npm.sh), a suite never
     `every npm install goes through scripts/ci-npm.sh (${v.doorSteps} steps: the pinned claude CLI + npm ci in fast, heavy and the hand-started probe (probe.yml, r9859), and the look-ahead's newest — B-28b1) and the three scripts/ci.mjs steps are one plain line, once per job, after the door's npm ci (${v.suiteSteps})`, v.bad.join('\n'));
   // the controls: mutant copies of ci.yml, each RED for its own reason
   const ci = files.find(([f]) => f === 'ci.yml')[1];
-  const FAST_RUN = '      - run: node scripts/ci.mjs --fast-part=${{ matrix.part }}/2 --keep-going\n', HEAVY_RUN = /( {6}- run: )(node scripts\/ci\.mjs --heavy [^\n]*)/;
+  const FAST_RUN = '      - run: node scripts/ci-step-bound.mjs --job fast -- node scripts/ci.mjs --fast-part=${{ matrix.part }}/2 --keep-going\n', HEAVY_RUN = /( {6}- run: )(node scripts\/ci-step-bound\.mjs --job heavy-shards -- node scripts\/ci\.mjs --heavy [^\n]*)/;
   const MUTANTS = [
     ['the fast job\'s npm ci bare again', (t) => t.replace('run: bash scripts/ci-npm.sh ci', 'run: npm ci'), /an install outside the door: npm ci$/m],
     ['the claude CLI installed bare', (t) => t.replace('run: bash scripts/ci-npm.sh install -g', 'run: npm i -g'), /an install outside the door: npm i -g @anthropic-ai\/claude-code/],
@@ -861,13 +865,13 @@ console.log('\n§2g an install may be retried (scripts/ci-npm.sh), a suite never
     ['the pin read inside an argument (the 96a0db36d form)', (t) => t.replace('run: pin="$(node scripts/ci-claude.mjs pin)" && bash scripts/ci-npm.sh install -g "@anthropic-ai/claude-code@$pin"', 'run: bash scripts/ci-npm.sh install -g @anthropic-ai/claude-code@$(node scripts/ci-claude.mjs pin)'), /the pin read inside an argument \(a failed read installs the registry's newest\): bash scripts\/ci-npm\.sh install -g @anthropic-ai\/claude-code@\$\(node/],
     ['an `npm install` fallback after the door', (t) => t.replace('run: bash scripts/ci-npm.sh ci', 'run: bash scripts/ci-npm.sh ci || npm install'), /an install outside the door: bash scripts\/ci-npm\.sh ci \|\| npm install/],
     ['ci.mjs in a for loop', (t) => t.replace(FAST_RUN, '      - run: for i in 1 2 3; do node scripts/ci.mjs && break; sleep 20; done\n'), /not ONE plain line: run: for i in 1 2 3/],
-    ['the heavy shard run twice by ||', (t) => t.replace(HEAVY_RUN, '$1$2 || $2'), /not ONE plain line: run: node scripts\/ci\.mjs --heavy .* \|\| node/],
+    ['the heavy shard run twice by ||', (t) => t.replace(HEAVY_RUN, '$1$2 || $2'), /not ONE plain line: run: node scripts\/ci-step-bound\.mjs --job heavy-shards -- node scripts\/ci\.mjs --heavy .* \|\| node/],
     ['an until loop in a run block', (t) => t.replace(FAST_RUN, '      - run: |\n          until node scripts/ci.mjs; do sleep 20; done\n'), /not ONE plain line: run: \| ⏎ until node scripts\/ci\.mjs/],
     ['a retry action around ci.mjs', (t) => t.replace(FAST_RUN, '      - uses: nick-fields/retry@v3\n        with:\n          max_attempts: 3\n          command: node scripts/ci.mjs\n'), /not ONE plain line: uses: nick-fields\/retry@v3/],
     ['a second ci.mjs step if: failure()', (t) => t.replace(FAST_RUN, FAST_RUN + '        env:\n          VIBESPACE_CI_OAT: x\n      - if: failure()\n        run: node scripts/ci.mjs\n'), /job 1: scripts\/ci\.mjs runs in 2 steps/],
-    ['continue-on-error on the suite step', (t) => t.replace(FAST_RUN, FAST_RUN + '        continue-on-error: true\n'), /not ONE plain line: run: node scripts\/ci\.mjs --fast-part=\$\{\{ matrix\.part \}\}\/2 --keep-going ⏎ continue-on-error: true/],
+    ['continue-on-error on the suite step', (t) => t.replace(FAST_RUN, FAST_RUN + '        continue-on-error: true\n'), /not ONE plain line: run: node scripts\/ci-step-bound\.mjs --job fast -- node scripts\/ci\.mjs --fast-part=\$\{\{ matrix\.part \}\}\/2 --keep-going ⏎ continue-on-error: true/],
     ['ci.mjs handed to the door', (t) => t.replace(FAST_RUN, '      - run: bash scripts/ci-npm.sh node scripts/ci.mjs\n'), /not ONE plain line: run: bash scripts\/ci-npm\.sh node scripts\/ci\.mjs/],
-    ['the door\'s npm ci moved after ci.mjs', (t) => t.replace(/( {6}- name: npm ci \(3 attempts on a registry blip\)\n(?: {8}.*\n)+)( {6}- run: node scripts\/ci\.mjs --fast-part=[^\n]*\n)/, '$2$1'), /job 1: scripts\/ci\.mjs with no `scripts\/ci-npm\.sh ci` before it/],
+    ['the door\'s npm ci moved after ci.mjs', (t) => t.replace(/( {6}- name: npm ci \(3 attempts on a registry blip\)\n(?: {8}.*\n)+)( {6}- run: node scripts\/ci-step-bound\.mjs --job fast -- node scripts\/ci\.mjs --fast-part=[^\n]*\n)/, '$2$1'), /job 1: scripts\/ci\.mjs with no `scripts\/ci-npm\.sh ci` before it/],
   ];
   const reds = MUTANTS.map(([label, edit, why]) => {
     const t = edit(ci), mv = verdictOf(files.map(([f, x]) => [f, f === 'ci.yml' ? t : x]));
@@ -928,7 +932,7 @@ console.log('\n§2h every setup step is bounded; the fonts have one road (script
         else if (st.bound >= steps.bound) bad.push(`job ${steps.job}: «${st.label}» is bounded at ${st.bound}, not under its job's ${steps.bound}`);
         else bounded++;
       }
-      const suite = steps.findIndex((st) => /^node scripts\/ci\.mjs --heavy\b/.test(st.run || ''));
+      const suite = steps.findIndex((st) => /^node scripts\/ci\.mjs --heavy\b/.test(innerRun(st.run) || ''));
       if (suite < 0) continue; // only the heavy tier drives the chrome suites that measure zh / ja text
       const road = steps.findIndex((st) => /scripts\/ci-fonts\.sh/.test(st.run || ''));
       if (road < 0) { bad.push(`job ${steps.job}: runs the heavy tier with no scripts/ci-fonts.sh step`); continue; }
@@ -1105,7 +1109,7 @@ console.log('\n§2i a red names its legs: every ✗ line before the tail; the fa
     if (!fast || !heavy) return { bad: [`no ${fast ? 'heavy-shards' : 'fast'} job`] };
     const isUpload = (st) => /^actions\/upload-artifact@v\d+$/.test(st.action || '');
     const field = (st, k) => (new RegExp(`^\\s*${k}:\\s*(.+?)\\s*$`, 'm').exec(st.text) || [])[1] ?? null;
-    const suite = fast.findIndex((st) => /^node scripts\/ci\.mjs(?: --fast-part=\$\{\{ matrix\.part \}\}\/\d+)?(?: --keep-going)?$/.test(st.run || '')), at = fast.findIndex((st) => isUpload(st) && field(st, 'if') !== 'success()' && st.text.split('\n').some((l) => l.trim() === `path: ${CI.FAST_FAIL_LOGS}/*.log` || l.trim() === `${CI.FAST_FAIL_LOGS}/*.log`));   // r10342 (B): the path one line or a block; the RED job's upload, never the green job's success-only step
+    const suite = fast.findIndex((st) => /^node scripts\/ci\.mjs(?: --fast-part=\$\{\{ matrix\.part \}\}\/\d+)?(?: --keep-going)?$/.test(innerRun(st.run) || '')), at = fast.findIndex((st) => isUpload(st) && field(st, 'if') !== 'success()' && st.text.split('\n').some((l) => l.trim() === `path: ${CI.FAST_FAIL_LOGS}/*.log` || l.trim() === `${CI.FAST_FAIL_LOGS}/*.log`));   // r10342 (B): the path one line or a block; the RED job's upload, never the green job's success-only step
     const hu = heavy.find((st) => isUpload(st) && /data\/ci-heavy\/fail-logs\/\*\.log/.test(st.text));
     if (suite < 0) bad.push('the fast job runs no `node scripts/ci.mjs` (whole, or its part --fast-part=${{ matrix.part }}/n)');
     if (at < 0) { bad.push(`the fast job uploads no ${CI.FAST_FAIL_LOGS}/*.log`); return { bad }; }
@@ -1142,13 +1146,13 @@ console.log('\n§2i a red names its legs: every ✗ line before the tail; the fa
     ['the heavy tier\'s dir uploaded instead', (t) => t.replace(UP, (m) => m.replace(`            ${CI.FAST_FAIL_LOGS}/*.log\n`, '            data/ci-heavy/fail-logs/*.log\n')), /the fast job uploads no data\/ci-fast\/fail-logs\/\*\.log/],
     ['not failure-only', (t) => t.replace(UP, (m) => m.replace('        if: failure()\n', '')), /not failure-only \(if: null\)/],
     ['kept 1 day', (t) => t.replace(UP, (m) => m.replace('retention-days: 7', 'retention-days: 1')), /keeps its fail logs 1 day\(s\), the heavy shards 7/],
-    ['before the suites', (t) => t.replace(UP, '').replace(/ {6}- run: node scripts\/ci\.mjs[^\n]*\n/, (m) => UP.exec(t)[1] + m), /the fast job's upload runs before its suites/],
+    ['before the suites', (t) => t.replace(UP, '').replace(/ {6}- run: node scripts\/ci-step-bound\.mjs --job fast -- node scripts\/ci\.mjs[^\n]*\n/, (m) => UP.exec(t)[1] + m), /the fast job's upload runs before its suites/],
     // r5670 (1): the green job's step
     ['the green job\'s step gone (the release\'s form)', (t) => t.replace(GR, ''), /ships no red try of a GREEN job/],
     ['the green job\'s step failure-only', (t) => t.replace(GR, (m) => m.replace('        if: success()\n', '        if: failure()\n')), /not success-only \(if: failure\(\)\)/],
     ['the green job\'s artifact named as the red job\'s', (t) => t.replace(GR, (m) => m.replace('ci-fast-red-tries-', 'ci-fast-fail-logs-')), /not a name of its own per job/],
     ['the skip logs shipped', (t) => t.replace(GR, (m) => m.replace(`            !${CI.FAST_FAIL_LOGS}/*.skip.*.log\n`, '')), /ships the skip logs/],
-    ['the green job\'s step before the suites', (t) => t.replace(GR, '').replace(/ {6}- run: node scripts\/ci\.mjs[^\n]*\n/, (m) => GR.exec(t)[1] + m), /the green job's upload runs before its suites/],
+    ['the green job\'s step before the suites', (t) => t.replace(GR, '').replace(/ {6}- run: node scripts\/ci-step-bound\.mjs --job fast -- node scripts\/ci\.mjs[^\n]*\n/, (m) => GR.exec(t)[1] + m), /the green job's upload runs before its suites/],
     ['the exclusion above the inclusion', (t) => t.replace(GR, (m) => m.replace(`            ${CI.FAST_FAIL_LOGS}/*.log\n            !${CI.FAST_FAIL_LOGS}/*.skip.*.log\n`, `            !${CI.FAST_FAIL_LOGS}/*.skip.*.log\n            ${CI.FAST_FAIL_LOGS}/*.log\n`)), /exclusion before its inclusion/],
     ['the green job\'s upload a verdict (no continue-on-error)', (t) => t.replace(GR, (m) => m.replace('        continue-on-error: true\n', '')), /can turn a green job red \(continue-on-error: null\)/],
     ['a green job with no red try not silent', (t) => t.replace(GR, (m) => m.replace('if-no-files-found: ignore', 'if-no-files-found: error')), /not silent \(if-no-files-found: error\)/],
@@ -1212,15 +1216,16 @@ console.log('\n§2i a red names its legs: every ✗ line before the tail; the fa
     // under any `if`) of the job that runs the tier: ci.yml's fast job, its heavy shards, probe.yml's probe (each run in a markers folder of
     // its own, probe-<k>). A written form NO upload of its job keeps is red by name. RED CONTROL: the two workflow files with the
     // hang-report lines taken out lose the hang report in each job, by name, and nothing else.
-    const HR = await import('./hang-report.mjs');
-    const written = (dir, { reading = false } = {}) => [
+    const HR = await import('./hang-report.mjs'), SB = await import('./ci-step-bound.mjs');
+    const written = (dir, { reading = false, stepCut = false } = {}) => [
       ['ci.mjs failLogName', `${dir}/${CI.failLogName(sha, 'test-census-x', 1)}`],
       ['ci.mjs skipLogName', `${dir}/${CI.skipLogName(sha, 'test-census-x', 1)}`],
       ['hang-report.mjs hangReportName', `${dir}/${HR.hangReportName(sha.slice(0, 8), 'test-census-x', 2)}`],
       ...(reading ? [['ci.mjs shardReadingName', `${dir}/${CI.shardReadingName(sha)}`]] : []),
+      ...(stepCut ? [['ci-step-bound.mjs stepCutName', `${dir}/${SB.stepCutName(sha)}`]] : []),   // r14884: the outside cut's line (the heavy shards': in the reading file)
     ];
     const TIERS = [
-      { wf: 'ci.yml', job: 'fast', files: written(CI.FAST_FAIL_LOGS) },
+      { wf: 'ci.yml', job: 'fast', files: written(CI.FAST_FAIL_LOGS, { stepCut: true }) },
       { wf: 'ci.yml', job: 'heavy-shards', files: written('data/ci-heavy/fail-logs', { reading: true }) },
       { wf: 'probe.yml', job: 'probe', files: written('data/ci-heavy/probe-1/fail-logs') },
     ];
@@ -1962,7 +1967,7 @@ console.log('\n§2r no real agent CLI on the hosted runner but the legs sanction
   const suiteSteps = (text) => {
     const lines = text.split('\n'), out = [];
     lines.forEach((l, i) => {
-      const m = /^(\s*)- run: node scripts\/ci\.mjs (--heavy(?=\s)|--fast)/.exec(l);
+      const m = /^(\s*)- run: (?:node scripts\/ci-step-bound\.mjs --job [\w-]+ -- )?node scripts\/ci\.mjs (--heavy(?=\s)|--fast)/.exec(l);
       if (!m) return;
       const env = new Map(); let j = i + 1;
       const ind = m[1].length + 2;
@@ -2100,6 +2105,101 @@ console.log('\n§2r no real agent CLI on the hosted runner but the legs sanction
     const neg = plainColons(yml + "\n      - name: 'a quoted name: fine'\n        run: |\n          echo 'a block: never read'\n");
     ok(neg.out.length === 0, '…and passes a QUOTED value and a block scalar\'s line that hold «: » (YAML reads both)', neg.out.join(' | '));
   }
+}
+
+// ── §2t THE OUTSIDE BOUND (主开发 r14874 (3) / r14884, lane bl-ci, 2026-12-21). 2.369.453's own hosted run lost heavy 7/8 to the
+// runner's 60-min cut with its suite step in progress and no word at all: the in-process stop (r9742 (10)) rides the launcher's own
+// loop. Each suite job of ci.yml (fast, heavy-shards) notes its start (VS_CI_JOB_T0) in its FIRST step, bounded at 1 min, and runs its
+// suite step as `node scripts/ci-step-bound.mjs --job <its own job id> -- node scripts/ci.mjs …` (ONE file of the tree, which takes
+// its instants from ci.mjs outsideBoundOf); its fail-log upload comes after that step and runs on a red (heavy always(), fast
+// failure() — the cut's 124 is a failure). THE INSTANTS over each job's stated bound are pinned here: heavy-shards' 60 → the
+// in-process stop 57:00 and its last act 57:30 · the outside cut 58:00, its SIGKILL 58:30, the step's end 59:00 at the latest · the
+// runner's 60:00; fast's 25 → the cut 22:00, 22:30, the end 23:00 · 25:00. The wrapper's own legs (a held launcher cut and named, the
+// status forwarded, the refusals, a sibling untouched) run in scripts/test-ci-step-bound.mjs (heavy). PURE over the workflow text and
+// the instants; every mutant below goes through the same judges.
+console.log('\n§2t the outside bound: each suite job notes its start and runs its suite step under scripts/ci-step-bound.mjs (r14884)');
+{
+  const C = await import('./ci.mjs');
+  const yml = fs.readFileSync(path.join(REPO, '.github', 'workflows', 'ci.yml'), 'utf-8');
+  const wrapperSrc = (() => { try { return fs.readFileSync(path.join(REPO, 'scripts/ci-step-bound.mjs'), 'utf-8'); } catch { return ''; } })();
+  const MARK = 'echo "VS_CI_JOB_T0=$(date +%s)" >> "$GITHUB_ENV"';
+  const UPLOAD = { fast: ['failure()', 'data/ci-fast/fail-logs/*.log'], 'heavy-shards': ['always()', 'data/ci-heavy/fail-logs/*.log'] };
+  const ifOf = (st) => (/^\s*if:\s*(.+?)\s*$/m.exec(st.text) || [])[1] ?? null;
+  const judge = (text) => {
+    const bad = [], jobs = jobsOf(text);
+    for (const [id, [cond, logs]] of Object.entries(UPLOAD)) {
+      const steps = jobs.find((j) => j.job === id);
+      if (!steps) { bad.push(`no ${id} job`); continue; }
+      if (!steps[0] || steps[0].run !== MARK || !(steps[0].bound > 0 && steps[0].bound <= 1)) bad.push(`job ${id}: its first step does not note the job's start (${MARK}, bounded at 1 min)`);
+      const suite = steps.findIndex((st) => /scripts\/ci\.mjs/.test(st.run || ''));
+      if (suite < 0) { bad.push(`job ${id}: no suite step`); continue; }
+      const run = steps[suite].run, m = /^node scripts\/ci-step-bound\.mjs --job ([\w-]+) -- node scripts\/ci\.mjs /.exec(run);
+      if (!m) bad.push(`job ${id}: its suite step does not run under scripts/ci-step-bound.mjs (${run.split('\n')[0]})`);
+      else if (m[1] !== id) bad.push(`job ${id}: its suite step's wrapper stands in --job ${m[1]} — another job's bound`);
+      const up = steps.findIndex((st) => /^actions\/upload-artifact@v\d+$/.test(st.action || '') && st.text.includes(logs) && ifOf(st) !== 'success()');
+      if (up < 0) bad.push(`job ${id}: no upload of ${logs} on a red`);
+      else if (up < suite) bad.push(`job ${id}: its upload of ${logs} comes before its suite step`);
+      else if (ifOf(steps[up]) !== cond) bad.push(`job ${id}: its upload of ${logs} runs if ${ifOf(steps[up])}, not ${cond}`);
+      if (!(C.workflowJobBoundAt(text, id) > 0)) bad.push(`job ${id}: no bound of its own (timeout-minutes) the wrapper can read`);
+    }
+    return bad;
+  };
+  okd(judge(yml).length === 0 && fs.existsSync(path.join(REPO, 'scripts/ci-step-bound.mjs')) && /^import \{[^}]*\boutsideBoundOf\b[^}]*\} from '\.\/ci\.mjs';$/m.test(wrapperSrc),
+    'ci.yml: fast and heavy-shards each note the job\'s start in their first step (1 min), run their suite step under scripts/ci-step-bound.mjs with their own job id, and upload their fail logs after it on a red (heavy always(), fast failure()) — the wrapper is ONE file of the tree and takes its instants from ci.mjs outsideBoundOf', judge(yml));
+  const HEAVY_WRAP = 'node scripts/ci-step-bound.mjs --job heavy-shards -- ', FAST_WRAP = 'node scripts/ci-step-bound.mjs --job fast -- ';
+  const FAST_MARK = "      - name: Note the job's start (the suite step's outside bound)\n        run: " + MARK + '\n        timeout-minutes: 1\n';
+  const HEAVY_UP = "      - name: Upload the shard's fail and skip logs + chrome-suite screenshots (every run, green or red)\n        if: always()\n";
+  const MUT = [
+    ['the heavy wrapper gone', (t) => t.replace(HEAVY_WRAP, ''), /job heavy-shards: its suite step does not run under scripts\/ci-step-bound\.mjs/],
+    ['the fast wrapper gone', (t) => t.replace(FAST_WRAP, ''), /job fast: its suite step does not run under scripts\/ci-step-bound\.mjs/],
+    ['the fast wrapper standing in the heavy job', (t) => t.replace(FAST_WRAP, HEAVY_WRAP), /job fast: its suite step's wrapper stands in --job heavy-shards/],
+    ['the fast job\'s start step gone', (t) => t.replace(FAST_MARK, ''), /job fast: its first step does not note the job's start/],
+    ['the fast job\'s start step unbounded', (t) => t.replace(FAST_MARK, FAST_MARK.replace('        timeout-minutes: 1\n', '')), /job fast: its first step does not note the job's start/],
+    ['the heavy upload\'s always() gone', (t) => t.replace(HEAVY_UP, HEAVY_UP.replace('        if: always()\n', '        if: success()\n')), /job heavy-shards: no upload of data\/ci-heavy\/fail-logs\/\*\.log on a red/],
+    ['the heavy job\'s bound gone', (t) => t.replace('\n    timeout-minutes: 60\n', '\n'), /job heavy-shards: no bound of its own/],
+  ];
+  const mres = MUT.map(([label, edit, want]) => { const t = edit(yml), got = judge(t); return { label, applied: t !== yml, red: got.some((b) => want.test(b)), got }; });
+  const mmiss = mres.filter((r) => !r.applied || !r.red);
+  okd(!mmiss.length, `CONTROL: ${mres.length} mutant copies of ci.yml each go RED for their own reason (${mres.map((r) => r.label).join(' · ')})`,
+    mmiss.map((r) => `${r.label}: ${r.applied ? 'GREEN — ' + JSON.stringify(r.got) : 'the edit did not apply'}`).join('\n'));
+  // THE INSTANTS — a start mark handed in (epoch seconds); each instant read in minutes of the job
+  const T0 = 1800000000, KEYS = ['stopAtMs', 'stopKillAtMs', 'outsideAtMs', 'outsideKillAtMs', 'endAtMs', 'limitAtMs'];
+  const minutesOf = (b) => (b ? KEYS.map((k) => (b[k] - b.t0Ms) / 60000) : null);
+  const heavyB = C.outsideBoundOf({ t0: T0, boundMin: C.workflowJobBoundAt(yml, 'heavy-shards') });
+  const fastB = C.outsideBoundOf({ t0: T0, boundMin: C.workflowJobBoundAt(yml, 'fast'), inProcess: false });
+  /** the instants' law → its problems: the outside cut no sooner than the in-process stop's last act and as early after it as the
+   *  launcher's own close allows (heavy), where the stop would stand (fast); its SIGKILL and the step's end each one kill-grace
+   *  later; the step's end before the runner's cut */
+  const law = (b, inProcess) => {
+    const p = [];
+    if (!b) return ['no instants (no start or no bound)'];
+    if (inProcess && b.outsideAtMs < b.stopKillAtMs) p.push('the outside cut acts before the in-process stop\'s last act');
+    if (inProcess && b.outsideAtMs !== b.stopKillAtMs + C.STEP_BOUND_GRACE_MS) p.push('the outside cut is not the stop\'s last act + the launcher\'s own close');
+    if (!inProcess && b.outsideAtMs !== b.stopAtMs) p.push('the outside cut is not where the in-process stop would stand');
+    if (b.outsideKillAtMs !== b.outsideAtMs + C.STEP_BOUND_KILL_MS || b.endAtMs !== b.outsideKillAtMs + C.STEP_BOUND_KILL_MS) p.push('its SIGKILL or the step\'s end is not one kill-grace after the step before it');
+    if (b.endAtMs >= b.limitAtMs) p.push('the step may end at or after the runner\'s cut — no room for the upload');
+    return p;
+  };
+  okd(JSON.stringify(minutesOf(heavyB)) === JSON.stringify([57, 57.5, 58, 58.5, 59, 60]) && JSON.stringify(minutesOf(fastB)) === JSON.stringify([22, 22.5, 22, 22.5, 23, 25])
+    && !law(heavyB, true).length && !law(fastB, false).length,
+    'THE INSTANTS: heavy-shards (60) — the in-process stop 57:00, its last act 57:30 · the outside cut 58:00, its SIGKILL 58:30, the step\'s end 59:00 at the latest · the runner 60:00; fast (25) — the cut 22:00, its SIGKILL 22:30, the end 23:00 · 25:00',
+    { heavy: minutesOf(heavyB), fast: minutesOf(fastB), heavyLaw: law(heavyB, true), fastLaw: law(fastB, false) });
+  const IRED = [
+    ['the cut before the stop\'s last act', () => law({ ...heavyB, outsideAtMs: heavyB.stopKillAtMs - 1000 }, true), /acts before the in-process stop's last act/],
+    ['the cut a minute late', () => law({ ...heavyB, outsideAtMs: heavyB.outsideAtMs + 60000 }, true), /not the stop's last act \+ the launcher's own close/],
+    ['the step\'s end at the runner\'s cut', () => law({ ...heavyB, endAtMs: heavyB.limitAtMs }, true), /no room for the upload/],
+    ['no start mark', () => law(C.outsideBoundOf({ t0: undefined, boundMin: 60 }), true), /no instants/],
+  ];
+  const ires = IRED.map(([label, run, want]) => ({ label, red: run().some((x) => want.test(x)) }));
+  ok(ires.every((r) => r.red), `CONTROL: the instants' law names each planted fault (${ires.map((r) => `${r.label}: ${r.red ? 'named' : 'MISSED'}`).join(' · ')})`);
+  // THE ROOT (r14884): a synchronous git holds the launcher's whole loop (its deadline's timers too) — the heavy road's (gitIn: the
+  // tip's rev-parse, the dirty look) and the launcher's for-each-ref each carry a bound of their own
+  const ciSrc = fs.readFileSync(path.join(REPO, 'scripts', 'ci.mjs'), 'utf-8');
+  const GIT_BOUNDS = ["const r = spawnSync('git', ['-C', root, ...args], { encoding: 'utf-8', env: GIT_ENV, timeout: GIT_SYNC_TIMEOUT_MS });",
+    "spawnSync('git', ['-C', repo, 'for-each-ref', '--contains', sha, 'refs/heads/', 'refs/remotes/'], { encoding: 'utf-8', env: GIT_ENV, timeout: GIT_SYNC_TIMEOUT_MS });"];
+  okd(C.GIT_SYNC_TIMEOUT_MS > 0 && GIT_BOUNDS.every((l) => ciSrc.split(l).length === 2),
+    `THE ROOT: the heavy road's synchronous git (gitIn — the tip's rev-parse, status --porcelain) and the launcher's for-each-ref each carry GIT_SYNC_TIMEOUT_MS (${C.GIT_SYNC_TIMEOUT_MS / 1000} s): a git that answers nothing in it reads as a failed git, never a wait with no end`,
+    GIT_BOUNDS.filter((l) => ciSrc.split(l).length !== 2));
 }
 
 // ── §2q THE ONE SUITE-BUILT CLIENT BUNDLE (主开发 r1291 / r1305, row B-1217, lane bl-tests-a, 2026-11-21 — the hotfix's hosted run

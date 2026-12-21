@@ -1588,6 +1588,7 @@ export const SUITES = [
   { name: 'test-ci-gate-hosts', tier: 'fast', why: 'LAW architecture · 6.6 s (NEW, 主开发 r10884 / r10893, lane bl-ci, 2026-12-10: 6508 / 6634 ms ALONE on machine 1, both zones, QUIET (load 3.79), run 50386b24a-20261210004001-both, ALL PASS (69); the never-lined probe d04dd4058 had marked §8c at 6086 / 6049 ms inside the whole suite) — the gate\'s own gate, part 11/11: §8c the self-hosted batch + the hosted shards partition the tier, moved word for word from test-ci-gate-shards: the host census and the stand-in\'s fact, the handed doors and the push road\'s handed rows, THE SHARD LAW\'s need packing against the job\'s bound, the in-shard order, the hub\'s LOAD RULE, the lanes\' private env and the CLI' },
   { name: 'test-ci-heavy-verdict', tier: 'fast', why: 'LAW architecture · 4.3 s (restated 2026-11-26, 主开发 r4727, readings-alone-six — stated 18.2 s by the alone run of 11-22; read ALONE on the first test machine, every row alone on the serial lane, both zones, two runs at a load of 1.0–1.8: 3919 / 4391 and 4265 / 4401 ms (box / UTC), the median of the four 4328 ms; runs 1f3373b4a-20261126230051-both and 1f3373b4a-20261126230646-both, at 1f3373b4a, the suite byte-equal at 2.369.421) (B-18eb, restated 2026-11-18: + the re-run attempt legs and their §5 mutants — alone on the test machine, alternated with the release\'s own suite file, 6 pairs over both zones: 7.47 s against 7.27 s, the medians — ×1.03 over 4.6 s) (B-a2c9, restated 2026-11-18 in the box\'s scale: 5.46 s alone on the test machine × 0.843, the median stated/read ratio of 20 untouched reference rows read in the same gate (quartiles ×0.70–×0.99 ⇒ 3.8–5.4 s); read on a run with legs red that this stack cures — the time of a whole run; was 3.6 s) (measured under the box\'s thermal cap, 2026-11-10: 3.64 s alone — not restated at full speed yet) — B-e381, lane ci-heavy-verdict r4: the CI mirror\'s verified run written as the HOSTED half\'s listed green (never full, the list read from the commit), the union reader (a red clears when every failed suite has run green since), LAW A (a marker that cannot be read never opens the gate; the writer, status and already-green see it too), LAW B (a list-scoped `absent` covers nothing; a FULL green clears), pruning by commits, five mutant controls, the parity over production\'s 30 markers; every refusal writes nothing. B-7e49 (lane card-door-in-chat, 主开发 r2459 / r2496): the legs whose scene is a real child — §2 B-479e\'s and B-737b\'s planted-suite runs (and B-737b\'s control), §4e / §4f / §6\'s scripts/ci.mjs children, §7d the differential on real git — moved to the heavy twin test-ci-heavy-verdict-real (§T pins it); the scratch repositories made once and copied; restated at the kit lane\'s paired reading on the first machine' },
   { name: 'test-ci-heavy-verdict-real', tier: 'heavy', why: 'children: the legs of test-ci-heavy-verdict whose scene is a real child, moved VERBATIM by the tier rule (B-7e49, lane card-door-in-chat, 主开发 r2459 / r2496: a leg that starts a real child is heavy; every pure verdict leg and every red control whose scene needs no real child stays fast, with a pin that this file holds these legs) — §2 B-479e\'s four planted suites run (a suite that skipped itself), §4e / §4f scripts/ci.mjs --status run as a child (three answers), B-737b\'s nine planted suites run through this tree\'s reader and the release\'s (its RED CONTROL), §6 scripts/ci.mjs run as a child (the --heavy-verdict refusals, --check-heavy\'s three answers), §7d the differential on real git (one fast-import history, both readers asking git through their own doors). Its host is the derivation\'s own: hosted (node and git; no desktop program, no binary the hosted image lacks) · 5 s (by the profile: these legs read about 4.3 s of the suite\'s 14 s alone on the second machine, run 9bdb35330-20261122201521-both — restated at the paired run) — and §6b (主开发 r4344): the --heavy-verdict command run as a child against a scratch repository with a stand-in gh, green exits 0 and failed exits 3, its control the release\'s line' }, // B-7e49: the heavy twin of test-ci-heavy-verdict (the fast suite pins that this file holds the moved legs)
+  { name: 'test-ci-step-bound', tier: 'heavy', why: 'slow — real stand-in launchers and real signals · 52 s (stated from its legs\' own instants before its first reading — the held launcher cut 10 s after its start and SIGKILLed 30 s later, its red copy read 5 s after that, then about 7 s of status and refusal legs; restated from the kit\'s alone reading) — lane bl-ci, 主开发 r14884' }, // THE TIER'S OWN BOUND FROM OUTSIDE: scripts/ci-step-bound.mjs, the one file the workflow's suite steps run — a held launcher cut, named and SIGKILLed at its instants (its red copy on today's line runs on), an EMPTY reading named, a green on the cut no green, the fast job's cut, the status and the runner's signals forwarded (a red copy that swallows it), the refusals (a red copy that runs on with no mark), a sibling untouched; test-ci-gate §2t holds the workflow's lines and the instants
   { name: 'test-ci-heavy-queue', tier: 'fast', why: 'LAW architecture · 9.3 s (restated 2026-11-26 from three alone readings of its trimmed file, 8328–9296 ms both zones; it read 9.5–10.3 s alone before the trim of 主开发 r5130, and 8.9 s was stated from 2026-11-10 under the thermal cap) — lane ci-heavy-queue (+ THE BUILD STAMP: a claim does not rebuild a tree built at its commit; a red build writes no verdict): the machine\'s heavy lock serves its waiters oldest first (a ticket each in <lock>.q, held only while its waiter is alive AND polling — dead, recycled and silent tickets reaped, the head at 200 ms), the wait line names the holder uncut, ONE door (only ci.mjs names the lock); real processes, three mutant controls' },
   { name: 'test-ci-heavy-queue-window', tier: 'fast', why: 'LAW architecture · 4.1 s (measured alone on the test machine, 2026-11-20: 4.08 s, run 966e33dbf-20261120210633-box, node v24.22.1 — its ten scenes side by side; the r406 form was 2.40 s; with r571\'s steal scene, twelve: 4.14 s in run 5becc7b1f-20261120222134-box) — lane bl-ci (r406): the heavy lock\'s FRESH LOOK after the take (a waiter frozen between its head decision and its take gives back a lock an older live ticket is owed, and at its deadline times out by name), each ticket judged by the clock around its own stat, the lock taken in ONE step (never empty: r518), and the steal of a dead holder\'s lock undone when it moved a live one (r571) — every window PLACED by a copy and said when reached, the staleness the queue\'s own 15 s (load decides nothing), each with its red control; real processes, seven mutant copies, an exit guard' },
   { name: 'test-ci-heavy-signal', tier: 'fast', why: 'LAW architecture · 4.1 s (measured alone on the test machine, 2026-11-21: 4.07 s, run 55a2ce065-20261121161123-box, node v24.22.1 — its six real gate runs side by side) — lane bl-ci (B-1217 member 3, r1427): the heavy gate SEES an outside signal that landed in a synchronous stretch (one loopTurn before the pre-build question and again before the post-build one): a SIGTERM before the build builds nothing, one at the build\'s own start starts no suite, and the scratch checkout is gone on the three exit roads — each window PLACED by a stall in a copy of ci.mjs in a stub repository, each with its RED control; real ci.mjs --heavy runs side by side' },
@@ -4471,11 +4472,34 @@ export function shardLawFindings(plan, boundMs, { longMs = HEAVY_LONG_SUITE_MS }
 }
 /** The heavy-shards job's own bound a ci.yml TEXT states — its `timeout-minutes` at the job's indent, between its key and `steps:` —
  *  in minutes, or null. */
-export function workflowHeavyBoundAt(text) {
-  const job = /\n  heavy-shards:\n([\s\S]*?)\n    steps:/.exec(String(text || ''));
+export function workflowHeavyBoundAt(text) { return workflowJobBoundAt(text, 'heavy-shards'); }
+/** PURE: a workflow job's own bound in minutes (its job-level timeout-minutes, before its steps), or null */
+export function workflowJobBoundAt(text, jobId) {
+  const job = new RegExp(`\\n  ${String(jobId).replace(/[^\w-]/g, '')}:\\n([\\s\\S]*?)\\n    steps:`).exec(String(text || ''));
   const b = job && /(?:^|\n)    timeout-minutes:\s*(\d+)[ \t]*(?:\n|$)/.exec(job[1]);
   return b ? Number(b[1]) : null;
 }
+// THE OUTSIDE BOUND (主开发 r14874 (3) / r14884, lane bl-ci, 2026-12-21): the release's own hosted run lost heavy 7/8 to the
+// runner's 60-min cut with the suite step still in progress — no reading notice at 30 min, no stop at 57, no upload: every
+// timer of the stop above rides the launcher's own loop, and that loop was held (or the process gone). scripts/ci-step-bound.mjs
+// runs the suite step's command as a child in a group of its own and ends it from OUTSIDE at the instants below.
+export const STEP_BOUND_GRACE_MS = 30000;   // after the in-process stop's last act (its SIGKILL): the launcher's own close (its closing line, its markers)
+export const STEP_BOUND_KILL_MS = 30000;    // the outside cut's naming and SIGTERM, then SIGKILL to the group at this long after the cut; the wrapper's own end as long after that
+/** PURE: a job's instants from its start (epoch seconds, VS_CI_JOB_T0) and bound (min) — { t0Ms, stopAtMs: the in-process stop,
+ *  stopKillAtMs: its SIGKILL (its last act), outsideAtMs: the outside cut — its naming, then its SIGTERM (as early after that last
+ *  act as the launcher's own close allows), outsideKillAtMs: its SIGKILL, endAtMs: the wrapper's own end at the latest (the group
+ *  gone or not), limitAtMs: the runner's cut } — null when either is missing. With `inProcess: false` (a job whose step has no stop
+ *  of its own) the outside cut stands where the in-process stop would. For the heavy shards' 60: 57:00, 57:30 · 58:00, 58:30, 59:00 · 60:00. */
+export function outsideBoundOf({ t0, boundMin, inProcess = true } = {}) {
+  const dl = jobDeadlineOf({ t0, boundMin });
+  if (!dl) return null;
+  const stopKillAtMs = dl.stopAtMs + HEAVY_DEADLINE_KILL_MS;
+  const outsideAtMs = inProcess ? stopKillAtMs + STEP_BOUND_GRACE_MS : dl.stopAtMs;
+  const outsideKillAtMs = outsideAtMs + STEP_BOUND_KILL_MS;
+  return { t0Ms: dl.t0Ms, stopAtMs: dl.stopAtMs, stopKillAtMs, outsideAtMs, outsideKillAtMs, endAtMs: outsideKillAtMs + STEP_BOUND_KILL_MS, limitAtMs: dl.t0Ms + dl.boundMs };
+}
+/** the shard's reading file — written by the suite step (below) and, at an outside cut, by scripts/ci-step-bound.mjs */
+export const shardReadingPathOf = (sha, dir) => path.join(markerDir(dir), 'fail-logs', shardReadingName(sha));
 /** PURE: a hosted job's deadline for its suite step — { t0Ms, boundMs, roomMs, stopAtMs } from the job's start (VS_CI_JOB_T0, epoch
  *  seconds, written by the workflow's first step) and the job's bound in minutes; null when either is missing (a run off the runner). */
 export function jobDeadlineOf({ t0, boundMin, roomMs = HEAVY_DEADLINE_ROOM_MS } = {}) {
@@ -5721,8 +5745,11 @@ function readMarkers(dir, { withMirror = false, withUnreadable = false } = {}) {
   return out.sort((a, b) => (b.endedAt || b.startedAt || b.mtimeMs || 0) - (a.endedAt || a.startedAt || a.mtimeMs || 0));
 }
 
+// r14884 THE ROOT: a synchronous git holds the whole launcher (its deadline timers too) — each one is bounded; one that answers
+// nothing in its bound reads as a failed git (null), never a wait with no end
+export const GIT_SYNC_TIMEOUT_MS = 120000;
 const gitIn = (root, args) => {
-  const r = spawnSync('git', ['-C', root, ...args], { encoding: 'utf-8', env: GIT_ENV });
+  const r = spawnSync('git', ['-C', root, ...args], { encoding: 'utf-8', env: GIT_ENV, timeout: GIT_SYNC_TIMEOUT_MS });
   return r.status === 0 ? (r.stdout || '').trim() : null;
 };
 const gitOut = (args) => gitIn(repo, args);
@@ -7116,7 +7143,10 @@ async function heavyGate({ sha: wantSha, isolate, dir, only, dirtyOk, lock, lock
   // `npm run ci:heavy` now passes --isolate, so the command a blocked push is
   // told to run always earns a marker; --dirty-ok is the deliberate "run it
   // against my working tree, I know there will be no verdict".
-  const dirtyAtStart = isolate ? '' : gitOut(['status', '--porcelain']);
+  const dirtyLook = isolate ? '' : gitOut(['status', '--porcelain']);
+  // r14884: the look is bounded (GIT_SYNC_TIMEOUT_MS) — one that answers nothing (null) is NO clean tree: it reads as dirty, said
+  if (dirtyLook === null) console.error(`[ci:heavy] the dirty look (git status) gave no answer within ${GIT_SYNC_TIMEOUT_MS / 1000} s — the tree is read as DIRTY`);
+  const dirtyAtStart = dirtyLook === null ? '(git status gave no answer within its bound)' : dirtyLook;
   if (dirtyAtStart && !dirtyOk) {
     console.error('\n[ci:heavy] REFUSED — this tree is DIRTY, so a marker for ' + shortSha(sha) + ' would not describe what ran.');
     console.error('  Commit first, or:');
@@ -7276,7 +7306,7 @@ async function heavyGate({ sha: wantSha, isolate, dir, only, dirtyOk, lock, lock
     const readingWrite = (why) => {
       if (!dl) return null;
       const l = shardReadingLine({ job: jobName, nowMs: Date.now(), t0Ms: dl.t0Ms, total: heavy.length, done: reading.done, running: [...reading.running.values()] });
-      try { const f = path.join(d, 'fail-logs', shardReadingName(sha)); fs.mkdirSync(path.dirname(f), { recursive: true }); fs.appendFileSync(f, `${new Date().toISOString()} ${why}: ${l}\n`); } catch { }
+      try { const f = shardReadingPathOf(sha, dir); fs.mkdirSync(path.dirname(f), { recursive: true }); fs.appendFileSync(f, `${new Date().toISOString()} ${why}: ${l}\n`); } catch { }
       return l;
     };
     const readingSay = (why) => { const l = readingWrite(why); if (l && process.env.GITHUB_ACTIONS) console.log(`::notice title=ci-heavy-reading::${l}`); };
@@ -7298,6 +7328,9 @@ async function heavyGate({ sha: wantSha, isolate, dir, only, dirtyOk, lock, lock
       for (const tm of dlTimers) tm.unref();
       if (!deadlineSays(dl, Date.now()).start) outOfTimeNow();   // already past the stop: no build, no suite
     }
+    // r14884 (5): the reading's first line is the plan, before the build — a cut whose reading file is EMPTY was held before it
+    // (the machine lock, the git calls, the plan), one that holds only this line was held in the build
+    readingWrite('the plan, before the build');
     // Ask BEFORE the build too: a signal that landed during `git worktree add`
     // is only noticed here, and a build for a run that is already over is
     // the round-2 supersede cost one step earlier.
@@ -7308,6 +7341,7 @@ async function heavyGate({ sha: wantSha, isolate, dir, only, dirtyOk, lock, lock
     await loopTurn();
     let abandonedWhy = abandoned();
     const build = abandonedWhy || outOfTime.at ? { ok: false } : noteChildResult(await runBuildAsync({ cwd: runRoot, reuse: !isolate, inflight }));   // r7553: an async child held in `inflight` (a signal ends it; the 30 s bound can fire) · a built IN-PLACE tree is not rebuilt (THE BUILD STAMP); an --isolate checkout is fresh: no stamp asked, nothing hashed
+    readingWrite(`the build ${build.ok ? 'done' : 'not done'}`);   // r14884 (5): a cut after this line and before any «started» was held between the build and the lanes
     const failed = [], flaky = [], timings = [], absent = [], selfSkipped = [], skippedLegs = []; // skippedLegs: B-4829, the greens that skipped a leg (selfSkipped: B-479e, the ones that ran nothing)
     let laneN = 0, serialNames = [];
     const dirPace = dirSweepPacer();
@@ -7355,7 +7389,7 @@ async function heavyGate({ sha: wantSha, isolate, dir, only, dirtyOk, lock, lock
         if (!s) break;
         const par = queue === parQueue;
         if (par) { parInFlight++; overlapCheck(); }
-        reading.running.set(lane, { name: s.name, at: Date.now() });
+        reading.running.set(lane, { name: s.name, at: Date.now() }); readingWrite(`${s.name} started`);   // r14884 (5): a line when a suite STARTS — a cut reads what ran
         let r = noteChildResult(await runSuiteAsync(s, { root: runRoot, absentIsSkip: !!isolate, sha, lane, inflight, hang: { dir: path.join(d, 'fail-logs'), attempt: 1 } }));
         reading.running.delete(lane);
         console.log(r.lines.join('\n'));
@@ -7417,7 +7451,7 @@ async function heavyGate({ sha: wantSha, isolate, dir, only, dirtyOk, lock, lock
             if (par) { parInFlight--; overlapCheck(); }
             continue;
           }
-          reading.running.set(lane, { name: s.name, at: Date.now() });
+          reading.running.set(lane, { name: s.name, at: Date.now() }); readingWrite(`${s.name} started again`);
           const again = noteChildResult(await runSuiteAsync(s, { root: runRoot, sha, lane, inflight, hang: { dir: path.join(d, 'fail-logs'), attempt: 2 } }));
           reading.running.delete(lane);
           console.log(again.lines.join('\n'));
@@ -7588,8 +7622,8 @@ async function heavyGate({ sha: wantSha, isolate, dir, only, dirtyOk, lock, lock
 // worktree cleanup, and a sha origin/<branch> still carries HAS been pushed —
 // its verdict is wanted. d5e3e587, the 40-minute case, was on NO ref at all.
 const reachableFromABranch = (sha) => {
-  const r = spawnSync('git', ['-C', repo, 'for-each-ref', '--contains', sha, 'refs/heads/', 'refs/remotes/'], { encoding: 'utf-8', env: GIT_ENV });
-  return r.status !== 0 || !!(r.stdout || '').trim(); // a git too old to answer ⇒ treat as live (queue, never kill)
+  const r = spawnSync('git', ['-C', repo, 'for-each-ref', '--contains', sha, 'refs/heads/', 'refs/remotes/'], { encoding: 'utf-8', env: GIT_ENV, timeout: GIT_SYNC_TIMEOUT_MS });
+  return r.status !== 0 || !!(r.stdout || '').trim(); // a git too old to answer, or none in its bound ⇒ treat as live (queue, never kill)
 };
 // ALREADY GREEN (B-3ccf, 2.369.164). A hand-run `npm run ci:heavy` before the
 // push leaves data/ci-heavy/<sha>.green, and the pre-push hook then launched
