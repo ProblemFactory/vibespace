@@ -2,6 +2,32 @@
 
 What changed for you, newest first. Engineers' notes: docs/changelog-engineering.md.
 
+## 2.369.453 — 2026-12-21
+
+### Changed
+- Memory: the loaded history of a Codex or Antigravity chat that no window shows can now be let go, as Claude's is, and is read again when you open it.
+- A fork whose starting message is not in the part of the conversation that was read now says so, instead of showing the newest fifty messages as its past.
+- On a paired machine, that fork notice appears once the machine's agent has updated to this version; an older agent still answers the old way.
+- Codex: when an agent's queue-jumping message ends the Codex process, the chat now says whether it waits in the new process's queue or did not run.
+- Codex: if a goal paused for a queue-jumping message is active again in the restarted process, the chat now says so.
+- Webhook channels: when a token rotation, a revoke or a pairing cannot be saved, the page now says what already took effect here and what to do next.
+- Files over ssh: a save whose path is too long to send, or holds a NUL character, is refused before anything is sent, and the notice says so.
+
+### Fixed
+- Account pools: the chat line saying a conversation moved to another account at its limit is no longer lost when VibeSpace restarts before its next start.
+- Account pools: after you press Deny on the card asking to move a conversation at its limit, a restart or an update no longer brings that card back.
+- Saving a file on a machine reached by ssh whose login shell is csh or tcsh now works; it used to fail there.
+- Saving a file over ssh no longer says saved when the file on that machine refused to open.
+- VibeSpace no longer stalls while slow storage reads a Background Work job's exit or stop record, or saves a webhook channel's callers and pairing codes.
+- Codex: a queue-jumping message that the restarted process lost now reaches the conversation on its next turn; it used to vanish with nothing said.
+- Codex: a message held while a queue-jumping message restarts the process is now delivered after that message, not before it.
+- Task Group context sync over ssh: a home folder path with a space on that machine now syncs or is refused by name, instead of splitting into wrong paths.
+
+### Security
+- Channels: a new account that gets the id of a removed one no longer sees the people the removed mailbox knew; the new account's agents could read them.
+- Lark: signing an account in again as another person now drops the people remembered for the earlier person.
+- Task Group context sync over ssh: a folder path holding shell characters can no longer run as a command on that machine.
+
 ## 2.369.452 — 2026-12-21
 
 ### Added
