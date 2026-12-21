@@ -69,10 +69,10 @@ const chatSection = (async () => {
   // and — remote — the turn's line was LOST (never queued for the reconnect). The RED copy plants the release's write line back and
   // takes the listener away; a local leg and a remote leg, each judged on what differs
   const CW = path.join(REPO, 'data/bin/chat-wrapper.js'), cwSrc = fs.readFileSync(CW, 'utf8');
-  const i0 = cwSrc.indexOf("    // 主开发 r8121: the write's OWN callback says a failed write"), i1 = cwSrc.indexOf("    }); return; } catch {}\n", i0);
+  const i0 = cwSrc.indexOf("    // 主开发 r8121: the write's OWN callback says a failed write"), i1 = cwSrc.indexOf("    }); return true; } catch {}\n", i0);
   if (i0 < 0 || i1 < 0) throw new Error('ANCHOR GONE: the chat wrapper\'s write block — move the RED with the product lines (B-0d3e)');
-  const WRITE_BLOCK = cwSrc.slice(i0, i1 + "    }); return; } catch {}\n".length);
-  const RELEASE = anchored(anchored(cwSrc, WRITE_BLOCK, "    try { child.stdin.write(line + '\\n'); return; } catch {}\n", 'the release\'s write'), "  child.stdin.on('error', () => { });\n", '', 'the release: no input listener');   // stale-pins: kept (the release's write, planted back)
+  const WRITE_BLOCK = cwSrc.slice(i0, i1 + "    }); return true; } catch {}\n".length);
+  const RELEASE = anchored(anchored(cwSrc, WRITE_BLOCK, "    try { child.stdin.write(line + '\\n'); return true; } catch {}\n", 'the release\'s write'), "  child.stdin.on('error', () => { });\n", '', 'the release: no input listener');   // stale-pins: kept (the release's write, planted back; it answers «taken» as every write does now)
   const RED = MM.write('data/bin/chat-wrapper.js', RELEASE, 'release-write');
   const turnText = 'a turn written after the child closed its input';
   const turn = JSON.stringify({ type: 'user', message: { role: 'user', content: [{ type: 'text', text: turnText }] } });
@@ -118,9 +118,10 @@ const chatSection = (async () => {
   // failed and was queued (the input is gone, the stream ended), then ONE chunk — 199 relays, the person's message, one relay more —
   // formed when the journal says 200 pending. REDs: the release's bound (the oldest dropped unsaid) and the refused turn left open
   const heldText = 'a message past the held bound', laterText = 'a message after the reconnect';
-  const BOUND_LINE = "    if (inputQueue.length >= HELD_MAX) { refuseLine(line, 'held'); return; }   // r14953 (item 5): the NEW line refused and said — an older held line is never dropped\n    inputQueue.push(line);\n";
+  const BOUND_LINE = "    if (inputQueue.length >= HELD_MAX) { refuseLine(line, 'held'); return false; }   // r14953 (item 5): the NEW line refused and said — an older held line is never dropped\n    inputQueue.push(line);\n";
   const RED_SHIFT = MM.write('data/bin/chat-wrapper.js', anchored(cwSrc, BOUND_LINE, '    inputQueue.push(line);\n    if (inputQueue.length > 200) inputQueue.shift();\n', 'the release\'s bound: the oldest dropped'), 'held-shift');
-  const RED_OPEN = MM.write('data/bin/chat-wrapper.js', anchored(cwSrc, '    if (opensTurn(o)) { turnBusy = false; awaitingStart = false; }\n', '', 'the refused turn left open'), 'held-open');
+  const UNDO_LINE = '  if (turnOpener !== null && line === turnOpener && awaitingStart) { turnBusy = false; awaitingStart = false; turnOpener = null; }   // C1\n';
+  const RED_OPEN = MM.write('data/bin/chat-wrapper.js', anchored(cwSrc, UNDO_LINE, '', 'the refused turn left open'), 'held-open');
   const relay = (i) => JSON.stringify({ type: 'control_request', request_id: `ig-c${i}`, request: { subtype: 'mcp_status' } });
   const said = (id, text) => JSON.stringify({ type: 'user', message: { role: 'user', content: [{ type: 'text', text }] }, webui_msg_id: id });
   // the chunk's lines the wrapper took while the transport was gone: each one's journal line between the first write's failure and the flush
@@ -158,7 +159,85 @@ const chatSection = (async () => {
       laterHeld: recs.some((r) => r.type === 'queued_input' && r.msg_id === 'ig-p2'), saidPerson: /input refused \(the held input is at its bound of 200\): the person's message ig-p1 put back/.test(j), tail: j.slice(-300) };
   };
   const brief = (s) => ({ ...s, ids: `${s.ids.length}: ${s.ids.slice(0, 2).join(',')}…${s.ids.slice(-2).join(',')}` });
-  const [rr, rd, b0, bS, bO] = await Promise.all([remote(CW), remote(RED), bound(CW), bound(RED_SHIFT), bound(RED_OPEN)]);
+  // ── 主开发 r14967 (round 399) C5: the cures' legs, each with its RED ──
+  // the release's callback (a failed write: requeued remote under the bound, else «left to the child's exit», said by nothing)
+  const c0 = cwSrc.indexOf('      const waits = (OFFSET_MODE || jumpRestart) && !shuttingDown;\n'), c1 = cwSrc.indexOf("      else if (!shuttingDown) refuseLine(line, waits ? 'held' : 'exit');\n", c0);
+  if (c0 < 0 || c1 < 0) throw new Error('ANCHOR GONE: the chat wrapper\'s write callback — move the RED with the product lines (B-0d3e)');
+  const CB_BLOCK = cwSrc.slice(c0, c1 + "      else if (!shuttingDown) refuseLine(line, waits ? 'held' : 'exit');\n".length);
+  const RED_CB = MM.write('data/bin/chat-wrapper.js', anchored(cwSrc, CB_BLOCK, "      const requeue = OFFSET_MODE && !shuttingDown && inputQueue.length < 200;\n      log(`child input: ${(err && (err.code || err.message)) || err} — ${requeue ? 'the line is queued for the reconnect' : 'left to the child\\'s exit'}`);\n      if (requeue) inputQueue.push(line);\n", 'the release\'s callback'), 'held-callback');
+  const RED_SIB = MM.write('data/bin/chat-wrapper.js', anchored(cwSrc, "  refuseLine(line, 'exit');   // r14953 (item 5)'s sibling", "  log('dropped input: child stdin not writable'); //", 'the release\'s else: a log line only'), 'held-sibling');
+  const RED_JUMP = MM.write('data/bin/chat-wrapper.js', anchored(anchored(cwSrc, '|| at(writingJump) ', '', 'the frame being written not matched'), "    if (!entry.handedBack) answer('turn', { did: 'ran' });", "    answer('turn', { did: 'ran' });", 'the «ran» answer whatever happened'), 'held-jump');
+  const RED_C1 = MM.write('data/bin/chat-wrapper.js', anchored(anchored(cwSrc, UNDO_LINE, '  if (o && opensTurn(o)) { turnBusy = false; awaitingStart = false; }\n', 'the undo for any turn frame (f81f3d608)'),
+    "  if (!sendChild(line)) return;   // r14967 C1: refused (said by its kind, put back) — never counted handed, never a history line\n", '  sendChild(line);\n', 'the hand-over counted whatever the write'), 'held-c1');
+  // (4) THE WRITE's CALLBACK AT THE BOUND (remote): ONE chunk of 201 relays meets the gone transport — the first write fails (its callback
+  // comes after the chunk is taken), the other 200 are held; that failed line is refused at the bound and answered as failed. Formed when
+  // the journal says the failure AFTER «200 pending» (a copy-free fact). RED: the release's callback (the line left unsaid)
+  const cbBound = async (wrapper) => {
+    const d = fs.mkdtempSync(path.join(tmp, 'k-'));
+    const w = spawn(process.execPath, [wrapper, path.join(d, 's.buf'), path.join(d, 's.json'), 'sh', '-c', REMOTE], { env: { ...CLEAN_ENV, VIBESPACE_REMOTE_SID: 'ig-cb-1', IG_DIR: d, IG_NODE: process.execPath, IG_LOG: LOGGER }, stdio: ['pipe', 'pipe', 'pipe'] });
+    const recs = []; let out = '';
+    w.stdout.on('data', (x) => { out += x; let i; while ((i = out.indexOf('\n')) >= 0) { const l = out.slice(0, i); out = out.slice(i + 1); try { recs.push(JSON.parse(l)); } catch { } } });
+    w.stderr.on('data', () => { }); w.stdin.on('error', () => { });
+    const ended = new Promise((r) => w.on('exit', r));
+    const journal = () => { try { return fs.readFileSync(path.join(d, 'chat-wrapper.log'), 'utf8'); } catch { return ''; } };
+    const got = () => { try { return fs.readFileSync(path.join(d, 'in.1'), 'utf8').split('\n').map((l) => { try { return JSON.parse(l); } catch { return null; } }).filter(Boolean); } catch { return []; } };
+    const until = async (f, ms) => { for (const t0 = Date.now(); Date.now() - t0 < ms && w.exitCode === null; await sleep(50)) if (f()) return true; return !!f(); };
+    const closed = await until(() => fs.existsSync(path.join(d, 'closed')), 15000);
+    let formed = false, flushed = false;
+    if (closed) {
+      try { w.stdin.write(Array.from({ length: 201 }, (_, i) => relay(i)).join('\n') + '\n'); } catch { }   // ONE chunk
+      formed = await until(() => { const j = journal(), a = j.indexOf('queued input while disconnected (200 pending)'), b = j.indexOf('child input: EPIPE'); return a >= 0 && b > a; }, 5000);
+      flushed = formed && await until(() => fs.existsSync(path.join(d, 'up.1')) && got().some((x) => x.request_id === 'ig-c200'), 12000);
+    }
+    const cap = got();
+    if (w.exitCode === null) { try { w.kill('SIGKILL'); } catch { } await ended; }
+    return { closed, formed, flushed, ids: cap.filter((x) => x.type === 'control_request').map((x) => x.request_id), answered: recs.filter((r) => r.type === 'control_response' && r.response && r.response.request_id === 'ig-c0'), tail: journal().slice(-300) };
+  };
+  // (5) / (6) LOCAL — a CLI whose input is gone while it lives on (until the leg's own release: its «go» file, by construction); (6) the
+  // CLI said a running turn first (its state word and its init)
+  const LOCAL = `[ -n "$IG_BUSY" ] && printf '%s\\n%s\\n' "$IG_STATE" "$IG_INIT"; exec 0<&-; : > "$IG_DIR/closed"; i=0; while [ ! -f "$IG_DIR/go" ] && [ "$i" -lt 300 ]; do sleep 0.05; i=$((i+1)); done; exit 0`;
+  const STATE = JSON.stringify({ type: 'system', subtype: 'session_state_changed', state: 'running' });
+  const INIT = JSON.stringify({ type: 'system', subtype: 'init', session_id: 'ig-local-1', cwd: tmp, model: 'stand-in', tools: [], permissionMode: 'default' });
+  const JUMP_TEXT = 'a jump written into a gone input';
+  const local = async (wrapper, busy) => {
+    const d = fs.mkdtempSync(path.join(tmp, 'l-'));
+    const w = spawn(process.execPath, [wrapper, path.join(d, 's.buf'), path.join(d, 's.json'), 'sh', '-c', LOCAL], { env: { ...CLEAN_ENV, IG_DIR: d, IG_BUSY: busy ? '1' : '', IG_STATE: STATE, IG_INIT: INIT }, stdio: ['pipe', 'pipe', 'pipe'] });
+    const recs = []; let out = '';
+    w.stdout.on('data', (x) => { out += x; let i; while ((i = out.indexOf('\n')) >= 0) { const l = out.slice(0, i); out = out.slice(i + 1); try { recs.push(JSON.parse(l)); } catch { } } });
+    w.stderr.on('data', () => { }); w.stdin.on('error', () => { });
+    const ended = new Promise((r) => w.on('exit', r));
+    const journal = () => { try { return fs.readFileSync(path.join(d, 'chat-wrapper.log'), 'utf8'); } catch { return ''; } };
+    const until = async (f, ms) => { for (const t0 = Date.now(); Date.now() - t0 < ms && w.exitCode === null; await sleep(50)) if (f()) return true; return !!f(); };
+    const f = {};
+    f.closed = await until(() => fs.existsSync(path.join(d, 'closed')) && (!busy || recs.some((r) => r.type === 'system' && r.subtype === 'init')), 15000);
+    if (f.closed && !busy) {
+      try { w.stdin.write(said('ig-l1', 'L1 written into a gone input') + '\n'); } catch { }
+      f.failed = await until(() => /child input: EPIPE/.test(journal()), 5000);
+      if (f.failed) {
+        try { w.stdin.write([said('ig-l2', 'L2 after the input is gone'), said('ig-l3', 'L3 after the input is gone')].join('\n') + '\n'); } catch { }   // ONE chunk
+        try { w.stdin.write(JSON.stringify({ type: 'peer-message', text: JUMP_TEXT, fromName: 'ig-peer', cardText: null, kind: 'peer', jump: 'now', jumpId: 'ig-j1' }) + '\n'); } catch { }
+        f.jumped = await until(() => recs.some((r) => r.type === 'peer_result'), 5000);   // the jump frame was taken — and the chunk before it
+      }
+    }
+    if (f.closed && busy) {
+      try { w.stdin.write(relay('k0') + '\n'); } catch { }
+      f.failed = await until(() => /child input: EPIPE/.test(journal()), 5000);
+      if (f.failed) {
+        try { w.stdin.write([JSON.stringify({ type: 'user', message: { role: 'user', content: [{ type: 'text', text: 'S1 a steer into the running turn' }] }, webui_msg_id: 'ig-s1', webui_steer: true }), said('ig-p4', 'P4 a message after it')].join('\n') + '\n'); } catch { }   // ONE chunk
+        try { w.stdin.write(relay('k1') + '\n'); } catch { }
+        f.after = await until(() => recs.some((r) => r.type === 'control_response' && r.response && r.response.request_id === 'ig-ck1'), 5000);   // taken after the chunk
+      }
+    }
+    fs.writeFileSync(path.join(d, 'go'), '');   // the leg's release: the CLI ends; the wrapper ends with it
+    const code = await Promise.race([ended, sleep(10000).then(() => 'running')]);
+    if (w.exitCode === null) { try { w.kill('SIGKILL'); } catch { } await ended; }
+    f.ended = code === 0;
+    const items = (r) => (r.items || []).map((it) => it.msgId);
+    return { f, recs, dropped: recs.filter((r) => r.type === 'queue_dropped').map((r) => ({ by: r.by, ids: items(r) })), tail: journal().slice(-300) };
+  };
+  const formedAll = (s) => Object.values(s.f).every(Boolean);
+  const [rr, rd, b0, bS, bO, k0, kR, l0, lCB, lSIB, lJ, s0, sR] = await Promise.all([remote(CW), remote(RED), bound(CW), bound(RED_SHIFT), bound(RED_OPEN),
+    cbBound(CW), cbBound(RED_CB), local(CW, false), local(RED_CB, false), local(RED_SIB, false), local(RED_JUMP, false), local(CW, true), local(RED_C1, true)]);
   if (!rr.closed || !rd.closed || !rr.up || !rd.up) ok(`NOT FORMED (the claude chat wrapper, remote): a transport never closed its input, or the next transport never started (runs ${rr.runs} / ${rd.runs})`, false, { rr, rd });
   else if (!rr.said && !rd.uncaught) ok('NOT FORMED (the claude chat wrapper, remote): the write into the closed transport failed in neither copy', false, { rr, rd });
   else {
@@ -171,12 +250,45 @@ const chatSection = (async () => {
     const d0 = b0.dropped[0], a0 = b0.answered[0];
     ok('r14953 (item 5), remote: 200 lines held through a reconnect — every one reaches the NEXT transport in its order, never one dropped; the person\'s message past the bound is REFUSED and PUT BACK (one queue_dropped, its cause «held», its words whole), said in the journal',
       b0.ids.length === 200 && b0.ids.every((x, i) => x === want[i]) && !b0.heldAt && b0.dropped.length === 1 && d0.by === 'held' && d0.items.length === 1 && d0.items[0].msgId === 'ig-p1' && d0.items[0].text === heldText && b0.saidPerson, brief(b0));
-    ok('…the relay past the bound is ANSWERED as failed by its own control_response (an error naming the bound), never written', b0.answered.length === 1 && a0.response.subtype === 'error' && /held input is at its bound of 200/.test(a0.response.error || '') && !b0.ids.includes('ig-c200'), b0.answered);
+    ok('…the relay past the bound is ANSWERED as failed by its own control_response (an error in plain words), never written', b0.answered.length === 1 && a0.response.subtype === 'error' && /could not hold this request/.test(a0.response.error || '') && !b0.ids.includes('ig-c200'), b0.answered);
     ok('…and the turn the refused message would have opened is not running: the person\'s next message after the reconnect reaches the CLI, never held', b0.laterAt && !b0.laterHeld, brief(b0));
     ok('RED (the release\'s bound — the oldest held line dropped, in a copy): ig-c0 and ig-c1 never reach the next transport and NOTHING says it — the message past the bound is written in their place, nothing put back, no answer',
       !bS.ids.includes('ig-c0') && !bS.ids.includes('ig-c1') && bS.heldAt && bS.ids.includes('ig-c200') && !bS.dropped.length && !bS.answered.length, brief(bS));
     ok('RED CONTROL (the refused turn left open, in a copy; its message put back as in the real one): the person\'s next message is HELD behind a turn that never started',
       bO.dropped.length === 1 && bO.laterHeld && !bO.laterAt, brief(bO));
+  }
+  // (4) r14967 C5: the write's callback at the bound
+  const want1 = Array.from({ length: 200 }, (_, i) => `ig-c${i + 1}`);
+  if (![k0, kR].every((s) => s.closed && s.formed && s.flushed)) ok('NOT FORMED (the claude chat wrapper, the callback at the bound): the first write\'s failure did not come after «200 pending», or the next transport never took the held lines', false, [k0, kR].map(brief));
+  else {
+    ok('r14967 C5, remote: a write that fails when 200 lines are already held is REFUSED at the bound by its own callback — the relay answered as failed in plain words, the 200 held lines reach the next transport in order',
+      k0.answered.length === 1 && k0.answered[0].response.subtype === 'error' && /could not hold this request/.test(k0.answered[0].response.error || '') && !k0.ids.includes('ig-c0') && k0.ids.length === 200 && k0.ids.every((x, i) => x === want1[i]), brief(k0));
+    ok('RED (the release\'s callback, in a copy): that failed line is LEFT to the child\'s exit — never answered, never at the next transport, said by nothing', !kR.answered.length && !kR.ids.includes('ig-c0') && kR.ids.length === 200, brief(kR));
+  }
+  // (5) LOCAL, the CLI's input gone: C3 (the failed write), the «exit» sibling (ONE record for the lines refused together), C2 (a jump)
+  const has = (s, id, by = 'exit') => s.dropped.some((r) => r.by === by && r.ids.includes(id));
+  const lb = (s) => ({ f: s.f, dropped: s.dropped, peer: s.recs.filter((r) => r.type === 'peer_result'), tail: s.tail });
+  if (![l0, lCB, lSIB, lJ].every(formedAll)) ok('NOT FORMED (the claude chat wrapper, local, the input gone): a CLI never closed its input, the first write never failed, the jump frame was never taken, or a wrapper did not end with its CLI', false, [l0, lCB, lSIB, lJ].map(lb));
+  else {
+    ok('r14967 C3, local: a write that FAILS after it was accepted (the CLI\'s input gone, no restart, no remote) is refused «exit» — the person\'s message put back by its own record', has(l0, 'ig-l1'), lb(l0));
+    ok('RED (the release\'s callback, in a copy): that message is «left to the child\'s exit» — put back by nothing', !lCB.dropped.some((r) => r.ids.includes('ig-l1')), lb(lCB));
+    const both = l0.dropped.filter((r) => r.ids.includes('ig-l2') || r.ids.includes('ig-l3'));
+    ok('r14967 C4 + the «exit» sibling: two messages written after the input is gone are refused «exit» and put back in ONE record (one toast)', both.length === 1 && both[0].by === 'exit' && both[0].ids.length === 2 && both[0].ids.includes('ig-l2') && both[0].ids.includes('ig-l3'), lb(l0));
+    ok('RED (the release\'s else, in a copy): a line written after the input is gone is dropped with a log line only — nothing put back', !lSIB.dropped.some((r) => r.ids.includes('ig-l2')), lb(lSIB));
+    const jb = (s) => s.recs.filter((r) => r.type === 'peer_result');
+    ok('r14967 C2, local: a jump\'s frame an idle process writes into the gone input goes BACK to its sender (its words, the CLI ended before it was written) — never answered «ran»',
+      jb(l0).some((r) => r.ok === false && r.text === JUMP_TEXT && /ended before it was written/.test(r.reason || '')) && !jb(l0).some((r) => r.ok === true), lb(l0));
+    ok('RED (the frame being written not matched, «ran» answered whatever happened, in a copy): the jump is answered «ran» and its words never go back', jb(lJ).some((r) => r.ok === true && r.mode === 'turn') && !jb(lJ).some((r) => r.ok === false), lb(lJ));
+  }
+  // (6) LOCAL, a running turn: C1 — a steer handed into the running turn, refused, opened no turn: that turn runs on
+  if (![s0, sR].every(formedAll)) ok('NOT FORMED (the claude chat wrapper, local, a running turn): the CLI never said its turn, its input never failed, or the relay after the chunk was never taken', false, [s0, sR].map(lb));
+  else {
+    const handedS = (s) => s.recs.some((r) => r.type === 'input_handover' && r.state === 'handed' && (r.msg_ids || []).includes('ig-s1'));
+    const queuedP = (s) => s.recs.some((r) => r.type === 'queued_input' && r.msg_id === 'ig-p4');
+    ok('r14967 C1, local: a steer handed into a RUNNING turn and refused is put back — never counted handed — and the turn runs on: the next message is HELD behind it, not refused',
+      has(s0, 'ig-s1') && !s0.dropped.some((r) => r.ids.includes('ig-p4')) && !handedS(s0) && queuedP(s0), lb(s0));
+    ok('RED (f81f3d608\'s undo for any turn frame and the hand-over counted whatever the write, in a copy): the refused steer is said handed and marks the running turn not running — the next message is forwarded and refused too',
+      handedS(sR) && sR.dropped.some((r) => r.ids.includes('ig-p4')) && !queuedP(sR), lb(sR));
   }
   return printOf(lines);
 })();

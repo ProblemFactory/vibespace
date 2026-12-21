@@ -625,61 +625,86 @@ let child = null;
 let childDead = true;
 let childExit = null;        // {code, signal} of the LAST child exit (the wrapper-signal record says what it knew)
 
-// r14953 (item 5): A HELD LINE IS NEVER DROPPED UNSAID — the input that waits (a kill's restart, a remote reconnect) holds at most
-// HELD_MAX lines; past it the NEW line is refused, never an older one, and SAID by its kind; a line with no CLI input left to take it
-// (no restart, no remote: the CLI has ended) is said the same way. A person's message: the put-back (queue_dropped — its words back
-// into the input box, its bubble's chip «removed», one toast), its cause «held» or the conversation's end «exit»; a jump's own frame:
-// its words back to its sender (jumpBack); a control request: its own control_response, an error by its request_id; any other line
-// (VibeSpace's own frame, an answer to the CLI's ask): its kind in the log line
+// r14953 (item 5), cured by 主开发 r14967 (round 399, C1–C4): A HELD LINE IS NEVER DROPPED UNSAID — the input that waits (a kill's
+// restart, a remote reconnect) holds at most HELD_MAX lines; past it the NEW line is refused, never an older one, and SAID by its kind;
+// a line with no CLI input left to take it (no restart, no remote: the CLI has ended, or its input is gone) is said the same way, its
+// cause «exit». A person's message: the put-back (queue_dropped — its words back into the input box, its bubble's chip «removed»), the
+// messages refused together in ONE record a cause (one toast); a jump's own frame: its words back to its sender (jumpBack, its code
+// true: «held» or «ended»); a control request: its own control_response, an error in plain words, by its request_id; any other line
+// (VibeSpace's own frame, an answer to the CLI's ask): its kind in the log line. Whoever sent it, the frame whose forwarding opened the
+// turn takes that opening back (C1); a frame handed into a running turn opened none, and that turn runs on
 const HELD_MAX = 200;
+let turnOpener = null;     // r14967 C1: the line whose forwarding opened the turn (forwardUser) — undone only while the CLI has not begun it
+let writingJump = null;    // r14967 C2: the jump entry whose frame is being written now (the drain's, an idle process's wake)
 function heldJumpOf(line) {
-  return promptQueue.find((q) => q.jump && q.line === line) || (jumpAct && jumpAct.entry && jumpAct.entry.line === line ? jumpAct.entry : null)
-    || (jumpRestart && jumpRestart.entry && jumpRestart.entry.line === line ? jumpRestart.entry : null);
+  const at = (e) => (e && e.line === line ? e : null);
+  return promptQueue.find((q) => q.jump && q.line === line) || at(writingJump) || at(jumpAwait) || (jumpAct && at(jumpAct.entry)) || (jumpRestart && at(jumpRestart.entry)) || null;
+}
+const refusedRows = { held: [], exit: [] };
+let refusedFlush = null;
+/** r14967 C4: the person's messages refused since the last flush — ONE queue_dropped a cause (one toast), at the loop's next turn or at
+ *  the wrapper's end (finalize), whichever comes first */
+function flushRefused() {
+  if (refusedFlush) { clearImmediate(refusedFlush); refusedFlush = null; }
+  for (const why of ['held', 'exit']) {
+    const rows = refusedRows[why].splice(0, refusedRows[why].length);
+    if (rows.length) record('queue_dropped', { ...droppedRecordFor(rows, { dropId: `${process.pid}-${++dropSeq}`, turnId: null }), by: why });
+  }
 }
 function refuseLine(line, why) {
   let o = null; try { o = JSON.parse(line); } catch { o = null; }
   const kind = o && typeof o.type === 'string' ? o.type : 'unreadable';
   const cause = why === 'held' ? `the held input is at its bound of ${HELD_MAX}` : 'the CLI has ended';
   const origin = o && typeof o.webui_origin === 'string' ? o.webui_origin : '';
+  if (turnOpener !== null && line === turnOpener && awaitingStart) { turnBusy = false; awaitingStart = false; turnOpener = null; }   // C1
   if (kind === 'user' && origin === 'jump') {
     const entry = heldJumpOf(line);
-    if (entry) { jumpBack(entry, why === 'held' ? "the agent's restart could not hold it" : 'its CLI ended before it was written', 'ended'); log(`input refused (${cause}): a jump's message — its words back to its sender`); return; }
+    if (entry) {
+      if (entry === jumpAwait) jumpAwait = null;
+      jumpBack(entry, why === 'held' ? 'the agent could not hold it while it restarted or reconnected' : 'its CLI ended before it was written', why === 'held' ? 'held' : 'ended');   // C2
+      log(`input refused (${cause}): a jump's message — its words back to its sender`);
+      return;
+    }
   } else if (kind === 'user' && !origin && typeof o.webui_msg_id === 'string' && o.webui_msg_id) {
-    // it never reached the CLI: what its sending set is undone — the turn it opened is not running (a later message is never held
-    // behind it), its copy settled and its kept files gone (as at a Stop's drop)
-    if (opensTurn(o)) { turnBusy = false; awaitingStart = false; }
-    const si = startingCopies.indexOf(o.webui_msg_id); if (si >= 0) startingCopies.splice(si, 1);
-    settleCopies([o.webui_msg_id]);
-    record('queue_dropped',{ ...droppedRecordFor([{ id: '', msgId: o.webui_msg_id, ts: Date.now(), text: frameText(o), attachments: frameAttachments(o) }], { dropId: `${process.pid}-${++dropSeq}`, turnId: null }), by: why });
-    log(`input refused (${cause}): the person's message ${o.webui_msg_id} put back into the input box`);
+    // it never reached the CLI: its copy settled and its kept files gone (as at a Stop's drop); a hand-over its accepted write counted ends
+    const mid = o.webui_msg_id;
+    const si = startingCopies.indexOf(mid); if (si >= 0) startingCopies.splice(si, 1);
+    const hi = handed.findIndex((h) => h.msgId === mid); if (hi >= 0) handed.splice(hi, 1);
+    settleCopies([mid]);
+    refusedRows[why === 'held' ? 'held' : 'exit'].push({ id: '', msgId: mid, ts: Date.now(), text: frameText(o), attachments: frameAttachments(o) });
+    if (!refusedFlush) refusedFlush = setImmediate(flushRefused);
+    log(`input refused (${cause}): the person's message ${mid} put back into the input box`);
     return;
   } else if (kind === 'control_request' && typeof o.request_id === 'string' && o.request_id) {
-    record('control_response', { response: { subtype: 'error', request_id: o.request_id, error: `not written to the CLI: ${cause}` } });
+    record('control_response', { response: { subtype: 'error', request_id: o.request_id, error: why === 'held' ? 'Not sent: the agent was restarting or reconnecting and could not hold this request.' : 'Not sent: the agent has ended.' } });   // C4: plain words
     log(`input refused (${cause}): the control request ${o.request_id} answered as failed`);
     return;
   }
   log(`input refused (${cause}): a ${origin ? origin + ' ' : ''}${kind} line not written — said here only`);
 }
-
+/** → whether it TOOK the line: written, or held for the CLI that takes it (r14967 C1) — a refused line was said by its kind */
 function sendChild(line) { // line WITHOUT trailing \n
   if (child && !childDead && child.stdin && child.stdin.writable && !jumpRestart) {   // r13983 N4: through a kill's restart every line waits, written after the stored settings
     // 主开发 r8121: the write's OWN callback says a failed write (an input already gone: EPIPE) — remote, the line goes back to the queue
-    // the reconnect flushes; local, the child's exit that follows says it as before. Never the wrapper's own end with a stack
+    // the reconnect flushes; through a kill's restart, to the held list for the new CLI; at the bound, refused «held»; local, refused
+    // «exit», said by its kind (r14967 C3). Never the wrapper's own end with a stack
     try { child.stdin.write(line + '\n', (err) => {
       if (!err) return;
-      const requeue = OFFSET_MODE && !shuttingDown && inputQueue.length < HELD_MAX;
-      log(`child input: ${(err && (err.code || err.message)) || err} — ${requeue ? 'the line is queued for the reconnect' : 'left to the child\'s exit'}`);
+      const waits = (OFFSET_MODE || jumpRestart) && !shuttingDown;
+      const requeue = waits && inputQueue.length < HELD_MAX;
+      log(`child input: ${(err && (err.code || err.message)) || err} — ${requeue ? (jumpRestart ? 'the line waits for the new CLI' : 'the line is queued for the reconnect') : shuttingDown ? 'left to the wrapper\'s end' : 'refused, said by its kind'}`);
       if (requeue) inputQueue.push(line);
-      else if (OFFSET_MODE && !shuttingDown) refuseLine(line, 'held');   // r14953 (item 5): the bound reached — said, never dropped unsaid
-    }); return; } catch {}
+      else if (!shuttingDown) refuseLine(line, waits ? 'held' : 'exit');
+    }); return true; } catch {}
   }
   if (OFFSET_MODE || jumpRestart) { // queue while the pipe is down — flushed after reconnect (r13973 J3: and through a kill's restart — flushed into the NEW CLI)
-    if (inputQueue.length >= HELD_MAX) { refuseLine(line, 'held'); return; }   // r14953 (item 5): the NEW line refused and said — an older held line is never dropped
+    if (inputQueue.length >= HELD_MAX) { refuseLine(line, 'held'); return false; }   // r14953 (item 5): the NEW line refused and said — an older held line is never dropped
     inputQueue.push(line);
     log(`queued input while disconnected (${inputQueue.length} pending)`);
-  } else {
-    refuseLine(line, 'exit');   // r14953 (item 5)'s sibling: the CLI has ended (no restart, no remote) — said by its kind, never dropped unsaid
+    return true;
   }
+  refuseLine(line, 'exit');   // r14953 (item 5)'s sibling: the CLI has ended or its input is gone (no restart, no remote) — said by its kind
+  return false;
 }
 
 // ── THE PROMPT QUEUE (2.369.354 — the head of this file says why) ──
@@ -969,12 +994,14 @@ function proveState() {
  *  buffer here — at the moment it really reaches the CLI, so a frame Stop dropped never reads as a sent one. */
 function forwardUser(line, o, buffered) {
   if (opensTurn(o)) { turnBusy = true; awaitingStart = true; }
+  if (opensTurn(o)) turnOpener = line;   // r14967 C1: this frame opened the turn — a refusal of it takes the opening back
   if (opensTurn(o) && /^\s*\/add-dir\b/.test(frameText(o))) relayed.addDirs++;   // B-60a0 U3 (r13950 (2)): a folder added here is not carried to a new process — its notice says so
   if (stopHold && personSpoke(o)) endStopHold("the person's message reached the CLI");
   const mid = o && typeof o.webui_msg_id === 'string' ? o.webui_msg_id : '';
   if (mid && copies.has(mid)) { noteWritten(mid); startingCopies.push(mid); } // its own turn's user record is its witness (the init)
-  sendChild(line);
+  if (!sendChild(line)) return false;   // r14967 C1: refused (said by its kind) — no history line for it
   if (buffered) { buffer += line + '\n'; schedulePersist(); }
+  return true;
 }
 
 /** B-fcd6 (r5807's fifth law): THE HOLD ENDS AT THE PERSON'S NEXT OWN FRAME and at nothing else — a frame that opens a turn, carries a
@@ -1120,7 +1147,7 @@ function rewriteCopy(msgId, o) {
 function handOver(line, { buffered = false, msgId = '', id = null, via = 'enter' } = {}) {
   if (stopHold) endStopHold("the person's message was handed to the turn");   // only the person's frames are handed (submitUser / the ⚡)
   noteWritten(msgId);
-  sendChild(line);
+  if (!sendChild(line)) return;   // r14967 C1: refused (said by its kind, put back) — never counted handed, never a history line
   if (buffered) { buffer += line + '\n'; schedulePersist(); }
   handed.push({ id: id || `h${++handSeq}-${process.pid}`, msgId, ts: Date.now(), phase: 'handed' });
   record('input_handover', { state: 'handed', msg_ids: msgId ? [msgId] : [], via });
@@ -1355,7 +1382,10 @@ function drainPromptQueue() {
   const next = promptQueue.shift();
   publishQueue();
   let o = null; try { o = JSON.parse(next.line); } catch {}
-  forwardUser(next.line, o, next.buffered);
+  writingJump = next.jump ? next : null;   // r14967 C2: a refusal of the jump's frame finds its entry
+  let took = false;
+  try { took = forwardUser(next.line, o, next.buffered); } finally { writingJump = null; }
+  if (!took) { log(`a held frame refused at its drain (${promptQueue.length} still held) — said by its kind; the next one drains now`); drainPromptQueue(); return; }   // r14967 C1: no turn opened — none waits behind it
   if (next.jump) { jumpWritten(next); jumpAwait = next; }   // B-60a0 U3: the jump's message is the CLI's now — its act ends; r13983 N6: kept until the CLI's next init
   if (next.goalWas && next.forJump) armGoalBound(next.forJump);   // r13973 J8: the message waits behind the clearing — bounded
   if (next.stamp) sayStamp(next.msgId, next.stamp); // B-437e: it reached the CLI now
@@ -1519,8 +1549,9 @@ function takeJumpFrame(msg) {
   const answer = (mode, jump) => record('peer_result', { ok: true, mode, jump: { level, ...jump } });
   if (!turnBusy && !cliOwesTurn && !stopping && !jumpRestart && !jumpAct) {   // no turn runs: the wake it is, its level unused
     let o = null; try { o = JSON.parse(entry.line); } catch { }
-    forwardUser(entry.line, o, false);
-    answer('turn', { did: 'ran' });
+    writingJump = entry;   // r14967 C2: a refusal of its frame finds its entry (its words back, its code true)
+    try { forwardUser(entry.line, o, false); } finally { writingJump = null; }
+    if (!entry.handedBack) answer('turn', { did: 'ran' });   // r14967 C2: a refused frame went back — never «ran»
     return;
   }
   if (!turnBusy || stopping || cliOwesTurn || jumpRestart || jumpAct) {   // no turn of its own to stop now: FIRST once one can
@@ -2290,6 +2321,7 @@ let shuttingDown = false;
 function finalize(exitCode, signal) {
   if (jumpAwait) { const q = jumpAwait; jumpAwait = null; jumpBack(q, 'its CLI ended before it ran', 'ended'); }   // r13983 N6: drained, but the CLI never began its turn
   for (const q of promptQueue.slice()) if (q.jump) jumpBack(q, 'its CLI ended before it ran', 'ended');   // B-60a0 U3: a waiting jump's words go back
+  flushRefused();   // r14967 C4: the messages refused meanwhile, said ONCE before the end (the loop's next turn never comes)
   shuttingDown = true;
   // Flush any remaining partial line
   const rest = lineBufB.toString('utf8').trim();

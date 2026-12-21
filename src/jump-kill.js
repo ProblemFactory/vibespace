@@ -94,6 +94,7 @@ const JUMP_LOST = Object.freeze({
   goal: 'clearing the running goal did not end in time',
   unstarted: 'its turn did not start after the stop',   // B-60a0 U4 (r14081 R1): the stopped turn ended and the app-server started nothing, nor let the wrapper start it
   restart: 'the new process did not hold it in its queue',   // B-60a0 U5 (r14363 (a)): known gone at a restart — read to its end without it, the drain's chance over
+  held: 'the agent could not hold it while it restarted or reconnected',   // r14967 C2: refused at the held input's bound — the agent has not ended
 });
 const jumpLostText = (j) => `The message from ${j.sender} did not run: ${JUMP_LOST[j.lost] || JUMP_LOST.ended}. It reaches this conversation on its next turn.`;
 

@@ -14240,7 +14240,7 @@ export default {
   // lane stop-refills-composer: Stop puts the dropped queue back into the composer (the toast)
   "Stop put {n} queued message(s) back into the input box": "已停止 — {n} 条排队的消息已放回输入框",
   "The conversation ended — {n} queued message(s) put back into the input box": "对话已结束——{n} 条排队的消息已放回输入框",
-  "While the agent was restarting or reconnecting it could not hold {n} more message(s) — put back into the input box": "智能体重启或重连期间无法再暂存 {n} 条消息——已放回输入框",
+  "While the agent was restarting or reconnecting it could not hold {n} more message(s) — put back into the input box": "agent 重启或重连期间放不下更多消息——{n} 条已放回输入框",
   ", {n} had already started and was stopped — put back too": "，{n} 条已开始运行、被停止，也放回了",
   "{k} attached image(s) were not put back — attach them again": "{k} 张附带的图片没有放回 — 请重新附加",
   "{k} other attachment(s) were not put back — attach them again": "另有 {k} 个附件没有放回 — 请重新附加",
@@ -18923,6 +18923,7 @@ export default {
   "The message from {sender} did not run: the agent ended before it could. It reaches this conversation on its next turn.": "来自 {sender} 的消息没有运行：智能体在它运行前就结束了。它会在这个对话的下一轮送达。",   // row B-60a0 U3 follow (主开发 r13973 J6, lane card-door-in-chat): a jump the receiver was told about did not run
   "The message from {sender} did not run: its turn did not start after the stop. It reaches this conversation on its next turn.": "来自 {sender} 的消息没有运行：停下之后，它的那一轮没有开始。它会在这个对话的下一轮送达。",   // row B-60a0 U4 (主开发 r14081 R1, lane card-door-in-chat): the stopped turn ended and its turn did not start
   "The message from {sender} did not run: the new process did not hold it in its queue. It reaches this conversation on its next turn.": "来自 {sender} 的消息没有运行：新进程的队列里没有它。它会在这个对话的下一轮送达。",   // row B-60a0 U5 (主开发 r14361 / r14363, lane card-door-in-chat): the kill proves its row on the new process
+  "The message from {sender} did not run: the agent could not hold it while it restarted or reconnected. It reaches this conversation on its next turn.": "来自 {sender} 的消息没有运行：agent 重启或重连期间放不下它。它会在这个对话的下一轮送达。",   // row 主开发 r14967 C2 (lane card-door-in-chat): a jump refused at the held input's bound
   "Jumped — {sender} ended the {cli} process (the last resort): what it already did stays, and the message waits in the queue of the new process.": "插队 —— {sender} 结束了 {cli} 进程（最后手段）：已完成的内容保留，这条消息在新进程的队列里等待。",   // row B-60a0 U5 (主开发 r14361 / r14363, lane card-door-in-chat): the kill proves its row on the new process
   "The running goal was paused for the message, but the new process holds it active again.": "为了这条消息，正在进行的目标被暂停了，但新进程又让它处于进行状态。",   // row B-60a0 U5 (主开发 r14361 / r14363, lane card-door-in-chat): the kill proves its row on the new process
   "The message from {sender} did not run: clearing the running goal did not end in time. It reaches this conversation on its next turn.": "来自 {sender} 的消息没有运行：清除正在进行的目标没能及时结束。它会在这个对话的下一轮送达。",   // row B-60a0 U3 follow (主开发 r13973 J6, lane card-door-in-chat): a jump the receiver was told about did not run
