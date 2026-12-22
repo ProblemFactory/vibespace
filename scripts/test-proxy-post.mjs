@@ -738,7 +738,12 @@ ok('unblocker still mounted AFTER auth (no open proxy)', unblockerAt >= 0 && sv.
   } finally { console.error = say; }
   // THE WIRING, by what comes out: the hub's form of the package runs these steps — the page's own address stands in the head's script as it is, a «$» in it too (the package reads one as a pattern)
   const page = http.createServer((q, r) => { r.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }); r.end('<head></head>'); }); await new Promise((r) => page.listen(0, '127.0.0.1', r));
-  const headOf = async (make) => { const s = http.createServer(express().use(make({ prefix: '/proxy/' }))); await new Promise((r) => s.listen(0, '127.0.0.1', r)); try { return await (await fetch(`http://127.0.0.1:${s.address().port}/proxy/http://127.0.0.1:${page.address().port}/a?b=$&c`)).text(); } finally { s.closeAllConnections(); await new Promise((r) => s.close(r)); } };
+  const headOf = async (make) => {   // the server serves until it is closed: no port is picked and let go (test-architecture §81d reads one line)
+    const s = http.createServer(express().use(make({ prefix: '/proxy/' })));
+    await new Promise((r) => s.listen(0, '127.0.0.1', r));
+    try { return await (await fetch(`http://127.0.0.1:${s.address().port}/proxy/http://127.0.0.1:${page.address().port}/a?b=$&c`)).text(); }
+    finally { s.closeAllConnections(); await new Promise((r) => s.close(r)); }
+  };
   const mine = await headOf((c) => answered(Unblocker, c)), bare = await headOf((c) => new Unblocker(c));
   ok('the text steps are the ones the hub\'s own form of the package runs; RED (the package as it is): the address in its script is not the page\'s', mine.includes('/a?b=$&c"') && !bare.includes('/a?b=$&c"') && bare.includes('unblockerInit('), JSON.stringify([mine, bare]));
   page.closeAllConnections(); await new Promise((r) => page.close(r));
