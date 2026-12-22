@@ -186,7 +186,7 @@ function savedAtStart({ resume, resumeId, fork, keeperSid, savedPicks } = {}) {
 function savedByHub(note, id, config) {
   if (!note || !id) return note || null;
   const next = note.id === String(id) ? { ...note } : { ...NONE_SAVED, id: String(id) };
-  for (const k of RESTART_STATES) if (config && typeof config[k] === 'string' && config[k].trim()) next[k] = config[k].trim().slice(0, 128);
+  for (const k of RESTART_STATES) if (config && typeof config[k] === 'string') next[k] = config[k].trim().slice(0, 128);   // ('' = a pick taken away)
   return next;
 }
 

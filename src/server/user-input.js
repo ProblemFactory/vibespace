@@ -129,7 +129,7 @@ function createUserInputSender({ activeSessions, adapterRegistry, BUFFERS_DIR, b
     // decision (the page asked the same table, a held message included); `door: 'enter'` = a door with no keys of its own
     // (the For-you reply, a design comment, a doc comment) — it follows the conversation's Enter door
     if (door === 'enter' && human) steer = enterSteers(sessionId, session);
-    if (human) { const typed = require('../stated-picks.js').typedModelOf(text); if (typed) session._typedModel = typed; }   // 主开发 r15029: a `/model` a person typed — a hand change once the CLI's echo confirms it (claude-stream-json)
+    if (human) { const typed = require('../stated-picks.js').typedModelOf(text, { running: !!session._isStreaming }); if (typed) session._typedModel = typed; }   // 主开发 r15029: a `/model` a person typed — a hand change once the CLI's echo confirms it in its own turn (claude-stream-json)
     const msgId = givenMsgId || (Date.now() + '-' + Math.random().toString(36).slice(2, 8));
     // NOTE: the user's message text is sent VERBATIM. Task context and
     // status-override notices are delivered through the harness's OWN

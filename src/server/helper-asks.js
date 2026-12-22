@@ -54,6 +54,7 @@ const { setAsksObserver, redrawAsk } = require('../normalizers');
 const { answerPermission } = require('./permission-answer'); // THE one permission answer (lane J r2) — written only after the table says so
 const { takeBack } = require('./input-road.js');   // an Allow that has not gone yet: a Deny on the same question takes its place (主开发 r15374)
 const { answerFromRecord } = require('../agent-tool-rules.js'); // verify r6 F6: the answer's input + updates derived from the server's own record
+const { PLAN_TOOLS } = require('../main-ask.js');
 
 let syncAtRead = new WeakSet();   // B-44f3: the sessions whose sync waits for For you's read (one waiter each; a new install starts empty)
 let deps = null;               // { userTodos, sessionKeyFor, activeSessions, log, persistAskedAt, road, broadcast }
@@ -425,8 +426,10 @@ function answerFrame(data, { activeSessions = deps && deps.activeSessions, adapt
   const shaped = serverDeny ? { ok: true, data: { ...data } } : answerFromRecord(recordOf(target.session, data.requestId), { ...data, denyMessage: undefined });
   if (!shaped.ok) { redrawAsk(target.session, data.requestId); const words = `This answer was not sent: ${shaped.why}. Nothing was sent.`; return { ok: false, code: 'permission-mismatch', state: v.state, words, why: words }; }
   let held = false;
+  const ownPlan = !serverDeny && ownPlanAsk(target.session, data.requestId);   // read at the press, while its card stands
   const went = () => {   // B-54e3 unit 6: a second reply says settled from here on, its card there or not
     keepAnswered(target.session, data.requestId, state, !!shaped.data.approved);
+    if (ownPlan) target.session._planAllowed = shaped.data.approved === true;   // 主开发 r15159: the person's word on the plan, noted when it WENT (r15727): one that waits may be taken off by a Stop or never arrive, and a «plan» left after that was left by the CLI alone
     if (held) wentLater?.();
   };
   const told = endsOfAnswer(target, data, { serverDeny, sent: went });
@@ -435,6 +438,13 @@ function answerFrame(data, { activeSessions = deps && deps.activeSessions, adapt
   held = !!res.held;
   if (held) noteOnTheWay(target.session, data.requestId, !!shaped.data.approved);
   return { ok: true, state: v.state, payload: res.payload, ...(held ? { held } : {}) };
+}
+
+/** 主开发 r15159: is this request the MAIN conversation's own plan (a card of its chat, never a helper's)? A person's allow of it — this road
+ *  alone, never a rule's or the bypass door's answer — is what lets the mode the CLI goes on in replace a saved «plan» (claude-stream-json) */
+function ownPlanAsk(session, requestId) {
+  const rid = String(requestId), list = session._normalizer && Array.isArray(session._normalizer.messages) ? session._normalizer.messages : [];
+  return list.some((m) => m && m.permission && m.permission.requestId != null && String(m.permission.requestId) === rid && PLAN_TOOLS.includes(m.permission.toolName));
 }
 
 /** Does this live session know the request — a helper's ask on its parent

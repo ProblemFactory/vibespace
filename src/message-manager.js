@@ -57,8 +57,8 @@ const HANDLED_SYSTEM_SUBTYPES = new Set([
   // (src/server/stdout/claude-stream-json.js) turns it into the spinner label,
   // _streamingKind and the Compact-now card's stage; a card per status flip
   // would be two per compaction. The same subtype also carries the CLI's
-  // permission-mode echo ({status:null, permissionMode}) — also card-less, and
-  // the consumer deliberately ignores that one.
+  // permission-mode echo ({status:null, permissionMode}) — also card-less: the
+  // consumer adopts the mode as it does an init's (主开发 r15159).
   'status',
   // Fire-and-forget full command-list push (2.1.257). Card-less by design:
   // it re-points the composer's completion list, it is not an event.

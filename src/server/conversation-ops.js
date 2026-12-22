@@ -91,7 +91,8 @@ function renameSession(deps, data) {
   if (trimmedName) { const owed = PICKS.handChange(session, { name: trimmedName }); if (owed) session._picks = owed; }   // 主开发 r15027: a rename before its own id is the name that lands
   // lane peer-card-sender (③): an outside rename (an agent, a script) lands where the sidebar's own rename does —
   // user-state `customNames[<backend>:<id>]`, broadcast to every client — and the name is explicit (②)
-  if (trimmedName) { session._nameExplicit = true; const key = getSessionKey(session); if (key && typeof setCustomName === 'function') { try { setCustomName(key, trimmedName); } catch (e) { console.warn('[rename] custom name not stored:', e && e.message); } } }
+  // r15159: a list that could not take it now: the name stays owed, as any hand change does (src/stated-picks.js)
+  if (trimmedName) { session._nameExplicit = true; const key = getSessionKey(session); if (key && typeof setCustomName === 'function') { try { setCustomName(key, trimmedName); } catch (e) { console.warn('[rename] custom name not stored:', e && e.message); if (!PICKS.owes(session)) session._picks = PICKS.lateChange({ name: trimmedName }); } } }
   // Write the new name back into the AGENT's own store when the
   // harness has somewhere to write it (caps.renameWriteback — codex's
   // thread name; claude's JSONL has no title field). Never a backend id.
@@ -114,7 +115,7 @@ function renameSession(deps, data) {
       parentThreadId: session.parentThreadId || null,
       permissionMode: session._permissionMode || null,
       effort: session._effort || null,
-      ...(session._picks === undefined ? {} : { picks: session._picks }),   // 主开发 r15027: the name the conversation owes itself is in its record too
+      ...(PICKS.owes(session) ? { picks: session._picks } : {}),   // 主开发 r15027: the name the conversation owes itself is in its record too (one that landed is marked there by its own writer, below)
       createdAt: session.createdAt,
       webuiSessionId: targetId,
       mode: session.mode || 'terminal',
@@ -362,58 +363,67 @@ function opsOver(getDeps) {
     return task;
   }
 
-  /** THE STATED PICKS LAND (主开发 r15027 / r15029, lane lg-providers; the rule is PURE src/stated-picks.js): every live conversation that
-   *  owes the picks it was opened with has them saved the moment it has its OWN id (a fork waits past its source's) — once, into empty
+  /** THE STATED PICKS LAND (主开发 r15027 / r15029 / r15159, lane lg-providers; the rule is PURE src/stated-picks.js): every live conversation
+   *  that owes the picks it was opened with has them saved the moment it has its OWN id (a fork waits past its source's) — once, into empty
    *  fields only — by the store's one writer (`savePicks`). A list that cannot be read or written now leaves them owed (kept in the
-   *  session's record: a restart asks again). A record from before this rule owes the model and the effort it was BORN with, once. */
+   *  session's record: a restart asks again); a hand change it could not take lands with them, over the pick before. What a run that ENDED
+   *  still owes (`noteRun`) lands first: a later run's own change goes over it. The record says «landed» once the list is on disk. */
   function settlePicks() {
     const active = D().activeSessions, save = D().savePicks;
     if (!active || typeof active.values !== 'function' || typeof save !== 'function') return 0;
-    const rows = [], due = [];
-    for (const s of active.values()) {
-      if (!s || s._picks === undefined || s._metaUnread) continue;   // (a record the hub could not read yet says nothing: its own read brings it)
-      if (s._picks === null) keepPicks(s, PICKS.olderPicks(s, olderFactsOf(s)));
-      const v = PICKS.landingOf(s), key = v ? ownKeyOf(s) : null;
-      if (key) { due.push(s); rows.push({ key, ...v }); }
-    }
-    if (!due.length) return 0;
+    const rows = [], due = [], ended = endedOwing(active);
+    const take = (s) => { const v = PICKS.landingOf(s), key = v ? ownKeyOf(s) : null; if (key) { due.push(s); rows.push({ key, ...v }); } };
+    for (const s of ended.values()) take(s);
+    for (const s of active.values()) if (s && !s._metaUnread) take(s);   // (a record the hub could not read yet says nothing: its own read brings it)
+    if (!due.length) { askLanded(); return 0; }
     let n = null; try { n = save(rows); } catch (e) { console.warn(`[picks] ${rows.map((r) => r.key).slice(0, 5).join(', ')}: not saved — ${e && e.message}`); }
     if (n === null) return 0;   // still owed: the next notify asks again
-    due.forEach((s, i) => { s._savedAtStart = savedByHub(s._savedAtStart, ownIdOf(s), rows[i].config); keepPicks(s, { ...PICKS.SAVED }); });   // r15096: the hub's own save is no change by the person
+    due.forEach((s, i) => {
+      if (!s.endedRun) { noteSaved(s, rows[i]); keepLanded(s); return; }
+      ended.delete(s.endedRun); for (const l of active.values()) if (l && ownIdOf(l) === ownIdOf(s)) noteSaved(l, rows[i]);   // (the run that came after it: no pick made since it began)
+    });
+    askLanded();
     return n;
   }
+  /** A pick is settled in memory at once, in the session's RECORD once the list that holds it is ON DISK (`picksLanded`; false = not yet, the
+   *  store writes it again): the hub ending in between finds it owed still. One question at a time, asked again at the next notify. */
+  const unkept = new Map(); let asking = false;   // session → the «landed» it keeps then
+  function keepLanded(s) { s._picks = { ...PICKS.SAVED }; unkept.set(s, s._picks); }
+  function askLanded() {
+    if (asking || !unkept.size) return;
+    const landed = D().picksLanded, batch = [...unkept], mark = () => { for (const [s, p] of batch) { if (unkept.get(s) === p) unkept.delete(s); if (s._picks === p) keepPicks(s, p); } };
+    if (typeof landed !== 'function') { mark(); return; }
+    asking = true;
+    Promise.resolve().then(landed).then((ok) => ok !== false, () => false).then((ok) => { asking = false; if (ok) { mark(); askLanded(); } });
+  }
   const ownIdOf = (s) => s.claudeSessionId || s.backendSessionId || null;
-  /** the conversation's own key, once it has its own id (never a fork's source, never the run's) */
+  /** r15096: the hub's own save is no change by the person — the run's note takes it (a `leaving` row writes only over the mode it names, and
+   *  this write does not say whether it did: its permission is not noted) */
+  function noteSaved(s, { config, leaving }) { const { permission, ...rest } = config || {}; s._savedAtStart = savedByHub(s._savedAtStart, ownIdOf(s), leaving ? rest : { ...rest, permission }); }
+  /** the conversation's own key, once it has its own id (never a fork's source: the question is liveForkPending's — a codex fork keeps the
+   *  raw flag for life — never the run's) */
   function ownKeyOf(s) {
-    if (s._forkRequested || !(s.backendSessionId || s.claudeSessionId)) return null;
+    if (!(s.backendSessionId || s.claudeSessionId) || require('../claude-lock-capture.js').liveForkPending(s)) return null;
     try { return D().getSessionKey(s) || null; } catch { return null; }
   }
-  function keepPicks(s, picks) { s._picks = picks; try { if (typeof D().keepPicks === 'function') D().keepPicks(s, picks); } catch (e) { console.warn(`[picks] the record was not written — ${e && e.message}`); } }
+  function keepPicks(s, picks) { s._picks = picks; try { if (!s._metaUnread && typeof D().keepPicks === 'function') D().keepPicks(s, picks); } catch (e) { console.warn(`[picks] the record was not written — ${e && e.message}`); } }
   /** which knobs the harness reads back from the conversation's own record (never saved here: that record follows every change) */
   function readsOf(backend) { let st = null; try { st = require('../harnesses').harnessOf(backend || 'claude').store; } catch { st = null; } return { model: typeof (st && st.lastTurnModel) === 'function', effort: typeof (st && st.lastTurnEffort) === 'function' }; }
-  /** what the older record's rule asks: BORN by its create (only a harness whose resume is marked in the record can prove it), and the
-   *  instance's own defaults now */
-  function olderFactsOf(s) {
-    const b = s.backend || 'claude', cfg = D().pickSettings || {};
-    let marks = false; try { marks = require('../harnesses').harnessOf(b).spawn.resumeMayFork === true; } catch { marks = false; }
-    const dflt = (k) => { try { return cfg.harnessDeclares(b, k) ? String(cfg.harnessSetting(b, k) ?? '') : ''; } catch { return ''; } };
-    return { born: marks && !s._resumeSpawn && !s._forkRequested && !s._forkSourceId, defaults: { model: dflt('defaultModel'), effort: dflt('defaultEffort') }, reads: readsOf(b) };
-  }
-  /** A HAND CHANGE of a running conversation (the last one wins): before its own id it joins what is owed; after it, it is saved over
-   *  the pick before. `change` = {model | effort | permission}; `leaving` = only where that is the saved permission. Never called for a
-   *  fallback, a limit's step down, a lock's repin or any other switch the hub or the CLI made. */
+  /** A HAND CHANGE of a running conversation (the last one wins): while something is owed it joins that; else it is saved over the pick
+   *  before, and one the store cannot take now stays owed. `change` = {model | effort | permission}; `leaving` = only where that is the
+   *  saved permission. Never called for a fallback, a limit's step down, a lock's repin or any other switch the hub or the CLI made. */
   function handPick(s, change, { leaving = '' } = {}) {
     if (!s || !change || s.mode !== 'chat') return false;
+    if (endedOwing(D().activeSessions).size) settlePicks();   // what a run before it still owes lands first
     const reads = readsOf(s.backend);
-    if (PICKS.owes(s)) { if (leaving && s._picks.permission !== leaving) return false; const next = PICKS.handChange(s, change, { reads }); if (next) keepPicks(s, next); return true; }
-    const config = {}; for (const k of ['model', 'effort', 'permission']) if (change[k] && !reads[k]) config[k] = change[k];
+    if (PICKS.owes(s)) { const next = PICKS.handChange(s, change, { reads, leaving }); if (next) keepPicks(s, next); return !!next; }
+    const config = {}; for (const k of ['model', 'effort', 'permission']) if (k in change && !reads[k]) config[k] = String(change[k] || '').trim();   // (empty = taken away: the saved one goes)
     const key = ownKeyOf(s), save = D().savePicks;
     if (!key || typeof save !== 'function' || !Object.keys(config).length) return false;
-    try {
-      const n = save([{ key, config, over: Object.keys(config), leaving }]);
-      if (n === 1 || (n === 0 && !leaving)) { s._savedAtStart = savedByHub(s._savedAtStart, ownIdOf(s), config); keepPicks(s, s._picks); }   // (r15096: the run's own word, noted as saved; 0 = it stood there already)
-      return n === 1;
-    } catch (e) { console.warn(`[picks] ${key}: a hand change was not saved — ${e && e.message}`); return false; }
+    let n = null; try { n = save([{ key, config, over: Object.keys(config), leaving }]); } catch (e) { console.warn(`[picks] ${key}: a hand change was not saved, it stays owed — ${e && e.message}`); }
+    if (n === null) { keepPicks(s, PICKS.lateChange(config, { leaving })); return false; }
+    if (n === 1 || !leaving) { noteSaved(s, { config }); keepLanded(s); askLanded(); }   // (0 = it stood there already)
+    return n === 1;
   }
 
   /** THE BIRTH GROUP IS A MEMBERSHIP (lane open-task-binds — the owner 2026-10-23: the lanes an automation opened with --task
@@ -934,6 +944,10 @@ function automationVerbs({ activeSessions, groupsOf = () => [], lineageOf = null
 // the key), the newest RUNS_KEPT
 const RUNS_KEPT = 500;
 const endedRuns = new WeakMap();   // activeSessions → Map(webui id → runValuesOf)
+// …AND WHAT IT STILL OWED (主开发 r15159, src/stated-picks.js): a pick made while the store took nothing does not end with its run — settlePicks
+// lands it, before any live one. Its own id known, and never a fork's source. The same list, the same bound
+const endedPicks = new WeakMap();   // activeSessions → Map(webui id → the few facts settlePicks reads)
+const endedOwing = (activeSessions) => (activeSessions && endedPicks.get(activeSessions)) || new Map();
 function noteRun(activeSessions, id, session) {
   const v = runValuesOf(session);
   if (!v || !activeSessions || typeof id !== 'string' || !id) return;
@@ -941,6 +955,19 @@ function noteRun(activeSessions, id, session) {
   if (!runs) endedRuns.set(activeSessions, runs = new Map());
   runs.delete(id); runs.set(id, v);
   if (runs.size > RUNS_KEPT) runs.delete(runs.keys().next().value);
+  if (!PICKS.owes(session) || !v.ids.length || require('../claude-lock-capture.js').liveForkPending(session)) return;
+  let owing = endedPicks.get(activeSessions);
+  if (!owing) endedPicks.set(activeSessions, owing = new Map());
+  owing.delete(id); owing.set(id, { endedRun: id, mode: session.mode, backend: session.backend, claudeSessionId: session.claudeSessionId || null, backendSessionId: session.backendSessionId || null, _effort: session._effort, _picks: session._picks });
+  session._picks = { ...PICKS.SAVED };   // (its end is noted by more than one body: owed once)
+  if (owing.size > RUNS_KEPT) owing.delete(owing.keys().next().value);
+}
+/** WHAT STOOD BEFORE A PERSON's «plan» (主开发 r15159) → {mode: what the run was in, saved: the permission saved then, '' = none}, or null where
+ *  that is not known: an allowed plan that goes back to that mode puts that pick back (src/server/stdout/claude-stream-json.js). */
+function beforePlan(s) {
+  const p = PICKS.owes(s) ? s._picks : {}, n = s._savedAtStart, own = s.claudeSessionId || s.backendSessionId;
+  const saved = p.permission || (Array.isArray(p.over) && p.over.includes('permission')) ? p.permission || '' : !n ? null : n.id && n.id !== String(own) ? '' : n.permission || '';
+  return saved === null ? null : { mode: s._permissionMode || 'default', saved };
 }
 /** The values of the run a restart names: noted at its end, or read off it while the hub still lists it; null = not known. */
 function runOf(activeSessions, id) {
@@ -950,6 +977,6 @@ function runOf(activeSessions, id) {
 }
 
 module.exports = {
-  OPEN_REASON, OPEN_TIMEOUT_MS, noteRun, runOf,
+  OPEN_REASON, OPEN_TIMEOUT_MS, noteRun, runOf, beforePlan,
   OPEN_ID_WAIT_MS, provide, callOp, renameSession, automationVerbs, forDeps, opsOver, specTables, openDefaults, limitChoices, catalogLevels, ...sharedOps,
 };

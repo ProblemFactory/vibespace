@@ -1193,6 +1193,9 @@ function setup({ dataDir, wss, WS_OPEN, getSyncStore, activeSessions, auth, getH
     if (n) writeUserState(next);
     return n;
   };
+  /** …ON DISK (r15159: a session's record says its picks landed only then) → a promise: true once what the list owes now is written, false
+   *  when that write failed or passed the writer's bound (kept, written again) */
+  router.picksLanded = () => landedOf(userStateHold);
   /** r1054 (7): THE NAME'S LANDING, for the rename verb — a promise: true once the list ON DISK holds `name` for `key` (at once when
    *  it already does), false when the write that carries it failed or passed the writer's bound (kept, written again) */
   //   (r1092's law: at once only when the landed list, the write in flight and the pending list all hold that name — a rename BACK to

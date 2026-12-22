@@ -333,7 +333,7 @@ export function createPlan(v = {}) {
       browserProfileId: v.browserProfileId || undefined,
       browserProfileOrigin: v.browserProfileOrigin || undefined,
       worktree: !!v.worktreeSupported && !!v.worktree,
-      untouched: v.untouched || undefined,   // 主开发 r15027: the rows still on the form's prefill (untouchedRows) — sent as ever, never saved as picks
+      untouched: v.untouched ? [...v.untouched, ...(String(v.name || '').trim() ? [] : ['name'])] : undefined,   // 主开发 r15027: the rows still on the form's prefill (untouchedRows) — sent as ever, never saved as picks; r15159: a blank name too (the folder's was sent for it)
     },
   };
 }

@@ -1263,16 +1263,22 @@ function create({ activeSessions, engine, CLAUDE_STREAM_TYPES, _seenStreamTypes,
           // mid-session switch look reverted after a restart/reattach).
           // the model the CLI says it runs (round 9): what a conversation that asks for nothing is held to (src/server/model-ask.js)
           if (msg.type === 'system' && msg.subtype === 'init' && !msg.parent_tool_use_id && typeof msg.model === 'string' && msg.model) { try { require('../model-ask.js').noteCliModel(session, msg.model, { readSessionMeta, writeSessionMeta }); } catch { } }   // told AFTER the record (below)
-          if (msg.type === 'system' && msg.subtype === 'init' && typeof msg.permissionMode === 'string' && msg.permissionMode
+          // …and ({status: null, permissionMode}) the moment it moves to another by itself (r15159: a turn that ends on an allowed plan has
+          // no init after it — the next run would start in «plan» again)
+          if (msg.type === 'system' && (msg.subtype === 'init' || msg.subtype === 'status') && !msg.parent_tool_use_id && !msg.isSidechain && typeof msg.permissionMode === 'string' && msg.permissionMode
               && session._permissionMode !== msg.permissionMode) {
-            // 主开发 r15027: a PLAN the person approved — the CLI says it left «plan»: a saved «plan» would start the next run in it again; no other
-            // mode the CLI moves to by itself is anybody's pick
-            if (session._permissionMode === 'plan') { try { require('../conversation-ops.js').handPick(session, { permission: msg.permissionMode }, { leaving: 'plan' }); } catch { } }
+            // 主开发 r15027: a PLAN the person approved (r15159: only then — the allow of that ask in this run, src/server/helper-asks.js; the CLI
+            // leaving «plan» on its own keeps the strict side) — a saved «plan» would start the next run in it again; no other
+            // mode the CLI moves to by itself is anybody's pick: back in the mode it was in before the person's «plan», the pick from before
+            // that stands again (none ⇒ none; `_beforePlan`), never that mode as a pick
+            if (session._permissionMode === 'plan' && session._planAllowed) { try { const was = session._beforePlan; require('../conversation-ops.js').handPick(session, { permission: was && was.mode === msg.permissionMode ? was.saved : msg.permissionMode }, { leaving: 'plan' }); } catch { } }
+            session._planAllowed = false; session._beforePlan = msg.permissionMode === 'plan' ? require('../conversation-ops.js').beforePlan(session) : null;   // (the CLI's word may come before its answer to the person's switch, below)
             session._permissionMode = msg.permissionMode;
             // round 3 (smaller 3): DURABLE — re-derived only while the CLI runs; a kill in the window resumed the conversation
             // in the OLD mode (a person who had left plan mode found it again)
             if (session.sockName) writeSessionMeta(session.sockName, { ...(readSessionMeta(session.sockName) || {}), permissionMode: msg.permissionMode }, { durable: true });
           }
+          if (msg.type === 'system' && msg.subtype === 'init' && !msg.parent_tool_use_id) session._planAllowed = false;   // r15159: an allow is spent by the next message, whether or not the mode moved
 
           // set_permission_mode verdict (2.195.0): the CLI REFUSES a
           // mid-session switch to bypassPermissions unless the session was
@@ -1288,6 +1294,8 @@ function create({ activeSessions, engine, CLAUDE_STREAM_TYPES, _seenStreamTypes,
             const ok = msg.response?.subtype === 'success';
             let persisted = Promise.resolve(true);
             if (ok) {
+              session._planAllowed = false;
+              if (pend.mode !== 'plan') session._beforePlan = null; else if (session._permissionMode !== 'plan') session._beforePlan = require('../conversation-ops.js').beforePlan(session);   // (read before the plan is saved)
               session._permissionMode = pend.mode;
               try { require('../conversation-ops.js').handPick(session, { permission: pend.mode }); } catch { }   // 主开发 r15027: a mode a person set, confirmed by the CLI, is the conversation's (src/stated-picks.js)
               if (session.sockName) persisted = Promise.resolve(writeSessionMeta(session.sockName, { ...(readSessionMeta(session.sockName) || {}), permissionMode: pend.mode }, { durable: true }));   // round 2 (law B): the ack after the disk
@@ -1483,7 +1491,7 @@ function create({ activeSessions, engine, CLAUDE_STREAM_TYPES, _seenStreamTypes,
               try { const MA = require('../model-ask.js'); if (MA.noteEcho(session, parseSetModelEcho(uText, { envelope: 'required' }), { readSessionMeta, writeSessionMeta }, { late: !!recordIsLate?.(session, msg) })) MA.broadcastFacts(session, id, broadcastToSession); } catch { }
               // 主开发 r15029: …and it confirms a `/model` the person TYPED (src/server/user-input.js keeps the word): a hand change, saved as typed
               // — never under a lock (the lock holds), never for an echo that names another model
-              if (session._typedModel && !recordIsLate?.(session, msg)) { try { const ST = require('../../stated-picks.js'), typed = session._typedModel; if (ST.echoNames(typed, parseSetModelEcho(uText, { envelope: 'required' }))) { session._typedModel = null; if (!session._modelLocked) require('../conversation-ops.js').handPick(session, { model: typed }); } } catch { } }
+              if (session._typedModel && !recordIsLate?.(session, msg)) { try { const ST = require('../../stated-picks.js'), typed = session._typedModel; if (ST.echoNames(typed, parseSetModelEcho(uText, { envelope: 'required' }))) { session._typedModel = null; if (!session._modelLocked) require('../conversation-ops.js').handPick(session, { model: typed.word }); } } catch { } }
               if (sendsRequest(msg)) {
                 if (!authoritative) session._isStreaming = true;
                 (recordIsLate?.(session, msg) ? noteTurnFlight : noteRequestSent)(session, Date.now()); // the prompt's echo or a TOOL RESULT: a request goes out NOW — a backlog's record proves nothing about now (lane cache-warmth-tiles r4 — the device feed's twin)
@@ -1731,6 +1739,7 @@ function create({ activeSessions, engine, CLAUDE_STREAM_TYPES, _seenStreamTypes,
             } catch { }
           }
           if (msg.type === 'result') maybeRepinLockedModel(session);
+          if (msg.type === 'result' && session._typedModel && !recordIsLate?.(session, msg)) session._typedModel = require('../../stated-picks.js').typedAtTurnEnd(session._typedModel);   // 主开发 r15159: a typed `/model` is answered in its own turn, or not at all
           if (msg.type === 'result' && session._goal) {
             checkClaudeGoalStatus(session, id);
             setTimeout(() => { try { if (activeSessions.has(id)) checkClaudeGoalStatus(session, id); } catch (e) { console.warn(`[stream] the goal check threw (${e && e.message}) — caught`); } }, 2000);   // 主开发 2026-11-19 (3): no timer of the parser ends the process

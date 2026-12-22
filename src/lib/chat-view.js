@@ -6422,11 +6422,11 @@ class ChatView {
     // pop dialogs; other tabs just sync the badge on success and ignore
     // refusals (their badge never changed). Review-confirmed: unconditional
     // handling made BOTH tabs offer the restart → double kill+resume flap.
-    // The successful mode is deliberately NOT persisted as the per-session
-    // launch override: the CLI moves modes on its own (plan → acceptEdits on
-    // ExitPlanMode approval) and a frozen 'plan' override would relaunch
-    // every resume into plan mode (review finding). Server meta tracks the
-    // live mode via the per-message init harvest; only the explicit
+    // The successful mode is NOT saved by the page: the HUB saves it with the
+    // conversation at the CLI's confirmation (src/stated-picks.js, 主开发
+    // r15027), once for every page, and it alone hears the CLI leave a plan
+    // the person allowed (a frozen 'plan' would relaunch every resume into
+    // plan mode). Of the page's own acts only the explicit
     // restart-with-bypass persists (its whole point is the launch flag).
     const initiated = this._statusBar && this._statusBar._permModePrev !== undefined;
     if (ok) {

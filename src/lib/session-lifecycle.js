@@ -281,7 +281,7 @@ export function installSessionLifecycle(App, ctx = {}) {
     // WHAT THE PERSON STATED LIVES WITH THE CONVERSATION, A DEFAULT NEVER DOES (主开发 r15027, src/stated-picks.js): the rows the form prefilled and
     // nobody touched are named here (their values go as before), and a permission a caller gave says so — the hub saves only what was stated
     createMsg.spawnOriginHint.untouched = Array.isArray(untouched) ? untouched : [];
-    if (permission && !createMsg.spawnOriginHint.untouched.includes('permission')) createMsg.spawnOriginHint.permission = 'chosen';
+    if (Array.isArray(untouched) ? !untouched.includes('permission') : !!permission) createMsg.spawnOriginHint.permission = 'chosen';   // r15159: a form's row the person set to «Default» (an empty value) is stated too
 
     // Request/reply via ws.request (2026-07-03 review structural fix):
     // self-cleanup on window close + the reply watchdog (a create swallowed by

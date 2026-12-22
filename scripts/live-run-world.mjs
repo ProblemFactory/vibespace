@@ -17,7 +17,7 @@ export const quiet = async (fn) => { mute(); return fn(); };
 export const until = async (fn, ms = 6000) => { for (const t0 = Date.now(); Date.now() - t0 < ms;) { if (fn()) return true; await tick(20); } return !!fn(); };
 
 export function runWorld(tag) {
-const SOCK = scratchDir(tag + '-sock'), BUF = scratchDir(tag + '-buf'), CWD = scratchDir(tag + '-cwd');
+const SOCK = scratchDir(tag + '-sock'), BUF = scratchDir(tag + '-buf'), CWD = scratchDir(tag + '-cwd'), MANAGED = scratchDir(tag + '-managed');   // MANAGED: an EMPTY folder for the managed Claude settings — a provider's start never reads this machine's own
 // ── the hub: ONE map of live sessions; the real create and the real kill over it ───────────────────────────────────────────────────
 const W = (f) => '/w/' + f;
 const { createAdapterRegistry } = require(path.join(REPO, 'src/adapters/index.js'));
@@ -49,7 +49,7 @@ function creator(active, mod = require(path.join(REPO, 'src/ws-create.js')), ove
     setupSessionPty: (s, id, p) => { s.pty = p; }, ...over,
   }, { get: (t, k) => (k in t ? t[k] : (typeof k === 'string' && /^[a-z]/.test(k) ? noop : undefined)) });
   const handler = mod.createWsCreateHandler({ ctx, agentEnv: () => ({ PATH: '/usr/bin:/bin', HOME: process.env.HOME }), crashLoopRef: { map: new Map() }, noConvoRef: { map: new Map() },
-    execFileAsync: async () => ({ stdout: '', stderr: '' }), pickCodexThreadCandidate: () => null, getSessionKey: (s) => `${s.backend}:${s.claudeSessionId || s.backendSessionId}`, normalizeComparablePath: (p) => p });
+    execFileAsync: async () => ({ stdout: '', stderr: '' }), managedClaudeDir: MANAGED, pickCodexThreadCandidate: () => null, getSessionKey: (s) => `${s.backend}:${s.claudeSessionId || s.backendSessionId}`, normalizeComparablePath: (p) => p });
   const handle = async (ws, frame, attached = new Set()) => { spawned = null; await handler(ws, frame, attached); return spawned; };
   return { handle, async create(frame) {
     const sent = [], before = new Set(active.keys());

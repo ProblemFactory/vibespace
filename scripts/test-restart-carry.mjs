@@ -241,8 +241,8 @@ say('— ④ CODEX: the mode set on a running conversation is what its restart c
   };
   const g = await codex(require(path.join(REPO, EV_REL)));
   ok(g.confirmed === 'default' && g.after === 'default' && Array.isArray(g.disk) && g.disk.includes('default') && !!g.out && g.out.permission === 'default', 'set to «default» on a codex started on «yolo», the wrapper\'s record confirms it: the hub\'s copy and its record follow, the restart is on «default»; a mode nobody asked for changes nothing', g);
-  const ADOPT = "session._pendingModeReqs?.get('untracked')?.mode === payload.permissionMode) {";
-  const r = await codex(M.load(EV_REL, anchored(read(EV_REL), ADOPT, "session._pendingModeReqs?.get('untracked')?.mode === payload.permissionMode && false) {", 'the confirmation is not read'), 'no-adopt'));
+  const ADOPT = "confirmsMode(session, payload.permissionMode)) {";
+  const r = await codex(M.load(EV_REL, anchored(read(EV_REL), ADOPT, "confirmsMode(session, payload.permissionMode) && false) {", 'the confirmation is not read'), 'no-adopt'));
   ok(r.confirmed === 'yolo' && !!r.out && r.out.permission === 'yolo', 'RED, the release (the confirmation is not read): the restart is on the START\'s «yolo», wider than the person set', r);
 }
 

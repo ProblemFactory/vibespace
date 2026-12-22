@@ -51,6 +51,9 @@ function nameVerdict(name) {
   if (HIDDEN_RE.test(n)) return no('bad_name', 'name', 'a name holds no control, bidi or zero-width characters');
   return { ok: true, name: n };
 }
+/** …and a name this door would take, made of any (主开发 r15159: the name a create saves with its conversation): the hidden characters dropped,
+ *  at most NAME_MAX of the rest ('' = none left). */
+const boundName = (name) => [...(isStr(name) ? name : '').trim()].filter((c) => !HIDDEN_RE.test(c)).slice(0, NAME_MAX).join('').trim();
 /** A Task Group id (`T-<yymmdd>-<slug>`, src/task-groups.js _genId). */
 function taskIdVerdict(id) {
   return isStr(id) && TASK_RE.test(id) ? { ok: true, taskId: id } : no('bad_task', 'taskId', 'a Task Group id looks like T-261002-vibespace');
@@ -195,5 +198,5 @@ function wireOf(spec) {
 
 module.exports = {
   NAME_MAX, MODES, FIELDS, BY_KINDS, MEMBERS_MAX,
-  openSpecVerdict, nameVerdict, taskIdVerdict, groupVerdict, targetVerdict, membersVerdict, byVerdict, actByOf, spendIdentityOf, wireOf,
+  openSpecVerdict, nameVerdict, boundName, taskIdVerdict, groupVerdict, targetVerdict, membersVerdict, byVerdict, actByOf, spendIdentityOf, wireOf,
 };

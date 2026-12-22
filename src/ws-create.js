@@ -919,8 +919,11 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
           const pvModelOf = (id) => (accounts && typeof accounts.providerModelFor === 'function' ? ((r) => { if (!(r && !r.ok && r.code === 'model-not-served' && /^(instance|harness)$/.test(String(data._modelOrigin || '')))) return r; const bare = String(data.model || '').replace(/\[1m\]$/i, ''); const a = bare !== String(data.model || '') ? accounts.providerModelFor(id, backend, bare) : null; return a && a.ok ? a : accounts.providerModelFor(id, backend, ''); })(accounts.providerModelFor(id, backend, data.model)) : null);   // an instance / harness DEFAULT the provider does not serve (through its aliases) is no pick at a third party: its own default (U2 cure)
           // 主开发 r15029: A RESUME NEVER FAILS FOR ITS SAVED PICK — a model the provider this resume runs on does not serve (retired there, or
           // picked while the conversation ran elsewhere) gives way to the provider's own default, SAID by name after the start; the pick stays
-          // saved. A NEW conversation's pick is still refused by name: the person is there to pick another
-          const pvModelHere = (id) => { const r = pvModelOf(id); if (!(r && !r.ok && r.code === 'model-not-served' && data.resume && data.resumeId && !data.fork)) return r; const own = accounts.providerModelFor(id, backend, ''); if (!own || !own.ok) return r; data._pickNotServed = { id, picked: String(data.model || ''), runs: String(own.model || '') }; data._modelOrigin = 'harness'; return own; };
+          // saved. ONLY a pick (r15159): a model the harness read back off the conversation's record, one a pool chose for its own account and a
+          // LOCKED one are refused by name as in the release — the sentence would call them the person's pick, and a lock starts on nothing else.
+          // A NEW conversation's pick is refused by name too: the person is there to pick another
+          const pickedHere = data._modelOrigin === 'chosen' && !data.modelLock && !(data.restartOf && (data.restartOf.modelOf || data.restartOf.modelKept) && !(carry && /^(saved|picked)$/.test(carry.from.model || '')));
+          const pvModelHere = (id) => { const r = pvModelOf(id); if (!(r && !r.ok && r.code === 'model-not-served' && pickedHere && data.resume && data.resumeId && !data.fork)) return r; const own = accounts.providerModelFor(id, backend, ''); if (!own || !own.ok) return r; data._pickNotServed = { id, picked: String(data.model || ''), runs: String(own.model || '') }; data._modelOrigin = 'harness'; return own; };
           const pvModel = pvModelHere(data.accountId);   // (the same rule for a pooled create the store places on a provider member: pool unit (d), below)
           if (pvModel && !pvModel.ok) { ws.send(JSON.stringify({ type: 'error', reqId: data.reqId, scope: 'action', code: pvModel.code, message: pvModel.message })); break; }
           if (pvModel) data.model = pvModel.model;
@@ -1470,7 +1473,7 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
             _bornHere: !(data.resume && data.resumeId) && !data.fork && !data.keeperSid,
             // 主开发 r15027 / r15029 (src/stated-picks.js): what this create STATED, owed to the conversation's own settings until it has its own id
             // (conversation-ops settlePicks) — an instance default, a form's untouched prefill, is none of it
-            _picks: STATED.birthPicks({ continues: !!(data.resume && data.resumeId && !data.fork) || !!data.keeperSid, mode: sessionMode, model: data._pickedAs, effort: data.effort, permission: data.permissionMode, name: data.sessionName, nameGiven: data.purpose !== 'sign-in',
+            _picks: STATED.birthPicks({ continues: !!(data.resume && data.resumeId && !data.fork) || !!data.keeperSid, mode: sessionMode, model: data._pickedAs, effort: data.effort, permission: data.permissionMode, askFirst: SP.strictestPermission || '', name: data.sessionName, nameGiven: data.purpose !== 'sign-in',
               stated: data._stated, reads: { model: typeof harness?.store?.lastTurnModel === 'function', effort: typeof harness?.store?.lastTurnEffort === 'function' } }),
             sockName, socketPath, buffer: '',
           };

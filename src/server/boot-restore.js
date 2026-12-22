@@ -391,7 +391,7 @@ function sessionFromMeta(meta, transportFacts) {
     _effort: meta.effort || null,
     _modelOrigin: meta.modelOrigin || null, _effortOrigin: meta.effortOrigin || null, // B-6b6d: the spawn's model/effort ORIGIN survives a restart (else the panel's honest row degrades to a guess)
     _savedAtStart: meta.savedAtStart && typeof meta.savedAtStart === 'object' ? meta.savedAtStart : null, // 主开发 r15096: what was saved with the conversation as this run began (its restart compares; a record from before: not known)
-    _picks: meta.picks && typeof meta.picks === 'object' ? meta.picks : meta.resumeSpawn ? { saved: true } : null, // 主开发 r15027: the stated picks it still owes, or that none are owed; null = a record from before that rule (conversation-ops settlePicks reads what it was BORN with, once — a resume's record proves no birth)
+    _picks: meta.picks && typeof meta.picks === 'object' ? meta.picks : { saved: true }, // 主开发 r15027: the stated picks it still owes, or that none are owed; a record from before that rule owes nothing (r15159: what it was born with may be a default, and a default is never saved)
     _outputStyle: meta.outputStyle || null, // 2.369.58: the chip must not report "default" for a session really running a style
     // B-437e U1: the files switch AS THE RUNNING CLI STARTED WITH IT (its start's facts, kept in the meta) — kept as stored and read
     // through factsFromMeta wherever they are said (liveFactOf); no free name here: a dozen suites lift this function on its own
@@ -1644,7 +1644,7 @@ function keepGoneStopped({ id, session } = {}) {
 }
 require('./conversation-ops.js').provide({ socketOwnedNow, keepGoneStopped });
 // 主开发 r15027 (src/stated-picks.js): what a conversation still owes of its stated picks, or that they landed, into its record — a PATCH, its
-// read off the loop (a hub's first start with this rule asks it of every live conversation at once)
+// read off the loop
 require('./conversation-ops.js').provide({ keepPicks: (s, picks) => {
   if (!s || !s.sockName) return;
   if (patchSessionMeta) patchSessionMeta(s.sockName, { picks, ...(s._savedAtStart ? { savedAtStart: s._savedAtStart } : {}) }, { owner: s._webuiId || null, durable: true }).catch(() => { });
