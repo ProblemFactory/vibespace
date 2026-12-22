@@ -478,6 +478,10 @@ console.log('— ③b the forgotten ledger through a failed read: never emptied,
       ok(verdictOf(rows.some((r) => r.id === seededId && r.dir === moved)), `${pl.name}: once the file reads again the SAME ledger answers the row it held (the moved-aside folder with its sign-ins can still be found and deleted)`, JSON.stringify(rows.map((r) => r.id)));
     } else {
       await until(() => !hold || !hold.held(), 4000);   // torn: the helper keeps the bytes aside off the loop, then starts empty
+      // …and the new list is ON DISK. The lift asks its write in the turn that ends the hold (onLift); the bytes land later, off the loop,
+      // so a read right after the hold can still meet the torn ones. The live file read here and the file a restart reads below both wait
+      // for that landing, by the store writer's own answer
+      ok(await require('../src/store-writer.js').storeWriter().durable(h.forgottenFile) === true, `${pl.name}: the write the lift asked has landed (the live file and a restart are read after it, never after the hold alone)`);
       const copies = fs.readdirSync(path.dirname(h.forgottenFile)).filter((x) => x.startsWith(path.basename(h.forgottenFile) + '.corrupt-'));
       const same = copies.some((x) => fs.readFileSync(path.join(path.dirname(h.forgottenFile), x)).equals(bytes0));
       let live = null; try { live = JSON.parse(fs.readFileSync(h.forgottenFile, 'utf8')); } catch (e) { live = { unread: e.code || String(e) }; }
