@@ -145,16 +145,17 @@ refusal.
   Root keeps the image's folder, which ends with the container: `sudo npm`, a
   `kubectl exec`, an image built from this one. To install into the home from a
   `kubectl exec`: `runuser -l <name> -c 'npm install -g …'`.
-- **`npx <a program of the image>`** runs what the shell runs: the project's own
-  copy, then the home's, then the image's (a script of your own of that name
-  that calls npx itself is passed over). npm's own npx would not look into the
-  image's folder, and would fetch the registry's package of that name: «codex»
-  there is another project (a static site generator), not OpenAI's. So the image
-  puts a small file in front of it (`docker/npx-image.js`), and the build asks it
-  for every npm program of the image. It does not cover `npm exec codex`, a
-  version in the name (`npx codex@latest`: always the registry's), nor an npm or
-  a node a person installs over the image's (nvm, `npm install -g npm`): call the
-  program by its own name there, or name the package: `npx @openai/codex`.
+- **`npx <a program of the image>`** runs the project's own copy, then the
+  home's, then the image's: npx NAME runs the copy npm or the image installed; a
+  start script of another tool is run by its own name. npm's own npx would not
+  look into the image's folder, and would fetch the registry's package of that
+  name: «codex» there is another project (a static site generator), not OpenAI's.
+  So the image puts a small file in front of it (`docker/npx-image.js`), and the
+  build asks it for every npm program of the image. It does not cover
+  `npm exec codex`, a version in the name (`npx codex@latest`: always the
+  registry's), nor an npm or a node a person installs over the image's (nvm,
+  `npm install -g npm`): call the program by its own name there, or name the
+  package: `npx @openai/codex`.
 - **NetworkPolicy**: `networkPolicy.enabled` + `allowedInternalCidrs` lock down an
   agent container's egress (needs a NetworkPolicy-enforcing CNI). Off by default.
   `networkPolicy.ingress` is its own switch for what may reach the pod: «The entry policy» below.
