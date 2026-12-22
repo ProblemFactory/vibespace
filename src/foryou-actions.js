@@ -349,9 +349,9 @@ const STORED_WORDS_LEGACY = Object.freeze({
   // machine, the last try's cause, its next try, «Try once more»); the old title and its two lines stored on items a hub up to the release this
   // tree was cut from filed stay drawable — their zh / ja rows kept. `left` names that release (THE LAW OF `left`: the last that stored
   // them) — a restack onto a later release names the later one
-  'agent-update-stuck-title': Object.freeze({ left: '2.369.452', filedBy: 'src/server/device-upgrade-watch.js', key: '{machine}: its agent could not update ({from} → {to})' }),
-  'agent-update-stuck-tried': Object.freeze({ left: '2.369.452', filedBy: 'src/server/device-upgrade-watch.js', key: 'VibeSpace tried 3 times to update the device agent on {machine} from {from} to {to}; it stayed at {from}.' }),
-  'agent-update-stuck-step': Object.freeze({ left: '2.369.452', filedBy: 'src/server/device-upgrade-watch.js', key: "The one step: rerun the device's install command (Remote → {machine} → Pairing command). This item resolves itself when the device reports {to}." }),
+  'agent-update-stuck-title': Object.freeze({ left: '2.369.453', filedBy: 'src/server/device-upgrade-watch.js', key: '{machine}: its agent could not update ({from} → {to})' }),
+  'agent-update-stuck-tried': Object.freeze({ left: '2.369.453', filedBy: 'src/server/device-upgrade-watch.js', key: 'VibeSpace tried 3 times to update the device agent on {machine} from {from} to {to}; it stayed at {from}.' }),
+  'agent-update-stuck-step': Object.freeze({ left: '2.369.453', filedBy: 'src/server/device-upgrade-watch.js', key: "The one step: rerun the device's install command (Remote → {machine} → Pairing command). This item resolves itself when the device reports {to}." }),
   // B-1bdf unit 2a's follow (主开发 r9243 (3), lane card-door-in-chat): the sign-in card's words took a DASH for the colon after the kind
   // (the For-you store's belt masked the file word after «key:» in the stored text); the colon sentences stored on the items a hub up to
   // 2.369.447 filed stay drawable — their zh / ja rows kept; `left` names 2.369.447, the LAST release that stored them (主开发 r9552:
