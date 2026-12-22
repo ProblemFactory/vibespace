@@ -1425,7 +1425,10 @@ console.log('㉗ r10937 THE RESUME IS THE WAKE\'S FROM THE MOMENT THE REOPEN ANS
       const bounded = await factT4(() => R.wakes.some((w) => w.cid === X && w.code === 'start_bound'));   // the line's bound answers first: the park ends that wake «failed»; its start goes on
       R.result(X, 'jb-l2', 'second', 'the second result');
       const at20 = R.at(20);   // the NEWER wake goes to the line …
-      const handed = await factT4(() => submits >= 2);   // … a fact: handed to the line while the first start's reopen is still held
+      // … a fact: handed to the line while the first start's reopen is still held, AND ENDED there — the line answers it at once with the
+      // late start's settled (bound) answer («again»; its wake ends «failed»): the order the leg reads (the newer wake never in flight at the
+      // late answer). Released before that end, the leg would force the scene the readers named, which this leg says does not form
+      const handed = await factT4(() => submits >= 2 && R.wakes.filter((w) => w.cid === X).length >= 2);
       open();   // the leg's own hand: the first start's reopen answers, late
       await at20;
       const landed = await factT4(() => R.framesTo(X).length > 0);   // the late start's own frame
@@ -1433,7 +1436,7 @@ console.log('㉗ r10937 THE RESUME IS THE WAKE\'S FROM THE MOMENT THE REOPEN ANS
       return { formed: bounded && handed && landed, facts: { bounded, handed, landed, submits }, marks: R.marks.length, frames: R.framesTo(X).length, wakes: R.wakes.filter((w) => w.cid === X).map((w) => w.outcome) };
     } finally { open(); clearInterval(keep); }
   };
-  const NOT_FORMED_T4 = ' — NOT FORMED: its scene did not form (the line\'s bound unanswered while the first reopen was held, the newer wake never handed to the line before the release, or the late start\'s frame never came inside the bound): it judged nothing (主开发 r14966: a red by its name)';
+  const NOT_FORMED_T4 = ' — NOT FORMED: its scene did not form (the line\'s bound unanswered while the first reopen was held, the newer wake never handed to the line and ended there before the release, or the late start\'s frame never came inside the bound): it judged nothing (主开发 r14966: a red by its name)';
   const judgedT4 = (x, law, words) => (x.formed ? ok(law(x), words, x) : ok(false, words + NOT_FORMED_T4, x));
   // THE SCENE THE READERS NAMED DOES NOT FORM: the line answers the newer wake at once with the late start's settled answer (joined: «again»,
   // the third ends it), and once the late reopen answered the conversation is live (the rung: «running») — never in flight at either mark
