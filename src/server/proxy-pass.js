@@ -491,16 +491,24 @@ function answered(Unblocker, config, { langOf = () => 'en', log = console, now =
     return undefined;
   };
   /** THE SOCKET ROAD. The package leaves the browser's socket standing where the site answers its ask plainly, or not at all, and the hub's
-   *  sockets are half open: each try of such a page would leave two connections for good, and a browser opens no second socket to a host while
-   *  one is still connecting, the hub's own page's among them. Such an ask is over here as soon as the site said no (the browser is told its
-   *  status) or failed, or after `socketMs` of nothing; a browser that leaves first ends the site's request, and a browser's socket that is
-   *  over, a revoked login's too, ends the site's. 0: the door that asks has an end of its own (the sealed one's). */
-  const onUpgrade = !socketMs ? inst.onUpgrade : function onUpgrade(req, socket, head) {
+   *  sockets are half open: each try of such a page would leave two connections for good (and by the WebSocket standard's rule a browser opens
+   *  no second socket to an address while one is still connecting, the hub's own page's among them). Such an ask is over here as soon as the
+   *  site said no (the browser is told its status) or failed, or after `socketMs` of nothing; a browser that leaves first ends the site's
+   *  request. `socketMs` 0: until the site opens it, the door that asks has an end of its own (the sealed one's).
+   *  AN OPEN ONE is two connections: where either is over (its end, its break, a revoked login), the other is ended and has `boundMs` for it. */
+  const onUpgrade = function onUpgrade(req, socket, head) {
     const ask = { data: null };
     asks.set(socket, ask);
     inst.onUpgrade(req, socket, head);   // what it throws is the door's to answer
     const asked = ask.data && ask.data.remoteRequest;
     if (!asked) return;   // an address that names no site: the package has answered
+    asked.once('upgrade', (site, line) => {
+      let late = null, open = 2;
+      const other = () => { if (late) return; late = setTimeout(() => { socket.destroy(); line.destroy(); }, boundMs); if (late.unref) late.unref(); };
+      for (const s of [socket, line]) s.once('end', other).once('close', () => { if (--open) other(); else clearTimeout(late); });
+      socket.once('close', () => line.end());   // the package's pipe ends the site's side at the browser's end alone, never where its socket was destroyed
+    });
+    if (!socketMs) return;
     let over = false;
     const first = () => { if (over) return false; over = true; clearTimeout(bound); for (const e of ['end', 'close']) socket.removeListener(e, left); return true; };
     const left = () => { if (first()) { asked.destroy(); socket.destroy(); } };
@@ -511,7 +519,7 @@ function answered(Unblocker, config, { langOf = () => 'en', log = console, now =
     asked.removeAllListeners('error');   // the package's own prints the error whole, the site's address with it, at every try
     asked.on('error', failed).once('close', unanswered);
     asked.once('response', (site) => { if (first()) { site.destroy(); endSocketWith(socket, site.statusCode >= 200 && site.statusCode < 600 ? site.statusCode : 502); } });
-    asked.once('upgrade', (site, line) => { if (first()) socket.once('close', () => line.destroy()); });
+    asked.once('upgrade', first);
   };
   return Object.assign(proxied, { onUpgrade });
 }

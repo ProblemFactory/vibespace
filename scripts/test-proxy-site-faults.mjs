@@ -110,8 +110,8 @@ const ROUTES = {
 };
 const site = http.createServer((q, r) => { const u = q.url.split('?')[0]; seen.asked.push(u); r.on('close', () => { if (!r.writableFinished) seen.closed.push(u); }); (ROUTES[u] || ((_, x) => send(x, {}, 'no such page', 404)))(q, r); });
 const NO = 'HTTP/1.1 404 Not Found\r\nContent-Length: 2\r\n\r\nno', OPEN = 'HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: s3pPLMBiTxaQ9kYGzzhZRbK+xOo=\r\n\r\n';
-site.on('upgrade', (q, so) => {   // /nosocket: a plain no, its connection left open · /silentsocket: nothing · any other: a socket that says back what it hears
-  seen.asked.push(q.url); so.on('error', () => { }); so.on('end', () => so.end()); so.on('close', () => seen.over.push(q.url));
+site.on('upgrade', (q, so) => {   // /nosocket: a plain no, its connection left open · /silentsocket: nothing · /deafsocket: open, and it never ends its side · any other: a socket that says back what it hears
+  seen.asked.push(q.url); so.on('error', () => { }); if (q.url === '/deafsocket') { so.write(OPEN); return so.resume(); } so.on('end', () => so.end()); so.on('close', () => seen.over.push(q.url));
   if (q.url === '/silentsocket') return so.resume(); if (q.url === '/nosocket') { so.write(NO); return so.resume(); }
   so.write(OPEN); return so.pipe(so);
 });
@@ -306,13 +306,22 @@ await section('⑥', async () => {
   ok(no2.how === null && no2.text === '' && away2.how === null && seen.over.length === 0 && DULL.out.includes(String(GONE)), '⑥ RED (the package\'s socket road alone, in a copy): three later pages have come and gone, and the browser that was told no still waits, the one that left is still held, both connections stand at the site; and the address that could not be reached is in the journal', [no2.how, no2.text, away2.how, seen.over]);
   // the same road in this process, where the browser's end of it is in hand: the bound, short, and a login that is revoked
   const doorOf = async (door) => { const s = http.createServer(), ends = [], thrown = []; s.on('upgrade', (q, so, head) => { so.on('error', () => { }); ends.push(so); try { door(q, so, head); } catch (e) { thrown.push(e.name); so.destroy(); } }); await new Promise((r) => s.listen(0, '127.0.0.1', r)); return { ends, thrown, port: s.address().port, own: H.own }; };
-  const stand = (M, opts) => doorOf(M.answered(require('unblocker'), { prefix: '/proxy/' }, opts).onUpgrade);
-  const late = await socketEnd(await stand(PPM, { socketMs: 300 }), H.own('/silentsocket')); await until(() => seen.over.includes('/silentsocket'), 'its end at the site');
+  const stand = (M, opts, config) => doorOf(M.answered(require('unblocker'), { prefix: '/proxy/', ...config }, opts).onUpgrade);
+  const n0 = seen.asked.length, late = await socketEnd(await stand(PPM, { socketMs: 300 }), H.own('/silentsocket')); await until(() => !seen.asked.slice(n0).includes('/silentsocket') || seen.over.includes('/silentsocket'), 'its end at the site');   // a machine that stood still for the whole bound: the site was never asked
   ok(late.text.startsWith('HTTP/1.1 502 '), '⑥ a site that says nothing to a socket\'s ask: ended at the bound, at the site too', late.text);
   const revoked = async (M) => { const s = await stand(M), w = await started(s, '/socket'); await until(() => w.text.includes('\r\n\r\n'), 'the handshake'); seen.over.length = 0; s.ends[0].destroy(); await until(() => w.how, 'the browser\'s end'); };
   await revoked(PPM); await until(() => seen.over.includes('/socket'), 'the open socket\'s end at the site');
-  await revoked(require(copy('if (first()) socket.once(\'close\', () => line.destroy());', 'first();', 'the site\'s end of an open socket', 'line-left'))); await three(H);
+  await revoked(require(copy('      socket.once(\'close\', () => line.end());', '', 'the site\'s end of an open socket', 'line-left'))); await three(H);
   ok(!seen.over.includes('/socket'), '⑥ an open socket the hub ends (a login that is revoked) ends at the site too; RED (in a copy): three later pages have come and gone, and it stands there', seen.over);
+  // an open socket whose browser ended it, at a site that never ends its own side: both of the hub's connections are over at the bound, in both forms of an instance (the own road's, the sealed one's)
+  const deaf = async (M, opts) => {
+    const agent = new http.Agent(), dial = agent.createConnection.bind(agent), lines = []; agent.createConnection = (...a) => { const l = dial(...a); lines.push(l); return l; };
+    const s = await stand(M, { boundMs: 200, ...opts }, { httpAgent: agent }), w = await started(s, '/deafsocket'); await until(() => w.text.includes('\r\n\r\n'), 'the handshake'); w.sock.end();
+    await until(() => s.ends[0].readableEnded, 'the browser\'s end, heard by the hub'); return { w, both: () => [s.ends[0].destroyed, lines.length === 1 && lines[0].destroyed] };
+  };
+  const forms = [await deaf(PPM, {}), await deaf(PPM, { socketMs: 0 })]; for (const d of forms) await until(() => d.both().every(Boolean) && d.w.how, 'the end of both connections');
+  const stays = await deaf(require(copy('late = setTimeout(() => { socket.destroy(); line.destroy(); }, boundMs);', 'late = setTimeout(() => { }, boundMs);', 'the bound of an open socket\'s end', 'half-open')), {}); await new Promise((r) => setTimeout(r, 600)); await three(H);
+  ok(JSON.stringify(stays.both()) === '[false,false]' && stays.w.how === null, '⑥ an open socket the browser ends, at a site that never ends its side: over at the bound, both connections, on the own road and on the sealed one; RED (no bound, in a copy): after three bounds and three later pages both stand', [stays.both(), stays.w.how]);
   // the two guards that stand for a throw nobody foresaw, each alone: a door's own step that throws before the package is asked
   const NOTHING = { warn() { }, log() { } }, throws = () => { throw new TypeError('x'); };
   const guarded = async (M) => { const P = M.create({ hubAddrs: () => [], log: NOTHING, keyOf: throws }), s = await doorOf(P.upgrade), w = await socketEnd(s, `/sealed/${P.mint('view-guard', '127.0.0.1')}/http://site.example.com/socket`); return [w.text.slice(0, 13), ...s.thrown]; };
