@@ -683,6 +683,49 @@ ok('unblocker still mounted AFTER auth (no open proxy)', unblockerAt >= 0 && sv.
   await new Promise((r) => setter.close(r));
 }
 
+// 8. B-9d93 (主开发 r15148): THE THREE STEPS OVER A PAGE'S TEXT ARE THE HUB'S OWN (src/server/proxy-text.js), AND THE TEXT IS THE PACKAGE'S: both are
+// read side by side, at every cut of a page into pieces; what they cost is compared on texts where the package reads the same characters over and over
+{
+  const { PassThrough } = require('stream'), { quickSteps, HOLD_MAX } = require(path.join(REPO, 'src/server/proxy-text.js'));
+  const config = { prefix: '/proxy/', processContentTypes: [...Unblocker.contentTypes.html, ...Unblocker.contentTypes.css] };
+  const THEIRS = [Unblocker.charsets(config), Unblocker.urlPrefixer(config), Unblocker.clientScripts(config).injector], OURS = quickSteps(THEIRS, config);
+  /** the steps over one page, in these pieces → [its text, the coding, the header] */
+  const over = (steps, pieces, type) => new Promise((resolve, reject) => {
+    const first = new PassThrough(), got = [], data = { url: 'http://site.example.com:81/a/b?c=1', contentType: type.split(';')[0], headers: { 'content-type': type }, stream: first };
+    for (const step of steps) step(data);
+    data.stream.on('data', (c) => got.push(Buffer.from(c))).on('end', () => resolve([Buffer.concat(got).toString(), data.charset, data.headers['content-type']])).on('error', reject);
+    for (const p of pieces) first.write(p); first.end();
+  });
+  const differs = async (pieces, type) => { const [a, b] = await Promise.all([OURS, THEIRS].map((steps) => over(steps, pieces, type))); return JSON.stringify(a) === JSON.stringify(b) ? null : { pieces: pieces.map(String), type, ours: a, theirs: b }; };
+  let seed = 15148; const upTo = (n) => { seed = (Math.imul(seed, 1103515245) + 12345) >>> 0; return (seed >>> 8) % n; };
+  const say = console.error; console.error = () => { };   // the package says each coding it does not know
+  try {
+    const PAGES = ['<?xml version="1.0" encoding="gbk"?><meta name=a charset=x "><head a="1">é你</head>', '<!DOCTYPE html PUBLIC "a" "http://w3.example/x.dtd"><html xmlns="http://w3.example/1" xmlns:og="http://og.example/"><HEAD><meta  charset=\'shift_jis\'/><title>é</title></HEAD>',
+      '<p a=charset="x"><meta http-equiv="a" content="text/html; charset=utf-8" charset="gbk"><a href="/b" src=\'//c.example/d\' style="background: url(  /e) url( http://f.example/)">g  </a> <header>h</header>', 'a { background: url(   "/x") } b{c:url(//d.example/e)}\n  '].map((s) => Buffer.from(s));
+    const each = []; for (const b of PAGES) for (const type of ['text/html', 'text/html; charset=utf-8', 'text/css']) { each.push([Array.from(b, (x) => Buffer.from([x])), type]); for (let i = 0; i <= b.length; i++) each.push([[b.subarray(0, i), b.subarray(i)].filter((p) => p.length), type]); }
+    const WORDS = ['<meta ', '<META ', '<?xml', '<?XML ', ' ', '   ', '\n', '\u00a0', '>', '"', '\'', '=', 'charset=', 'CharSet=', 'encoding="', 'encoding=', 'gbk', 'utf-8', 'x', 'none-such', '</head>', '</HEAD>', '<head', '<head>', '<HEADER a>', '<!DOCTYPE', '<!doctype ', '/proxy/', '"/proxy/', '"http://a.example/', 'https:', '//b', '/c', 'href=', 'SRC=', 'action="', 'url(', 'URL( ', 'xmlns="', 'xmlns:og="', '你', 'é', '😀', [0xff], [0xc3]].map((w) => Buffer.from(w));
+    const TYPES = ['text/html', 'text/html', 'text/html; charset=utf-8', 'text/html; charset=gbk', 'application/xhtml+xml; charset=none-such', 'text/css', 'text/plain'];
+    for (let n = 0; n < 1200; n++) { const b = Buffer.concat(Array.from({ length: 4 + upTo(40) }, () => WORDS[upTo(WORDS.length)])), cuts = Array.from({ length: upTo(6) }, () => upTo(b.length)).sort((p, q) => p - q); each.push([[0, ...cuts].map((c, i) => b.subarray(c, cuts[i])).filter((p) => p.length), TYPES[upTo(TYPES.length)]]); }
+    const wrong = []; for (const [pieces, type] of each) { const d = await differs(pieces, type); if (d) wrong.push(d); }
+    ok(`the text steps: the same text, coding and header as the package's at ${each.length} cuts of pages (four pages cut at every byte, and 1200 made of the words the steps look for)`, OURS.every((step, i) => step !== THEIRS[i]) && each.length > 2000 && wrong.length === 0, JSON.stringify([wrong.length, wrong[0]]).slice(0, 1500));
+    const inPieces = (s, size) => { const b = Buffer.from(s); return Array.from({ length: Math.ceil(b.length / size) }, (_, i) => b.subarray(i * size, (i + 1) * size)); };
+    const WORD = '<meta charset="utf-8"><head><p style=' + Array.from({ length: 700 }, (_, i) => `${'abcdefgh'.repeat(125)};"http://a.example/${i}"`).join('') + ' >end', OPEN = `<title>é</title>${'<p>a page that names no coding and has no head </p>\n'.repeat(12000)}`;
+    const long = [await over(OURS, inPieces(WORD, 60000), 'text/html'), await over(THEIRS, inPieces(WORD, 60000), 'text/html'), await over(OURS, inPieces(OPEN, 60000), 'text/html'), await over(THEIRS, inPieces(OPEN, 60000), 'text/html')];
+    ok('the text steps: past what they hold back (a word of 700 KB full of addresses; a page of 600 KB that names no coding and has no head) the text is the package\'s too', WORD.length > 2 * HOLD_MAX && OPEN.length > 2 * HOLD_MAX && long[0][0] === long[1][0] && long[2][0] === long[3][0] && long[0][0].split('/proxy/http://a.example/').length === 701, JSON.stringify(long.map((l) => [l[0].length, l[1]])));
+    // THE COST: the processor's time, ours the least of three. A step that goes over the same characters again costs what the package's does
+    const spent = async (steps, pieces, type) => { const t = process.cpuUsage(); await over(steps, pieces, type); const d = process.cpuUsage(t); return d.user + d.system; };
+    const COSTLY = { 'tags without an end, no coding named': [['<meta a '.repeat(2000)], 'text/html'], 'the same, as xml': [['<?xml a '.repeat(2000)], 'text/html'], 'doctypes without an end': [['<!DOCTYPE a '.repeat(2000)], 'text/css'], 'heads without an end': [['<head a '.repeat(2500)], 'text/html; charset=utf-8'], 'one word in many pieces': [inPieces(`a ${'b'.repeat(60000)}`, 40), 'text/css'], 'a head in many pieces, no coding named': [inPieces('<p>word '.repeat(7000), 40), 'text/html'] };
+    const cost = {}; for (const [name, [pieces, type]] of Object.entries(COSTLY)) { const mine = []; for (let i = 0; i < 3; i++) mine.push(await spent(OURS, pieces, type)); cost[name] = [Math.min(...mine), await spent(THEIRS, pieces, type)]; }
+    ok(`the text steps: on ${Object.keys(COSTLY).length} texts the package goes over again and again, the hub's own steps cost less than half (ours, the package's, in microseconds: ${JSON.stringify(cost)})`, Object.values(cost).every(([a, b]) => b > 2 * a), JSON.stringify(cost));
+  } finally { console.error = say; }
+  // THE WIRING, by what comes out: the hub's form of the package runs these steps — the page's own address stands in the head's script as it is, a «$» in it too (the package reads one as a pattern)
+  const page = http.createServer((q, r) => { r.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }); r.end('<head></head>'); }); await new Promise((r) => page.listen(0, '127.0.0.1', r));
+  const headOf = async (make) => { const s = http.createServer(express().use(make({ prefix: '/proxy/' }))); await new Promise((r) => s.listen(0, '127.0.0.1', r)); try { return await (await fetch(`http://127.0.0.1:${s.address().port}/proxy/http://127.0.0.1:${page.address().port}/a?b=$&c`)).text(); } finally { s.closeAllConnections(); await new Promise((r) => s.close(r)); } };
+  const mine = await headOf((c) => answered(Unblocker, c)), bare = await headOf((c) => new Unblocker(c));
+  ok('the text steps are the ones the hub\'s own form of the package runs; RED (the package as it is): the address in its script is not the page\'s', mine.includes('/a?b=$&c"') && !bare.includes('/a?b=$&c"') && bare.includes('unblockerInit('), JSON.stringify([mine, bare]));
+  page.closeAllConnections(); await new Promise((r) => page.close(r));
+}
+
 target.close(); proxySrv.close();
 console.log(fail ? `\n${fail} FAILED (${pass} passed)` : `\nALL PASS (${pass})`);
 process.exit(fail ? 1 : 0);

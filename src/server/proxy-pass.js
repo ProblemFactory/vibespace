@@ -467,7 +467,7 @@ const ANSWERED = Object.freeze({ headersSent: true });   // what the package fin
 /** AN INSTANCE OF THE PACKAGE whose answers are written by siteAnswer → the package's own middleware form, its socket road (both socket doors catch what that throws) */
 function answered(Unblocker, config, { langOf = () => 'en', log = console, now = Date.now, say = faultSayer({ log, now }), tell = failureSayer({ log, now }), boundMs = ANSWER_BOUND_MS, socketMs = SOCKET_ANSWER_MS } = {}) {
   const own = { ...config }, asks = new WeakMap();   // the browser's answer, or its socket → its ask
-  const inst = new Unblocker(own), steps = own.responseMiddleware || [];
+  const inst = new Unblocker(own), steps = require('./proxy-text.js').quickSteps(own.responseMiddleware || [], own);   // the package's three text steps: the hub's own (row B-9d93)
   const cookies = Unblocker.cookies({ prefix: own.prefix, processContentTypes: [] }).handleResponse;   // the package's own cookie step, on one line alone
   own.requestMiddleware = [function known(data) { const ask = asks.get(data.clientResponse || data.clientSocket); if (ask) ask.data = data; data.headers = headOf(data.headers); }, ...(own.requestMiddleware || [])];   // a page's lines, put right as a site's are, before any step of the door reads them
   own.responseMiddleware = [function everyStep(data) {
