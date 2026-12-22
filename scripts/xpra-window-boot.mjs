@@ -9,13 +9,13 @@
 //   • headless chrome on a free CDP port, its profile in scratch;
 //   • §5's fake claude (an agent's lease needs a LIVE session) and the apps' PRIVATE runtime dir (test-architecture §76:
 //     the server — and so every app it launches — never shares the owner's /run/user/<uid>);
-//   • the teardown, ONCE, on exit and on the three signals, armed before the first start: what the boot started and holds
+//   • the teardown, ONCE, before a part's verdict line (finish), on exit and on the three signals, armed before the first start: what the boot started and holds
 //     (B-a2fc slice A4 — by a handle or by a birth record, never by a number read off the process table), the agents of
 //     §13's paired devices by their own birth records, every process rooted in a scratch tree or HOME (scratch.mjs
 //     endRootedProcesses — test-architecture §57b), the worktrees;
 //   • the measures more than one § uses, moved from the § that first defined them (keyOf §1–§4, newPage §5, the r2
-//     measures and the page / launch helpers of §6), and a part's end (threw / crashed / finish: the real-home census,
-//     the verdict line, the exit).
+//     measures and the page / launch helpers of §6), and a part's end (threw / crashed / finish: the real-home census, the
+//     teardown and what it left, the verdict line, the exit).
 // ONE BOUND FOR EVERY CALL (B-baa5): bootXpraWindow REPLACES globalThis.fetch for the part's whole process — every node-side
 // fetch without a signal of its own is aborted BY NAME at FETCH_CALL_MS (60 s), and every CDP call at CDP_CALL_MS (60 s). A
 // call that waits longer ON PURPOSE (a long poll, a stream) names it: fetch(url, { boundMs: <ms> }) / cdp(m, p, { ms }) /
@@ -32,7 +32,7 @@ import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
 import { PI, endChild, endGroup, endIdsGraced, holdGroup, idOf, signalRoad } from './lib/ends-by-identity.mjs';   // r7311 (lane bl-windows): the apps' display processes end SIGTERM first
 import { ownSocketBase, baseRefusedLine } from './lib/hub-socket-base.mjs';   // 主开发 r15610: every hub here keeps its browser sockets in the run's own folder, never the machine's shared one
-import { freePorts, scratch, scratchHome, fixtureSid, ONBOARDED_SOURCE, vncEnv, endDaemonsAndWait, endRootedProcesses, CHROME_STORE, CHROME_QUIET, chromeNames, chromeNamesProgram } from './scratch.mjs';
+import { freePorts, scratch, scratchHome, fixtureSid, ONBOARDED_SOURCE, vncEnv, endDaemonsAndWait, endRootedProcesses, birthRecordsUnder, CHROME_STORE, CHROME_QUIET, chromeNames, chromeNamesProgram } from './scratch.mjs';
 
 /** Boot ONE part of the xpra window family: everything above, up and checked ('worktree server boots'); returns the
  *  handles, the evidence deadlines, the shared measures and the part's end. `part` names the part in its verdict line. */
@@ -129,7 +129,7 @@ export async function bootXpraWindow(part) {
   };
   // B-92aa (scope-leftovers named test-desktop-xpra-window-scale a B-b403 spawner: after its runs the job scope held a
   // vibespace-device and a `sleep 600` whose cwd was /tmp/vs-deskxpra-dctl-<pid> / -lanedctl-<pid>, deleted): a server COPY's
-  // tree and HOME are its ROOTS — the exit sweep ends what is rooted in them (a copy's HOME was never swept), and endCopy()
+  // tree and HOME are its ROOTS — the exit sweep ends what is rooted in them (a copy's HOME was never swept), and copyEnds()
   // ends a copy WHEN ITS CONTROL IS DONE (a part killed at its budget never reaches the exit sweep)
   const copyRoots = new Set();
   const spawnCopy = (name, cwd, env) => {
@@ -143,17 +143,38 @@ export async function bootXpraWindow(part) {
     child.ring = ring;
     return child;
   };
-  /** B-92aa: end a server copy NOW — the server, what stood under it (its setsid-detached device daemon and the apps it launched
+  /** the device agents whose OWN birth record stands under these roots and is still true (a hub's daemon leads a session of its own:
+   *  once its hub has ended, no children list names it — the record it wrote at its start does) → identities */
+  const agentsUnder = (roots) => (roots || []).flatMap((r) => { try { return [...birthRecordsUnder(r)].map((k) => { const [pid, starttime] = k.split(':').map(Number); return { pid, starttime }; }); } catch { return []; } });
+  /** which of these identities still stand — each asked again by its own pid and start; one that cannot be judged counts as standing */
+  const standsNow = (ids) => (ids || []).filter((id) => PI.aliveIdentity(id) !== false);
+  /** what a server copy holds NOW: the server, all that stands under it, and its device agent with what stands under that. Read it
+   *  BEFORE the first signal: the server's end orphans the rest */
+  const copyHolds = (child) => standing([child && child.born, ...agentsUnder(child && child.roots)]);
+  /** B-92aa: end a server copy NOW — the server, what it held (its setsid-detached device daemon and the apps it launched
    *  outlive the server's SIGKILL: read before it, A4), then every process rooted in its tree or HOME → the pids ended */
-  const endCopy = (child) => {
-    const held = standing([child && child.born]).filter((id) => id.pid !== child.pid);
-    endChild(child); endIdsGraced(held);
-    const hit = new Set(held.map((id) => id.pid));
+  const endCopy = (child, held = copyHolds(child)) => {
+    const under = held.filter((id) => id.pid !== child.pid);
+    endChild(child); endIdsGraced(under);
+    const hit = new Set(under.map((id) => id.pid));
     for (const r of (child && child.roots) || []) { try { for (const p of endRootedProcesses(r)) hit.add(p); } catch {} }
     return [...hit];
   };
   /** …and what is still alive under its roots (a probe: signal 0 asks, never ends) */
   const copyLeft = (child) => { const left = []; for (const r of (child && child.roots) || []) { try { left.push(...endRootedProcesses(r, { signal: 0 })); } catch {} } return left; };
+  /** A CONTROL IS DONE, ITS COPY ENDS HERE (B-a2fc, 主开发 r15855) — every copy of every part by this one road, and it is CHECKED: what
+   *  the copy held is read by pid and start before the first signal, and each of them is asked again after it. The daemon is the
+   *  reason: seven of the ten controls ended their server ALONE, and where the copy had built the device bundle (three of the seven) its
+   *  daemon stood until the exit — or past it, for a part ended hard at its budget. The wait ends again on every pass (B-92aa r2): a
+   *  child forked while the first pass ran is ended too. `held`: what
+   *  the caller read itself while the copy still ran */
+  const copyEnds = async (child, held = copyHolds(child)) => {
+    const wasDead = child.exitCode !== null || child.signalCode !== null;   // it never booted, or the caller ended it: then what was read before says it
+    const hit = endCopy(child, held);
+    const none = await until(() => { endCopy(child, held); return standsNow(held).length || copyLeft(child).length ? null : 'none'; }, 5000, 100);
+    check(`CONTROL: ${child.ring.name} ends with its control — ${held.length} process(es) held by pid and start before its end, ${hit.length} ended beside the server, none left`,
+      none === 'none' && (held.length > 0 || wasDead), { stands: standsNow(held), left: copyLeft(child), roots: child.roots });
+  };
   const ringTail = (child, n = 5) => { const r = child.ring; return r ? [...r.lines, r.part.out, r.part.err].filter(Boolean).slice(-n) : []; };
   /** a scratch server copy is up: /api/home answers (true), or the copy exited (false, at once), or BOOT_DEADLINE_MS passed (false);
    *  a miss leaves its evidence on `child.bootWhy` for the check to print: the copy's name, the elapsed ms, how it ended, its last 5 lines */
@@ -185,11 +206,12 @@ export async function bootXpraWindow(part) {
     let names = []; try { names = fs.readdirSync(dir).filter((f) => f.endsWith('.json')); } catch {}
     return names.map((f) => { try { const m = JSON.parse(fs.readFileSync(path.join(dir, f), 'utf8')); return m.childPid && m.childStart ? PI.identityFromToken(Number(m.childPid), String(m.childStart), String(m.childBoot || '')) : null; } catch { return null; } });
   }).filter(Boolean);
-  let ended = false;
+  let ended = false, atEnd = [];   // atEnd: what the one end held, read by pid and start before its first signal — finish() asks each of them again
   const cleanup = () => {
     if (ended) return;   // a signal's end and the exit it asks for are ONE teardown
     ended = true;
-    let held = []; try { held = standing([...[...own, ...groups.keys()].map((c) => c.born), ...recordedIds(), ...sessionIds()]); } catch (e) { console.log(`  (what stands under the boot could not be read: ${e.message} — its handles and the rooted end only)`); }
+    let held = []; try { held = standing([...[...own, ...groups.keys()].map((c) => c.born), ...recordedIds(), ...sessionIds(), ...agentsUnder([fakeHome, ...devHomes, ...copyRoots])]); } catch (e) { console.log(`  (what stands under the boot could not be read: ${e.message} — its handles and the rooted end only)`); }
+    atEnd = held;
     for (const k of groups.keys()) endHeld(k);
     for (const c of own) endChild(c);
     endIdsGraced(held);   // r7311 (lane bl-windows — the dead display sockets): xpra and the X servers end SIGTERM first (an X server ended so removes its socket and lock)
@@ -451,7 +473,7 @@ export async function bootXpraWindow(part) {
     console.error('  server log tail:', srvLog.join('').split('\n').slice(-12).join('\n  '));
     console.error('  page console tail:', p1.logs.slice(-12));
   };
-  /** the end of a part: the real-home census, the verdict line, the exit (the exit hook tears the boot down ONCE) */
+  /** the end of a part: the real-home census, the one teardown and what it left, the verdict line, the exit */
   const finish = () => {
     // ── THE REAL HOME IS UNTOUCHED (census (c)): not "no new entry" — this box runs real
     // sessions concurrently — but no FIXTURE entry, the class this suite could have written.
@@ -463,6 +485,11 @@ export async function bootXpraWindow(part) {
       check(`the real ~/.claude/projects gained no fixture entry (${added.length} new entr${added.length === 1 ? 'y' : 'ies'} from concurrent real sessions, 0 of them fixtures)`,
         lit.offenders.length === 0, JSON.stringify(lit.offenders.slice(0, 3)));
     }
+    // ── THE END IS COUNTED (B-a2fc, 主开发 r15855): the part's one teardown runs HERE, before the verdict line — run by the exit hook
+    // alone, nothing could judge it. What it held is asked again, each by its own pid and start; the exit hook then does nothing more
+    cleanup();
+    for (const t = Date.now() + 5000; standsNow(atEnd).length && Date.now() < t;) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 20);
+    check(`the part's end leaves nothing it started: ${atEnd.length} process(es) held by pid and start before it, none standing after it`, atEnd.length > 0 && !standsNow(atEnd).length, { stands: standsNow(atEnd) });
     console.log(failed ? `\n${failed} FAILED${skipped ? ` (${skipped} skipped)` : ''}` : `\n${part} passed${skipped ? ` (${skipped} skipped)` : ''}`);
     process.exit(failed ? 1 : 0);
   };
@@ -478,11 +505,11 @@ export async function bootXpraWindow(part) {
     check(`B-baa5 one bound for every call: a CDP call the page never answers fails by name at its bound («${said.slice(0, 120)}» after ${t1 - t0} ms) and until(…, 600) over such calls ends at its bound plus one call's (after ${t2 - t1} ms)`, /^cdp Runtime\.evaluate: no answer in 400 ms/.test(said) && u === null && t2 - t1 < 10000, { said, ms: [t1 - t0, t2 - t1] });
   }
 
-  return { allDigits7, appsOf, bin, BOOT_DEADLINE_MS, bootedCopy, bootServer, CALC6, CDP_PORT, cdpTargets, check, chordC7, CHROME,
-  chrome, COPY_RING_LINES, copyBack7, copyLeft, crashed, ctlServers, D, endCopy, endHeld, devHomes, DIGITS7, dropPage, ensureActive, FAKE_BIN, FAKE_CLAUDE, fakeHome,
+  return { agentsUnder, allDigits7, appsOf, bin, BOOT_DEADLINE_MS, bootedCopy, bootServer, CALC6, CDP_PORT, cdpTargets, check, chordC7, CHROME,
+  chrome, COPY_RING_LINES, copyBack7, copyEnds, copyHolds, crashed, ctlServers, D, endCopy, endHeld, devHomes, DIGITS7, dropPage, ensureActive, FAKE_BIN, FAKE_CLAUDE, fakeHome,
   finish, fixtureLitter, HIT7, hold, HOSTNAME, hostResolves, identity7, KEY_DEADLINE_MS, keyOf, keySeen7, LAST7, launchOn, measurePane, mkPage,
   newPage, openPage, page, PORT, R2, REACH_DEADLINE_MS, reach7, readyOn, REAL_PROJECTS, realBefore, recordedApps, recordedPids, repo,
-  revealBars, ringTail, RUNTIME, SEAT, SETTLE_DEADLINE_MS, sizeWinOn, skip, sleep, spawnCopy, srvEnv, srvLog, target, threw, TITLE_DEADLINE_MS,
+  revealBars, ringTail, RUNTIME, SEAT, SETTLE_DEADLINE_MS, sizeWinOn, skip, sleep, spawnCopy, srvEnv, srvLog, standsNow, target, threw, TITLE_DEADLINE_MS,
   trustedClickAt, typedFile, until, VNC_ENV, WebSocket, WIN, worktrees, wt, XAGREE_DEADLINE_MS, XAUTH, XCLIP, XDOTOOL, xenvFor, XPRA,
   xpraVersion, xq, XTERM, CDP_CALL_MS, FETCH_CALL_MS };
 }

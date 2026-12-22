@@ -1031,6 +1031,44 @@ console.log('\n§8d the xpra window family — parts ≤ 8 min on one boot, ever
       && over.some((f) => /over 8 min/.test(f)) && budget.some((f) => /not 2×/.test(f)) && lost.some((f) => /is in 0 parts/.test(f)) && noEnd.some((f) => /§57b/.test(f)),
       'CONTROLS: a § in two parts, a part launching its own chrome, a part without the helper, a part over 8 min, a budget not 2×, a lost part\'s §§, a helper that ends nothing — each named');
   }
+  // EVERY COPY ENDS WITH ITS CONTROL (B-a2fc, 主开发 r15855): a part's control runs a COPY of the hub, and the copy ends by the boot's one
+  // checked end. Seven of the ten controls ended the hub ALONE (its handle killed): the device daemon of a copy that had built the device
+  // bundle (three of the seven) leads a session of its own and stood until the exit — or past it, for a part ended hard at its budget.
+  // Held over every test-desktop-* suite that boots here: a copy has a name, an `await copyEnds(<name>` a start, and no kill of its
+  // own; the boot's finish() runs the teardown BEFORE its verdict line, so what it left is a check of the part. What the ends DO is
+  // the heavy parts' own (…-close holds the red control)
+  {
+    const { anchored } = await import('./scratch.mjs');
+    const users = SUITES.filter((s) => /^test-desktop-/.test(s.name)).map((s) => ({ name: s.name, text: readR(`scripts/${s.name}.mjs`) })).filter((u) => u.text.includes("from './xpra-window-boot.mjs'"));
+    const copiesOf = (u) => {
+      const code = u.text.split('\n').filter((l) => !/^\s*\/\//.test(l)).join('\n');
+      const count = (src) => [...code.matchAll(new RegExp(src, 'g'))].length;
+      return { count, starts: count('\\bspawnCopy\\('), named: [...code.matchAll(/\bconst (\w+) = spawnCopy\(/g)].map((m) => m[1]) };
+    };
+    const copyFaults = (us, boot) => {
+      const out = [];
+      for (const u of us) {
+        const { count, starts, named } = copiesOf(u);
+        if (named.length !== starts) out.push(`${u.name}: ${starts - named.length} copy start(s) without a name`);
+        for (const n of new Set(named)) {
+          const s = named.filter((x) => x === n).length, e = count(`\\bawait copyEnds\\(${n}\\b`);
+          if (e < s) out.push(`${u.name}: ${n} starts ${s}×, copyEnds ends it ${e}×`);
+          if (count(`\\b${n}\\.kill\\(`)) out.push(`${u.name}: ${n} — its hub is killed alone`);
+        }
+      }
+      const fin = (/^ {2}const finish = \(\) => \{\n[\s\S]*?^ {2}\};/m.exec(boot) || [''])[0], ends = fin.indexOf('\n    cleanup();\n'), says = fin.indexOf('console.log(failed ?');
+      if (ends < 0 || says < 0 || ends > says) out.push('the boot: finish() does not run its teardown before the verdict line');
+      return out;
+    };
+    const now = copyFaults(users, helper), copies = users.reduce((n, u) => n + copiesOf(u).starts, 0);
+    ok(users.length >= 7 && copies >= 10 && !now.length, `every copy ends with its control: ${copies} hub copies in ${users.length} suites on this boot, each by the boot's checked end, and a part's teardown stands before its verdict${now.length ? ' — ' + now.join(' | ') : ''}`);
+    const U = users.find((u) => u.name === 'test-desktop-xpra-window-seamless') || { name: 'none', text: '' }, rest = users.filter((u) => u !== U);
+    const alone = copyFaults([...rest, { ...U, text: anchored(U.text, '      await copyEnds(sm);\n', "      try { sm.kill('SIGKILL'); } catch {}\n", 'the hub killed alone') }], helper);
+    const bare = copyFaults([...rest, { ...U, text: anchored(U.text, 'const sm = spawnCopy(', 'spawnCopy(', 'a copy without a name') }], helper);
+    const late = copyFaults(users, anchored(helper, '\n    cleanup();\n    for (const t', '\n    for (const t', 'no teardown before the verdict'));
+    ok(alone.length === 2 && /sm starts 1×, copyEnds ends it 0×/.test(alone[0]) && /sm — its hub is killed alone/.test(alone[1]) && bare.length === 1 && /1 copy start\(s\) without a name/.test(bare[0]) && late.length === 1 && /finish\(\) does not run its teardown/.test(late[0]),
+      `CONTROLS: a copy's hub killed alone, a copy without a name, a verdict line before the teardown — each named, and nothing else (${[...alone, ...bare, ...late].join(' | ')})`);
+  }
 }
 
 // ── §8e THE FAST TIER LISTS EVERY RED WITH --keep-going (B-6e71) ──

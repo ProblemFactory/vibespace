@@ -35,7 +35,7 @@ import path from 'node:path';
 import { freePorts, scratch, scratchHome } from './scratch.mjs';
 import { bootXpraWindow } from './xpra-window-boot.mjs';
 
-const { bin, bootedCopy, check, copyBack7, crashed, ctlServers, DIGITS7, dropPage, endHeld, ensureActive, FAKE_CLAUDE, fakeHome, finish, hold, HOSTNAME,
+const { bin, bootedCopy, check, copyBack7, copyEnds, crashed, ctlServers, DIGITS7, dropPage, endHeld, ensureActive, FAKE_CLAUDE, fakeHome, finish, hold, HOSTNAME,
   hostResolves, keySeen7, launchOn, measurePane, mkPage, openPage, page, PORT, R2, reach7, readyOn, repo, sizeWinOn, skip, sleep, spawnCopy, srvEnv,
   target, threw, trustedClickAt, until, VNC_ENV, WebSocket, worktrees, wt, XCLIP, xenvFor, XTERM } = await bootXpraWindow('test-desktop-xpra-window-seamless');
 // B-0d3e: a red control's product edit, its anchor judged BY NAME — any count but one (for 'all' / 'join' / 'first' or a /g
@@ -402,7 +402,7 @@ try {
           await fetch(`http://127.0.0.1:${PORTC}/api/desktop/apps/${rcC.id}/stop`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' }).catch(() => {});
         } else check('CONTROL: the calculator reaches ready on the copy', false, lcC);
       }
-      try { sc.kill('SIGKILL'); } catch {}
+      await copyEnds(sc);
     } catch (e) { threw('§12', e); }
     finally {
       for (const id of ids12) await fetch(`${O12}/api/desktop/apps/${id}/stop`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' }).catch(() => {});
@@ -628,7 +628,7 @@ try {
           await fetch(`${OM}/api/desktop/apps/${CM.id}/stop`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' }).catch(() => {});
         } else check('CONTROL: the calculator reaches ready on the copy and its digit keys are found', false, CM.err || { up: CM.up });
       }
-      try { sm.kill('SIGKILL'); } catch {}
+      await copyEnds(sm);
     } catch (e) { threw('§17', e); }
     finally {
       for (const id of ids13) await fetch(`${O13}/api/desktop/apps/${id}/stop`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' }).catch(() => {});

@@ -16,7 +16,7 @@ import path from 'node:path';
 import { freePorts, scratch, scratchHome } from './scratch.mjs';
 import { bootXpraWindow } from './xpra-window-boot.mjs';
 
-const { allDigits7, bootedCopy, CALC6, check, crashed, ctlServers, dropPage, ensureActive, finish, identity7, launchOn, mkPage, openPage, page, PORT,
+const { allDigits7, bootedCopy, CALC6, check, copyEnds, crashed, ctlServers, dropPage, ensureActive, finish, identity7, launchOn, mkPage, openPage, page, PORT,
   R2, readyOn, repo, sizeWinOn, sleep, spawnCopy, srvEnv, target, until, VNC_ENV, worktrees, wt, XDOTOOL, xenvFor, xq, XTERM } = await bootXpraWindow('test-desktop-xpra-window-hidpi-r2');
 let p1 = await page(target);
 try {
@@ -176,7 +176,7 @@ try {
       }
       check(`CONTROL (r1): the r1 keeper starts xterm before xpra's resource write — cell ${JSON.stringify(Q.dCell)} (read at Xvfb's 100 dpi), the merged face WIPED from the display's resources (${/XTerm\*faceSize/.test(Q.dRes || '') ? 'still there' : 'gone'})`, !dOk(Q), { cell: Q.dCell, res: Q.dRes });
     }
-    try { sr.kill('SIGKILL'); } catch {}
+    await copyEnds(sr);
   }
   await p1.cdp('Page.bringToFront').catch(() => {});
 } catch (e) {

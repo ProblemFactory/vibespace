@@ -28,7 +28,7 @@ import { freePorts, scratch, scratchHome, gtkRow } from './scratch.mjs';
 import { bootXpraWindow } from './xpra-window-boot.mjs';
 
 const require = createRequire(import.meta.url);
-const { bin, bootedCopy, check, copyLeft, crashed, ctlServers, endCopy, ensureActive, finish, launchOn, mkPage, openPage, page, PORT, readyOn,
+const { bin, bootedCopy, check, copyEnds, crashed, ctlServers, ensureActive, finish, launchOn, mkPage, openPage, page, PORT, readyOn,
   repo, sizeWinOn, skip, dropPage, sleep, spawnCopy, srvEnv, target, threw, until, worktrees, wt } = await bootXpraWindow('test-desktop-relaunch-stall');
 let p1 = await page(target);
 try {
@@ -199,8 +199,7 @@ try {
       } catch (e) { threw('B-92aa stall', e); }
       finally { for (const [o2, id] of ids14.splice(0)) await fetch(`${o2}/api/desktop/apps/${id}/stop`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' }).catch(() => {}); await sleep(1500); }
     }
-    const endedS = endCopy(ss), leftS = await until(() => { endCopy(ss); return copyLeft(ss).length ? null : 'none'; }, 5000, 100);
-    check(`B-92aa stall copy ends with it: ${endedS.length} process(es) rooted in its tree or HOME ended, none left`, leftS === 'none', { ended: endedS, left: copyLeft(ss), roots: ss.roots });
+    await copyEnds(ss);
   }
 } catch (e) {
   crashed(e, p1);

@@ -26,8 +26,8 @@ import path from 'node:path';
 import { freePorts, scratch, scratchHome } from './scratch.mjs';
 import { bootXpraWindow } from './xpra-window-boot.mjs';
 
-const { bin, bootedCopy, CDP_PORT, check, crashed, ctlServers, D, dropPage, ensureActive, FAKE_CLAUDE, fakeHome, finish, launchOn, mkPage, openPage, page, PORT,
-  R2, reach7, readyOn, repo, revealBars, SEAT, sizeWinOn, skip, sleep, spawnCopy, srvEnv, srvLog, target, threw, trustedClickAt, until, VNC_ENV,
+const { agentsUnder, bin, bootedCopy, CDP_PORT, check, copyEnds, copyHolds, crashed, ctlServers, D, dropPage, endHeld, ensureActive, FAKE_CLAUDE, fakeHome, finish, launchOn, mkPage, openPage, page, PORT,
+  R2, reach7, readyOn, repo, revealBars, SEAT, sizeWinOn, skip, sleep, spawnCopy, srvEnv, srvLog, standsNow, target, threw, trustedClickAt, until, VNC_ENV,
   WebSocket, WIN, worktrees, wt, XTERM } = await bootXpraWindow('test-desktop-xpra-window-close');
 // B-0d3e: a red control's product edit, its anchor judged BY NAME — any count but one (for 'all' / 'join' / 'first' or a /g
 // anchor: none) is a red row of this suite's own check naming the anchor and the file; the copy is then built as before (nothing
@@ -326,7 +326,17 @@ try {
           } else check('CONTROL: the calculator reaches ready on the pre-A2 copy', false, lc);
         } finally { await dropPage(CT); }
       }
-      try { sa.kill('SIGKILL'); } catch {}
+      // THE COPY's END, WITH ITS RED CONTROL (B-a2fc, 主开发 r15855): the copy's hub started a device daemon that leads a session of its
+      // own. The hub ended ALONE — how this control ended its copy before — leaves that daemon standing; the copy's one end takes it.
+      // The daemon is named by the birth record it wrote itself, and asked by its pid and start, never by a pattern
+      if (upA) {
+        const heldA = copyHolds(sa), agentA = agentsUnder(sa.roots);
+        endHeld(sa);
+        const goneA = await until(() => !standsNow([sa.born]).length, 5000, 50), stoodA = standsNow(agentA);
+        check(`RED CONTROL: the copy's hub ended alone leaves its device daemon standing (${stoodA.length} of ${agentA.length}, by its own birth record; ${standsNow(heldA).length} of the ${heldA.length} process(es) the copy held)`, !!goneA && agentA.length === 1 && stoodA.length === 1, { agentA, held: heldA.length });
+        await copyEnds(sa, heldA);
+        check('the device daemon of the pre-A2 copy is gone, asked by its own pid and start', agentA.length === 1 && !standsNow(agentA).length, { agentA });
+      } else await copyEnds(sa);
     } catch (e) { threw('§10', e); }
     finally {
       for (const id of ids10) await fetch(`http://127.0.0.1:${PORT}/api/desktop/apps/${id}/stop`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' }).catch(() => {});

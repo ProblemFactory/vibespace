@@ -22,7 +22,7 @@ import { createRequire } from 'node:module';
 import { freePorts, scratch, scratchHome, gtkRow } from './scratch.mjs';
 import { bootXpraWindow } from './xpra-window-boot.mjs';
 
-const { bin, bootedCopy, CALC6, check, crashed, ctlServers, D, dropPage, ensureActive, fakeHome, finish, identity7, launchOn, mkPage, openPage, page,
+const { bin, bootedCopy, CALC6, check, copyEnds, crashed, ctlServers, D, dropPage, ensureActive, fakeHome, finish, identity7, launchOn, mkPage, openPage, page,
   PORT, readyOn, repo, revealBars, sizeWinOn, skip, sleep, spawnCopy, srvEnv, target, threw, trustedClickAt, until, VNC_ENV, worktrees,
   wt, XDOTOOL, xenvFor, xq, XTERM } = await bootXpraWindow('test-desktop-xpra-window-hidpi');
 // B-0d3e: a red control's product edit, its anchor judged BY NAME — any count but one (for 'all' / 'join' / 'first' or a /g
@@ -248,7 +248,7 @@ try {
       if (q.calcId) await B6.H.p.evalJs(`fetch('/api/desktop/apps/${q.calcId}/stop', { method: 'POST' }).then((r) => r.status)`);
       await dropPage(B6.H);
     }
-    try { sh.kill('SIGKILL'); } catch {}
+    await copyEnds(sh);
   }
   // ── (11) round 3 A3 (docs/design-desktop-apps-seamless §3.4) — THE SCALE DERIVED FROM VIBESPACE'S OWN SCALE, PER WINDOW:
   // a DPR-2 page at UI scale 125 % launches GNOME Calculator from the LAUNCHER (its catalog card — the product's own POST):
@@ -387,7 +387,7 @@ try {
         check(`CONTROL: on the pre-A3 copy the same DPR-2 / 125 % client gets ${rc && rc.scale}× with Xft.dpi ${inC && inC.xft} — the UI scale never reached the app`, !!rc && rc.scale === 2 && inC && inC.xft === 96 && inC.gdk === '2', { rc: rc && { scale: rc.scale, dpi: rc.dpi }, inC });
         if (lc && lc.id) await fetch(`http://127.0.0.1:${PORTC}/api/desktop/apps/${lc.id}/stop`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' }).catch(() => {});
       }
-      try { sc.kill('SIGKILL'); } catch {}
+      await copyEnds(sc);
     } catch (e) { threw('§11', e); }
     finally {
       for (const id of ids11) await fetch(`${O11}/api/desktop/apps/${id}/stop`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' }).catch(() => {});

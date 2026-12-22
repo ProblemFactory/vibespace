@@ -104,7 +104,7 @@ async function displayFacts(pg, id, xenvX, xid = null) {
   }
   return out;
 }
-const { bin, bootedCopy, CDP_PORT, check, crashed, ctlServers, D, devHomes, dropPage, endHeld, ensureActive, FAKE_CLAUDE, fakeHome,
+const { bin, bootedCopy, CDP_PORT, check, copyEnds, crashed, ctlServers, D, devHomes, dropPage, endHeld, ensureActive, FAKE_CLAUDE, fakeHome,
   finish, hold, HOSTNAME, hostResolves, keyOf, launchOn, measurePane, mkPage, newPage, openPage, page, PORT, R2, readyOn, repo, RUNTIME, SEAT,
   SETTLE_DEADLINE_MS, sizeWinOn, skip, sleep, spawnCopy, srvEnv, srvLog, target, threw, TITLE_DEADLINE_MS, trustedClickAt, typedFile, until, VNC_ENV,
   WebSocket, WIN, worktrees, wt, XAGREE_DEADLINE_MS, XCLIP, XDOTOOL, xenvFor, XTERM } = await bootXpraWindow('test-desktop-xpra-window-open');
@@ -613,7 +613,7 @@ try {
       } else check('CONTROL: an xterm reaches ready on the pre-x5 copy', false, lc);
       await closePage(CA);
     }
-    try { sc.kill('SIGKILL'); } catch {}
+    await copyEnds(sc);
   }
 
   await p1.cdp('Page.bringToFront').catch(() => {});

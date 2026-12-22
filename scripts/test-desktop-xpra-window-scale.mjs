@@ -35,7 +35,7 @@ import { freePorts, scratch, scratchHome, gtkRow } from './scratch.mjs';
 import { bootXpraWindow } from './xpra-window-boot.mjs';
 
 const require = createRequire(import.meta.url);
-const { bin, bootedCopy, check, copyLeft, crashed, ctlServers, dropPage, endCopy, ensureActive, finish, launchOn, mkPage, openPage, page, PORT, readyOn,
+const { bin, bootedCopy, check, copyEnds, crashed, ctlServers, dropPage, endCopy, ensureActive, finish, launchOn, mkPage, openPage, page, PORT, readyOn,
   repo, sizeWinOn, skip, sleep, spawnCopy, srvEnv, target, threw, trustedClickAt, until, worktrees, wt, xenvFor, xq } = await bootXpraWindow('test-desktop-xpra-window-scale');
 let p1 = await page(target);
 try {
@@ -233,8 +233,7 @@ try {
       // its apps); nothing of it is left for the job scope (before: they outlived the part — B-b403's orphans)
       // r2 (the batch's adversarial read): the wait kills again on every pass — a child forked while the first pass ran (a
       // daemon's re-exec) is ended too, never counted as «left» (endDaemonsOf's two passes, the same window)
-      const ended14 = endCopy(sd), left14 = await until(() => { endCopy(sd); return copyLeft(sd).length ? null : 'none'; }, 5000, 100);
-      check(`§14 CONTROL's copy ends with its control: ${ended14.length} process(es) rooted in its tree or HOME ended, none left`, left14 === 'none', { ended: ended14, left: copyLeft(sd), roots: sd.roots });
+      await copyEnds(sd);
     } catch (e) { threw('§14', e); }
     finally {
       for (const c of ctlServers) endCopy(c);   // B-92aa r2: a throw in (6) still ends its copy here, never at the exit sweep
@@ -596,8 +595,7 @@ try {
       } catch (e) { threw('§15/§16 CONTROL', e); }
       finally { for (const [o, id] of ids14.splice(0)) await fetch(`${o}/api/desktop/apps/${id}/stop`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' }).catch(() => {}); await sleep(1500); }
     }
-    const ended15 = endCopy(sd), left15 = await until(() => { endCopy(sd); return copyLeft(sd).length ? null : 'none'; }, 5000, 100);   // B-92aa, as §14's
-    check(`§15/§16 CONTROL's copy ends with its control: ${ended15.length} process(es) rooted in its tree or HOME ended, none left`, left15 === 'none', { ended: ended15, left: copyLeft(sd), roots: sd.roots });
+    await copyEnds(sd);
   }
 } catch (e) {
   crashed(e, p1);
