@@ -310,7 +310,7 @@ try {
   const P = await newPage();
   check('the page is up', !!P.ready);
   // a conversation opened by the resume road, then attached SHOWN by the page's own reconnect road (loaded whole); → its attach answer
-  const open = async (key, { whole = false } = {}) => {
+  const openScene = async (key, { whole = false } = {}) => {
     const S0 = await living(P, SIDS[key], TITLES[key]);
     if (!S0) return { S0: null };
     const t0 = await P.ev('Date.now()');
@@ -349,6 +349,29 @@ try {
       ? await waitFor('the window of ' + key + ' at its first message, its time map up', () => P.ev(`(() => { const v = ${VIEW(S0)}; return v && v._windowStart === 0 && (v._messages || []).length > 5 && v._gapMinimapActive ? 'whole' : null; })()`), 30000, 100)
       : await waitFor('the window of ' + key + ' drawn past its first message', () => P.ev(`(() => { const v = ${VIEW(S0)}; return v && v._windowStart > 0 && (v._messages || []).length > 5 ? v._windowStart : null; })()`), 30000, 100));
     return { S0, ans, drawn };
+  };
+  // 主开发 r14970 — THE SPEED UNIT (lane bl-accounts; its BEFORE, the probe 009d22aad read alone: opens 1–30 about 1.27 s each, opens 71–90
+  // about 2.3–2.4 s — every open slower as the 93 windows and their stand-ins piled up in one page and one hub):
+  // (b) EACH OPEN's SECONDS PRINTED (printed only): its ordinal, its key, its milliseconds; a missing session or attach answer named
+  // (a) EACH SCENE's WINDOW CLOSED AND ITS SESSION ENDED once its last check is done, by the page's own roads: the window's close — under
+  //     «window.closeBehavior» terminate, the default, a close IS the conversation's end (session-lifecycle.js, the window's onClose →
+  //     endConversation → killSession) — else the page's own kill. closeOpened() runs before the next scene opens (every read and check of
+  //     the scene before it done; the two pairs MK / MKr and WV / WVr after both their checks), so no later check reads a closed scene. A
+  //     close that does not hold is SAID by name; the scene was judged as it was
+  const opened = [];
+  let openN = 0;
+  const open = async (key, opts) => { const t = Date.now(), n = ++openN; const r = await openScene(key, opts); console.log(`    · open ${n} «${key}» ${Date.now() - t} ms${r && r.S0 ? '' : ' (no session)'}${r && r.S0 && !r.ans ? ' (no attach answer)' : ''}`); if (r && r.S0) opened.push({ S0: r.S0, key }); return r; };
+  const CLOSE_OF = (S0) => `(() => { const id = ${WIN(S0)}; if (id == null) return { ok: false, why: 'no window of the scene stands' };
+    const cb = app.settings && app.settings.get ? app.settings.get('window.closeBehavior') : null, term = (cb == null ? 'terminate' : cb) === 'terminate';
+    try { app.wm.closeWindow(id); } catch (e) { return { ok: false, why: 'its close threw: ' + String(e && e.message || e).slice(0, 120) }; }
+    if (!term) { try { app.killSession(${JSON.stringify(S0)}); } catch (e) { return { ok: false, why: 'its kill threw: ' + String(e && e.message || e).slice(0, 120) }; } }
+    return app.wm.windows.get(id) ? { ok: false, why: 'its window still stands after the close' } : { ok: true }; })()`;
+  const closeOpened = async () => {
+    while (opened.length) {
+      const { S0, key } = opened.shift();
+      const r = await P.ev(CLOSE_OF(S0)).catch((e) => ({ ok: false, why: String(e && e.message || e).slice(0, 120) }));
+      if (!r || r.__err || !r.ok) console.log(`    · the close of «${key}» did not hold: ${(r && (r.why || r.__err)) || 'no answer'} — its window and session stay; the scene was judged as it was`);
+    }
   };
   // REAL WHEEL GESTURES at the message list until the first message is drawn (or the page says there is nothing earlier)
   const listPoint = async (S0) => P.ev(`(() => { const v = ${VIEW(S0)}; const b = v._messageList.getBoundingClientRect(); return { x: Math.round(b.x + b.width / 2), y: Math.round(b.y + b.height / 2) }; })()`);
@@ -406,6 +429,7 @@ try {
   check('E: the teleport\'s ask carries the stamp\'s sid (r9141 (9))', !!tele && /[?&]sid=/.test(tele) && /[?&]at=1/.test(tele), tele);
 
   // ── G: an anchor the hub cannot place → that page by index ──
+  await closeOpened();
   const G = await open('g');
   await P.ev(`(() => { const v = ${VIEW(G.S0)}; const m = (v._messages || []).find((x) => x && typeof x.uuid === 'string'); if (m) m.uuid = 'e7fff000-0000-4000-8000-000000000999'; return !!m; })()`);
   const tG = await P.ev('Date.now()');
@@ -469,14 +493,18 @@ try {
   const readOrEnd = (H) => (H.gapCards > 0 || H.hasEarlier === false);
   const TAIL20 = 'v._gapBounds = { ...(v._gapBounds || {}), tailStartLine: 20 }';
   const REFUSE_ID = `(u) => (/[?&]before=/.test(u) ? { refused: 'range-not-ready', why: 'slab', at: true } : null)`;
+  await closeOpened();
   const H1 = await sentBack('h1', TAIL20);
   check(`H1 (r9361): the window at the hub's first card (at ${H1.ws}), its first older page SENT BACK by name (range-not-ready) — the page takes the LINE road from the resident's start (${H1.line ? 'at=1&endLine=20 asked' : 'NOT asked'}), the road that can read, and it read: ${H1.gapCards} cards above the window or the true end (${H1.hasEarlier === false ? 'read to the file\'s first line' : 'NOT reached'})`, H1.back >= 1 && H1.ws === 0 && !!H1.line && readOrEnd(H1), H1);
+  await closeOpened();
   const H2 = await sentBack('h2', `${TAIL20}; v._atBackRoad = () => 'index'`);
   check(`H2 — RED CONTROL (today's rule planted: a first page sent back goes to the index road, where the window at the hub's first card reads nothing): NOTHING loaded (${H2.line ? 'a line ask' : 'no line ask'}, ${H2.index} index ask), NOTHING said (${H2.row ? 'a row' : 'no row'})`, H2.back >= 1 && H2.ws === 0 && !H2.line && !H2.row, H2);
   // 主开发 r9421 (b): NO resident start known — the page asks the hub for it ONCE (the release's info ask; PLANTED: the hub's answer says
   // line 20) and takes the line road from it; RED: today's leg, which never asks, can only speak
+  await closeOpened();
   const H3 = await sentBack('h3', 'v._gapBounds = null', `(u) => (/[?&]before=/.test(u) ? { refused: 'range-not-ready', why: 'slab', at: true } : /[?&]info=1/.test(u) ? { gap: { tailStartLine: 20, totalLines: 40 } } : null)`);
   check(`H3 (r9421 (b)): with NO resident start known the page ASKS the hub for it once (${H3.info} info ask) and takes the line road from what it says (asked: ${JSON.stringify(H3.lines)}), and it read: ${H3.gapCards} cards or the true end (${H3.hasEarlier === false ? 'read to the file\'s first line' : 'NOT reached'}); no error row`, H3.back >= 1 && H3.ws === 0 && H3.info === 1 && H3.lines.includes(20) && readOrEnd(H3) && !(H3.row && /^error:/.test(H3.row)), H3);
+  await closeOpened();
   const H3r = await sentBack('h3r', 'v._gapBounds = null; v._atLearnStart = async () => ({ ok: true })');
   check(`H3r — RED CONTROL (today's leg planted: the start never asked): nothing asked (${H3r.info} info ask, lines ${JSON.stringify(H3r.lines)}), only words («${H3r.row}»)`, H3r.back >= 1 && H3r.info === 0 && H3r.lines.length === 0 && typeof H3r.row === 'string', H3r);
   // 主开发 r9479 (2), THE BAND — A MUST: the hub's PRESENT start (12, said with its answer, PLANTED) BELOW the first line the window was drawn
@@ -484,26 +512,32 @@ try {
   // by name — RED: the pick form's rule (the page takes the hub's lower start): it reads up to 12 and the band 12–19 is read by no road,
   // and nothing says so
   const LOWER = `(u) => (/[?&]before=/.test(u) ? { refused: 'range-not-ready', why: 'slab', at: true, tailStartLine: 12 } : null)`;
+  await closeOpened();
   const H4 = await sentBack('h4', TAIL20, LOWER);
   check(`H4 — THE BAND (r9479 (2)): the hub's present start (12) below the window's own first line (20) — the line road reads up to the window's line (asked: ${JSON.stringify(H4.lines)}), so the band is in the range it reads; and it read: ${H4.gapCards} cards or the true end (${H4.hasEarlier === false ? 'read to the file\'s first line' : 'NOT reached'})`, H4.back >= 1 && H4.lines.includes(20) && !H4.lines.includes(12) && readOrEnd(H4) && !(H4.row && /^error:/.test(H4.row)), H4);
+  await closeOpened();
   const H4r = await sentBack('h4r', `${TAIL20}; v._atAdoptStart = (d) => { if (d && Number.isInteger(d.tailStartLine)) v._gapBounds = { ...(v._gapBounds || {}), tailStartLine: d.tailStartLine }; }`, LOWER);
   check(`H4r — RED CONTROL (the pick form's rule planted: the hub's lower start taken): the line road reads up to 12 (asked: ${JSON.stringify(H4r.lines)}) — the band 12–19 read by no road, and nothing said (${H4r.row ? '«' + H4r.row + '»' : 'no row'})`, H4r.back >= 1 && H4r.lines.includes(12) && !H4r.lines.includes(20) && !(H4r.row && /^error:/.test(H4r.row)), H4r);
   // 主开发 r9479 (2) «or the row says so» + (3): the band's range refused for a cause FINAL for this file (over-budget, PLANTED on the line
   // ask — the hub refuses so for lines past its present start when the convert is past its bound): the row names the cause and the road
   // that works (the jump), and offers NO Retry; RED: the earlier words, a promise («try again in a moment») that cannot come true
   const BAND_REFUSED = `(u) => (/[?&]before=/.test(u) ? { refused: 'range-not-ready', why: 'slab', at: true, tailStartLine: 12 } : /[?&]at=1&endLine=/.test(u) ? { refused: 'range-not-ready', why: 'over-budget', at: true, tailStartLine: 12 } : null)`;
+  await closeOpened();
   const H5 = await sentBack('h5', TAIL20, BAND_REFUSED);
   const h5Press = H5.H.S0 ? await P.ev(`(() => { const v = ${VIEW(H5.H.S0)}; const el = v._historyStatus; return el ? el.querySelectorAll('[role="button"]').length : null; })()`) : null;
   check(`H5 (r9479 (2) (3)): the band's range refused over-budget — the row SAYS so, names the cause and the jump («${H5.row}»), with no Retry (${h5Press} press)`, H5.back >= 1 && H5.lines.includes(20) && typeof H5.row === 'string' && /^error: .*too long to draw them.*minimap$/.test(H5.row) && h5Press === 0, { ...H5, h5Press });
   if (H5.H.S0) await shotOf(P, 'history-at-over-budget-row.en.png', H5.H.S0);
+  await closeOpened();
   const H5r = await sentBack('h5r', `${TAIL20}; v._atRowCode = (c) => c`, BAND_REFUSED);
   check(`H5r — RED CONTROL (the earlier words planted): «${H5r.row}» — a promise that cannot come true`, H5r.back >= 1 && typeof H5r.row === 'string' && /in a moment/.test(H5r.row), H5r);
   // 主开发 r9479 (5): A JUMP DURING THE INFO ASK — the ask answers late (PLANTED: 1.5 s, line 20); a jump lands meanwhile (the page's own
   // reset, as a minimap jump makes it): the continuation schedules NOTHING; RED: a check that always says «still» — the stale start is
   // asked above the jumped view
   const LATE_INFO = `(u) => (/[?&]before=/.test(u) ? { refused: 'range-not-ready', why: 'slab', at: true } : /[?&]info=1/.test(u) ? { __delay: 1500, __data: { gap: { tailStartLine: 20, totalLines: 40 } } } : null)`;
+  await closeOpened();
   const R = await sentBack('r', 'v._gapBounds = null', LATE_INFO, { onInfo: 'v._resetGapAfterJump()' });
   check(`R (r9479 (5)): a jump during the info ask — the late answer schedules nothing (${R.info} info ask, lines asked after: ${JSON.stringify(R.lines)})`, R.back >= 1 && R.info >= 1 && R.lines.length === 0, R);
+  await closeOpened();
   const Rr = await sentBack('rr', 'v._gapBounds = null; v._atStill = () => true; v._askStill = () => true', LATE_INFO, { onInfo: 'v._resetGapAfterJump()' });   // r10016: the record's check planted away too
   check(`Rr — RED CONTROL (no check after the await): the stale start asked across the jump (${JSON.stringify(Rr.lines)})`, Rr.back >= 1 && Rr.lines.includes(20), Rr);
   // 主开发 r9479, LAW 1 — A POSITION NAMES ITS FILE. PLANTED: the mark the road holds is ANOTHER file's (the switch an adoption or a replaced
@@ -512,9 +546,11 @@ try {
   // the conversation again (the window's own reload), drawing nothing over the window until it is pressed
   const ONCE_ID = `(u) => (/[?&]before=/.test(u) && !window.__once ? (window.__once = 1, { refused: 'range-not-ready', why: 'slab', at: true }) : null)`;
   const STALE = `s._gapFile = 'x0x0x0x0x0x0x0x0'`;
+  await closeOpened();
   const K1 = await sentBack('k1', `${TAIL20}; ${STALE}`, ONCE_ID);
   check(`K1 (law 1): the line asked with another file's mark is refused BY THE HUB (${K1.moved} file-moved) — the road goes on BY ID in the present file (${K1.realIds} ask by id after it) and reads: ${K1.gapCards} cards or the true end (${K1.hasEarlier === false ? 'read to the file\'s first line' : 'NOT reached'}); no error row`, K1.moved >= 1 && K1.realIds >= 1 && readOrEnd(K1) && !(K1.row && /^error:/.test(K1.row)), K1);
   const UNKNOWN = `const m = (v._messages || []).find((x) => x && typeof x.uuid === 'string' && !/-0{11,}1?$/.test(x.uuid)); if (m) m.uuid = 'e7fff000-0000-4000-8000-000000000998'`;
+  await closeOpened();
   const K2 = await sentBack('k2', `${TAIL20}; ${STALE}; ${UNKNOWN}`, ONCE_ID);
   const k2Row = K2.H.S0 ? await P.ev(`(() => { const v = ${VIEW(K2.H.S0)}; const el = v._historyStatus; const link = el && el.querySelector('[role="button"]'); const f = v._messageList.querySelector('.chat-msg'); if (f) f.__k2 = 1; return { press: link ? link.textContent : null, first: !!f, tab: link ? link.tabIndex : null }; })()`) : null;
   check(`K2 (law 1 + r9479 (3)): the id is not in the present file — the row says the history moved («${K2.row}») and carries the press «${k2Row && k2Row.press}»`, K2.moved >= 1 && typeof K2.row === 'string' && /^error: Couldn't load more of this conversation: its saved history moved/.test(K2.row) && k2Row && k2Row.press === 'Open again', { ...K2, k2Row });
@@ -533,6 +569,7 @@ try {
   // after an append, another for the adopted id's file and for a replaced file; then the stand-in's resume of «jo» speaks first under a NEW
   // id (the CLI's implicit fork — the hub's own adoption road, claude-stream-json.js): the page's asks name the new file
   const markOf = (bsid) => P.ev(`fetch('/api/session-history-gap?backend=claude&backendSessionId=${bsid}&cwd=' + encodeURIComponent(${JSON.stringify(CWD)}) + '&info=1&at=1').then((r) => r.json()).then((j) => (j && j.gap && j.gap.file) || null).catch(() => null)`);
+  await closeOpened();
   const JO = await open('jo', { whole: true });
   const m1 = await markOf(SIDS.jo);
   fs.appendFileSync(path.join(projDir, SIDS.jo + '.jsonl'), JSON.stringify(rec(SIDS.jo, 'jo', 41, 'user', 'Question 41 of jo: appended while open')) + '\n');
@@ -562,12 +599,14 @@ try {
   const firstById = (X) => (X.asks || []).find((u) => /[?&]before=/.test(u)) || null;
   const newFileDrawn = (X) => (X.H.S0 ? P.ev(`${VIEW(X.H.S0)}._messageList.textContent.includes(' of na:') || ${VIEW(X.H.S0)}._messageList.textContent.includes(' of nb:')`) : null);
   const M1_STOP = (S0, t) => `(() => { const v = ${VIEW(S0)}; const el = v._historyStatus; return !!(el && el.isConnected && el.dataset.kind === 'error') || v._atStart === true || window.__fetches.some((x) => x.at >= ${t} && /[?&](offset|endLine)=/.test(x.url)); })()`;
+  await closeOpened();
   const M1 = await sentBack('ma', 'window.__forgot = 0', NONE, { whole: false, before: adoptBefore('ma'), stopOn: M1_STOP });
   const mm1 = M1.H.m || {}, m1First = firstById(M1), m1New = await newFileDrawn(M1);
   check(`M1 (r9822 MUST ONE, NO PLANTED MARK): the probe SEEDED the road's mark from the file its start came from (${mm1.seeded && mm1.seeded === mm1.hubMark ? 'the hub\'s own mark of that file' : 'NOT the hub\'s'}); the stand-in's resume spoke under a new id and the hub adopted it (${mm1.adopted === M_NEW.ma ? 'the page names the new id' : 'NOT adopted'}); the first scroll up asked by id WITH that mark (${m1First && mm1.seeded && m1First.includes('file=' + encodeURIComponent(mm1.seeded)) ? 'carried' : 'NOT carried'}) and the hub refused it by name (${M1.moved} file-moved); the present file does not hold the id — the row says the history moved («${M1.row}») with its press «${M1.press}»; no card of the new file drawn (${m1New ? 'DRAWN' : 'none'})`,
     typeof mm1.seeded === 'string' && mm1.seeded.length === 16 && mm1.seeded === mm1.hubMark && mm1.adopted === M_NEW.ma && !!m1First && m1First.includes('file=' + encodeURIComponent(mm1.seeded)) && M1.moved >= 1 && typeof M1.row === 'string' && /^error: Couldn't load more of this conversation: its saved history moved/.test(M1.row) && M1.press === 'Open again' && m1New === false,
     { m: mm1, m1First, moved: M1.moved, row: M1.row, press: M1.press, asks: (M1.asks || []).slice(0, 6) });
   if (M1.H.S0) await shotOf(P, 'history-at-adopted-row.en.png', M1.H.S0);
+  await closeOpened();
   const M1r = await sentBack('mb', 'window.__forgot = 0; v._atHeldFile = (m) => (m && m._gapFile) || null', NONE, { whole: false, before: adoptBefore('mb'), stopOn: M1_STOP });
   const mmr = M1r.H.m || {}, m1rFirst = firstById(M1r);
   check(`M1r — RED CONTROL (today's line planted: the road's mark only its own answers', nothing seeded from the probe): after the same adoption (${mmr.adopted === M_NEW.mb ? 'adopted' : 'NOT adopted'}) the first ask by id carries NO mark (${m1rFirst && /[?&]file=/.test(m1rFirst) ? 'a mark' : 'none'}), the hub refuses nothing (${M1r.moved} file-moved), and the move is said by nothing (row ${M1r.row ? '«' + M1r.row + '»' : 'none'}, press ${M1r.press})`,
@@ -598,6 +637,7 @@ try {
     return { p, forgot: X.H.S0 ? await P.ev('window.__forgot') : null, learnedFirst: learn >= 0 && (firstLine < 0 || learn < firstLine), pageStart, hubStart: await startOf(SIDS[key]) };
   };
   for (const [key, how, red] of [['me', 'press', false], ['mf', 'press', true], ['mc', 'reattach', false], ['md', 'reattach', true]]) {
+    await closeOpened();
     const X = await sentBack(key, `${TAIL20}; ${red ? FORGET_NONE : FORGET_COUNTED}`, REFUSE_ID, { before: redrawBefore(how), stopOn: LINE_OR_END });
     const j = await redrawJudge(X, key);
     const name = `${how === 'press' ? 'M2a' : 'M2b'}${red ? 'r' : ''}`;
@@ -628,12 +668,14 @@ try {
   };
   const JUMP_SAID = 'Couldn\'t jump there: this conversation\'s saved history moved — the minimap is drawn again';
   const JUMP_BEING = 'Couldn\'t jump there: this conversation\'s saved history moved — the minimap is being drawn again';   // 主开发 r10016 R6
+  await closeOpened();
   const T = await mapJump('mt', '');
   const tSaid = T.after ? T.after.said.find((x) => x.text === JUMP_SAID) : null, tBeing = T.after ? T.after.said.find((x) => x.text === JUMP_BEING) : null;
   check(`T (r9822 (b) (c)): a jump on a map of another file — the hub refused the teleport (${T.after && T.after.moved} file-moved, its ask carrying the map's mark: ${T.teleAsk && T.teleAsk.includes('file=x0x0x0x0x0x0x0x0') ? 'yes' : 'NO'}); the jump LANDS NOWHERE (${T.landed ? 'LANDED' : 'nothing landed'}, the reader's place ${T.before && T.after && Math.abs(T.after.st - T.before.st) <= 2 && T.after.first === T.before.first ? 'unchanged' : 'MOVED'}, ${T.after && T.after.tele ? 'TELEPORTED' : 'not teleported'}); the map asked again (${T.mapAsk ? 'asked' : 'NOT asked'}; its mark the hub's: ${T.after && T.after.map === T.hubMark ? 'yes' : 'NO'}); the sentence said after that probe answered (${tSaid && T.after.mapDone > 0 && tSaid.at >= T.after.mapDone ? 'after' : 'NOT after'}), and — r10016 R6 — the map's being drawn again said BEFORE it answered (${tBeing && T.after.mapDone > 0 && tBeing.at <= T.after.mapDone ? 'before' : 'NOT before'})`,
     !!T.after && T.landed === false && T.after.refused === true && T.after.moved >= 1 && !!T.teleAsk && T.teleAsk.includes('file=x0x0x0x0x0x0x0x0') && !T.after.tele && Math.abs(T.after.st - T.before.st) <= 2 && T.after.first === T.before.first && !!T.mapAsk && typeof T.hubMark === 'string' && T.after.map === T.hubMark && T.after.active === true && !!tSaid && tSaid.kind === 'error' && T.after.mapDone > 0 && tSaid.at >= T.after.mapDone && !!tBeing && tBeing.at <= T.after.mapDone,
     { before: T.before, after: T.after, teleAsk: T.teleAsk, mapAsk: T.mapAsk, hubMark: T.hubMark });
   if (T.X && T.X.S0) await shotOf(P, 'history-at-jump-refused.en.png', T.X.S0);
+  await closeOpened();
   const TR = await mapJump('mv', 'Object.defineProperty(v, \'_lastTeleportRefused\', { get: () => false, set: () => { }, configurable: true })');
   check(`TR — RED CONTROL (the check after the teleport's await planted away): the hub refused the jump (${TR.after && TR.after.moved} file-moved) and the jump LANDED anyway (${TR.landed ? 'on the nearest card by time' : 'nowhere'}; the reader's place ${TR.before && TR.after && Math.abs(TR.after.st - TR.before.st) > 2 ? 'moved' : 'unchanged'})`,
     !!TR.after && TR.after.moved >= 1 && TR.landed === true, { before: TR.before, after: TR.after });
@@ -641,6 +683,7 @@ try {
   // then PLANTED: the jumped view's mark another file's; real wheels down at the slab's bottom ask the newer page, the hub refuses it: the
   // row says the history moved, with its press «Open again» (final: the down road stops). (d): a passing status said after it («No earlier
   // messages», the loading pill) does not replace it; IN-PLACE RED: the final mark planted away — the same passing status replaces it
+  await closeOpened();
   const D = await open('mu');
   if (D.S0 && D.drawn) {
     const ts5 = Date.parse(RECS.mu[5].timestamp);
@@ -702,13 +745,16 @@ try {
   // info ask answers late (PLANTED: 1.5 s, line 20) and a jump lands meanwhile: the continuation schedules nothing; RED (RIr): no check
   // after the await — the stale start is asked by the release's road across the jump
   const REL_LATE = `(u) => (/[?&]info=1/.test(u) ? { __delay: 1500, __data: { gap: { tailStartLine: 20, totalLines: 40 } } } : null)`;
+  await closeOpened();
   const RI = await sentBack('mi', 'v._historyAt = false; v._gapBounds = null', REL_LATE, { onInfo: 'v._resetGapAfterJump()' });
   check(`RI (r9822 (e)): the release's own first info await crossed by a jump — the late answer schedules nothing (${RI.info} info ask; lines asked after it: ${JSON.stringify(RI.anyLines)})`, RI.info >= 1 && RI.anyLines.length === 0, { info: RI.info, anyLines: RI.anyLines, asks: (RI.asks || []).slice(0, 4) });
+  await closeOpened();
   const RIr = await sentBack('mj', 'v._historyAt = false; v._gapBounds = null; v._atStill = () => true', REL_LATE, { onInfo: 'v._resetGapAfterJump()' });
   check(`RIr — RED CONTROL (no check after the release's await): the stale start asked by the release's road across the jump (${JSON.stringify(RIr.anyLines)})`, RIr.info >= 1 && RIr.anyLines.includes(20), { info: RIr.info, anyLines: RIr.anyLines });
   // r9822 (e) (g): AN INFO ANSWER WITH NO START (PLANTED: the hub's info answer `gap: null` — no transcript, its copy not taken yet): the road
   // asks once, says nothing, asks no line, and waits 5 s (the sentinel's own retry time); a wheel after the wait asks again by itself
   const NO_START = `(u) => (/[?&]before=/.test(u) ? { refused: 'range-not-ready', why: 'slab', at: true } : /[?&]info=1/.test(u) ? { gap: null } : null)`;
+  await closeOpened();
   const N = await sentBack('mn', 'v._gapBounds = null', NO_START, { stopOn: () => 'window.__info >= 1' });
   check(`N (r9822 (e) (g)): an info answer with no start — asked once (${N.info} info ask), nothing said (${N.row ? '«' + N.row + '»' : 'no row'}), no line asked (${JSON.stringify(N.anyLines)}), and the road waits its 5 s (${N.retryIn} ms left when read, 1.5 s after the answer)`,
     N.info === 1 && !N.row && N.anyLines.length === 0 && Number.isFinite(N.retryIn) && N.retryIn > 1500 && N.retryIn <= 5000, { info: N.info, row: N.row, anyLines: N.anyLines, retryIn: N.retryIn });
@@ -729,9 +775,11 @@ try {
     const after = await P.ev(`(() => { const v = ${VIEW(X.S0)}; return { st: Math.round(v._messageList.scrollTop), first: (v._messages || [])[0] && v._messages[0].id, tele: !!v._teleported, refused: v._lastTeleportRefused === true }; })()`);
     return { X, landed, before, after };
   };
+  await closeOpened();
   const TSg = await searchJump('sa', '');
   check(`TS (r10016 R1): a search jump on a map of another file is refused (${TSg.after && TSg.after.refused ? 'refused' : 'NOT refused'}) and lands nowhere (${TSg.landed ? 'LANDED' : 'nothing landed'}; the reader's place ${TSg.before && TSg.after && Math.abs(TSg.after.st - TSg.before.st) <= 2 && TSg.after.first === TSg.before.first ? 'unchanged' : 'MOVED'}, ${TSg.after && TSg.after.tele ? 'TELEPORTED' : 'not teleported'})`,
     !!TSg.after && TSg.landed === false && TSg.after.refused === true && !TSg.after.tele && Math.abs(TSg.after.st - TSg.before.st) <= 2 && TSg.after.first === TSg.before.first, { before: TSg.before, after: TSg.after });
+  await closeOpened();
   const TSr = await searchJump('sb', 'Object.defineProperty(v, \'_lastTeleportRefused\', { get: () => false, set: () => { }, configurable: true })');
   check(`TSr — RED CONTROL (the check after the teleport planted away: the release's search door): the refused search jump LANDED anyway (${TSr.landed ? 'on the nearest card by time' : 'nowhere'})`, TSr.landed === true, { before: TSr.before, after: TSr.after });
 
@@ -791,6 +839,7 @@ try {
     const out = { cell: `${c.d} x ${c.l}`, red: c.red, rk: c.rk || null, outcome: OUTCOME(c), formed: false, why: null, bad: [] };
     let roadOff = false;
     try {
+      await closeOpened();   // the cell before it (judged inside its own call) and the search scene before the table
       const X = await open(c.key);
       if (!X.S0 || !X.drawn) { out.why = 'the conversation did not open past its first message'; return out; }
       const V = VIEW(X.S0), ts = (i) => Date.parse(RECS[c.key][i].timestamp);
@@ -960,6 +1009,7 @@ try {
       await v._loadEarlierGap(v._installSeekSentinel(), null, { auto: false, via: 'mark' }); v._gapFetch = real; v._showHistoryStatus = s0; return rows; })()`);
     return { at, tele, rows };
   };
+  await closeOpened();   // the table's last cell
   const MK = await markScene('mk', ''), MKr = await markScene('mkr', 'Object.defineProperty(v, \'_atRoadEnded\', { get: () => true, set: () => { }, configurable: true })');
   const settingRow = (x) => (x.rows || []).some((r) => /turned off/.test(r.text)), plainRetry = (x) => (x.rows || []).some((r) => r.retry && !r.label && /Couldn't load earlier messages/.test(r.text));
   check(`MK (主开发 r10462 (2)): an attach that says the road is on ends the road-ended mark (${MK.at && MK.at.mark === false ? 'ended' : 'NOT ended'}; historyAt ${MK.at && MK.at.historyAt}), so a jumped view's page answered no gap for a passing cause gets the release's Retry (${plainRetry(MK) ? 'said' : 'NOT said'}), never «a setting … turned off» (${settingRow(MK) ? 'SAID' : 'not said'})`,
@@ -981,6 +1031,7 @@ try {
         return { whole, landed: !!r, rows, historyAt: v._historyAt, ended: v._atRoadEnded === true, tele: !!v._teleported }; })()`);
     } finally { await setRoad(true); }
   };
+  await closeOpened();   // MK and MKr, after both their checks
   const WV = await wholeScene('wv', ''), WVr = await wholeScene('wvr', 'v._atShowsWhole = () => false');
   check(`WV (主开发 r10462 (3)): the road turned off (heard: ${WV.ended ? 'yes' : 'NO'}), a jump in a live window that holds the whole conversation (${WV.whole ? 'it does' : 'it does NOT'}) lands by time (${WV.landed ? 'landed' : 'NOT landed'}) with no row beside it (${(WV.rows || []).length ? 'SAID: ' + WV.rows.join(' | ') : 'none'})`,
     WV.whole === true && WV.ended === true && WV.historyAt === false && WV.landed === true && !WV.tele && (WV.rows || []).length === 0, WV);
@@ -994,6 +1045,7 @@ try {
   // the file's top (a 600-line slab: the reply is not drawn), the press on that card — a card the hub's list HOLDS — BY ITS OWN LINE
   // takes the at road's read (E7 step four unit C, 主开发 r11663) and lands on ITS OWN card by id; the window's road (the index road,
   // the fallback) lands there too. RED: the same press by the slab read lands on another card — it never draws a line the hub holds
+  await closeOpened();   // WV and WVr, after both their checks
   const LN = await open('ln');
   let lnRead = null, lnWarm = null, lnAt = null, lnPress = null, lnRed = null, lnAsked = null, lnSearch = null, lnBack = null, lnMiss = null;
   let lnDoor = null, lnFail = null, lnMoved = null, lnDown = null, lnDownR = null, lnMap = null, lnMapR = null, lnRedraw = null, lnRedrawR = null, lnHeld = null;
@@ -1213,6 +1265,7 @@ try {
   check(`L (b, r11663): a held hit whose line is not its card's — the at read drew no card by id (${lnMiss && lnMiss.atAsks} at read), THE INDEX ROAD lands on its own card (${lnMiss && lnMiss.landed}, the live window: ${lnMiss ? !lnMiss.teleported : '?'}), nothing said (${lnMiss && lnMiss.said})`,
     !!lnMiss && lnMiss.atAsks === 1 && /:m:msg_reply_1$/.test(lnMiss.landed || '') && lnMiss.teleported === false && lnMiss.said === null, lnMiss);
 
+  await closeOpened();   // L, after its last check
   // ── F: the ONE rollback — history.rangeCards OFF: the attach says no road, the older page is an index ask (the witness's CONTROL) ──
   const off = await P.ev(`fetch('/api/settings', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ 'history.rangeCards': false }) }).then((r) => r.ok)`);
   const F = await open('f');
