@@ -51,7 +51,7 @@ const lastHeard = new WeakMap();   // session → {opened, person}: the turn a S
 
 /**
  * STOP. `person` = a page of the person's (proven at its handshake); `origin` = the product's own stop, by name (its page is not told, its `read`
- * and `lost` are); `say(words)` = where a withheld second step is said.
+ * and `lost` are); `say` = where the words of a withheld second step go.
  */
 function pressStop(session, sessionId, adapter, { person = false, origin = null, say = null, read = null, lost = null } = {}) {
   if (!session || session.mode !== 'chat' || !adapter) return;
