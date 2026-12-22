@@ -1,7 +1,8 @@
 // THE «DONE» ANSWER OF A REWIND, AS A STAND-IN GIVES IT (row B-437e unit 2, lane card-door-in-chat) — one place for the answer a stub CLI
 // writes (test-rewind-dark-chrome's) and for what it is judged by: the newest RECORDED run of the real program
 // (scripts/fixtures/claude-cli/<version>-rewind-run.json, printed by the fenced scripts/test-claude-rewind-cli.mjs and put there by a person),
-// or, until one is recorded, the capture read off the program's bytes. Reads files; starts nothing, ends nothing.
+// or, until one is recorded, the capture read off the program's bytes. A recording that names a red leg (`failed`) judges nothing: it is
+// passed over. `resolution` rides only some answers: no stand-in owes it. Reads files; starts nothing, ends nothing.
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -11,10 +12,11 @@ const RUN = /^(\d+)\.(\d+)\.(\d+)-rewind-run\.json$/;
 const read = (dir, f) => JSON.parse(fs.readFileSync(path.join(dir, f), 'utf8'));
 /** → { from, fields }: the fields the program's answer is known to have, and where that is read */
 export function knownAnswer(dir = CAPTURES) {
-  const runs = fs.readdirSync(dir).map((f) => RUN.exec(f)).filter(Boolean).sort((a, b) => a[1] - b[1] || a[2] - b[2] || a[3] - b[3]);
-  if (runs.length) { const f = runs[runs.length - 1][0], r = read(dir, f); return { from: f, fields: Object.keys((r.rewind && r.rewind.reply) || {}) }; }
-  const c = read(dir, '2.1.322-rewind-conversation.json');
-  return { from: `${c.cli}-rewind-conversation.json (no recorded run yet)`, fields: c.reply.done.filter((k) => k !== 'resolution') };   // `resolution` rides only some answers
+  const always = (fields) => fields.filter((k) => k !== 'resolution');
+  const runs = fs.readdirSync(dir).map((f) => RUN.exec(f)).filter(Boolean).sort((a, b) => b[1] - a[1] || b[2] - a[2] || b[3] - a[3]);
+  for (const [f] of runs) { const r = read(dir, f); if (Array.isArray(r.failed) && !r.failed.length) return { from: f, fields: always(Object.keys((r.rewind && r.rewind.reply) || {})) }; }
+  const c = read(CAPTURES, '2.1.322-rewind-conversation.json');
+  return { from: `${c.cli}-rewind-conversation.json (no recorded run yet)`, fields: always(c.reply.done) };
 }
 /** a stand-in's answer against it: the same fields, none missing and none of its own → null, or what is wrong */
 export function judgeStandIn(answer, known) {

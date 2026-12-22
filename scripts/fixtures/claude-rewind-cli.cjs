@@ -5,18 +5,20 @@
 // the two captures read off the program's bytes (scripts/fixtures/claude-cli/2.1.322-rewind-conversation.json and
 // -rewind-files.json), and the recording of the real run is what may correct it.
 //   · it keeps a conversation, sends it whole to $ANTHROPIC_BASE_URL/v1/messages on every turn (the shape the mock reads), writes
-//     its transcript under $HOME/.claude/projects, runs the mock's Read and Edit, and asks before an Edit over stdio;
+//     its transcript under $HOME/.claude/projects a little after the fact (LATE_MS: a reader may find a turn over and its rows not
+//     there yet), runs the mock's Read and Edit, and asks before an Edit over stdio;
 //   · `rewind_conversation` cuts before the target, writes the `last-prompt` row with `rewound`, answers the four fields; while a
 //     turn runs it refuses `turn_running`;
 //   · `rewind_files` answers only when it was started with CLAUDE_CODE_ENABLE_SDK_FILE_CHECKPOINTING=true, else the CLI's words;
-//   · an address off the loopback goes to $HTTP_PROXY, as the vendor's program does.
+//   · an address off the loopback goes to the proxy it is told of (https by CONNECT, http by its whole address); told of none, nowhere.
 // $STAND_IN_BREAK names ONE fault, the red control of one leg (a fault this file does not know ends it at its start, by name):
 //   keeps-turns     answers «rewound» and keeps the conversation            prefill-renamed  the answer's prefillText under another name
 //   no-row          writes no transcript row for the rewind                cuts-a-running-turn  rewinds while a turn runs
 //   dry-run-writes  a dry run puts the file back                           press-writes-nothing  a press says done, the bytes stay
 //   files-always-on answers rewind_files without the switch                asks-outside     one request to an address off the loopback
+//   stays-busy      refuses a rewind as running after the turn has ended   outlives         ends neither with its input nor at a SIGTERM
 const fs = require('fs'), path = require('path'), http = require('http'), crypto = require('crypto');
-const FAULTS = ['keeps-turns', 'prefill-renamed', 'no-row', 'cuts-a-running-turn', 'dry-run-writes', 'press-writes-nothing', 'files-always-on', 'asks-outside'];
+const FAULTS = ['keeps-turns', 'prefill-renamed', 'no-row', 'cuts-a-running-turn', 'dry-run-writes', 'press-writes-nothing', 'files-always-on', 'asks-outside', 'stays-busy', 'outlives'];
 const FAULT = process.env.STAND_IN_BREAK || '';
 if (FAULT && !FAULTS.includes(FAULT)) { process.stderr.write(`stand-in: no such fault «${FAULT}»\n`); process.exit(64); }
 const VERSION = '2.1.322';
@@ -30,7 +32,9 @@ const SWITCHED = process.env.CLAUDE_CODE_ENABLE_SDK_FILE_CHECKPOINTING === 'true
 const LOG = path.join(HOME, '.claude', 'projects', CWD.replace(/[/._]/g, '-'), SID + '.jsonl');
 fs.mkdirSync(path.dirname(LOG), { recursive: true });
 const out = (o) => process.stdout.write(JSON.stringify(o) + '\n');
-const row = (o) => fs.appendFileSync(LOG, JSON.stringify({ ...o, sessionId: SID }) + '\n');
+const LATE_MS = 100; let late = '';
+const flush = () => { if (late) fs.appendFileSync(LOG, late); late = ''; };
+const row = (o) => { if (!late) setTimeout(flush, LATE_MS); late += JSON.stringify({ ...o, sessionId: SID }) + '\n'; };
 /** every record of the conversation as it stands: { uuid, role, content, person, words } */
 let talk = [];
 /** what a file held when a person's message began: message uuid → Map(path → bytes, or null where there was no file) */
@@ -57,8 +61,15 @@ function askModel(messages) {
 }
 function post(url, body) {
   const u = new URL(url), near = u.hostname === '127.0.0.1' || u.hostname === 'localhost';
-  const via = near ? null : new URL(process.env.HTTP_PROXY || process.env.http_proxy || 'http://127.0.0.1:9');
+  const secure = u.protocol === 'https:', told = secure ? process.env.HTTPS_PROXY || process.env.https_proxy : process.env.HTTP_PROXY || process.env.http_proxy;
+  if (!near && !told) return Promise.resolve('');
+  const via = near ? null : new URL(told);
   return new Promise((resolve) => {
+    if (via && secure) {   // a tunnel is asked for by name; the suite's proxy refuses it, and nothing more is sent
+      const door = http.request({ host: via.hostname, port: via.port, method: 'CONNECT', path: `${u.hostname}:${u.port || 443}` });
+      door.on('connect', (res, sock) => { sock.destroy(); resolve(''); }); door.on('response', (res) => { res.resume(); resolve(''); }); door.on('error', () => resolve('')); door.end();
+      return;
+    }
     const req = http.request({ host: via ? via.hostname : u.hostname, port: via ? via.port : u.port, path: via ? url : u.pathname, method: 'POST', headers: { host: u.host, 'content-type': 'application/json', 'content-length': Buffer.byteLength(body) } }, (res) => {
       let raw = ''; res.setEncoding('utf8'); res.on('data', (d) => { raw += d; }); res.on('end', () => resolve(raw));
     });
@@ -111,7 +122,7 @@ async function turn(frame) {
 }
 const refused = (reason, error) => ({ rewound: false, prefillText: null, precedingAssistantUuid: null, error, reason });
 function rewindTalk(r) {
-  if (busy && FAULT !== 'cuts-a-running-turn') return refused('turn_running', 'turn running');
+  if ((busy && FAULT !== 'cuts-a-running-turn') || FAULT === 'stays-busy') return refused('turn_running', 'turn running');
   const at = talk.findIndex((m) => m.uuid === r.target_message_uuid);
   if (at < 0) return refused('target_not_found', 'target not found');
   const newest = [...talk].reverse().find((m) => m.person);
@@ -151,4 +162,5 @@ process.stdin.on('data', (d) => {
     else answer(m.request_id, { body: {} });
   }
 });
-process.stdin.on('end', () => process.exit(0));
+if (FAULT === 'outlives') { process.on('SIGTERM', () => { }); setInterval(() => { }, 1000); }
+else process.stdin.on('end', () => { flush(); process.exit(0); });

@@ -1929,6 +1929,7 @@ console.log('— B-ddb9 a suite that runs the real agent CLI honours VS_NO_REAL_
     'test-chat-e2e.mjs': ['run', 'the ONE real haiku turn: its switch above the token read'],
     'test-claude-wrapper-queue.mjs': ['run', '§A: the real claude behind the real wrapper, against a loopback mock of the messages API'],
     'test-sign-in-notice-cli.mjs': ['run', '§A (B-1bdf unit 1, lane bl-windows): the real claude under a scratch HOME with our PreToolUse hook, against a loopback mock of the messages API and a stand-in hub — the vendor\'s deny contract measured'],
+    'test-claude-rewind-cli.mjs': ['run', 'B-437e unit 2 (lane card-door-in-chat): the real claude behind the real wrapper under a scratch HOME, against a loopback mock of the messages API, every other address behind a refusing proxy — «Rewind to here» run on the program itself'],
     'test-claude-steer-chrome.mjs': ['run', '§A: the same shape, the R0 recording as a regression'],
     'test-queue-steer.mjs': ['run', '⑥ / ⑩: the real `codex app-server` (its --version included; no turn started)'],
     'test-stdout-registry.mjs': ['run', 'the wire leg ⓕ, and ⓒ\'s --version of the binary it greps'],
