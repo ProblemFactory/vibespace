@@ -3272,7 +3272,8 @@ await section(async () => {
   // + 'place-not-held' (B-9584 U2c, src/server/browser-geo-hold.js): a stock browser whose PLACE could not be held on it (its arm refused,
   //   at its start) is stopped rather than run with this machine's location — the person's privacy, never a resource why (r1707: a hold
   //   gone for good, or an arm refused at a restart, no longer stops it — the profile's own stored denial holds)
-  const STOP_WHYS = ['user', 'idle', 'relaunch', 'switch', 'conversation gone', 'child handle dropped', 'turn-idle', 'manager', 'place-not-held'];
+  // + 'gone' (主开发 r15362, askAfterSilence): a paired machine says a browser used again after a silence is gone there — a lifecycle why
+  const STOP_WHYS = ['user', 'idle', 'relaunch', 'switch', 'conversation gone', 'child handle dropped', 'turn-idle', 'manager', 'place-not-held', 'gone'];
   const argsAt = (t, i) => { let d = 0, j = i; for (; j < t.length; j++) { const c = t[j]; if (c === '(') d++; else if (c === ')' && --d === 0) break; } return t.slice(i + 1, j); };
   const sampledBlock = (t) => {
     const m = /const (\w+) = RG\.resourceVerdict\(/.exec(t); if (!m) return null;

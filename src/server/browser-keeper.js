@@ -1469,6 +1469,38 @@ function create({ refusedTellMs = 3000 /* row B-ae8c r12523 (a): a refusal's tel
     return u.unused ? { hours: u.hours, boundHours: u.boundHours } : null;
   }
   const unusedStopWords = (u) => `stopped by itself: no agent has used it for ${u.hours} h (the bound: ${u.boundHours} h); its leases stay, and the next command opens it again`;
+  /** 主开发 r15362: THIS RULE's STOP OF A PAIRED MACHINE's BROWSER, AND NO ANSWER CAME (the machine away, the list of machines not read, an
+   *  agent there that cannot be asked, or whose stop broke with no answer of its own): the record STAYS LIVE — written «stopped», nothing
+   *  would ask again (leases stand: the census keeps it) and the browser would run on. A tick asks again ten minutes later, not at once:
+   *  an ask of an ssh machine that is away starts a connect ladder of minutes (src/hosts.js), and while one is out the browser is off the
+   *  stop rows. In memory: when the silent stop was asked, and the last ask of any kind. A stop anybody ELSE asks meanwhile (a person's, a
+   *  switch's) is theirs on a silence: it ends the record as it always did, in its own name (`stopJoined`: its reason). */
+  const UNUSED_AGAIN_MS = 10 * 60 * 1000;
+  const unusedUnanswered = new Map(), stopJoined = new Map();   // id → { silent, asked } · id → the joined stop's why
+  const machineSilent = (e) => !!e && (e.code === 'host_unavailable' || e.code === 'host_needs_daemon');   // the machine's own refusals carry their own codes
+  const askedWithin = (profileId, t, ms) => unusedUnanswered.has(profileId) && Math.abs(t - unusedUnanswered.get(profileId).asked) < ms;   // abs: a clock set back never holds an ask off for longer
+  /** …and USED AGAIN after a silence: whether that stop was carried out there (its answer lost), or the machine restarted while it was away,
+   *  is not known, and nothing judges a paired record from here — an agent's commands would go to a browser that is gone until a person
+   *  restarts it. So its machine is asked its status: a minute after the last ask when a use came since, else at the stop's own pace; never
+   *  with no use at all (the rule turned off, its leases gone: nobody meets it). Its browser gone there ⇒ the ONE stop road ends the record
+   *  (its forward, a person's hands, a daemon left alone there) and the next command opens it again. An answer its browser tool did not
+   *  give (it names its socket folder whenever it answers, running or not), or gave about another folder than the record's, says nothing.
+   *  Its own flight, never awaited by the tick. */
+  function askAfterSilence(rec, t) {
+    const id = rec.profileId, run = rec.startedAt, m = unusedUnanswered.get(id), p = profile(id);
+    if (!m || !p || isLocalRec(rec)) return;
+    const used = useClockOf(p, rec, t);
+    if (!(used > m.silent) || askedWithin(id, t, used > m.asked ? 60e3 : UNUSED_AGAIN_MS)) return;
+    m.asked = t;
+    machineCall(rec.hostId, 'status', { profileId: id }).then((st) => {
+      if (stopping.has(id) || starting.has(id) || reg.browsers[id] !== rec || rec.startedAt !== run || rec.held || !B.isLiveBrowser(rec)) return;   // somebody acts on it, or started it since: theirs (still marked: asked again)
+      if (!st || !(st.active || (st.socketDir && (!rec.socketDir || String(st.socketDir) === String(rec.socketDir))))) return;   // no answer of its tool, or one about another folder than this browser's
+      unusedUnanswered.delete(id);
+      if (st.active && !(st.daemon && st.daemon.chrome === false)) return;
+      log.log?.(`[browser] ${id}: used again after ${rec.hostId} had not answered its stop, and its browser is gone there — the next command opens it again`);
+      return stop(id, { why: 'gone' });
+    }).catch((err) => { if (!machineSilent(err) && !m.said) { m.said = true; log.warn?.(`[browser] ${id}: asked again after a silence and not answered (${(err && (err.code || err.name)) || 'an error'})`); } });
+  }
   /** r14990 (3): what still HOLDS a browser nobody has used for the bound (a person's hands never come here: noteHands moved the clock) —
    *  the person's own row left away, a running job's handle (r14986 C2; not known = holds), a linked VibeSpace's holder (its commands are
    *  not this keeper's road) and a command IN FLIGHT: its start seen, its end not, its conversation's turn not idle (running, waiting, or
@@ -8578,8 +8610,8 @@ function create({ refusedTellMs = 3000 /* row B-ae8c r12523 (a): a refusal's tel
       finally { stopping.delete(profileId); landed(); }
       return browserView(rec);
     }
-    if (stopping.has(profileId)) return browserView(rec);
-    stopping.add(profileId);
+    if (stopping.has(profileId)) { stopJoined.set(profileId, why); return browserView(rec); }
+    stopping.add(profileId); stopJoined.delete(profileId);
     const landed = stopInFlight(rec);   // r15335
     noteDoor(profileId, `the stop (${String(why).slice(0, 40)})`, Number.isInteger(rec.pid) ? rec.pid : null); // B-346d U1: named BEFORE it acts
     try {
@@ -8598,14 +8630,21 @@ function create({ refusedTellMs = 3000 /* row B-ae8c r12523 (a): a refusal's tel
         // REFUSES by name and nothing here moves (the record, the forward, the lease stay as they were). A person's stop keeps its road.
         if (!rec.external) {
           const facts = why === 'manager';   // B-e799: the manager's stop (and only it) asks for the STRUCTURED outcome — its call stays `stop(id, { why })`
-          let r = null;
+          let r = null, silent = false; const askedAt = now();
           try { r = await machineCall(rec.hostId, 'stop', { profileId, ...(facts ? { facts: true } : {}) }); }
           catch (e) {
             if (e && e.code === 'stop_failed') r = { outcome: 'failed', error: String(e.message || ''), survivors: [], holder: null };   // the machine ANSWERED: its close failed (an ok:false answer reaches us thrown)
             else if (facts) throw namedError(e && e.code === 'stop_facts_unsupported' ? 'stop_facts_unsupported' : 'host_unavailable', `${rec.hostId}: ${(e && e.message) || 'the machine could not be asked'}`);
-            else left = notAsked(e);
+            else { left = notAsked(e); silent = !!unused && machineSilent(e); }   // r15362: this rule's stop alone
           }
           if (heldNow()) return heldStop(LIVE_OWED);   // r11584 R8
+          if (silent && !stopJoined.has(profileId)) {   // r15362: nothing moves (the record, its forward, its leases); said once, asked again by a later tick
+            if (!unusedUnanswered.has(profileId)) log.log?.(`[browser] ${profileId}: no agent has used it for ${unused.hours} h, but ${rec.hostId} gave no answer to its stop — kept as running, asked again every ${UNUSED_AGAIN_MS / 60000} min while it stays unused`);
+            unusedUnanswered.set(profileId, { silent: askedAt, asked: now() });   // a use while the ask was out came after it
+            return browserView(rec);
+          }
+          if (silent) { why = stopJoined.get(profileId); unused = null; }   // the joined stop's own, in its own name
+          unusedUnanswered.delete(profileId);
           if (r && typeof r.outcome === 'string') {
             const said = remoteStopWords(rec.hostId, r);
             stopOutcomes.set(profileId, { outcome: r.outcome, survivors: Array.isArray(r.survivors) ? r.survivors.slice(0, 8) : [], holder: r.holder || null, why: said });
@@ -8616,7 +8655,7 @@ function create({ refusedTellMs = 3000 /* row B-ae8c r12523 (a): a refusal's tel
         rec.state = why === 'failed' ? 'failed' : 'stopped';
         rec.endedAt = now(); rec.stoppedBy = why;
         if (why === 'idle') rec.lastError = unused ? unusedStopWords(unused) : `stopped after ${Math.round(idleMs() / 60000)} min with no lease (idle timeout)`;   // r15006 M1: the owner's rule says its own sentence
-        else if (why !== 'user') rec.lastError = why;
+        else if (why !== 'user') rec.lastError = why === 'gone' ? `${rec.hostId} reports its browser gone` : why;   // r15362: askAfterSilence
         if (left) rec.lastError = `${rec.lastError ? rec.lastError + '; ' : ''}${left}`; else if (!rec.external) { delete rec.driverIdle; delete rec.adoptedAt; }   // r15305: its driver is gone, what it ran with with it
         guard.delete(profileId); live.delete(profileId);
         if (mediator) mediator.repoint(profileId, null); // P6: a mediated url answers browser_stopped until the next start
@@ -12223,7 +12262,8 @@ function create({ refusedTellMs = 3000 /* row B-ae8c r12523 (a): a refusal's tel
       // bound. Judged at the rule's own instant, never the tick's start: the bound passing inside a long tick would else end it with the
       // idle end's sentence, false while leases stand (r15006 M1; two readers' finds, r15032)
       const uf = unusedStopOf(rec.profileId, now());
-      if (idle.expired || uf) { stop(rec.profileId, { why: 'idle', ...(uf ? { unused: uf } : {}) }).catch(() => { }); continue; }
+      if (uf ? !askedWithin(rec.profileId, now(), UNUSED_AGAIN_MS) : idle.expired) { stop(rec.profileId, { why: 'idle', ...(uf ? { unused: uf } : {}) }).catch(() => { }); continue; }   // r15362: a machine that gave no answer is asked again later
+      if (!uf && unusedUnanswered.has(rec.profileId)) askAfterSilence(rec, now());   // r15362: used again after a silence
       const g = guard.get(rec.profileId) || { prev: null, hotSince: 0, lastSampleAt: 0 };
       if (isLocalRec(rec) && t - g.lastSampleAt >= sampleEvery) {
         // 2026-09-25: the tree sample is AWAITED (ΣPss via smaps_rollup, ≈1.1 ms per pid, on the libuv pool); the slot

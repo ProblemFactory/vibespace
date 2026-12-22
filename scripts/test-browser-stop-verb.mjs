@@ -823,7 +823,7 @@ console.log('— 主开发 r14990 / r14991 / r15006 / r15012 (E): a named browse
     await endW(W, p.id); return out;
   };
   const K_OLDWORDS = cutE("if (why === 'idle') rec.lastError = unused ? unusedStopWords(unused) : ", "if (why === 'idle') rec.lastError = ", 'unused-old-words', 2);
-  const K_IDLEONLY = cutE('      if (idle.expired || uf) {', '      if (idle.expired) {', 'unused-idle-clock-only');   // stale-pins: kept — the red copy's text IS the earlier tick's, put back on purpose
+  const K_IDLEONLY = cutE('      if (uf ? !askedWithin(rec.profileId, now(), UNUSED_AGAIN_MS) : idle.expired) {', '      if (idle.expired) {', 'unused-idle-clock-only');   // stale-pins: kept — the red copy's text IS the earlier tick's, put back on purpose
   const K_TICKSTART = cutE('const uf = unusedStopOf(rec.profileId, now());', 'const uf = unusedStopOf(rec.profileId, t);', 'unused-at-the-tick-start');   // stale-pins: kept — the red copy's text IS the earlier tick's, put back on purpose
   const K_NOATTACH = cutE('    if (!(healed && Number(healed.lastUsedAt) === last)) at = Math.max(at, last);', '    ;', 'unused-attach-no-use');
   const K_VIEWUSE = cutE("      if (inputStateFor(bk, scope).input === 'user') return true;", "      if (inputStateFor(bk, scope).input === 'user' || (watchers.get(inputKey(bk, scope)) || 0) > 0) return true;", 'unused-view-is-use');   // stale-pins: kept — the red copy's text IS the earlier reader's, put back on purpose
@@ -971,6 +971,58 @@ console.log('— 主开发 r14990 / r14991 / r15006 / r15012 (E): a named browse
     const [P1, P0] = await Promise.all([paired(K, 'paired'), paired(K_OLDWORDS, 'paired-red')]);
     ok(P1.off && P1.asked.includes('host-paired stop') && says(P1.why, 25, 24) && P1.kept, 'r15083 a PAIRED machine\'s browser unused 25 h: its machine is asked to stop it, the record says the rule\'s own sentence, the lease stays', P1);
     ok(P0.off && /with no lease \(idle timeout\)/.test(String(P0.why)), 'RED: the release\'s sentence on the remote line says «with no lease (idle timeout)» while the lease stands', P0);
+  }
+  // (k3) 主开发 r15362: A PAIRED MACHINE THAT GIVES NO ANSWER to this rule's stop: the record STAYS LIVE (its forward too) and a later tick
+  // asks again, ten minutes apart, said once; the machine back, it is stopped with the rule's sentence. What the machine ANSWERS, and a
+  // machine no longer paired (nobody left to ask), end the record as before. RED: «stopped» written on a silence asks once and never again.
+  // Three finds of a reader, each with its red (one copy, three places): the pace (an ask of an ssh machine that is away starts a connect
+  // ladder of minutes); a person's Stop pressed while an ask is out is never swallowed; a browser USED AGAIN after a silence is asked of its
+  // machine, and one gone there (the stop's answer lost, a restart) ends by the one stop road, so the next command opens it. A second
+  // reader's three (one more copy): «not running» is believed only from an answer its browser tool gave about this browser (it names its socket folder); a
+  // daemon left there with no browser is gone too; with NO use since the silence nothing is asked (the rule turned off meanwhile)
+  {
+    const M = 60e3, no = (code) => { throw Object.assign(new Error('no answer'), { code }); }, turn = () => new Promise((r) => setImmediate(r));
+    // a named profile's browser on a paired machine, 25 h unused; `answer(act)` = what its machine does with an ask
+    const paired = (Km, tag, answer) => { const asked = [], closed = [], none = async () => { throw new Error('none'); };
+      const W = world(Km, tag, { access: { call: async (h, act) => { asked.push(act); return answer(act); }, hostKnown: () => true, forwardCdp: none, closeForward(x) { closed.push(x); }, forwards: () => [] } }), id = planted(W, 'Paired ' + tag);
+      W.k.reshapeStore((reg) => { reg.browsers[id] = { profileId: id, state: 'ready', hostId: 'host-paired', startedAt: W.at(), forward: { remotePort: 9222, localPort: 9223 }, socketDir: 'its-folder' }; });
+      W.adv(25 * H);
+      const count = (act) => asked.filter((a) => a === act).length, over = () => until(() => listed(W, id) || recOf(W, id).state === 'stopped', 30000);   // the ask is over: the record is back on the rows, or stopped
+      const look = async () => { await W.k.tick(); const settled = await over(); await turn(); return { settled, stops: count('stop'), looks: count('status'), state: recOf(W, id).state, closed: closed.length }; };
+      return { W, id, count, over, look, why: () => recOf(W, id).lastError || null }; };
+    const away = async (Km, tag, code) => { let up = false; const P = paired(Km, tag, () => (up ? { ok: true } : no(code))), out = { first: await P.look(), same: await P.look() };
+      P.W.adv(11 * M); out.later = await P.look(); up = true; P.W.adv(11 * M); out.back = await P.look();
+      out.said = P.W.lines.filter((l) => l.includes('gave no answer to its stop')).length; out.why = P.why(); out.kept = !!leaseOf(P.W, P.id); P.W.k.shutdown(); return out; };
+    const pressed = async (Km, tag) => { let free; const out = new Promise((r) => { free = r; }), P = paired(Km, tag, async () => { await out; no('host_unavailable'); });   // its ask hangs until `free`
+      await P.W.k.tick(); const formed = await until(() => P.count('stop') === 1, 30000); await P.W.k.stop(P.id, { why: 'user' }); free(); const settled = await P.over(), got = { formed, settled, stops: P.count('stop'), state: recOf(P.W, P.id).state, why: P.why(), by: recOf(P.W, P.id).stoppedBy || null }; P.W.k.shutdown(); return got; };
+    const GONE = { ok: true, active: false, pid: null, socketDir: 'its-folder' }, RUNS = { ok: true, active: true, pid: 7, socketDir: 'its-folder', daemon: { pid: 7, chrome: true } }, ALONE = { ...RUNS, daemon: { pid: 7, chrome: false } }, MUTE_CLI = { ...GONE, socketDir: null }, ELSEWHERE = { ...GONE, socketDir: 'another-folder' };
+    // a silence, then a use (or none, the rule turned off instead), the machine back with `st` as its status; two looks, two minutes apart
+    const again = async (Km, tag, st, use = true) => { let up = false; const P = paired(Km, tag, (act) => (!up ? no('host_unavailable') : act === 'status' ? st : { ok: true })), first = await P.look(); P.W.adv(1);   // the use comes after the ask, by the clock
+      if (use) ended(P.W, P.id); else P.W.setE['browser.unusedStopHours'] = 0; up = true;
+      const on = async (m) => { P.W.adv(m * M); await P.W.k.tick(); await turn(); return P.look(); };   // the ask is its own flight: its answer is in before the look
+      const got = { first, used: await on(2), next: await on(2), late: await on(11), why: P.why(), kept: !!leaseOf(P.W, P.id) }; P.W.k.shutdown(); return got; };
+    const K_ONCE = cutE('silent = !!unused && machineSilent(e); }', 'silent = false; }', 'unused-silence-is-stopped');
+    const K_LOOSE = MUTE.load('src/server/browser-keeper.js', [['uf ? !askedWithin(rec.profileId, now(), UNUSED_AGAIN_MS) : idle.expired', 'uf ? true : idle.expired', 'no pace'], ['if (silent && !stopJoined.has(profileId)) {', 'if (silent) {', 'a stop swallowed'],
+      ['      if (!uf && unusedUnanswered.has(rec.profileId)) ', '      if (false) ', 'never looked at again']].reduce((s, [a, b, n]) => anchored(s, a, b, n), ksrcE), 'unused-silence-loose');
+    const K_TRUST = MUTE.load('src/server/browser-keeper.js', [['if (!st || !(st.active || (st.socketDir && (!rec.socketDir || String(st.socketDir) === String(rec.socketDir))))) return;', '', 'any answer believed'], ['if (st.active && !(st.daemon && st.daemon.chrome === false)) return;', 'if (st.active) return;', 'a daemon alone is a browser'],
+      ['if (!(used > m.silent) || askedWithin(', 'if (askedWithin(', 'asked with no use']].reduce((s, [a, b, n]) => anchored(s, a, b, n), ksrcE), 'unused-silence-trust');
+    const [A1, AD, AS, AG, A0, AP] = await Promise.all([away(K, 'away', 'host_unavailable'), away(K, 'away-old-agent', 'host_needs_daemon'), away(K, 'away-said-no', 'stop_failed'), away(K, 'away-unpaired', 'unsupported-host'), away(K_ONCE, 'away-red', 'host_unavailable'), away(K_LOOSE, 'away-pace-red', 'host_unavailable')]);
+    const still = (x, n) => x.settled && x.state === 'ready' && x.stops === n && x.closed === 0;
+    ok([A1, AD].every((x) => still(x.first, 1) && still(x.same, 1) && still(x.later, 2)) && A1.said === 1 && A1.kept, 'r15362 a PAIRED machine that gives no answer to this rule\'s stop: the record stays live, its forward and lease stand, a tick eleven minutes on asks again, said once in the journal', { A1, AD });
+    ok(A1.back.settled && A1.back.stops === 3 && A1.back.state === 'stopped' && A1.back.closed === 1 && says(A1.why, 25, 24), 'r15362 …the machine back, the next ask stops it: the record says the rule\'s own sentence', A1);
+    ok([AS, AG].every((x) => x.first.settled && x.first.state === 'stopped' && x.back.stops === 1), 'r15362 a machine that ANSWERED its stop failed, and one no longer paired: the record ends as before', { AS, AG });
+    ok(A0.first.state === 'stopped' && A0.back.stops === 1, 'RED r15362: «stopped» written on a silence — the machine is asked once and never again, the browser runs on there', A0);
+    ok(AP.same.stops === 2, 'RED: no pace — the very next tick asks a silent machine again', AP);
+    const [S1, S0, G1, GA, G0] = await Promise.all([pressed(K, 'pressed'), pressed(K_LOOSE, 'pressed-red'), again(K, 'again-gone', GONE), again(K, 'again-runs', RUNS), again(K_LOOSE, 'again-red', GONE)]);
+    const [GD, GM, GE, GN, RD, RM, RE, RN] = await Promise.all([again(K, 'again-alone', ALONE), again(K, 'again-mute', MUTE_CLI), again(K, 'again-elsewhere', ELSEWHERE), again(K, 'again-no-use', GONE, false), again(K_TRUST, 'again-alone-red', ALONE), again(K_TRUST, 'again-mute-red', MUTE_CLI), again(K_TRUST, 'again-elsewhere-red', ELSEWHERE), again(K_TRUST, 'again-no-use-red', GONE, false)]);
+    if (!S1.formed || !S0.formed) ok(false, 'NOT FORMED: the rule\'s ask never went out (red by name)', { S1, S0 });
+    else ok(S1.settled && S1.stops === 1 && S1.state === 'stopped' && S1.by === 'user' && /^host-paired could not be asked to stop it/.test(String(S1.why)) && S0.settled && S0.state === 'ready', 'a person\'s Stop pressed while the rule\'s ask is out is THEIRS: no answer, and the record ends as a person\'s stop always did, in the person\'s name, saying the browser may still run — RED: swallowed, the browser stays on the rows', { S1, S0 });
+    ok(G1.first.state === 'ready' && G1.used.looks === 1 && G1.used.stops === 2 && G1.used.state === 'stopped' && G1.used.closed === 1 && G1.why === 'host-paired reports its browser gone' && G1.kept, 'USED AGAIN after a silence: its machine is asked, its browser gone there ⇒ the one stop road ends the record and says so, the lease stays, the next command opens it', G1);
+    ok(GA.used.looks === 1 && GA.used.state === 'ready' && GA.late.looks === 1 && GA.late.closed === 0 && GA.late.stops === 1, '…its browser running there ⇒ nothing moves, and it is asked once', GA);
+    ok(GD.used.state === 'stopped' && GD.used.stops === 2 && RD.used.state === 'ready' && RD.late.looks === 1, '…a daemon left there with no browser is a browser gone, and its stop is asked — RED: read as running, the record stands live over it for good', { GD, RD });
+    ok([GM, GE].every((x) => x.used.looks === 1 && x.next.looks === 1 && x.late.looks === 2 && x.late.state === 'ready' && x.late.stops === 1) && [RM, RE].every((x) => x.used.state === 'stopped'), '…its browser tool gave no answer there, or one about another folder than this browser\'s ⇒ nothing is known: the record stays, asked again at the stop\'s own pace — RED: read as gone, a running browser is stopped under its agent', { GM, GE, RM, RE });
+    ok(GN.late.looks === 0 && GN.late.state === 'ready' && RN.late.looks === 1, '…NO use since the silence (the rule turned off): nothing is asked — RED: asked with nobody there', { GN, RN });
+    ok(G0.used.looks === 0 && G0.next.state === 'ready', 'RED: never looked at again — the record stands live over a browser that is gone', G0);
   }
   // (l) THE BOUND IS A SETTING (r14991), read LIVE; HELD SETTINGS (B-50e7): nothing read ⇒ OFF; a value read earlier stays in force
   {
