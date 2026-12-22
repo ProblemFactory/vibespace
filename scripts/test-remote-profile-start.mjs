@@ -28,6 +28,10 @@ const LIMITS = require('../src/keeper-limits.js');
 const { DeviceManager } = require('../src/agentd/client.js');
 const M = await import('../src/lib/browser-new-profile-model.js');
 
+// THE SLOW TWIN scripts/test-remote-profile-start-owner.mjs (this whole file with REMOTE_PROFILE_OWNER=1) runs ②c and ③b, whose browser a paired
+// machine's profile is: some seventy red copies of the op table, the keeper and the routes (主开发 r15582, B-7e49's form — guarded, never moved nor re-indented)
+const OWNER_LEGS = process.env.REMOTE_PROFILE_OWNER === '1';
+if (!OWNER_LEGS) console.log('  ②c and ③b (whose browser a paired machine\'s profile is): run by the slow twin test-remote-profile-start-owner');
 let pass = 0, fail = 0;
 const ok = (c, n, extra) => { if (typeof c !== 'boolean') throw new TypeError(`ok: its condition is a ${typeof c}, not a boolean — the arguments are swapped, or a value stands where a comparison belongs`); if (c) { pass++; console.log('  ✓ ' + n); } else { fail++; console.error('  ✗ ' + n + (extra !== undefined ? '\n    ' + (typeof extra === 'string' ? extra : JSON.stringify(extra)) : '')); } return !!c; };
 const ROOT = scratch('rps');
@@ -269,8 +273,8 @@ console.log('— ②b the structured stop: the outcome in fields, the gate, the 
 // ═══ ②c ROW B-456e, THE MACHINE'S HALF: a profile's folder names the VibeSpace that started it (capability `browser-owner`) ═══
 // The harm the row names is the test: no scene in which two hubs write one profile folder. The real op table over fake machines; every
 // call of a machine's runtime is logged with the owner that stood at that moment, so an ORDER is judged, never a clock.
-console.log('— ②c whose a browser profile is: kept in its folder, asked by every op, taken over by a person\'s press only');
-{
+if (OWNER_LEGS) console.log('— ②c whose a browser profile is: kept in its folder, asked by every op, taken over by a person\'s press only');
+if (OWNER_LEGS) {
   const X = 'habcdefghij', Y = 'hzyxwvutsrq', PID = noProcessPid(1), RUNS = { pid: PID, starttime: null };
   const world = (name, opts = {}) => {
     const m = machine('own-' + name, { files: ['/usr/bin/google-chrome'], ...opts }), id = 'bp-0b456e01', place = S.placeOf(m.bs, id), calls = [], said = [];
@@ -996,8 +1000,8 @@ const owner = { owner: { kind: 'instance', id: null } };
 // The harm the row names is the test: no scene in which two hubs write one profile folder. Two real keepers with their own data folders and
 // the real access layer (and its real forward) over ONE stand-in machine running the real op table; the second folder is a COPY of the
 // first. A «browser» there is a small server of its own, so a connection really breaks when it goes. An order or a fact is judged, never a clock.
-console.log('— ③b two VibeSpaces, one paired machine: a copy asks first, the person\'s press, the side that loses a profile says so');
-{
+if (OWNER_LEGS) console.log('— ③b two VibeSpaces, one paired machine: a copy asks first, the person\'s press, the side that loses a profile says so');
+if (OWNER_LEGS) {
   const HMK = require('../src/hub-mark.js'), SW = require('../src/store-writer.js'), TS = require('../src/server/browser-trace.js'), PM = await import('../src/lib/browser-panel-model.js'), TV = await import('../src/lib/browser-trace-view.js');
   const HOST = 'dev-shared', NEW_CAPS = ['browser-serve', 'browser-builds', 'browser-remove', 'browser-end-daemon', 'browser-stop-facts', 'browser-owner'];
   const hostname0 = os.hostname; let desk = 'desk-one'; os.hostname = () => desk;   // the computer's name a start says: a made-up one, never this machine's
