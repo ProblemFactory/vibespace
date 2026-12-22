@@ -105,7 +105,11 @@ const cleanup = () => {
 process.on('exit', cleanup);
 for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(sig, () => { cleanup(); process.exit(1); });
 const stashFile = path.join(wt, 'data', 'msg-stash.json');
-const refreshNotes = () => { let j = {}; try { j = JSON.parse(fs.readFileSync(stashFile, 'utf8')); } catch { } const q = j.stash || j; const out = {}; for (const sid of SIDS) out[sid] = (Array.isArray(q[sid]) ? q[sid] : []).filter((e) => e && e.fromName === 'VibeSpace refresh').map((e) => e.text); return out; };
+const refreshNotes = (file = stashFile) => { let j = {}; try { j = JSON.parse(fs.readFileSync(file, 'utf8')); } catch { } const q = j.stash || j; const out = {}; for (const sid of SIDS) out[sid] = (Array.isArray(q[sid]) ? q[sid] : []).filter((e) => e && e.fromName === 'VibeSpace refresh').map((e) => e.text); return out; };
+// 主开发 r15499: A REPLACING PRESS WRITES TWICE — the new note first, waited for; the old one's leave is HANDED to the store writer (a kill between
+// them delivers again: a duplicate, never a loss) — so at the toast the file may hold both for the press's last conversation. The FACT is
+// waited for, bounded: one note each, this very text; → what the file held at the last look, `one` = that look found the fact
+const oneEach = async (text, { file = stashFile, ms = 10000 } = {}) => { let notes = null; const one = () => { notes = refreshNotes(file); return [SIDS[0], SIDS[1]].every((sid) => notes[sid].length === 1 && notes[sid][0] === text); }; const held = (await until(one, ms, 50)) === true; return { one: held, notes }; };
 
 try {
   const up = await until(async () => { if (srv.exitCode !== null) return 'dead'; await fetch(`http://127.0.0.1:${PORT}/api/home`); return 'up'; }, 120000, 250);
@@ -317,8 +321,15 @@ try {
   await tap(Ph.S, Ph.ev, '#refresh-live-dialog .btn-create');
   const ptoast = await until(() => Ph.ev(`window.__toastTexts().find((x) => /已排给/.test(x)) || null`), 10000, 150);
   check(`phone: the toast 「${ptoast}」 (the phone's ${pStopped} skipped)`, ptoast === (pStopped ? `已排给 2 个，跳过 ${pStopped} 个已停止的` : '已排给 2 个活着的会话——下一轮生效'), { ptoast, pStopped });
-  const notes2 = refreshNotes();
-  check('a second press REPLACES the waiting note — still ONE per live conversation, the edited words', notes2[SIDS[0]].length === 1 && notes2[SIDS[1]].length === 1 && notes2[SIDS[0]][0] === NOTE2 && notes2[SIDS[2]].length === 0 && verdictOf(srvLog.join('').includes(`(2 replaced, ${pStopped} skipped, 0 failed)`)), { notes2, pStopped });
+  const second = await oneEach(NOTE2), notes2 = second.notes;
+  check('a second press REPLACES the waiting note — still ONE per live conversation, the edited words', gateOf(second.one) && notes2[SIDS[0]].length === 1 && notes2[SIDS[1]].length === 1 && notes2[SIDS[0]][0] === NOTE2 && notes2[SIDS[2]].length === 0 && verdictOf(srvLog.join('').includes(`(2 replaced, ${pStopped} skipped, 0 failed)`)), { notes2, pStopped });
+  {
+    // RED CONTROL: the wait hides no note that is truly doubled — this very file with the first press's note put back beside the new one
+    const doubled = path.join(fakeHome, 'doubled-stash.json'), j = JSON.parse(fs.readFileSync(stashFile, 'utf8')), q = (j.stash || j)[SIDS[1]] || [];
+    const now = q.find((e) => e && e.fromName === 'VibeSpace refresh'); q.unshift({ ...now, text: NOTE_ZH }); fs.writeFileSync(doubled, JSON.stringify(j));
+    const red = await oneEach(NOTE2, { file: doubled, ms: 1000 });
+    check('RED CONTROL — the old note left standing beside the new one for good: the same wait ends without «one each»', red.one === false && red.notes[SIDS[0]].length === 1 && red.notes[SIDS[1]].join('|') === [NOTE_ZH, NOTE2].join('|'), red.notes);
+  }
   const deskAfter = await until(() => D.ev(`(() => { const f = ${stripOf(SIDS[0])}; return f.rows.some((r) => r.includes('第二次')) ? f : null; })()`), 10000, 150);
   check('desk (the first client): its strip still counts ONE, now the edited note', !!deskAfter && deskAfter.head === '有 1 条通知在等这个 agent 的下一轮' && deskAfter.rows.length === 1, deskAfter || await D.ev(stripOf(SIDS[0])));
   // THE OLD CASE KEPT ALIVE where it can still be formed (r9348): the phone closes the stopped window it holds (the shared workspace's
