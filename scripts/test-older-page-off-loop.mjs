@@ -70,8 +70,8 @@ const searches = () => asked.filter((x) => x === 'locate').length;
 
 // THE ROUTE, mounted as the hub mounts it (over the transcript service `T`), history.rangeCards on
 const mount = (R, T = TSM) => {
-  const real = TSM.createTranscriptService;
-  TSM.createTranscriptService = Object.assign((o) => T.createTranscriptService(o), real);
+  const real = TSM.createTranscriptService, made = T.createTranscriptService;   // taken before the stand-in: of the product's own module it IS the one replaced
+  TSM.createTranscriptService = Object.assign((o) => made(o), real);
   try { R.setup({ activeSessions: new Map(), webuiPids: new Set(), refreshWebuiPids: () => { }, createSessionMessages: (x) => new SS.SessionMessages(x, undefined, {}), BUFFERS_DIR: path.join(HOME, 'buffers'), PERMISSION_MODES: [], hosts: null, serverSetting: (k) => (k === 'history.rangeCards' ? true : undefined) }); }
   finally { TSM.createTranscriptService = real; }
   const handle = R.router.stack.filter((x) => x.route && x.route.path === '/api/session-history-gap' && x.route.methods.get).pop().route.stack[0].handle;

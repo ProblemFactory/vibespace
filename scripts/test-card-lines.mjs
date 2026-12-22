@@ -1255,20 +1255,31 @@ try {
        && ty.asked.length === 34 && ty.asked.slice(0, 32).every(Boolean) && !ty.asked[32] && !ty.asked[33] && ty.placed,
       `a card whose record is not in the file is asked at three turns' ends (${gh.asked.map(Number).join('')}), then the walk's start moves on (lines ${gh.froms.join(', ')}); a typed message at ${ty.asked.filter(Boolean).length} of ${ty.asked.length}, then no more; RED (asked for ever): every walk stays at line ${ghRed.froms[4]}`, { gh, ghRed, ty });
     // (e) a card drawn while the portions run waits for its own turn's end. RED (the last card of this turn's end not kept): asked at once
-    const meanwhile = async (M) => { const h = hub10(); for (let i = 0; i < 400; i++) h.tool(i); let late = null; const walks = await walks10(() => M.place(h.session), (n) => { if (n === 1) late = h.tool(700); }); const w2 = walks[1].keys.includes('toolu_e700'); await M.place(h.session); return { asked: w2, then: late.srcLine }; };
+    const QUEUE10 = 'c1a00000-0000-4000-9000-00000000aaab';
+    const queue10 = (h) => {   // a message a person queued: it waits below the last placed card
+      h.mm.processLive({ type: 'user', message: { role: 'user', content: 'then the loft' }, msgId: 'w-z2', timestamp: ts(401), _fromWebui: true }); h.mm.processLive({ type: 'frame_stamp', msg_id: 'w-z2', cli_uuid: QUEUE10 });
+      const card = h.mm.messages.find((m) => m.uuid === QUEUE10); h.mm._floatMsg(card);
+      return card;
+    };
+    const meanwhile = async (M, queued = false) => { const h = hub10(); for (let i = 0; i < 400; i++) h.tool(i); if (queued) queue10(h); let late = null; const walks = await walks10(() => M.place(h.session), (n) => { if (n === 1) late = h.tool(700); }); const w2 = walks[1].keys.includes('toolu_e700'); await M.place(h.session); return { asked: w2, then: late.srcLine }; };
     const mw = await meanwhile(CL), mwRed = await meanwhile(copy10([['const lastAt = run ? mm.messages.lastIndexOf(run.last) : -1,', 'const lastAt = -1,', 'the last card of this turn\'s end not kept']], 'no-last'));
     ok(mw.asked === false && mw.then === line10(700) && mwRed.asked === true, `a card drawn while the portions run is asked at its own turn's end (line ${mw.then}); RED (no last card kept): in the portion that follows`, { mw, mwRed });
+    // …with a queued message waiting below: a card goes ABOVE it, so the last card of this turn's end is the last PLACED one, never the list's
+    // last. RED (the list's last card): the late card is asked at once
+    const LISTEND = ["last: (mm && typeof mm._lastPlaced === 'function' && mm._lastPlaced()) || null", 'last: mm.messages[mm.messages.length - 1]', 'the list\'s last card as the end'];
+    const mq = await meanwhile(CL, true), mqRed = await meanwhile(copy10([LISTEND], 'list-end'), true);
+    ok(mq.asked === false && mq.then === line10(700) && mqRed.asked === true, `…and with a queued message waiting below it the same (line ${mq.then}); RED (the list's last card as the end): in the portion that follows`, { mq, mqRed });
     // (e2) a message a person queued, still waiting below the last placed card, spends none of its turns' ends: asked once it took its place.
-    // RED (the list's last card as the end): asked while it waits
+    // Two rules hold it, each alone enough (it stands below the last placed card; it is owed: owedIds). RED (neither): asked while it waits
     const waiting = async (M) => {
-      const h = hub10(), key = 'c1a00000-0000-4000-9000-00000000aaab'; h.tool(0);
-      h.mm.processLive({ type: 'user', message: { role: 'user', content: 'then the loft' }, msgId: 'w-z2', timestamp: ts(401), _fromWebui: true }); h.mm.processLive({ type: 'frame_stamp', msg_id: 'w-z2', cli_uuid: key });
-      const card = h.mm.messages.find((m) => m.uuid === key); h.mm._floatMsg(card);
+      const h = hub10(); h.tool(0);
+      const card = queue10(h);
       const walks = await walks10(async () => { await M.place(h.session); h.mm._landFloat(card, { opens: true }); h.tool(1); await M.place(h.session); });
-      return walks.map((w) => w.keys.includes(key));
+      return walks.map((w) => w.keys.includes(QUEUE10));
     };
-    const wt = await waiting(CL), wtRed = await waiting(copy10([["last: (mm && typeof mm._lastPlaced === 'function' && mm._lastPlaced()) || null", 'last: mm.messages[mm.messages.length - 1]', 'the list\'s last card as the end']], 'list-end'));
-    ok(J(wt) === J([false, true]) && J(wtRed) === J([true, true]), `a queued message still waiting below the last card is not asked, and is once it took its place (${J(wt)}); RED (the list's last card): ${J(wtRed)}`, { wt, wtRed });
+    const UNOWED = ['  for (const m of (mm._afloat || [])) if (m && m.id) out.add(m.id);   // a person\'s message the agent has not read yet\n', '', 'a waiting message is not owed'];
+    const wt = await waiting(CL), wtRed = await waiting(copy10([LISTEND, UNOWED], 'waiting-asked'));
+    ok(J(wt) === J([false, true]) && J(wtRed) === J([true, true]), `a queued message still waiting below the last card is not asked, and is once it took its place (${J(wt)}); RED (neither rule): ${J(wtRed)}`, { wt, wtRed });
     // (f) THE START (PURE startLine): a person's message says nothing, a line over one a later card holds neither. REDs: each belt left out
     const A = (srcLine) => ({ role: 'assistant', ...(srcLine == null ? {} : { srcLine }) }), QUEUED = [A(5), { role: 'user', srcLine: 50 }, A(null), A(60)], CROSSED = [A(5), A(40), A(null), A(30)];
     const starts = (M) => [M.startLine(QUEUED, 2), M.startLine(CROSSED, 2), M.startLine([A(null), A(9)], 0)];
