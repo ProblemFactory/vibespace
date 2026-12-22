@@ -43,6 +43,9 @@ for (const [host, at] of [[fs, ''], [fs.promises, 'promises.']]) for (const name
   const real = host[name];
   host[name] = Object.assign(function (...a) { caught(at + name, a[0]); return real.apply(this, a); }, real);
   wrapped.push(at + name);
+  if (typeof real.native !== 'function') continue;   // realpath's own second door (主开发 r15294 (1) (d))
+  host[name].native = function (...a) { caught(`${at}${name}.native`, a[0]); return real.native.apply(this, a); };
+  wrapped.push(`${at}${name}.native`);
 }
 /** one ask with the trap armed → { out, hits } — `hits`: the file calls this thread made (each threw; `quiet` counts alone, for a RED that
  *  must go on to its later calls) */
@@ -105,7 +108,7 @@ const LISTS = MC.load('src/transcript-service.js', anchored(TSRC,
   "    if (typeof S.placesOf !== 'function' || CX.transcriptReadsInPlace()) return localTranscriptPathAsync(r);\n", '    return localTranscriptPathAsync(r);\n', 'the search on this thread'), 'search-here');
 
 try {
-  ok(['existsSync', 'statSync', 'readdirSync', 'openSync', 'readSync', 'stat', 'open', 'promises.stat', 'promises.open', 'promises.readdir', 'promises.readFile'].every((n) => wrapped.includes(n)),
+  ok(['existsSync', 'statSync', 'readdirSync', 'openSync', 'readSync', 'stat', 'open', 'realpath.native', 'realpathSync.native', 'promises.stat', 'promises.open', 'promises.readdir', 'promises.readFile'].every((n) => wrapped.includes(n)),
     `the trap lies over ${wrapped.length} functions of fs and fs.promises, the finder's and the readers' among them`);
   { const t = await armed(async () => fs.existsSync(CWD)); ok(t.hits.length === 1 && t.out.threw === 'ETRAPPED', `…and a call to a conversation's folder is counted and throws (${t.hits.join()})`); }
 
@@ -204,6 +207,15 @@ try {
     asked = [];
     const bad = await armed(() => ask(q(sid, { endLine: '9' })));
     ok(bad.hits.length === 0 && bad.out.status === 503 && bad.out.body.code === 'transcript-unreadable' && searches() === 0, `what stands at the place and cannot be read: 503 «${bad.out.body && bad.out.body.code}», no search for another`, bad);
+    // 主开发 r15294 (1) (c): the search FOUND a file and its reader then says it is not there (a rollout kept only compressed, the folder of its
+    // unpacked copy cleaned): a cause by name. RED (read as none): «no gap», and the page takes it for the conversation's beginning
+    const gone = path.join(HOME, '.claude', 'projects', '-cleaned', `${sidOf(11)}.jsonl`), fresh = mount(RT);
+    const none = mount(RT, MC.load('src/transcript-service.js', anchored(TSRC, "(await at(found)) || { fp: null, error: Object.assign(new Error('the file the search found is not there for its reader'), { code: 'found-not-there' }) } : { fp: null };", '(await at(found)) || { fp: null } : { fp: null };', 'found, then read as none'), 'found-none'));
+    standIn = (op) => (op === 'locate' ? Promise.resolve({ fp: gone }) : undefined); asked = [];
+    const cleaned = await armed(() => fresh(q(sidOf(11), { endLine: '9' }))), looked = searches(), asNone = await none(q(sidOf(11), { endLine: '9' }));
+    standIn = null;
+    ok(cleaned.hits.length === 0 && looked === 1 && cleaned.out.status === 503 && cleaned.out.body.code === 'transcript-unreadable' && asNone.status === 200 && J(asNone.body) === J({ gap: null }),
+      `a file the search found and its reader does not find: 503 «${cleaned.out.body && cleaned.out.body.code}»; RED (read as none): ${J(asNone.body)}`, { cleaned, asNone });
   }
 
   console.log('§5 CODEX — the same law');
@@ -237,6 +249,17 @@ try {
       ok(CX.transcriptReadsInPlace() === true && g.fp === fp && g.gap.totalLines === 8 && !ops.includes('locate'), `in place: the moved file is found by the locator as before (${g.gap && g.gap.totalLines} lines), no worker's op asked`, { g, ops });
     } finally { CX._setTranscriptPoolForTest(pool); }
     ok(CX.transcriptReadsInPlace() === false, 'the hub\'s own process has its worker');
+    // 主开发 r15294 (1) (e): a harness that names no places. OpenCode keeps no file (its older pages go by index): «no gap» as before, nothing
+    // searched and no file asked; a store with a locator and no `placesOf` still gives its older page. RED (its places taken for granted)
+    asked = [];
+    const oc = await armed(() => ask(q('ses_152410', { backend: 'opencode', at: '0', endLine: '9' }))), n0 = searches();   // at 0: past the at road's own gate (its cards carry no record uuid)
+    const S = require(path.join(REPO, 'src/harnesses')).get('claude').store, had = S.placesOf, sid = sidOf(12), recs = convOf(10);
+    put(SS.transcriptPathOf(sid, CWD), recs);
+    const granted = mount(RT, MC.load('src/transcript-service.js', anchored(TSRC, "for (const fp of typeof S.placesOf === 'function' ? S.placesOf(r.sessionId, r.cwd) : [])", 'for (const fp of S.placesOf(r.sessionId, r.cwd))', 'its places taken for granted'), 'places-granted'));
+    let page, red;
+    try { S.placesOf = undefined; page = await ask(q(sid, { endLine: '12', count: '6' })); red = await granted(q(sid, { endLine: '12', count: '6' })).catch((e) => ({ threw: e && e.name })); } finally { S.placesOf = had; }
+    ok(oc.hits.length === 0 && n0 === 0 && oc.out.status === 200 && J(oc.out.body) === J({ gap: null }) && page.status === 200 && (page.body.messages || []).map(textOf).includes('question 10') && (red.threw === 'TypeError' || red.status >= 500),
+      `a harness that names no places: OpenCode is answered as before (${J(oc.out.body)}), a store with a locator alone gives its older page (${(page.body.messages || []).length} cards); RED (its places taken for granted): ${red.threw || red.status}`, { oc, page: { status: page.status, body: J(page.body).slice(0, 200) }, red });
   }
 } catch (e) { ok(false, 'the suite ran to its end', (e && e.stack) || e); }
 finally { trap.on = false; pool.close(); }

@@ -951,14 +951,16 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
    *  rungs, no read); what is there — or that nothing is — is said by `read` itself, in the transcript worker (its first call is the
    *  file's stat); a place with no file hands on to the next; when memory names none that stands, the WORKER searches (searchPlace),
    *  never a folder listing here. → { fp, out } | { fp, error } (a file that is there and could not be read) | { fp: null } (none on this
-   *  machine) | { fp: null, error } (the search itself was refused: not known, never «none») */
+   *  machine) | { fp: null, error } (the search itself was refused, or it FOUND a file its reader then says is not there — 主开发 r15294 (1)
+   *  (c): a rollout kept only compressed whose unpacked copy's folder was cleaned: not known, never «none», which a page takes for the
+   *  conversation's beginning) */
   async function atPlace(r, read) {
     const S = harnessOf(r.backend || 'claude').store || {};
     const at = async (fp) => { try { return { fp, out: await read(fp) }; } catch (e) { return NOT_THERE.has(e && e.code) ? null : { fp, error: e }; } };
     for (const fp of typeof S.placesOf === 'function' ? S.placesOf(r.sessionId, r.cwd) : []) { const got = await at(fp); if (got) return got; }
     let found = null;
     try { found = await searchPlace(r, S); } catch (e) { return { fp: null, error: e }; }
-    return (found && await at(found)) || { fp: null };
+    return found ? (await at(found)) || { fp: null, error: Object.assign(new Error('the file the search found is not there for its reader'), { code: 'found-not-there' }) } : { fp: null };
   }
   /** THE SEARCH, for a place memory does not name: the harness's own `locate` in the transcript worker, one a conversation in flight (a
    *  second ask joins it); what it finds is remembered (`notePlace`), so the next page asks no search. A search that ran out its bound is

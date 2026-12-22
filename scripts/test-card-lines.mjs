@@ -30,7 +30,8 @@
 //      (r11614, the second follow) two folded sends never re-keyed, both drawn with the switch on; the landing tries the held id first;
 //      an older page's first attach after a re-key; a mark across a replaced session object; a resize of a viewer-only entry (the safe side)
 //   §10 A LONG TURN (主开发 r15264 (2), B-54e3): every card of a turn of 400 learns its line, in portions, one a turn of the loop, bounded a
-//      turn's end; a card settled below placed ones is reached; one that never landed is asked three times; the walk's start (PURE)
+//      turn's end, the newest first (r15294: the turn after a hub's start); a card settled below placed ones is reached, the second card of
+//      one record too; one that never landed is asked three times, a typed one 32; the walk's start (PURE)
 //   r10970 B3/B4 inside §1 and §2: one cursor a question (RED: one a file); the owed set taken once after the wait; the re-key removed,
 //      the owed card placed (REDs)
 import './scratch.mjs';   // FIRST (§113): the re-home before any of the tree's modules
@@ -952,7 +953,8 @@ try {
       // (both cards wear its uuid; the real normalizer, the real placing over the written transcript): the hub re-keys NEITHER (both keep
       // their hash ids and no line); a page whose window's edge falls between them (it starts at the second) reads the first by range — the
       // record's card answered under the first's held id (asHeld) and DRAWN. RED (the folded sends re-keyed: the older, asked first, moves to the
-      // record's id, the newer is refused): the window's card wears the record's id and the range card is dropped — the first send lost
+      // record's id, the newer is refused and keeps its hash id): the window's card wears the record's uuid, so the range card, answered under
+      // the record's id, is dropped beside it — the first send lost
       const FOLD_LINE = "    if (a && a.rekey && (worn.get(m.uuid) || 0) > 1) continue;   // T1: a folded send is never re-keyed (another hash card wears its record)\n";
       const foldScene = async (M) => {
         const h = hub8({ old: false });
@@ -1156,8 +1158,10 @@ try {
   {
     const SID10 = 'c1a00000-0000-4000-8000-0000000a0010', P10 = 'c1a00000-0000-4000-8000-0000000c0010', N10 = 1200;
     const block = (i) => ({ id: `msg_e${i}`, role: 'assistant', content: [{ type: 'tool_use', id: `toolu_e${i}`, name: 'Bash', input: { command: `ls shelf-${i}` } }] });
+    const PAIR = { id: 'msg_pair', role: 'assistant', content: ['toolu_p1', 'toolu_p2'].map((id) => ({ type: 'tool_use', id, name: 'Bash', input: { command: `ls ${id}` } })) };   // one record, two cards: the file's last line
     const FILE10 = [{ type: 'user', uuid: 'c1a00000-0000-4000-9000-000000009999', timestamp: ts(99), message: { role: 'user', content: 'list every shelf' } },
-      ...Array.from({ length: N10 }, (_, i) => ({ type: 'assistant', uuid: `c1a00000-0000-4000-9000-${String(i).padStart(12, '0')}`, timestamp: ts(100 + i), message: block(i) }))];
+      ...Array.from({ length: N10 }, (_, i) => ({ type: 'assistant', uuid: `c1a00000-0000-4000-9000-${String(i).padStart(12, '0')}`, timestamp: ts(100 + i), message: block(i) })),
+      { type: 'assistant', uuid: 'c1a00000-0000-4000-9000-000000008888', timestamp: ts(100 + N10), message: PAIR }];
     const fp10 = SS.knownPathOf(SID10, CWD);
     fs.writeFileSync(fp10, FILE10.map((r) => J(r)).join('\n') + '\n');
     const st10 = fs.statSync(fp10), byte10 = Buffer.byteLength(J(FILE10[0])) + 1, line10 = (i) => 1 + i;
@@ -1180,8 +1184,7 @@ try {
     const copy10 = (edits, tag) => { const M = MUT.load('src/server/card-lines.js', edits.reduce((s, [from, to, why]) => anchored(s, from, to, why), CLS10), tag); M.wire({ serverSetting: (k) => (k === 'history.rangeCards' ? true : undefined) }); return M; };
     CL.wire({ serverSetting: (k) => (k === 'history.rangeCards' ? true : undefined) });
     const HIGHEST = ['const from = want ? null : startLine(mm.messages, first);', 'const from = want ? null : mm.messages.reduce((t, m) => Math.max(t, m && Number.isFinite(m.srcLine) ? m.srcLine : -1), -1) + 1 || null;', 'the walk past the highest line known'];   // the release's start, planted back as the RED
-    const RELEASE = copy10([HIGHEST, ['const PORTIONS_MAX = 4;', 'const PORTIONS_MAX = 1;', 'one landing a turn\'s end'],
-      ['  for (let i = 0; i < end; i++) {\n    const m = mm.messages[i];', '  for (let i = end - 1; i >= 0; i--) {\n    const m = mm.messages[i];', 'the newest cards first']], 'release-placing');
+    const RELEASE = copy10([HIGHEST, ['const PORTIONS_MAX = 4;', 'const PORTIONS_MAX = 1;', 'one landing a turn\'s end']], 'release-placing');
     // (a) a turn of 400 cards, and the turn after it; (b) 1 200: bounded a turn's end, the rest at the next
     const turnOf = async (M, n, ends) => {
       const h = hub10(), cards = Array.from({ length: n }, (_, i) => h.tool(i)), after = [];
@@ -1191,11 +1194,30 @@ try {
     const t400 = await turnOf(CL, 400, 1), t400Red = await turnOf(RELEASE, 400, 2), t1200 = await turnOf(CL, 1200, 2);
     const SAMETURN = copy10([['    if (n) await new Promise((r) => setImmediate(r));\n', '', 'the portions without a turn of the loop between them']], 'same-turn');
     const sameTurn = await turnOf(SAMETURN, 400, 1);
-    ok(J(t400.after) === J([400]) && t400.right && J(t400.asked) === J([256, 144]) && J(t400.ops) === J([256, 144]) && J(t400.froms) === J([null, line10(256)])
+    ok(J(t400.after) === J([400]) && t400.right && J(t400.asked) === J([256, 144]) && J(t400.ops) === J([256, 144]) && J(t400.froms) === J([null, null]) && J(t1200.froms) === J([null, null, line10(255), line10(511), line10(767)])
        && J(t400Red.after) === J([256, 256]) && t400Red.right && t400Red.oldest === 144 && t400Red.froms[1] === line10(400),
-      `a turn of 400 cards: ${t400.after[0]} have their line at its end, in portions of ${t400.asked.join(' and ')}, one op each, the second walk from line ${t400.froms[1]}; RED (the release: the newest 256, the next walk past the highest line known): ${t400Red.after.join(', then ')} — the oldest 144 never`, { t400, t400Red });
+      `a turn of 400 cards: ${t400.after[0]} have their line at its end, in portions of ${t400.asked.join(' and ')}, one op each, the oldest from the resident's own start (of 1 200 cards the walks begin at the start, the start, then lines ${t1200.froms.slice(2).join(', ')}); RED (the release: the newest 256, the next walk past the highest line known): ${t400Red.after.join(', then ')} — the oldest 144 never`, { t400, t400Red, froms: t1200.froms });
     ok(t400.turns[1] > t400.turns[0] && sameTurn.turns[1] === sameTurn.turns[0] && J(t1200.after) === J([1024, 1200]) && J(t1200.asked) === J([256, 256, 256, 256, 176]) && t1200.right,
       `one portion a turn of the loop (asked in turns ${t400.turns.join(', ')}; RED, no turn between them: ${sameTurn.turns.join(', ')}); bounded: of 1 200 cards ${t1200.after[0]} at the turn's end, the rest at the next (${t1200.asked.join(', ')} asked)`, { t400: t400.turns, sameTurn: sameTurn.turns, t1200 });
+    // (b2) 主开发 r15294 (1) (a): after a hub's start the loaded cards hold no line — more than a turn's end asks — and one new turn of 40 ends:
+    // its cards have their lines at that very end. RED (the oldest first from the first portion on): none of them
+    const afterStart = async (M) => {
+      const h = hub10(); for (let i = 0; i < 1100; i++) h.tool(i);
+      const turn = Array.from({ length: 40 }, (_, k) => h.tool(1100 + k)), walks = await walks10(() => M.place(h.session));
+      return { turn: turn.filter((c, k) => c.srcLine === line10(1100 + k)).length, all: h.mm.messages.filter((m) => Number.isFinite(m.srcLine)).length, asked: walks.map((w) => w.keys.length), firstKey: walks[0].keys[0] };
+    };
+    const OLDEST = copy10([['const newest = !!run && run.asked.size === 0;', 'const newest = false;', 'the oldest first from the first portion on']], 'oldest-first');
+    const as = await afterStart(CL), asRed = await afterStart(OLDEST);
+    ok(as.turn === 40 && as.all === 1024 && as.firstKey === 'toolu_e884' && J(as.asked) === J([256, 256, 256, 256]) && asRed.turn === 0 && asRed.all === 1024,
+      `1 100 loaded cards with no line and a new turn of 40: ${as.turn} of the turn's cards have their line at its end (${as.all} cards placed, the newest portion asked in the order it is drawn); RED (oldest first): ${asRed.turn}`, { as, asRed });
+    // (b3) no portion follows one that was not read. RED (its word unread): the walks go on
+    const unread = async (M) => {
+      const h = hub10(), was = CX.transcriptFoldsAsync; let n = 0; for (let i = 0; i < 1200; i++) h.tool(i);
+      CX.transcriptFoldsAsync = async (...a) => (++n === 2 ? null : was(...a));
+      try { const r = await M.place(h.session); return { walks: n, placed: r.placed }; } finally { CX.transcriptFoldsAsync = was; }
+    };
+    const ur = await unread(CL), urRed = await unread(copy10([["    if (!run.more || r.said === 'not-read' || r.said === 'file-moved') break;", '    if (!run.more) break;', 'the portion\'s word unread']], 'word-unread'));
+    ok(ur.walks === 2 && ur.placed === 256 && urRed.walks === 4, `the second walk not read: no third is sent (${ur.walks} walks, ${ur.placed} placed); RED (its word unread): ${urRed.walks}`, { ur, urRed });
     // (c) a card owed while the ones after it are placed; settled, the next turn's end reaches it. RED (past the highest line known): never
     const settled = async (M) => {
       const h = hub10(), [a, b, c] = [0, 1, 2].map((i) => h.tool(i));
@@ -1204,22 +1226,34 @@ try {
       return { a: a.srcLine, b: Number.isFinite(b.srcLine) ? b.srcLine : null, c: c.srcLine, from: walks[1] && walks[1].from };
     };
     const HIGH = copy10([HIGHEST], 'highest-line'), se = await settled(CL), seRed = await settled(HIGH);
-    ok(J(se) === J({ a: line10(0), b: line10(1), c: line10(2), from: line10(1) }) && J(seRed) === J({ a: line10(0), b: null, c: line10(2), from: line10(3) }),
+    ok(J(se) === J({ a: line10(0), b: line10(1), c: line10(2), from: line10(0) }) && J(seRed) === J({ a: line10(0), b: null, c: line10(2), from: line10(3) }),
       `a card a person still owed, the cards after it placed: once settled the next turn's end walks from line ${se.from} and places it (line ${se.b}); RED (past the highest line known): from line ${seRed.from}, never placed`, { se, seRed });
-    // (d) a card whose record never lands is asked at three turns' ends, a typed message whose record waits for its queue at every one of them
-    const ghosts = async (M, typed) => {
+    // (c2) 主开发 r15294 (1) (b): two cards of ONE record, the first placed and the second asked later: its walk begins AT that record's line.
+    // RED (one past it): never found
+    const pairOf = async (M) => {
+      const h = hub10(); h.tool(0); h.mm.processLive({ type: 'assistant', uuid: PH, message: PAIR });
+      const [x, y] = ['toolu_p1', 'toolu_p2'].map((k) => h.mm.messages.findLast((m) => CL.keyPartOf(m.id) === `t:${k}`));
+      y.permission = { requestId: 'p11', toolName: 'Bash', input: {}, resolved: false };
+      const walks = await walks10(async () => { await M.place(h.session); y.permission.resolved = 'allow'; await M.place(h.session); });
+      return { x: x.srcLine, y: Number.isFinite(y.srcLine) ? y.srcLine : null, from: walks[1] && walks[1].from };
+    };
+    const pr = await pairOf(CL), prRed = await pairOf(copy10([['  return at;\n}\n\n/** ONE LANDING', '  return at === null ? null : at + 1;\n}\n\n/** ONE LANDING', 'one past the line above']], 'one-past'));
+    ok(J(pr) === J({ x: line10(N10), y: line10(N10), from: line10(N10) }) && prRed.y === null && prRed.from === line10(N10) + 1, `the second card of a record whose first is placed: the walk begins at that record's line (${pr.from}) and both hold it; RED (one past it): from ${prRed.from}, never placed`, { pr, prRed });
+    // (d) a card whose record never lands is asked at three turns' ends, a typed message whose record waits for its queue at 32
+    const ghosts = async (M, typed, ends = 5) => {
       const h = hub10(), key = typed ? 'c1a00000-0000-4000-9000-00000000aaaa' : 'toolu_ghost';
       h.tool(0);
       if (typed) { h.mm.processLive({ type: 'user', message: { role: 'user', content: 'and the cellar, later' }, msgId: 'w-z1', timestamp: ts(400), _fromWebui: true }); h.mm.processLive({ type: 'frame_stamp', msg_id: 'w-z1', cli_uuid: key }); }
       else h.mm.processLive({ type: 'assistant', uuid: PH, message: { id: 'msg_ghost', role: 'assistant', content: [{ type: 'tool_use', id: key, name: 'Bash', input: { command: 'ls attic' } }] } });
       const last = [];
-      const walks = await walks10(async () => { for (let i = 1; i <= 5; i++) { last.push(h.tool(i)); await M.place(h.session); } });
+      const walks = await walks10(async () => { for (let i = 1; i <= ends; i++) { last.push(h.tool(i)); await M.place(h.session); } });
       return { asked: walks.map((w) => w.keys.includes(key)), froms: walks.map((w) => w.from), placed: last.every((c, i) => c.srcLine === line10(i + 1)) };
     };
     const EVER = copy10([['const MISSES_MAX = 3,', 'const MISSES_MAX = Infinity,', 'a card never found asked for ever']], 'for-ever');
-    const gh = await ghosts(CL, false), ghRed = await ghosts(EVER, false), ty = await ghosts(CL, true);
-    ok(J(gh.asked) === J([true, true, true, false, false]) && gh.froms[2] === line10(1) && gh.froms[4] === line10(5) && gh.placed && ghRed.asked.every(Boolean) && ghRed.froms[4] === line10(1) && ty.asked.length === 5 && ty.asked.every(Boolean) && ty.placed,
-      `a card whose record is not in the file is asked at three turns' ends (${gh.asked.map(Number).join('')}), then the walk's start moves on (lines ${gh.froms.join(', ')}); a typed message goes on being asked (${ty.asked.map(Number).join('')}); RED (asked for ever): every walk stays at line ${ghRed.froms[4]}`, { gh, ghRed, ty });
+    const gh = await ghosts(CL, false), ghRed = await ghosts(EVER, false), ty = await ghosts(CL, true, 34);
+    ok(J(gh.asked) === J([true, true, true, false, false]) && gh.froms[2] === line10(0) && gh.froms[4] === line10(4) && gh.placed && ghRed.asked.every(Boolean) && ghRed.froms[4] === line10(0)
+       && ty.asked.length === 34 && ty.asked.slice(0, 32).every(Boolean) && !ty.asked[32] && !ty.asked[33] && ty.placed,
+      `a card whose record is not in the file is asked at three turns' ends (${gh.asked.map(Number).join('')}), then the walk's start moves on (lines ${gh.froms.join(', ')}); a typed message at ${ty.asked.filter(Boolean).length} of ${ty.asked.length}, then no more; RED (asked for ever): every walk stays at line ${ghRed.froms[4]}`, { gh, ghRed, ty });
     // (e) a card drawn while the portions run waits for its own turn's end. RED (the last card of this turn's end not kept): asked at once
     const meanwhile = async (M) => { const h = hub10(); for (let i = 0; i < 400; i++) h.tool(i); let late = null; const walks = await walks10(() => M.place(h.session), (n) => { if (n === 1) late = h.tool(700); }); const w2 = walks[1].keys.includes('toolu_e700'); await M.place(h.session); return { asked: w2, then: late.srcLine }; };
     const mw = await meanwhile(CL), mwRed = await meanwhile(copy10([['const lastAt = run ? mm.messages.lastIndexOf(run.last) : -1,', 'const lastAt = -1,', 'the last card of this turn\'s end not kept']], 'no-last'));
@@ -1239,7 +1273,7 @@ try {
     const A = (srcLine) => ({ role: 'assistant', ...(srcLine == null ? {} : { srcLine }) }), QUEUED = [A(5), { role: 'user', srcLine: 50 }, A(null), A(60)], CROSSED = [A(5), A(40), A(null), A(30)];
     const starts = (M) => [M.startLine(QUEUED, 2), M.startLine(CROSSED, 2), M.startLine([A(null), A(9)], 0)];
     const TYPEDCOUNTS = copy10([["c && c.role !== 'user' ? c.srcLine : null", 'c ? c.srcLine : null', 'a person\'s message counted']], 'typed-counts'), NOBELT = copy10([['else if (line < under && (at === null', 'else if ((at === null', 'the later lines not read']], 'no-belt');
-    ok(J(starts(CL)) === J([6, 6, null]) && starts(TYPEDCOUNTS)[0] === 51 && starts(NOBELT)[1] === 41, `the walk's start: past the last card above that says something of the file's order (${J(starts(CL))}); REDs: a queued message counted (${starts(TYPEDCOUNTS)[0]}), a line over a later card's (${starts(NOBELT)[1]})`);
+    ok(J(starts(CL)) === J([5, 5, null]) && starts(TYPEDCOUNTS)[0] === 50 && starts(NOBELT)[1] === 40, `the walk's start: at the last card above that says something of the file's order (${J(starts(CL))}); REDs: a queued message counted (${starts(TYPEDCOUNTS)[0]}), a line over a later card's (${starts(NOBELT)[1]})`);
   }
 
 } finally { CX.transcriptFoldsAsync = realFolds; }

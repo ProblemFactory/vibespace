@@ -1122,9 +1122,9 @@
 
 THE FAULT: a turn's end asked the file for the newest 256 cards without a line, and the next turn's walk began past the highest line any card held. In a turn of 400 cards the oldest 144 stood above placed ones: no later walk looked at their part of the file, though it holds them. A jump to such a card took the index road; with the history window no card without a line can be let go, so long agent turns would have kept their history in memory for good.
 
-THE CURE: src/server/card-lines.js `place` asks the oldest first, in portions of 256, four a turn's end at most, one a turn of the loop; `startLine` begins the walk by the oldest card still without a line, never by the highest line known. That start would stand still for ever at a card whose record never lands, so such a card is asked at three turns' ends; a typed message, whose record is written when its queue comes to it, at 32.
+THE CURE: src/server/card-lines.js `place` asks in portions of 256, four a turn's end at most, one a turn of the loop: the newest 256 first, then the oldest still without a line. The newest first (主开发 r15294): after a hub's start a loaded conversation holds thousands of cards with no line, and oldest first would have kept the turn that just ended waiting for about one turn's end a thousand of them. `startLine` begins the walk by the oldest card still without a line, never by the highest line known, and AT the line of the placed card above it, for the two may be cards of one record. That start would stand still for ever at a card whose record never lands, so such a card is asked at three turns' ends; a typed message, whose record is written when its queue comes to it, at 32.
 
-THE GATE: test-card-lines §10 — turns of 400 and 1 200 cards, a card settled below placed ones, one that never lands, one drawn while the portions run; the reds are the release's placing, the highest line, no bound on the asks.
+THE GATE: test-card-lines §10 — turns of 400 and 1 200 cards, a turn after 1 100 loaded cards with no line, a portion not read, a card settled below placed ones, the second card of one record, one that never lands, one drawn while the portions run; the reds are the release's placing, oldest first, the highest line, one past the line above, no bound on the asks.
 
 不变量 = a walk's start is told by what is still OWED, never by the furthest place reached.
 
