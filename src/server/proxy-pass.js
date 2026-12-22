@@ -4,9 +4,11 @@
  * A PAGE OF A TARGET THAT IS NOT ONE OF THE PERSON'S OWN MACHINES IS NOBODY'S PAGE (S1). The embedded browser's proxy stays on the
  * hub's own origin, but a PUBLIC target is answered only under a PASS in its address — /sealed/<pass>/<target> — and EVERY answer
  * under it carries the seal (the sandbox directive without same-origin or top navigation: an opaque origin, in a frame and at top
- * level alike). Measured in a real browser (test-proxy-seal-chrome ①, Chrome 158): such a page's storage and cookie calls throw,
- * its requests carry NO cookie, and a Set-Cookie on their answers is not kept — so THE PASS IS THE CREDENTIAL, and /sealed/ is a
- * DOOR of src/door.js (never the cookie, never the same-origin rule), as the frame host's folder door is.
+ * level alike). Measured in a real browser (test-proxy-seal-chrome ①, Chrome 158): the BROWSER's own storage and cookie calls throw in
+ * such a page, its requests carry NO cookie, and a Set-Cookie on their answers is not kept — so THE PASS IS THE CREDENTIAL, and /sealed/
+ * is a DOOR of src/door.js (never the cookie, never the same-origin rule), as the frame host's folder door is. A served HTML document
+ * HAS A STORE all the same: a script put first in it answers those calls from memory, gone with the document (THE STORAGE IN MEMORY,
+ * storagePrelude, below); the indexed store is not among them.
  *   · S2 / C1: a pass serves the PUBLIC web, any host — links, pictures and pop-ups to other public sites stay under it (each
  *     document its own opaque origin, so two sites under one pass are strangers) — and NEVER an address of the person's own
  *     machines: judged at EVERY CONNECTION on the resolved address (publicOnlyAgent), so a name that answers a private address,
@@ -500,7 +502,7 @@ function documentStart(max = STORAGE_HOLD_MAX) {
         const e = text.indexOf('>', Math.max(seek, i)); if (e < 0) { seek = text.length; return wait(); }
         i = e + 1; seek = 0; if (word.startsWith('<!doctype')) at = i; continue;
       }
-      const m = /^<([a-z]+)[\s/>]/.exec(word), name = m ? m[1] : '';
+      const m = /^<([a-z]+)[ \t\n\f\r/>]/.exec(word), name = m ? m[1] : '';   // the six signs that end a tag's name in a browser, and no other (a vertical tab, a no-break space belong to the name)
       if (at < 0 && DOCUMENT_TAGS.has(name)) at = start;
       if (name !== 'html' && name !== 'head') return at;
       let j = Math.max(seek, i + 5);   // the tag's own end, as a browser's tokenizer walks its attributes
