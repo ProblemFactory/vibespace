@@ -652,12 +652,14 @@ const codexFileIdOf = (fp) => { const m = CODEX_TID_RE.exec(String(fp || '')); r
  *  copy or a compression moves it). A file a take-back began is later than the first file. Of two such, the later OWN ID: it is a v7
  *  id, whose first 48 bits are its time in milliseconds (measured on 0.177.3: the record's own time), so the ids themselves compare;
  *  where one is not, the time in the names (whole seconds, local time — two files of one conversation often share a second). Two names
- *  of one file (.jsonl and .jsonl.zst, or a copy in another folder): neither is later. Codex itself asks its own database; we do not. */
+ *  of one file (.jsonl and .jsonl.zst, or a copy in another folder): neither is later. A name that is no rollout's is a first file's
+ *  copy, fetched from a paired machine (B3: data/remote-jsonl/<host>/codex/<conversation id>.jsonl). Codex itself asks its own database;
+ *  we do not. */
 const V7_ID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-/i;
 function codexLaterFile(a, b) {
-  if (a === b) return false;
+  if (!a || !b || a === b) return false;
   const A = CODEX_TID_RE.exec(String(a || '')), B = CODEX_TID_RE.exec(String(b || ''));
-  if (!A || !B || !A[2] !== !B[2]) return !!(A && B && A[2]);
+  if (!A || !B || !A[2] !== !B[2]) return !!(A && A[2] && !(B && B[2]));
   if (!A[2]) return false;
   const x = A[2].slice(1).toLowerCase(), y = B[2].slice(1).toLowerCase();
   if (x === y) return false;

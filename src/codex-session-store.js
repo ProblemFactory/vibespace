@@ -4,7 +4,7 @@ const {
   CODEX_SESSIONS_DIR,
   extractCodexThreadMeta,
   findCodexSessionJsonlPath,
-  codexRolloutLookup, codexRolloutLookupAsync, findCodexSessionJsonlPathAsync, codexFileLookup, codexFileLookupAsync, codexHeld, codexHeldAsync, codexBytesOf, fileStorageHung, codexRecordTime, notHereRecord, noteCodexTakenBack, rolloutIndexEpoch, rolloutIndexUnreadable,   // B-a60e remainder: the rollout index (never a walk on this thread)
+  codexRolloutLookup, codexRolloutLookupAsync, findCodexSessionJsonlPathAsync, codexFileLookup, codexFileLookupAsync, codexHeld, codexHeldAsync, codexBytesOf, fileStorageHung, codexRecordTime, notHereRecord, noteCodexTakenBack, codexNotFetched, rolloutIndexEpoch, rolloutIndexUnreadable,   // B-a60e remainder: the rollout index (never a walk on this thread)
   parseCodexSessionJsonl,
   transcriptWorkerCall,
 } = require('./adapters/codex');
@@ -491,7 +491,7 @@ async function codexEarlierFiles(threadId, fp) {
     seen.add(base.fileId);
     const got = await codexFileLookupAsync(base.fileId);
     if (!got.fp || (base.untilOrdinal === null && base.endOffset === null)) { if (got.known) before = 'missing'; break; }
-    if (codexThreadIdOf(got.fp) !== conv) break;
+    if ((codexThreadIdOf(got.fp) || base.fileId) !== conv) break;   // a first file's copy (a paired machine's) bears its id alone
     if (files.length >= TAKEN_BACK_UP) { before = 'depth'; break; }
     files.unshift({ fp: got.fp, untilOrdinal: base.untilOrdinal, endOffset: base.endOffset });
     at = got.fp;
@@ -509,7 +509,8 @@ function codexTakenBackSpans(threadId) {
 }
 /** The ancestry's one rule: a generator that asks for a path ({ id, file: by a file's own id, else a conversation's present one }) and is
  *  answered { fp, known } — the two roads above share it → { files: the entries oldest first, gap: null | 'missing' | 'depth', gapOwn, present,
- *  steps: this conversation's own take-backs, the latest first: { fp: the file it went on in, base: the file it went back to | null, cut } } */
+ *  steps: this conversation's own take-backs, the latest first: { fp: the file it went on in, base: the file it went back to | null, cut },
+ *  later: the present file's name where it is not here (a paired machine's, not fetched: codexNotFetched) } */
 function* ancestryWalk(threadId, wrapperChain) {
   const slots = new Map();   // a superseded id of this conversation → its entries, oldest first
   for (const id of Array.isArray(wrapperChain) ? wrapperChain : []) if (id && id !== threadId && !slots.has(id)) slots.set(id, []);
@@ -546,7 +547,7 @@ function* ancestryWalk(threadId, wrapperChain) {
     own.push(entry(id, fp && codexFileIdOf(fp), null, null));
     yield* before(fp, id, (_, e) => own.unshift(e), true);
   }
-  return { files: [...native, ...[...slots.values()].flat()], gap, gapOwn, present, steps };
+  return { files: [...native, ...[...slots.values()].flat()], gap, gapOwn, present, steps, later: codexNotFetched(threadId, present) };
 }
 /** B-437e unit 1 B1: THE HISTORY BEGINS AFTER ITS BEGINNING, and says so where it starts — the hub's own record in the first place of the
  *  merged read (no file has it, no time: nothing sorts before it), drawn as the notice line a record too large to read already is. */
@@ -1209,6 +1210,7 @@ class CodexSessionMessages {
     if (currentRead && currentRead.notLoaded) partial.notRead = currentRead.why || 'not read';
     const currentHistory = threadId ? tagRecordThread(currentRead, threadId) : [];
     if (currentHistory.length) history = mergeCodexRecords(history, currentHistory);
+    if (partial.later) holes.push({ fp: partial.later, after: lastTimeOf(history) });
     const live = parseBufferRecords(this._session?.buffer || '');
     this._all = withGap(withHoles(mergeCodexRecords(history, live), holes), gapSaid(partial, held));
     this._markRead(partial, threadId);
@@ -1265,7 +1267,7 @@ class CodexSessionMessages {
       // (the heap bound, a snapshot gone twice, the lane busy) ⇒ the steps below, as before (each file paged, the merges in slices).
       const { files, fps } = codexHistoryFiles(threadId, ancestry, partial.present);
       if (files) {
-        const got = await require('./adapters/codex').codexHistoryMergedPagedAsync({ files, liveBuffer: () => this._session?.buffer || '', gap: partial.gap ? { gap: partial.gap, gapOwn: partial.gapOwn } : null }, { onFail: noteMergedFallback });
+        const got = await require('./adapters/codex').codexHistoryMergedPagedAsync({ files, liveBuffer: () => this._session?.buffer || '', gap: partial.gap || partial.later ? { gap: partial.gap, gapOwn: partial.gapOwn, later: partial.later } : null }, { onFail: noteMergedFallback });
         if (got && Array.isArray(got.records)) {
           if (this._all && !this._partial) return this._all;   // the sync road filled it meanwhile
           for (let i = 0; i < got.records.length; i++) if (got.threads[i]) tagOne(got.records[i], got.threads[i]);
@@ -1298,6 +1300,7 @@ class CodexSessionMessages {
       if (notLoaded || partial.unknown) noteHistoryMark('noteAwaiting', threadId); else noteHistoryMark('noteReadable', threadId);   // r1461 (2): the waiting mark by THIS conversation's id (the one its windows wait under) — a later read that loads it tells them   // row B-422c: the page says the history waits on the reader (the live buffer still shown) — which door, when again
       const currentHistory = threadId ? tagRecordThread(currentRead, threadId) : [];
       if (currentHistory.length) history = await mergeCodexRecordsAsync(history, currentHistory);
+      if (partial.later) holes.push({ fp: partial.later, after: lastTimeOf(history) });
       const live = parseBufferRecords(this._session?.buffer || '');
       const all = withGap(withHoles(await mergeCodexRecordsAsync(history, live), holes), gapSaid(partial, held));
       if (!this._all || this._partial) { this._all = all; this._markRead(partial, threadId); }

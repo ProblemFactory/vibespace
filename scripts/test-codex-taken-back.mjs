@@ -10,6 +10,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import zlib from 'node:zlib';
+import { execFileSync } from 'node:child_process';
+import { Worker } from 'node:worker_threads';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { scratch, anchored } from './scratch.mjs';
@@ -65,6 +67,7 @@ console.log('— ① the names: whose file, which file, and which of two is the 
   ok(later(A2, A1) && later(A3, A2) && later(A4, A3) && !later(A1, A4) && !later(A3, A4), 'of one conversation\'s files the later one is known by name alone, and never both ways');
   ok(B1.slice(8, 27) === B2.slice(8, 27) && later(B2, B1) && !later(B1, B2), `two files of one second (${B1.slice(8, 27)}) are still told apart: by the file id's own time`);
   ok(!later(A4, A4) && !later(zst(A4), A4) && !later(A4, zst(A4)) && !later(`/another/${A4}`, A4) && !later(null, A4) && !later(A4, null), 'two names of one file (compressed, or in another folder) are never later than each other; no name, no answer');
+  ok(later(A2, `/copies/${ONE}.jsonl`) && !later(`/copies/${ONE}.jsonl`, A2) && !later(`/copies/${ONE}.jsonl`, A1) && !later(A1, `/copies/${ONE}.jsonl`), 'a first file\'s copy from a paired machine bears its conversation\'s id alone: it is a first file');
   const v4 = (n, t) => n.replace(own(n), '9f8e7d6c-1111-4222-8333-444455556666').replace(/T\d\d-\d\d-\d\d/, t);
   ok(later(v4(A2, 'T23-00-00'), A4) && !later(v4(A2, 'T01-00-00'), A4), 'a file id that carries no time falls back to the time in the names');
 }
@@ -428,6 +431,125 @@ if (F.ZSTD_SUPPORTED) {
   await lay([[y[0], DAY, forked], [y[1], DAY, after], A4]);
   const partial = {}; S.resolveCodexForkAncestry(Y, [ONE], { partial });
   ok(partial.gap === 'missing' && partial.gapOwn === false && (await S.codexEarlierFiles(Y, at(y[1]))).before === 'missing', 'and where a conversation it took over lacks a file too, the held part says that one: its oldest page speaks of its own files alone', partial);
+}
+
+console.log('— ⑭ on a paired machine: each of its files is fetched under its own name, and it reads as it does here');
+{
+  const HOSTS = 'src/hosts.js', { HostManager } = require(path.join(REPO, HOSTS)), CX = require(path.join(REPO, 'src/harnesses/codex.js'));
+  const FAR = path.join(HOME, 'far'), farDay = path.join(FAR, '.codex', 'sessions', '2026', '12', '22'), COPIES = path.join(REPO, 'data', 'remote-jsonl');   // the copies' folder is the tree's own (the finder's root); each leg's under a host id of this run, removed at the end
+  const sh = (cmd) => execFileSync('sh', ['-c', cmd], { env: { PATH: process.env.PATH, HOME: FAR }, cwd: FAR, maxBuffer: 64 * 1048576 });
+  const farLay = (files) => { fs.rmSync(farDay, { recursive: true, force: true }); fs.mkdirSync(farDay, { recursive: true }); for (const f of files) { const [n, text] = Array.isArray(f) ? f : [f, textOf(f)]; fs.writeFileSync(path.join(farDay, n), text); } };
+  const inWorker = () => new Promise((res, rej) => { const w = new Worker(`require('node:worker_threads').parentPort.postMessage(require(${JSON.stringify(path.join(REPO, ADAPTER))}).codexConversationFiles(${JSON.stringify(ONE)}))`, { eval: true }); w.once('message', (m) => { res(m); w.terminate(); }); w.once('error', rej); });
+  const made = [], quiet = console.warn, clock = Date.now; let k = 0, asked = [], broken = null, slip = 0;
+  const machine = (rung, HM = HostManager) => {
+    const id = `tb${process.pid}n${++k}`, hm = new HM({ dataDir: path.join(HOME, 'hub', id) });
+    hm.dataDir = path.join(REPO, 'data'); made.push(path.join(COPIES, id));
+    hm._state.hosts.push({ id, name: 'P', ...(rung === 'slab' ? { transport: 'dial' } : {}) });
+    const ask = (what) => { asked.push(what); if (broken && what.includes(broken)) { if (slip) Date.now = () => clock() + slip; throw new Error('the link was lost'); } };
+    hm._ssh = async (h, cmd) => { if (rung === 'slab') throw new Error('not on this rung'); ask(cmd); return sh(cmd); };
+    hm.deviceBounded = async () => ({
+      runCmd: async (c, args) => { ask(args.at(-1)); return { stdout: sh(args.at(-1)).toString(), stderr: '', code: 0 }; },
+      fsStat: async (p) => { ask(p); const s = fs.statSync(p); return { stat: { size: s.size, mtimeMs: s.mtimeMs } }; },
+      fsReadRange: async (p, off, len) => { ask(p); return { data: fs.readFileSync(p).subarray(off, off + len), counted: true }; },
+    });
+    const fetch = async () => { asked = []; const fp = await hm.fetchTranscript(id, 'codex', ONE); return fp && path.relative(path.join(COPIES, id, 'codex'), fp); };
+    return { id, hm, fetch, copies: () => fs.readdirSync(path.join(COPIES, id, 'codex')).filter((n) => !n.endsWith('.meta')).sort() };
+  };
+  const here = async (id) => said(await hubRead(ONE, S, { host: id })), FIRST = said(textOf(A1).trim().split('\n').map((l) => JSON.parse(l)));
+  try {
+    for (const rung of ['slab', 'ssh']) {
+      const far = machine(rung), name = rung === 'slab' ? 'over its agent' : 'over ssh';
+      await lay([]); farLay([A1]);
+      const f1 = await far.fetch(), h1 = await here(far.id), c1 = far.copies();
+      ok(f1 === `${ONE}.jsonl` && c1.join() === f1 && h1 === FIRST && FIRST !== ONE_WHOLE, `${name}: never taken back — one copy, under the conversation's id, as before`, { f1, c1, h1 });
+      farLay([A1, A2, A3, A4]);
+      const f2 = await far.fetch(), h2 = await here(far.id), c2 = far.copies();
+      ok(f2 === A4 && h2 === ONE_WHOLE && c2.join() === [`${ONE}.jsonl`, A3, A4].sort().join(), `${name}: taken back three times there — its latest file, the ones it goes on from, never the one passed over: ${h2}`, { f2, h2, c2 });
+      const f3 = await far.fetch(), again = asked.filter((x) => x.includes(own(A3))).length;
+      fs.appendFileSync(path.join(farDay, A4), FIX[A4].at(-1) + '\n');
+      const f4 = await far.fetch(), grown = fs.statSync(path.join(COPIES, far.id, 'codex', A4)).size === Buffer.byteLength(textOf(A4) + FIX[A4].at(-1) + '\n');
+      ok(f3 === A4 && again === 0 && f4 === A4 && grown, `${name}: the next look asks that machine nothing of the earlier file (no one writes to it again), and the present one goes on growing here`, { again, grown });
+      const svc = require(path.join(REPO, 'src/transcript-service.js')).createTranscriptService({ activeSessions: new Map(), createSessionMessages: null, hosts: null });
+      const lines = await svc.gapInfo({ backend: 'codex', sessionId: ONE, cwd: '/srv/stand-in', host: far.id }, { always: true });
+      ok(lines.gap.parts.length === 3 && lines.gap.whole && lines.gap.totalLines === lines.gap.parts[2].from + FIX[A4].length + 1 && lines.gap.parts[2].from === 15 + 14, `${name}: its older pages count the lines of every copy, as they do here`, lines.gap.parts);
+      C._resetRolloutIndexForTests(); await C.refreshCodexRolloutIndex();
+      const copy = (n) => path.join(COPIES, far.id, 'codex', n), woke = C.codexRolloutLookup(ONE).fp, mid = C.codexFileLookup(own(A3)).fp, first = C.codexFileLookup(ONE).fp;
+      const files = C.codexConversationFiles(ONE), worker = await inWorker(), known = await C.codexTranscriptIndex({});
+      ok(woke === copy(A4) && mid === copy(A3) && first === copy(`${ONE}.jsonl`) && files.join() === [woke, mid, first].join() && worker.join() === files.join() && known.has(ONE) && C.knownCodexRolloutPath(ONE) === null, `${name}: after a restart the same three are found from the copies, by the hub and by its reader's own thread`, { woke, mid, first, files, worker });
+      C._resetRolloutIndexForTests();
+      far.hm._ssh = async () => { throw new Error('no route to that machine'); }; far.hm.deviceBounded = async () => { throw new Error('no route to that machine'); };
+      console.warn = () => { };
+      await far.fetch(); await C.refreshCodexRolloutIndex();
+      console.warn = quiet;
+      ok(C.codexRolloutLookup(ONE).fp === copy(A4) && (await here(far.id)).startsWith(ONE_WHOLE), `${name}: that machine down after a restart — the copies here are still read whole`, C.codexRolloutLookup(ONE));
+      fs.rmSync(path.join(COPIES, far.id), { recursive: true, force: true });
+    }
+    const far = machine('slab'); await lay([]); farLay([A1, A3, A4]);
+    broken = A3; console.warn = () => { };
+    const cut = await far.fetch(), gap = await hubRead(ONE, S, { host: far.id });
+    broken = null; console.warn = quiet; far.hm._hostDownUntil.clear();   // a minute later: a machine that did not answer is not asked meanwhile
+    const whole = await far.fetch(), then = await here(far.id);
+    ok(cut === A4 && gap[0].subtype === 'vs_earlier_not_here' && said(gap) === '17 (17) 101 (101)' && whole === A4 && then === ONE_WHOLE, 'an earlier file that could not be read: the present one is shown, the page says the rest is not here, and the next look brings it', { cut, gap: gap[0], then });
+    // its agent answers, and the FIRST file cannot be read (over the bound, say): that is one file, not the machine
+    const grows = async (HM, after = 0) => {
+      const m = machine('slab', HM); await lay([]); farLay([A1, A3, A4]); await m.fetch();
+      const more = textOf(A4) + FIX[A4].at(-1) + '\n'; fs.writeFileSync(path.join(farDay, A4), more);
+      broken = A1; slip = after; console.warn = () => { };
+      const got = await m.fetch(); broken = null; slip = 0; Date.now = clock; console.warn = quiet;
+      const size = fs.statSync(path.join(COPIES, m.id, 'codex', A4)).size; fs.rmSync(path.join(COPIES, m.id), { recursive: true, force: true });
+      return { got, grown: size === Buffer.byteLength(more), down: !!(m.hm._hostDownUntil && m.hm._hostDownUntil.size) };
+    };
+    const one = await grows(), asDown = await grows(copyOf(HOSTS, "const there = h.transport === 'dial' && answered > 0 && Date.now() - answered < 10000;", 'const there = false;', 'one file not read taken for a machine that is down').HostManager);
+    ok(one.got === A4 && one.grown && !one.down, 'its first file cannot be read though its agent answers: the present one goes on growing here, and the machine is not taken for one that is down', one);
+    const hung = await grows(HostManager, 30000);
+    ok(hung.got === A4 && hung.down, 'its agent answers and then hangs for half a minute: down for a minute as before, never waited for at every look', hung);
+    ok(asDown.got === A4 && !asDown.grown && asDown.down, 'RED (that file taken for the machine): the present file is not asked for, for a minute at every look', asDown);
+    const gone = machine('ssh'); await lay([]); farLay([A3, A4]);
+    fs.rmSync(path.join(COPIES, far.id), { recursive: true, force: true });
+    const last = await gone.fetch(), left = await hubRead(ONE, S, { host: gone.id });
+    ok(last === A4 && gone.copies().join() === [A3, A4].join() && left[0].subtype === 'vs_earlier_not_here' && said(left) === '15 (15) 17 (17) 101 (101)', 'its first file is no longer on that machine: what is there is read, and the page says so', { last, left: said(left) });
+    gone.hm._ssh = async () => { asked.push('ssh'); throw new Error('no route to that machine'); }; console.warn = () => { };
+    const off = [await gone.fetch(), asked.length, await gone.fetch(), asked.length]; console.warn = quiet;
+    ok(off[0] === A4 && off[1] > 0 && off[2] === A4 && off[3] === 0, 'that machine off, and no copy of a first file here: the latest copy kept is the answer, and for a minute the machine is not asked again', off);
+    if (F.ZSTD_SUPPORTED) {
+      const zst = machine('ssh'); await lay([]); farLay([A1, [A3 + '.zst', zlib.zstdCompressSync(Buffer.from(textOf(A3)))], A4]);
+      const z1 = await zst.fetch(), zr = await here(zst.id), z2 = await zst.fetch(), more = asked.filter((x) => x.includes(own(A3))).length;
+      ok(z1 === A4 && z2 === A4 && zr === ONE_WHOLE && more === 0, `an earlier file that machine has compressed: read whole, and not asked for again: ${zr}`, { z1, z2, zr, more });
+      fs.rmSync(path.join(COPIES, zst.id), { recursive: true, force: true });
+    }
+    await lay([A1]); C.noteCodexRollout(ONE, path.join(COPIES, gone.id, 'codex', A4));
+    ok(C.codexRolloutLookup(ONE).fp === at(A1) && C.knownCodexRolloutPath(ONE) === at(A1), 'a file of it on this machine is never passed over for a copy of another machine\'s');
+    fs.rmSync(path.join(COPIES, gone.id), { recursive: true, force: true });
+    // its present file cannot be brought: what is here ends before it, and says so there, on every road that reads it
+    const Slow = copyOf(STORE, "const got = await require('./adapters/codex').codexHistoryMergedPagedAsync(", 'const got = await (async () => null)(', 'a file at a time');
+    const ends = async (HM) => {
+      const m = machine('slab', HM); await lay([]); farLay([A1, A3, A4]); broken = A4; console.warn = () => { };
+      const threw = await m.fetch().then(() => false, () => true); broken = null; console.warn = quiet;
+      const roads = [await hubRead(ONE, S, { host: m.id }), await hubRead(ONE, Slow, { host: m.id }), syncRead(ONE, S, { host: m.id })], last = roads.map((r) => (r.at(-1).subtype === 'vs_earlier_not_here' ? `${r.at(-1).why} ${r.at(-1).uuid.endsWith(own(A4))}` : 'none')).join(' · ');
+      m.hm._hostDownUntil.clear(); await m.fetch(); const then = await hubRead(ONE, S, { host: m.id });
+      fs.rmSync(path.join(COPIES, m.id), { recursive: true, force: true });
+      return { threw, last, first: roads.every((r) => said(r) === FIRST), then: said(then) === ONE_WHOLE && !then.some((r) => r.subtype === 'vs_earlier_not_here') };
+    };
+    const cutOff = await ends(), silent = await ends(copyOf(HOSTS, 'got ? null : path.basename(now.cacheRel)', 'null', 'the file not brought, unsaid').HostManager);
+    ok(cutOff.threw && cutOff.first && cutOff.last === 'unread true · unread true · unread true' && cutOff.then, 'its present file cannot be brought: the older one is shown and the history says, where it ends, that a part is not here; the next look brings it and the notice is gone', cutOff);
+    ok(silent.last === 'none · none · none' && silent.first, 'RED (that file unsaid): the turns taken back stand as the conversation\'s last', silent);
+    // the copies of two machines: the latest is the present one whichever folder is read first, on the hub's thread and in a reader's
+    const two = [];
+    for (const pair of [[A3, A4], [A4, A3], [null, A4], [A4, null]]) {
+      await lay([], { walk: false });
+      const dirs = pair.map((n, i) => { const d = path.join(COPIES, `tb${process.pid}m${i}`); made.push(d); fs.rmSync(d, { recursive: true, force: true }); fs.mkdirSync(path.join(d, 'codex'), { recursive: true }); fs.writeFileSync(path.join(d, 'codex', n || `${ONE}.jsonl`), textOf(n || A1)); return d; });
+      await C.refreshCodexRolloutIndex();
+      two.push([C.codexRolloutLookup(ONE).fp, (await inWorker())[0]].map((f) => path.basename(f || '')).join(' '));
+      for (const d of dirs) fs.rmSync(d, { recursive: true, force: true });
+    }
+    ok(two.every((t) => t === `${A4} ${A4}`), 'copies of it from two machines: the latest one, whichever folder comes first, on the hub\'s thread and in its reader\'s', two);
+    const rf = CX.store.remoteFind(ONE), bad = ['$(touch taken)', '"; touch taken; "', '../../../x', '2026-12-22T10-50-00'].map((t) => `/h/.codex/sessions/rollout-${t}-${ONE}_${own(A4)}${t.startsWith('2026') ? '.jsonl/x' : ''}.jsonl`);
+    ok(rf.laterFile(bad, null) === null && rf.laterFile([...bad, `/h/${A4}`], null).cacheRel === path.join('codex', A4) && rf.laterFile([`/h/${B2}`], null) === null, 'a name on that machine is taken only in Codex\'s own form, and only of this conversation: it goes into a command and a path');
+    const Old = copyOf(HOSTS, 'const now = names && rf.laterFile(names, null);', 'const now = null;', 'the first name of a sort alone').HostManager, red = machine('slab', Old);
+    await lay([]); farLay([A1, A2, A3, A4]);
+    const rf1 = await red.fetch(), rh = await here(red.id);
+    ok(rf1 === `${ONE}.jsonl` && rh === FIRST, `RED (the first name alone, as it was): the turns taken back are shown and the ones after are missing: ${rh}`, { rf1, rh });
+  } finally { console.warn = quiet; Date.now = clock; for (const d of made) fs.rmSync(d, { recursive: true, force: true }); }
 }
 
 report();

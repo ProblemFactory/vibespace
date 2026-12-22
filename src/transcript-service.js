@@ -966,7 +966,7 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
   /** B-437e unit 1 B2: A CODEX CONVERSATION TAKEN BACK IN ITS OWN TERMINAL HAS SEVERAL FILES, and the family below speaks of LINES: they are
    *  counted over all of them (adapters/codex.js piecedGapInfo). `earlierOf`: the files before its present one, or null — every other
    *  conversation, without a disk read. `linePartsOf`: whose lines are whose [{ fp, from, lines, holes? }], the present one last, or null. */
-  const earlierOf = async (r, fp) => { const st = r.host || !fp || isDeviceHandle(fp) ? null : harnessOf(r.backend || 'claude').store; return st && typeof st.earlierFiles === 'function' ? st.earlierFiles(r.sessionId, fp) : null; };
+  const earlierOf = async (r, fp) => { const st = !fp || isDeviceHandle(fp) ? null : harnessOf(r.backend || 'claude').store; return st && typeof st.earlierFiles === 'function' ? st.earlierFiles(r.sessionId, fp) : null; };
   async function linePartsOf(ref, fp) {
     const pieces = await earlierOf(norm(ref), fp);
     if (!pieces) return null;

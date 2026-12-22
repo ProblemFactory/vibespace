@@ -423,7 +423,7 @@ console.log('— ⑥ ONE remote cache slot, MANY remote files (codex .jsonl ⇄ 
   remote.path = rolloutPath; remote.data = Buffer.from(plainSmall); remote.mtime = 1000;
   const c1 = await hm.fetchTranscript('hz', 'codex', TIDR);
   ok(fs.readFileSync(c1, 'utf8') === plainSmall, 'first fetch caches the plain rollout');
-  ok(verdictOf(/\| sort \| head -1/.test(findCmd)), 'the remote locate is DETERMINISTIC and prefers the plain twin (find | sort | head -1)');
+  ok(verdictOf(/\| sort$/.test(findCmd)), 'the remote locate is DETERMINISTIC and prefers the plain twin (find | sort; the first name that is a first file\'s is this slot\'s — B-437e unit 1 B3: every name comes back)');
   ok(metaOf(c1).remotePath === rolloutPath && metaOf(c1).compressed === false, 'the meta records WHICH remote file the bytes came from');
 
   // the host compresses the finished rollout: same thread, different file

@@ -209,7 +209,7 @@ function runOp(op, payload = {}) {
       //    own (every one: no cap), read (the bounded tail), parsed (parseTailLine), cut at its fork ordinal, tagged with its thread and
       //    merged in order. A file a compressed read refuses for good (EZSTBIG / EZSTUNSUPPORTED) reads as nothing, as both old roads
       //    end it — one of several (B-437e unit 1 B2) is a hole, said in its place; what each of one conversation's files gives is decided
-      //    here, by their real bytes (codexHeld; `plan`: that answer alone), and `gap` = the notice this history owes; any other failure throws (the caller reads the old road). → { token, historyCount }
+      //    here, by their real bytes (codexHeld; `plan`: that answer alone), and `gap` = the notice this history owes (`later`: a present file that is not here, B3); any other failure throws (the caller reads the old road). → { token, historyCount }
       //  · THE LIVE BUFFER (token + `liveBuffer`, the first page): merged LAST, the buffer the caller read AFTER the history was
       //    merged (as late as the old road read it); then pages.
       //  · A PAGE (token, start, count): a slice of the FINAL records — ≤ `count` records and ≤ `maxBytes` of their JSON (at least
@@ -241,6 +241,7 @@ function runOp(op, payload = {}) {
           if (one.length) history = S.mergeCodexRecords(history, one);
           overCap('after a file');
         }
+        if (payload.gap && payload.gap.later) holes.push({ fp: payload.gap.later, after: S.lastTimeOf(history) });
         const snap = _mergedSnap = { token: `${process.pid}:${Date.now()}:${Math.random().toString(36).slice(2)}`, history, holes, gap: S.gapSaid(payload.gap, held), records: null, timer: null };
         _dropMergedSnapLater(snap);
         overCap('after the history');

@@ -4,8 +4,21 @@ const { BACKEND_CAPS } = require('../backend-caps');
 const { HARNESS_SETTINGS } = require('../harness-settings'); // PURE: THE declared settings table (design-harness-settings §2)
 const { cliConfigFile } = require('../harness-config');       // SHARED: the descriptor-side file objects over the table's `files`
 const { CodexAdapter } = require('../adapters/codex');
-const { codexTakenBack } = require('../discovery-facts');
-const { findCodexSessionJsonlPath, findCodexSessionJsonlPathAsync, codexRolloutLookupAsync, knownCodexRolloutPath, codexConversationFiles, noteCodexRollout, extractCodexThreadMeta, lastCodexTurnContextAsync, codexThreadOwnFolderAsync } = require('../adapters/codex');
+const { codexTakenBack, codexFileIdOf, codexLaterFile } = require('../discovery-facts');
+/** B-437e unit 1 B3: WHICH FILE OF A PAIRED MACHINE's CONVERSATION IS FETCHED NEXT, picked here from the names it listed (never by its sort):
+ *  with no copy in hand the present file — null: it was never taken back; else the file `copy` goes on from, `holds` = how much of it the
+ *  history takes (Codex writes to no earlier file again: a copy that has that much is whole). null: its first file, which every fetch asks
+ *  for itself, or one that machine does not list. A name is taken only in Codex's own closed form: it goes into a command and a path. */
+const LATER_NAME = /^rollout-\d{4}-\d\d-\d\dT\d\d-\d\d-\d\d-([0-9a-f-]{36})_[0-9a-f-]{36}\.jsonl(?:\.zst)?$/;
+function laterRemoteFile(id, names, copy) {
+  const files = names.map((p) => p.slice(p.lastIndexOf('/') + 1)).filter((n) => (LATER_NAME.exec(n) || [])[1] === id);
+  const base = copy ? extractCodexThreadMeta(copy).historyBase : null;
+  const want = copy ? base && files.find((n) => codexFileIdOf(n) === base.fileId) : files.reduce((a, n) => (!a || codexLaterFile(n, a) ? n : a), null);
+  if (!want) return null;
+  const name = want.replace(/\.zst$/, '');
+  return { findExpr: `-maxdepth 5 -type f \\( -name "${name}" -o -name "${name}.zst" \\)`, cacheRel: path.join('codex', name), holds: base ? base.endOffset : null };
+}
+const { findCodexSessionJsonlPath, findCodexSessionJsonlPathAsync, codexRolloutLookupAsync, knownCodexRolloutPath, codexConversationFiles, noteCodexRollout, noteCodexNotFetched, extractCodexThreadMeta, lastCodexTurnContextAsync, codexThreadOwnFolderAsync } = require('../adapters/codex');
 const { CodexMessageManager } = require('../codex-message-manager');
 const codexStore = require('../codex-session-store');
 const codexThreadRead = require('../codex-thread-read');
@@ -192,8 +205,7 @@ module.exports = {
     wentBack: (fp) => codexTakenBack(fp),          // this file began at a take-back: turns the one before it holds may be out of the conversation
     takenBackSpans: (id) => codexStore.codexTakenBackSpans(id),   // when those turns were written: [{ after, before }] in ms (a worker's: it reads the files)
     noteFetched: (id, fp) => noteCodexRollout(id, fp),   // B-a60e remainder (r1638): a fetch WROTE its rollout into the remote cache — the index knows it at once
-    placesOf: (id) => codexRolloutPlaces(id),   // r15241: the places the lookup would take, from memory — an older page's reader asks each in the transcript worker, never on the hub's loop
-    notePlace: (id, fp) => noteCodexPlace(id, fp),   // …and where the worker's search found it, remembered as the lookup's own answer
+    noteNotFetched: noteCodexNotFetched,   // B-437e unit 1 B3: the present file it named and could not bring (null: it came) — the history says so where it ends
     locateIsProof: true, // a null PROVES no rollout is here (the walk + the remote cache) — the transcript worker's `locate` op (a worker's thread walks)
     // lane chat-attachments-persist (the cut): WHERE A PICTURE SITS IN A ROLLOUT LINE — a function output's input_image data
     // URL (a view_image); the key = the output's call_id; no sub-agent files (a Codex sub-agent is a thread of its own)
@@ -265,8 +277,9 @@ module.exports = {
     scene: { process: 'codex', listings: [['codex sessions', '.codex/sessions', 10]], version: 'codex' },   // the incident scene (src/incident.js)
     remoteFind: (id) => ({
       root: '"$HOME"/.codex/sessions',
-      findExpr: `-maxdepth 5 -type f \\( -name ${JSON.stringify('rollout-*' + id + '.jsonl')} -o -name ${JSON.stringify('rollout-*' + id + '.jsonl.zst')} \\)`,
-      cacheRel: path.join('codex', id + '.jsonl'), maxBytes: 64 * 1024 * 1024,
+      findExpr: `-maxdepth 5 -type f \\( -name ${JSON.stringify('rollout-*' + id + '.jsonl')} -o -name ${JSON.stringify('rollout-*' + id + '.jsonl.zst')} -o -name ${JSON.stringify('rollout-*' + id + '_*.jsonl')} -o -name ${JSON.stringify('rollout-*' + id + '_*.jsonl.zst')} \\)`,
+      cacheRel: path.join('codex', id + '.jsonl'), maxBytes: 64 * 1024 * 1024,   // its first file's copy; one a take-back began gets its own beside it
+      later: id + '_', laterFile: (names, copy) => laterRemoteFile(id, names, copy),   // B-437e unit 1 B3: what marks a later file's name, and which of them is fetched next
     }),
   },
   quota: require('./codex-quota.js'),    // QuotaSignalSource (S4)

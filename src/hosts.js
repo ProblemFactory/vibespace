@@ -3040,7 +3040,13 @@ class HostManager {
    *  names where find(1) looks on the host, the predicate (codex: .jsonl OR
    *  .jsonl.zst — a compressed rollout lands under the .jsonl cache name and
    *  readers detect it by magic bytes) and the cache name; this method only
-   *  runs the shared fetch-and-cache core. Unknown backends throw in get(). */
+   *  runs the shared fetch-and-cache core. Unknown backends throw in get().
+   *  B-437e unit 1 B3: A CONVERSATION OF SEVERAL FILES (a Codex one taken back). Its find hands back every name of it; the first file goes
+   *  to today's slot, as before; WHICH of the others is the present one, and which that one goes on from, is the harness's word on this
+   *  hub (`laterFile`), each in a slot of its own name. The present file is this fetch's answer. An earlier one is asked for until its
+   *  copy holds what the history takes of it (where Codex wrote no byte place, at every fetch: a find and a stat); one that could not be
+   *  read is asked again at the next fetch, and the page says what is not here. A machine that did not answer named nothing: the latest
+   *  copy kept here is the answer, its first file's or not. */
   async fetchTranscript(id, backend, sessionId, { maxBytes = null } = {}) {
     if (!/^[\w-]+$/.test(String(sessionId || ''))) throw new Error('bad session id');
     const h = require('./harnesses').get(backend || 'claude');
@@ -3056,8 +3062,29 @@ class HostManager {
     // another file at the path and did not land it (`said.replaced`) leaves «replaced» standing, or sets it; and a failure never
     // overwrites a standing «replaced» with a lesser cause (the copy is still not the file's)
     const standing = () => { try { return typeof h.store.hostUnanswered === 'function' ? h.store.hostUnanswered(sessionId, id) : null; } catch { return null; } };
-    let r, flight = null;
-    try { flight = this._fetchRemoteByFind(id, rf.findExpr, path.join(id, rf.cacheRel), { maxBytes: maxBytes || rf.maxBytes || 64 * 1024 * 1024, root: rf.root }); r = await flight; }
+    const fetchOf = (f, later = null) => this._fetchRemoteByFind(id, f.findExpr, path.join(id, f.cacheRel), { maxBytes: maxBytes || rf.maxBytes || 64 * 1024 * 1024, root: rf.root, later });
+    const noteCopy = (fp) => { if (typeof fp === 'string' && fp && typeof h.store.noteFetched === 'function') { try { h.store.noteFetched(sessionId, fp); } catch { } } };   // B-a60e remainder: the copy just written is known to its finder at once
+    const keptLater = async () => {
+      const dir = path.join(this.dataDir, 'remote-jsonl', id, path.dirname(rf.cacheRel)), f = rf.laterFile && rf.laterFile(await fs.promises.readdir(dir).catch(() => []), null);
+      return f ? path.join(this.dataDir, 'remote-jsonl', id, f.cacheRel) : null;
+    };
+    let r, flight = null, names = null;
+    try {
+      let failed = null, kept = Date.now() < (this._hostDownUntil?.get(id) || 0) ? await keptLater() : null;   // within the minute after it did not answer: not asked, whichever of its copies is here
+      if (!kept) {
+        try { flight = fetchOf(rf, rf.later || null); r = await flight; } catch (e) { failed = e; }
+        names = (rf.laterFile && flight && flight.said?.names) || null;
+        if (!names) kept = await keptLater();
+      }
+      if (kept) { r = kept; failed = null; flight = { said: { ...(flight && flight.said), unanswered: true } }; }
+      const now = names && rf.laterFile(names, null);
+      if (now) {   // a first file that could not be read is no failure of the present one
+        noteCopy(r); flight = fetchOf(now);
+        const here = (got) => h.store.noteNotFetched?.(sessionId, got ? null : path.basename(now.cacheRel));   // its name, where it could not be brought: the history says so where what is here ends
+        try { const got = await flight; here(got); r = got || r; } catch (e) { here(null); throw e; }
+      }
+      else if (failed) throw failed;
+    }
     // r11050: a whole copy of the new file that LANDED (`said.landed`) ends what this fetch saw — the bytes here are the file's now,
     // whatever failed after them; and (Q1) a return that hands back the OLD copy after this fetch saw another file says so, answered
     // (the second rung's «gone there») or not
@@ -3065,9 +3092,27 @@ class HostManager {
     const said = (flight && flight.said) || {};
     if (said.replaced && !said.landed) noteUn('replaced');
     else if (!said.unanswered || said.landed) noteUn(null);   // a copy that landed is the machine's own answer, whatever rung handed it back
-    if (typeof r === 'string' && r && typeof h.store.noteFetched === 'function') { try { h.store.noteFetched(sessionId, r); } catch { } }   // B-a60e remainder: the copy just written is known to its finder at once
+    noteCopy(r);
+    if (names && r) await this._fetchFilesBefore(id, rf, names, r, fetchOf, noteCopy);
     if (h.spawn?.isLocalConversation) { try { this.convIndex.note(sessionId, id, { src: 'fetch' }); } catch { } } // conversation-location index (R3 tail)
     return r;
+  }
+  /** B-437e unit 1 B3: the files the present one goes on from, back to the first (fetchTranscript asks for that one itself). 64: the bound
+   *  of the history's own walk (src/codex-session-store.js TAKEN_BACK_UP). Never throws: the present file is the answer already. */
+  async _fetchFilesBefore(id, rf, names, copy, fetchOf, noteCopy) {
+    const seen = new Set([copy]);
+    try {
+      for (let n = 0; copy && n < 64; n++) {
+        const f = rf.laterFile(names, copy);
+        const kept = f && path.join(this.dataDir, 'remote-jsonl', id, f.cacheRel);
+        if (!f || seen.has(kept)) return;
+        seen.add(kept);
+        const [size, meta] = await Promise.all([fs.promises.stat(kept).then((s) => s.size, () => -1), fs.promises.readFile(`${kept}.meta`, 'utf8').then(JSON.parse).catch(() => null)]);
+        const whole = size >= f.holds || (size > 0 && !!meta && meta.size === size && isZstPath(meta.remotePath));   // Codex compressed it: its copy's own bytes are fewer, and a compressed file is a finished one
+        copy = f.holds != null && whole ? kept : await fetchOf(f);
+        noteCopy(copy);
+      }
+    } catch (e) { this._warnDegradeOnce(id, `[hosts] ${id}: an earlier file of a conversation could not be fetched (${e && e.message || e}) — asked again at the next fetch`); }
   }
   /** APPEND A DELTA ONLY AT THE OFFSET IT WAS COMPUTED FROM (B-7638 round 4).
    *  Both rungs derive the append offset from a stat taken BEFORE the remote
@@ -3237,8 +3282,10 @@ class HostManager {
   // invariants live HERE: count-gated reads, never stamp meta for bytes not
   // received, cache-valid requires the FILE to hold meta.size bytes. Reached
   // ONLY through the single-flight wrapper above — one writer per slot.
-  async _fetchRemoteByFindOnce(id, findExpr, cacheRel, { maxBytes = 64 * 1024 * 1024, root = '"$HOME"/.claude/projects', said = {} } = {}) {
+  async _fetchRemoteByFindOnce(id, findExpr, cacheRel, { maxBytes = 64 * 1024 * 1024, root = '"$HOME"/.claude/projects', said = {}, later = null } = {}) {
     const h = this.get(id);
+    // B-437e unit 1 B3: `later` = what marks the name of a file a take-back began. The find then hands back EVERY name of the conversation
+    // (`said.names`: fetchTranscript's pick), and this slot takes the first that bears no such mark
     const cachePath = path.join(this.dataDir, 'remote-jsonl', cacheRel);
     // Known-unreachable host memo (2.218.0, real report): with the host DOWN,
     // every window's view-only attach ate a full ssh connect timeout (~15s)
@@ -3586,6 +3633,7 @@ class HostManager {
     // via read-range instead of re-pulling the whole file (the remote-jsonl
     // whole-file cache's biggest cost). Any failure → legacy ssh path below.
     const observed = { moved: false, replaced: false };      // what the slab rung learns about the SLOT (and, r10899, about the machine's FILE), read by the ssh rung (see the append refusal below)
+    let answered = 0, fault = null;   // B-437e unit 1 B3: when the agent's link answered this fetch's find · why its rung gave no copy all the same
     if (this.dataPlaneOn?.() || h.transport === 'dial') {
       try {
         const dm = await this.deviceBounded(id);
@@ -3593,8 +3641,10 @@ class HostManager {
         // `sort` makes the pick DETERMINISTIC and prefers the plain twin
         // (".jsonl" sorts before ".jsonl.zst"), so a codex thread whose
         // rollout exists in both forms doesn't flap between them per poll
-        const find = await dm.runCmd('sh', ['-c', `find ${root} ${findExpr} 2>/dev/null | sort | head -1`], { by: 'system:transcript-fetch' });
-        const remotePath = find.stdout.trim();
+        const find = await dm.runCmd('sh', ['-c', `find ${root} ${findExpr} 2>/dev/null | sort${later ? '' : ' | head -1'}`], { by: 'system:transcript-fetch' });
+        answered = Date.now();
+        if (later) said.names = find.stdout.split('\n').map((p) => p.trim()).filter(Boolean);
+        const remotePath = later ? said.names.find((p) => !p.includes(later)) : find.stdout.trim();
         if (!remotePath) return fs.existsSync(cachePath) ? cachePath : null;
         const st = await dm.fsStat(remotePath);
         const size = st.stat.size, mtime = Math.floor(st.stat.mtimeMs / 1000), fid = fileIdOf(st.stat.ino, Number(st.stat.born) / 1000);   // r10899: the agent's identity, where it says one
@@ -3688,6 +3738,7 @@ class HostManager {
         // A CACHE VERDICT IS NOT A TRANSPORT FAILURE (round 5): the moved-slot
         // refusal is true on every rung, so it is re-thrown instead of degraded.
         if (this._isTerminalFetchError(e2)) throw e2;
+        fault = e2;
         // …and everything that IS degraded says so VERBATIM (repo law): this
         // catch swallowed every data-plane fault silently — including the
         // refusal above and any free-identifier ReferenceError an extraction
@@ -3701,19 +3752,25 @@ class HostManager {
     // 主开发 r6759 (the stat forms): each form asked ON ITS OWN and only «<digits> <digits>» taken, wc the size's fallback (its time then 0);
     // A FORM's FAILURE IS NEVER THE MACHINE's: the probe always ends 0 — `_ssh` rejects any other end and the catch below reads that as
     // «host unreachable» (a minute's down memo, the stale transcript served). «Nothing found» ends 0 too: it reaches «gone remotely» below
-    const probe = `f=$(find ${root} ${findExpr} 2>/dev/null | sort | head -1); if [ -n "$f" ]; then vs_v=$(stat -c '%s %Y' -- "$f" 2>/dev/null); case $vs_v in ""|*[!0-9' ']*) vs_v=$(stat -f '%z %m' -- "$f" 2>/dev/null) ;; esac; case $vs_v in ""|*[!0-9' ']*) vs_n=$(wc -c 2>/dev/null < "$f") && vs_v="$(($vs_n)) 0" || vs_v= ;; esac; vs_i=$(stat -c '%i %W %Z' -- "$f" 2>/dev/null); case $vs_i in ""|*[!0-9' '-]*) vs_i=$(stat -f '%i %B %c' -- "$f" 2>/dev/null) ;; esac; case $vs_i in ""|*[!0-9' '-]*) vs_i= ;; esac; [ -n "$vs_v" ] && printf '%s\\n%s\\n%s\\n' "$vs_v" "$f" "$vs_i"; fi; exit 0`;
+    const pick = later ? `); vs_l=$f; f=$(printf '%s\\n' "$vs_l" | grep -v -F -e ${JSON.stringify(later)} | head -1` : ' | head -1', every = later ? `[ -n "$vs_l" ] && printf '%s\\n' "$vs_l" | sed 's/^/+/'; ` : '';
+    const probe = `f=$(find ${root} ${findExpr} 2>/dev/null | sort${pick}); if [ -n "$f" ]; then vs_v=$(stat -c '%s %Y' -- "$f" 2>/dev/null); case $vs_v in ""|*[!0-9' ']*) vs_v=$(stat -f '%z %m' -- "$f" 2>/dev/null) ;; esac; case $vs_v in ""|*[!0-9' ']*) vs_n=$(wc -c 2>/dev/null < "$f") && vs_v="$(($vs_n)) 0" || vs_v= ;; esac; vs_i=$(stat -c '%i %W %Z' -- "$f" 2>/dev/null); case $vs_i in ""|*[!0-9' '-]*) vs_i=$(stat -f '%i %B %c' -- "$f" 2>/dev/null) ;; esac; case $vs_i in ""|*[!0-9' '-]*) vs_i= ;; esac; [ -n "$vs_v" ] && printf '%s\\n%s\\n%s\\n' "$vs_v" "$f" "$vs_i"; fi; ${every}exit 0`;
     let out;
     try {
       out = (await this._ssh(h, probe, { timeoutMs: 15000 })).toString().trim();
       this._hostDownUntil?.delete(id); // reachable again — drop the memo
+      if (later) { said.names = out.split('\n').filter((l) => l[0] === '+').map((l) => l.slice(1)); out = out.split('\n').filter((l) => l[0] !== '+').join('\n').trim(); }   // B3: every name, a line each after the probe's own
     }
     catch (e) {
       // Host unreachable (machine down, network partition) — remember for 60s
       // (see the memo check at entry) and serve the stale cached transcript;
       // only throw when there's nothing to serve.
-      (this._hostDownUntil ||= new Map()).set(id, Date.now() + 60000);
+      // …A DIAL-OUT MACHINE HAS NO SSH (sshArgs throws): one whose link answered this very fetch is there, and one file of it was not read —
+      // too large, or gone meanwhile. Marked down, its conversation's other files were not asked for either (B-437e unit 1 B3). A link that
+      // answers a find and then hangs (a read's own bound is 30 s) is down as before: never waited for at every look
+      const there = h.transport === 'dial' && answered > 0 && Date.now() - answered < 10000;
+      if (!there) (this._hostDownUntil ||= new Map()).set(id, Date.now() + 60000);
       if (fs.existsSync(cachePath)) { said.unanswered = true; return cachePath; }   // r10988: the kept copy, the machine not reached — no answer (this fetch's sight of another file, if any, stands in said.replaced)
-      throw e;
+      throw there && fault ? fault : e;
     }
     if (!out) return fs.existsSync(cachePath) ? cachePath : null; // gone remotely — keep stale cache if any
     const [sizeMtime, remotePath] = [out.split('\n')[0], out.split('\n')[1]];

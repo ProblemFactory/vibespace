@@ -293,11 +293,13 @@ async function codexThreadOwnFolderAsync(threadId, { fsp = fs.promises } = {}) {
  *  B-437e unit 1 B1 — TWO QUESTIONS, ONE WALK: a conversation taken back has several files (discovery-facts.js, the name rule).
  *  `pathOf(id)` = the PRESENT file of a conversation (its latest, codexLaterFile); `fileOf(id)` = the one file whose own id that is
  *  (what a history_base names; a conversation's first file has the conversation's id for its own). A conversation never taken back
- *  has one file, and both answer it.
+ *  has one file, and both answer it. B3: a paired machine's later files are fetched under their own names beside the first file's copy
+ *  (<conversation id>.jsonl); this machine's own file of a conversation wins over any copy, as ever.
  *  → { ok, has(id) → boolean, pathOf(id) → path|null, fileOf(id) → path|null, dirs, entries, rollouts } */
 async function codexTranscriptIndex({ boundMs = 10000, fsp = fs.promises, sessionsDir = CODEX_SESSIONS_DIR, remoteRoot = CODEX_REMOTE_ROOT, onDone = null } = {}) {
   const keys = new Set(), stems = [], fps = [], cached = new Set();
   const takenBack = new Map();   // a conversation → its latest file a take-back began: { name, k: that file's own id }
+  const copyNow = new Map(), copyOwn = new Map();   // B3, a paired machine's copies: a conversation → the latest one a take-back began · that file's own id → it
   const firstOf = new Map(), hostsSeen = [], hostDirs = [];   // key → { plain, zst } (the first of each in the walk's order) · [{ dir, names }] in listing order
   const st = { ok: true, dirs: 0, entries: 0, rollouts: 0 };   // ok: no listing failed
   let late = false, cut = false, finished = false;   // past the bound · a one-off walk STOPPED at its bound · the walk ran to its end
@@ -317,15 +319,19 @@ async function codexTranscriptIndex({ boundMs = 10000, fsp = fs.promises, sessio
   };
   const has = (id) => {
     const k = String(id || ''); if (!k) return false;   // a name the walk READ is a fact even when it failed later
-    if ((k.length === 36 ? keys.has(k) : stems.some((x) => x.endsWith(k))) || takenBack.has(k)) return true;
+    if ((k.length === 36 ? keys.has(k) : stems.some((x) => x.endsWith(k))) || takenBack.has(k) || copyNow.has(k)) return true;
     return cached.has(k + '.jsonl') || cached.has(k + '.jsonl.zst');
   };
-  const pathOf = (id) => { const t = takenBack.get(String(id || '')); return fileOf(t ? t.k : id); };
-  const filesOf = (id) => fps.filter((f) => codexThreadIdOf(f) === String(id || ''));   // every file of one conversation, in the walk's order
-  const fileOf = (id) => {
+  const pathOf = (id) => { const k = String(id || ''), t = takenBack.get(k); return t ? fileOf(t.k) : ownOf(k) || copyNow.get(k) || fileOf(k); };
+  const filesOf = (id) => [...fps, ...copyOwn.values()].filter((f) => codexThreadIdOf(f) === String(id || ''));   // every file of one conversation, in the walk's order
+  const ownOf = (id) => {   // this machine's own
     const k = String(id || ''); if (!k) return null;
     if (k.length === 36) { const f = firstOf.get(k); if (f) return f.plain || f.zst; }
     else { let zst = null; for (let i = 0; i < stems.length; i++) if (stems[i].endsWith(k)) { if (fps[i].endsWith('.jsonl')) return fps[i]; if (!zst) zst = fps[i]; } if (zst) return zst; }
+    return null;
+  };
+  const fileOf = (id) => {
+    const k = String(id || ''), fp = ownOf(k) || copyOwn.get(k); if (fp || !k) return fp || null;
     for (const h of hostsSeen) for (const ext of ['.jsonl', '.jsonl.zst']) if (h.names.has(k + ext)) return path.join(h.dir, k + ext);
     return null;
   };
@@ -360,6 +366,7 @@ async function codexTranscriptIndex({ boundMs = 10000, fsp = fs.promises, sessio
         if (!e.name.endsWith('.jsonl') && !e.name.endsWith('.jsonl.zst')) continue;
         if (e.isSymbolicLink()) { try { await fsp.stat(path.join(d, e.name)); } catch { continue; } }
         cached.add(e.name); names.add(e.name);
+        if (codexTakenBack(e.name)) { const f = path.join(d, e.name), c = codexThreadIdOf(f), k = codexFileIdOf(f); if (!copyOwn.has(k)) copyOwn.set(k, f); if (!copyNow.has(c) || codexLaterFile(f, copyNow.get(c))) copyNow.set(c, f); }
       }
       hostDirs.push(d); if (names.size) hostsSeen.push({ dir: d, names });
       if ((!st.ok || late) && !onDone) { cut = late; return; }
@@ -429,11 +436,12 @@ function keepCodexPath(threadId, fp) {
   return fp;
 }
 /** B-437e unit 1 B1: a LATER file of this conversation than the one in hand, seen by the last walk or noted by the list's own (never a
- *  look at a folder here) → its path, kept from now on, or null. A file's own key has no later one. */
+ *  look at a folder here) → its path, kept from now on, or null. A file's own key has no later one. This machine's own files alone: a
+ *  copy of another machine's never takes the place of a file that is here (B3). */
 function laterSeen(threadId, fp) {
   let later = null;
   for (const x of [ROLLOUT_INDEX.last ? pathIn(ROLLOUT_INDEX.last, threadId) : null, ROLLOUT_INDEX.noted.get(threadId)]) {
-    if (x && codexLaterFile(x, later || fp) && fs.existsSync(x)) later = x;
+    if (x && !isRemoteCachePath(x) && codexLaterFile(x, later || fp) && fs.existsSync(x)) later = x;
   }
   return later && keepCodexPath(threadId, later);
 }
@@ -504,8 +512,8 @@ function knownCodexRolloutPath(threadId) {
   if (!threadId) return null;
   const k = CODEX_PATH_KEPT.get(String(threadId));
   let fp = (k && k.fp) || null;
-  for (const x of [ROLLOUT_INDEX.last && typeof ROLLOUT_INDEX.last.pathOf === 'function' ? ROLLOUT_INDEX.last.pathOf(String(threadId)) : null, ROLLOUT_INDEX.noted.get(String(threadId))]) if (x && (!fp ? !isRemoteCachePath(x) : codexLaterFile(x, fp))) fp = x;   // B-437e unit 1 B1: the latest name known, no disk read
-  return fp && !isRemoteCachePath(fp) ? fp : null;
+  for (const x of [ROLLOUT_INDEX.last && typeof ROLLOUT_INDEX.last.pathOf === 'function' ? ROLLOUT_INDEX.last.pathOf(String(threadId)) : null, ROLLOUT_INDEX.noted.get(String(threadId))]) if (x && !isRemoteCachePath(x) && (!fp || codexLaterFile(x, fp))) fp = x;   // B-437e unit 1 B1: the latest name known, no disk read
+  return fp || null;
 }
 /** A thread's rollout, never walked on this thread: → { fp, known } (fp null + known = «none»; known false = «not known yet») */
 function codexRolloutLookup(threadId) {
@@ -517,9 +525,9 @@ function codexRolloutLookup(threadId) {
   const last = ROLLOUT_INDEX.last, now = Date.now();
   const read = last ? pathIn(last, threadId) : null;   // a name a walk READ is a fact, even from a walk that failed later
   const noted = ROLLOUT_INDEX.noted.get(threadId);   // a fetch wrote it (the remote cache), or the list's own walk named it (noteCodexTakenBack): known at once
-  if (noted && codexLaterFile(noted, read) && fs.existsSync(noted)) { ROLLOUT_INDEX.missAt.delete(threadId); return { fp: keepCodexPath(threadId, noted), known: true }; }   // B-437e unit 1 B1: a later file outranks an older walk's answer
+  if (noted && !isRemoteCachePath(noted) && codexLaterFile(noted, read) && fs.existsSync(noted)) { ROLLOUT_INDEX.missAt.delete(threadId); return { fp: keepCodexPath(threadId, noted), known: true }; }   // B-437e unit 1 B1: a later file outranks an older walk's answer
   if (read && !isRemoteCachePath(read) && fs.existsSync(read)) { ROLLOUT_INDEX.missAt.delete(threadId); return { fp: keepCodexPath(threadId, read), known: true }; }
-  if (noted && fs.existsSync(noted)) { ROLLOUT_INDEX.missAt.delete(threadId); return { fp: noted, known: true }; }
+  if (noted && !codexLaterFile(read, noted) && fs.existsSync(noted)) { ROLLOUT_INDEX.missAt.delete(threadId); return { fp: noted, known: true }; }   // B3: after a restart a fetch that got the first file alone (its machine down) never hides a later copy the walk read
   if (read && fs.existsSync(read)) { ROLLOUT_INDEX.missAt.delete(threadId); return { fp: read, known: true }; }
   let missAt = ROLLOUT_INDEX.missAt.get(threadId);
   if (missAt === undefined) { missAt = now; keepBounded(ROLLOUT_INDEX.missAt, threadId, now); }
@@ -567,12 +575,18 @@ function codexRolloutLookupAsync(threadId, { boundMs = CODEX_ASK_BOUND_MS } = {}
 /** A fetch WROTE a thread's rollout (hosts.fetchTranscript → the codex harness's noteFetched): the index knows it at once */
 function noteCodexRollout(threadId, fp) {
   if (!threadId || !fp) return;
-  if (isRemoteCachePath(fp) && !String(threadId).startsWith(FILE_KEY)) noteCodexRollout(fileKey(threadId), fp);   // B-437e unit 1 B1: a fetched copy bears the conversation's id alone — it is the answer to both questions
+  if (isRemoteCachePath(fp) && !String(threadId).startsWith(FILE_KEY)) noteCodexRollout(fileKey(codexFileIdOf(fp) || threadId), fp);   // B-437e unit 1 B1, B3: a first file's copy bears the conversation's id alone, a later one its own name — each is the answer to both questions
   const was = ROLLOUT_INDEX.noted.get(String(threadId));
   if (was === String(fp) || codexLaterFile(was, fp)) return;   // B-437e unit 1 B1: said already, or a later file of the conversation is
   keepBounded(ROLLOUT_INDEX.noted, String(threadId), String(fp));
   ROLLOUT_INDEX.missAt.delete(String(threadId)); ROLLOUT_INDEX.late.delete(String(threadId));
 }
+/** B-437e unit 1 B3: THE PRESENT FILE OF A PAIRED MACHINE's CONVERSATION IS NOT HERE — its fetch named it and could not bring it (null: it
+ *  came). What is here ends before it, and every read says so in that place: the last file that is here was taken for the present one, its
+ *  taken-back turns shown as they stood and not a word of the later ones. */
+const _notFetched = new Map();
+function noteCodexNotFetched(threadId, name) { if (name) keepBounded(_notFetched, String(threadId), String(name)); else _notFetched.delete(String(threadId)); }
+const codexNotFetched = (threadId, present) => { const n = _notFetched.get(String(threadId || '')); return n && present && isRemoteCachePath(present) && codexLaterFile(n, present) ? n : null; };
 /** B-437e unit 1 B1: THE LIST's OWN WALK (the worker reads the names of a folder that moved, every few seconds) SAW FILES A TAKE-BACK
  *  BEGAN — each is noted for its conversation (the latest stands) and for its own id, so an open conversation taken back in Codex's
  *  own terminal is read from its new file at the next open: no press, no restart, no walk of this index. */
@@ -625,8 +639,15 @@ const codexFileLookupAsync = (fileId, opts) => (fileId ? codexRolloutLookupAsync
 function codexConversationFiles(threadId) {
   const now = findCodexSessionJsonlPath(threadId), id = String(threadId || '');
   if (!now || !codexTakenBack(now)) return [];
-  const all = isMainThread ? (ROLLOUT_INDEX.last && ROLLOUT_INDEX.last.filesOf ? ROLLOUT_INDEX.last.filesOf(id) : []) : _walkJsonlFiles(CODEX_SESSIONS_DIR).filter((f) => codexThreadIdOf(f) === id);
+  const all = isRemoteCachePath(now) ? copiesOf(now, id) : isMainThread ? (ROLLOUT_INDEX.last && ROLLOUT_INDEX.last.filesOf ? ROLLOUT_INDEX.last.filesOf(id) : []) : _walkJsonlFiles(CODEX_SESSIONS_DIR).filter((f) => codexThreadIdOf(f) === id);
   return [...new Set([now, ...all])].sort((a, b) => (codexLaterFile(a, b) ? -1 : codexLaterFile(b, a) ? 1 : 0));
+}
+/** B-437e unit 1 B3: the copies here of one conversation's files on a paired machine, `now` among them (its name, or its first file's copy,
+ *  bears the conversation's id). The hub's thread reads no folder: what the last walk read and what a fetch has written since. */
+function copiesOf(now, id) {
+  const dir = path.dirname(now), last = ROLLOUT_INDEX.last;
+  const known = isMainThread ? [...(last && last.filesOf ? [...last.filesOf(id), last.fileOf(id)] : []), ...ROLLOUT_INDEX.noted.values()] : fs.readdirSync(dir).map((n) => path.join(dir, n));
+  return known.filter((f) => f && path.dirname(f) === dir && path.basename(f).includes(id) && /\.jsonl(?:\.zst)?$/.test(f));
 }
 function findCodexSessionJsonlPathWalking(threadId) {
   const kept = keptCodexPath(threadId, { walking: true });
@@ -642,9 +663,17 @@ function findCodexSessionJsonlPathWalking(threadId) {
   // Remote-cache scan (B-10ed, mirrors session-store's claude cache scan):
   // hosts.fetchCodexJsonl pulls a host's rollout into
   // data/remote-jsonl/<hostId>/codex/<threadId>.jsonl — finding it here makes
-  // every codex history consumer remote-capable for free.
+  // every codex history consumer remote-capable for free. B3: a later file's copy has its own name beside it.
   try {
-    for (const hostDir of fs.readdirSync(CODEX_REMOTE_ROOT)) {
+    const hosts = fs.readdirSync(CODEX_REMOTE_ROOT);
+    let copy = null;   // the latest over every machine's folder, as the index has it — never the first folder's
+    for (const hostDir of hosts) {
+      let names = [];
+      try { names = fs.readdirSync(path.join(CODEX_REMOTE_ROOT, hostDir, 'codex')); } catch { continue; }
+      for (const n of names) if (codexTakenBack(n) && (byFile ? codexFileIdOf(n) : codexThreadIdOf(n)) === id && (!copy || codexLaterFile(n, copy))) copy = path.join(CODEX_REMOTE_ROOT, hostDir, 'codex', n);
+    }
+    if (copy) return copy;
+    for (const hostDir of hosts) {
       for (const ext of ['.jsonl', '.jsonl.zst']) {
         const p = path.join(CODEX_REMOTE_ROOT, hostDir, 'codex', `${id}${ext}`);
         if (fs.existsSync(p)) return p;
@@ -3050,7 +3079,7 @@ module.exports = { codexTranscriptIndex, transcriptPool: _transcriptPoolGet, kno
   plainJsonlPath, fileIsZst, ZST_MAX_PLAIN, deriveCodexSessionName, CODEX_ROLLOUT_RE, lastCodexTurnContextAsync, codexThreadOwnFolderAsync,
   CODEX_SESSIONS_DIR,
   CodexAdapter,
-  findCodexSessionJsonlPath, findCodexSessionJsonlPathAsync, codexRolloutLookup, codexRolloutLookupAsync, warmCodexRolloutIndex, refreshCodexRolloutIndex, rolloutIndexEpoch, rolloutIndexUnreadable, rolloutIndexStats, noteCodexRollout, noteCodexTakenBack, codexFileLookup, codexFileLookupAsync, codexConversationFiles, _resetRolloutIndexForTests, _setRolloutTimingForTests,   // B-a60e remainder: THE ROLLOUT INDEX
+  findCodexSessionJsonlPath, findCodexSessionJsonlPathAsync, codexRolloutLookup, codexRolloutLookupAsync, warmCodexRolloutIndex, refreshCodexRolloutIndex, rolloutIndexEpoch, rolloutIndexUnreadable, rolloutIndexStats, noteCodexRollout, noteCodexTakenBack, noteCodexNotFetched, codexNotFetched, codexFileLookup, codexFileLookupAsync, codexConversationFiles, _resetRolloutIndexForTests, _setRolloutTimingForTests,   // B-a60e remainder: THE ROLLOUT INDEX
   CODEX_NONE_FRESH_MS, CODEX_ASK_BOUND_MS,
   normalizeCodexSource,
   parseCodexSessionJsonl,
