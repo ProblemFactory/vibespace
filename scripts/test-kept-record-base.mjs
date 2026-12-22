@@ -24,6 +24,9 @@
 //      holds that record with the move's account, never the ended record. P1b (the queue's base taken once at its start, as the tip
 //      took it): nothing under the move — refused THERE (its caller false) and the file REMOVED in the same step: the folder holds no
 //      record its caller was told was not kept. RED: the rest left to its next make — the withdrawn ended record stays on disk.
+//      THE ORDER IS THE SCENE'S, NEVER THE CLOCK'S: the end's bound begins once the move's change stands in the file's queue. With a bound that
+//      ran from the end's own ask, a machine whose read of the kept records took longer than it (seen at load 33) withdrew the end first and
+//      the move opened a queue of its own over the prior record — another scene, red for its own reason. P1b plants that slow read.
 //   R7 (s1) A LANDING IS ITS OWN QUEUE's: the mark's old job lands after its record was consumed, while a NEW queue (an exit record again)
 //      stands for the same file — the new queue is left as it stood (no landing recorded for it). RED: the landing taken against
 //      whatever queue stands.
@@ -169,37 +172,43 @@ const sceneDrop = (BRm, tag) => start(BRm, tag, ROAD_B, [B_WIN, B_LOSE], {
 // ── P1 · the write-again road with a change still owed ──────────────────────────────────────────────────────────────────────────────
 partSaid('the part before');
 console.log('P1 the write-again road with a change still owed: an end withdrawn in flight, a move pressed meanwhile');
+const BOUND = 150;   // ms
 /** a writer whose durable bound is SHORT (an end's bound passes while its bytes are held) — as writerOf's, on its own stand-in thread */
 const shortWriter = (tag) => { const dir = path.join(T, tag); fs.mkdirSync(dir, { recursive: true }); const S = STAND.make(path.join(dir, 'ctl')); const said = [];
-  const W = SWm.create({ log: { warn: (m) => said.push(String(m)), log() { }, error() { }, info() { } }, workerPath: S.path, durableMs: 300, graceMs: 600 }); writers.push(W); return { W, S, dir, said }; };
-const sceneWithdrawn = (BRm, tag) => { const ctx = shortWriter(tag); return asShared(ctx.W, () => quietly(async () => {
+  const W = SWm.create({ log: { warn: (m) => said.push(String(m)), log() { }, error() { }, info() { } }, workerPath: S.path, durableMs: BOUND, graceMs: 600 }); writers.push(W); return { W, S, dir, said }; };
+const sceneWithdrawn = (BRm, tag, { slowRead = 0 } = {}) => { const ctx = shortWriter(tag); return asShared(ctx.W, () => quietly(async () => {
   heard = [];
   const h = hub(BRm, path.join(ctx.dir, 'hub')), sock = 'cw-8-1794000000008', file = path.join(h.META, sock + '.json.stopped'), base = path.basename(file);
   fs.writeFileSync(file, JSON.stringify(exitRec(1, T0)));   // the conversation's record a PRIOR life kept for this socket — on disk, not read yet
   ctx.S.holdUntil(base);
+  // the end's wait is asked of the writer when the move asks its own (or ended without one): the end's bound first, the move's right after it, both the writer's real ones
+  const asked = ctx.W.durable; let waits = 0, join = null; const joined = new Promise((r) => { join = r; });
+  ctx.W.durable = (f, o) => { if (f !== file) return asked(f, o); if (++waits === 1) return joined.then(() => asked(f, o)); join(); return Promise.resolve().then(() => asked(f, o)); };
+  const readdir = fs.promises.readdir;   // the move's read of the kept records, `slowRead` ms late
+  fs.promises.readdir = async function (d, ...a) { if (path.resolve(String(d)) === path.resolve(h.META)) await sleep(slowRead); return readdir.call(this, d, ...a); };
   const pEnd = h.br.keepEnded(sock, { ...BASE, sockName: sock }, { kind: 'person', actorId: null, name: null });   // an END's record: its bytes held in flight
   await waitFor(() => inflight(ctx.W, file) && ctx.S.applied(base).includes('hold'), 5000, 'the end\'s record in flight');
-  const pMove = h.br.followHolder(KEY, 'acct-p1');   // the move pressed while the end's record flies (its read of the kept records finds the prior one)
+  const pMove = h.br.followHolder(KEY, 'acct-p1').finally(() => { fs.promises.readdir = readdir; join(); });   // the move pressed while the end's record flies (its read of the kept records finds the prior one)
   const ended = await pEnd;   // the end's bound passed: «kept nothing» — its change WITHDRAWN while its bytes fly
   const moved = await pMove;
   ctx.S.unhold(base);
   await waitFor(() => !ctx.W.pending(file) && !inflight(ctx.W, file), 5000, 'every write of the file settled');
   await sleep(80);
   const m = ((await h.br.keptRecordOf(KEY)) || {}).meta || null, f = fileRec(file);
-  return { ended: ended === null, moved, present: fs.existsSync(file), stopReason: f && f.stopReason, account: (f && f.accountId) || null, memAccount: (m && m.accountId) || null, refused: heard.filter((l) => /EKEPTNONE/.test(l)).length };
+  return { ended: ended === null, waits, moved, present: fs.existsSync(file), stopReason: f && f.stopReason, account: (f && f.accountId) || null, memAccount: (m && m.accountId) || null, refused: heard.filter((l) => /EKEPTNONE/.test(l)).length };
 })); };
 { const r = await sceneWithdrawn(BR, 'p1a');
-  ok(r.ended && r.present && r.stopReason === 'exited-after-error' && r.account === 'acct-p1' && r.memAccount === 'acct-p1',
+  ok(r.ended && r.waits === 2 && r.present && r.stopReason === 'exited-after-error' && r.account === 'acct-p1' && r.memAccount === 'acct-p1',
     'P1a an END\'s record withdrawn while its bytes flew (its bound passed: «kept nothing») and a move pressed meanwhile: the move laid over the conversation\'s PRIOR record (a record stood under it) — the FILE holds that record with the move\'s account, never the ended record; memory the same', r);
   const ONCE = (src) => anchored(anchored(src, '  if (!q) { q = { base: null, changes: [], made: 0, rec: null }; keptOwed.set(file, q); }\n', '  if (!q) { const e0 = keptEntryOf(file); q = { base: keptOnDisk.has(file) ? keptOnDisk.get(file) : e0 ? e0.meta : null, changes: [], made: 0, rec: null }; keptOwed.set(file, q); }\n', 'base-once-start'),
     '  if (!isKeptRecord(q.base)) { const landed = keptOnDisk.get(file), e = keptEntryOf(file); q.base = isKeptRecord(landed) ? landed : e && isKeptRecord(e.meta) ? e.meta : null; }\n', '', 'base-once-refresh');
   const B_ONCE = MUT.load(BR_REL, ONCE(BR_SRC), 'base-once');
-  const q = await sceneWithdrawn(B_ONCE, 'p1b');
-  ok(q.ended && q.moved === false && q.present === false && q.refused >= 1,
-    'P1b the queue\'s base taken ONCE at its start (as the tip took it): nothing stood under the move — refused THERE by name (its caller heard false) and the file REMOVED in the same step: the folder holds no record its caller was told was not kept', q);
+  const q = await sceneWithdrawn(B_ONCE, 'p1b', { slowRead: 2 * BOUND });
+  ok(q.ended && q.waits === 2 && q.moved === false && q.present === false && q.refused >= 1,
+    'P1b (the move\'s read twice as long as the end\'s bound) the queue\'s base taken ONCE at its start (as the tip took it): nothing stood under the move — refused THERE by name (its caller heard false) and the file REMOVED in the same step: the folder holds no record its caller was told was not kept', q);
   const B_REST = MUT.load(BR_REL, anchored(ONCE(BR_SRC), '        if (!isKeptRecord(q.base)) { const w = q.changes.findIndex((x) => x.whole); for (const x of (w < 0 ? q.changes.splice(0) : q.changes.splice(0, w))) { keptRefuse(x); refused++; } }\n', '', 'base-rest-cut'), 'base-rest-cut');
   const p = await sceneWithdrawn(B_REST, 'p1b-red');
-  ok(p.ended && p.present === true && p.stopReason === 'ended', 'P1b RED — the rest left to its next make (47d0c2ed4\'s road): refused there, the queue ends — and the WITHDRAWN ended record stays on disk for the next start to read', p); }
+  ok(p.ended && p.waits === 2 && p.present === true && p.stopReason === 'ended', 'P1b RED — the rest left to its next make (47d0c2ed4\'s road): refused there, the queue ends — and the WITHDRAWN ended record stays on disk for the next start to read', p); }
 
 // ── R7 · a landing is its own queue's ─────────────────────────────────────────────────────────────────────────────────────────────
 partSaid('the part before');
