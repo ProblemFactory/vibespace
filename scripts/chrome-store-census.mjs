@@ -203,6 +203,7 @@ export const DRIVER_ROWS = Object.freeze({
   'scripts/test-browser-stop-verb.mjs': { n: 1, why: 'a FAKE driver: a config.json fixture — no Chrome' },
   'scripts/test-browser-verbs.mjs': { n: 3, why: 'the sanitizer under test: AGENT_BROWSER_ARGS among the twins it refuses, a config PATH, and a config whose executablePath is a recording script — judged as data, no Chrome' },
   'scripts/test-migrations.mjs': { n: 1, why: 'a PATH a migration\'s guard is asked about (absentOr), never written' },
+  'scripts/test-remote-profile-start.mjs': { n: 2, why: 'a FAKE driver: a paired machine\'s config.json fixtures, one written and one a folder in its place — no Chrome' },
   'scripts/test-tailnet-browsers.mjs': { n: 2, why: 'a FAKE driver: config.json fixtures for the tailnet switch\'s carrying — no Chrome' },
 });
 /** the driver line's census over a tree → { files, built, unbuilt: [{file, line}], moved: [{file, n, want, lines}], unpinned: [file],

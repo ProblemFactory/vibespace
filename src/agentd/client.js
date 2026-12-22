@@ -2160,7 +2160,7 @@ class DeviceManager {
    *  src/browser-serve.js — the daemon runs the same runBrowserServeOp()
    *  against its own facts. Capability-gated: an old daemon that does not
    *  know the op would HANG (the 2.300.0 rule), so it is never asked. */
-  async browserServe(action, params = {}, { timeoutMs = params && params.take ? 180000 : action === 'start' && params && params.hub ? 100000 : 90000 /* row B-456e: a press closes a browser first; a start that names its VibeSpace is preceded by one more question to the browser tool */, by } = {}) {
+  async browserServe(action, params = {}, { timeoutMs = params && params.take ? 180000 : action === 'start' ? 120000 : 90000 /* row B-456e: a press closes a browser first; row B-4112: a start's own calls add up to 111 s, counted by test-remote-profile-start ②d */, by } = {}) {
     const conn = await this.connect();
     if (!conn.info?.capabilities?.includes?.('browser-serve')) { const e = new Error('daemon lacks browser-serve (capabilities gate) -- upgrade the agent on this machine'); e.code = 'host_needs_daemon'; throw e; }
     // lane browser-admin 2a: the Chrome build list is its own capability — an older agent is never asked (it would refuse

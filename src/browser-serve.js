@@ -354,7 +354,8 @@ function noteOwner(bs, dir, own, hubName, had) {
 async function startFailed(bs, place, own, r) {
   const { dir } = place, mine = () => { const o = ownerOf(dir); return o.state === 'named' && o.hub === own.hub; };
   const word = () => writeOwner(bs, dir, { made: own.made, at: Date.now() }), nothingComes = (now) => now.runs === null && !(own.late && now.info);
-  if ((own.claimed === 'new' || own.claimed === 'old') && !own.proven && nothingComes(await runsNow(bs, place, 'start')) && bs.turns.get(place.id).n === 1 && mine()) {
+  // its owner is looked at before the browser tool is asked: a folder that is another's by now has nothing to give back, and the wait of the one who asks is near its end
+  if ((own.claimed === 'new' || own.claimed === 'old') && !own.proven && mine() && nothingComes(await runsNow(bs, place, 'start')) && bs.turns.get(place.id).n === 1 && mine()) {
     try { if (own.made && bareFolder(dir)) word(); else fs.unlinkSync(ownerFileOf(dir)); own.claimed = null; ownerSay(bs, `${path.basename(dir)}: its start failed and nothing runs — no owner is recorded`); }
     catch (e) { ownerSay(bs, `${path.basename(dir)}: its start failed, and its owner's record could not be taken away (${(e && e.code) || 'error'}) — it stands`); }
   } else if (own.made && !own.claimed && bareFolder(dir)) {   // refused after it had made the folder and before anything ran (its Chrome build is gone)
