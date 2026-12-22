@@ -4720,7 +4720,7 @@ class ChatView {
   // Fetch the full-file user-turn map (TIME coordinates) and switch the
   // minimap to full-extent mode so the scrollbar reflects the entire session,
   // not just the loaded head+tail window.
-  async _initGapMinimap({ press = false, mapOnly = false } = {}) {   // r9822: `mapOnly` — the map asked again (a jump refused on a moved file): the window's start is not this probe's to move   // r8097 (1): `press` — a person's Retry: the hub asks the machine (never its throttle)
+  async _initGapMinimap({ press = false, mapOnly = false, again = false } = {}) {   // r15270 (4): `again` — asked over the map that stands (chat-view-seek _lineByMap): an ask that fails leaves it, its file and its probe's word as they were   // r9822: `mapOnly` — the map asked again (a jump refused on a moved file): the window's start is not this probe's to move   // r8097 (1): `press` — a person's Retry: the hub asks the machine (never its throttle)
     // NEVER for subagent viewers (2.233.2, real report "agent日志前面有好多
     // 父会话历史"): _getSessionIds() resolves a sub- viewer to its PARENT
     // session, so the gap probe hits the parent's huge transcript, installs
@@ -4728,7 +4728,7 @@ class ChatView {
     // agent's own log — real parent records rendered as if the agent did
     // them. Same capability class as _canPaginate.
     if (!this._canPaginate) return;
-    if (this._gapMinimapActive) return;
+    if (this._gapMinimapActive && !again) return;
     // 主开发 r10016 (a): a probe in flight blocks another only while its RECORD stands — a redraw's forget made it stale (its answer writes
     // nothing: a gone window's start never seeds the new one); the switch off: the release's latch
     // a stand-in view with no record (test-history-search reads this method out of the tree) is read as the switch off, by its `?.` calls —
@@ -4749,11 +4749,11 @@ class ChatView {
       const data = r.ok ? r.data : null;
       // E1 (r7081): a FAILED probe latches its CAUSE (a code word) — the wheel at the top then draws the retry row with it, never
       // «No earlier messages»; an answered probe (a gap or none) clears it
-      this._gapProbeFailed = r.ok ? null : { code: r.code || null };
+      if (r.ok || !again) this._gapProbeFailed = r.ok ? null : { code: r.code || null };
       // E5 commit 3 (lane bl-chat-c, 主开发 r9267 (4)): a fold that judged NO turn but left lines unjudged takes the same road — its map is
       // those lines drawn «not known», never an absent map (an answer with neither returns as before)
       if (this._disposed || !(data?.fullTurns?.length || data?.unjudged?.lines?.length)) return;
-      this._gapMinimapActive = true;
+      this._gapMinimapActive = true; this._gapMapDraws = (this._gapMapDraws || 0) + 1;   // counted: an ask made again reads by it whether the map was drawn (_lineByMap)
       if (!mapOnly) { this._gapBounds = { tailStartLine: data.tailStartLine, totalLines: data.totalLines }; this._gapStartFile = data.file || null; }   // r9822 MUST ONE: the road's mark is seeded from the file its start came from
       this._gapMapFile = data.file || null;   // E7 step two (主开发 r9479 (4)): the map's lines are lines of THIS file — a jump carries its mark back
       this._convoLastTs = data.lastTs; // newest real turn ts — anything past it in a
@@ -5339,8 +5339,10 @@ class ChatView {
   // `stale` (r2 — a stale landing never moves the reader): asked once the page is read — true ⇒ nothing is replaced.
   // → whether the window was replaced (r4: a failed page moved nothing, and its caller must know — a landing went on to
   // the tail road after «Couldn't load that part»). `id` (主开发 r15242 (b)): the card wanted at that index — the page is searched for it, and
-  // when the page does not hold it nothing is replaced or said: null, its caller has another road (chat-view-seek _jumpToFileTime)
-  async jumpToIndex(targetIdx, { land = null, stale = null, id = null } = {}) {
+  // when the page does not hold it nothing is replaced or said: null, its caller has another road (chat-view-seek _jumpToFileTime). `again` (主开发 r15270 (7)): the
+  // caller's own press, made anew by the Retry of a page that failed — it carries what that press carried (the card, its own word for
+  // stale: this one's is spent, the Retry is itself a newer act) and says its own failure; none: the plain jump to the index
+  async jumpToIndex(targetIdx, { land = null, stale = null, id = null, again = null } = {}) {
     this._noteUserNav('jumpToIndex');   // a chosen destination — the resume re-tail must never overrule it
     this._trace('jumpToIndex', { idx: targetIdx });
     this._traceExpect('jumpToIndex');
@@ -5369,7 +5371,7 @@ class ChatView {
       if (stale && stale()) return false;
       if (e?.code === 'resident-moved') return false;   // E8 (b): the view is drawn again from the read that stands (_residentMoved)
       this._showHistoryStatus(t('Couldn\'t load that part of the conversation'), {
-        kind: 'error', retry: () => this.jumpToIndex(targetIdx),
+        kind: 'error', retry: again || (() => this.jumpToIndex(targetIdx)),
       });
       return false;
     } finally { endLoad(); }
@@ -5495,7 +5497,7 @@ class ChatView {
     // r15242 (a): the tail looked for before the pane is emptied — an answer with no message never replaces a pane that was drawn from some
     if (!msgs.length && known > 0) {
       this._trace('jumpToBottom:miss', { known });
-      this._showHistoryStatus(t('Couldn\'t load the latest messages'), { kind: 'error', autoHideMs: 8000 });
+      if (user || send) this._showHistoryStatus(t('Couldn\'t load the latest messages'), { kind: 'error', autoHideMs: 8000 });   // r15270 (8): after a person's press — a resume's own landing moved nothing, and says nothing
       this._releaseTailHold(hold);
       return false;
     }
@@ -5781,7 +5783,7 @@ class ChatView {
       }
     }
     if (!insideWindow && !this._loadingHistory && (this._teleported || (!this._pinned && this._windowEnd < this._total))) {
-      if (insertAt >= 0 && !this._teleported) this._chatMinimap?.shiftFrom?.(insertAt);
+      if (insertAt >= 0) this._chatMinimap?.shiftFrom?.(insertAt);
       this._total++;
       this._mapLiveTurn?.(msg, insertAt >= 0 ? insertAt : this._total - 1);
       this._newMsgCount++;
@@ -7643,9 +7645,8 @@ class ChatView {
 
   /** A helper card's lifecycle chip, patched in place (lane S1) — the same renderer fragment a fresh
    *  render draws (`renderTaskChip`), inserted before the View Log button. */
-  _patchAgentChip(id) {
-    const el = this._elements.get(id);
-    const msg = this._messages.find((m) => m.id === id);
+  _patchAgentChip(id) { this._patchChipOn(this._elements.get(id), this._messages.find((m) => m.id === id)); }
+  _patchChipOn(el, msg) {
     const label = el?.querySelector?.('.chat-tool-use > .chat-tool-label');
     if (!label || !msg) return;
     // only where a fresh render draws the chip: a completed (non-error) Agent result — a pending call or a
@@ -8510,7 +8511,7 @@ class ChatView {
       // Missed user turns also belong on the minimap
       for (let i = 0; i < msgs.length; i++) {
         const m = msgs[i];
-        if (m.role === 'user' && !m.imageAttachment) this._chatMinimap.addTurn({ turnIndex: m.turnIndex, startIdx: missedStart + i, ts: m.ts, role: 'user', ...turnPreviewOf(m) }, this._total); // lane minimap-person-rows: the live append's facts (preview + the person-row verdict) — it listed «(empty)», as the person's
+        if (m.role === 'user' && !m.imageAttachment && !this._chatMinimap.holdsTurn?.(m.ts)) this._chatMinimap.addTurn({ turnIndex: m.turnIndex, startIdx: missedStart + i, ts: m.ts, role: 'user', ...turnPreviewOf(m) }, this._total); // lane minimap-person-rows: the live append's facts (preview + the person-row verdict) — it listed «(empty)», as the person's
         // B-4735: a huge session's (full-extent) minimap takes the missed turns too — addTurn is a no-op there, and the live
         // append's own appendFullTurn never runs for them (the catch-up renders under _loadingHistory); only past knownTotal
         // (a trimmed window's tail is re-fetched too — its turns are on the map already), once by instant

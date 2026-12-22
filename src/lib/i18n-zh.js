@@ -3886,6 +3886,7 @@ export default {
   "Could not save the grid preset — {reason}": "无法保存该网格预设 — {reason}",
   "Could not save the note — {reason}": "无法保存该备注 — {reason}",
   "Couldn't jump there — the conversation history could not be read": "无法跳转到那里——对话历史无法读取",
+  "Couldn't find that message in the saved history — the minimap is drawn again": "在保存的历史里没有找到这条消息——小地图已重新绘制",
   "Couldn't load earlier messages": "无法加载更早的消息",
   "Could not check for earlier messages: the machine this conversation runs on did not answer": "无法检查是否有更早的消息：运行这个会话的机器没有响应",
   "Could not check for earlier messages: this conversation's saved history could not be read": "无法检查是否有更早的消息：这个会话保存的历史无法读取",

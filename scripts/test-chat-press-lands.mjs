@@ -1,15 +1,18 @@
 #!/usr/bin/env node
-// A PRESS LANDS RIGHT — the page's rules, in-process (row B-54e3 unit 5, 主开发 r15242; seen in a real page: test-chat-press-lands-chrome).
+// A PRESS LANDS RIGHT — the page's rules, in-process (row B-54e3 unit 5, 主开发 r15242 / r15270; seen in a real page: test-chat-press-lands-chrome).
 //
 // The REAL methods of src/lib/chat-view.js, src/lib/chat-view-seek.js and src/lib/chat-minimap.js over a small stand-in list of cards
-// (what each reads of it: its cards by selector, a card's dataset). No browser, no hub, no timer waited for.
+// (what each reads of it: its cards by selector, a card's dataset). No browser, no hub; three drags of 0.26 s are the only waits.
 //   §1 THE MAP's ROW OF A LIVE TURN knows its card, its place and, once the hub says it, its line (chat-minimap knowTurn / learnLine /
-//      rekeyTurn / shiftFrom / moveCard / lineNear; through the view's own `lines` op and re-key)
+//      rekeyTurn / shiftFrom / moveCard / lineNear; through the view's own `lines` op and re-key); a jumped view's and a reconnect's too
 //   §2 A PRESS ON IT (chat-view-seek _jumpToFileTime): its drawn card, else its place, else the map asked again — never an empty number;
-//      a jump that failed moves nothing; of two presses the newest lands
-//   §3 A JUMP BY FILE LINE looks for its target before it empties the pane (_seekTeleport, jumpToFileMatch)
-//   §4 SO DOES A JUMP BY INDEX, and the way back to the newest (chat-view jumpToIndex / jumpToBottom)
-//   §5 EVERY CARD DRAWN BY A FILE LINE carries the id by which an edit finds it (_renderGapMsg → _editGapCard)
+//      a jump that failed moves nothing; of two presses the newest lands, and any newer act of the reader's overtakes the map asked again
+//      (the view's REAL _initGapMinimap), over the map that stands; a Retry makes the whole press again and is never silent
+//   §3 A JUMP BY FILE LINE looks for its target before it empties the pane (_seekTeleport, jumpToFileMatch); a page not shown leaves no card
+//   §4 SO DOES A JUMP BY INDEX, and the way back to the newest (chat-view jumpToIndex / jumpToBottom); the strip's drag (chat-minimap
+//      _setupDrag) never asks past the last message
+//   §5 EVERY CARD DRAWN BY A FILE LINE carries the id by which an edit finds it (_renderGapMsg → _editGapCard); a card whose question is
+//      being answered is not drawn again under the person (_keepOpenAsk)
 // REDS: each cure taken out of a copy by a string-exact edit, judged on the witness its own legs name.
 import { anchored } from './scratch.mjs';   // FIRST (B-ba47, §113): the re-home before any of the tree's modules
 import fs from 'node:fs';
@@ -36,13 +39,14 @@ class Card {
   constructor(d = {}, { gap = false, raw = null } = {}) { this.dataset = { ...d }; this.gap = gap; this._rawMsg = raw; this.isConnected = false; this.list = null; this.style = {}; const card = this; this.classList = { add(c) { if (c === 'chat-gap-msg') card.gap = true; }, remove() { } }; }
   remove() { if (!this.list) return; this.list.cards = this.list.cards.filter((x) => x !== this); this.list.wiped++; this.isConnected = false; this.list = null; }
   replaceWith(el) { const l = this.list; l.cards = l.cards.map((x) => (x === this ? el : x)); el.list = l; el.isConnected = true; this.list = null; this.isConnected = false; }
-  querySelectorAll() { return []; }
+  querySelectorAll(sel) { return sel === '.chat-permission-inline' ? this.slots || [] : []; }   // `slots`: the questions drawn on it (§5)
   getBoundingClientRect() { return { top: 0, bottom: 20, height: 20 }; }
   scrollIntoView() { if (this.list) this.list.near = this; }
 }
 class List {
   constructor(cards) { this.cards = []; this.wiped = 0; this.near = null; this.scrollTop = 40; this.scrollHeight = 900; this.clientHeight = 300; for (const c of cards) this.appendChild(c); this.wiped = 0; }
-  appendChild(el) { el.list = this; el.isConnected = true; this.cards.push(el); return el; }
+  appendChild(el) { this.cards = this.cards.filter((x) => x !== el); el.list = this; el.isConnected = true; this.cards.push(el); return el; }
+  get lastElementChild() { return this.cards[this.cards.length - 1] || null; }
   getBoundingClientRect() { return { top: 0, bottom: 300, height: 300 }; }
   querySelectorAll(sel) {
     if (sel === '.chat-gap-msg[data-line]') return this.cards.filter((c) => c.gap && c.dataset.line != null);
@@ -56,20 +60,21 @@ class List {
 }
 const T0 = 1766000000000;
 const live = (n) => new Card({ msgId: `s:u:${n}`, ts: T0 + n * 60000 });
-const SAID = { part: 'Couldn\'t load that part of the conversation', map: 'the minimap is drawn again', read: 'could not be read', tail: 'Couldn\'t load the latest messages' };
+const SAID = { part: 'Couldn\'t load that part of the conversation', map: 'Couldn\'t find that message in the saved history', read: 'could not be read', tail: 'Couldn\'t load the latest messages' };
+const GOING = 'Jumping to that point in the conversation…';
 /** a view of `Of` over cards 7, 8 and 9 of a list of 300: what it says, asks and scrolls to is recorded; `answer(url)` = the hub's reply */
 const viewOf = (Of, over = {}) => {
-  const seen = { said: [], asks: [], landed: [], pins: [], teleports: [], indexJumps: [], maps: 0 };
+  const seen = { said: [], rows: [], loading: [], asks: [], landed: [], pins: [], indexJumps: [], maps: 0 };
   const list = new List([live(7), live(8), live(9)]);
   const v = Object.assign(Object.create(Of.prototype), {
     sessionId: 's', _messageList: list, _elements: new Map(list.cards.map((c) => [c.dataset.msgId, c])), _renderedMsgIds: new Set(), _messages: [{ id: 's:u:7' }, { id: 's:u:8' }, { id: 's:u:9' }],
-    _total: 300, _windowStart: 250, _windowEnd: 300, _windowGen: 1, _residentGen: 0, _teleported: false, _gapMinimapActive: true, _gapMapFile: 'the-file', _loadingHistory: false,
+    _total: 300, _windowStart: 250, _windowEnd: 300, _windowGen: 1, _residentGen: 0, _teleported: false, _gapMinimapActive: true, _gapMapFile: 'the-file', _loadingHistory: false, _canPaginate: true,
     _noteUserNav() { }, _trace() { }, _traceExpect() { }, _reportVisibleTsRange() { }, _scheduleAxSync() { }, _updatePosIndicator() { }, _setStableHeights() { }, _stopGapSettle() { }, _clearWheelCarry() { }, _hideHistoryStatus() { },
-    _beginHistoryLoad() { return () => { }; }, _showHistoryStatus(text) { seen.said.push(text); }, _setPinned(on) { seen.pins.push(on); }, _atLiveTail() { return false; }, _toListPx(d) { return d; }, _readerActs() { return []; },
+    _beginHistoryLoad(text) { seen.loading.push(text); return () => { }; }, _showHistoryStatus(text, o = {}) { seen.said.push(text); seen.rows.push({ text, ...o }); }, _setPinned(on) { seen.pins.push(on); }, _atLiveTail() { return false; }, _toListPx(d) { return d; },
     _scrollBtn: { classList: { remove() { }, add() { } } }, _gapQueryBase() { return 'cwd=x&id=y'; }, revealRecord() { return true; }, _applyElementMarks() { }, _tsOfRenderedEl() { return 0; },
     _scrollElStable(el) { seen.landed.push(el); },
     _installSeekSentinel() { return this._seekSentinel || (this._seekSentinel = {}); },
-    _renderers: { renderUserMsg: (m) => new Card({}, { raw: m }), renderAssistantMsg: (m) => new Card({}, { raw: m }), renderToolMsg: (m) => new Card({}, { raw: m }), renderSystemMsg: () => null, addWrapToggles() { }, addOpenInEditorBtn() { } },
+    _renderers: { renderUserMsg: (m) => new Card({}, { raw: m }), renderAssistantMsg: (m) => new Card({}, { raw: m }), renderToolMsg: (m) => new Card({}, { raw: m }), renderSystemMsg: () => null, addWrapToggles() { }, addOpenInEditorBtn() { }, renderHelperAsks() { } },
     _chatMinimap: { lineNear: () => null },
     async _gapFetch(url) { seen.asks.push(url); return { ok: false, data: null }; },
     ...over,
@@ -82,7 +87,7 @@ const pageOf = (from, to) => ({ ok: true, data: { fromLine: from, toLine: to, to
 // THE CURES, taken out (the same texts the page suite takes out of its bundles)
 const NO_ROW = [
   ['const press = (this._timePress = (this._timePress || 0) + 1);', 'const press = (this._timePress = (this._timePress || 0) + 1); turn = null;'],
-  ['if (!Number.isInteger(line)) {\n      line = await this._lineByMap(ts);', 'if (false) {\n      line = await this._lineByMap(ts);'],
+  ['if (!Number.isInteger(line)) {\n      line = await this._lineByMap(ts, over, again);', 'if (false) {\n      line = await this._lineByMap(ts, over, again);'],
   ["if (!(line >= 0)) { this._jumpMiss = 'place';", "if (false) { this._jumpMiss = 'place';"],
 ];
 const NO_FAILED_WORD = [['if (!el && !this._atShowsWhole?.()) {', 'if (false) {']];
@@ -133,6 +138,27 @@ await leg('§1 a turn the reader did not see arrive', async () => {
   const red = [arrives(R, { full: true, far: true }), arrives(R, { full: true, far: false }), arrives(R, { full: false, far: true }), arrives(R, { full: false, far: false })];
   ok(red.every((x) => x.n === 0), 'RED (as released): neither has a row on either map — there is nothing to press', red);
 });
+await leg('§1 a card put in above it while the reader stands in history', async () => {
+  const above = (Of) => {
+    const map = mapOf(); map.appendFullTurn({ ts: NEW_TURN.ts, startIdx: 299 }); map.knowTurn(NEW_TURN, 299);
+    const { v } = viewOf(Of, { _chatMinimap: map, _applyInitHealth() { }, _turnSeqNote() { }, _newMsgCount: 0, _teleported: true });
+    v._onCreateMessage({ id: 's:a:above', role: 'assistant', ts: NEW_TURN.ts - 1000, content: [] }, { at: 299, before: NEW_TURN.id });
+    return { place: map._fullExtent.live[0].startIdx, total: v._total };
+  };
+  const g = above(ChatView), R = await viewWithout('shift', [['if (insertAt >= 0) this._chatMinimap?.shiftFrom?.(insertAt);', 'if (insertAt >= 0 && !this._teleported) this._chatMinimap?.shiftFrom?.(insertAt);']]), r = above(R);
+  ok(g.place === 300 && g.total === 301 && r.place === 299, 'the hub puts an answer\'s card above it while a jumped view is on the screen: its place follows (299 → 300); RED (a jumped view left out): it stays one card off', { g, r });
+});
+await leg('§1 a reconnect\'s catch-up', async () => {
+  const catchUp = async (Of) => {
+    const map = Object.assign(Object.create(ChatMinimap.prototype), { _fullExtent: null, _turnMap: [{ ts: NEW_TURN.ts, role: 'user', startIdx: 300 }], _total: 301, _markerByTurn: new Map(), _minimap: { classList: { contains: () => true } }, setViewport() { }, updateThumb() { } });
+    const { v, seen } = viewOf(Of, { _chatMinimap: map, _gapMinimapActive: false, _total: 301, _pinned: false, _onCreateMessage() { }, async _fetchMessages() { return [NEW_TURN]; } });
+    const rnd = Math.random; Math.random = () => 0;   // the catch-up's stagger
+    try { await v._reattachCatchUp(); } finally { Math.random = rnd; }
+    return { rows: map._turnMap.filter((x) => x.ts === NEW_TURN.ts).length, said: seen.said };
+  };
+  const g = await catchUp(ChatView), R = await viewWithout('catchup', [[' && !this._chatMinimap.holdsTurn?.(m.ts)) this._chatMinimap.addTurn(', ') this._chatMinimap.addTurn(']]), r = await catchUp(R);
+  ok(g.rows === 1 && g.said.length === 0 && r.rows === 2, 'a message the map was told of already, read again by a reconnect: one row; RED (not asked): two', { g, r });
+});
 globalThis.document = doc0;
 {
   const map = read(MAP_JS), view = read(VIEW_JS);
@@ -142,6 +168,7 @@ globalThis.document = doc0;
 
 // ── §2 ──
 console.log('\n§2 a press on that row');
+const tick = (ms = 0) => new Promise((r) => setTimeout(r, ms));
 const TURN = { ts: T0 + 900000, id: 's:u:42', startIdx: 280 };
 const asksNoLine = (asks) => asks.filter((u) => /startLine=(NaN|undefined|null|)(&|$)/.test(u)).length;
 await leg('§2 its own card', async () => {
@@ -154,21 +181,56 @@ await leg('§2 its place', async () => {
   const r = await v._jumpToFileTime(TURN.ts, undefined, TURN);
   ok(!!r && r.dataset.msgId === TURN.id && JSON.stringify(seen.indexJumps) === '[[280,"s:u:42",false]]' && seen.asks.length === 0, 'not drawn: the page of its place in the hub\'s list is read, the card looked for by its id', { jumps: seen.indexJumps, asks: seen.asks });
 });
-/** the row's place holds it no longer; the map asked again answers `line` (undefined: it could not be drawn) */
+/** the whole-conversation map a view stands on, its drawing left out: what it is given is kept, and how often */
+const fileMap = () => Object.assign(Object.create(ChatMinimap.prototype), { _fullExtent: { fullTurns: [], live: [] }, drawn: 0, renderFullExtent(x) { this._fullExtent = { ...x, live: [] }; this.drawn++; } });
+/** the hub's map of the file as it is now: `line` = the pressed turn's, saved 1.2 s off the card's own time; null = it holds no such turn; undefined = the read failed */
+const mapReply = (line) => (line === undefined ? { ok: false, data: null, code: 'storage' } : { ok: true, data: { fullTurns: [{ ts: T0 - 9000000, line: 0 }, ...(line === null ? [] : [{ ts: TURN.ts + 1200, line }])], firstTs: T0 - 9000000, lastTs: TURN.ts + 1200, tailStartLine: 8000, totalLines: 9000, file: 'the-file-now' } });
+/** the row's place holds it no longer (jumpToIndex answers null); the map asked again — the view's REAL _initGapMinimap — is answered `line` */
 const placeGone = (Of, line, over = {}) => {
   const x = viewOf(Of, {
-    async jumpToIndex(idx, o) { x.seen.indexJumps.push([idx, o && o.id]); return null; }, async _initGapMinimap() { x.seen.maps++; if (line !== undefined) { this._gapMinimapActive = true; this._gapMapFile = 'the-file-now'; } },
-    _chatMinimap: { lineNear: () => (line === undefined ? null : line) }, async _gapFetch(url) { x.seen.asks.push(url); return pageOf(4000, 4600); }, ...over });
+    async jumpToIndex(idx, o) { x.seen.indexJumps.push([idx, o && o.id]); return null; }, _chatMinimap: fileMap(),
+    async _gapFetch(url) { if (/[?&]fullturnmap=1/.test(url)) { x.seen.maps++; return x.mapAnswer ? x.mapAnswer() : mapReply(line); } x.seen.asks.push(url); return pageOf(4000, 4600); }, ...over });
   return x;
 };
+const mapStands = (x) => x.v._gapMinimapActive === true && x.v._gapMapFile === 'the-file' && x.v._chatMinimap.drawn === 0 && !x.v._gapProbeFailed;
 await leg('§2 its place holds it no longer', async () => {
   const { v, seen } = placeGone(ChatView, 4320);
   const r = await v._jumpToFileTime(TURN.ts, undefined, TURN);
-  ok(!!r && r.dataset.line === 4320 && seen.maps === 1 && seen.asks.length === 1 && /startLine=4020&/.test(seen.asks[0]) && seen.said.length === 0, 'its place holds it no longer: the map is asked again, its row has a line now, and the press lands on that line\'s card', { line: r && r.dataset.line, maps: seen.maps, asks: seen.asks, said: seen.said });
+  ok(!!r && r.dataset.line === 4320 && seen.maps === 1 && seen.asks.length === 1 && /startLine=4020&/.test(seen.asks[0]) && /file=the-file-now/.test(seen.asks[0]) && seen.said.length === 0 && seen.loading.length === 2 && seen.loading.every((x) => x === GOING), 'its place holds it no longer: the map is asked again (the loading row stands meanwhile, as on every road), its row has a line now, and the press lands on that line\'s card', { line: r && r.dataset.line, maps: seen.maps, asks: seen.asks, said: seen.said, loading: seen.loading });
   const failed = placeGone(ChatView, undefined), none = placeGone(ChatView, null);
-  const rf = await failed.v._jumpToFileTime(TURN.ts, undefined, TURN), rn = await none.v._jumpToFileTime(TURN.ts, undefined, TURN);
-  ok(rf === null && failed.seen.asks.length === 0 && failed.seen.landed.length === 0 && failed.seen.said.length === 1 && failed.seen.said[0].includes(SAID.read) && failed.v._gapMinimapActive === true && failed.v._gapMapFile === 'the-file', 'the map could not be read again: said, nothing moved, and the map that stands is kept with its file', { said: failed.seen.said, active: failed.v._gapMinimapActive, file: failed.v._gapMapFile });
-  ok(rn === null && none.seen.asks.length === 0 && none.seen.landed.length === 0 && none.seen.said.length === 1 && none.seen.said[0].includes(SAID.map), 'the map read again holds no line for that time: said, nothing moved, no ask with an empty number', { said: none.seen.said, asks: none.seen.asks });
+  const rf = await failed.v._jumpToFileTime(TURN.ts, undefined, TURN), rn = await none.v._jumpToFileTime(TURN.ts, undefined, TURN), kept = mapStands(failed);
+  ok(rf === null && failed.seen.asks.length === 0 && failed.seen.landed.length === 0 && failed.seen.said.length === 1 && failed.seen.said[0].includes(SAID.read) && kept, 'the map could not be read again: said, nothing moved, and the map that stands is kept with its file', { said: failed.seen.said, active: failed.v._gapMinimapActive, file: failed.v._gapMapFile });
+  failed.mapAnswer = () => mapReply(4320); const back = await failed.seen.rows[0].retry();
+  ok(!!back && back.dataset.line === 4320 && failed.seen.said.length === 1 && failed.seen.indexJumps.length === 2 && failed.seen.indexJumps[1][1] === TURN.id, 'its Retry makes the whole press again, the card named by its id: with the map answered it lands, nothing more said', { line: back && back.dataset.line, jumps: failed.seen.indexJumps });
+  ok(rn === null && none.seen.asks.length === 0 && none.seen.landed.length === 0 && none.seen.said.length === 1 && none.seen.said[0].includes(SAID.map) && !/moved/.test(none.seen.said[0]) && none.v._chatMinimap.drawn === 1, 'the map read again holds no message of that time (it is not in the saved history yet): said so — not that the history moved —, nothing else moved, no ask with an empty number', { said: none.seen.said, asks: none.seen.asks });
+});
+/** a press whose map is being asked again when `act` comes; → what the press said and where it went */
+const crossed = async (Of, line, act) => {
+  let go = null; const answer = new Promise((r) => { go = r; });
+  const x = placeGone(Of, line, { _noteUserNav() { this._lastNavAt = (this._lastNavAt || 0) + 1; } }); x.mapAnswer = async () => { await answer; return mapReply(line); };
+  const going = x.v._jumpToFileTime(TURN.ts, undefined, TURN); await tick();
+  const other = act(x); go();
+  return { ...x, r: await going, other: await other };
+};
+const NINE = { ts: T0 + 9 * 60000, id: 's:u:9', startIdx: 299 };
+const ACTS = {
+  'a press on another row': (x) => x.v._jumpToFileTime(NINE.ts, undefined, NINE), 'the way back to the newest': (x) => x.v._noteUserNav('jumpToBottom'), 'a wheel': (x) => { x.v._lastPositionAt = 7; },
+  'a search\'s landing': (x) => { x.v._search = { _lastRevealAt: 7 }; }, 'the view drawn anew': (x) => { x.v._gapRedraws = 1; },
+};
+await leg('§2 overtaken while the map is asked again', async () => {
+  const bad = [];
+  for (const [name, act] of Object.entries(ACTS)) for (const line of [4320, null, undefined]) {
+    const x = await crossed(ChatView, line, act), own = name === 'a press on another row' ? 1 : 0;
+    if (!(x.r === null && x.seen.said.length === 0 && x.seen.asks.length === 0 && x.seen.landed.length === own && (line !== undefined || mapStands(x)))) bad.push({ name, line, said: x.seen.said, asks: x.seen.asks.length, landed: x.seen.landed.length, file: x.v._gapMapFile });
+  }
+  ok(bad.length === 0, `a newer act of the reader's (${Object.keys(ACTS).join(', ')}) comes first, whatever the map answers (a line, none, a failed read): the older press lands nowhere and says nothing`, bad);
+  const R = await seekWithout('over', [['if (this._disposed || over()) return null;', 'if (this._disposed) return null;']]), r = await crossed(R, null, ACTS['a wheel']);
+  ok(r.seen.said.length === 1, 'RED (the newer act not asked for): the overtaken press says its sentence over the reader\'s own move', r.seen.said);
+  // two such presses, one ask of the map, and it fails
+  const two = async (Of) => { const x = await crossed(Of, undefined, (y) => y.v._jumpToFileTime(TURN.ts + 60000, undefined, { ...TURN, id: 's:u:43', startIdx: 281, ts: TURN.ts + 60000 })); return { maps: x.seen.maps, said: x.seen.said, stands: mapStands(x), active: x.v._gapMinimapActive, file: x.v._gapMapFile }; };
+  const g = await two(ChatView), E = await seekWithout('emptied', [['await this._initGapMinimap({ press: true, mapOnly: true, again: true });', 'this._gapMinimapActive = false; this._gapMapFile = null; await this._initGapMinimap({ press: true, mapOnly: true });']]), e = await two(E);
+  ok(g.maps === 1 && g.said.length === 1 && g.said[0].includes(SAID.read) && g.stands, 'two such presses at once and a read that fails: one ask, the newest says it, and the map stands with its file', g);
+  ok(e.active === false && e.file === null, 'RED (the map emptied for the ask): the failed read leaves the view with no map and no file', e);
 });
 await leg('§2 the newest press', async () => {
   let go = null; const stales = [];
@@ -177,6 +239,35 @@ await leg('§2 the newest press', async () => {
   const second = await v._jumpToFileTime(T0 + 9 * 60000, undefined, { ts: T0 + 9 * 60000, id: 's:u:9', startIdx: 299 });
   go(); const r1 = await first;
   ok(stales.join() === 'true' && r1 === null && second.dataset.msgId === 's:u:9' && seen.landed.length === 1, 'two presses in flight: the older one is told it is stale and lands nowhere, the newest has landed', { stales, landed: seen.landed.length });
+});
+await leg('§2 the near road, and a press at the newest', async () => {
+  /** the newest card's own row pressed: with its line (the road by time) or by its card; `at` = the view stands at the newest message */
+  const near = async (Of, at, turn = null) => { const x = viewOf(Of, { _atLiveTail: () => at }); await x.v._jumpToFileTime(NINE.ts + (turn ? 0 : 500), turn ? undefined : 7000, turn); return { pins: x.seen.pins.join(), at: x.list.near && x.list.near.dataset.msgId, landed: x.seen.landed.length, asks: x.seen.asks.length }; };
+  const up = await near(ChatView, false), tail = await near(ChatView, true), own = await near(ChatView, true, NINE);
+  ok(up.at === 's:u:9' && up.asks === 0 && up.pins === 'false', 'a row with a line whose card is drawn (within two seconds): scrolled to, nothing asked, and the view no longer follows the newest', up);
+  ok(tail.at === 's:u:9' && tail.pins === 'true' && own.landed === 1 && own.pins === 'true', 'a press that lands at the newest message goes on following it, by either road', { tail, own });
+  const R = await seekWithout('near', [["path: 'near' }); this._landedFollow?.(); return null; }", "path: 'near' }); return null; }"]]), S = await seekWithout('tail', [['this._setPinned?.(!!this._atLiveTail?.(list.scrollTop, list.scrollHeight, list.clientHeight), \'jumpTime\');', 'this._setPinned?.(false, \'jumpTime\');']]);
+  const r = await near(R, false), s = await near(S, true);
+  ok(r.pins === '' && s.pins === 'false', 'REDS: the follow not judged on the near road — the agent\'s next message takes the reader off the turn; the follow always ended — a reader at the newest is left behind', { r, s });
+});
+await leg('§2 a Retry carries what the press carried', async () => {
+  /** the page of the row's place failed; the Retry reads that place again and it holds other cards now */
+  const place = async (Of) => {
+    let n = 0; const x = viewOf(Of, {
+      _chatMinimap: fileMap(), _resetGapAfterJump() { throw new Error('the pane is replaced'); }, async _fetchMessages() { if (!n++) throw new Error('Server error 503'); return Array.from({ length: 40 }, (_, i) => ({ id: `s:u:other${i}` })); },
+      async _gapFetch(url) { if (/[?&]fullturnmap=1/.test(url)) { x.seen.maps++; return mapReply(4320); } x.seen.asks.push(url); return pageOf(4000, 4600); } });
+    const first = await x.v._jumpToFileTime(TURN.ts, undefined, TURN), row = x.seen.rows[0]; let r = null, wiped = false;
+    try { r = await row.retry(); } catch (e) { if (e.message !== 'the pane is replaced') throw e; wiped = true; }
+    return { first, text: row.text, line: r && r.dataset && r.dataset.line, wiped, said: x.seen.said.length };
+  };
+  const g = await place(ChatView), P = await viewWithout('retry', [["kind: 'error', retry: again || (() => this.jumpToIndex(targetIdx)),", "kind: 'error', retry: () => this.jumpToIndex(targetIdx),"]]), p = await place(P);
+  ok(g.first === null && g.text.includes(SAID.part) && !g.wiped && g.line === 4320 && g.said === 1, 'the page of its place failed, and by the Retry that place holds other cards: the Retry still looks for THAT message and lands on it', g);
+  ok(p.wiped, 'RED (the index alone): the Retry replaces the pane with a page that does not hold the message', p);
+  /** a search hit of another file than the map's: its page failed; the Retry's page is empty */
+  const hit = async (Of) => { let n = 0; const x = viewOf(Of, { async _gapFetch(url) { x.seen.asks.push(url); return n++ ? { ok: true, data: { messages: [] } } : { ok: false, data: null }; } }); await x.v.jumpToFileMatch({ line: 4320, ts: T0 - 5000000, id: 's:u:hit', file: 'the-hits-file' }); await x.seen.rows[0].retry(); clearTimeout(x.v._jumpGuardTimer); return { files: x.seen.asks.map((u) => (/[?&]file=([^&]*)/.exec(u) || [])[1]), said: x.seen.said, kept: x.list.wiped === 0 }; };
+  const h = await hit(ChatView), F = await seekWithout('hitfile', [['this._teleAgainNext = () => this.jumpToFileMatch(match.held === true ? { ...match, since: Date.now() } : match); ', '']]), Q = await seekWithout('silent', [["if (!el && this._jumpMiss === 'empty' && !this._lastTeleportRefused && !this._disposed) this._showHistoryStatus(", 'if (false) this._showHistoryStatus(']]), f = await hit(F), q = await hit(Q);
+  ok(h.files.join() === 'the-hits-file,the-hits-file' && h.said.length === 2 && h.said[1].includes(SAID.part) && h.kept, 'a search hit\'s Retry carries the hit and its file, and says it when that page comes back with no card', h);
+  ok(f.files.join() === 'the-hits-file,the-file' && q.said.length === 1, 'REDS: the line alone — the Retry reads another file\'s line; no word — the press answers with silence', { f: f.files, q: q.said });
 });
 const failedJump = async (Of, over = {}) => { const x = viewOf(Of, over); const r = await x.v._jumpToFileTime(T0 - 5000000, 4320); return { ...x, r }; };
 await leg('§2 a jump that failed', async () => {
@@ -216,6 +307,19 @@ await leg('§3', async () => {
   const R = await seekWithout('look', NO_LOOK), rf = await teleport(R, pageOf(200, 800)), rb = await teleport(R, pageOf(4020, 4620), NO_CARDS);
   ok(rf.list.wiped === 3 && !!rf.r && rf.r.dataset.line < 800 && rb.list.wiped === 3 && rb.list.cards.length === 0, 'RED (the target not looked for): the page of another part replaces the pane and the jump lands on a card nobody asked for; the page with no card leaves it blank', { far: [rf.list.wiped, rf.r && rf.r.dataset.line], bare: [rb.list.wiped, rb.list.cards.length] });
 });
+/** cards that put themselves into the list as they are built (chat-renderers: an error, a full context, a refused model): every tenth of a page's; `boom` = the line whose card cannot be drawn */
+const selfAdding = (boom) => ({ _renderGapMsg(m) { const el = new Card({ line: m.srcLine }, { gap: true, raw: m }); if (m.srcLine % 40 === 20) this._messageList.appendChild(el); if (m.srcLine === boom) throw new Error('this card cannot be drawn'); return el; } });
+await leg('§3 cards that add themselves to the list', async () => {
+  const quiet = async (Of) => { const err0 = console.error; console.error = () => { }; try { const x = await teleport(Of, pageOf(4020, 4620), selfAdding(4200)); return { ids: x.list.ids, tele: x.v._teleported }; } finally { console.error = err0; } };
+  const g = await quiet(ChatView), R = await seekWithout('selfadded', [['while (this._messageList.lastElementChild && this._messageList.lastElementChild !== tail) this._messageList.lastElementChild.remove();', '']]), r = await quiet(R), whole = await teleport(ChatView, pageOf(4020, 4620), selfAdding(null)), lines = whole.list.cards.map((c) => c.dataset.line);
+  ok(g.ids === 's:u:7 s:u:8 s:u:9' && g.tele === false && r.ids.split(' ').length === 3 + 5, 'a page whose draw fails half-way: every card it had put into the pane is taken out again; RED (left in): five of them stand under the newest message', { g, r: r.ids });
+  ok(lines.length === 150 && new Set(lines).size === 150 && lines.every((n, i) => i === 0 || n > lines[i - 1]), 'a page that is shown holds each of its cards once, in the file\'s order', { n: lines.length, first: lines.slice(0, 4) });
+});
+await leg('§3 a search hit that names no card', async () => {
+  const hit = async (Of) => { const x = viewOf(Of), r = await x.v.jumpToFileMatch({ line: 4320, ts: T0 - 5000000 }); clearTimeout(x.v._jumpGuardTimer); return { r: r && r.dataset.msgId, landed: x.seen.landed.map((c) => c.dataset.msgId) }; };
+  const g = await hit(ChatView), R = await seekWithout('hit', [['if (asked && this._jumpMiss && !match.id && !this._atShowsWhole?.()) return null;', '']]), r = await hit(R);
+  ok(g.r === null && g.landed.length === 0 && r.r === 's:u:7', 'its page failed: nothing is landed on; RED (the failure not read): the drawn card nearest in time is', { g, r });
+});
 
 // ── §4 ──
 console.log('\n§4 so does a jump by index, and the way back to the newest');
@@ -244,8 +348,47 @@ await leg('§4 the way back', async () => {
   const none = await byIndex(ChatView, (v) => v.jumpToBottom(), []), fresh = await byIndex(ChatView, (v) => v.jumpToBottom(), [], { over: { _total: 0 } }), good = await byIndex(ChatView, (v) => v.jumpToBottom(), fifty);
   ok(none.kept && none.r === false && none.released === true && none.seen.said.length === 1 && none.seen.said[0].includes(SAID.tail), 'the newest messages answered empty in a conversation that has some: the pane stays, it is said, and the live messages held meanwhile are let go', { r: none.r, said: none.seen.said, released: none.released });
   ok(fresh.wiped && good.wiped, 'a conversation with no message yet, and one whose newest came: as before', { fresh: fresh.wiped, good: good.wiped });
+  const quiet = await byIndex(ChatView, (v) => v.jumpToBottom({ user: false }), []), sent = await byIndex(ChatView, (v) => v.jumpToBottom({ user: false, send: true }), []), L = await viewWithout('loud', [["if (user || send) this._showHistoryStatus(t('Couldn\\'t load the latest messages')", "this._showHistoryStatus(t('Couldn\\'t load the latest messages')"]]), rl = await byIndex(L, (v) => v.jumpToBottom({ user: false }), []);
+  ok(quiet.kept && quiet.r === false && quiet.seen.said.length === 0 && sent.seen.said.length === 1 && rl.seen.said.length === 1, 'asked by the view itself (a resume\'s landing) the same empty answer is not said, a send\'s is; RED (always said): a red line nobody\'s press caused', { quiet: quiet.seen.said, sent: sent.seen.said, red: rl.seen.said });
   const R = await viewWithout('tail', [['if (!msgs.length && known > 0) {', 'if (false) {']]), rn = await byIndex(R, (v) => v.jumpToBottom(), []);
   ok(rn.wiped && rn.list.cards.length === 0, 'RED (no look): the empty answer empties the pane', { wiped: rn.wiped, left: rn.list.cards.length });
+});
+/** jumpToIndex run to its end over a hub's list of `total` cards (`bare` = an id that draws none): what it asked, said and landed on */
+const wholeRoad = (Of, total, bare = null) => {
+  const hub = Array.from({ length: total }, (_, i) => ({ id: `s:u:${i}`, ts: T0 + i * 1000 }));
+  const x = viewOf(Of, { _total: total, _windowStart: Math.max(0, total - 50), _windowEnd: total, _resetGapAfterJump() { }, _updateRuns() { }, async _fetchMessages(from, n) { return hub.slice(from, from + n); },
+    _onCreateMessage(m) { if (m.id === bare) return; const el = new Card({ msgId: m.id, ts: m.ts }); this._messageList.appendChild(el); this._elements.set(m.id, el); } });
+  return x;
+};
+await leg('§4 the landing is the asked card\'s own element', async () => {
+  const land = async (Of) => { const x = wholeRoad(Of, 300, 's:u:180'); const r = await x.v.jumpToIndex(200); return { r, at: x.seen.landed.map((c) => c.dataset.msgId).join(), cards: x.list.cards.length }; };
+  const g = await land(ChatView), R = await viewWithout('ownel', [['const targetEl = this._elements.get(msgs[at].id) || allMsgs[at] || null;', 'const targetEl = allMsgs[at] || null;']]), r = await land(R);
+  ok(g.r === true && g.at === 's:u:200' && g.cards === 49 && r.at === 's:u:201', 'a page whose first record draws no card: the asked card is landed on; RED (counted among the drawn): its neighbour is', { g, r });
+});
+await leg('§4 the count', async () => {
+  const none = await byIndex(await viewWithout('count', [['if (this._total < this._windowEnd) this._total = total0;', '']]), (v) => v.jumpToIndex(200), [], { total: 30 });
+  ok(none.kept && none.v._total === 30, 'RED (the count not put back after an answer that moved nothing): a pane drawn to card 300 of a list said to hold 30', { total: none.v._total, end: none.v._windowEnd });
+});
+await leg('§4 a drag on the strip', async () => {
+  /** the REAL drag door of the index strip (400 px high, its bottom at 500) over the REAL jump: pressed inside, dragged to the bottom edge, then below it */
+  const drag = async (Map_, total) => {
+    const x = wholeRoad(ChatView, total), on = {}, jumps = [];
+    const strip = { getBoundingClientRect: () => ({ top: 100, height: 400 }), addEventListener: (k, f) => { on[k] = f; }, setPointerCapture() { }, releasePointerCapture() { } };
+    Object.assign(Object.create(Map_.prototype), { _minimap: strip, _total: total, _turnMap: [], _fullExtent: null, _label: { classList: { add() { }, remove() { } } }, _jumpToIndex: (i) => { jumps.push([i, x.v.jumpToIndex(i)]); } })._setupDrag();
+    globalThis.document = { hidden: false, addEventListener() { } };   // the feed listens for the page's visibility
+    try {
+      on.pointerdown({ button: 0, isPrimary: true, pointerId: 1, clientY: 480 });
+      for (const clientY of [500, 900]) { on.pointermove({ type: 'pointermove', buttons: 1, pointerId: 1, clientY }); await tick(130); }   // the strip jumps at most every 100 ms
+      on.pointerup({ type: 'pointerup', buttons: 0, pointerId: 1, clientY: 900 });
+    } finally { globalThis.document = doc0; }
+    await Promise.all(jumps.map((j) => j[1]));
+    return { asked: jumps.map((j) => j[0]).join(), said: x.seen.said, at: x.seen.landed.length ? x.seen.landed[x.seen.landed.length - 1].dataset.msgId : null };
+  };
+  const long = await drag(ChatMinimap, 300), short = await drag(ChatMinimap, 12);
+  ok(long.asked === '285,299,299' && long.at === 's:u:299' && long.said.length === 0, 'to the strip\'s bottom edge and past it, a conversation of 300 cards: the last message, nothing said', long);
+  ok(short.asked === '11,11,11' && short.at === 's:u:11' && short.said.length === 0, 'a conversation of twelve: the same', short);
+  const M = (await import(pathToFileURL(MU.write(MAP_JS, anchored(read(MAP_JS), 'return Math.min(n - 1, Math.floor(getFracAtY(e) * n)); };', 'return Math.floor(getFracAtY(e) * n); };', `the cure in ${MAP_JS}`), 'edge', { esm: true })).href)).ChatMinimap, r = await drag(M, 300);
+  ok(r.asked === '285,300,300' && r.said.length === 2 && r.said.every((s) => s.includes(SAID.part)), 'RED (the total itself asked for): the same drag says «couldn\'t load» at every step below the edge', r);
 });
 
 // ── §5 ──
@@ -262,6 +405,25 @@ await leg('§5', async () => {
   ok(g.n === 1 && g.status === 'complete' && g.gapId === CALL.id && g.uuid === 'uuid-call' && g.line === 4320, 'a call\'s card a jump brought: the edit (an Allow given in another window, its outcome) changes that card in place', g);
   const R = await seekWithout('id', NO_ID), r = await edited(R);
   ok(r.n === 0 && r.status === 'pending', 'RED (the id not set where a card is drawn): the edit finds no card, the screen keeps the old state', r);
+});
+await leg('§5 an answer half typed', async () => {
+  const ASK = { requestId: 'r1', toolName: 'AskUserQuestion' };
+  /** the call's card a jump brought, a helper's question on it with a half-typed answer in its box; then `edits`, one after another */
+  const typed = async (Of, edits, { form = true, first = { helperAsks: [ASK] } } = {}) => {
+    const x = await teleport(Of, { ok: true, data: { fromLine: 4020, toLine: 4620, totalLines: 9000, messages: [...pageOf(4020, 4320).data.messages, CALL] } }), chips = [], asked = [];
+    x.v._patchChipOn = (el, m) => { chips.push(m.taskInfo && m.taskInfo.toolUses); }; x.v._renderers.renderHelperAsks = (el, m) => { asked.push(m.helperAsks.length); };
+    const card = x.list.cards.find((c) => c._rawMsg && c._rawMsg.toolCallId === 'toolu_1'), box = { value: 'half an ans' };
+    card._rawMsg = { ...card._rawMsg, ...first }; card.slots = [{ dataset: { requestId: 'r1' }, querySelector: (s) => (s === '.chat-ask-form' && form ? box : null) }];
+    const stays = edits.map((f) => { const n = x.v._editGapCard(CALL.id, f), now = x.list.cards.find((c) => c._rawMsg && c._rawMsg.toolCallId === 'toolu_1'); return n === 1 && now === card; });
+    return { stays: stays.join(), chips: chips.join(), asked: asked.join(), uses: card._rawMsg.taskInfo && card._rawMsg.taskInfo.toolUses };
+  };
+  const RUNS = [{ taskInfo: { status: 'running', toolUses: 3 } }, { taskInfo: { status: 'running', toolUses: 4 } }], OVER = [{ helperAsks: [{ ...ASK, resolved: 'allowed' }] }];
+  const g = await typed(ChatView, [...RUNS, ...OVER]), own = await typed(ChatView, [...RUNS, { permission: { ...ASK, resolved: 'allowed' } }], { first: { permission: ASK } }), ran = await typed(ChatView, [{ status: 'complete' }], { first: { permission: ASK } }), ended = await typed(ChatView, [{ taskInfo: { status: 'completed' } }]), plain = await typed(ChatView, RUNS, { form: false });
+  ok(g.stays === 'true,true,false' && g.uses === 4 && g.chips === '3,4' && g.asked === '1,1', 'a helper\'s question is being answered on an older card and the helper goes on working: the card keeps its element (its box and what is typed in it), its record and its state line follow; once the question is over it is drawn again', g);
+  ok(own.stays === 'true,true,false' && ran.stays === 'false' && ended.stays === 'false' && plain.stays === 'false,false', 'the same for the call\'s own question; a call that ran and a helper that ended with the question still open on the card, and a card with only Allow and Deny on it, are drawn again as before', { own, ran, ended, plain });
+  const R = await seekWithout('typed', [['if (this._keepOpenAsk?.(old, next)) { n++; continue; }', '']]), r = await typed(R, RUNS);
+  ok(r.stays === 'false,false', 'RED (drawn again under the person): a new element, the typed words gone with the old one', r);
+  ok((read(SEEK_JS).match(/this\._keepOpenAsk\?\.\(old, (next|msg)\)/g) || []).length === 2, 'wiring: both roads that draw an older card again ask it (an edit, a page of the range read again)');
 });
 
 report();

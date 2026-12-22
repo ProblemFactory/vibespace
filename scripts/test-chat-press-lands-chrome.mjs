@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// A PRESS LANDS RIGHT — seen in a real page (row B-54e3 unit 5, 主开发 r15242; its fast twin: scripts/test-chat-press-lands.mjs).
+// A PRESS LANDS RIGHT — seen in a real page (row B-54e3 unit 5, 主开发 r15242 / r15270; its fast twin: scripts/test-chat-press-lands.mjs).
 //
 // A throwaway hub in a worktree (the tree's src/ + public/), ONE live chat behind the REAL data/bin/chat-wrapper.js over a stand-in
 // `claude` (no vendor: VS_NO_REAL_CLI), its history a made-up transcript of 40 MB (scripts/huge-transcript-fixture.mjs) — past the
@@ -15,10 +15,12 @@
 //       cards it showed, at the same place, and the page says it
 //   (c) AN EDIT FOR A CARD A JUMP BROUGHT: the agent asks to run a call, the view is elsewhere, a jump by file line draws that call's
 //       card; Allow is given from ANOTHER window (a second socket) ⇒ the card on this screen shows the call's outcome
-// THE REDS: three more bundles, each with ONE cure taken out of a copy of src/ by a string-exact marker (asserted once in its file,
-// asserted again in the served bundle) — ctl-row (b), ctl-target (a), ctl-id (c) — and each must fail its own scene.
+//   (d) AN ANSWER HALF TYPED ON THAT CARD: a question on it (the hub's own edit, handed to the view as its op is), words typed into its box,
+//       two more edits ⇒ the very same box, the words in it, still focused; the question over ⇒ the card is drawn again without it
+// THE REDS: three more bundles, each with ONE scene's cure taken out of a copy of src/ by a string-exact marker (asserted once in its file,
+// asserted again in the served bundle) — ctl-row (b), ctl-target (a) and (d), ctl-id (c) — and each must fail its own scene.
 // Every leg is judged by the DOM: a bounded wait on a named condition. --shots <dir> (or VS_UI_SHOTS_DIR): press-lands-live-turn.png,
-// press-lands-failed-jump.png, press-lands-allowed-elsewhere.png (1280×900, en).
+// press-lands-failed-jump.png, press-lands-allowed-elsewhere.png, press-lands-half-typed.png (1280×900, en).
 // Requires google-chrome (SKIP without). Run: node scripts/test-chat-press-lands-chrome.mjs [--shots <dir>]
 import { freePorts, ONBOARDED_SOURCE, vncEnv, CHROME_QUIET, CHROME_STORE, fixtureSid, realClicker } from './scratch.mjs';
 import { buildClientBundle } from './client-bundle.mjs';   // 主开发 r1291: a changed client is built as the product builds its own
@@ -49,6 +51,7 @@ const PROBE_MS = 130000;    // the view's first cards and its map: the attach co
 const TURN_MS = 30000;      // a message's own card and the stand-in's answer (0.2 s after it), or the agent's ask
 const LAND_MS = 20000;      // a press's landing: one read of the hub, the landing's own 750 ms of settling
 const RED_MS = 6000;        // a red's wait for what must NOT come (the cured page's own landings are read within LAND_MS, printed)
+const ROW_MS = 12000;      // a said line leaves by itself 8 s after it was said
 const STILL_MS = 6000;      // the pane read the same twice, 400 ms apart
 const EXIT_MS = 5000;       // chrome's exit after its kill
 
@@ -62,7 +65,7 @@ const SEEK = 'src/lib/chat-view-seek.js', VIEW_JS = 'src/lib/chat-view.js';
 const CURES = {
   row: [
     [SEEK, 'const press = (this._timePress = (this._timePress || 0) + 1);', "const press = (this._timePress = (this._timePress || 0) + 1); turn = null; window.__rowCtl = 'row reverted';"],
-    [SEEK, 'if (!Number.isInteger(line)) {\n      line = await this._lineByMap(ts);', 'if (false) {\n      line = await this._lineByMap(ts);'],
+    [SEEK, 'if (!Number.isInteger(line)) {\n      line = await this._lineByMap(ts, over, again);', 'if (false) {\n      line = await this._lineByMap(ts, over, again);'],
     [SEEK, "if (!(line >= 0)) { this._jumpMiss = 'place';", "if (false) { this._jumpMiss = 'place';"],
   ],
   target: [
@@ -70,6 +73,7 @@ const CURES = {
     [SEEK, 'if (!el && !this._atShowsWhole?.()) {', 'if (false) {'],
     [VIEW_JS, 'if (!(at >= 0 && at < msgs.length)) return miss(msgs.length);', ''],
     [VIEW_JS, 'const targetEl = this._elements.get(msgs[at].id) || allMsgs[at] || null;', 'const targetEl = allMsgs[at] || null;'],
+    [SEEK, 'if (this._keepOpenAsk?.(old, next)) { n++; continue; }', ''],   // (d)'s: the two scenes never meet
   ],
   id: [[SEEK, 'if (msg.id) { el.dataset.gapId = msg.id; el._gapMark = cardMark(msg); }', "window.__idCtl = 'id reverted';"]],
 };
@@ -177,6 +181,9 @@ const kitOf = (S0) => `window.__plSeq = 0; window.__pl = {
   answered(w) { return this.cards().some((el) => !el.classList.contains('chat-msg-user') && el.textContent.includes('ack ' + w)); },
   call(id) { const cs = this.cards().filter((el) => el._rawMsg && el._rawMsg.toolCallId === id), c = cs[0]; return { n: cs.length, byLine: !!c && c.classList.contains('chat-gap-msg'), status: c ? c._rawMsg.status || null : null, outcome: !!c && /OUT-PRL/.test(c.textContent) }; },
   asked(id) { return (this.view()._pendingAsks || []).some((a) => a && String(a.requestId) === id); },
+  callEl(id) { return this.cards().find((el) => el._rawMsg && el._rawMsg.toolCallId === id) || null; },
+  edit(id, fields) { this.view()._onEditMessage(this.callEl(id).dataset.gapId, fields); return true; },
+  box(id) { const c = this.callEl(id); return c ? c.querySelector('.chat-ask-form .chat-ask-custom') : null; },
   row() { const el = this.view()._historyStatus; return el && el.isConnected && !el.classList.contains('hidden') ? el.textContent : ''; },
   pane() { const v = this.view(), list = v._messageList, cs = this.cards();
     return { n: cs.length, on: cs.filter((el) => this.on(el)).map((el) => el.__pl || (el.__pl = ++window.__plSeq)), top: Math.round(list.scrollTop), tele: !!v._teleported, pinned: !!v._pinned, from: v._windowStart, to: v._windowEnd, total: v._total }; },
@@ -235,7 +242,7 @@ try {
   const shot = async (name) => { if (!SHOTS) return; const r = await cdp('Page.captureScreenshot', { format: 'png' }); const f = path.join(SHOTS, name); fs.writeFileSync(f, Buffer.from(r.data, 'base64')); shots.push(f); };
   /** the pane once it stands still: read the same twice in a row, 400 ms apart */
   const still = async () => { let a = await evalJs('window.__pl.pane()'); for (const t0 = Date.now(); Date.now() - t0 < STILL_MS;) { await sleep(400); const b = await evalJs('window.__pl.pane()'); if (J(a) === J(b)) return b; a = b; } return { ...a, moving: true }; };
-  const same = (a, b) => a.n === b.n && a.n > 0 && a.tele === b.tele && a.from === b.from && a.to === b.to && Math.abs(a.top - b.top) <= 2 && a.on.length > 0 && J(a.on) === J(b.on);
+  const same = (a, b) => a.n === b.n && a.n > 0 && a.tele === b.tele && a.from === b.from && a.to === b.to && a.total === b.total && a.pinned === b.pinned && Math.abs(a.top - b.top) <= 2 && a.on.length > 0 && J(a.on) === J(b.on);
 
   await cdp('Runtime.enable'); await cdp('Page.enable');
   await cdp('Page.addScriptToEvaluateOnNewDocument', { source: ONBOARDED_SOURCE });
@@ -304,14 +311,14 @@ try {
     elsewhere: { takes: GAP, answer: async (u) => { const x = new URL(u); x.searchParams.set('startLine', String(Number(x.searchParams.get('startLine')) + 3000)); const r = await fetch(x); return { code: r.status, body: await r.text() }; } },
     empty: { takes: (u) => u.includes('/api/session-messages') && /[?&]offset=/.test(u), answer: async () => ({ code: 200, body: J({ messages: [], total: 0 }) }) },
   };
-  const sceneFail = async (how) => {
-    const tail = await toTail(), before = await still(), e = await early();
+  const sceneFail = async (how, { red = false } = {}) => {
+    const tail = await toTail(), quiet = await waitFor("window.__pl.row() === ''", ROW_MS), before = await still(), e = await early();   // the line of the scene before has left: what is read below is this scene's
     rule = { ...FAIL[how] };
     const pressed = how === 'empty' ? (await evalJs('Promise.resolve(window.__pl.view().jumpToIndex(40)).then(() => true, () => true)')) : await pressRow(`window.__pl.rows()[${e.i}]`);
     for (const t0 = Date.now(); !rule.used && Date.now() - t0 < LAND_MS;) await sleep(50);
-    await waitFor('/^Couldn/.test(window.__pl.row())', 3000);
+    const spoke = await waitFor('/^Couldn/.test(window.__pl.row())', red ? RED_MS : LAND_MS);
     const said = await evalJs('window.__pl.row()'), after = await still(), used = !!rule.used; rule = null;
-    return { formed: tail && pressed === true && used && !before.moving, same: same(before, after), said, before, after };
+    return { formed: tail && quiet && pressed === true && used && !before.moving, same: same(before, after), quiet, spoke, said, before, after };
   };
   // ── (c) AN EDIT FOR A CARD A JUMP BROUGHT ──
   const sceneEdit = async ({ red = false } = {}) => {
@@ -326,7 +333,22 @@ try {
     ctl.send(J({ type: 'permission-response', sessionId: S0, requestId: rid, approved: true }));
     let ran = null; for (const t0 = Date.now(); (ran = lineOf(`OUT-${w}`)) == null && Date.now() - t0 < TURN_MS;) await sleep(100);
     const t0 = Date.now(), changed = await waitFor(`window.__pl.call(${J(id)}).outcome`, red ? RED_MS : LAND_MS);
-    return { formed: tail && asked && Number.isInteger(line) && far.ok && gone && there && before.byLine && !before.outcome && ran != null, line, before, changed, ms: Date.now() - t0, after: await evalJs(`window.__pl.call(${J(id)})`), tele: await evalJs('!!window.__pl.view()._teleported') };
+    return { id, formed: tail && asked && Number.isInteger(line) && far.ok && gone && there && before.byLine && !before.outcome && ran != null, line, before, changed, ms: Date.now() - t0, after: await evalJs(`window.__pl.call(${J(id)})`), tele: await evalJs('!!window.__pl.view()._teleported') };
+  };
+  // ── (d) AN ANSWER HALF TYPED ON A CARD A JUMP BROUGHT ── (the card of a scene (c), its call over: `id`)
+  const TYPED = 'half an ans', ASK = { requestId: 'ask-typed', toolName: 'AskUserQuestion', kind: 'user_input', input: {}, questions: [{ question: 'Which folder should I list?', header: 'Folder', multiSelect: false, options: [{ label: 'work', description: 'the project' }, { label: 'home', description: 'everything' }] }] };
+  const sceneTyped = async (id, { pic = null } = {}) => {
+    const edit = (fields) => evalJs(`window.__pl.edit(${J(id)}, ${J(fields)})`), box = `window.__pl.box(${J(id)})`;
+    await edit({ status: 'pending', permission: ASK });   // the call waits for its answer again
+    const asked = await waitFor(`!!${box}`, LAND_MS), pressed = asked && await RC(`(${box})`) === true;
+    if (pressed) await cdp('Input.insertText', { text: TYPED });
+    const typed = await evalJs(`(() => { const b = window.__plBox = ${box}; return !!b && b.value; })()`);
+    await edit({ taskInfo: { status: 'running', toolUses: 3 } }); await edit({ taskInfo: { status: 'running', toolUses: 4 } });
+    const after = await evalJs(`(() => { const b = ${box}; return { same: !!b && b === window.__plBox, value: b ? b.value : null, focus: !!b && document.activeElement === b, uses: window.__pl.callEl(${J(id)})._rawMsg.taskInfo.toolUses }; })()`);
+    if (pic) await shot(pic);
+    await edit({ status: 'complete', permission: { ...ASK, resolved: 'allowed' } });
+    const over = await evalJs(`!${box} && !window.__plBox.isConnected`);
+    return { formed: asked && pressed && typed === TYPED, typed, after, over };
   };
 
   console.log('THE PAGE OF THIS TREE (en, 1280×900; history.rangeCards at its default)');
@@ -351,6 +373,9 @@ try {
   await shot('press-lands-allowed-elsewhere.png');
   check(`(c) a call's card drawn by a jump to its line ${c1.line} («${c1.before.status}», no outcome), Allow given from another window: the card on this screen shows the call's outcome (${c1.ms} ms after it ran; «${c1.after.status}»), one card for the call, the reader still where the jump landed`,
     c1.formed && c1.changed && c1.after.n === 1 && c1.after.byLine && c1.after.status !== c1.before.status && c1.tele, c1);
+  const d1 = c1.formed ? await sceneTyped(c1.id, { pic: 'press-lands-half-typed.png' }) : { formed: false, after: {} };
+  check(`(d) a question on that card, «${d1.typed}» typed into its box, two more edits of the card (its record says ${d1.after.uses} uses): the same box, «${d1.after.value}» in it, still focused; the question over, the card is drawn again without it`,
+    d1.formed && d1.after.same && d1.after.value === TYPED && d1.after.focus && d1.after.uses === 4 && d1.over, d1);
 
   const ownErrors = pageErrors.slice();   // this tree's page alone: a red copy may throw where its cure stood
   console.log('THE REDS: each cure taken out of a copy of the page, its own scene');
@@ -359,12 +384,13 @@ try {
   if (R.up) { const r = await sceneRow({ red: true }); check(`RED (b): the press asks the hub for line «NaN» (${r.empty} ask) and the message is NOT on the screen (drawn: ${r.shown.drawn})`, r.formed && r.empty >= 1 && !r.shown.onScreen, r); }
   const T = await openPage('target');
   check(`the page without (a)'s cure is served (${J(T.served)})`, T.up === true && J(T.served) === '["target"]', T);
-  if (T.up) for (const how of Object.keys(FAIL)) { const r = await sceneFail(how); check(`RED (a), ${WORDS[how][1]}: the pane does NOT show what it showed (cards ${r.before.n} → ${r.after.n}, place ${r.before.top} → ${r.after.top})`, r.formed && !r.same, r); }
+  if (T.up) for (const how of Object.keys(FAIL)) { const r = await sceneFail(how, { red: true }); check(`RED (a), ${WORDS[how][1]}: the pane does NOT show what it showed (cards ${r.before.n} → ${r.after.n}, place ${r.before.top} → ${r.after.top})`, r.formed && !r.same, r); }
+  if (T.up) { const c = await sceneEdit(), r = c.formed ? await sceneTyped(c.id) : { formed: false, after: {} }; check(`RED (d): the same two edits draw the card again — another box, «${r.after.value}» in it: the typed words are gone`, r.formed && !r.after.same && r.after.value === '', r); }
   const I = await openPage('id');
   check(`the page without (c)'s cure is served (${J(I.served)})`, I.up === true && J(I.served) === '["id"]', I);
   if (I.up) { const r = await sceneEdit({ red: true }); check(`RED (c): the card a jump brought stays as it was drawn («${r.after.status}», the outcome not shown) though the call ran`, r.formed && !r.changed && !r.after.outcome, r); }
 
-  if (SHOTS) check(`the pictures are written: ${SHOTS}`, shots.length === 3 && shots.every((f) => fs.existsSync(f) && fs.statSync(f).size > 1000), shots);
+  if (SHOTS) check(`the pictures are written: ${SHOTS}`, shots.length === 4 && shots.every((f) => fs.existsSync(f) && fs.statSync(f).size > 1000), shots);
   check('no page exception on this tree\'s own page', ownErrors.length === 0, ownErrors.slice(0, 3));
 } catch (e) {
   failed++;

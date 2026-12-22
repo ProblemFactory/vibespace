@@ -659,7 +659,7 @@ console.log('⑩b THE TAIL r2 — the end is the display order\'s; the landing r
     // create OUTSIDE the drawn window, while the view is teleported or off the tail, is deferred: counted (`_total++`), not drawn.
     // The legs below mirror that outside-window deferral, whose behaviour midturn-order left unchanged; the in-window insert is
     // pinned from the other side by test-midturn-order §8 (the client replays create.before into the server's order).
-    const DEFER = /if \(!insideWindow && !this\._loadingHistory && \(this\._teleported \|\| \(!this\._pinned && this\._windowEnd < this\._total\)\)\) \{\n\s+if \(insertAt >= 0 && !this\._teleported\) this\._chatMinimap\?\.shiftFrom\?\.\(insertAt\);\n\s+this\._total\+\+;/.test(CVS);
+    const DEFER = /if \(!insideWindow && !this\._loadingHistory && \(this\._teleported \|\| \(!this\._pinned && this\._windowEnd < this\._total\)\)\) \{\n\s+if \(insertAt >= 0\) this\._chatMinimap\?\.shiftFrom\?\.\(insertAt\);\n\s+this\._total\+\+;/.test(CVS);
     ok(gateOf(Object.values(REAL4).every((f) => typeof f === 'function')) && verdictOf(DEFER), 'the REAL _fetchMessagePage and _onOp are read out of src/lib/chat-view.js (and _onCreateMessage\'s deferral — a live create while the view reads history counts `_total++` — is the line the legs below mirror)', { real: Object.keys(REAL4).filter((k) => typeof REAL4[k] !== 'function'), DEFER });
     const rejecting = () => { let fail; const p = new Promise((_, r) => { fail = r; }); p.catch(() => { }); return { p, open: () => fail(new Error('the tail page failed')) }; };
     const until = async (v, re) => { for (let i = 0; i < 80 && !v.log.some((l) => re.test(l)); i++) await tick(2); };

@@ -394,7 +394,9 @@ export class ChatMinimap {
       const rect = this._minimap.getBoundingClientRect();
       return Math.max(0, Math.min(1, (e.clientY - rect.top) / rect.height));
     };
-    const getIdxAtY = (e) => Math.floor(getFracAtY(e) * (this._total || 1));
+    // the index under the pointer, never past the last message: at the strip's bottom edge (and dragged below it) the fraction is 1, the
+    // total itself — no message — and the jump refused it, said in red at every step of the drag (主开发 r15270 (1))
+    const getIdxAtY = (e) => { const n = this._total || 1; return Math.min(n - 1, Math.floor(getFracAtY(e) * n)); };
 
     const getTurnAtIdx = (idx) => {
       if (!this._turnMap.length) return null;

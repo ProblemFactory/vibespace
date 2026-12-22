@@ -3886,6 +3886,7 @@ export default {
   "Could not save the grid preset — {reason}": "グリッドプリセットを保存できませんでした — {reason}",
   "Could not save the note — {reason}": "メモを保存できませんでした — {reason}",
   "Couldn't jump there — the conversation history could not be read": "そこへジャンプできませんでした——会話履歴を読み取れませんでした",
+  "Couldn't find that message in the saved history — the minimap is drawn again": "保存された履歴にそのメッセージが見つかりませんでした——ミニマップを描き直しました",
   "Couldn't load earlier messages": "それより前のメッセージを読み込めませんでした",
   "Could not check for earlier messages: the machine this conversation runs on did not answer": "以前のメッセージがあるか確認できませんでした：この会話が動いているマシンが応答しませんでした",
   "Could not check for earlier messages: this conversation's saved history could not be read": "以前のメッセージがあるか確認できませんでした：この会話の保存された履歴を読み取れませんでした",
