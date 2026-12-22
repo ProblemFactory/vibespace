@@ -21,16 +21,25 @@
  * shown vs 65% real). Anything that waits for a path the harness creates
  * asynchronously must RETRY, never probe once.
  *
- * The module is deliberately dependency-free (fs + path only) so the tailing
- * machinery is testable without booting a server; billing/cost lives in the
- * caller's onRecord.
+ * THE DISK IS ASKED OFF THE HUB'S LOOP (B-54e3, 主开发 r15710, H3): at each
+ * change of a run's files the tailer listed the folder, asked every file's
+ * size and read up to 8 MB of each on the loop; a home that stood for a minute
+ * held the whole hub with it. Every call now takes the one turn the roads of
+ * that disk share (src/disk-turn.js), a tailer has ONE look under way, and what
+ * asks meanwhile (a change, the poll) has it look once more. A long file is
+ * taken a STEP at a time, so its lines are never parsed in one stretch.
+ *
+ * The module boots no server and holds no billing: the tailing machinery is
+ * testable alone; billing/cost lives in the caller's onRecord.
  */
 const fs = require('fs');
-const { readExactSync } = require('./read-exact.js');   // r7700: the hub's one counted reader (the short-read law)
+const { readExact } = require('./read-exact.js');   // r7700: the hub's one counted reader (the short-read law)
+const { claudeProjects } = require('./disk-turn.js');
 const WD = require('./watch-door.js');   // the one door for a file watch (2026-11-19)
 const path = require('path');
 
-const MAX_READ = 8 * 1024 * 1024;
+const STEP = 1024 * 1024;           // what is read and parsed at a time
+const MAX_READ = 8 * 1024 * 1024;   // …and at most, where a line is longer than a STEP
 
 /**
  * @param {object} o
@@ -38,13 +47,15 @@ const MAX_READ = 8 * 1024 * 1024;
  * @param {(rec:object)=>void} o.onRecord  called per assistant record carrying usage
  * @param {()=>boolean} [o.isAlive]     false ⇒ tear down (session gone)
  * @param {(n:number)=>void} [o.onDrain] called with how many records a drain noted
- * @returns {{stop:()=>void, armed:()=>boolean, drain:()=>number}}
+ * @param {(fn:()=>Promise)=>Promise} [o.call]  the turn each disk call takes
+ * @returns {{stop:()=>void, armed:()=>boolean, drain:()=>Promise<number>}} drain answers when the look under way has ended; it never rejects
  */
 function createWorkflowTailer({
   dir, onRecord, isAlive = () => true, onDrain = () => {},
   waitMs = 2000, maxWaitMs = 180000, pollMs = 5000, idleMs = 30 * 60000, debounceMs = 800,
+  call = claudeProjects, fsp = fs.promises,
 } = {}) {
-  const st = { offsets: new Map(), lastGrowth: Date.now(), watcher: null, poll: null, debounce: null, wait: null, draining: false, armed: false, stopped: false };
+  const st = { offsets: new Map(), lastGrowth: Date.now(), watcher: null, poll: null, debounce: null, wait: null, out: null, again: false, armed: false, stopped: false };
 
   const stop = () => {
     st.stopped = true;
@@ -53,40 +64,57 @@ function createWorkflowTailer({
     st.watcher = st.poll = st.debounce = st.wait = null;
   };
 
-  const drain = () => {
-    if (st.draining || st.stopped) return 0;
-    st.draining = true;
-    let noted = 0;
+  // one file's whole new lines, a STEP at a time; the offset moves by what was taken, so a file that failed is read on from there
+  const tail = async (fn, note) => {
+    const fp = path.join(dir, fn), { size } = await call(() => fsp.stat(fp));
+    let off = st.offsets.get(fn) || 0;
+    if (size <= off) return;
+    st.lastGrowth = Date.now();
+    const fh = await call(() => fsp.open(fp, 'r'));
     try {
-      for (const fn of fs.readdirSync(dir)) {
-        if (!fn.startsWith('agent-') || !fn.endsWith('.jsonl')) continue;
-        const fp = path.join(dir, fn);
-        let size; try { size = fs.statSync(fp).size; } catch { continue; }
-        const off = st.offsets.get(fn) || 0;
-        if (size <= off) continue;
-        st.lastGrowth = Date.now();
-        let fd;
-        try {
-          fd = fs.openSync(fp, 'r');
-          const buf = Buffer.alloc(Math.min(size - off, MAX_READ));
-          const n = readExactSync(fd, buf, 0, buf.length, off);   // r7700: the offset moves by the count (to the last whole line read): short ⇒ the next pass reads again from it
-          const chunk = buf.slice(0, n);
-          const lastNl = chunk.lastIndexOf(10);
-          if (lastNl < 0) continue; // no complete line yet — re-read next pass
-          st.offsets.set(fn, off + lastNl + 1);
-          for (const line of chunk.slice(0, lastNl).toString('utf-8').split('\n')) {
-            if (line.indexOf('"usage"') < 0) continue;
-            let r; try { r = JSON.parse(line); } catch { continue; }
-            if (r.type !== 'assistant' || !r.message?.usage) continue;
-            try { onRecord(r); noted++; } catch { }
-          }
-        } catch { /* file vanished / unreadable — next pass */ }
-        finally { if (fd !== undefined) { try { fs.closeSync(fd); } catch { } } }
+      for (let want = STEP; off < size && !st.stopped;) {
+        const buf = Buffer.alloc(Math.min(size - off, want));
+        const n = await call(() => readExact(fh, buf, 0, buf.length, off));   // r7700: the offset moves by the count (to the last whole line read): short ⇒ the next pass reads again from it
+        if (st.stopped) return;   // the conversation went while its file was read: the ledger's scan has the spend
+        const lastNl = buf.subarray(0, n).lastIndexOf(10);
+        if (lastNl < 0) {
+          if (n < want || want === MAX_READ) return; // no complete line yet — re-read next pass
+          want = MAX_READ; continue;                 // a line longer than a STEP
+        }
+        off += lastNl + 1; st.offsets.set(fn, off); want = STEP;
+        for (const line of buf.toString('utf-8', 0, lastNl).split('\n')) {
+          if (line.indexOf('"usage"') < 0) continue;
+          let r; try { r = JSON.parse(line); } catch { continue; }
+          if (r.type !== 'assistant' || !r.message?.usage) continue;
+          note(r);
+        }
       }
-    } catch { /* dir vanished */ }
-    st.draining = false;
+    } finally { await call(() => fh.close()); }
+  };
+
+  const look = async () => {
+    let noted = 0, names = [];
+    const note = (r) => { try { onRecord(r); noted++; } catch { } };
+    try { names = await call(() => fsp.readdir(dir)); } catch { /* dir vanished */ }
+    for (const fn of names) {
+      if (st.stopped) break;
+      if (!fn.startsWith('agent-') || !fn.endsWith('.jsonl')) continue;
+      try { await tail(fn, note); } catch { /* file vanished / unreadable — next pass */ }
+    }
+    return noted;
+  };
+
+  const pass = async () => {
+    let noted = 0;
+    do { st.again = false; noted += await look(); } while (st.again && !st.stopped);
+    st.out = null;   // in the turn the last look ended: what asks after it begins a new one
     if (noted) { try { onDrain(noted); } catch { } }
     return noted;
+  };
+  const drain = () => {
+    if (st.stopped) return Promise.resolve(0);
+    if (st.out) st.again = true; else st.out = pass();
+    return st.out;
   };
 
   const arm = () => {
@@ -101,7 +129,7 @@ function createWorkflowTailer({
     } catch { /* watch unsupported — the poll below is the belt */ }
     st.poll = setInterval(() => {
       if (st.stopped) return;
-      if (!isAlive() || Date.now() - st.lastGrowth > idleMs) { stop(); return; }
+      if (!isAlive() || (!st.out && Date.now() - st.lastGrowth > idleMs)) { stop(); return; }   // a look that is out has not said yet whether the files grew
       drain();
     }, pollMs);
     drain(); // a late arm still counts everything already written (offset 0)
@@ -110,10 +138,13 @@ function createWorkflowTailer({
   // RETRY until the run dir appears (see the race note above). Give up after
   // maxWaitMs so a bogus/aborted run can't leak a timer.
   const t0 = Date.now();
-  const waitForDir = () => {
+  const waitForDir = async () => {
     if (st.stopped) return;
     if (!isAlive()) { stop(); return; }
-    if (fs.existsSync(dir)) { arm(); return; }
+    const there = await call(() => fsp.access(dir)).then(() => true, () => false);
+    if (st.stopped) return;
+    if (!isAlive()) { stop(); return; }
+    if (there) { arm(); return; }
     if (Date.now() - t0 > maxWaitMs) { stop(); return; }
     st.wait = setTimeout(waitForDir, waitMs);
     if (st.wait.unref) st.wait.unref();
@@ -123,4 +154,4 @@ function createWorkflowTailer({
   return { stop, armed: () => st.armed, drain, _state: st };
 }
 
-module.exports = { createWorkflowTailer };
+module.exports = { createWorkflowTailer, STEP };

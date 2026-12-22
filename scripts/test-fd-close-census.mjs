@@ -282,7 +282,6 @@ const EMPTY_CATCH_DEBT = Object.freeze({
   "src/server/browser-installs.js": 2,
   "src/server/channel-api.js": 1,
   "src/server/decision-engine.js": 1,
-  "src/server/goal-sync.js": 1,
   "src/server/ops-routes.js": 2,
   "src/server/session-stdout.js": 0,   /* r7522 (lane card-door-in-chat): the exit tomb's catch is no longer empty (it says why no tail landed) */
   "src/server/stdout/claude-stream-json.js": 1,
@@ -299,7 +298,6 @@ const EMPTY_CATCH_DEBT = Object.freeze({
   "src/usage-routes.js": 1,
   "src/usage-walker.js": 2,
   "src/weekly-lanes-unfold.js": 1,
-  "src/workflow-usage-tailer.js": 1,
   "src/ws-create.js": 1,
 });
 const STRUCTURAL = ['twice', 'stream-too', 'handle-raw', 'loop-left', 'above-n', 'closer-keeps'];

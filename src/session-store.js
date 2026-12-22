@@ -495,6 +495,20 @@ function findSessionJsonlPath(claudeSessionId, cwd) {
   } catch {}
   return firstThere(candidates);
 }
+/** The same file, looked for OFF the loop (B-54e3, 主开发 r15710): the cwd's own path, the path found before (`known`), then every project
+ *  folder and the remote cache in the order above, one call after another, each through `call` (src/disk-turn.js) → path | null; never rejects. */
+async function findSessionJsonlPathAsync(claudeSessionId, cwd, { call = (fn) => fn(), known = null, fsp = fs.promises } = {}) {
+  const isThere = (fp) => call(() => fsp.access(fp)).then(() => true, () => false);
+  const own = cwd ? transcriptPathOf(claudeSessionId, cwd) : null;
+  for (const fp of [own, known]) if (fp && await isThere(fp)) return fp;
+  for (const root of [path.join(os.homedir(), '.claude', 'projects'), path.join(__dirname, '..', 'data', 'remote-jsonl')]) {
+    for (const dir of await call(() => fsp.readdir(root)).catch(() => [])) {
+      const fp = path.join(root, dir, claudeSessionId + '.jsonl');
+      if (await isThere(fp)) return fp;
+    }
+  }
+  return null;
+}
 
 /** lane roster-per-pass: what `findSessionJsonlPath(id)` (no cwd) would find, read ONCE for a liveness sweep — the TOP
  *  LEVEL of every project directory under ~/.claude/projects and of every remote-cache host directory
@@ -2616,7 +2630,7 @@ module.exports = { knownPathOf, placesOf, notePlace: knowFp, residentStartOf, se
   isDisplayMessage,
   readJsonlTailIds,
   claimJsonls,
-  findSessionJsonlPath,
+  findSessionJsonlPath, findSessionJsonlPathAsync,
   parseSessionJsonl,
   getHistorySessionId, historyWaitersOf, noteAwaiting, noteReadable, noteHostUnanswered, hostUnansweredOf, forgetHostUnanswered, noteViewStamp, viewStampOf,
   SessionMessages,

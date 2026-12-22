@@ -336,7 +336,7 @@ const SESSION_NO_CARD = [
   ["_killPresses", "page press ids and their answers"],
   ["_ladder", "re-attach ladder counts and a reason"],
   ["_lastContext", "a token count, a model name and a time"],
-  ["_lastGoalStatusUuid", "a record uuid of the stream"],
+  ["_lastGoalStatusUuid", "a record uuid of the stream, or the goal check's own mark (look-N)"],
   ["_lastKinds", "the last three record kind words"],
   ["_lastPtyDataAt", "a time in ms"],
   ["_lastReadingFp", "a slot key and a window fingerprint"],

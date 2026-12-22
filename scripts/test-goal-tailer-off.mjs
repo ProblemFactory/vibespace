@@ -1,0 +1,242 @@
+#!/usr/bin/env node
+// THE GOAL CHECK AND THE WORKFLOW TAILER ASK THE DISK OFF THE HUB'S LOOP (B-54e3, the hub that stood still with its disk; 主开发 r15710, H3).
+// Both read the Claude CLI's own tree: the check at every turn's end of a conversation with a goal, twice; the tailer at every change of a
+// running workflow's files. The REAL modules over made-up transcripts in scratch folders; every red a patched copy. (The tailer's race with
+// the run folder, half lines, a dead session: test-workflow-usage-tailer; the refused watch: test-watch-door.)
+//   ① THE TURN: one call at a time whoever asks, call by call; a refused call ends its turn; a place that does not answer is said once
+//   ② WHERE THE TRANSCRIPT IS: the same answers as the lookup on the loop; the path found before is asked ahead of the walk — RED
+//   ③ THE GOAL CHECK: no synchronous call; on a disk that stands the loop goes on, one look is out a conversation and one call in the hub
+//     — RED; what was written after the read is taken by the look asked meanwhile — RED
+//   ④ WHAT MOVED WHILE THE FILE WAS READ: a goal set, set again or resumed, another conversation, a session that ended — RED each
+//   ⑤ THE TAILER: no synchronous call; one look out, once more for what came meanwhile — RED; a long file a step at a time — RED; a line
+//     longer than a step; a conversation that ended takes nothing more — RED; it is not idle while its look is out — RED
+import fs from 'node:fs';
+import path from 'node:path';
+import { createRequire } from 'node:module';
+import { scratch, anchored } from './scratch.mjs';
+import { mutantCopies } from './mutant-copy.mjs';
+import { checker } from './lib/check.mjs';
+const require = createRequire(import.meta.url);
+const REPO = path.resolve(new URL('..', import.meta.url).pathname);
+const { ok, report } = checker();
+const ROOT = scratch('goal-tailer-off'), HOME = path.join(ROOT, 'home'), PROJECTS = path.join(HOME, '.claude', 'projects');
+fs.mkdirSync(PROJECTS, { recursive: true });
+process.env.HOME = HOME;   // never the machine's own
+const at = (rel) => path.join(REPO, rel), text = (rel) => fs.readFileSync(at(rel), 'utf8');
+const GOAL = 'src/server/goal-sync.js', TAILER = 'src/workflow-usage-tailer.js', STORE = 'src/session-store.js', TURN = 'src/disk-turn.js';
+const M = mutantCopies('goal-tailer-off', REPO);
+const red = (rel, from, to, tag) => M.load(rel, anchored(text(rel), from, to, tag), tag);
+const { diskTurn } = require(at(TURN)), S = require(at(STORE)), G = require(at(GOAL)), W = require(at(TAILER));
+const turns = async (n) => { for (let i = 0; i < n; i++) await new Promise((r) => setImmediate(r)); };
+const until = async (f) => { for (let i = 0; i < 4000 && !f(); i++) await new Promise((r) => setTimeout(r, 5)); return !!f(); };   // a wait for a fact, never judged by its length
+
+// ── every synchronous call on the CLI's tree, counted while a scene acts
+const SEEN = { on: false, sync: [] };
+for (const name of Object.keys(fs).filter((k) => k.endsWith('Sync') && typeof fs[k] === 'function')) {
+  const real = fs[name];
+  fs[name] = Object.assign(function (p, ...a) { if (SEEN.on && typeof p === 'string' && p.startsWith(PROJECTS)) SEEN.sync.push(`${name} ${path.basename(p)}`); return real.call(this, p, ...a); }, real);
+}
+const counted = async (act) => { SEEN.on = true; SEEN.sync = []; try { await act(); } finally { SEEN.on = false; } return SEEN.sync; };
+
+// ── fs.promises as a module is handed it: each call by name, how many are out at once; `hold(word)` has every call of that name wait from
+// then on («» = every call) → {there: one waits, go}
+const REAL = { ...fs.promises };
+const disk = () => {
+  const d = { calls: [], now: 0, most: 0, refuse: null, reads: [] }, gates = new Set();
+  const through = async (word, fn) => {
+    d.calls.push(word); d.now++; d.most = Math.max(d.most, d.now);
+    try { for (const g of [...gates]) if (word.startsWith(g.word)) { g.n++; await g.open; } if (d.refuse && d.refuse(word)) throw Object.assign(new Error('EIO: the suite\'s placed refusal'), { code: 'EIO' }); return await fn(); } finally { d.now--; }
+  };
+  const handle = (fh, name) => ({ stat: () => through('fstat ' + name, () => fh.stat()), read: (b, o, l, p) => through('read ' + name, () => { d.reads.push(l); return fh.read(b, o, l, p); }), close: () => through('close ' + name, () => fh.close()) });
+  d.fsp = {}; for (const k of ['access', 'readdir', 'stat']) d.fsp[k] = (p, ...a) => through(`${k} ${path.basename(p)}`, () => REAL[k](p, ...a));
+  d.fsp.open = (p, ...a) => through('open ' + path.basename(p), async () => handle(await REAL.open(p, ...a), path.basename(p)));
+  d.hold = (word = '') => { const g = { word, n: 0 }; let open; g.open = new Promise((r) => { open = r; }); gates.add(g); return { there: () => g.n > 0, go: () => { gates.delete(g); open(); } }; };
+  d.did = (word) => d.calls.filter((x) => x.startsWith(word)).length;
+  return d;
+};
+
+console.log('① the turn');
+{
+  const said = []; let clock = 0;
+  const call = diskTurn('the made-up folder', { sayMs: 10000, log: (m) => said.push(m), now: () => clock });
+  const order = [], gate = []; let out = 0, most = 0;
+  const one = (k, wait) => call(async () => { out++; most = Math.max(most, out); order.push(k); try { if (wait) await new Promise((r) => gate.push(r)); if (k === 'bad') throw new Error('EIO'); return k; } finally { out--; } });
+  const a = one('a', true), b = one('bad').then(() => 'answered', (e) => e.message), c = one('c');
+  await turns(5);
+  const stood = order.join();
+  clock = 9999; const d = one('d'); const early = said.length;
+  clock = 10000; const e = one('e'), f = one('f');
+  await turns(5); const late = said.length;
+  gate.shift()();
+  const got = [await a, await b, await c, await d, await e, await f];
+  ok(stood === 'a' && order.join() === 'a,bad,c,d,e,f' && most === 1, 'six calls asked at once: one is out, each begins when the one before has answered, in the order asked', { stood, order, most });
+  ok(got.join() === 'a,EIO,c,d,e,f', 'a refused call is its asker\'s; the turn goes on', got);
+  ok(early === 0 && late === 1 && said.length === 2 && /has not answered for 10 s/.test(said[0]) && /answers again/.test(said[1]), 'a place that does not answer: said at the first ask past ten seconds, once whoever asks, and once when it answers', said);
+}
+
+// ── a conversation: its folder under the CLI's tree, its transcript, a session of the hub
+let nth = 0;
+const uuid = (n) => `7c0e0b8e-1111-4222-8333-${String(n).padStart(12, '0')}`;
+const slug = (cwd) => cwd.replace(/[^a-zA-Z0-9]/g, '-');
+const goalLine = (n, att) => JSON.stringify({ type: 'attachment', uuid: uuid(900000 + n), attachment: { type: 'goal_status', ...att } }) + '\n';
+const talk = (bytes) => (JSON.stringify({ type: 'assistant', message: { content: 'made up '.repeat(120) } }) + '\n').repeat(Math.ceil(bytes / 1000));
+const conv = (goal, body = '') => {
+  const sid = uuid(++nth), cwd = `/opt/demo/goal${nth}`, dir = path.join(PROJECTS, slug(cwd)), file = path.join(dir, sid + '.jsonl'), id = 'ui-' + nth, wrote = [];
+  fs.mkdirSync(dir, { recursive: true }); fs.writeFileSync(file, body);
+  return { sid, cwd, dir, file, id, wrote, add: (t) => fs.appendFileSync(file, t), s: { claudeSessionId: sid, cwd, host: '', _goal: goal, _goalStatus: goal ? 'active' : null, _lastGoalStatusUuid: null, pty: { write: (t) => wrote.push(JSON.parse(t)) } } };
+};
+/** a goal check over its own disk → {check, d, told, live} */
+const syncOf = (mod = G, more = {}) => {
+  const d = disk(), told = [], live = new Map(), call = diskTurn('the made-up folder', { log: () => { } });
+  const g = mod.create({ hosts: null, broadcastToSession: (s, id, m) => told.push(m), findPath: (a, b, o) => S.findSessionJsonlPathAsync(a, b, { ...o, fsp: d.fsp }), activeSessions: live, call, fsp: d.fsp, ...more });
+  return { d, told, live, check: (c) => { live.set(c.id, c.s); return g.checkClaudeGoalStatus(c.s, c.id); } };
+};
+/** what ws-handler's set-goal door does to the session */
+const press = (c, goal) => { if (c.s._goal && c.s._goal !== goal) c.s._prevGoal = c.s._goal; c.s._goal = goal; c.s._goalStatus = goal ? 'active' : null; c.s._goalElapsed = 0; c.s._lastGoalStatusUuid = null; };
+const met = (n, condition = 'A') => goalLine(n, { met: true, condition, reason: 'it holds', durationMs: 700 });
+const facts = (c) => ({ goal: c.s._goal, status: c.s._goalStatus, wrote: c.wrote.length });
+
+console.log('② where the transcript is');
+{
+  const own = conv('A', 'x\n'), moved = conv('A', 'x\n'), none = uuid(777);
+  const say = async (id, cwd, o) => [S.findSessionJsonlPath(id, cwd), await S.findSessionJsonlPathAsync(id, cwd, o)];
+  const rows = [await say(own.sid, own.cwd), await say(moved.sid, '/opt/demo/elsewhere'), await say(moved.sid, ''), await say(none, own.cwd)];
+  ok(rows.every(([a, b]) => a === b) && rows[0][0] === own.file && rows[1][0] === moved.file && rows[2][0] === moved.file && rows[3][0] === null, 'its own folder, another folder, no folder given, nowhere: the two lookups answer the same', rows);
+  // the hub's copies of a paired machine's transcripts, on a made-up disk (that folder is the checkout's own: nothing is written there)
+  const there = path.join('data', 'remote-jsonl', 'h2', none + '.jsonl'), fsp = { access: async (p) => { if (!p.endsWith(there)) throw new Error('ENOENT'); }, readdir: async (p) => { if (p.endsWith(path.join('data', 'remote-jsonl'))) return ['h1', 'h2']; throw new Error('ENOENT'); } };
+  const far = await S.findSessionJsonlPathAsync(none, '/opt/demo/there', { fsp });
+  ok(typeof far === 'string' && far.endsWith(there), 'a paired machine\'s transcript is found among the hub\'s copies; a tree that does not list ends nothing', far);
+  const twice = async (mod) => {
+    const c = conv('A', met(1)), x = syncOf(mod); c.s.cwd = '/opt/demo/elsewhere';
+    await x.check(c); const first = x.d.did('readdir'); await x.check(c);
+    return { first, then: x.d.did('readdir') - first, goal: c.s._goal };
+  };
+  const k1 = await twice(G), k2 = await twice(red(GOAL, 'known: L.fp }', 'known: null }', 'path-not-kept'));
+  ok(k1.goal === null && k1.first === 1 && k1.then === 0, 'a conversation under another folder: the folders are walked at its first check, not at the next', k1);
+  ok(k2.goal === null && k2.then === 1, 'RED (the path found is not kept): walked at each', k2);
+}
+
+console.log('③ the goal check');
+{
+  const c = conv('A', talk(3000) + met(2)), x = syncOf();
+  const sync = await counted(() => x.check(c));
+  const wrote = c.wrote[0] || {};
+  ok(sync.length === 0 && c.s._goal === null && c.s._goalStatus === 'complete' && c.s._prevGoal === 'A' && c.s._goalElapsed === 700 && x.told.length === 1 && x.told[0].statusMsg === 'Goal met: A\nit holds' && wrote.type === 'set-goal' && wrote.goal === null && wrote.webui_origin === 'goal-sync',
+    'a goal met: said to the conversation\'s windows, the wrapper told by the hub\'s own name, no synchronous call on the CLI\'s tree', { sync, ...facts(c), told: x.told, wrote });
+  const seen = await counted(async () => { fs.statSync(c.file); });
+  ok(seen.length === 1, 'CONTROL: a synchronous call there is seen', seen);
+  await x.check(c); ok(x.told.length === 1 && c.wrote.length === 1, 'the same record again: nothing said twice');
+  c.s._goal = null; c.add(goalLine(3, { condition: 'B', sentinel: true })); await x.check(c);
+  ok(c.s._goal === 'B' && x.told.length === 2 && x.told[1].statusMsg === 'Goal set: B', 'a goal set natively in the CLI: taken as the active one', facts(c));
+
+  const long = conv('A', met(4) + talk(70000)), y = syncOf(); await y.check(long);
+  const tail = conv('A', talk(200000) + met(5) + talk(20000)), z = syncOf(); await z.check(tail);
+  ok(long.s._goal === 'A' && tail.s._goal === null && Math.max(...z.d.reads) === G.TAIL, 'a long transcript is read by its last 64 KB alone: a record in it is taken, one before it is not', { long: facts(long), tail: facts(tail), reads: z.d.reads });
+
+  const stand = async (mod) => {
+    const k = conv('A', talk(500)), v = syncOf(mod), all = v.d.hold();
+    const p = v.check(k); await turns(50); const during = { calls: v.d.calls.length, ...facts(k) };
+    const read = v.d.hold('close '); all.go(); await until(read.there);   // the first read is home, its close waits
+    k.add(met(6)); const q = v.check(k); await turns(5); read.go();
+    await Promise.all([p, q]);
+    return { during, reads: v.d.did('read '), most: v.d.most, ...facts(k) };
+  };
+  const s1 = await stand(G), s2 = await stand(red(GOAL, 'if (L.out) { L.again = true; return L.out; }', 'if (L.out) return L.out;', 'not-looked-again'));
+  ok(s1.during.calls === 1 && s1.during.goal === 'A' && s1.goal === null && s1.reads === 2 && s1.most === 1, 'a disk that stands under the check: fifty turns of the loop go by with one call out; the re-check asked meanwhile looks once more and takes what was written after the read', s1);
+  ok(s2.goal === 'A' && s2.reads === 1, 'RED (an ask while a look is out is dropped): the goal met after the read is not seen', s2);
+
+  const crowd = async (call) => {
+    const v = syncOf(G, call ? { call } : {}), all = Array.from({ length: 12 }, (_, i) => conv('A', met(20 + i))), g = v.d.hold();
+    const ps = all.map((k) => v.check(k)); await turns(20); const out = v.d.now; g.go(); await Promise.all(ps);
+    return { out, met: all.filter((k) => k.s._goal === null).length };
+  };
+  const m1 = await crowd(null), m2 = await crowd((fn) => fn());
+  ok(m1.out === 1 && m1.met === 12, 'twelve conversations end a turn on a disk that stands: one call of the hub is out; each has its answer after', m1);
+  ok(m2.out === 12, 'RED (no turn): twelve are', m2);
+  const hosts = { n: 0, fetchSessionJsonl: async () => { hosts.n++; } }, far = conv('A', met(40)), w = syncOf(G, { hosts }); far.s.host = 'h1';
+  await w.check(far); await w.check(far);
+  ok(hosts.n === 1 && far.s._goal === null, 'a paired machine\'s conversation: its transcript is asked for once in thirty seconds, as before, the copy that is here is read', { asked: hosts.n, ...facts(far) });
+  const bad = conv('A', met(41)), u = syncOf(); u.d.refuse = (word) => word.startsWith('read '); await u.check(bad); const unread = facts(bad); u.d.refuse = null; await u.check(bad);
+  ok(unread.goal === 'A' && unread.wrote === 0 && bad.s._goal === null, 'a transcript that could not be read decides nothing; the next check reads it', { unread, then: facts(bad) });
+}
+
+console.log('④ what moved while the file was read');
+{
+  const during = async (mod, move, goal = 'A') => {
+    const c = conv(goal, met(50)), x = syncOf(mod), g = x.d.hold(), p = x.check(c);
+    await until(g.there); move(c, x); g.go(); await p;
+    return { ...facts(c), told: x.told.length, c, x };
+  };
+  const brief = ({ goal, status, wrote, told }) => ({ goal, status, wrote, told });
+  const CURSOR = 'session._lastGoalStatusUuid !== cursor || session._goal !== goal', NOCHECK = red(GOAL, `  if (${CURSOR}) return;\n`, '', 'answer-of-before');
+  const b1 = await during(G, (c) => press(c, 'B')), b2 = await during(NOCHECK, (c) => press(c, 'B'));
+  ok(b1.goal === 'B' && b1.status === 'active' && b1.wrote === 0 && b1.told === 0, 'the person sets another goal while the file is read: «met» of the goal before clears nothing', brief(b1));
+  ok(b2.goal === null && b2.wrote === 1, 'RED (the answer taken as it comes): the goal just set is cleared, in the CLI too', brief(b2));
+  b1.c.add(goalLine(51, { condition: 'B', sentinel: true }) + met(52, 'B')); await b1.x.check(b1.c);
+  ok(b1.c.s._goal === null && b1.x.told.length === 1 && /Goal met: B/.test(b1.x.told[0].statusMsg), 'the next check judges the new goal by its own record', facts(b1.c));
+  const same = (c) => press(c, 'A'), a1 = await during(G, same), a2 = await during(red(GOAL, '  if (session._lastGoalStatusUuid == null) session._lastGoalStatusUuid = `look-${++marks}`;\n', '', 'no-mark'), same);
+  ok(a1.goal === 'A' && a1.wrote === 0, 'the SAME words set again meanwhile: a new goal all the same', brief(a1));
+  ok(a2.goal === null && a2.wrote === 1, 'RED (no mark left where no record was taken yet): the press is not seen', brief(a2));
+  const c1 = await during(G, (c) => press(c, null)); ok(c1.goal === null && c1.status === null && c1.told === 0, 'the person clears the goal meanwhile: not told «met» for it', brief(c1));
+  const STANDS = red(GOAL, '!stands(session, id) || session.claudeSessionId !== conv', 'false', 'nobody-asked');
+  const gone = (c, x) => { x.live.delete(c.id); }, other = (c) => { c.s.claudeSessionId = uuid(888); }, taken = (c, x) => { x.live.set(c.id, { ...c.s }); };
+  const rows = [], reds = []; for (const move of [gone, taken, other]) { rows.push(brief(await during(G, move))); reds.push(brief(await during(STANDS, move))); }
+  ok(rows.every((r) => r.goal === 'A' && r.wrote === 0 && r.told === 0), 'the session ended, another one stands under its id, another conversation under it: nothing is said or written', rows);
+  ok(reds.every((r) => r.wrote === 1 && r.told === 1), 'RED (not asked again): each is told of a goal that is not its own', reds);
+}
+
+console.log('⑤ the workflow tailer');
+{
+  const usage = (n, pad = 0) => JSON.stringify({ type: 'assistant', requestId: 'r' + n, message: { id: 'm' + n, usage: { input_tokens: n }, content: 'x'.repeat(pad) } }) + '\n';
+  const run = (name, body) => { const dir = path.join(PROJECTS, 'run-' + name); fs.mkdirSync(dir, { recursive: true }); if (body !== undefined) fs.writeFileSync(path.join(dir, 'agent-a.jsonl'), body); return dir; };
+  const LONG = 1 << 30;   // no timer of the tailer's own acts in a scene
+  const tailerOf = (dir, more = {}, mod = W) => { const d = disk(), noted = [], drains = []; const t = mod.createWorkflowTailer({ dir, onRecord: (r) => noted.push(r.requestId), onDrain: (n) => drains.push(n), waitMs: LONG, pollMs: LONG, debounceMs: LONG, call: diskTurn('the made-up folder', { log: () => { } }), fsp: d.fsp, ...more }); return { t, d, noted, drains }; };
+  const armed = (x) => until(() => x.t.armed());
+
+  { const dir = run('sync', usage(1) + usage(2)); let x = null;
+    const sync = await counted(async () => { x = tailerOf(dir); await armed(x); await x.t.drain(); });
+    ok(sync.length === 0 && x.noted.join() === 'r1,r2' && x.drains.join() === '2', 'a run\'s records are noted, each once, no synchronous call on the CLI\'s tree', { sync, noted: x.noted, drains: x.drains }); x.t.stop(); }
+
+  const meanwhile = async (name, mod) => {
+    const dir = run(name, usage(1)), x = tailerOf(dir, {}, mod); await armed(x); await x.t.drain();
+    const all = x.d.hold(); fs.appendFileSync(path.join(dir, 'agent-a.jsonl'), usage(2)); const from = x.d.did('readdir'), p = x.t.drain();
+    await turns(50); const out = x.d.now;
+    const read = x.d.hold('close '); all.go(); await until(read.there);   // the second record is read, its file's close waits
+    fs.appendFileSync(path.join(dir, 'agent-a.jsonl'), usage(3)); for (let i = 0; i < 5; i++) x.t.drain(); read.go();
+    await p; x.t.stop(); return { out, looks: x.d.did('readdir') - from, most: x.d.most, noted: x.noted.join() };
+  };
+  const n1 = await meanwhile('while'), n2 = await meanwhile('while-red', red(TAILER, 'if (st.out) st.again = true; else st.out = pass();', 'if (!st.out) st.out = pass();', 'no-look-again'));
+  ok(n1.out === 1 && n1.most === 1 && n1.looks === 2 && n1.noted === 'r1,r2,r3', 'a disk that stands under a look: one call is out however often it is asked; once it answers, one more look takes what came meanwhile', n1);
+  ok(n2.looks === 1 && n2.noted === 'r1,r2', 'RED (what asks meanwhile is dropped): it waits for the next change or the poll', n2);
+
+  const body = Array.from({ length: 30 }, (_, i) => usage(100 + i, 100000)).join('');   // 3 MB
+  const l1 = tailerOf(run('long', body)); await armed(l1); await l1.t.drain(); l1.t.stop();
+  const l2 = tailerOf(run('long-red', body), {}, red(TAILER, 'const STEP = 1024 * 1024;', 'const STEP = 8 * 1024 * 1024;', 'one-stretch')); await armed(l2); await l2.t.drain(); l2.t.stop();
+  ok(l1.noted.length === 30 && new Set(l1.noted).size === 30 && l1.d.reads.length >= 3 && Math.max(...l1.d.reads) === W.STEP, 'a file of 3 MB is taken a megabyte at a time, every record once', { records: l1.noted.length, reads: l1.d.reads });
+  ok(l2.noted.length === 30 && l2.d.reads.length === 1 && l2.d.reads[0] > 2 * W.STEP, 'RED (eight megabytes a step, as it was): parsed in one stretch', l2.d.reads);
+  const wide = tailerOf(run('wide', usage(1) + usage(2, 2 * W.STEP) + usage(3))); await armed(wide); await wide.t.drain(); wide.t.stop();
+  ok(wide.noted.join() === 'r1,r2,r3', 'a line longer than a step is read whole, and what stands behind it', { noted: wide.noted, reads: wide.d.reads });
+
+  const ends = async (name, mod) => {
+    const x = tailerOf(run(name, usage(1)), {}, mod), g = x.d.hold('read ');
+    await until(g.there); x.t.stop(); g.go(); await until(() => x.d.did('close') === 1); await turns(20);
+    return { noted: x.noted, closed: x.d.did('close') };
+  };
+  const e1 = await ends('ends'), e2 = await ends('ends-red', red(TAILER, '        if (st.stopped) return;   // the conversation went while its file was read: the ledger\'s scan has the spend\n', '', 'noted-after-the-end'));
+  ok(e1.noted.length === 0 && e1.closed === 1, 'the conversation ends while a file is read: nothing of it is noted after, its file is closed', e1);
+  ok(e2.noted.length === 1, 'RED: noted for a conversation that is gone', e2);
+
+  const idle = async (name, mod) => {
+    const x = tailerOf(run(name, usage(1)), { pollMs: 5, idleMs: 40 }, mod), g = x.d.hold('readdir');
+    await until(g.there); let polls = 0; const beat = setInterval(() => { polls++; }, 5); await until(() => polls >= 40 || x.t._state.stopped); clearInterval(beat);
+    const during = x.t._state.stopped; g.go(); await until(() => x.t._state.stopped); return { during, after: x.t._state.stopped, noted: x.noted.length };
+  };
+  const i1 = await idle('idle'), i2 = await idle('idle-red', red(TAILER, '(!st.out && Date.now() - st.lastGrowth > idleMs)', '(Date.now() - st.lastGrowth > idleMs)', 'idle-while-out'));
+  ok(!i1.during && i1.noted === 1 && i1.after, 'a run is not idle while its look is out: it is given up only once the disk answered and nothing grew', i1);
+  ok(i2.during, 'RED: given up while the disk stood', i2);
+
+  { const dir = run('refused', usage(1)); fs.writeFileSync(path.join(dir, 'agent-b.jsonl'), usage(2)); const x = tailerOf(dir);
+    x.d.refuse = (word) => word === 'read agent-a.jsonl'; await armed(x); await x.t.drain(); const first = x.noted.join(); x.d.refuse = null; await x.t.drain(); x.t.stop();
+    ok(first === 'r2' && x.noted.join() === 'r2,r1' && x.d.did('open') === x.d.did('close'), 'a file that could not be read keeps no other one back and is read at the next look; each one opened is closed', { first, noted: x.noted }); }
+}
+report();

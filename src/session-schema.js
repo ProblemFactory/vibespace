@@ -218,7 +218,7 @@ const SESSION_FIELDS = {
   _goalElapsed:        { owner: 'goal',   persisted: 'wrapper', note: 'seconds used' },
   _goalTokensUsed:     { owner: 'goal',   persisted: 'wrapper', note: 'tokens used' },
   _prevGoal:           { owner: 'goal',   persisted: 'wrapper', note: 'replaced goal for /goal resume' },
-  _lastGoalStatusUuid: { owner: 'goal',   persisted: null,      note: 'JSONL goal_status dedup cursor' },
+  _lastGoalStatusUuid: { owner: 'goal',   persisted: null,      note: 'JSONL goal_status dedup cursor; before the first record, the mark of the look under way (look-N): a press nulls it' },
   _goalJsonlFetchAt:   { owner: 'goal',   persisted: null,      note: 'remote transcript pull throttle for goal sync' },
 
   // model / billing identity

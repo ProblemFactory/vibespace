@@ -3,19 +3,56 @@
 // ORCH tier: reads the session transcript tail for the JSONL-only goal_status
 // attachments (never on stream-json stdout) and mirrors them into wrapper
 // meta + client broadcasts.
+// THE READ IS OFF THE HUB'S LOOP (B-54e3, 主开发 r15710, H3): the check stands at every turn's end of a conversation with a goal, twice, and
+// asked the CLI's folder on the loop: a home that stood for a minute held the whole hub at the next turn's end. Each call on that disk takes
+// the one turn its roads share (src/disk-turn.js); a conversation has ONE look out, and an ask that comes meanwhile has the file looked at
+// once more when it ends (the record may have been written after the read).
+// WHAT MAY MOVE WHILE THE FILE IS READ is asked again when the answer lands: a goal the person set, cleared or resumed, another conversation
+// under the session, a session that ended. An answer about what was is dropped: «goal met» of the goal before would clear the one just set.
 const fs = require('fs');
-const { readWholeSync } = require('../read-exact.js');   // r7700: the hub's one counted reader (the short-read law)
-const path = require('path');
+const { readWhole } = require('../read-exact.js');   // r7700: the hub's one counted reader (the short-read law)
+const { claudeProjects } = require('../disk-turn.js');
 
-function create({ hosts, broadcastToSession, findSessionJsonlPath }) {
+const TAIL = 65536;
+
+/** the newest goal_status record a transcript's text holds, or null */
+function latestIn(content) {
+  let latest = null;
+  for (const line of content.split('\n')) {
+    if (!line.includes('"goal_status"')) continue;
+    try {
+      const rec = JSON.parse(line);
+      if (rec.type === 'attachment' && rec.attachment?.type === 'goal_status') latest = rec;
+    } catch {}
+  }
+  return latest;
+}
+
+/** `findPath(claudeSessionId, cwd, {call, known})` → a promise of the transcript's path | null (src/session-store.js findSessionJsonlPathAsync) */
+function create({ hosts, broadcastToSession, findPath, activeSessions, call = claudeProjects, fsp = fs.promises }) {
+const looks = new WeakMap();   // session → { out: the look under way, again: asked meanwhile, key, fp: where its transcript was found }
+let marks = 0;
+
+/** a file's last TAIL bytes from their first whole line, or the whole of a shorter one; a short count is thrown (r7717) */
+async function tailOf(fp) {
+  const fh = await call(() => fsp.open(fp, 'r'));
+  try {
+    const { size } = await call(() => fh.stat()), from = Math.max(0, size - TAIL), buf = Buffer.alloc(size - from);
+    await call(() => readWhole(fh, buf, 0, buf.length, from));
+    const text = buf.toString('utf-8');
+    return from ? text.slice(text.indexOf('\n') + 1) : text;
+  } finally { await call(() => fh.close()); }
+}
+
 // ── Native goal status sync (Claude) ──
 // /goal runs natively in the CLI (Stop hook drives continuation + met
 // detection), but goal_status attachments are JSONL-only — they are NOT
 // emitted on stream-json stdout (same gap class as subagent messages,
 // anthropics/claude-code#8262). After each turn we tail the session JSONL for
 // the newest goal_status and sync session state from it.
+/** → a promise that settles when this conversation's looks have ended (never rejects); nobody has to wait for it */
 function checkClaudeGoalStatus(session, id) {
-  if (!session.claudeSessionId) return;
+  if (!session.claudeSessionId) return Promise.resolve();
   // Remote session: goal_status attachments land in the transcript ON THE
   // HOST — the local data/remote-jsonl cache only refreshes at attach/history
   // fetches, so met-detection could lag arbitrarily (audit 2.192.0). Kick a
@@ -28,69 +65,65 @@ function checkClaudeGoalStatus(session, id) {
       hosts.fetchSessionJsonl(session.host, session.claudeSessionId).catch(() => {});
     }
   }
-  try {
-    const fp = findSessionJsonlPath(session.claudeSessionId, session.cwd || '');
-    if (!fp) return;
-    const stat = fs.statSync(fp);
-    const TAIL = 65536;
-    let content;
-    if (stat.size > TAIL) {
-      const fd = fs.openSync(fp, 'r');
-      try {
-        const buf = Buffer.alloc(TAIL);
-        const n = readWholeSync(fd, buf, 0, TAIL, stat.size - TAIL);   // r7700 / r7717: the whole window or «not read» (ESHORTREAD into this try's catch)
-        content = buf.toString('utf-8', 0, n);
-        content = content.slice(content.indexOf('\n') + 1);
-      } finally { fs.closeSync(fd); }
-    } else {
-      content = fs.readFileSync(fp, 'utf-8');
-    }
-    // Newest goal_status record wins
-    let latest = null;
-    for (const line of content.split('\n')) {
-      if (!line.includes('"goal_status"')) continue;
-      try {
-        const rec = JSON.parse(line);
-        if (rec.type === 'attachment' && rec.attachment?.type === 'goal_status') latest = rec;
-      } catch {}
-    }
-    if (!latest || latest.uuid === session._lastGoalStatusUuid) return;
-    session._lastGoalStatusUuid = latest.uuid;
-    const a = latest.attachment;
-    const prevGoal = session._goal;
-    if (a.durationMs) session._goalElapsed = a.durationMs;
-    if (a.tokens) session._goalTokensUsed = a.tokens;
-    if (a.met) {
-      if (prevGoal) session._prevGoal = prevGoal;
-      session._goal = null;
-      session._goalStatus = 'complete';
-      const reason = (a.reason || '').slice(0, 300);
+  let L = looks.get(session);
+  if (!L) looks.set(session, L = { out: null, again: false, key: null, fp: null });
+  if (L.out) { L.again = true; return L.out; }
+  L.out = (async () => {
+    try { do { L.again = false; await look(session, id, L); } while (L.again && stands(session, id)); }
+    catch {}   // not read: nothing is decided, the re-check or the next turn's end asks again
+    finally { L.out = null; }
+  })();
+  return L.out;
+}
+const stands = (session, id) => activeSessions.get(id) === session;
+
+async function look(session, id, L) {
+  // A press nulls the cursor (ws-handler's set-goal and resume). Where no record was taken yet it is null already, so the look leaves a mark
+  // of its own there: whatever stood in the cursor at the ask and stands there at the answer says «no press between»
+  if (session._lastGoalStatusUuid == null) session._lastGoalStatusUuid = `look-${++marks}`;
+  const cursor = session._lastGoalStatusUuid, goal = session._goal, conv = session.claudeSessionId, key = `${conv}\n${session.cwd || ''}`;
+  if (L.key !== key) { L.key = key; L.fp = null; }
+  const fp = L.fp = await findPath(conv, session.cwd || '', { call, known: L.fp });
+  if (!fp) return;
+  const latest = latestIn(await tailOf(fp));   // Newest goal_status record wins
+  if (!latest || !stands(session, id) || session.claudeSessionId !== conv) return;
+  if (session._lastGoalStatusUuid !== cursor || session._goal !== goal) return;
+  if (latest.uuid === cursor) return;
+  session._lastGoalStatusUuid = latest.uuid;
+  const a = latest.attachment;
+  const prevGoal = session._goal;
+  if (a.durationMs) session._goalElapsed = a.durationMs;
+  if (a.tokens) session._goalTokensUsed = a.tokens;
+  if (a.met) {
+    if (prevGoal) session._prevGoal = prevGoal;
+    session._goal = null;
+    session._goalStatus = 'complete';
+    const reason = (a.reason || '').slice(0, 300);
+    broadcastToSession(session, id, {
+      type: 'goal-updated', sessionId: id, goal: null, goalStatus: 'complete',
+      goalElapsed: session._goalElapsed || 0,
+      statusMsg: `Goal met: ${a.condition}${reason ? `\n${reason}` : ''}`,
+    });
+    // Sync the wrapper meta too — the CLI already cleared its goal natively,
+    // but the wrapper can't see that (attachments are JSONL-only). Without
+    // this, a server restart would restore a stale "active" goal from meta.
+    // (/goal clear on an already-cleared goal is a synthetic no-op.)
+    // B-fcd6 (主开发 r5988 M1): this clear is the HUB's own (nobody pressed) — it names its origin, so a Stop's hold stands through it
+    if (session.pty) { try { session.pty.write(JSON.stringify({ type: 'set-goal', goal: null, webui_origin: 'goal-sync' }) + '\n'); } catch {} }
+  } else if (a.condition) {
+    const changed = session._goal !== a.condition;
+    session._goal = a.condition;
+    session._goalStatus = 'active';
+    if (changed || a.durationMs) {
       broadcastToSession(session, id, {
-        type: 'goal-updated', sessionId: id, goal: null, goalStatus: 'complete',
+        type: 'goal-updated', sessionId: id, goal: a.condition, goalStatus: 'active',
         goalElapsed: session._goalElapsed || 0,
-        statusMsg: `Goal met: ${a.condition}${reason ? `\n${reason}` : ''}`,
+        statusMsg: a.sentinel && changed ? `Goal set: ${a.condition}` : null,
       });
-      // Sync the wrapper meta too — the CLI already cleared its goal natively,
-      // but the wrapper can't see that (attachments are JSONL-only). Without
-      // this, a server restart would restore a stale "active" goal from meta.
-      // (/goal clear on an already-cleared goal is a synthetic no-op.)
-      // B-fcd6 (主开发 r5988 M1): this clear is the HUB's own (nobody pressed) — it names its origin, so a Stop's hold stands through it
-      if (session.pty) { try { session.pty.write(JSON.stringify({ type: 'set-goal', goal: null, webui_origin: 'goal-sync' }) + '\n'); } catch {} }
-    } else if (a.condition) {
-      const changed = session._goal !== a.condition;
-      session._goal = a.condition;
-      session._goalStatus = 'active';
-      if (changed || a.durationMs) {
-        broadcastToSession(session, id, {
-          type: 'goal-updated', sessionId: id, goal: a.condition, goalStatus: 'active',
-          goalElapsed: session._goalElapsed || 0,
-          statusMsg: a.sentinel && changed ? `Goal set: ${a.condition}` : null,
-        });
-      }
     }
-  } catch {}
+  }
 }
 
   return { checkClaudeGoalStatus };
 }
-module.exports = { create };
+module.exports = { create, latestIn, TAIL };

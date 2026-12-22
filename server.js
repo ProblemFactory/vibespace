@@ -23,7 +23,7 @@ const { sameToken } = require('./src/pairing-token'); // B-8dda: a vsst_ compare
 const { createMessageManager, feedLive, feedPeerCard } = require('./src/normalizers');
 const { Telemetry } = require('./src/telemetry');
 const { SyncStore } = require('./src/sync-store');
-const { cwdToProjectDir, SessionMessages, findSessionJsonlPath, dedupWebuiSockets } = require('./src/session-store');
+const { cwdToProjectDir, SessionMessages, findSessionJsonlPathAsync, dedupWebuiSockets } = require('./src/session-store');
 const { addressableId } = require('./src/claude-lock-capture'); // verify r5 (channel-withdraw): the roster's own-id rule — a pending fork is nobody's address
 const { readChildPids } = require('./src/cli-identity');   // THE process reader — /proc first, ONE `ps` table where there is none, never a fork per item
 const { CodexSessionMessages } = require('./src/codex-session-store');
@@ -393,7 +393,7 @@ function resizeSessionToMin(session, sessionId) {
 const { checkClaudeGoalStatus } = require('./src/server/goal-sync.js').create({
   hosts: { get fetchSessionJsonl() { return hosts.fetchSessionJsonl.bind(hosts); } }, // lazy — hosts is created later in boot order
   broadcastToSession,
-  findSessionJsonlPath: (...a) => findSessionJsonlPath(...a),
+  findPath: findSessionJsonlPathAsync, activeSessions,   // B-54e3: the transcript is looked for and read off this loop
 });
 // ── Session stdout engine (src/server/session-stdout.js, decomposition #6) ──
 // setupSessionPty + attachToDtach + the session-meta store.

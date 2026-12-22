@@ -402,19 +402,23 @@ console.log('§1b the block\'s follow (its readers\' S1 / S3 / N4 / N8 / N9 / N1
   { // (主开发 09:53Z, 4) THE TAILER KEEPS NO SECOND POLL — by behaviour: the door refuses (fs.watch throws ENOSPC), the tailer arms on
     // an existing folder; the door's poll is closed (its pollers back to 0) and the tailer's own poll carries the folder
     const TSRC = fs.readFileSync(path.join(REPO, 'src/workflow-usage-tailer.js'), 'utf8');
-    const tailerRun = (mod) => {
+    const tailerRun = async (mod) => {
       WD.resetForTest(); WD.configure({ log: () => {} });
       const dir = fs.mkdtempSync(path.join(TMP, 'tail-'));
       const saved = fs.watch; fs.watch = () => { throw enospc(); };
       let t = null, out = null;
-      try { t = mod.createWorkflowTailer({ dir, onRecord: () => {}, pollMs: 60000 }); out = { armed: t.armed(), pollers: WD.status().pollers, ownPoll: !!t._state.poll, watcher: t._state.watcher }; }
+      try {
+        t = mod.createWorkflowTailer({ dir, onRecord: () => {}, pollMs: 60000 });
+        for (let i = 0; i < 2000 && !t.armed(); i++) await new Promise((r) => setTimeout(r, 5));   // it asks for the folder off the loop and arms then: the door refuses until it has
+        out = { armed: t.armed(), pollers: WD.status().pollers, ownPoll: !!t._state.poll, watcher: t._state.watcher };
+      }
       finally { fs.watch = saved; try { t && t.stop(); } catch { } WD.resetForTest(); }
       return out;
     };
-    const real = tailerRun(require(path.join(REPO, 'src/workflow-usage-tailer.js')));
+    const real = await tailerRun(require(path.join(REPO, 'src/workflow-usage-tailer.js')));
     ok(!!real && real.armed && real.pollers === 0 && real.ownPoll && real.watcher === null, 'N8 by behaviour: the door refuses, the tailer arms — the door\'s poll is closed (0 pollers) and the tailer\'s own poll carries the folder', real);
     let ct = null; try { ct = M.load('src/workflow-usage-tailer.js', anchored(TSRC, '      if (st.watcher && st.watcher.polled) { st.watcher.close(); st.watcher = null; }', '', 'the tailer\'s close cut'), 'tailer-no-close'); } catch (e) { ct = { error: String((e && e.message) || e).slice(0, 160) }; }
-    const c = ct.error ? null : tailerRun(ct);
+    const c = ct.error ? null : await tailerRun(ct);
     ok(!!c && c.pollers === 1, `CONTROL (the tailer's close cut${ct.error ? ` — NOT BUILT: ${ct.error}` : ''}): the door's poll stays beside the tailer's own (${c && c.pollers} poller)`, c);
   }
   { // N4 «every few seconds at most» stays true however many poll; N9 a filing that keeps failing is said ONCE a limit
