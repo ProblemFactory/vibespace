@@ -28,8 +28,10 @@
 //     an append) is matched on the whole lines BEFORE it, and the next append starts on a fresh line (R2) — the fragment then stands as a line
 //     of its own, which no later life takes for a record of W (it does not parse). AT is nought, and said by the
 //     session's id, where W holds no whole line, is not in the stream (the stream is wholly newer: the downtime's own loss) or the places
-//     passed their bound. A trim appends only what lies past AT, then AT drops by the cut; a whole read joins the head, the held cuts and
-//     the ring's RAW text from AT's place in it (R3). Each record enters the head once; an idle life adds no byte.
+//     passed their bound. BEFORE ITS FIRST USE by a whole read or a cut the head's end is compared with ALL of the stream up to AT — not equal
+//     gives nought, said (主开发 r15103 (A)). A trim appends only what lies past AT, then AT drops by the cut; a whole read joins the head,
+//     the held cuts and the ring's RAW text from AT's place in it (R3). Each record enters the head once; an idle life adds no byte. A head
+//     that cannot be read for a cut fails the keep by its code (r15103 (1)): the cut is held, never appended over an end not known.
 //   - THE STOP's HAND (r14919 (1) (2); round 395 R4 R5) — server.js's ORDERED stop (never the crash road: there the hole is the release's)
 //     calls handAtStop() AFTER the rank-0 pass: every session that keeps a head queues the stream past AT (the waiting cuts, then the ring's
 //     whole record lines) on its own queue, and the exit's last flush writes it at rank 1, after the other stores of the rank. ONE budget
@@ -133,7 +135,7 @@ function holdCut(session, sid, text, log) {
 function boundHeld(session, sid, log) {
   const H = session._headHeld || [];
   let n = H.reduce((m, t) => m + t.length, 0);
-  while (n > QUEUE_MAX && H.length > 1) { n -= H.shift().length; if (!session._headHeldCut) { session._headHeldCut = true; try { log(`[journal-head] ${sid}: the cuts kept in memory passed their bound — the oldest goes`); } catch { } } }
+  while (n > QUEUE_MAX && H.length > 1) { const gone = H.shift().length; n -= gone; if (session._headAt > 0) session._headAt = Math.max(0, session._headAt - gone); if (!session._headHeldCut) { session._headHeldCut = true; try { log(`[journal-head] ${sid}: the cuts kept in memory passed their bound — the oldest goes`); } catch { } } }
 }
 
 /** The session's one queue on the store writer (made at its first cut). The file 0600; NO folder mode asked (round 354 S4: a store's
@@ -301,30 +303,60 @@ function headEndSync(file, max = W_MAX, sid = null) {
 
 /** W (round 395 R1 R2 M3): the whole RECORD lines of a head's end, by the one filter — a torn last line left out, and so is A FRAGMENT AN
  *  EARLIER KILL LEFT: the next append ended its line, and past the record's first keys it is shaped as one, but it does not parse and no
- *  ring ever held it ('' when none). PURE */
+ *  ring ever held it ('' when none). A last line that lacks only its line break parses: it is a whole record (主开发 r15103 (2)). PURE */
 function wOf(end) {
   if (!end || !end.exists) return '';
-  const t = String(end.text || '');
   let w = '';
-  for (const l of recordLinesOf(end.torn ? t.slice(0, t.lastIndexOf('\n') + 1) : t).split('\n')) if (l && parses(l)) w += l + '\n';
+  for (const l of recordLinesOf(end.text).split('\n')) if (l && parses(l)) w += l + '\n';
   return w;
 }
 const parses = (l) => { try { JSON.parse(l); return true; } catch { return false; } };
+/** THIS HUB LIFE's STREAM, whole record lines in order: the cuts held in memory (a keep that failed), the cuts waiting, the ring. PURE */
+const streamOf = (s) => (s._headHeld || []).join('') + (s._headPend || []).join('') + recordLinesOf(RING.wholeLines(s.buffer));
+/** DOES THE HEAD's END HOLD ALL OF `want` (whole record lines of the stream)? `pages`: the head's newest text, oldest first. Both walked
+ *  from the end, line by line, each byte for byte; a head's line that is no record or does not parse (a fragment an earlier kill left) is
+ *  passed over. PURE */
+function endHolds(pages, want) {
+  let p = want.length;   // what of `want` is still to be met
+  for (let i = pages.length - 1; i >= 0 && p > 0; i--) {
+    const t = pages[i];
+    for (let e = t.endsWith('\n') ? t.length - 1 : t.length; e >= 0 && p > 0;) {
+      const from = e > 0 ? t.lastIndexOf('\n', e - 1) + 1 : 0, l = lineOf(t.slice(from, e)), at = p - 1 - l.length;
+      e = from - 1;
+      if (!l) continue;
+      if (at >= 0 && (at === 0 || want.charCodeAt(at - 1) === 10) && want.startsWith(l, at)) p = at;
+      else if (isRecordLine(l) && parses(l)) return false;
+    }
+  }
+  return p === 0;
+}
+/** AT IS SURE BEFORE ITS FIRST USE (主开发 r15103 (A)): W tells the place by the head's last 16 KiB alone — a head with a hole or a turn before
+ *  them would be taken for one that holds the whole ring up to there, and what it lacks drawn nowhere and kept nowhere. So the first whole
+ *  read or the first cut of a life compares the head's end (`pages`) with ALL of the stream up to AT: not equal ⇒ AT nought, said by the
+ *  session's id — twice drawn is better than lost. Once a life; never at the attach or the stop. In the ring line. */
+function judgeAt(session, sid, pages, log) {
+  if (!session || session._headAt === undefined || session._headIdent === 'sure') return;
+  session._headIdent = 'sure';
+  const at = session._headAt, stream = at > 0 ? streamOf(session) : '';
+  if (!(at > 0) || (stream.length >= at && endHolds(pages, stream.slice(0, at)))) return;
+  session._headAt = 0;
+  try { log(`[journal-head] ${sid}: its kept head does not hold all of this life's stream up to its own end — joined from the stream's start (some may repeat, none is lost)`); } catch { }
+}
+
 /** THE IDENTITY (r14919; round 395): AT for this hub life from the head's end `end` and the stream now (the waiting cuts, then the ring's
  *  whole record lines) — W and the stream by the ONE filter (the hub's own lines never in either, M3). A TORN last line (a kill during an
  *  append) is matched on the whole lines BEFORE it, and the next append starts on a fresh line (R2). NEVER A MATCH IT DID NOT MAKE
  *  (r14919 (4)): no whole record line in W, W not found in the stream, or its places past their bound (M2) ⇒ AT nought, said by the
  *  session's id (every record of the stream is appended: some may repeat, none is lost). A head never kept (no file): AT nought, nothing
- *  said. */
+ *  said. An end that could not be read never comes here (identify: AT stays open). */
 function setIdentity(session, sid, end, log) {
   const say = (why) => { try { log(`[journal-head] ${sid}: ${why} — this hub life's records joined from the stream's start (some may repeat, none is lost)`); } catch { } };
   session._headAt = 0;
-  if (!end || !end.exists) { if (end && end.failed) { session._headFresh = true; say('its kept head could not be read'); } else if (end && end.empty) say('its kept head is empty'); return; }   // unread: its last byte is not known either — the next append starts on a fresh line
+  if (!end || !end.exists) { if (end && end.empty) say('its kept head is empty'); return; }
   if (end.torn) session._headFresh = true;   // R2: the next append starts on a fresh line
   const w = typeof end.w === 'string' ? end.w : wOf(end);
   if (!w) { say(end.torn ? 'its kept head holds no whole line before its torn last one' : 'its kept head holds no whole line'); return; }
-  const stream = (session._headPend || []).join('') + recordLinesOf(RING.wholeLines(session.buffer));
-  const f = RING.atFind(stream, w);
+  const f = RING.atFind(streamOf(session), w);
   if (!f.at) say(f.passed ? `its kept head's end met more than ${RING.MAX_CANDIDATES} places of this life's stream (the places compared passed their bound)` : 'its kept head\'s end is not in this life\'s stream (the stream is newer)');
   else if (end.torn) { try { log(`[journal-head] ${sid}: its kept head ends on a torn line — matched on the whole lines before it; the next append starts on a fresh line`); } catch { } }
   session._headAt = f.at;
@@ -337,21 +369,30 @@ function lifeOf(session, sid, { buffersDir = null, log = WARN, writer = null } =
   if (!file) return;
   session._headIdent = true;
   LIVES.set(file, { session, sid, buffersDir, log, writer });   // the writer handed at the first use (a suite's own; the hub's: none — the store writer)
-  const step = () => identify(session, sid, file, log, { leaveOpen: true });
+  const step = () => identify(session, sid, file, log).catch(() => { });   // left open, said there
   session._headChain = (session._headChain || Promise.resolve()).then(step, step);
 }
 /** THE IDENTITY's ONE PASS: the head's end read, then AT decided in the ring line (one that stands already is never decided again). A READ THAT
- *  FAILED IS ASKED AGAIN (one passing error at the attach fixed AT at nought for the life, and the whole overlap was appended a second time):
- *  the attach's and a whole read's leave AT OPEN — said once by the session's id — and the next cut or whole read asks again; a CUT, which
- *  must go somewhere, takes the failure as r14919 (4) has it (AT nought, said). → the end read */
-async function identify(session, sid, file, log, { leaveOpen = false } = {}) {
+ *  FAILED LEAVES AT OPEN (one passing error at the attach fixed AT at nought for the life, and the whole overlap was appended a second time):
+ *  said once by the session's id, thrown by its code — the next cut or whole read asks again. */
+async function identify(session, sid, file, log) {
   const end = await headEnd(file, W_MAX, sid).catch((e) => ({ exists: false, failed: (e && e.code) || 'EHEADREAD' }));
   await RING.inLine(async () => {
     if (session._headAt !== undefined) return;
-    if (!leaveOpen || !end.failed) { setIdentity(session, sid, end, log); return; }
+    if (!end.failed) { setIdentity(session, sid, end, log); return; }
     if (session._headIdent !== 'open') { session._headIdent = 'open'; try { log(`[journal-head] ${sid}: the end of its kept head could not be read (${end.failed}) — asked again at its next cut or whole read`); } catch { } }
   });
-  return end;
+  if (session._headAt === undefined) throw Object.assign(new Error('the end of the kept head could not be read'), { code: end.failed || 'EHEADREAD' });
+}
+/** AT, KNOWN AND SURE, FOR A CUT: asked again when the attach left it open, then compared with the head's end read back as far as AT goes (the
+ *  bytes of the stream up to it and one page) — one read more, once a life. Throws by the code of a read that failed: the cut's keep fails by
+ *  it (主开发 r15103 (1)). */
+async function placeForCut(session, sid, file, { buffersDir, log }) {
+  if (session._headAt === undefined) await identify(session, sid, file, log);
+  if (session._headIdent === 'sure') return;
+  if (!(session._headAt > 0)) { session._headIdent = 'sure'; return; }
+  const pages = await readHead(session, sid, { buffersDir, max: Buffer.byteLength(streamOf(session).slice(0, session._headAt)) + PAGE });
+  await RING.inLine(async () => judgeAt(session, sid, pages, log));
 }
 /** THE ATTACH (src/server/stdout/acp-events.js, a store that keeps heads): the identity read starts at the session's first attach of a hub
  *  life, so a stop rarely finds it unread */
@@ -370,7 +411,9 @@ function applyCut(session, K, text) {
  *  src/server/stdout/acp-events.js): its cut part's record lines kept PAST AT (the restart seam, r14919) —
  *  waiting in order behind the life's identity read, each cut applied in the session's own chain (and the first after a torn line on a
  *  fresh line). The cut COUNT moves here, synchronously, before the ring is cut (round 354 M1: a whole read reading the head meanwhile reads
- *  it again). Never throws — a cut it could not take is said by the session's id (round 397). */
+ *  it again). A head that could not be read for it (its end, or the compare of (A)) FAILS THE KEEP by its code (主开发 r15103 (1)): this cut and
+ *  every later one are held in memory, whole; AT stays as it is — open, or found and not sure — and counts from the held cuts' start, where the
+ *  whole read asks it. Never throws — a cut it could not take is said by the session's id (round 397). */
 function keepCut(session, sid, cutText, opts = {}) {
   try {
     if (!session || session._headEnded) return;   // M3: an ended session keeps nothing
@@ -389,8 +432,9 @@ function keepCut(session, sid, cutText, opts = {}) {
     lifeOf(session, sid, opts);   // the life's identity, the chain's first step (once)
     const P = session._headPend || (session._headPend = []);
     P.push(text);   // waits in order: the identity reads it as the stream's start; the stop's hand takes it if the chain never ran
-    const take = () => { if (P.length) applyCut(session, K, P.shift()); };
-    const step = () => (session._headAt === undefined ? identify(session, sid, K.file, opts.log || WARN).then(take) : take());   // the attach left AT open (its read failed): asked again, and decided here
+    const log = opts.log || WARN;
+    const take = () => { if (!P.length) return; const t = P.shift(); if (session._headFailed) holdCut(session, sid, t, log); else applyCut(session, K, t); };
+    const step = () => (session._headFailed || session._headIdent === 'sure' ? take() : placeForCut(session, sid, K.file, { buffersDir: opts.buffersDir, log }).catch((e) => failed(session, sid, e, log)).then(take));
     session._headChain = (session._headChain || Promise.resolve()).then(step, step);
   } catch (e) { try { (opts.log || WARN)(`[journal-head] ${sid}: a cut of its ring could not be handed to its kept head (${(e && e.code) || (e && e.name) || 'Error'}) — what that cut held is not kept`); } catch { } }   // round 397: never a silent lost cut; r14954: the error by its code, else its name — never its message (the journal's law)
 }
@@ -401,12 +445,13 @@ function keepCut(session, sid, cutText, opts = {}) {
  *  ONLY «NO SUCH FILE» IS NO HEAD (主开发 r15075 (a)): any other failure of either file (an input-output error, a file it may not open)
  *  fails the read by its own code — the reader answers the ring and says «not loaded», the page asks again; never a history without its
  *  older part that says it is loaded.
+ *  `max`: a cut's compare reads less (placeForCut) — it judges no read bound.
  *  → [page text…], oldest first */
-async function readHead(session, sid, { buffersDir } = {}) {
+async function readHead(session, sid, { buffersDir, max = READ_MAX } = {}) {
   const file = headFileOf(buffersDir, sid);
   if (!file) return [];
   const files = [];
-  let left = READ_MAX;
+  let left = Math.min(max, READ_MAX);
   for (const f of [file, `${file}.1`]) {   // the newest first: the live file, then the rotated copy's end
     if (!(left > 0)) break;
     let fh = null;
@@ -414,7 +459,7 @@ async function readHead(session, sid, { buffersDir } = {}) {
       fh = await fs.promises.open(f, 'r');
       const { size } = await fh.stat();
       if (!(size > 0)) continue;
-      if (size > left && session && !session._headPassed) session._headPassed = true;   // S1 (round 354): the head passed its read bound — held as a failed keep is
+      if (max >= READ_MAX && size > left && session && !session._headPassed) session._headPassed = true;   // S1 (round 354): the head passed its read bound — held as a failed keep is
       const n = Math.min(size, left), dec = new StringDecoder('utf8'), pages = [], buf = Buffer.alloc(Math.min(PAGE, n));
       let carry = '', first = n < size;
       for (let at = size - n; at < size;) {
@@ -454,6 +499,7 @@ function readerWords(store, session, sid, { buffersDir = null, ringOnly = false 
  *  taken — the reader folds what the stream writes after it, M2) } */
 async function wholeText(session, sid, { buffersDir } = {}) {
   lifeOf(session, sid, { buffersDir });   // r14919: a whole read before any trim is the life's first use — its identity, the chain's first step
+  const log = (LIVES.get(headFileOf(buffersDir, sid)) || {}).log || WARN;   // the journal its life was begun with
   for (let round = 0; round < RING.TAIL_ROUNDS; round++) {
     // round 371 MUST 1: THE COUNT BEFORE THE AWAITS — read at the top of the round, before the chain and the landing: a cut the stream makes
     // in the gap before the ring line (it has left the ring and is not landed) moves it, and the round runs again (its awaits cover that cut)
@@ -464,8 +510,7 @@ async function wholeText(session, sid, { buffersDir } = {}) {
     // AT left open by the attach (its read of the head's end failed): asked again here; not read this time either — the read fails by that
     // code, as the head's own read does (the page asks again), and AT stays open: never the ring joined over an end not known
     if (session && session._headAt === undefined && headFileOf(buffersDir, sid)) {
-      const end = await identify(session, sid, headFileOf(buffersDir, sid), WARN, { leaveOpen: true });
-      if (session._headAt === undefined) throw Object.assign(new Error('the end of the kept head could not be read'), { code: end.failed || 'EHEADREAD' });
+      await identify(session, sid, headFileOf(buffersDir, sid), log);
     }
     // round 371 (3): A LANDING THAT DOES NOT LAND is never read as landed — the writer answering false at its bound (a slow data disk) while
     // the keep stands: the read fails by its own code, the reader says «not loaded» and the page's re-ask reads again (a failed keep's cuts
@@ -482,13 +527,15 @@ async function wholeText(session, sid, { buffersDir } = {}) {
       // the ring's WHOLE LINES alone: a record half arrived now comes whole with the tail the reader folds after this snapshot (src/acp-message-manager.js
       // _foldTail) — taken as it stood, neither half parsed and the record was in no history (主开发 r15075, the follow's own read)
       const snapshot = RING.wholeLines(session && session.buffer), held = session && session._headHeld ? session._headHeld.slice() : [];
-      const parts = pages.concat(held);
       // r14919: THE RING FROM AT — the chain awaited above applied every waiting cut, so AT counts from the ring's start (exact: no seam
-      // is asked, the trailing pages are never searched). A ring whose identity is nought is joined whole. Round 395 R3: from AT's PLACE in
-      // the ring's RAW text — what lies past it reaches the reader as the ring shows it (the hub's own lines, a permission answer's echo)
-      const at = (session && session._headAt) || 0;
-      if (!at) return { parts, ring: snapshot, snapshot };
-      return { parts, ring: snapshot.slice(rawPlaceOf(snapshot, at)), snapshot };
+      // is asked, the trailing pages are never searched), or from the held cuts' where the keep failed before it was used (主开发 r15103 (1)).
+      // A ring whose identity is nought is joined whole. (A): at the life's first use the pages are compared with all of the stream up to AT.
+      // Round 395 R3: from AT's PLACE in the ring's RAW text — what lies past it reaches the reader as the ring shows it (the hub's own
+      // lines, a permission answer's echo)
+      judgeAt(session, sid, pages, log);
+      let at = (session && session._headAt) || 0; const past = [];
+      for (const t of held) { if (at >= t.length) at -= t.length; else { past.push(t.slice(at)); at = 0; } }
+      return { parts: pages.concat(past), ring: snapshot.slice(rawPlaceOf(snapshot, at)), snapshot };
     });
     if (got) return got;
   }

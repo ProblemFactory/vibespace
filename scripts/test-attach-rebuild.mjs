@@ -1586,7 +1586,7 @@ console.log('— ⑤ row B-422c: a rebuild of a history the reader refused (notL
             const cut2 = [4, 5, 6, 7, 8].map((k) => R(k)).join('');
             M.keepCut(s2, sid, cut2, { buffersDir: dir, writer: syncWriter() }); await s2._headChain;
             const head = fs.readFileSync(file, 'utf8');
-            return { head, counts: [1, 2, 3, 4, 5, 6, 7, 8].map((k) => countOf(head, k)), acks: head.includes('_stdin_ack'), joined: s2._headIdent === true && s2._headAt === 0 };   // the identity answered; AT spent by the cut
+            return { head, counts: [1, 2, 3, 4, 5, 6, 7, 8].map((k) => countOf(head, k)), acks: head.includes('_stdin_ack'), joined: s2._headIdent === 'sure' && s2._headAt === 0 };   // the identity answered and compared with the whole overlap; AT spent by the cut
           };
           const HDplain = require(mcA('b54e3-head-plain', REPO).write('src/server/journal-head.js', anchA(hdSrc, '    const text = recordLinesOf(RING.wholeLines(cutText));', '    const text = String(cutText || \'\');   // B-54e3 RED: the plain cut handed whole\n', 'b54e3-head-plain'), 'b54e3-head-plain'));
           const L2 = await twoLives(HD, 'lives'), L2R = await twoLives(HDplain, 'lives-red');
@@ -1986,7 +1986,7 @@ console.log('— ⑤ row B-422c: a rebuild of a history the reader refused (notL
             // 主开发 r15103 (1): THE FIRST TRIM CANNOT READ THE HEAD's END (an input-output error at its open, planted here) — the keep fails by that
             // code, nothing is appended, this cut and the next are held in memory; once the disk answers the whole read asks the seam of the
             // held cuts too: every record once, and the head as it was. RED: any failure is no head — the overlap on disk twice, for good
-            const HDendAny = require(mcA('b54e3-r15103-end', REPO).write('src/server/journal-head.js', anchA(hdSrc, "    } catch (e) { if (!(e && e.code === 'ENOENT')) throw Object.assign(new Error('the end of the kept head could not be read'), { code: (e && e.code) || 'EHEADREAD' }); } finally {", '    } catch { /* B-54e3 RED: any failure is no head */ } finally {', 'b54e3-r15103-end'), 'b54e3-r15103-end'));
+            const HDendAny = require(mcA('b54e3-r15103-end', REPO).write('src/server/journal-head.js', anchA(hdSrc, "    } catch (e) { if (!(e && e.code === 'ENOENT')) { failedRead = (e && e.code) || 'EHEADREAD'; break; } } finally {", '    } catch { /* B-54e3 RED: any failure is no head */ } finally {', 'b54e3-r15103-end'), 'b54e3-r15103-end'));
             const endUnread = async (M, tag) => {
               const dir = dirOf(tag), sid = `sess-${tag}`, file = path.join(dir, `${sid}.head`), at = { buffersDir: dir, writer: syncWriter(), log: () => { } }, s = { backend: 'opencode', mode: 'chat', buffer: '' };
               fs.writeFileSync(file, R(1) + R(2) + R(3));
@@ -2004,10 +2004,11 @@ console.log('— ⑤ row B-422c: a rebuild of a history the reader refused (notL
 
             // 主开发 r15103 (2): A TORN LAST LINE AND THE WHOLE READ BEFORE THE FIRST TRIM — a hub killed inside an append: half a record at the head's
             // end, or a whole one that lacks only its line break. The seam is asked of whole lines alone, by the read and by the trim: every
-            // record once in the read, and in the head after the first trim. REDS: the read's seam asked of the pages as read — the overlap
-            // twice; the trim's asked of what ends in a line break — the record without one twice in the head
-            const HDtornRead = require(mcA('b54e3-r15103-torn', REPO).write('src/server/journal-head.js', anchA(hdSrc, "whole = pages.slice(0, -1).concat(wholeEnd(pages[pages.length - 1] || ''));", 'whole = pages;   // B-54e3 RED: the pages as read', 'b54e3-r15103-torn'), 'b54e3-r15103-torn'));
-            const HDbareEnd = require(mcA('b54e3-r15103-bare', REPO).write('src/server/journal-head.js', anchA(hdSrc, 'RING.seamOverlap(wholeEnd(end.text), text)', "RING.seamOverlap(end.text.slice(0, end.text.lastIndexOf('\\n') + 1), text)", 'b54e3-r15103-bare'), 'b54e3-r15103-bare'));
+            // record once in the read, and in the head after the first trim. REDS (the restart seam's form): the end asked as read, its torn line
+            // with it — AT nought, the overlap twice; asked of what ends in a line break alone — the place found one record short, the compare
+            // with the whole overlap ((A)) then says no: AT nought, the overlap twice in the head
+            const HDtornRead = require(mcA('b54e3-r15103-torn', REPO).write('src/server/journal-head.js', anchA(hdSrc, "if (l && parses(l)) w += l + '\\n';", "if (l) w += l + '\\n';   // B-54e3 RED: the end as read, its torn line with it", 'b54e3-r15103-torn'), 'b54e3-r15103-torn'));
+            const HDbareEnd = require(mcA('b54e3-r15103-bare', REPO).write('src/server/journal-head.js', anchA(hdSrc, 'of recordLinesOf(end.text).split(', "of recordLinesOf(end.text.slice(0, end.text.lastIndexOf('\\n') + 1)).split(", 'b54e3-r15103-bare'), 'b54e3-r15103-bare'));
             const tornRead = async (M, tag, end) => {
               const dir = dirOf(tag), sid = `sess-${tag}`, file = path.join(dir, `${sid}.head`), s = { backend: 'opencode', mode: 'chat', buffer: R(2) + R(3) + R(4) + R(5) };
               fs.writeFileSync(file, R(1) + R(2) + end);
@@ -2019,7 +2020,7 @@ console.log('— ⑤ row B-422c: a rebuild of a history the reader refused (notL
             const HALF = R(3).slice(0, 60), BARE = R(3).trimEnd();
             const FT = { half: await tornRead(HD, 'torn-half', HALF), bare: await tornRead(HD, 'torn-bare', BARE) };
             const FTR = { half: await tornRead(HDtornRead, 'torn-half-red', HALF), bare: await tornRead(HDbareEnd, 'torn-bare-red', BARE) };
-            ok([FT.half, FT.bare].every((x) => allOnce(x) && x.head === '1,1,1,1') && FTR.half.seen.join() === '1,2,1,1,1' && FTR.half.said === null && FTR.bare.head === '1,1,2,1',
+            ok([FT.half, FT.bare].every((x) => allOnce(x) && x.head === '1,1,1,1') && FTR.half.seen.join() === '1,2,1,1,1' && FTR.half.said === null && FTR.bare.head === '1,2,2,1',
               `B-54e3 r15103 (2): a head that ends in a torn line meets the seeded ring at its whole lines — every record once in the read before any trim and in the head after it (${JSON.stringify(FT)}); RED (the pages as read; the trim's end cut at the last line break): the overlap twice (${JSON.stringify(FTR)})`, JSON.stringify({ FT, FTR }));
           }
 
@@ -2103,7 +2104,7 @@ console.log('— ⑤ row B-422c: a rebuild of a history the reader refused (notL
           // head past its read bound holds the session whole (a small-bound copy). RED: the bound's word removed — it reads its ring alone
           const smallSrc = anchA(anchA(hdSrc, 'const READ_MAX = 32 * 1024 * 1024;', 'const READ_MAX = 4096;   // a test-sized bound', 'b54e3-s1-bound'), 'const PAGE = 1024 * 1024;', 'const PAGE = 1024;   // a test-sized page', 'b54e3-s1-page');
           const HDsmall = require(mcA('b54e3-s1', REPO).write('src/server/journal-head.js', smallSrc, 'b54e3-s1'));
-          const HDsmallR = require(mcA('b54e3-s1r', REPO).write('src/server/journal-head.js', anchA(smallSrc, '      if (size > left && session && !session._headPassed) session._headPassed = true;', '      /* B-54e3 RED: no bound word */', 'b54e3-s1r'), 'b54e3-s1r'));
+          const HDsmallR = require(mcA('b54e3-s1r', REPO).write('src/server/journal-head.js', anchA(smallSrc, '      if (max >= READ_MAX && size > left && session && !session._headPassed) session._headPassed = true;', '      /* B-54e3 RED: no bound word */', 'b54e3-s1r'), 'b54e3-s1r'));
           const bound = async (M, tag) => {
             const dir = dirOf(tag), sid = `sess-s1-${tag}`, s = { backend: 'opencode', mode: 'chat', buffer: R(99) };
             fs.writeFileSync(path.join(dir, `${sid}.head`), Array.from({ length: 60 }, (_, k) => R(k)).join(''));
@@ -2112,7 +2113,7 @@ console.log('— ⑤ row B-422c: a rebuild of a history the reader refused (notL
             return { pages: pages.length, whole: pages.every((p) => p.endsWith('\n')), held: M.onlyHere(store, s), ring: M.ringReadable(store, s) };
           };
           const B1 = await bound(HDsmall, 's1'), B1R = await bound(HDsmallR, 's1-red');
-          const M5 = { line: /async function wholeText\([^)]*\) \{[\s\S]{0,2000}const got = await RING\.inLine\(async \(\) => \{/.test(hdSrc), pages: B1.pages > 1 && B1.whole };
+          const M5 = { line: /async function wholeText\([^)]*\) \{[\s\S]{0,3200}const got = await RING\.inLine\(async \(\) => \{/.test(hdSrc), pages: B1.pages > 1 && B1.whole };
           ok(M5.line && M5.pages && B1.held === true && B1.ring === false && B1R.ring === true,
             `B-54e3 ROUND 354 M5 (b) (c) + S1: the whole read in the one ring line, the head in pages of whole lines (${JSON.stringify(M5)}); past its read bound the session is held whole (${JSON.stringify(B1)}); RED (no bound word): it reads its ring alone (${JSON.stringify(B1R)})`, JSON.stringify({ M5, B1, B1R }));
 
@@ -2183,7 +2184,7 @@ console.log('— ⑤ row B-422c: a rebuild of a history the reader refused (notL
           // joins the ring from AT — every record once, no page searched. RED: the ring joined whole (AT ignored at the read) — the overlap drawn twice
           const pageSrc = anchA(hdSrc, 'const PAGE = 1024 * 1024;', 'const PAGE = 65536;   // a test-sized page', 'b54e3-b');
           const HDpage = require(mcA('b54e3-b', REPO).write('src/server/journal-head.js', pageSrc, 'b54e3-b'));
-          const HDpageR = require(mcA('b54e3-br', REPO).write('src/server/journal-head.js', anchA(pageSrc, '      if (!at) return { parts, ring: snapshot, snapshot };\n', '      return { parts, ring: snapshot, snapshot };   // B-54e3 RED: the ring whole, AT ignored\n', 'b54e3-br'), 'b54e3-br'));
+          const HDpageR = require(mcA('b54e3-br', REPO).write('src/server/journal-head.js', anchA(pageSrc, '      let at = (session && session._headAt) || 0; const past = [];\n', '      let at = 0; const past = [];   // B-54e3 RED: the ring whole, AT ignored\n', 'b54e3-br'), 'b54e3-br'));
           const longSeam = async (M, tag) => {
             const dir = dirOf(tag), sid = `sess-b-${tag}`;
             const recsAll = Array.from({ length: 6000 }, (_, k) => R(k, `seam record ${k} ` + 'q'.repeat(150)));
@@ -2447,11 +2448,12 @@ console.log('— ⑤ row B-422c: a rebuild of a history the reader refused (notL
 
           // RS0 THE HEAD's END NOT READ AT THE ATTACH (主开发 r15095, the moved seam's own read): one passing error there leaves AT open, said once —
           // a whole read under the same error says «not loaded» by its code, the next one asks again and draws every record once, and so does a
-          // cut that comes first; a cut whose own ask fails too takes AT nought (some repeat, none lost). With a live file that cannot be read
+          // cut that comes first; a cut whose own ask fails too fails the keep by its code (主开发 r15103 (1)): nothing appended, the cut held,
+          // every record once in the whole read after. With a live file that cannot be read
           // over a rotated copy that can, the copy's end is never taken for the head's. REDS: the attach's failure decides AT for the life —
           // the overlap twice in the read and in the head; the look going on to the rotated copy — the live file's records twice
           {
-            const ATTACH_DECIDES = anchA(hdSrc, '    if (!leaveOpen || !end.failed) { setIdentity(session, sid, end, log); return; }', '    { setIdentity(session, sid, end, log); return; }   // B-54e3 RED: the attach\'s failure decides', 'b54e3-rs-open');
+            const ATTACH_DECIDES = anchA(hdSrc, '    if (!end.failed) { setIdentity(session, sid, end, log); return; }', '    { setIdentity(session, sid, end, log); return; }   // B-54e3 RED: the attach\'s failure decides', 'b54e3-rs-open');
             const LOOKS_ON = anchA(hdSrc, "{ failedRead = (e && e.code) || 'EHEADREAD'; break; }", "{ failedRead = (e && e.code) || 'EHEADREAD'; }", 'b54e3-rs-lookson');
             const badOpen = async (f, job) => { const was = fs.promises.open; fs.promises.open = (p, ...a) => (p === f ? Promise.reject(Object.assign(new Error('a stand-in input-output error'), { code: 'EIO' })) : was.call(fs.promises, p, ...a)); try { return await job(); } finally { fs.promises.open = was; } };
             const nine = (t) => Array.from({ length: 9 }, (_, i) => countOf(t, i + 1)).join('');
@@ -2466,16 +2468,49 @@ console.log('— ⑤ row B-422c: a rebuild of a history the reader refused (notL
               await badOpen(file, async () => { M.noteLife(s, sid, at); await s._headChain; out.open = s._headAt === undefined; if (cutFails) await cut(); else if (!cutFirst) out.bad = (await read()).why; });
               if (!cutFails) { if (!cutFirst) out.read = await read(); await cut(); }
               out.head = nine((old ? fs.readFileSync(`${file}.1`, 'utf8') : '') + fs.readFileSync(file, 'utf8')); out.after = (await read()).seen;
-              out.said = [said.filter((l) => l.includes('could not be read (EIO) — asked again')).length, said.filter((l) => l.includes('could not be read — this hub life')).length];
+              out.said = [said.filter((l) => l.includes('could not be read (EIO) — asked again')).length, said.filter((l) => l.includes('could not be read or written (EIO)')).length];
               return out;
             };
             const O = { read: await opened(hdSrc, 'open-read'), cut: await opened(hdSrc, 'open-cut', { cutFirst: true }), fails: await opened(hdSrc, 'open-fails', { cutFails: true }), old: await opened(hdSrc, 'open-old', { old: true }) };
             const OR = { read: await opened(ATTACH_DECIDES, 'open-red-read'), old: await opened(LOOKS_ON, 'open-red-old', { old: true }) };
             const ONES = '111111111', wholeO = (x) => x.open && x.after === ONES && x.head === '111111110' && x.said.join() === '1,0';
             ok(wholeO(O.read) && O.read.bad === 'EIO' && O.read.read.why === null && O.read.read.seen === ONES && wholeO(O.cut) && wholeO(O.old) && O.old.bad === 'EIO' && O.old.read.seen === ONES
-              && O.fails.open && O.fails.said.join() === '1,1' && O.fails.head === '112222110' && O.fails.after === '112222111'
-              && !OR.read.open && OR.read.read.seen === '112222111' && OR.read.head === '112222110' && !OR.old.open && OR.old.read.seen === '112222111',
-              `B-54e3 RS0: the head's end not read at the attach leaves AT open, said once — asked again by the next whole read or cut, every record once (${JSON.stringify(O)}); RED (the attach's failure decides; the look goes on to the rotated copy): the overlap twice (${JSON.stringify(OR)})`, JSON.stringify({ O, OR }));
+              && O.fails.open && O.fails.said.join() === '1,1' && O.fails.head === '111111000' && O.fails.after === ONES
+              && !OR.read.open && OR.read.read.seen === '112222111' && OR.read.head === '112222110' && !OR.old.open && OR.old.read.seen === '222222111',
+              `B-54e3 RS0: the head's end not read at the attach leaves AT open, said once — asked again by the next whole read or cut, every record once; a cut whose own ask fails fails the keep by its code and is held (${JSON.stringify(O)}); RED (the attach's failure decides; the look goes on to the rotated copy): the overlap twice (${JSON.stringify(OR)})`, JSON.stringify({ O, OR }));
+          }
+
+          // RS0 (A) AT IS SURE BEFORE ITS FIRST USE (主开发 r15103) — records of about 3 KiB; a head with a HOLE before its last 16 KiB (5-6 are in no
+          // head) whose end stands in the next life's ring: the head's last lines find the place, the compare with ALL of the ring up to it says
+          // no — AT nought, said once, and 5-6 are drawn by the first whole read, and kept by the first cut. A whole head with a fragment of an
+          // earlier kill and an old hub's line in it compares equal: every record once; the first cut opens the head once more, a later one not
+          // at all; a compare that cannot read fails the keep by its code, every record once after. RED: the place by the last lines alone —
+          // 5-6 in neither part, for good
+          {
+            const L3 = (k) => R(k, `record ${k} ` + 'w'.repeat(3000)), long = (a, b) => Array.from({ length: b - a + 1 }, (_, i) => L3(a + i)).join('');
+            const HUBS = JSON.stringify({ ts: '2026-12-21T09:29:00.000Z', type: 'acp', kind: 'user', msgId: 'm-old', content: 'asked before', _fromWebui: true }) + '\n';
+            const BY_W = anchA(hdSrc, '  if (!(at > 0) || (stream.length >= at && endHolds(pages, stream.slice(0, at)))) return;\n', '  return;   // B-54e3 RED: the place by the head\'s last lines alone\n', 'b54e3-rs-byw');
+            const sixteen = (t) => Array.from({ length: 16 }, (_, i) => t.split(`"text":"record ${i + 1} w`).length - 1).join('');
+            const sure = async (src, tag, { hole = false, cut = false, bad = false } = {}) => {
+              const M = freshHD(tag, src), dir = dirOf(tag), sid = `sess-${tag}`, file = path.join(dir, `${sid}.head`), said = [], opens = [];
+              fs.writeFileSync(file, hole ? long(1, 4) + long(7, 14) : long(1, 5) + L3(6).slice(0, 100) + '\n' + HUBS + long(6, 14));
+              const s = await lifeAt(M, dir, sid, long(3, 16), { said }), byW = s._headAt === long(3, 14).length;   // the attach: the place by the head's last lines
+              const cutOf = async (text, left, fails) => {
+                const was = fs.promises.open; let n = 0;
+                fs.promises.open = (p, ...a) => { if (p === file) { n++; if (fails) return Promise.reject(Object.assign(new Error('a stand-in input-output error'), { code: 'EIO' })); } return was.call(fs.promises, p, ...a); };
+                try { M.keepCut(s, sid, text, { buffersDir: dir, writer: syncWriter(), log: (l) => said.push(l) }); s.buffer = left; await s._headChain; } finally { fs.promises.open = was; }
+                opens.push(n);
+              };
+              if (cut) { await cutOf(long(3, 12), long(13, 16), bad); await cutOf(long(13, 15), L3(16), false); }
+              const seen = sixteen(recs(await M.wholeText(s, sid, { buffersDir: dir })));
+              return { byW, seen, said: said.filter((l) => l.includes(sid) && /does not hold all of this life's stream/.test(l)).length, opens: opens.join(), failed: s._headFailed || null, sure: s._headIdent === 'sure' };
+            };
+            const ALL = '1'.repeat(16), HOLED = '1122112222222211';
+            const Q = { read: await sure(hdSrc, 'sure-read'), cut: await sure(hdSrc, 'sure-cut', { cut: true }), bad: await sure(hdSrc, 'sure-bad', { cut: true, bad: true }), holeRead: await sure(hdSrc, 'sure-hole', { hole: true }), holeCut: await sure(hdSrc, 'sure-hole-cut', { hole: true, cut: true }) };
+            const QR = { read: await sure(BY_W, 'byw-hole', { hole: true }), cut: await sure(BY_W, 'byw-hole-cut', { hole: true, cut: true }) };
+            ok(Object.values(Q).every((x) => x.byW && x.sure) && [Q.read, Q.cut, Q.bad].every((x) => x.seen === ALL && x.said === 0) && Q.cut.opens === '1,0' && Q.bad.opens === '1,0' && Q.bad.failed === 'EIO' && Q.cut.failed === null
+              && [Q.holeRead, Q.holeCut].every((x) => x.seen === HOLED && x.said === 1) && [QR.read, QR.cut].every((x) => x.seen === '1111001111111111' && x.said === 0),
+              `B-54e3 RS0 (A): the place found by the head's last lines is compared with all of the ring up to it before the first whole read or cut uses it — a head with a hole gives AT nought, said once, nothing lost; a whole one every record once, one more read a life (${JSON.stringify(Q)}); RED (the last lines alone): 5-6 in neither part (${JSON.stringify(QR)})`, JSON.stringify({ Q, QR }));
           }
 
           // RS1 THREE LIVES AND A FOURTH (a stop's hand; an idle life; a downtime in which the wrapper wrote 11-15 and its own ring let 1-5 go;
@@ -2499,6 +2534,19 @@ console.log('— ⑤ row B-422c: a rebuild of a history the reader refused (notL
           const RS1 = await fourLives(hdSrc, 'rs1', { idleRuns: 20 }), RS1R = await fourLives(NO_HAND, 'rs1-nohand'), RS2R = await fourLives(NO_AT_STOP, 'rs1-noat', { idleRuns: 3 });
           ok(RS1.counts.every((n) => n === 1) && RS1.idle === 0 && RS1.grew === 0 && RS1R.counts.slice(0, 5).every((n) => n === 0) && RS2R.grew > 0,
             `B-54e3 THE RESTART SEAM RS1/RS2: three lives and a fourth (a stop's hand, an idle life, a downtime, another stop) — every record once in the fourth life's whole read, the idle life adds 0 bytes, twenty idle restarts grow the head by 0 (${JSON.stringify(RS1)}); RED (no hand at the stop): the downtime's records 1-5 in neither part (${JSON.stringify(RS1R.counts)}); RED (AT ignored at the stop): each idle restart grows the head (${RS2R.grew})`, JSON.stringify({ RS1, RS1R, RS2R }));
+
+          // A PICTURE OF 900 000 CHARACTERS, WHOLE IN THE RING AND NOT CUT YET (主开发 r15103): the wrapper's own ring (800 000) cannot hold it, so the
+          // next life's ring begins after it — the ordered stop's hand has put it in the head: every record once. RED: no hand (the release, and
+          // still a crash) — the picture and all before it gone
+          const picture = async (src, tag) => {
+            const dir = dirOf(tag), sid = `sess-pic-${tag}`, PIC = R(10, 'P'.repeat(900000));
+            const M1 = freshHD(`${tag}-1`, src); await lifeAt(M1, dir, sid, recRange(1, 9) + PIC); M1.handAtStop({ log: () => { } });
+            const M2 = freshHD(`${tag}-2`, src), s = await lifeAt(M2, dir, sid, recRange(11, 12)), t = recs(await M2.wholeText(s, sid, { buffersDir: dir }));
+            return { pic: t.split(PIC).length - 1, rest: [1, 2, 3, 4, 5, 6, 7, 8, 9, 11, 12].map((k) => countOf(t, k)).join('') };
+          };
+          const PC = await picture(hdSrc, 'pic'), PCR = await picture(NO_HAND, 'pic-red');
+          ok(PC.pic === 1 && PC.rest === '1'.repeat(11) && PCR.pic === 0 && PCR.rest === '00000000011',
+            `B-54e3 THE RESTART SEAM, a picture of 900 000 characters whole in the ring at an ordered stop: in the head, every record once after the restart (${JSON.stringify(PC)}); RED (no hand): the picture and all before it gone (${JSON.stringify(PCR)})`, JSON.stringify({ PC, PCR }));
 
           // RS3 A CUT INSIDE A HANDED BLOCK: life one's stop handed 1-10; life two's ring (6-12) is trimmed of 6-9 — wholly inside the head:
           // nothing appended, AT drops; its stop hands 11-12. RED: AT not used at a trim — the cut appended again
@@ -2618,8 +2666,8 @@ console.log('— ⑤ row B-422c: a rebuild of a history the reader refused (notL
           // M1 A SEND LEAVES AT TRUE (主开发 r15075) — life one's stop handed 1-10; life two's ring is seeded with 1-10 (AT at its end); the agent
           // says 11-14; a person's send goes through THE CHAT RING's trim (src/chat-ring.js trimRing), which only appends to a ring whose store
           // keeps heads; the agent says 15-16; a whole read, then the ring's one bound and the stop — every record once in the read and in the
-          // head. RED: the ring not marked (the train's road): 1-12 leave it, handed to nobody and AT unmoved — the read drops the newest
-          // records, the head never holds 11-12
+          // head. RED: the ring not marked (the train's road): 1-12 leave it, handed to nobody and AT unmoved — 11-12 are in neither part (the
+          // place compared with the ring before its first use, r15103 (A), is found untrue: before it the read dropped the newest records too)
           const chatCut = async (kept, tag) => {
             const dir = dirOf(tag), sid = `sess-m1-${tag}`;
             const M1 = freshHD(`${tag}-1`); await lifeAt(M1, dir, sid, recRange(1, 10)); M1.handAtStop({ log: () => { } });
@@ -2636,14 +2684,14 @@ console.log('— ⑤ row B-422c: a rebuild of a history the reader refused (notL
             return { read: counts(whole, 16), head: counts(headOf(dir, sid), 16) };
           };
           const M1C = await chatCut(true, 'm1'), M1R = await chatCut(false, 'm1-red');
-          ok(M1C.read.every((n) => n === 1) && M1C.head.every((n) => n === 1) && M1R.read.slice(12).every((n) => n === 0) && M1R.head.slice(10, 12).every((n) => n === 0),
-            `B-54e3 ROUND 395 M1 (主开发 r15075): after a restart a send leaves AT true — the ring it appends to is not cut there, and the ring's one bound moves AT: every record once in the read (${JSON.stringify(M1C.read)}) and in the head (${JSON.stringify(M1C.head)}); RED (the send cuts the ring, its cut handed to nobody): the read drops the newest records (${JSON.stringify(M1R.read)}), the head never holds 11-12 (${JSON.stringify(M1R.head)})`, JSON.stringify({ M1C, M1R }));
+          ok(M1C.read.every((n) => n === 1) && M1C.head.every((n) => n === 1) && M1R.read.slice(10, 12).every((n) => n === 0) && M1R.read.slice(12).every((n) => n === 1) && M1R.head.slice(10, 12).every((n) => n === 0),
+            `B-54e3 ROUND 395 M1 (主开发 r15075): after a restart a send leaves AT true — the ring it appends to is not cut there, and the ring's one bound moves AT: every record once in the read (${JSON.stringify(M1C.read)}) and in the head (${JSON.stringify(M1C.head)}); RED (the send cuts the ring, its cut handed to nobody): the read has no 11-12 (${JSON.stringify(M1R.read)}), the head never holds them (${JSON.stringify(M1R.head)})`, JSON.stringify({ M1C, M1R }));
 
           // M2 THE IDENTITY IN THE RING LINE, its places bounded — (i) while the hub's one ring line is held, a life's identity waits (AT not set)
           // and is set once the line is let go. RED: the base's form (a plain continuation) sets AT under the held line. (ii) the pure rule: more
           // than MAX_CANDIDATES places that fail the compare — AT nought, «passed», said by the session's id; within the bound the match; RED:
           // no bound — every place compared
-          const NO_LINE = anchA(hdSrc, '  const decide = (end) => RING.inLine(async () => { if (session._headAt === undefined) setIdentity(session, sid, end, log); });', '  const decide = async (end) => { if (session._headAt === undefined) setIdentity(session, sid, end, log); };   // B-54e3 RED: the identity outside the ring line', 'b54e3-m2-red');
+          const NO_LINE = anchA(hdSrc, '  await RING.inLine(async () => {\n    if (session._headAt !== undefined) return;\n', '  await ((job) => job())(async () => {   // B-54e3 RED: the identity outside the ring line\n    if (session._headAt !== undefined) return;\n', 'b54e3-m2-red');
           const heldLine = async (src, tag, waitMs) => {
             const dir = dirOf(tag), sid = `sess-m2-${tag}`, file = path.join(dir, `${sid}.head`), M = freshHD(tag, src);
             fs.writeFileSync(file, recRange(1, 3));
