@@ -1,7 +1,6 @@
 {
 "scripts/test-agent-env.mjs": 2,
 "scripts/test-agentd-dial.mjs": 3,
-"scripts/test-agentd-transfer.mjs": 1,
 "scripts/test-agentd-worker-pool.mjs": 1,
 "scripts/test-agy-harness-wrappers.mjs": 1,
 "scripts/test-antigravity-session.mjs": 2,
@@ -81,7 +80,6 @@
 "scripts/test-exit-access-ui.mjs": 1,
 "scripts/test-exit-forensics-pins.mjs": 6,
 "scripts/test-exit-forensics.mjs": 16,
-"scripts/test-exit-run.mjs": 1,
 "scripts/test-fork-restore.mjs": 3,
 "scripts/test-fork-resumed-parent.mjs": 1,
 "scripts/test-frp-own-run.mjs": 3,
@@ -135,7 +133,6 @@
 "scripts/test-window-dialog.mjs": 2,
 "scripts/test-window-drag-ui.mjs": 1,
 "scripts/test-window-targets.mjs": 3,
-"scripts/test-windows-device-fs.mjs": 1,
 "scripts/test-wrapper-births.mjs": 1,
 "scripts/test-wrapper-dead-handover.mjs": 2,
 "scripts/test-wrapper-files.mjs": 1,

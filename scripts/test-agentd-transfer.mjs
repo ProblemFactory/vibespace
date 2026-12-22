@@ -21,8 +21,9 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { createRequire } from 'node:module';
-import { scratch, stampScratchRun } from './scratch.mjs';
+import { scratch, stampScratchRun, endDaemonsAndWait } from './scratch.mjs';
 import { verdictOf, gateOf } from './lib/check.mjs';
+import { PI } from './lib/ends-by-identity.mjs';   // B-a2fc slice A3: the agent's own birth record, read as the process it names
 const require = createRequire(import.meta.url);
 const REPO = path.resolve(new URL('..', import.meta.url).pathname);
 const E = require(path.join(REPO, 'src/exit-reach.js'));
@@ -38,10 +39,11 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const SCR = scratch('xfer'); // /tmp/vs-xfer-<pid>
 fs.mkdirSync(SCR, { recursive: true });
 stampScratchRun(SCR);
-const pids = [];
-const cleanup = () => { for (const p of pids) { try { process.kill(p, 'SIGTERM'); } catch { } } try { fs.rmSync(SCR, { recursive: true, force: true }); } catch { } };
+// B-a2fc slice A3 (主开发 r15040): every agent under the WHOLE scratch root is ended by its own birth record (endDaemonsAndWait) and
+// waited for, then the root goes — on exit and on SIGTERM, SIGINT and SIGHUP; never by the number in its lock file
+const cleanup = () => { try { endDaemonsAndWait(SCR); } catch { } try { fs.rmSync(SCR, { recursive: true, force: true }); } catch { } };
 process.on('exit', cleanup);
-for (const sig of ['SIGINT', 'SIGTERM']) process.on(sig, () => { cleanup(); process.exit(1); });
+for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(sig, () => { cleanup(); process.exit(1); });
 const shaFile = (f) => { const h = crypto.createHash('sha256'); const fd = fs.openSync(f, 'r'); const b = Buffer.alloc(1 << 20); let n; while ((n = fs.readSync(fd, b, 0, b.length, null)) > 0) h.update(b.subarray(0, n)); fs.closeSync(fd); return h.digest('hex'); };
 const MiB = 1024 * 1024;
 const WIN = E.TRANSFER_WINDOW_BYTES;
@@ -65,7 +67,6 @@ process.env.VIBESPACE_AGENTD_ROOT = root;
 const { DeviceManager } = require(path.join(REPO, 'src/agentd/client.js'));
 const newDm = async () => { const dm = new DeviceManager({ dataDir, bundlePath: bundle, version: '0.0.0-t', nodeModules: path.join(REPO, 'node_modules'), log: () => {} }); await dm.connect(); return dm; };
 const dm = await newDm();
-try { pids.push(Number(String(fs.readFileSync(path.join(root, 'state', 'agentd.lock'), 'utf8')).trim())); } catch { }
 
 // the hub: the real manager over a hosts stub whose machine is the real agent (`wrap` lets a leg intercept device calls)
 let wrap = (d) => d;
@@ -208,5 +209,13 @@ await section('⑥ never a shell: the agent spawned nothing during any transfer'
 });
 
 try { dm.stop(); } catch { }
+// THE AGENT ENDS WITH THE SUITE (B-a2fc slice A3): judged by its OWN birth record (<root>/state/agentd.birth: its number, its start, its boot)
+{
+  const agent = (() => { try { const b = JSON.parse(fs.readFileSync(path.join(root, 'state', 'agentd.birth'), 'utf8')); return PI.identityFromToken(Number(b.pid), String(b.start || ''), String(b.boot || '')); } catch { return null; } })();
+  const stands = () => !!agent && PI.aliveIdentity(agent) === true;
+  ok(stands(), 'RED CONTROL: after dm.stop() the agent its root\'s birth record names still runs (stop closes the link, never the agent)');
+  const end = endDaemonsAndWait(SCR);
+  ok(gateOf(agent) && gateOf(end.pids.includes(agent.pid)) && gateOf(end.gone) && !stands(), `the end names that agent by its birth record, and it is gone (${end.pids.length} ended${end.killed ? ', by the hard signal' : ''})`);
+}
 console.log(fail ? `\n${fail} FAILED (${pass} passed)` : `\nALL PASS (${pass})`);
 process.exit(fail ? 1 : 0);

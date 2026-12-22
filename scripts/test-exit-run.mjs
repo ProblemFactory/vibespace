@@ -49,8 +49,9 @@ import { execFile, execFileSync, spawn, spawnSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { mutantCopies, copiesCensus } from './mutant-copy.mjs';
 import { judgeInChild } from './work-meter.mjs';
-import { scratch, stampScratchRun, anchored } from './scratch.mjs';
+import { scratch, stampScratchRun, anchored, endDaemonsAndWait } from './scratch.mjs';
 import { verdictOf, gateOf } from './lib/check.mjs';
+import { PI } from './lib/ends-by-identity.mjs';   // B-a2fc slice A3: an agent's own birth record, read as the process it names
 const require = createRequire(import.meta.url);
 const REPO = path.resolve(new URL('..', import.meta.url).pathname);
 const XS = require(path.join(REPO, 'src/exit-shell.js'));
@@ -81,10 +82,12 @@ const auditLines = (mgr, dataDir) => { const out = [], ids = new Set(); let t = 
 const SCR = scratch('exo'); // /tmp/vs-exo-<pid>: the daemons' roots, the fake audits, the CLI's worlds
 fs.mkdirSync(SCR, { recursive: true });
 stampScratchRun(SCR);
-const daemonPids = [];
-const cleanup = () => { for (const p of daemonPids) { try { process.kill(p, 'SIGTERM'); } catch { } } try { fs.rmSync(SCR, { recursive: true, force: true }); } catch { } };
+// B-a2fc slice A3 (主开发 r15040): every agent under the WHOLE scratch root (each tag has a root of its own under it) is ended by its own
+// birth record and waited for (endDaemonsAndWait), then the root goes — on exit and on SIGTERM, SIGINT and SIGHUP; never by the number in
+// a lock file
+const cleanup = () => { try { endDaemonsAndWait(SCR); } catch { } try { fs.rmSync(SCR, { recursive: true, force: true }); } catch { } };
 process.on('exit', cleanup);
-for (const sig of ['SIGINT', 'SIGTERM']) process.on(sig, () => { cleanup(); process.exit(1); });
+for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(sig, () => { cleanup(); process.exit(1); });
 const execFileP = (f, a, o) => new Promise((res) => execFile(f, a, o, (err, stdout, stderr) => res({ err, stdout, stderr })));
 // the reader's view of a frame (test-peer-text-census's judge, spelled here for the one site this lane adds)
 const READER_DROP = /[\p{Cf}\u034F\u115F\u1160\u17B4\u17B5\u180B-\u180F\u3164\uFE00-\uFE0F\uFFA0\u{E0100}-\u{E01EF}\u0000-\u0008\u000E-\u001F\u007F-\u009F]/gu;
@@ -894,7 +897,6 @@ const realDaemon = async (bundle, tag) => {
   const { DeviceManager } = require(path.join(REPO, 'src/agentd/client.js'));
   const dm = new DeviceManager({ dataDir, bundlePath: bundle, version: '0.0.0-t', nodeModules: path.join(REPO, 'node_modules'), log: () => {} });
   const conn = await dm.connect();
-  try { daemonPids.push(Number(String(fs.readFileSync(path.join(root, 'state', 'agentd.lock'), 'utf8')).trim())); } catch { }
   return { dm, conn, root };
 };
 await section('§6 a REAL daemon from this tree\'s bundle: the capability, {shell} through sh -lc, a child that never started', async () => {
@@ -1723,6 +1725,14 @@ await section('§9c lane win-run-hide-console: the device\'s decoding and its ch
     ok(c.code === 0 && verdictOf(/exit 1 · 28\.3 s \(child 0\.1 s\) · cmd\.exe · decoded as UTF-8 \(console code page unknown\)/.test(L1)), '`vibespace-exit runs`: the 28.3 s run names the child\'s 0.1 s (the channel, not the command) and its fallback decoding', L1);
     ok(gateOf(/exit 1 · 0\.4 s · cmd\.exe {2}type gone\.txt/.test(L2)) && !/child|decoded/.test(L2 + L3), '…a GBK run within 2 s of its child says neither', [L2, L3]);
   } finally { srv.close(); }
+});
+
+await section('§12 every agent this suite started ends with it (B-a2fc slice A3): each judged by its OWN birth record (<root>/state/agentd.birth: number, start, boot)', async () => {
+  const born = fs.readdirSync(SCR).filter((n) => n.startsWith('root-')).map((n) => { try { const b = JSON.parse(fs.readFileSync(path.join(SCR, n, 'state', 'agentd.birth'), 'utf8')); return PI.identityFromToken(Number(b.pid), String(b.start || ''), String(b.boot || '')); } catch { return null; } }).filter(Boolean);
+  const stand = () => born.filter((id) => PI.aliveIdentity(id) === true), before = stand();
+  ok(before.length > 0, `RED CONTROL: before the end, ${before.length} of the ${born.length} agents the roots' birth records name still run (each leg's stop() closed a link, never an agent)`);
+  const end = endDaemonsAndWait(SCR);
+  ok(before.every((id) => end.pids.includes(id.pid)) && gateOf(end.gone) && stand().length === 0, `the end takes each of them by its birth record and waits: gone (${end.pids.length} ended${end.killed ? ', some by the hard signal' : ''})`, { ended: end.pids, before: before.map((x) => x.pid) });
 });
 
 console.log(fail ? `\n${fail} FAILED (${pass} passed)` : `\nALL PASS (${pass})`);

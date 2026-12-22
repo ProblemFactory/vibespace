@@ -19,9 +19,9 @@
 //   §7 verify-r2: the agent's shell probe — bounded, async, a shell counts only if it RAN a POSIX line, re-measured at
 //      every hello (one installed later is seen at the next link); an old agent's hub-side probe judges the same way; the
 //      Files refusals travel as CODES the client words (zh / ja); du's bound and a cross-drive move say what is left where.
-import './scratch.mjs';
+import { endDaemonsAndWait, scratchDir } from './scratch.mjs';
+import { PI } from './lib/ends-by-identity.mjs';   // B-a2fc slice A3: an agent's own birth record, read as the process it names
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { createRequire } from 'node:module';
@@ -41,11 +41,14 @@ const SKIPPED = [];
 const skip = (n) => { SKIPPED.push(n); console.log(`  SKIP ${n} — base ${BASE} not in this checkout — depth-1 clone`); };
 let pass = 0, fail = 0;
 const ok = (c, n, extra) => { if (c) { pass++; console.log('  ✓ ' + n); } else { fail++; console.error('  ✗ ' + n + (extra === undefined ? '' : ' — ' + JSON.stringify(extra).slice(0, 400))); } };
-const SCR = path.join(os.tmpdir(), `vs-wdfs-${process.pid}`);
-fs.mkdirSync(SCR, { recursive: true });
-const daemonPids = [];
-const cleanup = () => { for (const p of daemonPids) { try { process.kill(p, 'SIGTERM'); } catch { } } try { fs.rmSync(SCR, { recursive: true, force: true }); } catch { } };
+// B-a2fc slice A3 (主开发 r15040, slice A1's form): the root is minted by scratchDir under /tmp and STAMPED with this run's record; the end
+// is armed BEFORE the first start — on exit and on SIGTERM, SIGINT and SIGHUP — and ends every agent under the WHOLE root (each tag has a
+// root of its own under it) and waits for it (endDaemonsAndWait): this tree's agents by their own birth records, the old tree's agents,
+// which write none, by their script under the root; never by the number in a lock file. Then the root goes
+const SCR = scratchDir('wdfs');
+const cleanup = () => { try { endDaemonsAndWait(SCR); } catch { } try { fs.rmSync(SCR, { recursive: true, force: true }); } catch { } };
 process.on('exit', cleanup);
+for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(sig, () => process.exit(1));
 const rel = (src) => src.replace(/require\('\.\.\//g, `require('${path.join(REPO, 'src')}/`).replace(/require\('\.\//g, `require('${path.join(REPO, 'src/agentd')}/`);
 const relTop = (src) => src.replace(/require\('\.\//g, `require('${path.join(REPO, 'src')}/`);
 const baseOf = (file) => { try { return execFileSync('git', ['-C', REPO, 'show', `${BASE}:${file}`], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, stdio: ['ignore', 'pipe', 'ignore'] }); } catch { return null; } };
@@ -98,7 +101,6 @@ const realDaemon = async (bundle, tag, { windows = false, Client = CL } = {}) =>
   try {
     const dm = new Client.DeviceManager({ dataDir, bundlePath: bundle, version: '0.0.0-t', nodeModules: path.join(REPO, 'node_modules'), log: () => {} });
     const conn = await dm.connect();
-    try { daemonPids.push(Number(String(fs.readFileSync(path.join(root, 'state', 'agentd.lock'), 'utf8')).trim())); } catch { }
     return { dm, conn, root, home, dataDir, bundle };
   } finally { process.env.PATH = saved.PATH; process.env.HOME = saved.HOME; if (saved.ROOT === undefined) delete process.env.VIBESPACE_AGENTD_ROOT; else process.env.VIBESPACE_AGENTD_ROOT = saved.ROOT; }
 };
@@ -518,6 +520,20 @@ else {
     const x13 = await xdevMove(c13.dm, 'mv13');
     ok(x13.ea && /EACCES/.test(x13.ea.message) && x13.aLeft && x13.eb && /EACCES/.test(x13.eb.message), 'CONTROL c13 — the r1 move: a raw errno, and a partial copy left on the other drive', { a: x13.ea && x13.ea.message, aLeft: x13.aLeft, b: x13.eb && x13.eb.message });
   }
+}
+
+// ── EVERY AGENT ENDS WITH THE SUITE (B-a2fc slice A3) ── each root's own birth record (<root>/state/agentd.birth: number, start, boot)
+// is read as the process it names; the old tree's agents write none — their root's own pid file is only COMPARED with what the end took
+console.log('§8 every agent this suite started ends with it');
+{
+  const roots = fs.readdirSync(SCR).filter((n) => n.startsWith('root-')).map((n) => path.join(SCR, n, 'state'));
+  const bornOf = (st) => { try { const b = JSON.parse(fs.readFileSync(path.join(st, 'agentd.birth'), 'utf8')); return PI.identityFromToken(Number(b.pid), String(b.start || ''), String(b.boot || '')); } catch { return null; } };
+  const born = roots.map(bornOf).filter(Boolean), old = roots.filter((st) => !bornOf(st) && fs.existsSync(path.join(st, 'agentd.pid'))).map((st) => Number(fs.readFileSync(path.join(st, 'agentd.pid'), 'utf8')));
+  const standing = born.filter((id) => PI.aliveIdentity(id) === true);
+  ok(standing.length > 0, `RED CONTROL: before the end, ${standing.length} of the ${born.length} agents the roots' birth records name still run`);
+  const end = endDaemonsAndWait(SCR), left = born.filter((id) => PI.aliveIdentity(id) === true).length, oldMissed = old.filter((n) => !end.pids.includes(n));
+  ok(standing.every((id) => end.pids.includes(id.pid)) && end.gone === true && left === 0, `the end takes each of them by its birth record and waits: gone (${end.pids.length} ended${end.killed ? ', some by the hard signal' : ''}, ${left} left)`, { pids: end.pids, standing: standing.map((x) => x.pid) });
+  if (HAVE_BASE) ok(old.length >= 1 && oldMissed.length === 0, `the old tree's ${old.length} agents, which write no birth record, are taken by their script under the root`, { old, ended: end.pids });
 }
 
 if (SKIPPED.length) console.log(`\n${SKIPPED.length} skipped (never counted as passed) — base ${BASE} not in this checkout — depth-1 clone`);
