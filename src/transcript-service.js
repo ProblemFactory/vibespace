@@ -298,6 +298,7 @@ const mb = (n) => `${Math.round((Number(n) || 0) / 1048576)} MB`;
 const saidCloses = (faults, mark) => { if (Array.isArray(faults) && faults.length) console.warn(`[transcript] rescue: a file it opened could not be closed beside the transcript of ${convIdWords(mark)} (${faults.join('; ')})`); };
 const RANGE_BYTES = 4 * 1024 * 1024, RANGE_WAIT_MS = 10000, RANGE_LATE = Symbol('late');
 const FILE_FAULTS = new Set(['EACCES', 'EPERM', 'ENOENT', 'EIO', 'EISDIR', 'ENOTDIR', 'transcript-unreadable']);   // a range's failure that is the FILE's   // E4 stage 1: a range's records, the route's wait
+const NOT_THERE = new Set(['ENOENT', 'ENOTDIR', 'ENAMETOOLONG', 'ELOOP']), SEARCH_HOLD_MS = 60000;   // r15241: a place with no file (the worker's own answer; a name no folder can hold and a link that ends nowhere, as the finder's look read them); a search that ran out its bound is not sent again for a minute
 /** chat.hideEmptyHooks as the hub's own conversion reads it (server.js sets MessageManager.getSetting) — handed to the convert lane */
 const hideEmptyHooksNow = () => { try { const MM = require('./message-manager').MessageManager; return !MM.getSetting || MM.getSetting('chat.hideEmptyHooks') !== false; } catch { return true; } };
 const SEAM = require('./history-seam.js');   // PURE (E1, 主开发 r7068): the run rule every cut of the seam lands on
@@ -945,6 +946,42 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
     return localTranscriptPath(r);
   }
 
+  /** B-54e3 unit 3 (主开发 r15241): AN OLDER PAGE MAKES NO FILE CALL ON THE HUB's LOOP — a network disk that stopped answering held every
+   *  window of every person while one reader scrolled up. The PLACES come from memory (the store's `placesOf`: the find's own first
+   *  rungs, no read); what is there — or that nothing is — is said by `read` itself, in the transcript worker (its first call is the
+   *  file's stat); a place with no file hands on to the next; when memory names none that stands, the WORKER searches (searchPlace),
+   *  never a folder listing here. → { fp, out } | { fp, error } (a file that is there and could not be read) | { fp: null } (none on this
+   *  machine) | { fp: null, error } (the search itself was refused: not known, never «none») */
+  async function atPlace(r, read) {
+    const S = harnessOf(r.backend || 'claude').store || {};
+    const at = async (fp) => { try { return { fp, out: await read(fp) }; } catch (e) { return NOT_THERE.has(e && e.code) ? null : { fp, error: e }; } };
+    for (const fp of typeof S.placesOf === 'function' ? S.placesOf(r.sessionId, r.cwd) : []) { const got = await at(fp); if (got) return got; }
+    let found = null;
+    try { found = await searchPlace(r, S); } catch (e) { return { fp: null, error: e }; }
+    return (found && await at(found)) || { fp: null };
+  }
+  /** THE SEARCH, for a place memory does not name: the harness's own `locate` in the transcript worker, one a conversation in flight (a
+   *  second ask joins it); what it finds is remembered (`notePlace`), so the next page asks no search. A search that ran out its bound is
+   *  the storage's: said so, and no other of THAT HARNESS (its folders are the ones that did not answer) is sent for SEARCH_HOLD_MS (each
+   *  would end a worker the other conversations read through). A device agent has no such worker: its own locator, as before */
+  const searching = new Map(), searchHeld = new Map();   // key → the search in flight · harness → { until, e }
+  async function searchPlace(r, S) {
+    const CX = require('./adapters/codex.js');
+    if (typeof S.placesOf !== 'function' || CX.transcriptReadsInPlace()) return localTranscriptPathAsync(r);
+    const backend = r.backend || 'claude', key = JSON.stringify([backend, r.sessionId, r.cwd || '']);
+    let p = searching.get(key);
+    if (!p) {
+      const held = searchHeld.get(backend);
+      if (held && Date.now() < held.until) throw held.e;
+      p = CX.transcriptWorkerCall('locate', { backend, id: r.sessionId, cwd: r.cwd || '', path: true }, (e) => { throw e; })
+        .then((x) => { const fp = (x && x.fp) || null; if (fp && typeof S.notePlace === 'function') S.notePlace(r.sessionId, fp); return fp; })
+        .catch((e) => { if (e && e.deadline === true) { const until = Date.now() + SEARCH_HOLD_MS; Object.assign(e, { storageHung: true, retryAt: until }); searchHeld.set(backend, { until, e }); } throw e; })
+        .finally(() => { if (searching.get(key) === p) searching.delete(key); });
+      searching.set(key, p);
+    }
+    return p;
+  }
+
   /** Huge-file seek family — switched to the device AS ONE UNIT (2.293.0,
    *  once the daemon gained a searchFull op). This family speaks in FILE LINE
    *  NUMBERS: serving gapInfo/slabs from the device while search read a local
@@ -962,14 +999,15 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
     if (viaDev && viaDev.hasFile) return { gap: withMark(viaDev.gap, null, false), fp: DEVICE_HANDLE + r.host, hostFetchError: null };   // a paired machine's numbers never pass on (its road is closed: no mark)
     if (viaDev && viaDev.hasFile === false) return { gap: null, fp: null, hostFetchError: null };
     const hostFetchError = await refreshRemote(r, { throttled: !press });   // r8097 (1): the throttle is for what the page asks by itself — a person's press asks the machine
-    const fp = await localTranscriptPathAsync(r);
+    const at = await atPlace(r, (p) => jsonlGapInfoAsync(p, ceil, { always })), fp = at.fp;   // r15241: the place from memory, the file's facts and first line from the worker
     // 主开发 r7942: a fetch THROTTLED here (one a 10 s per conversation) asks nothing — the machine's last answer is read from the
     // harness's note, so a Retry soon after a failed probe is the same cause, never «no gap» read as the conversation's start
     const unanswered = r.host ? (() => { try { return harnessOf(r.backend || 'claude').store?.hostUnanswered?.(r.sessionId, r.host) || null; } catch { return null; } })() : null;   // r8097 (2)(3): its cause, that machine's
-    if (!fp || !fs.existsSync(fp)) return { gap: null, fp: null, hostFetchError: hostFetchError || (unanswered ? `its machine did not answer its last fetch (${unanswered})` : null), hostFetchCause: unanswered || (hostFetchError ? 'unreachable' : null) };
     let gap = null, refused = null, unreadable = null;
-    try { gap = withMark(await jsonlGapInfoAsync(fp, ceil, { always }), r.sessionId, mark); } catch (e) { if (e && e.code === 'transcript_reader_restarting') refused = e; else unreadable = readRefusal(e); }   // row B-422c: the reader's refusal carried to the route, never «no gap»; E1: an unreadable transcript is a cause too, never «no gap»
-    return { gap, fp, hostFetchError, ...(refused ? { refused } : {}), ...(unreadable ? { unreadable } : {}) };
+    try { if (at.error) throw at.error; if (fp) gap = withMark(at.out, r.sessionId, mark); } catch (e) { if (e && e.code === 'transcript_reader_restarting') refused = e; else unreadable = readRefusal(e); }   // row B-422c: the reader's refusal carried to the route, never «no gap»; E1: an unreadable transcript is a cause too, never «no gap»
+    const causes = { ...(refused ? { refused } : {}), ...(unreadable ? { unreadable } : {}) };
+    if (!fp) return { ...causes, gap: null, fp: null, hostFetchError: hostFetchError || (unanswered ? `its machine did not answer its last fetch (${unanswered})` : null), hostFetchCause: unanswered || (hostFetchError ? 'unreachable' : null) };
+    return { gap, fp, hostFetchError, ...causes };
   }
 
   /** Normalize one raw line-range slab (subagent records dropped to match the
@@ -1033,6 +1071,7 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
     if (named && !p.snap) return { refused: 'transcript-unreadable', why: 'results are answered with the run-snapped slab only' };
     let g;
     try { g = await gapInfo(ref); } catch (e) { if (!named) throw e; return namedRefusal(e); }
+    if (named && (g.refused || g.unreadable)) return namedRefusal(g.refused || g.unreadable);   // r15241: the place's own cause (a reader that refused, a file that could not be read), never «not on this machine»
     if (!g.fp) return named ? { refused: 'transcript-unreadable', why: 'not on this machine' } : { messages: [] };   // r10681 law 3: never an empty page in a cause's place
     if (!p.snap) return { messages: await gapSlab(ref, g.fp, Number(p.fromLine) || 0, Number(p.toLine) || 0) };
     try {

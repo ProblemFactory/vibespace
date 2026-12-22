@@ -152,7 +152,7 @@ function setup(ctx) {
       if (hostFetchCause === 'unwritten') return res.status(503).json({ error: 'copy-unwritten', code: 'copy-unwritten' });
       if (hostFetchCause === 'unreadable' || hostFetchCause === 'replaced') return res.status(503).json({ error: 'transcript-unreadable', code: 'transcript-unreadable' });
       return res.status(503).json({ error: 'device-unreachable', code: 'device-unreachable' }); }
-    if (!fp && !pageAsk) return res.json({ gap: null });   // E5: a conversation with no file here still has its cards (the page ask's old way)
+    if (!fp && !refused && !unreadable && !pageAsk) return res.json({ gap: null });   // E5: a conversation with no file here still has its cards (the page ask's old way)   // r15241: «no file» only when the worker's search said so — a search refused is a cause (below), never «no gap»
     if (unreadable) return res.status(503).json({ error: unreadable.code, code: unreadable.code });   // E1: an unreadable transcript is not «no gap»
     // row B-422c (主开发 r1006): the transcript reader REFUSED (a pool failure) — said by name, never «no gap» (the page: a toast)
     const readerRefused = (e) => { const a = readerRefusedAnswer(e); return res.status(a.status).set('Retry-After', a.retryAfter).json(a.body); };

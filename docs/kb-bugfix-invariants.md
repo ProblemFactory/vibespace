@@ -1096,6 +1096,7 @@
 - (2026-12-22) AN ANSWER WRITTEN INTO A BRIDGE THAT FORWARDS NOTHING WAS LOST, ITS CARD SAID «ALLOWED» (B-54e3, 主开发 r15349); a press that left bypass held off nothing until the reply. 不变量 = an answer is on record when it WENT; who may allow changes at the press (kb-bugfix-invariants)
 - (2026-12-22) A STOP THE PROGRAM NEVER HEARD ENDED THE PROGRAM (B-54e3, 主开发 r15374): on a dead bridge the second step ran 2 s after the press. 不变量 = a second step begins at the word that the first was READ; a press that did not arrive is said and leaves no mark (kb-bugfix-invariants)
 - (2026-12-22) A FILE THAT WAITED TO BE UPLOADED WAS LEFT BEHIND WHEN THE STORAGE'S SIGN-IN CHANGED, with no word (主开发 r15236 / r15248): rclone names its cache folder by a hash of every setting. 不变量 = the last start's folder is handed on by proof or said, never guessed (kb-bugfix-invariants)
+- (2026-12-22) ONE READER SCROLLING UP ASKED A STALLED DISK ON THE HUB'S LOOP (B-54e3 unit 3, 主开发 r15241). 不变量 = an older page's place comes from memory, its facts from the transcript worker, a miss from the worker's search; a refused search is a cause, never «no gap» (kb-bugfix-invariants)
 
 ## A STOP THE PROGRAM NEVER HEARD ENDED THE PROGRAM (row B-54e3's follow, 主开发 r15374, lane bl-jobs)
 - **WHAT WAS THERE (read in the code, in the release).** A Stop was written bare into the bridge, then `postInterrupt` armed the second step at once: two seconds later, if the wrapper's side file still said `streaming`, SIGINT to the program, which ends the whole process in today's versions. On a bridge that forwards nothing the first step never arrived, so the turn of course still streamed: the person pressed Stop and lost the program, its background work with it. The turn was marked «stopped by the person» either way (its wall arms no continue). With no bridge at all (the re-attach ladder running) the press did nothing and nothing said so. A permission mode was written bare too: the badge kept a mode the program never had.
@@ -1114,6 +1115,18 @@
 - 不变量 = (1) an answer is on record when it WENT, never when it was pressed; (2) one request id goes to a program once; (3) an answer that waited is judged again before it goes; (4) what the hub does by itself for a person stops at that person's press, not at the program's reply. What marks a card for an answer (the takeover's «browser paused») follows the same rule: when it went, not when it was given.
 - STILL BARE then: Stop and the mode (the essay above, r15374), the model, the automatic continue, effort, answer style, goal.
 - Gate: test-answer-road (fast), test-ask-no-card ⑦ ⑮, test-bypass-auto-allow §4, test-dead-bridge §5 (heavy).
+
+## ONE READER SCROLLING UP ASKED A STALLED DISK ON THE HUB'S LOOP (主开发 r15241, lane hub-loop-stalls, row B-54e3 unit 3 — found by reading, for the history window's judge)
+
+THE FAULT: every ask of the older history (`GET /api/session-history-gap`: a page, a range, the gap facts, the turn map, a search page) began with file calls on the hub's one loop — the harness's locator and one more `existsSync`, and on a miss a listing of every project folder. A home on a network disk that stops answering holds such a call for as long as it likes; every window of every person waited with it. The facts themselves were read by the transcript worker already: only the question «where is the file, and is it there» was asked here.
+
+THE CURE: the place comes from memory, the worker's own read says whether a file is there, a miss is searched by the worker (its `locate` op, which now answers the place itself), one search a conversation in flight, none for a minute after one that ran out its bound. A refused search is a cause by name: with the look gone from the loop, «no file» is only what a search said — before, a reader that could not be asked would have been read as the conversation's start.
+
+THE GATE: test-older-page-off-loop wraps every function of `fs` and `fs.promises` before the product loads and throws at each call the main thread makes while a page is asked; its reds are the release's road, the search on this thread, and the route that says «no gap» whatever the search answered.
+
+NAMED, not cured here: the parse's own find and stat, the warm's, the rescue's find, the write of a fetched copy (docs/kb-file-structure.md «transcript-service.js»).
+
+不变量 = an older page's place comes from memory, its facts from the transcript worker, a miss from the worker's search; a refused search is a cause, never «no gap».
 
 ## THE TIER'S OUTSIDE BOUND RAN THE HOSTED SUITES IN A BUILT ENVIRONMENT (主开发 r15123, lane bl-ci — found by .454's candidate, never shipped)
 - WHAT HAPPENED. Hosted run 50957914090 at the candidate ea9c9e622: test-record-shape §4 red twice in «fast 1/2» (Node 22), «installed (none), pinned 2.1.332», though the pin step had installed that build in the same job; in «fast 2/2» test-chat-e2e, the run's one real turn, said SKIP in 118 ms and the job was green (33 to 37 s and ALL PASS in the four runs of 2.369.453).

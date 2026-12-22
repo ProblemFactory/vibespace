@@ -534,6 +534,28 @@ function noteCodexRollout(threadId, fp) {
   keepBounded(ROLLOUT_INDEX.noted, String(threadId), String(fp));
   ROLLOUT_INDEX.missAt.delete(String(threadId)); ROLLOUT_INDEX.late.delete(String(threadId));
 }
+/** r15241 (B-54e3 unit 3): THE PLACES A LOOKUP WOULD TAKE, from memory and in its own order — the kept path, the name the last walk read on
+ *  this machine, a fetched copy, a name it read in the remote cache; a kept .zst a minute old gives way to a name a later walk read here
+ *  (keptCodexPath's rule). Each as the plain file, then its .zst twin: a rollout is compressed, or written again, beside its old name, and
+ *  the plain wins. No file call and no walk asked: whoever reads one (the transcript worker) says whether a file is there */
+function codexRolloutPlaces(threadId) {
+  const id = String(threadId || ''), out = [];
+  if (!id) return out;
+  const k = CODEX_PATH_KEPT.get(id) || null, last = ROLLOUT_INDEX.last, read = last ? last.pathOf(id) : null, here = read && !isRemoteCachePath(read) ? read : null;
+  const older = !!(k && here && k.fp.endsWith('.jsonl.zst') && last.startedAt > k.at + CODEX_ZST_KEPT_MS);
+  for (const fp of [...(older ? [here, k.fp] : [k && k.fp, here]), ROLLOUT_INDEX.noted.get(id), read]) {
+    if (!fp) continue;
+    const plain = fp.endsWith('.zst') ? fp.slice(0, -'.zst'.length) : fp;
+    for (const p of [plain, plain + '.zst']) if (!out.includes(p)) out.push(p);
+  }
+  return out;
+}
+/** …and where the transcript worker's search found it: a rollout on this machine is kept, a remote-cache copy noted as a fetch's is */
+function noteCodexPlace(threadId, fp) {
+  if (!threadId || !fp) return;
+  if (isRemoteCachePath(fp)) noteCodexRollout(threadId, fp);
+  else { ROLLOUT_INDEX.missAt.delete(String(threadId)); keepCodexPath(String(threadId), fp); }
+}
 /** The boot's warm (before the restore's first codex read) and a test's wait: the running walk, or a new one. */
 function warmCodexRolloutIndex() { return ROLLOUT_INDEX.running || requestRolloutWalk() || Promise.resolve(ROLLOUT_INDEX.last); }
 /** The index's epoch: how many walks have RUN and ended. A reader that read «not known yet» reads again only once it has moved (a
@@ -1484,7 +1506,7 @@ function readerRefusedAnswer(e, now = Date.now()) {
 const POOL_BUSY = Symbol('the pool had no idle worker: the call was not sent');   // r2506: an idleOnly call's own answer, never a failure
 // a pool failure as the reader's refusal BY NAME, noted on the file and on the pool, its next try said (poolRead's, and the probe's
 // own door ask below)
-function poolRefusalNoted(e, fp, op) { const r = readerRefusal(e, fp, { ownCall: !!(e && e.foldPage) }); notePoolRefusing(e); noteFileRefusal(fp, r, { history: HISTORY_OPS.has(op) }); r.retryAt = nextReadAt(fp); r.readerGone = poolGone(); return r; }
+function poolRefusalNoted(e, fp, op) { const r = readerRefusal(e, fp, { ownCall: !!(e && e.foldPage) }); if (e && e.deadline === true && !e.neverStarted) r.deadline = true; notePoolRefusing(e);   /* `deadline`: this call ran and overran; one that ran out its bound behind another says nothing of its own files */ noteFileRefusal(fp, r, { history: HISTORY_OPS.has(op) }); r.retryAt = nextReadAt(fp); r.readerGone = poolGone(); return r; }
 async function poolRead(op, payload, opts) {
   const fp = payload && payload.fp;   // unit 2: the FILE's state — a refusal notes it, any answer for it (a result, or the op's own error) forgives it
   const pool = _transcriptPoolGet();
@@ -1964,6 +1986,8 @@ const slicedState = () => ({ files: _fileRefusals.size, parked: _slicedParked, s
 async function transcriptWorkerCall(op, payload, whenRefused = () => null) {
   try { return await poolRead(op, payload); } catch (e) { return whenRefused(e); }
 }
+/** does this process read its transcripts IN PLACE (a device agent's bundle, which ships no worker)? — a hub never does */
+const transcriptReadsInPlace = () => !!(_transcriptPoolGet() || {}).inPlace;
 
 // 主开发 r8097: THE UNSTAMPED CEILING KEEPS THE RESIDENT's RUN RULE. A reader that carries no stamp (a history window's first
 // ask, a host ask, a paired machine's own agent, an older page) gets the ceiling of the CURRENT size: the line a load at this size
@@ -2755,7 +2779,7 @@ module.exports = { codexTranscriptIndex, transcriptPool: _transcriptPoolGet, kno
   _passesForTest: (budget, every) => { if (budget !== undefined) passBudget = budget === null ? PASS_BUDGET : budget; if (every !== undefined) passEvery = every || null; return PASSES; }, _overForTest: () => OVER, _keptForTest: () => ({ KEPT_OUT, KEPT_HELD, KEPT_AT, KEEP_GAP_MS }), _walksForTest: () => WALKS.n, LINE_BOUND, _setLineBoundForTest: (n) => { lineBound = n == null ? LINE_BOUND : n; }, _parsesForTest: () => PARSES,
   transcriptFolds, transcriptFoldsAsync, foldLineJudged, pagedOp, _foldsForTest: () => _folds, _setPageForTest, // E3 (lane lg-store-writes, 主开发 r7106): the folds
   readJsonlTailSliced, readCodexRolloutSliced, slicedRoadFor, readerRefusedAnswer, readerCauseOf, readerCauseFor, fileStorageHung, fileRefused, poolRefusing, poolGone, storageRetryDue, storageRetryClaim, nextReadAt, slicedState, _setSlicedForTest, // row B-422c unit 2: the histories' sliced road
-  jsonlGapInfoAsync, readJsonlLineRangeAsync, scanJsonlUserTurnsAsync, readJsonlBoundedParsedAsync, readJsonlBoundedParsedPagedAsync, readJsonlTailAsync, probeTranscriptAsync, transcriptWorkerCall,
+  jsonlGapInfoAsync, readJsonlLineRangeAsync, scanJsonlUserTurnsAsync, readJsonlBoundedParsedAsync, readJsonlBoundedParsedPagedAsync, readJsonlTailAsync, probeTranscriptAsync, transcriptWorkerCall, transcriptReadsInPlace, codexRolloutPlaces, noteCodexPlace,
   plainJsonlPath, fileIsZst, ZST_MAX_PLAIN, deriveCodexSessionName, CODEX_ROLLOUT_RE, lastCodexTurnContextAsync, codexThreadOwnFolderAsync,
   CODEX_SESSIONS_DIR,
   CodexAdapter,

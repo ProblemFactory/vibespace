@@ -922,6 +922,9 @@ function warmSessionJsonlJoined(claudeSessionId, cwd, opts = null) {
 }
 /** the session's transcript path as memory knows it — the last find's, else its folder's (pure) — for the storage's guard */
 const knownPathOf = (id, cwd) => _fpOf.get(id) || (cwd ? transcriptPathOf(id, cwd) : null);
+/** r15241 (B-54e3 unit 3): THE PLACES A FIND WOULD TAKE, from memory — its first rung (the conversation's own folder's path, computed), then
+ *  the path a find answered before, standing for its walk of the folders. No file call: whoever reads one says whether a file is there */
+const placesOf = (id, cwd) => [...new Set([transcriptPathOf(id, cwd), _fpOf.get(id) || null])].filter(Boolean);
 async function warmOnce(claudeSessionId, cwd, opts = null) {
   const bulk = !!(opts && opts.bulk === true);   // r935: a bulk resume's first attach (ws-handler `_bulkRead`); every other ask is a person's
   const known = knownPathOf(claudeSessionId, cwd);
@@ -2444,7 +2447,7 @@ function dedupWebuiSockets(entries) {
   return { winners, retire };
 }
 
-module.exports = { knownPathOf, residentStartOf, setJsonlHeld, noteJsonlView, dropJsonlView, dropJsonlViews, jsonlCacheTrim, jsonlCacheTestPut, jsonlHas, claudeTranscriptIndex, stuckSaid,
+module.exports = { knownPathOf, placesOf, notePlace: knowFp, residentStartOf, setJsonlHeld, noteJsonlView, dropJsonlView, dropJsonlViews, jsonlCacheTrim, jsonlCacheTestPut, jsonlHas, claudeTranscriptIndex, stuckSaid,
   warmSessionJsonlAsync, jsonlCacheClear, jsonlCacheCensus, onHistoryReadable, cachedCopyWins, warmHandoffStats, _warmHandoffTestSeam, warmLineStats,   // B-80cb cure
   taskLinesSince, warmTaskEvents, TASK_EVENT_CACHE_MAX, _setTaskLineBoundForTest: (n) => { taskLineBound = n == null ? LINE_BOUND : n; }, _taskEventCache, _mergeCounts, _taskScanCounts, _taskStateCensus: taskStateCensus, _spanFromStart: spanFromStart, _jsonlPosOf: jsonlPosOf, _userAtOrAfter: userAtOrAfter, _jsonlPosCensus: jsonlPosCensus, POS_KEY_BYTES, POS_ORD_BYTES,
   extractSessionMeta,

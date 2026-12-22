@@ -351,6 +351,7 @@ function runOp(op, payload = {}) {
       if (isMainThread) return { result: null };
       const h = require('./harnesses').list().find((x) => x && x.id === payload.backend);
       if (!(h && h.store && typeof h.store.locate === 'function')) return { result: null };
+      if (payload.path === true) return { result: { fp: h.store.locate(payload.id, payload.cwd || '') || null } };   // r15241 (B-54e3 unit 3): the place itself, asked by an older page whose memory names none that stands (src/transcript-service.js searchPlace)
       return { result: h.store.locate(payload.id, payload.cwd || '') ? true : h.store.locateIsProof === true ? false : null };
     }
     case 'picture': { // lane chat-attachments-persist (the cut): a picture read from the record it came in — its span in the file
