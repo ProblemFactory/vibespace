@@ -317,7 +317,7 @@ try {
     // round 422: A PICK GOES AS IT WAS MADE — a row this build only names is no row of the provider's list, so a typed window word is not lost to it
     const picks = (X) => ['claude-opus-5-6', 'claude-opus-5-6[1m]'].map((m) => { const p = X.withListed(sub([]), env.AVAILABLE_MODELS.claude); return X.resolvePick(p, m).model; }).join(' · ');
     const MPS = fs.readFileSync(path.join(ROOT, 'src/model-providers.js'), 'utf8');
-    const asRow = mutantCopies('notext-named-row', ROOT).load('src/model-providers.js', anchored(MPS, '    if (m && m.named) continue;\n', '', 'named-is-listed'), 'named-is-listed');
+    const asRow = mutantCopies('notext-named-row', ROOT).load('src/model-providers.js', anchored(MPS, '    if (m && (m.named || m.unlisted)) continue;\n', '', 'named-is-listed'), 'named-is-listed');
     ok(picks(MP) === 'claude-opus-5-6 · claude-opus-5-6[1m]', 'a pick of it, and one typed with its window word, reach the CLI as they were made', picks(MP));
     red(picks(asRow) === 'claude-opus-5-6 · claude-opus-5-6', 'the named row taken for a listed one: a typed claude-opus-5-6[1m] loses its window word', picks(asRow));
     const said = events.slice(n).filter((x) => x.n === 'cli-unknown-model').map((x) => x.d);
@@ -328,7 +328,7 @@ try {
     CAT._reset(); await CAT.noteBinary({ cmd: bin, version: N2.version, dataDir: path.join(dir, 'data-first'), which: (c) => c, event: () => { }, log: () => { } });
     ok(gateOf(row('claude-opus-5-6')) && gateOf(row('claude-fable-5-9')) && !row('claude-fable-6') && CAT.keptLists.claude().listed === null, "a hub whose first build this is: the list this release read stands for a read one (Fable 5.9 is above ITS Fable 5.2)", JSON.stringify(ids()));
     const CS0 = fs.readFileSync(path.join(ROOT, 'src/claude-model-catalog.js'), 'utf8'), far0 = (X) => X.remoteRows(env.AVAILABLE_MODELS.claude).map((r) => r.id);
-    const farRed = mutantCopies('notext-far', ROOT).load('src/claude-model-catalog.js', anchored(CS0, '.filter((r) => r && !r.named);', ';', 'named-goes-far'), 'named-goes-far');
+    const farRed = mutantCopies('notext-far', ROOT).load('src/claude-model-catalog.js', anchored(CS0, 'const list = asListed(rows).filter((r) => !r.named);', 'const list = asListed(rows);', 'named-goes-far'), 'named-goes-far');
     ok(far0(CMC).length > 0 && far0(CMC).every((id) => id === '' || SEED.some((s) => s.id === id)), 'ANOTHER MACHINE (round 422): with no list ever read its menu is the shipped rows — never a model only this hub\'s build names', far0(CMC).join());
     red(far0(farRed).includes('claude-opus-5-6'), 'no row is marked as shipped in that scene, so the filter alone lets the named ones through', far0(farRed).join());
     // each condition holds the join: taken out, its own near miss walks in
