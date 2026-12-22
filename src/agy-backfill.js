@@ -206,11 +206,11 @@ function keptSpawns(e, conv) {
  *  `viewWaitMs` (CARDS_VIEW_WAIT_MS — its one draw is all it gets; the wait holds no loop). A live conversation whose history is
  *  drawn already is the turn end's (afterTurn). `waitMs` overrides both. An ATTACH with no late road (the descriptor hands it the
  *  live bound for `viewWaitMs`) draws a card that lands later at its next rebuild (a resume, View History) — never in the open
- *  window. Never throws. */
-async function warmCards(session, { waitMs = null, liveWaitMs = CARDS_WAIT_MS, viewWaitMs = CARDS_VIEW_WAIT_MS, retryMs = CARDS_RETRY_MS, ...opts } = {}) {
+ *  window. `spawns`: a whole read's own starts, in place of the ring's (E8 unit 8a). Never throws. */
+async function warmCards(session, { spawns: asked = null, waitMs = null, liveWaitMs = CARDS_WAIT_MS, viewWaitMs = CARDS_VIEW_WAIT_MS, retryMs = CARDS_RETRY_MS, ...opts } = {}) {
   try {
     if (!session || session._historyLoaded) return;
-    const spawns = spawnsOf(session);
+    const spawns = asked || spawnsOf(session);
     if (!spawns.length) return;
     const live = () => (typeof session._acpLate === 'function' ? session._acpLate : null);
     const routeLate = () => {
@@ -241,15 +241,37 @@ function seedSubs(session, e) {
   if (!have || have.length < e.subs.length) session.subagentBuffers.set(e.subId, e.subs.map((r) => ({ ...r.rec, ts: r.ts || null })));
 }
 
-/** THE HISTORY: the journal's records with each card-less invoke_subagent row's KEPT card placed right after it. */
-function withCards(session, records) {
+/** A HELPER's OWN STEPS OUT OF A WHOLE READ (E8 unit 8a, 主开发 r15393 (5): counted in the head): every `sub` record of the head and the ring, by
+ *  its helper — the newest MAX_SPAWNS helpers, KEPT_STEPS each (acp-subagents' own bounds), unless a longer list is there. */
+const KEPT_STEPS = 4000;
+function seedKept(session, records) {
+  const by = new Map();
+  for (const r of records) if (r && r.kind === 'sub' && r.subId && r.rec && typeof r.rec === 'object') { const l = by.get(r.subId); if (l) l.push(r); else by.set(r.subId, [r]); }
+  for (const [subId, subs] of [...by].slice(-MAX_SPAWNS)) seedSubs(session, { subId, subs: subs.slice(-KEPT_STEPS) });
+}
+
+/** The starts of `records` no card names: their card-less rows, and the starts only a line names. B-2063 (主开发 r9720 law 3, r9724): THE
+ *  RELEASE's DOUBLED LINE — the kept transcript's starts that no row of these records names, read back by agy-store noticeSpawnsOf: the card
+ *  right after each start's first line, its second line folded (the journal untouched) */
+function startsOf(session, records) {
   const spawns = AS.unlinkedSpawns(records);
-  // B-2063 (主开发 r9720 law 3, r9724): THE RELEASE's DOUBLED LINE — the kept transcript's starts that no row of these records names,
-  // read back by agy-store noticeSpawnsOf: the card right after each start's first line, its second line folded (the journal untouched)
   const e0 = historyOf(session), conv0 = convIdOf(session);
   const named = new Set(); for (const r of records) { const id = r && ((r.kind === 'update' && r.update && r.update.toolCallId) || ((r.kind === 'subagent' || r.kind === 'sub') && r.toolCallId)); if (id) named.add(String(id)); }
   const rowless = e0 && conv0 ? keptSpawns(e0, conv0).filter((sp) => !named.has(sp.toolCallId)) : [];
-  const byLine = rowless.length ? AS.noticeSpawnsOf(records, rowless) : { anchors: new Map(), folded: new Set() };
+  return { spawns, byLine: rowless.length ? AS.noticeSpawnsOf(records, rowless) : { anchors: new Map(), folded: new Set() } };
+}
+/** E8 unit 8a: the warm before a whole read looks at the RING and the steps before it; a start whose row or line stands in the kept HEAD is seen
+ *  here, over the joined records — asked now, within a live conversation's bound. One the warm asked (kept, or still being read) is not waited
+ *  for a second time. */
+async function warmUnseen(session, records) {
+  const { spawns, byLine } = startsOf(session, records);
+  const unseen = [...spawns, ...byLine.anchors.values()].filter((sp) => !cardOf(session, sp.toolCallId) && !cardsInflight.has(cardKey(session, sp.toolCallId)));
+  if (unseen.length) await warmCards(session, { spawns: unseen, viewWaitMs: CARDS_WAIT_MS });
+}
+
+/** THE HISTORY: the journal's records with each card-less invoke_subagent row's KEPT card placed right after it. */
+function withCards(session, records) {
+  const { spawns, byLine } = startsOf(session, records);
   if (!spawns.length && !byLine.anchors.size && !byLine.folded.size) return records;
   const got = new Map(refresh(session, [...spawns, ...byLine.anchors.values()]).map((e) => [e.toolCallId, e]));
   if (!got.size && !byLine.folded.size) return records;
@@ -292,9 +314,9 @@ async function afterTurn(session, { dataDir = null, now = Date.now(), log, pool 
 // The journal is an 800 KB ring, so the history the hub rebuilt began mid-conversation. agy's transcript.jsonl holds
 // every step from 0: the WARM (the descriptor's store.warmTranscript, awaited before the attach's rebuild and the history
 // page's read) reads it ONCE through the gate's ASYNC read, parses it in slices, and keeps the steps per conversation
-// (bounded: HISTORY_MAX_BYTES read, HISTORY_CACHE_MAX conversations); a later warm reads only the lines agy appended
-// since. The reader (AgySessionMessages, synchronous) never reads the disk for it — it splices the KEPT steps that come
-// before the ring's first one (agy-store historySplice). Only agy has this store: the base ACP reader is unchanged.
+// (bounded: its newest HISTORY_MAX_BYTES, HISTORY_CACHE_MAX conversations); a later warm reads only the lines agy appended
+// since. The reader (AgySessionMessages) never reads the disk for it — it splices the KEPT steps that come
+// before the kept head's first one, or the ring's (agy-store historySplice). Only agy has this store: the base ACP reader is unchanged.
 const historyCache = new Map();    // conversation id → {home, account, next, size, steps, created, capped, ms, bytes, at}
 const historyInflight = new Map();
 const accountOf = (session) => (session && session._accountId) || null;
@@ -345,23 +367,36 @@ function warmHistory(id, { session = null, dataDir = null, remote = false, log, 
     const rel = AS.storePaths(id).transcript;
     const was = historyCache.get(id);
     let same = !!(was && was.home === home);
-    if (same && was.capped) { was.at = Date.now(); return true; }
-    let got = await reader.linesFrom(rel, same ? was.next : 0, maxBytes - (same ? was.next : 0));
-    if (got && same && got.size < was.next) { same = false; got = await reader.linesFrom(rel, 0, maxBytes); } // rewritten: read again
+    let got = await reader.linesFrom(rel, same ? was.next : 0, maxBytes, { tail: true });
+    if (got && same && got.size < was.next) { same = false; got = await reader.linesFrom(rel, 0, maxBytes, { tail: true }); } // rewritten: read again
     if (!got) { historyCache.delete(id); return false; }
-    const steps = same ? was.steps : [], created = same ? was.created : new Map();
+    // E8 unit 8a (主开发 r15393 (4)): THE NEWEST `maxBytes` OF THE TRANSCRIPT, never its first — so the steps kept always reach the file's end and
+    // meet the head or the ring that begins there: what a longer conversation lacks stands before the first step drawn, never in its middle.
+    // More than the budget appended since the last read: those kept go too (a hole would stand between them and the new ones)
+    const on = same && got.start === was.next;
+    let steps = on ? was.steps : [], bytes = on ? was.bytes : 0, capped = on ? was.capped : got.start > 0;
+    const created = same ? was.created : new Map();
     let last = steps.length ? steps[steps.length - 1].idx : -1, mark = Date.now();
     for (let i = 0; i < got.lines.length; i++) {
       if ((i & 63) === 63 && Date.now() - mark > PARSE_SLICE_MS) { await yieldTurn(); mark = Date.now(); }
       const st = AS.transcriptStepOf(got.lines[i]);
       if (!st || st.idx <= last) continue;
       st.thinking = ''; // not journaled live — never drawn from here
-      steps.push(st); last = st.idx;
+      st.bytes = Buffer.byteLength(got.lines[i]) + 1; // what the line takes of the budget
+      steps.push(st); bytes += st.bytes; last = st.idx;
       if (st.type === 'GENERIC') { const sub = AS.createdSubagentOf(st.content); if (sub) created.set(st.idx, sub); }
     }
-    historyCache.set(id, { home, account: accountOf(session), next: got.next, size: got.size, steps, created, capped: got.capped, ms: Date.now() - t0, bytes: got.next, at: Date.now() });
+    // the oldest go past the budget, and a cut history opens where a person's message stands (a tool's result alone names no call)
+    let drop = 0;
+    while (bytes > maxBytes && drop < steps.length) bytes -= steps[drop++].bytes || 0;
+    if (drop || (capped && !on)) {
+      capped = true;
+      const turn = steps.findIndex((s, i) => i >= drop && s.type === 'USER_INPUT' && AS.userTextOf(s));
+      while (drop < turn) bytes -= steps[drop++].bytes || 0;
+      steps = steps.slice(drop);
+    }
+    historyCache.set(id, { home, account: accountOf(session), next: got.next, size: got.size, steps, created, capped, ms: Date.now() - t0, bytes, at: Date.now() });
     pruneHistory();
-    if (got.capped && typeof log === 'function') log(`agy history ${id}: the transcript is over the ${maxBytes} B read budget — steps after ${last} are drawn from the journal only`);
     return true;
   }).catch(() => false).finally(() => historyInflight.delete(id));
   historyInflight.set(id, p);
@@ -372,17 +407,78 @@ function historyOf(session) {
   const id = convIdOf(session), e = id && historyCache.get(id);
   return e && e.account === accountOf(session) ? e : null;
 }
-/** THE HISTORY, WHOLE: the ring's records with the conversation's earlier steps (kept by the warm) before them. */
-function withHistory(session, records) {
-  const e = historyOf(session);
+/** A HOLE INSIDE THE JOINED RECORDS IS FILLED (E8 unit 8a). The head and the ring of a hub life that began after a crash do not meet: what the
+ *  hub's ring held past the head is in neither (its bound is 1 200 000 characters, the wrapper's file 800 000), and a later life's cuts leave that
+ *  hole in the head. Before the head was kept the transcript drew those steps (all that stood before the ring); it does again. A HOLE = two
+ *  steps the records name with an ANSWER of the transcript between them that no record names (every answer the wrapper heard is named
+ *  `<conversation>:<step>`; a row alone proves nothing — an older wrapper named no row for a helper's start). All the transcript has there is put in at
+ *  its place, but a message of the person's whose bubble the records hold: known by its words, else as many as the bubbles, the last ones.
+ *  Nothing to fill ⇒ the same list. PURE over the kept steps */
+function fillHoles(session, records) {
+  const e = historyOf(session), conv = convIdOf(session);
+  if (!e || !e.steps.length) return records;
+  const stepOf = (r) => { const u = r && r.kind === 'update' && r.update, id = u ? String(u.messageId || u.toolCallId || '') : ''; return id.startsWith(`${conv}:`) ? Number(id.slice(conv.length + 1)) : NaN; };
+  const at = records.map(stepOf), named = new Set(at);
+  const owed = e.steps.filter((s) => s.type === 'PLANNER_RESPONSE' && s.content && !named.has(s.idx)).map((s) => s.idx);
+  if (!owed.length) return records;
+  let drawn = null;   // step → the records it draws, made once and only for a hole (a row's call stands in an earlier step)
+  const recsOf = (idx) => {
+    if (!drawn) { drawn = new Map(); for (const r of AS.conversationRecords(e.steps, { convId: conv })) { const n = r.kind === 'user' ? Number(String(r.msgId).slice(conv.length + 1)) : stepOf(r); const l = drawn.get(n); if (l) l.push(r); else drawn.set(n, [r]); } }
+    return drawn.get(idx) || [];
+  };
+  const out = [];
+  let top = null, from = 0, p = 0;   // the highest step met, the first record after the last named one, the next owed answer
+  for (let i = 0; i < records.length; i++) {
+    const n = at[i];
+    if (!(n >= 0)) continue;
+    if (top !== null && n > top) {
+      while (p < owed.length && owed[p] <= top) p++;
+      if (p < owed.length && owed[p] < n) {
+        const gap = e.steps.filter((s) => s.idx > top && s.idx < n && !named.has(s.idx)), between = records.slice(from, i), held = new Map();
+        const asked = gap.filter((s) => s.type === 'USER_INPUT' && AS.userTextOf(s)), said = between.filter((r) => r && r.kind === 'user' && !r.peer);
+        const wordsOf = (r) => (Array.isArray(r.content) ? r.content : []).filter((b) => b && b.type === 'text').map((b) => b.text).join('\n').trim();
+        for (const r of said) { const k = asked.findIndex((s) => AS.userTextOf(s).trim() === wordsOf(r)); if (k >= 0) held.set(r, asked.splice(0, k + 1)[k].idx); }   // in order: a bubble's step comes after the one before it
+        for (let k = said.length - 1; k >= 0 && !held.has(said[k]) && asked.length; k--) held.set(said[k], asked.pop().idx);   // `asked` holds only what stands after the last one known
+        const skip = new Set(held.values()); let g = 0;
+        const upTo = (idx) => { for (; g < gap.length && gap[g].idx < idx; g++) if (!skip.has(gap[g].idx)) out.push(...recsOf(gap[g].idx)); };
+        for (const r of between) { if (held.has(r)) upTo(held.get(r)); out.push(r); }
+        upTo(n);
+        from = i;
+      }
+    }
+    if (top === null || n > top) top = n;
+    while (from <= i) out.push(records[from++]);
+  }
+  while (from < records.length) out.push(records[from++]);
+  return out;
+}
+
+/** THE HISTORY, WHOLE: the records (the ring's; the kept head's and the ring's) with the conversation's earlier steps (kept by the warm)
+ *  before them. The steps reach the file's end, so between them and the records nothing is missing; a conversation past the read budget begins
+ *  at the first step drawn, and that is SAID (主开发 r15393 (4)) — once a conversation, by its id. */
+const SHORT_SAID_MAX = 512, shortSaid = new Set();
+function withHistory(session, records, { say = (l) => console.warn(l) } = {}) {
+  const e = historyOf(session), conv = convIdOf(session);
   if (!e) return records;
   e.at = Date.now();
-  return AS.historySplice(records, e.steps, convIdOf(session)).records;
+  const got = AS.historySplice(records, e.steps, conv);
+  if (e.capped && !shortSaid.has(conv)) {
+    const own = got.prepended ? null : AS.ringStart(got.records, conv), first = own ? own.first : e.steps[0].idx;
+    if (Number.isFinite(first) && first > (own ? own.leadUsers : 0)) {   // not a conversation whose records begin at its first message
+      shortSaid.add(conv); if (shortSaid.size > SHORT_SAID_MAX) shortSaid.delete(shortSaid.values().next().value);
+      try { say(`[agy] ${conv}: its history is drawn from step ${first} on — agy's own record of it is longer than what is read of it (its newest ${HISTORY_MAX_BYTES / 1048576} MB), and what stands before that step is not read (said once)`); } catch { }
+    }
+  }
+  return got.records;
 }
 
 /** The antigravity conversation's reader (the descriptor's store.SessionMessages): the ACP journal reader whose records
  *  begin at the conversation's first step (the kept transcript before the ring — lane agy-harness-fixes) and carry the
- *  cards of subs that already ran. */
+ *  cards of subs that already ran.
+ *  THE KEPT HEAD (E8 unit 8a, 主开发 r15393): a live conversation's whole read is the ACP one — its kept head, the held cuts, the ring, off the
+ *  loop (`wholeRead`, src/server/journal-head.js wholeText) — with the same two things over the JOINED records: the steps before the head's first
+ *  one, and the cards no record names. A card the ring's own warm could not see (its row stands in the head) is asked here; a helper's own steps
+ *  stand in the head as any record of the wrapper's does (counted in its bound) and are put where its card opens them. */
 class AgySessionMessages extends AcpSessionMessages {
   _ensureParsed() {
     if (this._all) return;
@@ -390,6 +486,20 @@ class AgySessionMessages extends AcpSessionMessages {
     if (this._ringOnly) return;   // B-54e3 (主开发 r14465): the ring alone — no kept steps, no helper cards (a shown attach reads those again by the warm)
     try { this._all = withHistory(this._session, this._all); } catch { /* the ring alone */ }
     try { this._all = withCards(this._session, this._all); } catch { /* the plain journal */ }
+  }
+  async _wholeAsync(wholeRead) {
+    await super._wholeAsync(wholeRead);   // a head that could not be read: the ring, and «not loaded» by the reader's word — the kept steps before it all the same
+    try { this._all = withHistory(this._session, fillHoles(this._session, this._all)); } catch { /* the head and the ring */ }
+    try { await warmUnseen(this._session, this._all); } catch { /* the cards kept so far */ }
+    try { this._all = withCards(this._session, this._all); } catch { /* the plain journal */ }   // this._all as it stands NOW: a raw() during the wait folded the live tail into it
+    this._helpersOwed = !this.notLoaded;
+    return this._all;
+  }
+  /** the rebuild's turn: the live tail folded by the base reader, then the helpers' steps out of the WHOLE list (never out of a list the tail is not in) */
+  raw() {
+    const all = super.raw();
+    if (this._helpersOwed) { this._helpersOwed = false; try { seedKept(this._session, all); } catch { /* a helper's card opens what its live steps gave */ } }
+    return all;
   }
 }
 
@@ -412,4 +522,4 @@ async function stopReached({ id, accountId = null, since = 0 } = {}, { dataDir =
 
 module.exports = { homeOf, stopReached, STOP_TAIL_BYTES, refresh, refreshAsync, warmCards, withCards, afterTurn, spawnsOf, AgySessionMessages, REREAD_MS, LIVE_AFTER_MS, MAX_SPAWNS,
   CARD_CHUNK, CARDS_WAIT_MS, CARDS_VIEW_WAIT_MS, CARDS_RETRY_MS, NOT_FOUND_MS, CARDS_RUN_MS, CARDS_QUEUE_MS, CARD_CACHE_MAX,
-  warmHistory, historyOf, withHistory, HISTORY_MAX_BYTES, HISTORY_CACHE_MAX, _setWarmHeadMsForTest, _historyCache: historyCache, _cardCache: cardCache, _cardsInflight: cardsInflight, _cardsPool: cardsPool };
+  warmHistory, historyOf, withHistory, fillHoles, HISTORY_MAX_BYTES, HISTORY_CACHE_MAX, _setWarmHeadMsForTest, _historyCache: historyCache, _cardCache: cardCache, _cardsInflight: cardsInflight, _cardsPool: cardsPool };

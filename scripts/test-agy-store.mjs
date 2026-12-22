@@ -843,7 +843,7 @@ console.log('— ⑬ the whole history: the steps before the journal\'s 800 KB r
     fs.mkdirSync(path.dirname(TR2), { recursive: true }); fs.writeFileSync(TR2, all);
     await BF.warmHistory(C2, { session: sess({ backendSessionId: C2 }), maxBytes: 64 * 1024 });
     const e3 = BF.historyOf(sess({ backendSessionId: C2 }));
-    ok(e3 && e3.capped && e3.bytes <= 64 * 1024 && e3.steps.length > 0 && e3.steps.length < 301, `BOUNDED: a read budget of 64 KB stops the read (${e3 && e3.steps.length} steps, ${e3 && e3.bytes} B, capped) — never the whole file`, e3 && { n: e3.steps.length, bytes: e3.bytes });
+    ok(e3 && e3.capped && e3.bytes <= 64 * 1024 && e3.steps.length > 0 && e3.steps.length < 301 && e3.steps[e3.steps.length - 1].idx === 300 && e3.steps[0].type === 'USER_INPUT', `BOUNDED: a read budget of 64 KB reads the transcript's NEWEST steps, to its last one, opening at a person's message (${e3 && e3.steps.length} steps, ${e3 && e3.bytes} B, capped) — never the whole file`, e3 && { n: e3.steps.length, bytes: e3.bytes });
     ok(await BF.warmHistory(C, { remote: true }) === false && await BF.warmHistory('../x', {}) === false && await BF.warmHistory(C, { session: sess({ host: 'mac-1' }) }) === false, 'a remote / another machine\'s / a non-id conversation is never read here');
     let warmedN = 0;
     for (let i = 0; i < BF.HISTORY_CACHE_MAX + 3; i++) {
@@ -915,21 +915,23 @@ console.log('— ⑬ the whole history: the steps before the journal\'s 800 KB r
   const basePlanted = baseSrc.replace('class AcpSessionMessages {', 'class AcpSessionMessages {\n  _readOld(f) { return fs.readFileSync(this.transcriptPathOf(f)); }');   // the planted read names a transcript in the law's own spelling (its regex is lower case)
   ok(!BASE_LAW.test(baseOf(baseSrc)) && basePlanted !== baseSrc && BASE_LAW.test(baseOf(basePlanted)), 'the base AcpSessionMessages is unchanged (no transcript read — the backfill lives in the agy subclass; the «not loaded» code word is no read); RED: a transcript read planted in it is caught');
   ok(!/openSync|readdirSync|readFileSync/.test(fs.readFileSync(path.join(REPO, 'src/agy-backfill.js'), 'utf8')), 'the backfill reads through the ONE gate (agy-store-fs linesFrom), never fs itself');
-  // THE RING CUT (acp-events): the live buffer's 800 000-byte bound starts on a whole line
+  // THE RING CUT (acp-events): the live buffer's 800 000-byte bound starts on a whole line — of a ring whose store keeps a head (Antigravity's,
+  // since E8 unit 8a: its cut is journal-head's to take) and of one that keeps none (a harness with no such word: the release's one cut line)
   const evSrc = fs.readFileSync(path.join(REPO, 'src/server/stdout/acp-events.js'), 'utf8');
-  const feedRing = (mod) => {
-    const s = { backend: 'antigravity', buffer: '' }; let onData;
+  const NO_HEAD = 'a-harness-with-no-head';
+  const feedRing = (mod, backend = 'antigravity') => {
+    const s = { backend, buffer: '' }; let onData;
     mod.create({ engine: { noteTurnEnd() { } } }).attach(s, 'r13', { onData: (cb) => { onData = cb; } }, { feedLive() { }, broadcastToSession() { }, broadcastActiveSessions() { }, readSessionMeta: () => null, writeSessionMeta() { }, updateSessionTodos() { } });
     let txt = ''; for (let i = 0; txt.length < 1400000; i++) txt += JSON.stringify({ ts: at(i), type: 'acp', kind: 'notice', level: 'info', text: `line ${i} ` + 'y'.repeat(300 + (i % 97)), noticeKind: 'test' }) + '\n';
     for (let o = 0; o < txt.length; o += 65521) onData(txt.slice(o, o + 65521)); // chunks that never align with a line
     const lines13 = s.buffer.split('\n').filter(Boolean);
-    return { len: s.buffer.length, bad: lines13.filter((l) => { try { JSON.parse(l); return false; } catch { return true; } }).length, n: lines13.length };
+    return { len: s.buffer.length, headed: s._ringHeadKept === true, bad: lines13.filter((l) => { try { JSON.parse(l); return false; } catch { return true; } }).length, n: lines13.length };
   };
-  const good = feedRing(require(path.join(REPO, 'src/server/stdout/acp-events.js')));
-  ok(good.bad === 0 && good.len <= 1200000 && good.n > 100, `acp-events: after > 1.2 MB of journal the live buffer starts on a WHOLE line — ${good.n} lines, 0 corrupt`, good);
+  const good = feedRing(require(path.join(REPO, 'src/server/stdout/acp-events.js'))), goodPlain = feedRing(require(path.join(REPO, 'src/server/stdout/acp-events.js')), NO_HEAD);
+  ok(good.headed && !goodPlain.headed && [good, goodPlain].every((g) => g.bad === 0 && g.len <= 1200000 && g.n > 100), `acp-events: after > 1.2 MB of journal the live buffer starts on a WHOLE line, its store keeping a head or not — ${good.n} and ${goodPlain.n} lines, 0 corrupt`, { good, goodPlain });
   const cutLine = "if (session.buffer.length > 1200000) { const cut = session.buffer.indexOf('\\n', session.buffer.length - 800000); session.buffer = cut >= 0 ? session.buffer.slice(cut + 1) : ''; }";
   ok(evSrc.includes(cutLine), 'control anchor: the newline-aligned cut is in acp-events');
-  const bad = feedRing(MUTH.load('src/server/stdout/acp-events.js', editAnchor(evSrc, cutLine, 'if (session.buffer.length > 1200000) session.buffer = session.buffer.slice(-800000);', "src/server/stdout/acp-events.js"), 'halfline'));
+  const bad = feedRing(MUTH.load('src/server/stdout/acp-events.js', editAnchor(evSrc, cutLine, 'if (session.buffer.length > 1200000) session.buffer = session.buffer.slice(-800000);', "src/server/stdout/acp-events.js"), 'halfline'), NO_HEAD);
   ok(bad.bad === 1, 'CONTROL: the byte cut (the pre-fix slice) leaves ONE corrupt half record as the buffer\'s first line', bad);
 }
 

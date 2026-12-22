@@ -87,9 +87,11 @@ function storeReader(home, { log = () => { }, onError = () => { } } = {}) {
   }
   /** THE ASYNC READ (lane agy-harness-fixes — a conversation's whole transcript, read for the history the hub rebuilds:
    *  never a synchronous read on the loop): the SAME gate (verdict, no link past the root, O_NOFOLLOW) through awaited
-   *  calls, then the complete lines from `offset` in awaited 512 KB chunks, ≤ `maxBytes` → {lines, next, size, capped}
-   *  | null (no such file / refused). `capped` = the budget stopped the read before the end. */
-  async function linesFrom(rel, offset = 0, maxBytes = 16 * 1024 * 1024) {
+   *  calls, then the complete lines from `offset` in awaited 512 KB chunks, ≤ `maxBytes` → {lines, start, next, size, capped}
+   *  | null (no such file / refused). `capped` = the budget stopped the read before the end. `tail` (E8 unit 8a, 主开发 r15393 (4)): a stretch
+   *  longer than the budget is read from its END — its newest `maxBytes`, from the first WHOLE line in them (`start`: that line's place in
+   *  the file; `offset` itself when nothing was left out), and `capped` = what stands before `start` was not read. */
+  async function linesFrom(rel, offset = 0, maxBytes = 16 * 1024 * 1024, { tail = false } = {}) {
     if (!AS.storeReadable(rel)) { log(`store read refused: ${rel}`); return null; }
     const abs = path.join(root, ...String(rel).split('/'));
     let fh = null;
@@ -101,8 +103,11 @@ function storeReader(home, { log = () => { }, onError = () => { } } = {}) {
       if (!st.isFile()) return null;
       const out = [];
       let off = Math.max(0, Math.min(Number(offset) || 0, st.size)), carry = Buffer.alloc(0);
-      const stop = Math.min(st.size, off + maxBytes);
-      let next = off;
+      let part = tail && st.size - off > maxBytes;   // the newest stretch opens inside a line: that part is no line (one byte before it is read — a line's end there and the first line is whole)
+      const from = off;
+      if (part) off = st.size - maxBytes - 1;
+      const stop = tail ? st.size : Math.min(st.size, off + maxBytes);
+      let next = off, start = off;
       while (off < stop) {
         const n = Math.min(stop - off, 512 * 1024), buf = Buffer.alloc(n);
         const bytesRead = await readExact(fh, buf, 0, n, off);   // r7700: the counted reader — the walk moves by the count
@@ -111,11 +116,13 @@ function storeReader(home, { log = () => { }, onError = () => { } } = {}) {
         const chunk = carry.length ? Buffer.concat([carry, buf.subarray(0, bytesRead)]) : buf.subarray(0, bytesRead);
         const end = chunk.lastIndexOf(10);
         if (end < 0) { carry = chunk; continue; }
-        for (const l of chunk.subarray(0, end).toString('utf8').split('\n')) if (l.trim()) out.push(l);
+        const head = part ? chunk.indexOf(10) + 1 : 0;
+        if (part) { part = false; start = off - chunk.length + head; }
+        for (const l of chunk.subarray(Math.min(head, end), end).toString('utf8').split('\n')) if (l.trim()) out.push(l);
         carry = chunk.subarray(end + 1);
         next = off - carry.length;
       }
-      return { lines: out, next, size: st.size, capped: stop < st.size };
+      return { lines: out, start, next, size: st.size, capped: start > from || stop < st.size };
     } catch { return null; } finally { if (fh) { try { await fh.close(); } catch { } } }
   }
   return { home: String(home || ''), root, path: storePath, open, read, list, rows, listing, lines, allLines, linesFrom };

@@ -999,12 +999,14 @@ setInterval(() => { }, 1e3);
     ok(tw.ring === '01234' && tw.cards === 'ask-1 open' && tw.live === 'ask-1 open' && tw.warns.some((w) => w.includes('the accepted window: left out, drawn once')) && tx.ring === '0123' && tx.cards === 'ask-1 open',
       `⑲ an ask the catch-up fed that the live bytes bring again: once in the ring, one card, and said — at the fence (${tw.ring}) and at an exit before it (${tx.ring})`, { tw, tx });
     ok(twr.ring === '012234' && twr.cards === 'ask-1 open', `RED: the window's lines fed as a claude ring takes them ⇒ the record twice in the only record there is (${twr.ring}); the reader still draws one card`, twr);
-    // ANTIGRAVITY's ring: no head is kept of it, and its wrapper's records stand in no transcript either — the same window, and no mark to leave.
+    // ANTIGRAVITY's ring keeps a head since E8 unit 8a (主开发 r15393): a gap not closed leaves its mark there too. A RING THAT KEEPS NONE, its wrapper's
+    // records in no transcript either (its store's word taken off for these scenes): the same window, and no mark to leave.
     // RED: the window's rule asked of the kept head
     const byHead = { ...both, backend: 'antigravity' }, HEADED = hubWith(anchored(soA, "const ringIsRecord = () => capsOf(session.backend).streamProtocol === 'acp-events';", 'const ringIsRecord = () => session._ringHeadKept === true;   /* MUTANT: the kept head asked */', 'agy-headed'), 'agy-headed');
-    const ty = await gate(HUB, byHead), tn = await gate(HUB, { backend: 'antigravity', readAs: skipped }), tyr = await gate(HEADED, byHead);
-    ok(ty.ring === '01234' && ty.cards === 'ask-1 open' && ty.live === 'ask-1 open' && tn.ring === '0134' && !tn.marks.length && tyr.ring === '012234',
-      `Antigravity's ring takes such a card once too (${ty.ring}), and a gap not closed leaves no mark in a ring that keeps no head (${tn.ring}); RED (the rule asked of the kept head): the card's record twice (${tyr.ring})`, { ty, tn, tyr });
+    const agyStore = require(path.join(REPO, 'src/harnesses/index.js')).get('antigravity').store, headless = async (fn) => { agyStore.keepsHead = false; try { return await fn(); } finally { agyStore.keepsHead = true; } };
+    const ty = await headless(() => gate(HUB, byHead)), tn = await headless(() => gate(HUB, { backend: 'antigravity', readAs: skipped })), tyr = await headless(() => gate(HEADED, byHead)), tm = await gate(HUB, { backend: 'antigravity', readAs: skipped });
+    ok(ty.ring === '01234' && ty.cards === 'ask-1 open' && ty.live === 'ask-1 open' && tn.ring === '0134' && !tn.marks.length && tyr.ring === '012234' && tm.ring === '0134' && tm.marks.join() === '01',
+      `a ring that keeps no head takes such a card once too (${ty.ring}), and a gap not closed leaves no mark in it (${tn.ring}) — in Antigravity's, which keeps one, it does (${tm.ring}, mark ${tm.marks.join()}); RED (the rule asked of the kept head): the card's record twice (${tyr.ring})`, { ty, tn, tyr, tm });
     ok(SJ.dropSaid(`\x1b[H\x1b[J${T(1)}\r\n{"type":"_stdin_ack","timestamp":1}\r\n${T(2)}\r\n${T(3)}\r\n`, 2) === `{"type":"_stdin_ack","timestamp":1}\r\n${T(3)}\r\n` && SJ.dropSaid(`${T(1)}\n`, 0) === `${T(1)}\n` && SJ.dropSaid(`${T(1)}`, 4) === '',
       'dropSaid (PURE): the first said lines go, dtach\'s preamble and a transport record are not counted (that record stays), nought drops nothing');
     // the round before the gate (reader A): A REGISTRATION's READ WITH NO CATCH-UP AFTER IT (few survivors) — a line said during that read comes live
@@ -1111,10 +1113,10 @@ setInterval(() => { }, 1e3);
     const nums0 = (t) => (t.match(/GAP-\d/g) || []).map((x) => x.slice(4)).join(''), LONE = require(M.write('src/server/boot-restore.js', anchored(brT, 'for (const g of guardsOf(rb.guard)) {', 'for (const g of [rb.guard]) {   /* MUTANT: the guard alone */', 'guard-alone'), 'guard-alone'));
     const gd = [guarded(BRa, 'h', 'last'), guarded(BRa, 'h'.repeat(64), 'inside')], gdr = [guarded(LONE, 'h', 'last'), guarded(LONE, 'h'.repeat(64), 'inside')];
     ok(gd.join() === '2,2' && gdr.join() === 'skipped,skipped', `a hub started again before its predecessor's fence has left the ring: the read's end is found in the rewritten file, whole or cut into by the guard (${gd.join(', ')}); RED: ${gdr.join(', ')}`, { gd, gdr });
-    // A HALF LINE OF THE READ whose rest is not coming, in a ring that keeps no head (Antigravity's): what follows stands on its own line. RED: glued
+    // A HALF LINE OF THE READ whose rest is not coming, in a ring that keeps no head (Antigravity's store, its word taken off): what follows stands on its own line. RED: glued
     const GLUED = hubWith(anchored(soA, "      if (session.buffer && !session.buffer.endsWith('\\n')) session.buffer += '\\n';", '      /* MUTANT: the half line left open */', 'agy-half-open'), 'agy-half-open'), halfAgy = { backend: 'antigravity', half: T(1), cu: [], lost: [], live: [T(3)], readAs: skipped };
-    const ha = await gate(HUB, halfAgy), har = await gate(GLUED, halfAgy);
-    ok(ha.kept === '034' && har.kept === '04', `a half line the read met, its gap not closed: the records after it are whole in Antigravity's ring (${ha.kept}); RED: the first of them glued to it (${har.kept})`, { ha, har });
+    const ha = await headless(() => gate(HUB, halfAgy)), har = await headless(() => gate(GLUED, halfAgy));
+    ok(ha.kept === '034' && har.kept === '04', `a half line the read met, its gap not closed: the records after it are whole in such a ring (${ha.kept}); RED: the first of them glued to it (${har.kept})`, { ha, har });
     // A LINE THE CONNECT TORE, behind dtach's preamble: its head from the file, its tail from the stream, one line. RED: the held bytes fed as they came
     const RAW_HELD = hubWith(anchored(anchored(soA, 'const before = SJ.sinceConnect(all.slice(0, k)),', 'const before = all.slice(0, k),   /* MUTANT: as they came */', 'acp-raw-fence'), "let held = SJ.sinceConnect(gate.held.join(''));", "let held = gate.held.join('');", 'acp-raw-exit'), 'acp-raw-held');
     const tornAt = { lost: [T(2), T(3)], live: [T(3).slice(-60)] }, tornEnd = { ...tornAt, ends: 'exit', after: [] };
