@@ -201,8 +201,11 @@ function forgetFile(file) { LIVES.delete(file); const K = KEEPS.get(file); if (K
 /** THE END OF A LIFE (round 395 R7) — EVERY road that drops a session from the hub's live sessions calls it (src/server/session-stdout.js:
  *  the gone master and the teardown; src/ws-handler.js: the kill; src/server/boot-restore.js: an unadopted survivor and a listing that
  *  leaves): its entry leaves the lives' map, so the stop walks live conversations alone. Its keep's queue still lands (the writer owes it);
- *  its files stay until the end door removes them; its marks go with it (r15140 (3)). Never throws. */
-function endLife(session) { try { if (!session) return; for (const [f, L] of LIVES) if (L.session === session) LIVES.delete(f); session._headHoles = null; session._headHoleGap = 0; } catch { } }
+ *  its files stay until the end door removes them; its marks go with it (r15140 (3)). THE SESSION IS MARKED ENDED HERE (主开发 r15342), whether
+ *  this hub life kept a head for it or not: forgetFile knows a session by its keep alone, so one that ended before its ring's first trim got
+ *  no mark, and an output that came after the end and brought the ring to its bound made a new head file of an ended conversation, its words
+ *  at rest until the age sweep. Never throws. */
+function endLife(session) { try { if (!session) return; session._headEnded = true; for (const [f, L] of LIVES) if (L.session === session) LIVES.delete(f); session._headHoles = null; session._headHoleGap = 0; } catch { } }
 
 /** THE STOP's HAND (主开发 r14919 (1) (2); round 395 R4 R5) — called by server.js's ORDERED stop AFTER the rank-0 pass (never before or
  *  beside it; never on the crash road — after a crash the hole is the release's, said by the next life's identity): every session whose

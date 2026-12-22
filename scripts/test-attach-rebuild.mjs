@@ -16,6 +16,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { verdictOf, gateOf } from './lib/check.mjs';
+import { noProcessPid } from './lib/no-process.mjs';   // 主开发 r11152 / r11210: a stand-in's process number no process can hold
 const require = createRequire(import.meta.url);
 const REPO = path.resolve(new URL('..', import.meta.url).pathname);
 let pass = 0, fail = 0;
@@ -1777,6 +1778,55 @@ console.log('— ⑤ row B-422c: a rebuild of a history the reader refused (notL
               ok(wholeD(DG.picture) && DG.picture.atDoor > 1300000 && DG.picture.own === 1 && DG.picture.picture && DG.picture.head && formedD(DR.picture) && DR.picture.atDoor === 0 && DR.picture.cards === 0 && DR.picture.own === 1 && !DR.picture.head,
                 `B-54e3 r15075 A PICTURE's LINE OVER 500 000 CHARACTERS: the send only appends; the stream's own trim cuts at the wrapper's next line and hands its cut to the head — every card there, once, and the picture's (${JSON.stringify(DG.picture)}); RED (the train's chat-ring.js): the send empties the whole ring, every older card gone (${JSON.stringify(DR.picture)})`, JSON.stringify({ g: DG.picture, r: DR.picture }));
 
+              // 主开发 r15342 (the whole-train review) A CONVERSATION THAT ENDED WRITES NO HEAD, WHETHER THIS HUB LIFE KEPT ONE FOR IT OR NOT. Its
+              // ring never reached its bound, so no keep stood for the end door to end; its stream's LAST OUTPUT, after the end, brings the ring to
+              // its bound and the trim hands a cut. Through the REAL ends — a stop and a move's end (its files left to the move's judge) by THE
+              // one end (conversation-ops endConversation → ws-handler's endSessionBody), the process's own exit by session-stdout's teardown —
+              // with the real parser on the stream. A head of an older hub life stands: the ends that remove files are waited until it is gone, so
+              // what is written after can only be the last output's. That EVERY road out of the live sessions speaks endLife is R7's census below.
+              // RED: the copy whose endLife sets no mark — the cut stands on disk
+              {
+                const SSO = require(path.join(REPO, 'src/server/session-stdout.js')), dbl = () => { };
+                const HDnoMark = require(mcA('b54e3-r15342', REPO).write('src/server/journal-head.js', anchA(hdSrc, 'if (!session) return; session._headEnded = true; for (const', 'if (!session) return; for (const', 'b54e3-r15342'), 'b54e3-r15342'));
+                const engineE = { noteTurnEnd() { }, sessionModelFor: () => null, noteTurnRunning() { }, noteTurnStart() { }, recordIsLate: () => false, noteBoundWall() { }, feedOwedLine() { } };
+                const lastOutput = async (tag, end, endLife = HD.endLife) => {
+                  const dir = dirOf(`end-${tag}`), live = new Map(), sid = `sess-end-${tag}`, head = path.join(dir, `${sid}.head`), taps = [], older = R(1, 'a part an older hub life kept');
+                  let exit = null, seeded = '', n = 0; while (seeded.length < 1190000) { seeded += R(n, `end card ${n} ` + 'e'.repeat(1900)); n++; }
+                  const s = { backend: 'opencode', mode: 'chat', backendSessionId: KID, cwd: '/srv/stand-in', buffer: seeded, clients: new Map(), name: sid, socketPath: null, _normalizer: createMessageManager('opencode', sid), _historyLoaded: true, _normEpoch: 1 };
+                  live.set(sid, s);
+                  for (const f of [head, `${head}.1`]) fs.writeFileSync(f, older);
+                  const duck = { pid: noProcessPid(1), onData(cb) { taps.push(cb); return { dispose() { } }; }, onExit(cb) { exit = cb; return { dispose() { } }; }, write() { }, resize() { }, kill() { } };
+                  const keepWas = HD.keepCut, endWas = HD.endLife, logWas = console.log;
+                  HD.keepCut = (a, b, t, o = {}) => keepWas(a, b, t, { ...o, buffersDir: dir, writer: syncWriter(), log: dbl }); HD.endLife = endLife;
+                  try {
+                    SSO.create({ rootDir: dir, BUFFERS_DIR: dir, META_DIR: path.join(dir, 'meta'), DTACH_CMD: 'dtach', USAGE_SCANNER_PATH: '', CLAUDE_STREAM_TYPES: new Set(), _seenStreamTypes: new Set(), activeSessions: live, engine: engineE, checkClaudeGoalStatus() { },
+                      broadcastToSession() { }, broadcastActiveSessions() { }, noteModelSeen() { }, noteHarnessModels() { }, recordUsageAttribution() { }, daemonPtyShim: (x) => x, agentEnv: () => ({}), sbSeenFirst() { }, getDeviceMgr: () => null, getHosts: () => null,
+                      getUsageHistory: () => null, getTelemetry: () => null, getNoConvoRef: () => null, getDeliver: () => null, getPages: () => null, getPermissionRules: () => null }).setupSessionPty(s, sid, duck, { cleanupOnExit: true });
+                    console.log = dbl;   // the ends' own journal lines
+                    if (end === 'exit') exit({ exitCode: 0 });
+                    else {
+                      const ctxF = new Proxy({ activeSessions: live, WS_OPEN: 1, BUFFERS_DIR: dir, SOCKETS_DIR: dir, fs, path, os, telemetry: { record() { } }, serverNotice() { }, activeSessionsPayload: () => [], broadcastActiveSessions() { }, broadcastToSession() { }, refreshWebuiPids() { },
+                        deleteSessionMeta() { }, readSessionMeta: () => null, writeSessionMeta() { }, readLayouts: () => ({}), writeLayouts() { } }, { has: () => true, get: (t, k) => (k in t ? t[k] : undefined) });
+                      const own = WSH.registerWsHandler({ _heartbeatTimer: true, clients: new Set(), on() { } }, ctxF);
+                      await own.convOps.endConversation({ sessionId: sid, backendSessionId: KID }, { kind: 'human', actBy: 'suite' }, { reply() { }, keepFiles: end === 'move' });
+                    }
+                    const left = await untilMs(() => !live.has(sid)), gone = end === 'move' ? null : await headsGone(dir, sid);
+                    console.log = logWas;
+                    const before = fs.existsSync(head) ? fs.readFileSync(head, 'utf8').length : 0;
+                    for (const cb of taps.slice()) cb(R(n, 'the last words ' + 'z'.repeat(16000)));   // past 1 200 000 characters: the trim cuts
+                    await s._headChain; await turns(3);
+                    return { left, gone, cut: s.buffer.length < 900000, keep: !!s._headKeep, wrote: (fs.existsSync(head) ? fs.readFileSync(head, 'utf8').length : 0) - before };
+                  } finally { console.log = logWas; HD.keepCut = keepWas; HD.endLife = endWas; endWas(s); }   // the red's life leaves this process's lives too
+                };
+                const EN = {}, ER = {};
+                for (const end of ['stop', 'move', 'exit']) { EN[end] = await lastOutput(end, end); ER[end] = await lastOutput(`${end}-red`, end, HDnoMark.endLife); }
+                const formedE = (x, end) => x.left && x.cut && (end === 'move' ? x.gone === null : x.gone === true);
+                for (const [end, words] of [['stop', 'a stop'], ['move', "a move's end, its files left to the judge"], ['exit', "the process's own exit"]]) {
+                  ok(formedE(EN[end], end) && !EN[end].keep && EN[end].wrote === 0 && formedE(ER[end], end) && ER[end].keep && ER[end].wrote > 300000,
+                    `B-54e3 r15342 A CONVERSATION THAT ENDED WRITES NO HEAD — ${words}: the last output after it brings the ring to its bound, its cut is kept nowhere (${JSON.stringify(EN[end])}); RED (endLife sets no mark): the cut stands on disk (${JSON.stringify(ER[end])})`, JSON.stringify({ g: EN[end], r: ER[end] }));
+                }
+              }
+
               // r15075 (e) THE LIVE TAIL IS FOLDED AT THE REBUILD's TURN, NEVER BEFORE THE ATTACH's WAITS — a SHOWN attach that says a person sees it
               // reads, and another page's rebuild of the conversation is in flight at its rebuild call (a stand-in promise that counts its joins,
               // placed when the attach's reader is made): while it waits there the stream writes one record; the wait over, the window has every
@@ -3005,7 +3055,7 @@ console.log('— ⑤ row B-422c: a rebuild of a history the reader refused (notL
           // R7 A SESSION's LIFE ENDS AT ITS END — endLife takes it out of the lives' map: the stop hands nothing for it. RED: an endLife that does
           // nothing — the stop hands its ring. THE END ROADS' CENSUS: every line that drops a session from the hub's live sessions
           // (activeSessions.delete) in the files that do it has endLife within the three lines before it; its control: one end line cut is named
-          const NO_END = anchA(hdSrc, 'function endLife(session) { try { if (!session) return; for (const [f, L] of LIVES) if (L.session === session) LIVES.delete(f); session._headHoles = null; session._headHoleGap = 0; } catch { } }', 'function endLife(session) { }   // B-54e3 RED: the life never ends', 'b54e3-r7-red');
+          const NO_END = anchA(hdSrc, 'function endLife(session) { try { if (!session) return; session._headEnded = true; for (const [f, L] of LIVES) if (L.session === session) LIVES.delete(f); session._headHoles = null; session._headHoleGap = 0; } catch { } }', 'function endLife(session) { }   // B-54e3 RED: the life never ends', 'b54e3-r7-red');
           const endedLife = async (src, tag) => {
             const dir = dirOf(tag), sid = `sess-r7-${tag}`, M = freshHD(tag, src);
             const s = await lifeAt(M, dir, sid, recRange(1, 3));
