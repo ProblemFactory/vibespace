@@ -41,8 +41,9 @@ const [A, B, C, X, Z] = [1, 2, 3, 4, 9].map(cidOf);
 const NAMES = { [A]: 'alpha', [B]: 'beta', [C]: 'gamma', [X]: 'xray' };   // Z is in no roster: a conversation nobody knows
 const rigOf = pacedRig({ ROOT, T0, NAMES });
 const turns = async (n = 3) => { for (let i = 0; i < n; i++) await new Promise((r) => setImmediate(r)); };
-/** a fact awaited under a counted ceiling (never a wall clock); a scene that does not form is red by its own name */
-async function until(pred, what) { for (let i = 0; i < 20000; i++) { const v = pred(); if (v) return v; await new Promise((r) => setImmediate(r)); } throw new Error('NOT FORMED: ' + what); }
+/** a fact awaited under a counted ceiling (never a wall clock); a scene that does not form is red by its own name. After many empty turns each
+ *  step leaves the disk some room: what is awaited may stand behind a write, and a loop with nothing to do turns faster than any disk */
+async function until(pred, what) { for (let i = 0; i < 8000; i++) { const v = pred(); if (v) return v; await new Promise((r) => { if (i < 2000) setImmediate(r); else setTimeout(r, 1); }); } throw new Error('NOT FORMED: ' + what); }
 /** a leg that throws is a red line by name, never the end of the run */
 const leg = async (name, fn) => { try { await fn(); } catch (e) { ok(false, `${name} — the scene did not form`, String((e && e.stack) || e).slice(0, 700)); } };
 
@@ -314,11 +315,11 @@ await leg('③ read by itself', async () => {
   W.close(); M.close();
 });
 await leg('③ a post in flight', async () => {
-  const scene = async (tag, answer, ge) => {
-    const W = world('post-' + tag, ge ? { GE: ge } : {});
+  const scene = async (tag, answer, ge, far = false) => {   // `far`: xray lives on a paired machine, whose agent is asked to post
+    let open = null, entered = false; const gate = new Promise((r) => { open = r; }), wire = async () => { entered = true; await gate; if (answer instanceof Error) throw answer; return answer; };
+    const W = world('post-' + tag, { ...(ge ? { GE: ge } : {}), ...(far ? { peerOf: (cid) => (cid === X ? null : { name: cid, socketPath: '/dev/null' }), hosts: { get: () => ({}), deviceBounded: async () => ({ peerPost: wire }) } } : {}) });
     const gid = await W.pair(); await W.turnOf(X);
-    let open = null, entered = false; const gate = new Promise((r) => { open = r; });
-    W.answers.push(async () => { entered = true; await gate; return answer; });
+    if (!far) W.answers.push(wire);
     const p = W.post(gid, A, 'on the wire', { wake: true });
     await until(() => entered, 'the post reached the wire');
     const rec = W.eng.read({ by: A, group: gid }).records.slice(-1)[0];
@@ -328,9 +329,13 @@ await leg('③ a post in flight', async () => {
     W.c.now += CLAIM_MS; const z = await W.eng.takeBack({ by: A, to: gid, ids: [rec.vendorId] }), later = statesOf(z) + (z.messages[0].of[0].maybe ? '+maybe' : '');
     W.close(); return { during, after, state, later };
   };
-  const landed = await scene('landed', { ok: true, phase: 'written' }), silent = await scene('silent', { ok: false, unanswered: true, reason: 'no answer' }), refused = await scene('refused', { ok: false, phase: 'connect', reason: 'nobody listens' });
+  const landed = await scene('landed', { ok: true, phase: 'written' }), PART = { ok: false, phase: 'write', transient: true, reason: 'timeout' }, silent = await scene('silent', PART), refused = await scene('refused', { ok: false, phase: 'connect', reason: 'nobody listens' });
   ok(landed.during === 'xray:too-late/on-its-way' && landed.after === 'xray:too-late/read' && landed.state === 'handed', 'THE DELIVERY FIRST: the wake is on the wire ⇒ too late, and it lands as read', landed);
-  ok(silent.during === 'xray:too-late/on-its-way' && silent.after === 'xray:too-late/on-its-way' && silent.later === 'xray:taken-back+maybe', 'nobody answered whether it landed ⇒ it may have: too late at first, and past the bound taken back as «may have been read», never «before xray read it»', silent);
+  ok(silent.during === 'xray:too-late/on-its-way' && silent.after === 'xray:too-late/on-its-way' && silent.later === 'xray:taken-back+maybe', 'the socket took part of the frame and no more ⇒ it may have landed: too late at first, and past the bound taken back as «may have been read», never «before xray read it»', silent);
+  const lost = () => new Error('peer-post timeout'), away = await scene('away', lost(), null, true);   // the hub's own bound on that request: the machine may have posted it
+  ok(away.during === 'xray:too-late/on-its-way' && away.after === 'xray:too-late/on-its-way' && away.later === 'xray:taken-back+maybe', 'the same where a paired machine was asked to post it and never answered', away);
+  const MAY = "(r.unanswered === true || r.phase === 'write')", partX = await scene('silent-cut', PART, red('src/server/groups-engine.js', MAY, '(r.unanswered === true)', 'a frame taken in part went nowhere')), awayX = await scene('away-cut', lost(), red('src/server/groups-engine.js', MAY, "(r.phase === 'write')", 'a machine that never answered posted nothing'), true);
+  ok([partX, awayX].every((x) => x.during === 'xray:too-late/on-its-way' && x.after === 'xray:taken-back'), 'RED CONTROLS (each of the two not known): told «before xray read it», and xray may have read it', { partX, awayX });
   ok(refused.during === 'xray:too-late/on-its-way' && refused.after === 'xray:taken-back' && refused.state === 'taken-back', 'it did not leave the hub ⇒ its sender\'s again', refused);
   const cut = await scene('cut', { ok: true, phase: 'written' }, red('src/server/groups-engine.js', "    const way = noteOnItsWay(gid, member, rep.upTo);   // B-0ec4: composed ⇒", '    const way = {};   // B-0ec4: composed ⇒','a wake on the wire is not known'));
   ok(cut.during === 'xray:taken-back', 'RED CONTROL (a wake on the wire not known): TWO winners — told taken back while the words land in xray\'s inbox', cut);
@@ -377,7 +382,7 @@ await leg('④ the groups file cannot be read when the words come back', async (
     await W.eng.takeBack({ by: A, to: gid }); await turns(6);
     const live = () => (G.deliveryOf(st.groups.live().groups[gid], s, { log: [s] }).find((x) => x.member === X) || {}).state;
     const during = live(); st.heldOf = was.heldOf; st.whenRead = was.whenRead; st.groups.update = was.update;
-    for (const fn of waits.splice(0)) fn(); await turns(10);
+    for (const fn of waits.splice(0)) fn(); await st.groups.update(() => st.groups.unchanged); await turns();   // the mark's own write went through this door before: it has landed, and the queue's record has heard so
     const out = { during, after: live(), held: W.deliver.queuedEntries(X).length }; W.close(); return out;
   };
   const h = await scene('head'), hx = await scene('cut', red('src/server/groups-engine.js', 'if (groupsPaused() && store.whenRead) store.whenRead(GROUP_FAMILIES, mark); else mark();', 'mark();', 'the mark is tried once'));
@@ -749,8 +754,9 @@ await leg('⑤ a stopped member\'s resume', async () => {
     W.sessions.delete('w-xray');
     const gid = await W.pair(); await W.turnOf(X);   // «hello» is read: what waits for xray from here is what this scene sends
     const view = sh.create({ activeSessions: W.sessions, getDeliver: () => W.deliver, getJobs: () => null, getGroups: () => W.eng, broadcastSessions: () => { }, renderMsgStash: AR.renderMsgStash, renderNotifStash: JM.renderNotifStash, debounceMs: 5, log: { log() { }, warn() { } }, now: () => W.c.now, dataDir: W.dataDir });
-    const line = RL.createResumeLine({ start: (e) => e.payload.run(e), log: () => { }, setTimer: (fn) => { bounds.push(fn); return fn; }, clearTimer: (fn) => { const i = bounds.indexOf(fn); if (i >= 0) bounds.splice(i, 1); } });   // the line's own bound, passed by hand
-    let reopens = 0, take = async () => { }, r = null, answers = 0, beta = null, betaTold = null, missed = 0, lateEnd = false;
+    let starts = 0, lateEnd = false;   // `lateEnd`: the first start has said its last word — its hand-over's end, or an answer with none to run
+    const line = RL.createResumeLine({ start: (e) => { const p = e.payload.run(e); if (!starts++) p.then((x) => { if (!(x && x.rest)) lateEnd = true; }, () => { lateEnd = true; }); return p; }, log: () => { }, setTimer: (fn) => { bounds.push(fn); return fn; }, clearTimer: (fn) => { const i = bounds.indexOf(fn); if (i >= 0) bounds.splice(i, 1); } });   // the line's own bound, passed by hand
+    let reopens = 0, take = async () => { }, r = null, answers = 0, beta = null, betaTold = null, missed = 0;
     const live1 = () => { live.add(X); W.sessions.set('w-xray', { claudeSessionId: X, backendSessionId: X, name: 'xray', mode: 'chat', backend: 'claude' }); };
     // beta's word lands while the session comes up: the ladder judged xray stopped, the park finds it running — «its next turn carries it»
     const betaSays = async () => { W.c.now += 1000; beta = await W.eng.sendToAgent({ from: B, to: X, text: 'beta has a word too', wake: false }); betaTold = W.deliver.parkEndedWake(X, { producer: 'groups', spendReason: 'peer-message', kind: 'peer', fromName: 'beta', cardText: 'beta has a word too', sender: B, meta: { gid: beta.group.id, at: beta.message.at } }); };
@@ -811,7 +817,7 @@ await leg('⑤ a stopped member\'s resume', async () => {
     W.deliver.registerEndedWake((cid, e) => orch.onEndedWake(cid, e));
     if (when === 'stamp') { for (const t of W.c.timers.splice(0)) t.fn(); await until(() => missed === 1 && W.deliver.endedEntries(X).some((e) => !e.inflight), 'the posting mark missed the disk, and the wake is still owed'); await take(); }
     await W.advanceTo(W.c.now + 60e3); await turns(20); await W.settle();
-    if (when.startsWith('late')) { for (let i = 0; i < 5000 && !lateEnd; i++) await turns(1); await turns(20); await W.advanceTo(W.c.now + 60e3); await turns(20); await W.settle(); }   // the late start has answered, and what it left owed is asked again
+    if (when.startsWith('late')) { await until(() => lateEnd, 'the late start has said its last word'); await turns(20); await W.advanceTo(W.c.now + 60e3); await turns(20); await W.settle(); }   // the late start has answered, and what it left owed is asked again
     readable();
     if (when === 'refused') await take();
     const out = { owed, left: when === 'park' ? left : W.deliver.endedEntries(X).length, r: r && statesOf(r), reopens, posts: W.posts.length, auths: W.auths.length - auths, state: W.state(s.group.id, s.message), gid: gid === s.group.id };
