@@ -248,12 +248,14 @@ console.log('— ③ discovery interpretation: NC names, CO liveness, .zst ids')
   // B-437e unit 1 A: a conversation taken back has TWO files and ONE card — the first file's name and folder (the later one opens with what
   // came after the take-back), the newer time, running where the later one is held — whichever line comes first
   const rb = rp.replace(/\.jsonl$/, `_${FILE_ID}.jsonl`), after = JSON.stringify({ type: 'response_item', payload: { type: 'message', role: 'user', content: [{ type: 'input_text', text: 'and now the second part' }] } });
-  const backCards = (M, first) => {
-    const c = [`C 1700003000 900 ${rb}`, `C 1700001000 4000 ${rp}`], l = (first === 'later' ? c : [c[1], c[0]]).concat([`HC ${rp}\t"cwd":"/work/plain"`, `NC ${rp}\t${real}`, `HC ${rb}\t"cwd":"/work/later"`, `NC ${rb}\t${after}`, `CO ${rb}`]);
+  const backCards = (M, first, own = rp) => {   // own: the first file's path (plain, or compressed since its last write)
+    const c = [`C 1700003000 900 ${rb}`, `C 1700001000 4000 ${own}`], l = (first === 'later' ? c : [c[1], c[0]]).concat([`HC ${own}\t"cwd":"/work/plain"`, `NC ${own}\t${real}`, `HC ${rb}\t"cwd":"/work/later"`, `NC ${rb}\t${after}`, `CO ${rb}`]);
     return JSON.stringify(M.interpretDiscoveryLines(l.join('\n'), { hostId: 'h1', hostName: 'Box', claimJsonls: () => new Map() }).map((x) => [x.sessionId, x.name, x.cwd, x.mtime, x.status]));
   };
   const oneCard = JSON.stringify([[TID, 'please fix the parser bug in lexer.js', '/work/plain', 1700003000000, 'remote-running']]);
   for (const first of ['later', 'earlier']) { const c = backCards(DF, first); ok(c === oneCard, `a conversation taken back lists ONCE: its first file names it, its later file gives the time and says it runs (${first} file's line first)`, c); }
+  const zipped = ['later', 'earlier'].map((first) => backCards(DF, first, rp + '.zst')), byForm = MBACK.load('src/discovery-facts.js', editAnchor(DFSRC, '(codexTakenBack(r.path) ? 0 : 2) + (isZstPath(r.path) ? 0 : 1)', '(codexTakenBack(r.path) ? 0 : 1) + (isZstPath(r.path) ? 0 : 2)', 'src/discovery-facts.js'), 'form-first');
+  ok(zipped.every((c) => c === oneCard) && JSON.parse(backCards(byForm, 'later', rp + '.zst'))[0][1] === 'and now the second part', 'the same with the first file COMPRESSED and the later one plain: the first still names the card (RED, in a copy: plain before compressed counted above first before later — the later file names it)', JSON.stringify(zipped));
   const noRank = MBACK.load('src/discovery-facts.js', editAnchor(DFSRC, '(codexTakenBack(r.path) ? 0 : 2) + ', '', 'src/discovery-facts.js'), 'no-rank');
   const relCard = JSON.parse(backCards(DFrel, 'later'));
   ok(JSON.parse(backCards(noRank, 'later'))[0][1] === 'and now the second part' && relCard.length === 1 && relCard[0][4] === 'remote-stopped' && relCard[0][3] === 1700001000000, 'RED CONTROLS (in copies): with no rank the later file\'s first message names the card; under the release\'s rule the conversation reads as stopped, at its old time', JSON.stringify(relCard));

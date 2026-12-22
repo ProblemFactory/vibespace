@@ -20,7 +20,8 @@ const { sweepSharedLegs, fdScanShellFns, cliIdentityShellFns } = require('../wri
 // (discovery-facts.js, THE name rule): its holder is this conversation's writer too. The FIRST id only: a «-» stands before it and a «_»
 // before the second one, so a file whose SECOND id is this one (another conversation's) never makes a target, on either road.
 // NO ID, NO SWEEP: an empty one would make the argv leg name EVERY «codex resume» of the machine, so it throws before a text is built
-// (the caller's failed-sweep answer: the Resume's warning), as the ssh road's own first line refuses a lost argument.
+// (each road's failed-sweep answer: a warning on the Resume of a paired machine, a line in this machine's journal), as the ssh road's own
+// first line refuses a lost argument.
 function codexWriterSweep(rid, shq, { protectSids = [] } = {}) {
   if (typeof rid !== 'string' || !/^[\w-]+$/.test(rid)) throw new Error('the codex writer sweep refused: no conversation id was handed to it');
   const protect = protectSids.map((s) => String(s)).filter((s) => /^[\w-]+$/.test(s)).join(' ');

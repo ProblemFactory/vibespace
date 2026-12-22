@@ -600,11 +600,11 @@ const ok = (n, c, e) => { if (typeof c !== 'boolean') throw new TypeError(`ok: i
 {
   const fs = require('node:fs'), os = require('node:os');
   const { codexThreadIdOf, codexTakenBack } = require(REPO + '/src/discovery-facts.js');
-  const corpusOf = (sessionsDir, label = 'corpus') => {
+  const corpusOf = (sessionsDir, label = 'corpus', { taken = codexTakenBack, ok: check = ok } = {}) => {   // taken / ok: the red control's
   let rollouts = [], back = 0, counted = 0;
   try { rollouts = fs.readdirSync(sessionsDir, { recursive: true }).map(String).filter((f) => /rollout-.*\.jsonl$/.test(f)); } catch { }
-  back = rollouts.filter((f) => codexTakenBack(f)).length;
-  rollouts = rollouts.filter((f) => !codexTakenBack(f) && codexThreadIdOf(f));
+  back = rollouts.filter((f) => taken(f)).length;
+  rollouts = rollouts.filter((f) => !taken(f) && codexThreadIdOf(f));
   if (back) console.log(`  – ${label}: ${back} file(s) of a conversation taken back, not compared (the usage walker does not read them yet)`);
   if (!rollouts.length) {
     console.log(`  – corpus smoke SKIPPED: no codex rollouts under ${sessionsDir} on this machine (CI runners have none)`);
@@ -647,10 +647,10 @@ const ok = (n, c, e) => { if (typeof c !== 'boolean') throw new TypeError(`ok: i
       if (midMismatch.length) midBad.push(`${path.basename(p.rel).slice(0, 44)}: ${midMismatch.length} mids differ (${midMismatch[0].rid.slice(-8)}: ${walkMap.get(midMismatch[0].rid)} vs ${midMismatch[0].mid})`);
     }
     console.log(`  · corpus smoke: ${files} local rollouts (≤${MAX_BYTES / 1048576}MB each, newest first), ${minted} ledger keys minted (${cardless} cardless), ${msgsSeen} stamped messages, ${[...bySid.values()].reduce((n, m) => n + m.size, 0)} walker events`);
-    ok(`${label}: every meta.requestId starts with cx:<the file's own uuid>: (${files} rollouts)`, files > 0 && prefixBad.length === 0, prefixBad.slice(0, 5).join(' | '));
-    ok(`${label}: the set of ledger keys the normalizer MINTS EQUALS the walker's rid set for every file, each minted once (dedup + heartbeat skip + thread id all agree)`, files > 0 && setBad.length === 0, setBad.slice(0, 5).join(' | '));
-    ok(`${label}: every stamped message key is a minted key`, files > 0 && stampedBad.length === 0, stampedBad.slice(0, 5).join(' | '));
-    ok(`${label}: the response id (msgId) matches the walker's mid on every minted key`, files > 0 && midBad.length === 0, midBad.slice(0, 5).join(' | '));
+    check(`${label}: every meta.requestId starts with cx:<the file's own uuid>: (${files} rollouts)`, files > 0 && prefixBad.length === 0, prefixBad.slice(0, 5).join(' | '));
+    check(`${label}: the set of ledger keys the normalizer MINTS EQUALS the walker's rid set for every file, each minted once (dedup + heartbeat skip + thread id all agree)`, files > 0 && setBad.length === 0, setBad.slice(0, 5).join(' | '));
+    check(`${label}: every stamped message key is a minted key`, files > 0 && stampedBad.length === 0, stampedBad.slice(0, 5).join(' | '));
+    check(`${label}: the response id (msgId) matches the walker's mid on every minted key`, files > 0 && midBad.length === 0, midBad.slice(0, 5).join(' | '));
     counted = files;
   }
   return { counted, back };
@@ -667,7 +667,8 @@ const ok = (n, c, e) => { if (typeof c !== 'boolean') throw new TypeError(`ok: i
     fs.writeFileSync(path.join(day, `rollout-2026-12-20T10-00-00-${C}.jsonl`), half(0, 'the first part', 242, 4242)); fs.writeFileSync(path.join(day, later), half(1, 'the part after the take-back', 100, 5000));
     const made = corpusOf(path.join(home, 'sessions'), 'corpus, a made folder');
     ok('corpus, a made folder: a conversation taken back — its first file is compared, the file it goes on in is counted and not compared', made.counted === 1 && made.back === 1, JSON.stringify(made));
-    ok('RED CONTROL (this block\'s pattern before B-437e, on that file\'s name): it reads no id there — the suite stopped on a machine that holds one', /-([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\.jsonl$/i.exec(later) === null && codexThreadIdOf(later) === C, later);
+    const wrong = []; const compared = corpusOf(path.join(home, 'sessions'), 'corpus, a made folder, every file compared', { taken: () => false, ok: (n, c) => { if (!c) wrong.push(n); } });
+    ok('RED CONTROL (the same folder, the later file compared like any other): the keys the page mints for it are none of the walker\'s, which passes it by — so it is counted, not compared', compared.counted === 2 && wrong.length === 1 && wrong[0].includes('the set of ledger keys'), JSON.stringify({ counted: compared.counted, wrong }));
     fs.rmSync(home, { recursive: true, force: true });
   }
   corpusOf(path.join(process.env.CODEX_HOME || path.join(os.homedir(), '.codex'), 'sessions'));

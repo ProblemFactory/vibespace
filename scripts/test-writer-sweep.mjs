@@ -904,10 +904,11 @@ if (fs.existsSync('/proc/self')) {
     const withPattern = (to) => anchored(text, FD, to, 'the open-file pattern');
     const other = crypto.randomUUID(), own = crypto.randomUUID(), dayFile = (name) => { const f = path.join(day, name); fs.writeFileSync(f, '{}\n'); return f; };
     const took = dayFile(`rollout-2026-09-05T11-00-00-${tid}_${own}.jsonl`), tookZ = dayFile(`rollout-2026-09-05T12-00-00-${tid}_${crypto.randomUUID()}.jsonl.zst`), second = dayFile(`rollout-2026-09-05T11-00-00-${other}_${tid}.jsonl`);
-    const hT = holder(took), hZ = holder(tookZ), hS = holder(second), has = (l, p) => l.includes(String(p.pid));
+    const hT = holder(took), hZ = holder(tookZ), hS = holder(second), hO = holder(rollout), has = (l, p) => l.includes(String(p.pid));
     await sleep(300);
-    const release = runScript(withPattern('"/rollout-.*-$RID.jsonl"'));
-    ok(!has(release, hT) && !has(release, hZ) && verdictOf(alive(hT.pid) && alive(hZ.pid)), 'RED CONTROL (the release\'s pattern, in a copy of the text): the holder of the file a taken-back conversation goes on in is MISSED — its Resume would write beside it');
+    const release = runScript(withPattern('"/rollout-.*-$RID.jsonl"'));   // stale-pins: kept — the release's pattern, planted by the red control
+    ok(verdictOf(has(release, hO)) && !has(release, hT) && !has(release, hZ) && verdictOf(alive(hT.pid) && alive(hZ.pid)), 'RED CONTROL (the release\'s pattern, in a copy of the text): it stops the holder of the conversation\'s own first file, and the holder of the file it goes on in after a take-back is MISSED — its Resume would write beside it');
+    await exited(hO);
     const swept = runSweep();
     ok(verdictOf(has(swept, hT) && has(swept, hZ)), 'the holder of rollout-*-<threadId>_<file id>.jsonl (and .zst) is swept: the first id is the conversation\'s');
     ok(!has(swept, hS) && verdictOf(alive(hS.pid)), 'the holder of a file whose SECOND id is this one is never swept: it is another conversation\'s');
@@ -921,7 +922,7 @@ if (fs.existsSync('/proc/self')) {
     const want = [rollout, zst, took, tookZ].map((f) => path.basename(f)).sort(), got = listed(findLine);
     ok(JSON.stringify(got) === JSON.stringify(want), 'the lsof leg asks about the conversation\'s own files, the ones it goes on in among them, and never about a file whose second id it is', JSON.stringify(got));
     const relList = listed(anchored(findLine, ` -o ${TWO}`, '', 'the second form')), looseList = listed(anchored(findLine, ONE, '-name "rollout-*$RID*"', 'the first form'));
-    ok(!relList.includes(path.basename(took)) && looseList.includes(path.basename(second)), 'RED CONTROL (the release\'s one form; a form that takes the id anywhere): the first misses the new file, the second takes the other conversation\'s', JSON.stringify({ relList, looseList }));
+    ok(relList.includes(path.basename(rollout)) && !relList.includes(path.basename(took)) && looseList.includes(path.basename(second)), 'RED CONTROL (the release\'s one form; a form that takes the id anywhere): the first misses the new file, the second takes the other conversation\'s', JSON.stringify({ relList, looseList }));
     // what a lost id would do on the argv leg, had it not been refused (§8): the leg's own line, its kill replaced by a word
     const argvLine = (text.match(/^ {2}case "\$args" in \*codex\*resume\*.*$/m) || [''])[0];
     const argvLeg = (rid) => execFileSync('sh', ['-c', `RID=${shq(rid)}\nvs_codex_kill() { echo "WOULD:$1"; }\npid=7; args='codex resume ${other}'\n${argvLine}`], { encoding: 'utf8', timeout: 30000 }).trim();
