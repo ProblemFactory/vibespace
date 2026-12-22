@@ -166,16 +166,28 @@ RUN userdel -r node 2>/dev/null || true; \
 # finds ~/.local/bin first (deploy/docker/profile-path.sh). Root keeps /usr/local:
 # the build and `sudo` by /root/.npmrc, a `kubectl exec` and an image built FROM
 # this one by npm_config_prefix (at the end; the boot takes it away from the app).
-# It stands AFTER the global installs above, and the build ASKS npm and a login
-# shell: another answer fails it by name.
+# `npx <a program of the image>` still finds it: npm's npx knows only the home's
+# folder and would fetch the registry's package of that name
+# (deploy/docker/npx-image.js stands in front of it, linked as npx).
+# It stands AFTER the global installs above, and the build ASKS npm, a login shell
+# and npx (every npm program of this image, as vibe with a new home, told to
+# install nothing): another answer fails it by name.
 COPY deploy/docker/npmrc /usr/local/lib/node_modules/npm/npmrc
 COPY deploy/docker/profile-path.sh /etc/profile.d/vibespace-path.sh
+COPY deploy/docker/npx-image.js /usr/local/lib/node_modules/npm/bin/npx-image.js
 RUN set -e; echo 'prefix=/usr/local' > /root/.npmrc; \
-    want() { [ "$2" = "$3" ] || { echo "$1 is «$2», not «$3»" >&2; exit 1; }; }; \
+    chmod 755 /usr/local/lib/node_modules/npm/bin/npx-image.js; ln -sfn ../lib/node_modules/npm/bin/npx-image.js /usr/local/bin/npx; \
+    want() { [ -n "$2" ] && [ "$2" = "$3" ] || { echo "$1 is «$2», not «$3»" >&2; exit 1; }; }; \
     want "npm's global folder for root" "$(HOME=/root npm prefix -g --no-update-notifier)" /usr/local; \
     want "npm's global folder for vibe" "$(runuser -u vibe -- env HOME=/home/vibe npm prefix -g --no-update-notifier)" /home/vibe/.local; \
     want "the first folder of vibe's login shell" "$(runuser -u vibe -- env HOME=/home/vibe bash -lc 'echo "${PATH%%:*}"')" /home/vibe/.local/bin; \
-    rm -rf /home/vibe/.npm
+    new="$(runuser -u vibe -- mktemp -d)"; as() { runuser -u vibe -- env HOME="$new" "$@" < /dev/null; }; asked=' '; \
+    for at in /usr/local/bin/*; do \
+      case "$(readlink -f "$at")" in /usr/local/lib/node_modules/*) ;; *) continue ;; esac; \
+      n="${at##*/}"; asked="$asked$n "; want "what npx $n runs for vibe" "$(as npx --no -- "$n" --version)" "$(as "$at" --version)"; \
+    done; \
+    for n in claude codex agent-browser; do case "$asked" in *" $n "*) ;; *) echo "npx was not asked for $n: no npm program of that name in /usr/local/bin" >&2; exit 1 ;; esac; done; \
+    rm -rf "$new" /home/vibe/.npm
 # The instance user OWNS their container: passwordless sudo (user request —
 # in-terminal apt installs etc.). The rootfs is EPHEMERAL — persistent setup
 # belongs in ~/.vibespace-init.sh (re-run each boot), now with sudo available.

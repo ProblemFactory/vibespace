@@ -29,7 +29,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
-import { execFileSync, spawnSync } from 'node:child_process';
+import { execFile, execFileSync, spawnSync } from 'node:child_process';
 import { scratch, anchored } from './scratch.mjs';
 import { GIT_REDIRECTORS, gitEnvFrom } from './git-env.mjs';
 import { verdictOf, gateOf } from './lib/check.mjs';
@@ -191,6 +191,10 @@ fi
     'a home with no ~/.profile gets one that holds a comment alone (an installer looks for a file that is there); the person\'s own is not touched; one that cannot be written stops nothing', JSON.stringify([f1, f2, f3]));
   ok(f4.rc !== 0 && f4.out === '', 'RED: without «|| true» that one line stops the start', JSON.stringify(f4));
 
+  const DESK = (EP.match(/^if \[ ! -d "\$HOME\/\.config\/xfce4" \]; then\n(?:  [^\n]*\n)+fi\n/m) || [''])[0]; const desk = (text, name) => { const h = path.join(ROOT, name); fs.mkdirSync(h, { recursive: true }); fs.writeFileSync(path.join(h, '.config'), ''); return run('bash', ['-c', `set -euo pipefail\n${text}echo WENT ON`], { HOME: h, PATH: '/usr/bin:/bin' }); };
+  const d1 = desk(DESK, 'dk-a'); const d2 = desk(anchored(DESK, 'mkdir -p "$HOME/.config" 2>/dev/null || true', 'mkdir -p "$HOME/.config"', 'entrypoint: the desktop\'s folder with no guard'), 'dk-b');
+  ok(DESK.length > 0 && d1.rc === 0 && d1.out === 'WENT ON\n' && d2.rc !== 0 && d2.out === '', 'the desktop\'s first settings: a home that takes no folder is no reason to stop; RED: with no guard on it that line stops the start', JSON.stringify([d1, d2]));
+
   // (e) the build: the two files land where npm and a login shell read them, after the image's own installs, and the build ASKS
   const RCAT = 'COPY deploy/docker/npmrc /usr/local/lib/node_modules/npm/npmrc\n'; const PPAT = 'COPY deploy/docker/profile-path.sh /etc/profile.d/vibespace-path.sh\n';
   const lawsBroken = (text) => {
@@ -206,28 +210,85 @@ fi
   const early = lawsBroken(anchored(anchored(df, RCAT, '', 'Dockerfile: npm\'s file away'), 'RUN npm install -g @anthropic-ai', RCAT + 'RUN npm install -g @anthropic-ai', 'Dockerfile: npm\'s file early')); const none = lawsBroken(anchored(df, PPAT, '', 'Dockerfile: no login-shell file')); const rootless = lawsBroken(anchored(df, '    npm_config_prefix=/usr/local \\\n', '', 'Dockerfile: root not told'));
   ok(JSON.stringify([early, none, rootless]) === JSON.stringify([['a program of the image is installed after npm was turned to the home'], ['the login-shell file is not in /etc/profile.d'], ['root with the user\'s home (a kubectl exec, an image built from this one) is not told the image\'s folder']]), 'RED: npm turned to the home before the image\'s own installs, an image without the login-shell file, and one that does not tell root its folder, are each named', JSON.stringify([early, none, rootless]));
 
-  const step = (df.match(/^RUN (set -e; echo 'prefix=\/usr\/local' > \/root\/\.npmrc;(?:[^\n]*\\\n)*[^\n]*)$/m) || ['', ''])[1];
+  const REAL = fs.realpathSync(ROOT); const step = (df.match(/^RUN (set -e; echo 'prefix=\/usr\/local' > \/root\/\.npmrc;(?:[^\n]*\\\n)*[^\n]*)$/m) || ['', ''])[1];
+  // the image's folder played out: npm programs are links into its npm folder, another tool is a plain file; each says its name and version
+  const LINKS = { claude: '@anthropic-ai/claude-code/cli.js', codex: '@openai/codex/bin/codex.js', 'agent-browser': 'agent-browser/bin/native', npm: 'npm/bin/npm-cli.js', npx: 'npm/bin/npx-cli.js' };
   const build = (name, says) => {
-    const at = path.join(ROOT, name); const bin = path.join(at, 'bin'); fs.mkdirSync(path.join(at, 'root'), { recursive: true }); fs.mkdirSync(path.join(at, 'home/vibe/.npm'), { recursive: true });
+    const at = path.join(REAL, name); const bin = path.join(at, 'bin'); const img = path.join(at, 'usr/local'); fs.mkdirSync(path.join(at, 'root'), { recursive: true }); fs.mkdirSync(path.join(at, 'home/vibe/.npm'), { recursive: true });
+    sh(path.join(img, 'bin/mc'), '#!/bin/sh\nexit 9\n'); for (const [n, to] of Object.entries(LINKS)) { if (n === says.gone) continue; sh(path.join(img, 'lib/node_modules', to), `#!/bin/sh\necho "${n} 1.0.0 $*"\n`); fs.symlinkSync(`../lib/node_modules/${to}`, path.join(img, 'bin', n)); }
+    fs.writeFileSync(path.join(img, 'lib/node_modules/npm/bin/npx-image.js'), '#!/bin/sh\necho "npx 1.0.0 $*"\n'); fs.mkdirSync(path.join(at, 'tmp'));
+    sh(path.join(bin, 'npx'), `#!/bin/sh\n[ "$1 $2" = "--no --" ] && [ -d "$HOME" ] && [ "\${HOME#${at}/tmp/}" != "$HOME" ] || exit 9\nshift 2; n=$1; shift\n${says.npx || ''}\nexec "${img}/bin/$n" "$@"\n`);
     sh(path.join(bin, 'npm'), `#!/bin/sh\n[ "$*" = "prefix -g --no-update-notifier" ] || exit 9\ncase "$HOME" in */root) echo "${says.root}";; */home/vibe) echo "${says.vibe}";; esac\n`);
     sh(path.join(bin, 'runuser'), '#!/bin/sh\n[ "$1 $2 $3" = "-u vibe --" ] || exit 9\nshift 3\nexec "$@"\n');
     sh(path.join(bin, 'bash'), `#!/bin/sh\nPATH="${says.first}:/usr/bin:/bin"\n[ "$1" = -lc ] && eval "$2"\n`);
-    const r = run('/bin/sh', ['-c', step.replace(/\/(?:root|home)(?=[\/ ])/g, (m) => at + m)], { PATH: `${bin}:/usr/bin:/bin` });
-    return { rc: r.rc, err: r.err.trim(), root: fs.readdirSync(path.join(at, 'root')).join(' '), cache: fs.existsSync(path.join(at, 'home/vibe/.npm')) };
+    const r = run('/bin/sh', ['-c', step.replace(/\/(?:root|home|usr\/local)(?=[\/ ';])/g, (m) => at + m)], { PATH: `${bin}:/usr/bin:/bin`, TMPDIR: path.join(at, 'tmp') });
+    return { rc: r.rc, err: r.err.trim(), root: fs.readdirSync(path.join(at, 'root')).join(' '), left: fs.readdirSync(path.join(at, 'tmp')).length, cache: fs.existsSync(path.join(at, 'home/vibe/.npm')), npx: fs.readlinkSync(path.join(img, 'bin/npx')), runs: (fs.statSync(path.join(img, 'lib/node_modules/npm/bin/npx-image.js')).mode & 0o111) === 0o111 };
   };
-  const home = (name) => path.join(ROOT, name, 'home/vibe');
-  const good = build('b-good', { root: '/usr/local', vibe: `${home('b-good')}/.local`, first: `${home('b-good')}/.local/bin` });
-  ok(step.length > 0 && good.rc === 0 && good.err === '' && good.root === '.npmrc' && !good.cache, 'the build\'s question run as it is written: the right answers pass, root keeps the image\'s folder by its own file, nothing of npm is left in the home', JSON.stringify(good));
+  const home = (name) => path.join(REAL, name, 'home/vibe'); const imgOf = (name) => path.join(REAL, name, 'usr/local'); const right = (name) => ({ root: imgOf(name), vibe: `${home(name)}/.local`, first: `${home(name)}/.local/bin` });
+  const good = build('b-good', right('b-good'));
+  ok(step.length > 0 && good.rc === 0 && good.err === '' && good.root === '.npmrc' && !good.cache && good.left === 0 && good.npx === '../lib/node_modules/npm/bin/npx-image.js' && good.runs, 'the build\'s questions run as they are written: the right answers pass, root keeps the image\'s folder by its own file, npx is the image\'s, nothing of npm is left in the home', JSON.stringify(good));
   const bads = [
-    build('b-vibe', { root: '/usr/local', vibe: '/usr/local', first: `${home('b-vibe')}/.local/bin` }),
-    build('b-root', { root: '/elsewhere', vibe: `${home('b-root')}/.local`, first: `${home('b-root')}/.local/bin` }),
-    build('b-first', { root: '/usr/local', vibe: `${home('b-first')}/.local`, first: '/usr/local/bin' }),
-    build('b-mute', { root: '/usr/local', vibe: '', first: `${home('b-mute')}/.local/bin` }),
+    build('b-vibe', { ...right('b-vibe'), vibe: '/usr/local' }), build('b-root', { ...right('b-root'), root: '/elsewhere' }),
+    build('b-first', { ...right('b-first'), first: '/usr/local/bin' }), build('b-mute', { ...right('b-mute'), vibe: '' }),
+    build('b-npx', { ...right('b-npx'), npx: '[ "$n" != codex ] || { echo 0.2.3; exit 0; }' }), build('b-none', { ...right('b-none'), npx: '[ "$n" != agent-browser ] || { echo "npx canceled due to missing packages" >&2; exit 1; }' }), build('b-gone', { ...right('b-gone'), gone: 'claude' }),
   ];
   ok(bads.every((x) => x.rc === 1) && JSON.stringify(bads.map((x) => x.err)) === JSON.stringify([
-    `npm's global folder for vibe is «/usr/local», not «${home('b-vibe')}/.local»`, 'npm\'s global folder for root is «/elsewhere», not «/usr/local»',
+    `npm's global folder for vibe is «/usr/local», not «${home('b-vibe')}/.local»`, `npm's global folder for root is «/elsewhere», not «${imgOf('b-root')}»`,
     `the first folder of vibe's login shell is «/usr/local/bin», not «${home('b-first')}/.local/bin»`, `npm's global folder for vibe is «», not «${home('b-mute')}/.local»`,
-  ]), 'RED: an npm that answers the image\'s folder, a root turned elsewhere, a login shell without the home\'s folder and an npm that says nothing each stop the build by name', JSON.stringify(bads));
+    'what npx codex runs for vibe is «0.2.3», not «codex 1.0.0 --version»', 'npx canceled due to missing packages\nwhat npx agent-browser runs for vibe is «», not «agent-browser 1.0.0 --version»', 'npx was not asked for claude: no npm program of that name in /usr/local/bin'.replace('/usr/local', imgOf('b-gone')),
+  ]), 'RED: an npm that answers the image\'s folder, a root turned elsewhere, a login shell without the home\'s folder, an npm that says nothing, an npx that runs another project\'s program or none, and an image without one of its programs each stop the build by name', JSON.stringify(bads));
+
+  // (f) `npx <a program of the image>`: the guard beside npm's own npx, as the image links it; npm's own files, off the network
+  const GUARD = read('deploy/docker/npx-image.js'); const TOOL = 'image-tool';
+  const says = (who) => `#!/bin/sh\necho "${who}: $# $* prefix=\${npm_config_prefix-none}"\n`;
+  const installed = (pre, text) => { sh(path.join(pre, 'lib/node_modules/the-tool/cli.js'), text); fs.mkdirSync(path.join(pre, 'bin'), { recursive: true }); fs.symlinkSync('../lib/node_modules/the-tool/cli.js', path.join(pre, 'bin', TOOL)); };   // as npm installs a program
+  const imageAt = (name, text = GUARD) => {
+    const at = path.join(REAL, name); const img = path.join(at, 'img'); const pkg = path.join(img, 'lib/node_modules/npm'); fs.mkdirSync(path.join(pkg, 'bin'), { recursive: true }); installed(img, says('IMAGE'));
+    for (const f of ['lib', 'node_modules', 'package.json', 'bin/npx-cli.js', 'bin/npm-cli.js']) fs.symlinkSync(path.join(npmDir, f), path.join(pkg, f));
+    const guard = sh(path.join(pkg, 'bin/npx-image.js'), text === null ? '' : text);
+    for (const [link, to] of [['node', process.execPath], ['npm', '../lib/node_modules/npm/bin/npm-cli.js'], ['npx', `../lib/node_modules/npm/bin/${text === null ? 'npx-cli.js' : 'npx-image.js'}`]]) fs.symlinkSync(to, path.join(img, 'bin', link));
+    return { at, img, guard, home: path.join(at, 'home'), work: path.join(at, 'home/work') };
+  };
+
+  // the folder the guard names to npm: by what npm was asked, by the search path, by the wrappers started on the way
+  const t0 = imageAt('t-table'); const plant = (it) => { installed(path.join(it.at, 'home/.local'), says('HOME')); for (const d of ['early', 'late']) sh(path.join(it.at, d, TOOL), says('EARLY')); }; plant(t0);
+  fs.mkdirSync(path.join(t0.at, 'folder', TOOL), { recursive: true }); fs.mkdirSync(path.join(t0.at, 'mute')); fs.writeFileSync(path.join(t0.at, 'mute', TOOL), '', { mode: 0o644 });
+  const same = (x, y) => JSON.stringify(x) === JSON.stringify(y); const HB = 'home/.local/bin';
+  const pick = (it, first = [], { ask = { args: [TOOL, 'a'], call: '', packages: [] }, started = '', env = {} } = {}) => { const r = req(it.guard).choose(ask, { PATH: [...first.map((d) => path.join(it.at, d)), 'here', `${it.img}/bin`, '/usr/bin'].join(':'), ...(started ? { VIBESPACE_NPX_STARTED: started.split(' ').map((d) => path.join(it.at, d, TOOL)).join(':') } : {}), ...env }); return r && [path.relative(it.at, r.dir), r.onPath, r.started.split(':').filter(Boolean).map((f) => path.relative(it.at, path.dirname(f))).join(' ')]; };
+  const byPath = [pick(t0), pick(t0, [HB]), pick(t0, ['early', HB]), pick(t0, ['folder', 'mute']), pick(t0, [], { env: { PATH: '/usr/bin' } }), pick(t0, [], { env: { npm_config_prefix: `${t0.home}/.local`, npm_config_global: 'true' } })];
+  ok(same(byPath, [['img/bin', true, ''], [HB, true, ''], ['early', true, 'early'], ['img/bin', true, ''], ['img/bin', false, ''], ['img/bin', true, '']]), 'a program of the image: the first folder of the search path that holds one that runs (the home\'s, one before it), the image\'s where there is none; what npm wrote into the environment changes nothing', JSON.stringify(byPath));
+  const npms = [{ args: ['no-such-tool'] }, { args: [`${TOOL}@latest`] }, { args: [`./${TOOL}`] }, { args: [TOOL], packages: ['x'] }, { args: [TOOL], call: 'x' }, { args: [] }].map((ask) => pick(t0, [], { ask }));
+  ok(npms.length === 6 && npms.every((r) => r === null), 'any other name, a version, a path, a package named, a call and no name at all are npm\'s to answer', JSON.stringify(npms));
+  const chain = [pick(t0, ['early', 'late', HB], { started: 'early' }), pick(t0, ['early', 'late', HB], { started: 'early late' }), pick(t0, ['early'], { started: 'early' }), pick(t0, [HB], { started: 'early' })];
+  ok(same(chain, [['late', false, 'early late'], [HB, false, 'early late'], ['img/bin', false, 'early'], [HB, true, 'early']]), 'a person\'s own script of that name that calls npx again is started once: the next one on the path follows, the image\'s at the end; an installed program is never counted', JSON.stringify(chain));
+  const redPath = imageAt('t-red-path', anchored(GUARD, "d.startsWith('/') && runs(path.join(d, name))", 'false', 'npx-image: the search path not asked')); const redStarted = imageAt('t-red-started', anchored(GUARD, 'all.find((d) => !started.includes(path.join(d, name)))', 'all[0]', 'npx-image: what was started is forgotten')); plant(redPath); plant(redStarted);
+  ok(same(pick(redPath, ['early']), ['img/bin', false, '']) && same(pick(redStarted, ['early', HB], { started: 'early' }), ['early', true, 'early']), 'RED: a guard that does not ask the search path passes over the person\'s newer copy; one that forgets starts that script for ever', JSON.stringify([pick(redPath, ['early']), pick(redStarted, ['early', HB], { started: 'early' })]));
+
+  // the real starts: npm's own npx and npm behind the guard, an image, a home and a project; no request leaves (a registry on a closed port, and npm told it is offline)
+  const begin = (name, { text = GUARD, cmd = 'npx', args = ['--no', '--', TOOL, 'a', 'b c'], home = false, files = {}, first = '', pkg = null, cwd = 'home/work' } = {}) => new Promise((done) => {
+    const it = imageAt(name, text); fs.mkdirSync(it.work, { recursive: true }); fs.mkdirSync(path.join(it.at, cwd), { recursive: true }); if (home) installed(path.join(it.home, '.local'), says('HOME')); for (const [file, body] of Object.entries(files)) sh(path.join(it.at, file), body);
+    if (pkg) fs.writeFileSync(path.join(it.work, 'package.json'), JSON.stringify(pkg)); fs.writeFileSync(path.join(it.home, '.npmrc'), `prefix=~/.local\nglobalconfig=${it.img}/etc/npmrc\n`);
+    const quiet = { npm_config_offline: 'true', npm_config_registry: 'http://127.0.0.1:9/', npm_config_update_notifier: 'false', npm_config_logs_max: '0', npm_config_cache: path.join(it.at, 'cache') };
+    const c = execFile(path.join(it.img, 'bin', cmd), args.map((a) => a.replace('@AT@', it.at)), { cwd: path.join(it.at, cwd), encoding: 'utf-8', timeout: 30000, env: { HOME: it.home, PATH: `${first ? `${path.join(it.at, first)}:` : ''}${it.home}/.local/bin:${it.img}/bin:/usr/bin:/bin`, ...quiet } }, (e, out, err) => done({ rc: e ? (typeof e.code === 'number' ? e.code : -1) : 0, out: String(out).replaceAll(it.at, ''), err: String(err).replaceAll(it.at, '') })); c.stdin.end();
+  });
+  const N0 = { rc: null, out: '', err: '' }; const OTHER = { [`img/bin/${TOOL}`]: '#!/bin/sh\nother-tool\n', 'img/bin/other-tool': '#!/bin/sh\necho THE IMAGE HAS IT\n', 'home/.local/bin/other-tool': '#!/bin/sh\necho THE HOME HAS IT\n' };
+  const [asIs, inHome, inWork, inScript, inNpms, elsewhere, spaces, wrapped, nobody, inner, innerRed, bare] = await Promise.all([
+    ['x-image', {}], ['x-home', { home: true }], ['x-work', { files: { [`home/work/node_modules/.bin/${TOOL}`]: says('PROJECT') } }],
+    ['x-script', { cmd: 'npm', args: ['run', '-s', 'review'], pkg: { name: 'x', version: '1.0.0', scripts: { review: `npx ${TOOL} a` } } }], ['x-npms', { cwd: 'home/.local' }],
+    ['x-elsewhere', { home: true, args: ['--prefix', '@AT@/else', TOOL, 'a'], files: { [`home/work/node_modules/.bin/${TOOL}`]: says('PROJECT'), 'else/package.json': '{}' } }],
+    ['x-spaces', { args: ['--workspaces', TOOL, 'a'], first: 'early', files: { [`early/${TOOL}`]: says('EARLY'), 'home/work/one/package.json': '{ "name": "one", "version": "1.0.0" }', 'home/work/two/package.json': '{ "name": "two", "version": "1.0.0" }' }, pkg: { name: 'x', version: '1.0.0', workspaces: ['one', 'two'] } }],
+    ['x-wrapped', { home: true, first: 'home/bin', files: { [`home/bin/${TOOL}`]: `#!/bin/sh\necho "WRAPPER $*"\nexec npx ${TOOL} --own "$@"\n` } }],
+    ['x-nobody', { args: ['-yq', 'no-such-tool', TOOL, 'a'] }],
+    ['x-inner', { files: OTHER }], ['x-inner-red', { files: OTHER, text: anchored(GUARD, "real(at && at.onPath && o.event === 'npx' && !holds(o.path, at.name) ?", 'real(false ?', 'npx-image: npm\'s folder left in front') }], ['x-bare', { text: null }],
+  ].map(([name, o]) => (npmThere ? begin(name, o) : N0)));
+  const HOMES = 'prefix=/home/.local\n';
+  ok(asIs.rc === 0 && asIs.out === `IMAGE: 2 a b c ${HOMES}` && inHome.out === `HOME: 2 a b c ${HOMES}`, 'npx <a program of the image> runs the image\'s with none in the home, and the home\'s where there is one; its words whole; npm\'s own folder in its environment is the home\'s (an update it starts goes there)', JSON.stringify([asIs, inHome]));
+  ok(inWork.rc === 0 && inWork.out === `PROJECT: 2 a b c ${HOMES}` && nobody.rc > 0 && nobody.out === '' && nobody.err.includes('no-such-tool'), 'the project\'s own program comes first, and a name the image does not hold is npm\'s to answer, whatever follows it', JSON.stringify([inWork, nobody]));
+  ok(inScript.rc === 0 && inScript.out === `IMAGE: 1 a ${HOMES}` && inNpms.rc === 0 && inNpms.out === `IMAGE: 2 a b c ${HOMES}`, 'inside `npm run` (npm\'s settings in the environment) and in npm\'s own folder (where npm\'s npx looks for no global program at all) it is the image\'s program too', JSON.stringify([inScript, inNpms]));
+  ok(elsewhere.rc === 0 && elsewhere.out.startsWith('HOME: 1 a ') && spaces.rc === 0 && spaces.out === `EARLY: 1 a ${HOMES}`.repeat(2), 'npm sent to another project does not run this folder\'s own program; one npx over two workspaces starts the same program in both', JSON.stringify([elsewhere, spaces]));
+  ok(wrapped.rc === 0 && wrapped.out === `WRAPPER a b c\nHOME: 3 --own a b c ${HOMES}`, 'a person\'s own script of that name that calls npx again gets the home\'s program, its own words once', JSON.stringify(wrapped));
+  ok(inner.out === 'THE HOME HAS IT\n' && innerRed.out === 'THE IMAGE HAS IT\n', 'a program that one starts is the one the shell finds (RED: with npm\'s folder left in front of the path it is the image\'s older one)', JSON.stringify([inner, innerRed]));
+  ok(bare.rc > 0 && bare.out === '' && bare.err.includes(`127.0.0.1:9/${TOOL}`), 'RED: npm\'s own npx in that image does not find the image\'s program and asks the registry for a package of its name', JSON.stringify(bare));
 }
 
 console.log(fail ? `\n${fail} FAILED (${pass} passed)` : `\nALL PASS (${pass})`);

@@ -25,6 +25,9 @@
 //   (`npm prefix -g`, ASK_MS) and stores nothing. In a container whose image tells npm to install under the home, the update of the
 //   image's copy goes there and a rebuild keeps it. No answer, or an answer the plan does not take: the copy's own folder, as ever.
 //   A home with no room for the program is such an answer: npm there cuts files short, warns, and ends with 0.
+//   Before a start that would put a SECOND copy there the same npm is asked for the registry's newest version (`npm view`, ASK_MS):
+//   not newer than what the shell runs, nothing is installed and that is the answer (主开发 r15497). No answer: the start.
+//   A run that did not finish names the package folder it is known to have left unfinished; this door remembers it until a run there ends well.
 // r5805 / r5854: beside it, GET /api/cli-copies (the copies of one CLI on this machine, observed and bounded) and POST
 // /api/cli-copies/use (the person's press: ONE link of theirs repointed at a listed copy's own file, shown first) — below.
 const fs = require('fs');
@@ -36,7 +39,7 @@ const { pressBearer, ownerPageWhy } = require('../write-origin.js');
 const { serviceEnv } = require('../agent-env.js');
 
 const RUN_MS = 10 * 60 * 1000;
-const ASK_MS = 10 * 1000;   // the one question to an npm: where it installs (it reads its own settings; its look for a newer npm on the network is told off)
+const ASK_MS = 10 * 1000;   // one question to an npm: where it installs (it reads its own settings; its look for a newer npm on the network is told off), or the registry's newest version of a package
 const ROOM_BYTES = 1024 ** 3;   // free on the disk of npm's own place, or the update stays in the copy's folder (Codex unpacks to about 410 MB, its download lies beside it)
 const LATE_MS = 60 * 1000;   // after the bound: how long the slot waits for the child's known end (SIGTERM, then the starter's kill)
 const USE_MS = 15 * 1000;   // the choice's press: its own ceiling (every read inside it is bounded at 3 s; r5956 M3)
@@ -86,6 +89,8 @@ function create({ app = null, cliCmds, versionOf = versionLineOf, harnessOf = (i
   // self-measure's global: the accounts' answer and the last check's time; null where none is wired)
   holdsOn = (backend) => { let h = null; try { h = harnessOf(backend); } catch { h = null; } return !!(h && typeof h.expirySweep === 'function'); }, holdPreview = () => (typeof global.__vsUpdateHoldPreview === 'function' ? global.__vsUpdateHoldPreview() : null) } = {}) {
   const running = new Map(), last = new Map();
+  /** backend → the package folder a run of this door left unfinished (its path, inode and time of birth: another folder there is not that one) */
+  const cutAt = new Map(), folderKey = (d, st) => `${d}|${st.ino}|${st.birthtimeMs}`;
   const tilde = (x) => (home && home.length > 1 ? String(x).split(home).join('~') : String(x));
   const readJson = async (f) => { try { return JSON.parse(await fsp.readFile(f, 'utf8')); } catch { return null; } };
   const can = async (f, mode) => { try { await fsp.access(f, mode); return true; } catch { return false; } };
@@ -127,10 +132,24 @@ function create({ app = null, cliCmds, versionOf = versionLineOf, harnessOf = (i
     // the name in that folder: free, or that package's own link (one a stopped run left); another program's is not npm's to replace
     const at = path.join(to.bin, path.basename(cmdPath)), there = await lstatOf(at), points = there && there.isSymbolicLink() ? await readlinkOf(at) : null;
     const free = !there || (!!points && C.inside(path.resolve(to.bin, points), to.pkgDir));
-    const room = await Promise.resolve(freeAt(to.nodeModules)).catch(() => null), fits = !!room && room.free >= ROOM_BYTES;
+    const room = await Promise.resolve().then(() => freeAt(to.nodeModules)).catch(() => null), fits = !!room && room.free >= ROOM_BYTES;
     if (npmPrefixFirst && !fits) log(`[cli-update] ${backend}: ${tilde(npmPrefix)} has ${room ? 'no room for the program' : 'a disk that could not be read'} — the copy's own folder`);
     return { npmPrefix, npmPrefixFirst, npmPrefixReady: free && fits && (await makeable(to.nodeModules)) && (await makeable(path.dirname(to.pkgDir))) && (await makeable(to.bin)) };   // the scope's folder too: another account may own it
   }
+  /** the registry's newest version of the plan's package, asked of the npm that would install it, in the same environment → text | null.
+   *  `-g` and the install's own prefix: the very settings files the install reads. AN EMPTY CACHE of its own, gone with the answer: npm
+   *  falls back to what it kept when the registry does not answer, and an old «newest» would keep an update from a person. */
+  async function newestOf(plan) {
+    let r = null, kept = null; const drop = () => (kept ? fsp.rm(kept, { recursive: true, force: true }).catch(() => { }) : null);
+    try {
+      kept = await fsp.mkdtemp(path.join(os.tmpdir(), 'vs-npm-ask-'));
+      r = await starter.run(plan.start[0], ['view', '-g', '--prefix', plan.prefix, '--cache', kept, '--json=false', '--no-update-notifier', '--', `${plan.pkg}@latest`, 'version'], { timeoutMs: ASK_MS, termFirst: 2000, maxBuffer: 64 * 1024, capture: true, wholeEnv: true, env: envFor(plan.pathFirst), onLateExit: drop });
+    } catch { r = null; }
+    await drop();
+    return r && r.code === 0 && !r.timedOut && !r.unknown ? P.newestSaid(r.stdout) : null;
+  }
+  /** is what stands in this package folder the copy a run of this door left unfinished */
+  const cutCopy = async (backend, dir) => { const st = cutAt.has(backend) ? await lstatOf(dir) : null; return !!st && cutAt.get(backend) === folderKey(dir, st); };
   /** THE PLAN, made before anything starts (r5907 (1): the press makes it and answers a refusal itself) → {ok: true, plan,
    *  cmdPath} | a refusal by name. The package's name is judged BEFORE the shell is asked for anything (r5855 (6), r5907): the
    *  login shell is asked for npm only when the plan lacks nothing else but an npm. */
@@ -141,7 +160,7 @@ function create({ app = null, cliCmds, versionOf = versionLineOf, harnessOf = (i
     const real = cmdPath ? await realOf(cmdPath) : null;
     const own = real ? P.npmOwnerOf(real) : null;   // the package READ from the copy's own folder (its path, then its package file)
     const facts = own ? {
-      pkgName: ((await readJson(`${own.pkgDir}/package.json`)) || {}).name || null,
+      pkgName: ((await readJson(`${own.pkgDir}/package.json`)) || {}).name || (await cutCopy(backend, own.pkgDir) ? own.pkg : null),   // a run of this door may have cut that very file short
       npmUsable: await can(own.npm, fs.constants.X_OK),
       writable: await can(own.nodeModules, fs.constants.W_OK),
     } : {};
@@ -157,8 +176,10 @@ function create({ app = null, cliCmds, versionOf = versionLineOf, harnessOf = (i
   }
   async function runPrepared(backend, { plan, cmdPath }) {
     const before = await versionAt(backend, cmdPath);
+    const newest = plan.leaves && before ? await newestOf(plan) : null, nothing = P.newestAnswer({ plan, before, newest, path: cmdPath });   // only where a second copy would be left
+    if (nothing) { log(`[cli-update] ${backend}: nothing newer (the registry's newest is ${newest}) — the shell's copy ${tilde(cmdPath)} reads ${nothing.after}; nothing started`); return { ...nothing, by: plan.kind }; }
     log(`[cli-update] ${backend}: ${plan.kind}${plan.npmBy ? ` (${plan.npmBy}'s npm)` : ''} — ${tilde(plan.start.join(' '))}${plan.leaves ? ` (that npm's own place; the copy in ${tilde(plan.leaves)} stays)` : ''}`);
-    const env = envFor(plan.pathFirst);
+    const env = envFor(plan.pathFirst), again = !!plan.pkgDir && (await cutCopy(backend, plan.pkgDir)), stood = !again && !!plan.pkgDir && !!(await lstatOf(plan.pkgDir));   // a whole copy that stood there before is not this run's
     let ended = () => { }; const endKnown = new Promise((resolve) => { ended = resolve; });
     let r = null;
     try { r = await starter.run(plan.start[0], plan.start.slice(1), { timeoutMs: RUN_MS, termFirst: 5000, maxBuffer: 4 * 1024 * 1024, capture: true, wholeEnv: true, env, onLateExit: () => ended() }); } catch (e) { r = { code: null, error: (e && e.message) || String(e) }; }
@@ -169,7 +190,11 @@ function create({ app = null, cliCmds, versionOf = versionLineOf, harnessOf = (i
     const pkgVersion = plan.pkgDir ? ((await readJson(`${plan.pkgDir}/package.json`)) || {}).version || null : null;
     const ans = P.updateAnswer({ plan, before, run: { code: r ? r.code : null, signal: (r && r.signal) || null, timedOut: !!(r && r.timedOut), unknown: !r || !!r.unknown, error: r && r.error, tail }, afterPath, after, pkgVersion });
     log(`[cli-update] ${backend}: ${ans.outcome} — the shell's copy ${ans.copy ? tilde(ans.copy) : '(none)'} reads ${ans.after || '(not read)'}${ans.newCopy ? `; the package folder ${tilde(ans.newCopy)} reads ${ans.newVersion || '(not read)'}` : ''}`);
-    return { ...ans, by: plan.kind, ...(plan.prefix ? { prefix: plan.prefix } : {}), ...(plan.leaves ? { left: plan.leaves } : {}) };
+    // what a run that did not finish left: a full disk named (npm wrote there), a folder that was not there before, or the one an earlier run left
+    const cut = ans.outcome === 'failed' && plan.pkgDir && (ans.why === P.NO_SPACE || !stood) ? await lstatOf(plan.pkgDir) : null, half = cut ? plan.pkgDir : null;
+    const halfRuns = !!half && !!ans.copy && C.inside(await realOf(ans.copy), await realOf(half));
+    if (half) cutAt.set(backend, folderKey(half, cut)); else if (ans.ok && String(cutAt.get(backend)).startsWith(`${plan.pkgDir}|`)) cutAt.delete(backend);   // put right there, not by a run elsewhere
+    return { ...ans, by: plan.kind, ...(plan.prefix ? { prefix: plan.prefix } : {}), ...(plan.leaves ? { left: plan.leaves } : {}), ...(half ? { half, halfRuns } : {}), ...(again && !plan.leaves && ans.outcome === 'same' ? { anew: true } : {}) };
   }
 
   /** the version a program says of itself, asked ONCE for as long as its file is the same one: the listing is read at every draw of the
@@ -208,7 +233,7 @@ function create({ app = null, cliCmds, versionOf = versionLineOf, harnessOf = (i
       // a copy no npm folder owns (a CLI with an installer of its own, under the home) has no list — but the image's, npm's own beside
       // the node that runs the hub, may be newer: said, nothing offered (row B-e243)
       const beside = P.npmOwnerOf(await bounded(realOf(path.join(hubPrefix, 'bin', command))));
-      const pkg = beside ? await bounded(readJson(`${beside.pkgDir}/package.json`)) : null;
+      const pkg = beside && (await bounded(can(path.join(hubPrefix, 'bin', command), fs.constants.X_OK))) ? await bounded(readJson(`${beside.pkgDir}/package.json`)) : null;   // one that does not run is no newer copy
       const newer = pkg && pkg.name === beside.pkg ? C.newerCopy(P.versionIn(await bounded(versionOfFile(backend, cmdPath, real))), [{ version: pkg.version, pkgDir: beside.pkgDir }]) : null;
       return { ok: true, command, copies: [], newer: timedOut ? null : newer, decides: { kind: timedOut ? 'unread' : 'own' }, bound: { cut: false, timedOut, max: C.MAX_VERSIONS } };
     }

@@ -121,9 +121,12 @@ refusal.
   them on the day it was built. The pod's start puts a Claude Code copy into the
   home when none is there, and that copy stays. Codex has none until the person
   presses «Install persistent copy» or «Update» on its row in Manage agents: both
-  put it into the home. A copy in the home wins over the image's, also when the
-  image's is newer; the row then says so. Codex's gets no newer by itself;
-  Claude Code's updates itself. With less than 1 GiB free in the home, and on an
+  put it into the home (an Update with nothing newer installs nothing). A copy in
+  the home wins over the image's, also when the image's is newer; the row then
+  says so. Codex's gets no newer by itself; Claude Code's updates itself. To
+  follow the image again: `npm uninstall -g @openai/codex`, then a new shell. A
+  terminal that already ran the program keeps the place it remembers until a new
+  shell (or `hash -r`). With less than 1 GiB free in the home, and on an
   image built before `docker/npmrc`, an Update goes into the image's folder, and
   a rebuild brings the old version back.
 - **What npm installs stays**: `npm install -g` puts a program into `~/.local`,
@@ -131,11 +134,9 @@ refusal.
   path. That holds for the browser driver too: a copy installed that way stands
   before the image's pinned one, and a rebuild no longer heals a wrong one. The
   browser command says so when its version is another; `npm uninstall -g
-  agent-browser` brings the pinned one back. Four things differ from before:
+  agent-browser` brings the pinned one back. Three things differ from before:
   `npm ls -g` and `npm update -g` see the home's programs only (the image's:
-  `--prefix /usr/local`); `npx codex` and `npx agent-browser` do not see the
-  image's copy and take the registry's package of that name, so call the program
-  by its own name; `npm install -g @anthropic-ai/claude-code` is refused (EEXIST)
+  `--prefix /usr/local`); `npm install -g @anthropic-ai/claude-code` is refused (EEXIST)
   where the home holds Claude Code's own installer's copy, with everything else
   named on that line (a `~/.vibespace-init.sh` that holds it needs that name
   taken out); and the machine's npm settings are read from
@@ -143,6 +144,15 @@ refusal.
   Root keeps the image's folder, which ends with the container: `sudo npm`, a
   `kubectl exec`, an image built from this one. To install into the home from a
   `kubectl exec`: `runuser -l <name> -c 'npm install -g …'`.
+- **`npx <a program of the image>`** runs what the shell runs: the project's own
+  copy, then the home's, then the image's. npm's own npx would not look into the
+  image's folder, and would fetch the registry's package of that name: «codex»
+  there is another project (a static site generator), not OpenAI's. So the image
+  puts a small file in front of it (`docker/npx-image.js`), and the build asks it
+  for every npm program of the image. It does not cover `npm exec codex`, a
+  version in the name (`npx codex@latest`: always the registry's), nor an npm or
+  a node a person installs over the image's (nvm, `npm install -g npm`): call the
+  program by its own name there, or name the package: `npx @openai/codex`.
 - **NetworkPolicy**: `networkPolicy.enabled` + `allowedInternalCidrs` lock down an
   agent container's egress (needs a NetworkPolicy-enforcing CNI). Off by default.
   `networkPolicy.ingress` is its own switch for what may reach the pod: «The entry policy» below.

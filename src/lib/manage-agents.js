@@ -175,15 +175,19 @@ function cliUpdateWords(r, { cli = 'CLI', host = '' } = {}) {
   const at = c.copy || c.path || '';
   // row B-e243: the update went into another folder than the copy's (that copy's npm installs there): both are named
   const went = c.left && c.prefix ? ' ' + t('It went into {where}; the copy in {left} stays as it was.', { where: c.prefix, left: c.left }) : '';
+  // 主开发 r15497: a run that did not finish, what it left there; the shell may run that very copy
+  const half = c.half ? ' ' + (c.halfRuns ? t('The unfinished copy is in {where}, and your shell runs it now. Press Update again to install it anew.', { where: c.half }) : t('The unfinished copy is in {where}.', { where: c.half })) : '';
   switch (c.code || c.outcome) {
     case 'updated': return t('{cli} updated to {v} — the copy your shell runs ({path}).', { cli, v: c.after, path: at }) + went;
     case 'reads': return t('{cli} now reads {v} — the copy your shell runs ({path}).', { cli, v: c.after, path: at }) + went;   // r5855 (5): no read before ⇒ never «updated»
-    case 'same': if (went) return t('{cli} {v} is the newest already. A copy of it now stands in {where}, before the one in {left}; it stays, and gets no newer by itself.', { cli, v: c.after, where: c.prefix, left: c.left });
+    case 'newest': return t('{cli} {v} is the newest already.', { cli, v: c.after });   // 主开发 r15497: nothing was installed, no second copy
+    case 'same': if (c.anew) return t('{cli} {v} was installed anew — the copy your shell runs ({path}).', { cli, v: c.after, path: at });   // the press after an unfinished one
+      if (went) return t('{cli} {v} is the newest already. A copy of it now stands in {where}, before the one in {left}; it stays, and gets no newer by itself.', { cli, v: c.after, where: c.prefix, left: c.left });
       return t('{cli} still reads {v} — nothing newer was installed.', { cli, v: c.after });
     case 'elsewhere': return t('{cli} {v} went to {where}, but your shell runs {path}, which still reads {old} — that copy was not updated.', { cli, v: c.newVersion, where: c.newCopy, path: at, old: c.after });
-    case 'failed': if (c.why === 'timed out' && !c.last) return c.after ? t('The {cli} update did not finish within its time, and the program said nothing more — the copy your shell runs reads {v}.', { cli, v: c.after }) : t('The {cli} update did not finish within its time, and the program said nothing more — nothing is claimed.', { cli });   // r5907 (3)
-      if (c.last) return c.after ? t('The {cli} update did not finish ({why}): «{last}». The copy your shell runs reads {v}.', { cli, why: c.why || '?', last: c.last, v: c.after }) : t('The {cli} update did not finish ({why}): «{last}». Nothing is claimed.', { cli, why: c.why || '?', last: c.last });   // r5855: the program's own last words, as text
-      return c.after ? t('The {cli} update did not finish ({why}) — the copy your shell runs reads {v}.', { cli, why: c.why || '?', v: c.after }) : t('The {cli} update did not finish ({why}) — nothing is claimed.', { cli, why: c.why || '?' });
+    case 'failed': if (c.why === 'timed out' && !c.last) return c.after ? t('The {cli} update did not finish within its time, and the program said nothing more — the copy your shell runs reads {v}.', { cli, v: c.after }) + half : t('The {cli} update did not finish within its time, and the program said nothing more — nothing is claimed.', { cli }) + half;   // r5907 (3)
+      if (c.last) return c.after ? t('The {cli} update did not finish ({why}): «{last}». The copy your shell runs reads {v}.', { cli, why: c.why || '?', last: c.last, v: c.after }) + half : t('The {cli} update did not finish ({why}): «{last}». Nothing is claimed.', { cli, why: c.why || '?', last: c.last }) + half;   // r5855: the program's own last words, as text
+      return c.after ? t('The {cli} update did not finish ({why}) — the copy your shell runs reads {v}.', { cli, why: c.why || '?', v: c.after }) + half : t('The {cli} update did not finish ({why}) — nothing is claimed.', { cli, why: c.why || '?' }) + half;
     case 'unread': return t('The {cli} update ran, but the copy your shell runs could not be read again — nothing is claimed. Press Re-check.', { cli });
     case 'cli-missing': return t('Your login shell finds no {cli} — nothing was installed.', { cli });
     case 'link-unfollowed': return t('{path} could not be followed to its program — nothing was installed. Update {cli} the way it was installed.', { cli, path: at });

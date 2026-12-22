@@ -30,7 +30,7 @@ const CODE_FILES = Object.freeze(['releaser.mjs', 'fleet-release-plan.js', 'pod-
  *  --from-file=fleet=…) and the product reads the FILE (src/preset-layers.js). 主开发 r7760's cure: R2 wrote the key «fleet.json»,
  *  which no pod mounts — test-fleet-open-plan §4 now reads this key FROM the chart and the README, so the two cannot part again. */
 const PRESETS_KEY = 'fleet';
-/** a pod's flag file: HOME=/home/vibe (deploy/docker/Dockerfile:223), the checkout $HOME/vibespace (deploy/docker/entrypoint.sh:8),
+/** a pod's flag file: HOME=/home/vibe (deploy/docker/Dockerfile, its ENV HOME), the checkout $HOME/vibespace (deploy/docker/entrypoint.sh, APP),
  *  the hub's pod-update.json in its data folder (src/server/pod-update-engine.js FILE_NAME) — that last step by convention */
 const FLAG_PATH = '/home/vibe/vibespace/data/pod-update.json';
 const CONTAINER = 'vibespace';   // deploy/helm/vibespace-user/templates/main.yaml:196

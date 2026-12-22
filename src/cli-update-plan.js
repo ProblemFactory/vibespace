@@ -21,6 +21,9 @@
 //     that folder is searched before the copy's AND it can take the program (its name free, its folders writable, room on its disk). Then the update goes there: it is what the person's
 //     own `npm install -g` would do, the shell runs it from the next start on, and the old copy stays where it was. Any of these
 //     not so, or not known: the copy's own folder, as ever.
+//   newestAnswer — NOTHING NEWER, NOTHING INSTALLED (主开发 r15497): an update that would put a SECOND copy into that other folder is
+//     started only for something newer. The registry's newest version is asked first; not newer than what the shell runs: the answer
+//     is given without a start. Not known (no answer, no version read): the start, as ever.
 //   updateAnswer — WHAT THE DOOR MAY SAY AFTER: the version read again through the same resolution. «updated to X» only when
 //     the copy the shell runs reads X (npm: X = what the owner folder's package file reads after the run); the same version
 //     as before ⇒ nothing newer was installed; npm's folder reading X while the shell's copy reads another ⇒ both named (where
@@ -29,9 +32,11 @@
 
 // The CLI's own updater is its harness descriptor's `ownUpdate` row (claude, antigravity: ['update'] — the words the rows have
 // always run; codex declares none), handed in by the door: no table here keyed by a harness, no package name, path or version.
+const { releaseOrder } = require('./cli-copies.js');   // semver's order (PURE)
+
 /** the refusals, each by name — nothing is started for any of them */
 const REFUSALS = Object.freeze(['no-cli', 'cli-missing', 'link-unfollowed', 'not-a-package', 'package-name', 'no-npm', 'not-writable']);
-const OUTCOMES = Object.freeze(['updated', 'reads', 'same', 'elsewhere', 'failed', 'unread']);
+const OUTCOMES = Object.freeze(['updated', 'reads', 'same', 'newest', 'elsewhere', 'failed', 'unread']);
 /** npm's own rule for a package name (r5855 (6)): checked BEFORE anything is planned, and the option list is closed with «--»
  *  before the spec — nothing a folder names passes as an option or as another kind of spec (file:, a URL, git) */
 const PKG_NAME = /^(@[a-z0-9~-][a-z0-9._~-]*\/)?[a-z0-9~-][a-z0-9._~-]*$/;
@@ -112,11 +117,24 @@ function planUpdate({ known = false, ownUpdate = null, cmdPath, real, facts = {}
   return { ok: false, code: 'not-a-package', path: real };
 }
 
+/** what `npm view <package>@latest version` printed → that version (its last line, a version and nothing else) | null */
+function newestSaid(text) {
+  const l = linesOf(text).pop() || '';
+  return releaseOrder(l, l) === 0 ? l : null;
+}
+/** THE ANSWER WITH NO START — {plan, before: the shell's copy's version line, newest: newestSaid's, path: the shell's copy}
+ *  → {ok, outcome: 'newest', …} where the update would leave a second copy and there is nothing newer | null: start it */
+function newestAnswer({ plan, before = null, newest = null, path = null } = {}) {
+  const b = versionIn(before), order = plan && plan.leaves && b && newest ? releaseOrder(newest, b) : null;
+  return order !== null && order <= 0 ? { ok: true, outcome: 'newest', copy: path, before: b, after: b, kind: plan.kind } : null;
+}
+
 /** THE ANSWER AFTER — {plan, before: the shell's copy's version line before, run: {code, signal, timedOut, unknown, error, tail},
  *  afterPath: the shell's copy found again, after: its version line, pkgVersion: (a folder's npm) the owner folder's package version}
  *  → {ok, outcome, copy, before, after, newCopy?, newVersion?, why?, tail?} — `after` is the shell's copy's, never npm's word */
 /** the line a program stopped with, as text, bounded: its last one — but where one of its lines names a FULL DISK, that line (npm
  *  says it in the middle and ends with the place of its log: row B-e243, 主开发 r15442) */
+const NO_SPACE = 'no space left';   // the why of a run that ended with 0 and named a full disk
 const FULL_DISK = Object.freeze([/no space left on device|disk quota exceeded/i, /\b(?:ENOSPC|EDQUOT)\b/]);
 const linesOf = (tail) => String(tail == null ? '' : tail).split('\n').map((l) => l.trim()).filter(Boolean);
 const fullDiskLine = (tail) => { const lines = linesOf(tail); return FULL_DISK.map((re) => lines.filter((l) => re.test(l)).pop()).find(Boolean) || null; };
@@ -128,7 +146,7 @@ function updateAnswer({ plan, before = null, run = {}, afterPath = null, after =
   const cut = !!run && run.code === 0 && !run.unknown && !run.timedOut && !!fullDiskLine(run.tail);
   const failed = !run || run.unknown || run.timedOut || run.code !== 0 || cut;
   if (failed) {
-    const why = !run ? 'no answer' : cut ? 'no space left' : run.unknown ? 'the starter gave no answer' : run.timedOut ? 'timed out' : run.error ? String(run.error) : run.signal ? String(run.signal) : `exit ${run.code}`;   // a run ended from outside has a signal's name and no exit code
+    const why = !run ? 'no answer' : cut ? NO_SPACE : run.unknown ? 'the starter gave no answer' : run.timedOut ? 'timed out' : run.error ? String(run.error) : run.signal ? String(run.signal) : `exit ${run.code}`;   // a run ended from outside has a signal's name and no exit code
     return { ok: false, outcome: 'failed', ...base, why, last: lastLineOf(run && run.tail), tail: String((run && run.tail) || '').slice(-1500) };
   }
   if (!a) return { ok: false, outcome: 'unread', ...base };
@@ -141,4 +159,4 @@ function updateAnswer({ plan, before = null, run = {}, afterPath = null, after =
   return a !== b ? { ok: true, outcome: 'updated', ...base } : { ok: true, outcome: 'same', ...base };
 }
 
-module.exports = { REFUSALS, OUTCOMES, PKG_NAME, npmOwnerOf, versionIn, dirsBefore, prefixSaid, placesOf, pathDecides, planUpdate, updateAnswer, lastLineOf };
+module.exports = { REFUSALS, OUTCOMES, NO_SPACE, PKG_NAME, npmOwnerOf, versionIn, dirsBefore, prefixSaid, placesOf, pathDecides, planUpdate, newestSaid, newestAnswer, updateAnswer, lastLineOf };

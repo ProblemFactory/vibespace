@@ -87,7 +87,7 @@ vs_clear_profile_roots "$HOME" "$APP/data"
 # four-gears report — the documented live repair wrote ~/.config by hand);
 # combined with the image's icon theme this makes a fresh desktop right.
 if [ ! -d "$HOME/.config/xfce4" ]; then
-  mkdir -p "$HOME/.config"
+  mkdir -p "$HOME/.config" 2>/dev/null || true   # a home that takes no write is no reason to stop here
   cp -a /etc/xdg/xfce4 "$HOME/.config/xfce4" 2>/dev/null || true
 fi
 
