@@ -1022,7 +1022,7 @@ await (async () => {
       // runs at once; an owed one at its landing), a held notifications file, a hand-over whose frame comes back: the kept copy STAYS
       // while held, rides the lift's own save, and drops only at THAT landing. RED (anchored, in a copy): the wait for the lift cut.
     const JSRC2 = fs.readFileSync(path.join(REPO, 'src/jobs.js'), 'utf-8');
-    const LIFT_A = "  afterNotifsLanded(step) { if (this._notifsUnread && !this.readOnly) return this._afterNotifsLift(";
+    const LIFT_A = "  afterNotifsLanded(step) { if (this._notifsWait()) return this._afterNotifsLift(";
     ok(JSRC2.split(LIFT_A).length === 2, 'control setup: the put-back\'s wait for the lift is found once in jobs.js');
     const liftWriter = () => {
       const st = { owed: false, steps: [] };
@@ -2684,7 +2684,7 @@ await (async () => {
     const c2 = await twoCrashScene({ JobManager }, 'two-crashes');
     console.log('    facts (two crashes) ' + JSON.stringify(c2));
     ok(!!c2.id && c2.held.posts === 0 && JSON.stringify(c2.held.park) === JSON.stringify([c2.id]) && JSON.stringify(c2.held.mem) === JSON.stringify([c2.id]) && c2.posts === 0 && c2.drained === 1 && c2.delivered === 1 && !c2.park.length, 'B-54b7 (主开发 r739): two crashes and a hold — the held boot TAKES the previous process\'s entry (never posts it), the second crash finds it still parked, the boot that reads the file keeps the twin: delivered ONCE', JSON.stringify(c2));
-    const TAKE_HELD_A = '    if (this._notifsUnread && !this.readOnly && entry && entry.id && !entry.held && !entry.maybeDelivered && !(this._parkedHere && this._parkedHere.has(entry.id))) {';
+    const TAKE_HELD_A = '    if (this._notifsWait() && entry && entry.id && !entry.held && !entry.maybeDelivered && !(this._parkedHere && this._parkedHere.has(entry.id))) {';
     const c2x = await twoCrashScene(MB.load('src/jobs.js', anchored(JSRC, TAKE_HELD_A, '    if (false) { /* MUTANT: the unit before r739 — a held boot posts the previous process\'s entry */', 'b54b7 a held boot takes the previous process\'s entries'), 'b54b7-held-posts'), 'two-crashes-posted');
     ok(c2x.posts === 1 && c2x.drained === 1 && c2x.delivered === 2, 'CONTROL (the unit before this item, in a copy): the held boot posts the owner\'s copy and the boot that reads the file delivers its twin — a billed turn twice (red)', JSON.stringify(c2x));
   }

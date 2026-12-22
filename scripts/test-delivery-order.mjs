@@ -42,6 +42,15 @@
 //   D5 (r8169 (4)) a ref'd entry whose write is still IN FLIGHT at its door's bound is KEPT, said «not on disk yet». RED: taken back.
 //      The write in flight is a PLACED FACT (主开发 r10680): an earlier write of the list witnessed HELD by the stand-in before the door,
 //      the hold standing until the leg removes it — the door's write sits behind it at any load (the bound never races the hold)
+// THE JOBS ENGINE BEFORE ITS FIRST READ (B-574d, 主开发 r15082): made at the hub's start, its two files read 1.5 s after it listens; the park and
+// the hand-over memory run at once. Until its first read it writes neither jobs.json nor job-notifications.json:
+//   J1 a job notice caught mid-post by a kill falls at the next start: both files byte for byte as they were until the read, then the notice
+//      joins them. RED: the release's wiring — jobs.json EMPTY, every record gone
+//   J2 a hand-over's job notices put back at the start: the same, there once, the memory's copy let go only on that landing. RED: the release's
+//      wiring (the other notices lost); the merge without the put-back's own rule (twice when the file held it already)
+//   J3 stopped in the window: neither file touched, another's lock left, a create refused by name. RED: the stop that removes a lock it never took
+//   J4 a due notice for a live conversation waits for the engine, then is posted once. RED: the park tried before it (a waiting copy, no post)
+//   J5 the lock unreadable: the same hold until its lift. RED: a read-only engine whose landing waits for nothing (the copy let go too early)
 // SAID, NOT A LEG: a copy the list already DRAINED inside the park's window comes back once at every start while the park's write keeps
 // failing (r10072, named in the kb); an original a turn's own injection took from memory before a kill comes a second time (a duplicate, said)
 // Run: node scripts/test-delivery-order.mjs
@@ -449,6 +458,161 @@ console.log('D5 a ref\'d entry whose write is still IN FLIGHT at its door\'s bou
   PLANTS.clear();
   const d5x = await run(copyOf(DP, [[KEEP_U3B, "    " + MARK('D5') + "if (!stored && entry.ref && !stashHold.held()) {"]], 'the take-back at the bound'), 'd5x');
   redIf((PLANTS.get('D5') || 0) > 0, `the copy's take-back ran ${PLANTS.get('D5') || 0} time(s)`, d5x.applied && !!d5x.threw && !d5x.inMemory, `D5 RED CONTROL (267f627f1: taken back at the bound though its bytes were in flight): «${d5x.threw}», gone from memory`, d5x);
+}
+
+// ── B-574d: THE JOBS ENGINE BEFORE ITS FIRST READ (主开发 r15082) ──────────────────────────────────────────────────────────────
+// The hub makes the engine at its start and reads its two files 1.5 s after it listens (src/server/jobs-wiring.js initAfterListen); the
+// delivery's own timers run at once. The REAL wiring, engine, delivery and hand-over memory over files a stopped hub left; the window is
+// everything before `starts()`, and what the hub's own stop would write is flushed before the files are read
+const JWP = 'src/server/jobs-wiring.js', JP = 'src/jobs.js';
+const JW = require(path.join(REPO, JWP)), { UserTodoManager } = require(path.join(REPO, 'src/user-todos.js'));
+const JOBS = 'jobs.json', NOTES = 'job-notifications.json', LOCK = 'jobs.lock';
+const GATE_A = "deliver.holdRetryProducer('jobs') : () => {};", LATE_A = '    readsLater: true,', JM_A = "const { JobManager } = require('../jobs.js');";
+/** the wiring over a red copy of the engine */
+const wiringOver = (edits, name) => { globalThis.__dlordJM = copyOf(JP, edits, name); return copyOf(JWP, [[JM_A, 'const { JobManager } = globalThis.__dlordJM;']], name); };
+const noApp = { get() { }, post() { }, put() { }, delete() { }, patch() { }, use() { } };
+const hubRig = (dir, { W = JW, live = [] } = {}) => {
+  const logs = [], posts = [], sessions = new Map(), log = (...a) => logs.push(a.join(' '));
+  for (const cid of live) sessions.set('w-' + cid, { claudeSessionId: cid, backendSessionId: cid, mode: 'chat', backend: 'claude', name: 'live', _isStreaming: false });
+  const deliver = DELIVER.create({ dataDir: dir, activeSessions: sessions, serverSetting: () => undefined, log, renderBatch: AR.renderMsgStash,
+    peerMsg: { findPeer: (cid) => (live.includes(cid) ? { name: cid, socketPath: '/dev/null', pid: process.pid } : null), postToPeer: async (peer, text) => { posts.push({ cid: peer.name, text }); return { ok: true, phase: 'written' }; }, postChannelEvent: async () => ({ ok: false }) },
+    getHosts: () => null, getConvIndex: () => null, emitPeerCard: () => true, authorizeSpend: () => ({ ok: true, identity: { key: 'slot-1', name: 'Personal' }, hold: { id: 'h1' } }), noteSpend: () => { }, releaseSpend: () => { } });
+  const todos = new UserTodoManager({ dataDir: dir, onChange: () => { } });
+  const w = W.create({ app: noApp, dataDir: dir, broadcastAll: () => { }, userTodos: todos, log, serverSetting: () => undefined, taskGroups: null, activeSessions: sessions, deliver });
+  const view = SH.create({ activeSessions: sessions, getDeliver: () => deliver, getJobs: () => w.jm, getGroups: () => null, broadcastSessions: () => { }, renderMsgStash: AR.renderMsgStash, renderNotifStash: JM_MODEL.renderNotifStash, debounceMs: 5, log: { log, warn: log }, dataDir: dir });
+  return { deliver, jm: w.jm, view, logs, posts, todos, starts: () => { w.jm.init(); quiet(w.jm); }, end: () => { quiet(w.jm); deliver.closeRetries(); } };
+};
+const quiet = (jm) => { for (const t of jm._timers || []) { clearInterval(t); clearTimeout(t); } };
+const flushed = () => { SWM.storeWriter().flushSync(); };   // what a stop would still write
+const until = async (f, ms = 10000) => { const end = Date.now() + ms; for (;;) { const v = f(); if (v || Date.now() > end) return v; await sleep(10); } };
+const raw = (dir, f) => { try { return fs.readFileSync(path.join(dir, f), 'utf8'); } catch { return null; } };
+const PARKED = { parked: true, id: 'rt-order-j1', lane: 'message', ok: false, reason: 'timeout', nextAt: T0, ts: T0 };
+const jobRow = (id, name, extra = {}) => ({ id, kind: 'task', name, state: 'done', createdAt: T0, owner: { conversation: { id: cidOf(31) } }, access: { view: 'all', control: 'session' }, runs: [], ...extra });
+const noteRow = (jobId, ts, text) => ({ jobId, jobName: jobId, text, ts, urgency: 'low', held: { kind: 'not-running' } });
+const plantJobs = (dir, more = {}) => {
+  fs.writeFileSync(path.join(dir, JOBS), JSON.stringify([jobRow('jb-kept1', 'kept one', { notifyLog: [PARKED] }), jobRow('jb-kept2', 'kept two'), jobRow('jb-kept3', 'kept three')]));
+  fs.writeFileSync(path.join(dir, NOTES), JSON.stringify({ [cidOf(32)]: [noteRow('jb-kept1', T0, 'a made-up result'), noteRow('jb-kept2', T0 + 1, 'another made-up result')], ...more }));
+  return { jobs: raw(dir, JOBS), notes: raw(dir, NOTES) };
+};
+const plantParked = (dir, C, extra = {}) => fs.writeFileSync(path.join(dir, PARK), JSON.stringify({ [C]: [{ id: 'rt-order-j1', cid: C, text: 'a made-up job result', fromName: 'Background Work · kept one', kind: 'notification', spendReason: 'job-notification', producer: 'jobs', meta: { jobId: 'jb-kept1', jobName: 'kept one', ev: { what: 'a made-up job result', at: Date.now() - 5000 } }, firstAt: Date.now() - 5000, attempts: [{ at: Date.now() - 5000, reason: 'timeout' }], nextAt: Date.now() - 4000, retries: 0, ...extra }] }));
+const plantOwed = (dir, C) => { const n = noteRow('jb-kept3', T0 + 2, 'a made-up put-back'); fs.writeFileSync(path.join(dir, MEMO), JSON.stringify({ 'ho-x-1': { cid: C, msg: [], jobs: [n], jobsOwed: true, restored: 1, at: Date.now(), text: 'a frame (hand-over ho-x-1)' } })); return n; };
+const count = (dir, f) => { const j = readJson(dir, f); return Array.isArray(j) ? j.length : Object.values(j || {}).reduce((a, q) => a + (Array.isArray(q) ? q.length : 0), 0); };
+const held = (r) => [...r.jm.pendingNotifs.values()].reduce((a, q) => a + q.length, 0);
+const memoOwes = (dir) => { const m = readJson(dir, MEMO); return !!(m && m['ho-x-1'] && m['ho-x-1'].jobsOwed); };
+const same = (dir, was) => raw(dir, JOBS) === was.jobs && raw(dir, NOTES) === was.notes;
+const WINDOW_MS = 250;   // the park's first timer and the memory's put-back are both due at 0 ms
+const END_MS = 3000, RED_MS = 300;   // the end each leg waits for; a red copy's never comes (what it shows stands before the engine read), so it waits little
+const RELEASE_W = (n) => copyOf(JWP, [[GATE_A, `(${MARK(n).replace(/; $/, '')}, () => {}) : () => {};`], [LATE_A, '']], 'the release\'s wiring: an engine that does not know it has read nothing');
+
+console.log('J1 a job notice was being posted when the last server was killed — the next start\'s park and engine: the records and the waiting notices stay, and the notice joins them');
+{
+  const run = async (W, tag, endMs = END_MS) => {
+    const dir = dirOf(tag), C = cidOf(31), was = plantJobs(dir); plantParked(dir, C, { inflight: true });
+    const r = hubRig(dir, { W });
+    await sleep(WINDOW_MS); flushed();
+    const o = { same: same(dir, was), jobs: count(dir, JOBS), notes: count(dir, NOTES), park: count(dir, PARK), windowPosts: r.posts.length };
+    r.starts();
+    await until(() => count(dir, NOTES) === 3 && count(dir, PARK) === 0, endMs); flushed();
+    const line = ((r.jm.jobs.get('jb-kept1') || {}).notifyLog || []).find((l) => l && l.id === 'rt-order-j1');
+    Object.assign(o, { heldJobs: r.jm.jobs.size, held: held(r), afterJobs: count(dir, JOBS), afterNotes: count(dir, NOTES), afterPark: count(dir, PARK), closed: !!line && line.nextAt === null, items: r.todos.idsWhere(() => true).length, unreadSaid: r.logs.filter((l) => /could not be read/.test(l)).length });
+    r.end(); return o;
+  };
+  const j1 = await run(JW, 'j1');
+  ok(j1.same && j1.park === 1 && j1.windowPosts === 0, `J1 BEFORE THE ENGINE READS: both files byte for byte as the last server left them (${j1.jobs} records, ${j1.notes} notices), the parked notice still in the park (${j1.park})`, j1);
+  ok(j1.heldJobs === 3 && j1.held === 3 && j1.afterJobs === 3 && j1.afterNotes === 3 && j1.afterPark === 0 && j1.closed, `J1 AFTER ITS READ: ${j1.heldJobs} records, ${j1.held} notices waiting (the two and the fallen one), on disk ${j1.afterNotes}, the park empty (${j1.afterPark}), the job's own line of that delivery closed (${j1.closed})`, j1);
+  ok(j1.items === 0 && j1.unreadSaid === 0, `J1 an ordinary start files nothing in For you (${j1.items}) and says no file could not be read (${j1.unreadSaid})`, j1);
+  PLANTS.clear();
+  const j1x = await run(RELEASE_W('J1'), 'j1x', RED_MS);
+  redIf((PLANTS.get('J1') || 0) > 0, `the release's wiring ran ${PLANTS.get('J1') || 0} time(s)`, !j1x.same && j1x.jobs === 0 && j1x.heldJobs === 0, `J1 RED CONTROL (the release: the engine's three saves never ask whether it has read): jobs.json names ${j1x.jobs} of 3 records in the window and the engine then holds ${j1x.heldJobs}`, j1x);
+}
+
+console.log('J2 a hand-over\'s job notices are put back at the start, before the engine reads — the other notices stay, the put-back is there once, its kept copy goes only then');
+{
+  const run = async (W, tag, { twin = false, endMs = END_MS } = {}) => {
+    const dir = dirOf(tag), C = cidOf(33), n = plantOwed(dir, C), was = plantJobs(dir, twin ? { [C]: [n] } : {});
+    const r = hubRig(dir, { W });
+    await sleep(WINDOW_MS); flushed();
+    const o = { same: same(dir, was), owedInWindow: memoOwes(dir) };
+    r.starts();
+    await until(() => !memoOwes(dir) && count(dir, NOTES) >= 3, endMs); flushed();
+    Object.assign(o, { other: r.jm.peekNotifs(cidOf(32)).length, back: r.jm.peekNotifs(C).length, notes: count(dir, NOTES), jobs: count(dir, JOBS), owed: memoOwes(dir) });
+    r.end(); return o;
+  };
+  const j2 = await run(JW, 'j2');
+  ok(j2.same && j2.owedInWindow && j2.other === 2 && j2.back === 1 && j2.notes === 3 && !j2.owed, `J2 both files untouched before the read, the memory still holding its copy (${j2.owedInWindow}); after it the other conversation's ${j2.other} wait, the put-back once (${j2.back}), ${j2.notes} on disk, the copy let go`, j2);
+  PLANTS.clear();
+  const j2x = await run(RELEASE_W('J2'), 'j2x', { endMs: RED_MS });
+  redIf((PLANTS.get('J2') || 0) > 0, `the release's wiring ran ${PLANTS.get('J2') || 0} time(s)`, !j2x.same && j2x.other === 0, `J2 RED CONTROL (the release's wiring): the other conversation's notices left: ${j2x.other} of 2`, j2x);
+  const j2t = await run(JW, 'j2t', { twin: true });
+  ok(j2t.same && j2t.back === 1 && j2t.notes === 3 && !j2t.owed, `J2 the put-back had landed already (the file holds it): there ONCE (${j2t.back}), ${j2t.notes} on disk`, j2t);
+  const ONCE_A = '        if (merge && this._putBack) for (let i = mine.length - 1;';
+  PLANTS.clear();
+  const j2tx = await run(wiringOver([[ONCE_A, '        ' + MARK('J2T') + 'if (false) for (let i = mine.length - 1;']], 'the merge without the put-back\'s own rule'), 'j2tx', { twin: true });
+  redIf((PLANTS.get('J2T') || 0) > 0, `the merge ran ${PLANTS.get('J2T') || 0} time(s)`, j2tx.back === 2, `J2 RED CONTROL (the merge without that rule): the same notice waits ${j2tx.back} times`, j2tx);
+}
+
+console.log('J3 the server is stopped before the engine read — nothing written over either file, its lock file left; the engine\'s own doors refuse by name meanwhile');
+{
+  const run = async (W, tag) => {
+    const dir = dirOf(tag), C = cidOf(33), was = plantJobs(dir); plantOwed(dir, C); plantParked(dir, cidOf(31), { inflight: true });
+    fs.writeFileSync(path.join(dir, LOCK), JSON.stringify({ pid: 1, starttime: 'another', at: T0 }));
+    const r = hubRig(dir, { W });
+    await sleep(WINDOW_MS);
+    const made = r.jm.create({ kind: 'task', name: 'made early', command: 'true' }, { isUser: true });
+    const o = { refused: (made && made.error) || null, recordsHeld: r.jm.jobs.size };
+    r.end(); r.jm.shutdown(); flushed(); await sleep(50); flushed();
+    Object.assign(o, { same: same(dir, was), owed: memoOwes(dir), park: count(dir, PARK), lock: raw(dir, LOCK) !== null });
+    return o;
+  };
+  const j3 = await run(JW, 'j3');
+  ok(j3.same && j3.owed && j3.park === 1 && j3.lock, `J3 STOPPED IN THE WINDOW: both files byte for byte as they were, the memory still owes its copy (${j3.owed}), the park keeps its entry (${j3.park}), another's lock stays (${j3.lock})`, j3);
+  ok(/^jobs engine not ready — retry shortly$/.test(j3.refused || '') && j3.recordsHeld === 0, `J3 a job asked for before the read is refused by name, never made beside the unread records: «${j3.refused}»`, j3);
+  PLANTS.clear();
+  const j3x = await run(wiringOver([['    if (this._unread.store && this._unread.store.early) return;   // B-574d: stopped', '    ' + MARK('J3') + '// B-574d: stopped']], 'a stop that removes a lock it never took'), 'j3x');
+  redIf((PLANTS.get('J3') || 0) > 0, `the lock's removal ran ${PLANTS.get('J3') || 0} time(s)`, !j3x.lock, `J3 RED CONTROL (the release's stop): another engine's lock is removed (${!j3x.lock})`, j3x);
+}
+
+console.log('J4 a job notice due again at the start, its conversation live — it waits for the engine and is then POSTED once, as the release posts it');
+{
+  const run = async (W, tag, endMs = END_MS) => {
+    const dir = dirOf(tag), C = cidOf(31), was = plantJobs(dir); plantParked(dir, C);
+    const r = hubRig(dir, { W, live: [C] });
+    await sleep(WINDOW_MS);
+    const o = { windowPosts: r.posts.length, park: count(dir, PARK) };
+    r.starts();
+    await until(() => r.posts.length > 0 && count(dir, PARK) === 0, endMs); flushed();
+    const last = ((r.jm.jobs.get('jb-kept1') || {}).notifyLog || []).slice(-1)[0] || {};
+    Object.assign(o, { posts: r.posts.filter((p) => p.cid === C && /a made-up job result/.test(p.text)).length, waits: (r.jm.pendingNotifs.get(C) || []).length, afterPark: count(dir, PARK), booked: last.ok === true && last.lane === 'message', jobs: count(dir, JOBS), notes: count(dir, NOTES), wasNotes: Object.keys(JSON.parse(was.notes)).length });
+    r.end(); return o;
+  };
+  const j4 = await run(JW, 'j4');
+  ok(j4.windowPosts === 0 && j4.park === 1 && j4.posts === 1 && j4.waits === 0 && j4.afterPark === 0 && j4.booked && j4.jobs === 3 && j4.notes === 2, `J4 no post before the engine read (${j4.windowPosts}), one after it (${j4.posts}), booked on the job's own record (${j4.booked}); no copy left waiting (${j4.waits}), no copy left in the park (${j4.afterPark})`, j4);
+  PLANTS.clear();
+  const j4x = await run(copyOf(JWP, [[GATE_A, `(${MARK('J4').replace(/; $/, '')}, () => {}) : () => {};`]], 'the park not waiting for the engine'), 'j4x', RED_MS);
+  redIf((PLANTS.get('J4') || 0) > 0, `the wiring ran ${PLANTS.get('J4') || 0} time(s)`, j4x.posts === 0 && j4x.waits === 1 && j4x.jobs === 3 && j4x.notes === 3, `J4 RED CONTROL (the park tried before the engine): taken as a waiting copy (${j4x.waits}) and posted ${j4x.posts} times — nothing lost (${j4x.jobs} records, ${j4x.notes} notices), its post is`, j4x);
+}
+
+console.log('J5 the engine\'s lock cannot be read at the start — the hold of a start not read yet stands until it is: nothing written, the memory keeps its copy');
+{
+  const run = async (W, tag) => {
+    const dir = dirOf(tag), C = cidOf(33), was = plantJobs(dir); plantOwed(dir, C); fs.mkdirSync(path.join(dir, LOCK));   // a read of it answers EISDIR
+    const r = hubRig(dir, { W });
+    await sleep(WINDOW_MS); r.starts(); await sleep(WINDOW_MS); flushed();
+    let gone5 = false;   // a frame handed back WHILE the lock is held: its notice put back, the step that lets the memory's copy go asked for
+    r.jm.restoreNotifs(C, [noteRow('jb-kept2', T0 + 9, 'a made-up second put-back')]); r.jm.afterNotifsLanded(() => { gone5 = true; }); await sleep(50); flushed(); await sleep(50);
+    const o = { lockHeld: !!r.jm.lockHeldWords(), same: same(dir, was), owed: memoOwes(dir), letGo: gone5 };
+    fs.rmdirSync(path.join(dir, LOCK));
+    for (let k = 0; k < 5 && r.jm._lockHold; k++) await r.jm._lockHold.again();   // its own read again, asked now
+    await until(() => !memoOwes(dir) && gone5 && count(dir, NOTES) === 4, END_MS); quiet(r.jm); flushed();
+    Object.assign(o, { heldAfter: !!r.jm.lockHeldWords(), notes: count(dir, NOTES), jobs: count(dir, JOBS), owedAfter: memoOwes(dir), letGoAfter: gone5, back: r.jm.peekNotifs(C).length });
+    r.end(); return o;
+  };
+  const j5 = await run(JW, 'j5');
+  ok(j5.lockHeld && j5.same && j5.owed && !j5.letGo, `J5 WHILE THE LOCK IS HELD: both files untouched, the memory still owes its copy (${j5.owed}); a put-back made meanwhile lets no copy go (${!j5.letGo})`, j5);
+  ok(!j5.heldAfter && j5.jobs === 3 && j5.notes === 4 && j5.back === 2 && !j5.owedAfter && j5.letGoAfter, `J5 AT ITS LIFT: ${j5.jobs} records, ${j5.notes} notices on disk, the two put-backs once each (${j5.back}), their copies let go`, j5);
+  PLANTS.clear();
+  const j5x = await run(wiringOver([['return !!u && (!this.readOnly || u.early === true); }', MARK('J5') + 'return !!u && !this.readOnly; }']], 'a read-only engine waits for nothing'), 'j5x');
+  redIf((PLANTS.get('J5') || 0) > 0, `the ask ran ${PLANTS.get('J5') || 0} time(s)`, j5x.lockHeld && j5x.letGo && j5x.same, `J5 RED CONTROL (the release's rule, a read-only engine's landing waits for nothing): the copy is let go (${j5x.letGo}) while the file does not hold the put-back`, j5x);
 }
 
 report();

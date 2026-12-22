@@ -485,7 +485,7 @@ console.log('⑨ r3004 THE STORE-READ LAW — a failed read HOLDS the holds: no 
   // the store writer stood in by one that WRITES what the store produces (what the real writer lands) — the file is read back
   // r3095: the For-you stand-in files each notice under its own id and records the producer's closes; `settingsHeld` / `readSt` =
   // data/settings.json held (a held settings store reads every row at its default: {}); a recording timer and a driven clock
-  const mk9 = (M = SH, { bytes = null, settingsHeld = () => null, readSt = null, open = [] } = {}) => {
+  const mk9 = (M = SH, { bytes = null, settingsHeld = () => null, readSt = null, open = [], more = {} } = {}) => {
     const dir = dirOf(), file = path.join(dir, 'setting-holds.json');
     const earlier = { v: 1, holds: { [DAY]: { key: DAY, value: 1600, before: 800, untilAt: NOW + 6 * H, at: NOW - H }, [HOUR]: { key: HOUR, value: 60, before: 30, untilAt: NOW + 4 * H, at: NOW - H } } };
     fs.writeFileSync(file, bytes != null ? bytes : JSON.stringify(earlier));
@@ -494,7 +494,7 @@ console.log('⑨ r3004 THE STORE-READ LAW — a failed read HOLDS the holds: no 
     const writer = { dirty: (f, o) => { fs.writeFileSync(f, o.produce()); }, durable: async () => true };
     const S = M.create({ dataDir: dir, readSettings: () => (readSt ? readSt() : st), patchSettings: (pt) => { patches.push(pt); for (const [k, v] of Object.entries(pt)) { if (v === null) delete st[k]; else st[k] = v; } },
       userTodos: { add: (key, n) => { owner.push({ ...n, sessionKey: key }); return { id: 'ut-' + owner.length }; }, openItems: () => open, resolveAnswered: (ids, by) => { closed.push(...ids.map((id) => ({ id, by }))); return ids; } },
-      log: (m) => logs.push(m), now: () => clock, writer, settingsHeld,
+      log: (m) => logs.push(m), now: () => clock, writer, settingsHeld, ...more,
       setTimer: (fn, ms) => { const x = { fn, ms, live: true }; armed.push(x); return x; }, clearTimer: (x) => { if (x) x.live = false; } });
     return { S, dir, file, st, owner, logs, closed, patches, armed, setClock: (v) => { clock = v; }, before: fs.readFileSync(file) };
   };
@@ -541,6 +541,24 @@ console.log('⑨ r3004 THE STORE-READ LAW — a failed read HOLDS the holds: no 
     if (kp) await refused(kp, () => kp.S.start());
     const rp = kp ? await raise(kp) : null;
     ok(!!rp && pathIn(rp.error).length === 1, 'RED control (the held words name the file): the census above sees the path in the refusal (red)', rp && rp.error);
+  }
+  {   // B-574d (lane lg-store-writes, 主开发 r15082): A PRESS BEFORE THE START's READ ANSWERED — the hub listens without waiting for that read
+    // PLACED: the store's own read waits for this leg's word (every other read goes on)
+    const slow = async (k, fn) => { const rf0 = fs.promises.readFile; let go; const gate = new Promise((r) => { go = r; }); fs.promises.readFile = async function (f, ...a) { if (String(f) === k.file) await gate; return rf0.call(this, f, ...a); }; try { return await fn(go); } finally { go(); fs.promises.readFile = rf0; } };
+    const early = (k) => slow(k, async (go) => {
+      const started = k.S.start(); let done = false; const press = raise(k).then((r) => { done = true; return r; });
+      await turns(50); const waited = !done, same = fs.readFileSync(k.file).equals(k.before);
+      go(); await started; const r = await press;
+      return { waited, same, r, holds: Object.keys(JSON.parse(fs.readFileSync(k.file, 'utf8')).holds).sort(), st: k.st[IDAY], listed: k.S.list().length };
+    });
+    const k = mk9(), o = await early(k); k.S.stop();
+    ok(o.waited && gateOf(o.same) && gateOf(o.r.ok) && o.holds.join() === [DAY, HOUR, IDAY].sort().join() && o.st === 400 && o.listed === 3, 'a timed raise pressed BEFORE the start read the record waits for that read, then joins it: the two earlier raises keep their way back, all three on disk', o);
+    const NOT_YET = "    if (firstRead && await unanswered()) return notReadYet();   // B-574d: a press before the start's read answered\n";
+    const mE = mutantSH([[NOT_YET, '']]), ke = mE ? mk9(mE) : null, oe = ke ? await early(ke) : null; if (ke) ke.S.stop();
+    ok(!!oe && !oe.waited && !oe.same && !oe.holds.includes(DAY) && !oe.holds.includes(HOUR), 'RED control (a press that does not wait — the release): it is saved at once over a record nobody had read — the file names only the new raise, the two earlier ones lose their way back (red)', oe);
+    const kb = mk9(SH, { more: { firstReadMs: 40 } });
+    const b = await slow(kb, async (go) => { const started = kb.S.start(); const r = await raise(kb), e = await kb.S.end(DAY), same = fs.readFileSync(kb.file).equals(kb.before); go(); await started; return { r, e, same, st: kb.st[IDAY], listed: kb.S.list().length }; }); kb.S.stop();
+    ok(!b.r.ok && b.r.status === 503 && b.r.code === 'setting_holds_unread' && !b.e.ok && b.e.code === 'setting_holds_unread' && gateOf(b.same) && b.st === 200 && b.listed === 2 && pathIn(b.r.error, b.e.error).length === 0, 'the wait is BOUNDED: a read that does not answer in time refuses the raise and «End now» by name, nothing written, no ceiling moved; the read then answers and the two earlier raises stand', b);
   }
   {   // r3095 (3): THE SETTINGS THEMSELVES HELD at the start too — every row would read its default: each value is «not known», never a guess
     const k = mk9(SH, { settingsHeld: () => ({ code: 'EIO' }), readSt: () => ({}) });

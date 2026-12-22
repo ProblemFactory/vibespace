@@ -813,7 +813,7 @@ console.log('§5 job-notifications.json (src/jobs.js) — every job notice still
   ok(r.stableWords, 'its read r2 (S1): the item\'s words carry no time — a restart\'s re-filing during the same hold matches the open item by its words (ONE item a hold)');
   ok(r.rmCode === 'notifs-unread' && r.rmKept, 'its read r2 (M2): removing a CLEARED job while the file is held is refused by name — the record that judges its waiting notices stays', { rmCode: r.rmCode, rmKept: r.rmKept });
   const MERGE = '        const mine = merge ? (this.pendingNotifs.get(cid) || []).filter((n) => !list.includes(n)) : [];\n';
-  const CLEAR = "        this._judgeNotifsIn(list, { boot: !merge });   // its read r2 (M1) / r4 (S1): ONE judge — the boot, the merge, a record's read again\n";
+  const CLEAR = "        this._judgeNotifsIn(list, { boot });   // its read r2 (M1) / r4 (S1): ONE judge — the boot, the merge, a record's read again\n";
   ok(JSRC.split(MERGE).length === 2 && JSRC.split(CLEAR).length === 2, 'control setup: the anchors of the controls «the merge» and «the clear at the merge» are in jobs.js');
   const rm = await scene(MJ.load('src/jobs.js', anchored(JSRC, MERGE, '        const mine = [];   /* MUTANT: no merge */\n', 'srl-714a'), 'no-merge'), 'notifs-no-merge');
   ok(rm.old.length === 1, 'CONTROL (no merge, in a copy): the notice filed for conv-old while held is LOST at the read (the file\'s list replaced it)', rm.old);

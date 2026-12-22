@@ -1298,7 +1298,7 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
   function retryWaitingCount(cid) { return (retry[cid] || []).filter((e) => e && !isEnded(e) && !e.inflight && !e.maybeDelivered && !isOwed(e) && !e.ho).length; }
   function retryEntries(cid) {
     judgeRetries(cid);
-    return (retry[cid] || []).filter((e) => e && !isEnded(e) && !e.inflight && !e.maybeDelivered && !isOwed(e)).map((e) => ({ source: 'retry', kind: e.kind, fromName: e.fromName || null, text: e.text, ts: e.firstAt, held: { kind: 'retrying', nextAt: e.nextAt, attempts: e.attempts.length, phase: (e.attempts[e.attempts.length - 1] || {}).phase || null, busy: (e.attempts[e.attempts.length - 1] || {}).busy ?? null, producer: e.producer || null, meta: e.meta || null }, ho: e.ho || undefined, _retry: e }));
+    return (retry[cid] || []).filter((e) => e && !isEnded(e) && !e.inflight && !e.maybeDelivered && !isOwed(e) && !waitsStart(e)).map((e) => ({ source: 'retry', kind: e.kind, fromName: e.fromName || null, text: e.text, ts: e.firstAt, held: { kind: 'retrying', nextAt: e.nextAt, attempts: e.attempts.length, phase: (e.attempts[e.attempts.length - 1] || {}).phase || null, busy: (e.attempts[e.attempts.length - 1] || {}).busy ?? null, producer: e.producer || null, meta: e.meta || null }, ho: e.ho || undefined, _retry: e }));
   }
   function releaseHoldOf(e) {
     if (e && e.charged && e.charged.hold && releaseSpend) { try { releaseSpend({ reason: e.charged.reason, identity: e.charged.identity, hold: e.charged.hold }); } catch (err) { log('[deliver] releasing the parked hold failed:', err.message); } }
@@ -1368,7 +1368,7 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
     for (const q of Object.values(retry)) for (const e of q) {
       if (!e || e.inflight) continue;   // an in-flight entry arms nothing (its hold is the post's; a due hold on it re-armed the timer at 0 ms)
       if (holdDueAt(e) < due) due = holdDueAt(e);
-      if (!e.ho && !e.waitsReadopt && !e.waitsLift && Number(e.nextAt) < due) due = Number(e.nextAt);   // a wake waiting for the re-adoption arms no timer
+      if (!e.ho && !e.waitsReadopt && !e.waitsLift && !waitsStart(e) && Number(e.nextAt) < due) due = Number(e.nextAt);   // a wake waiting for the re-adoption arms no timer
     }
     if (!Number.isFinite(due)) return;
     parkTimer = clock.setTimeout(() => { parkTimer = null; runDueRetries().catch((e) => log('[deliver] retry sweep failed:', e && e.message)); }, Math.max(0, due - clock.now()));
@@ -1380,8 +1380,8 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
     for (const q of Object.values(retry)) for (const e of q) if (e && !e.inflight && holdDueAt(e) <= now) { releaseHoldOf(e); changed = true; }   // never an in-flight entry's (verify r1): the post's own outcome converts or keeps it within seconds
     if (changed) handRetry();
     const due = [];
-    for (const [cid, q] of Object.entries(retry)) if (q.some((e) => e && !e.inflight && !e.ho && !e.waitsReadopt && !e.waitsLift && Number(e.nextAt) <= now)) due.push(cid);
-    const dueOf = (cid) => (retry[cid] || []).filter((e) => e && !e.inflight && !e.ho && !e.waitsReadopt && !e.waitsLift && Number(e.nextAt) <= clock.now());
+    for (const [cid, q] of Object.entries(retry)) if (q.some((e) => e && !e.inflight && !e.ho && !e.waitsReadopt && !e.waitsLift && !waitsStart(e) && Number(e.nextAt) <= now)) due.push(cid);
+    const dueOf = (cid) => (retry[cid] || []).filter((e) => e && !e.inflight && !e.ho && !e.waitsReadopt && !e.waitsLift && !waitsStart(e) && Number(e.nextAt) <= clock.now());
     for (const cid of due) {
       // B-f276 1a (the fourth read's must): a conversation whose due wakes are ALL held is asked by THE DOOR ALONE — never a whole attempt
       // dragging its other wakes in once a minute (their pace asked, rows, writes, events, a force come early); a wake the door lifts is
@@ -1393,7 +1393,7 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
     // THE BELT (verify r1): an entry still due after its conversation's pass was not moved by anything above — it is
     // paced to the first step, never left to re-arm the timer at 0 ms (a hot loop is the one failure a park must not have)
     let belted = 0;
-    for (const cid of due) for (const e of (retry[cid] || [])) if (e && !e.inflight && !e.ho && !e.waitsReadopt && !e.waitsLift && Number(e.nextAt) <= clock.now()) { e.nextAt = clock.now() + RETRY_STEPS_MS[0]; belted++; }
+    for (const cid of due) for (const e of (retry[cid] || [])) if (e && !e.inflight && !e.ho && !e.waitsReadopt && !e.waitsLift && !waitsStart(e) && Number(e.nextAt) <= clock.now()) { e.nextAt = clock.now() + RETRY_STEPS_MS[0]; belted++; }
     if (belted) { handRetry(); log(`[deliver] ${belted} parked entr${belted === 1 ? 'y was' : 'ies were'} still due after the sweep — paced to ${RETRY_STEPS_MS[0] / 1000} s (a sweep that moves nothing must not re-arm at once)`); }
     scheduleRetry();
   }
@@ -1470,7 +1470,13 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
   // what it is handed it falls (its callers' contract). What waits is bounded by its own key: one owed wake per (producer, key), one
   // ended wake per conversation (the parks merge them).
   const HELD_STEP_MS = 60_000;
-  const aside = (x) => !!(x && (x.waitsHeld || x.waitsLift));   // B-ef83 unit 1: a wake owed to the gate's lift is passed over the same way
+  // B-574d (lane lg-store-writes): A PRODUCER THAT HAS NOT READ ITS OWN FILES YET (the jobs engine reads them 1.5 s after the hub listens, the
+  // park runs at once): its entries WAIT, in memory only — no fall, no judge, no post, no timer — until it says it has started; then what is
+  // due goes at once. Tried before it, a fall was booked on an engine with no record in memory
+  const notStarted = new Set();
+  function holdRetryProducer(producer) { if (producer) notStarted.add(producer); return () => { if (notStarted.delete(producer)) scheduleRetry(); }; }
+  const waitsStart = (e) => !!e && notStarted.has(e.producer);
+  const aside = (x) => !!(x && (x.waitsHeld || x.waitsLift || waitsStart(x)));   // B-ef83 unit 1: a wake owed to the gate's lift is passed over the same way
   // B-ef83 unit 1 (主开发 r4320 / r4323): A WAKE THE GATE COULD NOT JUDGE IS KEPT, never felled. A park entry (a parked frame, a paced wake,
   // an ended conversation's owed wake) — and a first try's wake for a caller that parks (`opts.retry`) — whose spend ask was refused ONLY
   // because the gate could not judge (src/spend-authorizer.js HELD_WHYS: the ledger's lock kept by another process — a restart's seconds —
@@ -3295,7 +3301,7 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
     parkOwedWake, registerOwedWake, registerWakePacer, owedEntries, wakeBlock, fellOwed, fellOwedPart,
     parkEndedWake, registerEndedWake, readoptSettled, noteLateWake, endedEntries, endedAnswerOf, stashCids, retryWaitingCount, markEndedPosting, markEndedResumed,   // piece 7: a wake owed to an ENDED conversation — a rung of the park, handed to the hub's resume line
       // lane paced-wake-retry: a wake the pace refused is owed — parked for the window's end
-    onRetry, onTurnEnd, noteTurnEnd, retryPeek, retryEntries, retryTake, registerRetryJudge, claimRetry, retryCount, RETRY_STEPS_MS, RETRY_MAX_MS, RETRY_MAX_ATTEMPTS, RETRY_FLOOR_MS, RETRY_CAP, closeRetries, settleRetries, retryInFlightCount, armStashHandover, handoverArmed, takeArmedHandover, sincePost,   // R3: the hand-over a turn end runs for what the prompt could not carry   // THE RETRY PARK (lane notify-retry): a transient local miss on a live pid, retried at the turn end + on the backoff, ONE authorization
+    onRetry, onTurnEnd, noteTurnEnd, retryPeek, retryEntries, retryTake, registerRetryJudge, holdRetryProducer, claimRetry, retryCount, RETRY_STEPS_MS, RETRY_MAX_MS, RETRY_MAX_ATTEMPTS, RETRY_FLOOR_MS, RETRY_CAP, closeRetries, settleRetries, retryInFlightCount, armStashHandover, handoverArmed, takeArmedHandover, sincePost,   // R3: the hand-over a turn end runs for what the prompt could not carry   // THE RETRY PARK (lane notify-retry): a transient local miss on a live pid, retried at the turn end + on the backoff, ONE authorization
     _unsettledCount: (cid) => (unsettled.get(cid) || []).length,
     // exposed for the stash-drain sites: a drained message enters the agent's
     // context invisibly — the drain site emits the same card the live lanes do

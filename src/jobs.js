@@ -413,6 +413,12 @@ class JobManager {
     this.ansWaiters = new Map(); // jobId → [{resolve, timer}]
     this._timers = [];
     this._dirty = false;
+    // B-574d (lane lg-store-writes): AN ENGINE THAT HAS NOT READ ITS FILES WRITES NEITHER. The hub makes it at its start and reads them 1.5 s
+    // after it listens (jobs-wiring initAfterListen; `readsLater`), and the delivery's own timers run before: a parked notice that fell, a
+    // hand-over put back, saved EMPTY maps over every job record and every waiting notice. Until its first read both files are HELD by the
+    // law a file that cannot be read already has (B-f276): nothing is written over them, a missing record is unknown, what arrives waits in
+    // memory and joins the file's own at the read. A lock that cannot be read, or an init that failed, keeps that hold
+    if (deps.readsLater) { const at = now(); this._unread.store = { code: 'ENOTREAD', why: 'not read yet', at, early: true }; this._notifsUnread = { code: 'ENOTREAD', why: 'not read yet', at, early: true }; }
     // THE RETRY PARK'S EVENTS (lane notify-retry, 2026-10-01): a notification the ladder parked (a transient miss on a
     // live pid) is this engine's to book — parked / attempt / delivered / fell — by the job id the park's meta names
     if (typeof deps.onRetry === 'function') { try { deps.onRetry((ev, cid, entry, extra) => this._onRetryEvent(ev, cid, entry, extra)); } catch (e) { deps.log && deps.log('[jobs] retry events unavailable:', e.message); } }
@@ -476,7 +482,7 @@ class JobManager {
       this.initError = e.message;
       this.d.log('[jobs] ENGINE INIT FAILED (subsystem down until next boot):', e.message);
       this._forYou(null, M.forYouCopy(null, 'engine-failed', { error: e.message }));
-    }
+    } finally { this._flushAfterRead(); try { this.d.onInit?.(); } catch (e) { this.d.log('[jobs] the start\'s own step failed:', e && e.message); } }   // B-574d: the park's job notices wait for this (jobs-wiring), whatever the start's answer
   }
   shutdown() { for (const t of this._urlTimers || []) clearTimeout(t); this._urlTimers = new Set(); /* B-74f5 r3: the URL checks end with the engine */ this._archiveDisarmed = true; /* B-0248 step 3: an ended engine's archive steps do nothing (the next one reads the files) */ if (this._notifsUnread && this.pendingNotifs.size) this.d.log(`[jobs] job-notifications.json is still held at the engine's end — ${[...this.pendingNotifs.values()].reduce((k, l) => k + l.length, 0)} notice(s) that arrived meanwhile are NOT written (the file is kept as it is)`);   // its read r1 (M2): said
     for (const t of this._timers || []) clearInterval(t); this._timers = [];   // 主开发 r12979 (b): its six boot timers end with the engine — a shutdown that is not the process's end never sweeps a dead engine
@@ -493,6 +499,7 @@ class JobManager {
    *  engine shut down in a process that lives on: a suite's) the landings are asked first and a failed one is said (_onDisk) */
   _unlockAfterStore() {
     if (this.readOnly) return;
+    if (this._unread.store && this._unread.store.early) return;   // B-574d: stopped before its first read — it never took the lock, so the lock is another's (or a dead one's, taken at the next start)
     // 主开发 r9665 (B-574d unit 2, line 6): THE LOCK's REMOVAL ON THE WRITER's THREAD, AFTER jobs.json and its notifications LAND (feature
     // two: removeAfter) — at the hub's exit after the exit's last pass lands them, or not at all (the lock then stays: the next engine
     // sees its pid dead and takes it); never on the loop. A writer with no such door (a suite's stand-in) removes it off the loop
@@ -642,7 +649,7 @@ class JobManager {
   lockHeldWords() { return this._lockHold ? this._lockHold.words() : this._lockLanding ? this._lockLanding.words : null; }
   /** r5680: WHY this engine has no job records in memory now (its lock could not be read, or its records could not be read), or
    *  null once they are read. A caller that names a job by its id says this, never «a job this VibeSpace does not hold» */
-  heldReason() { return this._lockHold ? 'its lock could not be read' : this._lockLanding ? 'its lock is not on disk yet' : this._unread && this._unread.store ? 'its records could not be read' : null; }
+  heldReason() { return this._lockHold ? 'its lock could not be read' : this._lockLanding ? 'its lock is not on disk yet' : this._unread && this._unread.store ? (this._unread.store.early ? 'its records are not read yet' : 'its records could not be read') : null; }
   /** r5680: `fn` once this engine's records are read: now when they are, else at the lift of what holds them (the lock's, the
    *  records'), once; never in an engine that ended */
   afterRead(fn) {
@@ -663,6 +670,7 @@ class JobManager {
     // …and one that did NOT land (held past the bound, failed, deferred by the exit) is never read past: the store starts UNREAD
     // (B-f276's hold — never written over, read again off the loop), so the earlier engine's write cannot land later over a store
     // this one read older (the move's read, small 3)
+    if (this._unread.store && this._unread.store.early) this._unread.store = null;   // B-574d: the first read — its own answer from here
     let owedStill = null;
     try { const W = this._writer(), owed = [this.file, this.notifsFile].filter((f) => W.pending(f)); if (owed.length) { const r = W.flushSync(owed); if (r.deferred) owedStill = 'the hub is exiting'; else { const m = (r.left || []).find((x) => x.file === this.file); if (m) owedStill = m.why || 'not landed'; } } } catch { }
     let read;
@@ -767,6 +775,7 @@ class JobManager {
   /** cure r1: the words an agent and a person read while the records cannot be read — what is held, and the door (For you, the file) */
   unreadWords(what = 'the job records cannot be read right now', which = this._unread.store ? 'store' : 'archive') {
     const u = this._unread[which], base = path.basename(which === 'store' ? this.file : this.archiveFile);
+    if (u && u.early) return `Background Work: ${what} — VibeSpace has just started and has not read ${base} yet; ask again in a moment. No record is lost: nothing is written over it.`;   // B-574d
     return `Background Work: ${what} — ${base} in VibeSpace's data folder could not be read (${u ? u.code : 'unknown'}); VibeSpace reads it again every few minutes, and For you says what to check. No record is lost: nothing is written over it.`;
   }
   /** one read again of an unreadable store, off this thread (fs.promises) — an answer is loaded as the boot loads it. Cure r1: the
@@ -1033,10 +1042,18 @@ class JobManager {
     if (a.state === 'corrupt') a = this.readOnly ? { state: 'missing' } : { ...SR.afterSetAside(a, null), code: a.code };   // its read r3 (N4) / r4 (N3): said by its cause (`did not parse` — its zh / ja words)
     if (a.state === 'unreadable' && this.readOnly) a = { state: 'missing' };   // its read r1 (N4): a read-only engine writes nothing — no hold, no timers
     if (a.state === 'unreadable') return this._notifsHold(a);
+    // B-574d: the FIRST read of an engine that waited for it — what arrived before (a put-back, a copy taken from the park) joins the file's
+    // own, once; its save is handed, and the steps that waited for the read ride that landing (a read-only engine lands nothing: they wait on)
+    const early = !!(this._notifsUnread && this._notifsUnread.early), owes = early && (this.pendingNotifs.size > 0 || !!this._drainedWhileHeld);
+    if (early) this._notifsUnread = null;
     this.releasedAtBoot = [];
-    if (a.state === 'data') this._notifsFrom(a.value);
+    if (a.state === 'data') this._notifsFrom(a.value, { merge: early, boot: true });
+    if (!early) return;
+    this._drainedWhileHeld = null;
+    if (owes) { this._judgeNotifs(); this._notifsUrgent(); this._dirty = true; }
+    if (!this.readOnly) this._notifsWaitsRide();
   }
-  _notifsFrom(obj, { merge = false } = {}) {
+  _notifsFrom(obj, { merge = false, boot = !merge } = {}) {
       for (const [cid, list0] of Object.entries(obj)) {
         const list = Array.isArray(list0) ? list0.filter((n) => n && typeof n === 'object' && !Array.isArray(n)) : [];   // its read r1 (N2): a torn entry never breaks the merge
         if (!list.length) continue;
@@ -1046,7 +1063,7 @@ class JobManager {
         // _stashNotif hold them) — the clear ran while the file was held and could not rewrite it
         // its read r2 (M1): at EVERY read — the boot's too: a clear made while the file was held, then a restart, kept the old words (the
         // record's clearedAt is in jobs.json; an archived record is read from the archive at the boot, the one load the sweep does next)
-        this._judgeNotifsIn(list, { boot: !merge });   // its read r2 (M1) / r4 (S1): ONE judge — the boot, the merge, a record's read again
+        this._judgeNotifsIn(list, { boot });   // its read r2 (M1) / r4 (S1): ONE judge — the boot, the merge, a record's read again
         // a hand-over the previous process did not settle (verify r2, the ladder's stash has the same rule): the
         // entries wait again, by name in the log — the shutdown waits for a hand-over in flight, so a stamp here is a
         // process killed mid-post
@@ -1058,6 +1075,7 @@ class JobManager {
         if (ids.size) { this.releasedAtBoot.push({ cid, ids: [...ids], n: list.length }); const ho = [...ids].filter((x) => x !== 'carry'), both = ids.has('carry') && ho.length > 0; this.d.log(`[jobs] ${cid}: ${[ids.has('carry') ? 'an unconfirmed answer\'s claim (carry)' : '', ho.length ? `a hand-over (${ho.join(', ')})` : ''].filter(Boolean).join(' and ')} ${both ? 'were' : 'was'} in flight when the previous server stopped — ${both ? 'their' : 'its'} job results wait again`); }   // lane report-mark-on-ack: a carry claim is an unconfirmed answer's, named apart from a hand-over
         const mine = merge ? (this.pendingNotifs.get(cid) || []).filter((n) => !list.includes(n)) : [];
         if (merge) { const onDisk = new Set(list.map((n) => n && n.rt).filter(Boolean)); for (let i = mine.length - 1; i >= 0; i--) if (mine[i] && mine[i].rt && onDisk.has(mine[i].rt)) mine.splice(i, 1); }   // B-54b7 (iv): memory's copy of a park entry the file already holds leaves the merge (its park step still runs at the lift)
+        if (merge && this._putBack) for (let i = mine.length - 1; i >= 0; i--) if (this._putBack.has(mine[i]) && list.some((n) => n && n.jobId === mine[i].jobId && n.ts === mine[i].ts)) mine.splice(i, 1);   // B-574d: a copy PUT BACK before the read whose first put-back had landed is in the file already — kept once (restoreNotifs' own rule: the job and the instant)
         if (!list.length && !mine.length) continue;
         this.pendingNotifs.set(cid, mine.length ? [...list, ...mine].sort((a, b) => (Number(a.ts) || 0) - (Number(b.ts) || 0)) : list);   // a read again: what waited here joins the file's (no cap — the file's are the oldest, as a restore's)
       }
@@ -1105,6 +1123,14 @@ class JobManager {
     }
     this._notifsRetrySoon();
   }
+  /** the steps that waited for the file's read (_afterNotifsLift) ride the landing of the notices as they are NOW */
+  _notifsWaitsRide() {
+    const waits = this._notifsLiftWaits || []; this._notifsLiftWaits = [];
+    for (const w of waits) { if (w.done) continue; this._ride(this.notifsFile, w.what, w.step).then((r) => { if (w.done) return; w.done = true; if (w.t) clearTimeout(w.t); w.resolve(r); }, (e) => { if (w.done) return; w.done = true; if (w.t) clearTimeout(w.t); w.resolve({ landed: false, why: (e && e.message) || String(e) }); }); }
+  }
+  /** job-notifications.json is held — its read failed, or this engine has not read it yet: a step that needs its landing waits for the read
+   *  (a read-only engine writes nothing and holds nothing; one that is read-only only because its lock is not read yet still waits) */
+  _notifsWait() { const u = this._notifsUnread; return !!u && (!this.readOnly || u.early === true); }
   _notifsRetrySoon() {
     if (this._notifsT || this._unreadStopped) return;
     const n = this._notifsTries = (this._notifsTries || 0) + 1;
@@ -1157,7 +1183,7 @@ class JobManager {
     const resolveHeld = () => { if (this._notifsItem) { const id = this._notifsItem; this._notifsItem = null; try { this.d.resolveNotice && this.d.resolveNotice(id); } catch { } } };   // its read r1 (M2): the item resolved
     if (L && L.ok) resolveHeld(); else this._ride(this.notifsFile, 'the held notices read again', resolveHeld);
     // must 2: the steps that waited for the lift (a hand-over's put-back while held) ride THIS save's landing — never before it
-    { const waits = this._notifsLiftWaits || []; this._notifsLiftWaits = []; for (const w of waits) { if (w.done) continue; this._ride(this.notifsFile, w.what, w.step).then((r) => { if (w.done) return; w.done = true; if (w.t) clearTimeout(w.t); w.resolve(r); }, (e) => { if (w.done) return; w.done = true; if (w.t) clearTimeout(w.t); w.resolve({ landed: false, why: (e && e.message) || String(e) }); }); } }
+    this._notifsWaitsRide();
     // its read r2 (S2): a read again that found the file GONE or TORN lost what waited in it — said where the person looks, never only in the journal
     if (a.state !== 'data') this._forYou(null, M.forYouCopy(null, 'notifs-lost', { file: a.setAside || path.basename(this.notifsFile) }));
     for (const cid of this.pendingNotifs.keys()) { try { this.d.onStash?.(cid); } catch { } }   // its read r1 (S1): each conversation's strip and its held count follow
@@ -2479,7 +2505,7 @@ class JobManager {
     const stale = job.clearedAt && !((ev && ev.at) > Math.max(job.clearedAt, job.reclearedAt || 0));   // …born before the LATEST clear (verify r4: a second clear of an `already` record keeps the first clearedAt)
     q.push({ jobId: job.id, jobName: stale ? CLEARED_TEXT : this.labelOf(job), text: stale ? CLEARED_TEXT : ((ev && ev.what) || job.state), ts: now(), urgency: job.state === 'failed' ? 'normal' : 'low', held: held || heldOf(null, reason), ...(mark ? { sub: true } : {}), ...(park ? { rt: String(park) } : {}) });   // `sub`: a subscriber's held copy — its stash line says so (lane jobs-addressed-push L4; an older item reads unmarked)
     const item = q[q.length - 1];
-    if (park) (this._unlanded || (this._unlanded = new Map())).set(item, { go: null, held: !!this._notifsUnread && !this.readOnly, cid });   // B-54b7: taken from the ladder — its park copy leaves at its landing (_rideTaken)
+    if (park) (this._unlanded || (this._unlanded = new Map())).set(item, { go: null, held: this._notifsWait(), cid });   // B-54b7: taken from the ladder — its park copy leaves at its landing (_rideTaken)
     const dropped = capUnclaimedNotifs(q); // per-conversation cap; a may-have-landed copy first, then the oldest UNCLAIMED (a claimed one is being handed over — verify r4)
     for (const d of dropped) this._letParkGo(d);   // B-54b7 (r519 (2)): an evicted copy's park entry leaves at the eviction (said by name below) — the park holds at most the cap a conversation, through a hold of any length
     const n = dropped.length;
@@ -2724,7 +2750,7 @@ class JobManager {
     // is never POSTED while held: the store TAKES it (a hidden copy carrying its park id; the ladder's copy kept until the lift's landing) and
     // the read again keeps ONE (the twin by its id, else this copy). The owner's own copy too: it waits until the file reads (said in the kb).
     // An owed or ended wake (`held` on the entry: its words are the stash's) and a may-have-landed copy (the fall road takes it) are not this
-    if (this._notifsUnread && !this.readOnly && entry && entry.id && !entry.held && !entry.maybeDelivered && !(this._parkedHere && this._parkedHere.has(entry.id))) {
+    if (this._notifsWait() && entry && entry.id && !entry.held && !entry.maybeDelivered && !(this._parkedHere && this._parkedHere.has(entry.id))) {
       const target = this.jobs.get(meta.jobId) || this.archivedById(meta.jobId) || { id: meta.jobId, name: meta.jobName || meta.jobId };
       const kind = meta.subscriber ? 'not-running' : 'not-reachable';
       this._stashNotif(cid, target, { what: (meta.ev && meta.ev.what) || meta.jobName, at: (meta.ev && meta.ev.at) || entry.firstAt }, kind, { stampLast: false, held: { kind }, mark: !!meta.sub, park: entry.id });
@@ -2767,7 +2793,8 @@ class JobManager {
   /** → the notifications' landing {ok, why} (the census cure's hunt, finding 11 — 主开发 19:44Z: the notices save ANSWERS its landing;
    *  its callers read it: a hand-over holds its record of delivery and its reply behind it) */
   _saveNotifs() {
-    if (this.readOnly) return { ok: true, why: null };
+    if (this.readOnly && !this._notifsWait()) return { ok: true, why: null };
+    if (this._notifsUnread && this._notifsUnread.early) return { ok: false, why: 'job-notifications.json is not read yet' };   // B-574d: the first read saves what waits
     if (this._notifsUnread) { if (!this._notifsSaveSaid) { this._notifsSaveSaid = true; this.d.log('[jobs] a job-notifications.json write was refused: the file could not be read, and nothing is written over it until it reads'); } return { ok: false, why: 'job-notifications.json is held unread' }; }   // the B-f276 remainder
     // lane lg-store-writes U4: the notifications' bytes go through the store writer — and a claim, a drain, a restore is ON DISK
     // before what follows (verify r2's exactly-once law: the hand-over's stamp is on disk in both stores before the post
@@ -2776,9 +2803,9 @@ class JobManager {
   }
   /** `step` once the notifications as they are NOW are on disk (lane lg-store-writes, the moved2 cure 2: a stash hand-over drops
    *  its kept copy of the originals only on their put-back's landing — _ride) */
-  afterNotifsLanded(step) { if (this._notifsUnread && !this.readOnly) return this._afterNotifsLift('the notifications put back', step); return this._ride(this.notifsFile, 'the notifications put back', step); }
+  afterNotifsLanded(step) { if (this._notifsWait()) return this._afterNotifsLift('the notifications put back', step); return this._ride(this.notifsFile, 'the notifications put back', step); }
   /** the notifications as they are NOW on disk, waited for (bounded) → Promise<{landed}> (the census cure, finding 11: the hand-over) */
-  whenNotifsLanded({ timeoutMs = 20000, what = 'a hand-over\'s drain' } = {}) { if (this._notifsUnread && !this.readOnly) return this._afterNotifsLift(what, () => true, { timeoutMs }); return this._ride(this.notifsFile, what, () => true, { timeoutMs }); }
+  whenNotifsLanded({ timeoutMs = 20000, what = 'a hand-over\'s drain' } = {}) { if (this._notifsWait()) return this._afterNotifsLift(what, () => true, { timeoutMs }); return this._ride(this.notifsFile, what, () => true, { timeoutMs }); }
   /** THE MOVED LINE'S MUST 2 (主开发 2026-11-19 22:38Z): while job-notifications.json is HELD its save writes nothing — the writer owes
    *  nothing for the file, and a ride would answer «landed» at once (a hand-over then dropped its kept copy of notices put back in
    *  memory only; a restart before the lift lost them for good). While held the step WAITS FOR THE LIFT: kept here, ridden on the

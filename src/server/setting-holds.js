@@ -36,6 +36,7 @@ const STORE_NAME = 'setting-holds.write';
 // a return the settings file refused is tried again a minute later, RETRIES more times, before it is left to the next start
 // (主开发's reading after the line, 2026-11-15: a failed return is not left to the boot at once; the owner's notice is filed ONCE)
 const RETRY_MS = 60 * 1000, RETRIES = 3;
+const FIRST_READ_MS = 3000;   // how long a press waits for the start's read of the record (B-574d)
 const NUM = (v) => (typeof v === 'number' && Number.isFinite(v) ? v : null);
 /** the row's label as an i18n WORDS param (said in the page's language before the sentence fills) — the raw key off the list */
 const LABEL = (key) => (AS.PROPOSABLE[key] ? { key: AS.PROPOSABLE[key].label } : String(key).slice(0, 120));
@@ -47,7 +48,7 @@ const CANNOT_KEEP = {
   moment: { key: 'its moment is not a number' },
 };
 
-function create({ dataDir, readSettings, patchSettings, broadcast = () => { }, userTodos = null, log = () => { }, now = () => Date.now(), writer = null, setTimer = setTimeout, clearTimer = clearTimeout, settingsHeld = () => null } = {}) {
+function create({ dataDir, readSettings, patchSettings, broadcast = () => { }, userTodos = null, log = () => { }, now = () => Date.now(), writer = null, setTimer = setTimeout, clearTimer = clearTimeout, settingsHeld = () => null, firstReadMs = FIRST_READ_MS } = {}) {
   // B-225b R11 (the persistence holds): data/settings.json HELD at the start — every row reads its DEFAULT, so no hold is judged
   // against it (liveness, a pending press): a hold is KEPT; its return is OWED (no retry used, no notice) and lands at the lift
   // (`atLift`, the settings store's lift hook) — before anything unattended spends; a press is refused by name meanwhile
@@ -79,6 +80,12 @@ function create({ dataDir, readSettings, patchSettings, broadcast = () => { }, u
   const hold = HOLD.create({ file, valid: HOLDS_SHAPE, code: 'setting_holds_unread', aside: (mark) => file + '.corrupt-' + mark,
     words: (h) => `the record of the raised ceilings could not be read (${h.code}) — while it cannot be read a raised ceiling does not go back by itself and no timed raise is taken; you can still lower a ceiling on its row. VibeSpace reads it again every few minutes and writes nothing over it`,
     log: (m) => log('[setting-holds] ' + m), onLift: (v, f) => { liftP = lifted(v, f).catch((e) => log(`[setting-holds] the lift failed: ${(e && e.message) || e}`)); } });
+  // B-574d (lane lg-store-writes, 主开发 r15082): THE START's READ IS OFF THE LOOP AND THE HUB LISTENS WITHOUT WAITING FOR IT. A press that
+  // came first met an empty map and no hold yet, and saved only itself over the earlier raises. A press and «End now» wait for that read's
+  // answer, FIRST_READ_MS at most (3 s); past it they are refused in the words this store has for a record not read, nothing written
+  let firstRead = null;   // the start's read while it has not answered: { p, answered }
+  const unanswered = async () => { let t = null; const late = await Promise.race([firstRead.p.then(() => false), new Promise((r) => { t = setTimeout(() => r(true), firstReadMs); })]); clearTimeout(t); return late; };
+  const notReadYet = () => ({ ok: false, status: 503, code: 'setting_holds_unread', error: 'the record of the raised ceilings has not been read yet — nothing was changed; press again in a moment' });
   /** the holds on disk — the store writer's own act; false = not durable (the caller refuses the press); held: nothing is written */
   async function save() { if (!hold.writable('a hold change')) return false; try { W().dirty(file, { name: 'setting-holds.write', produce, allowEmpty: true }); return (await W().durable(file)) !== false; } catch { return false; } }
   const saveLater = (what) => { save().then((ok) => { if (!ok) log(`[setting-holds] ${what} is not on disk yet — the next start reads the row and ends what it no longer holds`); }); };
@@ -120,6 +127,7 @@ function create({ dataDir, readSettings, patchSettings, broadcast = () => { }, u
 
   /** THE RETURN (the moment, or «End now»): back to «before» — only a LIVE hold; one the hand moved has already ended. */
   async function returnHold(key, why) {
+    if (firstRead && await unanswered()) return notReadYet();   // B-574d: before the start's read answered
     if (hold.held()) return { ok: false, status: 503, code: 'setting_holds_unread', error: hold.words() };   // r3004: no hold is known — never «no hold»
     const h = holds[key]; if (!h) return { ok: true, none: true };
     if (isHeld()) { owed.add(key); disarm(key); log(`[setting-holds] return ${key} → ${h.before} is OWED: the settings could not be read — it lands when they read`); return { ok: false, code: 'settings-unread', owed: true, value: null }; }
@@ -159,6 +167,7 @@ function create({ dataDir, readSettings, patchSettings, broadcast = () => { }, u
   async function take({ key, value, untilRel = null, untilAt = null, shown }) {
     if (!AS.isProposable(key)) return { ok: false, status: 400, code: 'not-proposable', error: `${key} is not a row a press may change; ${AS.LINK(key)}` };
     if (isHeld()) return { ok: false, status: 503, code: 'store_unread', error: 'the settings could not be read — nothing was changed; press again once they read' };   // B-225b: never judged against the defaults
+    if (firstRead && await unanswered()) return notReadYet();   // B-574d: a press before the start's read answered
     if (hold.held()) return { ok: false, status: 503, code: 'setting_holds_unread', error: hold.words() };   // r3004: the earlier holds are unread — a press would write them away
     const present = presentOf(key);
     const presentNone = noNumber(rawOf(readSettings() || {}, key)) && rawOf(readSettings() || {}, key) !== undefined;   // cure 2: «none», never 0, in what the press answers
@@ -192,9 +201,12 @@ function create({ dataDir, readSettings, patchSettings, broadcast = () => { }, u
   /** the boot: the holds read back; a hold the row no longer holds ends (law B, the journal); a hold that cannot be kept is said; the
    *  rest re-armed — a moment already passed returns at once. Unreadable ⇒ the owner is told. */
   async function start() {
+    firstRead = {}; firstRead.p = new Promise((r) => { firstRead.answered = r; });
+    const answered = () => { const f = firstRead; firstRead = null; if (f) f.answered(); };   // the map or the hold is set: a waiting press goes on after this turn
     let read; try { read = { text: await fs.promises.readFile(file, 'utf8') }; } catch (error) { read = { error }; }
     const a0 = SR.storeAnswer(read, { valid: HOLDS_SHAPE });
     if (hold.start(a0) === 'held') {   // r3004: held — nothing known, nothing written
+      answered();
       // r3095 (2): TORN BYTES — their copy is made first, then it lifts: ONE notice (the lift's, each ceiling now), never a «could
       // not be read» before it; only a copy that cannot be made leaves it held, said as unread
       if (a0.state === 'corrupt' && (await hold.again())) { await liftP; return list(); }
@@ -202,6 +214,7 @@ function create({ dataDir, readSettings, patchSettings, broadcast = () => { }, u
       return list();
     }
     holds = a0.state === 'data' && a0.value.holds ? a0.value.holds : {};
+    answered();
     settleUnread();   // r3095 (1): a start that reads closes the notice an earlier start left open
     return adopt();
   }

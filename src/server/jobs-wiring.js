@@ -67,8 +67,13 @@ function create({ app, dataDir, broadcastAll, userTodos, log, serverSetting, tas
   let forYouKey = null;
   const heldAway = new Map();   // B-2566 follow-up (2): ONE deferred away-failure filing a (owner, job, copy) while For you is held
   try { forYouKey = userTodos && typeof userTodos.filerKey === 'function' ? userTodos.filerKey('jobs') : null; } catch (e) { log('[jobs] the For-you store handed this wiring no key of its filer —', e.message); }
+  // B-574d (lane lg-store-writes): the engine reads its files 1.5 s after the hub listens (initAfterListen), the delivery's park runs at once —
+  // its job notices wait for the engine's start (their retries and their lines in the job's log are booked on its records), whatever it answers
+  const parkReads = deliver && typeof deliver.holdRetryProducer === 'function' ? deliver.holdRetryProducer('jobs') : () => {};
   const jm = new JobManager({
     dataDir,
+    readsLater: true,   // …and until that read it writes neither file (src/jobs.js, the constructor)
+    onInit: () => parkReads(),
     onService: (job) => require('./artifact-registry.js').noteService(job), // lane artifacts-services: a job that listens ⇒ its conversation's `service` row + card
     onRunEnded: (job, run) => onRunEnded(job, run), // lane jobs-browser: a run's end releases its browser lease (the keeper's releaseJob)
     onStash: (cid) => onStash(cid), // every stash write / drain — the conversation's `stash` session fact follows (the strip above its composer)

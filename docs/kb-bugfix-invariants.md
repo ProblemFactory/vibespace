@@ -1087,6 +1087,24 @@ THE CURE: the folder is adopted only from the thread's own records, `session_met
 
 不变量: a conversation's folder is the folder its thread runs in — a command's folder is a fact of that command. Gated by test-codex-resume-wait ⑪ (the REAL reader and the REAL store: the report, the fence, the fence after a restore, the thread's own records still move it; red — a copy with the release's line).
 
+- (2026-12-21) A START COULD WRITE jobs.json EMPTY (lane lg-store-writes, 主开发 r15082; read in the code, no loss seen). 不变量 = an engine that has not read its files writes neither: made in the unread hold under its own name, what arrives joins the file at the first read (kb-bugfix-invariants)
+
+## A START COULD WRITE jobs.json EMPTY — THE JOBS ENGINE WAS WRITTEN TO BEFORE IT HAD READ ITS FILES (主开发 r15082, lane lg-store-writes, 2026-12-21; found by reading, in what shipped; no loss was seen on real data)
+
+**What could happen.** The hub makes its job engine (src/server/jobs-wiring.js) long before it reads the engine's files: `init()` runs 1.5 s after the hub listens (server.js `initAfterListen`). Until then the engine held EMPTY maps and no mark that said so. Two roads write through it in that time: the delivery's retry park runs its due entries as soon as the hub is up (a parked job notice whose tries are spent falls to the engine's list: `_stashNotif`), and a hand-over the last process did not settle puts its job notices back (`restoreNotifs`). Each saved the maps as they were. Placed on the real wiring: jobs.json named 0 of its 3 records, job-notifications.json 1 of its 2 notices. There is no second copy of either file: what such a write takes is gone.
+
+**The cure.** An engine whose maker says `readsLater` starts in the hold an unreadable file already has (B-f276): both files HELD, a missing record unknown, nothing written over either. It is that hold under its OWN name (`early`, code `ENOTREAD`): no notice is filed for it, no read-again ladder runs, and every sentence says «not read yet», never «could not be read». The first read ends it by its own answer: read, gone, torn, or the ordinary hold with its ladder.
+
+**What arrives in the window.** A job started, removed, stopped or cleared is refused by name (the doors ask `ready` first: «jobs engine not ready — retry shortly»), so no record can be in memory and in the file at once. A notice stashed, put back or taken out is kept in memory and joins the file's own at the read, ONCE: a copy taken from the park goes by its park id, a copy put back by its job and instant, one taken out meanwhile leaves the file's list too. The park keeps the frames of producer `jobs` until the engine has read (`holdRetryProducer`), so none is spent against an engine that knows no job.
+
+**A stop inside the window** writes neither file (the exit's flush has nothing of the engine's in it) and leaves the lock alone: the engine never took it, so the lock on disk is another engine's, or a dead one's that the next start takes.
+
+**The same shape elsewhere.** Every engine the wiring makes was read for it (39 that read later or on first use, the rest at their creation). ONE more had it: data/setting-holds.json (src/server/setting-holds.js), whose start's read is off the loop while the hub already listens. A timed raise of a ceiling pressed before that read answered was saved alone over the record: every earlier raise lost its way back. A press and «End now» now wait for the read (3 s at most, then refused in the store's own words, nothing written). src/store-read-hold.js does not see this by itself: before the first answer it is not held, and `writable()` says yes.
+
+**Legs.** scripts/test-delivery-order.mjs J1 to J5, over the real wiring, each red on a copy: J1 / J2 the release's wiring (records and waiting notices lost), J2 the merge without its twin rule (told twice), J3 the lock removed by an engine that never took it, J4 the park not waiting, J5 a read-only engine. scripts/test-setting-holds.mjs: a raise pressed before the read, its red, and the bound.
+
+**The invariant.** An engine that has not read its files writes neither. Whoever makes an engine whose first read comes later says so where it is made.
+
 ## A CODEX CONVERSATION WHOSE HISTORY LOADS PAST TWO MINUTES COULD NEVER BE RESUMED (r12881 / r12883, lane lg-providers — a hotfix-class unit on .444)
 
 THE INCIDENT (a colleague's instance, read by 主开发 from the cluster's own record): a Codex conversation resumed after its instance was rebuilt; the window said «Error: thread/resume timed out after 120000ms», then that the conversation ended by itself; five tries, each ending ~124 s after its start, with the image's Codex and with an updated one (NOT the CLI's version); the history file the hub's log named: 825 MB.
