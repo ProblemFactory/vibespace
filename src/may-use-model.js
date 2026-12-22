@@ -167,4 +167,26 @@ function browserSignInFold(browserSignIn, view) {
   return n > 0 ? { n } : null;
 }
 
-module.exports = { KINDS, DOOR_KIND, NOT_SHOWN, NAMED_MAX, UNCUT, VIA, LISTED_REFUSALS, rowOf, byRank, bounded, viewOf, browserSignInFold };
+/** row B-96a4 (主开发 r15843 / r15860): WHAT A TASK GROUP'S DELETE TAKES WITH IT, as the confirm says it — the rows that name the group (the
+ *  stores' own answer, src/task-groups.js rightsOf) → how many PLACES of each kind it was given, and how many places leave it out. A
+ *  place is what a person knows by one name: an account of the Channels window whatever the row says of it (reach, notifications, its
+ *  API), a machine whichever of its two lists, an automation key's grant (who may use it, what it reaches). Counts only: no id, no name.
+ *  → {kinds: {<kind>: n, …} (GROUP_KINDS' order, none that is 0), leftOut: n} */
+const GROUP_KINDS = Object.freeze(['channels', 'browser', 'vault', 'keys', 'connections', 'exits', 'windows']);
+const GROUP_DOOR_KIND = Object.freeze({ ...DOOR_KIND, 'automation-key-reach': 'keys', connection: 'connections' });
+function placeOf({ door, resource } = {}) {
+  const kind = GROUP_DOOR_KIND[door] || null, r = str(resource);
+  if (kind === 'channels') return { kind, id: door === 'channel-api' ? `account:${r}` : r.replace(/#(?:request|user)$/, '') };
+  if (kind === 'exits') return { kind, id: r.replace(/:(?:use|run)$/, '') };
+  return { kind, id: kind === 'keys' ? r : `${door}:${r}` };
+}
+function groupRightsCount({ to = [], except = [], codes = [] } = {}) {
+  const given = new Map(GROUP_KINDS.map((k) => [k, new Set()]));
+  for (const x of to) { const p = placeOf(x); if (given.has(p.kind)) given.get(p.kind).add(p.id); }
+  for (const c of codes) given.get('vault').add(`code:${str(c)}`);
+  const kinds = {};
+  for (const [k, ids] of given) if (ids.size) kinds[k] = ids.size;
+  return { kinds, leftOut: new Set(except.map((x) => { const p = placeOf(x); return `${p.kind}:${p.id}`; })).size };
+}
+
+module.exports = { KINDS, DOOR_KIND, NOT_SHOWN, NAMED_MAX, UNCUT, VIA, LISTED_REFUSALS, rowOf, byRank, bounded, viewOf, browserSignInFold, GROUP_KINDS, GROUP_DOOR_KIND, groupRightsCount };

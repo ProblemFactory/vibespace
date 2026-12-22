@@ -792,6 +792,29 @@ function moveConversationKey(row, from, to) {
   if (has(next.to, t) && has(next.except, t)) return { row, moved: 0, left: true };   // r11397 a: the follower says it once
   return moved ? { row: next, moved } : { row, moved: 0 };
 }
+/** row B-96a4 (主开发 r15843 / r15860): A DELETED TASK GROUP'S RIGHTS END WITH IT — `row` without the entries that name the group, on ONE
+ *  side at a time ('to': given to it · 'except': leaving it out), since the delete takes the two in two writes, in an order in which a
+ *  stop between them leaves nobody a right (src/task-groups.js _removeNow). Every other entry stands as it is. The group's own
+ *  visibility row is keyed by it and goes WHOLE, with the 'to' side.
+ *  Three rows are not simply shortened: (0) a use row of an automation key is ONE grant to one receiver: with nobody left it goes whole, as
+ *  its own ✕ takes it (the engine's dropRows: the exceptions with it); (1) a channel's watch row whose 'to' empties is KEPT, stamped `cleared`, as the channel's own door
+ *  keeps it (r937 MUST 2: the engine's completion reads there what to take off its index) — never an earlier instant than its entries';
+ *  (2) a door whose members carry a mark (`mac`, r11365 K1: vault-use) keeps the group in its 'except': the mark is over that list, so
+ *  taking one out would void every other member's right; the entry names a group that is gone, and no later one can be it (_genId).
+ *  → { row: the next row, or null (nothing left: the row goes), gone: entries taken, kept: entries (2) left standing } */
+function withoutGroup(row, id, side, { at = 0 } = {}) {
+  const g = str(id), n = normRow(row);
+  if (!n.ok || !GROUP_ID_RE.test(g) || (side !== 'to' && side !== 'except')) return { row, gone: 0, kept: 0 };
+  if (row.door === 'group-visibility' && row.resource === g) return side === 'to' ? { row: null, gone: Math.max(1, n.row.to.length), kept: 0 } : { row, gone: 0, kept: 0 };
+  const is = (e) => !!e && e.kind === 'group' && e.id === g, list = Array.isArray(row[side]) ? row[side] : [], gone = list.filter(is).length;
+  if (!gone) return { row, gone: 0, kept: 0 };
+  if (side === 'except' && Object.values(ENTRY_FIELDS[row.door] || {}).includes('mac')) return { row, gone: 0, kept: gone };
+  const next = { ...row, [side]: list.filter((e) => !is(e)) };
+  if (side === 'to' && row.door === 'channel-watch' && !next.to.length) next.cleared = Math.floor(Math.max(1, Number(at) || 0, Number(row.cleared) || 0, ...list.map((e) => (Number(e.at) || 0) + 1)));
+  if (side === 'to' && row.door === 'automation-key-use' && !next.to.length) return { row: null, gone, kept: 0 };
+  const holds = next.to.length || (next.except || []).length || next.rule || (next.blocks && next.blocks.length) || next.cleared;
+  return { row: holds ? next : null, gone, kept: 0 };
+}
 // ── the one spelling ────────────────────────────────────────────────────────
 /** A live session's conversation key — its conversation id, else `webui:<id>`. */
 function conversationKeyOf(s, webuiId) {
@@ -1111,7 +1134,7 @@ module.exports = {
   rowFieldsOf, blobOf, BLOB_MAX,   // lane lg-group-parents B-526c: what a channel row carries
   API_WINDOW_CLASSES, apiWindowsOf,   // r5730 / r5731: a conversation's hour windows on a channel-api entry
   principalKey, bareOf, normEntry, normExcept, normRow, validateWrite, exceptUnnamed, EXCEPT_UNNAMED_WORDS, onlyCarried, ONLY_UNNAMED_WORDS, factsOf, admits, prepareRow, prepareFacts, hitsOf, sharesGroup, names, namesNow, specificityOf,
-  publicRow, rowKey, conversationKeyOf, conversationKeysOf, keyFromSessionKey, keyFromSubject, moveConversationKey,
+  publicRow, rowKey, conversationKeyOf, conversationKeysOf, keyFromSessionKey, keyFromSubject, moveConversationKey, withoutGroup,
   fromSessionPrincipal, fromExitGrant, fromHostExit, browserKeyResolver, fromBrowserOwner, fromWindowRecord, fromSubject, fromAutomationGrant,
   fromAutomationReach, fromChannelPrincipal, toChannelPrincipal, fromChannelAccess, fromChannelRows, fromChannelApiRows,
   fromChannelWatchers, fromGroupVisibility, rowsOfHosts, rowsOfBrowserProfiles, rowsOfAutomationGrants, LEGACY, OLD_HUB_MODES,

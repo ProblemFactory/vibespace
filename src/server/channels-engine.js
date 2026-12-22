@@ -13603,7 +13603,7 @@ function create(deps = {}) {
     stillSees, effectiveForAccount, searchFor, readAroundFor, setPolicy, setReach, reachView, request, requestView, decideRequest, directoryLists,
     setAgentDirectory, agentWatch, agentUnwatch, agentWatchesFor, listFor, listColdFor, reachCountFor, signinExpiredFor, readFor, readForAsync, readThreadFor, stampAgentRead, statusFor, proposalsListFor, setGrain, setAccess, setWatchers, removePattern,
     setAssignment, setScopeAssignment, accessFor, accessForStats, estimateScope, migrateAggregated, migrateGrants, setFilter, estimateFilter,
-    previewRule, membersNow, wakeAdmitOf, expireWatchRequests, withdrawWatchRequest, reconcileAsks, completeGrainActs, healGrainRows, grainActsOwedNow, agentWatchCount, wakeHeldAt, grainReadAt, grainReadLive, heldRead, resurfacePointers, openAccessPointers, holdAside,
+    previewRule, membersNow, wakeAdmitOf, expireWatchRequests, withdrawWatchRequest, reconcileAsks, completeGrainActs, groupDeleted, healGrainRows, grainActsOwedNow, agentWatchCount, wakeHeldAt, grainReadAt, grainReadLive, heldRead, resurfacePointers, openAccessPointers, holdAside,
   } = Object.assign(engineCtx, ChannelsAccess.create(engineCtx));
   const {
     honestyLineFor, proposalsFor, stashAbout, stashGate, outboxView, sendStartsTurn, outboxAttachment, filesSweep, propose, proposeReaction, proposeRecall, compose, composeEach,
@@ -14401,6 +14401,7 @@ function create(deps = {}) {
     judgedRoadFor: ['refused', 'sync', 'refused while paused (no allow row): decision-road state of a filter, no index channels-engine.js:8211'],
     heldPass: ['paused', 'async', 'heldTimers look → onFresh / noteRecall channels-engine.js:5636; timer 5631; no-op answer a count'],
     membershipChanged: ['paused', 'async', 'the rosterChanged hook channels-wiring.js:235 → rosterPass (B-4f57: the roster-listed account’s births, returns and departures, one index update) + heldDigestPass + heldPass channels-engine.js:9669; returns a Promise'],
+    groupDeleted: ['paused', 'async', 'row B-96a4: a deleted Task Group left the grants rows (task-groups-wiring followGroupDeletes): the index’s copies follow by the boot’s own completion, inside one index.update; held ⇒ the next start’s completion does it; no-op answer a count'],
     coldDoors: ['allow', 'const', 'B-f37d C3: the promote doors — an object; each of its doors asks the hold of the index itself (a held index answers store-blocked in its own words)'],
     rosterPass: ['paused', 'async', 'B-4f57: the roster-listed account listed by the roster’s change — admitListed / unlistedAt inside one index.update; coalesced, no timer; held ⇒ the walk lists later; no-op answer a count'],
     onFresh: ['paused', 'async', 'the hit funnel: match + wake + index ledger writes channels-engine.js:8228, 8244; pass / push work'],
@@ -14599,6 +14600,7 @@ function create(deps = {}) {
     attentionFacts: { ready: () => attnInbox.ready(), drop: () => attnInbox.drop(), stats: () => attnInbox.stats() },   // B-0f37: the kept duplicate-inbox map (its suites' reads; drop = the judge switched off)
     owedPass, judgedRoadFor,
     heldPass, membershipChanged: () => { rosterPass(); if (heldDigest.size) heldDigestPass(); return heldUnread.size ? track(heldPass()) : Promise.resolve(0); },
+    groupDeleted: (resources) => track(groupDeleted(resources).catch((err) => { log.warn(`[channels] the channel index did not follow a deleted Task Group (the next start completes it): ${(err && err.message) || err}`); return { completed: [], skipped: [] }; })),   // row B-96a4
     rosterPass,   // B-4f57: the roster lists its own account at once (membershipChanged runs it; a suite awaits it by hand)   // B-43bc cure: the kept deliveries' look (the store's signal; a suite drives heldPass by hand)   // lane judged-watch-state: the owed re-judgment's look (a suite drives it by hand) + the doors' reading of a judged road
     onFresh,   // lane channel-agent-watch: the hit dispatch, driven by test-channel-agent-watch ⑤ with records the store already holds
     carryParked,   // lane stash-pending-live: a member's own turn (the hook's stash drain) carries what its watchers parked

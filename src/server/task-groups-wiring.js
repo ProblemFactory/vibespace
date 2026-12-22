@@ -125,6 +125,30 @@ function followIdChange(ev, { activeSessions = new Map(), grants = null, tasks =
   return { verdict: v, moved: n, notMoved };
 }
 
+/** row B-96a4 (主开发 r15860 (3)): EVERY OPEN LIST FOLLOWS A DELETED GROUP, with no reload. The delete takes the group's rows through the grants
+ *  store alone, not through each door's own act, so the doors whose windows wait for a signal of their own are told here — once a delete a
+ *  signal, whatever the number of rows. (Told already by the store's own mirror 'grants': Session Properties, the New Session form, the
+ *  Connections dialog; by its own hook of every change: the browser profiles' keeper; the two-step codes tell it themselves.)
+ *  `doors()` = the engines built later: { channels, windows }. → the hook's off() */
+const GROUP_DELETE_SIGNALS = { 'vault-use': 'vault', 'browser-login': 'vault', 'automation-key-use': 'vault', 'automation-key-reach': 'vault', exit: 'hosts', window: 'windows', 'channel-reach': 'channels', 'channel-watch': 'channels', 'channel-api': 'channels' };
+function followGroupDeletes({ store, vault = null, bcast = () => { }, doors = () => ({}), log = (l) => console.warn(l) } = {}) {
+  let due = null;
+  const act = {
+    vault: () => vault && vault.contentsChanged('group-deleted'),
+    hosts: () => bcast({ type: 'hosts-updated' }),
+    windows: () => { const w = (doors() || {}).windows; if (w) bcast({ type: 'window-reach-updated', reach: w.reachViews() }); },
+    channels: (resources) => { const c = (doors() || {}).channels; if (c) c.groupDeleted(resources); },
+  };
+  const say = () => { const now = due; due = null; for (const [k, resources] of now) { try { act[k](resources); } catch (e) { log(`[tasks] the open windows were not told of a deleted Task Group (${k}): ${e && e.message}`); } } };
+  return store.onChange((c) => {
+    const k = c && c.why === 'group-deleted' ? GROUP_DELETE_SIGNALS[c.door] : null;
+    if (!k) return;
+    if (!due) { due = new Map(); setImmediate(say); }
+    if (!due.has(k)) due.set(k, []);
+    due.get(k).push(String(c.resource));
+  });
+}
+
 /** the Task Groups' routes, mounted where server.js mounted them → { convOps } (server.js reads it later: the session list's notify
  *  point settles birth groups through it) */
 function mountRoutes({ app, tasks, taskFanout, activeSessions, sameToken, serverSetting, sessionStatusKey, spendGuard }) {
@@ -153,10 +177,17 @@ function mountRoutes({ app, tasks, taskFanout, activeSessions, sameToken, server
     try { onDisk(res, { success: true, task: tasks.update(req.params.id, req.body || {}, { bearer: !!require('../write-origin.js').pressBearer(req.headers) }), ...(rowWrite ? { backlogRows: 1 } : {}) }); }
     catch (e) { res.status(e.message === 'task not found' ? 404 : e.code === 'except_unnamed' || e.code === 'parents_stale' || e.code === 'backlog_row_gone' || e.code === 'backlog_row_moved' ? 409 : e.code === 'parents_owner_only' ? 403 : 400).json({ error: e.message, ...(e.code === 'except_unnamed' || require('../task-groups.js').PARENT_REFUSALS.includes(e.code) || require('../task-groups.js').BACKLOG_REFUSALS.includes(e.code) ? { code: e.code } : {}), ...(e.code === 'parents_stale' && Array.isArray(e.parents) ? { parents: e.parents } : {}) }); }   // lane held-except-doors: a 除了 left out unnamed · the chain's cure (E): + the parent refusals' code
   });
+  // row B-96a4: what a delete would take with it — read at the press of «Delete Task Group», since the codes' list is on no page. Kinds and
+  // counts only ({kinds:{browser:2, …}, leftOut:n}); a store that cannot be read ⇒ {unknown:true}: the confirm says it without a count
+  app.get('/api/tasks/:id/rights', (req, res) => {
+    try { tasks.get(req.params.id); } catch (e) { return res.status(404).json({ error: e.message }); }
+    try { const r = tasks.rightsOf(req.params.id); res.json(r.ok ? require('../may-use-model.js').groupRightsCount(r) : { unknown: true, code: r.code }); }
+    catch (e) { res.json({ unknown: true, code: (e && e.code) || 'failed' }); }
+  });
   app.delete('/api/tasks/:id', (req, res) => {
     // B-574d family (4), S-groups (主开发 r12362): the removal runs once an archive append on its way has LANDED — awaited, never the
     // loop's; the answer comes from the removal's own (the writer's synchronous road: inside the exit's flush at a stop)
-    const refused = (e) => { require('../store-writer.js').identityAtExit(res); const held = !!e && e.code === 'TASK_GROUPS_UNREAD'; res.status(e && e.code === 'EVSARCHIVEBUSY' ? 409 : held ? 503 : 404).json({ error: e.message, ...(e && (e.code === 'EVSARCHIVEBUSY' || held) ? { code: e.code } : {}), ...(held ? { unread: tasks.unreadState() } : {}) }); };   // r12380: a hold begun inside the wait — the guard's own answer (503 TASK_GROUPS_UNREAD)   // B-0248 step 3 (c) follow: an archive append still on its way — refused by name, the group stays
+    const refused = (e) => { require('../store-writer.js').identityAtExit(res); const held = !!e && e.code === 'TASK_GROUPS_UNREAD'; const rights = !!e && !!require('../task-groups.js').RIGHTS_REFUSALS[e.code]; res.status(e && e.code === 'EVSARCHIVEBUSY' ? 409 : held || rights ? 503 : 404).json({ error: e.message, ...(e && (e.code === 'EVSARCHIVEBUSY' || held || rights) ? { code: e.code } : {}), ...(rights ? { why: e.why } : {}), ...(held ? { unread: tasks.unreadState() } : {}) }); };   // r12380: a hold begun inside the wait — the guard's own answer (503 TASK_GROUPS_UNREAD)   // B-0248 step 3 (c) follow: an archive append still on its way — refused by name, the group stays
     const removed = () => onDisk(res, { success: true }, { code: 'finishes-on-landing' });   // the moved2 cure 2: its Activity log and grant follow by themselves at the landing
     try {
       let heard = false;
@@ -344,4 +375,4 @@ function ctxSync({ tasks, hosts, activeSessions, integrationEnabled, serverNotic
   return { syncRemoteGroupCtx, ctxGroupsOf, scheduleCtxSync, remoteCtxBaseFor };
 }
 
-module.exports = { createStore, mountRoutes, ctxSync, followIdChange };
+module.exports = { followGroupDeletes, GROUP_DELETE_SIGNALS, createStore, mountRoutes, ctxSync, followIdChange };

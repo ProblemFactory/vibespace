@@ -8,21 +8,37 @@
 //   ② a row that leaves the old group out does not leave the new one out
 //   ③ a conversation started in the old group is no member of the new one
 //   ④ the codes' own list (data/vault-grants.json) gives the new group no code
+//   ⑤ the id: random at every make, whatever the title ends in, and short enough for every reader of its form (the table, read at the source)
+//   ⑥ THE DELETE TAKES THE RIGHTS (主开发 r15860): after it no row names the group, at any door, and no code; another group's entries stand
+//     byte for byte. The rows that are not simply shortened: a watch row with nobody left is kept with its mark for the channel engine, an
+//     automation key's grant goes whole with its reach, a vault secret's «except» stays (it is under the vault's mark) and is written down
+//   ⑦ CUT SHORT AT EVERY STEP: the folder as it stands before and after each write, opened again: what the group is allowed only shrinks, and
+//     as long as the group stands it stays left out where it was left out
+//   ⑧ REFUSED BY NAME: a store that cannot be read or written keeps the group (nothing moved, or the codes alone are left and a second
+//     delete ends it); a hub with no store deletes; the routes' answers (503 with its code; what the confirm asks)
+//   ⑨ EVERY OPEN LIST FOLLOWS: one message of the grants mirror a changed row, and one signal for each window that waits for its own
+//   ⑩ THE CHANNEL ENGINE FOLLOWS: its index loses the group's watchers and what was held for the group's sessions, and nobody else's
+//   ⑪ what the confirm and a refused delete say, and the counts
+// RED: the id as it was made before (a tail only while the id still stands) — ③ turns red, and ⑤ gives one title two times one id;
+//   ⑦ the «except» taken with the rest at the start; ⑧ the reading before the delete taken out; ⑨ a store that does not say why; ⑩ no follower
 // Run: node scripts/test-task-group-id-once.mjs
 import './scratch.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
-import { fileURLToPath } from 'node:url';
-import { scratchDir } from './scratch.mjs';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { scratchDir, anchored } from './scratch.mjs';
+import { mutantCopies } from './mutant-copy.mjs';
 import { checker } from './lib/check.mjs';
 
 const REPO = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const require = createRequire(import.meta.url);
 const { ok, report } = checker();
+const M = mutantCopies('group-id-once', REPO), read = (f) => fs.readFileSync(path.join(REPO, f), 'utf8');
 const ROOT = scratchDir('groupidonce');
 process.on('exit', () => { try { fs.rmSync(ROOT, { recursive: true, force: true }); } catch { /* gone */ } });
 const TG = require(path.join(REPO, 'src/task-groups.js')), GS = require(path.join(REPO, 'src/server/grants-store.js')), GM = require(path.join(REPO, 'src/grant-model.js')), TOTP = require(path.join(REPO, 'src/totp.js'));
+const VT = require(path.join(REPO, 'src/server/vault-totp.js')), WIRE = require(path.join(REPO, 'src/server/task-groups-wiring.js')), MU = require(path.join(REPO, 'src/may-use-model.js'));
 
 /** every door of the model that takes a Task Group: a resource of its shape, and what its entry carries beside the group */
 const DOORS = [
@@ -84,5 +100,233 @@ console.log('① ② ③ ④ one title, one day: deleted, and made again');
   ok(x.leftOut === null, '② a row that left the deleted group out does not leave the new one out', said);
   ok(x.born.length === 0, '③ a conversation started in the deleted group is no member of the new one', said);
   ok(x.code === false, '④ the codes\' own list gives a member of the new group no code', said);
+}
+
+console.log('⑤ the id: random at every make, and no reader finds it too long');
+/** the id as it was made before row B-96a4: the day and the title, a tail only while the id still stands */
+const WAS = M.load('src/task-groups.js', anchored(read('src/task-groups.js'), "    do id = ['T', ymd, ...(slug ? [slug] : []), crypto.randomBytes(4).toString('hex')].join('-'); while (this._state.tasks[id]);\n",
+  "    id = `T-${ymd}-${slug || crypto.randomBytes(3).toString('hex')}`; while (this._state.tasks[id]) id = `T-${ymd}-${slug}-${crypto.randomBytes(2).toString('hex')}`;\n", 'the id as it was'), 'id-as-it-was');
+/** `n` makes of one title on one day, the store empty at each (what a delete leaves) → the ids */
+const makes = (T, title, times) => { const { tg } = world({ T }), out = []; for (let i = 0; i < times; i++) out.push(tg._genId(title)); return out; };
+{
+  const ids = makes(TG, TITLE, 40), hex = makes(TG, 'Build 3f9a1c07', 1)[0], cjk = makes(TG, '发布', 1)[0], long = makes(TG, 'a very long title of a group that never ends', 1)[0];
+  ok(new Set(ids).size === ids.length && ids.every((i) => /^T-\d{6}-release-watch-[0-9a-f]{8}$/.test(i)), 'forty makes of one title on one day are forty ids, each the day, the title and eight random hex digits', ids.slice(0, 3));
+  ok(/^T-\d{6}-build-3f9a1c07-[0-9a-f]{8}$/.test(hex) && /^T-\d{6}-[0-9a-f]{8}$/.test(cjk), 'a title that itself ends in eight hex digits still gets its own eight; a title with no letter of its own is the eight alone', { hex, cjk });
+  const old = makes(WAS, TITLE, 2), y = again({ T: WAS });
+  ok(old[0] === old[1] && y.a === y.b && y.born.length === 1, 'RED (the id as it was made before): one title gives one id twice, and a conversation started in the deleted group is a member of the new one', { old, same: y.a === y.b, born: y.born });
+  // every reader of the id's form, by the line it stands on: [file, the check as written, what it reads]
+  const READERS = [
+    ['src/task-groups.js', "/^[\\w-]{1,80}$/", (i) => i, 'the archive folder\'s name'], ['src/task-groups.js', "/^T-[\\w-]{1,60}$/", (i) => i, 'a group brought back from a file or a backup'],
+    ['src/new-session-spec.js', "/^T-[\\w-]{1,60}$/", (i) => i, 'a new conversation\'s groups'], ['src/lib/fork-groups.js', "/^T-[\\w-]{1,60}$/", (i) => i, 'a fork\'s groups'],
+    ['src/conversation-spec.js', "/^T-[A-Za-z0-9][A-Za-z0-9-]{0,95}$/", (i) => i, 'an open\'s --task'], ['src/conversation-spec.js', "/^(?:session:[A-Za-z0-9][A-Za-z0-9._-]{0,127}|group:T-[A-Za-z0-9][A-Za-z0-9-]{0,95}|external)$/", (i) => `group:${i}`, 'who opened it'],
+    ['src/task-context.js', "/^T-[\\w.-]{1,100}$/", (i) => i, 'a Context row naming another group'], ['src/browser-profiles.js', "/^[A-Za-z0-9._:-]{1,120}$/", (i) => i, 'a browser profile\'s group'],
+    ['src/grant-model.js', "/^[A-Za-z0-9._:-]{1,120}$/", (i) => i, 'a grant\'s group'], ['src/automation-keys.js', "/^[\\w.:-]{1,120}$/", (i) => i, 'a key\'s reach'],
+    ['src/automation-keys.js', "/^(?:session:[\\w.:-]{1,200}|group:[\\w.:-]{1,120}|everyone:\\*|external)$/", (i) => `group:${i}`, 'a key\'s receiver'], ['src/totp.js', "/^(?:session:[\\w.:-]{1,200}|group:[\\w.:-]{1,120})$/", (i) => `group:${i}`, 'a two-step code\'s receiver'],
+    ['src/window-reach.js', "/^[A-Za-z0-9._:-]{1,120}$/", (i) => i, 'a shared window\'s group'], ['src/ctx-sync.js', "/^[A-Za-z0-9/._+@,=-]+$/", (i) => `/h/.vibespace/ctx/${i}`, 'a paired machine\'s folder of the group\'s notes'],
+  ];
+  const bad = READERS.filter(([f, re, form]) => !read(f).includes(re) || !new RegExp(re.slice(1, -1)).test(form(long))).map(([f, , , what]) => `${f}: ${what}`);
+  ok(long.length === 42 && bad.length === 0, `the longest id (42 characters) is read by each of the ${READERS.length} checks of its form, as they stand in the source`, { long, bad });
+  const four = Array.from({ length: 4 }, () => long).join(' ').length, cut = /slice\('group:'\.length\)\)\.slice\(0, (\d+)\)\.join\(' '\)/.exec(read('src/server/automation-engine.js'));
+  ok(!!cut && cut[1] === '4' && four <= 200, 'a key\'s question carries whole ids: as many as its field of 200 characters holds', { cut: cut && cut[1], four });
+}
+
+// ── a hub's worth of rows: group A (deleted below) and group B side by side at every door ──
+const HEX = (c) => c.repeat(64), B_SESSION = 'claude:conv-b', tick = () => new Promise((r) => setImmediate(r));
+/** a store's file with rows for A and B, and the rows that are not simply shortened. `vault` is LOCKED: neither store needs a key */
+async function hub({ T = TG, G = GS, dir = null } = {}) {
+  const fresh = !dir; if (fresh) { dir = path.join(ROOT, `d${++n}`); fs.mkdirSync(dir, { recursive: true }); }
+  const heard = [], audit = [], told = [], page = { readyState: 1, send: (m) => heard.push(JSON.parse(m)) };
+  const vault = { state: () => 'locked', secretNames: () => [{ name: CODE }, { name: 'totp:bank' }], audit: (op, line) => audit.push({ op, ...line }), contentsChanged: (why) => told.push(why || 'codes') };
+  const grants = G.create({ dataDir: dir, wss: { clients: new Set([page]) } });
+  if (fresh) fs.writeFileSync(path.join(dir, 'vault-grants.json'), '{"v":1,"grants":[]}');
+  const codes = VT.create({ dataDir: dir, vault }), tg = new T.TaskGroupManager({ dataDir: dir, homeDir: path.join(ROOT, 'home'), grants });
+  tg._syncTaskMd = () => { }; tg.setCodes(codes);
+  const w = { dir, grants, codes, tg, vault, heard, audit, told };
+  if (!fresh) return w;
+  const a = tg.create({ title: TITLE, sessions: [OLD] }).id, b = tg.create({ title: 'Second crew', sessions: [B_SESSION] }).id, A = { kind: 'group', id: a }, B = { kind: 'group', id: b };
+  const mac = (door, c) => (door === 'vault-use' ? { mac: HEX(c) } : {});
+  const rows = [
+    ...DOORS.map(([door, resource, more]) => ({ door, resource, to: [{ ...A, ...more, ...mac(door, 'a') }, { ...B, ...more, ...mac(door, 'b') }] })),
+    { door: 'group-visibility', resource: a, to: [{ ...A, level: 'visible' }] }, { door: 'group-visibility', resource: b, to: [{ ...B, level: 'visible' }], except: [A] },
+    { door: 'channel-watch', resource: 'account:mail-2', to: [A] }, { door: 'exit', resource: 'host-2:use', to: [A] },
+    { door: 'automation-key-use', resource: 'gr-only', to: [A], except: [{ kind: 'conversation', key: 'conv-x' }] }, { door: 'automation-key-reach', resource: 'gr-only', to: [B] },
+    { door: 'browser-profile', resource: 'pr-all', to: [{ kind: 'everyone' }], except: [A, B] }, { door: 'exit', resource: 'host-3:run', to: [{ kind: 'everyone' }], except: [A] },
+    { door: 'vault-use', resource: 'secrets:secret:def1234567#secret', to: [{ ...B, hosts: ['api.example.com'], mac: HEX('c') }], except: [A] },
+  ];
+  const put = grants.setMany(rows); if (!put.ok) throw new Error(`NOT FORMED: the rows of two groups: ${put.door} ${put.resource} ${put.code} ${put.error}`);
+  const code = (i, entry, id) => ({ id: `tg-0123456789a${i}`, entry, subject: `group:${id}`, at: 1, by: 'user', run: null });
+  fs.writeFileSync(path.join(dir, 'vault-grants.json'), JSON.stringify({ v: 1, grants: [code(1, CODE, a), code(2, CODE, b), code(3, 'totp:bank', a)] }));
+  if (codes.groupHolds(a).names.join() !== 'mail,bank') throw new Error(`NOT FORMED: the codes of group A: ${JSON.stringify(codes.groupHolds(a))}`);
+  if (await tg.persisted() !== true) throw new Error('NOT FORMED: the two groups are on disk');
+  heard.length = audit.length = told.length = 0;
+  return { ...w, a, b };
+}
+/** every row that names the group: 'door resource to|except' */
+const namesIt = (grants, id) => GM.DOORS.flatMap((d) => grants.rowsOfDoor(d).flatMap((r) => ['to', 'except'].filter((s) => (r[s] || []).some((e) => e.kind === 'group' && e.id === id)).map((s) => `${d} ${r.resource} ${s}`)));
+const rowOf = (grants, door, resource) => grants.rowsFor(door, resource)[0] || null;
+const ofB = (grants, b) => JSON.stringify(GM.DOORS.map((d) => grants.rowsOfDoor(d).map((r) => [r.resource, (r.to || []).filter((e) => e.id === b), (r.except || []).filter((e) => e.id === b)]).filter(([res, x, y]) => res !== 'gr-only' && (x.length || y.length))));
+const codeRows = (dir) => JSON.parse(fs.readFileSync(path.join(dir, 'vault-grants.json'), 'utf8')).grants.map((g) => g.subject);
+/** the delete, awaited to its last step (the rows that leave the group out go once the removal is on disk) */
+const gone = async (w, id = w.a) => { w.tg.remove(id); const landed = await w.tg.persisted(); for (let i = 0; i < 4; i++) await tick(); return landed; };
+const KEPT_X = 'vault-use secrets:secret:def1234567#secret except';
+
+console.log('⑥ the delete takes what the group was allowed, and nobody else\'s');
+{
+  const w = await hub(), before = ofB(w.grants, w.b), at0 = Math.max(...rowOf(w.grants, 'channel-watch', 'account:mail-2').to.map((e) => Number(e.at) || 0)), was = namesIt(w.grants, w.a);
+  if (!DOORS.every(([door, resource]) => was.includes(`${door} ${resource} to`))) throw new Error('NOT FORMED: the group is named at every door that takes one');
+  const landed = await gone(w), left = namesIt(w.grants, w.a), onDisk = fs.readFileSync(path.join(w.dir, 'grants.json'), 'utf8').split(w.a).length - 1;
+  ok(landed === true && !w.tg.list().some((t) => t.id === w.a) && JSON.stringify(left) === JSON.stringify([KEPT_X]) && onDisk === 1, `after the delete no row names the group at any of the ${DOORS.length} doors, in memory or on disk; the one row left is the «except» under the vault's own mark`, { left, onDisk });
+  ok(ofB(w.grants, w.b) === before && before.includes(HEX('b')) && before.includes(HEX('c')), 'the other group\'s entries stand byte for byte at every door, the vault\'s marks among them', { was: before.length, now: ofB(w.grants, w.b).length });
+  ok(JSON.stringify(codeRows(w.dir)) === JSON.stringify([`group:${w.b}`]) && w.audit.map((x) => `${x.op} ${x.entry} ${x.why}`).join() === 'vault-totp-ungrant totp:mail group-deleted,vault-totp-ungrant totp:bank group-deleted', 'its two-step codes left the list with the vault LOCKED, one line of the vault\'s record each', { rows: codeRows(w.dir), audit: w.audit });
+  const watch = rowOf(w.grants, 'channel-watch', 'account:mail-2');
+  ok(!!watch && watch.to.length === 0 && watch.cleared > at0, 'a watch row with nobody left is kept, marked with an instant after its entries\': the channel engine reads there what to take off', watch);
+  ok(!rowOf(w.grants, 'automation-key-use', 'gr-only') && !rowOf(w.grants, 'automation-key-reach', 'gr-only') && !rowOf(w.grants, 'exit', 'host-2:use') && !rowOf(w.grants, 'group-visibility', w.a) && rowOf(w.grants, 'automation-key-reach', 'gr-reach').to.length === 1,
+    'an automation key\'s grant with nobody left goes whole, its reach with it; an empty row goes; the group\'s own visibility goes; a reach whose grant stands keeps the others');
+  const lines = fs.readFileSync(path.join(w.dir, 'grants-audit.jsonl'), 'utf8').trim().split('\n').map((l) => JSON.parse(l)).filter((l) => l.why === 'group-deleted'), kept = lines.filter((l) => l.op === 'kept');
+  const changed = new Set(was.map((x) => x.split(' ').slice(0, 2).join(' '))); changed.delete(KEPT_X.slice(0, -7)); changed.add('automation-key-reach gr-only');
+  ok(kept.length === 1 && kept[0].resource === 'secrets:secret:def1234567#secret' && new Set(lines.filter((l) => l.op !== 'kept').map((l) => `${l.door} ${l.resource}`)).size === changed.size, 'the grants record says every row that changed and the one that was kept, each with why', { kept, lines: lines.length, changed: changed.size });
+}
+
+console.log('⑦ cut short before and after every write, and opened again');
+const SRC = read('src/task-groups.js');
+/** one delete with the folder copied at each cut → what a hub started on each copy would hold of group A */
+async function cuts(T) {
+  const w = await hub({ T }), out = [];
+  const snap = (what) => { const to = path.join(ROOT, `cut${++n}`); fs.mkdirSync(to); for (const f of ['task-groups.json', 'grants.json', 'vault-grants.json']) fs.copyFileSync(path.join(w.dir, f), path.join(to, f)); out.push({ what, to }); };
+  const drop = (store, name) => { const real = store.dropGroup; store.dropGroup = (...args) => { snap(`before ${name(args)}`); const r = real(...args); snap(`after ${name(args)}`); return r; }; };
+  drop(w.grants, (args) => `the rows (${args[1]})`); drop(w.codes, () => 'the codes');
+  w.tg.remove(w.a); snap('the removal asked, not on disk'); await w.tg.persisted(); for (let i = 0; i < 4; i++) await tick(); snap('the end');
+  const views = [];
+  for (const c of out) {
+    const h = await hub({ dir: c.to }), stands = h.tg.list().some((t) => t.id === w.a), facts = factsOf(h.tg, { sessionKey: OLD });
+    views.push({ what: c.what, stands, may: [...DOORS.filter(([door, resource]) => GM.admits(h.grants.rowsFor(door, resource), facts).ok).map(([door]) => door), ...(stands ? h.codes.groupHolds(w.a).names : [])], out: GM.admits(h.grants.rowsFor('browser-profile', 'pr-all'), facts).code === 'excepted' });
+  }
+  return views;
+}
+/** the law over the cuts, in their order: a right that is gone never comes back, and a group that stands is still left out */
+const breaks = (views) => views.flatMap((v, i) => [...(i && v.may.some((x) => !views[i - 1].may.includes(x)) ? [`${v.what}: a right came back`] : []), ...(v.stands && !v.out ? [`${v.what}: the group stands and is let in where it was left out`] : [])]);
+{
+  const v = await cuts(TG), first = v[0], last = v[v.length - 1], notYet = v.find((x) => x.what === 'the removal asked, not on disk');
+  if (first.may.length !== DOORS.length + 2 || !first.stands || !first.out) throw new Error(`NOT FORMED: before the first write the group holds every right: ${JSON.stringify(first)}`);
+  ok(notYet.stands && notYet.may.length === 0 && notYet.out && !last.stands && last.may.length === 0 && v.length === 8 && breaks(v).length === 0, `${v.length} cuts: a right only goes, never comes; as long as the group stands it is left out where it was`, { breaks: breaks(v), views: v.map((x) => `${x.what}: ${x.stands ? 'stands' : 'gone'}, ${x.may.length} rights, ${x.out ? 'left out' : 'let in'}`) });
+  const EARLY = M.load('src/task-groups.js', anchored(SRC, '    this._takeRights(id, mine);\n', "    this._takeRights(id, mine); if (mine.except.length) this._grants().dropGroup(String(id), 'except', 'user');\n", 'the except first'), 'except-first');
+  const r = breaks(await cuts(EARLY));
+  ok(r.length > 0 && r.every((x) => x.endsWith('is let in where it was left out')), 'RED (the «except» taken with the rest, before the group is gone from the disk): a stop there lets the group in where it was left out', r);
+}
+
+console.log('⑧ refused by name: the group stays, and what moved is said');
+const refusal = (w) => { try { w.tg.remove(w.a); return { code: 'deleted' }; } catch (e) { return { code: e.code || 'threw', why: e.why || e.message }; } };
+const stays = (w) => w.tg.list().some((t) => t.id === w.a);
+/** a hub over a folder in which one file cannot be read */
+async function unread(file, spoil, opts = {}) { const first = await hub(); spoil(path.join(first.dir, file)); return { ...(await hub({ ...opts, dir: first.dir })), a: first.a, b: first.b }; }
+const asFolder = (f) => { fs.rmSync(f, { force: true }); fs.mkdirSync(f); fs.writeFileSync(path.join(f, 'x'), ''); };
+{
+  const g = await unread('grants.json', (f) => fs.writeFileSync(f, '{ not a document')), rg = refusal(g);
+  ok(rg.code === 'TASK_RIGHTS_KEPT' && /grants\.json/.test(rg.why) && stays(g) && codeRows(g.dir).length === 3 && fs.readFileSync(path.join(g.dir, 'grants.json'), 'utf8') === '{ not a document', 'the grants record cannot be read: the delete is refused by name, the group stays, its codes stay, the file is as it was', rg);
+  const c = await unread('vault-grants.json', asFolder), was = namesIt(c.grants, c.a).length, rc = refusal(c);
+  ok(rc.code === 'TASK_RIGHTS_KEPT' && !!rc.why && stays(c) && was > DOORS.length && namesIt(c.grants, c.a).length === was, 'the codes\' list cannot be read: refused by name before a single row has moved', { rc, was, now: namesIt(c.grants, c.a).length });
+  const w = await hub(), all = namesIt(w.grants, w.a).length; asFolder(path.join(w.dir, 'grants.json')); const rw = refusal(w);
+  ok(rw.code === 'TASK_RIGHTS_KEPT' && stays(w) && namesIt(w.grants, w.a).length === all && codeRows(w.dir).length === 3, 'the grants record cannot be WRITTEN: the group stays with every right it had', { rw, all, now: namesIt(w.grants, w.a).length });
+  const p = await hub(), real = p.codes.dropGroup; p.codes.dropGroup = () => ({ ok: false, code: 'failed', why: 'the list could not be written' });
+  const rp = refusal(p), midway = namesIt(p.grants, p.a).filter((x) => x.endsWith(' to')), leftOut = GM.admits(p.grants.rowsFor('browser-profile', 'pr-all'), factsOf(p.tg, { sessionKey: OLD })).code; p.codes.dropGroup = real;
+  await gone(p);
+  ok(rp.code === 'TASK_RIGHTS_PART' && rp.why === 'the list could not be written' && midway.length === 0 && leftOut === 'excepted' && !stays(p) && JSON.stringify(codeRows(p.dir)) === JSON.stringify([`group:${p.b}`]) && namesIt(p.grants, p.a).join() === KEPT_X,
+    'the codes cannot be written: the group stays without its other rights, still left out where it was, and says so; a second delete ends it', { rp, midway, leftOut, codes: codeRows(p.dir) });
+  const plain = path.join(ROOT, `d${++n}`); fs.mkdirSync(plain); const bare = new TG.TaskGroupManager({ dataDir: plain, homeDir: path.join(ROOT, 'home'), grants: null }); bare._syncTaskMd = () => { }; const id = bare.create({ title: TITLE }).id; bare.remove(id);
+  const empty = await hub(), none = empty.tg.create({ title: 'Nothing given' }).id; await gone(empty, none);
+  ok(!bare.list().length && !empty.tg.list().some((t) => t.id === none) && empty.heard.filter((m) => m.store === 'grants').length === 0, 'a hub with no store of rights deletes, and so does a group that was given nothing (no row moves)');
+  const BLIND = M.load('src/task-groups.js', anchored(SRC, "const mine = this.rightsOf(id); if (!mine.ok) throw rightsError('TASK_RIGHTS_KEPT', mine.error);", "const mine = { to: [], except: [], codes: ['?'], ...this.rightsOf(id) };", 'no reading first'), 'no-reading-first');
+  const b = await unread('vault-grants.json', asFolder, { T: BLIND }), rb = refusal(b);
+  ok(rb.code === 'TASK_RIGHTS_PART' && namesIt(b.grants, b.a).every((x) => x.endsWith(' except')), 'RED (nothing is read before the first write): the codes\' list cannot be read and the group has lost its other rights already', { rb, left: namesIt(b.grants, b.a) });
+}
+/** the hub's routes on a stand-in app → ask(method, id) → {status, body} */
+function routesOf(tg) {
+  const routes = {}, on = (m) => (p, h) => { routes[`${m} ${p}`] = h; };
+  WIRE.mountRoutes({ app: { get: on('GET'), post: on('POST'), patch: on('PATCH'), delete: on('DELETE'), put() { }, use() { } }, tasks: tg, taskFanout: { mark: () => ({}) }, activeSessions: new Map(), sameToken: () => false, serverSetting: () => undefined, sessionStatusKey: () => '', spendGuard: null });
+  return (key, id) => new Promise((resolve) => { const out = { status: 200 }, res = { status(c) { out.status = c; return this; }, set() { return this; }, setHeader() { }, removeHeader() { }, getHeader() { return undefined; }, get() { return undefined; }, json(x) { out.body = x; resolve(out); return this; } }; routes[key]({ params: { id }, headers: {}, query: {}, body: {} }, res); });
+}
+{
+  const w = await hub(), ask = routesOf(w.tg), said = await ask('GET /api/tasks/:id/rights', w.a), other = await ask('GET /api/tasks/:id/rights', 'T-000000-none');
+  const want = { kinds: { channels: 2, browser: 2, vault: 3, keys: 3, connections: 1, exits: 2, windows: 1 }, leftOut: 4 };
+  ok(JSON.stringify(said.body) === JSON.stringify(want) && !JSON.stringify(said.body).includes(w.a) && other.status === 404, 'the confirm\'s question: how many places of each kind the group was allowed, how many leave it out — counts, no name; no such group: 404', { said, other });
+  const real = w.codes.dropGroup; w.codes.dropGroup = () => ({ ok: false, code: 'failed', why: 'the list could not be written' });
+  const part = await ask('DELETE /api/tasks/:id', w.a); w.codes.dropGroup = real; const done = await ask('DELETE /api/tasks/:id', w.a);
+  ok(part.status === 503 && part.body.code === 'TASK_RIGHTS_PART' && part.body.why === 'the list could not be written' && done.status === 200 && done.body.success === true, 'DELETE answers 503 with the refusal\'s code and why; the second press is a 200', { part, done });
+  const u = await unread('grants.json', (f) => fs.writeFileSync(f, '{ not a document')), asku = routesOf(u.tg), q = await asku('GET /api/tasks/:id/rights', u.a), d = await asku('DELETE /api/tasks/:id', u.a);
+  ok(q.status === 200 && q.body.unknown === true && !q.body.kinds && d.status === 503 && d.body.code === 'TASK_RIGHTS_KEPT', 'a record that cannot be read: the confirm is told «unknown», never a count of nothing; the delete answers 503', { q, d });
+}
+
+console.log('⑨ every open list follows, with no reload');
+/** what the open pages hear of one delete: the mirror's rows and the other signals */
+async function signals(G) {
+  const w = await hub({ G }), sent = [], channels = [], before = { ...w.grants.sync.data };
+  WIRE.followGroupDeletes({ store: w.grants, vault: w.vault, bcast: (m) => sent.push(m), doors: () => ({ windows: { reachViews: () => ['reach'] }, channels: { groupDeleted: (r) => channels.push(r) } }), log: (l) => sent.push({ type: `LOG ${l}` }) });
+  await gone(w);
+  const keys = [...new Set([...Object.keys(before), ...Object.keys(w.grants.sync.data)])].filter((k) => JSON.stringify(before[k]) !== JSON.stringify(w.grants.sync.data[k])), ops = w.heard.filter((m) => m.type === 'state-sync' && m.store === 'grants');
+  return { keys, untold: keys.filter((k) => !ops.some((o) => o.key === k)), sent: sent.map((m) => m.type).sort(), reach: (sent.find((m) => m.type === 'window-reach-updated') || {}).reach, channels, told: w.told };
+}
+{
+  const s = await signals(GS);
+  ok(s.keys.length > DOORS.length && s.untold.length === 0, `the grants mirror sends one message for every row that changed (${s.keys.length})`, s);
+  // two rounds: what it was given, then the places that left it out (a machine among them)
+  ok(s.sent.join() === 'hosts-updated,hosts-updated,window-reach-updated' && JSON.stringify(s.reach) === '["reach"]' && s.told.join() === 'codes,group-deleted' && s.channels.length === 1 && [...new Set(s.channels[0])].sort().join() === 'account:mail-1,account:mail-2,mail-1',
+    'the machines\' list, the shared windows, the Vault window and the channel engine are each told once a round, whatever the number of rows', s);
+  const ELSEWHERE = { 'browser-profile': 'the profiles\' keeper hears every change of the store', connection: 'the Connections dialog reads the mirror', 'group-visibility': 'the group\'s own broadcast' };
+  const known = [...Object.keys(WIRE.GROUP_DELETE_SIGNALS), ...Object.keys(ELSEWHERE), 'vault-job', 'sign-in-place'].sort();
+  ok(JSON.stringify(known) === JSON.stringify([...GM.DOORS].sort()), 'every door of the model has its follower: a signal here, or another named with it, or it takes no group', known);
+  const w = read('src/server/mounts-plugins-wiring.js');
+  ok(w.includes('tk.setCodes(vaultTotp)') && w.includes("require('./task-groups-wiring.js').followGroupDeletes({ store: require('./grants-store.js').store(), vault,") && read('src/server/browser-keeper.js').includes('offGrants = g0.onChange(({ door, resource }) => {'), 'the hub hands the group store its codes and starts the follower on its one grants store; the profiles\' keeper hears the same store');
+  const MUTE = M.load('src/server/grants-store.js', anchored(read('src/server/grants-store.js'), ', ...(c.line.why ? { why: c.line.why } : {}) }', ' }', 'a change with no why'), 'no-why'), r = await signals(MUTE);
+  ok(r.untold.length === 0 && r.sent.length === 0 && r.channels.length === 0, 'RED (the store does not say why a row changed): the mirror still speaks, and no other window hears of the delete', r);
+}
+
+console.log('⑩ the channel engine\'s own index follows');
+/** two groups watch one account of the stand-in channel, with messages held for the sessions of both; group A is deleted */
+async function channel(follow) {
+  const { createChannelRegistry } = require(path.join(REPO, 'src/channels/index.js')), FAKE = require(path.join(REPO, 'src/channels/fake.js')), ENG = require(path.join(REPO, 'src/server/channels-engine.js')), { UserTodoManager } = require(path.join(REPO, 'src/user-todos.js'));
+  const dir = path.join(ROOT, `d${++n}`); fs.mkdirSync(dir, { recursive: true });
+  const day = Math.floor(Date.now() / 864e5) * 864e5 + 6e4, t0 = Date.now(), now = () => day + (Date.now() - t0), grants = GS.forDir(dir), tg = new TG.TaskGroupManager({ dataDir: dir, homeDir: path.join(ROOT, 'home'), grants }); tg._syncTaskMd = () => { };
+  const a = tg.create({ title: TITLE, sessions: ['claude:agent-1'] }).id, b = tg.create({ title: 'Second crew', sessions: ['claude:agent-2'] }).id, registry = createChannelRegistry();
+  registry.register(FAKE.makeFakeAdapter({ kind: 'fake-poll', receive: 'poll', sendAs: ['user'], now }));
+  const said = [], log = { log: (l) => said.push(String(l)), warn: (l) => said.push(String(l)), error: (l) => said.push(String(l)) };
+  const eng = ENG.create({ dataDir: dir, env: { VIBESPACE_CHANNELS_FAKE: '1' }, registry, grants, broadcast: () => { }, userTodos: new UserTodoManager({ dataDir: dir, now }), deliver: { deliverToConversation: async () => ({ ok: true, lane: 'message' }), stashFor: () => ({ stored: true }) }, now, log,
+    liveSessions: () => ['agent-1', 'agent-2'].map((cid) => ({ cid, name: cid, groups: tg.groupsForSession({ sessionKey: `claude:${cid}` }).map((t) => t.id) })) });
+  try {
+    const ACC = 'fake-poll', CONV = 'fake-poll-ops', QUIET = 'fake-poll-announce', P = (id) => ({ kind: 'group', id, name: id }), watch = (id) => ({ principal: P(id), delivery: 'wake', notify: 'digest', digestMinutes: 60, dailyWakeCap: 5 });
+    await eng.pass(ACC, { force: true });
+    const g1 = await eng.setGrain(ACC, { kind: 'account' }, { access: [a, b].map((id) => ({ principal: P(id), authority: 'draft' })), watchers: [watch(a), watch(b)] }), g2 = await eng.setGrain(ACC, { kind: 'conversation', convId: QUIET }, { watchers: [watch(a)] });
+    if (!g1.ok || !g2.ok) throw new Error(`NOT FORMED: two groups watch the account, one a conversation of it: ${JSON.stringify([g1, g2]).slice(0, 400)}`);
+    const got = eng.messages(ACC, CONV, { limit: 3 }); await eng.onFresh(eng.adapterRecords().adapters.find((r) => r.id === ACC), CONV, (got.records || got).slice(-3), { origin: 'test' }); await eng.settleWakes();
+    const view = () => { const ix = eng.store.index.snapshot(), ids = (l) => (l || []).map((x) => x.principal.id).sort().join(), held = (id) => (ix.conversations[`${ACC}/${CONV}`].pending || []).filter((x) => x && String(x.for).startsWith(`group:${id}`)).length; return { account: ids(ix.accountAssignments[ACC].watchers), quiet: ids(ix.conversations[`${ACC}/${QUIET}`].watchers), a: held(a), b: held(b) }; };
+    const before = view(); if (before.account !== [a, b].sort().join() || before.quiet !== a || !(before.a > 0) || !(before.b > 0)) throw new Error(`NOT FORMED: the index holds both groups' watchers and messages for the sessions of both: ${JSON.stringify(before)}`);
+    let asked = 0; if (follow) WIRE.followGroupDeletes({ store: grants, doors: () => ({ channels: { groupDeleted: (r) => { asked++; eng.groupDeleted(r); } } }) });
+    await gone({ tg, a }); await eng.settleWakes();
+    const row = rowOf(grants, 'channel-watch', `conversation:${ACC}/${QUIET}`);
+    return { a, b, before, after: view(), asked, cleared: !!row && row.to.length === 0 && row.cleared > 0, said: said.filter((l) => /Task Group/.test(l)) };
+  } finally { eng.stop(); }
+}
+{
+  const c = await channel(true);
+  ok(c.after.account === c.b && c.after.quiet === '' && c.after.a === 0 && c.after.b === c.before.b && c.cleared && c.asked === 1 && c.said.length === 1 && c.said[0].includes('a Task Group was deleted'), 'the group\'s watchers left the account and the conversation, what was held for its session is let go, the other group\'s stands; one line in the journal', c);
+  const r = await channel(false);
+  ok(r.after.account.includes(r.a) && r.after.quiet === r.a && r.after.a === r.before.a, 'RED (no follower): the index still names the deleted group as a watcher and still holds messages for it', r);
+}
+
+console.log('⑪ what the confirm says');
+{
+  const W = await import(pathToFileURL(path.join(REPO, 'src/lib/task-delete-words.js')).href), zh = (await import(pathToFileURL(path.join(REPO, 'src/lib/i18n-zh.js')).href)).default, ja = (await import(pathToFileURL(path.join(REPO, 'src/lib/i18n-ja.js')).href)).default;
+  const first = 'Delete "Crew"? Sessions will not be deleted.', both = W.deleteLines('Crew', { kinds: { browser: 2, vault: 1 }, leftOut: 3 }), one = W.deleteLines('Crew', { kinds: {}, leftOut: 1 }), none = W.deleteLines('Crew', { kinds: {}, leftOut: 0 });
+  ok(both.join('|') === `${first}|What this group was allowed goes with it: Browser 2 · Vault 1. A new group starts with nothing, also under the same name.|3 places leave this group out. Its sessions may be let in there again.` && one.join('|') === `${first}|One place leaves this group out. Its sessions may be let in there again.` && none.join('|') === first,
+    'what goes by kind and number, how many places let its sessions in again; a group with nothing: the one sentence it always was', { both, one, none });
+  const blind = [null, { unknown: true, code: 'store_unreadable' }, { error: 'x' }].map((r) => W.deleteLines('Crew', r).join('|'));
+  ok(blind.every((x) => x === `${first}|What this group was allowed goes with it.`), 'a hub that did not answer or cannot tell: said without a count, never «nothing»', blind);
+  const kept = W.deleteRefusedText({ code: 'TASK_RIGHTS_KEPT', why: 'w' }), part = W.deleteRefusedText({ code: 'TASK_RIGHTS_PART', why: 'w' });
+  ok(/nothing has changed/.test(kept) && /except its two-step codes/.test(part) && kept.endsWith('(w)') && part.endsWith('(w)') && W.deleteRefusedText({ code: 'EVSARCHIVEBUSY' }) === null && W.deleteRefusedText(null) === null && Object.keys(TG.RIGHTS_REFUSALS).join() === 'TASK_RIGHTS_KEPT,TASK_RIGHTS_PART', 'each of the store\'s two refusals has its sentence, every other one keeps its own words', { kept, part });
+  const keys = [...read('src/lib/task-delete-words.js').matchAll(/\bt\('((?:[^'\\]|\\.)*)'/g)].map((m) => m[1]), lost = keys.filter((k) => !zh[k] || !ja[k]);
+  ok(keys.length === 14 && lost.length === 0, `each of its ${keys.length} sentences and names stands in both dictionaries`, lost);
+  const S = read('src/lib/sidebar-tasks.js'), D = read('src/lib/task-detail.js');
+  ok(S.split('this._taskDelete(').length === 2 && !D.includes('_taskDelete(') && S.includes('this._askTaskDelete(t)') && D.includes('sidebar._askTaskDelete(task)'), 'a page deletes a group through the one question, from the card\'s menu and from its Details');
+  const C = MU.groupRightsCount({ to: [{ door: 'channel-reach', resource: 'account:m' }, { door: 'channel-watch', resource: 'account:m#user' }, { door: 'channel-api', resource: 'm' }, { door: 'exit', resource: 'h:use' }, { door: 'exit', resource: 'h:run' }, { door: 'automation-key-use', resource: 'g' }, { door: 'automation-key-reach', resource: 'g' }], codes: ['mail'] });
+  ok(JSON.stringify(C) === '{"kinds":{"channels":1,"vault":1,"keys":1,"exits":1},"leftOut":0}', 'one place is counted once: an account\'s reach, notifications and API; a machine\'s two lists; a key\'s use and reach', C);
 }
 report();

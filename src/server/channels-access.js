@@ -3580,10 +3580,26 @@ function create(engineCtx) {
     });
     const n = got.completed.length;
     if (!n) return { completed: [], skipped: owed.skipped };
-    log.log(`[channels] boot: completed ${n} part${n === 1 ? '' : 's'} of the Access dialog's acts the stop cut short (on disk in the grants record, not yet in the channel index): ${got.completed.slice(0, 8).join(' · ')}${n > 8 ? ` · and ${n - 8} more` : ''}`);
-    store.auditLater({ kind: 'watch', op: 'complete', parts: got.completed.slice(0, 50), at: now(), by: 'boot' });
+    log.log(`[channels] ${owed.why ? `a Task Group was deleted: ${n} part${n === 1 ? '' : 's'} of the channel index followed the grants record` : `boot: completed ${n} part${n === 1 ? '' : 's'} of the Access dialog's acts the stop cut short (on disk in the grants record, not yet in the channel index)`}: ${got.completed.slice(0, 8).join(' · ')}${n > 8 ? ` · and ${n - 8} more` : ''}`);
+    try { store.audit({ kind: 'watch', op: 'complete', parts: got.completed.slice(0, 50), at: now(), by: owed.why ? 'user' : 'boot', ...(owed.why ? { why: owed.why } : {}) }); } catch {}
     notify([], { full: true });
     return { completed: got.completed, skipped: owed.skipped };
+  }
+  /** row B-96a4 (主开发 r15843 / r15860): A DELETED TASK GROUP LEFT THE CHANNELS' GRANTS ROWS — through the grants store's one writer, no grain
+   *  write of this file (src/server/task-groups-wiring.js followGroupDeletes tells it). Its rows are ahead of the index as after a stop, so
+   *  the boot's own completion takes the index's copies of its watchers; then what was kept «for the next turn» of a member only the group
+   *  brought is let go, at the accounts those rows are of (`resources`); the open Channels windows read again either way. */
+  async function groupDeleted(resources = []) {
+    const r = await completeGrainActs({ ...grainActsOwedNow(), why: 'group-deleted' });
+    const ids = adapterRecords().adapters.map((x) => x.id), touched = new Set();
+    for (const res of resources) {
+      const m = /^(account|rule|conversation):(.+?)(?:#(?:request|user))?$/.exec(String(res));
+      const aid = !m ? null : m[1] === 'account' ? m[2] : m[1] === 'rule' ? (patternById(m[2]) || {}).adapterId : ids.find((a) => m[2].startsWith(`${a}/`));
+      if (aid && ids.includes(aid)) touched.add(aid);
+    }
+    for (const aid of touched) await prunePending(aid);
+    if (!r.completed.length) notify([], { full: true });
+    return r;
   }
   /**
    * r2541 (a) / r2548, cured by r2933 — THE HEAL AT A START: a grants row written by an EARLIER release — an ordinary upgrade (no
@@ -4374,7 +4390,7 @@ function create(engineCtx) {
     convFor, stillSees, effectiveForAccount, accountScopeGrants, searchFor, readAroundFor, setPolicy, setReach, reachView, request, requestView, decideRequest,
     directoryLists, setAgentDirectory, agentWatch, agentUnwatch, agentWatchesFor, listFor, listColdFor, reachCountFor, signinExpiredFor, readFor, readForAsync, readThreadFor, stampAgentRead, statusFor, proposalsListFor, setGrain, setAccess, setWatchers,
     removePattern, setAssignment, setScopeAssignment, accessFor, accessForStats, estimateScope, migrateAggregated, migrateGrants, setFilter, estimateFilter,
-    previewRule, membersNow, wakeAdmitOf, expireWatchRequests, withdrawWatchRequest, reconcileAsks, completeGrainActs, healGrainRows, grainActsOwedNow, agentWatchCount, wakeHeldAt, grainReadAt, grainReadLive, heldRead, resurfacePointers, openAccessPointers, holdAside,
+    previewRule, membersNow, wakeAdmitOf, expireWatchRequests, withdrawWatchRequest, reconcileAsks, completeGrainActs, groupDeleted, healGrainRows, grainActsOwedNow, agentWatchCount, wakeHeldAt, grainReadAt, grainReadLive, heldRead, resurfacePointers, openAccessPointers, holdAside,
   };
 }
 

@@ -1,4 +1,4 @@
-import { escHtml, showConfirmDialog, showToast, autoTaskColor, showContextMenu, markLanded, fetchJson, sayNotOnDisk } from './utils.js';
+import { escHtml, showToast, autoTaskColor, showContextMenu, markLanded, fetchJson, sayNotOnDisk } from './utils.js';
 import { t, tc } from './i18n.js';
 import { techFoldHtml } from './plain-words.js'; // lane ui-plain-words: the budget's rule under ONE fold
 import { registerWindowType, svgIcon16 } from './window-types.js';
@@ -878,9 +878,7 @@ export function openTaskDetail(app, taskId, { syncId, tab, full } = {}) {
     const del = document.createElement('button');
     del.className = 'task-detail-btn task-detail-delete';
     del.textContent = t('Delete Task Group');
-    del.onclick = async () => {
-      if (await showConfirmDialog({ title: t('Delete Task Group'), message: t('Delete "{name}"? Sessions will not be deleted.', { name: task.title }), confirmText: t('Delete'), danger: true })) sidebar._taskDelete(taskId);
-    };
+    del.onclick = () => sidebar._askTaskDelete(task);
     inner.appendChild(del);
     host.appendChild(fold);
   };

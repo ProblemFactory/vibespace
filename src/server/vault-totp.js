@@ -250,6 +250,28 @@ function create({ dataDir, vault, now = () => Date.now(), hmac = hmacNode, rando
     vault.audit('vault-totp-ungrant', { who: whoOf(who), ip, by: 'human', entry: g.entry, subject: g.subject });
     return { ok: true };
   }
+  /** row B-96a4 (主开发 r15843 / r15860): the codes a Task Group was given — `names` of their entries. Read with the vault locked too: the
+   *  list is a plain file, no seed is opened. → {ok:true, names:[name]} | the hold's code and words while the list cannot be read */
+  function groupHolds(groupId) {
+    if (heldNow()) return named('vault_grants_unread', hold.words());
+    const { grants, bad } = readGrants(), s = `group:${String(groupId)}`;
+    if (bad) return named('vault_grants_unread', hold.words() || `${GRANTS_FILE} could not be read`);
+    return { ok: true, names: [...new Set(grants.filter((g) => g.subject === s).map((g) => T.nameOfEntry(g.entry)))] };
+  }
+  /** row B-96a4: A DELETED TASK GROUP LEAVES THE LIST — every code it was given, in one write (all or nothing); a row this release cannot
+   *  read is carried as it is (it grants nothing). Forgetting needs no key: a locked vault forgets too. One audit line a code, and the open
+   *  Vault windows read the list again (the vault's ONE broadcast). → {ok:true, names} | a refusal, nothing written */
+  function dropGroup(groupId, { who = null, ip = null } = {}) {
+    if (heldNow()) return named('vault_grants_unread', hold.words());
+    const { grants, bad } = readGrants(), s = `group:${String(groupId)}`;
+    if (bad) return named('vault_grants_unread', hold.words() || `${GRANTS_FILE} could not be read — nothing is written over it`);
+    const gone = grants.filter((g) => g.subject === s);
+    if (!gone.length) return { ok: true, names: [] };
+    try { writeGrants(grants.filter((g) => g.subject !== s)); } catch (e) { return named('failed', `${GRANTS_FILE} could not be written (${e.code || e.message})`); }
+    for (const g of gone) vault.audit('vault-totp-ungrant', { who: whoOf(who), ip, by: 'human', entry: g.entry, subject: g.subject, why: 'group-deleted' });
+    try { if (typeof vault.contentsChanged === 'function') vault.contentsChanged(); } catch (e) { log(`the open windows were not told of a deleted group's codes (${e.code || e.message})`); }
+    return { ok: true, names: [...new Set(gone.map((g) => T.nameOfEntry(g.entry)))] };
+  }
   /** The window's list: every two-step entry's name, when it was sealed, its grants (`live` = a conversation's grant whose run
    *  still runs — `live(grant)` from the wiring). Names only — never a value, never a run digest. */
   function list({ live = () => true } = {}) {
@@ -302,7 +324,7 @@ function create({ dataDir, vault, now = () => Date.now(), hmac = hmacNode, rando
     done({ ok: true });
     return { ok: true, code: r.code, secondsLeft: r.secondsLeft };
   }
-  return { _hold: hold, addEntry, agentAdd, view, drop, grant, ungrant, list, use, codeForLogin, GRANTS_FILE };   // addEntry, never `add(`: a For-you add site's name (test-user-todos-layout's census)
+  return { _hold: hold, addEntry, agentAdd, view, drop, grant, ungrant, groupHolds, dropGroup, list, use, codeForLogin, GRANTS_FILE };   // addEntry, never `add(`: a For-you add site's name (test-user-todos-layout's census)
 }
 
 module.exports = { create, runOfToken, GRANTS_FILE };

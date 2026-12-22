@@ -513,7 +513,9 @@ console.log('⑥ lane lg-group-parents: THE LINEAGE — parents[] by the ONE wri
     const A = s4.create({ title: 'Alpha' }), Bq = s4.create({ title: 'Beta', parents: [A.id] });
     const nextId = s4._genId('Gamma');
     s4.get(Bq.id).parents = [A.id, nextId];   // an edge an older build / a hand edit left to an id nobody holds yet
+    s4._genId = () => nextId;   // row B-96a4: an id is random at every make — the scene holds the one the edge names
     const Gm = s4.create({ title: 'Gamma' });
+    delete s4._genId;
     ok(Gm.id === nextId && !s4.get(Bq.id).parents.includes(Gm.id) && verdictOf(same(s4.ancestorsOf([Bq.id]), [A.id])), 'read 1 (MAJOR): a NEW group never adopts a child through an edge left on disk for its id (the create clears it)', { id: Gm.id, next: nextId, b: s4.get(Bq.id).parents });
     const s5 = freshStore({ version: 1, tasks: { 'T-c': { id: 'T-c', title: 'C', parents: ['T-gone', 'constructor', '__proto__', 'T-c', 'T-d'], createdAt: 1 }, 'T-d': { id: 'T-d', title: 'D', parents: ['T-c'], createdAt: 2 } } });
     const pc = s5.get('T-c').parents, pd = s5.get('T-d').parents;

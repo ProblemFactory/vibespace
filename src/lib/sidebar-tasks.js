@@ -4,6 +4,7 @@ import { track } from './telemetry-client.js';
 import { t as tr } from './i18n.js';
 import { valueWord } from './value-words.js'; // lane ui-language: the board's state / urgency words live in the ONE door
 import { mergePendingBind, pendingBindVerdict, sweepPendingBinds } from './fork-groups.js';
+import { deleteLines, deleteRefusedText } from './task-delete-words.js'; // row B-96a4: what a delete says
 import { openMachinesTab } from './agent-update-door.js'; // B-06de: Manage agents › Machines (its tab key's one writer)
 import { folderOf, insideFolder, membershipCwds, memberFolders, folderOnHost, onOtherMachine, isRootRow } from '../task-membership.js'; // PURE (lane open-task-binds): THE folder rule, the server's groupsForSession asks the same one
 import { applyTasksDelta, applyStatusDelta, frameStep, fetchVerdict, metaChanged, listVerdict } from '../task-delta.js'; // PURE (lane task-group-fanout): a broadcast is a DELTA in the hub's order
@@ -467,8 +468,19 @@ export function installSidebarTasks(SidebarClass) {
     if (data?.task) this._upsertTaskLocal(data.task);
     return data;
   };
+  /** row B-96a4: THE ONE QUESTION before a Task Group is deleted (the card's menu, its Details window): what goes with it, asked of the hub
+   *  at the press (bounded: a hub that does not answer is said without a count) — then the delete. One question at a time. */
+  proto._askTaskDelete = async function(task) {
+    if (!task || this._deleteAsking) return;
+    this._deleteAsking = true;
+    const stop = new AbortController(), bound = setTimeout(() => stop.abort(), 4000);
+    try {
+      const rights = await fetchJson(`/api/tasks/${encodeURIComponent(task.id)}/rights`, { signal: stop.signal });
+      if (await showConfirmDialog({ title: tr('Delete Task Group'), message: deleteLines(task.title, rights), confirmText: tr('Delete'), danger: true })) await this._taskDelete(task.id);
+    } finally { clearTimeout(bound); this._deleteAsking = false; }
+  };
   proto._taskDelete = async function(id) {
-    const data = await this._taskApi('DELETE', `/api/tasks/${encodeURIComponent(id)}`);
+    const data = await this._taskApi('DELETE', `/api/tasks/${encodeURIComponent(id)}`, undefined, (d) => { const said = deleteRefusedText(d); if (said) showToast(said, { type: 'error', duration: 12000 }); return !!said; });
     if (data?.success && Array.isArray(this._tasks)) this._tasks = this._tasks.filter((t) => t.id !== id);
     return data;
   };
@@ -822,9 +834,7 @@ export function installSidebarTasks(SidebarClass) {
         anchor.remove();
       } },
       { separator: true },
-      { label: tr('Delete Task Group'), style: 'color:var(--red,#e55)', action: async () => {
-        if (await showConfirmDialog({ title: tr('Delete Task Group'), message: tr('Delete "{title}"? Sessions will not be deleted.', { title: t.title }), confirmText: tr('Delete'), danger: true })) this._taskDelete(taskId);
-      } },
+      { label: tr('Delete Task Group'), style: 'color:var(--red,#e55)', action: () => this._askTaskDelete(t) },
     );
     showContextMenu(x, y, items);
   };
