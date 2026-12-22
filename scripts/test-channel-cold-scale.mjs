@@ -66,6 +66,10 @@ const { safeSeg } = require(path.join(REPO, 'src/channel-store.js'));
 const Wr = SW.create({ log: { warn() { }, log() { }, error() { } } });
 const LOG = { warn() { }, log() { }, error() { } };
 const T0 = 1700000000000, ACCT = 'acct-made-up', KNOWN = { owner: '00000000000000c1', linkedAt: 0 };
+// r13179 (the speed law r13177): A SETUP's LANDINGS SETTLE ONCE A GROUP OF AT MOST THREE, and once at the end — the store refuses a
+// fourth unmerged landing by name (OWED_MERGE_MAX 4), its merges chain in order, so the generation a leg reads is the same. Never used
+// where a leg counts merges or visits (D1, C1d, C1's measured landing, A1b's armed merge: they keep their own land-then-settle)
+const landAll = async (s, n, mk) => { let k = 0; for (let i = 0; i < n; i += 2048) { await s.land(ACCT, Array.from({ length: Math.min(2048, n - i) }, (_, j) => mk(i + j))); if (++k % 3 === 0) await s.settled(ACCT); } await s.settled(ACCT); };
 const stores = [];
 
 /** a pure index of n made-up threads (a segment a 2 048, newest first), the newest `hot` share shadowed and the next `deadShare` dead */
@@ -118,7 +122,7 @@ try {
       const s = CS.createColdStore({ dir, writer: Wr, log: LOG, segOf: safeSeg }).start();
       stores.push(s);
       await s.ready(ACCT, KNOWN);
-      for (let i = 0; i < n; i += 2048) { await s.land(ACCT, Array.from({ length: Math.min(2048, n - i) }, (_, k) => th(i + k))); await s.settled(ACCT); }
+      await landAll(s, n, th);
       const h = Math.floor(n * 0.9);
       for (let i = 0; i < h; i++) s.shadow(ACCT, `c${i}`);   // the road a hot birth's net takes (channel-store: cold.shadow at a birth)
       const gen = s.genOf(ACCT);
@@ -139,7 +143,7 @@ try {
       const s = mod.createColdStore({ dir, writer: Wr, log: LOG, segOf: safeSeg }).start();
       stores.push(s);
       await s.ready(ACCT, KNOWN);
-      for (let i = 0; i < n; i += 2048) { await s.land(ACCT, Array.from({ length: Math.min(2048, n - i) }, (_, k) => rt(i + k))); await s.settled(ACCT); }
+      await landAll(s, n, rt);
       const c = s.candidates(ACCT, null, 50);
       if (c.run && !c.ords.length) {
         const p1 = await s.runPage(ACCT, c.gen, c.run.at, null, 50), p2 = await s.runPage(ACCT, c.gen, c.run.at, p1.lastKey, 50);
@@ -214,7 +218,7 @@ try {
       const s = mod.createColdStore({ dir, writer: Wr, log: LOG, segOf: safeSeg }).start();
       stores.push(s);
       await s.ready(ACCT, KNOWN);
-      for (let i = 0; i < n; i += 2048) { await s.land(ACCT, Array.from({ length: Math.min(2048, n - i) }, (_, k) => th(i + k))); await s.settled(ACCT); }
+      await landAll(s, n, th);
       for (let i = 0; i < 10; i++) s.shadow(ACCT, `c${i}`);
       const realCounts = X.counts;
       let visits = 0;
@@ -533,8 +537,9 @@ try {
       ok(got.build && got.mergeEmpty && got.intoEmpty && got.emptyIntoEmpty && JSON.stringify(got.n) === '[5,5,4,0]' && got.dead === 2 && JSON.stringify(got.tables) === '[4,1,1]',
         `A1c the empty edges equal the one-step forms: a build over an empty segment, an empty landing merged, a merge into an empty generation, an empty one into an empty one (${JSON.stringify(got)})`, got);
     }
-    // A1b THE ORDER OF ANSWERS: a keyed read posted when the merge says its sorting began is answered BEFORE the merge ends (each slice's
-    // turn held 30 ms by the store's test option: the window certain; the ORDER judged, never a clock); RED a reader that merges in one step
+    // A1b THE ORDER OF ANSWERS: a keyed read posted when the merge says its sorting began is answered BEFORE the merge ends (the window
+    // held by the stall placed at the merge's first turn — r13179: the store's old 30 ms a slice is gone, the ORDER judged, never a clock);
+    // RED a reader that merges in one step
     const th = (i) => ({ id: `m${i}`, title: `Made-up thread ${i}`, participants: 'userL, userW', lastAt: T0 - i * 1000 });
     const WK_TXT = fs.readFileSync(path.join(REPO, 'src/channel-cold-worker.js'), 'utf8');
     // A1b BY ORDER (主开发 r9798's form: a red judged against a copy that can tell — never a margin of time). The read of the gate
@@ -553,7 +558,7 @@ try {
       const dir = path.join(ROOT, tag); fs.mkdirSync(dir, { recursive: true });
       const seen = [];
       let armed = false, readP = null, s = null;
-      s = CS.createColdStore({ dir, writer: Wr, log: LOG, segOf: safeSeg, sliceMs: 30, workerPath,
+      s = CS.createColdStore({ dir, writer: Wr, log: LOG, segOf: safeSeg, workerPath,   // r13179: no fixed 30 ms a slice — the ORDER is the stall's (below), never a clock's
         onStep: (name) => {
           if (!armed) return;
           // the read marked once, by the first of its two marks: the thread's step on the merge's call (inside the merge), or the
@@ -564,7 +569,7 @@ try {
         } }).start();
       stores.push(s);
       await s.ready(ACCT, KNOWN);
-      for (let i = 0; i < 20000; i += 2048) { await s.land(ACCT, Array.from({ length: Math.min(2048, 20000 - i) }, (_, k) => th(i + k))); await s.settled(ACCT); }
+      await landAll(s, 20000, th);
       armed = true; fs.writeFileSync(ARM, '');
       try { await s.land(ACCT, Array.from({ length: 2048 }, (_, k) => th(20000 + k))); await s.settled(ACCT); if (readP) await readP; } finally { fs.rmSync(ARM, { force: true }); }
       return seen;
