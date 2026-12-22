@@ -507,10 +507,10 @@ await guard('§13 a failed call', () => {
   held.splice(5010, 0, said('above'));
   const next = walk(held, 2);
   ok(first.from === 5010 && S(next.ids) === S(['above']) && next.looked <= 4 && next.from === 5011, '…the two unread messages at the tail still hold the cursor: a card placed above them is sent at the next flush, with the 5 000 left alone', { first: first.from, next });
-  // the real manager's card of a failed call
+  // the real manager's card of a failed call, then 30 calls that went well (a card each: a running turn's text pieces go on in ONE card)
   const mm = createMessageManager('claude', 'mo-failed'), over = { now: hub(SM), prev: hub(copy.exports) }, last = {};
   const step = () => { for (const k of ['now', 'prev']) last[k] = over[k](mm.messages, mm._afloat.length); };
-  for (const r of [R.queue(), R.send('A go', 'm-a'), R.running(), R.init(), R.toolUse('toolu_1'), R.toolResult('toolu_1', true), ...Array.from({ length: 30 }, (_, i) => R.said('line ' + i))]) { mm.processLive(r); step(); }
+  for (const r of [R.queue(), R.send('A go', 'm-a'), R.running(), R.init(), R.toolUse('toolu_1'), R.toolResult('toolu_1', true), ...Array.from({ length: 30 }, (_, i) => [R.toolUse('toolu_w' + i), R.toolResult('toolu_w' + i)]).flat()]) { mm.processLive(r); step(); }
   const at = mm.messages.findIndex((m) => m.role === 'tool' && m.status === 'error'), end = mm.messages.length - mm._afloat.length;
   ok(at > 0 && end >= at + 30 && last.now.from === end && last.now.looked <= 4 && last.prev.from === at && last.prev.looked > 30, '…and over the claude manager\'s own cards: its failed call holds nothing (CONTROL: with the old rule the cursor stands at that call)', { at, end, now: last.now, prev: last.prev });
   // a word a manager writes on a card is one the walk knows: ended, or one of the two open ones — else its card would hold the cursor for good
