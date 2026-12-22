@@ -154,6 +154,14 @@ console.log('— the §1c fixtures (6 MB, 48 MB): printed, bounded');
       ok(`${mb} MB §1c: the text window adds at most 128 KiB past the floor (${(w.growth / 1024).toFixed(0)} KB) and never fewer records than it`, size(tw) - size(fl) === w.growth && w.growth <= TEXT_WINDOW.maxGrowthBytes && tw.length >= fl.length && tw.length <= TEXT_WINDOW.maxRecords);
       if (mb === 6) ok('6 MB §1c (the 19-window probe\'s): the pasted image past the floor is NOT pulled in (the first cut shipped 208 records / 1.55 MB here)', w.reason === 'maxGrowth' && size(tw) < 1.25 * size(fl));
     }
+    // THE FILE IS AS LONG UNDER EVERY PID (lane bl-accounts, 2026-12-22): the hub cuts a transcript's tail by bytes, and a suite's cwd
+    // ends in its pid — the same records in a shorter file gave test-chat-first-hold another tail under a 6-digit pid (its scene
+    // unformed in 5 of 11 such runs). Judged record by record, so the cut falls on the same line; the control is the file of before:
+    // a cwd whose end is not the pid it is handed gets no pad
+    const lens = async (n, pid) => { const f = path.join(dir, `pid-${n}-${pid}.jsonl`); await writeHugeTranscript({ file: f, sid: fixtureSid('7e0a'), cwd: `/home/u/pidlen-${n}`, targetBytes: 1048576, pid }); return fs.readFileSync(f, 'utf8').split('\n').filter(Boolean).map((l) => Buffer.byteLength(l)); };
+    const five = await lens(12345, 12345), six = await lens(123456, 123456), seven = await lens(1234567, 1234567), bare = await lens(123456, 1), sum = (a) => a.reduce((x, y) => x + y, 0);
+    ok(`§1c: a cwd ending in a 5-, a 6- and a 7-digit pid gives files of the same length, record by record (${seven.length} records, ${sum(five)} / ${sum(six)} / ${sum(seven)} bytes)`, seven.length > 100 && JSON.stringify(five) === JSON.stringify(seven) && JSON.stringify(six) === JSON.stringify(seven));
+    ok(`CONTROL §1c: without the pad the 6-digit file has the same records and is shorter (${bare.length} records, ${sum(seven) - sum(bare)} bytes less) — the tail's cut moves`, bare.length === seven.length && sum(bare) < sum(seven));
   } finally { cleanup(); }
 }
 ok('opts override the table (minText 3 on the spaced list)', verdictOf((() => { const l = []; for (let i = 0; i < 20; i++) { l.push(user('q')); l.push(...tools(30)); } return textWindow(l, { minText: 3, minRecords: 5 }).start === l.length - 3 * 31; })()));

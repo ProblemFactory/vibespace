@@ -34,7 +34,7 @@ import { fixtureSid } from './scratch.mjs';
  *  every record id is MINTED from the same family. Returns the stats the suites
  *  print. The default target (48 MB) is test-chat-paging's; a suite that only
  *  needs a rendered window above the 34 MB gap threshold passes less. */
-export async function writeHugeTranscript({ file, sid, cwd, targetBytes = Number(process.env.VS_HUGE_FIXTURE_MB || 48) * 1048576 }) {
+export async function writeHugeTranscript({ file, sid, cwd, targetBytes = Number(process.env.VS_HUGE_FIXTURE_MB || 48) * 1048576, pid = process.pid }) {
   const t0 = Date.now();
   // a deterministic PRNG: the shape is the fixture, not the seed
   let seed = 0x1c7e5eed >>> 0;
@@ -79,11 +79,17 @@ export async function writeHugeTranscript({ file, sid, cwd, targetBytes = Number
   // here). The accounting counts every record as if its cwd were CANON_CWD, so
   // the records are the same everywhere; only the cwd string differs.
   const CANON_CWD = '/tmp/vs-huge-fixture-cwd-0000'; // 29 bytes: test-chat-paging's scratch cwd under a 7-digit pid — the shape the suites were tuned on
-  const cwdSkew = Buffer.byteLength(JSON.stringify(cwd)) - Buffer.byteLength(JSON.stringify(CANON_CWD));
+  // …AND THE FILE'S OWN BYTES ARE PART OF IT TOO (lane bl-accounts, 2026-12-22): the hub cuts its tail by BYTES, so equal records in a
+  // shorter file began the tail elsewhere — test-chat-first-hold's 48 MB one at line 7087 under a 5-digit pid, 7098 under 6, 7106 / 7107
+  // under 7 — and other rows stood where its scene scrolls: «after the window» unformed in 5 of 11 runs under a 6-digit pid, in 0 of 35
+  // under a 7-digit one. PID_PAD is the digits the pid lacks to seven, in every base() record's slug (no reader looks at it): a cwd that
+  // ends in its pid gives the 7-digit file's length, record by record, on every machine; under a 7-digit pid nothing moves
+  const PID_PAD = String(cwd).endsWith(`-${pid}`) ? '0'.repeat(Math.max(0, 7 - String(pid).length)) : '';
+  const cwdSkew = Buffer.byteLength(JSON.stringify(cwd)) + PID_PAD.length - Buffer.byteLength(JSON.stringify(CANON_CWD));
   let bytes = 0, lines = 0, n = 0, t = Date.now() - 30 * 86400e3;
   const ts = () => new Date((t += 20e3)).toISOString();
   const uuid = () => fixtureSid((n++).toString(16)); // every record id is MINTED (test-fixture-isolation refuses a hand-spelled member of the family)
-  const base = () => ({ parentUuid: null, isSidechain: false, userType: 'external', entrypoint: 'sdk-cli', cwd: cwd, sessionId: sid, version: '2.1.274', gitBranch: 'master', slug: 'huge-paging-fixture' });
+  const base = () => ({ parentUuid: null, isSidechain: false, userType: 'external', entrypoint: 'sdk-cli', cwd: cwd, sessionId: sid, version: '2.1.274', gitBranch: 'master', slug: 'huge-paging-fixture' + PID_PAD });
   const push = (o) => { const l = JSON.stringify(o) + '\n'; bytes += Buffer.byteLength(l) - (o.cwd === cwd ? cwdSkew : 0); lines++; out.write(l); };
   const usage = () => ({ input_tokens: 4, cache_creation_input_tokens: 0, cache_read_input_tokens: 90000, output_tokens: irange(10, 400), service_tier: 'standard' });
   const asst = (content, id) => push({ ...base(), type: 'assistant', message: { model: 'claude-fable-5-1', id, type: 'message', role: 'assistant', content, stop_reason: 'tool_use', usage: usage() }, requestId: `req_${n}`, uuid: uuid(), timestamp: ts() });
