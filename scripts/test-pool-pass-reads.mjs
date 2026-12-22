@@ -29,6 +29,11 @@
 //   ⑮ dropRun() drops every copy's memo (the hand-off for a write no wrapper sees).
 //   ⑯ EVERY SITE THAT ASSIGNS A FUNCTION OF fs, found by parse, is rowed with what its undo does (a new site is red, a planted
 //      control counts); after each row's install and undo, run in a fresh process, a watched write still drops the memo.
+//   ⑰–㉒ READ AHEAD (B-54e3, 主开发 r15710): a round that begins of itself has its files read OFF the loop right before it decides
+//      (run-reads lane()): ⑰ a later round asks nothing on the loop and places every conversation as the synchronous pass does ·
+//      ⑱ the pool's own 30-second pass and an owed kick; a kick every gate holds reads nothing · ⑲ the same answers and errors as
+//      the synchronous asks · ⑳ a write of this process during the read · ㉑ a disk that does not answer: the round is left out ·
+//      ㉒ a file no round asked before, and a round that throws. Each with its red copy.
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -439,7 +444,7 @@ async function routedPaths(mods) {
 {
   const real = await routedPaths({ AccountManager, engMod });
   ok(real.n > 10 && gateOf(['data/pool-links', 'data/subs', 'data/usage-cache'].every((f) => real.folders.includes(f))) && !real.unwatched.length, `the routed readers asked ${real.n} paths in ${real.folders.join(', ')} — every one under a folder its owner watches`, real.unwatched.slice(0, 6));
-  const f = copyOf('src/server/usage-pool-engine.js', ENG_SRC, '  RR.watch(USAGE_CACHE_DIR);', '  void USAGE_CACHE_DIR;', 'unwatched');
+  const f = copyOf('src/server/usage-pool-engine.js', ENG_SRC, '  RR.watch(USAGE_CACHE_DIR, { flat: true });', '  void USAGE_CACHE_DIR;', 'unwatched');
   ok(!!f, 'RED CONTROL: the engine\'s watch line hits once in a copy of it');
   if (f) {
     const red = await routedPaths({ AccountManager, engMod: require(f) });
@@ -795,6 +800,177 @@ process.stdout.write(JSON.stringify({ pass: a === 'one' && b === 'two' && c === 
   const UNDOS = [['loop-blame-first', 'src/server/loop-blame.js'], ['loop-blame-after', 'src/server/loop-blame.js'], ['boot-trace', 'src/server/boot-trace.js']];
   const undone = UNDOS.map(([w, f]) => [w, f, undoRun(w)]);
   ok(gateOf(undone.every(([, , r]) => r.pass)) && verdictOf(Object.keys(ROWS).filter((f) => f !== 'src/run-reads.js').every((f) => UNDOS.some(([, uf]) => uf === f))), `after each rowed site's install and undo (the loop witness before and after the first watch, the boot trace's window), a path write, a descriptor write and a rename under a watched folder still drop the memo`, undone.map(([w, , r]) => `${w}: ${JSON.stringify(r)}`));
+}
+
+// ── READ AHEAD (B-54e3, 主开发 r15710): a round that begins of itself asks its files OFF the loop, right before it decides ──
+let copyNo = 0;
+/** a copy of the helper (its own memo, its own list of what was asked) over a small world of its own: a flat folder of readings and two
+ *  others a link leads between; `from`/`to` = the one named edit of a red copy */
+const aheadWorld = (from = null, to = null, tag = 'plain') => {
+  const f = from === null ? MU.write('src/run-reads.js', RR_SRC, 'ahead-' + tag + '-' + (++copyNo)) : copyOf('src/run-reads.js', RR_SRC, from, to, 'ahead-' + tag + '-' + (++copyNo));
+  const rr = require(f), root = tmpdir('vs-read-ahead-');
+  const flat = path.join(root, 'usage-cache'), links = path.join(root, 'pool-links'), subs = path.join(root, 'subs');
+  for (const d of [flat, links, subs, path.join(subs, 'one'), path.join(subs, 'two')]) fs.mkdirSync(d);
+  const a = path.join(flat, 'a.json'), b = path.join(flat, 'b.json'), cred = path.join(subs, 'one', '.credentials.json'), link = path.join(links, 'conv');
+  fs.writeFileSync(a, 'a-one'); fs.writeFileSync(b, 'b-one'); fs.writeFileSync(cred, 'sign-in one'); fs.writeFileSync(path.join(subs, 'two', '.credentials.json'), 'sign-in two');
+  fs.symlinkSync(path.join(subs, 'one'), link);
+  rr.watch(flat, { flat: true }); rr.watch(links); rr.watch(subs);
+  const look = () => ({ a: rr.readText(a), b: rr.readText(b), link: path.basename(rr.readlink(link)), through: rr.facts(path.join(link, '.credentials.json')).text });
+  return { rr, root, flat, links, subs, a, b, cred, link, look };
+};
+/** fs.promises with every call noted, the most out at once, and a hook that stands between an answer and the reader waiting for it */
+const offLoop = (hook = null) => {
+  const calls = [], o = { calls, most: 0, fsp: {} }; let out = 0;
+  for (const name of ['readFile', 'readlink', 'stat', 'readdir', 'open']) o.fsp[name] = async (p, ...r) => {
+    calls.push(`${name} ${p}`); out++; o.most = Math.max(o.most, out);
+    let v, err = null;
+    try { try { v = await fs.promises[name](p, ...r); } catch (e) { err = e; } if (hook) await hook(name, p); } finally { out--; }
+    if (err) throw err; return v;
+  };
+  return o;
+};
+const asksOf = (off, p) => off.calls.filter((c) => c.endsWith(' ' + p)).length;
+
+console.log('⑰ A ROUND\'S FILES ARE READ OFF THE LOOP — the second round of a lane asks the mount nothing on it, and decides as the synchronous pass does');
+{
+  const spent = (w) => { const f = path.join(w.cacheDir, w.ids[0] + '.json'), r = JSON.parse(fs.readFileSync(f, 'utf8')); fs.writeFileSync(f, JSON.stringify({ ...r, fetchedAt: Date.now() - 30e3, fiveHour: { ...r.fiveHour, utilization: 1 } })); };
+  const placed = (w) => [...w.sessions.keys()].map((sid) => w.ids.indexOf(w.am.poolCurrentFor(w.P, sid)));
+  const decide = (w) => w.eng.maybePoolAutoSwitchForPool(w.P, { force: true });
+  const rounds = async (rr, w) => {
+    for (const d of ['pool-links', 'subs', 'usage-anchors']) rr.watch(path.join(w.dataDir, d));
+    rr.watch(w.cacheDir, { flat: true });
+    const lane = rr.lane('the leg\'s round', { log() { } }), out = [];
+    const go = async () => { for (let i = 0; i < 3; i++) { await turn(); let c = null; const r = await lane.ahead(() => { c = countRun(w.root, () => decide(w)); }); out.push(r.ran ? c : null); } };
+    if (rr === RR) await go(); else await withAsks(rr, go);
+    return out;
+  };
+  const w = world({ S: 12, M: 6 });
+  const got = await rounds(RR, w);
+  ok(got.length === 3 && gateOf(got.every(Boolean)) && got[2].asks === 0 && got[2].writes.length === 0, `S=12 M=6: once a lane's round has asked its files, a later round of it asks the mount NOTHING on the loop (${got.map((c) => (c ? c.asks : 'left out')).join(' → ')} asks)`, got[2] ? got[2].worst : null);
+  const seen = await (async () => { const lane = RR.lane('the leg\'s watcher', { log() { } }); await lane.ahead(() => quiet(() => decide(w))); return lane.asks(); })();
+  ok(seen.some((k) => k.startsWith('text\0' + w.cacheDir + path.sep)) && seen.some((k) => k.startsWith('facts\0' + path.join(w.dataDir, 'subs'))) && seen.some((k) => k.startsWith('link\0' + path.join(w.dataDir, 'pool-links'))), `what is read ahead holds the readings, the sign-in files and the conversations' links (${seen.length} questions)`, seen.length);
+  const blind = copyOf('src/run-reads.js', RR_SRC, '      for (const [k, a] of got) if (!m.has(k)) m.set(k, a);\n', '', 'ahead-not-laid');
+  const red = await rounds(require(blind), world({ S: 12, M: 6 }));
+  ok(!!red[2] && red[2].asks > 0, `RED CONTROL: a copy that reads ahead and lays nothing asks its files on the loop in every round (${red.map((c) => (c ? c.asks : 'left out')).join(' → ')})`);
+  // THE SAME DECISIONS: a member with no room left; the round and the synchronous pass over two like worlds place every conversation alike
+  const byRound = world({ S: 12, M: 6 }), bySync = world({ S: 12, M: 6 });
+  spent(byRound); spent(bySync);
+  const before = placed(bySync);
+  await turn(); quiet(() => decide(bySync));
+  await turn(); const r = await RR.lane('the leg\'s move', { log() { } }).ahead(() => quiet(() => decide(byRound)));
+  ok(r.ran === true && JSON.stringify(placed(byRound)) === JSON.stringify(placed(bySync)) && JSON.stringify(placed(bySync)) !== JSON.stringify(before), 'a member at its limit: the round moves the same conversations to the same members as the synchronous pass does', { before, sync: placed(bySync), round: placed(byRound) });
+}
+
+console.log('⑱ THE POOL\'S OWN ROUNDS: the 30-second pass and an owed kick ask nothing on the loop once they have run; a kick every gate holds reads no file at all');
+{
+  const w = world({ S: 6, M: 3 }), E = w.eng;
+  /** the asks on the loop and the asks off it, over the whole of `fn` (turns of the loop in it) */
+  const over = async (fn) => {
+    const real = {}; let off = 0;
+    for (const k of ['readFile', 'readlink', 'stat', 'readdir', 'open']) { real[k] = fs.promises[k]; fs.promises[k] = function (p, ...r) { if (typeof p === 'string' && path.resolve(p).startsWith(w.root + path.sep)) off++; return real[k].call(this, p, ...r); }; }
+    counting = { root: w.root, epoch: 0, by: new Map(), writes: [] };
+    const o = console.log, wa = console.warn; console.log = console.warn = () => { };
+    try { await fn(); } finally { console.log = o; console.warn = wa; Object.assign(fs.promises, real); }
+    const c = counting; counting = null;
+    const rows = [...c.by].map(([k, m]) => [path.relative(w.root, k.slice(k.indexOf('\0') + 1)), [...m].map(([q, n]) => q + '×' + n).join('+')]);
+    return { on: rows.length, off, rows: rows.slice(0, 8) };
+  };
+  const fresh = () => { E._poolAutoLast.clear(); E._poolEvalAt.clear(); };
+  const passes = []; for (let i = 0; i < 3; i++) { fresh(); passes.push(await over(() => E._poolPass())); }
+  ok(passes[2].on === 0 && passes[2].off > 0 && E._poolEvalAt.get(w.P) > 0, `the 30-second pass: ${passes.map((p) => `${p.on} asks on the loop / ${p.off} off it`).join(' → ')}, and it decided the pool`, passes[2].rows);
+  const kick = async (o) => { E.kickPoolEval(o); await turn(); await turn(); await E._poolRoundsSettled(); };
+  fresh(); const owed = await over(() => kick({ kick: false }));
+  ok(owed.on === 0 && owed.off > 0 && E._poolEvalAt.get(w.P) > 0, `an owed kick after those passes: ${owed.on} asks on the loop, ${owed.off} off it, and it decided the pool`, owed.rows);
+  const held = await over(() => kick());   // that evaluation shut the kicks' gate
+  ok(held.on === 0 && held.off === 0, `a kick that every pool's gate holds asks for no file, on the loop or off it (${held.on} / ${held.off})`, held.rows);
+  for (const t of E._poolKickTrail.values()) clearTimeout(t); E._poolKickTrail.clear();
+}
+
+console.log('⑲ THE SAME ANSWERS AND THE SAME ERRORS as the synchronous ask, kind by kind');
+{
+  const A = aheadWorld(), { rr } = A, none = path.join(A.flat, 'none.json'), shut = path.join(A.flat, 'shut.json');
+  fs.writeFileSync(shut, 'shut'); fs.chmodSync(shut, 0);
+  const root = typeof process.getuid === 'function' && process.getuid() === 0;   // root reads a shut file: both roads then answer its text
+  const QS = [['readText', A.a], ['readText', none], ['readText', A.subs], ['readText', shut], ['readlink', A.link], ['readlink', A.a], ['readlink', none], ['stat', A.b], ['stat', none], ['readdir', A.flat], ['readdir', none], ['readdir', A.a], ['facts', A.cred], ['facts', none], ['facts', A.subs], ['facts', shut]];
+  const said = (q, p) => { try { const v = rr[q](p); return JSON.stringify(q === 'stat' ? [v.mtimeMs, v.size, v.isFile()] : v); } catch (e) { return `${e.code} ${e.mtimeMs === undefined ? '-' : e.mtimeMs} ${e.size === undefined ? '-' : e.size}`; } };
+  await turn(); const sync = QS.map((x) => said(...x));
+  await turn(); let ahead = null, c = null;
+  const r = await rr.lane('kinds', { log() { } }).ahead(() => { c = countRun(A.root, () => { ahead = QS.map((x) => said(...x)); }); });
+  const differ = QS.map((x, i) => `${x[0]} ${path.relative(A.root, x[1])}: ${sync[i]} | ${ahead && ahead[i]}`).filter((_, i) => !ahead || sync[i] !== ahead[i]);
+  ok(r.ran === true && c.asks === 0 && !differ.length && sync.filter((s) => /^E[A-Z]+ /.test(s)).length === (root ? 9 : 11), `${QS.length} questions (a file, one not there, a folder read as a file, a shut file, a link and what is none): each answer read ahead equals the synchronous one, code and signature with it, and none is asked again on the loop`, { asks: c && c.asks, differ, sync });
+  fs.chmodSync(shut, 0o600);
+}
+
+console.log('⑳ A WRITE OF THIS PROCESS DURING THE READ makes what it can touch be read again — never an old answer for a new one');
+/** two rounds of a lane; in the second, `write` happens after every answer was read from the disk and before any reached the reader */
+const tornRound = async (A, write, { always = null } = {}) => {
+  let armed = false, wrote = false, waiting = 0, free = null; const all = new Promise((res) => { free = res; });
+  const off = offLoop(async (name, p) => {
+    if (always) { if (armed) always(p); return; }
+    if (!armed || wrote) return;
+    if (++waiting === 4) { wrote = true; write(); free(); }   // the lane's four calls are out: each has read, none has answered
+    await all;
+  });
+  const lane = A.rr.lane('torn', { log() { }, fsp: off.fsp });
+  await turn(); await lane.ahead(() => A.look());
+  off.calls.length = 0; armed = true;
+  await turn(); let c = null, v = null;
+  const r = await lane.ahead(() => { c = countRun(A.root, () => { v = A.look(); }); });
+  return { ran: r.ran, v, on: c ? c.asks : -1, a: asksOf(off, A.a), b: asksOf(off, A.b), link: asksOf(off, A.link), through: asksOf(off, path.join(A.link, '.credentials.json')) };
+};
+const pointAt = (A, to) => { const t = A.link + '.new'; fs.symlinkSync(path.join(A.subs, to), t); fs.renameSync(t, A.link); };
+{
+  const A = aheadWorld(), r = await tornRound(A, () => fs.writeFileSync(A.a, 'a-two'));
+  ok(r.ran === true && r.v.a === 'a-two' && r.a === 2 && r.b === 1 && r.link === 1 && r.through === 1 && r.on === 0, `a reading written in the middle: that file is read again, off the loop, and no other (${r.a} / ${r.b} / ${r.link} / ${r.through} reads)`, r);
+  const B = aheadWorld(), s = await tornRound(B, () => pointAt(B, 'two'));
+  ok(s.ran === true && s.v.link === 'two' && s.v.through === 'sign-in two' && s.link === 2 && s.through === 2 && s.a === 1 && s.b === 1 && s.on === 0, 'a conversation\'s link re-pointed in the middle: the link and the sign-in file read THROUGH it are read again, the readings are not', s);
+  const D = aheadWorld(), fd = fs.openSync(D.a, 'r+'), d = await tornRound(D, () => fs.writeSync(fd, 'a-new'));
+  ok(d.ran === true && d.v.a === 'a-new' && d.a === 2 && d.b === 1, 'a write through a descriptor opened before the read began: its file is read again', d); fs.closeSync(fd);
+  const F = aheadWorld(); let n = 0; const e = await tornRound(F, null, { always: (p) => { if (p === F.a) fs.writeFileSync(F.a, 'a-' + (++n)); } });
+  ok(e.ran === true && e.a === 3 && e.on === 1 && e.v.a === 'a-' + n, `a file written at every read of it: read ${e.a} times, then asked once in the round itself — the newest bytes`, e);
+  const G = aheadWorld('  if (!reading) return;\n', '  return;\n', 'deaf'), g = await tornRound(G, () => fs.writeFileSync(G.a, 'a-two'));
+  ok(g.ran === true && g.v.a === 'a-one', 'RED CONTROL: a copy that hears no write during its read decides on the OLD reading', g);
+  const H = aheadWorld('{ if (w === a) return true; continue; }', '{ continue; }', 'by-path-alone'), h = await tornRound(H, () => pointAt(H, 'two'));
+  ok(h.ran === true && h.v.through === 'sign-in one', 'RED CONTROL: a copy that judges a write outside the readings by its path alone serves the sign-in file of the member the conversation LEFT', h);
+}
+
+console.log('㉑ A DISK THAT DOES NOT ANSWER: the round is left out inside its bound, nothing is decided, a few calls at most stand out; said once, and once when it answers');
+const stuckRounds = async (A) => {
+  for (let i = 0; i < 12; i++) fs.writeFileSync(path.join(A.flat, `m${i}.json`), String(i));
+  let stuck = false, free = null; const answers = new Promise((res) => { free = res; });
+  const off = offLoop(async () => { if (stuck) await answers; }), said = [], ran = [];
+  const look = () => { ran.push(1); for (let i = 0; i < 12; i++) A.rr.readText(path.join(A.flat, `m${i}.json`)); };
+  const lane = A.rr.lane('the leg', { waitMs: 60, log: (m) => said.push(m), fsp: off.fsp }), other = A.rr.lane('another', { waitMs: 60, log: () => { }, fsp: off.fsp });
+  A.look(); look(); ran.length = 0;   // what the process has asked: the first round reads it ahead
+  await turn(); stuck = true; off.calls.length = 0; off.most = 0;
+  const c0 = { asks: 0 }, see = (fn) => () => { c0.asks += countRun(A.root, fn).asks; };
+  const alive = setInterval(() => { }, 1000);   // the lane's own bound never holds a process open
+  const three = [await lane.ahead(see(look)), await lane.ahead(see(look)), await other.ahead(see(look))];
+  const during = { ran: ran.length, out: off.calls.length, most: off.most, said: said.length, on: c0.asks, three: three.map((r) => r.ran) };
+  stuck = false; free();
+  let back = { ran: false }, left = 2; for (let i = 0; i < 200 && !back.ran; i++) { back = await lane.ahead(look); if (!back.ran) left++; }
+  clearInterval(alive);
+  return { during, back: back.ran, ranAfter: ran.length, said, left };
+};
+{
+  const r = await stuckRounds(aheadWorld());
+  ok(gateOf(r.during.three.every((x) => x === false)) && r.during.ran === 0 && r.during.on === 0 && r.during.out <= 4 && r.during.most <= 4 && r.during.said === 1, `three rounds of two lanes over a disk that does not answer: all left out, nothing run, nothing asked on the loop, ${r.during.out} calls out in all, said once`, r.during);
+  ok(r.back === true && r.ranAfter === 1 && r.said.length === 2 && r.said[1].includes(`rounds left out: ${r.left}`) && !/\//.test(r.said.join('')), 'the files answer again: the next round runs and says how many were left out — a count and the round\'s name, no path', r.said);
+  const m = await stuckRounds(aheadWorld('const AT_ONCE = 4;', 'const AT_ONCE = 64;', 'all-at-once'));
+  ok(m.during.most > 4, `RED CONTROL: a copy without the bound of calls has ${m.during.most} out on a disk that does not answer`, m.during);
+  const n = await stuckRounds(aheadWorld('over = true; resolve(null); }, waitMs);', 'over = true; resolve({ value: land(new Map()) }); }, waitMs);', 'runs-anyway'));
+  ok(n.during.on > 0, `RED CONTROL: a copy that runs its round at the bound asks its files on the loop (${n.during.on} asks)`, n.during);
+}
+
+console.log('㉒ WHAT IS READ AHEAD: a file no round asked before is asked once on the loop and read ahead from then on; what fails in a round is thrown to its asker and the next round runs');
+{
+  const A = aheadWorld(), off = offLoop(), lane = A.rr.lane('learns', { log() { }, fsp: off.fsp }), late = path.join(A.flat, 'late.json');
+  const go = async () => { let c = null; await turn(); await lane.ahead(() => { c = countRun(A.root, () => { A.rr.readText(A.a); A.rr.readText(late); }); }); return c.asks; };
+  fs.writeFileSync(late, 'late');
+  const n = [await go(), await go()];
+  let threw = null; try { await lane.ahead(() => { throw new Error('the round failed'); }); } catch (e) { threw = e.message; }
+  n.push(await go());
+  ok(n.join() === '2,0,0' && threw === 'the round failed', `a lane that never ran, over files nobody asked: ${n.join(' → ')} asks on the loop; a round's own error reaches its asker and the lane goes on`, { n, threw });
 }
 
 console.log(fail ? `\n${fail} FAILED (${pass} passed)` : `\nALL PASS (${pass})`);

@@ -49,6 +49,10 @@
  * descriptor reaches this module, and the signed device agent's bundle and its worker threads load the descriptor: they
  * watch nothing, so their fs is byte-for-byte the runtime's (a leg in the suite). Class SHARED (fs/path only).
  *
+ * A ROUND'S FILES ARE READ AHEAD, OFF THE LOOP (B-54e3, 主开发 r15710): a memo makes a file one ask, but that one ask still stood on
+ * the loop, and on a disk that does not answer the hub stood with it. `lane()` below gives a round that begins of itself (a timer,
+ * a kick) its answers from fs.promises, laid as the memo of the one synchronous run the round is; see READ AHEAD.
+ *
  * Only paths under a watched folder are memoized; any other path is asked as it always was. `watch(dir)` is called by the
  * owners of those folders (accounts: subs + pool-links; the pool engine: the usage readings; the estimator: its anchors).
  * Gate: scripts/test-pool-pass-reads.mjs (the counting leg over a stand-in pool, today's asks as its RED control).
@@ -57,13 +61,18 @@ const fs = require('fs');
 const path = require('path');
 
 const roots = new Set();
+const flats = new Set();   // the roots whose files no link leads to and none of whose entries is a link (READ AHEAD: what a write there can make old is told by the path)
 let run = null;   // Map «kind\0path» → {val} | {err} — the current synchronous run's answers
+const asked = new Map();   // «kind\0path» → when this process last asked it: what a lane's FIRST round reads ahead (READ AHEAD)
+const ASKED_MOST = 4096;
+let recorder = null;   // the lane whose round is running: its asks are what its next round reads ahead
 
-function watch(dir) {
+function watch(dir, { flat = false } = {}) {
   if (!dir) return;
   arm();
-  try { roots.add(path.resolve(String(dir))); } catch { }
-  try { roots.add(fs.realpathSync(String(dir))); } catch { }   // a data folder reached through a symlink is the same folder
+  const add = (r) => { roots.add(r); if (flat) flats.add(r); };
+  try { add(path.resolve(String(dir))); } catch { }
+  try { add(fs.realpathSync(String(dir))); } catch { }   // a data folder reached through a symlink is the same folder
 }
 /** `p` is under a folder this copy watches (the same test every ask makes — the suite derives the routed folders with it) */
 function watched(p) {
@@ -76,9 +85,16 @@ function scope() {
   if (!run) { run = new Map(); queueMicrotask(() => { run = null; }); }
   return run;
 }
+function noteAsk(k) {
+  const t = Date.now();
+  if (asked.size >= ASKED_MOST && !asked.has(k)) asked.clear();   // a bound, never met by one hub's files: a lane's first round then asks on the loop
+  asked.set(k, t);
+  if (recorder) recorder.set(k, t);
+}
 function ask(kind, p, fn) {
   if (!watched(p)) return fn();
   const m = scope(), k = kind + '\0' + path.resolve(p);
+  noteAsk(k);
   const hit = m.get(k);
   if (hit) { if ('err' in hit) throw hit.err; return hit.val; }
   let val;
@@ -126,6 +142,7 @@ function signature(p) {
   if (run && watched(p)) {
     const f = run.get('facts\0' + path.resolve(p));
     if (f) {
+      noteAsk('stat\0' + path.resolve(p));   // the question asked is the signature: the next round reads that ahead, not the whole file for it
       if (!('err' in f)) return { mtimeMs: f.val.mtimeMs, size: f.val.size };
       if (f.err && Number.isFinite(f.err.mtimeMs)) return { mtimeMs: f.err.mtimeMs, size: f.err.size };
       throw f.err;
@@ -160,6 +177,7 @@ const pathOf = (p) => (typeof p === 'string' ? p : Buffer.isBuffer(p) ? p.toStri
 const FD_WRITES = Object.freeze(['writeSync', 'writevSync', 'ftruncateSync', 'futimesSync', 'fchmodSync', 'fchownSync']);
 /** THIS copy, as the process-wide wrappers see it */
 const self = { touches: (p) => watched(p), clear: () => { if (run) run.clear(); } };
+self.wrote = (paths) => wroteUnderRead(paths);   // READ AHEAD: what a write of this process makes old in the read that is out now
 // ONE wrapper per write function per PROCESS, found by a process-wide key; a write any copy watches drops EVERY copy's memo.
 // Installed by the first watch() of any copy — never by a require.
 const KEY = Symbol.for('vibespace.run-reads.writes');
@@ -167,9 +185,10 @@ let armed = false;
 function arm() {
   if (armed) return;
   armed = true;
-  const G = globalThis[KEY] || (globalThis[KEY] = { copies: new Set(), installed: new Map(), fds: new Set() });
+  const G = globalThis[KEY] || (globalThis[KEY] = { copies: new Set(), installed: new Map(), fds: new Set(), fdPaths: new Map() });
   G.copies.add(self);
-  const clearAll = () => { for (const c of G.copies) { try { c.clear(); } catch { } } };
+  const clearAll = (paths) => { for (const c of G.copies) { try { c.clear(); } catch { } try { if (c.wrote) c.wrote(paths); } catch { } } };
+  const fdPath = (fd) => { const p = G.fdPaths && G.fdPaths.get(fd); return p ? [p] : null; };
   const touched = (p) => { for (const c of G.copies) { try { if (c.touches(p)) return true; } catch { } } return false; };
   const install = (name, make) => {
     if (G.installed.has(name)) return 0;
@@ -184,26 +203,146 @@ function arm() {
   let n = 0;
   for (const name of Object.keys(WRITES)) {
     n += install(name, (orig) => function (...a) {
-      let hit = false;
+      let hit = false, paths = null;
       if (name !== 'openSync' || openWrites(a[1])) {
-        if ((name === 'writeFileSync' || name === 'appendFileSync') && typeof a[0] === 'number') hit = G.fds.has(a[0]);
-        else for (const i of WRITES[name]) { const p = pathOf(a[i]); if (p && touched(p)) { hit = true; break; } }
+        if ((name === 'writeFileSync' || name === 'appendFileSync') && typeof a[0] === 'number') { hit = G.fds.has(a[0]); if (hit) paths = fdPath(a[0]); }
+        else { for (const i of WRITES[name]) { const p = pathOf(a[i]); if (p && touched(p)) { hit = true; break; } } if (hit) paths = WRITES[name].map((i) => pathOf(a[i])).filter(Boolean); }
       }
-      if (hit) clearAll();
+      if (hit) clearAll(paths);
       const out = orig.apply(this, a);
-      if (hit && name === 'openSync' && typeof out === 'number') G.fds.add(out);
+      if (hit && name === 'openSync' && typeof out === 'number') { G.fds.add(out); if (G.fdPaths) G.fdPaths.set(out, paths[0]); }
       return out;
     });
   }
-  for (const name of FD_WRITES) n += install(name, (orig) => function (...a) { if (G.fds.has(a[0])) clearAll(); return orig.apply(this, a); });
-  n += install('closeSync', (orig) => function (...a) { G.fds.delete(a[0]); return orig.apply(this, a); });
+  for (const name of FD_WRITES) n += install(name, (orig) => function (...a) { if (G.fds.has(a[0])) clearAll(fdPath(a[0])); return orig.apply(this, a); });
+  n += install('closeSync', (orig) => function (...a) { G.fds.delete(a[0]); if (G.fdPaths) G.fdPaths.delete(a[0]); return orig.apply(this, a); });
   if (n) { try { require('module').syncBuiltinESMExports(); } catch { } }   // an ESM `import { writeFileSync } from 'fs'` sees the wrapper too
 }
 /** A WRITE NO WRAPPER SEES, handed off by this thread (a worker's write behind a synchronous flush): every copy's memo goes */
 function dropRun() {
   const G = globalThis[KEY];
-  if (G) for (const c of G.copies) { try { c.clear(); } catch { } }
+  if (G) for (const c of G.copies) { try { c.clear(); } catch { } try { if (c.wrote) c.wrote(null); } catch { } }
   self.clear();
+  self.wrote(null);
 }
 
-module.exports = { watch, watched, readText, readlink, entryExists, readdir, facts, stat, signature, forget, dropRun, WRITES, FD_WRITES };
+// ── READ AHEAD: a round's files off the loop (B-54e3, 主开发 r15710) ──
+// THE LAW: a round that begins of itself (a timer, a kick, a turn's end) asks its files OFF the loop, right before it decides,
+// and decides in ONE synchronous run on those answers. It is the same run it always was: the same readers, one consistent
+// picture, no turn of the loop between the first look and the last act.
+//   - WHAT IS READ AHEAD: what the lane's rounds before asked (each ask while a round of it runs is noted), kept for KEEP_MS and
+//     at least three rounds since it was last asked; the lane's first round takes everything this process has asked. A file no
+//     round asked before (a new member, a new conversation's link) is asked on the loop, once, as before: the round after has it.
+//   - NEVER AN OLD ANSWER FOR A NEW ONE: each round reads everything again, so a decision's facts are as old as the read took. A
+//     write of THIS process during the read drops what it can make old (`stale`), which is read again, at most twice more; what
+//     then still has no answer is asked in the run itself. A write by a worker or another process during the read is seen by
+//     some of it, as it was by a synchronous run.
+//   - ONE READ AT A TIME in the whole process, of AT_ONCE calls at most: a disk that does not answer costs that many threads of
+//     the pool (the hub's holds 32: server.js), whatever waits.
+//   - A BOUND: past `waitMs` the round is LEFT OUT (`ran: false`), said once by the lane's word and once when the files answer
+//     again. Nothing is decided on half a picture, and no round waits longer than its bound behind another.
+const KEEP_MS = 10 * 60e3;
+const ROUND_WAIT_MS = 10e3;
+const AT_ONCE = 4;
+let reading = null;   // the read that is out now: { got: Map «key → answer», now: Set of the keys being read, torn: those of them a write met }
+let line = Promise.resolve();   // one read after another
+
+/** each question's asynchronous form — the same answer and the same error as its synchronous one above */
+const OFF = {
+  text: (p, fsp) => fsp.readFile(p, 'utf-8'),
+  link: (p, fsp) => fsp.readlink(p),
+  stat: (p, fsp) => fsp.stat(p),
+  dir: (p, fsp) => fsp.readdir(p),
+  facts: async (p, fsp) => {
+    let fh;
+    try { fh = await fsp.open(p, 'r'); } catch (e) { if (e && e.code !== 'ENOENT') { try { const st = await fsp.stat(p); e.mtimeMs = st.mtimeMs; e.size = st.size; } catch { } } throw e; }
+    try {
+      let st;
+      try { st = await fh.stat(); } catch (e) { try { const s2 = await fsp.stat(p); e.mtimeMs = s2.mtimeMs; e.size = s2.size; } catch { } throw e; }
+      try { return { text: await fh.readFile('utf-8'), mtimeMs: st.mtimeMs, size: st.size }; } catch (e) { e.mtimeMs = st.mtimeMs; e.size = st.size; throw e; }
+    } finally { try { await fh.close(); } catch (e) { sayClose(e); } }
+  },
+};
+let closeSaid = false;
+/** a file read whole and then not closed cleanly: its answer stands (nothing was written through it), the failure said once a life */
+function sayClose(e) { if (closeSaid) return; closeSaid = true; console.warn('[read-ahead] a file read for a round was not closed cleanly:', (e && e.code) || 'error'); }
+const keyPath = (k) => k.slice(k.indexOf('\0') + 1);
+/** a path's place in a flat folder («» = the folder itself), null outside them */
+function flatPlace(r) {
+  for (const root of flats) { const under = root + path.sep; if (r === root) return ''; if (r.startsWith(under)) return r.slice(under.length); }
+  return null;
+}
+/** can a write at `paths` (null = not known where) make the answer of `k` old? In a flat folder: the file itself, what is under
+ *  it, the folder's own names. Outside: a link may lead from any of those folders into another, so every answer outside is old. */
+function stale(k, paths) {
+  if (!paths) return true;
+  const a = flatPlace(keyPath(k));
+  for (const p of paths) {
+    const w = flatPlace(path.resolve(p));
+    if (w === null || a === null) { if (w === a) return true; continue; }
+    const up = path.dirname(w);
+    if (w === '' || a === w || a.startsWith(w + path.sep) || a === (up === '.' ? '' : up)) return true;
+  }
+  return false;
+}
+function wroteUnderRead(paths) {
+  if (!reading) return;
+  for (const k of [...reading.got.keys()]) if (stale(k, paths)) reading.got.delete(k);
+  for (const k of reading.now) if (stale(k, paths)) reading.torn.add(k);   // the write is applied after this call: what a call under way sees is not known
+}
+/** read `want` off the loop, then `land(answers)` in the SAME synchronous stretch as the last answer; null past the bound */
+function readAhead(want, waitMs, fsp, land) {
+  return new Promise((resolve, reject) => {
+    let over = false, timer = null;
+    timer = setTimeout(() => { over = true; resolve(null); }, waitMs);
+    if (timer && timer.unref) timer.unref();
+    line = line.then(async () => {
+      if (over) return;
+      const rd = reading = { got: new Map(), now: new Set(), torn: new Set() };
+      try {
+        for (let again = 0; again < 3; again++) {
+          const todo = want.filter((k) => !rd.got.has(k));
+          if (!todo.length) break;
+          await Promise.all(Array.from({ length: Math.min(AT_ONCE, todo.length) }, async () => {
+            while (todo.length && !over) {
+              const k = todo.shift();
+              rd.now.add(k);
+              let a;
+              try { a = { val: await OFF[k.slice(0, k.indexOf('\0'))](keyPath(k), fsp) }; } catch (err) { a = { err }; }
+              rd.now.delete(k);
+              if (!rd.torn.delete(k)) rd.got.set(k, a);
+            }
+          }));
+          if (over) return;
+        }
+      } finally { reading = null; }
+      over = true; clearTimeout(timer);
+      resolve({ value: land(rd.got) });
+    }).catch((e) => { over = true; clearTimeout(timer); reject(e); });   // what the round threw; the line goes on
+  });
+}
+/** A LANE of rounds that read ahead (rounds that ask about the same files share one). `ahead(fn)` answers { ran: true, value: fn's
+ *  answer } or { ran: false }; what `fn` throws is thrown. `roundWord` is the code's own word for the round in the journal — never a person's word. */
+function lane(roundWord, { waitMs = ROUND_WAIT_MS, log = (m) => console.warn(m), fsp = fs.promises } = {}) {
+  const mine = new Map();   // «kind\0path» → when a round of this lane last asked it
+  const rounds = [];        // when its last three rounds ran
+  let missed = 0;
+  async function ahead(fn) {
+    const old = Math.min(Date.now() - KEEP_MS, rounds.length < 3 ? -Infinity : rounds[0]);
+    for (const [k, at] of mine) if (at < old) mine.delete(k);
+    const r = await readAhead([...(rounds.length ? mine : asked).keys()], waitMs, fsp, (got) => {
+      if (missed) { log(`[read-ahead] ${roundWord}: its files answer again (rounds left out: ${missed})`); missed = 0; }
+      const m = scope();
+      for (const [k, a] of got) if (!m.has(k)) m.set(k, a);
+      const was = recorder; recorder = mine;
+      rounds.push(Date.now()); if (rounds.length > 3) rounds.shift();
+      try { return fn(); } finally { recorder = was; }
+    });
+    if (r) return { ran: true, value: r.value };
+    if (++missed === 1) log(`[read-ahead] ${roundWord}: its files did not answer within ${Math.round(waitMs / 1000)} s — this round is left out, nothing was decided; the next one asks again`);
+    return { ran: false };
+  }
+  return { ahead, asks: () => [...mine.keys()] };
+}
+
+module.exports = { watch, watched, readText, readlink, entryExists, readdir, facts, stat, signature, forget, dropRun, lane, WRITES, FD_WRITES };

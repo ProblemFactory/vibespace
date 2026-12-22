@@ -1096,7 +1096,7 @@ await (async () => {
       const compactEnd = (x, s, r, at) => (typeof x.eng.noteCompacted === 'function' ? x.eng.noteCompacted(s, r, at) : null);
       const quietM = (fn) => { const o0 = console.log, o1 = console.warn; console.log = console.warn = () => { }; try { return fn(); } finally { console.log = o0; console.warn = o1; } };
       const idle = (s) => { s._isStreaming = false; s._turnState = 'idle'; s._turnStartedAt = null; return s; };
-      const drain = () => new Promise((r) => setImmediate(r));
+      const drain = async () => { await new Promise((r) => setImmediate(r)); for (const e of engsM) await e._poolRoundsSettled(); };   // B-54e3: a kicked round reads its files off the loop, then decides
       // (CW1) THE TTL IS THE RECORD'S
       const wR = shapeM('edf', [['m1-hour', 0], ['m1-five', 0], ['m1-read', 0], ['m1-none', 0], ['m1-sub', 0]]);
       if (!wR) ck('CW SKIP — pools unsupported on this platform', true);
@@ -1632,7 +1632,7 @@ await (async () => {
     const bl = quietly(() => wb.eng.sweepNonMemberLinks());
     ck('boot: the first pool tick\'s sweep re-points every stale link (decision: Fish)', gateOf(['s-warm', 's-cold', 's-idle'].every((sid) => wb.on(sid) === 'fish')) && bl.filter((l) => /removed-member evict/.test(l)).length === 3, bl.join(' | '));
     const eng2 = fs.readFileSync(path.resolve('src/server/usage-pool-engine.js'), 'utf8').split('\n').map((l) => l.replace(/(^|\s)\/\/.*$/, '')).join('\n');
-    ck('WIRING PIN: the 30 s pool tick runs the stale-link sweep FIRST, for every pool (before the auto filter) — sharing the tick\'s ONE roster per pool with the evaluation (acceptance r3)', verdictOf(/async function poolPass\(\) \{\s*const rosters = new Map\(\);\s*try \{ sweepNonMemberLinks\(\{ rosters \}\); \} catch \{ \}\s*try \{\s*const pools = \(accounts\.list\(\)\.accounts \|\| \[\]\)\.filter\(\(a\) => a\.type === 'pooled' && a\.auto\);/.test(eng2) && /\nsetInterval\(poolPass, 30000\);/.test(eng2))   /* B-ca30 unit 1 (r9431): the pass is NAMED (a leg drives it) — the same body, the sweep still first */);
+    ck('WIRING PIN: the 30 s pool tick runs the stale-link sweep FIRST, for every pool (before the auto filter) — sharing the tick\'s ONE roster per pool with the evaluation (acceptance r3)', verdictOf(/async function poolPass\(\) \{\s*const rosters = new Map\(\);\s*try \{\s*const swept = await sweepReads\.ahead\(\(\) => \{\s*try \{ sweepNonMemberLinks\(\{ rosters \}\); \} catch \{ \}\s*const autos = automaticPools\(\);/.test(eng2) && /const automaticPools = \(\) => \{ try \{ return \(accounts\.list\(\)\.accounts \|\| \[\]\)\.filter\(\(a\) => a\.type === 'pooled' && a\.auto\); \} catch/.test(eng2) && /\nsetInterval\(poolPass, 30000\);/.test(eng2))   /* B-ca30 unit 1 (r9431): the pass is NAMED (a leg drives it) — the same body, the sweep still first */);
     ck('WIRING PIN: both proactive sites hand the membership fact to the verdict', (eng2.match(/decidePoolSwitch\(\{[^\n]*readLogin, membership, priority, reserveFloorPct/g) || []).length === 2);
     // (d) the per-session pass sees a removal FIRST (a kick before the tick) — same wall, same words
     const wp = world(engMod);
@@ -3208,7 +3208,7 @@ await (async () => {
       typeof PA.evalGateOpen === 'function' && PA.evalGateOpen({ now: 10000, last: 1000 }) === false && PA.evalGateOpen({ now: 11000, last: 1000 }) === true && PA.evalGateOpen({ now: 2000, last: 1000, force: true }) === true
       && PA.evalGateOpen({ now: 5 }) === true && PA.evalGateOpen({ now: 5, last: 0 }) === true && PA.evalGateOpen({ now: Date.now(), last: Date.now() - 3000 }) === false && PA.evalGateOpen({ now: 1000, last: 600000 }) === true && PA.EVAL_GATE_MS === 10000);
     fs.mkdirSync(scr, { recursive: true });
-    const kicks = (engine) => {
+    const kicks = async (engine) => {
       const g = world({ engine });
       if (!g) return null;
       const E = g.eng, held = () => (E._poolGateHeld && E._poolGateHeld.get(g.P)) || 0, at = () => (E._poolEvalAt && E._poolEvalAt.get(g.P)) || 0;
@@ -3223,7 +3223,7 @@ await (async () => {
       const tm = E._poolKickTrail ? [...E._poolKickTrail.values()][0] : null;
       if (E._poolEvalAt) E._poolEvalAt.set(g.P, Date.now() - 11000);
       r.trailFired = !!tm && typeof E.poolKickRerun === 'function';   // the engine's own seam (never a Node internal of the timer)
-      if (r.trailFired) { clearTimeout(tm); quietly(() => E.poolKickRerun(g.P)); }
+      if (r.trailFired) { clearTimeout(tm); let round = null; quietly(() => { round = E.poolKickRerun(g.P); }); await round; }   // B-54e3: it reads its files off the loop, then decides
       Object.assign(r, { trailEvaluated: fresh(), trailsAfter: trails() });
       // an un-forced pass that OWES its decision (the tick's form; a walled turn's end, the cold wall, the pre-fire first decision
       // are the same call): an evaluation 3 s ago shuts the kicks' gate, never this pass
@@ -3238,7 +3238,7 @@ await (async () => {
       if (E._poolKickTrail) { for (const t of E._poolKickTrail.values()) clearTimeout(t); E._poolKickTrail.clear(); }   // a re-run armed above: not this leg's to wait for
       return r;
     };
-    const K = kicks(engMod);
+    const K = await kicks(engMod);
     if (!K) ck('B-37f9 engine SKIP — pools unsupported', true);
     else {
       console.log(`    B-37f9: five kicks in one moment ⇒ held ${K.held}, re-runs armed ${K.trails} (fired: evaluated ${K.trailEvaluated}); a tick-form pass 3 s after an evaluation ⇒ held ${K.tickHeld}, evaluated ${K.tickEvaluated}; forced ⇒ held ${K.forcedHeld}`);
@@ -3263,7 +3263,7 @@ await (async () => {
         const back = Date.now() - 3000;
         if (E._poolEvalAt) E._poolEvalAt.set(g.P, back);   // the tick evaluated 3 s ago: the kicks' gate is shut
         const o = console.log, w2 = console.warn; console.log = console.warn = () => { };
-        try { E.noteCompacted(s, { type: 'system', subtype: 'compact_boundary', compact_metadata: { trigger: 'auto' }, uuid: 'u-cb-37f9' }); await new Promise((r) => setImmediate(r)); }
+        try { E.noteCompacted(s, { type: 'system', subtype: 'compact_boundary', compact_metadata: { trigger: 'auto' }, uuid: 'u-cb-37f9' }); await new Promise((r) => setImmediate(r)); await E._poolRoundsSettled(); }
         finally { console.log = o; console.warn = w2; }
         const r = { compacted: !!s._compactedAt, held: (E._poolGateHeld && E._poolGateHeld.get(g.P)) || 0, at: (E._poolEvalAt && E._poolEvalAt.get(g.P)) || 0, back };
         if (E._poolKickTrail) { for (const t of E._poolKickTrail.values()) clearTimeout(t); E._poolKickTrail.clear(); }
@@ -3286,12 +3286,12 @@ await (async () => {
         const o = console.log, w2 = console.warn; console.log = console.warn = () => { };
         let back = 0;
         try {
-          if (!sameChunk) { E.kickPoolEval(); await new Promise((r) => setImmediate(r)); }   // a usage record's kick a moment ago: the 5 s throttle is shut
+          if (!sameChunk) { E.kickPoolEval(); await new Promise((r) => setImmediate(r)); await E._poolRoundsSettled(); }   // a usage record's kick a moment ago: the 5 s throttle is shut
           back = Date.now() - 3000;
           if (E._poolEvalAt) E._poolEvalAt.set(g.P, back);   // and the pool's last evaluation 3 s ago: the kicks' gate is shut
           if (sameChunk) E.kickPoolEval();   // a usage record in the SAME chunk: its pass is scheduled, not run yet
           E.noteCompacted(s, { type: 'system', subtype: 'compact_boundary', compact_metadata: { trigger: 'auto' }, uuid: 'u-ct-' + (sameChunk ? 'b' : 'a') });
-          await new Promise((r) => setImmediate(r));
+          await new Promise((r) => setImmediate(r)); await E._poolRoundsSettled();
         } finally { console.log = o; console.warn = w2; }
         const r = { held: (E._poolGateHeld && E._poolGateHeld.get(g.P)) || 0, at: (E._poolEvalAt && E._poolEvalAt.get(g.P)) || 0, back };
         if (E._poolKickTrail) { for (const t of E._poolKickTrail.values()) clearTimeout(t); E._poolKickTrail.clear(); }
@@ -3305,8 +3305,8 @@ await (async () => {
         E._poolSwitchAt.clear(); E._poolAutoLast.clear(); if (E._poolGateHeld) E._poolGateHeld.clear();
         const o = console.log, w2 = console.warn; console.log = console.warn = () => { };
         try {
-          E.kickPoolEval({ kick: false }); await new Promise((r) => setImmediate(r));   // an owed ask evaluates the pool
-          E.kickPoolEval(); await new Promise((r) => setImmediate(r));   // a usage record's kick a moment later
+          E.kickPoolEval({ kick: false }); await new Promise((r) => setImmediate(r)); await E._poolRoundsSettled();   // an owed ask evaluates the pool
+          E.kickPoolEval(); await new Promise((r) => setImmediate(r)); await E._poolRoundsSettled();   // a usage record's kick a moment later
         } finally { console.log = o; console.warn = w2; }
         const r = { held: (E._poolGateHeld && E._poolGateHeld.get(g.P)) || 0, trails: E._poolKickTrail ? E._poolKickTrail.size : 0 };
         if (E._poolKickTrail) { for (const t of E._poolKickTrail.values()) clearTimeout(t); E._poolKickTrail.clear(); }
@@ -3332,9 +3332,9 @@ await (async () => {
         ck('MUTANT RED: the compaction\'s ask as a KICK ⇒ the tick\'s evaluation 3 s earlier holds it — the free window can close unasked', !!CM && gateOf(CM.compacted) && CM.held === 1 && CM.at === CM.back, CM);
       }
       if (okAnchor) {
-        const KO = kicks(M37.load('src/server/usage-pool-engine.js', editAnchor(ENG, STAMP, '', "src/server/usage-pool-engine.js"), 'stamp-gone'));
+        const KO = await kicks(M37.load('src/server/usage-pool-engine.js', editAnchor(ENG, STAMP, '', "src/server/usage-pool-engine.js"), 'stamp-gone'));
         ck('MUTANT RED: no evaluation stamp (the release\'s gate for kicks) ⇒ no kick is held — five records, five evaluations', !!KO && KO.held === 0);
-        const KG = kicks(M37.load('src/server/usage-pool-engine.js', editAnchor(ENG, GATE, "    if (!evalGateOpen({ now, last: _poolEvalAt.get(poolId), force })) {\n", "src/server/usage-pool-engine.js"), 'gate-every-pass'));
+        const KG = await kicks(M37.load('src/server/usage-pool-engine.js', editAnchor(ENG, GATE, "    if (!evalGateOpen({ now, last: _poolEvalAt.get(poolId), force })) {\n", "src/server/usage-pool-engine.js"), 'gate-every-pass'));
         ck('MUTANT RED: the gate on EVERY un-forced pass (not only kicks) ⇒ the pass that owes its decision is held, nothing evaluated', !!KG && KG.tickHeld === 1 && !KG.tickEvaluated);
       }
     }

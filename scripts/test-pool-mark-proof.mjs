@@ -70,6 +70,8 @@ const ck = (n, c) => { if (typeof n !== 'string') throw new TypeError(`ck(name, 
     notDelivered: 'Pool "{pool}": conversation "{title}" was not tried on {member} — its continue could not be delivered. The pool decides its next turn as before.',
     notDurable: 'Pool "{pool}": conversation "{title}" was not tried on {member} — the hub could not save that this try was used, so it did not send it. The pool decides its next turn as before.' };   // 主开发 r9062 (5)
   // A WORLD: Work (X, the pool's default), Home (M, marked reset by a person), Spare (Y) — each at its weekly limit by its reading
+  /** the next turn's round has decided (B-54e3: the pool's round after a served try reads its files off the loop first) */
+  const turned = async (...ws) => { await new Promise((res) => setImmediate(res)); for (const w of ws) await w.eng._poolRoundsSettled(); };
   const world = ({ E = engReal, mark = { 'plan:7d': 100 }, readM = reading({ days: 2 }), readY = reading({ days: 4 }), arOn = true, codex = false, armNull = false, firesOut = null, reuse = null, batchAnswer = null, probeAsks = null, spendWaitMs = null } = {}) => {
     if (reuse) return engineOver(reuse, { E, arOn, armNull, firesOut, batchAnswer, probeAsks, spendWaitMs });
     const root = fs.mkdtempSync(path.join(scr, 'w-')), dataDir = path.join(root, 'data');
@@ -577,7 +579,7 @@ const ck = (n, c) => { if (typeof n !== 'string') throw new TypeError(`ck(name, 
       const x = stop(v.mk('a', v.M), v.M); x._poolPin = { memberId: v.M, at: Date.now() - 3600e3 };
       const r = press(v), sid = v.batches[0] ? v.batches[0].sid : null;
       let g = null; if (sid) { g = await v.capA(() => v.eng.beforeAutoResumeFire(sid, x, { personAsked: true })); if (g) await v.deliver(sid); }
-      if (g) { v.eng.noteServedModel(x, 'sonnet'); v.cap(() => v.eng.noteTurnEnd(x)); await new Promise((res) => setImmediate(res)); }
+      if (g) { v.eng.noteServedModel(x, 'sonnet'); v.cap(() => v.eng.noteTurnEnd(x)); await turned(v); }
       return { code: r.code || null, pick: sid, gate: g, on: v.on('a'), row: (rowOf(v) || {}).kind || null, confirmed: servedOf(v), pin: !!x._poolPin && x._poolPin.memberId === v.M };
     };
     const pi = await onOwnPin(engReal), piR = pickAnyPin ? await onOwnPin(pickAnyPin) : null;
@@ -840,7 +842,7 @@ const ck = (n, c) => { if (typeof n !== 'string') throw new TypeError(`ck(name, 
       const g = await v.capA(() => v.eng.beforeAutoResumeFire('s', s));
       v.cap(() => v.eng.markProofDelivered('s', g === true));
       v.eng.noteServedModel(s, 'sonnet'); v.cap(() => v.eng.noteTurnEnd(s));
-      await new Promise((res) => setImmediate(res));
+      await turned(v);
       return { gate: g, row: rowOf(v), confirmed: servedOf(v) };
     };
     const sw = await servedWall(engReal);
@@ -925,7 +927,7 @@ const ck = (n, c) => { if (typeof n !== 'string') throw new TypeError(`ck(name, 
         const bound = v.cap(() => v.eng.markProofStartBind(n1, { startProofId: 'sp-1' }));
         n1._isStreaming = true;   // its first turn streams; nothing looks at the proof (no markProofHeld, no markProofOutFor) before its end
         v.cap(() => v.eng.noteServedModel(n1, 'sonnet'));
-        n1._isStreaming = false; v.cap(() => v.eng.noteTurnEnd(n1)); await new Promise((res) => setImmediate(res));
+        n1._isStreaming = false; v.cap(() => v.eng.noteTurnEnd(n1)); await turned(v);
         return { first: first === v.M ? 'M' : first === v.X ? 'X' : first, bound: !!bound && bound.member === v.M, row: (rowOf(v) || {}).kind || null, confirmed: servedOf(v), usable: v.eng.quotaVerdictFor(v.P, { model: 'sonnet', only: v.M }).usable === true };
       };
       const ss = await startServed(engReal);
@@ -1509,7 +1511,7 @@ const ck = (n, c) => { if (typeof n !== 'string') throw new TypeError(`ck(name, 
           }
         }
       }
-      await new Promise((res) => setImmediate(res));
+      await turned(v);
       const store = RCS.at(v.dataDir), c = store.get(v.M);
       out.confirmed = c ? Object.entries(c.lanes || {}).filter(([, e]) => e && e.servedAt).map(([l]) => l).sort() : [];
       out.row = (v.eng.markTryRowFor(v.M) || {}).kind || null;
@@ -1565,7 +1567,7 @@ const ck = (n, c) => { if (typeof n !== 'string') throw new TypeError(`ck(name, 
         v.cap(() => v.eng.claimPressTest(v.M, ['plan:5h', 'plan:7d'], { pressed: 'p' }));
         if (await v.capA(() => v.eng.beforeAutoResumeFire('a', s, { personAsked: true }))) await v.deliver('a');
         v.eng.noteServedModel(s, 'sonnet'); v.cap(() => v.eng.noteTurnEnd(s));
-        await new Promise((res) => setImmediate(res));
+        await turned(v);
         const c = RCS.at(v.dataDir).get(v.M);
         extra.fiveHour = { before, after: v.eng.quotaVerdictFor(v.P, { model: 'sonnet', only: v.M }).usable, confirmed: c ? Object.keys(c.lanes).filter((l) => c.lanes[l].servedAt).sort() : [] };
       }
@@ -1670,7 +1672,7 @@ const ck = (n, c) => { if (typeof n !== 'string') throw new TypeError(`ck(name, 
         else if (O.end === 'refused-5h') refuse('five_hour');
         else if (O.end === 'fallback') { v.eng.noteServedModel(s, 'sonnet-4'); v.eng.noteModelFallback(s, 'sonnet', 'haiku'); v.cap(() => v.eng.noteTurnEnd(s)); }
       }
-      await new Promise((res) => setImmediate(res));
+      await turned(v);
       const before = observe(v, st), auto0 = autoOf(v);
       let answer = null, w = v, x = {};
       if (n === 'Dismiss') { const d = st.dismiss(v.M, null); answer = d ? 'done' : 'nothing'; }   // the route's own call: the row's Dismiss carries no lane
@@ -1683,7 +1685,7 @@ const ck = (n, c) => { if (typeof n !== 'string') throw new TypeError(`ck(name, 
         const c2 = st.claim(v.M, lanes0, raw);
         answer = c2.ok ? ((v.cap(() => v.eng.claimPressTest(v.M, c2.lanes, { pressed: 'press-2' })) || {}).code || null) : 'claim:' + c2.code;
         if (o === 'still trying') {   // the try's turn now ends, served on M
-          v.eng.noteServedModel(s, 'sonnet'); v.cap(() => v.eng.noteTurnEnd(s)); await new Promise((res) => setImmediate(res));
+          v.eng.noteServedModel(s, 'sonnet'); v.cap(() => v.eng.noteTurnEnd(s)); await turned(v);
           const c3 = st.get(v.M), rr = v.eng.markTryRowFor(v.M) || {};
           x.afterServed = { served: c3 ? Object.values(c3.lanes).filter((e) => e && e.servedAt).length : 0, row: rr.kind || null, none: !!rr.none };
         }
@@ -1694,7 +1696,7 @@ const ck = (n, c) => { if (typeof n !== 'string') throw new TypeError(`ck(name, 
         if (n === CHAIN_A) { const n0 = w.lines.length; w.cap(() => w.eng.poolChooserForModel(w.P, { model: 'sonnet' })); x.start = w.lines.slice(n0).filter((l) => /this spawn is that mark's one proof/.test(l)).length; }
       }
       else { const t = v.mk('t', v.X, 'sonnet'); v.wall(t, v.X); x.tOn = v.on('t'); x.proofs = v.proofArms('t').length; x.usable = v.arms.filter((a) => a.id === 't' && /usable account/.test(String(a.why || ''))).length; }
-      await new Promise((res) => setImmediate(res));
+      await turned(v, w);
       const after = observe(w, st, x);
       return { before, after: { ...after, answer, auto: autoOf(v) - auto0 + (w !== v ? autoOf(w) : 0) } };
     };
@@ -1737,7 +1739,7 @@ const ck = (n, c) => { if (typeof n !== 'string') throw new TypeError(`ck(name, 
       const raw = JSON.parse(fs.readFileSync(path.join(v.cacheDir, v.M + '.json'), 'utf8'));
       const c2 = st.claim(v.M, again, raw);
       const answer = c2.ok ? ((v.cap(() => v.eng.claimPressTest(v.M, c2.lanes, { pressed: 'press-2' })) || {}).code || null) : 'claim:' + c2.code;
-      v.eng.noteServedModel(s, 'fable'); v.cap(() => v.eng.noteTurnEnd(s)); await new Promise((res) => setImmediate(res));
+      v.eng.noteServedModel(s, 'fable'); v.cap(() => v.eng.noteTurnEnd(s)); await turned(v);
       const w = world({ E, reuse: v }); w.eng.markTryRecover();
       const c3 = st.get(v.M), want = [...new Set([...first, ...again])].sort();
       return { answer, confirmed: c3 ? Object.keys(c3.lanes).filter((l) => c3.lanes[l].servedAt).sort() : [], want, row: (w.eng.markTryRowFor(v.M) || {}).kind || null, link: w.on('a'), try: !!st.tryOf(v.M) };
@@ -1762,7 +1764,7 @@ const ck = (n, c) => { if (typeof n !== 'string') throw new TypeError(`ck(name, 
       const v = world({ E, mark: MARKS.week, readM: readFor('week') }); if (!v) return null;
       const s = v.mk('a', v.X, null); s._stoppedBy = { kind: 'quota', at: Date.now() - 30 * 60e3, refusedAt: Date.now() - 30 * 60e3, memberId: v.X, bucket: 'sevenDay' };
       const g = await pressTo(v, 'a', s); if (g) await v.deliver('a');
-      v.eng.noteServedModel(s, 'sonnet'); v.cap(() => v.eng.noteTurnEnd(s)); await new Promise((res) => setImmediate(res));
+      v.eng.noteServedModel(s, 'sonnet'); v.cap(() => v.eng.noteTurnEnd(s)); await turned(v);
       const c = RCS.at(v.dataDir).get(v.M);
       return { gate: g, row: (v.eng.markTryRowFor(v.M) || {}).kind || null, confirmed: c ? Object.keys(c.lanes).filter((l) => c.lanes[l].servedAt) : [] };
     };
@@ -1849,7 +1851,7 @@ const ck = (n, c) => { if (typeof n !== 'string') throw new TypeError(`ck(name, 
         await new Promise((res) => setTimeout(res, 2));
         const c2 = st.claim(v.M, ['plan:7d', 'model:fable'], raw);
         const answer = c2.ok ? ((w.cap(() => w.eng.claimPressTest(v.M, c2.lanes, { pressed: 'p2' })) || {}).code || null) : null;
-        w.eng.noteServedModel(sa, 'fable'); w.cap(() => w.eng.noteTurnEnd(sa)); await new Promise((res) => setImmediate(res));
+        w.eng.noteServedModel(sa, 'fable'); w.cap(() => w.eng.noteTurnEnd(sa)); await turned(w);
         const c3 = st.get(v.M), conf = c3 ? Object.keys(c3.lanes).filter((l) => c3.lanes[l].servedAt).sort() : [];
         ck(`mark try (r8830 (c)): after a restart its conversation's model is not known; a press joins the try and its served turn confirms the cap part it carried too (${J({ answer, conf })})`, answer === 'joined' && J(conf) === J(['model:fable', 'plan:7d']));
       }
@@ -1867,7 +1869,7 @@ const ck = (n, c) => { if (typeof n !== 'string') throw new TypeError(`ck(name, 
       const w = world({ E, reuse: v }); const sa = { ...s, _isStreaming: true }; w.sessions.set('a', sa); w.sessions.set('b', { ...b });   // the hub restarted, its conversations back; its timer not run
       const out = {};
       if (act === 'served') {
-        w.eng.noteServedModel(sa, 'sonnet'); w.cap(() => w.eng.noteTurnEnd(sa)); await new Promise((res) => setImmediate(res));
+        w.eng.noteServedModel(sa, 'sonnet'); w.cap(() => w.eng.noteTurnEnd(sa)); await turned(w);
         const c = st.get(v.M); out.row = (w.eng.markTryRowFor(v.M) || {}).kind || null; out.confirmed = c ? Object.keys(c.lanes).filter((l) => c.lanes[l].servedAt).length : 0;
         out.usable = w.eng.quotaVerdictFor(w.P, { model: 'sonnet', only: v.M }).usable === true;
       } else if (act === 'refused') {
@@ -2028,7 +2030,7 @@ const ck = (n, c) => { if (typeof n !== 'string') throw new TypeError(`ck(name, 
         else if (how === 'named-and-general') v.capture(s, 'five_hour', { banner: "You've reached your usage limit" });   // r8871 (1): ONE turn, the event names the five-hour limit, the banner names none
         else if (how === 'went-on') v.cap(() => { v.eng.markLimitBanner(s, "You've reached your usage limit"); v.eng.noteSessionProduced(s); v.eng.noteSessionProduced(s); v.eng.noteServedModel(s, 'sonnet'); v.eng.noteTurnEnd(s); });   // r8871 (2): a banner-shaped sentence, then the turn worked on to its end
         else v.capture(s, null, { banner: "You've reached your usage limit" });   // not known: the wording names no limit (the adapter's guess)
-        await new Promise((res) => setImmediate(res));
+        await turned(v);
         const row = v.eng.markTryRowFor(v.M) || {}, st = RCS.at(v.dataDir), c = st.get(v.M);
         return { code: r0.code || null, gate: g, sent, unconfirmed, held: heldSeen, why: (st.tryRowOf(v.M) || {}).why || null, row: row.kind || null, rec: (st.tryRowOf(v.M) || {}).kind || null, confirmed: !!(c && c.lanes && c.lanes['plan:7d'] && c.lanes['plan:7d'].servedAt), limit: row.limit || null, words: !!row.words, presses: row.kind ? ((AW.markTryRowWords(row, { name: 'Home' }) || { presses: [] }).presses.map((p) => p.act)) : [], record: !!st.tryOf(v.M), tried: !!(c && c.lanes && c.lanes['plan:7d'] && c.lanes['plan:7d'].triedAt) || !c || !c.lanes || !c.lanes['plan:7d'] };
       };
@@ -2090,7 +2092,7 @@ const ck = (n, c) => { if (typeof n !== 'string') throw new TypeError(`ck(name, 
         const RESET = Number((JSON.parse(fs.readFileSync(path.join(v.cacheDir, v.M + '.json'), 'utf8')).sevenDay || {}).resetsAt) || nowS() + 2 * 86400;
         const n0 = v.lines.length;
         v.cap(() => { v.eng.recordRateLimitEvent(s, { type: 'rate_limit_event', rate_limit_info: { status: 'rejected', rateLimitType: 'seven_day', resetsAt: RESET, resets_at: RESET, overageStatus: 'rejected', isUsingOverage: false, unifiedWindows: { five_hour: { utilization: 0.03, resetsAt: nowS() + 3600 }, seven_day: { utilization: week, resetsAt: RESET } } } }); v.eng.noteTurnEnd(s); });
-        await new Promise((res) => setImmediate(res));
+        await turned(v);
         const said = v.lines.slice(n0), row = v.eng.markTryRowFor(v.M) || {};
         return { code: r0.code || null, gate: g, sent, booked: said.some((l) => /unscoped weekly rejection on .* → the Fable model cap/.test(l)) ? 'fable-cap' : said.some((l) => /unscoped weekly rejection on .* → the plan weekly lane/.test(l)) ? 'plan-week' : null,
           row: row.kind || null, limit: row.limit || null, presses: row.kind ? ((AW.markTryRowWords(row, { name: 'Home' }) || { presses: [] }).presses.map((p) => p.act)) : [], record: !!RCS.at(v.dataDir).tryOf(v.M) };

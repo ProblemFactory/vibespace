@@ -225,7 +225,7 @@ const passRun = async (engine) => {
   fs.promises.readFile = async function (p, ...a) { if (path.resolve(String(p)) === H.file) reads++; return realP.call(this, p, ...a); };
   let pass = -1, press = -1;
   try {
-    quiet(() => H.w.eng.kickPoolEval({ kick: false })); await tick(); await tick(); await settle(H.w);
+    quiet(() => H.w.eng.kickPoolEval({ kick: false })); await tick(); await tick(); await H.w.eng._poolRoundsSettled(); await settle(H.w);
     pass = reads;
     await H.w.call('GET'); await settle(H.w);
     press = reads - pass;
@@ -247,7 +247,7 @@ const stuckRun = async (engine) => {
   try {
     await H.w.call('GET'); out.first = reads;   // the press's read again: hung
     await H.w.call('GET'); out.within = reads;   // inside the bound: it rides the one in flight
-    quiet(() => H.w.eng.kickPoolEval({ kick: false })); await tick(); await tick(); out.pass = reads;   // the pool's round never starts another
+    quiet(() => H.w.eng.kickPoolEval({ kick: false })); await tick(); await tick(); await H.w.eng._poolRoundsSettled(); out.pass = reads;   // the pool's round never starts another
     Date.now = () => realNow() + 31_000;
     await H.w.call('GET'); out.past = reads;   // past the bound: the next press may read (still held)
     Date.now = () => realNow() + 62_000;   // past the bound again: only the cap holds the next press
@@ -493,7 +493,7 @@ const renameOutRun = async (engine) => {
     out.renaming = !!land; out.first = reads;
     Date.now = () => realNow() + 61_000;   // past every bound: still nothing starts while the rename is out
     await H.w.call('GET'); await H.w.call('GET');
-    quiet(() => H.w.eng.kickPoolEval({ kick: false })); await tick(); await tick();
+    quiet(() => H.w.eng.kickPoolEval({ kick: false })); await tick(); await tick(); await H.w.eng._poolRoundsSettled();
     out.during = reads;
     if (land) land();
     await settle(H.w); await tick();

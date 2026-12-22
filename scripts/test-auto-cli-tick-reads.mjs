@@ -408,10 +408,12 @@ console.log('§6 r3136: no probe for an account whose usage file cannot be read;
   };
   await w.am.signinFactsSettled(); await new Promise((r) => setTimeout(r, 150));   // as §4: a sign-in row not confirmed decides nothing
   const stale = await tickOnce('stale');
-  const realRead = fs.readFileSync;
-  fs.readFileSync = function (p0, ...a) { if (typeof p0 === 'string' && path.resolve(p0) === path.resolve(fX)) throw Object.assign(new Error('a placed refusal'), { code: 'EIO' }); return realRead.call(this, p0, ...a); };
+  // B-54e3: the tick's files are read off the loop first (fs.promises), a file no round asked before on it: the refusal stands on both roads
+  const realRead = fs.readFileSync, realOff = fs.promises.readFile, refusal = (p0) => typeof p0 === 'string' && path.resolve(p0) === path.resolve(fX);
+  fs.readFileSync = function (p0, ...a) { if (refusal(p0)) throw Object.assign(new Error('a placed refusal'), { code: 'EIO' }); return realRead.call(this, p0, ...a); };
+  fs.promises.readFile = async function (p0, ...a) { if (refusal(p0)) throw Object.assign(new Error('a placed refusal'), { code: 'EIO' }); return realOff.call(this, p0, ...a); };
   let refused = null;
-  try { refused = await tickOnce('refused'); } finally { fs.readFileSync = realRead; }
+  try { refused = await tickOnce('refused'); } finally { fs.readFileSync = realRead; fs.promises.readFile = realOff; }
   fs.writeFileSync(fX, '{"fiveHour":{"utilization":0.2,"resets');   // r3285 (8): TORN BYTES — the ordinary first read (its write starts the file again)
   await refreshFolder();
   const torn = await tickOnce('torn');

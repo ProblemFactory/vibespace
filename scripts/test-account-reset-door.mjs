@@ -308,6 +308,8 @@ function engineWorld(T, { def = 'B', fableA = 1.0, fableB = 1.0, ar = null, prob
 // in the raw-usable / estimated-dead band (12 % left raw; 4 % by its burn: the estimate = the reading + 8 points; the hot line is
 // 10 % left). `learning` = the member on its first learn (no estimate; basisRaw true for any set that holds it); `pool2` = a
 // second pool listing only B (it shares B with the first)
+/** the next turn's round has decided (B-54e3: its files are read off the loop first; an older tree decides in the turn itself) */
+const decided = async (w) => { for (let k = 0; k < 2; k++) await new Promise((res) => setImmediate(res)); if (typeof w.eng._poolRoundsSettled === 'function') await w.eng._poolRoundsSettled(); };
 function basisWorld(T, { learning = 'C', pool2 = false, onProbe = null, tags = ['A', 'B', 'C'], rd = {}, def = 'A', more = [], onFire = null } = {}) {
   const r = reqOf(T);
   const engMod = r('./src/server/usage-pool-engine.js'), { AccountManager } = r('./src/accounts.js'), { ClaudeCodeAdapter } = r('./src/adapters/claude-code.js');
@@ -1742,17 +1744,17 @@ const LEGS = {
   // moves s1 (said once); (c) one synchronous run reads one basis even across the memo's second; the estimator's basisGen
   // moves when rates land and when a fold throws
   async 'basis-flip'(T) {
-    const MODEL = 'claude-sonnet-4-5', rows = [], tick = () => new Promise((res) => setImmediate(res));
+    const MODEL = 'claude-sonnet-4-5', rows = [];
     { let w = null, s1 = null, keptBefore = null;
       w = basisWorld(T, { learning: 'C', onProbe: () => { keptBefore = w.linkOf('s1'); w.learnLands(); } });
       s1 = w.mkSession('s1', 'A');
-      const fire = await quiet(async () => { const f = await w.eng.beforeAutoResumeFire('s1', s1); await tick(); await tick(); return f; }); // its flip's own re-decision runs here too
+      const fire = await quiet(async () => { const f = await w.eng.beforeAutoResumeFire('s1', s1); await decided(w); return f; }); // its flip's own re-decision runs here too
       const held = w.arms.filter((x) => x.why).length, after = w.linkOf('s1');
       rows.push({ ok: keptBefore === 'A' && fire.r === true && after === 'C' && held === 0, text: `a learn landing during the gate's probe: the gate's pass kept s1 on ${keptBefore}; the continue ${fire.r === true ? 'fired' : 'HELD'} on ${after} (${held} re-arm${held === 1 ? '' : 's'})` }); }
     { const w = basisWorld(T, { learning: 'C' }); w.mkSession('s1', 'A');
       await quiet(() => w.eng.maybePoolAutoSwitchForPool(w.P, { force: true }));
       const kept = w.linkOf('s1');
-      const q = await quiet(async () => { w.learnLands(); w.eng.poolReadCache(w.P)(w.id.B); await tick(); await tick(); });
+      const q = await quiet(async () => { w.learnLands(); w.eng.poolReadCache(w.P)(w.id.B); await decided(w); });
       const said = q.lines.filter((l) => /the pool decides again on that basis/.test(l)).length;
       rows.push({ ok: kept === 'A' && w.linkOf('s1') === 'C' && said === 1, text: `a landing no gate asks about: s1 kept on ${kept} raw, then on ${w.linkOf('s1')} the turn after the next read (said ${said}×)` }); }
     { const w = basisWorld(T, { learning: 'C' });
@@ -1772,7 +1774,7 @@ const LEGS = {
   // compared ids moving inside the memo's second build the fact again; (8) an estimated → raw flip is decided again too;
   // (9) a pass started inside the loop ends the loop's reuse of its own reads
   async 'pool-own'(T) {
-    const MODEL = 'claude-sonnet-4-5', rows = [], tick = () => new Promise((res) => setImmediate(res)), n = (ls, re) => ls.filter((l) => re.test(l)).length, ABCD = ['A', 'B', 'C', 'D'];
+    const MODEL = 'claude-sonnet-4-5', rows = [], n = (ls, re) => ls.filter((l) => re.test(l)).length, ABCD = ['A', 'B', 'C', 'D'];
     { const w = basisWorld(T, { learning: 'D', tags: ABCD, more: [['pool-q', ['B', 'D']]] }); const s1 = w.mkSession('s1', 'A');
       const ch = w.tagOf((await quiet(() => w.eng.poolChooserForModel(w.P, { model: MODEL }))).r);
       await quiet(() => w.eng.maybePoolAutoSwitchForPool(w.P, { force: true }));
@@ -1788,20 +1790,20 @@ const LEGS = {
     { const w = basisWorld(T, { learning: 'C', rd: { B: 1.0 }, def: 'B' }); w.mkSession('s2', 'A');
       await quiet(() => w.eng.maybePoolAutoSwitchForPool(w.P, { force: true }));
       const def = w.defaultOf(), kept = w.linkOf('s2');
-      await quiet(async () => { w.learnLands(); w.eng.poolReadCache(w.P)(w.id.A); await tick(); await tick(); });
+      await quiet(async () => { w.learnLands(); w.eng.poolReadCache(w.P)(w.id.A); await decided(w); });
       rows.push({ ok: def !== 'B' && kept === 'A' && w.linkOf('s2') !== 'A', text: `a flip right after a default switch (the default moved B→${def}, the pool's 10 s gate stamped): s2 kept on ${kept} raw, then on ${w.linkOf('s2')} — the flip's pass is forced` }); }
     { const w = basisWorld(T, { learning: 'C' }); w.mkSession('s1', 'A'); await quiet(() => w.eng.maybePoolAutoSwitchForPool(w.P, { force: true }));
-      const q = await quiet(async () => { w.learnLands(); w.eng.maybePoolAutoSwitchForPool(w.P, { force: true }); await tick(); await tick(); });
+      const q = await quiet(async () => { w.learnLands(); w.eng.maybePoolAutoSwitchForPool(w.P, { force: true }); await decided(w); });
       const own = n(q.lines, /this pass decides on that basis/), again = n(q.lines, /the pool decides again on that basis/);
       rows.push({ ok: own === 1 && again === 0 && w.linkOf('s1') === 'C', text: `a flip the pool's own pass finds: said by it ${own}×, a second pass ${again}×, s1 on ${w.linkOf('s1')}` }); }
     { const w = basisWorld(T, { learning: 'C' }); w.mkSession('s1', 'A'); await quiet(() => w.eng.maybePoolAutoSwitchForPool(w.P, { force: true }));
-      let inRun = null; await quiet(async () => { w.learnLands(); w.eng.poolReadCache(w.P)(w.id.B); inRun = w.linkOf('s1'); await tick(); await tick(); });
+      let inRun = null; await quiet(async () => { w.learnLands(); w.eng.poolReadCache(w.P)(w.id.B); inRun = w.linkOf('s1'); await decided(w); });
       rows.push({ ok: inRun === 'A' && w.linkOf('s1') === 'C', text: `a reader that finds a flip: s1 on ${inRun} when its run ends, on ${w.linkOf('s1')} the turn after` }); }
     for (const kase of ['pass', 'read']) {
       const w = basisWorld(T, { learning: 'D', tags: ABCD }); w.mkSession('s1', 'A');
       const q = await quiet(async () => { const warm = w.viewOf(w.eng.poolReadCache(w.P)); w.am.updatePool(w.P, { members: ABCD.map((t) => w.id[t]) });
         if (kase === 'pass') w.eng.maybePoolAutoSwitchForPool(w.P, { force: true }); else w.eng.poolReadCache(w.P)(w.id.B);
-        await tick(); await tick(); return warm; });
+        await decided(w); return warm; });
       const said = n(q.lines, kase === 'pass' ? /this pass decides on that basis/ : /the pool decides again on that basis/);
       rows.push({ ok: q.r === 'A:96e B:58e C:38e' && w.linkOf('s1') === 'A' && said === 1, text: `D (learning) joins P inside the memo's second (warm: ${q.r}), then ${kase === 'pass' ? 'a pass' : 'a reader'}: s1 on ${w.linkOf('s1')}, the estimated → raw flip said ${said}×` });
     }
@@ -2317,10 +2319,10 @@ if (CONTROLS) {
     ['verdict-no-pool', 'K1\'s wrong side: the verdict reads with no pool (the .397 tip\'s)', "const read = poolReadCache(a && a.type === 'pooled' ? scope : sessionPoolOf(session));", 'const read = poolReadCache(null);', 'one-basis'],
     ['no-gen', 'a learn that landed is not seen until the memo\'s second is up', 'if (m && m.sig === sig && m.gen === gen && (', 'if (m && m.sig === sig && (', 'basis-flip'],
     ['no-hold', 'the fact not held for the run that read it (the memo\'s second can split one decision)', 'm.gen === gen && (m.run === run ||', 'm.gen === gen && (false ||', 'basis-flip'],
-    ['no-kick', 'a flip another reader finds is not decided again', 'if (pass) sayBasisFlip(poolId, raw, true); else setImmediate(() => redecideOnBasis(poolId, raw));', 'if (pass) sayBasisFlip(poolId, raw, true);', 'basis-flip'],
+    ['no-kick', 'a flip another reader finds is not decided again', 'if (pass) sayBasisFlip(poolId, raw, true); else setImmediate(() => poolRound(() => redecideOnBasis(poolId, raw)));', 'if (pass) sayBasisFlip(poolId, raw, true);', 'basis-flip'],
     ['kick-unforced', 'the flip\'s pass not forced (the pool\'s 10 s gate swallows it)', '    maybePoolAutoSwitchForPool(pid, { force: true });\n  } catch { }\n}', '    maybePoolAutoSwitchForPool(pid);\n  } catch { }\n}', 'pool-own'],
     ['kick-self', 'a flip the pool\'s own pass finds also schedules a second pass', 'if (pass) sayBasisFlip(poolId, raw, true); else setImmediate(', 'if (pass) { sayBasisFlip(poolId, raw, true); setImmediate(() => redecideOnBasis(poolId, raw)); } else setImmediate(', 'pool-own'],
-    ['kick-sync', 'the flip decided inside the reader\'s own run', 'else setImmediate(() => redecideOnBasis(poolId, raw));', 'else redecideOnBasis(poolId, raw);', 'pool-own'],
+    ['kick-sync', 'the flip decided inside the reader\'s own run', 'else setImmediate(() => poolRound(() => redecideOnBasis(poolId, raw)));', 'else redecideOnBasis(poolId, raw);', 'pool-own'],
     ['ids-unwatched', 'the memo kept when what the pool compares changed', 'if (m && m.sig === sig && m.gen === gen && (', 'if (m && m.gen === gen && (', 'pool-own'],
     ['only-landing', 'only raw → estimated flips decided again', 'if (m && m.raw !== raw) {', 'if (m && m.raw === true && raw === false) {', 'pool-own'],
     ['no-passgen', 'the loop reuses its reads after a pass started inside it', 'const pr = _passGen === passGen ? passReads.get(sid) : null;', 'const pr = passReads.get(sid);', 'pool-own'],

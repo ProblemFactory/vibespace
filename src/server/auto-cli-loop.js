@@ -80,6 +80,7 @@
 const fs = require('fs');
 const path = require('path');
 const usageWrite = require('../usage-cache-write.js');   // lane lg-store-writes U6.4: a reading is read through the cache module
+const RR = require('../run-reads.js');   // B-54e3: the tick's files read off the loop right before its one synchronous segment
 const { decideCliRefresh, cliRefreshWhy, projectionReadsAfter, projectionBucketBought, PROJECTION_WINDOW_MS } = require('../account-pool-auto.js');
 const { cliRefreshDrift } = require('../usage-estimator.js');
 const { withOwnAbsence } = require('../quota-model.js'); // PURE: a sibling's 5h window never outranks this account's «no 5h limit»
@@ -201,6 +202,7 @@ function createAutoCliLoop(d) {
   const now0 = (d.now || Date.now)();
   const clock = d.now || Date.now, rand = d.rand || Math.random;
   const log = d.log || ((l) => console.log(l)), warn = d.warn || ((l) => console.warn(l));
+  const tickReads = RR.lane('the automatic usage check', { log: warn });
   const st = loadState(d.dataDir, now0, warn);
   if (!st.said) st.said = new Map(); // a state built by hand (a suite's in-memory copy) carries no say-memory
   if (!st.idRefused) st.idRefused = new Map();
@@ -337,6 +339,10 @@ function createAutoCliLoop(d) {
       // seen by the next tick exactly as before.
       let billing;
       const billingIndex = () => (billing === undefined ? (billing = d.projectionBillingIndex ? d.projectionBillingIndex() : null) : billing);
+      // B-54e3 (主开发 r15710): the segment's files (the readings, the links, the sign-in files) are read OFF the loop right before it, as
+      // they stand then (src/run-reads.js READ AHEAD); files that do not answer: no pick is made, no usage read this tick
+      const looked = await tickReads.ahead(() => {
+      now = Math.max(now, clock());   // the segment's instant: never before the stamps clamped above
       for (const a of (d.accounts.decisionList({ since: factsSince }).accounts || [])) {
         if (probeEligibility(a) === SIGNIN_UNKNOWN) continue;   // no attempt, no failure, nothing said (a skipped probe costs nothing)
         if (a.type !== 'subscription' || a.pooled || capsOf(a.backend).quotaProbe !== 'cli-usage' || unprobeable(a, now) || !d.autoCliReady(a.id)) continue; // auto-cli spawns `claude -p /usage` — claude accounts only, an account the probe cannot PROVE is never sent (oat-only / no login — unprobeable, lane auto-cli-oat-unprobeable), and NOT READY IS NOT FAILED (autoCliReady, 2026-09-08)
@@ -347,7 +353,7 @@ function createAutoCliLoop(d) {
         // age: one probe at most, no catch-up burst). Not there, or torn bytes: the ordinary first read (no reading) — that read's
         // write keeps torn bytes aside and starts the file again
         let readFailed = false;
-        try { raw = usageWrite.readCacheJson(path.join(d.USAGE_CACHE_DIR, a.id + '.json')); } catch (e) { raw = null; readFailed = !!e && e.code !== 'ENOENT' && !(e instanceof SyntaxError); }
+        try { raw = usageWrite.readCacheJson(path.join(d.USAGE_CACHE_DIR, a.id + '.json'), { via: RR }); } catch (e) { raw = null; readFailed = !!e && e.code !== 'ENOENT' && !(e instanceof SyntaxError); }
         if (readFailed) continue;
         const ownFetchedAt = (raw && raw.fetchedAt) || 0;   // the row's OWN reading's age: the pick inside a pacing set rotates on it (r3680)
         try {
@@ -386,6 +392,8 @@ function createAutoCliLoop(d) {
         // a crossing before the next scheduled read asks this same rung now — once per BUCKET (projLabel/projResetsAt vs projReads, quota r2)
         list.push({ key: a.id, fetchedAt: raw?.fetchedAt || 0, ownFetchedAt, lastAttemptAt: Math.max(...mem.map((x) => Math.max(attempts.get(x) || 0, d.lastMemberReadAt(x) || 0))), estDriftPct: dr.triggerDrift, activeBurn: dr.moved, drift: dr.drift, rolled: dr.rolled, projCrossInMs: pj ? pj.inMs : null, estBurnPtPerMin: pj ? pj.burnPtPerMin : 0, projLabel: pj ? pj.label : null, projResetsAt: pj ? (pj.resetsAt || 0) : 0, projReads: reads, projReadCrossAt: lastBoughtInstant(reads), pj, mem });
       }
+      });
+      if (!looked.ran) return;   // said by the lane, once
       const picks = decideCliRefresh(list, now, { maxAgeMs: 45 * 60e3 * jitter, idleMaxAgeMs }); const attemptWas = new Map(picks.map((k) => [k, attempts.get(k)]));   // B-360d: given back if the door could not read the sign-in
       for (const key of picks) {
         const it = list.find((x) => x.key === key), why = cliRefreshWhy(it && { ...it, lastAttemptAt: 0 }, now, { maxAgeMs: 45 * 60e3 * jitter, idleMaxAgeMs }); // the pick's own reason (the attempt floor already passed)

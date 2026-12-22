@@ -64,7 +64,18 @@ function create({ app, rootDir, USAGE_CACHE_DIR, activeSessions, wss, WS_OPEN, g
   // refreshes (fs.promises: usage-routes' 30-s pass, a request's, this engine's sweep) whose reply the groups read; the hub's own
   // writes replace their entries at once
   const usageFolder = require('../usage-cache-folder.js').forDir(USAGE_CACHE_DIR, { log: (m) => console.log(m) });
-  RR.watch(USAGE_CACHE_DIR);   // B-403e: the readings folder — each reading asked once per synchronous run (a pass, a record, a broadcast)
+  RR.watch(USAGE_CACHE_DIR, { flat: true });   // B-403e: the readings folder — each reading asked once per synchronous run (a pass, a record, a broadcast); flat: its files are read by their own names, no link among them
+  // B-54e3 (主开发 r15710): THE ROUNDS THAT BEGIN OF THEMSELVES READ THEIR FILES OFF THE LOOP, right before they decide (src/run-reads.js
+  // READ AHEAD) — the readings, the links and the sign-in files as they stand then, never a kept copy of them. A round whose files do
+  // not answer is left out: no account is moved; what it owed is decided by the 30-second pass, which asks for every automatic pool
+  const sweepReads = RR.lane('the pools\' sweep for removed members');
+  const poolReads = RR.lane('the pools\' round');
+  let roundsOut = Promise.resolve();   // every round asked so far has decided or was left out (a leg waits for it)
+  const poolRound = (fn) => {
+    const p = poolReads.ahead(fn).catch((e) => { console.warn('[pool] a round of the pools failed:', (e && (e.code || e.name)) || 'error'); return { ran: false }; });
+    roundsOut = Promise.all([roundsOut, p]).then(() => { });
+    return p;
+  };
   // the model facts' broadcaster (lane fable-52-cli-321): a verdict reached on either feed (a refusal) is told at once
   try { const MA = require('./model-ask.js'); MA.useBroadcast((s) => MA.broadcastFacts(s, s._webuiId, broadcastToSession)); } catch { }
   // late-bound singletons: created after this module in boot order, used only
@@ -682,7 +693,7 @@ function poolBasisRaw(poolId, { pass = false } = {}) {
   if (m && m.sig === sig && m.gen === gen && (m.run === run || (t >= m.at && t - m.at < BASIS_MEMO_MS))) { m.run = run; return m.raw; } // held for its run and its second — while nothing it compares and nothing the estimator says moved
   let raw = false; try { raw = !!(ids.length && usageEstimator.basisRaw && usageEstimator.basisRaw(ids)); } catch { raw = false; }
   _basisOf.set(poolId, { at: t, gen, sig, raw, run });
-  if (m && m.raw !== raw) { if (pass) sayBasisFlip(poolId, raw, true); else setImmediate(() => redecideOnBasis(poolId, raw)); }
+  if (m && m.raw !== raw) { if (pass) sayBasisFlip(poolId, raw, true); else setImmediate(() => poolRound(() => redecideOnBasis(poolId, raw))); }
   return raw;
 }
 function sayBasisFlip(pid, raw, byPass) {
@@ -6051,7 +6062,7 @@ function markTryAnswered(sid, session, mp, { sigs = [], slot = null, said = null
   markTryRow(mp.member, { kind: 'served', title: mp.title || null, at, ...(done.length ? {} : { none: true }) });   // r8829 (3): «confirmed» only when a part was
   console.log(`[pool] ${sid}: the reset mark's try on ${mp.member} was SERVED (${fam0}) — ${done.length ? done.map((l) => quotaModel.laneText(l)).join(', ') + ' confirmed' : 'nothing still marked to confirm: a reading answered the mark first'}; the pool decides its conversations again`);
   // the pool moves by its own machinery: one pass of each pool listing M
-  setImmediate(() => { for (const a of memberPoolsOf(mp.member)) { try { _poolAutoLast.delete(a.id); maybePoolAutoSwitchForPool(a.id, { force: true }); } catch { } } });
+  setImmediate(() => poolRound(() => { for (const a of memberPoolsOf(mp.member)) { try { _poolAutoLast.delete(a.id); maybePoolAutoSwitchForPool(a.id, { force: true }); } catch { } } }));
 }
 function claimPressTest(key, lanes, { pressed = null } = {}) {
   const ar = getAutoResume();
@@ -9621,17 +9632,21 @@ function kickPoolEval({ kick = true } = {}) {
   if (kick && now - _poolEvalKickAt < 5000) return;   // the hub-wide 5 s throttle holds KICKS only
   if (kick) _poolEvalKickAt = now;   // an owed ask never stamps it: a kick after one meets the kicks' gate (and its re-run), as before
   const pass = _poolEvalPending = { kick };
-  setImmediate(() => {
+  const evaluate = (pools) => {
     _poolEvalPending = null;
-    try {
-      for (const a of accounts.list().accounts || []) {
-        if (a.type === 'pooled' && a.auto) { try { maybePoolAutoSwitchForPool(a.id, pass.kick ? { kick: true } : undefined); } catch { } }   // B-37f9: a KICK — the evaluation gate holds it
-      }
-    } catch { }
+    for (const a of pools) { try { maybePoolAutoSwitchForPool(a.id, pass.kick ? { kick: true } : undefined); } catch { } }   // B-37f9: a KICK — the evaluation gate holds it
     try { sweepResetCreditAsks(); } catch { } // an ask item whose carrier is gone (r3)
     try { rereadResetCreditTries('pass'); } catch { } // B-f276's remainder (r1702 (2)): a held attempts file read again at the pool's own pass
+  };
+  setImmediate(() => {
+    const pools = automaticPools();
+    if (!pools.length || (pass.kick && pools.every(kickHeld))) return evaluate(pools);   // B-54e3: no pool to decide, or every gate holds this kick: it asks no file, so none is read for it
+    poolRound(() => evaluate(automaticPools())).then(() => { if (_poolEvalPending === pass) _poolEvalPending = null; });   // B-54e3: its files read off the loop first; an ask made meanwhile rides it
   });
 }
+const automaticPools = () => { try { return (accounts.list().accounts || []).filter((a) => a.type === 'pooled' && a.auto); } catch { return []; } };
+/** would the pool's gates hold a kick now? (memory only: the same two tests maybePoolAutoSwitchForPool makes; a member-bound pool has none) */
+const kickHeld = (a) => { const now = Date.now(); return !a.memberBound && ((now - (_poolAutoLast.get(a.id) || 0)) < 10000 || !evalGateOpen({ now, last: _poolEvalAt.get(a.id) })); };
 // WORKFLOW usage tailer (2.266.0, user question "不能拦截workflow agents吗"):
 // workflow agents are IN-PROCESS API calls writing FILE-ONLY transcripts —
 // there is no process to wrap — but tailing the run dir is the same thing at
@@ -9704,17 +9719,22 @@ async function poolPass() {   // B-ca30 unit 1 (r9431 must 3): named — the 30-
   // THE STALE-LINK SWEEP first, for EVERY pool (2026-09-28): a member the pool no
   // longer lists stops serving on this tick whatever the placement mode
   const rosters = new Map(); // ONE roster per pool for this tick: the sweep and the evaluation share it (acceptance r3)
-  try { sweepNonMemberLinks({ rosters }); } catch { }
   try {
-    const pools = (accounts.list().accounts || []).filter((a) => a.type === 'pooled' && a.auto);
-    try { closeTerminalPayingItems(); } catch { }   // B-ca30 unit 1 (r9431 must 3): the terminal-paying notice's end on EVERY pass, before the «no automatic pool» return — its filing roads need no automatic pool
+    // B-54e3: each half's files are read off the loop right before it runs; a half whose files do not answer is left out, and so is what follows it
+    const swept = await sweepReads.ahead(() => {
+      try { sweepNonMemberLinks({ rosters }); } catch { }
+      const autos = automaticPools();
+      try { closeTerminalPayingItems(); } catch { }   // B-ca30 unit 1 (r9431 must 3): the terminal-paying notice's end on EVERY pass, before the «no automatic pool» return — its filing roads need no automatic pool
+      return autos;
+    });
+    const pools = swept.ran ? swept.value : [];
     if (!pools.length) return;
     // freshen the odometer first (incremental, 15s-throttled) — and read it
     // only once the walk has SETTLED: the scan yields every MiB (perf ⑥), and
     // an odometer read mid-walk would decide on a ledger missing its newest
     // bytes (or re-decide on the one a scan in flight is about to commit)
     try { usageHistory.scan(); await usageHistory.scanSettled(); } catch { }
-    for (const a of pools) { try { maybePoolAutoSwitchForPool(a.id, { rosters }); } catch { } }
+    await poolRound(() => { for (const a of pools) { try { maybePoolAutoSwitchForPool(a.id, { rosters }); } catch { } } });
   } catch { }
   // 30s (was 60s): the 2026-08-09 #2 exhaustion burned HALF the Fable bucket
   // between two ticks (12 concurrent maxed-context agents ≈ $100+/min) — a
@@ -12862,7 +12882,7 @@ function projectionRereadFor(memberId, nowMs = Date.now(), billing = null) {
 function poolKickRerun(poolId) {
   const tm = _poolKickTrail.get(poolId); if (tm) clearTimeout(tm);   // a seam call while the timer is live runs ONCE
   _poolKickTrail.delete(poolId);
-  try { maybePoolAutoSwitchForPool(poolId, { kick: true }); } catch { }
+  return poolRound(() => { maybePoolAutoSwitchForPool(poolId, { kick: true }); });   // B-54e3: its files read off the loop first
 }
 function maybePoolAutoSwitchForPool(poolId, { force = false, now: nowIn = null, rosters = null, kick = false, only = null } = {}) {
   try {
@@ -13410,6 +13430,7 @@ function maybeStopOnFallback(session, id, from, to) {
     repairIdentityAnchors, // B-855a c2: the STANDING identity repair (boot + POST /api/usage/repair-identity)
     oatIdentity, oatIdentityAttach, oatRebind, oatAnswer, tokenSpentBy, tokenGenOf, readingRoad, oatRoadOf, // lane oat-identity-postcheck: the long-lived token's identity post-check (the account routes wire its store hook + the re-bind door + the owner's answer); tokenGenOf = WHICH token a reading was produced with (lane oat-identity-fix)
     _poolPass: poolPass,   // B-ca30 unit 1 (r9431 must 3): the 30-second pass, for the leg that drives it
+    _poolRoundsSettled: () => roundsOut,   // B-54e3: a leg waits for a kick's or a flip's round (its files are read off the loop first)
     closeTerminalPayingItems,   // B-ca30 unit 1: the terminal-paying item's end (the pool's pass calls it; its legs too)
     terminalMovePlan, pressTerminalMove,   // B-ca30 unit 2: the press on that item (its plan, read-only; the press), handed to the routes
     hasOwnPoolLink,   // B-87fd (3) r9377: the own-link predicate setConversationPin re-points by, handed to the chip (server.js sessionAuth)

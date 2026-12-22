@@ -179,7 +179,7 @@ console.log('⑥ A BASIS FLIP FOUND BY A STOP\'S RUN is decided for the whole po
     const t0 = w.tally();
     await turn(); w.wind(); quiet(() => w.eng.noteTurnStopped(w.sessions.get('conv-0')));
     const t1 = w.tally();
-    await turn(); await turn();   // the next turn of the loop (redecideOnBasis is queued by setImmediate)
+    await turn(); await turn(); await w.eng._poolRoundsSettled();   // the next turn's round (redecideOnBasis is queued by setImmediate; its files are read off the loop first)
     const t2 = w.tally();
     return { planted: true, S, stop: { session: t1.session - t0.session, pool: t1.pool - t0.pool }, next: { session: t2.session - t1.session, pool: t2.pool - t1.pool } };
   };
