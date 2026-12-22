@@ -365,37 +365,48 @@ const S2 = [...Array(40)].map((_, i) => 9000 + i);
 // the REAL writer over a stand-in thread that runs the REAL writeJob after a PLACED hold (scripts/fixtures/store-stand-writer.cjs):
 // a synchronous flush waits past a quarter of a second ⇒ ONE line with the store's code name, how long, the kind of caller, and
 // whether it landed; a wait behind another store's write names the store asked for; a short wait says nothing; RED: the release
+// 主开发 r15353: EVERY LENGTH IS PLACED on the writer's own clock, never read from the machine's (run 9dc978d26-20261222065853-both, twelve lanes: an
+// unheld write took 0.26 s and the «short» wait was said). The clock goes on 300 ms a read while the leg's HELD write is not on disk, and
+// stands otherwise: a wait on a held write is a long one, a wait on any other is none, whatever the machine does
 console.log('⑤ the loop\'s wait on a store\'s write names the store (主开发 r7856 (2))');
 {
   const SW = require(path.join(REPO, 'src/store-writer.js'));
   const SAND = require(path.join(REPO, 'scripts/fixtures/store-stand-writer.cjs')).make(path.join(dirOf('stand'), 'ctl'));
   const waitScene = (Mod, { full = true } = {}) => {
-    const d = dirOf('wait'), lines = [], W = Mod.create({ log: { warn: (l) => lines.push(String(l)), log() { } }, workerPath: SAND.path });
-    const fileOf = (n) => path.join(d, n), said = () => lines.filter((l) => l.includes('the main loop WAITED'));
+    const d = dirOf('wait'), lines = [], fileOf = (n) => path.join(d, n);
+    let t = 1e9, slow = null;   // slow: the held write the loop waits on → { base, bytes, lift: the read at which its hold is lifted }
+    const onDisk = (x) => { try { return fs.readFileSync(fileOf(x.base), 'utf8') === x.bytes; } catch { return false; } };
+    const clock = () => { if (slow && onDisk(slow)) slow = null; if (slow) { t += 300; if (++slow.n === slow.lift) SAND.unhold(slow.base); } return t; };
+    const held = (base, bytes, lift) => { slow = { base, bytes, lift, n: 0 }; };
+    const W = Mod.create({ log: { warn: (l) => lines.push(String(l)), log() { } }, workerPath: SAND.path, now: clock });
+    const LIFT = 12, said = () => lines.filter((l) => l.includes('the main loop WAITED'));
     try {
-      SAND.hold('wait-a.json', 300);   // (1) a write held 300 ms, landed within the bound
+      SAND.holdUntil('wait-a.json'); held('wait-a.json', '{"a":1}', LIFT);   // (1) a write held, then landed far within the bound
       W.dirty(fileOf('wait-a.json'), { produce: () => '{"a":1}' });
-      W.flushSync([fileOf('wait-a.json')], { waitedBy: 'a person\'s press (the suite)' });
+      W.flushSync([fileOf('wait-a.json')], { budgetMs: 600000, waitedBy: 'a person\'s press (the suite)' });
       const one = said().slice();
-      SAND.hold('wait-b.json', 700);   // (2) a write held past its bound of 300 ms
+      SAND.holdUntil('wait-b.json'); held('wait-b.json', '{"b":1}', Infinity);   // (2) a write held past its bound (fifteen reads of the clock)
       W.dirty(fileOf('wait-b.json'), { produce: () => '{"b":1}' });
-      W.flushSync([fileOf('wait-b.json')], { budgetMs: 300, waitedBy: 'a close (the suite)' });
+      W.flushSync([fileOf('wait-b.json')], { budgetMs: 4500, waitedBy: 'a close (the suite)' });
       const two = said().slice(one.length);
-      W.dirty(fileOf('wait-c.json'), { produce: () => '{"c":1}' });   // (3) another store's write, behind b's still in flight
-      W.flushSync([fileOf('wait-c.json')], { budgetMs: 3000, waitedBy: 'a migration (the suite)' });
+      held('wait-b.json', '{"b":1}', LIFT);   // (3) another store's write, behind b's still in flight: b's hold is lifted while the loop waits
+      W.dirty(fileOf('wait-c.json'), { produce: () => '{"c":1}' });
+      W.flushSync([fileOf('wait-c.json')], { budgetMs: 600000, waitedBy: 'a migration (the suite)' });
       const three = said().slice(one.length + two.length);
       if (!full) return { one, two, three, four: [], five: [], all: lines };   // the red needs (1)–(3) only
-      W.dirty(fileOf('wait-d.json'), { produce: () => '{"d":1}' });   // (4) an unheld write: a short wait, nothing said
+      W.dirty(fileOf('wait-d.json'), { produce: () => '{"d":1}' });   // (4) an unheld write: the clock stands, a wait of no length — nothing said
       W.flushSync([fileOf('wait-d.json')], { waitedBy: 'a person\'s press (the suite)' });
       const four = said().slice(one.length + two.length + three.length);
-      SAND.hold('wait-a.json', 300);   // (5) the same store and the same kind of caller again within the minute: not said again
-      W.dirty(fileOf('wait-a.json'), { produce: () => '{"a":2}' });
-      W.flushSync([fileOf('wait-a.json')], { waitedBy: 'a person\'s press (the suite)' });
+      SAND.holdUntil('wait-a.json'); held('wait-a.json', '{"a":2}', LIFT);   // (5) the same store and the same kind of caller again within the minute: not said again
+      const t5 = t; W.dirty(fileOf('wait-a.json'), { produce: () => '{"a":2}' });
+      W.flushSync([fileOf('wait-a.json')], { budgetMs: 600000, waitedBy: 'a person\'s press (the suite)' });
       const five = said().slice(one.length + two.length + three.length + four.length);
-      return { one, two, three, four, five, all: lines };
-    } finally { SAND.unhold && SAND.unhold('wait-a.json'); try { W.stop(); } catch { } }
+      return { one, two, three, four, five, waited5: t - t5, since1: t - 1e9, holds: ['wait-a.json', 'wait-b.json'].map((b) => SAND.applied(b).length).join(), all: lines };
+    } finally { SAND.unhold('wait-a.json'); SAND.unhold('wait-b.json'); try { W.stop(); } catch { } }
   };
   const got = waitScene(SW);
+  // the scene is read before its lines are: three holds in force, the second wait on a long one and inside the first line's minute — else NOT FORMED, a red of its own
+  ok(got.holds === '2,1' && got.waited5 >= 600 && got.since1 < 60000, `⑤ THE SCENE FORMED (else the legs below judge nothing): the holds applied (${got.holds}), the repeated wait ${got.waited5} ms long, all within ${got.since1} ms of the writer's clock`, got);
   const secs = (l) => Number((/WAITED (\d+\.\d+) s/.exec(l || '') || [])[1]);
   ok(got.one.length === 1 && /WAITED \d+\.\d+ s on wait-a\.json's write \(a person's press \(the suite\)\) — it landed$/.test(got.one[0]) && secs(got.one[0]) >= 0.25 && !got.one[0].includes(path.sep + 'wait-a'),
     `⑤ a synchronous flush that waited on a held write says ONE line by the store's name, how long, the caller's kind, landed: «${got.one[0]}»`, got.all);

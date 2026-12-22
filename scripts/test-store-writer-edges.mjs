@@ -189,7 +189,7 @@ try {
       w.dirty(store, { name: 'restart', produce: () => JSON.stringify({ lockStood: fs.existsSync(lock) }), debounceMs: 0, urgent: true });
       const pr = w.removeAfter(lock, { after: [store], answer: (r) => ans.push(r) });   // asked while the lane's whole write is in flight on a thread that will die
       res = await Promise.race([pr, sleep(4000).then(() => 'timeout')]);
-      landed = await w.durable(store, { timeoutMs: 2000 }); try { lockAtLanding = JSON.parse(fs.readFileSync(store, 'utf8')).lockStood; } catch { lockAtLanding = null; }
+      landed = await w.durable(store, { timeoutMs: 20000 }); try { lockAtLanding = JSON.parse(fs.readFileSync(store, 'utf8')).lockStood; } catch { lockAtLanding = null; }
     } finally { try { w.stop(); } catch { } }
     ok(res && res.removed === true && ans.length === 1 && landed === true && lockAtLanding === true && st.starts() === 2, `A REMOVAL WAITS WHILE ITS LANE's THREAD IS LOST AND STARTED AGAIN: asked while the store's write was in flight on a thread that died, it waited for that store to land on the next thread (its bytes made with the lock still standing), then ran there — ONE answer, removed`, { res, ans: ans.length, landed, lockAtLanding, starts: st.starts() });
   }

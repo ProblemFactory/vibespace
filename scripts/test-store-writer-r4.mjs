@@ -210,7 +210,7 @@ parentPort.on('message', (m) => {
       const before = said.filter((l) => /past its bound/.test(l)).length;
       fs.unlinkSync(path.join(dir, 'blockix'));
       st.index.flush();   // the index LANDS now (its own flush — not its 1 s retry backoff)
-      for (let k = 0; k < 40 && !fs.readFileSync(path.join(dir, 'index.json'), 'utf8').includes('n5'); k++) await sl(25);
+      for (let k = 0; k < 800 && !fs.readFileSync(path.join(dir, 'index.json'), 'utf8').includes('n5'); k++) await sl(25);
       const landedAt = said.length;
       for (let i = 0; i < 6; i++) { try { await st.index.update(() => { st.index.entry('a', 'b0').note = 'm' + i + 'y'.repeat(400); }, { durable: true }); } catch { } }
       const after = said.slice(landedAt).filter((l) => /past its bound/.test(l));
@@ -221,7 +221,7 @@ parentPort.on('message', (m) => {
     const w = SW.create({ log: { warn() {} } });
     const st = CS.createChannelStore({ dir, log: { warn() {}, log() {} }, writer: w });
     await st.index.update(() => { st.index.entry('a', 'w0').title = 'whole'; }); st.index.flush();
-    for (let k = 0; k < 40 && !fs.existsSync(path.join(dir, 'index.json')); k++) await sl(25);
+    for (let k = 0; k < 800 && !fs.existsSync(path.join(dir, 'index.json')); k++) await sl(25);
     try { st.close(); } catch { } w.stop();
     const ix = JSON.parse(fs.readFileSync(path.join(dir, 'index.json'), 'utf8')), seq = Number(ix.actsSeq) || 0;
     fs.writeFileSync(path.join(dir, 'index-acts.ndjson'), JSON.stringify({ seq: seq + 1, rows: { 'a/w0': { title: 'partial' } } }) + '\n' + JSON.stringify({ seq: seq + 2, rows: {}, top: { updatedAt: { not: 'a number' } } }) + '\n');
@@ -495,7 +495,7 @@ parentPort.on('message', (m) => {
     const atBound = { seen: seen.slice(), answered: answered.slice(), r: await p };
     v = 2; w.dirty(f, { produce: () => `{"v":${v}}` });   // a later change while it is held
     fs.unlinkSync(path.join(d, 'hold'));   // the storage answers
-    for (let k = 0; k < 80 && w.pending(f); k++) await sl(25);
+    for (let k = 0; k < 800 && w.pending(f); k++) await sl(25);
     await sl(50);
     w.stop();
     return { atBound, seen, answered, disk: fs.readFileSync(f, 'utf8') };

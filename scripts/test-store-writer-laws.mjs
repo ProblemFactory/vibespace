@@ -92,13 +92,17 @@ parentPort.on('message', (m) => {
     ok(P.dueAt({ dirtySince: 0, lastEndAt: 1000, bytes: 1024, debounceMs: 100, lastMs: 1200 }) === 2200 && P.dueAt({ dirtySince: 0, lastEndAt: 1000, bytes: 1024, debounceMs: 100, lastMs: 0 }) === 1500,
       '(C ii) a small store\'s next write: never sooner than its last write TOOK (1.2 s ⇒ due at +1.2 s, not the 0.5 s floor)');
     // (E ii) FORGET NEVER WAITS AND NEVER STOPS THE QUEUE: its write in flight lands, then the file goes again
-    withEnv({ VS_R2_DELAY: '300' });
-    const w3 = SW.create({ log, workerPath: STAND });
+    withEnv({});
+    const HELD3 = require(path.join(REPO, 'scripts/fixtures/store-stand-writer.cjs')).make(path.join(T, 'ctl3'));   // r15353: held until the leg lifts it, never 300 ms against a sleep of 60
+    const w3 = SW.create({ log, workerPath: HELD3.path });
     const gone = path.join(T, 'gone.json'), other = path.join(T, 'other.json');
-    w3.dirty(gone, { name: 'gone', produce: () => '{"g":1}', debounceMs: 0 }); await sleep(60);
-    const tF = performance.now(); w3.forget(gone); const forgetMs = performance.now() - tF, stillFlying = w3.pending(gone);   // by MECHANISM: forget returned while the write still flew
+    HELD3.holdUntil('gone.json');
+    w3.dirty(gone, { name: 'gone', produce: () => '{"g":1}', debounceMs: 0 });
+    for (let k = 0; k < 2000 && !HELD3.applied('gone.json').length; k++) await sleep(5);
+    const tF = performance.now(); w3.forget(gone); const forgetMs = performance.now() - tF, stillFlying = w3.pending(gone) && HELD3.applied('gone.json').length === 1 && !fs.existsSync(gone);   // by MECHANISM: forget returned while the write still flew
+    HELD3.unhold('gone.json');
     w3.dirty(other, { name: 'other', produce: () => '{"o":1}', debounceMs: 0 });
-    const otherOk = await w3.durable(other, { timeoutMs: 5000 }); await sleep(400); w3.stop();
+    const otherOk = await w3.durable(other, { timeoutMs: 20000 }); for (let k = 0; k < 400 && fs.existsSync(gone); k++) await sleep(25); w3.stop();
     ok(gateOf(stillFlying) && gateOf(otherOk) && !fs.existsSync(gone) && verdictOf(fs.existsSync(other)), `(E ii) forget() with the file's write in flight returns at once (${forgetMs.toFixed(1)} ms) — the write lands, the file is unlinked after it, and the queue goes on (the next store written)`, { forgetMs, gone: fs.existsSync(gone), otherOk });
     // (E i) THE THREAD DIES ⇒ RESTARTED, bounded; past the bound the main thread — SAID ONCE, and a write there never claims
     // the loop did not wait
@@ -585,11 +589,13 @@ console.log('⑩ B-574d: a store\'s folder made exactly its mode; a removal on t
       const store = path.join(dir, 'jobs.json'), lock = path.join(dir, 'jobs.lock'); fs.writeFileSync(lock, 'pid');
       const w = SWm.create({ log: { warn() { } }, workerPath: S.path }); const answers = [];
       try {
-        S.hold('jobs.json', 400);
+        S.holdUntil('jobs.json');   // r15353: lifted by the leg, never 400 ms against a sleep of 120
         w.dirty(store, { name: tag, produce: () => '{"jobs":[]}', debounceMs: 0, urgent: true });
         const pr = w.removeAfter(lock, { after: [store], answer: (r) => answers.push(r) });
-        await sleep(120);
+        for (let k = 0; k < 2000 && !S.applied('jobs.json').length; k++) await sleep(5);
+        await sleep(120);   // the red's room: a removal that ignores its stores runs in it
         const during = fs.existsSync(lock), storeDuring = fs.existsSync(store);
+        S.unhold('jobs.json');
         const res = await Promise.race([pr, sleep(5000).then(() => 'timeout')]);
         return { during, storeDuring, res, after: fs.existsSync(lock), storeAfter: fs.existsSync(store), answers };
       } finally { try { w.stop(); } catch { } }

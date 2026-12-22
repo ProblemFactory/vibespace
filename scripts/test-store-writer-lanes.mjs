@@ -555,14 +555,14 @@ parentPort.on('message', (m) => {
     // 主开发 r11371 — THE SIZE IS NO BOUND: the same store's write past 1 MiB, the large store's write STILL HELD on the writer thread, lands
     // on the answer lane while it stands (counts: landed, its lane S, big.json's job not ended, nothing said); RED (this tip's form, the size
     // bound back — a store past 1 MiB leaves for W, said once): its flush stands behind the held write and is left at its bound
-    const answerLane = async (SWx, tag, { huge: hugeOn = true, hugeBudgetMs = 600 } = {}) => {   // r11371: the green's bound is wide (it returns at its landing), a red's the leg's own 600 ms
+    const answerLane = async (SWx, tag, { huge: hugeOn = true, budgetMs = 600, hugeBudgetMs = 600 } = {}) => {   // r11371, r15353: a bound that must be met is wide (the flush returns at its landing), a red's the leg's own 600 ms
       const dir = scene(`q-${tag}`, { hold: 'whole', holdName: 'big.json' }), big = path.join(dir, 'big.json'), stash = path.join(dir, 'msg-stash.json'), said = [];
       const w = SWx.create({ log: { warn: (l) => said.push(String(l)), log: () => { }, error: () => { } }, workerPath: STAND });
       try {
         w.dirty(big, { name: 'big.write', produce: () => '{"big":1}', debounceMs: 0, urgent: true });
         await until(() => fs.existsSync(path.join(dir, 'held')), 'the large store\'s write held on the writer thread');
         w.dirty(stash, { name: 'msg-stash.write', produce: () => '{"a-made-up-conversation":[]}', urgent: true });
-        const r = w.flushSync([stash], { budgetMs: 600, waitedBy: 'the suite' });   // a BOUND (the red's road returns at it), never a measure
+        const r = w.flushSync([stash], { budgetMs, waitedBy: 'the suite' });   // a BOUND (the red's road returns at it), never a measure
         const e0 = evs(dir), laneOfStash = () => (w.stats().find((x) => x.file === stash) || {}).lane || null;
         const out = { left: r.left.map((x) => x.name), written: r.written, stashBegun: e0.some((e) => e.ev === 'begin' && e.name === 'msg-stash.json'), stashEnded: e0.some((e) => e.ev === 'end' && e.name === 'msg-stash.json'),
           bigEnded: e0.some((e) => e.ev === 'end' && e.name === 'big.json'), disk: fs.existsSync(stash) ? fs.readFileSync(stash, 'utf8') : null, lane: laneOfStash() };
@@ -582,7 +582,7 @@ parentPort.on('message', (m) => {
     const ONE_CLASS = M12.load('src/store-writer.js', anchored(srcW, 'const laneOf = (p) => (p && p.onS ? LS : p && p.append ? LA : LW);', 'const laneOf = (p) => (p && p.append ? LA : LW);', 'one lane for every whole write: no answer lane'), 'one-class');
     // r11371's red: THIS TIP's answer lane (70628e80a), planted back — a store past 1 MiB leaves it for the writer thread, said once
     const LEAVES = M12.load('src/store-writer.js', anchored(srcW, '  /** r7888: a store whose door answers at once joins the answer lane — r11371: whatever its size, and it never leaves it */\n  function answering(s) {\n    if (!s || s.onS) return;\n    s.onS = true;\n  }\n  /** r7888: the job takes its store\'s lane, marked where its bytes are made (r11371: no size takes a store off the answer lane) */\n  function laneMark(s, p) { if (s.onS && p && !p.append && !p.rewrite) p.onS = true; return p; }', '  const SMALL_LANE_MAX = 1024 * 1024;\n  function answering(s) { if (!s || s.onS || s.offS) return; if ((s.bytes || 0) > SMALL_LANE_MAX) { leaveS(s, s.bytes); return; } s.onS = true; }\n  function leaveS(s, size) { s.onS = false; if (s.offS) return; s.offS = true; say(`[store-write] ${s.name} is ${mbOf(size)}, over the answer lane\'s ${mbOf(SMALL_LANE_MAX)} — written on the writer thread from now on (a synchronous flush of it may wait behind a large write there)`); }\n  function laneMark(s, p) { if (s.onS && p && !p.append && !p.rewrite && p.size > SMALL_LANE_MAX) leaveS(s, p.size); if (s.onS && p && !p.append && !p.rewrite) p.onS = true; return p; }', 'the answer lane with its size bound (this tip)'), 'leaves');
-    const [a1q, a0q, alq] = await Promise.all([answerLane(SW, 'answer', { hugeBudgetMs: 5000 }), answerLane(ONE_CLASS, 'one-class', { huge: false }), answerLane(LEAVES, 'leaves')]);
+    const [a1q, a0q, alq] = await Promise.all([answerLane(SW, 'answer', { budgetMs: 60000, hugeBudgetMs: 60000 }), answerLane(ONE_CLASS, 'one-class', { huge: false }), answerLane(LEAVES, 'leaves', { budgetMs: 60000 })]);
     ok(a1q.left.length === 0 && a1q.written.includes('msg-stash.write') && a1q.stashEnded && !a1q.bigEnded && a1q.disk === '{"a-made-up-conversation":[]}' && a1q.lane === 'S',
       `⑫ (q) r7888 THE ANSWER LANE: a large store's write HELD on the writer thread; the stash's synchronous flush landed on the answer lane while it still stood (left ${a1q.left.length}, the stash's job ended, big.json's not; lane ${a1q.lane})`, a1q);
     ok(a0q.left.includes('msg-stash.write') && !a0q.stashBegun && !a0q.bigEnded, `⑫ (q) RED (one lane for every whole write): the stash's flush waited behind the held write and was left at its bound, its own job never begun (${JSON.stringify(a0q.left)})`, a0q);

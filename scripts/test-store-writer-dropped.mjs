@@ -247,7 +247,7 @@ const sceneSide = async (SWmod, tag) => { const { W, S, dir } = writerOf(SWmod, 
   await waitFor(() => inflight(W, H) && S.applied('hung.json').includes('hold'), 5000, 'the answer lane\'s write held');
   await sleep(1150);   // past SIDELINE_AFTER_MS (1 s): the next answer store's flush sidelines the held thread
   W.dirty(D, { name: 'door.write', makeDir: true, answers: true, urgent: true, produce: () => '{"d":1}\n' });
-  W.flushSync([D], { budgetMs: 500 });
+  W.flushSync([D], { budgetMs: 30000 });   // it returns at its landing, on a thread started for it (r15353: half a second was the machine's to miss)
   S.unhold('hung.json');   // the sidelined thread writes, then ENDS before its answer (maybe landed)
   await waitFor(() => h.heard.length >= 1, 5000, 'the sidelined thread\'s end heard');
   const later = await W.durable(H, { timeoutMs: 3000 });
@@ -301,19 +301,20 @@ console.log('A10 a waiter across a drop, then a real failure');
 // ── A11 · (r12667 R4) A PERSON's ACT ACROSS A DROP IS NOT SLOWED: a paced store (a long debounce), a waiter standing — the re-made write is
 //    the next one once the lane frees. RED: dropped() without the urgency line — the re-made write waits its pace, the waiter's bound passes ─
 console.log('A11 a person\'s act across a drop is not slowed');
-const sceneUrgent = async (SWmod, tag) => { const ctx = writerOf(SWmod, tag); const { W, dir } = ctx; const Y = path.join(dir, 'y.json');
+const sceneUrgent = async (SWmod, tag, boundMs) => {   // boundMs: the green's far from any machine's write time and under the pace of 60 s, the red's short (it is waited out)
+  const ctx = writerOf(SWmod, tag); const { W, dir } = ctx; const Y = path.join(dir, 'y.json');
   const L = await heldLane(ctx);
   let owed = null; W.dirty(Y, { name: 'y.write', makeDir: true, debounceMs: 60000, produce: () => owed });
   owed = '{"y":1}\n';
-  const p = W.durable(Y, { timeoutMs: 1500 });   // a person's act: its waiter (urgent)
+  const p = W.durable(Y, { timeoutMs: boundMs });   // a person's act: its waiter (urgent)
   L.drop(Y);
   await L.release();
   return { landed: await p, disk: onDisk(Y) };
 };
-{ const r = await sceneUrgent(SWm, 'a11');
-  ok(r.landed === true && r.disk === '{"y":1}\n', 'A11 a paced store (60 s debounce) whose waiter stands across a drop: the re-made write is the NEXT one — landed within the waiter\'s short bound', r);
+{ const r = await sceneUrgent(SWm, 'a11', 20000);
+  ok(r.landed === true && r.disk === '{"y":1}\n', 'A11 a paced store (60 s debounce) whose waiter stands across a drop: the re-made write is the NEXT one — landed within the waiter\'s bound, long before its pace', r);
   const RED = redCopy('a11-red', "    if (!s.noCopy && s.waiters.length) { if (!s.urgent) s.urgentSince = now(); s.urgent = true; actRank(s); }", '    void 0;');
-  const q = await sceneUrgent(RED, 'a11r');
+  const q = await sceneUrgent(RED, 'a11r', 1500);
   ok(q.landed === false, 'A11 RED — dropped() without the urgency line: the re-made write waits its pace and the waiter\'s bound passes («queued»)', q); }
 
 partSaid('part A (the writer\'s roads)');
