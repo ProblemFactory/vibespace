@@ -1463,10 +1463,17 @@ console.log('⑱d (2.1.314) a call stopped while it ran: the main card patched t
   check('⑱d (r2) EVERY word of the census (' + PO.PERMISSION_OUTCOMES.join(' · ') + ') on a main card reads a member of the table\'s states — the request is settled, a press writes nothing; a census word is never «unknown here, the CLI decides»', verdictOf(Object.values(perWord).every(([st, wr]) => H.ASK_STATES.includes(st) && wr === false)), perWord);
   const MP = mutantCopies('helper-ask-314-press', REPO), haSrc9 = read('src/server/helper-asks.js');
   const NEEDLE9 = 'return !p.resolved ? H.ASK_INITIAL : mainCardState(String(p.resolved));';
-  const HAP = haSrc9.includes(NEEDLE9) ? MP.load('src/server/helper-asks.js', editAnchor(haSrc9, NEEDLE9, 'return !p.resolved ? H.ASK_INITIAL : (H.ASK_STATES.includes(String(p.resolved)) ? String(p.resolved) : null);', "src/server/helper-asks.js"), 'r1-closed-vocabulary') : null;
-  const XP = HAP && press2(HAP, 'sess-s9-xp');
-  check('⑱d (r2) RED CONTROL: on a copy with r1\'s closed vocabulary (a word outside ASK_STATES ⇒ null) the stopped card is «unknown here» and the SECOND press is WRITTEN to stdin', !!XP && XP.resolved === 'stopped' && XP.st === null && XP.p2.ok === true && XP.written === 2, XP);
-  check('⑱d (r2) the press copies live outside the tree', MP.files.length === 1 && verdictOf(MP.files.every((f) => !f.startsWith(REPO))));
+  const closed9 = editAnchor(haSrc9, NEEDLE9, 'return !p.resolved ? H.ASK_INITIAL : (H.ASK_STATES.includes(String(p.resolved)) ? String(p.resolved) : null);', "src/server/helper-asks.js");
+  const HAP = MP.load('src/server/helper-asks.js', closed9, 'r1-closed-vocabulary');
+  // B-54e3 unit 6: the door keeps the end of what it wrote, so in ONE process that end refuses the second press whatever the card's word says;
+  // a hub that did not write the answer has the card's word alone — there r1's vocabulary is written through
+  const XR = pressRebuilt(HAP, 'sess-s9-xr'), XK = press2(HAP, 'sess-s9-xk');
+  check('⑱d (r2) RED CONTROL: on a copy with r1\'s closed vocabulary (a word outside ASK_STATES ⇒ null) the stopped card is «unknown here» after a REBUILD and the press is WRITTEN to stdin', XR.resolved === 'stopped' && XR.st === null && XR.p.ok === true && XR.written === 1, XR);
+  check('⑱d (r2) …in the process that wrote the Allow, the answer\'s kept end refuses the second press on that same copy', XK.resolved === 'stopped' && XK.st === 'allowed' && XK.p2.ok === false && XK.p2.code === 'permission-settled' && XK.written === 1, XK);
+  const HAN = MP.load('src/server/helper-asks.js', editAnchor(closed9, '  keepAnswered(target.session, data.requestId, state, !!shaped.data.approved);', '  void keepAnswered;', "src/server/helper-asks.js"), 'r1-closed-vocabulary-no-kept-end');
+  const XP = press2(HAN, 'sess-s9-xp');
+  check('⑱d (r2) RED CONTROL: r1\'s closed vocabulary AND no kept end ⇒ the SECOND press is WRITTEN to stdin', XP.resolved === 'stopped' && XP.st === null && XP.p2.ok === true && XP.written === 2, XP);
+  check('⑱d (r2) the press copies live outside the tree', MP.files.length === 2 && verdictOf(MP.files.every((f) => !f.startsWith(REPO))));
   // r2 (review F2): THE TOOL CARD — the normalizer's own blocks through the REAL renderer module (node, as test-image-cards draws it)
   const bv9 = path.join(REPO, 'src/lib/build-version.js');
   if (!fs.existsSync(bv9)) fs.writeFileSync(bv9, "// GENERATED at build (gitignored) — stand-in written by test-helper-ask\nexport const BUILD_VERSION = 'test';\n");

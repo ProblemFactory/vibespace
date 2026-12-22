@@ -53,7 +53,9 @@ function copyOf(tag, edit) {
   const mm = M.write(MANAGER, anchored(text(MANAGER), "require('./helper-ask.js')", at(h), tag), tag);
   const n = M.write(GATE, anchored(anchored(text(GATE), "require('./message-manager')", at(mm), tag), "require('./helper-ask.js')", at(h), tag), tag);
   const ha = M.write(DOOR, anchored(anchored(text(DOOR), "require('../helper-ask.js')", at(h), tag), "require('../normalizers')", at(n), tag), tag);
-  return { H: require(h), MM: require(mm).MessageManager, N: require(n), HA: require(ha), P: pageOf(text) };
+  const N = require(n), MM = require(mm).MessageManager;
+  N.NORMALIZERS.claude = MM;   // a rebuild makes its manager from the harness's own row, which names the tree's file: in this copy, the copy
+  return { H: require(h), MM, N, HA: require(ha), P: pageOf(text) };
 }
 
 // ── the page: its two methods by their own text (its files are modules over a document), over a stand-in page ──
