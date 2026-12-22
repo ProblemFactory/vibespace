@@ -3,19 +3,20 @@
 // block included, on the error stream), the closing block read again at EVERY exit, a signal handled in the command's next turn
 // (the last act begun said), the scratch folder removed on every exit path (the process's own exit event included), and the turn
 // before a write (a signal sent to the command alone during the reads before it ends the run there: no act starts after a stop).
-import { tick, planDigest } from './runner.mjs';
+import { tick, planDigest, lastWords } from './runner.mjs';
 import { P, readFleet, readStanding } from './facts.mjs';
 
 export function frame() {
-  let outGone = false, inFlight = null, scratch = null, ctx = null;
-  const out = (...ls) => { for (const l of ls) (outGone ? process.stderr : process.stdout).write(l + '\n'); };
+  let outGone = false, ending = false, inFlight = null, scratch = null, ctx = null;
+  const out = (...ls) => { for (const l of ls) { if (ending) lastWords(l + '\n', outGone); else (outGone ? process.stderr : process.stdout).write(l + '\n'); } };
   function closing(why) {
     if (why) out(why);
     if (!ctx) return;
     const fleet = readFleet(ctx.run, ctx.namespace), st = readStanding(ctx.run, { namespace: ctx.namespace, serviceNs: ctx.serviceNs, presetsName: ctx.presetsName });
-    for (const l of P.closingBlock({ releases: fleet.facts.map((f) => ({ release: f.release, paused: f.paused, builtFor: f.builtFor, noDeployment: f.noDeployment })), ...st })) out(l);
+    for (const l of P.closingBlock({ releases: fleet.facts.map((f) => ({ release: f.release, paused: f.paused, builtFor: f.builtFor, noDeployment: f.noDeployment, noUser: f.noUser })), ...st })) out(l);
   }
   function finish(code, why) {
+    ending = true;
     try { closing(why); if (ctx) for (const n of ctx.run.notes) out(n); } finally { if (scratch) scratch.remove(); }
     process.exit(code);
   }

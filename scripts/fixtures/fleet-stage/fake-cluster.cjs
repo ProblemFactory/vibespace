@@ -14,6 +14,9 @@ const path = require('path');
 module.exports = function fake(prog, argv) {
   const root = __dirname, stateFile = path.join(root, 'state.json');   // the suite copies this file into its scratch root, the programs into bin/ beside it
   const state = JSON.parse(fs.readFileSync(stateFile, 'utf8'));
+  // 主开发 r15308 (3): `then` ({ file, set } or { set }): this world answers as `set` says from the moment that file stands; without a file, from the read after the one that
+  // follows a replaced Secret (the open's own read back is answered). So a wrapped command ends well, and what is read AFTER it has another answer
+  if (state.then && (state.then.file ? fs.existsSync(state.then.file) : state.replaced > 1)) Object.assign(state, state.then.set);
   // 主开发 r7771: THE TREE's NAMES (the chart's Deployment prefix, pod label and annotation; the service's Deployment; the fence's
   // names), read by the suite from the chart and the manifests and planted here — the stand-in never takes a shape from the module
   // it tests, so a runner that names another object than the tree does meets «not found», never its own echo
@@ -32,10 +35,11 @@ module.exports = function fake(prog, argv) {
     fs.writeFileSync(path.join(root, 'ignored.done'), 'it ran to its end\n'); fail('the fake ran to its end');
   }
   if (state.beforeServer && prog === 'kubectl') fail('getting credentials: exec: executable file not found in $PATH');
-  const relOfUser = (u) => Object.values(state.releases).find((r) => r.values.user === u);
+  const relOfUser = (u) => Object.values(state.releases).find((r) => (r.values || {}).user === u);   // a release of another chart may hold no values at all (`values: null`: the tool prints null)
 
   if (prog === 'helm') {
     if (argv[0] === 'list' && argv[1] === '--help') return say(['This command lists all of the releases for a specified namespace.', ...['--deployed', '--failed', '--pending', '--superseded', '--uninstalling', '--uninstalled', '--max', '--offset', '--output'].filter((f) => f !== state.helpLacks).map((f) => `      ${f}   (made-up help)`)].join('\n') + '\n');   // K7: the tool's own list help
+    if (argv[0] === 'list' && state.failList) fail('Error: Kubernetes cluster unreachable: the server did not answer');   // the list of the releases is not read
     if (argv[0] === 'list') {
       const all = argv.includes('--all') || argv.includes('-a');
       if (all && state.helm4) fail('Error: unknown flag: --all');
@@ -107,8 +111,16 @@ module.exports = function fake(prog, argv) {
     const OTHERS = (it) => ({ ...it, metadata: { ...it.metadata, annotations: {} }, spec: { ...it.spec, ingress: [] } });   // `netRace`: another hand's object of the same name
     const key = (n) => `${ns}/${n}`;
     if (asFlag && state.refuseImpersonate) fail(`Error from server (Forbidden): serviceaccounts "releaser" is forbidden: User "made-up-owner" cannot impersonate resource "serviceaccounts" in API group "" in the namespace "rollout-system"`);
+    // 主开发 r15290 (3): WHAT THE SERVER IS ASKED, one line a request (asked.jsonl): the client may send more than one for one command
+    const asks = (verb, resource, name) => fs.appendFileSync(path.join(root, 'asked.jsonl'), JSON.stringify({ as, verb, resource, name }) + '\n');
+    if (as && argv[0] !== 'patch') asks(argv[0] === 'auth' ? 'create' : argv[0], argv[0] === 'auth' ? 'selfsubjectrulesreviews' : String(argv[1]), null);
+    const loses = (kind) => { if (state.loses && state.loses.at === kind) fs.rmSync(state.loses.file, { force: true }); };   // `loses`: a file of the suite's own is taken away right after an object of that kind was written
     const NO_TIME = 'Error from server (Timeout): the server was unable to return a response in the time allotted, but may still be processing the request';   // no answer
     if (as && state.lateProofs) fail(NO_TIME);   // every proof, the can-i list too
+    // `unanswered`, `refusedAsk`: calls by their first words («get role», «get deployment/<name>», «get secret -o name», «create token», «config view») nobody answers, or the server refuses
+    const among = (k) => [`${argv[0]} ${argv[1]}`, `${argv[0]} ${argv[1]}/${argv[2]}`, `${argv[0]} ${argv[1]} -o ${flag('-o')}`].some((x) => [].concat(state[k] || []).includes(x));
+    if (among('unanswered')) fail(NO_TIME);
+    if (among('refusedAsk')) fail(`Error from server (Forbidden): ${argv[1]} is forbidden: User "made-up-owner" cannot ${argv[0]} it`);
     if (argv[0] === 'auth' && as) {
       const lines = ['Resources                                       Non-Resource URLs   Resource Names   Verbs', 'selfsubjectreviews.authentication.k8s.io        []                  []               [create]', '                                                [/api/*]            []               [get]'];
       for (const [k, b] of Object.entries(sd.bindings)) if (k.startsWith(`${ns}/`) && b.subjects.some((x) => `system:serviceaccount:${x.namespace}:${x.name}` === as)) { const r = sd.roles[`${ns}/${b.roleRef.name}`]; if (r) for (const rule of r.rules) for (const n of rule.resourceNames.length ? [...rule.resourceNames].sort() : ['']) lines.push(`deployments.apps                                []                  [${n}]   [${rule.verbs.join(' ')}]`); }   // the client breaks a rule down before it prints it: one row for each name
@@ -126,7 +138,7 @@ module.exports = function fake(prog, argv) {
         else fail('the fake applies no ' + it.kind);
         names.push(`${it.kind.toLowerCase()}/${it.metadata.name}`);
       }
-      save(); return say(names.join('\n') + '\n');
+      save(); for (const it of list.items || [list]) loses(it.kind); return say(names.join('\n') + '\n');
     }
     if (argv[0] === 'delete' && argv[1] === 'validatingadmissionpolicybinding') {   // 主开发 r8664: a binding removed by its exact name
       if (state.failDelete === 'the fence') fail(`Error from server (Forbidden): the binding "${argv[2]}" was not deleted`);
@@ -151,6 +163,7 @@ module.exports = function fake(prog, argv) {
       nets[k] = it; save();
       if (state.netHold) for (let i = 0; i < 600 && !fs.existsSync(path.join(root, 'go')); i++) sleep(0.1);
       if (state.netDrop) { delete nets[k]; save(); }
+      loses(it.kind);
       if (state.netCreateLost) fail('Error from server (Timeout): the server was unable to return a response in the time allotted');
       return say(`networkpolicy.networking.k8s.io/${it.metadata.name}\n`);
     }
@@ -194,7 +207,7 @@ module.exports = function fake(prog, argv) {
     }
     if (argv[0] === 'get' && argv[1] === 'validatingadmissionpolicybinding' && sd.policyBinding && argv[2] === N.policyBinding) return say(`validatingadmissionpolicybinding.admissionregistration.k8s.io/${argv[2]}\n`);
     if (argv[0] === 'get' && argv[1] === 'secret' && sd.secrets[key(argv[2])] && flag('-o') === 'name') return say(`secret/${argv[2]}\n`);
-    if (argv[0] === 'get' && argv[1] === 'secret' && sd.secrets[key(argv[2])]) { const x = sd.secrets[key(argv[2])]; return say(JSON.stringify({ apiVersion: 'v1', kind: 'Secret', metadata: { name: argv[2], namespace: ns, resourceVersion: String(x.rv), labels: { made: 'up' } }, type: 'Opaque', data: x.data })); }
+    if (argv[0] === 'get' && argv[1] === 'secret' && sd.secrets[key(argv[2])]) { const x = sd.secrets[key(argv[2])]; if (state.replaced) { state.replaced += 1; save(); } return say(JSON.stringify({ apiVersion: 'v1', kind: 'Secret', metadata: { name: argv[2], namespace: ns, resourceVersion: String(x.rv), labels: { made: 'up' } }, type: 'Opaque', data: x.data })); }
     // ── B-079b step two, unit 1: THE ACCESS-RULE OBJECTS, listed whole: the platform's own (below), what a leg plants (`state.rbac`, a list
     // a kind, each item with its namespace) and what the open wrote. `rbacTurns`: every other read of a list comes in the other order;
     // `rbacAnswer`: one kind's answer is no JSON, cut short, late (it comes once the leg wrote `stop-sent` beside this file, 30 s at most), never comes, or the program is stopped at it (Ctrl-C). A kind named in `forbid` is refused below, as every read
@@ -236,7 +249,7 @@ module.exports = function fake(prog, argv) {
       if (it.kind !== 'Secret' || !x) fail(`Error from server (NotFound): secrets "${it.metadata.name}" not found`);
       if (state.bumpPresets) { x.rv += 1; delete state.bumpPresets; save(); }   // another writer changed it since the read (ONCE: kept before the conflict exits)
       if (String(it.metadata.resourceVersion) !== String(x.rv)) fail(`Error from server (Conflict): Operation cannot be fulfilled on secrets "${it.metadata.name}": the object has been modified; please apply your changes to the latest version and try again`);
-      x.prev = x.data; x.at = Date.now(); x.lateReads = state.propagateReads || 0; x.data = it.data; x.rv += 1; save(); return say(`secret/${it.metadata.name}\n`);
+      x.prev = x.data; x.at = Date.now(); x.lateReads = state.propagateReads || 0; x.data = it.data; x.rv += 1; state.replaced = 1; save(); return say(`secret/${it.metadata.name}\n`);
     }
     if (argv[0] === 'exec') {   // B-0a39 (主开发 r10351 (D)): a pod that has ENDED (phase Failed / Succeeded) takes no exec — the real kubectl's own refusal
       const ended = Object.values(state.pods || {}).flat().find((p) => p && p.metadata && p.metadata.name === argv[1] && ['Failed', 'Succeeded'].includes(String((p.status || {}).phase || '')));
@@ -257,9 +270,18 @@ module.exports = function fake(prog, argv) {
       return say(String(text).slice(0, Number(argv[argv.indexOf('head') + 2])));   // head's own -c (the read's byte bound)
     }
     if (argv[0] === 'patch' && argv.includes('--dry-run=server') && as) {
-      const dep = argv[2], ops = JSON.parse(flag('-p')), r = relOfUser(userOfDep(dep));
-      const allowed = Object.entries(sd.bindings).some(([k, b]) => k.startsWith(`${ns}/`) && b.subjects.some((x) => `system:serviceaccount:${x.namespace}:${x.name}` === as) && ((sd.roles[`${ns}/${b.roleRef.name}`] || {}).rules || []).some((rule) => rule.resourceNames.includes(dep) && rule.verbs.includes('patch')));
-      if (!allowed) fail(`Error from server (Forbidden): deployments.apps "${dep}" is forbidden: User "${as}" cannot patch resource "deployments" in API group "apps" in the namespace "${ns}"`);
+      // 主开发 r15290 (3), THE CLIENT's OWN WAY (kubectl pkg/cmd/patch/patch.go RunPatch; cli-runtime pkg/resource/builder.go and visitor.go, the same at
+      // v0.29, v0.31 and v0.34): an object NAMED among the arguments is GOT first, as whoever asks; one handed over on standard input is never
+      // asked for, and its patch alone goes out
+      const handed = argv[1] === '-f' && argv[2] === '-', text = handed ? fs.readFileSync(0, 'utf8') : '';
+      if (handed && !text.trim()) fail('error: no objects passed to patch');
+      const it = handed ? JSON.parse(text) : { apiVersion: 'apps/v1', kind: 'Deployment', metadata: { name: argv[2] } }, dep = it.metadata.name, ops = JSON.parse(flag('-p')), r = relOfUser(userOfDep(dep));
+      if (it.apiVersion !== 'apps/v1' || it.kind !== 'Deployment') fail(`error: resource mapping not found for name: "${dep}" namespace: "${it.metadata.namespace || ''}" from "STDIN": no matches for kind "${it.kind}" in version "${it.apiVersion}"`);
+      if (it.metadata.namespace && it.metadata.namespace !== ns) fail(`error: the namespace from the provided object "${it.metadata.namespace}" does not match the namespace "${ns}". You must pass '--namespace=${it.metadata.namespace}' to perform this operation.`);
+      const rules = Object.entries(sd.bindings).filter(([k, b]) => k.startsWith(`${ns}/`) && b.subjects.some((x) => `system:serviceaccount:${x.namespace}:${x.name}` === as)).flatMap(([, b]) => (sd.roles[`${ns}/${b.roleRef.name}`] || {}).rules || []);
+      const asked = (verb) => { asks(verb, 'deployments', dep); if (!rules.some((rule) => rule.resourceNames.includes(dep) && rule.verbs.includes(verb))) fail(`Error from server (Forbidden): deployments.apps "${dep}" is forbidden: User "${as}" cannot ${verb} resource "deployments" in API group "apps" in the namespace "${ns}"`); };
+      if (!handed) asked('get');
+      asked('patch');
       const flip = ops.length === 3 && ops[0].op === 'test' && ops[0].path === '/spec/paused' && ops[1].op === 'test' && /annotations/.test(ops[1].path) && ops[2].op === 'replace' && ops[2].path === '/spec/paused' && ops[2].value === false;
       // 主开发 r8664: THE SELECTOR MODELLED — the fence answers only in a namespace a binding of the policy selects: the people's binding its
       // own namespace (the tree's selector), another binding by its namespaceSelector over the namespace's labels (its OWN name label, set by

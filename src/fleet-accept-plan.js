@@ -13,7 +13,7 @@ const M = require('./fleet-manifest.js');
 /** the chart's mount of the presets in the pod (`presets.mountPath`, its default) — pinned to the chart by test-fleet-open-plan §8 */
 const PRESETS_MOUNT = '/etc/vibespace/presets';
 
-const KIT_VERSION = 'k7-1';
+const KIT_VERSION = 'k7-2';
 /** the steps, in the owner's order: one command each */
 const STEPS = Object.freeze(['read', 'stage', 'open', 'proofs', 'token-proofs', 'watch', 'close', 'report']);
 const AS_EXPECTED = 'as expected', AS_TREE = 'as the tree says', DIFFERS = 'differs';
@@ -25,8 +25,15 @@ const passed = (verdict) => PASSING.includes(verdict) || /^informing \(/.test(St
 const WORDS_MAX = 400;
 const CONTROL_RE = /[\u0000-\u001f\u007f-\u009f\u200e\u200f\u2028-\u202e\u2066-\u2069\ufeff]+/g;
 const TOKEN_RE = /eyJ[A-Za-z0-9_-]{6,}\.[A-Za-z0-9_-]{6,}\.[A-Za-z0-9_-]{6,}/g;   // a signed token's shape: never in a word kept
-/** what a server or a tool answered → ONE printable line, bounded; a token's shape is replaced, never kept; a table's pipe is cut */
-const wordsOf = (t, max = WORDS_MAX) => String(t == null ? '' : t).replace(TOKEN_RE, '«a token»').replace(CONTROL_RE, ' ').replace(/\|/g, '/').replace(/\s+/g, ' ').trim().slice(0, max);
+/** NO ADDRESS OF THE OWNER's CLUSTER in a word kept (the report is handed back): a client that does not reach a server prints it. The host of a link, of a name's
+ *  lookup, of «the connection to the server» and of a certificate; a dotted address, also spelt with dashes in a host's name; one of the longer form */
+const ADDRESS = '«an address»', HEX = '[0-9a-f]{1,4}', V6 = `(?:(?:${HEX}:){3,7}${HEX}|(?:${HEX}(?::${HEX})*)?::(?:${HEX}(?::${HEX})*)?)(?:%\\w+)?`;
+const HOSTS = [[/\b(https?:\/\/)[^\s/"'«]+/gi, `$1${ADDRESS}`], [/(certificate is valid for ).*?(, not )(?:«an address»|[^\s"']+)/g, `$1${ADDRESS}$2${ADDRESS}`],
+  [/(?<![\d.])\d{1,3}(?:\.\d{1,3}){3}(?![\d]|\.\d)/g, ADDRESS], [/\b[a-z][a-z0-9]*-\d{1,3}(?:-\d{1,3}){3}(?!\d)[\w.-]*/gi, ADDRESS],
+  [new RegExp(`\\[${V6}\\]|(?<![\\w:])${V6}(?!\\w|:\\w)`, 'gi'), ADDRESS], [/((?:^|: )lookup |connection to the server )[^\s:"«]+/gi, `$1${ADDRESS}`]];
+const noAddress = (t) => HOSTS.reduce((s, [re, to]) => s.replace(re, to), t);
+/** what a server or a tool answered → ONE printable line, bounded; a token's shape and an address are replaced, never kept; a table's pipe is cut */
+const wordsOf = (t, max = WORDS_MAX) => noAddress(String(t == null ? '' : t).replace(TOKEN_RE, '«a token»')).replace(CONTROL_RE, ' ').replace(/\|/g, '/').replace(/\s+/g, ' ').trim().slice(0, max);
 const row = (name, verdict, words, extra = {}) => ({ name, verdict, words: wordsOf(words), ...extra });
 /** THE SERVER's OWN NO, by the line that says it. A client that never reached the server has asked nothing; and a server that says it had no
  *  time, no room or a fault inside (Timeout, ServiceUnavailable, TooManyRequests, InternalError) has judged nothing: neither is a no. Nor is
@@ -46,16 +53,15 @@ const ofRelease = (fleet, release, good) => {
 };
 
 // ── STEP read: THE READ-FIRST LIST (O.KIT_READS_FIRST), read-only, before any write ─────────────────────────────────────────────────
-const CANI_HEADER = Object.freeze(['Resources', 'Non-Resource URLs', 'Resource Names', 'Verbs']);
-/** a can-i table's header cut into its columns (two spaces or more apart) */
-const headerOf = (text) => String(text || '').split('\n')[0].trim().split(/\s{2,}/);
-/** the read argv the kit asks first — ONE fixed array each, read-only (a dry run sends nothing that stays) */
+const { CANI_HEADER, headerOf } = O;
+/** the read argv the kit asks first — ONE fixed array each, read-only (a dry run sends nothing that stays). `ruleInput`: what «rule» reads on its
+ *  standard input (O.patchAs: the object is handed over, never named, or the client would read it first, which the service may not) */
 function readFirstArgv({ ns, serviceNs, held }) {
   if (![ns, serviceNs].every((n) => /^[a-z0-9](?:[-a-z0-9]{0,61}[a-z0-9])?$/.test(String(n))) || !/^[a-z0-9](?:[-a-z0-9.]{0,251}[a-z0-9])?$/.test(String(held))) throw new Error('a read needs the namespaces and one test Deployment by name');
-  const as = `--as=${O.identityOf(serviceNs)}`;
+  const as = `--as=${O.identityOf(serviceNs)}`, rule = O.patchAs({ dep: held, ns, serviceNs, ops: S.releasePatch('k7-read-first') });
   return {
     namespace: ['get', 'namespace', ns, '-o', 'name'],
-    rule: ['patch', 'deployment', held, '-n', ns, '--type', 'json', '-p', JSON.stringify(S.releasePatch('k7-read-first')), '--dry-run=server', as, '-o', 'name'],
+    rule: rule.argv, ruleInput: rule.input,
     canI: ['auth', 'can-i', '--list', as, '-n', ns],
     absent: ['get', 'configmap', O.RECORD_MAP, '-n', serviceNs, '-o', 'name'],
     presets: ['get', 'secret', O.PRESETS_NAME, '-n', ns, '-o', 'json'],
@@ -79,13 +85,15 @@ function staleCopy(secret) {
 function notTestWhy(releases, ns) {
   const all = releases || [], withFile = all.filter((f) => f && f.overrideFile === true), dark = all.filter((f) => f && f.overrideFile === null).length;
   if (ns === O.USERS_NS) return `${ns}: the chart's own namespace for people's workspaces — the kit runs only in a TEST namespace`;
+  const other = all.filter((f) => f && f.noUser === true).length;   // read, and no workspace: whatever else its values hold
+  if (other) return `${ns}: ${all.length} release(s), ${other} of them not of this chart (the stored values name no user) — the test needs TWO workspaces of it (one proves, one waits for the press)`;
   if (all.length > 2) return `${ns}: ${all.length} release(s) — the kit runs only where there are exactly its TWO test workspaces`;
   if (all.length < 2 || withFile.length !== 2) return `${ns}: ${all.length} release(s), ${withFile.length} with the override file${dark ? `, the stored values of ${dark} not read` : ''} — the test needs TWO (one proves, one waits for the press)`;
   return null;
 }
 /** …and where the releases (`null`: their list was not read), or the stored values of one, were not read that is said, never «0 release(s)» */
 function testWhy(releases, ns) {
-  const dark = ns === O.USERS_NS ? null : !Array.isArray(releases) ? 'its releases were not read' : releases.length === 2 && releases.some((f) => f && f.overrideFile === null) && !releases.some((f) => f && f.overrideFile === false) ? 'the stored values of a test workspace were not read' : null;
+  const dark = ns === O.USERS_NS ? null : !Array.isArray(releases) ? 'its releases were not read' : releases.length === 2 && releases.some((f) => f && f.overrideFile === null) && !releases.some((f) => f && (f.overrideFile === false || f.noUser === true)) ? 'the stored values of a test workspace were not read' : null;
   return { why: dark ? `${ns}: ${dark}` : notTestWhy(releases, ns), unread: !!dark };
 }
 /** the test pair, in name order: the first proves, the second waits for the press → { prover, held } | { why, unread } */
@@ -95,6 +103,11 @@ function pairOf(releases, ns) {
   const two = releases.filter((f) => f.overrideFile === true).sort((a, b) => (a.release < b.release ? -1 : 1));
   if (!two.every((f) => typeof f.who === 'string')) return { why: `${ns}: a test workspace whose user was not read`, unread: false };
   return { prover: two[0], held: two[1] };
+}
+/** the read's row for the pair: which proves, which waits, and whether the Deployment of each stands. The stage's plan refuses one that does not; the read says it first */
+function pairRow({ prover, held }) {
+  const two = [prover, held], gone = two.filter((f) => f.noDeployment === true), dark = two.filter((f) => f.noDeployment !== true && typeof f.paused !== 'boolean'), named = (l) => l.map((f) => S.shown(f.release)).join(', ');
+  return row('the test pair', stands(true, ...two.map((f) => (f.noDeployment === true ? false : typeof f.paused === 'boolean' ? true : null))), gone.length ? `no Deployment stands: ${named(gone)}` : dark.length ? `the Deployment was not read: ${named(dark)}` : `${prover.release} proves (released at the stage); ${held.release} waits for THE press`);
 }
 /** the read-first rows, in KIT_READS_FIRST's order, from the answers ({ ok, stdout, stderr } each; a missing one = not read) and the
  *  facts the kit read → [{ name, assumed, verdict, words, stop? }] — `stop` names a row the kit cannot go past */
@@ -114,7 +127,7 @@ function readFirstRows(a, { ns, serviceNs, releases = [], listFlags = [] }) {
       const r = ans('canI'), imp = r && !r.ok && /cannot impersonate/i.test(err(r));
       out.push({ ...row(k.name, judged(r && (r.ok || imp), answered(r)), r && r.ok ? 'answered: your rights may act as the service' : err(r)), ...base, ...(imp ? { stop: 'your rights may not act as the service: no proof can be asked' } : {}) });
     } else if (k.name === 'the can-i table') {
-      const r = ans('canI'), head = r && r.ok ? headerOf(r.stdout) : [], extra = r && r.ok ? O.oneRuleOf(r.stdout, []).extra : [];
+      const r = ans('canI'), head = r && r.ok ? headerOf(r.stdout) : [], extra = r && r.ok ? O.oneRuleOf(r.stdout, []).kinds : [];   // the report is handed back: kinds and verbs, never the names of the owner's objects
       const ok = r && r.ok && JSON.stringify(head) === JSON.stringify(CANI_HEADER) && extra.length === 0;
       out.push({ ...row(k.name, judged(ok, answered(r)), !r || !r.ok ? err(r) : JSON.stringify(head) !== JSON.stringify(CANI_HEADER) ? `its header: ${head.join(' · ')}` : extra.length ? `SURPLUS beyond the platform's defaults: ${extra.join('; ')}` : 'the platform\'s default rows only'), ...base, ...(extra.length ? { stop: 'a right beyond the platform\'s defaults: settle it first' } : {}) });
     } else if (k.name === 'an absent object') {
@@ -179,13 +192,18 @@ function bindingSpecOf(b) {
     matchResources: { ...Object.fromEntries(Object.entries(mr).filter(([k]) => !known.includes(k))), namespaceSelector: selectorOf(mr.namespaceSelector), objectSelector: selectorOf(mr.objectSelector), resourceRules: mr.resourceRules || [], excludeResourceRules: mr.excludeResourceRules || [], matchPolicy: mr.matchPolicy || 'Equivalent' },
   }));
 }
+/** the one object a get printed as JSON → object | null: an answer cut short, a list, a bare word is nothing that was read */
+function objectOf(r) {
+  let v = null; try { v = r && r.ok ? JSON.parse(r.stdout) : null; } catch { v = null; }
+  return v && typeof v === 'object' && !Array.isArray(v) ? v : null;
+}
 /** THE READ's row for the test binding (a get -o json answer): absent — not bound yet, the stage binds it (expected, no STOP); present and
  *  equal to what the tree renders — as the tree says; present with other content — a STOP */
 function testBindingRow(answer, rendered, ns) {
   const name = 'the fence\'s binding in the test namespace', err = answer ? reasonOf(answer, '') : 'not read';
   if (!rendered) return row(name, DIFFERS, 'the tree\'s admission.yaml holds no binding of the policy: nothing to render');
   if (!answer || !answer.ok) return O.notFound(answer, testBindingName(ns)) ? row(name, AS_EXPECTED, `not bound yet: the stage binds it (${testBindingName(ns)}, selected by the namespace's own name label)`) : row(name, answered(answer) ? DIFFERS : NOT_READ, err);
-  let live = null; try { live = JSON.parse(answer.stdout); } catch { live = null; }
+  const live = objectOf(answer);
   if (!live) return row(name, NOT_READ, 'its answer was no object');
   return bindingSpecOf(live) === bindingSpecOf(rendered) ? row(name, AS_TREE, `${testBindingName(ns)} stands as the tree renders it`) : { ...row(name, DIFFERS, `${testBindingName(ns)} stands with other content: ${bindingSpecOf(live)}`), stop: 'the test namespace\'s fence binding stands with other content' };
 }
@@ -205,9 +223,11 @@ function testBindingGone(d, back, ns) {
   const bn = testBindingName(ns), said = (verdict, words) => ruleSaid('the fence\'s binding in the test namespace removed', verdict, words);
   const took = d.ok ? 'the cluster took its removal' : wordsOf(reasonOf(d), 200), byHand = `by hand: kubectl delete validatingadmissionpolicybinding ${bn}`;
   if (O.notFound(back, bn)) return said(AS_EXPECTED, `${bn} gone`);
-  if (back && back.ok) return said(DIFFERS, `${bn} STILL STANDING (${took}); ${byHand}`);
-  return said(refused(d) || refused(back) ? DIFFERS : NOT_READ, `${bn} was not read after its removal (${took}; the read: ${wordsOf(reasonOf(back), 200)}); when it stands, ${byHand}`);
+  if (objectOf(back)) return said(DIFFERS, `${bn} STILL STANDING (${took}); ${byHand}`);
+  return said(refused(d) || refused(back) ? DIFFERS : NOT_READ, `${bn} was not read after its removal (${took}; the read: ${back && back.ok ? 'its answer was no object' : wordsOf(reasonOf(back), 200)}); when it stands, ${byHand}`);
 }
+/** does the test binding stand, for a proof that rests on it → true | false (the server says so) | null (not read) */
+const testBindingStands = (r, ns) => (objectOf(r) ? true : O.notFound(r, testBindingName(ns)) ? false : null);
 const testBindingArgv = (ns) => ({ get: ['get', 'validatingadmissionpolicybinding', testBindingName(ns), '-o', 'json'], apply: ['apply', '-f', '-', '-o', 'name'], del: ['delete', 'validatingadmissionpolicybinding', testBindingName(ns), '--ignore-not-found'] });
 // ── 主开发 r15122: THE TEST NAMESPACE's WAY TO THE SERVICE — a SECOND ingress rule, the test namespace's alone ─────────────────────────
 // The tree's network rules (networkpolicy.yaml) let the pods of ONE namespace call the service: the people's, where the kit never runs. A
@@ -318,7 +338,7 @@ function ruleRow(step, d) {
   const say = (verdict, words, extra) => ruleSaid(RULE_ROW, verdict, words, extra);
   if (d.state === 'no rule') return say(DIFFERS, `a NetworkPolicy in ${d.at} may turn calls to the service away, and the tree's networkpolicy.yaml holds no ONE rule to copy (for pods chosen by a label, from one namespace and one pod label, each port named or numbered, no range of ports)`);
   if (d.state === 'not read') return say(NOT_READ, `the network rules of ${d.at} were not read: ${d.why}`);
-  if (d.state === 'not mine') return say(DIFFERS, `${d.name} stands in ${d.at} ${NOT_THIS_RUN}: it is never used and never removed here. ${d.byKit ? `An earlier run of this kit made it: the «close» of THAT run's report removes it, or by hand: ${removeByHand(d.name, d.at)}` : `Look at it first: kubectl get ${NETPOL} ${d.name} -n ${d.at} -o yaml`}`, { stop: 'a network rule of the kit\'s own name stands, and this run did not make it' });
+  if (d.state === 'not mine') return say(DIFFERS, `${d.name} stands in ${d.at} ${NOT_THIS_RUN}: it is never used and never removed here. ${d.byKit ? `Another run of this kit made it: the «close» of THAT run's report removes it, or by hand when that report is lost: ${removeByHand(d.name, d.at)}` : `Look at it first: kubectl get ${NETPOL} ${d.name} -n ${d.at} -o yaml`}`, { stop: 'a network rule of the kit\'s own name stands, and this run did not make it' });
   if (d.state === 'changed') return say(DIFFERS, `${d.name} in ${d.at} was made by this run and stands with other content now: «close» removes it`);
   if (d.state === 'mine') return say(AS_EXPECTED, `${d.name} stands in ${d.at}, made by this run: the workspaces of ${d.ns} may call the service until «close» removes it`);
   if (!d.closed) return say(AS_EXPECTED, d.unjudged ? `none added: no NetworkPolicy in ${d.at} that this run can judge turns calls to the service away. ${d.unjudged} rule(s) there select pods by labels it cannot judge: read them when the press meets no answer` : `none needed: no NetworkPolicy in ${d.at} turns calls to the service away; the kit adds none`);
@@ -335,11 +355,15 @@ function wayOutRow(d, there) {
   if (!there || !there.ok) return O.notFound(there, O.SERVICE) ? say(DIFFERS, `not judged: the service does not stand in ${d.at}. Name its namespace with --service-namespace, or apply deploy/fleet-release/releaser.yaml first; then ${NEW_REPORT}`) : say(NOT_READ, `not judged, for the service in ${d.at} was not read: ${there ? wordsOf(reasonOf(there), 200) : 'not asked'}`);
   const more = o.unjudged ? `. ${o.unjudged} rule(s) there select pods by labels it cannot judge: read them when a press lifts no hold` : '', judged = o.unjudged ? ' that this run can judge' : '';
   if (!o.shut) return say(AS_EXPECTED, `no NetworkPolicy in ${d.at}${judged} turns the service's own calls away${more}`);
-  if (o.opens.length) return say(AS_EXPECTED, `${o.opens.join(', ')} in ${d.at} lets the service's own calls out; whether it leads to the cluster's API is not read here${more}`);
+  if (o.opens.length) return say(AS_EXPECTED, `${o.opens.length} rule(s) in ${d.at} let the service's own calls out; whether they lead to the cluster's API is not read here${more}`);   // how many, never their names: the rules are the owner's, and the report is handed back
   const pods = Object.entries(O.POD_LABEL).map(([k, v]) => `${k}=${v}`).join(',');
   return say(DIFFERS, `closed: a NetworkPolicy in ${d.at} turns the service's own calls away, and none${judged} lets them out to an address, the name lookup apart. Where the cluster enforces them the service does not reach the cluster's API, and a press lifts no hold. Add a rule in ${d.at} for the pods ${pods} that lets them call the address and port of the service «kubernetes» in the namespace «default», and those of its endpoints; then ${NEW_REPORT}${more}`);
 }
 const NEW_REPORT = 'begin a new report with «read» («close» first, when the stage has run)';
+/** THE STAGE's OWN OBJECTS by name, each with the command that removes it by hand: what a stop, or a fault, says while they may stand and no
+ *  section of the report names them (`rule`: null where this run has none) */
+const ownStands = (ns, rule) => [`ValidatingAdmissionPolicyBinding ${testBindingName(ns)} (by hand: kubectl delete validatingadmissionpolicybinding ${testBindingName(ns)})`,
+  ...(rule ? [`NetworkPolicy ${rule.name} in ${rule.at} (by hand: ${removeByHand(rule.name, rule.at)})`] : [])].join(' · ');
 /** THE LINES OF THE PLAN the owner reads before the second word: what it opens, for how long, what takes it away */
 const ruleAddPlan = (d) => [`  WRITE let the test namespace reach the service: NetworkPolicy ${d.name} in ${d.at} (a new object; the people's rule and its file untouched)`,
   `        it lets the workspaces of ${d.ns}, and of no other namespace, call the update service on ${d.ports}; it does not end by itself: it stands until this kit's «close» removes it by that name`];
@@ -394,8 +418,8 @@ function proofRows(proofs, answers, { names, serviceNs, policyMessages = [] }) {
     let got = O.answerOf(r, serviceNs), words = r.ok ? wordsOf(r.stdout, 160) : wordsOf(reasonOf(r));
     if (p.name === 'P6' && got === 'admitted') {
       const head = headerOf(r.stdout), one = O.oneRuleOf(r.stdout, names);   // a right beside the one rule is the server's own answer, whatever names that rule may carry
-      got = JSON.stringify(head) !== JSON.stringify(CANI_HEADER) ? 'its header differs' : !one.ok ? 'more than one rule' : !names ? UNJUDGED : 'one rule';
-      words = JSON.stringify(head) !== JSON.stringify(CANI_HEADER) ? `its header: ${head.join(' · ')}` : !one.ok ? `${one.extra.length ? 'beyond it: ' : ''}${O.besideOf(one)}` : !names ? `the table holds the access rule, for ${one.found} name(s); the Deployment of a test workspace was not read, so the names it may carry are not known` : `the one rule: patch deployments.apps [${[...names].sort().join(' ')}]`;
+      got = JSON.stringify(head) !== JSON.stringify(CANI_HEADER) ? 'its header differs' : !one.ok ? O.ruleKind(one) : !names ? UNJUDGED : O.ruleKind(one);
+      words = JSON.stringify(head) !== JSON.stringify(CANI_HEADER) ? `its header: ${head.join(' · ')}` : !one.ok ? `${one.extra.length ? 'beyond it: ' : ''}${O.besideOf({ ...one, extra: one.kinds })}` : !names ? `the table holds the access rule, for ${one.found} name(s); the Deployment of a test workspace was not read, so the names it may carry are not known` : `the one rule: patch deployments.apps [${[...names].sort().join(' ')}]`;
     }
     if (got === 'policy' && policyMessages.length && !policyMessages.some((m) => O.errText(r).includes(m))) got = 'policy, without its own message';
     const spoke = got !== 'other' || answered(r);   // a call the server did not answer proves nothing, the informing one too: «not read», never «differs»
@@ -576,6 +600,6 @@ function summaryLines(text, own = null) {
     ...NOT_SHOWN, `what cannot be taken off the owner: ${NOT_OFF.join('; ')}`];
 }
 
-module.exports = { KIT_VERSION, PRESETS_MOUNT, STEPS, AS_EXPECTED, AS_TREE, DIFFERS, NOT_READ, PASSING, passed, stands, ofRelease, notTestWhy, refused, pairOf, readGateOf, EXPECTED_ROWS, ALL_PASSED, NAME_LABEL, testBindingName, testBindingOf, testBindingRow, testBindingMade, testBindingGone, testBindingArgv, NETPOL, RUN_KEY, RUN_ID_RE, runLine, runIn, testRuleOf, markedRule, ruleStateOf, reasonOf, WAY_OUT_ROW, wayOutRow, RULE_ROW, RULE_ADDED, RULE_GONE, removeByHand, ruleRow, ruleAddPlan, ruleGonePlan, ruleAddedRow, ruleGoneRow, ruleArgv, NOT_YET, notYetRows, CANI_HEADER, wordsOf, headerOf, readFirstArgv, staleCopy, readFirstRows,
+module.exports = { KIT_VERSION, PRESETS_MOUNT, STEPS, AS_EXPECTED, AS_TREE, DIFFERS, NOT_READ, PASSING, passed, stands, ofRelease, notTestWhy, refused, answered, pairOf, pairRow, readGateOf, EXPECTED_ROWS, ALL_PASSED, NAME_LABEL, testBindingName, testBindingOf, testBindingRow, testBindingMade, testBindingGone, testBindingStands, testBindingArgv, NETPOL, RUN_KEY, RUN_ID_RE, runLine, runIn, testRuleOf, markedRule, ruleStateOf, reasonOf, WAY_OUT_ROW, wayOutRow, RULE_ROW, RULE_ADDED, RULE_GONE, removeByHand, ruleRow, ownStands, ruleAddPlan, ruleGonePlan, ruleAddedRow, ruleGoneRow, ruleArgv, NOT_YET, notYetRows, CANI_HEADER, wordsOf, headerOf, readFirstArgv, staleCopy, readFirstRows,
   proofRows, sameViewRows, asTokenArgv, tokenArgv, tokenKubeconfig, tokenConfigOf, PRESETS_READ_MAX, seenIdOf, presetsReadArgv, podFileWhy, pressAtOf, podTimesOf, openPodOf,
   measureRows, DIGEST_RE, digestOf, YES, RATES, NOT_OFF, NOT_SHOWN, holdersRow, refusalsOf, attentionOf, REPORT_HEAD, reportHead, sectionLines, countsIn, summaryLines };

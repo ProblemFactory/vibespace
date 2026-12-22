@@ -709,7 +709,9 @@ NOW» is read again and printed.
   and only then are you pointed at a force delete (your own decision, never a command's). An ENDED record (evicted, or run to
   its end) holds no rollout — the deployment controller counts no pod in a terminal phase — so one stuck past its grace is said
   after the live pods' word as only what was read: «… — an ended record still listed, N min past its grace». A pod list that
-  could not be read is said as not read, never as an empty one. Read-only.
+  could not be read is said as not read, never as an empty one. A release of another chart is said as that. When a release, the
+  window, the record, the service's code, the fence, the access rule, a binding or the service was not read, the last line names
+  each and the command ends 1. Read-only.
 - `deploy/fleet-release/check-rights.sh` — what the service's account may do (kinds, verbs, names); each ask bounded (30 s); a
   refused ask (your rights may not impersonate that account), no answer or kubectl absent ends in one plain line. Read-only.
 - `deploy/fleet-release/holders.mjs [--namespace <ns>] [--service-namespace <ns>]` — WHO ELSE holds the rights the road rests
@@ -741,7 +743,8 @@ rule, the proofs, the service, the target), close and the by-hand verbs are the 
   zero: the record and the service's code, the access rule and its binding from ONE list (the releases staged and held for the
   target), the proofs P1–P7 AS THE SERVICE's account (your own rights must allow acting as it: a refusal of that is said and
   proves nothing), the service to 1, and the target LAST (one field of the cluster presets). A failed proof takes the rule and
-  its binding back by exact name and sets nothing. The target file is read by the pod's own reader first. The real server's
+  its binding back by exact name and sets nothing. Under a proof that did not come as expected stands what came, in its own words;
+  `A PROOF GOT NO ANSWER` means that the server did not answer, so nothing is proved: run the open again. The target file is read by the pod's own reader first. The real server's
   way with these impersonated dry runs is your acceptance step, once, with a real token.
   BOTH LIMITS ARE REQUIRED: an open never starts without them — give each its numbers or the word `none`. FOR THE FIRST UPDATE
   (the owner's decision of 2026-12-02): `--ceiling 5/5 --end-days 7`. After the record is written it is read back, and the open
@@ -757,7 +760,8 @@ rule, the proofs, the service, the target), close and the by-hand verbs are the 
   read in one run and not in the other, the open says the plan changed and writes nothing: read the new one.
 - `deploy/fleet-release/close.mjs [--clear] [--yes]` — the service to zero, the rule and its binding deleted by exact name,
   with `--clear` the target removed. The line above `WHAT STANDS NOW` says what it found. `CLOSED … — check: is <name> …?`: that part was not found
-  under the name you gave, so look at the name before you go. `NOTHING STOOD`: nothing was found, which is likely another cluster.
+  under the name you gave, so look at the name before you go. `NOTHING STOOD`: nothing was found, which is likely another cluster; nothing was closed, and the
+  command ends 1.
 - `deploy/fleet-release/accept.mjs <step> --report <file> --namespace <a TEST namespace>` — THE ACCEPTANCE on a test namespace
   that holds two test workspaces of this chart (the first proves, the second waits for your one press). The steps, one command
   each, in order: `read` · `stage --chart <chart>` · `open` · `proofs` · `token-proofs` · `watch` · `close` · `report`.
@@ -807,12 +811,24 @@ rule, the proofs, the service, the target), close and the by-hand verbs are the 
     own account after the close.
   - `open` measures how long a changed target takes to reach a pod; `watch` measures the seconds from your press to the stop
     and the minutes of the rebuild, and asks you once what the page said.
-  - `proofs` asks each right as the service, dry. A call the server did not answer is «not read», and the step ends 1: run it again.
+  - `proofs` asks each right as the service, and nothing it asks is kept. The step ends 1 when an answer differs, and when one is
+    «not read»: the server did not answer, or the fence's binding or a test workspace's Deployment could not be read. Then run it
+    again. Asked before the stage, the fence's proofs are «not yet», which is no fault.
   - `token-proofs` repeats the proofs with a real ten-minute token of the service's account.
-  - Hand back the ONE report file `report` completes: it holds no secret and no token.
+  - YOUR OWN FIRST ACCEPTANCE ROWS are two, and neither is proven yet. `read`'s «the access rule's refusal»: your client sends a
+    patch alone and reads nothing first, for the service may not read. Then `P1`, in `open` and in `proofs`: asked as the service,
+    the cluster admits the lift of the waiting workspace's hold (a dry run: nothing is kept). Every proof that patches hands its
+    object to `kubectl patch` on standard input for this (`P6` is a list of rights). We read it in the client's source and played
+    it with a made-up cluster; no real client and no real server have done it together. An answer with «cannot get resource» means
+    that your client reads first. No right is missing: add none, and send the report back.
+  - A stop (Ctrl-C) during a step ends the command that runs through its closing block, and nothing more is begun. When what the
+    step wrote may still stand, its last words say so: run `close` with the same report. Where that report is lost, they name each
+    object with the command that removes it by hand.
+  - Hand back the ONE report file `report` completes: it holds no secret, no token and no address of your cluster. A right the
+    service should not have stands in it by its kind, its verbs and how many names it is for; the names are on your terminal.
 - `deploy/fleet-release/hand.mjs` — the by-hand verbs, each printing its plan first: `--pause` / `--resume --id <target>`,
   `--release <release> --id <target>`, `--release-agreed --id <target>` (one fixed read of each staged pod's flag; only the
-  agreed released), `--back <release> --id <target> --chart <chart> [--set …]`, `--rekey <release> --chart <chart> --url <origin>`.
+  agreed released; it ends 1 when a flag was not read, and says how many), `--back <release> --id <target> --chart <chart> [--set …]`, `--rekey <release> --chart <chart> --url <origin>`.
 
 ## App system — installed apps that survive a pod rebuild (optional)
 

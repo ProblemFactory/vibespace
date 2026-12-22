@@ -11,10 +11,10 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { childEnv, makeRun, waitUntilAsync, tick, PLAN_SHA_RE } from './runner.mjs';
-import { P, O, readFleet, readStanding, readHolders, targetPresence } from './facts.mjs';
+import { P, O, A, readFleet, readStanding, readHolders, targetPresence } from './facts.mjs';
 import { frame } from './command.mjs';
 
-const HERE = path.dirname(fileURLToPath(import.meta.url));
+const HERE = path.dirname(fileURLToPath(import.meta.url)), NO_ANSWER = 'no answer of the server';
 const USAGE = `usage: open.mjs --id <target id> --target-file <the target, JSON> [--prove-on <release>] [--yes [--plan-sha <the digest its plan printed>]]
   --namespace <ns>            the users' namespace (default fleet-users)
   --service-namespace <ns>    the service's namespace (default rollout-system)
@@ -86,7 +86,7 @@ async function main() {
     // r7627 (3): an ABSENT presets Secret refuses UP FRONT as an unread one does — the target would have nowhere to go, and nothing
     // is written first (no record, no rule, no proof, no service)
     const pr = run('kubectl', ['get', 'secret', o.presetsName, '-n', o.namespace, '-o', 'name'], { act: 'read the presets', timeoutMs: 30000 });
-    if (!pr.ok) refused.push(`the presets Secret ${P.shown(o.presetsName)} is ${O.notFound(pr, o.presetsName) ? 'ABSENT' : 'not read'} in ${P.shown(o.namespace)}: the target has nowhere to go — create the cluster presets first (the chart's presets.clusterSecret)`);
+    if (!pr.ok) refused.push(`the presets Secret ${P.shown(o.presetsName)} is ${O.notFound(pr, o.presetsName) ? `ABSENT in ${P.shown(o.namespace)}: the target has nowhere to go — create the cluster presets first (the chart's presets.clusterSecret)` : `not read in ${P.shown(o.namespace)}: run it again, with rights that may read it (its target is set LAST)`}`);
   }
   // WHO ELSE HOLDS THE RIGHTS (主开发 r15049): it informs and the open goes on — a list not read stands in the plan as NOT READ, by its name,
   // and the second word is given on that (the plan's digest holds these lines)
@@ -117,19 +117,21 @@ async function main() {
   await apply([objs.role, objs.binding], 'apply the access rule and its binding');
 
   // THE PROOFS, as the service's identity — P6 first: a refusal of the impersonation itself proves NOTHING and is said so
-  const proofs = O.proofsOf({ id: o.id, ns: o.namespace, serviceNs: o.serviceNs, held: held.deployment }), answers = [];
+  const proofs = O.proofsOf({ id: o.id, ns: o.namespace, serviceNs: o.serviceNs, held: held.deployment }), answers = [], silent = new Set();   // silent: the proofs the server did not answer
   for (const p of proofs) {
     await tick();
-    const r = run('kubectl', p.argv, { act: `proof ${p.name}` });
+    const r = run('kubectl', p.argv, { input: p.input, act: `proof ${p.name}` });
     F.stoppedBy(r); answers.push(r);
     const kind = O.answerOf(r, o.serviceNs);
-    F.out(`  proof ${p.name} (${p.what}): ${kind === 'impersonation' ? 'the impersonation itself refused' : kind}${p.informing ? ' — informing' : ''}`);
+    if (kind === 'other' && !A.answered(r)) silent.add(p.name);
+    F.out(`  proof ${p.name} (${p.what}): ${kind === 'impersonation' ? 'the impersonation itself refused' : silent.has(p.name) ? NO_ANSWER : kind}${p.informing ? ' — informing' : ''}`);
+    if (!r.ok && kind !== p.expect && kind !== 'impersonation') F.out(`    what came: ${A.wordsOf(A.reasonOf(r))}`);   // «cannot get resource», a sign-in helper, a timeout: only its own words tell them apart
     if (kind === 'impersonation') break;
   }
   const v = O.proofVerdict(proofs, answers, { names: rows.map((r) => r.deployment), serviceNs: o.serviceNs });
   for (const i of v.informed) if (i.got === 'admitted') F.out(`  ${i.name} informs: an empty patch is admitted — the service's identity can read each named Deployment`);
   if (!v.ok) {
-    F.out(v.impersonation ? `THE PROOFS COULD NOT BE ASKED AS THE SERVICE: your rights may not impersonate ${O.identityOf(o.serviceNs)} — nothing is proved` : `A PROOF FAILED: ${v.wrong.map((w) => `${w.name} expected «${w.expect}», got «${w.got}»`).join('; ')}`);
+    F.out(v.impersonation ? `THE PROOFS COULD NOT BE ASKED AS THE SERVICE: your rights may not impersonate ${O.identityOf(o.serviceNs)} — nothing is proved` : `${v.wrong.every((w) => silent.has(w.name)) ? 'A PROOF GOT NO ANSWER, so nothing is proved' : 'A PROOF FAILED'}: ${v.wrong.map((w) => `${w.name} expected «${w.expect}», got «${silent.has(w.name) ? NO_ANSWER : w.got}»`).join('; ')}`);
     // r7254 (4): what a failed proof removes is ONLY what the printed plan named, by exact name; «not found» is a pass, said
     for (const kind of ['rolebinding', 'role']) {
       await F.beforeWrite();

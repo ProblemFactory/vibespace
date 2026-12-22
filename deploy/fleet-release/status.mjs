@@ -7,6 +7,8 @@
 // 主开发 r7760 (1a)/(1b): a release whose old pod still stands after its stop was asked says «still stopping» (src/fleet-manifest.js
 // releasingWord), and the SERVICE's LOG is read once, bounded (the last lines, a byte cap), and judged against its own closed words
 // (src/fleet-open-plan.js serviceLogOf): a line in other words is counted, never printed.
+// 主开发 r15290: a release, the window or a presence that was NOT READ is named once more at the end, and the command then ends 1: a script that
+// asks only for the exit never takes «not read» for well. (The log's own «not read» is said in its line alone: a service just started has none.)
 import { childEnv, makeRun } from './runner.mjs';
 import { P, M, O, readFleet, readPods, podWords, readStanding, readWindow } from './facts.mjs';
 
@@ -36,10 +38,12 @@ if (!fleet.ok) { out(`the releases could not be read${fleet.words ? ` — ${flee
 // r7873: THE WINDOW — a held release is said apart by what its pod is told (no target: «not asked»; past the deadline: «overdue,
 // never quiet»; past the end too: the owner's hand)
 const win = readWindow(run, { namespace: o.namespace, serviceNs: o.serviceNs, presetsName: o.presetsName });
+const dark = [];   // what was asked for and not read, by name
 const now = Date.now(), lines = fleet.facts.map((f) => {
   const s = M.windowWord(M.statusOf(f, o.id, { unread: P.unreadOf, revision: P.revisionWords }), { now, ...win });   // r7313 S5: a pending or failed newest revision is LOUD, with the next step
   // a releasing release: its pods say whether an old pod still stands after its stop (FIRST), or a new one is not back (r7760 (1a))
-  const word = s.word === 'releasing' && f.deployment ? M.releasingWord(readPods(run, o.namespace, f.who), now, podWords) : s.word;
+  const pods = s.word === 'releasing' && f.deployment ? readPods(run, o.namespace, f.who) : undefined, word = pods === undefined ? s.word : M.releasingWord(pods, now, podWords);
+  if (s.unread || pods === null) dark.push(P.shown(f.release));
   return { loud: s.loud, text: `  ${P.shown(f.release)}: ${word}` };
 });
 out(`target ${P.shown(o.id, 40)}: ${fleet.facts.length} release(s) in ${P.shown(o.namespace)}`);
@@ -62,4 +66,7 @@ else {
     if (v.other) out(`  ${v.other} line(s) in other words — not the service's own, not shown`);
   }
 }
+if (win.open === null || win.end === undefined) dark.push(win.open === null ? 'the window' : 'the window\'s end');
+for (const [name, is] of [['the record', st.record], ['the service\'s code', st.code], ['the fence\'s policy', st.policy], ['the fence\'s binding', st.policyBinding], ['the access rule', st.role], ['the access rule\'s binding', st.binding], ['the service', st.service === false ? false : st.serviceReplicas]]) if (is === null) dark.push(name);
 for (const n of run.notes) out(n);
+if (dark.length) { out(`NOT READ: ${dark.join(', ')} — run it again, with rights that may read them`); process.exitCode = 1; }

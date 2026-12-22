@@ -14,6 +14,10 @@ So the proofs are a GATE AT EVERY OPEN. The owner's command makes them, as the s
 server-side dry runs on one release still staged and held. A dry run passes the same authorization, so the binding exists
 during the proofs, with the service at replicas 0:
 
+Each patch hands its Deployment over on standard input, four fields and no more (`kubectl patch -f -`). Named among the arguments,
+the client would first READ the Deployment, which the service may not do, and the proof would answer «cannot get resource». So no
+proof needs a right beyond the one it proves.
+
 - **P1** the pure flip (the three-operation patch) is ADMITTED.
 - **P2** the flip plus one changed template byte is REFUSED. This also catches a SKIPPED policy: RBAC alone would admit it.
 - **P3** the flip plus one added Deployment annotation is REFUSED.

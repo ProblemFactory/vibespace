@@ -106,6 +106,13 @@ export function makeScratch(env = process.env) {
   };
 }
 
+/** THE LAST WORDS of a run that ends now, written at once. An ordinary write to a pipe whose reader is gone fails a moment later, when the process has already
+ *  ended, and the words are lost: a stop typed at a terminal ends the reader of `| tee` too. What the output does not take goes to the error stream */
+export function lastWords(text, outGone = false) {
+  let left = Buffer.from(String(text));
+  for (const fd of outGone ? [2] : [1, 2]) { try { while (left.length) left = left.subarray(fs.writeSync(fd, left)); return; } catch { /* its reader is gone, or takes no more */ } }
+}
+
 /** the command's loop gets a turn: a signal that came while a child ran is handled HERE, between two acts (a synchronous run
  *  never lets its handler run before it ends) */
 export const tick = () => new Promise((r) => setTimeout(() => setImmediate(r), 0));   // past one poll of the loop: a timer alone can be due before a waiting signal is handed over

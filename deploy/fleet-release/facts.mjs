@@ -14,6 +14,7 @@ export const P = require(path.join(HERE, '..', '..', 'src', 'fleet-stage-plan.js
 export const M = require(path.join(HERE, '..', '..', 'src', 'fleet-manifest.js'));
 export const W = require(path.join(HERE, '..', '..', 'src', 'pod-release-wire.js'));
 export const O = require(path.join(HERE, '..', '..', 'src', 'fleet-open-plan.js'));
+export const A = require(path.join(HERE, '..', '..', 'src', 'fleet-accept-plan.js'));
 
 const json = (r) => { if (!r.ok) return null; try { return JSON.parse(r.stdout); } catch { return null; } };
 /** THE LIST ASKS EVERY STATUS BY NAME (主开发 r7313 S4): a pending or failed release is refused by name, never skipped. helm 3
@@ -57,10 +58,13 @@ export function readReleases(run, namespace, { page = LIST_PAGE } = {}) {
 }
 /** ONE release's facts: its stored values (in memory only) and its Deployment */
 export function readFacts(run, namespace, row) {
-  const values = json(run('helm', ['get', 'values', row.name, '-n', namespace, '-o', 'json'], { act: `read ${row.name}'s stored values` }));
+  const vr = run('helm', ['get', 'values', row.name, '-n', namespace, '-o', 'json'], { act: `read ${row.name}'s stored values` }), values = json(vr);
   const user = values && typeof values.user === 'string' && /^[a-z0-9][a-z0-9-]{0,50}$/.test(values.user) ? values.user : null;
   const name = `${M.DEPLOYMENT_PREFIX}${user}`, dr = user ? run('kubectl', ['get', 'deployment', name, '-n', namespace, '-o', 'json'], { act: `read ${row.name}'s Deployment` }) : null;
   const facts = M.factsOf({ row, namespace, values, deployment: dr ? json(dr) : null }, P.classOf, (seed) => W.publicOfSeed(seed, crypto));   // the PUBLIC half only leaves (R2's record rows)
+  // another chart's release: its values answered and name no user (the tool prints `null` for a release that was given none; a map or a list is no name), so no
+  // Deployment was asked for. A word or a number the road takes for no name stays unread: a workspace of this chart may carry it
+  if (vr.ok && (String(vr.stdout).trim() === 'null' || (!!values && typeof values === 'object' && (values.user === undefined || typeof values.user === 'object')))) return { ...facts, noUser: true };
   return O.notFound(dr, name) ? { ...facts, noDeployment: true } : facts;   // no workload at all: the open's plan and the agreed verb say so, and call it no read that failed
 }
 /** the whole fleet → { ok, facts: [...], words } */
@@ -99,10 +103,19 @@ export function readWindow(run, { namespace, serviceNs = O.SERVICE_NS, presetsNa
   const cr = run('kubectl', ['get', 'configmap', O.RECORD_MAP, '-n', serviceNs, '-o', 'json'], { act: 'read the record', timeoutMs: 30000 }), cm = json(cr);
   return { open, deadline: Date.parse(t.deadline), end: cm ? O.recordEndIn(cm) : O.notFound(cr, O.RECORD_MAP) ? null : undefined };
 }
+/** THE SERVICE's OWN DEPLOYMENT, one read → { service: true / false / null (not read), serviceReplicas, serviceReady } */
+export function readService(run, serviceNs = O.SERVICE_NS) {
+  const r = run('kubectl', ['get', 'deployment', O.SERVICE, '-n', serviceNs, '-o', 'json'], { act: 'read the service', timeoutMs: 30000 }), svc = json(r);
+  return {
+    service: svc ? true : O.notFound(r, O.SERVICE) ? false : null,   // told apart as every other presence (the R1 cure's scenes): «not found» is absent, a failed read is unread
+    serviceReplicas: svc && svc.spec && Number.isInteger(svc.spec.replicas) ? svc.spec.replicas : null,
+    serviceReady: svc ? (svc.status && Number.isInteger(svc.status.readyReplicas) ? svc.status.readyReplicas : 0) : null,   // R2: the open waits for it
+  };
+}
 /** what stands outside the releases, PRESENCE only (R2's objects: read, never written here) — true / false / null (unread) */
 export function readStanding(run, { namespace, serviceNs = O.SERVICE_NS, presetsName = null }) {
   const has = (args, act) => { const r = run('kubectl', [...args, '-o', 'name'], { act, timeoutMs: 30000 }); if (r.ok) return true; return O.notFound(r, args[2]) ? false : null; };   // args[2]: the name asked for
-  const svcRead = run('kubectl', ['get', 'deployment', O.SERVICE, '-n', serviceNs, '-o', 'json'], { act: 'read the service', timeoutMs: 30000 }), svc = json(svcRead);
+  const service = readService(run, serviceNs);
   return {
     record: has(['get', 'configmap', O.RECORD_MAP, '-n', serviceNs], 'read the record'),
     code: has(['get', 'configmap', O.CODE_MAP, '-n', serviceNs], 'read the code'),
@@ -110,10 +123,7 @@ export function readStanding(run, { namespace, serviceNs = O.SERVICE_NS, presets
     binding: has(['get', 'rolebinding', O.ROLE, '-n', namespace], 'read its binding'),
     policy: has(['get', 'validatingadmissionpolicy', O.POLICY], 'read the fence'),
     policyBinding: has(['get', 'validatingadmissionpolicybinding', O.POLICY], 'read the fence\'s binding'),
-    // the service's PRESENCE told apart as every other one (the R1 cure's scenes): «not found» is absent, a failed read is unread
-    service: svc ? true : O.notFound(svcRead, O.SERVICE) ? false : null,
-    serviceReplicas: svc && svc.spec && Number.isInteger(svc.spec.replicas) ? svc.spec.replicas : null,
-    serviceReady: svc ? (svc.status && Number.isInteger(svc.status.readyReplicas) ? svc.status.readyReplicas : 0) : null,   // R2: the open waits for it
+    ...service,
     ...(presetsName ? { target: targetPresence(run, namespace, presetsName) } : {}),
   };
 }

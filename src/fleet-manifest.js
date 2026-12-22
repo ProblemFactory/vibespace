@@ -11,6 +11,7 @@
 // reads of a release into the plan's typed facts (an unread one stays unread — a presence never read is NULL, never «absent»
 // (主开发 r7313 M1): the plan refuses it by name).
 const MODEL = require('./pod-update-model.js');
+const { NO_USER } = require('./fleet-stage-plan.js');
 
 const OFFSET = 0xcbf29ce484222325n, PRIME = 0x100000001b3n, MASK = 0xffffffffffffffffn;
 /** FNV-1a 64 of a text — change detection only, never a secret's hash for anyone to read */
@@ -164,15 +165,17 @@ function factsOf({ row, namespace, values, deployment }, classOf, pubOf = null) 
 /** THE STATUS WORD of one release for the owner's status command (closed words; the target's id given): a newest revision not
  *  deployed first (loud, with the owner's next step — r7313 S5, r7393 (5)), then no Deployment at all, a fact unread, no road, the loud «pending template, NOT held»,
  *  staged and held, at the target, releasing, not staged. The facts that are unread and the revision's words come from the
- *  plan's own judgement (`unread`, `revision`, handed in). → { word, loud } */
+ *  plan's own judgement (`unread`, `revision`, handed in). A release of another chart is named as that, before its facts are looked for.
+ *  → { word, loud, unread?: true where a fact of it was not read } */
 function statusOf(f, id, { unread = () => [], revision = (st) => (st === 'deployed' ? null : `its newest revision is ${st}`) } = {}) {
   // r7393 (5): the revision's words FIRST, as the stage and the adopt say them — a pending install or an uninstalled release has no
   // workload to read, and its true words are the revision's
-  const rw = typeof f.revisionStatus === 'string' && f.revisionStatus ? revision(f.revisionStatus) : null;
-  if (rw) return { word: rw, loud: true };
+  const rw = typeof f.revisionStatus === 'string' && f.revisionStatus ? revision(f.revisionStatus) : null, told = f.noUser === true || f.noDeployment === true;   // told: the cluster answered, and there is nothing more to read
+  if (rw) return { word: rw, loud: true, ...(!told && unread(f).length ? { unread: true } : {}) };   // the words stay the revision's; that a read of it failed is said beside them
+  if (f.noUser === true) return { word: NO_USER, loud: false };   // its values answered: nothing of it was left unread, and nothing of it is the road's
   if (f.noDeployment === true) return { word: 'no Deployment stands', loud: true };   // the cluster answered that none is there: no read that failed
   const u = unread(f);
-  if (u.length) return { word: `a fact unread: ${u.join(', ')}`, loud: true };
+  if (u.length) return { word: `a fact unread: ${u.join(', ')}`, loud: true, unread: true };
   if (!f.overrideFile || !f.hasKey) return { word: 'no road (by hand)', loud: false };
   if (f.pendingTemplate && !f.paused) return { word: 'pending template, NOT held', loud: true };
   if (f.paused && f.pendingTemplate && f.builtFor === id) return { word: 'staged and held', loud: false };

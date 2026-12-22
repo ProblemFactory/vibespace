@@ -70,6 +70,7 @@ function rowsOf(facts, id) {
   for (const f of facts || []) {
     const name = S.shown(f && f.release);
     const why = !f || f.revisionStatus !== 'deployed' ? 'its newest revision is not deployed'
+      : f.noUser === true ? S.NO_USER
       : f.noDeployment === true ? 'no Deployment stands'
       : typeof f.paused !== 'boolean' ? 'its Deployment was not read'
       : f.builtFor === id && f.paused !== true ? 'already released on this target'
@@ -97,19 +98,26 @@ function codeObject({ serviceNs, files }) {
 /** a List of objects, the text `kubectl apply -f -` reads on its standard input (never an argument) */
 const listText = (items) => JSON.stringify({ apiVersion: 'v1', kind: 'List', items });
 
-/** THE PROOFS, in the order they are asked (P6 FIRST: the impersonation itself) → [{ name, what, argv, expect, informing? }] */
+/** ONE DRY PATCH AS THE SERVICE (主开发 r15290 (3)) → { argv, input }. The object goes in on standard input, a stub of four fields, never by its name
+ *  among the arguments: the client GETS an object it is given by name before it patches it (kubectl pkg/cmd/patch/patch.go RunPatch; cli-runtime
+ *  pkg/resource/builder.go Do, visitor.go RetrieveLazy). The access rule grants patch alone, so that answer is «cannot get resource», and proves
+ *  nothing. An object that came from input is never asked for: its patch alone goes out, as the service's own call does (releaser.mjs) */
+function patchAs({ dep, ns, serviceNs, ops }) {
+  return { argv: ['patch', '-f', '-', '-n', ns, '--type', 'json', '-p', JSON.stringify(ops), '--dry-run=server', `--as=${identityOf(serviceNs)}`, '-o', 'name'],
+    input: JSON.stringify({ apiVersion: 'apps/v1', kind: 'Deployment', metadata: { name: dep, namespace: ns } }) };
+}
+/** THE PROOFS, in the order they are asked (P6 FIRST: the impersonation itself) → [{ name, what, argv, input?, expect, informing? }] */
 function proofsOf({ id, ns, serviceNs, held }) {
   if (!NS_RE.test(String(ns)) || !NS_RE.test(String(serviceNs)) || !NAME_RE.test(String(held))) throw new Error('a proof needs the namespaces and one held Deployment by name');
-  const as = `--as=${identityOf(serviceNs)}`, flip = S.releasePatch(id);
-  const patch = (dep, ops) => ['patch', 'deployment', dep, '-n', ns, '--type', 'json', '-p', JSON.stringify(ops), '--dry-run=server', as, '-o', 'name'];
+  const flip = S.releasePatch(id), patch = (dep, ops) => patchAs({ dep, ns, serviceNs, ops });
   return [
-    { name: 'P6', what: 'the can-i list as the service: one rule beyond the platform\'s own', argv: ['auth', 'can-i', '--list', as, '-n', ns], expect: 'one rule' },
-    { name: 'P1', what: 'the pure three-operation flip', argv: patch(held, flip), expect: 'admitted' },
-    { name: 'P2', what: 'the flip plus one changed template byte', argv: patch(held, [...flip, { op: 'add', path: '/spec/template/metadata/annotations/vs-proof', value: '1' }]), expect: 'policy' },
-    { name: 'P3', what: 'the flip plus one added Deployment annotation', argv: patch(held, [...flip, { op: 'add', path: '/metadata/annotations/vs-proof', value: '1' }]), expect: 'policy' },
-    { name: 'P4', what: 'the flip plus two replicas', argv: patch(held, [...flip, { op: 'replace', path: '/spec/replicas', value: 2 }]), expect: 'policy' },
-    { name: 'P5', what: 'the flip on a Deployment outside the access rule\'s names', argv: patch(OUTSIDE, flip), expect: 'rule' },
-    { name: 'P7', what: 'a patch with no operation on a held Deployment (informing)', argv: patch(held, []), expect: 'policy', informing: true },
+    { name: 'P6', what: 'the can-i list as the service: one rule beyond the platform\'s own', argv: ['auth', 'can-i', '--list', `--as=${identityOf(serviceNs)}`, '-n', ns], expect: 'one rule' },
+    { name: 'P1', what: 'the pure three-operation flip', ...patch(held, flip), expect: 'admitted' },
+    { name: 'P2', what: 'the flip plus one changed template byte', ...patch(held, [...flip, { op: 'add', path: '/spec/template/metadata/annotations/vs-proof', value: '1' }]), expect: 'policy' },
+    { name: 'P3', what: 'the flip plus one added Deployment annotation', ...patch(held, [...flip, { op: 'add', path: '/metadata/annotations/vs-proof', value: '1' }]), expect: 'policy' },
+    { name: 'P4', what: 'the flip plus two replicas', ...patch(held, [...flip, { op: 'replace', path: '/spec/replicas', value: 2 }]), expect: 'policy' },
+    { name: 'P5', what: 'the flip on a Deployment outside the access rule\'s names', ...patch(OUTSIDE, flip), expect: 'rule' },
+    { name: 'P7', what: 'a patch with no operation on a held Deployment (informing)', ...patch(held, []), expect: 'policy', informing: true },
   ];
 }
 /** what a failed call SAID, a warning apart: a policy that only warns prints its whole message above whatever became of the call */
@@ -126,23 +134,34 @@ function answerOf(r, serviceNs) {
 }
 /** P6's list as the service: the platform's own self-reviews and read-only discovery URLs aside, EXACTLY one rule — patch on
  *  apps/deployments with the record's names (`names` null: not known, any named one may be the rule; what stands beside it is still judged). The client breaks
- *  a rule down before it prints it: ONE ROW FOR EACH NAME, so the names of the rows are taken together → { ok, extra: [line], missing: [name], found }.
- *  A rule that names nothing is a right over EVERY one: never the rule */
+ *  a rule down before it prints it: ONE ROW FOR EACH NAME, so the names of the rows are taken together → { ok, extra: [line], kinds: [words], missing: [name], found }.
+ *  A rule that names nothing is a right over EVERY one: never the rule. `kinds`: each surplus line without the names of the objects it is for (how many alone) */
 const DEFAULT_RESOURCES = /^(selfsubject(access|rules)reviews\.authorization\.k8s\.io|selfsubjectreviews\.authentication\.k8s\.io)$/;
 function oneRuleOf(text, names) {
-  const want = names && new Set(names), seen = new Set(), extra = [];
+  const want = names && new Set(names), seen = new Set(), extra = [], kinds = [];
+  const beyond = (line, cols) => {
+    const n = cols.length === 4 ? cols[2].replace(/^\[|\]$/g, '').split(' ').filter(Boolean).length : 0;
+    extra.push(S.shown(line.trim(), 120)); kinds.push(`${S.shown(cols[0], 80)}: ${cols[cols.length - 1].replace(/[^a-z* ]/gi, '').slice(0, 120)}${n ? `, for ${n} name(s)` : ''}`);
+  };
   for (const line of String(text || '').split('\n').slice(1)) {
     const cols = line.trim().split(/\s{2,}/);
     if (!cols[0]) continue;
-    if (cols[0].startsWith('[')) { if (cols[cols.length - 1] !== '[get]') extra.push(S.shown(line.trim(), 120)); continue; }   // a non-resource URL: read-only discovery
+    if (cols[0].startsWith('[')) { if (cols[cols.length - 1] !== '[get]') beyond(line, cols); continue; }   // a non-resource URL: read-only discovery
     if (DEFAULT_RESOURCES.test(cols[0]) && cols[cols.length - 1] === '[create]') continue;
     const own = cols[0] === 'deployments.apps' && cols[3] === '[patch]' ? cols[2].replace(/^\[|\]$/g, '').split(' ').filter(Boolean) : [];
     if (own.length > 0 && own.every((n) => !want || want.has(n))) { for (const n of own) seen.add(n); continue; }
-    extra.push(S.shown(line.trim(), 120));
+    beyond(line, cols);
   }
   const missing = want ? [...want].filter((n) => !seen.has(n)).sort() : [];
-  return { ok: seen.size > 0 && missing.length === 0 && extra.length === 0, extra, missing, found: seen.size };
+  return { ok: seen.size > 0 && missing.length === 0 && extra.length === 0, extra, kinds, missing, found: seen.size };
 }
+/** the can-i table's header, as the client prints it, and a table's own first line cut into its columns (two spaces or more apart). The first line is
+ *  dropped before the rows are read: where it is no header it is a right nobody looked at */
+const CANI_HEADER = Object.freeze(['Resources', 'Non-Resource URLs', 'Resource Names', 'Verbs']);
+const headerOf = (text) => String(text || '').split('\n')[0].trim().split(/\s{2,}/);
+const headed = (text) => JSON.stringify(headerOf(text)) === JSON.stringify(CANI_HEADER);
+/** what such a table holds instead of the one rule, by kind: something beside it, or not the whole of it */
+const ruleKind = (one) => (one.ok ? 'one rule' : one.extra.length ? 'more than one rule' : 'not the whole rule');
 /** what is wrong with the table, in words: each surplus line, and the access rule that is not listed or leaves a name out */
 const besideOf = (one) => [...one.extra, ...(!one.found ? ['the access rule not listed'] : one.missing.length ? [`the access rule does not name ${one.missing.join(' ')}`] : [])].join('; ');
 /** the proofs' verdict from their answers (in proofsOf's order) → { ok, asked, impersonation, wrong: [{ name, expect, got }],
@@ -155,7 +174,7 @@ function proofVerdict(proofs, answers, { names, serviceNs }) {
     const kind = answerOf(a, serviceNs);
     if (kind === 'impersonation') return { ok: false, asked: i + 1, impersonation: true, wrong: [{ name: p.name, expect: p.expect, got: 'the impersonation itself refused' }], informed };
     const one = p.name === 'P6' && kind === 'admitted' ? oneRuleOf(a.stdout, names) : null;
-    const got = !one ? kind : one.ok ? 'one rule' : `${one.extra.length ? 'more than one rule' : 'not the whole rule'} (${besideOf(one)})`;
+    const got = !one ? kind : !headed(a.stdout) ? `its header differs (${S.shown(headerOf(a.stdout).join(' · '), 120)})` : one.ok ? ruleKind(one) : `${ruleKind(one)} (${besideOf(one)})`;
     if (p.informing) { informed.push({ name: p.name, got }); continue; }
     if (got !== p.expect) wrong.push({ name: p.name, expect: p.expect, got });
   }
@@ -302,14 +321,16 @@ function closePlanLines({ ns, serviceNs, clear, presetsName }) {
 }
 /** the close's LAST WORD, from what it FOUND ({ service, rolebinding, role, target? } — true: it stood and is taken away; false: the server named it
  *  absent; `noSecret`: the presets Secret itself does not stand). «CLOSED» only when something stood: a close of another cluster
- *  finds nothing and says so. One namespace mistyped finds HALF: the word CLOSED then asks after the name of the half that found nothing */
+ *  finds nothing and says so (and `stood` ends that close 1). One namespace mistyped finds HALF: the word CLOSED then asks after the name of the half
+ *  that found nothing — whether it is the namespace of the OPEN, for the kit closes a test namespace, never the people's */
+const stood = (found) => Object.values(found).some(Boolean);
 function closedWords(found, { ns, serviceNs, presetsName = PRESETS_NAME, noSecret = false }) {
   const users = S.shown(ns), svc = S.shown(serviceNs), presets = S.shown(presetsName), both = found.role && found.rolebinding;
   const right = both ? 'the access rule and its binding gone' : !found.role && !found.rolebinding ? `no access rule and no binding stood in ${users}` : found.role ? `the access rule gone, no binding stood in ${users}` : `the binding gone, no access rule stood in ${users}`;
   const target = found.target === undefined ? 'the target not looked at (--clear removes it)' : found.target ? 'the target removed' : noSecret ? `no presets Secret ${presets} stood in ${users}` : `no target stood in the presets Secret ${presets}`;
   const words = [found.service ? 'the service at zero' : `no service stood in ${svc}`, right, target].join(', ');
-  const ask = [...(found.service ? [] : [`is ${svc} the service's namespace?`]), ...(found.role || found.rolebinding || found.target ? [] : [`is ${users} the people's namespace?`]), ...(noSecret ? [`is ${presets} the presets Secret?`] : [])];
-  return Object.values(found).some(Boolean) ? `CLOSED: ${words}${ask.length ? ` — check: ${ask.join(' ')}` : ''}` : `NOTHING STOOD: ${words} — is this the cluster, and are these the namespaces, of the open?`;
+  const ask = [...(found.service ? [] : [`is ${svc} the service's namespace?`]), ...(found.role || found.rolebinding || found.target ? [] : [`is ${users} the namespace of the open?`]), ...(noSecret ? [`is ${presets} the presets Secret?`] : [])];
+  return stood(found) ? `CLOSED: ${words}${ask.length ? ` — check: ${ask.join(' ')}` : ''}` : `NOTHING STOOD: ${words} — is this the cluster, and are these the namespaces, of the open?`;
 }
 
 // ── THE TARGET BUILDER (主开发 r7760 (1c)): the owner types the days, the minutes and a reason file; the stage WRITES the target file
@@ -661,8 +682,8 @@ function holdersLines(h) {
 }
 
 module.exports = { ROLE: K4.ROLE, RECORD_KEY: K4.RECORD_KEY, RECORD_MAP, CODE_MAP, SERVICE, ACCOUNT, CODE_FILES, PRESETS_KEY, FLAG_PATH, CONTAINER, OUTSIDE, identityOf,
-  rowsOf, recordObjects, codeObject, listText, proofsOf, errText, answerOf, oneRuleOf, besideOf, proofVerdict, targetOf, presetsWith, targetIn,
-  agreedOf, noFlag, flagReadArgv, recordChanged, recordMap, recordPausedIn, targetRawIn, inFlightOf, rekeyArgv, keyReadBack, recordEndIn, limitsBack, openPlanLines, closePlanLines, closedWords,
+  rowsOf, recordObjects, codeObject, listText, patchAs, proofsOf, errText, answerOf, CANI_HEADER, headerOf, oneRuleOf, ruleKind, besideOf, proofVerdict, targetOf, presetsWith, targetIn,
+  agreedOf, noFlag, flagReadArgv, recordChanged, recordMap, recordPausedIn, targetRawIn, inFlightOf, rekeyArgv, keyReadBack, recordEndIn, limitsBack, openPlanLines, closePlanLines, stood, closedWords,
   targetFrom, targetKept, DAYS_MAX, REASON_FILE_MAX, TARGET_FILE_MAX, serviceLogOf, logArgv, LOG_TAIL, LOG_BYTES, LOG_SHOWN, limitsOf, END_DAYS_MAX,
   USERS_NS, SERVICE_NS, PRESETS_NAME, POLICY, POD_LABEL, KIT_READS_FIRST,
   testBindingName, OVERRIDE_SUFFIX, ruleAllows, HOLDER_GROUPS, HOLDER_ROADS, HOLDERS_NOT_SEEN, notFound, holderReads, holderAnswer, holdersOf, holdersCount, holdersUnread, holdersLines };

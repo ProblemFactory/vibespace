@@ -4,9 +4,10 @@
 // said), and with --clear the target's one field removed from the presets (the Secret's resourceVersion kept: a change meanwhile
 // refuses). The plan is printed first; a writing act runs only with --yes; the closing block is read again at every exit. Pods
 // still behind keep their notice with the by-hand words. The last word says what the close FOUND: «CLOSED» only when something stood
-// (and asks after the name of a half that found nothing), else «NOTHING STOOD» (exit 0 both). Every act on a cluster is the owner's own hand.
+// (and asks after the name of a half that found nothing; exit 0), else «NOTHING STOOD», and that ends 1: nothing was closed. Every act on a
+// cluster is the owner's own hand.
 import { childEnv, makeRun, tick, waitUntilAsync, PLAN_SHA_RE } from './runner.mjs';
-import { P, O, readStanding, targetPresence } from './facts.mjs';
+import { P, O, readService, targetPresence } from './facts.mjs';
 import { frame } from './command.mjs';
 
 const USAGE = `usage: close.mjs [--clear] [--yes [--plan-sha <the digest its plan printed>]]
@@ -45,10 +46,10 @@ async function main() {
   await F.beforeWrite();
   const sc = run('kubectl', ['scale', 'deployment', O.SERVICE, '-n', o.serviceNs, '--replicas=0'], { act: 'scale the service to 0' });
   F.stoppedBy(sc);
-  // a scale that failed: whether the service stands is READ, never taken from the scale's words (a client says «no objects passed to scale» of one that does not)
-  if (!sc.ok && readStanding(run, { namespace: o.namespace, serviceNs: o.serviceNs }).service !== false) F.finish(1, `STOPPED at the service's scale${sc.words ? ` — ${sc.words}` : ''}: nothing after it was run`);
+  // a scale that failed: whether the service stands is READ, from its own Deployment alone, never taken from the scale's words (a client says «no objects passed to scale» of one that does not)
+  if (!sc.ok && readService(run, o.serviceNs).service !== false) F.finish(1, `STOPPED at the service's scale${sc.words ? ` — ${sc.words}` : ''}: nothing after it was run`);
   if (sc.ok) {
-    const down = await waitUntilAsync(() => { const s = readStanding(run, { namespace: o.namespace, serviceNs: o.serviceNs }); return { done: s.serviceReplicas === 0, s }; }, { deadlineMs: 60000, everyMs: 3000 });
+    const down = await waitUntilAsync(() => { const s = readService(run, o.serviceNs); return { done: s.serviceReplicas === 0, s }; }, { deadlineMs: 60000, everyMs: 3000 });
     if (!down.ok) F.finish(1, 'STOPPED: the service did not read back at zero — nothing after it was run');
   }
   F.out(`  ${sc.ok ? 'the service at zero' : 'the service not found — a pass'}`);
@@ -81,6 +82,6 @@ async function main() {
       F.out('  the target removed (read back)');
     }
   }
-  F.finish(0, O.closedWords(found, { ns: o.namespace, serviceNs: o.serviceNs, presetsName: o.presetsName, noSecret }));
+  F.finish(O.stood(found) ? 0 : 1, O.closedWords(found, { ns: o.namespace, serviceNs: o.serviceNs, presetsName: o.presetsName, noSecret }));
 }
 main().catch((e) => { process.stdout.write(`STOPPED: ${String(e && e.message).slice(0, 200)}\n`); process.exit(1); });

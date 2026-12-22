@@ -17,7 +17,7 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import { childEnv, makeRun, makeScratch, leftovers, waitUntilAsync, tick, planDigest, PLAN_SHA_RE } from './runner.mjs';
+import { childEnv, makeRun, makeScratch, leftovers, waitUntilAsync, tick, planDigest, PLAN_SHA_RE, lastWords } from './runner.mjs';
 import { P, M, O, readFleet, readFacts, readPods, podWords, readStanding } from './facts.mjs';
 
 const USAGE = `usage: stage.mjs --id <target id> --chart <path> [--set key=value …] --prove <release>[,<release>…]
@@ -77,16 +77,17 @@ function targetOf(o) {
 
 // THE OUTPUT (r7313 M3): an output closed under the command (a pager quit, `| head`) is no crash past the closing — the rest, the
 // closing block included, goes to the error stream, and the run ends through the closing like any stop
-let outGone = false;
-const out = (l) => { (outGone ? process.stderr : process.stdout).write(l + '\n'); };
+let outGone = false, ending = false;
+const out = (l) => { if (ending) lastWords(l + '\n', outGone); else (outGone ? process.stderr : process.stdout).write(l + '\n'); };
 let inFlight = null, scratch = null, ctx = null;
 function closing(why) {
   if (why) out(why);
   if (!ctx) return;
   const fleet = readFleet(ctx.run, ctx.o.namespace), st = readStanding(ctx.run, { namespace: ctx.o.namespace });
-  for (const l of P.closingBlock({ releases: fleet.facts.map((f) => ({ release: f.release, paused: f.paused, builtFor: f.builtFor, noDeployment: f.noDeployment })), ...st, target: null })) out(l);
+  for (const l of P.closingBlock({ releases: fleet.facts.map((f) => ({ release: f.release, paused: f.paused, builtFor: f.builtFor, noDeployment: f.noDeployment, noUser: f.noUser })), ...st, target: null })) out(l);
 }
 function finish(code, why) {
+  ending = true;
   try { closing(why); if (ctx) for (const n of ctx.run.notes) out(n); } finally { if (scratch) scratch.remove(); }
   process.exit(code);
 }

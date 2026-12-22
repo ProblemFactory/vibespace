@@ -58,6 +58,8 @@ async function main() {
   if (o.release !== null && !one) F.finish(2, `${P.shown(o.release)}: not a release of ${P.shown(o.namespace)}`);
   const user = (f) => String(f.who || '');   // the release's user, read from its values (the chart names its pods by it)
   const second = () => { if (!o.yes) F.finish(0, 'NOTHING WRITTEN: add --yes to run the WRITE acts above'); };
+  /** what keeps a verb off one release before the verb's own question, in its own words: its revision, another chart, no Deployment, a fact nobody read → words | null */
+  const keptOff = (f) => P.revisionWords(f.revisionStatus) || (f.noUser === true ? P.NO_USER : f.noDeployment === true ? 'no Deployment stands' : P.unreadOf(f).length ? `a fact unread: ${P.unreadOf(f).join(', ')}` : null);
   /** the owner's own release of one Deployment, read back from the live object; with a pod wait when asked */
   const releaseOne = async (f, { waitPod }) => {
     await F.beforeWrite();
@@ -104,7 +106,7 @@ async function main() {
   }
 
   if (o.verb === 'release') {
-    if (!heldFor(one, o.id)) F.finish(1, `REFUSED ${P.shown(one.release)}: not staged and held for ${P.shown(o.id, 40)} — NOTHING WRITTEN`);
+    if (!heldFor(one, o.id)) F.finish(1, `REFUSED ${P.shown(one.release)}: ${keptOff(one) || `not staged and held for ${P.shown(o.id, 40)}`} — NOTHING WRITTEN`);
     F.out(`release ${P.shown(one.release)} on ${P.shown(o.id, 40)}`, `  WRITE release ${P.shown(one.release)} (the owner's own three-operation patch: test the hold, test the id, lift the hold)`, `  read  wait for its pod (${o.podWaitMinutes} min at most)`);
     second();
     const w = await releaseOne(one, { waitPod: true });
@@ -113,7 +115,7 @@ async function main() {
   }
 
   if (o.verb === 'release-agreed') {
-    const staged = fleet.facts.filter((f) => heldFor(f, o.id)), words = fleet.facts.filter((f) => typeof f.paused !== 'boolean').map((f) => ({ f, word: f.noDeployment === true ? 'no Deployment stands' : 'its Deployment not read' }));
+    const staged = fleet.facts.filter((f) => heldFor(f, o.id)), words = fleet.facts.filter((f) => typeof f.paused !== 'boolean').map((f) => ({ f, word: f.noUser === true ? P.NO_USER : f.noDeployment === true ? 'no Deployment stands' : 'its Deployment not read' }));
     F.out(`release-agreed on ${P.shown(o.id, 40)}: ${staged.length} release(s) staged and held — ONE fixed read inside each one's pod (its flag file, ${O.FLAG_PATH}), its reply a closed word`);
     for (const { f, word } of words) F.out(`  leave   ${P.shown(f.release)}: ${word} — left alone`);
     for (const f of staged) {
@@ -125,18 +127,18 @@ async function main() {
       F.out(`  ${word === 'agreed' ? 'WRITE release' : 'leave  '} ${P.shown(f.release)}: ${word}${word === 'unread' || word === 'its pods not read' ? ' — left alone' : ''}`);
     }
     const agreed = words.filter((x) => x.word === 'agreed');
-    // a flag nobody read is no answer: with none agreed the verb ends non-zero and says how many it did not read
-    const dark = words.filter((x) => /^unread$|not read$/.test(x.word)).length, bare = words.filter((x) => x.word === 'no Deployment stands').length;
-    if (!agreed.length) F.finish(dark ? 1 : 0, `${dark ? 'NOTHING RELEASED' : 'NOTHING TO RELEASE'}: no flag agreed (${words.length - dark - bare} read${bare ? `, ${bare} with no Deployment` : ''}${dark ? `, ${dark} NOT READ` : ''})`);
+    // a flag nobody read is no answer: the verb says how many it did not read and ends non-zero, whatever the others agreed
+    const dark = words.filter((x) => /^unread$|not read$/.test(x.word)).length, bare = words.filter((x) => x.word === 'no Deployment stands').length, other = words.filter((x) => x.word === P.NO_USER).length;
+    if (!agreed.length) F.finish(dark ? 1 : 0, `${dark ? 'NOTHING RELEASED' : 'NOTHING TO RELEASE'}: no flag agreed (${words.length - dark - bare - other} read${bare ? `, ${bare} with no Deployment` : ''}${other ? `, ${other} not of this chart` : ''}${dark ? `, ${dark} NOT READ` : ''})`);
     second();
     const done = [];
     for (const { f } of agreed) { const w = await releaseOne(f, { waitPod: false }); F.out(`  ${P.shown(f.release)}: ${w}`); if (/^released/.test(w)) done.push(f.release); }
-    F.finish(done.length === agreed.length ? 0 : 1, `RELEASED ${done.length} of ${agreed.length} agreed: ${done.map((n) => P.shown(n)).join(', ') || 'none'}; left alone: ${words.filter((x) => x.word !== 'agreed').map((x) => `${P.shown(x.f.release)} (${x.word})`).join(', ') || 'none'}`);
+    F.finish(done.length === agreed.length && !dark ? 0 : 1, `RELEASED ${done.length} of ${agreed.length} agreed${dark ? `, ${dark} NOT READ` : ''}: ${done.map((n) => P.shown(n)).join(', ') || 'none'}; left alone: ${words.filter((x) => x.word !== 'agreed').map((x) => `${P.shown(x.f.release)} (${x.word})`).join(', ') || 'none'}`);
   }
 
   if (o.verb === 'back') {
-    const rev = P.revisionWords(one.revisionStatus);
-    if (rev) F.finish(1, `REFUSED ${P.shown(one.release)}: ${rev} — NOTHING WRITTEN`);
+    const off = keptOff(one);
+    if (off) F.finish(1, `REFUSED ${P.shown(one.release)}: ${off} — NOTHING WRITTEN`);
     if (one.adopted !== true) F.finish(1, `REFUSED ${P.shown(one.release)}: not adopted — NOTHING WRITTEN`);
     let argv; try { argv = P.stageArgv({ release: one.release, namespace: o.namespace, chart: o.chart, id: o.id, sets: o.sets }); } catch (e) { F.finish(2, String(e.message)); }
     F.out(`back ${P.shown(one.release)} on ${P.shown(o.id, 40)} — two acts`, `  WRITE stage ${P.shown(one.release)} HELD with the corrected chart (restarts nothing; a broken pod stays broken)`, '  read  read back: staged and held, the corrected template pending', `  WRITE release ${P.shown(one.release)} by the owner's hand (Recreate stops the broken pod, starts the corrected one)`, `  read  wait for its pod (${o.podWaitMinutes} min at most)`);
@@ -154,9 +156,8 @@ async function main() {
   }
 
   if (o.verb === 'rekey') {
-    const unread = P.unreadOf(one), rev = P.revisionWords(one.revisionStatus);
-    if (!rev && one.noDeployment === true) F.finish(1, `REFUSED ${P.shown(one.release)}: no Deployment stands — NOTHING WRITTEN`);
-    if (rev || unread.length) F.finish(1, `REFUSED ${P.shown(one.release)}: ${rev || `a fact unread: ${unread.join(', ')}`} — NOTHING WRITTEN`);
+    const off = keptOff(one);
+    if (off) F.finish(1, `REFUSED ${P.shown(one.release)}: ${off} — NOTHING WRITTEN`);
     if (one.adopted !== true || one.hasKey !== true) F.finish(1, `REFUSED ${P.shown(one.release)}: not adopted with a key — adopt it first — NOTHING WRITTEN`);
     const recR = run('kubectl', ['get', 'configmap', O.RECORD_MAP, '-n', o.serviceNs, '-o', 'json'], { act: 'read the record' }), rec = json(recR);
     const inRecord = rec ? O.recordChanged((rec.data || {})[O.RECORD_KEY] || '', {}).ok && JSON.parse((rec.data || {})[O.RECORD_KEY]).rows.some((r) => r.deployment === one.deployment) : false;

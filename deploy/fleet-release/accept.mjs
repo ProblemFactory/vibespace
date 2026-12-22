@@ -17,12 +17,10 @@ import crypto from 'node:crypto';
 import readline from 'node:readline';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { createRequire } from 'node:module';
-import { childEnv, makeRun, makeScratch, tick, waitUntilAsync } from './runner.mjs';
-import { P, M, O, readFleet, readPods, readStanding, readHolders, targetPresence, LIST_STATUS_FLAGS } from './facts.mjs';
+import { childEnv, makeRun, makeScratch, tick, waitUntilAsync, lastWords } from './runner.mjs';
+import { P, M, O, A, readFleet, readPods, readStanding, readHolders, targetPresence, LIST_STATUS_FLAGS } from './facts.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
-const A = createRequire(import.meta.url)(path.join(HERE, '..', '..', 'src', 'fleet-accept-plan.js'));
 const USAGE = `usage: accept.mjs <step> --report <file> --namespace <the TEST namespace> [--service-namespace <ns>] [--id <test id>]
   the steps, one command each, in this order: ${A.STEPS.join(' · ')}
   --report <file>           the ONE report file: «read» begins it, every later step appends its section; hand it back whole
@@ -55,15 +53,21 @@ function parse(argv) {
 
 // ── the output, counted (every line printed is a line the owner reads) ──────────────────────────────────────────────────────────────
 const counts = { commands: 1, secondWords: 0, lines: 0, questions: 0, presses: 0 };
-const say = (...ls) => { for (const l of ls) for (const x of String(l).split('\n')) { process.stdout.write(x + '\n'); counts.lines++; } };
+let outGone = false;   // the output's reader went away: what is still said goes to the error stream, the piece that met it too
+const put = (t) => { if (outGone) process.stderr.write(t); else process.stdout.write(t, (e) => { if (e) process.stderr.write(t); }); };
+const say = (...ls) => { for (const l of ls) for (const x of String(l).split('\n')) { put(x + '\n'); counts.lines++; } };
 let scratch = null, reasonFile = null;   // reasonFile: the stage's own, beside the report
 process.on('exit', () => { if (scratch) scratch.remove(); if (reasonFile) fs.rmSync(reasonFile, { force: true }); });   // every end, a stop's too (主开发 r15163 (d))
-let childLive = null, stopSays = null;   // stopSays: what a stop must say while the kit's own writes are made
-for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(sig, () => { if (childLive) return; if (scratch) scratch.remove(); if (stopSays) process.stdout.write(`\n${stopSays}\n`); process.exit(130); });   // a wrapped command handles its own stop and closing block
+let childLive = null, stopSent = null, stopSays = null;   // stopSays: what a stop, or a fault, must say from the kit's own first write until the step's section is in the report
+for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(sig, () => { if (childLive) return stopChild(sig); if (scratch) scratch.remove(); if (stopSays) lastWords(`\nINTERRUPTED: ${stopSays}\n`, outGone); process.exit(130); });
+/** a stop while a wrapped command runs is ITS stop: handed on (a terminal's reached it already, one sent to the kit alone did not), so it ends through its closing block; the step ends after it */
+function stopChild(sig) { stopSent = sig; childLive.kill(sig); }
+// an output closed under the kit (`| tee` or a pager gone) ends the step, as it ends each command it wraps
+process.stdout.on('error', () => { if (outGone) return; outGone = true; if (childLive) return stopChild('SIGTERM'); lastWords(`the output closed under the kit (its reader went away): the step ends here${stopSays ? `; ${stopSays}` : ''}\n`, true); process.exit(1); });
 /** ONE typed line from the owner (bounded in time); null when none came */
 function askLine(prompt, ms = 600000) {
   return new Promise((resolve) => {
-    process.stdout.write(`${prompt} `);
+    put(`${prompt} `);
     const rl = readline.createInterface({ input: process.stdin, terminal: false });
     let done = false; const end = (v) => { if (done) return; done = true; clearTimeout(t); rl.close(); resolve(v); };
     const t = setTimeout(() => end(null), ms);
@@ -79,7 +83,7 @@ function command(script, args) {
     let out = '';
     const ch = spawn(process.execPath, [path.join(HERE, script), ...args], { env: process.env, stdio: ['ignore', 'pipe', 'pipe'] });
     childLive = ch;
-    const take = (d) => { const t = String(d); out += t; process.stdout.write(t); counts.lines += (t.match(/\n/g) || []).length; };
+    const take = (d) => { const t = String(d); out += t; put(t); counts.lines += (t.match(/\n/g) || []).length; };
     ch.stdout.on('data', take); ch.stderr.on('data', take);
     ch.on('close', (code, signal) => { childLive = null; resolve({ code: code === null ? 130 : code, signal, out }); });
   });
@@ -94,7 +98,7 @@ function append(o, rows) {
   const lines = A.sectionLines(o.step, rows, since, Date.now());
   fs.appendFileSync(o.report, lines.join('\n') + '\n');
   say(...lines.filter((l) => !l.startsWith('<!--')));
-  written = { ...counts };
+  written = { ...counts }; stopSays = null;   // the section says it now, and «report» reads it there
 }
 /** the test namespace's two test workspaces, in name order: the first proves, the second waits for the press — only in a TEST namespace
  *  of exactly those two (主开发 r8642 (4)) → { prover, held } | { why } */
@@ -108,12 +112,12 @@ async function stepRead(o, run) {
   const fleet = readFleet(run, o.namespace), facts = fleet.ok ? fleet.facts : null, tp = testPair(fleet, o.namespace), pair = tp.why ? null : tp;
   const argv = A.readFirstArgv({ ns: o.namespace, serviceNs: o.serviceNs, held: pair ? pair.held.deployment : 'none' });
   const ask = (prog, k, extra = {}) => run(prog, argv[k], { act: `read first: ${k}`, ...extra });
-  const a = { namespace: ask('kubectl', 'namespace'), rule: pair ? ask('kubectl', 'rule') : null, canI: ask('kubectl', 'canI'), absent: ask('kubectl', 'absent'), helmHelp: ask('helm', 'helmHelp'), logsHelp: ask('kubectl', 'logsHelp') };
+  const a = { namespace: ask('kubectl', 'namespace'), rule: pair ? ask('kubectl', 'rule', { input: argv.ruleInput }) : null, canI: ask('kubectl', 'canI'), absent: ask('kubectl', 'absent'), helmHelp: ask('helm', 'helmHelp'), logsHelp: ask('kubectl', 'logsHelp') };
   const pr = a.presets = ask('kubectl', 'presets'); let sec = null; try { sec = pr.ok ? JSON.parse(pr.stdout) : null; } catch { sec = null; }
   const stale = A.staleCopy(sec);
   a.changed = stale ? run('kubectl', argv.changed, { input: JSON.stringify(stale), act: 'read first: a dry run with an older resourceVersion' }) : null;
   const rows = A.readFirstRows(a, { ns: o.namespace, serviceNs: o.serviceNs, releases: facts, listFlags: LIST_STATUS_FLAGS });
-  if (pair) rows.unshift({ name: 'the test pair', verdict: A.AS_EXPECTED, words: `${pair.prover.release} proves (released at the stage); ${pair.held.release} waits for THE press` });
+  if (pair) rows.unshift(A.pairRow(pair));
   rows.push(A.testBindingRow(run('kubectl', A.testBindingArgv(o.namespace).get, { act: 'read first: the fence\'s binding in the test namespace' }), testBinding(o), o.namespace));   // 主开发 r8664 (3)
   const rules = ruleNow(o, run, 'read first: the network rules of the service\'s namespace'), there = run('kubectl', ['get', 'deployment', O.SERVICE, '-n', o.serviceNs, '-o', 'name'], { act: 'read first: the service' });
   rows.push(A.ruleRow('read', rules), A.wayOutRow(rules, there));   // 主开发 r15122 (3); r15152: who may call the service, and whether it may call out, from ONE list
@@ -143,7 +147,7 @@ async function stepStage(o, run) {
   const rule = ruleNow(o, run, 'read the network rules at the stage'), adds = rule.state === 'absent' && rule.closed;
   if (!adds && !A.passed(A.ruleRow('stage', rule).verdict)) { append(o, [A.ruleRow('stage', rule)]); return 1; }
   const own = {   // 主开发 r8664 (2): the kit's OWN writes, in the printed plan, behind the same second word, BEFORE anything is staged or opened
-    first: true,
+    first: true, stands: A.ownStands(o.namespace, adds || rule.state === 'mine' ? rule : null),
     plan: [`  WRITE bind the fence to the test namespace: ValidatingAdmissionPolicyBinding ${bn} (the policy ${O.POLICY}; selected by the namespace's own name label ${A.NAME_LABEL}=${o.namespace}; the people's binding untouched)`, ...(adds ? A.ruleAddPlan(rule) : [])],
     act: () => {
       // 主开发 r8680 (2): what stands under that name, read at the stage's OWN moment — other content (one that came after a clean read)
@@ -209,8 +213,8 @@ async function stepProofs(o, run) {
   const fleet = readFleet(run, o.namespace), facts = fleet.facts || [], pair = testPair(fleet, o.namespace);
   if (pair.why) return noPair(o, pair);
   const names = recordNames(facts, o.id), proofs = O.proofsOf({ id: o.id, ns: o.namespace, serviceNs: o.serviceNs, held: pair.held.deployment });
-  const answers = proofs.map((p) => run('kubectl', p.argv, { act: `proof ${p.name}` }));
-  const br = run('kubectl', A.testBindingArgv(o.namespace).get, { act: 'read the fence\'s binding in the test namespace' }), bound = br.ok ? true : O.notFound(br, A.testBindingName(o.namespace)) ? false : null;   // 主开发 r8664 (3): asked before the stage bound it, a fence proof is «not yet»; a read that failed (null) says neither
+  const answers = proofs.map((p) => run('kubectl', p.argv, { input: p.input, act: `proof ${p.name}` }));
+  const br = run('kubectl', A.testBindingArgv(o.namespace).get, { act: 'read the fence\'s binding in the test namespace' }), bound = A.testBindingStands(br, o.namespace);   // 主开发 r8664 (3): asked before the stage bound it, a fence proof is «not yet»; a read that failed (null) says neither
   const rows = A.notYetRows(A.proofRows(proofs, answers, { names, serviceNs: o.serviceNs, policyMessages: policyMessages() }), bound, o.namespace);
   const fence = rows.filter((r) => ['P2', 'P3', 'P4'].includes(r.name));
   rows.push({ name: 'the fence\'s refusal (the read-first list\'s last row)', verdict: bound === false ? A.NOT_YET : fence.some((r) => r.verdict === A.DIFFERS) ? A.DIFFERS : bound === null || fence.some((r) => r.got !== 'policy') ? A.NOT_READ : A.AS_TREE, words: `${bound === null ? `its binding in ${o.namespace} was not read · ` : ''}${fence.map((r) => `${r.name}: ${r.got}`).join(' · ')}` });
@@ -265,8 +269,8 @@ async function stepTokenProofs(o, run) {
   if (!cfg.ok) { append(o, [{ name: 'the token', verdict: cfg.verdict, words: cfg.why }]); return 1; }
   const file = scratch.file('k7-kubeconfig.json', cfg.text);
   const names = recordNames(facts, o.id), proofs = O.proofsOf({ id: o.id, ns: o.namespace, serviceNs: o.serviceNs, held: pair.held.deployment });
-  const asToken = A.proofRows(proofs, proofs.map((p) => run('kubectl', A.asTokenArgv(p.argv, file), { act: `proof ${p.name} as the token` })), { names, serviceNs: o.serviceNs, policyMessages: policyMessages() });
-  const impersonated = A.proofRows(proofs, proofs.map((p) => run('kubectl', p.argv, { act: `proof ${p.name} impersonated` })), { names, serviceNs: o.serviceNs, policyMessages: policyMessages() });
+  const asToken = A.proofRows(proofs, proofs.map((p) => run('kubectl', A.asTokenArgv(p.argv, file), { input: p.input, act: `proof ${p.name} as the token` })), { names, serviceNs: o.serviceNs, policyMessages: policyMessages() });
+  const impersonated = A.proofRows(proofs, proofs.map((p) => run('kubectl', p.argv, { input: p.input, act: `proof ${p.name} impersonated` })), { names, serviceNs: o.serviceNs, policyMessages: policyMessages() });
   scratch.remove(); scratch = null;
   const rows = A.sameViewRows(impersonated, asToken);
   append(o, rows);
@@ -336,6 +340,7 @@ async function stepReport(o) {
  *  plan; what stands after it judged by `judge` (read from the live objects) */
 async function wrapped(o, run, script, args, judge, own = null) {   // own (主开发 r8664, r15122): the kit's OWN writes — { plan: [lines], act: () => rows, first: before the wrapped writes (else after them), always: offered even when the wrapped plan has a refusal }
   const plan = await command(script, args), digest = A.digestOf(plan.out), planOk = plan.code === 0 && !!digest, pre = [];
+  if (stopSent || plan.signal || plan.code === 130) { say(`INTERRUPTED: the ${script} plan was not finished: nothing is written, and no section goes into the report`); return 130; }
   if (!planOk) {
     pre.push({ name: `the ${script} plan`, verdict: A.DIFFERS, words: plan.code !== 0 ? `its plan has a refusal (exit ${plan.code}): ${A.wordsOf(A.refusalsOf(plan.out))}` : 'its plan printed no digest' });
     if (!(own && own.always)) { append(o, pre); return 1; }
@@ -343,15 +348,15 @@ async function wrapped(o, run, script, args, judge, own = null) {   // own (主�
   }
   if (own) say(...own.plan);
   if (!(await secondWord())) { append(o, [...pre, { name: 'the second word', verdict: 'not given', words: 'nothing written' }]); return 3; }   // r8642 (1): a declined word is no pass
-  if (own && own.first) stopSays = `INTERRUPTED: what the kit's own lines of the plan above write may stand — run «close» with this report (${o.report}): it removes them`;
+  if (own && own.first) stopSays = `what the kit's own lines of the plan above write may stand — run «close» with this report (${o.report}): it removes them. Where that report is lost, by hand: ${own.stands}`;
   const ownBefore = own && own.first ? own.act() : [];
   if (ownBefore.length) await tick();   // a stop that came during the kit's own writes ends the step here, whatever their rows say and before the wrapped ones (the report holds the rule's mark: «report» names it, «close» removes it)
   if (!planOk || ownBefore.some((r) => !A.passed(r.verdict))) { const rows = [...pre, ...ownBefore, ...(own && !own.first ? own.act() : [])]; append(o, rows); return 1; }   // one of the kit's own writes failed: nothing of the wrapped command runs
-  stopSays = null;
   const act = await command(script, [...args, '--yes', '--plan-sha', digest]);
   const rows = [...ownBefore, { name: `the ${script} writes`, verdict: act.code === 0 ? A.AS_EXPECTED : A.DIFFERS, words: A.wordsOf((act.out.trim().split('\n').reverse().find((l) => /^(STAGED|OPEN|CLOSED|STOPPED|NOTHING WRITTEN|NOTHING STOOD|INTERRUPTED)/.test(l)) || `exit ${act.code}`), 300) }];
-  if (act.signal || act.code === 130) { if (own && !own.first) rows.push(...own.act()); append(o, rows); return 130; }
-  if (act.code === 0) rows.push(...(await judge()));
+  if (stopSent && !act.signal && act.code !== 130) say(`INTERRUPTED (${stopSent}): the ${script} writes had ended when the stop came; what stands after them was not read`);
+  if (stopSent || act.signal || act.code === 130) { if (own && !own.first) rows.push(...own.act()); append(o, rows); return 130; }
+  if (act.code === 0 || (own && own.always)) rows.push(...(await judge()));   // the close: what stands is read however its command ended (1 where nothing stood), a stop apart
   if (own && !own.first) rows.push(...own.act());   // after the wrapped writes, whatever they did (the close's two removals: a half-done run still removes what the kit made)
   append(o, rows);
   return act.code === 0 && rows.every((r) => A.passed(r.verdict)) ? 0 : 1;
@@ -378,4 +383,4 @@ async function main() {
   for (const n of run.notes) say(n);
   process.exit(code);
 }
-main().catch((e) => { process.stdout.write(`STOPPED: ${P.shown(String(e && e.message), 200)}\n`); if (scratch) scratch.remove(); process.exit(1); });
+main().catch((e) => { lastWords(`\nSTOPPED: ${P.shown(String(e && e.message), 200)}\n${stopSays ? `STOPPED: ${stopSays}\n` : ''}`, outGone); if (scratch) scratch.remove(); process.exit(1); });   // its own line: a fault may come behind a prompt
