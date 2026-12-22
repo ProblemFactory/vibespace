@@ -299,6 +299,17 @@ const isNudge = (t) => /^<vibespace-reminder>/.test(str(t));
 /** A USER_INPUT step's text as the person typed it (the wrapper's own task-context prefix stripped); '' = not the
  *  person's (the stop-time nudge — the live journal never shows it either). */
 function userTextOf(step) { const t = str(step && step.content); return isNudge(t) ? '' : t.replace(VS_CONTEXT, ''); }
+/** WHEN THE CONVERSATION WAS LAST ASKED SOMETHING, as agy's own transcript keeps it (主开发 r15169 (c)): its newest USER_INPUT step with words of
+ *  its own (agy's stop-time nudge has none) → that step's instant (ms) | null (none in these lines). Only a line that names the type is
+ *  parsed: a long turn's tool lines cost nothing. PURE. */
+function lastUserInputAt(lines) {
+  for (let i = (Array.isArray(lines) ? lines.length : 0) - 1; i >= 0; i--) {
+    if (!String(lines[i]).includes('USER_INPUT')) continue;
+    const st = transcriptStepOf(lines[i]);
+    if (st && st.type === 'USER_INPUT' && userTextOf(st).trim()) return st.at || null;
+  }
+  return null;
+}
 /** Steps (transcriptStepOf) → the ACP journal records the live wrapper writes for them: a USER_INPUT = the user's
  *  bubble, a delivered [Message] = a peer bubble, a PLANNER_RESPONSE's text = the agent message (its thinking and its
  *  tool calls are not journaled live — the calls become rows at their GENERIC step, the stream's tool step), a GENERIC
@@ -572,6 +583,6 @@ module.exports = { startedNoticeOf, noticeSpawnsOf,
   transcriptStepOf, resultBody, deliveredMessageOf, kindOfTool, stepRecords, writesOf, artifactRecordsOf,
   subagentRowOf, messageRowOf, taskOf, answersOf, createdSubagentOf, subagentInfoIds, subPhaseOf, cardOf,
   unlinkedSpawns, snapshotOf, subIdForStep, closePendingRecords, SUB_TERMINATED,
-  conversationRecords, ringStart, spliceCut, historySplice, userTextOf,
+  conversationRecords, ringStart, spliceCut, historySplice, userTextOf, lastUserInputAt,
   decodeScalar, normalizeAgyToolArgs,
 };

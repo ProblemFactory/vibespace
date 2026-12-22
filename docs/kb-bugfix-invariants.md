@@ -9499,6 +9499,7 @@ Gates: test-auto-resume (200), test-harness-contract (306, the conformance run +
 | usage-pool-engine `recordCodexQuotaSignal` | `fresh non-limited codex reading` | no | the codex twin of the same reading |
 | usage-pool-engine `reset_credit_result` | `codex reset credit consumed` | no | the LIMIT moved on that identity; the conversation still produced nothing. Nothing on this path fires (the disarm above already removed the wait), so the classification only decides whether a live quarantine survives — and it self-expires in 10min, the same floor `tryResetCredit` itself paces on |
 | auto-resume `tick` | `disabled` | no | the feature was switched off under a live arm; a toggle off/on must not hand the loop a fresh budget any more than a deploy may |
+| usage-pool-engine `askGoOn` | `the continue after its move was not sent` | no | r15151: the queue refused or dropped the one continue a pool's move owed; only the wait goes, nothing ran |
 
 **Round-4 invariants.**
 - **A "the session is fine now" signal is not one signal.** Before letting a call clear state that BOUNDS SPENDING, ask what its cheapest caller actually knows — the passive readings outnumber the rejections ~20:1 here, so the rare caller's semantics were being written by the common one.

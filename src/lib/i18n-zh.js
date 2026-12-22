@@ -4452,10 +4452,14 @@ export default {
   '{m}: {b} resets at {t}.': '{m}：{b} 将于 {t} 重置。',
   'Usage limit hit — the reset is too far out to wait for, but this session will continue by itself as soon as the quota is back. Click to cancel.': '已达用量上限 — 重置时间太远，不按时间等待；但配额一恢复，本会话就会自己继续。点击取消。',
   'waiting': '等待中',
-  'DEFAULT for new chat sessions on any agent that reports usage limits (Claude, Codex): when the account is out of quota and there is no other account to switch to, wait for the reset — or for the quota to come back early — and then continue the interrupted task by itself. Each session can override this in the chat status bar. Off by default because continuing spends quota without you being there.': '对任何会上报用量上限的 agent（Claude、Codex）新建聊天会话的默认值：账号额度耗尽且没有其它账号可切时，等待重置（或配额提前恢复），然后自己继续被打断的任务。每个会话都可以在聊天状态栏单独覆盖。默认关闭，因为在你不在场时继续会花掉额度。',
+  'DEFAULT for new chat sessions on any agent that reports usage limits (Claude, Codex): when the account is out of quota and there is no other account to switch to, wait for the reset — or for the quota to come back early — and then continue the interrupted task by itself. An Antigravity conversation waits for no reset: it goes on when its pool moves it to another account at a limit. Each session can override this in the chat status bar. Off by default because continuing spends quota without you being there.': '对任何会上报用量上限的 agent（Claude、Codex）新建聊天会话的默认值：账号额度耗尽且没有其它账号可切时，等待重置（或配额提前恢复），然后自己继续被打断的任务。Antigravity 的对话不等重置：号池在它达到上限时把它移到别的账号，它就在那里继续。每个会话都可以在聊天状态栏单独覆盖。默认关闭，因为在你不在场时继续会花掉额度。',
   'Auto-continue is ON: if the quota runs out with no account to switch to, this session waits for the reset and continues. Click to turn off.': '自动继续：开。额度耗尽且没有账号可切时，本会话会等重置后自己继续。点击关闭。',
   'Auto-continue is OFF: a usage limit leaves this session waiting for you. Click to turn on.': '自动继续：关。撞上用量上限时本会话会停下等你。点击开启。',
   'Auto-continue on: this session will resume itself when the limit resets': '已开启自动继续：上限重置后本会话会自己继续',
+  'Auto-continue on: when the pool moves this conversation at a limit, it goes on by itself': '已开启自动继续：号池在上限时移走本对话后，它会自己继续',   // r15169 (an Antigravity conversation in a pool)
+  'Auto-continue is ON: when the pool moves this conversation to another account at a limit, it goes on there by itself. Click to turn off.': '自动继续：开。达到上限、号池把本对话移到别的账号后，它会在那里自己继续。点击关闭。',
+  'Auto-continue is OFF: when the pool moves this conversation to another account at a limit, nothing is sent until you type. Click to turn on.': '自动继续：关。达到上限、号池把本对话移到别的账号后，你输入之前不会发送任何内容。点击开启。',
+  'Moved to another account — this conversation goes on there in a moment. Click to cancel.': '已移到别的账号——本对话马上会在那里继续。点击取消。',
   'Auto-continue off': '已关闭自动继续',
   'auto': '自动',
   'Default output style (Claude)': '默认输出风格（Claude）',
@@ -18986,10 +18990,11 @@ export default {
   "The running goal was paused for the message, but the new process holds it active again.": "为了这条消息，正在进行的目标被暂停了，但新进程又让它处于进行状态。",   // row B-60a0 U5 (主开发 r14361 / r14363, lane card-door-in-chat): the kill proves its row on the new process
   "The message from {sender} did not run: clearing the running goal did not end in time. It reaches this conversation on its next turn.": "来自 {sender} 的消息没有运行：清除正在进行的目标没能及时结束。它会在这个对话的下一轮送达。",   // row B-60a0 U3 follow (主开发 r13973 J6, lane card-door-in-chat): a jump the receiver was told about did not run
   "A conversation of Pool \"{pool}\" reached its limit on {from}. Move it to {to}?": "号池「{pool}」的一个对话在 {from} 上达到额度上限。移到 {to} 吗？",   // lane bl-accounts B-4373 step 2 (主开发 r13915 / r13916: byte for byte)
-  "Allow once moves it to {to} now. It is ready there, and nothing is sent until you type.": "「允许一次」现在就把它移到 {to}。它在那里已就绪，你输入之前不会发送任何内容。",   // lane bl-accounts B-4373 step 2 (r13916)
+  "Allow once moves it to {to} now. With Auto-continue on, it goes on there by itself; otherwise nothing is sent until you type.": "「允许一次」现在就把它移到 {to}。「自动继续」开着时，它会在那里自己继续；否则你输入之前不会发送任何内容。",   // r15169 (b)
   "Always lets this pool move a conversation by itself when it reaches a limit, each move counted in the pool's hourly limit.": "「一直（这个池）」让这个号池以后在对话达到上限时自行把它移走，每次移动都计入号池每小时的上限。",   // lane bl-accounts B-4373 step 2 (r13916)
   "Deny keeps it on {from}, and you are not asked again about it until its limit lifts.": "「拒绝」让它留在 {from}，在额度恢复前不再询问。",   // lane bl-accounts B-4373 step 2 (r13916)
   "Moved to {to} after reaching its limit on {from}. It is ready there; nothing was sent.": "因在 {from} 上达到额度上限，已移到 {to}。它在那里已就绪，没有发送任何内容。",   // lane bl-accounts B-4373 step 2 (r13916: the line left in the conversation)
+  "Moved to {to} after reaching its limit on {from}. It goes on there by itself.": "因在 {from} 上达到额度上限，已移到 {to}。它会在那里自己继续。",   // r15151
   "Moved to {to}. Resume it there.": "已移到 {to}。请在那里恢复它。",   // lane bl-accounts B-4373 step 2 (no page started it)
   "When a conversation reaches its limit": "当对话达到额度上限时",   // lane bl-accounts B-4373 step 2 (the member-bound pool's row)
   "The pool moves a conversation by itself to another of its accounts with room, each move counted in the pool's hourly limit. It is ready there, and nothing is sent until you type.": "号池会自行把对话移到池里另一个还有额度的账号，每次移动都计入号池每小时的上限。它在那里已就绪，你输入之前不会发送任何内容。",   // lane bl-accounts B-4373 step 2

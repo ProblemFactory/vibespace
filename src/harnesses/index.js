@@ -14,7 +14,7 @@
 // every chat harness's protocol has a registered consumer and that no
 // stdout/stream twin of caps.streamProtocol exists here.
 const { NULL_QUOTA } = require('./null-quota');
-const { AUTO_RESUME_FORMS, NO_AUTO_RESUME, deriveAutoResume, contributeCaps } = require('../backend-caps');
+const { AUTO_RESUME_FORMS, AUTO_RESUME_OCCASIONS, NO_AUTO_RESUME, deriveAutoResume, contributeCaps } = require('../backend-caps');
 const { checkTable } = require('../harness-settings'); // PURE: the settings-table validator (design-harness-settings §2/§7)
 
 const QUOTA_PROBE_RUNGS = Object.freeze(['cli-usage', 'rpc-rate-limits', null]);
@@ -42,6 +42,9 @@ function assertResumeContract(id, resume) {
   if (typeof resume !== 'object') throw new Error(`harness '${id}': resume must be {form, deliver} or null`);
   if (!AUTO_RESUME_FORMS.includes(resume.form)) throw new Error(`harness '${id}': resume.form must be one of ${AUTO_RESUME_FORMS.join('|')} (got ${JSON.stringify(resume.form)})`);
   if (typeof resume.deliver !== 'function') throw new Error(`harness '${id}': resume.deliver(session, text, deps) must be a function`);
+  // r15151: a verb that serves ONE occasion names it (`only`), and brings the proof asked before that continue (`stopReached`)
+  if (resume.only !== undefined && !AUTO_RESUME_OCCASIONS.includes(resume.only)) throw new Error(`harness '${id}': resume.only must be one of ${AUTO_RESUME_OCCASIONS.join('|')} when declared (got ${JSON.stringify(resume.only)})`);
+  if (resume.only === 'bound-move' && typeof resume.stopReached !== 'function') throw new Error(`harness '${id}': a resume verb for 'bound-move' must bring resume.stopReached(stop, opts) — no proof, no continue`);
   return resume;
 }
 
@@ -162,6 +165,7 @@ function validate(h, { full = true } = {}) {
     h.caps.autoResume = deriveAutoResume({
       hasLimitSignal: hasLimitSignal(h.quota),
       resumeForm: h.resume ? h.resume.form : null,
+      resumeOnly: h.resume ? h.resume.only : null,
     });
   }
   return h;

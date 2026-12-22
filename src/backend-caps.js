@@ -336,6 +336,11 @@ const CODEX_TOOL_ALLOWLIST = Object.freeze({ kind: 'sandbox', sandboxFlag: '--sa
 //                           the fire path refuses while _isStreaming).
 //              'prompt'     ACP session/prompt through the shared acp-wrapper.
 //              null         no way to restart a turn (shell has no agent).
+//   only   — the ONE occasion a harness continues on, from a CLOSED set, where its verb serves no
+//            other (the descriptor's `resume.only`; absent = every occasion): 'bound-move' = its
+//            pool moved the conversation to another account at a limit and it goes on there
+//            (antigravity). The core arms nothing else for it and no timed wait is promised, so a
+//            surface says that occasion's words. In the row only where a harness declares it.
 //   supported — DERIVED (signal && resume): what a SURFACE may offer. Never
 //            hand-set; deriveAutoResume() below is the only producer and
 //            src/harnesses/index.js is the only caller, at registration, from
@@ -345,6 +350,7 @@ const CODEX_TOOL_ALLOWLIST = Object.freeze({ kind: 'sandbox', sandboxFlag: '--sa
 // and scripts/test-harness-contract.mjs re-derives every row from its
 // descriptor in both directions so a stale placeholder is a red test.
 const AUTO_RESUME_FORMS = Object.freeze(['message', 'turn-start', 'prompt']);
+const AUTO_RESUME_OCCASIONS = Object.freeze(['bound-move']);
 const NO_AUTO_RESUME = Object.freeze({ signal: false, resume: null, supported: false });
 
 /** PURE. The autoResume caps row for one harness, from what its descriptor
@@ -352,13 +358,14 @@ const NO_AUTO_RESUME = Object.freeze({ signal: false, resume: null, supported: f
  *  a capability gate that accepts an input it does not recognise is how a
  *  surface ends up offering a control nothing serves (2.361.4's
  *  accept-and-ignore class). */
-function deriveAutoResume({ hasLimitSignal = false, resumeForm = null } = {}) {
+function deriveAutoResume({ hasLimitSignal = false, resumeForm = null, resumeOnly = null } = {}) {
   const form = resumeForm == null ? null : String(resumeForm);
   if (form !== null && !AUTO_RESUME_FORMS.includes(form)) {
     throw new Error(`auto-resume: unknown resume form ${JSON.stringify(form)} — declare one of ${AUTO_RESUME_FORMS.join('|')} (or null) on the harness descriptor`);
   }
   const signal = !!hasLimitSignal;
-  return Object.freeze({ signal, resume: form, supported: signal && form !== null });
+  if (resumeOnly != null && !AUTO_RESUME_OCCASIONS.includes(resumeOnly)) throw new Error(`auto-resume: unknown occasion ${JSON.stringify(resumeOnly)} — declare one of ${AUTO_RESUME_OCCASIONS.join('|')} (or nothing) on the harness descriptor`);
+  return Object.freeze({ signal, resume: form, supported: signal && form !== null, ...(form !== null && resumeOnly != null ? { only: resumeOnly } : {}) });
 }
 
 const QUEUE_VERBS = Object.freeze(['remove', 'steer', 'steer-all', 'reorder', 'edit', 'run-now', 'run-all']);
@@ -1046,7 +1053,7 @@ function forkMinterOfSession(backend, mode, onThisMachine) {
 }
 
 module.exports = { SEND_DOOR_TABLE, forkMinterOf, forkMinterOfSession, sendDoors, doorCapsOf, BACKEND_CAPS, capsOf, imageLimitsOf, harnessOfRecord, SUBAGENT_VIEWS, subagentView, globalUsageKeyOf, oauthUsageAccount, contributeCaps, setVerifiedCap, QUEUE_VERBS, LEGACY_QUEUE_VERBS, deriveInputModes, notificationDelivery,
-  AUTO_RESUME_FORMS, NO_AUTO_RESUME, deriveAutoResume, deriveMemberBound,
+  AUTO_RESUME_FORMS, AUTO_RESUME_OCCASIONS, NO_AUTO_RESUME, deriveAutoResume, deriveMemberBound,
   NO_WORKTREE, worktreeCaps, worktreeRefusal, worktreeSpawnArgs, worktreePick, worktreeLatchWrite,
   NO_CHECKPOINTS, checkpointsRowOf, CLAUDE_CHECKPOINTS,
   toolAllowlistCaps, toolAllowlistArgs };

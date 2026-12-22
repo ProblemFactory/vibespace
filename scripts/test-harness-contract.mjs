@@ -982,7 +982,7 @@ console.log('— auto-resume conformance (owner ruling 2026-09-08)');
     const h = reg.get(id);
     const want = deriveAutoResume({
       hasLimitSignal: !!h.quota && h.quota !== NULL_QUOTA && h.quota.signalFromStream !== NULL_QUOTA.signalFromStream,
-      resumeForm: h.resume ? h.resume.form : null,
+      resumeForm: h.resume ? h.resume.form : null, resumeOnly: h.resume ? h.resume.only : null,
     });
     ok(JSON.stringify(capsOf(id).autoResume) === JSON.stringify(want),
       `${id}: caps.autoResume is DERIVED from the descriptor (${JSON.stringify(want)})`, JSON.stringify(capsOf(id).autoResume));
@@ -996,11 +996,11 @@ console.log('— auto-resume conformance (owner ruling 2026-09-08)');
     'the four harnesses each declare their OWN verb form (message / turn-start / prompt / none)');
   ok(capsOf('opencode').autoResume.supported === false && capsOf('opencode').autoResume.resume === 'prompt',
     'opencode CAN be continued but has no limit signal (ACP v1 exposes no subscription window) ⇒ not offered, honestly');
-  // lane agy-wall-signal: antigravity now READS a limit (the wall its stream names, quota.signalFromStream) and declares NO
-  // resume verb — signal without a verb: never offered, and the (b) loop below drives it into a stub and proves it never arms
-  ok(JSON.stringify(capsOf('antigravity').autoResume) === JSON.stringify({ signal: true, resume: null, supported: false }) && reg.resumeVerb('antigravity') === null
+  // lane agy-wall-signal: antigravity READS a limit (the wall its stream names, quota.signalFromStream); since r15151 it declares a resume verb
+  // for ONE occasion — its pool moved the conversation at a limit — and the (b) loop below proves no other wait arms it
+  ok(JSON.stringify(capsOf('antigravity').autoResume) === JSON.stringify({ signal: true, resume: 'prompt', supported: true, only: 'bound-move' }) && reg.resumeVerb('antigravity').only === 'bound-move' && typeof reg.resumeVerb('antigravity').stopReached === 'function'
     && reg.get('antigravity').quota.signalFromStream !== NULL_QUOTA.signalFromStream,
-    'antigravity: a limit signal (the wall the stream names) and NO resume verb ⇒ derived never offered, never armed');
+    'antigravity: a limit signal and a verb for its pool\'s move alone, with the proof asked before that continue');
 
   // B-4373 UNIT A (the coordinator's memo, law (1)): «MEMBER-BOUND» IS DERIVED — caps.pool AND accountBound (the descriptor's
   // store.accountBound), never a hand-set row: re-derived here both ways (every registered row; a contributed row that hand-sets it
@@ -1082,6 +1082,16 @@ console.log('— auto-resume conformance (owner ruling 2026-09-08)');
       ok(rec === null && w.ar.statusFor('s1').armed === false, `${id}: declares NO resume verb ⇒ never armed (a promise nobody can keep is not made)`);
       ok(w.ar.tick(Date.now() + 3600e3) === 0 && w.sent.length === 0, `${id}: …and nothing is ever fired at it`);
       ok(w.ar.statusFor('s1').resume === null, `${id}: …and the status says so, so no surface offers the toggle`);
+    } else if (verb.only) {   // r15151: a verb for ONE occasion — a limit's own wait arms nothing; the occasion itself does, never on the clock
+      const s1 = w.sent.length, no = rec === null && w.ar.statusFor('s1').armed === false && w.ar.tick(Date.now() + 3600e3) === 0;
+      ok(no && w.sent.length === s1, `${id}: continues on '${verb.only}' alone ⇒ a limit's own wait is never armed, nothing is fired at it`);
+      const arm = w.ar.armIfEnabled('s1', w.s, Date.now() + 60000, 'switched to a usable account (B)', { cause: { kind: verb.only } });
+      ok(!!arm && w.ar.tick(Date.now() + 3600e3) === 0 && w.sent.length === 0, `${id}: …its own occasion arms it, and the clock never sends it (asked once, by whoever made the occasion)`);
+      const went = w.ar.fireNow('s1', 'its own occasion', { cause: verb.only });
+      await w.ar.whenSettled();
+      ok(went !== false && w.sent.length === 1 && w.sent[0].backend === id && w.ar.statusFor('s1').armed === false, `${id}: …asked, the continue is DELIVERED through its own '${verb.form}' verb, once`, JSON.stringify(w.sent));
+      const refusedBy = (resume) => { try { reg.validate({ ...reg.get(id), id: 'only-bad', resume }, { full: false }); return null; } catch (e) { return e.message; } };
+      ok(verdictOf(/resume\.only must be one of/.test(refusedBy({ ...verb, only: 'whenever' }))) && verdictOf(/must bring resume\.stopReached/.test(refusedBy({ ...verb, stopReached: undefined }))), `${id}: an occasion of no known name, or that one without its proof, is refused at registration`);
     } else {
       ok(!!rec, `${id}: declares the '${verb.form}' verb ⇒ the wait is armed`);
       const fired = w.ar.tick(Date.now() + 60000 + 60000);

@@ -76,6 +76,7 @@ const { MessageWindow } = require('./message-window.js'); // the ordered card li
 const { refOf: channelRefOf } = require('./channel-ref.js'); // PURE (B-c127): a channel notice's conversation — `peerChannel`
 const { groupOf: groupCardOf } = require('./group-card.js'); // PURE (lane group-report-card): a group message's card facts — `peerGroup`
 const { notWrittenWhyOf } = require('./agy-not-written.js'); // PURE (B-f3d9 W2): THE CLOSED LIST of a «not_written» why — read here, never typed twice (U3: the fate map below covers exactly its READ list)
+const SP = require('./sent-provenance.js'); // PURE (B-9a2e): what VibeSpace itself sent — the wrapper's record keeps no mark of a continue nobody typed
 
 function asArray(v) { return Array.isArray(v) ? v : []; }
 /** B-f3d9 U2a (主开发 r10243 (3)): the agent's OWN stream going on — a record of one of these says a turn went on after an error it noted. */
@@ -742,14 +743,19 @@ class AcpMessageManager extends MessageWindow {
     // r10099 (1): it is INSIDE that turn (`_turnBubbles`, below) — the turn's end closes the text above it, listed or not
     if (!this._turnLive) this._finalizeStreaming(emit);
     const msgId = rec.msgId ? String(rec.msgId) : null;
+    // r15151: VIBESPACE's OWN CONTINUE (src/server/auto-resume.js) is labelled as every harness's is, never «you typed this»: the hub's record
+    // names it (originKind, its note); the wrapper's own record of the line names nothing — the hub's sent record does (the codex twin's rule)
+    const own = rec.originKind === 'auto-resume' || (rec.originKind === undefined && SP.kindFor({ conv: this._status.sessionId, at: this._currentTs, text }) === 'auto-resume')
+      ? { originKind: 'auto-resume', ...(typeof rec.originNote === 'string' && rec.originNote ? { originNote: rec.originNote } : {}) } : null;
     if (msgId) {
       const existingId = this.userMessageIds.get(msgId);
       const existing = existingId ? this.messageIndex.get(existingId) : null;
       if (existing) {
         existing.content = content; existing.status = 'complete';
         existing.webuiMsgId = msgId;
+        if (own) Object.assign(existing, own);
         this._lastPromptText = text;
-        if (emit) this._emit({ op: 'edit', id: existing.id, fields: { content, status: 'complete', webuiMsgId: msgId } });
+        if (emit) this._emit({ op: 'edit', id: existing.id, fields: { content, status: 'complete', webuiMsgId: msgId, ...(own || {}) } });
         return;
       }
     }
@@ -760,6 +766,7 @@ class AcpMessageManager extends MessageWindow {
     // joins a rendered bubble to its queue row on the CLIENT, which never sees
     // `userMessageIds`. Same stamp as the codex normalizer.
     if (msgId) { msg.webuiMsgId = msgId; this.userMessageIds.set(msgId, msg.id); }
+    if (own) Object.assign(msg, own);
     this._lastPromptText = text;
     if (emit) this._emit({ op: 'create', message: msg });
   }

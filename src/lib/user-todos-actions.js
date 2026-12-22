@@ -743,13 +743,13 @@ export function inboxModel(app) {
     }
     // B-4373 step 2 (主开发 r13915): a declared door whose answer is a MOVE — a member-bound pool's card «Move it to …?» (its answer names
     // its `state`; the sign-in door's names its `outcome`): deny ⇒ nothing moves; a move that landed is started again by THIS page's own
-    // tail (road (a): a resume on the account it landed on, nothing sent); one that did not says the mover's own words (where it stands)
+    // tail (road (a): a resume on the account it landed on; `goesOn`: the hub continues it there); one that did not says the mover's own words (where it stands)
     const moveAnswered = (r) => {
       if (r.ok && r.state === 'denied') { showToast(t('denied')); return true; }
       // r13970 (a) / r13971 (2): «Always», pressed when its named account had no room — the pool's own rule moved it elsewhere (its page is told by the hub; the reply came after the move)
       if (r.ok && r.state === 'pool-moved') { showToast((Array.isArray(r.parts) ? r.parts : []).map((x) => t(x.key, x.params || {})).join(' ')); return true; }
       if (r.ok) {
-        const started = r.live === true && r.restartOn ? app._poolBoundRestart?.({ backend: r.backend, backendSessionId: r.backendSessionId, webuiId: r.webuiId, restartOn: r.restartOn, fromAccountName: r.fromAccountName, toName: r.toName }) : false;
+        const started = r.live === true && r.restartOn ? app._poolBoundRestart?.({ backend: r.backend, backendSessionId: r.backendSessionId, webuiId: r.webuiId, restartOn: r.restartOn, fromAccountName: r.fromAccountName, toName: r.toName, goesOn: r.goesOn }) : false;
         if (!started) showToast(t('Moved to {to}. Resume it there.', { to: String(r.toName || '') }));
         return true;
       }

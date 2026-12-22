@@ -2419,6 +2419,22 @@ function decideBoundMove({ members = [], limitId = null, walls = [], left = [], 
   const first = atLimit.find((x) => x.liftsAt != null) || null;
   return { member: null, basis: 'none', pct: null, readAt: null, liftsAt: null, firstLift: first ? { member: first.id, liftsAt: first.liftsAt } : null };
 }
+/** THE CONTINUE AFTER THAT MOVE (主开发 r15151 / r15169), its facts judged before anything is read or sent: may the conversation go on by itself on
+ *  the account it landed on? `enabled` = its own switch for automatic continue, now; `moved` = the move landed; `live` = the move ended a
+ *  running CLI (a restart is due); `stop` = the stop the wall made {at: when its turn ended, since: when that turn began, failed: it ended in
+ *  the error, person: a person pressed Stop in it}; `openedAt` = when the ended run's newest turn began (0: none known). A turn begun after
+ *  the stop is the conversation's own: the stop is over. → {go: true, why: null} | {go: false, why}. The proof that the stopped message
+ *  reached the conversation is read AFTER this (the harness's own `resume.stopReached`): no proof, no continue. */
+function boundContinueVerdict({ enabled = false, moved = false, live = false, stop = null, openedAt = 0 } = {}) {
+  const no = (why) => ({ go: false, why });
+  if (moved !== true || live !== true) return no('not-moved');
+  if (enabled !== true) return no('switched-off');
+  if (!stop || !(Number(stop.at) > 0) || !(Number(stop.since) > 0)) return no('stop-not-known');
+  if (stop.person === true) return no('person-stop');
+  if (stop.failed !== true) return no('not-stopped-by-it');
+  if (Number(openedAt) > Number(stop.at)) return no('later-turn');
+  return { go: true, why: null };
+}
 
 // B-ae8c (主开发 r12001): THE JOURNAL'S WORD FOR AN ACCOUNT, ONE SPELLING — moved here from src/server/usage-pool-engine.js, bodies
 // unchanged, so every file that prints an account in the journal (the engine, auto-resume, reading-repair) requires it from a PURE module
@@ -2464,6 +2480,7 @@ function lagReasonJournal(reason, key) {
 }
 module.exports = {
   decideBoundStart, decideBoundMove, // B-4373 unit A: the member-bound pool's two decisions (the memo's unit 1)
+  boundContinueVerdict, // r15151: whether a conversation such a move restarted goes on by itself
   said, enOfSaid, i18nOfSaid, poolBlockedSaid, poolCreditsSaid, unplaceableSaid, poolNoticeKeys, BLOCKED_KEYS, POOL_NOTICE_KEYS, UNPLACEABLE_PLURALS, unplaceablePluralsOf,   // 主开发 r8329 / r8373: the pool's words as templates
   wallDoor, evalGateOpen, EVAL_GATE_MS,
   quotaVerdict, nowSecOf, resetLanded, resetAtText, unplaceableText, poolCheckingNotice, namedMembersOf, conversationDisplayName, priorityOrder, priorityRankOf, decidePinnedPlacement, memberBills, soonestUsableMember, poolTiers, decideStart,

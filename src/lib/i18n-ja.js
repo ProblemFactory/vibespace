@@ -4452,10 +4452,14 @@ export default {
   '{m}: {b} resets at {t}.': '{m}: {b} は {t} にリセットされます。',
   'Usage limit hit — the reset is too far out to wait for, but this session will continue by itself as soon as the quota is back. Click to cancel.': '利用上限に到達 — リセットが遠すぎるため時間待ちはしませんが、枠が戻り次第このセッションは自動で続行します。クリックでキャンセル。',
   'waiting': '待機中',
-  'DEFAULT for new chat sessions on any agent that reports usage limits (Claude, Codex): when the account is out of quota and there is no other account to switch to, wait for the reset — or for the quota to come back early — and then continue the interrupted task by itself. Each session can override this in the chat status bar. Off by default because continuing spends quota without you being there.': '利用上限を報告するすべてのエージェント（Claude / Codex）の新規チャットセッションの既定値：枠が尽き、切り替え先のアカウントも無いとき、リセット（または枠の早期回復）を待って中断したタスクを自分で続行します。セッションごとにチャットのステータスバーで上書きできます。不在時に枠を消費するため既定はオフ。',
+  'DEFAULT for new chat sessions on any agent that reports usage limits (Claude, Codex): when the account is out of quota and there is no other account to switch to, wait for the reset — or for the quota to come back early — and then continue the interrupted task by itself. An Antigravity conversation waits for no reset: it goes on when its pool moves it to another account at a limit. Each session can override this in the chat status bar. Off by default because continuing spends quota without you being there.': '利用上限を報告するすべてのエージェント（Claude / Codex）の新規チャットセッションの既定値：枠が尽き、切り替え先のアカウントも無いとき、リセット（または枠の早期回復）を待って中断したタスクを自分で続行します。Antigravity の会話はリセットを待ちません：上限に達してプールが別のアカウントに移すと、そこで続行します。セッションごとにチャットのステータスバーで上書きできます。不在時に枠を消費するため既定はオフ。',
   'Auto-continue is ON: if the quota runs out with no account to switch to, this session waits for the reset and continues. Click to turn off.': '自動続行：オン。切替先のアカウントが無い状態で枯渇した場合、リセットを待って続行します。クリックでオフ。',
   'Auto-continue is OFF: a usage limit leaves this session waiting for you. Click to turn on.': '自動続行：オフ。上限に達するとセッションは停止して待機します。クリックでオン。',
   'Auto-continue on: this session will resume itself when the limit resets': '自動続行をオンにしました：上限リセット後に自動で再開します',
+  'Auto-continue on: when the pool moves this conversation at a limit, it goes on by itself': '自動続行をオンにしました：上限でプールがこの会話を移すと、自動で続行します',   // r15169 (an Antigravity conversation in a pool)
+  'Auto-continue is ON: when the pool moves this conversation to another account at a limit, it goes on there by itself. Click to turn off.': '自動続行：オン。上限に達してプールがこの会話を別のアカウントに移すと、そこで自動で続行します。クリックでオフ。',
+  'Auto-continue is OFF: when the pool moves this conversation to another account at a limit, nothing is sent until you type. Click to turn on.': '自動続行：オフ。上限に達してプールがこの会話を別のアカウントに移しても、入力するまで何も送信しません。クリックでオン。',
+  'Moved to another account — this conversation goes on there in a moment. Click to cancel.': '別のアカウントに移しました — この会話はまもなくそこで続行します。クリックで取消。',
   'Auto-continue off': '自動続行をオフにしました',
   'auto': '自動',
   'Default output style (Claude)': '既定の出力スタイル（Claude）',
@@ -18985,10 +18989,11 @@ export default {
   "The running goal was paused for the message, but the new process holds it active again.": "このメッセージのために実行中のゴールは一時停止されましたが、新しいプロセスで再び実行中になっています。",   // row B-60a0 U5 (主开发 r14361 / r14363, lane card-door-in-chat): the kill proves its row on the new process
   "The message from {sender} did not run: clearing the running goal did not end in time. It reaches this conversation on its next turn.": "{sender} からのメッセージは実行されませんでした：実行中のゴールの解除が時間内に終わりませんでした。この会話の次のターンで届きます。",   // row B-60a0 U3 follow (主开发 r13973 J6, lane card-door-in-chat): a jump the receiver was told about did not run
   "A conversation of Pool \"{pool}\" reached its limit on {from}. Move it to {to}?": "プール「{pool}」の会話が {from} で上限に達しました。{to} に移しますか？",   // lane bl-accounts B-4373 step 2 (主开发 r13915 / r13916: byte for byte)
-  "Allow once moves it to {to} now. It is ready there, and nothing is sent until you type.": "「1 回だけ許可」で今すぐ {to} に移します。そこで準備ができており、入力するまで何も送信しません。",   // lane bl-accounts B-4373 step 2 (r13916)
+  "Allow once moves it to {to} now. With Auto-continue on, it goes on there by itself; otherwise nothing is sent until you type.": "「1 回だけ許可」で今すぐ {to} に移します。自動続行がオンなら、そこで自動で続行します。オフなら、入力するまで何も送信しません。",   // r15169 (b)
   "Always lets this pool move a conversation by itself when it reaches a limit, each move counted in the pool's hourly limit.": "「常に（このプール）」にすると、以後このプールが上限に達した会話を自分で移します。移すたびにプールの1時間あたりの上限に数えます。",   // lane bl-accounts B-4373 step 2 (r13916)
   "Deny keeps it on {from}, and you are not asked again about it until its limit lifts.": "「拒否」なら {from} に残し、上限が解除されるまで再び尋ねません。",   // lane bl-accounts B-4373 step 2 (r13916)
   "Moved to {to} after reaching its limit on {from}. It is ready there; nothing was sent.": "{from} で上限に達したため {to} に移しました。そこで準備ができています。何も送信していません。",   // lane bl-accounts B-4373 step 2 (r13916: the line left in the conversation)
+  "Moved to {to} after reaching its limit on {from}. It goes on there by itself.": "{from} で上限に達したため {to} に移しました。そこで自動で続行します。",   // r15151
   "Moved to {to}. Resume it there.": "{to} に移しました。そこで再開してください。",   // lane bl-accounts B-4373 step 2 (no page started it)
   "When a conversation reaches its limit": "会話が上限に達したとき",   // lane bl-accounts B-4373 step 2 (the member-bound pool's row)
   "The pool moves a conversation by itself to another of its accounts with room, each move counted in the pool's hourly limit. It is ready there, and nothing is sent until you type.": "プールは上限に達した会話を、余裕のある別のアカウントへ自分で移します。移すたびにプールの1時間あたりの上限に数えます。そこで準備ができており、入力するまで何も送信しません。",   // lane bl-accounts B-4373 step 2

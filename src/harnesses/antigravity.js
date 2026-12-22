@@ -347,10 +347,16 @@ module.exports = {
   // what another mode does with the sandbox is not stated by the CLI's pages (主开发 r6248 — a measure first).
   sandbox: Object.freeze({ needs: 'nested-proc', failWords: 'connecting to sandbox server' }),
   quota: AGY_QUOTA,            // the wall signal (passive) + the `-p /usage` reading on a Re-check or ONE per wall (no turn — agy's own changelog)
-  // AUTO-RESUME'S RESUME VERB: NONE (lane agy-wall-signal). AGY_QUOTA now classifies a limit (the wall signal), and
-  // `caps.autoResume` is derived signal AND verb — the 'prompt' verb this row declared (a user line on the wrapper's
-  // stdin) would have ARMED unattended continues nobody ruled on. Auto-resume for agy stays derived OFF until it is.
-  resume: null,
+  // AUTO-RESUME'S RESUME VERB (the owner's word of 2026-12-22, 主开发 r15151 / r15169): a user line on the wrapper's stdin, as every
+  // harness on this road is typed to — for ONE occasion only (`only`): its pool moved the conversation to another account at a limit and
+  // it goes on there. No timed wait is ever armed for it (the core refuses every other cause), so its switch says that and no more.
+  // `stopReached` = the proof asked before that continue: the stopped message is in the conversation's own transcript; else nothing is sent.
+  resume: {
+    form: 'prompt',
+    only: 'bound-move',
+    deliver: (session, text, deps) => !!deps.sendChatInput(session, text),
+    stopReached: (stop, opts) => AGY_BACKFILL.stopReached(stop, opts),
+  },
   // the billing row: a Google login per account (its HOME root), no API keys / long-lived token; the usage of a named
   // account rides /api/usage's homeAccounts map (the Re-check reading), not a billing-row store. effortLevels = agy's own
   // --effort list (the adapter's AGY_EFFORTS, the one place) and NO effortExtras: the menu offers exactly these (lane

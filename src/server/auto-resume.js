@@ -633,6 +633,12 @@ function create({ dataDir, activeSessions, sendToSession, serverSetting, broadca
    *  contract counts the verb's deliver call: exactly one), and each CALLER keeps its `sendToSession(` under its OWN gate (the spend-
    *  paths census reads the site there: the single continue's spendOk, the batch's authorizeSpendBatch). */
   function deliverContinue(session, verb, prompt, sendChatInput) { return !!verb.deliver(session, prompt, { sendChatInput }); }
+  /** r15151: A VERB FOR ONE OCCASION (`only`: 'bound-move'). A conversation's switch does something only where that occasion can come: a
+   *  harness that goes on after its pool's move alone needs a pool that holds it. Asked by the counts, the flip of all and the chip. */
+  const switchServes = (session) => { const v = verbFor(session); return !!v && (v.only !== 'bound-move' || !!(session && session._poolMark && session._poolMark.pool)); };
+  /** …and its wait is the hub's own memory (r15169): never on disk (a hub stop drops it: nothing is sent), never due on the clock (the
+   *  engine's one paced queue asks it once), never announced (it goes in seconds, or the move's own line says that nothing was sent) */
+  const inMemoryOnly = (a) => !!(a && a.cause && a.cause.kind === 'bound-move');
 
   let saveHeld = 0, saveOwed = false;   // U2 cure (law 2): a bulk flip holds every save and writes the arms' store ONCE after its loop
   const writer = () => storeWriter || require('../store-writer.js').storeWriter();
@@ -829,7 +835,7 @@ function create({ dataDir, activeSessions, sendToSession, serverSetting, broadca
       // a hold never lands (the producer refuses, EHELD). A fire's record is urgent (`landFire`, after its delivery, as before)
       writer().dirty(file, { name: 'auto-resume.write', rank: 0 /* the exit writes it first: a lost fire record could fire again after the start */, produce: () => {
         if (hold.held()) throw Object.assign(new Error('auto-resume.json is held (it could not be read) — nothing is written over it until it reads'), { code: 'EHELD' });
-        return JSON.stringify({ armed: Object.fromEntries(armed), fires: Object.fromEntries(fires), ...(damagedNow() ? { damaged } : {}), ...(reads.size ? { reads: Object.fromEntries(reads) } : {}), ...(ladders.size ? { ladders: Object.fromEntries(ladders) } : {}) }, null, 2);   // r3104: + a torn lift's fact for the waiting bound
+        return JSON.stringify({ armed: Object.fromEntries([...armed].filter(([, a]) => !inMemoryOnly(a))), fires: Object.fromEntries(fires), ...(damagedNow() ? { damaged } : {}), ...(reads.size ? { reads: Object.fromEntries(reads) } : {}), ...(ladders.size ? { ladders: Object.fromEntries(ladders) } : {}) }, null, 2);   // r3104: + a torn lift's fact for the waiting bound
       } });
       return true;   // r11645: handed to the writer (a landing may then be awaited)
     }
@@ -872,6 +878,7 @@ function create({ dataDir, activeSessions, sendToSession, serverSetting, broadca
       // is past the ceiling; only a fresh-window reading can continue it),
       // `lane` = which limit lane the wait is about (null = the harness has one).
       resume: verb ? verb.form : null,
+      ...(verb && !switchServes(session) ? { applies: false } : {}),   // r15151: no pool holds it, so its switch would do nothing (the chip is not drawn)
       maxWaitMs: MAX_WAIT_MS,   // the timed wait's bound — the card's optimistic paint reads it here, never a copied number (U1 cure 2)
       watch: !!(a && !a.fired && a.watch),
       lane: a ? (a.lane || null) : null,
@@ -914,7 +921,7 @@ function create({ dataDir, activeSessions, sendToSession, serverSetting, broadca
   function bulkCounts() {
     let total = 0, on = 0;
     for (const [, s] of activeSessions) {
-      if (!s || s.isTmuxView || s._metaUnread || !verbFor(s)) continue;   // (r3749: nor is it counted)
+      if (!s || s.isTmuxView || s._metaUnread || !switchServes(s)) continue;   // (r3749: nor is it counted)
       total++;
       if (enabledFor(s)) on++;
     }
@@ -933,7 +940,7 @@ function create({ dataDir, activeSessions, sendToSession, serverSetting, broadca
     saveHeld++;
     try {
       for (const [id, s] of activeSessions) {
-        if (!s || s.isTmuxView || s._metaUnread || !verbFor(s)) continue;   // (r3749: a listed conversation whose record could not be read takes no choice it cannot save)
+        if (!s || s.isTmuxView || s._metaUnread || !switchServes(s)) continue;   // (r3749: a listed conversation whose record could not be read takes no choice it cannot save)
         if (s._autoResume === !!on) continue;            // already its explicit choice
         const flips = enabledFor(s) !== !!on;            // a session that only FOLLOWED the default gets the explicit choice too,
         setEnabled(id, !!on, { quiet: true });           // but is not counted as turned on/off when nothing it does changes
@@ -996,7 +1003,7 @@ function create({ dataDir, activeSessions, sendToSession, serverSetting, broadca
       // try's marked parts laid on (the engine's own reader for that call); every other row reads the pool's verdict as before
       const own = markTry && String(markTry.sid) === String(id) && typeof markTry.verdict === 'function' ? markTry.verdict : null;
       try { verdict = own ? own() : wallVerdict ? wallVerdict(id, s) : null; } catch { verdict = null; }
-      rows.push({ id, name: s.name || null, stoppedBy: s._stoppedBy, live: true, streaming: !!s._isStreaming, canResume: !!verbFor(s), quarantined: quarantinedUntil(id, ident ? ident.key : null, now), verdict, identity: ident });
+      rows.push({ id, name: s.name || null, stoppedBy: s._stoppedBy, live: true, streaming: !!s._isStreaming, canResume: !!verbFor(s) && !verbFor(s).only, quarantined: quarantinedUntil(id, ident ? ident.key : null, now), verdict, identity: ident });
     }
     return rows;
   }
@@ -1292,6 +1299,8 @@ function create({ dataDir, activeSessions, sendToSession, serverSetting, broadca
     // would survive restarts, and the fire would find no verb. shell lands
     // here; so does any future harness that declares resume:null.
     if (!verbFor(session)) { log(`[auto-resume] ${id}: harness '${session.backend || '?'}' declares no resume verb — not arming`); return null; }
+    // r15151: a harness that goes on after ONE occasion alone is armed for no other — whatever wall, ladder or gate asks
+    { const only = verbFor(session).only; if (only && !(opts.cause && opts.cause.kind === only)) { log(`[auto-resume] ${id}: harness '${session.backend || '?'}' continues on '${only}' alone — not arming`); return null; } }
     const at = Date.now();
     const resets = Number(resetsAtMs) || 0;
     // WHICH WALL this wait is about — the harness's own limit LANE and BUCKET
@@ -1356,7 +1365,7 @@ function create({ dataDir, activeSessions, sendToSession, serverSetting, broadca
     // above (once an hour), and cancelling any pending timer is still required
     // or a previous arm's announcement would speak for a wait that is gone.
     _cancelArmNotify(id);
-    if (watch) { emit(id); return rec; }
+    if (watch || inMemoryOnly(rec)) { emit(id); return rec; }
     if (notify) {
       const t = setTimeout(() => {
         _armNotifyTimers.delete(id);
@@ -1576,7 +1585,7 @@ function create({ dataDir, activeSessions, sendToSession, serverSetting, broadca
   function due(now) {
     const out = [];
     for (const [id, a] of armed) {
-      if (a.fired) continue;
+      if (a.fired || inMemoryOnly(a)) continue;
       // A WATCH NEVER FIRES ON THE TIMER (see armIfEnabled): its reset is
       // beyond MAX_WAIT_MS, so squatting on it is the thing this module has
       // always refused to do. It retires itself once that reset passes — by

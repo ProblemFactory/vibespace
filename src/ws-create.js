@@ -1401,6 +1401,7 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
             // to the home when the conversation's id is first known: src/server/stdout/acp-events.js), or the mark its resume read
             _poolMark: spawnAccount && spawnAccount.pool && spawnAccount.pool.id ? { pool: spawnAccount.pool.id } : (data._poolMarkOf ? { pool: data._poolMarkOf } : null),
             _poolPick: spawnAccount && spawnAccount.pool && spawnAccount.pool.pick ? { pool: spawnAccount.pool.id, basis: spawnAccount.pool.pick.basis, pct: spawnAccount.pool.pick.pct, readAt: spawnAccount.pool.pick.readAt, liftsAt: spawnAccount.pool.pick.liftsAt, group: spawnAccount.pool.pick.group || null } : null,   // B-4373 unit C (r7362): the line after the create, kept for Billing › This run
+            _goOnKey: data.resume && data.resumeId && !data.fork && data.restartOf && typeof data.restartOf.goOn === 'string' && data.restartOf.goOn ? data.restartOf.goOn.slice(0, 64) : null,   // r15151: a landed move's one automatic continue — the key the door that started this run was handed (usage-pool-engine takeGoOn)
             _poolFallback: poolFallbackRec, // B-d578 F2 cure: the fallback move's record, in the create's FIRST meta write (poolFallback)
             _heldPoolMember: heldPoolMember, // the pool member this (non-hot) process bills for its life — src/server/usage-pool-engine.js heldPoolMemberFor
             _oatRoad: oatEnvRoad ? 'env' : (spawnAccount && !data.hostId ? 'file' : null), // src/server/usage-pool-engine.js tokenGenOf

@@ -82,11 +82,13 @@ export function installSessionLifecycle(App, ctx = {}) {
   _openStartNow() { return openStart(this); },
   /** B-4373 step 2 (主开发 r13915): a conversation of a member-bound pool MOVED at its limit — the card's Allow once (this page's own press)
    *  or the pool's own move under its setting (the hub hands it to ONE page that has it open) — is started again by THIS page's tail, as the
-   *  move's own press is (showBillingSwitcher's): a resume on the account it landed on (road (a): NOTHING SENT). No window or row here holds
+   *  move's own press is (showBillingSwitcher's): a resume on the account it landed on (road (a): THIS PAGE SENDS NOTHING). No window or row here holds
    *  it ⇒ nothing starts (it stays moved, stopped: opened, it waits for its Resume press, which starts it on the account that holds it). → true when a resume was asked
    *  Round 313 R3 (主开发 r13962): a move that ENDED the CLI and was TAKEN BACK (`moved` false; the mover's `parts` say why, its restartOn is
-   *  the account it stays on) is started again THERE, as the release's switcher does, with its words: «… It runs again there.» */
-  _poolBoundRestart({ backend, backendSessionId, webuiId, restartOn, fromAccountName = '', toName = '', moved = true, parts = [] } = {}) {
+   *  the account it stays on) is started again THERE, as the release's switcher does, with its words: «… It runs again there.»
+   *  `goesOn` (r15151): the move owes the conversation its one automatic continue — a one-use key this page's create hands back (restartOf.goOn);
+   *  the hub sends it once the run named its conversation. Without it, as before: nothing is sent. */
+  _poolBoundRestart({ backend, backendSessionId, webuiId, restartOn, fromAccountName = '', toName = '', moved = true, parts = [], goesOn = null } = {}) {
     if (!backendSessionId || !webuiId || !restartOn) return false;
     let win = null;
     for (const [wid, term] of this.sessions || []) if (term && term.sessionId === webuiId) { win = this.wm?.windows?.get(wid) || null; break; }
@@ -97,9 +99,10 @@ export function installSessionLifecycle(App, ctx = {}) {
     const winBounds = win && this.wm.windows.get(win.id) === win ? this._snapshotWinBounds(win) : undefined;
     const to = String(toName || restartOn);
     const said = Array.isArray(parts) && parts.length ? parts.map((x) => t(x.key, x.params || {})).join(' ') : t('The move did not happen.');
-    this.resumeSession(backendSessionId, live?.cwd || spec.cwd || '', name, { mode: live?.webuiMode || 'chat', backend, backendSessionId, accountId: String(restartOn), winBounds, excludeWebuiId: webuiId, openAt: this._openStartNow(),
+    this.resumeSession(backendSessionId, live?.cwd || spec.cwd || '', name, { mode: live?.webuiMode || 'chat', backend, backendSessionId, accountId: String(restartOn), winBounds, excludeWebuiId: webuiId, openAt: this._openStartNow(), ...(moved && goesOn ? { goOn: String(goesOn) } : {}),
       onCreateResult: (started) => {
         if (!moved) showToast(started ? `${said} ${t('It runs again there.')}` : `${said} ${t('It did not start again — resume it there.')}`, { type: 'error' });
+        else if (started && goesOn) showToast(t('Moved to {to} after reaching its limit on {from}. It goes on there by itself.', { to, from: String(fromAccountName || '') }));
         else if (started) showToast(t('Moved to {to} after reaching its limit on {from}. It is ready there; nothing was sent.', { to, from: String(fromAccountName || '') }));
         else showToast(t('It is on {name} now, but it did not start again — resume it there.', { name: to }), { type: 'error' });
       } });
@@ -1464,7 +1467,7 @@ export function installSessionLifecycle(App, ctx = {}) {
       message: t('VibeSpace has not finished checking whether this conversation is running in another terminal. Resuming it now could start a second agent on the same conversation.'),
       confirmText: t('Resume anyway') });
   },
-  resumeSession(sessionId, cwd, sessionName, { mode, model, effort, permission, accountId, worktree, syncId, backend = 'claude', backendSessionId, agentKind, agentRole, agentNickname, sourceKind, parentThreadId, hostId, keeperSid, winBounds, excludeWebuiId, onCreateResult, onCreateEnd, initialMessage, stay = false, fromWin = null, unattended = false, statesAccount = false, modelKept = false, bulk = false, unknownOk = false, openAt = null } = {}) {
+  resumeSession(sessionId, cwd, sessionName, { mode, model, effort, permission, accountId, worktree, syncId, backend = 'claude', backendSessionId, agentKind, agentRole, agentNickname, sourceKind, parentThreadId, hostId, keeperSid, winBounds, excludeWebuiId, onCreateResult, onCreateEnd, initialMessage, stay = false, fromWin = null, unattended = false, statesAccount = false, modelKept = false, bulk = false, unknownOk = false, openAt = null, goOn = null } = {}) {
     const shown = this.wm.activeWindowId; // the window the person is in, before anything here moves the focus (r4 N3)
     this._closeSidebarOnMobile();
     const targetBackendId = backendSessionId || sessionId;
@@ -1613,7 +1616,7 @@ export function installSessionLifecycle(App, ctx = {}) {
       // r15131: `statesAccount` = the account is this door's own word whoever restarts it: a move the person pressed for this conversation, or the sign-in card (its run's login could not serve; no account named = the one it signed in as, the default).
       // `alone` = nobody pressed; `modelOf` = the model is the choice of the account this door names (a pool's move), with what is saved beside it; a move BACK from the fallback names the conversation's own (`modelKept`, with what is saved now beside it: r15186): no `modelOf`
       restartOf: excludeWebuiId ? { run: excludeWebuiId, states: [permission !== undefined && 'permission', effort !== undefined && 'effort', ((accountId !== undefined && !unattended) || statesAccount) && 'account'].filter(Boolean),
-        ...(unattended && !statesAccount ? { alone: true } : {}), ...(modelKept ? { modelKept: true, modelSaved: savedCfg.model || '' } : {}), ...(unattended && !modelKept && accountId && model !== undefined ? { modelOf: { account: accountId, saved: savedCfg.model || '' } } : {}) } : undefined,
+        ...(goOn ? { goOn } : {}), ...(unattended && !statesAccount ? { alone: true } : {}), ...(modelKept ? { modelKept: true, modelSaved: savedCfg.model || '' } : {}), ...(unattended && !modelKept && accountId && model !== undefined ? { modelOf: { account: accountId, saved: savedCfg.model || '' } } : {}) } : undefined,   // goOn: a landed move's one automatic continue (r15151)
       // r15096: …and what is saved with it now, as saved (an account a press names is saved once the start is confirmed — _persistAccountOnCreate — so that one is said)
       savedPicks: { permission: savedCfg.permission || '', effort: savedCfg.effort || '', account: (accountId !== undefined && !unattended ? accountId : savedCfg.account) || '' },
       syncId: syncId || row?.id, // LAW 1: the row's own id — the record keeps the row, its box and its group

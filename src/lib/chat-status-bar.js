@@ -1076,7 +1076,10 @@ export class ChatStatusBar {
     // — `caps.autoResume.supported`, the derived row, never a backend id — and
     // it turns loud (amber, with the time) once a wait is actually armed.
     this._autoResumePoolStop = false;   // r5656 (1): true only while the chip below says the pool's own stop (its press: the tip, no act)
-    if (autoResumeCapsFor(this._backend).supported && this._autoResume) {
+    // r15151: a harness continued ONLY where its pool moved it (caps `only`): no timed wait, so its own words; drawn only where a pool holds
+    // the conversation (statusFor `applies` — elsewhere the switch would do nothing)
+    const atMove = autoResumeCapsFor(this._backend).only === 'bound-move';
+    if (autoResumeCapsFor(this._backend).supported && this._autoResume && this._autoResume.applies !== false) {
       const a = this._autoResume;
       // the reset in the page's one format — a reset tomorrow carries its date (lane ui-language; the local is named apart
       // from the page-time import `when`: the pool lines below call it inside a closure)
@@ -1090,6 +1093,9 @@ export class ChatStatusBar {
           : t('Usage limit hit — this session will continue by itself at {t}. Click to cancel.', { t: resetAt }))
         : (a.enabled ? t('Auto-continue is ON: if the quota runs out with no account to switch to, this session waits for the reset and continues. Click to turn off.')
           : t('Auto-continue is OFF: a usage limit leaves this session waiting for you. Click to turn on.'));
+      if (atMove) title = a.armed ? t('Moved to another account — this conversation goes on there in a moment. Click to cancel.')
+        : a.enabled ? t('Auto-continue is ON: when the pool moves this conversation to another account at a limit, it goes on there by itself. Click to turn off.')
+          : t('Auto-continue is OFF: when the pool moves this conversation to another account at a limit, nothing is sent until you type. Click to turn on.');
       // B-73fe (2026-09-17, owner "7am 重置却提示 12pm"): a POOL wait says WHOSE
       // reset the clock is (the soonest member + its bucket) and why the member
       // that rejected this session is not it (its other bucket under the floor).
@@ -1147,7 +1153,7 @@ export class ChatStatusBar {
       // THE STRIP'S ARRANGEMENT (lane mask-value-shape — the owner's angle on the strip, 2026-11-14): an auto-continue that is
       // OFF (or on, not armed) is a row of «对话设置», its words its present value there; ARMED, with its time, it is row 1's
       const offWords = ' ' + escHtml(t('Auto-continue: off'));
-      const arLabel = a.armed && heldAr ? ' ' + escHtml(t('waiting')) : a.armed ? (ck ? ' ' + escHtml(t('checking…')) : a.watch ? ' ' + escHtml(t('waiting')) : ' ' + escHtml(t('continues at {t}', { t: resetAt }))) : (a.enabled ? ' ' + escHtml(t('auto')) : offWords);
+      const arLabel = a.armed && heldAr ? ' ' + escHtml(t('waiting')) : a.armed ? (ck ? ' ' + escHtml(t('checking…')) : a.watch || atMove ? ' ' + escHtml(t('waiting')) : ' ' + escHtml(t('continues at {t}', { t: resetAt }))) : (a.enabled ? ' ' + escHtml(t('auto')) : offWords);
       title = title.replace(CANCEL_TAIL, '');   // a press OPENS the panel now and cancelling is its own row: the old «Click to cancel.» is not said (the acceptance reader)
       this._autoResumeTitle = title;   // the panel's first line (the reset, whose account) — the same words as the tooltip
       (a.armed || poolStop ? chip : inDoor)('autoresume', `chat-status-autoresume chat-status-clickable${arState}`, title, `${UI_ICONS.autoContinue}<span class="chat-status-words">${poolStop ? ' ' + escHtml(poolStop.text) : arLabel}</span>`);   // ARMED: its time on row 1; else a row of «对话设置»
@@ -2205,7 +2211,7 @@ export class ChatStatusBar {
         ev.stopPropagation(); dropdown.remove();
         this._ws.send({ type: 'auto-resume', sessionId: this._sessionId, enabled: on });
         this._onConfigChange?.({ autoResume: on });   // survives the next resume
-        showToast(on ? t('Auto-continue on: this session will resume itself when the limit resets')
+        showToast(on ? (autoResumeCapsFor(this._backend).only === 'bound-move' ? t('Auto-continue on: when the pool moves this conversation at a limit, it goes on by itself') : t('Auto-continue on: this session will resume itself when the limit resets'))
           : t('Auto-continue off'));
       };
       dropdown.append(note, act);

@@ -1633,8 +1633,8 @@ console.log('── pool-silent-members r2: the roster is read ONCE per evaluati
       const it1 = B.todos.added[0], a1 = it1 && it1.o && it1.o.action;
       ck('step 2 (1) a wall on a member-bound pool files ONE card «Move it to …?» — to the member with the most room (Home), words from the hub\'s own facts',
         B.todos.added.length === 1 && !!a1 && a1.type === 'pool-bound-move' && a1.poolId === B.PB && it1.o.text === TITLE('Team', 'Work', 'Home') && it1.o.i18n.text.key === 'A conversation of Pool "{pool}" reached its limit on {from}. Move it to {to}?', JSON.stringify(it1 && it1.o.text));
-      ck('step 2 (1) the card\'s three sentences say the move, the ready state and «nothing is sent until you type» — never «starts again» or «continues» (r13916, byte for byte)',
-        !!it1 && it1.o.detail === 'Allow once moves it to Home now. It is ready there, and nothing is sent until you type. Always lets this pool move a conversation by itself when it reaches a limit, each move counted in the pool\'s hourly limit. Deny keeps it on Work, and you are not asked again about it until its limit lifts.' && !/start(s)? again|continu/i.test(it1.o.detail), it1 && it1.o.detail);
+      ck('step 2 (1) the card\'s three sentences say the move, both ends of the Auto-continue switch and «nothing is sent until you type» — never «starts again» (r13916, r15169 (b), byte for byte)',
+        !!it1 && it1.o.detail === 'Allow once moves it to Home now. With Auto-continue on, it goes on there by itself; otherwise nothing is sent until you type. Always lets this pool move a conversation by itself when it reaches a limit, each move counted in the pool\'s hourly limit. Deny keeps it on Work, and you are not asked again about it until its limit lifts.' && !/start(s)? again|continu/i.test(it1.o.detail.replace('Auto-continue', '')), it1 && it1.o.detail);
       // (2) ONE CARD A CONVERSATION
       quietly(() => B.wb.eng.noteBoundWall(c1.s, B.wall));
       ck('step 2 (2) a second wall of the same conversation while its card stands files nothing more', B.todos.added.length === 1);

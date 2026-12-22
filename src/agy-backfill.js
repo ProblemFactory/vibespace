@@ -393,6 +393,23 @@ class AgySessionMessages extends AcpSessionMessages {
   }
 }
 
-module.exports = { homeOf, refresh, refreshAsync, warmCards, withCards, afterTurn, spawnsOf, AgySessionMessages, REREAD_MS, LIVE_AFTER_MS, MAX_SPAWNS,
+/** DID THE STOPPED MESSAGE REACH THE CONVERSATION (主开发 r15169 (c); the descriptor's `resume.stopReached`)? Read from the conversation's OWN
+ *  transcript, in the root of the account it was moved to: the last thing it was asked is no older than the turn the limit stopped
+ *  (`since`, ms; agy keeps whole seconds, so the start is taken to its second). ONE bounded read of the file's end, off the loop.
+ *  → true | false (what it was last asked is older: the stopped message is not in it) | null (no such file, refused, or nothing asked in
+ *  the part read). Only true lets a continue go. */
+const STOP_TAIL_BYTES = 8 * 1024 * 1024;
+async function stopReached({ id, accountId = null, since = 0 } = {}, { dataDir = null } = {}) {
+  if (!AS.isId(id) || !(Number(since) > 0)) return null;
+  const home = homeOf({ _accountId: accountId }, { dataDir, stat: false });
+  if (!home) return null;
+  const reader = storeReader(home), rel = AS.storePaths(id).transcript;
+  const file = await reader.linesFrom(rel, 0, 0);   // its size alone
+  const got = file ? await reader.linesFrom(rel, Math.max(0, file.size - STOP_TAIL_BYTES), STOP_TAIL_BYTES) : null;
+  const at = got ? AS.lastUserInputAt(got.lines) : null;
+  return at == null ? null : at >= Math.floor(Number(since) / 1000) * 1000;
+}
+
+module.exports = { homeOf, stopReached, STOP_TAIL_BYTES, refresh, refreshAsync, warmCards, withCards, afterTurn, spawnsOf, AgySessionMessages, REREAD_MS, LIVE_AFTER_MS, MAX_SPAWNS,
   CARD_CHUNK, CARDS_WAIT_MS, CARDS_VIEW_WAIT_MS, CARDS_RETRY_MS, NOT_FOUND_MS, CARDS_RUN_MS, CARDS_QUEUE_MS, CARD_CACHE_MAX,
   warmHistory, historyOf, withHistory, HISTORY_MAX_BYTES, HISTORY_CACHE_MAX, _setWarmHeadMsForTest, _historyCache: historyCache, _cardCache: cardCache, _cardsInflight: cardsInflight, _cardsPool: cardsPool };
