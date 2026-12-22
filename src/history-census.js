@@ -42,8 +42,8 @@ const runs = (m) => !!m.taskInfo && (m.taskInfo.status === 'running' || presumed
 const waits = (m) => typeof m.queueState === 'string' && OPEN_CHIP.has(m.queueState);
 const offers = (m) => {
   if (m.resetCredit && typeof m.resetCredit === 'object' && !m.resetCredit.resolved) return true;
-  const st = m.noticeKind === 'browser-proposal' ? block0(m).state : null;
-  return st === 'open' || st === 'approved';
+  const b = block0(m);   // an agent's browser proposal, by its block's own type (src/normalizers.js isProposalBlock), not decided or not done
+  return b.type === 'browser_proposal' && (b.state === 'open' || b.state === 'approved');
 };
 const open = (m) => m.status === 'pending' || m.status === 'streaming';
 const RULES = Object.freeze([['ask', asks], ['task', runs], ['queue', waits], ['offer', offers], ['open', open]]);

@@ -534,7 +534,7 @@ console.log('§8 what stands above a window of the newest cards: the characters 
 
   // (d) THE WHOLE ROW over eight conversations, every figure written by hand (a card = 1 M, the window 4 M)
   const T = 1797900000000, MIN = 60000, SECRET = ['conv-9f1d', 'SECRET'].join('-'), TITLE = 'A Hidden Title';
-  const HARN = { claude: { label: 'Claude Code', store: { ringReader: true, ringKeepsQueue: true } }, codex: { label: 'Codex', store: { ringReader: true } }, opencode: { label: 'OpenCode', store: { cardsOnlyHere: true } } };
+  const HARN = { claude: { label: 'Claude Code', store: { ringReader: true, ringKeepsQueue: true } }, codex: { label: 'Codex', store: { ringReader: true } }, opencode: { label: 'OpenCode', store: { cardsOnlyHere: true } }, antigravity: { label: 'Antigravity CLI', store: { ringReader: true } }, shell: { label: 'Terminal', store: {} } };
   class Mm { static CARD_UUID = true; constructor(messages, x) { Object.assign(this, { fedChars: 2 * messages.length * MB, messages }, x); } }
   class Bare extends Mm { static CARD_UUID = false; }
   const away = (min) => ({ by: new Set(), endAt: T - min * MIN, startAt: 0 });
@@ -606,11 +606,12 @@ console.log('§8 what stands above a window of the newest cards: the characters 
     ok(s3.r.slice >= 500, `RED (no bound on a slice's time): ${s3.r.slice} ms on one turn`);
     const real = await slices(HRC, [big()], { weigh: HW.recordWeight });
     ok(real.r.cards === 75000 && real.r.slice > 0, `(e) the same 75 000 cards by the machine's own clock: the longest slice ${real.r.slice.toFixed(1)} ms, ${real.r.ms.toFixed(0)} ms in all (said, not judged)`);
-    t = 0; const lt = await slices(HRC, [big(3000), big(400), big(300)], { ...slow, maxMs: 100 });
-    ok(lt.r.left === 3 && lt.r.count === 0 && lt.r.cards === 0 && lt.r.ms < 120, `(e) past its whole time the walk stops, and the conversations it did not finish are said (${lt.r.left})`);
+    const WHOLE_MS = 100;   // the walk's whole time in these two scenes, on their own clock
+    t = 0; const lt = await slices(HRC, [big(3000), big(400), big(300)], { ...slow, maxMs: WHOLE_MS });
+    ok(lt.r.left === 3 && lt.r.count === 0 && lt.r.cards === 0 && lt.r.ms < 1.2 * WHOLE_MS, `(e) past its whole time the walk stops, and the conversations it did not finish are said (${lt.r.left})`);
     t = 0; const helped = { mode: 'chat', _normalizer: new Mm(list(100), {}), subagentBuffers: new Map([['toolu_a', list(20)], ['toolu_b', list(3000)]]) };
-    const lh = await slices(HRC, [helped, big(10)], { ...slow, maxMs: 100 });
-    ok(lh.r.left === 2 && lh.r.count === 0 && lh.r.cards === 0 && lh.r.records.count === 0 && lh.r.ms < 120, `(e) a conversation whose time runs out inside a helper's records is among the ones not finished (${lh.r.left}), and none of its figures is counted`);
+    const lh = await slices(HRC, [helped, big(10)], { ...slow, maxMs: WHOLE_MS });
+    ok(lh.r.left === 2 && lh.r.count === 0 && lh.r.cards === 0 && lh.r.records.count === 0 && lh.r.ms < 1.2 * WHOLE_MS, `(e) a conversation whose time runs out inside a helper's records is among the ones not finished (${lh.r.left}), and none of its figures is counted`);
     const swapped = big(3000); setImmediate(() => { swapped._normalizer = new Mm([], {}); });
     const began = big(2000); setImmediate(() => { began._rebuildPromise = Promise.resolve(); });
     const mv = await HRC.reading([swapped, began, big(500)], { clock: () => 0, weigh: (m) => m.w });
