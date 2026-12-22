@@ -807,7 +807,7 @@ await leg(29, async () => {
     R.close();
   }
   { // listed to the drains
-    const CDm = Ms.load(cdPath, swap(cdSrc, '!e.inflight && !e.maybeDelivered && !isOwed(e)).map(', '!e.inflight && !e.maybeDelivered).map('), 'listed');
+    const CDm = Ms.load(cdPath, swap(cdSrc, '!e.inflight && !e.maybeDelivered && !isOwed(e) && !waitsStart(e)).map(', '!e.inflight && !e.maybeDelivered && !waitsStart(e)).map('), 'listed');
     const R = rig('c6', { DELIVER: CDm });
     const g = await R.group('lane', A, [B]);
     await R.at(100); await R.say(g, A, '@beta one');

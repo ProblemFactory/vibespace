@@ -1226,6 +1226,11 @@
   "why": "boot strips stamps; idempotent again"
  },
  {
+  "key": "jobs · src/jobs.js · JobManager._notifsAnswer · _dirty = true",
+  "verdict": "none",
+  "why": "a judged join; the tick carries"
+ },
+ {
   "key": "jobs · src/jobs.js · JobManager._judgeNotifsIn · _dirty = true",
   "verdict": "none",
   "why": "a judged clear; the tick carries"
