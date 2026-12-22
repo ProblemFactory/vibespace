@@ -20,10 +20,10 @@
 //   the 「重新安装…」 door opens THAT device's pairing sheet; the system node: its platform's upgrade line.
 //   CONTROL: a bundle without the line's paint ⇒ no runtime line on the card
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 import http from 'node:http';
 import crypto from 'node:crypto';
+import { endDaemonsAndWait, scratchDir } from './scratch.mjs';
 import { bootWorld, CHROME, sleep, REPO, buildPatchedBundle } from './pairing-ui-harness.mjs';
 import { mutantCopies } from './mutant-copy.mjs';
 import { spawn } from 'node:child_process';
@@ -36,13 +36,18 @@ const T0 = Date.now();
 let pass = 0, fail = 0;
 const ok = (c, m, e) => { if (typeof c !== 'boolean') throw new TypeError(`ok: its condition is a ${typeof c}, not a boolean — the arguments are swapped, or a value stands where a comparison belongs`); if (c) { pass++; console.log('  ✓ ' + m); } else { fail++; console.log('  ✗ ' + m + (e !== undefined ? ' — ' + JSON.stringify(e).slice(0, 500) : '')); } };
 // a private session: chrome and the server never see the owner's runtime dir, home or display
-const PRIV = { XDG_RUNTIME_DIR: fs.mkdtempSync(path.join(os.tmpdir(), 'vs-hsd-xdg-')), HOME: fs.mkdtempSync(path.join(os.tmpdir(), 'vs-hsd-home-')) };
+// B-a2fc slice A2 (主开发 r15040, slice A1's form): both folders are minted by scratchDir under /tmp and STAMPED with this run's record;
+// the end is armed BEFORE the first start — on exit and on SIGTERM, SIGINT and SIGHUP — and ends every agent under the world's device
+// folder by its own birth record (endDaemonsAndWait; the harness's own end does the same at W.stop), then both folders
+const PRIV = { XDG_RUNTIME_DIR: scratchDir('hsd-priv-xdg'), HOME: scratchDir('hsd-priv-home') };
 fs.chmodSync(PRIV.XDG_RUNTIME_DIR, 0o700);
 Object.assign(process.env, PRIV); delete process.env.DISPLAY; delete process.env.WAYLAND_DISPLAY; delete process.env.DBUS_SESSION_BUS_ADDRESS;
-process.on('exit', () => { for (const d of Object.values(PRIV)) { try { fs.rmSync(d, { recursive: true, force: true }); } catch {} } });
+let W = null;
+process.on('exit', () => { try { if (W) endDaemonsAndWait(W.devDir); } catch { } for (const d of Object.values(PRIV)) { try { fs.rmSync(d, { recursive: true, force: true }); } catch {} } });
+for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(sig, () => process.exit(1));
 const SHOT = process.env.HSD_SHOT || '';
 
-const W = await bootWorld('hsd');
+W = await bootWorld('hsd');
 // the second dialer: the device's name + a token that is not the current one (a generation-1 leftover)
 const knock = (deviceId, token) => new Promise((resolve) => {
   const u = new URL(W.BASE);

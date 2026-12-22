@@ -7,18 +7,21 @@
 // the hub's signature before any op; RED: a copy that skips the ok). ⑦'s keys, its host-tokens module and its throw-catcher are
 // copied with them (three lines); ⑦'s pure, store, vault and route legs stay in the fast file, which pins this one (§T).
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 import net from 'node:net';
 import crypto from 'node:crypto';
 import { createRequire } from 'node:module';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { endDaemonsAndWait, anchored } from './scratch.mjs';
+import { endDaemonsAndWait, anchored, scratchDir } from './scratch.mjs';
 import { mutantCopies, copiesCensus } from './mutant-copy.mjs';
 const require = createRequire(import.meta.url);
 const REPO = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
-const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'vs-device-key-'));
-process.on('exit', () => { try { fs.rmSync(tmp, { recursive: true, force: true }); } catch { /* gone */ } });
+// B-a2fc slice A2 (主开发 r15040, slice A1's form): the root is minted by scratchDir under /tmp and STAMPED with this run's record; the end
+// is armed BEFORE the first start — on exit and on SIGTERM, SIGINT and SIGHUP — and ends every agent under the WHOLE root (each block
+// has a root of its own under it) by its own birth record (endDaemonsAndWait), then the root; each block's own end stays
+const tmp = scratchDir('device-key');
+process.on('exit', () => { try { endDaemonsAndWait(tmp); } catch { } try { fs.rmSync(tmp, { recursive: true, force: true }); } catch { /* gone */ } });
+for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(sig, () => process.exit(1));
 let pass = 0, fail = 0;
 const ok = (c, m, e) => { if (typeof m !== 'string' || !m) throw new TypeError('ok(cond, name): the name is no string — the arguments are swapped'); if (c) { pass++; console.log('  ✓ ' + m); } else { fail++; console.log('  ✗ ' + m + (e !== undefined ? '\n    ' + String(typeof e === 'string' ? e : JSON.stringify(e)).slice(0, 600) : '')); } };
 const read = (f) => fs.readFileSync(path.join(REPO, f), 'utf8');

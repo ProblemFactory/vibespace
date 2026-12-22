@@ -9,22 +9,21 @@
 // second real daemon: a proven-over October + a push of 5 October + 5 November events ⇒ acked, the daemon's cursor
 // committed, the next push carries only the new event (ff094d46: never acked — every push re-sends the window).
 // r6 (the acceptance of d2ff4026): what this suite spawns is stopped on EVERY path — one cleanup (each daemon by its own
-// pid, every scratch dir) run by the process's exit and by a signal (d2ff4026: a probe that threw skipped the kill — both
+// birth record, every scratch dir) run by the process's exit and by a signal (d2ff4026: a probe that threw skipped the kill — both
 // detached daemons kept running).
 import './scratch.mjs';
-import { endDaemonsAndWait } from './scratch.mjs';   // r5404: the harness's own end-and-wait
+import { endDaemonsAndWait, scratchDir } from './scratch.mjs';   // r5404: the harness's own end-and-wait
 import { createRequire } from 'node:module';
 const require = createRequire(import.meta.url);
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { agentdBundle } from './agentd-bundle.mjs';   // B-ba47's class: the daemon bundled at a stamp, nothing written under src/
 import { verdictOf, gateOf } from './lib/check.mjs';
 const dir = path.dirname(fileURLToPath(import.meta.url));
 const repo = path.join(dir, '..');
-const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'vs-uep-'));
+const tmp = scratchDir('uep');   // B-a2fc slice A2: minted under /tmp and STAMPED with this run's record (the second block's own folder below too)
 const ROOT = path.join(tmp, 'agentd');
 process.env.VIBESPACE_AGENTD_ROOT = ROOT;
 const fakeHome = path.join(tmp, 'home');
@@ -35,19 +34,17 @@ const dataDir = path.join(tmp, 'data'); fs.mkdirSync(dataDir, { recursive: true 
 
 let failed = 0, passed = 0;
 const check = (n, c, e) => { if (typeof c !== 'boolean') throw new TypeError(`check: its condition is a ${typeof c}, not a boolean — the arguments are swapped, or a value stands where a comparison belongs`); if (c) { passed++; console.log(`  ✓ ${n}`); } else { failed++; console.error(`  ✗ ${n}${e ? '\n    ' + e : ''}`); } };
-const pids = []; // the daemons this suite spawned — stopped by their own pid (never by a name), on every path
-const pidLog = (m) => { const x = /spawned local daemon pid=(\d+)/.exec(String(m)); if (x) pids.push(Number(x[1])); };
 const more = []; // …and the scratch dirs it made (tmp + each block's own)
 let cleaned = false;
 const cleanup = () => {
   if (cleaned) return; cleaned = true;
   // r5404: each root's daemons ENDED AND GONE before its folder goes (a SIGTERM'd daemon's last log line re-creates agentd/state)
-  for (const d of [tmp, ...more]) { try { endDaemonsAndWait(path.join(d, 'agentd')); } catch { } }
-  for (const pid of pids) { try { process.kill(pid, 'SIGTERM'); } catch { } }
+  // B-a2fc slice A2 (主开发 r15040): the WHOLE scratch root, each daemon by its own birth record — never by a number read off the client's log line
+  for (const d of [tmp, ...more]) { try { endDaemonsAndWait(d); } catch { } }
   for (const d of [tmp, ...more]) { try { fs.rmSync(d, { recursive: true, force: true }); } catch { } }
 };
 process.on('exit', cleanup); // a throw, a rejected await, process.exit — the exit runs it (sync: kill + rm)
-for (const [sig, n] of [['SIGINT', 130], ['SIGTERM', 143], ['SIGHUP', 129]]) process.on(sig, () => { cleanup(); process.exit(n); });
+for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(sig, () => { cleanup(); process.exit({ SIGINT: 130, SIGTERM: 143, SIGHUP: 129 }[sig]); });
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 const SID = 'aaaa1111-2222-3333-4444-555566667777';
@@ -60,7 +57,7 @@ const bundle = path.join(tmp, 'agentd.js');
 await agentdBundle({ version, outfile: bundle });   // build:agentd's own bundle, the stamp answered in the build (scripts/agentd-bundle.mjs): nothing written under src/
 
 const { DeviceManager } = require('../src/agentd/client.js');
-const dm = new DeviceManager({ dataDir, bundlePath: bundle, version, log: pidLog });
+const dm = new DeviceManager({ dataDir, bundlePath: bundle, version, log: () => { } });
 dm.installLocal();
 const conn = await dm.connect();
 check('hello-ack advertises usage-events', verdictOf(conn.info.capabilities.includes('usage-events')));
@@ -104,7 +101,7 @@ try {
 
 // ── lane ledger-dedup-law r5: THE PUSH ROAD'S ACK IS DURABILITY ──
 {
-  const tmp2 = fs.mkdtempSync(path.join(os.tmpdir(), 'vs-uep-ack-'));
+  const tmp2 = scratchDir('uep-ack');
   more.push(tmp2);
   const ROOT2 = path.join(tmp2, 'agentd'), home2 = path.join(tmp2, 'home'), proj2 = path.join(home2, '.claude', 'projects', '-home-u-y');
   fs.mkdirSync(proj2, { recursive: true });
@@ -133,7 +130,7 @@ try {
   const pushes = [], acks = [];
   const hostsLike = { invalidateDiscovery() { }, onDeviceDirty() { }, onSessionEvents() { }, onUsageEvents: (id, text) => { pushes.push(String(text).split('\n').filter(Boolean).length); const q = console.warn, l = console.log; console.warn = () => { }; console.log = () => { }; try { return handler(id, text); } finally { console.warn = q; console.log = l; } } };
   const dataDir2 = path.join(tmp2, 'data'); fs.mkdirSync(dataDir2, { recursive: true });
-  const dm2 = new DeviceManager({ dataDir: dataDir2, bundlePath: bundle, version, log: pidLog });
+  const dm2 = new DeviceManager({ dataDir: dataDir2, bundlePath: bundle, version, log: () => { } });
   try {
     dm2.installLocal();
     await dm2.connect(); // spawned with ROOT2 + home2 (the env it is born with)

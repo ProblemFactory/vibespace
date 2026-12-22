@@ -10,9 +10,8 @@
 //      turning «read», bounded, a red by name at the bound); PRINTED: the file's size, the whole scan's time, the longest single step
 //      on the daemon's loop (under 50 ms — the agent serves a person's conversations there)
 // Run: node scripts/test-cli-level-op.mjs   (heavy: a real daemon and a ~342 MiB planted file; int361 runs it on the box)
-import { endDaemonsAndWait } from './scratch.mjs';
+import { endDaemonsAndWait, scratchDir } from './scratch.mjs';
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { checker } from './lib/check.mjs';
@@ -20,10 +19,15 @@ const require = createRequire(import.meta.url);
 const REPO = path.resolve(new URL('..', import.meta.url).pathname);
 const { ok, report } = checker();
 
-const home = fs.mkdtempSync(path.join(os.tmpdir(), 'vs-lvop-'));
+// B-a2fc slice A2 (主开发 r15040, slice A1's form): both roots are minted by scratchDir under /tmp and STAMPED with this run's record;
+// the end is armed BEFORE the first start — on exit and on SIGTERM, SIGINT and SIGHUP — and ends every agent under the WHOLE home by
+// its own birth record (endDaemonsAndWait), then both folders (the planted file is ~342 MiB)
+const home = scratchDir('lvop');
+const dataDir = scratchDir('lvop-data');
+process.on('exit', () => { try { endDaemonsAndWait(home); } catch { } for (const d of [home, dataDir]) try { fs.rmSync(d, { recursive: true, force: true }); } catch { } });
+for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(sig, () => process.exit(1));
 process.env.HOME = home;
 process.env.VIBESPACE_AGENTD_ROOT = path.join(home, 'agentd-root');
-const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'vs-lvop-data-'));
 // THE PLANTED BUILD: `claude` on the daemon's PATH — a shell stand-in (its --version answered by its first lines; `exit` stops the
 // shell before the filler), then the build's identity and, near the end, the record union's declaration
 const bin = path.join(home, 'bin'); fs.mkdirSync(bin, { recursive: true });
@@ -45,8 +49,6 @@ process.env.CLAUDE_CMD = CLAUDE;   // under VS_NO_REAL_CLI=1 only THE named stan
 
 const { DeviceManager } = require(REPO + '/src/agentd/client.js');
 const dm = new DeviceManager({ dataDir, bundlePath: path.join(REPO, 'data/bin/vibespace-agentd.js'), version: '0.0.0-t', nodeModules: path.join(REPO, 'node_modules'), log: () => { } });
-let daemonEnded = false;
-process.on('exit', () => { if (!daemonEnded) try { daemonEnded = true; endDaemonsAndWait(process.env.VIBESPACE_AGENTD_ROOT); } catch { } try { fs.rmSync(home, { recursive: true, force: true }); fs.rmSync(dataDir, { recursive: true, force: true }); } catch { } });
 const conn = await dm.connect();
 ok(!!conn && !!conn.info && Array.isArray(conn.info.capabilities) && conn.info.capabilities.includes('cli-level'), 'the agent advertises «cli-level» in its hello (a hub asks only an agent that has it)', conn && conn.info && conn.info.capabilities);
 
@@ -107,5 +109,5 @@ ok(again && again.state === 'read' && again.declared === true, '…asked again: 
   srv.close();
 }
 
-try { daemonEnded = true; endDaemonsAndWait(process.env.VIBESPACE_AGENTD_ROOT); } catch { }
+try { endDaemonsAndWait(home); } catch { }
 report();

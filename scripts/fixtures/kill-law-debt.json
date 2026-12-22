@@ -127,7 +127,6 @@
 "scripts/test-tailscale-dns.mjs": 1,
 "scripts/test-undelivered-acts.mjs": 1,
 "scripts/test-unexpected-exit-e2e.mjs": 2,
-"scripts/test-usage-events-push.mjs": 1,
 "scripts/test-vault-job-verify.mjs": 1,
 "scripts/test-vault-secrets.mjs": 1,
 "scripts/test-vnc-view.mjs": 4,

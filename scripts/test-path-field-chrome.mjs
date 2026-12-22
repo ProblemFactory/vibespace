@@ -45,12 +45,11 @@
 //   ⑮ 0 page errors
 // Run: node scripts/test-path-field-chrome.mjs   (SKIPs without chrome)
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 import http from 'node:http';
 import { spawn, execFile, execFileSync } from 'node:child_process';
 import { createRequire } from 'node:module';
-import { freePort, ONBOARDED_SOURCE, CHROME_QUIET, anchored, stillPresser } from './scratch.mjs';
+import { freePort, ONBOARDED_SOURCE, CHROME_QUIET, anchored, stillPresser, scratchDir, endDaemonsAndWait } from './scratch.mjs';
 import { mutantCopies } from './mutant-copy.mjs';   // r4927: ⑪'s red — the files router without the folder-made drop
 import { verdictOf, gateOf } from './lib/check.mjs';
 import { driverEnv } from './lib/keeper-record-ends.mjs';   // B-1279, lane bl-windows's slice (主开发 r11578 / r11612): THE ONE SCRUB of this suite's browser start
@@ -74,10 +73,13 @@ const sceneNotFormed = (which, why) => { notFormed++; console.log(`✗ SCENE NOT
 const ok = (name, cond, got) => { if (typeof cond !== 'boolean') throw new TypeError(`ok: its condition is a ${typeof cond}, not a boolean — the arguments are swapped, or a value stands where a comparison belongs`); n++; if (!cond) bad++; console.log(`${cond ? 'ok ' : '✗ BAD'} ${name}${cond ? '' : '  got ' + String(JSON.stringify(got)).slice(0, 700)}`); };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-const TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'vs-path-field-'));
+// B-a2fc slice A2 (主开发 r15040, slice A1's form): both roots are minted by scratchDir under /tmp and STAMPED with this run's record; the
+// end is armed BEFORE the first start — on exit and on SIGTERM, SIGINT and SIGHUP — the browser by its handle, then every agent under
+// ⑱'s own root by its own birth record (endDaemonsAndWait), then both folders
+const TMP = scratchDir('path-field'), AGENT_ROOT = scratchDir('pf-agentd');
 const PROFILE = path.join(TMP, 'chrome-profile');
 let chrome = null;
-const cleanup = () => { try { chrome?.kill('SIGKILL'); } catch { } try { fs.rmSync(TMP, { recursive: true, force: true }); } catch { } };
+const cleanup = () => { try { chrome?.kill('SIGKILL'); } catch { } try { endDaemonsAndWait(AGENT_ROOT); } catch { } for (const d of [TMP, AGENT_ROOT]) try { fs.rmSync(d, { recursive: true, force: true }); } catch { } };
 process.on('exit', cleanup);
 for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(sig, () => { cleanup(); process.exit(143); });
 
@@ -1444,10 +1446,8 @@ console.log('\n── ⑱ THE LATE FACTS DRAWN (主开发 r1633 / r1636, both ro
   }
   // the machine's road: the REAL agent of this tree (the built bundle) collects the facts THERE; this hub shapes them (hosts.dirSlice)
   const { DeviceManager } = require('../src/agentd/client.js');
-  const { endDaemonsAndWait } = await import('./scratch.mjs');
-  process.env.VIBESPACE_AGENTD_ROOT = fs.mkdtempSync(path.join(os.tmpdir(), 'vs-pf-agentd-'));
+  process.env.VIBESPACE_AGENTD_ROOT = AGENT_ROOT;   // its end stands armed from the suite's first lines (cleanup)
   const dmP = new DeviceManager({ dataDir: path.join(TMP, 'pair-data'), bundlePath: path.join(REPO, 'data/bin/vibespace-agentd.js'), version: '0.0.0-t', nodeModules: path.join(REPO, 'node_modules'), log: () => { } });
-  process.on('exit', () => { try { endDaemonsAndWait(process.env.VIBESPACE_AGENTD_ROOT); } catch { } });
   let paired = null, connectTm = null; try { await Promise.race([dmP.connect(), new Promise((_, rej) => { connectTm = setTimeout(() => rej(new Error('no connection within 30 s (r8987: the section\'s waits are bounded)')), 30e3); })]); paired = dmP; } catch (e) { ok('⑱ the paired machine\'s agent starts (this tree\'s bundle)', false, String(e.message || e)); } finally { clearTimeout(connectTm); }
   hm._devices = new Map([...(hm._devices || []), ['h-pair', paired]]);
   const asksOf = (dir) => ev(`performance.getEntriesByType('resource').map((e) => e.name).filter((u) => u.includes('dir-complete') && decodeURIComponent(u).includes('path=~/${dir}/'))`);
@@ -1722,7 +1722,7 @@ console.log('\n── ⑱ THE LATE FACTS DRAWN (主开发 r1633 / r1636, both ro
   }
   for (const D of DOORS.values()) D.cut = true;   // r8987: no ask left waiting at a door
   for (const k of [...Object.values(KIDS), kB, kZ]) letGo(k);   // nothing of these left held in a worker
-  try { endDaemonsAndWait(process.env.VIBESPACE_AGENTD_ROOT); } catch { }
+  try { endDaemonsAndWait(AGENT_ROOT); } catch { }
 }
 
 ok(`⑮ 0 page errors`, errors.length === 0, errors);
