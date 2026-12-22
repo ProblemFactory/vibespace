@@ -805,6 +805,7 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
             // (design-harness-settings §5): typed, defaulted, and absent for a
             // harness that never declared it (a plain '' — never another
             // harness's value).
+            const settingsHeldNow = () => { try { const h = serverSetting(Symbol.for('vibespace.settings-held')); return !!h && typeof h.kind === 'string'; } catch { return false; } };   // the hold's own fact (src/routes/persistence.js), as src/server/spend-guard.js reads it
             const instDefault = (key) => { try { return harnessDeclares(backend, key) ? String(harnessSetting(backend, key) ?? '') : ''; } catch { return ''; } };
             const fromConversation = async (hook) => {
               if (!isResume || typeof hook !== 'function') return '';
@@ -849,6 +850,10 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
             // resolved fact, not the request's intent.
             data.model = picks.model.value || undefined;
             data.effort = picks.effort.value || undefined;
+            // THE SETTINGS HELD UNREAD (B-2063 C, 主开发 r15143): a new start that states no mode takes the strict word the other doors read
+            // (src/settings-held-strict.js through the held view: Antigravity's is Plan, the others' is empty and fills nothing). With the
+            // settings read nothing is filled: an unpicked mode stays unpicked. A resume, a fork and an adopted process keep their own.
+            if (!data.permissionMode && !isResume && !data.fork && !data.keeperSid && settingsHeldNow()) data.permissionMode = instDefault('defaultPermissionMode') || undefined;
             data._modelOrigin = picks.model.origin;
             data._effortOrigin = picks.effort.origin;
             // PLACEMENT IS NOT COMMANDING (round 3). The pooled-spawn chooser

@@ -16,6 +16,8 @@
 // refusal by name with NO spawn (vault locked, a removed provider — also on a resume, never a fall back onto the machine's
 // login —, a harness it does not fit, another machine). RED controls: a codex plan that puts the key in its -c table; a
 // claude plan with no secret store of its own; the create without the argv line.
+// ⑥ THE SETTINGS HELD UNREAD (B-2063 C): through the SAME real create, a new Antigravity start that states no mode takes the strict word of
+// src/settings-held-strict.js; a stated mode, a resume, another harness and read settings are left as they are. RED control: the create without its line.
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -1067,6 +1069,33 @@ console.log('P1-a OpenCode: the one file from the published pages, the key\'s na
   console.log('    UNPROVEN until the probe (the owner\'s word — no OpenCode on this box): ' + OC.UNPROVEN.map((u, i) => `(${i + 1}) ${u}`).join(' · '));
   ok(OC.UNPROVEN.length === 7 && gateOf(/INSTALLED OpenCode build accepts this shape/.test(OC.UNPROVEN[0])) && gateOf(/XDG/.test(OC.UNPROVEN[6])) && verdictOf(Object.values(OC.PAGES).every((u) => /^https:\/\/opencode\.ai\/docs\//.test(u))), 'what the real program does is SAID UNPROVEN by name (7 facts — first, that the INSTALLED build accepts this shape; last, its use of HOME or XDG unread), and every page the file is built from is named');
   try { fs.rmSync(DATA, { recursive: true, force: true }); fs.rmSync(BIN, { recursive: true, force: true }); fs.rmSync(CWDO, { recursive: true, force: true }); } catch { }
+}
+
+// ── ⑥ THE SETTINGS HELD UNREAD (B-2063 C, 主开发 r15143): what a new start with no mode runs in ──
+console.log('— ⑥ the settings held unread: a new start that states no mode takes the strict word through the real ws-create handler');
+{
+  const { accessorsFor } = require(path.join(REPO, 'src/server/harness-config-sync.js')), HELD = Symbol.for('vibespace.settings-held');
+  const STRICT = require(path.join(REPO, 'src/settings-held-strict.js')).strictValues(), KEY = 'antigravity.defaultPermissionMode';
+  // the hub's two views of the settings (src/routes/persistence.js heldSettingsView; a person's own values), read by the hub's own typed readers
+  const reading = (view) => { const serverSetting = (k) => view[k]; return { accounts: null, serverSetting, ...accessorsFor({ serverSetting, harnesses: H }) }; };
+  const held = reading({ ...STRICT, [HELD]: { kind: 'unreadable', code: 'EIO' } }), settled = reading({ [KEY]: 'auto' });
+  const modeOf = (x) => (x.spawned.length !== 1 ? `no start: ${JSON.stringify(x.sent).slice(0, 200)}` : [x.spawned[0].env.AGY_WEBUI_MODE ?? null, x.session._permissionMode]);
+  const chat = { backend: 'antigravity', mode: 'chat' };
+  const scenes = async (mod) => ({ unstated: modeOf(await drive(mod, chat, held)), stated: modeOf(await drive(mod, { ...chat, permissionMode: 'accept-edits' }, held)), read: modeOf(await drive(mod, chat, settled)) });
+  const got = await scenes(wsCreate);
+  ok(STRICT[KEY] === 'plan' && JSON.stringify(got) === JSON.stringify({ unstated: ['plan', 'plan'], stated: ['accept-edits', 'accept-edits'], read: ['', null] }),
+    'an Antigravity chat: held and no mode stated ⇒ the wrapper is handed Plan and the session says so; a mode stated in the start stands; with the settings read, a start that states none is filled with nothing, though a default stands in them (the page fills its own)', got);
+  const term = await drive(wsCreate, { backend: 'antigravity' }, held), tArgs = term.spawned[0]?.args || [], at = tArgs.indexOf('--mode');
+  ok(term.spawned.length === 1 && at > 0 && tArgs[at + 1] === 'plan', 'its terminal takes the same word: --mode plan on the program\'s own line', tArgs.slice(-6));
+  const other = await drive(wsCreate, { backend: 'claude' }, held);
+  ok(STRICT['claude.defaultPermissionMode'] === '' && other.spawned.length === 1 && !other.spawned[0].args.includes('--permission-mode') && other.session._permissionMode === null, 'a harness whose strict word is empty (claude: its own mode asks) starts as it did, with no mode on its line', other.spawned[0]?.args.slice(-6));
+  // a resume keeps its conversation's own mode — the fake, whose store reads no home; its declared row answers Plan here
+  const row = { ...held, harnessDeclares: () => true, harnessSetting: (_b, k) => (k === 'defaultPermissionMode' ? 'plan' : '') };
+  const born = await drive(wsCreate, { backend: 'acme' }, row), again = await drive(wsCreate, { backend: 'acme', resume: true, resumeId: 'acme-conv-6', ignoreNoConvo: true }, row);
+  ok(born.session?._permissionMode === 'plan' && again.spawned.length === 1 && again.session._permissionMode === null, 'a resume is filled with nothing: its conversation has a mode of its own (a new start of the same harness is)', { born: born.session?._permissionMode, again: again.session?._permissionMode });
+  const FILL = /^ *if \(!data\.permissionMode && !isResume && [^\n]*settingsHeldNow\(\)\) data\.permissionMode = [^\n]*\n/m;
+  const bare = await scenes(M.load('src/ws-create.js', editAnchor(src, FILL, '', 'src/ws-create.js'), 'held-unfilled'));
+  ok(JSON.stringify(bare.unstated) === JSON.stringify(['', null]), 'RED CONTROL (the create without its line): the same start says no mode at all, so since 1.5.7 the program can run in its own Auto while nobody can read what the person set', bare);
 }
 
 H.unregister('acme'); H.unregister('acme-nopool'); H.unregister('acme-perseat');
