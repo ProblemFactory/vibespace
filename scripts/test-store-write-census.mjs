@@ -917,7 +917,7 @@ console.log('⑦ round 2 — session-meta\'s writes in two columns (a binding / 
     ['src/server/stdout/acp-events.js', 'create > attach', 1, 0, 'an ACP session id — a binding'], ['src/server/stdout/claude-stream-json.js', 'create > attach > applyWorktreeVerdict', 0, 1, 'the worktree verdict — re-derived at the next init'],
     ['src/server/stdout/claude-stream-json.js', 'create > attach > keepCost', 0, 1, 'the conversation\'s cost fold after each result (2.369.402) — paced: the next result rewrites it; a lost write leaves the boot the buffer\'s own fold'],
     ['src/server/stdout/claude-stream-json.js', 'create > attach', 4, 4, 'durable: the first id of a resume (the fork guard), the id adoption (first / fork / implicit fork), the person\'s permission mode (the ack after the disk), the mode the CLI restates at each init (round 3: re-derived only while the CLI runs — a kill in the window resumed the OLD mode) · paced: apiKeySource, a lock latched to the served model, the lock\'s alias refinement, task records'],
-    ['src/server/stdout/codex-events.js', 'create > attach', 1, 0, 'a codex thread id — a binding'],
+    ['src/server/stdout/codex-events.js', 'create > attach', 1, 0, 'one write of the whole record: a codex thread id (a binding), and the person\'s permission mode — the ack after the disk'],
     ['src/server/usage-pool-engine.js', 'create > noteServedModel > writeSessionMeta', 0, 1, 'the served fact handed to model-ask (its persist, paced — above)'],
     ['src/server/usage-pool-engine.js', 'create > persistFallbackStamp', 0, 1, 'derived — the next served record retires it'], ['src/server/usage-pool-engine.js', 'create > persistHeldStamp', 0, 1, 'a held-member stamp the ledger re-derives'],
     ['src/server/usage-pool-engine.js', 'create > clearFallbackRecord', 0, 1, 'B-d578 F2 cure (r2939 (1)): the record of a move that did not happen leaves the conversation — paced (its reader also checks it against where the conversation is held)'],
@@ -1030,7 +1030,7 @@ console.log('⑦ round 2 — session-meta\'s writes in two columns (a binding / 
     'src/server/boot-restore.js|create > armRestoredCapture > onAdopt': [0,'a binding at boot — no one waits'], 'src/server/boot-restore.js|create > idRecapture > adoptRestoredThread': [0, 'a binding at boot — no one waits'],
     'src/server/conversation-ops.js|renameSession': [0, 'the person\'s rename — shown at once, NOT waited for (a failed write is said by writeSessionMeta\'s own warning, never to the person — named, not hidden)'],
     'src/ws-create.js|createWsCreateHandler > createBody > onAdopt': [0, 'a binding — no one waits'], 'src/ws-create.js|createWsCreateHandler > createBody > adoptCodexThread': [0, 'a binding — no one waits'],
-    'src/server/stdout/acp-events.js|create > attach': [0, 'an ACP session id — a binding'], 'src/server/stdout/codex-events.js|create > attach': [0, 'a codex thread id — a binding'],
+    'src/server/stdout/acp-events.js|create > attach': [0, 'an ACP session id — a binding'], 'src/server/stdout/codex-events.js|create > attach': [1, 'the person\'s permission mode — the ack after the disk (r15748); the thread id in the same write is a binding no one waits for'],
     'src/server/usage-pool-engine.js|create > writeFallbackRecord': [1, 'B-d578 F2: the move onto the fallback waits for its record on disk (a failed write moves nothing — said in the conversation)'],
     'src/server/usage-pool-engine.js|create > stampFallbackRecord': [0, 'B-d578 F2: the resumed conversation\'s copy of that record — a binding no one waits for'],
   };
