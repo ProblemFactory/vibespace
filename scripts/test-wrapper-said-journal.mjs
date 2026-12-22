@@ -890,15 +890,16 @@ setInterval(() => { }, 1e3);
 
   // ONE RESTART OF THE HUB OVER THE REAL WRAPPER: the hub reads the file as it starts; the person's message is with the agent, which asks — before
   // the attach's catch-up («before»), or between it and the connect («window»); what is said with no hub attached goes to nobody, as dtach does
-  // `closes: false` = a hub that asks an older wrapper nothing (the base)
-  const restart = (root, { of = OC, so = PATIENT, when = 'window', save = false, older = false, closes = true, Cls = null } = {}) => quietly(async () => {
+  // `closes: false` = a hub that asks an older wrapper nothing (the base); `waits` = a second message of the person's stands in the wrapper's queue
+  const restart = (root, { of = OC, so = PATIENT, when = 'window', save = false, older = false, closes = true, Cls = null, waits = false } = {}) => quietly(async () => {
     const c = await runAcp(root, { of }), rid = () => String(c.kind('permission_request')[0]?.r.requestId), named = (x) => x.split(rid()).join('ask-1');   // the ask by one name
+    const queues = () => c.kind('queue_changed').map((e) => e.r.items.map((i) => i.msgId).join('+')), turns = () => c.kind('prompt_start').length;
     try {
       if (older) await c.save();
       const raw = fs.readFileSync(c.buf), rb = BRa.restoreBufOf(c.buf, raw);
       if (c.caps().fence === SJ.FENCE_VERSION) rb.fence = true;   // boot-restore's one test (pinned in ⑩)
       if (closes) BRa.answersOf(rb, { file: c.buf, caps: c.caps(), backend: of.backend, mode: 'chat' });   // …and its own word for a wrapper from before the journal
-      const goOn = async () => { c.send({ type: 'chat-input', text: of.text, msgId: 'm-1' }); await until(() => of.asked.every((k) => c.kind(k).length > 0), LONG); if (save) await c.save(); };
+      const goOn = async () => { c.send({ type: 'chat-input', text: of.text, msgId: 'm-1' }); await until(() => of.asked.every((k) => c.kind(k).length > 0), LONG); if (waits) { c.send({ type: 'chat-input', text: 'and then this', msgId: 'm-2' }); await until(() => queues().at(-1) === 'm-2', LONG); } if (save) await c.save(); };
       if (when === 'before') await goOn();
       const cu = BRa.restoreCatchUp(rb), L = listenersA(), writes = [];
       const s = { mode: 'chat', backend: of.backend, buffer: raw.toString('utf8'), sockName: null, clients: new Set(), _normalizer: Cls ? new Cls('w-live') : managerA(of.backend, 'w-live') };
@@ -913,8 +914,9 @@ setInterval(() => { }, 1e3);
       const riding = readFile(c.buf);   // the file while the fence still rides it (the wrapper takes it out ten seconds later)
       const cards = () => named(cardsOf(drawn(s.buffer, Cls, of.backend))), first = cards(), live = named(cardsOf(s._normalizer));
       if (first) { c.send({ type: 'permission-response', requestId: rid(), ...of.answer }); await until(() => of.done.every((x) => s.buffer.includes(x)), LONG); }   // the person presses Allow once, or Keep skipped
+      if (waits) await until(() => turns() > 1 && queues().at(-1) === '' && c.kind('permission_request').length > 1, LONG);   // the turn that waited runs, and asks in its turn
       const lines = s.buffer.split('\n').map(lineOf), said = c.records().map((e) => e.l), of1 = (l, xs) => xs.filter((x) => x === l).length;   // two records of one instant can be the same bytes: as often as said
-      return { asked: writes.some((x) => x.includes('webui_fence')), states: writes.filter((x) => x.includes('queue-resync')).length, first, live, then: cards(), goesOn: c.said.some((e) => e.l.includes(of.done.at(-1))), whole: said.every((l) => of1(l, lines) === of1(l, said)), lost: said.filter((l) => !of1(l, lines)).length, marks: (s._headHoles || []).length, errors: c.errors(), file: riding, ring: s.buffer };
+      return { asked: writes.some((x) => x.includes('webui_fence')), states: writes.filter((x) => x.includes('queue-resync')).length, wrote: writes.length, turns: turns(), queues: queues(), first, live, then: cards(), goesOn: c.said.some((e) => e.l.includes(of.done.at(-1))), whole: said.every((l) => of1(l, lines) === of1(l, said)), lost: said.filter((l) => !of1(l, lines)).length, marks: (s._headHoles || []).length, errors: c.errors(), file: riding, ring: s.buffer };
     } finally { await c.end(); }
   });
   const told = (x) => { const { file, ring, ...rest } = x; return rest; };
@@ -1194,12 +1196,18 @@ setInterval(() => { }, 1e3);
       ok(!x.asked && x.states === 1 && x.first === 'ask-1 open' && x.live === 'ask-1 open' && x.then === then && x.goesOn && x.whole && x.marks === 0 && !x.errors.length,
         `${name} that still runs the release's save code, the card said ${where}: asked its queue once, never a fence; one card, open, in the ring and live; the answer reaches it; every record it said is in the hub's ring once, no mark, no error on its page`, told(x));
     }
+    // 主开发 r15307: a message of the person's that WAITS in the wrapper's queue at the hub's start: its statement is only said again
+    const qw = await restart(olderRoot, { of: OC, older: true, so: LOOKS, when: 'before', waits: true }), stated = qw.queues.filter(Boolean);
+    ok(qw.states === 1 && qw.wrote === 1 && stated.length >= 2 && stated.every((q) => q === 'm-2') && qw.queues.at(-1) === '' && qw.turns === 2 && qw.first === 'ask-1 open' && qw.whole && qw.marks === 0 && !qw.errors.length,
+      `one message waits in its queue: the hub writes its one ask and nothing else, the queue is stated again with that message in it (${stated.length} times in all), and it runs once: ${qw.turns} turns for the two messages, nothing waits behind them`, told(qw));
     // THE GATE OVER A MODEL OF THAT WRAPPER: a ring, a file written whole and IN PLACE when a scene says so. `cu` = the file at the catch-up, `files` = what
     // the hub's looks meet, one after another: whole, half (the rewrite caught in its middle), empty (just truncated), none (not written); `held` = said again
-    // live, in the file since the read; `torn` = the half line the first read ended in; `sent` = a person's send while the gate holds
+    // live, in the file since the read; `torn` = the half line the first read ended in; `sent` = a person's send while the gate holds; `halves` = a line
+    // of many-byte characters heard first, then the answer in two pieces
     const at = (k) => `2026-12-22T00:00:0${k}.000Z`, line = (k, kind, rest) => JSON.stringify({ ts: at(k), type: 'acp', kind, ...rest });
     const T = (k) => line(k, 'update', { sessionId: 's', update: { sessionUpdate: 'agent_message_chunk', messageId: `am-${k}`, content: { type: 'text', text: `GAP-${k} ` } } }), Q = (k) => line(k, 'queue_changed', { items: [], fresh: true, note: `GAP-${k} ` });
-    const scene = (so, { cu = 'whole', files = ['whole'], ends = '', held = [], first = T(0), br = BRa, torn = '', sent = '' } = {}) => quietly(async () => {
+    const WIDE = line(7, 'update', { sessionId: 's', update: { sessionUpdate: 'agent_message_chunk', messageId: 'am-7', content: { type: 'text', text: 'GAP-7 漢字かな 😀 ' } } });
+    const scene = (so, { cu = 'whole', files = ['whole'], ends = '', held = [], first = T(0), br = BRa, torn = '', sent = '', halves = false } = {}) => quietly(async () => {
       const f = path.join(fs.mkdtempSync(path.join(HOME, 'old22-')), 'w.buf'), L = listenersA(), Le = listenersA(), writes = []; let ring = '', reads = 0;
       const put = { whole: () => fs.writeFileSync(f, ring), half: () => fs.writeFileSync(f, ring.slice(0, ring.lastIndexOf('"queue_changed"'))), empty: () => fs.writeFileSync(f, ''), none: () => { } }, say = (l) => { ring += l + '\n'; }, hear = (l) => { say(l); L.emit(l + '\r\n'); };
       say(first); put.whole(); if (torn) fs.appendFileSync(f, torn);
@@ -1212,19 +1220,39 @@ setInterval(() => { }, 1e3);
       const asks = writes.filter((x) => x === SJ.ANSWER_ASK + '\n').length;
       if (sent) s.buffer += sent + '\n';
       L.emit('{"type":"_stdin_ack","timestamp":1}\r\n'); for (const l of held) L.emit(l + '\r\n');   // the ack stands right behind the connect's own bytes, on their line
-      hear(Q(3)); hear(T(4));
+      if (halves) { hear(WIDE); say(Q(3)); const l = Q(3) + '\r\n', h = l.length >> 1; L.emit(l.slice(0, h)); L.emit(l.slice(h)); } else hear(Q(3));
+      hear(T(4));
       if (ends === 'exit') { put.whole(); Le.emit({ exitCode: 0 }); }
       else for (const how of files) { const n = reads; put[how](); if (fence) await until(() => reads > n || s.buffer.includes('GAP-4'), LONG); }
       if (!files.length || !ends) await until(() => s.buffer.includes('GAP-4'), LONG);
       if (!ends) hear(T(5));
       const nums = (t) => (t.match(/GAP-\d/g) || []).map((x) => x.slice(4)).join(''), isRec = (l) => { try { return !!JSON.parse(l); } catch { return false; } };
-      return { ring: nums(s.buffer), broken: s.buffer.split('\n').filter((l) => l.trim() && !isRec(l)).length, page: [...new Set(nums(JSON.stringify(s._normalizer.messages)))].join(''), marks: (s._headHoles || []).length, asks, reads };
+      return { ring: nums(s.buffer), broken: s.buffer.split('\n').filter((l) => l.trim() && !isRec(l)).length, page: [...new Set(nums(JSON.stringify(s._normalizer.messages)))].join(''), marks: (s._headHoles || []).length, asks, reads, now: () => `${nums(s.buffer)} ${reads}` };
     });
     const G = { whole: await scene(LOOKS), none: await scene(LOOKS, { cu: 'none' }), half: await scene(LOOKS, { files: ['half', 'whole'] }), empty: await scene(LOOKS, { files: ['empty', 'whole'] }), exit: await scene(LOOKS, { ends: 'exit', files: [] }) };
     ok(Object.entries(G).every(([k, x]) => x.asks === 1 && !x.marks && x.ring === (k === 'exit' ? '01234' : '012345') && x.page === (k === 'exit' ? '124' : '1245')) && G.half.reads >= 2 && G.empty.reads >= 2,
       `the gap closed behind its answer: every record in its order, no mark — its file whole at the first look, not written at the catch-up, met half written or empty (read again: ${G.half.reads} and ${G.empty.reads} reads), and at an exit before it was looked at (${Object.entries(G).map(([k, x]) => `${k} ${x.ring}`).join(', ')})`, G);
     const never = await scene(BRIEF, { files: ['none'] });
     ok(never.ring === '01345' && never.asks === 1 && never.marks === 1 && never.warns.some((w) => /its file did not hold its answer in \d+ ms/.test(w)), `its file not written within the bound: what was heard goes on, the place is marked, and it is said (${never.ring})`, never);
+    // 主开发 r15307: THE ANSWER IN TWO PIECES behind a line of many-byte characters: its place is counted from the start of the piece held before it, in the
+    // held text's own units. RED: the place taken without that piece ⇒ the answer's own head stands before it, no line of the file, and the gap is given up
+    const TAILLESS = hubWith(anchored(turns(soA, 30000, 600), 'at: gate.size - t.length + a.at', 'at: gate.size - data.length + a.at   /* MUTANT: the piece before it forgotten */', 'old-tail'), 'old-tail');
+    const hv = await scene(LOOKS, { halves: true }), hvr = await scene(TAILLESS, { halves: true });
+    ok(hv.ring === '0127345' && hv.page === '12745' && !hv.broken && !hv.marks && hvr.marks === 1 && !hvr.ring.includes('2'), `the answer comes in two pieces behind a line of many-byte characters: every record in its order (${hv.ring}); RED: its place without the piece before it ⇒ ${hvr.ring}, a mark`, { hv, hvr });
+    // A LOOK THAT IS ANSWERED AFTER THE BOUND feeds nothing: the file holds the answer by then. RED: the gate's word not asked ⇒ it acts on a gate that is
+    // over (and throws, on the hub's loop). A look that FAILS gives the bound's journal line its reason
+    const looksAs = async (how, fn) => {
+      const real = fs.stat, owed = []; let threw = '';
+      fs.stat = (p, ...a) => (path.basename(String(p)) !== 'w.buf' || typeof a[0] !== 'function' ? real(p, ...a) : how === 'late' ? real(p, (...r) => { owed.push(() => a[0](...r)); }) : setImmediate(a[0], Object.assign(new Error(how), { code: how })));
+      try { const x = await fn(); await until(() => how !== 'late' || owed.length > 0, LONG); for (const f of owed) { try { f(); } catch (e) { threw = (e && e.name) || String(e); } } return { ...x, after: x.now(), owed: owed.length, threw }; } finally { fs.stat = real; }
+    };
+    const ANYTIME = hubWith(anchored(turns(soA, 400, 8), '        if (gate.open) return;   // it answered after the bound: nothing more is fed\n', '', 'old-late'), 'old-late');
+    const lt = await looksAs('late', () => scene(BRIEF)), ltr = await looksAs('late', () => scene(ANYTIME)), io = await looksAs('EIO', () => scene(BRIEF));
+    ok(lt.ring === '01345' && lt.marks === 1 && lt.owed === 1 && lt.after === '01345 0' && !lt.threw && ltr.threw === 'TypeError', `a look at the file answered after the bound: nothing is read or fed (${lt.after}); RED: the open gate not asked ⇒ ${ltr.threw || 'nothing'}`, { lt, ltr });
+    ok(io.ring === '01345' && io.marks === 1 && io.warns.some((w) => /its file did not hold its answer \(EIO\) in \d+ ms/.test(w)), 'its file cannot be looked at: the place is marked, and the journal line says why (EIO)', io);
+    // THE BOUND ON THE HELD BYTES stands on this road too
+    const big = await scene(hubWith(anchored(turns(soA, 30000, 600), 'FENCE_HELD_MAX = 4 * 1024 * 1024;', 'FENCE_HELD_MAX = 64;', 'old-small'), 'old-small'));
+    ok(big.ring === '01345' && big.marks === 1 && big.reads === 0 && big.warns.some((w) => /\d+ bytes came before its file held its answer/.test(w)), `more bytes than the gate holds before its file held the answer: what was heard goes on, the place is marked, and it is said (${big.ring})`, big);
     // A SEND WHILE THE GATE HOLDS, the first read having ended in a half line: that line leaves the ring first, and comes whole from the file. RED: left there ⇒ the send is glued to it
     const GLUED = hubWith(anchored(turns(soA, 30000, 600), 'if (gate && !gate.open && fence.answers && fence.rb.partial', 'if (false && fence.rb.partial   /* MUTANT: the half line stays */', 'old-half'), 'old-half');
     const sendIn = { cu: 'none', torn: T(1).slice(0, 40), sent: T(6) }, sn = await scene(LOOKS, sendIn), sr = await scene(GLUED, sendIn);

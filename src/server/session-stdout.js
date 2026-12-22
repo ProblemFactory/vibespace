@@ -379,8 +379,10 @@ function setupSessionPty(session, id, ptyProcess, { cleanupOnExit = true, catchU
       gate.looking = true;
       fs.stat(fence.rb.file, (err, st) => {
         gate.looking = false;
-        const now = st ? `${st.size} ${st.mtimeMs}` : '';   // taken BEFORE the read: a write still running then changes one of the two
-        if (gate.open || !now || now === gate.lookedAt) return;
+        if (gate.open) return;   // it answered after the bound: nothing more is fed
+        if (!st) { gate.unread = (err && err.code) || 'not looked at'; return; }   // r15307: the bound's journal line has its reason
+        const now = `${st.size} ${st.mtimeMs}`;   // taken BEFORE the read: a write still running then changes one of the two
+        if (now === gate.lookedAt) return;
         gate.lookedAt = now;
         let cu = null; try { cu = fence.read(fence.rb); } catch (e) { cu = { skipped: (e && e.message) || String(e) }; }
         gate.unread = (cu && cu.skipped) || '';
