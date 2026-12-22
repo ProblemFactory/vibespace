@@ -123,7 +123,7 @@ if (miss.length) ok(false, 'CONTROL: the src/mounts.js anchors were found once e
 else {
   globalThis.__mpCut = {};
   const cp = path.join(tmp, 'mounts-cuts.js');
-  fs.writeFileSync(cp, cuts.reduce((x, [, a, b]) => x.replace(a, () => b), MSRC).replace(/require\('\.\//g, `require('${SRC}/`));
+  fs.writeFileSync(cp, cuts.reduce((x, [, a, b]) => x.replace(a, () => b), MSRC).replace(/require(\.resolve)?\('\.\//g, (_, resolve) => `require${resolve || ''}('${SRC}/`));   // both forms: the module names its cache child by require.resolve
   MG = require(cp).MountManager;
 }
 const cut = async (k, f) => { globalThis.__mpCut = Object.fromEntries([].concat(k).map((x) => [x, true])); try { return await f(); } finally { globalThis.__mpCut = {}; } };

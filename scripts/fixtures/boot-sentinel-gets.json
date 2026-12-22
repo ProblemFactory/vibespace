@@ -278,6 +278,7 @@
   "/api/held-lists",
   "/api/mounts",
   "/api/mounts/:id/config",
+  "/api/mounts/:id/not-uploaded",
   "/api/mounts/drive-defaults",
   "/api/mounts/gdrive-auth/status",
   "/api/mounts/gmail-auth/status",

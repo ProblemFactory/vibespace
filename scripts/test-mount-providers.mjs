@@ -236,6 +236,11 @@ ok(gateOf(fake.oauth) && verdictOf(fake.lent), '② its declared cells reach the
     const DIRECT = (x) => JSON.parse(JSON.stringify(x, (k, v) => (v && typeof v === 'object' && !Array.isArray(v) && 'mounted' in v && v.direct === true) ? (({ direct, directGrants, ...r }) => r)(v) : v));
     ok(verdictOf(JSON.stringify(after).includes('"direct":true')), '③ the direct-cell delta is real: a direct storage\'s list row carries direct and directGrants');
     after.splice(0, after.length, ...after.map(DIRECT));
+    // 主开发 r15248 B (5): every list row gains ONE cell, `cacheLeft` (null unless an older cache folder with files not uploaded stands
+    // beside the storage's) — the named delta, dropped from the tree's answer before comparing (and proven present)
+    const LEFT = (x) => JSON.parse(JSON.stringify(x, (k, v) => (v && typeof v === 'object' && !Array.isArray(v) && 'mounted' in v && 'cacheLeft' in v && v.cacheLeft === null) ? (({ cacheLeft, ...r }) => r)(v) : v));
+    ok(verdictOf(JSON.stringify(after).includes('"cacheLeft":null')), '③ the cacheLeft-cell delta is real: list rows carry cacheLeft (null unless an older cache folder still holds files not uploaded)');
+    after.splice(0, after.length, ...after.map(LEFT));
     let same = 0; const diffs = [];
     before.forEach((b, i) => { if (JSON.stringify(b) === JSON.stringify(after[i])) same++; else diffs.push(`scenario ${i}: ` + firstDiff(b, after[i])); });
     ok(before.length === after.length && diffs.length === 0, `③ every provider answers the same before and after the move (${same}/${before.length} scenarios: add · list · config · child · edit · rclone env · OAuth/share facts · re-auth client · raw-rclone adoption)`, diffs.join('\n    '));
