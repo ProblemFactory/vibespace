@@ -300,7 +300,7 @@ const SESSION_NO_CARD = [
   ["_headFailed", "an error code"],
   ["_headFresh", "a yes or no"],
   ["_headHeldCut", "a yes or no"],
-  ["_headIdent", "a yes or no"],
+  ["_headIdent", "a yes or one word"],
   ["_headPassed", "a yes or no"],
   ["_heldLate", "late facts with replay functions"],
   ["_heldPeerCards", "peer card inputs, held before the normalizer mints an id"],

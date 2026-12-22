@@ -247,9 +247,11 @@ const endOf = (buf, got, n, size, live) => {
 };
 /** THE IDENTITY's READ (round 395 R1): from `max` back — four times the window each round — until the end holds one whole RECORD line (W),
  *  at most `upTo` (END_MAX); a live file holding none (a fresh copy after a rotation: a torn part, or the hub's own lines alone) asks the
- *  rotated copy's end, its own torn mark kept. Off the loop. → { text, torn, exists, w } (`w`: W, wOf's) | { exists: false, failed, empty } */
+ *  rotated copy's end, its own torn mark kept. A file that could not be read ENDS the look, as the stop's own read does (`failed`: its code) —
+ *  the rotated copy's end is not the head's when the live file stands unread. Off the loop. → { text, torn, exists, w, failed } (`w`: W, wOf's)
+ *  | { exists: false, failed, empty } */
 async function headEnd(file, max = W_MAX, sid = null, { upTo = END_MAX } = {}) {
-  let failedRead = false, empty = false, first = null;
+  let failedRead = null, empty = false, first = null;
   for (const f of [file, `${file}.1`]) {
     let fh = null;
     try {
@@ -265,9 +267,9 @@ async function headEnd(file, max = W_MAX, sid = null, { upTo = END_MAX } = {}) {
       }
       if (!first) first = end;   // the first file of bytes: its torn mark is the head's
       if (end.w) return { ...end, torn: first.torn };
-    } catch (e) { if (!(e && e.code === 'ENOENT')) failedRead = true; } finally { const h = fh; fh = null; await closeOnce(h, sid); }   // none, or unreadable: the next
+    } catch (e) { if (!(e && e.code === 'ENOENT')) { failedRead = (e && e.code) || 'EHEADREAD'; break; } } finally { const h = fh; fh = null; await closeOnce(h, sid); }   // none: the next
   }
-  if (first) return first;   // bytes, but no whole record line within the bound: said by the identity
+  if (first) return { ...first, failed: failedRead };   // bytes, but no whole record line within the bound: said by the identity
   return { text: '', torn: false, exists: false, failed: failedRead, empty };
 }
 /** THE STOP's READ of the head's end (r14919 (1)): headEnd's twin, synchronous — on the exit's road only, at most W_MAX bytes of each of the
@@ -317,7 +319,7 @@ const parses = (l) => { try { JSON.parse(l); return true; } catch { return false
 function setIdentity(session, sid, end, log) {
   const say = (why) => { try { log(`[journal-head] ${sid}: ${why} — this hub life's records joined from the stream's start (some may repeat, none is lost)`); } catch { } };
   session._headAt = 0;
-  if (!end || !end.exists) { if (end && end.failed) say('its kept head could not be read'); else if (end && end.empty) say('its kept head is empty'); return; }
+  if (!end || !end.exists) { if (end && end.failed) { session._headFresh = true; say('its kept head could not be read'); } else if (end && end.empty) say('its kept head is empty'); return; }   // unread: its last byte is not known either — the next append starts on a fresh line
   if (end.torn) session._headFresh = true;   // R2: the next append starts on a fresh line
   const w = typeof end.w === 'string' ? end.w : wOf(end);
   if (!w) { say(end.torn ? 'its kept head holds no whole line before its torn last one' : 'its kept head holds no whole line'); return; }
@@ -335,9 +337,21 @@ function lifeOf(session, sid, { buffersDir = null, log = WARN, writer = null } =
   if (!file) return;
   session._headIdent = true;
   LIVES.set(file, { session, sid, buffersDir, log, writer });   // the writer handed at the first use (a suite's own; the hub's: none — the store writer)
-  const decide = (end) => RING.inLine(async () => { if (session._headAt === undefined) setIdentity(session, sid, end, log); });
-  const step = () => headEnd(file, W_MAX, sid).then(decide, () => decide({ exists: false, failed: true }));
+  const step = () => identify(session, sid, file, log, { leaveOpen: true });
   session._headChain = (session._headChain || Promise.resolve()).then(step, step);
+}
+/** THE IDENTITY's ONE PASS: the head's end read, then AT decided in the ring line (one that stands already is never decided again). A READ THAT
+ *  FAILED IS ASKED AGAIN (one passing error at the attach fixed AT at nought for the life, and the whole overlap was appended a second time):
+ *  the attach's and a whole read's leave AT OPEN — said once by the session's id — and the next cut or whole read asks again; a CUT, which
+ *  must go somewhere, takes the failure as r14919 (4) has it (AT nought, said). → the end read */
+async function identify(session, sid, file, log, { leaveOpen = false } = {}) {
+  const end = await headEnd(file, W_MAX, sid).catch((e) => ({ exists: false, failed: (e && e.code) || 'EHEADREAD' }));
+  await RING.inLine(async () => {
+    if (session._headAt !== undefined) return;
+    if (!leaveOpen || !end.failed) { setIdentity(session, sid, end, log); return; }
+    if (session._headIdent !== 'open') { session._headIdent = 'open'; try { log(`[journal-head] ${sid}: the end of its kept head could not be read (${end.failed}) — asked again at its next cut or whole read`); } catch { } }
+  });
+  return end;
 }
 /** THE ATTACH (src/server/stdout/acp-events.js, a store that keeps heads): the identity read starts at the session's first attach of a hub
  *  life, so a stop rarely finds it unread */
@@ -375,7 +389,8 @@ function keepCut(session, sid, cutText, opts = {}) {
     lifeOf(session, sid, opts);   // the life's identity, the chain's first step (once)
     const P = session._headPend || (session._headPend = []);
     P.push(text);   // waits in order: the identity reads it as the stream's start; the stop's hand takes it if the chain never ran
-    const step = () => { if (P.length) applyCut(session, K, P.shift()); };
+    const take = () => { if (P.length) applyCut(session, K, P.shift()); };
+    const step = () => (session._headAt === undefined ? identify(session, sid, K.file, opts.log || WARN).then(take) : take());   // the attach left AT open (its read failed): asked again, and decided here
     session._headChain = (session._headChain || Promise.resolve()).then(step, step);
   } catch (e) { try { (opts.log || WARN)(`[journal-head] ${sid}: a cut of its ring could not be handed to its kept head (${(e && e.code) || (e && e.name) || 'Error'}) — what that cut held is not kept`); } catch { } }   // round 397: never a silent lost cut; r14954: the error by its code, else its name — never its message (the journal's law)
 }
@@ -446,6 +461,12 @@ async function wholeText(session, sid, { buffersDir } = {}) {
     // round 360 s1: the session's chain and the writer's landing awaited OUTSIDE the hub's one ring line (a slow data disk never holds
     // another conversation's ring read)
     try { if (session && session._headChain) await session._headChain; } catch { }
+    // AT left open by the attach (its read of the head's end failed): asked again here; not read this time either — the read fails by that
+    // code, as the head's own read does (the page asks again), and AT stays open: never the ring joined over an end not known
+    if (session && session._headAt === undefined && headFileOf(buffersDir, sid)) {
+      const end = await identify(session, sid, headFileOf(buffersDir, sid), WARN, { leaveOpen: true });
+      if (session._headAt === undefined) throw Object.assign(new Error('the end of the kept head could not be read'), { code: end.failed || 'EHEADREAD' });
+    }
     // round 371 (3): A LANDING THAT DOES NOT LAND is never read as landed — the writer answering false at its bound (a slow data disk) while
     // the keep stands: the read fails by its own code, the reader says «not loaded» and the page's re-ask reads again (a failed keep's cuts
     // are held in memory and joined: no landing is owed for them — but for a batch STILL IN FLIGHT when it failed: neither on disk nor held,

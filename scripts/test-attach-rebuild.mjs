@@ -1669,9 +1669,11 @@ console.log('— ⑤ row B-422c: a rebuild of a history the reader refused (notL
             if (land) await land;
             return { one: text.includes(R(1)), ring: text.includes(R(9)) };
           };
-          // (round 371: the whole read's own waits are its chain line before «round 371 (3)» and its landing line; round 373 (a): the one road)
-          const noWaitSrc = anchA(anchA(hdSrc,
-            '    try { if (session && session._headChain) await session._headChain; } catch { }\n    // round 371 (3)', '    /* B-54e3 RED: the read does not wait */\n    // round 371 (3)', 'b54e3-head-wait2'),
+          // (round 371: the whole read's own waits are its chain line before «AT left open» and its landing line; round 373 (a): the one road.
+          // r15095: with the chain not awaited AT is unset there, so the RED asks no identity of its own either — that ask is a wait too)
+          const noWaitSrc = anchA(anchA(anchA(hdSrc,
+            '    try { if (session && session._headChain) await session._headChain; } catch { }\n    // AT left open', '    /* B-54e3 RED: the read does not wait */\n    // AT left open', 'b54e3-head-wait2'),
+            '    if (session && session._headAt === undefined && headFileOf(buffersDir, sid)) {', '    if (false) {', 'b54e3-head-wait4'),
             '    try { if (session && session._headKeep) landed = (await session._headKeep.landed()) !== false; } catch { landed = false; }\n', '', 'b54e3-head-wait3');
           const HDnoWait = require(mcA('b54e3-head-wait', REPO).write('src/server/journal-head.js', noWaitSrc, 'b54e3-head-wait'));
           const LW = await landing(HD, 'land'), LWR = await landing(HDnoWait, 'land-red');
@@ -1812,6 +1814,7 @@ console.log('— ⑤ row B-422c: a rebuild of a history the reader refused (notL
               if (old) fs.writeFileSync(`${file}.1`, R(1));
               if (live) fs.writeFileSync(file, R(2));
               const r = new ACPM.AcpSessionMessages(s, sid, { buffersDir: dir, wholeRead: () => M.wholeText(s, sid, { buffersDir: dir }) });
+              M.noteLife(s, sid, { buffersDir: dir, log: () => { } }); await s._headChain;   // the restart seam: this life's identity answered at its attach — the failure below is the whole read's own
               await openAt(bad === 'live' ? file : bad === 'old' ? `${file}.1` : null, () => r.rawAsync());
               const t = JSON.stringify(r.raw());
               return { has: [1, 2, 3].filter((k) => t.includes(`record ${k}`)), notLoaded: r.notLoaded || null, why: r.notLoadedWhy || null };
@@ -2197,7 +2200,7 @@ console.log('— ⑤ row B-422c: a rebuild of a history the reader refused (notL
 
           // s1: NO WAIT FOR A DISK INSIDE THE ONE LINE — a session's landing held open: another session's ring read answers meanwhile. RED: the
           // waits inside the line (the other read stands behind the stuck disk)
-          const s1Src = anchA(anchA(anchA(hdSrc, '    try { if (session && session._headChain) await session._headChain; } catch { }\n    // round 371 (3)', '    // round 371 (3)', 'b54e3-s1w'),
+          const s1Src = anchA(anchA(anchA(hdSrc, '    try { if (session && session._headChain) await session._headChain; } catch { }\n    // AT left open', '    // AT left open', 'b54e3-s1w'),
             '    try { if (session && session._headKeep) landed = (await session._headKeep.landed()) !== false; } catch { landed = false; }\n', '', 'b54e3-s1w3'),
             '    const got = await RING.inLine(async () => {\n', '    const got = await RING.inLine(async () => {\n      try { if (session && session._headChain) await session._headChain; } catch { } try { if (session && session._headKeep) await session._headKeep.landed(); } catch { }   // B-54e3 RED: the waits inside the line\n', 'b54e3-s1w2');
           const HDinLine = require(mcA('b54e3-s1w', REPO).write('src/server/journal-head.js', s1Src, 'b54e3-s1w'));
@@ -2441,6 +2444,39 @@ console.log('— ⑤ row B-422c: a rebuild of a history the reader refused (notL
           };
           const headOf = (dir, sid) => { const f = path.join(dir, `${sid}.head`); return fs.existsSync(f) ? fs.readFileSync(f, 'utf8') : ''; };
           const sizeOf = (dir, sid) => headOf(dir, sid).length;
+
+          // RS0 THE HEAD's END NOT READ AT THE ATTACH (主开发 r15095, the moved seam's own read): one passing error there leaves AT open, said once —
+          // a whole read under the same error says «not loaded» by its code, the next one asks again and draws every record once, and so does a
+          // cut that comes first; a cut whose own ask fails too takes AT nought (some repeat, none lost). With a live file that cannot be read
+          // over a rotated copy that can, the copy's end is never taken for the head's. REDS: the attach's failure decides AT for the life —
+          // the overlap twice in the read and in the head; the look going on to the rotated copy — the live file's records twice
+          {
+            const ATTACH_DECIDES = anchA(hdSrc, '    if (!leaveOpen || !end.failed) { setIdentity(session, sid, end, log); return; }', '    { setIdentity(session, sid, end, log); return; }   // B-54e3 RED: the attach\'s failure decides', 'b54e3-rs-open');
+            const LOOKS_ON = anchA(hdSrc, "{ failedRead = (e && e.code) || 'EHEADREAD'; break; }", "{ failedRead = (e && e.code) || 'EHEADREAD'; }", 'b54e3-rs-lookson');
+            const badOpen = async (f, job) => { const was = fs.promises.open; fs.promises.open = (p, ...a) => (p === f ? Promise.reject(Object.assign(new Error('a stand-in input-output error'), { code: 'EIO' })) : was.call(fs.promises, p, ...a)); try { return await job(); } finally { fs.promises.open = was; } };
+            const nine = (t) => Array.from({ length: 9 }, (_, i) => countOf(t, i + 1)).join('');
+            const opened = async (src, tag, { old = false, cutFirst = false, cutFails = false } = {}) => {
+              const M = freshHD(tag, src), dir = dirOf(tag), sid = `sess-${tag}`, file = path.join(dir, `${sid}.head`), said = [], at = { buffersDir: dir, writer: syncWriter(), log: (l) => said.push(l) };
+              if (old) fs.writeFileSync(`${file}.1`, recRange(1, 2));
+              fs.writeFileSync(file, old ? recRange(3, 6) : recRange(1, 6));
+              const s = { backend: 'opencode', mode: 'chat', buffer: recRange(old ? 1 : 3, 9) };
+              const read = async () => { const r = new ACPM.AcpSessionMessages(s, sid, { buffersDir: dir, wholeRead: () => M.wholeText(s, sid, { buffersDir: dir }) }); await r.rawAsync(); return { why: r.notLoadedWhy || null, seen: nine(r.raw().map((x) => JSON.stringify(x) + '\n').join('')) }; };
+              const cut = async () => { M.keepCut(s, sid, recRange(old ? 1 : 3, 8), at); s.buffer = R(9); await s._headChain; };
+              const out = {};
+              await badOpen(file, async () => { M.noteLife(s, sid, at); await s._headChain; out.open = s._headAt === undefined; if (cutFails) await cut(); else if (!cutFirst) out.bad = (await read()).why; });
+              if (!cutFails) { if (!cutFirst) out.read = await read(); await cut(); }
+              out.head = nine((old ? fs.readFileSync(`${file}.1`, 'utf8') : '') + fs.readFileSync(file, 'utf8')); out.after = (await read()).seen;
+              out.said = [said.filter((l) => l.includes('could not be read (EIO) — asked again')).length, said.filter((l) => l.includes('could not be read — this hub life')).length];
+              return out;
+            };
+            const O = { read: await opened(hdSrc, 'open-read'), cut: await opened(hdSrc, 'open-cut', { cutFirst: true }), fails: await opened(hdSrc, 'open-fails', { cutFails: true }), old: await opened(hdSrc, 'open-old', { old: true }) };
+            const OR = { read: await opened(ATTACH_DECIDES, 'open-red-read'), old: await opened(LOOKS_ON, 'open-red-old', { old: true }) };
+            const ONES = '111111111', wholeO = (x) => x.open && x.after === ONES && x.head === '111111110' && x.said.join() === '1,0';
+            ok(wholeO(O.read) && O.read.bad === 'EIO' && O.read.read.why === null && O.read.read.seen === ONES && wholeO(O.cut) && wholeO(O.old) && O.old.bad === 'EIO' && O.old.read.seen === ONES
+              && O.fails.open && O.fails.said.join() === '1,1' && O.fails.head === '112222110' && O.fails.after === '112222111'
+              && !OR.read.open && OR.read.read.seen === '112222111' && OR.read.head === '112222110' && !OR.old.open && OR.old.read.seen === '112222111',
+              `B-54e3 RS0: the head's end not read at the attach leaves AT open, said once — asked again by the next whole read or cut, every record once (${JSON.stringify(O)}); RED (the attach's failure decides; the look goes on to the rotated copy): the overlap twice (${JSON.stringify(OR)})`, JSON.stringify({ O, OR }));
+          }
 
           // RS1 THREE LIVES AND A FOURTH (a stop's hand; an idle life; a downtime in which the wrapper wrote 11-15 and its own ring let 1-5 go;
           // a fourth life read whole, then its stop): every record once in the fourth life's whole read, the idle life adds 0 bytes. RS2: twenty
