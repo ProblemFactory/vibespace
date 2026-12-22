@@ -406,7 +406,7 @@ function siteAnswer(data, { res, steps, fitting, lang, say, tell, boundMs }) {
     done = true; start();
     if (broken) endBroken(res); else res.end();
   };
-  const held = (fn) => (...a) => { try { return fn(...a); } catch (err) { fault('step', err); done = true; res.destroy(); return undefined; } };   // nothing here is thrown into Node's own loop
+  const held = (fn) => (...a) => { try { return fn(...a); } catch (err) { done = true; refuse('step', err); res.destroy(); return undefined; } };   // nothing here is thrown into Node's own loop; `done` first: no plain reply, the answer ends broken
   const failed = held((s, err) => {   // a stream's error, heard once a stream
     if (done || spent.has(s)) return;
     spent.add(s); fault(s === site ? 'aborted' : faultOf(err), err);
@@ -906,9 +906,9 @@ function create({ Unblocker = require('unblocker'), lookup = dns.lookup, dial = 
     if (typeof socket.once === 'function') socket.once('close', () => { clearTimeout(answerT); endUpstream(); });
     // r12270: A DOOR THAT NEEDS NO SIGN-IN NEVER ENDS THE HUB. The package's socket road runs every request step with NO response
     // (lib/unblocker.js onUpgrade: initData(req, null, socket)): its cookie-copy step (a __proxy_cookies_to query) calls redirectTo on
-    // it and throws, synchronously, out of onUpgrade — the hub's uncaught-error road exits. Answered plainly here, its line said once.
+    // it and throws, synchronously, out of onUpgrade — the hub's uncaught-error road exits. Answered plainly by the guard of `upgrade` above, its line said once.
     askedOf = (r) => { upstream = r; };
-    try { instOf(m[1], e).onUpgrade(req, socket, head); } catch (err) { endSocketPlainly(socket, err, sayFailure); } finally { askedOf = null; }
+    try { instOf(m[1], e).onUpgrade(req, socket, head); } finally { askedOf = null; }
   }
   /** THE COOKIE ROAD SERVES THE PERSON's OWN MACHINES' DOCUMENTS ONLY (mounted at /proxy/ after the arrival door, before the sign-in road's
    *  wrapper): a PUBLIC document there gets words true of how it came (r12270 M2 (1): from an own page, an older page of the hub, or
