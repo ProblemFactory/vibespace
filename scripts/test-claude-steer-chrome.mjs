@@ -857,18 +857,22 @@ const cliEnv = (home, port) => ({
 });
 /** r4: the product's OWN hooks — registered the product's way (data/bin/vibespace-hook-register.mjs into the leg's HOME:
  *  SessionStart / UserPromptSubmit / Stop → node data/bin/vibespace-hook.mjs, `timeout: 10`) — against a loopback stand-in
- *  for the hub's /api/agent/* whose prompt-context answers after `ctxMs` (the hook aborts its fetch at 3 s). */
+ *  for the hub's /api/agent/* whose prompt-context answers after `ctxMs` (the hook aborts its fetch at 3 s).
+ *  r15299: ONE prompt-context ask may be HELD — after `hold()` the next one waits for `release()`, and `holding()` says that it waits
+ *  now: the CLI is inside that turn's prompt hook then, before its init. The hook's own abort ends the wait at 3 s (`holding()` false). */
 async function hubStandIn(ctxMs) {
   const calls = [];
+  let armed = false, held = null;
   const srv = http.createServer((req, res) => {
     const at = Date.now();
     const answer = (o) => { try { res.writeHead(200, { 'content-type': 'application/json' }); res.end(S(o)); } catch { } calls.push({ url: req.url, at }); };
-    if (req.url.startsWith('/api/agent/prompt-context')) setTimeout(() => answer({ context: '' }), ctxMs);
+    if (armed && /^\/api\/agent\/prompt-context(\?|$)/.test(req.url)) { armed = false; held = { waits: true, answer: () => answer({ context: '' }) }; res.on('close', () => { held.waits = false; }); }
+    else if (req.url.startsWith('/api/agent/prompt-context')) setTimeout(() => answer({ context: '' }), ctxMs);
     else if (req.url.startsWith('/api/agent/stop-check')) answer({ block: false });
     else answer({ context: '' });
   });
   await new Promise((r) => srv.listen(0, '127.0.0.1', r));
-  return { port: srv.address().port, calls, close: () => srv.close() };
+  return { port: srv.address().port, calls, close: () => srv.close(), hold: () => { armed = true; }, holding: () => !!held && held.waits, release: () => { armed = false; if (held && held.waits) { held.waits = false; held.answer(); } } };
 }
 async function realWrapper(label, { postMs = 0, hookCtxMs = null, holds = null, script = null } = {}) {   // r14670 3: `script` — a copy of the wrapper (wrapperCopy)
   const mock = await startMock({ postMs, holds });
@@ -928,9 +932,11 @@ process.stdout.write(JSON.stringify(mm.messages.filter(m=>m.role==='user').map(m
 }
 /** §A ③ (r2, re-derived r4): C, stamped, after a Stop that found B still held by the CLI — sent on the CLI's SIGNALS, never
  *  a fixed δ (the settle lands 38–70 ms after Stop on this box, so a fixed 45 ms was a coin flip): 'stop' (at once — always
- *  inside the window), 'result' (the moment the wrapper tees the CLI's interrupted result: B's follow-up is still to come —
- *  inside), 'settled' (once the wrapper logged the settle — outside: a plain send), or a number = a fixed δ the leg
- *  CLASSIFIES by what the wrapper did (held ⇒ it came inside, a plain send ⇒ after the settle) and prints. */
+ *  inside the window), 'result' (the wrapper teed the CLI's interrupted result and B's follow-up is still to come — inside BY
+ *  CONSTRUCTION, r15299: the product's own prompt hook of that follow-up is HELD at the hub's stand-in until the wrapper said its word on
+ *  C, so the CLI says neither its init nor its idle meanwhile — up to the hook's own 3 s; past it `windowOpenAt` reads the scene; by the
+ *  result alone C raced the settle, and lost once on a hosted runner: C at +229 ms, after it),
+ *  'settled' (once the wrapper logged the settle — outside: a plain send), or a number = a fixed δ the leg CLASSIFIES by what the wrapper did (held ⇒ it came inside, a plain send ⇒ after the settle) and prints. */
 // THE LAW AS IT NOW IS (B-28b1 — the same row as B-1c04; the coordinator's ruling 2026-11-18 «TELL, DO NOT PRETEND»). The CLI runs
 // the frame it held at Stop as a follow-up, and the wrapper interrupts it on its init in the same tick; on a loaded machine the CLI
 // can read that interrupt after its request left. So after a Stop EITHER no request reached the model before the stop settled, OR
@@ -1016,6 +1022,21 @@ const leakedOf = (l) => (l.reqsAfterStop || []).filter((q) => !q.carries.include
       && kindOf([hung]) === 'c' && kindOf([cutShort]) === 'c' && kindOf([unwitnessed]) === 'c-unwitnessed' && kindOf([told]) === 'b' && kindOf([consumed]) === 'b' && kindOf([answered]) === 'b' && kindOf([]) === 'a',
     'THE STOP LAW (B-28b1 + the rulings of 2026-11-19 and 2026-11-20), PURE: (a) none · (b) the CLI\'s own records show the follow-up reached the model, told once · (c) WITNESSED — gone before the first write, or closed before the reply\'s finish — with an empty CLI record: told nothing · (c) UNWITNESSED — the reply written whole, the CLI\'s record empty: told nothing, counted by name; RED: an untold (b) — a reply written whole AND consumed, or answered — a told (c), two leaks, a fact told where nothing leaked, C in a leak');
 }
+/** r15299: did the Stop window stand open as the wrapper took C? `word` = the wrapper's first word on C, null = none came; `hookWaits` = the
+ *  follow-up's prompt hook still waited then (no word: as C went in). A frame is HELD only inside the window, so that word alone says open;
+ *  sent, handed or lost while the hook waited = open, and the law's own red; sent or handed after the hook gave up = nobody knows */
+const windowOpenAt = (word, hookWaits) => word === 'queued_input' || hookWaits === true;
+/** r15299: C «inside the Stop window» — judged only where the window stood open as the wrapper took C (`formed.windowOpen`, the leg that
+ *  holds it); where that is not known, the row is red as NOT FORMED, never as the law. `held` = the law: a plain queued send, never handed, ONE record keeps B */
+const insideRow = (l) => { const open = !l.formed || l.formed.windowOpen !== false; return { open, held: l.cHeld === true && !l.cHanded && S(l.drops?.map((d) => d.keptIds)) === S([['m-b']]) }; };
+{
+  const B = [{ keptIds: ['m-b'] }], late = { cHeld: false, cHanded: false, drops: B, formed: { windowOpen: false, followSettled: true } };   // late = the hosted red's facts: C came after the settle
+  const rows = [late, { ...late, formed: { ...late.formed, windowOpen: true } }, { ...late, cHeld: true, formed: { windowOpen: true } }, { ...late, cHeld: true, cHanded: true, formed: {} }].map(insideRow);
+  ok(S(rows) === S([{ open: false, held: false }, { open: true, held: false }, { open: true, held: true }, { open: true, held: false }]) && S(unformed(late)) === S(['windowOpen']),
+    'C INSIDE THE STOP WINDOW (r15299), PURE: a C the wrapper took after the window closed is a scene NOT FORMED, by its name; RED as the law\'s own: a C not held, or handed, while the window stood open');
+  ok(S([['queued_input', true], ['queued_input', false], ['frame_stamp', true], ['input_handover', true], [null, true]].map((a) => windowOpenAt(...a))) === S([true, true, true, true, true]) && !windowOpenAt('frame_stamp', false) && !windowOpenAt('input_handover', false) && !windowOpenAt(null, false),
+    '…and WAS IT OPEN, PURE: a held C says so by itself; a C sent, handed or LOST while the follow-up\'s hook waited is the law\'s to judge (never «not formed»); sent, handed or lost with no hook waiting is NOT FORMED');
+}
 const cReqsOf = (l) => (l.reqsAfterStop || []).filter((q) => q.carries.includes('MARK-C'));
 // r14670 2: every word the wrapper closes a Stop window with (data/bin/chat-wrapper.js settleStop and onBound)
 const SETTLE_WORDS = /stop settled \(|(?:bound: the CLI owes nothing|backstop: no prompt hook)[^\n]*the Stop window/;
@@ -1024,26 +1045,34 @@ const SETTLE_WORDS = /stop settled \(|(?:bound: the CLI owes nothing|backstop: n
 // turn end — so the copy hands C to the CLI at the result, before the window's close: the one-stream order reads it
 const DRAIN_UNHELD = wrapperCopy('drain-unheld', anchored(LANE_SRC, '  if (turnBusy || cliOwesTurn || stopping || jumpRestart || !promptQueue.length) return;', '  if (turnBusy || cliOwesTurn || jumpRestart || !promptQueue.length) return;', 'r14670 3 RED: the drain not waiting for the stop in flight'));
 async function realLateC(at, { script = null } = {}) {
-  const r = await realWrapper('late-' + at + (script ? '-red' : ''), { script });
+  const r = await realWrapper('late-' + at + (script ? '-red' : ''), { script, hookCtxMs: at === 'result' ? 0 : null });
   r.say('TOOL-5S run a slow command', 'm-a');
   await until(r.toolUse, 30000);
   await sleep(1200);
   r.say('MARK-B handed while the Bash runs', 'm-b', { steer: true });
   await sleep(1200);
-  const reqsAtStop = r.mock.reqs.length;
+  const reqsAtStop = r.mock.reqs.length, formed = {};
+  if (at === 'result') r.hub.hold();
   const tStop = Date.now();
   r.stop();
-  if (at === 'result') await until(() => r.recs.some((x) => x.type === 'result' && x.__at >= tStop), 5000, 1);
+  if (at === 'result') await until(() => r.hub.holding() && r.recs.some((x) => x.type === 'result' && x.__at >= tStop), FACT_MS, 1);
   else if (at === 'settled') await until(() => /stop settled/.test(r.log()), 8000, 2);
   else if (typeof at === 'number' && at > 0) { const tgt = tStop + at; while (Date.now() < tgt) await sleep(1); }
   const tC = Date.now() - tStop;
+  let hookWaits = at === 'result' && r.hub.holding(), word = null;   // as C goes in; then as the wrapper says its word on it
   r.say('MARK-C sent after Stop', 'm-c', { steer: true });
+  if (at === 'result') {   // the wrapper's FIRST word on C: held (queued_input), handed (input_handover) or sent (frame_stamp)
+    const hookWaited = hookWaits;
+    await until(() => { const x = r.recs.find((y) => y.type !== '_stdin_ack' && (y.msg_id === 'm-c' || (y.msg_ids || []).includes('m-c'))); if (x) { word = x.type; hookWaits = r.hub.holding(); } return !!x; }, FACT_MS, 1);
+    r.hub.release();
+    formed.windowOpen = windowOpenAt(word, hookWaits);
+    if (!formed.windowOpen) formed.windowWhy = `the follow-up's prompt hook ${hookWaited ? 'gave up (its own 3 s) before' : 'was not waiting as C went in, nor when'} the wrapper took C (its word: ${word || 'none'})`;
+  }
   // r14642: THE FACTS, never a fixed 3.5 s — C's own turn answered (the CLI's assistant record naming C), and the follow-up settled (its
   // own result, and every request after the Stop that is not C's finished at the mock: gone before the first write, closed before the
   // reply's finish, or its reply written whole); each under the suite's FACT_MS — not seen: NOT FORMED by name, never a verdict
   const answeredCNow = () => r.recs.some((x) => x.type === 'assistant' && /MARK-C/.test(S(x.message?.content || [])));
   await until(answeredCNow, FACT_MS);   // r14670 1: C's own turn answered is the LAW's to judge (a lost C is its red), never a formation fact
-  const formed = {};
   formed.followSettled = await until(() => followFactsOf(r.recs, tStop).result && r.mock.reqs.slice(reqsAtStop).filter((q) => !(q.all || []).includes('MARK-C')).every((q) => { const o = asLeak(q).order; return !!q.hungUpBeforeFirst || o.includes('close-before-finish') || o.includes('finish'); }), FACT_MS);
   // r14642: «AFTER THE DRAIN» IN ONE STREAM — the wrapper's own output in its order (never two events the suite read from two places by
   // its own clock: the wrapper's line and the mock's socket): the queue line without C BEFORE the init record of the turn that answered
@@ -1261,7 +1290,9 @@ else {
   // r14670 1: A LOST C IS THE LAW's RED, SAID AS ONE — words true of every cause, the facts printed whole
   const lostC = (l, name) => { if (l.answeredC) return false; ok(false, `${name} — C's own turn was NOT ANSWERED within ${FACT_MS} ms: the product lost C, or the runner was slow, or the window closed on the wrapper's 30 s backstop (past the wait) — red whichever (the facts below)`, l); console.log(lawFacts(l)); return true; };
   for (const l of [rl0, rlRes]) {
-    ok(gateOf(l.cHeld) && !l.cHanded && S(l.drops?.map((d) => d.keptIds)) === S([['m-b']]), `§A ③ the REAL CLI, C stamped at «${l.at}» (inside the Stop window by its signal, +${l.tC} ms): HELD as a plain queued send, never handed — ONE record keeps B`, l);
+    const row = insideRow(l);
+    ok(row.open && gateOf(row.held), row.open ? `§A ③ the REAL CLI, C stamped at «${l.at}» (inside the Stop window by its signal, +${l.tC} ms): HELD as a plain queued send, never handed — ONE record keeps B`
+      : `§A ③ the REAL CLI, C stamped at «${l.at}» (+${l.tC} ms): HELD as a plain queued send — NOT FORMED: ${l.formed.windowWhy} (the scene's order, not a verdict)`, l);
     if (!notFormed(l, `§A ③ …«${l.at}»: THE LAW (B-28b1)`) && !lostC(l, `§A ③ …«${l.at}»: THE LAW (B-28b1)`)) {
       const lawOk = cReqsOf(l).length === 1 && drainedAfter(l) && gateOf(stopLaw(leakedOf(l), l.late, l.shown)) && verdictOf(l.answeredC);
       ok(lawOk, `§A ③ …«${l.at}»: THE LAW (B-28b1) — before the stop settled no request reached the model, or the held frame's ONE follow-up did and it was told; C's own turn came after the drain, read in ONE stream: the wrapper's own output and log in their order (eeece327 at δ=20: a billed follow-up answered B and C)`, l);
