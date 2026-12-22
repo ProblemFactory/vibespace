@@ -1688,7 +1688,7 @@ console.log('— ⑤ row B-422c: a rebuild of a history the reader refused (notL
               const ACPE = require(path.join(REPO, 'src/server/stdout/acp-events.js')), hO = HREG.get('opencode'), adO = new hO.Adapter(hO.adapterConfig({})), adapters = { get: () => adO };
               const real = { ui: require(path.join(REPO, 'src/server/user-input.js')), pa: require(path.join(REPO, 'src/server/permission-answer.js')) };
               const MD = mcA('b54e3-doors', REPO), srcD = (rel) => fs.readFileSync(path.join(REPO, rel), 'utf8');
-              const crTrain = MD.write('src/chat-ring.js', anchA(srcD('src/chat-ring.js'), "  if (key && key._ringHeadKept === true) return String(buffer || '');   // B-54e3 (主开发 r15075): a ring whose store keeps heads is only appended to here (the module's head)\n", '', 'b54e3-doors-ring'), 'b54e3-doors-ring');
+              const crTrain = MD.write('src/chat-ring.js', anchA(srcD('src/chat-ring.js'), "  if (key && key._ringHeadKept === true) return beforeHalf(String(buffer || ''), String(key.buffer || '').length);   // B-54e3 (主开发 r15075): a ring whose store keeps heads is only appended to here (the module's head)\n", '', 'b54e3-doors-ring'), 'b54e3-doors-ring');
               const overTrain = (rel, tag) => require(MD.write(rel, anchA(srcD(rel), "require('../chat-ring.js')", `require(${JSON.stringify(crTrain)})`, tag), tag));
               const train = { ui: overTrain('src/server/user-input.js', 'b54e3-doors-send'), pa: overTrain('src/server/permission-answer.js', 'b54e3-doors-answer') };
               const lineD = (o) => JSON.stringify({ ts: '2026-12-20T23:30:00.000Z', type: 'acp', ...o }) + '\n';
@@ -1907,6 +1907,68 @@ console.log('— ⑤ row B-422c: a rebuild of a history the reader refused (notL
               `B-54e3 r15075 (d): a record of ${longRec.length} characters arriving in chunks past the ring's bound stays whole — every record once, the ring cut at the record's end (${JSON.stringify(TD)}); RED (the train's two lines): torn between the head and the ring, whole in neither (${JSON.stringify(TDR)})`, JSON.stringify({ TD, TDR }));
           }
 
+          // r15075, THE FOLLOW's OWN READ (主开发 r15095) — a line of the ring is lost in none of these: «seen» = how often each record stands in the
+          // reader's list, `said` = its word for a history not loaded
+          {
+            const acSrcF = fs.readFileSync(path.join(REPO, 'src/acp-message-manager.js'), 'utf8'), crSrcF = fs.readFileSync(path.join(REPO, 'src/chat-ring.js'), 'utf8'), CRF = require(path.join(REPO, 'src/chat-ring.js'));
+            const readerOf = (A, M, s, sid, dir) => new A.AcpSessionMessages(s, sid, { buffersDir: dir, wholeRead: () => M.wholeText(s, sid, { buffersDir: dir }) });
+            const seenOf = (r, n) => { const all = r.raw(), ids = all.map((x) => x.update && x.update.messageId); return { seen: Array.from({ length: n }, (_, i) => ids.filter((id) => id === 'k-' + (i + 1)).length), said: r.notLoadedWhy || null }; };
+            const allOnce = (x) => x.seen.every((k) => k === 1) && x.said === null;
+
+            // THE BURST AT A HUB's START — dtach's clear-screen burst stands glued to the ring's next line, a record or the person's own: after the
+            // seam, with no head, in the ring-only read and in the parse where it is asked. RED: the line only trimmed — that record is gone
+            const BURST = '\x1b[H\x1b[J', ACPburst = require(mcA('b54e3-r15095-burst', REPO).write('src/acp-message-manager.js', anchA(acSrcF, '    const t = RING.lineOf(text.slice(at, nl)); at = nl + 1;', '    const t = text.slice(at, nl).trim(); at = nl + 1;   // B-54e3 RED: the burst left on', 'b54e3-r15095-burst'), 'b54e3-r15095-burst'));
+            const burst = async (A, tag) => {
+              const dir = dirOf(tag), sid = `sess-${tag}`, ring = R(2) + BURST + R(3) + R(4);
+              fs.writeFileSync(path.join(dir, `${sid}.head`), R(1) + R(2));
+              const joined = readerOf(A, HD, { backend: 'opencode', mode: 'chat', buffer: ring }, sid, dir); await joined.rawAsync();
+              const bare = readerOf(A, HD, { backend: 'opencode', mode: 'chat', buffer: R(1) + ring }, `${sid}-bare`, dir); await bare.rawAsync();
+              const alone = new A.AcpSessionMessages({ backend: 'antigravity', mode: 'chat', buffer: R(1) + ring }, `${sid}-ring`, { ringOnly: true }); await alone.rawAsync();
+              return { joined: seenOf(joined, 4), bare: seenOf(bare, 4), alone: seenOf(alone, 4) };
+            };
+            const FB = await burst(ACPM, 'burst'), FBR = await burst(ACPburst, 'burst-red'), FBS = ACPM.parseAcpBufferRecords(BURST + R(1)).length;
+            ok(allOnce(FB.joined) && allOnce(FB.bare) && allOnce(FB.alone) && FBS === 1 && ['joined', 'bare', 'alone'].every((k) => FBR[k].seen.join() === '1,1,0,1' && FBR[k].said === null),
+              `B-54e3 r15095: the line dtach's clear-screen burst is glued to at a hub's start is read as the live parser reads it — joined to a head, with none, by the ring-only read and by the parse where it is asked (${JSON.stringify({ ...FB, sync: FBS })}); RED (the line only trimmed): that record gone, said loaded (${JSON.stringify(FBR)})`, JSON.stringify({ FB, FBS, FBR }));
+
+            // A BATCH IN FLIGHT WHEN ITS KEEP FAILED, NOT LANDED — neither on disk nor held: the read fails by name, and once the batch is
+            // answered the next read is whole. RED: a failed keep owes no landing at all — the history without that batch, said loaded
+            const HDnoDebt = require(mcA('b54e3-r15095-flight', REPO).write('src/server/journal-head.js', anchA(hdSrc, '!(session && session._headFailed && !(session._headKeep && session._headKeep.flying()))', '!(session && session._headFailed)', 'b54e3-r15095-flight'), 'b54e3-r15095-flight'));
+            const flight = async (M, tag) => {
+              const dir = dirOf(tag), sid = `sess-${tag}`, s = { backend: 'opencode', mode: 'chat', buffer: '' };
+              let land = null, calls = 0;
+              const W = { dirty(file, o) { if (++calls > 1) throw Object.assign(new Error('a refused folder'), { code: 'EFOLDER' }); const p = o.produce(); land = () => { fs.appendFileSync(file, p.append); o.onWritten(true, null); }; }, durable: async () => false, forget() { } };
+              for (const k of [1, 2]) { M.keepCut(s, sid, R(k), { buffersDir: dir, writer: W, log: () => { } }); await s._headChain; }   // the first in flight, the keep failing at the second
+              s.buffer = R(3);
+              const first = readerOf(ACPM, M, s, sid, dir); await first.rawAsync(); const early = seenOf(first, 3);
+              land(); const second = readerOf(ACPM, M, s, sid, dir); await second.rawAsync();
+              return { failed: s._headFailed || null, early, after: seenOf(second, 3) };
+            };
+            const FF = await flight(HD, 'flight'), FFR = await flight(HDnoDebt, 'flight-red');
+            ok(FF.failed === 'EFOLDER' && FF.early.said === 'EHEADNOTLANDED' && allOnce(FF.after) && FFR.failed === 'EFOLDER' && FFR.early.said === null && FFR.early.seen.join() === '0,1,1' && allOnce(FFR.after),
+              `B-54e3 r15095: a batch still in flight when its keep failed is owed its landing — the read says «not loaded» by name, and is whole once the batch is answered (${JSON.stringify(FF)}); RED (a failed keep owes none): the batch missing, said loaded (${JSON.stringify(FFR)})`, JSON.stringify({ FF, FFR }));
+
+            // A RECORD HALF ARRIVED at the whole read's snapshot, A PERSON's LINE WRITTEN BESIDE THE HALF (through the chat ring's one trim, the call
+            // every hub writer makes), then the record's rest and one more, all before the rebuild's turn: every record once, the person's line too.
+            // REDS: the snapshot as the ring stood — neither half parses; the hub's line after the half — it stands inside the record, both gone
+            const HDhalf = require(mcA('b54e3-r15095-half', REPO).write('src/server/journal-head.js', anchA(hdSrc, 'const snapshot = RING.wholeLines(session && session.buffer), held =', "const snapshot = String((session && session.buffer) || ''), held =", 'b54e3-r15095-half'), 'b54e3-r15095-half'));
+            const CRafter = require(mcA('b54e3-r15095-beside', REPO).write('src/chat-ring.js', anchA(crSrcF, "return beforeHalf(String(buffer || ''), String(key.buffer || '').length);", "return String(buffer || '');", 'b54e3-r15095-beside'), 'b54e3-r15095-beside'));
+            const half = async (M, C, tag, sends) => {
+              const dir = dirOf(tag), sid = `sess-${tag}`, three = R(3), cut = three.length >> 1, s = { backend: 'opencode', mode: 'chat', _ringHeadKept: true, buffer: R(2) + three.slice(0, cut) };
+              const line = JSON.stringify({ type: 'permission-response', requestId: 'p-half', approved: true }) + '\n';
+              fs.writeFileSync(path.join(dir, `${sid}.head`), R(1));
+              const r = readerOf(ACPM, M, s, sid, dir); await r.rawAsync();
+              if (sends) s.buffer = C.trimRing(s.buffer + line, s, sid);
+              s.buffer += three.slice(cut) + R(4);
+              const got = seenOf(r, 4), later2 = readerOf(ACPM, M, { ...s, _headChain: null }, sid, dir); await later2.rawAsync();
+              return { ...got, lines: r.raw().filter((x) => x.requestId === 'p-half').length, reread: seenOf(later2, 4).seen };
+            };
+            const FH = { half: await half(HD, CRF, 'half', false), beside: await half(HD, CRF, 'half-beside', true) };
+            const FHR = { half: await half(HDhalf, CRF, 'half-red', false), beside: await half(HD, CRafter, 'half-beside-red', true) };
+            ok(allOnce(FH.half) && allOnce(FH.beside) && FH.beside.lines === 1 && [FH.half, FH.beside].every((x) => x.reread.join() === '1,1,1,1')
+              && FHR.half.seen.join() === '1,1,0,1' && FHR.half.said === null && FHR.beside.seen.join() === '1,1,0,1' && FHR.beside.lines === 0 && FHR.beside.reread.join() === '1,1,0,1',
+              `B-54e3 r15095: a record half arrived at the read's snapshot comes whole with the fold, and the hub's line written beside the half stands before it (${JSON.stringify(FH)}); RED (the snapshot as the ring stood; the hub's line after the half): the record gone, said loaded, and the hub's line with it (${JSON.stringify(FHR)})`, JSON.stringify({ FH, FHR }));
+          }
+
           // ROUND 354 (主开发 r14518), THE KEPT HEAD's FOLLOWS — each leg with its red control by construction
           const recs = (got) => got.parts.join('') + got.ring;
           const later = (log = {}) => { const W = { lands: [], dirty(file, o) { const p = o.produce(); if (!p || !p.append) return; const land = new Promise((res) => setImmediate(() => setImmediate(() => setImmediate(() => { fs.appendFileSync(file, p.append); o.onWritten(true, null); res(true); })))); W.lands.push(land); }, durable: () => Promise.all(W.lands).then(() => true), forget(f) { log.forgot = f; } }; return W; };
@@ -2088,17 +2150,18 @@ console.log('— ⑤ row B-422c: a rebuild of a history the reader refused (notL
           const HDinLine = require(mcA('b54e3-s1w', REPO).write('src/server/journal-head.js', s1Src, 'b54e3-s1w'));
           const stuck = async (M, tag) => {
             const dir = dirOf(tag), sid = `sess-s1w-${tag}`, s = { backend: 'opencode', mode: 'chat', buffer: R(2) };
-            let release = null; const gate = new Promise((r) => { release = r; });
-            const W = { dirty(file, o) { const p = o.produce(); if (p && p.append) gate.then(() => { fs.appendFileSync(file, p.append); o.onWritten(true, null); }); }, durable: () => gate.then(() => true), forget() { } };
+            let release = null, asked = false; const gate = new Promise((r) => { release = r; });
+            const W = { dirty(file, o) { const p = o.produce(); if (p && p.append) gate.then(() => { fs.appendFileSync(file, p.append); o.onWritten(true, null); }); }, durable: () => { asked = true; return gate.then(() => true); }, forget() { } };
             M.keepCut(s, sid, R(1), { buffersDir: dir, writer: W }); await s._headChain;
             const reading = M.wholeText(s, sid, { buffersDir: dir });
+            await untilMs(() => asked, 1000);   // the read stands at the landing (the RED reads the head's pages before the line it waits in, r15075 (b))
             const other = new ACPM.AcpSessionMessages({ backend: 'antigravity', mode: 'chat', buffer: R(5) }, 'other-ring', { ringOnly: true });
             const answered = await Promise.race([other.rawAsync().then(() => true), new Promise((r) => setTimeout(() => r(false), 400))]);
             release(); await reading;
-            return { answered };
+            return { asked, answered };
           };
           const W1 = await stuck(HD, 's1w'), W1R = await stuck(HDinLine, 's1w-red');
-          ok(W1.answered && !W1R.answered, `B-54e3 ROUND 360 s1: a session's landing held open — another session's ring read answers meanwhile (${JSON.stringify(W1)}); RED (the waits inside the one line): it stands behind the stuck disk (${JSON.stringify(W1R)})`, JSON.stringify({ W1, W1R }));
+          ok(W1.asked && W1.answered && W1R.asked && !W1R.answered, `B-54e3 ROUND 360 s1: a session's landing held open — another session's ring read answers meanwhile (${JSON.stringify(W1)}); RED (the waits inside the one line): it stands behind the stuck disk (${JSON.stringify(W1R)})`, JSON.stringify({ W1, W1R }));
           // r15075 (b): …nor THE HEAD's OWN READ — its file held at the open (a slow data disk): another session's ring read answers meanwhile,
           // and the whole read is whole once the disk answers. RED: the pages read inside the line (the place they had)
           const HDpagesIn = require(mcA('b54e3-r15075-b', REPO).write('src/server/journal-head.js', anchA(anchA(hdSrc, '    const pages = await readHead(session, sid, { buffersDir });\n', '', 'b54e3-r15075-b1'),

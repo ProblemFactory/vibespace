@@ -22,6 +22,13 @@ function inLine(job) {
 /** the whole lines of a ring text (a part of a line at its end left out: it is still being written) */
 const wholeLines = (text) => { const s = String(text || ''); return s.slice(0, s.lastIndexOf('\n') + 1); };
 
+/** dtach's clear-screen burst: an attaching client is sent it in front of the next line (src/server/stdout/acp-events.js, its own copy) */
+const DTACH_CLEAR_PREAMBLE = /^(?:\x1b\[H|\x1b\[[0-3]?J)+/;
+/** A RING LINE AS THE LIVE PARSERS TAKE IT: the carriage returns, the surrounding space and that burst taken off. After a hub's start the ring
+ *  is seeded, then the burst arrives glued to the next line — a reader that parses the ring's raw text without this loses that line (主开发
+ *  r15075 (c)'s follow). PURE */
+const lineOf = (raw) => raw.replace(/\r/g, '').trim().replace(DTACH_CLEAR_PREAMBLE, '').trim();
+
 const MAX_CANDIDATES = 64;   // places checked byte for byte after a cut at the ring's head; past them the ring is read again whole
 /** THE TAIL (主开发 r14491 (1), r14493 (3)): what the ring holds NOW past `seen` — the text a read already holds, read from this ring.
  *  THE EXACT BOUNDARY: the first place, going forward in `seen`, from which the rest of `seen` is a prefix of `now`. The ring only grows
@@ -84,4 +91,4 @@ async function readWithTail(ringOf, read, join, { rounds = TAIL_ROUNDS } = {}) {
   return out;
 }
 
-module.exports = { inLine, turn, tailSince, wholeLines, readWithTail, seamOverlap, MAX_CANDIDATES, TAIL_ROUNDS };
+module.exports = { inLine, turn, tailSince, wholeLines, lineOf, readWithTail, seamOverlap, MAX_CANDIDATES, TAIL_ROUNDS };

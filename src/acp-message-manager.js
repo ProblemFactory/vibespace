@@ -120,7 +120,7 @@ function sidecarModes(meta) {
 function parseAcpBufferRecords(buffer) {
   const out = [];
   for (const line of String(buffer || '').split('\n')) {
-    const t = line.trim();
+    const t = RING.lineOf(line);   // 主开发 r15075 (c): as the live parser takes it — after a hub's start dtach's clear-screen burst stands glued to the ring's next line
     if (!t) continue;
     try { const r = JSON.parse(t); if (r && typeof r === 'object') out.push(r); } catch {}
   }
@@ -133,7 +133,7 @@ async function parseAcpBufferRecordsAsync(buffer, sliceMs = 20) {
   let at = 0, t0 = performance.now();
   while (at < text.length) {
     let nl = text.indexOf('\n', at); if (nl < 0) nl = text.length;
-    const t = text.slice(at, nl).trim(); at = nl + 1;
+    const t = RING.lineOf(text.slice(at, nl)); at = nl + 1;
     if (t) { try { const r = JSON.parse(t); if (r && typeof r === 'object') out.push(r); } catch {} }
     if (performance.now() - t0 >= sliceMs) { await new Promise((res) => setImmediate(res)); t0 = performance.now(); }
   }

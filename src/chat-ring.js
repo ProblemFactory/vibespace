@@ -51,7 +51,8 @@
 // its attach): a person's send, a permission answer and the continue after a limit write to every harness's ring through this one trim. An
 // OpenCode or ACP conversation has no transcript to read a cut back from — what leaves its ring is kept only by the head
 // (src/server/journal-head.js), and only the stream's own trim hands it there. So these doors append, and that trim (past 1 200 000 characters,
-// at the next output: the wrapper answers every line it is given) stays the ring's ONE bound.
+// at the next output: the wrapper answers every line it is given) stays the ring's ONE bound. A line these doors write while a record is half
+// arrived goes before that half (beforeHalf): the record comes whole after it.
 
 const RING_MAX = 750000;            // the text that is not owed passes this ⇒ a trim (the stream parser's number since the start)
 const RING_KEEP = 500000;           // a trim keeps at most this many of the stream's newest chars, cut at a line
@@ -128,13 +129,22 @@ function trimRingOf(buffer, { max = RING_MAX, keep = RING_KEEP, owedMax = OWED_M
   return { buffer: carry + tail, cut: true, carried: keepIdx.size, carriedChars: carry.length, dropped: pick.length - keepIdx.size, droppedIds: [...new Set(droppedIds)], droppedKinds };
 }
 
+/** THE HUB's LINE STANDS BEFORE A RECORD STILL ARRIVING (主开发 r15075's follow): a pty hands a record in parts, so a ring can end in half a
+ *  line when a person sends. Written after that half, the hub's line stood inside the record, and both were lost to every whole read of a
+ *  ring that is its conversation's only history. `s` = the ring and the line, as every writer hands them; `n` = the ring's length. PURE */
+function beforeHalf(s, n) {
+  if (!(n > 0) || n >= s.length) return s;
+  const at = s.lastIndexOf('\n', n - 1) + 1;   // where the half line starts (n: the ring ends at a line's end)
+  return at < n ? s.slice(0, at) + s.slice(n) + s.slice(at, n) : s;
+}
+
 // what the last trim of each ring carried (by its session) — the trim's memory, so it runs only past RING_MAX + what is owed
 const _carried = new WeakMap();
 /** The ring after its trim — THE call of every writer of a session's ring: trimRing(session.buffer + text, session, id).
  *  A dropped owed record (past OWED_MAX) is said in the journal by its msgIds and count. */
 function trimRing(buffer, session = null, id = null, opts = {}) {
   const key = session && typeof session === 'object' ? session : null;
-  if (key && key._ringHeadKept === true) return String(buffer || '');   // B-54e3 (主开发 r15075): a ring whose store keeps heads is only appended to here (the module's head)
+  if (key && key._ringHeadKept === true) return beforeHalf(String(buffer || ''), String(key.buffer || '').length);   // B-54e3 (主开发 r15075): a ring whose store keeps heads is only appended to here (the module's head)
   const r = trimRingOf(buffer, { ...opts, owedChars: key ? _carried.get(key) || 0 : 0 });
   if (key && r.cut) _carried.set(key, r.carriedChars);
   if (r.dropped) {

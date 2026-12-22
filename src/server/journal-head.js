@@ -38,8 +38,6 @@ const END_MAX = 4 * 1024 * 1024;        // the head's end read at a hub life's f
 const QUEUE_MAX = 64 * 1024 * 1024;     // unwritten cuts held at most; past it the keep has failed (a storage that never answers)
 const PAGE = 1024 * 1024;               // a read's page (one decode a turn)
 const RING_BOUND = 1200000;             // the hub's ring of the stream (acp-events: past it the ring is cut) — the cuts a whole read keeps for its fold, at most this (round 360 A)
-// the dtach attach's clear-screen preamble that can lead the wrapper's first line (src/server/stdout/acp-events.js, its twin)
-const DTACH_CLEAR_PREAMBLE = /^(?:\x1b\[H|\x1b\[[0-3]?J)+/;
 const RECORD_LINE = /^\{"ts":"[^"\n]*","type":"acp",/;
 // 主开发 r15075 (c) (the restart seam's round 395 M3, round 397): THE HUB's OWN LINE shaped as a record — its preview of a send
 // (src/adapters/acp.js _buildUserPreview), known by its mark AS A KEY wherever it stands: the field's unescaped text and its true value, then a
@@ -59,8 +57,7 @@ const HUB_MAIN = (() => { try { return !!require.main && require.main.filename =
 const DEFAULT_DIR = HUB_MAIN ? path.join(__dirname, '..', '..', 'data', 'session-buffers') : null;
 const headFileOf = (buffersDir, sid) => { const d = buffersDir || DEFAULT_DIR; return d && sid ? path.join(d, `${sid}.head`) : null; };
 
-/** a ring line as the live parser takes it (the carriage returns, the surrounding space and the dtach preamble taken off). PURE */
-const lineOf = (raw) => raw.replace(/\r/g, '').trim().replace(DTACH_CLEAR_PREAMBLE, '').trim();
+const lineOf = RING.lineOf;   // a ring line as the live parsers take it — the reader's parse takes it by the same rule (src/acp-message-manager.js)
 /** THE ONE FILTER: the wrapper's RECORD lines of a ring text, in the wrapper's own bytes (acks, the hub's own lines — its preview of a send
  *  among them — and other output left out). → whole lines ('' when none). PURE */
 function recordLinesOf(text) {
@@ -165,6 +162,7 @@ function keepOf(session, sid, { buffersDir, writer = null, log = WARN } = {}) {
       KEEPS.delete(file); if (session._headKeep === K) session._headKeep = null;
     },
     landed: () => { try { return W().durable(file); } catch { return Promise.resolve(false); } },
+    flying: () => inFlight > 0,   // a batch handed to the writer and not answered yet: on no disk a read can count on, and in no list
   };
   KEEPS.set(file, K);
   return K;
@@ -291,16 +289,19 @@ async function wholeText(session, sid, { buffersDir } = {}) {
     try { if (session && session._headChain) await session._headChain; } catch { }
     // round 371 (3): A LANDING THAT DOES NOT LAND is never read as landed — the writer answering false at its bound (a slow data disk) while
     // the keep stands: the read fails by its own code, the reader says «not loaded» and the page's re-ask reads again (a failed keep's cuts
-    // are held in memory and joined: no landing is owed for them)
+    // are held in memory and joined: no landing is owed for them — but for a batch STILL IN FLIGHT when it failed: neither on disk nor held,
+    // it fails the read the same way; answered, it is on disk or held)
     let landed = true;
     try { if (session && session._headKeep) landed = (await session._headKeep.landed()) !== false; } catch { landed = false; }
-    if (!landed && !(session && session._headFailed)) throw Object.assign(new Error('the kept head\'s cuts did not land within the writer\'s bound'), { code: 'EHEADNOTLANDED' });
+    if (!landed && !(session && session._headFailed && !(session._headKeep && session._headKeep.flying()))) throw Object.assign(new Error('the kept head\'s cuts did not land within the writer\'s bound'), { code: 'EHEADNOTLANDED' });
     // 主开发 r15075 (b): the head's pages (up to 32 MiB) read before the line too
     const pages = await readHead(session, sid, { buffersDir });
     const got = await RING.inLine(async () => {
       if (((session && session._headCuts) || 0) !== cuts0) return null;   // rounds 354 M1, 371 MUST 1: a cut came while the chain, the landing, the pages or the line were awaited: the round again
       // THE CHECK's TURN — no await since the count was read again
-      const snapshot = String((session && session.buffer) || ''), held = session && session._headHeld ? session._headHeld.slice() : [];
+      // the ring's WHOLE LINES alone: a record half arrived now comes whole with the tail the reader folds after this snapshot (src/acp-message-manager.js
+      // _foldTail) — taken as it stood, neither half parsed and the record was in no history (主开发 r15075, the follow's own read)
+      const snapshot = RING.wholeLines(session && session.buffer), held = session && session._headHeld ? session._headHeld.slice() : [];
       const parts = pages.concat(held);
       if (!parts.length || (session && session._headJoined === true)) return { parts, ring: snapshot, snapshot };
       // round 360 B: the seam asked of the TRAILING parts joined until they hold the ring's length, bounded as the first trim's own read
