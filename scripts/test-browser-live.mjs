@@ -467,18 +467,11 @@ async function legAttach() {
     const stamps = new Set(frames.map((f) => f.metadata && f.metadata.timestamp));
     ok(gateOf(sp.ok) && frames.length >= 2 && stamps.size >= 2, `⑨ stream frames arrive from the attached Chrome (port ${sp.port}: ${frames.length} frames, ${stamps.size} distinct timestamps)`, JSON.stringify({ sp, n: frames.length }));
     // the keeper's own call between the agent's (the view's status, a tab list) names the SAME url + config: the session's
-    // connection is never re-launched under the stream (another spelling drops it every call — tools/probe4.sh b/d)
+    // connection is never re-launched under the stream (another spelling drops it every call — tools/probe4.sh b/d; the RED CONTROL after the
+    // X click is that other spelling)
     await k._runtime.exec(k.nsOf(p.id), ['tab', 'list', '--json'], { session: B9.sessionNameFor('bk-0000b901'), extraEnv: { AGENT_BROWSER_CDP: rec.cdpUrl, AGENT_BROWSER_IDLE_TIMEOUT_MS: '0' } });
     await abRun(['eval', 'document.getElementById("big").style.background="#f0f0f0";1'], penv); await sleep(600);
     ok(drops.length === 0, `⑨ …and the keeper's calls between the agent's never drop the session's connection (${drops.length} "connected: false" on the stream)`, JSON.stringify(drops.slice(0, 2)));
-    // RED CONTROL (主开发 r15556 (1)): ONE agent call without the pair, then the agent's own again — the driver attaches anew and the stream says
-    // so; without it the leg above would measure a driver that never drops
-    {
-      const { AGENT_BROWSER_NO_WEBMCP: gone, ...bare } = penv, d0 = drops.length;
-      const rb = await abRun(['get', 'title'], bare); await abRun(['get', 'title'], penv);
-      await until(() => drops.length > d0, 4000, 50);
-      ok(gateOf(gone === '1') && gateOf(rb.ok) && verdictOf(drops.length > d0), `⑨ RED CONTROL: one agent call without the pair — the session's connection drops (${drops.length - d0} "connected: false")`, JSON.stringify({ rb, drops: drops.length - d0 }));
-    }
     if (PNG && frames.length) fs.writeFileSync(path.join(PNG, 'b1-stream-frame.jpg'), Buffer.from(frames[frames.length - 1].data, 'base64'));
     // THE X CLICK: a private viewer attaches (xpra maps a window only for a client), xdotool clicks on the SESSION's display
     const VD = [2731, 2733, 2735].find((n) => !fs.existsSync(`/tmp/.X11-unix/X${n}`) && !fs.existsSync(`/tmp/.X${n}-lock`));
@@ -508,6 +501,19 @@ async function legAttach() {
     if (!VD) skip('⑨ the X click: no free pinned viewer display (:2731/:2733/:2735)');
     else ok(gateOf(wid) && gateOf(clicked) && clicked.n >= 1 && clicked.trusted >= 1 && gateOf(/clicked/.test(t1.out)) && frames.length > fBefore, `⑨ an X click (xdotool on ${drec.display}, window ${wid} ${geo ? geo.WIDTH + '×' + geo.HEIGHT + '+' + geo.X + '+' + geo.Y : ''}) lands on the page as a TRUSTED click — and CDP stays live (title "${t1.out}", a new stream frame after it)`, JSON.stringify({ wid, clicked, t1, frames: frames.length, fBefore }));
     if (PNG) { x(['import', '-window', 'root', path.join(PNG, 'b1-session-display.png')], sx, 15000); if (VD) x(['import', '-window', 'root', path.join(PNG, 'b1-viewer.png')], { DISPLAY: `:${VD}`, XAUTHORITY: path.join(R9, 'viewer.xauth') }, 15000); }
+    // RED CONTROL of «never drop» (主开发 r15556 (1), r15792): one agent call on the SAME session, heard by the SAME listener, that names this
+    // browser by its PORT, not by the record's url. The driver counts the address as it was spelled in its launch identity (agent-browser
+    // 0.38.2 cli/src/native/actions.rs launch_hash, connection_target), so it closes the connection and makes it anew, and the stream says so.
+    // The last call on this session: a connection made anew may stand on another tab.
+    // NOT the pair of row B-4112, which was the first control here: box row 3787 answered it with no drop. A call that names no switch gets
+    // the one the session's daemon was BORN with (handle_launch falls back to the daemon's own environment), and this session's daemon was
+    // born of a call with the pair. Its absence bites where the session's FIRST call lacks it (row 3754): there the hub's calls and the
+    // agent's name two identities, turn about — test-browser-peer-driver-premise ② plays both
+    {
+      const d0 = drops.length, byPort = await abRun(['get', 'title'], { ...penv, AGENT_BROWSER_CDP: String(rec.cdpPort) });
+      await until(() => drops.length > d0, 4000, 50);
+      ok(gateOf(wsS && wsS.readyState === 1) && gateOf(byPort.ok) && verdictOf(drops.length > d0), `⑨ RED CONTROL: one agent call that names this browser by its port, not by the record's url — the session's connection drops (${drops.length - d0} "connected: false")`, JSON.stringify({ byPort, drops: drops.length - d0, listener: wsS && wsS.readyState }));
+    }
     try { wsS && wsS.close(); } catch { }
     // RED CONTROL: the same argv WITHOUT AutomationControlled, spawned the same way on the same display ⇒ webdriver true
     {

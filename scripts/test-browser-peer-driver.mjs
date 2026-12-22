@@ -184,7 +184,7 @@ const launched = !!(L.v && L.v.state === 'ready'); if (!launched) ok(false, 'THE
 const rec = launched ? L.rec : null;
 const penv = launched ? L.penv : null;   // the DOOR's answer for this agent, laid by the CLI's own rule (主开发 r15556) — never a field of the record (box row 2033), never pairs built here
 ok(!!penv, `the keeper's launch stands and the door answers its agent an environment (driver ${ver})`, launched ? (L.why || null) : null);
-if (penv) ok(rec.webmcpOff === true && penv.AGENT_BROWSER_NO_WEBMCP === '1', 'row B-4112: the browser was launched with the WebMCP pair (its record says so) and the agent\'s commands carry the same pair — a side without it re-attaches the session at each change of speaker (box row 3754)', { stamp: rec.webmcpOff ?? null, agent: penv.AGENT_BROWSER_NO_WEBMCP ?? null });
+if (penv) ok(rec.webmcpOff === true && penv.AGENT_BROWSER_NO_WEBMCP === '1', 'row B-4112: the browser was launched with the WebMCP pair (its record says so) and the agent\'s commands carry the same pair — a session whose first call lacks it is attached anew at each change of speaker (box row 3754)', { stamp: rec.webmcpOff ?? null, agent: penv.AGENT_BROWSER_NO_WEBMCP ?? null });
 const ab = (args, timeout = 30000) => new Promise((resolve) => execFile(REAL_AB, args, { env: { ...kenv, ...penv, TMPDIR: KT }, encoding: 'utf8', timeout }, (err, out, er) => resolve(driverReply(err, out, er))));   // the reply as both suites read it
 // r10808 (part eight b's cross): THE PIXELS COUNTED BY COLOUR, by the picture's OWN channels — a capture of the real driver can decode
 // with 3 (an RGB PNG) or 4 (RGBA); grey is the cover's colour in those channels (alpha 255 where there is one). Every other colour counted,
