@@ -12,8 +12,9 @@
 //   W3 a door inside the spell answers the file's own last word: no failure since — a card's entry KEPT; a write that FAILED — taken back, its
 //      producer told; the folder refused since — taken back too. RED: every skipped wait read as «in flight» — the card's entry kept over a write
 //      that failed; RED: the folder's refusal not asked — kept over a folder nothing is written in
-//   W4 the park's doors and the stamps before a post read ONE spell: a door's wait ran out, the next ten parks and the next due posts ask for no
-//      wait of their own. REDS: the park's doors with no spell — a wait at each; the stamps blind to a door's miss — a wait before a post
+//   W4 the park's doors read ONE spell: a door's wait ran out, the next ten parks ask for no wait of their own. The next due posts wait for their
+//      stamps OFF the loop (主开发 r15177) and go at the landing, none put back. REDS: the doors with no spell — a wait at each; the stamps that
+//      read a door's miss as theirs — each due post put back
 //   W5 A PARKED ENTRY'S CLAIM NOT ON DISK POSTS NOTHING (point 5): the press is told, everything keeps waiting, no claim left; once the disk
 //      answers it is posted ONCE, the claim in the file at the post. The hand-over of a RESUMED conversation the same way. REDS: the post that
 //      does not wait for it, on either road — the frame leaves over an unstamped file
@@ -25,8 +26,8 @@
 //   W9 the list's healthy landing on this machine, measured and printed (judged nothing)
 //   W10 ANOTHER STORE's WRITE HANGS: a message's door waits its 500 ms behind it, the next ones not at all — and the list lands by itself a second
 //      into that write, which still hangs. RED: a writer whose own clock moves nothing aside — the messages in memory only for as long as it hangs
-//   W11 A DISK THAT LANDS EVERY WRITE OF THE PARK LATER THAN A POST WAITS FOR IT: two waits in thirty seconds, then the posts wait for their end.
-//      RED: the second miss reads nothing — a wait at every landing, the loop held most of the time and nothing posted
+//   W11 A DISK THAT LANDS EVERY WRITE OF THE PARK LATER THAN A POST WAITS FOR IT (three seconds, off the loop; 40 ms here): two waits in thirty
+//      seconds, then the posts wait for their end. RED: the second miss reads nothing — a wait, a write and an event at every landing
 //   W12 THE STOP AND THE START LAND WHAT WAS SAID LAST, INSIDE A SPELL TOO (主开发 r15177: that is where memory is lost), in server.js's own order: the
 //      park is on disk when its door shuts (the writer's own bound), the list when the exit's FIRST pass returns — behind its own older write too,
 //      moved aside by the park's; an earlier hand-over's claims are released on disk when the start answers. REDS: the short bound at the park's
@@ -78,7 +79,7 @@ let seq = 0;
 const HEALTHY = 0.05, PLACED = 10;   // the writer's clock against this machine's: slowed while nothing is held, fast over a placed hold
 /** one hub's delivery over its own folder. `speed(k)`: the WRITER's clock runs k times real time from here on (never back) — the deliverer's own
  *  clock is the suite's (`c.now`), so a spell of thirty seconds is a number, never a wait */
-function rig({ D = DELIVER, S = SH, C = CLEAR, W = SWM, clearLandMs = undefined, claimLandMs = 150, plant = null, jm = null } = {}) {
+function rig({ D = DELIVER, S = SH, C = CLEAR, W = SWM, clearLandMs = undefined, claimLandMs = 150, stampLandMs = undefined, plant = null, jm = null } = {}) {
   const dir = path.join(ROOT, 'r' + (++seq)); fs.mkdirSync(dir, { recursive: true });
   const stand = STANDS.make(path.join(dir, 'ctl')), c = { now: T0, timers: [] };
   let k0 = HEALTHY, r0 = Date.now(), base = 1e9;
@@ -88,6 +89,10 @@ function rig({ D = DELIVER, S = SH, C = CLEAR, W = SWM, clearLandMs = undefined,
   const asked = [], real = writer.flushSync;   // every synchronous wait a door asked: its file, the bound it named, whether it landed
   writer.flushSync = function (names, o) { const r = real.call(this, names, o), file = path.basename(String((names || [])[0] || '')); asked.push({ file, budgetMs: o && o.budgetMs != null ? o.budgetMs : null, landed: !!r && !(r.left || []).length }); return r; };
   const waits = (file) => asked.filter((x) => x.file === file);
+  // the stamps before a post, waited for off the loop: the milliseconds each named (its `afterLanding` says what it is). A leg's short bound is its own while something is placed, never a healthy disk's
+  const stamps = [], after = writer.afterLanding, durable = writer.durable; let stamp = false;
+  writer.afterLanding = function (file, step, o) { if (/stamp|posting mark/.test(String(o && o.what))) stamp = true; return after.call(this, file, step, o); };
+  writer.durable = function (file, o) { if (!stamp) return durable.call(this, file, o); stamp = false; stamps.push(o.timeoutMs); return durable.call(this, file, placedOn(stand) ? o : { ...o, timeoutMs: Math.max(o.timeoutMs, 8000) }); };
   const sessions = new Map(), live = new Set(), posts = [], logs = [], said = [], later = [], post = { misses: false };   // misses: an agent that does not answer — a transient miss, so the ladder parks the delivery
   const schedule = (fn, ms) => { if (ms < 1000) { const t = setTimeout(fn, ms); t.unref?.(); return t; } later.push({ fn, ms }); return null; };   // the view's own looks of a second or more: kept, run by the leg
   const retryClock = { now: () => c.now, setTimeout: (fn, ms) => { const t = { at: c.now + ms, fn }; c.timers.push(t); return t; }, clearTimeout: (t) => { const i = c.timers.indexOf(t); if (i >= 0) c.timers.splice(i, 1); } };
@@ -95,7 +100,7 @@ function rig({ D = DELIVER, S = SH, C = CLEAR, W = SWM, clearLandMs = undefined,
     dataDir: dir, activeSessions: sessions, serverSetting: () => undefined, retryClock, log: (...a) => logs.push(a.join(' ')), renderBatch: AR.renderMsgStash,
     peerMsg: { findPeer: (cid) => (live.has(cid) ? { name: cid, socketPath: '/dev/null', pid: process.pid } : null), postToPeer: async (peer, text) => { if (post.misses) return { ok: false, reason: 'timeout', phase: 'connect', transient: true, elapsedMs: 5000 }; posts.push({ cid: peer.name, text, park: rowsOf(dir, PARK, peer.name) }); return { ok: true, phase: 'written' }; }, postChannelEvent: async () => ({ ok: false }) },
     getHosts: () => null, getConvIndex: () => null, emitPeerCard: () => true,
-    authorizeSpend: () => ({ ok: true, identity: { key: 'slot-1', name: 'Personal' }, hold: { id: 'h1' } }), noteSpend: () => { }, releaseSpend: () => { }, writer, ...(clearLandMs ? { clearLandMs } : {}),
+    authorizeSpend: () => ({ ok: true, identity: { key: 'slot-1', name: 'Personal' }, hold: { id: 'h1' } }), noteSpend: () => { }, releaseSpend: () => { }, writer, ...(clearLandMs ? { clearLandMs } : {}), ...(stampLandMs ? { stampLandMs } : {}),
   });
   const view = S.create({ activeSessions: sessions, getDeliver: () => deliver, schedule, getJobs: () => jm, getGroups: () => null, broadcastSessions: () => { }, renderMsgStash: AR.renderMsgStash, renderNotifStash: JM_MODEL.renderNotifStash, debounceMs: 5, claimLandMs, writer, handoverLandMs: 100, log: { log: (...a) => said.push(a.join(' ')), warn: (...a) => said.push(a.join(' ')) }, now: () => c.now, dataDir: dir });
   deliver.registerFrameRestorer((cid, text, meta) => view.restoreHandedOver(cid, text, meta));
@@ -115,7 +120,7 @@ function rig({ D = DELIVER, S = SH, C = CLEAR, W = SWM, clearLandMs = undefined,
   const lift = async (file) => { speed(HEALTHY); stand.unhold(file); await landed(); };
   const landed = async () => { await deliver.whenStashOnDisk({ timeoutMs: 8000 }); await deliver.whenRetryOnDisk({ timeoutMs: 8000 }); await new Promise((r) => setImmediate(r)); };
   const end = () => { for (const f of [STASH, PARK, MEMO]) { stand.unhold(f); stand.failOn(f, false); } try { deliver.closeRetries(); } catch { /* ends */ } try { writer.stop(); } catch { /* ends */ } };
-  return { dir, stand, c, writer, written, later, post, park, asked, waits, deliver, view, clear, posts, logs, said, goLive, advanceTo, owe, landed, speed, age, hold, lift, end };
+  return { dir, stand, c, writer, written, later, post, park, asked, waits, stamps, deliver, view, clear, posts, logs, said, goLive, advanceTo, owe, landed, speed, age, hold, lift, end };
 }
 
 const SKIP_LINE = "      const skip = !full && inSpell(f);\n";
@@ -123,10 +128,10 @@ const IN_SPELL = "if (!s.landed || nowMs() - s.at < SPELL_FLOOR_MS) return true;
 const LAST_WORD = "landingOwed = true; stashInFlight = !lastWriteError && !folderRefused(); return false; }";
 const SLOW_LEFT = 'return s && s.again ? ';
 const PARK_WAIT = "    if (await park) return null;\n";
-const PARK_SPELL = "    const skip = !stamp && budgetMs > 0 && inSpell(retryFile);\n";
-const STUCK = ' || spellStuck(retryFile) || slowLeft(retryFile) > 0;';
+const PARK_SPELL = "    const skip = budgetMs > 0 && inSpell(retryFile);\n";
+const STAMPS_OPEN = ' || slowLeft(retryFile) > 0;';
 const WAKE_UNSAVED = '      if (unsaved) return unsaved;   // B-574d SET TWO, the same law';
-const UNREAD_POSTS = 'release.onDisk = ({ timeoutMs = 3000 } = {}) => (onDisk ? Promise.resolve(true)';
+const UNREAD_POSTS = 'release.onDisk = (o) => (landing ? landing(o) : Promise.resolve(true)';
 const ONE_ROOM = "      if (f !== stashFile) { room = Math.max(1, (r.budgetMs - r.ms) || 1);";
 const MEMO_SPELL = "if (!full && !r.deferred && ranOut((r.left || []).find((x) => x.file === f))) openSpell(f); }\n";
 const STOP_PARK = "writeRetryNow('msg-retry.json: the stop', { budgetMs: null })", START_LIST = "of an earlier hand-over', { full: true })";
@@ -207,9 +212,9 @@ console.log('W3 a door inside the spell answers the file\'s own last word');
   redIf('W3f', y.folder.kept === true, 'W3 RED CONTROL (the folder\'s refusal not asked): the receipt is kept over a folder nothing is written in', y);
 }
 
-console.log('W4 the park\'s doors and the stamps before a post read one spell');
+console.log('W4 the park\'s doors read one spell; the stamps before a post wait off the loop');
 {
-  const run = async (D) => {
+  const run = async (D, boundMs = 8000) => {
     const r = rig({ D });
     try {
       const C = cidOf(40), E = cidOf(41), more = [...Array(10)].map((_, i) => cidOf(400 + i)); for (const c of [C, E, ...more]) r.goLive(c);
@@ -218,20 +223,20 @@ console.log('W4 the park\'s doors and the stamps before a post read one spell');
       const door = r.waits(PARK).slice(n0);
       more.forEach((c, i) => r.owe(c, `m-${i}`, 300_000));   // ten more parks: the same spell; none due in this leg (a wait past the longest step, ten minutes, is read as a clock gone back and pulled to thirty seconds)
       const doors = r.waits(PARK).length - n0 - door.length, n1 = r.waits(PARK).length;
-      await r.advanceTo(T0 + 61_000);   // C and E fall due: each stamp before its post reads the same spell
-      const stamps = r.waits(PARK).length - n1, posted = r.posts.length;
-      await r.lift(PARK); await r.advanceTo(r.c.now + 1); await until(() => r.posts.length >= 2);
-      return { door, doors, stamps, posted, after: r.posts.length };
+      await r.advanceTo(T0 + 61_000);   // C and E fall due: the first one's stamp is waited for while the write is held
+      const onLoop = r.waits(PARK).length - n1, posted = r.posts.length;
+      await r.lift(PARK); await r.advanceTo(r.c.now + 1); await until(() => r.posts.length >= 2, boundMs);
+      return { door, doors, onLoop, posted, bounds: [...new Set(r.stamps)].join(), putBack: r.logs.filter((l) => /is NOT posted — its stamp did not land/.test(l)).length, after: r.posts.length };
     } finally { r.end(); }
   };
   const w = await run(DELIVER);
-  ok(w.door.length === 1 && w.door[0].budgetMs === 500 && !w.door[0].landed && w.doors === 0 && w.stamps === 0 && w.posted === 0 && w.after === 2, `W4 a parked delivery's wait ran out (${w.door.length} wait of ${w.door[0] && w.door[0].budgetMs} ms): ten more parks asked for none (${w.doors}), the two posts due after it were put back with none (${w.stamps}), nothing posted (${w.posted}); the landing sent each once (${w.after})`, w);
+  ok(w.door.length === 1 && w.door[0].budgetMs === 500 && !w.door[0].landed && w.doors === 0 && w.onLoop === 0 && w.posted === 0 && w.bounds === '3000' && w.putBack === 0 && w.after === 2, `W4 a parked delivery's wait ran out (${w.door.length} wait of ${w.door[0] && w.door[0].budgetMs} ms): ten more parks asked for none (${w.doors}); the posts due after it asked ${w.bounds} ms for their stamps, never on the loop (${w.onLoop}), nothing posted meanwhile (${w.posted}), none put back (${w.putBack}); the landing sent each once (${w.after})`, w);
   PLANTS.clear();
   const x = await run(copyOf(DP, [[PARK_SPELL, `    const skip = ${MARK('W4d')};\n`]], 'the park\'s doors with no spell'));
   redIf('W4d', x.doors === 10, `W4 RED CONTROL (the park's doors with no spell): the loop waited ${x.doors} more times, once a park`, x);
   PLANTS.clear();
-  const y = await run(copyOf(DP, [[STUCK, ` || ${MARK('W4s')};`]], 'the stamps blind to a door\'s miss'));
-  redIf('W4s', y.stamps >= 1 && y.posted === 0, `W4 RED CONTROL (the stamps blind to a door's miss): a due post waited on the loop again (${y.stamps})`, y);
+  const y = await run(copyOf(DP, [[STAMPS_OPEN, ` || ${MARK('W4s')} || inSpell(retryFile);`]], 'a door\'s miss read as a stamp\'s'), 50);
+  redIf('W4s', y.putBack >= 1, `W4 RED CONTROL (a door's miss read as a stamp's): the due posts are put back (${y.putBack}), none waited for its stamp`, y);
 }
 
 console.log('W5 a parked entry\'s claim not on disk posts nothing; on disk, it posts once');
@@ -287,7 +292,7 @@ console.log('W6 the park held unread posts: its entries are in memory only');
   if (!w.held || w.parked !== 1) ok(false, 'W6 NOT FORMED: the park did not stand unread with one entry', w);
   else ok(w.ok && w.posted === 1, `W6 the park's file could not be read: the hand-over of the report parked since goes out once (${w.posted})`, w);
   PLANTS.clear();
-  const x = await run(copyOf(DP, [[UNREAD_POSTS, `release.onDisk = ({ timeoutMs = 3000 } = {}) => (onDisk ? Promise.resolve(!retryHeld || ${MARK('W6')})`]], 'a hold read as not on disk'));
+  const x = await run(copyOf(DP, [[UNREAD_POSTS, `release.onDisk = (o) => (landing ? landing(o) : Promise.resolve(!retryHeld || ${MARK('W6')})`]], 'a hold read as not on disk'));
   redIf('W6', x.held && !x.ok && x.code === 'claim_not_saved' && x.posted === 0, `W6 RED CONTROL (a hold read as «not on disk»): nothing is posted (${x.posted}) for as long as the file cannot be read`, x);
 }
 
@@ -370,27 +375,27 @@ console.log('W10 another store\'s write hangs: the list lands by itself, one sec
 console.log('W11 a disk that lands every write of the park later than a post waits for it');
 {
   const run = async (D, seconds = 30) => {
-    const r = rig({ D });
+    const r = rig({ D, stampLandMs: 40 });
     try {
       const C = cidOf(110), E = cidOf(111); r.goLive(C); r.goLive(E);
       r.owe(C, 'k-1'); r.owe(E, 'k-2', 70_000); await r.landed();
       const n0 = r.waits(PARK).length, at = [];
       r.hold(PARK);
-      for (let s = 0; s < seconds; s++) {   // half a minute of the deliverer's clock from the first post due (at its thirtieth second the floor ends): each write held past its wait, then landed
-        const n = r.waits(PARK).length; await r.advanceTo(T0 + 60_000 + s * 1000);
-        for (let k = r.waits(PARK).length - n; k > 0; k--) at.push(s);
+      for (let s = 0; s < seconds; s++) {   // half a minute of the deliverer's clock from the first post due (at its thirtieth second the floor ends): each write held past its stamp's bound, then landed
+        const n = r.stamps.length; await r.advanceTo(T0 + 60_000 + s * 1000); await until(() => !r.deliver.retryInFlightCount());
+        for (let k = r.stamps.length - n; k > 0; k--) at.push(s);
         await r.lift(PARK); r.hold(PARK);
       }
-      const asked = r.waits(PARK).slice(n0), slow = r.posts.length;
+      const onLoop = r.waits(PARK).length - n0, slow = r.posts.length;
       await r.lift(PARK); await r.advanceTo(r.c.now + 40_000); await until(() => r.posts.length >= 2); await r.landed();   // the storage is quick again: the floor ends, each goes once
-      return { at, budgets: asked.every((x) => x.budgetMs === 500 && !x.landed), slow, to: r.posts.map((p) => p.cid).sort().join() === [C, E].sort().join(), left: r.deliver.retryEntries(C).length + r.deliver.retryEntries(E).length };
+      return { at, onLoop, slow, to: r.posts.map((p) => p.cid).sort().join() === [C, E].sort().join(), left: r.deliver.retryEntries(C).length + r.deliver.retryEntries(E).length };
     } finally { r.end(); }
   };
   const w = await run(DELIVER);
-  ok(w.at.length === 2 && w.budgets && w.slow === 0 && w.to && w.left === 0, `W11 two parked deliveries over half a minute of such a disk: the loop waited at second ${w.at.join(' and ')} alone, nothing posted meanwhile (${w.slow}); quick again, each went once`, w);
+  ok(w.at.length === 2 && w.onLoop === 0 && w.slow === 0 && w.to && w.left === 0, `W11 two parked deliveries over half a minute of such a disk: a stamp waited for at second ${w.at.join(' and ')} alone, never on the loop (${w.onLoop}), nothing posted meanwhile (${w.slow}); quick again, each went once`, w);
   PLANTS.clear();
   const x = await run(copyOf(DP, [[SLOW_LEFT, `return s && s.again && ${MARK('W11')} ? `]], 'the second miss reads nothing'), 15);
-  redIf('W11', x.at.length >= 10 && x.slow === 0, `W11 RED CONTROL (the second miss reads nothing): the loop waited ${x.at.length} times in fifteen seconds of it, a wait at every landing, and nothing was posted`, x);
+  redIf('W11', x.at.length >= 10 && x.slow === 0, `W11 RED CONTROL (the second miss reads nothing): ${x.at.length} stamps waited for in fifteen seconds of it, one at every landing, and nothing was posted`, x);
 }
 
 console.log('W12 the stop and the start land what was said last, inside a spell too');

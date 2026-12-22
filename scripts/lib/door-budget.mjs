@@ -2,8 +2,8 @@
 //
 // The deliverer's doors that answer at once wait AT_ONCE_MS (500 ms) for the landing of the messages waiting for conversations
 // (msg-stash.json) and of the retry park (msg-retry.json), once a spell (src/server/conversation-deliver.js, B-574d SET TWO); a restore
-// waits for the hand-over memory (stash-handover.json) under the same bound, and a hand-over's claim waits three seconds OFF the loop
-// before its post. On a loaded test machine a write of a few KB crosses such a bound (3 to 10 s were read on 2026-12-09): the door then
+// waits for the hand-over memory (stash-handover.json) under the same bound, and a hand-over's claim and a stamp wait three seconds OFF
+// the loop before their post. On a loaded test machine a write of a few KB crosses such a bound (3 to 10 s were read on 2026-12-09): the door then
 // answers «not on disk yet», the leg reads the file before the landing, and a leg about ANOTHER fact is red. That is the machine's load,
 // never the leg's subject. So a suite that drives the deliverer and reads those files gives the doors ROOM here:
 //

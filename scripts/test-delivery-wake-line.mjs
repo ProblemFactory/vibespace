@@ -20,7 +20,7 @@
 //      charge (RED CONTROL: the same delivery with no goal resumes) · ⑧ the kept record GOES on a resume: ended later by the
 //      manager, an ungranted job waits · ⑨ ALREADY running: no hand-over, no «had been ended» into a live agent · ⑩ WHICH ACCOUNT:
 //      the stated one is judged and handed to the reopen · ⑪ an unreadable limit waits · ⑫ a hand-over refused after the resume
-//      leaves its line (⑫b a claim not on disk too, in its own words — RED CONTROL: the words dropped) · ⑬ a wake that JOINS a key's resume looks again · ⑭ the REAL jobs engine into the park; a nested grant is
+//      leaves its line (⑫b a claim not on disk too, in its own words — RED CONTROL: the words dropped; ⑫c a person's turn that starts while the posting mark is waited for: no frame — RED CONTROL: not asked again; ⑫d the hub's stop in that wait: no frame, no charge, the next start hands it over — RED CONTROL: the stop not read) · ⑬ a wake that JOINS a key's resume looks again · ⑭ the REAL jobs engine into the park; a nested grant is
 //      no grant · ⑮ the key's verb: reach first, with the owner's Task Groups
 //   (place-8, 主开发 2026-11-20 03:35Z / 03:44Z) ㉑ the hand-over waits for THE RESUMED SESSION's inbox (a CLI answers once it started,
 //      never at «created»), OFF the line; a miss gives the claim back and says it by name — RED CONTROLS: the wait removed (the
@@ -75,20 +75,21 @@ const PERSON = { stopReason: 'ended', stoppedAt: T0 - 60e3, endedBy: { kind: 'pe
 const AGENT = { stopReason: 'ended', stoppedAt: T0 - 60e3, endedBy: { kind: 'agent', by: 'agent:c0', name: 'coordinator' } };
 let seq = 0;
 
-// 主开发 r11759 — THE RIG's OWN STAMP BUDGET (lane lg-store-writes): the product's three stamp doors wait at most AT_ONCE_MS for the
-// park's landing (src/server/conversation-deliver.js, r9181 — untouched here). On a loaded test machine the real writer's write of the park
-// crossed it (section ①, red on the .443 candidate at loads 44 and 62) and a scene that reads a stamp that LANDS read a put-back instead.
-// Every rig without a writer of its own hands its deliverer the real writer through THIS seam: a budgeted flush of the park alone (a
-// stamp) is given RIG_STAMP_BUDGET_MS (at least what it asked); every other call is the real writer's, unchanged. The scenes read the
-// road, never the disk's speed; a stamp that misses is PLACED (heldPark, sections ㉖ to ㉘). → {W, asked: each stamp's own budget}
+// 主开发 r11759 — THE RIG's OWN STAMP BUDGET (lane lg-store-writes): the product's three stamps before a post wait a bounded time for the
+// park's landing (src/server/conversation-deliver.js: `stampLandMs`, three seconds off the loop since r15177 — untouched here). On a loaded
+// test machine the real writer's write of the park crossed the bound (section ①, red on the .443 candidate at loads 44 and 62) and a scene that
+// reads a stamp that LANDS read a put-back instead. Every rig without a writer of its own hands its deliverer the real writer through THIS
+// seam: the wait a stamp asks (named by its `afterLanding`) is given RIG_STAMP_BUDGET_MS (at least what it asked); every other call is the
+// real writer's, unchanged. The scenes read the road, never the disk's speed; a stamp that misses is PLACED (heldPark, sections ㉖ to ㉘).
+// → {W, asked: each stamp's own bound}
 const RIG_STAMP_BUDGET_MS = RIG_DOOR_MS;   // one number for the class (主开发 r15177, scripts/lib/door-budget.mjs); this seam keeps what each stamp ASKED
-const PRODUCT_STAMP_MS = Number((/\n  const AT_ONCE_MS = (\d+), SPELL_FLOOR_MS = \d+;\n/.exec(DELIVER_SRC) || [])[1]);   // B-574d SET TWO: one number for every door that answers at once, the stamps too
-function stampBudgetWriter() {
-  const real = require(path.join(REPO, 'src/store-writer.js')).storeWriter(), asked = [];
-  const isStamp = (names, o) => !!o && Number(o.budgetMs) > 0 && Array.isArray(names) && names.length === 1 && path.basename(String(names[0])) === 'msg-retry.json' && /stamp|posting mark/.test(String(o.waitedBy));   // a stamp by its own words: a door that parks names a bound of its own on the same file
+const PRODUCT_STAMP_MS = Number((/, stampLandMs = (\d+) \}\) \{/.exec(DELIVER_SRC) || [])[1]);
+function stampBudgetWriter(onStamp = null) {
+  const real = require(path.join(REPO, 'src/store-writer.js')).storeWriter(), asked = []; let stamp = false;
   const W = new Proxy(real, {
     get(t, k) {
-      if (k === 'flushSync') return (names, o) => { if (!isStamp(names, o)) return t.flushSync(names, o); asked.push(o.budgetMs); return t.flushSync(names, { ...o, budgetMs: Math.max(o.budgetMs, RIG_STAMP_BUDGET_MS) }); };
+      if (k === 'afterLanding') return (file, step, o) => { if (path.basename(String(file)) === 'msg-retry.json' && /stamp|posting mark/.test(String(o && o.what))) stamp = true; return t.afterLanding(file, step, o); };   // a stamp by its own words
+      if (k === 'durable') return (file, o) => { if (!stamp) return t.durable(file, o); stamp = false; asked.push(o.timeoutMs); if (onStamp) onStamp(); return t.durable(file, { ...o, timeoutMs: Math.max(o.timeoutMs, RIG_STAMP_BUDGET_MS) }); };
       const v = t[k]; return typeof v === 'function' ? v.bind(t) : v;
     },
   });
@@ -96,7 +97,7 @@ function stampBudgetWriter() {
 }
 
 /** the rig: the REAL ladder + park + hand-over + line + start; ONE manual clock for the park; `live` = the conversations running */
-function rig(name, { hosts = null, gateWire = null, deliverMod = DELIVER, dir = null, kept = {}, grants = {}, archived = new Set(), cap = null, limit = null, reopenHold = null, facts = {}, stated = {}, limitOf = null, refuseHandOver = false, already = new Set(), jobs = null, mod = DWO, postHook = null, backendOf = {}, rows = null, held = {}, cli = {}, tick = 0, clock = null, lineBound = null, shMod = SH, noMember = null, writer = null, t0 = null, landings = true } = {}) {
+function rig(name, { onStamp = null, hosts = null, gateWire = null, deliverMod = DELIVER, dir = null, kept = {}, grants = {}, archived = new Set(), cap = null, limit = null, reopenHold = null, facts = {}, stated = {}, limitOf = null, refuseHandOver = false, already = new Set(), jobs = null, mod = DWO, postHook = null, backendOf = {}, rows = null, held = {}, cli = {}, tick = 0, clock = null, lineBound = null, shMod = SH, noMember = null, writer = null, t0 = null, landings = true } = {}) {
   const dataDir = dir || path.join(ROOT, name + '-' + (++seq));
   fs.mkdirSync(dataDir, { recursive: true });
   const c = { now: t0 || T0, timers: [] };   // r10993: `t0` = a process that starts later (a hub that was down)
@@ -105,7 +106,7 @@ function rig(name, { hosts = null, gateWire = null, deliverMod = DELIVER, dir = 
   const R = { c, dataDir, sessions, live, posts: [], notes: [], auths: [], probes: [], calls: [], reopens: [], lines: [], wakes: [], logs: [], inReopen: 0, maxInReopen: 0, kept, grants, archived, inboxAsks: [], slept: [], sleepGate: null, sockets: new Set(), registryReads: 0 };
   R.marks = [];   // r10937: each mark the start's seam wrote at its reopen's answer, as the entry carries it then
   const log = (...a) => R.logs.push(a.join(' '));
-  const own = writer ? null : stampBudgetWriter();   // r11759: the rig's own stamp budget (a leg's own writer keeps its own)
+  const own = writer ? null : stampBudgetWriter(onStamp);   // r11759: the rig's own stamp budget (a leg's own writer keeps its own)
   R.stampAsked = own ? own.asked : null;
   R.deliver = deliverMod.create({
     dataDir, activeSessions: sessions, serverSetting: () => undefined, retryClock, log, renderBatch: AR.renderMsgStash, writer: writer || own.W,
@@ -179,7 +180,7 @@ function rig(name, { hosts = null, gateWire = null, deliverMod = DELIVER, dir = 
   });
   R.deliver.registerEndedWake((cid, e) => R.orch.onEndedWake(cid, e));
   // 主开发 r10820 / r10825: THE SETTLE TAKES THE PARK's LANDING (record 3631's law, ONE text: scripts/lib/park-landing.mjs). A frame whose
-  // stamp missed its own 500 ms budget is NOT posted — put back; the writer's landing re-arms it at that same instant, and the clock's loop
+  // stamp missed its own bound is NOT posted — put back; the writer's landing re-arms it at that same instant, and the clock's loop
   // below fires it. So after the posts in flight settle, WHILE the park's write is at the writer: its landing and the landing's own turns,
   // under the helper's named bound (PARK_LANDING_MS), which says what it saw. `landings: false` = the old settle
   const parkFile = path.join(dataDir, 'msg-retry.json'), spellOpen = spellWatch(R.logs);   // r10947: the landing waited ONLY while a stamp spell stands open
@@ -261,7 +262,7 @@ console.log('① a restart-ended conversation: the probe, then ONE resume, ONE f
   const ln = R.lines[0] && R.lines[0].line;
   ok(!!ln && ln.key === 'Resumed {when} to deliver: {what}' && ln.params.what === 'nightly report' && ln.at >= T0 && ln.at <= R.c.now && ln.rule === 'restart' && !ln.by, 'rule 3: the resumed session carries the line its window shows — what resumed it and when', R.lines);
   ok(Array.isArray(R.stampAsked) && R.stampAsked.length >= 1 && Number.isInteger(PRODUCT_STAMP_MS) && PRODUCT_STAMP_MS > 0 && R.stampAsked.every((b) => b === PRODUCT_STAMP_MS),
-    'r11759 the rig\'s own stamp budget: the posting mark asked the product\'s own budget (AT_ONCE_MS, read from its source, untouched) and the rig\'s writer gave it RIG_STAMP_BUDGET_MS — the scene reads the road, never the disk\'s speed', { asked: R.stampAsked, product: PRODUCT_STAMP_MS });
+    'r11759 the rig\'s own stamp budget: the posting mark asked the product\'s own bound (stampLandMs, read from its source, untouched) and the rig\'s writer gave it RIG_STAMP_BUDGET_MS — the scene reads the road, never the disk\'s speed', { asked: R.stampAsked, product: PRODUCT_STAMP_MS });
 
   const Y = cidOf(2);
   const C = rig('cap', { kept: { [Y]: RESTART }, cap: 'the hour\'s 30 unattended turns on Personal are spent' });
@@ -609,6 +610,46 @@ console.log('⑫ a hand-over refused AFTER the resume leaves its line');
   const MUTE = mutantCopies('wake-unsaved-mute', REPO).load('src/server/delivery-wake.js', anchored(DWS, "const why = (ho && ho.error) || 'the hand-over did not land';", "const why = 'the hand-over did not land';", 'unsaved-mute'), 'unsaved-mute');
   const x = await run('ho-unsaved-mute', cidOf(151), MUTE);
   ok(x.reopens === 1 && x.posts === 0 && !!x.line && x.line.why === 'the hand-over did not land', `⑫b RED CONTROL (the hand-over's words dropped): the window says «${x.line && x.line.why}» — nobody reads that the disk did not take it`, x);
+}
+{
+  // B-574d (主开发 r15177): the posting mark is waited for OFF the loop — a person's message may start a turn on the resumed conversation inside
+  // that wait: the last door asks again once the mark landed, and the words ride that turn
+  const run = async (tag, X, deliverMod = DELIVER) => {
+    let R = null, asked = 0;
+    R = rig(tag, { kept: { [X]: RESTART }, deliverMod, onStamp: () => { const s = R.sessions.get('w-' + X); if (s) { asked++; s._turnStateSeen = true; s._isStreaming = true; } } });
+    R.result(X, 'jb-t', 'nightly report', 'done'); await R.at(10);
+    return { asked, reopens: R.reopens.length, frames: R.framesTo(X).length, charged: R.notes.length, stash: R.deliver.stashCount(X), claimed: R.deliver.claimedCount(X), wakes: R.wakes.filter((w) => w.cid === X).map((w) => w.outcome) };
+  };
+  const g = await run('ho-turn-in-mark', cidOf(152));
+  ok(g.asked === 1 && g.reopens === 1 && g.frames === 0 && g.charged === 0 && g.stash === 1 && g.claimed === 0 && g.wakes.join() === 'running',
+    '⑫c a person\'s turn starts while the posting mark is waited for ⇒ «running»: no frame into that turn, no charge, the words wait for it, unclaimed', g);
+  const ONCE = MJ_DWL.load('src/server/conversation-deliver.js', anchored(DELIVER_SRC, "    if (retryClosed || another()) {", '    if (retryClosed) {', 'r15177-asked-once'), 'r15177-asked-once');
+  const x = await run('ho-turn-in-mark-red', cidOf(153), ONCE);
+  ok(x.asked === 1 && x.frames === 1 && x.charged === 1, `⑫c RED CONTROL (another hand asked once, before the wait): the frame goes into the person's running turn, charged (${x.frames})`, x);
+}
+{
+  // B-574d (主开发 r15177 / r15230): THE HUB'S STOP begins while the posting mark is waited for — no frame leaves after it, nothing is charged, and the
+  // next start hands the frame to the session this wake resumed (it lived through the stop): never a second reopen
+  const run = async (tag, X, deliverMod = DELIVER) => {
+    let R = null, asked = 0;
+    R = rig(tag, { kept: { [X]: RESTART }, deliverMod, onStamp: () => { asked++; R.deliver.closeRetries(); } });
+    R.result(X, 'jb-c', 'nightly report', 'nightly report finished: 3 files'); await R.at(10);
+    await R.deliver.whenRetryOnDisk({ timeoutMs: RIG_STAMP_BUDGET_MS }); await R.deliver.whenStashOnDisk({ timeoutMs: RIG_STAMP_BUDGET_MS });
+    const e = R.deliver.endedEntries(X)[0] || null;
+    const at = { asked, reopens: R.reopens.length, frames: R.framesTo(X).length, charged: R.notes.length, owed: R.deliver.endedEntries(X).length, mark: e && e.resumedAs ? { sessionId: e.resumedAs.sessionId, tries: e.resumedAs.tries } : null, claimed: R.deliver.claimedCount(X), lines: R.lines.length };
+    return { R, at };
+  };
+  const X = cidOf(154), s = await run('ho-stop-in-mark', X);
+  ok(s.at.asked === 1 && s.at.reopens === 1 && s.at.frames === 0 && s.at.charged === 0 && s.at.owed === 1 && s.at.claimed === 0 && !!s.at.mark && s.at.mark.sessionId === 'w-' + X && s.at.mark.tries === 0 && s.at.lines === 0,
+    '⑫d the hub\'s stop begins while the posting mark is waited for: no frame, no charge; the wake stays owed, marked with the session it resumed, no miss counted; the window says nothing (nothing was refused)', s.at);
+  const N = rig('ho-stop-next', { dir: s.R.dataDir, kept: { [X]: RESTART }, t0: s.R.c.now + 60e3 });
+  N.live.add(X); N.sessions.set('w-' + X, { claudeSessionId: X, backendSessionId: X, name: 'resumed', mode: 'chat', backend: 'claude' });
+  await N.advanceTo(N.c.now + 10 * 60e3);
+  const n = { reopens: N.reopens.length, frames: N.framesTo(X).length, words: N.framesTo(X).some((f) => f.text.includes('nightly report finished')), charged: N.notes.length, owed: N.deliver.endedEntries(X).length };
+  ok(n.reopens === 0 && n.frames === 1 && n.words && n.charged === 1 && n.owed === 0, '⑫d …the next start hands the frame over to it: one frame with the words, charged once, no second reopen', n);
+  const STOPS = MJ_DWL.load('src/server/conversation-deliver.js', anchored(DELIVER_SRC, "    if (retryClosed || another()) {", '    if (another()) {', 'r15177-stop-unread'), 'r15177-stop-unread');
+  const x = await run('ho-stop-in-mark-red', cidOf(155), STOPS);
+  ok(x.at.asked === 1 && x.at.frames === 1 && x.at.charged === 1, `⑫d RED CONTROL (the stop is not read again): a frame leaves after the stop began, charged (${x.at.frames})`, x.at);
 }
 
 console.log('⑬ a wake that joins a key\'s resume looks again');
@@ -1422,7 +1463,7 @@ console.log('㉗ r10937 THE RESUME IS THE WAKE\'S FROM THE MOMENT THE REOPEN ANS
     return { frames: R.framesTo(P.X).length, notes: R.notes.length, wakes: R.wakes.filter((w) => w.cid === P.X).map((w) => w.outcome) };
   };
   if (REDS) {
-  const DOORCUT = MJ_DWL.load('src/server/conversation-deliver.js', anchored(DELIVER_SRC, "    if (e.resumedAs && e.resumedAs.sessionId && otherHandOf(cid, e.resumedAs, null)) return 'another-hand';\n", '', 'r10993-no-last-door'), 'r10993-no-last-door');
+  const DOORCUT = MJ_DWL.load('src/server/conversation-deliver.js', anchored(DELIVER_SRC, "    const another = () => !!(e.resumedAs && e.resumedAs.sessionId && otherHandOf(cid, e.resumedAs, null));\n", '    const another = () => false;\n', 'r10993-no-last-door'), 'r10993-no-last-door');
   const t3d = await afterRung('cut', DOORCUT);
   ok(t3d.frames === 1 && t3d.notes === 1, 'T3 RED (the LAST DOOR\'s question alone removed, the first rung whole): a frame posted and charged into the turn that started after the rung judged', t3d);
   } else twin('r10993-no-last-door');

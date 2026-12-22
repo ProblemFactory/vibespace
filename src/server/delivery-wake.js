@@ -219,10 +219,14 @@ function create({ resumeLine, seams, getStashHandover, spendGuard = null, identi
     }
     // the POSTING mark goes on the entry, durably, before the frame can land (a hard kill now ⇒ «maybe delivered» at the boot)
     let marked = null;   // r10993 T4: a LATE start (its entry already ended by the line's bound) asks no mark — never a newer wake's (the KNOWN LIMIT)
-    try { if (typeof seams.markPosting === 'function' && !late.has(entry)) marked = seams.markPosting(cid); } catch (e) { log(`[delivery-wake] ${cid}: the posting mark could not be written — ${(e && e.message) || e}`); }
+    try { if (typeof seams.markPosting === 'function' && !late.has(entry)) marked = await seams.markPosting(cid); } catch (e) { log(`[delivery-wake] ${cid}: the posting mark could not be written — ${(e && e.message) || e}`); }
     if (marked === 'another-hand') {   // r10937 F3: another hand made it run since the rung judged — its words ride that hand's turn: no frame, no charge
       sh.releaseWake(cid, claim);
       return { ok: true, outcome: 'running', sessionId: r.sessionId, why: 'it runs again — its next turn carries the words' };
+    }
+    if (marked === 'closing') {   // B-574d (主开发 r15177): the hub's stop began while the mark was waited for — the claim given back, the wake owed: the next start hands it over. No line in the window: nothing was refused
+      sh.releaseWake(cid, claim);
+      return { ok: false, outcome: 'not-posted', code: 'hub-stopping', why: 'the hub stops', sessionId: r.sessionId, rule: rule || null, grantBy, jobs };
     }
     if (marked === 'not-landed') {   // 主开发 r9100 (a): the mark did not land on disk — the hand-over does not go (a hard kill inside it would post it again at the next start); the claim given back
       sh.releaseWake(cid, claim);

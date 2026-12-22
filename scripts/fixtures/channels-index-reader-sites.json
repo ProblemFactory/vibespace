@@ -112,6 +112,10 @@
     "n": 3,
     "kind": "paused-road"
    },
+   "door": {
+    "n": 1,
+    "kind": "paused-road"
+   },
    "dueIndex": {
     "n": 3,
     "kind": "paused-road"
@@ -169,7 +173,7 @@
     "kind": "paused-road"
    },
    "flushScopeNow": {
-    "n": 3,
+    "n": 4,
     "kind": "paused-road"
    },
    "flushSideNow": {
@@ -512,7 +516,7 @@
     "kind": "paused-road"
    },
    "wakeNow": {
-    "n": 2,
+    "n": 3,
     "kind": "paused-road"
    },
    "walkEffect": {

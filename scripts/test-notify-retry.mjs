@@ -28,7 +28,7 @@ import { createRequire } from 'node:module';
 import { scratchDir, anchored } from './scratch.mjs';
 import { mutantCopies } from './mutant-copy.mjs';
 import { verdictOf, gateOf } from './lib/check.mjs';
-import { rig, ownerRig, NOTIFY, OK_R4, eng, parkCharged, parkPosts, serveSock, parkLanding, parkSettled, landingStats } from './lib/notify-retry-rigs.mjs';   // 主开发 r10713: the rigs, one module of the suite's own (its fast sibling test-notify-retry-landing imports them too)
+import { rig, ownerRig, NOTIFY, OK_R4, eng, parkCharged, parkPosts, serveSock, parkLanding, parkSettled, stampsHanded, landingStats } from './lib/notify-retry-rigs.mjs';   // 主开发 r10713: the rigs, one module of the suite's own (its fast sibling test-notify-retry-landing imports them too)
 const require = createRequire(import.meta.url);
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 let pass = 0, fail = 0, skipped = 0;
@@ -44,6 +44,8 @@ function editAnchor(text, from, to, file, mode = 'one') {
 }
 const skip = (n) => { skipped++; console.log('  - SKIP ' + n); };   // B-7f97 cure: a skip is NEVER a pass — named, and counted apart in the summary
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+/** B-574d (主开发 r15177): a stamp is waited for off the loop — «on the wire» is the frame handed after its landing, never a few milliseconds after the turn end */
+const onWire = (R) => stampsHanded(R.deliver, path.join(R.dir, 'msg-retry.json'), R.writer || null);
 // 主开发 r10713: THE SECTION CLOCK — each section's own milliseconds, said at the end beside the landing waits' tally: where the seconds go
 const CLOCK = { name: null, t0: 0, rows: [] };
 const section = (title) => { const now = Date.now(); if (CLOCK.name) CLOCK.rows.push(`${CLOCK.name} ${now - CLOCK.t0} ms`); CLOCK.name = String(title).trim().split(' ').slice(0, 2).join(' '); CLOCK.t0 = now; if (title) console.log(title); };
@@ -274,7 +276,7 @@ const PRESS = require(path.join(REPO, 'src/write-origin.js')).pressOf({ headers:
   R3.setAnswer(async () => { await gate3; return { ok: true, phase: 'written' }; });
   R3.session._isStreaming = false;
   const p3 = R3.deliver.noteTurnEnd(R3.session);
-  await sleep(5);
+  await sleep(5); await onWire(R3);
   R3.deliver.closeRetries();
   ok(R3.deliver.retryInFlightCount() === 1, '(e) closeRetries: one post in flight is counted');
   const settled = R3.deliver.settleRetries(2000);   // park-landing: bare — the graceful stop's own wait after closeRetries, the leg reads it
@@ -428,9 +430,9 @@ const PRESS = require(path.join(REPO, 'src/write-origin.js')).pressOf({ headers:
   let release; const gate = new Promise((r) => { release = r; });
   R.setAnswer(async () => { await gate; return { ok: true, phase: 'written', elapsedMs: 4900 }; });
   const p1 = R.deliver.noteTurnEnd(R.session);
-  await sleep(5);
+  await sleep(5); await onWire(R);
   const p2 = R.deliver.noteTurnEnd(R.session);
-  await sleep(5);
+  await sleep(5); await onWire(R);
   ok(JSON.parse(fs.readFileSync(path.join(R.dir, 'msg-retry.json'), 'utf-8'))[R.cid][0].inflight > 0, '(i) the in-flight stamp is on disk while the post runs');
   release(); await p1; await p2;
   ok(R.posts.length === 1 && R.ledger.length === 1 && R.deliver.retryCount(R.cid) === 0, '(i) two turn ends around one slow post: ONE post, ONE charge', JSON.stringify({ p: R.posts.length, l: R.ledger }));
@@ -444,7 +446,7 @@ const PRESS = require(path.join(REPO, 'src/write-origin.js')).pressOf({ headers:
   R.setAnswer(async (p, text) => { if (/hand-over ho-/.test(text)) return { ok: true, phase: 'written' }; await gate; return { ok: true, phase: 'written', elapsedMs: 4900 }; });
   R.session._isStreaming = false;
   const p1 = R.deliver.noteTurnEnd(R.session);
-  await sleep(5);
+  await sleep(5); await onWire(R);
   ok(R.deliver.retryEntries(R.cid).length === 0 && R.deliver.retryCount(R.cid) === 1, '(k) an in-flight entry is counted but never listed as waiting');
   const raw = R.deliver.retryPeek(R.cid);
   ok(R.deliver.retryTake(R.cid, new Set(raw), { via: 'hand-over' }).length === 0 && typeof R.deliver.claimRetry(R.cid, raw, 'ho-x') === 'function' && !R.deliver.retryPeek(R.cid)[0].ho, '(k) …the take and the claim doors refuse it by construction');
@@ -557,7 +559,7 @@ const PRESS = require(path.join(REPO, 'src/write-origin.js')).pressOf({ headers:
   RW.setAnswer(async () => { await gateW; return { ok: true, phase: 'written' }; });
   RW.session._isStreaming = false;
   const teW = RW.deliver.noteTurnEnd(RW.session);
-  await sleep(10);
+  await sleep(10); await onWire(RW);
   ok(RW.deliver.retryPeek(RW.cid).filter((e) => e.inflight).length === 30, '(m2) thirty on the wire in one frame');
   RW.setAnswer(async () => ({ ok: false, reason: 'timeout', phase: 'connect', transient: true }));
   const r31 = await RW.deliver.deliverToConversation(RW.cid, 'n-31', { kind: 'notification', spendReason: 'job-notification', retry: { producer: 'test', meta: { jobId: 'jb-31' } } });
@@ -658,7 +660,7 @@ const PRESS = require(path.join(REPO, 'src/write-origin.js')).pressOf({ headers:
   R.setAnswer(async (p, text) => { if (/dc-watch/.test(text)) { await gate; return { ok: true, phase: 'written' }; } return { ok: false, reason: 'timeout', phase: 'connect', transient: true }; });
   R.session._isStreaming = false;
   const p = R.deliver.noteTurnEnd(R.session);
-  await sleep(5);
+  await sleep(5); await onWire(R);
   // a second parked entry ARMS the sweep while the first is in flight (the revert-table control: without it no timer runs
   // and the release loop is never exercised — verify r1's own control was green for that reason)
   const r2 = await R.deliver.deliverToConversation(R.cid, 'second notice', { kind: 'notification', spendReason: 'job-notification', retry: { producer: 'test', meta: { jobId: 'jb-2' } } });
@@ -747,7 +749,7 @@ const PRESS = require(path.join(REPO, 'src/write-origin.js')).pressOf({ headers:
   const release1 = hold(R1);
   R1.session._isStreaming = false;
   const te1 = R1.deliver.noteTurnEnd(R1.session);
-  await sleep(10);
+  await sleep(10); await onWire(R1);
   ok(clear(R1) === 1 && verdictOf(R1.logs.some((l) => /was cleared while its frame was on the wire — the frame carried the words before the clear/.test(l))), '(z) a clear reaching an in-flight entry is said at once', R1.logs.filter((l) => /clear/.test(l)).join(' | '));
   release1(); await te1;
   ok(R1.posts.length === 1 && gateOf(/the secret result/.test(R1.posts[0])) && R1.cards.length === 1 && R1.cards[0].recorded === R1.posts[0] && gateOf(/\(cleared\)/.test(R1.cards[0].text)) && !/secret/.test(R1.cards[0].text) && R1.cards[0].fromName === '(cleared)', '(z) single: the frame carried the words before the clear; the card draws the cleared sentence and its recorded is the frame as written', JSON.stringify({ post: R1.posts[0], card: R1.cards[0] }));
@@ -760,7 +762,7 @@ const PRESS = require(path.join(REPO, 'src/write-origin.js')).pressOf({ headers:
   let release2; const gate2 = new Promise((res) => { release2 = res; }); R2._answer = async () => { await gate2; return { ok: true, phase: 'written' }; };
   R2.session._isStreaming = false;
   const te2 = R2.deliver.noteTurnEnd(R2.session);
-  await sleep(10);
+  await sleep(10); await onWire(R2);
   ok(clear(R2) === 2, '(z) batch: both in-flight entries cleared');
   release2(); await te2;
   ok(R2.posts.length === 1 && gateOf(/secret one/.test(R2.posts[0])) && gateOf(/secret two/.test(R2.posts[0])) && R2.cards.length === 1 && R2.cards[0].recorded === R2.posts[0] && !/secret/.test(R2.cards[0].text) && (R2.cards[0].text.match(/\(cleared\)/g) || []).length >= 2 && verdictOf(/^2 waiting notice\(s\) handed over/.test(R2.cards[0].text)), '(z) batch: the frame carried the words; the ONE card draws two cleared sentences, recorded = the frame', JSON.stringify({ card: R2.cards[0].text.split('\n').slice(0, 5), rec: R2.cards[0].recorded === R2.posts[0] }));
@@ -770,7 +772,7 @@ const PRESS = require(path.join(REPO, 'src/write-origin.js')).pressOf({ headers:
   let release3; const gate3 = new Promise((res) => { release3 = res; }); R3.setAnswer(async () => { await gate3; return { ok: false, reason: 'timeout', phase: 'connect', transient: true }; });
   R3.session._isStreaming = false;
   const te3 = R3.deliver.noteTurnEnd(R3.session);
-  await sleep(10); clear(R3); release3(); await te3;
+  await sleep(10); await onWire(R3); clear(R3); release3(); await te3;
   R3.setAnswer(async () => ({ ok: true, phase: 'written' }));
   await R3.advance(61 * 1000);
   ok(R3.posts.length === 1 && gateOf(/\(cleared\)/.test(R3.posts[0])) && !/secret/.test(R3.posts[0]) && !R3.logs.some((l) => /landed after a clear/.test(l)) && R3.cards[0].recorded === R3.posts[0], '(z) a failed frame after a mid-flight clear: the retry posts the sentence, no landing claim', JSON.stringify({ posts: R3.posts, logs: R3.logs.filter((l) => /clear/.test(l)) }));
@@ -1350,7 +1352,7 @@ async function legC(CDx, label) {
   await notifyOver(R, 'e2');
   R.session._isStreaming = false;
   const pB = R.deliver.noteTurnEnd(R.session);
-  await sleep(5);
+  await sleep(5); await onWire(R);
   const duringPosts = R.posts.length, duringLedger = R.ledger.length;
   resolveA(); await pB; await sleep(5);
   const afterA = { posts: R.posts.slice(), ledger: R.ledger.length, park: R.deliver.retryCount(R.cid) };
@@ -1557,7 +1559,7 @@ scenarios.push(['S11', async () => {
   let release; const gate = new Promise((res) => { release = res; });
   R.answerAll(async () => { await gate; return OK_R4(); });
   R.session._isStreaming = false;
-  const te = R.deliver.noteTurnEnd(R.session); await sleep(8);
+  const te = R.deliver.noteTurnEnd(R.session); await sleep(8); await onWire(R);
   const during = ownerSeen(R);
   const r = await R.view.handOver('w1', { pressed: PRESS });
   release(); await te; await sleep(8);
@@ -1599,7 +1601,7 @@ scenarios.push(['S15', async () => {
   let release; const gate = new Promise((res) => { release = res; });
   R.answerAll(async () => { await gate; return OK_R4(); });
   R.session._isStreaming = false;
-  const te = R.deliver.noteTurnEnd(R.session); await sleep(8);
+  const te = R.deliver.noteTurnEnd(R.session); await sleep(8); await onWire(R);
   R.deliver.redactStash((e) => (e && /secret/.test(String(e.text)) ? { text: CLEARED, fromName: CLEARED } : null), { jobIds: [R.job.id] });
   release(); await te; await sleep(8);
   judge('S15 a clear mid-flight: the frame carried the words, the card draws the sentence with recorded = the frame, the clear said', { table: tableRun([['turn-end'], ['clear-single'], ['post-ok']]), engine: eng(R, id), owner: { ...ownerSeen(R), frameHasSecret: /secret/.test(R.posts[0] || ''), cardHasSecret: /secret/.test(R.cards[0] && R.cards[0].text || ''), recordedIsFrame: R.cards[0] && R.cards[0].recorded === R.posts[0], said: R.logs.some((l) => /cleared while its frame was on the wire/.test(l)) }, expect: { frameHasSecret: true, cardHasSecret: false, recordedIsFrame: true, said: true, frames: 1, ledger: ['job-notification'], park: 0 } });
@@ -1671,8 +1673,8 @@ scenarios.push(['S21', async () => {
   let release; const gate = new Promise((res) => { release = res; });
   R.answerAll(async () => { await gate; return OK_R4(); });
   R.session._isStreaming = false;
-  const p1 = R.deliver.noteTurnEnd(R.session); await sleep(5);
-  const p2 = R.deliver.noteTurnEnd(R.session); await sleep(5);
+  const p1 = R.deliver.noteTurnEnd(R.session); await sleep(5); await onWire(R);
+  const p2 = R.deliver.noteTurnEnd(R.session); await sleep(5); await onWire(R);
   release(); await p1; await p2; await sleep(5);
   judge('S21 two turn ends around one slow post: ONE frame, ONE charge, one delivered line', { table: tableRun([['turn-end'], ['turn-end'], ['post-ok']]), engine: eng(R, id), owner: ownerSeen(R), expect: { frames: 1, ledger: ['job-notification'], park: 0, log: 'message ok via message r1' } });
 }]);
@@ -1762,7 +1764,7 @@ scenarios.push(['S29', async () => {
   let release; const gate = new Promise((res) => { release = res; });
   R.answerAll(async () => { await gate; return OK_R4(); });
   R.session._isStreaming = false;
-  const te = R.deliver.noteTurnEnd(R.session); await sleep(5);
+  const te = R.deliver.noteTurnEnd(R.session); await sleep(5); await onWire(R);
   R.deliver.closeRetries();
   const settled = R.deliver.settleRetries(2000);   // park-landing: bare — the graceful stop's own wait after closeRetries, the leg reads it
   release(); await te; const n = await settled;
@@ -1834,11 +1836,11 @@ section('\n§7 verify r4: a hit during a flight; the copy that gives way; a cloc
     let resolveA = null; const gateA = new Promise((res) => { resolveA = res; });
     R.setAnswer(async (p, text) => { if (/e1 words/.test(text) && !/e2 words/.test(text)) { await gateA; return OKr(); } return { ok: false, reason: 'timeout', phase: 'connect', transient: true }; });
     const t0 = R.now();
-    const pA = R.advance(30_000); await sleep(5);
+    const pA = R.advance(30_000); await sleep(5); await onWire(R);
     ok(R.deliver.retryInFlightCount() === 1, '(a) frame A in flight (the timer at +30 s)');
     const r2 = await R.deliver.deliverToConversation(R.cid, 'e2 words', { kind: 'notification', spendReason: 'job-notification', retry: { producer: 'test', meta: { jobId: 'jb-2' } } });
     R.session._isStreaming = false;
-    const te = R.deliver.noteTurnEnd(R.session); await sleep(5);
+    const te = R.deliver.noteTurnEnd(R.session); await sleep(5); await onWire(R);
     ok(r2.parked === true && R.deliver.retryCount(R.cid) === 2 && R.posts.length === 0, '(a) e2 parked during the flight; the turn end waits behind it (nothing posted yet)');
     R.setAnswer(async () => OKr());
     R.setNow(R.now() + 5000); resolveA(); await pA; await te; await sleep(5);
@@ -1931,7 +1933,7 @@ section('\n§7 verify r4: a hit during a flight; the copy that gives way; a cloc
     for (let i = 1; i <= 30; i++) { await park('flying-' + i); track(); }
     let hold = null; R.setAnswer((p, text) => (/flying/.test(text) ? new Promise((res) => { hold = res; }) : { ok: false, reason: 'timeout', phase: 'connect', transient: true }));
     R.session._isStreaming = false;
-    const te = R.deliver.noteTurnEnd(R.session); await sleep(5);
+    const te = R.deliver.noteTurnEnd(R.session); await sleep(5); await onWire(R);
     for (let i = 1; i <= 30; i++) { await park('waiting-' + i); track(); }
     const peek = R.deliver.retryPeek(R.cid);
     ok(peek.length === 90 && peek.filter((e) => e.ho).length === 30 && peek.filter((e) => e.inflight).length === 30 && !R.events.some((e) => e.ev === 'fell'), '(d) 30 claimed + 30 in flight + 30 waiting = 90 in the file, nothing evicted');
@@ -2459,7 +2461,7 @@ await (async () => {
     R.sessions = new Map([['w1', R.session]]);
     let now = Date.now(); const timers = [];
     R.clock = { now: () => now, setTimeout: (fn, ms) => { const t = { at: now + ms, fn }; timers.push(t); return t; }, clearTimeout: (t) => { if (t) t.dead = true; } };
-    R.advance = async (ms) => { const end = now + ms; for (;;) { const due = timers.filter((t) => !t.dead && !t.fired && t.at <= end).sort((a, b) => a.at - b.at)[0]; if (!due) break; now = Math.max(now, due.at); due.fired = true; await due.fn(); await new Promise((r) => setImmediate(r)); } now = end; };
+    R.advance = async (ms) => { const end = now + ms; for (;;) { const due = timers.filter((t) => !t.dead && !t.fired && t.at <= end).sort((a, b) => a.at - b.at)[0]; if (!due) break; now = Math.max(now, due.at); due.fired = true; await due.fn(); await stampsHanded(R.deliver, R.parkFile); await new Promise((r) => setImmediate(r)); } now = end; };
     let answer = MISS;
     R.setAnswer = (fn) => { answer = fn; };
     R.jdir = path.join(dir, 'jobs'); fs.mkdirSync(R.jdir, { recursive: true });

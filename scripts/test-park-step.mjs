@@ -22,7 +22,7 @@ import { createRequire } from 'node:module';
 import { scratchDir } from './scratch.mjs';
 import { mutantCopies } from './mutant-copy.mjs';
 import { verdictOf } from './lib/check.mjs';
-import { parkLanding, PARK_LANDING_MS, heldParkWriter, HOLD_MS, SPELL_OPENS, SPELL_ENDS } from './lib/park-landing.mjs';
+import { parkLanding, stampsHanded, PARK_LANDING_MS, heldParkWriter, HOLD_MS, SPELL_OPENS, SPELL_ENDS } from './lib/park-landing.mjs';
 const require = createRequire(import.meta.url);
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 let pass = 0, fail = 0;
@@ -197,7 +197,7 @@ function rig(CDx, name, { held = false } = {}) {   // held: the class's planted 
   const sessions = new Map([['w1', session]]);
   let now = NOW; const timers = [];
   const clock = { now: () => now, setTimeout: (fn, ms) => { const t = { at: now + ms, fn }; timers.push(t); return t; }, clearTimeout: (t) => { if (t) t.dead = true; } };
-  async function advance(ms) { const until = now + ms; while (true) { const due = timers.filter((t) => !t.dead && !t.fired && t.at <= until).sort((a, b) => a.at - b.at)[0]; if (!due) break; now = Math.max(now, due.at); due.fired = true; await due.fn(); await sleep(0); } now = until; }
+  async function advance(ms, { landings = !held } = {}) { const until = now + ms; while (true) { const due = timers.filter((t) => !t.dead && !t.fired && t.at <= until).sort((a, b) => a.at - b.at)[0]; if (!due) break; now = Math.max(now, due.at); due.fired = true; await due.fn(); if (landings) await stampsHanded(R.deliver, R.parkFile, R.writer); await sleep(0); } now = until; }   // B-574d (主开发 r15177): a stamp is waited for off the loop — a fired timer's post is handed at its landing (held: the control's own clock, leaping as the old one)
   let holdSeq = 0, refuse = null;
   const mk = () => { const d = CDx.create({ dataDir: dir, ...(H ? { writer: H.W } : {}), activeSessions: sessions, serverSetting: () => undefined, peerMsg: { findPeer: (c) => PM.findPeer(c, reg), postToPeer: async (p, text) => { calls.push(text); const r = await answerFor(text)(text); if (r.ok) posts.push(text); return r; }, postChannelEvent: async () => ({ ok: false }) },
     authorizeSpend: (req) => { authorized.push(req.reason); if (refuse) return { ok: false, why: refuse, detail: refuse + ' reached', retryAfter: 60000, identity: { key: 'acct', name: 'Work' }, limits: { perIdentityHour: 30 } }; return { ok: true, identity: { key: 'acct', name: 'Work' }, hold: 'h' + (++holdSeq), reason: req.reason }; }, noteSpend: (rec) => ledger.push({ reason: rec.reason, hold: rec.hold }), releaseSpend: (rec) => releases.push(rec.hold),
@@ -236,7 +236,7 @@ async function enter(CDx, state, { held = false, old = false } = {}) {   // old:
 }
 const sibling = (R, n) => R.notify('sibling-' + n + ' ' + 'x'.repeat(8));
 // 主开发 r10834 / r10838 — A POSTING SETUP WAITS ON ITS FACT: the frame HANDED to the poster, through the one helper
-// (scripts/lib/park-landing.mjs). A post whose claim stamp missed its own 500 ms budget is put back, never posted (r9100 (a)) — the
+// (scripts/lib/park-landing.mjs). A post whose claim stamp missed its own bound is put back, never posted (r9100 (a)) — the
 // deliverer says so by its attempt event «stamp-not-landed»; the writer's landing re-arms it at this same instant and the clock fires
 // it here. The wait ends on a fact: the frame handed; or the attempt ended with nothing put back (the engine's own answer, compared with
 // the table as before); or PARK_LANDING_MS passed — the cell NOT FORMED, by name, never compared (at load 40 the old setup's 2 ms
@@ -255,7 +255,7 @@ async function formWire(ctx, c0, e0) {
       if (n === fired) return 'none';
       fired = n;
       await parkLanding(R.deliver, R.parkFile, R.writer); for (let i = 0; i < 3; i++) await new Promise((r) => setImmediate(r));   // the landing's own turns: the frame re-armed
-      ctx.pending = R.advance(0); watch(ctx.pending);
+      ctx.pending = R.advance(0, { landings: true }); watch(ctx.pending);
     }
     await sleep(2);
   }
@@ -331,14 +331,14 @@ const DRIVABLE = STATES.filter((s) => !TERMINAL.has(s));
   // the composed cells the driver could not isolate are said as such
   ok(true, '(a) …× spend-refused is driven as [boot, spend-refused] (a hold inside its TTL is never re-judged, and one never crosses a process; an entry on the wire at a boot is may-have-landed first)');
   // 主开发 r10834 / r10838 — THE CONTROL BY PLACEMENT, the class's held writer at the setup's claim stamp (its write held HOLD_MS, past the
-  // stamp's own 500 ms budget, then served): the OLD setup (the timer fired, 2 ms, read) reads the entry «waiting» where it means
+  // stamp's own bound by placement, then served): the OLD setup (the timer fired, 2 ms, read) reads the entry «waiting» where it means
   // «inflight» — its frame put back, never handed; the CURED setup takes «inflight» from the frame handed to the poster
   {
     const oldC = await enter(CD, 'inflight', { held: true, old: true }), curC = await enter(CD, 'inflight', { held: true });
     const o = { held: oldC.R.H.st.held, state: stateOf(oldC.R, oldC.id), handed: handedSince(oldC.R, oldC.c0) }, c = { held: curC.R.H.st.held, state: stateOf(curC.R, curC.id), handed: handedSince(curC.R, curC.c0), unformed: curC.unformed || null };   // handed SINCE the setup began
     for (const x of [oldC, curC]) { try { if (x.resolve) x.resolve({ ok: true, phase: 'written' }); } catch { } }
     ok(o.held === 1 && o.state === 'waiting' && !o.handed && c.held === 1 && c.state === 'inflight' && c.handed && !c.unformed,
-      `(a) CONTROL — the setup's claim stamp held ${HOLD_MS} ms past its budget: the OLD setup reads «${o.state}» (its frame put back, never handed) where it means «inflight»; the CURED one reads «${c.state}», the frame handed to the poster`, JSON.stringify({ o, c }));
+      `(a) CONTROL — the setup's claim stamp held ${HOLD_MS} ms, past its bound by placement: the OLD setup reads «${o.state}» (its frame put back, never handed) where it means «inflight»; the CURED one reads «${c.state}», the frame handed to the poster`, JSON.stringify({ o, c }));
   }
 }
 
@@ -411,7 +411,7 @@ console.log('\n§5 the door census: every engine door is a table event, every ev
     ['the landing', CDS, /emitRetry\('delivered', cid, e, \{ lane: 'message', peerName: peer\.name \|\| null/, ['post-ok']],
     ['the transient miss: rescheduled', CDS, /if \(keep\.length\) rescheduleMany\(keep\.filter\(\(e\) => retry\[cid\] && retry\[cid\]\.includes\(e\)\), clock\.now\(\) \+ step, why\);/, ['post-refused-transient']],
     ['the final miss', CDS, /fellRetry\(e, 'not-running', attempt\.reason\)/, ['post-refused-final']],
-    ['the stamp on disk before the post', CDS, /writeRetryNow\([^)]*\)[^{\n]*\{   \/\/ the claim door: a process that dies inside the post leaves the stamp/, ['server-death-mid-post']],   // B-574d U4: the stamp's door names itself (the answer lane's synchronous wait); r9100 (a): it reads what its write came back with
+    ['the stamp on disk before the post', CDS, /const back = await stampedFor\(cid, shown, now, 'the post\\'s claim stamp'\);   \/\/ the claim door: a process that dies inside the post leaves the stamp/, ['server-death-mid-post']],   // B-574d (主开发 r15177): handed and waited for off the loop; r9100 (a): it reads what its write came back with
     ['the graceful stop', CDS, /function settleRetries\(maxMs = 5000\)/, ['graceful-stop-mid-post']],
     ['the poster\'s own bound', PMS, /const POST_BOUND_MS = POST_TIMEOUT_MS \+ WRITE_GRACE_MS \+ FLUSH_GRACE_MS;/, ['poster-never-answers']],
     ['the boot: an inflight stamp', CDS, /if \(e\.inflight\) \{ notes\.push\(/, ['boot-inflight']],

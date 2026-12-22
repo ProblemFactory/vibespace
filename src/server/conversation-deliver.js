@@ -112,7 +112,7 @@ const RETRY_CAP = STASH_CAP;   // the hand-over's sender (src/notification-sende
 // cannot name. It is charged to a NAMED bucket (`host:<id>` / `unattributed`)
 // rather than guessed at or waved through — the instance/day ceiling still
 // applies to it, and the name says what we do not know.
-function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activeSessions, emitPeerCard, authorizeSpend = null, noteSpend = null, releaseSpend = null, keepSpendHolds = null, reservationState = null, waitingReservations = null, waitingOverCap = null, onStashChange = () => { }, log = () => { }, retryClock = null, renderBatch = null, writer = null, clearLandMs = 20000 }) {   // renderBatch (verify r1 N1d): the hand-over's renderer (agent-routes renderMsgStash), injected — a batch of parked entries goes out as ONE frame in its shape
+function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activeSessions, emitPeerCard, authorizeSpend = null, noteSpend = null, releaseSpend = null, keepSpendHolds = null, reservationState = null, waitingReservations = null, waitingOverCap = null, onStashChange = () => { }, log = () => { }, retryClock = null, renderBatch = null, writer = null, clearLandMs = 20000, stampLandMs = 3000 }) {   // renderBatch (verify r1 N1d): the hand-over's renderer (agent-routes renderMsgStash), injected — a batch of parked entries goes out as ONE frame in its shape
   const stashFile = path.join(dataDir, 'msg-stash.json');
   // B-f276 family (主开发 r3003 (a), lane hub-loop-stalls): THE STORE-READ LAW (src/store-read-hold.js). The release read ANY failure of
   // this file — a failed read, torn bytes — as an EMPTY stash, and the next write (the hub's own stop, any stash or drain) wrote it
@@ -334,11 +334,11 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
   }
   // B-574d SET TWO (lane lg-store-writes, 主开发 r15056) — A DOOR THAT ANSWERS AT ONCE WAITS A SHORT TIME, ONCE A SPELL. The writer's own bound is
   // a third of the stop's grace (30 s under systemd, 10 s in a pod): on a storage that does not answer, ONE message to a conversation held the
-  // whole loop that long, and the next message again. Now such a door waits AT_ONCE_MS at most — one number for the list and the park, the
-  // stamps' own (r9181). A wait that RAN OUT (the write still in flight; a write that FAILED answers at once and opens nothing) opens the
+  // whole loop that long, and the next message again. Now such a door waits AT_ONCE_MS at most — one number for the list and the park. A wait that RAN OUT (the write still in flight; a write that FAILED answers at once and opens nothing) opens the
   // file's SPELL: inside it a door hands its write and answers «not on disk yet» at once. The spell ends at the file's first landing, but
   // never before SPELL_FLOOR_MS from the miss: a disk that takes 600 ms a write would end it at every landing and the next door would pay
-  // again. So these doors hold the loop one bound in thirty seconds at most, for each file. The stamps before a post read the same fact.
+  // again. So these doors hold the loop one bound in thirty seconds at most, for each file. A stamp before a post waits off the loop
+  // (stampLanded); one that missed its bound opens the park's spell for the doors too.
   // A wait spent behind ANOTHER store's hung write opens the spell too: no door asks again inside it, and the writer's own clock moves
   // that write aside at one second (store-writer.js watchHung), so what was handed here goes on
   const AT_ONCE_MS = 500, SPELL_FLOOR_MS = 30000;
@@ -346,10 +346,9 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
   const nowMs = () => (retryClock || performance).now();   // the machine's steady clock: a wall clock set back would keep a spell open for as long as the step
   const openSpell = (file) => { const was = spells.get(file), s = { at: nowMs(), landed: false, again: !!was && was.landed && nowMs() - was.at < SPELL_FLOOR_MS }; spells.set(file, s); if (file !== stashFile && file !== retryFile) SW().afterLanding(file, () => { s.landed = true; }, { what: 'the end of a wait that ran out', timeoutMs: null }); };   // the list and the park say their own landing (spellLanded)
   const spellLanded = (file) => { const s = spells.get(file); if (s) s.landed = true; };
-  const spellStuck = (file) => { const s = spells.get(file); return !!s && !s.landed; };   // the write a wait ran out on has not landed since
-  // a stamp alone waits again after a landing (r9153). `again`: that wait ran out too, inside the floor of the one before it — a disk that
-  // lands every write later than a post waits for it: each landing started the post, whose wait held the loop again, for as long as the
-  // disk stayed slow. Then the rest of the floor stands for the stamps as well → the milliseconds left of it, 0 when none does
+  // a stamp alone waits again after a landing (r9153), off the loop (stampLanded). `again`: that wait ran out too, inside the floor of the one
+  // before it — a disk that lands every write later than a post waits for it: each landing started the post again, a write and an event at
+  // each, for as long as the disk stayed slow. Then the rest of the floor stands for the stamps → the milliseconds left of it, 0 when none does
   const slowLeft = (file) => { const s = spells.get(file); return s && s.again ? Math.max(0, s.at + SPELL_FLOOR_MS - nowMs()) : 0; };
   const inSpell = (file) => { const s = spells.get(file); if (!s) return false; if (!s.landed || nowMs() - s.at < SPELL_FLOOR_MS) return true; spells.delete(file); return false; };
   const ranOut = (left) => !!left && /still held by the storage|^the bound was spent$/.test(String(left.why || ''));
@@ -795,10 +794,15 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
         // THE WORDS ARE ON THE WIRE (verify r2, reproduced): an entry whose frame is in flight carried the words before the
         // clear — the clear cannot recall them (the CLI's transcript holds the frame). SAID here, and the landing card is
         // built from the entries' words as they stand (the cleared sentence), with `recorded` = the frame as written
-        if (e.inflight) { e.clearedInFlight = true; log(`[deliver] ${cid}: ${e.id} was cleared while its frame was on the wire — the frame carried the words before the clear (the transcript keeps them); the card will draw the cleared sentence`); }
+        // …unless its stamp is still waited for (B-574d r15177): nothing left yet, and that frame is rendered anew
+        if (stamping.has(e)) stamping.set(e, true);
+        else if (e.inflight) { e.clearedInFlight = true; log(`[deliver] ${cid}: ${e.id} was cleared while its frame was on the wire — the frame carried the words before the clear (the transcript keeps them); the card will draw the cleared sentence`); }
         n++; parked++; touched.add(cid);
       }
     }
+    // AN OWED WAKE'S WORDS ARE ITS PRODUCER'S, rendered before its stamp was waited for: its entry holds none of them for a matcher to read, so ANY
+    // clear meanwhile has its frame rendered anew (B-574d r15177)
+    for (const e of stamping.keys()) if (isOwed(e)) stamping.set(e, true);
     // THE PARK'S HANDING COPY TOO (the census cure's hunt, finding 9 — 主开发 19:44Z: the clear reaches the parked copy too): an entry
     // that left the park for the jobs store is still WRITTEN into msg-retry.json until its taker's store lands (`handing`) — the same
     // matcher rewrites it, so a kill before that landing never brings the cleared words back from the file at the next boot
@@ -1050,9 +1054,9 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
   //  · A DOOR THAT ANSWERS «parked» AT ONCE (writeRetryNow — handed, then the writer's synchronous flush on its answer lane, bounded: it
   //    waits at most for one small write of that lane, never a large store's): a delivery's park, a paced wake's park and its move, a
   //    stopped conversation's first wake, a person's clear; not landed at the bound = owed (it lands by itself);
-  //  · A STAMP ON DISK BEFORE A POST (R4: the plain post's claim, the ladder's post, the resume line's posting mark) WAITS as a park does:
-  //    writeRetryNow — «the first park and the in-flight stamp stay synchronous (durable before anything acts on them)», now SYNCED and
-  //    on the answer lane (never behind a large store's write); a stamp not landed at the bound is owed (it lands by itself).
+  //  · A STAMP ON DISK BEFORE A POST (R4: the plain post's claim, the ladder's post, the resume line's posting mark): handed, its own
+  //    landing waited for OFF the loop (stampLanded, B-574d r15177: it was a synchronous wait as a park's), on the answer lane (never behind a
+  //    large store's write); not landed at the bound = the post does not go, the stamp is owed (it lands by itself).
   // ONE WRITER OF THE FILE: the bytes are made when the writer TAKES them (memory is the truth; the `handing` entries ride them). A failed
   // write is said ONCE A SPELL with what it holds (主开发 r5164 (2)) and written again by the writer on its own clock — the park's own
   // clock is gone.
@@ -1094,20 +1098,12 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
   }
   /** A DOOR THAT ANSWERS «parked» AT ONCE: handed, then the writer's synchronous flush of the park on its answer lane (bounded). → landed
    *  now; not landed at the bound = owed (its write lands by itself) */
-  // 主开发 r9181 — THE STAMP's OWN BUDGET: the three stamp doors (the plain post's claim, the ladder's post, the resume line's posting
-  // mark) wait at most AT_ONCE_MS for the park's landing, never the writer's sync bound (a third of the stop grace: 30 000 ms under
-  // systemd, 10 000 ms in a pod). The long wait buys nothing since r9100: a stamp that did not land means the post is put back, so a
-  // stamp that misses its budget opens the spell exactly as a failed one does, and the landing posts it. A healthy landing of the park
-  // took a median of 0.80 ms and at the longest 33.65 ms over twenty landings of a 10 KB park on the test kit at load 37 (the measure
-  // test-msg-retry-held ⑮ prints at every run): the budget is thirteen times the longest.
-  // B-574d SET TWO (主开发 r15056): every other door that answers «parked» at once waits the same AT_ONCE_MS (the list's own number, above), once a
-  // spell. ONE FACT, READ BY BOTH: a wait that ran out here, a stamp's or a door's, opens the park's spell — a door inside it hands its write
-  // and does not wait; a stamp is put back at once while the write that ran out has not landed (its own rules, r9153, stay: the landing
-  // starts every put-back frame, so after a landing a stamp may wait again — once: a second miss inside the floor waits for the floor's end,
-  // `slowLeft`). The stop alone keeps the writer's bound (`budgetMs: null`)
-  const STAMP_FLUSH = { budgetMs: AT_ONCE_MS, stamp: true };
-  const writeRetryNow = (waitedBy = 'msg-retry.json: a park that answers at once', { budgetMs = AT_ONCE_MS, stamp = false } = {}) => {
-    const skip = !stamp && budgetMs > 0 && inSpell(retryFile);
+  // B-574d SET TWO (主开发 r15056): it waits AT_ONCE_MS at most (the list's own number, above), once a spell: inside it a door hands its write and
+  // does not wait. A stamp that missed its own bound (stampLanded, below) opens the same spell. A healthy landing of the park took a median
+  // of 0.80 ms and at the longest 33.65 ms over twenty landings of a 10 KB park on the test kit at load 37 (the measure test-msg-retry-held ⑮
+  // prints at every run): the bound is thirteen times the longest. The stop alone keeps the writer's bound (`budgetMs: null`)
+  const writeRetryNow = (waitedBy = 'msg-retry.json: a park that answers at once', { budgetMs = AT_ONCE_MS } = {}) => {
+    const skip = budgetMs > 0 && inSpell(retryFile);
     if (!handRetry() || skip) return false;
     let r = null;
     try { r = SW().flushSync([retryFile], { waitedBy, ...(budgetMs > 0 ? { budgetMs } : {}) }); } catch (e) { retryWritten(false, e); return false; }
@@ -1121,6 +1117,25 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
     if (retryHeld) return Promise.resolve(false);
     if (!SW().pending(retryFile)) return Promise.resolve(true);
     return SW().durable(retryFile, { timeoutMs }).then((ok) => !!ok, () => false);
+  };
+  /** THE PARK's STATE AS IT IS AT THIS CALL, ITS OWN LANDING — handed, never flushed → a wait `({timeoutMs}) → Promise<boolean>`: on disk by then?
+   *  (never the park's newest state: a later change still on its way takes nothing back; a write that FAILED answers false at once). HELD: null */
+  const handedLanding = (what) => {
+    if (!handRetry()) return null;
+    let landed = false;
+    const own = SW().afterLanding(retryFile, () => { landed = true; }, { what, timeoutMs: null });
+    return ({ timeoutMs = 3000 } = {}) => (landed ? Promise.resolve(true) : Promise.race([own, SW().durable(retryFile, { timeoutMs })]).then(() => landed, () => landed));
+  };
+  // B-574d (主开发 r15177) — A STAMP BEFORE A POST IS WAITED FOR OFF THE LOOP: the three stamps (the plain post's claim, the ladder's post, the resume
+  // line's posting mark) are handed and their own landing awaited, `stampLandMs` (3 s) at most, as a hand-over's claim waits. r9181 gave them
+  // 500 ms ON the loop, and a disk that took 700 ms for each write never posted a parked notice by itself. Not landed at the bound, or its
+  // write FAILED: the post does not go (r9100), the spell opens and the landing starts it again (r9153). A HELD park (never written over, by
+  // design): true, its stamp is not tried — the hold's own law
+  const stampLanded = async (what) => {
+    const wait = handedLanding(what);
+    if (!wait || await wait({ timeoutMs: stampLandMs })) return true;
+    if (!parkFailing) openSpell(retryFile);   // late, never failed: the doors wait for nothing meanwhile either
+    return false;
   };
   // BOOT: the previous process's holds are gone (the guard is in-memory) — every parked entry is re-judged at its
   // next attempt. An entry stamped `inflight` was being posted when that process stopped: its frame MAY HAVE LANDED
@@ -1479,7 +1494,9 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
       // due at once and runs in this conversation's attempt, here
       const d = dueOf(cid);
       if (d.length && d.every(aside)) { asideHeld(cid); if (!dueOf(cid).some((e) => !aside(e))) continue; }
+      putBackNow.delete(cid);
       await runAttempt(cid, 'timer');   // one frame per conversation: a due entry carries the not-yet-due ones along
+      if (putBackNow.delete(cid)) await runAttempt(cid, 'timer');   // B-574d (r15177): its ground moved while its stamp was waited for: judged again NOW, once a sweep (a second put-back is the belt's)
     }
     // THE BELT (verify r1): an entry still due after its conversation's pass was not moved by anything above — it is
     // paced to the first step, never left to re-arm the timer at 0 ms (a hot loop is the one failure a park must not have)
@@ -1873,6 +1890,8 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
         // LOOK AGAIN (主开发 12:46Z): the wake joined a resume already in the line (a key's) — its answer was no delivery's; the
         // next attempt finds it running (the words ride its next turn) or puts it on the line anew. Bounded: the third ends it.
         if (r && r.outcome === 'again' && (e.agains = (Number(e.agains) || 0) + 1) < 3) { e.nextAt = clock.now(); handRetry(); scheduleRetry(); return; }
+        // B-574d (主开发 r15177): the hub's stop began while its mark was waited for — no miss of the disk: owed as it stands, its own resume marked, for the next start
+        if (r && r.outcome === 'not-posted' && r.code === 'hub-stopping') { if (e.attempts.length && e.attempts[e.attempts.length - 1].phase === 'line') e.attempts.pop(); if (r.sessionId) markResumed(e, r); e.nextAt = clock.now(); handRetry(); return; }
         if (r && r.outcome === 'not-posted') { if (e.attempts.length && e.attempts[e.attempts.length - 1] && e.attempts[e.attempts.length - 1].phase === 'line') e.attempts.pop(); if (r.sessionId) markResumed(e, r, { miss: true }); stampNotLanded(cid, [e], 'the resume line\'s hand-over'); return; }   // r9100 (a): its posting mark did not land — never handed over; r10846: the wake's OWN resume marked (its next attempt hands over to that session)
         // the stores chain's two roads (主开发 02:59Z): refused ONLY because the boot's re-adoption of the machines' left-running conversations has
         // not settled — the wake STAYS OWED (kept on disk, marked), runs ONCE at the settle (readoptSettled), never on a timer; the row says so
@@ -1893,14 +1912,17 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
   function endedAnswerOf(cid) { return endedAnswers.get(cid) || null; }
   /** THE POSTING MARK (主开发 14:26Z): the start is about to post the wake's hand-over — the entry is stamped durably, NOW, so a hard kill
    *  before its end leaves «maybe delivered» at the next boot, never a second resume. → true when the entry was marked. */
-  function markEndedPosting(cid) {
+  async function markEndedPosting(cid) {
     const e = (retry[cid] || []).find((x) => isEnded(x) && x.inflight);
     if (!e) return false;
     // r10937 F3: the LAST DOOR before the frame asks the same reader of another hand — a turn that started after the rung judged (a
     // boot before the live sessions were adopted, a person's message during the inbox wait): its words ride that turn, no frame, no charge
-    if (e.resumedAs && e.resumedAs.sessionId && otherHandOf(cid, e.resumedAs, null)) return 'another-hand';
+    const another = () => !!(e.resumedAs && e.resumedAs.sessionId && otherHandOf(cid, e.resumedAs, null));
+    if (another()) return 'another-hand';
     e.posting = clock.now();
-    if (stampSpellOpen() || (!writeRetryNow('msg-retry.json: the resume line\'s posting mark', STAMP_FLUSH) && !retryHeld)) { delete e.posting; return 'not-landed'; }   // R4: on disk before the hand-over — a stamp that waits (the answer lane); r9100 (a): the line does not hand over
+    if (stampSpellOpen() || !await stampLanded('the resume line\'s posting mark')) { delete e.posting; return 'not-landed'; }   // R4: on disk before the hand-over; r9100 (a): the line does not hand over
+    // …and again once the mark landed: the loop turned meanwhile (B-574d r15177). The hub's stop began: no frame leaves after it, the next start hands it over
+    if (retryClosed || another()) { delete e.posting; handRetry(); return retryClosed ? 'closing' : 'another-hand'; }
     return true;
   }
   /** THE RECORD SAYS WHAT HAPPENED (piece 7, place-8 follow-up — 主开发 2026-11-20 04:50Z): a wake whose start answered AFTER the line's
@@ -2284,13 +2306,8 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
     if (ladderRoad) {
       const one = shown.length === 1 ? wordsOf(shown[0]) : null;
       const ladderOpts = one ? { kind: one.kind, spendReason: shown[0].spendReason, fromName: one.fromName || null, cardText: one.cardText || null, ...(one.group ? { group: one.group } : {}), ...(one.channel ? { channel: one.channel } : {}) } : { kind: 'notification', spendReason: shown[0].spendReason, fromName: FROM_NAME, cardText: stashSummary.handoverCardText(shown.length, frame.body, { why: stashSummary.HELD_WHY.paced }) };
-      for (const e of shown) e.inflight = now;
-      if (stampSpellOpen() || (!writeRetryNow('msg-retry.json: the ladder\'s post stamp', STAMP_FLUSH) && !retryHeld)) {   // R4: on disk before the post — a stamp that waits (the answer lane); r9100 (a): not landed ⇒ not posted
-        for (const e of shown) delete e.inflight;
-        giveBack({ attempted: false });
-        stampNotLanded(cid, shown, 'the ladder\'s post');
-        return;
-      }
+      const back = await stampedFor(cid, shown, now, 'the ladder\'s post stamp');   // R4: on disk before the post; r9100 (a): not landed ⇒ not posted
+      if (back) { giveBack({ attempted: false }); putBack(cid, shown, back, 'the ladder\'s post'); return; }
       let r;
       try { r = await deliverToConversation(cid, frame.text, ladderOpts); }
       catch (err) { r = { ok: false, reason: err.message }; }
@@ -2346,18 +2363,20 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
       charged = { reason: spendReason, identity: (v && v.identity) ? { key: v.identity.key, name: v.identity.name || v.identity.key } : identity, hold: (v && v.hold) || null, holdAt: now };
       shown[0].charged = charged;   // ONE entry carries the frame's fresh verdict (the others keep their own, released on landing)
     }
-    for (const e of shown) e.inflight = now;
-    if (stampSpellOpen() || (!writeRetryNow('msg-retry.json: the post\'s claim stamp', STAMP_FLUSH) && !retryHeld)) {   // the claim door: a process that dies inside the post leaves the stamp, the next boot says so (R4: a stamp that waits — the answer lane); r9100 (a): a stamp that did not land ⇒ the post does not go (its fresh charge given back)
-      for (const e of shown) delete e.inflight;
+    const back = await stampedFor(cid, shown, now, 'the post\'s claim stamp');   // the claim door: a process that dies inside the post leaves the stamp, the next boot says so (R4); r9100 (a): a stamp that did not land ⇒ the post does not go (its fresh charge given back)
+    // the inbox it has NOW: its CLI may have started again while the stamp was waited for — or it ENDED: no post, and the attempt that follows at once says so by today's own road (no live inbox: its words are kept)
+    const to = back ? null : peerMsg.findPeer(cid);
+    if (!to) {
       if (charged && charged.holdAt === now && shown[0].charged === charged) { releaseHoldOf(shown[0]); shown[0].charged = null; }   // only THIS attempt's fresh verdict
       giveBack({ attempted: false });
-      stampNotLanded(cid, shown, 'the post');
+      for (const e of shown) delete e.inflight;
+      putBack(cid, shown, back || { at: clock.now(), why: 'no-inbox' }, 'the post');
       return;
     }
     const busy = busyOf(cid);
     const undo = armTurnFor(cid);
     let r;
-    try { r = await peerMsg.postToPeer(peer, frame.text); } catch (err) { r = { ok: false, reason: err.message, transient: false }; }
+    try { r = await peerMsg.postToPeer(to, frame.text); } catch (err) { r = { ok: false, reason: err.message, transient: false }; }
     for (const e of shown) delete e.inflight;
     if (r && r.ok) {
       lastPostAt.set(cid, clock.now());
@@ -2421,20 +2440,42 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
   // A HELD park (its file unreadable: B-f276) keeps its own law — nothing is written over it BY DESIGN, so its stamp is never tried;
   // what a restart re-delivers then is the hold's own legs' (the older file's wake finds the claim empty) — the money point is a write
   // that was TRIED and did not land (failed, or held past the answer lane's bound)
-  // 主开发 r9153 — A STALL MUST NOT MULTIPLY THE LOOP's WAITS. Each stamp is a synchronous flush on the answer lane, bounded by the store
-  // writer's sync bound (a third of the stop grace: 30 000 ms under systemd's 90 s, 10 000 ms in a pod's 30 s). So the wait is paid ONCE A
+  // 主开发 r9153 — A STALL MUST NOT MULTIPLY THE WAITS (each stamp's was a synchronous flush then; off the loop since B-574d r15177, where a sweep
+  // of many conversations would still wait one bound after the other). So the wait is paid ONCE A
   // SPELL: after a stamp did not land, while the park's write is still pending at the writer or failing, a post of ANY conversation is put back
-  // at once with NO synchronous flush; the LANDING (the writer's own word that the park is on disk again) ends the spell and starts every
+  // at once with NO wait; the LANDING (the writer's own word that the park is on disk again) ends the spell and starts every
   // put-back frame; the step is only the fallback and grows within a spell (5 s doubled to 60 s, a conversation's own tries); said ONCE a
   // spell — its opening, and its end with the count
   const STAMP_STEP_MS = 5000, STAMP_STEP_MAX_MS = 60000;
   let stampSpell = null;   // { at, n, entries } while a stamp did not land
   const stampTries = new Map();   // cid → put-backs in this spell
-  const stampSpellOpen = () => (!!stampSpell && (!!parkFailing || !!SW().pending(retryFile))) || spellStuck(retryFile) || slowLeft(retryFile) > 0;   // B-574d: …or a door's wait ran out on the park and that write has not landed since, or two waits in a row ran out inside the floor
+  const stampSpellOpen = () => (!!stampSpell && (!!parkFailing || !!SW().pending(retryFile))) || slowLeft(retryFile) > 0;   // B-574d: …or two stamps in a row missed their bound inside the floor
+  // B-574d (主开发 r15177) — THE LOOP TURNS WHILE A STAMP IS WAITED FOR, so what the post was made from may have changed when it lands. Its entries
+  // stand `inflight` meanwhile: no prompt, no hand-over and no other attempt takes them. → null: on disk and nothing changed, the post goes;
+  // else why it is put back (`at`: when it is tried again) — LATE: the stamp did not land (r9100); the park SHUT: no post leaves after the stop
+  // began; a CLEAR reached an entry: the frame was rendered before it, so it is rendered anew (never the cleared words); another road POSTED
+  // to this conversation: the floor again, never two posts inside it
+  const stamping = new Map();   // entry → a clear reached it while its stamp was waited for
+  async function stampedFor(cid, entries, at, what) {
+    for (const e of entries) { e.inflight = at; stamping.set(e, false); }
+    const landed = !stampSpellOpen() && await stampLanded(what);
+    const cleared = entries.filter((e) => stamping.get(e)).length;
+    for (const e of entries) stamping.delete(e);
+    const floor = lastPostAt.has(cid) ? lastPostAt.get(cid) + RETRY_FLOOR_MS : 0;
+    const back = retryClosed ? { at: clock.now(), why: 'the hub stops' } : !landed ? { late: true } : cleared ? { at: clock.now(), why: 'cleared' } : floor > clock.now() ? { at: floor, why: 'floor' } : null;
+    if (back) for (const e of entries) delete e.inflight;
+    return back;
+  }
+  const putBackNow = new Set();   // cid → its frame is tried again in this same sweep (runDueRetries), never left to the belt's thirty seconds
+  function putBack(cid, entries, back, what) {
+    if (back.late) return stampNotLanded(cid, entries, what);
+    if (back.at <= clock.now()) putBackNow.add(cid);
+    rescheduleMany(entries, back.at, back.why);
+  }
   function stampNotLanded(cid, entries, what) {
     if (!stampSpell) {
       stampSpell = { at: clock.now(), n: 0, entries: new Set() };
-      log(`[deliver] ${cid}: ${what} of ${entries.map((e) => e.id).join(', ')} is NOT posted — its stamp did not land on disk (${parkFailing ? 'the park\'s writes fail' : 'still in flight at the bound'}): a post without it could go again after a hard kill (a second billed turn). Until the park is on disk again every post is put back with no synchronous wait (paid once a spell), its step growing from ${STAMP_STEP_MS / 1000} s to ${STAMP_STEP_MAX_MS / 1000} s`);
+      log(`[deliver] ${cid}: ${what} of ${entries.map((e) => e.id).join(', ')} is NOT posted — its stamp did not land on disk (${parkFailing ? 'the park\'s writes fail' : 'still in flight at the bound'}): a post without it could go again after a hard kill (a second billed turn). Until the park is on disk again every post is put back with no wait (paid once a spell), its step growing from ${STAMP_STEP_MS / 1000} s to ${STAMP_STEP_MAX_MS / 1000} s`);
     }
     const tries = (stampTries.get(cid) || 0) + 1; stampTries.set(cid, tries);
     const step = Math.min(STAMP_STEP_MAX_MS, STAMP_STEP_MS * 2 ** (tries - 1));
@@ -2525,11 +2566,11 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
     const tag = id ? String(id) : 'ho';
     const mine = [];
     for (const x of (Array.isArray(entries) ? entries : [])) { const e = x && x._retry ? x._retry : x; if (e && !e.inflight && retry[cid] && retry[cid].includes(e)) { e.ho = tag; mine.push(e); } }   // never one in flight (verify r1)
-    let released = false, onDisk = true, landing = null;
+    let released = false, landing = null;
     if (mine.length && !handed) writeRetryNow('msg-retry.json: a typing turn\'s claim');   // B-574d U4: a claim is a stamp before the act it speaks for (as R4's three); its release is handed
-    else if (mine.length && handRetry()) { onDisk = false; landing = SW().afterLanding(retryFile, () => { onDisk = true; }, { what: 'a hand-over\'s claim of parked entries', timeoutMs: null }); }
+    else if (mine.length) landing = handedLanding('a hand-over\'s claim of parked entries');
     const release = () => { if (released) return; released = true; let n = 0; for (const e of mine) if (e.ho === tag) { delete e.ho; n++; } if (n) { handRetry(); scheduleRetry(); } };
-    release.onDisk = ({ timeoutMs = 3000 } = {}) => (onDisk ? Promise.resolve(true) : Promise.race([landing, SW().durable(retryFile, { timeoutMs })]).then(() => onDisk, () => onDisk));
+    release.onDisk = (o) => (landing ? landing(o) : Promise.resolve(true));
     release.failing = () => !!parkFailing;   // a claim not on disk is said as failed or as late, whichever it is
     return release;
   }
@@ -2551,8 +2592,9 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
   }
   function handoverArmed(cid) { return armedHandover.has(cid); }
   function takeArmedHandover(cid) { const a = armedHandover.get(cid) || null; if (a) { armedHandover.delete(cid); stashChanged(cid); } return a; }
-  /** ms since the last SUCCESSFUL post to this conversation on any live rung (Infinity: none this process) */
-  function sincePost(cid) { const at = lastPostAt.get(cid); return at ? clock.now() - at : Infinity; }
+  /** ms since the last SUCCESSFUL post to this conversation on any live rung (Infinity: none this process). 0 while a parked post waits for its stamp
+   *  (B-574d r15177): it goes at the landing, and a hand-over's claim lands with it — two billed turns in one instant otherwise */
+  function sincePost(cid) { for (const e of stamping.keys()) if (e.cid === cid) return 0; const at = lastPostAt.get(cid); return at ? clock.now() - at : Infinity; }
 
   // THE REGISTRY'S VERDICT (lane peer-registry-identity): rung 1 asks for the record that passes the process-identity
   // check (src/peer-messaging.js lookupPeer) AND for why none did, so the journal can tell "stale registrations only" (a

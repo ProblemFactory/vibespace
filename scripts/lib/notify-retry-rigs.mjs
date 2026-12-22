@@ -25,8 +25,8 @@ export const serveSock = (p) => { if (fs.existsSync(p)) return; const s = net.cr
 
 // the clock's landing waits (r10615) and the control's planted writer: ONE text of the law in scripts/lib/park-landing.mjs (主开发 r10825),
 // imported here and handed on (this module's suites import them from here, as before)
-import { PARK_LANDING_MS, SWG, landingStats, parkLanding, parkSettled, HOLD_MS, heldParkWriter, SPELL_OPENS, SPELL_ENDS, spellWatch, spellLanding, spellStats } from './park-landing.mjs';
-export { PARK_LANDING_MS, SWG, landingStats, parkLanding, parkSettled, HOLD_MS, heldParkWriter, SPELL_OPENS, SPELL_ENDS, spellWatch, spellLanding, spellStats };
+import { PARK_LANDING_MS, SWG, landingStats, parkLanding, parkSettled, stampsHanded, HOLD_MS, heldParkWriter, SPELL_OPENS, SPELL_ENDS, spellWatch, spellLanding, spellStats } from './park-landing.mjs';
+export { PARK_LANDING_MS, SWG, landingStats, parkLanding, parkSettled, stampsHanded, HOLD_MS, heldParkWriter, SPELL_OPENS, SPELL_ENDS, spellWatch, spellLanding, spellStats };
 /** a rig: a stub registry dir (the REAL findPeer over it), a scripted post, a live-session map, a recording guard,
  *  a manual clock for the park's timers */
 export function rig(name, { dataDir = null, pid = process.pid, now0 = 1_700_000_000_000, writer = null } = {}) {

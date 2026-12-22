@@ -25,7 +25,7 @@ import net from 'node:net';
 import path from 'node:path';
 import './scratch.mjs';   // §113's order (主开发 r1845): the first import after node's own
 import { mutantCopies } from './mutant-copy.mjs';
-import { spellLanding, spellWatch, unformedTail } from './lib/park-landing.mjs';
+import { spellLanding, spellWatch, stampsHanded, unformedTail } from './lib/park-landing.mjs';
 import { verdictOf, gateOf } from './lib/check.mjs';
 import { require, REPO, pass, fail, ok, editAnchor, sleep, G, DELIVER0, AR, ROOT, T0, A, B, C, D, E, F, H, I, J, K, NAMES, rig, leg,
   longInstruction, twoLongReports, receiptMidPost, restRidesTheTurn, twinLeg, refusing } from './lib/paced-wake-world.mjs';   // 主开发 r11130: the ONE world of the two suites
@@ -411,7 +411,7 @@ await leg(17, async () => { // (p) a process that died with the frame on the wir
   await R1.at(5100); await R1.say(g, A, '@beta two');
   R1.answers.push(() => new Promise(() => { }));   // the post never answers: the process dies here
   c.timers.sort((x, y) => x.at - y.at); c.now = T0 + 30100; const t = c.timers.shift(); if (t) t.fn();
-  await sleep(5);
+  await sleep(5); await stampsHanded(R1.deliver, path.join(R1.dataDir, 'msg-retry.json'));   // B-574d (主开发 r15177): the stamp is waited for off the loop
   ok(verdictOf(/"inflight":/.test(fs.readFileSync(path.join(R1.dataDir, 'msg-retry.json'), 'utf-8'))), '(p) the stamp is on disk before the post');
   c.timers.length = 0;
   const R2 = rig('p2', { shared: c, dir: R1.dataDir });
