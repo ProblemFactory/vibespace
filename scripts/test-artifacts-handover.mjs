@@ -9,7 +9,8 @@
 // transcripts are read OFF the hub's loop (the transcript pool's pager) — the release's rows under 8 MB, no main-thread read, a longer
 // helper's shape, the chat window's «tail-only display» line never said for a helper, no pool ⇒ no rows, said once; ⑥ B-54e3: WHERE a
 // helper's transcript is, is looked up off the loop too — a listing of the subagents folder and its side files, each read once; a history
-// open lists it once for all the helpers it names, inside its bound; a disk that stands holds neither the loop nor the open.
+// open lists it once for all the helpers it names, inside its bound; a disk that stands holds neither the loop nor the open; what a look
+// learned stays for the next open (one late at two opens in a row, joined while it is under way), one call at a time in the whole hub.
 // Fixtures are invented (a scratch HOME). Run: node scripts/test-artifacts-handover.mjs
 import path from 'node:path';
 import fs from 'node:fs';
@@ -669,6 +670,10 @@ console.log('⑥ B-54e3: WHERE a helper\'s transcript is, is looked up OFF the h
     try { return await run(open); } finally { open(); fs.promises.readFile = real; }
   };
 
+  // the door of a copy of the hook that has asked nothing yet (what a look learned stays with the copy it ran in)
+  let doors = 0; const fresh = () => M.load('src/harnesses/helper-transcripts.js', HSRC, 'fresh-' + (++doors), { same: true });
+  const through = async (mod, run) => { try { Hc.helperTranscriptsOf = mod.claude; return await run(); } finally { Hc.helperTranscriptsOf = realDoor; } };
+
   // (a) LIVE: a helper's end makes no call on this thread; the next end asks each side file one stat and reads none again
   const s1 = live6(REG, 'H1');
   const e1 = await spied(DIR6, () => ended(REG, s1, task6(0))), e2 = await spied(DIR6, () => ended(REG, s1, task6(1)));
@@ -682,31 +687,31 @@ console.log('⑥ B-54e3: WHERE a helper\'s transcript is, is looked up OFF the h
   let e3 = null, s3 = null;
   try { Hc.helperTranscriptsOf = ONLOOP.claude; s3 = live6(REG, 'H3'); e3 = await spied(DIR6, () => ended(REG, s3, task6(0))); } finally { Hc.helperTranscriptsOf = realDoor; }
   ok(looksOf(e3.sync).length >= N6 + 2 && has(s3, 0), `RED (the look on the loop, as it was): ${looksOf(e3.sync).length} calls of this thread for one helper's end — and a hook that answers a list at once is served as before`, facts(e3));
-  const MS = M.load('src/server/artifact-registry.js', anchored(RSRC, 'sides: state.sides,', 'sides: undefined,', 'no side file kept'), 'no-sides'), s4 = live6(MS, 'H4');
-  await ended(MS, s4, task6(0)); const e4 = await spied(DIR6, () => ended(MS, s4, task6(1)));
+  const KEEP = '  const F = keptOf(dir);\n', NOTHING = M.load('src/harnesses/helper-transcripts.js', anchored(HSRC, KEEP, '  const F = { sides: new Map(), list: null, at: null, out: null };\n', 'nothing kept'), 'nothing-kept');
+  const { s4, e4 } = await through(NOTHING, async () => { const s = live6(REG, 'H4'); await ended(REG, s, task6(0)); return { s4: s, e4: await spied(DIR6, () => ended(REG, s, task6(1))) }; });
   ok(sides(e4.prom, 'readFile') === N6 && has(s4, 1), 'RED (no side file kept): the second end reads them all again', facts(e4));
 
   // (b) A DISK THAT STANDS UNDER THE LOOK: the loop goes on, and so do the conversation's own rows; the helper's land when it answers
-  const held = await standing(async (open) => {
+  const held = await through(fresh(), () => standing(async (open) => {
     const s = live6(REG, 'H5'); for (const r of task6(2)) REG.observe(s, r);
     REG.observe(s, of6(use('toolu_OWN6', 'Write', { file_path: CWD + '/look/own.md', content: 'x' }, 12)));
     for (let k = 0; k < 50; k++) await new Promise((r) => setImmediate(r));
     const before = { helper: has(s, 2), own: !!(s._artifacts || {})[':' + CWD + '/look/own.md'] };
     open(); await REG.helperSettled(s);
     return { before, after: has(s, 2) };
-  });
+  }));
   ok(!held.before.helper && held.before.own && held.after, 'a disk that stands under the look: fifty turns of the loop go by, the conversation\'s own write is a row meanwhile; the helper\'s row lands once the disk answers', held);
 
   // (c) A HISTORY OPEN that names twelve helpers lists their folder ONCE and reads each side file once, none of it on this thread
   let r5 = null, r6 = null;
   REG._setHelperPrefetchMsForTest(60000);   // a slow machine's long read never cuts the legs that judge what is asked
-  const o5 = await spied(DIR6, async () => { r5 = await open6(REG, 'H6', all6); });
+  const o5 = await through(fresh(), () => spied(DIR6, async () => { r5 = await open6(REG, 'H6', all6); }));
   const ALONE = M.load('src/server/artifact-registry.js', anchored(RSRC, 'const state = { runs: new Map(), looked: new Map(), chain: null }', 'const state = { runs: new Map(), chain: null }', 'each end its own listing'), 'look-each');
   ALONE._setHelperPrefetchMsForTest(60000);
-  const o6 = await spied(DIR6, async () => { r6 = await open6(ALONE, 'H7', all6); });
+  const o6 = await through(fresh(), () => spied(DIR6, async () => { r6 = await open6(ALONE, 'H7', all6); }));
   const twelve = (s) => Array.from({ length: N6 }, (_, i) => has(s, i)).every(Boolean);
   ok(looksOf(o5.sync).length === 0 && lists(o5.prom) === 1 && sides(o5.prom, 'readFile') === N6 && twelve(r5), `a history that names ${N6} helpers: their folder is listed once, each side file read once, no call of this thread; their rows are all here`, { ...facts(o5), rows: shape(r5._artifacts) });
-  ok(lists(o6.prom) === N6 && sides(o6.prom, 'readFile') === N6 * N6 && shape(r6._artifacts) === shape(r5._artifacts), `RED (each end its own listing, as it was): ${lists(o6.prom)} listings and ${sides(o6.prom, 'readFile')} reads for the same rows`, facts(o6));
+  ok(lists(o6.prom) === N6 && sides(o6.prom, 'stat') === N6 * N6 && shape(r6._artifacts) === shape(r5._artifacts), `RED (each end its own listing, as it was): ${lists(o6.prom)} listings and ${sides(o6.prom, 'stat')} dates asked for the same rows`, facts(o6));
 
   // (d) …AND THE LOOK STANDS INSIDE THE OPEN'S BOUND: with the disk standing the history opens, says what it left, and the next open has it
   const boundOf = (reg, id, wait) => standing(async (open) => {
@@ -718,10 +723,10 @@ console.log('⑥ B-54e3: WHERE a helper\'s transcript is, is looked up OFF the h
     reg._setHelperPrefetchMsForTest(60000);
     return { inBound, row: has(s, 4), told: told.filter((m) => /the history opened before/.test(m)) };
   });
-  const b7 = await boundOf(REG, 'H8', 20000), again = await open6(REG, 'H9', task6(4));
-  ok(b7.inBound && !b7.row && b7.told.length === 1 && b7.told[0].includes('before 1 of 1 helper transcripts were read') && has(again, 4), 'the disk standing under the look of a history open: it opens at its bound and says the one it left; the next open has its row', { ...b7, again: has(again, 4) });
+  const { b7, again } = await through(fresh(), async () => ({ b7: await boundOf(REG, 'H8', 20000), again: await open6(REG, 'H9', task6(4)) }));
+  ok(b7.inBound && !b7.row && b7.told.length === 1 && b7.told[0].includes('before 1 of 1 ended helpers or workflows were looked up (') && has(again, 4), 'the disk standing under the look of a history open: it opens at its bound and says the one it left; the next open has its row', { ...b7, again: has(again, 4) });
   const INWALK = M.load('src/server/artifact-registry.js', anchored(RSRC, 'if (!Array.isArray(named)) { looks.push({ rec, named }); state.chain = named; }', 'if (!Array.isArray(named)) { looks.push({ rec, named }); await named; }', 'the look inside the walk'), 'look-in-walk');
-  const b8 = await boundOf(INWALK, 'H10', 400);
+  const b8 = await through(fresh(), () => boundOf(INWALK, 'H10', 400));
   ok(!b8.inBound, 'RED (the look awaited in the walk, outside the bound): the open waits for the disk', b8);
 
   // (e) A SIDE FILE THAT COULD NOT BE READ is not kept as one that names nobody: the helper's next record finds it
@@ -730,14 +735,181 @@ console.log('⑥ B-54e3: WHERE a helper\'s transcript is, is looked up OFF the h
     fs.promises.readFile = function (p0, ...a) { if (typeof p0 === 'string' && p0.endsWith('agent-l5.meta.json') && !failed) { failed++; return Promise.reject(Object.assign(new Error('EIO: i/o error, read'), { code: 'EIO' })); } return real.call(this, p0, ...a); };
     try { Hc.helperTranscriptsOf = door; await ended(REG, s, task6(5)); const first = has(s, 5); await ended(REG, s, [of6(note('toolu_L5', 14))]); return { failed, first, then: has(s, 5) }; } finally { fs.promises.readFile = real; Hc.helperTranscriptsOf = realDoor; }
   };
-  const u1 = await unread(realDoor, 'H11'), KEPT = M.load('src/harnesses/helper-transcripts.js', anchored(HSRC, '  if (sides && meta) sides.set(f, side);\n', '  if (sides) sides.set(f, side);\n', 'an unread side file kept'), 'unread-kept'), u2 = await unread(KEPT.claude, 'H12');
+  const u1 = await unread(fresh().claude, 'H11'), KEPT = M.load('src/harnesses/helper-transcripts.js', anchored(HSRC, '  if (meta) sides.set(f, side);\n', '  sides.set(f, side);\n', 'an unread side file kept'), 'unread-kept'), u2 = await unread(KEPT.claude, 'H12');
   ok(u1.failed === 1 && !u1.first && u1.then, 'a side file whose read failed once is read again at the helper\'s next record: its row lands', u1);
   ok(u2.failed === 1 && !u2.first && !u2.then, 'RED (what the failed read said is kept): the helper is never found', u2);
   // (f) what is kept is what the folder holds: an agent gone from it is let go at the next look
-  const s9 = live6(REG, 'H13'); await ended(REG, s9, task6(6)); const kept0 = s9._helperArtifacts.sides.size;
+  const HK = fresh(), sidesKept = () => (HK._keptForTest().find((x) => x.dir === SUB6) || {}).sides; let kept0 = null;
+  const s9 = live6(REG, 'H13'); await through(HK, () => ended(REG, s9, task6(6))); kept0 = sidesKept();
   for (const x of ['jsonl', 'meta.json']) fs.rmSync(path.join(SUB6, `agent-l${N6 - 1}.${x}`));
-  await ended(REG, s9, task6(7));
-  ok(kept0 === N6 && s9._helperArtifacts.sides.size === N6 - 1 && has(s9, 7), 'the side files kept are the folder\'s: one gone from it is let go at the next look', { kept0, kept1: s9._helperArtifacts.sides.size });
+  await through(HK, () => ended(REG, s9, task6(7)));
+  ok(kept0 === N6 && sidesKept() === N6 - 1 && has(s9, 7), 'the side files kept are the folder\'s: one gone from it is let go at the next look', { kept0, kept1: sidesKept() });
+
+  // ── WHAT A LOOK LEARNED STAYS (主开发 r15894, round 504) ── each scene has a conversation of its own: `n` helpers in a folder whose date is an hour old
+  REG.configure({ activeSessions: () => new Map(), log: quiet });
+  const PROJ6 = path.dirname(DIR6), turns = async (n) => { for (let i = 0; i < n; i++) await new Promise((r) => setImmediate(r)); };
+  const until = async (f, most = 4000) => { for (let i = 0; i < most && !f(); i++) await new Promise((r) => setTimeout(r, 5)); return !!f(); };   // a wait for a fact, never judged by its length
+  const made = (k, n, { proj = PROJ6, ago = 3600 } = {}) => {
+    const sid = `7c0e0b8e-3333-4222-8333-94445555${String(k).padStart(4, '0')}`, sub = path.join(proj, sid, 'subagents'), id = (i) => `m${k}x${i}`, own = (r) => ({ ...r, sessionId: sid });
+    const file = (i) => `${CWD}/made${k}/f${i}.md`, aged = (dir = sub) => { const t = Date.now() / 1000 - ago; fs.utimesSync(dir, t, t); };
+    const add = (i, at = sub, names = { toolUseId: 'toolu_' + id(i) }) => agent(at, id(i), { agentType: 'general-purpose', description: `Made ${i}`, ...names }, [own(side(id(i), 'toolu_w' + id(i), 'Write', { file_path: file(i), content: 'x' }, 3))]);
+    fs.mkdirSync(sub, { recursive: true }); for (let i = 0; i < n; i++) add(i); aged();
+    const task = (i) => [own(use('toolu_' + id(i), 'Agent', { description: `Made ${i}`, prompt: 'go', subagent_type: 'general-purpose' }, 10)), own(res('toolu_' + id(i), 11, 'done', { toolUseResult: { status: 'completed', agentId: id(i) } }))];
+    const there = (s, i) => !!(s && (s._artifacts || {})[':' + file(i)]);
+    return { sub, own, file, add, aged, task, there, all: () => Array.from({ length: n }, (_, i) => task(i)).flat(), rows: (s) => Array.from({ length: n }, (_, i) => there(s, i)).filter(Boolean).length,
+      live: (name) => mk(name, { claudeSessionId: sid }), open: async (name, recs) => { const s = mk(name, { claudeSessionId: sid, _normalizer: null, _artifacts: null }); await N.rebuildHistory(s, name, recs); return s; } };
+  };
+  // a disk that answers `n` calls under `root` (of those `hit` names) and then stands, until `give(more)`
+  const slowly = async (root, n, run, hit = () => true) => {
+    const waits = [], calls = [], undo = []; let left = n, out = 0, most = 0;
+    const give = (k) => { left = k; while (left > 0 && waits.length) { left--; waits.shift()(); } };
+    for (const k of ['access', 'readdir', 'stat', 'readFile']) {
+      const real = fs.promises[k]; undo.push(() => { fs.promises[k] = real; });
+      fs.promises[k] = async function (p0, ...a) {
+        if (typeof p0 !== 'string' || !(p0 === root || p0.startsWith(root + path.sep)) || !hit(k, path.relative(root, p0) || '.')) return real.call(this, p0, ...a);
+        calls.push(`${k} ${path.relative(root, p0) || '.'}`); out++; most = Math.max(most, out);
+        try { if (left > 0) left--; else await new Promise((r) => waits.push(r)); return await real.call(this, p0, ...a); } finally { out--; }
+      };
+    }
+    try { return await run({ give, calls, stands: () => waits.length > 0, most: () => most, lists: () => calls.filter((x) => x === 'readdir .').length }); } finally { give(Infinity); for (const u of undo) u(); }
+  };
+  // a history open whose bound ends when `when()` has settled: the scene says when, never the machine's speed → {s, told}
+  const BOUND = 61234;
+  const openAt = async (reg, v, name, recs, when) => {
+    const told = [], real = global.setTimeout; let fire = null, ended = false;
+    reg.configure({ activeSessions: () => new Map(), log: { log: (m) => told.push(String(m)), warn() {} } });
+    reg._setHelperPrefetchMsForTest(BOUND);
+    global.setTimeout = (fn, ms, ...a) => { if (ms !== BOUND) return real(fn, ms, ...a); fire = fn; return real(() => { }, 0); };
+    try {
+      const p = v.open(name, recs).then((s) => { ended = true; return s; });
+      await when(); await until(() => fire || ended); if (fire) fire();
+      return { s: await p, told: told.filter((m) => /the history opened before/.test(m)).map((m) => m.replace(/^.*the history opened (before .*?) \(.*$/s, '$1')) };
+    } finally { global.setTimeout = real; reg._setHelperPrefetchMsForTest(60000); }
+  };
+  const hookCut = (from, to, tag) => M.load('src/harnesses/helper-transcripts.js', anchored(HSRC, from, to, tag), tag), regCut = (from, to, tag) => { const m = M.load('src/server/artifact-registry.js', anchored(RSRC, from, to, tag), tag); m._setHelperPrefetchMsForTest(60000); return m; };
+
+  // (g) LATE AT TWO OPENS IN A ROW: twelve helpers on a disk that answers eight calls an open. The first has no helper's row; the second, as slow, has them all
+  const twice = (k, mod, reg = REG) => through(mod, () => {
+    const v = made(k, 12), read0 = reg.helperReadStats().read;
+    return slowly(v.sub, 8, async (d) => {
+      const a = await openAt(reg, v, 'G1-' + k, v.all(), () => until(d.stands));
+      d.give(Infinity); await until(() => reg.helperReadStats().read >= read0 + 12); await turns(50);   // what the first left goes on, to its end
+      d.give(8);
+      const b = await openAt(reg, v, 'G2-' + k, v.all(), () => until(d.stands));
+      return { first: v.rows(a.s), told1: a.told, second: v.rows(b.s), told2: b.told };
+    });
+  });
+  const g1 = await twice(1, fresh()), g2 = await twice(2, NOTHING), g3 = await twice(3, hookCut('F.list = whole && began - at >= YOUNG_MS ? out : null;', 'F.list = null;', 'no-list-kept'));
+  ok(g1.first === 0 && g1.told1.join() === 'before 12 of 12 ended helpers or workflows were looked up' && g1.second === 12, 'a look late at the first open: it goes on, and the second open, on a disk as slow, has all twelve rows', g1);
+  ok(g1.told2.join() === 'before 6 of 12 helper transcripts were read', '…of the transcripts whose date it did not get to ask it shows what was read last, and says how many', g1.told2);
+  ok(g2.first === 0 && g2.second === 0 && g2.told2.join() === g1.told1.join(), 'RED (nothing kept, as it was): the second open starts from nothing and has none either', g2);
+  ok(g3.second === 0, 'RED (the side files kept, not the list): asking each one\'s date again passes the bound again', g3);
+  const g4 = await twice(4, fresh(), regCut('  if (late) for (const file of names) if (!now.has(file) && _helperOps.has(file)) now.set(file, _helperOps.get(file).ops);', '', 'no-last-read'));
+  ok(g4.second === 6, 'RED (a transcript whose date was not asked shows nothing): six of twelve, at every open', g4);
+
+  // (h) A LOOK UNDER WAY IS JOINED: a second open while the first one's look stands begins no other
+  const joined = (k, mod) => through(mod, () => {
+    const v = made(k, 3);
+    return slowly(v.sub, 4, async (d) => {
+      const a = await openAt(REG, v, 'J1-' + k, v.all(), () => until(d.stands)), b = await openAt(REG, v, 'J2-' + k, v.all(), () => turns(20));
+      d.give(Infinity); const c = await v.open('J3-' + k, v.all());
+      return { rows: [a.s, b.s, c].map(v.rows), lists: d.lists() };
+    });
+  });
+  const j1 = await joined(5, fresh()), j2 = await joined(6, hookCut('  if (past && F.out) await F.out;', '', 'not-joined'));
+  ok(j1.rows.join() === '0,0,3' && j1.lists === 1, 'two opens on a standing disk and one after it: the folder is listed once in all, the third has the rows', j1);
+  ok(j2.rows[2] === 3 && j2.lists >= 2, `RED (each open its own look): ${j2.lists} listings`, j2);
+
+  // (i) ONE CALL AT A TIME IN THE WHOLE HUB: three conversations whose helpers end on a disk that stands hold one disk thread
+  const crowd = async (k, reg) => {
+    const vs = [0, 1, 2].map((i) => made(k + i, 1)), ss = vs.map((v, i) => v.live(`C${k + i}`));
+    reg.configure({ activeSessions: () => new Map(ss.map((s, i) => [`C${k + i}`, s])), log: quiet });
+    return slowly(PROJ6, 0, async (d) => {
+      vs.forEach((v, i) => { for (const r of v.task(0)) reg.observe(ss[i], r); });
+      await until(d.stands); await turns(50); const out = d.calls.length;
+      d.give(Infinity); await Promise.all(ss.map((s) => reg.helperSettled(s)));
+      return { out, most: d.most(), rows: vs.map((v, i) => v.there(ss[i], 0)) };
+    });
+  };
+  const c1 = await crowd(10, REG), c2 = await crowd(13, regCut('const oneHelperCall = (fn) => {', 'const oneHelperCall = (fn) => { return fn();', 'no-turn'));
+  ok(c1.out === 1 && c1.most === 1 && c1.rows.every(Boolean), 'three conversations, one standing disk: one call is out in all; their rows land once it answers', c1);
+  ok(c2.out === 3 && c2.rows.every(Boolean), 'RED (each conversation its own call, as it was): three are out', c2);
+
+  // (j) A DISK THAT STANDS AT ANY OF THE CALLS, not the read alone: the conversation's own row lands, a history open ends at its bound, the helper's row comes with the answer
+  const stood = []; let kj = 20;
+  for (const [what, kind, at] of [['is the folder there', 'access', /^\.$/], ['the folder\'s date', 'stat', /^\.$/], ['the listing', 'readdir', /^\.$/], ['a side file\'s date', 'stat', /\.meta\.json$/], ['a side file\'s read', 'readFile', /\.meta\.json$/], ['the transcript\'s date', 'stat', /\.jsonl$/]]) {
+    const k = ++kj, v = made(k, 1), s = v.live('K' + k), OWN = `${CWD}/made${k}/own.md`;
+    stood.push({ what, ...await slowly(v.sub, 0, async (d) => {
+      REG.configure({ activeSessions: () => new Map([['K' + k, s]]), log: quiet });
+      for (const r of [...v.task(0), v.own(use('toolu_own' + k, 'Write', { file_path: OWN, content: 'x' }, 12))]) REG.observe(s, r);
+      const stands = await until(d.stands); await turns(20);
+      const helper = v.there(s, 0), own = !!(s._artifacts || {})[':' + OWN], o = await openAt(REG, v, 'KO' + k, v.task(0), () => turns(20));
+      d.give(Infinity); await REG.helperSettled(s);
+      return { stands, helper, own, opened: v.rows(o.s), told: o.told.length, after: v.there(s, 0) };
+    }, (c, p) => c === kind && at.test(p)) });
+  }
+  ok(stood.length === 6 && stood.every((r) => r.stands && !r.helper && r.own && r.opened === 0 && r.told === 1 && r.after), `a disk that stands at any of the look's calls (${stood.map((r) => r.what).join(', ')}): the same`, stood);
+
+  // (k) A CONVERSATION WHOSE OWN PROJECT FOLDER HAS NONE: every project folder is asked once, the one found is kept for its next helper
+  const walked = (k, mod) => through(mod, async () => {
+    const v = made(k, 2, { proj: path.join(path.dirname(PROJ6), '-opt-elsewhere') }), s = v.live('W' + k), walks = [];
+    REG.configure({ activeSessions: () => new Map([['W' + k, s]]), log: quiet });
+    for (const i of [0, 1]) walks.push((await spied(path.dirname(PROJ6), () => ended(REG, s, v.task(i)))).prom.filter((x) => x === 'readdir .').length);
+    return { walks, rows: v.rows(s) };
+  });
+  const w1 = await walked(30, fresh()), w2 = await walked(31, hookCut('  if (known && await isThere(known, call)) return known;\n', '', 'not-found-again'));
+  ok(w1.walks.join() === '1,0' && w1.rows === 2, 'a conversation filed under another project folder: the folders are walked for its first helper, not for the next; both rows land', w1);
+  ok(w2.walks.join() === '1,1' && w2.rows === 2, 'RED (the folder found is not kept): walked for each', w2);
+
+  // (l) A WORKFLOW RUN'S FOLDER THAT STANDS: the helper that ended before it has its row in that open; the run's come with the next, its folder listed once in all
+  const flow = (k, reg, most) => through(fresh(), () => {   // `most`: how long the helper's read is waited for (the red never makes it)
+    const v = made(k, 1), wf = 'wf_made' + k, run = path.join(v.sub, 'workflows', wf), recs = [...v.task(0), v.own(res('toolu_WF' + k, 20, 'Workflow launched. Run ID: ' + wf)), v.own(note('toolu_WF' + k, 22))];
+    fs.mkdirSync(run, { recursive: true }); for (const i of [1, 2]) v.add(i, run, {}); v.aged(); v.aged(run);
+    const read0 = reg.helperReadStats().read, three = (s) => [0, 1, 2].map((i) => v.there(s, i)).join();
+    return slowly(run, 0, async (d) => {
+      const a = await openAt(reg, v, 'F1-' + k, recs, async () => { await until(d.stands); await until(() => reg.helperReadStats().read > read0, most); await turns(50); });
+      d.give(Infinity); const b = await v.open('F2-' + k, recs), c = await v.open('F3-' + k, recs);
+      return { first: three(a.s), told: a.told, then: [three(b), three(c)], lists: d.lists() };
+    });
+  });
+  const READS = '    for (const { named } of looks) for (const { file } of await named) await read(file);';
+  const f1 = await flow(32, REG, 4000), f2 = await flow(33, regCut(READS, '    await Promise.all(looks.map((l) => l.named));\n' + READS, 'reads-after-the-last-look'), 60);
+  const f3 = await flow(42, regCut('oneHelperRead(async () => keptOf() || helperFileRead(', 'oneHelperRead(async () => await oneHelperCall(() => require(\'fs\').promises.stat(file)) && keptOf() || helperFileRead(', 'date-asked-twice'), 60);
+  ok(f1.first === 'true,false,false' && f1.told.join() === 'before 1 of 2 ended helpers or workflows were looked up' && f1.then.join(' ') === 'true,true,true true,true,true' && f1.lists === 1, 'a list is read as it lands: the helper\'s row is in the open that left the run\'s; the next opens have all three, the run\'s folder listed once', f1);
+  ok(f2.first === 'false,false,false', 'RED (the reads behind the last look): the run\'s folder keeps the helper\'s row out too', f2);
+  ok(f3.first === 'false,false,false', 'RED (a transcript\'s date asked again in its read\'s turn): that call waits behind the run\'s look, and the row with it', f3);
+
+  // (m) A HELPER THAT ENDS LIVE WHILE THE SAME CONVERSATION IS REBUILT: each door's rows are there, once
+  const m1 = await through(fresh(), () => {
+    const v = made(34, 3), s = v.live('LR');
+    return slowly(v.sub, 4, async (d) => {
+      REG.configure({ activeSessions: () => new Map([['LR', s]]), log: quiet });
+      const p = N.rebuildHistory(s, 'LR', [...v.task(0), ...v.task(1)]);
+      const stands = await until(d.stands); for (const r of v.task(2)) REG.observe(s, r);
+      await turns(20); const before = v.rows(s);
+      d.give(Infinity); await p; await REG.helperSettled(s);
+      return { stands, before, after: v.rows(s), writes: [0, 1, 2].map((i) => ((s._artifacts || {})[':' + v.file(i)] || {}).writes) };
+    });
+  });
+  ok(m1.stands && m1.before === 0 && m1.after === 3 && m1.writes.join() === '1,1,1', 'a rebuild and a live end over one standing folder: the rebuild\'s two rows and the live one, each counted once', m1);
+
+  // (n) WHAT IS KEPT IS BOUNDED, the folder asked last goes last; (o) a name that comes into the folder is seen, and a folder's date too near proves nothing
+  const store = (k, mod) => through(mod, async () => {
+    const a = made(k, 3), b = made(k + 1, 3);
+    for (const [v, i] of [[a, 0], [b, 0], [b, 1]]) await ended(REG, v.live('S' + k), v.task(i));
+    return mod._keptForTest().map((x) => (x.dir === a.sub ? 'a' : 'b') + x.sides).join();
+  });
+  const n1 = await store(35, fresh()), n2 = await store(37, hookCut('const SIDES_MAX = 20000,', 'const SIDES_MAX = 4,', 'small-store'));
+  ok(n1 === 'a3,b3' && n2 === 'b3', 'two folders are kept, the one asked last behind; past the bound the older one goes', { n1, n2 });
+  const came = (k, mod) => through(mod, async () => {
+    const v = made(k, 2); await v.open('N1-' + k, v.all()); v.add(2);
+    return v.there(await v.open('N2-' + k, [...v.all(), ...v.task(2)]), 2);
+  });
+  REG.configure({ activeSessions: () => new Map(), log: quiet });
+  const o1 = await came(39, fresh()), o2 = await came(40, hookCut('if (st && F.list && st.mtimeMs === F.at) return F.list;', 'if (st && F.list) return F.list;', 'date-not-asked'));
+  ok(o1 === true && o2 === false, 'a helper that came between two opens is found by the second; RED (the folder\'s date not asked): it is not', { o1, o2 });
+  const near = await through(fresh(), async () => { const v = made(41, 2, { ago: -60 }); return (await spied(v.sub, async () => { for (const i of [1, 2]) await v.open('Y' + i, v.all()); })).prom.filter((x) => x === 'readdir .').length; });
+  ok(near === 2, 'a folder dated at the look\'s own moment or after it is listed again at the next open', near);
   REG._setHelperPrefetchMsForTest(2000);
   REG.configure({ activeSessions: () => new Map(), log: quiet });
 }

@@ -182,7 +182,7 @@ const REKEY_HOLDERS = [
   row('session', '_turnBy', 'cannot', 'the turn\'s opener facts: no card id'),
   row('session', '_convFacts', 'stable', 'the conversation facts: task ids'),
   row('session', '_artifacts', 'cannot', 'THE ARTIFACT ROWS: lastId is the op that moved a row (a tool call\'s, an ask\'s, a page\'s id), never a typed message\'s'),
-  row('session', '_helperArtifacts', 'cannot', 'a helper\'s artifact door: tool ids and what a helper was asked to do, by its side file'),
+  row('session', '_helperArtifacts', 'cannot', 'a helper\'s artifact door: tool ids'),
   row('session', '_resetCreditAsked', 'cannot', 'THE FOR-YOU BOOKKEEPING of a wall: a limit event\'s key'),
   row('session', '_resetCreditEvent', 'cannot', 'the limit event: its key'),
   row('session', 'buffer', 'stable', 'the chat ring: records by webui msgId'),
