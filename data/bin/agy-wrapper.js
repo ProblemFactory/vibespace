@@ -15,7 +15,7 @@
 //        subagent_info?,usage?,duration_seconds?}}; {"event":"result","result":{conversation_id,status SUCCESS|ERROR|
 //        CANCELED|INTERRUPTED|INVALID|WAITING|RUNNING,response,error?,num_turns,usage{…}}} per turn.
 //   A SLASH COMMAND agy answers itself (/model, /usage …) or a control_request in the stream ends the session (exit 2)
-//   ⇒ a chat-input whose first word is one of agy's OWN commands (the closed, measured list in
+//   ⇒ a chat-input, or a queued message's rewrite, whose first word is one of agy's OWN commands (the closed list in
 //   src/harnesses/antigravity-slash.js) is REFUSED HERE and never reaches agy; any other line — one that starts with a
 //   path (the composer's upload puts the file's path first) or another "/…" — is text and is sent. There is no cancel
 //   and no model switch in the stream ⇒ Stop, set-model / set-effort / set-mode RESTART the process on the same
@@ -267,8 +267,10 @@ function commandHead(raw) { const s = String(raw || '').slice(0, COMMAND_HEAD_MA
 // quoted, and nothing else changes: no mode is rewritten, no default touched. A mark beside the conversation's mode record, synced.
 // B-2063: since 1.5.19 the warning for a missing terminal sandbox carries its REASON (scripts/fixtures/antigravity-changes-1.6.1.json
 // `autoUnavailable`), in words not established — so none is guessed: a line that BEGINS as the measured one, about a mode THIS process
-// was handed (modesSentOf), is quoted whole, up to MODE_WARNING_MAX; about any other mode or flag it is only logged
-const MODE_UNAVAILABLE_RE = /^warning: --mode ([a-z-]+)\b.+$/;
+// was handed (modesSentOf), is quoted whole, up to MODE_WARNING_MAX; about any other mode or flag it is only logged. The measured
+// sentence itself is quoted whoever set the mode (a person's own launcher adds its flags where this process cannot see them)
+const MODE_UNAVAILABLE_RE = /^warning: --mode ([\w-]+)\b.+$/;
+const MODE_MEASURED_RE = /^warning: --mode \S+ is not available for this account; continuing in the default mode\.$/;
 const MODE_WARNING_MAX = 600;
 const modesSentOf = new WeakMap();   // a CLI process → the --mode values on its own command line (the settings row's extra args too)
 const modesIn = (args) => args.flatMap((a, i) => (a === '--mode' ? [args[i + 1]] : a.startsWith('--mode=') ? [a.slice(7)] : []));
@@ -281,10 +283,11 @@ function keepModeWarnMark(id) {
   try { fs.mkdirSync(CONV_MODES_DIR, { recursive: true, mode: 0o700 }); renameSynced(tmp, mark, JSON.stringify({ at: Date.now() }), { mode: 0o600, where: "the mode warning's mark", say: log }); }
   catch (e) { try { fs.unlinkSync(tmp); } catch { } log(`the mode warning's mark was not kept: ${e.message}`); }
 }
+/** true = the line IS that warning (said now, or said already): no other stderr reader takes it. */
 function modeUnavailable(line, from) {
   const m = MODE_UNAVAILABLE_RE.exec(String(line || '').trim());
-  if (!m || modeWarnSaid) return false;
-  if (!(modesSentOf.get(from) || []).includes(m[1])) return false;
+  if (!m || !(MODE_MEASURED_RE.test(m[0]) || (modesSentOf.get(from) || []).includes(m[1]))) return false;
+  if (modeWarnSaid) return true;
   modeWarnSaid = true;
   const id = meta.sessionId || resumeId || '', mark = id ? modeWarnMark(id) : null;
   if (mark) { try { if (fs.existsSync(mark)) return true; } catch { } keepModeWarnMark(id); }
@@ -984,8 +987,8 @@ function handleStderr(line, from = null, { ending: endingIn = false } = {}) {
   const ending = endingIn || (!!from && from === childEnding);   // B-bba6 cure: a WHOLE line read after its process exited is an ending's too
   log(`[stderr] ${clip(line, 2000)}`);
   if (stoppedChild(from)) { lateError(line, from); return; }   // bug 5: a process asked to stop says nothing to the chat (logged above) — B-bba6: but a late error of one replaced after its turn, once; r11401: and its late skip, once a line
+  if (modeUnavailable(line, from || child)) return;   // r6378 (d): the CLI's own warning about its mode, once a conversation — its reason may name a sandbox or an approval, and no command failed and no step was skipped
   sandboxFailed(line);   // r5751: the same words said on stderr
-  modeUnavailable(line, from || child);   // r6378 (d): the CLI's own warning about the mode it was handed, once a conversation
   if (AUTH_URL_RE.test(line)) authUrl = line.trim();
   if (AUTH_URL_RE.test(line) || AUTH_HEAD_RE.test(line)) {
     if (authFailed) return;
@@ -1624,7 +1627,8 @@ function loadFrameFile(msg) {
 /** THE SLASH REFUSAL: agy answers its own slash commands (/model, /usage, /credits …) outside the stream and ENDS the
  *  session (exit 2) when one arrives on stdin — so it never leaves this wrapper. ONLY a command on agy's closed list is
  *  one (lane agy-slash-guard-paths: the guard read the first CHARACTER, so `/home/…/x.zip 这里是…` — every message with an
- *  attachment — was refused as «/home»); a path or any other "/…" is text and goes to agy unchanged. */
+ *  attachment — was refused as «/home»); a path or any other "/…" is text and goes to agy unchanged. Two doors: a line typed
+ *  (here), and a queued message rewritten into a command (handleQueueOp's 'edit', which refuses the rewrite and keeps the message). */
 function slashRefused(text) {
   const word = agySlashCommand(text);
   if (!word) return false;
@@ -1760,6 +1764,8 @@ function handleQueueOp(msg) {
     if (entry.opts?.peer || entry.opts?.nudge) { record('queue_op_result', { op, id, ok: false, reason: 'not-editable', detail: entry.opts?.peer ? 'it was sent by another agent — you can remove it, but not rewrite it' : 'it is a VibeSpace bookkeeping message, not yours to rewrite', msg_id: entry.opts?.msgId || '' }); return; }
     const text = typeof msg?.text === 'string' ? msg.text : '';
     if (!text.trim()) { record('queue_op_result', { op, id, ok: false, reason: 'empty-text', detail: 'an edited message needs some text — remove it instead', msg_id: entry.opts?.msgId || '' }); return; }
+    const word = agySlashCommand(text);   // B-2063: THE SLASH REFUSAL's other door — a rewrite into a command would end the conversation at its turn; the message stays queued as it was
+    if (word) { record('queue_op_result', { op, id, ok: false, reason: 'slash-refused', detail: `${word} is a command Antigravity answers itself, and it would end this conversation — the message stays queued as it was`, msg_id: entry.opts?.msgId || '' }); return; }
     entry.text = text;
     record('queue_op_result', { op, id, ok: true, msg_id: entry.opts?.msgId || '' }); publishQueue(); return;
   }

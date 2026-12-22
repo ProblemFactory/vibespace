@@ -18,7 +18,7 @@
 //     one source; the table — a command answers its name, a line that starts with a path (the attachment's) or any other
 //     "/…" is text — + its RED control (the base's first-character rule: the attachment message is «/home»)
 //   ③ THE SLASH REFUSAL + its RED control (a wrapper copy that forwards it: agy ends the stream, exit 2); B-2063: /settings and
-//     /plugin too, + the RED over the release's eleven words
+//     /plugin too, + the RED over the release's eleven words; a queued message rewritten into a command, + its RED
 //   ④ THE SOFT-DENY CARD + Allow once and retry (one turn with the bypass, then back) / Keep skipped / stale + its RED control
 //     (a copy whose stderr reader drops it: the skip is silent); ④b the one-turn bypass never reaches a reordered user
 //     turn + its RED control; ④c on a named account the rule door writes the ACCOUNT's settings.json (never through a
@@ -664,7 +664,7 @@ console.log('— ③ THE SLASH REFUSAL (agy would end the stream, exit 2)');
     w.send({ type: 'chat-input', text: 'still here', msgId: 's2' });
     await w.until(() => w.find('prompt_end'), 8000, 'the next turn');
     ok('…it never reached agy, and the conversation lives on (the next turn answers)', !w.stub().some((x) => x.stdin && /"\/usage"/.test(x.stdin)) && w.exited === null && verdictOf(/still here/.test(w.text())));
-    // B-2063: the two the vendor's changelog added since 1.4.3 (antigravity-changes-1.6.1.json), and a path that only starts like one
+    // B-2063: the two the vendor's changelog names in print mode since 1.4.3 (antigravity-changes-1.6.1.json), and a path that only starts like one
     w.send({ type: 'chat-input', text: '/settings', msgId: 's3' });
     w.send({ type: 'chat-input', text: '/plugin list', msgId: 's4' });
     w.send({ type: 'chat-input', text: '/settings.json is attached', msgId: 's5' });
@@ -696,6 +696,29 @@ console.log('— ③ THE SLASH REFUSAL (agy would end the stream, exit 2)');
     await e.until(() => e.exited, 8000, 'exit');
     ok('RED control (B-2063: the release\'s eleven words): /settings is no command there, it reaches agy and the conversation ends (exit 2)', !e.find('notice', (r) => r.noticeKind === 'slash-refused') && gateOf(e.find('notice', (r) => r.noticeKind === 'agent-exited' && /exit 2/.test(r.text))) && e.exited.code === 2, e.records.filter((r) => r.kind === 'notice').map((r) => r.text));
   } finally { await e.stop(); }
+  // B-2063 (its review round; the release had it for its eleven words too): THE OTHER DOOR — a queued message REWRITTEN into a command.
+  // The first turn is held by a file this leg writes only once the rewrite is answered: the order is the leg's, never a window
+  const rewrite = async (wrapper) => {
+    const hold = path.join(ROOT, `rewrite-${path.basename(wrapper, '.js')}`), q = startWrapper({ wrapper, env: { AGY_STUB_SLOW_GATE: hold } });
+    try {
+      await q.until(() => q.find('session'), 8000, 'session');
+      q.send({ type: 'chat-input', text: 'a slow one', msgId: 'e0' });
+      await q.until(() => q.find('prompt_start'), 5000, 'start');
+      q.send({ type: 'chat-input', text: 'the queued words', msgId: 'e1' });
+      const one = await q.until(() => q.all('queue_changed').find((r) => r.items.length === 1), 5000, 'queued');
+      q.send({ type: 'queue-op', op: 'edit', id: one.items[0].id, text: '/model x' });
+      const said = await q.until(() => q.find('queue_op_result', (r) => r.op === 'edit'), 5000, 'the rewrite\'s answer');
+      fs.writeFileSync(hold, '');
+      await q.until(() => q.exited || (!said.ok && q.all('prompt_end').length === 2), 8000, 'both turns, or the end');
+      return { ok: said.ok, reason: said.reason || null, detail: said.detail || '', msgId: said.msg_id, readBy: q.stub().filter((x) => x.stdin).map((x) => JSON.parse(x.stdin).message.content), exit: q.exited ? q.exited.code : null };
+    } finally { await q.stop(); }
+  };
+  const kept = await rewrite(WRAPPER);
+  ok('B-2063: a queued message rewritten into a command (/model x) is refused by name, and the message runs as it was queued: agy never reads the command, the conversation lives on', kept.ok === false && kept.reason === 'slash-refused' && /^\/model is a command Antigravity answers itself/.test(kept.detail) && AcpMessageManager.queueOpFailureText({ op: 'edit', reason: kept.reason, detail: kept.detail }).startsWith('Could not edit the queued message: /model is a command Antigravity answers itself') && kept.msgId === 'e1' && JSON.stringify(kept.readBy) === JSON.stringify(['a slow one', 'the queued words']) && kept.exit === null, kept);
+  const oneDoor = path.join(MUTBIN, 'agy-wrapper-onedoor.js');
+  fs.writeFileSync(oneDoor, editAnchor(src, '    if (word) { record(', '    if (false) { record(', "data/bin/agy-wrapper.js"));
+  const lost = await rewrite(oneDoor);
+  ok('RED control (the release: only the typed line is asked): the rewrite is taken, agy reads /model x and the conversation ends (exit 2)', lost.ok === true && JSON.stringify(lost.readBy) === JSON.stringify(['a slow one', '/model x']) && lost.exit === 2, lost);
 }
 
 console.log('— ④ THE SOFT-DENY CARD 「agy skipped <tool>」 + Allow and retry (agy skips a tool that needs approval and carries on)');

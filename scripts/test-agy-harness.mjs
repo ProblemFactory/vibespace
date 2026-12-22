@@ -195,11 +195,11 @@ console.log('— ①b agy\'s OWN slash commands: ONE closed list (the measured f
   const modSrc = fs.readFileSync(path.join(REPO, 'src/harnesses/antigravity-slash.js'), 'utf8');
   const wSrc = fs.readFileSync(WRAPPER, 'utf8');
   const pinned = (list) => JSON.stringify(list) === JSON.stringify([...FX.slashInPrint.answeredWithoutATurn, ...CHANGES.slashInPrint.answeredWithoutATurn]);
-  ok('the list IS the one agy 1.4.3 measured (the fixture\'s slashInPrint.answeredWithoutATurn — its own changelog) and the words the vendor\'s changelog added since (antigravity-changes-1.6.1.json), nothing else, frozen; the descriptor exports the SAME array',
+  ok('the list IS the one agy 1.4.3 measured (the fixture\'s slashInPrint.answeredWithoutATurn — its own changelog) and the words the vendor\'s changelog puts in print mode since (antigravity-changes-1.6.1.json), nothing else, frozen; the descriptor exports the SAME array',
     pinned(SL.AGY_SLASH_COMMANDS) && FX.slashInPrint.provenance === 'changelog' && CHANGES.slashInPrint.provenance === 'changelog' && gateOf(Object.isFrozen(SL.AGY_SLASH_COMMANDS))
     && require(path.join(REPO, 'src/harnesses/antigravity.js')).AGY_SLASH_COMMANDS === SL.AGY_SLASH_COMMANDS, SL.AGY_SLASH_COMMANDS);
   const quoted = (word) => CHANGES.slashInPrint.lines.some((l) => /^\d+\.\d+\.\d+$/.test(l.version) && l.text.includes('`-p "' + word));
-  ok(`B-2063: each word added since stands in a quoted line as the vendor writes a command print mode answers (\`-p "/word\`): ${CHANGES.slashInPrint.answeredWithoutATurn.join(', ')}; the words the vendor says nothing of are named and stay off the list (${CHANGES.notAdded.words.join(', ')})`,
+  ok(`B-2063: each of these words stands in a quoted line as the vendor writes a command print mode answers (\`-p "/word\`): ${CHANGES.slashInPrint.answeredWithoutATurn.join(', ')}; the words whose fate in a stream the vendor does not say are named and stay off the list (${CHANGES.notAdded.words.join(', ')})`,
     CHANGES.slashInPrint.answeredWithoutATurn.length === 2 && CHANGES.slashInPrint.answeredWithoutATurn.every(quoted) && !CHANGES.notAdded.words.some((w) => quoted(w) || SL.agySlashCommand(w) !== null), CHANGES.slashInPrint);
   ok('the module is PURE (no require, no import — the wrapper loads it beside src/) and names the fixtures its rows come from',
     !/\brequire\(|\bimport\b/.test(modSrc.replace(/^\s*\/\/.*$/gm, '')) && verdictOf(['antigravity-cli-1.4.3.json', 'antigravity-changes-1.6.1.json'].every((f) => modSrc.includes(`scripts/fixtures/${f}`))));
@@ -385,7 +385,7 @@ console.log('— ㉝ B-2063: THE UNPICKED MODE — its words hold the vendor\'s 
     lacks(said).length === 0 && since.since === '1.5.7' && since.lines[0].version === since.since && since.lines[0].text.includes('sessions with no saved mode') && since.lines[0].text.includes('now start in Auto wherever Auto mode is available'), { said, lacks: lacks(said) });
   const MW = mutantCopies('agy-unpicked', REPO), LINE = `return t('${said.en}');`;
   const word = async (to, tag) => saidBy(await import(pathToFileURL(MW.write('src/lib/permission-mode-labels.js', anchored(labelSrc, LINE, `return t('${to}');`, tag), tag, { esm: true })).href));
-  const old = await word('Default (Antigravity’s own setting)', 'the-release-words'), bold = await word('Default (else Auto where available)', 'auto-with-no-saved-mode');
+  const old = await word('Default (Antigravity’s own setting)', 'the-release-words'), bold = await word('Default (else Auto where available)', 'auto-with-no-saved-mode');   // stale-pins: kept — the release's words, planted as the RED
   ok('RED (the release\'s words; and words that promise Auto and leave the saved mode out): both read false', lacks(old).includes('en: else Auto') && JSON.stringify(lacks(bold).filter((x) => x.startsWith('en'))) === JSON.stringify(['en: your saved Antigravity mode']), { old: lacks(old), bold: lacks(bold) });
   const startsOf = (A) => { const ad = new A.AgyAdapter(g.adapterConfig({ acpCommands: { antigravity: '/opt/agy' }, acpWrapper: '/w/acp-wrapper.js', ptyWrapper: '/w/pty' }));
     return ['', undefined, 'default'].flatMap((permissionMode) => [A.agyFlags({ permissionMode }).join(' '), ad.buildSessionArgs({ mode: 'terminal', permissionMode }).args.join(' '), ad.buildSessionArgs({ mode: 'chat', permissionMode }).env.AGY_WEBUI_MODE]); };

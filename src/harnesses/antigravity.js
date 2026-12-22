@@ -8,8 +8,8 @@
 //   · terminal = agy's TUI with the same flags (src/adapters/agy.js agyFlags);
 //   · resume = `--conversation <conversation_id>` (the wrapper adopts the id agy names); a model / effort / mode
 //     switch or Stop restarts agy on the same conversation (the stream has no cancel and no switch verb);
-//   · a slash command is refused by the wrapper (agy would end the stream, exit 2) — ONLY agy's own, the closed measured
-//     list AGY_SLASH_COMMANDS (./antigravity-slash.js); a line that starts with a path is text; an unauthenticated agy prints its
+//   · a slash command is refused by the wrapper (agy would end the stream, exit 2) — ONLY agy's own, the closed
+//     list AGY_SLASH_COMMANDS (./antigravity-slash.js: each word from a fixture's quoted or measured line); a line that starts with a path is text; an unauthenticated agy prints its
 //     OAuth URL and waits 60 s for a pasted code ON STDIN — the wrapper kills it and says auth-required.
 // Commit 1: the MACHINE's own Antigravity login. Commit 2 (creds below): named Google accounts, each its own HOME ROOT.
 // Commit 3 shipped the `-p /usage` judge; lane antigravity-card-fixes the READING (AGY_QUOTA below); its pool is MEMBER-BOUND (B-4373: backend-caps `pool`).

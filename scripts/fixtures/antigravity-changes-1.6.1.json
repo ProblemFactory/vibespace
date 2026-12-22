@@ -1,5 +1,5 @@
 {
- "_comment": "What the vendor published for the Antigravity CLI (`agy`) after 1.4.3 that the product rests on, up to 1.6.1. Every `text` is a line of the vendor's own changelog, word for word (its list dash left out). Nothing here was measured: no agy ran for this file. A fact read off a program stands in antigravity-cli-<version>.json. A new command or a changed default is a new line here (or a new file), then its row in the product: test-agy-harness pins the two together.",
+ "_comment": "What the vendor's changelog, read whole up to 1.6.1, says of the Antigravity CLI (`agy`) that the product rests on and that our 1.4.3 fixture does not hold: the changes since 1.4.3, and one older line (`notAdded`). Every `text` is a line of the vendor's own changelog, word for word (its list dash left out). Nothing here was measured: no agy ran for this file. A fact read off a program stands in antigravity-cli-<version>.json. A new command or a changed default is a new line here (or a new file), then its row in the product: test-agy-harness pins the two together.",
  "cli": "agy",
  "version": "1.6.1",
  "provenance": "changelog",
@@ -21,7 +21,7 @@
     "text": "Fixed headless `-p \"/plugin enable\"`, `-p \"/plugin disable\"`, and `-p \"/plugin uninstall\"` targeting the wrong plugin or failing when using `<plugin>@<marketplace>` and two installed plugins from different marketplaces share the same display name."
    }
   ],
-  "inferred": "The CLI answers both itself in print mode, by these lines. That either one ends a stream-json session (exit 2) follows from the vendor's general rule for a command the CLI handles; it was not seen."
+  "inferred": "The CLI answers both itself in print mode, by these lines — the first that put either there; the commands are older. That either one ends a stream-json session (exit 2) follows from the vendor's general rule for a command the CLI handles (its docs, antigravity-cli-1.4.3.json `stream.inputErrors`); it was not seen."
  },
  "notAdded": {
   "words": [
@@ -36,7 +36,7 @@
     "text": "Added an explicit refusal for the remaining interactive-only slash commands in print mode, which previously fell through as literal prompt text and let the model answer as though the command had run, so `-p \"/clear\"` reported the context cleared while nothing was cleared; each now fails with the flag or subcommand that replaces it."
    }
   ],
-  "why": "Print mode refuses its interactive-only commands; the vendor does not say, command by command, what a stream does with one. Named here, never guessed into the list."
+  "why": "Print mode refuses its interactive-only commands; this line names /clear alone, and no line read says of /context, /diff or /resume whether print mode answers or refuses it, nor what a stream does with any of the four. Named here, never guessed into the list."
  },
  "unpickedMode": {
   "provenance": "changelog",
@@ -47,7 +47,7 @@
     "text": "Changed the default `Agent Mode` from Default to Auto: sessions with no saved mode, including headless `-p` runs, now start in Auto wherever Auto mode is available and in Default elsewhere; to keep the previous behavior, choose Default for `Agent Mode` in `/config`, which saves `\"agentMode\": \"\"` to `settings.json`. A `Tool Permission` setting of `strict` now also takes precedence over Auto and accept-edits modes, so file edits still ask for approval under `strict`."
    }
   ],
-  "meaning": "A start with no --mode runs in the mode saved in agy's own settings.json; with none saved, in Auto wherever Auto is available, else in Default (request-review, the only one before 1.5.7)."
+  "meaning": "A start with no --mode runs in the mode saved in agy's own settings.json; with none saved, in Auto wherever Auto is available, else in Default, the start of every version before 1.5.7. (That Default is the init's `request-review` is our reading of 1.4.3, not this line's word.)"
  },
  "autoUnavailable": {
   "provenance": "changelog",
@@ -55,6 +55,10 @@
    {
     "version": "1.5.19",
     "text": "Improved how the CLI explains that Auto mode can't run because the terminal sandbox is unavailable: `Agent Mode` in `/config` now shows a warning with the reason (for example, an AppArmor restriction on unprivileged user namespaces), and `-p --mode auto` includes that reason in its fallback warning."
+   },
+   {
+    "version": "1.6.0",
+    "text": "Fixed `--mode auto` and saved `agentMode: \"auto\"` in print mode (`-p`) settling before silent authentication (such as `AGY_ADC_AUTH`), feature flags, and admin controls finished loading."
    }
   ],
   "notEstablished": "The words of the warning that carries the reason. The one sentence measured (1.5.20, on stderr) is the account's: «warning: --mode auto is not available for this account; continuing in the default mode.»"

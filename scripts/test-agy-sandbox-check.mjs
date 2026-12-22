@@ -26,7 +26,8 @@
 //      error, in its OUTPUT, or on stderr — never for a command that succeeded and printed them (r6246 (D)); the mark beside the
 //      conversation's mode record, temp + rename (r6246 (E)); its recipe only what is known, each with where it comes from (r6248);
 //      the machine check's answer for each state, «no answer yet» included; REDS: the tool road cut, the stderr road cut, a match on
-//      a succeeded command;
+//      a succeeded command; (d) THE CLI's OWN MODE WARNING quoted once a conversation: the measured line, a planted reason, who set the
+//      mode (the picked one, the extra args, a launcher), the line taken whole — each with its red, each scene's turn counted;
 //   ⑧ THE CREATE NEVER WAITS (r6246 (B)): ws-create reads the hub's fact (the peek) or a paired machine's (its link's answer) through a
 //      stand-in machine handle — never a promise; the spawn carries the words and the fact; RED: the tip's awaited read;
 //   ⑥ RED CONTROLS (patched copies outside the tree).
@@ -312,9 +313,9 @@ console.log('⑤ where the harness is listed, a refused machine says so — in t
 console.log('⑦ the card: the CLI\'s own words on a FAILED command, once a conversation (the real wrapper, the stand-in agy)');
 {
   const WRAPPER = path.join(REPO, 'data/bin/agy-wrapper.js'), STUB = path.join(REPO, 'scripts/fixtures/antigravity-agy');
-  const start = ({ dir, env = {}, wrapper = WRAPPER }) => {
+  const start = ({ dir, env = {}, wrapper = WRAPPER, cli = STUB, args = [] }) => {   // cli / args: the settings row's command and its extra args
     const buf = path.join(dir, 's.buf'), meta = path.join(dir, 's.json');
-    const child = spawn(process.execPath, [wrapper, buf, meta, STUB], { env: { ...process.env, HOME: ROOT, AGY_WEBUI_CWD: dir, AGY_WEBUI_BACKEND: 'antigravity', AGY_STUB_LOG: path.join(dir, 'stub.log'), AGY_WEBUI_AUTH_GRACE_MS: '400', ...env }, stdio: ['pipe', 'pipe', 'pipe'] });
+    const child = spawn(process.execPath, [wrapper, buf, meta, cli, ...args], { env: { ...process.env, HOME: ROOT, AGY_WEBUI_CWD: dir, AGY_WEBUI_BACKEND: 'antigravity', AGY_STUB_LOG: path.join(dir, 'stub.log'), AGY_WEBUI_AUTH_GRACE_MS: '400', ...env }, stdio: ['pipe', 'pipe', 'pipe'] });
     const h = { child, records: [], closed: false };
     let lb = '';
     child.stdout.setEncoding('utf8');
@@ -485,18 +486,18 @@ console.log('⑦ the card: the CLI\'s own words on a FAILED command, once a conv
   };
   const rs = await restartScene(undefined);
   ok(rs.starts === 2 && rs.auto && rs.notes === 1, '(r6411) a RESTART of the child inside one conversation (a set-model; the CLI says its warning again at the second start) ⇒ still ONE notice', JSON.stringify(rs));
-  const unguarded = copy('mode-warning-unguarded', '  if (!m || modeWarnSaid) return false;', '  if (!m) return false;');
+  const unguarded = copy('mode-warning-unguarded', '  if (modeWarnSaid) return true;\n', '');
   const unguarded2 = path.join(ROOT, 'data', 'bin', 'agy-wrapper-mode-warning-unguarded2.js');
   fs.writeFileSync(unguarded2, anchored(fs.readFileSync(unguarded, 'utf8'), '  if (mark) { try { if (fs.existsSync(mark)) return true; } catch { } keepModeWarnMark(id); }', '  if (mark) keepModeWarnMark(id);', 'data/bin/agy-wrapper.js (mode-warning-unguarded)'));
   const ru = await restartScene(unguarded2);
   ok(ru.starts === 2 && ru.notes === 2, 'RED CONTROL mode-warning-unguarded (no once guard, no mark read): the restart says it TWICE — the restart leg is RED there', JSON.stringify(ru));
-  const noWarn = copy('no-mode-warning', '  modeUnavailable(line, from || child);   // r6378 (d): the CLI\'s own warning about the mode it was handed, once a conversation\n', '');
+  const noWarn = copy('no-mode-warning', '  if (modeUnavailable(line, from || child)) return;', '');
   const DM3 = fs.mkdtempSync(path.join(ROOT, 'mode-auto-red-'));
   const wm3 = start({ dir: DM3, env: AUTO, wrapper: noWarn });
   wm3.send('hello there');
   await wm3.until(() => turns(wm3) >= 1);
   await sleep(150);
-  ok(modeNotes(wm3).length === 0, 'RED CONTROL (the release\'s wrapper): the CLI\'s sentence reaches no one — the (d) leg is RED there');
+  ok(turns(wm3) === 1 && modeNotes(wm3).length === 0, 'RED CONTROL (a copy that never reads the line): the turn ends and the CLI\'s sentence reaches no one — the (d) leg is RED there', JSON.stringify({ turns: turns(wm3), notes: modeNotes(wm3).length }));
   await wm3.stop();
   // B-2063 (主开发 r15087): since 1.5.19 the CLI's warning for a missing terminal sandbox carries its REASON (its changelog; the words not
   // established): a line that begins as the measured one does, about the mode WE sent, is quoted whole and bounded. Every line below but
@@ -506,23 +507,43 @@ console.log('⑦ the card: the CLI\'s own words on a FAILED command, once a conv
   const OTHER_MODE = 'warning: --mode plan PLANTED, a mode this process was not handed.', OTHER_FLAG = 'warning: --model auto PLANTED, another flag.';
   const LONG = `warning: --mode auto PLANTED ${'x'.repeat(2000)}`;
   const quoted = (l) => `Antigravity says: «${l}»`;
-  const warned = async (lines, wrapper) => {
-    const dir = fs.mkdtempSync(path.join(ROOT, 'mode-reason-')), w = start({ dir, env: { AGY_WEBUI_MODE: 'auto', AGY_STUB_AUTO_UNAVAILABLE: lines.join('\n') }, wrapper });
+  // a scene is judged only whole: ONE turn ended in it (`turns`), so «nothing was quoted» is never «nothing ran»
+  const warned = async (lines, { wrapper, mode = 'auto', cli, args, env = {} } = {}) => {
+    const dir = fs.mkdtempSync(path.join(ROOT, 'mode-reason-')), w = start({ dir, env: { AGY_WEBUI_MODE: mode, AGY_STUB_AUTO_UNAVAILABLE: lines.join('\n'), ...env }, wrapper, cli, args });
     w.send('hello there');
     await w.until(() => turns(w) >= 1);
     await sleep(150);
-    const said = modeNotes(w).map((n) => n.text);
+    const r = { turns: turns(w), said: modeNotes(w).map((n) => n.text), cards: cards(w).length, skips: w.all('permission_request').length };
     await w.stop();
-    return said;
+    return r;
   };
-  const oneSentence = copy('one-sentence-warning', String.raw`const MODE_UNAVAILABLE_RE = /^warning: --mode ([a-z-]+)\b.+$/;`, String.raw`const MODE_UNAVAILABLE_RE = /^warning: --mode (\S+) is not available for this account; continuing in the default mode\.$/;`);
-  const anyMode = copy('any-mode-warning', '  if (!(modesSentOf.get(from) || []).includes(m[1])) return false;\n', '');
-  const [reason, measured, long, redOne, redAny] = await Promise.all([warned([REASON, REASON]), warned([OTHER_FLAG, OTHER_MODE, MEASURED]), warned([LONG]), warned([REASON], oneSentence), warned([OTHER_FLAG, OTHER_MODE, MEASURED], anyMode)]);
-  ok(JSON.stringify(reason) === JSON.stringify([quoted(REASON)]), 'B-2063: a warning about the mode we sent is quoted WHOLE, its reason with it, as text, once — the reason is this suite\'s own words', JSON.stringify(reason));
-  ok(JSON.stringify(measured) === JSON.stringify([quoted(MEASURED)]), 'B-2063: the line measured on 1.5.20 reads as before; a warning about another flag (--model) or a mode we did not send (--mode plan), said before it, is not quoted', JSON.stringify(measured));
-  ok(long.length === 1 && long[0] === quoted(`${LONG.slice(0, 600)}…`), 'B-2063: a line past the bound is cut at 600 characters and says so (…)', JSON.stringify(long.map((x) => x.length)));
-  ok(redOne.length === 0, 'RED CONTROL (the release\'s reader, the ONE measured sentence): a warning that carries its reason reaches no one', JSON.stringify(redOne));
-  ok(JSON.stringify(redAny) === JSON.stringify([quoted(OTHER_MODE)]), 'RED CONTROL (a copy that never asks which mode was sent): the line about --mode plan is quoted, and the true one is lost to the once', JSON.stringify(redAny));
+  const reads = (r, ...want) => r.turns === 1 && JSON.stringify(r.said) === JSON.stringify(want.map(quoted));
+  const oneSentence = copy('one-sentence-warning', 'if (!m || !(MODE_MEASURED_RE.test(m[0]) || (modesSentOf.get(from) || []).includes(m[1]))) return false;', 'if (!m || !MODE_MEASURED_RE.test(m[0])) return false;');
+  const anyMode = copy('any-mode-warning', 'if (!m || !(MODE_MEASURED_RE.test(m[0]) || (modesSentOf.get(from) || []).includes(m[1]))) return false;', 'if (!m) return false;');
+  const [reason, measured, long, redOne, redAny] = await Promise.all([warned([REASON, REASON]), warned([OTHER_FLAG, OTHER_MODE, MEASURED]), warned([LONG]), warned([REASON], { wrapper: oneSentence }), warned([OTHER_FLAG, OTHER_MODE, MEASURED], { wrapper: anyMode })]);
+  ok(reads(reason, REASON), 'B-2063: a warning about the mode we sent is quoted WHOLE, its reason with it, as text, once — the reason is this suite\'s own words', JSON.stringify(reason));
+  ok(reads(measured, MEASURED), 'B-2063: the line measured on 1.5.20 reads as before; a warning about another flag (--model) or a mode we did not send (--mode plan), said before it, is not quoted', JSON.stringify(measured));
+  ok(long.turns === 1 && long.said.length === 1 && long.said[0] === quoted(`${LONG.slice(0, 600)}…`), 'B-2063: a line past the bound is cut at 600 characters and says so (…)', JSON.stringify(long.said.map((x) => x.length)));
+  ok(reads(redOne), 'RED CONTROL (the release\'s reader, the ONE measured sentence): the turn ends and a warning that carries its reason reaches no one', JSON.stringify(redOne));
+  ok(reads(redAny, OTHER_MODE), 'RED CONTROL (a copy that never asks which mode was sent): the line about --mode plan is quoted, and the true one is lost to the once', JSON.stringify(redAny));
+  // WHO SET THE MODE (the review round). The settings row's extra args are on the command line WE start: both spellings are read there.
+  // A person's own launcher adds its flags past our sight: the MEASURED sentence is quoted there too, as the release did
+  const LAUNCHER = path.join(ROOT, 'agy-launcher.sh');
+  fs.writeFileSync(LAUNCHER, `#!/bin/sh\nexec "${process.execPath}" "${STUB}" "$@" --mode auto\n`, { mode: 0o755 });
+  const CASED = REASON.replace('--mode auto', '--mode Auto');
+  const pickedOnly = copy('picked-mode-only', '  modesSentOf.set(child, modesIn(args));', '  modesSentOf.set(child, state.mode ? [state.mode] : []);');
+  const sentOnly = copy('sent-mode-only', 'if (!m || !(MODE_MEASURED_RE.test(m[0]) || ', 'if (!m || !(');
+  // THE LINE IS TAKEN: a reason may name the sandbox's own failing words and an approval — no command failed, no step was skipped
+  const BOTH = 'warning: --mode auto PLANTED: connecting to sandbox server refused, needs approval; continuing in the default mode.';
+  const alsoRead = copy('mode-warning-read-on', '  if (modeUnavailable(line, from || child)) return;', '  modeUnavailable(line, from || child);');
+  const [extra, extraEq, launched, taken] = await Promise.all([warned([CASED], { mode: '', args: ['--mode', 'Auto'] }), warned([REASON], { mode: '', cli: LAUNCHER, args: ['--mode=auto'] }), warned([MEASURED], { mode: '', cli: LAUNCHER }), warned([BOTH], { env: SBX })]);
+  const [redPicked, redSent, redTaken] = await Promise.all([warned([CASED], { mode: '', args: ['--mode', 'Auto'], wrapper: pickedOnly }), warned([MEASURED], { mode: '', cli: LAUNCHER, wrapper: sentOnly }), warned([BOTH], { env: SBX, wrapper: alsoRead })]);
+  ok(reads(extra, CASED) && reads(extraEq, REASON), 'B-2063: a mode that comes only from the settings row\'s extra args («--mode Auto», «--mode=auto») is one WE sent: its warning is quoted', JSON.stringify({ extra, extraEq }));
+  ok(reads(redPicked), 'RED CONTROL (a copy that knows only the picked mode): the turn ends and the extra args\' warning reaches no one', JSON.stringify(redPicked));
+  ok(reads(launched, MEASURED), 'B-2063: a person\'s own launcher that adds --mode auto itself — the measured sentence is quoted, as in the release', JSON.stringify(launched));
+  ok(reads(redSent), 'RED CONTROL (a copy that quotes only for a mode we sent): the turn ends and the launcher\'s warning reaches no one', JSON.stringify(redSent));
+  ok(reads(taken, BOTH) && taken.cards === 0 && taken.skips === 0, 'B-2063: a warning whose reason names the sandbox\'s failing words and an approval is that warning alone — no «could not run that command» card, no «skipped» card', JSON.stringify(taken));
+  ok(redTaken.turns === 1 && redTaken.cards === 1 && redTaken.skips === 1, 'RED CONTROL (a copy that reads the line on): the same start draws both false cards', JSON.stringify(redTaken));
   ok(!WSRC.includes('sandboxModeNote') && !WSRC.includes('AGY_WEBUI_SANDBOX_MODE_SET') && !read('src/adapters/agy.js').includes('AGY_WEBUI_SANDBOX_MODE_SET'), 'PIECE 3 LEFT THIS UNIT (r6248): no default mode, no note saying one — nothing of it in the wrapper or the adapter');
 }
 
