@@ -119,7 +119,10 @@ function callsOf(code, kept, word) {
 }
 /** the line of a loop that arms a signal by name: for (const sig of ['SIGTERM', …]) process.on(sig, …) */
 const SIG_LOOP = /for\s*\(\s*const\s+([A-Za-z_$][\w$]*)\s+of\s+\[([^\]]*)\]\s*\)\s*process\.(?:on|once)\(\s*\1\b/;
-const loopLineOf = (kept, sig) => { const i = kept.findIndex((k) => { const m = SIG_LOOP.exec(k); return !!m && m[2].includes(`'${sig}'`); }); return i < 0 ? null : i + 1; };
+/** AN ARM IS CODE (B-a2fc slice A3, 主开发 r15040): the first line where `rx` matches AND its first word stands in the code view too — a
+ *  listener written inside a string (a stand-in program's source handed to the node program) is that program's own, never this module's arm */
+const armLineOf = (kept, code, rx, keep = () => true) => { const g = new RegExp(rx.source, 'g'); const i = kept.findIndex((k, n) => [...k.matchAll(g)].some((m) => code[n].startsWith(m[0].slice(0, 3), m.index) && keep(m))); return i < 0 ? null : i + 1; };
+const loopLineOf = (kept, code, sig) => armLineOf(kept, code, SIG_LOOP, (m) => m[2].includes(`'${sig}'`));
 // B-a2fc slice C cut one (主开发 r11642 / r11666): A FILE THAT SCANS AND SIGNALS. A line that lists the process table or names an
 // environment makes the file a SCANNING one. Then EVERY signal in it (a process kill with a signal other than 0, read on its code line)
 // must be shown to take a number the suite holds, by the ONE shape this rule reads (主开发 r11666 named the two it may read):
@@ -180,9 +183,9 @@ function factsOf(text) {
     stamp: /\bscratchDir\s*\(|\bscratchHome\s*\(|\bstampScratchRun\s*\(/.test(wholeCode),   // scratchHome stamps its home too (scripts/scratch.mjs)
     ownTemp: /\bmkdtempSync\s*\([^)]*\btmpdir\s*\(/.test(wholeCode),
     enders: ENDERS.filter((m) => new RegExp(`\\b${m}\\s*\\(`).test(wholeCode)),
-    exitArm: lineOf(kept, /process\.(?:on|once)\(\s*'exit'/),
+    exitArm: armLineOf(kept, code, /process\.(?:on|once)\(\s*'exit'/),
     signalArm: lineOf(code, /\barmSignalEnd\s*\(/),
-    sigs: ['SIGTERM', 'SIGINT', 'SIGHUP'].map((s) => lineOf(kept, new RegExp(`process\\.(?:on|once)\\(\\s*'${s}'`)) || loopLineOf(kept, s)),   // a listener each, or a loop over the names
+    sigs: ['SIGTERM', 'SIGINT', 'SIGHUP'].map((s) => armLineOf(kept, code, new RegExp(`process\\.(?:on|once)\\(\\s*'${s}'`)) || loopLineOf(kept, code, s)),   // a listener each, or a loop over the names
     scans: kept.some((k) => SCAN.test(k)),
     signals: signalsOf(kept, code),
     nameCalls: callsOf(code, kept, NAME_WORD),
@@ -384,6 +387,14 @@ const clean = (c) => !c.unseen.length && !c.dead.length && !c.wrong.length;
   const rAfter = meetsWith([TPL, '`);', KILL + "(Number(process.argv[2]), 'SIGKILL');"]);
   ok(clean(rTpl), `a kill and a kill-by-name inside a template string that spans lines, and inside a block comment, are text, no end${clean(rTpl) ? '' : ': ' + JSON.stringify(rTpl)}`);
   ok(has(rAfter, 'number-end'), `RED: the same kill right after the template closes is code — a number end (${rAfter.wrong.join('; ')})`);
+  // (d) AN ARM IS CODE (slice A3): a stand-in program's source, on one line, that listens for a signal by name AFTER the start — the module's
+  //     own loop is the arm and it stands before the start; RED: a module whose only arms are the ones in such a source has none of its own
+  const SRC = "const src = `process.on('exit', () => {}); process.on('SIGTERM', () => {}); process.on('SIGINT', () => {}); process.on('SIGHUP', () => {});`;";
+  const looped = MEETS.map((l) => (l === 'armSignalEnd(endAll);' ? "for (const sig of ['SIGTERM', 'SIGINT', 'SIGHUP']) process.on(sig, () => { endAll(); process.exit(1); });" : l));
+  const aOwn = run({ 'scripts/test-p-meets.mjs': [...looped, SRC] }, { 'scripts/test-p-meets.mjs': meetsRow });
+  const aText = run({ 'scripts/test-p-meets.mjs': [SRC, ...looped.filter((l) => !/process\.on\(/.test(l))] }, { 'scripts/test-p-meets.mjs': meetsRow });
+  ok(clean(aOwn), `a listener inside a stand-in program's source, after the start, is that program's: the module's own arms stand before its start${clean(aOwn) ? '' : ': ' + JSON.stringify(aOwn)}`);
+  ok(has(aText, 'no-exit-end') && has(aText, 'signals-incomplete'), `RED: a module whose only listeners stand inside such a source has armed nothing (${aText.wrong.join('; ')})`);
 }
 {
   const c = run({ 'scripts/test-p-why.mjs': [`const dm = new ${MGR}({ transport: { kind: 'stream' } });`] }, { 'scripts/test-p-why.mjs': { kind: 'not-a-start', why: '' } });
