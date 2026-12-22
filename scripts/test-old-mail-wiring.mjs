@@ -766,7 +766,7 @@ console.log('㉗ r14858 (2): the run\'s own read of a kept part is not a use —
 }
 
 // ═══ ㉘ A MEASURE, THEN THE COORDINATOR's BOUND (主开发 r14858 (3)) ═══
-console.log('㉘ r14858 (3): A MEASURE — the main thread\'s time for one put\'s own turn (the ledger\'s reduce) and for the ledger\'s bytes (its stringify), over made-up ledgers of 10 000, 50 000 and 100 000 entries; the run\'s order (one sort of the conversation ids) beside');
+console.log('㉘ r14858 (3): A MEASURE — the main thread\'s time for the walk of every ledger entry (a read\'s, a landing\'s and an eviction\'s — since r15020 no longer a put\'s own turn below the budget) and for the ledger\'s bytes (its stringify), over made-up ledgers of 10 000, 50 000 and 100 000 entries; the run\'s order (one sort of the conversation ids) beside');
 {
   const CS_SRC = fs.readFileSync(path.join(REPO, 'src/channel-store.js'), 'utf8');
   // r15020: the walk of every entry was a put's own turn; since the running total it is a read's, a landing's and an eviction's only

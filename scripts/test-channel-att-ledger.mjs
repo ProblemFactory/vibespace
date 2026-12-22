@@ -51,7 +51,8 @@
 //      prune forgets it (the total 999 bytes high), a put past a bound only the drift crosses walks the entries first, removes
 //      nothing, sets the total and says so once. RED: the eviction judging the running total (kept files deleted). (c) A TOTAL NOT
 //      KNOWN (the read's copy): the row's count reads the walk, as before. A ledger PAST 50 000 ENTRIES is said once, at the put that
-//      passes it. RED: never said.
+//      passes it (RED: never said), and never of an earlier version's ledger still owed its walk — judged at the landing, after the
+//      prune (RED: said before it, a false crossing). (d) THE SAVED FILE holds `v` and `items` alone. RED: the replacer dropped.
 // Run: node scripts/test-channel-att-ledger.mjs
 import fs from 'node:fs';
 import path from 'node:path';
@@ -753,11 +754,11 @@ console.log('⑭ r15020: the running total equals a walk of the entries after ev
   ok(shape && Object.values(real).every(same), `⑭ (a) THE RUNNING TOTAL EQUALS A WALK OF THE ENTRIES after every road (running = walked, files/bytes): ${Object.keys(real).map((k) => `${k} ${Rn(real[k])} = ${W(real[k])}`).join(' · ')}`, real);
   ok(real.read.usage.files === N && real.read.usage.bytes === N * SIZE, `⑭ the row's count reads the running total (${real.read.usage.files} files, ${real.read.usage.bytes} bytes)`, real.read.usage);
   const RED_ROADS = [
-    ['read', '    lruCache.set(adapterId, lruKnow(adapterId, l));   // r15020: the running total set once, from the read', '    lruCache.set(adapterId, l);'],
+    ['read', '    lruCache.set(adapterId, lruKnow(l));   // r15020: the running total set once, from the read', '    lruCache.set(adapterId, l);'],
     ['put', '    lruSet(adapterId, l0, key, { bytes: buf.length, usedAt: now() });   // r15020: a replace takes the old size out', '    l0.items[key] = { bytes: buf.length, usedAt: now() };'],
     ['replace', '    l._bytes += lruBytesOf(x) - (had ? lruBytesOf(was) : 0);', '    l._bytes += lruBytesOf(x);'],
     ['evict', '          lruDrop(l, k);   // r15020: the running total with it', '          delete l.items[k];'],
-    ['merge', '      lruKnow(adapterId, l);   // r15020: the landing sets the running total once, after the merge (an unfinished walk returns below)\n', ''],
+    ['merge', '      lruKnow(l);   // r15020: the landing sets the running total once, after the merge (an unfinished walk returns below)\n', ''],
     ['prune', '{ lruDrop(l, k); pruned++; }', '{ delete l.items[k]; pruned++; }'],
     ['hitSync', '{ lruSet(adapterId, l, k, { bytes: Number(meta.bytes), usedAt: now() });', '{ l.items[k] = { bytes: Number(meta.bytes), usedAt: now() };'],
     ['hitAsync', '{ lruSet(adapterId, l, `${safeSeg(convId)}/${attSlot(attId, msg)}`, { bytes: Number(meta.bytes), usedAt: now() });', '{ l.items[`${safeSeg(convId)}/${attSlot(attId, msg)}`] = { bytes: Number(meta.bytes), usedAt: now() };'],
@@ -771,6 +772,23 @@ console.log('⑭ r15020: the running total equals a walk of the entries after ev
       if (road === 'read') ok(r.running === null && r.usage.files === r.walked.files && r.usage.bytes === r.walked.bytes, `⑭ (c) A TOTAL NOT KNOWN (that copy's read sets none) is never taken as known: the row's count reads a walk, as before (${r.usage.files} files, ${r.usage.bytes} bytes), never nought`, r);
     });
   }
+  // THE FILE HOLDS THE LEDGER's TWO OWN FIELDS (r15028 (1)): the running total lives in memory alone — a saved one would be read back as known
+  async function savedLeg(mod, tag) {
+    const d = copyOf(tag), lf = ledgerOf(d), o = open(mod, d);
+    try {
+      o.st.attachmentUsage(ACC);
+      await o.st.attachmentPut(ACC, CONV, 'p-saved', { ...pic(7), msg: 'ps' }, FREE); o.st.lruFlush(); await o.w.durable(lf);
+      const led = JSON.parse(R0.call(fs, lf, 'utf8'));
+      return { fields: Object.keys(led).sort().join(','), items: Object.keys(led.items || {}).length, known: !!T(o.st).running };
+    } finally { shut(o); }
+  }
+  const sv = await savedLeg(CS, 'total-saved');
+  ok(sv.fields === 'items,v' && sv.items === N + 1 && sv.known, `⑭ a saved ledger holds its two own fields alone (${sv.fields}; ${sv.items} entries) while the total is known in memory (${sv.known})`, sv);
+  const REPL = "    return JSON.stringify(l, RUNTIME_KEYS, 1);   // writeJsonAtomic's own bytes";
+  await redOf(REPL, async () => {
+    const rv = await savedLeg(M.load('src/channel-store.js', anchored(SRC, REPL, '    return JSON.stringify(l, null, 1);', 'the replacer dropped'), 'total-no-replacer'), 'total-saved-red');
+    ok(rv.items === N + 1 && rv.fields !== 'items,v', `⑭ RED CONTROL (the replacer dropped): the saved ledger holds ${rv.fields} — the leg above would go red`, rv);
+  });
   // (b) THE EVICTION NEVER TRUSTS IT: on the copy whose prune forgets the total (999 bytes high), a put past a bound the drift alone crosses
   async function driftLeg(mod, tag) {
     const d = withGhost(copyOf(tag)), warns = [];
@@ -792,14 +810,18 @@ console.log('⑭ r15020: the running total equals a walk of the entries after ev
     });
   } else ok(false, '⑭ (b): the copy whose prune forgets the total was not made');
   // A LEDGER PAST 50 000 ENTRIES (r15020 (2)): said once, by the account, at the put that passes it — not at 50 000, not again
+  const bigLedger = (d, v, n) => {   // `n` entries with no file on disk (a version-2 ledger is taken as it is; an earlier version's is rebuilt)
+    const items = {};
+    for (let i = 0; i < n; i++) items[`${CONV}/${i.toString(16).padStart(40, '0')}`] = { bytes: 100, usedAt: 1 };
+    fs.mkdirSync(path.join(d, 'attachments', ACC), { recursive: true });
+    fs.writeFileSync(ledgerOf(d), JSON.stringify({ v, items }));
+  };
+  const saidOf = (warns) => warns.filter((x) => /attachment ledger holds \d+ entries, past 50000/.test(x));
   async function bigLeg(mod, tag) {
     const d = tmp(tag), warns = [];
-    const items = {};
-    for (let i = 0; i < 50000; i++) items[`${CONV}/${i.toString(16).padStart(40, '0')}`] = { bytes: 100, usedAt: 1 };
-    fs.mkdirSync(path.join(d, 'attachments', ACC), { recursive: true });
-    fs.writeFileSync(ledgerOf(d), JSON.stringify({ v: 2, items }));
+    bigLedger(d, 2, 50000);
     const o = open(mod, d, warns);
-    const said = () => warns.filter((x) => /attachment ledger holds \d+ entries, past 50000/.test(x));
+    const said = () => saidOf(warns);
     try {
       o.st.attachmentUsage(ACC); const atRead = said().length;
       await o.st.attachmentPut(ACC, CONV, 'big-1', { ...pic(5), msg: 'b1' }, FREE); const atPass = said().length;
@@ -809,7 +831,34 @@ console.log('⑭ r15020: the running total equals a walk of the entries after ev
   }
   const rg = await bigLeg(CS, 'total-big');
   ok(rg.atRead === 0 && rg.atPass === 1 && rg.after === 1 && /holds 50001 entries/.test(rg.line || '') && /segments/.test(rg.line || '') && rg.line.includes(ACC), `⑭ a ledger of 50 000 entries is not said at its read (${rg.atRead}); the put that passes it says so once, by the account, naming the count and the cure (${rg.atPass}, then ${rg.after}): «${rg.line}»`, rg);
-  const SAY = '    if (!(l._files > LRU_SAY_ENTRIES) || lruBigSaid.has(adapterId)) return;';
+  // r15028 (3): AN OLD LEDGER MOSTLY WITHOUT FILES spends no line — 50 001 entries with no file on disk, taken back by the landing's prune
+  async function falseLeg(mod, tag) {
+    const d = copyOf(tag), warns = [];
+    bigLedger(d, 1, 50001);
+    const o = open(mod, d, warns);
+    try { o.st.attachmentUsage(ACC); await settled(o.st); return { said: saidOf(warns).length, files: T(o.st).walked.files }; } finally { shut(o); }
+  }
+  const rf = await falseLeg(CS, 'total-false');
+  ok(rf.said === 0 && rf.files === N, `⑭ an earlier version's ledger of 50 001 entries over ${rf.files} files: the size is judged after the landing's prune — not said (${rf.said})`, rf);
+  const OWED = ' || lruUnfinished.has(adapterId)) return;\n    lruBigSaid.add(adapterId);';
+  await redOf(OWED, async () => {
+    const rr = await falseLeg(M.load('src/channel-store.js', anchored(SRC, OWED, ') return;\n    lruBigSaid.add(adapterId);', 'the size said before the prune'), 'total-false-said'), 'total-false-red');
+    ok(rr.said === 1 && rr.files === N, `⑭ RED CONTROL (the size said of a ledger still owed its walk): the account's one line spent on a false crossing (${rr.said} said, ${rr.files} files) — the leg above would go red`, rr);
+  });
+  // … and a rebuilt ledger truly past the size IS said at its landing — on a copy whose size is N - 1 entries (no folder of fifty thousand files)
+  const SIZE_AT = '  const LRU_SAY_ENTRIES = 50000;', LANDED = '      lruSaySize(adapterId, l);   // r15028 (3): after the prune, on the folder\'s truth\n';
+  const small = (src) => anchored(src, SIZE_AT, `  const LRU_SAY_ENTRIES = ${N - 1};`, 'a small size');
+  async function landedLeg(mod, tag) {
+    const o0 = [], o = open(mod, withGhost(copyOf(tag)), o0);
+    try { o.st.attachmentUsage(ACC); const atRead = o0.filter((x) => /attachment ledger holds/.test(x)).length; await settled(o.st); return { atRead, lines: o0.filter((x) => /attachment ledger holds/.test(x)) }; } finally { shut(o); }
+  }
+  await redOf(LANDED, async () => {
+    const rl = await landedLeg(M.load('src/channel-store.js', small(SRC), 'total-small'), 'total-landed');
+    ok(rl.atRead === 0 && rl.lines.length === 1 && rl.lines[0].includes(`holds ${N} entries`), `⑭ a rebuilt ledger past the size (a copy whose size is ${N - 1}) is not said at the read (${rl.atRead}) and once at the landing, with the count after the prune: «${rl.lines[0]}»`, rl);
+    const rq = await landedLeg(M.load('src/channel-store.js', anchored(small(SRC), LANDED, '', 'the landing never asks'), 'total-small-quiet'), 'total-landed-red');
+    ok(rq.lines.length === 0, `⑭ RED CONTROL (the landing never asks): ${rq.lines.length} lines for a rebuilt ledger past the size — the leg above would go red`, rq);
+  });
+  const SAY = '    if (!(l._files > LRU_SAY_ENTRIES) || lruBigSaid.has(adapterId) || lruUnfinished.has(adapterId)) return;';
   await redOf(SAY, async () => {
     const rs = await bigLeg(M.load('src/channel-store.js', anchored(SRC, SAY, '    return;', 'the size never said'), 'total-big-quiet'), 'total-big-red');
     ok(rs.atPass === 0 && rs.after === 0, `⑭ RED CONTROL (the size never said): ${rs.after} lines past 50 000 entries — the leg above would go red`, rs);
