@@ -1789,7 +1789,7 @@ console.log('\n§8k the named fast set (--fast-only): refused by name before any
   // marker; the gate's own lines stand byte for byte; the fast closing without the switch is the tier's own
   const gate = MAIN.slice(MAIN.indexOf('async function fastGate('), MAIN.indexOf('function writeGreenMarker('));   // (U2: it takes the run's records)
   const onlyAt = gate.indexOf('if (only) {   // --fast-only (U1a)'), readingsAt = gate.indexOf('if (!absent.length && !isolate && !part) {'), allGreenAt = gate.indexOf('ALL GREEN — fast gate');
-  const KEPT = ['if (part) fast = fastPartPlan(tier, part.n, { sourceOf }).parts[part.i - 1];', 'if (!absent.length && !isolate && !part) {', 'else writeGreenMarker(skippedLegs);',
+  const KEPT = ['const cut = part ? fastPartPlan(tier, part.n, { sourceOf, root: runRoot }) : null;', 'if (cut) fast = cut.parts[part.i - 1];', 'if (!absent.length && !isolate && !part) {', 'else writeGreenMarker(skippedLegs);',
     "closingSay(skippedLegs, console.log)(`\\nALL GREEN — fast gate${part ? ` part ${part.i}/${part.n}` : ''} passed in", 'hangDir, part, env: process.env, gap: gapW.tail });',
     "console.log(`release gate — FAST tier${part ? ` PART ${part.i}/${part.n}", "    for (const [w, l] of closing.out) (w === 'err' ? console.error : console.log)(l);",
     "if (!runBuild({ cwd: runRoot }).ok) { console.error(`\\n✗ build FAILED — release gate is RED, do not push", 'if (absent.length === fast.length) {'];
@@ -1802,7 +1802,7 @@ console.log('\n§8k the named fast set (--fast-only): refused by name before any
   // THE SELECTION LINE (the U1a round's must): the one line that narrows the tier to the named set — dropped, the switch would run the
   // WHOLE tier under the set's own lines. Its anchor is in the gate once; the pin holds it between the part's cut and the plan; its mutant is refused
   const SELECT = 'if (only) fast = tier.filter((s) => only.includes(s.name));';
-  const selected = (g) => { const at = g.indexOf(SELECT); return g.split(SELECT).length === 2 && at > g.indexOf('if (part) fast = fastPartPlan(') && at < g.indexOf('const plan = scheduleFastLanes(fast'); };
+  const selected = (g) => { const at = g.indexOf(SELECT); return g.split(SELECT).length === 2 && g.includes('if (cut) fast = cut.parts[') && at > g.indexOf('if (cut) fast = cut.parts[') && at < g.indexOf('const plan = scheduleFastLanes(fast'); };
   ok(gate.split(SELECT).length === 2, gate.split(SELECT).length === 2 ? 'the selection line\'s anchor is in the fast gate once' : 'the anchor of the selection pin is not in the fast gate once — the pin cannot be judged');
   ok(selected(gate) && !selected(gate.replace(SELECT, '')), 'the fast gate narrows the tier to the named set between the part\'s cut and the plan (its pin), and a gate without that line is refused by the pin (its mutant)');
   ok(JSON.stringify(C.fastClosing({ reds: ['test-a'], env: {} }).out) === JSON.stringify([['err', '\n✗ test-a — release gate is RED, do not push\n']]) && C.fastClosing({ reds: [], env: {} }).code === null,

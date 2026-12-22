@@ -12,9 +12,11 @@
 //   · `--shard-timings <logs> --dry-run`: two readings below a suite's time lower it, said with both; one reading is kept; a red try is
 //     no reading; one try read in two logs counts once; nothing written. THE WRITER itself, on a stub repository: its sources first,
 //     the older ones kept, the desktop block kept, the names sorted, a name that is no heavy row dropped (said), a lowering and a rise.
+//     THE FAST ROWS (r15059): the same call fills the `fast` block from the fast jobs' logs — a row's median over its green first tries,
+//     each job's own; a row no log read keeps its figure. RED: the release's writer (a copy) drops the block at a heavy refresh.
 // The real waits: what runs at the stop is stopped about 4 s after its run starts (the clock cannot be moved under a running child). A
 // leg whose child had not started by then (a loaded machine) is run once more with 15 s; not started twice is RED, never a pass.
-import './scratch.mjs';   // FIRST (B-ba47): a NEW suite takes the re-home before any of its code (test-architecture §113)
+import { anchored } from './scratch.mjs';   // FIRST (B-ba47): a NEW suite takes the re-home before any of its code (test-architecture §113)
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
@@ -79,26 +81,38 @@ try {
   const lg2 = (k, ms) => { const f = path.join(tmd, `run${k}.log`); fs.writeFileSync(f, `2026-12-07T08:00:00.0000000Z   ✓ ${pick2} (${ms}ms) [lane 2] — ALL PASS (1)\n`); return f; };
   const writer = stubGateRepo('refresh-writer'), WFILE = path.join(writer.root, 'scripts', 'fixtures', 'ci-shard-timings.json');
   fs.mkdirSync(path.dirname(WFILE), { recursive: true });
-  fs.writeFileSync(WFILE, JSON.stringify({ about: 'x', sources: ['an older source'], ms: { [pick]: tm[pick], [pick2]: 1000, 'test-zz-no-such-row': 5000 }, desktop: { 'test-zz-desk': 7 } }, null, 1) + '\n');
+  // THE FAST ROWS (主开发 r15059): the same call fills the `fast` block — a row no log reads (f0), one read in three jobs (f1), one red at its first try in a job (f2)
+  const [f0, f1, f2] = C.SUITES.filter((s) => s.tier === 'fast').map((s) => s.name), T = (s) => `2026-12-22T01:00:${s}.0000000Z `;
+  const WAS = JSON.stringify({ about: 'x', sources: ['an older source'], ms: { [pick]: tm[pick], [pick2]: 1000, 'test-zz-no-such-row': 5000 }, fast: { about: 'y', sources: ['an older fast source'], ms: { [f0]: 1234, [f1]: 9999, 'test-zz-no-fast-row': 5 } }, desktop: { 'test-zz-desk': 7 } }, null, 1) + '\n';
+  fs.writeFileSync(WFILE, WAS);
+  const flog = (k, ...lines) => { const f = path.join(tmd, `fast${k}.log`); fs.writeFileSync(f, lines.join('\n') + '\n'); return f; };
+  const F1 = flog(1, `${T('01')}  ✓ ${f1} (100ms) [lane 1] — ALL PASS (3)`, `${T('02')}✗ ${f2} FAILED (40ms) [lane 2]`, `${T('03')}  ✓ ${f2} (50ms) [lane 2] — ALL PASS (1)`);   // one job's own log: no job name in it
+  const F2 = flog(2, `fast 1/2\tthe suites\t${T('04')}  ✓ ${f1} (300ms) [lane 1]`, `fast 1/2 node 24\tthe suites\t${T('05')}  ✓ ${f1} (500ms) [lane 1]`,    // a whole run's log: a line names its job
+    `fast 1/2\tthe suites\t${T('06')}  ✓ ${f2} (90ms) [lane 1]`, `fast 1/2 node 24\tthe suites\t${T('07')}  ✓ ${f2} (70ms) [lane 1]`);
+  const F3 = flog(3, `${T('04')}  ✓ ${f1} (300ms) [lane 1]`);                                                                    // …and one of its jobs handed in again
+  const dropper = stubGateRepo('refresh-drops-fast'), DFILE = path.join(dropper.root, 'scripts', 'fixtures', 'ci-shard-timings.json');
+  fs.mkdirSync(path.dirname(DFILE), { recursive: true }); fs.writeFileSync(DFILE, WAS);
+  { const f = path.join(dropper.root, 'scripts', 'ci.mjs'); fs.writeFileSync(f, anchored(fs.readFileSync(f, 'utf-8'), 'ms, ...fast, ...(was.desktop', 'ms, ...(was.desktop', 'the release writer: no fast block')); }
   const inflightWave = (k, margin) => Promise.all([
     stubRun(`inflight${k}`, { t0: ago(57 * 60 - margin), body: RUNNING }),                       // the stop `margin` s after the start, the suite still running
     stubRun(`noguard${k}`, { t0: ago(57 * 60 - margin), body: RUNNING, mutate: NO_GUARD }),      // RED: the same, on a ci.mjs without the guard
     stubRun(`greenstop${k}`, { t0: ago(57 * 60 - margin), body: GREEN_ON_STOP }),                // a suite that exits 0 on the stop
     stubRun(`buildstop${k}`, { t0: ago(57 * 60 - margin), build: SLOW_BUILD }),                  // a build still running at the stop
   ]);
-  const [late, tight, roomy, wave1, off, two, one, reds, twice, wrote, said, saidRed] = await Promise.all([
+  const [late, tight, roomy, wave1, off, two, one, reds, twice, wrote, said, saidRed, dropped] = await Promise.all([
     stubRun('late', { t0: ago(58 * 60) }),                                       // past the stop (3 min of room before the 60)
     stubRun('tight', { t0: ago(10 * 60), body: RED, place: 3600000 }),           // a red placed at 60 min, 47 min left
     stubRun('roomy', { t0: ago(10 * 60), body: RED_T0, place: 1000 }),           // the same red placed at 1 s
     inflightWave(1, 4),
     stubRun('off', {}),                                                          // no job start handed in
-    cli(['--shard-timings', lg(1, half), lg(2, half + 1000), '--dry-run']),
+    cli(['--shard-timings', lg(1, half), lg(2, half + 1000), F2, '--dry-run']),
     cli(['--shard-timings', lg(3, half), '--dry-run']),
     cli(['--shard-timings', lgRed(1, half), lgRed(2, half + 1000), '--dry-run']),   // two RED tries below its time: no reading
     cli(['--shard-timings', lg(4, half), lg(4, half), '--dry-run']),               // ONE try handed in twice: one reading
-    run([path.join(writer.root, 'scripts', 'ci.mjs'), '--shard-timings', lg(5, half), lg(6, half + 1000), lg2(7, 2000)], { cwd: writer.root, env: { ...process.env, ...GIT_ENV } }),
+    run([path.join(writer.root, 'scripts', 'ci.mjs'), '--shard-timings', lg(5, half), lg(6, half + 1000), lg2(7, 2000), F1, F2, F3], { cwd: writer.root, env: { ...process.env, ...GIT_ENV } }),
     stubRun('said', { t0: ago(10 * 60) }),                                       // r14906: a green run's reading file, its own lines
     stubRun('said-red', { t0: ago(10 * 60), mutate: NO_STARTED }),                // RED: the same, on a ci.mjs with no «started» line
+    run([path.join(dropper.root, 'scripts', 'ci.mjs'), '--shard-timings', lg2(8, 2000)], { cwd: dropper.root, env: { ...process.env, ...GIT_ENV } }),   // RED: a heavy refresh by the release's writer
   ]);
   { // THE READING FILE'S OWN LINES (主开发 r14884 (5) / r14906): the plan before the build, the build, the suite's start, its end — in
     // that order — so an outside cut reads where the launcher was; RED: a ci.mjs without the «started» line leaves a cut blind to a
@@ -138,10 +152,17 @@ try {
     `a RED try is no reading (two red tries below ${pick}'s time lower nothing); ONE try handed in twice is one reading (kept, never lowered)`, { reds: reds.out.slice(0, 400), twice: twice.out.slice(0, 400) });
   const W = (() => { try { return JSON.parse(fs.readFileSync(WFILE, 'utf-8')); } catch { return null; } })();
   const wk = W && W.ms ? Object.keys(W.ms) : [];
-  okd(wrote.status === 0 && !!W && W.sources[0] === 'refreshed by --shard-timings (the two-readings law, r9742): run5.log, run6.log, run7.log' && W.sources[1] === 'an older source'
+  okd(wrote.status === 0 && !!W && W.sources[0] === 'refreshed by --shard-timings (the two-readings law, r9742): run5.log, run6.log, run7.log, fast1.log, fast2.log, fast3.log' && W.sources[1] === 'an older source'
     && JSON.stringify(wk) === JSON.stringify([pick, pick2].sort()) && W.ms[pick] === half + 1000 && W.ms[pick2] === 2000 && JSON.stringify(W.desktop) === '{"test-zz-desk":7}'
     && /dropped 1 name\(s\) that are no heavy row of this tree: test-zz-no-such-row/.test(wrote.out),
     `THE WRITER (no --dry-run, on a stub repository): its sources first and the older kept; ${pick} lowered on two readings, ${pick2} raised on one; the names sorted; a name that is no heavy row dropped and said; the desktop block kept`, { out: wrote.out.slice(0, 800), W });
+  okd(!!W && !!W.fast && JSON.stringify(W.fast.ms) === JSON.stringify(Object.fromEntries([[f0, 1234], [f1, 300], [f2, 80]].sort((a, b) => (a[0] < b[0] ? -1 : 1))))
+    && W.fast.sources.length === 2 && W.fast.sources[1] === 'an older fast source' && /the fast rows: 2 read \(5 green first tries; a row's figure is their median\), 3 of \d+ with a figure/.test(wrote.out) && /dropped 1 name\(s\) that are no fast row of this tree: test-zz-no-fast-row/.test(wrote.out),
+    `THE WRITER fills the fast block: ${f1} read green at the first try in three jobs takes their median (300 ms, down from 9999), ${f2} red at its first try in one job and green in two takes the two's (80 ms), ${f0} read by no log keeps its figure; a name that is no fast row dropped and said`, { out: wrote.out.slice(0, 1500), fast: W && W.fast });
+  const Dr = (() => { try { return JSON.parse(fs.readFileSync(DFILE, 'utf-8')); } catch { return null; } })();
+  okd(dropped.status === 0 && !!Dr && Dr.ms[pick2] === 2000 && !('fast' in Dr) && !!Dr.desktop, 'RED (the release\'s writer, a copy): a heavy refresh writes its file and the fast block is GONE from it', { out: dropped.out.slice(0, 600), keys: Dr && Object.keys(Dr) });
+  okd(/the fast rows: 2 read \(4 green first tries/.test(two.out) && /the hosted fast parts under these figures: the cut's own loads \d+ \/ \d+ s, [^\n]* packed by \d+ hosted medians and \d+ stated times/.test(two.out),
+    '--dry-run says the two hosted fast parts\' own loads under the figures it would write', two.out.slice(-900));
 } finally {
   for (const d of tmpDirs) { try { fs.rmSync(d, { recursive: true, force: true }); } catch {} }
 }

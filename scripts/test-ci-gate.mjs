@@ -632,7 +632,7 @@ console.log('\n§2 tier hygiene');
     const perJob = fp && fp.nodes && fp.nodes.length > 1 ? /ci-fast-fail-logs-\$\{\{ github\.sha \}\}-\$\{\{ matrix\.part \}\}-node\$\{\{ matrix\.node \}\}/ : /ci-fast-fail-logs-\$\{\{ github\.sha \}\}-\$\{\{ matrix\.part \}\}/;
     ok(fp && fp.n === 2 && fp.slots.join() === '1,2' && /name: fast \$\{\{ matrix\.part \}\}\/2/.test(wf) && perJob.test(wf),
       `ci.yml's fast job is a matrix of ${fp ? fp.n : '?'} parts${fp && fp.nodes ? ` × Node ${fp.nodes.join(' / ')}` : ''}, named fast i/n (another major: fast i/n node <major>), its fail logs one artifact per job (two jobs cannot share an artifact name)`);
-    const srcOf = (n) => { try { return fs.readFileSync(path.join(REPO, 'scripts', n + '.mjs'), 'utf-8'); } catch { return ''; } };
+    const srcs = new Map(), srcOf = (n) => { if (!srcs.has(n)) { let t = ''; try { t = fs.readFileSync(path.join(REPO, 'scripts', n + '.mjs'), 'utf-8'); } catch { } srcs.set(n, t); } return srcs.get(n); };   // each suite's text read once for the cuts below
     const plan = C.fastPartPlan(tierRows, 2, { sourceOf: srcOf });
     const lastRows = C.FAST_SERIAL.filter((r) => r.last).map((r) => r.name), all = plan.parts.flat().map((x) => x.name).filter((n) => !lastRows.includes(n));
     ok(all.length === tierRows.length - lastRows.length && new Set(all).size === all.length && plan.parts.every((x) => x.length),
@@ -641,12 +641,45 @@ console.log('\n§2 tier hygiene');
       && plan.parts.every((p) => { const o = C.scheduleFastLanes(p, { sourceOf: srcOf }).serial.map((x) => x.name); return o.slice(-lastRows.length).join() === lastRows.join(); }),
       `the \`last\` rows (${lastRows.join(', ')}) run ONCE in EVERY part, at its very end — each part's runner sweeps the litter of its own suites`);
     ok(plan.serial.length > 0 && plan.serial.every((n) => plan.parts[0].some((x) => x.name === n)), `the serial lane's ${plan.serial.length} suites run whole in part 1 (${plan.serial.join(', ')})`);
-    ok(Math.max(...plan.loads) / Math.min(...plan.loads) < 1.1, `LPT over the stated times balances them: ${plan.loads.map((x) => Math.round(x / 1000)).join(' / ')} s (max/min < 1.1)`);
+    ok(Math.max(...plan.loads) / Math.min(...plan.loads) < 1.1, `LPT over the rows' times balances them: ${plan.loads.map((x) => Math.round(x / 1000)).join(' / ')} s (max/min < 1.1)`);
     const flip = C.fastPartPlan([...tierRows].reverse(), 2, { sourceOf: srcOf }), sig = (p) => p.parts.map((x) => x.map((y) => y.name).sort().join()).join('|');
     ok(sig(flip) === sig(plan), 'the SAME table gives the SAME cut in every job — not a function of the table order');
     const ci = read('scripts/ci.mjs'), gate = ci.slice(ci.indexOf('async function fastGate('), ci.indexOf('function writeGreenMarker('));
-    ok(/if \(part\) fast = fastPartPlan\(tier, part\.n, \{ sourceOf \}\)\.parts\[part\.i - 1\];/.test(gate) && /if \(!absent\.length && !isolate && !part\)/.test(gate) && /else if \(part\) console\.log\(`\[ci\] green marker not written/.test(gate),
-      'WIRING: a part runs its own cut; it records no readings and writes no green marker (neither is the whole tier)'); }
+    ok(gate.includes('const cut = part ? fastPartPlan(tier, part.n, { sourceOf, root: runRoot }) : null;') && gate.includes('if (cut) fast = cut.parts[part.i - 1];') && /if \(!absent\.length && !isolate && !part\)/.test(gate) && /else if \(part\) console\.log\(`\[ci\] green marker not written/.test(gate),
+      'WIRING: a part runs its own cut; it records no readings and writes no green marker (neither is the whole tier)');
+    // THE CUT BY THE HOSTED MEDIANS (主开发 r15054 / r15059): a row's hosted median where the fixture's «fast» block has one, else its
+    // statement. Every figure below is PLANTED (every third row, ten times to a third of its statement): none is a reading
+    const cutBy = (M, hosted, rows = tierRows) => M.fastPartPlan(rows, 2, { sourceOf: srcOf, hosted }), statedOf = (s) => C.fastRuleFindings(s, '').measuredMs;
+    const figures = Object.fromEntries(tierRows.filter((_, i) => i % 3 === 0).map((s, i) => [s.name, Math.max(1, Math.round(statedOf(s) * [10, 0.33, 3][i % 3]))])), planted = { ms: figures, why: '' };
+    const once = (p) => { const got = p.parts.flat().map((x) => x.name).filter((n) => !lastRows.includes(n)); return got.length === tierRows.length - lastRows.length && new Set(got).size === got.length; };
+    const say = (c, n, d) => ok(c, c ? n : `${n}\n      ${JSON.stringify(d)}`);
+    const none = cutBy(C, { ms: {}, why: '' }), by = cutBy(C, planted), nLast = lastRows.filter((n) => n in figures).length;
+    ok(once(by) && by.by.median === Object.keys(figures).length - nLast && by.by.median + by.by.stated === tierRows.length - lastRows.length,
+      `under planted medians the parts still hold every row exactly once (${by.by.median} rows by a median, ${by.by.stated} by the statement)`);
+    ok(sig(by) !== sig(none) && sig(cutBy(C, planted, [...tierRows].reverse())) === sig(by) && Math.max(...by.loads) / Math.min(...by.loads) < 1.1,
+      `the planted medians MOVE the cut, the reversed table gives the same one, and by them the loads are level (${by.loads.map((x) => Math.round(x / 1000)).join(' / ')} s)`);
+    const byHand = (p) => p.parts.map((rows, k) => rows.filter((s) => !lastRows.includes(s.name)).reduce((sum, s) => sum + (figures[s.name] ?? statedOf(s)) * (k === 0 && p.serial.includes(s.name) ? C.FAST_MAX_LANES : 1), 0));
+    say(JSON.stringify(byHand(by)) === JSON.stringify(by.loads), 'a row weighs its median ALONE, also where that is the lower: the loads added up here row by row are the plan\'s own', { hand: byHand(by), plan: by.loads });
+    const CI_SRC = fs.readFileSync(path.join(REPO, 'scripts', 'ci.mjs'), 'utf-8'), MF = mutantCopies('ci-fast-cut', REPO), TIME = "hosted.ms[s.name] ?? fastRuleFindings(s, '').measuredMs";
+    const copy = async (from, to, tag) => import(pathToFileURL(MF.write('scripts/ci.mjs', anchored(CI_SRC, from, to, tag), tag, { esm: true })).href);
+    const [ONLY, STATED, LOOSE] = await Promise.all([
+      copy('const rest = suites.filter((s) => !lastNames.has(s.name));', 'const rest = suites.filter((s) => !lastNames.has(s.name) && s.name in hosted.ms);', 'only-the-timed'),
+      copy(TIME, "fastRuleFindings(s, '').measuredMs", 'the-statement-only'), copy("typeof v === 'number' && Number.isFinite(v) && v > 0", 'true', 'any-value')]);
+    ok(!once(cutBy(ONLY, planted)), 'RED (a copy that packs only the rows with a median): the parts lose the rest, and the count above sees it');
+    ok(sig(cutBy(STATED, planted)) === sig(none), 'RED (a copy that reads the statement alone): the planted medians move nothing');
+    // THE FIXTURE, missing or broken: the cut is the statements' own, and the reason is said
+    const at = (text) => { const root = mktmp('fast-times'); if (text !== null) { fs.mkdirSync(path.join(root, 'scripts', 'fixtures'), { recursive: true }); fs.writeFileSync(path.join(root, 'scripts', 'fixtures', 'ci-shard-timings.json'), text); } return root; };
+    const some = tierRows[0].name, other = tierRows[1].name, F = 'scripts/fixtures/ci-shard-timings.json';
+    const broken = [[null, `${F} was not read (ENOENT)`], ['{ "ms": ', `${F} is no JSON`], [JSON.stringify({ ms: { [some]: 5 } }), `${F} holds no «fast» block`], [JSON.stringify({ fast: { ms: { [some]: '9', [other]: -1 } } }), `${F}: 2 value(s) of its «fast» block are no time: ${some}, ${other}`]];
+    const read = broken.map(([text]) => C.fastPartPlan(tierRows, 2, { sourceOf: srcOf, root: at(text) }));
+    say(read.every((p, i) => sig(p) === sig(none) && p.by.median === 0 && p.by.why === broken[i][1] && C.fastCutWords(p).endsWith(`packed by the stated times alone — ${broken[i][1]}`)),
+      'no file, no JSON, no «fast» block, values that are no time: each falls back to the statements\' own cut and says its reason in the opening line\'s words', read.map((p) => p.by));
+    const half = at(JSON.stringify({ fast: { ms: { [some]: 'x', [other]: 7000 } } })), t = C.fastTimings(half);
+    ok(JSON.stringify(t.ms) === JSON.stringify({ [other]: 7000 }) && t.why.endsWith(`are no time: ${some}`) && 'x' === LOOSE.fastTimings(half).ms[some], 'one value that is no time costs its own row alone, by name; RED (a copy that lets any value through): the word stands as a time');
+    const own = C.fastTimings(REPO), held = (() => { try { return Object.keys(JSON.parse(fs.readFileSync(path.join(REPO, F), 'utf-8')).fast.ms); } catch { return []; } })();
+    say((own.why === '' || own.why === `${F} holds no «fast» block`) && held.every((n) => tierRows.some((s) => s.name === n)), `the tree's own fixture: ${held.length} fast rows with a hosted median${own.why ? ` (${own.why})` : ''}, every value a time and every name a fast row`, own.why);
+    ok(C.fastCutWords(plan).startsWith(`the cut's own loads ${plan.loads.map((x) => Math.round(x / 1000)).join(' / ')} s, `) && gate.includes('suites; ${fastCutWords(cut)})'), `the opening line says the level to judge: «${C.fastCutWords(plan)}»`);
+    for (const c of copiesCensus(MF.files, MF.dir, REPO, { minCopies: 3, label: 'fast cut: ' })) say(c.pass, c.name, c.detail); }
   ok(/"ci:heavy"\s*:/.test(pkg) && /"ci:status"\s*:/.test(pkg), 'package.json exposes ci:heavy + ci:status');
   // `npm run ci:heavy` is the command the block message tells a blocked
   // developer to run, so it has to be able to WRITE the marker that clears the

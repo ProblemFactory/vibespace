@@ -4401,6 +4401,20 @@ export function selfHostedRows(byHost, suites = SUITES) {
 export function batchTimings(root = repo) {
   try { const j = JSON.parse(fs.readFileSync(path.join(root, 'scripts', 'fixtures', 'ci-shard-timings.json'), 'utf-8')); return j && j.desktop && typeof j.desktop.ms === 'object' ? j.desktop.ms : null; } catch { return null; }
 }
+/** The same file's `fast` block (主开发 r15054 / r15059): the fast rows' HOSTED MEDIANS, by which the hosted fast parts are packed →
+ *  { ms, why }. `why` is '' when every value is a time; else it says, by name, why a row has none: the file not read, no JSON, no
+ *  block, or a value that is no number above nought (its row goes by its statement, the others keep their figures). Never a throw. */
+export function fastTimings(root = repo) {
+  const file = 'scripts/fixtures/ci-shard-timings.json';
+  let j = null;
+  try { j = fs.readFileSync(path.join(root, file), 'utf-8'); } catch (e) { return { ms: {}, why: `${file} was not read (${e.code || e.message})` }; }
+  try { j = JSON.parse(j); } catch { return { ms: {}, why: `${file} is no JSON` }; }
+  const held = j && j.fast && j.fast.ms;
+  if (!held || typeof held !== 'object' || Array.isArray(held)) return { ms: {}, why: `${file} holds no «fast» block` };
+  const ms = {}, bad = [];
+  for (const [name, v] of Object.entries(held)) if (typeof v === 'number' && Number.isFinite(v) && v > 0) ms[name] = v; else bad.push(name);
+  return { ms, why: bad.length ? `${file}: ${bad.length} value(s) of its «fast» block are no time: ${bad.slice(0, 5).join(', ')}${bad.length > 5 ? ', …' : ''}` : '' };
+}
 // PURE: what is wrong with a split — [] when every suite is in exactly one shard
 // and the serial group shares one.
 export function shardCensus(suites, shards, serial = []) {
@@ -6826,18 +6840,30 @@ export function scheduleFastLanes(suites, { serial = FAST_SERIAL, fixtures = mac
 // THE FAST TIER IN PARTS (B-7353, lane bl-ci 2026-11-17). The hosted fast job ran all 599 suites in ONE job: 837 s at a
 // runner of 1.48× on the .407 prep mirror, cancelled by its 15-min limit in the second it finished (the .407 seam raised it to
 // 25 — a symptom cure). The tier's COUNT grew (+330 suites in six weeks; the 10 s rule keeps each one short), so the job is two:
-// `--fast-part <i>/<n>` runs ONE part, packed by shardPlan's LPT over the rows' STATED times (every fast row states one; the
-// serial group whole in part 1, counted lanes×; the `last` rows end EVERY part). Every job computes the same split from the table alone. A part writes no
+// `--fast-part <i>/<n>` runs ONE part, packed by shardPlan's LPT over the rows' times (the serial
+// group whole in part 1, counted lanes×; the `last` rows end EVERY part). A part writes no
 // green marker and records no readings (neither is the whole tier); the pre-push hook and a lane still run the whole tier.
-/** PURE: the fast tier cut in `n` parts → { parts, serial, loads }. */
-export function fastPartPlan(suites, n, { serial = FAST_SERIAL, fixtures = machineGlobalFixtures, sourceOf = () => '', lanes = FAST_MAX_LANES } = {}) {
+// A ROW'S TIME IS ITS HOSTED MEDIAN WHERE ONE STANDS, ELSE ITS STATEMENT (主开发 r15054 / r15059, lane bl-ci, 2026-12-22): the statements
+// are quiet readings of the test machine, and by our own hosted runs' medians the parts they level weigh 2441 s and 3080 s. The median
+// ALONE, also where it is the lower one (the heavy shards take the larger). Every job computes the same split from the checked-in table
+// and fixture alone: no marker, no clock, no fact of the machine. The order of the starts inside a part stays by the statements.
+/** The fast tier cut in `n` parts → { parts, serial, loads, last, by: { median, stated, why } }. PURE over the table and `hosted`
+ *  (fastTimings: the figures of the tree at `root`, read here when they are not handed). */
+export function fastPartPlan(suites, n, { serial = FAST_SERIAL, fixtures = machineGlobalFixtures, sourceOf = () => '', lanes = FAST_MAX_LANES, root = repo, hosted = fastTimings(root) } = {}) {
   // the `last` rows (test-fixture-isolation: «runs after every suite that could write one») run at the end of EVERY part — a part's
   // suites leave their litter on that part's runner, so each part sweeps its own; the rest of the tier is cut once
   const lastNames = new Set(serial.filter((r) => r.last).map((r) => r.name)), last = suites.filter((s) => lastNames.has(s.name));
   const rest = suites.filter((s) => !lastNames.has(s.name));
-  const timings = Object.fromEntries(rest.map((s) => [s.name, fastRuleFindings(s, '').measuredMs]).filter(([, ms]) => ms != null));
+  const timings = Object.fromEntries(rest.map((s) => [s.name, hosted.ms[s.name] ?? fastRuleFindings(s, '').measuredMs]).filter(([, ms]) => ms != null));
   const plan = shardPlan(rest, n, { serial, fixtures, sourceOf, timings, lanes });
-  return { parts: plan.shards.map((p) => [...p, ...last]), serial: plan.serial, loads: plan.loads, last: last.map((s) => s.name) };
+  const median = rest.filter((s) => hosted.ms[s.name] !== undefined).length;
+  return { parts: plan.shards.map((p) => [...p, ...last]), serial: plan.serial, loads: plan.loads, last: last.map((s) => s.name), by: { median, stated: rest.length - median, why: hosted.why } };
+}
+/** PURE: what a part's opening line says of the cut — the plan's OWN load of every part (the level to judge), and what the rows were packed by. */
+export function fastCutWords({ loads, by }) {
+  const figures = by.median ? `${by.median} hosted medians and ${by.stated} stated times` : 'the stated times alone';
+  const why = by.why || (by.median ? '' : 'no figure of the «fast» block names one of these rows');
+  return `the cut's own loads ${loads.map((x) => Math.round(x / 1000)).join(' / ')} s, the serial group counted ${FAST_MAX_LANES} times, packed by ${figures}${why ? ` — ${why}` : ''}`;
 }
 /** PURE: the closing report — the ten slowest suites, and a WARNING line per suite over FAST_MAX_MS (informational: a clock gate flakes). */
 export function fastTimingReport(timings, { top = 10, maxMs = FAST_MAX_MS } = {}) {
@@ -7041,11 +7067,12 @@ async function fastGate({ sha: wantSha, isolate, keepGoing = false, part = null,
     const gapW = fastGapWords(isolate ? fastTableGapAt(repo, sha) : null);
     const lanes = only ? 1 : fastLaneCount();   // U1a: a named set runs ONE suite at a time, whatever VIBESPACE_CI_FAST_LANES says
     const sourceOf = (name) => { try { return fs.readFileSync(path.join(runRoot, 'scripts', name + '.mjs'), 'utf-8'); } catch { return ''; } };
-    if (part) fast = fastPartPlan(tier, part.n, { sourceOf }).parts[part.i - 1];
+    const cut = part ? fastPartPlan(tier, part.n, { sourceOf, root: runRoot }) : null;   // by the gated tree's own figures
+    if (cut) fast = cut.parts[part.i - 1];
     if (only) fast = tier.filter((s) => only.includes(s.name));   // U1a --fast-only: the named set, in the table's order (main refused every fault of its list)
     const plan = scheduleFastLanes(fast, { sourceOf });
     if (only) console.log(fastOnlyOpening({ names: fast.map((s) => s.name), tierSize: tier.length, isolate, sha, gapHead: gapW.head }));
-    else console.log(`release gate — FAST tier${part ? ` PART ${part.i}/${part.n} (${fast.length} of its ${tier.length} suites)` : ''}: build + ${fast.length} suites (heavy tier: ${SUITES.filter((s) => s.tier === 'heavy').length} suites, runs after the push)${isolate ? ` — ISOLATED worktree at ${shortSha(sha)}` : ''}${gapW.head ? ` · ${gapW.head}` : ''}`);
+    else console.log(`release gate — FAST tier${part ? ` PART ${part.i}/${part.n} (${fast.length} of its ${tier.length} suites; ${fastCutWords(cut)})` : ''}: build + ${fast.length} suites (heavy tier: ${SUITES.filter((s) => s.tier === 'heavy').length} suites, runs after the push)${isolate ? ` — ISOLATED worktree at ${shortSha(sha)}` : ''}${gapW.head ? ` · ${gapW.head}` : ''}`);
     if (gapW.list) console.log(gapW.list);
     if (!runBuild({ cwd: runRoot }).ok) { console.error(`\n✗ build FAILED — release gate is RED, do not push${gapW.tail ? ` — ${gapW.tail}` : ''}\n`); return 1; }
     if (!runSecretScan({ cwd: runRoot, sha }).ok) { console.error(`\n✗ secret-scan RED — release gate is RED, do not push (GitHub push protection refuses these shapes: build token shapes at runtime by concatenation)${gapW.tail ? ` — ${gapW.tail}` : ''}\n`); return 1; }
@@ -8044,7 +8071,34 @@ function hostsReport() {
 // It then says THE RUN's END READING: every suite read above 1.15 times its file time (a refresh owed before the next push), each
 // hosted shard's need under the refreshed times against the job's bound, and the split candidates. `--dry-run` says it and writes
 // nothing (exit 1 when a refresh is owed or a shard breaks the law).
+// THE FAST ROWS (主开发 r15059 (a), lane bl-ci, 2026-12-22): the same call fills the file's `fast` block from the hosted FAST jobs' logs
+// (both parts, both runtimes): a row read here takes the MEDIAN of its green first tries, whichever way it moves; a row no log read
+// keeps its figure; a name that is no fast row goes, and is said. No figure is ever laid by hand.
 export const SHARD_REFRESH_OWED = 1.15;
+/** PURE: a hosted log's fast readings — each job's FIRST try of a suite, kept when that try was green → [{ name, ms, key }]. A whole-run
+ *  log names its job before the first tab, so one file holds several jobs' tries; `key` (the line's own instant, else its job, and the ms)
+ *  tells one try handed in by two logs. */
+export function fastReadingsOf(text, isFast) {
+  const met = new Set(), out = [];
+  for (const line of String(text).split('\n')) {
+    const m = /([✓✗]) (test-[\w.-]+) (?:FAILED )?\((\d+)ms/.exec(line);
+    if (!m || !isFast(m[2])) continue;
+    const job = line.includes('\t') ? line.slice(0, line.indexOf('\t')) : '', once = `${job}\t${m[2]}`;
+    if (met.has(once)) continue;
+    met.add(once);
+    if (m[1] === '✓' && Number(m[3]) > 0) out.push({ name: m[2], ms: Number(m[3]), key: `${(/\d{4}-\d\d-\d\dT[\d:.]+Z/.exec(line) || [job])[0]}\t${m[3]}` });
+  }
+  return out;
+}
+/** PURE: the `fast` block's times after these readings (`logs` = fastReadingsOf's answer, one a log) → { ms, read, tries, gone }. */
+export function refreshFastTimes(old, logs, isFast) {
+  const tries = new Map();
+  for (const r of logs.flat()) { if (!tries.has(r.name)) tries.set(r.name, new Map()); tries.get(r.name).set(r.key, r.ms); }
+  const median = (xs) => { const s = [...xs].sort((a, b) => a - b), k = s.length >> 1; return s.length % 2 ? s[k] : Math.round((s[k - 1] + s[k]) / 2); };
+  const read = Object.fromEntries([...tries].map(([name, m]) => [name, median(m.values())])), all = { ...(old || {}), ...read };
+  const names = Object.keys(all).sort();
+  return { ms: Object.fromEntries(names.filter(isFast).map((n) => [n, all[n]])), read, tries: [...tries.values()].reduce((n, m) => n + m.size, 0), gone: names.filter((n) => !isFast(n)) };
+}
 /** PURE: the refreshed runner times — `old` (name → ms) merged with `readings` (name → [ms…], one per log) → { ms, raised, lowered:
  *  [{ name, from, to, readings }], kept: [{ name, at, readings }], added }. */
 export function refreshShardTimes(old, readings) {
@@ -8059,9 +8113,10 @@ export function refreshShardTimes(old, readings) {
   return { ms, raised, lowered, kept, added };
 }
 function writeShardTimings(logs, { dry = false } = {}) {
-  const readings = {}, sources = [];
+  const readings = {}, sources = [], fastRows = SUITES.filter((s) => s.tier === 'fast'), fastNames = new Set(fastRows.map((s) => s.name)), isFast = (name) => fastNames.has(name), fastTries = [];
   for (const f of logs) {
     const txt = fs.readFileSync(f, 'utf-8'), first = {}; sources.push(path.basename(f));
+    fastTries.push(fastReadingsOf(txt, isFast));
     for (const m of txt.matchAll(/✓ (test-[\w.-]+) \((\d+)ms/g)) if (!(m[1] in first)) first[m[1]] = Number(m[2]);   // green tries only
     for (const [name, v] of Object.entries(first)) { const rs = (readings[name] = readings[name] || []); if (!rs.includes(v)) rs.push(v); }   // one try, one reading
   }
@@ -8087,12 +8142,20 @@ function writeShardTimings(logs, { dry = false } = {}) {
     for (const l of law.bad) console.log('  ✗ ' + l);
     if (law.long.length) console.log(`  split candidates (over ${HEAVY_LONG_SUITE_MS / 60000} min on the runner, never red by that): ${law.long.join(', ')}`);
   } else console.log('the hosted shards: the tree\'s ci.yml states no readable heavy matrix or bound — no need said');
+  const fastWas = fastTimings(repo).ms, fr = refreshFastTimes(fastWas, fastTries, isFast), fastRead = Object.keys(fr.read).length;
+  if (fastRead || Object.keys(fastWas).length) {
+    console.log(`the fast rows: ${fastRead} read (${fr.tries} green first tries; a row's figure is their median), ${Object.keys(fr.ms).length} of ${fastRows.length} with a figure`);
+    const parts = workflowFastPartsAt(wf);
+    if (parts) console.log(`  the hosted fast parts under these figures: ${fastCutWords(fastPartPlan(fastRows, parts.n, { sourceOf, hosted: { ms: fr.ms, why: '' } }))}`);
+    if (fr.gone.length) console.log(`  dropped ${fr.gone.length} name(s) that are no fast row of this tree: ${fr.gone.join(', ')}`);
+  }
   if (dry) return owed.length || (law && law.bad.length) ? 1 : 0;
   const gone = Object.keys(r.ms).filter((name) => !heavy.has(name)).sort();   // a renamed, removed or fast row keeps no time
   if (gone.length) console.log(`dropped ${gone.length} name(s) that are no heavy row of this tree: ${gone.join(', ')}`);
   const ms = Object.fromEntries(Object.keys(r.ms).filter((name) => heavy.has(name)).sort().map((name) => [name, r.ms[name]]));
   const said = `refreshed by --shard-timings (the two-readings law, r9742): ${sources.join(', ')}`;
-  fs.writeFileSync(out, JSON.stringify({ about: 'per-suite wall ms on the hosted Actions runner (2 lanes, 4 cpus) — the hosted shards are packed by THE SHARD LAW (heavyShardPlan: a suite\'s time is the larger of this file\'s and its row\'s «· N s»), and test-ci-gate-hosts judges each shard\'s need against the job\'s bound; refresh with `node scripts/ci.mjs --shard-timings <gh run view --log output>…` (a time rises on one reading, is lowered only on two)', sources: [said, ...(Array.isArray(was.sources) ? was.sources : [])], ms, ...(was.desktop ? { desktop: was.desktop } : {}) }, null, 1) + '\n');
+  const fast = Object.keys(fr.ms).length ? { fast: { about: 'the FAST rows\' wall ms on the hosted Actions runner (4 lanes, 4 cpus): a row\'s median over its green first tries in both runtimes — the two hosted fast parts are packed by it (fastPartPlan: a row with no figure goes by its «· N s»); filled by the same --shard-timings call from the fast jobs\' logs, never by hand', sources: [...(fastRead ? [`filled by --shard-timings: ${sources.join(', ')}`] : []), ...(was.fast && Array.isArray(was.fast.sources) ? was.fast.sources : [])], ms: fr.ms } } : {};
+  fs.writeFileSync(out, JSON.stringify({ about: 'per-suite wall ms on the hosted Actions runner (2 lanes, 4 cpus) — the hosted shards are packed by THE SHARD LAW (heavyShardPlan: a suite\'s time is the larger of this file\'s and its row\'s «· N s»), and test-ci-gate-hosts judges each shard\'s need against the job\'s bound; refresh with `node scripts/ci.mjs --shard-timings <gh run view --log output>…` (a time rises on one reading, is lowered only on two)', sources: [said, ...(Array.isArray(was.sources) ? was.sources : [])], ms, ...fast, ...(was.desktop ? { desktop: was.desktop } : {}) }, null, 1) + '\n');
   console.log(`${out}: ${Object.keys(ms).length} heavy suites timed`);
   return 0;
 }

@@ -24,7 +24,7 @@ jobs:
     name: fast ${{ matrix.part }}/2${{ matrix.node != 22 && format(' node {0}', matrix.node) || '' }}
     runs-on: ubuntu-26.04
     # TWO PARTS (B-7353, lane bl-ci 2026-11-17 — the structural cure the int407 seam below named): `ci.mjs --fast-part i/2`
-    # runs one part of the tier, packed by the rows' stated times (fastPartPlan, the heavy shards' LPT; the serial group whole
+    # runs one part of the tier, packed by each row's hosted median, else its stated time (fastPartPlan, LPT; the serial group whole
     # in part 1, the `last` rows — test-fixture-isolation — at the end of EVERY part), so each job holds about half
     # of the ≈ 566 s the tier takes at a 1.0× runner. 25 min less a minute of setup holds a part at about 5×; the bound
     # stays 25 until two releases' parts are read (then a refresh, never a raise). The heavy gate's verdict reads both
