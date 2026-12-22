@@ -428,7 +428,7 @@ const { setupSessionPty, attachToDtach, readSessionMeta, writeSessionMeta, patch
 // migrations + restoreSessions + R6 pipe re-open + keeper re-adoption.
 const { roadOf, openRoads, onRoadClosed, whenRoadsKnown, migrateLegacyHomeProjects, restoreSessions, restoreAgentdPipeSessions,   // r10918: the roads into the live set — each remover's fact
   readoptOrphanKeeperSessions, probeSockets, probeFacts, stoppedSessions, keepEnded, endFactsBefore, keptRecordOf, consumeKeptOf, // stoppedSessions: the kept metas read back (lane dead-socket-keeps-chat-meta); keepEnded: an end on purpose (lane end-obeys-verdict); keptRecordOf: one ended conversation's record (the resume verb reads it); consumeKeptOf: at a turn end (B-a5a4 (2))
-  sessionWordOf, keepBegins, keepSettles,   // 主开发 r13614 (A): one session's word, from memory; r13622 H1: a Terminate's keep held from before its kill
+  sessionWordOf, keepBegins, keepSettles, dialProgramOpened,   // 主开发 r13614 (A): one session's word, from memory; r13622 H1: a Terminate's keep held from before its kill
 } = require('./src/server/boot-restore.js').create({
   rootDir: __dirname, PORT, BUFFERS_DIR, META_DIR, SOCKETS_DIR, DTACH_CMD,
   NODE_CMD, CHAT_WRAPPER, activeSessions, sessionCounterRef,
@@ -1307,7 +1307,7 @@ let autoCliLoop = null;   // B-574d (主开发 r5143): the auto-cli loop, made b
 const { resumeRoad, resumeLine, settingHolds, decisionEngine, mounts, plugins, dialBridge, graduateHostToDial, createSessionMessages, browserKeeper, bootBrowserKeeper, browserStream, browserHandback, browserTrace, browserKeys, browserDialogs, bootEngineDistribution, pluginLoader,
   vault: fillVault, vaultTotp: fillTotp, // B-47aa U1: the window fill reads the vault at the person's press
 } = require('./src/server/mounts-plugins-wiring.js').create({
-  app, server: hub, rootDir: __dirname, HOST, PORT, BUFFERS_DIR, PERMISSION_MODES, integrations: integrationsWiring.store, getJobs: () => jobsWiring.getJobs(), jobsWiring, openRoads, whenRoadsKnown,   // r10918: the keeper's lease drop on the roads' fact
+  app, server: hub, rootDir: __dirname, HOST, PORT, BUFFERS_DIR, PERMISSION_MODES, integrations: integrationsWiring.store, getJobs: () => jobsWiring.getJobs(), jobsWiring, openRoads, whenRoadsKnown, dialProgramOpened,   // r10918: the keeper's lease drop on the roads' fact · B-7e2d's follow (r15077): the dial bridge's word of a new program
   listSources: () => ({ autoResume, stashView, sysinfo, stoppedSessions }), // lane conversation-facts: conversations.list's in-memory sources // + lane jobs-browser: a job browses as its owner conversation // + agent browser P4 second half (§7.5): the key consumer's store
   auth, wss, WS_OPEN, syncStores, agentdDialDevices, deliveryWakeDeps: () => ({ spendGuard, identityOf: fireIdentityFor, noMemberOf, quotaVerdictFor, usageCacheKeyFor, getStashHandover: () => stashView, jobGrantOf: (id) => { try { return jobsWiring.jm.wakeGrantOf(id); } catch { return { granted: false }; } }, jobs: () => jobsWiring.jm }), getAccounts: () => accounts, getChannels: () => channelsWiring.channels, // + lane vault-contents-window: the Vault window lists these two stores
   bcastAll: (...a) => bcastAll(...a), serverNotice: (...a) => serverNotice(...a), // + agent browser P1: the keeper's runaway/ceiling notices

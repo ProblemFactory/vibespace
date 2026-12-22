@@ -18,7 +18,7 @@ const { costResume, resultsIn } = require('../cost-segments.js'); // PURE (2.369
 const costSeedOf = (kept, bufferText) => costResume(kept, resultsIn(bufferText)); // the kept fact, then the results the buffer holds after it
 const { pipePtyShim } = require('../pty-duck'); // B-ae4b: the R6 re-open duck holds a listener SET (the liveness stamp + the consumer)
 const { dedupWebuiSockets } = require('../session-store');
-const { list: harnessList } = require('../harnesses');
+const { list: harnessList, spawnOf } = require('../harnesses');
 const { capsOf } = require('../backend-caps.js'); // PURE: caps.streamProtocol (the apiKeySource field lives in a stream-json init record)
 const { spawnGroupIds } = require('../new-session-spec.js'); // PURE (lane new-session-form): meta `taskIds` (else an older meta's `taskId`) → the spawned-into list
 const { pickCodexThreadCandidate } = require('../ws-handler');
@@ -464,6 +464,41 @@ function armRestoredCapture(id, s) {
       broadcastActiveSessions();
     },
   });
+}
+
+let recaptureNow = null;   // this start's recapture (restoreSessionsBody's recaptureIds): the one arming of a conversation with no id
+// B-7e2d's follow (主开发 r15077): THE THREAD OF A PROGRAM THAT ENDED IS LET GO. A Codex terminal on a paired machine adopts its thread A
+// from its device; its link drops (or this hub restarts), the device ends that CLI, and the wrapper attaches again with the same config:
+// the device opens its command anew under the same conversation. THE COMMAND ITSELF TELLS whose thread the new program can be: a
+// terminal started as a resume names A in it and keeps A; any other starts a thread of its own at its first prompt, and A is not it —
+// kept, the hub showed A for a terminal that ran B, a resume of A opened this terminal, and B stood as an outside row. No count of opens
+// and no saved field: a conversation that adopted before this rule, or whose hub ended between the open and the write, is judged the
+// same at its next open. Only a harness whose CLI mints its id after the spawn (spawn.threadBaseline) is asked about.
+// THE RECORD LOSES THE ID BEFORE THE DEVICE IS ASKED AGAIN (主开发 r15081): a hub that ends between the two comes back with no id and
+// asks, never with the old one — until the write answered the conversation says it waits, so no pass of the recapture takes it earlier
+// (a write that did not land is tried again by the store, and the device is asked all the same). → true when let go
+function letGoThread(id, s, program) {
+  const threadId = s && s.mode !== 'chat' ? s.backendSessionId || s.claudeSessionId : null;
+  if (!threadId || !program || typeof spawnOf(s.backend || 'claude').threadBaseline !== 'function') return false;
+  if ([program.cmd, ...(Array.isArray(program.args) ? program.args : [])].some((w) => String(w).includes(threadId))) return false;
+  s.backendSessionId = null; s.claudeSessionId = null; delete s._codexCaptureEnded; s._codexWitness = 'waiting';
+  require('./sent-record.js').letGo(s);
+  const lost = s.sockName && patchSessionMeta ? patchSessionMeta(s.sockName, { backendSessionId: null, claudeSessionId: null }, { durable: true }).catch(() => false) : Promise.resolve(false);
+  lost.then(() => {
+    if (activeSessions.get(id) !== s || s.backendSessionId) return;
+    delete s._codexWitness;
+    if (recaptureNow) recaptureNow(5, id);
+  });
+  console.log(`[session] ${id}: its machine opened a new program whose command does not name its thread — codex thread ${threadId} let go, its machine is asked again`);
+  return true;
+}
+/** The dial bridge's word (DialSessionBridge onProgram): a new program was opened under this conversation. One not registered yet asks
+ *  the bridge itself, at its registration (openedProgram). */
+function dialProgramOpened(id, program) {
+  const s = activeSessions.get(id);
+  if (!s) return;
+  require('../codex-session-store').noteProgramOpened(s);   // an answer still out about the program before it is not adopted
+  if (letGoThread(id, s, program)) broadcastActiveSessions();
 }
 
 // THE RESTORE'S PROBES, OFF THE LOOP (B-1319, measured 2026-10-13: one `fuser` per socket = 93 ms each in a lane and
@@ -1989,9 +2024,7 @@ function restoreSessionsBody() {
   };
   runKeptNow = P.runKept || null;   // B-882d's wider gap: the dead sockets' own kept copies this probe read (a run-time record stands)
   const sockets = fs.readdirSync(SOCKETS_DIR).filter(f => f.startsWith('cw-'));
-  if (!sockets.length) { restoreRoadsDone(); return; }   // r10918: no survivor — the restore's last batch is this one
-
-  console.log(`  Found ${sockets.length} existing session(s), reconnecting...`);
+  if (sockets.length) console.log(`  Found ${sockets.length} existing session(s), reconnecting...`);   // none: every pass below is over an empty list, up to the registration's own return (r15077: a start with no survivor has its recapture too)
   // Dial-session bridges live in THIS process — recreate them on the SAME
   // recorded port so the surviving wrapper's attach reconnect lands (the
   // host-mounts tunnel re-own pattern). Must happen before wrappers retry.
@@ -2192,6 +2225,7 @@ function restoreSessionsBody() {
     if (!session._apiKeySource && savedBuffer) { const src = lastApiKeySource(savedBuffer); if (src) billingRead.set(session, src); }   // r1487: read here, written by the backfill
     activeSessions.set(id, session);
     require('./sent-record.js').restoredFor(session);   // B-9a2e part 2: its id was reported before the restart (unless it may still change)
+    if (letGoThread(id, session, dialBridge.openedProgram?.(id)) && inHand) Object.assign(inHand.patch, { backendSessionId: null, claudeSessionId: null });   // r15077: its new program was opened before this registration (the late road writes over its record in hand)
     session._webuiId = id; // per-session pool link key (plan C) — the id the session is registered under
     session._spawnModel = meta.spawnModel || null; session._pickedModel = meta.pickedModel || null; session._pickedModelAt = meta.pickedModelAt || 0; Object.assign(session, require('./model-ask.js').hydratedFacts(meta)); session._servedViaFallback = restoredFallback(meta); // plan C model ladder survives restarts — and so does the classifier reroute (r3 §7)
     session._msgReachability = meta.msgReachability || null; // Channels v1 per-session reach override survives restarts
@@ -2462,6 +2496,8 @@ function restoreSessionsBody() {
     }), 3000); // after refreshWebuiPids' pass has populated _childPid (awaited: pidsLanded)
   }
   };
+  recaptureNow = recaptureIds;   // r15077: the dial bridge's word uses the restore's own
+  if (!sockets.length) { restoreRoadsDone(); return; }   // r10918: no survivor — the restore's last batch is this one
   // B-cd4b unit 3 (主开发 r688 / r844): THE REGISTRATION IN BATCHES — its pass grows with the count (~1.3 ms a survivor on the first
   // test machine: 105 ms at 80, the 250 ms law alone near 190). A restore of up to REGISTER_BATCH survivors registers in this one
   // turn, as it always did; a bigger one registers REGISTER_BATCH a turn, each batch AHEAD of every other queued turn
@@ -2753,7 +2789,7 @@ async function readoptOrphanKeeperSessions() {
   liveFollowHolder = followHolder; liveKeptRecordOf = keptRecordOf;   // B-4373 slice 1a (r10995 (b)): a moved conversation's kept record, the same way
   liveKept = { keepMayRun, dropMayRunOf };   // B-0bd4 U2: the teardown's road to the may-run record (session-stdout, keepMayRunNow)
   return { migrateLegacyHomeProjects, restoreSessions, restoreAgentdPipeSessions, reopenPipeSession,
-    roadOf, openRoads, onRoadClosed, whenRoadsKnown,   // 主开发 r10918: the roads into the live set (each remover's fact)
+    roadOf, openRoads, onRoadClosed, whenRoadsKnown, dialProgramOpened,   // 主开发 r10918: the roads into the live set (each remover's fact) · r15077: the dial bridge's word of a new program
     readoptOrphanKeeperSessions, probeSockets, probeFacts, reprobePending, probePending: () => new Map([...pendingProbes].map(([f, p]) => [f, [...p.q]])),
     stoppedSettled: () => Promise.all([...settling]), // the kept metas' transcript answers (settleStopped) — a test's wait
     keepEnded, endFactsBefore, // lane end-obeys-verdict: the ONE end record — its one read before the kill, its writer (it leaves with the kept copy: consumeKeptOf below, or the stopped list's live check — 主开发 2026-11-19 03:17Z)

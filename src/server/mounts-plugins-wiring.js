@@ -163,7 +163,7 @@ function rcloneConfImport(mounts, body, res) {
   }
   mounts.importedAnswer(res, added, { mount: doMount });   // B-574d S-mounts follow (lane nl-mounts, 主开发 r12289): landed first, then mounted, then answered
 }
-function create({ deliveryWakeDeps = () => ({}), app, server, rootDir, HOST, PORT, BUFFERS_DIR, PERMISSION_MODES, openRoads = null, whenRoadsKnown = null,   // r10918: the roads into the live set
+function create({ deliveryWakeDeps = () => ({}), app, server, rootDir, HOST, PORT, BUFFERS_DIR, PERMISSION_MODES, openRoads = null, whenRoadsKnown = null, dialProgramOpened = null,   // r10918: the roads into the live set
   auth, wss, WS_OPEN, bcastAll, serverSetting, mountTokens, persistenceRouter, instanceUrl,
   hosts, agentdDials, agentdDialDevices = null, agentdHostToken, agentdMintDialPair, deviceForDial, lockOutDialHolder = () => false,
   ensureAgentdOnHost, getPortForwards, onMountsUpdated, activeSessions, getTelemetry = null, serverNotice = null, broadcastActiveSessions = null,
@@ -984,6 +984,7 @@ const dialBridge = new DialSessionBridge({
   deviceForDial,
   hostTokenFor: (deviceId) => agentdHostToken('dial-' + deviceId),
   log: (m) => console.log('[dial-bridge]', m),
+  onProgram: dialProgramOpened,   // B-7e2d's follow (r15077): boot-restore's own — a Codex terminal's new program lets its old thread id go
 });
 // Standalone device install: serve the agentd bundle + installer (public — the
 // bundle is not secret; auth is the per-device dial/host token at connect).

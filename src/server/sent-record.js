@@ -228,6 +228,9 @@ function adoptFor(session) {
     return n;
   } catch { return 0; }
 }
+/** B-7e2d's follow (主开发 r15077): THE SESSION LET ITS ID GO (its program ended, a new one was opened under it) — its next report is a
+ *  FIRST one: what it sends until then is held and filed there; what it sent before stays under the old id. */
+function letGo(session) { if (!session || typeof session !== 'object') return; reported.delete(session); early.delete(session); }
 /** A session the boot RESTORED (its id read from its meta): its id was reported before the restart — unless it may still change at
  *  the harness's first line (a fork still carrying its source's id, a claude resume whose first id line has not come). Such a resume
  *  had its early rows in the record's memory only: the rows of its id since its creation (`createdAt`) are taken as its own again.
@@ -250,4 +253,4 @@ function restoredFor(session) {
   } catch { return 0; }
 }
 
-module.exports = { create, install, isInstalled, note, noteFor, adoptFor, restoredFor, rowsFor, convOf, FILE, STORE_NAME, PER_CONV_MAX, CONV_MAX, LINKS_MAX, MINE_MAX };
+module.exports = { create, install, isInstalled, note, noteFor, adoptFor, letGo, restoredFor, rowsFor, convOf, FILE, STORE_NAME, PER_CONV_MAX, CONV_MAX, LINKS_MAX, MINE_MAX };

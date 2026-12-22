@@ -165,6 +165,10 @@ function captureRoadOf({ mode, host, backendSessionId } = {}) {
  *  conversation lives without an id (its CLI writes its rollout at the first prompt, however late). */
 function witnessDelay(n) { return n < 15 ? 2000 : n < 45 ? 5000 : 30000; }
 const WITNESS_ARMED = new WeakSet();
+// B-7e2d's follow (主开发 r15077): session → how many programs its dial bridge opened under it in this hub's life. An own answer whose ask
+// began before the last open is about a program that ended: never adopted (the same witness asks again)
+const PROGRAMS_OPENED = new WeakMap();
+function noteProgramOpened(session) { PROGRAMS_OPENED.set(session, (PROGRAMS_OPENED.get(session) || 0) + 1); }
 /** THE CAPTURE BY THE WITNESS — armed once per conversation: each try reads the wrapper's birth (once), asks the holders walk (one
  *  walk every 10 s for all of them) and judges ownThreadOf (`wrapperOf` may answer a promise: the sidecar is read off the loop); `onAdopt(threadId)` adopts
  *  and answers true (false: refused — another live conversation holds that thread). Ends when the adoption returned true or the conversation
@@ -190,8 +194,10 @@ function armCodexWitness({ id, session, activeSessions, wrapperOf, onAdopt, onNo
   function step() {
     if (over()) { end(); return; }
     if (typeof ownAsync === 'function') {   // r14696: the device judges where its facts live
+      const programs = PROGRAMS_OPENED.get(session);
       Promise.resolve().then(() => ownAsync()).then((v) => {
         if (over()) { end(); return; }
+        if (v && v.threadId && PROGRAMS_OPENED.get(session) !== programs) { next(); return; }   // r15077: the thread of a program that ended while the ask was out
         if (v && v.noRoad) { end(); if (!roadTaken && typeof onNoBirth === 'function') onNoBirth(); return; }   // r14722 (a): one picker a conversation
         // r14710 (3): the release's road starts (its picker; its words — no «waiting» mark left to say «not matched yet» for good), the
         // asks go on behind it: an own answer that comes later still adopts while the conversation has no id
@@ -1400,7 +1406,7 @@ module.exports = {
   getCodexHistorySessionId,
   listCodexThreads,
   listCodexThreadsAsync,
-  listCodexRolloutHoldersAsync, holdersWalkSince, pickStands, ownThreadOf, ownedThreads, ownedThreadIds, captureRoadOf, armCodexWitness, deviceOwnThreadAsk, NOT_YET_ASKS, witnessDelay, birthOfSidecar, sidecarBirthOf, witnessReadable, keptThreadEntryOf, codexIdWhy, CID_NOT_MATCHED, CID_NOT_MATCHABLE, CID_ELSEWHERE,   // B-7e2d
+  listCodexRolloutHoldersAsync, holdersWalkSince, pickStands, ownThreadOf, ownedThreads, ownedThreadIds, captureRoadOf, armCodexWitness, noteProgramOpened, deviceOwnThreadAsk, NOT_YET_ASKS, witnessDelay, birthOfSidecar, sidecarBirthOf, witnessReadable, keptThreadEntryOf, codexIdWhy, CID_NOT_MATCHED, CID_NOT_MATCHABLE, CID_ELSEWHERE,   // B-7e2d
   collectCodexThreadMetas,
   collectCodexThreadMetasAsync,
   assembleCodexThreads,

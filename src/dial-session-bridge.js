@@ -32,13 +32,26 @@ const path = require('path');
 const { Mux, PROTO_VERSION } = require('./agentd/mux.js');
 
 class DialSessionBridge {
-  /** @param deps { deviceForDial:(deviceId)=>Promise<DeviceManager>, hostTokenFor:(deviceId)=>string, log } */
-  constructor({ deviceForDial, hostTokenFor, log }) {
+  /** @param deps { deviceForDial:(deviceId)=>Promise<DeviceManager>, hostTokenFor:(deviceId)=>string, log, onProgram:(sid, {cmd, args})=>void } */
+  constructor({ deviceForDial, hostTokenFor, log, onProgram = null }) {
     this.deviceForDial = deviceForDial;
     this.hostTokenFor = hostTokenFor;
     this.log = log || (() => {});
-    this._bridges = new Map(); // sid → { server, port, deviceId }
+    this.onProgram = onProgram;
+    this._bridges = new Map(); // sid → { server, port, deviceId, ptyHandle, program }
   }
+
+  // B-7e2d's follow (主开发 r15077): A NEW PROGRAM WAS OPENED under this conversation — a terminal whose link dropped (or whose hub
+  // restarted) is attached again with the same config, and the device opens its command anew. Told only after the device's own open
+  // answer (never at a refusal, never at a silence) and never when that answer says `existing` (a program kept over a dropped link). The
+  // last one is kept with the bridge, in memory only and never logged: a survivor registered after its open asks it (openedProgram)
+  _programOpened(sid, program) {
+    const b = this._bridges.get(sid); if (b) b.program = program;
+    if (typeof this.onProgram !== 'function') return;
+    try { this.onProgram(sid, program); } catch (e) { this.log(`bridge ${sid}: the word of its new program was not taken (${(e && (e.code || e.name)) || 'error'})`); }
+  }
+  /** The command the bridge last opened for this conversation in this hub's life ({ cmd, args }), or null. */
+  openedProgram(sid) { const b = this._bridges.get(sid); return (b && b.program) || null; }
 
   /** Create (or return) the loopback bridge for one session. `port` pins an
    *  exact port (restore path); 0 lets the OS pick. */
@@ -143,6 +156,7 @@ class DialSessionBridge {
             handle.onExit = (code) => { try { mux.control({ op: 'session-exit', chan, code }); } catch { } };
             mux.control({ op: 'session-open', chan, pid: ready.pid });
             wire(chan);   // after the open: the kept bytes follow it, in order
+            if (ready.existing !== true) this._programOpened(sid, { cmd: msg.cmd, args: msg.args });
             // apply a resize that arrived while we were still opening (the mux
             // fires onControl un-serialized, so a startup SIGWINCH can beat the
             // open — review finding)

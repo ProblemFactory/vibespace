@@ -696,9 +696,16 @@ console.log('§5 VIBESPACE\'S OWN RECORD (B-9a2e + B-3d90 item 2): what VibeSpac
         const movedMid = SRmod.adoptFor(live);
         const far = { backendSessionId: 'th-far1', host: 'h-paired' };   // a conversation on a paired machine
         SRmod.adoptFor(far); SRmod.noteFor(far, { text: 'on the paired machine', kind: 'typed', at: T0 });
+        // (d) r15077 (B-7e2d's follow): an id LET GO (the program it named ended, a new one was opened under the session): what was sent before stays under it; a send until the next report is held, then filed under THAT id
+        const re = { backendSessionId: 'th-ended', host: 'h-paired' };
+        SRmod.adoptFor(re); SRmod.noteFor(re, { text: 'to the program that ended', kind: 'typed', at: T0 });
+        re.backendSessionId = null; SRmod.letGo(re);
+        SRmod.noteFor(re, { text: 'before the new thread is known', kind: 'dispatch', at: T0 });
+        re.backendSessionId = 'th-next'; SRmod.adoptFor(re);
+        const letGo = [kinds('th-ended'), kinds('th-next')];
         const gate = [SP.mayHandMore('th-far1', 'th-kid', 'h-paired'), SP.mayHandMore('th-far1', 'th-kid', 'h-other'), SP.mayHandMore('th-new', 'th-kid', 'h-paired'), SP.mayHandMore('th-never', 'th-kid', 'h-paired'), SP.mayHandMore('th-old', 'th-new', 'h-paired')];
         const last = writes.length ? JSON.parse(writes[writes.length - 1]) : null;
-        return { moved, again, heldNow, movedFresh, movedMid, old: kinds('th-old'), nw: kinds('th-new'), fr: kinds('th-fresh'), frAt: (SRmod.rowsFor('th-fresh') || []).map((r) => r.at - T0), x: kinds('th-x'), y: SRmod.rowsFor('th-y'),
+        return { moved, again, heldNow, movedFresh, movedMid, letGo, old: kinds('th-old'), nw: kinds('th-new'), fr: kinds('th-fresh'), frAt: (SRmod.rowsFor('th-fresh') || []).map((r) => r.at - T0), x: kinds('th-x'), y: SRmod.rowsFor('th-y'),
           kindNew: SP.kindFor({ conv: 'th-new', at: T0 + 20000, text: CONT }), kindOld: SP.kindFor({ conv: 'th-old', at: T0 + 20000, text: CONT }),
           ids: SP.idsFor('th-y'), idsNew: SP.idsFor('th-new'), from: last && last.from, on: last && last.on, gate, last: writes.length ? writes[writes.length - 1] : null };
       } finally { SRmod.install(null); }
@@ -708,6 +715,12 @@ console.log('§5 VIBESPACE\'S OWN RECORD (B-9a2e + B-3d90 item 2): what VibeSpac
       a2.moved === 1 && a2.again === 0 && JSON.stringify(a2.nw) === '["auto-resume"]' && JSON.stringify(a2.old) === '["typed"]' && a2.kindNew === 'auto-resume' && a2.kindOld === null, a2);
     ok('…a send made before the session had ANY id is held as its row, then filed under the id it reports, in its instant\'s place (never lost)', a2.heldNow === null && a2.movedFresh === 1 && JSON.stringify(a2.fr) === '["typed","dispatch"]' && JSON.stringify(a2.frAt) === '[-1000,0]', a2);
     ok('…a MID-LIFE fork (the id reported, a send, then a new id): the send stays with the conversation it went to — nothing moves after the first report', a2.movedMid === 0 && JSON.stringify(a2.x) === '["typed"]' && a2.y === null, a2);
+    ok('…an id LET GO (r15077: its program ended, a new one was opened under the session): what was sent before stays under it, a send until the next report is held and filed under THAT id', JSON.stringify(a2.letGo) === '[["typed"],["dispatch"]]', a2.letGo);
+    {
+      let l2 = null, whyl = null;
+      try { l2 = run(MUTC.load(SR_REL, anchored(SR_SRC, ' reported.delete(session); early.delete(session); }', ' }', 'the id let go, its report kept'), 'r15077-report-kept')).letGo; } catch (e) { whyl = e.message; }
+      ok('CONTROL (the let-go id still counted as reported): the send before the next report is lost — filed nowhere', JSON.stringify(l2) === '[["typed"],[]]', l2 || whyl);
+    }
     ok('…each report keeps the ids the session came from as the new id\'s links — on disk (the record\'s `from`, never words) and in the helper\'s ids: a stopped fork read on its paired machine is handed its parent\'s rows too',
       JSON.stringify(a2.from) === '{"th-new":["th-old"],"th-y":["th-x"]}' && JSON.stringify(a2.ids) === '["th-y","th-x"]' && JSON.stringify(a2.idsNew) === '["th-new","th-old"]', a2);
     ok('…the record keeps where each conversation\'s sends were noted (`on`: \'\' this hub, else the machine) and the one more ask\'s gate reads it: a paired machine\'s conversation is handed for a read on THAT machine only; one of this hub\'s is not handed for a paired machine\'s read unless linked to it; an id never noted may be',
@@ -786,7 +799,7 @@ console.log('§5 VIBESPACE\'S OWN RECORD (B-9a2e + B-3d90 item 2): what VibeSpac
     // moved above it would report the OLD id first. CONTROL: codex-events with its call moved above the assignment
     const ROADS = ['src/server/stdout/codex-events.js', 'src/server/stdout/claude-stream-json.js', 'src/server/stdout/acp-events.js', 'src/ws-create.js', 'src/server/boot-restore.js', 'src/claude-lock-capture.js'];
     const afterSet = (t) => {   // EVERY assignment has a report after it, before the next assignment
-      const sets = [...t.matchAll(/\.backendSessionId = /g)].map((m) => m.index), reps = [...t.matchAll(/sent-record\.js'\)\.adoptFor\(/g)].map((m) => m.index);
+      const sets = [...t.matchAll(/\.backendSessionId = (?!null;)/g)].map((m) => m.index), reps = [...t.matchAll(/sent-record\.js'\)\.adoptFor\(/g)].map((m) => m.index);
       return sets.length > 0 && sets.every((a, i) => reps.some((r) => r > a && (i + 1 >= sets.length || r < sets[i + 1])));
     };
     const CE = read('src/server/stdout/codex-events.js');
@@ -798,14 +811,17 @@ console.log('§5 VIBESPACE\'S OWN RECORD (B-9a2e + B-3d90 item 2): what VibeSpac
     const marked = (BR.match(/activeSessions\.set\(id, session\);(?: oweRestoredPin\(session\);)?\n *require\('\.\/sent-record\.js'\)\.restoredFor\(session\);/g) || []).length;
     ok(`…every session the boot registers is marked by restoredFor right after its registration (${marked} of ${regs})`, regs === 3 && marked === 3, { regs, marked });
     // THE ID REPORTS — a census: every assignment of a session's id in src/, by file, with its verdict. A file of the hub's that sets
-    // a live session's id reports it to the record (adoptFor) as many times as it sets it; a new road is named here
-    const assigns = [], reports = [];
-    const walkI = (d) => { for (const e of fs.readdirSync(path.join(REPO, d), { withFileTypes: true })) { const rel = d + '/' + e.name; if (e.isDirectory()) walkI(rel); else if (e.name.endsWith('.js')) { const t = read(rel); const a = (t.match(/\.backendSessionId = /g) || []).length, r = (t.match(/sent-record\.js'\)\.adoptFor\(/g) || []).length; if (a) assigns.push(`${rel}:${a}`); if (r) reports.push(`${rel}:${r}`); } } };
+    // a live session's id reports it to the record (adoptFor) as many times as it sets it; a new road is named here. An id LET GO (set to
+    // null, r15077) is no report: it is told to the record (letGo) in the next line, and it is a census of its own
+    const assigns = [], reports = [], letGos = [], gone = (t) => [(t.match(/\.backendSessionId = null;/g) || []).length, (t.match(/\.backendSessionId = null;[^\n]*\n *require\('\.\/sent-record\.js'\)\.letGo\(s\);/g) || []).length];
+    const walkI = (d) => { for (const e of fs.readdirSync(path.join(REPO, d), { withFileTypes: true })) { const rel = d + '/' + e.name; if (e.isDirectory()) walkI(rel); else if (e.name.endsWith('.js')) { const t = read(rel); const a = (t.match(/\.backendSessionId = (?!null;)/g) || []).length, r = (t.match(/sent-record\.js'\)\.adoptFor\(/g) || []).length, [g, told] = gone(t); if (g) letGos.push(`${rel}:${g}/${told}`); if (a) assigns.push(`${rel}:${a}`); if (r) reports.push(`${rel}:${r}`); } } };
     walkI('src');
     const NOT_A_LIVE_SESSION = { 'src/lib/window-layout-rows.js:3': 'the page\'s own copy of a conversation (its window layout — the chat\'s and the terminal\'s capture row since B-cfe6 slice 2, was layout.js:4), never a live session' };
     const live2 = assigns.filter((x) => !NOT_A_LIVE_SESSION[x]);
     ok(`…every road that sets a live session's id reports it (${reports.join(', ')}): codex's thread id, claude's id line, ACP's session id, the lock capture (both its callers), the codex thread match at create and at boot — the page's own copies named (${Object.keys(NOT_A_LIVE_SESSION).join(', ')})`,
       live2.join() === reports.join() && reports.join() === 'src/claude-lock-capture.js:1,src/server/boot-restore.js:1,src/server/stdout/acp-events.js:1,src/server/stdout/claude-stream-json.js:1,src/server/stdout/codex-events.js:1,src/ws-create.js:1' && assigns.length === live2.length + 1, { assigns, reports });
+    const brQuiet = anchored(BR, "  require('./sent-record.js').letGo(s);\n", '', 'the id let go, the record not told');
+    ok(`…an id let go is told to the record where it is let go (${letGos.join(', ')}); CONTROL: the same file without that line is caught`, letGos.join() === 'src/server/boot-restore.js:1/1' && gone(brQuiet).join('/') === '1/0', letGos);
   }
 }
 
