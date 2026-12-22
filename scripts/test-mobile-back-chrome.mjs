@@ -81,7 +81,10 @@ let pass = 0, fail = 0;
 // green, never a skip, never the product's red. jointRed says so and is true (the leg then judges nothing of the product).
 const jointRed = (n, x, e) => { if (!x || !x.joint || x.joint.formed) return false; check(`${n} — THE JOINT STEP DID NOT FORM (${x.joint.chrome}): ${x.joint.words}`, false, e); return true; };
 const jchecked = (n, x, c, e) => { if (!jointRed(n, x, e)) check(n, c, e); };
-const check = (n, c, e) => { if (typeof c !== 'boolean') throw new TypeError(`check: its condition is a ${typeof c}, not a boolean — the arguments are swapped, or a value stands where a comparison belongs`); if (c) { pass++; console.log(`  ✓ ${n}`); } else { fail++; console.log(`  ✗ ${n}${e !== undefined ? '\n    ' + (typeof e === 'string' ? e : JSON.stringify(e)).slice(0, 700) : ''}`); } };
+// THE JUDGED FACTS, WHOLE (主开发 r15086 must 3): what each check read, printed on every run, so two runs compare check by check (a ✓ says its
+// name only, a ✗ and the two road tables are cut at a length). The two sites' addresses stand as words. No judge reads these lines.
+const facts = (n, e) => { if (e !== undefined) console.log(`    · FACTS ${n.split(' ').slice(0, 2).join(' ')}: ${JSON.stringify(e).split(ORIGIN).join('vs').split(OTHER.slice(0, -1)).join('other')}`); };
+const check = (n, c, e) => { if (typeof c !== 'boolean') throw new TypeError(`check: its condition is a ${typeof c}, not a boolean — the arguments are swapped, or a value stands where a comparison belongs`); if (c) { pass++; console.log(`  ✓ ${n}`); } else { fail++; console.log(`  ✗ ${n}${e !== undefined ? '\n    ' + (typeof e === 'string' ? e : JSON.stringify(e)).slice(0, 700) : ''}`); } facts(n, e); };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 // ── throwaway server in a worktree (no rebuild: overlays the built public/) ──
