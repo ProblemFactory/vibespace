@@ -125,6 +125,7 @@ const { JobManager: REAL } = require(path.join(ROOT, 'src/jobs.js'));
 // 主开发 r15147 (4): every signal made to a recorded process by its identity, passed through and noted (the engine and its copies share this one
 // module); FACT_MS: how long a FACT is waited for — never a time that is judged
 const SIGS = [], FACT_MS = 30000, sig0 = PI.signalIdentity;
+const TOOK = [];   // 主开发 r15192 (3): how long each expected signal and end took (endTook), printed at the end
 PI.signalIdentity = (id, sig, o) => { const r = sig0(id, sig, o); if (sig && r && r.ok) SIGS.push({ pid: Number(id && id.pid), sig }); return r; };
 // r12875 (a): WHERE THE SECONDS GO — each section's own milliseconds, printed in the suite's output (the quiet reading's list)
 const SEC = []; let secAt = Date.now(), secName = 'setup';
@@ -342,6 +343,8 @@ PI.setProcRoot(null);
 // call, passed through and noted by its number) and, for one that heard its stop, its own end; never a window counted from the press: the
 // product's own bounds (the intent's 2 s, the listing's 3 s) add up past any short one on a loaded machine
 function heardBy(pid) { return SIGS.filter((s) => s.pid === pid).map((s) => s.sig); }
+/** 主开发 r15192 (3): HOW LONG EACH EXPECTED SIGNAL AND END TOOK, from its press or its first pass — printed at the suite's end, never judged */
+async function endTook(tag, t0, w) { const at = Date.now() - t0, end = await ended(w, FACT_MS); TOOK.push(`${tag} ${at}/${end ? Date.now() - t0 : 'never'}`); return end; }
 /** THE ENGINE's PASSES, each awaited, until `fact` or FACT_MS; a stop whose signal rides its intent's landing is waited for, no pass beside
  *  it. `max`: a red's — so many whole passes with nothing in flight and no fact IS its fact. → the passes made */
 async function passesUntil(w, fact, { max = Infinity } = {}) {
@@ -358,6 +361,7 @@ async function onceScene(JM, tag, road, red = false) {
   if (road === 'limit') { job.kind = 'task'; job.timeoutMs = 1; }
   if (road === 'marker') { job.kind = 'task'; job.untilOutput = 'r13946-never-printed'; run._untilOwed = true; }
   if (road === 'look') { w.jm._lateLook(job, run); for (const l of w.jm._lateStarts.values()) l.until = Date.now() + 60000; }
+  const t0 = Date.now();
   let reads = 0; w.jm.d.hubListing = (rows) => { reads++; return reads === 1 ? null : rows; };   // the door's listing «did not answer» once, then answers
   await w.jm._sweep().catch(() => { });
   const looksOf = () => (w.jm._lateStarts ? w.jm._lateStarts.size : 0);   // made at its first late look
@@ -365,7 +369,7 @@ async function onceScene(JM, tag, road, red = false) {
   let timedOut = false, hit = false;
   const passes = await passesUntil(w, () => { timedOut = timedOut || !!job._timedOut; hit = hit || !!job._untilHit; return road === 'marker' ? hit : heardBy(wp).length > 0; }, red ? { max: 2 } : {});   // r15147 (4): the pass after the one it was refused at — or the next whose listing answers
   const out = { road, reads, first, passes, timedOut, hit, looks: looksOf(), heard: heardBy(wp).join() };
-  out.signalled = road === 'marker' || !out.heard ? false : await ended(w.ws[0].w, FACT_MS);
+  out.signalled = road === 'marker' || !out.heard ? false : await endTook(tag, t0, w.ws[0].w);
   await w.end();
   return out;
 }
@@ -399,13 +403,13 @@ async function pressRead(w) {
 async function doorScene(JM, tag, held) {
   const w = await fbWorld(JM, tag, { extra: { doorRetryMs: 1 } }), job = w.job(0), run = w.run(0), wp = w.ws[0].w.pid;
   if (held) w.jm.d.hubListing = (rows) => { const m = new Map(rows), me = m.get(process.pid); if (me) m.set(process.pid, { ...me, ppid: wp }); return m; };
-  const { r, presses } = await pressRead(w);
+  const t0 = Date.now(), { r, presses } = await pressRead(w);
   // the stop TAKEN: until its signal is made (its landing's own listing may not answer either: the pass asks again). REFUSED: one whole pass
   // after it, the only other door there is — nothing in flight, nothing signalled
   const passes = await passesUntil(w, () => heardBy(wp).length > 0, r.code ? { max: 1 } : {});
   const heard = heardBy(wp).join();
   const out = { code: r.code || null, unread: r.unread === true, error: r.error || '', presses, passes, landed: run._stopIntent ? run._stopIntent.landed : null, owed: !!(run._stopIntent && run._stopIntent.unsent), heard, asked: !!job._stopRequested };
-  out.signalled = !!heard && await ended(w.ws[0].w, FACT_MS);
+  out.signalled = !!heard && await endTook(tag, t0, w.ws[0].w);
   out.logs = w.logs.slice(-6);
   await w.end();
   return out;
@@ -416,7 +420,7 @@ async function doorScene(JM, tag, held) {
 // standing is set back), and the engine's own passes go on
 async function landingScene(JM, tag, road, red = false) {
   const w = await fbWorld(JM, tag, { extra: { doorRetryMs: 1 } }), job = w.job(0), run = w.run(0), wp = w.ws[0].w.pid;
-  const out = { road, formed: false }; let missed = false, pressed = null, mute = false; const id = job.id, told = [];
+  const t0 = Date.now(), out = { road, formed: false }; let missed = false, pressed = null, mute = false; const id = job.id, told = [];
   const landed = () => !missed && !!run._stopIntent && run._stopIntent.landed !== null;
   const look = () => {
     out.formed = !heardBy(wp).length; out.clock = !!job._termAt; out.latched = !!job._timedOut;
@@ -455,12 +459,13 @@ async function landingScene(JM, tag, road, red = false) {
   if (out.formed && road === 'rm') { for (let k = 0; k < 3; k++) await w.jm._sweep().catch(() => { }); await until(() => heardBy(wp).length > 0, red ? REMOVED_RED_MS : FACT_MS); }   // no row, so no pass of the engine's asks it
   else out.passes = out.formed ? await passesUntil(w, () => heardBy(wp).length > 0, red ? { max: 3 } : {}) : 0;
   out.heard = heardBy(wp).join();
-  out.ended = !!out.heard && await ended(w.ws[0].w, FACT_MS);
+  out.ended = !!out.heard && await endTook(tag, t0, w.ws[0].w);
   out.said = w.logs.filter((l) => /: (the stop|its time limit|its until-marker): nothing was signalled yet/.test(l)).length;   // the engine's own line (the intent's missed bound says it a second time, in its own words)
   out.told = told.filter((t) => /taken back|still runs/.test(t));
   out.logs = w.logs.slice(-6);
   await w.end();
   return out;
 }
+if (TOOK.length) console.log('§10, §11 each expected signal / end, ms from the press or the first pass: ' + TOOK.join(' · '));
 T('end'); console.log('§T where the seconds go (ms, each section\'s own): ' + SEC.map(([n, ms]) => `${n} ${ms}`).join(' · '));
 report();

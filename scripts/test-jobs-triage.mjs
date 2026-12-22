@@ -130,6 +130,13 @@ ok(seen2.body.changed === false && jm.jobs.get(target).ack.at === seenAt, 'a sec
 ok(!jm.markAck(jm.jobs.get(fx.ids.running), 'user-opened') && !jm.markAck(jm.jobs.get(fx.ids.service), 'user-opened'), 'a running task and a service refuse the stamp (not terminal one-shots)');
 const seenRun = await call('POST', '/api/jobs/:id/:act', { params: { id: fx.ids.running, act: 'seen' } });
 ok(seenRun.status === 200 && seenRun.body.changed === false, '/seen on a running job is a harmless no-op');
+// 主开发 r15192 (2): A REMOVAL REFUSED OVER A STOP THAT WAITS names the wait to the page, as docs/kb-api.md says (the engine's answer stands in here: its own is
+// test-job-no-procfs-round's); a refusal with no wait names none
+{
+  const rmOf = async (ans) => { jm.rm = () => ans; try { return await call('POST', '/api/jobs/:id/:act', { params: { id: fx.ids.running, act: 'rm' }, body: { stop: true } }); } finally { delete jm.rm; } };
+  const w1 = await rmOf({ error: 'made-up: the stop waits', code: 'not_judged', waits: 'listing' }), w2 = await rmOf({ error: 'made-up: another refusal', code: 'not_judged' });
+  ok(w1.status === 400 && w1.body.code === 'not_judged' && w1.body.waits === 'listing' && /the stop waits/.test(w1.body.error) && w2.status === 400 && !('waits' in w2.body), 'r15192 (2): POST /api/jobs/:id/rm refused over a stop that waits answers `waits` beside its code; another refusal carries none', JSON.stringify({ w1: w1.body, w2: w2.body }));
+}
 const stashCid = jm.jobs.get(byKind('stash')[0]).owner.conversation.id;
 const drained = jm.drainNotifs(stashCid);
 ok(drained.length >= 1 && verdictOf(byKind('stash').filter((id) => jm.jobs.get(id).owner.conversation.id === stashCid).every((id) => ackBy(id) === 'notified')), 'draining the stash into a resume stamps notified on the jobs it named');

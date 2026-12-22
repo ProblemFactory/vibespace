@@ -612,9 +612,18 @@ function create({ vault, grants = () => null, log = () => { }, userTodos = null,
   // it stands: synchronous, its boolean and its words) the door awaits the records of each job it stops and of each live child of a schedule
   // (the engine's vaultReady, inside the records' bound — never longer): «the job is stopped» is said only of a stop made. Nothing owed: at once,
   // as before. `fail`: what a count answers if the act threw after the wait (said in the journal) — revoke's own answers leave a throw to the route
+  // 主开发 r15192 (2): THE DOOR's WORDS FOLLOW THE FACT, settled last (after the wait below): `stopped` — the stop was made; `running` — it was not and
+  // the job, or a schedule's live run, runs on (the engine's vaultStillRuns); neither — nothing of it ran. `say(what)`: an answer whose own fixed
+  // words name the stop is written from it, so «the job was stopped» never stands beside a stop that was not made. A count is handed back as it is
+  const told = (id, a) => {
+    if (!a || typeof a.stopped !== 'boolean') return a;
+    let running = false; try { running = !a.stopped && !!jm && typeof jm.vaultStillRuns === 'function' && jm.vaultStillRuns(id) === true; } catch { running = false; }
+    const { say, ...rest } = a;
+    return { ...rest, ...(running ? { running: true } : {}), ...(typeof say === 'function' ? { error: say(a.stopped ? 'the job was stopped' : running ? 'the job still runs: it was not stopped' : 'nothing of the job was running') } : {}) };
+  };
   // 主开发 r15165 (e): …and a stop whose signal still waits for the machine's list (known at its intent's landing: the engine's vaultStopWaits, null
   // where nothing is waited for) is not «stopped» in the person's answer; a count is handed back as it is
-  const signalled = (ids, a) => { const w = a && a.stopped === true && jm && typeof jm.vaultStopWaits === 'function' ? jm.vaultStopWaits(ids[0]) : null; return w ? w.then((waits) => (waits ? { ...a, stopped: false } : a)) : a; };
+  const signalled = (ids, a) => { const w = a && a.stopped === true && jm && typeof jm.vaultStopWaits === 'function' ? jm.vaultStopWaits(ids[0]) : null; return w ? w.then((waits) => told(ids[0], waits ? { ...a, stopped: false } : a)) : told(ids[0], a); };
   const afterReady = (ids, act, fail) => {
     const p = jm && typeof jm.vaultReady === 'function' ? jm.vaultReady(ids) : null;
     const fn = () => signalled(ids, act());
@@ -634,7 +643,7 @@ function create({ vault, grants = () => null, log = () => { }, userTodos = null,
       return afterReady([j], () => {   // r14455: the job's records answered first (afterReady)
         let stopped = false;
         try { stopped = !!(jm && jm.vaultRevoked(j, VJ.stopWords('revoked', entryLabelOf(VJ.entryOfRow(id))))); } catch { }
-        return { ok: false, code: 'store_unreadable', stopped, error: 'the approvals could not be read (data/grants.json) — the job was stopped; nothing was written' };
+        return { ok: false, code: 'store_unreadable', stopped, say: (what) => `the approvals could not be read (data/grants.json) — ${what}; nothing was written` };
       });
     }
     const next = VJ.memberWithout(row0, j);
@@ -672,7 +681,7 @@ function create({ vault, grants = () => null, log = () => { }, userTodos = null,
         return afterReady([j], () => {   // r14455: the job's records answered first (afterReady)
           let stopped = false;
           try { stopped = !!(jm && jm.vaultRevoked(j, VJ.stopWords('revoked', entryLabelOf(VJ.entryOfRow(id))))); } catch { }
-          return { ok: false, code: 'store_unreadable', stopped, error: 'the approvals could not be read (data/grants.json) — the job was stopped; nothing was written' };
+          return { ok: false, code: 'store_unreadable', stopped, say: (what) => `the approvals could not be read (data/grants.json) — ${what}; nothing was written` };
         });
       }
       const next = VJ.memberWithout(row0, j);
@@ -683,7 +692,7 @@ function create({ vault, grants = () => null, log = () => { }, userTodos = null,
         return afterReady([j], () => {   // r14455: the job's records answered first (afterReady)
           let stopped = false;
           try { stopped = !!(jm && jm.vaultRevoked(j, VJ.stopWords('revoked', labels.length > 1 ? `${labels[0]} and ${labels.length - 1} more` : labels[0]))); } catch { }
-          return { ok: false, code: w.code || 'not_written', stopped, entries: n, error: `${n} of its approvals were taken back and the job was stopped; the rest could not be written — press ✕ again` };
+          return { ok: false, code: w.code || 'not_written', stopped, entries: n, say: (what) => `${n} of its approvals were taken back and ${what}; the rest could not be written — press ✕ again` };
         });
       }
       audit({ op: 'revoke', job: j, entry: id, by: who, all: true });

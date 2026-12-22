@@ -306,6 +306,41 @@ async function revokeScene(JM, tag, red = false) {
   await w.end();
   return out;
 }
+/** 主开发 r15192 (2): THE VAULT DOOR's ANSWER OVER A STOP THAT WAS NOT MADE — the person's ✕ through the real door (its approval row made up), the
+ *  machine's listing silent: not «stopped», and the reply says that the job still runs; over an approvals store that cannot be read the door's own
+ *  words say the same; once the machine lists its processes the ✕ says «the job was stopped». `Door`: the module (a red's: the words fixed).
+ *  `tag`: five hex digits (the door takes a job's id by its shape) */
+async function doorSaysScene(Door, tag) {
+  const w = await fbWorld(REAL, tag, { extra: { doorRetryMs: 1 } }), job = w.job(0), ROW = 'secrets:made-up-key#secret';
+  let mute = true, torn = false; w.jm.d.hubListing = (rows) => (mute ? null : rows);
+  const d = Door.create({ vault: { state: () => 'unlocked', secretNames: () => [], secretGet: () => ({ ok: false }), noteUse() { }, blocked: () => false, onUnlock() { }, audit() { } }, grants: () => ({ rowsFor: (dr, id) => (id !== ROW ? [] : [{ door: dr, resource: id, to: torn ? null : [{ kind: 'conversation', id: 'made-up', jobs: [job.id] }], except: [] }]), set: () => ({ ok: true }), onChange() { } }), log: () => { } });
+  d.bindJobs(w.jm);
+  await w.jm.pressReady(job);   // its record answered: the ✕ meets the LISTING's road
+  const a = await d.revoke(ROW, job.id, { by: 'user' });
+  torn = true;
+  const b = await d.revoke(ROW, job.id, { by: 'user' });
+  mute = false;
+  let c = null, presses = 0; do { c = await d.revoke(ROW, job.id, { by: 'user' }); presses++; } while (c.stopped !== true && presses < 5 && (await sleep(20), true));   // a loaded machine's own listing may not answer
+  const out = { a, b, c, presses, ended: c.stopped === true && await ended(w.ws[0].w, 30000) };
+  await w.end();
+  return out;
+}
+/** 主开发 r15192 (2): A SCHEDULE's VALUE TAKEN BACK WHILE ITS LIVE RUN's DOOR READS NOTHING (no process of the schedule's own): the run's stop is OWED,
+ *  the schedule fires no more, its owner told once that it still runs, and the engine says so when asked (vaultStillRuns); the listing answers: the
+ *  run is stopped */
+async function scheduleScene(JM, tag, red = false) {
+  const w = await fbWorld(JM, tag, { extra: { doorRetryMs: 1 } }), kid = w.job(0), id = `jb-fb${tag}c`;
+  Object.assign(kid, { kind: 'task', desiredUp: false, cronParent: id }); delete kid.restart;
+  w.jm.jobs.set(id, { id, kind: 'cron', name: 'fb ' + id, state: 'scheduled', desiredUp: true, owner: {}, access: { view: 'all', control: 'all' }, schedule: { everyMs: 3600e3 }, action: { type: 'spawn-task', task: { cmd: { argv: ['sleep', '30'], cwd: w.dd } } }, nextFireAt: Date.now() + 3600e3, createdAt: Date.now() - 7200e3 });
+  const told = []; const N0 = w.jm._notifyOwner.bind(w.jm); w.jm._notifyOwner = (j, ev) => { told.push(`${j.id === id ? 'schedule' : 'run'}: ${ev && ev.what}`); return N0(j, ev); };
+  await w.jm.pressReady(kid);
+  let n = 0; w.jm.d.hubListing = (rows) => (++n === 1 ? null : rows);
+  const r = w.jm.vaultRevoked(id, 'stopped: its vault value was taken back');
+  const out = { r, owed: !!kid._stopRequested, fires: w.jm.jobs.get(id).desiredUp !== false, runs: w.jm.vaultStillRuns(id), told: [...told] };   // told: up to here — the run's own end is told later
+  out.signalled = await endsByPasses(w, red ? { max: 3 } : {});
+  await w.end();
+  return out;
+}
 // R3 / R4 / R6, the engine alone (no world): one engine a scene; the reads counted in process, nothing else running beside them
 function doorEngine(JM, tag) { const dd = path.join(D, 'door-' + tag); fs.mkdirSync(dd, { recursive: true }); fs.writeFileSync(path.join(dd, 'jobs.json'), '[]'); const e = fbEngine(JM, dd, { doorRetryMs: 60000 }); e.jm.init(); return e; }
 const readsOf = async (fn) => { let n = 0; const R0 = PI.readOnce; PI.readOnce = (...x) => { n++; return R0(...x); }; try { const v = await fn(); return [v, n]; } finally { PI.readOnce = R0; } };
@@ -341,6 +376,12 @@ const [oS, oSR, rV, rVR] = await Promise.all([   // r13954: four worlds AT ONCE 
   owedStopScene(REAL, 'owed-stop'), owedStopScene(FBJ([["'the stop', hm === 'unread'); if (hm !== 'unread') delete job._stopRequested; return false; }", "'the stop', hm === 'unread'); delete job._stopRequested; return false; }   /* RED: 83fb55601's delete */", "r13954 R2 the delete"]], 'owed-stop-red'), 'owed-stop-red', true),
   revokeScene(REAL, 'revoke'), revokeScene(FBJ([["    if (s && s.code === 'hub-is-main' && s.unread) {", "    if (false) {   /* RED: 83fb55601's revoke (nothing owed, nothing told) */", "r13954 R5 the revoke"]], 'revoke-red'), 'revoke-red', true),
 ]);
+const VDOOR_F = 'src/server/vault-job-door.js', VDOOR_SRC = fs.readFileSync(path.join(ROOT, VDOOR_F), 'utf8');
+const VDOOR_FIXED = MJ.load(VDOOR_F, anchored(VDOOR_SRC, "    if (!a || typeof a.stopped !== 'boolean') return a;\n", "    if (a && typeof a.stopped === 'boolean') { const { say, ...rest } = a; return typeof say === 'function' ? { ...rest, error: say('the job was stopped') } : rest; }   /* RED: the words fixed, the fact unsaid */\n    if (!a || typeof a.stopped !== 'boolean') return a;\n", 'r15192 (2) the words follow the fact'), 'door-words-fixed');
+const [dS, dSR, sC, sCR] = await Promise.all([   // 主开发 r15192 (2): four worlds at once, as above
+  doorSaysScene(require(path.join(ROOT, VDOOR_F)), 'd0a51'), doorSaysScene(VDOOR_FIXED, 'd0a52'),
+  scheduleScene(REAL, 'sched'), scheduleScene(FBJ([["    const s = of(unread) || of((a) => !!a && a.waits === 'record') || acts[acts.length - 1][1];", "    const s = acts[acts.length - 1][1];   /* RED: the schedule's own stop alone */", 'r15192 (2) a schedule\'s live run']], 'sched-red'), 'sched-red', true),
+]);
 const pR = await pressScene(REAL, 'press'), pRR = await pressScene(FBJ([["    if (!heldRows && !press && this._doorUnreadAt && now() - this._doorUnreadAt < pace) return unread('hub');", "    if (this._doorUnreadAt && now() - this._doorUnreadAt < pace) return unread('hub');   /* RED: 83fb55601's pace binds every door */", "r13954 R3 the press paced"]], 'press-red'), 'press-red');   // one after another: each counts its own reads
 const qS = await paceStartScene(REAL, 'pace-start'), qSR = await paceStartScene(FBJ([["    if (a && !rows) this._doorUnreadAt = now();", "    if (!c.read && !rows) this._doorUnreadAt = now();   /* RED: 83fb55601's start of the pace */", "r13954 R4 no listing asked"]], 'pace-start-red'), 'pace-start-red'), qMR = await paceStartScene(FBJ([["      if (!c.read) m.set(key, now()); else m.delete(key);", "      m.delete(key);   /* RED: no mark — a listing every tick */", "r13954 R4 the stamp mark"]], 'stamp-mark-red'), 'stamp-mark-red');
 const PSRC12 = fs.readFileSync(path.join(ROOT, 'src/proc-identity.js'), 'utf8');
@@ -361,6 +402,11 @@ ok(oS.kept && oS.signalled, '主开发 r13954 R2 A STOP ACCEPTED BEFORE ITS STAM
 ok(!oSR.signalled, 'RED (83fb55601\'s delete, in a copy): one silent listing throws the stop away — the job runs on after a Stop the person was told is happening', oSR);
 ok(rV.r === false && rV.owed && rV.told.length === 1 && /it still runs: this machine did not list its processes; it is stopped when it does/.test(rV.told[0] || '') && rV.signalled, '主开发 r13954 R5 A VAULT VALUE TAKEN BACK over a listing that did not answer: the stop stays OWED, the owner told ONCE that the job still runs — and when the machine lists its processes it is stopped', rV);
 ok(!rVR.owed && rVR.told.length === 0 && !rVR.signalled, 'RED (83fb55601\'s revoke, in a copy): nothing owed, nobody told — the job keeps a value its owner took back', rVR);
+const RUNS_ON = /the job still runs: it was not stopped; nothing was written$/, STOPPED = /the job was stopped; nothing was written$/;
+ok(dS.a.ok === true && dS.a.stopped === false && dS.a.running === true && dS.b.code === 'store_unreadable' && dS.b.stopped === false && dS.b.running === true && RUNS_ON.test(dS.b.error || '') && dS.c.stopped === true && !dS.c.running && STOPPED.test(dS.c.error || '') && dS.ended, '主开发 r15192 (2) THE VAULT DOOR\'s ANSWER over a stop that was not made: not «stopped», the job still runs, and its own words (the approvals unreadable) say so; when the machine lists its processes: «the job was stopped», and it ended', dS);
+ok(!dSR.a.running && dSR.b.stopped === false && STOPPED.test(dSR.b.error || ''), 'RED (the door\'s words fixed, in a copy): «the job was stopped» beside a stop that was not made, and nothing says that the job still runs — the law above bites', { a: dSR.a, b: dSR.b });
+ok(sC.r === false && sC.owed && !sC.fires && sC.runs === true && sC.told.length === 1 && /^schedule: it still runs: this machine did not list its processes; it is stopped when it does — its vault value was taken back$/.test(sC.told[0]) && sC.signalled, '主开发 r15192 (2) A SCHEDULE\'s VALUE TAKEN BACK while its live run\'s door reads nothing: the run\'s stop stays OWED, the schedule fires no more, its owner told ONCE that it still runs — and the run is stopped when the machine lists its processes', sC);
+ok(!sCR.owed && sCR.told.length === 1 && /^schedule: stopped: /.test(sCR.told[0]) && !sCR.signalled, 'RED (the schedule\'s own stop alone, in a copy): «stopped», nothing owed — its live run goes on with a value its owner took back', sCR);
 ok(pR.timer === false && pR.nT === 0 && pR.nP === 1 && pR.press === true && pR.held === true && pR.nH === 1, '主开发 r13954 R3 WHILE THE PACE STANDS: a timer\'s door answers «not read» with no read; a person\'s press takes its ONE read through it; a door that finds this turn\'s listing held uses it (no second read)', pR);
 ok(pRR.nP === 0 && pRR.press === false, 'RED (83fb55601\'s pace over every door, in a copy): the person\'s press is answered «not read» with nothing listed at that press', pRR);
 ok(qS.noneRead === false && !qS.paced && qS.reads === 1, '主开发 r13954 R4 A STAMP WITH NO START TEXT asks no listing and starts NO pace (it silences no other door); a stamp that cannot be judged on a GOOD listing is marked: one listing, then none for the pace (four turns)', qS);

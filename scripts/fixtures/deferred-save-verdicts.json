@@ -270,6 +270,11 @@
   "why": "stopped first; the act's last step"
  },
  {
+  "key": "jobs · src/jobs.js · JobManager.vaultRevoked > say · _save()",
+  "verdict": "none",
+  "why": "stopped first; the act's last step"
+ },
+ {
   "key": "jobs · src/jobs.js · JobManager._waitFor · _save()",
   "verdict": "waits",
   "why": "The wait's only reply is the start/create answer, which goes through persisted(); boot/cron/vault callers reply nothing and the wait is re-judged at every boot.",

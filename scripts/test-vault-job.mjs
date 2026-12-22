@@ -1334,6 +1334,12 @@ async function legChips() {
     row(chips.length === 2 && words[0] === 'Background job: tg-bot · running · started 3×' && words[1] === 'Background job: nightly · waiting for the unlock' && /vw-job-running/.test(chips[0].className) && /vw-job-waiting-vault/.test(chips[1].className),
       'one chip per approved job — «Background job: <name> · <state in words> · started N×» from the codes (an id that is no job id is never drawn)', words);
     row(xs.every((x) => x && x.tagName === 'button' && x.textContent === '✕' && x.type === 'button' && /the job stops now/.test(x.title) && x.attrs['aria-label'] === x.title && typeof x.onclick === 'function'), 'every chip carries its ✕ (a real button, its title and label say the job stops now)', xs.map((x) => x && x.title));
+    // 主开发 r15192 (2): THE PERSON'S ANSWER over each fact the hub's reply states — a stop not made is said by name on every road, «stopped» never stands beside it
+    const say = (r) => (VJR.takenBackWords(r) || {}).text || null, runs = /the job still runs: it was not stopped/i;
+    const T = [{ ok: true, stopped: true }, { ok: true, stopped: false, running: true }, { ok: true, stopped: false }, { ok: false, code: 'store_unreadable', stopped: true }, { ok: false, code: 'store_unreadable', stopped: false, running: true }, { ok: false, code: 'store_unreadable', stopped: false },
+      { ok: false, code: 'not_written', stopped: true, entries: 2 }, { ok: false, code: 'store_unreadable', stopped: false, running: true, entries: 1 }].map(say);
+    row(T.every(Boolean) && T.map((x) => runs.test(x)).join() === 'false,true,false,false,true,false,false,true' && T.map((x) => /job is stopped/.test(x)).join() === 'true,false,false,true,false,false,false,false' && /^2 of its approvals were taken back/.test(T[6]) && /^1 of its approvals were taken back/.test(T[7]) && VJR.takenBackWords({ ok: false, code: 'not_approved' }) === null && VJR.takenBackWords(null) === null,
+      'the take-back\'s answer: a job whose stop was not made STILL RUNS, said on every road (taken back, the approvals unreadable, a part not written) — never «stopped», never only «its next start asks you again»; a part taken back says how many, never a bare code', T);
   } finally { for (const [k, v] of Object.entries(had)) { if (v === undefined) delete globalThis[k]; else globalThis[k] = v; } }
   return rows;
 }

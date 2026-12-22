@@ -15539,6 +15539,10 @@ export default {
   "Take back and stop": "收回并停止",
   "Taken back — the job is stopped": "已收回——后台任务已停止",
   "Taken back — its next start asks you again": "已收回——它下次启动时会再问你",
+  "Taken back — but the job still runs: it was not stopped. Its log in Background Work says why.": "已收回——但任务还在运行：它没有被停止。原因写在后台工作里它的日志中。",   // 主开发 r15192 (2)
+  "The job still runs: it was not stopped (its log in Background Work says why). The approvals could not be read, so nothing was written; try again in a moment": "任务还在运行：它没有被停止（原因写在后台工作里它的日志中）。批准记录读不到，所以什么也没写；请稍后再试",
+  "{n} of its approvals were taken back; the rest could not be written — press ✕ again": "它的批准已收回 {n} 项；其余的没能写入——请再按一次 ✕",
+  "{n} of its approvals were taken back; the rest could not be written — press ✕ again. The job still runs: it was not stopped. Its log in Background Work says why.": "它的批准已收回 {n} 项；其余的没能写入——请再按一次 ✕。任务还在运行：它没有被停止。原因写在后台工作里它的日志中。",
   "Uses from the vault:": "使用保险库里的：",
   "waiting for your approval — its card is in For you": "等你批准——卡片在「待你处理」里",
   "That entry is not in the vault any more": "这个条目已不在保险库里",

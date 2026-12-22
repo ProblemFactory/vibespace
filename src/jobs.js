@@ -4898,6 +4898,13 @@ class JobManager {
     const live = [job, ...(job.kind === 'cron' ? [...this.jobs.values()].filter((k) => k.cronParent === job.id) : [])].filter((j) => { const r = j.runs && j.runs[j.runs.length - 1]; return !!(r && !r.endedAt && r._stopIntent && (r._termPending || r._stopIntent.unsent)); });
     return live.length ? Promise.all(live.map((j) => new Promise((res) => { const r = {}; this.stopIntentAnswer(j, r, () => res(r.waits === 'listing')); }))).then((a) => a.some(Boolean)) : null;
   }
+  /** 主开发 r15192 (2): DOES A JOB WHOSE VALUE WAS TAKEN BACK STILL RUN WITH NO SIGNAL MADE (a schedule: a live run of it)? Asked by the vault
+   *  door once vaultRevoked, and the wait above, answered «not stopped»: the person's reply says it by name, never only «its next start asks» */
+  vaultStillRuns(jobId) {
+    const job = this.jobs.get(String(jobId || ''));
+    if (!job) return false;
+    return [job, ...(job.kind === 'cron' ? [...this.jobs.values()].filter((k) => k.cronParent === job.id) : [])].some((j) => { const r = j.runs && j.runs[j.runs.length - 1]; return this._runLive(j, r) && !j._termAt && !r._termPending; });
+  }
   /** …the entry it names was DELETED: a waiting job is refused by name (entry_unknown — its card over); a live one is stopped
    *  and its owner told once */
   vaultEntryGone(jobId, words) {
@@ -8100,7 +8107,8 @@ class JobManager {
     if (unjudged && !orphan && !stop) return { error: `${job.id}'s last run could not be judged just now (this machine's process list did not answer for it) — it may still run, so its record is not removed; VibeSpace asks again by itself. A person may stop it (vibespace-job stop ${job.id}), then remove it; or remove it with --orphan (whatever it left runs on, tracked nowhere)` };
     if (unjudged && stop) {   // r12858 (2): THE STOP IS ASKED (its road, its intent kept) and THE REMOVAL REFUSED BY NAME — nothing may have been signalled
       const s = this.stop(job, { force: false }); if (s && s.code === 'hub-is-main') return s;
-      return { error: `${job.id}: a stop was asked; its process could not be judged just now, so nothing may have been signalled and its record is kept — remove it once it is seen stopped, or remove it with --orphan (whatever it left runs on, tracked nowhere)`, code: 'not_judged', ...(s && s.ok && s.hadProc && !s.waits ? { stopped: true } : {}) };   // «stopped» only where the stop happened
+      const waits = s && s.waits ? s.waits : lastRun && lastRun._stopIntent && lastRun._stopIntent.unsent ? 'listing' : null;   // 主开发 r15192 (2): the stop that waits, named as its neighbours name it
+      return { error: `${job.id}: a stop was asked; its process could not be judged just now, so nothing may have been signalled and its record is kept — remove it once it is seen stopped, or remove it with --orphan (whatever it left runs on, tracked nowhere)`, code: 'not_judged', ...(waits ? { waits } : s && s.ok && s.hadProc ? { stopped: true } : {}) };   // «stopped» only where the stop happened
     }
     if (unjudged && orphan) this.d.log(`[jobs] ${job.id} ORPHANED by request — its process not judged, whatever its run left abandoned`);
     const alive = liveA === true;

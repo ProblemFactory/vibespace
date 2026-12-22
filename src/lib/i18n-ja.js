@@ -15538,6 +15538,10 @@ export default {
   "Take back and stop": "取り消して停止",
   "Taken back — the job is stopped": "取り消しました — ジョブは止まりました",
   "Taken back — its next start asks you again": "取り消しました — 次の起動でもう一度確認します",
+  "Taken back — but the job still runs: it was not stopped. Its log in Background Work says why.": "取り消しました — ただしジョブはまだ動いています：停止されていません。理由はバックグラウンド作業のそのジョブのログにあります。",   // 主开发 r15192 (2)
+  "The job still runs: it was not stopped (its log in Background Work says why). The approvals could not be read, so nothing was written; try again in a moment": "ジョブはまだ動いています：停止されていません（理由はバックグラウンド作業のそのジョブのログにあります）。承認の記録を読めなかったため、何も書き込んでいません。しばらくしてからもう一度お試しください",
+  "{n} of its approvals were taken back; the rest could not be written — press ✕ again": "承認を {n} 件取り消しました。残りは書き込めませんでした — もう一度 ✕ を押してください",
+  "{n} of its approvals were taken back; the rest could not be written — press ✕ again. The job still runs: it was not stopped. Its log in Background Work says why.": "承認を {n} 件取り消しました。残りは書き込めませんでした — もう一度 ✕ を押してください。ジョブはまだ動いています：停止されていません。理由はバックグラウンド作業のそのジョブのログにあります。",
   "Uses from the vault:": "保管庫から使用:",
   "waiting for your approval — its card is in For you": "承認待ち — カードは「あなた宛て」にあります",
   "That entry is not in the vault any more": "そのエントリはもう保管庫にありません",

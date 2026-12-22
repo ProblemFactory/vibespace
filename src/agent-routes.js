@@ -3341,7 +3341,7 @@ app.post('/api/agent/jobs/:ref/:act', function jobsAct(req, res, _next, waited =
     }
     else if (act === 'memory') r = a.jm.setMemory(job, req.body?.value ?? null, { byUser: false }); // lane jobs-memory-bound: owner conversation only (canEdit above)
     else return res.status(400).json({ error: `unknown action "${act}"` });
-    if (r.error) return res.status(400).json({ error: r.error });
+    if (r.error) return res.status(400).json({ error: r.error, ...(r.waits ? { waits: r.waits, code: r.code } : {}) });   // 主开发 r15192 (2): a removal refused over a stop that waits names the wait (and its code), as the page's route does
     // a job's own frequent verbs: paced, answered at once — an announce whose owner's copy was only STASHED (`landing`: the rate
     // floor) waits for it like an act (lane lg-store-writes, the moved2 cure 2's hunt (1): told ok, the job never says it again)
     if (act === 'progress' || (act === 'announce' && !r.landing)) return res.json({ success: true, ...r });

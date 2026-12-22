@@ -308,6 +308,10 @@ console.log('§0 the incident: two conversations, one Task Group, A\'s notify cr
     const bAsk2 = voj ? await post('B', `/api/agent/jobs/${voj.id}/ask`, { panel: PANEL_Q }) : { code: 0, o: {} };
     judged('B asks on A\'s job it can only view', bAsk2);
     ok(vo.code === 200 && gateOf(voj) && gateOf(M.canView(voj, B_RT)) && !M.canControl(voj, B_RT) && bAsk2.code === 403 && bAsk2.o.code === 'not-the-owner' && !(voj.interaction && voj.interaction.pending), 'B-9407 ALSO CURED: B, who can only VIEW A\'s job (its group\'s default), cannot ask under it', bAsk2);
+    // 主开发 r15192 (2): an agent's removal refused over a stop that waits names the wait and its code (the engine's answer stands in); another refusal answers its words alone
+    const rmOf = async (ans) => { if (!voj) return { code: 0, o: {} }; jm.rm = () => ans; try { return await post('A', `/api/agent/jobs/${voj.id}/rm`, { stop: true }); } finally { delete jm.rm; } };
+    const rw = await rmOf({ error: 'made-up: the stop waits', code: 'not_judged', waits: 'listing' }), rn = await rmOf({ error: 'made-up: another refusal', code: 'not_judged' });
+    ok(rw.code === 400 && rw.o.waits === 'listing' && rw.o.code === 'not_judged' && gateOf(/the stop waits/.test(rw.o.error || '')) && rn.code === 400 && !('waits' in rn.o) && !('code' in rn.o), 'r15192 (2): POST /api/agent/jobs/:ref/rm refused over a stop that waits answers `waits` and its code; another refusal answers as before', { rw, rn });
     const ls = jm.create({ kind: 'cron', name: 'b9407-lineageless', schedule: { everyMs: 3600e3 }, action: { type: 'notify', text: 'x' }, owner: { conversation: null, sessionId: 'A', sessionCreatedAt: 1, groupsSnapshot: [GI] } }, { conversationId: null, sessionId: 'A', sessionCreatedAt: 1, groups: new Set([GI]) });
     const lsj = ls.job && jm.jobs.get(ls.job.id);
     const aAsk2 = lsj ? await post('A', `/api/agent/jobs/${lsj.id}/ask`, { panel: PANEL_Q }) : { code: 0, o: {} };
