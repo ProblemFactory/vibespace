@@ -90,7 +90,7 @@ const OPUS = 'claude-opus-4-1', SON = 'claude-sonnet-4-5';   // a model a pool c
 const stays = ruleBy("  if (pools && pools.account !== lands) {", '  if (false) {', 'model-stays');   // daa03e563: the pool's model wherever it lands
 
 say('— ① THE PAGE\'S DOORS: a run on «plan» under an instance default of bypassPermissions comes back on «plan»');
-const load = (src) => loadLifecycle(src, { real: ['../resume-continuity.js', './stopped-why.js'] });   // the page's own reading of a saved effort and account, not a stand-in's
+const load = (src) => loadLifecycle(src, { real: ['../resume-continuity.js', '../model-providers.js', './stopped-why.js'] });   // the page's own reading of a saved effort and account, and its own word on a model's name: a stand-in's drops every one
 const install = await load();
 const NAMED = '      restartOf: excludeWebuiId ? { run: excludeWebuiId, states: ';
 const unnamed = await load(anchored(SL, NAMED, '      restartOf: false && excludeWebuiId ? { run: excludeWebuiId, states: ', 'the release: the frame names no run'));

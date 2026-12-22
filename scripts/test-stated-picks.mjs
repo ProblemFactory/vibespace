@@ -347,6 +347,7 @@ say('— ⑤ ONCE, INTO EMPTY FIELDS; a store that cannot be read keeps it owed'
     await quiet(async () => { w.R.savePicks([{ key, config: { model: 'sonnet' } }]); w.notify(); w.ops.handPick(s, { effort: 'high' }); await tick(0); }); const mid = `${w.saved(key).model} ${w.kept.length}`;
     s._metaUnread = null; await quiet(async () => { w.notify(); await tick(0); }); const g = w.saved(key); return `${mid}, ${g.model} ${g.effort} ${J(w.kept[w.kept.length - 1] || null)}`; };
   const TAKES = 'if (s && !s._metaUnread) take(s);', WRITES = "if (!s._metaUnread && typeof D().keepPicks === 'function')", READ = 'opus high {"saved":true}';
+  await tick(5);   // (the hub's module is one: what the scene before still waits to hear of its own list is written in ITS world)
   const [y1, y2, y3] = [await unread(), await unread({ ops: M.load(OPS_REL, anchored(read(OPS_REL), TAKES, 'if (s) take(s);', 'an unread record lands'), 'unread-lands') }), await unread({ ops: M.load(OPS_REL, anchored(read(OPS_REL), WRITES, "if (typeof D().keepPicks === 'function')", 'an unread record is written'), 'unread-written') })];
   ok(y1 === `sonnet 0, ${READ}`, 'a record still unread at the landing: nothing is saved off it and nothing is written into it; once it is read, both picks land and the record says so', y1);
   ok(y2.startsWith('opus 0') && y3 === `sonnet 1, ${READ}`, 'RED, a landing off a record nobody read; a write into it', { y2, y3 });
@@ -407,7 +408,7 @@ say('— ⑥ A PICKED MODEL THAT IS NOT SERVED: the resume starts, says so, and 
 
 say('— ⑦ THE NAME\'S ROADS');
 {
-  const w = world(), c = await w.open(await w.pageCreate(w.form()), { before: async (x) => { await quiet(async () => OPS.renameSession({ activeSessions: w.active, setCustomName: () => false, writeSessionMeta: () => Promise.resolve(true), readSessionMeta: () => ({}), broadcastActiveSessions() { }, getSessionKey: () => null }, { sessionId: x.run.id, name: 'Renamed early' })); } });
+  const w = world(), c = await w.open(await w.pageCreate(w.form()), { before: async (x) => { await quiet(async () => OPS.renameSession({ activeSessions: w.active, setCustomName: () => false, writeSessionMeta: () => Promise.resolve(true), readSessionMeta: () => ({}), broadcastActiveSessions() { }, getSessionKey: () => null }, { webuiId: x.run.id, name: 'Renamed early' })); } });
   ok(w.nameOf(c.key) === 'Renamed early', 'a rename before the conversation has its id is the name that lands', w.nameOf(c.key));
   const named = async (name, o) => { const x = world(o), k = await x.open(await x.pageCreate(x.form(PICK, undefined, { name }))); return { runs: k.run.session.name, saved: x.nameOf(k.key) }; }, FOLDER = path.basename(CWD);
   const e1 = await named(''), e2 = await named('N\u202eice ' + 'x'.repeat(80)), e3 = await named('', { rule: ruleWith("name: !(left && left.includes('name'))", 'name: true', 'a blank name counts') });
@@ -444,7 +445,7 @@ say('— ⑧ A TERMINAL, CODEX, A FORK, A RECORD FROM BEFORE THE RULE');
   ok(r.first.model === INST.model, 'RED, such a record taken to owe what it was born with: the instance\'s default is saved as a pick', r.first);
   const fork = async (o) => { const w = world(o), SRC = CID(), OWN = CID(), s = w.live('fk-1', 'codex', { backendSessionId: SRC, _forkRequested: true, _forkSourceId: SRC, _picks: { permission: 'read-only', name: NAME } }), feed = w.drive(s, 'fk-1', require(path.join(REPO, CX_REL)));
     w.notify(); const src = w.saved('codex:' + SRC).permission ?? null; await feed({ type: 'wrapper_meta', payload: { threadId: OWN } }); return { src, flag: s._forkRequested, own: w.saved('codex:' + OWN).permission ?? null, name: w.nameOf('codex:' + OWN) }; };
-  const k1 = await fork(), k2 = await fork({ ops: M.load(OPS_REL, anchored(read(OPS_REL), "require('../claude-lock-capture.js').liveForkPending(s)", 's._forkRequested', 'the raw flag'), 'raw-fork') });
+  const k1 = await fork(), k2 = await fork({ ops: M.load(OPS_REL, anchored(read(OPS_REL), "s.claudeSessionId) || require('../claude-lock-capture.js').liveForkPending(s)) return null;", 's.claudeSessionId) || s._forkRequested) return null;', 'the raw flag'), 'raw-fork') });
   ok(same(k1, { src: null, flag: true, own: 'read-only', name: NAME }), 'a CODEX FORK: nothing lands on the conversation it was made from; its own picks land once its own id is known, though its fork flag stays set for life', k1);
   ok(k2.own === null, 'RED, a hub that asks the raw flag: a codex fork\'s picks never land', k2);
 }

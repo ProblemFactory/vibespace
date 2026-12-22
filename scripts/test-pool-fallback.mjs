@@ -943,7 +943,7 @@ console.log('— §4 the move there (unit F2): every member out, the switch, the
     { w14: w14.cards.map((c) => c.text), w15: w15.cards.map((c) => c.text), w16: w16.cards.map((c) => c.text) });
   // ── THE CURE of round wyvftjajr (r3319) ──
   const until = async (w, fact, k = 40) => { for (let i = 0; i < k && !fact(); i++) await w.settle(); return fact(); };   // a wait on a FACT, bounded (never a fixed settle)
-  const onFbRec = (w, sid, rec) => w.mk(sid, w.P, { claudeSessionId: 'cid-' + sid, _heldPoolMember: ds.id, _lastPtyDataAt: Date.now(), _poolFallback: { poolId: w.P, provider: ds.id, fromMember: w.A, toModel: 'deepseek-chat', at: Date.now() - 16 * 60e3, by: 'pool', ...rec } });
+  const onFbRec = (w, sid, rec) => w.mk(sid, w.P, { claudeSessionId: 'cid-' + sid, _heldPoolMember: ds.id, _lastPtyDataAt: Date.now(), _pickedModelAt: Date.now() - 60 * 60e3, _poolFallback: { poolId: w.P, provider: ds.id, fromMember: w.A, toModel: 'deepseek-chat', at: Date.now() - 16 * 60e3, by: 'pool', ...rec } });   // its model was picked BEFORE the fallback began: one picked since is what a move back names (主开发 r15186)
   // THE MUST: a record whose FIRST MODEL is unknown is no record on the pool's road — nothing moved, the no-record line said; the
   // press counts it apart (it cannot restore a model either); the verdict-only ask fails closed with no family
   const wNm = world({ cross: 'allow' });
