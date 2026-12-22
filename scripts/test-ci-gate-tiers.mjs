@@ -678,6 +678,12 @@ console.log('\n§8 lanes, the serial table, the impact scope, the full-tier cloc
     const c = list(ci, C, F);
     ok(said(c, 'own') === `green ${R2}` && said(c, 'hand') === `green ${R1}` && c.owed.join() === 'test-os-child,test-os-stand', `a green reading at these very bytes is no debt, though the product moved since; the newest run wins, wherever its line stands (own ${said(c, 'own')}, hand ${said(c, 'hand')}; owed ${c.owed.join(',')})`);
     ok(said(c, 'child') === `RED ${R2}` && said(c, 'stand') === 'never' && said(c, 'box') === 'never' && c.head.some((x) => /1 line\(s\) in no known form/.test(x)), `a run red in one of its two zones is RED; a reading from before the change is none; a refused row's line is no reading and is counted, nor is one at a commit where the suite's file did not stand (child ${said(c, 'child')}, stand ${said(c, 'stand')}, box ${said(c, 'box')})`);
+    // THE EXIT'S THREE WORDS (主开发 r15424): 0 alone is green; 2, a first-try red its retry turned green, is owed and said as such with its run
+    const F3 = [row('own', 0, B, 'box', R2), row('child', 2, B, 'box', R2), row('child', 0, B, 'UTC', R2), row('hand', 1, B, 'box', R2), row('stand', 2, B, 'box', R2), row('stand', 124, B, 'UTC', R2), ''].join('\n');
+    const words = (m) => { const x = list(m, C, F3), of = (n) => (/— (.*? at these bytes \([^,]+),/.exec(m.ownSlowSaid(x.rows.find((y) => y.name === `test-os-${n}`))) || [])[1] || 'none'; return { own: of('own'), child: of('child'), hand: of('hand'), stand: of('stand'), owed: x.owed.join() }; };
+    const e = words(ci), at = `at these bytes (${R2}`;
+    ok(e.own === `green ${at}` && e.child === `RED AT ITS FIRST TRY, green at its retry, ${at}` && e.hand === `RED ${at}` && e.stand === `RED ${at}` && e.owed === 'test-os-hand,test-os-child,test-os-stand',
+      `an exit of 0 alone is green; a 2 is a first-try red, owed, said as such with its run; any other is red, beside a 2 too (${JSON.stringify(e)})`);
     git(os, ['checkout', '-q', 'main']);
     const d = list(ci, D, F);
     ok(said(d, 'hand') === 'never' && said(d, 'own') === `green ${R2}`, `one byte of its legs moved: the hand-over's reading is «never read here», the suite that does not load them keeps its green (hand ${said(d, 'hand')}, own ${said(d, 'own')})`);
@@ -692,6 +698,8 @@ console.log('\n§8 lanes, the serial table, the impact scope, the full-tier cloc
     const zones = await copyOf(anchored(OSRC, 'green: run.every((x) => x.rc === 0)', 'green: run.some((x) => x.rc === 0)', 'one-zone'), 'one-zone');
     git(os, ['checkout', '-q', '--detach', C]);
     ok(said(list(zones, C, F), 'child') === `green ${R2}`, 'RED «one green zone is enough»: the run red in UTC is told as green');
+    const third = words(await copyOf(anchored(OSRC, 'green: run.every((x) => x.rc === 0)', 'green: run.every((x) => x.rc === 0 || x.rc === 2)', 'retry-is-green'), 'retry-is-green'));
+    ok(third.child === `green ${at}` && !third.owed.includes('child'), `RED «a green retry is green»: the first-try red is told as green and owed by nobody (${third.child}; owed ${third.owed})`);
     const form = await copyOf(anchored(OSRC, 'const m = /^(test-[\\w.-]+)\\t', 'const m = /(test-[\\w.-]+)\\t', 'any-form'), 'any-form');
     ok(said(list(form, C, F), 'box') === `green ${R2}`, 'RED «any line that holds a suite\'s name»: the refused row is told as a green reading');
     // the command: no range, or a file that is not there, lists nothing and says so (never the fast tier)

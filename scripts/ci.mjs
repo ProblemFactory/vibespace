@@ -8425,7 +8425,8 @@ export function quotesFile(q, f) {
 }
 /** PURE over a readings file (主开发 r15400: the kit's testbox/slow-readings.tsv, one writer, lines only at its end): one line a finished
  *  slow row, seven fields with tabs between — suite, exit, ms, commit (40 hex), zone, run id, the blob of the suite's own file at that
- *  commit («-»: none stood there) — sorted oldest first by the run id's own stamp. Any other line is no reading, and counted. */
+ *  commit («-»: none stood there) — sorted oldest first by the run id's own stamp. Any other line is no reading, and counted. THE EXIT
+ *  (主开发 r15424): 0 alone is green; 2 = red at the first try and green at its retry; any other value is red. */
 export function parseReadings(text) {
   const rows = []; let bad = 0;
   (text || '').split('\n').forEach((l, i) => {
@@ -8446,7 +8447,8 @@ function blobIds(words, gitRoot) {
   return new Map(words.map((w, i) => [w, (/^([0-9a-f]{40,64}) blob \d+$/.exec(out[i]) || [])[1] || 'missing']));
 }
 /** The listing: → { rows: [{ name, why: [{ how, file }], box, reading }], owed, boxOwed, head, error }. `readings` = the text of the
- *  readings files, null when none was handed. `reading` = { green, run, zones, ms } of the newest run at these bytes, or null. */
+ *  readings files, null when none was handed. `reading` = { green, retried, run, zones, ms } of the newest run at these bytes, or null;
+ *  `retried`: not green, and no zone of it worse than a first-try red its retry turned green — owed like every red. */
 export function ownSlowList({ range, root = repo, gitRoot = root, changed, suites = SUITES, readings = null, harnessMin = RM.HARNESS_MIN } = {}) {
   const ch = Array.isArray(changed) ? { files: changed } : changedFiles(range, gitRoot);
   if (ch.files === null) return { rows: [], owed: [], boxOwed: [], head: [`[ci:own-slow] the changed files of ${range} could not be listed (${ch.error}) — nothing is known, nothing is listed`], error: ch.error };
@@ -8502,17 +8504,17 @@ export function ownSlowList({ range, root = repo, gitRoot = root, changed, suite
     const at = (then && of.get(r.name)) || [], hit = at.find((x) => r.files.length === 1 || r.files.every((f) => then.get(`${x.sha}:${f}`) === now.get(`${tip}:${f}`)));
     if (!hit) continue;
     const run = at.filter((x) => x.run === hit.run && x.sha === hit.sha);   // a run read in two zones is green only when both are
-    r.reading = { green: run.every((x) => x.rc === 0), run: hit.run, zones: [...new Set(run.map((x) => x.zone))].sort(), ms: Math.max(...run.map((x) => x.ms)) };
+    r.reading = { green: run.every((x) => x.rc === 0), retried: run.some((x) => x.rc === 2) && run.every((x) => x.rc === 0 || x.rc === 2), run: hit.run, zones: [...new Set(run.map((x) => x.zone))].sort(), ms: Math.max(...run.map((x) => x.ms)) };
   }
   const owed = rows.filter((r) => !(r.reading && r.reading.green)), said = quiet.filter((f) => users.get(f).size);
   const head = [`[ci:own-slow] ${range}: ${files.length} changed file(s) under scripts/ ⇒ ${rows.length} of ${heavy.length} slow suites whose own file, a suite each hands itself to, legs or stand-in changed · ${rows.length - owed.length} green at these very bytes · ${owed.length} owed (${owed.filter((r) => r.box).length} of them box rows) — what it CANNOT see:`,
     ...OWN_SLOW_BLIND.map((b, i) => `  ${i + 1}. ${b}`),
-    readings === null ? '  no file of readings was handed (--readings=<file>): «never read here» says no more than that' : `  readings: ${parsed.rows.length} finished row(s)${parsed.bad ? ` · ${parsed.bad} line(s) in no known form, no reading` : ''}${now && then ? '' : ' · git could not compare their bytes: every row is said as never read'} · what a line cannot say: an exit is the launcher\'s last word (red at the first try and green at the second reads green); the kit\'s file holds the two test machines alone, never the box\'s own rows nor the hosted ones; an old line of a slow part stands under its gate\'s run id`,
+    readings === null ? '  no file of readings was handed (--readings=<file>): «never read here» says no more than that' : `  readings: ${parsed.rows.length} finished row(s)${parsed.bad ? ` · ${parsed.bad} line(s) in no known form, no reading` : ''}${now && then ? '' : ' · git could not compare their bytes: every row is said as never read'} · an exit of 0 alone is green, 2 is a first-try red that its retry turned green, any other is red · what a line cannot say: the kit\'s file holds the two test machines alone, never the box\'s own rows nor the hosted ones; an old line of a slow part stands under its gate\'s run id`,
     ...(said.length ? [`  changed too, and named by no row (a helper beside the two folders, or one that ${harnessMin} and more slow suites use): ${said.map((f) => `${f} (${users.get(f).size})`).join(' · ')}`] : [])];
   return { rows, owed: owed.filter((r) => !r.box).map((r) => r.name), boxOwed: owed.filter((r) => r.box).map((r) => r.name), head, error: null };
 }
 /** PURE: one row of the listing as its line. */
-export const ownSlowSaid = (r) => `    ◆ ${r.name} ← ${r.why.map((w) => (w.how === 'own' ? 'its own file' : `${w.how} ${w.file}`)).join(' · ')} — ${r.reading ? `${r.reading.green ? 'green' : 'RED'} at these bytes (${r.reading.run}, ${r.reading.zones.join(' + ')}, ${r.reading.ms} ms)` : 'never read here'}${r.box ? ` · a box row (${r.box}): the test machines refuse it` : ''}`;
+export const ownSlowSaid = (r) => `    ◆ ${r.name} ← ${r.why.map((w) => (w.how === 'own' ? 'its own file' : `${w.how} ${w.file}`)).join(' · ')} — ${r.reading ? `${r.reading.green ? 'green' : r.reading.retried ? 'RED AT ITS FIRST TRY, green at its retry,' : 'RED'} at these bytes (${r.reading.run}, ${r.reading.zones.join(' + ')}, ${r.reading.ms} ms)` : 'never read here'}${r.box ? ` · a box row (${r.box}): the test machines refuse it` : ''}`;
 /** PURE: the --rules report — one «name · rule · file» line per suite (tab-separated) and the count per rule. */
 export function rulesReport(names, ruleOf, { range = null } = {}) {
   const ro = (n) => (ruleOf && ruleOf.get(n)) || { rule: range ? 'other' : 'full', file: null };
