@@ -43,6 +43,8 @@
 //   ⑯ A PAIRED MACHINE's APPEND CUT IN THE MIDDLE OF A ROW BETWEEN TWO SLICES: the next slice begins with a line end — every request of
 //      the walk whole, the half row alone, the machine's batch sent again lands once. RED a lane that forgets the failed append: the
 //      slice's first row glued to the half one and lost.
+//   ⑰ (主开发 r15237 (4)) AN APPEND THAT DOES NOT ANSWER KEEPS ITS WALK WAITING: said once a walk by its code word (`walk-waits`), and the
+//      scan asked meanwhile starts no second walk beside it; answered, the walk ends whole. RED: nothing said; said at each append; two walks.
 import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
@@ -367,6 +369,39 @@ console.log('⑯ B-574d: a paired machine\'s append cut in the middle of a row B
   ok(g.r1 === 'walked' && g.code === 'ENOSPC' && g.mid.torn === 1 && g.mid.distinct === N + 1 && g.mid.sum === EXPECT(N) && g.again.appended === 2 && g.again.duplicates === 1 && g.after.lines === N + 3 && g.after.distinct === N + 3,
     `the machine's append failed (${g.code}) with one row and a half on disk: the next slice begins with a line end — the walk's ${N} requests whole (the totals the leg's own), the half row alone; the batch sent again adds the two that were missing, the landed one a duplicate`, g);
   ok(r.mid.distinct < N + 1 && r.mid.sum < EXPECT(N), `RED (what the failed append left not asked about): the slice's first row joins the half row — ${N + 1 - r.mid.distinct} request lost to every reader`, r);
+}
+
+console.log('⑰ 主开发 r15237 (4): a walk whose append does not answer says so ONCE, by its code word — and no second walk starts beside it');
+{
+  const UH_MUTE = M.load('src/usage-history.js', cut(small, 'this._walkWaitSaid = true; console.warn(`[usage-history] walk-waits:', 'this._walkWaitSaid = true; void (`[usage-history] walk-waits:', 'the wait unsaid'), 'mute-wait').UsageHistory;
+  const UH_EACH = M.load('src/usage-history.js', cut(small, 'const t = this._walkWaitSaid ? null : setTimeout(() => { if (this._walkWaitSaid) return; this._walkWaitSaid = true;', 'const t = setTimeout(() => {', 'said at each wait'), 'each-wait').UsageHistory;
+  const UH_TWO = M.load('src/usage-history.js', cut(small, '    if (this._scanning) return { skipped: true };\n', '', 'no guard of the walk in flight'), 'two-walks').UsageHistory;
+  const run = async (UH) => {
+    const sc = scene(); plant(sc, 1, N); const h = open(sc, UH), BOUND = 30, W0 = console.warn, said = []; h.walkWaitMs = BOUND;
+    let walks = 0, n = 0; const real = h._walkAndAppend; h._walkAndAppend = function () { walks++; return real.call(this); };
+    const mk = () => { let go; const p = new Promise((r) => { go = r; }); return { p, go }; }, held = [mk(), mk()], come = [mk(), mk()];
+    const past = () => new Promise((r) => setTimeout(r, 3 * BOUND));   // set after the walk's own clock was started, and longer: it ends after it
+    const undo = onShardAppend(async (f, text, write) => { const k = n++; if (k < 2) { come[k].go(); await held[k].p; } return write(text); });
+    console.warn = (l) => { said.push(String(l)); };
+    try {
+      return await quiet(async () => {
+        const first = h.scan(true); await come[0].p; await past();
+        const one = said.filter((l) => /walk-waits/.test(l)).length;
+        h._lastScanAt = 0; const second = h.scan(true), beside = walks;   // the next scan, the first one's append still out
+        held[0].go(); await come[1].p; await past();
+        const two = said.filter((l) => /walk-waits/.test(l)).length;      // the next slice's append waited past the bound too
+        held[1].go(); const [a] = await Promise.all([first, second]);
+        const after = await walk(h);
+        return { one, two, second: !!(second && second.skipped), beside, a: a && (a.error || a.dropped || 'walked'), after: !!(after && !after.skipped), led: ledger(h), line: said.find((l) => /walk-waits/.test(l)) || null };
+      });
+    } finally { console.warn = W0; for (const x of held) x.go(); undo(); }
+  };
+  const g = await run(UH_SMALL), m = await run(UH_MUTE), e = await run(UH_EACH), t = await run(UH_TWO);
+  ok(g.one === 1 && g.two === 1, `the first append still out past the bound: ONE line, by its code word («${(g.line || '').slice(0, 60)}…»); the next one waits past it too: still one`, g);
+  ok(g.second && g.beside === 1 && g.a === 'walked' && g.after && g.led.lines === N && g.led.distinct === N, `the scan asked meanwhile starts no walk (${g.beside} walk begun); the appends answered: the walk ends, every request once (${g.led.distinct} of ${N}), and the next scan walks again`, g);
+  ok(m.one === 0 && m.two === 0, 'RED (the line cut): the walk waits and nothing says so', m);
+  ok(e.one === 1 && e.two >= 2, `RED (no memory of the word): said again at the next append (${e.two} lines for one walk)`, e);
+  ok(!t.second && t.beside === 2, `RED (the guard cut): a second walk begins beside the one that waits (${t.beside} begun, ${t.led.lines} rows for ${N} requests)`, t);
 }
 
 {   // 主开发 r13456 (2): THE RED AT WILL — the same rows read under a clock past the ledger's 45-day hot window (the written stamps'

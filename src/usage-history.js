@@ -68,6 +68,7 @@ const TAIL_DEDUP_MIN = 256 * 1024, TAIL_DEDUP_MAX = 4 * 1024 * 1024;
 // r10634 (9) (lane hub-loop-stalls): THE COMMIT IN SLICES — a walk's rows go to their shards at most COMMIT_SLICE_BYTES a turn,
 // and COMMIT_MARK keeps, before the first slice, each shard's size and inode since the cursors last landed (_walkAndAppend)
 const COMMIT_SLICE_BYTES = 1024 * 1024, COMMIT_MARK = 'commit-unlanded.json', COMMIT_MARK_V = 1;
+const WALK_WAIT_MS = 60e3;   // a walk still waiting for the disk past this says so once (`_walkWait`, 主开发 r15237 (4))
 const { readExact } = require('./read-exact.js');
 const DEFAULT_PRICING = {
   // Fable 5 — $10/$50 (2× Opus; Mythos-class). NOTE: Fable uses a newer tokenizer
@@ -810,9 +811,19 @@ class UsageHistory {
     if (!force && this._pausedNow()) return { skipped: true, paused: true };
     this._scanForced = !!force;
     this._lastScanAt = Date.now();
-    this._scanning = true; this._lastReWalked = 0;
+    this._scanning = true; this._lastReWalked = 0; this._walkWaitSaid = false;
     this._scanPromise = this._walkAndAppend();
     return this._scanPromise;
+  }
+
+  /** 主开发 r15237 (4): A WALK THAT WAITS FOR THE DISK SAYS SO — `work` (the commit's mark, or one append with its turn in the shard's lane)
+   *  still out after WALK_WAIT_MS ⇒ ONE journal line a walk, by its code word `walk-waits`. The walk waits on, its rows in hand and its cursors
+   *  unmoved; `_scanning` stands while it does, so scan() starts no second walk beside it. → what `work` answers */
+  async _walkWait(what, work) {
+    const ms = this.walkWaitMs || WALK_WAIT_MS;
+    const t = this._walkWaitSaid ? null : setTimeout(() => { if (this._walkWaitSaid) return; this._walkWaitSaid = true; console.warn(`[usage-history] walk-waits: the usage walk has waited ${Math.round(ms / 1000)} s for the disk of the data folder (${what}) — it waits on with its rows in hand, and no other walk starts beside it (said once a walk)`); }, ms);
+    t?.unref?.();
+    try { return await work(); } finally { clearTimeout(t); }
   }
 
   /** The promise of the scan in flight, or of the last one (a reader awaits it
@@ -988,7 +999,7 @@ class UsageHistory {
       const landed = [];
       let markGen = null;
       if (order.length) {
-        markGen = await this._markUnlanded(order, unlanded && unlanded.mark);   // written and synced OFF the loop, landed before the first slice
+        markGen = await this._walkWait(COMMIT_MARK, () => this._markUnlanded(order, unlanded && unlanded.mark));   // written and synced OFF the loop, landed before the first slice
         if (this._cursors !== cursorsAtStart) { this._liftCaps(); return { added: 0, filesTouched, dropped: 'cursors-reloaded' }; }
       }
       try {
@@ -1007,7 +1018,7 @@ class UsageHistory {
             // its line end is counted once at once, never left waiting for a later append (the same append, the same site)
             const endNl = !keep.length && i >= lines.length && !!(this._commitNeedNl && this._commitNeedNl.has(shard));
             if (keep.length || endNl) { appendedNow = true; const torn = this._commitNeedNl && this._commitNeedNl.delete(shard); const text = (torn ? '\n' : '') + (keep.length ? keep.join('\n') + '\n' : '');   // r10737 R2: a torn last line (a kill inside an append) never eats this row
-              await this._lanes.run(shard, () => this._lanes.append(shard, { name: 'usage-shards.write', text })); if (keep.length) landed.push(keptIds); if (this._evCache) this._evCache.checkedAt = 0; } // our own append ⇒ next _loadEvents re-checks
+              await this._walkWait(path.basename(shard), () => this._lanes.run(shard, () => this._lanes.append(shard, { name: 'usage-shards.write', text }))); if (keep.length) landed.push(keptIds); if (this._evCache) this._evCache.checkedAt = 0; } // our own append ⇒ next _loadEvents re-checks
             slice++;
             const more = i < lines.length || si < order.length - 1;
             if (this._onCommitSlice) this._onCommitSlice({ slice, shard: path.basename(shard), last: !more });
