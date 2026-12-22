@@ -39,6 +39,9 @@
 //     bare «Session ended.», the hub's kept record on disk, the window's bar from the stopped row; PLANTS, said: the other three sentences (a
 //     signal by its name, exit 0's own form, «not known») from the row's record through the bar's own renderer. Desktop and 390 px. Its pictures:
 //     the kit's shots folder ⇒ agy-status-bar-chrome/by-itself-{exit1,signal,zero,none}-{zh,en}[-390].png.
+//   ⑨ THE WINDOW'S SETTING FROM THE CHAT (row B-8a5c, 主开发 r15289 (2)), en then zh — REAL presses on a claude chat: the context chip's panel
+//     ends with «Auto-compact window size», its value said as the setting's; a press opens Settings on that row; an Antigravity chat's panel has
+//     no such row. Its pictures: the kit's shots folder ⇒ agy-status-bar-chrome/compact-{panel,setting}-{en,zh}.png.
 // PNG: $VS_AGY_BAR_PNG (the bar after ①); $VS_READ_CARDS_DIR ⇒ agy-read.png, claude-read-open.png, agy-read-control.png (④); $VS_AGY_MODELS_PNG_DIR ⇒ ns-1280.png, ns-390.png, chat-menu.png (⑥). Run: node scripts/test-agy-status-bar-chrome.mjs   (SKIPs without chrome)
 import { execSync, spawn } from 'node:child_process';
 import fs from 'node:fs';
@@ -552,6 +555,62 @@ try {
     await sleep(100);
   }
   await byItselfScene('en');
+  // ⑨ THE WINDOW'S SETTING FROM THE CHAT (row B-8a5c, the owner 2026-12-22: «加入配置选项，放在设置里，然后可以从chatview的上下文菜单点进去调»): en
+  // (the page is en), then zh (a reload). REAL presses on a claude chat: the context chip opens its panel, whose last row is the setting with
+  // its value; a press on that row opens Settings ON claude.autocompact, marked, its seven choices in the order of size; the Antigravity chat's
+  // panel has no such row. Its pictures: the kit's shots folder ⇒ agy-status-bar-chrome/compact-{panel,setting}-{en,zh}.png
+  const compactScene = async (lang) => {
+    const W = (k, p) => fill(lang === 'zh' ? (ZH[k] || `«no zh row for ${k}»`) : k, p), KEY = 'claude.autocompact', sv = `__cw_${lang}`;
+    await evalJs(`app.settings.set(${JSON.stringify(KEY)}, '400k'); true`);
+    const sid = await createChat(sv, { cwd: CWD, name: `claude-window-${lang}`, mode: 'chat', backend: 'claude' });
+    check(`⑨ ${lang}: a claude chat whose turn played`, !!sid && verdictOf(await turn(sid, sv, 'hello', /Claude answered/)));
+    const doorAt = (v) => evalJs(`(() => { const v = ${viewOf(v)}; for (const [id, w] of app.wm.windows) if (w.element && v && w.element.contains(v._messageList)) { app.wm.focusWindow(id); break; } document.querySelectorAll('.chat-status-dropdown').forEach((d) => d.remove()); const c = v && v._statusBar.element.querySelector('.chat-status-ctx'); if (!c) return null; const r = c.getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height / 2, at = document.elementFromPoint(x, y); return { x, y, hit: !!at && c.contains(at) }; })()`);
+    // the panel as it is DRAWN: its rows, the setting's row (the last), its two words on one line, and whether a press at its middle meets it
+    const panel = () => evalJs(`(() => { const d = document.querySelector('.chat-status-dropdown'); if (!d) return null; const kids = [...d.children], row = d.querySelector('.chat-status-ctx-setting'); if (!row) return { rows: kids.length, row: null };
+      const r = row.getBoundingClientRect(), D = d.getBoundingClientRect(), [a, b] = [...row.children].map((x) => x.getBoundingClientRect()), x = r.left + r.width / 2, y = r.top + r.height / 2, at = document.elementFromPoint(x, y);
+      return { rows: kids.length, last: kids[kids.length - 1] === row, words: [...row.children].map((x) => x.textContent), apart: a.right <= b.left, inside: r.left >= D.left && r.right <= D.right + 0.5 && r.height >= 16, x, y, hit: !!at && row.contains(at) }; })()`);
+    await waitFor(`(() => { const v = ${viewOf(sv)}; return !!v && !!v._statusBar.element.querySelector('[data-chip="ctx"]'); })()`, 15000);
+    await sleep(400);
+    const c1 = await doorAt(sv);
+    if (c1) await press(c1.x, c1.y);
+    const p1 = await panel(), want = [W('Auto-compact window size'), W('Setting: {value}', { value: '400k' }) + ' ›'];
+    check(`⑨ ${lang}: a real press on the context chip opens its panel; the last row is the setting with its value: ${want.join(' · ')} — drawn on one line, inside the panel`,
+      !!c1 && c1.hit === true && !!p1 && p1.rows > 1 && p1.last === true && JSON.stringify(p1.words) === JSON.stringify(want) && p1.apart === true && p1.inside === true && p1.hit === true, { c1, p1 });
+    await shotView(sv, `compact-panel-${lang}.png`);
+    if (p1 && p1.hit) await press(p1.x, p1.y);
+    const setting = () => evalJs(`(() => { const row = [...document.querySelectorAll('.settings-row')].find((r) => r.dataset.path === ${JSON.stringify(KEY)}); if (!row) return null; const sel = row.querySelector('select'), r = row.getBoundingClientRect(), at = document.elementFromPoint(r.left + 12, r.top + 12);
+      return { marked: row.classList.contains('settings-row-focus'), hit: !!at && row.contains(at), value: sel && sel.value, opts: sel ? [...sel.options].map((o) => o.textContent) : null, text: row.textContent, panelGone: !document.querySelector('.chat-status-dropdown') }; })()`);
+    await waitFor(`!!document.querySelector('.settings-row.settings-row-focus')`, 5000);
+    const s1 = await setting(), OPTS = ['CLI default', 'Auto', '100k', '200k', '400k', '500k', '1M'];
+    check(`⑨ ${lang}: a real press on that row closes the panel and opens Settings on it — marked, on the screen, 400k picked, its sizes in order`,
+      !!s1 && s1.marked === true && s1.hit === true && s1.panelGone === true && s1.value === '400k' && JSON.stringify(s1.opts.slice(0, OPTS.length)) === JSON.stringify(OPTS.map((o) => (lang === 'zh' ? ZH[o] || o : o))), s1);
+    // the row whole for a reader: its fold opened, the mark gone, the row in the middle — the picture takes the row, not the window
+    const box = await evalJs(`(() => { const row = [...document.querySelectorAll('.settings-row')].find((r) => r.dataset.path === ${JSON.stringify(KEY)}); if (!row) return null; row.classList.remove('settings-row-focus'); for (const d of row.querySelectorAll('details')) d.open = true; row.scrollIntoView({ block: 'center', behavior: 'instant' }); const r = row.getBoundingClientRect(); return { x: Math.max(0, r.left - 8), y: Math.max(0, r.top - 8), width: r.width + 16, height: r.height + 16, folds: row.querySelectorAll('details').length }; })()`);
+    const s2 = await setting();
+    check(`⑨ ${lang}: the row says what the program does by itself, what 1M costs and when a change counts, and names no flag`, !!s2 && !!box && box.folds === 1 && [/2\.1\.334/, /400K/, /367K/, /1M/].every((re) => re.test(s2.text)) && s2.text.includes(W("How long a Claude Code conversation gets before it is compacted: a summary takes the place of what came before. A smaller size compacts sooner, and each request costs less. It counts at a conversation's next start or Restart.")) && !/--autocompact/.test(s2.text), s2 && s2.text);
+    if (SHOTS && box) { await sleep(300); const { folds, ...clip } = box; const s = await cdp('Page.captureScreenshot', { format: 'png', clip: { ...clip, height: Math.min(clip.height, 900 - clip.y), scale: 1 } }); fs.mkdirSync(SHOTS, { recursive: true }); fs.writeFileSync(path.join(SHOTS, `compact-setting-${lang}.png`), Buffer.from(s.data, 'base64')); }
+    await evalJs(`for (const [id, w] of [...app.wm.windows]) if (w.type === 'settings') app.wm.closeWindow(id); app.settings.reset(${JSON.stringify(KEY)}); true`);
+    const ag = await createChat(`__ca_${lang}`, { cwd: CWD, name: `agy-window-${lang}`, mode: 'chat', backend: 'antigravity', model: 'gemini-4-argon-high' });
+    await waitFor(`(() => { const v = ${viewOf(`__ca_${lang}`)}; return !!v && !!v._statusBar.element.querySelector('.chat-status-ctx'); })()`, 15000);
+    await sleep(400);
+    const c2 = ag ? await doorAt(`__ca_${lang}`) : null;
+    if (c2) await press(c2.x, c2.y);
+    const p2 = await panel();
+    check(`⑨ ${lang}: an Antigravity chat's panel opens and has no such row (its table names none)`, !!c2 && c2.hit === true && !!p2 && p2.rows >= 1 && p2.row === null, { c2, p2 });
+    await evalJs(`document.querySelectorAll('.chat-status-dropdown').forEach((d) => d.remove()); true`);
+  };
+  console.log('⑨ B-8a5c: the auto-compact window\'s setting from the context chip\'s panel — the row, the press, Settings on it (REAL), en then zh');
+  await compactScene('en');
+  await cdp('Page.addScriptToEvaluateOnNewDocument', { source: `try { localStorage.setItem('vibespace.lang', 'zh'); } catch {}` });
+  await cdp('Page.reload', {});
+  await waitApp();
+  await sleep(800);
+  for (let i = 0; i < 30; i++) {   // the Resume-all offer declined, as after ⑧ (its zh words; none ⇒ nothing pressed)
+    const seen = await evalJs(`(() => { const d = [...document.querySelectorAll('.dialog')].find((x) => x.textContent.includes(${JSON.stringify(ZH['Resume interrupted sessions?'])})); if (!d) return false; const b = [...d.querySelectorAll('button')].find((x) => x.textContent.trim() === ${JSON.stringify(ZH.Cancel)}); if (b) b.click(); return true; })()`);
+    if (seen) { await sleep(300); break; }
+    await sleep(100);
+  }
+  await compactScene('zh');
   check('no page error on the way', pageErrors.length === 0, pageErrors);
 } catch (e) {
   failed++; console.error('✗ threw: ' + (e && e.stack || e));

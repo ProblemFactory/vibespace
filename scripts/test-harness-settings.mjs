@@ -104,6 +104,8 @@ console.log('§2 derived schema rows vs the 2.369.120 snapshot');
   const CHANGED_SINCE = {
     // 2.369.157 (docs/design-reset-credits.zh.md §3): the `ask` mode + the two vendors' mechanics in the description
     'codex.limitResetCredit': ['options', 'description'],
+    // row B-8a5c (the owner, 2026-12-22): two more sizes, and the words in plain language without the flag's name
+    'claude.autocompact': ['options', 'label', 'description'],
   };
   let diffs = [];
   for (const [k, v] of Object.entries(fx)) {

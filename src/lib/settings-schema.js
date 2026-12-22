@@ -1915,6 +1915,17 @@ export function harnessFileRel(prefix, fileId) {
   const f = own && own.table.files && own.table.files[fileId];
   return f ? '~/' + f.rel.join('/') : null;
 }
+/** THE ROW A CHIP OF THE CHAT HAS A DOOR TO (row B-8a5c): the row of `harness`'s table that declares `chip` (src/harness-settings.js
+ *  ROW_CHIPS), with its settings key — or null: a harness whose table names no such row draws no door. Read from the table,
+ *  never by a harness's id. `words` = the present value as the Settings row says it: an option's label, else the typed text. */
+export function chipSettingOf(harness, chip, get) {
+  const own = HARNESS_SETTING_OWNERS.get(harness);
+  const r = own && own.table.rows.find((x) => x.chip === chip);
+  if (!r) return null;
+  const key = settingPath(own.table.prefix, r.key), row = SETTINGS_SCHEMA[key];
+  const v = String((typeof get === 'function' ? get(key) : undefined) ?? row.default);
+  return { key, label: row.label, words: (row.options || []).find((o) => o.value === v)?.label ?? v };
+}
 export function harnessSettingPaths(prefix) { return [...(HARNESS_SETTING_OWNERS.get(prefix)?.paths || [])]; }
 /** The section title of a harness prefix ('Codex') — the name in "the Codex CLI is not installed on this machine". */
 export function harnessCategory(prefix) { return HARNESS_SETTING_OWNERS.get(prefix)?.category || null; }

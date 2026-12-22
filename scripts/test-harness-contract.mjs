@@ -407,6 +407,34 @@ console.log('— settings tables');
       `RED: the older sentence («only» those two), and any one of the ${faces.en.length} words left in English on a Chinese or Japanese page`);
     ok(fs.readFileSync(path.join(REPO, 'src/lib/settings-ui.js'), 'utf8').includes("if (schema.fact === 'codex-window') this._renderCodexWindowFact(info, row, path);"), 'the Settings window draws that line under the row (fact «codex-window»)');
   }
+  // THE AUTO-COMPACT WINDOW (row B-8a5c, the owner 2026-12-22, 主开发 r15289): two more sizes, and one table field for the door from the chat
+  console.log('— the auto-compact window (claude.autocompact) and the row a chip has a door to');
+  {
+    const J = JSON.stringify, CC = 'src/adapters/claude-code.js', ccSrc = fs.readFileSync(path.join(REPO, CC), 'utf8');
+    const row = rowOf(HARNESS_SETTINGS.claude, 'autocompact'), real = registry.get('claude');
+    const sizeOf = (ad, mode, v, resumeId = '') => { const a = ad.buildSessionArgs({ cwd: '/tmp', mode, permissionMode: 'default', resumeId, settings: { autocompact: v } }).args; return a.flatMap((x, i) => (x === '--autocompact' ? [a[i + 1]] : [])); };
+    ok(!!row && row.default === '' && row.combobox === true && J(row.options.map((o) => o.value)) === '["","auto","100k","200k","400k","500k","1m"]', 'the row: the CLI decides by default; the sizes stand in the order of size, 400k and 1m among them', J(row));
+    const ways = [['chat', ''], ['chat', '11111111-1111-4111-8111-111111111111'], ['terminal', ''], ['terminal', '11111111-1111-4111-8111-111111111111']];
+    const taken = (ad) => row.options.map((o) => o.value).filter(Boolean).filter((v) => !ways.every(([m, r]) => J(sizeOf(ad, m, v, r)) === J([v])));
+    ok(taken(real).length === 0 && ways.every(([m, r]) => sizeOf(real, m, '', r).length === 0), 'every size of the row reaches --autocompact as it is written, at a start and at a resume, chat and terminal; blank passes none', J(taken(real)));
+    const narrow = new (MUTH.load(CC, editAnchor(ccSrc, 'return (tokens >= 1e5 && tokens <= 1e6) ? s : null;', 'return (tokens >= 1e5 && tokens < 1e6) ? s : null;', CC), 'autocompact-narrow').ClaudeCodeAdapter)({ claudeCmd: 'claude', chatWrapper: '/w/claude', ptyWrapper: '/w/pty' });
+    ok(J(taken(narrow)) === '["1m"]', 'RED: a copy whose check stops under a million drops 1M, and only 1M', J(taken(narrow)));
+    const chipRows = Object.entries(HARNESS_SETTINGS).flatMap(([id, t]) => t.rows.filter((r) => r.chip !== undefined).map((r) => `${id}.${r.key}:${r.chip}`));
+    ok(J(chipRows.sort()) === '["claude.autocompact:context","codex.contextWindow:context"]', 'the rows a chip of the chat has a door to: Claude\'s compact window and Codex\'s context window', J(chipRows));
+    const errsOf = (rows) => checkTable({ ...HARNESS_SETTINGS.claude, rows }, { wordsApart: true }).filter((e) => /chip/.test(e)), rows = HARNESS_SETTINGS.claude.rows;
+    ok(errsOf(rows).length === 0 && /chip must be one of context \(got "clock"\)/.test(errsOf(rows.map((r) => (r === row ? { ...r, chip: 'clock' } : r))).join()) && /a second row for the chip "context"/.test(errsOf(rows.map((r) => (r.key === 'brief' ? { ...r, chip: 'context' } : r))).join()),
+      'checkTable refuses a chip it does not know, and a second row for one chip, by name');
+    // the words a person reads: what the program does by itself (since which version, about how much), what 1M costs, when it counts;
+    // no flag in them, the wall folded, and each one worded in Chinese and Japanese (the panel's two sentences too)
+    const w = require(path.join(REPO, 'src/harness-settings-words.js')).HARNESS_SETTINGS_WORDS.claude.rows.autocompact, F = {};
+    const keys = [w.label, w.description, ...w.details, 'Setting: {value}', 'The setting\'s value: it counts at a conversation\'s next start or Restart. A press opens the setting.'];
+    for (const l of ['en', 'zh', 'ja']) { const d = l === 'en' ? {} : (await import(pathToFileURL(path.join(REPO, `src/lib/i18n-${l}.js`)).href)).default; F[l] = keys.map((k) => (Object.prototype.hasOwnProperty.call(d, k) ? d[k] : k)); }
+    const SAID = { en: [/next start or Restart/, /[Ss]ince 2\.1\.334\b.*about 400K.*about 367K/, /1M.*nearly full.*costs more/], zh: [/下次启动或重启时生效/, /2\.1\.334 起.*约 400K.*约 367K/, /1M.*快满.*花费更高/], ja: [/次の開始または再起動から適用/, /2\.1\.334 以降.*約 400K.*約 367K/, /1M.*ほぼいっぱい.*費用が高く/] };
+    const wordsHold = (G) => ['en', 'zh', 'ja'].every((l) => SAID[l].every((re) => G[l].some((s) => re.test(s))) && !G[l].some((s) => /--[a-z]/.test(s))) && G.en.every((s, i) => s !== G.zh[i] && s !== G.ja[i]) && w.description.length <= 240;
+    ok(wordsHold(F), 'the row\'s words in three languages: since which version, about 400K and 367K, what 1M costs, when a change counts; no flag among them', J(F));
+    ok(F.en.every((s, i) => !wordsHold({ ...F, zh: F.zh.map((x, k) => (k === i ? s : x)) }) && !wordsHold({ ...F, ja: F.ja.map((x, k) => (k === i ? s : x)) })) && !wordsHold({ ...F, en: F.en.map((s) => s.replace(/about /g, '')) }),
+      `RED: any one of the ${F.en.length} words left in English on a Chinese or Japanese page, or the vendor's numbers said without «about»`);
+  }
 }
 // S5 pins: the stdout registry covers exactly the declared protocols; an unknown one has no consumer (never a stream-json fallback)
 ok(verdictOf(PROTOCOLS.every((p) => chatHarnessIds().some((id) => HARNESSES[id].caps.streamProtocol === p))), `no dead stdout consumer row: every registered protocol is declared by a chat harness (${PROTOCOLS.join(',')})`);

@@ -273,16 +273,6 @@
    "sites": 1
   },
   {
-   "id": "autocompact-help",
-   "file": "src/harness-settings-words.js",
-   "keyedOn": "model",
-   "needsReleaseOnOrdinaryUpdate": false,
-   "road": "the --autocompact help's token range (words; no model) — B-82b8: the words moved with it into the words module",
-   "suite": "test-claude-update-needs-nothing",
-   "match": "context-claim",
-   "sites": 1
-  },
-  {
    "id": "codex-window",
    "file": "src/harnesses/codex-models.js",
    "keyedOn": "model",

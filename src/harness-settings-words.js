@@ -84,11 +84,19 @@ const HARNESS_SETTINGS_WORDS = {
         description: t("Passes --exclude-dynamic-system-prompt-sections: the cwd, environment info, memory paths and git status move out of the system prompt and into the first user message, so the cached prefix is identical across machines and users. Only applies with the default system prompt. Off by default — measure before turning it on."),
         how: '--exclude-dynamic-system-prompt-sections',
       },
+      // row B-8a5c (the owner, 2026-12-22): what the program does by itself is the VENDOR's word of one version (docs + CHANGELOG 2.1.334),
+      // so each number is said with «about» and «since»; no word says what a running conversation was started with
       autocompact: {
-        label: t("Auto-compact window size (--autocompact)"),
-        description: t("Passes --autocompact to new Claude sessions. \"auto\", or a token budget between 100k and 1M (e.g. 500k, 200000). A smaller window compacts sooner, which keeps each request cheaper at the cost of more compaction. Blank = the CLI decides. A value the CLI would reject is ignored rather than passed on."),
+        label: t("Auto-compact window size"),
+        description: t("How long a Claude Code conversation gets before it is compacted: a summary takes the place of what came before. A smaller size compacts sooner, and each request costs less. It counts at a conversation's next start or Restart."),
+        details: [
+          t("Since 2.1.334, Claude Code by itself uses about 400K tokens on most models with a 1M window, so a long conversation is compacted at about 367K. Auto asks for its own choice too, even when a size is saved in Claude Code."),
+          t("With 1M, a conversation is compacted only when the 1M window is nearly full, and each request of a long conversation costs more."),
+          t("CLI default passes no size: the one saved in Claude Code counts, or its own choice. A size picked here is used in place of the saved one, which stays as it is. Claude Code never goes over the model's own window."),
+          t("Custom… takes a number of tokens from 100k to 1M, such as 300k or 300000. Any other text is not used."),
+        ],
         how: '--autocompact',
-        options: { [""]: t("CLI default"), ["auto"]: t("Auto"), ["100k"]: "100k", ["200k"]: "200k", ["500k"]: "500k" },
+        options: { [""]: t("CLI default"), ["auto"]: t("Auto"), ["100k"]: "100k", ["200k"]: "200k", ["400k"]: "400k", ["500k"]: "500k", ["1m"]: "1M" },
       },
       tuiRenderer: {
         label: t("Terminal TUI renderer"),

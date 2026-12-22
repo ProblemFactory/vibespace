@@ -2,6 +2,7 @@ import { billingPillForms, billingPillHtml } from './title-chips.js'; // lane ph
 import { escHtml, showInputDialog, showConfirmDialog, uiScale, showToast, fetchJson, copyText, absUrl, onOutsidePress, followContent, heldWordsOf } from './utils.js';
 import { renderArtifactList } from './artifact-card.js'; // lane artifacts-model: the Artifacts chip's list
 import { settingsDoor } from './need-line.js'; // B-5279: the door to ONE setting (the usage-reads-off chip opens its row)
+import { chipSettingOf } from './settings-schema.js'; // B-8a5c: the setting the context chip's panel has a door to
 import { outboxChipFace } from './outbox-feed.js'; // lane outbox-session-chip: the Outbox chip's words (the PURE verdict's numbers)
 import { apiFateLookup, onApiCards } from './channel-api-card-view.js'; // B-d3d3: a raw API row's words say its proposal's fate (and follow the records while the menu is open)
 import { UI_ICONS } from './icons.js';
@@ -1776,6 +1777,20 @@ export class ChatStatusBar {
         else if (ctxEl.title) add('chat-status-ctx-window', ctxEl.title);
         const order = (k) => (ROW_OF[k] ? ROW_OF[k].order : 99);
         for (const r of [...(this._doorRows || [])].filter((x) => ROW_OF[x.key] && ROW_OF[x.key].place === 'in:ctx' && x.key !== 'cache-k').sort((x, y) => order(x.key) - order(y.key))) add(`chat-status-ctx-${r.key}`, r.value ?? r.title ?? '', r.title);   // moved, not lost: each detail's own sentence, the spend its figure
+        // row B-8a5c: THE DOOR TO THE WINDOW'S SETTING, last — where this harness's table names one. It says the SETTING's value and
+        // says so (`Setting: …`): the hub keeps no record of the size this conversation was started with
+        const setting = typeof this._app?.openSettingAt === 'function' && this._app.settings ? chipSettingOf(this._backend, 'context', (k) => this._app.settings.get(k)) : null;
+        if (setting) {
+          const item = document.createElement('div');
+          item.className = 'chat-status-dropdown-item chat-status-settings-row chat-status-clickable chat-status-ctx-setting';
+          item.dataset.setting = setting.key;
+          item.title = t('The setting\'s value: it counts at a conversation\'s next start or Restart. A press opens the setting.');
+          const lab = document.createElement('span'); lab.className = 'chat-status-settings-label'; lab.textContent = setting.label;
+          const val = document.createElement('span'); val.className = 'chat-status-settings-value'; val.textContent = t('Setting: {value}', { value: setting.words }) + ' ›';
+          item.append(lab, val);
+          item.onclick = (ev) => { ev.stopPropagation(); dropdown.remove(); this._app.openSettingAt(setting.key); };
+          dropdown.appendChild(item);
+        }
         return;
       }
     }

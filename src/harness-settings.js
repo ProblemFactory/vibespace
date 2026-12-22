@@ -51,6 +51,9 @@ const ROW_TYPES = Object.freeze(['boolean', 'number', 'string', 'text', 'enum'])
 const FILE_FORMATS = Object.freeze(['json', 'toml']);
 const SPAWN_MODES = Object.freeze(['chat', 'terminal']);
 const ON_UNINSTALL = Object.freeze(['keep', 'strip']);
+// `chip` (row B-8a5c): the row a chip of the chat's status bar has a door to — 'context' = the context chip's panel ends with
+// this row's present value and opens Settings on it (settings-schema.js chipSettingOf). At most one row of a table a chip.
+const ROW_CHIPS = Object.freeze(['context']);
 const MAX_ROWS = 50;
 const KEY_RE = /^[a-zA-Z][a-zA-Z0-9]*$/;
 const PREFIX_RE = /^[a-z][a-z0-9-]*$/;
@@ -213,9 +216,12 @@ const HARNESS_SETTINGS = {
         { value: "auto" },
         { value: "100k" },
         { value: "200k" },
+        { value: "400k" },
         { value: "500k" },
+        { value: "1m" },
       ],
       tier: 'advanced',
+      chip: 'context',
       apply: { kind: 'spawn' },
     },
     {
@@ -347,6 +353,7 @@ const HARNESS_SETTINGS = {
       ],
       tier: 'advanced',
       fact: 'codex-window',
+      chip: 'context',
       apply: { kind: 'spawn' },
     },
     {
@@ -652,6 +659,7 @@ function checkTable(table, ctx = {}) {
   if (!Array.isArray(table.rows)) { errs.push('rows must be an array'); return errs; }
   if (table.rows.length > MAX_ROWS) errs.push(`too many rows (${table.rows.length} > ${MAX_ROWS})`);
   const seen = new Set();
+  const chips = new Set();
   table.rows.forEach((row, i) => {
     const at = `row[${i}]${row && row.key ? ' ' + row.key : ''}`;
     if (!isPlainObject(row)) { errs.push(`${at}: must be an object`); return; }
@@ -680,6 +688,11 @@ function checkTable(table, ctx = {}) {
         break;
       }
       default: if (typeof row.default !== 'string') errs.push(`${at}: string default required`);
+    }
+    if (row.chip !== undefined) {
+      if (!ROW_CHIPS.includes(row.chip)) errs.push(`${at}: chip must be one of ${ROW_CHIPS.join('|')} (got ${JSON.stringify(row.chip)})`);
+      else if (chips.has(row.chip)) errs.push(`${at}: a second row for the chip ${JSON.stringify(row.chip)} — one row a table`);
+      chips.add(row.chip);
     }
     // a row the store keeps at its default when a person picks it, and a row nobody set that follows another (U2 above)
     if (row.storeDefault !== undefined && typeof row.storeDefault !== 'boolean') errs.push(`${at}: storeDefault must be true or false`);
