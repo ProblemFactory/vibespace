@@ -1474,10 +1474,12 @@ function create({ refusedTellMs = 3000 /* row B-ae8c r12523 (a): a refusal's tel
    *  would ask again (leases stand: the census keeps it) and the browser would run on. A tick asks again ten minutes later, not at once:
    *  an ask of an ssh machine that is away starts a connect ladder of minutes (src/hosts.js), and while one is out the browser is off the
    *  stop rows. In memory: when the silent stop was asked, and the last ask of any kind. A stop anybody ELSE asks meanwhile (a person's, a
-   *  switch's) is theirs on a silence: it ends the record as it always did, in its own name (`stopJoined`: its reason). */
+   *  switch's) is theirs on a silence: it ends the record as it always did, in its own name (`stopJoined`: its reason). Never the
+   *  manager's (r15391): by its own law a machine that cannot be asked refuses it and nothing moves. */
   const UNUSED_AGAIN_MS = 10 * 60 * 1000;
   const unusedUnanswered = new Map(), stopJoined = new Map();   // id → { silent, asked } · id → the joined stop's why
-  const machineSilent = (e) => !!e && (e.code === 'host_unavailable' || e.code === 'host_needs_daemon');   // the machine's own refusals carry their own codes
+  // the machine's own refusals carry their own codes; one of them is a silence too (r15391): its socket folder not to be used, the op never ran
+  const machineSilent = (e) => !!e && (e.code === 'host_unavailable' || e.code === 'host_needs_daemon' || e.code === 'socket_dir_unavailable');
   const askedWithin = (profileId, t, ms) => unusedUnanswered.has(profileId) && Math.abs(t - unusedUnanswered.get(profileId).asked) < ms;   // abs: a clock set back never holds an ask off for longer
   /** …and USED AGAIN after a silence: whether that stop was carried out there (its answer lost), or the machine restarted while it was away,
    *  is not known, and nothing judges a paired record from here — an agent's commands would go to a browser that is gone until a person
@@ -1498,7 +1500,7 @@ function create({ refusedTellMs = 3000 /* row B-ae8c r12523 (a): a refusal's tel
       unusedUnanswered.delete(id);
       if (st.active && !(st.daemon && st.daemon.chrome === false)) return;
       log.log?.(`[browser] ${id}: used again after ${rec.hostId} had not answered its stop, and its browser is gone there — the next command opens it again`);
-      return stop(id, { why: 'gone' });
+      return stop(id, { why: 'gone' }).catch((err) => { log.warn?.(`[browser] ${id}: its browser is gone on its machine, and its record could not be ended here (${(err && (err.code || err.name)) || 'an error'})`); });
     }).catch((err) => { if (!machineSilent(err) && !m.said) { m.said = true; log.warn?.(`[browser] ${id}: asked again after a silence and not answered (${(err && (err.code || err.name)) || 'an error'})`); } });
   }
   /** r14990 (3): what still HOLDS a browser nobody has used for the bound (a person's hands never come here: noteHands moved the clock) —
@@ -3661,6 +3663,7 @@ function create({ refusedTellMs = 3000 /* row B-ae8c r12523 (a): a refusal's tel
     delete reg.browsers[id];
     for (const [k, v] of Object.entries(reg.pins)) if (v && v.profileId === id) reg.pins[k] = { profileId: null, origin: 'harness', at: now(), cleared: { id, label: p.label, at: now() } }; // lane S2: the cleared MARK (read by the browser fact)
     ephPairs.delete(id); ephSessions.delete(id); humans.delete(id); rung2Refusals.delete(String(id)); delete reg.leftTabs[id]; if (reg.loginFences) delete reg.loginFences[id]; // BROWSE YOURSELF: never outlives its record; verify r5 ②: nor the refusals told at a drive's end; vault-login Shape S: nor its persisted fences
+    unusedUnanswered.delete(id); stopJoined.delete(id);   // r15391
     displays.dropEngineWrapper(id); // lane engine-args-string r2: its engine wrapper goes with it (removal needs a stopped browser)
     dropEgress(id); // lane engine-spi-egress: its egress proxy never outlives its record (a conversation's browser on a wrapped engine had one each)
     const sweep = sweepIds.has(id);   // read before the commit below (its piece's own id set)
@@ -8610,8 +8613,8 @@ function create({ refusedTellMs = 3000 /* row B-ae8c r12523 (a): a refusal's tel
       finally { stopping.delete(profileId); landed(); }
       return browserView(rec);
     }
-    if (stopping.has(profileId)) { stopJoined.set(profileId, why); return browserView(rec); }
-    stopping.add(profileId); stopJoined.delete(profileId);
+    if (stopping.has(profileId)) { if (why !== 'manager') stopJoined.set(profileId, why); return browserView(rec); }
+    stopping.add(profileId);
     const landed = stopInFlight(rec);   // r15335
     noteDoor(profileId, `the stop (${String(why).slice(0, 40)})`, Number.isInteger(rec.pid) ? rec.pid : null); // B-346d U1: named BEFORE it acts
     try {
@@ -8743,7 +8746,7 @@ function create({ refusedTellMs = 3000 /* row B-ae8c r12523 (a): a refusal's tel
       if (isEph(p)) keptNote('stop', p, { why }); // lane browser-resume (§3.9): its logins + its tabs are KEPT (D2: `why` decides whether its next start reopens them)
       emitLease({ kind: 'browser-stopped', profileId, why, local: true, ...ephEventFields(profileId) }); // lane H: an ephemeral browser's stop is said like any other (ephemeral: true)
       return browserView(rec);
-    } finally { stopping.delete(profileId); landed(); }
+    } finally { stopping.delete(profileId); stopJoined.delete(profileId); landed(); }
   }
 
   // ── leases (§3.4) ──
