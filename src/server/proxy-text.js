@@ -8,8 +8,10 @@
  * holds back once more for each piece that comes, and no expression starts over from each place where a tag could begin.
  * THE TEXT THAT COMES OUT IS THE PACKAGE'S OWN, at every cut of the page into pieces (scripts/test-proxy-post.mjs reads both side by side), but for
  * four things, each on purpose:
- *  (1) what a step holds back has an end, HOLD_MAX: a page that has named no coding by then, its head still open, is read as UTF-8; a word without
- *      an end goes on, but for its last characters (`cutAt`);
+ *  (1) what a step holds back has an end, HOLD_MAX: a page that has named no coding by then, its head still open, goes on as the package lets one go
+ *      on that never names any; a word without an end goes on, but for its last characters (`cutAt`), and so does an «url(» with a gap without an end
+ *      behind it. From there the page goes on piece by piece: the two edits made once in a piece (the head's script, the doctype) may be made again in
+ *      a later one, as on every page that names its coding at once;
  *  (2) in the head's script the page's address stands as it is: the package reads a «$» in it as a pattern of its own;
  *  (3) a coding's name longer than NAME_MAX is replaced where it stands, not at the first place of the tag that holds the same words;
  *  (4) a coding nobody knows is not said in the journal.
@@ -24,7 +26,7 @@ const HOLD_MAX = 256 * 1024, NAME_MAX = 64;
 // ── THE CODING ──
 // The package looks for the first match of  <\?xml[^>]+encoding="([^">]+)"  |  <meta [^>]*charset=['"]?([^ '">]+)['"]  (any letter case).
 // Between two «>» that is: the earlier of the first «<?xml» and the first «<meta » that has a value, and of its values the LAST one.
-const OUTSIDE = /<\?xml|<meta |<\/head>/gi, INSIDE = />|<\?xml|<meta |encoding="|charset=/gi, IN_VALUE = /[ '">]|<\?xml|<meta |encoding="|charset=/gi;
+const OUTSIDE = /<\?xml|<meta |<\/head>/gi, INSIDE = />|<\?xml|<meta |encoding="|charset=/gi, IN_VALUE = /[ '">]|<\?xml|<meta |encoding="|charset=/gi, IN_XML = /[">]|<\?xml|<meta |encoding="|charset=/gi;   // the last: an xml value alone is open, and only a «"» ends that one
 const LONGEST = 'encoding="'.length;
 /** the two expressions as ONE walk: `feed` it the text piece by piece, each piece once → the match as it stands after that piece, or null:
  *  {open, from, to} = the tag's «<», the value's first character, its closing quote */
@@ -51,7 +53,7 @@ class CharsetWalk {
   feed(text) {
     const s = this.tail + text, read = this.tail.length, base = this.at - read;
     for (let next = 0; !this.found;) {
-      const { xml, meta } = this, words = xml.open < 0 && meta.open < 0 ? OUTSIDE : xml.from < 0 && meta.from < 0 ? INSIDE : IN_VALUE;
+      const { xml, meta } = this, words = xml.open < 0 && meta.open < 0 ? OUTSIDE : meta.from >= 0 ? IN_VALUE : xml.from >= 0 ? IN_XML : INSIDE;
       words.lastIndex = next; const m = words.exec(s); if (!m) break;
       next = words.lastIndex; if (next <= read) continue;   // a word of the piece before
       const w = m[0].toLowerCase(), i = base + m.index, end = base + next;
@@ -69,6 +71,11 @@ class CharsetWalk {
     return this.best();
   }
 }
+/** small pieces are joined as they come, two neighbours of a size at a time: a page sent byte by byte stands here in a few, not in as many as it has bytes */
+function hoard(held, piece) {
+  held.push(piece);
+  for (let n = held.length; n > 1 && held[n - 2].length < 4096 && held[n - 2].length <= held[n - 1].length; n--) held.push(Buffer.concat(held.splice(n - 2)));
+}
 /** the package's IconvHtmlStream: holds the page back until its coding is named or its head is over, then decodes it. Its two works are called by
  *  the instance's own listener for what throws (src/server/proxy-pass.js `hear`) */
 class HtmlDecoder extends Transform {
@@ -76,12 +83,15 @@ class HtmlDecoder extends Transform {
   say(res) { if (res && res.length) this.push(res, 'utf8'); }
   _transform(chunk, _enc, done) {
     if (!this.held) { this.say(this.conv.write(chunk)); return done(); }
-    this.held.push(chunk); this.size += chunk.length;
+    hoard(this.held, chunk); this.size += chunk.length;
     const hit = this.walk.feed(chunk.latin1Slice());   // a byte a character: what the walk looks for is ASCII, and no byte of any other character reads as ASCII
-    if (!hit && !this.walk.head && this.size <= HOLD_MAX) return done();
-    const all = Buffer.concat(this.held, this.size), name = hit ? all.toString('utf8', hit.from, hit.to) : 'utf8', known = iconv.encodingExists(name);
-    if (known) this.conv = iconv.getDecoder(name);
-    this.named(known ? name : 'utf8'); this.held = null;
+    const over = !hit && !this.walk.head; if (over && this.size <= HOLD_MAX) return done();
+    const all = Buffer.concat(this.held, this.size); this.held = null;
+    if (!over) {   // past the bound nothing is named: the bytes go on as they do in _flush
+      const name = hit ? all.toString('utf8', hit.from, hit.to) : 'utf8', known = iconv.encodingExists(name);
+      if (known) this.conv = iconv.getDecoder(name);
+      this.named(known ? name : 'utf8');
+    }
     this.say(this.conv.write(all));
     return done();
   }
@@ -119,9 +129,12 @@ function heldFrom(s) {
   let gap = word; while (gap > 0 && isSpace(s.charCodeAt(gap - 1))) gap--;
   return gap >= 4 && s.slice(gap - 4, gap) === 'url(' ? gap - 4 : word - 1;
 }
-/** a word without an end is cut near its own end, where no address stands: each has a quote, a «=» or a «(» within eight characters of any place inside it */
+/** a word without an end is cut near its own end. Best just before a quote, a «)» or a «\»: an address ends there, and the package's step for cookies,
+ *  which comes next, needs each one whole; but not where the sign belongs to what stands before it («="», «("», «/"»). Else where none begins: the
+ *  first characters of each have a quote, a «=» or a «(» within eight of them */
 function cutAt(s) {
   const last = s.length - 32, inPair = (c) => (s.charCodeAt(c) & 0xfc00) === 0xdc00;
+  for (let c = last; c > last - 4096 && c > 8; c--) if ('"\')\\'.includes(s[c]) && !'=(/'.includes(s[c - 1])) return c;
   for (let c = last; c > last - 4096 && c > 8; c--) if (!inPair(c) && !/["'=(]/.test(s.slice(c - 8, c + 8))) return c;
   return inPair(last) ? last - 1 : last;
 }
