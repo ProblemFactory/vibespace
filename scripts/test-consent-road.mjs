@@ -110,7 +110,7 @@ import http from 'node:http';
 import net from 'node:net';
 import crypto from 'node:crypto';
 import { createRequire } from 'node:module';
-import { scratch, freePort, claimPort } from './scratch.mjs';
+import { scratch, freePort, claimPort, releasePort, portClaims } from './scratch.mjs';
 import { mutantCopies } from './mutant-copy.mjs';
 import { verdictOf, gateOf } from './lib/check.mjs';
 const require = createRequire(import.meta.url);
@@ -428,12 +428,11 @@ function fixedSpans() {
 }
 // B-1217 (r4501, both readers' MUST): a placement never claims a machine-wide port — its candidates are drawn in a random order
 const shuffled = (xs) => { const a = [...xs]; for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
-async function fixedPort({ tries = 24, random = Math.random, skipBlocked = true } = {}) {
+async function fixedPort({ tries = 24, random = Math.random, skipBlocked = true, tried = [] } = {}) {   // `tried`: why each port was passed over, handed to who asks
   const fsp = fixedSpans();
   if (!fsp) { if (!saidNoRange) { saidNoRange = true; console.log('  (no /proc/sys/net/ipv4/ip_local_port_range to read: a world\'s fixed port is a bind to port 0, as before)'); } return freePort(); }
   const { lo, hi, floor, spans } = fsp;
   if (!spans.length) throw new Error(`a world's fixed callback port: no room outside the kernel's bind(0) range ${lo}-${hi} (floor ${floor})`);
-  const tried = [];
   for (let i = 0; i < tries; i++) {
     const [a, b] = spans[i % spans.length], port = a + Math.floor(random() * (b - a + 1));
     if (skipBlocked && FETCH_BLOCKED.has(port)) { tried.push(`${port} blocked by fetch`); continue; }   // B-1217: a port node's fetch refuses («bad port»)
@@ -829,12 +828,17 @@ console.log('⑨ a Google client\'s kind (Web application / Desktop app) and the
   // file whole, the gate's two zones) reaching here at once would take the SAME first free blocked port, then bind it again a step
   // later — so each leg draws its port AT RANDOM among the free blocked ones, and a port another copy took between the check and the
   // bind (port-busy at the world's bind; the target gone from fixedPort's own bind) is said by name and another is tried, within a bound
+  // 主开发 r15337: a port may be free to BIND and yet CLAIMED by another process (scratch.mjs claimPort — this leg's own red pick held its
+  // blocked port for the process's life, so a copy beside it met one): fixedPort then rightly hands another, and the leg read that as
+  // the copy's fault («target 5061, handed 63445»). The placement asks the claim before it takes a port, reads fixedPort's OWN reason
+  // for passing its target over, and gives the blocked port back at once: nobody else has a use for it
   {
     const PLACE_TRIES = 6, refused = [];
     let placed = null;
     for (const bp of shuffled([...FETCH_BLOCKED].filter((x) => x >= 1024))) {
       if (placed || refused.length >= PLACE_TRIES) break;
       if (await tryBind(bp)) continue;   // held on this machine already: not a candidate
+      if ((await claimPort(bp)) === false) { refused.push(`${bp} claimed by another process`); continue; }
       const wb = await world(`blockedport-${bp}`, { serverSetting: NO_RELAY, fixedPath: 'gmail/cb', port: bp, drive: { key: 'org1', label: 'Org 1', clientId: '123-road.apps.googleusercontent.com', clientSecret: 'dummy-road-gsecret-1', clientType: 'web' } });
       try {
         const sb = await wb.e.startOAuth({ kind: 'gmail', clientPreset: 'org1', origin: HUBO });
@@ -842,24 +846,42 @@ console.log('⑨ a Google client\'s kind (Web application / Desktop app) and the
         const bk = new URL(wb.fixed); bk.searchParams.set('code', 'road-web-code'); bk.searchParams.set('state', new URL(sb.url).searchParams.get('state'));
         const landed = await fetch(bk.toString()).then((r) => r.status).catch((er) => causeOf(er));
         placed = { port: bp, listening: sb.flow.listening === true, landed, connect: await rawConnect(bp), done: !!(wb.oauth.status(sb.flowId) || {}).done, refused };
-      } finally { await wb.close(); }
+      } finally { await wb.close(); await releasePort(bp); }
     }
     ok(!!placed && gateOf(placed.listening) && gateOf(/fetch failed/.test(String(placed.landed))) && gateOf(/bad port/.test(String(placed.landed))) && placed.connect === 'accepted' && !placed.done,
       placed ? `B-1217 PLACED: a world on the blocked port ${placed.port} (drawn at random) — listening, a raw connect accepted, and the redirect's fetch refused («fetch failed», «bad port»: node's fetch blocks it), the flow not done: the one red, at will` : `HARNESS (B-1217): no port of the Fetch standard's blocked list above 1024 could be placed on this machine${refused.length ? ` (${refused.join(', ')})` : ' (none was free to bind)'} — the placement could not be made`, placed || { refused });
     const fsp = fixedSpans(), span0 = fsp && fsp.spans.length ? fsp.spans[0] : null;   // the span fixedPort picks FIRST (its own computation)
     const lost = [];
     let target = null, cured = null, before = null;
+    // fixedPort's pick placed on x: the port it hands, and — when that is another — its own reason, if x was HELD (in use, or claimed); «blocked by fetch» is the rule judged here, never a loss
+    const placedOn = async (x, skipBlocked) => {
+      const tried = []; let first = true;
+      const port = await fixedPort({ skipBlocked, tried, random: () => { if (first) { first = false; return (x - span0[0] + 0.5) / (span0[1] - span0[0] + 1); } return Math.random(); } });
+      return { port, held: port === x ? null : tried.find((t) => t.startsWith(`${x} `) && t !== `${x} blocked by fetch`) || null };
+    };
     if (span0) for (const x of shuffled([...FETCH_BLOCKED].filter((y) => y >= span0[0] && y <= span0[1]))) {
       if (lost.length >= PLACE_TRIES) break;
       if (await tryBind(x)) continue;   // held on this machine already: not a candidate
-      const placedRandom = () => { let first = true; return () => { if (first) { first = false; return (x - span0[0] + 0.5) / (span0[1] - span0[0] + 1); } return Math.random(); }; };
-      const c = await fixedPort({ random: placedRandom() });
-      const b = await fixedPort({ random: placedRandom(), skipBlocked: false });
-      if (b !== x && await tryBind(x)) { lost.push(`${x} taken between its check and fixedPort's bind`); continue; }   // another copy holds it now: another is tried
-      target = x; cured = c; before = b; break;
+      const c = await placedOn(x, true), b = await placedOn(x, false);
+      if (b.port === x) await releasePort(x);
+      if (b.held) { lost.push(`${b.held} between its check and fixedPort's pick`); continue; }   // another copy holds it now: another is tried
+      target = x; cured = c.port; before = b.port; break;
     }
     ok(target != null && cured != null && !FETCH_BLOCKED.has(cured), target != null ? `B-1217 THE CURE's LINE: fixedPort's pick placed on the blocked port ${target} (drawn at random) hands another (${cured}) — never one node's fetch refuses` : `HARNESS (B-1217): ${!fsp ? 'this machine reads no bind(0) range, so fixedPort picks by port 0 (no low span to place a pick in)' : !span0 ? 'fixedPort has no span to pick in on this machine' : `no blocked port in the span fixedPort picks first (${span0[0]}-${span0[1]}) could be held for the placement${lost.length ? ` (${lost.join(', ')})` : ''}`}`, { target, cured, lost });
     ok(target != null && before === target, `B-1217 RED (the pick before the cure, no skip): placed the same way it hands the blocked port ${target} (red)`, { target, before });
+    // THE CLAIMED PORT, by order: the claim is taken first, the port left free to bind. Another copy's look at the same port binds it for a
+    // moment: then the scene is not this one, and the next port is taken. A pick that takes the claimed port, or passes it over with no reason, is judged at once
+    if (span0 && (await portClaims()).on) {
+      let x = null, b = null, free = null, formed = false;
+      for (const y of shuffled([...FETCH_BLOCKED].filter((z) => z >= span0[0] && z <= span0[1]))) {
+        if ((await tryBind(y)) || !(await claimPort(y))) continue;
+        x = y; b = await placedOn(y, false); free = await tryBind(y); await releasePort(y);
+        formed = b.held === `${y} claimed by another process` && free === null;
+        if (formed || b.port === y || !b.held) break;
+      }
+      ok(formed && b.port !== x, formed ? `r15337 a blocked port that is CLAIMED though free to bind: the placement reads fixedPort's own reason («${b.held}») and tries another — never the copy's fault` : x === null ? 'HARNESS (r15337): no blocked port of the first span was free to bind and to claim — the claimed port could not be formed' : `r15337 the claimed port ${x}: the pick handed ${b.port}, its reason: ${b.held || 'none said'}`, { x, b, free });
+      ok(formed && b.port !== x && free === null, `r15337 RED (the question before the cure: may the target be bound?): it answers yes for ${x}, so the pick of another port (${b && b.port}) read as the copy's fault`, { x, b, free });
+    } else console.log(`  (r15337's claimed port is not formed here: ${span0 ? 'the port claims are off on this machine' : 'no span to place a pick in'})`);
   }
   // (c) THE SETUP CARD — the exact addresses this instance needs, per shape (PURE src/oauth-setup.js)
   const G = REG.rowById('gmail').redirect, L = REG.rowById('lark').redirect, S = REG.rowById('slack').redirect, D = REG.rowById('dropline').redirect;
