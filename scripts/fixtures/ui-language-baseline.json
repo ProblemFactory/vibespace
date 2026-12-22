@@ -608,7 +608,6 @@
    "open Integrations"
   ],
   "src/lib/settings-ui.js": [
-   "e.g. claude-opus-4-6-20250414",
    "Settings"
   ],
   "src/lib/mounts-dialog.js": [

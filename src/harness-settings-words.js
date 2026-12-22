@@ -28,6 +28,7 @@ const HARNESS_SETTINGS_WORDS = {
       defaultModel: {
         label: t("Default model"),
         description: t("Select an alias or choose \"Custom...\" to type a specific model ID (e.g. claude-opus-4-6-20250414). Applies to NEW sessions: a resumed conversation keeps the model the Claude CLI recorded for it (a transcript names the model that served a turn but never its 1M-context variant, so VibeSpace commands none) — set one for a specific conversation under Session parameters on its card."),
+        placeholder: t("e.g. claude-opus-4-6-20250414"),
         how: '--model',
         options: { [""]: t("Default"), ["fable"]: "fable (latest, 200k)", ["fable[1m]"]: "fable[1m] (latest, 1M context)", ["opus"]: "opus (latest, 200k)", ["opus[1m]"]: "opus[1m] (latest, 1M context)", ["sonnet"]: "sonnet (latest)", ["sonnet[1m]"]: "sonnet[1m] (latest, 1M context)", ["haiku"]: "haiku (latest)" },
       },
@@ -40,6 +41,7 @@ const HARNESS_SETTINGS_WORDS = {
       defaultEffort: {
         label: t("Default effort level"),
         description: t("Select a level or choose \"Custom...\" to type any value (e.g. xhigh). Applies to NEW sessions: nothing Claude writes records the effort a turn ran at, so a resume commands none and the CLI’s own config decides — set one for a specific conversation under Session parameters on its card."),
+        placeholder: t("a level, e.g. xhigh"),
         how: '--effort',
         options: { [""]: t("Auto (model default)"), ["low"]: t("Low"), ["medium"]: t("Medium"), ["high"]: t("High"), ["max"]: t("Max") },
       },
@@ -95,6 +97,7 @@ const HARNESS_SETTINGS_WORDS = {
           t("CLI default passes no size: the one saved in Claude Code counts, or its own choice. A size picked here is used in place of the saved one, which stays as it is. Claude Code never goes over the model's own window."),
           t("Custom… takes a number of tokens from 100k to 1M, such as 300k or 300000. Any other text is not used."),
         ],
+        placeholder: t("tokens, e.g. 600k"),
         how: '--autocompact',
         options: { [""]: t("CLI default"), ["auto"]: t("Auto"), ["100k"]: "100k", ["200k"]: "200k", ["400k"]: "400k", ["500k"]: "500k", ["1m"]: t("1M") },
       },
@@ -148,6 +151,7 @@ const HARNESS_SETTINGS_WORDS = {
       defaultModel: {
         label: t("Default model"),
         description: t("Select a known model or choose \"Custom...\" to type a specific model ID. Applies to NEW sessions: a resumed conversation keeps its own value (set one for a specific conversation under Session parameters on its card)."),
+        placeholder: t("e.g. gpt-6-astra"),
         how: '--model',
         options: { [""]: t("Default"), ["gpt-6-astra"]: "gpt-6-astra" },
       },
@@ -197,6 +201,7 @@ const HARNESS_SETTINGS_WORDS = {
       defaultModel: {
         label: t("Default model"),
         description: t("A model id the agent offers (provider/model, e.g. opencode/big-pickle) — the list fills from the agent once a session has started; empty keeps the agent default. Applies to NEW sessions: a resumed conversation keeps the model OpenCode’s own session record names (that needs the OpenCode background service; without it the default applies and the server log says which rung it used)."),
+        placeholder: t("e.g. opencode/big-pickle"),
         how: '--model',
         options: { [""]: t("Default") },
       },
@@ -219,6 +224,7 @@ const HARNESS_SETTINGS_WORDS = {
       defaultModel: {
         label: t("Default model"),
         description: t("The model slug new Antigravity sessions start on (empty keeps Antigravity's own choice). “agy models” lists what your login may use; an unknown slug is refused by name."),
+        placeholder: t("e.g. gemini-4-carbon-high"),
         how: '--model',
         options: { [""]: t("Default"), ["gemini-4-carbon-medium"]: "gemini-4-carbon-medium", ["gemini-4-carbon-high"]: "gemini-4-carbon-high", ["gemini-4-carbon-low"]: "gemini-4-carbon-low", ["gemini-4-argon-high"]: "gemini-4-argon-high", ["gemini-4-argon-medium"]: "gemini-4-argon-medium", ["gemini-3.8-flash-high"]: "gemini-3.8-flash-high", ["gemini-3.8-flash-medium"]: "gemini-3.8-flash-medium" },
       },
@@ -267,7 +273,7 @@ function withWords(table, words = table && HARNESS_SETTINGS_WORDS[table.prefix])
   };
 }
 /** THE CENSUS (PURE): every built-in row has its words — a label, a description, a label for every option value, and the apply
- *  note every spawn / server row shows — and every word has its row, each named. → ['<prefix>.<key>: why', …] ([] = whole) */
+ *  note every spawn / server row shows, a hint for every typed field — and every word has its row, each named. → ['<prefix>.<key>: why', …] ([] = whole) */
 function wordsCensus(tables, words = HARNESS_SETTINGS_WORDS) {
   const out = [];
   for (const [id, tbl] of Object.entries(tables || {})) {
@@ -283,6 +289,8 @@ function wordsCensus(tables, words = HARNESS_SETTINGS_WORDS) {
       if (typeof rw.description !== 'string') out.push(`${at}: no description`);
       if (own(rw, 'details') && !(Array.isArray(rw.details) && rw.details.every((d) => typeof d === 'string' && d))) out.push(`${at}: details are not a list of words`);
       if (own(rw, 'placeholder') && (typeof rw.placeholder !== 'string' || !rw.placeholder || !r.combobox)) out.push(`${at}: a placeholder is words for a typed field (a combobox row's)`);
+      // …and a typed field ALWAYS has its hint (主开发 r15388: the size field showed a model's name, the window's one fallback for every row)
+      if (r.combobox && !own(rw, 'placeholder')) out.push(`${at}: a typed field with no hint of its own (placeholder)`);
       // the device's table keeps NO word of a person's (one table owns each fact — a word left in it is red by name)
       for (const f of ['label', 'description', 'details', 'placeholder']) if (own(r, f)) out.push(`${at}: «${f}» is still in the device's table`);
       if (r.apply && own(r.apply, 'how')) out.push(`${at}: «apply.how» is still in the device's table`);

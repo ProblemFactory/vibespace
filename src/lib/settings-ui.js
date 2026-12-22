@@ -1311,7 +1311,7 @@ class SettingsUI {
         select.appendChild(customOpt);
         const input = document.createElement('input');
         input.type = 'text'; input.className = 'settings-input-text';
-        input.placeholder = schema.placeholder || 'e.g. claude-opus-4-6-20250414';   // r4483: a row says what its typed field takes (the entry label's name)
+        input.placeholder = schema.placeholder || '';   // the row itself says what its typed field takes (r4483); no word is put in its place (r15388)
         // Determine initial state
         const knownValues = schema.options.map(o => o.value);
         const isCustom = value && !knownValues.includes(value);

@@ -1715,6 +1715,27 @@ console.log('B-82b8 the settings words live apart from the device\'s table');
   const realFaults = optionFaults(HSW.HARNESS_SETTINGS_WORDS), plantedFaults = optionFaults(plantedLabel);
   okP(optionLabels.length >= 81 && realFaults.length === 0 && plantedFaults.length === 1 && plantedFaults[0][0] === 'codex.outputStyle' && plantedFaults[0][1] === 'plantedValue',
     `B-82b8 every option label (${optionLabels.length}) is its own value (a name: ${optionLabels.filter(([v, l]) => l === v).length}) or a person's words with a zh AND a ja entry; a planted label in words of its own is named`, { faults: realFaults, planted: plantedFaults });
+  // THE TYPED FIELD'S HINT (主开发 r15388, the owner 2026-12-22): the field that asks for a size showed a model's name, because the
+  // Settings window put one in the place of every hint a row did not state. Each row with a typed field (Custom…) says what the
+  // field takes, in three languages; a model's name stands on the model rows only, each naming a model of its own agent.
+  const typed = Object.values(HARNESS_SETTINGS).flatMap((tbl) => tbl.rows.filter((r) => r.combobox).map((r) => [tbl.prefix, r.key]));
+  const hintsOf = (W) => typed.map(([p, k]) => [`${p}.${k}`, W[p].rows[k].placeholder]);
+  const withHint = (p, k, hint) => { const { placeholder, ...bareWords } = HSW.HARNESS_SETTINGS_WORDS[p].rows[k]; return { ...HSW.HARNESS_SETTINGS_WORDS, [p]: { ...HSW.HARNESS_SETTINGS_WORDS[p], rows: { ...HSW.HARNESS_SETTINGS_WORDS[p].rows, [k]: hint === undefined ? bareWords : { ...bareWords, placeholder: hint } } } }; };
+  // a model row's own: the hint's model is one of the row's choices, or the one its description names (no table of agents here)
+  const ownModel = (p, k, h) => { const m = /^e\.g\. (\S+)$/.exec(h), r = HARNESS_SETTINGS[p].rows.find((x) => x.key === k); return !!m && (r.options.some((o) => o.value === m[1]) || HSW.HARNESS_SETTINGS_WORDS[p].rows[k].description.includes(m[1])); }, NAMES_A_MODEL = /claude-|gpt-|gemini-|\w\/\w/;
+  const hintFaults = (W) => hintsOf(W).filter(([at, h]) => { const [p, k] = at.split('.'); return typeof h !== 'string' || !zh.has(h) || !ja.has(h) || (k === 'defaultModel' ? !ownModel(p, k, h) : NAMES_A_MODEL.test(h)); }).map(([at]) => at);
+  const realHints = Object.fromEntries(hintsOf(HSW.HARNESS_SETTINGS_WORDS));
+  okP(typed.length >= 8 && hintFaults(HSW.HARNESS_SETTINGS_WORDS).length === 0 && /^tokens, /.test(realHints['claude.autocompact']) && /^a level, /.test(realHints['claude.defaultEffort']),
+    'r15388 every row with a typed field says what the field takes, with a zh AND a ja entry: tokens for the size, a level for the effort, a model\'s name on the model rows only', realHints);
+  const noHint = typed.map(([p, k]) => [`${p}.${k}`, HSW.wordsCensus(HARNESS_SETTINGS, withHint(p, k))]);
+  okP(noHint.every(([at, red]) => red.length === 1 && red[0] === `${at}: a typed field with no hint of its own (placeholder)`), 'r15388 RED CONTROLS: the hint taken from any one of those rows is named by the words check, and nothing else is', noHint.map(([, red]) => red));
+  const askedSize = hintFaults(withHint('claude', 'autocompact', realHints['claude.defaultModel'])), otherAgent = hintFaults(withHint('codex', 'defaultModel', realHints['claude.defaultModel'])), untold = hintFaults(withHint('claude', 'defaultEffort', 'a hint nobody translated'));
+  okP(askedSize.join() === 'claude.autocompact' && otherAgent.join() === 'codex.defaultModel' && untold.join() === 'claude.defaultEffort', 'r15388 RED CONTROLS: a model\'s name on the size row, another agent\'s model on a model row, and a hint with no zh or ja entry are each named', { askedSize, otherAgent, untold });
+  // the window draws the row's hint and has no word of its own to put there (a contributed row without one shows an empty field)
+  const drawn = (src) => (src.match(/^\s*input\.placeholder = schema\.placeholder.*$/gm) || []).map((l) => l.replace(/\s*\/\/.*$/, '').trim());
+  const uiSrc = fs.readFileSync(path.join(REPO, 'src/lib/settings-ui.js'), 'utf8'), ONLY_THE_ROWS = "input.placeholder = schema.placeholder || '';";
+  const oldFallback = uiSrc.replace(ONLY_THE_ROWS, "input.placeholder = schema.placeholder || 'e.g. a-model';");
+  okP(drawn(uiSrc).join() === ONLY_THE_ROWS && oldFallback !== uiSrc && drawn(oldFallback).join() !== ONLY_THE_ROWS, 'r15388 the Settings window draws the row\'s own hint and puts no other word in its place (RED: a fallback word is seen)', { drawn: drawn(uiSrc), planted: drawn(oldFallback) });
 }
 
 console.log(fail ? `\n${fail} FAILED (${pass} passed)` : `\nALL PASS (${pass})`);
