@@ -218,7 +218,7 @@ const ROWS = [
   ["src/job-logs-sweep-worker.js", "unsynced", "derived", "B-574d ruling (c) (r4811, lane bl-jobs): the remover CHILD's count of what it removed (B-323e) is a TALLY nobody needs after a power loss — its name over a half record or an empty file reads «unknown» (not a count) at the hub and «not counted — forgotten» at the next start, never «nothing removed» (test-job-logs-remover-start); the run folders it counted are gone either way; no sync asked (as the derived family's diagnostic clause, r4761)", "countWrite"],
   ["src/job-logs-sweep-worker.js", "move", "move", "", "stateOf"],
   ["src/job-logs-sweep.js", "unsynced", "derived", "a batch's request file (B-323e), handed to its child by name at once and swept by the next pass: a torn one is never read again", "createRemover > writeRequest"],
-  ["src/jobs.js", "move", "move", "", "JobManager._unreadPrefetch", "JobManager._noteDone", "JobManager._logsHeldFile"],
+  ["src/jobs.js", "move", "move", "", "JobManager._tornAside", "JobManager._noteDone", "JobManager._logsHeldFile"],
   ["src/jobs.js", "unsynced", "live-record", "主开发 r12417 R2 (lane bl-jobs): the stop's WORD in this hub's MEMORY place (/dev/shm, its kind proven tmpfs/ramfs by statfs before the write) — a record of a LIVE run's stop only, read by its wrapper's listener at once; a power loss empties the memory place with the run", "JobManager._groupWithWord"],
   ["src/machine-mounts.js", "move", "move", "", "MachineMounts._migrateLegacy", "MachineMounts._migrateLegacy"],
   ["src/mounts.js", "move", "move", "", "MountManager._openMountLog"],
