@@ -112,7 +112,7 @@ export function pinsOf(ast, src) {
   (function go(n) {
     const c = constant(n);
     if (c !== null && c !== undefined) { if (c.length >= 12 && /[^\w-]/.test(c)) out.push({ text: c, at: n.start, end: n.end, use: useOf() }); return; }
-    if (n.type === 'Literal' && n.regex) { if (quoted(n.regex.pattern) >= QUOTED) out.push({ re: n.regex, at: n.start, end: n.end, use: useOf() }); return; }
+    if (n.type === 'Literal' && n.regex) { if (quoted(n.regex.pattern).length >= QUOTED) out.push({ re: n.regex, at: n.start, end: n.end, use: useOf() }); return; }
     if (n.type === 'ImportDeclaration') return;
     up.push(n);
     for (const k in n) { if (k === 'type' || k === 'start' || k === 'end' || k === 'loc') continue; const v = n[k]; if (Array.isArray(v)) { for (const x of v) if (x && typeof x.type === 'string') go(x); } else if (v && typeof v.type === 'string') go(v); }
@@ -122,8 +122,8 @@ export function pinsOf(ast, src) {
   return out;
 }
 /** The longest run of plain characters a pattern asks for: a pattern with a long one quotes a line; one without is a scan over many files. */
-export const quoted = (pattern) => { let best = 0, run = 0; for (const m of pattern.matchAll(/\\([\s\S])|\[(?:\\[\s\S]|[^\]\\])*\]|[\s\S]/g)) { const plainChar = m[1] !== undefined ? !/\w/.test(m[1]) : m[0].length === 1 && !/[.*+?^${}()|[\]]/.test(m[0]); run = plainChar ? run + 1 : 0; if (run > best) best = run; } return best; };
-const RE_MS = 60, QUOTED = 10;
+export const quoted = (pattern) => { let best = '', run = ''; for (const m of pattern.matchAll(/\\([\s\S])|\[(?:\\[\s\S]|[^\]\\])*\]|[\s\S]/g)) { const c = m[1] !== undefined ? (/\w/.test(m[1]) ? '' : m[1]) : m[0].length === 1 && !/[.*+?^${}()|[\]]/.test(m[0]) ? m[0] : ''; run = c ? run + c : ''; if (run.length > best.length) best = run; } return best; };
+const RE_MS = 60, QUOTED = 10, COMMON = 3;
 const sandbox = vm.createContext({});
 const COUNTER = new vm.Script('ps.map(({ p, f }) => { const r = new RegExp(p, f); return ts.map((t) => { r.lastIndex = 0; let n = 0, m; while (n < 200 && (m = r.exec(t))) { n++; if (!m[0].length) r.lastIndex++; } return n; }); })');
 const flagsOf = (f) => [...new Set([...f.replace(/[yd]/g, ''), 'g'])].join('');
@@ -150,6 +150,13 @@ export function stalePins({ world, base, changed, scripts, budgetMs = 20000 }) {
     cand.forEach((p, i) => { if (!whole[i]) slow.add(`${s}:${p.line}`); else texts.push({ p, n: whole[i][0], m: whole[i][1] }); });
     return texts.filter(({ n, m }) => n && n !== m);
   };
+  // a text that stands in COMMON other files of its kind is a way of writing, no line of this file: the suite that holds it means a rule
+  const KINDS = [['src', 'server.js', 'data/bin', 'public'], ['scripts'], ['.github']], commons = new Map();
+  const common = (f, p) => {
+    const text = (p.text !== undefined ? p.text : quoted(p.re.pattern)).split('\n').sort((a, b) => b.length - a.length)[0], kind = KINDS.find((k) => k.some((d) => f === d || f.startsWith(`${d}/`))), key = `${kind[0]}|${text}`;
+    if (!commons.has(key)) { const g = world.git(['grep', '-l', '-F', '-e', text, base, '--', ...kind], { encoding: 'utf8' }); commons.set(key, g.stdout.split('\n').filter(Boolean).map((l) => l.slice(base.length + 1))); }
+    return commons.get(key).filter((x) => x !== f && x !== p.of).length >= COMMON;
+  };
   if (files.length) for (const s of scripts) {
     if (Date.now() - t0 > budgetMs) { over = true; break; }
     let src; try { src = world.textOf(path.join(world.root, s)); } catch { continue; }
@@ -166,7 +173,7 @@ export function stalePins({ world, base, changed, scripts, budgetMs = 20000 }) {
       if (typeof p.use === 'object' ? !meant(p.use, n) || meant(p.use, m) : !(m === 0 || (p.use === 'once' && n === 1))) continue;   // it stood as it was meant at the base, and does not now
       if (old !== null && !old.includes(src.slice(p.at, p.end))) continue;
       const what = p.text !== undefined ? `«${p.text}»` : `/${p.re.pattern}/`, key = `${x.f}|${what}`;
-      if (seen.has(key)) continue; seen.add(key);
+      if (seen.has(key)) continue; seen.add(key); if (common(x.f, { ...p, of: s })) continue;
       finds.push({ suite: s, line: p.line, file: x.f, what, was: n, now: m, use: p.use });
     }
   }
@@ -178,7 +185,7 @@ function tokensOf(src) {
   try {
     for (const t of acorn.tokenizer(src, { ecmaVersion: 'latest', sourceType: 'module', allowHashBang: true, allowAwaitOutsideFunction: true })) {
       if ((t.type === acorn.tokTypes.string || t.type === acorn.tokTypes.template) && typeof t.value === 'string' && t.value.length >= 6) put({ text: t.value }, t.start);
-      else if (t.type === acorn.tokTypes.regexp && quoted(t.value.pattern) >= QUOTED) put({ re: { pattern: t.value.pattern, flags: t.value.flags } }, t.start);
+      else if (t.type === acorn.tokTypes.regexp && quoted(t.value.pattern).length >= QUOTED) put({ re: { pattern: t.value.pattern, flags: t.value.flags } }, t.start);
     }
   } catch { return null; }
   return out;

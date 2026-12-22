@@ -28,7 +28,7 @@ const git = (...a) => { const r = spawnSync('git', ['-c', 'user.name=fixture', '
 const put = (rel, text) => { const f = path.join(ROOT, rel); fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, text); };
 
 // ── the scratch repository ──
-const A = "const fs = require('fs');\nmodule.exports = { a: () => fs.readFileSync('/x') };\n// the tail of the file, as it is\n";
+const A = "const fs = require('fs');\nmodule.exports = { a: () => fs.readFileSync('/x') };\n// the tail of the file, as it is\n// a word nobody quotes\n";
 const B = "const keep = 'a line the suite quotes';\nconst twice = 1; // counted here\nconst also = 2; // counted here\nlet anchor = 'the anchor line';\nmodule.exports = { keep, twice, also, anchor };\n";
 const LIB = "import fs from 'node:fs';\nexport const ROWS = { 'src/a.js': 1 };\nexport const listed = (dir) => fs.readdirSync(dir).filter((f) => f.endsWith('.js')).sort();\nexport const neverAsked = () => { throw new Error('not cut'); };\n";
 const CENSUS = [
@@ -53,8 +53,10 @@ const PINS = [
   "ok(src.split('// counted here').length - 1 === 2);",
   "ok(src.split('// counted here').length >= 2);",
   "anchored(src, \"let anchor = 'the anchor line';\", 'x');",
-  "ok(/module\\.exports = \\{ keep, twice/.test(src));", ''].join('\n');
-git('init', '-q'); put('src/a.js', A); put('src/b.js', B); put('src/c.js', "module.exports = 1;\n"); put('scripts/lib/fx-rows.mjs', LIB); put('scripts/test-fx-census.mjs', CENSUS); put('scripts/test-fx-pins.mjs', PINS);
+  "ok(/module\\.exports = \\{ keep, twice/.test(src));",
+  "const A = 'src/a.js', U = 'src/u.js'; ok(A && '// the tail of the file, as it is');",
+  "ok(U && '// a usual line, wherever');", ''].join('\n');
+git('init', '-q'); put('src/a.js', A); put('src/b.js', B); put('src/c.js', "module.exports = 1;\n"); for (const x of ['u', 'v', 'w', 'x']) put(`src/${x}.js`, '// a usual line, wherever\nmodule.exports = 0;\n'); put('scripts/lib/fx-rows.mjs', LIB); put('scripts/test-fx-census.mjs', CENSUS); put('scripts/test-fx-pins.mjs', PINS);
 git('add', '-A'); git('commit', '-qm', 'base'); const BASE = git('rev-parse', 'HEAD');
 const T = [['test-fx-census', /^src\//, ['FX every reading site has a row']]];
 const scene = async (edits, tables = T) => {
@@ -65,7 +67,7 @@ const scene = async (edits, tables = T) => {
 };
 
 console.log('① a diff that moves nothing a check reads');
-const still = await scene({ 'src/a.js': A.replace('as it is', 'said otherwise') });
+const still = await scene({ 'src/a.js': A.replace('a word nobody quotes', 'another word') });
 ok(still.said === '=' && still.pins.length === 0 && /CLEAN/.test(pageOf(still.small)), `① a comment's words change: the check holds the same over the changed file as at the base (${still.said}), no pin, the page says CLEAN`, still.small);
 
 console.log('② a table\'s row that did not move with the code');
@@ -88,6 +90,11 @@ const pattern = await scene({ 'src/b.js': B.replace('{ keep, twice,', '{ twice, 
 ok(pattern.pins.join() === at('module\\.exports', 1, 0), `③ a pattern that finds nothing now is named: ${pattern.pins.join(', ')}`, pattern.pins);
 const taken = await scene({ 'src/b.js': B.replace('a line the suite quotes', 'another line'), 'scripts/test-fx-pins.mjs': PINS.replace("ok(src.includes(\"const keep = 'a line the suite quotes';\"));", "ok(src.replace('another line', \"= 'a line the suite quotes';\") !== src);") });
 ok(taken.pins.length === 0, `③ a text the suite took up in this same diff (a red copy of the line it replaces) is no pin (${taken.pins.length})`, taken.pins);
+
+const wide = await scene({ 'src/a.js': A.replace('// the tail of the file, as it is', '// the tail') });
+ok(wide.pins.join() === at('the tail of', 1, 0), `③ a text of this file alone, held by the same suite, is named: ${wide.pins.join(', ')}`, wide.pins);
+const spread = await scene({ 'src/u.js': 'module.exports = 0;\n' });
+ok(spread.pins.length === 0, `③ a text that stands in three other files is a way of writing, no pin of this one (${spread.pins.length})`, spread.pins);
 
 console.log('④ what the read-only world refuses is no reading');
 const before = JSON.stringify(fs.readdirSync(ROOT).sort());
