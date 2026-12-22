@@ -1921,10 +1921,14 @@ await section('§A4 (主开发 r15104 (b)): A THREAD A TERMINAL LET GO IS NO NAM
     '§A4 THE REPLAY of the saved recipe attaches the terminal and names no thread (once the terminal is gone the old thread\'s own session is attached, as before); RED (the rule cut): the terminal\'s window carries the old thread\'s name and id', { real: replay(acts.attachSession, [own, term]), red: replay(actsX.attachSession, [own, term]) });
   const rowsOf = async (f) => (await import(pathToFileURL(f).href)).LAYOUT_ROWS.terminal, ROWS = 'src/lib/window-layout-rows.js';
   const back = (kind, lib, list) => { const out = []; kind.restore({ sidebar: { getCustomName: names }, attachSession: (sid, name, cwd, o) => { out.push([sid, name, o.backendSessionId || null]); return { id: 'w' }; } }, bare2, () => {},
-    { activeSessions: list, allSessions: [], liveSessionOf: lib.liveSessionOf, hostOf: () => null, savedWindowName: () => null, collectStopped() {}, placeholder() {} }); return J(out); };
-  const rowT = await rowsOf(path.join(REPO, ROWS)), rowX = await rowsOf(MUT.write(ROWS, anchored(read(ROWS), 'alive && Array.isArray(alive.letGo) && alive.letGo.includes(named) ? null : named;', 'named;', 'row-let-go'), 'row-let-go', { esm: true }));
+    { activeSessions: list, allSessions: [], liveSessionOf: lib.liveSessionOf, letItGo: lib.letItGo, hostOf: () => null, savedWindowName: () => null, collectStopped() {}, placeholder() {} }); return J(out); };
+  const rowT = await rowsOf(path.join(REPO, ROWS)), rowX = await rowsOf(MUT.write(ROWS, anchored(read(ROWS), 'alive && ctx.letItGo(alive, named) ? null : named;', 'named;', 'row-let-go'), 'row-let-go', { esm: true }));
   ok(back(rowT, DR, [own, term]) === J([[S, 'paired', null]]) && back(rowT, DR, [{ ...term, letGo: undefined }]) === J([[S, KEPT, A]]) && back(rowX, DR, [own, term]) === J([[S, KEPT, A]]),
     '§A4 THE RESTORE of a row with no recipe does the same (control: nothing let go — the thread is named, as before); RED (its rule cut): named by the old thread', { real: back(rowT, DR, [own, term]), red: back(rowX, DR, [own, term]) });
+  // r15130 (2): THE rule, not the bare list — a thread the terminal runs AGAIN is its own (its list still holds it)
+  const again = { ...term, backendSessionId: A }, rowL = await rowsOf(MUT.write(ROWS, anchored(read(ROWS), 'ctx.letItGo(alive, named)', '(alive.letGo || []).includes(named)', 'row-bare-list'), 'row-bare-list', { esm: true }));
+  ok(gateOf(DR.letItGo(term, A) && !DR.letItGo(again, A)) && back(rowT, DR, [again]) === J([[S, KEPT, A]]) && verdictOf(back(rowL, DR, [again]) === J([[S, KEPT, null]])),
+    '§A4 THE RESTORE over a terminal that runs the old thread AGAIN names that thread; RED (the bare list asked, not the rule): the window\'s recipe names none', { real: back(rowT, DR, [again]), red: back(rowL, DR, [again]) });
 
   // THE EXITED TERMINAL's RESUME: a recipe whose thread is the terminal's own server id (the list's stand-in for «none») resumes nothing
   const exited = (P, cid) => { const resumed = [], w = { id: 'win-term-1', _openSpec: { ...row().openSpec, backendSessionId: cid } }, tt = { dispose() {} };

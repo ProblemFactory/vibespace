@@ -14,7 +14,7 @@ import { conversationOf, hostOf, sessionOf, liveSessionOf } from './desktop-reco
 import { noteStoppedRows, stoppedWhyFor, stoppedReasonFor, stoppedByPoolFor } from './stopped-why.js'; // lane dead-socket-keeps-chat-meta: a kept stopped session says why — the tile, the resume-all offer
 import { resumePaced, unknownRowOf } from './resume-pacer.js'; // lane resume-all-paced (L1): a bulk resume never floods the hub — one create in flight
 import { restoredHidden } from './view-visibility.js'; // STAGE B (r7043): a saved window held off-screen at its restore says `shown: false` on its first attach (PURE)
-import { applyForViewport, arrangementFor } from './desktop-record.js'; // THE LAYER LAW's read half (design q-039 P0, §6b item 10): every read site of a record takes this page's subsets of it here (PURE)
+import { applyForViewport, arrangementFor, letItGo } from './desktop-record.js'; // THE LAYER LAW's read half (design q-039 P0, §6b item 10): every read site of a record takes this page's subsets of it here (PURE)
 
 // The MEMBERS of a chain (host first) — NOT a sync key (chainSyncKey is): two
 // records with the same members differ only in layout and are applied in place.
@@ -1628,7 +1628,7 @@ class LayoutManager {
     };
 
     // B-cfe6 slice 2 (r6504): the page's facts a conversation kind's restore row reads (window-layout-rows.js conversationRestore)
-    const restoreCtx = { activeSessions, allSessions, liveSessionOf, hostOf, savedWindowName, collectStopped, placeholder: (w) => this._placeholderAt(w, applyPosition),
+    const restoreCtx = { activeSessions, allSessions, liveSessionOf, letItGo, hostOf, savedWindowName, collectStopped, placeholder: (w) => this._placeholderAt(w, applyPosition),
       shownOf: (w) => !restoredHidden(w, { arrangement: arrangementFor(layers, w), windows: (state && state.windows) || [] }) };   // STAGE B: a window this restore holds off-screen gets no transcript byte until it is shown (the chat row reads it)
     this.app.wm._restoring = true; this.app._replayStart = replayAt && typeof replayAt === 'object' ? replayAt : null; // batch mode: suppress per-window O(all-windows) bookkeeping (see window.js _notify) · B-c87d r558: this loop's opens start at the replay's act
     try {

@@ -6,15 +6,17 @@
 // src/browser-profiles.js, server.js), U4's schema pin (src/lib/settings-schema.js) and the src/ censuses (no pin authorizes, no native
 // <select> in the panel, the note-line rule over src/lib) with their text-only controls (the 2.369.194 row read through git show), ④g T1 (b)
 // the ladder's order in the keeper's source, ④g THE CENSUS OF SAID THINGS, and ④k r9 (⑤) the lineage ledger's one product reader (git grep).
-// ②c (主开发 r15104 (c)) runs two small functions beside its pins: which live session holds a key against its conversation
-// (browser-key.js heldByAnother) and a record whose key was decided for no conversation (browser-bindings.js KEY_FOR_NONE).
+// ②c (主开发 r15104 (c) / r15142) runs three small functions beside its pins: which live session holds a key against its conversation
+// (browser-key.js heldByAnother), the key a run was given beside a held one (besideOf / noteBeside; each with its red on a cut copy) and
+// a record whose key was decided for no conversation (browser-bindings.js KEY_FOR_NONE).
 // Each file is read BY NAME (a census walks src/ and src/lib), so ci.mjs's affected rule selects this suite on a change of any of them.
 // Run: node scripts/test-browser-share-model-pins.mjs
-import { scratchDir } from './scratch.mjs';   // FIRST (B-ba47): a suite that reads a home or loads a module that does takes the re-home before any of its code (§113 THE ROW: a NEW one takes the import)
+import { scratchDir, anchored } from './scratch.mjs';   // FIRST (B-ba47): a suite that reads a home or loads a module that does takes the re-home before any of its code (§113 THE ROW: a NEW one takes the import)
 import fs from 'node:fs';
 import path from 'node:path';
 import { execFile, execFileSync } from 'node:child_process';
 import { createRequire } from 'node:module';
+import { mutantCopies } from './mutant-copy.mjs';
 const require = createRequire(import.meta.url);
 const REPO = new URL('..', import.meta.url).pathname;
 let pass = 0, fail = 0;
@@ -27,10 +29,10 @@ console.log('②a the fork\'s pin (wiring pin)');
     ok(COPY.test(wsc), 'WIRING PIN: ws-create copies the parent\'s pin onto a fork\'s new key on the fork branch — and the conversation\'s own onto a key minted beside one in another live session\'s use (主开发 r15104 (c))');
 }
 
-console.log('②c a key in another live session\'s use (主开发 r15104 (c)): the two small rules run, the create\'s wiring read — the real server\'s leg: heavy test-browser-continuity ③b');
+console.log('②c a key in another live session\'s use (主开发 r15104 (c)): the three small rules run, the create\'s wiring read — the real server\'s leg: heavy test-browser-continuity ③b');
 {
     const BK = require('../src/server/browser-key.js'), BB = require('../src/server/browser-bindings.js');
-    const K = 'bk-0000c0a1', X = 'conv-x', held = (o, k = K) => BK.heldByAnother(o && new Map(Object.entries(o)), k, X);
+    const MUT = mutantCopies('share-pins', REPO), K = 'bk-0000c0a1', X = 'conv-x', held = (o, k = K) => BK.heldByAnother(o && new Map(Object.entries(o)), k, X);
     const rows = [
       ['a session that runs another conversation on it', { s1: { _browserKey: 'bk-0000c0a2', claudeSessionId: 'conv-z' }, s2: { _browserKey: K, claudeSessionId: 'conv-y' } }, 's2'],
       ['a terminal whose program ended and whose new one has said nothing yet', { s1: { _browserKey: K, backend: 'codex', claudeSessionId: null, backendSessionId: null } }, 's1'],
@@ -41,13 +43,31 @@ console.log('②c a key in another live session\'s use (主开发 r15104 (c)): t
     ];
     const bad = rows.filter(([, o, want]) => held(o) !== want).map(([what, o]) => [what, held(o)]);
     ok(!bad.length && held(rows[0][1], '') === null, `heldByAnother: ${rows.length} rows — only a live session that runs another conversation, or none yet, holds the key against its owner; no key is held by nobody`, bad);
+    const NO_HOLDER = '  for (const [id, s] of activeSessions) if (s && s._browserKey === key && conversationIdOfSession(s, null) !== String(conversationId || \'\')) return String(id);\n';
+    const keySrc = fs.readFileSync(path.join(REPO, 'src/server/browser-key.js'), 'utf8'), BKx = MUT.load('src/server/browser-key.js', anchored(keySrc, NO_HOLDER, '', 'nobody-holds'), 'nobody-holds');
+    ok(rows.slice(0, 2).every(([, o]) => BKx.heldByAnother(new Map(Object.entries(o)), K, X) === null), 'RED (the held rule cut): nobody holds the key — the resume takes it back beside the session that uses it, two conversations on one browser');
+    // THE KEY KEPT BESIDE (r15142 (2)): the run that got a key of its own is restarted while the other session still holds the conversation's
+    const life = (B) => {
+      const hub = new Map([['s2', { _browserKey: K, claudeSessionId: 'conv-y' }]]), out = [], ask = () => { const h = B.heldByAnother(hub, K, X), k = B.besideOf(hub, X, h); out.push(h ? k || 'mint' : 'own'); return h; };
+      ask(); B.noteBeside(X, 'bk-0000c0b1');   // its first resume mints one beside
+      ask(); ask();                             // restarted, twice: the same one
+      hub.set('s3', { _browserKey: 'bk-0000c0b1', claudeSessionId: 'conv-w' }); ask(); hub.delete('s3');   // …unless a session of another conversation uses it
+      out.push(B.besideOf(hub, 'conv-v', 's2') || 'mint');   // another conversation is not handed it
+      hub.delete('s2'); ask();                  // the holder ended: its own key back, the one beside forgotten
+      hub.set('s2', { _browserKey: K, claudeSessionId: 'conv-y' }); ask();
+      return out.join(' ');
+    };
+    const LIFE = 'mint bk-0000c0b1 bk-0000c0b1 mint mint own mint', kept = life(BK), third = life(MUT.load('src/server/browser-key.js', anchored(keySrc, 'BESIDE.set(conversationId, key);', '', 'not-kept'), 'not-kept'));
+    ok(kept === LIFE && third === 'mint mint mint mint mint own mint', `a run restarted while its conversation's own key is still in use comes back to the key it was given beside it, until the holder has ended (${kept}); RED (the key not kept): a third browser at every restart (${third})`, { kept, third });
     const said = [], store = BB.create({ dataDir: scratchDir('share-pins-bindings'), log: { warn: (l) => said.push(String(l)) } }), meta = { browserKey: 'bk-0000c0a3', claudeSessionId: X, browserKeyFor: BB.KEY_FOR_NONE };
     ok(BB.bindableIdOf(meta) === '' && BB.bindableIdOf({ ...meta, browserKeyFor: X }) === X && store.noteUnbound(meta, 'cw-1') === false && !said.length && store.noteUnbound({ ...meta, browserKeyFor: 'conv-w' }, 'cw-1') === true && said.length === 1,
       'a record whose key was decided for no conversation binds nothing and is not called an implicit fork; one decided for its conversation binds it, one decided for another is said, as before', said);
     const wsc = fs.readFileSync(path.join(REPO, 'src/ws-create.js'), 'utf8');
-    const want = [/const priorHolder = prior \? browserKeyMod\.heldByAnother\(activeSessions, prior, resumeAsk\) : null;\n\s*spawnKeyBeside = !!priorHolder;/, /prior, resume: !!\(data\.resume && data\.resumeId\), fork: !!data\.fork \|\| !!priorHolder,\n\s*mint: browserKeyMod\.mintKey,/,
-      /forkParentKey = priorHolder \? prior : /, /\(spawnKeyBeside \? require\('\.\/server\/browser-bindings\.js'\)\.KEY_FOR_NONE : String\(data\.resumeId\)\)/];
-    ok(want.every((re) => re.test(wsc)), 'WIRING PIN: ws-create asks it of the resume\'s own key, mints beside a held one through THE mint, copies the pin from it and writes the key as decided for no conversation', want.map((re) => re.test(wsc)));
+    const want = [/const priorHolder = prior \? browserKeyMod\.heldByAnother\(activeSessions, prior, resumeAsk\) : null;\n\s*spawnKeyBeside = !!priorHolder;\n\s*const beside = browserKeyMod\.besideOf\(activeSessions, resumeAsk, priorHolder\);/,
+      /prior: beside \|\| prior, resume: !!\(data\.resume && data\.resumeId\), fork: !!data\.fork \|\| \(!!priorHolder && !beside\),\n\s*mint: browserKeyMod\.mintKey,/,
+      /forkParentKey = priorHolder \? \(beside \|\| prior\) : /, /if \(priorHolder\) \{\n\s*browserKeyMod\.noteBeside\(resumeAsk, bk\.key\);/, /\(spawnKeyBeside \? require\('\.\/server\/browser-bindings\.js'\)\.KEY_FOR_NONE : String\(data\.resumeId\)\)/,
+      /\} else if \(!be\.variant && pin\.profileId && \(data\.fork \|\| priorHolder\) && forkParentKey\) \{/];   // r15142 (4): the witness of a start with no key copies the same pin
+    ok(want.every((re) => re.test(wsc)), 'WIRING PIN: ws-create asks it of the resume\'s own key, mints beside a held one through THE mint — once: a restart gets that key back — copies the pin from it (a start with no key: its witness) and writes the key as decided for no conversation', want.map((re) => re.test(wsc)));
 }
 
 console.log('② U4 the schema\'s browser.maxRunning (source pin)');

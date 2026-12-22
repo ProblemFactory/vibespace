@@ -28,7 +28,8 @@
 //     bound to THAT conversation, and its next Terminate → Resume spawns on the same key.
 //
 //   ③b (主开发 r15104 (c)) a conversation resumed while ANOTHER live session still uses its browser key (that session's process ran it
-//     before) gets a new key for that run; its binding stays, and it has its own browser back once the other session has ended.
+//     before) gets a new key for that run, and the same one at that run's restarts while the other session lives; its binding stays, and it
+//     has its own browser back at its next resume after the other session has ended.
 //
 // HEAVY TIER since B-f4cb (it boots a server — THE TIER RULE in ci.mjs), and deterministic: a free port, a scratch worktree with its own
 // data/, a scratch HOME (a spawned server can only discover what lives under
@@ -472,7 +473,19 @@ console.log('\n③ a resume whose CLI announces a DIFFERENT conversation id (the
           await sleep(800);
           ok(mD.browserKeyFor === 'no conversation' && bindingOf(X) === kX && bindingOf(Y) === kY && besideLines() === 1 && !/refused to move the browser binding|refused to bind conversation/.test(journal),
             `its record says the key was decided for no conversation, ${X.slice(0, 8)}… stays bound to ${kX} (${bindingOf(X)}), and the journal says it once by ids (${besideLines()} line) — by the rule, never the store's belt`);
-          await killAndWait(sC, Y); await killAndWait(sD, X);
+          // r15142 (2): D ends and X is resumed again while C still lives — the SAME browser it was given, never a third one
+          await killAndWait(sD, X);
+          const backLines = () => (journal.match(new RegExp(`\\[browser\\] sess-\\d+-\\d+: resuming ${X.slice(0, 8)}, whose browser ${kX} is in use by session ${sC} — back on ${kD}, the one it was given beside it`, 'g')) || []).length;
+          const c4b = await create('i4b', X, 'terminal');
+          if (ok(!c4b.err && !!c4b.created, `session D again: a second resume of ${X.slice(0, 8)}… while session C lives (${c4b.err ? 'error: ' + JSON.stringify(c4b.err).slice(0, 160) : c4b.created?.sessionId})`)) {
+            const sD2 = c4b.created.sessionId;
+            await until(() => !!envOf(sD2)?.AGENT_BROWSER_SESSION, 5000);
+            await until(() => backLines() > 0, 3000);
+            ok(gateOf(!!envOf(sC)) && envOf(sD2)?.AGENT_BROWSER_SESSION === 'vs-' + kD && besideLines() === 1 && backLines() === 1 && bindingOf(X) === kX,
+              `its restart came back to the browser it was given (${envOf(sD2)?.AGENT_BROWSER_SESSION || 'none'}) — minted once (${besideLines()}), said as back (${backLines()}); ${X.slice(0, 8)}… stays bound to ${bindingOf(X)}`);
+            await killAndWait(sD2, X);
+          }
+          await killAndWait(sC, Y);
           const c5 = await create('i5', X, 'terminal');
           if (ok(!c5.err && !!c5.created, `session E created as a resume of ${X.slice(0, 8)}… after both ended (${c5.err ? 'error: ' + JSON.stringify(c5.err).slice(0, 160) : c5.created?.sessionId})`)) {
             const sE = c5.created.sessionId;

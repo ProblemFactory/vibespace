@@ -29,8 +29,9 @@ function fileViewRestore(app, ws, place) {
 // is the release's own literal branch of captureState / restoreState, moved whole (src/lib/session-lifecycle.js spreads them):
 //   capture(win, { session, sessions, legacyIdFor }) — the window's own session (app.sessions), the sidebar's list of every session,
 //     the id door (agent-meta legacyIdFor)
-//   restore(app, ws, place, { activeSessions, allSessions, liveSessionOf, hostOf, savedWindowName, collectStopped, placeholder }) —
-//     the page's live and every-session lists, the one resolution (desktop-record liveSessionOf), the entry's host, its saved name,
+//   restore(app, ws, place, { activeSessions, allSessions, liveSessionOf, letItGo, hostOf, savedWindowName, collectStopped, placeholder }) —
+//     the page's live and every-session lists, the one resolution (desktop-record liveSessionOf), whether that session let the entry's
+//     thread go and runs another one now (desktop-record letItGo), the entry's host, its saved name,
 //     the stopped windows a restore collects, and the placeholder an entry nothing here can build becomes. It always handles it.
 function conversationCapture(kind) {
   return (win, ctx = {}) => {
@@ -84,7 +85,7 @@ function conversationRestore(kind) {
     const alive = ctx.liveSessionOf(ws, ctx.activeSessions);
     // 主开发 r15104 (b): a thread the session it attaches let go (a paired terminal's ended program) names this window no more — neither
     // its recipe nor its name; the session's own id, once known, does
-    const backendSessionId = alive && Array.isArray(alive.letGo) && alive.letGo.includes(named) ? null : named;
+    const backendSessionId = alive && ctx.letItGo(alive, named) ? null : named;
     if (alive) {
       const customName = app.sidebar?.getCustomName(backendSessionId || alive.backendSessionId || alive.claudeSessionId);
       // the attach CARRIES the conversation id: the window's openSpec names it before the attach answers

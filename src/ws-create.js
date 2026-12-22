@@ -1593,8 +1593,9 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
             // runs another conversation now) is a FORK's case: a new key for this run, its pin copied, the conversation's binding untouched
             const priorHolder = prior ? browserKeyMod.heldByAnother(activeSessions, prior, resumeAsk) : null;
             spawnKeyBeside = !!priorHolder;
+            const beside = browserKeyMod.besideOf(activeSessions, resumeAsk, priorHolder);   // …and this run restarted meanwhile: the key it was given then, never a third one (r15142 (2))
             const bk = browserProfiles.browserKeyFor({
-              prior, resume: !!(data.resume && data.resumeId), fork: !!data.fork || !!priorHolder,
+              prior: beside || prior, resume: !!(data.resume && data.resumeId), fork: !!data.fork || (!!priorHolder && !beside),
               mint: browserKeyMod.mintKey, // THE mint (src/server/browser-key.js — a live session's first use mints through it too, B-f7ab; the fresh-key rule lives there, identity r4)
             });
             // `cwd` is the session's own directory — the one the CLI reads
@@ -1616,7 +1617,7 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
               // relative discover row) are awaited off the loop, bounded — the profile and cap rungs below then answer as the release
               if (kp && integrationOn && typeof kp.taskGroupReadFor === 'function') { const rp = kp.taskGroupReadFor({ cwd, hostId: data.hostId || null, initialGroupId: spawnGroups[0] || null, initialGroupIds: spawnGroups }); if (rp) await rp; }
               if (kp && integrationOn) {
-                forkParentKey = priorHolder ? prior : (data.fork && be0) ? be0.priorKeyFor(data.forkedFromId || data.resumeId) : '';
+                forkParentKey = priorHolder ? (beside || prior) : (data.fork && be0) ? be0.priorKeyFor(data.forkedFromId || data.resumeId) : '';
                 // the Task-Group rung asks the store with the facts a create has (cwd + the dialog's taskId)
                 const taskGroupDefault = kp.taskGroupDefaultFor({ cwd, hostId: data.hostId || null, initialGroupId: spawnGroups[0] || null, initialGroupIds: spawnGroups });
                 // THE verdict (the keeper's ONE helper — the B-f276 remainder, its read r2 S2: the same for a create judged now and
@@ -1655,7 +1656,7 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
             if (!be.variant && pin.profileId && pin.origin !== 'conversation') {
               // no key today (the switch is off): the ladder's pick at THIS instant is the witness (its date = the start)
               spawnPinWitness = { profileId: pin.profileId, origin: pin.origin, at: Date.now(), by: 'user' };
-            } else if (!be.variant && pin.profileId && data.fork && forkParentKey) {
+            } else if (!be.variant && pin.profileId && (data.fork || priorHolder) && forkParentKey) {
               // a keyless FORK: the copy the spawn would have made (the parent's row verbatim — never laundered)
               try { const pp = require('./server/browser-keeper.js').keeper()?.pinFor(forkParentKey); if (pp && pp.profileId) spawnPinWitness = { profileId: pp.profileId, origin: 'conversation', at: Number(pp.at) || 0, by: pp.by === 'agent' ? 'agent' : 'user' }; } catch { spawnPinWitness = null; }
             }
@@ -1714,7 +1715,10 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
               // keeper opens / joins the profile's one browser on the first bare command; a refusal names the button)
               // `resume-unknown` is the leak this ladder exists to prevent, so
               // it is SAID rather than inferred later from orphaned dirs.
-              if (priorHolder) console.log(`[browser] ${id}: resuming ${resumeAsk.slice(0, 8)}, whose browser ${prior} is in use by session ${priorHolder} — minted ${bk.key} for this run; ${prior} stays that conversation's own and comes back once that session has ended`);
+              if (priorHolder) {
+                browserKeyMod.noteBeside(resumeAsk, bk.key);
+                console.log(`[browser] ${id}: resuming ${resumeAsk.slice(0, 8)}, whose browser ${prior} is in use by session ${priorHolder} — ${beside ? `back on ${bk.key}, the one it was given beside it` : `minted ${bk.key} for this run`}; ${prior} stays that conversation's own and comes back at its next resume after that session has ended`);
+              }
               if (bk.origin === 'resume-unknown') {
                 console.warn(`[browser] ${id}: resuming ${String(data.resumeId).slice(0, 8)} but no previous browser key was recorded — minted ${bk.key} (this conversation's earlier browser, if any, is not reused)`);
                 // r3786 (hold 3): past the start's reconcile's bound — TOLD BY NAME (its code: the agent's first browser answer, the card)

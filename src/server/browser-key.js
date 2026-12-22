@@ -138,6 +138,18 @@ function heldByAnother(activeSessions, key, conversationId) {
   return null;
 }
 
+/** …AND THE KEY THAT RUN GOT (主开发 r15130 (3) / r15142 (2)): restarted while the other session still holds the conversation's own key, it
+ *  comes back to the browser it was given, never to a third one. conversation id → the key minted beside last, in memory: a hub restarted
+ *  in between mints once more. `holder` = who holds the conversation's own key now (heldByAnother): nobody ⇒ it takes that one back and
+ *  the one beside is forgotten. → the key, or '' (none yet, or a session of another conversation uses it) */
+const BESIDE = new Map();
+function besideOf(activeSessions, conversationId, holder) {
+  if (!holder) { BESIDE.delete(conversationId); return ''; }
+  const key = BESIDE.get(conversationId) || '';
+  return key && !heldByAnother(activeSessions, key, conversationId) ? key : '';
+}
+const noteBeside = (conversationId, key) => { BESIDE.set(conversationId, key); };
+
 /**
  * @param browserEnv  () => the browser-env instance (the routes' memo — the same module ws-create resolves with)
  * @param keeper      () => the profile keeper (pin ladder, cap stamp) or null
@@ -308,4 +320,4 @@ function create({ browserEnv = () => null, keeper = () => null, activeSessions =
   return { ensureBrowserKey, keylessFactOf };
 }
 
-module.exports = { create, mintKey, applyKey, conversationIdOfSession, heldByAnother, owedWitness };
+module.exports = { create, mintKey, applyKey, conversationIdOfSession, heldByAnother, besideOf, noteBeside, owedWitness };

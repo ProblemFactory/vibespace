@@ -202,7 +202,7 @@ console.log('— ⑥ the wiring (src/lib/layout.js, src/lib/desktop-manager.js)'
 {
   const L = fs.readFileSync(path.join(REPO, 'src/lib/layout.js'), 'utf8');
   const D = fs.readFileSync(path.join(REPO, 'src/lib/desktop-manager.js'), 'utf8');
-  ok(gateOf(/import \{ writerClass, deferKey, deferKeysOf, releaseNext, noteApplied, recordStamp, behindStamp, noteStamp \} from '\.\/layout-model\.js';/.test(L)) && gateOf(/import \{ applyForViewport, arrangementFor \} from '\.\/desktop-record\.js';/.test(L)) && verdictOf(/import \{ deferKeysOf \} from '\.\/layout-model\.js';/.test(D)), '⑥ layout.js and desktop-manager.js import the model (the ONE rule, no copy)');
+  ok(gateOf(/import \{ writerClass, deferKey, deferKeysOf, releaseNext, noteApplied, recordStamp, behindStamp, noteStamp \} from '\.\/layout-model\.js';/.test(L)) && gateOf(/import \{ applyForViewport, arrangementFor, letItGo \} from '\.\/desktop-record\.js';/.test(L)) && verdictOf(/import \{ deferKeysOf \} from '\.\/layout-model\.js';/.test(D)), '⑥ layout.js and desktop-manager.js import the model (the ONE rule, no copy)');
   const libFiles = fs.readdirSync(path.join(REPO, 'src/lib')).filter((f) => f.endsWith('.js'));
   const writers = libFiles.flatMap((f) => (fs.readFileSync(path.join(REPO, 'src/lib', f), 'utf8').match(/_pendingRemote\??\.set\(/g) || []).map(() => f));
   ok(J(writers) === J(['layout.js']) && verdictOf(L.includes('    this._pendingRemote.set(deferKey(msg), msg);\n')), '⑥ ONE writer of the deferred slot in src/lib (layout.js _deferRemote), keyed by deferKey — desktop AND writer class', J(writers));

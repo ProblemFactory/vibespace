@@ -580,7 +580,7 @@ console.log('the layout rows of a window kind (B-cfe6)');
     // r6667 (1): the list holds a stopped row for w9 too, so the sixth case tells the kinds apart: a terminal opens its view, a chat
     // (its saved id IS its server id: never taken for its conversation) stays a placeholder
     const live = [{ id: 'srv1', name: 'Live', cwd: '/l', backend: 'claude', backendSessionId: 'b1', mode: 'terminal' }], all = [{ sessionId: 'st2', backendSessionId: 'b2', backend: 'claude', cwd: '/s', name: 'Stopped' }, { sessionId: 'st9', backendSessionId: 'w9', backend: 'claude', cwd: '/w', name: 'W9' }];
-    const ctx = { activeSessions: live, allSessions: all, liveSessionOf: (ws, a) => a.find((x) => x.backendSessionId === (ws.backendSessionId || ws.openSpec?.backendSessionId)) || null, hostOf: (ws) => ws.hostId || ws.openSpec?.host || null,
+    const ctx = { activeSessions: live, allSessions: all, liveSessionOf: (ws, a) => a.find((x) => x.backendSessionId === (ws.backendSessionId || ws.openSpec?.backendSessionId)) || null, letItGo: () => false, hostOf: (ws) => ws.hostId || ws.openSpec?.host || null,
       savedWindowName: (ws) => ws.name || null, collectStopped: (...a) => calls.push(['collect', ...a]), placeholder: (ws) => calls.push(['placeholder', ws.left]) };
     const place = (w, ws) => calls.push(['place', w && w.id, ws.left]);
     const R0 = rowsOf(kind);
@@ -610,7 +610,7 @@ console.log('the layout rows of a window kind (B-cfe6)');
   const termRoad = async (rows) => {
     const ev = [], app4 = { sidebar: { getCustomName: () => null }, attachSession: (...a) => (ev.push(['attach', a[3].mode]), { id: 'a-' + a[0] }), viewSession: () => null, wm: { focusWindow: (id) => ev.push(['focus', id]) }, _openExternalEditor: (f, sp) => ev.push(['editor', f, sp]) };
     const ctx4 = { activeSessions: [{ id: 'srvA', name: 'A', cwd: '/a', backendSessionId: 'kA' }, { id: 'srvB', name: 'B', cwd: '/b', backendSessionId: 'kB', mode: 'raw' }], allSessions: [], liveSessionOf: (ws, a) => a.find((x) => x.backendSessionId === ws.backendSessionId) || null,
-      hostOf: () => null, savedWindowName: () => null, collectStopped() { }, placeholder() { } };
+      letItGo: () => false, hostOf: () => null, savedWindowName: () => null, collectStopped() { }, placeholder() { } };
     rows.terminal.restore(app4, { type: 'terminal', backendSessionId: 'kA', editorState: { filePath: '/e.md', signalPath: '/sig' } }, () => { }, ctx4);
     rows.terminal.restore(app4, { type: 'terminal', backendSessionId: 'kB' }, () => { }, ctx4);
     await new Promise((res) => setTimeout(res, 600));
