@@ -3,10 +3,11 @@
 // starter (src/server/child-starter.js) with STAND-IN programs for xset and xauth (sh scripts in this suite's own scratch bin,
 // each call appended to a log), a socket folder of its own (sockets this suite binds itself: dead ones left by a child it ends,
 // live ones it listens on), its own home and sign-in folder. No real display; no fixed path under the temp folder.
-//  ① many dead sockets and none alive: NO child is started, and the loop's longest turn while the probe runs is judged against
-//     the release's synchronous probe over the same folder in the same run. RED: the release's form holds the loop
-//  ② displays that accept and never reply: the probe ends at its ONE deadline, the loop never held; its journal line names them
-//     and says no sign-in file's bytes. RED: a deadline per pair outlives the one deadline
+//  ① many dead sockets and none alive: NO child is started; the loop is never held, COUNTED: no synchronous child starts and the loop
+//     turns while the probe runs. RED by the same counts: the release's probe over the same folder, 80 synchronous children in one turn
+//  ② displays that accept and never reply: the probe ends at its ONE deadline, no synchronous child while it waits; its journal line
+//     names them and says no sign-in file's bytes. RED: a deadline per pair outlives the one deadline
+//     (主开发 r15134: the loop's longest turn is PRINTED beside ① and ②, judged by nobody — on a shared runner it reads the machine)
 //  ③ the first replying pair wins (the second display with the second sign-in file) and the merge runs as before: X_ENV holds the
 //     stable ~/.Xauthority. RED: a probe that skips the merge
 //  ④ a start before the first landing: X_ENV holds the inherited pair until then, ready() settles with the probed pair — or, with
@@ -19,7 +20,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import net from 'node:net';
-import { spawn, execFileSync } from 'node:child_process';
+import { spawn } from 'node:child_process';
 import { performance } from 'node:perf_hooks';
 import { createRequire } from 'node:module';
 import { scratch, anchored } from './scratch.mjs';
@@ -30,7 +31,11 @@ const require = createRequire(import.meta.url);
 const REPO = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
 const { ok, report } = checker();
 const M = mutantCopies('x-env', REPO);
-const XE = require(path.join(REPO, 'src/x-env.js'));
+// every synchronous child this process starts, counted — the tap stands before the module is loaded, so a name it took from
+// child_process at its load is the counted one too
+const CP = require('child_process'), KIDS = { n: 0 };
+for (const k of ['execFileSync', 'execSync', 'spawnSync']) { const real = CP[k]; CP[k] = function (...a) { KIDS.n++; return real.apply(this, a); }; }
+const XE =require(path.join(REPO, 'src/x-env.js'));
 const SRC = fs.readFileSync(path.join(REPO, 'src/x-env.js'), 'utf8');
 const { createChildStarter } = require(path.join(REPO, 'src/server/child-starter.js'));
 const quiet = { log() { }, warn() { }, error() { } };
@@ -78,13 +83,15 @@ async function dead(x, nums) {
   endChild(c, 'SIGKILL');
   await gone;
 }
-/** the loop's longest turn while `fn` runs (a 2 ms ticker; the gap between two ticks) */
-async function longestTurn(fn) {
-  let last = performance.now(), max = 0;
+/** WHAT `fn` DOES TO THE LOOP, COUNTED: `kids` — the synchronous children it started; `turned` — a turn queued before it ran before it
+ *  ended (false: all of it was ONE turn). `max` — the longest gap between two ticks of 2 ms, PRINTED, judged by nobody */
+async function loopOf(fn) {
+  let last = performance.now(), max = 0, turned = false; const kids0 = KIDS.n;
   const iv = setInterval(() => { const t = performance.now(); max = Math.max(max, t - last); last = t; }, 2);
-  const out = await fn();
+  setImmediate(() => { turned = true; });
+  const out = await fn(), at = { kids: KIDS.n - kids0, turned };
   clearInterval(iv); max = Math.max(max, performance.now() - last);
-  return { out, max };
+  return { out, max, ...at };
 }
 const mk = (x, o = {}, Mod = XE) => Mod.createXEnv({ platform: 'linux', inherited: { DISPLAY: '', XAUTHORITY: '' }, socketDir: x.sock, authDirs: () => [x.auth], home: () => x.home, resolveTool: x.tool, starter: () => S, log: quiet, ...o });
 /** THE RELEASE's SYNCHRONOUS PROBE (src/server/cli-env.js detectXDisplay at 2.369.428, its loop kept as the RED): xset q per display
@@ -93,7 +100,7 @@ function releaseProbe(x, candidates) {
   const displays = [];
   for (const f of fs.readdirSync(x.sock)) if (/^X\d+$/.test(f)) displays.push(':' + f.slice(1));
   for (const d of displays) for (const xa of candidates) {
-    try { execFileSync(x.xset, ['q'], { env: { ...process.env, DISPLAY: d, ...(xa ? { XAUTHORITY: xa } : {}) }, timeout: 1500, stdio: 'ignore' }); return d; } catch { }
+    try { CP.execFileSync(x.xset, ['q'], { env: { ...process.env, DISPLAY: d, ...(xa ? { XAUTHORITY: xa } : {}) }, timeout: 1500, stdio: 'ignore' }); return d; } catch { }
   }
   return null;
 }
@@ -105,13 +112,13 @@ console.log('① many dead sockets and none alive: no child; the loop never held
   await dead(x, Array.from({ length: 40 }, (_, i) => 100 + i));
   const socks = fs.readdirSync(x.sock).filter((f) => /^X\d+$/.test(f));
   const reqs0 = S.stats().requests;
-  const a = await longestTurn(() => mk(x).X_ENV.ready());
+  const a = await loopOf(() => mk(x).X_ENV.ready());
   const reqs = S.stats().requests - reqs0, calls = x.calls().length;
   ok(socks.length === 40 && calls === 0 && reqs === 0 && a.out.probed === false, `40 dead sockets, none alive: NO child started (the starter asked ${reqs} times, the stand-in called ${calls} times) — the inherited pair stands`, { socks: socks.length, calls, reqs, out: a.out });
-  const t0 = performance.now(); const found = releaseProbe(x, ['', path.join(x.home, '.Xauthority')]); const syncTurn = performance.now() - t0;
+  const rel = await loopOf(async () => releaseProbe(x, ['', path.join(x.home, '.Xauthority')]));
   const syncCalls = x.calls().length;
-  ok(found === null && syncCalls === 80, `RED (the release's synchronous probe over the same folder): ${syncCalls} children, ONE turn of ${Math.round(syncTurn)} ms`, { found, syncCalls });
-  ok(a.max * 4 < syncTurn, `the probe's longest turn (${a.max.toFixed(1)} ms) is under a quarter of the release's one turn (${Math.round(syncTurn)} ms) over the same folder in the same run`, { async: a.max, sync: syncTurn });
+  ok(rel.out === null && syncCalls === 80 && rel.kids === 80 && !rel.turned, `RED (the release's synchronous probe over the same folder): ${syncCalls} children, ${rel.kids} of them synchronous, all in ONE turn (a turn queued before it ran in it: ${rel.turned})`, { rel, syncCalls });
+  ok(a.kids === 0 && a.turned, `the probe never holds the loop, by the same counts: ${a.kids} synchronous children, and the loop turned while it ran (${a.turned}). Printed, judged by nobody: its longest turn ${a.max.toFixed(1)} ms, the release's one turn ${Math.round(rel.max)} ms`, { a: { kids: a.kids, turned: a.turned, max: a.max }, rel: rel.max });
   const NOTEST = anchored(SRC, '    const asked = displays.filter((d) => d === inh.DISPLAY || !socketOf(d, socketDir) || verdict.get(d));\n', '    const asked = displays;\n', 'the connect test');
   const before = x.calls().length;
   await mk(x, {}, M.load('src/x-env.js', NOTEST, 'no-connect-test')).X_ENV.ready();
@@ -125,11 +132,11 @@ console.log('② displays that accept and never reply: ONE deadline, the loop ne
   fs.writeFileSync(path.join(x.home, '.Xauthority'), COOKIE);
   const lines = [], DL = 600;
   const o = { deadlineMs: DL, xsetMs: 500, log: { log: (l) => lines.push(l), warn: (l) => lines.push(l) } };
-  const t0 = performance.now();
-  const a = await longestTurn(() => mk(x, o).X_ENV.ready());
-  const took = performance.now() - t0;
+  const t0 = performance.now(), reqs0 = S.stats().requests;
+  const a = await loopOf(() => mk(x, o).X_ENV.ready());
+  const took = performance.now() - t0, asked = S.stats().requests - reqs0;
   ok(a.out.probed === false && took < DL * 1.5 && took >= DL * 0.8, `three hung displays: the probe answers the fallback at its ONE deadline (${Math.round(took)} ms for a ${DL} ms deadline)`, { took, out: a.out });
-  ok(a.max * 4 < DL, `the loop is never held while it waits (its longest turn ${a.max.toFixed(1)} ms, a quarter of the deadline is ${DL / 4} ms)`, { max: a.max });
+  ok(asked >= 1 && a.kids === 0 && a.turned, `the loop is never held while it waits: the starter was asked (${asked}), ${a.kids} synchronous children (① holds the red of this count). Printed, judged by nobody: its longest turn ${a.max.toFixed(1)} ms of ${Math.round(took)} ms`, { asked, kids: a.kids, turned: a.turned, max: a.max });
   const said = lines.filter((l) => l.startsWith('[x-env] X display:'));
   ok(said.length === 1 && /— not reached within the probe's [\d.]+ s: :201/.test(said[0]) && !lines.some((l) => l.includes(COOKIE)), `ONE journal line names what it did not reach, and no sign-in file's bytes: «${said[0] || ''}»`, lines);
   const perHung = (xx) => xx.calls().filter((l) => l.startsWith('xset q D=:201') || l.startsWith('xset q D=:221')).length;

@@ -533,6 +533,17 @@ console.log('— ⑤ row B-422c: a rebuild of a history the reader refused (notL
   const turns = (n) => new Promise((r) => { let k = 0; const f = () => (++k >= n ? r() : setImmediate(f)); setImmediate(f); });
   const until = async (f, n = 4000) => { for (let i = 0; i < n && !f(); i++) await turns(1); return !!f(); };
   const untilMs = async (f, steps = 400) => { for (let i = 0; i < steps && !f(); i++) await new Promise((r) => setTimeout(r, 5)); return !!f(); };   // a fact the line's own timers bring (counted, ≤ 2 s)
+  // THE READERS OF ONE TURN, COUNTED (主开发 r15134 — the two PACE legs of B-54e3): reader i's whole read runs under its number (an
+  // AsyncLocalStorage follows it through its awaits); each JSON.parse of a line says whose it was and in which turn of the loop (one
+  // immediate a turn). → { most: the readers that parsed in one same turn, seen: the readers whose parse was read at all, turns }
+  const WHOSE = new (require('node:async_hooks').AsyncLocalStorage)();
+  const readersOfATurn = async (n, readOne) => {
+    const real = JSON.parse, by = new Map(), seen = new Set(); let turn = 0, on = true;
+    const beat = () => { turn++; if (on) setImmediate(beat); }; setImmediate(beat);
+    JSON.parse = function (...a) { const i = WHOSE.getStore(); if (i !== undefined) { seen.add(i); if (!by.has(turn)) by.set(turn, new Set()); by.get(turn).add(i); } return real.apply(this, a); };
+    try { const all = await Promise.all(Array.from({ length: n }, (_, i) => WHOSE.run(i, () => readOne(i)))); return { all, most: Math.max(0, ...[...by.values()].map((s) => s.size)), seen: seen.size, turns: by.size }; }
+    finally { on = false; JSON.parse = real; }
+  };
   // ① THE PURE TABLE — each boundary its own row
   const V = (o) => LLP.admitVerdict(o);
   const rows = [
@@ -1222,10 +1233,11 @@ console.log('— ⑤ row B-422c: a rebuild of a history the reader refused (notL
         }
 
         // S3 (主开发 r14394): THE PACE — the ring's parse now runs where the ring-only read is asked (before this unit a hidden codex attach
-        // went through the read line and a worker). At the LARGEST codex ring (codex-events cuts past 1 200 000 characters), the loop's
-        // longest HOLD (the wall gap less the main thread's own wait for a CPU: schedstat's second field) while ONE ring-only read runs,
-        // and while TEN run at once (the hidden attaches a start can bring together); the law here 50 ms. Printed beside: the same ring
-        // read on the sync road in one turn (what the unsliced parse and merge would hold)
+        // went through the read line and a worker). At the LARGEST codex ring (codex-events cuts past 1 200 000 characters) SIXTEEN ring-only
+        // reads asked at once (the hidden attaches a start can bring together) take the loop ONE READER A TURN: the count is judged
+        // (readersOfATurn). PRINTED, judged by nobody (主开发 r15134; it was judged under 50 ms, and the red against a multiple of the
+        // cure's own hold): the loop's longest HOLD (the wall gap less the main thread's own wait for a CPU: schedstat's second field)
+        // for one read, for sixteen and for the red, and the same ring read on the sync road in one turn
         {
           let big = '';
           for (let k = 0; big.length < 1200000; k++) big += turnOf(100 + k, `pace turn ${k} ` + 'x'.repeat(300)).map(line).join('');
@@ -1236,7 +1248,7 @@ console.log('— ⑤ row B-422c: a rebuild of a history the reader refused (notL
           // the gate of 5c0bf8db1 read «ten at once 210 ms»: every reader's own slice clock let whole parses run back to back in one turn.
           // THE CURE (one read at a time, each in a turn of its own) and ITS RED (the reads as 5c0bf8db1 had them), both at the largest ring
           const KN = 16;
-          const holdOf = async (R, n, tag) => { const stop = holdWatch(); await turns(2); const all = await Promise.all(Array.from({ length: n }, (_, i) => new R.CodexSessionMessages(ringSess(), `cx-pace-${tag}-${i}`, { ringOnly: true }).rawAsync())); await turns(2); return { hold: stop(), all }; };
+          const holdOf = async (R, n, tag) => { const stop = holdWatch(); await turns(2); const r = await readersOfATurn(n, (i) => new R.CodexSessionMessages(ringSess(), `cx-pace-${tag}-${i}`, { ringOnly: true }).rawAsync()); await turns(2); return { hold: stop(), ...r }; };
           const O1 = await holdOf(CXS, 1, 'one'), OK = await holdOf(CXS, KN, 'many');
           const cxSrcP = fs.readFileSync(path.join(REPO, 'src/codex-session-store.js'), 'utf8');
           const CXP = require(mcR('b54e3-pace-red', REPO).write('src/codex-session-store.js', anchR(cxSrcP, /    if \(this\._ringOnly\) return \(this\._rawAsync = [^\n]*\n/, "    if (this._ringOnly) return (this._rawAsync = this._rawAsync || this._ringRecordsAsync().then((recs) => mergeCodexRecordsAsync([], recs)).then((all) => (this._all = this._all || all)));\n", 'b54e3-pace-red'), 'b54e3-pace-red'));
@@ -1244,12 +1256,11 @@ console.log('— ⑤ row B-422c: a rebuild of a history the reader refused (notL
           const recs1 = O1.all[0].length;
           const t0 = performance.now(); const recsSync = new CXS.CodexSessionMessages(ringSess(), 'cx-pace-sync', { ringOnly: true }).raw().length; const syncMs = performance.now() - t0;
           if (SCHED != null) fs.closeSync(SCHED);
-          CX_PACE = `the codex ring at its largest (${big.length} characters, ${recs1} records): one ring-only read's longest hold ${O1.hold.toFixed(1)} ms, ${KN} at once ${OK.hold.toFixed(1)} ms (one read at a time, each in a turn of its own); RED the reads without that line, ${KN} at once ${OR.hold.toFixed(1)} ms; the same ring on the sync road in one turn ${syncMs.toFixed(1)} ms`;
-          // 主开发 r14493 (A): THE RED's BOUND is set against the measured single read (the sync road above): the reads on their own slice
-          // clocks stack about KN of them in one turn — the red must stand past a quarter of that and past twice the cure's, on any runner
-          const redBound = Math.max(2 * OK.hold, (KN / 4) * syncMs);
-          ok(recs1 > 0 && OK.all.every((r) => r.length === recs1) && OR.all.every((r) => r.length === recs1) && recsSync === recs1 && O1.hold < 50 && OK.hold < 50 && OR.hold > redBound,
-            `B-54e3 S3 (主开发 r14394, r14493 (A)) THE PACE: ${CX_PACE} — no hold past 50 ms (the start's 250 ms law not approached); RED: the reads on their own slice clocks stack in one turn, past its bound ${redBound.toFixed(1)} ms (a quarter of ${KN} single reads, twice the cure's)`, JSON.stringify({ one: O1.hold, many: OK.hold, red: OR.hold, syncMs, recs1, redBound }));
+          CX_PACE = `the codex ring at its largest (${big.length} characters, ${recs1} records): ${KN} ring-only reads at once, ${OK.most} reader in one turn of the loop (one read at a time, each in a turn of its own); RED the reads without that line, ${OR.most} of ${KN} in one turn; PRINTED, not judged, the loop's longest hold: one read ${O1.hold.toFixed(1)} ms, ${KN} at once ${OK.hold.toFixed(1)} ms, the red's ${OR.hold.toFixed(1)} ms, the same ring on the sync road in one turn ${syncMs.toFixed(1)} ms`;
+          // the red's reads each parse their first lines where they are asked: all sixteen in the one turn that asks them, on any runner
+          const paceOf = (x) => ({ most: x.most, seen: x.seen, turns: x.turns, hold: x.hold });
+          ok(recs1 > 0 && OK.all.every((r) => r.length === recs1) && OR.all.every((r) => r.length === recs1) && recsSync === recs1 && O1.most === 1 && OK.most === 1 && OK.seen === KN && OR.most === KN,
+            `B-54e3 S3 (主开发 r14394, r14493 (A), r15134) THE PACE: ${CX_PACE} — no turn holds two reads; RED: the reads on their own slice clocks stack in one turn`, JSON.stringify({ one: paceOf(O1), many: paceOf(OK), red: paceOf(OR), syncMs, recs1 }));
         }
         // (3) ROUND 350 (主开发 r14483): THE CODEX READER OF THE CHAIN ALIKE — a record written while the ring-only read's sliced parse and
         // merge yield is merged in after them (the stand-in buffer grows by one turn between the reader's two reads of it), also when the ring
@@ -1415,16 +1426,16 @@ console.log('— ⑤ row B-422c: a rebuild of a history the reader refused (notL
         }
 
         // ROUND 352 (主开发 r14493 (5), (A)): THE ACP RING READS' PACE — the largest ACP hub ring (acp-events keeps up to 1 200 000
-        // characters): the loop's longest HOLD (the wall gap less the main thread's own wait for a CPU) while ONE ring-only read runs and while
-        // SIXTEEN run at once; the law 50 ms. RED: the reads outside the line (each on its own slice clock), past a bound set against the
-        // measured single parse (a quarter of sixteen of them, and twice the cure's)
+        // characters): SIXTEEN ring-only reads asked at once take the loop ONE READER A TURN (readersOfATurn, as S3's leg above). RED: the
+        // reads outside the line (each on its own slice clock), all sixteen in the turn that asks them. PRINTED, judged by nobody (主开发
+        // r15134): the loop's longest HOLD (the wall gap less the main thread's own wait for a CPU) for one read, for sixteen, for the red
         {
           let bigA = ''; for (let k = 0; bigA.length < 1200000; k++) bigA += chunk('pace-' + k, `pace answer ${k} ` + 'x'.repeat(300));
           const SCH = (() => { try { return fs.openSync('/proc/thread-self/schedstat', 'r'); } catch { return null; } })(), sb = Buffer.alloc(128);
           const waitA = () => { if (SCH == null) return 0; try { const n = fs.readSync(SCH, sb, 0, 128, 0); return Number(sb.toString('utf8', 0, n).trim().split(/\s+/)[1]) / 1e6 || 0; } catch { return 0; } };
           const watchA = () => { let last = performance.now(), lastW = waitA(), max = 0, on = true; const tick = () => { const t = performance.now(), w = waitA(); const hold = (t - last) - (w - lastW); if (hold > max) max = hold; last = t; lastW = w; if (on) setImmediate(tick); }; setImmediate(tick); return () => { on = false; return max; }; };
           const KA = 16;
-          const holdOfA = async (M, n, tag) => { const stop = watchA(); await turns(2); const all = await Promise.all(Array.from({ length: n }, (_, i) => new M.AcpSessionMessages(acpS(bigA), `acp-pace-${tag}-${i}`, { ringOnly: true }).rawAsync())); await turns(2); return { hold: stop(), all }; };
+          const holdOfA = async (M, n, tag) => { const stop = watchA(); await turns(2); const r = await readersOfATurn(n, (i) => new M.AcpSessionMessages(acpS(bigA), `acp-pace-${tag}-${i}`, { ringOnly: true }).rawAsync()); await turns(2); return { hold: stop(), ...r }; };
           const A1 = await holdOfA(ACPM, 1, 'one'), AK = await holdOfA(ACPM, KA, 'many');
           const acSrcP = fs.readFileSync(path.join(REPO, 'src/acp-message-manager.js'), 'utf8');
           const ACPP = require(mcA('b54e3-acp-pace-red', REPO).write('src/acp-message-manager.js', anchA(acSrcP, 'RING.inLine(() => readRingWithTail(this._session))', 'readRingWithTail(this._session) /* B-54e3 RED: no line */', 'b54e3-acp-pace-red'), 'b54e3-acp-pace-red'));
@@ -1432,11 +1443,10 @@ console.log('— ⑤ row B-422c: a rebuild of a history the reader refused (notL
           const recsA = A1.all[0].length;
           const tA = performance.now(); const recsSyncA = ACPM.parseAcpBufferRecords(bigA).length; const syncMsA = performance.now() - tA;
           if (SCH != null) fs.closeSync(SCH);
-          const redBoundA = Math.max(2 * AK.hold, (KA / 4) * syncMsA);
-          const ACP_PACE = `the ACP ring at its largest (${bigA.length} characters, ${recsA} records): one ring-only read's longest hold ${A1.hold.toFixed(1)} ms, ${KA} at once ${AK.hold.toFixed(1)} ms (the hub's one ring line); RED the reads outside the line, ${KA} at once ${AR.hold.toFixed(1)} ms (its bound ${redBoundA.toFixed(1)} ms); the same ring parsed in one turn ${syncMsA.toFixed(1)} ms`;
+          const ACP_PACE = `the ACP ring at its largest (${bigA.length} characters, ${recsA} records): ${KA} ring-only reads at once, ${AK.most} reader in one turn of the loop (the hub's one ring line); RED the reads outside the line, ${AR.most} of ${KA} in one turn; PRINTED, not judged, the loop's longest hold: one read ${A1.hold.toFixed(1)} ms, ${KA} at once ${AK.hold.toFixed(1)} ms, the red's ${AR.hold.toFixed(1)} ms, the same ring parsed in one turn ${syncMsA.toFixed(1)} ms`;
           CX_PACE = CX_PACE ? `${CX_PACE}; ${ACP_PACE}` : ACP_PACE;
-          ok(recsA > 0 && AK.all.every((r) => r.length === recsA) && AR.all.every((r) => r.length === recsA) && recsSyncA === recsA && A1.hold < 50 && AK.hold < 50 && AR.hold > redBoundA,
-            `B-54e3 ROUND 352 (主开发 r14493 (5), (A)) THE ACP PACE: ${ACP_PACE} — no hold past 50 ms; RED: the reads outside the line stack in one turn past the bound`, JSON.stringify({ one: A1.hold, many: AK.hold, red: AR.hold, syncMsA, recsA, redBoundA }));
+          ok(recsA > 0 && AK.all.every((r) => r.length === recsA) && AR.all.every((r) => r.length === recsA) && recsSyncA === recsA && A1.most === 1 && AK.most === 1 && AK.seen === KA && AR.most === KA,
+            `B-54e3 ROUND 352 (主开发 r14493 (5), (A), r15134) THE ACP PACE: ${ACP_PACE} — no turn holds two reads; RED: the reads outside the line stack in one turn`, JSON.stringify({ one: { most: A1.most, turns: A1.turns, hold: A1.hold }, many: { most: AK.most, seen: AK.seen, turns: AK.turns, hold: AK.hold }, red: { most: AR.most, turns: AR.turns, hold: AR.hold }, syncMsA, recsA }));
         }
 
         // ROUND 352 (主开发 r14493 (4)): ONE RING LINE FOR THE WHOLE HUB — a codex ring-only read and an ACP one asked in the same turn: the

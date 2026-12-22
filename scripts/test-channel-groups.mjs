@@ -2165,7 +2165,8 @@ console.log('§verify r1 — `later` names only who is handed it; the @ scan kee
   const gsrc = fs.readFileSync(path.join(REPO, 'src/server/groups-engine.js'), 'utf-8');
   const CUT1 = "    await nextTurn();   // never on the caller's tick (the boot's listen callback)\n";
   const CUT2 = "        if (sliceClock() - sliceAt >= SWEEP_SLICE_MS) return { yield: true };\n";   // lane roster-per-pass: the slice check is the segment judge's one line (cut ⇒ one segment, the one-tick sweep)
-  ok(gsrc.split(CUT1).length === 2 && gsrc.split(CUT2).length === 2, 'SLICED SWEEP premise: the two slice lines are each one line of the engine');
+  const SLICE_MS = Number((/^const SWEEP_SLICE_MS = (\d+);$/m.exec(gsrc) || [])[1]) || 0;   // the engine's own slice: a read placed longer than it ends the slice, on any machine
+  ok(gsrc.split(CUT1).length === 2 && gsrc.split(CUT2).length === 2 && SLICE_MS > 0, `SLICED SWEEP premise: the two slice lines are each one line of the engine, its slice ${SLICE_MS} ms`);
   const MUTS = mutantCopies('chan-groups-slice', REPO);
   const OneTick = MUTS.load('src/server/groups-engine.js', editAnchor(editAnchor(gsrc, CUT1, '', "src/server/groups-engine.js"), CUT2, '', "src/server/groups-engine.js"), 'one-tick');
   const f0 = fixture('slice-src');
@@ -2178,16 +2179,18 @@ console.log('§verify r1 — `later` names only who is handed it; the @ scan kee
     const f = fixture(name);
     const calls = []; let last = performance.now(), maxGap = 0;
     const iv = setInterval(() => { const t = performance.now(); maxGap = Math.max(maxGap, t - last); last = t; }, 1);
+    let turn = 0, beating = true; const inTurn = new Map();   // the loop's turns numbered (one immediate a turn): the members asked in each
+    const beat = () => { turn++; if (beating) setImmediate(beat); }; setImmediate(beat);
     let t = T0 + 5e6;
     const eng = ge.create({ store: f.store, deliver: f.deliver, roster: () => f.roster, now: () => (t += 1000), groupSetting: () => 'none', log: { info() {}, warn() {}, log() {} },
-      liveness: (cid) => { calls.push(cid); const s0 = performance.now(); while (performance.now() - s0 < spinMs); return G.livenessFrom(FACTS[states[cid]]); } });
+      liveness: (cid) => { calls.push(cid); inTurn.set(turn, (inTurn.get(turn) || 0) + 1); const s0 = performance.now(); while (performance.now() - s0 < spinMs); return G.livenessFrom(FACTS[states[cid]]); } });
     last = performance.now(); maxGap = 0;
     const pending = eng.sweepEnded(), onCallerTick = calls.length;
     const sw = await pending;
     await new Promise((r) => setTimeout(r, 5));   // the clock's next tick records the last stretch
-    clearInterval(iv);
+    clearInterval(iv); beating = false;
     f.close();
-    return { sw, onCallerTick, calls: calls.length, maxGap: Math.round(maxGap), files: filesOf(path.join(ROOT, name, 'channels')) };
+    return { sw, onCallerTick, calls: calls.length, most: Math.max(0, ...inTurn.values()), askTurns: inTurn.size, maxGap: Math.round(maxGap), files: filesOf(path.join(ROOT, name, 'channels')) };
   };
   const MIX = { [A]: 'running', [B]: 'gone', [C]: 'archived', [D]: 'stopped', [E]: 'running' };
   const S = await sweepOn('slice-sliced', GE, MIX), O = await sweepOn('slice-onetick', OneTick, MIX);
@@ -2195,11 +2198,13 @@ console.log('§verify r1 — `later` names only who is handed it; the @ scan kee
   const diff = S.files.length !== O.files.length ? ['file list'] : S.files.filter(([f, x], i) => O.files[i][0] !== f || O.files[i][1] !== x).map(([f]) => f);
   ok(!diff.length && S.files.length >= 2, `SLICED SWEEP: …and the same bytes on disk — groups.json and every group log (${S.files.length} files)`, diff.join(', '));
   ok(S.onCallerTick === 0 && O.onCallerTick > 0, `SLICED SWEEP: it asks no member's liveness on the caller's tick (the boot's listen callback); CONTROL: the one-tick copy asked ${O.onCallerTick} there`);
-  // the slices: every member alive (no closing write to await) and each liveness read 25 ms — the one-tick sweep holds
-  // the loop for all of them in one stretch, the sliced one hands it back between them (a ratio of two in-run spans)
+  // the slices: every member alive (no closing write to await) and each liveness read placed 5 ms longer than the engine's
+  // slice — the one-tick sweep asks all of them in ONE turn of the loop, the sliced one ONE member a turn. COUNTED (主开发
+  // r15134): the longest gap is printed and judged by nobody (it was judged under half of the one-tick's: a shared runner's
+  // own stall between two ticks reads as the sweep's hold)
   const LIVE = { [A]: 'running', [B]: 'stopped', [C]: 'running', [D]: 'stopped', [E]: 'running' };
-  const S2 = await sweepOn('slice-sliced-t', GE, LIVE, 25), O2 = await sweepOn('slice-onetick-t', OneTick, LIVE, 25);
-  ok(S2.calls === O2.calls && S2.calls >= 5 && S2.maxGap * 2 < O2.maxGap, `SLICED SWEEP: it hands the loop back between members — its longest loop gap ${S2.maxGap} ms vs ${O2.maxGap} ms for the one-tick sweep over the same ${S2.calls} members`);
+  const S2 = await sweepOn('slice-sliced-t', GE, LIVE, SLICE_MS + 5), O2 = await sweepOn('slice-onetick-t', OneTick, LIVE, SLICE_MS + 5);
+  ok(S2.calls === O2.calls && S2.calls >= 5 && S2.most === 1 && O2.most === O2.calls, `SLICED SWEEP: it hands the loop back between members — at most ${S2.most} member asked in one turn of the loop (${S2.calls} members in ${S2.askTurns} turns); CONTROL: the one-tick sweep asks ${O2.most} of the same ${O2.calls} in one turn. Printed, judged by nobody: the longest loop gap ${S2.maxGap} ms, the one-tick's ${O2.maxGap} ms`, JSON.stringify({ S2: { calls: S2.calls, most: S2.most, askTurns: S2.askTurns }, O2: { calls: O2.calls, most: O2.most, askTurns: O2.askTurns } }));
 }
 
 // ── lane report-mark-on-ack (2026-11-09, the owner: «我看它不是回你了吗？» … «没送进你上下文，那不是你的问题吗？»): a peer's reply was
