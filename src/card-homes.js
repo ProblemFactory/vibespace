@@ -15,6 +15,9 @@
 //
 //  · A ROW SAYS WHAT THE FILE HOLDS OF A KIND, NOT THAT THIS CARD'S RECORD LANDED, nor on which line: a card drawn live carries no line, the
 //    page's card does (`srcLine`), but for a row with `line: false`: neither has one (the call's id names its record). The trim asks that.
+//  · A PAGE DRAWS A CARD FROM THE RECORDS IT HOLDS. What a LATER record said onto it is there only when that record is on the page too: the
+//    mark of a rewind (`rewound`, on every card it took back) and a turn's length (`meta`) are not in the card's own record. Whoever lets
+//    a card go keeps its `rewound`: without it a message taken back comes back as if it stood.
 //  · A ROW IS A CLAIM ABOUT THE PRODUCT. The suite proves it by a leg: the real maker draws the card, the list drops it, the real reader of
 //    its home gives it back. A row with no such leg says so in `unproved`, by name, and is never let go on the kind's word.
 //  · WHAT IS NOT KNOWN STAYS: a card no row knows, and a 'file' card of an agent whose manager stamps no record's uuid (`ids` false:
@@ -31,11 +34,12 @@ const says = (...words) => (m, b) => m.noticeKind === 'harness-informational' &&
 const origin = (word) => (m) => m.role === 'user' && m.originKind === word;
 const chip = (...words) => (m) => m.role === 'user' && words.includes(m.queueState);
 const plain = (m, b) => m.role === 'system' && !m.noticeKind && b.type === 'system_info';
-const HOOK_FILE = Object.freeze(['hook_success', 'hook_failure', 'hook_error', 'hook_system_message', 'context']);   // hookData.outcome of a card drawn from an attachment, never from the stream's hook_response
+const HOOK_FILE = Object.freeze(['hook_success', 'context']);   // hookData.outcome of a card drawn from an attachment the transcript is known to hold (record-shape's ATTACHMENT_PAYLOADS), never from the stream's hook_response
 /** the turn's counted line («3 hooks ran»): with the hooks' own words behind it, or bare when the record names none */
 const hookCount = (m, b) => plain(m, b) && (b.hookData ? b.hookData.event === 'Stop' && b.hookData.exitCode === null && /^\d+ hooks$/.test(String(b.hookData.name)) : !b.initData && /^\d+ hooks ran/.test(String(b.text)));
 
-// ── THE STORES ── `keeps` = its bound in `unit`s, for one conversation unless `unit` says otherwise; the module is its one writer
+// ── THE STORES ── `keeps` = its bound in `unit`s, for one conversation unless `unit` says otherwise; `by` = the file that keeps that bound;
+// `ids` true: only the wrapper of an agent whose cards carry a record's id writes it (another agent's card has no record there)
 const store = (s) => Object.freeze(s);
 const STORES = Object.freeze({
   groups: store({ at: 'session._groupCards', by: 'src/group-card.js', keeps: 120, unit: 'cards', restart: true }),
@@ -43,20 +47,22 @@ const STORES = Object.freeze({
   artifacts: store({ at: 'session._artifacts', by: 'src/artifacts.js', keeps: 500, unit: 'rows', restart: true }),
   services: store({ at: "the jobs engine's own records", by: 'src/artifacts.js', keeps: null, unit: 'the jobs that listen; a stopped one for a day', restart: true }),
   browser: store({ at: "the browser trace's markers", by: 'src/server/browser-trace.js', keeps: null, unit: 'markers, never swept by size; gone with their profile', restart: true }),
-  proposals: store({ at: "the browser registry's claims", by: 'src/server/browser-keeper.js', keeps: 50, unit: 'claims of the whole hub, those nobody waits on dropped first', restart: true }),
+  proposals: store({ at: "the browser registry's claims", by: 'src/server/browser-keeper.js', keeps: 50, unit: 'claims of the whole hub, and as many site resets; those nobody waits on dropped first', restart: true }),
+  passkeys: store({ at: "the passkey watch's asks", by: 'src/server/browser-dialogs.js', keeps: 64, unit: 'asks of the whole hub, the closed ones dropped past it', restart: false }),
   lost: store({ at: 'data/writes-lost.json', by: 'src/server/writes-lost.js', keeps: 8, unit: 'records', restart: true }),
-  handed: store({ at: 'handed/<conversation>.json', by: 'src/handed-records.js', keeps: 8388608, unit: 'bytes', restart: true }),
+  handed: store({ at: 'handed/<conversation>.json', by: 'data/bin/chat-wrapper.js', keeps: 50, unit: 'records, 8 MiB a file; one past 2 MiB keeps its words and loses its pictures', restart: true, ids: true }),
 });
 
 const file = (kind, is, from, id, more = {}) => Object.freeze({ kind, is, home: 'file', from: Object.freeze(from), id, ...more });
 const kept = (kind, is, where, more = {}) => Object.freeze({ kind, is, home: 'kept', store: where, ...more });
 const stays = (kind, is, why, most, more = {}) => Object.freeze({ kind, is, home: 'stays', why, most, ...more });
-const NO_IDS_WHY = "its agent's cards carry no record's id: no line of a file can be named for it";
+const NO_IDS_WHY = "its agent's cards carry no record's id: no line of a file can be named for it, and no wrapper keeps what it handed over";
 
 /** THE TABLE, read from the top: the FIRST row whose `is(card, its first block)` is true is the card's. */
 const ROWS = Object.freeze([
   // ── the cards the hub makes itself (src/normalizers.js): no record of the agent's says them ──
   kept('browser-session', notice('browser-session'), 'browser'),
+  kept('browser-proposal/passkey', (m, b) => m.noticeKind === 'browser-proposal' && String(b.id).startsWith('pk-'), 'passkeys'),   // the watch's own ask, in memory: never in the registry
   kept('browser-proposal', notice('browser-proposal'), 'proposals'),
   kept('artifact/service', (m, b) => m.noticeKind === 'artifact' && b.kind === 'service', 'services', { unproved: "the jobs engine is the store: the suite starts none, so that it gives the card back is not shown" }),
   kept('artifact', notice('artifact'), 'artifacts'),
@@ -72,16 +78,16 @@ const ROWS = Object.freeze([
 
   // ── what the transcript holds ──
   file('task-notification', origin('task-notification'), ['user', 'attachment/queued_command'], 'own'),
-  file('peer', origin('peer-message'), ['user', 'attachment/queued_command'], 'other'),   // drawn at the delivery or from the turn's result; the record is the CLI's own, its words framed
+  file('peer', origin('peer-message'), ['user', 'attachment/queued_command'], 'other', { less: Object.freeze(['peerChannel']) }),   // drawn at the delivery or from the turn's result; the record is the CLI's own, its words framed, a channel notice's link not in it
   file('local-command', origin('local-command'), ['system/local_command'], 'own'),
   file('page-images', (m) => m.role === 'user' && m.imageAttachment === true, ['user'], 'other'),   // live: one record a page; the file: one record
-  file('message', (m) => m.role === 'user', ['user', 'attachment/queued_command'], 'other'),   // typed here: keyed by its own bytes until its record lands; the hub's own continue and a wakeup too
+  file('message', (m) => m.role === 'user', ['user', 'attachment/queued_command'], 'other', { less: Object.freeze(['originNote']) }),   // typed here: keyed by its own bytes until its record lands (several the CLI ran together: one record, one card); a wakeup; the hub's own continue, known on the page by the hub's record of what it sent, without the note of why
   file('thinking', (m, b) => m.role === 'assistant' && b.type === 'thinking', ['assistant'], 'own'),
   file('text', (m, b) => m.role === 'assistant' && b.type === 'text', ['assistant'], 'own'),
-  file('tool', (m) => m.role === 'tool', ['assistant', 'user'], 'own', { line: false, less: Object.freeze(['permission', 'taskInfo']) }),   // the call and its result; what only the live stream says of it (the answer given, a helper's progress) is unit 9's
+  file('tool', (m) => m.role === 'tool', ['assistant', 'user'], 'own', { line: false, less: Object.freeze(['permission', 'taskInfo', 'helperAsks', 'exitCard']) }),   // the call and its result; what only the live stream says of it (the answer given, a helper's progress and its asks, a machine's words) is unit 9's
   file('model-fallback', notice('model-fallback'), ['assistant'], 'own'),
-  file('model-refusal-fallback', notice('model-refusal-fallback'), ['system/model_refusal_fallback'], 'own'),
-  file('model-refusal-no-fallback', notice('model-refusal-no-fallback'), ['system/model_refusal_no_fallback'], 'own'),
+  file('model-refusal-fallback', notice('model-refusal-fallback'), ['system/model_refusal_fallback'], 'own', { less: Object.freeze(['cliText']) }),   // the rule's explanation: on the stream alone, by its maker's own note
+  file('model-refusal-no-fallback', notice('model-refusal-no-fallback'), ['system/model_refusal_no_fallback'], 'own', { less: Object.freeze(['cliText']) }),
   file('harness-notification', notice('harness-notification'), ['system/notification'], 'own'),
   file('record-not-read', says('record-not-read'), ['line'], 'own'),   // the reader's own stand-in for a line past its bound: the line is its record
   file('banner', (m, b) => m.noticeKind === 'harness-informational' && !b.say, ['system/informational'], 'own'),
@@ -93,7 +99,7 @@ const ROWS = Object.freeze([
   file('hook-summary', hookCount, ['system/stop_hook_summary'], 'own'),
 
   // ── what neither holds ──
-  stays('hook/stream', (m, b) => !!b.hookData, "the stream's own record of a hook: the file has another record of it, under another id; that it always has one is not shown", null),
+  stays('hook/other', (m, b) => !!b.hookData, "the stream's own record of a hook (the file's record of it, if it has one, is another card under another id), or an attachment of a kind no transcript was seen to hold (hook_failure, hook_error, hook_system_message)", null),
   stays('model-line', (m, b) => !!b.initData, "the stream's first record: never in the transcript", null),
   stays('result-line', (m, b) => plain(m, b) && (m.status === 'error' || m.status === 'interrupted'), "a turn's result («Error», «Interrupted», a late stop): never in the transcript", null),
   stays('auto-allow', says('bypass-auto-allow'), "VibeSpace's own record of an allow it wrote", null),
@@ -111,7 +117,7 @@ const ROWS = Object.freeze([
 
 /** THE ROW OF WHAT NO ROW KNOWS: it stays. A new kind of card is never let go before it has a row. */
 const UNKNOWN = stays('unknown', () => true, 'no row knows this card', null);
-/** …and of a 'file' card whose agent's manager stamps no record's uuid on it (`ids` false) */
+/** …and of a card whose agent's manager stamps no record's uuid on it (`ids` false), where its home is the file or a store with `ids` */
 const NO_IDS = stays('no-record-id', () => true, NO_IDS_WHY, null);
 
 /** THE ROW OF A CARD, never null. `ids` = does its manager stamp a record's uuid on a card (the class's CARD_UUID; a capability, never an
@@ -119,7 +125,7 @@ const NO_IDS = stays('no-record-id', () => true, NO_IDS_WHY, null);
 function rowOf(card, { ids = true } = {}) {
   if (!card || typeof card !== 'object') return UNKNOWN;
   const b = block0(card), row = ROWS.find((r) => r.is(card, b)) || UNKNOWN;
-  return row.home === 'file' && !ids ? NO_IDS : row;
+  return !ids && (row.home === 'file' || (row.home === 'kept' && STORES[row.store].ids === true)) ? NO_IDS : row;
 }
 
 /** WHERE A CARD THAT STAYS IS LAID INTO AN OLDER PAGE (ruling A (2)): before the next card that has a line in the file → that line, or

@@ -6,7 +6,7 @@
 //   §1 THE CENSUS OF THE MAKERS: every place in the three managers and src/normalizers.js that makes a card, found by the code's own tree
 //      (acorn), is claimed by one row of PLACES and names rows of the table; a place with no row, a row with no place, a kind no place
 //      makes are each red by name (CONTROLS: a planted maker, a row taken out, a row left behind). The other agents' makers: the card each
-//      literal writes has a row, and none of it is read back from a file by an id it does not carry
+//      literal writes has a row; their class stamps no record's id, so (§6) none of it is the file's
 //   §2 NOTHING CALLS THE TABLE: no file of the product loads it
 //   §3 «THE FILE GIVES IT BACK», one leg a kind and a carrier: the real maker draws the card from the live record, the list drops it, the
 //      older page's own reader (src/transcript-service.js gapSlabAt) draws it again: the same words but what the row says is less
@@ -40,14 +40,15 @@ const TS = mod('src/transcript-service.js');
 const SS = mod('src/session-store.js');
 const N = mod('src/normalizers.js');
 const RS = mod('src/record-shape.js');
+const SP = mod('src/sent-provenance.js');
 const kindOf = (card, o) => H.rowOf(card, o).kind;
 const rowNamed = new Map(H.ROWS.map((r) => [r.kind, r]));
 
 // ═══ §1 THE CENSUS OF THE MAKERS ═══
 console.log('— §1 every place that makes a card has a row');
 const CLAUDE = 'src/message-manager.js', NORM = 'src/normalizers.js', OTHERS = ['src/codex-message-manager.js', 'src/acp-message-manager.js'];
-/** The places a file makes a card: a call of `_create`, or of the placers (`_place`, `placeIn`) with a card made by hand. The placer's own
- *  body is no maker. → [{ file, line, fn, text, arg }] — `text` with the declaration it is bound to, its blanks folded */
+/** The places a file makes a card: a call of `_create`, or of the placers (`_place`, `placeIn`) with a card made by hand, or a card put into
+ *  a `messages` list directly (push, unshift, a splice that adds). The placer's own body and an override of `_create` are no makers. → [{ file, line, fn, text, arg }] — `text` with the declaration it is bound to, its blanks folded */
 function placesOf(file, text) {
   const out = [], up = [];
   const nameHere = () => {
@@ -64,9 +65,10 @@ function placesOf(file, text) {
     if (n.type === 'CallExpression') {
       const c = n.callee, door = c.type === 'MemberExpression' && !c.computed ? c.property.name : c.type === 'Identifier' ? c.name : '';
       const fn = nameHere();
-      if (['_create', '_place', 'placeIn'].includes(door) && fn !== 'placeIn') {
+      const intoList = c.type === 'MemberExpression' && c.object.type === 'MemberExpression' && c.object.property.name === 'messages' && (['push', 'unshift'].includes(door) || (door === 'splice' && n.arguments.length > 2));
+      if ((['_create', '_place', 'placeIn'].includes(door) || intoList) && !['placeIn', '_create'].includes(fn)) {
         const d = up[up.length - 1], bound = d && d.type === 'VariableDeclarator' && d.init === n ? `${up[up.length - 2].kind} ${d.id.name} = ` : '';
-        out.push({ file, line: text.slice(0, n.start).split('\n').length, fn, text: bound + text.slice(n.start, n.end).replace(/\s+/g, ' '), arg: n.arguments[0] || null });
+        out.push({ file, line: text.slice(0, n.start).split('\n').length, fn, text: bound + text.slice(n.start, n.end).replace(/\s+/g, ' '), arg: (door === 'splice' ? n.arguments[2] : n.arguments[0]) || null });
       }
     }
     up.push(n);
@@ -84,7 +86,7 @@ const PLACES = [
   [CLAUDE, '_processRewindCut', "noticeKind: 'rewound'", ['rewound']],
   [CLAUDE, '_processSystem', 'notReadBlock(raw)', ['record-not-read']],
   [CLAUDE, '_processSystem', 'initData: {', ['model-line']],
-  [CLAUDE, '_processSystem', 'outcome: raw.outcome', ['hook/stream']],
+  [CLAUDE, '_processSystem', 'outcome: raw.outcome', ['hook/other']],
   [CLAUDE, '_processSystem', "noticeKind: 'model-refusal-fallback'", ['model-refusal-fallback']],
   [CLAUDE, '_processSystem', "noticeKind: 'model-refusal-no-fallback'", ['model-refusal-no-fallback']],
   [CLAUDE, '_processSystem', "event: 'Stop'", ['hook-summary']],
@@ -101,7 +103,7 @@ const PLACES = [
   [CLAUDE, '_processAttachment', 'const nmsg = ', ['task-notification']],
   [CLAUDE, '_processAttachment', "const msg = this._create({ role: 'user'", ['message', 'peer']],
   [CLAUDE, '_processAttachment', "outcome: 'context'", ['hook']],
-  [CLAUDE, '_processAttachment', 'outcome: a.type', ['hook']],
+  [CLAUDE, '_processAttachment', 'outcome: a.type', ['hook', 'hook/other']],
   [CLAUDE, '_processJumpNotice', "noticeKind: 'jump'", ['jump']],
   [CLAUDE, '_processQueueSettle', "noticeKind: 'queue-backstop'", ['queue-backstop']],
   [CLAUDE, '_processQueuedInput', "noticeKind: 'notice'", ['queue-notice']],
@@ -118,8 +120,9 @@ const PLACES = [
   [CLAUDE, '_processResult', 'const msg = ', ['result-line']],
   [CLAUDE, '_autoAllowLine', "say: 'bypass-auto-allow'", ['auto-allow']],
   [NORM, 'placeGroupCard', 'placeIn(mm, msg)', ['group']],
-  [NORM, 'placeProposalCard', 'placeIn(mm, msg)', ['browser-proposal']],
+  [NORM, 'placeProposalCard', 'placeIn(mm, msg)', ['browser-proposal', 'browser-proposal/passkey']],
   [NORM, 'placeArtifactCard', 'placeIn(mm, msg)', ['artifact', 'artifact/service']],
+  [NORM, 'placeArtifactCard', 'mm.messages.splice(slot, 0, msg)', ['artifact', 'artifact/service']],
   [NORM, 'placeBrowserCard', 'placeIn(mm, msg)', ['browser-session']],
   [NORM, 'placeNoticeDue', "noticeKind: 'notices-dropped'", ['notice/dropped']],
 ];
@@ -149,6 +152,8 @@ const MMSRC = src(CLAUDE), found = [...placesOf(CLAUDE, MMSRC), ...placesOf(NORM
   const at = '    const jump = jumpNoticeFacts(raw && raw.jump);\n';
   const planted = placeFaults([...placesOf(CLAUDE, anchored(MMSRC, at, plant + at, 'a maker planted in the jump notice')), ...placesOf(NORM, src(NORM))], PLACES);
   ok(planted.length === 1 && planted[0].includes('_processJumpNotice makes a card no row names') && planted[0].includes("'lantern'"), 'CONTROL: a planted maker with no row is red by its name', planted);
+  const pushed = placeFaults([...placesOf(CLAUDE, anchored(MMSRC, at, plant.replace('this._create(', 'this.messages.push(') + at, 'a card pushed by hand in the jump notice')), ...placesOf(NORM, src(NORM))], PLACES);
+  ok(pushed.length === 1 && pushed[0].includes('_processJumpNotice makes a card no row names: this.messages.push('), 'CONTROL: a card pushed into the list by hand is red the same way', pushed);
   const less = placeFaults(found, PLACES.filter((r) => r[1] !== '_autoAllowLine'));
   ok(less.length === 2 && less.some((x) => x.includes('_autoAllowLine makes a card no row names')) && less.some((x) => x.includes('«auto-allow» is made by no place')), 'CONTROL: a row taken out is red by its place and by its kind', less);
   const stale = placeFaults(found, [...PLACES, [CLAUDE, '_processSystem', "say: 'long-gone'", ['cli-notice']]]);
@@ -180,7 +185,6 @@ function otherFaults(places) {
     for (const c of cards) {
       const r = H.rowOf(c, { ids: false });
       if (r.kind === 'unknown') out.push(`${where} makes a card no row knows: ${J({ role: c.role, status: c.status, noticeKind: c.noticeKind, type: c.content[0].type })}`);
-      if (r.home === 'file') out.push(`${where}: «${r.kind}» is read back from the file with no record's id on the card`);
     }
   }
   return out;
@@ -188,7 +192,7 @@ function otherFaults(places) {
 {
   const places = OTHERS.map((f) => placesOf(f, src(f))), faults = otherFaults(places.flat());
   const late = places.flat().filter((p) => cardsOf(p).late.includes('noticeKind')).map((p) => `${p.fn}:${p.line}`);
-  ok(faults.length === 0 && places.every((l) => l.length > 10), `the other agents' makers (${places.map((l) => l.length).join(' + ')} places): each card has a row and stays (a notice word handed on from the record is no row's: it stays as unknown — ${late.join(', ') || 'none'})`, faults);
+  ok(faults.length === 0 && places.every((l) => l.length > 10), `the other agents' makers (${places.map((l) => l.length).join(' + ')} places): each card has a row (a notice word handed on from the record is no row's: it stays as unknown — ${late.join(', ') || 'none'})`, faults);
   const at = '  _processJumpNotice(';
   const cx = src(OTHERS[0]), i = cx.indexOf(at), brace = cx.indexOf('{\n', i);
   const planted = otherFaults(placesOf(OTHERS[0], cx.slice(0, brace + 2) + "    this._create({ role: 'system', noticeKind: 'lantern', content: [{ type: 'text', text: 'lit' }] });\n" + cx.slice(brace + 2)));
@@ -224,17 +228,17 @@ const user = (content, more = {}) => ({ type: 'user', message: { role: 'user', c
 const says = (mid, content) => ({ type: 'assistant', message: { id: mid, type: 'message', role: 'assistant', model: 'claude-opus-5-5', content } });
 const sys = (subtype, more) => ({ type: 'system', subtype, ...more });
 const attach = (attachment) => ({ type: 'attachment', attachment });
-const OPEN = 'what is in the shed?', CLOSE = 'That is all of the shed.';
+const OPEN = 'what is in the shed?', CLOSE = 'that is all of the shed';
 const wordsOf = (m) => (m.content || []).map((b) => (b && typeof b.text === 'string' ? b.text : '')).join('');
 const frame = (m) => wordsOf(m) === OPEN || wordsOf(m) === CLOSE;   // the two rows every made-up transcript opens and ends with
 const svc = TS.createTranscriptService({ activeSessions: new Map(), createSessionMessages: (s) => new SS.SessionMessages(s, undefined, {}), hosts: null });
 let fileNo = 0;
-/** the made-up transcript [the question, …rows, the last answer], and an older page of it from line `from` on, by the page's own reader */
-async function pageOf(rows, { from = 0 } = {}) {
+/** the made-up transcript [the question, …rows, the last message], and an older page of it from line `from` on, by the page's own reader */
+async function pageOf(rows, { from = 0, to = null } = {}) {
   const fp = path.join(ROOT, `t-${++fileNo}.jsonl`);
-  const all = [F(0, user(OPEN, { promptSource: 'sdk' })), ...rows, F(90, says('msg_end', [{ type: 'text', text: CLOSE }]))];
+  const all = [F(0, user(OPEN, { promptSource: 'sdk' })), ...rows, F(90, user(CLOSE, { promptSource: 'sdk' }))];   // a message, not an answer: an answer's text would be written into the text card still open above it
   fs.writeFileSync(fp, all.map(J).join('\n') + '\n');
-  const slab = await svc.gapSlabAt({ backend: 'claude', sessionId: SID, cwd: '/tmp' }, fp, from, all.length, { prefix: 'S' });
+  const slab = await svc.gapSlabAt({ backend: 'claude', sessionId: SID, cwd: '/tmp' }, fp, from, to == null ? all.length : to, { prefix: 'S' });
   return slab.messages.filter((m) => !frame(m));
 }
 /** the live manager fed the stream's records (a function = a delivery made by the hub itself) */
@@ -251,9 +255,12 @@ const STOPPED = "Opus 5.5's safeguards stopped the response above · continuing 
 const DONE = '<task-notification>\n<task-id>b1</task-id>\n<status>completed</status>\n<summary>the shed is swept</summary>\n</task-notification>';
 const MAIL = 'Message from session "Lantern desk" (via vibespace-msg): the lantern is lit';
 const byPeer = { origin: { kind: 'peer', from: 'unknown', msg_id: 'pm-1' } };
-const delivered = (mm) => mm.injectPeerCard({ fromName: 'Lantern desk', text: 'the lantern is lit', kind: 'peer', msgId: 'pm-1' });
+const delivered = (mm) => mm.injectPeerCard({ fromName: 'Lantern desk', text: 'the lantern is lit', kind: 'peer', msgId: 'pm-1', channel: { convId: 'c-1', name: 'The shed' } });
+const machineCard = (mm) => mm.injectPeerCard({ fromName: 'Machines · shed', text: 'swept', kind: 'notification', belongsTo: () => true });   // a machine's words about a call still running ride that call's card
 const URL_ = 'https://example.com/shed/pull/608', PR = { provider: 'github', url: URL_, repo: 'shed/lanterns', identifier: '608', action: 'pushed', branch: 'wick' };
-const REFUSED = { snake: { original_model: 'claude-a', fallback_model: 'claude-b', api_refusal_category: 'other', api_refusal_explanation: 'a rule was met', content: 'the CLI moved on' }, camel: { originalModel: 'claude-a', fallbackModel: 'claude-b', apiRefusalCategory: 'other', apiRefusalExplanation: 'a rule was met', content: 'the CLI moved on' } };
+const REFUSED = { snake: { original_model: 'claude-a', fallback_model: 'claude-b', api_refusal_category: 'other', api_refusal_explanation: 'a rule was met', content: 'the CLI moved on' }, camel: { originalModel: 'claude-a', fallbackModel: 'claude-b', apiRefusalCategory: 'other', content: 'the CLI moved on' } };
+const CONTINUE = 'go on with the shed';
+SP.setSource((id) => (id === SID ? [SP.rowOf(CONTINUE, 'auto-resume', T0 + 1000)] : null));   // the hub's own record of what it sent (src/server/sent-record.js holds it): a digest, never the words
 const without = (o, k) => { const c = { ...o }; delete c[k]; return c; };
 const same = (kind, carrier, rec) => ({ kind, carrier: [carrier], live: [F(1, rec)], rows: [F(1, rec)] });   // a record only the file has: a running conversation's card of it was drawn from the file too
 const CALL = [{ type: 'tool_use', id: 'toolu_ca1', name: 'Bash', input: { command: 'ls shed' } }], GOT = [{ type: 'tool_result', tool_use_id: 'toolu_ca1', content: 'lantern' }];
@@ -269,10 +276,12 @@ const LEGS = [
   { kind: 'message', carrier: ['user'], live: [user('light the lamp', { _fromWebui: true, msgId: 'w-1', timestamp: at(1) })], rows: [F(1, user('light the lamp', { promptSource: 'sdk' }))] },
   { kind: 'message', carrier: ['attachment/queued_command'], note: 'sent into a running turn', live: [L(1, says('msg_run', [{ type: 'text', text: 'Looking.' }])), user('and the stove', { _fromWebui: true, msgId: 'w-2', timestamp: at(2) }), { type: 'input_handover', state: 'handed', msg_ids: ['w-2'] }, { type: 'input_handover', state: 'landed', msg_ids: ['w-2'] }],
     rows: [F(1, says('msg_run', [{ type: 'text', text: 'Looking.' }])), F(2, attach({ type: 'queued_command', prompt: [{ type: 'text', text: 'and the stove' }], source_uuid: uid(7), commandMode: 'prompt' }))] },
+  { kind: 'message', carrier: ['user'], note: "VibeSpace's own continue, by its record of what it sent", live: [user(CONTINUE, { _fromWebui: true, msgId: 'w-3', originKind: 'auto-resume', originNote: 'the limit was lifted', timestamp: at(1) })], rows: [F(1, user(CONTINUE, { promptSource: 'sdk' }))] },
   { kind: 'thinking', carrier: ['assistant'], live: [L(1, says('msg_t', [{ type: 'thinking', thinking: 'where is it kept' }]))], rows: [F(1, says('msg_t', [{ type: 'thinking', thinking: 'where is it kept' }]))] },
   { kind: 'text', carrier: ['assistant'], live: [L(1, says('msg_x', [{ type: 'text', text: 'It is on the shelf.' }])), RAN], rows: [F(1, says('msg_x', [{ type: 'text', text: 'It is on the shelf.' }]))] },
-  { kind: 'tool', carrier: ['assistant', 'user'], live: [L(1, says('msg_c', CALL)), { type: 'control_request', request_id: 'ask-1', request: { subtype: 'can_use_tool', tool_name: 'Bash', tool_use_id: 'toolu_ca1', input: { command: 'ls shed' } } },
-    { type: 'control_response', response: { subtype: 'success', request_id: 'ask-1', response: { behavior: 'allow' } } }, L(3, sys('task_started', { task_id: 'b1', tool_use_id: 'toolu_ca1', description: 'ls shed', task_type: 'local_bash' })), L(2, user(GOT, { timestamp: at(2) }))],
+  { kind: 'tool', carrier: ['assistant', 'user'], live: [L(1, says('msg_c', CALL)), machineCard, { type: 'control_request', request_id: 'ask-1', request: { subtype: 'can_use_tool', tool_name: 'Bash', tool_use_id: 'toolu_ca1', input: { command: 'ls shed' } } },
+    { type: 'control_response', response: { subtype: 'success', request_id: 'ask-1', response: { behavior: 'allow' } } }, L(3, sys('task_started', { task_id: 'b1', tool_use_id: 'toolu_ca1', description: 'ls shed', task_type: 'local_bash' })),
+    { type: 'control_request', request_id: 'ask-2', parent_tool_use_id: 'toolu_ca1', request: { subtype: 'can_use_tool', agent_id: 'b1', tool_name: 'Bash', tool_use_id: 'toolu_ca2', input: { command: 'ls' } } }, L(2, user(GOT, { timestamp: at(2) }))],
     rows: [F(1, says('msg_c', CALL)), F(2, user(GOT))] },
   { kind: 'model-fallback', carrier: ['assistant'], live: [L(1, says('msg_f', [{ type: 'fallback', from: { model: 'claude-a' }, to: { model: 'claude-b' } }]))], rows: [F(1, says('msg_f', [{ type: 'fallback', from: { model: 'claude-a' }, to: { model: 'claude-b' } }]))] },
   { kind: 'model-refusal-fallback', carrier: ['system/model_refusal_fallback'], live: [L(1, sys('model_refusal_fallback', REFUSED.snake))], rows: [F(1, sys('model_refusal_fallback', REFUSED.camel))] },
@@ -291,8 +300,8 @@ const LEGS = [
   { kind: 'hook-summary', carrier: ['system/stop_hook_summary'], words: 'the stream names its counts in snake_case, which the maker does not read: the file says more than the live card', live: [L(1, sys('stop_hook_summary', { hook_count: 2, hook_infos: [{ command: 'node sweep.js' }, { command: 'node lock.js' }] }))],
     rows: [F(1, sys('stop_hook_summary', { hookCount: 2, hookInfos: [{ command: 'node sweep.js' }, { command: 'node lock.js' }] }))] },
 ];
-// what says WHERE and WHEN a card stands, or whose act it is, and not what it says: never compared (`meta` = the request's own facts, which the two carriers spell differently)
-const PLACE_KEYS = new Set(['id', 'uuid', 'ts', 'srcLine', 'turnIndex', 'turnStart', 'midTurn', 'webuiMsgId', 'synthetic', 'typed', 'queueState', 'settling', 'meta']);
+// what says WHERE and WHEN a card stands and not what it says: never compared (`meta` = the request's own facts, which the two carriers spell differently)
+const PLACE_KEYS = new Set(['id', 'uuid', 'ts', 'srcLine', 'turnIndex', 'turnStart', 'midTurn', 'webuiMsgId', 'queueState', 'settling', 'meta']);
 const steady = (v, k) => (k === 'status' && v === 'streaming' ? 'complete' : v === undefined ? null : v);
 /** what two cards say differently, by name: the card's own fields, then its first block's; `less` names left out */
 function differs(a, b, { less = [], words: compare = true } = {}) {
@@ -305,7 +314,7 @@ function differs(a, b, { less = [], words: compare = true } = {}) {
 }
 const saysOf = (m, k) => { const b = (m.content || [])[0] || {}; return k in b ? b[k] : m[k] === undefined ? null : m[k]; };
 const base = await pageOf([]);
-ok(base.length === 0, 'the page of a transcript without the record holds only the question and the last answer (the control of every leg below)', base.map((m) => kindOf(m)));
+ok(base.length === 0, 'the page of a transcript without the record holds only its two frame messages (the control of every leg below)', base.map((m) => kindOf(m)));
 const proved = new Map(), lessSeen = new Map(), otherIds = new Set();
 async function fileLeg(leg, { drawn = null, page = null } = {}) {
   const row = rowNamed.get(leg.kind), mm = drawn || live(leg.live), of = (list) => list.filter((m) => kindOf(m) === leg.kind && !frame(m));
@@ -319,7 +328,7 @@ async function fileLeg(leg, { drawn = null, page = null } = {}) {
   if (card && got) { if (card.id !== got.id) otherIds.add(leg.kind); for (const k of less) if (J(saysOf(card, k)) !== J(saysOf(got, k))) lessSeen.set(leg.kind, (lessSeen.get(leg.kind) || new Set()).add(k)); }
   const good = row.home === 'file' && !!card && more.length === 0 && of(mm.messages).length === 0 && back.length === 1 && words && diff.length === 0 && idRight && lineRight;
   if (good) proved.set(leg.kind, new Set([...(proved.get(leg.kind) || []), ...leg.carrier]));
-  ok(good, `«${leg.kind}» from ${leg.carrier.join(' + ')}${leg.note ? ` (${leg.note})` : ''}: drawn live, dropped, back on the older page once — ${leg.framed ? 'its words inside the record\'s own' : leg.words ? 'its words not compared: ' + leg.words : `the same words${less.length ? ' but ' + less.join(', ') : ''}`}${row.id === 'own' ? ', under its own id' : ''}${row.line === false ? '; neither card names a line' : ''}`,
+  ok(good, `«${leg.kind}» from ${leg.carrier.join(' + ')}${leg.note ? ` (${leg.note})` : ''}: drawn live, dropped, back on the older page once — ${leg.framed ? 'its words inside the record\'s own' : leg.words ? 'its words not compared: ' + leg.words : `the same words${less.length ? ' but ' + less.join(', ') : ''}`}${row.id === 'own' ? ', the same id from the same uuid' : ''}${row.line === false ? '; neither card names a line' : ''}`,
     { live: card ? card.id : null, more: more.length, back: back.map((m) => m.id), diff, line: got ? got.srcLine : null, liveLine: card ? card.srcLine : null, kinds: { live: mm.messages.map((m) => kindOf(m)) } });
 }
 for (const leg of LEGS) await fileLeg(leg);
@@ -340,6 +349,10 @@ for (const leg of LEGS) await fileLeg(leg);
   const leg = LEGS.find((l) => l.kind === 'rewound'), part = (await pageOf(leg.rows, { from: 3 })).filter((m) => kindOf(m) === 'rewound');
   const whole = (await pageOf(leg.rows)).filter((m) => kindOf(m) === 'rewound');
   ok(part.length === 1 && !/\d/.test(wordsOf(part[0])) && whole.length === 1 && /\b2 messages\b/.test(wordsOf(whole[0])), '«rewound» on a page that starts at its row: the notice without the count; on a page that holds what was taken back: with it', { part: part.map(wordsOf), whole: whole.map(wordsOf) });
+  // …and the MARK it leaves on what it took back is a later record's: a page that ends before that record draws the card unmarked
+  const taken = (list) => list.filter((m) => kindOf(m) === 'message').map((m) => !!m.rewound), hub = live(leg.live);
+  const marks = { live: taken(hub.messages), whole: taken(await pageOf(leg.rows)), before: taken(await pageOf(leg.rows, { to: 3 })) };
+  ok(J(marks) === J({ live: [true], whole: [true], before: [false] }), 'the mark «taken back» is not in the card\'s own record: a page that ends before the rewind\'s row draws the message without it (whoever lets the card go keeps the mark)', marks);
 }
 {
   const files = H.ROWS.filter((r) => r.home === 'file');
@@ -361,6 +374,7 @@ const quiet = { log() {}, warn() {}, error() {}, info() {} };
 const KA = 'bk-0000000a', P1 = 'bp-00000001';
 const GC = mod('src/group-card.js'), NR = mod('src/notice-ring.js'), AF = mod('src/artifacts.js'), HR = mod('src/handed-records.js');
 const WL = mod('src/server/writes-lost.js'), BT = mod('src/server/browser-trace.js'), K = mod('src/server/browser-keeper.js'), PRO = mod('src/server/browser-propose.js'), SW = mod('src/browser-switch.js');
+const BD = mod('src/server/browser-dialogs.js'), PF = mod('src/server/browser-passkey-file.js');
 const sessionOf = () => ({ backend: 'claude', _normalizer: N.createMessageManager('claude', 'S'), _historyLoaded: true, claudeSessionId: SID, backendSessionId: SID, _browserKey: KA, cwd: '/tmp' });
 const HISTORY = () => [F(0, user(OPEN, { promptSource: 'sdk' })), F(60, says('msg_end', [{ type: 'text', text: CLOSE }]))];
 const groupMail = (n, text = 'the ladder is back') => ({ kind: 'group', fromName: 'Lantern desk', group: { id: 'g-0000abcd', name: 'The shed', at: T0 + n, from: 'Lantern desk', via: 'report' }, shownAt: T0 + 5000 + n, text });
@@ -379,9 +393,10 @@ const trace = recorder();
 trace.install();
 const lease = (kind) => Promise.all([...heard].map((fn) => fn({ kind, browserKey: KA, profileId: P1, sessionId: 's-a' })));
 const keeperOf = () => K.create({ dataDir: DATA, homeDir: path.join(ROOT, 'home'), socketDirBase: path.join(ROOT, 'sock'), env: () => ({ PATH: path.join(ROOT, 'bin'), HOME: path.join(ROOT, 'home') }), serverSetting: () => undefined, liveKeys: () => new Set([KA]), install: false, log: quiet, hostKnown: () => false });
-const claims = keeperOf(), proposalsOf = (kp) => PRO.cardSource({ proposals: { cardsFor: (key) => kp.proposalsFor(key).map(SW.proposalCardBlock).filter(Boolean) } });
+const watchOf = () => BD.create({ passkeys: PF.passkeyFileStore({ dataDir: DATA }), log: quiet });   // the passkey watch over the production store's file: no browser, its asks alone
+const claims = keeperOf(), watch = watchOf(), proposalsOf = (kp, w) => PRO.cardSource({ proposals: { cardsFor: (key) => kp.proposalsFor(key).map(SW.proposalCardBlock).filter(Boolean) }, dialogs: w });
 const cardsOfTrace = (tr) => ({ session } = {}) => (session && session._browserKey ? tr.chatCardsFor(session._browserKey) : []);
-const sources = (o) => { N.setBrowserCardSource(o ? cardsOfTrace(o.trace) : null); N.setWritesLostSource(o ? o.lost.cards : null); N.setProposalCardSource(o ? proposalsOf(o.keeper) : null); };
+const sources = (o) => { N.setBrowserCardSource(o ? cardsOfTrace(o.trace) : null); N.setWritesLostSource(o ? o.lost.cards : null); N.setProposalCardSource(o ? proposalsOf(o.keeper, o.watch) : null); };
 const handedCopy = { type: 'user', webui_copy: true, _fromWebui: true, msgId: 'w-9', cliUuid: uid(9), timestamp: at(9), message: { role: 'user', content: [{ type: 'text', text: 'bring the ladder' }] } };
 const handedFile = (state) => fs.writeFileSync(path.join(HANDED, HR.DIRNAME, SID + '.json'), J({ v: 1, frames: [{ msgId: 'w-9', state, at: T0 + 9000, copy: J(handedCopy) }] }));
 /** the history as the hub reads it, with the handed records its folder holds (src/session-store.js, the one drawer) */
@@ -400,6 +415,8 @@ s._normalizer.processLive(lostRec(3)); lost.note(lostRec(3), SID); await lost.fl
 for (const c of trace.chatCardsFor(KA)) N.feedBrowserCard(s, c);
 claims.blocked({ url: 'https://example.com/login', why: 'sign-in-refused', evidence: 'the page said no', tier: 2, browserKey: KA, sessionId: 's-a', sessionName: 'the shed' });
 for (const p of claims.proposalsFor(KA)) N.feedProposalCard(s, SW.proposalCardBlock(p));
+await watch.passkeyRegister({ profileId: P1, browserKey: KA, sessionId: 's-a', rpId: 'example.com', user: 'lamp' });
+for (const block of watch.passkeyCards(KA)) N.feedProposalCard(s, block);
 s._artifacts = AF.apply({}, { op: 'write', path: '/tmp/shed/report.html', host: '', at: T0 + 20000 }).rows;
 for (const r of Object.values(s._artifacts)) N.feedArtifactCard(s, AF.cardBlock(r));
 s._normalizer.processLive(user('bring the ladder', { _fromWebui: true, msgId: 'w-9', timestamp: at(9) }));
@@ -410,7 +427,7 @@ const byKind = (list) => { const m = new Map(); for (const c of list) { const k 
 const saidBy = (list) => list.map((c) => J(c.content)).sort();
 const LIVE_KEPT = KEPT.filter((r) => !r.unproved && r.kind !== 'notice/dropped');   // the counted line is only ever drawn from the ring: below
 const before = byKind(s._normalizer.messages), first = s._normalizer;
-sources({ trace, lost, keeper: claims });
+sources({ trace, lost, keeper: claims, watch });
 await N.rebuildHistory(s, 'S', await historyWithHanded(HANDED), {});
 const after = byKind(s._normalizer.messages);
 ok(s._normalizer !== first, 'the rebuild let the whole list go: a new manager stands');
@@ -431,12 +448,13 @@ for (const r of LIVE_KEPT) {
 }
 {
   // THE BOUNDS: the numbers are the stores' own, and past them the card is not there
-  const own = { groups: GC.RING_MAX, notices: NR.RING_BYTES, artifacts: AF.MAX_ROWS, proposals: SW.BLOCKED_KEEP_MAX, lost: WL.MAX_PER_CONVERSATION, handed: HR.FILE_MAX };
+  const own = { groups: GC.RING_MAX, notices: NR.RING_BYTES, artifacts: AF.MAX_ROWS, proposals: SW.BLOCKED_KEEP_MAX, lost: WL.MAX_PER_CONVERSATION, handed: Number((/^const HANDED_MAX = (\d+);/m.exec(src(H.STORES.handed.by)) || [])[1]), passkeys: Number((/if \(pkAsks\.size > (\d+)\)/.exec(src(H.STORES.passkeys.by)) || [])[1]) };
   const off = Object.entries(H.STORES).filter(([k, v]) => (k in own ? v.keeps !== own[k] : v.keeps !== null)).map(([k, v]) => `${k}: ${v.keeps} ≠ ${own[k]}`);
   ok(off.length === 0, 'each store\'s bound is the store\'s own number (a store with none says null)', off);
+  ok(/^const HANDED_FILE_MAX = 8 \* 1024 \* 1024;/m.test(src(H.STORES.handed.by)) && HR.FILE_MAX === 8 * 1024 * 1024 && /^const RECORD_COPY_MAX = 2 \* 1024 \* 1024;/m.test(src(H.STORES.handed.by)) && H.STORES.handed.unit.includes('8 MiB') && H.STORES.handed.unit.includes('2 MiB'), 'the handed records\' two other bounds are the wrapper\'s own (a file\'s bytes, a record\'s pictures)');
   const homes = new Set(PRODUCT), used = new Set(KEPT.map((r) => r.store));
   const adrift = Object.entries(H.STORES).filter(([k, v]) => !homes.has(v.by) || !used.has(k)).map(([k]) => k);
-  ok(adrift.length === 0 && KEPT.every((r) => !!H.STORES[r.store]), 'each store names a tracked writer and is the home of a row, each kept row names a store', adrift);
+  ok(adrift.length === 0 && KEPT.every((r) => !!H.STORES[r.store]), 'each store names a tracked file that keeps its bound and is the home of a row, each kept row names a store', adrift);
   const g = sessionOf();
   for (let i = 1; i <= GC.RING_MAX + 1; i++) N.feedGroupCard(g, groupMail(i, `word ${i}`));
   for (let i = 0; i < 3; i++) N.feedPeerCard(g, { fromName: 'VibeSpace', text: `notice ${i} ` + 'n'.repeat(100000), kind: 'notification' });
@@ -455,7 +473,7 @@ for (const r of LIVE_KEPT) {
 {
   // A HUB RESTART: a second instance reads the same folder; what a session keeps is in its meta or it is not
   ok(claims.landNow() === true, 'the claim is on disk before the second instance reads it');
-  const again = { trace: recorder(), lost: WL.create({ dataDir: DATA, log: () => {}, now: () => clock }), keeper: keeperOf() };
+  const again = { trace: recorder(), lost: WL.create({ dataDir: DATA, log: () => {}, now: () => clock }), keeper: keeperOf(), watch: watchOf() };
   const f = sessionOf();
   f._groupCards = JSON.parse(J(s._groupCards)); f._artifacts = JSON.parse(J(s._artifacts));   // as the meta gives them back
   handedFile('undelivered');
@@ -491,7 +509,8 @@ const STAYS = [
   ['message/waiting', 'queued', chipBy({ type: 'queue_changed', items: [{ msgId: 'w-5' }] })],
   ['message/waiting', 'handed over', chipBy(hand('handed'))],
   ['message/waiting', 'kept by a Stop', chipBy(hand('kept'))],
-  ['hook/stream', "the stream's own hook record", (w) => [L(1, sys('hook_response', { hook_name: 'PostToolUse:Bash', hook_event: 'PostToolUse', outcome: 'success', exit_code: 0, output: w }))]],
+  ['hook/other', 'a hook that failed, by a record no transcript was seen to hold', (w) => [L(1, attach({ type: 'hook_error', hookName: 'PostToolUse:Bash', hookEvent: 'PostToolUse', stderr: w }))]],
+  ['hook/other', "the stream's own hook record", (w) => [L(1, sys('hook_response', { hook_name: 'PostToolUse:Bash', hook_event: 'PostToolUse', outcome: 'success', exit_code: 0, output: w }))]],
   ['model-line', 'the first record', (w) => [L(1, sys('init', { model: 'claude-opus-5-5', permissionMode: 'default', slash_commands: [w] }))]],
   ['result-line', 'an error', (w) => [{ ...RAN, uuid: uid(1), subtype: 'error_max_turns', is_error: true, result: w }]],
   ['result-line', 'an interrupted turn', (w) => [{ ...RAN, uuid: uid(1), subtype: 'error_during_execution', is_error: true, result: w }]],
@@ -513,8 +532,8 @@ const chars = (v) => (typeof v === 'string' ? v.length : v && typeof v === 'obje
   const reached = new Map();
   for (const [kind, what, make, small] of STAYS) {
     const row = rowNamed.get(kind), of = (w) => live(make(w)).messages.filter((m) => kindOf(m) === kind), one = of('lit'), full = of(big), n = full.length ? chars(full[0].content) : -1;
-    const last = make('lit').at(-1), shape = last.type === 'system' ? 'system/' + last.subtype : last.type;
-    const absent = kind === 'unknown-fields' || !RS.SHAPES['claude:transcript:' + shape];
+    const last = make('lit').at(-1), inner = last.type === 'attachment' ? last.attachment.type : null, shape = last.type === 'system' ? 'system/' + last.subtype : inner ? 'attachment/' + inner : last.type;
+    const absent = kind === 'unknown-fields' || (inner ? !RS.ATTACHMENT_PAYLOADS[inner] : !RS.SHAPES['claude:transcript:' + shape]);
     reached.set(kind, Math.max(reached.get(kind) || 0, n));
     ok(row.home === 'stays' && one.length === 1 && full.length === 1 && absent && (row.most === null || n <= row.most), `«${kind}», ${what}: its maker draws one card${kind === 'unknown-fields' ? ' of all that grew' : `, no transcript is known to hold «${shape}»`}${small ? '' : `; ${n} characters from words of ${BIG}${row.most === null ? '' : ` (${row.most} at most)`}`}`, { one: one.length, full: full.length, shape, absent, n, most: row.most });
   }
@@ -534,6 +553,8 @@ console.log('— §6 the row of a card, the place of a card that stays');
   const text = { id: 'S:m:1', role: 'assistant', status: 'complete', content: [{ type: 'text', text: 'lit' }] };
   ok(kindOf(text) === 'text' && H.rowOf(text, { ids: false }) === H.NO_IDS && H.NO_IDS.home === 'stays', 'a card the file would give back stays where its agent stamps no record\'s id');
   ok(H.rowOf({ ...text, role: 'user', ownNotice: true }, { ids: false }).home === 'kept', '…and a card a store gives back is that store\'s for every agent');
+  const lostWord = { ...text, role: 'user', queueState: 'undelivered' };
+  ok(kindOf(lostWord) === 'message/undelivered' && H.rowOf(lostWord, { ids: false }) === H.NO_IDS && H.STORES.handed.ids === true, '…but for the records only the Claude wrapper writes: another agent\'s undelivered message stays');
   const kinds = H.ROWS.map((r) => r.kind);
   ok(new Set(kinds).size === kinds.length && H.ROWS.every((r) => H.HOMES.includes(r.home) && Object.isFrozen(r)) && Object.isFrozen(H.ROWS), `the table is closed: ${kinds.length} kinds, one row each, one of three homes, frozen`);
   const list = [{ srcLine: 4 }, { srcLine: null }, {}, { srcLine: 9 }, { srcLine: undefined }];
