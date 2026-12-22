@@ -22,6 +22,8 @@
 //      codex normalizer never floats, an ACP one only by its chip (restated by B-f3d9 U1 — it read «no harness but claude
 //      floats a message»); every card writer places through `_place`
 //   §10 the kept chip says what happens next — en / zh / ja
+//   §13 A FAILED CALL IS NOT AN OPEN ONE (B-54e3, 主开发 r15240): the live search walk's cursor passes every card that has ended — a call that
+//      failed, a turn cut short — and is held by an open one only; 5 000 cards after a failed call are not walked again. RED: the old rule's copy
 //   §14 B-f3d9 U1 (主开发 r9904 — the owner, in Antigravity: the agent seemed to have a message the page still called queued):
 //      THE ACP ROAD, one rule with the harness a descriptor, over the records the agy wrapper writes TODAY (a `user`
 //      record, queue_changed, queued_input, prompt_start, agent message chunks, a subagent's cards, prompt_end): a message
@@ -463,6 +465,61 @@ await guard('§13 m13', () => {
   for (let k = 0; k < 3; k++) { msgs.push({ id: 'new' + k, role: 'assistant', status: 'complete', content: [{ type: 'text', text: 'new ' + k }] }); flush(); }
   ok(S(walkedPerFlush) === S([12000, 1, 1, 1]) && S(indexed) === S(['new0', 'new1', 'new2']) && dropped === 12000, 'm13 after one capped (dropped) flush, each next flush walks only the card placed since — 3/3 new cards indexed; the dropped batch waits for the backfill, never re-walked and re-dropped at every flush', { walkedPerFlush, indexed, dropped });
   ok(gateOf(/cur\.walked\.add\(id\)/.test(read('src/server/search-index.js'))) && verdictOf(/walked: new Set\(\)/.test(read('src/server/search-index.js'))), '…and the hub\'s flushLive keeps that walked set (a dropped batch leaves `sent`, never `walked`)');
+});
+await guard('§13 a failed call', () => {
+  // B-54e3 (主开发 r15240, the judge's must 5): A FAILED CALL IS NOT AN OPEN ONE. The walk passed «complete» only, so the first failed
+  // call of a conversation held the cursor for good and every later flush walked every card after it again. The hub's flush (flushLive)
+  // over a list that counts the cards it is asked for; `prev` = the same flush over a copy of search-model.js with the rule taken back
+  const file = path.join(REPO, 'src/search-model.js'), SM = require(file);
+  const copy = { exports: {} };
+  new Function('require', 'module', 'exports', anchored(fs.readFileSync(file, 'utf8'), "const FINAL_STATES = Object.freeze(['complete', 'error', 'interrupted']);", () => "const FINAL_STATES = ['complete'];", '§13 a failed call: the old rule'))((x) => require(x.startsWith('.') ? path.join(REPO, 'src', x) : x), copy, copy.exports);
+  const hub = (W) => {
+    const cur = { from: 0, sent: new Set(), walked: new Set() };
+    return (msgs, afloat = 0) => {
+      const looked = new Set(), list = new Proxy(msgs, { get: (t, k) => { if (typeof k === 'string' && /^\d+$/.test(k)) looked.add(k); return t[k]; } });
+      const w = W.liveWalk(list, Math.min(cur.from, msgs.length), cur.sent, afloat, cur.walked);
+      for (const id of w.passed) cur.walked.add(id);
+      const ids = w.send.map((i) => msgs[i].id);
+      for (const id of ids) cur.sent.add(id);
+      cur.from = w.from;
+      return { ids, looked: looked.size, from: w.from };
+    };
+  };
+  const said = (id, status = 'complete') => ({ id, role: 'assistant', status, content: [{ type: 'text', text: 'words of ' + id }] });
+  const call = (id, status) => ({ id, role: 'tool', status, content: [{ type: 'tool_call', toolCallId: id, toolName: 'Bash', input: {} }] });
+  const tenth = (status) => [...Array.from({ length: 9 }, (_, i) => said('a' + i)), call('t', status), ...Array.from({ length: 5000 }, (_, i) => said('b' + i))];
+  const second = (W, status) => { const msgs = tenth(status), flush = hub(W), one = flush(msgs); msgs.push(said('n0'), said('n1'), said('n2')); const two = flush(msgs); return { one: one.ids.length, two: two.ids, looked: two.looked, from: two.from }; };
+  // the walk looks at the new cards and at the ONE card before its cursor (its step back)
+  for (const how of ['error', 'interrupted']) {
+    const now = second(SM, how), prev = second(copy.exports, how);
+    ok(now.one === 5010 && S(now.two) === S(['n0', 'n1', 'n2']) && now.looked === 4 && now.from === 5013, `a call that ended «${how}» at card 10 and 5 000 cards after it: the second flush looks at the 3 new cards (and the one before them), not at the 5 000`, now);
+    ok(S(prev.two) === S(['n0', 'n1', 'n2']) && prev.looked > 5000 && prev.from === 9, `…CONTROL («${how}»): with «complete» alone as the ended state the same flush looks at every card after the call, and its cursor stays at the call`, prev);
+  }
+  // an OPEN card still holds the cursor, and what it says late is still sent — a failed call before it does not
+  const msgs = [said('a0'), call('bad', 'error'), said('a1'), call('open', 'pending'), said('text', 'streaming'), said('a2')], flush = hub(SM), one = flush(msgs);
+  msgs[3].status = 'complete'; msgs[4].status = 'complete'; msgs.push(said('a3'));
+  const two = flush(msgs);
+  ok(S(one.ids) === S(['a0', 'bad', 'a1', 'a2']) && one.from === 3 && S(two.ids) === S(['open', 'text', 'a3']) && two.from === 7, '…an open call and a card still written hold the cursor as before (a failed call above them does not): each is sent once it has ended', { one, two });
+  const odd = hub(SM)([said('a0'), said('odd', 'a-word-of-tomorrow'), said('a1')]);
+  ok(odd.from === 1 && S(odd.ids) === S(['a0', 'a1']), '…a state the list does not know is open: it holds the cursor, its words wait', odd);
+  // the unread block at the tail: the cursor never passes it, whatever failed above
+  const held = [...tenth('error'), said('u0'), said('u1')], walk = hub(SM), first = walk(held, 2);
+  held.splice(5010, 0, said('above'));
+  const next = walk(held, 2);
+  ok(first.from === 5010 && S(next.ids) === S(['above']) && next.looked <= 4 && next.from === 5011, '…the two unread messages at the tail still hold the cursor: a card placed above them is sent at the next flush, with the 5 000 left alone', { first: first.from, next });
+  // the real manager's card of a failed call
+  const mm = createMessageManager('claude', 'mo-failed'), over = { now: hub(SM), prev: hub(copy.exports) }, last = {};
+  const step = () => { for (const k of ['now', 'prev']) last[k] = over[k](mm.messages, mm._afloat.length); };
+  for (const r of [R.queue(), R.send('A go', 'm-a'), R.running(), R.init(), R.toolUse('toolu_1'), R.toolResult('toolu_1', true), ...Array.from({ length: 30 }, (_, i) => R.said('line ' + i))]) { mm.processLive(r); step(); }
+  const at = mm.messages.findIndex((m) => m.role === 'tool' && m.status === 'error'), end = mm.messages.length - mm._afloat.length;
+  ok(at > 0 && end >= at + 30 && last.now.from === end && last.now.looked <= 4 && last.prev.from === at && last.prev.looked > 30, '…and over the claude manager\'s own cards: its failed call holds nothing (CONTROL: with the old rule the cursor stands at that call)', { at, end, now: last.now, prev: last.prev });
+  // a word a manager writes on a card is one the walk knows: ended, or one of the two open ones — else its card would hold the cursor for good
+  const OPEN = ['pending', 'streaming'];
+  const wordsOf = (src) => [...src.matchAll(/\brole: [^,\n]+,\s*status: ([^,\n]+)|\b(?:existing\.status|nextStatus) = ([^;\n]+)/g)].flatMap((m) => [...(m[1] || m[2]).matchAll(/(?:^|[?:(]\s*)'([^']+)'/g)].map((w) => w[1]));
+  const managers = ['src/message-manager.js', 'src/codex-message-manager.js', 'src/acp-message-manager.js', 'src/normalizers.js'].map(read);
+  const words = [...new Set(managers.flatMap(wordsOf))].sort(), strange = (list) => list.filter((w) => !SM.FINAL_STATES.includes(w) && !OPEN.includes(w));
+  ok(S(words) === S(['complete', 'error', 'interrupted', 'pending', 'streaming']) && strange(words).length === 0 && S(strange(wordsOf("this._create({ role: 'tool', status: ok ? 'complete' : 'failed', content: [] })"))) === S(['failed']), '…every state the managers write on a card is one the walk knows (three ended, two open); a new word is named here', words);
+  ok(gateOf(read('src/server/search-index.js').includes("const body = !cur.sent.has(m.id) && M.isFinal(m) ? M.textOf(m) : '';")), '…and the hub\'s flushLive asks the same rule for a card it sends again');
 });
 
 // ── §14 B-f3d9 U1 (主开发 r9904): THE ACP ROAD — the chat's order is the order the agent lived ──

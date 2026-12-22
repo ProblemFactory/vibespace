@@ -186,8 +186,15 @@ function rankRows(rows, { shown = HITS_SHOWN } = {}) {
   return [...groups.values()].map((g) => ({ key: g.key, sid: g.sid, host: g.host, best: g.best, hits: g.hits, more: g.all - g.hits.length }));
 }
 
+/** THE STATES IN WHICH A CARD's WORDS ARE FINAL (row B-54e3, 主开发 r15240, the judge's must 5): a tool call that FAILED and a turn cut
+ *  short are ended, not open — the walk passed only «complete», so the first failed call of a conversation held the cursor for good and
+ *  every later flush walked every card after it again. No state = final, as it always was; any other word (streaming, pending, one this
+ *  list does not know) is open. */
+const FINAL_STATES = Object.freeze(['complete', 'error', 'interrupted']);
+const isFinal = (m) => !m.status || FINAL_STATES.includes(m.status);
+
 /** THE LIVE FLUSH'S WALK (lane midturn-order r2 m6): which of a normalizer's cards to send now, and where the next flush
- *  starts. A card still open (streaming / pending) is skipped and holds the cursor at it; a card already sent is skipped.
+ *  starts. A card still open (isFinal says no) is skipped and holds the cursor at it; a card already sent is skipped.
  *  The cursor never passes the AFLOAT block (src/message-window.js — the person's messages the agent has not read sit at
  *  the end of the list, and every later card is inserted ABOVE them): an append-only cursor at the list's end never saw
  *  those inserts until the 30-minute backfill. `walked` (r4 m13) = the ids every earlier walk PASSED (sent or not — a
@@ -206,7 +213,7 @@ function liveWalk(msgs, from, sent, afloatCount = 0, walked = null) {
   const passed = [];
   for (let i = start; i < msgs.length; i++) {
     const m = msgs[i];
-    if (m.status && m.status !== 'complete') { if (firstOpen < 0) firstOpen = i; continue; }
+    if (!isFinal(m)) { if (firstOpen < 0) firstOpen = i; continue; }
     passed.push(m.id);
     if (sent.has(m.id)) continue;
     send.push(i);
@@ -214,4 +221,4 @@ function liveWalk(msgs, from, sent, afloatCount = 0, walked = null) {
   return { send, from: Math.min(firstOpen >= 0 ? firstOpen : msgs.length, floatStart), passed };
 }
 
-module.exports = { MAX_ROW_BYTES, liveWalk, MAX_ARTIFACT_BYTES, SNIPPET_SIDE, HITS_SHOWN, segment, termsOf, queryFor, highlightTerms, capUtf8, textOf, kindOf, htmlText, artifactTextOf, snippetOf, rankRows, isCjk };
+module.exports = { MAX_ROW_BYTES, liveWalk, isFinal, FINAL_STATES, MAX_ARTIFACT_BYTES, SNIPPET_SIDE, HITS_SHOWN, segment, termsOf, queryFor, highlightTerms, capUtf8, textOf, kindOf, htmlText, artifactTextOf, snippetOf, rankRows, isCjk };

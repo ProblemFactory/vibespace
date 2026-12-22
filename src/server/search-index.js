@@ -245,7 +245,7 @@ function create({ dataDir, homeDir = os.homedir(), workerFile = path.join(__dirn
         cur.sent.add(m.id);
       }
       for (const m of again) {   // S1: a card whose row's move failed, sent again under its present id (once, whatever the walk said)
-        const body = !cur.sent.has(m.id) && m.status === 'complete' ? M.textOf(m) : '';
+        const body = !cur.sent.has(m.id) && M.isFinal(m) ? M.textOf(m) : '';   // the walk's own rule (B-54e3): an ended card, however it ended
         if (!body) continue;
         outCards.push(m);
         out.push(rowOf(m, body));
