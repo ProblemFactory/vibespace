@@ -7329,6 +7329,10 @@ export default {
   "Model fallback detected ({from} → {to}), and \"Disable model fallback\" is on: this turn could not be stopped, because the stop did not reach the agent. It still runs.": "モデルのフォールバックを検出しました（{from} → {to}）。「モデルフォールバックを無効化」はオンですが、停止がエージェントに届かなかったため、このターンは止められませんでした。まだ動いています。", // 主开发 r15408 (e): the product's own stop, lost (src/server/usage-pool-engine.js maybeStopOnFallback)
   "Stop did not reach the agent: nothing was stopped. Press Stop again.": "停止はエージェントに届きませんでした：何も停止していません。もう一度「停止」を押してください。", // 主开发 r15374: a Stop no connection took (src/server/press-road.js)
   "The new permission mode did not reach the agent: it was not changed. Pick it again.": "新しい権限モードはエージェントに届きませんでした：変更されていません。もう一度選んでください。",
+  "The new model has not reached the agent yet: it goes with the next connection.": "新しいモデルはまだエージェントに届いていません：次に接続したときに送られます。", // 主开发 r15374 (9): a pick that waits (src/server/press-road.js WISHES)
+  "The new effort level has not reached the agent yet: it goes with the next connection.": "新しい推論強度はまだエージェントに届いていません：次に接続したときに送られます。",
+  "The new model is saved and shown here, but the running agent has not been told. Pick it again once this conversation is connected.": "新しいモデルは保存され、ここにも表示されていますが、実行中のエージェントにはまだ伝わっていません。この会話が接続されたら、もう一度選んでください。", // 主开发 r15421: no connection will come before the hub's next start
+  "The new effort level is saved and shown here, but the running agent has not been told. Pick it again once this conversation is connected.": "新しい推論強度は保存され、ここにも表示されていますが、実行中のエージェントにはまだ伝わっていません。この会話が接続されたら、もう一度選んでください。",
   "Ended — reason unknown (the CLI wrote a result VibeSpace does not recognise)": "終了——理由不明（CLI が書いた結果を VibeSpace が認識できません）",
   "Not run — the request was withdrawn or the turn ended before an answer": "未実行——リクエストが取り下げられたか、回答前にターンが終了しました",
   "Allowed too late — not run": "許可が遅すぎました——実行されていません",

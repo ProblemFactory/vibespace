@@ -112,6 +112,10 @@ console.log('— ③ a bridge that never spoke —');
   const b2 = await between(REAL), rb = await between(copyOf('into-the-replay', { [ROAD]: [['connected(session, road) && !(p.after && replaying(session, session.pty));', 'connected(session, road);']] }));
   ok(b2.at === '' && b2.lines === 'user,interrupt' && b2.codes === '', 'typed, healed, connected, then Stop before the replay: it waits for the words it was pressed after', b2);
   ok(rb.at === 'interrupt' && rb.lines === 'interrupt,user', 'RED (written at once): it overtakes them, and its second step ends the program in their turn', rb);
+  // the clock stands still while the first bridge speaks, the next is opened and the line is typed: one millisecond holds all three
+  const sameMs = async (K, ms) => { const now = Date.now, at = now(); let v; Date.now = () => at; try { v = inTurn(K); v.deaf(); opens(v); v.type('go on'); } finally { Date.now = now; } await until(() => v.lines() !== '', ms); v.done(); return v.lines(); };
+  const tie = await sameMs(REAL, 1500), rtie = await sameMs(copyOf('the-bare-time', { [ROAD]: [['const sentAt = Math.max(Date.now(), Number(session._ptyOpenedAt) || 0);', 'const sentAt = Date.now();']] }), 2 * HEAL_MS);
+  ok(tie === 'user' && rtie === '', 'typed over a new bridge in the millisecond of the old one\'s last byte: healed, and it goes; RED (the bare time): that byte counts as its answer and nothing heals', { tie, rtie });
 }
 
 console.log('— ④ the second time, only while its turn stands —');

@@ -118,13 +118,13 @@ check('auto-continue: an explicit key in the user\'s own inline --settings JSON 
   const readRepo = (f) => fs.readFileSync(path.join(path.dirname(new URL(import.meta.url).pathname), '..', f), 'utf8');
   const PIPED = /child = spawn\(cmd, spawnArgs, \{[^}]*stdio: \['pipe', 'pipe', 'pipe'\]/;
   const PTY = /child = pty\.spawn\(cmd, args,/;
-  const CHAT_ONLY = /sendToSession: \(id, s, text, carried\) => \{ try \{ const ad = adapterRegistry\.get\(s\.backend\); if \(!ad \|\| !s\.pty \|\| s\.mode !== 'chat'\) return false;/;
+  const CHAT_ONLY = /sendToSession: \(id, s, text, carried\) => \{ try \{ const ad = adapterRegistry\.get\(s\.backend\), [^;]{1,160}; if \(s\._moveHold\) return false; if \(!ad \|\| s\.mode !== 'chat' \|\| !IR\.takesNow\(s, id, road\)\) return false;/;
   check('premise: chat-wrapper spawns claude with a PIPED stdout (⇒ non-interactive ⇒ the CLI\'s continue cannot arm in chat)', verdictOf(PIPED.test(readRepo('data/bin/chat-wrapper.js'))));
   check('premise NEGATIVE CONTROL: a wrapper that handed claude a TTY/inherited stdout fails the pin', !PIPED.test("child = spawn(cmd, spawnArgs, { cwd: process.cwd(), env: process.env, stdio: 'inherit' });"));
   check('premise: pty-wrapper spawns claude on a real pty (⇒ interactive ⇒ the CLI\'s continue CAN arm in terminal sessions)', verdictOf(PTY.test(readRepo('data/bin/pty-wrapper.js'))));
   check('premise NEGATIVE CONTROL: a piped terminal spawn fails the pin', !PTY.test("child = spawn(cmd, args, { stdio: ['pipe', 'pipe', 'pipe'] });"));
   check('premise: VibeSpace\'s auto-resume delivers to CHAT sessions only (server.js sendToSession) — so OFF leaves terminal sessions with no automatic continue', verdictOf(CHAT_ONLY.test(readRepo('server.js'))));
-  check('premise NEGATIVE CONTROL: a sendToSession without the chat gate fails the pin', !CHAT_ONLY.test("sendToSession: (id, s, text, carried) => { try { const ad = adapterRegistry.get(s.backend); if (!ad || !s.pty) return false;"));
+  check('premise NEGATIVE CONTROL: a sendToSession without the chat gate fails the pin', !CHAT_ONLY.test("sendToSession: (id, s, text, carried) => { try { const ad = adapterRegistry.get(s.backend), IR = require('./src/server/input-road.js'), road = {}; if (s._moveHold) return false; if (!ad || !IR.takesNow(s, id, road)) return false;"));
   const HS = require(path.join(path.dirname(new URL(import.meta.url).pathname), '..', 'src/harness-settings.js'));
   // B-82b8: the row's words live in src/harness-settings-words.js — read through the join, the shape Settings shows
   const HSW = require(path.join(path.dirname(new URL(import.meta.url).pathname), '..', 'src/harness-settings-words.js'));

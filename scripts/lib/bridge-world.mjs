@@ -1,5 +1,5 @@
 // scripts/lib/bridge-world.mjs — ONE CONVERSATION OF THE REAL PRODUCT BEHIND BRIDGES A SUITE DRIVES (rows B-54e3 and its follow, 主开发 r15349 /
-// r15374): test-answer-road and test-press-road stand on it. The product's half is its own files: the bridge wiring, the healer and the ladder of
+// r15374): test-answer-road, test-press-road, test-wish-road and test-continue-road stand on it. The product's half is its own files: the bridge wiring, the healer and the ladder of
 // src/server/session-stdout.js, the stream readers, the normalizer, the asks' door, the presses' road, the typed message's sender. The suite's half:
 // node-pty's spawn (a bridge it connects, silences and ends) and the program behind it, which reads what a bridge forwards.
 // ON IMPORT, for the whole process: node-pty's spawn is the suite's; a wait of 500 ms or more runs FIFTY TIMES faster (`HEAL_MS` = more than one look
@@ -71,8 +71,8 @@ export const ROAD = 'src/server/input-road.js', SS = 'src/server/session-stdout.
   STREAM = 'src/server/stdout/claude-stream-json.js', CODEX_STREAM = 'src/server/stdout/codex-events.js', ACP_STREAM = 'src/server/stdout/acp-events.js', READERS = 'src/server/stdout/index.js', PRESS = 'src/server/press-road.js', TYPED = 'src/server/user-input.js', CLAUDE = 'src/adapters/claude-code.js';
 const { CodexAdapter } = require(path.join(REPO, 'src/adapters/codex.js'));
 export const N = require(path.join(REPO, 'src/normalizers.js')), H = require(path.join(REPO, 'src/helper-ask.js'));
-const codex = new CodexAdapter({}), load = (at) => { const adapter = new (require(at[CLAUDE]).ClaudeCodeAdapter)({ buffersDir: BUFFERS_DIR }); return { SS: require(at[SS]), HA: require(at[DOOR]), D: require(at[BYPASS]), PR: require(at[PRESS]), UI: require(at[TYPED]), adapter, adapterRegistry: { get: (b) => (b === 'codex' ? codex : adapter) } }; };
-export const REAL = load(Object.fromEntries([SS, DOOR, BYPASS, PRESS, TYPED, CLAUDE].map((f) => [f, path.join(REPO, f)])));
+const codex = new CodexAdapter({}), load = (at) => { const adapter = new (require(at[CLAUDE]).ClaudeCodeAdapter)({ buffersDir: BUFFERS_DIR }); return { SS: require(at[SS]), IR: require(at[ROAD]), HA: require(at[DOOR]), D: require(at[BYPASS]), PR: require(at[PRESS]), UI: require(at[TYPED]), adapter, adapterRegistry: { get: (b) => (b === 'codex' ? codex : adapter) } }; };
+export const REAL = load(Object.fromEntries([SS, ROAD, DOOR, BYPASS, PRESS, TYPED, CLAUDE].map((f) => [f, path.join(REPO, f)])));
 export const M = mutantCopies(NAME, REPO);
 /** the road's files as ONE closed world of copies, `edit` = {file: [[anchor, to], …]} */
 export function copyOf(tag, edit) {
@@ -129,3 +129,21 @@ export const askOf = (rid, tuid, extra = {}) => ({ type: 'control_request', requ
 export const cancelOf = (rid) => ({ type: 'control_cancel_request', request_id: rid });
 /** the question is asked, then its bridge is replaced by one that has not connected → that bridge */
 export const deafAfterAsk = (w, rid = 'R1', tuid = 'T1', b = bridge({ prog: w.prog })) => { w.ask(w.first, rid, tuid); return w.on(b); };
+const NAMED = { pid: noProcessPid(900), streaming: true, caps: { receipts: true } };
+/** test-wish-road and test-continue-road: a conversation whose wrapper names the lines it reads; `pick` = the ws case's own calls */
+export const conv = (K = REAL, { acks = 'named', sidecar = NAMED, ...more } = {}) => {
+  const w = world(K, { acks, sidecar, ...more }), A = K.adapter;
+  w.pick = (kind, v) => K.PR.pressWish(w.s, w.id, kind, kind === 'model' ? A.formatSetModel(v) : A.formatSetEffort(v));
+  w.deaf = () => w.on(bridge({ prog: w.prog }));
+  w.codes = () => w.told().map((t) => t[0]).join();
+  w.lines = () => w.prog.lines.map((l) => l.replace('set_model ', '').replace('apply_flag_settings', 'effort')).join();
+  return w;
+};
+/** every line the program reads, as it is (`prog.lines` keeps the kinds alone) */
+export const reads = (w, f) => { const read0 = w.prog.read; w.prog.read = (x, b) => { let r = null; try { r = JSON.parse(x); } catch { } if (r) f(r); read0(x, b); }; };
+/** the next bridges connect by themselves in the first moment of their life, before typed lines are replayed through them */
+export const opens = (w, then = () => { }) => setNextBridge(() => { const b = bridge({ prog: w.prog }); realTimeout(() => { b.connect(); then(); }, 1); return b; });
+/** …or end by themselves: a master that refuses */
+export const refuses = (w) => setNextBridge(() => { const b = bridge({ prog: w.prog }); realTimeout(() => b.end(), 1); return b; });
+/** a piece of a file by its two ends: gone ⇒ the suite says so */
+export const cut = (src, from, to) => { const a = src.indexOf(from), z = src.indexOf(to, a); if (a < 0 || z < 0) throw new Error(`not in the file: ${from}`); return src.slice(a, z); };

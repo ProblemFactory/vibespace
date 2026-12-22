@@ -144,4 +144,36 @@ function pressMode(session, sessionId, adapter, mode, by) {
     replaced: (written) => { if (!written) pend?.delete(id); } });   // an older press that never went: the last one wins
 }
 
-module.exports = { install, pressStop, dropStop, pressMode, notSaved, STOP_UNDELIVERED, MODE_UNDELIVERED };
+/**
+ * THE MODEL AND THE EFFORT (主开发 r15374 (9)): A WISH THAT STANDS. The pick is saved as the person's own at the press and its chip shows it; its
+ * line is never given up while the process lives: no bridge now ⇒ it goes at the next connect, however late, the last pick alone, and that it
+ * waits is said once. A model takes the place of one that still waits, so an effort judged for it stays behind it; an effort goes to the end, for
+ * it is judged for the model picked last. `effort-reset` is the line that
+ * puts the effort back to automatic, because the new model does not take it (src/effort-verdict.js) or because the person picked that (`picked`): a
+ * place of its own, always IN FRONT OF THE MODEL, for a CLI must not meet a pair it refuses. It takes an effort off that no program has read
+ * yet; one the person picks afterwards goes behind both.
+ * WHERE NO CONNECTION WILL COME (the ladder stopped, the attach failed and has no try left) that would be untrue: the wait is in memory, and only the hub's next start
+ * opens a bridge. Those say so by a code of their own: saved, not told, pick it again once it is connected.
+ */
+const WISHES = Object.freeze({
+  model: { code: 'model-waits', words: 'The new model has not reached the agent yet: it goes with the next connection.',
+    cut: { code: 'model-not-told', words: 'The new model is saved and shown here, but the running agent has not been told. Pick it again once this conversation is connected.' } },
+  effort: { code: 'effort-waits', words: 'The new effort level has not reached the agent yet: it goes with the next connection.',
+    cut: { code: 'effort-not-told', words: 'The new effort level is saved and shown here, but the running agent has not been told. Pick it again once this conversation is connected.' } },
+});
+/** Is this a conversation a pick can still reach: over a bridge, or once one is there again (the re-attach ladder, an attach that waits or failed)? */
+const takesWish = (session) => !!session && session.mode === 'chat' && !!(session.pty || session._ladder || session._attachFailed || typeof session._attachPending === 'function');
+function pressWish(session, sessionId, kind, line, { picked = false } = {}) {
+  if (!session || session.mode !== 'chat') return;
+  if (!deps) { session.pty?.write(line + '\n'); return; }
+  const id = idOf(line), reset = kind === 'effort-reset', wish = WISHES[reset && picked ? 'effort' : kind];
+  if (reset) dropPress(session, 'effort');
+  sendPress(session, line, deps.road, { sessionId, slot: kind, id, byId: id != null && namesLines(session, sessionId), keeps: true, inPlace: kind === 'model', ahead: reset ? 'model' : null, waits: (why, cut) => {
+    if (!wish) return;
+    const say = cut ? wish.cut : wish;
+    console.warn(`[${sessionId}] a pick (${say.code}) did not reach the program (${inJournal(why)}): ${cut ? 'no connection will come before the hub\'s next start' : 'it goes at the next connect'}`);
+    deps.broadcast(session, sessionId, { type: 'error', scope: 'action', code: say.code, sessionId, error: say.words, message: say.words });
+  }, lost: () => { if (wish) console.log(`[${sessionId}] a pick (${wish.code}) was not sent: the conversation ended`); } });
+}
+
+module.exports = { install, pressStop, dropStop, pressMode, pressWish, takesWish, notSaved, STOP_UNDELIVERED, MODE_UNDELIVERED, WISHES };

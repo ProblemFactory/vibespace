@@ -7330,6 +7330,10 @@ export default {
   "Model fallback detected ({from} → {to}), and \"Disable model fallback\" is on: this turn could not be stopped, because the stop did not reach the agent. It still runs.": "检测到模型回退（{from} → {to}），而「禁用模型 fallback」已开启：这一轮没能停下，因为停止没有送达 agent。它还在运行。", // 主开发 r15408 (e): the product's own stop, lost (src/server/usage-pool-engine.js maybeStopOnFallback)
   "Stop did not reach the agent: nothing was stopped. Press Stop again.": "停止没有送达 agent：什么都没有停下。请再按一次停止。", // 主开发 r15374: a Stop no connection took (src/server/press-road.js)
   "The new permission mode did not reach the agent: it was not changed. Pick it again.": "新的权限模式没有送达 agent：没有变更。请重新选一次。",
+  "The new model has not reached the agent yet: it goes with the next connection.": "新模型还没有送达 agent：下次连上时会送过去。", // 主开发 r15374 (9): a pick that waits (src/server/press-road.js WISHES)
+  "The new effort level has not reached the agent yet: it goes with the next connection.": "新的推理强度还没有送达 agent：下次连上时会送过去。",
+  "The new model is saved and shown here, but the running agent has not been told. Pick it again once this conversation is connected.": "新模型已保存，这里也已显示，但正在运行的 agent 还不知道。这个对话重新连上后，请再选一次。", // 主开发 r15421: no connection will come before the hub's next start
+  "The new effort level is saved and shown here, but the running agent has not been told. Pick it again once this conversation is connected.": "新的推理强度已保存，这里也已显示，但正在运行的 agent 还不知道。这个对话重新连上后，请再选一次。",
   "Ended — reason unknown (the CLI wrote a result VibeSpace does not recognise)": "已结束——原因未知（CLI 写下的结果 VibeSpace 无法识别）",
   "Not run — the request was withdrawn or the turn ended before an answer": "未执行——请求已被撤回，或回合在回答之前就结束了",
   "Allowed too late — not run": "允许得太晚——未运行",

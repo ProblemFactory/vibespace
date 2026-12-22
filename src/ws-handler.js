@@ -1376,7 +1376,8 @@ function registerWsHandler(wss, ctx) {
           { const s2 = activeSessions.get(data.sessionId); if (s2 && model) { s2._pickedModel = model; s2._pickedModelAt = Date.now(); if (data.model) s2._modelOrigin = 'chosen'; try { writeSessionMeta(s2.sockName, { ...readSessionMeta(s2.sockName), pickedModel: s2._pickedModel, pickedModelAt: s2._pickedModelAt, modelOrigin: s2._modelOrigin || null }, { durable: true }).then((ok) => { if (ok === false) { try { ws.send(JSON.stringify({ type: 'error', code: 'not-durable', scope: 'action', sessionId: data.sessionId, error: 'Saved, but not on disk yet — the storage has not written it (it is slow or failing). It stays in memory and is written when the storage can; a restart before then loses it.' })); } catch { } } }); } catch { } } }   // round 3 (smaller 6a): its promise is never dropped — a failure is said
           const session = activeSessions.get(data.sessionId);
           let lockSaid = null;   // the lock frame's promise, when this frame moved the lock (its broadcast waits for the durable write)
-          if (session?.pty && session.mode === 'chat' && (model || 'lock' in data)) {
+          const PRESS = require('./server/press-road.js');   // 主开发 r15374 (9): the pick is a wish that stands, a bridge there or not
+          if (PRESS.takesWish(session) && (model || 'lock' in data)) {
             const adapter = adapterRegistry.get(session.backend);
             try {
               // THE MODEL / EFFORT VERDICT (lane lg-providers, 主开发 r5749 (3)): CHANGING THE MODEL JUDGES THE EFFORT AGAIN — an effort the
@@ -1386,7 +1387,7 @@ function registerWsHandler(wss, ctx) {
                 const EV = require('./effort-verdict.js'), hz = (() => { try { return require('./harnesses').get(session.backend); } catch { return null; } })(), ui = hz && hz.ui;
                 const ev = EV.effortVerdict({ ui, levels: EV.declaredLevelsOf(ui), model, effort: session._effort });
                 if (EV.resetsOnModelChange(ev)) {   // one the model does not take, and ANY effort beside a model that fixes its own
-                  session.pty.write(adapter.formatSetEffort('') + '\n');
+                  PRESS.pressWish(session, data.sessionId, 'effort-reset', adapter.formatSetEffort(''));
                   session._effort = null; session._effortOrigin = 'chosen';
                   if (session.sockName) { try { writeSessionMeta(session.sockName, { ...readSessionMeta(session.sockName), effort: null, effortOrigin: 'chosen' }, { durable: true }); } catch { } }
                   const said = EV.effortSaid(ev, { model, name: String(session.name || '').slice(0, 80) || 'This conversation' });
@@ -1394,7 +1395,7 @@ function registerWsHandler(wss, ctx) {
                   try { broadcastActiveSessions(); } catch { }
                 }
               }
-              if (model && adapter?.formatSetModel) session.pty.write(adapter.formatSetModel(model) + '\n');
+              if (model && adapter?.formatSetModel) PRESS.pressWish(session, data.sessionId, 'model', adapter.formatSetModel(model));
               // Model LOCK v2 (#6, user-corrected semantics): fallback stays
               // ALLOWED — the lock records the TARGET model, and the server
               // re-pins it via set_model at every turn end where the served
@@ -1436,7 +1437,8 @@ function registerWsHandler(wss, ctx) {
 
         case 'set-effort': {
           const session = activeSessions.get(data.sessionId);
-          if (session?.pty && session.mode === 'chat' && data.effort != null) {
+          const PRESS = require('./server/press-road.js');
+          if (PRESS.takesWish(session) && data.effort != null) {
             const adapter = adapterRegistry.get(session.backend);
             if (adapter?.formatSetEffort) {
               // A level the harness's CLI does not have is REFUSED BY NAME (lane effort-menu-per-harness): the adapter
@@ -1458,7 +1460,7 @@ function registerWsHandler(wss, ctx) {
                 break;
               }
               try {
-                session.pty.write(effortLine + '\n');
+                PRESS.pressWish(session, data.sessionId, data.effort ? 'effort' : 'effort-reset', effortLine, { picked: true });
                 // remembered for attach restore — the CLI never reports effort
                 // back (claude), so the last COMMANDED value is what we show.
                 // Persisted in session meta so it survives server restarts.

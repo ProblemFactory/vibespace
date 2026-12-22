@@ -16,6 +16,7 @@
  *     heal and one more look, or the re-attach ladder's own end), `taken` (an Allow that had not gone, off by a later Stop or Deny).
  *   · A PRESS, UNTIL IT WAS READ (`sendPress`, 主开发 r15374): a Stop or a permission mode says the same thing when it is read twice, and it
  *     must not count as done before the program's wrapper said it read it — a Stop's second step ends the program.
+ *   · WHAT NOBODY PRESSED (`takesNow`, 主开发 r15421): the automatic continue waits nowhere. It goes where an answer would be written at once, or not.
  *
  * In memory only: after a hub restart the question of an unsent answer is still waiting and is asked again. WHAT THIS DOES NOT SEE: an answer
  * written into a bridge that HAD spoken and died since is healed and never written again (the typed message's rule: what a connected client
@@ -36,7 +37,9 @@ const BANNER_MS = 500;           // a bridge whose first bytes are not the attac
  */
 function watchStdin({ activeSessions, sessionId, session, ptyQuietSince, heal, owes = null }) {
   if (!session.socketPath) return;
-  const sentAt = Date.now();
+  // counted from THIS bridge's birth: a bridge opened in the millisecond of the last byte of the one before is born strictly after it (B-1217), so
+  // with the bare time a line typed in that same millisecond read the old bridge's byte as an answer, and nothing healed the new one
+  const sentAt = Math.max(Date.now(), Number(session._ptyOpenedAt) || 0);
   if (!owes) session._stdinAckReceived = false;
   const silent = () => activeSessions.get(sessionId) === session && (owes ? owes() : !session._stdinAckReceived   // this very session: another begun under its id meanwhile has a bridge and inputs of its own
     && ptyQuietSince(session, sentAt)); // no ack, and no byte came back (an old wrapper sends no ack, but the pty still speaks)
@@ -62,9 +65,18 @@ function watchStdin({ activeSessions, sessionId, session, ptyQuietSince, heal, o
 const owed = new WeakMap();   // session → [{line, still, sent, gone, lost, …}]: what no bridge has taken yet, in the order given
 const take = (session) => { const l = owed.get(session) || []; owed.delete(session); return l; };
 const waits = (session, a) => (owed.get(session) || []).includes(a);
+const standing = (session) => (owed.get(session) || []).filter((a) => a.keeps);   // the picks among them (`stay`)
+/** `a` waits: at the end, but a pick stands where its number says (`sendPress`), in front of the picks given after it. */
+function queue(session, a) {
+  const l = owed.get(session) || [], i = a.keeps ? l.findIndex((b) => b.keeps && b.no > a.no) : -1;
+  owed.set(session, i < 0 ? [...l, a] : [...l.slice(0, i), a, ...l.slice(i)]);
+}
 const codeOf = (err) => (err && (err.code || err.name)) || 'error';
-const tell = (fn, why) => { try { fn?.(why); } catch (err) { console.warn(`[answer] what became of an answer or a press was not told: ${(err && (err.code || err.name)) || 'error'}`); } };   // one that throws never stops the others, nor the bridge's own reader
+const tell = (fn, ...what) => { try { fn?.(...what); } catch (err) { console.warn(`[answer] what became of an answer or a press was not told: ${(err && (err.code || err.name)) || 'error'}`); } };   // one that throws never stops the others, nor the bridge's own reader
 
+/** Will no connection of this hub come any more? The re-attach ladder gave up, or a restored conversation could not be attached and has no try
+ *  left (`_attachPending`: its own retries, or its next use): nothing opens a bridge again before the hub's next start, and what waits is in memory. */
+const cutOff = (session) => !session.pty && !!((session._attachFailed && typeof session._attachPending !== 'function') || (session._ladder && session._ladder.stopped));
 /** Is it being ended, or ended and not proven gone, with no bridge left? (the healer's two marks, session-stdout reattachLocalPty) */
 const ending = (session) => !!session && !session.pty && !!(session._ending || session._endState);
 /** May a line be given to this conversation at all? → why not, or null. While the re-attach ladder runs it may (with a road): it waits for the
@@ -84,10 +96,10 @@ const connected = (session, { ptyQuietSince }) => !!session.pty && !session._lad
 
 /** `a` waits in `owed`, looked after until a bridge takes it or none will: one heal (`a.healed`), one more look. */
 function wait(session, a, { activeSessions, reattachLocalPty, ptyQuietSince }, sessionId) {
-  owed.set(session, [...(owed.get(session) || []), a]);
+  queue(session, a);
   const look = () => {
     const bridge = session.pty;   // the one this look began with
-    watchStdin({ activeSessions, sessionId, session, ptyQuietSince, owes: () => waits(session, a), heal: (why) => {
+    watchStdin({ activeSessions, sessionId, session, ptyQuietSince, owes: () => waits(session, a) && !a.said, heal: (why) => {   // `said`: a wish that stands, told to wait — nobody looks after it any more
       if (session._ladder && !session.pty) { look(); return; }   // between two tries of the re-attach ladder: it is bounded, and it tells its own end (giveUp)
       if (session.pty && session.pty !== bridge) { a.healed = true; look(); return; }   // another was opened since (the heal of an answer that waits beside this one, the ladder): it has a look of its own, never a second heal over it
       let again = false;
@@ -115,6 +127,26 @@ function sendAnswer(session, line, road, { sessionId, id = null, allow = false, 
   return true;
 }
 
+/**
+ * MAY A LINE NOBODY PRESSED GO NOW (the automatic continue, server.js sendToSession; 主开发 r15421)? Where an answer would be written at once, and no
+ * typed lines are still to go through this bridge. Else nothing is written, held or noted, and its asker tries again. In the typed message's hold
+ * it stood without an age: a heal hours later read it out IN FRONT of the person's next words, a turn nobody typed under a permission long
+ * past, and a Stop pressed meanwhile went behind it.
+ * The refusal looks after the bridge too, for nobody else may be writing into it: one that has said nothing since it was opened, for the detector's
+ * quiet time, is opened anew, once; a younger one may still be connecting. Judged again behind the bytes that wait to be read (`watchStdin`'s
+ * confirm has the reason): healed in front of its preamble, a bridge that did connect would have its typed lines sent twice.
+ */
+function takesNow(session, sessionId, road) {
+  if (connected(session, road) && !replaying(session, session.pty)) return true;
+  const bridge = session.pty, since = Number(session._ptyOpenedAt) || 0;
+  const silent = () => !!bridge && session.pty === bridge && !session._ladder && since > 0 && Date.now() - since >= STDIN_QUIET_MS && road.ptyQuietSince(session, since) && road.activeSessions.get(sessionId) === session;
+  if (silent()) setImmediate(() => {
+    if (!silent()) return;
+    try { road.reattachLocalPty(sessionId, session, 'Broken pty stdin detected (this bridge never spoke — an automatic continue was not written into it)'); } catch (err) { console.warn(`[${sessionId}] the re-attach for a continue that was not sent threw: ${(err && (err.code || err.name)) || 'error'}`); }
+  });
+  return false;
+}
+
 /** AN ALLOW THAT HAS NOT GONE IS TAKEN OFF (主开发 r15374): by a Stop pressed after it (every one), by a Deny on the same question (`id`).
  *  Nothing was given yet, so the later word stands; `taken(why)` is told. → how many */
 function takeBack(session, why, id = null) {
@@ -127,6 +159,7 @@ function takeBack(session, why, id = null) {
 // ── A PRESS, UNTIL THE WRAPPER SAYS IT READ IT (主开发 r15374; src/server/press-road.js: a Stop, the permission mode) ──
 const presses = new WeakMap();   // session → Map(slot → the press on its way): one a slot, the last one pressed
 const ackers = new WeakSet();    // the conversations whose wrapper was heard to say that it read a line
+let given = 0;                   // the presses given so far: the order the picks stand in (`queue`)
 
 /** The end of a press, told once: off every list. */
 function end(session, p, what, why) {
@@ -140,21 +173,36 @@ function end(session, p, what, why) {
 /** A wrapper that was never heard to say it read a line: any byte since the write counts, as watchStdin's rule has it. */
 const heardByBytes = (session, p, ptyQuietSince) => !p.byId && !ackers.has(session) && p.at > 0 && !ptyQuietSince(session, p.at + 1);
 
+/** A WISH THAT STANDS (`keeps`, 主开发 r15374 (9): the model, the effort): no bridge took it, or none that reads. It is not given up, it goes at
+ *  the next connect, however late (`heard`); that it waits is told once, and once more when no connection will come any more (`cutOff`). The
+ *  process ended ⇒ over, as any press. */
+function stay(session, p, why) {
+  if (presses.get(session)?.get(p.slot) !== p) return;
+  if (!waits(session, p)) queue(session, p);
+  const cut = cutOff(session);
+  if (!p.said || (cut && p.said !== 'cut off')) { p.said = cut ? 'cut off' : true; tell(p.told.waits, why, cut); }
+}
+
 /**
  * A LINE THAT MAY BE READ TWICE, AND IS DONE ONLY WHEN IT WAS READ. An answer is written once; a Stop or a mode says the same thing again. It
  * waits for a bridge as an answer does (`still`: judged again at the connect). Written, it is watched until the wrapper says it read it —
  * every wrapper answers each line at once; `byId` = this one names the line it read — and one that was not read goes ONCE more, through
  * the healed bridge, judged again. One a slot: the last press wins, an older one that waits is not sent.
  * What becomes of it is told in `told`: `went(heard)` at each write (`heard()` = was it read by now?), then ONE end: `heard` · `gone` (`still`
- * said no) · `lost(why)` · `replaced(written)` by a later press · `dropped(written)` by dropPress.
+ * said no) · `lost(why)` · `replaced(written)` by a later press · `dropped(written)` by dropPress. `keeps` = a wish that stands: `waits(why, cut)` in the
+ * place of `lost`, which it hears only when the process ended.
+ * WISHES GO IN THEIR ORDER (主开发 r15421 (c), r15447 (a)): one that replaces an unread one goes to the end, or takes its place (`inPlace`: a model,
+ * so that an effort picked for it stays behind it); one `ahead` of another's slot stands right in front of it; and a pick pressed on a bridge that
+ * stands goes behind those that still wait, never past them.
  */
-function sendPress(session, line, road, { sessionId, slot, id = null, byId = false, still = null, ...told }) {
+function sendPress(session, line, road, { sessionId, slot, id = null, byId = false, still = null, keeps = false, inPlace = false, ahead = null, ...told }) {
   if (!presses.has(session)) presses.set(session, new Map());
   const all = presses.get(session), older = all.get(slot), held = session._bridgeHeldInputs, { ptyQuietSince } = road;
   if (older) end(session, older, 'replaced', older.at > 0);
-  const p = { line, slot, id: id == null ? null : String(id), byId: !!byId && id != null, still, told, at: 0, healed: false, read: false,
+  const no = older && inPlace ? older.no : ahead && all.get(ahead) ? all.get(ahead).no - 0.5 : ++given;
+  const p = { line, slot, no, keeps, id: id == null ? null : String(id), byId: !!byId && id != null, still, told, at: 0, healed: false, read: false, said: false,
     after: !!(held && held.pty === session.pty && held.lines.length),   // typed lines this bridge has not forwarded were given before it: it follows them (`free`, `heard`)
-    gone: () => end(session, p, 'gone'), lost: (why) => end(session, p, 'lost', why) };
+    gone: () => end(session, p, 'gone'), lost: (why) => (keeps && why !== 'process-ended' ? stay(session, p, why) : end(session, p, 'lost', why)) };
   const mine = () => all.get(slot) === p, free = () => connected(session, road) && !(p.after && replaying(session, session.pty));
   const write = () => { try { if (p.still && !p.still()) { p.gone(); return; } session.pty.write(p.line + '\n'); } catch (err) { p.lost(codeOf(err)); return; } p.sent(); };
   p.sent = () => {   // it was written: here, or by `heard` at a connect
@@ -175,7 +223,14 @@ function sendPress(session, line, road, { sessionId, slot, id = null, byId = fal
     } });
   };
   all.set(slot, p);
-  if (free()) write(); else wait(session, p, road, sessionId);
+  const none = keeps && !!unreachable(session, road);   // asked first: an attach that still waits is opened by it
+  if (free()) {
+    if (!keeps || !standing(session).length) { write(); return; }
+    queue(session, p);
+    const l = standing(session);
+    owed.set(session, owed.get(session).filter((a) => !a.keeps));
+    pass(session, session.pty, l);
+  } else if (none) p.lost(ending(session) ? 'process-ended' : 'no connection'); else wait(session, p, road, sessionId);
 }
 
 /** A press that is not wanted any more (a Stop, once the person typed a new message): off the road. → was there one? */
@@ -198,8 +253,11 @@ function heard(session, pty, up) {
   if (session.pty !== pty) return;
   const behind = replaying(session, pty), all = take(session), later = all.filter((a) => a.after && behind);
   if (later.length) owed.set(session, later);
-  for (const a of all) {
-    if (later.includes(a)) continue;
+  pass(session, pty, all.filter((a) => !later.includes(a)));
+}
+/** Write them into this bridge, in their order, each judged again first. */
+function pass(session, pty, l) {
+  for (const a of l) {
     let went = false, why = null;
     try {
       if (a.still && !a.still()) { tell(a.gone); continue; }
@@ -219,4 +277,4 @@ function giveUp(session, why) {
   for (const a of l) tell(a.lost, why);
 }
 
-module.exports = { STDIN_QUIET_MS, STDIN_CONFIRM_MS, watchStdin, ending, unreachable, sendAnswer, takeBack, sendPress, dropPress, acked, heard, giveUp };
+module.exports = { STDIN_QUIET_MS, STDIN_CONFIRM_MS, watchStdin, ending, unreachable, sendAnswer, takesNow, takeBack, sendPress, dropPress, acked, heard, giveUp };

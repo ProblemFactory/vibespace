@@ -9015,6 +9015,12 @@ class ChatView {
         try { track('event', 'chat-action-refused', this._telemDetail(msg.code)); } catch {}
         return;
       }
+      // 主开发 r15374 (9): a pick that waits for the next connection is no refusal — the running line stays, the chip keeps the pick, one line says it
+      if (msg.code === 'model-waits') { this._renderers.appendSystem(t('The new model has not reached the agent yet: it goes with the next connection.')); return; }
+      if (msg.code === 'effort-waits') { this._renderers.appendSystem(t('The new effort level has not reached the agent yet: it goes with the next connection.')); return; }
+      // 主开发 r15421: no connection will come before the hub's next start
+      if (msg.code === 'model-not-told') { this._renderers.appendSystem(t('The new model is saved and shown here, but the running agent has not been told. Pick it again once this conversation is connected.')); return; }
+      if (msg.code === 'effort-not-told') { this._renderers.appendSystem(t('The new effort level is saved and shown here, but the running agent has not been told. Pick it again once this conversation is connected.')); return; }
       // row B-437e's follow (r6573 (4); 主开发 r11186 F6): a refused send — its words back, said ONCE by the box that sent it (no ✗
       // line); the typing line hides only in the window that sent it (another window of the conversation keeps its own)
       if (msg.code === 'send-refused') { if (this._giveRefusedBack(msg)) this._hideTyping(); return; }

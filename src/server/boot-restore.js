@@ -1876,6 +1876,7 @@ async function reprobePass(onlyKeys = null) {
 // restore attach takes the LOCAL road (`restore: true`), as the one-pass restore did (it ran before the device link was up): a
 // link that comes up mid-drain never sends the later survivors down the daemon road. An attach that throws (a refused fork) is
 // said and STAYS PENDING: its next use attaches it, and so do retries 2, 10 and 30 s on — a throw no longer stops the others.
+// Under a person's end none of the three roads attaches it (主开发 r15459).
 // ATTACH_BATCH = 8: the measured attach is ~1.1 ms of JavaScript a survivor plus its fork (localAttach 88 ms over 80) — eight a
 // turn stays an order of magnitude under the 250 ms boot law; the restore's own timing is said once, at the end.
 const ATTACH_BATCH = 8, ATTACH_RETRY_MS = [2000, 10000, 30000];
@@ -1886,10 +1887,14 @@ function drainSurvivorAttaches(queue, { tRestore, tBuilt, regTurns = null }) {
   if (!total) return;
   let batches = 0, longest = 0, attachMs = 0, used = 0, caught = 0;
   const release = (entry) => { entry.done = true; if (entry.timer) { clearTimeout(entry.timer); entry.timer = null; } if (entry[2]._attachPending === entry.pend) entry[2]._attachPending = null; };
+  const look = (entry, wait) => { entry.timer = setTimeout(() => { entry.timer = null; attach(entry); }, wait); if (entry.timer.unref) entry.timer.unref(); };
   const attach = (entry, { use = false } = {}) => {
     const [id, socketPath, session] = entry;
     if (entry.done) return;
     if (activeSessions.get(id) !== session || session.pty) { release(entry); return; }   // ended or replaced, or attached by another road
+    // 主开发 r15459: never under an end that is under way, nor on a row ENDED and not proven gone (the re-attach ladder's words, src/server/session-stdout.js
+    // ladderNext): a retry armed before the person's Terminate opened an attach the end had not named. Looked at again meanwhile: an end that broke clears its marks
+    if (session._ending || session._endState) { if (session._ending && !entry.timer) look(entry, ATTACH_RETRY_MS[Math.max(0, entry.tries - 1)]); return; }
     const cu = restoreCatchUp(session._restoreBuf);   // the SAME turn as the attach below (the round's law: one turn, as at the release)
     if (cu && cu.skipped && !session._restoreBuf.answers) console.warn(`[boot-restore] ${id}: what it wrote since the restore's read is not caught up — ${cu.skipped}`);   // B-54e3: an older wrapper's file, met half rewritten, is read again behind its answer — that gate says what it could not read
     // B-cd4b (the wrapper's hold): its fence reads on from where THIS catch-up's read ended (or the registration's, nothing written since)
@@ -1908,7 +1913,7 @@ function drainSurvivorAttaches(queue, { tRestore, tBuilt, regTurns = null }) {
       if (entry.timer) { console.warn(`[boot-restore] ${id}: the attach failed (${why}) — it stays pending: its next use attaches it, and its retry is armed already`); return; }
       const wait = ATTACH_RETRY_MS[entry.tries];
       console.warn(`[boot-restore] ${id}: the attach failed (${why}) — it stays pending: its next use attaches it${wait ? `, or a retry in ${wait / 1000} s` : ' (its retries are spent)'}`);
-      if (wait) { entry.tries++; entry.timer = setTimeout(() => { entry.timer = null; attach(entry); }, wait); if (entry.timer.unref) entry.timer.unref(); return; }
+      if (wait) { entry.tries++; look(entry, wait); return; }
       // the retries spent: the PERSON is told at the conversation (the card road a dead bridge's catch-up already has) — ONCE
       if (entry.carded) return;
       entry.carded = true;

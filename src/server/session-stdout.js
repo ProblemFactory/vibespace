@@ -534,15 +534,19 @@ function setupSessionPty(session, id, ptyProcess, { cleanupOnExit = true, catchU
     lad.gone = verdict === 'gone' ? lad.gone + 1 : 0;   // GONE counts only in a row: an owned master or no answer breaks the run
     if (lad.gone >= LADDER_GONE_MAX) { endGone(lad, tries); return; }
     if (tries <= 5) {
-      setTimeout(() => {
+      const again = () => {
         if (session.pty || activeSessions.get(id) !== session || session._ladder !== lad) return;
+        // 主开发 r15447: never under an end that is under way, nor on a row ENDED and not proven gone (reattachLocalPty's two marks): armed before
+        // the person's Terminate, it opened an attach the end had not named. Looked at again meanwhile: an end that broke clears its marks
+        if (session._ending || session._endState) { if (session._ending) setTimeout(again, 1000 * tries); return; }
         let once = false;
         const notStarted = () => { if (once) return; once = true; session._reattachAttempts = (session._reattachAttempts || 0) + 1; ladderNext(lad, session._reattachAttempts, 'not-started'); };
         let began = false;
         // repaint: this is a RE-attach — replay the buffer so clients aren't left blank (dtach replays nothing; shells never repaint)
         if (session.socketPath && fs.existsSync(session.socketPath)) { try { attachToDtach(id, session.socketPath, session, { repaint: true, onNotStarted: notStarted }); began = true; } catch { } }
         if (!began) notStarted();
-      }, 1000 * tries);
+      };
+      setTimeout(again, 1000 * tries);
       return;
     }
     // the release's stop (five tries, a master that is not proven gone): the session STAYS, never ended — said by name to a send

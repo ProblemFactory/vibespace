@@ -465,22 +465,35 @@ try {
     // chain shows as these words gone, not as more tries). RED: the chain's guard taken away ⇒ the two uses arm their own
     // retries (the words gone); the card's guard taken away ⇒ a second card at the use after the chain is spent
     const N5 = require(path.join(REPO, 'src/normalizers'));
-    const chain = async (BRm, tag) => {
+    // AND UNDER AN END (主开发 r15459): two more whose FIRST attach throws, so each has a retry armed when a person's Terminate marks it — one
+    // while its end runs (`_ending`), one that was ended and is not proven gone (`_endState` alone). Nothing attaches to either, by its retry or
+    // by a use; the end that breaks clears its marks, and that one's retry attaches it. RED: the condition taken away (the release)
+    // THE WAITS ARE FACTS, not times: the chain is spent at the sixth try, the ended end's retry at its second; one tail after them, longer than
+    // the longest retry (60 ms), for the try that must not come
+    const chain = async (BRm, tag, { red = false } = {}) => {
       const cards = []; const feed0 = N5.feedPeerCard; N5.feedPeerCard = (s, c) => { cards.push(c && c.text); return true; };
       try {
         let tries = 0; let bad = null;
-        const X = instance(BRm, dataDir(tag), { onAttach: (id) => { if (id === bad) { tries++; throw new Error('spawn EAGAIN (planted, always)'); } } });
-        const socks = Array.from({ length: 3 }, (_, i) => X.add(400 + i)); bad = socks[1].id;
+        const asked = new Map();
+        const X = instance(BRm, dataDir(tag), { onAttach: (id) => { asked.set(id, (asked.get(id) || 0) + 1); if (id === bad) { tries++; throw new Error('spawn EAGAIN (planted, always)'); } if ((id === way || id === left) && asked.get(id) === 1) throw new Error('spawn EAGAIN (planted, once)'); } });
+        const socks = Array.from({ length: 5 }, (_, i) => X.add(400 + i)), way = socks[3].id, left = socks[4].id; bad = socks[1].id;
         await logged(async () => X.api.restoreSessions());
-        const s1 = X.activeSessions.get(bad);
+        const s1 = X.activeSessions.get(bad), sWay = X.activeSessions.get(way), sLeft = X.activeSessions.get(left);
+        const armed = [asked.get(way), asked.get(left)].join() === '1,1' && typeof sWay._attachPending === 'function' && typeof sLeft._attachPending === 'function';
+        Object.assign(sWay, { _ending: new Promise(() => { }), _endState: 'ending' }); Object.assign(sLeft, { _ending: null, _endState: 'not-proven-gone' });   // as src/ws-handler.js endSessionBody writes them
+        if (sLeft._attachPending) sLeft._attachPending();   // a use: any page frame that names the row asks it
         const u2 = await logged(async () => { s1._attachPending(); s1._attachPending(); });   // two uses while the first retry is armed
         const armedSaid = (u2.lines || []).filter((l) => /its retry is armed already/.test(l));
-        await logged(() => new Promise((r) => setTimeout(r, 400)));                  // the shortened chain runs out
+        await logged(() => until(() => (red ? asked.get(way) > 1 && asked.get(left) > 1 : tries > 5), 3000));   // the shortened chain runs out (the red copy: both are attached under their end)
+        const under = { armed, way: asked.get(way), left: asked.get(left), waits: typeof sWay._attachPending === 'function' };
+        Object.assign(sWay, { _ending: null, _endState: null });                     // the end broke: both marks cleared (endSessionSettled)
         await logged(async () => { s1._attachPending(); });                          // a use after the chain is spent
-        await logged(() => new Promise((r) => setTimeout(r, 150)));
-        return { tries, cards: cards.length, pending: typeof s1._attachPending === 'function', failed: s1._attachFailed || null, armedSaid: armedSaid.length, uses: (u2.lines || []).slice(0, 2) };
+        await logged(async () => { if (red) return; await until(() => asked.get(way) > 1, 3000); await sleep(90); });
+        under.then = asked.get(way); under.attached = X.attached.includes(way); under.leftAttached = X.attached.includes(left);
+        return { under, tries, cards: cards.length, pending: typeof s1._attachPending === 'function', failed: s1._attachFailed || null, armedSaid: armedSaid.length, uses: (u2.lines || []).slice(0, 2) };
       } finally { N5.feedPeerCard = feed0; }
     };
+    const UNDER_END = "    if (session._ending || session._endState) { if (session._ending && !entry.timer) look(entry, ATTACH_RETRY_MS[Math.max(0, entry.tries - 1)]); return; }\n";
     const SHORT = (src) => anchored(src, 'ATTACH_RETRY_MS = [2000, 10000, 30000]', 'ATTACH_RETRY_MS = [20, 40, 60]', 'b-cd4b-short');
     const cg = await chain(require(M.write('src/server/boot-restore.js', SHORT(brSrc), 'cd4b-short')), 'chain');
     const noChain = anchored(SHORT(brSrc), "      if (entry.timer) { console.warn(", "      if (false) { console.warn(", 'b-cd4b-no-chain-guard');
@@ -489,6 +502,10 @@ try {
     ok(cg.tries === 7 && cg.cards === 1 && cg.armedSaid === 2 && gateOf(cg.pending) && verdictOf(/spawn EAGAIN/.test(cg.failed || '')),
       `ONE CARD, ONE CHAIN: an attach that always throws — 1 batch + 2 uses while its retry is armed + 3 retries + 1 use after = ${cg.tries} tries, ${cg.cards} card; each use said it armed none (${JSON.stringify(cg.uses)}); it stays pending, its failure named`, cg);
     ok(cr1.armedSaid === 0 && cr2.cards > 1, `RED: the chain's guard away ⇒ each failed use arms its own retry (none says it armed none: ${JSON.stringify(cr1.uses)}); the card's guard away ⇒ a card again (${cr2.cards} cards)`, { cr1, cr2 });
+    ok(gateOf(cg.under.armed) && cg.under.way === 1 && gateOf(cg.under.waits) && cg.under.then === 2 && gateOf(cg.under.attached) && cg.under.left === 1 && cg.under.leftAttached === false,
+      `UNDER AN END: a retry armed before the Terminate attaches nothing while the end runs (${cg.under.way} try, the one before it), and once the end broke and its marks were cleared it attaches (${cg.under.then} tries); a row ended and not proven gone is attached by neither its retry nor a use (${cg.under.left} try)`, cg.under);
+    const cr3 = (await chain(require(M.write('src/server/boot-restore.js', anchored(SHORT(brSrc), UNDER_END, '', 'b-cd4b-under-an-end'), 'cd4b-under-an-end')), 'chain-red3', { red: true })).under;
+    ok(gateOf(cr3.armed) && cr3.way === 2 && cr3.left === 2 && gateOf(cr3.leftAttached), `RED (the release: a retry asks for the row and its bridge alone): both are attached under their end (${cr3.way} and ${cr3.left} tries)`, cr3);
     // THE DOOR: the real sender, a chat survivor whose attach still waits
     const UI_HOOK = "    if (!session.pty && typeof session._attachPending === 'function') session._attachPending();";
     const uiSrc = fs.readFileSync(path.join(REPO, 'src/server/user-input.js'), 'utf8');
