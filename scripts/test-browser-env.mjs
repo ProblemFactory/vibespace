@@ -859,7 +859,7 @@ const webmcpRun = async (Kmod, tag, userCfg, { bare = false } = {}) => {
       if (road === 'boot') others();
       await k.boot();
       const adopted = ids.map((id) => R()[id].state).join();
-      if (road === 'view') { others(); await k.streamPortFor(BST.streamTargetFor({ browserKey: w.key, envPairs: w.pairs })); await k.streamPortFor({ kind: 'profile', profileId: w.named, ns: w.nsNamed, sessionName: `vs-${w.key}` }); }
+      if (road === 'view') { others(); await k.streamPortFor(BST.streamTargetFor({ browserKey: w.key, envPairs: w.pairs })); await k.streamPortFor({ ok: true, kind: 'profile', profileId: w.named, ns: w.nsNamed, sessionName: `vs-${w.key}` }); }
       return { launched: w.stamps, adopted, states: ids.map((id) => R()[id].state).join(), stamps: stampsOf(k, w), answers: answersOf(k, w) };
     } finally {
       ids.forEach((id, i) => Object.assign(R()[id], { pid: pids[i], state: 'ready' }));   // each its own number again, for the Stop that ends it
