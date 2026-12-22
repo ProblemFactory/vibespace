@@ -286,7 +286,7 @@ console.log('§2c THE TABLE THROUGH THE JUDGE WITH THE REAL CHILD on scratch fol
 const H8 = require(path.join(REPO, 'src/harnesses/antigravity.js'));
 const realRun = async (bin, args) => { const r = spawnSync(bin, args, { encoding: 'utf8', timeout: 30000, env: { PATH: process.env.PATH || '/usr/bin:/bin', LANG: 'C.UTF-8' } }); return { started: true, code: r.status, stdout: String(r.stdout || '') }; };
 const INDEX_SQL = "CREATE TABLE IF NOT EXISTS `conversation_summaries` (`conversation_id` text,`title` text NOT NULL DEFAULT \"\",`preview` text NOT NULL DEFAULT \"\",`step_count` integer NOT NULL DEFAULT 0,`last_modified_time` datetime NOT NULL,`workspace_uris` text NOT NULL,`status` text NOT NULL DEFAULT \"\",`parent_conversation_id` text NOT NULL DEFAULT \"\",`nesting_depth` integer NOT NULL DEFAULT 0,`last_user_input_time` datetime NOT NULL,PRIMARY KEY (`conversation_id`))";
-function realWorld(tag, { durable = null, accts = accounts, door = null, run = null, inFlight = () => false, home = null, holder = S, judgeMod = null } = {}) {   // judgeMod: a patched copy of the judge (a red control)
+function realWorld(tag, { durable = null, accts = accounts, door = null, run = null, inFlight = () => false, home = null, holder = S, judgeMod = null, unlisted = false } = {}) {   // judgeMod: a patched copy of the judge (a red control)
   const d = dataOf('real-' + tag);
   const root = (acct) => path.join(d, 'agy-subs', acct);
   // slice 1b: `home` = a stand-in of the hub's home — the machine's own login's store ('subscription'), no mark (the own-root road)
@@ -310,7 +310,7 @@ function realWorld(tag, { durable = null, accts = accounts, door = null, run = n
   };
   CH.configure({ dataDir: d, writer: null, log: quiet, ...(durable ? { durable } : {}) });
   const calls = [];
-  const J = (judgeMod || CM).create({ dataDir: d, accounts: accts, activeSessions: new Map(), log: quiet, heldNow: async (b, id) => RS.heldAccountOf(b, id, [stoppedRow(id, holder)]), inFlight,
+  const J = (judgeMod || CM).create({ dataDir: d, accounts: accts, activeSessions: new Map(), log: quiet, heldNow: unlisted ? (b, id) => RS.heldAccountOfNow(b, id, { rows: [], stopped: async () => [], holders: (x) => require(path.join(REPO, 'src/agy-discover.js')).holdersOf(x, d) }) : async (b, id) => RS.heldAccountOf(b, id, [stoppedRow(id, holder)]), inFlight,   // unlisted: no row of the list names it, as the product's list leaves a «self» row out
     keptOf: async () => null, follow: async () => true, run: async (bin, args) => { calls.push(args[1]); return run ? run(bin, args) : realRun(bin, args); }, usageDoor: door, usageBoundMs: 2000, safeFs: door0, ...(home ? { homeDir: home } : {}) });
   const has = (acct, id) => ({ db: fs.existsSync(path.join(store(acct), 'conversations', id + '.db')), brain: fs.existsSync(path.join(store(acct), 'brain', id)) });
   const mv = (id, what) => fs.renameSync(path.join(store(S), what === 'db' ? 'conversations' : 'brain', what === 'db' ? id + '.db' : id), path.join(store(T), what === 'db' ? 'conversations' : 'brain', what === 'db' ? id + '.db' : id));
@@ -497,6 +497,13 @@ for (const [cause, acct] of [['target-pooled', { id: T, name: 'Home T', backend:
     const x = await cutOf('sub-cut-' + how, how);
     ok(x.r.code === 'is-sub-agent' && x.r.said === `${want} It stays on Work S.` && x.row.state === 'held' && x.row.holder === S && x.at.S.db && x.at.S.brain && !x.at.T.db && !x.at.T.brain, `a cut move of a sub-agent (${how}) with nothing under the target goes back, said in the check's own words`, x);
   }
+  // …and as a person meets it: the list has NO row of a «self» conversation, its own files say the account it stands under (routes/sessions heldByFiles)
+  const U = realWorld('sub-self-unlisted', { unlisted: true }), UC = ID(); U.conv(UC, { agent: 'self' });
+  const ur = await U.J.move({ backend: B, id: UC, to: T });
+  ok(ur.code === 'is-sub-agent' && ur.said === `${SAID} It stays on Work S.` && U.H.rowOf(B, UC) === null && U.has(S, UC).db, 'a «self» conversation no list row names, pressed from a window still open on it: the same sentence, never «which account holds it cannot be told»', ur);
+  const many = judge('refusal-words', { opts: { heldNow: async () => ({ refuse: '2 accounts', code: 'resume-two-holders', i18n: { key: '{n} accounts', params: { n: 2 } } }) } });
+  const mr = await many.J.move({ backend: B, id: ID(), to: T });
+  ok(mr.code === 'resume-two-holders' && mr.said === '2 accounts' && mr.parts.length === 1 && mr.parts[0].key === '{n} accounts' && mr.parts[0].params.n === 2 && many.calls.child.length === 0, 'a refusal of the seam keeps its key and params to the page (said in the reader\'s language)', mr);
   const bare = await cutOf('sub-cut-red', 'self', BARE);
   ok(bare.r.said.includes('«{parent}»'), 'RED: chosen at the check alone, the settled row said the sentence with its place for the parent left open', bare.r);
   const held = await cutOf('sub-cut-over', 'untitled', null, true);

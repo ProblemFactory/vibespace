@@ -1312,9 +1312,31 @@ function heldAccountOf(backend, id, rows = _heldRows) {
   // own login — boot-restore stoppedSessions, as agy-discover's rows say it), so this seam AND the page's verdict read one account
   return accountBoundOf(backend) ? { refuse: NO_TRANSCRIPT_HERE } : null;
 }
+/** THE CONVERSATION's OWN FILES ANSWER WHERE NO ROW DOES (report fb-17e12f6c47's follow, lane bl-storage): an account-bound harness's list
+ *  leaves conversations out (a sub-agent's row, one past its cut), and a page can still hold such a one open. «No row» then sent its resume to
+ *  the default login, whose store does not hold it. The harness's own lookup (`store.holders`: one stat a store, off the loop,
+ *  bounded) → {accountId} of the one store that holds it | {refuse} by name (a store not read; more than one copy) | null (none holds it, or a
+ *  harness with no such lookup: as before). */
+const i18nKey = (k) => k;   // marks a dictionary key (the i18n check reads it)
+const HOLDERS_LATE = i18nKey('The account that holds this conversation cannot be told yet — the account stores did not answer in time; nothing was started.');
+const HOLDERS_NOT_READ = i18nKey('The account that holds this conversation cannot be told yet — {n} of the account stores could not be read; nothing was started.');
+const HOLDERS_MANY = i18nKey('{n} accounts each hold a copy of this conversation, so the one to resume it on cannot be told; nothing was started.');
+async function heldByFiles(backend, id, holders = null) {
+  if (!accountBoundOf(backend)) return null;
+  let r = null;
+  try { const st = require('../harnesses').get(backend || 'claude')?.store, ask = holders || (st && typeof st.holders === 'function' ? (x) => st.holders(x) : null); r = ask ? await ask(String(id)) : null; } catch { r = null; }
+  if (!r || !Array.isArray(r.holders)) return null;
+  const no = (code, key, params) => ({ refuse: fillWords(key, params), code, i18n: { key, params } });
+  if (Array.isArray(r.unread) && r.unread.length) return r.timedOut ? no('resume-holder-unknown', HOLDERS_LATE, {}) : no('resume-holder-unknown', HOLDERS_NOT_READ, { n: r.unread.length });
+  if (r.holders.length > 1) return no('resume-two-holders', HOLDERS_MANY, { n: r.holders.length });
+  return r.holders.length ? { accountId: r.holders[0] || 'subscription' } : null;   // null in the list = this machine's own login
+}
+async function heldAccountOfNow(backend, id, { holders = null, ...opts } = {}) {
+  return (await heldRowNow(backend, id, opts)) || heldByFiles(backend, id, holders);
+}
 /** B-a5a4 (3): the seam's question before the first /api/sessions sweep (an automation's create at boot): the kept copies
  *  themselves (boot-restore stoppedSessions) — never «no row» because no page asked yet. */
-async function heldAccountOfNow(backend, id, { rows, merged, stopped = _stoppedOf, boundMs = 2000 } = {}) {
+async function heldRowNow(backend, id, { rows, merged, stopped = _stoppedOf, boundMs = 2000 } = {}) {
   // r1 (the lane's read): ALWAYS the kept copies as they stand now, over the last sweep's rows — a hub no page asks keeps its
   // boot sweep's rows for hours (a copy the re-probe kept later, a conversation stopped since, unseen); bounded, never a hang
   const swept = rows === undefined ? _sweptStopped : rows;
