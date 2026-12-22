@@ -450,14 +450,19 @@ console.log('⑦ unit 2b: the owner watches a linked holder — the keeper\'s as
   // picture's ticket (r8932 (2)) — and an input from a viewer who does not drive (refused by the same name: its verdict is no input)
   const WATCH_MSGS = [{ type: 'dialog-answer', accept: true }, { type: 'tab-act', act: 'close', targetId: 'x' }, { type: 'prompt-answer', id: 'p' },
     { type: 'watch-tab', targetId: 'A'.repeat(32) }, { type: 'passkey-cancel' }, { type: 'passkey-retry' }, { type: 'x-ticket' }];
-  /** a holder's viewer on `br` sends every drive / answer / tab / ticket message and a pane report → what came back and what moved */
-  const watchOnly = async (br, v) => {
+  /** a holder's viewer on `br` sends every drive / answer / tab / ticket message and a pane report → what came back and what moved.
+   *  主开发 r14965: the RED's answers never reach the count, so its wait ends on a fact, not on the 2 s: a ping sent after the messages is
+   *  answered after the bridge has handled each of them (one socket, in order; it answers a message in the same turn). Neither the count
+   *  nor the ping's answer in the bound: NOT FORMED, a harness line, never the leg's verdict (r14846) */
+  const watchOnly = async (br, v, { red = false } = {}) => {
     const before = v.got.length, up0 = upGot.length;
     for (const m of WATCH_MSGS) v.ws.send(JSON.stringify(m));
     v.ws.send(JSON.stringify({ type: 'input', ev: { type: 'key', key: 'a' } }));
     v.ws.send(JSON.stringify({ type: 'fit', width: 800, height: 600, dpr: 1, visible: true, claim: true }));
+    let handled = false; if (red) { v.ws.once('pong', () => { handled = true; }); v.ws.ping(); }
     const all = () => v.got.slice(before).filter((m) => m.type === 'refused');
-    await until(() => (all().length >= WATCH_MSGS.length + 1 ? true : null), 2000);
+    const came = await until(() => (handled || all().length >= WATCH_MSGS.length + 1 ? true : null), red ? 10000 : 2000);
+    if (red && !came) ok(false, 'THE SCENE (d) RED NOT FORMED: neither its refusals nor the answer to the ping after its messages came in 10000 ms — a harness line, never the leg\'s verdict');
     await sleep(300);
     const refused = all(), named = refused.filter((m) => m.code === 'watch_only'), other = refused.filter((m) => m.code !== 'watch_only');
     const rel = br._relays.get(`holder:${HOLDER}|${w.own.id}`);
@@ -472,7 +477,7 @@ console.log('⑦ unit 2b: the owner watches a linked holder — the keeper\'s as
     const Bw = M.load('src/server/browser-stream.js', anchored(BSRC, blk, '', 'u2b-no-watch-only'), 'u2b-no-watch-only');
     const bw = bridgeOf(Bw); const pw = await serve(bw);
     const vw = await open(pw, HQ, page(pw)); await until(() => vw.got.find((m) => m.type === 'hello'), 3000);
-    const r = await watchOnly(bw, vw);
+    const r = await watchOnly(bw, vw, { red: true });
     ok(r.refused < WATCH_MSGS.length || r.fits > 0, 'RED (the bridge without its holder block): a holder\'s window is no longer refused a tab act / another tab / a ticket, or keeps a pane — (d) reads it', r);
     if (vw.ws) vw.ws.close(); bw.shutdown();
   }
@@ -498,12 +503,17 @@ console.log('⑦ unit 2b: the owner watches a linked holder — the keeper\'s as
   // r8932 (5): THE WATCH ENDS BY THE EVENT — the lease's own event, or an upstream that closed first — in the unit's words; no timer
   const ENDED = 'the linked VibeSpace\'s use of this profile ended';
   const BSRC5 = fs.readFileSync(path.join(REPO, 'src/server/browser-stream.js'), 'utf8');
-  /** a holder's watch on `br`, then `act` → the end it was told (null: none) */
+  /** a holder's watch on `br`, then `act` → the end it was told (null: none). 主开发 r14965: the words are sent before the socket's close, on
+   *  that socket: a viewer closed without them is told nothing more, so the wait ends there (it was the red's whole 3 s); neither the words
+   *  nor the close in the bound: NOT FORMED, a harness line (r14846) */
   const endBy = async (br, pp, act) => {
     live = true; const n0 = ups.length;
     const v = await open(pp, HQ, page(pp)); await until(() => v.got.find((m) => m.type === 'hello'), 3000); await until(() => ups.length > n0 ? true : null, 3000);
+    let closed = false; if (v.ws) v.ws.once('close', () => { closed = true; });
+    const told = () => v.got.find((m) => m.type === 'status' && m.state === 'ended') || null;
     const up0 = upGot.length; await act(ups[ups.length - 1]);
-    const e = await until(() => v.got.find((m) => m.type === 'status' && m.state === 'ended'), 3000);
+    if (!await until(() => (told() || closed ? true : null), 3000)) ok(false, 'THE SCENE (e) NOT FORMED: neither the watch\'s end nor its socket\'s close came in 3000 ms — a harness line, never the leg\'s verdict');
+    const e = told();
     if (v.ws) { try { v.ws.close(); } catch { /* closed */ } }
     return { error: e ? e.error : null, upstreamSaid: upGot.length - up0 };
   };

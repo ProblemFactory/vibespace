@@ -442,7 +442,10 @@ console.log('§7 round wm6qxcqcw (主开发 03:35Z): the hold is TOLD once in Fo
   // that turns torn at a read again re-files the same item raised
   const toUnread = (F) => { if (asRoot) { fs.rmSync(F, { force: true }); fs.mkdirSync(F); } else fs.chmodSync(F, 0o000); };   // a failed read again (EACCES; a folder as root)
   const wordsKey = (it) => (it && it.i18n && it.i18n.text && it.i18n.text.key) || null;
-  const tornScene = async (Mod, name, { bootTorn }) => {   // its read r3 (M1): a MODULE — the plain scenes load the real keeper (an unchanged copy is refused)
+  // 主开发 r14965: the copy whose re-file is cut never raises the item, so its wait ends on the copy's own fact, its marked site read (`cutRead`),
+  // not on the hundred looks; neither the raise nor the mark in the bound: NOT FORMED, a harness line, never the leg's verdict (r14846)
+  let tornAgainRead = 0; globalThis.__brhTornAgainRead = () => { tornAgainRead++; };
+  const tornScene = async (Mod, name, { bootTorn, cutRead = null }) => {   // its read r3 (M1): a MODULE — the plain scenes load the real keeper (an unchanged copy is refused)
     const { d, H, F } = dirOf(name); if (bootTorn) fs.writeFileSync(F, TORN); else plant(F, BODY);
     const store = new UTM({ dataDir: d, expirySweepMs: 0 });
     const k = mk(Mod, d, H, { userTodos: store });
@@ -453,7 +456,8 @@ console.log('§7 round wm6qxcqcw (主开发 03:35Z): the hold is TOLD once in Fo
       toTorn(F);
       const keep = setInterval(() => { }, 1000);
       try {
-        for (let i = 0; i < 100 && (heldItems(store)[0] || {}).kind !== 'action'; i++) await new Promise((r) => setTimeout(r, 10));   // reads again 15–30 ms apart
+        for (let i = 0; i < (cutRead ? 1000 : 100) && (heldItems(store)[0] || {}).kind !== 'action' && !(cutRead && cutRead()); i++) await new Promise((r) => setTimeout(r, 10));   // reads again 15–30 ms apart
+        if (cutRead && !cutRead() && (heldItems(store)[0] || {}).kind !== 'action') ok(false, 'THE SCENE turns-torn-cut NOT FORMED: neither the raise nor the copy\'s cut site read in its bound — a harness line, never the control\'s verdict');
         await flush();
         const now = heldItems(store);
         Object.assign(out, { kind1: now[0] && now[0].kind, urgency1: now[0] && now[0].urgency, words1: wordsKey(now[0]), same: !!(now[0] && now[0].id === first.id), open1: now.length });
@@ -474,7 +478,7 @@ console.log('§7 round wm6qxcqcw (主开发 03:35Z): the hold is TOLD once in Fo
   const tb = await tornScene(KREAL, 'torn-boot', { bootTorn: true });
   const tt = await tornScene(KREAL, 'turns-torn', { bootTorn: false });
   const tbx = await tornScene(MJ.load('src/server/browser-keeper.js', anchored(KSRC, RAISE, "kind: 'notice', urgency: 'normal'", 'torn-raise-cut'), 'torn-raise-cut'), 'torn-boot-cut', { bootTorn: true });
-  const ttx = await tornScene(MJ.load('src/server/browser-keeper.js', anchored(KSRC, AGAIN, 'heldReg.state = a.state; heldMissingAt = 0; return; }', 'torn-again-cut'), 'torn-again-cut'), 'turns-torn-cut', { bootTorn: false });
+  const ttx = await tornScene(MJ.load('src/server/browser-keeper.js', anchored(KSRC, AGAIN, "heldReg.state = a.state; heldMissingAt = 0; if (a.state === 'corrupt') globalThis.__brhTornAgainRead?.(); return; }", 'torn-again-cut'), 'torn-again-cut'), 'turns-torn-cut', { bootTorn: false, cutRead: () => tornAgainRead > 0 });
   ok(tb.held && tb.kind0 === 'action' && tb.urgency0 === 'high' && tb.words0 === TORN_KEY, 'a boot over TORN bytes: held, and the item asks the person (an action, high) in words that say a read again will not mend it', tb);
   ok(tt.held && tt.kind0 === 'notice' && tt.urgency0 === 'normal' && tt.words0 === NOTICE_KEY && tt.kind1 === 'action' && tt.urgency1 === 'high' && tt.words1 === TORN_KEY && tt.same && tt.open1 === 1,
     'a failed read is a notice; the hold turning torn at a read again re-files the SAME item raised, in the torn words', tt);
@@ -797,16 +801,15 @@ console.log('§B-456e THE HUB HALF FOR A PAIRED MACHINE (主开发 r12253 ruling
       try { k.shutdown(); } catch { /* none */ }
       return o;
     };
-    const ac = await answerScene('copy', 'answer-copy');
-    ok(ac.before === 'pending' && ac.answered && ac.after === 'another' && ac.asked.length === 0,
-      `r12565 M1: the doubt holds a paired machine's unstamped record «pending»; the person answers «a copy» — it STAYS held, as another's, and the machine is asked nothing (${ac.asked.length} call(s)); no process fact of this machine is read for it`, ac);
-    const am = await answerScene('move', 'answer-move');
-    ok(am.before === 'pending' && am.answered && am.after === null && am.stamp === am.X,
-      'r12565 M1: «it moved» — the same record is released and stamped with this hub\'s mark (its stamp proves it under the move)', am);
     // r12690 (3): RED — the paired pending record put back through the LOCAL proof (a copy): its number, not alive here, reads «its own»
     const LOC = "    const pending = pendingAll.filter((r) => isLocalRec(r)).map((r) => [r, heldProbe(r)]);\n    const pendingRemote = pendingAll.filter((r) => !isLocalRec(r) && !r.external && r.hostId);\n";
     const KM1 = MJ.load('src/server/browser-keeper.js', anchored(KSRC, LOC, "    const pending = pendingAll.map((r) => [r, heldProbe(r)]);   /* MUTANT: every pending record through the local proof */\n    const pendingRemote = [];\n", 'b456e-m1-local-proof'), 'b456e-m1-local-proof');
-    const acr = await answerScene('copy', 'answer-copy-red', KM1);
+    // 主开发 r14965: the three answers wait their 300 ms side by side, each its own keeper, folder and machine; judged below, in their order
+    const [ac, am, acr] = await Promise.all([answerScene('copy', 'answer-copy'), answerScene('move', 'answer-move'), answerScene('copy', 'answer-copy-red', KM1)]);
+    ok(ac.before === 'pending' && ac.answered && ac.after === 'another' && ac.asked.length === 0,
+      `r12565 M1: the doubt holds a paired machine's unstamped record «pending»; the person answers «a copy» — it STAYS held, as another's, and the machine is asked nothing (${ac.asked.length} call(s)); no process fact of this machine is read for it`, ac);
+    ok(am.before === 'pending' && am.answered && am.after === null && am.stamp === am.X,
+      'r12565 M1: «it moved» — the same record is released and stamped with this hub\'s mark (its stamp proves it under the move)', am);
     ok(acr.before === 'pending' && acr.after !== 'another', `CONTROL (the local proof for every pending record, a copy): under «a copy» the original's record is NOT kept held as another's (${acr.after}) — the M1 leg is RED on it`, acr);
   }
   // ═══ r12565 M3: A LATER MOVE OF A KNOWN COPY RESTAMPS NOTHING OF THE ORIGINAL'S ═══
@@ -1059,12 +1062,11 @@ console.log('§B-ae8c A REFUSAL TELLS THE PANEL (主开发 r12523 (a)): the firs
     try { k.shutdown(); } catch { /* none */ }
     return { atOnce, afterWindow, quiet: quiet2, later, gap: sent.length >= 2 ? sent[1] - t0 : null };
   };
-  const pc = await pace(KRT, 'tell-pace');
-  ok(pc.atOnce === 1 && pc.afterWindow === 2 && pc.quiet === 2 && pc.later === 3 && pc.gap >= 150,
-    `r12523 (a): three refusals at once tell the panel ONCE at once and ONCE more when the window ends (${pc.gap} ms later), then nothing while none comes; the next one past the window tells at once`, pc);
   const RT = "    if (!(wait > 0)) { send(); return; }\n";
   const KNP = MJ.load('src/server/browser-keeper.js', anchored(KSRC, RT, "    { send(); return; }   /* MUTANT: no pace — every refusal sends at once */\n", 'b-ae8c-no-pace'), 'b-ae8c-no-pace');
-  const pn = await pace(KNP, 'tell-pace-control');
+  const [pc, pn] = await Promise.all([pace(KRT, 'tell-pace'), pace(KNP, 'tell-pace-control')]);   // 主开发 r14965: the leg and its control wait side by side, each its own keeper and folder
+  ok(pc.atOnce === 1 && pc.afterWindow === 2 && pc.quiet === 2 && pc.later === 3 && pc.gap >= 150,
+    `r12523 (a): three refusals at once tell the panel ONCE at once and ONCE more when the window ends (${pc.gap} ms later), then nothing while none comes; the next one past the window tells at once`, pc);
   ok(pn.atOnce === 3, `CONTROL (no pace, a copy): three refusals send three updates at once (${pn.atOnce}) — the pace leg is RED on it`, pn);
   const KS2 = fs.readFileSync(path.join(ROOT, 'src/server/browser-keeper.js'), 'utf8');
   ok(/log, who: k0 \/\* row B-ae8c: its journal lines name the profile's id, never a site \*\/, onRefused: tellRefused/.test(KS2) && /if \(refusedOwed\) \{ clearTimeout\(refusedOwed\); refusedOwed = null; \}/.test(KS2),
