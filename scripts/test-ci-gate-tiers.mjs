@@ -840,9 +840,10 @@ console.log('\n§8 lanes, the serial table, the impact scope, the full-tier cloc
     ok(CISRC.split(RULE).length === 2 && r.walked && r.boots, `RED «the rule reads the whole text»: the same comment-only helper boots the product (${JSON.stringify(r)})`);
   }
   // THE WALK'S QUEUE IS NEVER MOVED (主开发 r15648 / r15657, lane bl-tests-a). GUARDS: the walk's cost grows with what it walks and has no step — past
-  // 16384 places an array cannot be cut at its head any more, so each take by shift() moves the whole of it, once for every name a suite reaches (a tree
-  // that passed the line by one row took test-egress-census from 15 to 326 s on the hosted machine). No clock: a stub tree whose queue passes the line,
-  // and the longest array any shift() moved while it was walked. RED: the walk with the take it had (a mutant copy); the answer is the same, order and all.
+  // 16384 places an array cannot be cut at its head any more, so each take by shift() moves the whole of it, once for every name a suite reaches: measured
+  // alone on the test machine, node 24 and 22, the listing took about twice as long. (The hosted machine read test-egress-census at 326 s, 15 before: that
+  // factor was not reproduced, and no cause is claimed for it here.) No clock: a stub tree whose queue passes the line, and the longest array any shift()
+  // moved while it was walked. RED: the walk with the take it had (a mutant copy); the answer is the same, order and all.
   {
     const LINE = 16384, lq = mktmp('long-queue'), helpers = Array.from({ length: 140 }, (_, k) => `scripts/lib/fx-${k}.mjs`), named = helpers.map((f) => `'${f}';\n`).join('');
     fs.mkdirSync(path.join(lq, 'scripts', 'lib'), { recursive: true });
