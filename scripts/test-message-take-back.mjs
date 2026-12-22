@@ -1,0 +1,958 @@
+#!/usr/bin/env node
+// test-message-take-back.mjs — B-0ec4 unit 1 (the owner's word, 主开发 r15152): AN AGENT TAKES BACK ITS OWN MESSAGE THAT ITS RECEIVER HAS
+// NOT READ. In process, over the REAL store, groups engine, ladder, retry park, queued-wakes record, hand-over and resume start; the
+// agent's wrapper is a stand-in that answers as data/bin's do (its words first, then `queue_op_result`); the real wrapper's own answer is
+// read in test-queued-wake ⑦. THE LAWS, each with its leg and its red control (a patched copy of the module that holds the rule):
+//   ① the one place «unread» is decided (PURE takeBackVerdict over deliveryOf's row), the words each reader sees
+//   ② only the sender's own, only from who has not read it; the record keeps the row, the words stay for everybody else; no wake for it
+//   ③ on its way = handed (a report or a post not confirmed yet); what a member read by itself is read
+//   ④ a frame in the member's queue: the mark on disk, then the ask, then ONE winner by order; whole or not at all; what it cost stays
+//      counted; a frame that came back to the stash; a restart in between; the wrappers' answers reach the record
+//   ⑤ the wakes parked for it end with no turn (the pace's, a stopped member's resume, before and during its reopen)
+//   ⑥ what hangs on it: an await, a dispatched brief, a hand-over that did not go
+import { scratchDir, anchored } from './scratch.mjs';
+import fs from 'node:fs';
+import path from 'node:path';
+import { createRequire } from 'node:module';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { mutantCopies } from './mutant-copy.mjs';
+import { checker } from './lib/check.mjs';
+import { pacedRig } from './lib/paced-wake-rig.mjs';
+
+const require = createRequire(import.meta.url);
+const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const { ok, report } = checker();
+const read = (rel) => fs.readFileSync(path.join(REPO, rel), 'utf8');
+const G = require(path.join(REPO, 'src/channel-groups.js'));
+const GE = require(path.join(REPO, 'src/server/groups-engine.js'));
+const DELIVER = require(path.join(REPO, 'src/server/conversation-deliver.js'));
+const QW = require(path.join(REPO, 'src/server/queued-wakes.js'));
+const ROOT = scratchDir('take-back');
+process.on('exit', () => { try { fs.rmSync(ROOT, { recursive: true, force: true }); } catch { } });
+const MUT = mutantCopies('take-back', REPO);
+/** a patched copy of a module: ONE named edit, its anchor there exactly once (scratch.mjs anchored) */
+const red = (rel, from, to, tag) => MUT.load(rel, anchored(read(rel), from, to, `${rel}: ${tag}`), tag);
+
+const CLAIM_MS = require(path.join(REPO, 'src/turn-carry.js')).LIMITS.claimBoundMs;
+const T0 = 1_790_000_000_000;
+const cidOf = (n) => `aaaaaaaa-0000-4000-8000-${String(n).padStart(12, '0')}`;
+const [A, B, C, X, Z] = [1, 2, 3, 4, 9].map(cidOf);
+const NAMES = { [A]: 'alpha', [B]: 'beta', [C]: 'gamma', [X]: 'xray' };   // Z is in no roster: a conversation nobody knows
+const rigOf = pacedRig({ ROOT, T0, NAMES });
+const turns = async (n = 3) => { for (let i = 0; i < n; i++) await new Promise((r) => setImmediate(r)); };
+/** a fact awaited under a counted ceiling (never a wall clock); a scene that does not form is red by its own name */
+async function until(pred, what) { for (let i = 0; i < 20000; i++) { const v = pred(); if (v) return v; await new Promise((r) => setImmediate(r)); } throw new Error('NOT FORMED: ' + what); }
+/** a leg that throws is a red line by name, never the end of the run */
+const leg = async (name, fn) => { try { await fn(); } catch (e) { ok(false, `${name} — the scene did not form`, String((e && e.stack) || e).slice(0, 700)); } };
+
+/** ONE hub. `be` = xray is a chat of that agent IN A TURN whose wrapper queues what it is sent (its verbs in its sidecar); without it xray
+ *  is a Claude chat whose inbox takes a post at once. `onRemove(id)` = the stand-in wrapper's hand for a «remove» */
+function world(name, { be = null, verbs = ['remove'], ...o } = {}) {
+  const W = rigOf(name, { ...(be ? { peerOf: (cid) => (cid === X ? null : { name: cid, socketPath: '/dev/null' }) } : {}), ...o });
+  Object.assign(W, { frames: [], removes: [], onRemove: null, left: [] });
+  if (be) {
+    fs.mkdirSync(path.join(W.dataDir, 'session-buffers'), { recursive: true });
+    fs.writeFileSync(path.join(W.dataDir, 'session-buffers', 'w-xray.json'), JSON.stringify({ pid: process.pid, startedAt: Date.now(), mode: 'chat', backend: be, threadId: X, caps: { peerMessage: true, notificationSteer: false, queueVerbs: verbs } }));
+    W.sessions.set('w-xray', { backend: be, backendSessionId: X, mode: 'chat', name: 'xray', host: null, socketPath: path.join(W.dataDir, 'cw-w-xray'), _isStreaming: true, _turnStateSeen: true, _turnOpenedAt: T0 - 60e3,
+      pty: { write: (f) => { const m = JSON.parse(String(f)); if (m.type === 'queue-op') { W.removes.push(m.id); if (m.op === 'remove' && W.onRemove) W.onRemove(m.id); } else W.frames.push(m); } } });
+  }
+  W.row = (gid, rec, member = X) => G.deliveryOf(W.eng.get(gid), rec, { log: [rec] }).find((x) => x.member === member) || null;
+  W.state = (gid, rec, member = X) => { const r = W.row(gid, rec, member); return r ? r.state : 'no-row'; };
+  // the units the guard holds: every stamp, minus the reservations given back by their ids
+  W.charged = () => { const back = new Set(W.releases.map((r) => r && r.reservation).filter(Boolean)); return W.notes.filter((n) => !n.carried && !n.ended && !(n.reservation && back.has(n.reservation))).length; };
+  W.returned = () => W.releases.filter((r) => r && r.reservation).length;
+  W.post = async (gid, from, text, extra = {}) => { W.c.now += 1000; const r = await W.eng.post({ group: gid, from, text, ...extra }); if (!r.ok) throw new Error('post: ' + JSON.stringify(r)); return r; };
+  W.pair = async (from = A) => { W.c.now += 1000; const r = await W.eng.sendToAgent({ from, to: X, text: 'hello', wake: false }); if (!r.ok) throw new Error('pair: ' + JSON.stringify(r)); return r.group.id; };
+  W.turnOf = async (cid) => { const rep = W.eng.reportsForTurn(cid, { budget: 4000 }); await W.eng.commitReports(cid, rep.marks); return rep; };
+  /** a --wake into the running turn: written, listed by the wrapper under `id`, answered «queued» */
+  W.queued = async (gid, from, text, id) => { const r = await W.post(gid, from, text, { wake: true }); W.left.push(id); W.list(); W.deliver.settleRpcDelivery(X, { ok: true, mode: 'queued' }); await turns(); return r.message; };
+  W.list = () => W.deliver.noteQueueItems(X, W.left.map((id) => ({ id })), { fresh: true });
+  /** the wrapper's «remove», as data/bin/agy-wrapper.js answers it: the words handed back, its answer, the queue as it stands */
+  W.giveBack = (id, text) => { W.left = W.left.filter((x) => x !== id); const ours = W.deliver.noteHandedBack(X, text, 'removed from the queue before it was delivered'); W.deliver.noteQueueOp(X, { op: 'remove', id, ok: true }); W.list(); return ours; };
+  /** …and when its turn began first: the item left, a turn started, «gone» */
+  W.startsFirst = (id) => { W.left = W.left.filter((x) => x !== id); W.deliver.noteTurnEnded(X); W.list(); W.deliver.noteTurnStarted(X); W.deliver.noteQueueOp(X, { op: 'remove', id, ok: false, reason: 'gone' }); };
+  W.onDisk = () => { try { return JSON.parse(fs.readFileSync(path.join(W.dataDir, 'msg-queued.json'), 'utf8')).entries; } catch { return null; } };
+  return W;
+}
+const statesOf = (r) => (r.messages || []).map((m) => m.of.map((x) => `${x.name}:${x.state}${x.why ? '/' + x.why : ''}`).join(',')).join(' | ');
+const textsSeen = (W, gid, by) => W.eng.read({ by, group: gid }).records.map((r) => r.text);
+
+console.log('① the one place «unread» is decided, and the words (PURE)');
+{
+  const g0 = G.makeGroup({ id: 'g-0000d001', name: 'lane', createdBy: A, at: T0, members: [B, C], names: NAMES }).group;
+  const rec = (at, author, kind = 'message', extra = {}) => ({ vendorId: 'v' + at, at, author: { id: author, name: author === G.OWNER ? 'User' : NAMES[author], isSelf: author === G.OWNER }, text: 'the plan of ' + at, mentions: [], raw: { kind, ...extra } });
+  const r1 = rec(T0 + 100, A), r2 = rec(T0 + 200, C);
+  const withOf = (patch) => { const g = JSON.parse(JSON.stringify(g0)); patch(g); return g; };
+  const taken = withOf((g) => { g.takenBack = { [r1.vendorId]: { by: A, of: { [B]: { at: T0 + 150 } } } }; });
+  const rows = G.deliveryOf(taken, r1, { log: [r1] });
+  ok(rows.map((x) => `${x.name}:${x.state}`).join() === 'beta:taken-back,gamma:waiting' && rows[0].at === T0 + 150 && rows[0].by === 'alpha' && G.validateGroup(taken).ok === true, 'a copy taken back is that member\'s own row (who, when); the other member\'s still waits; the index is lawful in the store', rows);
+  ok(G.reachesReport(taken, B, r1) === false && G.reachesReport(taken, C, r1) === true && G.wakeVerdict(taken, B, { ...r1, mentions: [{ id: B }] }).why === 'taken-back', 'no report and no wake hold it for beta; gamma\'s are as they were');
+  const LINE = "  if (takenBackFrom(group, member, msg)) return { wake: false, why: 'taken-back' };";
+  ok(red('src/channel-groups.js', LINE, '', 'a wake asks nothing of the index').wakeVerdict(taken, B, { ...r1, mentions: [{ id: B }] }).wake === true, 'RED CONTROL (the wake\'s own line cut): an owed wake of a message taken back would wake beta');
+  const rep = G.reportFor(taken, [r1, r2], B, { also: () => true });
+  ok(!!rep && !rep.text.includes(r1.text) && rep.text.includes(r2.text) && rep.upTo === r2.at, 'a report passes over it — not even an awaited one brings it back — and the marker moves past it');
+  const NoRep = red('src/channel-groups.js', '!takenBackFrom(group, member, r) && (reachesReport(group, member, r) || (typeof also', '(reachesReport(group, member, r) || (typeof also', 'a report hands it on');
+  ok(NoRep.reportFor(taken, [r1, r2], B, { also: () => true }).text.includes(r1.text), 'RED CONTROL (the report\'s own test cut): the awaited road hands the words out');
+  // the verdict, one line each
+  const seen = (up) => withOf((g) => { G.memberOf(g, B).reportedUpTo = up; });
+  const inQueue = (...qs) => withOf((g) => { G.memberOf(g, B).queued = qs.map((q) => ({ from: T0, upTo: r1.at, at: r1.at, since: null, state: 'queued', ...q })); G.memberOf(g, B).reportedUpTo = Math.max(r1.at, ...qs.map((q) => q.upTo || 0)); });
+  const held = (q) => inQueue(q), second = { from: r1.at, held: T0, upTo: r1.at + 50 };   // `second` = a wake composed while the first was on its way: its words begin before its `from`
+  const v = (g, o = {}, m = B, mod = G) => { const x = mod.takeBackVerdict(g, m, r1, o); return x.no || x.do; };
+  const table = { mark: v(g0), author: v(g0, {}, A), already: v(taken), read: v(seen(r1.at)), saw: v(g0, { saw: [[T0, r1.at]] }), kept: v(withOf((g) => { G.memberOf(g, B).saw = [[T0, r1.at]]; })), way: v(g0, { onItsWay: [[T0, r1.at]] }), older: v(g0, { onItsWay: [[T0, r1.at - 1]] }), pull: v(held({})), back: v(held({ state: 'restashed' })), jump: v(held({ jump: true })), dropped: v(held({ state: 'dropped' })), jumpBack: v(held({ jump: true, state: 'restashed' })), wayPast: v(held({}), { onItsWay: [[r1.at, r1.at + 50]] }) };
+  ok(JSON.stringify(table) === JSON.stringify({ mark: 'mark', author: 'not-addressed', already: 'already', read: 'read', saw: 'read', kept: 'read', way: 'on-its-way', older: 'mark', pull: 'pull', back: 'pull', jump: 'jump', dropped: 'mark', jumpBack: 'pull', wayPast: 'pull' }),
+    'THE ONE VERDICT: nothing left the hub ⇒ marked; read (by a report, or by the member\'s own read) / on its way / a jump ⇒ too late by name; a frame waiting or handed back (a jump handed back too) ⇒ asked out, whatever newer report is on its way; a dropped copy ⇒ marked', table);
+  // …and a message that stands in more than one copy: each is asked
+  const copies = { beside: v(held({}), { onItsWay: [[T0, r1.at + 50]] }), twice: v(inQueue({}, second)), backToo: v(inQueue({ state: 'restashed' }, second)), firstGone: v(inQueue({ state: 'dropped' }, second)), secondGone: v(inQueue({}, { ...second, state: 'dropped' })) };
+  ok(JSON.stringify(copies) === JSON.stringify({ beside: 'on-its-way', twice: 'shares-frame', backToo: 'shares-frame', firstGone: 'shares-frame', secondGone: 'pull' }), 'MORE THAN ONE COPY: a frame that waits and an answer on its way that holds the message too ⇒ on its way; two frames, or one whose words hold it without answering for it ⇒ «shares a frame»; the other copy gone ⇒ the one left is asked out', copies);
+  const OneCopy = red('src/channel-groups.js', "  if (copies.length > 1 || copies[0] !== q) return { no: 'shares-frame' };", '', 'one copy is asked');
+  ok(v(inQueue({}, second), {}, B, OneCopy) === 'pull', 'RED CONTROL (one copy asked): the first frame is taken out and told so, and the second hands the words over');
+  const unsure = G.takeBackVerdict(g0, B, r1, { wasOut: [[T0, r1.at]] }), both = G.takeBackVerdict(g0, B, r1, { wasOut: [[T0, r1.at]], onItsWay: [[T0, r1.at]] }), pullUnsure = G.takeBackVerdict(held({}), B, r1, { wasOut: [[T0, r1.at]] });
+  ok(unsure.do === 'mark' && unsure.maybe === true && both.no === 'on-its-way' && pullUnsure.do === 'pull' && pullUnsure.maybe === true && G.takeBackVerdict(g0, B, r1, { wasOut: [[T0, r1.at - 1]] }).maybe === undefined, 'a report nobody confirmed within the bound: its messages wait again and are taken back as «may have been read», from a frame too; one still open ⇒ too late', { unsure, both, pullUnsure });
+  ok([...Object.values(table), ...Object.values(copies)].every((x) => x === 'mark' || x === 'pull' || G.TAKE_BACK_NO.includes(x)), 'every «too late» is of the closed list');
+  const NoWay = red('src/channel-groups.js', "  if (inOne(onItsWay)) return { no: 'on-its-way' };", '', 'on its way is not asked');
+  ok(NoWay.takeBackVerdict(g0, B, r1, { onItsWay: [[T0, r1.at]] }).do === 'mark', 'RED CONTROL (on its way not asked): the row alone says «waiting» and a message already composed for a turn is told taken back');
+  // a frame goes whole or not at all
+  const log = [rec(T0 + 90, A, 'rename'), r1, r2, rec(T0 + 300, G.OWNER), rec(T0 + 400, A, 'invite', { member: B })];
+  const fr = (upTo, wanted, from = T0 + 50) => { const l = G.frameOthers(withOf((g) => { G.memberOf(g, B).queued = [{ from, upTo, state: 'queued' }]; }), B, upTo, log, new Set(wanted)); return l && l.map((x) => x.vendorId.slice(-3)).join(); };
+  ok(fr(r1.at, [r1.vendorId]) === '' && fr(r2.at, [r1.vendorId]) === '200' && fr(r2.at, []) === '100,200' && fr(T0 + 300, [r1.vendorId, r2.vendorId]) === '300' && fr(T0 + 400, [r1.vendorId, r2.vendorId, 'v' + (T0 + 300)]) === '400' && G.frameOthers(g0, B, 5, log, new Set()) === null,
+    'WHAT ELSE A FRAME HOLDS: another sender\'s, a message of the caller\'s own it did not name, the person\'s, the line that invited the member — each keeps the frame; a rename keeps nothing; no such frame ⇒ null');
+  // …the words a second wake holds once more (from `held` on) are the first frame's to answer for — but where that one was dropped, this is the only copy left
+  const frTwo = (state) => G.frameOthers(withOf((g) => { G.memberOf(g, B).queued = [{ from: T0 + 50, upTo: r1.at, state }, { from: r1.at, held: T0 + 50, upTo: r2.at, state: 'queued' }]; }), B, r2.at, log, new Set([r2.vendorId])).map((x) => x.vendorId.slice(-3)).join();
+  ok(frTwo('queued') === '' && frTwo('restashed') === '' && frTwo('dropped') === '100', 'the second of two frames that hold one message: it may go while the first one answers for that message, and stays where the first was dropped', [frTwo('queued'), frTwo('restashed'), frTwo('dropped')]);
+  // a stretch a turn read while a frame still answers for it
+  const met = { reportedUpTo: r2.at, queued: [{ from: r1.at, upTo: r2.at, state: 'queued' }] }, free = { reportedUpTo: r2.at };
+  G.readBeside(met, T0, r1.at); const none0 = met.saw; G.readBeside(met, T0, r2.at); G.readBeside(met, null, r2.at); G.readBeside(free, T0, r2.at);
+  ok(none0 === undefined && JSON.stringify(met.saw) === JSON.stringify([[T0 + 1, r2.at]]) && free.saw === undefined && G.sawRecord(met, r2.at) && !G.sawRecord(met, T0), 'what a turn read beside a frame that holds it too is kept on the row; where no frame answers for any of it the marker says it alone', { met, free });
+  // …and what it never held: a member that reads only what names it was handed no plain line of another's
+  const frM = (reach, patch = () => { }, l = log.slice(0, 3)) => G.frameOthers(withOf((g) => { G.memberOf(g, B).queued = [{ from: T0 + 50, upTo: r2.at, state: 'queued', ...(reach ? { reach } : {}) }]; patch(g); }), B, r2.at, l, new Set([r1.vendorId])).length;
+  const named = [log[0], r1, { ...r2, mentions: [{ id: B }] }], waited = (g) => { g.awaits = { 'v-q': { by: B, at: T0 + 60, until: T0 + 9e9, answeredAt: r2.at, wokeAt: r2.at } }; };
+  ok(frM('mention') === 0 && frM(null) === 1 && frM('mention', () => { }, named) === 1 && frM('mention', waited) === 1, 'a member that reads only what names it: another\'s plain line in that stretch was never in its frame and keeps nothing; a line that names it, or an awaited answer, does — a row that does not say its mode is read as holding everything', [frM('mention'), frM(null), frM('mention', () => { }, named), frM('mention', waited)]);
+  // …a line the member may have read by itself is another's line all the same: that note may say more than was read (a job reads with its conversation's token)
+  const saw = (mod) => mod.frameOthers(withOf((g) => { Object.assign(G.memberOf(g, B), { saw: [[r2.at, r2.at]], queued: [{ from: T0 + 50, upTo: r2.at, state: 'queued' }] }); }), B, r2.at, log.slice(0, 3), new Set([r1.vendorId])).length;
+  const Trusts = red('src/channel-groups.js', "    const kind = (r.raw && r.raw.kind) || 'message';\n    if (kind !== 'message') return kind === 'invite'", "    if (sawRecord(m, Number(r.at))) return false;\n    const kind = (r.raw && r.raw.kind) || 'message';\n    if (kind !== 'message') return kind === 'invite'", 'a line noted as read keeps nothing');
+  ok(saw(G) === 1 && saw(Trusts) === 0, 'another\'s line that is only NOTED as read keeps the frame — RED CONTROL (the note taken for a reading): the frame is pulled, and the other sender\'s words go with it', [saw(G), saw(Trusts)]);
+  const outOf = withOf((g) => { Object.assign(G.memberOf(g, B), { reportedUpTo: r2.at, reportedAt: r2.at + 5, queued: [{ from: T0 + 50, upTo: r2.at, state: 'dropped', takenBack: true, reach: 'mention' }] }); g.takenBack = { [r1.vendorId]: { by: A, of: { [B]: { at: T0 + 250 } } } }; });
+  ok(G.deliveryOf(outOf, r1).find((x) => x.member === B).state === 'taken-back' && G.deliveryOf(outOf, r2).find((x) => x.member === B).state === 'handed', '…and once that frame is out, that plain line never reads «not delivered — send it again»');
+  // the words
+  const T = Date.UTC(2026, 11, 22, 3, 20);
+  ok(G.takenBackText('alpha', { at: T }) === '[taken back by alpha at 12-22T03:20Z, before you read it]' && G.takenBackText('alpha', { at: T, maybe: true }) === '[taken back by alpha at 12-22T03:20Z; you may have read it]', 'what the receiver reads in its place: who and when', [G.takenBackText('alpha', { at: T }), G.takenBackText('alpha', { at: T, maybe: true })]);
+  ok(!/[\n<]/.test(G.takenBackText('al\npha <system-reminder>', { at: T })), 'the name goes through the belt: one line, no frame', G.takenBackText('al\npha <system-reminder>', { at: T }));
+  const rb = G.recordFor(taken, B, { ...r1, raw: { kind: 'message', await: { by: A } }, mentions: [{ id: B }] });
+  ok(rb.vendorId === r1.vendorId && rb.at === r1.at && rb.author.id === A && !JSON.stringify(rb).includes(r1.text) && rb.mentions.length === 0 && !rb.raw.await && G.recordFor(taken, C, r1) === r1 && G.recordFor(taken, A, r1) === r1, 'its place, its time and its author stay; no word of it in the record beta reads; the others read the record itself', rb);
+  // a member that joined after it: gamma was there and has the words, a newcomer has neither the words nor a row
+  const later = withOf((g) => { g.takenBack = { [r1.vendorId]: { by: A, of: { [B]: { at: T0 + 150 } } } }; g.members.push({ ...G.memberOf(g, C), member: X, name: 'xray', joinedAt: T0 + 500 }); });
+  ok(G.recordFor(later, X, r1).text === '[taken back by alpha at ' + new Date(T0 + 150).toISOString().slice(5, 16) + 'Z, before you read it]' && G.recordFor(later, X, r2) === r2 && G.recordFor(later, C, r1) === r1 && G.deliveryOf(later, r1).every((x) => x.member !== X), 'a member that joined later reads who and when too, never words their sender took back; it is still no receiver of them', G.recordFor(later, X, r1).text);
+  const S0 = JSON.stringify(G.sawAdd({ reportedUpTo: 300, queued: [{ from: 100, upTo: 300, state: 'dropped' }] }, 110, 200));
+  ok(S0 === '[[110,200]]', 'what it read of a frame that was dropped is kept: the marker is past those records and nobody handed them', S0);
+  const S1 = G.sawAdd({ reportedUpTo: 100, saw: [[50, 120]] }, 110, 200), many = { saw: Array.from({ length: G.SAW_MAX }, (_, i) => [i * 10, i * 10 + 1]) };
+  ok(JSON.stringify(S1) === '[[50,200]]' && JSON.stringify(G.sawAdd({ reportedUpTo: 300 }, 110, 200)) === '[]' && G.sawAdd(many, 9000, 9001).length === G.SAW_MAX && G.sawRecord({ saw: G.sawAdd(many, 9000, 9001) }, 5) === true, 'what a member read by itself: joined, dropped once the marker says it, bounded — past the bound more is called read, never less');
+  ok(G.awaitState({ raw: { await: { by: A, until: T0 + 9e9 } } }, { by: A, at: T0, until: T0 + 9e9, takenAt: T0 + 5 }, T0 + 10).state === 'expired', 'a question taken back from everyone awaits nobody');
+  const W = await import(pathToFileURL(path.join(REPO, 'src/lib/channel-words.js')).href);
+  const row = { member: B, name: 'beta', state: 'taken-back', by: 'alpha', at: T }, time = () => '03:20';
+  const inTongue = async (f) => { const d = (await import(pathToFileURL(path.join(REPO, 'src/lib', f)).href)).default; return (k, p = {}) => String(d[k] === undefined ? 'NO KEY ' + k : d[k]).replace(/\{(\w+)\}/g, (_, x) => String(p[x])); };
+  const en = (k, p = {}) => k.replace(/\{(\w+)\}/g, (_, x) => String(p[x]));
+  const zh = await inTongue('i18n-zh.js'), ja = await inTongue('i18n-ja.js');
+  const said = [en, zh, ja].map((t) => [W.deliveryRowText(row, { t, time }), W.deliveryRowText({ ...row, maybe: true }, { t, time })]);
+  ok(said[0][0] === 'Taken back by alpha before beta read it · 03:20' && said[0][1] === 'Taken back by alpha · 03:20 — beta may have read it' && said.slice(1).every((x) => x.every((s) => !s.startsWith('NO KEY') && s.includes('alpha') && s.includes('beta') && s.includes('03:20'))), 'the person\'s line under the message, in the three languages', said);
+  const two = W.deliveryLineText([row, { member: C, name: 'gamma', state: 'waiting' }], { t: en, tc: (c, k, p) => en(k, p), time }), one = W.deliveryLineText([row], { t: en, tc: (c, k, p) => en(k, p), time });
+  ok(!!two && /1 taken back/.test(two.text) && two.tone === 'waiting' && !!one && one.tone === 'none', 'several receivers: counted; a line whose only copy was taken back is no «read» and no «waiting»', { two, one });
+}
+
+console.log('② only the sender\'s own, only from who has not read it');
+await leg('② a quiet message', async () => {
+  const W = world('quiet');
+  const gid = await W.pair(); await W.turnOf(X);
+  const s = await W.post(gid, A, 'the first plan'), s2 = await W.post(gid, A, 'the second plan');
+  const before = W.eng.listFor(X).find((g) => g.id === gid).unread;
+  const r = await W.eng.takeBack({ by: A, to: 'xray', ids: [s.message.vendorId] });
+  ok(r.ok === true && statesOf(r) === 'xray:taken-back' && r.group.id === gid && r.group.pair === true && W.state(gid, s.message) === 'taken-back' && W.state(gid, s2.message) === 'waiting', 'one message named, taken back by the receiver\'s name; the other waits as it did', r);
+  ok(before === 2 && W.eng.listFor(X).find((g) => g.id === gid).unread === 1 && W.eng.reportsForTurn(X, { preview: true }).pending.length === 1, 'it leaves the receiver\'s unread count and the list of what waits for it at once');
+  const mine = textsSeen(W, gid, A), theirs = textsSeen(W, gid, X), owners = textsSeen(W, gid, G.OWNER);
+  ok(mine.includes('the first plan') && owners.includes('the first plan') && !theirs.includes('the first plan') && theirs.length === mine.length && theirs.filter((t) => /^\[taken back by alpha at \d\d-\d\dT\d\d:\d\dZ, before you read it\]$/.test(t)).length === 1, 'the log is append-only: the sender and the person read the words; the receiver reads who and when in the same place, never a hole', theirs);
+  const W2 = world('quiet-2'), gid2 = await W2.pair(); await W2.turnOf(X);
+  const q1 = await W2.post(gid2, A, 'one to go'); await W2.eng.takeBack({ by: A, to: gid2, ids: [q1.message.vendorId] });
+  const none = W2.eng.reportsForTurn(X);
+  const q2 = await W2.post(gid2, A, 'one to stay');
+  const rep = await W2.turnOf(X);
+  ok(none.text === '' && rep.text.includes('one to stay') && !rep.text.includes('one to go') && W2.state(gid2, q2.message) === 'handed' && W2.state(gid2, q1.message) === 'taken-back', 'taken back alone it makes no report at all; the next message\'s report holds only that one, and the row stays «taken back» once the marker passed it');
+  ok(W.auths.length === 0 && W.posts.length === 0 && W2.auths.length === 0 && W2.posts.length === 0, 'nobody was woken and nothing was asked of the spending ceiling');
+  const nothing = await W2.eng.takeBack({ by: A, to: gid2 });
+  ok(nothing.ok === true && nothing.messages.length === 0 && nothing.latest.text === 'one to stay' && nothing.latest.of[0].state === 'handed', 'unnamed, with nothing waiting: it says what became of the newest one', nothing);
+  W.close(); W2.close();
+});
+await leg('② whose it is', async () => {
+  const W = world('whose');
+  const gid = await W.group('trio', A, [B, X]);
+  await W.turnOf(X); await W.turnOf(B);
+  const s = await W.post(gid, A, 'from alpha'), o = await W.post(gid, G.OWNER, 'from the person');
+  const byX = await W.eng.takeBack({ by: X, to: gid, ids: [s.message.vendorId] }), byA = await W.eng.takeBack({ by: A, to: gid, ids: [o.message.vendorId, 'v-nothing'] });
+  const many = await W.eng.takeBack({ by: A, to: gid, ids: Array.from({ length: 201 }, (_, i) => 'v-' + i).concat(s.message.vendorId) });
+  ok(many.ok === false && many.code === 'too-many' && W.state(gid, s.message) === 'waiting', 'more messages than one call takes: refused by name with nothing taken back, never the first two hundred in silence', many);
+  ok(byX.messages[0].unknown === true && byX.messages[0].of.length === 0 && byA.messages.every((m) => m.unknown === true && !m.text) && W.state(gid, s.message) === 'waiting' && W.state(gid, o.message) === 'waiting', 'another sender\'s and the person\'s answer as one that is not there: the same words, nothing of them told, nothing moved', { byX, byA });
+  const byOwner = await W.eng.takeBack({ by: G.OWNER, to: gid }), byZ = await W.eng.takeBack({ by: Z, to: gid });
+  ok(byOwner.ok === false && byOwner.code === 'bad-member' && byZ.ok === false && W.state(gid, s.message) === 'waiting', 'never through the person\'s door, never by a conversation that is not in the group', { byOwner, byZ });
+  await W.turnOf(B);
+  const r = await W.eng.takeBack({ by: A, to: gid });
+  ok(statesOf(r) === 'beta:too-late/read,xray:taken-back' && W.state(gid, s.message, B) === 'handed' && textsSeen(W, gid, B).includes('from alpha') && !textsSeen(W, gid, X).includes('from alpha') && W.state(gid, o.message) === 'waiting', 'in a group each receiver is judged alone: beta had read it — too late, by name — xray had not', statesOf(r));
+  const again = await W.eng.takeBack({ by: A, to: gid, ids: [s.message.vendorId] });
+  ok(statesOf(again) === 'beta:too-late/read,xray:too-late/already', 'asked twice: «already»', statesOf(again));
+  const M = world('whose-cut', { GE: red('src/server/groups-engine.js', 'const own = records.filter((r) => G.spokenBy(r) === by);', 'const own = records.filter((r) => G.spokenBy(r) !== null);', 'whose it is is not asked') });
+  const gm = await M.group('trio', A, [B, X]); await M.turnOf(X); const sm = await M.post(gm, A, 'from alpha');
+  ok(statesOf(await M.eng.takeBack({ by: B, to: gm, ids: [sm.message.vendorId] })).includes('xray:taken-back'), 'RED CONTROL (whose it is not asked): beta takes alpha\'s message away from xray');
+  // the pair of a receiver nobody can reach now is found among the caller's OWN pairs only
+  const P = world('stopped-pair'), gp = await P.pair(); await P.turnOf(X); const sp = await P.post(gp, A, 'for one who left');
+  const e2 = GE.create({ store: P.store, deliver: P.deliver, broadcast: () => { }, now: () => P.c.now, roster: () => [A, B].map((cid) => ({ cid, name: NAMES[cid], groups: ['tg1'], reachability: null })), groupSetting: () => 'none', log: { info() { }, warn() { }, log() { } } });
+  const asB = [await e2.takeBack({ by: B, to: 'xray' }), await e2.takeBack({ by: B, to: X }), await e2.takeBack({ by: B, to: gp })];
+  ok(asB.every((x) => x.ok === false && !JSON.stringify(x).includes('one who left')) && P.state(gp, sp.message) === 'waiting', 'a pair the caller is not in is never found: not by the name, not by the conversation, not by its own id', asB);
+  ok(statesOf(await e2.takeBack({ by: A, to: 'xray' })) === 'xray:taken-back', '…and the one who is in it finds it by the name, also while xray is stopped');
+  W.close(); M.close(); P.close();
+});
+await leg('② the storage refuses the write', async () => {
+  const scene = async (tag, ge, be = null) => {
+    const W = world('unkept-' + tag, { ...(ge ? { GE: ge } : {}), ...(be ? { be } : {}) }), gid = await W.pair(); await W.turnOf(X);
+    const s = be ? await W.queued(gid, A, 'kept in memory', 'k1') : (await W.post(gid, A, 'kept in memory')).message;
+    W.onRemove = (id) => setImmediate(() => W.giveBack(id, W.frames[0].text));
+    const up = W.store.groups.update; W.store.groups.update = async (fn) => { await up(fn); throw Object.assign(new Error('Saved, but not on disk yet'), { code: 'not-durable', applied: true }); };
+    let r = null, threw = null; try { r = await W.eng.takeBack({ by: A, to: gid, ids: [s.vendorId] }); } catch (e) { threw = e.code; }
+    W.store.groups.update = up; await turns();
+    const out = { r: r && statesOf(r), notOnDisk: r && r.notOnDisk === true, threw, state: W.state(gid, s), asked: W.removes.length }; W.close(); return out;
+  };
+  const q = await scene('quiet'), f = await scene('frame', null, 'antigravity');
+  ok(q.r === 'xray:taken-back' && q.notOnDisk && q.state === 'taken-back' && f.r === 'xray:taken-back' && f.notOnDisk && f.asked === 1, 'the marks stand in memory and are written later: the answer says taken back, not on disk yet — a waiting frame is still asked out', { q, f });
+  const x = await scene('cut', red('src/server/groups-engine.js', '      catch (e) { if (!step) throw e; unkept = !step.refusal && !step.again; }', '      catch (e) { throw e; }', 'a refused write is an error'));
+  ok(x.threw === 'not-durable' && x.state === 'taken-back', 'RED CONTROL (the refusal thrown): the sender is told it failed, and the message is gone', x);
+});
+await leg('② no wake for it, whatever else waits', async () => {
+  const scene = async (tag, ge) => {
+    const W = world('nowake-' + tag, ge ? { GE: ge } : {});
+    const gid = await W.pair(); await W.turnOf(X);
+    await W.post(gid, A, 'this one waits');
+    const s = await W.post(gid, A, 'this one goes back');
+    await W.eng.takeBack({ by: A, to: gid, ids: [s.message.vendorId] });
+    const w = await W.eng.wake(gid, X, s.message, 'mention');   // its post landed, its wake comes a step later
+    const out = { ok: w.ok, reason: w.reason, posts: W.posts.length, auths: W.auths.length };
+    W.close(); return out;
+  };
+  const r = await scene('head', null);
+  ok(r.ok === false && r.reason === 'its sender took the message back' && r.posts === 0 && r.auths === 0, 'taken back between its post and its wake: no post, no unit asked — the other message waits for a turn of its own', r);
+  const CUT = "    if (G.takenBackFrom(g, member, rec)) return { ok: false, reason: 'its sender took the message back', ...early('nothing') };";
+  const x = await scene('cut', red('src/server/groups-engine.js', CUT, '', 'a wake of a message taken back goes'));
+  ok(x.posts === 1, 'RED CONTROL (that line cut): xray is woken for a message it will never be shown, its turn billed', x);
+});
+
+console.log('③ on its way is handed');
+await leg('③ a report on its way', async () => {
+  const W = world('report');
+  const gid = await W.pair(); await W.turnOf(X);
+  const s = await W.post(gid, A, 'handed to a hook');
+  const rep = W.eng.reportsForTurn(X);
+  const st = W.state(gid, s.message), r = await W.eng.takeBack({ by: A, to: gid, ids: [s.message.vendorId] });
+  ok(rep.text.includes('handed to a hook') && st === 'waiting' && statesOf(r) === 'xray:too-late/on-its-way' && W.state(gid, s.message) === 'waiting', 'a report composed for a turn and not confirmed yet: the page still says «waiting», its sender hears «too late — on its way»', statesOf(r));
+  await W.eng.commitReports(X, rep.marks);
+  ok(statesOf(await W.eng.takeBack({ by: A, to: gid, ids: [s.message.vendorId] })) === 'xray:too-late/read' && textsSeen(W, gid, X).includes('handed to a hook'), '…the turn confirms it: read, and the words stay for the one that read them');
+  const s2 = await W.post(gid, A, 'composed, not sent'), rep2 = W.eng.reportsForTurn(X);
+  W.eng.reportsNotSent(X, rep2.marks);
+  ok(statesOf(await W.eng.takeBack({ by: A, to: gid, ids: [s2.message.vendorId] })) === 'xray:taken-back', 'a report that did not go gives its messages back to their senders');
+  W.close();
+  const lost = async (tag, ge) => {
+    const L = world('lost-' + tag, ge ? { GE: ge } : {}), gl = await L.pair(); await L.turnOf(X);
+    const sl = await L.post(gl, A, 'in an answer nobody confirmed'); L.eng.reportsForTurn(X);
+    const ask = async () => { const x = await L.eng.takeBack({ by: A, to: gl, ids: [sl.message.vendorId] }); return statesOf(x) + (x.messages[0].of[0].maybe ? '+maybe' : ''); };
+    L.c.now += CLAIM_MS - 1; const inTime = await ask(); L.c.now += 1; const after = await ask(), reads = textsSeen(L, gl, X).slice(-1)[0], row = L.row(gl, sl.message);
+    L.close(); return { inTime, after, reads, maybe: !!(row && row.maybe) };
+  };
+  const l = await lost('head'), lx = await lost('cut', red('src/server/groups-engine.js', 'fresh = (x) => x.at === null || t - x.at < UNCONFIRMED_MS,', 'fresh = () => true,','an unconfirmed answer holds it for good'));
+  ok(l.inTime === 'xray:too-late/on-its-way' && l.after === 'xray:taken-back+maybe' && l.maybe && /^\[taken back by alpha at .*; you may have read it\]$/.test(l.reads), 'an answer no turn confirmed within its bound: its messages wait for the next report, so they are taken back — and everybody is told they may have been read', l);
+  ok(lx.after === 'xray:too-late/on-its-way', 'RED CONTROL (no bound): «on its way» for good, while it waits', lx);
+});
+await leg('③ the prompt route fails after it composed the report', async () => {
+  const src = read('src/agent-routes.js'), route = src.slice(src.indexOf("app.get('/api/agent/prompt-context'"), src.indexOf('// THE CONFIRM DOOR (lane report-mark-on-ack'));
+  ok(/reportUnsent = \(\) => ge\.reportsNotSent\?\.\(myCid, marks\); \}/.test(route) && /\} catch \(e\) \{ if \(reportUnsent && !res\.headersSent\) reportUnsent\(\); res\.json\(\{ success: true, context: '' \}\); \}\n\}\);\n$/.test(route), 'its answer goes out empty, so the engine hears that the report did not go (pinned in the route\'s own text)');
+});
+await leg('③ read by itself', async () => {
+  const W = world('itself');
+  const gid = await W.pair(); await W.turnOf(X);
+  const s = await W.post(gid, A, 'read on purpose');
+  const st0 = textsSeen(W, gid, X).includes('read on purpose');
+  const r = await W.eng.takeBack({ by: A, to: gid, ids: [s.message.vendorId] });   // in the same step as that read: nothing of it is on disk yet
+  ok(st0 && statesOf(r) === 'xray:too-late/read' && W.state(gid, s.message) === 'waiting', 'xray read it with its own «read», no report has: too late (the page goes on saying «waiting», as it did)', statesOf(r));
+  await W.store.groups.update(() => { });
+  const kept = G.memberOf(W.store.groups.live().groups[gid], X).saw;
+  const e2 = GE.create({ store: W.store, deliver: W.deliver, broadcast: () => { }, now: () => W.c.now, roster: () => Object.entries(NAMES).map(([cid, name]) => ({ cid, name, groups: ['tg1'], reachability: null })), groupSetting: () => 'none', log: { info() { }, warn() { }, log() { } } });
+  ok(Array.isArray(kept) && kept.length === 1 && statesOf(await e2.takeBack({ by: A, to: gid, ids: [s.message.vendorId] })) === 'xray:too-late/read', 'the next process knows it too: it is on the member\'s row', kept);
+  const NoSaw = red('src/server/groups-engine.js', '    if (by !== G.OWNER) noteReadByItself(rg.group, by, records);\n', '', 'a read on purpose is not kept');
+  const M = world('itself-cut', { GE: NoSaw }), gm = await M.pair(); await M.turnOf(X);
+  const sm = await M.post(gm, A, 'read on purpose'); textsSeen(M, gm, X);
+  ok(statesOf(await M.eng.takeBack({ by: A, to: gm, ids: [sm.message.vendorId] })) === 'xray:taken-back', 'RED CONTROL (that read not kept): the sender is told «before xray read it», and it had');
+  W.close(); M.close();
+});
+await leg('③ a post in flight', async () => {
+  const scene = async (tag, answer, ge) => {
+    const W = world('post-' + tag, ge ? { GE: ge } : {});
+    const gid = await W.pair(); await W.turnOf(X);
+    let open = null, entered = false; const gate = new Promise((r) => { open = r; });
+    W.answers.push(async () => { entered = true; await gate; return answer; });
+    const p = W.post(gid, A, 'on the wire', { wake: true });
+    await until(() => entered, 'the post reached the wire');
+    const rec = W.eng.read({ by: A, group: gid }).records.slice(-1)[0];
+    const during = statesOf(await W.eng.takeBack({ by: A, to: gid, ids: [rec.vendorId] }));
+    open(); await p; await turns();
+    const after = statesOf(await W.eng.takeBack({ by: A, to: gid, ids: [rec.vendorId] })), state = W.state(gid, rec);
+    W.c.now += CLAIM_MS; const z = await W.eng.takeBack({ by: A, to: gid, ids: [rec.vendorId] }), later = statesOf(z) + (z.messages[0].of[0].maybe ? '+maybe' : '');
+    W.close(); return { during, after, state, later };
+  };
+  const landed = await scene('landed', { ok: true, phase: 'written' }), silent = await scene('silent', { ok: false, unanswered: true, reason: 'no answer' }), refused = await scene('refused', { ok: false, phase: 'connect', reason: 'nobody listens' });
+  ok(landed.during === 'xray:too-late/on-its-way' && landed.after === 'xray:too-late/read' && landed.state === 'handed', 'THE DELIVERY FIRST: the wake is on the wire ⇒ too late, and it lands as read', landed);
+  ok(silent.during === 'xray:too-late/on-its-way' && silent.after === 'xray:too-late/on-its-way' && silent.later === 'xray:taken-back+maybe', 'nobody answered whether it landed ⇒ it may have: too late at first, and past the bound taken back as «may have been read», never «before xray read it»', silent);
+  ok(refused.during === 'xray:too-late/on-its-way' && refused.after === 'xray:taken-back' && refused.state === 'taken-back', 'it did not leave the hub ⇒ its sender\'s again', refused);
+  const cut = await scene('cut', { ok: true, phase: 'written' }, red('src/server/groups-engine.js', "    const way = noteOnItsWay(gid, member, rep.upTo);   // B-0ec4: composed ⇒", '    const way = {};   // B-0ec4: composed ⇒','a wake on the wire is not known'));
+  ok(cut.during === 'xray:taken-back', 'RED CONTROL (a wake on the wire not known): TWO winners — told taken back while the words land in xray\'s inbox', cut);
+});
+
+console.log('④ a frame in the member\'s queue');
+await leg('④ three frames, all the sender\'s', async () => {
+  const W = world('queue', { be: 'antigravity' });
+  const gid = await W.pair(); await W.turnOf(X);
+  const sent = []; for (const [t, id] of [['are you there?', 'q1'], ['still waiting', 'q2'], ['please reply', 'q3']]) sent.push(await W.queued(gid, A, t, id));
+  const were = sent.map((s) => W.state(gid, s)).join(), units = W.charged(), peerFrames = W.frames.length;
+  const marks = [], ours = [];
+  W.onRemove = (id) => { const e = (W.onDisk() || []).filter((x) => x.taken && x.taken.asked); marks.push(e.some((x) => x.bind[0] === id)); setImmediate(() => ours.push(W.giveBack(id, W.frames[Number(id.slice(1)) - 1].text))); };
+  const r = await W.eng.takeBack({ by: A, to: 'xray' });
+  ok(were === 'queued,queued,queued' && units === 3 && statesOf(r) === 'xray:taken-back | xray:taken-back | xray:taken-back' && sent.every((s) => W.state(gid, s) === 'taken-back'), 'three wakes waiting behind a running turn, taken back in one call', { were, units, r: statesOf(r) });
+  ok(W.removes.join() === 'q1,q2,q3' && marks.join() === 'true,true,true', 'each frame asked out by the wrapper\'s own «remove», its mark ON DISK before the ask', { removes: W.removes, marks });
+  ok(ours.join() === 'true,true,true' && W.deliver.stashEntries(X).length === 0 && W.deliver.queuedEntries(X).length === 0 && (await (async () => { W.deliver.drainStash(X); return W.eng.reportsForTurn(X).text; })()) === '', 'the words that came back enter no stash and no report; the queue\'s record lets go once the groups file holds the mark');
+  ok(W.charged() === 3 && W.returned() === 0, 'THE MONEY: the three units stay counted, none is given back');
+  W.deliver.noteTurnEnded(X); W.deliver.noteTurnStarted(X); await turns();
+  ok(W.frames.length === peerFrames && W.charged() === 3 && W.returned() === 0 && sent.every((s) => W.state(gid, s) === 'taken-back') && textsSeen(W, gid, X).filter((t) => t.startsWith('[taken back by alpha')).length === 3, 'the running turn ends and the next one starts: nothing reaches xray, nothing is charged, the rows stay');
+  W.close();
+});
+await leg('④ the pace gives nothing back', async () => {
+  const scene = async (tag, first) => {
+    const W = world('slot-' + tag, { be: 'antigravity' }), gid = await W.pair(); await W.turnOf(X);
+    const wake = () => ({ wake: true, mayWake: W.eng.pacerFor(A) });
+    let r = null;
+    if (first) {
+      const s = (await W.post(gid, A, 'the first wake', wake())).message; W.left.push('s1'); W.list(); W.deliver.settleRpcDelivery(X, { ok: true, mode: 'queued' }); await turns();
+      W.onRemove = (id) => setImmediate(() => W.giveBack(id, W.frames[0].text)); r = statesOf(await W.eng.takeBack({ by: A, to: gid, ids: [s.vendorId] }));
+    }
+    const n = W.frames.length; await W.post(gid, A, 'the next one, at once', wake());
+    const out = { r, went: W.frames.length - n, owed: W.owed(X).length }; W.close(); return out;
+  };
+  const kept = await scene('kept', true), free = await scene('free', false);
+  ok(kept.r === 'xray:taken-back' && kept.went === 0 && kept.owed === 1 && free.went === 1 && free.owed === 0, 'wake, take back, wake: the second waits for the pace as if the first had been read — CONTROL (no first wake): it goes at once', { kept, free });
+});
+await leg('④ the groups file cannot be read when the words come back', async () => {
+  const scene = async (tag, ge) => {
+    const W = world('heldgroups-' + tag, { be: 'antigravity', ...(ge ? { GE: ge } : {}) }), gid = await W.pair(); await W.turnOf(X);
+    const s = await W.queued(gid, A, 'taken back meanwhile', 'h1'), waits = [];
+    const st = W.store, was = { heldOf: st.heldOf, whenRead: st.whenRead, update: st.groups.update };
+    W.onRemove = (id) => { st.heldOf = () => ['groups.json']; st.whenRead = (n, fn) => { waits.push(fn); }; st.groups.update = async () => { throw new Error('held'); }; W.giveBack(id, W.frames[0].text); };
+    await W.eng.takeBack({ by: A, to: gid }); await turns(6);
+    const live = () => (G.deliveryOf(st.groups.live().groups[gid], s, { log: [s] }).find((x) => x.member === X) || {}).state;
+    const during = live(); st.heldOf = was.heldOf; st.whenRead = was.whenRead; st.groups.update = was.update;
+    for (const fn of waits.splice(0)) fn(); await turns(10);
+    const out = { during, after: live(), held: W.deliver.queuedEntries(X).length }; W.close(); return out;
+  };
+  const h = await scene('head'), hx = await scene('cut', red('src/server/groups-engine.js', 'if (groupsPaused() && store.whenRead) store.whenRead(GROUP_FAMILIES, mark); else mark();', 'mark();', 'the mark is tried once'));
+  ok(h.during === 'queued' && h.after === 'taken-back' && h.held === 0, 'the frame is out while the groups file cannot be read: marked once it reads again', h);
+  ok(hx.after === 'queued' && hx.held === 1, 'RED CONTROL (tried once): the page says «queued» until the next start, for a frame no queue holds', hx);
+});
+await leg('④ one winner, by order', async () => {
+  const stop0 = [];
+  const scene = async (tag, onRemove, ge) => {
+    const W = world('order-' + tag, { be: 'codex', verbs: ['remove', 'steer'], ...(ge ? { GE: ge } : {}) });
+    const gid = await W.pair(); await W.turnOf(X);
+    const s = await W.queued(gid, A, 'which came first?', 'p1');
+    W.onRemove = () => setImmediate(() => onRemove(W));
+    const r = await W.eng.takeBack({ by: A, to: gid, ids: [s.vendorId] }); await turns(6);
+    const out = { r: statesOf(r), state: W.state(gid, s), stash: W.deliver.stashEntries(X).length, charged: W.charged(), returned: W.returned(), held: W.deliver.queuedEntries(X).length, reads: textsSeen(W, gid, X).includes('which came first?') };
+    W.close(); return out;
+  };
+  const back = await scene('back', (W) => W.giveBack('p1', W.frames[0].text));
+  ok(back.r === 'xray:taken-back' && back.state === 'taken-back' && back.reads === false && back.stash === 0 && back.charged === 1 && back.returned === 0 && back.held === 0, 'THE TAKE-BACK FIRST: handed back ⇒ taken back, one unit, no copy left', back);
+  const ran = await scene('ran', (W) => W.startsFirst('p1'));
+  ok(ran.r === 'xray:too-late/started' && ran.state === 'handed' && ran.reads === true && ran.stash === 0 && ran.charged === 1 && ran.held === 0, 'THE DELIVERY FIRST: its turn had begun ⇒ «too late — started», read, one unit', ran);
+  const goneFirst = await scene('gone', (W) => { W.left = []; W.deliver.noteQueueOp(X, { op: 'remove', id: 'p1', ok: false, reason: 'gone' }); W.deliver.noteTurnEnded(X); W.list(); W.deliver.noteTurnStarted(X); });
+  ok(goneFirst.r === 'xray:too-late/started' && goneFirst.state === 'handed' && goneFirst.reads === true && goneFirst.charged === 1, '…the same with the wrapper\'s «gone» heard before the turn\'s start', goneFirst);
+  const stop = await scene('stop', (W) => { W.left = []; W.deliver.noteQueueOp(X, { op: 'remove', id: 'p1', ok: true, reason: 'stopped' }); stop0.push(W.deliver.noteHandedBack(X, W.frames[0].text, 'dropped by Stop before it was delivered')); W.list(); });
+  ok(stop.r === 'xray:taken-back' && stop.stash === 0 && stop0.join() === 'true' && stop.charged === 1 && stop.returned === 0, 'a Stop drops the queue in between and says so BEFORE it hands the words back: they are swallowed, never stashed', { stop, stop0 });
+});
+await leg('④ whole or not at all', async () => {
+  const scene = async (tag, second, who, ids, ge) => {
+    const W = world('whole-' + tag, { be: 'antigravity', ...(ge ? { GE: ge } : {}) });
+    const gid = await W.group('trio', A, [B, X]); await W.turnOf(X);
+    const first = (await W.post(gid, A, 'a quiet word first')).message;
+    const last = await W.queued(gid, second, 'and a wake', 'w1');
+    W.onRemove = (id) => setImmediate(() => W.giveBack(id, W.frames[0].text));
+    const r = await W.eng.takeBack({ by: who, to: gid, ids: ids({ first, last }) });
+    const out = { r: (r.messages || []).map((m) => m.of.filter((x) => x.name === 'xray').map((x) => x.state + (x.why ? '/' + x.why : '')).join()).join(' | '), asked: W.removes.length, first: W.state(gid, first), last: W.state(gid, last) };
+    W.close(); return out;
+  };
+  const both = await scene('own', A, A, (m) => [m.first.vendorId, m.last.vendorId]);
+  ok(both.r === 'taken-back | taken-back' && both.asked === 1 && both.first === 'taken-back' && both.last === 'taken-back', 'a frame that holds two messages of the caller\'s, both named: ONE frame out, both taken back', both);
+  const half = await scene('half', A, A, (m) => [m.last.vendorId]);
+  ok(half.r === 'too-late/shares-frame' && half.asked === 0 && half.first === 'queued' && half.last === 'queued', 'one of the two named: the frame stays, by name', half);
+  const others = await scene('others', B, A, (m) => [m.first.vendorId]), theirs = await scene('theirs', B, B, (m) => [m.last.vendorId]), person = await scene('person', G.OWNER, A, (m) => [m.first.vendorId]);
+  ok([others, theirs, person].every((x) => x.r === 'too-late/shares-frame' && x.asked === 0 && x.first === 'queued' && x.last === 'queued'), 'a frame that holds another sender\'s message, or the person\'s, stays where it is — whoever of its senders asks', { others, theirs, person });
+  const cut = await scene('cut', B, A, (m) => [m.first.vendorId], red('src/server/groups-engine.js', 'if (others && !others.length) { out.push(f); continue; }', '{ out.push(f); continue; }', 'a shared frame is pulled'));
+  ok(cut.asked === 1 && cut.last === 'undeliverable', 'RED CONTROL (a shared frame pulled): alpha\'s take-back costs beta the wake it paid for', cut);
+});
+/** xray's own row of an answer about ONE message */
+const forX = (r) => (r.messages || []).flatMap((m) => m.of).filter((x) => x.name === 'xray').map((x) => x.state + (x.why ? '/' + x.why : '') + (x.maybe ? '+maybe' : '')).join();
+await leg('④ two wakes made at one time', async () => {
+  // both frames are composed before either post has answered (a paired machine that answers late), so each holds alpha's words
+  const scene = async (tag, play, { reversed = false, ge = null } = {}) => {
+    const W = world('two-' + tag, { be: 'antigravity', ...(ge ? { GE: ge } : {}) }), gid = await W.group('trio', A, [B, X]); await W.turnOf(X);
+    const send = W.deliver.deliverToConversation, opens = [];
+    W.deliver.deliverToConversation = async (...a) => { const r = await send(...a); await new Promise((go) => opens.push(go)); return r; };
+    const pa = W.post(gid, A, '@xray from alpha'); await until(() => W.frames.length === 1 && opens.length === 1, 'alpha\'s frame is written, its answer is not here');
+    const pb = W.post(gid, B, '@xray from beta'); await until(() => W.frames.length === 2 && opens.length === 2, 'beta\'s is written beside it');
+    if (reversed) opens[1](); else opens[0]();
+    const first = await (reversed ? pb : pa); if (reversed) opens[0](); else opens[1](); const last = await (reversed ? pa : pb);
+    const a = (reversed ? last : first).message, b = (reversed ? first : last).message;
+    for (const id of ['d1', 'd2']) { W.left.push(id); W.list(); W.deliver.settleRpcDelivery(X, { ok: true, mode: 'queued' }); await turns(); }
+    W.onRemove = (id) => setImmediate(() => W.giveBack(id, W.frames[Number(id[1]) - 1].text));
+    const take = async (by, m) => forX(await W.eng.takeBack({ by, to: gid, ids: [m.vendorId] }));
+    const runs = async (id) => { W.deliver.noteTurnEnded(X); W.left = W.left.filter((x) => x !== id); W.list(); W.deliver.noteTurnStarted(X); await turns(6); };
+    const out = { both: W.frames.map((f) => f.text.includes('from alpha')).join() }; await play({ W, a, b, take, runs, out }); out.asked = W.removes.join(); out.charged = W.charged(); out.returned = W.returned();
+    W.close(); return out;
+  };
+  const asks = async ({ a, b, take, out }) => { out.alpha = await take(A, a); out.beta = await take(B, b); out.again = await take(A, a); };
+  const h = await scene('head', asks);
+  ok(h.both === 'true,true' && h.alpha === 'too-late/shares-frame' && h.beta === 'taken-back' && h.again === 'taken-back' && h.asked === 'd2,d1' && h.charged === 2 && h.returned === 0, 'alpha\'s words stand in both frames: too late while beta\'s holds them too, nothing asked out; beta takes its own frame back whole; then alpha\'s has one copy left and comes out — both units stay counted', h);
+  const x = await scene('cut', asks, { ge: red('src/server/groups-engine.js', '{ since: r.since, held: way.from }', '{ since: r.since }', 'what the second frame holds is not kept') });
+  ok(x.both === 'true,true' && x.alpha === 'taken-back' && x.asked.startsWith('d1'), 'RED CONTROL (where the second frame\'s words begin is not kept): alpha is told «taken back», and beta\'s frame hands alpha\'s words over', x);
+  const ran = async ({ a, b, take, runs, out }) => { await runs('d1'); out.alpha = await take(A, a); out.beta = await take(B, b); };
+  const r = await scene('ran', ran), v = await scene('reversed', ran, { reversed: true });
+  ok(r.alpha === 'too-late/read' && r.beta === 'taken-back' && r.asked === 'd2', 'the first frame\'s turn runs: alpha\'s is read, though the second frame still holds it; beta\'s is still beta\'s to take back', r);
+  const CARRIED = '      G.readBeside(m, Number.isFinite(run.held) ? run.held : run.from, Number(upTo));   // B-0ec4: read now, also what another frame holds\n';
+  const vx = await scene('reversed-cut', ran, { reversed: true, ge: red('src/server/groups-engine.js', CARRIED, '', 'a turn that read a frame says nothing of the other') });
+  ok(v.beta === 'too-late/shares-frame' && v.asked === '', '…and beta\'s frame, which answers for alpha\'s words, stays: whole or not at all, whatever is noted of them', v);
+  ok(v.both === 'true,true' && v.alpha === 'too-late/read' && vx.alpha === 'too-late/shares-frame', 'the same with the answers the other way round, where beta\'s frame answers for alpha\'s words: read, by the frame that ran — RED CONTROL (that turn says nothing of it): the sender hears «shares a frame» for words xray has read', { v, vx });
+  const backThenRan = async ({ W, a, take, runs, out }) => { W.giveBack('d1', W.frames[0].text); await turns(6); await runs('d2'); out.alpha = await take(A, a); };
+  const br = await scene('back', backThenRan), bx = await scene('back-cut', backThenRan, { ge: red('src/server/groups-engine.js', CARRIED, '', 'a turn that read a frame says nothing of the other') });
+  ok(br.alpha === 'too-late/read' && bx.alpha === 'taken-back', 'the first frame came back unread and the second one\'s turn ran: read — RED CONTROL (as above): «taken back, before xray read it», and xray had', { br, bx });
+});
+await leg('④ an answer on its way beside a queued frame', async () => {
+  const scene = async (tag, { confirm = false, wait = false, ge = null } = {}) => {
+    const W = world('beside-' + tag, { be: 'antigravity', ...(ge ? { GE: ge } : {}) }), gid = await W.pair(); await W.turnOf(X);
+    const s = (await W.post(gid, A, 'in an answer and in a frame')).message, rep = W.eng.reportsForTurn(X);   // composed for a turn's own answer, which no turn has confirmed
+    const w = await W.eng.wake(gid, X, s, 'mention'); W.left.push('h1'); W.list(); W.deliver.settleRpcDelivery(X, { ok: true, mode: 'queued' }); await turns();
+    W.onRemove = (id) => setImmediate(() => W.giveBack(id, W.frames[0].text));
+    if (confirm) await W.eng.commitReports(X, rep.marks);
+    if (wait) W.c.now += CLAIM_MS;
+    const out = { both: w.queued === true && [rep.text, W.frames[0].text].every((t) => t.includes('in an answer and in a frame')), page: W.state(gid, s), r: forX(await W.eng.takeBack({ by: A, to: gid, ids: [s.vendorId] })), asked: W.removes.length };
+    W.close(); return out;
+  };
+  const open = await scene('open'), conf = await scene('confirmed', { confirm: true }), late = await scene('late', { wait: true });
+  ok(open.both && open.page === 'queued' && open.r === 'too-late/on-its-way' && open.asked === 0, 'the queued frame moved the marker past a message the unconfirmed answer holds too: still on its way, the frame is not asked out', open);
+  ok(conf.r === 'too-late/read' && conf.asked === 0, '…its turn confirms that answer: read, though the page says «queued» for the frame that still holds it', conf);
+  ok(late.r === 'taken-back+maybe' && late.asked === 1, '…and nobody confirms it within its bound: the frame comes out, and the sender is told xray may have read it', late);
+  const openX = await scene('open-cut', { ge: red('src/server/groups-engine.js', ' || G.frameMeets(m, x.from, x.upTo)', '', 'the marker ends every answer on its way') });
+  const confX = await scene('confirmed-cut', { confirm: true, ge: red('src/server/groups-engine.js', '      G.readBeside(m, from, upTo);   // B-0ec4: read by this report, whatever frame still holds a copy\n', '', 'a confirmed answer says nothing of the frame') });
+  ok(openX.r === 'taken-back' && confX.r === 'taken-back', 'RED CONTROLS (the marker ends the answer; the confirmed answer says nothing of the frame): both times «before xray read it», and the words had gone out', { openX, confX });
+});
+await leg('④ the index is full', async () => {
+  const scene = async (tag, ge) => {
+    const W = world('full-' + tag, { be: 'antigravity', ...(ge ? { GE: ge } : {}) }), gid = await W.group('trio', A, [B, X]); await W.turnOf(X);
+    const one = (await W.post(gid, A, 'a quiet word first')).message, two = await W.queued(gid, A, 'and a wake', 'f1');
+    W.onRemove = (id) => setImmediate(() => W.giveBack(id, W.frames[0].text));
+    await W.store.groups.update((gr) => { const g = gr.groups[gid]; g.takenBack = Object.fromEntries([...Array.from({ length: G.TAKEN_MAX - 1 }, (_, i) => ['v-old-' + i, { by: A, of: {} }]), [one.vendorId, { by: A, of: {} }]]); });   // the first one is known to the index already, the second finds no room
+    const r = await W.eng.takeBack({ by: A, to: gid, ids: [one.vendorId, two.vendorId] });
+    const out = { r: r.messages.map((m) => forX({ messages: [m] })).join(' | '), asked: W.removes.length, two: W.state(gid, two) }; W.close(); return out;
+  };
+  const f = await scene('head'), fx = await scene('cut', red('src/server/groups-engine.js', "{ stay.add(d.member + '|' + id); Object.assign(row, { state: 'too-late', why: 'full' }); continue; }", "{ Object.assign(row, { state: 'too-late', why: 'full' }); continue; }", 'a message the index has no room for goes with its frame'));
+  ok(f.r === 'too-late/shares-frame | too-late/full' && f.asked === 0 && f.two === 'queued', 'one frame, two messages, room for one: «full» by name, and the frame stays whole', f);
+  ok(fx.asked === 1 && fx.two !== 'queued', 'RED CONTROL (it goes with its frame): the sender is told «too late» for a message xray will never read', fx);
+});
+await leg('④ what it cannot do', async () => {
+  const W = world('cannot', { be: 'antigravity', verbs: [] });
+  const gid = await W.pair(); await W.turnOf(X);
+  const s = await W.queued(gid, A, 'an older agent holds me', 'n1');
+  const r = await W.eng.takeBack({ by: A, to: gid });
+  ok(statesOf(r) === 'xray:too-late/no-remove' && W.state(gid, s) === 'queued' && W.deliver.queuedEntries(X).length === 1 && !W.deliver.queuedEntries(X)[0].taken, 'an agent that serves no «remove»: refused by name, the frame waits on as if nobody had asked', statesOf(r));
+  W.deliver.noteTurnEnded(X); W.left = []; W.list(); W.deliver.noteTurnStarted(X); await turns();
+  ok(W.state(gid, s) === 'handed' && W.charged() === 1, '…and its turn reads it, one unit');
+  const K = world('inbox'), gk = await K.pair(); await K.turnOf(X);
+  const k = await K.post(gk, A, 'into the inbox', { wake: true });
+  ok(statesOf(await K.eng.takeBack({ by: A, to: gk, ids: [k.message.vendorId] })) === 'xray:too-late/read' && K.posts.length === 1, 'a Claude inbox that took the post: read, too late');
+  const U = world('unknown', { be: 'antigravity' }), gu = await U.pair(); await U.turnOf(X); const u = await U.queued(gu, A, 'nobody answers', 'u1');
+  U.deliver.takeQueued = async () => ({ unknown: true });
+  ok(statesOf(await U.eng.takeBack({ by: A, to: gu })) === 'xray:asked' && U.state(gu, u) === 'queued', 'asked and not answered yet: said as «asked», never as taken back');
+  W.close(); K.close(); U.close();
+});
+await leg('④ a frame that came back to the stash', async () => {
+  const scene = async (tag, dm) => {
+    const W = world('stash-' + tag, { be: 'antigravity', ...(dm ? { DELIVER: dm } : {}) });
+    const gid = await W.pair(); await W.turnOf(X);
+    const s = await W.queued(gid, A, 'handed back by a Stop', 's1');
+    W.left = []; W.list(); W.deliver.noteHandedBack(X, W.frames[0].text, 'dropped by Stop before it was delivered'); await turns();
+    const were = `${W.state(gid, s)}:${W.deliver.stashEntries(X).length}`;
+    const r = await W.eng.takeBack({ by: A, to: gid }); await turns();
+    const left = W.deliver.stashEntries(X).length; W.deliver.drainStash(X); await turns();
+    const out = { were, r: statesOf(r), left, state: W.state(gid, s), asked: W.removes.length, held: W.deliver.queuedEntries(X).length };
+    W.close(); return out;
+  };
+  const r = await scene('head');
+  ok(r.were === 'waiting:1' && r.r === 'xray:taken-back' && r.left === 0 && r.state === 'taken-back' && r.asked === 0 && r.held === 0, 'its words wait in the stash for the next turn: taken out of it, nothing asked of the wrapper', r);
+  const x = await scene('cut', red('src/server/conversation-deliver.js', "    if (keep.length) stash[cid] = keep; else delete stash[cid];\n    handStash(); stashChanged(cid);\n    return mine", "    return mine", 'the words stay in the stash'));
+  ok(x.r === 'xray:taken-back' && x.left === 1, 'RED CONTROL (the words left in the stash): told taken back, and the next turn is handed them', x);
+  const claimed = async (tag, dm) => {
+    const W = world('claim-' + tag, { be: 'antigravity', ...(dm ? { DELIVER: dm } : {}) }), gid = await W.pair(); await W.turnOf(X);
+    await W.queued(gid, A, 'told in an answer', 's1'); W.left = []; W.list(); W.deliver.noteHandedBack(X, W.frames[0].text, 'dropped by Stop before it was delivered'); await turns();
+    const ask = async () => { const z = await W.eng.takeBack({ by: A, to: gid }); return statesOf(z) + (z.messages[0].of[0].maybe ? '+maybe' : ''); };
+    const free = W.deliver.claimStash(X, W.deliver.stashEntries(X), 'carry'), during = await ask(); free(); const after = await ask(); await turns();
+    const out = { during, after, left: W.deliver.stashEntries(X).length }; W.close(); return out;
+  };
+  const c = await claimed('head'), cx = await claimed('cut', red('src/server/conversation-deliver.js', "if (tag === 'carry' && e.ref) e.wentOut = true; ", '', 'an answer that left is forgotten'));
+  ok(c.during === 'xray:too-late/on-its-way' && c.after === 'xray:taken-back+maybe' && c.left === 0, 'an answer holds its words: on its way; no turn confirmed that answer and they wait again: taken back, «may have been read»', c);
+  ok(cx.after === 'xray:taken-back', 'RED CONTROL (that answer forgotten): the sender is told «before xray read it», and nobody knows', cx);
+});
+
+/** queued-wakes alone, its file written at once; `pulls` = what it asked out */
+function queueOf(tag, { mod = QW, dir = null, pull = () => true, durable = async () => true, takeStash = null, stashHas = null, wait = undefined, now = undefined } = {}) {   // `wait` 1 = a leg whose wrapper never answers; without it the hub's own bound, which no leg meets
+  const d = dir || fs.mkdtempSync(path.join(ROOT, 'qw-' + tag + '-'));
+  const out = { dir: d, pulls: [], notes: [], returned: [], taken: [], stashed: [] };
+  out.q = mod.create({ dataDir: d, writer: { dirty: (f, o) => fs.writeFileSync(f, o.produce()), durable }, noteSpend: (r) => out.notes.push(r), releaseSpend: (r) => { if (r.reservation) out.returned.push(r.reservation); }, pull: (cid, item) => { out.pulls.push(item); return pull(item); }, takeStash, stashHas, takeWaitMs: wait, now, log: () => { } });
+  out.q.onTaken((cid, e) => out.taken.push(e));
+  out.stash = (pub, w) => out.stashed.push(w.text);
+  /** a frame of the group wake up to `upTo`, waiting under `item` */
+  out.hold = (upTo, text, items) => { const e = out.q.noteWritten('c1', { charged: { reason: 'peer-message' }, text, fromName: 'alpha', mark: { gid: 'g1', upTo }, holder: '7' }); out.q.answer(e.id, { mode: 'queued' }); out.q.noteQueue('c1', items.map((id) => ({ id })), '7', { fresh: true }); return e; };
+  return out;
+}
+const mark = (upTo) => ({ gid: 'g1', upTo }), how = { by: A, at: T0, recs: [{ id: 'v1', at: 1 }] };
+await leg('④ the record of a waiting frame', async () => {
+  // the money, and the pull a settled frame is
+  const money = async (mod) => { const Q = queueOf('money', { mod }); Q.hold(5, 'words', ['i1']); const p = Q.q.takeBack('c1', mark(5), how); await turns(); Q.q.noteHandedBack('c1', 'words', 'removed', Q.stash); return { r: await p, returned: Q.returned.length, stashed: Q.stashed.length, taken: Q.taken.length }; };
+  const m = await money(QW), mx = await money(red('src/server/queued-wakes.js', "    if (live(e)) endUnit(e);\n    e.reserved = false;\n    e.state = 'restashed'; e.text = '';", "    if (live(e)) returnUnit(e);\n    e.reserved = false;\n    e.state = 'restashed'; e.text = '';", 'the unit of a pulled frame is given back'));
+  ok(m.r.done === true && m.returned === 0 && m.stashed === 0 && m.taken === 1 && mx.returned === 1, 'a pulled frame\'s unit is ENDED AS COUNTED — RED CONTROL (given back): wake, take back, wake again passes any ceiling', { m, mx });
+  // its turn starts while the mark is being written
+  const early = async (mod) => { let land = null; const Q = queueOf('early', { mod, durable: () => new Promise((r) => { land = r; }) }); Q.hold(5, 'words', ['i1']); const p = Q.q.takeBack('c1', mark(5), how); await until(() => land, 'the mark is being written'); Q.q.noteTurnEnded('c1'); Q.q.noteQueue('c1', [], '7', { fresh: true }); Q.q.noteTurnStarted('c1'); land(true); return { r: await p, pulls: Q.pulls.length, taken: Q.taken.length }; };
+  const e = await early(QW);
+  ok(e.r.no === 'started' && e.pulls === 0 && e.taken === 0, 'its turn starts while the mark is on its way to the disk: too late, and the wrapper is asked nothing', e);
+  const bad = queueOf('unwritten', { durable: async () => false }); bad.hold(5, 'words', ['i1']);
+  const br = await bad.q.takeBack('c1', mark(5), how);
+  ok(br.no === 'not-now' && bad.pulls.length === 0 && !bad.q.entriesFor('c1')[0].taken, 'a mark that did not reach the disk asks nothing', br);
+  // two frames of the same words
+  const twins = async (mod) => { const Q = queueOf('twins', { mod }); const a = Q.hold(5, 'same words', ['i1']); Q.hold(6, 'same words', ['i1', 'i2']); const p = Q.q.takeBack('c1', mark(6), how); await turns(); Q.q.noteHandedBack('c1', 'same words', 'removed', Q.stash); await turns(); return { left: Q.q.entriesFor('c1').filter((x) => !x.taken).map((x) => x.mark.upTo).join(), first: a.mark.upTo, stashed: Q.stashed.length }; };
+  const t = await twins(QW), tx = await twins(red('src/server/queued-wakes.js', 'const e = same.find(takeAsked) || same[0];', 'const e = same[0];', 'the oldest of two equal frames ends'));
+  ok(t.left === '5' && t.stashed === 0 && tx.stashed === 1, 'two frames of the same words, the newer one asked back: that one ends, the older one waits on — RED CONTROL (the oldest taken for it): the one still wanted is handed to the stash', { t, tx });
+  // the words after the answer
+  const late = async (mod) => { const Q = queueOf('late', { mod }); Q.hold(5, 'words', ['i1']); const p = Q.q.takeBack('c1', mark(5), how); await turns(); Q.q.noteQueueOp('c1', { op: 'remove', id: 'i1', ok: true }); return { r: await p, ours: Q.q.noteHandedBack('c1', 'words', 'dropped by Stop', Q.stash), again: Q.q.noteHandedBack('c1', 'words', 'x', Q.stash) }; };
+  const l = await late(QW), lx = await late(red('src/server/queued-wakes.js', '    if (!words && live(e)) unheard =', '    if (false) unheard =', 'words that come after the answer are nobody\'s'));
+  ok(l.r.done === true && l.ours === true && l.again === false && lx.ours === false, 'words that come after «removed» are its own, once — RED CONTROL: nobody\'s, and the caller stashes them for the next turn', { l, lx });
+  // no answer in time
+  const n = queueOf('noanswer', { wait: 1 }); n.hold(5, 'words', ['i1']);
+  const nr = await n.q.takeBack('c1', mark(5), how); n.q.noteHandedBack('c1', 'words', 'removed', n.stash);
+  ok(nr.unknown === true && n.taken.length === 1 && n.stashed.length === 0, 'no answer in time ⇒ «asked, not known yet»; it settles when the answer comes', nr);
+  // the ask is lost on its way: the wrapper lists the item on, later than the ask
+  const lost = async (mod) => {
+    const clk = { t: T0 }, Q = queueOf('lostask', { mod, wait: 1, now: () => clk.t }); Q.hold(5, 'words', ['i1']);
+    const list = () => { Q.q.noteQueue('c1', [{ id: 'i1' }], '7', { fresh: true }); return Q.pulls.length; };
+    const r = await Q.q.takeBack('c1', mark(5), how), soon = list(); clk.t += QW.PULL_RETRY_MS; const later = list(), once = list();
+    Q.q.noteHandedBack('c1', 'words', 'removed', Q.stash); return { r: !!r.unknown, soon, later, once, taken: Q.taken.length, stashed: Q.stashed.length };
+  };
+  const la = await lost(QW), lax = await lost(red('src/server/queued-wakes.js', "    if (askBack(e) === 'no-remove') untake(e, 'no-remove');\n", '', 'a lost ask is not asked again'));
+  ok(la.r && la.soon === 1 && la.later === 2 && la.once === 2 && la.taken === 1 && la.stashed === 0, 'an ask nobody answered, the item still listed a minute later: asked out once more, and it comes', la);
+  ok(lax.later === 1, 'RED CONTROL (asked once): «asked, no answer yet» until the frame runs', lax);
+  const old = { pulls: true }, od = queueOf('older', { wait: 1, now: () => old.t || T0, pull: () => old.pulls }); od.hold(5, 'words', ['i1']); await od.q.takeBack('c1', mark(5), how);
+  old.pulls = 'no-remove'; old.t = T0 + QW.PULL_RETRY_MS; od.q.noteQueue('c1', [{ id: 'i1' }], '7', { fresh: true });
+  ok(od.taken.length === 0 && !od.q.entriesFor('c1')[0].taken, 'asked again of a wrapper that serves no «remove»: the ask ends, the frame waits on as if nobody had asked');
+  const j = queueOf('jump'); const je = j.q.noteWritten('c1', { text: 'x', mark: mark(5), holder: '7', jump: { level: 'stop', sender: 'alpha' } }); j.q.answer(je.id, { mode: 'queued' }); j.q.noteQueue('c1', [{ id: 'i1' }], '7', { fresh: true });
+  const pend = queueOf('pending'); pend.q.noteWritten('c1', { text: 'x', mark: mark(5), holder: '7' });
+  ok((await j.q.takeBack('c1', mark(5), how)).no === 'jump' && (await pend.q.takeBack('c1', mark(5), how)).no === 'on-its-way' && (await pend.q.takeBack('c1', mark(9), how)).no === 'not-known', 'a jump, a frame the wrapper has not answered yet, a frame nobody holds: each by its name');
+  const cl = queueOf('claimed', { takeStash: () => 'claimed' }); cl.hold(5, 'words', ['i1']); cl.q.noteHandedBack('c1', 'words', 'stop', cl.stash);
+  const un = queueOf('held', { takeStash: () => 'held' }); un.hold(5, 'words', ['i1']); un.q.noteHandedBack('c1', 'words', 'stop', un.stash);
+  ok((await cl.q.takeBack('c1', mark(5), how)).no === 'on-its-way' && (await un.q.takeBack('c1', mark(5), how)).no === 'not-now', 'a hand-over holds its words right now ⇒ on its way; the stash cannot be read ⇒ not now');
+});
+await leg('④ a restart in between', async () => {
+  const before = async (tag) => { const Q = queueOf('boot-' + tag, { wait: 1 }); Q.hold(5, 'words', ['i1']); await Q.q.takeBack('c1', mark(5), how); return Q; };   // asked, no answer: this process ends here
+  const a = await before('listed'), a2 = queueOf('x', { dir: a.dir });
+  a2.q.noteQueue('c1', [{ id: 'i1' }], '7', { fresh: true }); const asked = a2.pulls.join();
+  a2.q.noteQueue('c1', [{ id: 'i1' }], '7', { fresh: true });
+  a2.q.noteHandedBack('c1', 'words', 'removed', a2.stash);
+  ok(asked === 'i1' && a2.pulls.length === 1 && a2.taken.length === 1 && !a2.taken[0].taken.maybe && a2.stashed.length === 0 && a2.taken[0].taken.by === A && a2.taken[0].taken.recs[0].id === 'v1', 'the next process finds it still in that queue: asked out once more, its words swallowed, the take-back said with who, when and which records', { asked, taken: a2.taken });
+  const b = await before('gone'), b2 = queueOf('x', { dir: b.dir });
+  b2.q.noteQueue('c1', [], '7', { fresh: true });
+  ok(b2.taken.length === 1 && b2.taken[0].taken.maybe === true && b2.stashed.length === 0, 'it left that queue while no hub listened: which came first is not known ⇒ taken back, and marked «may have been read»', b2.taken);
+  const c = queueOf('landed'); c.hold(5, 'words', ['i1']); const p = c.q.takeBack('c1', mark(5), how); await turns(); c.q.noteHandedBack('c1', 'words', 'removed', c.stash); await p;
+  const c2 = queueOf('x', { dir: c.dir }), said = c2.taken.length; c2.q.takenLanded(c2.taken[0].id);
+  const c3 = queueOf('x', { dir: c.dir });
+  // the words waited in the stash, a file of its own: a kill may keep its copy from before the take-out
+  const kept = async (mod, answer) => {
+    const d1 = queueOf('kept', { takeStash: () => 'taken' }); d1.hold(5, 'words', ['i1']); d1.q.noteHandedBack('c1', 'words', 'stop', d1.stash); await d1.q.takeBack('c1', mark(5), how);
+    const asks = [], d2 = queueOf('x', { mod, dir: d1.dir, takeStash: (cid, ref) => { asks.push(ref); return answer; } }), said = d2.taken.length; d2.q.takenLanded(d2.taken[0].id);
+    return `${said},${asks.length > 0},${queueOf('x', { dir: d1.dir }).taken.length}`;
+  };
+  const k1 = await kept(QW, 'taken'), k2 = await kept(QW, 'held'), kx = await kept(red('src/server/queued-wakes.js', 'const leftStash = (e) => { try {', 'const leftStash = (e) => { return true; try {', 'the stash is not asked again'), 'held');
+  ok(k1 === '1,true,0' && k2 === '1,true,1' && kx === '1,false,0', 'its words are taken out of the stash once more at that start; a stash that cannot be read keeps the entry for the next one — RED CONTROL (not asked again): the copy a kill left is handed to the next turn', { k1, k2, kx });
+  // the record itself could not be read at that start
+  const unread = async (mod) => {
+    const clk = { t: T0 }, now = () => clk.t, d1 = queueOf('unread', { now }); d1.hold(5, 'words', ['i1']); const q = d1.q.takeBack('c1', mark(5), how); await turns(); d1.q.noteHandedBack('c1', 'words', 'removed', d1.stash); await q;
+    const f = path.join(d1.dir, QW.FILE), good = fs.readFileSync(f, 'utf8'); fs.writeFileSync(f, '{torn');
+    const d2 = queueOf('x', { mod, dir: d1.dir, now }), first = d2.taken.length; fs.writeFileSync(f, good); clk.t += QW.UNREAD_RECHECK_MS; d2.hold(9, 'another frame', ['i9']);
+    return { first, then: d2.taken.map((x) => x.mark.upTo).join() };
+  };
+  const ur = await unread(QW), urx = await unread(red('src/server/queued-wakes.js', "    takenAtLoad();   // B-0ec4: what the file held", '    // B-0ec4: what the file held', 'what the file held waits'));
+  ok(ur.first === 0 && ur.then === '5' && urx.then === '', 'a start that could not read the record: the take-back in it is said as soon as it reads again — RED CONTROL (not then): only at the next start', { ur, urx });
+  ok(said === 1 && c3.taken.length === 0 && c3.q.entriesFor('c1').length === 0, 'settled, and the hub stops before the groups file holds it: said again at the next start; once it is held, no more');
+});
+await leg('④ the wrappers\' answers reach the record', async () => {
+  const REC = { codex: { type: 'event_msg', payload: { type: 'queue_op_result', op: 'remove', id: 'i1', ok: false, reason: 'gone', msg_id: '' } }, acp: { type: 'acp', kind: 'queue_op_result', op: 'remove', id: 'i1', ok: false, reason: 'gone', msg_id: '' } };
+  const feedOf = (mod, kind) => {
+    const heard = [], noop = () => { };
+    const S = { buffer: '', backendSessionId: 'c1' }; let feed = null;
+    mod.create({ engine: { noteTurnEnd: noop }, noteHarnessModels: noop, deliverRef: { noteQueueOp: (cid, r) => heard.push(`${cid}:${r.op}:${r.id}:${r.ok}:${r.reason}`) }, permissionRulesRef: null })
+      .attach(S, 'w1', { onData: (cb) => { feed = cb; } }, { feedLive: noop, broadcastToSession: noop, broadcastActiveSessions: noop, readSessionMeta: () => null, writeSessionMeta: noop, updateSessionTodos: noop });
+    feed(JSON.stringify(REC[kind]) + '\n'); return heard.join();
+  };
+  for (const [kind, rel, from] of [['codex', 'src/server/stdout/codex-events.js', "else if (evType === 'queue_op_result') {"], ['acp', 'src/server/stdout/acp-events.js', "} else if (msg.kind === 'queue_op_result') {"]]) {
+    const heard = feedOf(require(path.join(REPO, rel)), kind), cut = feedOf(red(rel, from, from.replace('queue_op_result', 'no_such_record'), 'its answer is not read'), kind);
+    ok(heard === 'c1:remove:i1:false:gone' && cut === '', `${kind}: the wrapper's answer to «remove» reaches the ladder by its conversation — RED CONTROL (its branch cut): nobody hears it`, { heard, cut });
+  }
+});
+
+console.log('⑤ the wakes parked for it');
+await leg('⑤ a wake the pace held', async () => {
+  const scene = async (tag, others, ge, { mode = null, newer = false } = {}) => {
+    const W = world('paced-' + tag, ge ? { GE: ge } : {}), at = mode ? '' : '@xray ';
+    const gid = await W.group('trio', A, [B, X]); await W.turnOf(X);
+    if (mode) await W.eng.setNotify({ by: X, group: gid, notify: 'always' });
+    W.c.now += 1000; await W.say(gid, A, at + 'the first');
+    if (others) { W.c.now += 1000; await W.say(gid, B, at + 'beta\'s own'); }   // goes at once, before alpha's second is there: it carries nothing of it
+    W.c.now += 1000; const s = (await W.say(gid, A, at + 'the second, within the minute')).message;
+    if (others) { W.c.now += 1000; await W.say(gid, B, at + 'beta again'); }
+    if (mode) await W.eng.setNotify({ by: X, group: gid, notify: mode });
+    if (newer) W.deliver.owedEntries(X, 'groups')[0].meta.at += 1;   // a message newer than the log this take-back read asked for the same wake
+    const owed = W.owed(X).length, posts = W.posts.length, auths = W.auths.length, told = [];
+    W.deliver.onRetry((ev) => { told.push(ev); });
+    const r = await W.eng.takeBack({ by: A, to: gid, ids: [s.vendorId] });
+    const left = W.owed(X).map((e) => e.senders.map((c) => NAMES[c]).join('+')).join();
+    await W.advanceTo(W.c.now + 15 * 60e3);
+    const out = { owed, r: statesOf(r).split(',').pop(), left, more: W.posts.length - posts, auths: W.auths.length - auths, fell: told.filter((x) => x === 'fell').length, words: W.posts.slice(posts).map((p) => p.text).join('\n') };
+    W.close(); return out;
+  };
+  const alone = await scene('alone', false);
+  ok(alone.owed === 1 && alone.r === 'xray:taken-back' && alone.left === '' && alone.more === 0 && alone.auths === 0 && alone.fell === 0, 'the pace held its wake: it ends — no frame when the minute is over, no unit asked, no «it was not delivered» said', alone);
+  const shared = await scene('shared', true);
+  ok(shared.r === 'xray:taken-back' && shared.owed >= 1 && !shared.left.includes('alpha') && shared.left.includes('beta') && shared.more === 1 && shared.words.includes('beta again') && !shared.words.includes('within the minute'), 'another sender\'s wake in the same wait stands: it goes, for that one, under that one\'s name', { ...shared, words: undefined });
+  const moded = await scene('mode', true, null, { mode: 'next-turn' }), modedX = await scene('mode-cut', true, red('src/server/groups-engine.js', 'return left.length === mine.length || (left.length > 0 && (left.some(asks) || !(lost || mine.some(asks))));', 'return left.some(asks);', 'only the mode is asked'), { mode: 'next-turn' });
+  ok(moded.r === 'xray:taken-back' && moded.left === 'beta' && moded.more === 0 && moded.fell === 1 && modedX.r === 'xray:taken-back' && modedX.left === '' && modedX.fell === 0, 'xray stopped asking for wakes meanwhile: alpha\'s part ends in silence, and beta, who was told «sent in N s», is still told that it will not be — RED CONTROL (only the mode asked): beta hears nothing', { moded: { ...moded, words: undefined }, modedX: { ...modedX, words: undefined } });
+  const newer = await scene('newer', false, null, { newer: true });
+  ok(newer.left === 'alpha', 'a wake that a message newer than the log read here asked for too is left for its own frame to judge', { ...newer, words: undefined });
+  const cut = await scene('cut', false, red('src/server/groups-engine.js', 'takeFrom(g, recs, member, { at, by }); withdrawWakes(g, member, records); }', 'takeFrom(g, recs, member, { at, by }); }', 'the parked wake stays'));
+  ok(cut.left === 'alpha' && cut.fell === 1, 'RED CONTROL (the parked wake left alone): it stays owed and falls at its window, told as a delivery that failed', { ...cut, words: undefined });
+});
+await leg('⑤ a stopped member\'s resume', async () => {
+  const DWO = require(path.join(REPO, 'src/server/delivery-wake.js')), RL = require(path.join(REPO, 'src/server/resume-line.js')), SH = require(path.join(REPO, 'src/server/stash-handover.js')), AR = require(path.join(REPO, 'src/agent-routes.js')), JM = require(path.join(REPO, 'src/job-model.js'));
+  const scene = async (tag, when, { mod = DWO, sh = SH, dm = null } = {}) => {
+    const live = new Set([A, B]), bounds = [], readNow = fs.readFileSync, heldFile = when.includes('held');
+    // `held`: the park's file of the last run cannot be read at the start, and reads again later (`lift`)
+    if (heldFile) fs.readFileSync = function (p, ...a) { if (path.basename(String(p)) === 'msg-retry.json') throw Object.assign(new Error('EIO'), { code: 'EIO' }); return readNow.call(this, p, ...a); };
+    let W; try { W = world('stopped-' + tag, { peerOf: (cid) => (live.has(cid) ? { name: cid, socketPath: '/dev/null' } : null), ...(dm ? { DELIVER: dm } : {}) }); } finally { fs.readFileSync = readNow; }
+    if (heldFile && !W.deliver.retryHeldState()) throw new Error('NOT FORMED: the park\'s file is held');
+    W.sessions.delete('w-xray');
+    const gid = await W.pair(); await W.turnOf(X);   // «hello» is read: what waits for xray from here is what this scene sends
+    const view = sh.create({ activeSessions: W.sessions, getDeliver: () => W.deliver, getJobs: () => null, getGroups: () => W.eng, broadcastSessions: () => { }, renderMsgStash: AR.renderMsgStash, renderNotifStash: JM.renderNotifStash, debounceMs: 5, log: { log() { }, warn() { } }, now: () => W.c.now, dataDir: W.dataDir });
+    const line = RL.createResumeLine({ start: (e) => e.payload.run(e), log: () => { }, setTimer: (fn) => { bounds.push(fn); return fn; }, clearTimer: (fn) => { const i = bounds.indexOf(fn); if (i >= 0) bounds.splice(i, 1); } });   // the line's own bound, passed by hand
+    let reopens = 0, take = async () => { }, r = null, answers = 0, beta = null, betaTold = null, missed = 0, lateEnd = false;
+    const live1 = () => { live.add(X); W.sessions.set('w-xray', { claudeSessionId: X, backendSessionId: X, name: 'xray', mode: 'chat', backend: 'claude' }); };
+    // beta's word lands while the session comes up: the ladder judged xray stopped, the park finds it running — «its next turn carries it»
+    const betaSays = async () => { W.c.now += 1000; beta = await W.eng.sendToAgent({ from: B, to: X, text: 'beta has a word too', wake: false }); betaTold = W.deliver.parkEndedWake(X, { producer: 'groups', spendReason: 'peer-message', kind: 'peer', fromName: 'beta', cardText: 'beta has a word too', sender: B, meta: { gid: beta.group.id, at: beta.message.at } }); };
+    // …or a job's result does: its words in the stash, then the same question of the park
+    const jobSays = () => { W.deliver.stashFor(X, { source: 'agent', kind: 'notification', fromName: 'Background Work · build', text: 'the build is done' }); betaTold = W.deliver.parkEndedWake(X, { producer: 'jobs', spendReason: 'job-notification', kind: 'notification', fromName: 'Background Work · build', meta: { jobId: 'jb-1', jobName: 'build' } }); };
+    const bound = async () => { for (const fn of bounds.splice(0)) fn(); await until(() => !W.deliver.retryPeek(X).length, 'the wake left the park at the line\'s bound'); };   // the start runs on: a late one
+    // beta wakes xray too while nobody is there yet: a wake of its own, owed, whose timer is due at once — it runs into the start that holds the claim
+    const betaWakes = async () => { W.c.now += 1000; await W.eng.sendToAgent({ from: B, to: X, text: 'beta wakes it too', wake: true }); for (const t of W.c.timers.splice(0)) t.fn(); await until(() => !W.deliver.endedEntries(X).length, 'beta\'s own wake was turned away'); };
+    // beta's word of before, unread: owed to it by the last run's file, or asked for in a start's very last step
+    const before = heldFile || when === 'late-gap' ? await W.eng.sendToAgent({ from: B, to: X, text: 'beta asked before', wake: false }) : null;
+    const lift = async () => {
+      W.c.now += 31e3; const meta = { gid: before.group.id, at: before.message.at };
+      fs.writeFileSync(path.join(W.dataDir, 'msg-retry.json'), JSON.stringify({ [X]: [{ id: 'rt-old-1', cid: X, text: null, fromName: 'beta', cardText: 'beta asked before', kind: 'peer', spendReason: 'peer-message', producer: 'groups', producers: ['groups'], key: null, meta, metas: [meta], senders: [B], held: { why: 'ended', reason: '' }, charged: null, firstAt: T0, nextAt: T0, attempts: [], deliveries: 1 }] }));
+      await W.deliver.noteTurnEnd(null); await until(() => !W.deliver.retryHeldState(), 'the park\'s file reads again');
+    };
+    if (when === 'late-gap') { const free = view.releaseWake; view.releaseWake = (...a) => { free(...a); if (!betaTold) betaTold = W.deliver.parkEndedWake(X, { producer: 'groups', spendReason: 'peer-message', kind: 'peer', fromName: 'beta', cardText: 'beta asked before', sender: B, meta: { gid: before.group.id, at: before.message.at } }); }; }
+    const unread = () => { const tail = W.store.readTail; W.store.readTail = (...a) => { if (a[1] === gid) throw Object.assign(new Error('EIO'), { code: 'EIO' }); return tail(...a); }; return () => { W.store.readTail = tail; }; };
+    let readable = () => { };
+    const orch = mod.create({
+      resumeLine: line, getStashHandover: () => view, now: () => W.c.now, log: () => { },
+      seams: {
+        keyOf: (cid) => ({ sessionKey: 'claude:' + cid }), isArchived: () => false, rowOf: () => ({ headless: true, resumeContinues: 'goal' }), noteResumed: () => { },
+        factsOf: async () => { if (when === 'line') await take(); if (when === 'unread') readable = unread(); return { goal: 'none', timerMark: null, queue: 0, mode: 'chat', cwd: '/w', hostId: null, kept: true, stopReason: 'dead-socket-at-boot', stoppedAt: T0 - 60e3, endedBy: null, accountId: null }; },
+        reopen: async () => {
+          reopens++;
+          if (when === 'reopen') await take();
+          if (when === 'late-early') await take();
+          if (when === 'inbox') { await take(); setImmediate(betaSays); }
+          if (when.startsWith('late')) await bound();
+          if (['late', 'late-over', 'late-first', 'late-gap', 'late-held'].includes(when)) await take();
+          if (when === 'held') await take();
+          if (heldFile) await lift();
+          if (heldFile) await take();
+          if (when === 'late-gone') return { ok: false, why: 'it did not come up' };
+          if (when === 'late-twin' || when === 'late-first') await betaWakes();
+          if (when === 'late-twin') await take();
+          live1();
+          if (when === 'job') { jobSays(); await take(); }
+          if (when === 'stamp') await betaSays();
+          if (when === 'rides' || when === 'late-rides') { await betaSays(); await take(); }
+          if (['over', 'late-over', 'late-early'].includes(when)) { if (!r) await take(); await betaSays(); }
+          return { ok: true, sessionId: 'w-xray' };
+        },
+        markPosting: (cid) => (when === 'stamp' && !missed++ ? 'not-landed' : W.deliver.markEndedPosting(cid)), markResumed: (cid, f) => W.deliver.markEndedResumed(cid, f), inboxOf: (cid) => ({ open: live.has(cid) && (when !== 'inbox' || !!betaTold) }),
+        noteLateWake: (cid, e, x) => { lateEnd = true; return W.deliver.noteLateWake(cid, e, x); }, forgetLateStart: (cid, e) => { lateEnd = true; W.deliver.forgetLateStart(cid, e); },
+      },
+      spendGuard: { authorize: () => ({ ok: true }) }, identityOf: () => ({ key: 'slot-1', name: 'Personal' }), quotaVerdictFor: () => ({ usable: true }), usageCacheKeyFor: () => 'k-1', jobGrantOf: () => ({ granted: false, by: null }), sleep: () => (when === 'inbox' ? until(() => betaTold, 'beta asks before the inbox opens') : Promise.resolve()),
+    });
+    W.c.now += 1000;
+    const s = await W.eng.sendToAgent({ from: A, to: 'xray', text: 'come back to this', wake: true });
+    if (when === 'posting') W.answers.push(async () => { await take(); return { ok: true, phase: 'written' }; });   // a paired machine holds the frame until the session's inbox opens
+    if (when === 'refused') W.answers.push({ ok: false, phase: 'connect', reason: 'nobody listens' });
+    const owed = W.deliver.endedEntries(X).length, auths = W.auths.length;   // the send asked the ceiling once, and gave it back when nobody was there: counted from here
+    take = async () => { if (!r) r = await W.eng.takeBack({ by: A, to: X, ids: [s.message.vendorId] }); };
+    if (when === 'park') { await take(); }
+    W.deliver.onRetry((ev) => { if (ev === 'wake') answers++; });
+    const left = W.deliver.endedEntries(X).length;
+    W.deliver.registerEndedWake((cid, e) => orch.onEndedWake(cid, e));
+    if (when === 'stamp') { for (const t of W.c.timers.splice(0)) t.fn(); await until(() => missed === 1 && W.deliver.endedEntries(X).some((e) => !e.inflight), 'the posting mark missed the disk, and the wake is still owed'); await take(); }
+    await W.advanceTo(W.c.now + 60e3); await turns(20); await W.settle();
+    if (when.startsWith('late')) { for (let i = 0; i < 5000 && !lateEnd; i++) await turns(1); await turns(20); await W.advanceTo(W.c.now + 60e3); await turns(20); await W.settle(); }   // the late start has answered, and what it left owed is asked again
+    readable();
+    if (when === 'refused') await take();
+    const out = { owed, left: when === 'park' ? left : W.deliver.endedEntries(X).length, r: r && statesOf(r), reopens, posts: W.posts.length, auths: W.auths.length - auths, state: W.state(s.group.id, s.message), gid: gid === s.group.id };
+    if (when === 'none') out.answers = answers;
+    if (betaTold) out.told = betaTold.live === true;
+    if (when === 'posting') out.handed = (await W.turnOf(X)).text.includes('come back to this');
+    if (when === 'job') out.reason = (W.auths[W.auths.length - 1] || {}).reason;
+    if (when === 'job') out.words = W.posts.map((p) => p.text).join('\n').includes('the build is done');
+    live1(); W.deliver.parkEndedWake(X, { producer: 'probe', spendReason: 'peer-message' }); out.late = W.deliver.withdrawOwed(X, 'probe', () => 'end');   // asked last: a delivery that comes now rides no start that is over
+    W.close(); return out;
+  };
+  const none = await scene('none', 'none');
+  ok(none.owed === 1 && none.reopens === 1 && none.posts === 1 && none.gid, 'the scene: a wake to a stopped xray is owed, resumes it and hands it one frame', none);
+  const park = await scene('park', 'park');
+  ok(park.owed === 1 && park.left === 0 && park.r === 'xray:taken-back' && park.reopens === 0 && park.posts === 0 && park.auths === 0, 'taken back while it waits: xray is not resumed, nothing is asked of the ceiling', park);
+  const inLine = await scene('line', 'line');
+  ok(inLine.r === 'xray:taken-back' && inLine.reopens === 0 && inLine.posts === 0 && inLine.left === 0, 'taken back while its start stands in the resume line: not resumed', inLine);
+  const during = await scene('reopen', 'reopen');
+  ok(during.r === 'xray:taken-back' && during.reopens === 1 && during.posts === 0 && during.auths === 0 && during.left === 0 && during.state === 'taken-back', 'taken back while its session is being resumed: the session stands idle — no frame, no turn, no unit', during);
+  // the two doors after the reopen: the start asks its own entry, the hand-over asks whether anything still waits
+  const start = red('src/server/delivery-wake.js', 'if (entry.withdrawn) { sh.releaseWake(cid, claim);', 'if (false) { sh.releaseWake(cid, claim);', 'the start does not ask'), door = red('src/server/stash-handover.js', 'if (prep.bare && groupsWaitingFor(cid) === 0) {', 'if (false) {', 'the hand-over does not ask');
+  const one = await scene('one', 'reopen', { mod: start }), cut = await scene('cut', 'reopen', { mod: start, sh: door });
+  ok(one.posts === 0 && one.auths === 0 && cut.r === 'xray:taken-back' && cut.posts === 1, 'the hand-over\'s own question holds alone — RED CONTROL (neither asks): a frame is posted and a turn billed for a message nobody will show xray', { one, cut });
+  const late = await scene('late', 'late'), lateX = await scene('late-cut', 'late', { sh: door, dm: red('src/server/conversation-deliver.js', "if (r && r.code === 'start_bound') lateStarts.set(", "if (false) lateStarts.set(", 'a late start is forgotten') });
+  ok(late.r === 'xray:taken-back' && late.reopens === 1 && late.posts === 0 && late.auths === 0 && late.late === 0, 'the start passed the line\'s bound and answers later, its message taken back in between: it hands nothing over', late);
+  ok(lateX.posts === 1, 'RED CONTROL (a late start forgotten, the hand-over does not ask): it posts, and a turn is billed', lateX);
+  // somebody else's word rides that resume
+  const RIDE = '    for (const e of startsOf(cid)) if (live || e !== own) onStart(e, delivery);   // B-0ec4: a start that runs hands this one\'s words over too (its own entry takes it below)\n', mineToo = (x) => x.r === 'xray:taken-back' && x.state === 'taken-back' && x.reopens === 1 && x.posts === 1 && x.left === 0 && x.late === 0;
+  const rides = await scene('rides', 'rides'), over = await scene('over', 'over');
+  ok([rides, over].every((x) => x.told === true && x.r === 'xray:taken-back' && x.state === 'taken-back' && x.reopens === 1 && x.posts === 1 && x.auths === 1), 'beta was told «its next turn carries it» because of that resume: alpha\'s take-back leaves the hand-over to beta, whichever came first', { rides, over });
+  const ridesX = await scene('rides-cut', 'rides', { dm: red('src/server/conversation-deliver.js', RIDE, '', 'who rides a resume is not known') });
+  ok(ridesX.told === true && ridesX.posts === 0, 'RED CONTROL (who rides it not known): the hand-over ends with alpha\'s message, and beta\'s word waits in a session that stands idle', ridesX);
+  const lateRides = await scene('late-rides', 'late-rides'), lateOver = await scene('late-over', 'late-over');
+  ok([lateRides, lateOver].every((x) => x.told === true && x.r === 'xray:taken-back' && x.state === 'taken-back' && x.reopens === 1 && x.posts === 1 && x.auths === 1 && x.late === 0), 'the same where that start had passed the line\'s bound: it is beta\'s now, whichever came first', { lateRides, lateOver });
+  const lateX2 = await scene('late-rides-cut', 'late-rides', { dm: red('src/server/conversation-deliver.js', ', ...(lateStarts.get(cid) || [])];', '];', 'who rides a late start is not known') });
+  ok(lateX2.told === true && lateX2.posts === 0, 'RED CONTROL (who rides a late start not known): beta was told «its next turn carries it», and no turn comes', lateX2);
+  const early = await scene('late-early', 'late-early'), earlyX = await scene('late-early-cut', 'late-early', { dm: red('src/server/conversation-deliver.js', "if (r && r.code === 'start_bound') lateStarts.set(", "if (r && r.code === 'start_bound' && !e.withdrawn) lateStarts.set(", 'a start whose message was taken back is not known as late') });
+  ok(mineToo(early) && early.told === true && early.auths === 1 && earlyX.told === true && earlyX.posts === 0, 'taken back BEFORE the line\'s bound: the start is known past it, and beta\'s word takes it over — RED CONTROL (it is forgotten there): beta was told «its next turn carries it», and no turn comes', { early, earlyX });
+  // …while the session it resumed has not opened its inbox yet
+  const inbox = await scene('inbox', 'inbox'), inboxX = await scene('inbox-cut', 'inbox', { mod: red('src/server/delivery-wake.js', '    const inbox = await inboxOpened(cid, r.sessionId);\n', "    if (entry.withdrawn) { sh.releaseWake(cid, claim); return { ok: true, outcome: 'running', code: 'taken-back', sessionId: r.sessionId }; }\n    const inbox = await inboxOpened(cid, r.sessionId);\n", 'the start gives up before the inbox opens') });
+  ok(mineToo(inbox) && inbox.told === true && inbox.auths === 1 && inboxX.told === true && inboxX.posts === 0, 'taken back before the session\'s inbox opens, and beta asks before it does: the start waits on and hands beta\'s word over — RED CONTROL (it gives up at once): beta was told «its next turn carries it», and no turn comes', { inbox, inboxX });
+  // …in the very last step of a late start: its answer «taken back» is made, its end is not written down yet
+  const gap = await scene('late-gap', 'late-gap'), gapX = await scene('late-gap-cut', 'late-gap', { dm: red('src/server/conversation-deliver.js', "    if (r.code === 'taken-back') {   // …and somebody", '    if (false) {   // …and somebody', 'a late start\'s answer is the last word') });
+  ok(mineToo(gap) && gap.told === true && gap.auths === 1 && gapX.told === true && gapX.posts === 0, 'beta takes a late start over between its answer and its end: it is owed again and the session it resumed is handed the frame, never a second resume — RED CONTROL (the answer the last word): no turn comes', { gap, gapX });
+  // …or is owed one already, by the last run's file, which reads again while the start runs
+  const LIFT = "          if (isEnded(e) && live && live.withdrawn) {", LATE = "          if (isEnded(e)) for (const s of lateStarts.get(cid) || []) onStart(s, withRiders(e), false);   // B-0ec4: a start past the line's bound hands over for this one too (it holds the claim: one in the line may be turned away by it)\n";
+  const held = [await scene('held', 'held'), await scene('held-first', 'held-first'), await scene('late-held', 'late-held'), await scene('late-held-first', 'late-held-first')];
+  ok(held.every((x) => mineToo(x) && x.auths === 1), 'a wake owed to beta comes back from the last run\'s file while the start runs, in the line or past its bound, before or after alpha\'s take-back: one resume, one turn, beta\'s', held);
+  const heldX = await scene('held-cut', 'held', { dm: red('src/server/conversation-deliver.js', LIFT, '          if (false) {', 'it folds into the resume of a message taken back') }), heldY = await scene('late-held-cut', 'late-held', { dm: red('src/server/conversation-deliver.js', LATE, '', 'a late start is not told of it') });
+  ok([heldX, heldY].every((x) => x.r === 'xray:taken-back' && x.posts === 0), 'RED CONTROLS (it folds into the resume of a message taken back; a late start is not told of it): beta\'s wake ends with no turn', { heldX, heldY });
+  // …or wakes xray by itself while nobody is there yet: that wake is turned away by the start that holds the claim (`auths`: beta's own send asked the ceiling, and gave it back)
+  const twin = await scene('late-twin', 'late-twin'), first = await scene('late-first', 'late-first');
+  ok([twin, first].every((x) => mineToo(x) && x.auths === 2), 'beta\'s own wake runs into that late start: the hand-over is beta\'s, whichever of the two came first, and it is one turn', { twin, first });
+  const cutAlone = red('src/server/conversation-deliver.js', 'if (live || e !== own) onStart(e, delivery);', 'if (live) onStart(e, delivery);', 'a wake of its own rides nothing'), twinX = await scene('late-twin-cut', 'late-twin', { dm: cutAlone }), firstX = await scene('late-first-cut', 'late-first', { dm: cutAlone });
+  ok([twinX, firstX].every((x) => x.r === 'xray:taken-back' && x.posts === 0), 'RED CONTROL (a wake of its own rides nothing): beta was told xray is being resumed, and no turn comes', { twinX, firstX });
+  // an answer that keeps the wake owed keeps who rides it
+  const stamp = await scene('stamp', 'stamp'), stampX = await scene('stamp-cut', 'stamp', { dm: red('src/server/conversation-deliver.js', "        delete e.inflight;\n        if (r && r.code === 'start_bound')", "        delete e.inflight; delete e.riders;\n        if (r && r.code === 'start_bound')", 'riders leave with any answer') });
+  const stampY = await scene('stamp-line', 'stamp', { dm: red('src/server/conversation-deliver.js', 'const asked = ended ? withRiders(e) : e;', 'const asked = ended && e.inflight ? withRiders(e) : e;', 'riders are asked for in the line alone') });
+  ok(mineToo(stamp) && stamp.told === true && stamp.auths === 1 && [stampX, stampY].every((x) => x.told === true && x.r === 'xray:taken-back' && x.posts === 0), 'its posting mark missed the disk and the wake is asked again: alpha takes back in between, and the next try is beta\'s — RED CONTROLS (riders leave with any answer; or are asked for in the line alone): it ends with alpha\'s, and beta waits', { stamp, stampX, stampY });
+  // a job's result, stashed while the session came up
+  const job = await scene('job', 'job'), jobX = await scene('job-cut', 'job', { sh: red('src/server/stash-handover.js', '        const since = prepareHandOver(cid, id);', "        const since = { ok: false, code: 'nothing_waiting' };", 'what came during the resume is not claimed') });
+  ok(job.told === true && job.r === 'xray:taken-back' && job.posts === 1 && job.words && job.auths === 1 && job.reason === 'job-notification', 'a job\'s result came during that resume and was told the same: the hand-over carries its words, one turn, asked of the ceiling as a job\'s', job);
+  const jobY = await scene('job-reason', 'job', { dm: red('src/server/conversation-deliver.js', '      if (first && why[first]) Object.assign(e, { producer: first, spendReason: why[first] });\n', '', 'the turn keeps the first asker\'s reason') });
+  ok(jobY.posts === 1 && jobY.reason === 'peer-message', 'RED CONTROL (the turn keeps the first asker\'s reason): the job\'s turn is counted as a peer\'s', jobY);
+  ok(jobX.told === true && jobX.posts === 0, 'RED CONTROL (what came during the resume not claimed): the result waits in a session that stands idle', jobX);
+  // the turn's own report is the delivery: from the hand-over's last door on it is on its way
+  const posting = await scene('posting', 'posting'), postingX = await scene('posting-cut', 'posting', { sh: red('src/server/stash-handover.js', 'const starts = prep.bare ? reportStarts(cid) : null;', 'const starts = null;', 'a frame on its way says nothing') });
+  ok(posting.r === 'xray:too-late/on-its-way' && posting.posts === 1 && posting.handed && posting.auths === 1, 'its frame has left for a machine that holds it until the inbox opens: too late, and the turn it starts reads the message', posting);
+  ok(postingX.r === 'xray:taken-back' && postingX.posts === 1 && !postingX.handed, 'RED CONTROL (a frame on its way says nothing): alpha is told «taken back», and a turn is billed for a report that holds nothing', postingX);
+  const refused = await scene('refused', 'refused'), refusedX = await scene('refused-cut', 'refused', { sh: red('src/server/stash-handover.js', '      if (starts) starts(r);\n', '', 'a frame that did not go is not told') });
+  ok(refused.r === 'xray:taken-back' && refused.posts === 0 && refusedX.r === 'xray:too-late/on-its-way', 'a frame that did not go gives it back — RED CONTROL (not told): alpha hears «on its way» for words nobody carries', { refused, refusedX });
+  // …until that turn begins: on its way is then what its report holds, and what found no room there waits again
+  const began = async (tag, play, ge = null) => {
+    const W = world('began-' + tag, ge ? { GE: ge } : {}), one = await W.group('one', A, [X]), two = await W.group('two', A, [X]); await W.turnOf(X);
+    const m1 = (await W.post(one, A, 'the older word ' + 'x'.repeat(300), { wake: false })).message, m2 = (await W.post(two, A, 'the newer word', { wake: false })).message;
+    W.eng.reportStarts(X)({ ok: true }); W.c.now += 1000;
+    if (play !== 'out') W.eng.turnBegan(X);   // src/agent-routes.js, right before it composes (pinned below)
+    let shown = '';
+    if (play === 'part') { const rep = W.eng.reportsForTurn(X, { budget: 700 }); shown = rep.text; }
+    if (play === 'unfit') { const rep = W.eng.reportsForTurn(X, { budget: 4000 }); shown = rep.text; W.eng.reportsNotSent(X, rep.marks); }
+    const r1 = statesOf(await W.eng.takeBack({ by: A, to: one, ids: [m1.vendorId] })), r2 = statesOf(await W.eng.takeBack({ by: A, to: two, ids: [m2.vendorId] })); W.close();
+    return { r: [r1, r2].map((x) => x.replace('xray:', '')).join(), shown: [shown.includes('the older word'), shown.includes('the newer word')].join() };
+  };
+  const WAY = 'too-late/on-its-way', BACK = 'taken-back', bg = { out: await began('out', 'out'), part: await began('part', 'part'), unfit: await began('unfit', 'unfit'), none: await began('none', 'none') };
+  ok(bg.out.r === `${WAY},${WAY}` && bg.part.shown === 'false,true' && bg.part.r === `${BACK},${WAY}` && bg.unfit.shown === 'true,true' && bg.unfit.r === `${BACK},${BACK}` && bg.none.r === `${BACK},${BACK}`, 'the turn of that frame has begun: on its way is what its report holds — a group it had no room for, a report that did not fit the answer, no report at all: those messages wait, and are their sender\'s to take back', bg);
+  const outlives = red('src/server/groups-engine.js', 'if (x.start) noMoreOnItsWay(x); }', '; }', 'the frame\'s stretch outlives its turn\'s report'), bgX = { part: await began('part-cut', 'part', outlives), unfit: await began('unfit-cut', 'unfit', outlives), none: await began('none-cut', 'none', outlives) };
+  ok(Object.values(bgX).every((x) => x.r === `${WAY},${WAY}`), 'RED CONTROL (the frame\'s stretch outlives it): their sender hears «on its way» for words that turn did not carry', bgX);
+  const route = fs.readFileSync(path.join(REPO, 'src/agent-routes.js'), 'utf8'), at = (t) => { const i = route.indexOf(t); return i >= 0 && route.indexOf(t, i + 1) < 0 ? i : -1; }, atBegan = at('ge.turnBegan?.(myCid);'), atRep = at('ge.reportsForTurn(myCid, {');
+  const depthOf = (t) => (/^( *)/.exec(route.slice(route.lastIndexOf('\n', at(t)) + 1)) || [])[1].length, line = (/^ *(.*?) *\/\//.exec(route.slice(route.lastIndexOf('\n', atBegan) + 1)) || [])[1];
+  ok(atBegan > 0 && atRep > atBegan && !/\bawait\b/.test(route.slice(atBegan, atRep)) && line === 'ge.turnBegan?.(myCid);' && depthOf('ge.turnBegan?.(myCid);') === depthOf('const room = Math.min(GROUP_REPORT_BUDGET,'), 'the prompt hook says that the turn began right before it composes the turn\'s report, with nothing awaited in between, and says it whether or not there is room for a report (its one door)', { atBegan, atRep, line });
+  // how many wait cannot be told: the wake goes
+  const blind = await scene('unread', 'unread'), blindX = await scene('unread-cut', 'unread', { sh: red('src/server/stash-handover.js', '(pv.pending.length || !pv.unread)', 'true', 'a log that does not read counts as none') });
+  ok(blind.reopens === 1 && blind.posts === 1 && blindX.reopens === 0 && blindX.posts === 0, 'the group\'s log does not read while the start asks what waits: not known is not «nothing», the wake goes — RED CONTROL (counted as none): it ends, and nobody is woken for alpha\'s message', { blind, blindX });
+  // …and a log that reads again is asked again: by the hand-over at once, by the strip within seconds
+  const again = async (tag, ge = null) => {
+    const W = world('again-' + tag, ge ? { GE: ge } : {}), gid = await W.pair(); await W.turnOf(X); await W.post(gid, A, 'one word', { wake: false });
+    const tail = W.store.readTail; W.store.readTail = (...a) => { if (a[1] === gid) throw Object.assign(new Error('EIO'), { code: 'EIO' }); return tail(...a); };
+    const ask = (o = {}) => { const v = W.eng.reportsForTurn(X, { preview: true, ...o }); return v.unread ? 'not known' : String(v.pending.length); };
+    const seen = [ask()]; W.store.readTail = tail; seen.push(ask(), ask({ fresh: true })); W.close();
+    const W2 = world('again-strip-' + tag, ge ? { GE: ge } : {}), g2 = await W2.pair(); await W2.turnOf(X); await W2.post(g2, A, 'one word', { wake: false });
+    const tail2 = W2.store.readTail; W2.store.readTail = (...a) => { if (a[1] === g2) throw Object.assign(new Error('EIO'), { code: 'EIO' }); return tail2(...a); };
+    const strip = () => { const v = W2.eng.reportsForTurn(X, { preview: true }); return v.unread ? 'not known' : String(v.pending.length); };
+    seen.push(strip()); W2.store.readTail = tail2; W2.c.now += 5000; seen.push(strip()); W2.close(); return seen.join();
+  };
+  const ag = await again('head'), agX = await again('cut', red('src/server/groups-engine.js', ' && (!hit.value.unread || (!fresh && hit.value.unread.every(stillUnread)))) return hit.value;', ') return hit.value;', 'a failed read is remembered as a fact'));
+  ok(ag === 'not known,not known,1,not known,1' && agX === 'not known,not known,not known,not known,not known', 'a log that failed once and reads again: a hand-over that asks is told what waits at once, the strip at its first look after five seconds — RED CONTROL (the failed read kept as a fact): neither is, until something else changes', { ag, agX });
+  // …ONE failed read a group for all the strips together, and the logs that do read are not read again for it
+  const shared = async (tag, ge = null) => {
+    const W = world('shared-' + tag, ge ? { GE: ge } : {}), dark = await W.group('dark', A, ['beta', 'xray']), lit = await W.group('lit', A, ['beta', 'xray']);
+    for (const m of [B, X]) await W.turnOf(m);
+    for (const g of [dark, lit]) await W.post(g, A, 'one word', { wake: false });
+    const reads = { dark: 0, lit: 0 }, tail = W.store.readTail; W.store.readTail = (...a) => { if (a[1] === dark) { reads.dark++; throw Object.assign(new Error('EIO'), { code: 'EIO' }); } if (a[1] === lit) reads.lit++; return tail(...a); };
+    const looks = () => { reads.dark = reads.lit = 0; const seen = [B, X, B, X].map((m) => { const v = W.eng.reportsForTurn(m, { preview: true }); return `${v.unread ? 'not known' : 'known'}+${v.pending.length}`; }); return `${[...new Set(seen)].join()} ${reads.dark}/${reads.lit}`; };
+    const first = looks(); W.c.now += 5000; const later = looks(); W.c.now -= 3600e3; const back = looks(); W.close(); return { first, later, back };
+  };
+  const sh = await shared('head'), shX = await shared('each', red('src/server/groups-engine.js', '    if (x && Math.abs(now() - x.at) < UNREAD_AGAIN_MS) throw x.error;\n', '', 'every strip reads the dark log itself')), shY = await shared('all', red('src/server/groups-engine.js', '(!fresh && hit.value.unread.every(stillUnread))', 'false', 'every strip reads all its logs again'));
+  ok(/^not known\+1 1\/[1-9]/.test(sh.first) && sh.later === 'not known+1 1/0' && sh.back === 'not known+1 1/0' && /^not known\+1 4\/0$/.test(shX.later) && /^not known\+1 1\/[1-9]/.test(shY.later), 'one group\'s log does not read: two strips looking twice in five seconds ask it once between them, and read no other log again for it; a clock set back does not keep it unasked — RED CONTROLS: without the shared failure each look reads the dark log; without the memo of the rest each look reads the other logs again', { sh, shX, shY });
+  // a late start that never comes up is late no more
+  const gone = await scene('late-gone', 'late-gone'), goneX = await scene('late-gone-cut', 'late-gone', { mod: red('src/server/delivery-wake.js', 'try { return over(await start()); } catch (e) { over(null); throw e; }', 'return start();', 'a late start that failed is kept') });
+  ok(gone.reopens === 1 && gone.posts === 0 && gone.late === 0 && goneX.late === 1, 'a late start that did not come up is forgotten — RED CONTROL (kept): the next word to xray would ride a start that is over', { gone, goneX });
+});
+await leg('⑤ somebody takes the start over', async () => {
+  const scene = async (tag, dm) => {
+    const W = world('over-' + tag, { peerOf: (cid) => (cid === X ? null : { name: cid, socketPath: '/dev/null' }), ...(dm ? { DELIVER: dm } : {}) }); W.sessions.delete('w-xray');
+    W.c.now += 1000; const s = await W.eng.sendToAgent({ from: A, to: 'xray', text: 'come back to this', wake: true });
+    const calls = []; let r = null, b = null;
+    W.deliver.registerEndedWake(async (cid, e) => {
+      calls.push((e.senders || []).map((c) => NAMES[c]).join('+'));
+      if (calls.length > 1) return { ok: true, outcome: 'delivered', sessionId: 'w-xray' };
+      r = statesOf(await W.eng.takeBack({ by: A, to: X, ids: [s.message.vendorId] }));   // while it stands in the line…
+      W.c.now += 1000; b = await W.eng.sendToAgent({ from: B, to: 'xray', text: 'and beta', wake: true });   // …and beta wakes xray before that start has answered
+      return { ok: false, outcome: 'refused', code: 'taken-back', why: 'taken back' };
+    });
+    await W.advanceTo(W.c.now + 60e3); await turns(20); await W.settle();
+    const out = { r, calls, state: W.state(s.group.id, s.message), beta: b && W.state(b.group.id, b.message) }; W.close(); return out;
+  };
+  // it is written down before it is answered: a hub that dies here finds beta's wake in the file, not one whose message was taken back
+  const disk = async (tag, dm) => {
+    const W = world('over-disk-' + tag, { peerOf: (cid) => (cid === X ? null : { name: cid, socketPath: '/dev/null' }), ...(dm ? { DELIVER: dm } : {}) }); W.sessions.delete('w-xray');
+    W.c.now += 1000; const s = await W.eng.sendToAgent({ from: A, to: 'xray', text: 'come back to this', wake: true }); let got = null;
+    const row = () => { const e = (JSON.parse(fs.readFileSync(path.join(W.dataDir, 'msg-retry.json'), 'utf8'))[X] || [])[0]; return e ? (e.withdrawn ? 'nobody' : (e.senders || []).map((c) => NAMES[c]).join('+')) : 'no wake'; };
+    W.deliver.registerEndedWake(async () => {
+      if (got) return { ok: true, outcome: 'delivered', sessionId: 'w-xray' };
+      await W.eng.takeBack({ by: A, to: X, ids: [s.message.vendorId] });
+      W.c.now += 1000; const b = await W.eng.sendToAgent({ from: B, to: X, text: 'and beta', wake: false });
+      const told = W.deliver.parkEndedWake(X, { producer: 'groups', spendReason: 'peer-message', kind: 'peer', fromName: 'beta', cardText: 'and beta', sender: B, meta: { gid: b.group.id, at: b.message.at } });
+      got = { told: told.parked === true && told.merged === true, onDisk: row() };   // read in the same step as the answer
+      return { ok: false, outcome: 'refused', code: 'taken-back', why: 'taken back' };
+    });
+    await W.advanceTo(W.c.now + 60e3); await turns(20); await W.settle(); W.close(); return got;
+  };
+  const dk = await disk('head'), dkX = await disk('cut', red('src/server/conversation-deliver.js', 'takeOverStart(e, d); if (now) writeRetryNow(); }', 'takeOverStart(e, d); }', 'a take-over answered before it is written'));
+  ok(dk && dk.told && dk.onDisk === 'beta' && dkX && dkX.told && dkX.onDisk !== 'beta', 'a take-over is on disk under beta\'s name when beta is told — RED CONTROL (written later): the file still says otherwise at that moment, and a hub that dies there owes beta nothing', { dk, dkX });
+  // two starts at once, one past the line's bound (it holds the claim) and one in the line, both for messages taken back: the wake a held file brings back is BOTH's
+  const both = async (tag, dm) => {
+    const readNow = fs.readFileSync; fs.readFileSync = function (p, ...a) { if (path.basename(String(p)) === 'msg-retry.json') throw Object.assign(new Error('EIO'), { code: 'EIO' }); return readNow.call(this, p, ...a); };
+    let W; try { W = world('over-both-' + tag, { peerOf: (cid) => (cid === X ? null : { name: cid, socketPath: '/dev/null' }), ...(dm ? { DELIVER: dm } : {}) }); } finally { fs.readFileSync = readNow; }
+    W.sessions.delete('w-xray'); const starts = [], before = await W.eng.sendToAgent({ from: B, to: X, text: 'beta asked before', wake: false }), meta = { gid: before.group.id, at: before.message.at };
+    W.deliver.registerEndedWake((cid, e) => new Promise((end) => { starts.push({ e, end }); }));
+    const wakes = async (text, n) => { W.c.now += 1000; const m = await W.eng.sendToAgent({ from: A, to: 'xray', text, wake: true }); for (const t of W.c.timers.splice(0)) t.fn(); await until(() => starts.length === n, `start ${n} runs`); return m.message.vendorId; };
+    const ids = [await wakes('one', 1)]; starts[0].end({ ok: false, outcome: 'failed', code: 'start_bound', why: 'past the line\'s bound' }); await until(() => !W.deliver.endedEntries(X).length, 'the first start left the park');
+    ids.push(await wakes('two', 2)); await W.eng.takeBack({ by: A, to: X, ids });
+    if (!W.deliver.retryHeldState() || !starts.every(({ e }) => e.withdrawn)) throw new Error('NOT FORMED: a held park, and two starts nobody asks for');
+    W.c.now += 31e3; fs.writeFileSync(path.join(W.dataDir, 'msg-retry.json'), JSON.stringify({ [X]: [{ id: 'rt-old-1', cid: X, text: null, fromName: 'beta', cardText: 'beta asked before', kind: 'peer', spendReason: 'peer-message', producer: 'groups', producers: ['groups'], key: null, meta, metas: [meta], senders: [B], held: { why: 'ended', reason: '' }, charged: null, firstAt: T0, nextAt: T0, attempts: [], deliveries: 1 }] }));
+    await W.deliver.noteTurnEnd(null); await until(() => !W.deliver.retryHeldState(), 'the park\'s file reads again');
+    const out = starts.map(({ e }) => (e.withdrawn ? 'nobody' : (e.senders || []).map((c) => NAMES[c]).join('+'))).join();
+    starts[1].end({ ok: true, outcome: 'delivered', sessionId: 'w-xray' }); await turns(20); await W.settle(); W.close(); return out;
+  };
+  const bo = await both('head'), boX = await both('cut', red('src/server/conversation-deliver.js', '          if (isEnded(e)) for (const s of lateStarts.get(cid) || [])', '          if (isEnded(e) && !(live && live.withdrawn)) for (const s of lateStarts.get(cid) || [])', 'the start in the line alone takes it'));
+  ok(bo === 'beta,beta' && boX === 'nobody,beta', 'whichever of the two reaches xray hands beta\'s words over — RED CONTROL (the one in the line alone is told): the other holds the claim, turns it away, and hands nothing over', { bo, boX });
+  const t = await scene('head'), tx = await scene('cut', red('src/server/conversation-deliver.js', "        if (r && r.code === 'taken-back') {", '        if (false) {', 'the answer is the last word'));
+  ok(t.r === 'xray:taken-back' && t.calls.join() === 'alpha,beta' && tx.calls.join() === 'alpha', 'a wake that comes while the start of a message taken back still runs takes that start over, and is asked for again under its own name — RED CONTROL (the answer the last word): beta\'s wake ends with alpha\'s', { t, tx });
+});
+
+console.log('⑥ what hangs on it');
+await leg('⑥ an awaited reply, a question', async () => {
+  const W = world('await');
+  const gid = await W.pair(); await W.turnOf(X);
+  const q = (await W.post(gid, X, 'which port?', { awaitReply: true })).message;
+  const aw = () => { const e = W.eng.get(gid).awaits[q.vendorId]; return { answered: Number.isFinite(e.answeredAt), woke: Number.isFinite(e.wokeAt), state: G.awaitState(q, e, W.c.now).state }; };
+  W.refuse.add(X);   // the ceiling refuses the reply's wake: the reply waits for a turn, unread
+  const a1 = (await W.post(gid, A, 'port one')).message, held = aw();
+  W.refuse.delete(X);
+  const r = await W.eng.takeBack({ by: A, to: gid, ids: [a1.vendorId] }), open = aw(), posts = W.posts.length;
+  const a2 = (await W.post(gid, A, 'port two')).message;
+  ok(held.answered && !held.woke && statesOf(r) === 'xray:taken-back' && open.state === 'awaiting' && !open.answered && W.posts.length === posts + 1 && W.posts[posts].text.includes('port two') && !W.posts[posts].text.includes('port one') && W.state(gid, a2) === 'handed', 'a reply taken back answers nothing: the question is open again and the next reply wakes its asker, with that reply alone', { held, open, r: statesOf(r) });
+  const q2 = (await W.post(gid, A, 'and which host?', { awaitReply: true })).message;
+  await W.eng.takeBack({ by: A, to: gid, ids: [q2.vendorId] });
+  const p2 = W.posts.length; await W.post(gid, X, 'an unasked word');
+  ok(G.awaitState(q2, W.eng.get(gid).awaits[q2.vendorId], W.c.now).state === 'expired' && W.posts.length === p2, 'a question taken back from everyone awaits nobody: a later word is no reply and wakes nobody');
+  W.close();
+});
+await leg('⑥ a dispatched brief', async () => {
+  const WD = require(path.join(REPO, 'src/server/worker-dispatch.js'));
+  const scene = async (tag, { ge = null, during = false } = {}) => {
+    const W = world('brief-' + tag, ge ? { GE: ge } : {});
+    const gid = await W.pair(); await W.turnOf(X);
+    W.sessions.get('w-xray').pty = { write: () => { } };   // a live chat, as a dispatch asks
+    const d = WD.create({ activeSessions: W.sessions, getGroups: () => W.eng, authorizeSpend: () => ({ ok: true, identity: { key: 'slot-1' }, hold: 'h' }), noteSpend: () => { }, releaseSpend: () => { }, log: () => { }, now: () => W.c.now });
+    const go = async () => { W.c.now += 1000; return d.dispatch({ from: A, target: { cid: X, name: 'xray' }, text: 'the brief', compactFirst: false, ...(during ? {} : { mayWake: () => ({ reason: 'held by the scene' }) }) }); };   // without `during` nobody is woken: the brief waits for xray's next turn
+
+    const briefs = () => textsSeen(W, gid, A).filter((t) => t.includes('the brief')).length;
+    let r = null; const take = async () => { r = statesOf(await W.eng.takeBack({ by: A, to: gid })); };
+    // `during`: xray is idle, so the brief's own wake goes out at once — its post is refused by the socket, and the take-back comes before the dispatch answers
+    if (during) W.answers.push(async () => ({ ok: false, phase: 'connect', reason: 'nobody listens' }));
+    if (during) W.deliver.onRetry(() => { });
+    const wake0 = W.eng.sendToAgent; if (during) W.eng.sendToAgent = async (o) => { const p = await wake0(o); await take(); return p; };
+    const first = await go(); W.eng.sendToAgent = wake0;
+    const one = briefs(), again = await go(), two = briefs();
+    if (!during) await take();
+    const resent = await go();
+    const out = { first: first.ok, one, again: again.ok, two, r, resent: resent.ok, three: briefs() };
+    W.close(); return out;
+  };
+  const r = await scene('head'), race = await scene('race', { during: true });
+  ok(r.first === true && r.one === 1 && r.two === 1 && r.r === 'xray:taken-back' && r.resent === true && r.three === 2, 'the same brief sent twice is «already delivered»; taken back, it was not delivered: sent again it goes', r);
+  ok(race.first === true && race.r === 'xray:taken-back' && race.one === 1 && race.two === 2, '…also when it was taken back before its own dispatch had answered', race);
+  const x = await scene('cut', { ge: red('src/server/groups-engine.js', 'try { dispatchLedger.takenBack([...marks.values()].flat().map((r) => r.id)); }', 'try { }', 'the ledger keeps the brief') });
+  ok(x.r === 'xray:taken-back' && x.three === 1, 'RED CONTROL (the ledger not told): the brief sent again answers «already delivered» and never goes', x);
+});
+await leg('⑥ a hand-over that did not go', async () => {
+  const SH = require(path.join(REPO, 'src/server/stash-handover.js')), AR = require(path.join(REPO, 'src/agent-routes.js')), JM = require(path.join(REPO, 'src/job-model.js'));
+  const PRESS = require(path.join(REPO, 'src/write-origin.js')).pressOf({ headers: { 'sec-fetch-site': 'same-origin' } });
+  const scene = async (tag, answer, mod = SH) => {
+    const W = world('press-' + tag); const gid = await W.pair(); await W.turnOf(X);
+    const s = (await W.post(gid, A, 'for the running turn')).message;
+    W.sessions.get('w-xray')._isStreaming = true;
+    const view = mod.create({ activeSessions: W.sessions, getDeliver: () => W.deliver, getJobs: () => null, getGroups: () => W.eng, broadcastSessions: () => { }, renderMsgStash: AR.renderMsgStash, renderNotifStash: JM.renderNotifStash, debounceMs: 5, log: { log() { }, warn() { } }, now: () => W.c.now, dataDir: W.dataDir, getSendUserInput: () => () => answer, getSpendGuard: () => ({ authorize: () => ({ ok: true, identity: { key: 'k', name: 'k' } }), note() { } }), groupHandedWaitMs: 1, schedule: (fn, ms) => setTimeout(fn, ms) });
+    const h = await view.handOverGroups('w-xray', { pressed: PRESS });
+    const r = statesOf(await W.eng.takeBack({ by: A, to: gid, ids: [s.vendorId] }));
+    W.close(); return { code: h.code, r };
+  };
+  const refused = await scene('refused', { ok: false, code: 'not_mid_turn', error: 'no turn runs' }), sent = await scene('sent', { ok: true, msgId: 'm' });
+  ok(refused.code === 'not_mid_turn' && refused.r === 'xray:taken-back' && sent.code === 'unconfirmed' && sent.r === 'xray:too-late/on-its-way', 'a person\'s press the agent\'s door refused gives the messages back to their senders; one whose frame went keeps them on their way', { refused, sent });
+  const cut = await scene('cut', { ok: false, code: 'not_mid_turn', error: 'no turn runs' }, red('src/server/stash-handover.js', 'if (notSent && notSent.length) {', 'if (false) {', 'a refused hand-over keeps them'));
+  ok(cut.r === 'xray:too-late/on-its-way', 'RED CONTROL (a refused hand-over says nothing): «on its way» for a frame that was never written', cut);
+});
+
+report();

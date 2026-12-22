@@ -408,7 +408,7 @@ await leg(149, async () => {
   // landing moved the member's report marker, so the next pass's render answers «carried» (no post). Two marks in series, so the copy
   // cuts both: the wake kept, its marker not moved at the landing — the next pass posts the BILLED wake again
   const GSRC1 = fs.readFileSync(path.join(REPO, 'src/server/groups-engine.js'), 'utf8');
-  const gkx = await liftRun(MHF.load('src/server/conversation-deliver.js', anchored(DSRC1, 'e.charged = null; e.retries = e.attempts.length; removeRetry(e); }', 'e.charged = null; e.retries = e.attempts.length; }', 'the posted wake kept in the park'), 'kept-in-park'), 'kept-cut', { GE: MHF.load('src/server/groups-engine.js', anchored(GSRC1, '        await markReported(gid, cid, rep.upTo);\n', '', 'the landing moves no marker'), 'landing-no-marker') });
+  const gkx = await liftRun(MHF.load('src/server/conversation-deliver.js', anchored(DSRC1, 'e.charged = null; e.retries = e.attempts.length; removeRetry(e); }', 'e.charged = null; e.retries = e.attempts.length; }', 'the posted wake kept in the park'), 'kept-in-park'), 'kept-cut', { GE: MHF.load('src/server/groups-engine.js', anchored(GSRC1, 'try { await markReported(gid, cid, rep.upTo, way.from); } finally', 'try { } finally', 'the landing moves no marker'), 'landing-no-marker') });
   ok(gkx.after.posts > 1 || gkx.later > 1, 'its round wy3zr6ym5 (r2285 (2)) CONTROL (THE POSTED WAKE KEPT after the lift, its report\'s marker not moved at the landing, in a copy): the next pass posts the BILLED wake again — red', JSON.stringify(gkx));
 });
 

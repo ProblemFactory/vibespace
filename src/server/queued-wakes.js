@@ -57,6 +57,11 @@ const LIVE_MAX_AGE_MS = 7 * 24 * 3600 * 1000;   // round 4: a live entry kept at
 //  (1) a frame the hub GAVE UP on (aged out, its process judged gone or replaced, its conversation archived) is remembered
 //      (`gone`, 7 days, bounded): seen again in that process's queue ⇒ taken back out (it does not run); seen leaving it after
 //      a turn started there ⇒ it ran — counted where it ran.
+// B-0ec4 (the owner's word, 主开发 r15152): A FRAME ITS SENDER TAKES BACK (`taken` on its entry: {at, by, recs, asked | done, maybe}). The
+//   mark is on disk BEFORE the wrapper is asked, and the wrapper's own answer decides — ONE winner, by order: its words handed back (or
+//   its «removed») = taken back, and they never enter the stash; «gone» = its turn had started first. Its unit is ENDED AS COUNTED, never
+//   returned: a wake, a take-back and a wake again is no free road past a cap.
+const TAKE_WAIT_MS = 5 * 1000;   // the sender's answer waits this long for the wrapper's; past it: «asked, not known yet», settled when it comes
 const PULL_RETRY_MS = 60 * 1000;   // a take-back nobody answered is asked again after this
 const PULL_WHY = 'held — a spending cap is now lower than the messages waiting; it rides the conversation\'s next turn';
 const UNREAD_RECHECK_MS = 60 * 1000;   // B-e3fe: an unreadable msg-queued.json is read again at most this often (the spend ledger's LEDGER_RECHECK_MS)
@@ -66,7 +71,7 @@ const digestOf = (text) => crypto.createHash('sha256').update(String(text || '')
 const idsOf = (items) => (Array.isArray(items) ? items.map((it) => (it && typeof it === 'object' ? it.id : it)).filter((x) => typeof x === 'string' && x) : []);
 const live = (e) => e.state === 'pending' || e.state === 'queued';
 
-function create({ rename = null, dataDir, noteSpend = null, releaseSpend = null, reservationState = null, waitingReservations = null, waitingOverCap = null, pull = null, stashHas = null, log = () => { }, now = () => Date.now(), writer = null, readFile = null, rand = () => crypto.randomBytes(4).toString('hex') } = {}) {
+function create({ rename = null, dataDir, noteSpend = null, releaseSpend = null, reservationState = null, waitingReservations = null, waitingOverCap = null, pull = null, stashHas = null, takeStash = null, takeWaitMs = TAKE_WAIT_MS, log = () => { }, now = () => Date.now(), writer = null, readFile = null, rand = () => crypto.randomBytes(4).toString('hex') } = {}) {
   const file = path.join(dataDir, FILE);
   const storeWriter = () => writer || require('../store-writer.js').storeWriter();
   const boot = rand();   // ids never repeat across processes: a reservation is idempotent by its id
@@ -77,14 +82,14 @@ function create({ rename = null, dataDir, noteSpend = null, releaseSpend = null,
   // conversation's events: a queue listing is EVIDENCE only if it is fresh (the wrapper read it now) and newer than every turn start
   const mirror = new Map();
   const mirrorOf = (cid) => { let m = mirror.get(cid); if (!m) { m = { ids: null, starts: 0, ends: 0, fresh: false, seq: 0, idsSeq: 0, idsFresh: false, idsBy: null, startSeq: 0 }; mirror.set(cid, m); } return m; };
-  const listeners = { carried: new Set(), back: new Set(), dropped: new Set() };
+  const listeners = { carried: new Set(), back: new Set(), dropped: new Set(), taken: new Set() };
   const droppedAtLoad = [];   // round 4: what left at boot is said to the first listener (the row reads «not delivered»)
   // a handed-back entry whose words still WAIT in the stash is not old: its row («waiting for the next turn») is true — it
   // leaves when they drain (read) or are evicted (said); by age only once the words are gone (round 4)
   const wordsWait = (e) => { try { return !!stashHas && stashHas(e.cid, REF + e.id) === true; } catch { return false; } };
   const isOld = (e, t) => (e.state === 'restashed' ? t - Number(e.backAt || e.at || 0) > RESTASHED_MAX_AGE_MS && !wordsWait(e) : t - Number(e.at || 0) > LIVE_MAX_AGE_MS);
   const emit = (kind, e, extra) => { for (const fn of listeners[kind]) { try { fn(e.cid, publicOf(e), extra || {}); } catch (err) { log('[queued] listener failed:', err.message); } } };
-  const publicOf = (e) => ({ id: e.id, cid: e.cid, at: e.at, kind: e.kind, state: e.state, since: e.since, mark: e.mark || null, peerName: e.peerName || null, reserved: !!e.reserved });
+  const publicOf = (e) => ({ id: e.id, cid: e.cid, at: e.at, kind: e.kind, state: e.state, since: e.since, mark: e.mark || null, peerName: e.peerName || null, reserved: !!e.reserved, ...(e.taken ? { taken: { ...e.taken } } : {}) });
 
   // ── boot: what the previous process held ────────────────────────────────
   let unread = false;   // B-0a33 follow-up: the file was there and could not be read — the reconcile holds off (and B-e3fe: it is not written)
@@ -98,7 +103,7 @@ function create({ rename = null, dataDir, noteSpend = null, releaseSpend = null,
     if (!j || !Array.isArray(j.entries)) throw new Error('not a queued-wakes record (no entries list)');
     return {
       entries: j.entries.filter((e) => e && typeof e.cid === 'string' && typeof e.id === 'string' && STATES.includes(e.state))
-        .map((e) => ({ ...e, bind: Array.isArray(e.bind) ? e.bind.filter((x) => typeof x === 'string') : [], startsAt: 0, endsAt: 0, rebooted: true })),
+        .map((e) => ({ ...e, bind: Array.isArray(e.bind) ? e.bind.filter((x) => typeof x === 'string') : [], startsAt: 0, endsAt: 0, rebooted: true, ...(e.taken ? { taken: { ...e.taken, listed: false } } : {}) })),   // `listed` (B-0ec4) is this process's own sight of it
       gone: (Array.isArray(j.gone) ? j.gone : []).filter((g) => g && typeof g.cid === 'string' && typeof g.id === 'string' && Array.isArray(g.bind) && typeof g.bind[0] === 'string' && now() - Number(g.at || 0) <= LIVE_MAX_AGE_MS).map((g) => ({ ...g, seenSeq: 0, pulledAt: 0 })).slice(-MAX_ENTRIES),   // a sequence is this process's
     };
   };
@@ -139,6 +144,7 @@ function create({ rename = null, dataDir, noteSpend = null, releaseSpend = null,
       gone = [...held.gone.filter((g) => !gids.has(g.id)), ...gone].slice(-MAX_ENTRIES);
     }
     unread = false; fileSettled(held ? 'reads' : 'gone');
+    takenAtLoad();   // B-0ec4: what the file held about a frame taken back is settled now, not at the next start
     log(held ? '[queued] msg-queued.json reads again — what it holds joins this process\'s entries; it is written again' : '[queued] msg-queued.json was removed — it is written again with this process\'s entries');
   }
   let saidUnwritten = false;
@@ -202,7 +208,7 @@ function create({ rename = null, dataDir, noteSpend = null, releaseSpend = null,
       try { if (noteSpend) noteSpend({ reason: e.reason || 'peer-message', identity: e.identity || null, hold: null, reservation: e.id }); } catch (err) { log('[queued] counting an aged-out frame failed:', err.message); }
       endUnit(e);
     }
-    for (const e of old) if (live(e)) giveUp(e, 'aged out (7 days)');   // B-0a33 (1): its process may still hold it (after the removal: a take-back answered at once finds the record, never the entry)
+    for (const e of old) if (live(e)) giveUp(e, 'aged out (7 days)', { stashed: takeAsked(e) });   // B-0a33 (1): its process may still hold it (after the removal: a take-back answered at once finds the record, never the entry)
     log(`[queued] ${old.length} held entr${old.length === 1 ? 'y' : 'ies'} aged out (7 days) — not delivered`);
     persist();
     for (const e of old) emit('dropped', e, { why: 'aged out' });
@@ -286,7 +292,7 @@ function create({ rename = null, dataDir, noteSpend = null, releaseSpend = null,
     const t = now();
     let n = 0, changed = false;
     for (const e of entries) {
-      if (!live(e) || !e.reserved || !(all || over.has(String(e.id)))) continue;
+      if (!live(e) || !e.reserved || takeAsked(e) || !(all || over.has(String(e.id)))) continue;   // one its sender takes back is asked out already (B-0ec4)
       // PACED (the readers' round): a frame is asked back ONCE for what it is now — its item in its process; again only when
       // that changes (its item binds, its process changes), when its process speaks again after it could not be asked, or on
       // a settings write (`fresh`) — never at every sweep (each ask reads its wrapper's sidecar on the main thread)
@@ -317,7 +323,102 @@ function create({ rename = null, dataDir, noteSpend = null, releaseSpend = null,
     if (!releaseSpend) return;
     try { releaseSpend({ reservation: e.id }); } catch (err) { log('[queued] returning the reservation failed:', err.message); }
   }
+  // ── B-0ec4: A FRAME ITS SENDER TAKES BACK ────────────────────────────────
+  const takeWaiters = new Map();   // entry id → [resolve] — the senders' calls that wait for what becomes of it
+  const tellTake = (e, r) => { const w = takeWaiters.get(e.id); if (!w) return; takeWaiters.delete(e.id); for (const fn of w) fn(r); };
+  const takeAsked = (e) => !!(e.taken && !e.taken.done);
+  const askedBefore = (e) => takeAsked(e) && e.taken.boot !== boot;   // asked by the process before this one: its answer may have come while nobody listened
+  let unheard = [];   // [{cid, digest}] — settled with no hand-back seen (this process only)
+  /** the ask did not hold (its turn started first, no «remove» here, not on disk): the entry goes on as if nobody had asked */
+  const untake = (e, no) => { if (!takeAsked(e)) return; delete e.taken; persist(); tellTake(e, { no }); };
+  /** its item asked back out of its agent's queue, the ask's own facts kept with it → pullSafely's answer */
+  const askBack = (e) => { const m = mirrorOf(e.cid); if (takeAsked(e)) { e.taken.askedAt = now(); e.taken.seq = m.idsSeq; } return pullSafely(e.cid, e.bind[0], e.holder); };
+  /** AN ASK THAT DID NOT LAND (its line lost to a re-attach): a listing newer than it that still holds the item, a pause after it ⇒ asked
+   *  once more, at every such pause — a sender told «no answer yet» is not left there while the frame waits to run */
+  function askAgain(e, m) {
+    if (!takeAsked(e) || !live(e) || !e.bind[0] || !m.ids || !m.ids.has(e.bind[0]) || !(m.idsSeq > (Number(e.taken.seq) || 0)) || now() - (Number(e.taken.askedAt) || 0) < PULL_RETRY_MS) return;
+    if (askBack(e) === 'no-remove') untake(e, 'no-remove');
+  }
+  /** IT IS TAKEN BACK: its words are in no queue and never enter the stash. `maybe` = the process that held it ended without a word about it,
+   *  or an answer that carried them was never confirmed, so whether it was read is not known. Its unit is counted here, never returned. The entry stays (no words, no unit) until the group's own
+   *  mark is on disk (takenLanded) — a stop in between says it again at the next start. */
+  function settleTaken(e, { maybe = false, words = false } = {}) {
+    if (!words && live(e)) unheard = [...unheard, { cid: e.cid, digest: e.digest }].slice(-MAX_ENTRIES);   // its words were not handed back yet: should they come after all, they are ours (never the stash's)
+    if (live(e)) endUnit(e);
+    e.reserved = false;
+    e.state = 'restashed'; e.text = ''; e.backAt = now(); delete e.repeat;
+    e.taken = { ...e.taken, done: true, ...(maybe ? { maybe: true } : {}) };
+    persist();
+    log(`[queued] ${e.cid}: ${e.id} was taken back by its sender${maybe ? ' — whether it was read first is not known' : ''} (its unit stays counted)`);
+    emit('taken', e);
+    tellTake(e, { done: true, ...(maybe ? { maybe: true } : {}) });
+  }
+  /** the handed-back half: its words wait in the stash. → true when settled */
+  function takeFromStash(e) {
+    const r = typeof takeStash === 'function' ? takeStash(e.cid, REF + e.id) : 'held';
+    if (r === 'claimed') { untake(e, 'on-its-way'); return false; }
+    if (r === 'held') { untake(e, 'not-now'); return false; }
+    settleTaken(e, { maybe: e.repeat === true || r === 'maybe' });   // 'none': out already (a stop between this step and its mark)
+    return true;
+  }
+  /**
+   * THE SENDER ASKS ITS FRAME BACK. `mark` = {gid, upTo} names the frame (a group wake's own mark); `recs` = the records it holds, which
+   * the groups engine has judged to be the sender's, all of them. → {done, maybe?} | {unknown} (asked; its answer settles it later) |
+   * {no}: 'on-its-way' (not queued yet, or a hand-over holds its words), 'jump' (it stops the running turn by its own road), 'started' (its
+   * turn began first), 'no-remove' (the agent that holds it cannot give a queued message back), 'not-known', 'not-now'
+   */
+  async function takeBack(cid, { gid, upTo } = {}, { by = null, at = now(), recs = [] } = {}) {
+    const e = entries.find((x) => x.cid === cid && x.mark && x.mark.gid === gid && Number(x.mark.upTo) === Number(upTo));
+    if (!e) return { no: 'not-known' };
+    if (e.taken && e.taken.done) return { done: true, ...(e.taken.maybe ? { maybe: true } : {}) };
+    let answer = null;
+    const answered = new Promise((resolve) => { takeWaiters.set(e.id, [...(takeWaiters.get(e.id) || []), (r) => { answer = r; resolve(r); }]); });
+    const no = (why) => { untake(e, why); return answer || { no: why }; };
+    if (!takeAsked(e)) {
+      const why = e.state === 'pending' ? 'on-its-way' : live(e) && e.jump ? 'jump' : live(e) && !e.bind.length ? 'not-known' : stillUnread() ? 'not-now' : null;
+      if (why) { tellTake(e, { no: why }); return { no: why }; }
+      e.taken = { at, by, recs, asked: true, boot };   // BEFORE the ask, and on disk before it: a restart in between must not stash its words
+      persist();
+      let kept = false;
+      try { kept = (await storeWriter().durable(file)) === true; } catch { kept = false; }
+      if (answer) return answer;   // settled while it was written: its turn started, or its words came back
+      if (!kept) return no('not-now');
+      if (e.state === 'restashed') { takeFromStash(e); return answer || { no: 'not-now' }; }
+      const asked = askBack(e);
+      if (answer) return answer;   // answered inside the ask
+      if (asked !== true) return no(asked === 'no-remove' ? 'no-remove' : 'not-now');
+    } else askAgain(e, mirrorOf(cid));   // asked already: its sender asks again
+    if (answer) return answer;
+    let timer = null;
+    const late = new Promise((resolve) => { timer = setTimeout(() => resolve({ unknown: true }), takeWaitMs); });
+    try { return await Promise.race([answered, late]); } finally { clearTimeout(timer); }
+  }
+  /** THE WRAPPER'S OWN ANSWER to a queue edit (`queue_op_result`) — it follows the words it hands back, so a frame still held here and
+   *  «removed» left unrun with nothing handed back (a wrapper that restarted no longer knows whose it was); «gone» = its turn started. */
+  function noteQueueOp(cid, { op = null, id = null, ok = false, reason = null } = {}) {
+    if (op !== 'remove' || !id) return;
+    const e = entries.find((x) => x.cid === cid && live(x) && takeAsked(x) && x.bind[0] === String(id));
+    if (!e) return;
+    if (ok === true) settleTaken(e);
+    else if (reason === 'gone' && askedBefore(e) && !e.taken.listed) settleTaken(e, { maybe: true });   // gone, but nobody heard why
+    else untake(e, reason === 'gone' ? 'started' : 'not-now');
+  }
+  /** the words of one settled, once more out of the stash: that list is a file of its own, and a kill may have kept its older copy.
+   *  → false = not known now (the list cannot be read, or an answer holds them): the entry stays and says it again at the next start */
+  const leftStash = (e) => { try { return typeof takeStash !== 'function' || !['held', 'claimed'].includes(takeStash(e.cid, REF + e.id)); } catch { return false; } };
+  /** the group's own mark is on disk: nothing is owed about it any more */
+  function takenLanded(id) { const e = entries.find((x) => x.id === id); if (e && e.taken && e.taken.done && leftStash(e)) { remove(e); persist(); } }
+  /** AT THE START, once somebody hears it: one settled whose group mark had not landed is said again; one whose words were being taken out of
+   *  the stash is taken out now */
+  function takenAtLoad() {
+    if (!listeners.taken.size) return;
+    for (const e of entries.filter((x) => x.rebooted && x.taken)) {
+      if (e.taken.done) { leftStash(e); emit('taken', e); }
+      else if (e.state === 'restashed') takeFromStash(e);
+    }
+  }
   function carry(e, how) {
+    if (takeAsked(e)) tellTake(e, { no: 'started' });   // B-0ec4: its turn won — it is read
     // the reservation is CONVERTED in the guard (round 3: marked, on disk at once — a later return of this id returns nothing)
     // hold: none — a carry converts the RESERVATION (its hold became the stamp at the write)
     // a STASH DRAIN rides somebody else's turn: it converts a stamp still there and never adds one; a LIVE carry (an unattended
@@ -360,6 +461,7 @@ function create({ rename = null, dataDir, noteSpend = null, releaseSpend = null,
    *  possible repeat. Carried (read) when that stash entry drains. */
   function unknownBack(e, reason, stash) {
     if (ranPerGuard(e)) { carry(e, 'converted'); return; }
+    if (takeAsked(e)) { settleTaken(e, { maybe: true }); giveUp(e, reason, { stashed: true }); persist(); return; }   // B-0ec4: no repeat of words its sender took back; seen in that queue again ⇒ asked back out, nothing stashed
     endUnit(e);   // B-0a33: it may have run, it will not run there now — counted in this hour, no longer in every later one
     let stashed = false;
     try { if (typeof stash === 'function' && e.text) { stash(publicOf(e), { text: REPEAT_HEAD + e.text, fromName: e.fromName, kind: e.kind, ref: REF + e.id }); stashed = true; } } catch (err) { log('[queued] the hand-back stash failed:', err.message); }
@@ -456,6 +558,12 @@ function create({ rename = null, dataDir, noteSpend = null, releaseSpend = null,
       if (e.state !== 'queued') continue;
       if (e.bind.length) {
         const gone = !!m.ids && e.bind.every((id) => !m.ids.has(id));
+        // B-0ec4: asked back before this process started. Still listed ⇒ asked once more (the ask may be lost). Gone, with neither its words
+        // nor its turn seen here ⇒ which of the two came first is not known: its sender's take-back stands, marked so
+        if (askedBefore(e) && !e.taken.listed) {
+          if (!gone && m.ids && m.idsFresh) { const r = askBack(e); if (r === true && takeAsked(e)) e.taken.listed = true; else if (r === 'no-remove') untake(e, 'no-remove'); continue; }
+          if (gone && m.fresh && !ranPerGuard(e)) { settleTaken(e, { maybe: true }); continue; }
+        } else if (!gone) askAgain(e, m);
         if (gone && (m.starts > e.startsAt || (e.rebooted && m.fresh))) carry(e, 'its-turn');
       } else if (!carriedFallback && m.starts > e.startsAt && m.ends > e.endsAt) {
         carriedFallback = true;   // nothing bound: one queued frame per turn start after the running turn ended, oldest first
@@ -479,8 +587,12 @@ function create({ rename = null, dataDir, noteSpend = null, releaseSpend = null,
    *  back): matched by its text to the oldest entry still held for it. → true when one was ours */
   function noteHandedBack(cid, text, reason = null, stash = null) {
     const d = digestOf(text);
-    const e = entries.find((x) => x.cid === cid && live(x) && x.digest === d);
+    const same = entries.filter((x) => x.cid === cid && live(x) && x.digest === d);
+    const e = same.find(takeAsked) || same[0];   // B-0ec4: two frames of the same words, one asked back — that one ends, the other still waits
     if (!e) {
+      // B-0ec4: the words of a frame settled as taken back before they came — swallowed here, once
+      const u = unheard.find((x) => x.cid === cid && x.digest === d);
+      if (u) { unheard = unheard.filter((x) => x !== u); gone = gone.filter((x) => !(x.cid === cid && x.digest === d && x.stashed)); persist(); return true; }
       // B-0a33 (1): a frame the hub had given up on, taken back out of its process's queue — it did not run; its words ride the
       // stash now, unless a marked repeat of them already does (never twice, never dropped)
       const g = gone.find((x) => x.cid === cid && x.digest === d);
@@ -491,6 +603,7 @@ function create({ rename = null, dataDir, noteSpend = null, releaseSpend = null,
       persist();
       return true;
     }
+    if (takeAsked(e)) { settleTaken(e, { words: true }); return true; }   // B-0ec4: ours, and no road stashes it
     // B-0a33 (2): a frame taken back for a lowered cap is HELD — said as the spending ceiling's in the stash, and kept there
     // past the stash's cap (bounded by PER_CONVERSATION_MAX): never dropped
     const capHeld = !!(e.pulled && e.pulled.asked);
@@ -516,6 +629,7 @@ function create({ rename = null, dataDir, noteSpend = null, releaseSpend = null,
     const m = mirrorOf(cid);
     const gone = entries.filter((e) => e.cid === cid && live(e) && e.holder && e.holder !== holder);
     for (const e of gone) {
+      if (knownNotRun(e) && takeAsked(e)) { settleTaken(e); continue; }   // B-0ec4: it never ran, and its words go nowhere
       if (knownNotRun(e)) {   // the OLD process's last fresh queue, newer than every turn start, held it
         try { if (typeof stash === 'function' && e.text) stash(publicOf(e), { text: e.text, fromName: e.fromName, kind: e.kind, ref: REF + e.id }); } catch (err) { log('[queued] the hand-back stash failed:', err.message); }
         handBack(e, 'its process was replaced (the new one never got it)');
@@ -529,7 +643,7 @@ function create({ rename = null, dataDir, noteSpend = null, releaseSpend = null,
     for (const r of refs || []) {
       if (typeof r !== 'string' || !r.startsWith(REF)) continue;
       const e = entries.find((x) => x.cid === cid && x.state === 'restashed' && x.id === r.slice(REF.length));
-      if (e) { log(`[queued] ${cid}: the stash dropped the words of ${e.id} (its cap) — the entry leaves`); remove(e); persist(); emit('dropped', e, { why: 'evicted' }); }
+      if (e) { log(`[queued] ${cid}: the stash dropped the words of ${e.id} (its cap) — the entry leaves`); if (takeAsked(e)) tellTake(e, { no: 'not-known' }); remove(e); persist(); emit('dropped', e, { why: 'evicted' }); }
     }
   }
   function dropConversation(cid, why = 'archived') {
@@ -540,8 +654,9 @@ function create({ rename = null, dataDir, noteSpend = null, releaseSpend = null,
       const watch = live(e) && !knownNotRun(e);
       if (live(e) && knownNotRun(e)) returnUnit(e);
       else if (live(e)) endUnit(e);   // B-0a33: unknown — counted, placed in this hour
+      if (takeAsked(e)) tellTake(e, { no: 'not-known' });   // B-0ec4
       remove(e); emit('dropped', e, { why });
-      if (watch) giveUp(e, `its conversation was ${why}`);   // B-0a33 (1): watched in its process's queue
+      if (watch) giveUp(e, `its conversation was ${why}`, { stashed: takeAsked(e) });   // B-0a33 (1): watched in its process's queue
     }
     if (mine.length) { log(`[queued] ${cid}: ${mine.length} held entr${mine.length === 1 ? 'y' : 'ies'} dropped — the conversation was ${why} (its units stay counted; they age out)`); persist(); }
     return mine.length;
@@ -553,6 +668,7 @@ function create({ rename = null, dataDir, noteSpend = null, releaseSpend = null,
     const m = mirrorOf(cid);
     const mine = entries.filter((e) => e.cid === cid && live(e));
     for (const e of mine) {
+      if (knownNotRun(e) && takeAsked(e)) { settleTaken(e); continue; }   // B-0ec4
       if (knownNotRun(e)) {
         try { if (typeof stash === 'function' && e.text) stash(publicOf(e), { text: e.text, fromName: e.fromName, kind: e.kind, ref: REF + e.id }); } catch (err) { log('[queued] the hand-back stash failed:', err.message); }
         handBack(e, reason);
@@ -578,6 +694,7 @@ function create({ rename = null, dataDir, noteSpend = null, releaseSpend = null,
     noteWritten, answer, unanswered, noteQueue, noteTurnStarted, noteTurnEnded, noteHandedBack, handBackGone, noteStashDrained, noteHolder, bootSettle, noteStashEvicted, dropConversation, full,
     onDropped: (fn) => { listeners.dropped.add(fn); for (const e of droppedAtLoad.splice(0)) { try { fn(e.cid, publicOf(e), { why: 'aged out' }); } catch (err) { log('[queued] listener failed:', err.message); } } return () => listeners.dropped.delete(fn); },
     knownNotRun: (id) => { const e = entries.find((x) => x.id === id); return !!e && knownNotRun(e); },
+    takeBack, noteQueueOp, takenLanded, onTaken: (fn) => { listeners.taken.add(fn); takenAtLoad(); return () => listeners.taken.delete(fn); },   // B-0ec4
     onCarried: (fn) => { listeners.carried.add(fn); return () => listeners.carried.delete(fn); },
     onHandedBack: (fn) => { listeners.back.add(fn); return () => listeners.back.delete(fn); },
     entriesFor: (cid) => { ageOut(); return entries.filter((e) => !cid || e.cid === cid).map(publicOf); },
@@ -592,4 +709,4 @@ function create({ rename = null, dataDir, noteSpend = null, releaseSpend = null,
   };
 }
 
-module.exports = { create, digestOf, FILE, STORE_NAME, STATES, MAX_ENTRIES, PER_CONVERSATION_MAX, REF, REPEAT_HEAD, RESTASHED_MAX_AGE_MS, LIVE_MAX_AGE_MS, PULL_RETRY_MS, PULL_WHY, UNREAD_RECHECK_MS, PULL_WHY_LEDGER };
+module.exports = { create, digestOf, FILE, STORE_NAME, STATES, MAX_ENTRIES, PER_CONVERSATION_MAX, REF, REPEAT_HEAD, RESTASHED_MAX_AGE_MS, LIVE_MAX_AGE_MS, TAKE_WAIT_MS, PULL_RETRY_MS, PULL_WHY, UNREAD_RECHECK_MS, PULL_WHY_LEDGER };

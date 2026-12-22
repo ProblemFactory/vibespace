@@ -1355,6 +1355,11 @@
   "why": "a kill re-delivers: a duplicate only"
  },
  {
+  "key": "msg-stash · src/server/conversation-deliver.js · create > takeStashed · handStash()",
+  "verdict": "none",
+  "why": "the entry's own mark takes a kept copy out again at the next start"
+ },
+ {
   "key": "msg-stash · src/server/conversation-deliver.js · create > stashSlot · handStash()",
   "verdict": "none",
   "why": "a slot's set forgotten; no answer"

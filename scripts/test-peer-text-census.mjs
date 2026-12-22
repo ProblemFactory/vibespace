@@ -1842,6 +1842,7 @@ console.log('§6 the shared-store census (words another principal wrote into a s
     "'Background Work · ' + CLEARED_TEXT": 'ours (a cleared job)',
     '`Machines · ${machine}`': "a client card; the machine's name the user gave",
     '`${displayName(g, rec.author.id)} · ${g.name}`': 'both through cleanName (groups-engine — verify r2 F2)',
+    'newest ? nameOfWake(newest.gid, r) : null': "groups-engine wakeLessTaken's rest (B-0ec4): a parked wake that lost a message its sender took back names the newest it still owes — nameOfWake = the row above, both through cleanName",
     'from': 'groups-engine / group-card: displayName (cleanName) — a card',
     'group.from': "group-card cardOfReport (B-9fd6): a recorded report's sender read back through groupOf (oneLine, NAME_MAX) — a card's head, never a ladder",
     'c.fromName': "groups-engine's own cards (from `from`); normalizers' card read",

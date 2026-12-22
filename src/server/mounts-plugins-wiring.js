@@ -463,6 +463,7 @@ const deliveryWakeSeams = { keyOf: endedKeyOf, factsOf: (key) => resumeFactsOf(k
   sessionStands: require('./delivery-wake.js').sessionStandsOver({ activeSessions }),   // the conversation a session ADDRESSES (a pending fork addresses none — the stopped list's own rule); r7934 (3): its ONE body, driven by its leg
   // place-8 follow-up: a start that answered after the line's bound records its own end (the record says what happened)
   noteLateWake: (cid, entry, answer) => (deliver && typeof deliver.noteLateWake === 'function' ? deliver.noteLateWake(cid, entry, answer) : false),
+  forgetLateStart: (cid, entry) => { if (deliver && typeof deliver.forgetLateStart === 'function') deliver.forgetLateStart(cid, entry); },   // B-0ec4: a late start with no hand-over to run
   // rule 3 (every wake is SEEN): the resumed session carries the line its window shows and the System panel's row repeats
   noteResumed: (sid, line) => { const s = activeSessions && activeSessions.get(sid); if (!s) return; s._resumedBy = line; if (typeof broadcastActiveSessions === 'function') broadcastActiveSessions(); },
   isArchived: isArchivedKey, rowOf: resumeRowOf, reopen: (item, o) => (typeof resumeRoad.reopen === 'function' ? reopenRoads(item, o) : Promise.resolve({ ok: false, why: 'this server cannot resume conversations yet (still booting) — try again in a moment' })) };   // the two roads' one seam

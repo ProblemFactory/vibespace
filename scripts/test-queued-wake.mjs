@@ -186,11 +186,11 @@ console.log('⑦ THE INCIDENT, REAL PROCESSES — the agy wrapper over the fake 
   try {
     const frames = [];
     const S = { backend: 'antigravity', mode: 'chat', backendSessionId: null, claudeSessionId: null, name: 'verifier', host: null, buffer: '', sockName: null, socketPath: path.join(D, 'cw-' + WID), pty: { write: (s) => { frames.push(String(s)); kid.stdin.write(s); } } };
-    const money = { auth: 0, notes: 0, releases: 0, returned: 0 };
+    const money = { auth: 0, notes: 0, ended: 0, releases: 0, returned: 0 };   // ended: a unit settled as counted (B-0ec4) — no second one
     const L = DELIVER.create({
       dataDir: D, activeSessions: new Map([[WID, S]]), serverSetting: () => undefined, getHosts: () => null, getConvIndex: () => null,
       peerMsg: { findPeer: () => null, postToPeer: async () => ({ ok: false }), postChannelEvent: async () => ({ ok: false }) }, emitPeerCard: () => true,
-      authorizeSpend: () => { money.auth++; return { ok: true, identity: { key: 'slot-1', name: 's1' }, hold: 'h' + money.auth }; }, noteSpend: () => { money.notes++; }, releaseSpend: (rec) => { money.releases++; if (rec && rec.reservation) money.returned++; }, log: () => { },
+      authorizeSpend: () => { money.auth++; return { ok: true, identity: { key: 'slot-1', name: 's1' }, hold: 'h' + money.auth }; }, noteSpend: (rec) => { if (rec && rec.ended) money.ended++; else money.notes++; }, releaseSpend: (rec) => { money.releases++; if (rec && rec.reservation) money.returned++; }, log: () => { },
     });
     const C = require(path.join(REPO, 'src/server/stdout/acp-events.js')).create({ engine: { noteTurnEnd: () => { } }, noteHarnessModels: () => { }, deliverRef: L, permissionRulesRef: null });
     const noop = () => { };
@@ -212,6 +212,13 @@ console.log('⑦ THE INCIDENT, REAL PROCESSES — the agy wrapper over the fake 
       gateOf(sent.every((s) => !(s.woke || []).length && (s.queued || []).length === 1)) && rows() === 'queued,queued,queued' && money.notes === 3 && money.auth === 3, JSON.stringify({ rows: rows(), money }));
     await new Promise((r) => setTimeout(r, 300));
     ok('⑦ …the turn stays open (no result ever comes) and the three stay waiting — no mark, their three units held, no matter how long', S._isStreaming === true && rows() === 'queued,queued,queued' && money.notes === 3 && money.returned === 0);
+    // B-0ec4: A FRAME ITS SENDER TAKES BACK, asked of the REAL wrapper — its «remove», the words it hands back, its answer
+    const s4 = await eng.post({ group: gid, from: A, text: '16:05 never mind', wake: true });
+    await until(() => L.queuedEntries(CID).filter((e) => e.state === 'queued').length === 4, 5000, 'a fourth answered «queued»');
+    const tb = await eng.takeBack({ by: A, to: gid, ids: [s4.message.vendorId] });
+    const row4 = G.deliveryOf(eng.get(gid), s4.message, { log: [s4.message] }).find((x) => x.member === CID);
+    ok('⑦ B-0ec4: a fourth, taken back by its sender — the real wrapper removes it and says so ⇒ «taken-back»; the other three wait on, no word of it in the stash, its unit counted and never returned',
+      tb.ok === true && tb.messages[0].of[0].state === 'taken-back' && row4.state === 'taken-back' && rows() === 'queued,queued,queued' && L.queuedEntries(CID).length === 3 && L.stashEntries(CID).length === 0 && money.notes === 4 && money.ended === 1 && money.returned === 0, JSON.stringify({ tb: tb.messages, row4, rows: rows(), money }));
     // Stop — the owner's door: the wrapper ends the turn, empties its queue and hands each peer item back
     kid.stdin.write(JSON.stringify({ type: 'interrupt' }) + '\n');
     await until(() => L.stashEntries(CID).length >= 3, 8000, 'the three re-stashed');

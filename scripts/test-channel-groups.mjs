@@ -480,7 +480,7 @@ console.log('§1f deliveryOf — where a record stands with each recipient (lane
   const states = (list) => list.map((x) => `${x.name}:${x.state}`).join(',');
   const withMarker = (g, cid, upTo) => { const c = JSON.parse(JSON.stringify(g)); G.memberOf(c, cid).reportedUpTo = upTo; return c; };
   const withNotify = (g, cid, notify) => { const c = JSON.parse(JSON.stringify(g)); G.memberOf(c, cid).notify = notify; return c; };
-  ok(JSON.stringify(G.DELIVERY_STATES) === '["waiting","queued","handed","muted","left","undeliverable"]', 'DELIVERY_STATES is the closed set waiting | queued | handed | muted | left | undeliverable (lane pair-group-fate; `queued` lane queued-is-not-woke: a wake its addressee\'s wrapper holds behind a running turn)');
+  ok(JSON.stringify(G.DELIVERY_STATES) === '["waiting","queued","handed","muted","left","undeliverable","taken-back"]', 'DELIVERY_STATES is the closed set waiting | queued | handed | muted | left | undeliverable | taken-back (B-0ec4: its sender took the copy back unread; lane pair-group-fate; `queued` lane queued-is-not-woke: a wake its addressee\'s wrapper holds behind a running turn)');
   {   // lane queued-is-not-woke (law 1): a member's `queued` entry covers the records its wake carried ((from, upTo]) — `queued`
       // while its wrapper holds it (`since` = the turn), `waiting` once handed back, `waiting · stopped` when the conversation
       // stopped (checked BEFORE the queue — round 2); a record before `from` stays handed

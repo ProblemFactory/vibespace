@@ -918,6 +918,7 @@ app.get('/api/agent/prompt-context', function promptContextRoute(req, res) {
     } catch {}
     return res.json({ success: true, context: '' });
   }
+  let reportUnsent = null;   // B-0ec4: the group report composed below, when this answer never carries it
   try {
     const [s, id] = hit;
     const key = sessionStatusKey(s, id);
@@ -993,9 +994,11 @@ app.get('/api/agent/prompt-context', function promptContextRoute(req, res) {
       // continue — a billed turn is a billed turn, and what waits for the next turn rides it; nobody waits for a
       // keystroke. The echo guard is WORDS: a machine turn's report says once to answer each group in its own group.
       if (ge && myCid) {
+        ge.turnBegan?.(myCid);   // B-0ec4: on its way from here is what THIS report holds — also when no room is left for one
         // verify r1: a re-delivery's cut pointer keeps its room (CUT_PTR_MAX)
         const room = Math.min(GROUP_REPORT_BUDGET, INLINE_CAP - INLINE_TAIL_MARGIN - committed() - (injectGroups.length ? CUT_PTR_MAX + 4 : 0));
         rep = room >= 400 ? ge.reportsForTurn(myCid, { budget: room, aside: !turnIsUserInitiated(s) }) : { text: '', marks: [] };
+        if (rep.marks.length) { const { marks } = rep; reportUnsent = () => ge.reportsNotSent?.(myCid, marks); }
         if (rep.text) tailHeld += B(rep.text) + 2;
         else if (room < 400) console.log(`[groups] ${key}: the next-turn group reports wait for the next prompt — ${room} B left under the inline cap`);
       }
@@ -1320,14 +1323,14 @@ app.get('/api/agent/prompt-context', function promptContextRoute(req, res) {
         if (fits) {
           if (rep.text) outParts.push(rep.text);
           if (rep.marks.length) carry.stage('group-report', () => ge.commitReports(myCid, rep.marks).catch((e) => console.warn('[groups] report marker not stamped:', e && e.message)));   // lane report-mark-on-ack: cards + markers when the turn carried it
-        } else console.warn(`[groups] next-turn report (${Buffer.byteLength(rep.text, 'utf-8')} B) did not fit the ${INLINE_CAP - 64 - used} B left — it waits for the next turn`);
+        } else { ge.reportsNotSent?.(myCid, rep.marks); console.warn(`[groups] next-turn report (${Buffer.byteLength(rep.text, 'utf-8')} B) did not fit the ${INLINE_CAP - 64 - used} B left — it waits for the next turn`); }   // B-0ec4: not handed out — its senders may still take their messages back
       }
     } catch (e) { console.warn('[groups] next-turn report skipped:', e && e.message); }
     // Stay INLINE — capInline (module scope; the one cap both hook payloads use)
     const ctx = capInline(carry.wrap(outParts.join('\n\n')), injectGroups.length > 1);
     const delivery = carry.close(ctx, () => persistSeenMarks(s, key));   // B-86d3 + lane report-mark-on-ack: the marks persisted once they MOVED (at the confirm; at once for a legacy caller)
     res.json({ success: true, context: ctx, ...(delivery ? { delivery } : {}) });
-  } catch (e) { res.json({ success: true, context: '' }); }
+  } catch (e) { if (reportUnsent && !res.headersSent) reportUnsent(); res.json({ success: true, context: '' }); }
 });
 // THE CONFIRM DOOR (lane report-mark-on-ack, addition b): the caller that handed a hook route's answer to the turn returns its
 // delivery id — the session's OWN bearer, an unguessable single-use id staged on THAT session (another conversation's id is

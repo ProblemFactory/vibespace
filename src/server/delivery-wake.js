@@ -142,6 +142,9 @@ function create({ resumeLine, seams, getStashHandover, spendGuard = null, identi
     // a PEER's wake keeps its words in the group log (the report rides the prompt hook of the turn this hand-over starts):
     // its claim may be empty — the frame then starts that turn and says who woke it
     const peer = (Array.isArray(entry.producers) ? entry.producers : [entry.producer]).includes('groups');
+    // B-0ec4: the message it was owed for was TAKEN BACK by its sender while it stood in the line (the park ended the wake) — nobody is resumed
+    // for it, whatever else waits: that has its own road
+    if (entry.withdrawn) return { ok: false, outcome: 'refused', code: 'taken-back', why: 'the message it was for was taken back by its sender' };
     const claim = sh.claimForWake(cid, { bare: peer });
     { const no = claimRefusal(claim); if (no) return no; }   // the claim's own answers (claimRefusal: only KEPT entries, the stash held, nothing waiting)
     // B-882d (主开发 r7701 (2)): AT MOST ONCE, WHATEVER HAPPENS TO THE HUB — the one start after the vendor's error MARKS its record (durably)
@@ -202,6 +205,9 @@ function create({ resumeLine, seams, getStashHandover, spendGuard = null, identi
     // THE HAND-OVER GOES TO THAT SESSION (place-8 — the law: a reopen that succeeded is never followed by «no live inbox» as an end):
     // it waits for the resumed session's inbox; a miss gives the claim back (the words keep waiting, owed to its next turn), said by name
     const inbox = await inboxOpened(cid, r.sessionId);
+    // B-0ec4: taken back while its session was being resumed — the session stands, idle; no frame, no turn, no charge. Asked AFTER the wait
+    // alone: until then a delivery that asks for the conversation takes this start over (the park's `onStart`), claim and all
+    if (entry.withdrawn) { sh.releaseWake(cid, claim); return { ok: true, outcome: 'running', code: 'taken-back', sessionId: r.sessionId, why: 'the message it was resumed for was taken back by its sender — nothing was handed over' }; }
     if (!inbox.ok) {
       sh.releaseWake(cid, claim);
       const missed = again && inbox.code === 'inbox_gone' ? 'it ended before its words were handed over' : inbox.why;   // r10846: the again road's session had its inbox
@@ -232,6 +238,7 @@ function create({ resumeLine, seams, getStashHandover, spendGuard = null, identi
       try { if (line && typeof seams.noteResumed === 'function') seams.noteResumed(r.sessionId, { ...line, rule, jobs: jobs || [] }); } catch (e) { log(`[delivery-wake] ${cid}: the resumed line could not be set — ${(e && e.message) || e}`); }
       return { ok: true, outcome: 'delivered', sessionId: r.sessionId, delivered: ho.delivered || 0, rule: rule || null };
     }
+    if (ho && ho.code === 'nothing_waiting') return { ok: true, outcome: 'running', code: 'nothing_waiting', sessionId: r.sessionId, why: 'nothing waits for it any more — nothing was handed over' };   // B-0ec4: the last door asked again
     // the hand-over refused or failed AFTER the resume: the now-live conversation says why (the words wait for its next turn)
     // B-95fc follow-up (主开发 r491): the paired machine could not READ its conversations' registry — said by name, not as a closed inbox
     if (ho && ho.code === 'registry_unread') {
@@ -293,7 +300,10 @@ function create({ resumeLine, seams, getStashHandover, spendGuard = null, identi
     if (archived === null) return { outcome: 'refused', code: 'store_unread', why: 'the conversation list could not be read — whether it is archived is not known' };   // B-225b R3: UNKNOWN refuses by name (the words keep waiting)
     if (archived) return { outcome: 'refused', code: 'archived', why: archivedWhy(key, 'it is archived') };
     const again = !!(entry && entry.resumedAs && entry.resumedAs.sessionId);   // r10846 / r10937: the session its own reopen resumed
-    const q = resumeLine.submit({ target: key, by: null, payload: { run: () => (again ? startAgain(cid, entry, key, backend) : startOne(cid, entry, key, backend)) } });
+    const start = () => (again ? startAgain(cid, entry, key, backend) : startOne(cid, entry, key, backend));
+    // B-0ec4: a start that answers AFTER the line's bound with no hand-over to run (refused, not started, running already) is late no more
+    const over = (x) => { if (late.has(entry) && !(x && x.rest)) { late.delete(entry); try { if (typeof seams.forgetLateStart === 'function') seams.forgetLateStart(cid, entry); } catch { } } return x; };
+    const q = resumeLine.submit({ target: key, by: null, payload: { run: async () => { try { return over(await start()); } catch (e) { over(null); throw e; } } } });
     if (!q.ok) return { outcome: 'refused', code: q.code, why: `the resume line refused it (${q.code}${q.count ? ', ' + q.count : ''})` };
     // JOINED a resume already in the line (a key's conversations.resume of the same conversation): its answer is the reopen's,
     // not a delivery's — wait for it, then the park LOOKS AGAIN (running ⇒ the words ride its next turn; else the line anew)

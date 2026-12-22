@@ -79,13 +79,42 @@ const piece = (s, max = Infinity) => toAgentText(s, { kind: 'line', max });
 const NOTIFY_MODES = Object.freeze(['next-turn', 'mention', 'always', 'mute']);
 const DEFAULT_NOTIFY = 'next-turn';
 /** WHERE A RECORD STANDS WITH A RECIPIENT (`deliveryOf`, lane group-pending): the closed set. */
-const DELIVERY_STATES = Object.freeze(['waiting', 'queued', 'handed', 'muted', 'left', 'undeliverable']);
+const DELIVERY_STATES = Object.freeze(['waiting', 'queued', 'handed', 'muted', 'left', 'undeliverable', 'taken-back']);
 /** lane queued-is-not-woke (law 1): a wake its addressee's wrapper QUEUED behind a running turn — at most this many held per member */
 const QUEUED_MAX = 500;   // the validator's ceiling (the ladder refuses past 50 live frames per conversation, 500 on the hub — src/server/queued-wakes.js)
 /** the member's queued entry covering a record: the record went out in that wake (`from` < at ≤ `upTo`) and no turn carried it yet */
 function queuedFor(m, at) {
   if (!m || !Array.isArray(m.queued)) return null;
-  return m.queued.find((q) => q && Number.isFinite(Number(q.upTo)) && at <= Number(q.upTo) && !(Number.isFinite(Number(q.from)) && at <= Number(q.from))) || null;
+  const q = m.queued.find((q) => q && Number.isFinite(Number(q.upTo)) && at <= Number(q.upTo) && !(Number.isFinite(Number(q.from)) && at <= Number(q.from))) || null;
+  return q && q.takenBack && q.reach === 'mention' ? null : q;   // B-0ec4: a frame its sender took back, of a member that reads only what names it: what it held is in the index, a line of the stretch that never reached the member stands as such a line does anywhere
+}
+/** B-0ec4 — A MESSAGE ITS SENDER TOOK BACK: the group's `takenBack` index `{vendorId: {by, of: {member: {at, maybe?}}}}` names, per
+ *  record, the members whose copy was taken back before they read it, and when (`maybe`: it had gone out once and nobody confirmed it, or
+ *  the program that held it ended first — whether it was read is not known). The log keeps the record and its words (append-only); THIS is the one reading of the index — the report, the wake, the unread
+ *  count, the pending strip and the read verb all ask it. → {at, by, maybe} | null */
+const TAKEN_MAX = 500;   // a bound on the index refuses at the take-back (by name); an entry never leaves, for its words would come back
+function takenBackFrom(group, member, rec) {
+  const t = group && group.takenBack && typeof group.takenBack === 'object' && rec && rec.vendorId && Object.prototype.hasOwnProperty.call(group.takenBack, rec.vendorId) ? group.takenBack[rec.vendorId] : null;
+  const of = t && t.of && typeof t.of === 'object' && Object.prototype.hasOwnProperty.call(t.of, member) ? t.of[member] : null;
+  return of ? { at: Number.isFinite(of.at) ? of.at : null, by: t.by || null, maybe: of.maybe === true } : null;
+}
+/** who wrote a record somebody said (a record with no kind is an old message); null for the group's own lines (created, invited, renamed …) */
+const spokenBy = (r) => (r && r.author && ((r.raw && r.raw.kind) || 'message') === 'message' ? r.author.id || null : null);
+/** B-0ec4 — WHAT A MEMBER READ BY ITS OWN `read` BEFORE IT WAS HANDED TO IT: a page shows every record between its first and its last, so
+ *  the member's row keeps those stretches (`saw: [[from, to], …]`), only where they reach past what the marker already says. One reader:
+ *  the take-back (nobody else changes: a read on purpose moves no marker, and the page goes on saying «waiting»). Past SAW_MAX the two
+ *  oldest become one — more is called read than was, never less. */
+const SAW_MAX = 50;
+const sawRecord = (m, at) => !!m && Array.isArray(m.saw) && m.saw.some((x) => Array.isArray(x) && at >= Number(x[0]) && at <= Number(x[1]));
+function sawAdd(m, from, to) {
+  // what the marker has passed is said by the marker itself — but for the records of a frame that waits, came back or was dropped: the
+  // marker is past them and nobody handed them, so what it read of those is kept here
+  const floor = Math.min(Number.isFinite(m.reportedUpTo) ? m.reportedUpTo : -Infinity, ...(Array.isArray(m.queued) ? m.queued : []).filter(Boolean).map((q) => (Number.isFinite(q.from) ? q.from : -Infinity)));
+  const all = [...(Array.isArray(m.saw) ? m.saw : []).filter((x) => Array.isArray(x) && Number.isFinite(x[0]) && Number.isFinite(x[1])), [from, to]].filter((x) => x[1] > floor).sort((a, b) => a[0] - b[0]);
+  const out = [];
+  for (const x of all) { const last = out[out.length - 1]; if (last && x[0] <= last[1]) last[1] = Math.max(last[1], x[1]); else out.push([x[0], x[1]]); }
+  while (out.length > SAW_MAX) { const [a, b] = out.splice(0, 2); out.unshift([a[0], b[1]]); }
+  return out;
 }
 /** A member's CONVERSATION as a fact (lane pair-group-fate): stopped is NOT ended (a resume delivers what waited). */
 const LIVENESS_STATES = Object.freeze(['running', 'stopped', 'archived', 'gone']);
@@ -239,12 +268,14 @@ function validateGroup(g) {
     if (!(m.reportedUpTo === null || m.reportedUpTo === undefined || Number.isFinite(m.reportedUpTo))) return err('bad-request', `member ${m.member}: reportedUpTo`);
     if (!(m.reportedAt === null || m.reportedAt === undefined || Number.isFinite(m.reportedAt))) return err('bad-request', `member ${m.member}: reportedAt`);
     if (!(m.queued === undefined || m.queued === null || (Array.isArray(m.queued) && m.queued.length <= QUEUED_MAX && m.queued.every((q) => q && Number.isFinite(q.upTo) && (q.state === 'queued' || q.state === 'restashed' || q.state === 'dropped'))))) return err('bad-request', `member ${m.member}: queued`);
+    if (!(m.saw === undefined || m.saw === null || Array.isArray(m.saw))) return err('bad-request', `member ${m.member}: saw`);   // B-0ec4
   }
   if (g.pair !== null && g.pair !== undefined) {
     if (!Array.isArray(g.pair) || g.pair.length !== 2 || g.pair[0] >= g.pair[1]) return err('bad-request', 'pair is two sorted, distinct conversation ids');
     if (!g.archivedAt && !g.pair.every((c) => seen.has(c))) return err('bad-request', 'a live pair group holds exactly its two members');
   }
   if (!(g.archivedAt === null || g.archivedAt === undefined || Number.isFinite(g.archivedAt))) return err('bad-request', 'archivedAt is null or an epoch ms');
+  if (!(g.takenBack === null || g.takenBack === undefined || (typeof g.takenBack === 'object' && !Array.isArray(g.takenBack)))) return err('bad-request', 'takenBack is an index by record id');   // B-0ec4
   return { ok: true };
 }
 
@@ -522,6 +553,7 @@ const mentionsMember = (rec, member) => !!(rec && Array.isArray(rec.mentions) &&
 function reachesReport(group, member, rec) {
   const m = memberOf(group, member);
   if (!m || !rec) return false;
+  if (takenBackFrom(group, member, rec)) return false;   // B-0ec4: its sender took it back before this member read it — no report, wake, count or strip holds it
   if (m.notify !== 'mention') return true;
   const raw = rec.raw || {};
   if (raw.kind === 'invite' && raw.member === member) return true;
@@ -543,6 +575,7 @@ function wakeVerdict(group, member, msg) {
   if (!m) return { wake: false, why: 'not-member' };
   if (!msg) return { wake: false, why: 'no-message' };
   if (msg.author && msg.author.id === member) return { wake: false, why: 'own-message' };
+  if (takenBackFrom(group, member, msg)) return { wake: false, why: 'taken-back' };   // B-0ec4: an owed wake of a message taken back wakes nobody
   if (m.notify === 'mute') return { wake: false, why: 'mute' };
   const raw = msg.raw || {};
   const sys = raw.kind && raw.kind !== 'message';
@@ -749,7 +782,8 @@ function reportFor(group, log, member, { since = null, budget = REPORT_BUDGET, l
   const news = (Array.isArray(log) ? log : []).filter((r) => r && Number(r.at) > after && !(r.author && r.author.id === member));
   // B-a354: a `mention` member is handed only what @mentions it; what it is not handed is ACCOUNTED for (the marker
   // moves past it — never queued, never "waiting")
-  const recs = news.filter((r) => reachesReport(group, member, r) || (typeof also === 'function' && also(r)))
+  // B-0ec4: one taken back is accounted for the same way — never handed, not even by `also` (an awaited reply taken back is no reply)
+  const recs = news.filter((r) => !takenBackFrom(group, member, r) && (reachesReport(group, member, r) || (typeof also === 'function' && also(r))))
     .sort((a, b) => (a.at - b.at) || String(a.vendorId).localeCompare(String(b.vendorId)));
   if (!recs.length) return null;
   const newest = news.reduce((x, r) => Math.max(x, Number(r.at) || 0), 0);
@@ -872,6 +906,9 @@ function buildReport(group, m, recs, invite, rest, budget, lead, form, log, newe
  *             member's next report (or a wake, if one comes).
  *   muted   — notify `mute` and not handed: it will never read it in a report
  *             (a `read` on purpose is not tracked).
+ *   taken-back — B-0ec4: its sender took this member's copy back before it was
+ *             read (`at` = when, `by` = who; `maybe` = its program ended first,
+ *             so whether it read it is not known). Judged before every other state.
  *   left    — not a member now (or a member again only after the record), and
  *             the log holds its leave / kick AFTER the record with no invite of
  *             it in between: it was there when the record landed and is gone.
@@ -903,6 +940,8 @@ function deliveryOf(group, rec, { log = [], liveness = null } = {}) {
     if (!m || !m.member || m.member === author) continue;
     if (!(m.member !== OWNER && m.joinedAt <= at)) continue;
     seen.add(m.member);
+    const tb = takenBackFrom(group, m.member, rec);   // B-0ec4
+    if (tb) { out.push({ member: m.member, name: nameOf(m, m.member), state: 'taken-back', at: tb.at, by: nameOf(memberOf(group, tb.by), tb.by || ''), ...(tb.maybe ? { maybe: true } : {}) }); continue; }
     // law 1 (lane queued-is-not-woke): a record whose wake sits in the addressee's queue is not handed — it waits for the
     // running turn (`queued`), or, handed back, for the next one (`waiting`)
     const q = queuedFor(m, at);
@@ -929,6 +968,94 @@ function deliveryOf(group, rec, { log = [], liveness = null } = {}) {
     out.push({ member: d.member, name: nameFromLog(recs, d.member) || String(d.member).slice(0, 8), state: 'left', at: d.at });
   }
   return out;
+}
+/**
+ * B-0ec4 — MAY THIS MEMBER'S COPY BE TAKEN BACK, AND HOW: THE ONE PLACE «UNREAD» IS DECIDED. It is `deliveryOf`'s own row (what the page
+ * and the CLI word as «read by beta») and the facts a row lacks: what the member read by its own `read` (`saw`), and the stretches
+ * (`[from, upTo]`, from < at ≤ upTo) of the reports and wakes composed for it that no turn has confirmed — `onItsWay` = the ones that may
+ * still be confirmed (handed over as far as the sender is concerned, never taken back), `wasOut` = the ones nobody confirmed within the
+ * bound (its next report hands them again: they wait, and may have been read). A MESSAGE CAN STAND IN MORE THAN ONE COPY: two wakes made at
+ * one time are both composed from the marker as it stood, so is an answer that goes out beside a wake. Each is asked: one copy out of reach
+ * and the message is not the sender's to take back, whatever the other copy would allow. Asked inside the groups' one serialized write, in
+ * the step that marks it. → one of
+ *   {do:'mark', maybe?}       no copy left the hub (or its copy was dropped, or went out unconfirmed): the index alone takes it back
+ *   {do:'pull', upTo, maybe?} its one copy waits in the member's queue, or came back from it (the frame of the wake up to `upTo`)
+ *   {no: <TAKE_BACK_NO>, at}  too late, or not this member's to take
+ */
+const TAKE_BACK_NO = Object.freeze(['not-addressed', 'already', 'read', 'on-its-way', 'jump', 'shares-frame', 'full',
+  // …and what only the copy's own road can say (src/server/queued-wakes.js takeBack)
+  'started', 'no-remove', 'not-known', 'not-now']);
+function takeBackVerdict(group, member, rec, { onItsWay = null, wasOut = null, liveness = null, saw = null, row = deliveryOf(group, rec, { liveness }).find((x) => x.member === member) } = {}) {   // `saw`: read a moment ago, not on its row yet; `row`: the caller's own, already asked
+  if (!row) return { no: 'not-addressed' };
+  if (row.state === 'taken-back') return { no: 'already', at: row.at };
+  if (row.state === 'handed') return { no: 'read', at: row.at };
+  if (sawRecord(memberOf(group, member), Number(rec.at)) || sawRecord({ saw }, Number(rec.at))) return { no: 'read' };   // it read the record itself, before any report
+  const at = Number(rec.at), q = queuedFor(memberOf(group, member), at);
+  const inOne = (spans) => (Array.isArray(spans) ? spans : []).some(([from, upTo]) => at > from && at <= upTo);
+  if (inOne(onItsWay)) return { no: 'on-its-way' };
+  const maybe = inOne(wasOut) ? { maybe: true } : {};
+  const copies = framesHolding(memberOf(group, member), at);
+  if (!copies.length) return { do: 'mark', ...maybe };
+  if (copies.length > 1 || copies[0] !== q) return { no: 'shares-frame' };   // a second wake, made while the first was on its way, holds it too — with whatever that one was sent for
+  if (q.jump && q.state !== 'restashed') return { no: 'jump' };   // its level acts by its own road: it stops the running turn, it does not wait behind it — one handed back waits like any other
+  return { do: 'pull', upTo: Number(q.upTo), ...maybe };
+}
+/** the frames in a member's queue (or back from it) whose WORDS hold a record: composed from `held` when the marker moved between their
+ *  composing and their answer (another wake's), from `from` else — `from` alone says which frame ANSWERS for a record (queuedFor) */
+function framesHolding(m, at) {
+  const lo = (q) => (Number.isFinite(q.held) ? q.held : Number.isFinite(q.from) ? q.from : -Infinity);
+  return (m && Array.isArray(m.queued) ? m.queued : []).filter((q) => q && (q.state === 'queued' || q.state === 'restashed') && at > lo(q) && at <= Number(q.upTo));
+}
+/** does a frame answer for any record of the stretch (from, upTo]? The marker passed those at the frame's answer: it does not say they were read */
+const frameMeets = (m, from, upTo) => (m && Array.isArray(m.queued) ? m.queued : []).some((q) => q && Number(q.upTo) > from && !(Number.isFinite(q.from) && q.from >= upTo));
+/** …and a stretch that WAS READ (another report or wake carried it to a turn) while a frame still answers for part of it: kept on the row as
+ *  what the member read (`saw`) — one reader, the take-back */
+function readBeside(m, from, upTo) {
+  if (m && Number.isFinite(from) && frameMeets(m, from, upTo)) m.saw = sawAdd(m, from + 1, upTo);   // a record's instant is a whole number: the first after `from`
+}
+/** A FRAME GOES WHOLE OR NOT AT ALL: the records one queued wake covers (from < at ≤ upTo) that are not `wanted` and not taken back
+ *  already — another's message, a person's, the line that invited this member. Any of them ⇒ the frame stays where it is: pulling it would
+ *  cost somebody else their wake. The group's own other lines (a rename, «started a direct conversation») are nobody's wake, and so is a
+ *  line the frame never held: one that did not reach a member that reads only what names it (`reach`, its mode when the frame was
+ *  written; a row without it is read as holding everything). A line the member may have read by another road (`saw`) stays another's
+ *  line: that note may say more than was read, which costs its own sender a take-back and would cost this one its words. Words it holds
+ *  a second time (from `held` on) ride the frame that answers for them — but where that one was dropped, this is the only copy left. */
+function frameOthers(group, member, upTo, log, wanted) {
+  const m = memberOf(group, member);
+  const q = m && Array.isArray(m.queued) ? m.queued.find((x) => x && Number(x.upTo) === Number(upTo)) : null;
+  if (!q) return null;   // no such frame (it moved since)
+  const from = Math.max(Number.isFinite(q.from) ? q.from : -Infinity, Number(m.joinedAt) - 1), lo = Number.isFinite(q.held) ? Math.max(q.held, Number(m.joinedAt) - 1) : from;
+  const answers = Object.values(group.awaits || {}).filter((e) => e && e.by === member && Number.isFinite(e.answeredAt));   // an awaited reply hands what stands between the question and it
+  const held = (r) => q.reach !== 'mention' || mentionsMember(r, member) || answers.some((e) => Number(r.at) > Number(e.at) && Number(r.at) <= Number(e.answeredAt));
+  return (Array.isArray(log) ? log : []).filter((r) => {
+    if (!r || !(Number(r.at) > lo && Number(r.at) <= Number(upTo)) || (r.author && r.author.id === member)) return false;
+    if (Number(r.at) <= from && (queuedFor(m, Number(r.at)) || {}).state !== 'dropped') return false;
+    const kind = (r.raw && r.raw.kind) || 'message';
+    if (kind !== 'message') return kind === 'invite' && r.raw.member === member;
+    return !wanted.has(r.vendorId) && !takenBackFrom(group, member, r) && held(r);
+  });
+}
+/** WHAT THE MEMBER IT WAS TAKEN BACK FROM READS IN ITS PLACE (agent-facing English, belted): who and when, never the words, never a hole. */
+function takenBackText(name, tb) {
+  return `[taken back by ${piece(name || 'its sender', 200)}${Number.isFinite(tb && tb.at) ? ` at ${stamp(tb.at)}` : ''}${tb && tb.maybe ? '; you may have read it' : ', before you read it'}]`;
+}
+/** The take-back as a member that joined AFTER the record reads it: it was never handed the words and is not on the row — its sender took
+ *  them back from the ones who were there, so a newcomer's page does not hold them either. */
+function takenBeforeJoin(group, member, rec) {
+  const m = memberOf(group, member), at = Number(rec && rec.at);
+  if (!m || !group.takenBack || !rec || !rec.vendorId || !(Number(m.joinedAt) > at) || (rec.author && rec.author.id === member)) return null;
+  const t = Object.prototype.hasOwnProperty.call(group.takenBack, rec.vendorId) ? group.takenBack[rec.vendorId] : null;
+  const first = t && t.of && typeof t.of === 'object' ? Object.values(t.of).map((x) => Number(x && x.at)).filter(Number.isFinite) : [];
+  return first.length ? { at: Math.min(...first), by: t.by || null, maybe: false } : null;
+}
+/** A log record as `member` may read it: its place, time and author stay; one taken back from this member holds that sentence and no
+ *  mention, await or block of the words. Everyone else (the sender, the person, a member who had read it) reads the record as it is. */
+function recordFor(group, member, rec) {
+  const tb = takenBackFrom(group, member, rec) || takenBeforeJoin(group, member, rec);
+  if (!tb) return rec;
+  const by = memberOf(group, tb.by);
+  const name = (by && by.name ? cleanName(by.name) : '') || (rec.author && rec.author.name ? cleanName(rec.author.name) : '') || String(tb.by || '').slice(0, 8);
+  return { vendorId: rec.vendorId, at: rec.at, author: rec.author, text: takenBackText(name, tb), mentions: [], raw: { kind: 'message', takenBack: { at: tb.at, by: tb.by } } };
 }
 /** The members the log shows LEAVING after `at` (their earliest leave / kick past it), each only when no invite of
  *  it lies between `at` and that leave — a member that joined after the record and then left was never a recipient. */
@@ -1014,6 +1141,7 @@ function owedOutcome(extra = {}) {
 function awaitState(rec, entry, now) {
   const aw = rec && rec.raw && rec.raw.await;
   if (!aw) return null;
+  if (entry && Number.isFinite(entry.takenAt)) return { state: 'expired', at: entry.takenAt };   // B-0ec4: its message was taken back from everyone — no reply is awaited
   if (entry && Number.isFinite(entry.wokeAt)) return { state: 'woke', at: entry.wokeAt };
   if (entry && Number.isFinite(entry.heldAt)) return { state: 'held', at: entry.heldAt, ...(entry.held === 'paced' ? { paced: true } : {}), ...(AWAIT_FELL.includes(entry.held) ? { fell: entry.held } : {}) };   // lane paced-wake-retry: `paced` = parked, sent when the window ends
   if (entry && Number.isFinite(entry.answeredAt)) return { state: 'answered', at: entry.answeredAt };
@@ -1030,6 +1158,7 @@ module.exports = {
   NOTIFY_MODES, DEFAULT_NOTIFY, DELIVERY_STATES, QUEUED_MAX, queuedFor, OWNER, GROUP_ADAPTER_ID, ERROR_CODES, NAME_MAX, CONTEXT_MAX, MEMBER_MAX, REPORT_BUDGET, LINE_MAX,
   WAKE_CONFIRM_ABOVE, WAKE_FLOOR_MS, SENDER_WAKES, SENDER_WINDOW_MS, PACE_SKEW_MS, JUMP_LEVELS,
   newGroupId, pairKey, cleanName, cleanText, isCid, isGroupId, memberOf, validateGroup, makeGroup,
+  TAKEN_MAX, TAKE_BACK_NO, SAW_MAX, spokenBy, sawRecord, sawAdd, frameMeets, readBeside, takenBackFrom, takeBackVerdict, frameOthers, takenBackText, recordFor,   // B-0ec4: a message its sender took back
   addMember, removeMember, setNotify, rename, archive, mentionsIn, scanAts, atRefusal, codeSpans, foldCase, reachesReport, wakeVerdict, wakesPlanned, consentVerdict, reportFor, deliveryOf, reportWords,
   emptyPace, prunePace, paceFuture, paceVerdict, paceGrant, paceRefund,
 };

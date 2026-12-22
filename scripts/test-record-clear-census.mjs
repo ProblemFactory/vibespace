@@ -293,7 +293,7 @@ console.log('§B the group log: every read folded, the clear\'s own, or gated of
   ok(!dead.length, 'every declared channels-engine reader still reads (no dead row)', dead);
   // groups-engine's public readers go through the fold: read(), readLog, reportFor's log, the wake's report
   const ge = read('src/server/groups-engine.js');
-  ok(gateOf(/records: readFolded\(rg\.group\.id, opts\)/.test(ge)) && gateOf(/const readLog = \(gid\) => readFolded\(gid/.test(ge)) && verdictOf(/RC\.foldClears\(store\.readTail\(A, gid/.test(ge)), 'read() and readLog (reports, wakes, unread) go through readFolded = RC.foldClears over the store read');
+  ok(gateOf(/const records = readFolded\(rg\.group\.id, opts\);/.test(ge)) && gateOf(/const readLog = \(gid\) => readFolded\(gid/.test(ge)) && verdictOf(/RC\.foldClears\(store\.readTail\(A, gid/.test(ge)), 'read() and readLog (reports, wakes, unread) go through readFolded = RC.foldClears over the store read');
 }
 
 // ═══════════════════════════════════════════════════════════════════════════════════════════════════
@@ -731,9 +731,9 @@ console.log('§G controls: one added raw reader per class, each RED on its leg')
   // 2. the group window's read without the fold (groups-engine.js) — §B "raw only inside readFolded / clearMessages"
   const rel2 = 'src/server/groups-engine.js';
   const src2 = read(rel2);
-  const anchor2 = 'records: readFolded(rg.group.id, opts)';
+  const anchor2 = 'const records = readFolded(rg.group.id, opts);';
   ok(verdictOf(src2.includes(anchor2)), 'control 2 anchor present');
-  const mut2 = MUT.write(rel2, src2.replace(anchor2, 'records: store.readTail(A, rg.group.id, opts)'), 'read-unfolded');
+  const mut2 = MUT.write(rel2, src2.replace(anchor2, 'const records = store.readTail(A, rg.group.id, opts);'), 'read-unfolded');
   const c2 = groupLogCensus(sources({ [rel2]: mut2 }));
   ok(c2.groupsRaw.length === 1 && verdictOf(/^read@/.test(c2.groupsRaw[0])), 'CONTROL 2: read() served without the fold is RED under §B (a raw read outside readFolded / originalsOf)', c2.groupsRaw);
   // 3. a route reading jobs.json off disk (jobs-wiring.js) — §A ownership

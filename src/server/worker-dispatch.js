@@ -41,7 +41,7 @@ const M = require('../dispatch-model.js');
 const { awaitCompactionEnd } = require('./compaction-watch.js');
 const { addressableId } = require('../claude-lock-capture.js');
 const { capsOf } = require('../backend-caps.js');
-const { cleanName } = require('../channel-groups.js');
+const { cleanName, takenBackFrom } = require('../channel-groups.js');
 const SA = require('../spend-authorizer.js');   // B-ef83 unit 1: the family «the gate could not judge»
 const { agentSpendWords } = require('../spend-words.js');   // B-ef83 unit 2 (r4696): THE ONE DOOR for a verdict's words to an agent
 const OWED_COMPACT_MAX_MS = 60 * 60 * 1000;   // r4410 (d): an owed compaction's age — the park's own bound (conversation-deliver RETRY_MAX_MS)
@@ -193,6 +193,7 @@ function create({ activeSessions, getGroups = () => null, getSendUserInput = () 
       o.gid = post.group && post.group.id ? post.group.id : null; o.rec = post.message || null; o.pending = false;
       if (o.lifted) { owedCompactions.delete(key); askOwedCompaction(key, o).catch((e) => log('[dispatch] the owed compaction failed: ' + (e && e.message))); }   // its hold lifted during the send
     }
+    if (ledger && post.message && post.message.vendorId) { try { ledger.set(key, { vid: post.message.vendorId }); if (takenBackFrom(typeof ge.get === 'function' ? ge.get(post.group.id) : null, cid, post.message)) ledger.takenBack([post.message.vendorId]); } catch { } }   // B-0ec4: WHICH message it was — a brief its dispatcher takes back clears this row (groups-engine dispatchLedger.takenBack), also one taken back while its own wake was going out
     const woke = (post.woke || []).some((w) => w.member === cid);
     const queuedW = (post.queued || []).find((w) => w.member === cid) || null;   // lane queued-is-not-woke: behind its running turn (reserved, billed by that unit)
     const ref = (post.refused || []).find((w) => w.member === cid) || null;
@@ -224,6 +225,7 @@ function create({ activeSessions, getGroups = () => null, getSendUserInput = () 
     const pair = ge && typeof ge.findPair === 'function' ? ge.findPair(o.from, o.to) : null;
     const m = pair && Array.isArray(pair.members) ? pair.members.find((x) => x && x.member === o.to) : null;
     if (m && o.rec && Number(m.reportedUpTo) >= Number(o.rec.at)) return end('its brief rode a turn already (no wake is made for words that rode one)');
+    if (o.rec && takenBackFrom(pair, o.to, o.rec)) return end('its brief was taken back by its sender');   // B-0ec4: nothing is compacted for it, nobody woken
     // r4410 MUST 1, LAW (b) «THE SAME PACE»: asked of the sender's OWN pace exactly as a dispatch asks it — before the target's state and the spend gate (dispatchVerdict's order). A pace
     // that refuses ENDS it (the brief rides the worker's next turn, free — the release's paced refusal), never a retry of ours; a pace
     // that grants is the reservation the wake spends (its stamps written by the grant), given back if nothing is sent

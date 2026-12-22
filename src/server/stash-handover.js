@@ -798,6 +798,7 @@ function create({ activeSessions, buffersDir = null, getDeliver = () => null, ge
     const { d, jm, held, shownStashed, shownParked, jobs, jobsText } = prep;
     {
       if (!r || !r.ok) {
+        if (r && (r.unanswered || r.phase === 'write')) for (const e of shownStashed) if (e.ref) e.wentOut = true;   // B-0ec4: it may have landed — a sender that takes the words back later is told so (written with the claim's release)
         if (r && r.refused === 'spend') return { ok: false, code: 'spend_refused', id, error: r.reason || 'the spend ceiling refused this turn', why: r.why || null, retryAfter: r.retryAfter || 0, identity: r.identity || null, cap: r.cap == null ? null : r.cap, ...(r.capUnset ? { capUnset: true } : {}) };
         if (r && (r.refused === 'wrapper-no-steer' || r.refused === 'no-wake')) return { ok: false, code: 'held_for_next_turn', id, error: r.reason || 'held for the conversation’s next prompt' };
         if (r && r.code === 'inbox_not_open') return { ok: false, code: 'inbox_not_open', id, error: r.reason || 'its inbox did not open on its machine' };
@@ -939,10 +940,11 @@ function create({ activeSessions, buffersDir = null, getDeliver = () => null, ge
    *  is still taken, empty, so the hand-over posts the ONE frame that starts that turn (one turn, one charge — the report is
    *  never copied into the frame: it would arrive twice). */
   /** how many group messages wait for this conversation's next turn (the strip's own preview: what the report would hand) — 0 when
-   *  none, null when it cannot be told now (no groups engine, a held family answers no `pending`) */
+   *  none, null when it cannot be told now (no groups engine, a held family answers no `pending`, a group's log that does not read) */
   function groupsWaitingFor(cid) {
-    try { const ge = getGroups(); if (!ge || typeof ge.reportsForTurn !== 'function') return null; const pv = ge.reportsForTurn(cid, { preview: true }); return pv && Array.isArray(pv.pending) ? pv.pending.length : null; } catch { return null; }
+    try { const ge = getGroups(); if (!ge || typeof ge.reportsForTurn !== 'function') return null; const pv = ge.reportsForTurn(cid, { preview: true, fresh: true }); return pv && Array.isArray(pv.pending) && (pv.pending.length || !pv.unread) ? pv.pending.length : null; } catch { return null; }
   }
+  function reportStarts(cid) { try { const ge = getGroups(); return ge && typeof ge.reportStarts === 'function' ? ge.reportStarts(cid) : null; } catch { return null; } }
   function claimForWake(cid, { bare = false } = {}) {
     if (!cid) return { ok: false, code: 'no_conversation', error: 'no conversation' };
     if (closed) return { ok: false, code: 'restarting', error: 'the server is restarting — the notices keep waiting' };
@@ -964,20 +966,33 @@ function create({ activeSessions, buffersDir = null, getDeliver = () => null, ge
    *  literal for the spend census), with the design's last sentence. → handOver's own answers. */
   async function handOverWake(cid, claimed, { reason, tail = '', lead = '', from = null, card = null, inboxWaitMs = 0 } = {}) {
     if (!claimed || !claimed.ok) return { ok: false, code: 'no_claim', error: 'nothing was claimed' };
-    const { id, prep } = claimed;
+    const { id } = claimed;
+    let { prep } = claimed;
     let doneP = null;
     const cur0 = inflight.get(cid);
     if (cur0 && cur0.id === id) cur0.p = new Promise((res) => { doneP = res; });   // a graceful stop (settle) waits for this hand-over
     // a BARE claim (nothing stashed: a peer's wake whose words are in the group log) says why it was resumed; the group
     // messages themselves come in this turn's own report
-    const frame = prep.bare
+    const frameOf = () => (prep.bare
       ? `This conversation had been ended. VibeSpace resumed it (hand-over ${id}): ${agentText(String(lead || 'a message was sent to it with a wake'), { kind: 'line', max: 300 })} — the messages waiting for it are in this turn's group report.${tail ? '\n\n' + tail : ''}`   // the lead names a peer and a group: belted
-      : `This conversation had been ended. VibeSpace resumed it to hand you the ${prep.n} notice(s) that were waiting (hand-over ${id}):\n\n${prep.text}${tail ? '\n\n' + tail : ''}`;
-    const { d } = prep;
+      : `This conversation had been ended. VibeSpace resumed it to hand you the ${prep.n} notice(s) that were waiting (hand-over ${id}):\n\n${prep.text}${tail ? '\n\n' + tail : ''}`);
     try {
       const unsaved = await claimLanded(cid, id, prep);   // U3b: the resumed conversation's post waits for its claim the same way (off the loop, bounded)
       if (unsaved) return unsaved;   // B-574d SET TWO, the same law; the posting mark before this call is the park's own later write: landed, the claim is on disk with it
+      // B-0ec4: line 547's law AT THE LAST DOOR — the claim was taken before the resume, and what it was for may be gone since (taken back,
+      // or handed by another road): an empty billed turn is started for nobody, also by a start the park no longer knows (a late one). WHAT
+      // CAME WHILE IT WAS BEING RESUMED was told this start hands it over (a job's result stashed meanwhile): then the hand-over is for that —
+      // claimed here, under this same id, and the frame says those words
+      if (prep.bare && groupsWaitingFor(cid) === 0) {
+        const since = prepareHandOver(cid, id);
+        if (!since.ok) return since.code === 'nothing_waiting' ? { ok: false, code: 'nothing_waiting', id, error: 'nothing is waiting for this conversation any more' } : { ...since, id };
+        prep = claimed.prep = since;
+        const unsavedSince = await claimLanded(cid, id, prep);
+        if (unsavedSince) return unsavedSince;   // the same law for the claim made here (B-574d SET TWO): not on disk in time, nothing is posted
+      }
+      const { d } = prep, frame = frameOf();
       let r = null;
+      const starts = prep.bare ? reportStarts(cid) : null;   // B-0ec4: from here on the report of the turn this frame starts is on its way
       const cardText = prep.bare ? String(card || lead || '') : S.handoverCardText(prep.n, prep.text, { why: prep.why });
       const fromName = (prep.bare && from) || FROM_NAME;   // a bare wake's card is the message that woke it (the design: «shows the … message card that woke it»)
       try {
@@ -986,6 +1001,7 @@ function create({ activeSessions, buffersDir = null, getDeliver = () => null, ge
           ? await d.deliverToConversation(cid, frame, { kind: 'notification', spendReason: 'peer-message', fromName, cardText, ...wait })
           : await d.deliverToConversation(cid, frame, { kind: 'notification', spendReason: 'job-notification', fromName, cardText, ...wait });
       } catch (e) { r = { ok: false, reason: (e && e.message) || String(e) }; }
+      if (starts) starts(r);
       return await finishHandOver(cid, id, prep, frame, r);   // awaited INSIDE the try: the claims are released only after the drain's landing wait
     } finally {
       for (const rel of prep.releases) { try { rel(); } catch { } }
@@ -1104,10 +1120,12 @@ function create({ activeSessions, buffersDir = null, getDeliver = () => null, ge
     const id = `gh-${now().toString(36)}-${(++seq).toString(36)}`;
     groupInflight.set(cid, { id, at: now() });
     changed();
+    let notSent = null;   // B-0ec4: the report's marks until its frame is given to the typing path — an end before that hands them back (their senders may take them back again)
     try {
       let rep = null;
       try { rep = ge.reportsForTurn(cid, { budget: GROUP_HANDOVER_BYTES, aside: true }); } catch (e) { rep = null; log.warn?.(`[stash] ${cid}: the group report could not be composed — ${(e && e.message) || e}`); }
       const marks = rep && Array.isArray(rep.marks) ? rep.marks : [];
+      notSent = marks;
       if (!rep || !rep.text) return { ok: false, code: 'nothing_waiting', error: 'no group message is waiting for this conversation' };
       if (!marks.length) return { ok: false, code: 'too_long', error: 'the waiting group messages do not fit one hand-over — they ride the next turn' };   // r1 note: nothing fit the budget
       const n = marks.reduce((a, m) => a + (m && Array.isArray(m.cards) ? m.cards.length : 0), 0);
@@ -1130,16 +1148,20 @@ function create({ activeSessions, buffersDir = null, getDeliver = () => null, ge
       } };
       s._groupHandover = pend;
       schedule(() => { if (s._groupHandover === pend) s._groupHandover = null; }, GROUP_LATE_MS);   // a word later than this settles nothing
+      notSent = null;
       const r = sendUserInput(String(webuiId), frame, { origin: 'group-handover', steer: true });   // its door: the running turn (the typing path writes it only there)
       if (!r || !r.ok) {
         if (s._groupHandover === pend) s._groupHandover = null;
-        return { ok: false, code: (r && ['not_mid_turn', 'not_steerable', 'stopping'].includes(r.code)) ? r.code : 'unreachable', id, error: (r && r.error) || 'the agent could not be reached — the group messages keep waiting for its next turn' };
+        const byName = !!r && ['not_mid_turn', 'not_steerable', 'stopping'].includes(r.code);
+        if (byName) notSent = marks;   // refused by its door, nothing written; an agent that could not be reached may have been given part of it
+        return { ok: false, code: byName ? r.code : 'unreachable', id, error: (r && r.error) || 'the agent could not be reached — the group messages keep waiting for its next turn' };
       }
       const word = await Promise.race([handed, new Promise((res) => schedule(() => res(null), groupHandedWaitMs))]);
       if (word !== 'handed') return { ok: false, code: 'unconfirmed', id, error: `the agent did not say it took the group messages within ${Math.round(groupHandedWaitMs / 1000)} s — they stay waiting for its next turn (a later word still settles them)` };
       log.log?.(`[stash] ${cid}: ${n} group message(s) handed to the running turn (group hand-over ${id})`);
       return { ok: true, id, delivered: n, lane: 'steer' };
     } finally {
+      if (notSent && notSent.length) { try { ge.reportsNotSent?.(cid, notSent); } catch (e) { log.warn?.(`[stash] ${cid}: ${(e && e.message) || e}`); } }
       groupInflight.delete(cid);
       changed();
     }

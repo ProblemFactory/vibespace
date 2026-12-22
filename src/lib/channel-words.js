@@ -469,13 +469,15 @@ export function deliveryRowText(row, { t = tDevice, time = hhmmLocal } = {}) {
     case 'handed': return Number.isFinite(row.at) ? t('Read by {name} · {time}', { name, time: time(row.at) }) : t('Read by {name}', { name });
     case 'muted': return t('{name} is muted and will not read it', { name });
     case 'left': return t('{name} left', { name });
+    // B-0ec4: its sender took this recipient's copy back; `maybe` = its program ended first, so whether it read it is not known
+    case 'taken-back': return row.maybe ? t('Taken back by {by} · {time} — {name} may have read it', { by: String(row.by || ''), name, time: time(row.at) }) : t('Taken back by {by} before {name} read it · {time}', { by: String(row.by || ''), name, time: time(row.at) });
     default: return '';
   }
 }
 /** The line under a message: `{text, tone, title}` or null when nobody is a recipient. ONE recipient ⇒ its
  *  sentence; several ⇒ the counts ("1 waiting · 1 read"), every sentence in the title. `tone`: `waiting` while
  *  anyone still waits (a hollow dot), `handed` when it reached everyone it could (a filled dot), `none` when only
- *  muted / departed members are left (nobody will read it). */
+ *  muted / departed / taken-back copies are left (nobody will read it). */
 /** B-eba8: an awaited message's own clause on its line (PURE awaitState's words) — '' when it awaits nothing. */
 export function awaitLineText(st, { t = tDevice, time = hhmmLocal } = {}) {
   if (!st || !st.state) return '';
@@ -515,6 +517,7 @@ export function deliveryLineText(rows, { t = tDevice, tc = tcDevice, time = hhmm
   if (n('muted')) parts.push(tc('delivery', '{n} muted', { n: n('muted') }));
   if (n('left')) parts.push(tc('delivery', '{n} left', { n: n('left') }));
   if (n('undeliverable')) parts.push(tc('delivery', '{n} not delivered', { n: n('undeliverable') }));
+  if (n('taken-back')) parts.push(tc('delivery', '{n} taken back', { n: n('taken-back') }));   // B-0ec4
   return { text: parts.join(' · '), tone, title: list.map((r) => deliveryRowText(r, { t, time })).join('\n') };
 }
 
