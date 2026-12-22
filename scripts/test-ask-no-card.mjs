@@ -467,7 +467,8 @@ const SCENES = {
     o.refused = [];
     for (const code of ['permission-undelivered', 'permission-unrouted', 'permission-mismatch', 'permission-settled']) {
       const f = world(K), d = page(K, f); feed(f, ask('req-lost', LONE)); d.tell(); await d.view.jumpToPendingAsk();
-      const box = d.boxes[0]; box.ask.resolved = 'allowed'; d.hear({ type: 'error', code, requestId: 'req-of-another' }); const other = box.ask.resolved;
+      const box = d.boxes[0]; if (!box) { o.refused.push(null); continue; }   // a copy whose press opens no box: judged by its own facts
+      box.ask.resolved = 'allowed'; d.hear({ type: 'error', code, requestId: 'req-of-another' }); const other = box.ask.resolved;
       d.hear({ type: 'error', code, requestId: 'req-lost' }); o.refused.push([other, box.ask.resolved, d.open(), d.toasts.length]);
     }
     // the For-you item says the way there
