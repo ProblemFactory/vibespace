@@ -565,9 +565,9 @@ function letGoThread(id, s, program) {
   if (!threadId || !program || typeof spawnOf(s.backend || 'claude').threadBaseline !== 'function') return false;
   if ([program.cmd, ...(Array.isArray(program.args) ? program.args : [])].some((w) => String(w).includes(threadId))) return false;
   s.backendSessionId = null; s.claudeSessionId = null; delete s._codexCaptureEnded; s._codexWitness = 'waiting';
+  require('./sent-record.js').letGo(s);
   s._letGoThreads = letGoThreadsOf([...(s._letGoThreads || []), threadId]);
   s._birthBind = birthBindOwed(s);   // its start's groups took the thread that ended: they are owed the next one
-  require('./sent-record.js').letGo(s);
   const lost = s.sockName && patchSessionMeta ? patchSessionMeta(s.sockName, letGoPatchOf(s), { durable: true }).catch(() => false) : Promise.resolve(false);
   lost.then(() => {
     if (activeSessions.get(id) !== s || s.backendSessionId) return;

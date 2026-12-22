@@ -1912,7 +1912,7 @@ await section('§A4 (主开发 r15104 (b)): A THREAD A TERMINAL LET GO IS NO NAM
   ok(p2.creates === 0 && J(p2.shown) === J([['win-term-1', 'desk-p']]), '§A4 CONTROL (a terminal that runs the thread): the press shows that terminal, as before', p2);
 
   // THE WINDOW COMES BACK by its recipe (the replay) and with none (the terminal's layout row): the terminal, its window naming no thread
-  const replay = (over, list) => { const out = []; over({ sidebar: { _webuiSessions: list, getCustomName: names }, desktopManager: { threadLetGo: (s, c) => DM.prototype.threadLetGo.call({ app: { sidebar: { _webuiSessions: list } } }, s, c) },
+  const replay = (over, list, D = DM) => { const out = []; over({ sidebar: { _webuiSessions: list, getCustomName: names }, desktopManager: { threadLetGo: (s, c) => D.prototype.threadLetGo.call({ app: { sidebar: { _webuiSessions: list } } }, s, c) },
     attachSession: (sid, name, cwd, o) => { out.push([sid, name, o.backendSessionId || null]); return {}; }, viewSession: (sid) => { out.push(['view', sid]); return {}; } }, J2(row().openSpec), { syncId: 'win-term-1' }); return J(out); };
   // one copy with both rules of the module cut (the replay's, the exited terminal's): each leg below reads its own
   const cutReplay = anchored(read('src/lib/session-lifecycle.js'), ' && !app.desktopManager?.threadLetGo?.(spec.serverId, spec.backendSessionId))', ')', 'replay-let-go');
@@ -1925,10 +1925,12 @@ await section('§A4 (主开发 r15104 (b)): A THREAD A TERMINAL LET GO IS NO NAM
   const rowT = await rowsOf(path.join(REPO, ROWS)), rowX = await rowsOf(MUT.write(ROWS, anchored(read(ROWS), 'alive && ctx.letItGo(alive, named) ? null : named;', 'named;', 'row-let-go'), 'row-let-go', { esm: true }));
   ok(back(rowT, DR, [own, term]) === J([[S, 'paired', null]]) && back(rowT, DR, [{ ...term, letGo: undefined }]) === J([[S, KEPT, A]]) && back(rowX, DR, [own, term]) === J([[S, KEPT, A]]),
     '§A4 THE RESTORE of a row with no recipe does the same (control: nothing let go — the thread is named, as before); RED (its rule cut): named by the old thread', { real: back(rowT, DR, [own, term]), red: back(rowX, DR, [own, term]) });
-  // r15130 (2): THE rule, not the bare list — a thread the terminal runs AGAIN is its own (its list still holds it)
-  const again = { ...term, backendSessionId: A }, rowL = await rowsOf(MUT.write(ROWS, anchored(read(ROWS), 'ctx.letItGo(alive, named)', '(alive.letGo || []).includes(named)', 'row-bare-list'), 'row-bare-list', { esm: true }));
-  ok(gateOf(DR.letItGo(term, A) && !DR.letItGo(again, A)) && back(rowT, DR, [again]) === J([[S, KEPT, A]]) && verdictOf(back(rowL, DR, [again]) === J([[S, KEPT, null]])),
-    '§A4 THE RESTORE over a terminal that runs the old thread AGAIN names that thread; RED (the bare list asked, not the rule): the window\'s recipe names none', { real: back(rowT, DR, [again]), red: back(rowL, DR, [again]) });
+  // r15130 (2): THE rule, not the bare list — a thread the terminal runs AGAIN is its own (its list still holds it). The restore row falls
+  // back to the session's own id, so it names the thread by either; the replay has the rule's answer alone (manager threadLetGo): the red is there
+  const again = { ...term, backendSessionId: A }, MGR = 'src/lib/desktop-manager.js';
+  const DmL = (await import(pathToFileURL(MUT.write(MGR, anchored(read(MGR), 'return !!s && letItGo(s, cid);', 'return !!s && (s.letGo || []).includes(cid);', 'manager-bare-list'), 'manager-bare-list', { esm: true })).href)).DesktopManager;
+  ok(gateOf(DR.letItGo(term, A) && !DR.letItGo(again, A)) && back(rowT, DR, [again]) === J([[S, KEPT, A]]) && replay(acts.attachSession, [again]) === J([[S, KEPT, A]]) && verdictOf(replay(acts.attachSession, [again], DmL) === J([[S, NAMES[4], null]])),
+    '§A4 THE RESTORE and THE REPLAY over a terminal that runs the old thread AGAIN name that thread; RED (the bare list asked, not the rule): the replay\'s window names none', { restore: back(rowT, DR, [again]), replay: replay(acts.attachSession, [again]), red: replay(acts.attachSession, [again], DmL) });
 
   // THE EXITED TERMINAL's RESUME: a recipe whose thread is the terminal's own server id (the list's stand-in for «none») resumes nothing
   const exited = (P, cid) => { const resumed = [], w = { id: 'win-term-1', _openSpec: { ...row().openSpec, backendSessionId: cid } }, tt = { dispose() {} };
