@@ -182,6 +182,10 @@ const LANES = {
   // transcript pool's `laneFor` names it for the search op): the walk never waits on a search and a search never waits on the walk; its
   // deadline said in its own words, the convert lane's rule (it asks the hung memory, never adds to it: a step's end is a slow search)
   search: { poolSize: 1, noteHung: false, busy: { message: 'another conversation is being searched — try again in a moment', code: 'search_busy' }, deadline: { message: 'the search did not answer in {s} s' } },
+  // B-54e3 unit 4 (主开发 r15241; the judge's must 16): A BACKGROUND LOOK's OWN LANE — a read of a transcript nobody waits on (the transcript
+  // pool's callers name it: src/adapters/codex.js backgroundRead). One worker of its own, so the look that runs out its short bound ends no
+  // worker a person's read is in; its deadline is nobody's mark (it asks the hung memory, never adds to it)
+  look: { poolSize: 1, noteHung: false, busy: { message: "another conversation's transcript is being looked at — try again in a moment", code: 'look_busy' }, deadline: { message: 'the look at the transcript did not answer in {s} s' } },
 };
 const OP_LANE = { xlsxSheets: 'parse', boundedParsedPage: 'history', codexHistoryMergedPage: 'history' };   // the ops that always run in a lane (a caller may name one: call(op, p, { lane }))
 const gone = () => Object.assign(new Error('the request was closed before its turn'), { status: 499, code: 'request_gone' });

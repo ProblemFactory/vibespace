@@ -1463,7 +1463,7 @@ function transcriptFolds(fp, backend, q = {}, sent = null) {
   if (kind === 'keysAt') return _folds.keysAt(plainJsonlPath(fp), { from: Number(q.from) || 0, fromByte: Number.isFinite(q.fromByte) ? q.fromByte : null, ino: q.ino != null ? q.ino : null, keys: Array.isArray(q.keys) ? q.keys : [] });   // E7 step three: the keys of the appended lines, read back
   throw Object.assign(new Error('unknown folds ask: ' + String(kind)), { code: 'EBADQ' });
 }
-async function transcriptFoldsAsync(fp, backend, q = {}, sent = null) { return poolRead('folds', { fp, backend, q, sent }); }
+async function transcriptFoldsAsync(fp, backend, q = {}, sent = null, opts = undefined) { return poolRead('folds', { fp, backend, q, sent }, opts); }   // `opts.background`: a look nobody waits on (backgroundRead)
 // ROW B-422c (lane hub-loop-stalls, 主开发 r1006 — A for every road): AFTER A TRANSCRIPT-POOL FAILURE NOTHING IS READ ON THE HUB'S
 // LOOP. A pool failure — a closed pool, no worker, a deadline, a path the pool remembers hung, a busy or bounded lane: every one a
 // 503 or the history lane's own code — refuses BY NAME (`transcript_reader_restarting`; the page says it: «the transcript reader is
@@ -1507,7 +1507,49 @@ const POOL_BUSY = Symbol('the pool had no idle worker: the call was not sent'); 
 // a pool failure as the reader's refusal BY NAME, noted on the file and on the pool, its next try said (poolRead's, and the probe's
 // own door ask below)
 function poolRefusalNoted(e, fp, op) { const r = readerRefusal(e, fp, { ownCall: !!(e && e.foldPage) }); if (e && e.deadline === true && !e.neverStarted) r.deadline = true; notePoolRefusing(e);   /* `deadline`: this call ran and overran; one that ran out its bound behind another says nothing of its own files */ noteFileRefusal(fp, r, { history: HISTORY_OPS.has(op) }); r.retryAt = nextReadAt(fp); r.readerGone = poolGone(); return r; }
+/** B-54e3 unit 4 (主开发 r15241; the judge's must 16): A BACKGROUND LOOK AT A TRANSCRIPT BLAMES NOBODY. A read nobody waits on SAYS that it is
+ *  one (`{ background: true }`) and takes this road: (1) a lane of its own (src/safe-fs.js LANES `look`) — the worker its deadline ends
+ *  holds no person's read and no other conversation's index; (2) a short bound of its own, LOOK_MS a page, counted from a worker that is up
+ *  (`ready`, LOOK_WAIT_MS: a thread's start and its modules are never the file's time); (3) whatever ends it, NOTHING is noted — no storage
+ *  mark on the file, nothing in the hung memory, no «the reader is refusing»; (4) ONE LOOK AT A TIME, and at ITS turn it asks: NOT SENT for a
+ *  file memory holds as hung, nor again for one whose look ran out its bound, until a read of that file a person's window asked was answered.
+ *  WHAT LIFTS THE HOLD (readAnswered): a history read of the pool (the hub's own of a cold conversation among them), and a fold op (an older
+ *  page's gap facts and its lines, a jump's, a press's) — an answer while the look's own read was out counts too; a read the storage failed
+ *  (STORAGE_FAIL_CODES) does not. NOT these: an open answered from the hub's cache or by an append read on this process, the main process's own
+ *  bounded read, an attach's `convert` walk, a search. The hold has no end of its own (named: a healthy file slower than the bound is held too).
+ *  Its refusal is the caller's own to be silent about: no person is told, none asked */
+const LOOK_MS = 5000, LOOK_WAIT_MS = 30000;
+let lookMs = LOOK_MS;   // tests only (_lookForTest)
+const _lookHeld = new Map();   // fp → when its look ran out its bound (keepBounded)
+let _lookTurn = Promise.resolve(), _lookOut = null;   // the looks' own queue; the one look out: { fp, answered } — `answered`: a person's read of that file was, meanwhile
+const readAnswered = (fp) => { if (!fp) return; _lookHeld.delete(fp); if (_lookOut && _lookOut.fp === fp) _lookOut.answered = true; };
+async function backgroundRead(op, payload) {
+  const before = _lookTurn;
+  let done;
+  _lookTurn = new Promise((r) => { done = r; });
+  await before;
+  try { return await lookOnce(op, payload); } finally { _lookOut = null; done(); }
+}
+async function lookOnce(op, payload) {
+  const fp = payload && payload.fp, pool = _transcriptPoolGet();
+  const notSent = (code, words) => Object.assign(new Error(words), { code, background: true });
+  if (!pool) throw notSent('look_no_pool', 'no transcript pool on this process — the look was not sent');
+  if (!pool.inPlace && (_lookHeld.has(fp) || fileStorageHung(fp))) throw notSent('look_held', 'a look at this transcript ran out its bound, or its storage is held as hung — not sent until a person\'s read of it was answered');
+  if (!pool.inPlace) await pool.call('ready', {}, { lane: 'look', timeoutMs: LOOK_WAIT_MS, waitMs: LOOK_WAIT_MS });   // no file named: a thread that never came up holds nobody's file
+  const out = _lookOut = { fp, answered: false };   // from here the file is read: what a person's read answered while the thread came up says nothing of a stall after it
+  // every call of the look — its pages, and a long line's judge the driver asks — goes in ITS lane under ITS bound; once one ran it out
+  // nothing more of this look is sent (its OWN deadline: the lane runs one call at a time; a wait that ran out says nothing of the file)
+  let late = null;
+  const via = { inPlace: pool.inPlace, call: async (what, p, o) => {
+    if (late) throw late;
+    try { return await pool.call(what, p, { ...(o || {}), lane: 'look', timeoutMs: lookMs, waitMs: LOOK_WAIT_MS }); }
+    catch (e) { if (e && e.deadline === true) late = e; throw e; }
+  } };
+  try { return FOLDS.FOLD_OPS.has(op) ? await foldedCall(via, op, payload) : await via.call(op, payload); }
+  finally { if (late && fp && !pool.inPlace && !out.answered) keepBounded(_lookHeld, fp, Date.now()); }
+}
 async function poolRead(op, payload, opts) {
+  if (opts && opts.background === true) return backgroundRead(op, payload);
   const fp = payload && payload.fp;   // unit 2: the FILE's state — a refusal notes it, any answer for it (a result, or the op's own error) forgives it
   const pool = _transcriptPoolGet();
   if (!pool) { const r = readerRefusal(null); notePoolRefusing(r); noteFileRefusal(fp, r, { history: HISTORY_OPS.has(op) }); r.retryAt = nextReadAt(fp); r.readerGone = poolGone(); throw r; }
@@ -1516,7 +1558,7 @@ async function poolRead(op, payload, opts) {
   catch (e) {
     if (opts && opts.idleOnly && e && (e.code === 'no-idle-worker' || e.code === 'no-worker')) return POOL_BUSY;   // NOT sent (no worker idle, or none alive at the send — r2715): nothing noted, the pool not marked refusing
     if (!pool.inPlace && isPoolFailure(e)) throw poolRefusalNoted(e, fp, op);   // its next try, after the record took the refusal
-    poolAnswered(fp, op);   // the op's own error: a worker ran it — the pool answered
+    poolAnswered(fp, op, e);   // the op's own error: a worker ran it — the pool answered
     throw e;
   }
   poolAnswered(fp, op);
@@ -1785,7 +1827,12 @@ let _poolRefusedCause = null;   // r3077: the cause of the pool-wide refusal sta
 // an answer of the pool ends «refusing every call»; only a HISTORY READ's answer forgives the file (a task scan or a gap read answered
 // on the other worker says nothing of whether its tail can be read: the whole-state read's MUST)
 const HISTORY_OPS = new Set(['jsonlTail', 'boundedParsed', 'boundedParsedPage', 'codexHistoryMergedPage']);
-function poolAnswered(fp, op) { _poolRefusedAt = 0; if (HISTORY_OPS.has(op)) forgiveFile(fp); }
+function poolAnswered(fp, op, e = null) {
+  _poolRefusedAt = 0;
+  if (HISTORY_OPS.has(op)) forgiveFile(fp);
+  // B-54e3 unit 4: a person's read of the file was given (a history read, an older page's, a jump's) — its background looks go again; one the storage failed was not
+  if ((HISTORY_OPS.has(op) || FOLDS.FOLD_OPS.has(op)) && !(e && STORAGE_FAIL_CODES.has(e.code))) readAnswered(fp);
+}
 // the pool gone (its construction failed — retried, or given up after POOL_RETRY_MAX) refuses every call too, renewed by nothing
 function poolGone() { return (_transcriptPool === false && _poolFails >= POOL_RETRY_MAX) || !!(_transcriptPool && _transcriptPool._closed); }   // closed for good, or its build given up (B-f64b's tries spent): no call can answer until a restart — a build still to be tried again is NOT gone
 function poolRefusing() { return _transcriptPool === false || poolGone() || (!!_poolRefusedAt && Date.now() - _poolRefusedAt <= POOL_REFUSING_MS); }   // + a pool closed for good: no call needed to say so
@@ -2775,6 +2822,7 @@ class CodexAdapter extends BackendAdapter {
 module.exports = { codexTranscriptIndex, transcriptPool: _transcriptPoolGet, knownCodexRolloutPath,
   pagedReadStats, codexParsesOnLoop, _setHistoryHeapMbForTest, _setWholePagesForTest, WHOLE_MAX_BYTES, WHOLE_MAX_RECORDS, codexHistoryMergedPagedAsync, mergedReadStats, // B-f3f9
   _setTranscriptPoolForTest, // row B-422c's legs
+  _lookForTest: ({ ms } = {}) => { if (ms !== undefined) lookMs = ms || LOOK_MS; return { held: _lookHeld, bound: lookMs }; },   // B-54e3 unit 4: the look's bound handed small (null restores), the files held
   transcriptConvert, transcriptConvertAsync, convertCounted, transcriptSearch, transcriptSearchAsync, // E5 unit 1 (lane bl-chat-c): the search op, inert
   _passesForTest: (budget, every) => { if (budget !== undefined) passBudget = budget === null ? PASS_BUDGET : budget; if (every !== undefined) passEvery = every || null; return PASSES; }, _overForTest: () => OVER, _keptForTest: () => ({ KEPT_OUT, KEPT_HELD, KEPT_AT, KEEP_GAP_MS }), _walksForTest: () => WALKS.n, LINE_BOUND, _setLineBoundForTest: (n) => { lineBound = n == null ? LINE_BOUND : n; }, _parsesForTest: () => PARSES,
   transcriptFolds, transcriptFoldsAsync, foldLineJudged, pagedOp, _foldsForTest: () => _folds, _setPageForTest, // E3 (lane lg-store-writes, 主开发 r7106): the folds

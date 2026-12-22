@@ -1691,7 +1691,7 @@ function create({ activeSessions, engine, CLAUDE_STREAM_TYPES, _seenStreamTypes,
           // of the same record, the device feed's ahead, is not said again; noteConvFacts' guard below)
           if (firstSeen && msg.type === 'result' && msg.is_error === true) { try { brainRef?.noteModelRefusal?.(session, id, msg); } catch (e) { console.warn('[claude] model-refusal consumer failed:', e.message); } }   // an ERROR result only: the one shape the reader can mark (a turn's plain end is handed to nothing — test-peer-command-card)
           if (msg.type === 'result') { try { noteTurnEnd?.(session, msg); } catch { } }
-          if (msg.type === 'result') { try { require('../card-lines.js').turnEnded(session); } catch { } }   // E7 step three (主开发 r10702 (a)): the turn's cards learn their file lines — in the fold worker, fire-and-forget; the device feed's twin: session-brain claudeSideEffects
+          if (msg.type === 'result') { try { require('../card-lines.js').turnEnded(session); } catch { } }   // E7 step three (主开发 r10702 (a)): the turn's cards learn their file lines — in a transcript worker, fire-and-forget; the device feed's twin: session-brain claudeSideEffects
           // THE LIVE LOGIN WALL (lane signin-card-real-screen, real 2.1.308): the CLI no longer DIES not-logged-in —
           // it answers each turn with a synthetic «Not logged in · Please run /login» record and waits, so the death
           // classifier (classifyCliDeath, untouched) never ran and the chat never showed the card. The PURE table

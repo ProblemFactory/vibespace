@@ -299,6 +299,7 @@ function runOp(op, payload = {}) {
       for (const line of content.split('\n')) { const msg = parseTailLine(line, dropSub); if (msg !== undefined) records.push(msg); }
       return { result: records };
     }
+    case 'ready': _codex(); return { result: true };   // B-54e3 unit 4: this worker is up, its modules loaded — no file touched (a background look's bound is counted from here)
     case 'probe': { // 主开发 r2344 (1): the storage retry's short look at a file whose record says «the storage» — its first bytes read
       // (fileIsZst: an open, 4 bytes, a close); that it answers is all it says (the caller's short bound is the verdict)
       return { result: { answered: true, zst: _codex().fileIsZst(payload.fp) } };

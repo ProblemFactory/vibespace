@@ -1097,6 +1097,7 @@
 - (2026-12-22) A STOP THE PROGRAM NEVER HEARD ENDED THE PROGRAM (B-54e3, 主开发 r15374): on a dead bridge the second step ran 2 s after the press. 不变量 = a second step begins at the word that the first was READ; a press that did not arrive is said and leaves no mark (kb-bugfix-invariants)
 - (2026-12-22) A FILE THAT WAITED TO BE UPLOADED WAS LEFT BEHIND WHEN THE STORAGE'S SIGN-IN CHANGED, with no word (主开发 r15236 / r15248): rclone names its cache folder by a hash of every setting. 不变量 = the last start's folder is handed on by proof or said, never guessed (kb-bugfix-invariants)
 - (2026-12-22) ONE READER SCROLLING UP ASKED A STALLED DISK ON THE HUB'S LOOP (B-54e3 unit 3, 主开发 r15241). 不变量 = an older page's place comes from memory, its facts from the transcript worker, a miss from the worker's search; a refused search is a cause, never «no gap» (kb-bugfix-invariants)
+- (2026-12-22) A LOOK NOBODY WAITED ON MARKED A CONVERSATION'S FILE AS DEAD (B-54e3 unit 4, 主开发 r15241): the turn's end look at a stalled file ended the worker others read through; the next opener was refused. 不变量 = a background look says so and blames nobody (kb-bugfix-invariants)
 
 ## A STOP THE PROGRAM NEVER HEARD ENDED THE PROGRAM (row B-54e3's follow, 主开发 r15374, lane bl-jobs)
 - **WHAT WAS THERE (read in the code, in the release).** A Stop was written bare into the bridge, then `postInterrupt` armed the second step at once: two seconds later, if the wrapper's side file still said `streaming`, SIGINT to the program, which ends the whole process in today's versions. On a bridge that forwards nothing the first step never arrived, so the turn of course still streamed: the person pressed Stop and lost the program, its background work with it. The turn was marked «stopped by the person» either way (its wall arms no continue). With no bridge at all (the re-attach ladder running) the press did nothing and nothing said so. A permission mode was written bare too: the badge kept a mode the program never had.
@@ -1115,6 +1116,16 @@
 - 不变量 = (1) an answer is on record when it WENT, never when it was pressed; (2) one request id goes to a program once; (3) an answer that waited is judged again before it goes; (4) what the hub does by itself for a person stops at that person's press, not at the program's reply. What marks a card for an answer (the takeover's «browser paused») follows the same rule: when it went, not when it was given.
 - STILL BARE then: Stop and the mode (the essay above, r15374), the model, the automatic continue, effort, answer style, goal.
 - Gate: test-answer-road (fast), test-ask-no-card ⑦ ⑮, test-bypass-auto-allow §4, test-dead-bridge §5 (heavy).
+
+## A LOOK NOBODY WAITED ON MARKED A CONVERSATION'S FILE AS DEAD (主开发 r15241, lane hub-loop-stalls, row B-54e3 unit 4 — found by reading, for the history window's judge)
+
+THE FAULT: the hub looks at a conversation's transcript at each turn's end, for the file lines of its new cards. That look went a person's road: a minute's bound in the lane whose one worker keeps the line indexes of half of all conversations. On a storage that stopped answering, the look ended that worker (the others' indexes with it) and noted the file as the storage's, for the record's life. The person who opened the conversation next was told that its file does not answer, for a question nobody had asked; the next turn's end asked again.
+
+THE CURE: a background look says that it is one (`{ background: true }`), and src/adapters/codex.js `backgroundRead` gives it a lane and a short bound of its own, notes nothing whatever ends it, and does not send it for a file held as hung, nor again for one whose look ran out its bound, until a person's read of that file was answered (one the storage failed is no answer; one answered while the look was out is). Its bound starts when its worker is up, and one look runs at a time.
+
+THE GATE: test-look-blames-nobody — a FIFO stands at the transcript's place; the marks, the hung memory and the other workers are read after the look's deadline; its red is the turn's end that does not say it is a look.
+
+不变量 = a read nobody waits on says so: it ends nobody's work, marks nothing, and waits for a person's read before it asks a file that did not answer it again.
 
 ## ONE READER SCROLLING UP ASKED A STALLED DISK ON THE HUB'S LOOP (主开发 r15241, lane hub-loop-stalls, row B-54e3 unit 3 — found by reading, for the history window's judge)
 

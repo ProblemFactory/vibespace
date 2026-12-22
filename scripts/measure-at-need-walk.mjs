@@ -110,10 +110,11 @@ for (const mib of SIZES) {
       placedIn = `${Object.keys((ans && ans.lines) || {}).length}/${ids.length}${ans && ans.said ? ` (${ans.said})` : ''}`;
     }
   } finally { CX.transcriptFoldsAsync = WORKER; }
+  await CL.place(hubOf(sid, file, 128).session, { background: true });   // the turn's end is a background look (B-54e3 unit 4): the look lane's own worker builds its index of this file here, unmeasured
   for (let r = 0; r < RUNS; r++) {
     const { mm, session } = hubOf(sid, file, 128);
     const t = performance.now();
-    const ans = await CL.place(session);
+    const ans = await CL.place(session, { background: true });
     end.push(performance.now() - t);
     placedEnd = `${(ans && ans.placed) || 0}/${mm.messages.length}${ans && ans.said ? ` (${ans.said})` : ''}`;
   }

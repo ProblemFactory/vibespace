@@ -7,11 +7,12 @@
  *  · WHEN (r10702 (a)): at the TURN's END (the parse's `result`, and the device feed's twin) and AT NEED (a jump that meets a card
  *    with no line asks once, inside its own wait — placeNamed, mounted by E7 step four unit C as a page's POST door through askAtNeed:
  *    主开发 r10970 B2, r11659). Never on a timer.
- *  · HOW (主开发's law 1): the fold worker reads the keys of the lines past the resident's stamp (src/transcript-folds.js keysAt) and a
+ *  · HOW (主开发's law 1): a transcript worker reads the keys of the lines past the resident's stamp (src/transcript-folds.js keysAt) and a
  *    line is placed ONLY when the record at it carries that very key, READ BACK by a parse — u: its top-level uuid; t: a tool_use
  *    block with that id; m: its message's id AND the card's own block (type, length, head). No order of the vendor's records is
  *    assumed: a key two lines carry, or none, places nothing.
- *  · NOTHING ON THE LOOP (主开发's law 2): the walk and the parse run in the fold worker; the hub keeps a line on a card it already holds
+ *  · NOTHING ON THE LOOP (主开发's law 2): the walk and the parse run in a transcript worker (the turn's end in the look's own lane, a press in
+ *    the file's fold lane: src/adapters/codex.js backgroundRead / poolRead); the hub keeps a line on a card it already holds
  *    and no more (no column, no number of its own: the next walk starts past the highest line its cards hold, else at the stamp).
  *  · THE MARK (law 1): the stamp's inode is the file the resident was read from — a file that is not it (an adopted fork, a replaced
  *    file) places nothing. A PAIRED MACHINE's conversation places nothing (its road is closed since step one: the index road stays,
@@ -564,9 +565,12 @@ function rekeyCard(mm, from, to, session = null, holders = REKEY_HOLDERS) {
   return true;
 }
 
-/** ONE PLACING of a live conversation's cards (async; the walk and the parse in the fold worker). `ids`: at need, the cards a jump
- *  meets (else every card with no line, newest first). → { placed, rekeyed, said } — `said` names why nothing was placed */
-async function place(session, { ids = null, prefix = null } = {}) {
+/** ONE PLACING of a live conversation's cards (async; the walk and the parse in a transcript worker). `ids`: at need, the cards a jump
+ *  meets (else every card with no line, newest first). `background`: nobody waits on it (the turn's end) — the transcript is LOOKED at,
+ *  src/adapters/codex.js backgroundRead: a look that ran out its bound blames nobody and is not sent again until a person's read of that
+ *  file was answered; the newest KEYS_MAX of the cards it left are asked at a later turn's end. → { placed, rekeyed, said } — `said` names
+ *  why nothing was placed */
+async function place(session, { ids = null, prefix = null, background = false } = {}) {
   const mm = session && session._normalizer;
   if (!mm || !Array.isArray(mm.messages)) return { placed: 0, rekeyed: 0, said: 'no-cards' };
   if (session.host) return { placed: 0, rekeyed: 0, said: 'paired-machine' };
@@ -599,7 +603,7 @@ async function place(session, { ids = null, prefix = null } = {}) {
   const q = { kind: 'keysAt', ino: stamp.ino, keys: asks.map(({ k, v, b }) => (b ? { k, v, b } : { k, v })) };
   if (!want && top >= 0) q.from = top + 1; else q.fromByte = stamp.byte;
   let ans = null;
-  try { ans = await require('../adapters/codex.js').transcriptFoldsAsync(fp, 'claude', q); } catch { ans = null; }
+  try { ans = await require('../adapters/codex.js').transcriptFoldsAsync(fp, 'claude', q, null, background ? { background: true } : undefined); } catch { ans = null; }
   if (!ans) return { placed: 0, rekeyed: 0, said: 'not-read' };
   if (ans.moved) return { placed: 0, rekeyed: 0, said: 'file-moved' };
   const pre = prefix || mm.sessionId || null, lines = {}, rekeys = [];
@@ -639,12 +643,13 @@ async function placeNamed(session, ids) {
   return { lines, said: (r && r.said) || null };
 }
 
-/** THE TURN's END (the parse's `result`, the device feed's twin): one placing, fire-and-forget — never awaited by the stream */
+/** THE TURN's END (the parse's `result`, the device feed's twin): one placing, fire-and-forget — never awaited by the stream, and a
+ *  BACKGROUND look (B-54e3 unit 4): a disk that stopped answering is never said, held or marked for a look nobody asked */
 const inFlight = new WeakSet();
 function turnEnded(session) {
   if (!session || inFlight.has(session)) return;
   inFlight.add(session);
-  place(session).catch(() => null).finally(() => inFlight.delete(session));
+  place(session, { background: true }).catch(() => null).finally(() => inFlight.delete(session));
 }
 
 /** E7 STEP FOUR UNIT C (主开发 r11659 (a), the list's line 9 as ruled): THE AT-NEED PLACING's BOUND — a walk only on a page's PRESS (the
