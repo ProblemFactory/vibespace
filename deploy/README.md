@@ -766,9 +766,17 @@ rule, the proofs, the service, the target), close and the by-hand verbs are the 
   - Every write step shows its plan and waits for you to type `yes`; it then runs exactly that plan.
   - The namespace must be a TEST one: exactly its two test workspaces, and never the chart's own namespace for people's
     workspaces (`fleet-users`). Anything else is a STOP at `read`.
-  - A write step goes only after a `read` that was judged and named no STOP, on a report begun for the same namespace. After a
-    STOP, settle it and begin a new report. The same goes for `--service-namespace`: name the one `read` was given in `stage`,
-    `open`, `token-proofs` and `close`. `close` always runs (a cleanup always has a road), but never in `fleet-users`.
+  - A write step goes only after a `read` that was judged and named no STOP. After a STOP, settle it and begin a new report.
+    Every step after `read` that asks the cluster (`proofs`, `watch` and `close` too) needs the `--namespace` and the
+    `--service-namespace` that `read` was given; another one is refused by name. `close` always runs (a cleanup always has a
+    road), but never in `fleet-users`.
+  - THE SERVICE's WAY OUT: `networkpolicy.yaml` also closes the service's own calls. The rule that opens its way to the cluster's
+    API is yours to add, for its addresses are your cluster's. Without it, on a cluster that enforces network policies, a press
+    lifts no hold. `read` says whether one stands. It reads `NetworkPolicy` objects, not a network plug-in's other kinds, and it
+    does not read where the rule leads. When a rule closes the calls and none opens them, `read` ends 1: add the rule, then begin
+    a new report, for nothing after `read` judges it again (`close` the old report first when its stage has run). A rule toward
+    pods alone is not taken for the way out, for a cluster's API is no pod of it. On a cluster that enforces nothing the rule
+    does no harm.
   - THE FENCE IN THE TEST NAMESPACE: the fence's binding in `admission.yaml` selects `fleet-users` only. So the kit's `stage`
     writes a SECOND binding of the same policy for the test namespace, `fleet-release-only-<namespace>`, selected by the
     namespace's own name label (`kubernetes.io/metadata.name`), which the cluster sets and nobody can take off. It is a line in
@@ -780,13 +788,14 @@ rule, the proofs, the service, the target), close and the by-hand verbs are the 
     service's namespace, `releaser-ingress-<namespace>`: the same port and the same pod label, for the test namespace alone.
     - It is a line in the stage's printed plan, behind the same `yes`. It does not end by itself: it stands until `close` removes
       it by that exact name. `close` does that after a failed press or a half-done run too.
-    - The people's rule and its file are never touched. When no network rule there turns calls to the service away, none is
-      needed and none is added. The kit reads the cluster's own `NetworkPolicy` objects, not a network plug-in's other kinds.
+    - The people's rule and its file are never touched. When no `NetworkPolicy` there turns calls to the service away, none is
+      needed and none is added. The stage reads that again right before its write. The kit reads the cluster's own `NetworkPolicy` objects, not a network plug-in's other kinds.
     - `read`, `stage`, `watch` and `close` each say its state as a row. A rule of that name this run did not make is a STOP: it is
       never used and never removed. The run knows its own by a mark that stands in the report and on the rule, so close a run with
       its own report.
     - A removal that was not answered is said as STILL STANDING, by `close` and by `report`, with the command that removes it by
-      hand: `kubectl delete networkpolicies.networking.k8s.io releaser-ingress-<namespace> -n rollout-system`.
+      hand: `kubectl delete networkpolicies.networking.k8s.io releaser-ingress-<namespace> -n <the service's namespace>` (the one
+      `--service-namespace` named; `rollout-system` when you named none).
   - A skip is not a pass. A `yes` not typed, a measure not seen, a pod file never read and a question not answered each end their
     step with a non-zero code. The `report` names each of them, every step with no section, and every measure or the page's
     question a step's section lacks (an interrupted step). Its first line then says INCOMPLETE, and `report` ends 0 only when

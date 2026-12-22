@@ -78,7 +78,7 @@ function pairOf(releases, ns) {
 /** the read-first rows, in KIT_READS_FIRST's order, from the answers ({ ok, stdout, stderr } each; a missing one = not read) and the
  *  facts the kit read → [{ name, assumed, verdict, words, stop? }] — `stop` names a row the kit cannot go past */
 function readFirstRows(a, { ns, serviceNs, releases = [], listFlags = [] }) {
-  const ans = (k) => a[k] || null, err = (r) => (r ? r.stderr || r.stdout || '' : 'not read');
+  const ans = (k) => a[k] || null, err = (r) => (r ? reasonOf(r, '') : 'not read');
   const out = [];
   for (const k of O.KIT_READS_FIRST) {
     const base = { assumed: k.assumed, when: k.when };
@@ -160,7 +160,7 @@ function bindingSpecOf(b) {
 /** THE READ's row for the test binding (a get -o json answer): absent — not bound yet, the stage binds it (expected, no STOP); present and
  *  equal to what the tree renders — as the tree says; present with other content — a STOP */
 function testBindingRow(answer, rendered, ns) {
-  const name = 'the fence\'s binding in the test namespace', err = answer ? answer.stderr || answer.stdout || '' : 'not read';
+  const name = 'the fence\'s binding in the test namespace', err = answer ? reasonOf(answer, '') : 'not read';
   if (!rendered) return row(name, DIFFERS, 'the tree\'s admission.yaml holds no binding of the policy: nothing to render');
   if (!answer || !answer.ok) return /not ?found/i.test(err) ? row(name, AS_EXPECTED, `not bound yet: the stage binds it (${testBindingName(ns)}, selected by the namespace's own name label)`) : row(name, DIFFERS, err);
   let live = null; try { live = JSON.parse(answer.stdout); } catch { live = null; }
@@ -193,35 +193,67 @@ function treeRuleOf(doc) {
   const portsWhole = Array.isArray(entry.ports) && entry.ports.length > 0 && entry.ports.every((x) => x && x.port !== undefined && x.port !== null && x.endPort === undefined);
   return has(from.namespaceSelector) && has(from.podSelector) && p && has(p.spec.podSelector) && portsWhole ? p : null;
 }
-/** does a standing rule turn calls to the service's pods away when no other rule lets them in → true | false | null (it selects pods by
- *  what the tree does not tell). Judged by what it SAYS, never by its name: the owner's own deny may carry any, and one named
- *  «default-deny» may be about other pods, or about calls going out alone */
-function isolates(rule, labels) {
-  const sp = (rule && rule.spec) || {}, sel = sp.podSelector || {}, want = Object.entries(sel.matchLabels || {});
-  if (Array.isArray(sp.policyTypes) && sp.policyTypes.length && !sp.policyTypes.includes('Ingress')) return false;
-  if (want.some(([k, v]) => labels[k] !== undefined && labels[k] !== v)) return false;
-  return (sel.matchExpressions || []).length || want.some(([k]) => labels[k] === undefined) ? null : true;
+/** does a standing rule turn calls to the service's pods away (`Ingress`), or the pods' own calls (`Egress`), when no other rule lets them
+ *  through → true | false | null (it selects pods by what the tree does not tell). Judged by what it SAYS, never by its name: the owner's own
+ *  deny may carry any, and one named «default-deny» may be about other pods, or about one direction alone. A rule that names no direction is
+ *  about calls coming in, and about calls going out only when it lists some (the platform's own reading) */
+function isolates(rule, labels, way = 'Ingress') {
+  const sp = (rule && rule.spec) || {};
+  const ways = Array.isArray(sp.policyTypes) && sp.policyTypes.length ? sp.policyTypes : ['Ingress', ...(Array.isArray(sp.egress) && sp.egress.length ? ['Egress'] : [])];
+  return ways.includes(way) ? takes(sp.podSelector || {}, labels) : false;
 }
-/** the rule for the test namespace: the people's rule with ONE thing changed, the namespace (by its OWN name label) → object | null */
+/** does a selector take a pod with these labels → true | false | null (it asks for a label the tree does not tell) */
+function takes(sel, labels) {
+  const asks = [...Object.entries(sel.matchLabels || {}).map(([key, v]) => ({ key, operator: 'In', values: [v] })), ...(sel.matchExpressions || [])].map((x) => {
+    const has = labels[x.key], among = (x.values || []).includes(has);
+    if (has === undefined) return null;
+    return x.operator === 'In' ? among : x.operator === 'NotIn' ? !among : x.operator === 'Exists' ? true : x.operator === 'DoesNotExist' ? false : null;
+  });
+  return asks.includes(false) ? false : asks.includes(null) ? null : true;
+}
+/** THE SERVICE's OWN CALLS (主开发 r15152), from the same one list → { shut, unjudged, opens }. The service lifts a hold by a call to the
+ *  cluster's API; the tree's default-deny closes calls out, and the tree cannot hold the rule that opens them (its addresses are the
+ *  cluster's). `opens`: the rules that let the service's pods call an ADDRESS over TCP at a port that is no name lookup's (53, 5353, a port
+ *  named dns…): a rule toward pods alone, or for UDP, leads to no API. WHERE the address leads is not judged */
+function wayOutOf(items, labels) {
+  const said = items.map((x) => [x, isolates(x, labels, 'Egress')]), some = (x) => Array.isArray(x) && x.length > 0;
+  const lookup = (p) => p.endPort === undefined && (p.port === 53 || p.port === 5353 || /^dns/.test(String(p.port)));
+  const toAddress = (e) => !some(e.to) || e.to.some((t) => !!t && !!t.ipBlock), onTcp = (e) => !some(e.ports) || e.ports.some((p) => !!p && (p.protocol === undefined || p.protocol === 'TCP') && !lookup(p));
+  const beyond = (x) => some(x.spec.egress) && x.spec.egress.some((e) => !!e && toAddress(e) && onTcp(e));
+  return { shut: said.some(([, s]) => s === true), unjudged: said.filter(([, s]) => s === null).length, opens: said.filter(([x, s]) => s === true && beyond(x)).map(([x]) => (x.metadata && x.metadata.name) || '(no name)') };
+}
+/** the rule for the test namespace: the people's rule with ONE thing changed, the namespace (by its OWN name label) → object | null. A port
+ *  whose protocol the tree leaves out is TCP, as the cluster keeps it: else the rule read back would never be the one made */
 function testRuleOf(doc, { ns, serviceNs, run }) {
   const p = treeRuleOf(doc);
   if (!p) return null;
   const { from: [from], ports } = p.spec.ingress[0], named = { [NAME_LABEL]: ns };
   return { apiVersion: p.apiVersion, kind: p.kind, metadata: { name: `${p.metadata.name}-${ns}`, namespace: serviceNs, annotations: { [RUN_KEY]: run } },
-    spec: { podSelector: p.spec.podSelector, policyTypes: ['Ingress'], ingress: [{ from: [{ namespaceSelector: { matchLabels: named }, podSelector: from.podSelector }], ports }] } };
+    spec: { podSelector: p.spec.podSelector, policyTypes: ['Ingress'], ingress: [{ from: [{ namespaceSelector: { matchLabels: named }, podSelector: from.podSelector }], ports: ports.map((x) => ({ protocol: 'TCP', ...x })) }] } };
 }
-/** WHAT STANDS NOW, from one list of the service's namespace → { state, closed, unjudged, name, at, ns, marked, want, ports, byKit?, why? }. The
+/** WHY A CALL FAILED, the reason first: a client prints its warnings and its tries ABOVE the line that says the error, and a row keeps the
+ *  first words. The error's own line on, that no answer came in time, then what stood above it and is no warning (a sign-in helper says there what
+ *  to do); with no such line, that no answer came in time, or the client's own words, and the other of the two after it */
+const ERROR_LINE_RE = /^(?:Error from server|error: |Error: |Unable to connect|The connection to the server|The \S+ "[^"]*" is invalid)/, CHATTER_RE = /^(?:Warning: |[IWE]\d{4} )/;
+function reasonOf(a, none = 'no answer') {
+  const lines = String((a && (a.stderr || a.stdout)) || '').split('\n').map((l) => l.trim()).filter(Boolean), at = lines.findIndex((l) => ERROR_LINE_RE.test(l));
+  const own = lines.filter((l, i) => !CHATTER_RE.test(l) && (at < 0 || i < at)).join(' '), words = (a && a.words) || '';
+  const late = a && a.timedOut ? words : '', parts = at >= 0 ? [lines.slice(at).join(' '), late, own] : late ? [late, own] : [own, words];
+  return parts.filter(Boolean).join(' · ') || lines.join(' ') || none;
+}
+/** WHAT STANDS NOW, from one list of the service's namespace → { state, closed, unjudged, name, at, ns, marked, want, ports, out, byKit?, why? }. The
  *  states: «no rule» (calls may be turned away and the tree holds no rule to copy) · «not read» · «absent» · «mine» (this report's mark, the
  *  content as rendered) · «changed» (this report's mark, other content) · «not mine». `closed`: some rule there turns calls to the
  *  service away; `unjudged`: how many select pods by labels the tree does not tell. `want`: the rule as rendered NOW — what the plan
- *  shows is what the write makes (markedRule) */
+ *  shows is what the write makes (markedRule). `out`: the service's own calls (wayOutOf); null when the list was not read */
 function ruleStateOf(answer, doc, { ns, serviceNs, mark = null }) {
   const at = mark ? mark.at : serviceNs, want = testRuleOf(doc, { ns, serviceNs: at, run: mark ? mark.run : '' });
-  const name = mark ? mark.rule : want ? want.metadata.name : null, base = { name, at, ns, marked: !!mark, want, unjudged: 0, ports: want ? want.spec.ingress[0].ports.map((x) => `${x.protocol || 'TCP'} ${x.port}`).join(', ') : '' };
+  const name = mark ? mark.rule : want ? want.metadata.name : null, base = { name, at, ns, marked: !!mark, want, unjudged: 0, out: null, ports: want ? want.spec.ingress[0].ports.map((x) => `${x.protocol || 'TCP'} ${x.port}`).join(', ') : '' };
   let list = null; try { list = answer && answer.ok ? JSON.parse(answer.stdout) : null; } catch { list = null; }
-  if (!list || !Array.isArray(list.items) || (list.metadata && list.metadata.continue)) return { ...base, state: 'not read', closed: null, why: wordsOf(answer && !answer.ok ? answer.stderr || answer.stdout || answer.words || 'no answer' : answer ? 'the answer is no whole list' : 'not asked', 200) };
+  if (!list || !Array.isArray(list.items) || (list.metadata && list.metadata.continue)) return { ...base, state: 'not read', closed: null, why: wordsOf(answer && !answer.ok ? reasonOf(answer) : answer ? 'the answer is no whole list' : 'not asked', 200) };
   const nameOf = (x) => (x && x.metadata && x.metadata.name) || null, live = name ? list.items.find((x) => nameOf(x) === name) : null;
-  const said = list.items.filter((x) => x !== live).map((x) => isolates(x, want ? want.spec.podSelector.matchLabels : {})), closed = said.includes(true), unjudged = said.filter((x) => x === null).length;
+  const labels = want ? want.spec.podSelector.matchLabels : {}; base.out = wayOutOf(list.items, O.POD_LABEL);   // what the service may call has nothing to do with the rule to copy
+  const said = list.items.filter((x) => x !== live).map((x) => isolates(x, labels)), closed = said.includes(true), unjudged = said.filter((x) => x === null).length;
   if (!live && !want && (closed || unjudged)) return { ...base, state: 'no rule', closed, unjudged };
   if (!live) return { ...base, state: 'absent', closed, unjudged };
   const by = (live.metadata.annotations || {})[RUN_KEY];
@@ -237,15 +269,30 @@ const ruleSaid = (name, verdict, words, extra = {}) => ({ name, verdict, words: 
 /** THE RULE's STATE AS A ROW, before (the read), during (the stage, the watch) and after (the close, ruleGoneRow) */
 function ruleRow(step, d) {
   const say = (verdict, words, extra) => ruleSaid(RULE_ROW, verdict, words, extra);
-  if (d.state === 'no rule') return say(DIFFERS, `a network rule in ${d.at} may turn calls to the service away, and the tree's networkpolicy.yaml holds no ONE rule to copy (one namespace, one pod label, its ports named or numbered)`);
+  if (d.state === 'no rule') return say(DIFFERS, `a NetworkPolicy in ${d.at} may turn calls to the service away, and the tree's networkpolicy.yaml holds no ONE rule to copy (for pods chosen by a label, from one namespace and one pod label, each port named or numbered, no range of ports)`);
   if (d.state === 'not read') return say(NOT_READ, `the network rules of ${d.at} were not read: ${d.why}`);
   if (d.state === 'not mine') return say(DIFFERS, `${d.name} stands in ${d.at} ${NOT_THIS_RUN}: it is never used and never removed here. ${d.byKit ? `An earlier run of this kit made it: the «close» of THAT run's report removes it, or by hand: ${removeByHand(d.name, d.at)}` : `Look at it first: kubectl get ${NETPOL} ${d.name} -n ${d.at} -o yaml`}`, { stop: 'a network rule of the kit\'s own name stands, and this run did not make it' });
   if (d.state === 'changed') return say(DIFFERS, `${d.name} in ${d.at} was made by this run and stands with other content now: «close» removes it`);
   if (d.state === 'mine') return say(AS_EXPECTED, `${d.name} stands in ${d.at}, made by this run: the workspaces of ${d.ns} may call the service until «close» removes it`);
-  if (!d.closed) return say(AS_EXPECTED, d.unjudged ? `none added: no network rule in ${d.at} that this run can judge turns calls to the service away. ${d.unjudged} rule(s) there select pods by labels it cannot judge: read them when the press meets no answer` : `none needed: no network rule in ${d.at} turns calls to the service away; the kit adds none`);
+  if (!d.closed) return say(AS_EXPECTED, d.unjudged ? `none added: no NetworkPolicy in ${d.at} that this run can judge turns calls to the service away. ${d.unjudged} rule(s) there select pods by labels it cannot judge: read them when the press meets no answer` : `none needed: no NetworkPolicy in ${d.at} turns calls to the service away; the kit adds none`);
   return step === 'read' ? say(AS_EXPECTED, `not there yet: the stage adds ${d.name} in ${d.at}, for ${d.ns} alone, and «close» removes it`)
     : say(DIFFERS, `${d.name} does not stand in ${d.at}: where the cluster enforces network policies, the service does not answer a press from ${d.ns}`);
 }
+/** THE SERVICE's WAY OUT AS A ROW of the read (主开发 r15152): closed with nothing that opens it DIFFERS and is no STOP, for a cluster may hold
+ *  NetworkPolicy objects and enforce none. No rule is made here: the owner's own hand adds it, and a NEW report reads it (nothing after the
+ *  read judges it again). `there`: a get of the service itself — a list of a namespace that does not stand is empty, and would read as open */
+const WAY_OUT_ROW = 'the service\'s way out to the cluster\'s API';
+function wayOutRow(d, there) {
+  const say = (verdict, words) => ruleSaid(WAY_OUT_ROW, verdict, words), o = d.out;
+  if (!o) return say(NOT_READ, `not judged, for the network rules of ${d.at} were not read: ${d.why}`);
+  if (!there || !there.ok) return /not ?found/i.test(reasonOf(there, '')) ? say(DIFFERS, `not judged: the service does not stand in ${d.at}. Name its namespace with --service-namespace, or apply deploy/fleet-release/releaser.yaml first; then ${NEW_REPORT}`) : say(NOT_READ, `not judged, for the service in ${d.at} was not read: ${there ? wordsOf(reasonOf(there), 200) : 'not asked'}`);
+  const more = o.unjudged ? `. ${o.unjudged} rule(s) there select pods by labels it cannot judge: read them when a press lifts no hold` : '', judged = o.unjudged ? ' that this run can judge' : '';
+  if (!o.shut) return say(AS_EXPECTED, `no NetworkPolicy in ${d.at}${judged} turns the service's own calls away${more}`);
+  if (o.opens.length) return say(AS_EXPECTED, `${o.opens.join(', ')} in ${d.at} lets the service's own calls out; whether it leads to the cluster's API is not read here${more}`);
+  const pods = Object.entries(O.POD_LABEL).map(([k, v]) => `${k}=${v}`).join(',');
+  return say(DIFFERS, `closed: a NetworkPolicy in ${d.at} turns the service's own calls away, and none${judged} lets them out to an address, the name lookup apart. Where the cluster enforces them the service does not reach the cluster's API, and a press lifts no hold. Add a rule in ${d.at} for the pods ${pods} that lets them call the address and port of the service «kubernetes» in the namespace «default», and those of its endpoints; then ${NEW_REPORT}${more}`);
+}
+const NEW_REPORT = 'begin a new report with «read» («close» first, when the stage has run)';
 /** THE LINES OF THE PLAN the owner reads before the second word: what it opens, for how long, what takes it away */
 const ruleAddPlan = (d) => [`  WRITE let the test namespace reach the service: NetworkPolicy ${d.name} in ${d.at} (a new object; the people's rule and its file untouched)`,
   `        it lets the workspaces of ${d.ns}, and of no other namespace, call the update service on ${d.ports}; it does not end by itself: it stands until this kit's «close» removes it by that name`];
@@ -256,9 +303,9 @@ function ruleAddedRow(back, answer) {
   if (back.state === 'mine') return said(AS_EXPECTED, ruleRow('stage', back).words);
   if (back.state === 'not read') return said(NOT_READ, `not read back (${back.why}): ${back.name} may stand in ${back.at}; «close» removes it, or by hand: ${removeByHand(back.name, back.at)}`);
   if (back.state !== 'absent') return said(DIFFERS, ruleRow('stage', back).words);
-  const err = String((answer && !answer.ok && answer.stderr) || '');   // «not made» only on the server's own refusal: a write nobody answered may still come
+  const err = answer && !answer.ok ? reasonOf(answer, '') : '';   // «not made» only on the server's own refusal: a write nobody answered may still come
   return said(DIFFERS, REFUSED_RE.test(err) ? `not made: ${wordsOf(err, 300)}`
-    : `not seen after the write (${answer && answer.ok ? 'the cluster took it, and it does not stand' : `not answered: ${wordsOf(err || (answer && answer.words) || 'no word came', 200)}`}): it may still come. «close» removes it, or by hand: ${removeByHand(back.name, back.at)}`);
+    : `not seen after the write (${answer && answer.ok ? 'the cluster took it, and it does not stand' : `not answered: ${wordsOf(err || 'no word came', 200)}`}): it may still come. «close» removes it, or by hand: ${removeByHand(back.name, back.at)}`);
 }
 const REFUSED_RE = /\((?:AlreadyExists|Forbidden|Unauthorized|Invalid|BadRequest|NotFound|MethodNotAllowed)\)|" is invalid:|denied the request/;
 /** the close's row: gone is READ, never taken from the delete's answer; anything else is said as STILL STANDING, with the one command */
@@ -292,7 +339,7 @@ function proofRows(proofs, answers, { names, serviceNs, policyMessages = [] }) {
   return proofs.map((p, i) => {
     const r = answers[i];
     if (!r) return { ...row(p.name, DIFFERS, 'not asked'), what: p.what, expect: p.expect, got: 'not asked' };
-    let got = O.answerOf(r, serviceNs), words = r.ok ? wordsOf(r.stdout, 160) : wordsOf(r.stderr);
+    let got = O.answerOf(r, serviceNs), words = r.ok ? wordsOf(r.stdout, 160) : wordsOf(reasonOf(r));
     if (p.name === 'P6' && got === 'admitted') {
       const head = headerOf(r.stdout), one = O.oneRuleOf(r.stdout, names);
       got = JSON.stringify(head) !== JSON.stringify(CANI_HEADER) ? 'its header differs' : one.ok ? 'one rule' : 'more than one rule';
@@ -461,6 +508,6 @@ function summaryLines(text, own = null) {
     ...NOT_SHOWN, `what cannot be taken off the owner: ${NOT_OFF.join('; ')}`];
 }
 
-module.exports = { KIT_VERSION, PRESETS_MOUNT, STEPS, AS_EXPECTED, AS_TREE, DIFFERS, NOT_READ, PASSING, passed, notTestWhy, pairOf, readGateOf, EXPECTED_ROWS, ALL_PASSED, NAME_LABEL, testBindingName, testBindingOf, testBindingRow, testBindingArgv, NETPOL, RUN_KEY, RUN_ID_RE, runLine, runIn, testRuleOf, markedRule, ruleStateOf, RULE_ROW, RULE_ADDED, RULE_GONE, removeByHand, ruleRow, ruleAddPlan, ruleGonePlan, ruleAddedRow, ruleGoneRow, ruleArgv, NOT_YET, notYetRows, CANI_HEADER, wordsOf, headerOf, readFirstArgv, staleCopy, readFirstRows,
+module.exports = { KIT_VERSION, PRESETS_MOUNT, STEPS, AS_EXPECTED, AS_TREE, DIFFERS, NOT_READ, PASSING, passed, notTestWhy, pairOf, readGateOf, EXPECTED_ROWS, ALL_PASSED, NAME_LABEL, testBindingName, testBindingOf, testBindingRow, testBindingArgv, NETPOL, RUN_KEY, RUN_ID_RE, runLine, runIn, testRuleOf, markedRule, ruleStateOf, reasonOf, WAY_OUT_ROW, wayOutRow, RULE_ROW, RULE_ADDED, RULE_GONE, removeByHand, ruleRow, ruleAddPlan, ruleGonePlan, ruleAddedRow, ruleGoneRow, ruleArgv, NOT_YET, notYetRows, CANI_HEADER, wordsOf, headerOf, readFirstArgv, staleCopy, readFirstRows,
   proofRows, sameViewRows, asTokenArgv, tokenArgv, tokenKubeconfig, PRESETS_READ_MAX, seenIdOf, presetsReadArgv, pressAtOf, podTimesOf, openPodOf,
   measureRows, DIGEST_RE, digestOf, YES, RATES, NOT_OFF, NOT_SHOWN, holdersRow, refusalsOf, attentionOf, REPORT_HEAD, reportHead, sectionLines, countsIn, summaryLines };

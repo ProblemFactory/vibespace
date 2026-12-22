@@ -23,6 +23,8 @@ const S = require('./fleet-stage-plan.js');
 const M = require('./fleet-manifest.js');
 
 const RECORD_MAP = 'release-record', CODE_MAP = 'releaser-code', SERVICE = 'releaser', ACCOUNT = 'releaser';
+/** the service's pods, as every network rule selects them: releaser.yaml's pod template (pinned in test-fleet-open-plan §8) */
+const POD_LABEL = Object.freeze({ 'app.kubernetes.io/name': SERVICE });
 /** the service's code: the script and the two PURE modules it loads from its own folder (deploy/fleet-release/releaser.mjs:27-29) */
 const CODE_FILES = Object.freeze(['releaser.mjs', 'fleet-release-plan.js', 'pod-release-wire.js']);
 /** the cluster presets Secret's data KEY whose text the pods read as the file fleet.json: the chart projects key «fleet» to path
@@ -631,5 +633,5 @@ module.exports = { ROLE: K4.ROLE, RECORD_KEY: K4.RECORD_KEY, RECORD_MAP, CODE_MA
   rowsOf, recordObjects, codeObject, listText, proofsOf, answerOf, oneRuleOf, proofVerdict, targetOf, presetsWith, targetIn,
   agreedOf, flagReadArgv, recordChanged, recordMap, recordPausedIn, targetRawIn, inFlightOf, rekeyArgv, keyReadBack, recordEndIn, limitsBack, openPlanLines, closePlanLines,
   targetFrom, targetKept, DAYS_MAX, REASON_FILE_MAX, TARGET_FILE_MAX, serviceLogOf, logArgv, LOG_TAIL, LOG_BYTES, LOG_SHOWN, limitsOf, END_DAYS_MAX,
-  USERS_NS, SERVICE_NS, PRESETS_NAME, POLICY, KIT_READS_FIRST,
+  USERS_NS, SERVICE_NS, PRESETS_NAME, POLICY, POD_LABEL, KIT_READS_FIRST,
   testBindingName, OVERRIDE_SUFFIX, ruleAllows, HOLDER_GROUPS, HOLDER_ROADS, HOLDERS_NOT_SEEN, holderReads, holderAnswer, holdersOf, holdersCount, holdersUnread, holdersLines };

@@ -22,7 +22,8 @@ module.exports = function fake(prog, argv) {
   fs.appendFileSync(path.join(root, 'acts.jsonl'), JSON.stringify({ prog, argv, env: Object.keys(process.env).sort() }) + '\n');
   const save = () => fs.writeFileSync(stateFile, JSON.stringify(state, null, 1));
   const say = (t) => process.stdout.write(t);
-  const fail = (t, code = 1) => { process.stderr.write(t + '\n'); process.exit(code); };
+  // `chatty`: a client prints its tries and its warnings above the line that says the error (主开发 r15163 (d))
+  const fail = (t, code = 1) => { process.stderr.write((state.chatty ? 'E1222 04:00:00.000000 17 memcache.go:265] a try that failed\nWarning: a made-up warning\n'.repeat(4) : '') + t + '\n'); process.exit(code); };
   const sleep = (s) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, s * 1000);
   const flag = (f) => { const i = argv.indexOf(f); return i >= 0 ? argv[i + 1] : undefined; };
   if (state.hang && state.hang[prog] && argv[0] === state.hang[prog]) sleep(30);
@@ -126,15 +127,20 @@ module.exports = function fake(prog, argv) {
       save(); return say(names.join('\n') + '\n');
     }
     if (argv[0] === 'delete' && argv[1] === 'validatingadmissionpolicybinding') {   // 主开发 r8664: a binding removed by its exact name
+      if (state.failDelete === 'the fence') fail(`Error from server (Forbidden): the binding "${argv[2]}" was not deleted`);
       const m = sd.vapBindings || {};
       if (!m[argv[2]]) { if (argv.includes('--ignore-not-found')) return say(''); fail(`Error from server (NotFound): validatingadmissionpolicybindings.admissionregistration.k8s.io "${argv[2]}" not found`); }
       delete m[argv[2]]; save(); return say(`validatingadmissionpolicybinding.admissionregistration.k8s.io "${argv[2]}" deleted\n`);
     }
     // ── 主开发 r15122: THE SERVICE's NETWORK RULES (`standing.netpols`, by namespace/name), listed whole, made by a CREATE (a name that
     // stands is refused), removed by name. `netRace`: another hand's object of that name comes just before the create; `netCreateLost`:
-    // the rule is made, its answer never comes; `netHold`: made, its answer held until the suite writes the file `go` (60 s at most); `failDelete: 'networkpolicy'`: the delete is not answered; `netKeep`: «deleted», and it stands
+    // the rule is made, its answer never comes; `netHold`: made, its answer held until the suite writes the file `go` (60 s at most); `failDelete: 'networkpolicy'`: the delete is not answered; `netKeep`: «deleted», and it stands; `netThen`: what stands from the first list on (主开发 r15163 (a): the rules change while the plan waits for its word); `netDrop`: made, and gone before it is read back
     const NP = 'networkpolicies.networking.k8s.io', nets = sd.netpols || (sd.netpols = {});
-    if (argv[0] === 'get' && argv[1] === NP && ![].concat(state.forbid || []).includes(NP)) return say(JSON.stringify({ apiVersion: 'v1', kind: 'List', metadata: {}, items: Object.values(nets).filter((x) => x.metadata.namespace === ns) }));
+    if (argv[0] === 'get' && argv[1] === NP && ![].concat(state.forbid || []).includes(NP)) {
+      const items = Object.values(nets).filter((x) => x.metadata.namespace === ns);
+      if (state.netThen) { sd.netpols = state.netThen; delete state.netThen; save(); }
+      return say(JSON.stringify({ apiVersion: 'v1', kind: 'List', metadata: {}, items }));
+    }
     if (argv[0] === 'create' && argv[1] === '-f') {
       const it = stdin(), k = `${it.metadata.namespace}/${it.metadata.name}`;
       if (it.kind !== 'NetworkPolicy') fail('the fake creates no ' + it.kind);
@@ -142,6 +148,7 @@ module.exports = function fake(prog, argv) {
       if (nets[k]) fail(`Error from server (AlreadyExists): error when creating "STDIN": ${NP} "${it.metadata.name}" already exists`);
       nets[k] = it; save();
       if (state.netHold) for (let i = 0; i < 600 && !fs.existsSync(path.join(root, 'go')); i++) sleep(0.1);
+      if (state.netDrop) { delete nets[k]; save(); }
       if (state.netCreateLost) fail('Error from server (Timeout): the server was unable to return a response in the time allotted');
       return say(`networkpolicy.networking.k8s.io/${it.metadata.name}\n`);
     }
