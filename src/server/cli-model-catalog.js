@@ -348,13 +348,17 @@ function statedOf(l) {
   return e && !e.retry && noTextOf(e) ? st.answers.find((a) => (sameFile(a.file, stat) || sameFile(a.was, stat)) && a.rows.some((r) => r.value !== 'default')) || null : null;   // an answer of «default» alone names no model: no list
 }
 /** every word a build NOT NEWER than `cur` stated of itself (its program's answer) or named beyond every list (its file), each once, by the newest
- *  build that said it → [{id, label, by}] (a hub back on an older build is never told a newer one's words) */
+ *  build that said it → [{id, label, by, asked?}] (a hub back on an older build is never told a newer one's words). `asked` = no file named it, only
+ *  the answers this hub got: nothing another machine's conversation was ever offered (src/lib/value-words.js rowsElsewhere) */
 function earlierWords(l, cur) {
   if (!cur || !cur.cli) return [];
   const v = (a, b) => String(a).localeCompare(String(b), 'en', { numeric: true }), out = new Map();
-  const said = [...st.answers.map((a) => ({ cli: a.cli, at: a.at || 0, rows: a.rows.filter((r) => r.value !== 'default').map((r) => ({ id: r.value, label: r.value })) })),
+  const said = [...st.answers.map((a) => ({ cli: a.cli, at: a.at || 0, asked: true, rows: a.rows.filter((r) => r.value !== 'default').map((r) => ({ id: r.value, label: r.value })) })),
     ...Object.values(l.binaries).filter((e) => e !== cur && e.cli && Array.isArray(e.named)).map((e) => ({ cli: e.cli, at: 0, rows: namedOf(l, e) }))];
-  for (const s of said.filter((x) => v(x.cli, cur.cli) <= 0).sort((a, b) => v(b.cli, a.cli) || b.at - a.at)) for (const r of s.rows) if (!out.has(r.id)) out.set(r.id, { id: r.id, label: r.label, by: s.cli });
+  for (const s of said.filter((x) => v(x.cli, cur.cli) <= 0).sort((a, b) => v(b.cli, a.cli) || b.at - a.at)) for (const r of s.rows) {
+    const o = out.get(r.id);
+    if (!o) out.set(r.id, { id: r.id, label: r.label, by: s.cli, ...(s.asked ? { asked: true } : {}) }); else if (!s.asked) delete o.asked;
+  }
   return [...out.values()];
 }
 /** `list` = [{cli, file, was?, at, rows}] — the whole of what is kept, each time (`was` = the file the same bytes stood in before they were laid anew:

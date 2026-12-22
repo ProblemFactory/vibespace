@@ -209,12 +209,13 @@ fs.mkdirSync(path.join(wt, 'data'), { recursive: true });
   const D = path.join(wt, 'data'), crypto = require('node:crypto'), k = crypto.randomBytes(32);
   fs.writeFileSync(path.join(D, '.accounts-key'), k.toString('hex'), { mode: 0o600 });
   const seal = (text) => { const iv = crypto.randomBytes(12), c = crypto.createCipheriv('aes-256-gcm', k, iv), e = Buffer.concat([c.update(text, 'utf-8'), c.final()]); return `${iv.toString('hex')}:${c.getAuthTag().toString('hex')}:${e.toString('hex')}`; };
-  const k1 = 'sk-ant-api03-' + 'd'.repeat(40), k2 = 'sk-ant-api03-' + 'e'.repeat(40), k3 = 'sk-ant-api03-' + 'f'.repeat(40);
+  const k1 = 'sk-ant-api03-' + 'd'.repeat(40), k2 = 'sk-ant-api03-' + 'e'.repeat(40), k3 = 'sk-ant-api03-' + 'f'.repeat(40), k4 = 'sk-ant-api03-' + 'g'.repeat(40);
   const rowsDs = [{ id: 'deepseek-chat', label: 'DeepSeek Chat', context: 128000, caps: ['tools'] }, { id: 'deepseek-reasoner', label: 'deepseek-reasoner', context: null, caps: ['reasoning'] }];
   fs.writeFileSync(path.join(D, 'accounts.json'), JSON.stringify({ version: 1, accounts: [
     { id: 'acct-lane-ds', name: 'DeepSeek key', type: 'api', backend: 'claude', keyEnc: seal(k1), tail: k1.slice(-8), providerId: 'pv-lane-ds' },
     { id: 'acct-lane-empty', name: 'Empty provider', type: 'api', backend: 'claude', keyEnc: seal(k2), tail: k2.slice(-8), providerId: 'pv-lane-empty' },
     { id: 'acct-lane-twin', name: 'DeepSeek twin', type: 'api', backend: 'claude', keyEnc: seal(k3), tail: k3.slice(-8), providerId: 'pv-lane-twin' },   // D6: the very same rows, another default
+    { id: 'acct-lane-own', name: 'Own words', type: 'api', backend: 'claude', keyEnc: seal(k4), tail: k4.slice(-8), providerId: 'pv-lane-own' },   // D6: its list has «opus» too, and its own default
     // lane new-session-account-follows-backend (F): an Antigravity account signed in (its root holds agy's token file —
     // a stat, never read) and a codex one that is not (no usage probe can run on it)
     { id: 'agy-lane-follow', name: 'Agy work', type: 'subscription', backend: 'antigravity' },
@@ -227,6 +228,7 @@ fs.mkdirSync(path.join(wt, 'data'), { recursive: true });
     { id: 'pv-lane-ds', kind: 'self-hosted', label: 'DeepSeek', auth: 'x-api-key', modelsSource: 'configured', models: rowsDs, aliases: { fast: 'deepseek-chat' }, defaultModel: 'deepseek-reasoner' },
     { id: 'pv-lane-empty', kind: 'self-hosted', label: 'Empty', modelsSource: 'none' },
     { id: 'pv-lane-twin', kind: 'self-hosted', label: 'Twin', auth: 'x-api-key', modelsSource: 'configured', models: rowsDs, defaultModel: 'deepseek-chat' },
+    { id: 'pv-lane-own', kind: 'self-hosted', label: 'Own', auth: 'x-api-key', modelsSource: 'configured', models: [{ id: 'opus', label: 'opus', context: null, caps: [] }, { id: 'own-large', label: 'own-large', context: null, caps: [] }], defaultModel: 'own-large' },
   ] }), { mode: 0o600 });
   // D6: the hub's own reading of the stand-in's bytes (they state no list), as an earlier start left it — the report under which a choice is HELD stands
   // from this hub's first answer (its own first look comes 20 s after its start)
@@ -704,6 +706,15 @@ try {
     check('D6 two providers of the very same rows: each picked account\'s OWN default stands in the field and in the footer', JSON.stringify(twin6.map((x) => x.provider)) === JSON.stringify(['pv-lane-ds', 'pv-lane-twin', 'pv-lane-ds']) && twin6.every((x) => JSON.stringify(x.ids) === JSON.stringify(['deepseek-chat', 'deepseek-reasoner']) && x.value === x.want && x.foot === x.want), twin6);
     await pickAcct('');
     await waitFor(`(${menu}).provider === 'pv-anthropic-subscription'`, 8000);
+    // …and before any list was drawn (the harness applied, an account picked in the same moment): what stands in the field is the harness's own seed — a saved
+    // «opus» there is this login's, nobody's pick for a provider whose list has the word too
+    const seed6 = await evalJs(`(() => { app.settings.set('claude.defaultModel', 'opus'); app.applyBackend('claude'); const s = document.getElementById('input-model'), a = document.getElementById('input-account'), seed = s.value, list = s.dataset.list || ''; a.value = 'acct-lane-own'; a.dispatchEvent(new Event('change')); return { seed, list, acct: a.value }; })()`);
+    await waitFor(`(() => { const m = ${menu}; return m.provider === 'pv-lane-own' && m.ids.length === 2; })()`, 8000);
+    const own6 = await evalJs(menu);
+    check('D6 an account picked before any list was drawn: its own default, never the harness\'s saved one', seed6.seed === 'opus' && seed6.list === '' && seed6.acct === 'acct-lane-own' && JSON.stringify(own6.ids) === JSON.stringify(['opus', 'own-large']) && own6.value === 'own-large', { seed6, own6 });
+    await evalJs(`app.settings.reset('claude.defaultModel'); true`);
+    await pickAcct('');
+    await waitFor(`(() => { const m = ${menu}; return m.provider === 'pv-anthropic-subscription' && m.value === ''; })()`, 8000);
     // D7: an account with NO models, then straight back: that login's list is drawn again (its rows were «unchanged», and the field stayed hidden) — and
     // a harness applied anew shows its own list at once, without the line or the «no models» of the one before (its answer may be slow, or never come)
     const none7 = `(() => { const m = ${menu}; return m.provider === 'pv-lane-empty' && m.line !== null && !m.selectShown; })()`, seed7 = `(() => { app.applyBackend('claude'); const m = ${menu}; return { line: ${line6}, none: m.line, shown: m.selectShown, opus: m.ids.includes('opus') }; })()`;

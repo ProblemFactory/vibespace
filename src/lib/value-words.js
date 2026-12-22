@@ -130,9 +130,10 @@ export function menuGroups(models, t) {
 
 /** The rows another machine's conversation is offered by a surface that holds THIS machine's whole list (a stopped conversation's menu, its
  *  properties; the server's remoteRows is the other menus' own rule): what this machine's program stated of itself is not said of that one's — a
- *  word it alone stated is no row there, and an alias stands by its name alone, which model it means there nobody asked. A model this machine's
- *  program only NAMES stays, with whose word it is: it could be picked there before (主开发 r15580: nothing a person can pick leaves). */
-export const rowsElsewhere = (models) => (Array.isArray(models) ? models : []).filter((m) => m && !m.unlisted).map(({ stated, resolves, ...m }) => (resolves ? { ...m, label: m.id, context: null } : m));
+ *  word it alone stated is no row there, and an alias stands by its name alone, which model it means there nobody asked. A model a program
+ *  file here only NAMES stays, with whose word it is: it could be picked there before (主开发 r15580: nothing a person can pick leaves); a word this
+ *  machine's programs only ANSWERED with is none there, after an update either (`named.asked`). */
+export const rowsElsewhere = (models) => (Array.isArray(models) ? models : []).filter((m) => m && !m.unlisted && !(m.named && m.named.asked)).map(({ stated, resolves, ...m }) => (resolves ? { ...m, label: m.id, context: null } : m));
 
 /** A served model list as a settings select's options: every row through modelLabelWords — the default row (id '') is the
  *  page's «Default», never the server's English label (the reader's round: the ⚙ default-model select read «Default»). A row under the

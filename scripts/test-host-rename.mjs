@@ -372,6 +372,16 @@ console.log('— ⑥ its SECOND follow (主开发 r11573 H2–H8): the pairing d
   ok(AP.split(TRY).length === 2, 'CONTROL scope: the walk\'s per-window guard is present once');
   const wkr = walk(anchored(AP, TRY, "{ if (w && typeof w._onHostRenamed === 'function') w._onHostRenamed(r); }", 'no per-window guard'));
   ok(wkr.told === 0, 'RED (a copy without the per-window guard): one window\'s throw leaves the others with the old name — the leg above goes red', wkr);
+  // THE NAMES' ONE READ (lane bl-ci, the model menu's «On <machine>: …»): two openings while it is on its way wait for the same answer — the second found
+  // the empty map and said the raw id for good — and a read that got none is asked again by the next one
+  const namesOf = (src, answers) => { const i = src.indexOf('\n  async _ensureHostNames() {'), j = src.indexOf('\n  }\n', i); let asks = 0; const o = new Function('fetchJson', `return { ${src.slice(i + 1, j + 4)} };`)(() => { asks++; return answers.shift(); });   // eslint-disable-line no-new-func — the method's own text
+    return { app: { ...o, ws: { onGlobal() { } } }, asks: () => asks }; };
+  const twoOpen = async (src) => { let land; const x = namesOf(src, [new Promise((r) => { land = () => r({ hosts: [{ id: 'h1', name: 'Box' }] }); })]); const a = x.app._ensureHostNames(); let second = 'waits'; const b = x.app._ensureHostNames().then((n) => { second = (n || {}).h1 || 'the raw id'; }); await new Promise((r) => setImmediate(r)); const early = second; land(); await a; await b; return [early, second, x.asks()].join(); };
+  const failed1 = async (src) => { const x = namesOf(src, [Promise.resolve({ error: 'no answer' }), Promise.resolve({ hosts: [{ id: 'h1', name: 'Box' }] })]); await x.app._ensureHostNames(); const n = await x.app._ensureHostNames(); return [(n || {}).h1 || 'the raw id', x.asks()].join(); };
+  const waitsRed = anchored(AP, '    if (this._hostNamesAsk) return this._hostNamesAsk;', '', 'the read on its way not looked at'), keepsRed = anchored(AP, '      if (!read) this._hostNames = null;', '', 'a failed read kept');
+  const nm = { two: await twoOpen(AP), again: await failed1(AP), twoRed: await twoOpen(waitsRed), againRed: await failed1(keepsRed) };
+  ok(nm.two === 'waits,Box,1' && nm.again === 'Box,2', 'the machines\' names: one read for two openings, both answered by it; a read with no answer is asked again', nm);
+  ok(nm.twoRed === 'the raw id,the raw id,1' && nm.againRed === 'the raw id,1', 'RED (two copies): the second opening takes the empty map; a failed read stands for good', nm);
   // 主开发 r11586 (1): a refused character is NAMED in the person's language — the page's table holds every name of the rule's (src/machine-name.js
   // CHAR_NAMES) through t(), each with its zh and ja row (above), and its words keep the code beside the name
   const SMc = read('src/lib/sidebar-mounts.js');

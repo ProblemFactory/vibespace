@@ -348,12 +348,13 @@ function asListed(rows) {
  *  catalog id stays reachable by typing it (the harness-listed provider is open). `view` null ⇒ the shipped rows as they are.
  *  `view.kept` (主开发 r15168) = the newest list an EARLIER build stated, standing because the build in use cannot be read: a full id keeps
  *  what that list said of it, an ALIAS stands by its name alone — which model it means, and its window, is the build in use's to say.
- *  `view.named` = what that build NAMES beyond every list (newerIds): a full id, its name, whose word it is — no window, no price.
+ *  `view.named` = what that build NAMES beyond every list (newerIds): a full id, its name, whose word it is — no window, no price (`asked`: only an earlier
+ *  build's program said it, when this hub asked).
  *  `view.stated` = what that build's program ANSWERED of its models: marked on the rows (withStated). */
 const menuRows = (view, seedAliases, seedKnown) => withStated(listRows(view, seedAliases, seedKnown), view && view.stated);
 function listRows(view, seedAliases, seedKnown) {
   const seedA = Array.isArray(seedAliases) ? seedAliases : [], seedK = Array.isArray(seedKnown) ? seedKnown : [];
-  const named = (view && Array.isArray(view.named) ? view.named : []).filter((r) => ![...seedA, ...seedK].some((k) => k && k.id === r.id)).map((r) => ({ id: r.id, label: r.label, context: null, named: { by: 'Claude Code', cli: r.by || view.namedBy || null } }));
+  const named = (view && Array.isArray(view.named) ? view.named : []).filter((r) => ![...seedA, ...seedK].some((k) => k && k.id === r.id)).map((r) => ({ id: r.id, label: r.label, context: null, named: { by: 'Claude Code', cli: r.by || view.namedBy || null, ...(r.asked ? { asked: true } : {}) } }));
   if (!view || !Array.isArray(view.models) || !view.models.length) return [...seedA, ...named, ...seedK];
   const byId = new Map(view.models.map((m) => [m.id, m]));
   const byCore = new Map();

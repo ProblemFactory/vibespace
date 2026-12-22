@@ -2846,12 +2846,19 @@ class App {
     for (const w of this.wm?.windows?.values?.() || []) { if (w && typeof w._onHostRenamed === 'function') { try { w._onHostRenamed(r); } catch (e) { console.warn('[rename] a window was not retitled:', e && e.message); } } }
   }
   async _ensureHostNames() {
+    if (this._hostNamesAsk) return this._hostNamesAsk;   // asked and not here yet: its answer, never the empty map it fills
     if (this._hostNames) return this._hostNames;
     this._hostNames = {};
-    try { const d = await fetchJson('/api/hosts'); for (const h of d?.hosts || []) this._hostNames[h.id] = h.name; } catch {}
+    this._hostNamesAsk = (async () => {
+      let read = false;
+      try { const d = await fetchJson('/api/hosts'); for (const h of d?.hosts || []) this._hostNames[h.id] = h.name; read = Array.isArray(d?.hosts); } catch {}
+      this._hostNamesAsk = null;
+      if (!read) this._hostNames = null;   // no answer: the next reader asks again
+      return this._hostNames;
+    })();
     // keep it fresh when hosts change
     if (!this._hostNamesWired) { this._hostNamesWired = true; this.ws.onGlobal((m) => { if (m.type === 'hosts-updated' || m.type === 'user-state-updated') this._hostNames = null; }); }
-    return this._hostNames;
+    return this._hostNamesAsk;
   }
 
   /** `opts.from` = the window the open came FROM (F2): the same path already in
