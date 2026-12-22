@@ -9256,6 +9256,7 @@ class ChatView {
     const onExit = (m) => { if (m?.type === 'exited' && m.sessionId === sid) setTimeout(go, 400); };
     const go = () => { if (done) return; done = true; try { this.ws.offGlobal(onExit); } catch { } then(); };
     this.ws.onGlobal(onExit);
+    this._endedRun = sid;   // 主开发 r15027: this view ends that run to start the conversation again — the re-send names it (once)
     try { this.app.killSession?.(sid, backendSessionId); } catch { }
     setTimeout(go, 15000); // a lost exited must not strand the re-send
   }
@@ -9274,6 +9275,7 @@ class ChatView {
     const text = this._waitingText;
     if (!backendSessionId || !cwd) { showToast(t('Cannot resume from this window — use the session card in the sidebar instead.'), { type: 'error' }); return; }
     this._waitingText = ''; // sent once: a later re-render offers it no more (lane door-signin-fixes)
+    const ended = this._endedRun; this._endedRun = null;   // r15027: the run _afterLiveCli ended, named once — the new run carries what it had
     const customName = this.app.sidebar?.getCustomName?.(backendSessionId);
     const name = customName || this.winInfo?.name || this.winInfo?.titleMeta?.name || 'Session';
     this.app.resumeSession(backendSessionId, cwd, name, {
@@ -9281,6 +9283,7 @@ class ChatView {
       agentKind: this.winInfo?.titleMeta?.agentKind, agentRole: this.winInfo?.titleMeta?.agentRole,
       agentNickname: this.winInfo?.titleMeta?.agentNickname, sourceKind: this.winInfo?.titleMeta?.sourceKind,
       ...(text ? { initialMessage: text } : {}), openAt: at,
+      ...(ended ? { excludeWebuiId: ended } : {}),
     });
   }
 

@@ -170,6 +170,13 @@ function create({ engine, deliverRef, permissionRulesRef }) {
             session.cwd = payload.cwd;
             changed = true;
           }
+          // 主开发 r15027: THE PERMISSION A PERSON SET ON A RUNNING CODEX, CONFIRMED — the wrapper's record after the press names the mode it
+          // runs in; the hub's copy (what a restart carries, the record on disk) stayed the START's before. Only the mode that was asked: the
+          // wrapper's own word for a start it degraded (no sandbox on this machine: «read-only» runs as «default») is no person's change
+          if (msg.type === 'wrapper_meta' && typeof payload.permissionMode === 'string' && session._pendingModeReqs?.get('untracked')?.mode === payload.permissionMode) {
+            session._pendingModeReqs.delete('untracked');
+            if (session._permissionMode !== payload.permissionMode) { session._permissionMode = payload.permissionMode; changed = true; }
+          }
           if (sourceMeta) {
             const nextFields = {
               sourceKind: sourceMeta.sourceKind || null,

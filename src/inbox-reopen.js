@@ -16,7 +16,7 @@
  *              with neither has no transcript to resume (said, never guessed)
  *   cfg      — user-state `sessionConfigs[key]` (the gear popover the page's getSessionConfig reads: model,
  *              permission, effort, outputStyle, worktree, autoResume, account, modelLock, lockModel, poolPin, tools)
- *   defaults — the harness's instance defaults a resume is filled with: {permission, extraArgs}
+ *   defaults — the harness's instance defaults a resume is filled with: {permission, extraArgs} (a restart: no permission — `item.restartOf`)
  * Always mode 'chat' — the reply is a chat turn. A continuation sends model / effort only when the conversation's own
  * config STATES one (resumeSpawnPick with resume:true, hasSource:false — the client's own call; the server's
  * continuity ladder reads the rest from the transcript). Nothing here spends: a resume sends nothing into the
@@ -61,7 +61,10 @@ function reopenCreate({ key, entry = null, item = null, cfg = null, defaults = n
   // createSession: a continuation's model / effort = the conversation's own STATED pick, else nothing (the server's ladder)
   const modelPick = resumeSpawnPick({ explicit: c.model, instanceDefault: '', resume: true, hasSource: false });
   const effortPick = resumeSpawnPick({ explicit: c.effort, instanceDefault: '', resume: true, hasSource: false });
-  const permission = c.permission !== undefined ? c.permission : d.permission;
+  // 主开发 r15027: a RESTART (the hub ended `restartOf` to start this again) states no instance default: the create fills the permission,
+  // effort, account and name from the run it names (resume-continuity restartCarry), the person's saved ones where that run is not known
+  const restartOf = str(it.restartOf);
+  const permission = c.permission !== undefined || restartOf ? c.permission : d.permission;
   const pin = c.poolPin && typeof c.poolPin === 'object' && typeof c.poolPin.memberId === 'string' ? c.poolPin : null;
   const data = {
     type: 'create', backend: conv.backend, hostId: hostId || undefined, mode: 'chat', cwd, sessionName: str(name) || undefined,
@@ -72,6 +75,7 @@ function reopenCreate({ key, entry = null, item = null, cfg = null, defaults = n
     tools: c.tools && typeof c.tools === 'object' && !Array.isArray(c.tools) ? c.tools : undefined, // lane new-session-form: the 「可用工具」 pick (the spawn re-judges it)
     spawnOriginHint: { model: modelPick.origin, effort: effortPick.origin },
     resume: true, resumeId: conv.id, cols: 120, rows: 30, reqId: str(reqId) || undefined,
+    restartOf: restartOf ? { run: restartOf, states: [] } : undefined,
     taskId: str(taskId) || undefined,
     accountId: str(c.account) || undefined,
     modelLock: c.modelLock || undefined, lockModel: c.lockModel || undefined, lockContext: c.modelLock && c.lockContext === '1m' ? '1m' : undefined,   // B-6c55

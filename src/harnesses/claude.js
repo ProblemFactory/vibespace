@@ -434,6 +434,7 @@ module.exports = {
   // SPAWN FACTS (lane dc-ws-create): what src/ws-create.js used to ask as
   // `backend === 'claude'` — rows/hooks of the spawn contract (./index.js SPAWN_ROWS).
   spawn: {
+    strictestPermission: 'default', // narrow → wide: plan (changes nothing), default (asks before an edit or a command), acceptEdits, auto, bypassPermissions — «plan» does not carry the work on, so «default»
     conversationIdField: 'claudeSessionId', // the resume guard + the session's stamp read it beside backendSessionId
     // a host-less resume of a conversation NOT here is looked for in the remote caches (2.297.0)
     isLocalConversation: (id) => {

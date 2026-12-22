@@ -33,6 +33,7 @@ const { writerSweepOpts, forkChainEnvAsync } = require('./resume-store'); // des
 const { lockCaptureWanted, captureLockId, captureForkProof, armLockCapture, adoptCapturedId, forkSourceOf } = require('./claude-lock-capture'); // the ONE local lock capture (create + boot re-arm; a terminal fork included; the witness is the wrapper's pid, 2026-09-25)
 const { readPpid } = require('./cli-identity');
 const { resumeSpawnPick, applyOriginHint, continuityLogLine } = require('./resume-continuity');
+const { restartCarry, restartLine } = require('./resume-continuity');   // 主开发 r15027: what a restart carries of the run it ended
 const { openOpencodePty } = require('./server/opencode-pty-bridge'); // S9 remainder (c): a serve-owned pty as a normal terminal session
 /** B-460d's remainder: a serve terminal runs at the SERVE's priority — the fact its start got (src/opencode-serve.js snapshot cpuNice:
  *  a serve this process started below the hub), or null (a serve adopted from another life claims nothing) */
@@ -449,6 +450,12 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
               }
             } catch { }
           }
+          // 主开发 r15027: A RESTART CARRIES THE ENDING RUN's OWN VALUES — the door that ended a run names it (`restartOf`), and its
+          // permission, effort, account and name (noted as it ended) go over this create's saved ones; what the press itself chose stands;
+          // a value not known takes the narrower road. The rule is PURE src/resume-continuity.js restartCarry; the model's ladder is untouched
+          const carry = data.resume && data.resumeId && !data.fork && data.restartOf
+            ? restartCarry(data, require('./server/conversation-ops.js').runOf(activeSessions, data.restartOf.run), { strictest: SP.strictestPermission || '', accounts: !!(harness && harness.creds) }) : null;
+          if (carry) { Object.assign(data, carry.data); console.log(restartLine(backend, data.resumeId, carry)); }
           // A RESUME THAT STATES NO ACCOUNT GOES TO THE ACCOUNT ITS CONVERSATION IS HELD ON (lane dead-socket-keeps-chat-meta
           // r2 — the ONE seam every door crosses: the page's Resume, the For-you reply reopen, an automation's open): the
           // conversation's stopped row names it (a kept meta's, the account root whose index lists it); a harness that keeps
@@ -844,6 +851,8 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
             const hint = data.spawnOriginHint || {};
             picks.model.origin = applyOriginHint(picks.model.origin, hint.model);
             picks.effort.origin = applyOriginHint(picks.effort.origin, hint.effort);
+            if (carry && carry.effortOrigin && picks.effort.origin === 'chosen') picks.effort.origin = carry.effortOrigin;   // r15027: the run's effort keeps the origin it had there
+            if (carry && picks.effort.origin === 'instance' && !carry.effortOrigin) picks.effort = { value: '', origin: 'harness' };   // …and a restart never takes the instance's effort
             // Every downstream reader (the spawn, the pool chooser's declared
             // model, _spawnModel, the lock's implicit target, session._effort)
             // must see the value this session ACTUALLY starts with — one
@@ -1441,6 +1450,7 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
             sockName, socketPath, buffer: '',
           };
           { const c0 = session.clients.get(ws); if (c0) c0.caps = clientCaps(data); }   // C3 (r8894): the creating page's entry keeps its create's caps words (history-let-go: its window may be let go)
+          if (carry && carry.nameExplicit === false) session._nameExplicit = false;   // r15027: a carried «Session N» stays nobody's word
           if (convIdField) session[convIdField] = data.resumeId || null;
           if (codexThreadBaseline) session._codexThreadBaseline = codexThreadBaseline;
           if (sessionMode === 'chat') {

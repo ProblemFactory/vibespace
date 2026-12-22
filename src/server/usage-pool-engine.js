@@ -5016,7 +5016,7 @@ async function hubStart(poolId, t, road, identity) {
       return { ok: false, why: 'a person ended it' };
     }
     restartLine(poolId, tl, s, 'restarted');   // owed to the resumed conversation: said by it, once it exists
-    const res = await road.reopen({ sessionKey: key, cwd: t.cwd || '', ...(t.model ? { model: t.model } : {}) }, { by: 'pool-restart' });
+    const res = await road.reopen({ sessionKey: key, cwd: t.cwd || '', restartOf: t.serverId, ...(t.model ? { model: t.model } : {}) }, { by: 'pool-restart' });   // 主开发 r15027: it names the run it ended (the end's own body noted what that run had)
     if (!res || res.ok === false) throw new Error((res && (res.code || 'resume refused')) || 'resume failed');
     try { spendGuard.note({ reason: 'pool-restart', session: s, identity, hold: av.hold }); } catch { }
     // (主开发 r6083 (a)) THE WINDOW ENDS AT THE REOPEN's RETURN: a person's end noted while the reopen was in flight is read ONCE MORE here,

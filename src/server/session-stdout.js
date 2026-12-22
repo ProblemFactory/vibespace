@@ -139,6 +139,7 @@ const ladderJudges = (session) => !!session && !!session.socketPath && !session.
 /** The owner's parts (src/server/boot-restore.js provides them — no line of server.js): `socketOwnedNow(socketPath)` → true (owned)
  *  / false (nobody — both rungs' own clean «none») / null (NO answer — never «gone»), and `keepGoneStopped({id, session})`. */
 const ladderParts = () => { try { return require('./conversation-ops.js').provide({}) || {}; } catch { return {}; } };
+const noteRun = (...a) => { try { require('./conversation-ops.js').noteRun(...a); } catch { } };   // r15027: a note, never a step an end can stop at
 
 /** r11718 U2 (主开发 r11869 P2): the ptys whose writes are stamped (each wrapped once) */
 const INPUT_STAMPED = new WeakSet();
@@ -515,6 +516,7 @@ function setupSessionPty(session, id, ptyProcess, { cleanupOnExit = true, catchU
     try { global.__vsEvent?.('session-process-gone', String(session.backend || 'claude')); } catch { }
     session._resumeLoad = null;   // r12897 B3: the session's own end clears a resume's loading fact (the pages clear its line on «exited»)
     try { deliverRef?.noteLoadGone?.(session); } catch { }   // r13238 (2): the frames that load held are given back now, once
+    noteRun(activeSessions, id, session);   // 主开发 r15027: what this run had, for the restart that names it
     broadcastToSession(session, id, { type: 'exited', sessionId: id, reason: 'process_gone', ...(unsent ? { unsent } : {}) });
     try { require('./helper-asks').forget(session); } catch { }
     try { require('./main-asks').forget(session); } catch { }
@@ -652,6 +654,7 @@ function setupSessionPty(session, id, ptyProcess, { cleanupOnExit = true, catchU
       ? endedByItselfOf({ facts, metaState: wrapperMeta && typeof wrapperMeta === 'object' ? null : (settle.torn || wrapperMeta != null ? 'torn' : 'missing'), reason: exitReason || null, detail: death?.detail || null, at: Date.now() }) : null;
     session._resumeLoad = null;   // r12897 B3: the session's own end clears a resume's loading fact (the pages clear its line on «exited»)
     try { deliverRef?.noteLoadGone?.(session); } catch { }   // r13238 (2): the frames that load held are given back now, once
+    noteRun(activeSessions, id, session);   // 主开发 r15027: what this run had, for the respawn (or the restart) that names it
     broadcastToSession(session, id, { type: 'exited', sessionId: id, reason: exitReason, detail: death?.detail, ...(facts.signal ? { signal: facts.signal } : {}), ...(byItself ? { ended: byItself } : {}), ...(mayRunMark ? { mayRun: { pid: Number.isSafeInteger(mayRunMark.pid) && mayRunMark.pid > 0 ? mayRunMark.pid : null, why: mayRunMark.why === 'unread' ? 'unread' : 'no-birth', machine: session.hostName || session.host || null } } : {}) });
     try { require('./helper-asks').forget(session); } catch { } // lane S1 verify r1: a dead parent's helper asks wait for nobody — timers cleared, For-you items resolved
     try { require('./main-asks').forget(session); } catch { } // lane parked-ask-inbox: a dead conversation's own asks wait for nobody

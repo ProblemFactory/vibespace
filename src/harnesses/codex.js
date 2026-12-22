@@ -331,6 +331,7 @@ module.exports = {
   // SPAWN FACTS (lane dc-ws-create): what src/ws-create.js used to ask as
   // `backend === 'codex'` — rows/hooks of the spawn contract (./index.js SPAWN_ROWS).
   spawn: {
+    strictestPermission: 'default', // narrow → wide: read-only (nothing written), default (asks; the workspace alone), safe-yolo (asks on a failure), yolo — «read-only» does not carry the work on, so «default»
     // the thread id appears AFTER the spawn: the create captures it against the threads that existed before
     threadBaseline: ({ activeSessions }) => new Set(codexStore.listCodexThreads({ activeSessions }).map((entry) => entry.backendSessionId || entry.sessionId).filter(Boolean)),
     // CHAT over a dial byte pipe is not wired (B-0588): the chat wrapper speaks

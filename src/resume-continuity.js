@@ -135,4 +135,68 @@ function continuityLogLine(backend, resumeId, picks) {
   return `[session] resume continuity ${backend} ${String(resumeId || '').slice(0, 8)}: ${bits}`;
 }
 
-module.exports = { resumeSpawnPick, applyOriginHint, continuityLogLine, SPAWN_ORIGINS };
+// ═══ A RESTART OF A RUNNING CONVERSATION CARRIES THE RUN's OWN VALUES (主开发 r15027, lane lg-providers) ═══
+// Wherever the hub or a page ENDS a run to start the same conversation again (the pool's restart, a restart in place, the billing
+// switch, a permission restart, the sign-in card's re-send, the respawn after an unexpected exit), the new run gets the permission,
+// the effort, the account and the name THE ENDING RUN HAD. Before, the create took the conversation's saved config and, for the
+// permission, the INSTANCE default: a run a person had put on «plan», under a wider instance default, came back wider.
+//   · the door says WHICH run it ended (`restartOf: {run, states}`) — the hub alone knows what that run had (`runValuesOf`, read off
+//     the live session as it ends: src/server/conversation-ops.js noteRun); a page's own list row is seconds old and names no permission
+//   · `states` = what the press itself chose (a permission restart's mode, a billing switch's account): that stands
+//   · a value NOT KNOWN (no note of that run: the hub restarted in between; a record it could not read) takes THE NARROWER ROAD:
+//     the person's saved one, else the harness's strictest mode that still runs (its `spawn.strictestPermission`; none declared ⇒
+//     nothing stated, the harness's own default) — never the instance's default
+//   · a run started with NO permission stated is a known value: the next one states none either
+// The model keeps its own ladder above (the door names it, the saved pick, the conversation's own).
+const RESTART_STATES = Object.freeze(['permission', 'effort', 'account']);
+
+/** What a live session runs with, as the hub holds it now → the note, or null (no session; a record the hub could not read). */
+function runValuesOf(s) {
+  if (!s || typeof s !== 'object' || s._metaUnread) return null;
+  const word = (v) => (typeof v === 'string' && v ? v : null);
+  return {
+    backend: word(s.backend) || 'claude', ids: [s.claudeSessionId, s.backendSessionId].filter((x) => word(x)),
+    permission: word(s._permissionMode), effort: word(s._effort), effortOrigin: word(s._effortOrigin),
+    accountId: word(s._accountId), name: word(s.name), nameExplicit: s._nameExplicit === true,
+  };
+}
+
+/**
+ * The create a restart sends, with the ending run's values over its own.
+ * @param {object} data   the create ({backend, resumeId, permissionMode, effort, accountId, sessionName, restartOf}): permissionMode /
+ *                        effort / accountId / sessionName are the person's SAVED values or absent — a restart's door fills no default
+ * @param {object|null} run  runValuesOf of the run `restartOf.run` names, or null (not known)
+ * @param {{strictest?: string, accounts?: boolean}} o  the harness's strictest mode that still runs; whether it has accounts at all
+ * @returns null (no restart) | {data: the fields to lay over the create, effortOrigin, nameExplicit, from: {knob → 'stated'|'run'|'saved'|'strictest'|'none'}}
+ */
+function restartCarry(data, run, { strictest = '', accounts = false } = {}) {
+  const ask = data && data.restartOf;
+  if (!ask || typeof ask !== 'object' || typeof ask.run !== 'string' || !ask.run) return null;
+  const states = new Set(Array.isArray(ask.states) ? ask.states.filter((k) => RESTART_STATES.includes(k)) : []);
+  const r = run && run.backend === (data.backend || 'claude') && run.ids.includes(data.resumeId) ? run : null;
+  const out = {}, from = {};
+  let effortOrigin = null, nameExplicit = null;
+  if (states.has('permission')) from.permission = 'stated';
+  else if (r) { out.permissionMode = r.permission || undefined; from.permission = 'run'; }
+  else if (data.permissionMode) from.permission = 'saved';
+  else { out.permissionMode = strictest || undefined; from.permission = 'strictest'; }
+  if (states.has('effort')) from.effort = 'stated';
+  else if (r && r.effort) { out.effort = r.effort; effortOrigin = r.effortOrigin; from.effort = 'run'; }
+  else from.effort = data.effort ? 'saved' : 'none';   // none ⇒ the ladder reads the conversation's own, never the instance default
+  if (states.has('account')) from.account = 'stated';
+  else if (r && accounts) { out.accountId = r.accountId || 'subscription'; from.account = 'run'; }   // no account = this machine's own login, SAID (silence means the instance's default account)
+  else from.account = data.accountId ? 'saved' : 'none';
+  if (r && r.nameExplicit && r.name) { out.sessionName = r.name; nameExplicit = true; from.name = 'run'; }
+  else if (data.sessionName && !(r && r.name === data.sessionName)) from.name = 'saved';
+  else if (r && r.name) { out.sessionName = r.name; nameExplicit = false; from.name = 'run'; }   // the hub's own «Session N» (a page's list row hands the same word back): carried, never made a given name
+  else from.name = 'none';
+  return { data: out, effortOrigin, nameExplicit, from };
+}
+
+/** One line for the spawn log: which of the restart's values are the run's (the name itself is never said). */
+function restartLine(backend, resumeId, carry) {
+  const f = (carry && carry.from) || {}, d = (carry && carry.data) || {};
+  return `[session] restart ${backend} ${String(resumeId || '').slice(0, 8)}: permission=${('permissionMode' in d ? d.permissionMode : '') || '∅'}(${f.permission}) effort=${d.effort || '∅'}(${f.effort}) account=(${f.account}) name=(${f.name})`;
+}
+
+module.exports = { resumeSpawnPick, applyOriginHint, continuityLogLine, SPAWN_ORIGINS, runValuesOf, restartCarry, restartLine };

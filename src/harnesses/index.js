@@ -107,6 +107,7 @@ const SPAWN_ROWS = Object.freeze({
   otelExport: 'boolean',             // a local spawn exports api_request telemetry to the loopback OTLP receiver (its accounts are the ones OTel names)
   homeFallback: 'boolean',           // a missing explicit cwd falls back to $HOME instead of refusing
   loginShell: 'boolean',             // the spawn IS the user's login shell (a device resolves its own $SHELL, argv -l)
+  strictestPermission: 'string',     // the narrowest permission mode the harness still RUNS in (it asks before it acts) — what a restart takes when the ending run's mode is not known (主开发 r15027); absent: nothing is stated, the harness's own default
   conversationIdField: 'string',     // the session field carrying this harness's conversation id BESIDE backendSessionId (claude: claudeSessionId)
   isLocalConversation: 'function',   // (id) → is the transcript on THIS machine? (absent: no remote-cache host inference)
   authAtSpawn: 'function',           // ({hostId, accounts}) → the global-login guess for a spawn with no account

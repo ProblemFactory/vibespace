@@ -285,7 +285,8 @@ console.log('⑤ MUTANTS (patched copies outside the tree)');
     fs.copyFileSync(path.join(ROOT, 'src/conversation-spec.js'), path.join(dir, 'src/conversation-spec.js'));
     fs.copyFileSync(path.join(ROOT, 'src/task-membership.js'), path.join(dir, 'src/task-membership.js')); // PURE (lane open-task-binds): the birth bind's verdict
     // B-ef83 unit 2's door (主开发 r4696): the module asks THE ONE DOOR for a spend verdict's words, and the door asks the authorizer (PURE)
-    for (const f of ['src/spend-words.js', 'src/spend-authorizer.js', 'src/model-providers.js' /* the spec's one import (r15085) */]) fs.copyFileSync(path.join(ROOT, f), path.join(dir, f));
+    // 主开发 r15027: what a run had when it ended is noted here (PURE src/resume-continuity.js reads it off)
+    for (const f of ['src/spend-words.js', 'src/spend-authorizer.js', 'src/model-providers.js' /* the spec's one import (r15085) */, 'src/resume-continuity.js']) fs.copyFileSync(path.join(ROOT, f), path.join(dir, f));
     fs.writeFileSync(path.join(dir, 'src/backend-caps.js'), 'module.exports = { capsOf: () => ({}) };\n'); // the rename body's one import
     // B-0d3e: the anchor judged BY NAME — a moved or doubled anchor is a red row naming it and the file (then «anchor missing»:
     // the mutant's own leg below reds too, nothing crashes)

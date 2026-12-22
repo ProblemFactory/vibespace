@@ -46,6 +46,7 @@ const crypto = require('crypto');
 const { capsOf } = require('../backend-caps');
 const SPEC = require('../conversation-spec.js');
 const { birthBindVerdict } = require('../task-membership.js'); // PURE (lane open-task-binds): a birth group is a membership
+const { runValuesOf } = require('../resume-continuity.js'); // PURE (主开发 r15027): what a run had, for the restart that carries it
 
 const OPEN_REASON = 'automation-open';
 const OPEN_TIMEOUT_MS = 90 * 1000;       // the coordinator's old road waited 90 s for `created` (mkworker.mjs)
@@ -868,7 +869,29 @@ function automationVerbs({ activeSessions, groupsOf = () => [], lineageOf = null
   };
 }
 
+// WHAT AN ENDED RUN HAD (主开发 r15027): noted as the run ends — a Terminate's own body (src/ws-handler.js), an exit by itself
+// (src/server/session-stdout.js), the pool's restart (usage-pool-engine hubStart, off the live session before its end) — and read by
+// the create that names it (`restartOf`, src/ws-create.js; the rule is PURE src/resume-continuity.js restartCarry). MEMORY ONLY, no
+// store: a hub restarted in between holds none, and the create takes the narrower road. One list a server instance (its live map is
+// the key), the newest RUNS_KEPT
+const RUNS_KEPT = 500;
+const endedRuns = new WeakMap();   // activeSessions → Map(webui id → runValuesOf)
+function noteRun(activeSessions, id, session) {
+  const v = runValuesOf(session);
+  if (!v || !activeSessions || typeof id !== 'string' || !id) return;
+  let runs = endedRuns.get(activeSessions);
+  if (!runs) endedRuns.set(activeSessions, runs = new Map());
+  runs.delete(id); runs.set(id, v);
+  if (runs.size > RUNS_KEPT) runs.delete(runs.keys().next().value);
+}
+/** The values of the run a restart names: noted at its end, or read off it while the hub still lists it; null = not known. */
+function runOf(activeSessions, id) {
+  if (!activeSessions || typeof id !== 'string' || !id) return null;
+  const live = activeSessions.get(id);
+  return (live && runValuesOf(live)) || endedRuns.get(activeSessions)?.get(id) || null;
+}
+
 module.exports = {
-  OPEN_REASON, OPEN_TIMEOUT_MS,
+  OPEN_REASON, OPEN_TIMEOUT_MS, noteRun, runOf,
   OPEN_ID_WAIT_MS, provide, callOp, renameSession, automationVerbs, forDeps, opsOver, specTables, openDefaults, limitChoices, catalogLevels, ...sharedOps,
 };

@@ -737,6 +737,7 @@ function registerWsHandler(wss, ctx) {
           }
         } catch {}
       };
+      ConversationOps.noteRun(activeSessions, data.sessionId, session);   // 主开发 r15027: what this run had, for the restart that names it (memory only)
       session._exitAsked = { by: 'terminate', at: Date.now() }; // B-f698: the record names the actor (this case deletes the session before onExit — the belt)
       endTraces(data.sessionId); // r5 N: the conversation's end — its copies leave every desktop's dedup trace
       // Cancel any pending delayed-SIGINT from a recent interrupt — after
