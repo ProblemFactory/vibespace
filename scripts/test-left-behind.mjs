@@ -36,6 +36,14 @@ const PI = require(path.join(REPO, 'src/proc-identity.js'));
 const ROOT = scratchDir('left-behind');
 const { ok, report } = checker();
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+// A BOUND IS A CEILING, NEVER THE PROOF THAT SOMETHING HAPPENED (主开发 r15251): at load 23–40 the second stuck read's 300 ms were
+// over before it had opened its file, so one slot was held where the leg wants two — and a red said the product was wrong. Every
+// leg below that stands on a fact (a slot held, a waiter queued, a process started, a press under way) waits for THE FACT and
+// judges then; a fact that never comes is a red of its own, «FORMED», by name. A read whose bound is not what is judged gets CEIL
+const CEIL = 15000;
+const until = async (fact, looks = 500) => { for (let n = 0; n < looks; n++) { if (fact()) return true; await sleep(20); } return !!fact(); };
+/** a read that is to be cut at its bound: `first` ms as on a quiet machine; cut before `formed` held, it is asked again with twice the time */
+const cutRead = async (formed, ask, first) => { let maxMs = first, r = await ask(maxMs); while (!formed(r) && maxMs * 2 <= CEIL) { maxMs *= 2; r = await ask(maxMs); } return r; };
 const SRC = fs.readFileSync(path.join(REPO, 'src/left-behind.js'), 'utf8');
 const M = mutantCopies('left-behind', REPO);
 
@@ -59,6 +67,7 @@ function fakeProc(rows) {
   return dir;
 }
 const release = (f) => { try { fs.closeSync(fs.openSync(f, fs.constants.O_WRONLY | fs.constants.O_NONBLOCK)); } catch { } };   // a stuck open returns (EOF)
+const freed = () => until(() => { if (LB.envSlotsBusy() === 0) return true; for (const f of fifos) release(f); return false; });   // again each look: an open the kernel had not reached yet is not there to be released
 const record = (o) => { const f = path.join(fs.mkdtempSync(path.join(ROOT, 'rec-')), 'meta.json'); fs.writeFileSync(f, JSON.stringify(o)); return f; };
 const MARK = 'CLAUDE_WEBUI_SESSION_ID=sess-lb-1', OTHER = 'CLAUDE_WEBUI_SESSION_ID=sess-lb-2';
 const TURN_AGE = 60000, AFTER = ticksAt(NOW - 30000), BEFORE = ticksAt(NOW - 120000);
@@ -83,7 +92,7 @@ const PROC = [
 ];
 const ids = (l) => l.map((x) => x.pid).join(',');
 const ATT = record({ pid: 9302, pidStart: 'l' + AFTER });   // the attach client's own record (a keeper's `.attach`)
-const READ = { mark: MARK, ageMs: TURN_AGE, keep: [[9200, 0]], recordPids: [9300], records: [ATT], now: NOW };
+const READ = { mark: MARK, ageMs: TURN_AGE, keep: [[9200, 0]], recordPids: [9300], records: [ATT], now: NOW, maxMs: CEIL };
 console.log('— ① the read over a stand-in /proc');
 const root = fakeProc(PROC);
 {
@@ -118,33 +127,43 @@ const fresh = fakeProc([
 ]);
 const META = record({ pid: 9502, childPid: 9503, startedAt: NOW });
 {
-  const r = await LB.leftBehind({ mark: C, ageMs: TURN_AGE, own: [9510], records: [META], procRoot: fresh, now: NOW });
+  const r = await LB.leftBehind({ mark: C, ageMs: TURN_AGE, own: [9510], records: [META], procRoot: fresh, now: NOW, maxMs: CEIL });
   ok(ids(r.left) === '9505' && ids(r.kept) === '9504', '① the chain KNOWN by its record (the wrapper\'s meta: pid + childPid): the CLI, the wrapper, the dtach master and the pty are never named; the CLI\'s shell is kept; the re-parented leftover is named', { left: r.left, kept: r.kept });
-  const only = await LB.leftBehind({ mark: C, ageMs: TURN_AGE, own: [9510], records: [path.join(ROOT, 'no-such-meta.json')], procRoot: fresh, now: NOW });
+  const only = await LB.leftBehind({ mark: C, ageMs: TURN_AGE, own: [9510], records: [path.join(ROOT, 'no-such-meta.json')], procRoot: fresh, now: NOW, maxMs: CEIL });
   ok(only.unread === 'own-unknown' && !only.left.length && !only.kept.length, '① a FRESH chain known only by its pty (no record yet): «could not be read» (own-unknown) — nothing named, nothing endable', only);
-  const stale = await LB.leftBehind({ mark: C, ageMs: TURN_AGE, own: [9510], recordPids: [9103], procRoot: root, now: NOW });
-  const reborn = await LB.leftBehind({ mark: C, ageMs: TURN_AGE, own: [9510], records: [record({ childPid: 9503, childStart: 'l1' })], procRoot: fresh, now: NOW });
-  const born = await LB.leftBehind({ mark: C, ageMs: TURN_AGE, own: [9510], records: [record({ childPid: 9503, childStart: 'l' + AFTER })], procRoot: fresh, now: NOW });
+  const stale = await LB.leftBehind({ mark: C, ageMs: TURN_AGE, own: [9510], recordPids: [9103], procRoot: root, now: NOW, maxMs: CEIL });
+  const reborn = await LB.leftBehind({ mark: C, ageMs: TURN_AGE, own: [9510], records: [record({ childPid: 9503, childStart: 'l1' })], procRoot: fresh, now: NOW, maxMs: CEIL });
+  const born = await LB.leftBehind({ mark: C, ageMs: TURN_AGE, own: [9510], records: [record({ childPid: 9503, childStart: 'l' + AFTER })], procRoot: fresh, now: NOW, maxMs: CEIL });
   ok(stale.unread === 'own-unknown' && reborn.unread === 'own-unknown' && ids(born.left) === '9505', '① a recorded pid proves the chain only while it is this conversation\'s (another mark: no) and of its recorded birth (a recycled pid: no; its birth: yes)', { stale: stale.unread, reborn: reborn.unread, born: ids(born.left) });
   const noLaw = M.load('src/left-behind.js', anchored(SRC, "  if (!known) { closed = true; envPrune(); out.unread = 'own-unknown'; return out; }", '', 'B-69a7 the own-chain law'), 'nolaw');
-  const rl = await noLaw.leftBehind({ mark: C, ageMs: TURN_AGE, own: [9510], records: [], procRoot: fresh, now: NOW });
+  const rl = await noLaw.leftBehind({ mark: C, ageMs: TURN_AGE, own: [9510], records: [], procRoot: fresh, now: NOW, maxMs: CEIL });
   ok(rl.left.some((x) => x.pid === 9501) && rl.left.some((x) => x.pid === 9503), '① RED CONTROL (no own-chain law): the conversation\'s own dtach master and CLI are named as leftovers', ids(rl.left));
   const noWalk = M.load('src/left-behind.js', anchored(SRC, "        if (k && ((await env(q)) || {}).mark !== true) break;\n        ownSet.add(q);", "        if (k) break;\n        ownSet.add(q);", 'B-69a7 the marked-ancestor walk'), 'nowalk');
-  const rw = await noWalk.leftBehind({ mark: C, ageMs: TURN_AGE, own: [9510], records: [META], procRoot: fresh, now: NOW });
+  const rw = await noWalk.leftBehind({ mark: C, ageMs: TURN_AGE, own: [9510], records: [META], procRoot: fresh, now: NOW, maxMs: CEIL });
   ok(rw.left.some((x) => x.pid === 9501), '① RED CONTROL (no marked-ancestor walk): the dtach master is named as a leftover', ids(rw.left));
 }
 console.log('— ① a read stuck in the kernel: cut at its bound; the environ reads never hold more than their slots');
 {
   const stuck = (n) => fakeProc([{ pid: 9300, comm: 'holder', start: BEFORE, ppid: 1, env: [MARK] }, { pid: 9700 + n, comm: 'stuck', start: AFTER, ppid: 1, fifo: true }]);
   const a = stuck(1), b = stuck(2);
-  const ra = await LB.leftBehind({ ...READ, procRoot: a, maxMs: 300 });   // it RETURNS while the FIFO is still unreleased
+  const holds = (n) => (r) => r.scan.scanned > 0 && LB.envSlotsBusy() === n;   // past the chain's own walk (its ordinary read gave its slot back): what is held now is the stuck read's
+  const ra = await cutRead(holds(1), (maxMs) => LB.leftBehind({ ...READ, procRoot: a, maxMs }), 300);   // it RETURNS while the FIFO is still unreleased
   const before = JSON.stringify(ra);
-  const rb = await LB.leftBehind({ ...READ, procRoot: b, maxMs: 300 });
+  // THE RED RUN'S SHAPE, planted (6eb986f13, UTC zone: b's scan {scanned 0, total 2, cut}, one slot busy): a bound over before the read began
+  const early = await LB.leftBehind({ ...READ, procRoot: b, maxMs: 0 }), asked = [];
+  const third = await cutRead((k) => k === 3, async (maxMs) => asked.push(maxMs), 300), never = await cutRead(() => false, async (maxMs) => maxMs, 300);
+  ok(early.scan.cut === true && early.scan.scanned === 0 && early.scan.total === 2 && LB.envSlotsBusy() === 1 && !holds(2)(early) && third === 3 && asked.join() === '300,600,1200' && never === 9600, '① RED CONTROL (a read whose bound was over before it began): it is cut and holds no slot — not the fact, so never judged; such a read is asked again with twice the time, and given up under the ceiling', { early: early.scan, busy: LB.envSlotsBusy(), asked, never });
+  const rb = await cutRead(holds(2), (maxMs) => LB.leftBehind({ ...READ, procRoot: b, maxMs }), 300);
+  ok(LB.ENV_SLOTS === 2 && holds(2)(rb), '① FORMED: both stuck reads had opened their file when they were cut — the two slots are really held (never judged off a read cut before it began)', { a: ra.scan, b: rb.scan, busy: LB.envSlotsBusy() });
   ok(ra.scan.cut === true && rb.scan.cut === true && LB.envSlotsBusy() === LB.ENV_SLOTS, '① an environ read that never returns (a FIFO standing in for a lock a stuck thread holds) CUTS the read at its bound — and keeps its slot while the kernel holds it', { a: ra.scan, b: rb.scan, busy: LB.envSlotsBusy() });
-  const rc = await LB.leftBehind({ ...READ, procRoot: root, maxMs: 300 });
+  let queued = false;
+  const rc = await cutRead(() => queued, async (maxMs) => {
+    const look = setInterval(() => { if (LB.envSlotsWaiting() > 0) queued = true; }, 5);
+    try { return await LB.leftBehind({ ...READ, procRoot: root, maxMs }); } finally { clearInterval(look); }
+  }, 300);
+  ok(queued, '① FORMED: the third read was seen waiting for a slot before it was cut', { scan: rc.scan, busy: LB.envSlotsBusy() });
   ok(rc.scan.cut === true && rc.left.length === 0 && LB.envSlotsWaiting() === 0, '① with every environ slot held by the kernel, the next read takes none — cut, said «could not be read» (never a third pool thread), and its waiter is dropped at its close', { scan: rc.scan, waiting: LB.envSlotsWaiting() });
-  for (const f of fifos) release(f);
-  for (let k = 0; k < 100 && LB.envSlotsBusy() > 0; k++) await sleep(10);
+  await freed();
   const rd = await LB.leftBehind({ ...READ, procRoot: root });
   ok(LB.envSlotsBusy() === 0 && ids(rd.left) === '9101,9102' && JSON.stringify(ra) === before, '① released, the slots come back and the next read answers; a late answer changed nothing returned', { busy: LB.envSlotsBusy(), left: ids(rd.left) });
 }
@@ -205,7 +224,7 @@ console.log('— ③ the hub\'s one read after a settled Stop');
   ok(BSRC.includes("function setTurnBy(session, v) { const f = { ...v, at: Date.now(), step: wallStep() }; session._turnBy = f; return f; }") && BSRC.includes("...(Number.isFinite(fact.step) ? { step: fact.step } : {})"), '③ the turn\'s opening samples the step (session-brain setTurnBy), and the opener\'s verdict keeps it (source pin)');
   // the REAL read through the door over the fresh chain: no meta file of the conversation's ⇒ said «could not be read», no door
   said.length = 0;
-  const realRead = (o) => LB.leftBehind({ ...o, procRoot: fresh, now: NOW });
+  const realRead = (o) => LB.leftBehind({ ...o, procRoot: fresh, now: NOW, maxMs: CEIL });
   const f1 = sess({ pty: { pid: 9510 }, _childPid: undefined });
   const unknown = await DOOR.afterStop(f1, 'sess-lb-3', { broadcastToSession: bcast, now, buffersDir: BUF, read: realRead });
   ok(!!unknown && unknown.unread === 'own-unknown' && unknown.door === false && unknown.left.length === 0 && !f1._leftBehind && said.length === 1, '③ a FIRST-TURN Stop before the wrapper\'s record is read (the CLI pid learned seconds later): «could not be read», nothing named, NO door', unknown);
@@ -247,34 +266,40 @@ console.log('— ④ real processes and the End door');
     const file = path.join(ROOT, 'job-child.pid');
     const holderCode = "const c = require('child_process').spawn(process.execPath, ['-e', 'setTimeout(() => {}, 30000)'], { env: { ...process.env, CLAUDE_WEBUI_SESSION_ID: process.argv[1] }, stdio: 'ignore' }); const s = require('fs').readFileSync('/proc/' + c.pid + '/stat', 'utf8'); require('fs').writeFileSync(process.argv[2], c.pid + ' ' + s.slice(s.lastIndexOf(')') + 2).split(' ')[19]); setTimeout(() => {}, 30000);";
     const holder = held(execFileSync(process.execPath, ['-e', `const c = require('child_process').spawn(process.execPath, ['-e', ${JSON.stringify(holderCode)}, ${JSON.stringify(id)}, ${JSON.stringify(file)}], { detached: true, stdio: 'ignore' }); c.unref(); const s = require('fs').readFileSync('/proc/' + c.pid + '/stat', 'utf8'); console.log(c.pid + ' ' + s.slice(s.lastIndexOf(')') + 2).split(' ')[19]);`], { env: { PATH: process.env.PATH } }));
-    for (let k = 0; k < 100 && !(fs.existsSync(file) && fs.readFileSync(file, 'utf8').includes(' ')); k++) await sleep(20);
+    if (!(await until(() => fs.existsSync(file) && fs.readFileSync(file, 'utf8').includes(' ')))) throw new Error('④ NOT FORMED: the job\'s holder never wrote its child\'s pid');
     const child = held(fs.readFileSync(file, 'utf8'));
     return { holder, child };
   };
   const alive = (p) => { try { process.kill(p, 0); return true; } catch { return false; } };
   const NODE = path.basename(process.execPath);   // the planted processes run THIS node: named by its base name on every Node (Node 24 calls its main thread «MainThread»)
   const row = (p) => { const s = LB.statOf(fs.readFileSync(`/proc/${p}/stat`, 'utf8')); return { pid: p, start: s.start, comm: s.comm }; };   // the row as the read would list it
+  // it runs its own program with its own mark and has come to rest (state S: never read while the disk still brings its program in, D)
+  const started = (p, mk) => { try { return fs.readFileSync(`/proc/${p}/environ`, 'latin1').split('\0').includes(mk) && LB.statOf(fs.readFileSync(`/proc/${p}/stat`, 'utf8')).state === 'S'; } catch { return false; } };
+  // a person's press: a row it could not read inside its bound stays listed and is said — the person presses again
+  const press = async (session, o) => { let r = await DOOR.endLeft(session, { by: { kind: 'human' }, ...o }); for (let k = 0; k < 8 && r.ok && r.unread; k++) r = await DOOR.endLeft(session, { by: { kind: 'human' }, ...o }); return r; };
   let off = () => { };
+  const began = Date.now(), age = () => Math.max(5000, Date.now() - began + 1000);   // the turn began before its first process, however long their starts took
   try {
     const cli = run({ CLAUDE_WEBUI_SESSION_ID: id });   // the conversation's own CLI, known by its record
     const mine = run({ CLAUDE_WEBUI_SESSION_ID: id }), theirs = run({ CLAUDE_WEBUI_SESSION_ID: `${id}-other` });
     const job = await runJob();
     off = PI.keepOut('left-behind-test-job', () => [[job.holder, 0]]);
-    await sleep(150);
-    const r = await LB.leftBehind({ mark, ageMs: 5000, keep: PI.keptOut([]), recordPids: [cli] });
+    const up = () => [[cli, mark], [mine, mark], [theirs, `${mark}-other`], [job.child, mark]].map(([p, mk]) => started(p, mk));
+    ok(await until(() => up().every(Boolean)), '④ FORMED: the four real processes have started, each with its own mark (the conversation\'s CLI, the leftover, another conversation\'s, the job\'s child)', up());
+    const r = await LB.leftBehind({ mark, ageMs: age(), keep: PI.keptOut([]), recordPids: [cli], maxMs: CEIL });
     ok(r.left.some((x) => x.pid === mine && x.comm === NODE) && !r.left.some((x) => x.pid === theirs || x.pid === cli), '④ a REAL detached process carrying this conversation\'s mark is found, named by its program (this suite\'s own node); another conversation\'s is not, nor the conversation\'s own recorded CLI', { left: r.left, scan: r.scan });
     ok(!r.left.concat(r.kept).some((x) => x.pid === job.child) && r.scan.held >= 1, '④ a REAL hub job\'s child carrying the SAME mark is never named — held out by the hub\'s own record of the job, never by a name', { left: r.left, job });
     const noHeld = M.load('src/left-behind.js', anchored(SRC, "    if (by === 'held') { put(() => { out.scan.held++; }); return; }\n", '', 'B-69a7 the held exclusion (real)'), 'noheld-real');
-    const rh = await noHeld.leftBehind({ mark, ageMs: 5000, keep: PI.keptOut([]), recordPids: [cli] });
+    const rh = await noHeld.leftBehind({ mark, ageMs: age(), keep: PI.keptOut([]), recordPids: [cli], maxMs: CEIL });
     ok(rh.left.some((x) => x.pid === job.child), '④ RED CONTROL (no hub-held exclusion): the real job\'s child IS named', ids(rh.left));
     const session = { _leftBehind: [{ at: 7, mark, rows: [row(mine)] }] };
     const refused = await DOOR.endLeft(session, { by: null, at: 7 });
     const paired = await DOOR.endLeft({ host: 'h-2', _leftBehind: session._leftBehind }, { by: { kind: 'human' }, at: 7 });   // no machines given: not reachable
     const wrongLine = await DOOR.endLeft(session, { by: { kind: 'human' }, at: 8 });
     ok(refused.reason === 'not-the-person' && paired.reason === 'unreachable' && wrongLine.reason === 'nothing-listed' && session._leftBehind.length === 1, '④ a press that is not a person\'s is refused by name (not-the-person); a paired machine this hub cannot reach ends nothing here (unreachable); a line with no list here ends nothing', { refused, paired, wrongLine });
-    const heldPress = await DOOR.endLeft({ _leftBehind: [{ at: 9, mark, rows: [row(job.child)] }] }, { by: { kind: 'human' }, at: 9, graceMs: 200 });
+    const heldPress = await press({ _leftBehind: [{ at: 9, mark, rows: [row(job.child)] }] }, { at: 9, graceMs: 200 });
     ok(heldPress.ok && heldPress.held === 1 && heldPress.gone === 0 && heldPress.ended.length === 0 && alive(job.child), '④ a listed pid the hub holds AT THE PRESS (a job\'s) is never signalled — the held fence is applied again, and it is said as held, never «already ended»', heldPress);
-    const reused = await DOOR.endLeft({ _leftBehind: [{ at: 1, mark, rows: [{ pid: mine, start: 1, comm: 'node' }] }] }, { by: { kind: 'human' }, at: 1, graceMs: 200 });
+    const reused = await press({ _leftBehind: [{ at: 1, mark, rows: [{ pid: mine, start: 1, comm: 'node' }] }] }, { at: 1, graceMs: 200 });
     ok(reused.ok && reused.gone === 1 && reused.ended.length === 0 && alive(mine), '④ a listed pid whose start time is not the one read (a reused pid) is NEVER signalled (counted gone)', reused);
     // the press's own re-check: a row that cannot be read again stays listed and is said; a failed press keeps its list; one press at a time
     const sUn = { _leftBehind: [{ at: 3, mark, rows: [row(mine)] }] };
@@ -282,32 +307,36 @@ console.log('— ④ real processes and the End door');
     ok(unreadPress.ok && unreadPress.unread === 1 && unreadPress.ended.length === 0 && Array.isArray(sUn._leftBehind) && sUn._leftBehind[0].rows.length === 1 && alive(mine), '④ a row that cannot be read again at the press is NOT ended, stays listed, and is said (press again)', { unreadPress, list: sUn._leftBehind });
     const failPress = await DOOR.endLeft(sUn, { by: { kind: 'human' }, at: 3, end: async () => { throw new Error('boom'); }, still: async (rw) => ({ pid: rw.pid, starttime: rw.start, comm: rw.comm }) });
     ok(failPress.ok === false && failPress.reason === 'press-failed' && Array.isArray(sUn._leftBehind) && sUn._leftBehind[0].rows.length === 1 && alive(mine), '④ a press that fails is SAID (press-failed) and keeps its list — a second press still finds it', { failPress, list: sUn._leftBehind });
-    let freeEnd = null;
-    const slow = DOOR.endLeft(sUn, { by: { kind: 'human' }, at: 3, still: async (rw) => ({ pid: rw.pid, starttime: rw.start, comm: rw.comm }), end: () => new Promise((res) => { freeEnd = () => res({ ended: [], left: [], stale: 0 }); }) });
-    await sleep(20);
+    let ending = false, freeEnd = null;
+    const gate = new Promise((res) => { freeEnd = () => res({ ended: [], left: [], stale: 0 }); });
+    const slow = DOOR.endLeft(sUn, { by: { kind: 'human' }, at: 3, still: async (rw) => ({ pid: rw.pid, starttime: rw.start, comm: rw.comm }), end: () => { ending = true; return gate; } });
+    ok(await until(() => ending), '④ FORMED: the first press is under way (its end is asked and has not answered) when the second is made');
     const second = await DOOR.endLeft(sUn, { by: { kind: 'human' }, at: 3 });
-    if (freeEnd) freeEnd();
+    freeEnd();
     await slow;
     ok(second.ok === false && second.reason === 'already-pressed', '④ one press at a time on a line: a second press while the first runs is said (already-pressed)', second);
     const budgets = [];
     await DOOR.endLeft({ _leftBehind: [{ at: 4, mark, rows: [row(mine), row(theirs)] }] }, { by: { kind: 'human' }, at: 4, still: async (rw, mk, o) => { budgets.push(o.maxMs); return 'gone'; } });
     ok(budgets.length === 2 && budgets.every((b) => b > 0 && b <= 1500) && budgets[1] <= budgets[0], '④ the press\'s re-checks share ONE deadline (each row gets what is left of it, never a fresh bound each)', budgets);
     const dProc = fakeProc([{ pid: 9810, comm: 'fusey', start: AFTER, ppid: 1, env: [MARK], threadD: true }]);
-    const dCheck = await LB.stillLeft({ pid: 9810, start: AFTER }, MARK, { procRoot: dProc });
+    const dCheck = await LB.stillLeft({ pid: 9810, start: AFTER }, MARK, { procRoot: dProc, maxMs: CEIL });   // «unread» by the D check, never by the bound
     const noD = M.load('src/left-behind.js', anchored(SRC, "if (s && s.state === 'D') return null; }", '}', 'B-69a7 the D-thread check'), 'nod');
-    const dMut = await noD.stillLeft({ pid: 9810, start: AFTER }, MARK, { procRoot: dProc });
+    const dMut = await noD.stillLeft({ pid: 9810, start: AFTER }, MARK, { procRoot: dProc, maxMs: CEIL });
     ok(dCheck === 'unread' && !!dMut && typeof dMut === 'object', '④ the press\'s own environ read has the scan\'s stuck check: a process with a thread in D is never read at the press («unread») — RED CONTROL: without the check it is read', { dCheck, dMut });
     const fifoProc = fakeProc([{ pid: 9800, comm: 'held', start: AFTER, ppid: 1, fifo: true }]);
-    const stuckCheck = await LB.stillLeft({ pid: 9800, start: AFTER }, MARK, { procRoot: fifoProc, maxMs: 200 });
-    for (const f of fifos) release(f);
+    await freed();
+    const stuckCheck = await cutRead(() => LB.envSlotsBusy() === 1, (maxMs) => LB.stillLeft({ pid: 9800, start: AFTER }, MARK, { procRoot: fifoProc, maxMs }), 200);
+    ok(LB.envSlotsBusy() === 1, '④ FORMED: the press\'s stuck read had opened its file when it was cut (its slot is held)', { stuckCheck, busy: LB.envSlotsBusy() });
+    await freed();
     ok(stuckCheck === 'unread', '④ the press\'s own environ read has the scan\'s stuck check and time bound: a read that never returns answers «unread», never hangs the press', stuckCheck);
-    const ended = await DOOR.endLeft(session, { by: { kind: 'human' }, at: 7, graceMs: 1000 });
-    for (let k = 0; k < 50 && alive(mine); k++) await sleep(20);
+    const ended = await press(session, { at: 7, graceMs: CEIL });
+    await until(() => !alive(mine));
     ok(ended.ok && ended.ended.includes(NODE) && !alive(mine) && alive(theirs) && alive(job.child) && alive(cli) && session._leftBehind === null, '④ «End them» (a person\'s press on its line): the listed process re-checked and ended; it says what ended; the other conversation\'s, the job\'s and the conversation\'s own untouched', ended);
     const noStart = M.load('src/left-behind.js', anchored(SRC, " || s.start !== Number(start)) { v = 'gone'; return; }", ") { v = 'gone'; return; }", 'B-69a7 the start-time check at the press'), 'nostart');
     const victim = run({ CLAUDE_WEBUI_SESSION_ID: id });
-    await sleep(150);
-    const m2 = await noStart.stillLeft({ pid: victim, start: 1 }, mark);
+    const victimUp = await until(() => started(victim, mark));
+    const m2 = await noStart.stillLeft({ pid: victim, start: 1 }, mark, { maxMs: CEIL });
+    ok(victimUp, '④ FORMED: the process the red control judges has started, with this conversation\'s mark');
     ok(!!m2 && typeof m2 === 'object' && m2.pid === victim, '④ RED CONTROL (no start-time check at the press): a row with the wrong start time passes the re-check', m2);
   } finally {
     off();
