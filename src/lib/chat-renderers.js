@@ -9,7 +9,8 @@ import { sanitizeHtml } from './safe-html.js'; // THE one sanitizer for agent / 
 import { mountDiagrams } from './mermaid-render.js'; // lane chat-mermaid: THE one door that draws a ```mermaid fence (self-hosted, sanitized)
 import { mountChatPictures, pictureOrigin } from './md-images.js'; // r5721 unit two (主开发 r5882): a message's pictures, from the conversation's folder
 import { diagramFences, mayHoldDiagram, isMermaidLang } from './mermaid-model.js';
-import { escHtml, copyText, showContextMenu, showToast, absUrl, onOutsidePress, fetchJson, pressSays, formatSize } from './utils.js';
+import { escHtml, copyText, showContextMenu, showToast, absUrl, onOutsidePress, fetchJson, pressSays, formatSize, createModalShell } from './utils.js';
+import { pressVerdict } from './press-arm.js'; // B-54e3 unit 6: a box opened under a press — its Allow counts once it sat still
 import { routeErrorText } from './channel-words.js'; // B-f37d C4a: a stored id under older mail not read is said by its own code
 import { sandboxCardWords, afterErrorWords, noticeWords } from './notice-words.js'; // lane lg-providers (r6384): the command sandbox card in the reader's language
 import { poolMarkUnsavedWords, jumpNoticeWords } from './notice-words.js'; // B-4373 unit C: a conversation's pool mark not saved, in the reader's language
@@ -2014,6 +2015,35 @@ class ChatRenderers {
       }
     }
     for (const c of [...box.children]) if (!keep.has(c.dataset.requestId)) c.remove();
+  }
+
+  /**
+   * A HELPER'S ASK WITH NO CARD IN THIS CONVERSATION (B-54e3 unit 6): where the waiting chip and its For-you item lead — the same block as
+   * on a helper's card (the whole request, THE ONE permission card), answered the same way. A fresh copy at each opening: a press marks the
+   * ask, and one whose answer never arrived is listed still, so its buttons come back. `waits` = the view's list still holds it, asked after
+   * each frame of this conversation: the box closes when it does not, and says so when it was not answered here. → true (it opened)
+   */
+  openHeldAsk(held, waits) {
+    const ask = { ...held, resolved: null };
+    let off = null;
+    const { overlay, body, close } = createModalShell({ id: 'held-ask-dialog', title: t('A helper needs your approval'), bodyClass: 'held-ask-body', minWidth: 'min(460px, 92vw)', escapeToClose: true, onClose: () => off?.(), kind: 'decision' }); // decision: Allow or Deny — the helper is paused until one is pressed
+    const why = document.createElement('div');
+    why.className = 'held-ask-why';
+    why.textContent = t('Its card is not in this conversation, so you answer it here.');
+    const el = document.createElement('div');
+    el.innerHTML = '<div class="chat-tool-use"></div>';
+    body.append(why, el);
+    this.renderHelperAsks(el, { helperAsks: [ask] });
+    const since = performance.now();   // it opened under a press: an Allow counts once it sat still (press-arm), a Deny always
+    body.addEventListener('click', (e) => {
+      const b = e.target.closest('.chat-perm-btn');
+      if (b && !b.classList.contains('chat-perm-deny') && !pressVerdict({ since, now: performance.now() }).ok) { e.stopPropagation(); showToast(t('That Allow moved under the pointer just now — read it, then press it again')); }
+    }, true);
+    off = this.ws.onGlobal((m) => {
+      if (!overlay.isConnected) { off(); return; }   // replaced by a newer opening (the same id), or taken off the page
+      if (m.sessionId === this.sessionId) setTimeout(() => { if (!overlay.isConnected || waits()) return; if (!ask.resolved) showToast(t('This question is no longer waiting for an answer')); close(); }, 0);
+    });
+    return true;
   }
 
   /**

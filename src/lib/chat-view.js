@@ -7568,8 +7568,10 @@ class ChatView {
       await this.jumpToIndex(a.msgIndex); // stamps this press as it STARTS (its _noteUserNav)
       el = this._askElement(a);
     }
-    if (!el) {
-      // no list (an older server) — the first unanswered card on screen, if any
+    // B-54e3 unit 6: a question with no card here (its row carries the ask itself) opens in a box of its own, with its buttons
+    if (!el && a && a.ask) return this._renderers.openHeldAsk(a.ask, () => (this._pendingAsks || []).some((x) => String(x.requestId) === String(a.requestId)));
+    if (!el && !a) {
+      // no list (an older server) — the first unanswered card on screen, if any. Never for a listed one: that card is ANOTHER question's Allow
       el = this._messageList.querySelector('.chat-helper-ask.pending') || [...this._messageList.querySelectorAll('.chat-permission-inline')].find((x) => x.querySelector('.chat-perm-btn')) || null;
     }
     if (!el) { showToast(t('Nothing to answer is on screen — the request may have been settled already')); return false; }

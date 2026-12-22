@@ -29,6 +29,10 @@
 //      as 2.1.328 does a late one — the crossing cancel (takes_late_allow) then system/late_allow_not_run: the card reads
 //      «Allowed too late — not run», never «Allowed» as if done (the a117cebb8 release read «✓ Allowed»; the fast twin and its
 //      red control: test-helper-ask ⑱h)
+//   C9 A QUESTION WITH NO CARD (row B-54e3 unit 6): a helper's own helper asks — its call is in the other helper's window, never in
+//      this list — while a younger question of another helper has its card on screen: a real click on the chip opens the older
+//      one's own box (its command, Allow), never lands on the other's card; Allow there answers it once, the box closes, the other
+//      question still waits
 //   C7 CONTROL: the same page on the PRE-LANE normalizer (the helper branch removed
 //      in the scratch worktree) — the chip still says "waiting for you" and there is
 //      NO card to click anywhere (the studies' state); the leg can go red
@@ -88,11 +92,13 @@ const helpers = {
   B: { call: 'toolu_ui_B', agent: 'a51a0000000000bb', desc: 'Fetch title of example.org', tool: 'Bash', toolId: 'toolu_ui_WB', input: { command: 'curl -s https://example.org | grep -o "<title>.*</title>"', description: 'Fetch example.org and extract title tag' }, req: 'req-ui-B', suggest: [{ type: 'addRules', rules: [{ toolName: 'Bash', ruleContent: 'curl -s https://example.org' }], behavior: 'allow', destination: 'localSettings' }], bg: true },
   C: { call: 'toolu_ui_C', agent: 'a51a0000000000cc', desc: 'Read the README (foreground)', tool: 'Bash', toolId: 'toolu_ui_WC', input: { command: 'cat README.md', description: 'Read the readme' }, req: 'req-ui-C', suggest: [], bg: false },
   D: { call: 'toolu_ui_D', agent: 'a51a0000000000dd', desc: 'List the files (background)', tool: 'Bash', toolId: 'toolu_ui_WD', input: { command: 'ls -la /tmp', description: 'List files' }, req: 'req-ui-D', suggest: [], bg: true },
+  E: { call: 'toolu_ui_E', agent: 'a51a0000000000ee', desc: 'Count the files (a helper of a helper)', tool: 'Bash', toolId: 'toolu_ui_WE', input: { command: 'ls | wc -l', description: 'Count files' }, req: 'req-ui-E', suggest: [], bg: true },
+  F: { call: 'toolu_ui_F', agent: 'a51a0000000000ff', desc: 'Look after the files', tool: 'Bash', toolId: 'toolu_ui_WF', input: { command: 'du -sh .', description: 'Size of the folder' }, req: 'req-ui-F', suggest: [], bg: true },
 };
-const launch = (h) => {
-  asst([{ type: 'tool_use', id: h.call, name: 'Agent', input: { description: h.desc, subagent_type: 'general-purpose', prompt: 'do it', ...(h.bg ? { run_in_background: true } : {}) } }]);
+const launch = (h, under = null) => {
+  asst([{ type: 'tool_use', id: h.call, name: 'Agent', input: { description: h.desc, subagent_type: 'general-purpose', prompt: 'do it', ...(h.bg ? { run_in_background: true } : {}) } }], under);
   out({ type: 'system', subtype: 'task_started', task_id: h.agent, tool_use_id: h.call, description: h.desc, subagent_type: 'general-purpose', is_backgrounded: h.bg, spawn_depth: 1, task_type: 'local_agent', prompt: 'do it', uuid: U() });
-  if (h.bg) user([{ tool_use_id: h.call, type: 'tool_result', content: ackText(h.agent) }]);
+  if (h.bg) user([{ tool_use_id: h.call, type: 'tool_result', content: ackText(h.agent) }], under);
 };
 const ask = (h) => {
   asst([{ type: 'tool_use', id: h.toolId, name: h.tool, input: h.input }], h.call, { subagent_type: 'general-purpose', task_description: h.desc });
@@ -149,6 +155,12 @@ process.stdin.on('data', (d) => {
         asst([{ type: 'tool_use', id: 'toolu_ui_L', name: 'Bash', input: { command: 'make release', description: 'Cut the release' } }]);
         state('requires_action');
         out({ type: 'control_request', request_id: 'req-ui-L', request: { subtype: 'can_use_tool', tool_name: 'Bash', display_name: 'Bash', input: { command: 'make release', description: 'Cut the release' }, description: 'Cut the release', permission_suggestions: [], tool_use_id: 'toolu_ui_L' } });
+      } else if (userN === 4) {
+        // C9: F is on the parent's list, E is F's own helper (its call rides F's records); E asks first, then F
+        launch(helpers.F); launch(helpers.E, helpers.F.call);
+        turnEnd('A helper is at work.');
+        setTimeout(() => { ask(helpers.E); pending.add('E'); }, 300);
+        setTimeout(() => { ask(helpers.F); pending.add('F'); }, 700);
       } else if (/stop/i.test(JSON.stringify(m.message))) stopBoth();
       continue;
     }
@@ -428,6 +440,25 @@ try {
   const lateLine = `((${CARD(sid, 'toolu_ui_L')})?.querySelector('.chat-permission-resolved')?.textContent || '')`;
   check('THE FINDING: the card reads «Allowed too late — not run» (no buttons) — never «Allowed» as if done', verdictOf(await waitFor(`/Allowed too late — not run/.test(${lateLine}) && !(${CARD(sid, 'toolu_ui_L')})?.querySelector('.chat-perm-btn')`, 10000)),
     await evalJs(lateLine));
+
+  // ═══ C9 a question whose helper has no card here (row B-54e3 unit 6) ════
+  console.log('C9 a question whose helper has no card in this conversation');
+  const BOX = `document.getElementById('held-ask-dialog')`;
+  const chipWords = `((${CHIP(sid)})?.title || '')`;
+  liveWs.send(JSON.stringify({ type: 'chat-input', sessionId: sid, text: 'count the files with a helper' }));
+  check('C9 the younger question has its card in the parent chat, the older one has none', verdictOf(await waitFor(`!!(${ROW(sid, 'req-ui-F')})?.querySelector('.chat-perm-allow') && !(${ROW(sid, 'req-ui-E')})`, 15000)));
+  check('C9 the chip counts both, the one with no card first', verdictOf(await waitFor(`/^2 approvals are waiting \\(A helper, Helper “Look after the files”\\)/.test(${chipWords})`, 8000)), await evalJs(chipWords));
+  check('C9 a real click on the chip', verdictOf(await realClickEl(CHIP(sid))));
+  check('THE FINDING C9: the older question opens in a box of its own — its command, Allow and Deny — and the other question\'s card is not what the press lands on',
+    verdictOf(await waitFor(`(() => { const b = ${BOX}, f = ${ROW(sid, 'req-ui-F')}; return !!b && b.textContent.includes('ls | wc -l') && !!b.querySelector('.chat-perm-allow') && !!b.querySelector('.chat-perm-deny') && !!f && !f.classList.contains('chat-ask-flash'); })()`, 8000)),
+    await evalJs(`(${BOX})?.textContent?.slice(0, 300) || null`));
+  await sleep(1000); // an Allow counts once it sat still (press-arm, 700 ms)
+  check('C9 a real click on Allow in the box', verdictOf(await realClickEl(`(${BOX})?.querySelector('.chat-perm-allow')`)));
+  const gotE = await waitResponses('req-ui-E');
+  check('THE FINDING C9: the agent gets that answer, once', gotE.length === 1 && gotE[0].response?.response?.behavior === 'allow', gotE);
+  check('C9 the box closes and the chip names the other question alone', verdictOf(await waitFor(`!(${BOX}) && /^Helper “Look after the files” needs your approval to use Bash/.test(${chipWords})`, 8000)), await evalJs(`[!!(${BOX}), ${chipWords}]`));
+  check('C9 the other question was never answered and still has its buttons', responsesFor('req-ui-F').length === 0 && verdictOf(await evalJs(`!!(${ROW(sid, 'req-ui-F')})?.querySelector('.chat-perm-allow')`)), responsesFor('req-ui-F'));
+  check('C9 a real click on its Allow, and nothing waits', verdictOf(await realClickEl(`(${ROW(sid, 'req-ui-F')})?.querySelector('.chat-perm-allow')`)) && (await waitResponses('req-ui-F')).length === 1 && verdictOf(await waitFor(`!(${CHIP(sid)})`, 8000)));
   check('no page error during the run', pageErrors.length === 0, pageErrors);
   try { liveWs.send(JSON.stringify({ type: 'kill', sessionId: sid })); } catch {}
 

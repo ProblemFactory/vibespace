@@ -309,6 +309,7 @@ export const EXCUSE_BY_FILE = {
 };
 /** Keys whose words are their own (more precise than their file's). */
 export const EXCUSES = {
+  'dialog:held-ask-dialog': 'needs a live conversation whose helper asks with no card in its list (row B-54e3 unit 6) — opened by the waiting chip or that question\'s For-you item; test-helper-ask-ui C9 draws it',
   'dialog:pool-terminal-move-dialog': 'needs a pool whose terminal conversation keeps billing paid overage and its For-you notice — opened by «Move now…» on that item (B-ca30 unit 2); test-pool-pin-all-chrome draws it (§P2–§P4), on a phone too',
   'dialog:connection-sign-in': 'needs a declared connection and its live sign-in (row B-2565 U2) — the seeded hub declares none (its switch is off by default); opened by the For-you card\'s door',
   'dialog:connection-who-dialog': 'needs a declared connection (row B-2565 U4) — the seeded hub declares none (its switch is off by default); opened by «Choose…» on its row of the Connections dialog',

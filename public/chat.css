@@ -698,6 +698,10 @@
 .chat-helper-ask-tool { color: var(--text-secondary); font-weight: 600; }
 .chat-helper-ask .chat-permission-inline { margin: 6px 0 0; }
 .chat-helper-ask-settled { font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* …and one with no card in the conversation, in a box of its own (B-54e3 unit 6): the box's title says who asks */
+.held-ask-body .chat-helper-ask-head { display: none; }
+.held-ask-body .chat-tool-use { margin: 0; }
+.held-ask-why { font-size: 12px; color: var(--text-secondary); margin-bottom: 8px; }
 .chat-agent-stopped { color: var(--text-secondary); font-size: 12px; padding: 2px 0; }
 /* WHAT THIS CONVERSATION ASKS OF YOU (lane chat-needs-you-card — S1's law generalized: answerable where it appears): a For-you
    item this conversation filed or that addresses it, as a card inside the record that filed it. Its row is THE For-you row

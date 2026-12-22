@@ -381,10 +381,11 @@ function helperLabelOf(card) {
 function chipAsksOf(session) {
   try { const mm = session && session._normalizer; return mm ? (typeof mm.pendingAsks === 'function' ? mm.pendingAsks() : pendingAsksOf(mm.messages, { indexOf: (m, k) => (typeof mm.posOf === 'function' ? mm.posOf(k) : k) })) : []; } catch { return []; }   // E8 cut (i): msgIndex a position
 }
-/** `held` (B-54e3 unit 6) = a helper's asks whose call card is not in the list: a row all the same, with no card to go to (`msgId` null). */
+/** `held` (B-54e3 unit 6) = a helper's asks whose call card is not in the list: a row all the same, with no card to go to (`msgId` null) —
+ *  so it carries the ask itself (`ask`: what a card would hold), and the chip opens it with its buttons. */
 function pendingAsksOf(messages, { indexOf = null, held = null } = {}) {
   const out = [];
-  for (const a of held || []) if (isWaiting(askState(a, null))) out.push({ kind: 'helper', requestId: a.requestId, toolName: a.toolName || null, target: askTarget(a), label: '', msgId: null, msgIndex: null, toolUseId: a.toolUseId || null, parentToolUseId: a.parentToolUseId || null, agentId: a.agentId, at: Number(a.at) || 0 });
+  for (const a of held || []) if (isWaiting(askState(a, null))) out.push({ kind: 'helper', requestId: a.requestId, toolName: a.toolName || null, target: askTarget(a), label: '', msgId: null, msgIndex: null, toolUseId: a.toolUseId || null, parentToolUseId: a.parentToolUseId || null, agentId: a.agentId, at: Number(a.at) || 0, ask: a });
   if (!Array.isArray(messages)) return out;
   for (let k = 0; k < messages.length; k++) {
     const m = messages[k];
@@ -501,7 +502,9 @@ function inboxItemFor(ask, { label = '', sessionId = null } = {}) {
   const text = label ? `Helper “${label}” needs your approval to use ${tool}` : `A helper needs your approval to use ${tool}`;
   const subject = inboxSubjectText(ask, tool);
   const block = subject.split('\n').length > 2 ? subject + '\n' : subject; // a multi-line request stands apart from the words below it
-  const detail = `${block}The helper is paused until you answer. Open the conversation and use Allow or Deny on the helper's card (the “waiting for you” chip at the bottom of the chat jumps to it).`;
+  const how = ask && ask.msgId === null ? 'press the “waiting for you” chip at the bottom of the chat: the request opens there with Allow and Deny'   // B-54e3 unit 6: a question with no card
+    : 'use Allow or Deny on the helper\'s card (the “waiting for you” chip at the bottom of the chat jumps to it)';
+  const detail = `${block}The helper is paused until you answer. Open the conversation and ${how}.`;
   return {
     text, detail,
     i18n: { text: label ? { key: i18nKey('Helper “{name}” needs your approval to use {tool}'), params: { name: label, tool } } : { key: i18nKey('A helper needs your approval to use {tool}'), params: { tool } } },

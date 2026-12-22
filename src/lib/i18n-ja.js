@@ -7259,6 +7259,7 @@ export default {
   "Stopped before it finished": "完了する前に停止されました",
   "The helper failed": "ヘルパーが失敗しました",
   "Nothing to answer is on screen — the request may have been settled already": "画面上に回答が必要なものはありません — すでに処理済みの可能性があります",
+  "Its card is not in this conversation, so you answer it here.": "この会話にはそのカードがないため、ここで回答します。", // B-54e3 unit 6: a helper's question with no card
   // lane S1 verify r1: a stale answer is refused with a word
   "Already answered — allowed. Nothing was sent.": "すでに回答済み — 許可。今回は何も送信されていません。",
   "Already answered — denied. Nothing was sent.": "すでに回答済み — 拒否。今回は何も送信されていません。",

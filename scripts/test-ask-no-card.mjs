@@ -18,13 +18,14 @@
 //   ⑫ questions of the same words, one adopted meanwhile: the one still waiting keeps an item, one item each, none before its minute
 //   ⑬ the bounds: a settled question makes room before a waiting one; the kept ends are the newest hundred
 //   ⑭ a helper's own helper: its window, opened after the question, shows the buttons and hears of the answer and of a withdrawal
+//   ⑮ the press on the chip or the For-you item: it opens in a box of its own with its buttons, never on another question's card
 // RED CONTROLS: each scene is run again over a copy of the product with ONE edit, and the leg it holds must read otherwise there.
 // PURE of processes: no child, no network, no real CLI; the time is a parameter, never waited for.
 import { scratch, anchored } from './scratch.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { mutantCopies } from './mutant-copy.mjs';
 import { checker } from './lib/check.mjs';
 
@@ -48,7 +49,39 @@ function copyOf(tag, edit) {
   const mm = M.write(MANAGER, anchored(text(MANAGER), "require('./helper-ask.js')", at(h), tag), tag);
   const n = M.write(GATE, anchored(anchored(text(GATE), "require('./message-manager')", at(mm), tag), "require('./helper-ask.js')", at(h), tag), tag);
   const ha = M.write(DOOR, anchored(anchored(text(DOOR), "require('../helper-ask.js')", at(h), tag), "require('../normalizers')", at(n), tag), tag);
-  return { H: require(h), MM: require(mm).MessageManager, N: require(n), HA: require(ha) };
+  return { H: require(h), MM: require(mm).MessageManager, N: require(n), HA: require(ha), P: pageOf(text) };
+}
+
+// ── the page: its two methods by their own text (its files are modules over a document), over a stand-in page ──
+const VIEW = 'src/lib/chat-view.js', DRAW = 'src/lib/chat-renderers.js';
+const PRESS_NAMES = ['t', 'showToast', 'setTimeout', 'createModalShell', 'pressVerdict', 'document', 'performance'];
+/** one method of a page class → (its names' values) => { [name]: the method } */
+function methodOf(src, head) {
+  const a = src.indexOf(`\n  ${head}`), b = a < 0 ? -1 : src.indexOf('\n  }\n', a);
+  if (a < 0 || b < 0) throw new Error(`no method «${head}» in the page's source`);
+  return new Function(...PRESS_NAMES, `return ({${src.slice(a, b + 5)}});`);
+}
+const pageOf = (text) => ({ jump: methodOf(text(VIEW), 'async jumpToPendingAsk('), box: methodOf(text(DRAW), 'openHeldAsk(') });
+REAL.P = pageOf(read);
+const { pressVerdict } = await import(pathToFileURL(path.join(REPO, 'src/lib/press-arm.js')).href);
+/** a page that shows conversation `w`: what it was told, what the press landed on, its boxes, its sentences */
+function page(K, w) {
+  const p = { clock: 0, boxes: [], landed: [], toasts: [], hears: [] };
+  const node = () => ({ append() { }, addEventListener(_, fn) { this.click = fn; } });
+  const shell = (opts) => {
+    for (const b of p.boxes) b.overlay.isConnected = false;   // one id, one box: the older one is taken off the page (its onClose never runs)
+    const b = { title: opts.title, kind: opts.kind, overlay: { isConnected: true }, body: node(), close() { if (b.overlay.isConnected) { b.overlay.isConnected = false; opts.onClose(); } } };
+    p.boxes.push(b); return b;
+  };
+  const names = [(s) => s, (s) => { p.toasts.push(s); }, (fn, ms) => { if (!ms) fn(); }, shell, pressVerdict, { createElement: node }, { now: () => p.clock }];
+  const el = (name) => ({ offsetWidth: 0, closest: () => null, classList: { remove() { }, add() { p.landed.push(name); } } });
+  p.view = { ...K.P.jump(...names), _pendingAsks: [], _askElement: (a) => (a && a.msgId && !a.lost ? el(a.requestId) : null), _setPinned() { }, _scrollElStable() { },
+    _messageList: { querySelector: () => el('the first one on screen'), querySelectorAll: () => [] },
+    _renderers: { ...K.P.box(...names), sessionId: w.id, ws: { onGlobal(h) { p.hears.push(h); return () => { p.hears = p.hears.filter((x) => x !== h); }; } }, renderHelperAsks(_, msg) { p.boxes.at(-1).ask = msg.helperAsks[0]; } } };
+  p.tell = (sessionId = w.id) => { if (sessionId === w.id) p.view._pendingAsks = JSON.parse(JSON.stringify(waiting(w))); for (const h of [...p.hears]) h({ type: 'msg', sessionId }); };   // over the wire: never the hub's own objects
+  p.open = () => p.boxes.filter((b) => b.overlay.isConnected).length;
+  p.click = (cls) => { let kept = true; p.boxes.at(-1).body.click({ target: { closest: () => ({ classList: { contains: (c) => c === cls } }) }, stopPropagation() { kept = false; } }); return kept; };
+  return p;
 }
 
 // ── the world: one For-you store, conversations, what their agents' stdin got ──
@@ -349,6 +382,28 @@ const SCENES = {
     o.refetch = waiting(w).map((a) => a.requestId);
     return o;
   },
+  async fifteen(K) {
+    const w = world(K), p = page(K, w), o = {}, LONE = { agent: 'a5a0000000000015' };
+    feed(w, callRec(), started(), ask('req-lone', LONE), ask('req-card', { url: 'https://example.com/b' })); p.tell();
+    o.landed = [await p.view.jumpToPendingAsk('req-lone'), p.open(), [...p.landed]];
+    const b = p.boxes[0] || {}; o.whole = b.ask ? [b.kind, b.ask.requestId, b.ask.input.url, b.ask.suggestions.length, b.ask.resolved] : null;
+    if (b.ask) { p.clock = 100; o.early = [p.click('chat-perm-allow'), p.click('chat-perm-deny'), p.toasts.length]; p.clock = 900; o.still = p.click('chat-perm-allow'); }
+    // the press was lost on its way: listed still, the box opened again has its buttons
+    if (b.ask) { b.ask.resolved = 'allowed'; await p.view.jumpToPendingAsk('req-lone'); o.again = [p.open(), p.boxes.at(-1).ask.resolved, p.toasts.length]; }
+    p.tell('conv-of-another'); p.tell(); o.stands = [p.open(), p.hears.length];
+    if (b.ask) p.boxes.at(-1).ask.resolved = 'allowed';
+    press(w, 'req-lone'); p.tell(); o.closed = [p.open(), p.hears.length, p.toasts.slice(1)];
+    await p.view.jumpToPendingAsk(); o.card = [p.open(), [...p.landed]];
+    // answered in another window while its box stands here: it closes and says so
+    const v = world(K), q = page(K, v); feed(v, ask('req-else', LONE)); q.tell(); await q.view.jumpToPendingAsk(); press(v, 'req-else'); q.tell(); o.elsewhere = [q.open(), q.toasts];
+    // a listed question whose card cannot be found is never another's; with no list at all (an older server) the first one on screen is
+    const r = page(K, v); r.view._pendingAsks = [{ kind: 'main', requestId: 'req-far', msgId: 'm-far', msgIndex: null, lost: true }]; o.lost = [await r.view.jumpToPendingAsk(), [...r.landed], r.toasts.length];
+    r.view._pendingAsks = []; o.older = [await r.view.jumpToPendingAsk(), [...r.landed]];
+    // the For-you item says the way there
+    const u = world(K); feed(u, callRec(), started(), ask('req-u', LONE), ask('req-v')); later(u, MIN + 1000);
+    o.item = ['req-u', 'req-v'].map((x) => (itemOf(u, x)[0].detail.includes('on the helper\'s card') ? 'its card' : itemOf(u, x)[0].detail.includes('the request opens there with Allow and Deny') ? 'the chip' : 'neither'));
+    return o;
+  },
 };
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 const run = async (K, name) => SCENES[name](K);
@@ -437,6 +492,16 @@ try {
   ok(r14.first === 'written' && same(r14.after, [['req-in', 'allowed'], ['req-in-two', 'cancelled']]) && r14.second === 'permission-settled' && r14.frames === 1, '⑭ answered in that window: written once, and the window is told of the answer and of the agent\'s withdrawal', r14);
   ok(same(r14.before, ['req-in-fresh']) && same(r14.refetch, []), '⑭ a fetch asked again under a fresh id is settled by its call\'s own result: nothing waits', r14);
 
+  console.log('⑮ the press on the chip, or on the For-you item, for a question with no card');
+  const r15 = await run(REAL, 'fifteen');
+  ok(same(r15.landed, [true, 1, []]) && same(r15.whole, ['decision', 'req-lone', 'https://example.com/a', 1, null]), '⑮ it opens in a box of its own, the whole request with its buttons; the card of ANOTHER question on screen is not landed on', r15);
+  ok(same(r15.early, [false, true, 1]) && r15.still === true, '⑮ an Allow pressed as the box opens answers nothing and says so, a Deny does; once it sat still it answers', r15);
+  ok(same(r15.again, [1, null, 1]) && same(r15.stands, [1, 1]), '⑮ an answer lost on its way: listed still, the box opened again has its buttons; another conversation\'s news leaves it', r15);
+  ok(same(r15.closed, [0, 0, []]) && same(r15.card, [0, ['req-card']]), '⑮ answered here, it closes without a word and listens no more; the next press lands on the question that has a card', r15);
+  ok(same(r15.elsewhere, [0, ['This question is no longer waiting for an answer']]), '⑮ answered in another window, it closes and says so', r15);
+  ok(same(r15.lost, [false, [], 1]) && same(r15.older, [true, ['the first one on screen']]), '⑮ a listed question whose card is not found is said, never another\'s; with no list (an older server) the first one on screen is, as before', r15);
+  ok(same(r15.item, ['the chip', 'its card']), '⑮ the For-you item names the way that is there: the chip that opens it, or the helper\'s card', r15);
+
   // ═══ THE RED CONTROLS ═══
   console.log('RED CONTROLS: one edit of the product each, the same scene');
   /** [the scene, what the copy lost, the edits, the facts that must read otherwise there] */
@@ -468,8 +533,15 @@ try {
     ['fourteen', 'the helper\'s id not asked of the task records at the opening', { [GATE]: [['mm.helperAskRecordsFor(parentToolUseId, helperIdOf(session, parentToolUseId))', 'mm.helperAskRecordsFor(parentToolUseId)']] }, ['seeded', 'buttons', 'after']],
     ['fourteen', 'no way back to the helper\'s window', { [GATE]: [['  return held ? held.parentToolUseId || helperParentFromTaskRecords(held.agentId, session._taskRecords) : null;', '  return null;']] }, ['after']],
     ['fourteen', 'a fetch asked again known by its call id alone', { [GATE]: [[', agentId: helperIdOf(session, parentToolUseId) }', ' }']] }, ['refetch']],
+    ['fifteen', 'the press as it was: the first card on screen', { [VIEW]: [['if (!el && a && a.ask) return', 'if (false) return'], ['if (!el && !a) {', 'if (!el) {']] }, ['landed', 'whole', 'lost']],
+    ['fifteen', 'the row without its ask', { [HELPER]: [[', ask: a });', ' });']] }, ['landed', 'whole']],
+    ['fifteen', 'an Allow that counts at once', { [DRAW]: [["if (b && !b.classList.contains('chat-perm-deny') &&", 'if (false &&']] }, ['early']],
+    ['fifteen', 'the listed ask itself marked by the press', { [DRAW]: [['const ask = { ...held, resolved: null };', 'const ask = held;']] }, ['again']],
+    ['fifteen', 'the box left standing', { [DRAW]: [['close(); }, 0);', '}, 0);']] }, ['closed', 'elsewhere']],
+    ['fifteen', 'closed without a word', { [DRAW]: [['if (!ask.resolved) showToast(', 'if (false) showToast(']] }, ['elsewhere']],
+    ['fifteen', 'the item sends to a card that is not there', { [HELPER]: [['ask && ask.msgId === null ?', 'false ?']] }, ['item']],
   ];
-  const whole = { one: r1, two: r2, three: r3, four: r4, five: r5, six: r6, seven: r7, eight: r8, nine: r9, ten: r10, eleven: r11, twelve: r12, thirteen: r13, fourteen: r14 };
+  const whole = { one: r1, two: r2, three: r3, four: r4, five: r5, six: r6, seven: r7, eight: r8, nine: r9, ten: r10, eleven: r11, twelve: r12, thirteen: r13, fourteen: r14, fifteen: r15 };
   let n = 0;
   for (const [scene, lost, edit, facts] of REDS) {
     const K = copyOf(`red-${++n}`, edit);
