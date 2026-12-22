@@ -621,6 +621,15 @@ function idleTimeoutMs(setting) {
   if (Number.isFinite(n) && n >= 0) return Math.floor(n);
   return DEFAULT_IDLE_TIMEOUT_MS;
 }
+/** 主开发 r14990 / r14991 (E), the owner's answer and «configurable»: a NAMED profile's browser that conversations hold and that no agent
+ *  has interacted with for `browser.unusedStopHours` stops by itself (its leases kept). Hours → ms: 0 = the rule is OFF; junk or a
+ *  negative value is silence, and silence takes the default (24). PURE. */
+const DEFAULT_UNUSED_STOP_HOURS = 24;
+function unusedStopMs(setting) {
+  const n = Number(setting);
+  if (setting !== null && setting !== undefined && setting !== '' && Number.isFinite(n) && n >= 0) return Math.round(n * 3600 * 1000);
+  return DEFAULT_UNUSED_STOP_HOURS * 3600 * 1000;
+}
 
 // ── the env itself ─────────────────────────────────────────────────────────
 /**
@@ -4018,7 +4027,7 @@ module.exports = {
   VARIANTS, REJECTED_VARIANTS, ISOLATED_VARIANTS, isolatedVariant, variantLadder, fencedRungReason, configNamesProfile,
   driverFailText, SOCKET_PATH_MAX, SOCKET_DIR_BASE, socketTailFor, KEEPER_SOCKET_NAMES, socketRootRefusal, SUN_PATH_LIMIT, CHROME_SINGLETON_TAIL, BROWSER_TMP_SHORT_BASE, browserTmpDir, launchFatalOf, configRefusalOf, utf8Bytes, socketTailBytes, socketRootFor, socketDirBaseOf, socketDirDecision,
   USER_CONFIG_REL, PROJECT_CONFIG_NAME, layerProjectConfig,
-  DEFAULT_IDLE_TIMEOUT_MS, idleTimeoutMs, childUrlKey,
+  DEFAULT_IDLE_TIMEOUT_MS, idleTimeoutMs, DEFAULT_UNUSED_STOP_HOURS, unusedStopMs, childUrlKey,
   browserEnvFor,
   REMOTE_SCRATCH_DIR_SH, REMOTE_SCRATCH_STALE_DAYS, TOP_LEVEL_PROFILE_AWK, remoteBrowserPrelude,
   PIN_APPLIES_FROM, pinResolution, generatedConfig, generatedConfigParts,

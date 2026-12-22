@@ -1209,7 +1209,7 @@ let work, solo, shop;
   const src = fs.readFileSync(path.join(REPO, 'src/server/browser-keeper.js'), 'utf8');
   // 主开发 r14958 (B): the idle clock reads its ONE place, holdersForIdle — today holdersOn's holders (E not built)
   const needle = '      const idle = B.browserIdle(rec, holdersForIdle(rec.profileId), t, idleMs());';
-  ok(verdictOf(src.includes(needle) && src.includes('  function holdersForIdle(profileId) { return holdersOn(profileId); }')), 'the idle clock reads holdersOn through its one place holdersForIdle (the census needle)');
+  ok(verdictOf(src.includes(needle) && src.includes('  function holdersForIdle(profileId) {\n    const hs = holdersOn(profileId), t = now(), u = hs.length ? browserUnused(profileId, t) : { unused: false };\n    if (!u.unused) return hs;\n')), 'the idle clock reads holdersOn through its one place holdersForIdle (the census needle; r14990 (E): the rule taken there)');
   const Kc = M.load('src/server/browser-keeper.js', editAnchor(src, needle, '      const idle = B.browserIdle(rec, reg.leases, t, idleMs());', "src/server/browser-keeper.js"), 'idle-leases-only');
   const kx = mkKeeper(Kc, { dataDir: path.join(ROOT, 'data-x') });
   const xp = kx.createProfile({ label: 'X' }, { owner: { kind: 'instance', id: null } });

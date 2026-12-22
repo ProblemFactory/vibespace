@@ -686,6 +686,15 @@ const SETTINGS_SCHEMA = {
     tier: 'advanced',
     category: t('Agent browser'), liveApply: true,
   },
+  // 主开发 r14990 / r14991 (E), the owner's answer: a named profile's browser conversations hold, unused by any agent this long, stops by
+  // itself (its leases kept); read by the browser keeper (src/server/browser-keeper.js unusedStopMs) as the idle end's row is
+  'browser.unusedStopHours': {
+    type: 'number', default: 24, min: 0, max: 8760,
+    label: t('Stop a named browser no agent has used after (hours)'),
+    description: t('A named browser profile that conversations still hold, but that no agent has used for this many hours, stops by itself. The conversations keep it: their next command opens it again, signed in as before; the tabs open before the stop are not restored. A person browsing in it, a running job and a command in progress keep it open. 0 turns this off.'),
+    tier: 'advanced',
+    category: t('Agent browser'), liveApply: true,
+  },
   'browser.headed': {
     // ENUM, not a boolean: the honest default is "whatever your own config
     // says", and a checkbox cannot express three states — it would render
