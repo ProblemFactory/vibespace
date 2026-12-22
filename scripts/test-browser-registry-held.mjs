@@ -753,7 +753,7 @@ console.log('§B-456e THE HUB HALF FOR A PAIRED MACHINE (主开发 r12253 ruling
   {
     const accLines = KSRC.split('\n').filter((l) => /acc\(\)\.(call|forwardCdp)\(/.test(l));
     const sites = (KSRC.match(/\bmachine(Call|Forward)\(/g) || []).length - 2;   // the two definitions are not call sites
-    ok(accLines.length === 2 && accLines.every((l) => /return (opts === undefined \? )?acc\(\)\.(call|forwardCdp)\(/.test(l)) && sites === 15,
+    ok(accLines.length === 2 && accLines.every((l) => /return (opts === undefined \? )?acc\(\)\.(call|forwardCdp)\(/.test(l)) && sites === 16,
       `r12565 M2 (the census): every ask of a paired machine goes through the one road — only its own two lines call the access layer; ${sites} call sites go through it`, { accLines: accLines.map((l) => l.trim().slice(0, 120)), sites });
     const roads = async (Mod, name) => {
       const { k, calls } = remoteKeeper(Mod, name, { idle: true });   // the usual state: stopped for idleness before the copy was made
