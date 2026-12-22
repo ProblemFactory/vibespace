@@ -8,14 +8,20 @@
 //
 // ONE RUN, SO NOTHING IS THROWN AWAY: every line said to and by the program, every request the model was sent, and every state of every
 // rollout file go to --out as they were; table.json beside them is only the short reading. A question met later is answered from the bytes.
+// The scratch is never removed before its bytes are in --out: a signal, a bound that is over or a fault of the tool brings home what was
+// kept until then, or says where it stays.
+// ONE VERSION: the scenes were written over the tables and the source of MEASURED_VERSION; another one is REFUSED before anything starts.
 //
 // THE FENCE (narrower than measure-codex-resume's: one rung, bwrap, and the machine's own folders are NOT THERE):
 //  · the driver, the model's stand-in and the vendor program run INSIDE one bwrap namespace: no network but its own loopback, its own
 //    processes, its own name for the machine, no session bus. Its root is made of: /usr read-only, the certificates and the loader's cache
 //    read-only, a made /etc (one made user, a resolver on TEST-NET-1), the vendor program's own package read-only, this file read-only, and
-//    ONE writable folder, the run's scratch. No home, no /run, no /var, no other folder of the machine is there to be read or written;
+//    ONE writable folder of the machine, the run's scratch (what else can be written, /tmp and the root itself, is the namespace's own
+//    memory and ends with it). No home, no /run, no /var, no other folder of the machine is there to be read or written. The binds' own
+//    paths on the machine can be read in there (/proc/self/mountinfo): words, no file;
 //  · no sign-in and nobody's quota: HOME and CODEX_HOME are empty folders of the scratch, the model provider is the stand-in on that
-//    loopback, its key is made up; the environment is written whole (never the starter's);
+//    loopback, its key is made up; its sign-ins are to be kept in files alone (the kernel's keyring is no part of a namespace); the
+//    environment is written whole (never the starter's);
 //  · THE FENCE IS PROVEN BEFORE THE PROGRAM IS STARTED: a first pass inside the same namespace reads its interfaces (loopback alone), its
 //    routes (none), the absence of the folders above, a refused dial off the loopback, and one request to the stand-in. Anything else ⇒
 //    REFUSED, exit 2, and the vendor program was never started (such a fault does not spend the run);
@@ -28,9 +34,13 @@
 // THE SCENES (every message carries a mark of its own — VS-U the person's, VS-A the model's, VS-S a steered one, VS-Q a queued one, VS-C a
 // compaction's summary — so a request says by its marks alone which turns the model was sent):
 //  ONE   the files: a conversation started in our wrapper's words, three turns (the second writes a file), taken back before turn 3, a turn,
-//        taken back before turn 2, a turn. Refused at the first take-back ⇒ said, and the scene once more with historyMode «paginated» named.
-//  TWO   the refusals: while a turn runs, an unknown turn, the very first turn, a conversation of the older kind; a steered pair; two messages
-//        waiting in the queue; a take-back to a turn BEFORE a compaction and one to a turn after it.
+//        taken back before turn 2, two turns, taken back before the last (a turn of the newest file), a turn. Refused at the first take-back ⇒
+//        said, and the scene once more with historyMode «paginated» named.
+//  TWO   ONE CONVERSATION A QUESTION (by the vendor's source a take-back shuts the conversation down and loads it again, a refused one too, so
+//        a second question put to the same one would be asked of another state): the running turn itself; an earlier turn while one runs; an
+//        unknown turn and words that are no turn, the files read after each; the very first turn; the older kind; a steered pair; two messages
+//        waiting: the running turn taken back, the turn interrupted and then taken back, the turn interrupted alone, each then WATCHED for 25 s
+//        with nothing done (a loaded conversation's queue is woken by a tick of ten seconds); a turn BEFORE a compaction and one after it.
 //  THREE after the program's end: a new one resumes scene one's conversation by its id, a turn; a fork of it, a turn; a take-back in that fork
 //        to a turn it inherited, a turn.
 import fs from 'node:fs';
@@ -49,7 +59,8 @@ const opt = (k) => { const i = argv.indexOf(k); return i >= 0 ? argv[i + 1] || n
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const STAND_IN_WORDS = 'A STAND-IN FOR THE CODEX APP-SERVER (measure-codex-take-back)';   // a rehearsal's program says so in its first lines
 const RUN = '/vs/run', KEEP = `${RUN}/keep`, HOME_IN = `${RUN}/home`, CODEX_HOME_IN = `${RUN}/codex-home`, WORK = `${RUN}/work`;
-const PASS_BOUND_MS = 12 * 60000;
+const PASS_BOUND_MS = 25 * 60000;
+const MEASURED_VERSION = '0.177.3', WATCH_MS = 25000;
 
 // ── OUTSIDE: find the program, make the namespace, prove it, start the one pass, bring the kept bytes home ──────────────────────────────
 async function outside() {
@@ -81,17 +92,28 @@ async function outside() {
         .map((d) => path.join(d, 'vendor', triple)).find((d) => fs.existsSync(path.join(d, 'bin', 'codex'))) || null;
       if (!programDir) refuse(`no native program found beside the launcher ${real}`);
     } else if (path.basename(path.dirname(real)) === 'bin' && fs.existsSync(path.join(path.dirname(path.dirname(real)), 'codex-package.json'))) programDir = path.dirname(path.dirname(real));
-    programFile = programDir ? fs.realpathSync(path.join(programDir, 'bin', 'codex')) : real;
+    if (!programDir) refuse(`${real} has no package beside it, so its version cannot be read before it is started`);
+    let version = null; try { version = JSON.parse(fs.readFileSync(path.join(programDir, 'codex-package.json'), 'utf8')).version; } catch { }
+    if (version !== MEASURED_VERSION) refuse(`the package says version ${JSON.stringify(version)}, and these scenes were written for ${MEASURED_VERSION}: read its tables first`);
+    programFile = fs.realpathSync(path.join(programDir, 'bin', 'codex'));
     programArgv = ['/vs/program/bin/codex'];
   }
   const sha256 = crypto.createHash('sha256').update(fs.readFileSync(programFile)).digest('hex');
 
   const scratch = fs.mkdtempSync(path.join(os.tmpdir(), 'vs-codex-take-back-'));
-  let child = null;
-  const cleanup = () => { try { if (child) child.kill('SIGKILL'); } catch { } try { fs.rmSync(scratch, { recursive: true, force: true }); } catch { } };
-  process.on('exit', cleanup);
-  for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(sig, () => { cleanup(); process.exit(130); });
   const runDir = path.join(scratch, 'run'), etc = path.join(scratch, 'etc');
+  let child = null, started = false, home = false;   // started: the one run has begun, from here on the scratch is its only record · home: that record is in --out
+  const bringHome = () => {
+    if (home) return true;
+    try { fs.cpSync(path.join(runDir, 'keep'), OUT, { recursive: true }); home = true; } catch (e) { console.error(`the kept bytes could not be copied to ${OUT} (${e.code || e.message}): they stay in ${path.join(runDir, 'keep')}`); }
+    return home;
+  };
+  const cleanup = () => { try { if (child) child.kill('SIGKILL'); } catch { } if (started && !bringHome()) return; try { fs.rmSync(scratch, { recursive: true, force: true }); } catch { } };
+  process.on('exit', cleanup);   // a throw of this file's own ends here too
+  for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(sig, async () => {
+    console.error(`${sig}: the pass is ended${started ? ', what it kept is brought home' : ''}`); const end = child && child.exitCode === null && child.signalCode === null ? new Promise((r) => child.once('exit', r)) : null;
+    try { if (child) child.kill('SIGKILL'); } catch { } if (end) await Promise.race([end, sleep(5000)]); await sleep(300); process.exit(130);   // the namespace's processes end with its own; then the copy
+  });
   for (const d of ['home', 'codex-home', 'work', 'keep']) fs.mkdirSync(path.join(runDir, d), { recursive: true });
   for (const d of ['ssl/certs']) fs.mkdirSync(path.join(etc, d), { recursive: true });
   fs.writeFileSync(path.join(etc, 'passwd'), `measure:x:${process.getuid()}:${process.getgid()}::${HOME_IN}:/bin/bash\n`);
@@ -111,7 +133,7 @@ async function outside() {
     '--proc', '/proc', '--dev', '/dev', '--tmpfs', '/tmp', '--ro-bind', etc, '/etc',
     '--ro-bind-try', '/etc/ssl/certs', '/etc/ssl/certs', '--ro-bind-try', '/etc/ld.so.cache', '/etc/ld.so.cache',
     '--ro-bind', fs.realpathSync(process.execPath), '/vs/node', '--ro-bind', fileURLToPath(import.meta.url), '/vs/measure.mjs',
-    ...(standIn ? ['--ro-bind', programFile, '/vs/program/stand-in.cjs'] : programDir ? ['--ro-bind', programDir, '/vs/program'] : ['--ro-bind', programFile, '/vs/program/bin/codex']),
+    ...(standIn ? ['--ro-bind', programFile, '/vs/program/stand-in.cjs'] : ['--ro-bind', programDir, '/vs/program']),
     '--bind', runDir, RUN, '--chdir', WORK, '--'];
   const env = { PATH: '/usr/local/bin:/usr/bin:/bin', HOME: HOME_IN, CODEX_HOME: CODEX_HOME_IN, LANG: 'C.UTF-8', TMPDIR: '/tmp', TZ: 'Asia/Tokyo', RUST_LOG: 'warn', VS_MADE_MODEL_KEY: ['sk', 'made', 'up', 'for', 'a', 'measure'].join('-') };
   const pass = (words) => new Promise((res) => {
@@ -125,10 +147,8 @@ async function outside() {
   const proof = await pass(['proof']);
   if (proof.code !== 0) refuse(`the fence was not proven (${proof.why || `exit ${proof.code}${proof.signal ? ` ${proof.signal}` : ''}`})`);
   console.log(`THE PROGRAM: ${standIn ? 'A STAND-IN (a rehearsal: nothing here is measured)' : programFile} sha256 ${sha256}`);
-  const end = await pass(['run']);
-  try { fs.cpSync(path.join(runDir, 'keep'), OUT, { recursive: true }); } catch (e) {   // one run: its bytes are never lost to a full disk
-    process.removeListener('exit', cleanup); console.error(`the kept bytes could not be copied to ${OUT} (${e.code || e.message}): they stay in ${path.join(runDir, 'keep')}`); process.exit(1);
-  }
+  started = true; const end = await pass(['run']);
+  if (!bringHome()) process.exit(1);
   console.log(`kept: ${OUT}${end.code === 0 ? '' : ` (the pass ended ${end.signal || `with ${end.code}`}: what it had is kept)`}`);
   process.exitCode = end.code === 0 ? 0 : 1;
 }
@@ -155,7 +175,7 @@ async function fenceFault(model, program) {
 /** THE MODEL'S STAND-IN: POST …/responses, streamed. The scene lays out the coming answers (`plan`); a request with no answer laid out gets a
  *  plain one of its own mark. Every body is kept as it came. Any other path is refused and counted. */
 async function startModel() {
-  const m = { port: 0, plan: [], requests: [], refused: [], step: '-', held: null, sawTools: false };
+  const m = { port: 0, plan: [], requests: [], refused: [], step: '-', held: null, sawTools: false, compacting: false };
   let extra = 0;
   const marksOf = (text) => [...new Set(text.match(/VS-[A-Z]\d{1,3}(?!\d)/g) || [])];
   const srv = http.createServer((req, res) => {
@@ -168,9 +188,10 @@ async function startModel() {
       const n = m.requests.length + 1, text = raw.toString('utf8');
       let body = null; try { body = JSON.parse(text); } catch { }
       const input = Array.isArray(body && body.input) ? body.input : [], tools = Array.isArray(body && body.tools) ? body.tools : [];
-      try { fs.writeFileSync(path.join(KEEP, 'model', `${String(n).padStart(3, '0')}.json`), raw); } catch { }
+      const { authorization, ...said } = req.headers;   // its key is made up, and no line of the record holds one
+      try { fs.writeFileSync(path.join(KEEP, 'model', `${String(n).padStart(3, '0')}.json`), raw); fs.writeFileSync(path.join(KEEP, 'model', `${String(n).padStart(3, '0')}.headers.json`), S({ url: req.url, key: authorization ? 'sent' : 'none', ...said })); } catch { }
       if (tools.length) m.sawTools = true;
-      const compacting = S(input[input.length - 1] || '').includes('VS-COMPACT-NOW');
+      const compacting = m.compacting || S(input[input.length - 1] || '').includes('VS-COMPACT-NOW');   // asked for by the scene: its one request, whatever its words
       const mine = !compacting && (tools.length > 0 || !m.sawTools);   // a turn's own request, not a side one of the program's
       const row = { n, step: m.step, at: new Date().toISOString(), marks: marksOf(S(input)), items: input.length, tools: tools.map((t) => (t && (t.name || t.type)) || '?'), kind: compacting ? 'compaction' : mine ? 'turn' : 'side' };
       m.requests.push(row);
@@ -224,7 +245,7 @@ class Program {
         let msg = null; try { msg = JSON.parse(line); } catch { continue; }
         if (msg.id != null && !msg.method) { const w = this.waiting.get(msg.id); this.waiting.delete(msg.id); if (w) w(msg); }
         else if (msg.id != null) { this.asked.push(msg.method); this.write({ id: msg.id, error: { code: -32601, message: 'the measure answers no request of the program' } }); }
-        else if (msg.method) this.notes.push(msg);
+        else if (msg.method) { msg.at = Date.now(); this.notes.push(msg); }
       }
     });
     return this;
@@ -245,6 +266,7 @@ class Program {
     return r;
   }
   async end() {
+    if (this.gone) return { how: 'BY ITSELF, before it was asked to', ...this.gone, askedOfUs: this.asked };
     const t0 = Date.now(); try { this.child.stdin.end(); } catch { }
     const bound = (ms) => Promise.race([this.ended, sleep(ms).then(() => null)]);
     let how = 'by itself, its stdin closed';
@@ -268,14 +290,15 @@ async function inside(proofOnly) {
   if (proofOnly) { console.log('THE FENCE HOLDS: the loopback alone, no route, no home and no other folder of the machine, a dial off the loopback refused, the stand-in answered'); process.exit(0); }
 
   model.summary = { say: 'VS-C1 the summary' };
-  fs.writeFileSync(path.join(CODEX_HOME_IN, 'config.toml'), ['model = "vs-made"', 'model_provider = "vsmade"', 'model_context_window = 272000', 'compact_prompt = "VS-COMPACT-NOW: write the summary"', '',
+  fs.writeFileSync(path.join(CODEX_HOME_IN, 'config.toml'), ['model = "vs-made"', 'model_provider = "vsmade"', 'model_context_window = 272000', 'compact_prompt = "VS-COMPACT-NOW: write the summary"',
+    'cli_auth_credentials_store = "file"', 'mcp_oauth_credentials_store = "file"', '',
     '[model_providers.vsmade]', 'name = "vsmade"', `base_url = "http://127.0.0.1:${model.port}/v1"`, 'env_key = "VS_MADE_MODEL_KEY"', 'wire_api = "responses"', ''].join('\n'));
 
   const table = {
     _note: 'MEASURED by scripts/measure-codex-take-back.mjs — never edited by hand; the bytes it was read from lie beside it (rpc: every line said to and by the program; model: every request the model was sent; files: every state of every rollout file, by step).',
     standIn: program.standIn, sha256: program.sha256, codexVersion: null, measuredAt: new Date().toISOString(), timeZone: process.env.TZ, programs: [], parts: [], files: [], requests: model.requests, refused: model.refused,
   };
-  const save = () => fs.writeFileSync(path.join(KEEP, 'table.json'), `${JSON.stringify(table, null, 1)}\n`);
+  const save = () => { const f = path.join(KEEP, 'table.json'); fs.writeFileSync(`${f}.new`, `${JSON.stringify(table, null, 1)}\n`); fs.renameSync(`${f}.new`, f); };   // whole at every moment: the pass may be ended by its bound
   { const v = spawnSync(program.argv[0], [...program.argv.slice(1), '--version'], { encoding: 'utf8', timeout: 30000, env: process.env }); table.codexVersion = ((v.stdout || '').match(/\d+\.\d+\.\d+\S*/) || [null])[0]; }
   save();
 
@@ -301,10 +324,11 @@ async function inside(proofOnly) {
   };
   /** every rollout file as it stands when it has been still for 400 ms (5 s at the most) */
   async function snapshot(step) {
-    let was = ''; for (let i = 0; i < 12; i++) { const now = S(rollouts().map((f) => [f, fs.statSync(f).size])); if (now === was) break; was = now; await sleep(400); }
+    let was = ''; for (let i = 0; i < 12; i++) { const now = S(rollouts().map((f) => { try { return [f, fs.statSync(f).size]; } catch { return [f, 'gone']; } })); if (now === was) break; was = now; await sleep(400); }
     const dir = `${String(++snaps).padStart(2, '0')}-${step.replace(/[^a-z0-9]+/gi, '-')}`, rows = [], here = new Set();
     for (const f of rollouts()) {
-      const name = path.relative(CODEX_HOME_IN, f), bytes = fs.readFileSync(f), old = known.get(name); here.add(name);
+      const name = path.relative(CODEX_HOME_IN, f), old = known.get(name); let bytes = null; here.add(name);
+      try { bytes = fs.readFileSync(f); } catch (e) { rows.push({ name, state: `NOT READ (${e.code})` }); continue; }
       const state = !old ? 'new' : old.equals(bytes) ? 'as before' : bytes.length > old.length && bytes.subarray(0, old.length).equals(old) ? 'added to' : 'REWRITTEN';
       if (state !== 'as before') { fs.mkdirSync(path.join(KEEP, 'files', dir), { recursive: true }); fs.writeFileSync(path.join(KEEP, 'files', dir, path.basename(f)), bytes); }
       known.set(name, bytes);
@@ -322,12 +346,13 @@ async function inside(proofOnly) {
     const r = await p.hello(); table.programs.push({ label: p.label, hello: answerOf(r) }); save();
     if (r.result === undefined) throw new Error(`the program did not answer initialize: ${S(answerOf(r))}`);
   }
+  async function programOver() { const row = table.programs[table.programs.length - 1], was = p; p = null; if (was && row) { row.end = await was.end(); save(); } }   // a program that ended by itself too: its exit is a fact
   const parts = (name) => { const part = { name, facts: [] }; table.parts.push(part); return (what, fact) => { part.facts.push({ what, ...fact }); save(); }; };
   /** one part of a scene: its fault is said and the next part goes on, over a new program where the last one ended */
   async function part(name, run) {
     model.step = name; model.plan.length = 0;
     const note = parts(name);
-    try { if (!p || p.gone) await program1(); await run(note); } catch (e) { note('NOT FORMED', { why: String((e && e.stack) || e).slice(0, 600) }); }
+    try { if (p && p.gone) await programOver(); if (!p) await program1(); await run(note); } catch (e) { note('NOT FORMED', { why: String((e && e.stack) || e).slice(0, 600) }); }
     if (model.held) model.held.release();
   }
   async function begin(note, mode) {
@@ -344,8 +369,8 @@ async function inside(proofOnly) {
     const id = r.result && r.result.turn && r.result.turn.id;
     if (!id) { note(`turn ${mark}`, answerOf(r)); return null; }
     if (during) { const held = await model.holds(30000); if (!held) note(`turn ${mark}`, { notFormed: 'the model was never asked, so nothing was held' }); await during(id); if (model.held) model.held.release(); }
-    const end = await p.until((m) => m.method === 'turn/completed' && m.params && m.params.turn && m.params.turn.id === id, 60000, from);
-    note(`turn ${mark}`, { id, ended: end ? end.params.turn.status : 'no end in 60 s', error: end && end.params.turn.error ? short(end.params.turn.error) : undefined, sent: model.requests.slice(asked).map((q) => ({ n: q.n, kind: q.kind, marks: q.marks })) });
+    const end = await p.until((m) => m.method === 'turn/completed' && m.params && m.params.turn && m.params.turn.id === id, during ? 20000 : 60000, from);
+    note(`turn ${mark}`, { id, ended: end ? end.params.turn.status : `no end in ${during ? 20 : 60} s`, error: end && end.params.turn.error ? short(end.params.turn.error) : undefined, sent: model.requests.slice(asked).map((q) => ({ n: q.n, kind: q.kind, marks: q.marks })) });
     return id;
   }
   async function takeBack(note, th, beforeTurnId, what) {
@@ -364,7 +389,13 @@ async function inside(proofOnly) {
     note(`the turns it states, ${what}`, { list: list || answerOf(r), read: th2 && Array.isArray(th2.turns) ? th2.turns.map((t) => ({ id: t.id, marks: marksIn(t) })) : answerOf(read) });
     return list || [];
   }
-  const queueOf = async (note, th, what) => note(`the queue, ${what}`, answerOf(await p.ask('thread/queue/list', { threadId: th.id })));
+  const idle = async (note, th, turnId, from) => { const end = await p.until((m) => m.method === 'turn/completed' && m.params && m.params.turn && m.params.turn.id === turnId, 20000, from); note('the turn is over', { ended: end ? end.params.turn.status : 'no end in 20 s' }); };
+  /** NOTHING IS DONE for `ms` but the queue is listed: whether and when what waits starts by itself, and what the model is then sent */
+  async function watched(note, th, what, ms = WATCH_MS) {
+    const t0 = Date.now(), from = p.notes.length, asked = model.requests.length, rows = []; let was = null;
+    while (Date.now() - t0 < ms && !p.gone) { const a = answerOf(await p.ask('thread/queue/list', { threadId: th.id })); if (S(a) !== was) { was = S(a); rows.push({ ms: Date.now() - t0, waits: a.result ? marksIn(a.result) : a, ...(rows.length ? {} : { whole: a }) }); } await sleep(500); }
+    note(`WATCHED ${ms / 1000} s, ${what}`, { queue: rows, notices: p.notes.slice(from).map((m) => ({ ms: m.at - t0, method: m.method, turn: (m.params && (m.params.turnId || (m.params.turn && m.params.turn.id))) || undefined })).slice(0, 60), sent: model.requests.slice(asked).map((q) => ({ n: q.n, kind: q.kind, marks: q.marks })) });
+  }
 
   // ── SCENE ONE ──
   let main = null, mode = null, kept = {};
@@ -380,23 +411,36 @@ async function inside(proofOnly) {
     const t4 = await turn(note, th, u(4), [a(4)]); await snapshot('one-a-turn-after');
     await takeBack(note, th, t2, 'before the second turn'); await snapshot('one-back-before-2');
     const t5 = await turn(note, th, u(5), [a(5)]); await snapshot('one-a-turn-after-the-second');
-    await turnsOf(note, th, 'after both');
-    kept = { t1, t2, t3, t4, t5 };
+    const t6 = await turn(note, th, u(6), [a(6)]); await snapshot('one-one-more-turn');
+    await takeBack(note, th, t6, 'before the last turn, one of the newest file'); await snapshot('one-back-before-the-last');
+    const t7 = await turn(note, th, u(7), [a(7)]); await snapshot('one-a-turn-after-the-third');
+    await turnsOf(note, th, 'after the three');
+    kept = { t1, t2, t3, t4, t5, t6, t7 };
   });
   await sceneOne(null);
   if (!main) await sceneOne('paginated');
 
   // ── SCENE TWO ──
-  await part('two, while a turn runs', async (note) => {
-    const th = await begin(note, mode), t1 = await turn(note, th, 'VS-U31', [{ say: 'VS-A31 done' }]);
-    await turn(note, th, 'VS-U32', [{ hold: true, say: 'VS-A32 done' }], async (t2) => { await takeBack(note, th, t1, 'to an earlier turn while a turn runs'); await takeBack(note, th, t2, 'to the running turn itself'); });
-    await snapshot('two-while-running'); await turn(note, th, 'VS-U33', [{ say: 'VS-A33 done' }]);
+  await part('two, the running turn itself', async (note) => {
+    const th = await begin(note, mode); await turn(note, th, 'VS-U31', [{ say: 'VS-A31 done' }]);
+    await turn(note, th, 'VS-U32', [{ hold: true, say: 'VS-A32 done' }], async (id) => { await takeBack(note, th, id, 'to the running turn itself'); });
+    await snapshot('two-the-running-turn'); await turnsOf(note, th, 'after it'); await turn(note, th, 'VS-U33', [{ say: 'VS-A33 done' }]); await snapshot('two-a-turn-after-the-running-one');
   });
-  await part('two, an unknown turn and the very first', async (note) => {
-    const th = await begin(note, mode), t1 = await turn(note, th, 'VS-U41', [{ say: 'VS-A41 done' }]);
-    await turn(note, th, 'VS-U42', [{ say: 'VS-A42 done' }]);
-    await takeBack(note, th, crypto.randomUUID(), 'to a turn nobody knows'); await takeBack(note, th, 'not-a-turn', 'to words that are no turn');
-    await takeBack(note, th, t1, 'to the very first turn'); await snapshot('two-the-first-turn');
+  await part('two, an earlier turn while one runs', async (note) => {
+    const th = await begin(note, mode); await turn(note, th, 'VS-U34', [{ say: 'VS-A34 done' }]);
+    const t2 = await turn(note, th, 'VS-U35', [{ say: 'VS-A35 done' }]);
+    await turn(note, th, 'VS-U36', [{ hold: true, say: 'VS-A36 done' }], async () => { await takeBack(note, th, t2, 'to an earlier turn while a later one runs'); });
+    await snapshot('two-an-earlier-turn-while-one-runs'); await turnsOf(note, th, 'after it'); await turn(note, th, 'VS-U37', [{ say: 'VS-A37 done' }]);
+  });
+  await part('two, a turn nobody knows, words that are no turn', async (note) => {
+    const th = await begin(note, mode); await turn(note, th, 'VS-U44', [{ say: 'VS-A44 done' }]); await turn(note, th, 'VS-U45', [{ say: 'VS-A45 done' }]); await snapshot('two-before-the-refusals');
+    await takeBack(note, th, crypto.randomUUID(), 'to a turn nobody knows'); await snapshot('two-after-an-unknown-turn');
+    await takeBack(note, th, 'not-a-turn', 'to words that are no turn'); await snapshot('two-after-words-that-are-no-turn');
+    await turnsOf(note, th, 'after both refusals'); await turn(note, th, 'VS-U46', [{ say: 'VS-A46 done' }]); await snapshot('two-a-turn-after-the-refusals');
+  });
+  await part('two, the very first turn', async (note) => {
+    const th = await begin(note, mode), t1 = await turn(note, th, 'VS-U41', [{ say: 'VS-A41 done' }]); await turn(note, th, 'VS-U42', [{ say: 'VS-A42 done' }]);
+    await takeBack(note, th, t1, 'to the very first turn'); await snapshot('two-the-first-turn'); await turnsOf(note, th, 'after it');
     await turn(note, th, 'VS-U43', [{ say: 'VS-A43 done' }]); await snapshot('two-a-turn-after-the-first');
   });
   await part('two, the older kind', async (note) => {
@@ -412,20 +456,23 @@ async function inside(proofOnly) {
     await turnsOf(note, th, 'with a steered pair'); await snapshot('two-steered');
     await takeBack(note, th, t2, 'to the turn that holds the pair'); await turn(note, th, 'VS-U64', [{ say: 'VS-A64 done' }]);
   });
-  await part('two, messages waiting', async (note) => {
-    const th = await begin(note, mode); await turn(note, th, 'VS-U71', [{ say: 'VS-A71 done' }]);
-    const t2 = await turn(note, th, 'VS-U72', [{ hold: true, say: 'VS-A72 done' }], async (id) => {
-      for (const q of ['VS-Q1', 'VS-Q2']) note(`queued ${q}`, answerOf(await p.ask('thread/queue/add', { threadId: th.id, input: words(q), clientUserMessageId: `queued-${q.slice(3).toLowerCase()}` })));
-      await takeBack(note, th, id, 'to the running turn, two messages waiting');
-      note('interrupted', answerOf(await p.ask('turn/interrupt', { threadId: th.id, turnId: id })));
+  const waiting = (no, name, what, act) => part(`two, two messages waiting: ${name}`, async (note) => {
+    const th = await begin(note, mode), u = (i) => `VS-U${no + i}`; await turn(note, th, u(1), [{ say: `VS-A${no + 1} done` }]);
+    await turn(note, th, u(2), [{ hold: true, say: `VS-A${no + 2} done` }], async (id) => {
+      for (const i of [1, 2]) note(`queued VS-Q${no + i}`, answerOf(await p.ask('thread/queue/add', { threadId: th.id, input: words(`VS-Q${no + i}`), clientUserMessageId: `queued-${no + i}` })));
+      await act(note, th, id);
     });
-    await sleep(1500); await queueOf(note, th, 'a second and a half after the interrupt');
-    await takeBack(note, th, t2, 'after the interrupt, with what still waits'); await sleep(1500); await queueOf(note, th, 'after the take-back');
-    await turn(note, th, 'VS-U73', [{ say: 'VS-A73 done' }]); await sleep(4000); await queueOf(note, th, 'after the next turn'); await turnsOf(note, th, 'at the end'); await snapshot('two-waiting');
+    await watched(note, th, what); await turnsOf(note, th, 'after the watch'); await snapshot(`two-waiting-${no}`);
+    await turn(note, th, u(3), [{ say: `VS-A${no + 3} done` }]);
+    await watched(note, th, 'after the next turn', 12000); await turnsOf(note, th, 'at the end');   // what starts late starts in here, never in the next part, whose answers are laid out for its own turns
   });
+  const interrupted = async (note, th, id) => { const from = p.notes.length; note('interrupted', answerOf(await p.ask('turn/interrupt', { threadId: th.id, turnId: id }))); await idle(note, th, id, from); };
+  await waiting(110, 'the running turn taken back', 'after the running turn was taken back', (note, th, id) => takeBack(note, th, id, 'to the running turn, two messages waiting'));
+  await waiting(120, 'interrupted, then taken back', 'after the interrupted turn was taken back', async (note, th, id) => { await interrupted(note, th, id); await takeBack(note, th, id, 'to the interrupted turn, two messages waiting'); });
+  await waiting(130, 'interrupted alone', 'after the interrupt', interrupted);
   const compact = async (note, th) => {
-    const from = p.notes.length, r = await p.ask('thread/compact/start', { threadId: th.id }, 60000);
-    const end = await p.until((m) => m.method === 'turn/completed', 30000, from); await sleep(500);
+    const from = p.notes.length; model.compacting = true; const r = await p.ask('thread/compact/start', { threadId: th.id }, 60000);
+    const end = await p.until((m) => m.method === 'turn/completed', 30000, from); await sleep(500); model.compacting = false;
     note('COMPACTED', { ...answerOf(r), turn: end ? short(end.params.turn) : 'no turn ended in 30 s', notices: p.notes.slice(from).map((m) => m.method) });
   };
   await part('two, to a turn before a compaction', async (note) => {
@@ -446,8 +493,8 @@ async function inside(proofOnly) {
 
   // ── SCENE THREE ──
   async function endProgram(step) {   // its end, and the whole of its home as it left it (its own database too: no sign-in is in there)
-    if (p) { table.programs[table.programs.length - 1].end = await p.end(); save(); }
-    p = null; model.step = step; await snapshot(step);
+    await programOver(); model.step = step;
+    try { await snapshot(step); } catch (e) { table.files.push({ step, notRead: String((e && e.message) || e).slice(0, 200) }); save(); }
     try { fs.cpSync(CODEX_HOME_IN, path.join(KEEP, `home-${step}`), { recursive: true }); } catch (e) { table.programs[table.programs.length - 1].homeNotKept = e.code || e.message; }
   }
   await endProgram('three-the-program-ended');
@@ -473,8 +520,8 @@ async function inside(proofOnly) {
 
   // ── the short reading, printed ──
   console.log(`${program.standIn ? 'A STAND-IN' : `codex ${table.codexVersion}`} · ${table.parts.length} parts · ${model.requests.length} requests to the model · ${model.refused.length} refused at it`);
-  for (const q of table.parts) { console.log(`· ${q.name}`); for (const f of q.facts) if (/^TAKEN BACK|^NOT FORMED|^turn /.test(f.what)) console.log(`    ${f.what}: ${f.why || (f.error ? `REFUSED ${S(f.error)}` : f.result !== undefined ? 'done' : f.sent ? `${f.ended}; the model was sent ${f.sent.map((x) => S(x.marks)).join(' then ')}` : S(f)).slice(0, 400)}`); }
-  for (const s of table.files) console.log(`· files after ${s.step}: ${s.rows.map((x) => `${path.basename(x.name)} ${x.state}`).join(' · ') || 'none'}`);
+  for (const q of table.parts) { console.log(`· ${q.name}`); for (const f of q.facts) if (/^TAKEN BACK|^WATCHED|^NOT FORMED|^turn /.test(f.what)) console.log(`    ${f.what}: ${f.why || (f.error ? `REFUSED ${S(f.error)}` : f.result !== undefined ? 'done' : f.sent ? `${f.ended}; the model was sent ${f.sent.map((x) => S(x.marks)).join(' then ')}` : S(f)).slice(0, 400)}`); }
+  for (const s of table.files) console.log(`· files after ${s.step}: ${(s.rows || []).map((x) => `${path.basename(x.name)} ${x.state}`).join(' · ') || 'none'}`);
   process.exit(0);
 }
 
