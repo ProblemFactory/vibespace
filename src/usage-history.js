@@ -142,6 +142,11 @@ const DEFAULT_PRICING = {
   // change, oldest first — an event older than an entry's `until` takes it.
   // Both are resolved in ONE place (priceAt) and the shape is closed
   // (PRICE_ROW_FIELDS, enforced by test-pricing-openai).
+  // GPT-6.3 Astra and GPT-6.2 Sol (主开发 r15180): the price page's own markdown, read 2026-12-22. Until then no key matched
+  // either id and both were counted at `_default`. The page also prices a 12-hour cache write ($20 and $5, twice that over
+  // 272K); cacheWrite1h stays 0 as on every gpt-* row — no rollout reports a cache write of either kind.
+  'gpt-6.3-astra': { input: 8,    output: 40,   cacheWrite5m: 10,    cacheWrite1h: 0, cacheRead: 0.4,   long: { above: 272000, input: 16, output: 60, cacheWrite5m: 20, cacheRead: 0.8 } },
+  'gpt-6.2-sol':   { input: 2,    output: 10,   cacheWrite5m: 2.5,   cacheWrite1h: 0, cacheRead: 0.1,   long: { above: 272000, input: 4, output: 15, cacheWrite5m: 5, cacheRead: 0.2 } },
   'gpt-6-astra':   { input: 10,   output: 50,   cacheWrite5m: 12.5,  cacheWrite1h: 0, cacheRead: 1,     long: { above: 272000, input: 20, output: 75, cacheWrite5m: 25, cacheRead: 2 } },
   'gpt-6.1-sol':   { input: 2,    output: 10,   cacheWrite5m: 2.5,   cacheWrite1h: 0, cacheRead: 0.1,   long: { above: 272000, input: 4, output: 15, cacheWrite5m: 5, cacheRead: 0.2 } },
   'gpt-6-luna':    { input: 0.1,  output: 0.5,  cacheWrite5m: 0.125, cacheWrite1h: 0, cacheRead: 0.01,  long: { above: 272000, input: 0.2, output: 0.75, cacheWrite5m: 0.25, cacheRead: 0.02 } },
