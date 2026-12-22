@@ -611,7 +611,7 @@ console.log('— ⑥ row B-4112: the WebMCP pair — the ONE rule (PURE), decide
   kj.shutdown();
   ok(J.plain === true && J.theirs === null && J.engine === null && J.engineOther === true && J.args === null && J.argsList === null, 'B-4112 ① the LAUNCH\'s decision on a record: nothing names the feature ⇒ stamped (an engine naming something else too); the launch\'s config, its engine\'s arguments or its own switches (a line or a list) name it ⇒ no stamp, an older one taken off', J);
 }
-const webmcpRun = async (Kmod, tag, userCfg) => {
+const webmcpRun = async (Kmod, tag, userCfg, { bare = false } = {}) => {
   fs.writeFileSync(path.join(HOME, B.USER_CONFIG_REL), JSON.stringify(userCfg));
   try {
     const kk = Kmod.create({ dataDir: path.join(ROOT, 'data-w-' + tag), homeDir: HOME, env: () => ({ PATH: PATH_ENV, HOME, FAKE_AB_STATE: path.join(ROOT, 'ab-state'), FAKE_AB_CDP_PORT: String(CDP_PORT) }), serverSetting: () => undefined, liveKeys: () => new Set() });
@@ -621,20 +621,32 @@ const webmcpRun = async (Kmod, tag, userCfg) => {
     // r15036: an answer is FOR A BROWSER THAT RUNS — an attachment's pairs (the conversation's own session name, the profile's namespace)
     const forIt = ['AGENT_BROWSER_SESSION=vs-bk-00000b40', `AGENT_BROWSER_NAMESPACE=${kk._reg().browsers[pw.id].ns}`];
     const answers = { answer: kk.webmcpPairsForAnswer({ pairs: forIt }), answerOwn: kk.webmcpPairsForAnswer({ pairs: [...forIt, 'AGENT_BROWSER_NO_WEBMCP=0'] }), answerNone: kk.webmcpPairsForAnswer({ pairs: [] }) };
+    // 主开发 r15094, THE CORE LAW ON THE CALL DOOR: the stamp taken off the record (a browser running at the hub's update), then ONE keeper
+    // call for that browser («get cdp-url») and ONE answer to an agent; the stamp is put back for the close, whose calls ② judges
+    const c1 = fake.calls().length; let off = null;
+    if (bare) {
+      const rec = kk._reg().browsers[pw.id], was = rec.webmcpOff ?? null;
+      delete rec.webmcpOff; rec.cdpUrl = null; await kk.leaseCliOpts(pw.id, 'bk-00000b40');
+      off = { was, calls: fake.calls().slice(c1).filter((c) => c.verb !== '--version').map((c) => ({ verb: c.verb, webmcp: c.webmcp })), answer: kk.webmcpPairsForAnswer({ pairs: forIt }) };
+      if (was !== null) rec.webmcpOff = was;
+    }
+    const c2 = fake.calls().length;
     await kk.stop(pw.id, { why: 'test' });
     // r14744: the keeper's CLI version ask (cliVersionAt — its own child, a sanitized env, «--version»: no browser starts) is told apart
     // BY THE VERB — its count printed, never judged; the legs judge the calls made FOR A BROWSER (the wrapper's door composes those)
-    const all = fake.calls().slice(c0).map((c) => ({ verb: c.verb, webmcp: c.webmcp }));
-    return { calls: all.filter((c) => c.verb !== '--version'), probes: all.filter((c) => c.verb === '--version').length, ...answers };
+    const made = fake.calls(), all = [...made.slice(c0, c1), ...made.slice(c2)].map((c) => ({ verb: c.verb, webmcp: c.webmcp }));
+    return { calls: all.filter((c) => c.verb !== '--version'), probes: all.filter((c) => c.verb === '--version').length, ...answers, off };
   } finally { fs.writeFileSync(path.join(HOME, B.USER_CONFIG_REL), JSON.stringify({ args: '--no-sandbox' })); }
 };
 {
-  const w = await webmcpRun(K, 'on', { args: '--no-sandbox' });
+  const w = await webmcpRun(K, 'on', { args: '--no-sandbox' }, { bare: true });
   ok(w.calls.length >= 2 && verdictOf(w.calls.every((c) => c.webmcp === '1')), `B-4112 ② the KEEPER's door: every driver call it made FOR A BROWSER (its launch, its reads, its close — ${w.calls.length}) carried AGENT_BROWSER_NO_WEBMCP set to 1 — red: one without it (its version asks, ${w.probes}, told apart by the verb: no browser starts there)`, w.calls);
   ok(JSON.stringify(w.answer) === JSON.stringify(['AGENT_BROWSER_NO_WEBMCP=1']) && verdictOf(w.answerOwn.length === 0) && verdictOf(w.answerNone.length === 0), 'B-4112 ③ the ANSWER for the agent\'s own commands (/resolve, folded into its env) names the pair for a browser launched with it — none where the session\'s own pairs already name the key, none where the pairs name no browser this hub records', { answer: w.answer, answerOwn: w.answerOwn, answerNone: w.answerNone });
   const VB = require('../src/browser-verbs.js'), BST = require('../src/browser-stream.js');
   const ce = VB.childEnv({ PATH: '/x' }, { spawnEnv: [], env: w.answer });
   ok(verdictOf(ce.env.AGENT_BROWSER_NO_WEBMCP === '1'), 'B-4112 ③ …and the CLI\'s own rule (childEnv, unchanged) lays the answer\'s pair on the driver child', ce.env.AGENT_BROWSER_NO_WEBMCP);
+  const oneAsk = (r) => r.off.was === true && r.off.calls.length === 1 && /^get cdp-url/.test(r.off.calls[0].verb);   // the scene FORMED: launched with the pair, then its one call
+  ok(gateOf(oneAsk(w)) && verdictOf(w.off.calls[0].webmcp === null) && verdictOf(w.off.answer.length === 0), 'B-4112 ③ MUST (r15036, the core law on the call door): the same browser with NO STAMP on its record — one keeper call for it and one answer to an agent carry no pair (laid on a browser started without it, the pair closes it and starts it again)', w.off);
   const t = await webmcpRun(K, 'theirs', { args: '--no-sandbox', noWebmcp: false });
   ok(t.calls.length >= 2 && verdictOf(t.calls.every((c) => c.webmcp === null)) && verdictOf(t.answer.length === 0), 'B-4112 ④ a PERSON\'s own config naming the feature (a key whose name holds «webmcp») ⇒ NO pair on any keeper call nor in the answer — their value stands; red: ours set over theirs', { calls: t.calls, answer: t.answer });
   // CONTROLS — their own copies (round 378 (4): counted by their own census below, never after another's)
@@ -645,6 +657,13 @@ const webmcpRun = async (Kmod, tag, userCfg) => {
   const Km = MW.load('src/server/browser-keeper.js', editAnchor(ksrc, cut, '      const opts = ownRoot(ns, attachOpts(ns, o) || withConfig(ns, o, m));\n', 'src/server/browser-keeper.js'), 'no-webmcp');
   const wm = await webmcpRun(Km, 'control', { args: '--no-sandbox' });
   ok(wm.calls.length >= 2 && verdictOf(wm.calls.some((c) => c.webmcp !== '1')), 'B-4112 CONTROL: the wrapper without the rule — its calls go without the pair, so ② above would be red on it', wm.calls);
+  // 7d90cff92's rule (record 4591: the verdict of the MOMENT on every call and answer, the record never read) — the heavy twin's update
+  // scenes below use this copy too
+  const kcopy = (edits, tag) => MW.load('src/server/browser-keeper.js', edits.reduce((s, [a, b]) => editAnchor(s, a, b, 'src/server/browser-keeper.js'), ksrc), tag);
+  const MOMENT = (ex) => `!Object.keys(webmcpPairsFor({ named: webmcpKeptFor(${ex}[VERBS.CONFIG_KEY]), args: webmcpArgsText(${ex}.AGENT_BROWSER_ARGS) })).length`;
+  const K45 = kcopy([['|| !webmcpStamped(ns, ex)) return opts;', `|| ${MOMENT('ex')}) return opts;`], ['|| !webmcpStamped(null, pe)) return [];', `|| ${MOMENT('pe')}) return [];`]], 'rule-of-7d90cff92');
+  const w45 = await webmcpRun(K45, 'moment', { args: '--no-sandbox' }, { bare: true });
+  ok(gateOf(oneAsk(w45)) && verdictOf(w45.off.calls[0].webmcp === '1') && verdictOf(w45.off.answer.join() === 'AGENT_BROWSER_NO_WEBMCP=1'), 'B-4112 ③ MUST RED (record 4591\'s own rule): the call and the answer both carry the pair for a browser with no stamp — the leg above is red on it', w45.off);
   // round 378 MUST — ZERO ADDED SYNCHRONOUS READS A CALL: a counting stand-in of the file system over a run of keeper calls (launch,
   // reads, close) and answers, each read attributed by its stack to the rule's own functions; red: the code at 9dc2db4e3 (its two reads
   // a call — the file the call names and the person's config — put back by an anchored copy)
@@ -750,14 +769,11 @@ const webmcpRun = async (Kmod, tag, userCfg) => {
    *  start's own adoption met */
   const formed = (h) => h.adopted && h.view.ok === true && made(h, /^stream status/) === 1 && h.agent && h.atStart.adopted && h.atStart.state === 'ready' && made(h, /^get cdp-url/) >= 2 && made(h, /^session info/) >= 3 && made(h, /^open https/) === 1;
   // the red copies: a hub that neither decides nor stamps at a launch (the release's own view of a launch, and the plan's «does not
-  // stamp»); 7d90cff92's rule (record 4591: the verdict of the MOMENT on every call and answer, the record never read); a stamp made at
-  // the adoption; the start's adoption with the carry gone; a lookup by the session alone
-  const kcopy = (edits, tag) => MW.load('src/server/browser-keeper.js', edits.reduce((s, [a, b]) => editAnchor(s, a, b, 'src/server/browser-keeper.js'), ksrc), tag);
+  // stamp»); 7d90cff92's rule (K45, above); a stamp made at the adoption; the start's adoption with the carry gone; a lookup by the
+  // session alone
   const STAMP = ").length) rec.webmcpOff = true;\n    else delete rec.webmcpOff;\n";
   const CARRY = 'if (prevKnown && nowKnown && !rec.notStartedByHub && prev.webmcpOff === true) rec.webmcpOff = true;';
   const Kn = kcopy([[STAMP, ').length) { /* no stamp */ }\n']], 'no-stamp');
-  const MOMENT = (ex) => `!Object.keys(webmcpPairsFor({ named: webmcpKeptFor(${ex}[VERBS.CONFIG_KEY]), args: webmcpArgsText(${ex}.AGENT_BROWSER_ARGS) })).length`;
-  const K45 = kcopy([['|| !webmcpStamped(ns, ex)) return opts;', `|| ${MOMENT('ex')}) return opts;`], ['|| !webmcpStamped(null, pe)) return [];', `|| ${MOMENT('pe')}) return [];`]], 'rule-of-7d90cff92');
   const Ka = kcopy([["rec.state = 'ready'; rec.adoptedAt = now(); recaptureBrowser(rec, 'boot');", "rec.state = 'ready'; rec.webmcpOff = true; rec.adoptedAt = now(); recaptureBrowser(rec, 'boot');"], [CARRY, 'if (prev) rec.webmcpOff = true;']], 'stamps-at-the-adoption');
   const Kc = kcopy([[CARRY, '']], 'no-carry');
   const Kl = kcopy([['browserRecordForCall(ns || (typeof e.AGENT_BROWSER_NAMESPACE === \'string\' && e.AGENT_BROWSER_NAMESPACE) || null, e)', 'browserRecordForCall(ns || null, e)']], 'by-session');
@@ -795,15 +811,16 @@ const webmcpRun = async (Kmod, tag, userCfg) => {
   // ⑦ THE STAMP GOES WITH THE PROCESS IT WAS WRITTEN FOR (the first reader's find): the browser this hub launched with the pair ended, and
   // the driver called bare under the session's pairs (no answer of ours, so no pair) started another. BEFORE THE KEEPER LOOKS (no tick in
   // these scenes) a page watch that lost its browser asks for the address again; then the conversation's next command: `refused` false =
-  // the start finds that one running and adopts it; true = its «is one running?» is not answered, and it launches over it
-  const replaced = async (Kmod, tag, refused = false) => {
+  // the start finds that one running and adopts it; true = its «is one running?» is not answered, and it launches over it. `stopped` = the
+  // hub's own Stop ended the first one: its record says so already (no mark of a gone process is met, no watch is left)
+  const replaced = async (Kmod, tag, refused = false, stopped = false) => {
     const key = wKey(), data = 'data-w-' + tag, env = wPairs(data, key), k = wKeeper(Kmod, data, key), w = { key, pairs: env.pairs, variant: env.variant }, ns = 'vs-' + key;
     const standing = () => { const s = fake.stateOf(ns) || {}; return { pid: s.pid ?? null, no: s.browserNo ?? null, off: s.webmcpOff ?? null }; };
     try {
       const id = (await ensure(k, w)).profile.id, rec = () => k._reg().browsers[id];
       const first = { ...standing(), recorded: rec().pid, stamp: rec().webmcpOff ?? null }, r0 = fake.relaunches().length;
-      const ended = await agentRuns(w, ['close', '--all', '--json']), began = await agentRuns(w, OPENS), theirs = standing();
-      const watch = await k.cdpEndpointFor(id, { fresh: true }), watched = standing();   // «get cdp-url» under the conversation's own pairs
+      const ended = stopped ? (await k.stop(id, { why: 'test' })).state === 'stopped' : await agentRuns(w, ['close', '--all', '--json']), began = await agentRuns(w, OPENS), theirs = standing();
+      const watch = stopped ? { ok: true } : await k.cdpEndpointFor(id, { fresh: true }), watched = standing();   // «get cdp-url» under the conversation's own pairs
       if (refused) fs.writeFileSync(path.join(ROOT, 'ab-state', 'info-refused-' + ns), '1');
       const again = await ensure(k, w), at = { state: again.browser.state, pid: rec().pid, adopted: !!rec().adoptedAt, stamp: rec().webmcpOff ?? null };
       const answer = k.webmcpPairsForAnswer({ pairs: w.pairs }).join(), next = await agentRuns(w, OPENS, answer);
@@ -816,16 +833,46 @@ const webmcpRun = async (Kmod, tag, userCfg) => {
   const swapped = (r, adopted) => r.first.no === 1 && r.first.off === true && r.first.stamp === true && r.first.recorded === r.first.pid && r.ended && r.began && r.theirs.no === 1 && r.theirs.off === false && r.theirs.pid !== r.first.pid && r.watch && r.at.state === 'ready' && r.at.pid === r.theirs.pid && r.at.adopted === adopted && r.next;
   const same = (r) => r.watched.no === 1 && r.at.stamp === null && r.answer === '' && r.last.no === 1 && r.last.pid === r.theirs.pid && r.relaunches.length === 0;
   const lost = (r) => r.at.stamp === true && r.last.no === 2 && r.relaunches.length === 1;
-  const Kp = kcopy([[CARRY, 'if (prev && prev.webmcpOff === true) rec.webmcpOff = true;']], 'carried-with-the-record');
+  // the marks of a gone process (a conversation's, a named profile's, the boot's) leaving the stamp on; the start's carry with no proof; both
+  const MARKS = [["    delete rec.webmcpOff;   // row B-4112 (主开发 r15094): the launch's stamp goes with its process", '    //'], ["    delete rec.webmcpOff;   // row B-4112 (主开发 r15094): …a named profile's too", '    //'], ["if (daemonGone(rec)) { delete rec.webmcpOff; reapOrphan(rec, 'boot'); }", "if (daemonGone(rec)) { reapOrphan(rec, 'boot'); }"]];
+  const UNPROVEN = [CARRY, 'if (prev && prev.webmcpOff === true) rec.webmcpOff = true;'];
+  const Kg = kcopy(MARKS, 'marked-gone-still-stamped'), Kp = kcopy([UNPROVEN], 'carried-with-no-proof'), Kq = kcopy([...MARKS, UNPROVEN], 'carried-with-the-record');
   const Ku = kcopy([['        if (!(info && info.ok)) delete rec.webmcpOff;', '       ']], 'unanswered-taken-for-none');
   const Kd = kcopy([[' && (r.pid == null || numberStands(r.pid)));', ');']], 'a-gone-process-still-stamps');
-  const s1 = await replaced(K, 'swap'), s2 = await replaced(Kp, 'swap-red'), s3 = await replaced(K, 'unread', true), s4 = await replaced(Ku, 'unread-red', true);
+  const s1 = await replaced(K, 'swap'), s2 = await replaced(Kq, 'swap-red'), s3= await replaced(K, 'unread', true), s4 = await replaced(Ku, 'unread-red', true);
   ok(gateOf(swapped(s1, true)) && verdictOf(same(s1)), 'B-4112 ⑦ MUST: a browser started without the pair in the place of one this hub launched with it, found by the conversation\'s next command: adopted WITHOUT the stamp — no pair in the answer, the SAME browser after the command', s1);
   ok(gateOf(swapped(s2, true)) && verdictOf(lost(s2)), 'B-4112 ⑦ MUST RED (the stamp carried with the record, as this cure\'s first form fd8fd25ac did): that browser is closed and started again — the leg above is red on it', s2);
   ok(gateOf(swapped(s3, false)) && verdictOf(same(s3)), 'B-4112 ⑦ MUST: …and where the start\'s «is one running?» was not answered, so it launches: without the pair, the SAME browser', s3);
   ok(gateOf(swapped(s4, false)) && verdictOf(lost(s4)), 'B-4112 ⑦ MUST RED (not answered taken for none running): the launch itself closes that browser and starts it again — the leg above is red on it', s4);
   const s5 = await replaced(Kd, 'watch-red');
   ok(gateOf(swapped(s5, true)) && verdictOf(s5.watched.no === 2 && /^get cdp-url/.test((s5.relaunches[0] || {}).verb || '')), 'B-4112 ⑦ MUST RED (a record whose process is gone still lends its stamp): the page watch\'s ask ALONE, before the keeper looks again, closes the browser that took its place — both MUST legs above are red on it', s5);
+  const s6 = await replaced(K, 'stopped', false, true), s7 = await replaced(Kp, 'stopped-red', false, true);
+  ok(gateOf(swapped(s6, true)) && verdictOf(same(s6)), 'B-4112 ⑦ MUST: …and where the hub\'s own Stop ended the first one (its record stopped, never marked gone): the start\'s adoption asks for the same number and start — no stamp, the SAME browser after the command', s6);
+  ok(gateOf(swapped(s7, true)) && verdictOf(lost(s7)), 'B-4112 ⑦ MUST RED (the start\'s carry with no proof of the process): that browser is closed and started again — the leg above is red on it', s7);
+  // 主开发 r15094: A RECORD MARKED GONE HAS NO STAMP. Its number may be ANOTHER PROCESS's by then and signal 0 says that one stands — here
+  // the number is this suite's own process, the recorded start the browser's. `road`: the boot finds it so, or a live view that asks
+  const recycled = async (Kmod, tag, road) => {
+    const w = await hubStarts(Kmod, tag), k = wKeeper(Kmod, w.data, w.key), ids = [w.eph, w.named], R = () => k._reg().browsers;
+    k.list();   // its store read (what the hub before it still owed the file lands first), nothing judged yet
+    const pids = ids.map((id) => R()[id].pid), others = () => { for (const id of ids) R()[id].pid = process.pid; };
+    try {
+      if (road === 'boot') others();
+      await k.boot();
+      const adopted = ids.map((id) => R()[id].state).join();
+      if (road === 'view') { others(); await k.streamPortFor(BST.streamTargetFor({ browserKey: w.key, envPairs: w.pairs })); await k.streamPortFor({ kind: 'profile', profileId: w.named, ns: w.nsNamed, sessionName: `vs-${w.key}` }); }
+      return { launched: w.stamps, adopted, states: ids.map((id) => R()[id].state).join(), stamps: stampsOf(k, w), answers: answersOf(k, w) };
+    } finally {
+      ids.forEach((id, i) => Object.assign(R()[id], { pid: pids[i], state: 'ready' }));   // each its own number again, for the Stop that ends it
+      for (const id of ids) await k.stop(id, { why: 'test' }).catch(() => {});
+      k.shutdown();
+    }
+  };
+  const goneMet = (r, road) => r.launched.eph === true && r.launched.named === true && r.adopted === (road === 'boot' ? 'stopped,stopped' : 'ready,ready') && r.states === 'stopped,stopped';
+  for (const road of ['boot', 'view']) {
+    const g = await recycled(K, `gone-${road}`, road), r = await recycled(Kg, `gone-${road}-red`, road), at = road === 'boot' ? 'the hub\'s boot' : 'a live view\'s ask';
+    ok(gateOf(goneMet(g, road)) && verdictOf(g.stamps.eph === null && g.stamps.named === null) && verdictOf(!g.answers.eph && !g.answers.named), `B-4112 ⑦ (主开发 r15094) a record ${at} marks gone, its number another process's now — a conversation's and a named profile's: the stamp is off with its process, no answer carries the pair`, g);
+    ok(gateOf(goneMet(r, road)) && verdictOf(r.stamps.eph === true && r.stamps.named === true) && verdictOf(r.answers.eph === WM && r.answers.named === WM), `B-4112 ⑦ RED (${at}, the marks leaving the stamp on): both answers carry the pair of a browser that is gone — the leg above is red on it`, r);
+  }
   // ⑨ THE PERSON NAMES THE FEATURE WHILE THE BROWSER RUNS: its calls keep the launch's value; their word decides at the next launch
   const midLife = async (Kmod, tag) => {
     const key = wKey(), k = wKeeper(Kmod, 'data-w-' + tag, key), id = k.createProfile({ label: 'WebMCP ' + tag }, { owner: { kind: 'instance', id: null } }).id;
@@ -872,7 +919,7 @@ const webmcpRun = async (Kmod, tag, userCfg) => {
   const f5 = await unkept(K, 'both-torn', '{ torn', '{ torn');
   ok(verdictOf(withheld(f5)), 'B-4112 ⑩ (round 379) the person\'s config does not parse either (a verdict NOT KNOWN) ⇒ the pair WITHHELD — the safe side, never set', f5);
   }   // HUB_LIVES
-  for (const r of copiesCensus(MW.files, MW.dir, REPO, { label: 'B-4112 CONTROL: ', minCopies: HUB_LIVES ? 12 : 2 })) ok(verdictOf(r.pass), r.name, r.detail);
+  for (const r of copiesCensus(MW.files, MW.dir, REPO, { label: 'B-4112 CONTROL: ', minCopies: HUB_LIVES ? 14 : 3 })) ok(verdictOf(r.pass), r.name, r.detail);
 }
 // round 379 (b): THE ONE FOLD at route level — no answer of /resolve or of a job carries a raw driverEnv field, and a same-key pair is
 // never laid over; every answer that spreads envBasis goes through it (the route's own lines, read)

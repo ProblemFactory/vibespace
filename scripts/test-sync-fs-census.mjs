@@ -282,6 +282,7 @@ const ROWS = [
   ["src/server/browser-keeper.js", "create > readDirMajor", 1, "local-only", "\"Last Version\" in a profile dir (~/.agent-browser/vs-bp-* or <dataDir>/browser-profiles/<key>)"],
   ["src/server/browser-keeper.js", "create > pairsHoldDialogs", 1, "local-only", "AGENT_BROWSER_CONFIG of the hub-made spawn pairs = <dataDir>/browser-env/<key>.json"],
   ["src/server/browser-keeper.js", "create > pairsAutomationFlag", 1, "local-only", "AGENT_BROWSER_CONFIG of the hub-made spawn pairs = <dataDir>/browser-env/<key>.json"],
+  ["src/server/browser-keeper.js", "create > webmcpLaunch", 1, "local-only", "row B-4112: AGENT_BROWSER_CONFIG of the hub-made spawn pairs = <dataDir>/browser-env/<key>.json, read once at a launch and only when nobody of this hub life composed it (the keeper's own machine.json always is)"],
   ["src/server/browser-keeper.js", "create > holdsDialogsFor", 1, "local-only", "AGENT_BROWSER_CONFIG of an ephemeral record's hub-made pairs = <dataDir>/browser-env/<key>.json"],
   ["src/server/browser-logins.js", "create > loadRemindedDigests", 1, "local-only", "lane vault-login: <dataDir>/browser-login-reminders.json (mounts-plugins-wiring vault.dataDir; DEK-keyed 7-day pending reminder marks outside vault.json)"],
   ["src/server/browser-logins.js", "create > saveRemindedDigests", 1, "local-only", "lane vault-login: mkdirSync(path.dirname(remindFile)) before writeJsonAtomic(<dataDir>/browser-login-reminders.json, 0600)"],

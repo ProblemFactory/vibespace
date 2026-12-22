@@ -93,7 +93,7 @@ const VERBS = require('../browser-verbs.js'); // takeover r3: the ONE config rul
 // (`rec.webmcpOff`, webmcpLaunch) before Chrome starts; every driver call the keeper makes (`add` in the runtime's wrapper) and
 // /resolve's answer for the agent's own commands (src/routes/browser.js envBasis) carry the pair for a STAMPED browser and nothing for
 // any other — no stamp is NO pair, never «unknown». THE STAMP GOES WITH THE RECORDED PROCESS: an adoption keeps it only for a daemon
-// proven that process, by its number and start (startEphemeral, bootReown, failedOpen) — a call without the pair restarts nothing (a
+// proven that process, by its number and start (startEphemeral, bootReown, failedOpen), and a record marked gone loses it — a call without the pair restarts nothing (a
 // daemon spawned with it holds it in its own environment, actions.rs 5011–5018), one with it may. THE RULE at the launch: the pair,
 // UNLESS the person's own config or an engine's own switches name the feature — the driver ranks its environment over a config file
 // (help-0.38.2 282–287), so a pair of ours would beat their value; there nothing is set and theirs stands (the automation flag's rule),
@@ -4326,6 +4326,7 @@ function create({ refusedTellMs = 3000 /* row B-ae8c r12523 (a): a refusal's tel
     const quietMs = served > 0 ? Math.max(0, now() - served) : null;
     const early = quietMs != null && Number(idleFor) > 0 && quietMs < Number(idleFor);
     rec.state = 'stopped'; rec.endedAt = now(); rec.stoppedBy = 'idle'; rec.lastError = null;
+    delete rec.webmcpOff;   // row B-4112 (主开发 r15094): the launch's stamp goes with its process — its number may be another process's by now
     rec.endedEarly = early ? { withinMs: quietMs, idleMs: Number(idleFor) } : null; // withinMs: a BOUND — found gone within it of a command it served, never when it ended
     dropEgress(rec.profileId); delete rec.egress; // lane engine-spi-egress r2: its proxy's port is free again
     const sv = servedVerbOf(rec, seenBy), verbSaid = sv ? ` (${sv.word ? `the last: ${sv.word}` : 'the last: a verb not in the table'})` : '';
@@ -4348,6 +4349,7 @@ function create({ refusedTellMs = 3000 /* row B-ae8c r12523 (a): a refusal's tel
     const v = livenessOf(rec);
     endFolderNotice(rec.profileId, 'browser-ended');   // B-0645 cure: a browser that died took the lent folder with it
     rec.state = 'stopped'; rec.endedAt = now();
+    delete rec.webmcpOff;   // row B-4112 (主开发 r15094): …a named profile's too (an attached one's next Chrome is stamped at its own launch)
     rec.lastError = v === 'recycled' ? `the browser daemon exited (pid ${rec.pid} is another process now)` : 'the browser daemon exited';
     if (rec.launch === 'attach') { rec.lastError = v === 'recycled' ? `the browser exited (pid ${rec.pid} is another process now)` : 'the browser exited (its window was closed, or it crashed)'; if (userStoppedRec(rec)) { rec.lastError = null; rec.stoppedBy = 'user'; rec.note = USER_STOPPED_NOTE; } endDisplay(rec, 'its browser exited'); tabsWentWithBrowser(rec, seenBy); } // lane one-browser-b1: Chrome IS the record's process — the user's own browsing went with it (the driver heal's rule)
     guard.delete(rec.profileId); live.delete(rec.profileId);
@@ -11791,7 +11793,7 @@ function create({ refusedTellMs = 3000 /* row B-ae8c r12523 (a): a refusal's tel
         rec.state = v.state; rec.lastError = v.lastError; rec.endedAt = now(); log.warn?.(`[browser] ${rec.profileId} ${v.state} at boot: ${v.lastError}`);
         if (isEph(p)) keptNote('stop', p, { why: 'restart' }); // lane browser-resume: it died while VibeSpace was down — its last persisted tabs are kept (D2: reopened at its next start)
         else tabsLost(rec.profileId, 'a boot that could not adopt it (a pod roll, a crash while VibeSpace was down)'); // lane profile-lock-roll (L2)
-        if (daemonGone(rec)) reapOrphan(rec, 'boot'); // r2 M1: the daemon died while VibeSpace was down — its browser is ended too
+        if (daemonGone(rec)) { delete rec.webmcpOff; reapOrphan(rec, 'boot'); } // r2 M1: the daemon died while VibeSpace was down — its browser is ended too (row B-4112: its launch's stamp goes with it)
         if (rec.launch === 'attach') { if (verdict === 'ours') await endProcess(rec.pid, rec.starttime); endDisplay(rec, 'a boot that could not adopt its browser'); } // lane one-browser-b1: an unanswering Chrome of ours is ended, its display goes with it
       }
     }
