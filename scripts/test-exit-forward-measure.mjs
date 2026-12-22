@@ -29,7 +29,7 @@ import { endChild } from './lib/ends-by-identity.mjs';
 import { driverEnv } from './lib/keeper-record-ends.mjs';
 import { ROUND3, buildRound, useBundle, realBundle, launch, quit, pageErrors, sleep, cancelBackRoad, wt, repo, cdp, evalJs, phone, afterBoot, tapAt, ORIGIN, AUX, nav, browserBack, markCheck, timeLeft } from './lib/exit-slow-world.mjs';
 
-const TRIES = 5;
+const TRIES = 2;   // a cell: 16 tries of about 22 s; five (40 tries, about 15 minutes) do not fit this suite's own clock of 840 s
 // forward() (src/lib/mobile-back.js) with its step LOST: no go(1), and the fallback's 500 ms bound at nought — it pushes every time
 const FORCED = [["    fwdAt = Date.now();\n    history.go(1);\n", "    fwdAt = Date.now();\n"], ["    setTimeout(() => { if (g === gen && !isSentinel(history.state) && enabled()) { fwdAt = 0; navNote({ k: 'go1', landed: 0, push: 1 }); push(); } }, 500);",
   "    setTimeout(() => { if (g === gen && !isSentinel(history.state) && enabled()) { fwdAt = 0; navNote({ k: 'go1', landed: 0, push: 1 }); push(); } }, 0);"]];
