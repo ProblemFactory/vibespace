@@ -419,6 +419,7 @@ try {
       'scripts/test-browser-live.mjs': "endChild(c, 'SIGTERM', { group: true })",
       'scripts/test-browser-tier3-chrome.mjs': "c.kill('SIGTERM')",   // r7620 K6: started through a variable
       'scripts/test-desktop-display.mjs': 'async function endOwnX(',   // r7311: its three hard ends
+      'scripts/test-exit-forward-measure.mjs': "endChild(k, 'SIGTERM')",   // row B-0673 unit 1: the measure's own screen for a real back press
       'scripts/test-remoteapp-launch.mjs': "endChild(c, 'SIGTERM', { group: true })",   // r7311
       'scripts/test-window-dialog.mjs': "endChild(c, 'SIGTERM', { group: true })",   // r7311
       'scripts/test-window-target.mjs': "endChild(k, 'SIGTERM', { group: true })",   // r7311: lane E's viewer
