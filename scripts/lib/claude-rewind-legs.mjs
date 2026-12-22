@@ -259,12 +259,13 @@ async function pressOn(c, target, newest) {
 }
 
 // ── THE SCENES (facts, no verdicts) ──────────────────────────────────────────────────────────────────────────────────────────────
+/** the transcript's row of a rewind */
+const cut = (r) => r.type === 'last-prompt' && r.rewound === true;
 /** three turns, «Rewind to here» on the second (or, `press: false`, no press), then a fourth message */
 export const rewindScene = (program, { press = true, ...opts } = {}) => scene(press ? 'rewind' : 'no-press', program, opts, async (c) => {
   const wrong = await sayEach(c, ['T1', 'T2', 'T3']); if (wrong) return { formed: wrong };
   const pressed = press ? await pressOn(c, 'm-T2', 'm-T3') : null, stamps = { T2: c.stamp('m-T2'), T3: c.stamp('m-T3') };
   if (press && !pressed.plan) return { formed: `no press was made: ${pressed.why}`, press: pressed, stamps };
-  const cut = (r) => r.type === 'last-prompt' && r.rewound === true;
   if (press) await until(() => c.transcript().some(cut), 5000);
   const rows = c.transcript(), row = rows.filter(cut).pop() || null, at = (id) => rows.findIndex((r) => r.uuid === id);
   const reply = (pressed && pressed.reply) || {}, named = rows.find((r) => r.uuid && r.uuid === reply.targetMessageUuid);
@@ -364,8 +365,8 @@ export async function runLegs({ ok, program, log = console.log }) {
   leg(() => judgeAnswer(R.press), '② the answer has the fields the normalizer reads: done, the target, its words back', brief);
   leg(() => judgeRow(R), '③ the transcript gained its row: last-prompt, explicit, rewound, its leaf a record just before the target', { row: R.row, log: R.log });
   leg(() => judgePage(R), '④ the page a reload draws from that transcript: messages 2 and 3 taken back, 1 and the later one standing', { page: R.page });
-  const N = await run(rewindScene(program, { press: false }));
-  check(!N.formed && !!N.next && N.next.marks.includes('T2') && N.next.marks.includes('T3') && !N.row && judgeNext(N) !== null, '① RED: the same scene with no press — the next request still holds turns 2 and 3, and the judge says so', { next: N.next, row: N.row, formed: N.formed, log: N.log });
+  const N = await run(rewindScene(program, { press: false })), told4 = N.rows.filter((r) => r.type === 'assistant').length;   // no row of a rewind: looked for in the rows as they stood once all four replies were written
+  check(!N.formed && !!N.next && N.next.marks.includes('T2') && N.next.marks.includes('T3') && told4 >= 4 && !N.rows.some(cut) && judgeNext(N) !== null, '① RED: the same scene with no press — the next request still holds turns 2 and 3, and the judge says so', { next: N.next, row: N.rows.find(cut) || null, replies: told4, formed: N.formed, log: N.log });
   const renamed = NEEDED.map((k) => { const { [k]: v, ...rest } = (R.press && R.press.reply) || {}; return judgeAnswer({ ...R.press, reply: { ...rest, [k + 'X']: v } }); });
   check(judgeAnswer(R.press) === null && renamed.every((w) => w !== null), '② RED: the same answer with one of its four fields renamed is refused by the judge, each of the four', { renamed });
   const T = await run(runningScene(program)), told = { during: T.during, after: T.after, presses: T.presses, formed: T.formed, log: T.log };
