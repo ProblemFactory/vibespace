@@ -121,9 +121,10 @@ refusal.
   them on the day it was built. The pod's start puts a Claude Code copy into the
   home when none is there, and that copy stays. Codex has none until the person
   presses «Install persistent copy» or «Update» on its row in Manage agents: both
-  put it into the home (an Update with nothing newer installs nothing). A copy in
-  the home wins over the image's, also when the image's is newer; the row then
-  says so. Codex's gets no newer by itself; Claude Code's updates itself. To
+  put it into the home (an Update installs nothing where the newest runs
+  already). A copy in the home wins over the image's, also when the image's is
+  newer; the row then says so. Codex's gets no newer by itself; Claude Code's
+  updates itself. To
   follow the image again: `npm uninstall -g @openai/codex`, then a new shell. A
   terminal that already ran the program keeps the place it remembers until a new
   shell (or `hash -r`). With less than 1 GiB free in the home, and on an
@@ -145,7 +146,8 @@ refusal.
   `kubectl exec`, an image built from this one. To install into the home from a
   `kubectl exec`: `runuser -l <name> -c 'npm install -g …'`.
 - **`npx <a program of the image>`** runs what the shell runs: the project's own
-  copy, then the home's, then the image's. npm's own npx would not look into the
+  copy, then the home's, then the image's (a script of your own of that name
+  that calls npx itself is passed over). npm's own npx would not look into the
   image's folder, and would fetch the registry's package of that name: «codex»
   there is another project (a static site generator), not OpenAI's. So the image
   puts a small file in front of it (`docker/npx-image.js`), and the build asks it

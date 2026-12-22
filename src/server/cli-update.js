@@ -26,7 +26,7 @@
 //   image's copy goes there and a rebuild keeps it. No answer, or an answer the plan does not take: the copy's own folder, as ever.
 //   A home with no room for the program is such an answer: npm there cuts files short, warns, and ends with 0.
 //   Before a start that would put a SECOND copy there the same npm is asked for the registry's newest version (`npm view`, ASK_MS):
-//   not newer than what the shell runs, nothing is installed and that is the answer (主开发 r15497). No answer: the start.
+//   it is what the shell runs: nothing is installed and that is the answer (主开发 r15497, r15528). Another one, or no answer: the start.
 //   A run that did not finish names the package folder it is known to have left unfinished; this door remembers it until a run there ends well.
 // r5805 / r5854: beside it, GET /api/cli-copies (the copies of one CLI on this machine, observed and bounded) and POST
 // /api/cli-copies/use (the person's press: ONE link of theirs repointed at a listed copy's own file, shown first) — below.
@@ -143,7 +143,7 @@ function create({ app = null, cliCmds, versionOf = versionLineOf, harnessOf = (i
     let r = null, kept = null; const drop = () => (kept ? fsp.rm(kept, { recursive: true, force: true }).catch(() => { }) : null);
     try {
       kept = await fsp.mkdtemp(path.join(os.tmpdir(), 'vs-npm-ask-'));
-      r = await starter.run(plan.start[0], ['view', '-g', '--prefix', plan.prefix, '--cache', kept, '--json=false', '--no-update-notifier', '--', `${plan.pkg}@latest`, 'version'], { timeoutMs: ASK_MS, termFirst: 2000, maxBuffer: 64 * 1024, capture: true, wholeEnv: true, env: envFor(plan.pathFirst), onLateExit: drop });
+      r = await starter.run(plan.start[0], ['view', '-g', '--prefix', plan.prefix, '--cache', kept, '--json=false', '--no-update-notifier', '--', `${plan.pkg}@latest`, 'version'], { timeoutMs: ASK_MS, termFirst: 2000, maxBuffer: 64 * 1024, capture: true, wholeEnv: true, env: envFor(plan.pathFirst), onLateExit: drop, onLost: drop });
     } catch { r = null; }
     await drop();
     return r && r.code === 0 && !r.timedOut && !r.unknown ? P.newestSaid(r.stdout) : null;

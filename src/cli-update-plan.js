@@ -22,8 +22,9 @@
 //     own `npm install -g` would do, the shell runs it from the next start on, and the old copy stays where it was. Any of these
 //     not so, or not known: the copy's own folder, as ever.
 //   newestAnswer — NOTHING NEWER, NOTHING INSTALLED (主开发 r15497): an update that would put a SECOND copy into that other folder is
-//     started only for something newer. The registry's newest version is asked first; not newer than what the shell runs: the answer
-//     is given without a start. Not known (no answer, no version read): the start, as ever.
+//     not started for what the shell runs already. The registry's newest version is asked first; that very one: the answer is given
+//     without a start. Another one (an OLDER one too: the vendor took a release back, and going back is the cure), or not known
+//     (no answer, no version read): the start, as ever.
 //   updateAnswer — WHAT THE DOOR MAY SAY AFTER: the version read again through the same resolution. «updated to X» only when
 //     the copy the shell runs reads X (npm: X = what the owner folder's package file reads after the run); the same version
 //     as before ⇒ nothing newer was installed; npm's folder reading X while the shell's copy reads another ⇒ both named (where
@@ -123,10 +124,10 @@ function newestSaid(text) {
   return releaseOrder(l, l) === 0 ? l : null;
 }
 /** THE ANSWER WITH NO START — {plan, before: the shell's copy's version line, newest: newestSaid's, path: the shell's copy}
- *  → {ok, outcome: 'newest', …} where the update would leave a second copy and there is nothing newer | null: start it */
+ *  → {ok, outcome: 'newest', …} where the update would leave a second copy of the version the shell runs | null: start it */
 function newestAnswer({ plan, before = null, newest = null, path = null } = {}) {
   const b = versionIn(before), order = plan && plan.leaves && b && newest ? releaseOrder(newest, b) : null;
-  return order !== null && order <= 0 ? { ok: true, outcome: 'newest', copy: path, before: b, after: b, kind: plan.kind } : null;
+  return order === 0 ? { ok: true, outcome: 'newest', copy: path, before: b, after: b, kind: plan.kind } : null;
 }
 
 /** THE ANSWER AFTER — {plan, before: the shell's copy's version line before, run: {code, signal, timedOut, unknown, error, tail},
