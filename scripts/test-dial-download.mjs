@@ -137,14 +137,28 @@ const HANG = () => () => new Promise(() => { });
 // r11122 T2: the exit TOLD while bytes are still owed — once the machine's window is full (the hub holding them: a fact), then the rest sent
 const OWED = (n) => async (c) => { const p = c.send(n); while (!c.blocked()) { if (c.st.sent >= n) break; await new Promise((r) => setImmediate(r)); } c.exit({ sent: n }); await p; };
 
+// EACH SCENE's SERVER ANSWERS ONLY ITS OWN REQUEST (2026-12-22: on a loaded runner one scene read 4 MiB sent and an end asked of a
+// SECOND program — a second request had come to its port, whose is not known, and the scene counted it as its own): the path is made
+// for the scene, any other is refused before a byte of the scene runs, counted, and told at the end by its path and its caller's own name
+const ownPath = () => `/${crypto.randomBytes(12).toString('hex')}`;
+const strangers = [], STRANGE = '/a-stranger';   // STRANGE: the leg's own second caller asks this path
+function isOwn(req, res, mine, { open = false, seen = null } = {}) {
+  if (open || req.url === mine) return true;   // open: the red leg's server, which answers everybody (this suite's form until then)
+  if (seen) seen.strangers++;
+  strangers.push(`${/^\//.test(req.url) ? req.url.split('?')[0].slice(0, 40) : 'no path of its own'} («${String(req.headers['user-agent'] || 'no name').slice(0, 40)}»)`);
+  res.statusCode = 404; res.end();
+  return false;
+}
 // ── one door, one transfer: a real http server, the REAL RemoteFs over the stand-in, a real client ──
-async function transfer({ RemoteFs = REAL.RemoteFs, DM = REAL.DeviceManager, door = 'download', steps, pauseMs = 0, abortAfter = 0, waitMs = 6000, machine = 'm1', bounds = BOUNDS, caps = [], zipPath = '/home/u/folder' }) {
+async function transfer({ RemoteFs = REAL.RemoteFs, DM = REAL.DeviceManager, door = 'download', steps, pauseMs = 0, abortAfter = 0, waitMs = 6000, machine = 'm1', bounds = BOUNDS, caps = [], zipPath = '/home/u/folder', stranger = false, open = false }) {
   const m = standIn(DM, steps, { caps });
   const hosts = { get: (id) => ({ id, name: `the name of ${id}`, transport: 'dial' }), deviceBounded: async () => m.dm, dataPlaneOn: () => false };   // B-ae8c: the journal names a machine by its id (machine), never its name
   const rfs = new RemoteFs(hosts);
   rfs._dialBounds = bounds;
-  const seen = { maxOut: 0, writesAfterClose: 0, closed: false, reply: null };
+  const seen = { maxOut: 0, writesAfterClose: 0, closed: false, reply: null, strangers: 0 };
+  const mine = ownPath();
   const server = http.createServer((req, res) => {
+    if (!isOwn(req, res, mine, { open, seen })) return;
     res.status = (c) => { res.statusCode = c; return res; };
     res.json = (o) => { res.setHeader('Content-Type', 'application/json'); res.end(JSON.stringify(o)); return res; };
     seen.reply = res;
@@ -159,8 +173,9 @@ async function transfer({ RemoteFs = REAL.RemoteFs, DM = REAL.DeviceManager, doo
   const got = await new Promise((resolve) => {
     let settled = false; const done = (v) => { if (!settled) { settled = true; resolve(v); } };
     const timer = setTimeout(() => done({ status: 0, body: Buffer.alloc(0), complete: null, timedOut: true }), waitMs);
-    const req = http.get({ host: '127.0.0.1', port: server.address().port, path: '/' }, (res) => {
+    const req = http.get({ host: '127.0.0.1', port: server.address().port, path: mine }, (res) => {
       const chunks = []; let n = 0;
+      if (stranger) res.once('data', () => { http.get({ host: '127.0.0.1', port: server.address().port, path: STRANGE }, (r) => { r.on('error', () => { }); r.resume(); }).on('error', () => { }); });   // the leg's own second caller
       if (pauseMs) { res.pause(); setTimeout(() => res.resume(), pauseMs); }
       res.on('data', (b) => { chunks.push(b); n += b.length; if (abortAfter && n >= abortAfter) req.destroy(); });
       res.on('error', () => { });
@@ -276,6 +291,9 @@ const RUN = {
   // never asked; the client's own bound asks it; a zip that ended asks nothing
   zipEnd: transfer({ door: 'zip', caps: ['run-stream-end'], steps: STEPS2, abortAfter: 2 * PIECE, machine: 'm-zipend' }),
   zipEndRed: transfer({ RemoteFs: RED_ZIPEND, door: 'zip', caps: ['run-stream-end'], steps: STEPS2, abortAfter: 2 * PIECE, machine: 'm-zipend-red' }),
+  // the scene the runner read red, with a second caller of the leg's own: refused; and on a server that answers everybody
+  strange: transfer({ RemoteFs: RED_ZIPEND, door: 'zip', caps: ['run-stream-end'], steps: STEPS2, abortAfter: 2 * PIECE, machine: 'm-strange', stranger: true }),
+  strangeOpen: transfer({ RemoteFs: RED_ZIPEND, door: 'zip', caps: ['run-stream-end'], steps: STEPS2, abortAfter: 2 * PIECE, machine: 'm-strange-open', stranger: true, open: true }),
   dlNoEnd: transfer({ door: 'download', caps: ['run-stream-end'], steps: STEPS2, abortAfter: 2 * PIECE, machine: 'm-dl' }),
   dlNoEndRed: transfer({ RemoteFs: RED_ONLYZIP, door: 'download', caps: ['run-stream-end'], steps: STEPS2, abortAfter: 2 * PIECE, machine: 'm-dl-red' }),
   zipOld: transfer({ door: 'zip', steps: STEPS2, abortAfter: 2 * PIECE, machine: 'm-zipold' }),
@@ -357,14 +375,16 @@ console.log('⑤c r11122 T4 — AFTER A BYTE ON THE ssh ROAD: a child that fails
     const hosts = { get: (id) => ({ id, name: 'ssh1', transport: 'ssh' }), dataPlaneOn: () => false };
     const rfs = new RemoteFs(hosts);
     rfs._spawn = () => spawn('sh', ['-c', script], { stdio: ['ignore', 'pipe', 'pipe'] });   // the far end stood in: its bytes, then its end
+    const mine = ownPath();
     const server = http.createServer((req, res) => {
+      if (!isOwn(req, res, mine)) return;
       res.status = (c) => { res.statusCode = c; return res; }; res.json = (o) => { res.setHeader('Content-Type', 'application/json'); res.end(JSON.stringify(o)); return res; };
       res.on('error', () => { });
       if (door === 'zip') rfs.downloadZipTo('ssh1', '/home/u/folder', res); else rfs.downloadTo('ssh1', '/home/u/f.bin', res, { attachment: true });
     });
     await new Promise((r) => server.listen(0, '127.0.0.1', r));
     const got = await new Promise((resolve) => {
-      const req = http.get({ host: '127.0.0.1', port: server.address().port, path: '/' }, (res) => {
+      const req = http.get({ host: '127.0.0.1', port: server.address().port, path: mine }, (res) => {
         const chunks = []; res.on('data', (b) => chunks.push(b)); res.on('error', () => { });
         res.on('close', () => resolve({ status: res.statusCode, bytes: Buffer.concat(chunks).length, complete: res.complete }));
       });
@@ -395,6 +415,9 @@ console.log('⑤d r10878 (3) P1 P2 — ONLY THE ZIP HANDS AN END: asked at the r
   ok(z.endAsked.length === 1 && z.endAsked[0] === 1 && z.sent < 2 * 1048576 && lineOf('m-zipend', 'was ended') === 1,
     `the person left a zip after ${2 * PIECE} bytes: its end asked ONCE, of its channel (${z.endAsked.join(',')}), the program stopped at ${z.sent} of ${2 * 1048576} bytes, said once in the journal`, { endAsked: z.endAsked, sent: z.sent, said: said.filter((l) => /m-zipend/.test(l)) });
   ok(zr.endAsked.length === 0 && zr.sent === 2 * 1048576, `RED (the reply's close asks nothing, a copy): the program ran on to its end (${zr.sent} bytes), never asked`, { endAsked: zr.endAsked, sent: zr.sent });
+  const s = R.strange, so = R.strangeOpen.m.st;
+  ok(s.seen.strangers >= 1 && s.m.st.endAsked.length === 0 && s.m.st.sent === 2 * 1048576, `the same scene with a second caller at its port: refused (${s.seen.strangers}), one program ran (${s.m.st.sent} bytes) — another's request is never read as the scene's`, { strangers: s.seen.strangers, endAsked: s.m.st.endAsked, sent: s.m.st.sent });
+  ok(so.asked.length === 2 && so.sent > 2 * 1048576, `RED (a server that answers everybody, this suite's form until 2026-12-22): ${so.asked.length} programs ran, ${so.sent} bytes, an end asked of [${so.endAsked.join(',')}]`, { asked: so.asked.length, sent: so.sent, endAsked: so.endAsked });
   const d = R.dlNoEnd.m.st, dr = R.dlNoEndRed.m.st;
   ok(d.endAsked.length === 0 && d.sent === 2 * 1048576 && dr.endAsked.length === 1, `a file's download hands no end (its cat runs to its end, ${d.sent} bytes, taken and dropped) — RED (every door ends, a copy): asked ${dr.endAsked.length}`, { d: d.endAsked, red: dr.endAsked });
   const o = R.zipOld.m.st;
@@ -450,14 +473,16 @@ else {
   const sshZip = async (RemoteFs) => {
     const rfs = new RemoteFs({ get: (id) => ({ id, name: 'ssh1', transport: 'ssh' }), dataPlaneOn: () => false });
     rfs._spawn = (id, script) => spawn('sh', ['-c', script], { stdio: ['ignore', 'pipe', 'pipe'] });   // the far end's shell stood in by sh: the command as the road builds it
+    const mine = ownPath();
     const server = http.createServer((req, res) => {
+      if (!isOwn(req, res, mine)) return;
       res.status = (c) => { res.statusCode = c; return res; }; res.json = (o) => { res.setHeader('Content-Type', 'application/json'); res.end(JSON.stringify(o)); return res; };
       res.on('error', () => { });
       rfs.downloadZipTo('ssh1', path.join(ZROOT, ZNAME), res);
     });
     await new Promise((r) => server.listen(0, '127.0.0.1', r));
     const got = await new Promise((resolve) => {
-      const req = http.get({ host: '127.0.0.1', port: server.address().port, path: '/' }, (res) => {
+      const req = http.get({ host: '127.0.0.1', port: server.address().port, path: mine }, (res) => {
         const chunks = []; res.on('data', (b) => chunks.push(b)); res.on('error', () => { });
         res.on('close', () => resolve({ status: res.statusCode, list: listOf(zipNames(Buffer.concat(chunks))), complete: res.complete }));
       });
@@ -655,4 +680,6 @@ console.log('⑧ L7 — THE CENSUS OF EVERY REPLY END ON THE SIBLING ROADS: each
   }
 }
 
+const others = strangers.filter((x) => !x.startsWith(STRANGE));
+if (others.length) console.log(`  - ${others.length} request(s) that were not this suite's came to its scenes' ports and were refused: ${others.slice(0, 5).join('; ')}`);
 report();
