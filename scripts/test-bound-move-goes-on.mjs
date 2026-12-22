@@ -32,7 +32,8 @@ import path from 'node:path';
 import { createRequire } from 'node:module';
 import { pathToFileURL } from 'node:url';
 const require = createRequire(import.meta.url);
-const say = console.log.bind(console), cry = console.error.bind(console);   // the suite's own lines; the hub's journal is kept apart (read by its code words)
+const LEGS = [], print = console.log.bind(console), cry = console.error.bind(console);   // the suite's own lines; the hub's journal is kept apart (read by its code words)
+const say = (l) => { if (/^— ./.test(l)) LEGS.push([l.slice(2, 3), Date.now()]); print(l); };   // each leg's own time, said in ONE «NOTE legs» line at the end (the gate's TAILS keep it)
 const { ok, report } = checker({ log: say, err: cry });
 const read = (f) => fs.readFileSync(path.join(REPO, f), 'utf8');
 process.env.HOME = scratchHome('goeson-home');   // the person's own folders are never read
@@ -211,11 +212,11 @@ say('— ③ THE POOL\'S OWN MOVE, A PAGE OPEN');
   const noProof = engBy("    why = reached === true ? null : reached === false ? 'not-in-its-transcript' : 'transcript-not-read';", '    why = null;', 'no-proof');
   const r = await moved({ eng: noProof, turn: { asked: null } });
   ok(one(r), 'RED, an engine that skips the proof: a continue is sent for a message the conversation does not hold', facts(r));
-  // a read that never answers (a folder on a slow disk): the move's word to the page waits for it five seconds at most, then goes without a continue
-  const silent = async (EM) => { const kept = BF.stopReached; BF.stopReached = () => new Promise(() => { }); try { return await Promise.race([moved({ eng: EM }), tick(1500).then(() => null)]); } finally { BF.stopReached = kept; } };
-  const b = await silent(engBy('GO_ON_PROOF_MS = 5000', 'GO_ON_PROOF_MS = 40', 'proof-bound'));   // the bound itself, in this leg's own time
+  // a read that never answers (a folder on a slow disk): the move's word to the page waits for it five seconds at most, then goes without a continue. `ms` = how long this leg looks, from the read's own start
+  const silent = async (EM, ms) => { const kept = BF.stopReached, asked = new Promise((go) => { BF.stopReached = () => { go(); return new Promise(() => { }); }; }); try { return await Promise.race([moved({ eng: EM }), asked.then(() => tick(ms)).then(() => null)]); } finally { BF.stopReached = kept; } };
+  const b = await silent(engBy('GO_ON_PROOF_MS = 5000', 'GO_ON_PROOF_MS = 40', 'proof-bound'), 1500);   // the bound itself, in this leg's own time
   ok(!!b && !!b.msg && b.key === null && none(b) && b.w.why('transcript-not-read'), 'a read of the transcript that never answers: the page is told at the bound, nothing sent, the line said', b && facts(b));
-  ok(await silent(engBy('done(null), GO_ON_PROOF_MS)', 'done(null), 3600e3)', 'proof-unbound')) === null, 'RED, a proof waited for without its bound: the page is told nothing');
+  ok(await silent(engBy('done(null), GO_ON_PROOF_MS)', 'done(null), 3600e3)', 'proof-unbound'), 200) === null, 'RED, a proof waited for without its bound: five times as long after the read began, the page is told nothing');
 }
 
 say('— ④ THE RESTARTED RUN, AND A PERSON WHO COMES FIRST');
@@ -626,4 +627,5 @@ say('— ⑮ THE PRESS IN FOR YOU, ON A PAGE WITH NO WINDOW OF IT');
   const all = await turned(true, anchored(BULK, "      if (on && verb.only === 'bound-move' && !(s.auth && s.auth.poolId)) continue;", '', 'every one is turned on'));
   ok(all.includes('in-none'), 'RED, a page that does not ask: a switch that would do nothing is saved as on', { all });
 }
+{ const end = Date.now(); print(`  NOTE legs (ms): ${LEGS.map(([n, at], i) => `${n} ${(LEGS[i + 1] ? LEGS[i + 1][1] : end) - at}`).join(' · ')}`); }
 report();
