@@ -800,7 +800,7 @@ await leg('⑭', async () => {
 // ShardLanes), ANSWERED ONCE LANDED, AND NEVER COUNTED TWICE: (a) no append on the loop, the answer after the sync; (b) two batches of the
 // same rows at once; (c) a kill in the middle of an append; (d) a dedup beside an append; (e) a repair's rewrite under an append; (f) a disk
 // that does not answer; (g) a reader meanwhile; round 429: (h) one push of 20 chunks; (i) a landing that fails after a hold's read-back; (j) two
-// failed appends in a row; (k) rows written whose sync failed. Each beside its RED, one line of a copy
+// failed appends in a row; (k) rows written whose sync failed; (m) a window sent again in the middle of a drain. Each beside its RED, one line of a copy
 console.log('⑮ B-574d — a machine\'s rows appended off the loop, in the shard\'s lane, answered once landed, never twice');
 await leg('⑮', async () => {
   const { mutantCopies } = await import('./mutant-copy.mjs'), { anchored } = await import('./scratch.mjs'), { onShardAppend } = await import('./lib/shard-append.mjs');
@@ -988,6 +988,25 @@ await leg('⑮', async () => {
     const hr = halfRow(LD, 'tree'), hrR = halfRow(ANYHEAD, 'red');
     ok(hr.half === null && hr.whole && hr.file.ids === 21 && hr.file.torn === 1, `⑮ (l) half a row with a line end holds no request: the whole one after it stays through a dedup pass (${hr.file.ids} requests)`, hr);
     ok(hrR.half !== null && hrR.file.ids === 20, `⑮ (l) RED (a row read by its first key alone): the half one holds the request and the whole one is taken out — ${hrR.file.ids} requests, one lost to every reader`, hrR);
+
+    // (m) the slow suite's find (test-ledger-whole-law ⑲ (2)): a window sent again while a drained segment's rows are written and not yet synced.
+    // What the ledger has is asked when their turn comes, after the drain's step landed — none is held a second time
+    const midDrain = async (P, tag) => {
+      const { sh, uh } = world('mid-drain-' + tag), g = gate(); if (P) uh._holdRows = P._holdRows;
+      uh.shapeMaxBytes = 1024; uh.dedupShard = (f) => { const p = new Promise(() => { }); uh._dedupJobs.set(f, p); return p; };   // out of shape by its size, its dedup never at an end
+      const was = await uh.ingestRemoteEvents('host-m', 'M', batchOf(1000, 5)); await uh.holdsSettled();
+      uh._ingestIndex(sh); uh.shapeMaxBytes = 2 ** 31;   // back in shape: the next batch starts the drain, its own row behind the held ones
+      const undo = onShardAppend(async (f, t, write) => { await write(t); g.came(); await g.shut; });
+      let again; try {
+        const p = uh.ingestRemoteEvents('host-m', 'M', batchOf(2000, 1)); await g.here;
+        const q = uh.ingestRemoteEvents('host-m', 'M', batchOf(1000, 5)); await turns(5); g.open(); [, again] = await Promise.all([p, q]); await uh.holdsSettled();
+      } finally { undo(); }
+      return { was: was.held, again: [again.held, again.duplicates].join('/'), file: inFile(sh) };
+    };
+    const EARLY = MK.load('src/usage-hold-road.js', anchored(anchored(ROAD, '    const once = () => this._holdJob(h, async () => {', '    const told = this._ledgerHas(h, opts.size);   // RED: asked when the rows arrive\n    const once = () => this._holdJob(h, async () => {', 'asked-early'), 'this._holdAppend(h, rows, this._ledgerHas(h, opts.size))', 'this._holdAppend(h, rows, told)', 'asked-early'), 'asked-early').UsageHoldRoad.prototype;
+    const md = await mute(() => midDrain(null, 'tree')), mdR = await mute(() => midDrain(EARLY, 'red'));
+    ok(md.was === 5 && md.again === '0/5' && md.file.rows === 26 && md.file.ids === 26, `⑮ (m) ${md.was} held rows on their way to the ledger, sent again before the sync: ${md.again.split('/')[1]} duplicates, ${md.again.split('/')[0]} held a second time; ${md.file.rows} rows of ${md.file.ids} requests in the file`, md);
+    ok(mdR.again === '5/0' && mdR.file.ids === 26, `⑮ (m) RED (a copy that asks when the rows arrive): ${mdR.again.split('/')[0]} rows the ledger has are held a second time, in the room the hold keeps for others`, mdR);
   } finally { console.warn = said; console.log = log; }
 });
 

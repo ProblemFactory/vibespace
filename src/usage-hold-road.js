@@ -264,8 +264,7 @@ class UsageHoldRoad {
     if (hold.length) b.held = true;
     for (const { shard, v } of hold) {
       let h; try { h = this._holdOf(shard, hostId, true); } catch (e) { b.jobs.push(Promise.resolve({ shard, v, e })); continue; }
-      const ix = this._ingestIx.get(shard), use = ix && !ix.loading && !ix.over && !this._lanes.owes(shard) ? ix : null;   // round 429: a shard owed a sync vouches for no row — held, and told apart when the hold drains
-      const job = this._holdRows(h, shardBuffers[shard], hostName, { ix: use, checked: !!(use && use.ino && v.size != null && use.size === v.size) }).then((r) => ({ shard, v, r }), (e) => ({ shard, v, e }));
+      const job = this._holdRows(h, shardBuffers[shard], hostName, { size: v.size }).then((r) => ({ shard, v, r }), (e) => ({ shard, v, e }));   // what the ledger has of them: asked when their turn comes (_ledgerHas)
       b.jobs.push(this._bounded(job, { shard, v }));
     }
     if (first) {
@@ -1184,11 +1183,20 @@ class UsageHoldRoad {
       try {
         if (this._holds.get(h.key) !== h) { const cur = this._holdOf(this._shardPath(h.base + '.ndjson'), h.host, true); if (cur && cur !== h) return (r = await this._holdRows(cur, rows, hostName, opts)); }
         if (hostName) h.hostName = hostName;
-        return (r = await this._holdAppend(h, rows, opts));
+        return (r = await this._holdAppend(h, rows, this._ledgerHas(h, opts.size)));
       } finally { if (!(r && r.wait)) h.pending--; } // r10: a write that waits for the drain's next step stays pending (the drain goes on for it)
     });
     // r10: the wait is OFF the hold's road (a job that waited on it would hold up the very step it waits for)
     return this._track((async () => { for (;;) { const r = await once(); if (!(r && r.wait)) return r; await r.wait; } })());
+  }
+  /** What the month's rid index tells of the rows the ledger has → {ix, checked}, asked when a batch's TURN on the hold's road comes, never
+   *  when it arrives: a drain step ahead of it lands the rows it took and lets their segment go with its ids, and while that append was on its
+   *  way the shard vouched for nothing — asked then, a window sent again mid-drain was held twice. `ix` null: the index is not in memory, or
+   *  the shard is owed a sync (round 429: it vouches for no row — held, and told apart when the hold drains). `checked`: the index covers the
+   *  shard as the batch was judged (`size`). */
+  _ledgerHas(h, size) {
+    const shard = this._shardPath(h.base + '.ndjson'), ix = this._ingestIx.get(shard), use = ix && !ix.loading && !ix.over && !this._lanes.owes(shard) ? ix : null;
+    return { ix: use, checked: !!(use && use.ino && size != null && use.size >= size) };
   }
   /** r10: the drain's next step (or its end) → Promise — what an append that would push out a row not drained yet waits for. */
   _nextStep(h) { if (!h.step) { let res; const p = new Promise((r) => { res = r; }); h.step = { p, res }; } return h.step.p; }
