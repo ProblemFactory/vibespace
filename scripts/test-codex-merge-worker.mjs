@@ -100,7 +100,7 @@ new S.CodexSessionMessages(sess('sync2'), 'w-sync2', { buffersDir }).raw();
 const s1 = S.mergeCounts();
 ok(s1.main - s0.main === 4, `the counter counts: the sync road's _ensureParsed merged four times on the main thread (P, W, C, the live buffer: ${s1.main - s0.main})`);
 {
-  const SB = storeCopy('      const { files, fps } = codexHistoryFiles(threadId, ancestry);\n', '      const { fps } = codexHistoryFiles(threadId, ancestry); const files = null;\n', 'f3f9-no-worker-merge');
+  const SB = storeCopy('      const { files, fps } = codexHistoryFiles(threadId, ancestry, partial.present);\n', '      const { fps } = codexHistoryFiles(threadId, ancestry); const files = null;\n', 'f3f9-no-worker-merge');
   const b0 = SB.mergeCounts();
   const baseRecs = await new SB.CodexSessionMessages(sess('base'), 'w-base', { buffersDir }).rawAsync();
   const b1 = SB.mergeCounts();

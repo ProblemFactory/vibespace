@@ -334,7 +334,22 @@ let shared = null;
 /** The process's reader (one per worker thread / per agent): its indexes are this process's. */
 const reader = () => (shared || (shared = create()));
 
+/** B-437e unit 1 B2: THE PICTURE IN THE CONVERSATION's PRESENT FILE, ELSE IN AN EARLIER ONE. A place names its conversation and its call, and a
+ *  Codex conversation taken back in its own terminal has several files that copy nothing of each other (`store.filesOf`, the latest
+ *  first; a call's id is in one of them alone). They are asked for only where the present file says «missing»: any other answer, and
+ *  every conversation of one file, is the present file's own. → its answer, with the file it is in */
+async function findAmong(fp, q, store, tx) {
+  const first = { ...(await reader().find({ ...q, fp })), fp };
+  if (first.gone !== 'missing' || !store || typeof store.filesOf !== 'function') return first;
+  for (const f of store.filesOf(tx)) {
+    if (f === fp) continue;
+    const r = await reader().find({ ...q, fp: f }).catch(() => null);
+    if (r && r.ok) return { ...r, fp: f };
+  }
+  return first;
+}
+
 /** does this harness's record hold pictures this reader can find? (its descriptor declares the shape) */
 const hasPictures = (backend) => !!shapeOf(backend);
 
-module.exports = { create, reader, placeFile, picturesOf, parse, lineView, shapeOf, hasPictures, KEY_RE, INDEX_MAX, CHUNK, CARRY_MAX };
+module.exports = { create, reader, placeFile, findAmong, picturesOf, parse, lineView, shapeOf, hasPictures, KEY_RE, INDEX_MAX, CHUNK, CARRY_MAX };

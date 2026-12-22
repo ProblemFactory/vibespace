@@ -179,7 +179,10 @@ function _walkJsonlFiles(rootDir) {
  *  string and splits it, ~30 ms of the hub's loop, and a resume asks it TWICE — model, then effort): the last `turn_context`'s
  *  {model, effort} read BACKWARD from the end in 256 KB chunks through fs.promises, each field the LAST record that states it (nulls
  *  skipped — the sync rule), over the SAME window (the file whole up to head+tail, else the last 32 MB with its cut-off first line
- *  dropped). One read serves both knobs (memoized by size + mtime). → {model, effort} (null fields: none stated) | null (no rollout) */
+ *  dropped). One read serves both knobs (memoized by size + mtime). → {model, effort} (null fields: none stated) | null (no rollout)
+ *  B-437e unit 1 B2: A FILE WITH NO TURN YET — a conversation just taken back in Codex's own terminal goes on in a new one — says both in
+ *  its last `thread_settings_applied` (measured on 0.177.3: its second record, before any turn): what the next turn will run at. Read
+ *  only where no turn stands: a turn's own words come first, as ever. No earlier file is opened for it. */
 const _turnCtxMemo = new Map();
 const TURN_CTX_CHUNK = 256 * 1024;
 async function lastCodexTurnContextAsync(threadId, { fsp = fs.promises } = {}) {
@@ -193,6 +196,7 @@ async function lastCodexTurnContextAsync(threadId, { fsp = fs.promises } = {}) {
     if (memo && memo.size === st.size && memo.mtimeMs === st.mtimeMs) return { model: memo.model, effort: memo.effort };
     const lower = st.size <= JSONL_HEAD_BYTES + JSONL_TAIL_BYTES ? 0 : st.size - JSONL_TAIL_BYTES;
     const out = { size: st.size, mtimeMs: st.mtimeMs, model: null, effort: null };
+    let turn = false, set = null;
     fh = await fsp.open(fp, 'r');
     let end = st.size, carry = Buffer.alloc(0);
     while (end > lower && !(out.model && out.effort)) {
@@ -214,16 +218,21 @@ async function lastCodexTurnContextAsync(threadId, { fsp = fs.promises } = {}) {
       const lines = data.toString('utf-8', head).split('\n');
       for (let i = lines.length - 1; i >= 0 && !(out.model && out.effort); i--) {
         const l = lines[i];
+        if (!turn && !set && l.indexOf('"thread_settings_applied"') >= 0) {
+          try { const p = JSON.parse(l).payload, s = p && p.type === 'thread_settings_applied' && p.thread_settings; if (s && typeof s === 'object') set = { model: s.model, effort: s.reasoning_effort || (s.collaboration_mode && s.collaboration_mode.settings && s.collaboration_mode.settings.reasoning_effort) }; } catch { }
+        }
         if (l.indexOf('"turn_context"') < 0) continue;
         try {
           const r = JSON.parse(l);
           if (r.type !== 'turn_context') continue;
+          turn = true;
           if (!out.model && r.payload?.model) out.model = String(r.payload.model);
           if (!out.effort && r.payload?.effort) out.effort = String(r.payload.effort);
         } catch { }
       }
       end = start;
     }
+    if (!turn && set) { out.model = set.model ? String(set.model) : null; out.effort = set.effort ? String(set.effort) : null; }
     _turnCtxMemo.set(fp, out);
     if (_turnCtxMemo.size > 256) _turnCtxMemo.delete(_turnCtxMemo.keys().next().value);
     return { model: out.model, effort: out.effort };
@@ -308,10 +317,11 @@ async function codexTranscriptIndex({ boundMs = 10000, fsp = fs.promises, sessio
   };
   const has = (id) => {
     const k = String(id || ''); if (!k) return false;   // a name the walk READ is a fact even when it failed later
-    if (k.length === 36 ? keys.has(k) : stems.some((x) => x.endsWith(k)) || takenBack.has(k)) return true;
+    if ((k.length === 36 ? keys.has(k) : stems.some((x) => x.endsWith(k))) || takenBack.has(k)) return true;
     return cached.has(k + '.jsonl') || cached.has(k + '.jsonl.zst');
   };
   const pathOf = (id) => { const t = takenBack.get(String(id || '')); return fileOf(t ? t.k : id); };
+  const filesOf = (id) => fps.filter((f) => codexThreadIdOf(f) === String(id || ''));   // every file of one conversation, in the walk's order
   const fileOf = (id) => {
     const k = String(id || ''); if (!k) return null;
     if (k.length === 36) { const f = firstOf.get(k); if (f) return f.plain || f.zst; }
@@ -361,7 +371,7 @@ async function codexTranscriptIndex({ boundMs = 10000, fsp = fs.promises, sessio
   CODEX_WALKS_OUT.set(key, { since: startedAt, said: false, done });
   walk.then(() => {}, () => { st.ok = false; }).finally(() => {
     if (CODEX_WALKS_OUT.get(key)?.done === done) CODEX_WALKS_OUT.delete(key);
-    const full = { ok: whole(), cut, dirs: st.dirs, entries: st.entries, rollouts: st.rollouts, has, pathOf, fileOf, hostDirs: hostDirs.slice(), startedAt };   // whole() — never a cut walk said whole; the walk's own start: «none» is judged by it
+    const full = { ok: whole(), cut, dirs: st.dirs, entries: st.entries, rollouts: st.rollouts, has, pathOf, fileOf, filesOf, hostDirs: hostDirs.slice(), startedAt };   // whole() — never a cut walk said whole; the walk's own start: «none» is judged by it
     if (typeof onDone === 'function') { try { onDone(full); } catch { } }
     doneSettle(full);
   });
@@ -369,7 +379,7 @@ async function codexTranscriptIndex({ boundMs = 10000, fsp = fs.promises, sessio
   const bound = new Promise((r) => { timer = setTimeout(() => { late = true; r(); }, boundMs); });
   try { await Promise.race([walk.catch(() => { st.ok = false; }), bound]); } finally { clearTimeout(timer); }
   const ok = whole();   // at the bound the walk has not ended (not whole); a late walk that finishes after it changes nothing handed out
-  return { ok, cut, dirs: st.dirs, entries: st.entries, rollouts: st.rollouts, has, pathOf, fileOf, hostDirs: hostDirs.slice(), startedAt };
+  return { ok, cut, dirs: st.dirs, entries: st.entries, rollouts: st.rollouts, has, pathOf, fileOf, filesOf, hostDirs: hostDirs.slice(), startedAt };
 }
 const CODEX_WALKS_OUT = new Map();   // roots → { since, said, done: the walk's whole result when it ends }
 
@@ -557,6 +567,7 @@ function codexRolloutLookupAsync(threadId, { boundMs = CODEX_ASK_BOUND_MS } = {}
 /** A fetch WROTE a thread's rollout (hosts.fetchTranscript → the codex harness's noteFetched): the index knows it at once */
 function noteCodexRollout(threadId, fp) {
   if (!threadId || !fp) return;
+  if (isRemoteCachePath(fp) && !String(threadId).startsWith(FILE_KEY)) noteCodexRollout(fileKey(threadId), fp);   // B-437e unit 1 B1: a fetched copy bears the conversation's id alone — it is the answer to both questions
   const was = ROLLOUT_INDEX.noted.get(String(threadId));
   if (was === String(fp) || codexLaterFile(was, fp)) return;   // B-437e unit 1 B1: said already, or a later file of the conversation is
   keepBounded(ROLLOUT_INDEX.noted, String(threadId), String(fp));
@@ -608,9 +619,18 @@ async function findCodexSessionJsonlPathAsync(threadId, opts) { return (await co
  *  waits as a conversation's present file above. */
 const codexFileLookup = (fileId) => (fileId ? codexRolloutLookup(fileKey(fileId)) : { fp: null, known: true });
 const codexFileLookupAsync = (fileId, opts) => (fileId ? codexRolloutLookupAsync(fileKey(fileId), opts) : Promise.resolve({ fp: null, known: true }));
+/** B-437e unit 1 B2: EVERY FILE OF ONE CONVERSATION, the latest first — for a thing that is in one of them and names no file (a picture's
+ *  place is its conversation and its call). [] for a conversation never taken back: its one file is the present one, and nothing is
+ *  walked for it. The hub's thread answers from the index, a worker's walks. */
+function codexConversationFiles(threadId) {
+  const now = findCodexSessionJsonlPath(threadId), id = String(threadId || '');
+  if (!now || !codexTakenBack(now)) return [];
+  const all = isMainThread ? (ROLLOUT_INDEX.last && ROLLOUT_INDEX.last.filesOf ? ROLLOUT_INDEX.last.filesOf(id) : []) : _walkJsonlFiles(CODEX_SESSIONS_DIR).filter((f) => codexThreadIdOf(f) === id);
+  return [...new Set([now, ...all])].sort((a, b) => (codexLaterFile(a, b) ? -1 : codexLaterFile(b, a) ? 1 : 0));
+}
 function findCodexSessionJsonlPathWalking(threadId) {
   const kept = keptCodexPath(threadId, { walking: true });
-  if (kept) return kept;
+  if (kept) return laterSeen(threadId, kept) || kept;   // B-437e unit 1 B2: a worker walks once a conversation and has no list to learn from — the later file is the one its asker named (noteCodexRollout)
   const id = idOfKey(threadId), byFile = id !== String(threadId);
   let zst = null, plain = null, back = null;   // back: the latest file a take-back of this conversation began (B-437e unit 1 B1: the whole tree is read for it)
   for (const fp of _walkJsonlFiles(CODEX_SESSIONS_DIR)) {
@@ -706,7 +726,7 @@ const boundFor = (fp, opts, st = null) => {
  *  endOffset } — the first ordinal that is no longer part of it, and (Codex 0.177.3) that record's byte place. The place is taken where
  *  it fits: a line begins there and carries that ordinal (or a later one). Anything else — the file's end, no place given (an older
  *  Codex), a file written over — is looked for from the file's end backwards, a slab at a time, to the last record below the bound; a
- *  record with no ordinal ends nothing. No such record: the whole file. ONE RULE FOR EVERY ROAD: a generator that asks for
+ *  record with no ordinal ends nothing. No record below the bound: the first one that carries an ordinal is the end. ONE RULE FOR EVERY ROAD: a generator that asks for
  *  bytes ({ at, len } → a Buffer), driven by cutPlaceSync (a worker, the synchronous road) and by the sliced read's own handle. */
 const CUT_SLAB = 1 << 20, CUT_HEAD = 512, CUT_LINE_MAX = 32 * 1048576;
 function* cutPlace(size, { untilOrdinal = null, endOffset = null } = {}) {
@@ -747,13 +767,17 @@ function cutPlaceSync(fd, size, cut) {
   while (!r.done) { const b = Buffer.allocUnsafe(r.value.len); r = g.next(b.subarray(0, readExactSync(fd, b, 0, b.length, r.value.at))); }
   return r.value;
 }
-/** a cut as a read is handed it: null where nothing is cut */
-const cutOf = (c) => (c && (Number.isInteger(c.untilOrdinal) || Number.isInteger(c.endOffset)) ? { untilOrdinal: Number.isInteger(c.untilOrdinal) ? c.untilOrdinal : null, endOffset: Number.isInteger(c.endOffset) ? c.endOffset : null } : null);
+/** a cut as a read is handed it: null where nothing is cut. `max` (B-437e unit 1 B2): the most bytes before its end this file may give */
+const cutOf = (c) => (c && (Number.isInteger(c.untilOrdinal) || Number.isInteger(c.endOffset)) ? { untilOrdinal: Number.isInteger(c.untilOrdinal) ? c.untilOrdinal : null, endOffset: Number.isInteger(c.endOffset) ? c.endOffset : null, ...(c.max > 0 ? { max: c.max } : {}) } : null);
+/** B-437e unit 1 B2: ONE CONVERSATION, ONE BOUND — what its file of `size` bytes leaves of the resident's bound to the files before it. A
+ *  conversation taken back in Codex's own terminal lies in several files; together they are what one file of it would be, so they share
+ *  one resident: never 32 MiB a file (64 of them), and the older pages (jsonlGapInfo's `pieces`) begin exactly where it ends. */
+const codexRoomAfter = (size) => (size > JSONL_HEAD_BYTES + JSONL_TAIL_BYTES ? 0 : Math.max(0, JSONL_TAIL_BYTES - size));
 function readJsonlBounded(fp, opts = {}) {
   const fp0 = fp;   // E8 (b): the bound is the transcript's own (its path), read before the zstd twin's
   fp = plainJsonlPath(fp); // zstd rollouts read through their materialized twin (S3)
   const stat = fs.statSync(fp);
-  const T = opts.tailOnly ? boundFor(fp0, opts, stat) : JSONL_TAIL_BYTES;   // the tail-only road is the first load's; the head+tail road (the artifact registry's helper reads) keeps today's window
+  let T = opts.tailOnly ? boundFor(fp0, opts, stat) : JSONL_TAIL_BYTES;   // the tail-only road is the first load's; the head+tail road (the artifact registry's helper reads) keeps today's window
   // B-12e0 (主开发 r7937): no `whole` here any more — the sub-agent viewer's whole read was ONE string of the file, and a transcript of
   // about 385 MiB with one character past U+00FF ended the hub there; it is read in byte pages now (transcript-worker.js wholePage)
   const cut = opts.tailOnly ? cutOf(opts.cut) : null;   // B-437e unit 1 B1: an earlier file of a history — its end is found first, the tail is read before it
@@ -761,7 +785,8 @@ function readJsonlBounded(fp, opts = {}) {
   const fd = fs.openSync(fp, 'r');
   try {
     const size = cut ? cutPlaceSync(fd, stat.size, cut) : stat.size;
-    if (size <= JSONL_HEAD_BYTES + T) { const all = Buffer.alloc(size); return all.toString('utf-8', 0, readWholeSync(fd, all, 0, size, 0)); }
+    if (cut && cut.max) T = cut.max;   // its share of the conversation's one bound (codexRoomAfter)
+    if (size <= (cut && cut.max ? T : JSONL_HEAD_BYTES + T)) { const all = Buffer.alloc(size); return all.toString('utf-8', 0, readWholeSync(fd, all, 0, size, 0)); }
     const tailBuf = Buffer.alloc(T);
     const tn = readWholeSync(fd, tailBuf, 0, T, size - T);   // r7700 / r7717: the whole window or «not read» (ESHORTREAD up to the caller: the transcript worker's op, or parseCodexSessionJsonl's «not loaded»)
     let tail = tailBuf.toString('utf-8', 0, tn);
@@ -770,7 +795,7 @@ function readJsonlBounded(fp, opts = {}) {
     // seam marker anymore — the client seek-loads the whole file backward from
     // this tail as a continuous virtual scroll (no visible truncation notice).
     if (opts.tailOnly) {
-      console.warn(`[jsonl] large session file ${fp} (${Math.round(stat.size / 1048576)}MB): tail-only display (last ${T / 1048576}MB), earlier history seek-loaded on scroll`);
+      console.warn(`[jsonl] large session file ${fp} (${Math.round(stat.size / 1048576)}MB): tail-only display (last ${Math.round(T / 1048576)}MB), earlier history seek-loaded on scroll`);
       return tail;
     }
     // Legacy head+tail path (no callers pass tailOnly=false today, but keep the
@@ -1639,7 +1664,7 @@ async function poolRead(op, payload, opts) {
   poolAnswered(fp, op);
   return out;
 }
-async function jsonlGapInfoAsync(fp, ceil = null, { always = false } = {}) { return poolRead('gapInfo', { fp, ...(ceil ? { ceil } : {}), ...(always ? { always: true } : {}), ...tailWord(fp) }); }   // E1: the stamp rides the op; E8 (b): the bound too (the worker has no settings)
+async function jsonlGapInfoAsync(fp, ceil = null, { always = false, pieces = null } = {}) { return poolRead('gapInfo', { fp, ...(ceil ? { ceil } : {}), ...(always ? { always: true } : {}), ...(pieces && pieces.length ? { pieces } : {}), ...tailWord(fp) }); }   // E1: the stamp rides the op; E8 (b): the bound too (the worker has no settings)
 async function readJsonlLineRangeAsync(fp, startLine, endLine) { return poolRead('lineRange', { fp, startLine, endLine }); }
 async function scanJsonlUserTurnsAsync(fp, backend, sent = null) { return poolRead('userTurns', { fp, backend, sent }); }
 /** readJsonlTail's FULL read in the worker (the async warm's cold path, chunk
@@ -2001,15 +2026,16 @@ function _readTailBytesAsync(fp, { storageRetry = false, cut = null } = {}) {
       const head = Buffer.alloc(4);
       const h = await readExact(fh, head, 0, 4, 0);   // r7700: the counted reader — four bytes or the file's end
       if (h === 4 && head.readUInt32LE(0) === ZSTD_MAGIC) throw Object.assign(new Error('a compressed rollout — only the worker decompresses it'), { code: 'sliced_zst' });
-      const T = firstLoadTailOf(fp, stat);   // E8 (b): this thread's reading for the file, its inode in hand (a codex rollout: today's bound)
+      let T = firstLoadTailOf(fp, stat);   // E8 (b): this thread's reading for the file, its inode in hand (a codex rollout: today's bound)
       let size = stat.size;
       if (cutOf(cut)) {   // B-437e unit 1 B1: an earlier file of a history ends at its cut — the same rule as readJsonlBounded's, its bytes read through this handle
         const g = cutPlace(stat.size, cutOf(cut));
         let r = g.next();
         while (!r.done) { const b = Buffer.allocUnsafe(r.value.len); r = g.next(b.subarray(0, await readExact(fh, b, 0, b.length, r.value.at))); }
         size = r.value;
+        if (cut.max > 0) T = cut.max;   // its share of the conversation's one bound
       }
-      const lower = jsonlTailLower(size, T), from = Math.max(lower, 0);
+      const lower = cut && cut.max > 0 ? (size <= T ? -1 : size - T) : jsonlTailLower(size, T), from = Math.max(lower, 0);
       const raw = Buffer.allocUnsafe(Math.max(0, size - from));
       const off = await readExact(fh, raw, 0, raw.length, from, 4 << 20);   // r7700: the hub's one counted reader, its 4 MB pieces kept
       return { stat, size, lower, from, raw: off === raw.length ? raw : raw.subarray(0, off), tail: T };
@@ -2089,7 +2115,7 @@ function readJsonlTailSliced(fp, { dropSubagent = false, storageRetry = false } 
 /** parseCodexSessionJsonl's read and parse (readJsonlBounded tail-only + every line) on the main process, sliced → the records */
 function readCodexRolloutSliced(fp, { storageRetry = false, cut = null } = {}) {
   const c = cutOf(cut);
-  return _slicedTurn(c ? `rollout:${c.untilOrdinal}:${c.endOffset}` : 'rollout', fp, async () => {   // two cuts of one file are two reads, never one joined
+  return _slicedTurn(c ? `rollout:${c.untilOrdinal}:${c.endOffset}:${c.max || ''}` : 'rollout', fp, async () => {   // two cuts of one file are two reads, never one joined
     if (isZstPath(fp)) throw Object.assign(new Error('a compressed rollout — only the worker decompresses it'), { code: 'sliced_zst' });
     const { lower, raw } = await _readTailBytesAsync(fp, { storageRetry, cut: c });
     let buf = raw;
@@ -2165,7 +2191,34 @@ function _snapUnstamped(fp, stat, offsets, totalLines, line) {
   return at;
 }
 
-function jsonlGapInfo(fp, ceil = null, { always = false, tail, tailIno } = {}) {   // E7 step one (主开发 r9141): `always` — a history-at ask: an answer for EVERY file
+/** B-437e unit 1 B2: THE LINES OF ONE CONVERSATION OVER ITS FILES. `pieces` = its earlier files (src/codex-session-store.js codexEarlierFiles: oldest
+ *  first, each { fp, untilOrdinal, endOffset }), `fp` its present one. A line's number is its place in all of them together: the first
+ *  file's lines, then the next one's, each up to where the history left it. → jsonlGapInfo's answer in those numbers, with `parts`:
+ *  [{ fp, from, lines }] oldest first, the present one last (lines: null, it grows) — what a reader of those lines opens. The resident
+ *  is what the merged read holds: the present file, and of the earlier ones what codexRoomAfter leaves, newest first. */
+function piecedGapInfo(fp, pieces, opts) {
+  const own = jsonlGapInfo(fp, null, { ...opts, pieces: null, always: true }), parts = [];
+  let from = 0;
+  for (const p of pieces) {
+    const plain = plainJsonlPath(p.fp), { offsets, totalLines, size } = getJsonlLineIndex(plain), fd = fs.openSync(plain, 'r');
+    let end; try { end = cutPlaceSync(fd, size, cutOf(p) || {}); } finally { fs.closeSync(fd); }
+    const lineAt = (byte) => { let lo = 0, hi = totalLines; while (lo < hi) { const mid = (lo + hi) >> 1; if (offsets[mid] < byte) lo = mid + 1; else hi = mid; } return lo; };   // the first line that begins at the byte or after it
+    parts.push({ fp: p.fp, from, lines: lineAt(end), end, lineAt }); from += lineAt(end);
+  }
+  const said = [...parts.map((p) => ({ fp: p.fp, from: p.from, lines: p.lines })), { fp, from, lines: null }], totalLines = from + own.totalLines;
+  if (!own.whole) return { ...own, headEndLine: 0, tailStartLine: from + own.tailStartLine, totalLines, gapRecords: from + own.tailStartLine, parts: said };
+  let start = from, room = codexRoomAfter(fs.statSync(plainJsonlPath(fp)).size);
+  for (let i = parts.length - 1; i >= 0 && room > 0; i--) {
+    const p = parts[i];
+    if (p.end <= room) { start = p.from; room -= p.end; continue; }
+    start = p.from + Math.min(p.lines, p.lineAt(p.end - room + 1)); room = 0;   // the tail's own rule: lines that begin strictly after its first byte
+  }
+  if (start === 0 && !opts.always) return null;
+  return { headEndLine: 0, tailStartLine: start, totalLines, gapRecords: start, ceiling: 'current', ...(start === 0 ? { whole: true } : {}), fid: own.fid, parts: said };
+}
+
+function jsonlGapInfo(fp, ceil = null, { always = false, tail, tailIno, pieces = null } = {}) {   // E7 step one (主开发 r9141): `always` — a history-at ask: an answer for EVERY file
+  if (pieces && pieces.length) return piecedGapInfo(fp, pieces, { always, tail, tailIno });
   const fp0 = fp;
   fp = plainJsonlPath(fp);
   const stat = fs.statSync(fp);
@@ -2476,12 +2529,14 @@ function _noteExtractFailure(filePath, e) {
   console.warn(`[codex] thread meta unreadable, thread hidden until it reads: ${filePath}: ${e?.code || ''} ${e?.message || e}`.trim());
 }
 
+/** the size of a file whose head was read, as that read's own look at it said (no disk read here); 0 = its head was not read */
+const codexHeadSize = (fp) => (_threadMetaCache.get(fp) || {}).size || 0;
 function extractCodexThreadMeta(filePath) {
   let cachedStat = null;
   try {
     cachedStat = fs.statSync(filePath);
     const hit = _threadMetaCache.get(filePath);
-    if (hit && hit.mtimeMs === cachedStat.mtimeMs) return hit.meta;
+    if (hit && hit.mtimeMs === cachedStat.mtimeMs) { hit.size = cachedStat.size; return hit.meta; }
   } catch {}
   let threadId = '';
   let cwd = '';
@@ -2663,7 +2718,7 @@ function extractCodexThreadMeta(filePath) {
   // empty threadId is cached FOREVER and the thread silently vanishes from
   // discovery until a server restart.
   if (cachedStat && !extractFailed) {
-    _threadMetaCache.set(filePath, { mtimeMs: cachedStat.mtimeMs, meta });
+    _threadMetaCache.set(filePath, { mtimeMs: cachedStat.mtimeMs, size: cachedStat.size, meta });
     // Bounded: evict oldest entries past 2000 files
     if (_threadMetaCache.size > 2000) {
       const firstKey = _threadMetaCache.keys().next().value;
@@ -2926,12 +2981,12 @@ module.exports = { codexTranscriptIndex, transcriptPool: _transcriptPoolGet, kno
   plainJsonlPath, fileIsZst, ZST_MAX_PLAIN, deriveCodexSessionName, CODEX_ROLLOUT_RE, lastCodexTurnContextAsync, codexThreadOwnFolderAsync,
   CODEX_SESSIONS_DIR,
   CodexAdapter,
-  findCodexSessionJsonlPath, findCodexSessionJsonlPathAsync, codexRolloutLookup, codexRolloutLookupAsync, warmCodexRolloutIndex, refreshCodexRolloutIndex, rolloutIndexEpoch, rolloutIndexUnreadable, rolloutIndexStats, noteCodexRollout, noteCodexTakenBack, codexFileLookup, codexFileLookupAsync, _resetRolloutIndexForTests, _setRolloutTimingForTests,   // B-a60e remainder: THE ROLLOUT INDEX
+  findCodexSessionJsonlPath, findCodexSessionJsonlPathAsync, codexRolloutLookup, codexRolloutLookupAsync, warmCodexRolloutIndex, refreshCodexRolloutIndex, rolloutIndexEpoch, rolloutIndexUnreadable, rolloutIndexStats, noteCodexRollout, noteCodexTakenBack, codexFileLookup, codexFileLookupAsync, codexConversationFiles, _resetRolloutIndexForTests, _setRolloutTimingForTests,   // B-a60e remainder: THE ROLLOUT INDEX
   CODEX_NONE_FRESH_MS, CODEX_ASK_BOUND_MS,
   normalizeCodexSource,
   parseCodexSessionJsonl,
   extractCodexThreadMeta,
-  readJsonlBounded, cutPlaceSync,
+  readJsonlBounded, cutPlaceSync, codexRoomAfter, codexHeadSize,
   readJsonlTail, jsonlTailLower, JSONL_TAIL_BYTES,
   SMALL_TAIL_BYTES, SMALL_WHOLE_BYTES, wireFirstLoad, firstLoadTailOf, spanBoundOk, smallFirstLoadOn, noteFirstLoad, firstLoadWasLate,   // E8 (b): the first load's bound, ONE reading; the root: the warm's decision
   jsonlGapInfo,

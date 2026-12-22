@@ -60,6 +60,16 @@ function picturePool() {
   return _picturePool;
 }
 const isDeviceHandle = (fp) => typeof fp === 'string' && fp.startsWith(DEVICE_HANDLE);
+/** B-437e unit 1 B2: one page of the search on disk, read from ONE file of a conversation in several (`at`: { fp, from, lines }) → the page in the
+ *  conversation's own lines; that file's start is not the conversation's: the next page goes on in the file before it. PURE */
+function pageOver(at, x, before = null) {
+  if (!at || !x || x.superseded || x.stopped) return x;
+  const up = (n) => (Number.isFinite(n) ? n + at.from : n), end = at.lines === null ? null : at.from + at.lines;
+  const more = !!x.more || at.from > 0;
+  return { ...x, more, before: !more ? null : x.more ? (Number.isFinite(x.before) ? up(x.before) : before) : at.from,
+    hits: (x.hits || []).map((h) => ({ ...h, line: up(h.line) })), covered: Array.isArray(x.covered) ? x.covered.map(up) : x.covered,
+    notSearched: (x.notSearched || []).map((s) => ({ ...s, ...(s.from === undefined ? {} : { from: up(s.from) }), ...(s.to === undefined ? {} : { to: s.to === null ? end : up(s.to) }) })) };
+}
 // 主开发 r10041 line 7 / r10125 (lane bl-scratch) — THE RESCUE OFF THE LOOP: a person's Rescue made 8 synchronous calls on the hub's loop
 // (an existence check, fuser under a 3 s bound, its stats, a WHOLE-FILE copy of the transcript for its backup — hundreds of MB, every
 // person's hub frozen for it — the rename and its chmod). Now: the holder question goes through the HUB's STARTER (the restore's
@@ -953,42 +963,25 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
     return localTranscriptPath(r);
   }
 
-  /** B-54e3 unit 3 (主开发 r15241): AN OLDER PAGE MAKES NO FILE CALL ON THE HUB's LOOP — a network disk that stopped answering held every
-   *  window of every person while one reader scrolled up. The PLACES come from memory (the store's `placesOf`: the find's own first
-   *  rungs, no read); what is there — or that nothing is — is said by `read` itself, in the transcript worker (its first call is the
-   *  file's stat); a place with no file hands on to the next; when memory names none that stands, the WORKER searches (searchPlace),
-   *  never a folder listing here. → { fp, out } | { fp, error } (a file that is there and could not be read) | { fp: null } (none on this
-   *  machine) | { fp: null, error } (the search itself was refused, or it FOUND a file its reader then says is not there — 主开发 r15294 (1)
-   *  (c): a rollout kept only compressed whose unpacked copy's folder was cleaned: not known, never «none», which a page takes for the
-   *  conversation's beginning) */
-  async function atPlace(r, read) {
-    const S = harnessOf(r.backend || 'claude').store || {};
-    const at = async (fp) => { try { return { fp, out: await read(fp) }; } catch (e) { return NOT_THERE.has(e && e.code) ? null : { fp, error: e }; } };
-    for (const fp of typeof S.placesOf === 'function' ? S.placesOf(r.sessionId, r.cwd) : []) { const got = await at(fp); if (got) return got; }
-    let found = null;
-    try { found = await searchPlace(r, S); } catch (e) { return { fp: null, error: e }; }
-    return found ? (await at(found)) || { fp: null, error: Object.assign(new Error('the file the search found is not there for its reader'), { code: 'found-not-there' }) } : { fp: null };
+  /** B-437e unit 1 B2: A CODEX CONVERSATION TAKEN BACK IN ITS OWN TERMINAL HAS SEVERAL FILES, and the family below speaks of LINES: they are
+   *  counted over all of them (adapters/codex.js piecedGapInfo). `earlierOf`: the files before its present one, or null — every other
+   *  conversation, without a disk read. `partsOf`: whose lines are whose [{ fp, from, lines }], the present one last, or null. */
+  const earlierOf = async (r, fp) => { const st = r.host || !fp || isDeviceHandle(fp) ? null : harnessOf(r.backend || 'claude').store; return st && typeof st.earlierFiles === 'function' ? st.earlierFiles(r.sessionId, fp) : null; };
+  async function partsOf(ref, fp) {
+    const pieces = await earlierOf(norm(ref), fp);
+    if (!pieces) return null;
+    try { return (await jsonlGapInfoAsync(fp, null, { always: true, pieces })).parts; } catch (e) { if (e && e.code === 'transcript_reader_restarting') throw e; throw readRefusal(e); }
   }
-  /** THE SEARCH, for a place memory does not name: the harness's own `locate` in the transcript worker, one a conversation in flight (a
-   *  second ask joins it); what it finds is remembered (`notePlace`), so the next page asks no search. A search that ran out its bound is
-   *  the storage's: said so, and no other of THAT HARNESS (its folders are the ones that did not answer) is sent for SEARCH_HOLD_MS (each
-   *  would end a worker the other conversations read through). A device agent has no such worker: its own locator, as before */
-  const searching = new Map(), searchHeld = new Map();   // key → the search in flight · harness → { until, e }
-  async function searchPlace(r, S) {
-    const CX = require('./adapters/codex.js');
-    if (typeof S.placesOf !== 'function' || CX.transcriptReadsInPlace()) return localTranscriptPathAsync(r);
-    const backend = r.backend || 'claude', key = JSON.stringify([backend, r.sessionId, r.cwd || '']);
-    let p = searching.get(key);
-    if (!p) {
-      const held = searchHeld.get(backend);
-      if (held && Date.now() < held.until) throw held.e;
-      p = CX.transcriptWorkerCall('locate', { backend, id: r.sessionId, cwd: r.cwd || '', path: true }, (e) => { throw e; })
-        .then((x) => { const fp = (x && x.fp) || null; if (fp && typeof S.notePlace === 'function') S.notePlace(r.sessionId, fp); return fp; })
-        .catch((e) => { if (e && e.deadline === true) { const until = Date.now() + SEARCH_HOLD_MS; Object.assign(e, { storageHung: true, retryAt: until }); searchHeld.set(backend, { until, e }); } throw e; })
-        .finally(() => { if (searching.get(key) === p) searching.delete(key); });
-      searching.set(key, p);
+  /** the records of the lines [from, to), read out of the files they lie in, each under its line's number in them all */
+  async function linesOf(ref, fp, from, to) {
+    const parts = await partsOf(ref, fp);
+    if (!parts) return readJsonlLineRangeAsync(fp, from, to);
+    const out = [];
+    for (const p of parts) {
+      const a = Math.max(0, from - p.from), b = p.lines === null ? to - p.from : Math.min(p.lines, to - p.from);
+      if (b > a) for (const rec of await readJsonlLineRangeAsync(p.fp, a, b)) { if (Number.isFinite(rec.__line)) rec.__line += p.from; out.push(rec); }
     }
-    return p;
+    return out;
   }
 
   /** Huge-file seek family — switched to the device AS ONE UNIT (2.293.0,
@@ -1013,10 +1006,9 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
     // harness's note, so a Retry soon after a failed probe is the same cause, never «no gap» read as the conversation's start
     const unanswered = r.host ? (() => { try { return harnessOf(r.backend || 'claude').store?.hostUnanswered?.(r.sessionId, r.host) || null; } catch { return null; } })() : null;   // r8097 (2)(3): its cause, that machine's
     let gap = null, refused = null, unreadable = null;
-    try { if (at.error) throw at.error; if (fp) gap = withMark(at.out, r.sessionId, mark); } catch (e) { if (e && e.code === 'transcript_reader_restarting') refused = e; else unreadable = readRefusal(e); }   // row B-422c: the reader's refusal carried to the route, never «no gap»; E1: an unreadable transcript is a cause too, never «no gap»
-    const causes = { ...(refused ? { refused } : {}), ...(unreadable ? { unreadable } : {}) };
-    if (!fp) return { ...causes, gap: null, fp: null, hostFetchError: hostFetchError || (unanswered ? `its machine did not answer its last fetch (${unanswered})` : null), hostFetchCause: unanswered || (hostFetchError ? 'unreachable' : null) };
-    return { gap, fp, hostFetchError, ...causes };
+    try { const pieces = await earlierOf(r, fp); gap = withMark(await jsonlGapInfoAsync(fp, ceil, { always, ...(pieces ? { pieces } : {}) }), r.sessionId, mark); if (gap && gap.parts) { const { parts } = gap; delete gap.parts; Object.defineProperty(gap, 'parts', { value: parts }); } }   // B-437e unit 1 B2: the files stay the hub's — never in an answer
+    catch (e) { if (e && e.code === 'transcript_reader_restarting') refused = e; else unreadable = readRefusal(e); }   // row B-422c: the reader's refusal carried to the route, never «no gap»; E1: an unreadable transcript is a cause too, never «no gap»
+    return { gap, fp, hostFetchError, ...(refused ? { refused } : {}), ...(unreadable ? { unreadable } : {}) };
   }
 
   /** Normalize one raw line-range slab (subagent records dropped to match the
@@ -1030,7 +1022,7 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
     }
     // (the release's answer, kept for its callers; the route asks gapSlabAt below)
     let records = [];
-    try { records = await readJsonlLineRangeAsync(fp, fromLine, toLine); } catch (e) { if (e && e.code === 'transcript_reader_restarting') throw e; }   // row B-422c: the refusal reaches the route
+    try { records = await linesOf(ref, fp, fromLine, toLine); } catch (e) { if (e && e.code === 'transcript_reader_restarting') throw e; }   // row B-422c: the refusal reaches the route
     records = records.filter((rec) => !isSubagentMessage(rec));
     const r = norm(ref);
     const mm = createMessageManager(r.backend, 'gap', { threadId: r.sessionId }); // a slab carries no session_meta — only the reader knows the file
@@ -1111,7 +1103,7 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
       return { messages: viaDev.messages || [], fromLine: Number.isFinite(viaDev.fromLine) ? viaDev.fromLine : fromLine, toLine: Number.isFinite(viaDev.toLine) ? viaDev.toLine : toLine, runCut: viaDev.runCut || null, ...(cards ? { cards } : {}) };
     }
     let records = [];
-    try { records = await readJsonlLineRangeAsync(fp, fromLine, toLine); } catch (e) { if (e && e.code === 'transcript_reader_restarting') throw e; throw readRefusal(e); }
+    try { records = await linesOf(ref, fp, fromLine, toLine); } catch (e) { if (e && e.code === 'transcript_reader_restarting') throw e; throw readRefusal(e); }
     records = records.filter((rec) => !isSubagentMessage(rec));
     let from = fromLine, to = toLine, runCut = null;
     const lineOf = (rec, dflt) => (rec && Number.isFinite(rec.__line) ? rec.__line : dflt);
@@ -1213,7 +1205,10 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
   async function searchPage(ref, fp, q, { before = null, prefix = 'gap', gap = null, signal = null, asker = null, lineOwn = false } = {}) {
     const r = norm(ref), query = String(q == null ? '' : q);
     if (r.host || !fp) return oldWayPage(ref, fp, query, gap);
-    const x = await require('./adapters/codex.js').transcriptSearchAsync(fp, r.backend || 'claude', query, { before: Number.isFinite(before) ? before : null, prefix, threadId: r.sessionId, sent: require('./sent-provenance.js').rowsOf(r.sessionId) || [], hideEmptyHooks: hideEmptyHooksNow(), signal, ...(typeof asker === 'string' && asker ? { asker } : {}) });   // r9484 (b): one ask an asker and a file
+    // B-437e unit 1 B2: a page of a conversation in several files reads ONE of them, the newest below `before`; the next page goes on in the one before it
+    const parts = gap && gap.parts, at = parts ? parts.filter((p) => !Number.isFinite(before) || p.from < before).pop() || parts[0] : null;
+    const from = at ? (Number.isFinite(before) ? Math.min(before - at.from, at.lines ?? Infinity) : at.lines) : before;   // null: from the file's end
+    const x = pageOver(at, await require('./adapters/codex.js').transcriptSearchAsync(at ? at.fp : fp, r.backend || 'claude', query, { before: Number.isFinite(from) ? from : null, prefix, threadId: r.sessionId, sent: require('./sent-provenance.js').rowsOf(r.sessionId) || [], hideEmptyHooks: hideEmptyHooksNow(), signal, ...(typeof asker === 'string' && asker ? { asker } : {}) }), before);   // r9484 (b): one ask an asker and a file
     if (x && x.superseded) return { superseded: true };   // a newer ask of this conversation took its place: dropped, never queued
     if (!x || x.stopped) return { stopped: true };        // the asker hung up
     const page = { hits: Array.isArray(x.hits) ? x.hits : [], covered: Array.isArray(x.covered) ? x.covered : null, notSearched: Array.isArray(x.notSearched) ? x.notSearched : [], more: !!x.more, before: x.more && Number.isFinite(x.before) ? x.before : null };
@@ -1353,6 +1348,12 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
       const viaDev = await tryDevice(norm(ref), 'fullTurnmap', {});
       if (!viaDev) throw deviceRefusal();   // E1: a cause, never a blank map
       { const t = viaDev?.turns || []; if (viaDev && viaDev.unjudged) t.unjudged = viaDev.unjudged; return t; }   // E3 r7410 (7): the device's code word kept
+    }
+    const parts = await partsOf(ref, fp);
+    if (parts) {   // B-437e unit 1 B2: file by file, each up to where the history left it
+      const all = [];
+      for (const p of parts) { const t = await scanJsonlUserTurnsAsync(p.fp, norm(ref).backend, require('./sent-provenance.js').rowsOf(norm(ref).sessionId)); for (const x of t) if (p.lines === null || x.line < p.lines) all.push({ ...x, line: x.line + p.from }); if (t.unjudged) all.unjudged = t.unjudged; }
+      return all;
     }
     return scanJsonlUserTurnsAsync(fp, norm(ref).backend, require('./sent-provenance.js').rowsOf(norm(ref).sessionId));   // B-9a2e: the conversation's own record, as data (the PURE source: the hub's store on the hub, none on a device)
   }
@@ -1534,6 +1535,8 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
         return await dm.transcriptOp('picture', { backend: r.backend, sessionId: r.sessionId, cwd: r.cwd }, { agent: q.agent, key: q.key, n: q.n });
       } catch (e) { return { unavailable: true, why: String((e && e.message) || e).slice(0, 120) }; }
     }
+    const st = harnessOf(r.backend || 'claude').store, now = st && typeof st.presentFile === 'function' ? st.presentFile(r.sessionId) : null;   // B-437e unit 1 B2: the hub's list saw a later file of it; that thread walked before and would not look again
+    if (now) q.present = now;
     return picturePool().call('picture', q);
   }
   /** THE DEVICE'S ANSWER (its agent's transcript-op `picture`): the same reader over this machine's own transcript, the
@@ -1543,7 +1546,7 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
     const TP = require('./transcript-picture.js');
     const fp = await TP.placeFile({ backend: r.backend, tx: r.sessionId, cwd: r.cwd, agent: params.agent || null }, { locate: async (id, cwd) => localTranscriptPathAsync({ ...r, sessionId: id, cwd }) });
     if (!fp) return { unknown: true };
-    const out = await TP.reader().find({ fp, backend: r.backend, key: params.key, n: Number(params.n), withText: true });
+    const out = await TP.findAmong(fp, { backend: r.backend, key: params.key, n: Number(params.n), withText: true }, params.agent ? null : harnessOf(r.backend || 'claude').store, r.sessionId);
     return out.ok ? { ok: true, mediaType: out.mediaType, b64: out.b64 } : out;
   }
 

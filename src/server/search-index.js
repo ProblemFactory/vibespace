@@ -190,6 +190,8 @@ function create({ dataDir, homeDir = os.homedir(), workerFile = path.join(__dirn
   const liveTimers = new Map();
   let liveQueued = 0;
   const sidOf = (s) => (s && (s.backendSessionId || s.claudeSessionId)) || null;
+  // B-437e unit 1 B2: a later file of this conversation its harness knows of (no disk read), else null — the index's worker finds files by itself and keeps what it found
+  const presentFileOf = (c) => { try { const st = require('../harnesses').get(c.backend).store; return st && typeof st.presentFile === 'function' ? st.presentFile(c.sid) : null; } catch { return null; } };
   const whoWrote = (m) => { const v = AN.personRow(m); return v.person ? null : v.why; };
   /** THE ONE BUILDER of a card's row (the walk's and the re-key fallback's, 主开发 r11151 T7) */
   const rowOf = (m, body) => ({ mid: m.id, ts: m.ts, role: m.role, content: [{ type: 'text', text: body }], ...(m.peerGroup ? { peerGroup: { id: m.peerGroup.id } } : m.originKind === 'peer-message' ? { peerCard: true } : {}), ...(m.role === 'user' ? { who: whoWrote(m) } : {}) });
@@ -427,7 +429,8 @@ function create({ dataDir, homeDir = os.homedir(), workerFile = path.join(__dirn
           // seconds) stays for the next walk; a conversation not live at the send and not live now lets it go (that read was its whole
           // stopped transcript)
           const ls = liveNow(key), owed = !!ls && owedBackfill.has(key);
-          const r = await call('indexConversation', { sid: c.sid, host: c.host || '', backend: c.backend, cwd: c.cwd || '', live: !!ls && !owed, sent: require('./sent-record.js').rowsFor(c.sid) || null, ...(ls ? { keepTyped: typedHeld(ls._normalizer) } : {}) });   // B-9a2e: the conversation's own record, as data
+          const present = c.host ? null : presentFileOf(c);
+          const r = await call('indexConversation', { sid: c.sid, host: c.host || '', backend: c.backend, cwd: c.cwd || '', ...(present ? { present } : {}), live: !!ls && !owed, sent: require('./sent-record.js').rowsFor(c.sid) || null, ...(ls ? { keepTyped: typedHeld(ls._normalizer) } : {}) });   // B-9a2e: the conversation's own record, as data
           if (r && r.parsed) {
             const lsNow = liveNow(key);
             if (owed) { const kept = owedBackfill.get(key); try { if (kept && lsNow) handBack(lsNow, kept); owedBackfill.delete(key); } catch { } }   // r12725 t1 + r12758 (c)

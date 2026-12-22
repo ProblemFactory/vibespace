@@ -156,6 +156,7 @@ function open() {
     delMsgFts: db.prepare("INSERT INTO msg_fts (msg_fts, rowid, body) VALUES ('delete', ?, ?)"),
     msgsOf: db.prepare('SELECT id, body FROM msg WHERE sid = ? AND host = ?'),
     delMsgs: db.prepare('DELETE FROM msg WHERE sid = ? AND host = ?'),
+    msgsSince: db.prepare('SELECT id, mid, body FROM msg WHERE sid = ? AND host = ? AND ts >= ?'),   // B-437e unit 1 B2
     oneMsg: db.prepare('SELECT id, body FROM msg WHERE sid = ? AND host = ? AND mid = ?'),   // E7 step four unit A (S1): a row by its card's record key
     setMid: db.prepare('UPDATE msg SET mid = ? WHERE id = ?'),
     delMsg: db.prepare('DELETE FROM msg WHERE id = ?'),
@@ -398,6 +399,18 @@ function healTypedAll({ live = [], step = TYPED_STEP } = {}) {
 
 /** A conversation's rows out of the table and its FTS (the caller holds the transaction). */
 function dropRowsOf(sid, host) { const rows = S.msgsOf.all(String(sid), host || ''); for (const r of rows) S.delMsgFts.run(r.id, M.segment(r.body)); S.delMsgs.run(String(sid), host || ''); return rows.length; }
+/** B-437e unit 1 B2: THE TURNS A TAKE-BACK TOOK OUT ARE FOUND NO MORE. Their rows were laid while they stood; the history read now does not
+ *  hold them. Within the span it does hold (from its first dated card on) a row it has no card for goes; older rows stay — the read
+ *  is bounded and says nothing of them — and so do the words a live card still holds (`keep`). The caller holds the transaction. */
+function dropTakenBack(sid, host, msgs, keep) {
+  let from = Infinity;
+  const has = new Set((Array.isArray(keep) ? keep : []).map((k) => coreMid(k)));
+  for (const m of msgs) { has.add(coreMid(m.mid || m.id)); const t = Number(m.ts); if (t > 0 && t < from) from = t; }
+  if (from === Infinity) return 0;
+  let n = 0;
+  for (const r of S.msgsSince.all(String(sid), host || '', from)) if (!has.has(r.mid)) { S.delMsgFts.run(r.id, M.segment(r.body)); S.delMsg.run(r.id); n++; }
+  return n;
+}
 /** Clear a conversation's rows (its transcript is gone; a rebuild of one). */
 function clearConversation({ sid, host = '' } = {}) {
   return tx(() => {
@@ -410,12 +423,13 @@ function clearConversation({ sid, host = '' } = {}) {
 }
 
 /** THE BACKFILL STEP: one conversation through its harness's own reader. */
-async function indexConversation({ sid, host = '', backend, cwd = '', live = false, maxBytes = 512 * 1024 * 1024, sent = null, keepTyped = null } = {}) {
+async function indexConversation({ sid, host = '', backend, cwd = '', live = false, maxBytes = 512 * 1024 * 1024, sent = null, keepTyped = null, present = null } = {}) {
   const harnesses = require('./harnesses');
   const h = harnesses.get(backend);
   const store = h && h.store;
   if (!store || typeof store.locate !== 'function' || typeof store.createReader !== 'function') return { skipped: 'no-reader' };
   let file = null;
+  if (present && typeof store.noteFetched === 'function') store.noteFetched(sid, present);   // B-437e unit 1 B2: the hub's list saw a later file of this conversation; this thread walked before and would not look again
   try { file = store.locate(sid, cwd); } catch { file = null; }
   if (!file) return { skipped: 'no-transcript' };
   let st; try { st = fs.statSync(file); } catch { return { skipped: 'no-transcript' }; }
@@ -434,7 +448,8 @@ async function indexConversation({ sid, host = '', backend, cwd = '', live = fal
   await SP.withRows(Array.isArray(sent) ? sent : [], () => mm.convertHistoryAsync(reader.raw() || []));   // B-9a2e: VibeSpace's own record of this conversation, handed as data
   const msgs = mm.messages || [];
   let healed = 0;
-  const rows = tx(() => { if (reread) dropRowsOf(sid, host); const n = insertMessages(sid, host, backend, msgs); healed = healTyped(sid, host, keepTyped); S.putCursor.run(file, sid, host, st.size, mtime, msgs.length, 'done'); return n; });   // B-8685: the record rows written, the hash rows they double go (at this read)
+  const wentBack = !cur && typeof store.wentBack === 'function' && store.wentBack(file);   // B-437e unit 1 B2: the first read of a file a take-back began
+  const rows = tx(() => { if (reread) dropRowsOf(sid, host); else if (wentBack) dropTakenBack(sid, host, msgs, keepTyped); const n = insertMessages(sid, host, backend, msgs); healed = healTyped(sid, host, keepTyped); S.putCursor.run(file, sid, host, st.size, mtime, msgs.length, 'done'); return n; });   // B-8685: the record rows written, the hash rows they double go (at this read)
   return { rows, parsed: true, cards: msgs.length, file, bytes: st.size, ...(healed ? { healed } : {}) };
 }
 

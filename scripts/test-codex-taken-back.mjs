@@ -95,6 +95,9 @@ console.log('— ③ which file is the conversation\'s now — and the one with 
   ok(C.codexRolloutLookup(ONE).fp === at(A4) && C.codexRolloutLookup(TWO).fp === at(B2) && C.codexFileLookup(TWO).fp === at(B1), 'a walk of the store answers the same two questions, two files of one second too');
   fs.rmSync(at(A4)); const gone = C.codexRolloutLookup(ONE); await C.refreshCodexRolloutIndex();
   ok(gone.fp !== at(A4) && C.codexRolloutLookup(ONE).fp === at(A3), 'the present file gone from the disk: the one before it, once a walk has seen that');
+  await lay([A3, A4]); const walked = await C.codexTranscriptIndex({});
+  ok(walked.has(ONE) && walked.pathOf(ONE) === at(A4) && walked.fileOf(ONE) === null && walked.filesOf(ONE).length === 2, 'its first file archived: the conversation is still known (its channels and pictures are kept), though no file has that id for its own');
+  await lay([A1, A3]);
   const W = await C.transcriptWorkerCall('locate', { backend: 'codex', id: ONE });
   ok(W === true, 'a worker\'s own walk finds it too');
 }
@@ -114,10 +117,10 @@ console.log('— ④ the history: the earlier files up to where it left them, th
   const recs = await hubRead(ONE), tags = new Set(recs.map((r) => S.recordThreadOf(r)));
   ok(tags.size === 1 && tags.has(ONE) && !recs.some((r) => r.subtype), 'every record keeps the conversation\'s id for its tag, whichever file it came from; no notice stands there', [...tags]);
   ok(JSON.stringify(recs) === JSON.stringify(syncRead(ONE)), 'the two roads hold the same records in the same order');
-  const Slow = copyOf(STORE, '      const { files, fps } = codexHistoryFiles(threadId, ancestry);\n', '      const { fps } = codexHistoryFiles(threadId, ancestry); const files = null;\n', 'no worker merge');
+  const Slow = copyOf(STORE, '      const { files, fps } = codexHistoryFiles(threadId, ancestry, partial.present);\n', '      const { fps } = codexHistoryFiles(threadId, ancestry, partial.present); const files = null;\n', 'no worker merge');
   ok(JSON.stringify(await hubRead(ONE, Slow)) === JSON.stringify(recs), 'and so does the road the hub takes when the merged read is refused (a file at a time)');
   const Circle = copyOf(STORE, 'seen.add(codexFileIdOf(fp) || fp);', 'seen.add(codexThreadIdOf(fp) || fp);', 'seen by conversation');
-  ok(said(syncRead(TWO, Circle)) === '43 (43)' && said(syncRead(ONE, Circle)) === '15 (15) 17 (17) 101 (101)', 'RED (a walk that counts conversations, not files): the first file reads as a circle and its turns are gone, unsaid', said(syncRead(ONE, Circle)));
+  ok(said(syncRead(TWO, Circle)) === '43 (43)' && said(syncRead(ONE, Circle)) === '15 (15) 17 (17) 101 (101)', 'RED (a walk that counts conversations, not files): the first file reads as a circle and its turns are gone', said(syncRead(ONE, Circle)));
   const chain = await hubRead('01a2a000-0000-7000-8000-0000000000aa', S, { forkedFrom: [ONE] });
   ok(said(chain) === ONE_WHOLE, 'a superseded id (the wrapper\'s chain) that was taken back is merged as it stands now, not as its first file reads', said(chain));
 }
@@ -206,6 +209,98 @@ console.log('— ⑧ one card for one conversation, whatever folders its files l
   const First = copyOf(STORE, '      else if (codexLaterFile(fp, at.last.fp)) at.last = { fp, meta };\n      else if (codexLaterFile(at.first.fp, fp)) at.first = { fp, meta };\n', '', 'the first one met');
   const met = [await card([DAY, DAY, NEXT], First), await card([NEXT, DAY, DAY], First)];
   ok(met.some((x) => x !== orders[0]), 'RED (the first file met wins): the card hangs on the folders\' order', met);
+}
+
+console.log('— ⑨ what a Resume runs at: a file that holds no turn yet says it itself');
+{
+  const [head, , set] = FIX[A3], set2 = JSON.parse(set), fresh = (s) => [head, JSON.stringify({ ...set2, payload: { ...set2.payload, thread_settings: { ...set2.payload.thread_settings, ...s } } })].join('\n') + '\n';
+  const ran = textOf(A1).replace(/"model":"[^"]*"/g, '"model":"stand-in-old"');
+  await lay([[A1, DAY, ran], [A3, DAY, fresh({ model: 'stand-in-new', reasoning_effort: 'high' })]]);
+  const now = await C.lastCodexTurnContextAsync(ONE);
+  await lay([[A1, DAY, ran], [A3, DAY, fresh({ model: 'stand-in-new', collaboration_mode: { mode: 'default', settings: { reasoning_effort: 'low' } } })]]);
+  const mode = await C.lastCodexTurnContextAsync(ONE);
+  ok(now.model === 'stand-in-new' && now.effort === 'high' && mode.effort === 'low', 'just taken back, no turn since: the model and the effort of the new file\'s own settings record', { now, mode });
+  await lay([[A1, DAY, ran], [A3, DAY, textOf(A3).replace(/"model":"[^"]*"/g, '"model":"stand-in-turn"') + fresh({ model: 'stand-in-later', reasoning_effort: 'high' }).split('\n')[1] + '\n']]);
+  const turned = await C.lastCodexTurnContextAsync(ONE);
+  ok(turned.model === 'stand-in-turn' && turned.effort === null, 'once a turn has run there, that turn\'s own words, as ever', turned);
+  const Turns = copyOf(ADAPTER, "if (!turn && !set && l.indexOf('\"thread_settings_applied\"') >= 0) {", 'if (false) {', 'turns only');
+  await lay([[A1, DAY, ran], [A3, DAY, fresh({ model: 'stand-in-new' })]]);
+  Turns._resetRolloutIndexForTests(); await Turns.refreshCodexRolloutIndex();
+  const red = await Turns.lastCodexTurnContextAsync(ONE);
+  ok(red.model === null && red.effort === null, 'RED (turns alone are read): nothing, and the Resume falls to the instance\'s default', red);
+}
+
+console.log('— ⑩ a picture of any of its files, through the hub\'s own picture reader');
+{
+  const TS = 'src/transcript-service.js', shot = (n, id, b64) => textOf(n) + JSON.stringify({ timestamp: '2026-12-22T10:50:00.000Z', ordinal: 900, type: 'response_item', payload: { type: 'function_call_output', call_id: id, output: [{ type: 'input_image', image_url: `data:image/png;base64,${b64}` }] } }) + '\n';
+  const service = (T) => T.createTranscriptService({ activeSessions: new Map(), createSessionMessages: null, hosts: null });
+  const ref = { backend: 'codex', sessionId: ONE, cwd: '/srv/stand-in' }, ask = (svc, key) => svc.picture(ref, { key, n: 0 });
+  const run = async (svc) => {
+    await lay([[A1, DAY, shot(A1, 'call_old', 'T0xE')]]);
+    const before = await ask(svc, 'call_old');   // the reader's own thread walks here, and keeps what it found
+    fs.writeFileSync(at(A3), shot(A3, 'call_new', 'TkVX'));
+    S.listCodexThreads({ activeSessions: new Map() });
+    const fresh = await ask(svc, 'call_new'), old = await ask(svc, 'call_old'), none = await ask(svc, 'call_none');
+    return { before, fresh, old, none };
+  };
+  const g = await run(service(require(path.join(REPO, TS))));
+  ok(g.before.ok && g.fresh.ok && g.fresh.fp === at(A3) && g.old.ok && g.old.fp === at(A1) && g.none.gone === 'missing', 'taken back while its reader held the first file: the new file\'s picture, the older file\'s too, and one of no file is missing', g);
+  const r = await run(service(copyOf(TS, '    if (now) q.present = now;\n', '', 'the reader is told nothing')));
+  ok(r.fresh.gone === 'missing', 'RED (the hub does not say which file is the present one): the new picture is «no longer there»', r.fresh);
+  const TP = require(path.join(REPO, 'src/transcript-picture.js'));
+  ok((await TP.findAmong(at(A3), { backend: 'codex', key: 'call_old', n: 0 }, {}, ONE)).gone === 'missing', 'RED (the present file alone is asked): the older picture is «no longer there»');
+}
+
+console.log('— ⑪ the search over every conversation: a taken-back turn is found no more');
+{
+  const SI = require(path.join(REPO, 'src/server/search-index.js')), quiet = { log() { }, warn() { }, error() { } };
+  const data = path.join(HOME, 'index'); fs.mkdirSync(data, { recursive: true });
+  const ix = SI.create({ dataDir: data, homeDir: HOME, log: quiet, exitHook: false, bootDelayMs: 1e9, listConversations: async () => [{ sid: ONE, backend: 'codex', cwd: '/srv/stand-in' }] });
+  const found = async (n) => (await ix.search({ q: `VS-U${n}` })).hits.length;
+  await lay([A1]); ix.start(); await ix.call('status', {}); await ix.backfill();
+  const first = [await found(11), await found(12), await found(13)];
+  fs.writeFileSync(at(A3), textOf(A3)); S.listCodexThreads({ activeSessions: new Map() });
+  await ix.backfill();
+  const then = [await found(11), await found(12), await found(13), await found(15), await found(16)];
+  ok(first.join() === '1,1,1' && then.join() === '1,0,0,1,1', `11 12 13, then back before 12 and on with 15 16: found ${then.join(' ')} of 11 12 13 15 16`, { first, then });
+  await ix.close({ final: true });
+}
+
+console.log('— ⑫ a long one: its files share one bound, and the older pages go on where the held part begins');
+{
+  const TS = 'src/transcript-service.js', X = '01a2c000-0000-7000-8000-000000000000', fid = (i) => `01a2c000-000${i}-7000-8000-000000000000`, nm = (i) => `rollout-2026-12-22T21-00-0${i}-${X}${i ? '_' + fid(i) : ''}.jsonl`;
+  const pad = 'x'.repeat(2 * 1048576), rec = (o, type, payload) => JSON.stringify({ timestamp: new Date(Date.UTC(2026, 11, 22, 11, 0, o)).toISOString(), ordinal: o, type, payload }) + '\n';
+  const msg = (o, n) => rec(o, 'response_item', { type: 'message', role: 'user', content: [{ type: 'input_text', text: `VS-U${n} go on` }] }), fat = (o) => rec(o, 'event_msg', { type: 'stand_in_padding', text: pad });
+  // the first file: 12 turns of 2 MiB, the last two taken back; the second: 10 more, the last taken back; the present one: two short turns
+  const lines = [[rec(0, 'session_meta', { id: X, cwd: '/srv/stand-in' })], [], []], byte = (i, k) => Buffer.byteLength(lines[i].slice(0, k).join(''));
+  for (let i = 0; i < 12; i++) lines[0].push(msg(1 + 2 * i, 200 + i), fat(2 + 2 * i));
+  lines[1].push(rec(21, 'session_meta', { id: X, cwd: '/srv/stand-in', history_base: { thread_id: X, end_ordinal_exclusive: 21, end_byte_offset: byte(0, 21) } }));
+  for (let i = 0; i < 10; i++) lines[1].push(msg(22 + 2 * i, 300 + i), fat(23 + 2 * i));
+  lines[2].push(rec(40, 'session_meta', { id: X, cwd: '/srv/stand-in', history_base: { thread_id: fid(1), end_ordinal_exclusive: 40, end_byte_offset: byte(1, 19) } }), msg(41, 400), msg(42, 401));
+  await lay([0, 1, 2].map((i) => [nm(i), DAY, lines[i].join('')]));
+  const all = [...Array.from({ length: 10 }, (_, i) => 200 + i), ...Array.from({ length: 9 }, (_, i) => 300 + i), 400, 401], textIn = (ms) => ms.map((m) => Number((/VS-U(\d+)/.exec(JSON.stringify(m.content)) || [])[1])).filter(Boolean);
+  const log = console.warn; console.warn = () => { };
+  try {
+    const svc = require(path.join(REPO, TS)).createTranscriptService({ activeSessions: new Map(), createSessionMessages: null, hosts: null }), ref = { backend: 'codex', sessionId: X, cwd: '/srv/stand-in' };
+    const held = await hubRead(X), sync = syncRead(X), nums = said(held).split(' ').map(Number), bytes = held.reduce((n, r) => n + JSON.stringify(r).length, 0);
+    const g = await svc.gapInfo(ref), total = 21 + 19 + 3;
+    ok(nums.length < all.length && bytes < 33 * 1048576 && said(sync) === said(held) && !held.some((r) => r.subtype === 'vs_earlier_not_here'), `three files of ${Math.round([0, 1, 2].reduce((n, i) => n + byte(i, 99), 0) / 1048576)} MiB hold ${Math.round(bytes / 1048576)} MiB together, the latest: turns ${nums[0]} to ${nums.at(-1)}, the same on both roads`, { nums, bytes });
+    const older = await svc.gapSlabAt(ref, g.fp, 0, g.gap.tailStartLine, { totalLines: g.gap.totalLines }), below = textIn(older.messages);
+    ok(g.gap.totalLines === total && [...below, ...nums].join() === all.join(), `the older pages give the rest: ${below[0]} to ${below.at(-1)}, then ${nums[0]} — no turn missing, none twice, none that was taken back`, { gap: g.gap, below, nums });
+    ok(!Object.keys(g.gap).includes('parts') && !JSON.stringify(g.gap).includes(HOME) && g.gap.parts.length === 3, 'the answer names no file of this machine');
+    const map = await svc.fullTurnmap(ref, g.fp), mid = await svc.gapSlabAt(ref, g.fp, map[9].line, map[10].line + 1, { totalLines: total });
+    ok(map.length === all.length && map.every((t, i) => !i || t.line > map[i - 1].line) && textIn(mid.messages).join() === '209,300', `the map of all ${map.length} turns, in one count of lines; a jump to a line lands on its turn, over the seam of two files (${textIn(mid.messages).join(' then ')})`, map.map((t) => t.line));
+    const pages = []; let before = null;
+    for (let i = 0; i < 9; i++) { const p = await svc.searchPage(ref, g.fp, 'go on', { before, gap: g.gap }); pages.push(p); if (!p.more) break; before = p.before; }
+    const hits = pages.flatMap((p) => p.hits.map((h) => h.line)), lineOf = new Set(map.map((t) => t.line));
+    ok(new Set(hits).size === all.length && hits.every((l) => lineOf.has(l)) && pages.at(-1).more === false, `the search on disk: ${hits.length} hits over ${pages.length} pages, a file at a time, each on its turn's line`, pages.map((p) => ({ hits: p.hits.map((h) => h.line), covered: p.covered, before: p.before, not: p.notSearched })));
+    const One = copyOf(TS, "typeof st.earlierFiles === 'function' ? st.earlierFiles(r.sessionId, fp) : null", 'false ? 0 : null', 'the present file alone').createTranscriptService({ activeSessions: new Map(), createSessionMessages: null, hosts: null });
+    const red = await One.gapInfo(ref);
+    ok(red.gap === null, `RED (the present file alone): no older page is offered, and turns ${below[0]} to ${below.at(-1)} cannot be reached`, red.gap);
+    const Each = copyOf(STORE, 'if (room > 0) put(id, size > room ? { ...e, max: room } : e);', 'put(id, e);', 'a bound a file');
+    const much = said(syncRead(X, Each)).split(' ').length;
+    ok(much === all.length, `RED (a bound a file): all ${much} turns at once, ${Math.round((byte(0, 21) + byte(1, 19)) / 1048576)} MiB held for one conversation`, much);
+  } finally { console.warn = log; }
 }
 
 report();

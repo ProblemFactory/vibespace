@@ -4,7 +4,8 @@ const { BACKEND_CAPS } = require('../backend-caps');
 const { HARNESS_SETTINGS } = require('../harness-settings'); // PURE: THE declared settings table (design-harness-settings §2)
 const { cliConfigFile } = require('../harness-config');       // SHARED: the descriptor-side file objects over the table's `files`
 const { CodexAdapter } = require('../adapters/codex');
-const { findCodexSessionJsonlPath, findCodexSessionJsonlPathAsync, codexRolloutLookupAsync, noteCodexRollout, codexRolloutPlaces, noteCodexPlace, extractCodexThreadMeta, lastCodexTurnContextAsync, codexThreadOwnFolderAsync } = require('../adapters/codex');
+const { codexTakenBack } = require('../discovery-facts');
+const { findCodexSessionJsonlPath, findCodexSessionJsonlPathAsync, codexRolloutLookupAsync, knownCodexRolloutPath, codexConversationFiles, noteCodexRollout, extractCodexThreadMeta, lastCodexTurnContextAsync, codexThreadOwnFolderAsync } = require('../adapters/codex');
 const { CodexMessageManager } = require('../codex-message-manager');
 const codexStore = require('../codex-session-store');
 const codexThreadRead = require('../codex-thread-read');
@@ -184,6 +185,11 @@ module.exports = {
     discover: ({ activeSessions } = {}) => codexStore.listCodexThreadsAsync({ activeSessions }),
     locate: (id) => findCodexSessionJsonlPath(id),   // (threadId) → rollout path|null (cwd irrelevant) — on the hub's thread never a walk (B-a60e remainder: the rollout index; null = «none» or «not known yet»)
     locateAsync: (id) => findCodexSessionJsonlPathAsync(id),   // B-a60e remainder: the same, AWAITED in the rollout index (an asynchronous caller's road)
+    // B-437e unit 1 B2: A CONVERSATION TAKEN BACK IN CODEX's OWN TERMINAL HAS SEVERAL FILES — the three words its readers ask beside `locate`:
+    presentFile: (id) => { const fp = knownCodexRolloutPath(id); return fp && codexTakenBack(fp) ? fp : null; },   // the later file this hub knows of (no disk read), else null: handed to a worker that walked before it was there
+    filesOf: (id) => codexConversationFiles(id),   // every file of it, the latest first; [] = it has one
+    earlierFiles: (id, fp) => codexStore.codexEarlierFiles(id, fp),   // the files before `fp`, each to where the history left it, oldest first; null = none (the older pages, the turn map, the search on disk)
+    wentBack: (fp) => codexTakenBack(fp),          // this file began at a take-back: turns the one before it holds may be out of the conversation
     noteFetched: (id, fp) => noteCodexRollout(id, fp),   // B-a60e remainder (r1638): a fetch WROTE its rollout into the remote cache — the index knows it at once
     placesOf: (id) => codexRolloutPlaces(id),   // r15241: the places the lookup would take, from memory — an older page's reader asks each in the transcript worker, never on the hub's loop
     notePlace: (id, fp) => noteCodexPlace(id, fp),   // …and where the worker's search found it, remembered as the lookup's own answer

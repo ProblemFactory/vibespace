@@ -276,7 +276,7 @@ function runOp(op, payload = {}) {
     }
     case 'gapInfo': {
       // Builds/extends the worker-side line index as a side effect.
-      return { result: _codex().jsonlGapInfo(payload.fp, payload.ceil || null, { always: payload.always === true, tail: payload.tail, tailIno: payload.tailIno }) };   // E1 (主开发 r7081): the load's stamp, the ceiling of older reads
+      return { result: _codex().jsonlGapInfo(payload.fp, payload.ceil || null, { always: payload.always === true, tail: payload.tail, tailIno: payload.tailIno, pieces: payload.pieces }) };   // pieces: a codex conversation's earlier files (B-437e unit 1 B2) · E1 (主开发 r7081): the load's stamp, the ceiling of older reads
     }
     case 'lineRange': {
       return { result: _codex().readJsonlLineRange(payload.fp, payload.startLine, payload.endLine) };
@@ -381,8 +381,9 @@ function runOp(op, payload = {}) {
       const TP = require('./transcript-picture.js'), q = payload || {};
       const h = require('./harnesses').list().find((x) => x && x.id === q.backend);   // transcript-service named it (its norm)
       const locate = h && h.store && typeof h.store.locate === 'function' ? (id, cwd) => h.store.locate(id, cwd) : null;
+      if (q.present && h && h.store && typeof h.store.noteFetched === 'function') h.store.noteFetched(q.tx, q.present);   // B-437e unit 1 B2: the hub knows a later file of this conversation
       return TP.placeFile({ backend: q.backend, tx: q.tx, cwd: q.cwd, agent: q.agent }, { locate })
-        .then((fp) => (fp ? TP.reader().find({ fp, backend: q.backend, key: q.key, n: q.n }).then((r) => ({ ...r, fp })) : { unknown: true }))
+        .then((fp) => (fp ? TP.findAmong(fp, { backend: q.backend, key: q.key, n: q.n }, q.agent ? null : h && h.store, q.tx) : { unknown: true }))
         .then((result) => ({ result }));
     }
     case 'pictureHeld': return { result: require('./transcript-picture.js').reader().held() };

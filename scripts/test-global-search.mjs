@@ -493,8 +493,8 @@ console.log('§6b E7 step four unit A (主开发 r11038 S1 / r11060 (a)): a re-k
   // mark go — the next walk reads it as live, nothing handed back, never found while it lives
   const HOLDS = MUT.write('src/search-index-worker.js', editAnchor(editAnchor(W1, "parentPort.on('message', (msg) => {\n",
     "parentPort.on('message', (msg) => {\n  { const m = msg || {}; if (m.op === 'appendMessages' && require('fs').existsSync(require('path').join(dbDir, 'f2-refuse'))) { post({ id: m.id, ok: false, error: { message: 'planted refusal' } }); return; } }\n", 'src/search-index-worker.js'),
-    "async function indexConversation({ sid, host = '', backend, cwd = '', live = false, maxBytes = 512 * 1024 * 1024, sent = null, keepTyped = null } = {}) {\n",
-    "async function indexConversation({ sid, host = '', backend, cwd = '', live = false, maxBytes = 512 * 1024 * 1024, sent = null, keepTyped = null } = {}) {\n  if (require('fs').existsSync(require('path').join(dbDir, 'f2-hold'))) require('fs').writeFileSync(require('path').join(dbDir, 'f2-reading'), '1');\n  while (require('fs').existsSync(require('path').join(dbDir, 'f2-hold'))) await new Promise((r) => setTimeout(r, 10));\n", 'src/search-index-worker.js'), 'f2-holds-read');
+    "async function indexConversation({ sid, host = '', backend, cwd = '', live = false, maxBytes = 512 * 1024 * 1024, sent = null, keepTyped = null, present = null } = {}) {\n",
+    "async function indexConversation({ sid, host = '', backend, cwd = '', live = false, maxBytes = 512 * 1024 * 1024, sent = null, keepTyped = null, present = null } = {}) {\n  if (require('fs').existsSync(require('path').join(dbDir, 'f2-hold'))) require('fs').writeFileSync(require('path').join(dbDir, 'f2-reading'), '1');\n  while (require('fs').existsSync(require('path').join(dbDir, 'f2-hold'))) await new Promise((r) => setTimeout(r, 10));\n", 'src/search-index-worker.js'), 'f2-holds-read');
   const heldRead = async (Mod, tag, green = true) => {
     const d = fs.mkdtempSync(path.join(os.tmpdir(), `gs-f2h-${tag}-`));
     const sid = `0f5e1a00-0000-4000-8000-0000000f2d${tag}0`, cwd = `/w/f2h${tag}`;

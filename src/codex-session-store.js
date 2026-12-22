@@ -4,7 +4,7 @@ const {
   CODEX_SESSIONS_DIR,
   extractCodexThreadMeta,
   findCodexSessionJsonlPath,
-  codexRolloutLookup, codexRolloutLookupAsync, findCodexSessionJsonlPathAsync, codexFileLookup, codexFileLookupAsync, noteCodexTakenBack, rolloutIndexEpoch, rolloutIndexUnreadable,   // B-a60e remainder: the rollout index (never a walk on this thread)
+  codexRolloutLookup, codexRolloutLookupAsync, findCodexSessionJsonlPathAsync, codexFileLookup, codexFileLookupAsync, codexRoomAfter, codexHeadSize, noteCodexTakenBack, rolloutIndexEpoch, rolloutIndexUnreadable,   // B-a60e remainder: the rollout index (never a walk on this thread)
   parseCodexSessionJsonl,
   transcriptWorkerCall,
 } = require('./adapters/codex');
@@ -448,13 +448,17 @@ function assembleCodexThreads({ metas, mergedThreadIds }, { activeSessions, open
  *   · Two ids in the name and no base: its first turn was taken back. Nothing came before; nothing is missing.
  *   · A superseded id (the wrapper's chain) is merged whole: its PRESENT file and that conversation's own earlier files.
  *  BOUNDS: 8 forks up, and 64 files a take-back began. `partial.gap` — the walk ended before the beginning: 'missing' (a file it names
- *  is not on this machine) or 'depth' (a bound cut it): the page SAYS so where the history starts (gapRecord), never a silent gap. */
+ *  is not on this machine, or the files name each other in a circle) or 'depth' (a bound cut it): the page SAYS so where the history
+ *  starts (gapRecord). ONE CONVERSATION's FILES SHARE ONE RESIDENT (B2, adapters/codex.js codexRoomAfter): `max` where an earlier file gives
+ *  only its last bytes, and no entry for one there is no room for — the page's older pages read on from there (codexEarlierFiles). A
+ *  fork's parent past its own bound is read from its tail and nothing is said of the rest, as before. `partial.present`: the file
+ *  the walk started from — a take-back seen a moment later belongs to the next read, never to this one's earlier files. */
 const FORKS_UP = 8, TAKEN_BACK_UP = 64;
 function resolveCodexForkAncestry(threadId, wrapperChain = [], { partial = null } = {}) {
   const w = ancestryWalk(threadId, wrapperChain);
   let r = w.next();
   while (!r.done) { const got = r.value.file ? codexFileLookup(r.value.id) : codexRolloutLookup(r.value.id); if (!got.known && partial) partial.unknown = true; r = w.next(got); }
-  if (partial) partial.gap = r.value.gap;
+  if (partial) { partial.gap = r.value.gap; partial.present = r.value.present; }
   return r.value.files;
 }
 /** B-a60e remainder: the same, each rollout AWAITED in the rollout index (an asynchronous road: never a walk on this thread);
@@ -468,43 +472,72 @@ async function resolveCodexForkAncestryAsync(threadId, wrapperChain = [], { part
     if (n % 4 === 0) await new Promise((res) => setImmediate(res));   // each step reads one file's head: a long chain never holds the loop
     r = w.next(got);
   }
-  if (partial) partial.gap = r.value.gap;
+  if (partial) { partial.gap = r.value.gap; partial.present = r.value.present; }
   return r.value.files;
 }
+/** B-437e unit 1 B2: THE EARLIER FILES OF ONE CONVERSATION — its own alone, never a fork's parent's (another conversation's lines) — for the
+ *  roads that read by line: older pages, the turn map, the search on disk. Oldest first, each { fp, untilOrdinal, endOffset } up to
+ *  where the history left it; null: it has one file (no name is asked, no disk read). A file that is not here, or not known yet, ends
+ *  the list where it stands: what lies before it is the page's notice (gapRecord). */
+async function codexEarlierFiles(threadId, fp) {
+  if (!fp || !codexTakenBack(fp)) return null;
+  const files = [], seen = new Set([codexFileIdOf(fp)]), conv = codexThreadIdOf(fp);
+  for (let at = fp; files.length < TAKEN_BACK_UP;) {
+    const base = extractCodexThreadMeta(at).historyBase;
+    if (!base || seen.has(base.fileId)) break;
+    seen.add(base.fileId);
+    const got = await codexFileLookupAsync(base.fileId);
+    if (!got.fp || codexThreadIdOf(got.fp) !== conv) break;
+    files.unshift({ fp: got.fp, untilOrdinal: base.untilOrdinal, endOffset: base.endOffset });
+    at = got.fp;
+    if (files.length % 4 === 0) await new Promise((res) => setImmediate(res));
+  }
+  return files.length ? files : null;
+}
 /** The ancestry's one rule: a generator that asks for a path ({ id, file: by a file's own id, else a conversation's present one }) and is
- *  answered { fp, known } — the two roads above share it → { files: the entries oldest first, gap: null | 'missing' | 'depth' } */
+ *  answered { fp, known } — the two roads above share it → { files: the entries oldest first, gap: null | 'missing' | 'depth', present } */
 function* ancestryWalk(threadId, wrapperChain) {
   const slots = new Map();   // a superseded id of this conversation → its entries, oldest first
   for (const id of Array.isArray(wrapperChain) ? wrapperChain : []) if (id && id !== threadId && !slots.has(id)) slots.set(id, []);
   const native = [], seen = new Set();
-  let gap = null;
+  let gap = null, present = null;
+  const sizeOf = (fp) => codexHeadSize(fp) || (extractCodexThreadMeta(fp), codexHeadSize(fp));   // as its head's read saw it: no look of its own at the disk
   const entry = (id, fileId, untilOrdinal, endOffset) => ({ id, untilOrdinal, ...(fileId && fileId !== id ? { fileId } : {}), ...(Number.isInteger(endOffset) ? { endOffset } : {}) });
   /** the files before this one, back to the beginning; `within`: only its own conversation's (a superseded id's) */
   function* before(fp, conv, put, within) {
-    let forks = 0, files = 0;
+    let forks = 0, files = 0, held = null, room = null;   // held: this file's bytes in the history (null: all it has) · room: what they leave its own conversation's earlier files
     while (fp) {
       seen.add(codexFileIdOf(fp) || fp);
       const m = extractCodexThreadMeta(fp);
       const base = m.historyBase || (m.forkedFromId && Number.isInteger(m.forkedFromOrdinal) ? { fileId: m.forkedFromId, untilOrdinal: m.forkedFromOrdinal, endOffset: null } : null);
-      if (!base || seen.has(base.fileId)) return;
+      if (!base) return;
+      if (seen.has(base.fileId)) { if (!within) gap = gap || 'missing'; return; }
       if (within && !m.historyBase) return;   // an older fork's parent is another conversation
       const got = yield { id: base.fileId, file: true };
       if (!got.fp || got.fp === fp || (base.untilOrdinal === null && base.endOffset === null)) { if (got.known && !(within && m.forkedFromId)) gap = gap || 'missing'; return; }
       const id = codexThreadIdOf(got.fp) || base.fileId;
       if (within && id !== conv) return;
       if (id !== conv ? ++forks > FORKS_UP : ++files > TAKEN_BACK_UP) { gap = 'depth'; return; }
-      put(id, entry(id, base.fileId, base.untilOrdinal, base.endOffset));
+      const e = entry(id, base.fileId, base.untilOrdinal, base.endOffset);
+      if (id !== conv) { put(id, e); room = null; held = base.endOffset; }
+      else {
+        if (room === null) room = codexRoomAfter(held ?? sizeOf(fp));
+        const size = base.endOffset ?? sizeOf(got.fp);
+        if (room > 0) put(id, size > room ? { ...e, max: room } : e);
+        room = Math.max(0, room - size);
+      }
       fp = got.fp; conv = id;
     }
   }
-  if (threadId) yield* before((yield { id: threadId, file: false }).fp, String(threadId), (id, e) => (slots.get(id) || native).unshift(e), false);
+  if (threadId) present = (yield { id: threadId, file: false }).fp || null;
+  if (threadId) yield* before(present, String(threadId), (id, e) => (slots.get(id) || native).unshift(e), false);
   for (const [id, own] of slots) {
     if (own.length) continue;   // a parent this thread's own files name as well: cut where they say, never whole beside it
     const { fp } = yield { id, file: false };
     own.push(entry(id, fp && codexFileIdOf(fp), null, null));
     yield* before(fp, id, (_, e) => own.unshift(e), true);
   }
-  return { files: [...native, ...[...slots.values()].flat()], gap };
+  return { files: [...native, ...[...slots.values()].flat()], gap, present };
 }
 /** B-437e unit 1 B1: THE HISTORY BEGINS AFTER ITS BEGINNING, and says so where it starts — the hub's own record in the first place of the
  *  merged read (no file has it, no time: nothing sorts before it), drawn as the notice line a record too large to read already is. */
@@ -1030,15 +1063,15 @@ async function parseCodexSessionJsonlAsync(threadId, { fp: known, cut = null } =
  *  one is not on disk (the old road reads its thread/read copy) or there is none (nothing to merge but the live buffer). `fps` =
  *  every path looked up (an ancestry's ENTRY — several may be one conversation's — or the thread's id → path | null): the old road reads
  *  them from here, never walking the store a second time */
-function codexHistoryFiles(threadId, ancestry) {
+function codexHistoryFiles(threadId, ancestry, present = null) {
   const files = [], fps = new Map();
   const pathOf = (key, find) => { let fp = null; try { fp = find() || null; } catch { fp = null; } fps.set(key, fp); return fp; };
   for (const a of ancestry || []) {
     if (!pathOf(a, () => codexFileLookup(a.fileId || a.id).fp)) return { files: null, fps };
-    files.push({ fp: fps.get(a), threadId: String(a.id), untilOrdinal: Number.isInteger(a.untilOrdinal) ? a.untilOrdinal : null, ...(Number.isInteger(a.endOffset) ? { endOffset: a.endOffset } : {}) });
+    files.push({ fp: fps.get(a), threadId: String(a.id), untilOrdinal: Number.isInteger(a.untilOrdinal) ? a.untilOrdinal : null, ...(Number.isInteger(a.endOffset) ? { endOffset: a.endOffset } : {}), ...(a.max ? { max: a.max } : {}) });
   }
   if (threadId) {
-    if (!pathOf(threadId, () => findCodexSessionJsonlPath(threadId))) return { files: null, fps };
+    if (!pathOf(threadId, () => present || findCodexSessionJsonlPath(threadId))) return { files: null, fps };
     files.push({ fp: fps.get(threadId), threadId: String(threadId), untilOrdinal: null });
   }
   return { files: files.length ? files : null, fps };
@@ -1057,8 +1090,8 @@ function noteMergedFallback(why) {
  *  A PERSON'S OWN WINDOW GOES FIRST (L3 cure, 主开发 23:16Z): two lines — a read a person's window asked for (an attach, a view, a
  *  page) goes before every read a bulk resume queued (`bulk`: the first attach of a conversation a paced «Resume all» created);
  *  in each line, first come first served. One turn = one conversation's read: its fork ancestry whole (≤ 8 native parents —
- *  resolveCodexForkAncestry's depth — plus the forks VibeSpace made of it, the session's forkedFrom), each file one ≤ 32 MiB tail
- *  read in pages. → fn's promise */
+ *  resolveCodexForkAncestry's depth — plus the forks VibeSpace made of it, the session's forkedFrom), each CONVERSATION's files (one, or
+ *  up to 64 more where it was taken back in Codex's own terminal) one ≤ 32 MiB tail read in pages. → fn's promise */
 const _readLine = { person: [], bulk: [] };
 let _reading = false;
 function oneReadAtATime(fn, { bulk = false } = {}) {
@@ -1210,7 +1243,7 @@ class CodexSessionMessages {
       // then the live buffer merged, in the transcript worker's history lane; only the FINAL records cross (in pages), each re-tagged
       // here with its file's thread. A file it cannot name (a missing rollout: the thread/read copy), a pool that is down, or a refusal
       // (the heap bound, a snapshot gone twice, the lane busy) ⇒ the steps below, as before (each file paged, the merges in slices).
-      const { files, fps } = codexHistoryFiles(threadId, ancestry);
+      const { files, fps } = codexHistoryFiles(threadId, ancestry, partial.present);
       if (files) {
         const got = await require('./adapters/codex').codexHistoryMergedPagedAsync({ files, liveBuffer: () => this._session?.buffer || '' }, { onFail: noteMergedFallback });
         if (got && Array.isArray(got.records)) {
@@ -1223,7 +1256,8 @@ class CodexSessionMessages {
         // the storage's (row B-422c: its find would stat the dead storage on this loop; its path stays, its read answers «not loaded»)
         { const C = require('./adapters/codex'); for (const [id, fp] of fps) if (fp && !C.fileStorageHung(fp)) fps.delete(id); }
       }
-      for (const a of ancestry) if (!fps.has(a)) fps.set(a, (await codexFileLookupAsync(a.fileId || a.id)).fp);   // B-437e unit 1 B1: by the FILE's own id — an earlier file of a conversation is never answered by its present one
+      for (const a of ancestry) if (!fps.get(a)) fps.set(a, (await codexFileLookupAsync(a.fileId || a.id)).fp);   // B-437e unit 1 B1: by the FILE's own id — an earlier file of a conversation is never answered by its present one
+      if (partial.present && !fps.get(threadId)) fps.set(threadId, (await codexFileLookupAsync(codexFileIdOf(partial.present) || threadId)).fp || partial.present);   // …and the present one stays the one this read's earlier files belong to
       let history = [], notLoaded = null, notLoadedStorage = false, notLoadedRetryAt = null, notLoadedReaderGone = false, notLoadedReaderCause = null;
       const said = (read) => { if (!read.notLoaded) return; notLoaded = read.notLoaded; if (read.storageHung) notLoadedStorage = true; if (read.readerGone) notLoadedReaderGone = true; if (read.readerCause && !notLoadedReaderCause) notLoadedReaderCause = read.readerCause; if (read.retryAt && (!notLoadedRetryAt || read.retryAt < notLoadedRetryAt)) notLoadedRetryAt = read.retryAt; };   // the earliest next try of its files
       for (const a of ancestry) {
