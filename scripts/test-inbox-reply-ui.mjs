@@ -1398,21 +1398,38 @@ try {
     // conversation. The tray's on an item RESOLVED meanwhile (its box in use: a reply keeps the status, so the hub's digest cannot stop a
     // second); the window's on an open item (a second request there is a second POST and a false «changed» line). RED: the door's guard
     // cut (today's road) — two
+    // 主开发 r15146 (4) — THE PAGE HOLDS THE ITEM BEFORE THE WINDOW IS ASKED FOR IT. The hub's answer to a filing comes here, the list's
+    // broadcast goes to the page: two roads, no order between them. The window takes an item off the page's OWN list (every door of the
+    // product names one the page drew, or one a job's record carries, told after it); asked for one the page has not read yet it stays on the item it showed, and the box asked for
+    // never comes — a hosted run waited six seconds for it and typed into nothing. So the wait is for the page's own fact, on its
+    // model's own event (the clock is a ceiling that ends in a red by name), and what stood on the page is told with that red
+    const pageHolds = (id, ceilingMs = 60000) => evalJs(`new Promise((res) => { const m = app._inboxModel, has = () => !!m.byId(${S(id)}); if (has()) return res(true); let off = () => {}; const clock = setTimeout(() => { off(); res(false); }, ${ceilingMs}); off = m.on('todos', () => { if (has()) { clearTimeout(clock); off(); res(true); } }); })`);
+    const stoodOn = (id) => evalJs(`(() => { const m = app._inboxModel, w = [...app.wm.windows.values()].find((x) => x && x.type === 'inbox'), it = document.querySelector('.iw-item'), n = (s) => document.querySelectorAll(s).length; return { asked: ${S(id)}, held: !!m.byId(${S(id)}), listRead: m.loaded, open: m.todos.open.length, resolved: m.todos.resolved.length, window: w && w._inbox ? w._inbox.state : null, pane: it ? it.dataset.id : null, windowRows: n('.iw-row'), trayOpen: !document.getElementById('user-todos-popup').classList.contains('hidden'), trayRows: n('#user-todos-popup .ut-item'), askedRow: !!document.querySelector(${S(rowSel(id))}) }; })()`);
     D.oneReply = async (surface, how, today) => {
       const tag = `${surface}-${how}-${today ? 'r' : 'a'}`, WORDS = `S22 one reply ${tag}`;
       if (surface === 'tray') await openTray();
       const id = (await fileItem(token, { text: `S22 one ${tag}`, urgency: 'high' })).item.id;
+      // a scene that did not form is a RED BY NAME with what stood on the page — never a crash of the battery, never a press judged
+      const notFormed = async (what) => { check(`NOT FORMED (㉒ one reply, ${tag}): ${what}`, false, await stoodOn(id)); return { surface, how, boxed: false, notFormed: what, pressed: [], posts: null, frames: null, falseLine: null }; };
+      if (!(await pageHolds(id))) return notFormed('the page never read the item just filed (its list\'s broadcast)');
       let ta = '', btn = '';
       if (surface === 'tray') {
-        await rowReady(id, '.ut-reply-btn'); await click(rowSel(id) + ' .ut-reply-btn');
+        if (!(await rowReady(id, '.ut-reply-btn'))) return notFormed('the page holds the item and the tray drew no row of it with a Reply');
+        await click(rowSel(id) + ' .ut-reply-btn');
         ta = rowSel(id) + ' .ut-reply textarea'; btn = rowSel(id) + ' .ut-reply-send';
       } else {
         await evalJs(`(() => { app.openInbox({ itemId: ${S(id)} }); return true; })()`);
         ta = `.iw-item[data-id=${S(id)}] .iw-reply-input`; btn = `.iw-item[data-id=${S(id)}] .iw-act[data-act="reply"]`;
       }
-      const boxed = await waitFor(`!!document.querySelector(${S(ta)})`, 6000);
-      await evalJs(`(() => { const t = document.querySelector(${S(ta)}); t.focus(); t.value = ${S(WORDS)}; t.dispatchEvent(new Event('input', { bubbles: true })); return true; })()`);
-      if (surface === 'tray') { await post(`/api/user-todos/${encodeURIComponent(id)}`, { status: 'done' }); await waitFor(`!!document.querySelector(${S(ta)}) && fetch('/api/user-todos').then((r) => r.json()).then((d) => d.todos.resolved.some((i) => i.id === ${S(id)}))`, 6000); await sleep(400); }
+      const boxed = await waitFor(`!!document.querySelector(${S(ta)})`);
+      if (!boxed) return notFormed('the page holds the item, it was opened, and no reply box of it was drawn');
+      const typed = await evalJs(`(() => { const t = document.querySelector(${S(ta)}); if (!t) return false; t.focus(); t.value = ${S(WORDS)}; t.dispatchEvent(new Event('input', { bubbles: true })); return true; })()`);
+      if (!typed) return notFormed('the reply box was drawn and was gone at the next look');
+      if (surface === 'tray') {
+        await post(`/api/user-todos/${encodeURIComponent(id)}`, { status: 'done' });
+        if (!(await waitFor(`!!document.querySelector(${S(ta)}) && fetch('/api/user-todos').then((r) => r.json()).then((d) => d.todos.resolved.some((i) => i.id === ${S(id)}))`))) return notFormed('the item resolved elsewhere with its box in use: the box did not stand, or the hub does not say it resolved');
+        await sleep(400);
+      }
       await evalJs(`(() => { const f0 = window.__f22r || (window.__f22r = window.fetch); window.__held22r = []; window.__posts22r = 0; window.fetch = function (u, o) { if (String(u) === ${S('/api/user-todos/' + encodeURIComponent(id) + '/reply')} && o && o.method === 'POST') { window.__posts22r++; return new Promise((res) => window.__held22r.push(() => { const p = f0.call(window, u, o); res(p); return p; })); } return f0.apply(window, arguments); }; return true; })()`);
       const enter = () => evalJs(`(() => { const t = document.querySelector(${S(ta)}); if (!t) return false; t.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })); return true; })()`);
       const keys = how === 'enter2' ? ['enter', 'enter'] : how === 'button2' ? ['button', 'button'] : ['enter', 'button'];
@@ -1548,6 +1565,24 @@ try {
       await clearTray(); await boot();
       const o = await D.oneReply('window', how, false);
       check(`㉒ r11006 THE MUST (the For-you window, ${how}): ONE request, ONE frame, no false «changed» line on the pane`, gateOf(o.boxed) && o.posts === 1 && o.frames === 1 && o.falseLine === false, o);
+    }
+    // 主开发 r15146 (4) — THE HOSTED RED'S CAUSE, HELD IN HAND: the list's broadcast kept back, the window asked for an item the page has
+    // not read stays on the item it showed and draws no box of the one asked for; the list read, the SAME ask draws it at once
+    {
+      const text = 'S22 asked for before the page holds it', box = (id) => `.iw-item[data-id=${S(id)}] .iw-reply-input`;
+      const ask = (id) => evalJs(`(() => { app.openInbox({ itemId: ${S(id)} }); const it = document.querySelector('.iw-item'); return { box: !!document.querySelector(${S(box(id))}), pane: it ? it.dataset.id : null }; })()`);
+      const showed = (await stoodOn('')).pane;
+      await evalJs(HOLD);
+      const id = (await fileItem(token, { text, urgency: 'high' })).item.id;
+      const heldEarly = await pageHolds(id, 1000);
+      const early = await ask(id);
+      await evalJs(RELEASE);
+      const again = (await fileItem(token, { text, urgency: 'high', detail: 'the page reads the list now' })).item.id;
+      const heldNow = await pageHolds(id);
+      const alone = (await stoodOn(id)).pane === id;   // told below, not judged: nobody asked again
+      const now = await ask(id);
+      check('㉒ r15146 the window asked for an item the page has not read yet: no reply box of it, the pane still on the item it showed — the list read, the same ask draws its box at once', typeof showed === 'string' && again === id && heldEarly === false && early.box === false && early.pane === showed && heldNow === true && now.box === true && now.pane === id, { showed, id, again, heldEarly, early, heldNow, alone, now });
+      console.log(`    · told, not judged: the list read and nobody asking again, the pane ${alone ? 'came to the item by itself' : 'stayed on the item it showed'}`);
     }
     await clearTray(); await boot();
     const wra = await D.windowReadAll('a');
