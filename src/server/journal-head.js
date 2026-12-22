@@ -237,11 +237,12 @@ function readerWords(store, session, sid, { buffersDir = null, ringOnly = false 
 }
 
 /** THE WHOLE TEXT a whole reader parses (round 354 M1, M4, M5): the head's pages, the cuts held in memory after a failed keep, then the
- *  ring — read in THE ONE RING LINE (src/ring-read.js inLine: one read at a time for the hub). The cut count is taken FIRST (round 371), then
- *  the head's chain and the writer's landing awaited (a landing that answers false fails the read: EHEADNOTLANDED), then in the line the count
- *  compared on entry, the pages read; IN THE SAME TURN as the count is read again the ring and the held cuts are taken, if no cut moved
- *  meanwhile — else the round runs again, at most RING.TAIL_ROUNDS times; past them the read FAILS by name (never a short text). Joined at
- *  the seam (asked of the trailing parts) while the ring was not trimmed since its seed, plainly after.
+ *  ring. The cut count is taken FIRST (round 371), then the head's chain and the writer's landing awaited (a landing that answers false fails
+ *  the read: EHEADNOTLANDED), then the head's pages read — all of it BEFORE THE ONE RING LINE (src/ring-read.js inLine: one read at a time for
+ *  the hub), so no disk is awaited inside it (主开发 r15075 (b)). In the line the count is compared, and IN THE SAME TURN the ring and the held
+ *  cuts are taken, if no cut moved since the round began — else the round runs again, at most RING.TAIL_ROUNDS times; past them the read
+ *  FAILS by name (never a short text). Joined at the seam (asked of the trailing parts) while the ring was not trimmed since its seed,
+ *  plainly after.
  *  → { parts: [text…] (each whole lines, the head's pages then the held cuts), ring (the text of the ring to parse), snapshot (the ring as
  *  taken — the reader folds what the stream writes after it, M2) } */
 async function wholeText(session, sid, { buffersDir } = {}) {
@@ -258,10 +259,10 @@ async function wholeText(session, sid, { buffersDir } = {}) {
     let landed = true;
     try { if (session && session._headKeep) landed = (await session._headKeep.landed()) !== false; } catch { landed = false; }
     if (!landed && !(session && session._headFailed)) throw Object.assign(new Error('the kept head\'s cuts did not land within the writer\'s bound'), { code: 'EHEADNOTLANDED' });
+    // 主开发 r15075 (b): the head's pages (up to 32 MiB) read before the line too
+    const pages = await readHead(session, sid, { buffersDir });
     const got = await RING.inLine(async () => {
-      if (((session && session._headCuts) || 0) !== cuts0) return null;   // round 371 MUST 1: a cut came while the chain or the landing was awaited: the round again
-      const pages = await readHead(session, sid, { buffersDir });
-      if (((session && session._headCuts) || 0) !== cuts0) return null;   // a cut moved while the head was read: read it again
+      if (((session && session._headCuts) || 0) !== cuts0) return null;   // rounds 354 M1, 371 MUST 1: a cut came while the chain, the landing, the pages or the line were awaited: the round again
       // THE CHECK's TURN — no await since the count was read again
       const snapshot = String((session && session.buffer) || ''), held = session && session._headHeld ? session._headHeld.slice() : [];
       const parts = pages.concat(held);

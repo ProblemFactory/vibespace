@@ -1793,7 +1793,7 @@ console.log('— ⑤ row B-422c: a rebuild of a history the reader refused (notL
             const t = recs(got);
             return { counts: [1, 2, 3, 4, 5, 6, 7].map((k) => countOf(t, k)), err: got.err || null };
           };
-          const HDnoCheck = require(mcA('b54e3-m1', REPO).write('src/server/journal-head.js', anchA(hdSrc, "      if (((session && session._headCuts) || 0) !== cuts0) return null;   // a cut moved while the head was read: read it again\n", '', 'b54e3-m1'), 'b54e3-m1'));
+          const HDnoCheck = require(mcA('b54e3-m1', REPO).write('src/server/journal-head.js', anchA(hdSrc, "      if (((session && session._headCuts) || 0) !== cuts0) return null;   // rounds 354 M1, 371 MUST 1: a cut came while the chain, the landing, the pages or the line were awaited: the round again\n", '', 'b54e3-m1'), 'b54e3-m1'));
           const T1 = await midTrim(HD, 'm1'), T1R = await midTrim(HDnoCheck, 'm1-red');
           ok(T1.counts.every((n) => n === 1) && T1R.counts.some((n) => n === 0),
             `B-54e3 ROUND 354 M1: a trim during a whole read — every record once (${JSON.stringify(T1)}); RED (the re-check removed): the cut is in neither part (${JSON.stringify(T1R)})`, JSON.stringify({ T1, T1R }));
@@ -1951,7 +1951,7 @@ console.log('— ⑤ row B-422c: a rebuild of a history the reader refused (notL
           // waits inside the line (the other read stands behind the stuck disk)
           const s1Src = anchA(anchA(anchA(hdSrc, '    try { if (session && session._headChain) await session._headChain; } catch { }\n    // round 371 (3)', '    // round 371 (3)', 'b54e3-s1w'),
             '    try { if (session && session._headKeep) landed = (await session._headKeep.landed()) !== false; } catch { landed = false; }\n', '', 'b54e3-s1w3'),
-            "      const pages = await readHead(session, sid, { buffersDir });", "      try { if (session && session._headChain) await session._headChain; } catch { } try { if (session && session._headKeep) await session._headKeep.landed(); } catch { } const pages = await readHead(session, sid, { buffersDir });   // B-54e3 RED: the waits inside the line", 'b54e3-s1w2');
+            '    const got = await RING.inLine(async () => {\n', '    const got = await RING.inLine(async () => {\n      try { if (session && session._headChain) await session._headChain; } catch { } try { if (session && session._headKeep) await session._headKeep.landed(); } catch { }   // B-54e3 RED: the waits inside the line\n', 'b54e3-s1w2');
           const HDinLine = require(mcA('b54e3-s1w', REPO).write('src/server/journal-head.js', s1Src, 'b54e3-s1w'));
           const stuck = async (M, tag) => {
             const dir = dirOf(tag), sid = `sess-s1w-${tag}`, s = { backend: 'opencode', mode: 'chat', buffer: R(2) };
@@ -1966,6 +1966,27 @@ console.log('— ⑤ row B-422c: a rebuild of a history the reader refused (notL
           };
           const W1 = await stuck(HD, 's1w'), W1R = await stuck(HDinLine, 's1w-red');
           ok(W1.answered && !W1R.answered, `B-54e3 ROUND 360 s1: a session's landing held open — another session's ring read answers meanwhile (${JSON.stringify(W1)}); RED (the waits inside the one line): it stands behind the stuck disk (${JSON.stringify(W1R)})`, JSON.stringify({ W1, W1R }));
+          // r15075 (b): …nor THE HEAD's OWN READ — its file held at the open (a slow data disk): another session's ring read answers meanwhile,
+          // and the whole read is whole once the disk answers. RED: the pages read inside the line (the place they had)
+          const HDpagesIn = require(mcA('b54e3-r15075-b', REPO).write('src/server/journal-head.js', anchA(anchA(hdSrc, '    const pages = await readHead(session, sid, { buffersDir });\n', '', 'b54e3-r15075-b1'),
+            '      // THE CHECK\'s TURN — no await since the count was read again\n', '      const pages = await readHead(session, sid, { buffersDir });   // B-54e3 RED: the pages read inside the line\n', 'b54e3-r15075-b2'), 'b54e3-r15075-b'));
+          const slowHead = async (M, tag) => {
+            const dir = dirOf(tag), sid = `sess-${tag}`, file = path.join(dir, `${sid}.head`), s = { backend: 'opencode', mode: 'chat', buffer: R(2) };
+            fs.writeFileSync(file, R(1));
+            let release = null, asked = false; const gate = new Promise((r) => { release = r; }), was = fs.promises.open;
+            fs.promises.open = (f, ...a) => (f === file ? (asked = true, gate.then(() => was.call(fs.promises, f, ...a))) : was.call(fs.promises, f, ...a));
+            let answered = null, got = null;
+            try {
+              const reading = M.wholeText(s, sid, { buffersDir: dir });
+              await untilMs(() => asked, 1000);   // the head's read stands at the disk
+              const other = new ACPM.AcpSessionMessages({ backend: 'antigravity', mode: 'chat', buffer: R(5) }, 'other-ring-b', { ringOnly: true });
+              answered = await Promise.race([other.rawAsync().then(() => true), new Promise((r) => setTimeout(() => r(false), 400))]);
+              release(); got = await reading;
+            } finally { release(); fs.promises.open = was; }
+            return { asked, answered, whole: recs(got) === R(1) + R(2) };
+          };
+          const WB = await slowHead(HD, 'slow-head'), WBR = await slowHead(HDpagesIn, 'slow-head-red');
+          ok(WB.asked && WB.answered && WB.whole && WBR.asked && !WBR.answered && WBR.whole, `B-54e3 r15075 (b): the head's own read held at the disk — another session's ring read answers meanwhile, the whole read whole after it (${JSON.stringify(WB)}); RED (the pages read inside the one line): it stands behind that disk (${JSON.stringify(WBR)})`, JSON.stringify({ WB, WBR }));
 
           // s2: A KEEP THAT FAILS WHILE A BATCH IS IN FLIGHT — that batch lands on disk and is not held too: every record once. RED: the queue
           // taken whole (the in-flight batch on disk AND held)
@@ -2064,7 +2085,7 @@ console.log('— ⑤ row B-422c: a rebuild of a history the reader refused (notL
           // MUST 1: A CUT BETWEEN THE OUTSIDE AWAITS AND THE RING LINE — the read's landing has resolved, an earlier ring job holds the one line,
           // and a trim comes then (its append not landed yet): every record once. RED: the count read inside the line (c4eb18e7f's form) —
           // the cut has left the ring, is not on disk when the head is read, and is in no part
-          const countInSrc = anchA(anchA(hdSrc, '    const cuts0 = (session && session._headCuts) || 0;\n', '', 'b54e3-r371-1'), "      if (((session && session._headCuts) || 0) !== cuts0) return null;   // round 371 MUST 1: a cut came while the chain or the landing was awaited: the round again\n", '      const cuts0 = (session && session._headCuts) || 0;   // B-54e3 RED: the count read inside the line (c4eb18e7f)\n', 'b54e3-r371-1b');
+          const countInSrc = anchA(anchA(hdSrc, '    const cuts0 = (session && session._headCuts) || 0;\n', '', 'b54e3-r371-1'), "      if (((session && session._headCuts) || 0) !== cuts0) return null;   // rounds 354 M1, 371 MUST 1: a cut came while the chain, the landing, the pages or the line were awaited: the round again\n", '      const cuts0 = (session && session._headCuts) || 0;   // B-54e3 RED: the count read inside the line (c4eb18e7f)\n', 'b54e3-r371-1b');
           const HDcountIn = require(mcA('b54e3-r371-1', REPO).write('src/server/journal-head.js', countInSrc, 'b54e3-r371-1'));
           const gapCut = async (M, tag) => {
             const dir = dirOf(tag), sid = `sess-r371-1-${tag}`, s = { backend: 'opencode', mode: 'chat', buffer: '' };
@@ -2078,7 +2099,7 @@ console.log('— ⑤ row B-422c: a rebuild of a history the reader refused (notL
             // copy call through): the read has taken its count, awaited its chain and its landing, and asked for the line BEFORE the trim
             const inLine0 = RINGM.inLine; let entered = false, reading = null;
             RINGM.inLine = (job) => { entered = true; return inLine0(job); };
-            try { reading = M.wholeText(s, sid, { buffersDir: dir }); await turns(3); } finally { RINGM.inLine = inLine0; }
+            try { reading = M.wholeText(s, sid, { buffersDir: dir }); await untilMs(() => entered, 1000); } finally { RINGM.inLine = inLine0; }   // r15075 (b): the pages are read before the line is asked for
             const enteredFirst = entered;
             M.keepCut(s, sid, R(4) + R(5), { buffersDir: dir, writer: W }); s.buffer = R(6) + R(7); await s._headChain;   // the trim in the gap: its append held
             free(); await holding;
