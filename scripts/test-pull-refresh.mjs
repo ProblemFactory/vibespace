@@ -366,7 +366,7 @@ try {
     const dcuts = [
       ['dskip', "    if (!st) continue;\n    if (st.state === 'D') {\n      if (/rclone/.test(st.comm))", "    if (!st) continue;\n    if (!globalThis.__dmCut.dskip && st.state === 'D') {\n      if (/rclone/.test(st.comm))"],
       ['key/kind', "const k = kind + '\\0' + mountpoint + '\\0' + pid + '\\0' + start;", "const k = (globalThis.__dmCut.kind ? '' : kind + '\\0') + mountpoint + '\\0' + pid + (globalThis.__dmCut.key ? '' : '\\0' + start);"],
-      ['start', "if (st.start === id.starttime) sayAsleep(", "if (globalThis.__dmCut.start || st.start === id.starttime) sayAsleep("],
+      ['start', "if (st.start === id.starttime) { if (say && asleepFirst(", "if (globalThis.__dmCut.start || st.start === id.starttime) { if (say && asleepFirst("],
     ];
     const dmiss = dcuts.filter(([, a]) => dsrc0.split(a).length !== 2).map(([k]) => k);
     let DC = null;

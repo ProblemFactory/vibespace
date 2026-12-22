@@ -208,7 +208,7 @@ const SENTENCE_RE = /(?<!\bbyteLength\(\s*(?:String\(\s*)?(?:[\w$]+\??\.)?)\bbod
  *  argument (MOUNT_SHORT_RE, no entry of FIELDS): other files bind mp to other things (the pool engine's pressed member), and a mount's
  *  words made from it (mount-health-watch's placeWords(mp)) name no folder. Its bounds: a folder computed where it is printed
  *  (this.pathOf(m)), one under another name (dest, abs, a text built first, e.params.mp), a line said through a chosen writer
- *  ((say || …)(…)) or an argument of a named one (sayAsleep(say, …)). */
+ *  ((say || …)(…)). A folder handed to a local wrapper is read, printed or not. */
 const MOUNT_FIELD = 'a mount\'s folder';
 const MOUNT_FOLDER_RE = /\.(?:mountpoint|remotePath|customPath)\b|(?<![\w$.])(?:mountpoint|remotePath|customPath)(?![\w$])(?!\(|\s*:)|\bopts\.folder\b/;
 const MOUNT_SHORT_RE = /^mp$/;
@@ -1545,6 +1545,8 @@ function tableFindings(census, table, ratchet = JOURNAL_NAMES_RATCHET, lanes = L
     ['pull mount ${rec.id} hung — remounting', 'pull mount ${rec.mountpoint} hung — remounting'],   // stale-pins: kept — the release's line, put back as the red
   ]);
   const deviceWas = back('src/device-mount.js', [
+    ['pull mount: rclone process ${pid} is asleep', 'pull mount ${mountpoint}: rclone process ${pid} is asleep'],   // stale-pins: kept — the release's line, put back as the red
+    ['pull mount: its stale daemon ${id.pid} is asleep', 'pull mount ${mountpoint}: its stale daemon ${id.pid} is asleep'],   // stale-pins: kept — the release's line, put back as the red
     ['pull mount: ended its stale daemon ${id.pid}', 'pull mount ${mountpoint}: ended its stale daemon ${id.pid}'],   // stale-pins: kept — the release's line, put back as the red
     ['held file(s) may read stale', 'held file(s) under ${mountpoint} may read stale'],   // stale-pins: kept — the release's line, put back as the red
     ['answers again — the mount refreshes every', 'answers again — ${mountpoint} refreshes every'],   // stale-pins: kept — the release's line, put back as the red
@@ -1570,9 +1572,9 @@ function tableFindings(census, table, ratchet = JOURNAL_NAMES_RATCHET, lanes = L
     ].every((v) => mnt(v) === 0),
     'a folder KEPT reads clean in its file, met once; RED: a second line of it, a file the table does not name, a second folder on its line, a name followed to a folder beside it': same(keptClean, EMPTY) && folderMet.get('k1.js mp') === 1 && keptTwice.hits[MOUNT_FIELD] === 1 && keptUnnamed.hits[MOUNT_FIELD] === 1 && keptBeside.hits[MOUNT_FIELD] === 1 && keptHop.hits[MOUNT_FIELD] === 1 && !folderMet.get('k3.js mp') && !folderMet.get('k4.js mp') && !folderMet.get('k5.js mp'),
     'RED: machine-mounts\' eleven lines as the release printed them': machineWas.hits[MOUNT_FIELD] === 11,
-    'RED: device-mount\'s five lines a log call prints, as the release printed them (its asleep and unmount lines go through a named or chosen writer: the field\'s bound)': deviceWas.hits[MOUNT_FIELD] === 5,
+    'RED: device-mount\'s seven lines a log call prints, as the release printed them (its unmount lines go through a chosen writer: the field\'s bound)': deviceWas.hits[MOUNT_FIELD] === 7,
     'RED: mounts\' seven lines as the release printed them, beside the two the table keeps (it admits two lines of the short name, never nine)': mountsWas.hits[MOUNT_FIELD] === 7 && folderMet.get('src/mounts.js mp') === 2,
-    'each of the twenty-three anchors found once in its product file': offAnchors.length === anchors0,
+    'each of the twenty-five anchors found once in its product file': offAnchors.length === anchors0,
   };
   const r15183Bad = Object.entries(r15183).filter(([, v]) => !v).map(([k]) => k).concat(offAnchors.slice(anchors0));
   const r15183Met = [machineWas, deviceWas, mountsWas].map((j) => `${j.hits[MOUNT_FIELD] || 0} at ${j.at.filter((x) => x.startsWith(MOUNT_FIELD)).map((x) => x.split(':').pop()).join(', ')}`);

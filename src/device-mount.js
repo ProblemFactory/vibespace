@@ -88,7 +88,8 @@ function isMountDaemonOf(argv, mountpoint) {
 // again), and a daemon the walk said «may be» stale that is found later and asleep at the re-check still gets the re-check's
 // line. The set keeps its newest 1024 keys (the oldest leaves first)
 const asleepSaid = new Set();
-const sayAsleep = (say, kind, mountpoint, pid, start, line) => { const k = kind + '\0' + mountpoint + '\0' + pid + '\0' + start; if (!say || asleepSaid.has(k)) return; if (asleepSaid.size >= 1024) asleepSaid.delete(asleepSaid.values().next().value); asleepSaid.add(k); try { say(line); } catch { } };
+// B-ae8c (r15183): the folder is this memory's key alone — asked before the line, never handed to a writer. → true the first time
+const asleepFirst = (kind, mountpoint, pid, start) => { const k = kind + '\0' + mountpoint + '\0' + pid + '\0' + start; if (asleepSaid.has(k)) return false; if (asleepSaid.size >= 1024) asleepSaid.delete(asleepSaid.values().next().value); asleepSaid.add(k); return true; };
 async function mountDaemonsOf(mountpoint, { procRoot = '/proc', say = null } = {}) {
   const out = [];
   let pids = [];
@@ -99,7 +100,7 @@ async function mountDaemonsOf(mountpoint, { procRoot = '/proc', say = null } = {
     const st = await statOf(procRoot, pid);
     if (!st) continue;
     if (st.state === 'D') {
-      if (/rclone/.test(st.comm)) sayAsleep(say, 'walk', mountpoint, pid, st.start, `pull mount: rclone process ${pid} is asleep in the kernel — not read, not signalled (it may be a stale daemon of this folder); tried again at the next release`);
+      if (/rclone/.test(st.comm)) { if (say && asleepFirst('walk', mountpoint, pid, st.start)) try { say(`pull mount: rclone process ${pid} is asleep in the kernel — not read, not signalled (it may be a stale daemon of this folder); tried again at the next release`); } catch { } }
       continue;
     }
     let argv; try { argv = (await fs.promises.readFile(`${procRoot}/${pid}/cmdline`, 'utf8')).split('\0'); } catch { continue; }
@@ -124,7 +125,7 @@ async function killMountDaemons(mountpoint, { procRoot = '/proc', kill = null, s
     if (!st) continue;
     if (st.state === 'D') {   // asleep in the kernel now: never read further (a SIGKILL would wait for it anyway) — said once,
       // and named the stale daemon only while it IS the process the walk found (its start time)
-      if (st.start === id.starttime) sayAsleep(say, 'recheck', mountpoint, id.pid, st.start, `pull mount: its stale daemon ${id.pid} is asleep in the kernel — left; tried again at the next release`);
+      if (st.start === id.starttime) { if (say && asleepFirst('recheck', mountpoint, id.pid, st.start)) try { say(`pull mount: its stale daemon ${id.pid} is asleep in the kernel — left; tried again at the next release`); } catch { } }
       continue;
     }
     let argv; try { argv = (await fs.promises.readFile(`${procRoot}/${id.pid}/cmdline`, 'utf8')).split('\0'); } catch { continue; }
