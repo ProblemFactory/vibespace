@@ -785,10 +785,11 @@ export default {
   "Extra Codex CLI args appended when starting a Codex session.": "启动 Codex 会话时追加的 CLI 参数。",
   // B-e670 (主开发 r15151): the Codex window (Settings → Codex; src/harness-settings-words.js + src/lib/value-words.js codexWindowWords)
   "Context window size (Codex)": "上下文窗口大小（Codex）",
-  "Only GPT-6.3 Astra and GPT-6.2 Sol have the large window today. Codex caps the number at each model's own maximum; a number under the default makes the window smaller. A long conversation costs more for each message. It takes effect at the next start or resume.": "目前只有 GPT-6.3 Astra 和 GPT-6.2 Sol 有大窗口。Codex 会把这个数字限制在每个模型自己的上限以内；小于默认值的数字会让窗口变小。对话很长时，每条消息的花费更高。在下次启动或恢复时生效。",
+  "OpenAI names the large window for GPT-6.3 Astra and GPT-6.2 Sol. The number is asked for on every model, and Codex caps it at each model's own maximum; a number under the default makes the window smaller. A long conversation costs more for each message. It takes effect at the next start or resume.": "OpenAI 标明有大窗口的是 GPT-6.3 Astra 和 GPT-6.2 Sol。无论用哪个模型都会要求这个数字，Codex 会把它限制在每个模型自己的上限以内；小于默认值的数字会让窗口变小。对话很长时，每条消息的花费更高。在下次启动或恢复时生效。",
   "The window is how much of a conversation Codex keeps in view. When it is full, Codex replaces what came before with a summary; a smaller window is full sooner.": "窗口是 Codex 能同时看到的对话内容量。窗口满了以后，Codex 会用一份摘要代替之前的内容；窗口越小，满得越早。",
   "Custom… takes a number of tokens from 100,000 to 1,000,000, such as 600k or 600000. Any other text is not used, and the line under this setting says so.": "“自定义…” 接受 100,000 到 1,000,000 之间的 token 数，例如 600k 或 600000。其他文字不会使用，此设置下方的一行会说明。",
   "A window size in the extra arguments, here or on one conversation, is used in place of this one.": "如果额外参数里写了窗口大小（这里的，或某个对话自己的），就用那里的，不用这里的。",
+  "A conversation on a third-party provider's account is started without this number.": "使用第三方提供商账户的对话，启动时不会带上这个数字。",
   "tokens, e.g. 600k": "token 数，例如 600k",
   "The program's own size": "程序自己的大小",
   "No size is asked for: Codex decides each model's window.": "没有指定大小：由 Codex 决定每个模型的窗口。",

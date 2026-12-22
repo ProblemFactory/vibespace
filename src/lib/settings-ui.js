@@ -1476,6 +1476,7 @@ class SettingsUI {
     controlWrap.innerHTML = '';
     controlWrap.appendChild(this._createControl(path, schema, row));
     if (schema.fact === 'browser-engine') this._loadEngines(row, path, row.querySelector('.settings-engine-fact')); // lane engine-spi-egress r2: a Reset re-reads the engines
+    row.dispatchEvent(new Event('change'));   // 主开发 r15169: the row is told its value changed — the lines under it (the Codex window's, the entry label's) say the value it has now
   }
 }
 

@@ -1561,6 +1561,38 @@ if (CL) {
     const noPhone = await suOf(anchored(SUSRC, "when: (app) => !app.isMobile && typeof app._customize?.enter === 'function'", "when: (app) => typeof app._customize?.enter === 'function'", 'B-7aef: the Customize door forgets the phone'), 'su-nophone');
     const np = await draw(noPhone, 'chrome.arrangement', { isMobile: true });
     ok(!np.err && !phoneOk(np), 'RED control: a Customize door that forgets the phone is drawn there — the phone judge goes red', np);
+    // B-e670 (主开发 r15169): THE LINE UNDER A ROW SAYS THE VALUE THE ROW HAS NOW. The Codex window's line and the entry label's are
+    // drawn again when their row changes; the reset arrow draws a new control and tells the row (settings-ui.js _refreshControl), or
+    // the line would go on naming the size (what a long conversation costs) that was just turned off. The REAL window over a stored
+    // value: the line before, the arrow PRESSED, the line after. RED CONTROL: a copy whose reset does not tell the row
+    {
+      const LINED = { 'codex.contextWindow': { stored: '872k', line: '.settings-codex-window-fact', on: /872,000 tokens/, off: /^No size is asked for/ }, 'claude.entryLabel': { stored: 'my-team', line: '.settings-entry-label-fact', on: /«my-team»/, off: /^Off: / } };
+      const pressReset = async (S, p) => {
+        const r = { err: null, before: null, after: null, value: null };
+        FETCH = async (u) => ({ ok: true, status: 200, json: async () => (String(u) === '/api/settings' ? { [p]: LINED[p].stored } : {}) });
+        const m = new SET.SettingsManager(); await m.load();
+        const wins = new Map();
+        let win = null;
+        const app = { settings: m, isMobile: false, wm: { windows: wins, revealWindow() {}, createWindow: (o) => { win = { id: 'settings-1', type: o.type, content: DOC.createElement('div'), onClose: null }; wins.set(win.id, win); DOC.body.appendChild(win.content); return win; } } };
+        try {
+          new S.SettingsUI(app).open({ search: String(SS.SETTINGS_SCHEMA[p].label) });
+          const row = win.content.querySelectorAll('.settings-row').find((x) => x.dataset.path === p), line = row.querySelector(LINED[p].line);
+          r.before = line.textContent;
+          row.querySelector('.settings-reset-btn').click();
+          await tick();
+          r.after = line.textContent; r.value = m.get(p);
+        } catch (e) { r.err = String((e && e.stack) || e).slice(0, 400); }
+        if (win) { if (typeof win.onClose === 'function') win.onClose(); win.content.remove(); }
+        if (m._saveTimer) { clearTimeout(m._saveTimer); m._saveTimer = null; }
+        FETCH = async () => { throw new Error('no fetch in this leg'); };
+        return r;
+      };
+      const was = (r, p) => !r.err && LINED[p].on.test(r.before) && r.value === SS.SETTINGS_SCHEMA[p].default, told = (r, p) => was(r, p) && LINED[p].off.test(r.after);
+      const R = {}, Q = {}, quiet = await suOf(anchored(SUSRC, "    row.dispatchEvent(new Event('change'));", '', 'B-e670: a reset that does not tell the row'), 'su-quiet');
+      for (const p of Object.keys(LINED)) { R[p] = await pressReset(SU, p); Q[p] = await pressReset(quiet, p); }
+      ok(Object.keys(LINED).every((p) => told(R[p], p)), 'B-e670: after the reset arrow the line under the row says what the next start does now — «No size is asked for…» under the Codex window, «Off: …» under the entry label', R);
+      ok(Object.keys(LINED).every((p) => was(Q[p], p) && Q[p].after === Q[p].before), 'RED control: a reset that does not tell the row leaves the line on the value just turned off, under both rows', Q);
+    }
   }
   // plugins-integrations-13: the https why's door, DRAWN (reader #4 / #14) — on the default «auto» the line also says what is missing
   {

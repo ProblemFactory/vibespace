@@ -317,8 +317,8 @@ console.log('— settings tables');
   ok(verdictOf(spawnRowConsumed(registry.get('claude'), rowOf(HARNESS_SETTINGS.claude, 'brief'))), 'POSITIVE CONTROL: claude.brief flips --brief');
   ok(verdictOf(HARNESS_SETTINGS.codex.rows.some((r) => r.key === 'historyPersistence' && r.apply.kind === 'cli-config' && r.apply.path.join('.') === 'history.persistence' && r.default === 'save-all')), 'codex declares ONE managed config.toml row: historyPersistence → [history] persistence (default save-all, 0.154.0 evidence in the row comment)');
   ok(!rowOf(HARNESS_SETTINGS.claude, 'autoResumeOnLimit'), 'autoResumeOnLimit is NOT a claude row (generic feature; legacy key spelling lives in GENERIC_LEGACY_KEYS)');
-  // THE CODEX WINDOW (row B-e670, 主开发 r15151): codex.contextWindow, off by default — the start's arguments in both modes; every leg
-  // has its red copy (the product file with one named edit, loaded outside the tree)
+  // THE CODEX WINDOW (row B-e670, 主开发 r15151, r15169): codex.contextWindow, off by default — the start's arguments in both modes; each RED
+  // is a copy with one named edit (the product file, loaded outside the tree; the words, one of them put back)
   console.log('— the Codex window (codex.contextWindow)');
   {
     const J = JSON.stringify, CX = 'src/adapters/codex.js', HSF = 'src/harness-settings.js';
@@ -327,25 +327,26 @@ console.log('— settings tables');
     const cxSrc = fs.readFileSync(path.join(REPO, CX), 'utf8'), hsSrc = fs.readFileSync(path.join(REPO, HSF), 'utf8');
     const real = registry.get('codex'), row = rowOf(HARNESS_SETTINGS.codex, 'contextWindow');
     const copyOf = (tag, ...edits) => new (MUTH.load(CX, edits.reduce((s, [from, to]) => editAnchor(s, from, to, CX), cxSrc), tag).CodexAdapter)({ codexCmd: 'codex', codexSandboxSupported: true, chatWrapper: '/w/codex' });
-    const argsOf = (ad, mode, settings, { extra = '', resumeId = '' } = {}) => ad.buildSessionArgs({ cwd: '/tmp', mode, permissionMode: 'default', extraArgs: splitExtraArgs(extra), resumeId, settings }).args;
+    const argsOf = (ad, mode, settings, { extra = '', resumeId = '', accountKind = null } = {}) => ad.buildSessionArgs({ cwd: '/tmp', mode, permissionMode: 'default', extraArgs: splitExtraArgs(extra), resumeId, settings, accountKind }).args;
     const windowsOf = (args) => args.flatMap((a, i) => (/^model_context_window=/.test(a) && args[i - 1] === '-c' ? [a.slice(21)] : []));   // every window the start names, in codex's own order
     const READ = 'codexWindowTokens(options.settings && options.settings.contextWindow)';
     // the bag ws-create hands the adapter: every declared spawn row through the typed reader, over this table and this store
     const bagOf = (table, stored) => accessorsFor({ serverSetting: (p) => stored[p], harnesses: { get: () => ({ id: 'codex', settings: table }) } }).harnessSpawnSettings('codex');
-    ok(!!row && row.default === '' && row.combobox === true && row.tier === 'advanced' && row.fact === 'codex-window' && J(row.options.map((o) => o.value)) === '["","500k","872k"]', 'the row: off by default, 500k, 872k, or a typed number', row);
+    ok(!!row && row.default === '' && row.combobox === true && row.tier === 'advanced' && row.fact === 'codex-window' && J(row.options.map((o) => o.value)) === '["","500k","872k"]', 'the row: off by default, 500k, 872k, or a typed number', J(row));
     // (1) set
     const set = { contextWindow: '872k' }, term = argsOf(real, 'terminal', set), again = argsOf(real, 'terminal', set, { resumeId: 'zz-thread-1' });
     ok(J(argsOf(real, 'chat', set)) === '["app-server","-c","model_context_window=872000"]' && J(windowsOf(term)) === '["872000"]' && J(windowsOf(again)) === '["872000"]' && again[0] === 'resume' && again[again.length - 1] === 'zz-thread-1',
-      'set to 872k: a chat, a terminal and a terminal\'s resume each ask for model_context_window=872000, the number bare', { term, again });
+      'set to 872k: a chat, a terminal and a terminal\'s resume each ask for model_context_window=872000, the number bare', J({ term, again }));
     const quoted = copyOf('window-quoted', ["windowTokens === null ? [] : ['-c', `model_context_window=${windowTokens}`]", "((a) => { pushCodexConfigOverride(a, 'model_context_window', windowTokens); return a; })([])"]);
     ok(J(windowsOf(argsOf(quoted, 'chat', set))) === J(['"872000"']) && J(windowsOf(argsOf(quoted, 'terminal', set))) === J(['"872000"']), 'RED: a copy on pushCodexConfigOverride quotes the number (a string, not this key\'s type)');
     // (2) off: nothing changes
     const off = bagOf(HARNESS_SETTINGS.codex, {}), shapes = [['chat', {}], ['terminal', {}], ['chat', { extra: '--zz one' }], ['terminal', { extra: '--zz one' }], ['terminal', { resumeId: 'zz-thread-1' }]];
     const same = (bag) => shapes.every(([mode, o]) => J(argsOf(real, mode, bag, o)) === J(argsOf(real, mode, {}, o)));
     ok(off.contextWindow === '' && same(off) && J(argsOf(real, 'chat', off)) === '["app-server"]' && windowsOf(argsOf(real, 'terminal', off)).length === 0 && J(argsOf(real, 'chat', undefined)) === '["app-server"]',
-      'nobody set it, or the settings could not be read: the arguments are the same as with no settings at all, and name no window', off);
+      'nobody set it, or the settings could not be read: the arguments are the same as with no settings at all, and name no window', J(off));
     const loud = MUTH.load(HSF, editAnchor(hsSrc, '      key: "contextWindow",\n      type: "enum", default: "",', '      key: "contextWindow",\n      type: "enum", default: "872k",', HSF), 'window-on').HARNESS_SETTINGS.codex;
-    ok(same(bagOf(loud, {})) === false, 'RED: a table copy whose default is 872k changes every start');
+    const loudBag = bagOf(loud, {}), moved = shapes.filter(([mode, o]) => J(argsOf(real, mode, loudBag, o)) !== J(argsOf(real, mode, {}, o)));
+    ok(moved.length === shapes.length && same(loudBag) === false, `RED: a table copy whose default is 872k changes every one of the ${shapes.length} starts`, J(moved));
     // (3) the person's own window comes after, so codex takes it
     const own = { extra: '-c model_context_window=300000' }, both = J(['872000', '300000']);
     ok(J(windowsOf(argsOf(real, 'chat', set, own))) === both && J(windowsOf(argsOf(real, 'terminal', set, own))) === both, 'a window typed in the extra arguments stands after the setting\'s, in both modes (codex applies them in order)');
@@ -356,13 +357,22 @@ console.log('— settings tables');
     const refused = ['872', '99k', '99999', '1001k', '8720000', '-1', '1e6', '1.2m', '600 k', '600,000', '0x186a0', 'auto', '272k default', '600000"', '500k -c x=1'];
     const wrong = [...Object.entries(taken).filter(([v, n]) => J(windowsOf(argsOf(real, 'chat', { contextWindow: v }))) !== J([n])).map(([v]) => v),
       ...refused.filter((v) => J(argsOf(real, 'chat', { contextWindow: v })) !== '["app-server"]' || windowsOf(argsOf(real, 'terminal', { contextWindow: v })).length !== 0)];
-    ok(wrong.length === 0, `a typed value is a whole number of tokens from 100k to 1000k (${Object.keys(taken).length} taken); ${refused.length} other texts pass nothing`, wrong);
+    ok(wrong.length === 0, `a typed value is a whole number of tokens from 100k to 1000k (${Object.keys(taken).length} taken); ${refused.length} other texts pass nothing`, J(wrong));
+    // …as the hub reads them: a STORED typed value comes through the typed read as it was typed, and the adapter's rule judges it there
+    const storedOf = (v) => { const bag = bagOf(HARNESS_SETTINGS.codex, { 'codex.contextWindow': v }); return [bag.contextWindow, ...['chat', 'terminal'].map((mode) => windowsOf(argsOf(real, mode, bag)).join())]; };
+    ok(J(['600k', '872k', '872'].map(storedOf)) === J([['600k', '600000', '600000'], ['872k', '872000', '872000'], ['872', '', '']]), 'a value typed and stored rides the hub\'s own read to both starts: 600k asks for 600000; a stored 872 asks for nothing', J(['600k', '872k', '872'].map(storedOf)));
     const open = copyOf('window-unread', [READ, '((options.settings && options.settings.contextWindow) || null)']);
     ok(refused.every((v) => J(windowsOf(argsOf(open, 'chat', { contextWindow: v }))) === J([v])), 'RED: a copy without the check hands every one of those texts to codex');
     // (5) the row is consumed
     const deaf = copyOf('window-deaf', [READ, 'null']);
     ok(spawnRowConsumed(real, row) === true && spawnRowConsumed(deaf, row) === false, 'the row changes the start; RED: a copy of the adapter that does not read it is caught by the consumption check above');
-    // (6) the page says what the next start asks for, by the same rule, in three languages
+    // (6) a third-party provider's conversation (主开发 r15169): no window of ours; what the person typed stays
+    const PV = "options.accountKind === 'provider' ? null : ", ways = [['chat', {}], ['terminal', {}], ['terminal', { resumeId: 'zz-thread-1' }]];
+    const kindsOf = (ad, accountKind) => ways.map(([mode, o]) => windowsOf(argsOf(ad, mode, set, { ...o, accountKind })).join());
+    ok(J(kindsOf(real, 'provider')) === '["","",""]' && ['subscription', 'api', null].every((k) => J(kindsOf(real, k)) === '["872000","872000","872000"]') && J(windowsOf(argsOf(real, 'chat', set, { ...own, accountKind: 'provider' }))) === '["300000"]',
+      'on a third-party provider\'s account no start carries the setting\'s window (a chat, a terminal, a resume), every other account\'s does; a window the person typed stays', J([kindsOf(real, 'provider'), kindsOf(real, null)]));
+    ok(J(kindsOf(copyOf('window-provider', [PV, '']), 'provider')) === '["872000","872000","872000"]', 'RED: a copy that does not ask the account\'s kind hands a provider\'s conversation the window');
+    // (7) the page says what the next start asks for, by the same rule, in three languages
     const VW = await import(pathToFileURL(path.join(REPO, 'src/lib/value-words.js')).href);
     const said = {}, faces = {};
     for (const lang of ['en', 'zh', 'ja']) {
@@ -373,9 +383,14 @@ console.log('— settings tables');
       faces[lang] = [w.label, w.description, ...w.details, w.placeholder, w.options['']].map((k) => t(k));
     }
     ok(['en', 'zh', 'ja'].every((l) => said[l][1].includes('872,000') && said[l][2].includes('872') && said[l][2].includes('100,000') && said[l][2].includes('1,000,000') && new Set(said[l]).size === 3) && [0, 1, 2].every((i) => new Set(['en', 'zh', 'ja'].map((l) => said[l][i])).size === 3),
-      'the line under the row: nothing asked for, 872,000 tokens, or the typed text that is not used with the range — three languages', said);
-    ok(['en', 'zh', 'ja'].every((l) => faces[l][1].includes('GPT-6.3 Astra') && faces[l][1].includes('GPT-6.2 Sol')) && faces.en.every((s, i) => s !== faces.zh[i] && s !== faces.ja[i] && faces.zh[i] !== faces.ja[i]),
-      'the row\'s words name the two models with the large window, and every one of them is worded in Chinese and Japanese', faces);
+      'the line under the row: nothing asked for, 872,000 tokens, or the typed text that is not used with the range — three languages', J(said));
+    // the face: the two models OpenAI names, and that the number goes to EVERY model (never «only these two»); each word in each language
+    const EVERY = { en: /asked for on every model, and Codex caps it at each model's own maximum/, zh: /无论用哪个模型都会要求这个数字，Codex 会把它限制在每个模型自己的上限以内/, ja: /どのモデルにも求め、Codex が各モデル自身の上限までに抑えます/ };
+    const faceHolds = (F) => ['en', 'zh', 'ja'].every((l) => F[l][1].includes('GPT-6.3 Astra') && F[l][1].includes('GPT-6.2 Sol') && EVERY[l].test(F[l][1])) && F.en.every((s, i) => s !== F.zh[i] && s !== F.ja[i] && F.zh[i] !== F.ja[i]);
+    ok(faceHolds(faces), 'the row\'s words: OpenAI names two models, the number is asked for on every model and capped at each one\'s maximum; every word is worded in Chinese and Japanese', J(faces));
+    const withFace = (l, i, s) => ({ ...faces, [l]: faces[l].map((x, k) => (k === i ? s : x)) });
+    ok(faceHolds(withFace('en', 1, 'Only GPT-6.3 Astra and GPT-6.2 Sol have the large window today. Codex caps the number at each model\'s own maximum.')) === false && faces.en.every((s, i) => faceHolds(withFace('zh', i, s)) === false && faceHolds(withFace('ja', i, s)) === false),
+      `RED: the older sentence («only» those two), and any one of the ${faces.en.length} words left in English on a Chinese or Japanese page`);
     ok(fs.readFileSync(path.join(REPO, 'src/lib/settings-ui.js'), 'utf8').includes("if (schema.fact === 'codex-window') this._renderCodexWindowFact(info, row, path);"), 'the Settings window draws that line under the row (fact «codex-window»)');
   }
 }

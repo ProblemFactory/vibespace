@@ -784,10 +784,11 @@ export default {
   "Extra Codex CLI args appended when starting a Codex session.": "Codex セッション起動時に追加する CLI 引数。",
   // B-e670 (主开发 r15151): the Codex window (Settings → Codex; src/harness-settings-words.js + src/lib/value-words.js codexWindowWords)
   "Context window size (Codex)": "コンテキストウィンドウのサイズ（Codex）",
-  "Only GPT-6.3 Astra and GPT-6.2 Sol have the large window today. Codex caps the number at each model's own maximum; a number under the default makes the window smaller. A long conversation costs more for each message. It takes effect at the next start or resume.": "現在、大きなウィンドウがあるのは GPT-6.3 Astra と GPT-6.2 Sol だけです。Codex はこの数値を各モデル自身の上限までに抑えます。既定より小さい数値にするとウィンドウは小さくなります。長い会話では、メッセージごとの費用が高くなります。次の開始または再開から適用されます。",
+  "OpenAI names the large window for GPT-6.3 Astra and GPT-6.2 Sol. The number is asked for on every model, and Codex caps it at each model's own maximum; a number under the default makes the window smaller. A long conversation costs more for each message. It takes effect at the next start or resume.": "OpenAI が大きなウィンドウを挙げているのは GPT-6.3 Astra と GPT-6.2 Sol です。この数値はどのモデルにも求め、Codex が各モデル自身の上限までに抑えます。既定より小さい数値にするとウィンドウは小さくなります。長い会話では、メッセージごとの費用が高くなります。次の開始または再開から適用されます。",
   "The window is how much of a conversation Codex keeps in view. When it is full, Codex replaces what came before with a summary; a smaller window is full sooner.": "ウィンドウは、Codex が一度に見ていられる会話の量です。いっぱいになると Codex はそれまでの内容を要約に置き換えます。ウィンドウが小さいほど早くいっぱいになります。",
   "Custom… takes a number of tokens from 100,000 to 1,000,000, such as 600k or 600000. Any other text is not used, and the line under this setting says so.": "「カスタム…」には 100,000〜1,000,000 のトークン数を入力します（例：600k または 600000）。それ以外の文字は使われず、この設定の下の行にそう表示されます。",
   "A window size in the extra arguments, here or on one conversation, is used in place of this one.": "追加の引数（ここの設定、または個々の会話のもの）にウィンドウのサイズがあれば、この設定の代わりにそちらが使われます。",
+  "A conversation on a third-party provider's account is started without this number.": "サードパーティのプロバイダーのアカウントで動く会話は、この数値なしで開始されます。",
   "tokens, e.g. 600k": "トークン数（例：600k）",
   "The program's own size": "プログラム自身のサイズ",
   "No size is asked for: Codex decides each model's window.": "サイズは指定しません：各モデルのウィンドウは Codex が決めます。",

@@ -2525,7 +2525,9 @@ class CodexAdapter extends BackendAdapter {
     // B-e670 (主开发 r15151): the row codex.contextWindow — off by default, and a value that is unset, unread or refused passes
     // NOTHING. The number is a BARE TOML integer (pushCodexConfigOverride quotes: a string is not this key's type), and it stands
     // BEFORE the person's own extra arguments: codex applies its -c overrides in order, so a window typed there wins.
-    const windowTokens = codexWindowTokens(options.settings && options.settings.contextWindow);
+    // 主开发 r15169: a third-party provider's conversation gets no window. The provider's own -c items stand AHEAD of the subcommand
+    // and this one after it; a codex older than 0.164.0 keeps only the deeper ones ⇒ docs/kb-file-structure.md ### src/harness-settings.js
+    const windowTokens = options.accountKind === 'provider' ? null : codexWindowTokens(options.settings && options.settings.contextWindow);
     const windowArgs = windowTokens === null ? [] : ['-c', `model_context_window=${windowTokens}`];
 
     if (mode === 'chat') {

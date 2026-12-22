@@ -155,15 +155,17 @@ const HARNESS_SETTINGS_WORDS = {
         how: '--effort',
         options: { [""]: t("Auto (model default)"), ["minimal"]: t("Minimal"), ["low"]: t("Low"), ["medium"]: t("Medium"), ["high"]: t("High"), ["xhigh"]: t("XHigh") },
       },
-      // B-e670 (主开发 r15151): which models have the large window, the cap, what a smaller number does, what a long conversation
-      // costs, and when it applies — no word says that the vendor serves it to every plan (not established)
+      // B-e670 (主开发 r15151, r15169): which models OpenAI names for the large window (named, never «only»:
+      // the number goes to every model), the cap, what a smaller number does, what a long conversation costs,
+      // and when it applies — no word says that the vendor serves it to every plan (not established)
       contextWindow: {
         label: t("Context window size (Codex)"),
-        description: t("Only GPT-6.3 Astra and GPT-6.2 Sol have the large window today. Codex caps the number at each model's own maximum; a number under the default makes the window smaller. A long conversation costs more for each message. It takes effect at the next start or resume."),
+        description: t("OpenAI names the large window for GPT-6.3 Astra and GPT-6.2 Sol. The number is asked for on every model, and Codex caps it at each model's own maximum; a number under the default makes the window smaller. A long conversation costs more for each message. It takes effect at the next start or resume."),
         details: [
           t("The window is how much of a conversation Codex keeps in view. When it is full, Codex replaces what came before with a summary; a smaller window is full sooner."),
           t("Custom… takes a number of tokens from 100,000 to 1,000,000, such as 600k or 600000. Any other text is not used, and the line under this setting says so."),
           t("A window size in the extra arguments, here or on one conversation, is used in place of this one."),
+          t("A conversation on a third-party provider's account is started without this number."),
         ],
         placeholder: t("tokens, e.g. 600k"),
         how: '-c model_context_window',
