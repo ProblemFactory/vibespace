@@ -278,7 +278,7 @@ await section('§6 ANTIGRAVITY\'S STORE.DISCOVER — the account store\'s conver
     { id: UUID(2), title: '', at: '2026-10-21 23:15:38.095028728+00:00', cwd: '/srv/u/kiln study', depth: 1 },
     { id: UUID(3), title: 'Older one', at: '2026-10-21 14:47:51.257754886+00:00', cwd: '/srv/u/other' },
     { id: UUID(21), title: 'Check part 1 of 8', at: '2026-10-21 13:00:00.000000000+00:00', cwd: '/srv/u/other', agent: 'self' },   // a workflow's worker as reported (fb-17e12f6c47): depth 0, no parent
-    { id: UUID(22), title: 'Named under a parent', at: '2026-10-21 12:00:00.000000000+00:00', cwd: '/srv/u/other', parent: UUID(1) },
+    { id: UUID(22), title: 'Branched from the study', at: '2026-10-21 12:00:00.000000000+00:00', cwd: '/srv/u/other', parent: UUID(1) },   // r15150: depth 0 and a parent named — a conversation a person may have branched
     { id: UUID(23), title: 'Night review', at: '2026-10-21 11:00:00.000000000+00:00', cwd: '/srv/u/other', agent: 'night-review' }]);   // a person's, with a named agent
   mkIndex(HOME, [{ id: UUID(5), title: 'On the machine login', at: '2026-10-29 10:00:00.000000000+00:00', cwd: '/srv/u/m' },
     { id: UUID(24), title: 'Its sub-agent', at: '2026-10-29 09:00:00.000000000+00:00', cwd: '/srv/u/m', parent: UUID(5), depth: 1 }], { agent: false });
@@ -298,9 +298,10 @@ await section('§6 ANTIGRAVITY\'S STORE.DISCOVER — the account store\'s conver
   ok(gateOf(r5) && r5.accountId === 'subscription' && r5.name === 'On the machine login', '§6 the machine\'s own login root is listed too — its account named the create\'s way («subscription» = the CLI\'s own login), so a resume goes to THAT store, never the default (r2)', r5);
   ok(rows[0].backendSessionId === UUID(1) && runs === 1, `§6 newest first; ONE child for every root whose index was not read yet (${runs})`);
   ok(!/preview/i.test(AS.summarySql([{ name: 'preview' }, { name: 'agent_name' }])) && !J(rows).includes('PREVIEW-NEVER-READ'), '§6 the index is asked for a list row only — never a preview, never a transcript');
-  // WHOSE ROW IT IS (主开发 r15139, report fb-17e12f6c47: every worker of an Antigravity workflow stood in the sidebar as a stopped conversation)
+  // WHOSE ROW IT IS (主开发 r15139 / r15150, report fb-17e12f6c47: every worker of an Antigravity workflow stood in the sidebar as a stopped conversation)
   const listed = (list, n) => list.some((r) => (r.backendSessionId || r.id) === UUID(n));
-  ok(!listed(rows, 21) && !listed(rows, 22) && listed(rows, 23), '§6 a row whose agent is «self» (depth 0, no parent), or that names a parent, is a sub-agent\'s; one with any OTHER agent\'s name is a conversation', rows.map((r) => r.name));
+  ok(!listed(rows, 21) && listed(rows, 23), '§6 a row whose agent is «self» (depth 0, no parent) is a sub-agent\'s; one with any OTHER agent\'s name is a conversation', rows.map((r) => r.name));
+  ok(listed(rows, 22), '§6 a row of depth 0 that NAMES A PARENT stays listed, as before: it may be a conversation a person branched, and hiding it would lose it', rows.map((r) => r.name));
   ok(listed(rows, 5) && !listed(rows, 24), '§6 an index without the agent_name column (an older program\'s) reads as before: its conversations listed, its sub-agent not', rows.map((r) => r.name));
   {
     const CHILD = path.join(REPO, 'data/bin/agy-summaries.js'), ST = read('src/agy-store.js'), SUM = read('data/bin/agy-summaries.js'), MA = mutantCopies('dsk-agy-own-row', REPO);
@@ -312,7 +313,9 @@ await section('§6 ANTIGRAVITY\'S STORE.DISCOVER — the account store\'s conver
     ok(Array.isArray(all) && all.length === 1 && listed(all, 30), '§6 the rule is IN the statement: 500 workers newer than a conversation do not push it past the cut', names(all));
     const COLS = "const ruleColumns = (table) => Object.keys(OWN_ROW).filter((c) => c === 'nesting_depth' || (table || []).some((x) => x && x.name === c));";
     const byDepth = await readBy(childOf('depth-only', COLS, "const ruleColumns = () => ['nesting_depth'];", 'the release\'s rule: the depth alone'), acct);
-    ok(Array.isArray(byDepth) && listed(byDepth, 21) && listed(byDepth, 22) && listed(byDepth, 1), '§6 RED: by the depth alone (the release\'s rule) the worker and the row under a parent are conversations of their own', names(byDepth));
+    ok(Array.isArray(byDepth) && listed(byDepth, 21) && listed(byDepth, 1), '§6 RED: by the depth alone (the release\'s rule) the worker is a conversation of its own', names(byDepth));
+    const byParent = await readBy(childOf('parent-too', 'const OWN_ROW = { ', "const OWN_ROW = { parent_conversation_id: \"COALESCE(parent_conversation_id, '') = ''\", ", 'a named parent hides a row too'), acct);
+    ok(Array.isArray(byParent) && !listed(byParent, 22) && listed(byParent, 1) && listed(byParent, 23), '§6 RED: with a named parent hiding a row too, the branched conversation is gone from the list', names(byParent));
     const after = await readBy(childOf('after-cut', "WHERE ${ruleColumns(table).map((c) => OWN_ROW[c]).join(' AND ')}", 'WHERE nesting_depth = 0', 'the rule after the statement alone'), full);   // stale-pins: kept — the release's clause planted in the red copy
     ok(Array.isArray(after) && after.length === 0, '§6 RED: with the rule after the statement alone the conversation is gone from the list', names(after));
     const unasked = await readBy(childOf('unasked', COLS, 'const ruleColumns = () => Object.keys(OWN_ROW);', 'the columns not asked first'), HOME);

@@ -28,7 +28,7 @@
 const fs = require('fs');
 const path = require('path');
 
-const AS = require(path.join(__dirname, '..', '..', 'src', 'agy-store.js'));   // PURE: whose row of the index it is (subAgentRow), the one rule the list has
+const AS = require(path.join(__dirname, '..', '..', 'src', 'agy-store.js'));   // PURE: the index's own words — a «self» row (selfRow), the columns this index has
 let PI = null; try { PI = require(path.join(__dirname, '..', '..', 'src', 'proc-identity.js')); } catch { PI = null; }
 
 const ID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
@@ -242,13 +242,13 @@ function walk(src, dst, id, carried) {
       fromSet.push(c);
     }
     { const r = indexWalk(fromSet); if (r) return r; }   // a sub-agent a carried member made since, indexed under it
-    // D6: a carried member the leaving index places ELSEWHERE — said as the index says it. r15139: whose row it is by the ONE rule (AS.subAgentRow);
-    // a sub-agent's row that names no parent (a workflow's «self») places it nowhere else: the set the hub's landing recorded stands
+    // D6: a carried member the leaving index places ELSEWHERE — said as the index says it. r15139: a «self» row
+    // (a workflow's worker: AS.selfRow) that names no parent places it nowhere else: the set the hub's landing recorded stands
     if (rowQ) for (const c of fromSet) {
       const r = rowQ.get(c);
       if (!r) continue;
       const parent = String(r.parent_conversation_id || '').toLowerCase();
-      if (!AS.subAgentRow(r)) return fail(no('member-own-conversation', 'its folder\'s index lists one of its sub-agents as a conversation of its own, so it cannot be moved whole'));
+      if (!AS.selfRow(r) && (!ID_RE.test(parent) || Number(r.nesting_depth) === 0)) return fail(no('member-own-conversation', 'its folder\'s index lists one of its sub-agents as a conversation of its own, so it cannot be moved whole'));
       if (ID_RE.test(parent) && !seen.has(parent)) return fail(no('member-under-other', 'its folder\'s index lists one of its sub-agents under another conversation, so it cannot be moved whole'));
     }
     // the brains' own lists: an id one of them names that is neither indexed nor carried cannot be proven part of it
@@ -263,9 +263,9 @@ function walk(src, dst, id, carried) {
   finally { try { if (db) db.close(); } catch { } }
 }
 
-/** R7 (主开发 r11128): a conversation whose OWN index row is a SUB-AGENT's (r15139: AS.subAgentRow, the one rule) — moved alone it is lost to
- *  its parent. → { id, title } of the parent ({ id: null } where the row names none: a workflow's «self») | null (no row, a conversation of its
- *  own). An index that cannot be read is the walk's refusal, said first. */
+/** R7 (主开发 r11128): a conversation whose OWN index row names a parent is a SUB-AGENT — moved alone it is lost to its parent; so is one whose
+ *  row says «self» (r15139: AS.selfRow, a workflow's worker). → { id, title } of the parent ({ id: null } where a «self» row names none) | null
+ *  (no row, no parent). An index that cannot be read is the walk's refusal, said first. */
 function parentOf(st, id) {
   const idx = path.join(st.cli, INDEX), s = lst(idx);
   if (!s || s.error || s.isSymbolicLink() || !s.isFile()) return null;
@@ -275,9 +275,8 @@ function parentOf(st, id) {
   try {
     db = new SQL.DatabaseSync(idx, { readOnly: true });
     const r = db.prepare(AS.ruleSql(db.prepare(AS.COLUMNS_SQL).all())).get(id);
-    if (!AS.subAgentRow(r)) return null;
-    const p = String(r.parent_conversation_id || '').toLowerCase();
-    if (!ID_RE.test(p)) return { id: null, title: '' };
+    const p = String((r && r.parent_conversation_id) || '').toLowerCase();
+    if (!ID_RE.test(p)) return AS.selfRow(r) ? { id: null, title: '' } : null;
     const t = db.prepare('SELECT title FROM conversation_summaries WHERE conversation_id = ?').get(p);
     return { id: p, title: String((t && t.title) || '').replace(/\s+/g, ' ').trim().slice(0, 80) };
   } catch { return null; }

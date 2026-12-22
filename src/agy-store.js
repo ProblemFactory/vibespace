@@ -56,21 +56,24 @@ function storePaths(id) {
 
 const str = (v) => (typeof v === 'string' ? v : '');
 const clip = (s, n) => { const t = str(s); return t.length > n ? t.slice(0, n) + '…' : t; };
-/** THE ONE RULE OF WHOSE ROW IT IS (主开发 r15139, report fb-17e12f6c47): an index row is a SUB-AGENT's, no conversation of its own, when its
- *  depth is above nought, OR it names a parent, OR its agent is «self» — the vendor's own word for the built-in clone of the calling agent
- *  and a workflow's default worker, whose row (REPORTED, not measured here) says depth 0 and no parent. Any OTHER agent's name proves
- *  nothing: a person can start a conversation with a named agent, and hiding that one would be worse. Every reader of the index asks HERE:
- *  `subAgentRow` over a row, `summarySql` in the statement (the list is cut at 500: a sub-agent cut after it pushed a conversation out).
- *  The two columns beside the depth are asked for only where THIS index has them (`COLUMNS_SQL` first: an older program's reads as before). */
+/** THE ONE RULE OF WHOSE ROW IT IS (主开发 r15139 / r15150, report fb-17e12f6c47): THE LIST hides an index row — a sub-agent's, no conversation
+ *  of its own — when its depth is above nought OR its agent is «self», and for nothing else. «self» is the vendor's own word for the built-in
+ *  clone of the calling agent and a workflow's default worker, whose row (REPORTED, not measured here) says depth 0 and no parent. Two rows STAY,
+ *  each a thing nobody measured, since hiding one would lose a person's conversation: any OTHER agent's name (a person can start with a named
+ *  agent), and depth 0 with a PARENT named (a conversation branched in the vendor's own window may name its source). `subAgentRow` over a row,
+ *  `summarySql` in the statement (the list is cut at 500: a sub-agent cut after it pushed a conversation out); the mover has its own rule of a
+ *  row that names a parent and asks `selfRow` here. The agent's name is asked for only where THIS index has the column (`COLUMNS_SQL` first: an
+ *  older program's index reads as before). */
 const SELF_AGENT = 'self';
-const OWN_ROW = { nesting_depth: 'nesting_depth = 0', parent_conversation_id: "COALESCE(parent_conversation_id, '') = ''", agent_name: `COALESCE(agent_name, '') <> '${SELF_AGENT}'` };
-const subAgentRow = (row) => !!row && (Number(row.nesting_depth) > 0 || str(row.parent_conversation_id) !== '' || row.agent_name === SELF_AGENT);
+const selfRow = (row) => !!row && row.agent_name === SELF_AGENT;
+const subAgentRow = (row) => !!row && (Number(row.nesting_depth) > 0 || selfRow(row));
+const OWN_ROW = { nesting_depth: 'nesting_depth = 0', agent_name: `COALESCE(agent_name, '') <> '${SELF_AGENT}'` };   // the same rule, a clause a column
 const COLUMNS_SQL = 'PRAGMA table_info(conversation_summaries)';
 const ruleColumns = (table) => Object.keys(OWN_ROW).filter((c) => c === 'nesting_depth' || (table || []).some((x) => x && x.name === c));   // table = COLUMNS_SQL's rows
 /** What a conversation's ROW in a list needs, never its content (`table` = COLUMNS_SQL's rows). */
 const summarySql = (table) => `SELECT conversation_id, title, last_modified_time, workspace_uris, ${ruleColumns(table).join(', ')} FROM conversation_summaries WHERE ${ruleColumns(table).map((c) => OWN_ROW[c]).join(' AND ')} ORDER BY last_modified_time DESC LIMIT 500`;
-/** …and one row's own cells of the rule. */
-const ruleSql = (table) => `SELECT ${ruleColumns(table).join(', ')} FROM conversation_summaries WHERE conversation_id = ?`;
+/** …and one row's own cells for the mover: the rule's, and the parent it names. */
+const ruleSql = (table) => `SELECT parent_conversation_id, ${ruleColumns(table).join(', ')} FROM conversation_summaries WHERE conversation_id = ?`;
 /** One index row → {id, title, at (ms), cwd} | null (PURE): a sub-agent's row is never a conversation of its own;
  *  `last_modified_time` is agy's `2026-10-30 08:58:46.926677824+00:00` (nanoseconds, a space); `workspace_uris` a
  *  JSON array of file:// URIs — the first one is the conversation's folder. */
@@ -564,7 +567,7 @@ function spawnPromptOf(read, parentId, step) {
 }
 
 module.exports = { startedNoticeOf, noticeSpawnsOf,
-  TOKEN_FILE, isId, storeReadable, storePaths, SUMMARIES, COLUMNS_SQL, summarySql, ruleSql, subAgentRow, summaryRowOf,
+  TOKEN_FILE, isId, storeReadable, storePaths, SUMMARIES, COLUMNS_SQL, summarySql, ruleSql, selfRow, summaryRowOf,
   pbFields, pbTree, pbAll, pbStrings, dbStepOf, DB_STEP_TYPES, DB_STATUS,
   transcriptStepOf, resultBody, deliveredMessageOf, kindOfTool, stepRecords, writesOf, artifactRecordsOf,
   subagentRowOf, messageRowOf, taskOf, answersOf, createdSubagentOf, subagentInfoIds, subPhaseOf, cardOf,
