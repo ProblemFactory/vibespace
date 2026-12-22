@@ -61,7 +61,8 @@ const baseCwd = process.env.AGY_WEBUI_CWD || process.cwd();
 const resumeId = process.env.AGY_WEBUI_RESUME_ID || '';
 const sessionName = process.env.AGY_WEBUI_SESSION_NAME || '';
 const MAX_BUFFER = 800000;
-// our permission modes onto agy's: '' = agy's own setting (request-review), the three --mode values, and bypass
+// our permission modes onto agy's: '' = no flag, agy's own setting (the mode saved there; with none saved, since 1.5.7 Auto where
+// available, before it request-review), the three --mode values, and bypass
 const MODES = Object.freeze(['', 'accept-edits', 'auto', 'plan', 'bypassPermissions']);
 const EFFORTS = Object.freeze(['', 'low', 'medium', 'high', 'xhigh', 'max']);
 // lane agy-harness-fixes (bug 4): + 'steer' — agy takes no input mid-turn, so a steer stops the running turn (a restart on

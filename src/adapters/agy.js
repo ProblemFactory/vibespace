@@ -4,7 +4,8 @@
  * data/bin/agy-wrapper.js, which journals the SAME 'acp-events' records as acp-wrapper.js — so every stdin frame
  * below is the ACP adapter's (chat-input / interrupt / set-model / set-effort / set-mode / queue-op / queue-resync /
  * read-permission-rules) and only the SPAWN differs. Terminal mode is agy's own TUI with the same flags.
- * Our permission modes onto agy's: '' = agy's own setting (request-review), accept-edits / auto / plan = `--mode`,
+ * Our permission modes onto agy's: '' = no flag, agy's own setting (the mode saved there; with none saved, since 1.5.7 Auto
+ * where available, before it request-review), accept-edits / auto / plan = `--mode`,
  * bypassPermissions = `--dangerously-skip-permissions` (measured: agy 1.4.3 --help). Effort: low|medium|high|xhigh|max.
  * Program-use billing law: agy runs its OWN login — nothing here carries a vendor secret in argv or env.
  */

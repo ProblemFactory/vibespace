@@ -13071,7 +13071,7 @@ export default {
   "Reasoning effort for new Antigravity sessions (--effort).": "新 Antigravity 会话的推理强度（--effort）。",
   "How a new Antigravity session handles tools that need approval. In a chat, Antigravity cannot ask — a tool it would ask about is skipped and said in the chat; “Never ask” runs everything.": "新的 Antigravity 会话如何处理需要批准的工具。聊天里 Antigravity 无法询问——它本要询问的工具会被跳过，并在聊天里说明；“从不询问”则全部执行。",
   "Extra Antigravity CLI args appended when starting an Antigravity session.": "启动 Antigravity 会话时追加的 Antigravity CLI 参数。",
-  "Default (Antigravity’s own setting)": "默认（Antigravity 自己的设置）",
+  "Default (the mode saved in Antigravity; with none saved, Auto where available, from 1.5.7 on)": "默认（用 Antigravity 里保存的模式；没有保存时，从 1.5.7 起，能用自动模式就用自动）",
   "{who} wants to run a command with a stored secret": "{who} 想用保险库里的密钥运行一条命令", // lane vault-run-door
   "«Always» (with the second password) also turns on «Usable by agent runs» for this entry — it opens it for THIS conversation; any grants you paused stay paused.": "按「总是允许」（需验证是你）也会为此条目打开「可供 agent 运行使用」——它只为当前这个对话打开；你暂停的其他授权仍保持暂停。", // lane vault-run-door
   "{tool} on this machine changed: {from} → {to} (a root-owned tool — runs continue)": "本机的 {tool} 已变更：{from} → {to}（由 root 安装的工具——运行照常继续）", // lane vault-agent-own r18 (item 5): the drift FYI notice

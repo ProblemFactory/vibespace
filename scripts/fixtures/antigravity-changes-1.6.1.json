@@ -1,0 +1,62 @@
+{
+ "_comment": "What the vendor published for the Antigravity CLI (`agy`) after 1.4.3 that the product rests on, up to 1.6.1. Every `text` is a line of the vendor's own changelog, word for word (its list dash left out). Nothing here was measured: no agy ran for this file. A fact read off a program stands in antigravity-cli-<version>.json. A new command or a changed default is a new line here (or a new file), then its row in the product: test-agy-harness pins the two together.",
+ "cli": "agy",
+ "version": "1.6.1",
+ "provenance": "changelog",
+ "source": "https://github.com/google-antigravity/antigravity-cli/blob/main/CHANGELOG.md",
+ "readAt": "2026-12-22",
+ "slashInPrint": {
+  "provenance": "changelog",
+  "answeredWithoutATurn": [
+   "/settings",
+   "/plugin"
+  ],
+  "lines": [
+   {
+    "version": "1.5.30",
+    "text": "Fixed headless `-p \"/config\"` and `-p \"/settings\"` printing a configured `sandboxProxy.http.password` in plain text instead of `\"[REDACTED]\"` in text and JSON output."
+   },
+   {
+    "version": "1.5.30",
+    "text": "Fixed headless `-p \"/plugin enable\"`, `-p \"/plugin disable\"`, and `-p \"/plugin uninstall\"` targeting the wrong plugin or failing when using `<plugin>@<marketplace>` and two installed plugins from different marketplaces share the same display name."
+   }
+  ],
+  "inferred": "The CLI answers both itself in print mode, by these lines. That either one ends a stream-json session (exit 2) follows from the vendor's general rule for a command the CLI handles; it was not seen."
+ },
+ "notAdded": {
+  "words": [
+   "/clear",
+   "/context",
+   "/diff",
+   "/resume"
+  ],
+  "lines": [
+   {
+    "version": "1.1.11",
+    "text": "Added an explicit refusal for the remaining interactive-only slash commands in print mode, which previously fell through as literal prompt text and let the model answer as though the command had run, so `-p \"/clear\"` reported the context cleared while nothing was cleared; each now fails with the flag or subcommand that replaces it."
+   }
+  ],
+  "why": "Print mode refuses its interactive-only commands; the vendor does not say, command by command, what a stream does with one. Named here, never guessed into the list."
+ },
+ "unpickedMode": {
+  "provenance": "changelog",
+  "since": "1.5.7",
+  "lines": [
+   {
+    "version": "1.5.7",
+    "text": "Changed the default `Agent Mode` from Default to Auto: sessions with no saved mode, including headless `-p` runs, now start in Auto wherever Auto mode is available and in Default elsewhere; to keep the previous behavior, choose Default for `Agent Mode` in `/config`, which saves `\"agentMode\": \"\"` to `settings.json`. A `Tool Permission` setting of `strict` now also takes precedence over Auto and accept-edits modes, so file edits still ask for approval under `strict`."
+   }
+  ],
+  "meaning": "A start with no --mode runs in the mode saved in agy's own settings.json; with none saved, in Auto wherever Auto is available, else in Default (request-review, the only one before 1.5.7)."
+ },
+ "autoUnavailable": {
+  "provenance": "changelog",
+  "lines": [
+   {
+    "version": "1.5.19",
+    "text": "Improved how the CLI explains that Auto mode can't run because the terminal sandbox is unavailable: `Agent Mode` in `/config` now shows a warning with the reason (for example, an AppArmor restriction on unprivileged user namespaces), and `-p --mode auto` includes that reason in its fallback warning."
+   }
+  ],
+  "notEstablished": "The words of the warning that carries the reason. The one sentence measured (1.5.20, on stderr) is the account's: «warning: --mode auto is not available for this account; continuing in the default mode.»"
+ }
+}

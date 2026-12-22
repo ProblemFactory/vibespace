@@ -16,7 +16,9 @@
 //   --input-format stream-json    → init once (conversation_id = --conversation or a fresh uuid), then per stdin line:
 //       not JSON / no `event`     → result ERROR, exit 1        · an unknown event → a stderr warning, skipped
 //       control_request/_response → result ERROR, exit 2
-//       a `user` whose first word is one of agy's OWN commands (the fixture's slashInPrint.answeredWithoutATurn, any case)
+//       a `user` whose first word is one of agy's OWN commands (the fixture's slashInPrint.answeredWithoutATurn, any case;
+//                                 B-2063: and the two of antigravity-changes-1.6.1.json, /settings and /plugin — by the vendor's
+//                                 general rule, not seen on the program)
 //                                 → result ERROR, exit 2 — any other text, one that starts with a path too, is a turn
 //       a non-text content block  → result ERROR, exit 1
 //       text naming `tool`        → a run_command tool step (ACTIVE, then DONE with output)
@@ -120,6 +122,8 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 const FX = JSON.parse(fs.readFileSync(path.join(__dirname, 'antigravity-cli-1.4.3.json'), 'utf8'));
+const CHANGES = JSON.parse(fs.readFileSync(path.join(__dirname, 'antigravity-changes-1.6.1.json'), 'utf8'));
+const OWN_COMMANDS = [...FX.slashInPrint.answeredWithoutATurn, ...CHANGES.slashInPrint.answeredWithoutATurn];
 const argv = process.argv.slice(2);
 const LOG = process.env.AGY_STUB_LOG || '';
 const logLine = (o) => { if (LOG) { try { fs.appendFileSync(LOG, JSON.stringify(o) + '\n'); } catch { } } };
@@ -405,7 +409,7 @@ process.stdin.on('data', (d) => {
     if (blocks.some((b) => !b || b.type !== 'text')) fail('content block type other than text', 1);
     const text = blocks.map((b) => b.text).join('');
     const head = text.trim().split(/\s/)[0];
-    if (FX.slashInPrint.answeredWithoutATurn.includes(head.toLowerCase())) fail(`${head} is answered by the CLI itself and is unavailable with --input-format stream-json; run it as its own --print ${head} invocation`, 2);
+    if (OWN_COMMANDS.includes(head.toLowerCase())) fail(`${head} is answered by the CLI itself and is unavailable with --input-format stream-json; run it as its own --print ${head} invocation`, 2);
     busy = busy.then(() => turn(text));
   }
 });

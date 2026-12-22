@@ -17,7 +17,8 @@
 //   ①b agy's OWN slash commands (lane agy-slash-guard-paths): ONE closed list = the measured fixture's, PURE, the wrapper's
 //     one source; the table — a command answers its name, a line that starts with a path (the attachment's) or any other
 //     "/…" is text — + its RED control (the base's first-character rule: the attachment message is «/home»)
-//   ③ THE SLASH REFUSAL + its RED control (a wrapper copy that forwards it: agy ends the stream, exit 2)
+//   ③ THE SLASH REFUSAL + its RED control (a wrapper copy that forwards it: agy ends the stream, exit 2); B-2063: /settings and
+//     /plugin too, + the RED over the release's eleven words
 //   ④ THE SOFT-DENY CARD + Allow once and retry (one turn with the bypass, then back) / Keep skipped / stale + its RED control
 //     (a copy whose stderr reader drops it: the skip is silent); ④b the one-turn bypass never reaches a reordered user
 //     turn + its RED control; ④c on a named account the rule door writes the ACCOUNT's settings.json (never through a
@@ -663,6 +664,13 @@ console.log('— ③ THE SLASH REFUSAL (agy would end the stream, exit 2)');
     w.send({ type: 'chat-input', text: 'still here', msgId: 's2' });
     await w.until(() => w.find('prompt_end'), 8000, 'the next turn');
     ok('…it never reached agy, and the conversation lives on (the next turn answers)', !w.stub().some((x) => x.stdin && /"\/usage"/.test(x.stdin)) && w.exited === null && verdictOf(/still here/.test(w.text())));
+    // B-2063: the two the vendor's changelog added since 1.4.3 (antigravity-changes-1.6.1.json), and a path that only starts like one
+    w.send({ type: 'chat-input', text: '/settings', msgId: 's3' });
+    w.send({ type: 'chat-input', text: '/plugin list', msgId: 's4' });
+    w.send({ type: 'chat-input', text: '/settings.json is attached', msgId: 's5' });
+    await w.until(() => w.all('prompt_end').length === 2, 8000, 'the turn after the two');
+    const named = w.all('notice', (r) => r.noticeKind === 'slash-refused').map((r) => r.text.split(' was not sent')[0]), readBy = w.stub().filter((x) => x.stdin).map((x) => JSON.parse(x.stdin).message.content);
+    ok('B-2063: /settings and «/plugin list» are refused by name and never read by agy; «/settings.json is attached» is a turn, and the conversation lives on', JSON.stringify(named) === JSON.stringify(['/usage', '/settings', '/plugin']) && JSON.stringify(readBy) === JSON.stringify(['still here', '/settings.json is attached']) && w.exited === null, { named, readBy });
   } finally { await w.stop(); }
   // RED control: the same wrapper with the refusal removed lets the line through — agy ends the session (exit 2)
   const src = fs.readFileSync(WRAPPER, 'utf8');
@@ -676,6 +684,18 @@ console.log('— ③ THE SLASH REFUSAL (agy would end the stream, exit 2)');
     await m.until(() => m.exited, 8000, 'exit');
     ok('RED control: a wrapper copy WITHOUT the refusal forwards it — agy ends the conversation (exit 2), said as such', gateOf(src.includes(cut)) && gateOf(m.find('notice', (r) => r.noticeKind === 'agent-exited' && /exit 2/.test(r.text))) && m.exited.code === 2, m.records.filter((r) => r.kind === 'notice').map((r) => r.text));
   } finally { await m.stop(); }
+  // RED control (B-2063): a wrapper copy over the release's eleven words sends /settings on — the stand-in ends the stream, exit 2
+  const MODULE = 'src/harnesses/antigravity-slash.js', modSrc = fs.readFileSync(path.join(REPO, MODULE), 'utf8');
+  const eleven = path.join(ROOT, 'antigravity-slash-eleven.js'), released = path.join(MUTBIN, 'agy-wrapper-eleven.js');
+  fs.writeFileSync(eleven, editAnchor(modSrc, ",\n  '/settings', '/plugin']);", ']);', MODULE));
+  fs.writeFileSync(released, editAnchor(src, "require(path.join(__dirname, '..', '..', 'src', 'harnesses', 'antigravity-slash.js'))", `require(${JSON.stringify(eleven)})`, "data/bin/agy-wrapper.js"));
+  const e = startWrapper({ wrapper: released });
+  try {
+    await e.until(() => e.find('session'), 8000, 'session');
+    e.send({ type: 'chat-input', text: '/settings', msgId: 's1' });
+    await e.until(() => e.exited, 8000, 'exit');
+    ok('RED control (B-2063: the release\'s eleven words): /settings is no command there, it reaches agy and the conversation ends (exit 2)', !e.find('notice', (r) => r.noticeKind === 'slash-refused') && gateOf(e.find('notice', (r) => r.noticeKind === 'agent-exited' && /exit 2/.test(r.text))) && e.exited.code === 2, e.records.filter((r) => r.kind === 'notice').map((r) => r.text));
+  } finally { await e.stop(); }
 }
 
 console.log('— ④ THE SOFT-DENY CARD 「agy skipped <tool>」 + Allow and retry (agy skips a tool that needs approval and carries on)');

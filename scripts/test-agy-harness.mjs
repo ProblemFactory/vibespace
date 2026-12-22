@@ -15,7 +15,10 @@
 //     the version recorded per spawn; the ACP normalizer renders the journal
 //   ①b agy's OWN slash commands (lane agy-slash-guard-paths): ONE closed list = the measured fixture's, PURE, the wrapper's
 //     one source; the table — a command answers its name, a line that starts with a path (the attachment's) or any other
-//     "/…" is text — + its RED control (the base's first-character rule: the attachment message is «/home»)
+//     "/…" is text — + its RED control (the base's first-character rule: the attachment message is «/home»); B-2063: + /settings and
+//     /plugin, each pinned to a quoted line of the vendor's changelog since 1.4.3 (scripts/fixtures/antigravity-changes-1.6.1.json)
+//   ㉝ THE UNPICKED MODE (B-2063): its words in three languages hold the vendor's condition (a saved mode first, else Auto where
+//     available, from 1.5.7), and a start with no mode picked still carries no --mode + the reds
 //   ③ THE SLASH REFUSAL + its RED control (a wrapper copy that forwards it: agy ends the stream, exit 2)
 //   ④ THE SOFT-DENY CARD + Allow once and retry (one turn with the bypass, then back) / Keep skipped / stale + its RED control
 //     (a copy whose stderr reader drops it: the skip is silent); ④b the one-turn bypass never reaches a reordered user
@@ -53,6 +56,7 @@ import crypto from 'node:crypto';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { createRequire } from 'node:module';
+import { pathToFileURL } from 'node:url';
 import { scratchDir, anchored } from './scratch.mjs';
 import { mutantCopies } from './mutant-copy.mjs';
 import { LEGS, FILES, trackLegs, judge, controls } from './lib/agy-harness-legs.mjs';   // B-7e49 (主开发 r2347): the ONE table of this suite's legs and its twin's
@@ -62,6 +66,7 @@ const REPO = path.resolve(new URL('..', import.meta.url).pathname);
 const WRAPPER = path.join(REPO, 'data/bin/agy-wrapper.js');
 const STUB = path.join(REPO, 'scripts/fixtures/antigravity-agy');
 const FX = JSON.parse(fs.readFileSync(path.join(REPO, 'scripts/fixtures/antigravity-cli-1.4.3.json'), 'utf8'));
+const CHANGES = JSON.parse(fs.readFileSync(path.join(REPO, 'scripts/fixtures/antigravity-changes-1.6.1.json'), 'utf8'));   // B-2063: the vendor's changelog lines since 1.4.3, word for word
 let pass = 0, fail = 0;
 const ok = (n, c, e) => { if (typeof c !== 'boolean') throw new TypeError(`ok: its condition is a ${typeof c}, not a boolean — the arguments are swapped, or a value stands where a comparison belongs`); if (c) { pass++; console.log('  ✓ ' + n); } else { fail++; console.error('  ✗ ' + n + (e !== undefined ? ' — ' + (typeof e === 'string' ? e : JSON.stringify(e)).slice(0, 500) : '')); } };
 // B-0d3e: a red control's product edit, its anchor judged BY NAME — any count but one (for 'all' / 'join' / 'first' or a /g
@@ -189,17 +194,21 @@ console.log('— ①b agy\'s OWN slash commands: ONE closed list (the measured f
   const SL = require(path.join(REPO, 'src/harnesses/antigravity-slash.js'));
   const modSrc = fs.readFileSync(path.join(REPO, 'src/harnesses/antigravity-slash.js'), 'utf8');
   const wSrc = fs.readFileSync(WRAPPER, 'utf8');
-  ok('the list IS the one agy 1.4.3 measured (the fixture\'s slashInPrint.answeredWithoutATurn — its own changelog), frozen; the descriptor exports the SAME array',
-    JSON.stringify(SL.AGY_SLASH_COMMANDS) === JSON.stringify(FX.slashInPrint.answeredWithoutATurn) && FX.slashInPrint.provenance === 'changelog' && gateOf(Object.isFrozen(SL.AGY_SLASH_COMMANDS))
+  const pinned = (list) => JSON.stringify(list) === JSON.stringify([...FX.slashInPrint.answeredWithoutATurn, ...CHANGES.slashInPrint.answeredWithoutATurn]);
+  ok('the list IS the one agy 1.4.3 measured (the fixture\'s slashInPrint.answeredWithoutATurn — its own changelog) and the words the vendor\'s changelog added since (antigravity-changes-1.6.1.json), nothing else, frozen; the descriptor exports the SAME array',
+    pinned(SL.AGY_SLASH_COMMANDS) && FX.slashInPrint.provenance === 'changelog' && CHANGES.slashInPrint.provenance === 'changelog' && gateOf(Object.isFrozen(SL.AGY_SLASH_COMMANDS))
     && require(path.join(REPO, 'src/harnesses/antigravity.js')).AGY_SLASH_COMMANDS === SL.AGY_SLASH_COMMANDS, SL.AGY_SLASH_COMMANDS);
-  ok('the module is PURE (no require, no import — the wrapper loads it beside src/) and names the fixture it was measured from',
-    !/\brequire\(|\bimport\b/.test(modSrc.replace(/^\s*\/\/.*$/gm, '')) && verdictOf(modSrc.includes('scripts/fixtures/antigravity-cli-1.4.3.json')));
+  const quoted = (word) => CHANGES.slashInPrint.lines.some((l) => /^\d+\.\d+\.\d+$/.test(l.version) && l.text.includes('`-p "' + word));
+  ok(`B-2063: each word added since stands in a quoted line as the vendor writes a command print mode answers (\`-p "/word\`): ${CHANGES.slashInPrint.answeredWithoutATurn.join(', ')}; the words the vendor says nothing of are named and stay off the list (${CHANGES.notAdded.words.join(', ')})`,
+    CHANGES.slashInPrint.answeredWithoutATurn.length === 2 && CHANGES.slashInPrint.answeredWithoutATurn.every(quoted) && !CHANGES.notAdded.words.some((w) => quoted(w) || SL.agySlashCommand(w) !== null), CHANGES.slashInPrint);
+  ok('the module is PURE (no require, no import — the wrapper loads it beside src/) and names the fixtures its rows come from',
+    !/\brequire\(|\bimport\b/.test(modSrc.replace(/^\s*\/\/.*$/gm, '')) && verdictOf(['antigravity-cli-1.4.3.json', 'antigravity-changes-1.6.1.json'].every((f) => modSrc.includes(`scripts/fixtures/${f}`))));
   ok('ONE definition: the wrapper requires that module and its guard asks agySlashCommand — no first-character test, no list of its own',
     gateOf(wSrc.includes("require(path.join(__dirname, '..', '..', 'src', 'harnesses', 'antigravity-slash.js'))")) && gateOf(wSrc.includes('  const word = agySlashCommand(text);\n')) && !wSrc.includes('^\\/[A-Za-z]') && !wSrc.includes("'/credits'"));
-  const CMD = [['/model', '/model'], ['/usage opus', '/usage'], ['/help', '/help'], ['  /MODEL', '/model'], ['/Config\nthe next line', '/config'], ['/credits　全角空格', '/credits'], ...SL.AGY_SLASH_COMMANDS.map((c) => [c, c])];
-  const TEXT = ['/home/u/x.zip 这里是…', '/tmp/a.txt', '~/x', './run.sh', '../up.sh', '/ 2', '/2026', '/notacommand hello', '/models', '/model/x', '/usage.txt', 'hello /model', '', null, undefined];
+  const CMD = [['/model', '/model'], ['/usage opus', '/usage'], ['/help', '/help'], ['  /MODEL', '/model'], ['/Config\nthe next line', '/config'], ['/credits　全角空格', '/credits'], ['/plugin list', '/plugin'], ['/Settings', '/settings'], ...SL.AGY_SLASH_COMMANDS.map((c) => [c, c])];
+  const TEXT = ['/home/u/x.zip 这里是…', '/tmp/a.txt', '~/x', './run.sh', '../up.sh', '/ 2', '/2026', '/notacommand hello', '/models', '/model/x', '/usage.txt', '/settings.json', '/plugins', '/plugin/x', '/plugin.zip 看看', 'hello /model', '', null, undefined];
   const bad = CMD.filter(([t, w]) => SL.agySlashCommand(t) !== w).concat(TEXT.filter((t) => SL.agySlashCommand(t) !== null).map((t) => [t, SL.agySlashCommand(t)]));
-  ok(`the table: ${CMD.length} command lines answer their command (any case, args after whitespace); ${TEXT.length} lines are TEXT — the attachment's path first, /tmp/a.txt, ~/x, ./run.sh, "/ 2", /2026, /notacommand, /models, /model/x, /usage.txt`, bad.length === 0, bad);
+  ok(`the table: ${CMD.length} command lines answer their command (any case, args after whitespace); ${TEXT.length} lines are TEXT — the attachment's path first, /tmp/a.txt, ~/x, ./run.sh, "/ 2", /2026, /notacommand, /models, /model/x, /usage.txt, /settings.json, /plugins, /plugin/x`, bad.length === 0, bad);
   // RED CONTROL = the base's rule (2.369.340): the guard read the FIRST CHARACTER ("/" + a letter) and named the word after it
   const cut = "  const head = String(text == null ? '' : text).trimStart().split(/\\s/, 1)[0].toLowerCase();\n  return AGY_SLASH_COMMANDS.includes(head) ? head : null;\n";
   const BASE_RULE = "  const t = String(text == null ? '' : text).trimStart();\n  return /^\\/[A-Za-z]/.test(t) ? (t.match(/^\\/[\\w:-]+/) || ['/'])[0] : null;\n";
@@ -208,6 +217,12 @@ console.log('— ①b agy\'s OWN slash commands: ONE closed list (the measured f
   const base = require(mp).agySlashCommand;
   ok('RED CONTROL (the base\'s first-character rule): the attachment message IS the command «/home», /tmp/a.txt «/tmp», /notacommand a command',
     gateOf(modSrc.includes(cut)) && base('/home/u/x.zip 这里是…') === '/home' && base('/tmp/a.txt') === '/tmp' && base('/notacommand hello') === '/notacommand' && base('/model') === '/model', [base('/home/u/x.zip 这里是…'), base('/tmp/a.txt'), base('/notacommand hello')]);
+  // B-2063, two more: the release's eleven words let both new commands through as text; a word no fixture names fails the pin above
+  const MS = mutantCopies('agy-slash', REPO), TWO = ",\n  '/settings', '/plugin']);";
+  const eleven = MS.load('src/harnesses/antigravity-slash.js', anchored(modSrc, TWO, ']);', 'the release\'s eleven words'), 'eleven');
+  ok('RED CONTROL (the release\'s eleven words): /settings and «/plugin list» are TEXT there — they would reach agy\'s stream', eleven.AGY_SLASH_COMMANDS.length === 11 && eleven.agySlashCommand('/settings') === null && eleven.agySlashCommand('/plugin list') === null && eleven.agySlashCommand('/model') === '/model', eleven.AGY_SLASH_COMMANDS);
+  const extra = MS.load('src/harnesses/antigravity-slash.js', anchored(modSrc, TWO, ",\n  '/settings', '/plugin', '/clear']);", 'a word no fixture names'), 'unpinned');
+  ok('RED CONTROL (a word in the module that no fixture names, /clear): the pin of the list reads it false', extra.agySlashCommand('/clear') === '/clear' && !pinned(extra.AGY_SLASH_COMMANDS), extra.AGY_SLASH_COMMANDS);
 }
 
 console.log('— ⑨ NAMED ACCOUNTS: «Add Google account (Antigravity)» = a HOME root each (the real accounts store, a scratch data dir)');
@@ -353,6 +368,30 @@ console.log('— ㉗ B-f3d9\'s last piece (主开发 r10886): the steer notice s
   ok('THE STEER NOTICE (data/bin/agy-wrapper.js handleQueueOp «steer»): it says what happens on this harness — the running turn stopped, what it did stays, the steered message runs now on the same conversation — in words true for whoever reads it (no «you», no «your»: an older page could still steer a peer\'s frame)', holds(wsrc), noticeOf(wsrc));
   const tip = anchored(wsrc, 'and the steered message runs now on the same conversation.', 'and your message runs now on the same conversation.', "the tip 2622614ca's words");
   ok('RED, run here (the tip\'s words, a copy through anchored()): «… and your message runs now …» — the pin above reads it false', noticeOf(tip) !== null && !holds(tip), noticeOf(tip));
+}
+
+
+console.log('— ㉝ B-2063: THE UNPICKED MODE — its words hold the vendor\'s condition in three languages, and a start with none picked still carries no --mode');
+{
+  const labelFile = path.join(REPO, 'src/lib/permission-mode-labels.js'), labelSrc = fs.readFileSync(labelFile, 'utf8'), adSrc = fs.readFileSync(path.join(REPO, 'src/adapters/agy.js'), 'utf8');
+  const [L, ZH, JA] = await Promise.all([labelFile, path.join(REPO, 'src/lib/i18n-zh.js'), path.join(REPO, 'src/lib/i18n-ja.js')].map((f) => import(pathToFileURL(f).href)));
+  // what the words must say: the SAVED mode first, then Auto by the name the menu gives it, with the version it began at
+  const NEED = { en: ['mode saved', 'none saved, Auto where available', '1.5.7'], zh: ['保存的模式', '没有保存', '自动', '1.5.7'], ja: ['保存したモード', '保存がなければ', '自動', '1.5.7'] };
+  const saidBy = (M) => { const key = M.permissionModeWords('antigravity', '', (s) => s); return { en: key, zh: ZH.default[key], ja: JA.default[key] }; };
+  const lacks = (said) => Object.entries(NEED).flatMap(([lang, parts]) => parts.filter((p) => !String(said[lang] || '').includes(p)).map((p) => `${lang}: ${p}`));
+  const said = saidBy(L), since = CHANGES.unpickedMode;
+  ok(`the unpicked mode's words say the saved mode first, then Auto where available from 1.5.7, in en / zh / ja, as the vendor's ${since.since} line has it («${said.zh}»)`,
+    lacks(said).length === 0 && since.since === '1.5.7' && since.lines[0].version === since.since && since.lines[0].text.includes('sessions with no saved mode') && since.lines[0].text.includes('now start in Auto wherever Auto mode is available'), { said, lacks: lacks(said) });
+  const MW = mutantCopies('agy-unpicked', REPO), LINE = `return t('${said.en}');`;
+  const word = async (to, tag) => saidBy(await import(pathToFileURL(MW.write('src/lib/permission-mode-labels.js', anchored(labelSrc, LINE, `return t('${to}');`, tag), tag, { esm: true })).href));
+  const old = await word('Default (Antigravity’s own setting)', 'the-release-words'), bold = await word('Default (Auto since 1.5.7)', 'auto-with-no-condition');
+  ok('RED (the release\'s words; and words that promise Auto with no condition): both read false', lacks(old).includes('en: 1.5.7') && lacks(bold).includes('en: mode saved') && !lacks(bold).includes('en: 1.5.7'), { old: lacks(old), bold: lacks(bold) });
+  const startsOf = (A) => { const ad = new A.AgyAdapter(g.adapterConfig({ acpCommands: { antigravity: '/opt/agy' }, acpWrapper: '/w/acp-wrapper.js', ptyWrapper: '/w/pty' }));
+    return ['', undefined, 'default'].flatMap((permissionMode) => [A.agyFlags({ permissionMode }).join(' '), ad.buildSessionArgs({ mode: 'terminal', permissionMode }).args.join(' '), ad.buildSessionArgs({ mode: 'chat', permissionMode }).env.AGY_WEBUI_MODE]); };
+  const plain = startsOf({ AgyAdapter, agyFlags });
+  ok('what is SENT did not change: no mode picked ⇒ no --mode in the flags and in the terminal\'s line, an empty AGY_WEBUI_MODE in the chat\'s (its wrapper\'s own argv: the twin\'s ②)', plain.length === 9 && plain.every((x) => x === ''), plain);
+  const auto = startsOf(MW.load('src/adapters/agy.js', anchored(adSrc, "else if (AGY_MODES.includes(permissionMode)) a.push('--mode', permissionMode);", "else a.push('--mode', permissionMode || 'auto');", 'a start that sends Auto'), 'sends-auto'));
+  ok('RED (a copy whose unpicked start sends --mode auto): the line above reads it false', auto.includes('--mode auto') && !auto.every((x) => x === ''), auto);
 }
 
 
