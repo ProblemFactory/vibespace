@@ -59,7 +59,7 @@ const SEAL = `sandbox ${SEALED_SANDBOX}`;
 /** r12270: the REPLY of every name lookup of both roads is bounded (the mint's judge, the own road's, the dialling agent's). r12346 S5:
  *  the resolver's own work is not — a name that never answers holds one of the shared pool's threads until the resolver gives up */
 const LOOKUP_MS = 5000;
-/** r12346 W3: a sealed socket the site has not answered with its handshake head (its first write) is ended plainly after this */
+/** r12346 W3: a page's socket the site has not answered is ended plainly after this (the sealed road's until its handshake head, its first write) */
 const SOCKET_ANSWER_MS = 30000;
 /** r12346 W2: the package's socket road prints a failed upstream's WHOLE error to the journal (lib/websockets.js onError): the site's
  *  name, its address and port in it. A dialling agent's error reaches the package reduced to its CODE (the roads read nothing else) */
@@ -150,11 +150,14 @@ function publicOnlyAgent(secure, { lookup = dns.lookup, dial = null, hubAddrs = 
  *  (its own parser, lib/get-real-url.js, then the legacy url.parse it uses) BEFORE the package is handed the request, on both
  *  roads, plain and socket, and refuses every other first word by name. Outside that branch the package only redirects (a
  *  request whose formatted target differs from its raw one) or adds «http://» itself (its agent). → the scheme the package would
- *  dial, or null when it would take no target from the path */
+ *  dial, null when it would take no target from the path, '' (refused with the rest) for an address its parser THROWS at: the package
+ *  would throw there too, and the hub's upgrade dispatcher, which asks this for a socket, has nothing around it */
 function packageScheme(reqUrl, prefix) {
-  const u = String(reqUrl || ''), parsed = URLL.parse(u);
-  if (!String(parsed.pathname || '').startsWith(prefix + 'http')) return null;
-  return URLL.parse(require('unblocker/lib/get-real-url.js')({ prefix })(u)).protocol || '';
+  const u = String(reqUrl || '');
+  try {
+    if (!String(URLL.parse(u).pathname || '').startsWith(prefix + 'http')) return null;
+    return URLL.parse(require('unblocker/lib/get-real-url.js')({ prefix })(u)).protocol || '';
+  } catch { return ''; }
 }
 /** the scheme the package would dial is not exactly http: or https: */
 const schemeRefused = (reqUrl, prefix) => { const s = packageScheme(reqUrl, prefix); return s !== null && s !== 'http:' && s !== 'https:'; };
@@ -292,7 +295,7 @@ function framesOf(err) {
 }
 function failureSayer({ log = console, now = Date.now, windowMs = FAILURE_SAY_WINDOW_MS } = {}) {
   const said = new Map();
-  return function sayFailure(err) {
+  return function sayFailure(err, met = 'answered 500') {   // `met`: where it was met, the hub's own words (a step of a site's answer: STEP_MET)
     if (failureKind(err) !== 'failed' || (err && err.code)) return false;
     const c = err && err.constructor && err.constructor.name, cls = /^[A-Za-z_$][\w$]{0,40}$/.test(String(c || '')) ? String(c) : 'a thrown value';
     const frames = framesOf(err), key = `${cls}@${(frames && frames[0]) || ''}`, t = now(), at = said.get(key);
@@ -300,7 +303,7 @@ function failureSayer({ log = console, now = Date.now, windowMs = FAILURE_SAY_WI
     if (said.size >= 200) for (const [k, v] of said) if (t - v >= windowMs || said.size >= 200) said.delete(k);
     said.set(key, t);
     const where = frames ? (frames.length ? ` at ${frames.join(' < ')}` : ' (no frames)') : ' (its frames unread: its stack does not begin with its own head)';
-    try { (log.warn || log.log).call(log, `[proxy] a failure with no code, answered 500: ${cls}${where}`); } catch { /* none */ }
+    try { (log.warn || log.log).call(log, `[proxy] a failure with no code, ${met}: ${cls}${where}`); } catch { /* none */ }
     return true;
   };
 }
@@ -328,8 +331,9 @@ function failureReply(res, err, lang = 'en', say = null, note = '') {
  *  to two instances never puts one's step in the other's list), and nothing is asked twice: a browser's second ask is a new ask. */
 const ANSWER_BOUND_MS = 30000;   // from an answer's BREAK to its connection's end, whatever the browser reads — never a bound on an answer that goes well (an event stream, a long download)
 /** the closed words of the journal: the body not what its coding says · its coding ends early · the site's connection ended inside its
- *  answer · a step that threw · a status, a header or a cookie line that cannot be written · a broken answer the browser did not take in time */
+ *  answer · a step that threw (its class and frames beside it, as every failure with no code: a step of the hub's own may be the one) · a status, a header or a cookie line that cannot be written · a broken answer the browser did not take in time */
 const ANSWER_FAULTS = Object.freeze(['unzip', 'short', 'aborted', 'step', 'head', 'late']);
+const STEP_MET = 'in a step of a site\'s answer';
 /** one journal line a word and window, with the count since the last — never an address, a cookie's name or an error's own message */
 function faultSayer({ log = console, now = Date.now, windowMs = FAILURE_SAY_WINDOW_MS } = {}) {
   const said = new Map();   // word → { at, more }
@@ -384,17 +388,17 @@ function endBroken(res) {
  *  what comes out of the last one is written to the browser piece by piece as it comes: nothing is gathered.
  *  A FAULT: the site's answer is ended, what was already read runs out through the steps after the fault, then the browser's answer ends
  *  as broken; where nothing of it had gone out, the browser gets the hub's own plain reply (502) in its place. */
-function siteAnswer(data, { res, steps, fitting, lang, say, boundMs }) {
+function siteAnswer(data, { res, steps, fitting, lang, say, tell, boundMs }) {
   const site = data.remoteResponse, onto = new Map(), heard = new Set(), spent = new Set();   // onto: a stream → { next, piped }, where its bytes go
   let last = null, broken = false, started = false, done = false, timer = null;
   const plain = () => { done = true; failureReply(res, Object.assign(new Error('a site\'s answer could not be read'), { code: 'EANSWER' }), lang()); };
-  const fault = (word) => {
+  const fault = (word, err) => {
     if (broken) return;
-    broken = true; say(word);
+    broken = true; say(word); if (word === 'step') tell(err, STEP_MET);
     timer = setTimeout(() => { say('late'); res.destroy(); }, boundMs); if (timer.unref) timer.unref();
     if (!site.complete && !site.destroyed) site.destroy();
   };
-  const refuse = (word) => { fault(word); if (!done) plain(); };
+  const refuse = (word, err) => { fault(word, err); if (!done) plain(); };
   const start = () => { if (!started) { started = true; res.writeHead(site.statusCode, data.headers); } };
   const finish = () => {
     if (done) return;
@@ -402,10 +406,10 @@ function siteAnswer(data, { res, steps, fitting, lang, say, boundMs }) {
     done = true; start();
     if (broken) endBroken(res); else res.end();
   };
-  const held = (fn) => (...a) => { try { return fn(...a); } catch { fault('step'); done = true; res.destroy(); return undefined; } };   // nothing here is thrown into Node's own loop
+  const held = (fn) => (...a) => { try { return fn(...a); } catch (err) { fault('step', err); done = true; res.destroy(); return undefined; } };   // nothing here is thrown into Node's own loop
   const failed = held((s, err) => {   // a stream's error, heard once a stream
     if (done || spent.has(s)) return;
-    spent.add(s); fault(s === site ? 'aborted' : faultOf(err));
+    spent.add(s); fault(s === site ? 'aborted' : faultOf(err), err);
     const to = onto.get(s), left = [];
     if (!to || to.piped) for (let c = s.read(); c !== null; c = s.read()) left.push(c);   // what it had read and not handed on yet (a site's answer the unzip step has not opened yet hands on nothing: its bytes are still packed)
     if (!to) { for (const c of left) { start(); res.write(c); } return finish(); }
@@ -432,6 +436,7 @@ function siteAnswer(data, { res, steps, fitting, lang, say, boundMs }) {
   };
   try {
     hear(site);
+    delete data.headers.cookie;   // a word of requests, nothing to a browser: where no Set-Cookie stands beside it the package's cookie reader prints a line at every such answer
     const lines = data.headers['set-cookie'];
     if (Array.isArray(lines)) {   // a cookie line the package cannot write is dropped alone, and the page served
       const kept = lines.filter(fitting);
@@ -443,7 +448,7 @@ function siteAnswer(data, { res, steps, fitting, lang, say, boundMs }) {
       if (data.stream !== was) { hear(data.stream); if (!onto.has(was)) onto.set(was, { next: data.stream, piped: false }); }   // not joined yet: the unzip step's stand-in waits for the site's first bytes
     }
     data.headers = headOf(data.headers);
-  } catch { refuse('step'); return api; }
+  } catch (err) { refuse('step', err); return api; }
   if (!headFits(site.statusCode, data.headers)) { refuse('head'); return api; }
   last = data.stream;
   res.on('drain', () => { if (!last.destroyed) last.resume(); });
@@ -452,17 +457,17 @@ function siteAnswer(data, { res, steps, fitting, lang, say, boundMs }) {
   return api;
 }
 const ANSWERED = Object.freeze({ headersSent: true });   // what the package finds in the place of the browser's answer once siteAnswer writes it: nothing is left for it to do
-/** AN INSTANCE OF THE PACKAGE whose answers are written by siteAnswer → the package's own middleware form, its socket road as it is (both socket doors catch what that throws) */
-function answered(Unblocker, config, { langOf = () => 'en', log = console, now = Date.now, say = faultSayer({ log, now }), boundMs = ANSWER_BOUND_MS } = {}) {
-  const own = { ...config }, asks = new WeakMap();   // the browser's answer → its ask
+/** AN INSTANCE OF THE PACKAGE whose answers are written by siteAnswer → the package's own middleware form, its socket road (both socket doors catch what that throws) */
+function answered(Unblocker, config, { langOf = () => 'en', log = console, now = Date.now, say = faultSayer({ log, now }), tell = failureSayer({ log, now }), boundMs = ANSWER_BOUND_MS, socketMs = SOCKET_ANSWER_MS } = {}) {
+  const own = { ...config }, asks = new WeakMap();   // the browser's answer, or its socket → its ask
   const inst = new Unblocker(own), steps = own.responseMiddleware || [];
   const cookies = Unblocker.cookies({ prefix: own.prefix, processContentTypes: [] }).handleResponse;   // the package's own cookie step, on one line alone
-  own.requestMiddleware = [function known(data) { const ask = data.clientResponse && asks.get(data.clientResponse); if (ask) ask.data = data; }, ...(own.requestMiddleware || [])];
+  own.requestMiddleware = [function known(data) { const ask = asks.get(data.clientResponse || data.clientSocket); if (ask) ask.data = data; }, ...(own.requestMiddleware || [])];
   own.responseMiddleware = [function everyStep(data) {
     const res = data.clientResponse, ask = asks.get(res);
     if (ask.gone) { data.clientResponse = ANSWERED; return data.remoteResponse.destroy(); }   // the browser left while the site was answering
     const fitting = (line) => { try { cookies({ url: data.url, clientRequest: data.clientRequest, contentType: '', headers: { 'set-cookie': [line] } }); return true; } catch { return false; } };
-    ask.answer = siteAnswer(data, { res, steps, fitting, lang: () => langOf(data.clientRequest.headers['accept-language']), say, boundMs });
+    ask.answer = siteAnswer(data, { res, steps, fitting, lang: () => langOf(data.clientRequest.headers['accept-language']), say, tell, boundMs });
     data.clientResponse = ANSWERED;   // only now: a step may answer the browser itself, by the answer it finds here
     return undefined;
   }];
@@ -485,7 +490,30 @@ function answered(Unblocker, config, { langOf = () => 'en', log = console, now =
     if (asked) asked.once('close', () => { req.unpipe(asked); req.resume(); if (!ask.answer) failure(Object.assign(new Error('the site closed with no answer'), { code: 'ECONNRESET' })); });
     return undefined;
   };
-  return Object.assign(proxied, { onUpgrade: inst.onUpgrade });
+  /** THE SOCKET ROAD. The package leaves the browser's socket standing where the site answers its ask plainly, or not at all, and the hub's
+   *  sockets are half open: each try of such a page would leave two connections for good, and a browser opens no second socket to a host while
+   *  one is still connecting, the hub's own page's among them. Such an ask is over here as soon as the site said no (the browser is told its
+   *  status) or failed, or after `socketMs` of nothing; a browser that leaves first ends the site's request, and a browser's socket that is
+   *  over, a revoked login's too, ends the site's. 0: the door that asks has an end of its own (the sealed one's). */
+  const onUpgrade = !socketMs ? inst.onUpgrade : function onUpgrade(req, socket, head) {
+    const ask = { data: null };
+    asks.set(socket, ask);
+    inst.onUpgrade(req, socket, head);   // what it throws is the door's to answer
+    const asked = ask.data && ask.data.remoteRequest;
+    if (!asked) return;   // an address that names no site: the package has answered
+    let over = false;
+    const first = () => { if (over) return false; over = true; clearTimeout(bound); for (const e of ['end', 'close']) socket.removeListener(e, left); return true; };
+    const left = () => { if (first()) { asked.destroy(); socket.destroy(); } };
+    const failed = (err) => { if (first()) { asked.destroy(); endSocketPlainly(socket, err, tell); } };
+    const unanswered = () => failed(Object.assign(new Error('no handshake'), { code: 'ECONNRESET' }));
+    const bound = setTimeout(unanswered, socketMs); if (bound.unref) bound.unref();
+    for (const e of ['end', 'close']) socket.once(e, left);
+    asked.removeAllListeners('error');   // the package's own prints the error whole, the site's address with it, at every try
+    asked.on('error', failed).once('close', unanswered);
+    asked.once('response', (site) => { if (first()) { site.destroy(); endSocketWith(socket, site.statusCode >= 200 && site.statusCode < 600 ? site.statusCode : 502); } });
+    asked.once('upgrade', (site, line) => { if (first()) socket.once('close', () => line.destroy()); });
+  };
+  return Object.assign(proxied, { onUpgrade });
 }
 
 const OWN_MEMO_MS = 30000;   // a host's own/public verdict on the cookie road, kept this long
@@ -734,8 +762,11 @@ const ledgerRouteOf = (p) => { const s = String(p || ''); return s.startsWith(PR
  *  code is 500) on the socket, no body; the failure's journal line by its sayer (r12108) */
 function endSocketPlainly(socket, err, say) {
   if (say) { try { say(err); } catch { /* the answer first */ } }
-  const st = FAILURE_KINDS[failureKind(err)].status;
-  try { socket.end(`HTTP/1.1 ${st} ${http.STATUS_CODES[st]}\r\nContent-Length: 0\r\n\r\n`); } catch { try { socket.destroy(); } catch { /* gone */ } }
+  endSocketWith(socket, FAILURE_KINDS[failureKind(err)].status);
+}
+/** a socket's ask answered with a status and no body, its connection over */
+function endSocketWith(socket, st) {
+  try { socket.end(`HTTP/1.1 ${st} ${http.STATUS_CODES[st] || ''}\r\nContent-Length: 0\r\n\r\n`); } catch { try { socket.destroy(); } catch { /* gone */ } }
 }
 function create({ Unblocker = require('unblocker'), lookup = dns.lookup, dial = null, hubAddrs = ownAddresses, isTailnetName = () => false, now = Date.now, max = MAX_LIVE, langOf = () => 'en', log = console, lookupMs = LOOKUP_MS, socketAnswerMs = SOCKET_ANSWER_MS, envProxy = envProxyOn, mono = () => performance.now(), keyOf = lawKey } = {}) {
   /** r12346 S6: the clause a sealed page's NETWORK failure (a name, a site) adds where the hub's own road uses its environment's proxy */
@@ -797,7 +828,7 @@ function create({ Unblocker = require('unblocker'), lookup = dns.lookup, dial = 
   const agents = { httpAgent: publicOnlyAgent(false, seams), httpsAgent: publicOnlyAgent(true, seams) };
   /** r12272: the SECOND instance on the sign-in road — a public sub-resource of an own page, on the public-only agents (a pool of their
    *  own, every connection judged; never the sign-in road's pool) */
-  const sayFault = faultSayer({ log, now }), made = (config) => answered(Unblocker, config, { langOf, say: sayFault });   // r15093: every instance of this file is made here (A SITE NEVER ENDS THE HUB)
+  const sayFault = faultSayer({ log, now }), made = (config) => answered(Unblocker, config, { langOf, say: sayFault, tell: sayFailure, socketMs: 0 });   // r15093: every instance of this file is made here (A SITE NEVER ENDS THE HUB)
   let subInst = null;
   const subresourceInst = () => subInst || (subInst = made({ prefix: '/proxy/', ...agents, requestMiddleware: [subresourceRequest], responseMiddleware: [subresourceResponse] }));
   let noMarkInst = null;   // THE NO-MARK RULE's instance: the same agents and request step, its own answer step
@@ -844,8 +875,10 @@ function create({ Unblocker = require('unblocker'), lookup = dns.lookup, dial = 
     const done = (err) => failureReply(res, err || null, lang, sayFailure, proxyNote(err, lang));   // r12105: every failure of this road is the hub's own plain reply (r12346 S6: its clause)
     try { return instOf(m[1], e)(req, res, done); } catch (err) { return done(err); }
   }
-  /** THE DOOR (a socket), from the hub's upgrade dispatcher (held before, as the proxy's road is) */
-  function upgrade(req, socket, head) {
+  /** THE DOOR (a socket), from the hub's upgrade dispatcher (held before, as the proxy's road is). It needs no sign-in, and the dispatcher
+   *  runs in the turn of the socket's own event with nothing around it: whatever is thrown in here is answered on the socket */
+  function upgrade(req, socket, head) { try { return sealedSocket(req, socket, head); } catch (err) { return endSocketPlainly(socket, err, sayFailure); } }
+  function sealedSocket(req, socket, head) {
     const m = /^\/sealed\/([A-Za-z0-9_-]{24})\//.exec(String(req.url || ''));
     const found = m && live(m[1]);
     const e = found && found.addr === clientAddr(req) ? found : null;   // r12270 M1, the socket too
@@ -883,7 +916,7 @@ function create({ Unblocker = require('unblocker'), lookup = dns.lookup, dial = 
     return j;
   }
   function ownRoad(langOfReq = langOf) {
-    return async function ownRoadDoor(req, res, next) {
+    const road = async function ownRoadDoor(req, res, next) {
       const full = String(req.originalUrl || req.url || '');
       if (schemeRefused(full, '/proxy/')) { const lw = langOfReq(req.headers && req.headers['accept-language']); return wordsPage(res, 400, SCHEME_WORDS[lw] || SCHEME_WORDS.en); }   // M1: before the package
       const target = full.replace(/^\/proxy\//, '');
@@ -906,6 +939,7 @@ function create({ Unblocker = require('unblocker'), lookup = dns.lookup, dial = 
       try { res.writeHead(403, H); res.end(`<!doctype html><meta charset="utf-8"><div style="font:15px/1.5 system-ui,sans-serif;margin:2em"><p data-road="${fromOwnPage ? 'own-page' : 'plain'}">${esc(w.says)}</p><p><a href="${esc(target)}" target="_blank" rel="noopener noreferrer">${esc(w.press)}</a></p></div>`); } catch { /* gone */ }
       return undefined;
     };
+    return (req, res, next) => road(req, res, next).catch(next);   // Express never hears an async door's throw, and the browser would wait without an end: handed to the failure step
   }
   /** THE ERROR STEP of /proxy/ and /sealed/ (server.js mounts it after the package and its tailnet wrapper): an error a proxied
    *  request raised that no door answered ends in the plain reply (r12105) — four arguments, Express's mark of an error step */
@@ -924,7 +958,7 @@ function create({ Unblocker = require('unblocker'), lookup = dns.lookup, dial = 
     });
     app.post('/api/proxy/pass/keep', (req, res) => res.json({ alive: keep((req.body || {}).passes, clientAddr(req)) }));
   }
-  return { mint, keep, live, door, upgrade, ownRoad, failure, registerRoutes, agents, size: () => (sweep(), passes.size), learned: () => [...learnedNames.keys()] };
+  return { mint, keep, live, door, upgrade, schemeRefused, ownRoad, failure, registerRoutes, agents, size: () => (sweep(), passes.size), learned: () => [...learnedNames.keys()] };   // schemeRefused too: server.js's upgrade dispatcher asks it of this object for every socket of the own road
 }
 
 module.exports = { create, BROWSER_HEADERS, BROWSER_PREFIXES, PREFLIGHT_MS, PREFLIGHT_CAP_S, PREFLIGHT_KEEP_MAX, SAFE_METHODS, LAW_REFUSED_WORDS, LEARNED_DROP_LINE, lawKey, HUB_NAMED, namesOf, LEARNED_MAX, LAW_NAMES_MAX, requestKind, LOOKUP_MS, AGENT_KEYS, agentOptionsOf, boundedLookup, ROAD_WORDS, SUBRESOURCE_DESTS, ownPageSubresource, subresourceRequest, subresourceResponse, UNSENT, handNoCookie, clientAddr, endSocketPlainly, ledgerRouteOf, SOCKET_ANSWER_MS, codeOnly, quietErrors, ENV_PROXY_WORDS, envProxyOn, FORWARD_HEADERS, IDENTITY_PREFIXES, IDENTITY_HEADERS, FAILURE_KINDS, FAILURE_SAY_WINDOW_MS, failureKind, failureReply, framesOf, failureSayer, answered, faultSayer, headFits, ANSWER_FAULTS, ANSWER_BOUND_MS, PUBLIC_WORDS, OWN_MEMO_MS, SCHEME_WORDS, PASSED_HEADERS, HANDSHAKE_HEADERS, sealedHandshake, packageScheme, schemeRefused, judgeTarget, isOwnAddress, isOwnName, ownAddresses, publicOnlyAgent, sealedRequest, sealedResponse, sealHeaders, PREFIX, PASS_RE, KEEP_EVERY_MS, DIES_AFTER_MS, MAX_LIVE, SEALED_SANDBOX, SEAL, GONE_WORDS, NO_MARK_SEAL, DOCUMENT_ACCEPT, noMarkSubresource, COOKIE_PRELUDE, STORAGE_PRELUDE, STORAGE_HOLD_MAX, DOCUMENT_TAGS, DOCUMENT_DESTS, documentAsked, documentStart, storagePrelude };

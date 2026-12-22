@@ -7,7 +7,10 @@
 //   THE HUB IS A CHILD of this suite, so that a red can die: ① one child under every fault stays up and answers each; ② the release's copy
 //   (the bare package) under each fault, a child a fault: it ends; ③ what is not a fault is as on the release's copy, header by header and
 //   byte by byte, and nothing is gathered; ④ a browser that leaves (inside its own upload too), a browser of HTTP/1.0; the bound of a broken answer (30 s in the hub), read on a stand-in
-//   connection that takes nothing, with a bound of its own; ⑤ the journal's closed words.
+//   connection that takes nothing, with a bound of its own; ⑤ the journal's closed words; ⑥ THE SOCKETS of both roads, through server.js's own
+//   dispatcher and the real pass table (never a stand-in of either: a stand-in that had the function the table lacked is how the hub's
+//   end by every signed-in socket of the own road stayed unseen): one that opens, one the site does not open, one that is refused; and what is
+//   thrown before the package's own answer steps.
 // Run: node scripts/test-proxy-site-faults.mjs
 import fs from 'node:fs';
 import http from 'node:http';
@@ -19,9 +22,9 @@ import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
 import { Duplex, Readable } from 'node:stream';
+import { anchored, scratchDir } from './scratch.mjs';
 import { checker } from './lib/check.mjs';
 import { endChild } from './lib/ends-by-identity.mjs';
-import { anchored, scratchDir } from './scratch.mjs';
 import { mutantCopies } from './mutant-copy.mjs';
 
 const REPO = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -35,8 +38,8 @@ const until = async (fn, what) => { let v = fn(); await within((async () => { wh
 // ── THE HUB: a child. The doors as server.js mounts them (the compressor before them, the failure step after), no handler for an uncaught error: Node ends it, as server.js's own does
 const DIR = scratchDir('proxy-site-faults'), CHILD = path.join(DIR, 'hub.cjs');
 fs.writeFileSync(CHILD, `'use strict';
-// the hub's proxy doors alone (test-proxy-site-faults): argv = the proxy-pass module (the tree's, or a copy), the repo
-const [mod, repo] = process.argv.slice(2);
+// the hub's proxy doors alone (test-proxy-site-faults): argv = the proxy-pass module (the tree's, or a copy), the repo, the server.js whose dispatcher it runs
+const [mod, repo, server] = process.argv.slice(2);
 const rq = require('module').createRequire(repo + '/package.json');
 const http = require('http'), express = rq('express'), compression = rq('compression'), Unblocker = rq('unblocker');
 const PP = require(mod), PUB = '93.184.215.14';
@@ -50,20 +53,26 @@ app.use('/sealed/', P.door);
 app.use(own);
 app.use(['/proxy/', '/sealed/'], P.failure);
 const s = http.createServer(app), pass = P.mint('view-faults', '127.0.0.1');
+// THE SOCKETS: server.js's upgrade dispatcher, its own text run here with the real pass table; the sign-in alone is a stand-in, one that says yes
+const SV = require('fs').readFileSync(server, 'utf8'), at = SV.indexOf("hub.attachToServers('upgrade', (req, socket, head) => {"), to = SV.indexOf('  } else if (desktopStream.upgradeId(pathname)) {', at);
+if (at < 0 || to < 0) throw new Error('the upgrade dispatcher is not where it was: read it again');
+s.on('upgrade', new Function('auth', 'require', 'proxyPass', 'unblocker', 'return ' + SV.slice(SV.indexOf('(req, socket, head) => {', at), to) + '  } else { socket.destroy(); }\\n}')({ upgradeHeld: () => false, requestAuthed: () => true, holdSocket() { } }, require('module').createRequire(repo + '/server.js'), P, own));
+process.on('unhandledRejection', (e) => console.error('unhandledRejection: ' + ((e && (e.code || e.name)) || 'no name')));   // server.js records one and stays up (here its code alone)
 setInterval(() => P.keep([pass], '127.0.0.1'), 10000).unref();   // as the hub's own page keeps it: a pass lives a minute from its last keep
 s.listen(0, '127.0.0.1', () => process.stdout.write('READY ' + JSON.stringify({ port: s.address().port, pass }) + '\\n'));
 process.stdin.on('end', () => process.exit(0)).resume();   // the suite's own end is this child's
 `);
 const children = new Set();
 process.on('exit', () => { for (const c of children) endChild(c); });
-async function hub(mod) {
-  const c = spawn(process.execPath, [CHILD, mod, REPO], { stdio: ['pipe', 'pipe', 'pipe'] }); children.add(c);
+async function hub(mod, server = path.join(REPO, 'server.js')) {
+  const c = spawn(process.execPath, [CHILD, mod, REPO, server], { stdio: ['pipe', 'pipe', 'pipe'] }); children.add(c);
   const h = { out: '', code: null, said: () => h.out.split('\n').filter((l) => l.startsWith('[proxy] a fault')) };
   c.stdin.on('error', () => { }); for (const s of [c.stdout, c.stderr]) s.on('data', (d) => { h.out += d; });
   const over = new Promise((r) => c.on('close', (code, sig) => { h.code = code === null ? sig : code; children.delete(c); r(h.code); }));
   const ready = await until(() => /^READY (.*)\n/m.exec(h.out) || (h.code !== null ? [null, 'null'] : null), 'the child hub');
   Object.assign(h, JSON.parse(ready[1]) || {}); if (!h.port) throw new Error('the child hub did not start: ' + h.out.slice(0, 800));
   h.over = () => within(over, 'the child\'s end').catch(() => 'still up'); h.end = async () => { c.stdin.end(); await h.over(); };
+  h.at = (road, address) => (road === 'own' ? '/proxy/' : `/sealed/${h.pass}/`) + address;
   h.sealed = (p, port = SP) => `/sealed/${h.pass}/http://site.example.com:${port}${p}`; h.own = (p, port = SP) => `/proxy/http://127.0.0.1:${port}${p}`;
   return h;
 }
@@ -74,7 +83,7 @@ const PAGE = `<!doctype html><html><head><title>a page</title></head><body>${LIN
 const HTML = { 'content-type': 'text/html; charset=utf-8' }, gz = zlib.gzipSync(PAGE), BIG = crypto.createHash('sha512').update('big').digest().toString('base64').repeat(60000);   // ~5 MB
 const PART = 'x'.repeat(60000);
 const COOKIES = ['good=1; Path=/', 'date=1; Expires=never', 'site=1; SameSite=Sometimes', '=nameless', 'prio=1; Priority=urgent'];
-const seen = { asked: [], closed: [], conns: 0, events: 0 }, turns = [];
+const seen = { asked: [], closed: [], over: [], conns: 0, events: 0 }, turns = [];   // over: the sockets that are over at the site
 const send = (res, head, body, status = 200) => { res.writeHead(status, head); res.end(body); };
 const cutAfter = (res, head, body) => { res.writeHead(200, { ...head, 'content-length': 1e6 }); res.write(body, () => res.socket.destroySoon()); };   // said to be a megabyte, ended after `body`
 const ROUTES = {
@@ -83,6 +92,7 @@ const ROUTES = {
   '/big': (q, r) => send(r, { 'content-type': 'application/octet-stream', 'content-length': BIG.length }, BIG),
   '/empty': (q, r) => send(r, undefined, undefined, 204), '/same': (q, r) => send(r, { etag: '"a"' }, undefined, 304), '/range': (q, r) => send(r, { 'content-type': 'audio/wav', 'content-range': 'bytes 0-3/8', 'accept-ranges': 'bytes', 'content-length': 4 }, 'RIFF', 206),
   '/go': (q, r) => send(r, { location: '/landed' }, '', 302), '/zlibdeflate': (q, r) => send(r, { ...HTML, 'content-encoding': 'deflate' }, zlib.deflateSync(PAGE)),
+  '/cookiename': (q, r) => send(r, { ...HTML, cookie: 'a=1' }, SMALL),
   '/onecookie': (q, r) => send(r, { ...HTML, 'set-cookie': ['good=1; Path=/; Max-Age=60', 'two=2'] }, SMALL),
   // the faults
   '/notgzip': (q, r) => send(r, { ...HTML, 'content-encoding': 'gzip' }, 'words, and no gzip'),
@@ -99,19 +109,25 @@ const ROUTES = {
   '/events': (q, r) => { r.writeHead(200, { 'content-type': 'text/event-stream' }); turns.push(() => r.write(`data: ${++seen.events}\n\n`), () => r.end()); turns[0](); },
 };
 const site = http.createServer((q, r) => { const u = q.url.split('?')[0]; seen.asked.push(u); r.on('close', () => { if (!r.writableFinished) seen.closed.push(u); }); (ROUTES[u] || ((_, x) => send(x, {}, 'no such page', 404)))(q, r); });
+const NO = 'HTTP/1.1 404 Not Found\r\nContent-Length: 2\r\n\r\nno', OPEN = 'HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: s3pPLMBiTxaQ9kYGzzhZRbK+xOo=\r\n\r\n';
+site.on('upgrade', (q, so) => {   // /nosocket: a plain no, its connection left open · /silentsocket: nothing · any other: a socket that says back what it hears
+  seen.asked.push(q.url); so.on('error', () => { }); so.on('end', () => so.end()); so.on('close', () => seen.over.push(q.url));
+  if (q.url === '/silentsocket') return so.resume(); if (q.url === '/nosocket') { so.write(NO); return so.resume(); }
+  so.write(OPEN); return so.pipe(so);
+});
 site.keepAliveTimeout = 60000; site.on('connection', () => { seen.conns++; }); await new Promise((r) => site.listen(0, '127.0.0.1', r)); const SP = site.address().port;
 // what Node's own server would never send, word for word on the wire
 const NAMED = 'inline; filename="\u560d\u560aSet-Cookie: planted=1"';   // two letters whose bytes pass every check, and whose low bytes are a line's end
 const RAW = {
   '/status042': 'HTTP/1.1 042 Odd\r\nContent-Type: text/html\r\nContent-Length: 2\r\n\r\nhi',
   '/switch': 'HTTP/1.1 101 Switching Protocols\r\nUpgrade: other\r\nConnection: Upgrade\r\n\r\n',
-  '/badchunk': 'HTTP/1.1 200 OK\r\nContent-Type: application/octet-stream\r\nTransfer-Encoding: chunked\r\n\r\n5\r\nhello\r\nZZ\r\n',
+  '/badchunk': 'HTTP/1.1 200 OK\r\nContent-Type: application/octet-stream\r\nTransfer-Encoding: chunked\r\n\r\n5\r\nhello\r\n',   // and then a size that is none, once the browser holds the first piece (`badSize`)
   '/named': `HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\nContent-Length: 2\r\nContent-Disposition: ${NAMED}\r\n\r\nhi`,
   '/trailer': 'HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\nTrailer: X-Sum\r\nContent-Length: 2\r\n\r\nhi',
   '/othercoding': 'HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\nTransfer-Encoding: identity\r\n\r\nhello',   // framed by the end of its connection
   '/early': 'HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\nContent-Length: 10\r\n\r\ncame early',   // whole before the upload is over
 };
-const rawOver = []; const raw = net.createServer((s) => { s.on('error', () => { }); let u = ''; s.on('close', () => rawOver.push(u)); s.on('data', (d) => { const m = /^(?:GET|POST) (\S+) HTTP/.exec(String(d)); if (!m) return; u = m[1]; s.write(RAW[u] || ''); if (u === '/othercoding') s.end(); }); });
+let badSize = null; const rawOver = []; const raw = net.createServer((s) => { s.on('error', () => { }); let u = ''; s.on('close', () => rawOver.push(u)); s.on('data', (d) => { const m = /^(?:GET|POST) (\S+) HTTP/.exec(String(d)); if (!m) return; u = m[1]; s.write(RAW[u.split('?')[0]] || ''); if (u === '/othercoding') s.end(); if (u === '/badchunk') badSize = () => s.write('ZZ\r\n'); }); });
 await new Promise((r) => raw.listen(0, '127.0.0.1', r)); const RP = raw.address().port;
 
 // ── THE BROWSER: its answer as it came, and how it ended: «whole» (its own end read) or «broken»
@@ -119,7 +135,7 @@ const DOC = 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8';
 const ask = (h, u, { headers = {}, method = 'GET', onAnswer = null } = {}) => within(new Promise((resolve) => {
   const q = http.request({ host: '127.0.0.1', port: h.port, path: u, method, headers: { accept: DOC, ...headers }, agent: false }, (r) => {
     const parts = []; let how = null;
-    const over = (w) => { if (how) return; how = w; const b = Buffer.concat(parts); let text = ''; try { text = r.headers['content-encoding'] === 'gzip' ? zlib.gunzipSync(b, { finishFlush: zlib.constants.Z_SYNC_FLUSH }).toString() : b.toString(); } catch (e) { text = 'UNREADABLE ' + e.code; } resolve({ status: r.statusCode, headers: r.headers, bytes: b, text, how: w }); };
+    const over = (w) => { if (how) return; how = w; const b = Buffer.concat(parts); let text = ''; try { text = r.headers['content-encoding'] === 'gzip' ? zlib.gunzipSync(b, { finishFlush: zlib.constants.Z_SYNC_FLUSH }).toString() : b.toString(); } catch (e) { text = 'UNREADABLE ' + e.code; } resolve({ status: r.statusCode, headers: r.headers, raw: r.rawHeaders, bytes: b, text, how: w }); };
     r.on('data', (d) => parts.push(d)); r.on('end', () => over(r.complete ? 'whole' : 'broken')); r.on('error', () => over('broken')); r.on('close', () => over('broken'));
     if (onAnswer) onAnswer(r, q);
   });
@@ -127,22 +143,34 @@ const ask = (h, u, { headers = {}, method = 'GET', onAnswer = null } = {}) => wi
 }), `an answer to ${u.split('/').pop()}`);
 /** a browser on a bare connection: `text` as it came, `how` it ended (null = not yet) */
 const wire = (h, words) => { const w = { text: '', how: null }, c = net.connect(h.port, '127.0.0.1', () => c.write(words)); c.setEncoding('latin1'); w.sock = c; c.on('data', (d) => { w.text += d; }); c.on('error', (e) => { w.how = w.how || String(e.code); }); c.on('end', () => { w.how = w.how || 'ended'; }); c.on('close', () => { w.how = w.how || 'closed'; }); return w; };
+const socketAsk = (h, u) => wire(h, `GET ${u} HTTP/1.1\r\nHost: 127.0.0.1\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\nSec-WebSocket-Version: 13\r\n\r\n`);
+const nextAfter = async (h) => { const w = wire(h, upload(h.sealed('/switch', RP), 600000, 'part')); await until(() => w.text.includes('HTTP/1.1 502 ') || w.how, 'the plain reply'); w.sock.write('x'.repeat(600000 - 4) + `GET ${h.sealed('/small')} HTTP/1.1\r\nHost: 127.0.0.1\r\nAccept: ${DOC}\r\n\r\n`); return w; };   // an upload to a site that answers nothing, its rest sent once the plain reply is there (what the hub had passed on before is then never the whole of it), and the browser's next ask behind it
 const upload = (u, length, body) => `POST ${u} HTTP/1.1\r\nHost: 127.0.0.1\r\nContent-Type: text/plain\r\nContent-Length: ${length}\r\n\r\n${body}`;
 const GZ = { 'accept-encoding': 'gzip' }, brief = (a) => ({ status: a.status, how: a.how, length: a.text.length, text: a.text.slice(0, 90), seal: String(a.headers['content-security-policy'] || '').slice(0, 7) });
 const PLAIN = PPM.FAILURE_KINDS.broken.words.en;
+const UNREAD = { URIError: 'http://%zz@site.example.com/', ERR_INVALID_URL: 'http://a[b/' };   // the error the package's parser throws → an address it throws at
+const socketEnd = async (h, u) => { const w = socketAsk(h, u); await until(() => w.how, 'the socket\'s end'); return w; };
 const isPlain = (a, words = PLAIN) => a.status === 502 && a.how === 'whole' && a.text.startsWith(words) && /^text\/plain/.test(a.headers['content-type']) && a.headers['cache-control'] === 'no-store';
 const isSealed = (a) => a.headers['content-security-policy'] === PPM.SEAL;
 
 const REAL = path.join(REPO, 'src/server/proxy-pass.js'), SRC = fs.readFileSync(REAL, 'utf8'), MUT = mutantCopies('proxy-site-faults', REPO);
 const copy = (from, to, name, tag) => MUT.write('src/server/proxy-pass.js', anchored(SRC, from, to, name), tag);
-const BARE = copy('  const own = { ...config }, asks = new WeakMap();', '  return new Unblocker(config);\n  const own = { ...config }, asks = new WeakMap();', 'the bare package', 'release');   // the release's: the package as it is, in all four places
-// four of the cures taken out of one copy, each read by a leg of its own: the compressor emptied, the reset, the upload read on, the port's warning
-const BLUNT = MUT.write('src/server/proxy-pass.js', [
+const cutAll = (pairs, tag) => MUT.write('src/server/proxy-pass.js', pairs.reduce((t, [from, to, name]) => anchored(t, from, to, name), SRC), tag);
+const BARE = cutAll([   // the release's: the package as it is, in all four places, and its doors as they stood
+  ['  const own = { ...config }, asks = new WeakMap();', '  return new Unblocker(config);\n  const own = { ...config }, asks = new WeakMap();', 'the bare package'],
+  [' upgrade, schemeRefused, ownRoad,', ' upgrade, ownRoad,', 'the pass table with no scheme judge'],
+  ["  } catch { return ''; }\n}\n/** the scheme the package would dial", '  } finally { /* thrown on */ }\n}\n/** the scheme the package would dial', 'an address that cannot be read'],
+  ['{ try { return sealedSocket(req, socket, head); } catch (err) { return endSocketPlainly(socket, err, sayFailure); } }', '{ return sealedSocket(req, socket, head); }', 'the sealed socket\'s guard'],
+  ['return (req, res, next) => road(req, res, next).catch(next);', 'return road;', 'the own road\'s rejection'],
+], 'release');
+// five of the cures taken out of one copy, each read by a leg of its own: the compressor emptied, the reset, the upload read on, the port's warning, the end of a socket the site does not open
+const BLUNT = cutAll([
   ['  if (!press || press === res || typeof press.flush !== \'function\') return close();\n', '  return close();\n', 'the compressor emptied'],
   ['    if (res.req.httpVersionMinor === 0) return s.write(\'\', () => reset(s));   // after the last piece is out\n', '', 'the reset'],
   [' req.unpipe(asked); req.resume(); if (!ask.answer)', ' if (!ask.answer)', 'the upload read on'],
   ['try { URLL.parse(\'http://a:b/\'); } catch { /* none */ } finally', 'try { /* not said */ } finally', 'the port\'s warning'],
-].reduce((t, [from, to, name]) => anchored(t, from, to, name), SRC), 'blunt');
+  ['socketMs = SOCKET_ANSWER_MS } = {}', 'socketMs = 0 } = {}', 'the socket\'s end'],
+], 'blunt');
 const [H, OLD, DULL] = await Promise.all([REAL, BARE, BLUNT].map(hub));
 
 // ① ONE HUB UNDER EVERY FAULT
@@ -154,12 +182,11 @@ await section('①', async () => {
   ok(wrong.length === 0, `① the sealed road: where nothing of the page had gone out, the browser gets the hub's own plain reply (502, its words, under the seal), with the compressor asked for and not — ${[...Object.values(PLAINLY), 'a status of 042'].join(' · ')}`, wrong.map(([k, l]) => [k, l.map(brief)]));
   const cut = [await ask(H, H.sealed('/cut')), await ask(H, H.sealed('/cut'), { headers: GZ })];
   ok(cut.every((a) => a.status === 200 && a.how === 'broken' && a.text.startsWith('<!doctype html>') && a.text.includes('<p>line 300 ') && !a.text.includes('</html>')), '① a gzip page cut twelve bytes early: the browser gets what was read (its first half and more), then an answer that ends as broken — never an end that looks whole', cut.map(brief));
-  const ab = await ask(H, H.sealed('/aborted')), page = [await ask(H, H.sealed('/abortedpage')), await ask(H, H.sealed('/abortedpage'), { headers: GZ })], chunk = await ask(H, H.sealed('/badchunk', RP));
+  const ab = await ask(H, H.sealed('/aborted')), page = [await ask(H, H.sealed('/abortedpage')), await ask(H, H.sealed('/abortedpage'), { headers: GZ })], chunk = await ask(H, H.sealed('/badchunk', RP), { onAnswer: (r) => r.once('data', () => badSize()) });
   ok(ab.status === 200 && ab.how === 'broken' && ab.text === PART && page.every((a) => a.how === 'broken' && a.text.endsWith('<body>small')) && page[1].headers['content-encoding'] === 'gzip' && chunk.how === 'broken' && chunk.text === 'hello', '① a site that ends inside its answer (by its length; by a chunk that is none): every byte it had sent, then broken; a small page the compressor still held is emptied to the browser first', [brief(ab), ...page.map(brief), brief(chunk)]);
   const silent = await ask(H, H.sealed('/switch', RP));
   ok(isPlain(silent, PPM.FAILURE_KINDS.unanswered.words.en) && isSealed(silent), '① a site that answers 101 to a request that asked for no socket (Node then says nothing): the browser gets «the site did not answer»', brief(silent));
-  const next = `GET ${H.sealed('/small')} HTTP/1.1\r\nHost: 127.0.0.1\r\nAccept: ${DOC}\r\n\r\n`, up = wire(H, upload(H.sealed('/switch', RP), 600000, 'x'.repeat(600000)) + next);
-  await until(() => up.text.endsWith('\r\n0\r\n\r\n') || up.how, 'the ask after the upload'); up.sock.destroy();
+  const up = await nextAfter(H); await until(() => /HTTP\/1\.1 200 [^]*\r\n0\r\n\r\n$/.test(up.text) || up.how, 'the ask after the upload'); up.sock.destroy();
   ok(up.text.startsWith('HTTP/1.1 502 ') && up.text.includes(PPM.FAILURE_KINDS.unanswered.words.en) && up.text.split('HTTP/1.1 200 ').length === 2, '① an upload to such a site: the plain reply, the rest of the upload is read to its end, and the same connection serves the browser\'s next ask', [up.how, up.text.slice(0, 90)]);
   const named = await ask(H, H.sealed('/named', RP)), namedOwn = await ask(H, H.own('/named', RP)), namedOld = await ask(OLD, OLD.sealed('/named', RP)), asCame = Buffer.from(NAMED).toString('latin1');
   ok([named, namedOwn].every((a) => a.how === 'whole' && a.text === 'hi' && a.headers['content-disposition'] === asCame && a.headers['set-cookie'] === undefined), '① a download\'s name with bytes that Node, writing it after the length, turns into a line\'s end: the name goes out as it came, and no header line of the site\'s own making, on both roads', [brief(named), named.headers, namedOwn.headers]);
@@ -170,6 +197,8 @@ await section('①', async () => {
   ok(port.status === 302 && port.how === 'whole' && !/DEP0170|next\.example/.test(H.out) && /next\.example\.com:bad/.test(DULL.out), '① a Location whose port is no number: the redirect as before, and Node\'s one warning, which carries the whole address, is not in the journal (RED: the copy that does not say it first has the site\'s address there)', [brief(port), DULL.out.split('\n').filter((l) => /DEP0170/.test(l))]);
   const ck = await ask(H, H.sealed('/cookie')), ckOwn = await ask(H, H.own('/cookie'));
   ok(ck.status === 200 && ck.how === 'whole' && ck.text.includes('<p>line 599 ') && ck.headers['set-cookie'] === undefined && ckOwn.status === 200 && ckOwn.how === 'whole' && ckOwn.text.includes('<p>line 599 ') && JSON.stringify(ckOwn.headers['set-cookie']) === JSON.stringify([`good=1; Path=/proxy/http://127.0.0.1:${SP}/`]), '① four cookie lines the package cannot write (an Expires that is no date, an unknown SameSite, no name, an unknown Priority) are dropped alone: the page is served whole on both roads; on the own road the good one is kept, under its proxy path', [brief(ck), brief(ckOwn), ckOwn.headers['set-cookie']]);
+  const cn = await ask(H, H.sealed('/cookiename')), cnOwn = await ask(H, H.own('/cookiename')), READER = /set-cookie-parser/; await ask(OLD, OLD.sealed('/cookiename')); await until(() => READER.test(OLD.out), 'the package\'s cookie reader\'s line');
+  ok([cn, cnOwn].every((a) => a.status === 200 && a.how === 'whole' && a.text.endsWith('small</body></html>') && a.headers.cookie === undefined) && !READER.test(H.out), '① a site\'s header named Cookie, with no Set-Cookie: it goes no further, the page is served, and the package\'s cookie reader has nothing to say (RED, the release\'s copy: it prints a line at every such answer)', [brief(cn), brief(cnOwn)]);
   const own = { notgzip: await ask(H, H.own('/notgzip')), location: await ask(H, H.own('/location')), status042: await ask(H, H.own('/status042', RP)), cut: await ask(H, H.own('/cut')) };
   ok(isPlain(own.notgzip) && isPlain(own.location) && isPlain(own.status042) && own.cut.how === 'broken' && own.cut.text.includes('<p>line 300 '), '① the own road (the hub\'s own instance, server.js\'s form): the same plain reply, the same broken end', Object.entries(own).map(([k, a]) => [k, brief(a)]));
   const after = await ask(H, H.sealed('/whole'));
@@ -179,7 +208,10 @@ await section('①', async () => {
 // ② THE RED: the release's copy, a child a fault
 await section('②', async () => {
   const DIES = { notgzip: 'Z_DATA_ERROR', cut: 'Z_BUF_ERROR', rawdeflate: 'Z_DATA_ERROR', cookie: 'TypeError', location: 'ERR_INVALID_URL', link: 'ERR_INVALID_URL', coding: 'TypeError', metacoding: 'TypeError' };   // each fault, and the name of the error that ends the hub
-  const ends = await Promise.all([...Object.entries(DIES).map(([k, name]) => [k, name, (h) => h.sealed('/' + k)]), ['status042', 'ERR_HTTP_INVALID_STATUS_CODE', (h) => h.sealed('/status042', RP)], ['trailer, on the own road', 'ERR_HTTP_TRAILER_INVALID', (h) => h.own('/trailer', RP)], ['cookie, on the own road', 'TypeError', (h) => h.own('/cookie')]].map(async ([k, name, at]) => { const h = await hub(BARE); await ask(h, at(h)); return { k, code: await h.over(), named: h.out.includes(name) }; }));
+  const FAULTS = [...Object.entries(DIES).map(([k, name]) => [k, name, (h) => h.sealed('/' + k)]), ['status042', 'ERR_HTTP_INVALID_STATUS_CODE', (h) => h.sealed('/status042', RP)], ['trailer, on the own road', 'ERR_HTTP_TRAILER_INVALID', (h) => h.own('/trailer', RP)], ['cookie, on the own road', 'TypeError', (h) => h.own('/cookie')],
+    // the sockets: any at all on the own road, and one whose address cannot be read on the sealed one
+    ['a good socket of the own road', 'proxyPass.schemeRefused is not a function', (h) => h.own('/socket'), socketEnd], ...Object.entries(UNREAD).map(([name, a]) => [`a sealed socket to ${a}`, name, (h) => h.at('sealed', a), socketEnd])];
+  const ends = []; for (let i = 0; i < FAULTS.length; i += 4) ends.push(...await Promise.all(FAULTS.slice(i, i + 4).map(async ([k, name, at, go = ask]) => { const h = await hub(BARE); await go(h, at(h)); return { k, code: await h.over(), named: h.out.includes(name) }; })));   // four hubs at a time
   ok(ends.every((e) => typeof e.code === 'number' && e.code !== 0 && e.named), `② RED (the release's copy: the bare package, each fault its own child): ${ends.length} hubs of ${ends.length} END, each by its fault's own error, which nobody heard`, ends);
   rawOver.length = 0; let state = 'waiting'; ask(OLD, OLD.sealed('/switch', RP)).then(() => { state = 'answered'; }, () => { state = 'never'; });
   await until(() => rawOver.includes('/switch'), 'the site\'s 101 connection over'); await ask(OLD, OLD.sealed('/small'));   // the site's connection is over, and a later ask has gone round
@@ -188,10 +220,10 @@ await section('②', async () => {
 
 // ③ WHAT IS NO FAULT IS AS IT WAS
 await section('③', async () => {
-  const other = [], faces = (a, h) => { const flat = (s) => String(s).split(h.pass).join('PASS').split(`:${h.port}`).join(':HUB'), x = { ...a.headers }, t = flat(a.text); delete x.date; return [a.status, a.how, flat(JSON.stringify(x)), t.length, crypto.createHash('sha256').update(t).digest('hex')].join(' | '); };   // the pass and the hub's port are each child's own
+  const other = [], faces = (a, h) => { const flat = (s) => String(s).split(h.pass).join('PASS').split(`:${h.port}`).join(':HUB'), x = a.raw.flatMap((n, i) => (i % 2 || /^date$/i.test(n) ? [] : [[n, a.raw[i + 1]]])), t = flat(a.text); return [a.status, a.how, flat(JSON.stringify(x)), t.length, crypto.createHash('sha256').update(t).digest('hex')].join(' | '); };   // the pass and the hub's port are each child's own
   const ASKS = [['/whole'], ['/whole', { headers: GZ }], ['/plain'], ['/plain', { headers: GZ }], ['/css'], ['/big'], ['/empty'], ['/same'], ['/range', { headers: { range: 'bytes=0-3' } }], ['/go'], ['/zlibdeflate'], ['/onecookie'], ['/whole', { method: 'HEAD' }], ['/big', { method: 'HEAD' }], ['/nowhere']];
   let deflated = ''; for (const [u, o] of ASKS) for (const road of ['sealed', 'own']) { const a = await ask(H, H[road](u), o), b = await ask(OLD, OLD[road](u), o); if (u === '/zlibdeflate') deflated = a.text; if (faces(a, H) !== faces(b, OLD)) other.push([road, u, faces(a, H), faces(b, OLD)]); }
-  ok(other.length === 0 && deflated.includes('<p>line 599 '), `③ ${ASKS.length} answers with no fault on both roads (a gzip page, a style sheet, 5 MB, a 204, a 304, a range, a redirect, a deflate page, two good cookies, HEADs, a 404; with the compressor and without): status, headers and text are the release copy's own`, other);
+  ok(other.length === 0 && deflated.includes('<p>line 599 '), `③ ${ASKS.length} answers with no fault on both roads (a gzip page, a style sheet, 5 MB, a 204, a 304, a range, a redirect, a deflate page, two good cookies, HEADs, a 404; with the compressor and without): status, the header lines as they came (their order, their spelling, each line of a repeated one) and text are the release copy's own`, other);
   const KEEP = { headers: { connection: 'keep-alive' } };   // the package hands the browser's own word on: a browser that says «close» has the site's connection closed too
   const connsOf = async (h) => { await ask(h, h.sealed('/small'), KEEP); const n = seen.conns; for (let i = 0; i < 3; i++) await ask(h, h.sealed('/small'), KEEP); return seen.conns - n; };
   const c0 = await connsOf(H), c1 = await connsOf(OLD);
@@ -216,37 +248,93 @@ await section('④', async () => {
   await leave(OLD, '/hold', false); for (let i = 0; i < 3; i++) await ask(OLD, OLD.sealed('/small'));
   ok(!seen.closed.includes('/hold'), '④ RED (the release\'s copy): the browser is gone, three later pages have come and gone, and the site\'s request still stands', seen.closed);
   // it leaves inside its own upload, the site's answer already whole: Node says nothing more to that ask
-  const leaveUpload = async (h) => { rawOver.length = 0; const w = wire(h, upload(h.sealed('/early', RP), 1000000, 'part')); await until(() => w.text.includes('came early') || w.how, 'the early answer'); const came = w.text.includes('came early'); w.sock.destroy(); await until(() => w.how, 'the browser gone'); return came; };
-  const upOld = await leaveUpload(OLD); for (let i = 0; i < 3; i++) await ask(OLD, OLD.sealed('/small')); const stands = !rawOver.includes('/early');
-  const upNow = await leaveUpload(H); await until(() => rawOver.includes('/early'), 'the site\'s connection ended');
+  const leaveUpload = async (h, who) => { const w = wire(h, upload(h.sealed('/early?' + who, RP), 1000000, 'part')); await until(() => w.text.includes('came early') || w.how, 'the early answer'); const came = w.text.includes('came early'); w.sock.destroy(); await until(() => w.how, 'the browser gone'); return came; };
+  const upOld = await leaveUpload(OLD, 'old'); for (let i = 0; i < 3; i++) await ask(OLD, OLD.sealed('/small')); const stands = !rawOver.includes('/early?old');
+  const upNow = await leaveUpload(H, 'now'); await until(() => rawOver.includes('/early?now'), 'the site\'s connection ended');
   ok(upNow && upOld && stands, '④ a browser that leaves inside its upload, after the site\'s whole answer: the site\'s connection ends with it (RED, the release\'s copy: three later pages have come and gone, and it still stands)', [upNow, upOld, stands]);
   // a browser of HTTP/1.0: its answer ends where the connection does, so a broken one must not end as a whole one does
   const old10 = (h) => { const w = wire(h, `GET ${h.sealed('/abortedpage')} HTTP/1.0\r\nHost: 127.0.0.1\r\nAccept: ${DOC}\r\n\r\n`); return until(() => w.how, 'its end').then(() => [w.how, w.text.slice(0, 13), /\r\n(?:content-length|transfer-encoding):/i.test(w.text)]); };
   const [ten, tenRed] = [await old10(H), await old10(DULL)];
   ok(JSON.stringify(ten) === JSON.stringify(['ECONNRESET', 'HTTP/1.1 200 ', false]) && JSON.stringify(tenRed) === JSON.stringify(['ended', 'HTTP/1.1 200 ', false]), '④ a browser of HTTP/1.0, whose answer has neither a length nor chunks: a broken one is RESET (RED, the reset out of a copy: it ends as a whole one does)', [ten, tenRed]);
   // the rest of an upload that nobody reads
-  const stuck = wire(DULL, upload(DULL.sealed('/switch', RP), 600000, 'x'.repeat(600000)) + `GET ${DULL.sealed('/small')} HTTP/1.1\r\nHost: 127.0.0.1\r\nAccept: ${DOC}\r\n\r\n`);
-  await until(() => stuck.text.includes('HTTP/1.1 502 ') || stuck.how, 'the plain reply'); for (let i = 0; i < 3; i++) await ask(DULL, DULL.sealed('/small')); const second = stuck.text.includes('HTTP/1.1 200 '); stuck.sock.destroy();
+  const stuck = await nextAfter(DULL); for (let i = 0; i < 3; i++) await ask(DULL, DULL.sealed('/small')); const second = stuck.text.includes('HTTP/1.1 200 '); stuck.sock.destroy();
   ok(stuck.text.startsWith('HTTP/1.1 502 ') && !second, '④ RED (the upload not read on, in a copy): the browser\'s next ask on that connection is never heard, three later pages on others have come and gone', [stuck.how, stuck.text.slice(0, 60)]);
   // the bound, on a stand-in of the browser's connection (Node's own answer object on it) and of the package: `takes` = whether the browser reads
   const B = 40, turn = (ms) => new Promise((r) => setTimeout(r, ms));
-  const bounded = async (M, takes) => {
-    const x = { said: [], got: '', site: Object.assign(new Readable({ read() { } }), { statusCode: 200, complete: false }) };
-    x.sock = Object.assign(new Duplex({ read() { }, write(c, enc, cb) { if (takes) { x.got += c; cb(); } } }), { destroySoon: net.Socket.prototype.destroySoon }); x.sock.on('error', () => { });
-    const res = new http.ServerResponse({ method: 'GET', httpVersionMajor: 1, httpVersionMinor: 1 }); res.assignSocket(x.sock);
+  const serve = (M, takes, { read = () => { }, steps = [], ...opts } = {}) => {
+    const x = { said: [], got: '', takes, waits: null, site: Object.assign(new Readable({ read }), { statusCode: 200, complete: false }) };
+    x.sock = Object.assign(new Duplex({ read() { }, write(c, enc, cb) { if (x.takes) { x.got += c; cb(); } else x.waits = () => { x.got += c; cb(); }; } }), { destroySoon: net.Socket.prototype.destroySoon }); x.sock.on('error', () => { });
+    const res = x.res = new http.ServerResponse({ method: 'GET', httpVersionMajor: 1, httpVersionMinor: 1 }); res.assignSocket(x.sock); x.sock.on('drain', () => res.emit('drain'));   // Node's server hands a connection's drain to its answer
     const Pack = Object.assign(function Pack(config) { return (req, r) => { const data = { url: 'http://site.example.com/', clientRequest: req, clientResponse: r }; for (const f of config.requestMiddleware) f(data); Object.assign(data, { remoteResponse: x.site, stream: x.site, headers: { 'content-type': 'text/plain' } }); for (const f of config.responseMiddleware) f(data); }; }, { cookies: () => ({ handleResponse() { } }) });
-    M.answered(Pack, { prefix: '/x/' }, { boundMs: B, say: (w) => x.said.push(w) })({ headers: {} }, res, () => x.said.push('to the door'));
-    x.site.push('one'); await turn(3 * B); return x;
+    M.answered(Pack, { prefix: '/x/', responseMiddleware: steps }, { boundMs: B, say: (w) => x.said.push(w), ...opts })({ headers: {} }, res, () => x.said.push('to the door'));
+    return x;
   };
+  const bounded = async (M, takes) => { const x = serve(M, takes); x.site.push('one'); await turn(3 * B); return x; };
   const open = await bounded(PPM, true), before = open.got; open.site.push('two'); await turn(1); const after = open.got; open.site.complete = true; open.site.push(null); await until(() => open.got.endsWith('\r\n0\r\n\r\n'), 'its own end');
   ok(before.includes('one') && !before.includes('two') && after.includes('two') && open.said.length === 0 && !open.sock.destroyed, '④ an answer that goes well has no bound: silent for three bounds, its next piece goes through at once, its end is its own', [before, after, open.said]);
   const brk = async (M) => { const x = await bounded(M, false); const early = [...x.said]; x.site.destroy(new Error('gone')); await turn(3 * B); return [early.length, ...x.said, x.sock.destroyed]; };
   const late = await brk(PPM), lateRed = await brk(require(copy('    timer = setTimeout(() => { say(\'late\'); res.destroy(); }, boundMs); if (timer.unref) timer.unref();\n', '', 'the bound', 'no-bound')));
   ok(JSON.stringify(late) === JSON.stringify([0, 'aborted', 'late', true]), '④ a broken answer whose browser takes nothing: its connection ends at the bound, said as late', late);
   ok(JSON.stringify(lateRed) === JSON.stringify([0, 'aborted', false]), '④ RED (no bound, in a copy): the connection still stands after three bounds', lateRed);
+  // a browser that takes nothing, and then reads: the site is asked for no more than the connection's own buffers hold (counted in turns of the loop, never in time)
+  const PIECES = 400, slow = async (M) => { let n = 0; const x = serve(M, false, { read() { if (n < PIECES) { n++; setImmediate(() => { if (!this.destroyed) this.push(PART.slice(0, 16384)); }); } } }); for (let i = 0; i < 4 * PIECES; i++) await new Promise((r) => setImmediate(r)); return { x, held: n, asked: () => n }; };
+  const s0 = await slow(PPM), s1 = await slow(require(copy('start(); if (res.write(c) === false) last.pause(); }));', 'start(); res.write(c); }));', 'the pause', 'no-pause'))); s0.x.takes = true; s0.x.waits(); await until(() => s0.asked() === PIECES, 'the rest of the pieces');
+  ok(s0.held < 40 && s0.asked() === PIECES && s1.held === PIECES, `④ a browser that does not take what comes: the site is held back (a handful of ${PIECES} pieces asked for), and goes on once the browser reads; RED (no pause, in a copy): all ${PIECES} are gathered in the hub`, [s0.held, s0.asked(), s1.held]); for (const s of [s0, s1]) s.x.res.destroy();
+  // a throw of a step of the hub's own: beside the closed word its class and its frames, never its message
+  const thrown = async (M) => { const lines = [], x = serve(M, true, { steps: [function hubStep() { throw new TypeError('the words of a site'); }], log: { warn: (l) => lines.push(l) } }); await until(() => /\r\n\r\n[^]*\n$/.test(x.got), 'the plain reply'); return [x.got.slice(0, 13), x.said, lines]; };
+  const own1 = await thrown(PPM), own2 = await thrown(require(copy(' if (word === \'step\') tell(err, STEP_MET);', '', 'the error handed on', 'untold')));
+  ok(own1[0] === 'HTTP/1.1 502 ' && JSON.stringify(own1[1]) === '["step"]' && own1[2].length === 1 && /^\[proxy\] a failure with no code, in a step of a site's answer: TypeError at hubStep /.test(own1[2][0]) && !own1[2][0].includes('the words') && own2[0] === 'HTTP/1.1 502 ' && own2[2].length === 0, '④ a step of the hub\'s own that throws: the plain reply, the closed word, and the error\'s class and frames in the journal, never its message (RED, not handed on, in a copy: it reads as a fault of the site)', [own1, own2]);
   // the compressor emptied before the end: without it the browser holds none of the page the hub had read
   const full = await ask(DULL, DULL.sealed('/small'), { headers: GZ }), lost = await ask(DULL, DULL.sealed('/abortedpage'), { headers: GZ });
   ok(full.how === 'whole' && full.text.includes('small') && lost.how !== 'whole' && !lost.text.includes('small'), '④ RED (the compressor not emptied, in a copy that serves the whole page right): the small page that had been read never reaches the browser', [brief(full), brief(lost)]);
+});
+
+// ⑥ THE SOCKETS, AND WHAT IS THROWN BEFORE THE PACKAGE'S ANSWER STEPS
+await section('⑥', async () => {
+  const talks = []; for (const road of ['own', 'sealed']) { const w = socketAsk(H, H[road]('/socket')); await until(() => w.text.includes('\r\n\r\n') || w.how, 'the handshake'); w.sock.write('a word'); await until(() => w.text.endsWith('a word') || w.how, 'the word said back'); talks.push([road, w.text.slice(0, 13), w.text.endsWith('\r\n\r\na word'), w.how]); w.sock.destroy(); }
+  ok(JSON.stringify(talks) === JSON.stringify([['own', 'HTTP/1.1 101 ', true, null], ['sealed', 'HTTP/1.1 101 ', true, null]]), '⑥ a page\'s socket on both roads, through server.js\'s own dispatcher: it opens and carries both ways (RED in ②: the release\'s hub ends at the own road\'s)', talks);
+  const got = []; for (const road of ['own', 'sealed']) for (const a of Object.values(UNREAD)) { const w = await socketEnd(H, H.at(road, a)), page = await ask(H, H.at(road, a)); got.push([road, a, w.text.slice(0, 13), page.status, page.how]); }
+  ok(got.every((g) => g[2] === 'HTTP/1.1 400 ' && g[3] === 400 && g[4] === 'whole'), '⑥ an address the package\'s parser cannot read, asked by a socket and by a page, on both roads: refused (400)', got);
+  // A SOCKET THE SITE DOES NOT OPEN, on the own road: the browser's is ended, and nothing of it is left at the site
+  const GONE = await new Promise((r) => { const s = net.createServer().listen(0, '127.0.0.1', () => { const p = s.address().port; s.close(() => r(p)); }); });   // a port nothing listens at
+  const started = async (h, p) => { const n = seen.asked.length, w = socketAsk(h, h.own(p)); await until(() => seen.asked.slice(n).includes(p) || w.how, `the site's ask for ${p}`); return w; };
+  const three = async (h) => { for (let i = 0; i < 3; i++) await ask(h, h.sealed('/small')); };   // three later pages have come and gone
+  const no = await socketEnd(H, H.own('/nosocket')), away1 = await started(H, '/silentsocket'); away1.sock.end();
+  await until(() => seen.over.includes('/nosocket') && seen.over.includes('/silentsocket') && away1.how, 'the end of both at the site'); const dead = await socketEnd(H, H.own('/socket', GONE));
+  ok(no.text === 'HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\n\r\n' && away1.text === '' && dead.text.startsWith('HTTP/1.1 502 ') && !H.out.includes(String(GONE)), '⑥ a socket the site does not open: its plain no ends the browser\'s with the site\'s status; a browser that leaves before any answer; each ends the hub\'s connection to the site; a site that cannot be reached is a 502, its address in no journal line', [no.text, away1, dead.text]);
+  seen.over.length = 0; const no2 = await started(DULL, '/nosocket'), away2 = await started(DULL, '/silentsocket'); away2.sock.end(); await socketEnd(DULL, DULL.own('/socket', GONE)); await three(DULL);
+  ok(no2.how === null && no2.text === '' && away2.how === null && seen.over.length === 0 && DULL.out.includes(String(GONE)), '⑥ RED (the package\'s socket road alone, in a copy): three later pages have come and gone, and the browser that was told no still waits, the one that left is still held, both connections stand at the site; and the address that could not be reached is in the journal', [no2.how, no2.text, away2.how, seen.over]);
+  // the same road in this process, where the browser's end of it is in hand: the bound, short, and a login that is revoked
+  const doorOf = async (door) => { const s = http.createServer(), ends = [], thrown = []; s.on('upgrade', (q, so, head) => { so.on('error', () => { }); ends.push(so); try { door(q, so, head); } catch (e) { thrown.push(e.name); so.destroy(); } }); await new Promise((r) => s.listen(0, '127.0.0.1', r)); return { ends, thrown, port: s.address().port, own: H.own }; };
+  const stand = (M, opts) => doorOf(M.answered(require('unblocker'), { prefix: '/proxy/' }, opts).onUpgrade);
+  const late = await socketEnd(await stand(PPM, { socketMs: 300 }), H.own('/silentsocket')); await until(() => seen.over.includes('/silentsocket'), 'its end at the site');
+  ok(late.text.startsWith('HTTP/1.1 502 '), '⑥ a site that says nothing to a socket\'s ask: ended at the bound, at the site too', late.text);
+  const revoked = async (M) => { const s = await stand(M), w = await started(s, '/socket'); await until(() => w.text.includes('\r\n\r\n'), 'the handshake'); seen.over.length = 0; s.ends[0].destroy(); await until(() => w.how, 'the browser\'s end'); };
+  await revoked(PPM); await until(() => seen.over.includes('/socket'), 'the open socket\'s end at the site');
+  await revoked(require(copy('if (first()) socket.once(\'close\', () => line.destroy());', 'first();', 'the site\'s end of an open socket', 'line-left'))); await three(H);
+  ok(!seen.over.includes('/socket'), '⑥ an open socket the hub ends (a login that is revoked) ends at the site too; RED (in a copy): three later pages have come and gone, and it stands there', seen.over);
+  // the two guards that stand for a throw nobody foresaw, each alone: a door's own step that throws before the package is asked
+  const NOTHING = { warn() { }, log() { } }, throws = () => { throw new TypeError('x'); };
+  const guarded = async (M) => { const P = M.create({ hubAddrs: () => [], log: NOTHING, keyOf: throws }), s = await doorOf(P.upgrade), w = await socketEnd(s, `/sealed/${P.mint('view-guard', '127.0.0.1')}/http://site.example.com/socket`); return [w.text.slice(0, 13), ...s.thrown]; };
+  const g1 = await guarded(PPM), g2 = await guarded(require(copy('{ try { return sealedSocket(req, socket, head); } catch (err) { return endSocketPlainly(socket, err, sayFailure); } }', '{ return sealedSocket(req, socket, head); }', 'the sealed socket\'s guard', 'unguarded')));
+  ok(JSON.stringify([g1, g2]) === JSON.stringify([['HTTP/1.1 500 '], ['', 'TypeError']]), '⑥ a step of the sealed socket\'s door that throws: answered on the socket (500); RED (the guard alone out, in a copy): the throw reaches the dispatcher', [g1, g2]);
+  const handed = async (M) => { let got = 'nobody told'; try { await M.create({ hubAddrs: () => [] }).ownRoad(throws)({ url: '/proxy/http://127.0.0.1/', headers: {} }, {}, (e) => { got = e && e.name; }); } catch { got = 'a rejection'; } return got; };
+  const h1 = await handed(PPM), h2 = await handed(require(copy('return (req, res, next) => road(req, res, next).catch(next);', 'return road;', 'the own road\'s rejection', 'unheard')));
+  ok(h1 === 'TypeError' && h2 === 'a rejection', '⑥ a step of the own road\'s async door that throws: handed to the failure step; RED (that alone out, in a copy): a rejection nobody hears', [h1, h2]);
+  // a refused socket stands until the browser has read its 400: one that resets its connection there is heard
+  const HOLD = "require('./src/server/live-socket.js').holdRawSocket(socket, 'the embedded browser\\'s proxy'); ", HAND = "require('./src/server/tailnet-door.js').upgrade(unblocker)";
+  const resets = async (h) => { const w = socketAsk(h, h.at('own', 'httpx://a/')); w.sock.once('data', () => w.sock.resetAndDestroy()); await until(() => w.how, 'the reset'); return w.text.slice(0, 13); };
+  const kept = await resets(H); await until(() => /\[live-socket\] the embedded browser's proxy: E[A-Z]+ /.test(H.out) || H.code !== null, 'the reset heard');
+  const unheld = await hub(REAL, MUT.write('server.js', anchored(anchored(fs.readFileSync(path.join(REPO, 'server.js'), 'utf8'), HOLD, '', 'the hold before the refusal'), HAND, HOLD + HAND, 'the hold before the hand-off'), 'held-late')), lost = await resets(unheld), code = await unheld.over();
+  ok(H.code === null && kept === 'HTTP/1.1 400 ' && lost === kept && typeof code === 'number' && code !== 0 && /Unhandled 'error' event/.test(unheld.out), '⑥ a browser that resets its connection while its refusal is on the way: the hub hears it and stays up; RED (the socket held only before the hand-off, in a copy of the dispatcher): the hub ends', [H.code, kept, lost, code]);
+  // the two instances behind the own road's async door: the package throws while the request is made
+  const MARKED = { accept: 'image/*', 'sec-fetch-site': 'same-origin', 'sec-fetch-mode': 'no-cors', 'sec-fetch-dest': 'image' }, UNMARKED = { accept: '*/*' }, away = `http://site.example.com:${SP}/small?__proxy_cookies_to=http://a[b/`;
+  const thrown = [await ask(H, H.at('own', away), { headers: MARKED }), await ask(H, H.at('own', away), { headers: UNMARKED })];
+  ok(thrown.every((a) => a.status === 500 && a.how === 'whole' && a.text.startsWith(PPM.FAILURE_KINDS.failed.words.en)), '⑥ a throw while the request is made, in the sub-resource instance and in the one of a request with no mark: the plain reply', thrown.map(brief));
+  const waits = {}; for (const [k, u, headers] of [['marked', away, MARKED], ['unmarked', away, UNMARKED], ['unread', UNREAD.URIError, {}]]) { waits[k] = 'waiting'; ask(OLD, OLD.at('own', u), { headers }).then(() => { waits[k] = 'answered'; }, () => { waits[k] = 'never'; }); }
+  await until(() => OLD.out.split('unhandledRejection: ').length === 4, 'the three rejections'); for (let i = 0; i < 3; i++) await ask(OLD, OLD.sealed('/small'));
+  ok(JSON.stringify(waits) === JSON.stringify({ marked: 'waiting', unmarked: 'waiting', unread: 'waiting' }), '⑥ RED (the release\'s copy): the same two and a page whose address cannot be read — each a rejection nobody answers; three later pages have come and gone, and all three browsers still wait', waits);
+  const after = await ask(H, H.sealed('/small')); ok(H.code === null && after.how === 'whole', '⑥ after all of it the hub is up, the same process', [H.code, brief(after)]);
 });
 
 // ⑤ THE JOURNAL
@@ -255,11 +343,15 @@ await section('⑤', async () => {
   ok(words.sort().join() === ['unzip', 'short', 'aborted', 'step', 'head', /* the hub's own instance: */ 'unzip', 'short', 'step', 'head'].sort().join(), '⑤ the journal of the hub that met every fault: each closed word once a road (the sealed one: unzip, short, aborted, step, head; the own one: unzip, short, step, head), however often it came (server.js\'s instance and this file\'s three have a sayer each)', lines);
   const rest = H.out.split('\n').filter((l) => !l.startsWith('READY ')).join('\n');
   ok(!/example\.com|127\.0\.0\.1|http:|nameless|Sometimes|\b(?:good|prio|date)=|incorrect header|Invalid URL/.test(rest), '⑤ and nothing else of a site: no address, no name of a cookie, no message of an error', rest);
+  ok(!/unhandledRejection|set-cookie-parser/.test(rest) && /^\[proxy\] a failure with no code, in a step of a site's answer: TypeError at /m.test(rest), '⑤ no rejection nobody heard, no line of the package\'s cookie reader; a step that threw with no code left its class and its frames', rest);
   const said = []; let t = 1000; const say = PPM.faultSayer({ log: { warn: (l) => said.push(l) }, now: () => t });
   say('unzip'); say('unzip'); say('unzip'); say('words of a site'); t += PPM.FAILURE_SAY_WINDOW_MS; say('unzip');
   ok(JSON.stringify(said) === JSON.stringify(['[proxy] a fault in a site\'s answer: unzip', '[proxy] a fault in a site\'s answer: step', '[proxy] a fault in a site\'s answer: unzip (2 more since the last such line)']), '⑤ a word is said once a window with the count since; a word outside the closed list is never written', said);
-  const sv = fs.readFileSync(path.join(REPO, 'server.js'), 'utf8');
-  ok(!/new Unblocker\(/.test(sv) && /const unblocker = require\('\.\/src\/server\/proxy-pass\.js'\)\.answered\(Unblocker, \{/.test(sv) && SRC.split('new Unblocker(').length === 2 && SRC.split('= made({ prefix: ').length === 4, '⑤ wiring: no instance of the package is made bare — server.js\'s own and the three of proxy-pass.js go through `answered`, the one place that calls the constructor');
+  const sv = fs.readFileSync(path.join(REPO, 'server.js'), 'utf8'), files = ['server.js', ...fs.readdirSync(path.join(REPO, 'src'), { recursive: true }).filter((f) => /\.[cm]?js$/.test(f)).map((f) => path.join('src', f))];
+  const makes = files.flatMap((f) => Array(fs.readFileSync(path.join(REPO, f), 'utf8').split('new Unblocker(').length - 1).fill(f));
+  ok(files.length > 100 && JSON.stringify(makes) === '["src/server/proxy-pass.js"]' && /const unblocker = require\('\.\/src\/server\/proxy-pass\.js'\)\.answered\(Unblocker, \{/.test(sv) && SRC.split('= made({ prefix: ').length === 4, `⑤ wiring: no instance of the package is made bare — over server.js and every file of src/ (${files.length}) the constructor is called once, in \`answered\`; server.js's own and the three of proxy-pass.js go through it`, makes);
+  const asks = [...new Set([...sv.matchAll(/\bproxyPass\.(\w+)/g)].map((m) => m[1]))], lacks = (M) => { const P = M.create({}); return asks.filter((n) => typeof P[n] !== 'function'); };
+  ok(asks.length >= 6 && lacks(PPM).length === 0 && JSON.stringify(lacks(require(BARE))) === '["schemeRefused"]', `⑤ wiring: every function server.js asks of the pass table (${asks.join(', ')}) is one it has; RED (the release's copy): it lacks schemeRefused`, [asks, lacks(PPM)]);
 });
 
 await Promise.all([H.end(), OLD.end(), DULL.end()]);
