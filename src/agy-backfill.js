@@ -433,21 +433,31 @@ function fillHoles(session, records) {
   const at = records.map(stepOf), named = new Set(at);
   const owed = e.steps.filter((s) => s.type === 'PLANNER_RESPONSE' && s.content && !named.has(s.idx)).map((s) => s.idx);
   if (!owed.length) return records;
-  let drawn = null;   // step → the records it draws, made once and only for a hole (a row's call stands in an earlier step)
-  const recsOf = (idx) => {
-    if (!drawn) { drawn = new Map(); for (const r of AS.conversationRecords(e.steps, { convId: conv })) { const n = r.kind === 'user' ? Number(String(r.msgId).slice(conv.length + 1)) : stepOf(r); const l = drawn.get(n); if (l) l.push(r); else drawn.set(n, [r]); } }
-    return drawn.get(idx) || [];
+  // the kept steps, walked once and in order (each stands above the one before it); `calls` = the calls whose row is not met yet: a row's call stands in an
+  // earlier step (conversationRecords' own pairing), and only a hole's steps are drawn — all of them, for one hole, held the loop 200 ms (r15469 (e))
+  let k = 0; const calls = [], callOf = new Map();
+  const gapOf = (above, below) => {
+    const gap = [];
+    for (; k < e.steps.length && e.steps[k].idx < below; k++) {
+      const s = e.steps[k], call = s.type === 'GENERIC' ? calls.shift() : null;
+      if (s.type === 'PLANNER_RESPONSE') calls.push(...s.toolCalls);
+      if (s.idx > above && !named.has(s.idx)) { gap.push(s); if (call) callOf.set(s, call); }
+    }
+    return gap;
   };
-  const told = new Set(records.filter((r) => r && (r.kind === 'written' || r.kind === 'not_written')).map((r) => String(r.promptId || ''))), says = told.size > 0;   // this wrapper says «written» and a bubble lands there; an older one's lands where a listing drops it
+  const recsOf = (s) => AS.conversationRecords(callOf.has(s) ? [{ type: 'PLANNER_RESPONSE', toolCalls: [callOf.get(s)] }, s] : [s], { convId: conv });
+  const told = new Set(records.filter((r) => r && (r.kind === 'written' || r.kind === 'not_written')).map((r) => String(r.promptId || '')));
   const out = [], waits = new Map();   // the bubbles that wait where `out` ends: id (or the record, when it has none) → record
   let listed = [], filled = false;     // the last listing there; a hole stands above
+  let says = false;   // «written» was said above: a bubble lands there from now on, for good; before that (an older wrapper's part) where a listing drops it — the drawing's own switch (src/acp-message-manager.js `_writtenRoad`)
   const put = (r) => {
     if (filled && says && r && r.kind === 'prompt_end' && r.promptId && !told.has(String(r.promptId))) out.push({ ts: r.ts || null, type: 'acp', kind: 'written', queueId: null, msgId: null, promptId: r.promptId });
     out.push(r);
     if (!r) return;
     if (r.kind === 'user') waits.set(idOf(r) || r, r);
     else if (r.kind === 'queue_changed') listed = itemsOf(r);
-    else if (r.kind === 'written') waits.delete(idOf(r));
+    else if (r.kind === 'written') { says = true; waits.delete(idOf(r)); }
+    else if (r.kind === 'not_written') says = true;
     else if (r.kind === 'queue_op_result' && r.op === 'remove' && r.ok !== false) waits.delete(String(r.msg_id || ''));
     else if (r.kind === 'prompt_start' || r.kind === 'prompt_end') for (const k of [...waits.keys()]) if (k === idOf(r) || !lists(listed, k)) waits.delete(k);
   };
@@ -459,7 +469,7 @@ function fillHoles(session, records) {
     const upTo = (idx) => {
       for (; g < gap.length && gap[g].idx < idx; g++) {
         const p = places.get(gap[g].idx), ts = gap[g].at ? new Date(gap[g].at).toISOString() : null;
-        if (!p) { out.push(...recsOf(gap[g].idx)); continue; }
+        if (!p) { out.push(...recsOf(gap[g])); continue; }
         if (p.lands && lists(listed, p.id)) put({ ts, type: 'acp', kind: 'queue_changed', items: listed.filter((x) => idOf(x) !== p.id) });
         if (p.lands && says) put({ ts, type: 'acp', kind: 'written', queueId: null, msgId: p.id, promptId: null });
         waits.delete(p.id || p.bubble);
@@ -474,7 +484,7 @@ function fillHoles(session, records) {
     if (!(n >= 0)) continue;
     if (top !== null && n > top) {
       while (p < owed.length && owed[p] <= top) p++;
-      if (p < owed.length && owed[p] < n) { fill(e.steps.filter((s) => s.idx > top && s.idx < n && !named.has(s.idx)), records.slice(from, i)); from = i; }
+      if (p < owed.length && owed[p] < n) { fill(gapOf(top, n), records.slice(from, i)); from = i; }
     }
     if (top === null || n > top) top = n;
     while (from <= i) put(records[from++]);
@@ -549,11 +559,14 @@ class AgySessionMessages extends AcpSessionMessages {
     try { this._all = withHistory(this._session, this._all, this.rawAsync ? { say: null } : {}); } catch { /* the ring alone */ }   // rawAsync: a head is kept, and this is not its read
     try { this._all = withCards(this._session, this._all); } catch { /* the plain journal */ }
   }
+  /** Each pass over the joined records in a turn of the loop of its own (主开发 r15469 (e); measured on a head of 32 MiB, a ring and 16 MB of transcript in
+   *  short turns: 640 ms in one turn before). Each takes this._all as it stands THEN: a raw() meanwhile folded the live tail into it */
   async _wholeAsync(wholeRead) {
     await super._wholeAsync(wholeRead);   // a head that could not be read: the ring, and «not loaded» by the reader's word — the kept steps before it all the same
-    try { this._all = withHistory(this._session, fillHoles(this._session, this._all), this.notLoaded ? { say: null } : {}); } catch { /* the head and the ring */ }
-    try { await warmUnseen(this._session, this._all); } catch { /* the cards kept so far */ }
-    try { this._all = withCards(this._session, this._all); } catch { /* the plain journal */ }   // this._all as it stands NOW: a raw() during the wait folded the live tail into it
+    await yieldTurn(); try { this._all = fillHoles(this._session, this._all); } catch { /* the head and the ring */ }
+    await yieldTurn(); try { this._all = withHistory(this._session, this._all, this.notLoaded ? { say: null } : {}); } catch { /* the same */ }
+    await yieldTurn(); try { await warmUnseen(this._session, this._all); } catch { /* the cards kept so far */ }
+    await yieldTurn(); try { this._all = withCards(this._session, this._all); } catch { /* the plain journal */ }
     this._helpersOwed = !this.notLoaded;
     return this._all;
   }

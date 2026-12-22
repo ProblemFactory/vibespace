@@ -265,7 +265,7 @@ const helperSteps = (s) => ((s.subagentBuffers && s.subagentBuffers.get(SUB)) ||
     const L = lifeOf(P, id, d, { buffer: textOf([says(P, 90, 'much later')]) }), g = await readWhole(L, { B }); HD.endLife(L.s);
     return { cards: g.mm.messages.filter((m) => m.taskInfo && m.taskInfo.subId).map((m) => m.taskInfo.status).join(), later: g.mm.messages.some((m) => wordsOf(m).includes('much later')), lines: g.mm.messages.filter((m) => wordsOf(m).includes('started 1 subagent')).length };
   };
-  const seen = await starts('starts'), blind = await starts('starts-red', bfCopy('    try { await warmUnseen(this._session, this._all); } catch { /* the cards kept so far */ }\n', '', 'blind'));
+  const seen = await starts('starts'), blind = await starts('starts-red', bfCopy('try { await warmUnseen(this._session, this._all); } catch { /* the cards kept so far */ }', '', 'blind'));
   ok(seen.cards === 'completed' && seen.later && blind.cards === '' && blind.later, `a helper's start whose row stands in the head, with no card of its own, is asked of the store at the whole read (${seen.cards}); RED (the ring's warm alone): no card`, { seen, blind });
   // …and by an older wrapper's LINE alone (it wrote no row for such a start): said twice in the head, drawn once, the card right after it
   const older = fs.readFileSync(path.join(FIX, 'journal-before-cards.jsonl'), 'utf8').split('\n').filter((l) => !l.includes('"toolCallId"')).flatMap((l) => (l.includes('"noticeKind":"subagents"') ? [l, l] : [l])).join('\n');
@@ -307,6 +307,18 @@ console.log('— ④ a crash: the head and the next ring do not meet');
   ok(hubRing > 900000 && hubRing < 1150000 && hole.from >= 4 * (Q0 + 1) && hole.from < 4 * (QN - 1) && hole.to > 4 * QN + 4, `PREMISE: the hub's ring holds ${hubRing} characters at the crash (a cut comes past 1 200 000 and leaves 800 000: neither is near); the head ends at step ${hole.from}, in the run of a message that had waited, others still waiting; the wrapper's ring begins at step ${hole.to}, past the last of them`, { hubRing, hole });
   const two = lifeOf(CONV3, sid, dir, { buffer: ring }), got = await readWhole(two), R5 = reach(got.mm, CRASH - 1), L5 = lacks(got.mm);
   ok(whole(R5, 0, CRASH - 1) && complete(L5) && queued(got.mm) === 0, 'the steps between them come from agy\'s own record: every turn once, in order, with its answer, the messages that had waited each at its place and none «Queued»', { R5, L5, queued: queued(got.mm) });
+  // THE LOOP (主开发 r15469 (e)): each pass over the joined records in a turn of its own, and of a hole its own steps alone are drawn
+  const turnsOf = async (tag, B = BF) => {
+    const d = dirOf(tag), id = `sess-${tag}`; fs.copyFileSync(path.join(dir, `${sid}.head`), path.join(d, `${id}.head`));
+    const L = lifeOf(CONV3, id, d, { buffer: ring }); await B.warmHistory(CONV3, { session: L.s }); await B.warmCards(L.s, { viewWaitMs: 10000 });
+    const real = { conversationRecords: AS.conversationRecords, historySplice: AS.historySplice, unlinkedSpawns: AS.unlinkedSpawns }, met = []; let turn = 0, on = true, handed = 0;
+    const tick = () => { turn++; if (on) setImmediate(tick); }; setImmediate(tick);
+    for (const k of Object.keys(real)) AS[k] = (...a) => { if (k === 'conversationRecords') handed += a[0].length; met.push(turn); return real[k](...a); };
+    try { await readerOf(L, { B }).rawAsync(); } finally { Object.assign(AS, real); on = false; HD.endLife(L.s); }
+    return { turns: new Set(met).size, handed, kept: B.historyOf(L.s).steps.length };
+  };
+  const PASS = /await yieldTurn\(\); try \{/, paced = await turnsOf('crash-turns'), heaped = await turnsOf('crash-heaped', M.load('src/agy-backfill.js', anchored(src('src/agy-backfill.js'), PASS, 'try {', 'heaped', { count: 4 }), 'heaped'));
+  ok(paced.turns === 4 && heaped.turns < 4 && paced.handed > 0 && paced.handed <= 2 * (hole.to - hole.from), `the hole, the steps before, the starts asked, the cards: ${paced.turns} passes in ${paced.turns} turns of the loop (RED, no turn between: ${heaped.turns}); the hole's ${paced.handed} steps and calls are drawn, not the ${paced.kept} kept`, { paced, heaped });
   const WAITING = 'waiting: [...waits.values()]', blind = bfCopy(WAITING, 'waiting: []', 'nobody-waited'), d3 = dirOf('crash-blind'); fs.copyFileSync(path.join(dir, `${sid}.head`), path.join(d3, 'sess-crash-blind.head'));
   const doubled = lifeOf(CONV3, 'sess-crash-blind', d3, { buffer: ring }), RD = await readWhole(doubled, { B: blind }), RDr = reach(RD.mm, CRASH - 1); HD.endLife(doubled.s);
   ok(!RDr.order && RDr.drawn > CRASH && queued(RD.mm) === RDr.drawn - CRASH, `RED (the ones that waited not looked for): ${RDr.drawn - CRASH} messages drawn twice, the first bubble of each «Queued» for good`, { RDr, queued: queued(RD.mm) });
@@ -314,7 +326,7 @@ console.log('— ④ a crash: the head and the next ring do not meet');
   const LATER = UNTIL + 70, more = turnsText(CONV3, CRASH, LATER); two.feed(more); fs.appendFileSync(storeFile(CONV3), linesOf(UNTIL, LATER, 200)); stop(); HD.endLife(two.s);
   const three = lifeOf(CONV3, sid, dir, { buffer: ringOf(more) }), later = await readWhole(three), R6 = reach(later.mm, LATER - 1); HD.endLife(three.s);
   ok(whole(R6, 0, LATER - 1) && complete(lacks(later.mm)) && queued(later.mm) === 0, 'the hole then stands inside the head: filled all the same, every turn once', R6);
-  const B = bfCopy('fillHoles(this._session, this._all), this.notLoaded', 'this._all, this.notLoaded', 'unfilled'), d2 = dirOf('crash-red'); fs.copyFileSync(path.join(dir, `${sid}.head`), path.join(d2, 'sess-crash-red.head'));
+  const B = bfCopy('try { this._all = fillHoles(this._session, this._all); } catch { /* the head and the ring */ }', '', 'unfilled'), d2 = dirOf('crash-red'); fs.copyFileSync(path.join(dir, `${sid}.head`), path.join(d2, 'sess-crash-red.head'));
   const red = lifeOf(CONV3, 'sess-crash-red', d2, { buffer: ringOf(more) }), RH = reach((await readWhole(red, { B })).mm, LATER - 1); HD.endLife(red.s);
   ok(RH.first === 0 && RH.missing > 0 && RH.from >= Math.floor(hole.from / 4) && RH.to <= Math.ceil(hole.to / 4), `RED (the hole left): turns ${RH.from} to ${RH.to} drawn nowhere`, RH);
   // what a hole is, and what is none (PURE over the kept steps)
@@ -363,15 +375,16 @@ console.log('— ④ a crash: the head and the next ring do not meet');
     ['one that waits still takes no other\'s place', `${HEAD0} 2 m3 [m3] 7`, `${HEAD0} 2 m3 [m3] 3 #4 5 #6 7`],
     ['a slash command the wrapper refused takes none', `${HEAD0} 2 m5 note 7`, `${HEAD0} 2 m5 note 3 #4 5 #6 7`],
     ['a turn that began in the hole is named by its end', `${HEAD0} 2 7 )x!`, `${HEAD0} 2 3 #4 5 #6 7 +p-x )x`],
+    ['holes in an older wrapper\'s part, a newer one\'s part after it', 'm0 ( 1 m1 [m1] 2 7 ) ( m3 [m3] [] 14 ) m4 (m4 +m4 17', 'm0 ( 1 m1 [m1] 2 3 [] 5 #6 7 ) ( #8 9 #10 11 12 m3 [m3] [] 14 ) m4 (m4 +m4 16 17'],
   ];
   const is = []; for (const [name, row, want] of ROWS) is.push({ name, want, is: (await filledBy(BF, row)).map(wordOf).join(' ') });
   ok(is.every((x) => x.is === x.want), `whose bubble a step is (${is.map((x) => x.name).join(' · ')})`, is.filter((x) => x.is !== x.want));
   const shown = async (B, n) => draw(await filledBy(B, ROWS[n][1])).messages.map((m) => wordsOf(m).replace(/\n/g, ' ') + (m.queueState === 'queued' ? ' (Queued)' : '')).join(', ');
   const D = [await shown(BF, 0), await shown(BF, 1), await shown(BF, 2), await shown(BF, 12)], FIRST = 'go on, a1, a2, a3, and the second, a5, ';
   ok(D[0] === `${FIRST}Message from reviewer: look at the tests, a7` && D[1] === D[0] && D[2] === `${FIRST}look at the tests, a7, only in the hole, a9` && D[3] === `${D[0]}, Interrupted`, 'as a page draws them: each once, at the turn that took it, none «Queued»; the stop of a turn that began in the hole is said', D);
-  const deafToPeers = bfCopy("b.r.kind === 'user' && !agySlashCommand", "b.r.kind === 'user' && !b.r.peer && !agySlashCommand", 'peers-unknown'), unnamed = bfCopy('    filled = true;\n', '', 'end-names-nothing');
-  const RQ = [await shown(blind, 0), await shown(deafToPeers, 3), await shown(unnamed, 12)];
-  ok(RQ[0].split('and the second').length === 3 && RQ[0].includes('and the second (Queued)') && RQ[1].split('look at the tests').length === 3 && !RQ[2].includes('Interrupted'), 'RED: the ones that waited not looked for ⇒ the message twice, its first bubble «Queued»; a peer\'s not known ⇒ the peer\'s message twice; the end that names nothing ⇒ the stop is not said', RQ);
+  const deafToPeers = bfCopy("b.r.kind === 'user' && !agySlashCommand", "b.r.kind === 'user' && !b.r.peer && !agySlashCommand", 'peers-unknown'), unnamed = bfCopy('    filled = true;\n', '', 'end-names-nothing'), early = bfCopy('  let says = false;', '  let says = told.size > 0;', 'written-too-early');
+  const RQ = [await shown(blind, 0), await shown(deafToPeers, 3), await shown(unnamed, 12), await shown(early, 13)], mixed = await shown(BF, 13);
+  ok(RQ[0].split('and the second').length === 3 && RQ[0].includes('and the second (Queued)') && RQ[1].split('look at the tests').length === 3 && !RQ[2].includes('Interrupted') && RQ[3].includes('the last (Queued)') && mixed.includes('the last, a14') && !mixed.includes('Queued'), 'RED: the ones that waited not looked for ⇒ the message twice, its first bubble «Queued»; a peer\'s not known ⇒ the peer\'s message twice; the end that names nothing ⇒ the stop is not said; «written» said in an older wrapper\'s part ⇒ its next message is «Queued» for good', { RQ, mixed });
 }
 
 console.log('— ⑤ the laws of the kept head, for this store');
