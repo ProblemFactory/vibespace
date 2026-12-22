@@ -49,6 +49,7 @@ const jointRed = (n, x, e) => { if (!x || !x.joint || x.joint.formed) return fal
 const jchecked = (n, x, c, e) => { if (!jointRed(n, x, e)) check(n, c, e); };
 const judged = (n, x, c, e) => { if (jointRed(n, x, e)) return; if (x && x.prevKept) { skipped++; console.log(`  ⊘ SKIP ${n}: PRECONDITION NOT MET (the page before VibeSpace, ${x.prevKept}, came back from the back/forward cache and was never asked again) — not judged in this run`); return; } check(n, verdictOf(c), e); };
 const check = (n, c, e) => { if (typeof c !== 'boolean') throw new TypeError(`check: its condition is a ${typeof c}, not a boolean — the arguments are swapped, or a value stands where a comparison belongs`); if (c) { pass++; console.log(`  ✓ ${n}`); } else { fail++; console.log(`  ✗ ${n}${e !== undefined ? '\n    ' + (typeof e === 'string' ? e : JSON.stringify(e)).slice(0, 900) : ''}`); } };
+import { markCheck } from './lib/exit-slow-world.mjs';   // row B-0673 unit 1: beside ⑦'s probe
 
 try {
   const round3 = await buildRound(ROUND3, 'round-3'), round6 = await buildRound(ROUND6, 'round-6');
@@ -61,6 +62,7 @@ try {
     if (round3) { useBundle(round3); try { R.late = await slowRoad(3500); R.later = await slowRoad(12000); R.back = await cancelBackRoad(); R.tap = await tapRoad(); } finally { useBundle(realBundle); } }
     if (round6) { useBundle(round6); try { R.pan = await pendingRoad('pan'); R.mouse = await pendingRoad('mouse'); } finally { useBundle(realBundle); } }
     G.late = await slowRoad(3500); G.later = await slowRoad(12000); G.back = await cancelBackRoad(); G.tap = await tapRoad(); G.pan = await pendingRoad('pan'); G.mouse = await pendingRoad('mouse');
+    const heard = await markCheck().catch(() => null);   // row B-0673 unit 1 (主开发 r15145): ⑦'s count of the browser's marks has an ear that hears — printed beside it, after every road
     console.log(`  · round 3/6 ${JSON.stringify(R).slice(0, 2400)}`);
     console.log(`  · shipped ${JSON.stringify(G).slice(0, 2400)}`);
     const C = cache === 'off' ? 'I' : 'II';
@@ -77,12 +79,14 @@ try {
       R.back, !!R.back && R.back.armed && R.back.asked === 2 && !R.back.same && R.back.loads + R.back.restored === 1, R.back);
     judged(`${C}⑦ the shipped rules: after the stay the page stands on a sentinel again (rearm why cancelled), and the next back is ours — the 「再返回一次退出」 toast on the same document, no load`,
       G.back, G.back.armed && G.back.asked === 2 && G.back.stayed?.st?.vs === 1 && G.back.same && G.back.said && G.back.loads === 0 && /cancelled rearm:cancelled/.test(G.back.rows), G.back);
-    // 主开发 r13667 (row B-0673): ⑦'s PROBE, printed for both rule sets on every run, green or red — no judge reads it
-    for (const [tag, x] of [['round 3', R.back], ['shipped', G.back]]) if (x) console.log(`  · ${C}⑦ PROBE (${tag}): ${probeLine(x.probe)}`);
+    // 主开发 r13667 (row B-0673): ⑦'s PROBE, printed for both rule sets on every run, green or red — no judge reads it. Since r15145 it
+    // begins with the browser's own word on the cause: how many times it marked an entry skippable between the exit and the next back
+    // (round 3 pushes nothing at the stay: none is its ready control)
+    for (const [tag, x] of [['round 3', R.back], ['shipped', G.back]]) if (x) console.log(`  · ${C}⑦ PROBE (${tag}): ${probeLine(x.probe, heard)}`);
     // ON THE HOSTED RUNNER ONLY (GITHUB_ACTIONS): the same probe as a notice, so a GREEN run's job log carries it too (lane bl-ci's
     // seam, record 4423: a green suite's own «::notice …» lines follow its row, ten at most — this run prints four). Off the runner
     // the output is as it was
-    if (process.env.GITHUB_ACTIONS) for (const [tag, x] of [['round 3', R.back], ['shipped', G.back]]) if (x) console.log(`::notice title=exit-slow-probe ${C}⑦ ${tag}::${probeNotice(x.probe)}`);
+    if (process.env.GITHUB_ACTIONS) for (const [tag, x] of [['round 3', R.back], ['shipped', G.back]]) if (x) console.log(`::notice title=exit-slow-probe ${C}⑦ ${tag}::${probeNotice(x.probe, heard)}`);
     jchecked(`${C}⑧ RED (round 3): a tap 1 s into the exit's pending go() (the older document at 6 s) — the traversal went on: the older document LOADED and booted, the tap lost`,
       R.tap, !!R.tap && gateOf(R.tap.armed) && !R.tap.same && gateOf(R.tap.onApp) && R.tap.loads === 1, R.tap);
     jchecked(`${C}⑧ the shipped rules: the tap ABORTS the pending go() by the step onto the sentinel above — the page stays, re-armed (leave why input, rearm why input), the older document never loads`,

@@ -74,6 +74,8 @@ const BARE = !process.env.VIBESPACE_SUITE_BUDGET_MS;
 const WD = armWatchdog({ capMs: 840e3, env: BARE ? { ...process.env, VIBESPACE_SUITE_BUDGET_MS: '900000' } : process.env, exit: (code) => process.exit(code), pending: () => [...PENDS.values()].map((x) => `CDP ${x.method} (${((Date.now() - x.at) / 1000).toFixed(1)} s)`) });
 console.log(`watchdog: ${Math.round(WD.deadline.ms / 1000)} s (${WD.deadline.capped ? "the suite's own ceiling" : 'the budget − 30 s'}; the budget ${Math.round(WD.deadline.budgetMs / 1000)} s — ${BARE ? "a bare run: its ci.mjs row's" : "the gate's"})`);
 await hub.ready();
+/** What is left of the suite's own clock (ms), counted from the process's start: the forward measure asks it before each pair of tries. */
+const timeLeft = () => WD.deadline.ms - process.uptime() * 1000;
 
 // ── raw CDP onto the Chrome of the moment ──
 const WebSocket = require('ws');
@@ -82,8 +84,16 @@ const pend = new Map(), pageErrors = [];
 /** The older document's HTML held this long (0 = answered at once): the Fetch domain's paused requests. */
 let holdMs = 0;
 const held = [];
+// THE BROWSER'S OWN WORD (row B-0673 unit 1, 主开发 r15145; tests only): a back of the browser's steps over every entry it has MARKED as
+// skippable, and it says each mark itself, as the DevTools issue below (Audits.issueAdded). Kept with the instant it ARRIVED here:
+// Audits.enable also hands over the issues collected before it, so a count is taken between two instants of a road, never from the
+// start. Nothing here judges, and a browser that will not tell its issues is said by name («unread»), never read as a nought
+const MARK = 'NavigationEntryMarkedSkippable', marks = [];
+let marksTold = false;
+const marksIn = (a, b) => marks.filter((t) => t >= a && t < b);
 const onMessage = (d) => {
   const m = JSON.parse(d);
+  if (m.method === 'Audits.issueAdded' && m.params.issue?.details?.genericIssueDetails?.errorType === MARK) marks.push(Date.now());
   if (m.id && pend.has(m.id)) { pend.get(m.id)(m); pend.delete(m.id); PENDS.delete(m.id); }
   if (m.method === 'Page.frameNavigated' && !m.params.frame.parentId && m.params.frame.url.startsWith(ORIGIN)) { if (m.params.type === 'BackForwardCacheRestore') restores++; else appLoads++; }
   if (m.method === 'Page.frameNavigated' && !m.params.frame.parentId && m.params.type === 'BackForwardCacheRestore' && !m.params.frame.url.startsWith(ORIGIN)) auxKept.push({ t: Date.now(), url: m.params.frame.url }); // a page of the other site shown again from the cache (r5133)
@@ -106,17 +116,21 @@ const waitFor = async (expr, ms = 15000) => { const t0 = Date.now(); while (Date
 /** Chrome with the back/forward cache off or on, its first page target attached (the init scripts on it). */
 let saidBrowser = false;   // 主开发 r13124 (2) / r13136: the browser's version from its OWN answer (the suite hands it a fixed user agent: no other line shows it)
 const sayBrowser = async () => { if (saidBrowser) return; saidBrowser = true; try { const v = await (await fetch(`http://127.0.0.1:${CDP_PORT}/json/version`)).json(); console.log(`  · the browser: ${v.Browser} (its own answer, /json/version)`); } catch (e) { console.log(`  · the browser: its version unread (${e && e.message})`); } };
-const launch = async (cache) => {
-  const dir = path.join(chromeRoot, cache); fs.mkdirSync(dir, { recursive: true });
+/** `screen` (row B-0673 unit 1): { display, auth } — an X display of the CALLER's own; the browser is then HEADED on it, its toolbar there to
+ *  press (the one scrub drops the runner's display, so the caller's is set after it). None: headless, as every road of the suite.
+ *  `tag`: the profile folder's name, for a caller that starts one cache mode twice. */
+const launch = async (cache, { screen = null, tag = cache } = {}) => {
+  const dir = path.join(chromeRoot, tag); fs.mkdirSync(dir, { recursive: true });
   // B-1279 slice 3 (主开发 r11149, lane bl-ci): the browser starts through THE ONE SCRUB, handed this suite's own temp folder
-  chrome = spawn(CHROME, [...CHROME_QUIET, ...CHROME_STORE, '--headless=new', `--remote-debugging-port=${CDP_PORT}`, '--no-first-run', '--disable-gpu', '--no-sandbox', '--disable-dev-shm-usage', '--disable-background-timer-throttling',
-    ...(cache === 'off' ? ['--disable-features=BackForwardCache'] : []), '--window-size=382,580', `--user-data-dir=${dir}`, 'about:blank'], { stdio: 'ignore', env: { ...driverEnv(process.env, { runnerNames: false, tmp: SCRUB_TMP }), HOME: chromeHome } });
+  chrome = spawn(CHROME, [...CHROME_QUIET, ...CHROME_STORE, ...(screen ? ['--ozone-platform=x11', '--window-position=0,0'] : ['--headless=new']), `--remote-debugging-port=${CDP_PORT}`, '--no-first-run', '--disable-gpu', '--no-sandbox', '--disable-dev-shm-usage', '--disable-background-timer-throttling',
+    ...(cache === 'off' ? ['--disable-features=BackForwardCache'] : []), screen ? '--window-size=900,900' : '--window-size=382,580', `--user-data-dir=${dir}`, 'about:blank'], { stdio: 'ignore', env: { ...driverEnv(process.env, { runnerNames: false, tmp: SCRUB_TMP }), HOME: chromeHome, ...(screen ? { DISPLAY: screen.display, XAUTHORITY: screen.auth } : {}) } });
   let target = null;
   for (let i = 0; i < 120 && !target; i++) { try { target = (await (await fetch(`http://127.0.0.1:${CDP_PORT}/json`)).json()).find((x) => x.type === 'page'); } catch {} if (!target) await sleep(250); }
   if (!target) throw new Error('chrome never exposed a CDP page target');
   sock = new WebSocket(target.webSocketDebuggerUrl, { maxPayload: 64 * 1024 * 1024 });
   await new Promise((r) => sock.on('open', r)); sock.on('message', onMessage);
   await sayBrowser(); await cdp('Runtime.enable'); await cdp('Page.enable'); await cdp('Network.enable');
+  marksTold = await cdp('Audits.enable').then(() => true, (e) => { console.log(`  · the browser's issues are UNREAD (${e.message}): no mark below is counted`); return false; });
   await cdp('Page.addScriptToEvaluateOnNewDocument', { source: ONBOARDED_SOURCE }); // §47: a returning user — no first-run wizard
 };
 const quit = async () => {
@@ -261,44 +275,78 @@ const historyShape = async (t0) => {
   return { at: Date.now() - t0, st, browser: h ? { cur: h.currentIndex, e: h.entries.map((x) => at0(x.url)) } : null, page: page ? { cur: page.cur, e: page.e.map(([i, u, same]) => `${i}:${at0(u)}${same ? '' : '·other-doc'}`) } : null };
 };
 const answersOf = async (prev, t0) => (await (await fetch(AUX + '/answered')).json().catch(() => ({})))[new URL(prev).pathname]?.map(([t, code]) => `${code}@${t - t0}`) || [];
+/** THE MARKS AND THE STEPS in words (row B-0673 unit 1): how many times the browser said it marked an entry as skippable between the exit
+ *  and the next back, each at its ms from the exit, and before the exit; whether its listener hears at all (`heard`, markCheck); and
+ *  the browser's own index before → after each of the road's three backs (the first, the exit's, the next: two down = an entry skipped) */
+const marksWords = (m, heard) => `marked skippable by the browser: ${!m ? 'UNREAD (it would not tell its issues)' : `${m.after.length}${m.after.length ? ` (at ${m.after.join(', ')} ms)` : ''} between the exit and the next back, ${m.before.length}${m.before.length ? ` (at ${m.before.join(', ')} ms)` : ''} between the first back and the exit`}${heard ? `; its listener heard ${heard.bare} of a push with no touch, ${heard.touched} of a push after one` : ''}`;
+const indexNow = () => nav().then((n) => n.index, () => '-');   // read for the probe alone: a refusal is a dash, never the road's end
+const stepsWords = (l) => l.map(([a, b]) => `${a}→${b}`).join(', ');
+/** THE LISTENER HEARS (row B-0673 unit 1): a small page of the other site pushes an entry before any touch — the browser says ONE mark; the
+ *  same page touched before its push — NONE. It stands beside ⑦'s count, so a nought there is a nought and never a deaf listener. */
+const markCheck = async () => {
+  const pushOn = async (touch) => {
+    await cdp('Page.navigate', { url: `${AUX}/plain-mark-${++nth}` }); await sleep(600);
+    if (touch) await tapAt(191, 300);
+    const a = Date.now();
+    await evalJs("history.pushState({ mark: 1 }, ''); true"); await sleep(400);
+    return marksIn(a, Date.now()).length;
+  };
+  await phone();
+  return marksTold ? { bare: await pushOn(false), touched: await pushOn(true) } : null;
+};
+/** What the page itself is given from now on: each key and press with its instant, in the tab's sessionStorage (a page that left
+ *  cannot be asked), and a mark on this document (the exit's own back may already have left it). The forward measure's keyless tries. */
+const INPUTS = 'exit-slow.inputs';
+const inputWatch = () => evalJs(`window.__roadDoc = 1; sessionStorage.setItem('${INPUTS}', '[]'); for (const t of ['keydown', 'pointerdown', 'mousedown', 'touchstart']) addEventListener(t, () => { try { const l = JSON.parse(sessionStorage.getItem('${INPUTS}') || '[]'); l.push([t, Date.now()]); sessionStorage.setItem('${INPUTS}', JSON.stringify(l)); } catch { } }, true); true`);
+const inputRead = () => evalJs(`sessionStorage.getItem('${INPUTS}')`).then((x) => JSON.parse(x), () => null);
 /** ⑦'s probe as a hosted NOTICE (row B-0673, 主开发 r13903; lane bl-ci's green-notice seam, record 4423: a green suite's own
  *  «::notice …» stdout lines reach the job log, cut at 2000 characters) — the same facts as probeLine, the deciding ones FIRST (the
  *  204's answer, the stay, where the browser's and the page's indexes stood, where the tab went, the timed rows), the browser's whole
  *  entry list LAST, so a cut takes only its tail */
-const probeNotice = (p) => !p ? 'no probe' : [
+const probeNotice = (p, heard = null) => !p ? 'no probe' : [
   `204 answered ${p.answered.join(', ') || 'never'} ms from the exit`,
   `stay ${p.atStay.at} ms, state ${JSON.stringify(p.atStay.st)}`,
+  marksWords(p.marks, heard), `the browser's index at the three backs ${stepsWords(p.steps)}`,
   `browser at ${p.atStay.browser ? p.atStay.browser.cur : '-'} of ${p.atStay.browser ? p.atStay.browser.e.length : '-'} (before the next back ${p.beforeBack.browser ? p.beforeBack.browser.cur : '-'} of ${p.beforeBack.browser ? p.beforeBack.browser.e.length : '-'})`,
   `page at ${p.atStay.page ? p.atStay.page.cur : '-'} [${p.atStay.page ? p.atStay.page.e.join(' | ') : '-'}]`,
   `after the next back ${p.after}`, `rows ${p.rowsAt}`,
   `browser entries [${p.atStay.browser ? p.atStay.browser.e.join(' | ') : '-'}]`].join(' · ');
 /** ⑦'s probe as one printed line (no judge reads it). */
-const probeLine = (p) => !p ? 'no probe' : `the page before VibeSpace answered ${p.answered.join(', ') || 'nothing'} ms from the exit · at the stay (${p.atStay.at} ms) state ${JSON.stringify(p.atStay.st)}, the browser's entries [${p.atStay.browser ? p.atStay.browser.e.join(' | ') : '—'}] at ${p.atStay.browser ? p.atStay.browser.cur : '—'}, the page's [${p.atStay.page ? p.atStay.page.e.join(' | ') : '—'}] at ${p.atStay.page ? p.atStay.page.cur : '—'} · just before the next back (${p.beforeBack.at} ms) the browser's at ${p.beforeBack.browser ? p.beforeBack.browser.cur : '—'} of ${p.beforeBack.browser ? p.beforeBack.browser.e.length : '—'}, the page's at ${p.beforeBack.page ? p.beforeBack.page.cur : '—'} of ${p.beforeBack.page ? p.beforeBack.page.e.length : '—'} · after it the tab at ${p.after} · the rows ${p.rowsAt}`;
-/** ⑦ — G3's road onto a page that answers 204 the second time: the exit's go() cancelled; after the stay, the next back. */
-const cancelBackRoad = async () => {
+const probeLine = (p, heard = null) => !p ? 'no probe' : `${marksWords(p.marks, heard)} · the browser's index at the three backs ${stepsWords(p.steps)} · the page before VibeSpace answered ${p.answered.join(', ') || 'nothing'} ms from the exit · at the stay (${p.atStay.at} ms) state ${JSON.stringify(p.atStay.st)}, the browser's entries [${p.atStay.browser ? p.atStay.browser.e.join(' | ') : '—'}] at ${p.atStay.browser ? p.atStay.browser.cur : '—'}, the page's [${p.atStay.page ? p.atStay.page.e.join(' | ') : '—'}] at ${p.atStay.page ? p.atStay.page.cur : '—'} · just before the next back (${p.beforeBack.at} ms) the browser's at ${p.beforeBack.browser ? p.beforeBack.browser.cur : '—'} of ${p.beforeBack.browser ? p.beforeBack.browser.e.length : '—'}, the page's at ${p.beforeBack.page ? p.beforeBack.page.cur : '—'} of ${p.beforeBack.page ? p.beforeBack.page.e.length : '—'} · after it the tab at ${p.after} · the rows ${p.rowsAt}`;
+/** ⑦ — G3's road onto a page that answers 204 the second time: the exit's go() cancelled; after the stay, the next back.
+ *  `back` (row B-0673 unit 1): the hand that presses all three backs, the browser's Alt+Left unless the measure gives its own; `watch`: the
+ *  page's own count of keys and presses across them (inputWatch) — the suite asks neither. */
+const cancelBackRoad = async ({ back = browserBack, watch = false } = {}) => {
   const prev = `${AUX}/p204-${++nth}`;
   await phone();
   await cdp('Page.navigate', { url: prev }); await sleep(600);
   await loadPage(cdp, ORIGIN + '/', { bootMs: 25000 }); await afterBoot(); await tapAt(191, 300);
   await afterNavigation(cdp, () => evalJs(`location.href = '/?session=exit-slow-cancel'; true`), { bootMs: 25000, what: 'after location.href = /?session=exit-slow-cancel…' }); await afterBoot(); await tapAt(191, 300);
-  await atHome(); await browserBack(300);
-  const armed = (await toasts()).includes(TOAST);
+  await atHome(); if (watch) await inputWatch();
+  const at0th = await indexNow(), tFirst = Date.now();
+  await back(300);
+  const armed = (await toasts()).includes(TOAST), at1st = await indexNow();
   const t0 = Date.now(), k0 = auxKept.length;
-  await browserBack(100); // the exit: onto `prev`, which answers 204 — announced, then nothing
+  await back(100); // the exit: onto `prev`, which answers 204 — announced, then nothing
+  const at2nd = await indexNow();
   await sleep(4200); // past the 3 s bound (and the first toast's 2 s)
   const asked = await (await fetch(AUX + '/hits')).json().then((h) => h[new URL(prev).pathname] || 0).catch(() => 0);
-  const stayed = await evalJs(`window.__exitMark = ${t0}; ({ st: history.state, app: !!window.app })`).catch(() => null);
+  const stayed = await evalJs(`window.__exitMark = ${t0}; ({ st: history.state, app: !!window.app, doc: window.__roadDoc === 1 })`).catch(() => null);
   const atStay = await historyShape(t0);   // r13667's probe: read, never judged
   const l0 = appLoads, r0 = restores;
   const beforeBack = await historyShape(t0), answered = await answersOf(prev, t0).catch(() => []);
-  await browserBack(900); // the NEXT back
+  const tNext = Date.now();
+  await back(900); // the NEXT back
   const n = await nav();
   const same = onApp(n) && await evalJs(`window.__exitMark === ${t0}`).catch(() => false);
   const said = (await toasts()).includes(TOAST);
   const loads = appLoads - l0, restored = restores - r0;
   const rows = await diaryFrom(t0);
-  const probe = { answered, atStay, beforeBack, after: `${n.index}:${at0(n.url)}`, rowsAt: rows.filter((r) => TOLD.has(r.k)).map((r) => `${row(r)}@${r.t - t0}`).join(' ') };
-  return { prevKept: keptSince(k0, prev) ? new URL(prev).pathname : null, armed, asked, stayed, loads, restored, onApp: onApp(n), same, said, rows: told(rows), fwd: fwdTold(rows), probe };
+  const inputs = watch ? await inputRead() : null;
+  const probe = { answered, atStay, beforeBack, marks: marksTold ? { before: marksIn(tFirst, t0).map((t) => t - t0), after: marksIn(t0, tNext).map((t) => t - t0) } : null,
+    steps: [[at0th, at1st], [at1st, at2nd], [beforeBack.browser ? beforeBack.browser.cur : '-', n.index]], after: `${n.index}:${at0(n.url)}`, rowsAt: rows.filter((r) => TOLD.has(r.k)).map((r) => `${row(r)}@${r.t - t0}`).join(' ') };
+  return { prevKept: keptSince(k0, prev) ? new URL(prev).pathname : null, armed, asked, stayed, loads, restored, onApp: onApp(n), same, said, rows: told(rows), fwd: fwdTold(rows), probe,
+    ...(watch ? { inputs, popped: rows.filter((r) => r.k === 'pop' && r.t >= tNext).length } : {}) };
 };
 /** ⑧ — G7's road, the older document's HTML held 6 s; a tap 1 s into the exit's pending go(). The tap: a pointerdown and
  *  its pointerup (round 7: a tap ends in one) the page dispatches to itself on a timer set just before the back
@@ -351,4 +399,4 @@ const pendingRoad = async (kind) => {
   return { armed, joint: lastJoint, sent, answered, held: held.length - h0, outside: n.url.startsWith(AUX), onApp: onApp(n), same, st, booted, loads, restored, rows: told(rows), ptr: await ptrRead(), incidents: inc.map((x) => String(x.note || '').slice(0, 40)) };
 };
 
-export { ROUND3, ROUND6, buildRound, useBundle, realBundle, launch, quit, pageErrors, sleep, slowRoad, cancelBackRoad, probeLine, probeNotice, tapRoad, pendingRoad, TOLD, told, row, fwdTold, wt, repo, cdp, evalJs, phone, afterBoot, tapAt, ORIGIN, AUX };
+export { ROUND3, ROUND6, buildRound, useBundle, realBundle, launch, quit, pageErrors, sleep, slowRoad, cancelBackRoad, probeLine, probeNotice, tapRoad, pendingRoad, TOLD, told, row, fwdTold, wt, repo, cdp, evalJs, phone, afterBoot, tapAt, ORIGIN, AUX, nav, browserBack, markCheck, timeLeft };
