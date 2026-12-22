@@ -1454,7 +1454,7 @@ function activeSessionsPayload() {
       backend: s.backend || 'claude',
       backendSessionId: s.backendSessionId || s.claudeSessionId || null,
       sessionKey: getSessionKey(s),
-      claudeSessionId: s.claudeSessionId || null,
+      claudeSessionId: s.claudeSessionId || null, letGo: s._letGoThreads || undefined, // 主开发 r15104 (b): the threads its ended programs ran — a saved window of it that still names one is no window of that conversation
       sourceKind: s.sourceKind || null,
       agentKind: s.agentKind || 'primary',
       agentRole: s.agentRole || '',

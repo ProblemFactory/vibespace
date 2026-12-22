@@ -277,6 +277,10 @@ const conversationOf = (w) => {
 };
 /** A session entry nothing can rebuild: no conversation and no server session (the restore matches by one of them). */
 const isNameless = (w) => isSession(w) && !conversationOf(w) && !sessionOf(w);
+/** DID THIS LIVE SESSION LET THE CONVERSATION GO (主开发 r15104 (b))? A paired terminal's program ended and a new one runs in the same
+ *  terminal: the session's row lists the threads its ended programs ran (`letGo`, the server's fact) and names its own now, or none yet.
+ *  A saved window of that terminal still names the old thread until its desktop is built. A thread the terminal runs again is its own. */
+const letItGo = (s, cid) => !!s && !blank(cid) && Array.isArray(s.letGo) && s.letGo.includes(String(cid)) && String(s.backendSessionId || s.claudeSessionId || '') !== String(cid);
 /** THE LIVE SESSION A ROW'S RESTORE ATTACHES — layout.js restoreState's ladder, the ONE resolution (r9, userW inc-mw1ogdno-5jny —
  *  the r8 acceptance: the copy verdict keyed on sessionOf while the restore matched the conversation id first, so a row naming its
  *  conversation only by that id — a capture made while a resume's create was in flight — or by a stale server id beside it was
@@ -284,12 +288,15 @@ const isNameless = (w) => isSession(w) && !conversationOf(w) && !sessionOf(w);
  *  names (conversationOf; one equal to its serverSessionId is no name — a pre-2.105.2 spec's pollution) matched against a live
  *  session's (`s.backendSessionId || s.claudeSessionId`, the same backend), else its serverSessionId, else its attach recipe's
  *  serverId (a NAMELESS entry — lane layout-stale-record-sync). `live` = the sessions to match, in the server's order ({id, backend,
- *  backendSessionId | claudeSessionId}). → that session, or null. */
+ *  backendSessionId | claudeSessionId, letGo}). Before all of it (主开发 r15104 (b)): a row whose OWN session let the conversation go
+ *  (letItGo) is that terminal's window, never the one of a session that runs the old conversation now. → that session, or null. */
 function liveSessionOf(w, live) {
   if (!isSession(w)) return null;
   const list = listOf(live), spec = w.openSpec && typeof w.openSpec === 'object' ? w.openSpec : {};
   const backend = w.backend || spec.backend || 'claude', cid = conversationOf(w);
   const find = (f) => list.find((s) => s && typeof s === 'object' && f(s)) || null;
+  const own = cid ? sessionOf(w) : null, kept = own ? find((s) => String(s.id) === own && letItGo(s, cid)) : null;
+  if (kept) return kept;
   return (cid && cid !== w.serverSessionId && find((s) => (s.backend || 'claude') === backend && (s.backendSessionId || s.claudeSessionId) === cid))
     || (w.serverSessionId && find((s) => s.id === w.serverSessionId))
     || (spec.action === 'attachSession' && spec.serverId && find((s) => s.id === spec.serverId))
@@ -809,4 +816,4 @@ function desktopChanges(prev, next) {
   return out;
 }
 
-module.exports = { refusalsStanding, mergeDesktopRecord, shrinkVerdict, desktopChanges, windowIds, idOf, captureForViewport, ARRANGEMENT, PHONE_KEEPS, LAYERS, layerOf, PHONE_SHOWS, applyForViewport, arrangementFor, layerGate, sessionOf, liveSessionOf, doorSessionOf, IDENTITY, keepIdentity, keepIdentities, foreignStamp, staleVerdict, isSession, conversationOf, isNameless, namesOf, carryName, keepNames, hostOf, namedTwinIn, duplicatesOf, refusalKey, refusalStorm, stormEnd, stormSweep, STORM_MS, noteDupsLeft, chainsAgree, hasBox, carryPlace, renameMember, placeholderBoxes, PLACEHOLDER_MAX };
+module.exports = { refusalsStanding, mergeDesktopRecord, shrinkVerdict, desktopChanges, windowIds, idOf, captureForViewport, ARRANGEMENT, PHONE_KEEPS, LAYERS, layerOf, PHONE_SHOWS, applyForViewport, arrangementFor, layerGate, sessionOf, letItGo, liveSessionOf, doorSessionOf, IDENTITY, keepIdentity, keepIdentities, foreignStamp, staleVerdict, isSession, conversationOf, isNameless, namesOf, carryName, keepNames, hostOf, namedTwinIn, duplicatesOf, refusalKey, refusalStorm, stormEnd, stormSweep, STORM_MS, noteDupsLeft, chainsAgree, hasBox, carryPlace, renameMember, placeholderBoxes, PLACEHOLDER_MAX };

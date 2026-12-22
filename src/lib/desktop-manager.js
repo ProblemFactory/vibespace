@@ -13,6 +13,7 @@ import { mergeDesktopRecord, windowIds, captureForViewport, PHONE_KEEPS } from '
 import { isNameless, isSession } from './desktop-record.js'; // PURE (lane layout-stopped-window): a window never written nameless; a session window never 'unbuilt' // userW inc-mun7qjmw-iksh: a held record is a VIEW — every write merges (PURE)
 import { duplicatesOf, refusalKey, namesOf, doorSessionOf } from './desktop-record.js'; // PURE (userW inc-mw1ogdno-5jny): one conversation, one window entry; a refusal is said once; a copy by the session its door attaches (r9)
 import { conversationOf, hostOf, hasBox, placeholderBoxes } from './desktop-record.js'; // PURE (lane phone-resume-keeps-layout): a resume re-opens its row; a row with no position is drawn, never nothing
+import { letItGo, sessionOf as terminalOf } from './desktop-record.js'; // PURE (主开发 r15104 (b)): a row whose own terminal let the conversation go is no row of it
 import { withoutMembers, withMembersBack, chainSyncKey } from './chain-layout.js'; // r2 (inc-mw1ogdno-5jny): a copy that leaves takes its place in its tab group with it; r4: a kept one keeps it
 import { deferKeysOf } from './layout-model.js'; // B-4767: a desktop's deferred records wait in one slot per writer class (PURE)
 import { noteStamp } from './layout-model.js'; // lane layout-stale-record-sync: the newest server stamp seen per desktop — each write's `base` (PURE)
@@ -906,15 +907,25 @@ export class DesktopManager {
     if (desk !== this._activeId) this._dirtyDesks.add(desk);
   }
 
+  /** DID LIVE SESSION `sid` LET THREAD `cid` GO (主开发 r15104 (b); desktop-record letItGo)? Read off the hub's live list as it arrived
+   *  (sidebar `_webuiSessions`): a paired terminal's program ended there and a new one runs in it. A session the list does not hold let
+   *  nothing go. → boolean */
+  threadLetGo(sid, cid) {
+    if (!sid || !cid) return false;
+    const s = (this.app.sidebar?._webuiSessions || []).find((x) => x && String(x.id) === String(sid));
+    return !!s && letItGo(s, cid);
+  }
+
   /** THE ROW A RESUME RE-OPENS (lane phone-resume-keeps-layout, LAW 1 — userW 2026-11-05: after a hub restart his PHONE accepted «Resume
    *  all» first; each stopped conversation reopened in a NEW window, the desktops' rows were retired for it, and the phone, which owns
    *  no desktop geometry, wrote eleven desktops' records with no box): the row a held record of this page lists for the conversation
    *  (`backend` + `backendSessionId`, on `hostId` — none = this hub) — the row named `winId` first, then the desktop on show's. A held
    *  row is re-opened AS ITSELF on every viewport (session-lifecycle resumeSession): its id, box, z and tab group stay; never a second
-   *  window. → {desk, id, row} | null. */
+   *  window. A row whose own terminal runs on and let the conversation go (threadLetGo) is that terminal's window: never re-opened for
+   *  the old conversation, which gets a window of its own. → {desk, id, row} | null. */
   heldRowOf({ backend = 'claude', backendSessionId = null, hostId = null, winId = null } = {}) {
     if (!backendSessionId) return null;
-    const mine = (w) => isSession(w) && conversationOf(w) === String(backendSessionId) && (w.backend || w.openSpec?.backend || 'claude') === (backend || 'claude') && (hostOf(w) || null) === (hostId || null);
+    const mine = (w) => isSession(w) && conversationOf(w) === String(backendSessionId) && (w.backend || w.openSpec?.backend || 'claude') === (backend || 'claude') && (hostOf(w) || null) === (hostId || null) && !this.threadLetGo(terminalOf(w), backendSessionId);
     const desks = [...this._savedStates.keys()].filter((d) => d !== '__stage__' && this._desktops.some((x) => x.id === d)).sort((a, b) => (b === this._activeId) - (a === this._activeId));
     let hit = null;
     for (const desk of desks) {

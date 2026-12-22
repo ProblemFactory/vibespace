@@ -25,6 +25,7 @@ const { pickCodexThreadCandidate } = require('../ws-handler');
 const { lockCaptureWanted, captureLockId, armLockCapture, adoptCapturedId, restoredForkPending, restoredForkSource, ownsItsId, addressableId } = require('../claude-lock-capture'); // the ONE local lock capture (ws-create's create chain + this boot re-arm; the witness is the wrapper's pid)
 const { readPpid } = require('../cli-identity');
 const { restoreMarks } = require('../seen-marks.js'); // PURE (B-86d3, lane hook-seen-marks): the hook injection's seen marks come back with the session
+const { birthBindOwed } = require('../task-membership.js'); // PURE (主开发 r15104): the start's groups a session with no id of its own still owes
 const BUILD_VERSION = (() => { try { return require('../../package.json').version; } catch { return ''; } })(); // the build an intro mark must name to count as seen
 
 const { mk } = require('./lazy.js');
@@ -550,13 +551,24 @@ const recaptureIds = idRecapture();
 // THE RECORD LOSES THE ID BEFORE THE DEVICE IS ASKED AGAIN (主开发 r15081): a hub that ends between the two comes back with no id and
 // asks, never with the old one — until the write answered the conversation says it waits, so no pass of the recapture takes it earlier
 // (a write that did not land is tried again by the store, and the device is asked all the same). → true when let go
+// WHAT IT LET GO IS SAID (主开发 r15104): `_letGoThreads`, the newest last (at most LET_GO_KEPT), in the record as `letGoThreads` and in
+// the session list as `letGo` — a saved window of this session still names the old thread, and a page that reads it knows that thread is
+// this terminal's no more (src/lib/desktop-record.js letItGo); and the start's groups are owed the next thread (birthBindOwed)
+const LET_GO_KEPT = 8;
+function letGoThreadsOf(list) {
+  const l = (Array.isArray(list) ? list : []).filter((x) => typeof x === 'string' && x), out = l.filter((x, i) => l.lastIndexOf(x) === i).slice(-LET_GO_KEPT);
+  return out.length ? out : null;
+}
+const letGoPatchOf = (s) => ({ backendSessionId: null, claudeSessionId: null, letGoThreads: s._letGoThreads });
 function letGoThread(id, s, program) {
   const threadId = s && s.mode !== 'chat' ? s.backendSessionId || s.claudeSessionId : null;
   if (!threadId || !program || typeof spawnOf(s.backend || 'claude').threadBaseline !== 'function') return false;
   if ([program.cmd, ...(Array.isArray(program.args) ? program.args : [])].some((w) => String(w).includes(threadId))) return false;
   s.backendSessionId = null; s.claudeSessionId = null; delete s._codexCaptureEnded; s._codexWitness = 'waiting';
+  s._letGoThreads = letGoThreadsOf([...(s._letGoThreads || []), threadId]);
+  s._birthBind = birthBindOwed(s);   // its start's groups took the thread that ended: they are owed the next one
   require('./sent-record.js').letGo(s);
-  const lost = s.sockName && patchSessionMeta ? patchSessionMeta(s.sockName, { backendSessionId: null, claudeSessionId: null }, { durable: true }).catch(() => false) : Promise.resolve(false);
+  const lost = s.sockName && patchSessionMeta ? patchSessionMeta(s.sockName, letGoPatchOf(s), { durable: true }).catch(() => false) : Promise.resolve(false);
   lost.then(() => {
     if (activeSessions.get(id) !== s || s.backendSessionId) return;
     delete s._codexWitness;
@@ -2274,6 +2286,7 @@ function restoreSessionsBody() {
       _settingsFileGoverns: Array.isArray(meta.settingsFileGoverns) && meta.settingsFileGoverns.some((k) => typeof k === 'string') ? [...SFW.GOVERNED_KINDS] : [],   // B-8dcf item two — a governing file governs EVERY kind (batch 21's cure 3: a 2.369.410 meta holds only the kinds that stood down at its start)
       _initialGroupId: meta.taskId || null, // group spawned into; belonging is live-derived, this only covers the pre-bind window
       _initialGroupIds: spawnGroupIds(meta), // lane new-session-form: every group it was spawned into (meta `taskIds`; an older meta's one `taskId`)
+      _letGoThreads: letGoThreadsOf(meta.letGoThreads), // 主开发 r15104: the threads its ended programs ran (letGoThread)
       _poolMark: meta.poolMark && typeof meta.poolMark.pool === 'string' && /^pool-[0-9a-f]{6,32}$/.test(meta.poolMark.pool) ? { pool: meta.poolMark.pool } : null, // B-4373 unit B: the pool mark's MIRROR (its one home: src/server/pool-marks.js)
       _heldPoolMember: typeof meta.heldPoolMember === 'string' ? meta.heldPoolMember : null, // the pool member the surviving (non-hot) process holds (design-reset-credits r2)
       _poolFallback: poolFallbackOf(meta), // B-d578 F2: the record of a move onto the pool's fallback provider (its first member and model) — the surviving process stays on the fallback
@@ -2297,11 +2310,12 @@ function restoreSessionsBody() {
       _resumeLoad: wrapperLoading || null,   // r12958's named cure: the line and its Cancel stand again after a restart mid-load
     });
     session._stampOnRecord = stampOnRecordOf(meta);   // r11389: the stamp on the record, as this restore read it
+    session._birthBind = birthBindOwed(session);   // 主开发 r15104 (a): the mark is in no record — one with no id of its own yet still owes its start's groups
     applyWrapperRead(session, id, meta, R);   // B-5a4d: the kept pictures, the normalizer, the read's end — the same on the pipe re-open
     if (!session._apiKeySource && savedBuffer) { const src = lastApiKeySource(savedBuffer); if (src) billingRead.set(session, src); }   // r1487: read here, written by the backfill
     activeSessions.set(id, session);
     require('./sent-record.js').restoredFor(session);   // B-9a2e part 2: its id was reported before the restart (unless it may still change)
-    if (letGoThread(id, session, dialBridge.openedProgram?.(id)) && inHand) Object.assign(inHand.patch, { backendSessionId: null, claudeSessionId: null });   // r15077: its new program was opened before this registration (the late road writes over its record in hand)
+    if (letGoThread(id, session, dialBridge.openedProgram?.(id)) && inHand) Object.assign(inHand.patch, letGoPatchOf(session));   // r15077: its new program was opened before this registration (the late road writes over its record in hand)
     session._webuiId = id; // per-session pool link key (plan C) — the id the session is registered under
     session._spawnModel = meta.spawnModel || null; session._pickedModel = meta.pickedModel || null; session._pickedModelAt = meta.pickedModelAt || 0; Object.assign(session, require('./model-ask.js').hydratedFacts(meta)); session._servedViaFallback = restoredFallback(meta); // plan C model ladder survives restarts — and so does the classifier reroute (r3 §7)
     session._msgReachability = meta.msgReachability || null; // Channels v1 per-session reach override survives restarts
@@ -2764,6 +2778,7 @@ async function readoptOrphanKeeperSessions() {
       sockName, socketPath, buffer: '',
     });
     session._stampOnRecord = stampOnRecordOf(meta);   // r11389: the stamp on the record, as this restore read it
+    session._birthBind = birthBindOwed(session);   // r15104 (a), as the local road's
     session._normalizer = createMessageManager('claude', id);
     session._normEpoch = Date.now();
     session._convFacts = require('../conversation-facts.js').factsAdopted(); // lane conversation-facts: adopted with no sidecar read — unknown, never guessed

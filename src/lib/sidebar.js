@@ -89,6 +89,9 @@ const LIVE_SESSION_FACTS = Object.freeze({
   // B-318f (主开发 r8995, B-318f's full round (b)): what an end holding the row says — 'ending' | 'not-proven-gone' | null; the card's one
   // end sub-line draws it, so it GATES (a scalar that moves at most twice an end)
   ending: { digest: (v) => v || '' },
+  // 主开发 r15104 (b): the threads this terminal's ended programs ran ([id] | undefined). CARRIED-ONLY: no card draws it — a saved window
+  // that still names one is judged by it (desktop-manager.js threadLetGo, off the list as it arrived)
+  letGo: { digest: null },
   accountId: { digest: null }, accountName: { digest: null }, accountTail: { digest: null },
   auth: { digest: null },                             // object (source/name/poolTarget)
   todo: { digest: null },                             // object, changes per TodoWrite

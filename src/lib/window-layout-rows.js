@@ -78,10 +78,13 @@ function conversationRestore(kind) {
   return (app, ws, place, ctx = {}) => {
     const backend = ws.backend || ws.openSpec?.backend || 'claude';
     const bsid0 = ws.backendSessionId || ws.claudeSessionId || ws.openSpec?.backendSessionId;
-    const backendSessionId = kind === 'chat' ? (bsid0 && bsid0 !== ws.serverSessionId ? bsid0 : null) : bsid0;   // a chat never takes its server id for it
+    const named = kind === 'chat' ? (bsid0 && bsid0 !== ws.serverSessionId ? bsid0 : null) : bsid0;   // a chat never takes its server id for it
     // the conversation id, else the serverSessionId, else a NAMELESS entry's recipe (lane layout-stale-record-sync) — THE ONE
     // resolution every copy verdict reads too (desktop-record liveSessionOf, r9)
     const alive = ctx.liveSessionOf(ws, ctx.activeSessions);
+    // 主开发 r15104 (b): a thread the session it attaches let go (a paired terminal's ended program) names this window no more — neither
+    // its recipe nor its name; the session's own id, once known, does
+    const backendSessionId = alive && Array.isArray(alive.letGo) && alive.letGo.includes(named) ? null : named;
     if (alive) {
       const customName = app.sidebar?.getCustomName(backendSessionId || alive.backendSessionId || alive.claudeSessionId);
       // the attach CARRIES the conversation id: the window's openSpec names it before the attach answers

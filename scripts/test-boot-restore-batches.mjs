@@ -48,6 +48,8 @@
 //     CONTROLS: a resumed terminal keeps its thread; an open answered `existing` (a word no device sends yet: planted; RED: not looked
 //     at) and a refused open let nothing go. An answer about the ended program that comes after the open is dropped (RED: adopted).
 //     r15104: the recapture the let-go asks for the hub's life is declared outside the start's own scope (RED: a planted copy inside).
+//     Its three finds: the start's groups are owed the next thread and the thread let go is named, in memory and record, over a hub
+//     restart too (RED: no mark at the let-go, none after the restart, the record's word not read back).
 import fs from 'node:fs';
 import net from 'node:net';
 import path from 'node:path';
@@ -459,7 +461,7 @@ try {
     const { Mux, PROTO_VERSION } = require(path.join(REPO, 'src/agentd/mux.js')), { DeviceManager } = require(path.join(REPO, 'src/agentd/client.js'));
     const { buildRemoteExec } = require(path.join(REPO, 'src/remote-shell.js')), CS = require(path.join(REPO, CSP)), bridgeLib = require(path.join(REPO, BRG));
     const bgSrc = fs.readFileSync(path.join(REPO, BRG), 'utf8'), csSrc = fs.readFileSync(path.join(REPO, CSP), 'utf8');
-    const A = '15077000-0000-4000-8000-00000000000a', B = '15077000-0000-4000-8000-00000000000b', ID = 'sess-930-1760480930000', SOCKF = 'cw-930-1760480930000', TOK = 'attach-fixture-' + 'secret';
+    const A = '15077000-0000-4000-8000-00000000000a', B = '15077000-0000-4000-8000-00000000000b', ID = 'sess-930-1760480930000', SOCKF = 'cw-930-1760480930000', TOK = 'attach-fixture-' + 'secret', GROUPS = ['T-150770-one', 'T-150770-two'];   // the Task Groups the terminal was started in
     // the command as the dial road writes it into the attach's config (src/spawn/dial.js terminal: `sh -lc <buildRemoteExec …>`)
     const shq = (s) => `'${String(s).replace(/'/g, "'\\''")}'`;
     const cfgOf = (...words) => ({ cmd: 'sh', args: ['-lc', buildRemoteExec({ cwd: '/srv/work/app', shq, parts: ['codex', ...words.map(shq)] })] });
@@ -524,7 +526,7 @@ try {
       try {
         return (await logged(async () => {
           hub(); heldPasses(() => X.api.restoreSessions());
-          const T = { _webuiId: ID, backend: 'codex', mode: 'terminal', host: 'h1', _agentdSession: true, _dialDeviceId: 'd1', sockName: SOCKF, name: 'paired', cwd: '/srv/work/app', createdAt: 1760480930000, backendSessionId: cfg === RESUMED ? A : null, claudeSessionId: null };
+          const T = { _webuiId: ID, backend: 'codex', mode: 'terminal', host: 'h1', _agentdSession: true, _dialDeviceId: 'd1', sockName: SOCKF, name: 'paired', cwd: '/srv/work/app', createdAt: 1760480930000, backendSessionId: cfg === RESUMED ? A : null, claudeSessionId: null, _initialGroupId: GROUPS[0], _initialGroupIds: GROUPS };
           X.activeSessions.set(ID, T);
           const port = await bridge.ensure({ sid: ID, deviceId: 'd1' });
           fs.writeFileSync(path.join(d, 'sockets', SOCKF), ''); fs.writeFileSync(path.join(d, 'buffers', ID + '.json'), JSON.stringify({ mode: 'terminal' })); fs.writeFileSync(path.join(d, 'buffers', ID + '.buf'), '$ ');
@@ -532,7 +534,7 @@ try {
           const first = idNow();   // the first open lets nothing go: a new terminal has no id, a resumed one's command names it
           if (dev.opens[0]) dev.opens[0].thread = A;
           T.backendSessionId = A;   // as its create adopts it (src/ws-create.js adoptCodexThread), its record with it
-          fs.writeFileSync(recF, JSON.stringify({ webuiSessionId: ID, name: 'paired', cwd: T.cwd, backend: 'codex', mode: 'terminal', host: 'h1', agentdSession: true, dialDeviceId: 'd1', bridgePort: port, createdAt: T.createdAt, backendSessionId: A, claudeSessionId: null }));
+          fs.writeFileSync(recF, JSON.stringify({ webuiSessionId: ID, name: 'paired', cwd: T.cwd, backend: 'codex', mode: 'terminal', host: 'h1', agentdSession: true, dialDeviceId: 'd1', bridgePort: port, createdAt: T.createdAt, backendSessionId: A, claudeSessionId: null, taskId: GROUPS[0], taskIds: GROUPS }));
           let passes = [];
           let ended = true;
           if (alive) { a1.sock.destroy(); ended = await until(() => dev.kills >= 1); }   // the bridge heard its loopback die and ended the program on the device
@@ -558,10 +560,10 @@ try {
             if (gate) gate(); await until(() => clk.q.length > 0);
           }
           await step(); await step();
-          Object.assign(out, { beforePrompt: idNow(), asksBeforePrompt: dev.asks });
+          Object.assign(out, { beforePrompt: idNow(), asksBeforePrompt: dev.asks, owes: S()._birthBind || null, letGo: S()._letGoThreads || null });
           const p = dev.own.get(ID); if (p) p.thread = cfg === RESUMED ? A : B;
           for (let i = 0; i < 3 && idNow() !== B; i++) await step();
-          return Object.assign(out, { end: idNow(), recEnd: rec().backendSessionId, asks: dev.asks, patches, holdsA: [...X.activeSessions.values()].some((s) => s.backendSessionId === A || s.claudeSessionId === A) });
+          return Object.assign(out, { end: idNow(), recEnd: rec().backendSessionId, recLetGo: rec().letGoThreads || null, asks: dev.asks, patches, holdsA: [...X.activeSessions.values()].some((s) => s.backendSessionId === A || s.claudeSessionId === A) });
         }).then(({ r, lines }) => ({ ...r, said: lines.filter((l) => l.includes(`codex thread ${A} let go`)).length })));
       } finally {
         CS.armCodexWitness = arm0; CS.deviceOwnThreadAsk = ask0;
@@ -569,8 +571,10 @@ try {
       }
     };
     const formed = (x) => x.answered && x.registered && x.ended && x.open && x.opens === 2;
-    const cured = (x) => formed(x) && x.first === null && x.afterOpen === null && x.recAfterOpen === null && x.beforePrompt === null && x.asksBeforePrompt >= 1 && x.end === B && x.recEnd === B && !x.holdsA && x.said === 1 && JSON.stringify(x.patches) === JSON.stringify([{ id: null, durable: true }, { id: B, durable: true }]);
-    const asTrain = (x) => formed(x) && x.afterOpen === A && x.end === A && x.recEnd === A && x.asks === 0 && x.patches.length === 0;
+    // 主开发 r15104 (a) (b): what the let-go leaves — the start's groups owed the next thread, and the thread let go named, in memory and record
+    const OWED = JSON.stringify({ groupId: GROUPS[0], groupIds: GROUPS, by: null, follows: `codex:${A}` }), owed = (x) => JSON.stringify(x.owes) === OWED && JSON.stringify([x.letGo, x.recLetGo]) === JSON.stringify([[A], [A]]);
+    const cured = (x) => formed(x) && x.first === null && x.afterOpen === null && x.recAfterOpen === null && x.beforePrompt === null && x.asksBeforePrompt >= 1 && x.end === B && x.recEnd === B && !x.holdsA && x.said === 1 && owed(x) && JSON.stringify(x.patches) === JSON.stringify([{ id: null, durable: true }, { id: B, durable: true }]);
+    const asTrain = (x) => formed(x) && x.afterOpen === A && x.end === A && x.recEnd === A && x.asks === 0 && x.patches.length === 0 && x.owes === null && x.letGo === null && x.recLetGo === null;
     const noWord = require(M.write(BRG, anchored(bgSrc, '            if (ready.existing !== true) this._programOpened(sid, { cmd: msg.cmd, args: msg.args });\n', '', 'r15077-bridge-no-word'), 'r15077-bridge-no-word'));
     const live = await scene('reopen-live', 'live', NEW), liveR = await scene('reopen-live-red', 'live', NEW, { lib: noWord });
     ok(cured(live) && live.told >= 1, `THE ATTACH'S LOOPBACK DIED, THE HUB ALIVE (a hub that started with no survivor): the second program's command names no thread ⇒ A let go at its open (memory and record, durable, every page told), its device asked again (${live.asksBeforePrompt} asks before the prompt: none held), its first prompt's thread adopted — nothing live holds A any more`, live);
@@ -578,7 +582,7 @@ try {
     const rst = await scene('reopen-restart', 'restart', NEW), rstR = await scene('reopen-restart-red', 'restart', NEW, { lib: noWord });
     ok(cured(rst), 'THE HUB RESTARTED, the survivor registered with A from its record, then the attach came: let go, asked again, B adopted', rst);
     ok(asTrain(rstR), 'RED (the same bridge without its word): the restarted hub keeps A for the terminal that runs B — its recapture asks only for a conversation with no id', rstR);
-    const noAsk = require(M.write('src/server/boot-restore.js', anchored(brSrc, "    if (letGoThread(id, session, dialBridge.openedProgram?.(id)) && inHand) Object.assign(inHand.patch, { backendSessionId: null, claudeSessionId: null });", '', 'r15077-registration-no-ask'), 'r15077-registration-no-ask'));
+    const noAsk = require(M.write('src/server/boot-restore.js', anchored(brSrc, "    if (letGoThread(id, session, dialBridge.openedProgram?.(id)) && inHand) Object.assign(inHand.patch, letGoPatchOf(session));", '', 'r15077-registration-no-ask'), 'r15077-registration-no-ask'));
     const late = await scene('reopen-late', 'late', NEW), lateR = await scene('reopen-late-red', 'late', NEW, { BRm: noAsk });
     ok(cured(late), 'THE ATTACH CAME BEFORE THE SURVIVOR WAS REGISTERED: its registration asks the bridge which command it opened — A let go there, the restore\'s own pass asks its device, B adopted', late);
     ok(asTrain(lateR), 'RED (a registration that does not ask the bridge): the open went by unheard — A stays', lateR);
@@ -599,7 +603,15 @@ try {
     ok(formed(slow) && slow.held.formed && slow.afterOpen === null && slow.held.asks === 0 && slow.held.rec === A && slow.held.why && slow.asksBeforePrompt >= 1 && slow.end === B && slow.recEnd === B, 'THE ORDER: while the record\'s write is out the device is not asked (its record still names A) and the refusal says «not matched yet»; once it answered the device is asked, B adopted', slow);
     ok(formed(slowR) && slowR.held.formed && slowR.held.rec === A && slowR.held.asks >= 1, `RED (the ask not waiting for the write): the device asked ${slowR.held.asks} time(s) while the record still names A`, slowR);
     const btw = await scene('reopen-between', 'between', NEW);
-    ok(btw.open && btw.registered && btw.afterOpen === null && btw.back.asked === 0 && btw.back.registered && btw.back.id === null && btw.back.open && btw.opens === 2 && btw.asksBeforePrompt >= 1 && btw.end === B && btw.recEnd === B && btw.said === 1, 'A HUB THAT ENDS BETWEEN THE TWO comes back with NO id — never the old one — and asks: B adopted', btw);
+    ok(btw.open && btw.registered && btw.afterOpen === null && btw.back.asked === 0 && btw.back.registered && btw.back.id === null && btw.back.open && btw.opens === 2 && btw.asksBeforePrompt >= 1 && btw.end === B && btw.recEnd === B && btw.said === 1 && owed(btw), 'A HUB THAT ENDS BETWEEN THE TWO comes back with NO id — never the old one — and asks: B adopted; the start\'s groups are owed B again (the mark is in no record) and the thread let go is still named', btw);
+    // 主开发 r15104: what is left after the let-go, each half's red — the mark at the let-go, the mark after a restart, the record's word
+    const cutBR = (a, b, tag) => require(M.write('src/server/boot-restore.js', anchored(brSrc, a, b, tag), tag));
+    const noMark = await scene('reopen-no-mark', 'live', NEW, { BRm: cutBR("  s._birthBind = birthBindOwed(s);   // its start's groups took the thread that ended: they are owed the next one\n", '', 'r15104-no-mark') });
+    const noBack = await scene('reopen-no-mark-back', 'between', NEW, { BRm: cutBR('    session._birthBind = birthBindOwed(session);   // 主开发 r15104 (a): the mark is in no record', '    // 主开发 r15104 (a): the mark is in no record', 'r15104-no-mark-back') });
+    const noWordKept = await scene('reopen-no-letgo-word', 'between', NEW, { BRm: cutBR('      _letGoThreads: letGoThreadsOf(meta.letGoThreads),', '      _letGoThreads: null,', 'r15104-no-letgo-word') });
+    ok(noMark.end === B && noMark.owes === null && JSON.stringify(noMark.letGo) === JSON.stringify([A]), 'RED (a let-go that arms no mark — the train): B is adopted and no group of the start is owed it', noMark);
+    ok(noBack.end === B && noBack.owes === null && JSON.stringify(noBack.letGo) === JSON.stringify([A]), 'RED (a restore that does not arm it again): the hub that ended between comes back and owes nothing', noBack);
+    ok(noWordKept.end === B && noWordKept.letGo === null && !!noWordKept.owes && noWordKept.owes.follows === undefined, 'RED (the record\'s word not read back): the thread let go is forgotten, the mark follows nothing', noWordKept);
     const keepCut = require(M.write(BRG, anchored(bgSrc, 'if (ready.existing !== true) this._programOpened(', 'this._programOpened(', 'r15077-kept-as-new'), 'r15077-kept-as-new'));
     const keep = await scene('reopen-kept', 'live', NEW, { kept: true }), keepR = await scene('reopen-kept-red', 'live', NEW, { kept: true, lib: keepCut }), ref = await scene('reopen-refused', 'live', NEW, { refused: true });
     ok(asTrain(keep) && keep.said === 0, 'CONTROL (the open\'s answer says `existing`, planted: a program the device kept): nothing let go', keep);
@@ -619,6 +631,8 @@ try {
     const srv = fs.readFileSync(path.join(REPO, 'server.js'), 'utf8'), wir = fs.readFileSync(path.join(REPO, 'src/server/mounts-plugins-wiring.js'), 'utf8');
     ok(srv.includes('  sessionWordOf, keepBegins, keepSettles, dialProgramOpened,') && srv.includes('jobsWiring, openRoads, whenRoadsKnown, dialProgramOpened,') && wir.includes('whenRoadsKnown = null, dialProgramOpened = null,') && wir.includes('  onProgram: dialProgramOpened,'),
       'the wiring: server.js hands the restore\'s own dialProgramOpened to the module that makes the dial bridge, and the bridge takes it as onProgram');
+    const SAYS = 'letGo: s._letGoThreads || undefined', lists = { live: srv.split(SAYS).length - 1, active: fs.readFileSync(path.join(REPO, 'src/routes/sessions.js'), 'utf8').split(SAYS).length - 1 };
+    ok(lists.live === 1 && lists.active === 1, 'the wiring (r15104 (b)): both lists a page matches its saved windows against — the live list (server.js) and GET /api/active — say the threads let go', lists);
   }
 } catch (e) { fail++; console.error('  ✗ threw: ' + ((e && e.stack) || e)); }
 

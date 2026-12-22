@@ -959,7 +959,7 @@ function liveExtrasOf(sockName) {
   if (!s) return {};
   const pick = { host: s.host, hostName: s.hostName, keeperSid: s.keeperSid, dialDeviceId: s._dialDeviceId, bridgePort: s._bridgePort, dialReversePort: s._dialReversePort,
     modelLocked: s._modelLocked || undefined, lockedModel: s._lockedModel, lockedContext: s._lockedContext, spawnContext: s._spawnContext, agentToken: s.agentToken,
-    taskId: s._initialGroupId, taskIds: s._initialGroupIds && s._initialGroupIds.length ? s._initialGroupIds : undefined, accountId: s._accountId,
+    taskId: s._initialGroupId, taskIds: s._initialGroupIds && s._initialGroupIds.length ? s._initialGroupIds : undefined, letGoThreads: s._letGoThreads, accountId: s._accountId,
     billingHow: s._billingHow, oatRoad: s._oatRoad, oatGen: s._oatGen, heldPoolMember: s._heldPoolMember, poolPin: s._poolPin, worktree: s._worktree, worktreePath: s._worktreePath };
   return Object.fromEntries(Object.entries(pick).filter(([, v]) => v !== undefined && v !== null && v !== ''));
 }

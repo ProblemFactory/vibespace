@@ -341,6 +341,7 @@ const SESSION_NO_CARD = [
   ["_lateBurst", "a count, a lateness, kind words and a time"],
   ["_leftBehind", "process rows pid start comm and a mark"],
   ["_leftBehindLines", "said line data, process names and flags"],
+  ["_letGoThreads", "conversation ids of programs that ended"],
   ["_loadedAt", "a time in ms"],
   ["_lockedContext", "a context word"],
   ["_lockedModel", "a model name"],

@@ -740,7 +740,9 @@ export function installSessionLifecycle(App, ctx = {}) {
         const spec = winInfo._openSpec || {};
         const backendSessionId = spec.backendSessionId;
         const cwd = spec.cwd || winInfo.cwd || '';
-        if (!backendSessionId) { showToast(t('Session id not known — resume it from the sidebar'), { type: 'error' }); return; }
+        // the terminal's own server id is no conversation's (主开发 r15104 (b): the session list hands it for a terminal that names none —
+        // one whose program ended and whose new one has said nothing yet)
+        if (!backendSessionId || backendSessionId === spec.serverId) { showToast(t('Session id not known — resume it from the sidebar'), { type: 'error' }); return; }
         const name = this.sidebar?.getCustomName?.({ backend, backendSessionId }) || spec.name || winInfo.name || t('Session');
         this.resumeSession(backendSessionId, cwd, name, { // the window pressed in is the row, re-opened (r2 N1)
           mode: 'terminal', backend, backendSessionId,
@@ -2517,7 +2519,9 @@ function replayAttachSession(app, spec, { syncId } = {}) {
   // long window on remote spawns): treat it as no bsid, or the
   // re-resolution below misses on it and opens a bogus view-only
   // window (real report: remote-host session blank on other clients).
-  const bsid = (spec.backendSessionId && spec.backendSessionId !== spec.serverId)
+  // A thread the recipe's own terminal let go (主开发 r15104 (b): its program ended and a new one runs there) is no name of it either: the
+  // window shows the terminal and names no conversation until the new program's is known.
+  const bsid = (spec.backendSessionId && spec.backendSessionId !== spec.serverId && !app.desktopManager?.threadLetGo?.(spec.serverId, spec.backendSessionId))
     ? spec.backendSessionId : null;
   const live = app.sidebar?._webuiSessions || [];
   let serverId = spec.serverId;

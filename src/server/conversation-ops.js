@@ -374,8 +374,11 @@ function opsOver(getDeps) {
     for (const [id, s] of active.entries()) {
       const v = birthBindVerdict(s);
       if (!v.bind) continue;
-      const by = s._birthBind.by;
+      const { by, follows } = s._birthBind;
       s._birthBind = null;
+      // 主开发 r15104 (a): the thread this terminal ran before was let go — a group a person took THAT one out of does not take the new one
+      // (nor does a group deleted since: the store throws on its id)
+      if (follows) v.groupIds = v.groupIds.filter((g) => { try { return (D().tasks.get(g).sessions || []).includes(follows); } catch { return false; } });
       for (const groupId of v.groupIds) {   // int346: every group the create named (new-session-form's taskIds), the same writer each
         try {
           bindConversation({ webuiId: id }, groupId, by ? { kind: 'automation', key: by.key } : { kind: 'human', actBy: null },

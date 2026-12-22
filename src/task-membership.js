@@ -15,6 +15,11 @@
  *                              {none} · {wait, why} until it has its OWN id (a fork's row carries its source's until adopted)
  *                              · {bind, groupId, groupIds} — the birth group is a MEMBERSHIP, written through the one bind
  *                              writer; `groupIds` = every group the create named (`taskIds`, the order picked; int346).
+ *   birthBindOwed(s)           主开发 r15104 (a): the mark a RUNNING session with no id of its own still owes its start's groups
+ *                              (`_initialGroupIds`), or null: the one it carries; else a new one — after its machine opened a new
+ *                              program and its thread was let go (the first mark was spent on that thread), and after a hub restart
+ *                              (the mark is in no record). `follows` = the thread let go last: only a group that still holds THAT
+ *                              one takes the new (a person who took it out is not overruled) — conversation-ops settleBirthGroups.
  *   onOtherMachine(host)       B-df5f: a conversation's host / hostId names ANOTHER machine than the hub (none, '', false and
  *                              'local' are the hub) — task-groups _realHere and the /api/sessions row builder (routes/sessions).
  *   membershipCwds({cwd, realCwd, hostRealCwd, host})  B-df5f: the PAGE's cwds of a conversation (sidebar-tasks _sessionFolderMatch): its
@@ -81,6 +86,17 @@ function birthBindVerdict(s) {
   return { bind: true, groupId: want.groupId, groupIds };
 }
 
+function birthBindOwed(s) {
+  if (!s) return null;
+  if (s._birthBind) return s._birthBind;
+  const groupIds = [];
+  for (const g of [...(Array.isArray(s._initialGroupIds) ? s._initialGroupIds : []), s._initialGroupId]) if (typeof g === 'string' && g && !groupIds.includes(g)) groupIds.push(g);
+  if (!groupIds.length) return null;
+  const gone = Array.isArray(s._letGoThreads) ? s._letGoThreads[s._letGoThreads.length - 1] : null;
+  const mark = { groupId: groupIds[0], groupIds, by: null, ...(gone ? { follows: `${s.backend || 'claude'}:${gone}` } : {}) };
+  return birthBindVerdict({ _birthBind: mark, _forkRequested: s._forkRequested, backendSessionId: s.backendSessionId, claudeSessionId: s.claudeSessionId }).wait ? mark : null;
+}
+
 function membersWithout(list, keys, { exact = false } = {}) {
   const full = new Set(), bare = new Set();
   for (const k of Array.isArray(keys) ? keys : []) { const v = String(k == null ? '' : k); if (!v) continue; full.add(v); if (!exact && !v.includes(':')) bare.add(v); }
@@ -122,4 +138,4 @@ function folderOnHost(f, host) {
 const ROOT_ROW = /^(?:[^:/\s]+::)?(?:\/\.?)+$/;
 function isRootRow(p) { return ROOT_ROW.test(String(p == null ? '' : p).trim()); }
 
-module.exports = { folderOf, insideFolder, onOtherMachine, membershipCwds, birthBindVerdict, membersWithout, memberFolders, folderOnHost, isRootRow };
+module.exports = { folderOf, insideFolder, onOtherMachine, membershipCwds, birthBindVerdict, birthBindOwed, membersWithout, memberFolders, folderOnHost, isRootRow };

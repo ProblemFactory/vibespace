@@ -128,6 +128,16 @@ function conversationIdOfSession(session, meta) {
   return live || BB.conversationIdOf(meta);
 }
 
+/** THE KEY A RESUME WOULD TAKE BACK IS IN USE (主开发 r15104 (c)): a live session holds browser key `key` and runs ANOTHER conversation than
+ *  `conversationId` — or none yet. A paired terminal's process keeps the browser it started with; when its program ends and a new one
+ *  starts there, a resume of the ended program's thread found the thread's key still in that terminal's use, and two live conversations
+ *  drove one browser. A holder that runs the SAME conversation is its own restart and does not count. → the holder's session id, or null */
+function heldByAnother(activeSessions, key, conversationId) {
+  if (!activeSessions || !B.isBrowserKey(key)) return null;
+  for (const [id, s] of activeSessions) if (s && s._browserKey === key && conversationIdOfSession(s, null) !== String(conversationId || '')) return String(id);
+  return null;
+}
+
 /**
  * @param browserEnv  () => the browser-env instance (the routes' memo — the same module ws-create resolves with)
  * @param keeper      () => the profile keeper (pin ladder, cap stamp) or null
@@ -298,4 +308,4 @@ function create({ browserEnv = () => null, keeper = () => null, activeSessions =
   return { ensureBrowserKey, keylessFactOf };
 }
 
-module.exports = { create, mintKey, applyKey, conversationIdOfSession, owedWitness };
+module.exports = { create, mintKey, applyKey, conversationIdOfSession, heldByAnother, owedWitness };

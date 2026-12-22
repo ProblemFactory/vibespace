@@ -1578,6 +1578,7 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
           // changes AFTER this session started never reaches it (a default reaches a conversation only at its start)
           let spawnPinWitness = null;
           let spawnKeyNotKept = false;   // r4099: a key handed past the kept reconcile's bound — NOT KEPT: written into no record of this session (no binding)
+          let spawnKeyBeside = false;    // 主开发 r15104 (c): a key minted beside the conversation's own one, which another live session uses — decided for no conversation
           {
             const be0 = browserEnvOf();
             // r3786 (hold 3, THE START's ORDER): no conversation is handed a NEW browser before this start's reconcile of the kept folders'
@@ -1588,8 +1589,12 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
             const resumeAsk = (be0 && data.resume && data.resumeId && !data.fork) ? String(data.resumeId) : '';
             if (be0 && integrationOn && typeof be0.startKeyOrder === 'function') { try { keptOrder = await be0.startKeyOrder({ resumeId: resumeAsk }); } catch { keptOrder = null; } }
             const prior = resumeAsk ? (keptOrder ? keptOrder.prior : be0.priorKeyFor(data.resumeId)) : '';
+            // 主开发 r15104 (c): the conversation's own key while another live session uses it (a paired terminal whose program ended and which
+            // runs another conversation now) is a FORK's case: a new key for this run, its pin copied, the conversation's binding untouched
+            const priorHolder = prior ? browserKeyMod.heldByAnother(activeSessions, prior, resumeAsk) : null;
+            spawnKeyBeside = !!priorHolder;
             const bk = browserProfiles.browserKeyFor({
-              prior, resume: !!(data.resume && data.resumeId), fork: !!data.fork,
+              prior, resume: !!(data.resume && data.resumeId), fork: !!data.fork || !!priorHolder,
               mint: browserKeyMod.mintKey, // THE mint (src/server/browser-key.js — a live session's first use mints through it too, B-f7ab; the fresh-key rule lives there, identity r4)
             });
             // `cwd` is the session's own directory — the one the CLI reads
@@ -1611,7 +1616,7 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
               // relative discover row) are awaited off the loop, bounded — the profile and cap rungs below then answer as the release
               if (kp && integrationOn && typeof kp.taskGroupReadFor === 'function') { const rp = kp.taskGroupReadFor({ cwd, hostId: data.hostId || null, initialGroupId: spawnGroups[0] || null, initialGroupIds: spawnGroups }); if (rp) await rp; }
               if (kp && integrationOn) {
-                forkParentKey = (data.fork && be0) ? be0.priorKeyFor(data.forkedFromId || data.resumeId) : '';
+                forkParentKey = priorHolder ? prior : (data.fork && be0) ? be0.priorKeyFor(data.forkedFromId || data.resumeId) : '';
                 // the Task-Group rung asks the store with the facts a create has (cwd + the dialog's taskId)
                 const taskGroupDefault = kp.taskGroupDefaultFor({ cwd, hostId: data.hostId || null, initialGroupId: spawnGroups[0] || null, initialGroupIds: spawnGroups });
                 // THE verdict (the keeper's ONE helper — the B-f276 remainder, its read r2 S2: the same for a create judged now and
@@ -1620,7 +1625,7 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
                 // DOWNGRADE the ladder's own 'chosen' to that rung; then lane new-session-form — the two-column form (it sends
                 // `taskIds`) lists ONLY the profiles its groups admit, and a pick it sends is judged by the SAME verdict here
                 // (mayAttach over those groups), never added to the profile's "Who can use it" at create
-                const pinFacts = { explicit: data.browserProfileId || '', priorKey: prior, forkParentKey, taskGroupDefault, resume: !!(data.resume && data.resumeId), fork: !!data.fork };
+                const pinFacts = { explicit: data.browserProfileId || '', priorKey: prior, forkParentKey, taskGroupDefault, resume: !!(data.resume && data.resumeId), fork: !!data.fork || !!priorHolder };
                 const hint = data.spawnOriginHint && typeof data.spawnOriginHint === 'object' ? data.spawnOriginHint.browserProfile : null;
                 const formGroups = Array.isArray(data.taskIds) ? spawnGroups : null;
                 pin = kp.pinVerdictForCreate({ facts: pinFacts, hint, formGroups });
@@ -1686,7 +1691,7 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
                 // identity verify r2 (2026-09-28): a REMOTE spawn's explicit pick never writes the conversation into "Who can use
                 // it" — a session on another machine never reaches this machine's browser (the pin itself stays a preference)
                 try { require('./server/browser-keeper.js').keeper()?.setPin(bk.key, pin.profileId, { origin: pin.origin, remote: !!data.hostId }); } catch { }
-              } else if (pin.profileId && data.fork && forkParentKey && forkParentKey !== bk.key && !pin.held) {
+              } else if (pin.profileId && (data.fork || priorHolder) && forkParentKey && forkParentKey !== bk.key && !pin.held) {
                 // VERIFY S5 (2026-09-26) MAJOR: a FORK's key is NEW and the 'conversation' rung above is the PARENT's pin —
                 // copied into the keeper under the fork's key (the parent's `by`/`at` verbatim: no laundering), else the
                 // fork's Session properties say "Pinned: work" while its bare commands open a temporary browser (the pin
@@ -1709,6 +1714,7 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
               // keeper opens / joins the profile's one browser on the first bare command; a refusal names the button)
               // `resume-unknown` is the leak this ladder exists to prevent, so
               // it is SAID rather than inferred later from orphaned dirs.
+              if (priorHolder) console.log(`[browser] ${id}: resuming ${resumeAsk.slice(0, 8)}, whose browser ${prior} is in use by session ${priorHolder} — minted ${bk.key} for this run; ${prior} stays that conversation's own and comes back once that session has ended`);
               if (bk.origin === 'resume-unknown') {
                 console.warn(`[browser] ${id}: resuming ${String(data.resumeId).slice(0, 8)} but no previous browser key was recorded — minted ${bk.key} (this conversation's earlier browser, if any, is not reused)`);
                 // r3786 (hold 3): past the start's reconcile's bound — TOLD BY NAME (its code: the agent's first browser answer, the card)
@@ -2183,7 +2189,8 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
             // belongs to the id the harness will announce; `forkSourceId`
             // guards the parent) and a new session states nothing (its first
             // announced id is the one). Spread forward by every later write.
-            browserKeyFor: (session._browserKey && data.resume && data.resumeId && !data.fork) ? String(data.resumeId) : undefined,
+            // …and a key minted beside one in another live session's use (主开发 r15104 (c)) is decided for NO conversation: nothing binds it.
+            browserKeyFor: (session._browserKey && data.resume && data.resumeId && !data.fork) ? (spawnKeyBeside ? require('./server/browser-bindings.js').KEY_FOR_NONE : String(data.resumeId)) : undefined,
             // B-f7ab verify r2: a keyless spawn's WITNESS of its pin ladder's pick (+ the group cap) at the start — the late
             // key restores exactly this, never the default the user has by then (browser-key.js; PURE lateDefaultPin)
             browserPinAtStart: (!session._browserKey && spawnPinWitness) ? spawnPinWitness : undefined,

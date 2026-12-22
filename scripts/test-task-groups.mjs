@@ -20,6 +20,9 @@
 //   ③b (int346 — lane new-session-form × this lane) a New Session create naming TWO groups (`taskIds`, the order picked) is a
 //      MEMBER of both — sessions[] of each through the same bindConversation, at the same notify point (RED with either half
 //      alone: open-task-binds' mark names the first group only; new-session-form's create marks nothing)
+//   ③c (主开发 r15104 (a)) a new program under the same terminal: the start's groups are owed the thread that follows the one let go
+//      (birthBindOwed) — bound beside it; never into a group the person took the old thread out of, nor one deleted since (RED: no
+//      mark at the let-go; the rule cut)
 //   ④ the panel's own resolver (sidebar-tasks.js `_getTaskSessionKeys`, evaluated from the source) lists the opened
 //      conversation and the conversation started at the folder
 //   ⑤ the wiring pins + THE CENSUS: no hand-rolled `startsWith(<folder>.path + '/')` in a Task Group folder file (controls:
@@ -74,6 +77,13 @@ console.log('① PURE src/task-membership.js — the folder rule and the birth b
     && gateOf(same(bv({ _birthBind: { groupId: 'T-1' }, claudeSessionId: 'p', _forkRequested: true }), { wait: true, why: 'fork-source-id' }))
     && gateOf(same(bv({ _birthBind: { groupId: 'T-1' }, backendSessionId: 'th-1' }), { bind: true, groupId: 'T-1', groupIds: ['T-1'] }))
     && verdictOf(same(bv({ _birthBind: { groupId: 'T-1', groupIds: ['T-1', 'T-2'] }, backendSessionId: 'th-1' }), { bind: true, groupId: 'T-1', groupIds: ['T-1', 'T-2'] })), 'birthBindVerdict: none · wait (no own id yet / a fork still on its source\'s id) · bind (int346: every group the create named)');
+  // 主开发 r15104 (a): the mark a running session with no id of its own still owes its start's groups
+  const bo = (s) => (has('birthBindOwed') ? M.birthBindOwed(s) : 'missing'), had = { groupId: 'T-9', by: { key: 'k' } }, two = { backend: 'codex', _initialGroupId: 'T-1', _initialGroupIds: ['T-1', 'T-2'] };
+  ok([null, {}, { ...two, backendSessionId: 'th-1' }, { ...two, _initialGroupId: null, _initialGroupIds: [] }].every((s) => bo(s) === null) && bo({ ...two, _birthBind: had }) === had
+    && gateOf(same(bo(two), { groupId: 'T-1', groupIds: ['T-1', 'T-2'], by: null })) && gateOf(same(bo({ _initialGroupId: 'T-3' }), { groupId: 'T-3', groupIds: ['T-3'], by: null }))
+    && gateOf(same(bo({ ...two, claudeSessionId: 'p', _forkRequested: true }), { groupId: 'T-1', groupIds: ['T-1', 'T-2'], by: null }))
+    && verdictOf(same(bo({ ...two, _letGoThreads: ['th-a', 'th-b'] }), { groupId: 'T-1', groupIds: ['T-1', 'T-2'], by: null, follows: 'codex:th-b' })),
+    'birthBindOwed: nothing for no session, no group, or an id of its own · the mark it carries as it is · a new one over every group of the start (an older record\'s one group too; a fork on its source\'s id waits) · after a let-go it follows the thread let go last', [bo(two), bo({ ...two, _letGoThreads: ['th-a', 'th-b'] })]);
   ok(!!read('src/task-membership.js') && !/require\(|\bimport\b/.test(read('src/task-membership.js').replace(/^\s*(\/\/|\*|\/\*\*).*$/gm, '')), 'task-membership.js imports nothing (PURE — the test-architecture PURE row)');
 }
 
@@ -130,7 +140,7 @@ ok(!!birthLine && gateOf(same(birthOf({ taskId: 'T-261002-vibespace' }), { group
 ok(!!birthLine && verdictOf(same(birthOf({ taskId: 'T-a', taskIds: ['T-a', 'T-b', 'T-a', 'T-1; rm'] }), { groupId: 'T-a', groupIds: ['T-a', 'T-b'], by: null })),
   'int346: a create naming SEVERAL groups (taskIds) marks every one, in the order picked (a duplicate / junk id marks nothing)', birthLine && birthOf({ taskId: 'T-a', taskIds: ['T-a', 'T-b'] }));
 const TABLES = { backends: ['claude'], chatBackends: ['claude'], byBackend: { claude: { models: ['opus'], modelFree: true, efforts: ['high'], effortFree: true, permissionModes: ['bypassPermissions'] } } };
-function world(tgm) {
+function world(tgm, lib = OPS) {
   const activeSessions = new Map();
   const W = { activeSessions, creates: 0 };
   W.handleCreate = async (ws, data) => {   // as src/ws-create.js: the creator socket is the first client; the conversation id comes LATER
@@ -142,7 +152,7 @@ function world(tgm) {
   };
   W.spendGuard = { authorize: () => ({ ok: true, hold: 'h' }), note() { }, release() { } };
   W.getSessionKey = (s) => { const c = s.backendSessionId || s.claudeSessionId; return c ? `${s.backend || 'claude'}:${c}` : ''; };
-  W.ops = OPS.forDeps({ handleCreate: W.handleCreate, spendGuard: W.spendGuard, activeSessions, getSessionKey: W.getSessionKey, tasks: tgm, specTables: () => TABLES, WS_OPEN: 1 });
+  W.ops = lib.forDeps({ handleCreate: W.handleCreate, spendGuard: W.spendGuard, activeSessions, getSessionKey: W.getSessionKey, tasks: tgm, specTables: () => TABLES, WS_OPEN: 1 });
   W.notify = () => (typeof W.ops.settleBirthGroups === 'function' ? W.ops.settleBirthGroups() : 'missing');   // what server.js broadcastActiveSessions asks
   return W;
 }
@@ -213,6 +223,32 @@ console.log('③b (int346) THE NEW SESSION FORM × THE BIRTH BIND — a create n
   ok(verdictOf(same(tgm.groupsForSession({ sessionKey: key, cwd: '/srv/fixture/two' }).map((g) => g.id).sort(), [a.id, b.id].sort())), 'groupsForSession agrees for both WITHOUT the birth note');
   W.notify();
   ok(s._birthBind === null && tgm.get(a.id).sessions.length === 1 && tgm.get(b.id).sessions.length === 1, 'asked again ⇒ nothing more (the mark is spent)');
+}
+
+console.log('③c (主开发 r15104 (a)) A NEW PROGRAM UNDER THE SAME TERMINAL — the start\'s groups take the thread that follows the one let go');
+{
+  const FOLLOWS = "      if (follows) v.groupIds = v.groupIds.filter((g) => { try { return (D().tasks.get(g).sessions || []).includes(follows); } catch { return false; } });\n";
+  const noRule = mutantCopies('tg-r15104', ROOT).load('src/server/conversation-ops.js', anchored(read('src/server/conversation-ops.js'), FOLLOWS, '', 'follows-nothing'), 'follows-nothing');
+  // a terminal started in three groups: its first thread joins them; the person takes it out of one, one is deleted; then its program ends
+  // and a new one starts (boot-restore letGoThread: the id let go, the thread kept by name, the mark armed by birthBindOwed)
+  const run = (lib, armed = true) => {
+    const tgm = freshStore(), a = tgm.create({ title: 'Kept' }), b = tgm.create({ title: 'Taken out' }), W = world(tgm, lib), gone = 'T-261231-gone', said = [], warn = console.warn;
+    const s = { backend: 'codex', mode: 'terminal', claudeSessionId: null, backendSessionId: 'th-old', _initialGroupId: a.id, _initialGroupIds: [a.id, b.id, gone], _birthBind: { groupId: a.id, groupIds: [a.id, b.id], by: null } };
+    W.activeSessions.set('sess-7-t', s);
+    W.notify();
+    const first = [tgm.get(a.id).sessions.slice(), tgm.get(b.id).sessions.slice()];
+    tgm.unbind(b.id, 'codex:th-old');
+    s.backendSessionId = null; s._letGoThreads = ['th-old']; if (armed) s._birthBind = M.birthBindOwed(s);
+    const waits = W.notify();
+    s.backendSessionId = 'th-new';
+    console.warn = (x) => said.push(String(x)); let n; try { n = W.notify(); } finally { console.warn = warn; }
+    return { first, waits, n, said: said.length, spent: s._birthBind, a: tgm.get(a.id).sessions.slice(), b: tgm.get(b.id).sessions.slice(), lines: lines(tgm, a.id).length };
+  };
+  const r = has('birthBindOwed') ? run(OPS) : {}, rTrain = has('birthBindOwed') ? run(OPS, false) : {}, rAll = has('birthBindOwed') ? run(noRule) : {};
+  ok(gateOf(same(r.first, [['codex:th-old'], ['codex:th-old']])) && r.waits === 0 && r.n === 1 && r.said === 0 && r.spent === null && verdictOf(same(r.a, ['codex:th-old', 'codex:th-new'])) && same(r.b, []) && r.lines === 0,
+    'the next thread joins the group its terminal was started in, beside the one let go (never moved: its history stays); a group the person took the old thread out of, and one deleted since, take nothing — no line, no complaint', r);
+  ok(gateOf(same(rTrain.first, r.first)) && rTrain.n === 0 && same(rTrain.a, ['codex:th-old']), 'RED (no mark armed at the let-go — the train): the group no longer holds the live conversation of its own terminal', rTrain);
+  ok(rAll.n === 2 && same(rAll.b, ['codex:th-new']), 'RED (the rule cut): the person\'s taking out is overruled', rAll);
 }
 
 console.log('④ the panel\'s own resolver (sidebar-tasks.js, evaluated from the source) lists them');

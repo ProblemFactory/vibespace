@@ -27,6 +27,9 @@
 //     route mints one through the REAL wiring (browser-key.js → persistSessionMeta → the writeSessionMeta choke point),
 //     bound to THAT conversation, and its next Terminate → Resume spawns on the same key.
 //
+//   ③b (主开发 r15104 (c)) a conversation resumed while ANOTHER live session still uses its browser key (that session's process ran it
+//     before) gets a new key for that run; its binding stays, and it has its own browser back once the other session has ended.
+//
 // HEAVY TIER since B-f4cb (it boots a server — THE TIER RULE in ci.mjs), and deterministic: a free port, a scratch worktree with its own
 // data/, a scratch HOME (a spawned server can only discover what lives under
 // its own home — 2026-09-09's 79,533-row lesson), a FAKE `agent-browser` on
@@ -357,9 +360,9 @@ console.log('\n③ a resume whose CLI announces a DIFFERENT conversation id (the
   const metaOf = (conv, webuiId) => { const m = metaFor(conv); return m && m.meta.webuiSessionId === webuiId ? m : null; };
   const bindF = path.join(wt, 'data', 'browser-env', 'bindings.json');
   const bindingOf = (conv) => { try { return JSON.parse(fs.readFileSync(bindF, 'utf8')).byConversation?.[conv]?.key || ''; } catch { return ''; } };
-  const create = async (reqId, resumeId) => {
+  const create = async (reqId, resumeId, mode = 'chat') => {
     const before = msgs.filter((m) => m.type === 'created').length;
-    ws.send(JSON.stringify({ type: 'create', backend: 'claude', mode: 'chat', cwd: ROOT, cols: 80, rows: 24, reqId, resume: true, resumeId, ignoreNoConvo: true }));
+    ws.send(JSON.stringify({ type: 'create', backend: 'claude', mode, cwd: ROOT, cols: 80, rows: 24, reqId, resume: true, resumeId, ignoreNoConvo: true }));
     await until(() => msgs.filter((m) => m.type === 'created').length > before || msgs.some((m) => m.type === 'error' && m.reqId === reqId), 20000);
     const err = msgs.find((m) => m.type === 'error' && m.reqId === reqId) || null;
     const made = msgs.filter((m) => m.type === 'created');
@@ -453,7 +456,31 @@ console.log('\n③ a resume whose CLI announces a DIFFERENT conversation id (the
         await sleep(800);
         ok(bindingOf(X) === kX && bindingOf(Y) === kY, `after a second implicit fork both bindings are unchanged (${X.slice(0, 8)}… → ${bindingOf(X)}, ${Y.slice(0, 8)}… → ${bindingOf(Y)})`);
         ok(implicitLines() === 2 && !/refused to move the browser binding|refused to bind conversation/.test(journal), `the choke point said it once more for the new session (${implicitLines()} lines) and the belt was never reached`);
-        await killAndWait(sC, Y);
+
+        // ③b (主开发 r15104 (c)) THE KEY IN USE: session C runs Y and its process keeps X's browser. X is resumed WHILE C lives (a terminal:
+        // the fake announces nothing, the record names X) — the resume took X's key too, two live conversations on one browser. Now this
+        // run gets a new key, X's binding stays, and X has its own browser back once C has ended.
+        const besideLines = () => (journal.match(new RegExp(`\\[browser\\] sess-\\d+-\\d+: resuming ${X.slice(0, 8)}, whose browser ${kX} is in use by session ${sC} — minted bk-[0-9a-f]{8} for this run`, 'g')) || []).length;
+        const c4 = await create('i4', X, 'terminal');
+        if (ok(!c4.err && !!c4.created, `session D created as a resume of ${X.slice(0, 8)}… while session C (which runs ${Y.slice(0, 8)}…) holds its key (${c4.err ? 'error: ' + JSON.stringify(c4.err).slice(0, 160) : c4.created?.sessionId})`)) {
+          const sD = c4.created.sessionId;
+          await until(() => !!metaOf(X, sD)?.meta?.browserKey, 8000);
+          await until(() => !!envOf(sD)?.AGENT_BROWSER_SESSION, 5000);
+          const mD = metaOf(X, sD)?.meta || {}, kD = mD.browserKey || '';
+          ok(gateOf(!!envOf(sC)) && gateOf(/^bk-[0-9a-f]{8}$/.test(kD)) && kD !== kX && kD !== kY && envOf(sD)?.AGENT_BROWSER_SESSION === 'vs-' + kD && envOf(sC)?.AGENT_BROWSER_SESSION === 'vs-' + kX,
+            `THE FINDING: with session C still running, session D's process has a browser of its own (${envOf(sD)?.AGENT_BROWSER_SESSION || 'none'}), not session C's vs-${kX}`);
+          await sleep(800);
+          ok(mD.browserKeyFor === 'no conversation' && bindingOf(X) === kX && bindingOf(Y) === kY && besideLines() === 1 && !/refused to move the browser binding|refused to bind conversation/.test(journal),
+            `its record says the key was decided for no conversation, ${X.slice(0, 8)}… stays bound to ${kX} (${bindingOf(X)}), and the journal says it once by ids (${besideLines()} line) — by the rule, never the store's belt`);
+          await killAndWait(sC, Y); await killAndWait(sD, X);
+          const c5 = await create('i5', X, 'terminal');
+          if (ok(!c5.err && !!c5.created, `session E created as a resume of ${X.slice(0, 8)}… after both ended (${c5.err ? 'error: ' + JSON.stringify(c5.err).slice(0, 160) : c5.created?.sessionId})`)) {
+            const sE = c5.created.sessionId;
+            await until(() => !!envOf(sE)?.AGENT_BROWSER_SESSION, 5000);
+            ok(envOf(sE)?.AGENT_BROWSER_SESSION === 'vs-' + kX && besideLines() === 1, `${X.slice(0, 8)}… has its own browser back (${envOf(sE)?.AGENT_BROWSER_SESSION || 'none'})`);
+            await killAndWait(sE, X);
+          }
+        } else await killAndWait(sC, Y);
       }
     }
   }

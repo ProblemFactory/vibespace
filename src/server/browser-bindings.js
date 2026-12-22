@@ -329,6 +329,11 @@ function keyDecidedFor(meta) {
   const v = meta && typeof meta === 'object' ? meta.browserKeyFor : '';
   return typeof v === 'string' && v ? v : '';
 }
+/** A KEY DECIDED FOR NO CONVERSATION (主开发 r15104 (c)): a resume whose conversation's own key another live session still used got a new
+ *  one for this run. Its record states this word as `browserKeyFor`, so no road binds the new key (the choke point, the start's records,
+ *  the rebuild — all judge by bindableIdOf): the conversation keeps its own key, and its next resume after the other session has ended
+ *  gets that one back. Never a conversation's id (a space stands in it). */
+const KEY_FOR_NONE = 'no conversation';
 
 function create({ dataDir, log = console, listMetas = null, execFileImpl = null } = {}) {
   if (!dataDir) throw new Error('browser-bindings: dataDir required');
@@ -421,7 +426,7 @@ function create({ dataDir, log = console, listMetas = null, execFileImpl = null 
   function noteUnbound(meta, tag) {
     const sid = conversationIdOf(meta);
     const decided = keyDecidedFor(meta);
-    if (!sid || !decided || decided === sid) return false;
+    if (!sid || !decided || decided === sid || decided === KEY_FOR_NONE) return false;   // no conversation: said at the create (ws-create), never an implicit fork
     const k = String(tag || '') + '\0' + sid;
     if (announced.has(k)) return false;
     announced.add(k);
@@ -569,4 +574,4 @@ function create({ dataDir, log = console, listMetas = null, execFileImpl = null 
 function landedNow(file) { try { const W = writerOf(); if (!W.pending(file)) return true; const r = W.flushSync([file]); return !r.deferred && !r.left.some((x) => x.file === file); } catch { return false; } }
 /** a NEW PROCESS's view of `file` (suites: the next start after a kill) — the document forgotten, read again at its next call */
 function _forgetDocument(file) { DOCS.delete(file); JUDGES.delete(file); }   // …and the start's records read again
-module.exports = { create, onLift, landedNow, _forgetDocument, BINDINGS_SHAPE, conversationIdOf, bindableIdOf, keyDecidedFor, FILE_NAME, DIR_REL, MAX_BINDINGS, REFUSAL_METRIC, SHARE_METRIC, IMPLICIT_FORK_METRIC };
+module.exports = { create, onLift, landedNow, _forgetDocument, BINDINGS_SHAPE, conversationIdOf, bindableIdOf, keyDecidedFor, KEY_FOR_NONE, FILE_NAME, DIR_REL, MAX_BINDINGS, REFUSAL_METRIC, SHARE_METRIC, IMPLICIT_FORK_METRIC };

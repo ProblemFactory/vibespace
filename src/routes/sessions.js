@@ -1049,6 +1049,7 @@ function setup(ctx) {
         backendSessionId: s.backendSessionId || s.claudeSessionId || null,
         sessionKey: getSessionKey(s),
         claudeSessionId: s.claudeSessionId || null,
+        letGo: s._letGoThreads || undefined,   // 主开发 r15104 (b): as the live list's (server.js activeSessionsPayload) — a page's restore matches its saved rows against THIS list
         sourceKind: s.sourceKind || null,
         agentKind: s.agentKind || 'primary',
         agentRole: s.agentRole || '',

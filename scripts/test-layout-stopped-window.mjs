@@ -69,6 +69,9 @@
 //      a GONE window's row says so and the list is drawn again, a window REBUILT under the same id is revealed — each with its RED
 //      (the release's rekeyWindow, followRekey without its re-patch, insideWindow by stamp alone, the release's row tap); it runs
 //      after the mutant helpers it builds the REDs with
+//   §A4 (主开发 r15104 (b)) a thread a paired terminal let go (its program ended, a new one runs there) is no name of the terminal's
+//      window: a press on its card with that desktop unbuilt resumes it in a window of its own, the saved row comes back as the
+//      terminal naming no thread (by its recipe and with none), the exited terminal's Resume asks for no server id — each with its RED
 import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
@@ -307,7 +310,8 @@ async function loadLifecycle(over = null) {   // `over`: a copy's text in the mo
   const src = over || fs.readFileSync(path.join(LIB, 'session-lifecycle.js'), 'utf8');
   const map = {};
   for (const m of src.matchAll(/^import\s*\{([^}]*)\}\s*from\s*'([^']+)';/gm)) { (map[m[2]] = map[m[2]] || new Set()); for (const n of m[1].split(',').map((s) => s.trim().split(/\s+as\s+/)[0]).filter(Boolean)) map[m[2]].add(n); }
-  const special = { t: 'export const t = (s) => s;', stripCwdHostLabel: 'export const stripCwdHostLabel = (c) => c;', attachSlab: "export const attachSlab = () => 'floor';", resumeSpawnPick: "export const resumeSpawnPick = () => ({ value: undefined, origin: 'none' });", uiRow: 'export const uiRow = () => ({});', legacyIdFor: "export const legacyIdFor = (b, id) => ((b || 'claude') === 'claude' ? id : null);", viewIdFor: "export const viewIdFor = (b, id) => 'view-' + id;", terminalOnly: 'export const terminalOnly = () => false;', carriedGeometry: 'export const carriedGeometry = (g) => g;', backendFeatureCaps: 'export const backendFeatureCaps = () => ({});' };
+  const special = { t: 'export const t = (s) => s;', stripCwdHostLabel: 'export const stripCwdHostLabel = (c) => c;', attachSlab: "export const attachSlab = () => 'floor';", resumeSpawnPick: "export const resumeSpawnPick = () => ({ value: undefined, origin: 'none' });", uiRow: 'export const uiRow = () => ({});', legacyIdFor: "export const legacyIdFor = (b, id) => ((b || 'claude') === 'claude' ? id : null);", viewIdFor: "export const viewIdFor = (b, id) => 'view-' + id;", terminalOnly: 'export const terminalOnly = () => false;', carriedGeometry: 'export const carriedGeometry = (g) => g;', backendFeatureCaps: 'export const backendFeatureCaps = () => ({});',
+    registerWindowType: 'export const registerWindowType = (r) => { (globalThis.__lswTypes || (globalThis.__lswTypes = {}))[r.type] = r; };' };   // §A4: the windows' replays, as the module registers them (the last one loaded)
   const STUBS = {};
   for (const [p, names] of Object.entries(map)) STUBS[p] = [...names].map((n) => special[n] || `export const ${n} = function () { return null; };`).join('\n').replace(/export const (ChatView|TerminalSession) = function \(\) \{ return null; \};/g, 'export class $1 {}');
   const r = await esbuild.build({ stdin: { contents: "export { installSessionLifecycle } from './session-lifecycle.js';", resolveDir: LIB, sourcefile: 'entry.js', loader: 'js' }, bundle: true, write: false, format: 'esm', platform: 'neutral', logLevel: 'silent',
@@ -1867,6 +1871,65 @@ await section('§A3 (主开发 r13606 S1 / S3): A REFILLED HELD ROW IS NO ROW OF
   const hr = hid(LM), hd = hid(LmNoDead);
   ok(gateOf(hr.kept && !hr.closed) && verdictOf(!hd.kept && hd.closed),
     '§A3 a DESKTOP NOT ON SHOW: a record of it from before the end lists the fork\'s row — the ended fork\'s window there is never re-keyed (closed and rebuilt as the source); RED (the dead view\'s rule reading it, in a copy): closed', { real: hr, red: hd });
+});
+
+await section('§A4 (主开发 r15104 (b)): A THREAD A TERMINAL LET GO IS NO NAME OF ITS WINDOW — a paired terminal\'s program ended, a new one runs in it; its saved row still names the old thread', async () => {
+  const A = CID(4), S = 'sess-term-20000', S2 = 'sess-own-20001', DR = require(MODEL), J2 = (x) => JSON.parse(J(x)), KEPT = 'Named by the person';
+  const row = (o = {}) => ({ winId: 'win-term-1', title: NAMES[4], type: 'terminal', isMinimized: false, isMaximized: false, gridBounds: GB(1), zIndex: 7050,
+    openSpec: { action: 'attachSession', serverId: S, backend: 'codex', backendSessionId: A, sessionKey: 'codex:' + A, name: NAMES[4], cwd: CWD(4), mode: 'terminal', hostId: null },
+    backend: 'codex', backendSessionId: A, serverSessionId: S, cwd: CWD(4), ...o });
+  const term = { id: S, name: 'paired', cwd: CWD(4), mode: 'terminal', backend: 'codex', backendSessionId: null, claudeSessionId: null, letGo: [A] };   // the terminal in the hub's live list after the let-go
+  const own = { id: S2, name: NAMES[4], cwd: CWD(4), mode: 'chat', backend: 'codex', backendSessionId: A, claudeSessionId: null };                          // the old thread, resumed elsewhere
+  const names = (k) => (String(k && k.backendSessionId ? k.backendSessionId : k).includes(A) ? KEPT : null);
+  // PURE: which live session let which thread go, and the live session a saved row is
+  const bare2 = row({ openSpec: undefined }), RUNG = '  if (kept) return kept;\n', DRx = MUT.load('src/lib/desktop-record.js', anchored(read('src/lib/desktop-record.js'), RUNG, '', 'let-go-own-session'), 'let-go-own-session');
+  ok([[term, A], [{ ...term, backendSessionId: 'th-b' }, A]].every((x) => DR.letItGo(...x) === true)
+    && [[{ ...term, letGo: undefined }, A], [{ ...term, backendSessionId: A }, A], [term, 'th-c'], [term, null], [null, A]].every((x) => DR.letItGo(...x) === false),
+    '§A4 letItGo: a thread on the session\'s list while it runs another one, or none yet — never one it runs again, one not listed, no thread, no session');
+  const which = (lib, w, list) => (lib.liveSessionOf(w, list) || {}).id || null;
+  ok(which(DR, bare2, [own, term]) === S && which(DR, bare2, [term, own]) === S && which(DR, bare2, [own]) === S2 && which(DR, bare2, [own, { ...term, letGo: undefined }]) === S2 && verdictOf(which(DRx, bare2, [own, term]) === S2),
+    '§A4 liveSessionOf: the row is its own terminal\'s while that one runs, whoever runs the old thread now; the terminal gone, or nothing let go: the thread\'s, as before. RED (the rung cut): the terminal\'s row becomes a second window of the old thread');
+
+  // THE PRESS on the old thread's card, the terminal's desktop not built on this page: the REAL resumeSession over the real managers
+  const install = await loadLifecycle(), acts = globalThis.__lswTypes.chat.actions;
+  class Life {} install(Life); const proto = Life.prototype;
+  const DmX = (await import(pathToFileURL(MUT.write('src/lib/desktop-manager.js', anchored(read('src/lib/desktop-manager.js'), ' && !this.threadLetGo(terminalOf(w), backendSessionId);', ';', 'held-row-let-go'), 'held-row-let-go', { esm: true })).href)).DesktopManager;
+  const press = (Dm, live = term) => {
+    const requests = [], shown = [];
+    const W = world({ records: { 'desk-w': [], 'desk-p': [row()], 'desk-r': [] }, active: 'desk-w', Dm, extra: { _hideWelcome() {}, _buildTitleMeta: () => ({}), _hostLabel: () => '', _getBackendSessionDefaults: () => ({}), _closeSidebarOnMobile() {} } });
+    for (const k of ['resumeSession', 'createSession', '_windowPending', '_placeCarried', '_reopenWin', '_reopenedAs', '_attachInRow', '_closeSecondView', '_markResume', '_closeFenced', '_fenceSays', '_winIs', '_pendingResumeWin']) if (proto[k]) W.app[k] = proto[k].bind(W.app);   // stale-pins: kept — session-lifecycle's own methods, as §1b's
+    W.app.ws.request = (msg) => { requests.push(msg); return () => {}; };
+    W.dm.revealHeld = (id, desk) => { shown.push([id, desk]); return true; };
+    Object.assign(W.app.sidebar, { getSessionConfig: () => ({}), _getSessionTasks: () => [], _webuiSessions: [live],
+      _allSessions: [{ sessionId: A, backendSessionId: A, backend: 'codex', status: 'stopped', cwd: CWD(4) }, { sessionId: live.backendSessionId || S, backendSessionId: live.backendSessionId || S, webuiId: S, webuiMode: 'terminal', backend: 'codex', status: 'live', cwd: CWD(4) }] });
+    W.app.resumeSession(A, CWD(4), NAMES[4], { mode: 'chat', backend: 'codex', backendSessionId: A });
+    return { creates: requests.filter((m) => m.type === 'create' && m.resumeId === A).length, shown, wins: [...W.wins.values()].map((w) => [w.id === 'win-term-1', w._desktopId]), row: W.dm._savedStates.get('desk-p').windows.map((w) => [w.winId, w.serverSessionId]) };
+  };
+  const p1 = press(DM), p1x = press(DmX), p2 = press(DM, { ...term, backendSessionId: A, letGo: undefined });
+  const TERM_ROW = J([['win-term-1', S]]);
+  ok(p1.creates === 1 && !p1.shown.length && gateOf(J(p1.row) === TERM_ROW) && verdictOf(J(p1.wins) === J([[false, 'desk-w']])), '§A4 THE PRESS: the old thread is resumed in a window of its own on the desktop on show; the terminal\'s row stays as it is', p1);
+  ok(p1x.creates === 0 && J(p1x.shown) === J([['win-term-1', 'desk-p']]), '§A4 RED (the held row\'s reader without the rule): the press goes to the terminal that let the thread go, and nothing is resumed', p1x);
+  ok(p2.creates === 0 && J(p2.shown) === J([['win-term-1', 'desk-p']]), '§A4 CONTROL (a terminal that runs the thread): the press shows that terminal, as before', p2);
+
+  // THE WINDOW COMES BACK by its recipe (the replay) and with none (the terminal's layout row): the terminal, its window naming no thread
+  const replay = (over, list) => { const out = []; over({ sidebar: { _webuiSessions: list, getCustomName: names }, desktopManager: { threadLetGo: (s, c) => DM.prototype.threadLetGo.call({ app: { sidebar: { _webuiSessions: list } } }, s, c) },
+    attachSession: (sid, name, cwd, o) => { out.push([sid, name, o.backendSessionId || null]); return {}; }, viewSession: (sid) => { out.push(['view', sid]); return {}; } }, J2(row().openSpec), { syncId: 'win-term-1' }); return J(out); };
+  // one copy with both rules of the module cut (the replay's, the exited terminal's): each leg below reads its own
+  const cutReplay = anchored(read('src/lib/session-lifecycle.js'), ' && !app.desktopManager?.threadLetGo?.(spec.serverId, spec.backendSessionId))', ')', 'replay-let-go');
+  class LifeX {} (await loadLifecycle(anchored(cutReplay, 'if (!backendSessionId || backendSessionId === spec.serverId) {', 'if (!backendSessionId) {', 'exited-own-id')))(LifeX); const actsX = globalThis.__lswTypes.chat.actions;
+  ok(replay(acts.attachSession, [own, term]) === J([[S, NAMES[4], null]]) && replay(acts.attachSession, [own]) === J([[S2, KEPT, A]]) && verdictOf(replay(actsX.attachSession, [own, term]) === J([[S, KEPT, A]])),
+    '§A4 THE REPLAY of the saved recipe attaches the terminal and names no thread (once the terminal is gone the old thread\'s own session is attached, as before); RED (the rule cut): the terminal\'s window carries the old thread\'s name and id', { real: replay(acts.attachSession, [own, term]), red: replay(actsX.attachSession, [own, term]) });
+  const rowsOf = async (f) => (await import(pathToFileURL(f).href)).LAYOUT_ROWS.terminal, ROWS = 'src/lib/window-layout-rows.js';
+  const back = (kind, lib, list) => { const out = []; kind.restore({ sidebar: { getCustomName: names }, attachSession: (sid, name, cwd, o) => { out.push([sid, name, o.backendSessionId || null]); return { id: 'w' }; } }, bare2, () => {},
+    { activeSessions: list, allSessions: [], liveSessionOf: lib.liveSessionOf, hostOf: () => null, savedWindowName: () => null, collectStopped() {}, placeholder() {} }); return J(out); };
+  const rowT = await rowsOf(path.join(REPO, ROWS)), rowX = await rowsOf(MUT.write(ROWS, anchored(read(ROWS), 'alive && Array.isArray(alive.letGo) && alive.letGo.includes(named) ? null : named;', 'named;', 'row-let-go'), 'row-let-go', { esm: true }));
+  ok(back(rowT, DR, [own, term]) === J([[S, 'paired', null]]) && back(rowT, DR, [{ ...term, letGo: undefined }]) === J([[S, KEPT, A]]) && back(rowX, DR, [own, term]) === J([[S, KEPT, A]]),
+    '§A4 THE RESTORE of a row with no recipe does the same (control: nothing let go — the thread is named, as before); RED (its rule cut): named by the old thread', { real: back(rowT, DR, [own, term]), red: back(rowX, DR, [own, term]) });
+
+  // THE EXITED TERMINAL's RESUME: a recipe whose thread is the terminal's own server id (the list's stand-in for «none») resumes nothing
+  const exited = (P, cid) => { const resumed = [], w = { id: 'win-term-1', _openSpec: { ...row().openSpec, backendSessionId: cid } }, tt = { dispose() {} };
+    P._wireTerminalWindow.call({ sidebar: { getCustomName: () => null }, settings: { get: () => null }, sessions: new Map(), updateTaskbar() {}, _checkWelcome() {}, resumeSession: (id) => resumed.push(id) }, w, tt, S, { backend: 'codex' }); tt.onSessionExited(); return J(resumed); };
+  ok(exited(proto, A) === J([A]) && exited(proto, S) === '[]' && verdictOf(exited(LifeX.prototype, S) === J([S])), '§A4 THE EXITED TERMINAL\'S RESUME resumes the thread its window names, and says «not known» for one that names none; RED (the rule cut): it asks for a conversation called by the server\'s own id');
 });
 
 console.log(fail ? `\n${fail} FAILED (${pass} passed)` : `\nALL PASS (${pass})`);
