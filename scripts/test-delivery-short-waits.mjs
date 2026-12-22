@@ -37,9 +37,9 @@
 //   W14 a write that hangs again and again is moved aside each time and SAID ONCE, until one of its landings is quick. RED: said every time
 //   W15 a claim that FAILED names a code, else the error's NAME, never its message. RED: the message — a path in the journal
 //   W16 WHERE THE TAKE-BACK (B-0ec4) AND THIS LAW MEET: a bare wake's message is gone at the last door, and what came during the resume is claimed
-//      THERE — a second claim, under the same law: not on disk in time, nothing is posted and no turn is asked for, everything that claim took is
-//      given back, and the words go at the next chance, once. REDS: that claim's answer not read — the frame leaves over an unstamped file; its
-//      releases not kept — the words stay claimed by a hand-over that ended
+//      THERE — a second claim, under the same law: on disk, ONE post; not on disk in time, nothing is posted and no turn is asked for, what it took in
+//      the park and the list is given back, and once the disk answers the next hand-over posts both once, or the parked report goes by itself. REDS:
+//      that claim's answer not read — the frame leaves over an unstamped file; its releases not kept — the words stay claimed by a hand-over that ended
 // A HEALTHY phase runs with the writer's clock slowed (its 500 ms pass in ten seconds of this machine's time), so a loaded machine misses no
 // bound the leg did not place; a wait runs out only over a hold the leg placed and lifts itself, the clock run ten times faster meanwhile.
 // door-budget: none — this suite JUDGES the bounds that helper widens, over writers of its own.
@@ -259,6 +259,7 @@ console.log('W5 a parked entry\'s claim not on disk posts nothing; on disk, it p
       const w0 = r.waits(PARK).length, a = await hand(), waits = r.waits(PARK).length - w0;
       const first = { code: a && a.code, posted: r.posts.length - n0, stamp: r.posts.length > n0 ? r.posts[r.posts.length - 1].park.filter((e) => e.ho).length : null, parked: r.deliver.retryEntries(C).length, claimed: r.deliver.retryEntries(C).filter((e) => e.ho).length, listed: r.deliver.stashEntries(C).filter((e) => !e.ho).length };
       const said = r.said.filter((l) => /still being retried is not on disk within .* nothing is posted/.test(l)).length;
+      await until(() => r.stand.applied(PARK).includes('hold'));   // the thread meets the hold when it comes to that write, on a loaded machine after the claim's 150 ms
       await r.lift(PARK);
       let b = null; for (let k = 0; k < 60; k++) { b = await hand(); if (!b || b.ok || b.code !== 'claim_not_saved') break; }   // a loaded machine may miss the claim's 150 ms: the press again, as a person's
       await r.landed();
@@ -556,8 +557,8 @@ console.log('W15 a claim that failed names a code or the error\'s name, never it
 console.log('W16 what came while a bare wake was resumed: its claim, made at the last door, not on disk posts nothing either');
 {
   const REPORT = 'a report that came meanwhile', MESSAGE = 'a message that came meanwhile';
-  const run = async (S, { pressed = true } = {}) => {
-    const group = { waiting: 1 }, r = rig({ S, groups: { reportsForTurn: () => ({ pending: Array.from({ length: group.waiting }, () => ({ made: 'up' })), unread: 0 }) } });
+  const run = async (S, { held = true, pressed = true } = {}) => {
+    const group = { waiting: 1 }, r = rig({ S, ...(held ? {} : { claimLandMs: 8000 }), groups: { reportsForTurn: () => ({ pending: Array.from({ length: group.waiting }, () => ({ made: 'up' })), unread: 0 }) } });
     try {
       // a peer's message with a wake: nothing stashed, its words in the group's log — a BARE claim; then the resume, and while it ran the message
       // was taken back by its sender, a delivery was parked and a message stashed: both were told this start hands them over
@@ -565,10 +566,11 @@ console.log('W16 what came while a bare wake was resumed: its claim, made at the
       r.goLive(C); group.waiting = 0;
       await r.park(C, REPORT); r.deliver.stashFor(C, msg(MESSAGE)); await r.landed();
       const parked = r.deliver.retryEntries(C).length, n0 = r.posts.length, t0 = r.turns.asked;
-      r.stand.clearApplied(PARK); r.hold(PARK);   // PLACED: the write of the claim made at the last door held
-      const w0 = r.waits(PARK).length, a = await r.view.handOverWake(C, cl, { reason: 'peer-message', lead: 'a made-up message' }), waits = r.waits(PARK).length - w0;
-      const first = { code: a && a.code, posted: r.posts.length - n0, turns: r.turns.asked - t0, stamp: r.posts.length > n0 ? r.posts[r.posts.length - 1].park.filter((e) => e.ho).length : null, parked: r.deliver.retryEntries(C).length, claimed: r.deliver.retryEntries(C).filter((e) => e.ho).length, listed: r.deliver.stashEntries(C).filter((e) => !e.ho).length };
-      const formed = bare && parked === 1 && r.stand.applied(PARK).includes('hold');
+      r.stand.clearApplied(PARK); if (held) r.hold(PARK);   // PLACED: the write of the claim made at the last door held
+      const w0 = r.asked.length, a = await r.view.handOverWake(C, cl, { reason: 'peer-message', lead: 'a made-up message' }), waits = r.asked.length - w0;
+      const first = { code: a && a.code, posted: r.posts.length - n0, turns: r.turns.asked - t0, stamp: r.posts.length > n0 ? r.posts[r.posts.length - 1].park.filter((e) => e.ho).length : null, parked: r.deliver.retryEntries(C).length, claimed: r.deliver.retryEntries(C).filter((e) => e.ho).length, listed: r.deliver.stashEntries(C).filter((e) => !e.ho).length, going: r.view.inFlight(C) };
+      if (!held) { await r.landed(); const p = r.posts[r.posts.length - 1]; return { formed: bare && parked === 1, waits, first, both: !!p && p.text.includes(REPORT) && p.text.includes(MESSAGE), left: rowsOf(r.dir, PARK, C).length + r.deliver.stashEntries(C).length }; }
+      const formed = bare && parked === 1 && await until(() => r.stand.applied(PARK).includes('hold'));   // waited for: on a loaded machine the thread comes to that write after the claim's 150 ms
       await r.lift(PARK);
       let b = null;
       if (pressed) for (let k = 0; k < 60; k++) { const again = r.view.claimForWake(C); b = again.ok ? await r.view.handOverWake(C, again, { reason: 'job-notification' }) : again; if (!b || b.ok || b.code !== 'claim_not_saved') break; }   // a loaded machine may miss the claim's 150 ms: asked again
@@ -579,13 +581,14 @@ console.log('W16 what came while a bare wake was resumed: its claim, made at the
     } finally { r.end(); }
   };
   PLANTS.clear();
-  const [w, own, x, y] = await Promise.all([run(SH), run(SH, { pressed: false }),
+  const [w, own, z, x, y] = await Promise.all([run(SH), run(SH, { pressed: false }), run(SH, { held: false }),
     run(copyOf(SP, [[SINCE_UNSAVED, `        if (unsavedSince && ${MARK('W16')}) return unsavedSince;   // the copy`]], 'the last door\'s claim not read')),
     run(copyOf(SP, [[SINCE_KEPT, `        ${MARK('W16r')}; prep = claimed.prep = { ...since, releases: [] };\n`]], 'the last door\'s claim never given back'))]);
-  if (!w.formed || !own.formed) ok(false, 'W16 NOT FORMED: no bare claim, no parked report, or the placed hold never applied', { w, own });
+  if (!w.formed || !own.formed || !z.formed) ok(false, 'W16 NOT FORMED: no bare claim, no parked report, or no write of a claim made at the last door met the placed hold', { w, own, z });
   else {
+    ok(z.first.posted === 1 && z.first.turns === 1 && z.first.stamp === 1 && z.both && z.left === 0 && !z.first.going, `W16 the claim made at the last door on disk: ONE post carries both (${z.first.posted}), the claim in the park's file at that post (${z.first.stamp}), nothing left (${z.left})`, z);
     ok([w, own].every(({ first: f, waits }) => f.code === 'claim_not_saved' && f.posted === 0 && f.turns === 0 && waits === 0), `W16 the claim made at the last door not on disk: refused by name (${w.first.code}), nothing posted (${w.first.posted}), no turn asked of the spend gate (${w.first.turns}); the loop never waited (${w.waits})`, { w, own });
-    ok([w, own].every(({ first: f }) => f.parked === 1 && f.claimed === 0 && f.listed === 1), `W16 …and all it took is given back: the parked report unclaimed (${w.first.claimed} claimed), the message waiting (${w.first.listed})`, { w, own });
+    ok([w, own].every(({ first: f }) => f.parked === 1 && f.claimed === 0 && f.listed === 1 && !f.going), `W16 …and what it took is given back: the parked report unclaimed (${w.first.claimed} claimed), the message waiting (${w.first.listed}), no hand-over left under way`, { w, own });
     ok(w.again.ok && w.again.posts === 1 && w.again.report === 1 && w.again.message === 1 && w.again.stamp === 1 && w.again.listed === 0 && w.again.left === 0, `W16 the storage answers, the next hand-over: ONE post carries both (${w.again.posts}), its claim in the park's file at that post (${w.again.stamp}), nothing left`, w);
     ok(own.again.report === 1 && own.again.left === 0 && own.again.message + own.again.listed === 1, `W16 the storage answers and nobody asks: the parked report goes at its own next attempt, once (${own.again.report}); the message waits for the next turn or went with it, never both (${own.again.listed} waiting, ${own.again.message} gone)`, own);
   }
