@@ -13,7 +13,8 @@
 //     reader without the transcript over the head; the helpers' steps left in the head; a start only the head holds, by its row or by an older
 //     wrapper's line, not asked.
 //   ④ A CRASH: the head and the next life's ring do not meet — the transcript fills the hole, every turn once, the messages that waited when it opened
-//     too, each landed at its place. REDS: the hole left; the waiting ones not looked for; a peer's message not known.
+//     too, each landed at its place. REDS: the hole left; the waiting ones not looked for; a peer's message not known. THE SAME CRASH WITH THE TRANSCRIPT
+//     KEPT FROM PAST THE HOLE ON (主开发 r15545): they are landed by the records alone. REDS: not landed («Queued» for good); each rule taken out.
 //   ⑤ THE LAWS of the kept head for this store (record 4586's): 0600, removed at the end and by the age sweep, none written for an ended
 //     conversation, in no export, no synchronous read on the loop, a failed keep held whole and said; the wrapper's file bound.
 // Run: node scripts/test-agy-kept-head.mjs
@@ -292,14 +293,15 @@ console.log('— ④ a crash: the head and the next ring do not meet');
   // the crash's journal: turns 20 to 129; in turn 77 the person sent ten messages while the agent was working — they waited in the wrapper's queue and ran
   // one after another, as data/bin/agy-wrapper.js records it. The hub's last cut falls among those runs: bubbles stand above the hole that run in it
   const CRASH = 130, Q0 = 77, QN = 87;
-  const waitsNow = (i, ts) => rec(i, { kind: 'queue_changed', items: ts.map((t) => ({ id: `q${t}`, msgId: `m${t}`, preview: `question ${t}`, text: `question ${t}`, ts: T0, kind: 'user', from: null })), turn_id: null, fresh: true });
-  const runs = (i, t) => ['prompt_start', 'written'].map((kind) => rec(i, { kind, promptId: `p${t}`, queueId: `q${t}`, msgId: `m${t}` })), ends = (i, t) => rec(i, { kind: 'prompt_end', promptId: `p${t}`, stopReason: 'end_turn', error: null });
+  const waitsNow = (i, ts, turn = null) => rec(i, { kind: 'queue_changed', items: ts.map((t) => ({ id: `q${t}`, msgId: `m${t}`, preview: `question ${t}`, text: `question ${t}`, ts: T0, kind: 'user', from: null })), turn_id: turn, fresh: true });
+  const runs = (i, t, queueId = `q${t}`) => ['prompt_start', 'written'].map((kind) => rec(i, { kind, promptId: `p${t}`, queueId, msgId: `m${t}` })), ends = (i, t) => rec(i, { kind: 'prompt_end', promptId: `p${t}`, stopReason: 'end_turn', error: null });
   const upTo = (from, to) => Array.from({ length: Math.max(0, to - from + 1) }, (_, k) => from + k);
   const crashText = upTo(FROM, CRASH - 1).map((t) => {
     const i = 4 * t, [ask, begins, ...rest] = journalOf(CONV3, t, t === 25 ? { call: { title: 'invoke_subagent', kind: 'other', rawInput: { TypeName: 'self', Role: 'reviewer' } } } : {});
-    if (t < Q0 || t > QN) return textOf([ask, begins, ...rest, ...(EXTRA[t] || [])]);
-    const sent = t === Q0 ? upTo(Q0 + 1, QN).flatMap((q) => [asks(q, i + 1), waitsNow(i + 1, upTo(Q0 + 1, q))]) : [];
-    return textOf([...(t === Q0 ? [ask] : [waitsNow(i, upTo(t + 1, QN))]), ...runs(i, t), begins, ...sent, ...rest, ends(i + 3, t)]);
+    if (t < Q0 || t > QN) return textOf([ask, ...runs(i, t, null), begins, ...rest, ...(EXTRA[t] || []), ends(i + 3, t)]);
+    const sent = t === Q0 ? upTo(Q0 + 1, QN).flatMap((q) => [asks(q, i + 1), waitsNow(i + 1, upTo(Q0 + 1, q), `p${Q0}`)]) : [];
+    const [start, written] = runs(i, t, t === Q0 ? null : undefined), rest0 = t > Q0 && t < QN ? [waitsNow(i, upTo(t + 1, QN), `p${t}`)] : [];   // the wait's facts are said again as the turn starts
+    return textOf([...(t === Q0 ? [ask] : [waitsNow(i, upTo(t + 1, QN))]), start, ...rest0, written, begins, ...sent, ...rest, ends(i + 3, t)]);
   }).join('');
   const queued = (mm) => mm.messages.filter((m) => m.queueState === 'queued').length;
   const dir = dirOf('crash'), sid = 'sess-agy-crash', one = lifeOf(CONV3, sid, dir); one.feed(crashText); await one.s._headChain; HD.endLife(one.s);   // no stop: what the ring held past the head is handed nowhere
@@ -317,11 +319,23 @@ console.log('— ④ a crash: the head and the next ring do not meet');
     try { await readerOf(L, { B }).rawAsync(); } finally { Object.assign(AS, real); on = false; HD.endLife(L.s); }
     return { turns: new Set(met).size, handed, kept: B.historyOf(L.s).steps.length };
   };
-  const PASS = /await yieldTurn\(\); try \{/, paced = await turnsOf('crash-turns'), heaped = await turnsOf('crash-heaped', M.load('src/agy-backfill.js', anchored(src('src/agy-backfill.js'), PASS, 'try {', 'heaped', { count: 4 }), 'heaped'));
+  const PASS = /await yieldTurn\(\); try \{/, paced = await turnsOf('crash-turns'), heaped = await turnsOf('crash-heaped', M.load('src/agy-backfill.js', anchored(src('src/agy-backfill.js'), PASS, 'try {', 'heaped', { count: 5 }), 'heaped'));
   ok(paced.turns === 4 && heaped.turns < 4 && paced.handed > 0 && paced.handed <= 2 * (hole.to - hole.from), `the hole, the steps before, the starts asked, the cards: ${paced.turns} passes in ${paced.turns} turns of the loop (RED, no turn between: ${heaped.turns}); the hole's ${paced.handed} steps and calls are drawn, not the ${paced.kept} kept`, { paced, heaped });
-  const WAITING = 'waiting: [...waits.values()]', blind = bfCopy(WAITING, 'waiting: []', 'nobody-waited'), d3 = dirOf('crash-blind'); fs.copyFileSync(path.join(dir, `${sid}.head`), path.join(d3, 'sess-crash-blind.head'));
+  const LANDS = 'await yieldTurn(); try { this._all = landDropped(this._session, this._all); } catch { /* the same */ }';
+  const WAITING = 'waiting: [...waits.values()]', blind = M.load('src/agy-backfill.js', anchored(anchored(src('src/agy-backfill.js'), WAITING, 'waiting: []', 'nobody-waited'), LANDS, '', 'nobody-waited'), 'nobody-waited'), d3 = dirOf('crash-blind'); fs.copyFileSync(path.join(dir, `${sid}.head`), path.join(d3, 'sess-crash-blind.head'));
   const doubled = lifeOf(CONV3, 'sess-crash-blind', d3, { buffer: ring }), RD = await readWhole(doubled, { B: blind }), RDr = reach(RD.mm, CRASH - 1); HD.endLife(doubled.s);
   ok(!RDr.order && RDr.drawn > CRASH && queued(RD.mm) === RDr.drawn - CRASH, `RED (the ones that waited not looked for): ${RDr.drawn - CRASH} messages drawn twice, the first bubble of each «Queued» for good`, { RDr, queued: queued(RD.mm) });
+  // THE BOUND (主开发 r15545): agy's transcript has outgrown what is kept of it, the hole's steps with it — the messages that waited there are landed by the records alone
+  const kept40 = (more = '', tag = 'short-store') => { const text = anchored(src('src/agy-backfill.js'), 'const HISTORY_MAX_BYTES = 16 * 1024 * 1024;', 'const HISTORY_MAX_BYTES = 20 * 1024;', tag); return M.load('src/agy-backfill.js', more ? anchored(text, more, '', tag) : text, tag); };
+  const shortOf = async (B, tag) => {
+    const d = dirOf(tag), id = `sess-${tag}`; fs.copyFileSync(path.join(dir, `${sid}.head`), path.join(d, `${id}.head`));
+    const L = lifeOf(CONV3, id, d, { buffer: ring }), { got: g } = await hearing(() => readWhole(L, { B })); HD.endLife(L.s);
+    const shown = g.mm.messages.map((m) => (m.role === 'user' ? Number((/^question (\d+)$/.exec(wordsOf(m)) || [])[1]) : NaN)).filter(Number.isFinite);
+    return { from: B.historyOf(L.s).steps[0].idx, queued: queued(g.mm), rises: shown.every((t, i) => i === 0 || t > shown[i - 1]), waited: upTo(Q0 + 1, QN).every((t) => shown.filter((x) => x === t).length === 1), n: shown.length };
+  };
+  const landed = await shortOf(kept40(), 'crash-short'), afloat = await shortOf(kept40(LANDS, 'short-store-red'), 'crash-short-red');
+  ok(landed.from > hole.to && landed.queued === 0 && landed.rises && landed.waited, `agy's record kept from step ${landed.from} on, past the hole: the ${QN - Q0} messages that waited stand each once, in order, at the hole, none «Queued»`, landed);
+  ok(afloat.queued > 0 && !afloat.rises && afloat.n === landed.n, `RED (no landing by the records): ${afloat.queued} of them «Queued» at the bottom at every whole read`, afloat);
   // a life later the hole stands inside the head itself
   const LATER = UNTIL + 70, more = turnsText(CONV3, CRASH, LATER); two.feed(more); fs.appendFileSync(storeFile(CONV3), linesOf(UNTIL, LATER, 200)); stop(); HD.endLife(two.s);
   const three = lifeOf(CONV3, sid, dir, { buffer: ringOf(more) }), later = await readWhole(three), R6 = reach(later.mm, LATER - 1); HD.endLife(three.s);
@@ -402,6 +416,64 @@ console.log('— ④ a crash: the head and the next ring do not meet');
   const reds = []; for (const [why, B, n] of WITHOUT) reds.push({ why, is: (await filledBy(B, ROWS[n][1])).map(wordOf).join(' '), want: ROWS[n][2], drawn: await shown(B, n) });
   ok(back[0].split('Message from reviewer').length === 2 && !back[0].includes('Queued') && back[1].includes('a12, Interrupted, the last'), 'as a page draws them: a message put back by a Stop and sent again takes its own step and no other\'s; a stop\'s «Interrupted» stands below its turn\'s last reply', back);
   ok(reds.every((x) => x.is !== x.want) && !reds[0].drawn.includes('Message from reviewer') && !reds[4].drawn.includes('Message from reviewer') && reds[5].drawn.includes('a2, Interrupted'), `RED, each rule taken out (${WITHOUT.map((x) => x[0]).join(' · ')}): another\'s message is drawn nowhere; «Interrupted» stands above the turn's replies`, reds.filter((x) => x.is === x.want).concat(reds.slice(0, 1), reds.slice(4)));
+  // A LANDING NO RECORD KEEPS (主开发 r15545), by the records alone: the same words. `[m2]@x` = a listing made while x's turn ran (none: the turn that runs there, or none);
+  // a prompt's queueId is its message's when a listing named it, null when it was typed while nothing ran — as data/bin/agy-wrapper.js writes the two. `=` = the list as it was
+  const lostOf = (row) => {
+    const seen = new Set(), over = new Set(); let turn = null;
+    return row.split(' ').map((w, i) => {
+      const [word, on] = w.split('@'), r = word === 'session' ? rec(i, { kind: 'session', sessionId: Q, how: 'load' }) : recordOf(word, i);
+      if (r.kind === 'queue_changed') { r.turn_id = on ? `p-${on}` : turn; for (const x of r.items) seen.add(x.msgId); }
+      else if (r.kind === 'prompt_start') { turn = r.promptId; if (!r.msgId) delete r.queueId; else if (seen.has(r.msgId)) r.queueId = `q-${r.msgId}`; }
+      else if (r.kind === 'prompt_end') { turn = null; over.add(r.promptId); }
+      else if (r.kind === 'not_written' && over.has(`p-${r.msgId}`)) { r.promptId = `p-${r.msgId}`; if (!seen.has(r.msgId)) r.queueId = null; }
+      return r;
+    });
+  };
+  const lostWord = (r) => (r.kind === 'session' ? 'session' : wordOf(r)), landedBy = (B, row) => { const recs = lostOf(row), out = B.landDropped(sessionOf(Q), recs); return out === recs ? '=' : out.map(lostWord).join(' '); };
+  const H1 = `${HEAD0} m1 [m1] 2`, LOST = [
+    ['a prompt typed after the hole: the queue was empty', `${H1} 9 10 )x! m2 (m2 +m2 12`, `${H1} [] +m1 9 10 +p-x )x m2 (m2 +m2 12`],
+    ['the same with no end kept', `${H1} m2 (m2 +m2 9`, `${H1} [] +m1 m2 (m2 +m2 9`],
+    ['a list made in a later turn names it no more', `${H1} 9 m2 [m2]@x 10 )x! [] (m2 +m2 12`, `${H1} [] +m1 9 m2 [m2] 10 +p-x )x [] (m2 +m2 12`],
+    ['a list made between two turns names it no more; another waits on', `${HEAD0} m1 [m1] f1 [m1,f1] 2 )m0 [f1] 9 )m1 [] (f1 +f1 12`, `${HEAD0} m1 [m1] f1 [m1,f1] 2 )m0 [f1] +m1 9 +p-m1 )m1 [] (f1 +f1 12`],
+    ['its own start is kept', `${H1} )m0 [] (m1 9 )m1! m2 (m2 +m2 12`, `${H1} )m0 [] (m1 +m1 9 )m1 m2 (m2 +m2 12`],
+    ['taken off the list in the turn that listed it: taken back', `${H1} 9 m2 [m2] 10 )m0 [] (m2 +m2 12`, `${H1} 9 m2 -m1 [m2] 10 )m0 [] (m2 +m2 12`],
+    ['a list still names it', `${H1} 9 m2 [m1,m2]@x 10`, '='],
+    ['no prompt yet after it left the list: the live end', `${H1} )m0 []`, '='],
+    ['…nor after the hole\'s own turn', `${H1} 9 )x`, `${H1} 9 +p-x )x`],
+    ['listed while the next prompt was made ready', `${HEAD0} )m0 m2 m1 [m1]@m2 (m2 +m2 5`, '='],
+    ['stopped before it was written: its leaving is kept', `${H1} )m0 [] )m1! ~m1 m2 (m2 +m2 5`, '='],
+    ['another process', 'session m0 (m0 +m0 1 m1 [m1] 2 session m2 (m2 +m2 9', '='],
+    ['an older wrapper, which says no «written»', 'm0 ( 1 m1 [m1] 2 9 m2 [m2]@x 10 ) ( 12', '='],
+    ['put back while nothing ran, and listed again further down', `${HEAD0} )m0 m1 m2 [m2]@m1 ~m2 []@m1 )m1! ~m1 [m1] m3 (m3 [m1]@m3 +m3 5`, '='],
+    ['a list made while the next prompt was made ready names it no more', `${H1} m2 m3 [m3]@m2 (m2 [m3]@m2 +m2 9`, `${H1} [] +m1 m2 m3 [m3] (m2 [m3] +m2 9`],
+    ['two waited: in the order of the last list', `${HEAD0} m1 [m1] f1 [f1,m1] 2 9 )x m2 (m2 +m2 12`, `${HEAD0} m1 [m1] f1 [f1,m1] 2 [m1] +f1 [] +m1 9 +p-x )x m2 (m2 +m2 12`],
+    ['a conversation\'s first «session», inside its first turn', 'm0 (m0 +m0 m1 [m1] session 1 9 )x m2 (m2 +m2 12', 'm0 (m0 +m0 m1 [m1] session 1 [] +m1 9 +p-x )x m2 (m2 +m2 12'],
+  ];
+  const lost = LOST.map(([name, row, want]) => ({ name, want, is: landedBy(BF, row) })), whole8 = ROWS.map(([name, row]) => { const r = BF.fillHoles(sessionOf(Q), lostOf(row)); return { name, same: BF.landDropped(sessionOf(Q), r) === r, is: BF.landDropped(sessionOf(Q), r).map(lostWord).join(' ') }; });
+  ok(lost.every((x) => x.is === x.want), `where a message landed when no record says it (${lost.map((x) => x.name).join(' · ')})`, lost.filter((x) => x.is !== x.want));
+  ok(whole8.every((x) => x.same), `the ${ROWS.length} lists above, their holes filled: nothing more is landed in them`, whole8.filter((x) => !x.same));
+  const seen = (B, n) => draw(B.landDropped(sessionOf(Q), lostOf(LOST[n][1]))).messages.map((m) => wordsOf(m).replace(/\n/g, ' ') + (m.queueState ? ` (${m.queueState})` : '')).join(', '), none = { landDropped: (s, r) => r };
+  const SHOWN = [seen(BF, 0), seen(BF, 2), seen(BF, 4), seen(BF, 5)], R5b = [seen(none, 0), seen(none, 4), seen(none, 5)];
+  ok(SHOWN[0] === 'go on, a1, a2, and the second, a9, a10, Interrupted, first words, a12' && SHOWN[1] === 'go on, a1, a2, and the second, a9, a10, Interrupted, first words, a12' && SHOWN[2] === 'go on, a1, a2, and the second, a9, Interrupted, first words, a12' && /and the second \(removed\)/.test(SHOWN[3]) && !SHOWN.join().includes('queued'), 'as a page draws them: each at the hole or at its own turn, none «Queued», a stop said; the one taken back «Removed»', SHOWN);
+  ok(R5b.every((x) => x.includes('and the second (queued)')) && R5b[0].endsWith('(queued)'), 'RED (the records as they are): the message sent long ago is «Queued» for good, the last thing on the page', R5b);
+  const RULES = [
+    ['the queue was empty', 'r.queueId === null && list.turn !== r.promptId ? ahead(own) : null', 'null', 0], ['…when the prompt was taken, not when it started', 'r.queueId === null && list.turn !== r.promptId', 'r.queueId === null', 9],
+    ['the hole\'s place', 'land(id, w.at || w.hole || empty)', 'land(id, w.at || empty)', 0], ['its own start', "if (id === own) w.at = { i, side: 'after', turn: r.promptId || null };\n        else if", 'if', 4], ['the turn that listed it', 'turn && turn === list.turn', 'false', 5],
+    ['a landing or leaving kept further down', '.filter(([id]) => !(last.get(id) > i))', '', 10], ['another process', 'if (sid && sid === r.sessionId) waits.clear();', '', 11], ['…of the same conversation, seen before', 'if (sid && sid === r.sessionId) waits.clear();', 'waits.clear();', 16], ['the older wrapper', 'if (!says) waits.delete(id);   // the drawing lands it there\n        else ', '', 12],
+    ['the end that is told nowhere', '!begun.has(r.promptId) && !told.has(String(r.promptId))', 'false', 0], ['only before another prompt', 'else w.at = w.hole || there;', 'else land(id, there);', 7],
+    ['a list that names it again further down', ', ...itemsOf(r).map(idOf)]', ']', 13], ['a turn still in its waits', 'taken.has(turn) && !begun.has(turn) ? ahead(taken.get(turn)) : ', '', 14], ['the order of the last list', '{ waits.delete(id); waits.set(id, {}); }', 'waits.set(id, {});', 15]];
+  const without = RULES.map(([why, from, to, n], k) => ({ why, row: LOST[n][0], want: LOST[n][2], is: landedBy(bfCopy(from, to, `lost-${k}`), LOST[n][1]) }));
+  ok(without.every((x) => x.is !== x.want), `RED, each rule taken out (${without.map((x) => x.why).join(' · ')})`, without.filter((x) => x.is === x.want));
+  // THE KEPT STEPS BEGIN INSIDE THE HOLE: agy's record is kept from step 5 on, the step of the message that waited (4) is gone, its answer is not
+  const CUT = [['its own step is gone, its answer kept', `${H1} 14 )x! m4 (m4 +m4 16 17`, `${H1} [] +m1 5 #6 7 #8 9 #10 11 12 #13 14 )x m4 (m4 +m4 16 17`],
+    ['the one behind it has its step', `${HEAD0} m1 [m1] f1 [m1,f1] 2 14 )x m4 (m4 +m4 16 17`, `${HEAD0} m1 [m1] f1 [m1,f1] 2 [f1] +m1 [] 5 +f1 7 #8 9 #10 11 12 #13 14 )x m4 (m4 +m4 16 17`]];
+  const cutBy = async (B) => {
+    if (!B.historyOf(sessionOf(Q))) await B.warmHistory(Q, { session: sessionOf(Q) });
+    const e = B.historyOf(sessionOf(Q)), all = e.steps; e.steps = all.filter((s) => s.idx >= 5);
+    try { return CUT.map(([name, row, want]) => { const r = B.landDropped(sessionOf(Q), B.fillHoles(sessionOf(Q), lostOf(row))); return { name, want, is: r.map(lostWord).join(' '), drawn: draw(r).messages.map(wordsOf).join(', ').replace(/\n/g, ' ') }; }); } finally { e.steps = all; }
+  };
+  const inCut = await cutBy(BF), late = await cutBy(bfCopy('{ records = landDropped(session, records, cut); at = records.map(stepOf); }', '{ }', 'cut-unknown')), below = (x) => x.drawn.indexOf('and the second') > x.drawn.indexOf('a5');
+  ok(inCut.every((x) => x.is === x.want && !below(x)) && inCut[0].drawn.includes('a14, Interrupted') && late.every(below), `agy's record is kept from inside the hole on (${inCut.map((x) => x.name).join(' · ')}): the message stands above its answer; RED (landed after the hole is filled): below it`, { inCut: inCut.filter((x) => x.is !== x.want || below(x)), late });
 }
 
 console.log('— ⑤ the laws of the kept head, for this store');

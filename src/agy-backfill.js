@@ -409,6 +409,8 @@ function historyOf(session) {
   const id = convIdOf(session), e = id && historyCache.get(id);
   return e && e.account === accountOf(session) ? e : null;
 }
+/** the step of conversation `conv` a record names, or NaN */
+const stepIn = (conv) => (r) => { const u = r && r.kind === 'update' && r.update, id = u ? String(u.messageId || u.toolCallId || '') : ''; return id.startsWith(`${conv}:`) ? Number(id.slice(conv.length + 1)) : NaN; };
 const idOf = (r) => (r && r.msgId ? String(r.msgId) : '');
 const itemsOf = (r) => (r && r.kind === 'queue_changed' && Array.isArray(r.items) ? r.items : []);
 const lists = (items, id) => !!id && items.some((x) => idOf(x) === id);
@@ -434,15 +436,19 @@ const leftBy = (r) => (!r ? [] : r.kind === 'not_written' ? [idOf(r)] : r.kind =
  *  message landed here: its «written» carries no promptId, the drawing forgets the turn it had, and a turn stopped after it, with no bubble there, says no
  *  «Interrupted» (the drawing is shared with the other agents of its protocol).
  *  THE BOUND of «its history has no hole»: once agy's transcript has outgrown the HISTORY_MAX_BYTES kept, the steps of a hole in the head are no longer
- *  among the kept ones; nothing is owed, the list is returned as it stands, and the messages that waited there are «Queued» at the bottom at every whole read
+ *  among the kept ones; nothing is owed and the list is returned as it stands — the messages that waited there are landed by the records alone (`landDropped`)
  *  Nothing to fill ⇒ the same list. PURE over the kept steps */
 function fillHoles(session, records) {
   const e = historyOf(session), conv = convIdOf(session);
   if (!e || !e.steps.length) return records;
-  const stepOf = (r) => { const u = r && r.kind === 'update' && r.update, id = u ? String(u.messageId || u.toolCallId || '') : ''; return id.startsWith(`${conv}:`) ? Number(id.slice(conv.length + 1)) : NaN; };
-  const at = records.map(stepOf), named = new Set(at);
+  const stepOf = stepIn(conv);
+  let at = records.map(stepOf); const named = new Set(at);
   const owed = e.steps.filter((s) => s.type === 'PLANNER_RESPONSE' && s.content && !named.has(s.idx)).map((s) => s.idx);
   if (!owed.length) return records;
+  // THE KEPT STEPS BEGIN INSIDE A HOLE (agy's transcript outgrew what is kept of it): a message whose own step is gone is landed at that hole by the records
+  // first (`landDropped`), or it would stand below its own answer
+  const cut = at.findIndex((n) => n >= e.steps[0].idx), above = at.slice(0, Math.max(0, cut)).reduce((m, n) => (n > m ? n : m), -1);
+  if (above >= 0 && above + 1 < e.steps[0].idx && owed[0] < at[cut]) { records = landDropped(session, records, cut); at = records.map(stepOf); }
   // the kept steps, walked once and in order (each stands above the one before it); `calls` = the calls whose row is not met yet: a row's call stands in an
   // earlier step (conversationRecords' own pairing), and only a hole's steps are drawn — all of them, for one hole, held the loop 200 ms (r15469 (e))
   let k = 0; const calls = [], callOf = new Map();
@@ -543,6 +549,77 @@ function placesOf(gap, between, { waiting, listed, says }) {
   return places;
 }
 
+/** A MESSAGE THAT WAITED AND WHOSE LANDING NO RECORD KEEPS (主开发 r15545): agy's record of a hole's steps is gone (its transcript outgrew the
+ *  HISTORY_MAX_BYTES kept) or was not read, `fillHoles` fills nothing, and the messages that waited there stayed «Queued» at the bottom at every whole read.
+ *  The records kept say it all the same, by the wrapper's own order (data/bin/agy-wrapper.js: taken off the list, its prompt_start, «written»; nothing else
+ *  runs between, a leaving is a record of its own). One a kept listing named has LANDED when another prompt starts or ends and, before that,
+ *    · a listing named it no more — its landing stands right after that one (a list made between two turns), or in the hole (made inside a later turn);
+ *    · or a prompt started that never waited itself (`queueId` null): the wrapper takes such a one with its queue empty, so an older listing is stale;
+ *    · or its own prompt_start is kept, its «written» not — right after it.
+ *  Taken off the list inside the very turn that listed it, it did not run: it was taken back. THE HOLE's place is known by an end whose start and «written»
+ *  are told nowhere: the widest jump of the step numbers above that end; the end's prompt is «written» there too (a Stop's «Interrupted» is drawn).
+ *  `cut` = that place, known: the hole the kept steps begin in (`fillHoles`), and what landed up to it alone is said.
+ *  One whose landing or leaving is kept further down, or that a listing names again there (a line put back while nothing ran), is left to that record; the end
+ *  of the list is LIVE: nothing is said until the next prompt. An older wrapper's part, with no «written» above: the drawing lands a bubble where a listing
+ *  drops it, so none is said here.
+ *  NOT KNOWN HERE: one taken back, or put back into the input box by a Stop, inside the hole and in a later turn — drawn as sent. Nothing lost ⇒ the same list. PURE */
+function landDropped(session, records, cut = -1) {
+  const stepOf = stepIn(convIdOf(session)), last = new Map(), told = new Set(), taken = new Map();   // last: the last word of a bubble's fate, id → its place · taken: a prompt told of → its message, when that one never waited
+  records.forEach((r, i) => {
+    if (r && (r.kind === 'written' || r.kind === 'not_written')) told.add(String(r.promptId || ''));
+    if (r && (r.kind === 'prompt_start' || r.kind === 'not_written') && r.promptId) taken.set(r.promptId, r.queueId === null ? idOf(r) : '');
+    for (const id of r && r.kind === 'written' ? [idOf(r)] : [...leftBy(r), ...itemsOf(r).map(idOf)]) last.set(id, i);
+  });
+  const put = new Map(), add = (i, side, rec) => { if (!put.has(i)) put.set(i, { before: [], after: [] }); put.get(i)[side].push({ ts: records[i].ts || null, type: 'acp', ...rec }); };
+  const waits = new Map(), met = new Map(), begun = new Set();   // waits: the bubbles a listing named, in its order, id → {at: where it landed, hole} · met: every bubble above, id → its place in the list · begun: the prompts whose start is kept
+  let says = false, wrote = null, list = { items: [], turn: null }, top = -1, jump = null, sid = null;
+  const land = (id, at) => {
+    waits.delete(id);
+    if (at.items && lists(at.items, id)) add(at.i, at.side, { kind: 'queue_changed', items: at.items = at.items.filter((x) => idOf(x) !== id) });
+    if (says) add(at.i, at.side, { kind: 'written', queueId: null, msgId: id, promptId: at.turn });
+  };
+  for (let i = 0; i < records.length; i++) {
+    const r = records[i], n = stepOf(r);
+    if (!r) continue;
+    if (n > top) { const by = i === cut ? Infinity : n - top; if (top >= 0 && by > (jump ? jump.by : 1)) jump = { by, i }; top = n; }
+    for (const id of leftBy(r)) waits.delete(id);
+    const open = () => [...waits].filter(([id]) => !(last.get(id) > i)), ahead = (own) => ({ i: met.get(own) ?? i, side: 'before', turn: wrote, items: list.items });   // ahead: before the message of a prompt that was taken with the queue empty
+    if (r.kind === 'user') { if (idOf(r)) met.set(idOf(r), i); }
+    else if (r.kind === 'written') { says = true; wrote = r.promptId || null; waits.delete(idOf(r)); }
+    else if (r.kind === 'not_written') says = true;
+    else if (r.kind === 'session' && r.how !== 'confirmed') { if (sid && sid === r.sessionId) waits.clear(); sid = r.sessionId || null; }   // another process: what the dead one held was not sent (src/acp-message-manager.js `_processSession`)
+    else if (r.kind === 'queue_changed') {
+      const items = itemsOf(r), turn = r.turn_id || null;
+      const there = !turn ? { i, side: 'after', turn: wrote } : taken.has(turn) && !begun.has(turn) ? ahead(taken.get(turn)) : { i: jump ? jump.i : i, side: 'before', turn, items: list.items };   // that turn's prompt still in its waits: it was taken after them
+      for (const [id, w] of open()) {
+        if (lists(items, id) || w.at) continue;
+        if (!says) waits.delete(id);   // the drawing lands it there
+        else if (turn && turn === list.turn) { waits.delete(id); add(i, 'before', { kind: 'queue_op_result', op: 'remove', id: null, ok: true, msg_id: id }); }
+        else w.at = w.hole || there;
+      }
+      for (const id of items.map(idOf)) if (met.has(id)) { waits.delete(id); waits.set(id, {}); }
+      list = { items, turn }; jump = null;
+    } else if (r.kind === 'prompt_start') {
+      const own = idOf(r), empty = r.queueId === null && list.turn !== r.promptId ? ahead(own) : null;
+      for (const [id, w] of open()) {
+        if (id === own) w.at = { i, side: 'after', turn: r.promptId || null };
+        else if (w.at || empty) land(id, w.at || w.hole || empty);
+      }
+      begun.add(r.promptId); jump = null;
+    } else if (r.kind === 'prompt_end') {
+      if (says && r.promptId && !begun.has(r.promptId) && !told.has(String(r.promptId))) {
+        const hole = { i: jump ? jump.i : i, side: 'before', turn: r.promptId, items: list.items };
+        if (list.turn !== r.promptId) for (const [, w] of open()) if (!w.hole) w.hole = hole;
+        add(i, 'before', { kind: 'written', queueId: null, msgId: null, promptId: r.promptId });
+      }
+      for (const [id, w] of open()) if (w.at) land(id, w.at);
+      jump = null;
+    }
+  }
+  if (cut >= 0) for (const i of [...put.keys()]) if (i > cut) put.delete(i);
+  return put.size ? records.flatMap((r, i) => { const p = put.get(i); return p ? [...p.before, r, ...p.after] : [r]; }) : records;
+}
+
 /** THE HISTORY, WHOLE: the records (the ring's; the kept head's and the ring's) with the conversation's earlier steps (kept by the warm)
  *  before them. The steps reach the file's end, so between them and the records nothing is missing; a conversation past the read budget begins
  *  at the first step drawn, and that is SAID (主开发 r15393 (4)) — once a conversation, by its id. `say` null = a read that is not the whole one (the
@@ -584,6 +661,7 @@ class AgySessionMessages extends AcpSessionMessages {
   async _wholeAsync(wholeRead) {
     await super._wholeAsync(wholeRead);   // a head that could not be read: the ring, and «not loaded» by the reader's word — the kept steps before it all the same
     await yieldTurn(); try { this._all = fillHoles(this._session, this._all); } catch { /* the head and the ring */ }
+    await yieldTurn(); try { this._all = landDropped(this._session, this._all); } catch { /* the same */ }
     await yieldTurn(); try { this._all = withHistory(this._session, this._all, this.notLoaded ? { say: null } : {}); } catch { /* the same */ }
     await yieldTurn(); try { await warmUnseen(this._session, this._all); } catch { /* the cards kept so far */ }
     await yieldTurn(); try { this._all = withCards(this._session, this._all); } catch { /* the plain journal */ }
@@ -617,4 +695,4 @@ async function stopReached({ id, accountId = null, since = 0 } = {}, { dataDir =
 
 module.exports = { homeOf, stopReached, STOP_TAIL_BYTES, refresh, refreshAsync, warmCards, withCards, afterTurn, spawnsOf, AgySessionMessages, REREAD_MS, LIVE_AFTER_MS, MAX_SPAWNS,
   CARD_CHUNK, CARDS_WAIT_MS, CARDS_VIEW_WAIT_MS, CARDS_RETRY_MS, NOT_FOUND_MS, CARDS_RUN_MS, CARDS_QUEUE_MS, CARD_CACHE_MAX,
-  warmHistory, historyOf, withHistory, fillHoles, HISTORY_MAX_BYTES, HISTORY_CACHE_MAX, _setWarmHeadMsForTest, _historyCache: historyCache, _cardCache: cardCache, _cardsInflight: cardsInflight, _cardsPool: cardsPool };
+  warmHistory, historyOf, withHistory, fillHoles, landDropped, HISTORY_MAX_BYTES, HISTORY_CACHE_MAX, _setWarmHeadMsForTest, _historyCache: historyCache, _cardCache: cardCache, _cardsInflight: cardsInflight, _cardsPool: cardsPool };
