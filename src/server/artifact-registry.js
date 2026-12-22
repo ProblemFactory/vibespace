@@ -109,7 +109,7 @@ function observe(session, record) {
   try { ops = of(record) || []; } catch { return 0; }
   // the helper door: the descriptor's hook names what ENDS a helper (claude: a user record; antigravity: a finished `subagent` card);
   // B-299b: its transcript is read OFF the loop — its rows land when its pages have (helperSettled), the count below is the record's own
-  if (!session._helperArtifacts) session._helperArtifacts = { runs: new Map(), seen: new Set(), chain: null };
+  if (!session._helperArtifacts) session._helperArtifacts = { runs: new Map(), seen: new Set(), chain: null, sides: new Map() };
   foldHelpers(session, record, session._helperArtifacts);
   return noteOps(session, ops);
 }
@@ -124,7 +124,8 @@ function noteOps(session, ops) {
 // ── THE HELPER DOOR (lane artifacts-handover) ──
 // A record that ENDS a helper brings the helper transcript's write records through the session's own `artifactsOf`, each tagged
 // `via`. `state` = {runs: Map (workflow launches), seen: Set (op ids already folded — the parse + the device feed, or a background
-// agent read at its launch and again at its end, fold an op once), chain (the live folds, one after another)}. A remote conversation
+// agent read at its launch and again at its end, fold an op once), chain (the live folds, one after another), sides: Map (what each
+// agent's side file said: read once, src/harnesses/helper-transcripts.js)}. A remote conversation
 // (host ≠ '') reads nothing (its sidechains are on its machine; none is fetched).
 // B-299b (MEASURED on the test machine: a workflow's end read its 10 agents' transcripts in ONE call, 304 ms of the main loop; 30 —
 // 662 ms): NO helper transcript is read or parsed on the hub's main thread. The transcript pool's pager (src/adapters/codex.js
@@ -227,12 +228,17 @@ function harnessHooks(session) {
   try { h = require('../harnesses').harnessOf(session.backend || 'claude'); } catch { h = null; }
   return h && typeof h.artifactsOf === 'function' && typeof h.helperTranscriptsOf === 'function' ? h : null;
 }
-/** The helper transcripts a record ENDS → [{file, via}] (the descriptor's hook: what ends a helper, and where its transcript is). */
+/** The helper transcripts a record ENDS → [{file, via}] (the descriptor's hook: what ends a helper, and where its transcript is), or a
+ *  PROMISE of that list where the hook has to ask the disk (B-54e3, 主开发 r15710: claude's — a listing of the conversation's subagents
+ *  folder and its side files, never on this loop); neither throws nor rejects. The look begins once `state.chain` has settled. */
 function helperFilesOf(session, record, state) {
   if (!session || !record || (session.host && session.host !== 'local')) return [];
   const h = harnessHooks(session);
   if (!h) return [];
-  try { return h.helperTranscriptsOf(record, { sessionId: session.claudeSessionId || session.backendSessionId || null, cwd: session.cwd || '', runs: state.runs }) || []; } catch { return []; }
+  try {
+    const named = h.helperTranscriptsOf(record, { sessionId: session.claudeSessionId || session.backendSessionId || null, cwd: session.cwd || '', runs: state.runs, sides: state.sides, looked: state.looked, before: state.chain }) || [];
+    return typeof named.then === 'function' ? named.then((list) => list || [], () => []) : named;
+  } catch { return []; }
 }
 /** ONE helper transcript → its ops [{o, cwd}] (the hook's own ops of each record, untagged), read off the loop; null = not read.
  *  `fg` (r1384 (1)): {on} — while on, the read's slices take the person's FOREGROUND share (the rebuild's prefetch: a history open
@@ -298,15 +304,15 @@ function stands(session) {
   for (const s of sessions().values()) if (s === session) return true;
   return false;
 }
-/** THE LIVE DOOR: the helpers a record ends, read off the loop one after another; each one's rows land when its read has (stamped
- *  with the record's own instant), HELPER_NOTE_CHUNK ops at a time, a loop turn when HELPER_TURN_MS of work ran — while the
+/** THE LIVE DOOR: the helpers a record ends, looked for and read off the loop one after another; each one's rows land when its read has
+ *  (stamped with the record's own instant), HELPER_NOTE_CHUNK ops at a time, a loop turn when HELPER_TURN_MS of work ran — while the
  *  conversation stands. */
 function foldHelpers(session, record, state) {
-  const files = helperFilesOf(session, record, state);
-  if (!files.length) return;
+  const named = helperFilesOf(session, record, state);
+  if (Array.isArray(named) && !named.length) return;   // it ends none: said in the call, no turn taken
   const h = harnessHooks(session), at = Date.now();
   state.chain = Promise.resolve(state.chain).then(async () => {
-    for (const { file, via } of files) {
+    for (const { file, via } of await named) {
       if (!stands(session)) return;
       const list = await helperFileOps(h.artifactsOf, file);
       if (!list || !list.length) continue;
@@ -328,17 +334,19 @@ function foldHelpers(session, record, state) {
 }
 /** → a promise that settles when every live helper fold of the session has (tests; a reader that must see them). */
 const helperSettled = (session) => Promise.resolve(session && session._helperArtifacts && session._helperArtifacts.chain);
-/** THE REBUILD'S READ (the normalizers' helper seam, before the derivation runs): every helper the records name, read off the loop —
- *  waited for HELPER_PREFETCH_MS at most (主开发 r604: the history opens then; the reads go on and are kept for the next open, `done`;
- *  what was left is said once a rebuild) → {files: WeakMap record → [{file, via}], ops: Map file → [{o, cwd}] | null (the reads done
+/** THE REBUILD'S READ (the normalizers' helper seam, before the derivation runs): every helper the records name, LOOKED FOR and read off
+ *  the loop — waited for HELPER_PREFETCH_MS at most, the looks and the reads together (主开发 r604: the history opens then; what is left
+ *  goes on and is kept for the next open, `done`; what was left is said once a rebuild, an end whose look has not landed counted as one)
+ *  → {files: WeakMap record → [{file, via}], ops: Map file → [{o, cwd}] | null (the reads done
  *  by then), left, done}. The walk asks the hook ONCE a record, as the fold
- *  would (its own `runs`), paced as the reads are; the fold takes the hook's answer from `files` (a claude end record's hook may list
- *  the projects folder — asked twice it would be twice). */
+ *  would (its own `runs`), paced as the reads are; the fold takes the hook's answer from `files` and asks it nothing. A claude end's hook
+ *  looks through the conversation's subagents folder: that folder is listed ONCE for the whole walk (`looked` — every record here is
+ *  past), where it was listed, and all its side files read, once for each helper the history names, on this loop and outside the bound. */
 const NO_FILES = Object.freeze([]);
 async function helperPrefetch(session, records) {
   const h = session && harnessHooks(session);
   if (!h || !Array.isArray(records) || (session.host && session.host !== 'local')) return null;
-  const state = { runs: new Map() }, files = new WeakMap(), ops = new Map();
+  const state = { runs: new Map(), looked: new Map(), chain: null }, files = new WeakMap(), names = new Set(), looks = [];
   // B-360d (主开发 r1339): a history open AWAITS this walk — a FOREGROUND stretch (its own FG_TURN_MS of every iteration, never the
   // crawler behind background folds); it starts on an iteration of its own and keeps no part of the shared budget (no timer entry needed)
   const pace = pacer({ foreground: true });
@@ -347,30 +355,35 @@ async function helperPrefetch(session, records) {
     for (let i = 0; i < records.length; i++) {
       if (pace.due()) await pace.turn();
       const rec = records[i], named = helperFilesOf(session, rec, state);
-      if (rec && typeof rec === 'object') files.set(rec, named.length ? named : NO_FILES);
-      for (const { file } of named) if (!ops.has(file)) ops.set(file, null);
+      if (!Array.isArray(named)) { looks.push({ rec, named }); state.chain = named; }   // the looks go one after another
+      else for (const { file } of named) names.add(file);
+      if (rec && typeof rec === 'object') files.set(rec, Array.isArray(named) && named.length ? named : NO_FILES);   // a look's answer is set when it lands
     }
   } finally { pace.end(); }
-  const names = [...ops.keys()], got = new Map();
-  if (!names.length) return { files, ops: got, left: 0, done: Promise.resolve() };
+  const got = new Map();
+  if (!names.size && !looks.length) return { files, ops: got, left: 0, done: Promise.resolve() };
   // r1384 (1): the reads a history open awaits take the person's share too (never a crawl behind two live folds); once the open's
   // bound is over nobody waits on them: the rest is read in the background's share
   const fg = { on: true };
-  const done = (async () => { for (const file of names) got.set(file, await helperFileOps(h.artifactsOf, file, fg)); })().catch(() => { });
+  let landed = 0;
+  const done = (async () => {
+    for (const { rec, named } of looks) { const list = await named; landed++; if (!list.length) continue; files.set(rec, list); for (const { file } of list) names.add(file); }
+    for (const file of names) got.set(file, await helperFileOps(h.artifactsOf, file, fg));
+  })().catch(() => { });
   let timer = null;
   const late = await Promise.race([done.then(() => false), new Promise((r) => { timer = setTimeout(() => r(true), HELPER_PREFETCH_MS); })]);
   clearTimeout(timer); fg.on = false;
-  const now = late ? new Map(got) : got, left = names.length - now.size;
+  const now = late ? new Map(got) : got, all = names.size + (looks.length - landed), left = all - now.size;
   if (left) {
     _helperStats.left += left;
-    deps.log.log?.(`[artifacts] ${session.claudeSessionId || session.backendSessionId || '?'}: the history opened before ${left} of ${names.length} helper transcripts were read (${HELPER_PREFETCH_MS} ms) — the rows the conversation kept stand; the next open folds them (they are read on)`);
+    deps.log.log?.(`[artifacts] ${session.claudeSessionId || session.backendSessionId || '?'}: the history opened before ${left} of ${all} helper transcripts were read (${HELPER_PREFETCH_MS} ms) — the rows the conversation kept stand; the next open folds them (they are read on)`);
   }
   return { files, ops: now, left, done };
 }
 /** THE REBUILD'S FOLD (sync): the ops a record that ENDS a helper brings — from `read` (helperPrefetch's), never from the disk. */
 function helperOps(session, record, state = { runs: new Map(), seen: new Set() }, read = null) {
-  const out = [], named = read && read.files && record && typeof record === 'object' && read.files.get(record);
-  for (const { file, via } of named || helperFilesOf(session, record, state)) for (const o of helperTagged(session, read && read.ops && read.ops.get(file), via, state)) out.push(o);
+  const out = [], named = (read && read.files && record && typeof record === 'object' && read.files.get(record)) || NO_FILES;   // no answer of the prefetch ⇒ no rows: the hook is never asked here
+  for (const { file, via } of named) for (const o of helperTagged(session, read.ops && read.ops.get(file), via, state)) out.push(o);
   return out;
 }
 

@@ -7,7 +7,9 @@
 // (via.handover) + the helper's handedTo; a design re-registers under the receiver and opens; a stranger / a path the
 // helper does not own / 21 items / another machine ⇒ refused by name; ③ the words; ④ patched-copy controls; ⑤ B-299b: the helper
 // transcripts are read OFF the hub's loop (the transcript pool's pager) — the release's rows under 8 MB, no main-thread read, a longer
-// helper's shape, the chat window's «tail-only display» line never said for a helper, no pool ⇒ no rows, said once.
+// helper's shape, the chat window's «tail-only display» line never said for a helper, no pool ⇒ no rows, said once; ⑥ B-54e3: WHERE a
+// helper's transcript is, is looked up off the loop too — a listing of the subagents folder and its side files, each read once; a history
+// open lists it once for all the helpers it names, inside its bound; a disk that stands holds neither the loop nor the open.
 // Fixtures are invented (a scratch HOME). Run: node scripts/test-artifacts-handover.mjs
 import path from 'node:path';
 import fs from 'node:fs';
@@ -38,6 +40,14 @@ function editAnchor(text, from, to, file, mode = 'one') {
   return mode === 'join' ? t.split(from).join(to) : mode === 'all' ? t.replaceAll(from, to) : t.replace(from, to);
 }
 const quiet = { log() {}, warn() {} };
+// every call this thread makes on `dir` or under it while `run` runs, by name and path: `sync` = the loop stood still for it, `prom` = it did not
+const spied = async (dir, run) => {
+  const sync = [], prom = [], undo = [];
+  const lay = (obj, k, into) => { const real = obj[k]; obj[k] = function (p0, ...a) { if (typeof p0 === 'string' && (p0 === dir || p0.startsWith(dir + path.sep))) into.push(`${k} ${path.relative(dir, p0) || '.'}`); return real.call(this, p0, ...a); }; undo.push(() => { obj[k] = real; }); };
+  for (const k of Object.keys(fs)) if (/Sync$/.test(k) && typeof fs[k] === 'function') lay(fs, k, sync);
+  for (const k of Object.keys(fs.promises)) if (typeof fs.promises[k] === 'function') lay(fs.promises, k, prom);
+  try { const out = await run(); return { out, sync, prom }; } finally { for (const u of undo) u(); }
+};
 
 // ── the fixture: a parent transcript + its subagents (the CLI's own layout and record shapes) ──
 const CWD = '/opt/demo/proj', SID = '7c0e0b8e-1111-4222-8333-944455556666';
@@ -107,10 +117,10 @@ console.log('① a Task subagent\'s writes are the PARENT\'s rows (via.subagent)
   REG.observe(remote, TASK[1]);
   await REG.helperSettled(remote);
   ok(!Object.keys(remote._artifacts || {}).length, 'a remote conversation reads no sidechain (its files are on its machine — none is fetched)');
-  let reads = 0; const fsMod = require('fs'); const ex = fsMod.existsSync; fsMod.existsSync = (...x) => { reads++; return ex(...x); };
-  const plain = HT.claude(res('toolu_BASH', 50, 'ls output'), { sessionId: SID, cwd: CWD, runs: new Map() });
-  fsMod.existsSync = ex;
-  ok(plain.length === 0 && reads === 0, 'an ordinary tool\'s result (no agentId) is answered [] without touching the disk', { reads });
+  const plain = await spied(HOME, () => HT.claude(res('toolu_BASH', 50, 'ls output'), { sessionId: SID, cwd: CWD, runs: new Map() }));
+  const ends1 = await spied(HOME, () => HT.claude(TASK[1], { sessionId: SID, cwd: CWD, runs: new Map() }));
+  ok(plain.out.length === 0 && plain.sync.length === 0 && plain.prom.length === 0 && ends1.out.length === 1 && ends1.prom.length > 0, 'an ordinary tool\'s result (no agentId) is answered [] without touching the disk; CONTROL a Task\'s result asks it', { plain, ends1 });
+  ok(Array.isArray(HT.claude(res('toolu_BASH', 50, 'ls output'), {})) && !Array.isArray(HT.claude(TASK[1], {})), '…and in the call itself: a list, where a record that ends a helper is answered by a promise');
   ok(HT.claude({ type: 'user', message: { content: 'hello' } }, {}).length === 0 && HT.claude(null).length === 0 && HT.claude(TASK[0], {}).length === 0, 'the helper door answers [] for a record that ends nothing');
 }
 
@@ -251,8 +261,8 @@ console.log('⑤ B-299b: a helper\'s transcript is read OFF the hub\'s loop (the
     try { await run(); } finally { for (const k of K) fs[k] = real[k]; }
     return seen;
   };
-  // the subagents folder listed on the main thread while `run` runs (the claude hook's agentsIn: one listing a record that ends a helper)
-  const dirReads = async (run) => { let n = 0; const real = fs.readdirSync; fs.readdirSync = function (p0, ...a) { if (p0 === SUB) n++; return real.call(this, p0, ...a); }; try { await run(); } finally { fs.readdirSync = real; } return n; };
+  // the looks for a helper begun while `run` runs (the claude hook's first question in its call: is the subagents folder there)
+  const looksIn = async (run) => (await spied(SUB, run)).prom.filter((x) => x === 'access .').length;
   const liveOf = async (reg, id, recs) => { const s = mk(id); reg.configure({ activeSessions: () => new Map([[id, s]]), log: quiet }); for (const r of recs) reg.observe(s, r); await reg.helperSettled(s); return s; };
   const rows = (s) => s._artifacts || {};
 
@@ -270,13 +280,14 @@ console.log('⑤ B-299b: a helper\'s transcript is read OFF the hub\'s loop (the
   const want5 = [0, 1, 2, 3, 4, 5].map((i) => D + `f${i}.md`).concat(D + 'padded.md');
   ok(liveReads.length === 0 && rbReads.length === 0, 'NO MAIN-THREAD READ of the helper transcript — live (the Task\'s end) and at a rebuild', { live: liveReads, rebuild: rbReads });
   const R5b = mk('B1r2', { _normalizer: null, _artifacts: null });
-  const lists = await dirReads(async () => { await N.rebuildHistory(R5b, 'B1r2', T5); });
-  const MQ = M.load('src/server/artifact-registry.js', anchored(fs.readFileSync(path.join(REPO, 'src/server/artifact-registry.js'), 'utf8'), 'for (const { file, via } of named || helperFilesOf(session, record, state))', /* stale-pins: kept — the control's PLANT (the fold asking the hook again), not a pin */ 'for (const { file, via } of helperFilesOf(session, record, state))', 'the fold asks the hook again'), 'askstwice');
+  const lists = await looksIn(async () => { await N.rebuildHistory(R5b, 'B1r2', T5); });
+  const FOLD5 = "  for (const { file, via } of named) for (const o of helperTagged(session, read.ops";
+  const MQ = M.load('src/server/artifact-registry.js', anchored(fs.readFileSync(path.join(REPO, 'src/server/artifact-registry.js'), 'utf8'), FOLD5, '  helperFilesOf(session, record, { runs: new Map() });\n' + FOLD5, 'the fold asks the hook again'), 'askstwice');
   MQ.configure({ activeSessions: () => new Map(), log: quiet });
   const R5c = mk('B1r3', { _normalizer: null, _artifacts: null });
-  const listsTwice = await dirReads(async () => { await N.rebuildHistory(R5c, 'B1r3', T5); });
+  const listsTwice = await looksIn(async () => { await N.rebuildHistory(R5c, 'B1r3', T5); });
   REG.configure({ activeSessions: () => new Map(), log: quiet }); // the real seam again
-  ok(lists === 1 && listsTwice === 2 && shape(rows(R5b)) === shape(rows(R5c)), 'the rebuild asks the helper hook ONCE a record (the prefetch\'s answer is the fold\'s): one listing of the subagents folder for the one end record; CONTROL a fold that asks again lists it twice', { lists, listsTwice });
+  ok(lists === 1 && listsTwice === 2 && shape(rows(R5b)) === shape(rows(R5c)), 'the rebuild asks the helper hook ONCE a record (the prefetch\'s answer is the fold\'s): one look through the subagents folder for the one end record; CONTROL a fold that asks again looks twice', { lists, listsTwice });
   ok(C.pagedReadStats().reads >= pagedBefore + 1 && REG.helperReadStats().read === readBefore + 1, 'the read went through the transcript pool\'s pager (its paged-read count), ONCE: the rebuild used the ops kept for the unchanged file', { paged: C.pagedReadStats().reads - pagedBefore, read: REG.helperReadStats().read - readBefore, kept: REG.helperReadStats().kept });
   let M5 = null;
   const mReads = await mainReads(async () => { M5 = await liveOf(MR, 'B1m', T5); }); REG.configure({ activeSessions: () => new Map(), log: quiet }); // the copy's configure pointed the rebuild's helper seam at itself — the real one again
@@ -352,9 +363,9 @@ console.log('⑤ B-299b: a helper\'s transcript is read OFF the hub\'s loop (the
     helper(aid, tuid, desc, { mb: 0.05, writes: [{ atMb: 0.01, file: CWD + '/killed/' + aid + '.md' }] });
     const s = mk('K' + aid, { sockName: 'cw-k' + aid }), live = new Map([['sess-k' + aid, s]]), writes = [];
     REG.configure({ activeSessions: () => live, sessionMeta: () => ({ readSessionMeta: () => null, writeSessionMeta: (n) => writes.push(n) }), log: quiet });
-    for (const r of [agentUse(tuid, desc, 72), ends(tuid, aid, 73)]) REG.observe(s, r);
-    if (kill) setImmediate(() => live.delete('sess-k' + aid)); // killed while its read is in flight
-    await REG.helperSettled(s);
+    const realRead = C.readJsonlBoundedParsedPagedAsync;
+    C.readJsonlBoundedParsedPagedAsync = function (...x) { const p = realRead.apply(this, x); if (kill) live.delete('sess-k' + aid); return p; };   // killed while its read is in flight
+    try { for (const r of [agentUse(tuid, desc, 72), ends(tuid, aid, 73)]) REG.observe(s, r); await REG.helperSettled(s); } finally { C.readJsonlBoundedParsedPagedAsync = realRead; }
     const timer = !!s._artifactsTimer; clearTimeout(s._artifactsTimer);
     REG.configure({ activeSessions: () => new Map(), sessionMeta: null, log: quiet });
     return { rows: Object.keys(rows(s)).length, saveDue: timer, writes: writes.length };
@@ -367,8 +378,10 @@ console.log('⑤ B-299b: a helper\'s transcript is read OFF the hub\'s loop (the
   const TB = [agentUse('toolu_Ba14', 'Bounded one', 74), ends('toolu_Ba14', 'a14', 75), agentUse('toolu_Ba15', 'Bounded two', 76), ends('toolu_Ba15', 'a15', 77)];
   const told = [], s0 = REG.helperReadStats();
   fs.appendFileSync(FL, '\n'); // the 34.5 MB helper changed: its read (hundreds of ms in the worker) holds the one helper-read turn
+  const readB = C.readJsonlBoundedParsedPagedAsync; let asked7 = null; const inTurn = new Promise((r) => { asked7 = r; });
+  C.readJsonlBoundedParsedPagedAsync = function (...x) { asked7(); return readB.apply(this, x); };
   const busy = liveOf(REG, 'BBusy', T7);
-  await new Promise((r) => setTimeout(r, 20)); // its read is in the turn now: the prefetch's two wait behind it
+  try { await Promise.race([inTurn, busy]); } finally { C.readJsonlBoundedParsedPagedAsync = readB; } // its read is in the turn now: the prefetch's two wait behind it
   REG.configure({ activeSessions: () => new Map(), log: { log: (m) => told.push(String(m)), warn() {} } });
   REG._setHelperPrefetchMsForTest(1);
   const RB1 = mk('BB1', { _normalizer: null, _artifacts: null });
@@ -631,6 +644,102 @@ console.log('⑤ B-299b: a helper\'s transcript is read OFF the hub\'s loop (the
     ok(gn.rows === 0 && !gn.saveDue && gn.writes === 0, 'B-360d: a conversation removed between the new hops (its helper\'s read ended, the rows not begun) gets NO row and NO save due', gn);
     ok(!!gc && gc.rows >= 1, 'RED — no stands() after the rows\' first turn: the gone conversation gets its row — the leg above goes red there', gc);
   }
+}
+
+console.log('⑥ B-54e3: WHERE a helper\'s transcript is, is looked up OFF the hub\'s loop — the subagents folder, and the side file of each agent in it');
+{
+  const RSRC = fs.readFileSync(path.join(REPO, 'src/server/artifact-registry.js'), 'utf8'), HSRC = fs.readFileSync(path.join(REPO, 'src/harnesses/helper-transcripts.js'), 'utf8');
+  const Hc = require(path.join(REPO, 'src/harnesses')).harnessOf('claude'), realDoor = Hc.helperTranscriptsOf;
+  const SID6 = '7c0e0b8e-2222-4222-8333-944455556666', DIR6 = path.join(path.dirname(path.dirname(SUB)), SID6), SUB6 = path.join(DIR6, 'subagents'), N6 = 12;
+  fs.mkdirSync(SUB6, { recursive: true });
+  const of6 = (r) => ({ ...r, sessionId: SID6 }), file6 = (i) => `${CWD}/look/f${i}.md`, has = (s, i) => !!(s._artifacts || {})[':' + file6(i)];
+  for (let i = 0; i < N6; i++) agent(SUB6, `l${i}`, { agentType: 'general-purpose', description: `Look ${i}`, toolUseId: `toolu_L${i}` }, [of6(side(`l${i}`, `toolu_LW${i}`, 'Write', { file_path: file6(i), content: 'x' }, 3))]);
+  const task6 = (i) => [of6(use(`toolu_L${i}`, 'Agent', { description: `Look ${i}`, prompt: 'go', subagent_type: 'general-purpose' }, 10)), of6(res(`toolu_L${i}`, 11, 'done', { toolUseResult: { status: 'completed', agentId: `l${i}` } }))];
+  const all6 = Array.from({ length: N6 }, (_, i) => task6(i)).flat();
+  const live6 = (reg, id) => { const s = mk(id, { claudeSessionId: SID6 }); reg.configure({ activeSessions: () => new Map([[id, s]]), log: quiet }); return s; };
+  const ended = async (reg, s, recs) => { for (const r of recs) reg.observe(s, r); await reg.helperSettled(s); return s; };
+  const open6 = async (reg, id, recs, log = quiet) => { const s = mk(id, { claudeSessionId: SID6, _normalizer: null, _artifacts: null }); reg.configure({ activeSessions: () => new Map(), log }); await N.rebuildHistory(s, id, recs); return s; };
+  // the look's own calls: everything but the transcripts (a .jsonl is the pager's, ⑤ above)
+  const looksOf = (list) => list.filter((x) => !x.endsWith('.jsonl')), lists = (list) => list.filter((x) => x === 'readdir subagents').length, sides = (list, k) => list.filter((x) => x.startsWith(k + ' ') && x.endsWith('.meta.json')).length;
+  const facts = (e) => ({ sync: looksOf(e.sync).slice(0, 4), lists: lists(e.prom), stats: sides(e.prom, 'stat'), reads: sides(e.prom, 'readFile') });
+  // a disk that stands: every read of a side file waits for `open()`; `run` is handed it, and it is opened at the end whatever happened
+  const standing = async (run) => {
+    let open = null; const gate = new Promise((r) => { open = r; }), real = fs.promises.readFile;
+    fs.promises.readFile = function (p0, ...a) { return typeof p0 === 'string' && p0.startsWith(SUB6) ? gate.then(() => real.call(this, p0, ...a)) : real.call(this, p0, ...a); };
+    try { return await run(open); } finally { open(); fs.promises.readFile = real; }
+  };
+
+  // (a) LIVE: a helper's end makes no call on this thread; the next end asks each side file one stat and reads none again
+  const s1 = live6(REG, 'H1');
+  const e1 = await spied(DIR6, () => ended(REG, s1, task6(0))), e2 = await spied(DIR6, () => ended(REG, s1, task6(1)));
+  ok(looksOf(e1.sync).length === 0 && looksOf(e2.sync).length === 0 && lists(e1.prom) === 1 && has(s1, 0) && has(s1, 1), 'live, two helpers end: no call of this thread on their folder, their rows land', { first: facts(e1), second: facts(e2), rows: shape(s1._artifacts) });
+  ok(sides(e1.prom, 'readFile') === N6 && sides(e2.prom, 'readFile') === 0 && sides(e2.prom, 'stat') === N6, `…the first end reads the ${N6} side files, the next asks each one stat and reads none`, { first: facts(e1), second: facts(e2) });
+  const LOOK = '  return look(ends, { ...ctx, sessionId: sid }).catch(() => []);\n';
+  const ONLOOP = M.load('src/harnesses/helper-transcripts.js', anchored(HSRC, LOOK,   // the disk half of the door as the base had it, for the conversation's own folder
+    "  const dir = path.join(require('os').homedir(), '.claude', 'projects', projDirOf(ctx.cwd), sid, 'subagents');\n  if (!fs.existsSync(dir)) return [];\n"
+    + "  const agents = fs.readdirSync(dir).filter((n) => /^agent-[\\w-]+\\.jsonl$/.test(n)).map((n) => ({ file: path.join(dir, n), meta: JSON.parse(fs.readFileSync(path.join(dir, n.replace(/\\.jsonl$/, '.meta.json')), 'utf8')) }));\n"
+    + "  return ends.flatMap(({ tuid }) => agents.filter((a) => a.meta.toolUseId === tuid).map((a) => ({ file: a.file, via: { kind: 'subagent', name: nameOf(a.meta) } })));\n", 'the look on the loop'), 'look-on-loop');
+  let e3 = null, s3 = null;
+  try { Hc.helperTranscriptsOf = ONLOOP.claude; s3 = live6(REG, 'H3'); e3 = await spied(DIR6, () => ended(REG, s3, task6(0))); } finally { Hc.helperTranscriptsOf = realDoor; }
+  ok(looksOf(e3.sync).length >= N6 + 2 && has(s3, 0), `RED (the look on the loop, as it was): ${looksOf(e3.sync).length} calls of this thread for one helper's end — and a hook that answers a list at once is served as before`, facts(e3));
+  const MS = M.load('src/server/artifact-registry.js', anchored(RSRC, 'sides: state.sides,', 'sides: undefined,', 'no side file kept'), 'no-sides'), s4 = live6(MS, 'H4');
+  await ended(MS, s4, task6(0)); const e4 = await spied(DIR6, () => ended(MS, s4, task6(1)));
+  ok(sides(e4.prom, 'readFile') === N6 && has(s4, 1), 'RED (no side file kept): the second end reads them all again', facts(e4));
+
+  // (b) A DISK THAT STANDS UNDER THE LOOK: the loop goes on, and so do the conversation's own rows; the helper's land when it answers
+  const held = await standing(async (open) => {
+    const s = live6(REG, 'H5'); for (const r of task6(2)) REG.observe(s, r);
+    REG.observe(s, of6(use('toolu_OWN6', 'Write', { file_path: CWD + '/look/own.md', content: 'x' }, 12)));
+    for (let k = 0; k < 50; k++) await new Promise((r) => setImmediate(r));
+    const before = { helper: has(s, 2), own: !!(s._artifacts || {})[':' + CWD + '/look/own.md'] };
+    open(); await REG.helperSettled(s);
+    return { before, after: has(s, 2) };
+  });
+  ok(!held.before.helper && held.before.own && held.after, 'a disk that stands under the look: fifty turns of the loop go by, the conversation\'s own write is a row meanwhile; the helper\'s row lands once the disk answers', held);
+
+  // (c) A HISTORY OPEN that names twelve helpers lists their folder ONCE and reads each side file once, none of it on this thread
+  let r5 = null, r6 = null;
+  REG._setHelperPrefetchMsForTest(60000);   // a slow machine's long read never cuts the legs that judge what is asked
+  const o5 = await spied(DIR6, async () => { r5 = await open6(REG, 'H6', all6); });
+  const ALONE = M.load('src/server/artifact-registry.js', anchored(RSRC, 'const state = { runs: new Map(), looked: new Map(), chain: null }', 'const state = { runs: new Map(), chain: null }', 'each end its own listing'), 'look-each');
+  ALONE._setHelperPrefetchMsForTest(60000);
+  const o6 = await spied(DIR6, async () => { r6 = await open6(ALONE, 'H7', all6); });
+  const twelve = (s) => Array.from({ length: N6 }, (_, i) => has(s, i)).every(Boolean);
+  ok(looksOf(o5.sync).length === 0 && lists(o5.prom) === 1 && sides(o5.prom, 'readFile') === N6 && twelve(r5), `a history that names ${N6} helpers: their folder is listed once, each side file read once, no call of this thread; their rows are all here`, { ...facts(o5), rows: shape(r5._artifacts) });
+  ok(lists(o6.prom) === N6 && sides(o6.prom, 'readFile') === N6 * N6 && shape(r6._artifacts) === shape(r5._artifacts), `RED (each end its own listing, as it was): ${lists(o6.prom)} listings and ${sides(o6.prom, 'readFile')} reads for the same rows`, facts(o6));
+
+  // (d) …AND THE LOOK STANDS INSIDE THE OPEN'S BOUND: with the disk standing the history opens, says what it left, and the next open has it
+  const boundOf = (reg, id, wait) => standing(async (open) => {
+    const told = []; let opened = false, s = null;
+    reg._setHelperPrefetchMsForTest(30);
+    const p = open6(reg, id, task6(4), { log: (m) => told.push(String(m)), warn() {} }).then((x) => { s = x; opened = true; });
+    for (const t0 = performance.now(); !opened && performance.now() - t0 < wait;) await new Promise((r) => setTimeout(r, 5));
+    const inBound = opened; open(); await p;
+    reg._setHelperPrefetchMsForTest(60000);
+    return { inBound, row: has(s, 4), told: told.filter((m) => /the history opened before/.test(m)) };
+  });
+  const b7 = await boundOf(REG, 'H8', 20000), again = await open6(REG, 'H9', task6(4));
+  ok(b7.inBound && !b7.row && b7.told.length === 1 && b7.told[0].includes('before 1 of 1 helper transcripts were read') && has(again, 4), 'the disk standing under the look of a history open: it opens at its bound and says the one it left; the next open has its row', { ...b7, again: has(again, 4) });
+  const INWALK = M.load('src/server/artifact-registry.js', anchored(RSRC, 'if (!Array.isArray(named)) { looks.push({ rec, named }); state.chain = named; }', 'if (!Array.isArray(named)) { looks.push({ rec, named }); await named; }', 'the look inside the walk'), 'look-in-walk');
+  const b8 = await boundOf(INWALK, 'H10', 400);
+  ok(!b8.inBound, 'RED (the look awaited in the walk, outside the bound): the open waits for the disk', b8);
+
+  // (e) A SIDE FILE THAT COULD NOT BE READ is not kept as one that names nobody: the helper's next record finds it
+  const unread = async (door, id) => {
+    const real = fs.promises.readFile, s = live6(REG, id); let failed = 0;
+    fs.promises.readFile = function (p0, ...a) { if (typeof p0 === 'string' && p0.endsWith('agent-l5.meta.json') && !failed) { failed++; return Promise.reject(Object.assign(new Error('EIO: i/o error, read'), { code: 'EIO' })); } return real.call(this, p0, ...a); };
+    try { Hc.helperTranscriptsOf = door; await ended(REG, s, task6(5)); const first = has(s, 5); await ended(REG, s, [of6(note('toolu_L5', 14))]); return { failed, first, then: has(s, 5) }; } finally { fs.promises.readFile = real; Hc.helperTranscriptsOf = realDoor; }
+  };
+  const u1 = await unread(realDoor, 'H11'), KEPT = M.load('src/harnesses/helper-transcripts.js', anchored(HSRC, '  if (sides && meta) sides.set(f, side);\n', '  if (sides) sides.set(f, side);\n', 'an unread side file kept'), 'unread-kept'), u2 = await unread(KEPT.claude, 'H12');
+  ok(u1.failed === 1 && !u1.first && u1.then, 'a side file whose read failed once is read again at the helper\'s next record: its row lands', u1);
+  ok(u2.failed === 1 && !u2.first && !u2.then, 'RED (what the failed read said is kept): the helper is never found', u2);
+  // (f) what is kept is what the folder holds: an agent gone from it is let go at the next look
+  const s9 = live6(REG, 'H13'); await ended(REG, s9, task6(6)); const kept0 = s9._helperArtifacts.sides.size;
+  for (const x of ['jsonl', 'meta.json']) fs.rmSync(path.join(SUB6, `agent-l${N6 - 1}.${x}`));
+  await ended(REG, s9, task6(7));
+  ok(kept0 === N6 && s9._helperArtifacts.sides.size === N6 - 1 && has(s9, 7), 'the side files kept are the folder\'s: one gone from it is let go at the next look', { kept0, kept1: s9._helperArtifacts.sides.size });
+  REG._setHelperPrefetchMsForTest(2000);
+  REG.configure({ activeSessions: () => new Map(), log: quiet });
 }
 console.log(`\n${fail ? fail + ' FAILED' : 'ALL PASS'} — ${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);
