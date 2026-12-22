@@ -347,16 +347,10 @@ function askState(ask, card) {
 /** ONE RECORD IS ONE ASK: its request id AND the call it asks about. The same record read twice (a restored wrapper, a ring read again) is
  *  the same ask; a request id that begins again with another process asks about another call, and is another ask. */
 const sameAsk = (a, b) => !!a && !!b && String(a.requestId) === String(b.requestId) && (a.toolUseId || null) === (b.toolUseId || null);
-/** WHAT BECAME OF THIS ASK, from the session's kept map (session-meta `helperAskedAt`: a number = it waits since then, `{state, call}` = its
- *  end, src/server/helper-asks.js) → a settled state of THE TABLE, or null (it waits, or nothing is known of it) */
-function keptEndOf(map, ask) {
-  const k = map && ask ? map[ask.requestId] : null;
-  return k && typeof k === 'object' && ASK_STATES.includes(k.state) && !isWaiting(k.state) && sameAsk({ requestId: ask.requestId, toolUseId: k.call }, ask) ? k.state : null;
-}
 /** An ask put on a list: the same ask changes nothing (the list itself comes back); a request id used again for another call takes the old
  *  row's place — one row a request id, and it is the newest question's */
 const putAsk = (list, ask) => (list.some((a) => sameAsk(a, ask)) ? list : [...list.filter((a) => a.requestId !== ask.requestId), ask]);
-/** A bounded list of asks held with no card: past `n` the oldest SETTLED one goes first, a waiting one only when all wait */
+/** A helper's asks, bounded — on its card, or held with none: past `n` the oldest SETTLED one goes first, a waiting one only when all wait */
 function capHeld(list, n) {
   const out = [...list];
   while (out.length > n) { const k = out.findIndex((a) => !isWaiting(askState(a, null))); out.splice(k < 0 ? 0 : k, 1); }
@@ -582,5 +576,5 @@ module.exports = {
   // verify r3: THE TABLE
   ASK_STATES, ASK_EVENTS, ASK_EFFECTS, ASK_INITIAL, ASK_RECORD_EVENTS, ASK_TABLE, askTransition, isWaiting, answerVerdict,
   RESULT_EVENT_OF, isUnknownOutcome, // verify r5: the census's outcome word → the table's result event; the unknown speller
-  sameAsk, putAsk, keptEndOf, capHeld, // B-54e3 unit 6: a question stands without its card
+  sameAsk, putAsk, capHeld, // B-54e3 unit 6: a question stands without its card
 };

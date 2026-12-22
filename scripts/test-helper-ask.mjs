@@ -1134,7 +1134,7 @@ console.log('⑯ (r3) the 60 s clock across a restart: filed from the persisted 
     HA.sync(s, now0);
     check('⑯ a sync with nothing changed writes nothing', writes === 2);
     N.feedLive(s, { type: 'control_response', response: { subtype: 'success', request_id: bashAsk.request_id, response: { behavior: 'allow', updatedInput: {} } } });
-    check('⑯ an answered ask no longer waits in the persisted map — its number gives way to what became of it (B-54e3 unit 6: {state, call}), one write for the change, none for an unchanged map', Object.entries(persisted.get('sess-clk')).filter(([, x]) => Number.isFinite(x)).map(([k]) => k).join() === fetchAsk.request_id && JSON.stringify(persisted.get('sess-clk')[bashAsk.request_id]) === JSON.stringify({ state: 'allowed', call: bashAsk.request.tool_use_id }) && writes === 3 && (HA.sync(s, now0 + 1000), writes === 3), { map: persisted.get('sess-clk'), writes });
+    check('⑯ an answered ask leaves the persisted map (one write for the change, none for an unchanged map)', Object.keys(persisted.get('sess-clk')).join() === fetchAsk.request_id && writes === 3 && (HA.sync(s, now0 + 1000), writes === 3), { map: persisted.get('sess-clk'), writes });
     const open = () => (todos.forSession('claude:sess-clk') || []).filter((it) => it.status === 'open' && it.action && it.action.type === 'helper-ask');
     check('⑯ nothing filed before the restart (45 s < 60 s)', open().length === 0);
     // THE RESTART, 1 s later: boot-restore hands the meta's map to the session; the rebuild stamps the ask with it

@@ -39,9 +39,10 @@
  *     waiting and settled here, or answered through here) — a second reply to a
  *     settled question says settled, and writes nothing. A request nobody here
  *     ever saw still passes, and one that waits again has no kept end: a
- *     question never becomes unanswerable. The helpers' ends ride the session
- *     meta beside the clocks, so an answered question read again after a restart
- *     (the wrapper's ring keeps the ask, never our answer) is not a new one.
+ *     question never becomes unanswerable. NOTHING OF IT IS SAVED: over a
+ *     restart the wrapper's own ring says what was answered (it keeps every
+ *     answer it was handed), so an answer lost on its way leaves its question
+ *     waiting, as it does for the agent.
  *
  * State lives in a WeakMap keyed by the live session object (timers are a
  * statement about this process; the store is the durable half). Installed once
@@ -58,8 +59,8 @@ let deps = null;               // { userTodos, sessionKeyFor, activeSessions, lo
 const perSession = new WeakMap(); // session → Map<requestId, {timer, filed}>
 const forgotten = new WeakSet();  // sessions the kill / exit path ended — a late sync files nothing
 const KEPT_ENDS_MAX = 100;        // B-54e3 unit 6: how many ends a conversation keeps, the oldest out first
-const ends = new WeakMap();       // session → Map<requestId, {state, call, helper}>: what became of the requests that waited here (state: a settled one of THE TABLE)
-const waited = new WeakMap();     // session → Map<requestId, {call, helper}>: the requests waiting at the last sync, main and helpers' — one that left has an end
+const ends = new WeakMap();       // session → Map<requestId, {state, helper}>: what became of the requests that waited here (state: a settled one of THE TABLE)
+const waited = new WeakMap();     // session → Map<requestId, is it a helper's>: the requests waiting at the last sync, main and helpers' — one that left has an end
 
 function install({ userTodos = null, sessionKeyFor = null, activeSessions = null, log = console, persistAskedAt = null } = {}) {
   deps = { userTodos, sessionKeyFor, activeSessions, log, persistAskedAt };
@@ -82,48 +83,36 @@ function helperAskAt(mm, requestId) {
 }
 
 // ── WHAT BECAME OF REQUEST X (B-54e3 unit 6) ──
-/** the session meta's map as it was restored or last written: a number = that ask waits since then, `{state, call}` = its end */
+/** the session meta's clocks as they were restored or last written: {requestId: it waits since} */
 const savedOf = (session) => (session._helperAskedAt && typeof session._helperAskedAt === 'object' ? session._helperAskedAt : {});
-function endsOf(session) {
-  let m = ends.get(session);
-  if (!m) {
-    m = new Map();
-    for (const [rid, k] of Object.entries(savedOf(session))) if (k && typeof k === 'object' && H.ASK_STATES.includes(k.state) && !H.isWaiting(k.state)) m.set(rid, { state: k.state, call: k.call || null, helper: true });
-    ends.set(session, m);
-  }
-  return m;
-}
-function keepEnd(session, rid, { state, call = null, helper = false }) {
+function endsOf(session) { let m = ends.get(session); if (!m) ends.set(session, m = new Map()); return m; }
+function keepEnd(session, rid, state, helper) {
   if (state == null || H.isWaiting(state)) return;
   const m = endsOf(session);
   m.delete(rid);
-  m.set(rid, { state, call, helper });
+  m.set(rid, { state, helper });
   while (m.size > KEPT_ENDS_MAX) m.delete(m.keys().next().value);
 }
-const waitedOf = (session) => waited.get(session) || new Map(Object.entries(savedOf(session)).filter(([, at]) => Number.isFinite(at)).map(([rid]) => [rid, { call: null, helper: true }]));
+const waitedOf = (session) => waited.get(session) || new Map(Object.keys(savedOf(session)).map((rid) => [rid, true]));
 /** at every sync: a request that left the waiting list keeps its end — the state its card (or its held ask) has now, nothing when that is
  *  not known; one that waits (again) has none. A rebuild in flight shows an answered ask waiting until its queue is drained: nothing is
  *  taken back then. */
 function noteEnds(session) {
-  const now = new Map(H.chipAsksOf(session).map((a) => [String(a.requestId), { call: a.toolUseId || null, helper: a.kind === 'helper' }]));
-  for (const [rid, w] of waitedOf(session)) {
-    if (now.has(rid)) continue;
-    const hit = w.helper ? helperAskAt(session._normalizer, rid) : null;
-    keepEnd(session, rid, { ...w, ...(hit ? { call: hit.ask.toolUseId || null } : {}), state: stateHere(session, rid) });
-  }
+  const now = new Map(H.chipAsksOf(session).map((a) => [String(a.requestId), a.kind === 'helper']));
+  for (const [rid, helper] of waitedOf(session)) if (!now.has(rid)) keepEnd(session, rid, stateHere(session, rid), helper);
   if (!session._rebuildQueue) for (const rid of now.keys()) endsOf(session).delete(rid);
+  for (const rid of notReadYet(session, now).keys()) now.set(rid, true);   // its clock says it waits, its history is not read yet: it still does
   waited.set(session, now);
 }
 /** an answer was WRITTEN through this door: its end is kept at once — its echo may wait behind a rebuild. Only for a request known here (its
  *  card or held ask, or seen waiting): an id nobody saw may begin again with another process. Never throws. */
 function keepAnswered(session, requestId, known, approved) {
   try {
-    const rid = String(requestId), w = waitedOf(session).get(rid) || null;
-    if (known == null && !w) return;
-    const hit = helperAskAt(session._normalizer, rid), after = stateHere(session, rid);
+    const rid = String(requestId), w = waitedOf(session);
+    if (known == null && !w.has(rid)) return;
+    const after = stateHere(session, rid);
     const state = after != null && !H.isWaiting(after) ? after : H.askTransition(H.ASK_INITIAL, approved ? 'press-allow' : 'press-deny').state;
-    keepEnd(session, rid, { state, call: hit ? hit.ask.toolUseId || null : (w && w.call) || null, helper: !!hit || !!(w && w.helper) });
-    if (perSession.has(session)) persistAskedAt(session, perSession.get(session));
+    keepEnd(session, rid, state, !!helperAskAt(session._normalizer, rid) || w.get(rid) === true);
   } catch (e) { deps?.log?.warn?.(`[helper-ask] the answer's end not kept — ${e && e.message}`); }
 }
 /** AFTER A RESTART, BEFORE THE HISTORY IS READ (its manager was never handed the saved map: rebuildHistory does that): the waiting requests
@@ -131,7 +120,7 @@ function keepAnswered(session, requestId, known, approved) {
 function notReadYet(session, live) {
   const mm = session._normalizer;
   if (!mm || mm._askedAt !== undefined) return new Map();
-  return new Map(Object.entries(savedOf(session)).filter(([rid, at]) => Number.isFinite(at) && !live.has(rid)));
+  return new Map(Object.entries(savedOf(session)).filter(([rid]) => !live.has(rid)));
 }
 
 const idOf = (session) => (session && session._webuiId) || null;
@@ -171,8 +160,9 @@ function fileItem(session, ask) {
  *  request is gone is now RE-POINTED at a live twin with the same words and
  *  stays open; it is resolved only when no request with its words waits.
  *  B-54e3 unit 6: a twin adopted since has a name in its words now, the item
- *  they shared has none — the twin is filed by its own words, then that item is
- *  resolved. A request a history not read yet may still hold (`unread`) closes nothing. */
+ *  they shared has none — the twin, once its minute is over, is filed by its own
+ *  words, then that item is resolved; one that has an item of its own already
+ *  takes no other's. A request a history not read yet may still hold (`unread`) closes nothing. */
 function resolveItems(session, live, st = null, now = Date.now()) {
   const { userTodos, log } = deps || {};
   const key = keyOf(session);
@@ -184,7 +174,9 @@ function resolveItems(session, live, st = null, now = Date.now()) {
   for (const it of userTodos.forSession(key) || []) {
     const a = it && it.action;
     if (!a || a.type !== 'helper-ask' || waiting.has(String(a.requestId)) || unread.has(String(a.requestId))) continue;
-    const twin = [...waiting.values()].find((x) => x && (textOf(x) === it.text || textOf({ ...x, label: '' }) === it.text));
+    const own = (x) => (userTodos.forSession(key) || []).some((y) => y && y.action && y.action.type === 'helper-ask' && String(y.action.requestId) === String(x.requestId));
+    const due = (x) => !!(st && (st.get(String(x.requestId)) || {}).filed) || H.inboxDueAt(x.at || now) <= now;
+    const twin = [...waiting.values()].find((x) => x && !own(x) && (textOf(x) === it.text || (due(x) && textOf({ ...x, label: '' }) === it.text)));
     if (twin && fileItem(session, twin)) {
       if (st) { const e = st.get(String(twin.requestId)) || { timer: null, filed: false, at: twin.at || now }; if (e.timer) { clearTimeout(e.timer); e.timer = null; } e.filed = true; st.set(String(twin.requestId), e); }
       if (textOf(twin) === it.text) continue;
@@ -242,15 +234,11 @@ function sync(session, now = Date.now()) {
  *  ask's first-seen instant rides the session meta (`helperAskedAt`, beside
  *  `taskRecords`) — a rebuild stamps the ask with it, so an ask already 60 s
  *  old at boot is filed by the first sync instead of waiting another minute.
- *  Written only when the map changed. B-54e3 unit 6: beside the numbers, the
- *  helpers' kept ends as `{state, call}`, and the manager is handed the map it
- *  judges a record read again by (one it was never handed waits for its
- *  history's rebuild, which hands it). */
+ *  Written only when the map changed. */
 function persistAskedAt(session, st) {
   if (!deps || typeof deps.persistAskedAt !== 'function') return;
-  const unread = notReadYet(session, st), map = Object.fromEntries(unread);
+  const map = Object.fromEntries(notReadYet(session, st));   // B-54e3 unit 6: a clock whose history is not read yet stays
   for (const [rid, e] of st) if (e && Number.isFinite(e.at) && e.at > 0) map[rid] = e.at;
-  for (const [rid, k] of endsOf(session)) if (k.helper) map[rid] = { state: k.state, call: k.call };
   // verify r4: the "changed?" key is ORDER-INSENSITIVE — the live map is inserted in arrival order,
   // the rebuilt one in the pending list's order (by `at`, then card index), so two asks that
   // arrived in one tick swapped places after a restart and every boot wrote an unchanged map
@@ -262,7 +250,6 @@ function persistAskedAt(session, st) {
   if (prevKey === key) { session._helperAskedAtKey = key; return; }
   session._helperAskedAtKey = key;
   session._helperAskedAt = map;
-  if (!unread.size && session._normalizer && typeof session._normalizer.setHelperAskedAt === 'function') session._normalizer.setHelperAskedAt(map);
   try { deps.persistAskedAt(session, map); } catch (e) { deps.log?.warn?.(`[helper-ask] askedAt not persisted — ${e && e.message}`); }
 }
 

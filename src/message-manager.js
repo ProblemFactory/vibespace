@@ -25,7 +25,7 @@ const { MessageWindow } = require('./message-window.js'); // the ordered card li
 const { COST_START, costFold, costKey, costShown, validCost } = require('./cost-segments.js'); // PURE (2.369.402): THE ONE fold of the CLI's running totals — the restore's too
 const { staleFromDenyMessage } = require('./browser-stale.js'); // PURE (lane J r2): a deny naming browser_paused = the takeover's stale answer
 const { unknownFields: shapeUnknownFields, carrierOf: shapeCarrierOf, unknownFieldsSample, SCHEMA_CLI_VERSIONS } = require('./record-shape.js'); // §3 schema drift (2026-09-21); B-f1a2: the record table
-const { helperAskOf, askRecordOf, askState, pendingAsksOf, asksSignature, askTransition, isWaiting, ASK_INITIAL, ASK_RECORD_EVENTS, RESULT_EVENT_OF, isUnknownOutcome, putAsk, keptEndOf, capHeld } = require('./helper-ask.js'); // PURE (lane S1): a helper's permission ask — the parent's card, its view, the waiting chip
+const { helperAskOf, askRecordOf, askState, pendingAsksOf, asksSignature, askTransition, isWaiting, ASK_INITIAL, ASK_RECORD_EVENTS, RESULT_EVENT_OF, isUnknownOutcome, putAsk, capHeld } = require('./helper-ask.js'); // PURE (lane S1): a helper's permission ask — the parent's card, its view, the waiting chip
 const { permissionOutcome, outcomeHead, isStoppedRun, isAgentCutOff } = require('./permission-outcome.js'); // PURE (lane S1 verify r5): the CENSUS of the CLI's own permission-outcome sentences — the ONE reader of a tool_result's word
 const { safetyStopOf } = require('./safety-stop.js'); // PURE (lane classifier-stop-card): the CENSUS of the CLI's own safety-stop sentences — the stop card's one reader
 
@@ -742,10 +742,7 @@ class MessageManager extends MessageWindow {
 
   /** The persisted first-seen instants of the session's waiting helper asks
    *  (session-meta `helperAskedAt`, verify r3) — a rebuilt ask is stamped with
-   *  its REAL arrival so the 60 s For-you clock does not restart with the server.
-   *  B-54e3 unit 6: and what became of the settled ones (`{state, call}`), handed
-   *  at every change (src/server/helper-asks.js): the record of an ask that ended,
-   *  read again, is that ask — never a new question. */
+   *  its REAL arrival so the 60 s For-you clock does not restart with the server. */
   setHelperAskedAt(map) { this._askedAt = map && typeof map === 'object' ? map : null; }
 
   /** A helper's ask by request id → {ask, card} (the server routes the answer
@@ -775,7 +772,7 @@ class MessageManager extends MessageWindow {
 
   /** The unanswered asks of ONE helper (by the parent's Agent call), as the raw
    *  records its own view is fed when it is created after them. */
-  helperAskRecordsFor(parentToolUseId) {
+  helperAskRecordsFor(parentToolUseId, agentId = null) {
     const out = [];
     if (!parentToolUseId) return out;
     for (const id of this._askIds || []) {
@@ -783,7 +780,8 @@ class MessageManager extends MessageWindow {
       if (!m || m.toolCallId !== parentToolUseId || !Array.isArray(m.helperAsks)) continue;
       for (const a of m.helperAsks) if (isWaiting(askState(a, m))) { const r = askRecordOf(a); if (r) out.push(r); } // never an ask whose helper is over (a button nobody can answer)
     }
-    for (const a of this._heldAsks()) if (a.parentToolUseId === parentToolUseId && isWaiting(askState(a, null))) { const r = askRecordOf(a); if (r) out.push(r); }   // B-54e3 unit 6: held with no card, its call named by its own record
+    // B-54e3 unit 6: held with no card — by the call its own record names, or by the helper's id (`agentId`: the session's task records know it)
+    for (const a of this._heldAsks()) if ((a.parentToolUseId === parentToolUseId || (agentId != null && a.agentId === String(agentId))) && isWaiting(askState(a, null))) { const r = askRecordOf(a); if (r) out.push(r); }
     return out;
   }
 
@@ -792,9 +790,9 @@ class MessageManager extends MessageWindow {
    *  replays the task records AFTER the transcript, so a foreground helper's
    *  card has no id yet when its ask is converted). B-54e3 unit 6: HELD, IT WAITS
    *  AS ANY OTHER — listed (the chip, the For-you item), answered, settled by its
-   *  own records — and an ask the kept map says is over comes back over. */
+   *  own records (a ring read again holds our answer behind the ask). */
   _noteHelperAsk(ask, emit) {
-    const entry = { ...ask, resolved: keptEndOf(this._askedAt, ask), at: emit ? Date.now() : ((this._askedAt && Number(this._askedAt[ask.requestId])) || this._replayAt || 0) }; // a rebuild keeps the ask's REAL arrival (session-meta helperAskedAt, verify r3) — the 60 s inbox clock does not restart
+    const entry = { ...ask, resolved: null, at: emit ? Date.now() : ((this._askedAt && Number(this._askedAt[ask.requestId])) || this._replayAt || 0) }; // a rebuild keeps the ask's REAL arrival (session-meta helperAskedAt, verify r3) — the 60 s inbox clock does not restart
     // the card by the Agent call the record itself names (a future CLI's
     // parent_tool_use_id — verify r2, M2), else by the helper's id through task_started
     const card = this._taskMsgFor(ask.parentToolUseId || null, ask.agentId || null);
@@ -811,7 +809,7 @@ class MessageManager extends MessageWindow {
     const prev = Array.isArray(card.helperAsks) ? card.helperAsks : [];
     const next = entries.reduce(putAsk, prev); // a replayed ask is the same ask
     if (next === prev) return;
-    card.helperAsks = next.slice(-20);
+    card.helperAsks = capHeld(next, 20);
     (this._askIds || (this._askIds = new Set())).add(card.id);
     if (emit) this._emit({ op: 'edit', id: card.id, fields: { helperAsks: card.helperAsks } });
   }
@@ -836,13 +834,14 @@ class MessageManager extends MessageWindow {
   }
 
   /** B-54e3 unit 6: a helper with NO CARD here is over by its own end record — its held asks wait for nobody (askState's `helper-end`, derived
-   *  as from a card's status, never written). An ask younger than that record is a helper's that was woken again: it waits. */
-  _endHeldAsks(taskId, status, emit) {
-    const list = taskId != null && this._helperOrphans ? this._helperOrphans.get(String(taskId)) : null;
-    if (!list) return;
-    const at = this._taskRecordAt(emit);
-    for (const a of list) if (!at || !(a.at > at)) a.over = status;
-    if (emit) this._syncPendingAsks();
+   *  as from a card's status, never written). THE ORDER OF THE STREAM SAYS IT: live, and where a rebuild reads the ring, the end stands
+   *  behind the asks it ends. The task records kept beside the session (a rebuild replays them last) carry no order, and may hold the end of
+   *  an earlier run of a helper that was woken again and asked since: they end no ask — the ring that holds the ask holds what came after. */
+  _endHeldAsks(taskId, callId, status, emit) {
+    if (this._replayAt != null) return;
+    let n = 0;
+    for (const a of this._heldAsks()) if ((taskId != null && a.agentId === String(taskId)) || (callId && a.parentToolUseId === callId)) { a.over = status; n++; }
+    if (n && emit) this._syncPendingAsks();
   }
 
   /** A RECORD moved an ask — the ONE writer of `resolved`, and it writes only what
@@ -894,7 +893,8 @@ class MessageManager extends MessageWindow {
     const stamp = (a) => { if (head && isUnknownOutcome(a.resolved)) a.unknownHead = head; };
     let done = false;
     if (this._askIds) for (const id of this._askIds) { const m = this.messageIndex.get(id); for (const a of (m && Array.isArray(m.helperAsks) ? m.helperAsks : [])) if (hits(a, m)) { done = this._settleHelperAsk(a.requestId, ev, emit) || done; stamp(a); } }
-    if (this._helperOrphans) for (const list of this._helperOrphans.values()) for (const a of list) if (a.toolUseId === tid) { done = this._settleHelperAsk(a.requestId, ev, emit) || done; stamp(a); }
+    const mine = (a) => a.parentToolUseId === byUrl.parentToolUseId || (byUrl.agentId != null && a.agentId === String(byUrl.agentId));   // held with no card (B-54e3 unit 6)
+    for (const a of this._heldAsks()) if (a.toolUseId === tid || (!!byUrl && mine(a) && a.toolName === 'WebFetch' && a.input && a.input.url === byUrl.url)) { done = this._settleHelperAsk(a.requestId, ev, emit) || done; stamp(a); }
     if (done && head) this._noteOutcomeDrift(outputText, emit);
     return done;
   }
@@ -1744,7 +1744,7 @@ class MessageManager extends MessageWindow {
       const st = typeof raw.patch.status === 'string' ? raw.patch.status.slice(0, 24) : null;
       const m = this._taskMsgFor(null, raw.task_id);
       if (m?.taskInfo && st && st !== 'running' && st !== 'pending' && (m.taskInfo.status === 'running' || m.taskInfo.closedBy === 'level')) this._taskEnded(m, st, 'task_updated', emit);
-      if (!m && st) this._endHeldAsks(raw.task_id, st, emit);   // B-54e3 unit 6
+      if (!m && st) this._endHeldAsks(raw.task_id, null, st, emit);   // B-54e3 unit 6
       return;
     }
     // A CODE CHANGE WENT OUT FOR REVIEW (`system`/`code_change_published`,
@@ -1782,7 +1782,7 @@ class MessageManager extends MessageWindow {
     // completion lands (see the constructor note).
     if (raw.tool_use_id) {
       const existing = this._taskMsgFor(raw.tool_use_id, raw.task_id);
-      if (!existing) { if (raw.subtype === 'task_notification') this._endHeldAsks(raw.task_id, TERMINAL_TASK_STATUS.has(raw.status) ? raw.status : 'completed', emit); return; }   // B-54e3 unit 6: a helper with no card here
+      if (!existing) { if (raw.subtype === 'task_notification') this._endHeldAsks(raw.task_id, raw.tool_use_id, TERMINAL_TASK_STATUS.has(raw.status) ? raw.status : 'completed', emit); return; }   // B-54e3 unit 6: a helper with no card here
 
       if (raw.subtype === 'task_started') {
         // `backgrounded` = the CLI's own is_backgrounded flag (a FOREGROUND call —
@@ -1953,7 +1953,7 @@ class MessageManager extends MessageWindow {
     // notification arrived (2.368.15: the reason every conversation
     // accumulated forever-'running' cards despite the 2.233.0 closer).
     const taskMsg = this._taskMsgFor(tuMatch ? tuMatch[1].trim() : null, tidMatch ? tidMatch[1].trim() : null);
-    if (!taskMsg && tidMatch) this._endHeldAsks(tidMatch[1].trim(), stMatch ? stMatch[1].trim().toLowerCase() : 'completed', emit);   // B-54e3 unit 6
+    if (!taskMsg && tidMatch) this._endHeldAsks(tidMatch[1].trim(), tuMatch ? tuMatch[1].trim() : null, stMatch ? stMatch[1].trim().toLowerCase() : 'completed', emit);   // B-54e3 unit 6
     // a level-set close (`finished`, closedBy 'level') is a guess the real outcome overwrites
     if (taskMsg?.taskInfo && (taskMsg.taskInfo.status === 'running' || taskMsg.taskInfo.closedBy === 'level')) {
       const st = (stMatch ? stMatch[1].trim() : 'completed').toLowerCase();
@@ -2999,7 +2999,6 @@ class MessageManager extends MessageWindow {
         break;
       }
     }
-    this._settleHelperAsk(raw.request_id, 'record-allow', emit);   // B-54e3 unit 6: a HELPER's ask the door answered, read again at a rebuild, waits for nobody (live it never reached here)
     const tool = String(raw.tool || '?').slice(0, 80), head = String(raw.head || '').slice(0, 120);
     const params = { tool, head, reasonType: raw.reason_type || null, reason: typeof raw.reason === 'string' ? raw.reason.slice(0, 300) : null, helper: !!raw.agent_id };
     const msg = this._create({ role: 'system', status: 'complete', noticeKind: 'harness-informational', content: [{ type: 'harness_informational', text: `Auto-allowed (bypass): ${tool}${head ? ' — ' + head : ''}`, level: 'notice', say: 'bypass-auto-allow', params }] });

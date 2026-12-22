@@ -9,13 +9,13 @@
 //   ③ THE ANSWER ON ITS WAY WHEN THE CARD COMES: the press during a rebuild, its echo held behind it
 //   ④ A RESTART BETWEEN THE QUESTION AND THE REPLY: listed, its minute not begun again, one For-you item over restart and adoption
 //   ⑤ a live question before the history is read says nothing of the older ones
-//   ⑥ answered before the restart: the wrapper's ring holds the question, never our answer — it is not asked again
+//   ⑥ answered before the restart: the wrapper's ring holds the question and our answer behind it — settled; an answer lost on its way: it waits again
 //   ⑦ ONE RECORD IS ONE QUESTION: read twice, one; a request id begun again for another call, another one
 //   ⑧ what became of request X after its card has gone — a main question too; one nobody here ever saw is still written
-//   ⑨ a helper that ended with no card here waits for nobody; one woken again does
+//   ⑨ a helper that ended with no card here waits for nobody, by the order of the stream; one woken again does
 //   ⑩ bypass answered it: read again it waits for nobody
 //   ⑪ a question that names its own call is adopted by that call; that helper's view is handed it
-//   ⑫ two helpers' questions of the same words, one adopted meanwhile: the one still waiting keeps an item
+//   ⑫ questions of the same words, one adopted meanwhile: the one still waiting keeps an item, one item each, none before its minute
 //   ⑬ the bounds: a settled question makes room before a waiting one; the kept ends are the newest hundred
 // RED CONTROLS: each scene is run again over a copy of the product with ONE edit, and the leg it holds must read otherwise there.
 // PURE of processes: no child, no network, no real CLI; the time is a parameter, never waited for.
@@ -62,9 +62,10 @@ let seq = 0;
 /** a conversation of `K`'s product; `from` = the one it was before the hub's restart (its saved map, its task records, its records) */
 function world(K, from = null) {
   const id = from ? from.id : `conv-${++seq}`;
-  const w = from ? { ...from, ops: [] } : { K, id, written: [], ops: [], log: [], saves: 0, saved: null, act: new Map() };
+  const w = from ? { ...from, ops: [], deaf: false } : { K, id, written: [], ops: [], log: [], saves: 0, saved: null, deaf: false, act: new Map() };
   w.s = { _normalizer: new K.MM(id), _subNormalizers: new Map(), _taskRecords: from ? from.s._taskRecords : {}, _webuiId: id, name: 'a conversation', backend: 'claude', mode: 'chat', buffer: '',
-    pty: { write: (x) => w.written.push(JSON.parse(x)) }, _helperAskedAt: from && from.saved ? JSON.parse(JSON.stringify(from.saved)) : null };
+    pty: { write: (x) => { const f = JSON.parse(x); w.written.push(f); if (!w.deaf) w.log.push(f); } },   // the wrapper keeps every answer it is handed in its ring (data/bin/chat-wrapper.js); `deaf` = a dead bridge: it never got it
+    _helperAskedAt: from && from.saved ? JSON.parse(JSON.stringify(from.saved)) : null };
   w.s._normalizer.onOp((op) => w.ops.push(op));
   w.act = new Map([[id, w.s]]);
   K.HA.install({ userTodos: todos, sessionKeyFor: (s, i) => `claude:${i}`, activeSessions: w.act, log: { log() { }, warn(m) { console.error('    warn:', m); } },
@@ -84,8 +85,8 @@ function feed(w, ...recs) {
     w.K.N.feedLive(w.s, r);
   }
 }
-/** the ring and the transcript as a rebuild reads them: no task record (those are kept beside), and never our own answer */
-const history = (w) => w.log.filter((r) => !(r.type === 'system' && /^task_/.test(r.subtype)));
+/** the ring as a rebuild reads it: the agent's own records and, behind the questions, the answers the wrapper was handed */
+const history = (w) => [...w.log];
 /** the hub starts again: a new session object of the same conversation, its history read by the real rebuild */
 async function restart(w, { during = null, records = history(w) } = {}) {
   const w2 = world(w.K, w);
@@ -111,6 +112,7 @@ const CALL = 'toolu_call_one', HELPER_ONE = 'a5a0000000000001';
 const callRec = (id = CALL, words = 'Read the page') => use(id, 'Agent', { description: words, subagent_type: 'general-purpose', run_in_background: true, prompt: 'read it' });
 const started = (id = CALL, task = HELPER_ONE, words = 'Read the page') => ({ type: 'system', subtype: 'task_started', task_id: task, tool_use_id: id, description: words, subagent_type: 'general-purpose', is_backgrounded: true, task_type: 'local_agent', uuid: uuid(++un), session_id: 'conv' });
 const ended = (id = CALL, task = HELPER_ONE, status = 'completed') => ({ type: 'system', subtype: 'task_notification', task_id: task, tool_use_id: id, status, summary: 'done', uuid: uuid(++un), session_id: 'conv' });
+const answer = (rid, behavior = 'allow') => ({ type: 'control_response', response: { subtype: 'success', request_id: rid, response: { behavior, updatedInput: {} } } });
 const ask = (rid, { agent = HELPER_ONE, call = `toolu_${rid}`, url = 'https://example.com/a', names = null } = {}) => ({ type: 'control_request', request_id: rid, ...(names ? { parent_tool_use_id: names } : {}),
   request: { subtype: 'can_use_tool', tool_name: 'WebFetch', input: { url, prompt: 'the title' }, description: url, permission_suggestions: [{ type: 'addRules', destination: 'localSettings', rules: [{ toolName: 'WebFetch', ruleContent: 'domain:example.com' }], behavior: 'allow' }], tool_use_id: call, ...(agent ? { agent_id: agent } : {}) } });
 
@@ -189,30 +191,31 @@ const SCENES = {
   },
   async five(K) {
     const w = world(K), o = {};
-    feed(w, ask('req-old'));
+    feed(w, ask('req-older', { url: 'https://example.com/c' }), ask('req-old'));
     later(w, MIN + 1000);
-    o.filed = itemOf(w, 'req-old').length;
+    o.filed = itemOf(w, 'req-old').length;   // the one item of the two (the same words) points at the newest
     const old = w.saved['req-old'];
     // the hub is back, nobody has opened the conversation: its history is not read, and another helper asks now
     const w2 = world(K, w);
     feed(w2, ask('req-new', { agent: 'a5a0000000000002', url: 'https://example.com/b' }));
     o.stands = itemOf(w2, 'req-old').length; o.clock = [w2.saved['req-old'] === old, Number.isFinite(w2.saved['req-new'])];
+    o.twice = [said(press(w2, 'req-older')), said(press(w2, 'req-older'))]; o.frames = framesOf(w2, 'req-older');   // an open page answers one of the unread
     await K.N.rebuildHistory(w2.s, w2.id, history(w2), { helperResults: [] });
     o.both = waiting(w2).map((a) => a.requestId).sort(); o.kept = [itemOf(w2, 'req-old').length, w2.saved['req-old'] === old];
     return o;
   },
   async six(K) {
     const w = world(K), o = {};
-    feed(w, ask('req-six'), ask('req-six-too', { url: 'https://example.com/b' }));
+    feed(w, ask('req-six'), ask('req-lost', { url: 'https://example.com/b' }));
     o.first = said(press(w, 'req-six'));
-    o.saved = [w.saved['req-six'], Number.isFinite(w.saved['req-six-too'])];
+    w.deaf = true; o.lost = said(press(w, 'req-lost'));   // written to a dead bridge: the wrapper, and so the agent, never got it
+    o.saved = Object.keys(w.saved || {});
     const w2 = await restart(w);
     later(w2, 2 * MIN);
     o.listed = waiting(w2).map((a) => a.requestId); o.items = items(w2).map((i) => i.action.requestId);
     o.second = said(press(w2, 'req-six')); o.view = said(w2.K.HA.answerFrame({ type: 'permission-response', sessionId: `sub-${CALL}`, requestId: 'req-six', approved: true, toolInput: {} }, { activeSessions: w2.act, adapterRegistry, feedLive: K.N.feedLive }));
-    o.frames = framesOf(w2, 'req-six');
-    const w3 = await restart(w2);   // …and once more: the end is kept across every start
-    o.again = [waiting(w3).map((a) => a.requestId), said(press(w3, 'req-six'))];
+    o.again = said(press(w2, 'req-lost')); o.frames = [framesOf(w2, 'req-six'), framesOf(w2, 'req-lost')];
+    const w3 = await restart(w2); o.end = [waiting(w3).length, said(press(w3, 'req-lost'))];
     return o;
   },
   seven(K) {
@@ -253,18 +256,20 @@ const SCENES = {
     o.notified = scene(ended());
     o.updated = scene({ type: 'system', subtype: 'task_updated', task_id: HELPER_ONE, patch: { status: 'killed' }, uuid: uuid(++un), session_id: 'conv' });
     o.goesOn = scene({ type: 'system', subtype: 'task_updated', task_id: HELPER_ONE, patch: { description: 'another line' }, uuid: uuid(++un), session_id: 'conv' });
-    // woken again (its own older end record is read again at a restart, before the question it asked since)
+    // it ended while the hub was away: its end stands behind the question in the ring, and nowhere else
+    const z = world(K); feed(z, ask('req-down')); z.log.push(ended()); const z2 = await restart(z); o.down = [waiting(z2).length, said(press(z2, 'req-down'))];
+    // woken again: the end of its earlier run is among the task records kept beside the session, stamped with its newest record's time
     const w = world(K);
-    feed(w, ended()); w.s._taskRecords[CALL].at -= 1000;   // …it had ended a second before
-    feed(w, ask('req-woken')); o.woken = waiting(w).map((a) => a.requestId);
+    feed(w, ended()); feed(w, ask('req-woken')); w.s._taskRecords[CALL].at += 1000;   // …it worked on after the question
+    o.woken = waiting(w).map((a) => a.requestId);
     const w2 = await restart(w); o.wokenAfter = waiting(w2).map((a) => a.requestId); o.press = said(press(w2, 'req-woken'));
     return o;
   },
   async ten(K) {
     const w = world(K), o = {};
     const auto = (rid, agent) => ({ type: 'system', subtype: 'vs_auto_allow', request_id: rid, tool: 'WebFetch', head: 'https://example.com/a', reason_type: 'rule', reason: 'a rule', tool_use_id: `toolu_${rid}`, ...(agent ? { agent_id: agent } : {}) });
-    // live, bypass answers and neither record reaches the cards: both stand in the ring alone
-    w.log.push(use('toolu_req-main-auto', 'WebFetch', { url: 'https://example.com/a', prompt: 'x' }), ask('req-main-auto', { agent: null }), auto('req-main-auto', null), ask('req-auto'), auto('req-auto', HELPER_ONE), ask('req-real', { agent: 'a5a0000000000002' }));
+    // live, bypass answers and the question reaches no card: it stands in the ring, our answer and the quiet line behind it
+    w.log.push(use('toolu_req-main-auto', 'WebFetch', { url: 'https://example.com/a', prompt: 'x' }), ask('req-main-auto', { agent: null }), answer('req-main-auto'), auto('req-main-auto', null), ask('req-auto'), answer('req-auto'), auto('req-auto', HELPER_ONE), ask('req-real', { agent: 'a5a0000000000002' }));
     const w2 = await restart(w);
     later(w2, 2 * MIN);
     o.listed = waiting(w2).map((a) => a.requestId); o.items = items(w2).map((i) => i.action.requestId); o.asking = askingNow(w2.s);
@@ -292,6 +297,14 @@ const SCENES = {
     feed(w, { type: 'control_cancel_request', request_id: 'req-b' });
     o.left = items(w).map((i) => [i.action.requestId, /Read the page/.test(i.text)]);
     feed(w, { type: 'control_cancel_request', request_id: 'req-a' }); o.end = items(w).length;
+    // filed with no name, then its card came; a younger one of the same helper has an item by its name: each closes its own
+    const v = world(K);
+    feed(v, ask('req-c')); later(v, MIN + 1000); feed(v, callRec(), started(), ask('req-d', { url: 'https://example.com/b' })); later(v, 3 * MIN);
+    o.two = items(v).map((i) => i.action.requestId).sort(); o.first = said(press(v, 'req-d')); o.one = items(v).map((i) => i.action.requestId);
+    // an item with no name closes while a helper with a name has only just asked: its minute is its own
+    const u = world(K);
+    feed(u, ask('req-f', { agent: 'a5a0000000000012' })); later(u, MIN + 1000); feed(u, callRec(), started(), ask('req-g'));
+    feed(u, { type: 'control_cancel_request', request_id: 'req-f' }); o.young = items(u).length; later(u, MIN + 1000); o.due = items(u).map((i) => i.action.requestId);
     return o;
   },
   thirteen(K) {
@@ -309,8 +322,12 @@ const SCENES = {
     const e = world(K);
     for (let i = 0; i < 120; i++) { feed(e, ask(`req-e${i}`, { agent: `a5a0000000000${300 + i}` })); press(e, `req-e${i}`); }
     feed(e, ask('req-last', { agent: 'a5a0000000000999' }));
-    const kept = Object.entries(e.saved).filter(([, x]) => typeof x === 'object').map(([k]) => k);
-    o.ends = [kept.length, kept.includes('req-e19'), kept.includes('req-e20'), kept.includes('req-e119'), Number.isFinite(e.saved['req-last'])];
+    o.ends = [said(press(e, 'req-e19')), said(press(e, 'req-e20')), said(press(e, 'req-e119')), Object.keys(e.saved)];
+    const c = world(K);
+    feed(c, callRec(), started());
+    for (let i = 0; i < 20; i++) feed(c, ask(`req-k${i}`, { url: `https://example.com/${i}` }));
+    press(c, 'req-k7'); feed(c, ask('req-k20', { url: 'https://example.com/20' }));
+    const cs = waiting(c).map((a) => a.requestId); o.onCard = [cs.length, cs.includes('req-k0'), cs.includes('req-k20')];
     return o;
   },
 };
@@ -347,14 +364,15 @@ try {
   console.log('⑤ a live question before the history is read');
   const r5 = await run(REAL, 'five');
   ok(r5.filed === 1 && r5.stands === 1 && same(r5.clock, [true, true]), '⑤ a new question of a conversation nobody opened yet closes no older question\'s item and drops no older clock', r5);
+  ok(same(r5.twice, ['written', 'permission-settled']) && r5.frames === 1, '⑤ one of the unread questions answered meanwhile from an open page: written once, the second press says settled', r5);
   ok(same(r5.both, ['req-new', 'req-old']) && same(r5.kept, [1, true]), '⑤ …and once the history is read both wait, the older with its own clock and its one item', r5);
 
   console.log('⑥ answered before the restart');
   const r6 = await run(REAL, 'six');
-  ok(r6.first === 'written' && same(r6.saved, [{ state: 'allowed', call: 'toolu_req-six' }, true]), '⑥ the session\'s own file holds what became of it, beside the clock of the one that waits', r6);
-  ok(same(r6.listed, ['req-six-too']) && same(r6.items, ['req-six-too']), '⑥ the ring still holds the question and not our answer: it is not asked again, not listed, not filed', r6);
-  ok(r6.second === 'permission-settled' && r6.view === 'permission-settled' && r6.frames === 1, '⑥ a reply to it after the restart — the chat\'s or the helper\'s own window\'s — says settled and writes nothing', r6);
-  ok(same(r6.again, [['req-six-too'], 'permission-settled']), '⑥ …and the same after one more start', r6);
+  ok(r6.first === 'written' && r6.lost === 'written' && same(r6.saved, []), '⑥ two answers pressed, one of them on a dead bridge; the session\'s own file holds the clocks of what waits, and nothing of an answer', r6);
+  ok(same(r6.listed, ['req-lost']) && same(r6.items, ['req-lost']), '⑥ the ring says which one was answered: that one is not asked again; the one whose answer was lost waits again, on the chip and in For you', r6);
+  ok(r6.second === 'permission-settled' && r6.view === 'permission-settled' && r6.again === 'written' && same(r6.frames, [1, 2]), '⑥ a reply to the answered one — the chat\'s or the helper\'s own window\'s — says settled and writes nothing; the lost one is answered', r6);
+  ok(same(r6.end, [0, 'permission-settled']), '⑥ …and after one more start neither waits', r6);
 
   console.log('⑦ one record is one question');
   const r7 = await run(REAL, 'seven');
@@ -370,7 +388,8 @@ try {
   const r9 = await run(REAL, 'nine');
   ok(same(r9.notified, [1, 0, 0, 'permission-settled', 0]) && same(r9.updated, [1, 0, 0, 'permission-settled', 0]), '⑨ its own end record (either kind) ends the wait: out of the list and of For you, a press writes nothing', r9);
   ok(same(r9.goesOn, [1, 1, 1, 'written', 1]), '⑨ …a record of it that is no end ends nothing', r9);
-  ok(same(r9.woken, ['req-woken']) && same(r9.wokenAfter, ['req-woken']) && r9.press === 'written', '⑨ a helper woken again: the question it asked since then waits, live and after a restart', r9);
+  ok(same(r9.down, [0, 'permission-settled']), '⑨ an end that came while the hub was away stands behind the question in the ring: it waits for nobody', r9);
+  ok(same(r9.woken, ['req-woken']) && same(r9.wokenAfter, ['req-woken']) && r9.press === 'written', '⑨ a helper woken again: the question it asked since then waits, live and after a restart, whatever the kept end of its earlier run says', r9);
 
   console.log('⑩ bypass answered it');
   const r10 = await run(REAL, 'ten');
@@ -384,11 +403,14 @@ try {
   console.log('⑫ two questions of the same words, one adopted');
   const r12 = await run(REAL, 'twelve');
   ok(same(r12.shared, [['A helper needs your approval to use WebFetch', 'req-b']]) && same(r12.left, [['req-a', true]]) && r12.end === 0, '⑫ they share one item; the one withdrawn closes it, and the other — its helper named since — has its own', r12);
+  ok(same(r12.two, ['req-c', 'req-d']) && r12.first === 'written' && same(r12.one, ['req-c']), '⑫ two questions of one helper, one filed before its card had a name: each has its own item, the answered one closes its own', r12);
+  ok(r12.young === 0 && same(r12.due, ['req-g']), '⑫ an item that closes hands nothing to a question whose minute is not over', r12);
 
   console.log('⑬ the bounds');
   const r13 = await run(REAL, 'thirteen');
   ok(same(r13.waits, [20, true, true]) && r13.settled === 'permission-settled' && same(r13.helpers, [50, true, true]), '⑬ past 20 questions of a helper, and past 50 helpers, a settled one makes room: no waiting one is lost, and what became of the one let go is still known', r13);
-  ok(same(r13.ends, [100, false, true, true, true]), '⑬ the kept ends are the newest hundred; a waiting question\'s clock is beside them', r13);
+  ok(same(r13.ends, ['written', 'permission-settled', 'permission-settled', ['req-last']]), '⑬ the kept ends are the newest hundred, of questions long let go; in the session\'s own file stands the one that waits', r13);
+  ok(same(r13.onCard, [20, true, true]), '⑬ on a card the same: past 20 the answered one goes, never one that waits', r13);
 
   // ═══ THE RED CONTROLS ═══
   console.log('RED CONTROLS: one edit of the product each, the same scene');
@@ -402,19 +424,21 @@ try {
     ['four', 'an open item is not the request\'s filing', { [DOOR]: [["if (typeof userTodos.forSession === 'function' && (userTodos.forSession(key) || []).some(mine)) return true;", '']] }, ['oneItem']],
     ['four', 'the restored clock not read', { [MANAGER]: [['((this._askedAt && Number(this._askedAt[ask.requestId])) || this._replayAt || 0)', '0']] }, ['listed', 'item']],
     ['five', 'nothing held back for a history not read', { [DOOR]: [['if (!mm || mm._askedAt !== undefined) return new Map();', 'return new Map();']] }, ['stands', 'clock']],
-    ['six', 'the kept ends not saved', { [DOOR]: [['for (const [rid, k] of endsOf(session)) if (k.helper) map[rid] = { state: k.state, call: k.call };', '']] }, ['saved', 'listed', 'second']],
-    ['six', 'the kept end not read when the record is', { [MANAGER]: [['resolved: keptEndOf(this._askedAt, ask), at:', 'resolved: null, at:']] }, ['listed', 'items']],
+    ['five', 'an unread question not known to wait', { [DOOR]: [['  for (const rid of notReadYet(session, now).keys()) now.set(rid, true);', '  ']] }, ['twice', 'frames']],
+    ['six', 'what became of a question saved over the restart, and believed', { [DOOR]: [["  for (const [rid, e] of st) if (e && Number.isFinite(e.at) && e.at > 0) map[rid] = e.at;", "  for (const [rid, e] of st) if (e && Number.isFinite(e.at) && e.at > 0) map[rid] = e.at;\n  for (const [rid, k] of endsOf(session)) map[rid] = k;"]], [MANAGER]: [['resolved: null, at:', "resolved: ((this._askedAt || {})[ask.requestId] || {}).state || null, at:"]] }, ['saved', 'listed', 'items', 'again']],
+    ['six', 'an answer in the ring settles no question held with no card', { [MANAGER]: [['    const a = this.heldAskById(rid);', '    const a = null;']] }, ['listed', 'second', 'view', 'frames']],
     ['seven', 'a question known by its request id alone', { [HELPER]: [["String(a.requestId) === String(b.requestId) && (a.toolUseId || null) === (b.toolUseId || null)", 'String(a.requestId) === String(b.requestId)']] }, ['newest', 'third']],
     ['seven', 'every record a new question', { [HELPER]: [['(list.some((a) => sameAsk(a, ask)) ? list : [...list.filter((a) => a.requestId !== ask.requestId), ask])', '[...list, ask]']] }, ['heldOnce', 'cardOnce', 'settledStays']],
     ['eight', 'the kept end not asked for a request no card knows', { [DOOR]: [['return kept ? kept.state : here;', 'return here;']] }, ['second', 'frames']],
-    ['nine', 'a helper\'s end with no card passed over', { [MANAGER]: [['for (const a of list) if (!at || !(a.at > at)) a.over = status;', '']] }, ['notified', 'updated']],
-    ['nine', 'a helper\'s end ends the younger question too', { [MANAGER]: [['for (const a of list) if (!at || !(a.at > at)) a.over = status;', 'for (const a of list) a.over = status;']] }, ['wokenAfter', 'press']],
-    ['ten', 'bypass\'s own line settles no helper\'s question', { [MANAGER]: [["    this._settleHelperAsk(raw.request_id, 'record-allow', emit);", '']] }, ['listed', 'items']],
+    ['nine', 'a helper\'s end with no card passed over', { [MANAGER]: [['{ a.over = status; n++; }', '{ n++; }']] }, ['notified', 'updated', 'down']],
+    ['nine', 'the task records kept beside the session end a question too', { [MANAGER]: [['    if (this._replayAt != null) return;', '']] }, ['wokenAfter', 'press']],
     ['ten', 'the emptied set of cards left standing', { [MANAGER]: [['if (!this._askIds.size) this._askIds = null;', '']] }, ['asking']],
     ['eleven', 'the call a question names never looked up', { [MANAGER]: [['        this._adoptHelperOrphans(null, emit, block.id);', '']] }, ['card', 'places']],
-    ['eleven', 'the helper\'s window not handed a held question', { [MANAGER]: [['for (const a of this._heldAsks()) if (a.parentToolUseId === parentToolUseId', 'for (const a of []) if (a.parentToolUseId === parentToolUseId']] }, ['seeded', 'button']],
-    ['twelve', 'a twin known by its present words alone', { [DOOR]: [["(textOf(x) === it.text || textOf({ ...x, label: '' }) === it.text)", 'textOf(x) === it.text']] }, ['left']],
-    ['thirteen', 'the oldest let go, waiting or not', { [HELPER]: [['out.splice(k < 0 ? 0 : k, 1);', 'out.splice(0, 1);']], [MANAGER]: [['orph.delete(over ? over[0] : orph.keys().next().value);', 'orph.delete(orph.keys().next().value);']] }, ['waits', 'helpers']],
+    ['eleven', 'the helper\'s window not handed a held question', { [MANAGER]: [['for (const a of this._heldAsks()) if ((a.parentToolUseId === parentToolUseId', 'for (const a of []) if ((a.parentToolUseId === parentToolUseId']] }, ['seeded', 'button']],
+    ['twelve', 'a twin known by its present words alone', { [DOOR]: [["(textOf(x) === it.text || (due(x) && textOf({ ...x, label: '' }) === it.text))", 'textOf(x) === it.text']] }, ['left']],
+    ['twelve', 'a question with an item of its own given another\'s', { [DOOR]: [['x && !own(x) && ', 'x && ']] }, ['one']],
+    ['twelve', 'the minute not asked', { [DOOR]: [['(due(x) && textOf(', '(textOf(']] }, ['young']],
+    ['thirteen', 'the oldest let go, waiting or not', { [HELPER]: [['out.splice(k < 0 ? 0 : k, 1);', 'out.splice(0, 1);']], [MANAGER]: [['orph.delete(over ? over[0] : orph.keys().next().value);', 'orph.delete(orph.keys().next().value);']] }, ['waits', 'helpers', 'onCard']],
     ['thirteen', 'the kept ends without a bound', { [DOOR]: [['while (m.size > KEPT_ENDS_MAX) m.delete(m.keys().next().value);', '']] }, ['ends']],
   ];
   const whole = { one: r1, two: r2, three: r3, four: r4, five: r5, six: r6, seven: r7, eight: r8, nine: r9, ten: r10, eleven: r11, twelve: r12, thirteen: r13 };
