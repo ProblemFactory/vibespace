@@ -650,15 +650,15 @@ console.log('\n§8 lanes, the serial table, the impact scope, the full-tier cloc
     const A = put({
       'scripts/scratch.mjs': "export const peers = ['scripts/test-os-base.mjs'];\n",   // a helper every suite loads, and it quotes a suite
       'scripts/lib/os-legs.mjs': 'export const legs = 1;\n', 'scripts/fixtures/os-stand': '#!/bin/sh\n', 'scripts/fixtures/os-world/data.json': '{}\n', 'src/x.js': '1\n', 'docs/a.md': 'a\n',
-      'scripts/test-os-base.mjs': base(1), 'scripts/test-os-own.mjs': own(1), 'scripts/test-os-box.mjs': own(1),
+      'scripts/test-os-base.mjs': base(1), 'scripts/test-os-own.mjs': own(1), 'scripts/test-os-box.mjs': own(1), 'scripts/test-os-never.mjs': own(1),
       'scripts/test-os-hand.mjs': "import './scratch.mjs';\nawait import('./test-os-base.mjs');\n",
       'scripts/test-os-child.mjs': "spawnSync(process.execPath, [path.join(REPO, 'scripts', 'test-os-base.mjs')]);\n",
       'scripts/test-os-stand.mjs': "const bin = path.join(REPO, 'scripts', 'fixtures', 'os-stand');\nconst world = 'scripts/fixtures/os-world/';\n",
       'scripts/test-os-none.mjs': "import './scratch.mjs';\n// 'scripts/test-os-base.mjs' and 'scripts/fixtures/os-stand' are only spoken of here\nconst word = 'os-stand';\n",
     }, 'A');
-    const B = put({ 'docs/a.md': 'b\n', 'src/x.js': '2\n', 'scripts/lib/os-legs.mjs': 'export const legs = 2;\n', 'scripts/fixtures/os-stand': '#!/bin/sh\ntrue\n', 'scripts/fixtures/os-world/data.json': '{"b":1}\n', 'scripts/test-os-base.mjs': base(2), 'scripts/test-os-own.mjs': own(2), 'scripts/test-os-box.mjs': own(2) }, 'B');
+    const B = put({ 'docs/a.md': 'b\n', 'src/x.js': '2\n', 'scripts/lib/os-legs.mjs': 'export const legs = 2;\n', 'scripts/fixtures/os-stand': '#!/bin/sh\ntrue\n', 'scripts/fixtures/os-world/data.json': '{"b":1}\n', 'scripts/test-os-base.mjs': base(2), 'scripts/test-os-own.mjs': own(2), 'scripts/test-os-box.mjs': own(2), 'scripts/test-os-never.mjs': own(2) }, 'B');
     const C = put({ 'src/x.js': '3\n' }, 'C: the product alone');
-    const TS = ['own', 'hand', 'child', 'stand', 'none'].map((n) => ({ name: `test-os-${n}`, tier: 'heavy' })).concat({ name: 'test-os-box', tier: 'heavy', handed: 'driver' }, { name: 'test-os-base', tier: 'fast' });
+    const TS = ['own', 'hand', 'child', 'stand', 'none'].map((n) => ({ name: `test-os-${n}`, tier: 'heavy' })).concat({ name: 'test-os-box', tier: 'heavy', handed: 'driver' }, { name: 'test-os-never', tier: 'heavy', handed: ['cli-fence', 'vendor-turn'] }, { name: 'test-os-base', tier: 'fast' });
     const list = (m, tip, readings, more) => m.ownSlowList({ range: `${A}..${tip}`, suites: TS, root: os, readings, ...more });
     const whyOf = (l) => Object.fromEntries(l.rows.map((x) => [x.name.slice('test-os-'.length), x.why.map((w) => `${w.how} ${w.file.slice('scripts/'.length)}`).join(' + ')]));
     const l = list(ci, B, null), w = whyOf(l);
@@ -666,6 +666,9 @@ console.log('\n§8 lanes, the serial table, the impact scope, the full-tier cloc
       `the changed slow suites, each by its reason: its own file; the suite it imports and that suite's legs; a suite it starts as a child; a stand-in with no ending, and one by its folder (${JSON.stringify(w)})`);
     ok(!('none' in w) && !('base' in w) && l.owed.join() === 'test-os-own,test-os-hand,test-os-child,test-os-stand' && l.boxOwed.join() === 'test-os-box' && l.rows.every((x) => x.reading === null) && l.head.length === 2 + OWN_SLOW_BLIND.length && /CANNOT see/.test(l.head[0]) && l.head.some((x) => /no file of readings was handed/.test(x)),
       `a suite that only speaks of a changed file in a comment, or whose helper quotes one, is not named, nor a fast one; with no file of readings every row is owed, the box row apart from the ones a test machine takes; the blind lines stand at the head (${l.owed.join(',')} · ${l.boxOwed.join(',')})`);
+    const nobody = (x, m) => ({ box: x.boxOwed.join(), never: (x.never || []).join(), head: / · 1 never run, by standing word: no reading is owed/.test(x.head[0]), line: m.ownSlowSaid(x.rows.find((y) => y.name === 'test-os-never')) });
+    const nb = nobody(l, ci);
+    ok(nb.never === 'test-os-never' && nb.box === 'test-os-box' && nb.head && /never read here · run by nobody \(never:/.test(nb.line), `a changed suite whose door nobody runs is named, and owes no reading, on a test machine or the box (${JSON.stringify(nb)})`);
     const few = list(ci, B, null, { harnessMin: 2 });
     ok(!few.rows.some((x) => /hand|child/.test(x.name)) && few.rows.some((x) => x.name === 'test-os-own') && few.head.some((x) => x.includes('scripts/lib/os-legs.mjs (2)')),
       'a changed file that as many slow suites use as the harness bound names no suite, and is said at the head with its count; a suite\'s own change still names it');
@@ -700,6 +703,8 @@ console.log('\n§8 lanes, the serial table, the impact scope, the full-tier cloc
     ok(said(list(zones, C, F), 'child') === `green ${R2}`, 'RED «one green zone is enough»: the run red in UTC is told as green');
     const third = words(await copyOf(anchored(OSRC, 'green: run.every((x) => x.rc === 0)', 'green: run.every((x) => x.rc === 0 || x.rc === 2)', 'retry-is-green'), 'retry-is-green'));
     ok(third.child === `green ${at}` && !third.owed.includes('child'), `RED «a green retry is green»: the first-try red is told as green and owed by nobody (${third.child}; owed ${third.owed})`);
+    const owes = nobody(list(await copyOf(anchored(OSRC, "const isNever = (r) => /^never:/.test(r.box || '');", 'const isNever = () => false;', 'never-is-owed'), 'never-is-owed'), B, null), ci);
+    ok(owes.box === 'test-os-box,test-os-never' && owes.never === '', `RED «a row nobody runs is a box row like any other»: its reading stands owed for ever (${owes.box})`);
     const form = await copyOf(anchored(OSRC, 'const m = /^(test-[\\w.-]+)\\t', 'const m = /(test-[\\w.-]+)\\t', 'any-form'), 'any-form');
     ok(said(list(form, C, F), 'box') === `green ${R2}`, 'RED «any line that holds a suite\'s name»: the refused row is told as a green reading');
     // the command: no range, or a file that is not there, lists nothing and says so (never the fast tier)
