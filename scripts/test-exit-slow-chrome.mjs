@@ -34,7 +34,8 @@
 // with the exit-forward measure); importing it builds the world. This file keeps its own checks, counts and verdict.
 import './scratch.mjs';   // test-architecture §113: the scratch import first
 import { verdictOf, gateOf } from './lib/check.mjs';
-import { ROUND3, ROUND6, buildRound, useBundle, realBundle, launch, quit, pageErrors, sleep, slowRoad, cancelBackRoad, probeLine, probeNotice, tapRoad, pendingRoad } from './lib/exit-slow-world.mjs';
+import { ROUND3, ROUND6, buildRound, useBundle, realBundle, launch, quit, pageErrors, sleep, slowRoad, cancelBackRoad, probeLine, probeNotice, tapRoad, pendingRoad, ORIGIN, AUX } from './lib/exit-slow-world.mjs';
+import { factsLines } from './joint-step.mjs';
 let pass = 0, fail = 0;
 // A SCENE THAT DID NOT FORM (主开发 r5133, Chrome 158): a road onto a page that must be ASKED AGAIN judges nothing of the
 // product when the browser's back/forward cache showed that page again instead — such a leg is a NAMED, COUNTED skip (the
@@ -63,6 +64,7 @@ try {
     console.log(`  · round 3/6 ${JSON.stringify(R).slice(0, 2400)}`);
     console.log(`  · shipped ${JSON.stringify(G).slice(0, 2400)}`);
     const C = cache === 'off' ? 'I' : 'II';
+    for (const l of factsLines(C, [['round 3/6', R], ['shipped', G]], [[ORIGIN, 'vs'], [AUX, 'aux']])) console.log(l);   // 主开发 r15086 (3)
     jchecked(`${C}⑤ RED (round 3): the exit on a slow link (the older document's HTML at 3.5 s) — the bound dropped the intent; the older document booted with none and filed NOTHING (the owner's silent load)`,
       R.late, !!R.late && gateOf(R.late.armed) && R.late.held >= 1 && gateOf(R.late.onApp) && gateOf(R.late.booted) && R.late.incidents.length === 0 && !/slow:/.test(R.late.rows), R.late);
     jchecked(`${C}⑤ the shipped rules: the same road — the page stayed at the bound and re-armed, the late commit told (leave slow ≈3.5 s), and the older document WENT ON: the tab on the page before VibeSpace, nothing filed`,

@@ -97,6 +97,22 @@ export async function bootSettled({ evalJs, sleep, ceiling, where, log = console
   return false;
 }
 
+/** THE JUDGED FACTS, ONE ROAD A LINE AND WHOLE (主开发 r15086 must 3): what a road's judgment reads, printed for every road of both rule
+ *  sets on every run, so two runs compare road by road (the suites' own table lines are cut at a length: their last roads never
+ *  printed). `sets` = [[words, { road: result }], …]; the joint step stands as its forming, the kept intent as its hop, ⑦'s probe is out
+ *  (it has its own line); `names` = [[address, word], …] stand in for the two sites' addresses. No judge reads it. */
+export function factsLines(half, sets, names = []) {
+  const plain = (s) => names.reduce((t, [a, w]) => t.split(a).join(w), s);
+  const intentOf = (v) => { try { const i = JSON.parse(v); return i && typeof i === 'object' ? { hop: i.hop, to: i.to } : v; } catch { return v; } };
+  return sets.flatMap(([words, X]) => Object.entries(X || {}).map(([road, x]) => {
+    if (!x || typeof x !== 'object') return `  · FACTS ${half} ${words} ${road}: ${JSON.stringify(x)}`;
+    const { probe, joint, ...f } = x;
+    if (joint) f.joint = joint.formed;
+    if (typeof f.intent === 'string') f.intent = intentOf(f.intent);
+    return plain(`  · FACTS ${half} ${words} ${road}: ${JSON.stringify(f)}`);
+  }));
+}
+
 /** The point inside BOTH the link and the frame's own size (the centre of their overlap), or null. The frame stands at the page's
  *  0,0 and hears the page's point unchanged, so the frame's point is the page's. */
 export function jointPoint(look) {

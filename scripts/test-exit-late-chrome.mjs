@@ -40,7 +40,7 @@ import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
 import { freePorts, scratch, ONBOARDED_SOURCE, vncEnv, CHROME_STORE, CHROME_QUIET } from './scratch.mjs';
 import { loadPage, afterNavigation } from './cdp-page-load.mjs';
-import { jointStep, bootSettled } from './joint-step.mjs';   // 主开发 r12016 / r12102: THE JOINT STEP, one helper for the four iframe-road suites
+import { jointStep, bootSettled, factsLines } from './joint-step.mjs';   // 主开发 r12016 / r12102: THE JOINT STEP, one helper for the four iframe-road suites
 import { mintRoot, startHub, strippedEnv } from './hub-boot.mjs';
 import { armWatchdog } from './suite-watchdog.mjs';
 import { verdictOf, gateOf } from './lib/check.mjs';
@@ -352,6 +352,7 @@ try {
     console.log(`  · round 4/5 ${JSON.stringify(R).slice(0, 2400)}`);
     console.log(`  · shipped ${JSON.stringify(G).slice(0, 2400)}`);
     const C = cache === 'off' ? 'I' : 'II';
+    for (const l of factsLines(C, [['round 4/5', R], ['shipped', G]], [[ORIGIN, 'vs'], [AUX, 'aux']])) console.log(l);   // 主开发 r15086 (3)
     jchecked(`${C}⑨ RED (round 4): a tap 4 s into the exit, after the stay (the older document's HTML at 6 s) — it only dropped the intent: the older document LOADED and booted (the person yanked to it)`,
       R.tap, !!R.tap && gateOf(R.tap.armed) && R.tap.held >= 1 && !R.tap.same && gateOf(R.tap.onApp) && R.tap.loads === 1, R.tap);
     jchecked(`${C}⑨ the shipped rules: the tap's step DOWN onto the page's own entry ABORTS the suspended go() — the page stays, re-armed (rearm why input-late), the older document never loads`,

@@ -34,7 +34,7 @@ import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
 import { freePorts, scratch, ONBOARDED_SOURCE, vncEnv, CHROME_STORE, CHROME_QUIET } from './scratch.mjs';
 import { loadPage, afterNavigation } from './cdp-page-load.mjs';
-import { jointStep, bootSettled } from './joint-step.mjs';   // 主开发 r12016 / r12102: THE JOINT STEP, one helper for the four iframe-road suites
+import { jointStep, bootSettled, factsLines } from './joint-step.mjs';   // 主开发 r12016 / r12102: THE JOINT STEP, one helper for the four iframe-road suites
 import { mintRoot, startHub, strippedEnv } from './hub-boot.mjs';
 import { armWatchdog } from './suite-watchdog.mjs';
 import { verdictOf, gateOf } from './lib/check.mjs';
@@ -322,6 +322,7 @@ try {
     console.log(`  · round 2 ${JSON.stringify(R).slice(0, 900)}`);
     console.log(`  · shipped ${JSON.stringify(G).slice(0, 900)} (a booted page's own beforeunload listeners: ${own})`);
     const C = cache === 'off' ? 'I' : 'II';
+    for (const l of factsLines(C, [['round 2', R], ['shipped', G]], [[ORIGIN, 'vs'], [AUX, 'aux']])) console.log(l);   // 主开发 r15086 (3)
     const red = (x) => !!x && x.armed && x.asked === 2 && x.hop === 1 && !x.booted && x.unload >= 1 && !!x.intent && x.intent !== 'unreadable';
     const kept = (x) => { try { return JSON.parse(x.intent).hop === 1; } catch { return false; } };
     const green = (x) => x.armed && x.asked === 2 && x.hop === 1 && x.booted && x.ms !== null && x.ms <= 4000 && x.onApp && x.loads === 1 && x.why === 'cancelled' && x.unload === own && kept(x);
