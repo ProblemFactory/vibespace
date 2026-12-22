@@ -62,7 +62,7 @@ const NO_IDS_WHY = "its agent's cards carry no record's id: no line of a file ca
 const ROWS = Object.freeze([
   // ── the cards the hub makes itself (src/normalizers.js): no record of the agent's says them ──
   kept('browser-session', notice('browser-session'), 'browser'),
-  kept('browser-proposal/passkey', (m, b) => m.noticeKind === 'browser-proposal' && String(b.id).startsWith('pk-'), 'passkeys'),   // the watch's own ask, in memory: never in the registry
+  kept('browser-proposal/passkey', (m, b) => b.type === 'browser_proposal' && !!b.passkey, 'passkeys'),   // the watch's own ask, in memory: never in the registry (its block carries the ask itself)
   kept('browser-proposal', notice('browser-proposal'), 'proposals'),
   kept('artifact/service', (m, b) => m.noticeKind === 'artifact' && b.kind === 'service', 'services', { unproved: "the jobs engine is the store: the suite starts none, so that it gives the card back is not shown" }),
   kept('artifact', notice('artifact'), 'artifacts'),
