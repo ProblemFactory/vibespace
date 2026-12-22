@@ -274,7 +274,7 @@ export const rewindScene = (program, { press = true, ...opts } = {}) => scene(pr
   return { formed: bad ? `a turn ended in an error (${bad.subtype}: ${bad.words})` : c.said().includes('T4') ? null : 'the fourth message got no reply',
     press: pressed && { ...pressed, names: named ? marksIn(named.message, 'MARK')[0] || null : null }, stamps, next: next && { marks: next.marks, replies: next.replies, says: next.says }, row,
     leaf: row ? { at: at(row.leafUuid), target: at(stamps.T2), before: at(reply.precedingAssistantUuid) } : null,
-    page: await until(() => { const p = seen(c.transcript()); return p.some((m) => m.ask === 'T4') ? p : null; }, 5000) || seen(c.transcript()) };
+    page: await until(() => { const now = c.transcript(), p = seen(now); return p.some((m) => m.ask === 'T4') && now.some((r) => r.type === 'assistant' && marksIn(r.message, 'REPLY').includes('T4')) ? p : null; }, 5000) || seen(c.transcript()) };   // its reply's row too: the scene keeps a whole transcript
 });
 /** a press while the third turn runs (its answer is held by the mock), the turn let go on, then the same press after it */
 export const runningScene = (program, opts = {}) => scene('running', program, opts, async (c) => {

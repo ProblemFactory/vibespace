@@ -1,23 +1,24 @@
 #!/usr/bin/env node
-// test-claude-rewind-standin — row B-437e unit 2 (主开发 r15039 (2), lane card-door-in-chat): THE REWIND LEGS PROVEN BEFORE THE ONE FENCED RUN.
-// scripts/test-claude-rewind-cli.mjs runs the real Claude program once, by the coordinator's word; its legs must be able to say yes and no
+// test-claude-rewind-standin — row B-437e unit 2 (主开发 r15039 (2), lane card-door-in-chat): THE REWIND LEGS PROVEN APART FROM THE FENCED RUN.
+// scripts/test-claude-rewind-cli.mjs runs the real Claude program, by the coordinator's word; its legs must be able to say yes and no
 // before that. Here the same legs (scripts/lib/claude-rewind-legs.mjs) run over a stand-in (scripts/fixtures/claude-rewind-cli.cjs) behind the
 // REAL data/bin/chat-wrapper.js, with the REAL adapter's requests, the REAL plan and the REAL normalizer:
 //   §1 every leg is green over the stand-in, and as many legs ran as the fenced suite says it skips (LEG_COUNT)
 //   §2 each fault planted in the stand-in ($STAND_IN_BREAK) is told by the judge of its own leg, in that leg's words; the fence's leg by a
 //      program that never reached the mock, an ask that was not refused, a program that outlives its scene; no press over a page that
 //      lacks the newest message; what refuses the run before it starts
-//   §3 the recording: no id, path or time of the machine is left in it; a stand-in's answer is judged against it (a field renamed, left out
-//      or added is red); until a green run is recorded, against the capture read off the program's bytes
+//   §3 the recording: no id, path or time of the machine is left in it; THE STAND-IN BESIDE THE REAL PROGRAM — its own recording against the
+//      newest kept one of a green real run, difference by difference (each kind of difference planted once, told by its place); a stub's
+//      answer judged by the same recording (a field renamed, left out or added is red)
 //   §4 the fenced suite: with the lanes' switch it runs nothing, and says how many checks it did not run
-// Nothing here is a fact about the vendor's program. Run: node scripts/test-claude-rewind-standin.mjs
+// The one fact about the vendor's program here is that kept recording. Run: node scripts/test-claude-rewind-standin.mjs
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { scratchDir } from './scratch.mjs';
 import { checker } from './lib/check.mjs';
 import * as L from './lib/claude-rewind-legs.mjs';
-import { knownAnswer, judgeStandIn, rewoundAnswer } from './lib/claude-rewind-answer.mjs';
+import { knownRun, judgeStandIn, rewoundAnswer, differences, kindsIn, NOT_WRITTEN } from './lib/claude-rewind-answer.mjs';
 const { ok, report, counts } = checker();
 const S = JSON.stringify;
 
@@ -81,11 +82,27 @@ console.log('§3 the recording, and a stand-in judged against it');
   const left = (t) => [/[0-9a-f]{8}-[0-9a-f]{4}-/, /\/tmp\//, /\d{4}-\d\d-\d\dT\d\d:/, /127\.0\.0\.1/].filter((re) => re.test(t)).map(String);
   ok(left(text).length === 0 && left(S({ a: facts.R.press, b: facts.F.file })).length >= 2, 'no id, scratch path, time or address of the machine is left in it (RED: the facts it was made of hold them)', { left: left(text) });
   const kept = path.join(dir, 'recordings'); fs.mkdirSync(kept);
-  const byBytes = knownAnswer();
+  const today = knownRun(), beside = differences(rec, today);
+  ok(beside.length === 0, `the stand-in does as the real program did in ${today.from}: the answer, its row, the requests after it, the refusal, the files, the turns, the stream and the transcript of five scenes`, beside);
+  const kindsOfReal = (today.run ? today.run.scenes : []).flatMap((x) => kindsIn(x.transcript)), kindsOfMine = rec.scenes.flatMap((x) => kindsIn(x.transcript));
+  ok(NOT_WRITTEN.every((k) => kindsOfReal.includes(k) && !kindsOfMine.includes(k)), 'the transcript kinds the stand-in does not write are named, each of them one the real program wrote', NOT_WRITTEN.filter((k) => !kindsOfReal.includes(k) || kindsOfMine.includes(k)));
+  /** [what is bent in the stand-in's recording, the one line that must tell it] */
+  const files = (r) => r.scenes.find((x) => x.scene === 'files'), rewind = (r) => r.scenes.find((x) => x.scene === 'rewind'), BENT = [
+    [(r) => { delete r.rewind.reply.lastKeptUuids; }, /^the answer: /], [(r) => { r.rewind.row.lastPrompt = 'MARK-T2 the second ask'; }, /^its row: /], [(r) => { r.rewind.nextRequest.marks = ['T1', 'T2', 'T4']; }, /^the next request: /],
+    [(r) => { r.withoutAPress.nextRequest.replies.pop(); }, /^the request without a press: /], [(r) => { r.whileRunning.reason = 'expired'; }, /^while a turn runs: /], [(r) => { r.afterTheTurn.reply.firstRemovedUuids.pop(); }, /^after the turn: /],
+    [(r) => { r.files.dryRun.insertions = 2; }, /^the files: /], [(r) => { r.filesWithoutTheSwitch.dryRun = { error: 'File rewinding is not enabled.' }; }, /^the files without the switch: /], [(r) => { r.cameToTheProxy.push('CONNECT x:443'); }, /^asked of the proxy: /],
+    [(r) => { files(r).turns[0].words = 'done'; }, /^files, its turns: /], [(r) => { files(r).stream = files(r).stream.replace('system/session_state_changed · control_request', 'control_request'); }, /^files, its stream: /],
+    [(r) => { files(r).transcript = files(r).transcript.replace(' · last-prompt', ''); }, /^files, its transcript: /], [(r) => { rewind(r).transcript = rewind(r).transcript.replace(/ · last-prompt$/, ''); }, /^rewind, its transcript: /], [(r) => { rewind(r).transcript += ' · last-prompt · assistant'; }, /^rewind, its transcript: /],
+  ];
+  const told = BENT.map(([bend, line]) => { const r = structuredClone(rec); bend(r); const d = differences(r, today); return d.length === 1 && line.test(d[0]) ? null : `${line}: ${S(d).slice(0, 300)}`; }).filter(Boolean);
+  ok(told.length === 0, `RED: each of ${BENT.length} differences planted in the stand-in's recording is told once, by its place (a transcript that stops one row short, or goes on, among them)`, told);
+  ok(S(differences(rec, { from: 'no recorded run', run: null })) === '["no recorded run: nothing to hold it against"]', 'with no recording kept, the comparison says so and is not green');
   for (const [v, r, failed] of [['2.1.9', { old: 1 }, []], ['2.1.322', { ...rec.rewind.reply, resolution: 'x' }, []], ['2.1.400', { red: 1 }, ['a red leg']], ['2.1.401', { unsaid: 1 }]]) fs.writeFileSync(path.join(kept, `${v}-rewind-run.json`), S({ failed, rewind: { reply: r } }));
-  const known = knownAnswer(kept), good = rewoundAnswer('u', 'w'), { prefillText, ...without } = good;
-  ok(known.from === '2.1.322-rewind-run.json' && judgeStandIn(good, known) === null && judgeStandIn(good, byBytes) === null && byBytes.fields.length >= 4, 'the stand-in of test-rewind-dark-chrome answers the recorded fields, by the newest recording with no red leg (2.1.322 after 2.1.9; 2.1.400 names one, 2.1.401 says nothing of its legs) and by what is known today', { known, byBytes });
-  ok([{ ...without, prefill: 'w' }, without, { ...good, more: 1 }].every((a) => judgeStandIn(a, known) !== null) && judgeStandIn(good, { from: 'x', fields: [] }) !== null, 'RED: a field renamed, left out or added, or a recording that names no field, is told');
+  const known = knownRun(kept), good = rewoundAnswer('u', 'w'), { prefillText, ...without } = good, none = path.join(dir, 'none'); fs.mkdirSync(none);
+  ok(known.from === '2.1.322-rewind-run.json' && judgeStandIn(good, known) === null && judgeStandIn(good, today) === null && today.fields.length >= 4, 'the stub of test-rewind-dark-chrome answers the recorded fields, by the newest recording with no red leg (2.1.322 after 2.1.9; 2.1.400 names one, 2.1.401 says nothing of its legs) and by the one kept today', { known: known.from, today: today.fields });
+  const said = rewoundAnswer('b', 'w', [{ uuid: 'a', person: true }, { uuid: 'x', person: false }, { uuid: 'b', person: true }, { uuid: 'y', person: false }]);
+  ok(said.precedingAssistantUuid === 'x' && S([said.removedUserMessageUuids, said.firstRemovedUuids, said.lastKeptUuids]) === '[["b"],["b","y"],["a","x"]]' && good.precedingAssistantUuid === null && S(good.lastKeptUuids) === '[]', 'that stub\'s answer names what goes and what stays of its own conversation; before a first message nothing stays', { said, good });
+  ok([{ ...without, prefill: 'w' }, without, { ...good, more: 1 }].every((a) => judgeStandIn(a, known) !== null) && /^no recorded run names no field/.test(String(judgeStandIn(good, knownRun(none)))), 'RED: a field renamed, left out or added, or no recording at all, is told');
 }
 
 console.log('§4 the fenced suite under the lanes\' switch');

@@ -5,6 +5,7 @@
 // the real data/bin/chat-wrapper.js, six conversations one after another — three turns taken back to the second, a press while a turn
 // runs, one edited scratch file put back, a planted outside address; what each leg says of a faulty program is seen first over a
 // stand-in (scripts/test-claude-rewind-standin.mjs).
+//   RUN ONCE SO FAR: 2.1.354, 2026-12-22, every leg green in 3 s — scripts/fixtures/claude-cli/2.1.354-rewind-run.json.
 //   NOT RUN BY A LANE OR THE KIT: the coordinator orders its one run (scripts/ci.mjs door `cli-fence`; a row of scripts/scratch.mjs
 //   REAL_CLI_ALLOW). What keeps every other run from it is VS_NO_REAL_CLI=1 ⇒ a counted SKIP by name, never a pass. Asked of the heavy
 //   tier, a red is run a second time; started by hand, once.
@@ -20,7 +21,8 @@
 //   nothing under the person's home).
 // THE RECORDING: each scene prints its facts when it ends; the run then prints one JSON between two marked lines — ids, paths and times
 // replaced by names, the names of its red legs in it. A person puts a green one at scripts/fixtures/claude-cli/<version>-rewind-run.json;
-// from then on test-rewind-dark-chrome's stand-in is judged against it (one that names a red leg judges nothing).
+// from then on both stand-ins are held against the newest one: test-rewind-dark-chrome's stub by its answer's fields, and
+// scripts/fixtures/claude-rewind-cli.cjs difference by difference (test-claude-rewind-standin §3). One that names a red leg judges nothing.
 // Run (the coordinator's word only): node scripts/test-claude-rewind-cli.mjs
 import fs from 'node:fs';
 import crypto from 'node:crypto';

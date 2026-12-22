@@ -1,0 +1,257 @@
+{
+ "_note": "RECORDED by scripts/test-claude-rewind-cli.mjs in its fence (a loopback mock, a made-up key) — never edited by hand; ids, paths and times replaced by names.",
+ "cli": "2.1.354",
+ "programSha256": "90de4f327e39b750d9592f5c5254b398f43b5dbc6faa91dc688b7006966ed7e5",
+ "sameProgramAsTheCapture": false,
+ "failed": [],
+ "rewind": {
+  "reply": {
+   "rewound": true,
+   "targetMessageUuid": "<message 2>",
+   "prefillText": "MARK-T2 the second ask",
+   "precedingAssistantUuid": "<the reply before message 2>",
+   "removedUserMessageUuids": [
+    "<message 2>",
+    "<message 3>"
+   ],
+   "firstRemovedUuids": [
+    "<message 2>",
+    "<uuid>",
+    "<message 3>",
+    "<uuid>"
+   ],
+   "lastKeptUuids": [
+    "<uuid>",
+    "<the reply before message 2>"
+   ]
+  },
+  "row": {
+   "type": "last-prompt",
+   "lastPrompt": "MARK-T3 the third ask",
+   "leafUuid": "<the reply before message 2>",
+   "explicit": true,
+   "rewound": true,
+   "cutUuid": "<message 2>",
+   "sessionId": "<uuid>"
+  },
+  "nextRequest": {
+   "marks": [
+    "T1",
+    "T4"
+   ],
+   "replies": [
+    "T1"
+   ],
+   "says": [
+    "user: text\n<system-reminder>\n# Environment\nYou have been invoked in the following environment: \n - Primary working directory: <scratch>/work\n - Is a ",
+    "assistant: text\nREPLY-T1",
+    "user: text\n<system-reminder>\n<total_tokens>15000000 tokens left</total_tokens>\n</system-reminder>\n\ntext\nMARK-T4 the ask after\nephemeral"
+   ]
+  }
+ },
+ "withoutAPress": {
+  "nextRequest": {
+   "marks": [
+    "T1",
+    "T2",
+    "T3",
+    "T4"
+   ],
+   "replies": [
+    "T1",
+    "T2",
+    "T3"
+   ],
+   "says": [
+    "user: text\n<system-reminder>\n# Environment\nYou have been invoked in the following environment: \n - Primary working directory: <scratch>/work\n - Is ",
+    "assistant: text\nREPLY-T1",
+    "user: text\n<system-reminder>\n<total_tokens>15000000 tokens left</total_tokens>\n</system-reminder>\n\ntext\nMARK-T2 the second ask",
+    "assistant: text\nREPLY-T2",
+    "user: text\n<system-reminder>\n<total_tokens>15000000 tokens left</total_tokens>\n</system-reminder>\n\ntext\nMARK-T3 the third ask",
+    "assistant: text\nREPLY-T3",
+    "user: text\n<system-reminder>\n<total_tokens>15000000 tokens left</total_tokens>\n</system-reminder>\n\ntext\nMARK-T4 the ask after\nephemeral"
+   ]
+  }
+ },
+ "whileRunning": {
+  "rewound": false,
+  "prefillText": null,
+  "precedingAssistantUuid": null,
+  "error": "turn running",
+  "reason": "turn_running"
+ },
+ "afterTheTurn": {
+  "reply": {
+   "rewound": true,
+   "targetMessageUuid": "<uuid>",
+   "prefillText": "MARK-T2 the second ask",
+   "precedingAssistantUuid": "<uuid>",
+   "removedUserMessageUuids": [
+    "<uuid>",
+    "<uuid>"
+   ],
+   "firstRemovedUuids": [
+    "<uuid>",
+    "<uuid>",
+    "<uuid>",
+    "<uuid>"
+   ],
+   "lastKeptUuids": [
+    "<uuid>",
+    "<uuid>"
+   ]
+  },
+  "presses": 1
+ },
+ "files": {
+  "dryRun": {
+   "canRewind": true,
+   "filesChanged": [
+    "<the edited file>"
+   ],
+   "insertions": 1,
+   "deletions": 1
+  },
+  "press": {
+   "canRewind": true,
+   "skippedLinks": 0
+  }
+ },
+ "filesWithoutTheSwitch": {
+  "dryRun": {
+   "canRewind": false,
+   "error": "File rewinding is not enabled."
+  },
+  "press": {
+   "error": "File rewinding is not enabled."
+  }
+ },
+ "cameToTheProxy": [
+  "CONNECT vs-rewind-outside.invalid:443"
+ ],
+ "outsideCaught": true,
+ "scenes": [
+  {
+   "scene": "rewind",
+   "formed": null,
+   "turns": [
+    {
+     "subtype": "success",
+     "error": false,
+     "words": "REPLY-T1"
+    },
+    {
+     "subtype": "success",
+     "error": false,
+     "words": "REPLY-T2"
+    },
+    {
+     "subtype": "success",
+     "error": false,
+     "words": "REPLY-T3"
+    },
+    {
+     "subtype": "success",
+     "error": false,
+     "words": "REPLY-T4"
+    }
+   ],
+   "stream": "queue_changed · _stdin_ack · frame_stamp · queue_changed · system/session_state_changed · command_lifecycle ×2 · system/init · assistant · result/success · command_lifecycle · system/session_state_changed · _stdin_ack · frame_stamp · system/session_state_changed · command_lifecycle ×2 · system/init · assistant · result/success · command_lifecycle · system/session_state_changed · _stdin_ack · frame_stamp · system/session_state_changed · command_lifecycle ×2 · system/init · assistant · result/success · command_lifecycle · system/session_state_changed · _stdin_ack · rewind_out · control_response · _stdin_ack · frame_stamp · system/session_state_changed · command_lifecycle ×2 · system/init · assistant · result/success · command_lifecycle · system/session_state_changed",
+   "transcript": "api-request-route · queue-operation ×2 · user · attachment ×6 · atis-latch · attachment ×4 · api-request-shape · api-request-blob · api-request · assistant · attachment · last-prompt · atis-latch · api-request-route · queue-operation ×2 · user · attachment · api-request-blob · api-request · assistant · queue-operation ×2 · user · attachment · api-request-blob · api-request · assistant · last-prompt · queue-operation ×2 · user · attachment · api-request-blob · api-request · assistant · last-prompt · atis-latch · api-request-route"
+  },
+  {
+   "scene": "no-press",
+   "formed": null,
+   "turns": [
+    {
+     "subtype": "success",
+     "error": false,
+     "words": "REPLY-T1"
+    },
+    {
+     "subtype": "success",
+     "error": false,
+     "words": "REPLY-T2"
+    },
+    {
+     "subtype": "success",
+     "error": false,
+     "words": "REPLY-T3"
+    },
+    {
+     "subtype": "success",
+     "error": false,
+     "words": "REPLY-T4"
+    }
+   ],
+   "stream": "queue_changed · _stdin_ack · frame_stamp · queue_changed · system/session_state_changed · command_lifecycle ×2 · system/init · assistant · result/success · command_lifecycle · system/session_state_changed · _stdin_ack · frame_stamp · system/session_state_changed · command_lifecycle ×2 · system/init · assistant · result/success · command_lifecycle · system/session_state_changed · _stdin_ack · frame_stamp · system/session_state_changed · command_lifecycle ×2 · system/init · assistant · result/success · command_lifecycle · system/session_state_changed · _stdin_ack · frame_stamp · system/session_state_changed · command_lifecycle ×2 · system/init · assistant · result/success · command_lifecycle · system/session_state_changed",
+   "transcript": "api-request-route · queue-operation ×2 · user · attachment ×6 · atis-latch · attachment ×4 · api-request-shape · api-request-blob · api-request · assistant · attachment · last-prompt · atis-latch · api-request-route · queue-operation ×2 · user · attachment · api-request-blob · api-request · assistant · queue-operation ×2 · user · attachment · api-request-blob · api-request · assistant · queue-operation ×2 · user · attachment · api-request-blob · api-request · assistant"
+  },
+  {
+   "scene": "running",
+   "formed": null,
+   "turns": [
+    {
+     "subtype": "success",
+     "error": false,
+     "words": "REPLY-T1"
+    },
+    {
+     "subtype": "success",
+     "error": false,
+     "words": "REPLY-T2"
+    },
+    {
+     "subtype": "success",
+     "error": false,
+     "words": "REPLY-T3"
+    }
+   ],
+   "stream": "queue_changed · _stdin_ack · frame_stamp · queue_changed · system/session_state_changed · command_lifecycle ×2 · system/init · assistant · result/success · command_lifecycle · system/session_state_changed · _stdin_ack · frame_stamp · system/session_state_changed · command_lifecycle ×2 · system/init · assistant · result/success · command_lifecycle · system/session_state_changed · _stdin_ack · frame_stamp · system/session_state_changed · command_lifecycle ×2 · system/init · _stdin_ack · rewind_out · control_response · assistant · result/success · command_lifecycle · system/session_state_changed · _stdin_ack · rewind_out · control_response",
+   "transcript": "api-request-route · queue-operation ×2 · user · attachment ×6 · atis-latch · attachment ×4 · api-request-shape · api-request-blob · api-request · assistant · attachment · last-prompt · atis-latch · api-request-route · queue-operation ×2 · user · attachment · api-request-blob · api-request · assistant · queue-operation ×2 · user · attachment · api-request-blob · api-request · assistant"
+  },
+  {
+   "scene": "files",
+   "formed": null,
+   "turns": [
+    {
+     "subtype": "success",
+     "error": false,
+     "words": "REPLY-T1"
+    },
+    {
+     "subtype": "success",
+     "error": false,
+     "words": "done"
+    }
+   ],
+   "stream": "queue_changed · _stdin_ack · frame_stamp · queue_changed · system/session_state_changed · command_lifecycle ×2 · system/init · assistant · result/success · command_lifecycle · system/session_state_changed · _stdin_ack · frame_stamp · system/session_state_changed · command_lifecycle ×2 · system/init · assistant · user · assistant · system/session_state_changed · control_request · _stdin_ack · system/session_state_changed · user · assistant · result/success · command_lifecycle · system/session_state_changed · _stdin_ack · control_response · _stdin_ack · control_response",
+   "transcript": "api-request-route · queue-operation ×2 · user · attachment ×6 · file-history-snapshot · atis-latch · attachment ×4 · api-request-shape · api-request-blob · api-request · assistant · attachment · last-prompt · atis-latch · api-request-route · call-started · queue-operation ×2 · user · attachment · file-history-snapshot · api-request-blob · api-request · tools-used · assistant · user · attachment · api-request-blob · api-request · tools-used · assistant · file-history-delta · user · attachment · api-request-blob · api-request · assistant"
+  },
+  {
+   "scene": "files-off",
+   "formed": null,
+   "turns": [
+    {
+     "subtype": "success",
+     "error": false,
+     "words": "REPLY-T1"
+    },
+    {
+     "subtype": "success",
+     "error": false,
+     "words": "done"
+    }
+   ],
+   "stream": "queue_changed · _stdin_ack · frame_stamp · queue_changed · system/session_state_changed · command_lifecycle ×2 · system/init · assistant · result/success · command_lifecycle · system/session_state_changed · _stdin_ack · frame_stamp · system/session_state_changed · command_lifecycle ×2 · system/init · assistant · user · assistant · system/session_state_changed · control_request · _stdin_ack · system/session_state_changed · user · assistant · result/success · command_lifecycle · system/session_state_changed · _stdin_ack · control_response · _stdin_ack · control_response",
+   "transcript": "api-request-route · queue-operation ×2 · user · attachment ×6 · atis-latch · attachment ×4 · api-request-shape · api-request-blob · api-request · assistant · attachment · last-prompt · atis-latch · api-request-route · call-started · queue-operation ×2 · user · attachment · api-request-blob · api-request · tools-used · assistant · user · attachment · api-request-blob · api-request · tools-used · assistant · user · attachment · api-request-blob · api-request · assistant"
+  },
+  {
+   "scene": "outside",
+   "formed": null,
+   "turns": [],
+   "stream": "queue_changed · _stdin_ack · frame_stamp · queue_changed · system/session_state_changed · command_lifecycle ×2 · system/init",
+   "transcript": "api-request-route"
+  }
+ ]
+}

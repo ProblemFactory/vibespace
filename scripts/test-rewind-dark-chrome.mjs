@@ -23,7 +23,7 @@ import { createRequire } from 'node:module';
 import { freePorts, ONBOARDED_SOURCE, vncEnv, CHROME_QUIET, realClicker } from './scratch.mjs';
 import { mintRoot, startHub, strippedEnv } from './hub-boot.mjs';
 import { armWatchdog } from './suite-watchdog.mjs';
-import { rewoundAnswer, knownAnswer, judgeStandIn } from './lib/claude-rewind-answer.mjs';   // B-437e unit 2: the stub's answer to a rewind, and what it is judged by
+import { rewoundAnswer, knownRun, judgeStandIn } from './lib/claude-rewind-answer.mjs';   // B-437e unit 2: the stub's answer to a rewind, and what it is judged by
 import { driverEnv } from './lib/keeper-record-ends.mjs';   // B-1279 slice 3 (主开发 r11149, lane bl-ci): THE ONE SCRUB of this suite's browser start
 import { scratchDir as scrubTmpOf } from './scratch.mjs';   // B-1279 slice 3 (主开发 r11149, lane bl-ci): the start's own temp folder
 // B-1279 slice 3 (主开发 r11149, lane bl-ci): THE START's OWN TEMP FOLDER — the scrub drops the run's TMPDIR, so the browser start is
@@ -53,9 +53,9 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 // ── the stub CLI: one line a message; the CLI's own answer to a rewind ──
 // B-437e unit 2: that answer has the fields of the newest RECORDED run of the real program (scripts/fixtures/claude-cli/<v>-rewind-run.json, the
-// fenced test-claude-rewind-cli), or, until one is recorded, those the program's own bytes state — said before anything starts
-{ const known = knownAnswer(), answer = rewoundAnswer('a-target', 'its words'), { prefillText, ...without } = answer;
-  check(`the stub's answer to a rewind has the fields of ${known.from} (RED: one renamed)`, judgeStandIn(answer, known) === null && judgeStandIn({ ...without, prefill: prefillText }, known) !== null, judgeStandIn(answer, known) || known); }
+// fenced test-claude-rewind-cli) — said before anything starts
+{ const known = knownRun(), answer = rewoundAnswer('a-target', 'its words'), { prefillText, ...without } = answer;
+  check(`the stub's answer to a rewind has the fields of ${known.from} (RED: one renamed)`, judgeStandIn(answer, known) === null && judgeStandIn({ ...without, prefill: prefillText }, known) !== null, judgeStandIn(answer, known) || known.fields); }
 fs.writeFileSync(path.join(stubDir, 'claude'), `#!${process.execPath}
 const fs = require('fs');
 const args = process.argv.slice(2);
@@ -65,21 +65,21 @@ const SID = ${JSON.stringify(SID)};
 const rewoundAnswer = ${rewoundAnswer.toString()};
 const out = (o) => process.stdout.write(JSON.stringify(o) + '\\n');
 out({ type: 'system', subtype: 'init', session_id: SID, model: 'claude-sonnet-5-5', cwd: ${JSON.stringify(CWD)}, tools: ['Bash'], permissionMode: 'default', claude_code_version: '2.1.322', apiKeySource: 'none' });
-let buf = '', n = 0, words = {};
+let buf = '', n = 0, words = {}, talk = [];
 process.stdin.on('data', (d) => { buf += d; let i; while ((i = buf.indexOf('\\n')) >= 0) { const line = buf.slice(0, i); buf = buf.slice(i + 1);
   if (!line.trim()) continue;
   fs.appendFileSync(${JSON.stringify(STDIN_LOG)}, line + '\\n');
   let m = null; try { m = JSON.parse(line); } catch {} if (!m) continue;
   if (m.type === 'user') {
     n++; const k = n; const c = m.message && m.message.content; const text = typeof c === 'string' ? c : Array.isArray(c) ? c.map((x) => (x && x.text) || '').join('') : '';
-    if (m.uuid) words[m.uuid] = text;
-    setTimeout(() => { out({ type: 'assistant', uuid: 'as-' + k, session_id: SID, message: { id: 'msg_a' + k, type: 'message', role: 'assistant', model: 'claude-sonnet-5-5', content: [{ type: 'text', text: 'ANSWER-' + k }], stop_reason: 'end_turn', usage: { input_tokens: 1, output_tokens: 1 } } });
+    if (m.uuid) { words[m.uuid] = text; talk.push({ uuid: m.uuid, person: true }); }
+    setTimeout(() => { talk.push({ uuid: 'as-' + k, person: false }); out({ type: 'assistant', uuid: 'as-' + k, session_id: SID, message: { id: 'msg_a' + k, type: 'message', role: 'assistant', model: 'claude-sonnet-5-5', content: [{ type: 'text', text: 'ANSWER-' + k }], stop_reason: 'end_turn', usage: { input_tokens: 1, output_tokens: 1 } } });
       out({ type: 'result', subtype: 'success', is_error: false, duration_ms: 50, num_turns: 1, result: 'done', session_id: SID, total_cost_usd: 0.01, usage: { input_tokens: 1, output_tokens: 1 } }); }, 150);
     continue;
   }
   if (m.type === 'control_request' && m.request && m.request.subtype === 'rewind_conversation') {
     const target = m.request.target_message_uuid;
-    setTimeout(() => out({ type: 'control_response', response: { subtype: 'success', request_id: m.request_id, response: rewoundAnswer(target, words[target] || null) } }), 150);
+    setTimeout(() => { const response = rewoundAnswer(target, words[target] || null, talk); talk = talk.slice(0, response.lastKeptUuids.length); out({ type: 'control_response', response: { subtype: 'success', request_id: m.request_id, response } }); }, 150);
   }
 } });
 process.stdin.on('end', () => process.exit(0));
