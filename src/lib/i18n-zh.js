@@ -1359,6 +1359,7 @@ export default {
   "no runnable {command} file of its own": "自身没有可运行的 {command} 文件",
   "the folder of node {v}": "node {v} 的文件夹",
   "{link} is a link of yours: it decides which copy your shell runs.": "{link} 是你自己的链接：它决定你的 shell 运行哪一份。",
+  "Your shell runs {cli} {old}; a newer copy, {v}, is in {path}.": "你的 shell 运行的是 {cli} {old}；更新的一份 {v} 在 {path}。",
   "Your shell runs the copy in the first folder it searches for programs: {dir}.": "你的 shell 运行的是它查找程序时最先查找的文件夹里的那一份：{dir}。",
   "For {v}, run in a terminal: {command}": "要用 {v}，请在终端里运行：{command}",
   "Only the first {n} version folders were read.": "只读取了前 {n} 个版本文件夹。",

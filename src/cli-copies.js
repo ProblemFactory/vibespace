@@ -13,6 +13,8 @@
 //     not writable by others, under their home (r5854 (3)) — else a code, said on the row, and no press.
 //   targetVerdict — the chosen copy's own file for the command (its package file's «bin»), resolved INSIDE that copy's folder, a
 //     regular file, runnable (r5854 (3)) — else a code.
+//   newerCopy — is there a copy on this machine newer than the one the shell runs (row B-e243, 主开发 r15442): a copy under the home
+//     stays before a newer container image's, which is the shell's truth and is left so; the row SAYS it, it changes nothing.
 //   recipeFor — where the PATH decides (no link of the person's), the one command a person would run for the copy they want, for
 //     a manager the folder's shape shows; the hub types nothing and runs nothing (r5854 (6)).
 
@@ -46,6 +48,31 @@ function versionOrder(a, b) {
   const x = p(a), y = p(b);
   for (let i = 0; i < 3; i++) if (x[i] !== y[i]) return x[i] - y[i];
   return 0;
+}
+const RELEASE = /^(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z.-]+))?(?:\+[0-9A-Za-z.-]+)?$/;
+/** two versions of a program in the order of semver (https://semver.org, 11): the three numbers, then a version before its release
+ *  («1.2.0-rc.1» before «1.2.0»), its parts one by one (numbers as numbers and before words, fewer parts first)
+ *  → below 0, 0, above 0 | null when one of them is no version */
+function releaseOrder(a, b) {
+  const x = RELEASE.exec(String(a == null ? '' : a)), y = RELEASE.exec(String(b == null ? '' : b));
+  if (!x || !y) return null;
+  for (let i = 1; i <= 3; i++) if (x[i] !== y[i]) return Number(x[i]) - Number(y[i]) || 0;
+  if (!x[4] || !y[4]) return (x[4] ? -1 : 0) + (y[4] ? 1 : 0);
+  const p = x[4].split('.'), q = y[4].split('.'), num = (s) => /^\d+$/.test(s);
+  for (let i = 0; i < Math.min(p.length, q.length); i++) {
+    if (p[i] === q[i]) continue;
+    if (num(p[i]) && num(q[i])) return Number(p[i]) - Number(q[i]);
+    if (num(p[i]) !== num(q[i])) return num(p[i]) ? -1 : 1;
+    return p[i] < q[i] ? -1 : 1;
+  }
+  return p.length - q.length;
+}
+/** THE NEWER COPY — shell: the version the shell's copy reads, others: [{version, pkgDir, folder}] the copies beside it
+ *  → {version, pkgDir, folder, than} the newest of them, only when it is newer than the shell's | null (equal, older, not read) */
+function newerCopy(shell, others) {
+  let best = null;
+  for (const c of others || []) if (c && releaseOrder(c.version, best ? best.version : shell) > 0) best = c;
+  return best ? { version: best.version, pkgDir: best.pkgDir, folder: best.folder || null, than: String(shell) } : null;
 }
 /** the neighbour prefixes to read, from the ONE listing of the shape's parent: version-named entries only, ordered as versions,
  *  at most `max` → {prefixes, cut: the listing held more than were read} */
@@ -91,4 +118,4 @@ function recipeFor(manager, version) {
   return null;
 }
 
-module.exports = { VERSION_NAME, MAX_VERSIONS, READ_MS, LINK_REFUSALS, TARGET_REFUSALS, USE_REFUSALS, inside, versionOrder, versionShapeOf, neighbourPrefixes, binOf, linkVerdict, targetVerdict, recipeFor };
+module.exports = { VERSION_NAME, MAX_VERSIONS, READ_MS, LINK_REFUSALS, TARGET_REFUSALS, USE_REFUSALS, inside, versionOrder, releaseOrder, newerCopy, versionShapeOf, neighbourPrefixes, binOf, linkVerdict, targetVerdict, recipeFor };

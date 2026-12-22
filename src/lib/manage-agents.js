@@ -275,11 +275,20 @@ function cliCopiesWords(r, { cli = 'CLI' } = {}) {
     default: return t('The choice could not be asked ({why}) — nothing is claimed.', { why: String(c.error || c.why || '?') });
   }
 }
+/** row B-e243 (主开发 r15442): THE COPY THE SHELL RUNS IS OLDER THAN ANOTHER ONE HERE — a copy under the home stays before a newer
+ *  container image's, and that is the shell's truth; the row says it beside Update, out of the fold, and changes nothing → text | null */
+function cliNewerCopyWords(r, { cli = 'CLI' } = {}) {
+  const n = r && r.newer;
+  return n && n.version && n.than ? t('Your shell runs {cli} {old}; a newer copy, {v}, is in {path}.', { cli, old: n.than, v: n.version, path: n.pkgDir }) : null;
+}
 /** the fold under a CLI row of this machine, only when more than one copy stands (folded until a person opens it); «Use this
  *  copy» on a copy where the shell runs it through a link of the person's — the exact change shown first, then ONE press */
 async function fillCliCopies(left, b, { stale = () => false, after = () => {} } = {}) {
   let r = null; try { r = await fetchJson(`/api/cli-copies?backend=${encodeURIComponent(b.key)}`); } catch { r = null; }
-  if (stale() || !left.isConnected || !r || !r.ok || !Array.isArray(r.copies) || r.copies.length < 2) return;
+  if (stale() || !left.isConnected || !r || !r.ok || !Array.isArray(r.copies)) return;
+  const newer = cliNewerCopyWords(r, { cli: b.label });
+  if (newer) { const el = document.createElement('div'); el.className = 'ob-cli-where'; el.textContent = newer; left.appendChild(el); }
+  if (r.copies.length < 2) return;
   const lines = cliCopiesLines(r, { cli: b.label });
   const fold = techFold(lines.map((l) => l.text), { summary: t('{n} copies of {cli} on this machine', { n: r.copies.length, cli: b.label }), mono: true, className: 'ob-cli-copies' });
   if (!fold) return;

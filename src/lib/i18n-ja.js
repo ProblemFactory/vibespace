@@ -1358,6 +1358,7 @@ export default {
   "no runnable {command} file of its own": "自前の実行可能な {command} ファイルがありません",
   "the folder of node {v}": "node {v} のフォルダ",
   "{link} is a link of yours: it decides which copy your shell runs.": "{link} はあなたのリンクです。シェルがどのコピーを実行するかはこれで決まります。",
+  "Your shell runs {cli} {old}; a newer copy, {v}, is in {path}.": "シェルが実行する {cli} は {old} です。より新しい {v} が {path} にあります。",
   "Your shell runs the copy in the first folder it searches for programs: {dir}.": "シェルは、プログラムを探すときに最初に見るフォルダのコピーを実行します：{dir}。",
   "For {v}, run in a terminal: {command}": "{v} を使うには、ターミナルで次を実行します：{command}",
   "Only the first {n} version folders were read.": "最初の {n} 個のバージョンフォルダだけを読みました。",

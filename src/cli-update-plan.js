@@ -15,6 +15,11 @@
 //     cannot be told, NOTHING is started and the refusal is BY NAME: the shell holds no program, a link that cannot be
 //     followed, a copy no package and no updater of its own owns, a folder with no npm of its own, a folder this account may
 //     not write. No managed prefix, no pin, no link of the person's is made or changed.
+//     WHERE IT IS PUT (row B-e243, 主开发 r15442): into that copy's own folder, unless THAT npm itself says it installs somewhere
+//     else (`npm prefix -g`: a person's own setting, or a container image's, whose folder outside the home goes at a rebuild) AND
+//     that folder is searched before the copy's AND it can take the program. Then the update goes there: it is what the person's
+//     own `npm install -g` would do, the shell runs it from the next start on, and the old copy stays where it was. Any of these
+//     not so, or not known: the copy's own folder, as ever.
 //   updateAnswer — WHAT THE DOOR MAY SAY AFTER: the version read again through the same resolution. «updated to X» only when
 //     the copy the shell runs reads X (npm: X = what the owner folder's package file reads after the run); the same version
 //     as before ⇒ nothing newer was installed; npm's folder reading X while the shell's copy reads another ⇒ both named (where
@@ -51,10 +56,28 @@ function versionIn(line) {
   return m ? m[1] : null;
 }
 
+/** a folder's name without the slashes at its end (the root stays itself) */
+const bareDir = (d) => { let e = d.length; while (e > 1 && d[e - 1] === '/') e--; return d.slice(0, e); };
+/** the folders searched before `dir` on a search path (its text, «:» between) → absolute names in order; [] when `dir` is not on it */
+function dirsBefore(dir, searchPath) {
+  const all = String(searchPath == null ? '' : searchPath).split(':').filter((d) => d.startsWith('/')).map(bareDir);
+  const i = typeof dir === 'string' && dir ? all.indexOf(bareDir(dir)) : -1;
+  return i < 0 ? [] : all.slice(0, i);
+}
+/** what `npm prefix -g` printed → the folder that npm installs into (its last line, an absolute path) | null */
+function prefixSaid(text) {
+  const l = String(text == null ? '' : text).split('\n').map((x) => x.trim()).filter(Boolean).pop() || '';
+  return l.startsWith('/') && l.length <= 1024 ? bareDir(l) : null;
+}
+/** an npm folder's own places: where its packages, its programs and one package stand */
+const placesOf = (prefix, pkg) => { const base = prefix === '/' ? '' : prefix; return { nodeModules: base + SEG.slice(0, -1), bin: base + '/bin', pkgDir: base + SEG + pkg }; };
+
 /** THE PLAN — {known: the door serves this CLI (a harness with a registered CLI), ownUpdate: its descriptor's own updater (argv
  *  after the program) or null, cmdPath: the shell's copy, real: the file its link names (null: not followed), facts: {pkgName: the
  *  owner folder's package file's name, npmUsable: its npm runs, shellNpm: the npm the person's login shell resolves (asked only
- *  when the folder has none of its own), writable: its node_modules may be written}}
+ *  when the folder has none of its own), writable: its node_modules may be written; npmPrefix: the folder that npm says it installs
+ *  into, npmPrefixFirst: its programs are searched before the copy's, npmPrefixReady: it can take this one — three facts, each
+ *  absent when it was not asked or not known}}
  *  r5855 (2): NOTHING A PERSON HAD IS TAKEN AWAY — a prefix with no npm of its own (a person's own prefix set in npm's
  *  configuration) is updated by the npm the login shell resolves, with THAT copy's prefix named; refused only where no npm at all
  *  → {ok: true, kind: 'folder', start, pathFirst, prefix, pkgDir, pkg} | {ok: true, kind: 'own', start} | {ok: false, code, path?}
@@ -70,25 +93,33 @@ function planUpdate({ known = false, ownUpdate = null, cmdPath, real, facts = {}
     const shellNpm = typeof facts.shellNpm === 'string' && facts.shellNpm.startsWith('/') ? facts.shellNpm : null;
     const npm = facts.npmUsable === true ? own.npm : shellNpm;
     if (!npm) return { ok: false, code: 'no-npm', path: own.prefix };
-    if (facts.writable !== true) return { ok: false, code: 'not-writable', path: own.nodeModules };
+    const theirs = npm === own.npm && typeof facts.npmPrefix === 'string' && facts.npmPrefix.startsWith('/') && facts.npmPrefix !== own.prefix && facts.npmPrefixFirst === true && facts.npmPrefixReady === true;   // row B-e243
+    if (!theirs && facts.writable !== true) return { ok: false, code: 'not-writable', path: own.nodeModules };
     const npmDir = npm === own.npm ? own.bin : npm.slice(0, npm.lastIndexOf('/')) || '/';
-    return { ok: true, kind: 'folder', start: [npm, 'install', '-g', '--prefix', own.prefix, '--', `${own.pkg}@latest`], pathFirst: npmDir, npmBy: npm === own.npm ? 'folder' : 'shell', prefix: own.prefix, pkgDir: own.pkgDir, pkg: own.pkg };
+    const prefix = theirs ? facts.npmPrefix : own.prefix;
+    return { ok: true, kind: 'folder', start: [npm, 'install', '-g', '--prefix', prefix, '--', `${own.pkg}@latest`], pathFirst: npmDir, npmBy: npm === own.npm ? 'folder' : 'shell', prefix, pkgDir: placesOf(prefix, own.pkg).pkgDir, pkg: own.pkg, ...(theirs ? { leaves: own.prefix } : {}) };
   }
   if (Array.isArray(ownUpdate) && ownUpdate.length && ownUpdate.every((a) => typeof a === 'string' && a)) return { ok: true, kind: 'own', start: [cmdPath, ...ownUpdate] };
   return { ok: false, code: 'not-a-package', path: real };
 }
 
-/** THE ANSWER AFTER — {plan, before: the shell's copy's version line before, run: {code, timedOut, unknown, error, tail},
+/** THE ANSWER AFTER — {plan, before: the shell's copy's version line before, run: {code, signal, timedOut, unknown, error, tail},
  *  afterPath: the shell's copy found again, after: its version line, pkgVersion: (a folder's npm) the owner folder's package version}
  *  → {ok, outcome, copy, before, after, newCopy?, newVersion?, why?, tail?} — `after` is the shell's copy's, never npm's word */
-/** the last line a program said (its own words of why it stopped), as text, bounded */
-const lastLineOf = (tail) => (String(tail == null ? '' : tail).split('\n').map((l) => l.trim()).filter(Boolean).pop() || '').slice(0, 300);
+/** the line a program stopped with, as text, bounded: its last one — but where one of its lines names a FULL DISK, that line (npm
+ *  says it in the middle and ends with the place of its log: row B-e243, 主开发 r15442) */
+const FULL_DISK = Object.freeze([/no space left on device|disk quota exceeded/i, /\b(?:ENOSPC|EDQUOT)\b/]);
+const lastLineOf = (tail) => {
+  const lines = String(tail == null ? '' : tail).split('\n').map((l) => l.trim()).filter(Boolean);
+  const full = FULL_DISK.map((re) => lines.filter((l) => re.test(l)).pop()).find(Boolean);
+  return (full || lines.pop() || '').slice(0, 300);
+};
 function updateAnswer({ plan, before = null, run = {}, afterPath = null, after = null, pkgVersion = null } = {}) {
   const b = versionIn(before), a = versionIn(after);
   const base = { copy: afterPath || null, before: b, after: a, kind: plan && plan.kind };
   const failed = !run || run.unknown || run.timedOut || run.code !== 0;
   if (failed) {
-    const why = !run ? 'no answer' : run.unknown ? 'the starter gave no answer' : run.timedOut ? 'timed out' : run.error ? String(run.error) : `exit ${run.code}`;
+    const why = !run ? 'no answer' : run.unknown ? 'the starter gave no answer' : run.timedOut ? 'timed out' : run.error ? String(run.error) : run.signal ? String(run.signal) : `exit ${run.code}`;   // a run ended from outside has a signal's name and no exit code
     return { ok: false, outcome: 'failed', ...base, why, last: lastLineOf(run && run.tail), tail: String((run && run.tail) || '').slice(-1500) };
   }
   if (!a) return { ok: false, outcome: 'unread', ...base };
@@ -101,4 +132,4 @@ function updateAnswer({ plan, before = null, run = {}, afterPath = null, after =
   return a !== b ? { ok: true, outcome: 'updated', ...base } : { ok: true, outcome: 'same', ...base };
 }
 
-module.exports = { REFUSALS, OUTCOMES, PKG_NAME, npmOwnerOf, versionIn, planUpdate, updateAnswer, lastLineOf };
+module.exports = { REFUSALS, OUTCOMES, PKG_NAME, npmOwnerOf, versionIn, dirsBefore, prefixSaid, placesOf, planUpdate, updateAnswer, lastLineOf };

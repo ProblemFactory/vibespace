@@ -19,6 +19,8 @@ import './scratch.mjs';   // FIRST (§113 THE ROW): the stand-in homes below liv
 //      row opens a terminal there with nothing typed; server.js wires the door
 //   ⑭ row B-e243: a copy that goes with the container's image — the fact (src/image-stamp.js), the status route's field, the
 //      page's line and command, and a rebuild played out over the stand-ins
+//   ⑮ row B-e243, second half: the door asks the copy's own npm where it installs — an update in a pod lands under the home and
+//      a rebuild keeps it; a full home, a run ended in the middle; and the row's sentence that names a newer copy
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
@@ -147,7 +149,7 @@ const resolutionOf = (answer, id = 'codex') => { const cc = createCliCmds({ ask:
 const starterOf = () => {
   const runs = [];
   const envOf = (o) => (o.wholeEnv ? { ...(o.env || {}) } : { ...serviceEnv(process.env), ...Object.fromEntries(Object.entries(o.envAdd || {}).filter(([k]) => !SECRET_NAME.test(k))) });   // the real starter's two roads
-  return { runs, run: async (cmd, args, o = {}) => { runs.push({ cmd, args, envAdd: o.envAdd, env: o.env, wholeEnv: !!o.wholeEnv, timeoutMs: o.timeoutMs, termFirst: o.termFirst }); const r = spawnSync(cmd, args, { env: envOf(o), encoding: 'utf8', timeout: 20000 }); return { code: r.status, timedOut: false, stdout: r.stdout || '', stderr: r.stderr || '', ...(r.error ? { error: String(r.error.message) } : {}) }; } };
+  return { runs, run: async (cmd, args, o = {}) => { runs.push({ cmd, args, envAdd: o.envAdd, env: o.env, wholeEnv: !!o.wholeEnv, timeoutMs: o.timeoutMs, termFirst: o.termFirst }); const r = spawnSync(cmd, args, { env: envOf(o), encoding: 'utf8', timeout: 20000 }); return { code: r.status, signal: r.signal || null, timedOut: false, stdout: r.stdout || '', stderr: r.stderr || '', ...(r.error ? { error: String(r.error.message) } : {}) }; } };
 };
 const harnessOf = (id) => (id === 'claude' ? { id, ownUpdate: ['update'] } : id === 'codex' ? { id } : null);   // the descriptors' rows as the door reads them (no table keyed by a harness: test-harness-add-census)
 const doorOf = (link, extra = {}, mod = CU) => { const st = extra.starter || starterOf(); const door = mod.create({ cliCmds: resolutionOf({ kind: 'path', path: link }, extra.id || 'codex'), versionOf, harnessOf, starter: st, hubPath: HUB_PATH, shellNpm: async () => null, home: HOME, log: () => { }, ...extra }); return { door, st }; };
@@ -891,6 +893,148 @@ console.log('— ⑭ A COPY THAT GOES WITH THE IMAGE (row B-e243): the fact, the
   podHome();
   const { door: podDoor } = doorOf(binOf(IMAGE)), upImage = await podDoor.update('codex'), afterUpdate = await readsNow(binOf(IMAGE)); rebuild();
   ok(upImage.outcome === 'updated' && upImage.prefix === IMAGE && afterUpdate === '0.99.0' && (await readsNow(binOf(IMAGE))) === '0.50.0', 'RED: with no home copy the same Update lands in the image\'s folder, reads the new version, and after a rebuild the old one is back', { upImage: upImage.outcome, afterUpdate });
+}
+
+console.log('— ⑮ AN UPDATE THAT SURVIVES A REBUILD (row B-e243, second half): the door asks the copy\'s own npm where it installs');
+{
+  const PLAN_REL = 'src/cli-update-plan.js', DOOR_REL = 'src/server/cli-update.js', COPIES_REL = 'src/cli-copies.js', PLAN_SRC = read(PLAN_REL), COPIES_SRC = read(COPIES_REL), C = require(path.join(REPO, COPIES_REL));
+  // THE FACTS AND THE PLAN (PURE)
+  const SP = '/h/.local/bin/:rel/bin::/h/x/bin:/usr/local/bin:/usr/bin:/usr/local/bin';
+  ok(JSON.stringify(P.dirsBefore('/usr/local/bin', SP)) === '["/h/.local/bin","/h/x/bin"]' && JSON.stringify(P.dirsBefore('/usr/local/bin/', SP)) === '["/h/.local/bin","/h/x/bin"]' && P.dirsBefore('/h/.local/bin', SP).length === 0 && P.dirsBefore('/nowhere', SP).length === 0 && P.dirsBefore('/usr/bin', null).length === 0 && P.dirsBefore(null, SP).length === 0,
+    'dirsBefore: the absolute folders searched before the copy\'s own, its first place on the path counting, a slash at the end no difference; a folder not on the path, no path read: none');
+  ok(P.prefixSaid('/h/.local\n') === '/h/.local' && P.prefixSaid('a word\n/h/.local/\n\n') === '/h/.local' && P.prefixSaid('/') === '/' && P.prefixSaid('undefined\n') === null && P.prefixSaid('') === null && P.prefixSaid(null) === null,
+    'prefixSaid: the last line npm printed, an absolute path only — a word, nothing at all: not known');
+  const IMG = '/usr/local/lib/node_modules/@openai/codex/bin/codex.js', place = { npmPrefix: '/h/.local', npmPrefixFirst: true, npmPrefixReady: true }, base = { pkgName: PKG, npmUsable: true, writable: true };
+  const planOf = (facts, mod = P) => mod.planUpdate({ known: true, ownUpdate: null, cmdPath: '/usr/local/bin/codex', real: IMG, facts });
+  const there = planOf({ ...base, ...place }), today = planOf(base);
+  const flips = [['npm\'s place not known', { npmPrefix: undefined }], ['a word, no path', { npmPrefix: 'x' }], ['the same folder', { npmPrefix: '/usr/local' }], ['not searched before the copy', { npmPrefixFirst: false }], ['not known whether it is', { npmPrefixFirst: undefined }], ['it cannot take the program', { npmPrefixReady: false }], ['not known whether it can', { npmPrefixReady: undefined }]].map(([what, f]) => [what, JSON.stringify(planOf({ ...base, ...place, ...f })) === JSON.stringify(today)]);
+  ok(there.ok && JSON.stringify(there.start) === JSON.stringify(['/usr/local/bin/npm', 'install', '-g', '--prefix', '/h/.local', '--', '@openai/codex@latest']) && there.pathFirst === '/usr/local/bin' && there.prefix === '/h/.local' && there.pkgDir === '/h/.local/lib/node_modules/@openai/codex' && there.leaves === '/usr/local'
+      && today.prefix === '/usr/local' && !('leaves' in today) && flips.every(([, same]) => same === true),
+    'planUpdate: the copy\'s own npm into the folder it says it installs into — only where all three facts are known and so; each one flipped alone gives exactly the plan of before', { there, flips });
+  const closed = planOf({ ...base, writable: false }), opened = planOf({ ...base, writable: false, ...place }), theirNpm = planOf({ pkgName: PKG, npmUsable: false, shellNpm: '/opt/node/bin/npm', writable: true, ...place });
+  ok(closed.code === 'not-writable' && closed.path === '/usr/local/lib/node_modules' && opened.ok && opened.prefix === '/h/.local' && planOf({ ...base, writable: false, ...place, npmPrefixReady: false }).code === 'not-writable' && theirNpm.ok && theirNpm.prefix === '/usr/local' && theirNpm.npmBy === 'shell',
+    'a copy in a folder this account may not write is updated into its npm\'s own place where that can take it, refused by name where not; an npm that is not the copy\'s own is never followed to its place');
+  const FULL = ['npm warn tar TAR_ENTRY_ERROR ENOSPC: no space left on device, write', 'npm error code ENOSPC', 'npm error syscall write', 'npm error errno -28', 'npm error nospc ENOSPC: no space left on device, write', 'npm error nospc There appears to be insufficient space on your system to finish.', 'npm error A complete log of this run can be found in: /h/.npm/_logs/1-debug-0.log'].join('\n');
+  ok(P.lastLineOf(FULL) === 'npm error nospc ENOSPC: no space left on device, write' && P.lastLineOf('a\nnpm error code EDQUOT\nnpm error A complete log') === 'npm error code EDQUOT' && P.lastLineOf('x\nEDQUOT: disk quota exceeded, open\nnpm error code EDQUOT\nz') === 'EDQUOT: disk quota exceeded, open' && P.lastLineOf('npm error code EACCES\nnpm error path /x\n\n') === 'npm error path /x' && P.lastLineOf(null) === '',
+    'lastLineOf: the line that names the full disk (or a spent quota), its sentence before its bare code; with no such line the last one, as before');
+  const lastOnly = M.load(PLAN_REL, anchored(PLAN_SRC, "return (full || lines.pop() || '').slice(0, 300);", "return (lines.pop() || '').slice(0, 300);", 'the last line alone'), 'last-line-only');
+  ok(/A complete log of this run/.test(lastOnly.lastLineOf(FULL)), 'RED: the last line alone tells a person with a full disk where npm\'s log is, and not that the disk is full');
+
+  // THE POD, over stand-ins: the image's folder (its node, its npm with a built-in setting, its codex 0.50.0) and a home on a volume.
+  // The shell looks through its folders one after another; a rebuild puts the image's folder back and leaves the home alone
+  const IMAGE = path.join(HOME, 'image'), LOCAL = path.join(HOME, '.local'), OTHER = path.join(HOME, 'other'), LOG = path.join(HOME, 'npm-ran.log'), binOf = (pre) => path.join(pre, 'bin', 'codex');
+  const PUT = ['mkdir -p "$prefix/lib/node_modules/@openai/codex/bin" "$prefix/bin"', 'b="$prefix/bin/codex"', 'if [ -e "$b" ] || [ -L "$b" ]; then case "$(readlink "$b")" in ../lib/node_modules/@openai/codex/*) ;; *) echo "npm error code EEXIST" >&2; exit 1;; esac; fi',
+    'printf \'{"name":"@openai/codex","version":"0.99.0","bin":{"codex":"bin/codex.js"}}\\n\' > "$prefix/lib/node_modules/@openai/codex/package.json"', 'printf \'#!/usr/bin/env node\\n\' > "$prefix/lib/node_modules/@openai/codex/bin/codex.js"; chmod 755 "$prefix/lib/node_modules/@openai/codex/bin/codex.js"', 'ln -sfn ../lib/node_modules/@openai/codex/bin/codex.js "$b"', 'echo "changed 2 packages in 3s"'].join('\n');
+  const FULL_RUN = `cat >&2 <<'END'\n${FULL}\nEND\nexit 228`, KILLED = 'mkdir -p "$prefix/lib/node_modules/@openai/codex/bin" "$prefix/bin"\nkill -9 $$';
+  /** the image's npm: `prefix -g` says what its settings say; an install goes where it is told, else into its own place */
+  const npmOfImage = ({ says = 'echo "$HOME/.local"', install = PUT } = {}) => `#!/bin/sh\necho "$*" >> "$HOME/npm-ran.log"\nif [ "$1" = prefix ]; then ${says}; exit; fi\nprefix="$HOME/.local"\nwhile [ $# -gt 0 ]; do case "$1" in --prefix) prefix="$2"; shift 2;; *) shift;; esac; done\n${install}\n`;
+  const copyIn = (pre, version) => { const d = pkgDirOf(pre); fs.mkdirSync(path.join(d, 'bin'), { recursive: true }); fs.mkdirSync(path.join(pre, 'bin'), { recursive: true }); fs.writeFileSync(path.join(d, 'package.json'), JSON.stringify({ name: PKG, version, bin: { codex: 'bin/codex.js' } }) + '\n'); fs.writeFileSync(path.join(d, 'bin', 'codex.js'), '#!/usr/bin/env node\n', { mode: 0o755 }); fs.rmSync(binOf(pre), { force: true }); fs.symlinkSync('../lib/node_modules/@openai/codex/bin/codex.js', binOf(pre)); };
+  const image = (npm, version = '0.50.0') => { fs.rmSync(IMAGE, { recursive: true, force: true }); copyIn(IMAGE, version); fs.writeFileSync(path.join(IMAGE, 'bin', 'npm'), npm, { mode: 0o755 }); };
+  const HOME_FIRST = [path.join(LOCAL, 'bin'), path.join(IMAGE, 'bin'), '/usr/bin', '/bin'];
+  const pod = ({ npm = npmOfImage(), dirs = HOME_FIRST, via = 'program', mod = CU, before = () => {}, extra = {} } = {}) => {
+    fs.rmSync(HOME, { recursive: true, force: true }); fs.mkdirSync(HOME, { recursive: true }); image(npm); before();
+    const found = () => dirs.map((d) => path.join(d, 'codex')).find((f) => f.startsWith(HOME) && fs.existsSync(f)) || null;
+    const cc = createCliCmds({ ask: async () => { const f = found(); return f ? { kind: 'path', path: f, via, shellPath: dirs.join(':') } : { kind: 'none', shellPath: dirs.join(':') }; }, resolve: async () => null, log: () => { } }); cc.register('codex', { name: 'codex', current: null });
+    const st = starterOf(), said = [];
+    const door = mod.create({ cliCmds: cc, versionOf, harnessOf, starter: st, hubPath: `${path.join(IMAGE, 'bin')}:/usr/bin:/bin`, shellNpm: async () => null, home: HOME, nodePath: path.join(IMAGE, 'bin', 'node'), baseEnv: { HOME, PATH: '/usr/bin:/bin' }, log: (l) => said.push(l), ...extra });
+    const reads = async () => { const f = found(); return f ? P.versionIn(await versionOf('codex', f)) : null; };
+    return { door, st, said, found, reads, rebuild: () => image(npm) };
+  };
+  const npmRan = () => { try { return fs.readFileSync(LOG, 'utf8').trim().split('\n'); } catch { return []; } };
+  const ASKED = "    if (own && facts.npmUsable && (plan.ok || plan.code === 'not-writable')) {";
+  const neverAsks = M.load(DOOR_REL, anchored(CU_SRC, ASKED, "    if (false) {", 'the first half\'s door (no question)'), 'door-never-asks');
+
+  // THE HOLE: the update of the image's copy, and a rebuild after it
+  const p1 = pod(), a1 = await p1.door.update('codex'), v1 = await p1.reads(), imageAfter = versionAtDir(IMAGE), r1 = p1.st.runs.map((r) => r.args.join(' ')); p1.rebuild(); const k1 = await p1.reads();
+  ok(a1.outcome === 'updated' && a1.before === '0.50.0' && a1.after === '0.99.0' && a1.copy === binOf(LOCAL) && a1.prefix === LOCAL && v1 === '0.99.0' && imageAfter === '0.50.0' && k1 === '0.99.0' && versionAtDir(IMAGE) === '0.50.0',
+    'an update pressed in a pod goes where the image\'s npm says it installs, under the home: the shell runs the new version, the image\'s copy stays as it was, and AFTER A REBUILD the shell still runs the new version', { a1, k1 });
+  ok(JSON.stringify(r1) === JSON.stringify(['prefix -g --no-update-notifier', `install -g --prefix ${LOCAL} -- @openai/codex@latest`]) && JSON.stringify(npmRan()) === JSON.stringify(r1) && p1.st.runs.every((r) => r.cmd === path.join(IMAGE, 'bin', 'npm') && r.wholeEnv === true) && JSON.stringify(p1.st.runs[0].env) === JSON.stringify(p1.st.runs[1].env) && p1.st.runs[0].timeoutMs === CU.ASK_MS && CU.ASK_MS <= 15000 && p1.st.runs[0].termFirst > 0
+      && p1.said.some((l) => l.includes("(that npm's own place; the copy in ~/image stays)")) && p1.said.every((l) => !l.includes(HOME)),
+    'one question to that npm (its own look for a newer npm told off), bounded, with the very environment of the update after it, then one start; the journal says where it goes and what stays, with no home path in it', { r1, said: p1.said });
+  const h1 = pod({ mod: neverAsks }), b1 = await h1.door.update('codex'), bv = await h1.reads(); h1.rebuild(); const bk = await h1.reads();
+  ok(b1.outcome === 'updated' && b1.prefix === IMAGE && bv === '0.99.0' && bk === '0.50.0' && !fs.existsSync(LOCAL) && h1.st.runs.length === 1, 'RED (the door that never asks): the same press lands in the pod\'s own layer, says «updated», and a rebuild brings the old version back', { b1: b1.outcome, bv, bk });
+
+  // A FULL HOME: the old copy still runs, and the words name the disk
+  const p2 = pod({ npm: npmOfImage({ install: FULL_RUN }) }), a2 = await p2.door.update('codex');
+  ok(!a2.ok && a2.outcome === 'failed' && a2.why === 'exit 228' && a2.last === 'npm error nospc ENOSPC: no space left on device, write' && a2.after === '0.50.0' && a2.copy === binOf(IMAGE) && versionAtDir(IMAGE) === '0.50.0' && (await p2.reads()) === '0.50.0',
+    'a full home: npm\'s line that names the full disk is shown, nothing is claimed, and the shell still runs the image\'s copy, untouched', a2);
+
+  // A RUN ENDED IN THE MIDDLE: npm killed with the package half there and no link
+  const p3 = pod({ npm: npmOfImage({ install: KILLED }) }), a3 = await p3.door.update('codex');
+  ok(!a3.ok && a3.outcome === 'failed' && a3.why === 'SIGKILL' && a3.after === '0.50.0' && a3.copy === binOf(IMAGE) && fs.existsSync(pkgDirOf(LOCAL)) && !fs.existsSync(binOf(LOCAL)) && versionAtDir(IMAGE) === '0.50.0',
+    'a run ended in the middle: named by its signal, nothing claimed; the shell finds the image\'s copy, untouched', a3);
+  const noSignal = M.load(PLAN_REL, anchored(PLAN_SRC, 'run.signal ? String(run.signal) : `exit ${run.code}`', '`exit ${run.code}`', 'the exit code alone'), 'no-signal-name');
+  ok(noSignal.updateAnswer({ plan: there, run: { code: null, signal: 'SIGKILL' } }).why === 'exit null', 'RED: the exit code alone says «exit null» of it');
+  image(npmOfImage()); fs.symlinkSync('../lib/node_modules/@openai/codex/bin/codex.js', binOf(LOCAL));   // …and what it may leave as well: the package's own link, to a program that is not there
+  const a4 = await p3.door.update('codex');
+  ok(a4.outcome === 'updated' && a4.prefix === LOCAL && a4.copy === binOf(LOCAL) && a4.after === '0.99.0', 'the next press puts it right: what the ended run left (a half package, its own dead link) is that package\'s, and npm takes it', a4);
+
+  // TODAY'S ROAD where the place is not that npm's to use, or not known: each lands in the copy's own folder, as before
+  const mine = () => { fs.mkdirSync(path.join(LOCAL, 'bin'), { recursive: true }); fs.symlinkSync('/nowhere/of-the-person', binOf(LOCAL)); }, homeBin = path.join(HOME, 'bin');
+  const noWrite = { fsp: { ...fs.promises, access: async (f, m) => { if ((m & fs.constants.W_OK) && !String(f).startsWith(IMAGE)) throw Object.assign(new Error('EACCES'), { code: 'EACCES' }); return fs.promises.access(f, m); } } };
+  const cases = [
+    ['another program\'s name stands in that folder (a dead link of the person\'s)', { before: mine }, 2],
+    ['the home may not be written', { extra: noWrite }, 2],
+    ['npm\'s place is not on the shell\'s path', { dirs: [path.join(OTHER, 'bin'), path.join(IMAGE, 'bin'), '/usr/bin'] }, 2],
+    ['npm says the copy\'s own folder', { npm: npmOfImage({ says: `echo "${IMAGE}"` }) }, 2],
+    ['npm says no path', { npm: npmOfImage({ says: 'echo undefined' }) }, 2, /did not say where it installs/],
+    ['the question fails', { npm: npmOfImage({ says: 'echo "$HOME/.local"; exit 1' }) }, 2, /did not say where it installs/],
+    ['nothing is searched before the copy\'s folder', { dirs: [path.join(IMAGE, 'bin'), path.join(LOCAL, 'bin'), '/usr/bin'] }, 1],
+    ['the shell runs an alias, whatever its path says', { via: 'alias' }, 1],
+    ['a link of the person\'s decides', { dirs: [path.join(LOCAL, 'bin'), homeBin, '/usr/bin'], before: () => { fs.mkdirSync(homeBin); fs.symlinkSync(path.join(pkgDirOf(IMAGE), 'bin', 'codex.js'), path.join(homeBin, 'codex')); } }, 1],
+  ];
+  const got = []; for (const [what, o, n, word] of cases) { const p = pod(o), a = await p.door.update('codex'); got.push({ what, good: a.outcome === 'updated' && a.prefix === IMAGE && versionAtDir(IMAGE) === '0.99.0' && versionAtDir(LOCAL) === null && p.st.runs.length === n && p.said.some((l) => /did not say where it installs/.test(l)) === !!word, runs: p.st.runs.length, a: a.outcome, prefix: a.prefix }); }
+  ok(got.length === 9 && got.every((g) => g.good), 'the copy\'s own folder, as before: another program\'s name in that folder, a home not writable, a place the shell does not search, the same folder, no answer or a failed one (said in the journal); and no question at all where nothing is searched before the copy, for an alias, for a person\'s own link', got.filter((g) => !g.good));
+  const late = pod(), lateRun = late.st.run; late.st.run = async (cmd, args, o) => { if (args[0] !== 'prefix') return lateRun(cmd, args, o); late.st.runs.push({ cmd, args }); return { code: null, timedOut: true, stdout: `${LOCAL}\n`, stderr: '' }; };
+  const aLate = await late.door.update('codex');
+  ok(aLate.outcome === 'updated' && aLate.prefix === IMAGE && late.said.some((l) => /did not say where it installs/.test(l)), 'a question that passes its bound is no answer, whatever it had printed: the copy\'s own folder', aLate);
+  const takes = M.load(DOOR_REL, anchored(CU_SRC, 'npmPrefixReady: free && (await makeable(to.nodeModules))', 'npmPrefixReady: (await makeable(to.nodeModules))', 'the name not looked at'), 'door-name-not-looked-at'), t1 = pod({ mod: takes, before: mine }), at1 = await t1.door.update('codex');
+  ok(at1.outcome === 'failed' && at1.last === 'npm error code EEXIST' && at1.after === '0.50.0', 'RED: a door that does not look at the name sends npm into a folder where it refuses — an update that worked before fails at every press', at1);
+  const anyFolder = M.load(DOOR_REL, anchored(CU_SRC, "|| (await realOf(dir)) !== (await realOf(own.bin))) return null;", ') return null;', 'the person\'s link not told apart'), 'door-any-link'), t2 = pod({ mod: anyFolder, ...cases[8][1] }), at2 = await t2.door.update('codex');
+  ok(at2.prefix === LOCAL && versionAtDir(IMAGE) === '0.50.0', 'RED: a door that does not tell a person\'s link apart puts a second copy before the one that link names');
+  // a copy in a folder this account may not write was refused; its npm's own place takes the update now
+  const shut = { fsp: { ...fs.promises, access: async (f, m) => { if ((m & fs.constants.W_OK) && String(f).startsWith(IMAGE)) throw Object.assign(new Error('EACCES'), { code: 'EACCES' }); return fs.promises.access(f, m); } } };
+  const s1 = pod({ extra: shut }), as1 = await s1.door.update('codex'), at = { home: versionAtDir(LOCAL), image: versionAtDir(IMAGE) }, s2 = pod({ extra: shut, mod: neverAsks }), as2 = await s2.door.update('codex');
+  ok(as1.outcome === 'updated' && as1.prefix === LOCAL && at.home === '0.99.0' && at.image === '0.50.0' && as2.code === 'not-writable' && s2.st.runs.length === 0, 'the image\'s folder closed to this account: the update goes to npm\'s own place; RED: the door that never asks refuses it (not-writable)', { as1: as1.outcome, as2: as2.code });
+
+  // THE ROW SAYS A NEWER COPY (r15442 (ii)): the home's copy stays before a newer image's, and the listing names the newer one
+  const order = [['0.9.0', '0.10.0'], ['1.2.0-rc.1', '1.2.0'], ['1.2.0-alpha.2', '1.2.0-alpha.10'], ['1.2.0-1', '1.2.0-beta'], ['1.2.0-beta', '1.2.0-beta.1'], ['1.2.9', '2.0.0-rc.1']];
+  ok(order.every(([a, b]) => C.releaseOrder(a, b) < 0 && C.releaseOrder(b, a) > 0) && C.releaseOrder('1.2.0', '1.2.0') === 0 && C.releaseOrder('1.2.0+a', '1.2.0+b') === 0 && C.releaseOrder('1.2', '1.3.0') === null && C.releaseOrder(null, '1.0.0') === null,
+    'releaseOrder: versions in the order of semver (0.9 before 0.10, a pre-release before its release, its numbers as numbers and before words); no version: no order');
+  const N = (shell, ...vs) => { const n = C.newerCopy(shell, vs.map((version, i) => ({ version, pkgDir: `/p${i}`, folder: i ? 'v2' : null }))); return n && `${n.version} ${n.pkgDir} ${n.than}`; };
+  ok(N('0.60.0', '0.99.0') === '0.99.0 /p0 0.60.0' && N('0.60.0', '0.61.0', '0.99.0', '0.70.0') === '0.99.0 /p1 0.60.0' && N('0.99.0', '0.99.0') === null && N('0.99.0', '0.60.0') === null && N(null, '0.99.0') === null && N('0.60.0', null) === null && C.newerCopy('0.60.0', undefined) === null,
+    'newerCopy: the newest of the others, only when it is newer than the shell\'s; equal, older, not read: none');
+  const listed = async (imageV, homeV, { mod = CU, extra = {}, spoil = () => {} } = {}) => { const p = pod({ mod, extra, before: () => { image(npmOfImage(), imageV); copyIn(LOCAL, homeV); spoil(); } }); return p.door.copies('codex'); };
+  const older = await listed('0.99.0', '0.60.0'), newerHome = await listed('0.60.0', '0.99.0'), even = await listed('0.99.0', '0.99.0'), dead = await listed('0.99.0', '0.60.0', { spoil: () => fs.chmodSync(path.join(pkgDirOf(IMAGE), 'bin', 'codex.js'), 0o644) }), slow = await listed('0.99.0', '0.60.0', { extra: { readMs: 0, fsp: { ...fs.promises, realpath: () => new Promise((r) => { setTimeout(() => r(null), 50).unref(); }) } } });
+  ok(older.ok && JSON.stringify(older.newer) === JSON.stringify({ version: '0.99.0', pkgDir: pkgDirOf(IMAGE), folder: null, than: '0.60.0' }) && older.copies.find((c) => c.shell).id === LOCAL && older.decides.kind === 'path' && older.copies.every((c) => !c.use) && newerHome.newer === null && even.newer === null && dead.newer === null && slow.newer === null && slow.bound.timedOut === true,
+    'the listing: the copy under the home is the shell\'s (its folder comes first: no press, nothing changed) and the image\'s newer one is named with its place; the home\'s newer or equal, an image\'s copy that does not run, a read out of time: nothing is said', { older: older.newer, slow: slow.newer });
+  const anyOther = M.load(COPIES_REL, anchored(COPIES_SRC, 'best ? best.version : shell) > 0) best = c;', 'best ? best.version : shell) !== 0) best = c;', 'any other version'), 'copies-any-other');
+  ok(anyOther.newerCopy('0.99.0', [{ version: '0.60.0', pkgDir: '/p' }]) !== null, 'RED: a rule that takes any other version calls the image\'s OLDER copy newer');
+  // a CLI with an installer of its own under the home (no npm folder owns it): no list of copies, but the image's newer one is said
+  const CL = '@anthropic-ai/claude-code', clImage = (v) => { const d = path.join(IMAGE, 'lib', 'node_modules', '@anthropic-ai', 'claude-code'); fs.mkdirSync(d, { recursive: true }); fs.writeFileSync(path.join(d, 'package.json'), JSON.stringify({ name: CL, version: v, bin: { claude: 'cli.js' } })); fs.writeFileSync(path.join(d, 'cli.js'), '#!/usr/bin/env node\n', { mode: 0o755 }); fs.symlinkSync('../lib/node_modules/@anthropic-ai/claude-code/cli.js', path.join(IMAGE, 'bin', 'claude')); };
+  const native = async (homeV, imageV) => {
+    fs.rmSync(HOME, { recursive: true, force: true }); image(npmOfImage()); if (imageV) clImage(imageV);
+    const prog = path.join(LOCAL, 'share', 'claude', 'versions', homeV), link = path.join(LOCAL, 'bin', 'claude'); fs.mkdirSync(path.dirname(prog), { recursive: true }); fs.mkdirSync(path.dirname(link), { recursive: true }); fs.writeFileSync(prog, '#!/bin/sh\n', { mode: 0o755 }); fs.symlinkSync(prog, link);
+    const asked = [], door = CU.create({ cliCmds: resolutionOf({ kind: 'path', path: link }, 'claude'), versionOf: async (_id, p) => { asked.push(p); return `${homeV} (Claude Code)`; }, harnessOf, starter: starterOf(), nodePath: path.join(IMAGE, 'bin', 'node'), home: HOME, log: () => { } });
+    return { L: await door.copies('claude'), asked };
+  };
+  const n1 = await native('2.1.300', '2.1.332'), n2 = await native('2.1.332', '2.1.300'), n3 = await native('2.1.300', null);
+  ok(n1.L.newer && n1.L.newer.version === '2.1.332' && n1.L.newer.than === '2.1.300' && n1.L.newer.pkgDir === path.join(IMAGE, 'lib', 'node_modules', CL) && n1.L.copies.length === 0 && n1.L.decides.kind === 'own' && n2.L.newer === null && n3.L.newer === null && n3.asked.length === 0,
+    'a CLI with its own installer, under the home: the image\'s newer copy is named the same way, its list stays empty; an older one is not, and with none in the image the program is not even asked for its version', { n1: n1.L, n2: n2.L.newer });
+
+  // THE SENTENCE ON THE PAGE (compiled from it): beside Update, out of the fold, drawn for one copy or many
+  const MA = read('src/lib/manage-agents.js'), from = MA.indexOf('\nfunction cliCopiesLines('), upTo = MA.indexOf('\nconst acctTypeRank'), tt = (s, v = {}) => String(s).replace(/\{(\w+)\}/g, (m, k) => (k in v ? String(v[k]) : m));
+  const draw = async (src, answer) => {
+    const node = (tag) => ({ tag, className: '', textContent: '', isConnected: true, kids: [], appendChild(k) { this.kids.push(k); }, querySelectorAll: () => [] }), left = node('div');
+    const fill = new Function('t', 'document', 'fetchJson', 'techFold', 'showConfirmDialog', 'showToast', `${src}\nreturn fillCliCopies;`)(tt, { createElement: node }, async () => answer, () => node('fold'), async () => false, () => { });
+    await fill(left, { key: 'codex', label: 'Codex' }); return left.kids.map((k) => (k.tag === 'fold' ? 'fold' : `${k.className}: ${k.textContent}`));
+  };
+  const SRC = MA.slice(from, upTo), one = { version: '0.60.0', pkgDir: '/h/x' }, NEW = { version: '0.99.0', pkgDir: '/usr/local/lib/node_modules/@openai/codex', than: '0.60.0' }, LINE = 'ob-cli-where: Your shell runs Codex 0.60.0; a newer copy, 0.99.0, is in /usr/local/lib/node_modules/@openai/codex.';
+  const many = await draw(SRC, { ok: true, copies: [one, one], newer: NEW }), none = await draw(SRC, { ok: true, copies: [], newer: NEW }), quiet = await draw(SRC, { ok: true, copies: [one, one], newer: null }), silent = await draw(SRC, { ok: true, copies: [one] });
+  ok(many[0] === LINE && many.includes('fold') && JSON.stringify(none) === JSON.stringify([LINE]) && !quiet.some((k) => /newer/.test(k)) && quiet.includes('fold') && silent.length === 0,
+    'the page: one sentence that names the version the shell runs, the newer one and its place — before the fold, and for a CLI whose list is empty; nothing where there is no newer copy', { many, none, quiet, silent });
+  const inFold = anchored(SRC, 'if (stale() || !left.isConnected || !r || !r.ok || !Array.isArray(r.copies)) return;', 'if (stale() || !left.isConnected || !r || !r.ok || !Array.isArray(r.copies) || r.copies.length < 2) return;', 'the release\'s first return');
+  ok((await draw(inFold, { ok: true, copies: [], newer: NEW })).length === 0, 'RED: the release\'s first return (fewer than two copies: nothing) hides the sentence from a CLI with its own installer');
 }
 
 fs.rmSync(HOME, { recursive: true, force: true });
