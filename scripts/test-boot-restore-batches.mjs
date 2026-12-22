@@ -551,6 +551,7 @@ try {
             Object.assign(out, { back: { ...back, open: a3.open } });
           }
           for (const f of passes) f();
+          if (!slow) await until(() => clk.q.length > 0 || S()._codexWitness === undefined);   // the let-go arms the device's ask when its record's write has answered: the clock moves on after it (step() waits the same way)
           if (slow) {
             await step(); await step();
             out.held = { formed: !!gate, asks: dev.asks, rec: rec().backendSessionId, why: CS.codexIdWhy(S()) === CS.CID_NOT_MATCHED };
