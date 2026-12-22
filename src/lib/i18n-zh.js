@@ -18896,6 +18896,7 @@ export default {
   "Older mails wait: this server's disk is nearly full. They go on by themselves once there is room; it is checked every hour.": "旧邮件等待中：这台服务器的磁盘快满了。腾出空间后会自动继续，每小时检查一次。",   // 主开发 r15475 (lane hub-loop-stalls)
   "Older mails wait: the free space of this server's disk could not be read. It is tried again every hour.": "旧邮件等待中：读不到这台服务器磁盘的剩余空间。每小时再试一次。",   // 主开发 r15475 (lane hub-loop-stalls)
   "Older mails wait: this server could not read or write its storage. It is tried again every hour.": "旧邮件等待中：这台服务器读写存储时出错。每小时再试一次。",   // 主开发 r15475 (lane hub-loop-stalls)
+  "Older mails wait their turn: another account's are being fetched first.": "旧邮件排队中：正在先取另一个账号的，之后会自动轮到这个账号。",   // 主开发 r15490 (lane hub-loop-stalls)
   "Fetching the full text of older mails stopped before it finished: {vendor} kept limiting how often this account may be read.": "旧邮件全文的获取在完成前停止了：{vendor} 一直在限制此账号的读取频率。",   // U3c unit C (lane lg-providers, 主开发 r11656 (3))
   "Fetching the full text of older mails stopped before it finished: this account kept not answering.": "旧邮件全文的获取在完成前停止了：此账号一直没有应答。",   // U3c unit C (lane lg-providers, 主开发 r11656 (3))
   "Fetching the full text of older mails stopped before it finished: this account's sign-in could not be renewed.": "旧邮件全文的获取在完成前停止了：此账号的登录无法续期。",   // U3c unit C (lane lg-providers, 主开发 r11656 (3))

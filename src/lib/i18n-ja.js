@@ -18895,6 +18895,7 @@ export default {
   "Older mails wait: this server's disk is nearly full. They go on by themselves once there is room; it is checked every hour.": "古いメールは待機中です：このサーバーのディスクの空きが少なくなっています。空きができると自動で再開します（1 時間ごとに確認）。",   // 主开发 r15475 (lane hub-loop-stalls)
   "Older mails wait: the free space of this server's disk could not be read. It is tried again every hour.": "古いメールは待機中です：このサーバーのディスクの空き容量を読み取れませんでした。1 時間ごとに再試行します。",   // 主开发 r15475 (lane hub-loop-stalls)
   "Older mails wait: this server could not read or write its storage. It is tried again every hour.": "古いメールは待機中です：このサーバーのストレージの読み書きに失敗しました。1 時間ごとに再試行します。",   // 主开发 r15475 (lane hub-loop-stalls)
+  "Older mails wait their turn: another account's are being fetched first.": "古いメールは順番待ちです：先に別のアカウントの分を取得しています。",   // 主开发 r15490 (lane hub-loop-stalls)
   "Fetching the full text of older mails stopped before it finished: {vendor} kept limiting how often this account may be read.": "古いメールの全文の取得は完了前に止まりました：{vendor} がこのアカウントの読み取り頻度を制限し続けました。",   // U3c unit C (lane lg-providers, 主开发 r11656 (3))
   "Fetching the full text of older mails stopped before it finished: this account kept not answering.": "古いメールの全文の取得は完了前に止まりました：このアカウントが応答しないままでした。",   // U3c unit C (lane lg-providers, 主开发 r11656 (3))
   "Fetching the full text of older mails stopped before it finished: this account's sign-in could not be renewed.": "古いメールの全文の取得は完了前に止まりました：このアカウントのサインインを更新できませんでした。",   // U3c unit C (lane lg-providers, 主开发 r11656 (3))

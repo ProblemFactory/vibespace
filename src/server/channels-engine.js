@@ -8668,15 +8668,23 @@ function create(deps = {}) {
   async function oldMailTick() {
     if (!oldMail && oldMailDriver === true && !stopped) await oldMailOpen();   // a suite's seam: the driver opened at its first tick (production opens it at start)
     if (stopped || !oldMail || oldMailOn !== true || indexHeld()) return { off: true, driver: !!oldMail };
+    return oldMailTickOf(oldMail);
+  }
+  /** …over the driver the tick began with (主开发 r15490): a stop while something of it is out — the disk's look, a step, a line's read —
+   *  clears the engine's own; the closed driver answers «closed», and nothing here reads a driver that went */
+  async function oldMailTickOf(oldMail) {
     const recs = adapterRecords().adapters.filter((r) => oldMailAdapter(r));
     const running = oldMail.runningNow();
     const order = running ? [...recs.filter((r) => r.id === running), ...recs.filter((r) => r.id !== running)] : recs;
     const seen = [];
-    // 主开发 r15475: A DISK's HOLD AN HOUR OLD IS LOOKED AT HERE, for every account held by it, whoever's turn it is, and by no call: still so
-    // → held an hour more under the name it has now (its line stands); room → lifted
-    { const due = recs.filter((r) => oldMail.hubRetryDue(r.id) && OldMailRun.DISK_HOLDS.includes(oldMail.heldOf(r.id)));
-      if (due.length) { const dh = await oldMailDiskHold(); for (const r of due) if (dh) oldMail.renew(r.id, dh); else oldMail.lift(r.id); } }
+    // 主开发 r15475 / r15490: A HOLD OF THE HUB's OWN AN HOUR OLD IS JUDGED HERE, for every account so held, whoever's turn it is, and by no
+    // call: the disk looked at again (still so → held an hour more under the name it has now, its line standing; room → lifted), the
+    // storage's lifted (that account's next ask is the try)
+    { const due = recs.filter((r) => oldMail.hubRetryDue(r.id));
+      const onDisk = (r) => OldMailRun.DISK_HOLDS.includes(oldMail.heldOf(r.id)), dh = due.some(onDisk) ? await oldMailDiskHold() : null;
+      for (const r of due) if (dh && onDisk(r)) oldMail.renew(r.id, dh); else oldMail.lift(r.id); }
     for (const rec of order) {
+      if (stopped) break;
       // 主开发 r14858 (1): A DONE ACCOUNT COSTS NOTHING A TICK — once its end was met and its line drawn, nothing more is read for it (no
       // state read, no walk of its rows): the view keeps the end line it computed; a removal forgets both (oldMailForget)
       if (oldMail.doneOf(rec.id) && oldMailEndDrawn.has(rec.id)) { seen.push({ account: rec.id, done: true, still: true }); continue; }
@@ -8688,14 +8696,18 @@ function create(deps = {}) {
       // U3c unit C (C4): a SELF hold whose instant came is lifted (its count is in the state); a PERSON hold is lifted by the person's act
       // on that account — a sign-in, the account switched on again, the storage limit changed (r10434 (iv)) — read as the facts it was met on
       if (oldMail.retryDue(rec.id)) oldMail.lift(rec.id);
+      // 主开发 r15490: THE STORAGE LIMIT's HOLD GOES WHERE NO LIMIT STANDS, whatever facts it was met on: a limit set while an ask was out and
+      // removed again before this tick leaves those facts as they were before it, and the run stood held for good, with no line
+      if (oldMail.heldOf(rec.id) === 'limit-set' && !Number.isFinite(attachmentBudgetBytes())) { oldMail.lift(rec.id); oldMailPersonSig.delete(rec.id); }
       { const h0 = oldMail.holdOf(rec.id); if (h0 && OldMailRun.PERSON_HOLDS.includes(h0.why) && oldMailPersonSig.has(rec.id) && oldMailPersonSig.get(rec.id) !== oldMailPersonOf(rec)) { oldMail.lift(rec.id); oldMailPersonSig.delete(rec.id); } }
       const hs = oldMail.heldOf(rec.id), hk = oldMailHeldScope.get(rec.id), L1 = oldMailLabels.get(rec.id);
       const aged = !!(L1 && oldMailNow() - L1.at >= OLD_MAIL_LIST_LIFE_MS);
       if (hs && OLD_MAIL_SCOPE_HOLDS.has(hs) && (hs === 'scope-changed' || (hk !== undefined && hk !== oldMailScopeKey(oldMailScopeNow(ad))) || ((hs === 'labels-not-found' || hs === 'labels-list-failed') && aged))) { oldMail.lift(rec.id); oldMailHeldScope.delete(rec.id); }
       const why = oldMailWhy(rec, e, ad);
+      // 主开发 r15490: AN ACCOUNT THAT CANNOT GO AND IS NOT HELD GIVES UP THE HUB's ONE PLACE — switched off by the person, or its own live pass
+      // failing (a sign-in that died): it kept the place, and every other account waited for it until the hub's next start
+      if (why === 'account' || why === 'live-pass') oldMail.yieldPlace(rec.id);
       if (why) { seen.push({ account: rec.id, wait: why }); await oldMailView(rec, why); continue; }
-      // 主开发 r15475: THE STORAGE's HOLD an hour old is lifted HERE, where the run's turn is: this step is its try (a disk's: above)
-      if (oldMail.hubRetryDue(rec.id)) oldMail.lift(rec.id);
       const c0 = oldMail.callsMade(), person0 = oldMailPersonOf(rec);
       const v = await oldMail.step(rec.id, {
         page: (cursor, n) => oldMailPage(rec, ad, cursor, n),
@@ -8708,17 +8720,17 @@ function create(deps = {}) {
       // with no state is said ONCE a process by its id and left as it is until the next start of the hub. r14893 (1): NEVER while the start
       // is still in flight (a slow data mount: a tick before the states land — the account runs at the next tick; the line would be false)
       if (v.notStarted === true && !oldMailStarting && !oldMailSaid.has(`nostate:${rec.id}`)) { oldMailSaid.add(`nostate:${rec.id}`); log.log(`[channels] ${rec.id}: the older mails' run has no state for this account — nothing is asked for it (only the run's own start gives a state, at a start of the hub, while that start is not yet recorded)`); }
-      if (typeof v.hold === 'string' && OldMailRun.PERSON_HOLDS.includes(v.hold) && !oldMailPersonSig.has(rec.id)) oldMailPersonSig.set(rec.id, person0);   // r15475: the facts as they stood BEFORE the step — an act while its ask was out (a limit set and removed again, a sign-in) lifts the hold it met
+      if (typeof v.hold === 'string' && OldMailRun.PERSON_HOLDS.includes(v.hold) && !oldMailPersonSig.has(rec.id)) oldMailPersonSig.set(rec.id, person0);   // r15475: the facts as they stood BEFORE the step — a sign-in that lands while its ask is out lifts the hold that ask met (a storage limit's: above)
       if (v.hold === 'another-hub' && !oldMailSaid.has(`another:${rec.id}`)) { oldMailSaid.add(`another:${rec.id}`); log.log(`[channels] ${rec.id}: the older mails' run is held — another hub process owns it (another-hub)`); }   // r11839 (small): another hub's hold — ONE journal line a process, by the account's id (the page stays silent)
       if (typeof v.ended === 'string' && !oldMailSaid.has(`end:${rec.id}:${v.ended}`)) { oldMailSaid.add(`end:${rec.id}:${v.ended}`); log.log(v.ended === 'account-gone' ? `[channels] ${rec.id}: the older mails' run ended — the account's folder is gone (account-gone)` : `[channels] ${rec.id}: the older mails' run ended under «${v.ended}» after ${OldMailRun.RETRY_TRIES} tries with no change`); }   // C4: the journal once (an account's id, never an address)
       await oldMailView(rec, null);
       if (oldMail.doneOf(rec.id)) oldMailEndDrawn.add(rec.id);   // r14858 (1): its end line drawn (or none, for an account whose folder is gone): no further tick reads it
       if (oldMail.callsMade() > c0 || v.asked !== undefined || v.prepared === true || v.wait === 'hub-minute' || v.wait === 'start-minute' || v.wait === 'busy' || v.wait === 'pages' || v.wait === 'live-minute') break;   // r11390 (6): one step that reached the provider a tick
     }
-    // 主开发 r15475: AN ACCOUNT THIS TICK DID NOT REACH (the running one ended it first) whose page says it WAITS is drawn again, so the line
-    // goes with its cause — a limit removed, a disk with room — and not minutes later, when its own turn comes
-    const met = new Set(seen.map((x) => x.account));
-    for (const rec of recs) { const w = met.has(rec.id) ? null : oldMailViews.get(rec.id); if (w && w.line === 'wait') await oldMailView(rec, oldMailWhy(rec, adapterFor(rec), oldMailAdapter(rec))); }
+    // 主开发 r15475 / r15490: AN ACCOUNT THIS TICK DID NOT REACH (the running one ended it first) is drawn too: that it waits its turn, and a
+    // wait's line gone with its cause (a limit removed, a disk with room), not days later when its turn comes. An end's line stands (r14858)
+    const met = new Set(seen.map((x) => x.account)), unmet = recs.filter((r) => !met.has(r.id) && !oldMail.doneOf(r.id) && (oldMailViews.get(r.id) || {}).line !== 'end');
+    for (const rec of stopped ? [] : unmet) await oldMailView(rec, oldMailWhy(rec, adapterFor(rec), oldMailAdapter(rec)));
     return { seen, minute: oldMail.callsLastMinute() };
   }
   /** C4: the person's facts a PERSON hold is met on — a sign-in (its time), the account switched on, the storage limit: a change is the
@@ -8730,15 +8742,17 @@ function create(deps = {}) {
   const oldMailWordsOf = (w) => String(w || '').replace(/[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, OLD_MAIL_WORDS_MAX);
   /** C1–C3: WHAT THE ACCOUNT's OWN PAGE SAYS of its run, built here (off the loop: the state read through the files' async door) and kept
    *  for the row; a change re-sends the rows. A PERSON hold → its ONE line (C1); the run's end written → the end lines (C2); the run on
-   *  this account now, nothing held → the working line (C3); anything else (a hold that lifts by itself, a turn not yet come) → nothing.
+   *  this account now, nothing held → the working line (C3); anything else (a hold that lifts by itself) → nothing.
    *  主开发 r15475: A WAIT IS SAID AND ASKS NOTHING OF THE PERSON (`line: 'wait'`, never counted as the account needing them): the storage
-   *  limit, a person's own choice — only where a run stands and is NOT finished (a finished account said it after each restart) — and the
-   *  hub's own (its disk nearly full or not read, its storage failing a read or a write). */
+   *  limit, a person's own choice — only where a run stands, is NOT finished (a finished account said it after each restart) and has older
+   *  mails to wait for (oldMailOwes, r15490) — the hub's own (its disk nearly full or not read, its storage failing a read or a write;
+   *  never on an account the person switched off), and ITS TURN (r15490: another account's run holds the hub's one place). */
+  const OLD_MAIL_NO_TURN = new Set(['account', 'live-pass', 'first-sync']);   // an account that could not go if the place were free waits for no turn
   async function oldMailView(rec, why) {
     const id = rec.id, h = oldMail ? oldMail.holdOf(id) : null, limit = why !== 'account' && Number.isFinite(attachmentBudgetBytes());   // r15475: the limit as it stands NOW, not the reason this tick waits for (a pass in flight would take the line away and bring it back)
     let v = null;
     if (h && h.why !== 'limit-set' && OldMailRun.PERSON_HOLDS.includes(h.why)) v = { line: 'hold', why: h.why, ...(h.why === 'account-refused' && h.words ? { words: oldMailWordsOf(h.words) } : {}) };
-    else if (h && !limit && OldMailRun.HUB_RETRY_HOLDS.includes(h.why)) v = { line: 'wait', why: h.why };   // under a limit nothing is asked: the limit's own line, below
+    else if (h && !limit && why !== 'account' && OldMailRun.HUB_RETRY_HOLDS.includes(h.why)) v = { line: 'wait', why: h.why };   // under a limit nothing is asked: the limit's own line, below
     else {
       let rd = null;
       try { rd = OldMailRun.stateRead(await oldMailFiles.oldMailRead(id)); } catch { rd = { hold: 'state-unreadable' }; }
@@ -8747,14 +8761,14 @@ function create(deps = {}) {
         const c = OldMailRun.stateEnd(rd.state).counts, kept = Number(rd.state.kept) || 0, refused = Number(c.refused) || 0;
         // r11656 (3): an end that is NOT the run's own completion (the sixth meeting of a hold that lifts by itself) says so — its class
         if (rd.ended !== 'account-gone') { const stopped = typeof rd.ended === 'string' ? OldMailRun.stopClassOf(rd.ended) : null; v = { line: 'end', kept, refused, ...(stopped ? { stopped } : {}), sig: `${kept}/${refused}/${rd.ended || 'done'}` }; }
-      } else if (limit) { if (rd.state) v = { line: 'wait', why: 'limit-set' }; }   // the run waits while a storage limit is set (orderVerdict); no state: no run of this account
+      } else if (limit) { if (rd.state && oldMailOwes(rec, rd.state)) v = { line: 'wait', why: 'limit-set' }; }   // the run waits while a storage limit is set (orderVerdict); no state: no run of this account
       else if (!h && rd.state && oldMail && oldMail.runningNow() === id) {
         oldMailCount(rec, rd.state);
         const n = oldMailCounts.get(id);
         const perMin = OldMailRun.convsPerMin(OLD_MAIL_WORST_CALLS);   // the run's own pace: the hub's six less the calls an ask reserves
         // the FIRST count still in flight says nothing yet (never «could not be counted» of a count not done): its landing draws the line
         if (!(n && n.counting === true && !Number.isSafeInteger(n.owed))) v = { line: 'working', perMin, figure: OldMailRun.workingFigure(n && Number.isSafeInteger(n.owed) ? n.owed : null, perMin) };
-      }
+      } else if (!h && rd.state && oldMail && oldMail.runningNow() !== null && !oldMail.heldOf(oldMail.runningNow()) && !OLD_MAIL_NO_TURN.has(why) && oldMailOwes(rec, rd.state)) v = { line: 'wait', why: 'turn' };   // a held account has given the place up: the next step takes it
     }
     const was = oldMailViews.get(id);
     if (JSON.stringify(was || null) === JSON.stringify(v)) return;
@@ -8765,12 +8779,24 @@ function create(deps = {}) {
    *  async door the page reads), at most once in OLD_MAIL_COUNT_LIFE_MS an account, bounded in time: past OLD_MAIL_COUNT_MAX_MS it is NOT
    *  counted (the line says so, no figure) */
   const OLD_MAIL_COUNT_LIFE_MS = 30 * 60e3, OLD_MAIL_COUNT_MAX_MS = 60e3;
+  /** 主开发 r15490: HAS THIS ACCOUNT OLDER MAILS TO WAIT FOR? Its run has reached a place, or the count met one owed (`some`: said even of a
+   *  count cut at its bound) — asked for ONCE where none was made, its landing draws the line. A coverage that is a search has none (its run
+   *  only holds), nor one by label names no listing has found yet. Else a line would ask a person to remove a limit, or to wait, for nothing. */
+  function oldMailOwes(rec, st) {
+    const ad = oldMailAdapter(rec), sc = ad ? oldMailScopeNow(ad) : null;
+    if (!sc || sc.kind === 'query') return false;
+    if (st.cursor !== null) return true;
+    if (sc.kind === 'labels') { const L = oldMailLabels.get(rec.id); if (!(L && !L.failed && L.key === oldMailScopeKey(sc) && Array.isArray(L.ids) && !(Array.isArray(L.missing) && L.missing.length))) return false; }
+    if (!oldMailCounts.has(rec.id)) oldMailCount(rec, st);
+    return (oldMailCounts.get(rec.id) || {}).some === true;
+  }
   function oldMailCount(rec, st) {
     const id = rec.id, c0 = oldMailCounts.get(id);
     if (c0 && (c0.counting || oldMailNow() - c0.at < OLD_MAIL_COUNT_LIFE_MS)) return;
     const ad = oldMailAdapter(rec);
     if (!ad) return;
-    oldMailCounts.set(id, { owed: c0 ? c0.owed : null, at: oldMailNow(), counting: true });
+    let some = !!c0 && c0.some === true;
+    oldMailCounts.set(id, { owed: c0 ? c0.owed : null, some, at: oldMailNow(), counting: true });
     (async () => {
       const t0 = oldMailNow(), order = oldMailOrder(id);
       const [cc] = st.cursor === null ? [null] : oldMailSplit(st.cursor);
@@ -8780,12 +8806,12 @@ function create(deps = {}) {
         const vids = await oldMailCandidates(id, order[i], ad);
         let any = false;
         for (const vid of vids) if (!(await oldMailKept(id, order[i], vid))) { any = true; break; }
-        if (any) owed++;
+        if (any) { owed++; some = true; }
       }
       return owed;
-    })().then((owed) => { oldMailCounts.set(id, { owed: Number.isSafeInteger(owed) ? owed : null, at: oldMailNow(), counting: false }); })
-      .catch(() => { oldMailCounts.set(id, { owed: null, at: oldMailNow(), counting: false }); })
-      .then(() => (stopped ? null : oldMailView(rec, null))).catch(() => { });   // the count landed (or could not be made): the page's line drawn from it now
+    })().then((owed) => { oldMailCounts.set(id, { owed: Number.isSafeInteger(owed) ? owed : null, some, at: oldMailNow(), counting: false }); })
+      .catch(() => { oldMailCounts.set(id, { owed: null, some, at: oldMailNow(), counting: false }); })
+      .then(() => (stopped ? null : oldMailView(rec, rec.enabled === false ? 'account' : null))).catch(() => { });   // the count landed (or could not be made): the page's line drawn from it now
   }
   /** C5 — THE START (主开发 r11120 C5; L10): the engine's own ledger road — the migrations' runner with its ledger beside the store (the
    *  old cache's move's), its entry read off the loop first: ONCE, it names the accounts standing at the switch that the run reads (an

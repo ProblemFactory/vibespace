@@ -970,13 +970,13 @@ console.log('㉑ r11839 M4: six calls in ANY minute of the instants they LEAVE �
 console.log('㉒ 主开发 r15475: a hold of the hub\'s own is due an hour after it was met; an earlier self hold\'s instant never lifts a later hold of another kind');
 {
   // the engine's tick stood in: a hold whose time came is lifted, then one step (`mono` = the clock that only rises, `now` = the wall)
-  const legOf = async (mod, replies, { ticks, stepMs, wallBack = false, refuseState = false }) => {
+  const legOf = async (mod, replies, { ticks, stepMs, wallBack = false, refuseState = false, setBack = false }) => {
     const dir = tmp('hub-hold'), o = openStore(dir), clock = { t: 5e6 }, b = box(['kept', 'kept']);
     const d = doors(b); let k = 0;
     d.ask = async (id) => { b.asked[id] = (b.asked[id] || 0) + 1; const r = replies[Math.min(k++, replies.length - 1)]; if (r.ok) b.kept.add(id); return r; };
     const files = Object.create(o.st);
     if (refuseState) files.oldMailWrite = (a, st, opts) => (opts && opts.land ? Promise.resolve(false) : o.st.oldMailWrite(a, st, opts));   // the state's awaited writes do not land (leg ⑤'s form)
-    const R = runsOf(mod, { files, self: markA, verdictOf: verdicts(new Set([1001])), now: () => (wallBack ? 9e9 - clock.t : clock.t), mono: () => clock.t, firstAskAfterMs: 0 });
+    const R = runsOf(mod, { files, self: markA, verdictOf: verdicts(new Set([1001])), now: () => (wallBack ? 9e9 - clock.t : setBack ? 9e11 + clock.t - (clock.t > 5e6 ? 3 * 86400e3 : 0) : clock.t), mono: () => clock.t, firstAskAfterMs: 0 });   // `setBack`: the wall clock set three days back after the first tick
     await startState(o.st);
     const at = [], dues = [], t0 = clock.t;
     for (let i = 0; i < ticks; i++) {
@@ -1013,6 +1013,11 @@ console.log('㉒ 主开发 r15475: a hold of the hub\'s own is due an hour after
   const early = copy('    if (left > 0 && left <= OMR.RETRY_MAX_WAIT_MS) return false;\n', '', 'the storage\'s hour alone', 'stated-wait-lost');
   const redSix = await legOf(early, stated, { ticks: 14, stepMs: HOUR / 2, refuseState: true });
   ok(J(redSix.at.slice(0, 2)) === J([0, HOUR]), `RED (the storage's hour alone): the provider that said six hours is asked again after ${redSix.at[1] / HOUR}`, redSix);
+  // …and the wall clock set back three days meanwhile: an instant further ahead than the longest wait there is holds nothing — the storage's hour does
+  const back3 = await legOf(E, stated, { ticks: 4, stepMs: HOUR / 2, refuseState: true, setBack: true });
+  const anyAhead = copy('    if (left > 0 && left <= OMR.RETRY_MAX_WAIT_MS) return false;\n', '    if (left > 0) return false;\n', 'an instant however far ahead', 'instant-without-bound');
+  const redBack = await legOf(anyAhead, stated, { ticks: 4, stepMs: HOUR / 2, refuseState: true, setBack: true });
+  ok(J(back3.at) === J([0, HOUR]) && J(redBack.at) === J([0]), `the wall clock set back three days after a wait was stated: the instant written before it holds nothing, asked again at ${back3.at[1] / HOUR} h; RED (an instant however far ahead): never within those ticks, and for three days`, { back3, redBack });
   // looked at by the caller and still so: held on under the name it has now, an hour from that look; an account no longer held stays so
   { const dir = tmp('renew'), o = openStore(dir), clock = { t: 5e6 }, b = box(['kept']), d = doors(b);
     d.ask = async () => ({ hold: 'disk-low' });
@@ -1022,9 +1027,23 @@ console.log('㉒ 主开发 r15475: a hold of the hub\'s own is due an hour after
     const name = R.heldOf(ACC), due2 = R.hubRetryDue(ACC); clock.t += HOUR; const due3 = R.hubRetryDue(ACC);
     R.lift(ACC); R.renew(ACC, 'disk-low'); const lifted = R.heldOf(ACC); shut(o);
     ok(due1 && name === 'disk-unread' && !due2 && due3 && lifted === null, 'a hold renewed takes its new name and a new hour; one lifted is never brought back by a late look', { due1, name, due2, due3, lifted }); }
+  // 主开发 r15490: the hub's one place given up by the account that has it, when the caller says it cannot go — by no other, and never while its step is out
+  const placeLeg = async (mod) => {
+    const dir = tmp('yield'), o = openStore(dir), clock = { t: 5e6 }, b = box(['kept', 'kept']), d = doors(b);
+    const R = runsOf(mod, { files: o.st, self: markA, verdictOf: verdicts(new Set([1001])), now: () => clock.t, mono: () => clock.t, firstAskAfterMs: 0 });
+    let out = 'no ask';
+    d.ask = async (id) => { R.yieldPlace(ACC); out = R.runningNow(); b.kept.add(id); return { ok: true }; };
+    await startState(o.st); await R.step(ACC, d);
+    const has = R.runningNow(); R.yieldPlace('another'); const kept = R.runningNow(); R.yieldPlace(ACC); const given = R.runningNow();
+    clock.t += TEN; await R.step(ACC, d); const again = R.runningNow(); shut(o);
+    return { out, has, kept, given, again };
+  };
+  const place = await placeLeg(E), placeRed = await placeLeg(copy('if (!busy && running === String(account)) running = null;', 'if (running === String(account)) running = null;', 'the place given up while the step is out', 'yield-mid-step'));
+  ok(place.out === ACC && place.has === ACC && place.kept === ACC && place.given === null && place.again === ACC, 'the hub\'s one place is given up by the account that has it, never by another\'s name nor while its step is out; its next step takes it again', place);
+  ok(placeRed.out === null, 'RED (given up while the step is out): another account could begin beside an ask still in flight', placeRed);
 }
 
-for (const c of copiesCensus(MUT.files, MUT.dir, REPO, { minCopies: 22, label: '' })) ok(c.pass, c.name, c.detail);
+for (const c of copiesCensus(MUT.files, MUT.dir, REPO, { minCopies: 24, label: '' })) ok(c.pass, c.name, c.detail);
 } catch (e) { ok(false, `the suite itself failed: ${e && e.stack ? e.stack.split('\n').slice(0, 5).join(' · ') : e}`); }
 try { fs.rmSync(ROOT, { recursive: true, force: true }); } catch { }
 report();

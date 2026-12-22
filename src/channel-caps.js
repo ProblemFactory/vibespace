@@ -1304,7 +1304,7 @@ function walkPressToast(r, { t = defaultT, row = {}, stamp, size, errorText = (x
  *  vendor's own words (another party's text: cleaned and bounded by the engine, set as text by the page). C2 — the end lines (the page
  *  shows them until the person has seen the page once). C3 — the working line: owed conversations at the run's pace (three a minute: the
  *  hub's six less the three calls an ask reserves), minutes under an hour, no figure where they could not be counted. A WAIT (r15475): the
- *  storage limit a person set, and the hub's own (its disk, its storage). */
+ *  storage limit a person set, the hub's own (its disk, its storage), and the account's turn (r15490). */
 function oldMailLineText(v, { t = defaultT, vendor = '' } = {}) {   // `vendor` = the account's vendor as the page names it (§83: no vendor id spelled here)
   if (!v || typeof v !== 'object') return '';
   if (v.line === 'hold') {
@@ -1319,6 +1319,7 @@ function oldMailLineText(v, { t = defaultT, vendor = '' } = {}) {   // `vendor` 
     if (v.why === 'disk-low') return t("Older mails wait: this server's disk is nearly full. They go on by themselves once there is room; it is checked every hour.");
     if (v.why === 'disk-unread') return t("Older mails wait: the free space of this server's disk could not be read. It is tried again every hour.");
     if (v.why === 'store-error') return t('Older mails wait: this server could not read or write its storage. It is tried again every hour.');
+    if (v.why === 'turn') return t("Older mails wait their turn: another account's are being fetched first.");   // r15490: one account at a time
     return '';
   }
   if (v.line === 'end') {

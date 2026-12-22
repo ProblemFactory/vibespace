@@ -909,8 +909,9 @@ console.log('⑭ U3c unit C: the hold classes, the retry verdict (C4), the state
     && say({ line: 'wait', why: 'disk-low' }) === "Older mails wait: this server's disk is nearly full. They go on by themselves once there is room; it is checked every hour."
     && say({ line: 'wait', why: 'disk-unread' }) === "Older mails wait: the free space of this server's disk could not be read. It is tried again every hour."
     && say({ line: 'wait', why: 'store-error' }) === 'Older mails wait: this server could not read or write its storage. It is tried again every hour.'
+    && say({ line: 'wait', why: 'turn' }) === "Older mails wait their turn: another account's are being fetched first."
     && ['vault-locked', 'account-changed', 'another-hub', 'rate-minute', 'signin-dead'].every((w) => say({ line: 'wait', why: w }) === '') && M.HUB_RETRY_HOLDS.every((w) => say({ line: 'wait', why: w }) !== ''),
-    'r15475: a WAIT, its own sentence — the storage limit, the disk nearly full, the disk not read, the storage that failed; every hold tried again by the hour has its words (so «every hour» is true), and nothing else is said as a wait');
+    'r15475: a WAIT, its own sentence — the storage limit, the disk nearly full, the disk not read, the storage that failed, another account\'s turn (r15490); every hold tried again by the hour has its words (so «every hour» is true), and nothing else is said as a wait');
   ok(say({ line: 'end', kept: 1200, refused: 0 }) === 'The full text of 1,200 older mails was fetched.' && say({ line: 'end', kept: 1, refused: 3 }) === 'The full text of 1 older mail was fetched. Gmail refused 3 older mails; they keep the text they had.',
     'C2: the end lines, the refused one only where mails were refused');
   const stopLine = say({ line: 'end', kept: 40, refused: 2, stopped: 'rate' });
@@ -944,10 +945,10 @@ console.log('⑭b r11839 M2: the end line marked seen only where it was drawn vi
   const VQ = await import(pathToFileURL(MUT.write(VREL, anchored(VSRC, "export function oldMailNeedsYou(v) { return !!v && typeof v === 'object' && v.line === 'hold'; }", 'export function oldMailNeedsYou(v) { return false; }', 'a hold drawn only into a hidden place (4a286acee)'), 'omr-hold-quiet')).href);
   ok(needOf(VQ, { line: 'hold', why: 'signin-dead' }) === false, 'RED (4a286acee — the hold not counted): a person\'s hold is drawn only into a folded section that nothing opens');
   // 主开发 r15475: A WAIT NEEDS NOBODY — a storage limit is the person's own choice, the disk and the storage are the hub's
-  const waits = ['limit-set', ...M.HUB_RETRY_HOLDS].map((why) => ({ line: 'wait', why }));
+  const waits = ['limit-set', 'turn', ...M.HUB_RETRY_HOLDS].map((why) => ({ line: 'wait', why }));
   const VW = await import(pathToFileURL(MUT.write(VREL, anchored(VSRC, "typeof v === 'object' && v.line === 'hold'; }", "typeof v === 'object' && (v.line === 'hold' || v.line === 'wait'); }", 'a wait counted as the account needing the person (10d5caab2\'s limit line)'), 'omr-wait-needs')).href);
-  ok(waits.length === 4 && waits.every((v) => needOf(V, v) === false) && waits.every((v) => needOf(VW, v) === true),
-    'r15475: while older mails WAIT (a storage limit, the disk nearly full or not read, the storage) no account «needs attention» for it; RED (the wait counted): every such account\'s head says it needs the person — the false alarm');
+  ok(waits.length === 5 && waits.every((v) => needOf(V, v) === false) && waits.every((v) => needOf(VW, v) === true),
+    'r15475: while older mails WAIT (a storage limit, their turn, the disk nearly full or not read, the storage) no account «needs attention» for it; RED (the wait counted): every such account\'s head says it needs the person — the false alarm');
   const PANEL = fs.readFileSync(path.join(REPO, 'src/lib/channels-panel.js'), 'utf8');
   ok(PANEL.split('if (oldMailNeedsYou(a.oldMail)) needN++;').length === 2 && PANEL.split('if (!nowFolded && a.oldMail && !accountsPartFolded && chanCaps.oldMailLineText(a.oldMail, { t })) oldMailLineShown(a.id, a.oldMail, true);').length === 2,
     'M2 wired in the panel: the hold counted into the section\'s need; the section\'s unfolding press marks the line it shows — only a line with words (r11970)');
