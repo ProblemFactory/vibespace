@@ -376,7 +376,8 @@ function create({ dataDir, accounts, activeSessions, harnessOf = (id) => require
     if (cut && cut.state === 'moving') { running.set(k, { from: cut.from, to: cut.to }); return settle(CH, backend, conv, cut, String(to || '')); }
     let held = null; try { held = await heldNow(backend, conv); } catch { held = null; }
     if (held && held.code === 'conversation-moving') return refuse('move-in-progress');
-    if (held && held.refuse) return { ok: false, code: held.code || 'source-unknown', said: held.refuse, parts: [held.i18n ? { key: held.i18n.key, params: held.i18n.params || {} } : { key: held.refuse, params: held.params || {} }] };
+    // the seam's refusals are a RESUME's words («nothing was started», «the one to resume it on»): the move keeps the code and says its own sentence (round 422)
+    if (held && held.refuse) return { ...refuse('source-unknown'), code: held.code || 'source-unknown' };
     const from = held && held.accountId ? String(held.accountId) : null;
     if (!from) return refuse('source-unknown');
     const target = String(to || '');

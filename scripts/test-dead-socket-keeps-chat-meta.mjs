@@ -478,7 +478,29 @@ await section('§9 THE HELD ACCOUNT (r2, major 2) — a resume that states no ac
   { const own = path.join(HOME, '.gemini', 'antigravity-cli', 'conversations'); fs.mkdirSync(own, { recursive: true }); fs.writeFileSync(path.join(own, UUID(61) + '.db'), '');
     const went = {}; RS._noteSweptRows([]);
     for (const n of [61, 62]) { asked.length = 0; await quiet(async () => { await handleCreate({ readyState: 1, send: () => { } }, { type: 'create', backend: 'antigravity', mode: 'chat', cwd: d, resume: true, resumeId: UUID(n), reqId: 'r-files-' + n }, new Set()); }); went[n] = asked.map((x) => x[0] ?? null); }
-    ok(J(went[61]) === J(['subscription']) && !went[62].includes('subscription'), '§9 …a conversation no row names is resumed on the account whose store holds its files, through the real create; one held nowhere as before', went); }
+    ok(J(went[61]) === J(['subscription']) && J(went[62]) === J([null]), '§9 …a conversation no row names is resumed on the account whose store holds its files, through the real create; one held nowhere is asked for with no account named, as before', went);
+    // …AND THE FOR-YOU REPLY TO SUCH A ONE (round 422): the list has no row of it and this harness has no lookup by folder, so the reopen said «no
+    // transcript» before the create was ever asked. The account stores are asked first; held nowhere ⇒ the old words, and nothing is asked
+    const NONE_HERE = require(path.join(REPO, 'src/inbox-reopen.js')).NO_TRANSCRIPT_HERE;
+    const replyTo = async (n, IRM = null, more = {}) => { asked.length = 0; RS._noteSweptRows([]); let o = null;
+      const mk = { getOpenConversation: () => (spec, by, { ws }) => handleCreate(ws, spec, new Set()), activeSessions: new Map(), discover: async () => null, readUserState: () => ({}), log: () => { } };
+      await quiet(async () => { o = await (IRM || require(path.join(REPO, 'src/server/inbox-reopen.js'))).create({ ...mk, ...more }).reopen({ sessionKey: 'antigravity:' + UUID(n), sessionName: 'Kiln notes', cwd: d }); });
+      return { o, asked: asked.map((x) => x[0] ?? null) }; };
+    const one = await replyTo(61), none = await replyTo(62);
+    ok(J(one.asked) === J(['subscription']), '§9 …a For-you reply to it reopens it on the account whose store holds it', one);
+    ok(none.asked.length === 0 && none.o.ok === false && none.o.why === NONE_HERE, '§9 …a reply to one no store holds is refused in the old words, and no create is sent', none);
+    const IRS = read('src/server/inbox-reopen.js'), ASK = "      else if (bound && (await askHeld()) && !held.host && (held.accountId || held.code)) entry = { cwd: item.cwd, located: true };\n";
+    const redOne = await replyTo(61, mutantCopies('dsk-reply-unasked', REPO).load('src/server/inbox-reopen.js', anchored(IRS, ASK, '', 'the stores not asked'), 'stores-not-asked'));
+    ok(redOne.asked.length === 0 && redOne.o.ok === false && redOne.o.why === NONE_HERE, '§9 RED: the stores not asked, a reply to a conversation that stands on this machine is told there is no transcript of it', redOne);
+    // a copy under an account's own folder too ⇒ the CREATE says the refusal, with its key; an account the person chose for it goes, as at every
+    // other door. The stand-in is the lookup's data folder alone (the real one is this tree's data/, which a suite never writes)
+    const ST = HARN.get('antigravity').store, H0 = ST.holders, d2 = scratchDir('dsk-reply-two'), copy = path.join(d2, 'agy-subs', 'agy-ababababab61', '.gemini', 'antigravity-cli', 'conversations');
+    fs.mkdirSync(copy, { recursive: true }); fs.writeFileSync(path.join(copy, UUID(61) + '.db'), '');
+    let twice = null, chosen = null;
+    try { ST.holders = (id) => require(path.join(REPO, 'src/agy-discover.js')).holdersOf(id, d2);
+      twice = await replyTo(61); chosen = await replyTo(61, null, { readUserState: () => ({ sessionConfigs: { ['antigravity:' + UUID(61)]: { account: 'agy-ababababab61' } } }) }); } finally { ST.holders = H0; }
+    ok(twice.asked.length === 0 && twice.o.ok === false && !!twice.o.i18n && twice.o.i18n.params.n === 2 && twice.o.why.startsWith('2 accounts each hold a copy of this conversation') && J(chosen.asked) === J(['agy-ababababab61']),
+      '§9 …two stores hold a copy: the reply is refused by name, its key and count with it; with an account chosen for the conversation it is reopened there', { twice, chosen }); }
   // §11 (4) THE DELETED ACCOUNT, DRIVEN (the follow-up — it had a source pin alone): the row names agy-dddd…, the accounts store
   // no longer knows it ⇒ the REAL create answers resume-account-gone by name and spawns nothing (never the default's store)
   asked.length = 0; throwWith = 'unknown account: agy-dddddddddddd';

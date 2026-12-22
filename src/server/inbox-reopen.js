@@ -49,6 +49,13 @@ function create({ getOpenConversation, activeSessions, discover = async () => nu
     const open = typeof getOpenConversation === 'function' ? getOpenConversation() : null;
     if (typeof open !== 'function') return { ok: false, why: 'this server cannot start conversations yet (still booting) — try again in a moment' };
     const conv = conversationOfKey(key);
+    // a harness that keeps each conversation in ONE account's own store: which account holds this one — the resume seam's own answer, asked once a reopen
+    const bound = (() => { try { return require('../harnesses').get(conv.backend)?.store?.accountBound === true; } catch { return false; } })();
+    let held;   // undefined = not asked yet
+    const askHeld = async () => {
+      if (held === undefined) try { held = await require('../routes/sessions').heldAccountOfNow(conv.backend, conv.id); } catch { held = null; }
+      return held;
+    };
     let entry = null;
     try { entry = await discover(key); } catch (e) { log(`[inbox-reopen] ${key}: discovery failed (${e.message}) — asking the harness's own store`); }
     // not listed by discovery (paused, a cwd it does not list): the harness's OWN transcript lookup is the evidence a local
@@ -57,6 +64,10 @@ function create({ getOpenConversation, activeSessions, discover = async () => nu
       let fp = null;
       try { fp = await locate(conv.backend, conv.id, item.cwd); } catch { }   // B-a60e remainder: awaited (codex: the rollout index)
       if (fp && !/[\\/]remote-jsonl[\\/]/.test(String(fp))) entry = { cwd: item.cwd, located: true };
+      // round 422 (report fb-17e12f6c47's follow): such a harness has no lookup by folder and its list leaves conversations out (a sub-agent's,
+      // one past its cut) — its account stores are the evidence. One of them holds it, or the seam refuses BY A CODE (two copies, a store not
+      // read, a move under way): the create is sent, and the create is the one that says the refusal, with its key; held by none ⇒ refused as before
+      else if (bound && (await askHeld()) && !held.host && (held.accountId || held.code)) entry = { cwd: item.cwd, located: true };
     }
     let us = {};
     // (B-0248 (c) r1053 (1): server.js hands the PENDING list — the config and the account the reopened turn is billed to, the moment a person set them)
@@ -75,9 +86,8 @@ function create({ getOpenConversation, activeSessions, discover = async () => nu
       spec.data.model = String(item.model); spec.data.spawnOriginHint = { ...(spec.data.spawnOriginHint || {}), model: 'chosen' }; }
     // B-a5a4 follow-up r3: an account-bound harness reopens on the account that HOLDS the conversation, over a stale saved pick
     // (as the page's resumeAccountOf { bound }) — the seam's own answer; no held account known ⇒ the saved pick, as before
-    if (spec.data && spec.data.accountId && !(spec.conversation && spec.conversation.hostId) && (() => { try { return require('../harnesses').get(conv.backend)?.store?.accountBound === true; } catch { return false; } })()) {
-      let held = null;
-      try { held = await require('../routes/sessions').heldAccountOfNow(conv.backend, conv.id); } catch { held = null; }
+    if (bound && spec.data && spec.data.accountId && !(spec.conversation && spec.conversation.hostId)) {
+      await askHeld();
       if (held && held.accountId) spec.data.accountId = held.accountId;
     }
     if (accountId) spec.data.accountId = String(accountId);   // piece 7: the account the delivery's gate judged, and no other

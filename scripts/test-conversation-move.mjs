@@ -501,9 +501,21 @@ for (const [cause, acct] of [['target-pooled', { id: T, name: 'Home T', backend:
   const U = realWorld('sub-self-unlisted', { unlisted: true }), UC = ID(); U.conv(UC, { agent: 'self' });
   const ur = await U.J.move({ backend: B, id: UC, to: T });
   ok(ur.code === 'is-sub-agent' && ur.said === `${SAID} It stays on Work S.` && U.H.rowOf(B, UC) === null && U.has(S, UC).db, 'a «self» conversation no list row names, pressed from a window still open on it: the same sentence, never «which account holds it cannot be told»', ur);
-  const many = judge('refusal-words', { opts: { heldNow: async () => ({ refuse: '2 accounts', code: 'resume-two-holders', i18n: { key: '{n} accounts', params: { n: 2 } } }) } });
-  const mr = await many.J.move({ backend: B, id: ID(), to: T });
-  ok(mr.code === 'resume-two-holders' && mr.said === '2 accounts' && mr.parts.length === 1 && mr.parts[0].key === '{n} accounts' && mr.parts[0].params.n === 2 && many.calls.child.length === 0, 'a refusal of the seam keeps its key and params to the page (said in the reader\'s language)', mr);
+  // …and one whose holder cannot be told: the seam refuses in a RESUME's words («nothing was started», «the one to resume it on»). A move keeps
+  // the seam's code and says its own sentence (round 422); driven over two real copies, one under each account
+  const twoOf = async (tag, judgeMod = null) => {
+    const W = realWorld(tag, { unlisted: true, judgeMod }), C = ID(), db = path.join('conversations', C + '.db'); W.conv(C);
+    fs.copyFileSync(path.join(W.store(S), db), path.join(W.store(T), db));
+    const r = await W.J.move({ backend: B, id: C, to: T });
+    return { r, asked: W.calls.length, still: W.H.rowOf(B, C) === null && W.has(S, C).brain && !W.has(T, C).brain };
+  };
+  const NOT_MOVED = 'Which account holds this conversation cannot be told, so it was not moved.';
+  const two = await twoOf('two-copies');
+  ok(two.r.ok === false && two.r.code === 'resume-two-holders' && two.r.said === NOT_MOVED && two.r.parts.length === 1 && two.r.parts[0].key === NOT_MOVED && two.asked === 0 && two.still && [zh, ja].every((x) => x.includes(JSON.stringify(NOT_MOVED) + ':')),
+    'two accounts each hold a copy: a press of Switch billing is refused in the move\'s own sentence, its key to the page, no child asked, nothing moved', two);
+  const twoRed = await twoOf('two-copies-red', mutantCopies('conv-move-seam-words', REPO).load('src/server/conversation-move.js', anchored(fs.readFileSync(path.join(REPO, 'src/server/conversation-move.js'), 'utf8'),
+    "return { ...refuse('source-unknown'), code: held.code || 'source-unknown' };", "return { ok: false, code: held.code || 'source-unknown', said: held.refuse, parts: [{ key: held.refuse, params: {} }] };", 'the seam\'s words handed on'), 'seam-words'));
+  ok(twoRed.r.code === 'resume-two-holders' && /to resume it on/.test(twoRed.r.said) && !/moved/.test(twoRed.r.said), 'RED: the seam\'s words handed on, a person who pressed a move reads of a resume, and not whether it moved', twoRed.r);
   const bare = await cutOf('sub-cut-red', 'self', BARE);
   ok(bare.r.said.includes('«{parent}»'), 'RED: chosen at the check alone, the settled row said the sentence with its place for the parent left open', bare.r);
   const held = await cutOf('sub-cut-over', 'untitled', null, true);
