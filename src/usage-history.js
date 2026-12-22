@@ -147,6 +147,10 @@ const DEFAULT_PRICING = {
   // 272K); cacheWrite1h stays 0 as on every gpt-* row — no rollout reports a cache write of either kind.
   'gpt-6.3-astra': { input: 8,    output: 40,   cacheWrite5m: 10,    cacheWrite1h: 0, cacheRead: 0.4,   long: { above: 272000, input: 16, output: 60, cacheWrite5m: 20, cacheRead: 0.8 } },
   'gpt-6.2-sol':   { input: 2,    output: 10,   cacheWrite5m: 2.5,   cacheWrite1h: 0, cacheRead: 0.1,   long: { above: 272000, input: 4, output: 15, cacheWrite5m: 5, cacheRead: 0.2 } },
+  // the page's other three GPT-6 models with no row, read the same day: they were counted at `_default` too
+  'gpt-6.2-astra': { input: 8,    output: 40,   cacheWrite5m: 10,    cacheWrite1h: 0, cacheRead: 0.4,   long: { above: 272000, input: 16, output: 60, cacheWrite5m: 20, cacheRead: 0.8 } },
+  'gpt-6.1-terra': { input: 1,    output: 5,    cacheWrite5m: 1.25,  cacheWrite1h: 0, cacheRead: 0.05,  long: { above: 272000, input: 2, output: 7.5, cacheWrite5m: 2.5, cacheRead: 0.1 } },
+  'gpt-6-sol':     { input: 2,    output: 10,   cacheWrite5m: 2.5,   cacheWrite1h: 0, cacheRead: 0.2,   long: { above: 272000, input: 4, output: 15, cacheWrite5m: 5, cacheRead: 0.4 } },
   'gpt-6-astra':   { input: 10,   output: 50,   cacheWrite5m: 12.5,  cacheWrite1h: 0, cacheRead: 1,     long: { above: 272000, input: 20, output: 75, cacheWrite5m: 25, cacheRead: 2 } },
   'gpt-6.1-sol':   { input: 2,    output: 10,   cacheWrite5m: 2.5,   cacheWrite1h: 0, cacheRead: 0.1,   long: { above: 272000, input: 4, output: 15, cacheWrite5m: 5, cacheRead: 0.2 } },
   'gpt-6-luna':    { input: 0.1,  output: 0.5,  cacheWrite5m: 0.125, cacheWrite1h: 0, cacheRead: 0.01,  long: { above: 272000, input: 0.2, output: 0.75, cacheWrite5m: 0.25, cacheRead: 0.02 } },

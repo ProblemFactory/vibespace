@@ -76,7 +76,7 @@ try {
   const T = uh._pricing.tiers;
   const bad = judge(T, FX);
   ok(bad.length === 0, `all ${Object.keys(FX.models).length} official models price exactly as the table (short, >272K, before each dated change); every gpt-* row judged`, bad.slice(0, 6));
-  for (const id of ['gpt-6.3-astra', 'gpt-6.2-sol', 'gpt-6-astra', 'gpt-5.1-codex-max', 'gpt-5-codex', 'gpt-5.2-codex', 'gpt-5.3-codex']) ok(uh._tier(id) !== '_default', `${id} has a row (→ \`${uh._tier(id)}\`), never Sonnet's \`_default\``);
+  for (const id of ['gpt-6.3-astra', 'gpt-6.2-sol', 'gpt-6.2-astra', 'gpt-6.1-terra', 'gpt-6-sol', 'gpt-6-astra', 'gpt-5.1-codex-max', 'gpt-5-codex', 'gpt-5.2-codex', 'gpt-5.3-codex']) ok(uh._tier(id) !== '_default', `${id} has a row (→ \`${uh._tier(id)}\`), never Sonnet's \`_default\``);
   ok(uh._tier('gpt-5.1-codex-max') === 'gpt-5.1-codex' && uh._tier('gpt-5-codex') === 'gpt-5-codex' && uh._tier('gpt-5.6-luna') === 'gpt-5.6-luna' && uh._tier('gpt-6-luna') === 'gpt-6-luna', 'longest key: -max shares gpt-5.1-codex; gpt-5-codex / gpt-6-luna are not swallowed by a neighbour');
   {
     const planted = JSON.parse(JSON.stringify(DEFAULT_PRICING));
