@@ -279,18 +279,18 @@ const spanOf = (e) => ({ from: Math.floor(e.from / MIN_MS) * MIN_MS, to: (Math.f
  */
 function endedItem({ ended, pct, used, limit, at, groups = null, notRead = null } = {}) {
   const { from, to } = spanOf(ended), n = ended.n, gone = ended.gone || [];
-  const inst = (ms) => ({ at: ms }), say = (w) => ({ key: w.key, params: w.params });
+  const inst = (ms) => ({ at: ms }), keyed = (w) => ({ key: w.key, params: w.params });
   const span = { from: inst(from), to: inst(to) }, between = `between ${utc(from)} and ${utc(to)}`, count = n === 1 ? 'at least one program' : `at least ${n} programs`;
   // the headline names a program only when every one that is gone has ONE known owner — and every one is at hand (a kept record holds the largest alone)
   const one = gone.length && gone.length >= (Number(ended.goneN) || 0) && gone[0].kind !== 'unknown' && gone.every((g) => g.owner === gone[0].owner) ? gone[0] : null;
   const head = one
-    ? { text: `The system ended ${count} to free memory, ${between} — seen earlier, now gone: ${one.program} (${one.who.text})`, key: n === 1 ? i18nKey('The system ended at least one program to free memory, between {from} and {to} — seen earlier, now gone: {program} ({who})') : i18nKey('The system ended at least {n} programs to free memory, between {from} and {to} — seen earlier, now gone: {program} ({who})'), params: { n, ...span, program: one.program, who: say(one.who) } }
+    ? { text: `The system ended ${count} to free memory, ${between} — seen earlier, now gone: ${one.program} (${one.who.text})`, key: n === 1 ? i18nKey('The system ended at least one program to free memory, between {from} and {to} — seen earlier, now gone: {program} ({who})') : i18nKey('The system ended at least {n} programs to free memory, between {from} and {to} — seen earlier, now gone: {program} ({who})'), params: { n, ...span, program: one.program, who: keyed(one.who) } }
     : { text: `The system ended ${count} to free memory, ${between}`, key: n === 1 ? i18nKey('The system ended at least one program to free memory, between {from} and {to}') : i18nKey('The system ended at least {n} programs to free memory, between {from} and {to}'), params: { n, ...span } };
   const lines = [], rows = [];
   const add = (text, key, params) => { lines.push(text); rows.push(params ? { key, params } : { key }); };
   if (gone.length) {
     add('Seen earlier, now gone:', i18nKey('Seen earlier, now gone:'));
-    for (const g of gone.slice(0, GONE_SHOWN)) add(`- ${g.program}, ${gb(g.size)} GB · ${g.who.text} · last seen at ${utc(g.at)}`, i18nKey('- {program}, {size} GB · {who} · last seen at {time}'), { program: g.program, size: gb(g.size), who: say(g.who), time: inst(g.at) });
+    for (const g of gone.slice(0, GONE_SHOWN)) add(`- ${g.program}, ${gb(g.size)} GB · ${g.who.text} · last seen at ${utc(g.at)}`, i18nKey('- {program}, {size} GB · {who} · last seen at {time}'), { program: g.program, size: gb(g.size), who: keyed(g.who), time: inst(g.at) });
     const more = Math.max(gone.length, Number(ended.goneN) || 0) - GONE_SHOWN;
     if (more > 0) add(`- and ${more} more`, i18nKey('- and {n} more'), { n: more });
     add('VibeSpace reads how many programs the system ended, not which: a program listed here may also have ended by itself.', i18nKey('VibeSpace reads how many programs the system ended, not which: a program listed here may also have ended by itself.'));
@@ -304,7 +304,7 @@ function endedItem({ ended, pct, used, limit, at, groups = null, notRead = null 
     add('The largest process groups (PSS, each page counted once):', i18nKey('The largest process groups (PSS, each page counted once):'));
     for (const g of top) {
       const w = whoOf(g), size = `${gb(g.pss)} GB${g.approx ? ' (RSS)' : ''}`;
-      add(`- ${size} · ${w.text} · ${g.n} process${g.n === 1 ? '' : 'es'}`, i18nKey('- {size} · {who} · {n} processes'), { size, who: say(w), n: g.n });
+      add(`- ${size} · ${w.text} · ${g.n} process${g.n === 1 ? '' : 'es'}`, i18nKey('- {size} · {who} · {n} processes'), { size, who: keyed(w), n: g.n });
     }
   }
   lines.push('');
