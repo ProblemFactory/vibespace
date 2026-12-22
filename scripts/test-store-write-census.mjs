@@ -672,9 +672,10 @@ console.log('② the synchronous flushes the main thread waits on — named debt
     const cb = waitClassFindings(cured, WAIT_CALLS, SERVING_MAX).bad;
     ok(verdictOfGuard(cb.some((b) => /^src\/server\/auto-resume\.js: the row .* names 0 call lines/.test(b)) && cb.some((b) => b.startsWith(`THE SERVING WAITS are ${SERVING_MAX - 1}, SERVING_MAX says ${SERVING_MAX} — a cure lowers SERVING_MAX`))), 'r11357 RED: a serving wait cured (auto-resume\'s line gone) with its row and SERVING_MAX left is red twice by name — the row and the count move with the cure'); }
   // row B-1ec1 slice E (主开发 r15165): THE JOBS ENGINE's LOCK WAIT AND ITS LOAD's ARE «suite» ABOVE ONLY WHILE NOTHING UNDER src/ CALLS ITS init() — the hub
-  // starts it by start() (test-jobs-start-reads), which awaits its landings and reads its files off the loop. In the two files that hold the engine
+  // starts it by startEngine() (test-jobs-start-reads), which awaits its landings and reads its files off the loop. In the two files that hold the engine
   // any `.init(` is such a call; elsewhere one on a name the hub gives the engine
   {
+    const { anchored } = await import('./scratch.mjs');
     const ENG = 'src/jobs.js', WIR = 'src/server/jobs-wiring.js', code = (t) => String(t).split('\n').filter((l) => !/^\s*(\/\/|\*|\/\*)/.test(l));
     const judge = (all) => {
       const makes = [], calls = [];
@@ -686,7 +687,7 @@ console.log('② the synchronous flushes the main thread waits on — named debt
     };
     const tree = new Map(censusFiles(REPO).filter((f) => f === 'server.js' || f.startsWith('src/')).map((f) => [f, repoText(f)])), j = judge(tree);
     ok(tree.size > 300 && j.makes.length === 1 && j.makes[0] === WIR && j.calls.length === 0, `r15165: nothing under src/ calls the jobs engine's init(), the suites' synchronous form of its start (${tree.size} files; the engine is made in one place)`, j);
-    const plant = new Map(tree); plant.set(WIR, tree.get(WIR).replace('jm.start()', 'jm.init()')); plant.set('src/server/made-up.js', 'function up(getJobs) { getJobs().init({}); }\n');
+    const plant = new Map(tree); plant.set(WIR, anchored(tree.get(WIR), 'jm.startEngine()', 'jm.init()', 'r15165: the wiring back on init()')); plant.set('src/server/made-up.js', 'function up(getJobs) { getJobs().init({}); }\n');
     ok(judge(plant).calls.length === 2, 'r15165 RED: the wiring back on init(), and a made-up module that calls it — both named', judge(plant));
   }
   // B-574d family 4, slice S-channels (lane lg-providers, 主开发 r12121): THE CHANNEL INDEX's flush() IS CLASS «stop» ABOVE BECAUSE NO

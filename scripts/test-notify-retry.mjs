@@ -2205,7 +2205,7 @@ section('\n§B-6721 a notice stashed while its conversation was not running: For
     const n = W.jm.announceOwedWakes(); await sleep(20);
     ok(n === 1 && W.scheduled.length === 1, '(d) the engine\'s boot announce (after its notices are read) arms the owed conversation\'s chain', JSON.stringify({ n, s: W.scheduled.length }));
     const JSRC = fs.readFileSync(path.join(REPO, 'src/jobs.js'), 'utf8');
-    ok(verdictOf(/this\._loadNotifs\(\);\n\s+this\.announceOwedWakes\(\);/.test(JSRC)), '(d) …and init() announces right after it reads the notices (the writable engine\'s road)');
+    ok(verdictOf(/this\._loadNotifs\(got\);\n\s+this\.announceOwedWakes\(\);/.test(JSRC)), '(d) …and the start announces right after it reads the notices (the writable engine\'s road)');
   }
   // (e) the person's prompt drains it first: For you's item closed; the conversation back is armed for nothing
   {

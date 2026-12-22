@@ -442,13 +442,14 @@ class JobManager {
   /** row B-1ec1 slice E (主开发 r15147, r15165): THE SUITES' FORM OF THE START, ONE CALL — the same act as the hub's, each file read where the act asks for it, on
    *  the caller's own turn: a scene reads the engine in its next statement. NOTHING UNDER src/ CALLS IT (test-jobs-start-reads: a census leg) */
   init({ lockRead = null } = {}) { this._startAct({ lockRead }); }   // lockRead: the lock hold's lift (B-f276 s1126) — its answer, never a second read on the loop
-  /** row B-1ec1 slice E (主开发 r15147, r15165): THE HUB's START READS NOTHING OF THE DATA FOLDER ON THE LOOP. What the act asks for is gathered here first, ONE
+  /** row B-1ec1 slice E (主开发 r15147, r15165; a name of its own, r15208: `start(job)` starts a JOB, and of two methods of one name a class keeps the later):
+   *  THE HUB's START READS NOTHING OF THE DATA FOLDER ON THE LOOP. What the act asks for is gathered here first, ONE
    *  FILE AT A TIME (one pool thread held at most; a read that does not answer is waited on, said once by its name, never asked a second time beside
    *  itself), then the ONE act runs over it (_startAct). THE ORDER IS THE ACT's: the lock first (_takeLockOff: read, handed, its landing awaited, read
    *  BACK), the records only after it (_gather). UNTIL THE ACT this engine stands in the hold of a start not read yet (`early`, B-574d): nothing is written
    *  over its files, what arrives waits and joins at the read, every door says so. Only Background Work waits for a folder that does not answer: the
    *  hub serves. An engine stopped meanwhile loads nothing. Both lifts of the lock start the engine by this door too. → Promise (never rejects) */
-  async start({ lockRead = null } = {}) {
+  async startEngine({ lockRead = null } = {}) {
     this._offLoop = true;   // no read of the archive on the loop from here on (_loadArchive)
     if (!this._unread.store) { const at = now(); this._unread.store = { code: 'ENOTREAD', why: 'not read yet', at, early: true }; this._notifsUnread = { code: 'ENOTREAD', why: 'not read yet', at, early: true }; }
     let got = null;
@@ -468,6 +469,15 @@ class JobManager {
     this._startAct({ got });
     // a page that asked while it read was told «not read yet»: told now (its archive, gathered above, says no first answer of its own)
     if (this.ready) try { this.d.broadcast('jobs-updated', { reread: 'store' }); } catch { }
+    this._vaultOwedDo('the end of the start');
+  }
+  /** row B-1ec1 slice E (主开发 r15208): THE STOPS THE VAULT DOOR OWES — an entry gone, a user name turned back to a secret, while this engine had read no record
+   *  to look its jobs up in — are done once the records ARE read: at the end of the engine's start (the hub's, and the one at a lift of its lock) and at a
+   *  held jobs.json's read again. Read-only, still held, or ended: owed on */
+  _vaultOwedDo(at) {
+    if (!this.ready || this.readOnly || this._unreadStopped || this.heldReason()) return;
+    const door = this._vaultJob || this.d.vaultJob || null;
+    if (door && typeof door.afterLift === 'function') try { door.afterLift(); } catch (e) { this.d.log(`[jobs] the stops the vault door owed at ${at} failed:`, e && e.message); }   // r5074 (1): entries gone while held
   }
   /** row B-1ec1 slice E: WHAT THE ACT ASKS FOR, read off the loop in the act's own order → `got.store` { a, pre }, `got.notifs` (its answer); the live runs' records
    *  in _ctlPre (each run's END read after the proof that its wrapper is gone: _unreadPrefetch). THE ARCHIVE ONLY WHERE THE ACT READS IT: a torn jobs.json
@@ -479,19 +489,24 @@ class JobManager {
     const owed = await this._ownWritesLanded(); if (stopped()) return;
     const read = owed ? { error: Object.assign(new Error(`the last engine's write of jobs.json is still owed (${owed}) — read again once it lands`), { code: 'EOWED' }) } : await this._startRead(this.file);
     if (stopped()) return;
-    const a = SR.storeAnswer(read, { valid: STORE_SHAPE });
-    if (a.state === 'corrupt') { await archive(); if (stopped()) return; }
-    got.store = { a, pre: a.state === 'corrupt' || a.state === 'data' ? await this._unreadPrefetch('store', a, this.file, { first: true }) : null };
+    const a = SR.storeAnswer(read, { valid: STORE_SHAPE }), torn = a.state === 'corrupt';
+    if (torn) { await archive(); if (stopped()) return; }
+    got.store = { a, pre: torn || a.state === 'data' ? await this._unreadPrefetch('store', a, this.file, { first: true }) : null };
     // a FAILED read of the archive beside a torn store: the skeletons are built and dropped at its read again (B-ef97), as init() builds them; one that only
     // did not ANSWER yet owes them to its answer (r14721 point 3)
-    if (a.state === 'corrupt' && this._unread.archive && !this._unread.archive.first) got.store.pre.archivedIds = [];
+    if (torn && this._unread.archive && !this._unread.archive.first) got.store.pre.archivedIds = [];
     if (stopped()) return;
     const n = SR.storeAnswer(await this._startRead(this.notifsFile), { valid: NOTIFS_SHAPE });
     if (stopped()) return;
     got.notifs = n;
-    if (this.readOnly || this.archive) return;
-    const held = new Set(a.state === 'data' ? a.value.filter(Boolean).map((j) => j.id) : []);
-    if (n.state === 'unreadable' || n.state === 'corrupt' || (n.state === 'data' && Object.values(n.value).some((l) => Array.isArray(l) && l.some((x) => x && x.jobId && !held.has(x.jobId))))) await archive();
+    if (!this.readOnly && !this.archive) {
+      const held = new Set(a.state === 'data' ? a.value.filter(Boolean).map((j) => j.id) : []);
+      if (n.state === 'unreadable' || n.state === 'corrupt' || (n.state === 'data' && Object.values(n.value).some((l) => Array.isArray(l) && l.some((x) => x && x.jobId && !held.has(x.jobId))))) await archive();
+      if (stopped()) return;
+    }
+    // LAST (r15208): torn bytes leave jobs.json only once every other answer is in hand, right before the load they serve — a start that waits on the notices, or
+    // ends while it waits, leaves the live file where it is
+    if (torn) await this._tornAside(this.file, got.store.pre, true);
   }
   /** one file of the start, read off the loop → { text } | { error }: waited on however long its folder takes, said ONCE by name past the bound of a read again */
   async _startRead(file) {
@@ -511,7 +526,7 @@ class JobManager {
   }
   /** the writer's own bound of a synchronous wait (a third of the stop's grace), for a wait that is awaited */
   _writerBound(W) { return Number.isFinite(W.graceMs) && W.graceMs > 0 ? require('./store-pace.js').syncBoundMs(W.graceMs) : 30_000; }
-  /** THE START's ONE ACT — on the hub over what start() gathered (`got`: no file of the data folder is read on the loop), in a suite's init() with nothing gathered
+  /** THE START's ONE ACT — on the hub over what startEngine() gathered (`got`: no file of the data folder is read on the loop), in a suite's init() with nothing gathered
    *  (each read made where it is asked for). One body, so the two roads cannot say two things */
   _startAct({ lockRead = null, got = null } = {}) {
     // row B-1ec1 slice C (主开发 r14702): THE BOOT's FIRST TURN (the ENGINE's: init runs 1.5 s after the hub listens) — before it the boot's own reads stay synchronous (r14412 (c)); after it
@@ -682,7 +697,7 @@ class JobManager {
     // lock's landing (_holdForLockLanding)
     const mine = { pid: process.pid, starttime: readStarttime(process.pid), at: now() };
     this._writer().dirty(this.lockFile, { name: 'jobs-lock.write', produce: () => storeBytes(mine), urgent: true, makeDir: true });   // r10912: the engine's first write makes its data folder on the writer's thread when it is missing (the init's synchronous mkdir of job-logs had made it as a side effect)
-    this._lockOurs = true;   // handed: ours from here
+    this._lockOurs = true; this._lockMine = mine;   // handed: ours from here, by these very words (_takeLockOff reads them back)
     if (off) return { state: 'handed', mine };
     const on = this._lockOnDisk();
     return on.ok ? true : { state: 'landing', why: on.why, mine };
@@ -691,12 +706,17 @@ class JobManager {
    *  AWAITED (the bound the synchronous wait has; past it the engine holds, _holdForLockLanding), then READ BACK: another live engine's words in it ⇒ the lock is
    *  that one's and this engine is read-only. The time between the look and the landing is longer off the loop, so two hubs that start together get this
    *  look; it is no proof (one that looked before our landing and lands after our look is seen by neither, as before this). Gone when read back, or a dead
-   *  engine's: written once more, ONCE, then held as a lock that did not read. → as _takeLock's; null: the engine stopped */
+   *  engine's: written once more, ONCE, then held as a lock that did not read, in a sentence of its own (_holdForLock). → as _takeLock's; null: the
+   *  engine stopped */
   async _takeLockOff(given = null) {
     for (let read = given, hands = 0; ; read = null) {
       if (!read) read = await this._startRead(this.lockFile);
       if (this._unreadStopped) return null;
-      if (hands === 2) { const a = SR.storeAnswer(read, { valid: LOCK_SHAPE }), v = a.state === 'data' ? a.value : null; if (!(v && v.pid && v.starttime && readStarttime(v.pid) === v.starttime)) return { state: 'unreadable', code: 'ENOTKEPT', why: 'written twice and not there when read back', writable: false }; }
+      // r15208: THE VERY WORDS THIS ENGINE HANDED (its number, its moment) ARE OURS, asked before any start time: where there is no process file system a start time
+      // reads as none — this engine took its own lock for a dead one's, wrote it a second time, and held for good
+      const a = SR.storeAnswer(read, { valid: LOCK_SHAPE }), v = a.state === 'data' ? a.value : null, own = this._lockMine;
+      if (v && own && v.pid === own.pid && v.at === own.at) return (this._lockOurs = true);
+      if (hands === 2 && !(v && v.pid && v.starttime && readStarttime(v.pid) === v.starttime)) return { state: 'unreadable', code: 'not-kept', why: 'written twice and not there when read back', writable: false };
       const lock = this._takeLock(read, { off: true });
       if (lock === false && hands) this.d.log('[jobs] jobs.lock read back after its landing names another live VibeSpace — the two started together, and the lock is that one\'s');
       if (!lock || lock.state !== 'handed') return lock;
@@ -746,7 +766,7 @@ class JobManager {
       this._lockLanding = null;
       this.readOnly = false;
       this.d.log('[jobs] the engine lock is on disk — the records load now');
-      this._liftStart(null, 'landing');   // row B-1ec1 slice E: by start() — the lock read back off the loop, then the records
+      this._liftStart(null, 'landing');   // row B-1ec1 slice E: by startEngine() — the lock read back off the loop, then the records
     }));
   }
   /** B-f276 (lane bl-proposals s1126): THE LOCK HELD — its read failed, or its bytes are torn. This engine neither takes it nor runs on a
@@ -757,24 +777,24 @@ class JobManager {
   _holdForLock(a) {
     this.readOnly = true;
     const h = this._lockHold = HOLD.create({ file: this.lockFile, valid: LOCK_SHAPE, code: 'jobs_lock_unread', aside: (m) => this.lockFile + '.corrupt-' + m,
-      words: (x) => `Background Work's lock (jobs.lock in VibeSpace's data folder) could not be read (${x && x.code}) — another VibeSpace may hold it, so this one starts no job and changes no record until it reads; it is read again by itself every few minutes, and nothing is written over it`,
+      words: (x) => x && x.code === 'not-kept' ? 'Background Work\'s lock (jobs.lock in VibeSpace\'s data folder) was written twice and was not there when it was read back — something takes it away, so this VibeSpace starts no job and changes no record until the lock stays; it is looked at again by itself every few minutes'   // slice E: gone twice (_takeLockOff)
+        : `Background Work's lock (jobs.lock in VibeSpace's data folder) could not be read (${x && x.code}) — another VibeSpace may hold it, so this one starts no job and changes no record until it reads; it is read again by itself every few minutes, and nothing is written over it`,
       log: (l) => this.d.log(`[jobs] ${l}`),
       onLift: (value) => {
         if (this._lockHold !== h) return;
         this._lockHold = null; h.stop();
         if (this._unreadStopped) return;   // the engine ended meanwhile
         this.readOnly = false;
-        this._liftStart(value ? { text: JSON.stringify(value) } : { error: Object.assign(new Error('absent'), { code: 'ENOENT' }) }, 'lift');   // row B-1ec1 slice E: by start() — the lift's answer is the lock's read, the records read off the loop
+        this._liftStart(value ? { text: JSON.stringify(value) } : { error: Object.assign(new Error('absent'), { code: 'ENOENT' }) }, 'lift');   // row B-1ec1 slice E: by startEngine() — the lift's answer is the lock's read, the records read off the loop
       } });
     h.start(a);
   }
-  /** row B-1ec1 slice E: THE START AT A LIFT OF THE LOCK (its hold's, its landing's) — start(), off the loop; once it has ended, what waited for the records is said
-   *  (r5680) and the stops of entries gone while the lock was held are done (r5074 (1)) */
+  /** row B-1ec1 slice E: THE START AT A LIFT OF THE LOCK (its hold's, its landing's) — startEngine(), off the loop: the stops of entries gone while the lock was held
+   *  are done at its end (r5074 (1), _vaultOwedDo); once it has ended, what waited for the records is said (r5680) */
   _liftStart(lockRead, at) {
-    this.start({ lockRead }).then(() => {
+    this.startEngine({ lockRead }).then(() => {
       if (this._unreadStopped) return;
       this._flushAfterRead();   // r5680: what waited for the records (the boot's line of a VibeSpace started inside a job)
-      try { const door = this._vaultJob || this.d.vaultJob || null; if (this.ready && !this.readOnly && door && typeof door.afterLift === 'function') door.afterLift(); } catch (e) { this.d.log(`[jobs] the stops owed at the lock's ${at} failed:`, e && e.message); }   // r5074 (1): entries gone while held
     }, (e) => this.d.log(`[jobs] the start at the lock's ${at} threw (isolated): ${(e && (e.code || e.message)) || 'an error'}`));
   }
   /** 主开发 r10007 (R4): a door refused while this engine is read-only — BY NAME: the lock's hold (not read, or not on disk yet) with its
@@ -887,12 +907,7 @@ class JobManager {
       // cure 3: the archive's ids (the load drops a skeleton the archive holds) — read here, off the loop, when nothing loaded it yet (a
       // read-only engine never sweeps); a read that fails leaves the load its own road
       if (which === 'store' && !first && this.archive == null) { try { const v = JSON.parse(await fs.promises.readFile(this.archiveFile, 'utf-8')); pre.archivedIds = Array.isArray(v) ? v.map((r) => r && r.id).filter(Boolean) : null; } catch (e) { pre.archivedIds = e && e.code === 'ENOENT' ? [] : null; } }
-      if (!this.readOnly && !this._unreadStopped) {   // slice E: LAST, right before the load it serves — an engine stopped meanwhile leaves the live file where it is
-        const bad = asideOf(file);
-        try { await fs.promises.rename(file, bad); pre.bad = bad; } catch { try { await fs.promises.copyFile(file, bad, fs.constants.COPYFILE_EXCL); pre.bad = bad; } catch { pre.bad = null; } }
-        if (pre.bad && file === this.file) { try { this._copies().invalidate(); } catch { } }   // round wxzvih2as (2): the copies' answer never older than the copy just made
-        if (pre.bad) this.d.log(`[jobs] ${path.basename(file)}: torn bytes ${first ? 'at its first read' : 'when read again'} — set aside as ${path.basename(pre.bad)}, before its load`);   // cure 2: said where it is done
-      }
+      if (!(first && which === 'store')) await this._tornAside(file, pre, first);   // slice E: LAST, right before the load it serves (at the hub's start only once the notices answered: _gather)
     }
     if (which === 'store' && a.state === 'data' && !this.readOnly) {
       // cure 2: ONE FILE AT A TIME — the read it serves holds one pool thread a store (r2 fanned out with no bound)
@@ -908,14 +923,24 @@ class JobManager {
       const alive = [];
       for (const j of (a.value || [])) if (j && ['up', 'starting', 'awaiting-user'].includes(j.state) && Array.isArray(j.runs) && j.runs.length) {
         if (this._unreadStopped) break;
-        await take(path.join(dirOf(j), 'pid.json'));
-        if (mayRun(j)) alive.push(j); else await end(j);
+        // r15208: ONE BAD RECORD (a run that is no record, an id that is no name) NEVER FAILS THE LOAD of the others: nothing is asked for it, and the act judges it alone
+        try { await take(path.join(dirOf(j), 'pid.json')); if (mayRun(j)) alive.push(j); else await end(j); }
+        catch (e) { this.d.log(`[jobs] ${String(j.id).slice(0, 40)}: the records of its last run could not be asked for (${(e && e.message) || e}) — the other jobs load`); }
       }
       // those that ended while the others were read: looked at again, until a look finds every one of them where it was
       for (let j; !this._unreadStopped && (j = alive.find((x) => !mayRun(x)));) { alive.splice(alive.indexOf(j), 1); await end(j); }
       this._ctlPre = m;
     }
     return pre;
+  }
+  /** torn bytes set aside OFF THE LOOP — renamed, else copied (the rule of _logsHeldFile) → `pre.bad`: the copy's path, null when neither could be made. A
+   *  read-only engine sets nothing aside; one that ended meanwhile leaves the live file where it is */
+  async _tornAside(file, pre, first) {
+    if (this.readOnly || this._unreadStopped) return;
+    const bad = asideOf(file);
+    try { await fs.promises.rename(file, bad); pre.bad = bad; } catch { try { await fs.promises.copyFile(file, bad, fs.constants.COPYFILE_EXCL); pre.bad = bad; } catch { pre.bad = null; } }
+    if (pre.bad && file === this.file) { try { this._copies().invalidate(); } catch { } }   // round wxzvih2as (2): the copies' answer never older than the copy just made
+    if (pre.bad) this.d.log(`[jobs] ${path.basename(file)}: torn bytes ${first ? 'at its first read' : 'when read again'} — set aside as ${path.basename(pre.bad)}, before its load`);   // cure 2: said where it is done
   }
   /** row B-1ec1 slice E: MAY THIS RUN's WRAPPER STILL RUN, by its process record as it was just read (its text, null for none, or its failure)? «No» — the one
    *  answer that lets its end be read — is a record that names a process which is gone, or no record at all; one that did not read, or is torn, is held
@@ -1006,6 +1031,7 @@ class JobManager {
       if (!this._recordsHeld()) this.forwardsReconcile('the job records read again');   // r3287: the records' lift asks too
       else if (this.archiveUnknown()) this._fwdWaitsArchive = true;   // row B-1ec1 slice C (主开发 r14721 point 3): the archive not read — the pass runs at its first answer
       if (which === 'store') this._flushAfterRead();   // r5680: what waited for the records (the boot's line of a VibeSpace started inside a job)
+      if (which === 'store') this._vaultOwedDo('the records\' read');   // row B-1ec1 slice E (r15208)
     }
   }
   /** cure r1 — 主开发's ruling (00:40Z): a read again that ANSWERED and LOADED lifts what the failure filed. The records are in

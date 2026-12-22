@@ -638,6 +638,8 @@ function create({ vault, grants = () => null, log = () => { }, userTodos = null,
     const id = String(entry || ''), j = String(jobId || '');
     if (!VJ.entryOfRow(id) || !JOB_RE.test(j)) return named('bad_revoke');
     if (jm && typeof jm.lockHeldWords === 'function' && jm.lockHeldWords()) return { ok: false, code: 'records-unread', words: jm.lockHeldWords() };   // B-f276 (主开发 r5074 (1)): the lock HELD — the job cannot be looked up nor stopped: refused by the hold's name, nothing written (its siblings' law)
+    // row B-1ec1 slice E (主开发 r15208): jobs.json not read yet, or held — the same: with its approval written off, a job this engine does not know of yet ran on, unstopped
+    if (jm && jm._unread && jm._unread.store) return { ok: false, code: 'records-unread', words: typeof jm.unreadWords === 'function' ? jm.unreadWords('a job\'s approval cannot be taken back while the job records cannot be read') : 'the Background Work records cannot be read right now' };
     const row0 = rowsFor(id)[0] || null;
     if (row0 && !Array.isArray(row0.to)) {   // an unreadable grants store (its fail-closed row): no approval can start the job — and the ✕ still STOPS it (decision ④), said
       return afterReady([j], () => {   // r14455: the job's records answered first (afterReady)
@@ -722,12 +724,15 @@ function create({ vault, grants = () => null, log = () => { }, userTodos = null,
     audit({ op: 'drop', entry: id, jobs, by: String(by || 'user').slice(0, 40) });
     return { ok: true, jobs };
   }
+  /** WHY THE ENGINE HAS NO RECORDS IN HAND NOW: its lock is held (B-f276), or — row B-1ec1 slice E (主开发 r15208) — its start still reads them, or failed, or jobs.json
+   *  is held; null when it has them. The jobs that name an entry cannot be looked up then, and none found is no «none» */
+  const notRead = () => (typeof jm.lockHeldWords === 'function' && jm.lockHeldWords() ? 'its lock is held' : (typeof jm.heldReason === 'function' && jm.heldReason()) || null);
   function entryGone(entry, { label = null, why = 'deleted' } = {}) {
     const id = String(entry || '');
     if (!jm || !VJ.entryOfRow(id)) return 0;
-    // B-f276 (主开发 r5074 (1)): the lock HELD — the jobs that name the entry cannot be looked up: their stop is OWED, done once the engine
-    // starts at the lock's lift (afterLift), never dropped (the vault's delete is already done: its use is refused at the vault meanwhile)
-    if (typeof jm.lockHeldWords === 'function' && jm.lockHeldWords()) { owedGone.set(id, { label, why }); log(`[vault-job] the entry ${id} is gone while Background Work's lock is held — the jobs that name it are stopped once it reads`); return 0; }
+    // B-f276 (主开发 r5074 (1)): NOT READ — the jobs that name the entry cannot be looked up: their stop is OWED, done once the engine has read its
+    // records (afterLift), never dropped (the vault's delete is already done: its use is refused at the vault meanwhile)
+    if (notRead()) { owedGone.set(id, { label, why }); log(`[vault-job] the entry ${id} is gone while Background Work has no job records in hand (${notRead()}) — the jobs that name it are stopped once it reads`); return 0; }
     const words = VJ.stopWords(why === 'revoked' ? 'revoked' : 'deleted', label || VJ.entryOfRow(id));
     const names = (job) => VJ.refsOf(job).some((r) => { const p = VR.parseRef(r.ref); return !!p && p.id === id; });
     return afterReady([...jm.jobs.values()].filter(names).map((x) => x.id), () => {   // r14455: the records of the jobs it stops answered first (afterReady)
@@ -749,7 +754,7 @@ function create({ vault, grants = () => null, log = () => { }, userTodos = null,
   function kindMasked(entry, { label = null } = {}) {
     const id = String(entry || '');
     if (!jm || !VJ.entryOfRow(id)) return 0;
-    if (typeof jm.lockHeldWords === 'function' && jm.lockHeldWords()) { owedMasked.set(id, { label }); log(`[vault-job] ${id} turned back to a secret while Background Work's lock is held — its running jobs are stopped once it reads`); return 0; }   // r7504 (5): OWED, done at the lift (as a removed entry's)
+    if (notRead()) { owedMasked.set(id, { label }); log(`[vault-job] ${id} turned back to a secret while Background Work has no job records in hand (${notRead()}) — its running jobs are stopped once it reads`); return 0; }   // r7504 (5): OWED, done at the lift (as a removed entry's)
     const words = VJ.stopWords('masked', label || VJ.entryOfRow(id));
     const names = (job) => VJ.refsOf(job).some((r) => { const p = VR.parseRef(r.ref); return !!p && p.id === id; });
     return afterReady([...jm.jobs.values()].filter((x) => names(x) && ['up', 'starting', 'awaiting-user'].includes(x.state)).map((x) => x.id), () => {   // r14455: the records of the jobs it stops answered first (afterReady)
@@ -828,7 +833,7 @@ function create({ vault, grants = () => null, log = () => { }, userTodos = null,
 
   const bindJobs = (engine) => { jm = engine || null; };
   const owedGone = new Map();   // B-f276 (r5074 (1)): entries gone while the jobs engine held its lock — their jobs' stop, owed
-  /** the engine's start at its lock's lift: every owed entry-gone stop is done now, once */
+  /** the engine has read its records (the end of its start, the lift of its lock or of a held jobs.json: src/jobs.js _vaultOwedDo): every owed stop is done now, once */
   const owedMasked = new Map();   // row B-0b6d (r7504 (5)): user names turned back to a secret while the lock was held — their running jobs' stop, owed
   const afterLift = () => { const owed = [...owedGone]; owedGone.clear(); const om = [...owedMasked]; owedMasked.clear(); const all = [...owed.map(([id, o]) => entryGone(id, o)), ...om.map(([id, o]) => kindMasked(id, o))], sum = (ns) => ns.reduce((n, x) => n + (Number(x) || 0), 0); return all.some((x) => x && typeof x.then === 'function') ? Promise.all(all).then(sum) : sum(all); };   // r14455: a stop after its records' wait answers its count then (each never rejects)
   return { gate, payload, noteUses, blocked, waited, onChange, ask, answer, askOver, revoke, revokeAll, dropRow, entryGone, kindMasked, jobGone, rowFacts, usesOf, bindJobs, factsLanded, afterLift };
