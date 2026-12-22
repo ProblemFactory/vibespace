@@ -34,7 +34,7 @@ module.exports = {
     env[P('URL')] = this.davUrl ? this.davUrl(m) : m.url;
     env[P('VENDOR')] = m.vendor === 'nextcloud' ? 'nextcloud' : 'other';
     if (m.user) env[P('USER')] = m.user;
-    if (m.passEnc) env[P('PASS')] = x._obscure(x._dec(m.passEnc));
+    if (m.passEnc) env[P('PASS')] = x._obscure(x._dec(m.passEnc), m);
     if (m.bearerTokenEnc) env[P('BEARER_TOKEN')] = x._dec(m.bearerTokenEnc);
     return `${R}:`;
   },

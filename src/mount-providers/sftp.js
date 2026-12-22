@@ -48,7 +48,7 @@ module.exports = {
     env[P('USER')] = m.sshUser;
     env[P('PORT')] = String(m.sshPort || 22);
     if (m.keyPath) env[P('KEY_FILE')] = m.keyPath;
-    if (m.passEnc) env[P('PASS')] = x._obscure(x._dec(m.passEnc));
+    if (m.passEnc) env[P('PASS')] = x._obscure(x._dec(m.passEnc), m);
     return `${R}:${m.sshPath || ''}`;
   },
   // the CLIENT cells (lane dc-mount-client): pure data GET /api/mounts publishes once (`providers`); src/lib/sidebar-mounts.js

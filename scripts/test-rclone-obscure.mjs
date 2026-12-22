@@ -14,6 +14,8 @@
 //   §4 CMDLINE CONTROL + MUTANT: building a PASS mount's rclone env invokes NO `rclone obscure` child (a runtime fake
 //      rclone records its own /proc/self/cmdline). The pre-fix MUTANT (the sync `rclone obscure <plain>` restored)
 //      puts the plaintext on that cmdline ⇒ RED.
+//   §5 ONE PASS-PHRASE, ONE FORM (主开发 r15248 B (1)): the start value is made once for a pass-phrase at a connect, kept sealed beside it and
+//      used at every later one — the program names its cache folder by this form among its settings; a changed pass-phrase gets another.
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -37,7 +39,7 @@ function editAnchor(text, from, to, file, mode = 'one') {
 }
 const ROOT = scratch('rclone-obscure');
 fs.rmSync(ROOT, { recursive: true, force: true }); fs.mkdirSync(ROOT, { recursive: true });
-const { obscure, reveal } = require(path.join(REPO, 'src/rclone-obscure.js'));
+const { obscure, reveal, newStart, startOf } = require(path.join(REPO, 'src/rclone-obscure.js'));
 
 const TABLE = { empty: '', ascii: 'hunter2', specials: 'p@ss w0rd! "q" $V `t`', unicode: '密码🔐Ünïcøde-Ω',
   oneKB: Array.from({ length: 1024 }, (_, i) => String.fromCharCode(33 + (i % 94))).join('') };
@@ -120,7 +122,7 @@ const RCLONE_SAMPLES = [
     '§4 CMDLINE CONTROL: building a PASS mount\'s rclone env invokes no `rclone obscure` child — no /proc cmdline carries the plaintext', JSON.stringify(capFixed.slice(0, 120)));
   // the MUTANT: the pre-fix _obscure (the sync `rclone obscure <plain>` child) restored ⇒ the fake runs ⇒ its /proc cmdline carries the plaintext
   const src = fs.readFileSync(path.join(REPO, 'src/mounts.js'), 'utf8');
-  const NEW = '    return rcloneObscure(String(plain));';
+  const NEW = '    return rcloneObscure(String(plain), this._passStart(rec, plain));';
   const OLD = "    return require('child_process').execFileSync(this.rcloneBin(), ['obscure', String(plain)], { encoding: 'utf-8', timeout: 5000 }).trim();";   // B-323e: src/mounts.js imports no execFileSync any more (it starts no synchronous child) — the plant brings its own
   ok(src.split(NEW).length === 2, '§4 the mutant anchor exists once (the in-process _obscure body)');
   const MUT = MC.load('src/mounts.js', editAnchor(src, NEW, OLD, "src/mounts.js"), 'argv-mutant').MountManager;
@@ -129,6 +131,51 @@ const RCLONE_SAMPLES = [
   const capMut = fs.readFileSync(cap, 'utf8');
   ok(gateOf(capMut.includes(SENT)) && verdictOf(capMut.includes('obscure')),
     '§4 MUTANT: the pre-fix `rclone obscure <plain>` child puts the plaintext on its /proc cmdline ⇒ RED (the control catches it)', `sentinel on a cmdline: ${capMut.includes(SENT)}`);
+}
+
+// ── §5 ONE PASS-PHRASE, ONE FORM ──────────────────────────────────────────────
+{
+  const kept = newStart('one'), iv = startOf(kept, 'one'), torn = kept.slice(0, 40), moved = kept.slice(0, -2) + (kept.endsWith('AA') ? 'BB' : 'AA');
+  ok(Buffer.isBuffer(iv) && iv.length === 16 && obscure('one', iv) === obscure('one', iv) && reveal(obscure('one', iv)) === 'one', '§5 with its kept start a pass-phrase has ONE form, and it reveals to it');
+  ok(newStart('one') !== kept && !startOf(newStart('one'), 'one').equals(iv), '§5 the start is random: made again for the same pass-phrase it is another one (nothing of it can be worked out from the pass-phrase)');
+  ok(startOf(kept, 'two') === null && [null, undefined, '', torn, moved, 'x'.repeat(64)].every((x) => startOf(x, 'one') === null), '§5 it is that pass-phrase\'s alone: another pass-phrase, nothing kept, a torn or a changed one ⇒ none');
+  ok(obscure('one', Buffer.alloc(3)) !== obscure('one', Buffer.alloc(3)), '§5 a start of another length is no start: a new random one');
+
+  // THE MANAGER: a connect of the real one, stopped where it builds the program's environment
+  const connects = async (MM, tag) => {
+    const dd = path.join(ROOT, 'steady-' + tag); fs.mkdirSync(dd, { recursive: true });
+    const mgr = () => { const x = new MM({ dataDir: dd }); x._adoptable = async () => 0; x._ensureMountpointDir = async () => null; x._rcloneFlagsReady = async () => true; x.isMounted = () => false; return x; };
+    const formAt = async (x, id) => { const real = x._rcloneFor; let env = null; x._rcloneFor = function (m) { ({ env } = real.call(this, m)); throw new Error('stopped here'); }; await x._mountInner(id).catch((e) => { if (e.message !== 'stopped here') throw e; }); x._rcloneFor = real; return env.RCLONE_CONFIG_VS_PASS; };
+    return { dd, mgr, formAt };
+  };
+  const { MountManager } = require(path.join(REPO, 'src/mounts.js'));
+  const A = 'First-' + Math.random().toString(36).slice(2), B = 'Second-' + Math.random().toString(36).slice(2);
+  const { dd, mgr, formAt } = await connects(MountManager, 'now'), mm = mgr();
+  const dav = mm.add({ type: 'webdav', name: 'steady', url: 'https://d/', user: 'u', pass: A }), sf = mm.add({ type: 'sftp', name: 'steady-s', sshHost: 'h', sshUser: 'u', pass: A });
+  const sub = mm.addChild(sf, { name: 'steady-sub', sshPath: '/data' });
+  const before = mm._get(dav).passStart, d1 = await formAt(mm, dav), d2 = await formAt(mm, dav), s1 = await formAt(mm, sf), s2 = await formAt(mm, sf);
+  ok(before === undefined && d1 === d2 && s1 === s2 && d1 !== s1 && reveal(d1) === A && reveal(s1) === A, '§5 two connects of one WebDAV storage hand the program the SAME form, two of an SFTP one too; two storages with one pass-phrase have two forms', JSON.stringify([d1 === d2, s1 === s2, d1 !== s1]));
+  ok(mm._rcloneFor(mm._get(dav)).env.RCLONE_CONFIG_VS_PASS === d1, '§5 …and so do the checks beside the mount');
+  const c1 = await formAt(mm, sub);
+  ok(c1 === s1 && !mm._get(sub).passStart, '§5 a folder of that storage takes its parent\'s form, and keeps none of its own', String(c1 === s1));
+  await mm._landing();
+  const text = fs.readFileSync(path.join(dd, 'mounts.json'), 'utf8'), rec = JSON.parse(text).mounts.find((x) => x.id === dav), start = startOf(mm._dec(rec.passStart.sealed), A);
+  ok(Object.keys(rec.passStart).join() === 'sealed' && !!start && ![A, d1, start.toString('base64url'), start.toString('hex'), start.toString('base64')].some((x) => text.includes(x)), '§5 on the disk the start is sealed: neither the pass-phrase, the form nor the start is in the store\'s text', Object.keys(rec.passStart).join());
+  ok(![mm.list(), mm.config(dav), mm.exportBundle()].some((x) => JSON.stringify(x).includes('passStart')) && !mm.vaultRows().some((r) => /start/i.test(r.field)), '§5 no answer of the list, the edit page, the export or the vault\'s window names it');
+  const again = mgr(), d3 = await formAt(again, dav);
+  ok(d3 === d1, '§5 the hub started anew: the same form still');
+  await again.update(dav, { pass: B });
+  const d4 = await formAt(again, dav), d5 = await formAt(again, dav), ivOf = (f) => Buffer.from(f, 'base64url').subarray(0, 16).toString('hex');
+  ok(reveal(d4) === B && d4 === d5 && ivOf(d4) !== ivOf(d1), '§5 a changed pass-phrase gets another start at its first connect, and keeps it', JSON.stringify([reveal(d4) === B, d4 === d5, ivOf(d4) !== ivOf(d1)]));
+  again._get(dav).passStart = { sealed: 'not.a.seal' };
+  const d6 = await formAt(again, dav), d7 = await formAt(again, dav);
+  ok(reveal(d6) === B && d6 === d7 && d6 !== d5, '§5 a kept start that cannot be opened is none: another is made and kept');
+  // RED: the connect without its first step — a new form each time, a new cache folder each time (the release until this unit)
+  const src = fs.readFileSync(path.join(REPO, 'src/mounts.js'), 'utf8');
+  const OLDMM = mutantCopies('rclone-obscure-steady', REPO).load('src/mounts.js', editAnchor(src, '    this._keepPassStart(m);\n', '', 'src/mounts.js'), 'no-kept-start').MountManager;
+  const R = await connects(OLDMM, 'red'), rm = R.mgr(), rid = rm.add({ type: 'webdav', name: 'steady', url: 'https://d/', user: 'u', pass: A });
+  const r1 = await R.formAt(rm, rid), r2 = await R.formAt(rm, rid);
+  ok(r1 !== r2 && reveal(r1) === A && reveal(r2) === A, '§5 RED (a copy whose connect does not keep the start): two connects of one storage hand the program two forms');
 }
 
 console.log(fail ? `\n${fail} FAILED (${pass} passed)` : `\nALL PASS (${pass})`);

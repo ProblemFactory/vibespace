@@ -71,6 +71,7 @@ const { secretBox, holdsCiphertext, BOX_CIPHERTEXT_RE, describeJsonError } = req
 const { parseDriveClients } = require('./preset-layers.js');
 const { serviceEnv, RCLONE_ENV_KEEP } = require('./agent-env.js');
 const { obscure: rcloneObscure } = require('./rclone-obscure.js'); // lane mount-password-off-argv: rclone's public obscure, computed IN-PROCESS (a secret never rides argv)
+const { newStart, startOf } = require('./rclone-obscure.js');   // r15248 B (1): one pass-phrase, one form (_keepPassStart)
 /** EVERY rclone child's env (lane spawn-env-debts, 2026-10-20): the service list + RCLONE_ENV_KEEP + the egress door +
  *  the caller's RCLONE_CONFIG_* — never the hub's whole env (its tokens, an agent conversation's, a cloud key) in a mount
  *  daemon that lives for days (detached, it survives server restarts). */
@@ -1819,8 +1820,27 @@ class MountManager {
   // It used to shell out to `rclone obscure <plain>`: the password rode the child's
   // ARGV — readable in /proc/<pid>/cmdline by any local user — on a SYNC exec that
   // blocked the loop. A secret never rides argv; a public algorithm runs in-process.
-  _obscure(plain) {
-    return rcloneObscure(String(plain));
+  // `rec` = the record it is of: its kept start gives the SAME form at every start (_keepPassStart below); none kept — a check before its
+  // first connect — is a new form, as before.
+  _obscure(plain, rec = null) {
+    return rcloneObscure(String(plain), this._passStart(rec, plain));
+  }
+  _passStart(rec, plain) {
+    const kept = rec && rec.passStart && rec.passStart.sealed;
+    if (!kept) return null;
+    try { return startOf(this._dec(kept), plain); } catch { return null; }   // one that cannot be opened is none: the next connect makes another
+  }
+  /** A CONNECT's first step for a storage with a pass-phrase (主开发 r15248 B (1)): the record that holds it (a folder's is its parent's) gets the
+   *  start of its obscured form, once for that pass-phrase — else the program's cache folder has another name at every connect and what waited
+   *  in the old one is never uploaded. `passStart {sealed}`, not «…Enc»: no page field's secret (the convention of `mintedClient`). A changed
+   *  pass-phrase gets a new one here; an export carries none (another hub makes its own). */
+  _keepPassStart(m) {
+    const h = m.parentId ? this._get(m.parentId) : m;
+    if (!h.passEnc) return;
+    const plain = this._dec(h.passEnc);
+    if (this._passStart(h, plain)) return;
+    h.passStart = { sealed: this._enc(newStart(plain)) };
+    this._save();
   }
 
   /** Per-type rclone env + remote string for a mount record. */
@@ -1951,6 +1971,7 @@ class MountManager {
     catch (e) { this._strandedRefused(m, e); this._errors.set(id, this._sayE(id, e)); this._notify(); throw e; } // mount()'s finally clears _connecting
     if (dest) this._noteStranded(m, dest);
     await this._rcloneFlagsReady();   // B-323e: the help text through THE STARTER first — the argv's flag checks below then read the cache
+    this._keepPassStart(m);
     const { env, remote } = this._rcloneFor(m);
     // The argv is ONE PURE builder (src/mount-argv.js) over the record's EFFECTIVE row — read+write vfs cache on a
     // PERSISTENT per-mount --cache-dir (dirty writes survive a daemon crash), bounded timeouts, the row's directory

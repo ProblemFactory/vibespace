@@ -199,7 +199,7 @@ for (const p of READY) {
     await go(p, 'the same sign-in, the file changed on the storage meanwhile', UP, { newer: true });
     const other = K.signIn();
     await go(p, 'another sign-in', LEFT, { signIn: other });
-    if (K.again) await go(p, 'the same password, scrambled again (every start of the product today)', LEFT, { signIn: K.again(W.signIn) });
+    if (K.again) await go(p, 'the same password, scrambled again (every start of the product until it kept one form, r15248)', LEFT, { signIn: K.again(W.signIn) });
     if (K.id === 's3' && p.has('s3-sign-accept-encoding')) await go(p, 'the same sign-in and --s3-sign-accept-encoding=false', LEFT, { flags: [...p.flags.s3, '--s3-sign-accept-encoding=false'] });
     await go(p, 'another sign-in, the old folder renamed first (the cure\'s first step)', UP, { signIn: other, carry: true });
     await go(p, 'another sign-in handed by a config file, the old folder renamed to the plain name first', UP, { signIn: other, carry: true, byFile: true });

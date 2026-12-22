@@ -138,7 +138,7 @@ export async function cacheFolderLegs(ok, dir) {
   const env = { RCLONE_CONFIG_VS_TYPE: 's3', RCLONE_CONFIG_VS_B: "it's", RCLONE_CONFIG_VS_A: '1', RCLONE_CONFIG: '/x' }, set = settingsOf(env, ['--s3-c-d=false', '--vfs-x=1'], 's3');
   ok([...set.keys()].sort().join() === 'a,b,c_d' && hashOf(set) === hashOf(new Map([['c_d', 'false'], ['b', "it's"], ['a', '1']])) && hashOf(set) !== hashOf(new Map([['c_d', 'true'], ['b', "it's"], ['a', '1']])), 'the name is one of the remote\'s settings alone (its kind, the config file and another flag are none), in any order; one value moved is another name', [...set.keys()]);
   const pass = word(8), a = obscure(pass), b = obscure(pass);
-  ok(a !== b && reveal(a) === pass && reveal(b) === pass, 'the product hands the same password in another form at each start (both reveal it): the start «scrambled again» below is what every start does today');
+  ok(a !== b && reveal(a) === pass && reveal(b) === pass, 'a form made with no kept start is another one each time (both reveal it): the start «scrambled again» of the measure is what every start of the product did before it kept one');
   // the reader of a cache folder, on one made by hand: a record that waits, one that does not, one that does not read, none
   const make = (k, name, text) => { const f = path.join(dir, k, 'VS{abcde}', 'shelf', name); fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, text); };
   make('vfs', 'waits.txt', 'mine'); make('vfsMeta', 'waits.txt', '{\n\t"Size": 4,\n\t"Dirty": true\n}'); make('vfs', 'clean.txt', 'old'); make('vfsMeta', 'clean.txt', '{"Dirty": false}'); make('vfsMeta', 'torn.txt', '{"Dirty": tr');

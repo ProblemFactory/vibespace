@@ -25,9 +25,10 @@ const CRYPT_KEY = Buffer.from([
 ]);
 const IV_LEN = 16; // aes.BlockSize
 
-/** obscure(plain) → rclone's reversible obscured form of `plain` (a NEW random IV each call). */
-function obscure(plain) {
-  const iv = crypto.randomBytes(IV_LEN);
+/** obscure(plain, start) → rclone's reversible obscured form of `plain`; `start` = the 16 bytes it begins with (startOf's, below), a NEW random IV
+ *  when none is handed. */
+function obscure(plain, start = null) {
+  const iv = Buffer.isBuffer(start) && start.length === IV_LEN ? start : crypto.randomBytes(IV_LEN);
   const cipher = crypto.createCipheriv('aes-256-ctr', CRYPT_KEY, iv);
   const ct = Buffer.concat([cipher.update(Buffer.from(String(plain), 'utf8')), cipher.final()]);
   return Buffer.concat([iv, ct]).toString('base64url');
@@ -41,4 +42,20 @@ function reveal(token) {
   return Buffer.concat([decipher.update(buf.subarray(IV_LEN)), decipher.final()]).toString('utf8');
 }
 
-module.exports = { obscure, reveal, CRYPT_KEY };
+// ONE PASS-PHRASE, ONE FORM (主开发 r15248 B (1), lane bl-storage). rclone names the folder of a storage's cache by a hash of every setting it was
+// handed, the obscured form among them: a new IV at each connect was a new folder at each connect, and a file that waited in the old one was
+// never uploaded. So the start value is made ONCE for a pass-phrase and kept beside it, SEALED (src/mounts.js _keepPassStart). It is random: one
+// worked out from the pass-phrase or the record's id would let the folder's five characters test a guess. It is TIED to its pass-phrase
+// (an HMAC keyed by the start): a changed one never meets the old start — two texts under one IV and one public key would show their difference.
+const tied = (iv, plain) => crypto.createHmac('sha256', iv).update(String(plain), 'utf8').digest();
+/** newStart(plain) → the text to seal: a fresh start and its tie to this pass-phrase. */
+function newStart(plain) { const iv = crypto.randomBytes(IV_LEN); return Buffer.concat([iv, tied(iv, plain)]).toString('base64url'); }
+/** startOf(kept, plain) → the 16 bytes kept for this pass-phrase, or null: nothing kept, not whole, or another pass-phrase's. */
+function startOf(kept, plain) {
+  const b = Buffer.from(String(kept || ''), 'base64url');
+  if (b.length !== IV_LEN + 32) return null;
+  const iv = b.subarray(0, IV_LEN);
+  return crypto.timingSafeEqual(b.subarray(IV_LEN), tied(iv, plain)) ? iv : null;
+}
+
+module.exports = { obscure, reveal, newStart, startOf, CRYPT_KEY };
