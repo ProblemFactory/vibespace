@@ -401,6 +401,7 @@ const REKEY_PAGE = [
   ['_chatMinimap', 'moved', 'the minimap\'s marks are by index, time and line; a live turn\'s row keeps its card\'s id (knowTurn): that id moves', (v, from, to) => { v._chatMinimap?.rekeyTurn?.(from, to); }],
   ['_needsCards', 'stable', 'the For-you cards: by their ITEM\'s id; the record an agent filed one at is a tool call\'s; its open ids are read again at every pass'],
   ['_traceRing', 'stable', 'the trace\'s text (diagnostics): never read back as an id'],
+  ['_gapOut', 'moved', 'the pages of older cards still being read: a card one brings under its old id takes the new one once it is drawn (src/lib/chat-view-seek.js _editsMeanwhile)', (v, from, to) => { for (const met of v._gapOut || []) met(from, null, to); }],
   ['_gapAnchor', 'cannot', 'the seek\'s anchor: an element and a record\'s uuid, never a card id'],
   ['_pendingSteers', 'stable', 'a webui msgId → its steer'],
   ['_chipsOwed', 'stable', 'a chip\'s name → its draw, owed while the view is suspended'],
@@ -4255,6 +4256,7 @@ class ChatView {
   }
 
   async _gapFetchOnce(url) {
+    const layEdits = /[?&]count=/.test(url) ? this._editsMeanwhile?.() : null;   // 主开发 r15902: a page of cards — what changes while it is on its way (src/lib/chat-view-seek.js)
     try {
       const res = await fetch(url);
       if (!res.ok) {
@@ -4266,7 +4268,7 @@ class ChatView {
       return { ok: true, data: await res.json() };
     } catch (e) {
       return { ok: false, error: e?.message || String(e) };
-    }
+    } finally { layEdits?.(); }
   }
 
   /** row B-422c: the transcript reader refused a read — said once every few seconds, never a toast per slab; r1243 item 1: in the
@@ -6732,6 +6734,7 @@ class ChatView {
     const kind = data?.kind === 'superseded' ? 'superseded' : 'rollback';
     if (!ids.length) return;
     const want = new Set(ids);
+    for (const met of this._gapOut || []) for (const id of ids) met(id, { rewound: kind });   // a page still being read (chat-view-seek.js _editsMeanwhile)
     for (const m of this._messages) if (m && want.has(m.id)) m.rewound = kind;
     for (const id of ids) {
       const el = this._elements.get(id);

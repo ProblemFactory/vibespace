@@ -29,7 +29,6 @@
  * LAW 4, THE CARD KINDS: `kindOf` classes every card's key — FILE-BACKED (m:, u:, t:, a frame-stamped h:) or HUB-ONLY (s<seq>, an h:
  * with no record uuid, the fixed ids of the hub's own makers) — and test-card-lines holds every minting site to a row.
  */
-const fs = require('fs');
 const { cutOf, isPersonPrompt } = require('../rewind-cut.js');
 const { rewoundByRecord } = require('../rewind-ops.js');
 const KEYS_MAX = 256;   // one landing's ask (src/transcript-folds.js KEYS_MAX)
@@ -552,7 +551,8 @@ function rekeyMay(session) {
  *  record of the page draws, THE HELD CARD ITSELF goes out, never a list of fields laid over the file's copy (the next live field would be
  *  the forgotten one), under the held id: the page drops what it holds BY ID. Two cares: it is a COPY made here, at the reply (the caller awaits
  *  nothing between this call and its answer), never the hub's own object; and THE LINE BESIDE IT IS THE FILE's, the one the converter read
- *  for this page — a card the converter gives none (a call's) goes out with none, never with the list's.
+ *  for this page — a card the converter gives none (a call's) goes out with none, never with the list's. ONE WORD THE FILE MAY KNOW FIRST: that
+ *  the message was taken back (a rewind made outside this hub is a row of the file, and nothing told the list) — a mark the page's card wears stays.
  *  WHICH CARD: only a page minted under this conversation's own prefix (the route's guard judges whose session the ask names; this is the
  *  second belt: a foreign conversation's cards come as «gap:»). By the record's key, `m:` / `u:` / `t:` — never a hub-only `s<n>`, whose number
  *  may be another card's; an `m:` card only when its block is the same one (one text begins the other: a list that starts inside a message may
@@ -578,7 +578,7 @@ function asHeld(mm, cards) {
     for (const h of held) {
       if (sent.has(h.id)) continue;
       sent.add(h.id);
-      const { srcLine, ...rest } = h;
+      const { srcLine, ...rest } = c.rewound && !h.rewound ? { ...h, rewound: c.rewound } : h;
       out.push(Number.isFinite(c.srcLine) ? { ...rest, srcLine: c.srcLine } : rest);
     }
   }
@@ -597,15 +597,18 @@ function sameBlock(a, b) {
  *  and a row that ends it was read without the heal behind it. Here the marks are laid anew from THE FILE's OWN RECORD OF ITS CUTS (the folds
  *  worker's column `cutsIn`, off the loop; no op of its own), by the one rule of a cut (src/rewind-cut.js cutOf) over the page's cards, with a
  *  stand-in at their head for what lies above the page: the message the row names, and one turn where no earlier cut took all of what is there.
- *  · every row in the file's order, for a row's twin is known by the cut before it; a helper's rows cut nothing here;
- *  · A HEALED ROW cuts nothing: the very next record is a plain explicit row whose message lies inside the cut;
- *  · an anchor whose record draws no card of its uuid (a tool's result, a call) cuts nothing, as the pass has it;
+ *  · in the file's order, for a row's twin is known by the cut before it; a helper's rows cut nothing here. ONLY THE ROWS THAT CAN TOUCH THE
+ *    PAGE are asked of the reader: those from its first line on, and of those above it the ones that lie behind such a row's own message;
+ *  · A HEALED ROW cuts nothing: the next record of the conversation is a plain explicit row whose message lies inside the cut;
+ *  · a last message KEPT whose record draws no card of its uuid (a tool's result, a call) cuts nothing, as the pass has it;
  *  · A ROW ON THIS PAGE: a healed row and a twin lose the notice the slab drew; one whose message lies above says how many it struck here.
  *  Bounded: past `waitMs`, an answer that failed, or a row or a message the reader could not judge → `said: 'unread'`, which the page shows a
- *  person in words (src/lib/history-causes.js notCheckedWords): cards on it may have been taken back and wear no mark. The look goes on in the
- *  worker, so the next page finds it read. → { cards, said } — copies, `cards` untouched. NAMED: a paired machine's page (the caller asks for
- *  none), a harness whose cards carry no record uuid; a heal is known by its message's line, not by its card */
-const CUTS_WAIT_MS = 2000;
+ *  person in words (src/lib/history-causes.js notCheckedWords): cards on it may have been taken back and wear no mark. A look that was late goes
+ *  on in the worker, so the next page finds it read; a message on a line too long for the reader is said so each time. → { cards, said } —
+ *  copies, `cards` untouched. NAMED: a paired machine's page (the caller asks for none), a harness whose cards carry no record uuid; a heal is
+ *  known by its message's line, not by its card. A row that names only the last message KEPT (the CLI names both, unless a vendor switch is off)
+ *  is read with a stand-in: its marks are the pass's, its notice may be missing, or stand at a twin, where the page begins at it */
+const CUTS_WAIT_MS = 2000, HEAL_NEAR = 64;   // HEAL_NEAR: a heal follows its row at once; the lines between them are read back
 async function takenBack({ fp, backend = 'claude', from = 0, to = 0, cards = [] } = {}, { waitMs = CUTS_WAIT_MS } = {}) {
   if (!fp || !cards.length || !cardUuidOf(backend)) return { cards, said: null };
   let timer = null, facts = null;
@@ -614,19 +617,39 @@ async function takenBack({ fp, backend = 'claude', from = 0, to = 0, cards = [] 
   if (!facts) { console.warn('[transcript] an older page was not checked for messages taken back later (the look failed, or was late) — said on the page'); return { cards, said: 'unread' }; }
   return { cards: facts.rows.length ? strikeBy(facts, from, to, cards) : cards, said: facts.doubt ? 'unread' : null };
 }
-/** what the file says of its cuts → { rows (none: nothing from line `from` on takes anything back), lines: uuid → its record's lines, bare: the
- *  uuids above `from` whose record draws no card of its own, doubt } */
+/** what the file says of its cuts → { rows: the ones that can touch the page, in the file's order, a rewind's with `heal` (none: nothing from line
+ *  `from` on takes anything back), lines: uuid → its record's lines, bare: the last messages kept above `from` whose record draws no card, doubt } */
 async function cutFactsOf(fp, backend, from) {
   const CX = require('../adapters/codex.js'), ans = await CX.transcriptFoldsAsync(fp, backend, { kind: 'cutsIn', from: 0 }, null);
-  const rows = ans.rows.filter((r) => !r.side), lines = new Map(), bare = new Set(), names = new Set();
-  let doubt = !!(ans.unjudged && ans.unjudged.lines.some((l) => l >= from));
-  if (!rows.some((r) => r.line >= from && (r.kind === 'tombstone' || r.rewound))) return { rows: [], lines, bare, doubt };
-  rows.forEach((r, i) => { if (r.rewound) for (const u of [r.cutUuid || r.leafUuid, healOf(rows, i)]) if (u) names.add(u); });
-  if (names.size > KEYS_MAX) throw new Error('more rewinds than one look asks');
-  await Promise.all([...names].map(async (u) => {
+  const all = ans.rows.filter((r) => !r.side), lines = new Map(), bare = new Set(), asked = new Map();
+  let doubt = !!(ans.unjudged && ans.unjudged.lines.some((l) => l >= from)), low = from;
+  /** the heal's message, when the conversation's next record is the heal's own plain row (a helper's records between them are none of its) */
+  const healOf = async (i) => {
+    const r = all[i], n = all[i + 1];
+    if (!n || n.kind !== 'last-prompt' || !n.explicit || n.rewound || n.line - r.line > HEAL_NEAR) return null;
+    const between = n.line === r.line + 1 ? [] : await CX.readJsonlLineRangeAsync(fp, r.line + 1, n.line);
+    return between.every((x) => x && (x.parent_tool_use_id || x.isSidechain)) ? n.leafUuid : null;
+  };
+  const linesOf = async (u) => {
+    if (!u || lines.has(u)) return;
+    if (lines.size >= KEYS_MAX) throw new Error('more rewinds than one look asks');
+    lines.set(u, []);
     const a = await CX.transcriptFoldsAsync(fp, backend, { kind: 'idLines', uuid: u }, null);
     if (a.unavailable || a.long || a.unjudged) doubt = true;
     lines.set(u, a.lines || []);
+  };
+  for (let more = true; more;) {   // a row above the page is asked only when it lies behind the first message of a row asked before it
+    const next = all.map((r, i) => i).filter((i) => !asked.has(i) && all[i].rewound && (all[i].line >= from || all[i].line > low));
+    more = next.length > 0;
+    await Promise.all(next.map(async (i) => {
+      const r = all[i], name = r.cutUuid || r.leafUuid, heal = await healOf(i);
+      asked.set(i, heal);
+      await Promise.all([linesOf(name), linesOf(heal)]);
+      low = Math.min(low, name ? (lines.get(name)[0] ?? low) : r.hasLeaf ? 0 : low);
+    }));
+  }
+  const rows = all.flatMap((r, i) => (asked.has(i) ? [{ ...r, heal: asked.get(i) }] : r.kind === 'tombstone' && r.line >= from ? [r] : []));
+  await Promise.all([...new Set(rows.filter((r) => r.rewound && !r.cutUuid && r.leafUuid).map((r) => r.leafUuid))].map(async (u) => {
     const above = lines.get(u).filter((l) => l < from);
     if (!above.length) return;
     const mm = require('../normalizers.js').createMessageManager(backend, 'cut');
@@ -635,24 +658,18 @@ async function cutFactsOf(fp, backend, from) {
   }));
   return { rows, lines, bare, doubt };
 }
-/** the message a rewind's row was healed by, when the very next record is the heal's own plain row */
-function healOf(rows, i) {
-  const n = rows[i + 1];
-  return n && n.kind === 'last-prompt' && n.line === rows[i].line + 1 && n.explicit && !n.rewound ? n.leafUuid : null;
-}
 /** the marks of the lines [from, to), laid anew over copies of its cards (PURE) */
 function strikeBy({ rows, lines, bare }, from, to, cards) {
   const list = cards.map(({ rewound, ...c }) => c), was = new Set(cards.filter((c) => c.rewound).map((c) => c.id)), gone = new Set(), spans = [];
   const taken = (l) => spans.some((s) => l >= s.start && l < s.end);
   const strike = (ids, kind) => { const want = new Set(ids); for (const m of list) if (want.has(m.id) && !m.rewound) m.rewound = kind; };
-  rows.forEach((r, i) => {
-    if (!r.rewound && r.kind !== 'tombstone') return;
+  rows.forEach((r) => {
     const here = r.line >= from && r.line < to, said = here ? list.findIndex((m) => m.noticeKind === 'rewound' && m.srcLine === r.line) : -1;
     const below = said >= 0 ? said : here ? list.findIndex((m) => m.srcLine > r.line) : -1, above = r.line < from ? [] : below < 0 ? list : list.slice(0, below);
     if (r.kind === 'tombstone') { strike(rewoundByRecord(above, { uuid: r.uuid, messageId: r.messageId }), 'superseded'); return; }
     const name = r.cutUuid || r.leafUuid, at = (lines.get(name) || []).filter((l) => l < r.line);
     const start = r.cutUuid ? at.find((l) => !taken(l)) : name ? (at.length ? at[at.length - 1] + 1 : undefined) : r.hasLeaf ? 0 : undefined;
-    const heal = healOf(rows, i);
+    const heal = r.heal;
     if (heal && start !== undefined && (lines.get(heal) || []).some((l) => l >= start && l < r.line)) { if (said >= 0) gone.add(list[said]); return; }
     // what lies above the page, as cutOf reads it: the anchor (struck when an earlier cut holds it), and a turn where no earlier cut took it all
     const head = at.filter((l) => l < from && !bare.has(name)).map((l) => ({ role: 'user', uuid: name, ...(r.cutUuid && taken(l) ? { rewound: 'rollback' } : {}) }));
@@ -716,7 +733,7 @@ async function landing(session, { ids = null, prefix = null, background = false,
   if (!mm || !Array.isArray(mm.messages)) return { placed: 0, rekeyed: 0, said: 'no-cards' };
   if (session.host) return { placed: 0, rekeyed: 0, said: 'paired-machine' };
   if (!cardUuidOf(session.backend)) return { placed: 0, rekeyed: 0, said: 'harness' };
-  const stamp = session._residentStart && Number.isFinite(session._residentStart.byte) && session._residentStart.ino != null ? session._residentStart : null;
+  const born = bornHere(session), stamp = born ? { ino: null, byte: 0 } : session._residentStart && Number.isFinite(session._residentStart.byte) && session._residentStart.ino != null ? session._residentStart : null;   // born: its list begins at its file's first byte, whichever file that is
   const bsid = session.backendSessionId || session.claudeSessionId || null;
   if (!stamp || !bsid) return { placed: 0, rekeyed: 0, said: 'no-stamp' };
   const fp = require('../session-store.js').knownPathOf(bsid, session.cwd || '');
@@ -752,6 +769,8 @@ async function landing(session, { ids = null, prefix = null, background = false,
   try { ans = await require('../adapters/codex.js').transcriptFoldsAsync(fp, 'claude', q, null, background ? { background: true } : undefined); } catch { ans = null; }
   if (!ans) return { placed: 0, rekeyed: 0, said: 'not-read' };
   if (ans.moved) return { placed: 0, rekeyed: 0, said: 'file-moved' };
+  if (session._normalizer !== mm || (session.backendSessionId || session.claudeSessionId || null) !== bsid) return { placed: 0, rekeyed: 0, said: 'none-held' };   // replaced while the file was read: these cards are no list's any more
+  if (born) bornStamp(session, ans.fid);
   if (run) for (let i = 0; i < asks.length; i++) {   // the walk went to the file's end: a card it gave no line is counted (no record from its start on, one on two lines, one too long to judge)
     const card = (ans.lines || {})[i] === undefined && mm.messageIndex ? mm.messageIndex.get(asks[i].id) : null;
     if (card) missed.set(card, (missed.get(card) || 0) + 1);
@@ -780,16 +799,12 @@ async function landing(session, { ids = null, prefix = null, background = false,
 /** THE STAMP OF A CONVERSATION BORN HERE (主开发 r15902, the fourth cure). A loaded conversation's stamp says from which byte of its file the
  *  hub's list was read; one this hub started was read from none, so its cards never learned a line and a page read by line met its typed
  *  messages as strangers. It saw every record from the first on (`recordsFromStart`), so its list begins at byte 0 of its file — said here, once
- *  that file stands (the first turn's end), by one stat off the loop. `seeded: true` is part of the word, not an ornament: a stamp without it
+ *  that file was read for its first placing: the worker names the file it read (`fid`), so the hub's own process never looks at the disk for it,
+ *  and a storage that does not answer is the worker's bound. `seeded: true` is part of the word, not an ornament: a stamp without it
  *  says «numbered from where the tail begins», and closes the range's cards for the whole load (src/transcript-service.js rangeRoad); here the numbers are
  *  the file's own from its start. NEVER for a resume, a fork, an adopted session (`_bornHere` false), a paired machine's, a list whose head was cut */
 const bornHere = (s) => !!s && !s._residentStart && s._bornHere === true && !s.host && s._historyLoaded === true && !!s._normalizer && s._normalizer.recordsFromStart === true && !(s._normalizer._headCut > 0) && !!(s.backendSessionId || s.claudeSessionId) && cardUuidOf(s.backend);
-async function bornStamp(session) {
-  const mm = session._normalizer, id = session.backendSessionId || session.claudeSessionId, fp = require('../session-store.js').knownPathOf(id, session.cwd || '');
-  let st = null;
-  try { st = fp ? await fs.promises.stat(fp) : null; } catch { st = null; }   // not written yet: the next turn's end asks again
-  if (st && bornHere(session) && session._normalizer === mm && (session.backendSessionId || session.claudeSessionId) === id) session._residentStart = { ino: st.ino, dev: st.dev, byte: 0, skipped: 0, runCut: null, held: false, seeded: true };
-}
+const bornStamp = (session, fid) => { if (fid && fid.ino != null && bornHere(session)) session._residentStart = { ino: fid.ino, dev: fid.dev, byte: 0, skipped: 0, runCut: null, held: false, seeded: true }; };
 
 /** ONE PLACING of a live conversation's cards → { placed, rekeyed, said, lines, rekeys }. NAMED cards (`ids`): one landing. A TURN's END
  *  (主开发 r15264 (2)): the cards of a long turn are asked in PORTIONS, KEYS_MAX a landing, PORTIONS_MAX at most, each its own walk, its own
@@ -801,7 +816,6 @@ async function bornStamp(session) {
  *  stands before the record of a card drawn above it and placed at an earlier landing is behind the walk's start. A page's press asks for
  *  each of them, from the stamp */
 async function place(session, { ids = null, prefix = null, background = false } = {}) {
-  if (bornHere(session)) await bornStamp(session);
   if (ids) return landing(session, { ids, prefix, background });
   const mm = session && session._normalizer;
   const run = { asked: new Set(), more: false, last: (mm && typeof mm._lastPlaced === 'function' && mm._lastPlaced()) || null };

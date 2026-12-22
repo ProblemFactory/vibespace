@@ -9,7 +9,9 @@
 //      a jump that failed moves nothing; of two presses the newest lands, and any newer act of the reader's overtakes the map asked again
 //      (the view's REAL _initGapMinimap), over the map that stands; a Retry makes the whole press again and is never silent
 //   §3 A JUMP BY FILE LINE looks for its target before it empties the pane (_seekTeleport, jumpToFileMatch); a page not shown leaves no card
-//      A page the hub could not check for messages taken back says so in words, on each road that draws one (_sayNotChecked)
+//      A page the hub could not check for messages taken back says so in words, on each road that draws one (_sayNotChecked); a trim of a
+//      long page loses no call's card and leaves no sentence without its cards (_trimGapDom); what changes while a page is on its way is
+//      laid on its cards (_editsMeanwhile)
 //   §4 SO DOES A JUMP BY INDEX, and the way back to the newest (chat-view jumpToIndex / jumpToBottom); the strip's drag (chat-minimap
 //      _setupDrag) never asks past the last message
 //   §5 EVERY CARD DRAWN BY A FILE LINE carries the id by which an edit finds it (_renderGapMsg → _editGapCard); a card whose question is
@@ -56,6 +58,7 @@ class List {
   insertBefore(el, ref) { if (!ref) return this.appendChild(el); const k = this.cards.indexOf(ref); if (k < 0) throw new Error('put before a row the list does not hold'); el.list = this; el.isConnected = true; this.cards.splice(k, 0, el); return el; }
   get lastElementChild() { return this.cards[this.cards.length - 1] || null; }
   getBoundingClientRect() { return { top: 0, bottom: 300, height: 300 }; }
+  querySelector(sel) { return this.querySelectorAll(sel)[0] || null; }
   querySelectorAll(sel) {
     if (sel === '.chat-gap-msg[data-line]') return this.cards.filter((c) => c.gap && c.dataset.line != null);
     if (sel === '.chat-gap-msg' || sel === ':scope > .chat-gap-msg') return this.cards.filter((c) => c.gap);
@@ -344,9 +347,69 @@ await leg('§3 a page the hub could not check for messages taken back later', as
     'a jump\'s page, its older page and its newer page, none of them checked: a sentence stands on each — at the older page\'s edge, right above the card landed on, before the newer page\'s first card', g);
   ok(quiet.at.length === 0 && quiet.n === 450 && g.n === 453, 'pages that were checked say nothing', { quiet: [quiet.n, quiet.at], g: g.n });
   ok(J(top.at) === J(['4316|a row', 'a row|4320', '4916|4920']), 'the landing on its page\'s first card: the sentence stays that page\'s, the older page goes above it', top);
-  const CALLS = { older: ['this._sayNotChecked?.(data, insRef);', ''], jump: ['const said = this._sayNotChecked?.(data, target);', 'const said = null;'], newer: ['this._sayNotChecked?.(data, null);', ''] }, out = {};
+  const CALLS = { older: ["this._sayNotChecked?.(data, insRef, 'above');", 'null;'], jump: ['const said = this._sayNotChecked?.(data, target);', 'const said = null;'], newer: ["this._sayNotChecked?.(data, appended[0], 'below');", 'null;'] }, out = {};
   for (const [road, edit] of Object.entries(CALLS)) out[road] = (await walk(await seekWithout(`unsaid-${road}`, [edit]))).at;
   ok(J(out) === J({ older: ['4316|4320', '4616|4620'], jump: ['4016|4020', '4616|4620'], newer: ['4016|4020', '4316|4320'] }), 'REDS (the word not said on one road): that road\'s page is silent, the two others speak', out);
+});
+/** a jump's page around line 4320 with two calls (a call's card has no file line) between 4304 and 4320, on the stand-in list; `then` = the hub's next page */
+const ROAD = { _withViewportAnchor(fn) { fn(); return true; }, _gapReaderCard: () => null, _reserveFreshHeights() { }, _applyWheelCarry() { }, _finishSeek() { }, _keepZone: () => ({ top: 1, bottom: -1 }), _cardPositions: (els) => els.map(() => ({ top: 0, bottom: 0 })) };
+const lineCard = (n) => ({ id: `s:u:L${n}`, uuid: `uuid-${n}`, role: 'user', srcLine: n, ts: T0 - 9000000 + n * 1000, content: [] });
+const callOf = (k, x = {}) => ({ id: `s:t:toolu_${k}`, role: 'tool', ts: T0, status: 'pending', toolCallId: `toolu_${k}`, content: [{ type: 'tool_use', toolCallId: `toolu_${k}` }], ...x });
+const pageWith = (fromLine, toLine, messages, x = {}) => ({ ok: true, data: { fromLine, toLine, totalLines: 9000, messages, ...x } });
+const names = (list) => list.cards.map((c) => c.dataset.line ?? (c.dataset.rangeNote ? 'said' : String(c.dataset.gapId).slice(-1))).join(' ');
+const withDoc = async (fn) => { const doc = globalThis.document; globalThis.document = { createElement: () => new Card() }; try { return await fn(); } finally { globalThis.document = doc; } };
+await leg('§3 a trim of a long page', async () => withDoc(async () => {
+  const MID = [lineCard(4300), lineCard(4304), callOf('A'), callOf('B'), lineCard(4320), lineCard(4324)];
+  /** the page's end dropped (the reader goes up), then the newer page read again from where it was dropped */
+  const below = async (Of) => { const x = await teleport(Of, (url) => (/startLine=4320&/.test(url) ? pageWith(4320, 4620, MID.slice(4)) : pageWith(4020, 4620, MID)), ROAD); x.v._trimGapDom('bottom', 0, 3); const cut = names(x.list), cursor = x.v._gapCursorDown; await x.v._loadLaterGap(); return { cut, cursor, again: names(x.list) }; };
+  /** its beginning dropped (the reader goes down), then the older page read again */
+  const above = async (Of) => { const x = await teleport(Of, (url) => (/endLine=/.test(url) ? pageWith(4020, 4320, MID.slice(0, 4)) : pageWith(4020, 4620, MID)), ROAD); x.v._trimGapDom('top', 0, 4); const cut = names(x.list), cursor = x.v._seekSentinel._gapCursor; await x.v._loadEarlierGap(x.v._seekSentinel, null, { auto: false }); return { cut, cursor, again: names(x.list) }; };
+  const ALL = '4300 4304 A B 4320 4324', b = await below(ChatView), a = await above(ChatView);
+  ok(b.cut === '4300 4304 A B' && b.cursor === 4320 && b.again === ALL, 'the page\'s end is dropped between two calls: the part dropped begins at a card with a file line, and read again every card stands once, in order', b);
+  ok(a.cut === 'A B 4320 4324' && a.cursor === 4320 && a.again === ALL, 'its beginning is dropped right before the calls: the older page read again goes above them, each card once', a);
+  const R = await seekWithout('trim', [["if (side === 'bottom') while (n > 0 && !els[els.length - n].dataset.line) n--;", ''], ['marker._gapAnchor = els[top] || first;', 'marker._gapAnchor = first;']]), rb = await below(R), ra = await above(R);   // stale-pins: kept — the red copy's own text
+  ok(rb.again === '4300 4304 A 4320 4324' && ra.again === 'A B 4300 4304 4320 4324', 'RED (as released): the second call is on no page any more, though it may hold a question that waits; the older cards stand below the calls', { rb, ra });
+}));
+await leg('§3 the sentence goes with its cards', async () => withDoc(async () => {
+  const UNREAD = { takenBack: 'unread' }, page = pageWith(4020, 4620, [lineCard(4316), lineCard(4320), lineCard(4324)]);
+  const run = async (Of) => {
+    const go = async (next, then) => { const x = await teleport(Of, (url) => (/endLine=|startLine=4620&/.test(url) ? next : page), ROAD); await then(x); return names(x.list); };
+    const up = (x) => x.v._loadEarlierGap(x.v._seekSentinel, null, { auto: false }), down = (x) => x.v._loadLaterGap();
+    return {
+      above: await go(pageWith(3420, 4020, [lineCard(4000), lineCard(4004)], UNREAD), async (x) => { await up(x); x.v._trimGapDom('top', 0, 4); }),
+      below: await go(pageWith(4620, 5220, [lineCard(4700), lineCard(4704)], UNREAD), async (x) => { await down(x); x.v._trimGapDom('bottom', 0, 4); }),
+      part: await go(pageWith(3420, 4020, [lineCard(4000), lineCard(4004)], UNREAD), async (x) => { await up(x); x.v._trimGapDom('top', 0, 5); }),
+      held: await go(pageWith(3420, 4020, [lineCard(4316)], UNREAD), up), none: await go(pageWith(4620, 5220, [{ id: 's:s9', role: 'system', srcLine: 4700, content: [] }], UNREAD), down),
+    };
+  };
+  const g = await run(ChatView), OWN = '4316 4320 4324';
+  ok(g.above === OWN && g.below === OWN && g.part === `4004 said ${OWN}`, 'an older page and a newer one, not checked, dropped again by the trim: the sentence goes with the last of its cards, and stays while one stands', g);
+  ok(g.held === OWN && g.none === OWN, 'an older page whose cards stand here already, and a newer one that draws no card: no sentence without cards', g);
+  const R = await run(await seekWithout('sentence', [["if (last && last.dataset.noteOf === 'below') last.remove();", ''], ["for (; top < els.length && els[top].dataset.noteOf === 'above'; top++) els[top].remove();", ''], ["if (inserted.length || replacedIds.size) this._sayNotChecked", 'this._sayNotChecked'], ["if (appended.length) this._sayNotChecked?.(data, appended[0], 'below');", "this._sayNotChecked?.(data, appended[0] || null, 'below');"]]));
+  ok(R.above === `said ${OWN}` && R.below === `${OWN} said` && R.held === `said ${OWN}` && R.none === `${OWN} said`, 'RED (said without looking for its cards): it stands alone on each of the four', R);
+}));
+await leg('§3 what changes while a page is on its way', async () => {
+  // the hub answers with its cards as they stand; the edit made after that comes by the socket BEFORE the page is drawn
+  const Q = { requestId: 'r1', toolName: 'Bash', resolved: null }, SENT = { id: 's:h:1', uuid: 'uuid-sent', role: 'user', srcLine: 4312, ts: T0, content: [] };
+  const cross = async (Of) => {
+    let answer = null; const f0 = globalThis.fetch, x = viewOf(Of, { ...ROAD, _markRewoundEl() { } });
+    delete x.v._gapFetch;   // the view's own door
+    globalThis.fetch = (url) => { x.seen.asks.push(url); return new Promise((r) => { answer = () => r({ ok: true, json: async () => JSON.parse(J(pageWith(4020, 4620, [SENT, lineCard(4316), callOf('A', { permission: Q }), callOf('B', { permission: Q }), lineCard(4320)]).data)) }); }); };
+    try {
+      const going = x.v._seekTeleport(4320); await tick();
+      x.v._onEditMessage('s:t:toolu_A', { permission: { ...Q, resolved: 'allowed' } });
+      x.v._onEditMessage('s:t:toolu_A', { status: 'complete' });
+      x.v._applyRewound({ ids: ['s:u:L4316'], kind: 'rollback' });
+      x.v._onLinesOp({ rekeys: [{ from: 's:h:1', to: 's:u:uuid-sent' }] });
+      answer(); await going; await tick(5);
+    } finally { globalThis.fetch = f0; clearTimeout(x.v._cvRestoreTimer); }
+    const of = (id) => (x.list.cards.find((c) => c.dataset.gapId === id) || {})._rawMsg || {};
+    return { a: [of('s:t:toolu_A').permission && of('s:t:toolu_A').permission.resolved, of('s:t:toolu_A').status], b: of('s:t:toolu_B').permission && of('s:t:toolu_B').permission.resolved, back: of('s:u:L4316').rewound || null, sent: x.list.cards.map((c) => c.dataset.gapId).filter((id) => /s:h:1|uuid-sent/.test(id)).join(), n: x.list.cards.length, left: x.v._gapOut ? x.v._gapOut.size : 0 };
+  };
+  const g = await cross(ChatView), R = await viewWithout('unlaid', [['finally { layEdits?.(); }', 'finally { }']]), r = await cross(R);
+  ok(J(g.a) === J(['allowed', 'complete']) && g.b === null && g.back === 'rollback' && g.sent === 's:u:uuid-sent' && g.n === 5 && g.left === 0,
+    'the question answered in another window and run, a message taken back, a card re-keyed, all while a jump\'s page is on its way: the page drawn after them shows each as it is now; the question nobody answered stays open', g);
+  ok(J(r.a) === J([null, 'pending']) && r.back === null && r.sent === 's:h:1', 'RED (nothing kept): the page shows a question that is over, its buttons live, and no edit comes again', r);
 });
 await leg('§3 a search hit that names no card', async () => {
   const hit = async (Of) => { const x = viewOf(Of), r = await x.v.jumpToFileMatch({ line: 4320, ts: T0 - 5000000 }); clearTimeout(x.v._jumpGuardTimer); return { r: r && r.dataset.msgId, landed: x.seen.landed.map((c) => c.dataset.msgId) }; };
@@ -439,21 +502,32 @@ await leg('§5', async () => {
   const R = await seekWithout('id', NO_ID), r = await edited(R);
   ok(r.n === 0 && r.status === 'pending', 'RED (the id not set where a card is drawn): the edit finds no card, the screen keeps the old state', r);
 });
+await leg('§5 a card re-keyed since it was drawn', async () => {
+  const after = async (Of) => { const x = await teleport(Of, pageWith(4020, 4620, [lineCard(4316), { ...lineCard(4320), id: 's:h:1' }])); x.v._onLinesOp({ rekeys: [{ from: 's:h:1', to: 's:u:R' }] }); x.v._editGapCard('s:u:R', { delivery: 'read' }); const c = x.list.cards[1]; return { gap: c.dataset.gapId, card: c.dataset.cardId, edit: c._rawMsg.delivery }; };
+  const g = await after(ChatView), r = await after(await seekWithout('oldid', [['if (old.dataset.gapId) next.id = old.dataset.gapId;', '']]));
+  ok(J(g) === J({ gap: 's:u:R', card: 's:u:R', edit: 'read' }) && r.card === 's:h:1', 'an edit after the re-key draws the card again under its new id, both its names; RED: a search hit\'s landing looks for a name the card has lost', { g, r });
+});
 await leg('§5 an answer half typed', async () => {
   const ASK = { requestId: 'r1', toolName: 'AskUserQuestion' };
   /** the call's card a jump brought, a helper's question on it with a half-typed answer in its box; then `edits`, one after another */
-  const typed = async (Of, edits, { form = true, first = { helperAsks: [ASK] } } = {}) => {
+  const typed = async (Of, edits, { controls = '.chat-ask-form', first = { helperAsks: [ASK] } } = {}) => {
     const x = await teleport(Of, { ok: true, data: { fromLine: 4020, toLine: 4620, totalLines: 9000, messages: [...pageOf(4020, 4320).data.messages, CALL] } }), chips = [], asked = [];
     x.v._patchChipOn = (el, m) => { chips.push(m.taskInfo && m.taskInfo.toolUses); }; x.v._renderers.renderHelperAsks = (el, m) => { asked.push(m.helperAsks.length); };
     const card = x.list.cards.find((c) => c._rawMsg && c._rawMsg.toolCallId === 'toolu_1'), box = { value: 'half an ans' };
-    card._rawMsg = { ...card._rawMsg, ...first }; card.slots = [{ dataset: { requestId: 'r1' }, querySelector: (s) => (s === '.chat-ask-form' && form ? box : null) }];
+    card._rawMsg = { ...card._rawMsg, ...first }; card.slots = [{ dataset: { requestId: 'r1' }, querySelector: (s) => (s.split(', ').includes(controls) ? box : null) }];   // stale-pins: kept — the red copy's own text
     const stays = edits.map((f) => { const n = x.v._editGapCard(CALL.id, f), now = x.list.cards.find((c) => c._rawMsg && c._rawMsg.toolCallId === 'toolu_1'); return n === 1 && now === card; });
     return { stays: stays.join(), chips: chips.join(), asked: asked.join(), uses: card._rawMsg.taskInfo && card._rawMsg.taskInfo.toolUses };
   };
   const RUNS = [{ taskInfo: { status: 'running', toolUses: 3 } }, { taskInfo: { status: 'running', toolUses: 4 } }], OVER = [{ helperAsks: [{ ...ASK, resolved: 'allowed' }] }];
-  const g = await typed(ChatView, [...RUNS, ...OVER]), own = await typed(ChatView, [...RUNS, { permission: { ...ASK, resolved: 'allowed' } }], { first: { permission: ASK } }), ran = await typed(ChatView, [{ status: 'complete' }], { first: { permission: ASK } }), ended = await typed(ChatView, [{ taskInfo: { status: 'completed' } }]), plain = await typed(ChatView, RUNS, { form: false });
+  const g = await typed(ChatView, [...RUNS, ...OVER]), own = await typed(ChatView, [...RUNS, { permission: { ...ASK, resolved: 'allowed' } }], { first: { permission: ASK } }), ran = await typed(ChatView, [{ status: 'complete' }], { first: { permission: ASK } }), ended = await typed(ChatView, [{ taskInfo: { status: 'completed' } }]), plain = await typed(ChatView, [...RUNS, ...OVER], { controls: '.chat-perm-allow' });
   ok(g.stays === 'true,true,false' && g.uses === 4 && g.chips === '3,4' && g.asked === '1,1', 'a helper\'s question is being answered on an older card and the helper goes on working: the card keeps its element (its box and what is typed in it), its record and its state line follow; once the question is over it is drawn again', g);
-  ok(own.stays === 'true,true,false' && ran.stays === 'false' && ended.stays === 'false' && plain.stays === 'false,false', 'the same for the call\'s own question; a call that ran and a helper that ended with the question still open on the card, and a card with only Allow and Deny on it, are drawn again as before', { own, ran, ended, plain });
+  ok(own.stays === 'true,true,false' && ran.stays === 'false' && ended.stays === 'false', 'the same for the call\'s own question; a call that ran and a helper that ended with the question still open on the card are drawn again as before', { own, ran, ended });
+  const F = await seekWithout('formonly', [["s.querySelector('.chat-ask-form, .chat-perm-allow')", "s.querySelector('.chat-ask-form')"]]), f = await typed(F, RUNS, { controls: '.chat-perm-allow' });   // stale-pins: kept — the red copy's own text
+  ok(plain.stays === 'true,true,false' && f.stays === 'false,false', 'a question of two buttons, Allow and Deny, is kept as well (the first press of a command with hidden characters arms the second); RED (only a form kept): a new button at every edit, never armed', { plain, f });
+  // the press turned the buttons into its words at once; the hub did not take the answer and draws the question again
+  const AGAIN = [{ permission: { ...ASK, resolved: null, redrawn: 1 } }], pressed = { controls: null, first: { permission: { ...ASK, resolved: 'allowed' } } };
+  const back = await typed(ChatView, AGAIN, pressed), K = await seekWithout('everyask', [[".filter((s) => s.querySelector('.chat-ask-form, .chat-perm-allow'))", '']]), k = await typed(K, AGAIN, pressed);
+  ok(back.stays === 'false' && k.stays === 'true', 'an answer the hub did not take: the question is drawn again with its buttons; RED (kept whatever stands on it): the card says «allowed» and cannot be answered any more', { back, k });
   const R = await seekWithout('typed', [['if (this._keepOpenAsk?.(old, next)) { n++; continue; }', '']]), r = await typed(R, RUNS);
   ok(r.stays === 'false,false', 'RED (drawn again under the person): a new element, the typed words gone with the old one', r);
   ok((read(SEEK_JS).match(/this\._keepOpenAsk\?\.\(old, (next|msg)\)/g) || []).length === 2, 'wiring: both roads that draw an older card again ask it (an edit, a page of the range read again)');

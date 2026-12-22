@@ -121,11 +121,11 @@ export function installChatSeek(ChatView) {
       if (!msgs.length && this._atRoadEnded && data && data.gap === null) { this._gapDownIdleUntil = Infinity; this._trace?.('gapDown:ended', {}); this._atEndedRow(); return; }   // 主开发 r10462 (1)
       if (!msgs.length) { this._gapDownIdleUntil = Date.now() + 3000; this._trace?.('gapDown:end', { cursor: this._gapCursorDown }); return; } // reached file end (for now)
       const appended = [];
-      this._sayNotChecked?.(data, null);   // before this page's first card
       for (const msg of msgs) {
         const el = this._renderGapMsg(msg);
         if (el) { this._messageList.appendChild(el); appended.push(el); } // below viewport — no compensation
       }
+      if (appended.length) this._sayNotChecked?.(data, appended[0], 'below');   // before this page's first card
       this._reserveFreshHeights?.(appended);   // measured heights (see _loadEarlierGap)
       this._applyWheelCarry?.('down', 'gapDown:carry');
       this._gapCursorDown = Number.isFinite(data.toLine) ? data.toLine : this._gapCursorDown;
@@ -154,6 +154,9 @@ export function installChatSeek(ChatView) {
     const want = els.length - keep;
     if (side === 'bottom') { for (let i = els.length - 1; i >= 0 && n < want; i--) { if (pos[i].top < zone.bottom) break; n++; } }
     else { for (let i = 0; i < els.length && n < want; i++) { if (pos[i].bottom > zone.top) break; n++; } }
+    // 主开发 r15902: A CARD WITHOUT A FILE LINE (a call's) IS NEVER LOST BETWEEN TWO PAGES. The part dropped below begins at a card that has one, for
+    // the next page is read from that line: a call before it would be in no page again, and it may hold a question that waits
+    if (side === 'bottom') while (n > 0 && !els[els.length - n].dataset.line) n--;
     if (!n) { this._trace?.('trimGap', { side, removed: 0, why: 'zone', left: els.length, st: Math.round(list.scrollTop), sh: list.scrollHeight }); return; }
     if (side === 'bottom') {
       // dropping BELOW the viewport — no scroll shift; rewind the down-cursor
@@ -163,6 +166,8 @@ export function installChatSeek(ChatView) {
         if (firstDroppedLine == null && Number.isFinite(l)) firstDroppedLine = l;
         els[i].remove();
       }
+      const last = els[els.length - n - 1];
+      if (last && last.dataset.noteOf === 'below') last.remove();   // a sentence about the cards just dropped
       if (Number.isFinite(firstDroppedLine)) { this._gapCursorDown = firstDroppedLine; this._gapDownIdleUntil = 0; }
       this._trace?.('trimGap', { side: 'bottom', removed: n, left: els.length - n, st: Math.round(list.scrollTop), sh: list.scrollHeight, cursorDown: this._gapCursorDown });
       this._scheduleAxSync?.('trimGap'); // the reader's band lands with the slab (chat-view.js _syncAxExposure)
@@ -171,8 +176,10 @@ export function installChatSeek(ChatView) {
       const before = list.scrollHeight;
       const stBefore = list.scrollTop;
       let lastKeptFirstLine = null;
+      let top = n;   // the first card kept: the older cards go above it, whether it has a line or not
       const ok = this._withViewportAnchor(() => {
         for (let i = 0; i < n; i++) els[i].remove();
+        for (; top < els.length && els[top].dataset.noteOf === 'above'; top++) els[top].remove();   // a sentence about the cards just dropped
       });
       const first = list.querySelector('.chat-gap-msg[data-line]');
       if (first) lastKeptFirstLine = Number(first.dataset.line);
@@ -180,7 +187,7 @@ export function installChatSeek(ChatView) {
       const marker = this._seekSentinel;
       if (marker && Number.isFinite(lastKeptFirstLine)) {
         marker._gapCursor = lastKeptFirstLine;
-        marker._gapAnchor = first;
+        marker._gapAnchor = els[top] || first;
       }
       this._trace?.('trimGap', { side: 'top', removed: n, left: els.length - n, anchored: ok, from: Math.round(stBefore), to: Math.round(list.scrollTop), shBefore: before, sh: list.scrollHeight, cursor: lastKeptFirstLine });
       this._scheduleAxSync?.('trimGap'); // the reader's band lands with the slab (chat-view.js _syncAxExposure)
@@ -660,11 +667,11 @@ export function installChatSeek(ChatView) {
         const words = rangeNoteWords(data && data.cards);
         const saidOnce = data && data.cards === 'over-budget' && !!this._messageList.querySelector('.chat-range-note[data-range-note="over-budget"]');
         if (words && !saidOnce) {
-          const note = document.createElement('div'); note.className = 'chat-msg chat-msg-system chat-gap-msg chat-range-note'; note.dataset.rangeNote = data.cards;
+          const note = document.createElement('div'); note.className = 'chat-msg chat-msg-system chat-gap-msg chat-range-note'; note.dataset.rangeNote = data.cards; note.dataset.noteOf = 'above';
           const inner = document.createElement('div'); inner.className = 'chat-system'; inner.textContent = words; note.appendChild(inner);
           this._messageList.insertBefore(note, insRef);
         }
-        this._sayNotChecked?.(data, insRef);   // 主开发 r15902: at this page's own edge, where a reader going up meets it first
+        if (inserted.length || replacedIds.size) this._sayNotChecked?.(data, insRef, 'above');   // 主开发 r15902: at this page's own edge, where a reader going up meets it first
       });
       // Next (older) slab inserts above the one we just added
       if (firstInserted) markerEl._gapAnchor = firstInserted;
@@ -870,9 +877,12 @@ export function installChatSeek(ChatView) {
      *  half-typed in the question's box, the options picked and the page of it went with the old one — and a helper's card is edited every few
      *  seconds while the helper runs. Such a card keeps its element: it takes the new record (a later redraw starts from it), each of its
      *  asks is patched as a live card's (renderHelperAsks: an ask whose state did not change keeps its node) and its state chip changes
-     *  (chat-view _patchChipOn). → whether the card was kept; false: its question is over, or it holds none — drawn again as before */
+     *  (chat-view _patchChipOn). A question of two buttons is kept as well (主开发 r15902: an older page shows it since then): the first press of
+     *  a command with hidden characters arms the second, and a new button is not armed. Kept only while its own controls stand on it: a press
+     *  turns them into its words at once, and when the hub did not take that answer, its edit must draw them again.
+     *  → whether the card was kept; false: its question is over, or it holds none — drawn again as before */
     _keepOpenAsk(el, next) {
-      const open = [...el.querySelectorAll('.chat-permission-inline')].filter((s) => s.querySelector('.chat-ask-form')).map((s) => String(s.dataset.requestId));
+      const open = [...el.querySelectorAll('.chat-permission-inline')].filter((s) => s.querySelector('.chat-ask-form, .chat-perm-allow')).map((s) => String(s.dataset.requestId));
       if (!open.length) return false;
       const p = next.permission, asks = Array.isArray(next.helperAsks) ? next.helperAsks : [];
       const own = !!p && !p.resolved && !p.stale && (next.status == null || next.status === 'pending') && open.includes(String(p.requestId));   // the call's own question: over with the call
@@ -888,6 +898,7 @@ export function installChatSeek(ChatView) {
      *  converter's word for a result whose call has no card in the window) — a still-running card only; a part opened stays open */
     _editGapCard(id, fields) {
       if (!this._messageList || !fields) return 0;
+      for (const met of this._gapOut || []) met(id, fields);   // a page still being read may hold this card as it was (_editsMeanwhile)
       let n = 0;
       try {
       const far = fields.farResult && typeof fields.farResult.toolCallId === 'string' ? fields.farResult : null;
@@ -903,6 +914,7 @@ export function installChatSeek(ChatView) {
           if (String(old.dataset.gapId || '') !== String(id)) continue;
           next = { ...m, ...fields };
         }
+        if (old.dataset.gapId) next.id = old.dataset.gapId;   // re-keyed since it was drawn: its record's own id is the old one
         if (this._keepOpenAsk?.(old, next)) { n++; continue; }
         const el = this._renderGapMsg(next); if (!el) continue;
         el.dataset.gapId = old.dataset.gapId || ''; el._gapMark = old._gapMark;
@@ -913,6 +925,27 @@ export function installChatSeek(ChatView) {
       } catch (e) { this._trace?.('gapEdit:failed', { id: String(id), why: (e && e.message) || String(e) }); }   // never into the op loop: a throw there poisons the view's sequence
       return n;
   },
+
+    /** 主开发 r15902: AN EDIT THAT COMES WHILE A PAGE IS BEING READ IS NOT LOST. The hub answers with its cards as they stand at that moment; what
+     *  changes after it (the question answered in another window, the call's outcome, a message taken back) reaches this page by the socket,
+     *  maybe before the answer does, and finds no card: the page then drew a question that is over, its buttons live, and no edit came again.
+     *  So each ask keeps the edits of its time, one a card (a later one over an earlier), and lays them on the cards once its page is drawn:
+     *  the drawing follows the answer in the same turn of the loop, this in the next. A card re-keyed meanwhile (`to`: REKEY_PAGE's row) takes
+     *  its new id first. → the word that ends it */
+    _editsMeanwhile() {
+      const kept = new Map(), keys = [], out = this._gapOut || (this._gapOut = new Set());
+      const met = (id, fields, to = null) => {
+        const key = fields && fields.farResult ? `far:${fields.farResult.toolCallId}` : String(id), was = kept.get(key);
+        if (to) { keys.push([id, to]); if (was) { kept.delete(key); kept.set(String(to), [to, was[1]]); } } else kept.set(key, [id, { ...(was && was[1]), ...fields }]);
+      };
+      out.add(met);
+      return () => setTimeout(() => {
+        out.delete(met);
+        if (this._disposed) return;
+        for (const [from, to] of keys) this._rekeyCard(from, to);
+        for (const [id, fields] of kept.values()) this._editGapCard(id, fields);
+      }, 0);
+    },
 
   /** The FOURTH path that builds an element for a message (round 3): a seek
    *  slab's records. Its elements deliberately never enter `this._elements`
@@ -951,12 +984,13 @@ export function installChatSeek(ChatView) {
   },
 
     /** 主开发 r15902: THE PAGE COULD NOT BE CHECKED FOR MESSAGES TAKEN BACK LATER (the hub's word `takenBack`, src/routes/sessions.js) — a person reads it on
-     *  that page, on each of the three roads that draw one by file line. It goes with the page's cards (.chat-gap-msg). → the row, or null */
-    _sayNotChecked(data, before) {
+     *  that page, on each of the three roads that draw one by file line. `of`: where the cards it speaks of stand — a trim that takes the last
+     *  of them takes the sentence too (_trimGapDom); a jump's stands among its cards and names no side. → the row, or null */
+    _sayNotChecked(data, before, of = '') {
       const words = notCheckedWords(data && data.takenBack);
       if (!words) return null;
       const row = document.createElement('div'), inner = document.createElement('div');
-      row.className = 'chat-msg chat-msg-system chat-gap-msg chat-range-note'; row.dataset.rangeNote = 'taken-back';
+      row.className = 'chat-msg chat-msg-system chat-gap-msg chat-range-note'; row.dataset.rangeNote = 'taken-back'; if (of) row.dataset.noteOf = of;
       inner.className = 'chat-system'; inner.textContent = words; row.appendChild(inner);
       this._messageList.insertBefore(row, before);
       return row;
