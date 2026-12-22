@@ -26,6 +26,10 @@ const mkDir = (name) => { const d = scratch(name); fs.rmSync(d, { recursive: tru
 const cleanup = () => { for (const d of dirs) { try { fs.rmSync(d, { recursive: true, force: true }); } catch { } } };
 process.on('exit', cleanup);
 for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(sig, () => { cleanup(); process.exit(1); });
+// THE LOOP IS HELD, as a hub's sockets hold it: the bound of a ✕'s reply (rmReplyMs) is a timer that keeps no process alive, and in the scenes
+// that wait for it nothing else stands — the process ended in the middle of its own await (exit 13, both zones) when these scenes left
+// test-jobs-triage, whose sleeping child had held it. The one timer is the hang guard too: past it the suite says so and is red
+setTimeout(() => { console.error(`  ✗ the suite did not end in 120 s — ${pass} passed, ${fail} failed so far`); process.exit(1); }, 120e3);
 const strip = (o) => JSON.parse(JSON.stringify(o, (k, v) => (k.startsWith('_') ? undefined : v)));
 // row B-1ec1 slice C (its gate's red, r14702): the archive's FIRST read goes off the loop at the boot's first turn, and an archive not
 // read yet refuses every sweep (src/jobs.js: «an UNREAD archive refuses every sweep») — the pass awaits archiveRead() before its archive
