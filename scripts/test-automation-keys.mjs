@@ -214,7 +214,7 @@ console.log('⑤ mintPlan — a value for the vault, a digest for the record, ne
   ok(p2.value !== p.value && p2.record.id !== p.record.id, 'two keys never share a value or an id');
   ok(A.mintPlan({ name: '', scopes: ['conversations.rename'], randomBytes: crypto.randomBytes, sha256 }).code === 'bad_args' && A.mintPlan({ name: 'x', scopes: [], randomBytes: crypto.randomBytes, sha256 }).code === 'bad_args' && A.mintPlan({ name: 'x', scopes: ['files.delete'], randomBytes: crypto.randomBytes, sha256 }).code === 'bad_args', 'no name, no verb, a verb outside the table: refused by name');
   let threw = false; try { A.mintPlan({ name: 'x', scopes: ['conversations.rename'] }); } catch { threw = true; }
-  ok(gateOf(threw) && !/require\((?!'\.\/grant-model\.js'\))/.test(SRC), 'the randomness and the hash are INJECTED — the module imports nothing but the PURE grant model (lane grants-unify; the Vault window bundles both)');
+  ok(gateOf(threw) && !/require\((?!'\.\/(?:grant-model|model-providers)\.js'\))/.test(SRC), 'the randomness and the hash are INJECTED — the module imports only the PURE grant model (lane grants-unify) and the PURE model-providers.js, the one rule for a model\'s name (r15085); the Vault window bundles the three');
   void logs;
 }
 
@@ -562,7 +562,7 @@ const runLimits = (mod, lims = LIMS) => LT.filter(([, spec, want]) => limWord(mo
     [{ accounts: 'any' }, /at least one folder/],
     [{ cwdRoots: ['/x'] }, /names the accounts/],
     [{ cwdRoots: ['/x'], accounts: 'any', permissionModes: [] }, /at least one permission mode/],
-    [{ cwdRoots: ['/x'], accounts: 'any', models: [] }, /names its models/], [{ cwdRoots: ['/x'], accounts: 'any', models: ['anthropic//claude-x'] }, /models: "anthropic\/\/claude-x" is not a model id/],
+    [{ cwdRoots: ['/x'], accounts: 'any', models: [] }, /names its models/], [{ cwdRoots: ['/x'], accounts: 'any', models: ['anthropic/../claude-x'] }, /models: "anthropic\/\.\.\/claude-x" is not a model id/],
     [{ cwdRoots: ['/x'], accounts: 'any', modes: [] }, /chat, terminal or both/],
     [null, /the limits are an object/],
   ];
@@ -706,6 +706,23 @@ const grantsOf = (w) => JSON.parse(fs.readFileSync(path.join(w.dir, A.STORE_FILE
   ok(e.setLimits(k.key.id, { cwdRoots: ['rel'] }).code === 'bad_args' && e.setLimits('ak-ffffffffffff', LIM_OPEN).code === 'not_found', 'setLimits: a bad pick refused by name; an unknown key not_found');
   const lastEdit = auditOf(w).filter((l) => l.verb === 'key.limits');
   ok(lastEdit.length === 1 && gateOf(lastEdit[0].ok) && lastEdit[0].subject === 'owner', 'an edit is audited key.limits (the owner)', lastEdit);
+}
+{
+  // 主开发 r15112 — A KEY LIMITED TO ONE provider/model ID, through use(): the verb's own argument row takes the id (it refused every slash
+  // before the open spec was asked, so such a key opened nothing), the spawn gets it whole; another provider's id meets the key's limit
+  const rig = judgeRig();
+  const w = await mkWorld('judge-model');
+  const e = judgeEngine(ENG, w, rig);
+  const ID = 'anthropic/claude-x';
+  const k = e.mint({ name: 'one model', scopes: ['conversations.open'], limits: { ...LIM_OPEN, models: [ID] } });
+  e.grant(k.key.id, ['session:conv-1']);
+  const open = (model) => e.use({ caller: caller(), verb: 'conversations.open', args: { cwd: IN, name: 'by model', ...(model === undefined ? {} : { model }) } });
+  const other = await open('openrouter/claude-x'), dots = await open('anthropic/../claude-x'), blank = await open(`${ID} `), none = await open(undefined), refusedCalls = rig.calls.length;
+  const own = await open(ID);
+  ok(gateOf(k.ok) && gateOf(own.ok) && rig.frames.length === 1 && rig.frames[0].model === ID && rig.calls.slice(refusedCalls).map((c) => c[0]).join() === 'authorize,spawn,note',
+    `a program opens on ${ID} with the key limited to it: authorized, spawned on that id whole, charged`, { own, frames: rig.frames.map((f) => f.model), calls: rig.calls });
+  ok(refusedCalls === 0 && other.code === 'model_not_allowed' && none.code === 'model_not_allowed' && dots.code === 'bad_args' && blank.code === 'bad_args' && String(dots.why) === 'model: "anthropic/../claude-x" is not a model id' && String(blank.why) === `model: "${ID} " is not a model id`,
+    'another provider\'s id and an open that names none ⇒ model_not_allowed (the key\'s limit); a part of dots only and a blank at the end ⇒ bad_args naming the text as it was asked, never cut into the key\'s own id; nothing charged or spawned', { other, none, dots, blank });
 }
 {
   // q-049 M1 — a key minted BEFORE limits (its record has no `limits` field) now reads as a FRESH key (no folders) and
@@ -1808,7 +1825,7 @@ console.log('⑩ wiring pins');
   ok(gateOf(/rename: \(data\) => ConversationOps\.renameSession\(\{ activeSessions, setCustomName, writeSessionMeta, readSessionMeta, broadcastActiveSessions, getSessionKey \}, data\),/.test(ws)) && gateOf(/convOps\.renameConversation\(data, data\.name, byOfWs\(ws\)\);[^\n]*\n\s+break;/.test(ws)) && gateOf(/ConversationOps\.provide\(convOpsOwn\);/.test(ws)) && !/const trimmedName/.test(ws), 'the ws rename case calls THE function (its body lives in conversation-ops.js only — lane automation-verbs: through the renameConversation seam) and hands it to the automation door');
   ok(gateOf(/openFacts: \{ defaults: \(backend\) => require\('\.\/conversation-ops\.js'\)\.openDefaults\(backend, \{ accounts: getAccounts\(\), \.\.\.automationSettings \}\),\n[^\n]*\n\s+permissionDefault: \(cwd, backend\) => require\('\.\/permission-rules\.js'\)\.resolveDefaultMode\(\{ backend, cwd \}\),\n[^\n]*\n\s+realpathAsync: async \(p\) => \{ const sf = app\.locals && app\.locals\.safeFs; if \(!sf\) throw Object\.assign\(new Error\('the SafeFs pool is not up'\), \{ code: 'safefs_down' \}\); const r = await sf\.call\('realpath', \{ path: p \}, \{ timeoutMs: 8000 \}\);[^\n]*\} \}\);/.test(wire)) && gateOf(/limitChoices: \(\) => require\('\.\/conversation-ops\.js'\)\.limitChoices\(\{ accounts: getAccounts\(\) \}\)/.test(wire)) && verdictOf(/permissionNow: \(cwd\) => require\('\.\/permission-rules\.js'\)\.resolveDefaultMode\(\{ backend: 'claude', cwd: cwd \|\| process\.cwd\(\) \}\)/.test(wire)),
     'lane automation-open-limits wiring: the engine judges over the account store\'s default + the instance\'s default model; the doors hand the pickers\' choices; q-049 M2: the engine resolves the CLI\'s own permission mode through src/server/permission-rules.js (the PURE module requires nothing); 2.369.359: the folder judge\'s real paths come from the SafeFs worker (realpathAsync, 8 s), never a sync realpath on the loop, the list door the picker\'s 「现在是 X」');
-  ok(!/require\((?!'\.\/grant-model\.js'\))/.test(fs.readFileSync(path.join(ROOT, 'src/automation-keys.js'), 'utf8')) && !/permission-rules/.test(fs.readFileSync(path.join(ROOT, 'src/automation-keys.js'), 'utf8').replace(/src\/server\/permission-rules\.js resolveDefaultMode|src\/permission-rules\.js claudeDefaultMode/g, '')), 'the resolver is PASSED IN: src/automation-keys.js still requires nothing and names permission-rules only in its comments');
+  ok(!/require\((?!'\.\/(?:grant-model|model-providers)\.js'\))/.test(fs.readFileSync(path.join(ROOT, 'src/automation-keys.js'), 'utf8')) && !/permission-rules/.test(fs.readFileSync(path.join(ROOT, 'src/automation-keys.js'), 'utf8').replace(/src\/server\/permission-rules\.js resolveDefaultMode|src\/permission-rules\.js claudeDefaultMode/g, '')), 'the resolver is PASSED IN: src/automation-keys.js requires no resolver (its two imports are the PURE grant model and the PURE model-providers.js, r15085) and names permission-rules only in its comments');
   ok(gateOf(/require\('\.\/automation-engine\.js'\)\.create\(\{ dataDir: path\.join\(rootDir, 'data'\), vault, userTodos,/.test(wire)) && gateOf(/registerAutomationRoutes\(app, \{ engine: automation,/.test(wire)) && verdictOf(/automation: \(\) => automation,/.test(wire)), 'the hub wires the engine (the vault, For you), its doors, and its rows in the Vault window');
   ok(gateOf(VE.isSecretName('apikey:ak-000000000001')) && gateOf(R('src/vault.js').SECRETS_AT_REST.some((r) => r.entry === 'apikey:<key id>')) && gateOf(R('src/vault-inventory.js').GROUP_IDS.includes('automation')) && verdictOf(R('src/vault-inventory.js').revealableOf('automation', 'apikey:ak-000000000001')),
     'the vault: apikey:<id> is a secret entry, SECRETS_AT_REST names it, the window lists «Automation keys» (revealable — only to hand to an outside party)');

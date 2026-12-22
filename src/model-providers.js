@@ -317,11 +317,11 @@ function sameModel(a, b) {
 /** THE DOOR for a model a frame names (lane fable-52-cli-321 r5–r6 — a set-model, a create / resume): a string, trimmed, at most
  *  MODEL_NAME_MAX characters, id-shaped (an alias, a full id, a provider path, a `[1m]` mark). → the trimmed id, or null.
  *  THE ONE RULE FOR A MODEL's NAME (主开发 r15085): the page's doors, an automation's open spec (src/conversation-spec.js) and a key's
- *  limits (src/automation-keys.js) ask it. In a provider path every part between slashes NAMES something: an empty part or one of dots
- *  only (`a//b`, `a/`, `a/../b`) is no name. */
+ *  limits (src/automation-keys.js) ask it. In a provider path a part of DOTS ONLY names nothing (`a/../b`, `a/..`). An EMPTY part is a name's own
+ *  (r15112): a custom provider whose model id is a folder reads `provider//models/x`, a server started on a relative one lists `models/x/`. */
 const MODEL_NAME = /^[A-Za-z0-9][A-Za-z0-9._:@/+-]*(\[[A-Za-z0-9]+\])?$/;
 const MODEL_NAME_MAX = 128;
-const namesNothing = (part) => /^\.*(\[[A-Za-z0-9]+\])?$/.test(part);   // empty, dots only, or either under a bare `[1m]` mark
+const namesNothing = (part) => /^\.+(\[[A-Za-z0-9]+\])?$/.test(part);   // dots only, or dots only under a `[1m]` mark
 function namedModel(x) {
   if (typeof x !== 'string') return null;
   const t = x.trim();

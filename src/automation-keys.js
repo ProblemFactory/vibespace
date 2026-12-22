@@ -88,6 +88,11 @@ const idArg = (v, what, { optional = false } = {}) => {
   const s = str(v).trim();
   return ID_RE.test(s) ? { ok: true, value: s } : bad(`${what} must be an id (letters, digits, . _ : -; ≤ 200)`);
 };
+/** A name as it was ASKED, for the refusal that names it: whole up to `n` (a blank at its end stays), longer ones cut with a mark. */
+const asked = (v, n) => { const s = str(v).replace(/[\u0000-\u001f\u007f\u2028\u2029]/g, ' '); return s.length > n ? `${s.slice(0, n)}…` : s; };
+/** The MODEL a call names (主开发 r15112): the one rule a key's save and the open spec ask (limitModelOk below), exact, never trimmed into
+ *  another text — provider/model is a name; none said = none asked. */
+const modelArg = (v, what) => (v == null || v === '' ? { ok: true, value: null } : limitModelOk(v) ? { ok: true, value: v } : bad(`${what}: "${asked(v, MODEL_NAME_MAX)}" is not a model id`));
 const textArg = (v, what, { optional = false, max = ARG_TEXT_MAX } = {}) => {
   if (v == null || v === '') return optional ? { ok: true, value: null } : bad(`${what} is required`);
   if (typeof v !== 'string') return bad(`${what} must be text`);
@@ -170,7 +175,7 @@ function pinMoneyVerdict(overage, member = '') {
 const SCOPES = Object.freeze([
   Object.freeze({ verb: 'conversations.open', layer: 'act', billed: true, label: 'Open a conversation',
     args: (a) => argsOf(a, { backend: (v) => idArg(v, 'backend', { optional: true }), mode: (v) => idArg(v, 'mode', { optional: true }), cwd: (v) => textArg(v, 'cwd', { max: 400 }), name: (v) => textArg(v, 'name', { optional: true }),
-      model: (v) => idArg(v, 'model', { optional: true }), effort: (v) => idArg(v, 'effort', { optional: true }), permission: (v) => idArg(v, 'permission', { optional: true }),
+      model: (v) => modelArg(v, 'model'), effort: (v) => idArg(v, 'effort', { optional: true }), permission: (v) => idArg(v, 'permission', { optional: true }),
       task: (v) => idArg(v, 'task', { optional: true }), pool: (v) => idArg(v, 'pool', { optional: true }) }) }),
   Object.freeze({ verb: 'conversations.rename', layer: 'act', billed: false, label: 'Rename a conversation',
     args: (a) => argsOf(a, { name: (v) => textArg(v, 'name'), target: (v) => idArg(v, 'target', { optional: true }) }) }),
@@ -240,7 +245,7 @@ const scopeOf = (verb) => SCOPES.find((s) => s.verb === verb) || null;
 // from the store; every admission is the model's `admits` (src/grant-model.js). A grant built from a pre-unify record (its
 // `subject` / `reach` — the migration's and the suites' shape) is read through the model's mappers.
 const GM = require('./grant-model.js');
-const { namedModel } = require('./model-providers.js');   // PURE → PURE: the one rule for a model's name (主开发 r15085)
+const { namedModel, MODEL_NAME_MAX } = require('./model-providers.js');   // PURE → PURE: the one rule for a model's name (主开发 r15085)
 
 /** THE CODES a use answers, and their HTTP status (the door's table — src/routes/automation.js). */
 const CODES = Object.freeze({
@@ -547,7 +552,7 @@ function pickKey({ keys = [], grants = [], want = null, subject = '', subjectGro
 
 /**
  * A NEW KEY's plan (the engine seals `value` as the vault entry `entry`, writes `record` — which keeps only the digest —
- * and forgets the value). `randomBytes(n)` / `sha256(text)` are injected (this module imports nothing: the browser bundle
+ * and forgets the value). `randomBytes(n)` / `sha256(text)` are injected (this module brings no crypto: the browser bundle
  * reads it too). → { ok, record, value, entry } | { ok: false, code: 'bad_args', why }.
  */
 function mintPlan({ name, scopes, limits, by = 'user', now = 0, randomBytes, sha256 } = {}) {
@@ -660,7 +665,7 @@ function limitsPlan(raw, scopes = []) {
     if (!Array.isArray(v[k])) return bad(`${k} is a list${any ? ' or "any"' : ''}`);
     if (v[k].length > max) return bad(`${k} holds at most ${max}`);
     const badOne = v[k].find((x) => typeof x !== 'string' || !takes(x));
-    return badOne === undefined ? null : bad(`${k}: "${clean(badOne, 80)}" is not ${what}`);
+    return badOne === undefined ? null : bad(`${k}: "${asked(badOne, MODEL_NAME_MAX)}" is not ${what}`);
   };
   const e = (() => {
     if (!Array.isArray(v.cwdRoots)) return bad('cwdRoots is a list of absolute folders');
@@ -716,7 +721,7 @@ function limitsWords(limits, tables = null) {
  * BEFORE the grant is spent, the spend authorizer runs and anything spawns). `spec` = the EFFECTIVE open the hub resolved
  * — {mode, cwd, accountId, model, permissionMode}, a value the caller did not name being the one the spawn would use (the
  * hub's default account else `subscription`, the instance's default model else `default`, the harness's own permission
- * mode `default`, chat). `realpath(p)` is INJECTED (this module imports nothing): the folder's real path, null = missing.
+ * mode `default`, chat). `realpath(p)` is INJECTED (this module reads no disk): the folder's real path, null = missing.
  * → { ok: true, cwd } (`cwd` = the REAL folder — the spawn uses it, so the judged path is the opened one)
  * | { ok: false, code, field, why } — one code per field, in the
  * order folders › accounts › permission modes › models › modes. A folder is inside a root only by its REAL path: `..`

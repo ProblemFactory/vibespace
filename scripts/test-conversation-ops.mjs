@@ -80,7 +80,7 @@ console.log('① PURE src/conversation-spec.js — the closed open spec, the cal
   ok(gateOf(mv.ok) && JSON.stringify(mv.members) === JSON.stringify(['aa11', 'lane foo']) && SPEC.membersVerdict([]).code === 'bad_member' && SPEC.membersVerdict(Array.from({ length: 21 }, (_, k) => 'm' + k)).code === 'bad_member',
     'membersVerdict: a sessionKey becomes its conversation id (the groups engine resolves ids / names), duplicates fold, 1..20');
   ok(gateOf(SPEC.groupVerdict('g-00000100').ok) && SPEC.groupVerdict('').code === 'bad_group' && verdictOf(SPEC.taskIdVerdict('T-260101-example-tasks').ok), 'groupVerdict / taskIdVerdict');
-  ok(!/require\(|from '/.test(read('src/conversation-spec.js').replace(/^\s*(\/\/|\*).*$/gm, '')), 'conversation-spec.js imports nothing (PURE — test-architecture PURE row)');
+  ok(!/require\((?!'\.\/model-providers\.js'\))|from '/.test(read('src/conversation-spec.js').replace(/^\s*(\/\/|\*).*$/gm, '')), 'conversation-spec.js imports only the PURE model-providers.js, the one rule for a model\'s name (r15085; PURE — test-architecture PURE row)');
 }
 
 /** A fake server: a create handler that registers the creator socket as the session's first client (ws-create line 942). */
@@ -485,7 +485,7 @@ console.log('⑧ 主开发 r14962 (1): a key\'s limit choices of models are the 
 console.log('⑨ 主开发 r15076: every id the limit pickers offer is one a key\'s save takes, OpenCode\'s provider/model ids among them (r15085); RED: the train\'s bytes offer any id, and one refused id refuses the whole save; RED: the .454 follow\'s rule offers no provider/model');
 {
   const AK9 = require(path.join(ROOT, 'src/automation-keys.js'));
-  const SLASH = 'anthropic/claude-x', NONAME = 'anthropic//claude-x', CAT9 = { opencode: [{ id: '', label: 'Default' }, { id: SLASH, label: 'X' }, { id: 'plain-model', label: 'Plain' }, { id: NONAME, label: 'A part names nothing' }], codex: [{ id: '', label: 'Default' }, { id: 'gpt-new', label: 'New' }] };
+  const SLASH = 'anthropic/claude-x', NONAME = 'anthropic/../claude-x', CAT9 = { opencode: [{ id: '', label: 'Default' }, { id: SLASH, label: 'X' }, { id: 'plain-model', label: 'Plain' }, { id: NONAME, label: 'A part names nothing' }], codex: [{ id: '', label: 'Default' }, { id: 'gpt-new', label: 'New' }] };
   const cat9 = (h) => CAT9[h] || null;
   const save = (models, permissionModes = ['default']) => AK9.limitsPlan({ cwdRoots: ['/tmp'], accounts: 'any', permissionModes, models, modes: ['chat'] }, ['conversations.open']);
   const of = (M, b) => M.limitChoices({}).models.filter((m) => m.backend === b).map((m) => m.value);
@@ -502,11 +502,11 @@ console.log('⑨ 主开发 r15076: every id the limit pickers offer is one a key
   ok(counted9 > 3 && refused9.length === 0 && together9.ok === true && oc9.includes('plain-model') && oc9.includes(SLASH) && !oc9.includes(NONAME) && cx9.includes('gpt-new'),
     `WHAT IS OFFERED IS WHAT A SAVE TAKES: each of the ${counted9} model choices and every permission mode passes the key's own rule (OpenCode ${JSON.stringify(oc9)}), one by one and together`, { refused9, together9 });
   ok(redOc9.includes(NONAME) && redRefused9.length === 1 && redRefused9[0] === `opencode ${NONAME}` && redSave9.ok === false && String(redSave9.why).includes(`"${NONAME}" is not a model id`),
-    `RED (any id offered): an id with an empty part is offered and refused by name, the good ids of the same save with it (${JSON.stringify(redRefused9)})`, { redOc9, redSave9 });
+    `RED (any id offered): an id with a part of dots only is offered and refused by name, the good ids of the same save with it (${JSON.stringify(redRefused9)})`, { redOc9, redSave9 });
   ok(!relOc9.includes(SLASH) && relOc9.includes('plain-model'), `RED (the .454 follow's rule for a model): the provider/model id is not offered (${JSON.stringify(relOc9)})`, relOc9);
 }
 
-console.log('⑩ 主开发 r15085: ONE RULE FOR A MODEL\'s NAME — the page\'s door, an automation\'s open spec and a key\'s limits give one answer to one id; a key limited to one provider\'s model admits that id alone; no id of a list the tree holds is newly refused; REDS: the open spec\'s old rule, no fence, a compare by the last part');
+console.log('⑩ 主开发 r15085 + r15112: ONE RULE FOR A MODEL\'s NAME — the page\'s door, the whole road a program\'s open takes (the verb\'s own argument row, the open spec, the key\'s limits), the open spec by itself and a key\'s save give one answer to one id; a key limited to one provider\'s model admits that id alone; no id the release takes is newly refused; REDS: the argument row\'s old rule, the open spec\'s old rule, a fence that takes an empty part, no fence, a compare by the last part');
 {
   const AKX = require(path.join(ROOT, 'src/automation-keys.js')), MPX = require(path.join(ROOT, 'src/model-providers.js')), HSX = require(path.join(ROOT, 'src/harness-settings.js'));
   const { mutantCopies } = await import('./mutant-copy.mjs');
@@ -515,22 +515,41 @@ console.log('⑩ 主开发 r15085: ONE RULE FOR A MODEL\'s NAME — the page\'s 
   const openOf = (S, model, backend = 'opencode') => { const r = S.openSpecVerdict({ backend, mode: 'chat', cwd: '/w', model }, REAL); return r.ok ? (r.spec.model === model ? 'yes' : `another text (${r.spec.model})`) : r.code; };
   const saveOf = (A, model) => { const r = A.limitsPlan({ cwdRoots: ['/w'], accounts: 'any', models: [model] }, ['conversations.open']); return r.ok ? (r.limits.models[0] === model ? 'yes' : `another text (${r.limits.models[0]})`) : (String(r.why).includes('is not a model id') ? 'bad_model' : r.code); };
   const pageOf = (P, model) => (P.namedModel(model) === model ? 'yes' : 'bad_model');
+  // A PROGRAM's OPEN, THE WHOLE ROAD (r15112): the verb's own argument row, then the open spec, then the key's limits — each handed what the one before it answered
+  const limitsOn = (models) => ({ cwdRoots: ['/w'], accounts: 'any', permissionModes: ['default'], models, modes: ['chat'] });
+  const roadOf = (A, S, model, limits = limitsOn([model])) => {
+    const v0 = A.scopeOf('conversations.open').args({ backend: 'opencode', cwd: '/w', model });
+    if (!v0.ok) return String(v0.why).includes('is not a model id') ? 'bad_model' : `${v0.code} at the argument row (${v0.why})`;
+    const spec = { mode: 'chat' };
+    for (const k of ['backend', 'cwd', 'model']) if (v0.args[k] != null) spec[k] = v0.args[k];
+    const o = S.openSpecVerdict(spec, REAL);
+    if (!o.ok) return `${o.code} at the open spec`;
+    if (spec.model === undefined) return o.spec.model == null ? 'none asked' : `a model nobody asked (${o.spec.model})`;
+    const l = A.openLimitsVerdict(limits, o.spec);
+    return !l.ok ? l.code : o.spec.model === model ? 'yes' : `another text (${o.spec.model})`;
+  };
+  const FOLDER = 'custom//models/x', RELATIVE = 'models/x/';   // r15112: an OpenCode custom provider whose model id is a folder · a server started on a relative folder
   const IDS = [
-    ['anthropic/claude-x', 'yes'], ['openrouter/anthropic/claude-x', 'yes'], ['qwen/qwen3-coder:free', 'yes'], ['opus', 'yes'], ['opus[1m]', 'yes'], ['anthropic/claude-x[1m]', 'yes'], ['us.anthropic.claude-x-v1:0', 'yes'], ['a/v1..2', 'yes'], [`p/${'x'.repeat(126)}`, 'yes'],
-    ['/claude-x', 'bad_model'], ['anthropic/', 'bad_model'], ['anthropic//claude-x', 'bad_model'], ['anthropic/../claude-x', 'bad_model'], ['anthropic/./claude-x', 'bad_model'], ['anthropic/..', 'bad_model'], ['anthropic/[1m]', 'bad_model'], ['../claude-x', 'bad_model'],
+    ['anthropic/claude-x', 'yes'], ['openrouter/anthropic/claude-x', 'yes'], ['qwen/qwen3-coder:free', 'yes'], ['opus', 'yes'], ['opus[1m]', 'yes'], ['anthropic/claude-x[1m]', 'yes'], ['us.anthropic.claude-x-v1:0', 'yes'], ['a/v1..2', 'yes'], ['a/model@2026+x', 'yes'], [`p/${'x'.repeat(126)}`, 'yes'],
+    [FOLDER, 'yes'], [RELATIVE, 'yes'], ['anthropic/[1m]', 'yes'],
+    ['/claude-x', 'bad_model'], ['anthropic/../claude-x', 'bad_model'], ['anthropic/./claude-x', 'bad_model'], ['anthropic/..', 'bad_model'], ['anthropic/...', 'bad_model'], ['anthropic/..[1m]', 'bad_model'], ['custom//../x', 'bad_model'], ['../claude-x', 'bad_model'],
     ['anthropic/claude x', 'bad_model'], [' opus', 'bad_model'], ['opus ', 'bad_model'], ['-opus', 'bad_model'], ['--model', 'bad_model'], ['opus;id', 'bad_model'], ['a\nb', 'bad_model'], ['', 'bad_model'], [`p/${'x'.repeat(127)}`, 'bad_model'],
   ];
-  const wrong = (S, A, P) => IDS.flatMap(([id, want]) => Object.entries({ page: pageOf(P, id), open: openOf(S, id), key: saveOf(A, id) }).filter(([, got]) => got !== want).map(([door, got]) => `${door} «${id.slice(0, 40)}» ${got}`));
+  const wrong = (S, A, P) => IDS.flatMap(([id, want]) => Object.entries({ page: pageOf(P, id), program: roadOf(A, S, id), open: openOf(S, id), key: saveOf(A, id) }).filter(([door, got]) => got !== (door === 'program' && id === '' ? 'none asked' : want)).map(([door, got]) => `${door} «${id.slice(0, 40)}» ${got}`));
   const w0 = wrong(SPEC, AKX, MPX);
-  ok(REAL.byBackend.opencode && REAL.byBackend.opencode.modelFree === true && w0.length === 0, `ONE ANSWER AT THREE DOORS: ${IDS.length} ids (${IDS.filter(([, w]) => w === 'yes').length} names, ${IDS.filter(([, w]) => w !== 'yes').length} refused by name) read alike by the page's door, the open spec and a key's save; an id taken keeps its text`, w0);
+  ok(REAL.byBackend.opencode && REAL.byBackend.opencode.modelFree === true && w0.length === 0 && roadOf(AKX, SPEC, undefined) === 'none asked', `ONE ANSWER AT FOUR DOORS: ${IDS.length} ids (${IDS.filter(([, w]) => w === 'yes').length} names, ${IDS.filter(([, w]) => w !== 'yes').length} refused by name) read alike by the page's door, a program's whole road on a key limited to that id, the open spec and a key's save; an id taken keeps its text; a program that names no model asks none`, w0);
+  const long = `p/${'x'.repeat(125)} `, longer = `p/${'x'.repeat(140)}`, whyOf = (r) => String(r.why);   // 128 with a blank at its end · 142
+  const refusals = [AKX.scopeOf('conversations.open').args({ cwd: '/w', model: long }), AKX.limitsPlan(limitsOn([long]), ['conversations.open']), AKX.scopeOf('conversations.open').args({ cwd: '/w', model: longer }), AKX.limitsPlan(limitsOn([longer]), ['conversations.open'])];
+  ok(refusals.every((r) => r.code === 'bad_args') && refusals.slice(0, 2).every((r) => whyOf(r).includes(`"${long}" is not a model id`)) && refusals.slice(2).every((r) => whyOf(r).includes(`"${longer.slice(0, 128)}…" is not a model id`)),
+    `A REFUSED NAME IS SHOWN WHOLE up to the ${MPX.MODEL_NAME_MAX} characters a name may hold, the blank at its end with it, at the argument row and at a key's save; a longer one is cut with a mark`, refusals.map(whyOf));
 
   // THE KEY THAT NAMES ONE PROVIDER'S MODEL: that id alone, whole — never the same model under another provider, never its bare name
-  const ONE = { cwdRoots: ['/w'], accounts: 'any', permissionModes: ['default'], models: ['anthropic/claude-x'], modes: ['chat'] };
-  const asks = ['anthropic/claude-x', 'openrouter/claude-x', 'openrouter/anthropic/claude-x', 'claude-x', 'anthropic/claude-x-2', 'Anthropic/claude-x', 'anthropic/claude-x[1m]'];
-  const admitsOf = (A) => asks.filter((model) => { const o = SPEC.openSpecVerdict({ backend: 'opencode', mode: 'chat', cwd: '/w', model }, REAL); return o.ok && A.openLimitsVerdict(ONE, o.spec).ok; });
+  const ONE = limitsOn(['anthropic/claude-x']);
+  const asks = ['anthropic/claude-x', 'openrouter/claude-x', 'openrouter/anthropic/claude-x', 'claude-x', 'anthropic/claude-x-2', 'Anthropic/claude-x', 'anthropic//claude-x', 'anthropic/claude-x/', 'anthropic/claude-x[1m]'];
+  const answersOf = (A) => asks.map((model) => roadOf(A, SPEC, model, ONE)), admitsOf = (A) => asks.filter((_, i) => answersOf(A)[i] === 'yes');
   const refusal = AKX.openLimitsVerdict(ONE, { cwd: '/w', model: 'openrouter/claude-x' });
-  ok(JSON.stringify(admitsOf(AKX)) === JSON.stringify(['anthropic/claude-x']) && refusal.code === 'model_not_allowed' && /the model openrouter\/claude-x is not one of this key's \(anthropic\/claude-x\)/.test(refusal.why),
-    `A KEY LIMITED TO ONE PROVIDER's MODEL opens that id and none of the ${asks.length - 1} beside it (another provider's, the bare name, a longer one, another case, a mark), each refused by name (${refusal.why})`, { admits: admitsOf(AKX), refusal });
+  ok(JSON.stringify(admitsOf(AKX)) === JSON.stringify(['anthropic/claude-x']) && answersOf(AKX).slice(1).every((a) => a === 'model_not_allowed') && refusal.code === 'model_not_allowed' && /the model openrouter\/claude-x is not one of this key's \(anthropic\/claude-x\)/.test(refusal.why),
+    `A KEY LIMITED TO ONE PROVIDER's MODEL, by the program's whole road: that id opens and none of the ${asks.length - 1} beside it (another provider's, the bare name, a longer one, another case, one more slash, a mark), each refused by the key's limit (${refusal.why})`, { answers: answersOf(AKX), refusal });
 
   // NO ID OF TODAY IS NEWLY REFUSED: every model list the tree holds, judged by the release's three rules and by today's
   const J = (f) => JSON.parse(read(f)), CATS = J('scripts/fixtures/provider-models/catalogs.json'), ANSW = J('scripts/fixtures/provider-models/models-answers.json');
@@ -542,18 +561,25 @@ console.log('⑩ 主开发 r15085: ONE RULE FOR A MODEL\'s NAME — the page\'s 
   };
   const held = Object.values(LISTS).flat().filter((x) => typeof x === 'string' && x);
   const OLD_PAGE = /^[A-Za-z0-9][A-Za-z0-9._:@/+-]*(\[[A-Za-z0-9]+\])?$/, OLD_KEY = /^[A-Za-z0-9][A-Za-z0-9._:\-[\]]{0,79}$/;
-  const newly = (ids) => ids.filter((id) => ((OLD_PAGE.test(id) && id.length <= 128) || OLD_KEY.test(id)) && (pageOf(MPX, id) !== 'yes' || openOf(SPEC, id) !== 'yes' || saveOf(AKX, id) !== 'yes'));
+  const newly = (ids) => ids.filter((id) => ((OLD_PAGE.test(id) && id.length <= 128) || OLD_KEY.test(id)) && (pageOf(MPX, id) !== 'yes' || roadOf(AKX, SPEC, id) !== 'yes' || openOf(SPEC, id) !== 'yes' || saveOf(AKX, id) !== 'yes'));
   const byList = Object.entries(LISTS).map(([k, v]) => `${k} ${v.filter(Boolean).length}`);
-  ok(Object.values(LISTS).every((v) => v.filter(Boolean).length > 3) && newly(held).length === 0 && held.some((x) => x.includes('/')) && JSON.stringify(newly(['a//b', 'a[b', 'opus'])) === JSON.stringify(['a//b', 'a[b']),
-    `NO ID OF TODAY IS NEWLY REFUSED: ${held.length} ids of the tree's model lists (${byList.join(' · ')}) — none the old rules took is refused now; the check sees one that would be (a//b, a[b)`, { newly: newly(held), byList });
+  ok(Object.values(LISTS).every((v) => v.filter(Boolean).length > 3) && newly(held).length === 0 && held.some((x) => x.includes('/')) && newly([FOLDER, RELATIVE]).length === 0 && JSON.stringify(newly(['a/../b', 'a[b', 'opus'])) === JSON.stringify(['a/../b', 'a[b']),
+    `NO ID OF TODAY IS NEWLY REFUSED: ${held.length} ids of the tree's model lists (${byList.join(' · ')}) — none the old rules took is refused now; nor a model id that is a folder (${FOLDER}) nor one a relative folder lists (${RELATIVE}); the check sees one that would be (a/../b, a[b)`, { newly: newly([...held, FOLDER, RELATIVE]), byList });
 
   // REDS
   const SP = 'src/conversation-spec.js', MPF = 'src/model-providers.js', AKF = 'src/automation-keys.js';
+  const oldRow = MKX.load(AKF, editAnchor(read(AKF), "model: (v) => modelArg(v, 'model'),", "model: (v) => idArg(v, 'model', { optional: true }),", AKF), 'old-argument-row');
+  const names = IDS.filter(([, want]) => want === 'yes').map(([id]) => id), barred = names.filter((id) => roadOf(oldRow, SPEC, id) !== 'yes');
+  ok(barred.includes('anthropic/claude-x') && names.filter((id) => /[/[@+]/.test(id)).every((id) => barred.includes(id)) && !barred.includes('opus') && saveOf(oldRow, 'anthropic/claude-x') === 'yes' && openOf(SPEC, 'anthropic/claude-x') === 'yes' && admitsOf(oldRow).length === 0 && roadOf(oldRow, SPEC, 'opus ', limitsOn(['opus'])) === 'another text (opus)',
+    `RED (the argument row's old rule, the unit's first commit): ${barred.length} of ${names.length} names never pass the verb's own row, and the key a person limited to anthropic/claude-x opens nothing at all — the save and the open spec take the id; it also cuts «opus » into another text`, { barred, answers: answersOf(oldRow) });
   const redSpec = MKX.load(SP, editAnchor(read(SP), 'namedModel(s.model) === s.model', '/^[A-Za-z0-9][A-Za-z0-9._:\\-[\\]]{0,79}$/.test(s.model)', SP), 'old-spec-rule');
-  ok(openOf(redSpec, 'anthropic/claude-x') === 'bad_model' && openOf(redSpec, 'opus') === 'yes', 'RED (the open spec\'s old rule): the page opens an OpenCode conversation on anthropic/claude-x, a program is refused bad_model', openOf(redSpec, 'anthropic/claude-x'));
+  ok(openOf(redSpec, 'anthropic/claude-x') === 'bad_model' && openOf(redSpec, 'opus') === 'yes' && roadOf(AKX, redSpec, 'anthropic/claude-x') === 'bad_model at the open spec', 'RED (the open spec\'s old rule): the page opens an OpenCode conversation on anthropic/claude-x, a program is refused bad_model', openOf(redSpec, 'anthropic/claude-x'));
+  const wide = MKX.load(MPF, editAnchor(read(MPF), 'const namesNothing = (part) => /^\\.+(', 'const namesNothing = (part) => /^\\.*(', MPF), 'wider-fence');
+  const lost = names.filter((id) => pageOf(wide, id) !== 'yes');
+  ok(JSON.stringify(lost) === JSON.stringify([FOLDER, RELATIVE, 'anthropic/[1m]']), `RED (the wider fence, an empty part refused too): names the release takes are refused — the folder id ${FOLDER}, the relative one ${RELATIVE} (${lost.join(' · ')})`, lost);
   const noFence = MKX.load(MPF, editAnchor(read(MPF), " && !t.split('/').some(namesNothing) ? t : null;", ' ? t : null;', MPF), 'no-fence');
   const taken = IDS.filter(([id, want]) => want !== 'yes' && pageOf(noFence, id) === 'yes').map(([id]) => id);
-  ok(JSON.stringify(taken) === JSON.stringify(['anthropic/', 'anthropic//claude-x', 'anthropic/../claude-x', 'anthropic/./claude-x', 'anthropic/..', 'anthropic/[1m]']), `RED (no fence between slashes): ${taken.length} ids with a part that names nothing are taken as names (${taken.join(' · ')})`, taken);
+  ok(JSON.stringify(taken) === JSON.stringify(['anthropic/../claude-x', 'anthropic/./claude-x', 'anthropic/..', 'anthropic/...', 'anthropic/..[1m]', 'custom//../x']), `RED (no fence between slashes): ${taken.length} ids with a part of dots only are taken as names (${taken.join(' · ')})`, taken);
   const lastPart = MKX.load(AKF, editAnchor(read(AKF), "if (L.models !== 'any' && !L.models.includes(model))", "if (L.models !== 'any' && !L.models.some((x) => x.split('/').pop() === model.split('/').pop()))", AKF), 'last-part');
   ok(admitsOf(lastPart).includes('openrouter/claude-x') && admitsOf(lastPart).length > 1, `RED (a compare by the last part): the key limited to anthropic's opens another provider's (${admitsOf(lastPart).join(' · ')})`, admitsOf(lastPart));
 }
