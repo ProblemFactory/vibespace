@@ -337,8 +337,30 @@ function askState(ask, card) {
   // guess as `ended` hid the buttons on the parent card (the studies' symptom again)
   // until a restart brought them back. verify r3: the derivation IS the table's
   // `helper-end` row on `asked` (a level drop is its `level-drop` row — no move).
-  const ev = card && isTerminal(card.taskInfo) ? (card.taskInfo.closedBy === 'level' ? 'level-drop' : 'helper-end') : null;
+  // B-54e3 unit 6: an ask with no card here has its helper's own end record on itself (`over`, message-manager's _endHeldAsks)
+  const ti = card ? card.taskInfo : ask.over ? { status: ask.over } : null;
+  const ev = isTerminal(ti) ? (ti.closedBy === 'level' ? 'level-drop' : 'helper-end') : null;
   return ev ? askTransition(ASK_INITIAL, ev).state : ASK_INITIAL;
+}
+
+// ═══ A QUESTION STANDS WITHOUT ITS CARD (B-54e3 unit 6) ═══
+/** ONE RECORD IS ONE ASK: its request id AND the call it asks about. The same record read twice (a restored wrapper, a ring read again) is
+ *  the same ask; a request id that begins again with another process asks about another call, and is another ask. */
+const sameAsk = (a, b) => !!a && !!b && String(a.requestId) === String(b.requestId) && (a.toolUseId || null) === (b.toolUseId || null);
+/** WHAT BECAME OF THIS ASK, from the session's kept map (session-meta `helperAskedAt`: a number = it waits since then, `{state, call}` = its
+ *  end, src/server/helper-asks.js) → a settled state of THE TABLE, or null (it waits, or nothing is known of it) */
+function keptEndOf(map, ask) {
+  const k = map && ask ? map[ask.requestId] : null;
+  return k && typeof k === 'object' && ASK_STATES.includes(k.state) && !isWaiting(k.state) && sameAsk({ requestId: ask.requestId, toolUseId: k.call }, ask) ? k.state : null;
+}
+/** An ask put on a list: the same ask changes nothing (the list itself comes back); a request id used again for another call takes the old
+ *  row's place — one row a request id, and it is the newest question's */
+const putAsk = (list, ask) => (list.some((a) => sameAsk(a, ask)) ? list : [...list.filter((a) => a.requestId !== ask.requestId), ask]);
+/** A bounded list of asks held with no card: past `n` the oldest SETTLED one goes first, a waiting one only when all wait */
+function capHeld(list, n) {
+  const out = [...list];
+  while (out.length > n) { const k = out.findIndex((a) => !isWaiting(askState(a, null))); out.splice(k < 0 ? 0 : k, 1); }
+  return out;
 }
 
 /** Does this card hold an ask the user must answer? (the run fold never swallows it) */
@@ -365,8 +387,10 @@ function helperLabelOf(card) {
 function chipAsksOf(session) {
   try { const mm = session && session._normalizer; return mm ? (typeof mm.pendingAsks === 'function' ? mm.pendingAsks() : pendingAsksOf(mm.messages, { indexOf: (m, k) => (typeof mm.posOf === 'function' ? mm.posOf(k) : k) })) : []; } catch { return []; }   // E8 cut (i): msgIndex a position
 }
-function pendingAsksOf(messages, { indexOf = null } = {}) {
+/** `held` (B-54e3 unit 6) = a helper's asks whose call card is not in the list: a row all the same, with no card to go to (`msgId` null). */
+function pendingAsksOf(messages, { indexOf = null, held = null } = {}) {
   const out = [];
+  for (const a of held || []) if (isWaiting(askState(a, null))) out.push({ kind: 'helper', requestId: a.requestId, toolName: a.toolName || null, target: askTarget(a), label: '', msgId: null, msgIndex: null, toolUseId: a.toolUseId || null, parentToolUseId: a.parentToolUseId || null, agentId: a.agentId, at: Number(a.at) || 0 });
   if (!Array.isArray(messages)) return out;
   for (let k = 0; k < messages.length; k++) {
     const m = messages[k];
@@ -383,13 +407,14 @@ function pendingAsksOf(messages, { indexOf = null } = {}) {
       }
     }
   }
-  out.sort((x, y) => (x.at || 0) - (y.at || 0) || x.msgIndex - y.msgIndex);
+  const place = (a) => (a.msgIndex == null ? Number.MAX_SAFE_INTEGER : a.msgIndex);   // no card: after those that have one
+  out.sort((x, y) => (x.at || 0) - (y.at || 0) || place(x) - place(y));
   return out;
 }
 
-/** A stable signature of a pending list (a change ⇒ one meta op / one inbox sync). */
+/** A stable signature of a pending list (a change ⇒ one meta op / one inbox sync) — a row that got its card is a change (its place to go to). */
 function asksSignature(asks) {
-  return (asks || []).map((a) => `${a.kind}:${a.requestId}`).join('|');
+  return (asks || []).map((a) => `${a.kind}:${a.requestId}${a.msgId == null ? ':no card' : ''}`).join('|');
 }
 
 /** The default formatter (the suite and the server pass none): English with
@@ -557,4 +582,5 @@ module.exports = {
   // verify r3: THE TABLE
   ASK_STATES, ASK_EVENTS, ASK_EFFECTS, ASK_INITIAL, ASK_RECORD_EVENTS, ASK_TABLE, askTransition, isWaiting, answerVerdict,
   RESULT_EVENT_OF, isUnknownOutcome, // verify r5: the census's outcome word → the table's result event; the unknown speller
+  sameAsk, putAsk, keptEndOf, capHeld, // B-54e3 unit 6: a question stands without its card
 };

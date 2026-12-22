@@ -32,6 +32,16 @@
  *     withdrawal) and says so; an UNKNOWN request passes (a request older than
  *     the buffer is still the CLI's to answer), and so does a helper card's
  *     DERIVED `ended` (a guessed close — the CLI decides).
+ *   · A QUESTION STANDS WITHOUT ITS CARD (B-54e3 unit 6): an ask held with no
+ *     card (its helper's call is not in the list) is filed, answered and judged
+ *     as one on a card (`helperAskAt`); and WHAT BECAME OF REQUEST X is kept
+ *     after its card has gone (`ends`: the last KEPT_ENDS_MAX requests seen
+ *     waiting and settled here, or answered through here) — a second reply to a
+ *     settled question says settled, and writes nothing. A request nobody here
+ *     ever saw still passes, and one that waits again has no kept end: a
+ *     question never becomes unanswerable. The helpers' ends ride the session
+ *     meta beside the clocks, so an answered question read again after a restart
+ *     (the wrapper's ring keeps the ask, never our answer) is not a new one.
  *
  * State lives in a WeakMap keyed by the live session object (timers are a
  * statement about this process; the store is the durable half). Installed once
@@ -47,6 +57,9 @@ let syncAtRead = new WeakSet();   // B-44f3: the sessions whose sync waits for F
 let deps = null;               // { userTodos, sessionKeyFor, activeSessions, log, persistAskedAt }
 const perSession = new WeakMap(); // session → Map<requestId, {timer, filed}>
 const forgotten = new WeakSet();  // sessions the kill / exit path ended — a late sync files nothing
+const KEPT_ENDS_MAX = 100;        // B-54e3 unit 6: how many ends a conversation keeps, the oldest out first
+const ends = new WeakMap();       // session → Map<requestId, {state, call, helper}>: what became of the requests that waited here (state: a settled one of THE TABLE)
+const waited = new WeakMap();     // session → Map<requestId, {call, helper}>: the requests waiting at the last sync, main and helpers' — one that left has an end
 
 function install({ userTodos = null, sessionKeyFor = null, activeSessions = null, log = console, persistAskedAt = null } = {}) {
   deps = { userTodos, sessionKeyFor, activeSessions, log, persistAskedAt };
@@ -60,6 +73,67 @@ const helperAsksOf = (session) => {
   if (!mm || typeof mm.pendingAsks !== 'function') return [];
   try { return mm.pendingAsks().filter((a) => a.kind === 'helper'); } catch { return []; }
 };
+/** a helper's ask by its request id, wherever it stands — on its call's card, or held with none (B-54e3 unit 6) → {ask, card | null} | null */
+function helperAskAt(mm, requestId) {
+  const hit = mm && requestId != null && typeof mm.helperAskById === 'function' ? mm.helperAskById(requestId) : null;
+  if (hit) return hit;
+  const held = mm && requestId != null && typeof mm.heldAskById === 'function' ? mm.heldAskById(requestId) : null;
+  return held ? { ask: held, card: null } : null;
+}
+
+// ── WHAT BECAME OF REQUEST X (B-54e3 unit 6) ──
+/** the session meta's map as it was restored or last written: a number = that ask waits since then, `{state, call}` = its end */
+const savedOf = (session) => (session._helperAskedAt && typeof session._helperAskedAt === 'object' ? session._helperAskedAt : {});
+function endsOf(session) {
+  let m = ends.get(session);
+  if (!m) {
+    m = new Map();
+    for (const [rid, k] of Object.entries(savedOf(session))) if (k && typeof k === 'object' && H.ASK_STATES.includes(k.state) && !H.isWaiting(k.state)) m.set(rid, { state: k.state, call: k.call || null, helper: true });
+    ends.set(session, m);
+  }
+  return m;
+}
+function keepEnd(session, rid, { state, call = null, helper = false }) {
+  if (state == null || H.isWaiting(state)) return;
+  const m = endsOf(session);
+  m.delete(rid);
+  m.set(rid, { state, call, helper });
+  while (m.size > KEPT_ENDS_MAX) m.delete(m.keys().next().value);
+}
+const waitedOf = (session) => waited.get(session) || new Map(Object.entries(savedOf(session)).filter(([, at]) => Number.isFinite(at)).map(([rid]) => [rid, { call: null, helper: true }]));
+/** at every sync: a request that left the waiting list keeps its end — the state its card (or its held ask) has now, nothing when that is
+ *  not known; one that waits (again) has none. A rebuild in flight shows an answered ask waiting until its queue is drained: nothing is
+ *  taken back then. */
+function noteEnds(session) {
+  const now = new Map(H.chipAsksOf(session).map((a) => [String(a.requestId), { call: a.toolUseId || null, helper: a.kind === 'helper' }]));
+  for (const [rid, w] of waitedOf(session)) {
+    if (now.has(rid)) continue;
+    const hit = w.helper ? helperAskAt(session._normalizer, rid) : null;
+    keepEnd(session, rid, { ...w, ...(hit ? { call: hit.ask.toolUseId || null } : {}), state: stateHere(session, rid) });
+  }
+  if (!session._rebuildQueue) for (const rid of now.keys()) endsOf(session).delete(rid);
+  waited.set(session, now);
+}
+/** an answer was WRITTEN through this door: its end is kept at once — its echo may wait behind a rebuild. Only for a request known here (its
+ *  card or held ask, or seen waiting): an id nobody saw may begin again with another process. Never throws. */
+function keepAnswered(session, requestId, known, approved) {
+  try {
+    const rid = String(requestId), w = waitedOf(session).get(rid) || null;
+    if (known == null && !w) return;
+    const hit = helperAskAt(session._normalizer, rid), after = stateHere(session, rid);
+    const state = after != null && !H.isWaiting(after) ? after : H.askTransition(H.ASK_INITIAL, approved ? 'press-allow' : 'press-deny').state;
+    keepEnd(session, rid, { state, call: hit ? hit.ask.toolUseId || null : (w && w.call) || null, helper: !!hit || !!(w && w.helper) });
+    if (perSession.has(session)) persistAskedAt(session, perSession.get(session));
+  } catch (e) { deps?.log?.warn?.(`[helper-ask] the answer's end not kept — ${e && e.message}`); }
+}
+/** AFTER A RESTART, BEFORE THE HISTORY IS READ (its manager was never handed the saved map: rebuildHistory does that): the waiting requests
+ *  the map names are not known here yet, so nothing is said of them — a live ask's sync neither closes their items nor drops their clocks */
+function notReadYet(session, live) {
+  const mm = session._normalizer;
+  if (!mm || mm._askedAt !== undefined) return new Map();
+  return new Map(Object.entries(savedOf(session)).filter(([rid, at]) => Number.isFinite(at) && !live.has(rid)));
+}
+
 const idOf = (session) => (session && session._webuiId) || null;
 function keyOf(session) {
   if (!deps || typeof deps.sessionKeyFor !== 'function') return null;
@@ -76,6 +150,9 @@ function fileItem(session, ask) {
     // paused)») IS its filing — a re-file would reopen it (the store reopens a closed copy), and a restart forgets `e.filed`
     const mine = (x) => x && x.action && it.action && x.action.type === it.action.type && String(x.action.requestId) === String(it.action.requestId);
     if (typeof userTodos.hiddenFor === 'function' && (userTodos.hiddenFor(key) || []).some(mine)) return true;
+    // B-54e3 unit 6: …and so does an OPEN one: an ask filed with no card («A helper …») has its helper's name once a card adopts it, and
+    // the store is idempotent by its words — after a restart the same request would be filed twice (main-asks' rule)
+    if (typeof userTodos.forSession === 'function' && (userTodos.forSession(key) || []).some(mine)) return true;
     userTodos.add(key, { ...it, origin: 'agent', by: 'agent', kind: 'action', urgency: 'high', sessionName: session.name || session.webuiName || null });
     log?.log?.(`[helper-ask] ${idOf(session)}: ${ask.label || 'a helper'} waits for approval (${ask.toolName}) — filed in For you`);
     return true;
@@ -92,21 +169,25 @@ function fileItem(session, ask) {
  *  request settled, the item was resolved while its twin still waited (the
  *  pointer gone, the helper blocked — round 1's M1 class). An item whose own
  *  request is gone is now RE-POINTED at a live twin with the same words and
- *  stays open; it is resolved only when no request with its words waits. */
+ *  stays open; it is resolved only when no request with its words waits.
+ *  B-54e3 unit 6: a twin adopted since has a name in its words now, the item
+ *  they shared has none — the twin is filed by its own words, then that item is
+ *  resolved. A request a history not read yet may still hold (`unread`) closes nothing. */
 function resolveItems(session, live, st = null, now = Date.now()) {
   const { userTodos, log } = deps || {};
   const key = keyOf(session);
   if (!userTodos || !key || typeof userTodos.forSession !== 'function') return 0;
   const waiting = live instanceof Map ? live : new Map([...(live || [])].map((rid) => [String(rid), null]));
+  const unread = forgotten.has(session) ? new Map() : notReadYet(session, waiting);
   const textOf = (ask) => { try { return H.inboxItemFor(ask, { label: ask.label || '' }).text; } catch { return null; } };
   let n = 0;
   for (const it of userTodos.forSession(key) || []) {
     const a = it && it.action;
-    if (!a || a.type !== 'helper-ask' || waiting.has(String(a.requestId))) continue;
-    const twin = [...waiting.values()].find((x) => x && textOf(x) === it.text);
+    if (!a || a.type !== 'helper-ask' || waiting.has(String(a.requestId)) || unread.has(String(a.requestId))) continue;
+    const twin = [...waiting.values()].find((x) => x && (textOf(x) === it.text || textOf({ ...x, label: '' }) === it.text));
     if (twin && fileItem(session, twin)) {
       if (st) { const e = st.get(String(twin.requestId)) || { timer: null, filed: false, at: twin.at || now }; if (e.timer) { clearTimeout(e.timer); e.timer = null; } e.filed = true; st.set(String(twin.requestId), e); }
-      continue;
+      if (textOf(twin) === it.text) continue;
     }
     try { userTodos.setStatus(it.id, 'done', 'agent'); n++; } catch (e) { log?.warn?.(`[helper-ask] inbox item ${it.id} not resolved — ${e && e.message}`); }
   }
@@ -119,6 +200,7 @@ function resolveItems(session, live, st = null, now = Date.now()) {
 function sync(session, now = Date.now()) {
   if (!deps || !session || forgotten.has(session)) return;
   try {
+    noteEnds(session);   // B-54e3 unit 6
     const asks = helperAsksOf(session);
     const live = new Map(asks.map((a) => [String(a.requestId), a]));
     const st = perSession.get(session) || new Map();
@@ -160,11 +242,15 @@ function sync(session, now = Date.now()) {
  *  ask's first-seen instant rides the session meta (`helperAskedAt`, beside
  *  `taskRecords`) — a rebuild stamps the ask with it, so an ask already 60 s
  *  old at boot is filed by the first sync instead of waiting another minute.
- *  Written only when the map changed. */
+ *  Written only when the map changed. B-54e3 unit 6: beside the numbers, the
+ *  helpers' kept ends as `{state, call}`, and the manager is handed the map it
+ *  judges a record read again by (one it was never handed waits for its
+ *  history's rebuild, which hands it). */
 function persistAskedAt(session, st) {
   if (!deps || typeof deps.persistAskedAt !== 'function') return;
-  const map = {};
+  const unread = notReadYet(session, st), map = Object.fromEntries(unread);
   for (const [rid, e] of st) if (e && Number.isFinite(e.at) && e.at > 0) map[rid] = e.at;
+  for (const [rid, k] of endsOf(session)) if (k.helper) map[rid] = { state: k.state, call: k.call };
   // verify r4: the "changed?" key is ORDER-INSENSITIVE — the live map is inserted in arrival order,
   // the rebuilt one in the pending list's order (by `at`, then card index), so two asks that
   // arrived in one tick swapped places after a restart and every boot wrote an unchanged map
@@ -176,6 +262,7 @@ function persistAskedAt(session, st) {
   if (prevKey === key) { session._helperAskedAtKey = key; return; }
   session._helperAskedAtKey = key;
   session._helperAskedAt = map;
+  if (!unread.size && session._normalizer && typeof session._normalizer.setHelperAskedAt === 'function') session._normalizer.setHelperAskedAt(map);
   try { deps.persistAskedAt(session, map); } catch (e) { deps.log?.warn?.(`[helper-ask] askedAt not persisted — ${e && e.message}`); }
 }
 
@@ -209,15 +296,24 @@ function forget(session) {
  *  resolution (`asked` while it waits; a census word that is no table state —
  *  `stopped` — by its result event: `allowed`); null when the request is UNKNOWN here
  *  (then the CLI decides — an answer for a request older than the buffer must
- *  still reach it). Never throws. */
+ *  still reach it). Never throws.
+ *  B-54e3 unit 6: what the cards (and the asks held with none) say, `stateHere`,
+ *  comes first; a request they do not know, or still show waiting while a rebuild
+ *  holds its answer's echo back, is judged by its kept end. */
 const mainCardState = (w) => (H.ASK_STATES.includes(w) ? w : Object.prototype.hasOwnProperty.call(H.RESULT_EVENT_OF, w) ? H.askTransition(H.ASK_INITIAL, H.RESULT_EVENT_OF[w]).state : null);
 function settledState(session, requestId) {
   if (!session || requestId == null) return null;
+  const here = stateHere(session, requestId);
+  if (here != null && !(H.isWaiting(here) && session._rebuildQueue)) return here;
+  const kept = endsOf(session).get(String(requestId));
+  return kept ? kept.state : here;
+}
+function stateHere(session, requestId) {
   const mm = session._normalizer;
   if (!mm) return null;
   const rid = String(requestId);
   try {
-    const hit = typeof mm.helperAskById === 'function' ? mm.helperAskById(rid) : null;
+    const hit = helperAskAt(mm, rid);
     if (hit) return H.askState(hit.ask, hit.card);
     const list = Array.isArray(mm.messages) ? mm.messages : [];
     for (let i = list.length - 1; i >= 0; i--) {
@@ -248,9 +344,8 @@ function recordOf(session, requestId) {
   };
   try {
     const mm = session._normalizer;
-    const hit = mm && typeof mm.helperAskById === 'function' ? mm.helperAskById(rid) : null;
+    const hit = helperAskAt(mm, rid);
     if (hit) return shape(hit.ask);
-    if (mm && mm._helperOrphans) for (const list of mm._helperOrphans.values()) { const a = (list || []).find((x) => x && x.requestId === rid); if (a) return shape(a); }
     const p = inCards(mm);
     if (p) return shape(p);
     if (session._subNormalizers) for (const sub of session._subNormalizers.values()) { const q = inCards(sub); if (q) return shape(q); }
@@ -286,22 +381,23 @@ function answerFrame(data, { activeSessions = deps && deps.activeSessions, adapt
   if (!shaped.ok) { const words = `This answer was not sent: ${shaped.why}. Nothing was sent.`; return { ok: false, code: 'permission-mismatch', state: v.state, words, why: words }; }
   const res = answerPermission(target.session, shaped.data, { adapterRegistry, feedLive });
   if (!res || !res.ok) { const words = `This answer did not reach the agent: ${(res && res.why) || 'no running session holds this request'}. Nothing was sent.`; return { ok: false, code: 'permission-unrouted', state: 'unrouted', words, why: words }; }
+  keepAnswered(target.session, data.requestId, state, !!shaped.data.approved);   // B-54e3 unit 6: a second reply says settled from here on, its card there or not
   return { ok: true, state: v.state, payload: res.payload };
 }
 
 /** Does this live session know the request — a helper's ask on its parent
- *  card, an ORPHAN ask (no card adopted it yet), a main card, or a card in one
- *  of its helper views (verify r2)? The view-id rung of `sessionForAnswer`
+ *  card, an ORPHAN ask (no card adopted it yet), one whose end is kept (its
+ *  card has gone: a late reply from a View Log hears «settled»), a main card, or
+ *  a card in one of its helper views (verify r2)? The view-id rung of `sessionForAnswer`
  *  routes only a request the session knows. */
+const knowsHelperAsk = (session, rid) => !!helperAskAt(session._normalizer, rid) || !!endsOf(session).get(rid)?.helper;   // a helper's ids are the CLI's own random ones; a main ask's may begin again with a process
 function knowsRequest(session, requestId) {
   if (!session || requestId == null) return false;
   const rid = String(requestId);
   const hasCard = (mm) => !!mm && Array.isArray(mm.messages) && mm.messages.some((m) => m && m.permission && m.permission.requestId != null && String(m.permission.requestId) === rid);
   try {
     const mm = session._normalizer;
-    if (mm && typeof mm.helperAskById === 'function' && mm.helperAskById(rid)) return true;
-    if (mm && mm._helperOrphans) for (const list of mm._helperOrphans.values()) if ((list || []).some((a) => a && a.requestId === rid)) return true;
-    if (hasCard(mm)) return true;
+    if (knowsHelperAsk(session, rid) || hasCard(mm)) return true;
     if (session._subNormalizers) for (const sub of session._subNormalizers.values()) if (hasCard(sub)) return true;
   } catch { }
   return false;
@@ -325,9 +421,7 @@ function sessionForAnswer(data, activeSessions = deps && deps.activeSessions) {
   for (const [id, s] of activeSessions) {
     if (!s) continue;
     const requestIds = new Set();
-    const mm = s._normalizer;
-    const hit = mm && typeof mm.helperAskById === 'function' && data.requestId != null ? mm.helperAskById(data.requestId) : null;
-    if (hit) requestIds.add(String(data.requestId));
+    if (data.requestId != null && knowsHelperAsk(s, String(data.requestId))) requestIds.add(String(data.requestId));
     const subIds = new Set();
     if (s._subNormalizers) for (const k of s._subNormalizers.keys()) subIds.add('sub-' + k);
     list.push({ id, requestIds, subIds });

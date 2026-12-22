@@ -141,8 +141,9 @@ function factsOf(session, msgId, by) {
 
 /** THE RECORDS REACH BACK TO THE CONVERSATION'S START (r1247): its history is loaded and its normalizer says its records began
  *  at the start — born in this hub (src/ws-create.js), or rebuilt from a transcript read from its first byte (normalizers.js
- *  rebuildHistory `fromStart`, the session store's span) */
-const wholeOf = (session) => !!session && session._historyLoaded === true && !!session._normalizer && session._normalizer.recordsFromStart === true;
+ *  rebuildHistory `fromStart`, the session store's span). B-54e3 unit 6: not once a HEAD IS CUT (src/message-window.js `_headCut`): what the
+ *  cards above the cut edited is not in this list any more, so an earlier edit is «not known», never «none» */
+const wholeOf = (session) => !!session && session._historyLoaded === true && !!session._normalizer && session._normalizer.recordsFromStart === true && !(session._normalizer._headCut > 0);
 /** the conversation's CLI version as its init said it (cli-caps' spelling) — null when none was said */
 const cliOf = (session) => { const n = session && session._normalizer; try { return cliVersionOf(n && typeof n._harnessVersion === 'function' ? n._harnessVersion() : null); } catch { return null; } };
 /** the conversation's OWN init's skills (r1332 (6): a name there is a helper whatever the table says) — as the init said them

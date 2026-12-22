@@ -333,6 +333,15 @@ console.log('— ⑥ whole records, the version');
   const rt = await D.filesConfirmOf({ session: tail.session, msgId: tail.pid, by: HUMAN, ...KA, stat: stat(MT) });
   ok(rt.ok && rt.default === 'conversation' && rt.files.length === 1 && rt.files.every((x) => x.state === 'unknown' && x.why === 'records-cut'),
     '⑥ records that do not reach back to the conversation\'s start (a history rebuilt from a transcript\'s tail): every file could not be checked, «the conversation only» drawn (r1247)', rt);
+  // B-54e3 unit 6: A HEAD IS CUT (the history window lets the oldest cards go: src/message-window.js `_headCut` counts them; no code cuts
+  // yet, so the count is set here) — what stood above the cut may have edited the file: «not known», never «no earlier edit»
+  const cutOf = async (door, n) => { const c = conv({ answers: [DRY()] }); c.mm._headCut = n; return door.filesConfirmOf({ session: c.session, msgId: c.pid, by: HUMAN, ...KA, stat: stat(MT) }); };
+  const cut0 = await cutOf(D, 0), cut3 = await cutOf(D, 3);
+  ok(cut0.ok && cut0.default === 'both' && cut0.files[0].state === 'same' && cut3.ok && cut3.default === 'conversation' && cut3.files.length === 1 && cut3.files.every((x) => x.state === 'unknown' && x.why === 'records-cut'),
+    '⑥ a conversation whole from its birth, its oldest cards let go since: every file could not be checked, «the conversation only» drawn; with nothing let go, as before', { cut0, cut3 });
+  const cutBlind = M.load('src/server/rewind-files-door.js', anchored(SRC, ' && !(session._normalizer._headCut > 0);', ';', 'whole over a cut head'), 'cut-blind');
+  const cutB = await cutOf(cutBlind, 3);
+  ok(cutB.ok && cutB.default === 'both' && cutB.files[0].state === 'same', '⑥ RED CONTROL: a door blind to the cut calls the file unchanged and preselects «both»', cutB);
   const rbc = conv({ answers: ['silent'] });
   const pending = D.filesConfirmOf({ session: rbc.session, msgId: rbc.pid, by: HUMAN, ...KA, stat: stat(MT) });
   const dryId = rbc.sent()[0] && rbc.sent()[0].request_id;
