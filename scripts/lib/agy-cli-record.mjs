@@ -74,12 +74,13 @@ export function linkLeft(text, raw = '') {
   return linkSecrets(raw).some((v) => text.includes(v)) ? 'a value the link carried' : null;
 }
 
-const NOBODY = /^(?:root|user|localhost)$/i;   // a name that says no one
+const NOBODY = /^(?:root|user|localhost|agy|result)$/i;   // a name that says no one, or a word the program's own lines hold (hidden, a true record would read false)
 /** what no record may name, each with its stand-in: the scratch home, the program's place, the person's own folders, then the machine's and
- *  the person's names — a name of ANY length, where it stands as a word (a flag's own name is never touched) */
+ *  the person's names, the longest first (one may be the beginning of the other: its rest would stay) — a name of ANY length, where it
+ *  stands as a word (a flag's own name is never touched) */
 export function hiddenOf({ scratch = '', program = '', homes = [], machine = '', user = '' }) {
   const word = (name) => new RegExp(`(?<!(?:^|[\\s[(,|])--?[\\w-]*)(?<![A-Za-z0-9])${name.replace(/[^\w]/g, '\\$&')}(?![A-Za-z0-9])`, 'gm');
-  const names = [[machine, '<machine>'], [String(machine).split('.')[0], '<machine>'], [user, '<user>']].filter(([n]) => n && !NOBODY.test(n)).map(([n, to]) => [word(String(n)), to]);
+  const names = [[machine, '<machine>'], [String(machine).split('.')[0], '<machine>'], [user, '<user>']].filter(([n]) => n && !NOBODY.test(n)).sort(([a], [b]) => b.length - a.length).map(([n, to]) => [word(String(n)), to]);
   const places = [[scratch, '<home>'], [program, '<agy>'], ...homes.map((h) => [h, '<their home>'])].filter(([p]) => p && p !== '/');
   return places.sort(([a], [b]) => b.length - a.length).concat(names);   // the longest place first: a folder inside another keeps its own stand-in
 }
