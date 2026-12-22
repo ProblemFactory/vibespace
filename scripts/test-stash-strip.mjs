@@ -966,6 +966,7 @@ const ends = (ctx) => Array.from({ length: 6 }, (_, i) => ctx.includes(`END-${i}
   const memFile = path.join(dir, SH.DELIVERED_FILE);
   fs.writeFileSync(memFile, JSON.stringify({ 'ho-junk': { cid: 'c', text: 't', msg: [], jobs: [], at: 'yesterday' }, 'ho-old': { cid: 'c', text: 't', msg: [], jobs: [], at: Date.now() - 48 * 3600e3 }, 'ho-live': { cid: 'c', text: 't', msg: [{ text: 'x' }], jobs: [], at: Date.now() } }));
   const v1 = SH.create({ activeSessions: new Map(), getDeliver: () => null, getJobs: () => null, dataDir: dir, log: L });
+  for (const end = Date.now() + 5000; v1._delivered.has('ho-old') && Date.now() < end;) await sleep(5);   // B-574d: a record past its day is asked once (at 0 ms) before it is forgotten
   ok([...v1._delivered.keys()].join() === 'ho-live' && Object.keys(JSON.parse(memOnDisk(memFile))).join() === 'ho-live', 'load: a record with a junk instant is dropped (was: never older than the TTL\'s cut, it lived until the count bound), a 48 h one forgotten, the live one kept — and the file rewritten');
   const obj = {}; for (let i = 0; i < 50; i++) obj['ho-live-' + i] = { cid: 'c', text: 't' + i, msg: [{ text: 'x' }], jobs: [], at: Date.now() - 50 + i }; for (let i = 0; i < 5; i++) obj['ho-spent-' + i] = { cid: 'c', text: 's' + i, msg: [], jobs: [], at: Date.now(), restored: 2 }; obj['ho-new'] = { cid: 'c', text: 'n', msg: [], jobs: [], at: Date.now() };
   fs.writeFileSync(memFile, JSON.stringify(obj));
@@ -1967,8 +1968,8 @@ console.log('⑤ negative controls (patched scratch copies)');
     for (let i = 0; i < 30; i++) R15.deliver.stashFor(R15.CID, { source: 'agent', kind: 'peer', fromName: 'Bo', text: 'new-' + i });
     const claimedLeft = R15.deliver.claimedCount(R15.CID);
     R15.release(); const r15 = await q15;
-    ok(claimedLeft === 0 && gateOf(r15.ok) && r15.delivered === 0 && gateOf(/old-4/.test(R15.posts[0])) && R15.view._delivered.get(r15.id).msg.length === 0 && S.handedOverWords(r15, tEn) === 'Handed over 0 waiting notice(s)',
-      'CONTROL the cap over the whole store: 30 arrivals evict the 5 claimed entries, the frame carried them, the press says "Handed over 0", the record keeps no originals (②c/②e can go red)', { claimedLeft, r15 });
+    ok(claimedLeft === 0 && gateOf(r15.ok) && r15.delivered === 0 && gateOf(/old-4/.test(R15.posts[0])) && R15.view._delivered.get(r15.id).msg.length === 5 && S.handedOverWords(r15, tEn) === 'Handed over 0 waiting notice(s)',
+      'CONTROL the cap over the whole store: 30 arrivals evict the 5 claimed entries, the frame carried them, the press says "Handed over 0" while the record, made before the drain, names the five (②c/②e can go red)', { claimedLeft, r15 });
   }
   // ②c THE .195 MERGE — lane channel-withdraw's `evicted` event rides THIS cap and nothing else: the entries it carries
   // are the ones the cap dropped (the oldest UNCLAIMED), never one a hand-over is carrying; a restore trims nothing and

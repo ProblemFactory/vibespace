@@ -982,11 +982,12 @@ await (async () => {
   // B-574d (主开发 r15056): the memory is the store writer's — a leg reads its file once what was handed LANDED (a fact, bounded)
   const memDown = async (f) => { const W = require(path.join(REPO, 'src/store-writer.js')).storeWriter(); if (W.pending(f)) await W.durable(f, { timeoutMs: 5000 }); };
   // THE CENSUS CURE (主开发 19:44Z, the last hunt's finding 11): the drained job notices are NOT on disk (the held writer) ⇒ the hand-over's
-  // reply says so (finishes-on-landing, after its bound) — never «delivered» over a drain a kill would undo. Since r15056 its RECORD OF
+  // reply says so, as a fact after its bound (`drainOnDisk: false`) — never as `notOnDisk` (主开发 r15167): the page's words for that say a
+  // restart undoes the act, and none does. Since r15056 its RECORD OF
   // DELIVERY is on disk first (it was written at that landing): a kill now leaves the claimed notices in their file and the record beside
   // them, and the next start takes them out (test-delivery-record D7)
   const memAtReply = mem();
-  ok(gateOf(ho.ok) && ho.notOnDisk === true && ho.code === 'finishes-on-landing' && Object.keys(memAtReply).length === 1 && (Object.values(memAtReply)[0].jobs || []).length === 1, 'FINDING 11: a hand-over whose drained job notices are not on disk says finishes-on-landing — its record of delivery, naming them, is on disk already', { ho, memAtReply });
+  ok(gateOf(ho.ok) && ho.drainOnDisk === false && !('notOnDisk' in ho) && !('code' in ho) && Object.keys(memAtReply).length === 1 && (Object.values(memAtReply)[0].jobs || []).length === 1, 'FINDING 11: a hand-over whose drained job notices are not on disk says so as a fact (drainOnDisk false) and asks the page for no words — its record of delivery, naming them, is on disk already', { ho, memAtReply });
   const back = view.restoreHandedOver(R.cid, R.posts[R.posts.length - 1], { kind: 'notification' });
   await memDown(memFile);
   const rec0 = Object.values(mem())[0] || {};

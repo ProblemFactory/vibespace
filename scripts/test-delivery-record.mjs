@@ -8,7 +8,9 @@
 //   D6 the record's write held by its storage after the post: the three waiting messages stay CLAIMED, on disk and in memory, the loop
 //      turns, a typed turn's drain takes none, a second press is refused; the record lands, then they leave. RED: the drain not waiting
 //   D7 A KILL AT EACH STEP (the files as they stand, a new process over them): the record not landed — the messages wait again, once each;
-//      the record landed, the list's and the jobs' drains not — taken out, never told again. RED: the start without the rule (told again)
+//      the record landed, the list's and the jobs' drains not — taken out, never told again. RED: the start without the rule (told again).
+//      Entries that had no id of their own (an older file's, the wait watch's keyed one) leave with the rest: the claim gives them one. RED:
+//      the claim without it — told again
 //   D8 the frame handed back WHILE the hand-over waits for its record: the originals wait again, on disk, none lost, not posted again by
 //      itself. RED: the drain after the wait whatever came back — in neither file
 //   D9 a restore landed in the list, its mark not yet in the record, a kill: the record still names messages that wait and were never told —
@@ -18,7 +20,9 @@
 //   D11 the start asks a record older than its 24 h before it forgets it, and takes entries a gate keeps back now. REDS: forgotten first; the
 //      gated view — told twice
 //   D12 a notice taken from the park: a kill before the park let go lists it once more as «may have landed» (stated); handed back inside the
-//      wait it waits once, in one place
+//      wait it waits once, in one place — also when the park's leave did not land before a kill. RED: put back without the park's id — twice
+//   D13 the memory's own file unread at a start: what it shows delivered waits, nothing lost; at its lift it leaves. RED: not asked at the lift
+//   C1 the channels engine is told exactly what a hand-over drained, once. RED: not told — the row's «last wake held» would stand
 //   J8 (r15056 (6) over this engine) a record shows a job notice delivered, its file still holds that hand-over's claim: taken out when the engine
 //      reads, the notice beside it stays. RED: the rule asked at the start alone — told again
 //   J9 the notices' file unread at the start, the records read: the told notice leaves at that file's lift. RED: asked at the records' read alone
@@ -61,7 +65,7 @@ const cidOf = (n) => `bbbbbbbb-0000-4000-8000-${String(n).padStart(12, '0')}`;
 let seq = 0;
 const dirOf = (tag) => { const d = path.join(ROOT, `${tag}-${++seq}`); fs.mkdirSync(d, { recursive: true }); return d; };
 /** one process's delivery over `dataDir` (the REAL modules, or copies): the list, the park and the hand-over memory */
-function rig(dataDir, { D = DELIVER, S = SH, claimLandMs = undefined, graceMs = undefined, jobs = false, onPost = null } = {}) {   // jobs: the REAL jobs store beside them, its notices read as a start reads them; onPost: a fault placed at the instant of the post
+function rig(dataDir, { D = DELIVER, S = SH, claimLandMs = undefined, graceMs = undefined, jobs = false, onPost = null, channels = null } = {}) {   // jobs: the REAL jobs store beside them, its notices read as a start reads them; onPost: a fault placed at the instant of the post; channels: a stand-in engine
   const c = { now: T0 };
   const writer = SWM.create({ workerPath: STAND.path, log: { warn: () => { }, log: () => { }, error: () => { } }, ...(graceMs ? { graceMs } : {}) });   // graceMs: the sync bound a third of it
   const retryClock = { now: () => c.now, setTimeout: () => ({}), clearTimeout: () => { } };
@@ -74,7 +78,7 @@ function rig(dataDir, { D = DELIVER, S = SH, claimLandMs = undefined, graceMs = 
   });
   const jm = jobs ? new JobManager({ dataDir, writer, log: (...a) => logs.push(a.join(' ')), broadcast: () => { }, notifyUser: () => ({ ok: true }), onStash: () => { }, deliverToConversation: async () => ({ ok: false }), peerReachable: () => false }) : null;
   if (jm) jm._loadNotifs();
-  const view = S.create({ activeSessions: sessions, getDeliver: () => deliver, getJobs: () => jm, getGroups: () => null, broadcastSessions: () => { }, renderMsgStash: AR.renderMsgStash, renderNotifStash: JM_MODEL.renderNotifStash, debounceMs: 5, ...(claimLandMs != null ? { claimLandMs } : {}), writer, handoverLandMs: 100, log: { log: (...a) => said.push(a.join(' ')), warn: (...a) => said.push(a.join(' ')) }, now: () => c.now, dataDir });
+  const view = S.create({ activeSessions: sessions, getDeliver: () => deliver, getJobs: () => jm, getGroups: () => null, getChannels: () => channels, broadcastSessions: () => { }, renderMsgStash: AR.renderMsgStash, renderNotifStash: JM_MODEL.renderNotifStash, debounceMs: 5, ...(claimLandMs != null ? { claimLandMs } : {}), writer, handoverLandMs: 100, log: { log: (...a) => said.push(a.join(' ')), warn: (...a) => said.push(a.join(' ')) }, now: () => c.now, dataDir });
   deliver.registerFrameRestorer((cid, text, meta) => view.restoreHandedOver(cid, text, meta));
   const goLive = (cid) => { live.add(cid); const s = { claudeSessionId: cid, backendSessionId: cid, mode: 'chat', backend: 'claude', name: 'live', _isStreaming: false }; sessions.set('w-' + cid, s); return s; };
   return { deliver, view, jm, posts, logs, said, goLive, c, writer, kill: () => { try { writer.stop(); } catch { } } };
@@ -126,6 +130,10 @@ const WAIT_REC = "      if (rec.msg.length || rec.jobs.length) await recordLande
 const BACK_REC = "      const back = !!rec.restored;\n";
 const RULE_START = "  if (delivered.size) schedule(() => takeOutAtReads(), 0);\n";
 const AT_READS = "    jm.afterRead(last, { notices: true });\n";
+const MINT = '{ sidOf(e); e.ho = tag; }';
+const PARK_SID = "...(e.id != null && String(e.id) ? { sid: `p-${String(e.id).slice(0, 80)}` } : {}),";
+const AT_LIFT = "    takeOutAtReads();   // B-574d: what the file's unrestored records name, before a kept frame gives originals back\n";
+const TELL_CHANNELS = "      noteChannelsHandedOver(cid, tookStashed);\n";
 const CLAIMED_REC = "    const claimed = (store, cid, id) => Array.isArray(store.releasedAtBoot) && store.releasedAtBoot.some((x) => x && x.cid === cid && Array.isArray(x.ids) && x.ids.includes(id));\n";
 /** THE FILES AS THEY STAND: a kill leaves exactly these (every one is whole: written beside and renamed) — a new process starts over the copy,
  *  and the first one goes on over its own folder without touching it */
@@ -189,6 +197,30 @@ console.log('D7 a kill at each step of a hand-over — with its record on disk n
   PLANTS.clear();
   const bx = await run(copyOf(SP, [[RULE_START, '  ' + MARK('D7') + '\n']], 'a start without the rule'), 'd7x', { hold: [STASH, NOTES] });
   redIf((PLANTS.get('D7') || 0) > 0, `the copy's start ran ${PLANTS.get('D7') || 0} time(s)`, bx.records === 1 && bx.next.list === '1,1,1' && bx.next.notes === 'jb-order1,jb-order2', `D7 RED CONTROL (a start without the rule): what the record shows delivered waits again (${bx.next.list}; ${bx.next.notes}) — told a second time`, bx);
+}
+{
+  // an older file's entry (no id in it), one filed now, and the wait watch's keyed entry (filed without an id) in one hand-over
+  const run = async (D, tag) => {
+    const dir = dirOf(tag), P = cidOf(49);
+    fs.writeFileSync(path.join(dir, STASH), JSON.stringify({ [P]: [{ source: 'agent', kind: 'peer', fromName: 'a made-up peer', text: 'a made-up bare 0', ts: T0 }] }));
+    const r = rig(dir, { D, graceMs: 600, onPost: () => STAND.holdUntil(STASH) });   // PLACED at the post: the claim is on disk already, the drain is not
+    let left = null, bare = null, h = null;
+    try {
+      r.deliver.stashFor(P, { source: 'agent', kind: 'peer', fromName: 'a made-up peer', text: 'a made-up bare 1' });
+      r.deliver.stashSlot(P, 'wait-watch', { source: 'agent', fromName: 'VibeSpace', text: 'a made-up bare 2' }, { set: ['a-member'] });
+      bare = r.deliver.stashEntries(P).filter((e) => e && !e.sid).length; r.goLive(P);
+      h = await r.view.handOver('w-' + P);
+      left = cut(dir, tag + '-cut');
+    } finally { STAND.unhold(STASH); kill(r); }
+    const rec = recs(left)[0] || {}, r2 = rig(left); await until(() => !!takenLine(r2), 200); await sleep(20);
+    const out = { ok: !!(h && h.ok), bare, named: (rec.msg || []).filter((m) => m && m.sid).length, disk: hoOnDisk(readJson(left, STASH), P), next: [0, 1, 2].map((i) => inList(r2, P, `a made-up bare ${i}`)).join(','), line: takenLine(r2) };
+    kill(r2); return out;
+  };
+  const e = await run(DELIVER, 'd7e');
+  ok(e.ok && e.bare === 2 && e.named === 3 && e.disk.stamped === 3 && e.next === '0,0,0' && /3 messages and 0 job notices/.test(e.line), `D7 ENTRIES WITH NO ID OF THEIR OWN (${e.bare} of 3: an older file's, the wait watch's): the claim gives each one, the record names all ${e.named}, and killed before the drain the next start takes out all three (${e.next})`, e);
+  PLANTS.clear();
+  const ex = await run(copyOf(DP, [[MINT, `{ ${MARK('D7e')}e.ho = tag; }`]], 'the claim without the id'), 'd7ex');
+  redIf((PLANTS.get('D7e') || 0) > 0, `the copy's claim ran ${PLANTS.get('D7e') || 0} time(s)`, ex.bare === 2 && ex.named === 1 && ex.next === '1,0,1', `D7 RED CONTROL (the claim without the id): the record cannot name two of them, and they wait again (${ex.next}) — told a second time`, ex);
 }
 
 console.log('D8 the frame handed back while the hand-over waits for its record — the originals wait again, none lost');
@@ -350,18 +382,19 @@ console.log('D11 the record at a start: one older than its day, and entries a ga
 console.log('D12 a notice a hand-over took from the retry park: killed with the record on disk it comes once more, listed as one that may have landed (the one exception, named in the kb); handed back inside the wait, it waits once and the park lets its copy go');
 {
   const PN = 'a made-up parked notice', EVERY = [STASH, PARK];
-  const run = async (tag, { back }) => {
+  const run = async (tag, { back, parkHeld = false, S = SH }) => {   // parkHeld: the park's leave held by its storage at the kill
     const dir = dirOf(tag), P = cidOf(48);
     fs.writeFileSync(path.join(dir, PARK), JSON.stringify({ [P]: [{ id: 'rt-order-2', cid: P, text: PN, fromName: 'Background Work · job', kind: 'notification', spendReason: 'job-notification', producer: 'test', firstAt: T0, attempts: [{ at: T0, reason: 'timeout' }], nextAt: T0 + 3600e3, retries: 0 }] }));
-    const hold = back ? [MEMO] : EVERY, r = rig(dir, { graceMs: 600, onPost: () => { for (const f of hold) STAND.holdUntil(f); } });
+    const hold = back ? [MEMO] : EVERY, r = rig(dir, { S, graceMs: 600, onPost: () => { for (const f of hold) STAND.holdUntil(f); } });
     let left = null, o = null;
     try {
       r.goLive(P); STAND.clearApplied(MEMO);
       const p = r.view.handOver('w-' + P); p.catch(() => { });
       if (back) {
         await until(() => STAND.applied(MEMO).includes('hold'));
+        if (parkHeld) { hold.push(PARK); STAND.holdUntil(PARK); }
         const k = r.view.restoreHandedOver(P, r.posts[0].text, { kind: null });
-        STAND.unhold(MEMO); const h = await p; await landed(r); await r.view.whenMemoryOnDisk({ timeoutMs: 5000 });
+        STAND.unhold(MEMO); const h = await p; if (parkHeld) await r.deliver.whenStashOnDisk({ timeoutMs: 5000 }); else await landed(r); await r.view.whenMemoryOnDisk({ timeoutMs: 5000 });
         o = { k, cameBack: !!(h && h.cameBack), waits: inList(r, P, PN), park: r.deliver.retryCount(P) };
       } else { const h = await p; o = { ok: !!(h && h.ok), records: recs(dir).length }; }
       left = cut(dir, tag + '-cut');
@@ -375,6 +408,51 @@ console.log('D12 a notice a hand-over took from the retry park: killed with the 
   ok(a.ok && a.records === 1 && a.claimed === 1 && a.posted === 1 && a.next === 1 && a.nextPosts === 0 && a.nextPark === 0 && a.said, `D12 KILLED BEFORE THE PARK LET ITS COPY GO (${a.claimed} claimed there, the record on disk): the next start lists it ONCE as one that may have landed (${a.next}), and posts nothing (${a.nextPosts})`, a);
   const b = await run('d12b', { back: true });
   ok(b.k === 1 && b.cameBack && b.waits === 1 && b.park === 0 && b.claimed === 0 && b.next === 1 && b.nextPosts === 0, `D12 HANDED BACK INSIDE THE WAIT: it waits once (${b.waits}), the park holds no copy (${b.park}); at the next start once (${b.next})`, b);
+  const c = await run('d12c', { back: true, parkHeld: true });
+  ok(c.k === 1 && c.cameBack && c.waits === 1 && c.claimed === 1 && c.next === 1 && c.nextPosts === 0 && c.nextPark === 0, `D12 …AND KILLED BEFORE THE PARK's LEAVE LANDED (the list holds it, the park's file still ${c.claimed}): one message, one id — it waits once at the next start (${c.next}), the park's copy taken as the list's (${c.nextPark} left)`, c);
+  PLANTS.clear();
+  const cx = await run('d12cx', { back: true, parkHeld: true, S: copyOf(SP, [[PARK_SID, `...(${MARK('D12c').replace(/; $/, '')}, {}),`]], 'the park\'s copy put back without its id') });
+  redIf((PLANTS.get('D12c') || 0) > 0, `the copy's record ran ${PLANTS.get('D12c') || 0} time(s)`, cx.claimed === 1 && cx.next === 2, `D12 RED CONTROL (put back without the park's id): the same message waits ${cx.next} times at the next start`, cx);
+}
+
+console.log('D13 the memory of delivered hand-overs cannot be read at a start — what it shows delivered waits (nothing lost), and leaves at the memory\'s lift');
+{
+  const run = async (S, tag) => {
+    const dir = dirOf(tag), P = cidOf(50), msg = [0, 1, 2].map((i) => ({ source: 'agent', kind: 'peer', fromName: 'a made-up peer', text: `a made-up unread ${i}`, ts: T0 + i, sid: `s-unread-${i}` }));
+    fs.writeFileSync(path.join(dir, STASH), JSON.stringify({ [P]: [...msg.map((e) => ({ ...e, ho: 'ho-unread-1' })), { source: 'agent', kind: 'peer', fromName: 'a made-up peer', text: 'a made-up unread 3', ts: T0 + 3, sid: 's-unread-3' }] }));
+    fs.writeFileSync(path.join(dir, MEMO), JSON.stringify({ 'ho-unread-1': { cid: P, at: T0, text: 'a frame (hand-over ho-unread-1)', msg, jobs: [] } }));
+    const waiting = (r) => [0, 1, 2, 3].map((i) => inList(r, P, `a made-up unread ${i}`)).join(',');
+    const pr = placeRead(path.join(dir, MEMO)); let r = null; try { r = rig(dir, { S }); } finally { pr.restore(); }
+    await windowTurns();
+    const o = { held: !!r.view.memoryHeld(), then: waiting(r), saidThen: !!takenLine(r) };
+    await r.view.memoryReadAgain(); await windowTurns();   // its own read again, asked now
+    Object.assign(o, { heldAfter: !!r.view.memoryHeld(), after: waiting(r), line: takenLine(r) });
+    kill(r); return o;
+  };
+  const d13 = await run(SH, 'd13');
+  ok(d13.held && d13.then === '1,1,1,1' && !d13.saidThen && !d13.heldAfter && d13.after === '0,0,0,1' && /3 messages and 0 job notices/.test(d13.line), `D13 THE MEMORY UNREAD: every message waits (${d13.then}), none is taken by a proof nobody read; at the memory's lift the three it shows delivered leave, the one beside them waits on (${d13.after})`, d13);
+  PLANTS.clear();
+  const d13x = await run(copyOf(SP, [[AT_LIFT, '    ' + MARK('D13') + '\n']], 'the rule not asked at the memory\'s lift'), 'd13x');
+  redIf((PLANTS.get('D13') || 0) > 0, `the copy's lift ran ${PLANTS.get('D13') || 0} time(s)`, d13x.held && !d13x.heldAfter && d13x.after === '1,1,1,1' && !d13x.line, `D13 RED CONTROL (not asked at the memory's lift): what was told waits on (${d13x.after}) — told a second time`, d13x);
+}
+
+console.log('C1 the channels engine is told exactly what a hand-over drained (a refused wake\'s block that reached the agent clears its row\'s «last wake held»)');
+{
+  const run = async (S, tag) => {
+    const dir = dirOf(tag), P = cidOf(51), told = [], channels = { noteHandedOver: async (cid, took) => { told.push({ cid, texts: (took || []).map((e) => e && e.text).join('|'), wakes: (took || []).filter((e) => e && e.about && e.about.wake).length }); return []; } };
+    const r = rig(dir, { S, channels, onPost: () => r.deliver.stashFor(P, { source: 'agent', kind: 'peer', fromName: 'a made-up peer', text: 'a made-up later one' }) });   // it arrives while the hand-over is on its way
+    try {
+      r.deliver.stashFor(P, { source: 'channel', kind: 'notification', fromName: 'a made-up channel', text: 'a made-up held block', about: { keys: ['made/up'], wake: true } });
+      r.deliver.stashFor(P, { source: 'agent', kind: 'peer', fromName: 'a made-up peer', text: 'a made-up peer line' }); r.goLive(P);
+      const h = await r.view.handOver('w-' + P); await r.deliver.whenStashOnDisk({ timeoutMs: 5000 });
+      return { ok: !!(h && h.ok), calls: told.length, first: told[0] || null, mine: !!told[0] && told[0].cid === P, waits: inList(r, P, 'a made-up later one') };
+    } finally { kill(r); }
+  };
+  const c1 = await run(SH, 'c1');
+  ok(c1.ok && c1.calls === 1 && c1.mine && c1.first.texts === 'a made-up held block|a made-up peer line' && c1.first.wakes === 1 && c1.waits === 1, `C1 told ${c1.calls} time, of the two it drained («${c1.first && c1.first.texts}»), never of the one that arrived meanwhile (it waits, ${c1.waits})`, c1);
+  PLANTS.clear();
+  const c1x = await run(copyOf(SP, [[TELL_CHANNELS, '      ' + MARK('C1') + '\n']], 'the engine not told'), 'c1x');
+  redIf((PLANTS.get('C1') || 0) > 0, `the copy's drain ran ${PLANTS.get('C1') || 0} time(s)`, c1x.ok && c1x.calls === 0, `C1 RED CONTROL (the engine not told): ${c1x.calls} calls — the row would go on saying «last wake held»`, c1x);
 }
 
 report();

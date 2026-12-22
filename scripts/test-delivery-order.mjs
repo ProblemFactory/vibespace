@@ -60,7 +60,7 @@
 //      (its end joins the job's log at that read); a job's alone waits; one that needs to know whether a person lets its job wake it waits
 //      too, asked once. RED: the first producer alone (it waits); a permission not read taken for «no» (refused for good); the log's line lost
 //   J7 (r15120) the engine's start FAILED before its read: a door that does not ask whether it is ready says it is down and why. RED: «ask again»
-// The record of delivery as the proof at a start (D6 to D12, J8, J9): scripts/test-delivery-record.mjs
+// The record of delivery as the proof at a start (D6 to D13, C1, J8, J9): scripts/test-delivery-record.mjs
 // SAID, NOT A LEG: a copy the list already DRAINED inside the park's window comes back once at every start while the park's write keeps
 // failing (r10072, named in the kb); an original a turn's own injection took from memory before a kill comes a second time (a duplicate, said)
 // Run: node scripts/test-delivery-order.mjs

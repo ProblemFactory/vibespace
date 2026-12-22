@@ -580,7 +580,7 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
 
     const mine = (Array.isArray(entries) ? entries : []).filter((e) => e && typeof e === 'object');
     const tag = id ? String(id) : 'ho';
-    for (const e of mine) e.ho = tag;
+    for (const e of mine) { sidOf(e); e.ho = tag; }   // B-574d (主开发 r15167): and its own id, where it had none (a keyed slot's entry, an older file's) — the record of delivery names it by that id, and a start takes out only what it can name
     // a claim write that FAILS (the .195 merge, withdraw's checklist ⑧) leaves the `ho` stamp in memory only: a crash
     // before the retry re-delivers at the next boot — a duplicate, never a loss — and is named here, never silent
     if (mine.length && !handStash()) log(`[deliver] ${cid}: the claim of hand-over ${tag} (${mine.length} entr${mine.length === 1 ? 'y' : 'ies'}) could not be written — held in memory; a crash before the retry re-delivers them`);

@@ -250,7 +250,7 @@ function create({ activeSessions, buffersDir = null, getDeliver = () => null, ge
     }
     const r = await handOver(wid, { auto: true });
     if (r && r.ok) log.log?.(`[stash] ${cid}: ${r.delivered} waiting notice(s) posted as a message after the turn ended (hand-over ${r.id}, lane ${r.lane || '?'}${r.held ? `, ${r.held} more held` : ''})`);
-    else log.log?.(`[stash] ${cid}: the armed hand-over after the turn end was not made — ${(r && r.code) || 'unknown'}: ${(r && r.error) || ''} (the notices keep waiting; the next prompt re-arms it)`);
+    else log.log?.(`[stash] ${cid}: the armed hand-over after the turn end was ${r && r.cameBack ? 'handed back' : 'not made'} — ${(r && r.code) || 'unknown'}: ${(r && r.error) || ''} (the notices keep waiting; the next prompt re-arms it)`);
   }
   { const d0 = getDeliver(); if (d0 && typeof d0.onTurnEnd === 'function') d0.onTurnEnd(async (cid) => { const a = typeof d0.takeArmedHandover === 'function' ? d0.takeArmedHandover(cid) : null; if (a) await runArmed(cid, a.why); }); }
 
@@ -546,7 +546,7 @@ function create({ activeSessions, buffersDir = null, getDeliver = () => null, ge
       if (id == null) break;
       const rec = delivered.get(id);
       delivered.delete(id); n++;
-      log.warn?.(`[stash] hand-over ${id} (${rec && rec.cid}, ${(rec && (rec.msg.length + rec.jobs.length)) || 0} originals) forgotten by the ${DELIVERED_MAX}-record bound — a frame handed back for it is kept as one notice`);
+      log.warn?.(`[stash] hand-over ${id} (${rec && rec.cid}, ${(rec && (rec.msg.length + rec.jobs.length)) || 0} originals) forgotten by the ${DELIVERED_MAX}-record bound — a frame handed back for it is kept as one notice${rec && !rec.restored && (!proofAsked || listHeld()) ? '; what it delivered may be told again (this start had not asked it yet)' : ''}`);
     }
     return n;
   }
@@ -796,8 +796,9 @@ function create({ activeSessions, buffersDir = null, getDeliver = () => null, ge
       // it they wait again (a repeat, free, never a loss). Past the bound (a stalled or refused write) the three let go all the same: they WERE
       // delivered, and a frame handed back is restored from memory — only a kill before the write lands leaves it one notice (recordLanded says it)
       // a parked entry leaves the park (its hold given back — this hand-over billed its own turn) and is remembered as
-      // a plain entry: a frame that comes back restores it as a WAITING notice, never as one still being retried
-      const parkedAsPlain = shownParked.map((v) => v._retry).filter(Boolean).map((e) => ({ source: 'agent', kind: e.kind, fromName: e.fromName || null, text: e.text, ts: e.firstAt, held: { kind: 'not-reachable', attempts: (e.attempts || []).length } }));
+      // a plain entry: a frame that comes back restores it as a WAITING notice, never as one still being retried. Its id is the one its fall
+      // into the list would give it (`p-<park id>`, r9915): the same message put back AND fallen after a kill stands in the list once
+      const parkedAsPlain = shownParked.map((v) => v._retry).filter(Boolean).map((e) => ({ source: 'agent', ...(e.id != null && String(e.id) ? { sid: `p-${String(e.id).slice(0, 80)}` } : {}), kind: e.kind, fromName: e.fromName || null, text: e.text, ts: e.firstAt, held: { kind: 'not-reachable', attempts: (e.attempts || []).length } }));
       // the exact frame the ladder wrote (headed as a notification) — the wrapper echoes it verbatim, and equality is
       // what makes a frame OURS (verify r3: a tag alone is a string a peer can write)
       const rec = { cid, msg: [...parkedAsPlain, ...shownStashed], jobs: jobsText ? jobs.slice() : [], at: now(), text: vibespaceNoticeText(frame) };
@@ -826,8 +827,9 @@ function create({ activeSessions, buffersDir = null, getDeliver = () => null, ge
       const tookJobs = jobsText && jm ? jm.drainNotifs(cid, new Set(jobs)) : [];
       const out = { ok: true, id, delivered: tookParked.length + tookStashed.length + tookJobs.length, held, lane: r.lane || null, steered: r.steered === true, remaining: S.summarize(entriesOf(cid)) };
       // THE HAND-OVER HOLDS ITS REPLY BEHIND THE JOBS' DRAIN'S LANDING (the census cure's hunt, finding 11 — 主开发 19:44Z): the job
-      // notices it drained are not on disk at the writer's bound ⇒ the reply waits for them (bounded); still not ⇒ the reply says so
-      // (finishes-on-landing). A kill before that landing hands nothing over again: the record of delivery is on disk already (above).
+      // notices it drained are not on disk at the writer's bound ⇒ the reply waits for them (bounded); still not ⇒ the reply says so, as a
+      // fact (`drainOnDisk: false`) and never as `notOnDisk` (主开发 r15167): the page's words for that say a restart undoes the act, and a
+      // restart hands nothing over again — the record of delivery is on disk already (above); nothing is left for the person to do.
       // The LIST's drain and the park's leave are handed (U3b, U4) and not waited for: the same record covers them
       if (tookJobs.length && tookJobs.landed === false && typeof jm.whenNotifsLanded === 'function') {
         // the writer's own bound answers; a timer of our own beside it (a writer that never answers a bound never holds the reply for good;
@@ -836,7 +838,7 @@ function create({ activeSessions, buffersDir = null, getDeliver = () => null, ge
         try { L = await Promise.race([jm.whenNotifsLanded({ timeoutMs: handoverLandMs }), new Promise((r) => { raceT = setTimeout(() => r({ landed: false }), handoverLandMs + 50); })]); }
         catch { L = { landed: false }; }
         finally { if (raceT) clearTimeout(raceT); }
-        if (!(L && L.landed)) { changed(); return { ...out, notOnDisk: true, code: 'finishes-on-landing' }; }
+        if (!(L && L.landed)) { changed(); return { ...out, drainOnDisk: false }; }
       }
       changed();
       return out;
@@ -853,7 +855,7 @@ function create({ activeSessions, buffersDir = null, getDeliver = () => null, ge
   async function recordLanded(cid, id) {
     let ok = false;
     try { ok = await whenMemoryOnDisk({ timeoutMs: claimLandMs }); } catch { ok = false; }
-    if (!ok && !memHeld()) log.warn?.(`[stash] ${cid}: the record of hand-over ${id} is not on disk within ${Math.round(claimLandMs / 100) / 10} s — held in memory, written by itself; what it delivered leaves the waiting lists all the same; a frame handed back after a crash before it lands is kept as one notice`);
+    if (!ok && !memHeld()) log.warn?.(`[stash] ${cid}: the record of hand-over ${id} ${memFailing ? `could not be written (${memFailing.code})` : `is not on disk within ${Math.round(claimLandMs / 100) / 10} s`} — held in memory, written by itself; what it delivered leaves the waiting lists all the same; a frame handed back after a crash before it lands is kept as one notice`);
     return ok;
   }
 
@@ -866,7 +868,8 @@ function create({ activeSessions, buffersDir = null, getDeliver = () => null, ge
     if (!prep || !prep.shownStashed || !prep.shownStashed.length || !d || typeof d.whenStashOnDisk !== 'function') return true;
     let ok = false;
     try { ok = await d.whenStashOnDisk({ timeoutMs: claimLandMs }); } catch { ok = false; }
-    if (!ok) { const k = prep.shownStashed.length; log.warn?.(`[stash] ${cid}: the claim of hand-over ${id} (${k} entr${k === 1 ? 'y' : 'ies'}) is not on disk within ${Math.round(claimLandMs / 100) / 10} s — held in memory, the post goes on; a crash before it lands re-delivers them`); }
+    if (!ok) { const k = prep.shownStashed.length, h = typeof d.stashHealth === 'function' ? d.stashHealth() : null;   // a write that FAILED is said as failed, never as late
+      log.warn?.(`[stash] ${cid}: the claim of hand-over ${id} (${k} entr${k === 1 ? 'y' : 'ies'}) ${h && h.since ? `could not be written (${h.code || h.error})` : `is not on disk within ${Math.round(claimLandMs / 100) / 10} s`} — held in memory, the post goes on; a crash before it lands re-delivers them`); }
     return ok;
   }
   async function handOverNow(s, cid, id, { auto = false, pressed = null } = {}) {

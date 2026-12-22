@@ -15,7 +15,7 @@
 //      RED: the release's write in place — on the loop at each act
 //   R4 the record held by its storage past the hand-over's bound (0.1 s here, 3 s in the hub): the hand-over answers delivered, said once
 //      with what it costs, and the record lands by itself after. RED: an unbounded wait — the hand-over waits the whole held write
-//   R5 the stop with a failure open: said once with what it costs, however often the view is closed
+//   R5 the stop with a failure open: said once with what it costs, however often the view is closed; the hand-over names the failed write as failed
 //   R6 a HELD memory (its file unreadable at the start): nothing written over it, nothing said of a failure, the hand-over never waits
 //   R7 (主开发 r6960) a frame's originals restored while BOTH writes are refused; the memory's refusal lifted, the writer lands the owed marks
 //      while the list still refuses; a new process on the same folder puts each original back once, its start's line counting three.
@@ -188,7 +188,8 @@ console.log('R5 the stop with a failure open');
   const r = rig();
   FAIL.add(MEMO);
   let r5 = null;
-  try { await handOver(r, 5); r.view.close(); r.view.close(); r5 = { stop: stops(r), line: (r.said.find((l) => /the stop came while/.test(l)) || '').slice(0, 260) }; } finally { r.kill(); FAIL.delete(MEMO); }
+  try { await handOver(r, 5); r.view.close(); r.view.close(); r5 = { stop: stops(r), failed: count(r, /the record of hand-over \S+ could not be written \(\w+\) — held in memory/), late: count(r, /the record of hand-over \S+ is not on disk within/), line: (r.said.find((l) => /the stop came while/.test(l)) || '').slice(0, 260) }; } finally { r.kill(); FAIL.delete(MEMO); }
+  ok(r5.failed === 1 && r5.late === 0, `R5 A FAILED WRITE IS SAID AS FAILED (${r5.failed}), never as late (${r5.late})`, r5);
   ok(r5.stop === 1 && /1 record lost with this stop unless its last write lands/.test(r5.line), `R5 THE STOP WITH A FAILURE OPEN: said once with what it costs (${r5.stop}, the view closed twice)`, r5);
 }
 
@@ -202,7 +203,7 @@ console.log('R6 a held memory writes nothing, says no failure, and holds no hand
     const held = !!r.view.memoryHeld();
     const { h } = await handOver(r, 6);
     const onDisk = await r.view.whenMemoryOnDisk({ timeoutMs: 200 });
-    const r6 = { held, ok: h.ok, onDisk, spell: spells(r), late: count(r, /the record of hand-over \S+ is not on disk within/), bytes: fs.readFileSync(path.join(dir, MEMO), 'utf8') };
+    const r6 = { held, ok: h.ok, onDisk, spell: spells(r), late: count(r, /the record of hand-over \S+ (is not on disk within|could not be written)/), bytes: fs.readFileSync(path.join(dir, MEMO), 'utf8') };
     ok(r6.held && r6.ok && r6.onDisk === false && r6.spell === 0 && r6.late === 0 && r6.bytes === '{}', `R6 A HELD MEMORY (unreadable at the start: ${r6.held}): the hand-over delivered (${r6.ok}), nothing written over the file, no failure said (${r6.spell} + ${r6.late})`, r6);
   } finally { r.kill(); }
 }

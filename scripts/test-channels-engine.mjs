@@ -168,10 +168,9 @@ function dayStartClock() {
   const again = await eng.noteHandedOver('cid-x', [{ source: 'channel', about: { keys: [`${A}/${C}`], wake: true } }]);
   ok(again.length === 0 && lastWake().lw.handedOverTo === 'cid-x', 'R4 …a second hand-over stamps nothing (the first one is the fact)');
   const src0 = (rel) => fs.readFileSync(path.join(REPO, rel), 'utf8');
-  const sh = src0('src/server/stash-handover.js');
-  ok(gateOf(/const tookStashed = shownStashed\.length \? d\.drainStash\(cid, new Set\(shownStashed\)\) : \[\];\n[^\n]*\n[^\n]*\n\s*try \{ const ch = getChannels\(\); if \(ch && typeof ch\.noteHandedOver === 'function'\) ch\.noteHandedOver\(cid, tookStashed\)/.test(sh))
-    && verdictOf(/getChannels: \(\) => \{ try \{ return channelsWiring\.channels; \} catch \{ return null; \} \}/.test(src0('server.js'))),
-    'R4 wiring: the hand-over tells the engine exactly what it drained (server.js hands it the channels engine)');
+  // (that the hand-over tells the engine exactly what it drained is run, not read: test-delivery-record C1 — B-574d)
+  ok(verdictOf(/getChannels: \(\) => \{ try \{ return channelsWiring\.channels; \} catch \{ return null; \} \}/.test(src0('server.js'))),
+    'R4 wiring: server.js hands the hand-over the channels engine');
 }
 
 // ── ① A TRANSIENT APPEND FAILURE COSTS A RE-READ, NEVER A SKIP ────────────
