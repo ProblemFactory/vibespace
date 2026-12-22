@@ -32,7 +32,12 @@
 //      absolute path (the CLI's own words after them stay); `positionOf` keeps it so, `positionText` shows a record stored
 //      before the cure clean, and the REAL recorder serves such a record clean (its one index parser). CONTROLS: each of the
 //      three roads planted back raw — red by name.
-// ~190 ms, scratch dirs only, no browser, no vendor call.
+//   ⑨ THE RECORDER'S LANE (B-574d «browser record», 主开发 r15237 (5) / r15249 (2) / r15260) through the REAL recorder, the disk of
+//      each world under the suite's hand (a call is held, refused, or costs a placed time): no synchronous write; the order on the
+//      disk; a waiting picture answered from its bytes by the route; the pictures' bound over all browsers; a refused picture; a line
+//      refused half way; the stop with steps waiting, with a disk that does not answer, inside its own five seconds; the slow line
+//      once; Forget and Delete with steps waiting; the size sweep and the index's rewrite beside the lane. Each with its red copy.
+// In-process, scratch dirs only, no browser, no vendor call.
 import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
@@ -178,6 +183,7 @@ const K1 = `s-a|${P1}`;
   const { fits, acts } = await flood(w1, K1);
   const all = tr1.list({ profileId: P1, limit: 1000 });
   const fitRows = all.filter(isFit);
+  await tr1.whenWritten();   // B-574d: the files are written by the recorder's lane, off the loop — read once it is done
   const files = filesOf(w1);
   const fitAfterFiles = files.filter((f) => /^tr-[0-9a-f]{12}-after/.test(f) && fitRows.some((e) => e.after && e.after.file === f));
   const fitBytes = fitRows.reduce((n, e) => n + T.entryFrameBytes(e), 0);
@@ -219,6 +225,7 @@ const K1 = `s-a|${P1}`;
   ok(gateOf(c) && c.n === undefined && c.lastAt === undefined, 'an agent action carries no n / lastAt');
   // the session's end marker counts agent actions only
   await w1.emit({ kind: 'detach', browserKey: KA, profileId: P1, sessionId: 's-a' });
+  await tr1.whenWritten();
   const ms = fs.readFileSync(path.join(w1.DATA, 'browser-trace', P1, BS.MARKERS_FILE), 'utf8').trim().split('\n').map((l) => JSON.parse(l));
   ok(ms[ms.length - 1].phase === 'end' && ms[ms.length - 1].count === 158, `the end marker counts the agent actions (158), never the fits (${ms[ms.length - 1].count})`);
 }
@@ -313,7 +320,7 @@ if (built) {
   ok(gateOf(pc.removeFrames.length) && pc.removeFrames[0].id === 'tr-0000000000a1', 'control (c): the copy takes the oldest session\'s agent frames before the fit frames (④ would be red)');
   // (d) a recorder that leaves the superseded after frame on disk
   const rsrc = read('src/server/browser-trace.js');
-  const d = editAnchor(rsrc, 'if (oldAfter && oldAfter !== keepFile) { try { fs.unlinkSync(path.join(dir, oldAfter)); } catch { /* gone already */ } }', '', "src/server/browser-trace.js");
+  const d = editAnchor(rsrc, "drop: oldAfter && oldAfter !== keepFile ? oldAfter : null", "drop: null", "src/server/browser-trace.js");
   ok(d !== rsrc, 'control (d) patched: the superseded after frame is not unlinked');
   const Rd = M.load('src/server/browser-trace.js', d, 'keep-superseded');
   const wd = world('wd');
@@ -322,6 +329,7 @@ if (built) {
   wd.reg.leases.push({ profileId: P1, browserKey: KA, sessionId: 's-a' });
   await wd.emit({ kind: 'attach', browserKey: KA, profileId: P1, sessionId: 's-a' });
   fit(wd, `s-a|${P1}`, 'd1', 900, 700); clock += 2 * SEC; fit(wd, `s-a|${P1}`, 'd2', 901, 700); clock += 2 * SEC; fit(wd, `s-a|${P1}`, 'd3', 902, 700);
+  await trd.whenWritten();
   const dj = filesOf(wd).filter((f) => f.endsWith('.jpg'));
   // the same three fits through the REAL recorder: one row, ONE frame file (a run that began before any frame has no before)
   const wr = world('wr');
@@ -330,6 +338,7 @@ if (built) {
   wr.reg.leases.push({ profileId: P1, browserKey: KA, sessionId: 's-a' });
   await wr.emit({ kind: 'attach', browserKey: KA, profileId: P1, sessionId: 's-a' });
   fit(wr, `s-a|${P1}`, 'd1', 900, 700); clock += 2 * SEC; fit(wr, `s-a|${P1}`, 'd2', 901, 700); clock += 2 * SEC; fit(wr, `s-a|${P1}`, 'd3', 902, 700);
+  await trr.whenWritten();
   const rj = filesOf(wr).filter((f) => f.endsWith('.jpg'));
   ok(trr.list({ profileId: P1 }).length === 1 && rj.length === 1 && trd.list({ profileId: P1 }).length === 1 && dj.length === 3, `control (d): the copy keeps one row but ${dj.length} frame files (the real recorder: ${rj.length}) — the superseded after frames stayed (③ would be red)`);
   trr.shutdown();
@@ -451,6 +460,347 @@ console.log('— ⑧ B-2449: the box probe\'s raw «Command failed: <path> --cdp
   ok(leaks(Ts.positionText(stored)), '⑧ CONTROL (the page shows the stored why as it stands): «Command failed: …» with the address and token on the page — red');
   const Rr = M.load('src/server/browser-trace.js', editAnchor(RSRC, 'e = T.cleanStoredEntry(e);', '', 'src/server/browser-trace.js'), 'b2449-raw-read');
   ok(leaks(served(Rr, 'w8x')), '⑧ CONTROL (the index read back as it stands): the stored token is served to the page — red');
+}
+
+// ═══ ⑨ B-574d (主开发 r15237 (5) / r15249 (2)): THE RECORDER'S LANE — no write on the hub's loop, one order on the disk, nothing lost ═══
+console.log('— ⑨ B-574d: a step\'s pictures, its file and its line are ONE job of one lane, off the loop: the order, the bytes in hand, the bound, what fails, the stop');
+{
+  // the disk of ONE world under the suite's hand (PLACED, never a clock): its asynchronous calls are noted, may WAIT (holds) or be REFUSED
+  // (refuses → a code); its synchronous writes are counted
+  const stage = (w) => {
+    const P = fs.promises, was = {}, wasS = {}, here = (f) => String(f).startsWith(w.DATA);
+    const st = { seen: [], sync: [], holds: null, refuses: null, before: null, waiting: [] };
+    for (const k of ['mkdir', 'writeFile', 'appendFile', 'unlink']) {
+      was[k] = P[k];
+      P[k] = async function (f, ...a) {
+        if (!here(f)) return was[k].call(P, f, ...a);
+        const n = path.basename(String(f)); st.seen.push(`${k} ${n}`);
+        if (st.before) st.before(k, n, a[0]);
+        if (st.holds && st.holds(k, n)) await new Promise((r) => st.waiting.push(r));
+        const no = st.refuses && st.refuses(k, n, f, a[0]);
+        if (no) throw Object.assign(new Error('a placed refusal'), { code: no });
+        return was[k].call(P, f, ...a);
+      };
+    }
+    for (const k of ['mkdirSync', 'writeFileSync', 'appendFileSync', 'unlinkSync']) { wasS[k] = fs[k]; fs[k] = function (f, ...a) { if (here(f)) { const n = path.basename(String(f)); st.sync.push(`${k} ${n}`); if (st.cost) st.cost(n); } return wasS[k].call(fs, f, ...a); }; }
+    st.one = () => { const r = st.waiting.shift(); if (r) r(); };
+    st.release = () => { st.holds = null; while (st.waiting.length) st.one(); };
+    st.off = () => { st.release(); Object.assign(P, was); Object.assign(fs, wasS); };
+    return st;
+  };
+  const J9 = (x) => JSON.stringify(x);
+  const until = async (fn, what) => { for (let i = 0; !fn(); i++) { if (i > 1500) throw new Error(`never came: ${what}`); await new Promise((r) => setTimeout(r, 10)); } };
+  const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+  const armed = async (name, Rmod, extra = {}) => {
+    const w = world(name), bc = [], said = [];
+    const tr = mkRecorder(w, bc, Rmod, { log: { log() { }, warn: (x) => said.push(String(x)) }, ...extra });
+    tr.install();
+    w.reg.leases.push({ profileId: P1, browserKey: KA, sessionId: 's-a' });
+    await w.emit({ kind: 'attach', browserKey: KA, profileId: P1, sessionId: 's-a' });
+    await tr.whenWritten();   // the session's start marker — the scenes begin after it
+    return { w, tr, bc, said, K: `s-a|${P1}`, st: stage(w) };
+  };
+  const jpgs = (w, scope) => filesOf(w, scope).filter((f) => f.endsWith('.jpg')).sort();
+  const named = (e) => [e.before, e.after].filter(Boolean).map((f) => f.file);
+  const onlyOnDisk = (w, lines) => lines.every((e) => named(e).every((f) => jpgs(w).includes(f)));
+  const nextStart = (w) => { const tr = mkRecorder(w, []); const got = tr.list({ profileId: P1, limit: 100 }); tr.shutdown(); return got; };
+  const RS = read('src/server/browser-trace.js'), RF = 'src/server/browser-trace.js';
+  const copy = (from, to, tag) => M.load(RF, editAnchor(RS, from, to, RF), 'lane-' + tag);
+  const LOOP = copy('if (laneStopped) { if (!outFor()) laneNow([job]); return; }', 'if (true) { laneNow([job]); return; }', 'on-the-loop');
+  const LINE1 = copy('    let lost = 0;\n', "    await lineIn(scope, INDEX_FILE, JSON.stringify(entry) + '\\n');\n    let lost = 0;\n", 'line-first');
+  const NOBOUND = copy('if (!need || handBytes + need <= stepPicsMax) return false;', 'return false;', 'no-bound');
+  const NAMESIT = copy('lost++; pictureGone(job, p.file);', 'lost++;', 'names-a-picture-not-kept');
+  const NORETRY = copy('      await pause(laneRetryMs);\n', '      return;\n', 'line-given-up');
+  const NOLINEEND = copy("(halfLine.has(file) ? '\\n' : '') + line, {", 'line, {', 'no-line-end');
+  const STOPLOSES = copy('    laneNow(jobs);\n', '', 'stop-writes-nothing');
+  const STOPWAITS = copy('if (jobs.length && out) {', 'if (false) {', 'stop-waits-for-the-disk');
+  const SAYSMORE = copy('if (slowSaid) return; slowSaid = true;', '', 'said-each-time');
+  const DROPS = copy('    const moveAside = () => {\n', '    const moveAside = () => {\n      for (let i = laneQ.length - 1; i > 0; i--) if (laneQ[i].scope === id) laneQ.splice(i, 1);\n', 'forget-drops-steps');
+  const keep = setInterval(() => { }, 1000);   // the recorder's own timers hold no process: the scenes do
+  try {
+    // (a) + (b): one press, a fit, its re-fit
+    const orderRun = async (Rmod, name) => {
+      const { w, tr, K, st } = await armed(name, Rmod);
+      let absent = 0;
+      st.before = (k, n, data) => { if (k === 'appendFile' && n === R.INDEX_FILE) for (const f of named(JSON.parse(String(data).trim()))) if (!jpgs(w).includes(f)) absent++; };
+      try {
+        action(w, K, 'l1'); clock += SEC; fit(w, K, 'lf1', 900, 700); clock += SEC; fit(w, K, 'lf2', 901, 700);
+        await w.emit({ kind: 'detach', browserKey: KA, profileId: P1, sessionId: 's-a' });
+        await tr.whenWritten();
+        return { sync: st.sync.length, absent, order: st.seen.map((x) => x.replace(/tr-[0-9a-f]{12}/, 'tr')).join(' > '), pictures: jpgs(w).length, lines: indexLines(w).length };
+      } finally { st.off(); tr.shutdown(); }
+    };
+    const STEP = `mkdir ${P1} > writeFile tr-before.jpg > writeFile tr-after.jpg > writeFile tr.json > appendFile ${R.INDEX_FILE}`;
+    const REFIT = `mkdir ${P1} > writeFile tr-after-2.jpg > writeFile tr.json > unlink tr-after.jpg > appendFile ${R.INDEX_FILE}`;
+    const a = await orderRun(R, 'lane-order'), aL = await orderRun(LOOP, 'lane-order-loop'), aF = await orderRun(LINE1, 'lane-order-line-first');
+    ok(a.sync === 0 && a.pictures === 4 && a.lines === 3, '⑨ (a) a press, a page-size change and its re-fit, a session\'s end: NO synchronous write under the data folder — four pictures, three lines, written off the loop', a);
+    ok(aL.sync > 0, `⑨ CONTROL (a): a recorder that writes in the turn of the step (the release's) makes ${aL.sync} synchronous calls there — RED`, aL);
+    ok(a.order === [STEP, STEP, REFIT, `mkdir ${P1} > appendFile ${BS.MARKERS_FILE}`].join(' > ') && a.absent === 0, '⑨ (b) THE ORDER: a step\'s pictures, its own file, the superseded picture gone, then its line; one step after the other, the session\'s marker in its turn — no line names a picture that is not there', a.order);
+    ok(aF.absent > 0, '⑨ CONTROL (b): a line written before its pictures names what is not on the disk — RED', aF.absent);
+
+    // (c) the disk does not answer: the step is on the page at once and its picture is answered from the bytes in hand
+    {
+      const { w, tr, bc, K, st } = await armed('lane-in-hand', R);
+      const RT0 = 'src/routes/browser-trace.js', RSRC = read(RT0);
+      const get = (RT, id, which) => {
+        RT.setup({ trace: tr, keeper: null });
+        const layer = RT.router.stack.find((l) => l.route && l.route.path === '/api/browser/actions/:id/frame/:which');
+        const out = { status: 200, bytes: null, file: null };
+        const res = { status(c) { out.status = c; return res; }, json() { return res; }, set() { return res; }, send(b) { out.bytes = Buffer.from(b).toString(); return res; }, sendFile(f) { out.file = path.basename(f); return res; } };
+        layer.route.stack[0].handle({ params: { id, which }, query: {}, headers: {}, body: {} }, res);
+        return out;
+      };
+      const RT = require('../src/routes/browser-trace.js'), RTx = M.load(RT0, editAnchor(RSRC, "typeof tr.frameInHand === 'function' ? tr.frameInHand(req.params.id, which) : null;", 'null;', RT0), 'lane-route-disk-only');
+      try {
+        st.holds = (k, n) => k === 'writeFile' && n.endsWith('.jpg');
+        action(w, K, 'h1');
+        await until(() => st.waiting.length === 1, 'the first picture waiting for the disk');
+        const e = tr.list({ profileId: P1 }).find((x) => x.action === 'click'), told = bc.some((m) => m.type === 'browser-trace-appended' && m.entry && e && m.entry.id === e.id);
+        const held = { list: !!e, told, before: get(RT, e.id, 'before'), after: get(RT, e.id, 'after'), disk: jpgs(w).length, red: get(RTx, e.id, 'before').status };
+        st.release(); await tr.whenWritten();
+        const later = { before: get(RT, e.id, 'before'), hand: tr.frameInHand(e.id, 'before'), disk: jpgs(w).length };
+        ok(held.list && held.told && held.disk === 0 && held.before.status === 200 && held.before.bytes === 'JPEG-h1b' && held.after.status === 200 && held.after.bytes === 'JPEG-h1a' && later.before.file === `${e.id}-before.jpg` && later.hand === null && later.disk === 2,
+          '⑨ (c) while the disk does not take a picture the step is in the list and told to the page, and the picture\'s route answers its bytes; written, the route serves the file and nothing is held in memory', { held, later });
+        ok(held.red === 404, '⑨ CONTROL (c): a route that knows the disk alone answers «no frame» for a step the page was just told of — RED', held.red);
+      } finally { st.off(); tr.shutdown(); }
+    }
+
+    // (d) the pictures' bound counts every browser together
+    const boundRun = async (Rmod, name) => {
+      const { w, tr, said, K, st } = await armed(name, Rmod, { stepPicsMax: 20 });   // a step's two pictures here: 16 bytes
+      const KE = `s-b|${require('../src/browser-stream.js').EPHEMERAL_REF}`;
+      try {
+        await tr.watch({ sessionId: 's-b' });   // a second browser: a conversation's own (scope ephemeral)
+        st.holds = (k, n) => k === 'writeFile' && n.endsWith('.jpg');
+        action(w, K, 'q1'); action(w, K, 'q2'); action(w, KE, 'q3');
+        await until(() => st.waiting.length === 1, 'the first picture waiting for the disk');
+        st.release(); await tr.whenWritten();
+        action(w, K, 'q4'); await tr.whenWritten();
+        const L = indexLines(w), E = indexLines(w, 'ephemeral');
+        return { pictures: [jpgs(w).length, jpgs(w, 'ephemeral').length], lines: [L.length, E.length], kept: L.map((e) => named(e).length), lost: [...L, ...E].map((e) => (e.framesLost ? e.framesLost.why : '-')), text: L.every((e) => !!e.text && e.ok === true), said: said.filter((x) => /pictures wait for the disk|kept their line and no picture$/.test(x)).length, again: said.some((x) => /took the browser record again: 2 step\(s\)/.test(x)), next: nextStart(w).map((e) => !!e.framesLost) };
+      } finally { st.off(); tr.shutdown(); }
+    };
+    const d = await boundRun(R, 'lane-bound'), dR = await boundRun(NOBOUND, 'lane-bound-none');
+    ok(J9(d.pictures) === '[4,0]' && J9(d.lines) === '[3,1]' && J9(d.kept) === '[2,0,2]' && J9(d.lost) === '["-","storage","-","storage"]' && d.text && d.said === 2 && d.again && J9(d.next) === '[false,true,false]',
+      '⑨ (d) past the bound of pictures waiting — every browser\'s counted together — a step keeps its line, words and result and no picture, and says so (framesLost, also after a new start); once the disk takes them the next step keeps its pictures; one journal line when it begins, one with the count when it ends', d);
+    ok(J9(dR.pictures) === '[6,2]', '⑨ CONTROL (d): no bound — every picture stays in memory for as long as the disk does not answer — RED', dR.pictures);
+
+    // (e) a picture whose write fails
+    const failRun = async (Rmod, name) => {
+      const { w, tr, bc, said, K, st } = await armed(name, Rmod);
+      try {
+        st.refuses = (k, n) => (k === 'writeFile' && n.endsWith('-before.jpg') ? 'ENOSPC' : null);
+        action(w, K, 'x1'); await tr.whenWritten();
+        const L = indexLines(w), e = L[0] || {}, own = JSON.parse(fs.readFileSync(path.join(w.DATA, 'browser-trace', P1, e.id + '.json'), 'utf8'));
+        return { lines: L.length, real: onlyOnDisk(w, [...L, own]), before: e.before, after: !!e.after, lost: e.framesLost && e.framesLost.why, told: bc.filter((m) => m.type === 'browser-trace-appended').map((m) => !!m.entry.replaced), hand: tr.frameInHand(e.id, 'before'), said: said.filter((x) => /a picture was not written .*ENOSPC$/.test(x)).length, path: said.some((x) => x.includes(w.DATA)) };
+      } finally { st.off(); tr.shutdown(); }
+    };
+    const x = await failRun(R, 'lane-picture-fails'), xR = await failRun(NAMESIT, 'lane-picture-fails-named');
+    ok(x.lines === 1 && x.real && x.before === null && x.after && x.lost === 'storage' && J9(x.told) === '[false,true]' && x.hand === null && x.said === 1 && !x.path,
+      '⑨ (e) a picture the disk refuses is taken from its step before the step\'s file and line are written: neither names it, the step says so, the page is told again; one journal line with the code and no path', x);
+    ok(!xR.real, '⑨ CONTROL (e): a step that still names it — the line points at a picture that never was — RED', xR);
+
+    // (f) a line whose append fails half way
+    const halfRun = async (Rmod, name) => {
+      const { w, tr, said, K, st } = await armed(name, Rmod, { laneRetryMs: 5 });
+      let n = 0;
+      try {
+        st.refuses = (k, f, file, data) => { if (k !== 'appendFile' || f !== R.INDEX_FILE || n++) return null; fs.appendFileSync(file, String(data).slice(0, 40)); return 'ENOSPC'; };
+        action(w, K, 'y1'); action(w, K, 'y2'); await tr.whenWritten();
+        const got = nextStart(w).map((e) => e.id), want = tr.list({ profileId: P1, limit: 100 }).map((e) => e.id);
+        return { same: J9(got) === J9(want), n: got.length, said: said.filter((s) => /a line was not written/.test(s)).length };
+      } finally { st.off(); tr.shutdown(); }
+    };
+    const f = await halfRun(R, 'lane-half-line'), fG = await halfRun(NORETRY, 'lane-line-given-up'), fL = await halfRun(NOLINEEND, 'lane-no-line-end');
+    ok(f.same && f.n === 2 && f.said === 1, '⑨ (f) a line whose append fails after half of it: written again, whole, on a line of its own, and the next step\'s after it — a new start reads both, in their order; one journal line', f);
+    ok(!fG.same && fG.n === 1, '⑨ CONTROL (f): a line given up at its first refusal — the step is gone at the next start — RED', fG);
+    ok(!fL.same && fL.n === 1, '⑨ CONTROL (f): written again straight behind the half line — both are one torn line, the step is gone — RED', fL);
+
+    // (g) the hub's stop with a picture out and steps waiting; (h) the same with a disk that has not answered for the bound
+    const stopRun = async (Rmod, name, { slow = null } = {}) => {
+      const { w, tr, said, K, st } = await armed(name, Rmod, slow ? { stepSlowMs: slow } : {});
+      try {
+        st.holds = (k, n) => k === 'writeFile' && n.endsWith('.jpg');
+        action(w, K, 'z1'); action(w, K, 'z2'); tr.endSession({ browserKey: KA, profileId: P1, reason: 'released' });
+        w.push(K, { type: 'command', id: 'z3', action: 'click', params: { x: 1, y: 1 } });   // an action still open at the stop
+        await until(() => st.waiting.length === 1, 'the first picture waiting for the disk');
+        if (slow) await wait(slow * 4);
+        const sync0 = st.sync.length; tr.shutdown(); const syncAtStop = st.sync.length - sync0;
+        const list = tr.list({ profileId: P1, limit: 100 }).map((e) => e.id), L = indexLines(w), marks = (() => { try { return fs.readFileSync(path.join(w.DATA, 'browser-trace', P1, BS.MARKERS_FILE), 'utf8').trim().split('\n').map((l) => JSON.parse(l).phase); } catch { return []; } })();
+        const own = L.filter((e) => filesOf(w).includes(e.id + '.json')).length;
+        st.release(); await wait(20);   // the call that was out comes back after the stop: nothing is written twice
+        return { list: list.length, same: J9(L.map((e) => e.id)) === J9(list), own, real: onlyOnDisk(w, L), pictures: jpgs(w).length, marks: marks.join(), linesAfter: indexLines(w).length, syncAtStop, said: said.filter((s) => /not written at the stop/.test(s)) };
+      } finally { st.off(); }
+    };
+    const g = await stopRun(R, 'lane-stop'), gR = await stopRun(STOPLOSES, 'lane-stop-loses');
+    ok(g.list === 3 && g.same && g.own === 3 && g.real && g.pictures === 5 && g.marks === 'start,end,start' && g.linesAfter === 3 && g.said.length === 0,
+      '⑨ (g) the hub\'s STOP while a picture is out and steps wait: every step with its pictures, its file and its line, the session\'s end, and the action still open are on the disk when the stop returns — in their order, each line once', g);
+    ok(!gR.same && gR.linesAfter === 0, '⑨ CONTROL (g): a stop that leaves the queue — three steps gone — RED', gR);
+    const h = await stopRun(R, 'lane-stop-hung', { slow: 20 }), hR = await stopRun(STOPWAITS, 'lane-stop-hung-waits', { slow: 20 });
+    ok(h.syncAtStop === 0 && h.said.length === 1 && /5 step\(s\)/.test(h.said[0]) && !h.said[0].includes('/'), '⑨ (h) the stop with a disk that has not answered past the bound: NOT ONE more call is asked of it (it would hold the exit) — what was not written is counted in one journal line, no path', h);
+    ok(hR.syncAtStop > 0, `⑨ CONTROL (h): a stop that writes to it all the same (${hR.syncAtStop} synchronous calls into a disk that does not answer) — RED`, hR.syncAtStop);
+
+    // (i) the slow line: once until the queue is empty again
+    const slowRun = async (Rmod, name) => {
+      const { w, tr, said, K, st } = await armed(name, Rmod, { stepSlowMs: 20 });
+      said.length = 0;   // (the arming's own calls, on a loaded machine)
+      const n = () => said.filter((s) => /trace-waits: the disk of the data folder has not answered/.test(s)).length;
+      try {
+        st.holds = (k, f0) => k === 'writeFile' && f0.endsWith('.jpg');
+        action(w, K, 's1');
+        await until(() => n() >= 1, 'the first slow line');
+        st.one(); await until(() => st.waiting.length === 1, 'the second picture waiting'); await wait(80);
+        const once = n(), waits = said.find((s) => /has not answered/.test(s)) || '';
+        st.release(); await tr.whenWritten();
+        st.holds = (k, f0) => k === 'writeFile' && f0.endsWith('.jpg'); action(w, K, 's2');
+        await until(() => n() > once, 'the slow line of the next wait');
+        return { once, again: n(), path: waits.includes('/'), waits };
+      } finally { st.off(); await tr.whenWritten(); tr.shutdown(); }
+    };
+    const s9 = await slowRun(R, 'lane-slow'), sR = await slowRun(SAYSMORE, 'lane-slow-each');
+    ok(s9.once === 1 && s9.again === 2 && !s9.path, '⑨ (i) a disk that does not answer past the bound is said ONCE (trace-waits, the steps that wait, no path) however many calls are slow after it; the queue empty again, a later one is said again', s9);
+    ok(sR.once > 1, '⑨ CONTROL (i): a line for every slow call — RED', sR.once);
+
+    // (j) Forget, then Delete permanently, pressed while steps wait: neither touches the recorded steps (as the release) — every one is written
+    const forgetRun = async (Rmod, name) => {
+      const landed = { dirty() { }, durable: async () => true };
+      const { w, tr, K, st } = await armed(name, Rmod, { storeWriter: landed });
+      try {
+        const prof = w.reg.profiles[0]; prof.dir = path.join(ROOT, 'home', '.agent-browser', name); fs.mkdirSync(prof.dir, { recursive: true });
+        w.keeper.removeProfile = (id) => { w.reg.profiles = w.reg.profiles.filter((p) => p.id !== id); return { removed: true }; };
+        st.holds = (k, n) => k === 'writeFile' && n.endsWith('.jpg');
+        action(w, K, 'v1'); action(w, K, 'v2');
+        await until(() => st.waiting.length === 1, 'the first picture waiting for the disk');
+        w.reg.leases = []; w.reg.browsers = {};
+        await w.emit({ kind: 'detach', browserKey: KA, profileId: P1, sessionId: 's-a' });
+        const r = await tr.forgetProfile(P1), aside = !!r.to && fs.existsSync(r.to) && !fs.existsSync(prof.dir);
+        const x9 = await tr.deleteForgotten(r.ledger.id), gone = x9.ok && !fs.existsSync(r.to);
+        st.release(); await tr.whenWritten();
+        const L = indexLines(w);
+        return { aside, gone, lines: L.length, pictures: jpgs(w).length, real: onlyOnDisk(w, L) };
+      } finally { st.off(); tr.shutdown(); }
+    };
+    const j = await forgetRun(R, 'lane-forget'), jR = await forgetRun(DROPS, 'lane-forget-drops');
+    ok(j.aside && j.gone && j.lines === 2 && j.pictures === 4 && j.real, '⑨ (j) a browser forgotten and its folder deleted while its steps wait for the disk: the folder goes, the recorded steps stay as they do in the release — the ones that waited are written too', j);
+    ok(jR.aside && jR.gone && jR.lines === 1, '⑨ CONTROL (j): a Forget that drops what waits — the record ends with a step missing that the page had shown — RED', jR);
+
+    // (k) the size sweep while a step's pictures wait: it leaves that step to its next pass, and the new index leaves every step whose
+    // line is not written yet to that line; (l) the lines held during a rewrite, their append refused once
+    const W64 = { serverSetting: (key) => (key === T.TRACE_BYTES_SETTING ? 64 : settings[key]) };
+    // the store writer's place: the new index in one write, in the suite's own turn (the writer's thread has its suite, test-browser-trace-sweep)
+    const hand = () => { const o = { dirty(file, x9) { o.file = file; o.body = x9.produce(); }, durable: async () => true, afterLanding: async () => { fs.writeFileSync(o.file, o.body); return { landed: true }; } }; return o; };
+    const put = (tr, id, at, mb) => {
+      const pic = (which) => ({ file: `${id}-${which}.jpg`, bytes: mb * MB });
+      const e = T.entryFor({ id, at, browserKey: KA, profileId: P1, browserSession: tr.sessions({ profileId: P1 })[0].id, command: { action: 'click', params: { x: 1, y: 1 } }, result: { data: {} }, position: { kind: 'point', x: 1, y: 1 }, before: pic('before'), after: pic('after') });
+      tr._appendIndex(P1, e, { file: true, pics: ['before', 'after'].map((which) => ({ file: pic(which).file, buf: Buffer.from(which) })) });
+    };
+    const OLD = 'tr-0000000000a1', WAITING = 'tr-0000000000a2', NEW = 'tr-0000000000a3', HELD = 'tr-0000000000a4';
+    const sweepRun = async (Rmod, name) => {
+      const { w, tr, st } = await armed(name, Rmod, { ...W64, storeWriter: hand() });
+      try {
+        put(tr, OLD, clock + 1, 40); await tr.whenWritten();
+        st.holds = (k, n) => k === 'writeFile' && n.endsWith('.jpg');
+        put(tr, WAITING, clock + 2, 40); put(tr, NEW, clock + 3, 1);
+        await until(() => st.waiting.length === 1, 'the first picture waiting for the disk');
+        const r = await tr.sweep(), during = indexLines(w);
+        const out = { removed: r.removed, planned: r.plan.removeFrames.length, mb: r.bytesRemoved / MB, during: during.map((e) => e.id), honest: onlyOnDisk(w, during) };
+        st.release(); await tr.whenWritten();
+        const L = indexLines(w), names = new Set(L.flatMap(named));
+        return { ...out, after: L.map((e) => e.id), gone: !!(L[0] && L[0].framesRemoved), real: onlyOnDisk(w, L), strays: jpgs(w).filter((x9) => !names.has(x9)).length };
+      } finally { st.off(); tr.shutdown(); }
+    };
+    const NEWLINE = copy('if (!newSteps.has(list[k].id)) parts.push(', 'parts.push(', 'rewrite-takes-a-waiting-step');
+    const SWEEPSIT = copy('if (stepWaits(e.id)) {', 'if (false) {', 'sweep-takes-a-waiting-step');
+    const k = await sweepRun(R, 'lane-sweep'), kN = await sweepRun(NEWLINE, 'lane-sweep-index'), kS = await sweepRun(SWEEPSIT, 'lane-sweep-takes');
+    ok(k.planned === 2 && k.removed === 1 && k.mb === 80 && J9(k.during) === J9([OLD]) && k.honest && J9(k.after) === J9([OLD, WAITING, NEW]) && k.gone && k.real && k.strays === 0,
+      '⑨ (k) the size sweep over a browser with a step still waiting for the disk: the written step loses its pictures, the waiting one is left to the next pass and not counted; the new index holds no line of a step whose pictures are not there; the disk back, each step\'s line follows — every picture named is there, none is there unnamed', k);
+    ok(!kN.honest, '⑨ CONTROL (k): a rewrite that takes the waiting steps from the list — its index names pictures that are not on the disk — RED', kN);
+    ok(kS.strays > 0, '⑨ CONTROL (k): a sweep that takes the waiting step — its pictures are written after it and no line names them, so nothing ever removes them — RED', kS);
+    const heldRun = async (Rmod, name) => {
+      let tr = null, asked = false, n = 0;
+      const sweepHold = async ({ where }) => { if (where !== 'rewrite-written' || asked) return; asked = true; put(tr, HELD, clock + 9, 1); await tr.whenWritten(); };   // handed to the index's rewrite: held
+      const A9 = await armed(name, Rmod, { ...W64, storeWriter: hand(), sweepHold, laneRetryMs: 5 }); tr = A9.tr;
+      try {
+        put(tr, OLD, clock + 1, 40); await tr.whenWritten();
+        A9.st.refuses = (k9, f9, file, data) => { if (k9 !== 'appendFile' || f9 !== R.INDEX_FILE || n++) return null; fs.appendFileSync(file, String(data).slice(0, 40)); return 'EIO'; };
+        await tr.sweep();
+        return { asked, refused: n > 0, next: nextStart(A9.w).map((e) => e.id), said: A9.said.filter((s) => /index append failed .*EIO/.test(s)).length };
+      } finally { A9.st.off(); tr.shutdown(); }
+    };
+    const GIVESUP = copy('rw.held = q.concat(rw.held); ', '', 'held-lines-given-up');
+    const l = await heldRun(R, 'lane-held-lines'), lR = await heldRun(GIVESUP, 'lane-held-lines-given-up');
+    ok(l.asked && l.refused && J9(l.next) === J9([OLD, HELD]) && l.said === 1, '⑨ (l) a line held while the index is written anew, its append refused after half of it: kept, written again on a line of its own — the next start reads it; one journal line', l);
+    ok(lR.asked && lR.refused && J9(lR.next) === J9([OLD]), '⑨ CONTROL (l): the held lines given up at the refusal — the step is gone at the next start — RED', lR);
+
+    // (m) r15260: THE STOP'S OWN BOUND, on a placed clock: a picture takes the disk 900 ms, a line 500
+    const slowStop = async (Rmod, name) => {
+      let at9 = 1000;
+      const { w, tr, said, K, st } = await armed(name, Rmod, { tick: () => at9 });
+      try {
+        st.holds = (k9, n) => k9 === 'writeFile' && n.endsWith('.jpg');
+        for (const n of ['m1', 'm2', 'm3', 'm4', 'm5', 'm6']) action(w, K, n);
+        await until(() => st.waiting.length === 1, 'the first picture waiting for the disk');
+        st.cost = (n) => { at9 += n.endsWith('.jpg') ? 900 : n === R.INDEX_FILE ? 500 : 0; };
+        tr.shutdown(); st.cost = null;
+        const L = indexLines(w), list = tr.list({ profileId: P1, limit: 100 }).map((e) => e.id);
+        return { took: at9 - 1000, shown: list.length, first: J9(L.map((e) => e.id)) === J9(list.slice(0, L.length)), kept: L.map((e) => named(e).length), lost: L.map((e) => (e.framesLost ? e.framesLost.why : '-')), pictures: jpgs(w).length, real: onlyOnDisk(w, L), said: said.filter((s) => /not written at the stop/.test(s)) };
+      } finally { st.off(); }
+    };
+    const NOSTOPBOUND = copy('stopAt !== null && tick() - stopAt > STOP_BOUND_MS * part;', 'false;', 'stop-without-a-bound');
+    const m = await slowStop(R, 'lane-stop-bound'), mR = await slowStop(NOSTOPBOUND, 'lane-stop-no-bound');
+    ok(m.took === 5100 && m.shown === 6 && m.first && J9(m.kept) === '[2,2,0]' && J9(m.lost) === '["-","-","storage"]' && m.pictures === 4 && m.real && m.said.length === 1 && /^\[browser-trace\] 3 step\(s\) .*, 1 kept their line and not every picture: the stop has 5 s for them$/.test(m.said[0]) && !m.said[0].includes('/'),
+      '⑨ (m) six steps wait at the stop and the disk is slow: the stop writes for its own five seconds — whole steps for the first half, the line alone after it, nothing more past the whole — and one journal line counts what did not fit; no line names a picture that is not there', m);
+    ok(mR.took === 13800 && mR.said.length === 0, '⑨ CONTROL (m): a stop with no bound of its own holds the exit for all of it (13.8 s here), the stores flushed after it waiting — RED', mR);
+
+    // (n) + (o) r15260: ONE HAND ON THE INDEX — a line's append is out, or was refused, when the sweep comes to write the index anew
+    const APPEND = `appendFile ${R.INDEX_FILE}`;
+    const oneHand = async (Rmod, name, { beside = false } = {}) => {
+      const sw = hand(), dirty0 = sw.dirty; let outAt = null, st9 = null;
+      sw.dirty = (...a) => { outAt = st9.waiting.length; dirty0(...a); };
+      const { w, tr, st } = await armed(name, Rmod, { ...W64, storeWriter: sw }); st9 = st;
+      try {
+        put(tr, OLD, clock + 1, 40); await tr.whenWritten();
+        st.holds = (k9, n) => k9 === 'appendFile' && n === R.INDEX_FILE;
+        put(tr, NEW, clock + 2, 1); await until(() => st.waiting.length === 1, 'the new step\'s line out');
+        const p = tr.sweep();
+        if (beside) await until(() => outAt !== null, 'the index handed to the writer'); else await wait(60);
+        st.release(); await p; await tr.whenWritten();
+        return { outAt, lines: indexLines(w).map((e) => e.id), next: nextStart(w).map((e) => e.id) };
+      } finally { st.off(); tr.shutdown(); }
+    };
+    const NOWAIT = copy('if (lineOut && lineOut.file === file) await lineOut.out.catch(() => { });', '', 'rewrite-beside-an-append');
+    const n = await oneHand(R, 'lane-one-hand'), nR = await oneHand(NOWAIT, 'lane-two-hands', { beside: true });
+    ok(n.outAt === 0 && J9(n.lines) === J9([OLD, NEW]) && J9(n.next) === J9([OLD, NEW]), '⑨ (n) the sweep comes to write the index anew while a line\'s append is out: the new index is handed to the writer only when that append has ended, and holds the line once', n);
+    ok(nR.outAt === 1 && nR.lines.length === 3, '⑨ CONTROL (n): a rewrite that does not wait — two hands on one file, the line stands twice — RED', nR);
+    const refusedRun = async (Rmod, name, { beside = false } = {}) => {
+      let st9 = null, open = false, during = null, refused = 0;
+      const calls = () => st9.seen.filter((x9) => x9 === APPEND).length;
+      const sweepHold = async ({ where }) => {
+        if (where !== 'rewrite-written' || during !== null) return;
+        const c0 = calls(); if (beside) await until(() => calls() > c0, 'the refused line tried beside the rewrite'); else await wait(60);
+        during = calls() - c0; open = true;
+      };
+      const { w, tr, st } = await armed(name, Rmod, { ...W64, storeWriter: hand(), sweepHold, laneRetryMs: 5 }); st9 = st;
+      try {
+        put(tr, OLD, clock + 1, 40); await tr.whenWritten();
+        st.refuses = (k9, f9) => (k9 === 'appendFile' && f9 === R.INDEX_FILE && !open && ++refused ? 'ENOSPC' : null);   // a full disk, until the sweep has made room
+        put(tr, NEW, clock + 2, 1); await until(() => refused > 1, 'the new step\'s line refused twice');
+        await tr.sweep(); await tr.whenWritten();
+        return { during, next: nextStart(w).map((e) => e.id) };
+      } finally { st.off(); tr.shutdown(); }
+    };
+    const TRIESON = copy('const rw = f === INDEX_FILE ? rewriting.get(scope) : null;', 'const rw = f === INDEX_FILE && !said ? rewriting.get(scope) : null;', 'refused-line-beside-the-rewrite');
+    const o = await refusedRun(R, 'lane-refused-held'), oR = await refusedRun(TRIESON, 'lane-refused-beside', { beside: true });
+    ok(o.during === 0 && J9(o.next) === J9([OLD, NEW]), '⑨ (o) a line the full disk refused, the sweep making room meanwhile: from the rewrite\'s first act the line is held like the others and follows the new index — the sweep never waits for it, the next start reads both steps', o);
+    ok(oR.during > 0, '⑨ CONTROL (o): a refused line that goes on being tried beside the rewrite — RED', oR);
+  } finally { clearInterval(keep); }
+  // the words: one step's own card alone
+  const SW9 = await import('../src/lib/browser-session-words.js');
+  const LOST = 'Its pictures were not kept because the storage did not take them', zh9 = (await import('../src/lib/i18n-zh.js')).default, ja9 = (await import('../src/lib/i18n-ja.js')).default;
+  ok(SW9.noPictureText({ framesLost: { why: 'storage' } }, 'before') === LOST && SW9.noPictureText({ framesLost: { why: 'storage' } }, 'after') === LOST && /^no before frame/.test(SW9.noPictureText({}, 'before')) && /^no after frame/.test(SW9.noPictureText({}, 'after')) && !!zh9[LOST] && !!ja9[LOST],
+    '⑨ the words: a step whose pictures were not kept says so in its own card (the step\'s dialog and the replay read ONE function), any other step without a picture says what it said; zh and ja');
+  const v9 = read('src/lib/browser-trace-view.js'), r9 = read('src/lib/browser-replay-window.js');
+  ok(v9.includes("el('div', 'browser-trace-dialog-missing', noPictureText(e, which))") && r9.includes('empty.textContent = noPictureText(e, st.which);'), '⑨ (pinned) the step\'s dialog and the replay draw those words');
 }
 
 tr1.shutdown();

@@ -237,11 +237,14 @@ router.get('/api/browser/actions/:id/frame/:which', (req, res) => {
   const which = req.params.which === 'before' ? 'before' : req.params.which === 'after' ? 'after' : null;
   if (!which) return res.status(400).json({ error: 'which must be before or after', code: 'bad-request' });
   if (isAgentBearer(req)) { const e = tr.entry(req.params.id); if (!e || e.holder === 'user') return res.status(e ? 403 : 404).json(e ? AGENT_FORBIDDEN : { error: `no trace entry ${req.params.id}`, code: 'not-found' }); }
-  const fp = tr.framePath(req.params.id, which);
-  if (!fp || !fs.existsSync(fp)) return res.status(404).json({ error: `no ${which} frame for ${req.params.id}`, code: 'not-found' });
+  // B-574d: a picture the recorder's lane has not written yet is answered from its bytes (the page asks as soon as the step is told)
+  const inHand = typeof tr.frameInHand === 'function' ? tr.frameInHand(req.params.id, which) : null;
+  const fp = inHand ? null : tr.framePath(req.params.id, which);
+  if (!inHand && (!fp || !fs.existsSync(fp))) return res.status(404).json({ error: `no ${which} frame for ${req.params.id}`, code: 'not-found' });
   res.set('Content-Type', 'image/jpeg');
   res.set('X-Content-Type-Options', 'nosniff');
   res.set('Cache-Control', 'private, max-age=3600'); // a frame never changes under its id; it is still a secret (§6.4)
+  if (inHand) return res.send(inHand);
   res.sendFile(path.resolve(fp));
 });
 

@@ -92,6 +92,14 @@ const ARM_RETRY_MS = 30 * 1000;
 const DU_TIMEOUT_MS = 120 * 1000;
 const INDEX_FILE = 'index.ndjson';
 const FILE_MODE = 0o600;
+// B-574d (主开发 r15237 (5) / r15249 (2)): THE RECORDER'S LANE — the pictures waiting for the disk hold at most STEP_PICS_MAX bytes for ALL
+// browsers together (a step past it keeps its line and says its pictures were not kept); a file call with no answer for STEP_SLOW_MS is
+// said once (`trace-waits`), and at a stop such a storage is not waited for again; a line that failed is tried again every LANE_RETRY_MS;
+// the stop writes what waits for at most STOP_BOUND_MS (主开发 r15260): the stores flushed after it need their turn too
+const STEP_PICS_MAX = 64 * 1024 * 1024;
+const STEP_SLOW_MS = 10 * 1000;
+const LANE_RETRY_MS = 5 * 1000;
+const STOP_BOUND_MS = 5 * 1000;
 
 const namedError = (code, msg, extra = {}) => { const e = new Error(msg); e.code = code; Object.assign(e, extra); return e; };
 // B-574d «browser-trace» (lane lg-store-writes, 主开发 r14072 / r14078): a press whose ledger row did not land inside its bound — the
@@ -111,6 +119,8 @@ function create({ dataDir, homeDir = os.homedir(), keeper = null, bridge = null,
   sweepHold = null,
   // r4703: the bounds, a suite's to shorten (production keeps the file's numbers)
   sweepReadBoundMs = SWEEP_READ_BOUND_MS, sweepPressBoundMs = SWEEP_PRESS_BOUND_MS,
+  // B-574d: the lane's bounds, a suite's to shorten (production keeps the file's numbers), and the clock they are read on, a suite's to place
+  stepPicsMax = STEP_PICS_MAX, stepSlowMs = STEP_SLOW_MS, laneRetryMs = LANE_RETRY_MS, tick = () => performance.now(),
   // 2026-09-27: every session marker, as it is written — the wiring puts the chat card into the live conversation
   onSession = null } = {}) {
   if (!dataDir) throw new Error('browser-trace: dataDir is required');
@@ -284,32 +294,168 @@ function create({ dataDir, homeDir = os.homedir(), keeper = null, bridge = null,
   function scopes() {
     let names = [];
     try { names = fs.readdirSync(traceRoot).filter((n) => SCOPE_RE.test(n)); } catch { names = []; }
+    for (const by of [indexes, markersBy]) for (const [sc, l] of by) if (l.length && !names.includes(sc) && SCOPE_RE.test(sc)) names.push(sc);   // B-574d: a browser whose folder still waits in the lane is a scope already
     return names;
   }
-  function appendLine(scope, entry) {
-    const rw = rewriting.get(scope);   // r4522: its scope's rewrite is running — HELD, written after the rename in this order (never dropped)
-    if (rw) { rw.held.push(JSON.stringify(entry) + '\n'); if (rw.held.length > SWEEP_HOLD_MAX) rw.over = true; return; }
-    try { fs.mkdirSync(scopeDir(scope), { recursive: true, mode: 0o700 }); fs.appendFileSync(path.join(scopeDir(scope), INDEX_FILE), JSON.stringify(entry) + '\n', { mode: FILE_MODE }); }
-    catch (e) { log.warn?.(`[browser-trace] index append failed (${scope}): ${e && e.message}`); }
+  // ── THE RECORDER'S ONE LANE (B-574d, lane bl-accounts, 主开发 r15237 (5) / r15249 (2)) ──
+  // A step's pictures, its own file, its list line and a session's marker were each a synchronous call on the hub's loop, on the data
+  // storage. Each is now a JOB of one lane, in order, ONE file call out at a time: a storage that does not answer holds one of the four
+  // threads every async file call shares, never more. NOT the store writer's thread: a file it once rewrote «made again» (the index, by the
+  // sweep) is in neither of the exit's passes for good, so a line appended through it could be left out at a stop.
+  //   · THE ORDER ON DISK: a step's pictures, its file, the superseded picture gone, its list line — a line never names a picture not there;
+  //   · the memory (the list, byId) and the page have the step at once; a picture not on disk yet is answered from its bytes (frameInHand);
+  //   · A LINE IS NEVER DROPPED: its append is tried again (LANE_RETRY_MS), after a line end (a failed one may have left half a line);
+  //   · A PICTURE MAY BE: past `stepPicsMax` bytes waiting (all browsers together) a step keeps its line and no picture (`framesLost`, said on
+  //     its own card alone); one whose write failed is taken from its step before the step's file and line are written, the page told again;
+  //   · THE INDEX HAS ONE HAND AT A TIME (r15260): the sweep's rewrite waits for the append that is out (lineOut), and every line of its scope
+  //     is held from its first act until the new index stands (lineIn);
+  //   · AT THE STOP (laneStop) what waits is written in that turn, inside the stop's own bound (STOP_BOUND_MS: half of it spent, a step keeps
+  //     its line and no picture; all of it, nothing more) — and not at all when a call out has not answered for `stepSlowMs` (outFor). What
+  //     did not fit is counted in one journal line;
+  //   · WHAT A HARD KILL CAN LOSE: the jobs waiting — milliseconds, or as long as the storage does not answer.
+  // A line that stands twice (the stop's, beside one in flight) is one: a later line of an id supersedes, a marker is paired by its id.
+  const laneQ = [];                 // {scope, marker} | {scope, entry, first, file, pics: [{file, buf}], drop, said}, the head is the one at work
+  const inHand = new Map();         // a picture's path → its bytes, until it is on disk (or its write failed)
+  const newSteps = new Set();       // the steps whose first line is not handed to the index yet (a rewrite leaves them to that line)
+  const halfLine = new Set();       // the files whose last append failed: the next begins with a line end
+  let laneRun = null, laneStopped = false, handBytes = 0, slowSaid = false, noRoomN = 0;
+  let lineOut = null;               // {file, out}: the append to an index that is out now — the sweep's rewrite of that file waits for its end
+  let stopAt = null;                // the stop's first act (`tick`), else null
+  const stopSpent = (part = 1) => stopAt !== null && tick() - stopAt > STOP_BOUND_MS * part;
+  const codeOf = (e) => (e && e.code) || 'error';
+  // a picture's name is minted once, so it is opened WITHOUT cutting: at a stop its open may still be out beside the stop's own write
+  const PIC_FLAG = fs.constants.O_WRONLY | fs.constants.O_CREAT;
+  const pause = (ms) => new Promise((r) => { const t = setTimeout(r, ms); if (t.unref) t.unref(); });
+  // the file calls out now ({at}: the lane's one, and a rewrite's held lines): the longest wait past `stepSlowMs`, else 0 — a stop asks
+  // nothing more of a storage that does not answer (one synchronous call there would hold the exit)
+  const callsOut = new Set();
+  const outFor = () => { let m = 0; for (const c of callsOut) m = Math.max(m, tick() - c.at); return m > stepSlowMs ? m : 0; };
+  async function laneCall(fn) {
+    const c = { at: tick() }; callsOut.add(c);
+    const t = setTimeout(() => { if (slowSaid) return; slowSaid = true; log.warn?.(`[browser-trace] trace-waits: the disk of the data folder has not answered for ${Math.round(stepSlowMs / 1000)} s — ${laneQ.length} step(s) of the browser record wait in memory, the hub goes on`); }, stepSlowMs);
+    if (t.unref) t.unref();
+    try { return await fn(); } finally { clearTimeout(t); callsOut.delete(c); }
   }
-  function appendIndex(scope, entry) {
+  /** the queue is empty again: what was said once may be said again, and what was not kept is counted */
+  function laneDrained() {
+    if (noRoomN) log.warn?.(`[browser-trace] the disk took the browser record again: ${noRoomN} step(s) kept their line and no picture`);
+    slowSaid = false; noRoomN = 0;
+  }
+  /** `need` more bytes of pictures past the bound → true: the step keeps its line and no picture */
+  function noRoom(need) {
+    if (!need || handBytes + need <= stepPicsMax) return false;
+    if (!noRoomN++) log.warn?.(`[browser-trace] trace-waits: ${Math.round(handBytes / 1048576)} MB of pictures wait for the disk of the data folder — until it takes them the next steps keep their line and no picture`);
+    return true;
+  }
+  const letGo = (scope, p) => { if (inHand.delete(path.join(scopeDir(scope), p.file))) handBytes -= p.buf.length; };
+  /** a picture that is not kept: its step (and a run that took the step's place meanwhile) names it no more, and says so */
+  function pictureGone(job, file) {
+    const h = byId.get(job.entry.id);
+    for (const e of new Set([job.entry, h && h.entry])) {
+      if (!e) continue;
+      for (const w of ['before', 'after']) if (e[w] && e[w].file === file) { e[w] = null; e.framesLost = { at: now(), why: 'storage' }; }
+    }
+  }
+  /** one line at the end of `f`, tried again until it is there (the lane waits with it) or the hub stops */
+  async function lineIn(scope, f, line) {
+    const file = path.join(scopeDir(scope), f);
+    for (let said = false; !laneStopped;) {
+      const rw = f === INDEX_FILE ? rewriting.get(scope) : null;
+      if (rw) { rw.held.push(line); if (rw.held.length > SWEEP_HOLD_MAX) rw.over = true; return; }   // r4522: its scope's rewrite is running — HELD, written after the new index lands, in this order (never dropped); a line whose append failed before the rewrite began too
+      const out = laneCall(() => fs.promises.appendFile(file, (halfLine.has(file) ? '\n' : '') + line, { mode: FILE_MODE }));
+      if (f === INDEX_FILE) lineOut = { file, out };
+      try { await out; halfLine.delete(file); return; }
+      catch (e) { halfLine.add(file); if (!said) { said = true; log.warn?.(`[browser-trace] a line was not written (${scope}/${f}): ${(e && e.code) || 'error'} — kept, tried again`); } }
+      finally { lineOut = null; }
+      await pause(laneRetryMs);
+      if (!laneStopped) { try { await laneCall(() => fs.promises.mkdir(scopeDir(scope), { recursive: true, mode: 0o700 })); } catch { /* the append says it */ } }
+    }
+  }
+  async function laneWork(job) {
+    const { scope, entry } = job, dir = scopeDir(scope);
+    try { await laneCall(() => fs.promises.mkdir(dir, { recursive: true, mode: 0o700 })); } catch (e) { log.warn?.(`[browser-trace] cannot create the folder of ${scope}: ${(e && e.code) || 'error'}`); }
+    if (job.marker) return lineIn(scope, BS.MARKERS_FILE, job.marker);
+    let lost = 0;
+    for (const p of job.pics || []) {
+      if (laneStopped) return;   // the stop wrote this job whole (laneStop)
+      try { await laneCall(() => fs.promises.writeFile(path.join(dir, p.file), p.buf, { mode: FILE_MODE, flag: PIC_FLAG })); }
+      catch (e) { lost++; pictureGone(job, p.file); log.warn?.(`[browser-trace] a picture was not written (${scope}): ${(e && e.code) || 'error'}`); }
+      letGo(scope, p);
+    }
+    if (job.file && !laneStopped) { try { await laneCall(() => fs.promises.writeFile(path.join(dir, `${entry.id}.json`), JSON.stringify(entry), { mode: FILE_MODE })); } catch (e) { log.warn?.(`[browser-trace] entry write failed: ${(e && e.code) || 'error'}`); } }
+    if (job.drop && !laneStopped) { try { await laneCall(() => fs.promises.unlink(path.join(dir, job.drop))); } catch { /* gone already */ } }
+    if (laneStopped) return;
+    if (lost && job.said) job.said();
+    if (job.first) newSteps.delete(entry.id);   // BEFORE its append is out: a rewrite that begins now takes the step from the list
+    await lineIn(scope, INDEX_FILE, JSON.stringify(entry) + '\n');
+  }
+  function laneAdd(job) {
+    for (const p of job.pics || []) { inHand.set(path.join(scopeDir(job.scope), p.file), p.buf); handBytes += p.buf.length; }
+    if (laneStopped) { if (!outFor()) laneNow([job]); return; }
+    if (job.first) newSteps.add(job.entry.id);
+    laneQ.push(job);
+    if (laneRun) return;
+    laneRun = (async () => {
+      while (laneQ.length && !laneStopped) { const j = laneQ[0]; try { await laneWork(j); } catch (e) { log.warn?.(`[browser-trace] a step of the record failed: ${(e && e.code) || 'error'}`); } if (laneQ[0] === j) laneQ.shift(); }
+      laneRun = null; laneDrained();
+    })();
+  }
+  /** what waits, written in THIS turn (the stop alone): the job at work too — its call out may not land any more — with the pictures still in
+   *  hand (the others are on the disk, or were refused and are named no more). THE STOP'S OWN BOUND: past the half of it a step's line alone,
+   *  past the whole of it nothing; what did not fit is counted in ONE journal line */
+  function laneNow(jobs) {
+    let left = 0, bare = 0, why = null;
+    for (const job of jobs) {
+      if (stopSpent()) { left++; continue; }
+      const { scope, entry, marker } = job, dir = scopeDir(scope), late = stopSpent(0.5);
+      let gone = 0;
+      const put = (f, data, flag) => fs.writeFileSync(path.join(dir, f), (flag === 'a' && halfLine.has(path.join(dir, f)) ? '\n' : '') + data, { mode: FILE_MODE, flag });
+      try { fs.mkdirSync(dir, { recursive: true, mode: 0o700 }); } catch { /* the line says it */ }
+      for (const p of job.pics || []) {
+        if (!inHand.has(path.join(dir, p.file))) continue;
+        let kept = false;
+        if (!late) { try { fs.writeFileSync(path.join(dir, p.file), p.buf, { mode: FILE_MODE, flag: PIC_FLAG }); kept = true; } catch (e) { why = codeOf(e); } }
+        if (!kept) { gone++; pictureGone(job, p.file); }
+      }
+      if (gone) bare++;
+      try { if (job.file && !late) put(`${entry.id}.json`, JSON.stringify(entry), 'w'); } catch { /* the index line is the record */ }
+      if (job.drop) { try { fs.unlinkSync(path.join(dir, job.drop)); } catch { /* gone already */ } }
+      const f = marker ? BS.MARKERS_FILE : INDEX_FILE;
+      try { put(f, marker || JSON.stringify(entry) + '\n', 'a'); halfLine.delete(path.join(dir, f)); } catch (e) { left++; why = codeOf(e); }
+    }
+    if (left || bare) log.warn?.(`[browser-trace] ${left} step(s) of the record not written at the stop, ${bare} kept their line and not every picture: ${why || `the stop has ${STOP_BOUND_MS / 1000} s for them`}`);
+  }
+  function laneStop() {
+    laneStopped = true;
+    const jobs = laneQ.splice(0), out = outFor();
+    if (jobs.length && out) { log.warn?.(`[browser-trace] ${jobs.length} step(s) of the record not written at the stop: the disk of the data folder has not answered for ${Math.round(out / 1000)} s`); return; }
+    laneNow(jobs);
+  }
+  /** every job asked before the call is done (a reader of the FILES: a suite; the hub never waits on it) */
+  async function whenWritten() { while (laneRun) await laneRun; }
+  /** a step whose job still waits: the size sweep leaves it to its next pass (its picture may not be there to remove yet) */
+  const stepWaits = (id) => laneQ.some((j) => !!j.entry && j.entry.id === id);
+  /** a picture that is not on disk yet → its bytes, else null */
+  function frameInHand(id, which) { const fp = framePath(id, which); return (fp && inHand.get(fp)) || null; }
+  /** a step in memory at once, its line (and with `more` its pictures and its own file) in the lane */
+  function appendIndex(scope, entry, more = {}) {
     const list = loadIndex(scope);
     list.push(entry);
     byId.set(entry.id, { scope, entry });
-    appendLine(scope, entry);
+    laneAdd({ ...more, scope, entry, first: true });
   }
   /** lane trace-fits: a coalesced fit REPLACES its run in memory and is appended under the run's id (folded at load). */
-  function replaceIndex(scope, entry) {
+  function replaceIndex(scope, entry, more = {}) {
     const list = loadIndex(scope);
     const i = list.findIndex((e) => e.id === entry.id);
     if (i >= 0) list[i] = entry; else list.push(entry);
     byId.set(entry.id, { scope, entry });
-    appendLine(scope, entry);
+    laneAdd({ ...more, scope, entry });
   }
   /** r4522: THE index rewrite (its ONE caller: the sweep). Its lines built off the loop in slices; WRITTEN BY THE STORE WRITER (B-574d
    *  «browser-trace», 主开发 r14078: its thread writes the temp, SYNCS it, renames it — one write). It NEVER runs over an index it could
    *  not READ (readState: a failed or silent read); a torn line is written back raw at its head (tornRaw, r4703). While it runs, the
-   *  scope's appends are held (appendLine) and written AFTER THE NEW INDEX LANDS, in their order. A stop of the hub (shutdown) or more
+   *  scope's appends are held (lineIn) and written AFTER THE NEW INDEX LANDS, in their order. A stop of the hub (shutdown) or more
    *  than SWEEP_HOLD_MAX held lines end it BEFORE the writer is handed it (the bytes made, at the 'rewrite-written' hold): the old index
    *  stands, the held lines are appended to it. Once handed, the writer lands it (a failed write it tries again) and the held lines
    *  follow it. MADE AGAIN by the next sweep (rederived): never rank 0 — a stop leaves it owed, unwritten, and the held lines land at once
@@ -323,8 +469,9 @@ function create({ dataDir, homeDir = os.homedir(), keeper = null, bridge = null,
     rewriting.set(scope, rw);
     let done = false;
     try {
+      if (lineOut && lineOut.file === file) await lineOut.out.catch(() => { });   // B-574d (r15260): the append that is out ends first — its line is in the list; refused, it is held like the others (lineIn)
       const n0 = list.length, parts = torn.slice();
-      for (let k = 0; k < n0; k++) { parts.push(JSON.stringify(list[k])); await step('rewrite', scope); }
+      for (let k = 0; k < n0; k++) { if (!newSteps.has(list[k].id)) parts.push(JSON.stringify(list[k])); await step('rewrite', scope); }   // B-574d: a step whose first line still waits in the lane is left to that line (its pictures may not be on disk yet)
       const body = parts.join('\n') + (parts.length ? '\n' : '');
       if (typeof sweepHold === 'function') await sweepHold({ where: 'rewrite-written', scope });   // the bytes made, the writer not handed yet
       if (sweepStopped) throw Object.assign(new Error('the hub is stopping'), { code: 'stopping' });
@@ -338,18 +485,21 @@ function create({ dataDir, homeDir = os.homedir(), keeper = null, bridge = null,
       // exit's «not landed» too
       const keep = setInterval(() => { }, 60000);
       let L = null; try { L = await w.afterLanding(file, () => true, { what: 'the index\'s held appends', timeoutMs: null }); } finally { clearInterval(keep); }
-      done = !!(L && L.landed);
+      done = !!(L && L.landed); if (done) halfLine.delete(file);   // the new index ends with a line end
       if (!done) log.warn?.(`[browser-trace] index rewrite not landed (${scope}) — the stop left it owed (made again by the next sweep); the index as it stood is kept, nothing lost`);
     } catch (e) {
       log.warn?.(`[browser-trace] index rewrite not done (${scope}, ${(e && e.code) || 'failed'}) — the index as it stood is kept, nothing lost`);
     } finally {
       // the held appends, in their order, into the index that stands (the new one, or the old one kept) — still held while they land
-      for (;;) {
+      for (let heldSaid = false; ;) {
         if (rewriting.get(scope) !== rw) break;   // the stop wrote them already (shutdown)
         const q = rw.held.splice(0); if (!q.length) break;
         rw.flushing = q;
-        try { await fs.promises.appendFile(file, q.join(''), { mode: FILE_MODE }); } catch (e) { log.warn?.(`[browser-trace] index append failed (${scope}): ${q.length} held line(s) — ${e && e.code} (as an append that fails at the release)`); }
-        rw.flushing = [];
+        try { await laneCall(() => fs.promises.appendFile(file, (halfLine.has(file) ? '\n' : '') + q.join(''), { mode: FILE_MODE })); halfLine.delete(file); rw.flushing = []; }
+        catch (e) {   // B-574d: never dropped — back at the head, in their order, tried again after a line end; a stop meanwhile writes them (shutdown)
+          halfLine.add(file); if (!heldSaid) { heldSaid = true; log.warn?.(`[browser-trace] index append failed (${scope}): ${q.length} held line(s) — ${(e && e.code) || 'error'} — kept, tried again`); }
+          if (rewriting.get(scope) === rw) { rw.held = q.concat(rw.held); rw.flushing = []; await pause(laneRetryMs); }
+        }
       }
       if (rewriting.get(scope) === rw) rewriting.delete(scope);
     }
@@ -369,8 +519,7 @@ function create({ dataDir, homeDir = os.homedir(), keeper = null, bridge = null,
   }
   function appendMarker(scope, m) {
     loadMarkers(scope).push(m);
-    try { fs.mkdirSync(scopeDir(scope), { recursive: true, mode: 0o700 }); fs.appendFileSync(path.join(scopeDir(scope), BS.MARKERS_FILE), JSON.stringify(m) + '\n', { mode: FILE_MODE }); }
-    catch (e) { log.warn?.(`[browser-trace] session marker not written (${scope}): ${e && e.message}`); }
+    laneAdd({ scope, marker: JSON.stringify(m) + '\n' });
   }
   /** Every start with no end, per (key, scope) — read once, before the first lease event or action decides anything. */
   function ensureOpenLoaded() {
@@ -533,13 +682,15 @@ function create({ dataDir, homeDir = os.homedir(), keeper = null, bridge = null,
     tp.pending.delete(p.id);
     const id = T.mintEntryId(crypto.randomBytes(6).toString('hex'));
     const scope = tp.profileId || T.EPHEMERAL_SCOPE;
-    const dir = scopeDir(scope);
-    try { fs.mkdirSync(dir, { recursive: true, mode: 0o700 }); } catch (e) { log.warn?.(`[browser-trace] cannot create ${dir}: ${e && e.message}`); return; }
+    // B-574d: nothing here touches the disk — the step is in memory and on the page in this turn; its pictures' bytes, its own file and
+    // its line are ONE job of the lane (its order there). Past the lane's bound the step keeps everything but its pictures, and says so
+    const pics = [], bytesOf = (rec) => (rec && rec.data ? Math.floor(rec.data.length * 3 / 4) : 0);
+    let lost = false;
     const writeFrame = (rec, which, entryId = id) => {
-      if (!rec || !rec.data) return null;
-      const file = `${entryId}-${which}.jpg`;
-      try { const buf = Buffer.from(rec.data, 'base64'); fs.writeFileSync(path.join(dir, file), buf, { mode: FILE_MODE }); return { file, bytes: buf.length, ...rec.meta, at: rec.at }; }
-      catch (e) { log.warn?.(`[browser-trace] frame write failed: ${e && e.message}`); return null; }
+      if (!rec || !rec.data || lost) return null;
+      const file = `${entryId}-${which}.jpg`, buf = Buffer.from(rec.data, 'base64');
+      pics.push({ file, buf });
+      return { file, bytes: buf.length, ...rec.meta, at: rec.at };
     };
     const position = T.positionOf({ kind: p.kind, params: p.command.params, box: p.box, boxWhy: p.boxWhy });
     const bs = sessionForTap(tp); // 2026-09-27: the browser session this action belongs to (an action with none opens one)
@@ -548,35 +699,37 @@ function create({ dataDir, homeDir = os.homedir(), keeper = null, bridge = null,
       if (!tp.childKey && !tp.holder) { try { bridge?.broadcastTo?.(tp.sessionId, tp.profileId, { type: 'trace', entry, ...(replaced ? { replaced: true } : {}) }); } catch { /* optional */ } } // a sub-agent's browser has no live view of its own; row B-98ea unit 2c: a holder's step never rides the profile-wide sessionless send
       bc({ type: 'browser-trace-appended', sessionId: tp.sessionId, profileId: tp.profileId, browserKey: tp.browserKey, entry: { id: entry.id, at: entry.at, action: entry.action, kind: entry.kind, text: entry.text, ok: entry.ok, scope, browserSession: entry.browserSession, ...(isFit ? { n: entry.n, lastAt: entry.lastAt } : {}), ...(replaced ? { replaced: true } : {}) } });
     };
+    const nowOf = (e) => { const h = byId.get(e.id); return h ? h.entry : e; };   // the step as it stands now (a later re-fit may have taken the run's place)
     // lane trace-fits (F1, the owner 2026-10-01): a re-fit of the live view landing within FIT_COALESCE_MS of this tap's
     // last fit, with no other traced action between, REPLACES that run — the run keeps its id, its first instant and its
     // first before frame, takes this fit's geometry and after frame (a NEW file: a client may hold the old one cached
-    // under the same URL), counts it; the superseded after frame is unlinked NOW, never left for the sweep
+    // under the same URL), counts it; the superseded after frame is unlinked by the same job, never left for the sweep
     const run = isFit ? tp.lastFit : null;
     const between = p.prevCmd && !(run && p.prevCmd.id === tp.lastFitCmdId) ? p.prevCmd : null;
     const v = isFit ? T.fitCoalesceVerdict(run, { action: T.FIT_ACTION, at: p.at, browserKey: tp.browserKey, scope }, { now: p.at, between }) : null;
     if (v && v.coalesce) {
       const rid = run.id;
       const n = T.fitCount(run) + 1;
+      lost = noRoom(bytesOf(p.after));
       const after = p.after && p.after.data ? writeFrame(p.after, `after-${n}`, rid) : null;
       const fresh = T.entryFor({ id: rid, at: p.at, sessionId: tp.sessionId, browserKey: tp.browserKey, profileId: tp.profileId, browserSession: run.browserSession || (bs ? bs.id : null), command: p.command, result: p.result, position, before: null, after, afterSame: false, url: tp.lastUrl || p.url || null, holder: tp.human ? 'user' : null });
       const entry = T.coalesceFits(run, fresh);
+      if (lost || run.framesLost) entry.framesLost = run.framesLost || { at: now(), why: 'storage' };
       const keepFile = entry.after && entry.after.file;
       const oldAfter = run.after && run.after.file && !(run.before && run.before.file === run.after.file) ? run.after.file : null;
-      if (oldAfter && oldAfter !== keepFile) { try { fs.unlinkSync(path.join(dir, oldAfter)); } catch { /* gone already */ } }
       if (bs) bs.lastAt = Math.max(bs.lastAt || 0, entry.lastAt);
-      try { fs.writeFileSync(path.join(dir, `${rid}.json`), JSON.stringify(entry), { mode: FILE_MODE }); } catch (e) { log.warn?.(`[browser-trace] entry write failed: ${e && e.message}`); }
-      replaceIndex(scope, entry);
+      replaceIndex(scope, entry, { file: true, pics, drop: oldAfter && oldAfter !== keepFile ? oldAfter : null, said: () => said(nowOf(entry), true) });
       tp.lastFit = entry; tp.lastFitCmdId = p.id;
       said(entry, true);
       return;
     }
+    lost = noRoom(bytesOf(p.before) + (p.afterSame && p.after === p.before ? 0 : bytesOf(p.after)));
     const before = writeFrame(p.before, 'before');
     const after = p.afterSame && p.after === p.before ? (before ? { ...before, file: before.file } : null) : writeFrame(p.after, 'after');
     const entry = T.entryFor({ cover: p.cover || null, id, at: p.at, sessionId: tp.sessionId, browserKey: tp.browserKey, profileId: tp.profileId, browserSession: bs ? bs.id : null, command: p.command, result: p.result, position, before, after, afterSame: p.afterSame, url: tp.lastUrl || p.url || null, holder: tp.human ? 'user' : null, job: typeof keeper?.jobOf === 'function' ? keeper.jobOf(tp.browserKey) : null });
+    if (lost) entry.framesLost = { at: now(), why: 'storage' };
     if (bs) { if (!isFit) bs.count++; bs.lastAt = Math.max(bs.lastAt || 0, entry.at); } // a session counts the agent's actions; a fit rides beside
-    try { fs.writeFileSync(path.join(dir, `${id}.json`), JSON.stringify(entry), { mode: FILE_MODE }); } catch (e) { log.warn?.(`[browser-trace] entry write failed: ${e && e.message}`); }
-    appendIndex(scope, entry);
+    appendIndex(scope, entry, { file: true, pics, said: () => said(nowOf(entry), true) });
     tp.entries++;
     tp.lastFit = isFit ? entry : null; tp.lastFitCmdId = isFit ? p.id : null;
     said(entry, false);
@@ -827,7 +980,7 @@ function create({ dataDir, homeDir = os.homedir(), keeper = null, bridge = null,
     if (!r) return { ok: false, code: 'unavailable', error: 'no runtime' };
     const rel = T.recordingFileFor({ profileId, sessionId: sessionId || browserKey, at: now() });
     const file = path.join(recRoot, rel);
-    try { fs.mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 }); } catch (e) { return refuse('dir_unwritable', e.message); }
+    try { await fs.promises.mkdir(path.dirname(file), { recursive: true, mode: 0o700 }); } catch (e) { return refuse('dir_unwritable', e.message); }
     // naive study 2: under the lease's session over the keeper browser's CDP url — never the profile directory
     const o = typeof keeper.leaseCliOpts === 'function' ? await keeper.leaseCliOpts(profileId, browserKey) : null;
     if (!o) return refuse('browser_no_cdp', 'the browser answered no CDP url — a screencast cannot join it without starting a second browser');
@@ -1015,6 +1168,7 @@ function create({ dataDir, homeDir = os.homedir(), keeper = null, bridge = null,
       planned.push(await scopeForPlanSliced(sc, entries, mk.list, step));
     }
     const plan = unread || stopped ? { removeFrames: [], bytesRemoved: 0, kept: [] } : T.traceSizePlan({ scopes: planned, bytesPerScope: limit });   // r4703: a pass stopped at a silent read removes nothing
+    const later = { n: 0, bytes: 0 };
     for (const sc of new Set(plan.removeFrames.map((r) => r.key))) {
       if (readState.has(sc)) { held.set(sc, readState.get(sc).code || 'torn'); continue; }   // read again torn while the plan walked: nothing of it removed
       const gone = new Map(plan.removeFrames.filter((r) => r.key === sc).map((r) => [r.id, r]));
@@ -1023,6 +1177,7 @@ function create({ dataDir, homeDir = os.homedir(), keeper = null, bridge = null,
       for (let k = 0; k < n0; k++) {
         const e = list[k]; await step('remove', sc);
         if (!e || !gone.has(e.id)) continue;
+        if (stepWaits(e.id)) { later.n++; later.bytes += Number(gone.get(e.id).bytes) || 0; continue; }   // B-574d: its job still waits in the lane — the next pass takes it
         const files = new Set([e.before && e.before.file, e.after && e.after.file].filter(Boolean));
         for (const f of files) { try { await fs.promises.unlink(path.join(scopeDir(sc), f)); } catch { /* gone already */ } }
         // the ACTION LIST stays: the entry keeps everything but its pictures, and says why they went
@@ -1042,9 +1197,9 @@ function create({ dataDir, homeDir = os.homedir(), keeper = null, bridge = null,
       for (const r of rp.remove) { try { await fs.promises.unlink(path.join(recRoot, pid, r.id)); recRemoved.push({ profileId: pid, file: r.id, why: r.why, bytes: r.bytes }); } catch { /* */ } }
     }
     if (held.size) { const codes = {}; for (const c of held.values()) codes[c] = (codes[c] || 0) + 1; log.warn?.(`[browser-trace] sweep: ${held.size} scope(s) not swept this pass — their action index or session list could not be read (${Object.entries(codes).map(([c, n]) => `${c} ×${n}`).join(', ')}); nothing of theirs removed${Object.keys(codes).some((c) => c !== 'silent') ? ' — a read that FAILED is asked again only at the next start' : ''}${stopped ? ' — the pass STOPPED at a read that did not answer (the data folder may be hung); a later pass asks again once that read has settled' : ''}`); }
-    const framesRemoved = plan.removeFrames.length;
-    lastSweep = { at: t, removed: framesRemoved, framesRemoved, bytesRemoved: plan.bytesRemoved, limit, ...(unread ? { held: true } : {}), recordingsRemoved: recRemoved.length, recordingBytesRemoved: recRemoved.reduce((n, r) => n + r.bytes, 0), kept: plan.kept, scopesHeld: held.size /* r4522 (B-360d): the scopes not swept this pass (an index or a session list that could not be read) — its own name: `held` is the settings' hold (B-50e7) */, ...(stopped ? { stopped } : {}) };
-    if (framesRemoved || recRemoved.length) log.log?.(`[browser-trace] sweep: the frames of ${framesRemoved} action(s) (${Math.round(plan.bytesRemoved / 1024)} KB) + ${recRemoved.length} recording(s) removed — ${[...plan.removeFrames, ...recRemoved].slice(0, 3).map((r) => r.why).join('; ')}${framesRemoved + recRemoved.length > 3 ? '; …' : ''} (every action list kept)`);
+    const framesRemoved = plan.removeFrames.length - later.n, bytesRemoved = plan.bytesRemoved - later.bytes;
+    lastSweep = { at: t, removed: framesRemoved, framesRemoved, bytesRemoved, limit, ...(unread ? { held: true } : {}), recordingsRemoved: recRemoved.length, recordingBytesRemoved: recRemoved.reduce((n, r) => n + r.bytes, 0), kept: plan.kept, scopesHeld: held.size /* r4522 (B-360d): the scopes not swept this pass (an index or a session list that could not be read) — its own name: `held` is the settings' hold (B-50e7) */, ...(stopped ? { stopped } : {}) };
+    if (framesRemoved || recRemoved.length) log.log?.(`[browser-trace] sweep: the frames of ${framesRemoved} action(s) (${Math.round(bytesRemoved / 1024)} KB) + ${recRemoved.length} recording(s) removed — ${[...plan.removeFrames, ...recRemoved].slice(0, 3).map((r) => r.why).join('; ')}${framesRemoved + recRemoved.length > 3 ? '; …' : ''} (every action list kept)`);
     bc({ type: 'browser-housekeeping-updated', sweep: lastSweep });
     return { ...lastSweep, plan, recordings: recRemoved };
   }
@@ -1412,13 +1567,14 @@ function create({ dataDir, homeDir = os.homedir(), keeper = null, bridge = null,
     if (keeper && typeof keeper.addDigest === 'function') keeper.addDigest(digest);
     if (keeper && typeof keeper.setInFlightReader === 'function') keeper.setInFlightReader(inFlightFor); // the owner's ruling (2026-09-27)
   }
-  function shutdown() { sweepStopped = true; for (const [sc, rw] of [...rewriting]) { rewriting.delete(sc); const lines = rw.flushing.concat(rw.held); try { if (lines.length) fs.appendFileSync(rw.file, lines.join(''), { mode: FILE_MODE }); } catch (e) { log.warn?.(`[browser-trace] ${lines.length} held index line(s) not written at the stop (${sc}): ${e && e.code}`); } } /* r4522 (B-360d): at the hub's stop, a rewrite not yet handed to the writer never lands (sweepStopped) — its held appends are written NOW to the index that stands. B-574d «browser-trace» (the stop's windows with the writer): a HANDED rewrite is made again (rederived) — in neither of the exit's passes; one IN FLIGHT was settled by the exit's first pass (a started rename is never taken back), before this stop — so these lines land in the index that stands: the new one when it landed, the old one when it is still owed (its file keeps its previous bytes until the next sweep); a batch whose append is in flight is written again (a later line of an id supersedes the earlier) */ fgHold.stop(); if (timer) clearInterval(timer); timer = null; for (const tp of [...taps.values()]) { if (tp.human || tp.holder) unwatchKey(tp.key); else unwatch({ sessionId: tp.sessionId, profileId: tp.profileId }); } try { unsubLease?.(); } catch { /* */ } unsubLease = null; }
+  function shutdown() { stopAt = tick(); sweepStopped = true; for (const [sc, rw] of [...rewriting]) { rewriting.delete(sc); const lines = rw.flushing.concat(rw.held); try { if (lines.length && outFor()) throw Object.assign(new Error('the storage does not answer'), { code: 'no_answer' }); if (lines.length) fs.appendFileSync(rw.file, (halfLine.has(rw.file) ? '\n' : '') + lines.join(''), { mode: FILE_MODE }); } catch (e) { log.warn?.(`[browser-trace] ${lines.length} held index line(s) not written at the stop (${sc}): ${e && e.code}`); } } /* r4522 (B-360d): at the hub's stop, a rewrite not yet handed to the writer never lands (sweepStopped) — its held appends are written NOW to the index that stands. B-574d «browser-trace» (the stop's windows with the writer): a HANDED rewrite is made again (rederived) — in neither of the exit's passes; one IN FLIGHT was settled by the exit's first pass (a started rename is never taken back), before this stop — so these lines land in the index that stands: the new one when it landed, the old one when it is still owed (its file keeps its previous bytes until the next sweep); a batch whose append is in flight is written again (a later line of an id supersedes the earlier) */ fgHold.stop(); if (timer) clearInterval(timer); timer = null; for (const tp of [...taps.values()]) { if (tp.human || tp.holder) unwatchKey(tp.key); else unwatch({ sessionId: tp.sessionId, profileId: tp.profileId }); } try { unsubLease?.(); } catch { /* */ } unsubLease = null; laneStop();   // B-574d: LAST — the taps above gave their last steps to the lane; what waits is written in this turn
+  }
 
   return {
-    enabled, traceHeld /* r3941 (3) */, settingsLifted /* r3941 (2) */, watch, unwatch, watchHuman, unwatchHuman, watchHolder, unwatchHolder, list, entry, framePath, sweep, housekeeping, sessions, sessionEntries, chatCardsFor, startSession, endSession, usageOf, bytesLimit, orphans, forgetProfile, forgetOrphan, deleteForgotten, adoptOrphan,
+    enabled, traceHeld /* r3941 (3) */, settingsLifted /* r3941 (2) */, watch, unwatch, watchHuman, unwatchHuman, watchHolder, unwatchHolder, list, entry, framePath, frameInHand /* B-574d: a picture not on disk yet, its bytes */, whenWritten /* B-574d: a suite that reads the FILES waits for the lane */, sweep, housekeeping, sessions, sessionEntries, chatCardsFor, startSession, endSession, usageOf, bytesLimit, orphans, forgetProfile, forgetOrphan, deleteForgotten, adoptOrphan,
     maybeStartRecording, stopRecording, recordingsOf, recordingPath, digest, boot, install, shutdown, inFlightFor,
     traceRoot, recRoot, forgottenFile, abBase, sweepRunningSince, sweepPressBound /* r4703: the sweep-now route's «still running» */, _replaceIndex: replaceIndex /* r4739: the suite's seam for a replace */, _appendIndex: appendIndex /* r4522 (B-360d): the suite's seam — an action's own append road (appendIndex), asked while a sweep is held */, _forgottenHold: fgHold /* r3008: a suite asks its read again (the ladder's try, never a clock) */, _taps: taps, _recordings: recordings, _onRecord: onRecord, _lastSweep: () => lastSweep, _openSessions: openSessions,
   };
 }
 
-module.exports = { create, SWEEP_EVERY_MS, SWEEP_SLICE /* r4522 */, SWEEP_HOLD_MAX, SWEEP_PRESS_BOUND_MS /* r4703 */, INDEX_FILE, ARM_RETRY_MS };
+module.exports = { create, SWEEP_EVERY_MS, SWEEP_SLICE /* r4522 */, SWEEP_HOLD_MAX, SWEEP_PRESS_BOUND_MS /* r4703 */, INDEX_FILE, ARM_RETRY_MS, STEP_PICS_MAX, STEP_SLOW_MS, STOP_BOUND_MS /* B-574d */ };

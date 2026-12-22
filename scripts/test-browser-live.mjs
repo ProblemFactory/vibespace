@@ -2036,6 +2036,7 @@ console.log('— ④ the real agent-browser: one headless chromium, the real str
         const ran = await rt.exec(ns, ['open', OPEN], { dir: path.join(D, 'prof'), session: ns, extraEnv, timeout: 30000 });
         let es = [];
         for (let i = 0; i < 80 && !es.length; i++) { await sleep(100); es = trc.list({ sessionId: 'sess-real', profileId: null }); }
+        await trc.whenWritten();   // B-574d: the picture is written by the recorder's lane, off the loop
         const e0 = es[0];
         ok(gateOf(ran.ok) && gateOf(e0) && gateOf(['open', 'navigate'].includes(e0.action)) && gateOf(/traced-real/.test(JSON.stringify(e0))) && gateOf(e0.after) && verdictOf(fs.existsSync(path.join(tdir, 'browser-trace', 'ephemeral', e0.after.file))), `lane H (real binary ${String(ver || '').trim()}): the daemon's own mirror of a REAL \`open\` is RECORDED under browser-trace/ephemeral (action ${e0 && e0.action}, an after-frame on disk)`, JSON.stringify({ ran: ran.ok, stderr: String(ran.stderr || '').slice(0, 200), e0 }).slice(0, 600));
         trc.shutdown();

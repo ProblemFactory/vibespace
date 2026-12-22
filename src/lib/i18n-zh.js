@@ -6195,6 +6195,7 @@ export default {
   "{i} of {n}": "第 {i} / {n} 个",
   "no after frame (the stream ended first)": "没有操作后画面(流先结束了)",
   "no before frame (the first action after the stream opened)": "没有操作前画面(流打开后的第一个操作)",
+  "Its pictures were not kept because the storage did not take them": "这一步的画面没有留下，因为存储没有收下它们",
   "After (nothing repainted)": "操作后(页面未重绘)",
   "Covered by a dialog — not pressed": "被对话框挡住——未点击",   // row B-8b15 (主开发 r8038): a press refused as covered, on its step
   "Covered by another element — not pressed": "被另一个元素挡住——未点击",

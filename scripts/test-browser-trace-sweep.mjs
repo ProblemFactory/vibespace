@@ -117,8 +117,8 @@ ok(!!relSrc && FIRST_PASS_SWEEP.includes('  function sweep() {\n') && FIRST_PASS
 const REL = relSrc ? M.load('src/server/browser-trace.js', relSrc, 'first-pass-sweep') : null;
 const edit = (text, pairs) => { let t = text; for (const [a, b] of pairs) { if (t.split(a).length !== 2) return null; t = t.replace(a, b); } return t; };
 const snapSrc = edit(SRC, [['    const planned = [];\n', '    const planned = []; const snapOf = new Map();\n'], ['      planned.push(await scopeForPlanSliced(sc, entries, mk.list, step));\n', '      snapOf.set(sc, entries.slice()); planned.push(await scopeForPlanSliced(sc, entries, mk.list, step));\n'], ['      await rewriteIndexAsync(sc, step);\n', '      indexes.set(sc, snapOf.get(sc)); await rewriteIndexAsync(sc, step);\n']]);
-const noHoldSrc = edit(SRC, [["    if (rw) { rw.held.push(JSON.stringify(entry) + '\\n');", "    if (false && rw) { rw.held.push(JSON.stringify(entry) + '\\n');"]]);
-const dropSrc = edit(SRC, [['      for (;;) {\n        if (rewriting.get(scope) !== rw) break;', '      for (;;) {\n        break; if (rewriting.get(scope) !== rw) break;']]);
+const noHoldSrc = edit(SRC, [['    if (rw) { rw.held.push(line);', '    if (false && rw) { rw.held.push(line);']]);
+const dropSrc = edit(SRC, [['      for (let heldSaid = false; ;) {\n        if (rewriting.get(scope) !== rw) break;', '      for (let heldSaid = false; ;) {\n        break; if (rewriting.get(scope) !== rw) break;']]);
 ok(!!snapSrc && !!noHoldSrc && !!dropSrc, 'the anchors of the three one-edit copies are in the source (a snapshot at the plan, the append hold cut, the held appends dropped)', { snap: !!snapSrc, noHold: !!noHoldSrc, drop: !!dropSrc });
 const SNAP = snapSrc ? M.load('src/server/browser-trace.js', snapSrc, 'snapshot-at-plan') : null;
 const NOHOLD = noHoldSrc ? M.load('src/server/browser-trace.js', noHoldSrc, 'no-append-hold') : null;
@@ -128,7 +128,7 @@ const DROP = dropSrc ? M.load('src/server/browser-trace.js', dropSrc, 'held-drop
 const tornHoldSrc = edit(SRC, [['if (code) readState.set(scope, { torn: raw.length, code }); else readState.delete(scope); };', "if (code || raw.length) readState.set(scope, { torn: raw.length, code: code || 'torn' }); else readState.delete(scope); };"]]);
 const mkNoneSrc = edit(SRC, [['    if (r.code) { markersFailed.set(scope, r.code); return { hold: r.code }; }\n', '    // the markers read as none\n']]);
 const goOnSrc = edit(SRC, [["if (code === 'silent') { stopped = 'silent'; break; } continue; }", 'continue; }']]);
-const stopNoWriteSrc = edit(SRC, [["try { if (lines.length) fs.appendFileSync(rw.file, lines.join(''), { mode: FILE_MODE }); }", "try { if (false && lines.length) fs.appendFileSync(rw.file, lines.join(''), { mode: FILE_MODE }); }"]]);
+const stopNoWriteSrc = edit(SRC, [['if (lines.length) fs.appendFileSync(rw.file, ', 'if (false && lines.length) fs.appendFileSync(rw.file, ']]);
 const holdNoThrowSrc = edit(SRC, [["      if (rw.over) throw Object.assign(new Error(`more than ${SWEEP_HOLD_MAX} appends held`), { code: 'hold_full' });\n", '      // the hold\'s bound not kept\n']]);
 ok(!!tornHoldSrc && !!mkNoneSrc && !!goOnSrc && !!stopNoWriteSrc && !!holdNoThrowSrc, 'the anchors of r4703\'s five one-edit copies are in the source', { tornHold: !!tornHoldSrc, mkNone: !!mkNoneSrc, goOn: !!goOnSrc, stopNoWrite: !!stopNoWriteSrc, holdNoThrow: !!holdNoThrowSrc });
 const TORNHOLD = tornHoldSrc ? M.load('src/server/browser-trace.js', tornHoldSrc, 'torn-holds') : null;
@@ -218,7 +218,7 @@ console.log('— (d) an action appended while the sweep is HELD is in the index 
   const race = async (Mod, where, name) => {
     const W = mkWorld(name, { scopes: [{ pid: P1, n: 700 }], recordings: false });
     const fresh = idOf(9, 1); let tr = null, appended = 0;
-    const hold = async ({ where: w, scope }) => { if (w === where && scope === P1 && !appended) { appended = 1; tr._appendIndex(P1, newEntry(P1, fresh)); } };
+    const hold = async ({ where: w, scope }) => { if (w === where && scope === P1 && !appended) { appended = 1; tr._appendIndex(P1, newEntry(P1, fresh)); await tr.whenWritten(); } };
     tr = mkTrace(Mod, W, { hold });
     const r = await tr.sweep();
     const ids = indexIds(W, P1);
@@ -245,7 +245,7 @@ const failedRun = async (Mod, name, fails) => {
   const before = indexText(W, P1);
   const { S, Wr } = standWriter(name);
   const ids = [idOf(9, 2), idOf(9, 3), idOf(9, 9)]; let tr = null, n = 0;
-  const hold = async ({ where: w, scope }) => { if (scope === P1 && w === 'rewrite-written' && n === 0) tr._appendIndex(P1, newEntry(P1, ids[n++])); };
+  const hold = async ({ where: w, scope }) => { if (scope === P1 && w === 'rewrite-written' && n === 0) { tr._appendIndex(P1, newEntry(P1, ids[n++])); await tr.whenWritten(); } };
   tr = mkTrace(Mod, W, { hold, storeWriter: Wr });
   if (fails) S.failOn(R.INDEX_FILE, true);
   const out = { fails };
@@ -255,7 +255,7 @@ const failedRun = async (Mod, name, fails) => {
     out.whileRefused = [];
     for (let k = 1; k <= fails; k++) {
       await until(() => refusals() >= k, `the writer's refusal ${k} of the new index`);
-      tr._appendIndex(P1, newEntry(P1, ids[n++]));   // an action after the hand, between refusals: held
+      tr._appendIndex(P1, newEntry(P1, ids[n++])); await tr.whenWritten();   // an action after the hand, between refusals: held
       const t = indexText(W, P1);
       out.whileRefused.push({ oldStands: t === before, heldNotWritten: ids.every((x) => !t.includes(x)), sweepWaits: !ended });
     }
@@ -332,14 +332,14 @@ console.log('— (f2) r4739 M2 (the exactly-once law): an action appended and an
     fs.promises.readFile = async function (...a) { if (refuse && String(a[0]) === file) throw Object.assign(new Error('a placed refusal'), { code: 'EACCES' }); return orig.apply(fs.promises, a); };
     const land = () => { if (landed) return; landed = true; tr._appendIndex(PE, newEntry(PE, X)); tr._replaceIndex(PE, yNew); };
     // the PLACED moment: inside a read of the scope's index after the failure (a slice of its parse) — only the 3b0547fb2 retry reads there
-    const hold = async ({ where: w, scope }) => { if (!refuse && w === 'read' && scope === PE) land(); };
+    const hold = async ({ where: w, scope }) => { if (!refuse && w === 'read' && scope === PE) { land(); await tr.whenWritten(); } };
     let r1 = null, r2 = null, inRead = false;
     try {
       tr = mkTrace(Mod, W, { hold });
       r1 = await tr.sweep();          // the index read refused: the scope held
       refuse = false;
       r2 = await tr.sweep();          // the refusal lifted: held until the next start (no read) — or the retry, the two landing inside its read
-      inRead = landed; land();        // no read to land in: they land after the pass, while the scope is held
+      inRead = landed; land(); await tr.whenWritten();   // no read to land in: they land after the pass, while the scope is held
       tr.shutdown();
     } finally { fs.promises.readFile = orig; }
     const onFile = indexText(W, PE).split('\n').filter((l) => l.includes(X)).length;
@@ -361,7 +361,7 @@ console.log('— (g) the hub\'s stop while a rewrite is in flight; (h) the hold\
   const stopRun = async (Mod, name) => {
     const W = mkWorld(name, { scopes: [{ pid: P1, n: 40 }], recordings: false });
     const before = indexText(W, P1), sid = idOf(9, 4); let tr = null;
-    const hold = async ({ where: w }) => { if (w === 'rewrite-written' && tr) { tr._appendIndex(P1, newEntry(P1, sid)); tr.shutdown(); } };
+    const hold = async ({ where: w }) => { if (w === 'rewrite-written' && tr) { tr._appendIndex(P1, newEntry(P1, sid)); await tr.whenWritten(); tr.shutdown(); } };
     tr = mkTrace(Mod, W, { hold });
     let threw = null; try { await tr.sweep(); } catch (e) { threw = e && e.code; }
     const after = indexText(W, P1);
@@ -376,37 +376,41 @@ console.log('— (g) the hub\'s stop while a rewrite is in flight; (h) the hold\
   // held append the trace's stop writes; RED: a rewrite NOT made again — the rest pass writes the bytes made before that append over it
   const queuedRun = async (Mod, name) => {
     const W = mkWorld(name, { scopes: [{ pid: P1, n: 40 }], recordings: false });
-    const before = indexText(W, P1), sid = idOf(9, 5);
+    const before = indexText(W, P1), sid = idOf(9, 5), next = idOf(9, 10);   // sid held while the bytes are made; next still in the recorder's lane at the stop (B-574d)
     const { Wr } = standWriter(name);
     let tr = null, staged = false;
-    const hold = async ({ where: w }) => { if (w === 'rewrite-handed' && tr && !staged) { staged = true; tr._appendIndex(P1, newEntry(P1, sid)); Wr.beginExit(); Wr.exitFlush({ only: 'rank0' }); tr.shutdown(); Wr.exitFlush(); } };
+    const hold = async ({ where: w }) => {
+      if (w === 'rewrite-written' && tr && !staged) { tr._appendIndex(P1, newEntry(P1, sid)); await tr.whenWritten(); }
+      if (w === 'rewrite-handed' && tr && !staged) { staged = true; tr._appendIndex(P1, newEntry(P1, next)); Wr.beginExit(); Wr.exitFlush({ only: 'rank0' }); tr.shutdown(); Wr.exitFlush(); }
+    };
     tr = mkTrace(Mod, W, { hold, storeWriter: Wr });
     try { await tr.sweep(); } catch { /* the stop */ } finally { try { Wr.stop(); } catch { } }
-    return { staged, oldStands: indexText(W, P1).startsWith(before), heldInIndex: indexIds(W, P1).includes(sid), tmp: tmpLeft(W, P1).length };
+    return { staged, oldStands: indexText(W, P1).startsWith(before), heldInIndex: [sid, next].every((x) => indexIds(W, P1).includes(x)), tmp: tmpLeft(W, P1).length };
   };
   const g2a = await queuedRun(R, 'stop-queued'), g2aR = RDCUT ? await queuedRun(RDCUT, 'stop-queued-not-made-again') : null;
-  ok(g2a.staged && g2a.oldStands && g2a.heldInIndex && g2a.tmp === 0, '(g2a) the stop with the new index HANDED to the store writer, not taken yet: made again, in neither exit pass — the old index stands WITH the held append the trace\'s stop wrote; no temp file', g2a);
+  ok(g2a.staged && g2a.oldStands && g2a.heldInIndex && g2a.tmp === 0, '(g2a) the stop with the new index HANDED to the store writer, not taken yet: made again, in neither exit pass — the old index stands WITH the held append, and the one still in the recorder\'s lane, the trace\'s stop wrote; no temp file', g2a);
   ok(!!g2aR && g2aR.staged && !g2aR.heldInIndex, 'CONTROL (g2a): a rewrite NOT made again (rederived cut) — the exit\'s rest pass writes the bytes made before the held append over it: the action is gone from the index — RED', g2aR);
   // (g2b) the new index IN FLIGHT on the writer's thread when the stop comes (a PLACED hold of that write, 150 ms): the exit's first pass
   // settles it (a started rename is never taken back) BEFORE the trace's stop — the held append lands in the NEW index; RED: the trace's
   // stop ahead of the first pass (its lines into the old file, the rename over them); the order is server.js's (pinned below)
   const flightRun = async (name, stopFirst) => {
     const W = mkWorld(name, { scopes: [{ pid: P1, n: 40 }], recordings: false });
-    const before = indexText(W, P1), sid = idOf(9, 8);
+    const before = indexText(W, P1), sid = idOf(9, 8), next = idOf(9, 11);
     const { S, Wr } = standWriter(name);
     S.hold(R.INDEX_FILE, 150);
-    const tr = mkTrace(R, W, { storeWriter: Wr });
-    let staged = false;
+    let tr = null, staged = false;
+    const hold = async ({ where: w }) => { if (w === 'rewrite-written') { tr._appendIndex(P1, newEntry(P1, sid)); await tr.whenWritten(); } };   // held: the scope's rewrite is running
+    tr = mkTrace(R, W, { hold, storeWriter: Wr });
     try {
       const p = tr.sweep(); p.catch(() => { });
       await until(() => S.applied(R.INDEX_FILE).includes('hold'), 'the new index in flight on the writer\'s thread');
-      tr._appendIndex(P1, newEntry(P1, sid)); staged = true;   // held: the scope's rewrite is running
+      tr._appendIndex(P1, newEntry(P1, next)); staged = true;   // still in the recorder's lane when the stop comes (B-574d)
       if (stopFirst) { tr.shutdown(); Wr.beginExit(); Wr.exitFlush({ only: 'rank0' }); } else { Wr.beginExit(); Wr.exitFlush({ only: 'rank0' }); tr.shutdown(); }
       Wr.exitFlush();
       await p;
     } catch { /* the stop */ } finally { S.unhold(R.INDEX_FILE); try { Wr.stop(); } catch { } }
     const after = indexText(W, P1);
-    return { staged, landed: after !== before && !after.startsWith(before), heldInIndex: indexIds(W, P1).includes(sid) };
+    return { staged, landed: after !== before && !after.startsWith(before), heldInIndex: [sid, next].every((x) => indexIds(W, P1).includes(x)) };
   };
   const g2b = await flightRun('stop-in-flight', false), g2bR = await flightRun('stop-in-flight-first', true);
   ok(g2b.staged && g2b.landed && g2b.heldInIndex, '(g2b) the stop with the new index IN FLIGHT on the writer\'s thread: the exit\'s first pass settles it before the trace\'s stop — the held append lands in the new index', g2b);
@@ -419,7 +423,7 @@ console.log('— (g) the hub\'s stop while a rewrite is in flight; (h) the hold\
     const W = mkWorld(name, { scopes: [{ pid: P1, n: 40 }], recordings: false });
     const file = path.join(W.DATA, T.TRACE_DIR, P1, R.INDEX_FILE), before = indexText(W, P1), first = idOf(9, 6), later = idOf(9, 7);
     let tr = null, armed = false;
-    const hold = async ({ where: w }) => { if (w === 'rewrite-written' && tr) { tr._appendIndex(P1, newEntry(P1, first)); armed = true; } };
+    const hold = async ({ where: w }) => { if (w === 'rewrite-written' && tr) { tr._appendIndex(P1, newEntry(P1, first)); await tr.whenWritten(); armed = true; } };
     const o = fs.promises.appendFile;
     fs.promises.appendFile = async function (f, ...rest) {
       if (!(armed && String(f) === file)) return o.call(fs.promises, f, ...rest);
@@ -437,7 +441,7 @@ console.log('— (g) the hub\'s stop while a rewrite is in flight; (h) the hold\
   const holdRun = async (Mod, name) => {
     const W2 = mkWorld(name, { scopes: [{ pid: P1, n: 40 }], recordings: false });
     const before2 = indexText(W2, P1); let tr2 = null; let done = false;
-    const hold2 = async ({ where: w }) => { if (w === 'rewrite-written' && tr2 && !done) { done = true; for (const id of many) tr2._appendIndex(P1, newEntry(P1, id)); } };
+    const hold2 = async ({ where: w }) => { if (w === 'rewrite-written' && tr2 && !done) { done = true; for (const id of many) tr2._appendIndex(P1, newEntry(P1, id)); await tr2.whenWritten(); } };
     tr2 = mkTrace(Mod, W2, { hold: hold2 });
     await tr2.sweep();
     const after2 = indexText(W2, P1), landed = after2.startsWith(before2) ? after2.slice(before2.length).split('\n').filter(Boolean).map((l) => JSON.parse(l).id) : [];

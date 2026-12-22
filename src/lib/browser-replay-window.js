@@ -24,7 +24,7 @@ import { btn } from './channel-chrome.js';
 import { drawOverlay, frameViewer, positionKindText, statusText, showFitsPref, fitsToggle, fitRowText, fitRowTitle } from './browser-trace-view.js';
 import { frameUrl, timelineLabel, positionText, foldFits, fitCount, isFitEntry } from '../browser-trace.js'; // lane trace-fits: the page-size fold
 import { replayEmpty, frameState, replayKey, playTick, pickSession, pickIndex, PLAY_STEP_MS, isSessionId } from '../browser-sessions.js';
-import { whenText, sessionRowText, emptyText, replayTitle, retentionText, actionsText, durationText, traceHeldText } from './browser-session-words.js';
+import { whenText, sessionRowText, emptyText, replayTitle, retentionText, actionsText, durationText, traceHeldText, noPictureText } from './browser-session-words.js';
 /** lane ui-plain-words browser-profiles-20: a step in a person's words — the verb by the traced action (src/browser-trace.js
  *  TRACED_ACTIONS; scripts/test-plain-words.mjs: every one has a word) and where, «点击 (120, 90)»; the CLI's own line
  *  (timelineLabel: «mouseclick 120,90») is the label's tooltip. */
@@ -299,7 +299,7 @@ export function openBrowserReplayWindow(app, opts = {}) {
       if (img.dataset.url !== url) { img.dataset.url = url; img.src = url; }
       drawOverlay(pic, img, e, st.which);
     } else if (fstate === 'removed') setEmpty('frames-removed');
-    else { setEmpty(null); pic.style.display = 'none'; empty.style.display = ''; empty.dataset.kind = 'no-frame'; empty.textContent = st.which === 'before' ? t('no before frame (the first action after the stream opened)') : t('no after frame (the stream ended first)'); }
+    else { setEmpty(null); pic.style.display = 'none'; empty.style.display = ''; empty.dataset.kind = 'no-frame'; empty.textContent = noPictureText(e, st.which); }
   }
 
   // ── play (one action a second; the PURE step stops at the last) ──

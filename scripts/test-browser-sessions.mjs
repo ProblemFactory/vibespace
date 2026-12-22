@@ -203,8 +203,8 @@ const w1 = world('w1');
 const bc1 = [], hook1 = [];
 const mk = (w, bc, hook) => R.create({ dataDir: w.DATA, homeDir: path.join(ROOT, 'home'), keeper: w.keeper, bridge: w.bridge, serverSetting: (k) => settings[k], broadcast: (m) => bc.push(m), log: quiet, now, sweepEveryMs: 0, onSession: (m) => hook.push(m), execFileImpl: (c, a, o, cb) => setTimeout(() => cb(null, '', ''), 1) });
 const tr1 = mk(w1, bc1, hook1);
-tr1.install();
-const markersOn = (w, scope) => { try { return fs.readFileSync(path.join(w.DATA, 'browser-trace', scope, BS.MARKERS_FILE), 'utf8').trim().split('\n').filter(Boolean).map((l) => JSON.parse(l)); } catch { return []; } };
+tr1.install(); w1.tr = tr1;
+const markersOn = async (w, scope) => { await w.tr.whenWritten(); try { return fs.readFileSync(path.join(w.DATA, 'browser-trace', scope, BS.MARKERS_FILE), 'utf8').trim().split('\n').filter(Boolean).map((l) => JSON.parse(l)); } catch { return []; } };   // B-574d: written by the recorder's lane, off the loop
 const jpeg = (tag) => Buffer.from('JPEG-' + tag).toString('base64');
 async function click(w, key, id) {
   w.push(key, { type: 'frame', seq: 1, data: jpeg(id + 'b'), metadata: { deviceWidth: 800, deviceHeight: 600 } });
@@ -216,32 +216,32 @@ async function click(w, key, id) {
   // the profile's lease: attach opens, the actions carry it, an idle stop does not end it, a detach does
   w1.reg.leases.push({ profileId: P1, browserKey: KA, sessionId: 's-a' });
   await w1.emit({ kind: 'attach', browserKey: KA, profileId: P1, sessionId: 's-a' });
-  let ms = markersOn(w1, P1);
+  let ms = await markersOn(w1, P1);
   ok(ms.length === 1 && ms[0].phase === 'start' && gateOf(BS.isSessionId(ms[0].id)) && ms[0].browserKey === KA && ms[0].label === 'work' && ms[0].webuiSessionId === 's-a' && ms[0].reason === 'attach', 'an ATTACH (the lease granted) writes the session\'s start marker — its id, key, profile name, the conversation\'s live id');
   const sid = ms[0].id;
   ok(hook1.length === 1 && hook1[0].id === sid && verdictOf(bc1.some((m) => m.type === 'browser-sessions-updated' && m.marker.id === sid && m.browserKey === KA)), 'the wiring\'s hook and every client hear the marker (browser-sessions-updated)');
   await w1.emit({ kind: 'browser-ready', profileId: P1 });
-  ok(markersOn(w1, P1).length === 1, 'the browser starting under the open session opens nothing new (one lease, one session)');
+  ok((await markersOn(w1, P1)).length === 1, 'the browser starting under the open session opens nothing new (one lease, one session)');
   await click(w1, `s-a|${P1}`, 'c1'); await click(w1, `s-a|${P1}`, 'c2');
   const es = tr1.list({ profileId: P1 });
   ok(es.length === 2 && verdictOf(es.every((e) => e.browserSession === sid)), 'every action of the run carries the session id (`browserSession`)');
   await w1.emit({ kind: 'browser-stopped', profileId: P1, why: 'idle' });
   await w1.emit({ kind: 'browser-stopped', profileId: P1, why: 'turn-idle' });
-  ok(markersOn(w1, P1).length === 1, 'an IDLE stop (idle, turn-idle) ends nothing — the lease lives, so the session does');
+  ok((await markersOn(w1, P1)).length === 1, 'an IDLE stop (idle, turn-idle) ends nothing — the lease lives, so the session does');
   clock += 5 * MIN;
   await w1.emit({ kind: 'detach', browserKey: KA, profileId: P1, sessionId: 's-a' });
-  ms = markersOn(w1, P1);
+  ms = await markersOn(w1, P1);
   ok(ms.length === 2 && ms[1].phase === 'end' && ms[1].id === sid && ms[1].reason === 'released' && ms[1].count === 2 && ms[1].durationMs > 5 * MIN, 'a DETACH writes the end: released, its 2 actions, its duration');
   // a person's stop and a switch end it; an action with no open session opens one
   await w1.emit({ kind: 'attach', browserKey: KA, profileId: P1, sessionId: 's-a' });
   await w1.emit({ kind: 'browser-stopped', profileId: P1, why: 'user' });
   await w1.emit({ kind: 'attach', browserKey: KA, profileId: P1, sessionId: 's-a' });
   await w1.emit({ kind: 'browser-stopped', profileId: P1, why: 'switch' });
-  ms = markersOn(w1, P1);
+  ms = await markersOn(w1, P1);
   ok(ms.filter((m) => m.phase === 'end').map((m) => m.reason).join() === 'released,stopped,switched', 'a person\'s Stop ends it (stopped), a backend switch too (switched)');
   await tr1.watch({ sessionId: 's-a', profileId: P1 }); // a tap alive with no open session (a pre-session lease)
   await click(w1, `s-a|${P1}`, 'c3');
-  ms = markersOn(w1, P1);
+  ms = await markersOn(w1, P1);
   const actionStart = ms[ms.length - 1];
   ok(actionStart.phase === 'start' && actionStart.reason === 'action' && tr1.list({ profileId: P1 }).slice(-1)[0].browserSession === actionStart.id, 'an ACTION with no open session opens one (it is its own session) and is tagged with it');
   // the ephemeral seam: launch / verb open, dropped closes; a helper's key is its own
@@ -249,15 +249,15 @@ async function click(w, key, id) {
   await w1.emit({ kind: 'verb', profileId: 'bp-000000e1', ephemeral: true, browserKey: KB, sessionId: 's-b' });
   await w1.emit({ kind: 'browser-stopped', profileId: 'bp-000000e1', ephemeral: true, browserKey: KB, sessionId: 's-b', why: 'idle' });
   await w1.emit({ kind: 'lease-dropped', profileId: 'bp-000000e1', ephemeral: true, browserKey: KB, sessionId: 's-b', why: 'session gone' });
-  const em = markersOn(w1, 'ephemeral');
+  const em = await markersOn(w1, 'ephemeral');
   ok(em.map((m) => m.phase + ':' + (m.reason || '')).join() === 'start:launch,end:dropped' && em[0].profileId === null && em[0].ephemeral === true, 'a conversation\'s own browser: its launch opens (a verb on it opens nothing new, its idle stop ends nothing), its dropped lease ends it');
   // trace OFF: nothing new opens, an open one still ends
   settings['browser.actionTrace'] = false;
-  const before = markersOn(w1, P1).length;
+  const before = (await markersOn(w1, P1)).length;
   await w1.emit({ kind: 'detach', browserKey: KA, profileId: P1, sessionId: 's-a' });
-  ok(markersOn(w1, P1).length === before + 1 && markersOn(w1, P1).slice(-1)[0].phase === 'end', 'trace OFF: an open session still gets its end');
+  ok((await markersOn(w1, P1)).length === before + 1 && (await markersOn(w1, P1)).slice(-1)[0].phase === 'end', 'trace OFF: an open session still gets its end');
   await w1.emit({ kind: 'attach', browserKey: KA, profileId: P1, sessionId: 's-a' });
-  ok(markersOn(w1, P1).length === before + 1, '…and nothing new opens (OFF means nothing is recorded)');
+  ok((await markersOn(w1, P1)).length === before + 1, '…and nothing new opens (OFF means nothing is recorded)');
   settings['browser.actionTrace'] = true;
   // the readers
   const sl = tr1.sessions({ browserKey: KA });
@@ -280,8 +280,9 @@ async function click(w, key, id) {
   clock += 60 * MIN;
   const bc2 = [], hook2 = [];
   const tr2 = mk(w2, bc2, hook2);
+  w2.tr = tr2;
   const b = await tr2.boot();
-  const ms = markersOn(w2, P1);
+  const ms = await markersOn(w2, P1);
   ok(b.reopened === 1 && b.endedAtBoot === 1, `boot: one session re-opened (its lease came back), one ended (${JSON.stringify({ reopened: b.reopened, ended: b.endedAtBoot })})`);
   ok(ms.length === 3 && ms[2].id === 'bs-0000bbbb' && ms[2].phase === 'end' && ms[2].reason === 'restart' && ms[2].at === lastAt && ms[2].count === 1, 'the one without a lease ends with reason `restart` AT ITS LAST ACTION (never the downtime), its count read back from the index');
   ok(!ms.some((m) => m.id === 'bs-0000aaaa' && m.phase === 'end') && tr2._openSessions.get(BS.sessionKey(KA, P1)).id === 'bs-0000aaaa', 'the re-opened one has no end — and its next action joins it');
@@ -400,7 +401,7 @@ console.log('— ⑤ GET /api/browser/sessions');
   // verifier 2026-09-28: a long session's answer carries the NEWEST 1 000 actions and NAMES the cut — the window used to say
   // "Actions (1000)" under a session row saying 5 000, a silent cut
   {
-    const long = markersOn(w1, P1).find((m) => m.phase === 'start' && m.id === one.id);
+    const long = (await markersOn(w1, P1)).find((m) => m.phase === 'start' && m.id === one.id);
     const scopeDir = path.join(w1.DATA, 'browser-trace', P1);
     const t1 = Number(long.at) + 1;
     const extra = [];

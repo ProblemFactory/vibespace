@@ -58,7 +58,7 @@ import { stuckWords, unresponsiveWords } from '../browser-stuck.js'; // lane bro
 import { frameUrl, bytesText, traceSummary, timelineLabel, positionText, overlayGeometry, traceWindowFor, unionWindow, assignEntriesToWindows, armGapFor, EPHEMERAL_SCOPE, TRACE_BYTES_PER_PROFILE, foldFits, visibleEntries, isFitEntry, fitCount, mayRunText /* r15335 */ } from '../browser-trace.js'; // lane trace-fits: the page-size fold
 import { sessionOfEntry, sessionOrdinals } from '../browser-sessions.js'; // 2026-09-27: the live view's session dividers + Sessions list (PURE)
 import { humanStateLine, humanRefusalText } from '../browser-human.js'; // BROWSE YOURSELF (B-6ae8): the row's "You are browsing it" line (PURE)
-import { dividerText, sessionRowText, sessionReplays, retentionText, sizeText, traceHeldText, sweepHeldText, sweepNotDoneText /* r4703 */ } from './browser-session-words.js'; // the words every session surface shares
+import { dividerText, sessionRowText, sessionReplays, retentionText, sizeText, traceHeldText, sweepHeldText, sweepNotDoneText /* r4703 */, noPictureText } from './browser-session-words.js'; // the words every session surface shares
 import { displayFactText } from './browser-display-words.js';
 import { rowLine, rowFold, rowMenu, gridNeed, orphanOrder, usageLine as usageCell, diskFold, linkedReadOf, stateLines, deleteRequest, refusedWhere } from './browser-panel-model.js'; // design 015 (lane browser-panel-tidy): the row's line / fold / menu (PURE)
 import { createPasskeysSection, isPhoneWidth } from './browser-passkeys-view.js'; // lane passkey-ui: a profile's Passkeys table
@@ -306,7 +306,7 @@ export function openTraceEntryDialog(app, entry, list = null) {
       pane.img.style.display = f ? '' : 'none';
       const missing = pane.box.querySelector('.browser-trace-dialog-missing'); if (missing) missing.remove();
       if (f) { pane.img.src = frameUrl(e.id, which); drawOverlay(pane.box, pane.img, e, which); }
-      else { pane.box.appendChild(el('div', 'browser-trace-dialog-missing', which === 'after' ? t('no after frame (the stream ended first)') : t('no before frame (the first action after the stream opened)'))); }
+      else { pane.box.appendChild(el('div', 'browser-trace-dialog-missing', noPictureText(e, which))); }
     }
     after.cap.textContent = e.afterSame ? t('After (nothing repainted)') : t('After');
     if (viewer.isOpen()) { const w = viewer.which(); if (e[w]) viewer.show(e, w, frameUrl(e.id, w)); else viewer.close(); }   // B-2449: the keys step the large picture too

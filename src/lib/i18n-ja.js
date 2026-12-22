@@ -6194,6 +6194,7 @@ export default {
   "{i} of {n}": "{n} 件中 {i} 件目",
   "no after frame (the stream ended first)": "操作後のフレームなし(ストリームが先に終了)",
   "no before frame (the first action after the stream opened)": "操作前のフレームなし(ストリーム開始後の最初の操作)",
+  "Its pictures were not kept because the storage did not take them": "ストレージが受け取らなかったため、この操作の画面は残っていません",
   "After (nothing repainted)": "操作後(再描画なし)",
   "Covered by a dialog — not pressed": "ダイアログに覆われています — 押していません",   // row B-8b15 (主开発 r8038): a press refused as covered, on its step
   "Covered by another element — not pressed": "別の要素に覆われています — 押していません",

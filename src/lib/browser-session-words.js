@@ -104,5 +104,11 @@ export function emptyText(kind, { limit = 0 } = {}) {
   if (kind === 'yours-no-actions') return t('You did not act on the page in this session');
   return '';
 }
+/** Why a step shows no picture on this side (the step's dialog and the replay). B-574d (主开发 r15249): the storage did not take them — said
+ *  of that step alone, beside everything else the step keeps. */
+export function noPictureText(entry, which) {
+  if (entry && entry.framesLost) return t('Its pictures were not kept because the storage did not take them');
+  return which === 'before' ? t('no before frame (the first action after the stream opened)') : t('no after frame (the stream ended first)');
+}
 /** The replay window's title. */
 export function replayTitle(name) { return name ? t('Browser replay · {name}', { name }) : t('Browser replay'); }

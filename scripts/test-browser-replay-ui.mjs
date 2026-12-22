@@ -303,6 +303,7 @@ out({ success: false, error: 'fake: unknown verb ' + argv.join(' ') }); process.
     ok(dt.status === 200 && gateOf(live2) && live2[1].phase === 'end' && live2[1].s === S1 && gateOf(/^VibeSpace · 浏览器会话结束 · 用时 \d+ 秒 · 0 步操作 · 对话不再使用这个浏览器$/.test(live2[1].text)) && !live2[1].replay, `① the detach ⇒ the END card, same session, its duration, its count and why it ended — 0 actions, so no 回放: "${live2 && live2[1] && live2[1].text}"`);
     await p1.shot('01-zh-live-cards', '.window:has(.chat-browser-session)');
     const markers = () => { try { return fs.readFileSync(path.join(WT, 'data/browser-trace', PW, BS.MARKERS_FILE), 'utf8').trim().split('\n').map((l) => JSON.parse(l)); } catch { return []; } };
+    await until(() => markers().length >= 2, 10000, 120);   // B-574d: written by the recorder's lane, off the loop
     ok(markers().length === 2 && markers()[0].id === S1 && markers()[1].reason === 'released', '① the recorder wrote the start + end markers on the keeper\'s lease seam (released)', markers());
 
     // ═══ ② REBUILT: the server restarts; seeded sessions beside the real ones ═══
