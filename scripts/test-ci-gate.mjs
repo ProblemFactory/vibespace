@@ -2198,6 +2198,21 @@ console.log('\n§2t the outside bound: each suite job notes its start and runs i
   const mmiss = mres.filter((r) => !r.applied || !r.red);
   okd(!mmiss.length, `CONTROL: ${mres.length} mutant copies of ci.yml each go RED for their own reason (${mres.map((r) => r.label).join(' · ')})`,
     mmiss.map((r) => `${r.label}: ${r.applied ? 'GREEN — ' + JSON.stringify(r.got) : 'the edit did not apply'}`).join('\n'));
+  // THE ENVIRONMENT (主开发 r15123): every program of scripts/ a suite step starts on the road to ci.mjs hands ci.mjs ITS environment, and
+  // scripts/scratch.mjs gives a main file of scripts/ that loads it a home and a BUILT environment of its own unless it is a
+  // NOT_REHOMED row. The wrapper was none: hosted run 50957914090 ran both parts with no claude on PATH (75 names gone) — read on no
+  // test machine, whose home is a temp folder. So each such program is a row, read off the workflow's own lines. The wrapper itself
+  // over a home outside the temp roots, and its red copy: scripts/test-ci-step-bound.mjs §5.
+  const { NOT_REHOMED } = await import('./scratch.mjs');
+  const rowFiles = NOT_REHOMED.map((r) => r.file);
+  const mainsOf = (text) => jobsOf(text).flatMap((steps) => steps.filter((st) => /scripts\/ci\.mjs\b/.test(st.run || '')).flatMap((st) => [...st.run.matchAll(/\bnode scripts\/([\w.-]+\.mjs)\b/g)].map((m) => ({ job: steps.job, file: m[1] }))));
+  const homeJudge = (text, rows) => [...new Set(mainsOf(text).filter((x) => !rows.includes(x.file)).map((x) => `job ${x.job}: its suite step starts scripts/${x.file}, no NOT_REHOMED row of scripts/scratch.mjs — it would hand ci.mjs a built environment`))];
+  const seenMains = mainsOf(yml).map((x) => `${x.job}: ${x.file}`);
+  okd(Object.keys(UPLOAD).every((id) => seenMains.includes(`${id}: ci-step-bound.mjs`) && seenMains.includes(`${id}: ci.mjs`)) && homeJudge(yml, rowFiles).length === 0,
+    `THE ENVIRONMENT: every program a suite step of ci.yml starts on the road to ci.mjs is a NOT_REHOMED row, so ci.mjs gets the step's own environment (${[...new Set(mainsOf(yml).map((x) => x.file))].sort().join(', ')})`, { seenMains, bad: homeJudge(yml, rowFiles) });
+  const noRow = homeJudge(yml, rowFiles.filter((f) => f !== 'ci-step-bound.mjs')), other = yml.replace(FAST_WRAP, 'node scripts/another-wrapper.mjs -- '), otherBad = homeJudge(other, rowFiles);
+  okd(noRow.length === 2 && ['fast', 'heavy-shards'].every((id) => noRow.some((b) => b.startsWith(`job ${id}: its suite step starts scripts/ci-step-bound.mjs, `))) && other !== yml && otherBad.length === 1 && /^job fast: its suite step starts scripts\/another-wrapper\.mjs, /.test(otherBad[0]),
+    'CONTROL: the rows of run 50957914090 (no ci-step-bound.mjs) are red for both jobs, by name; another wrapper in the fast job with no row is red', { noRow, applied: other !== yml, otherBad });
   // THE INSTANTS — a start mark handed in (epoch seconds); each instant read in minutes of the job
   const T0 = 1800000000, KEYS = ['stopAtMs', 'stopKillAtMs', 'outsideAtMs', 'outsideKillAtMs', 'endAtMs', 'limitAtMs'];
   const minutesOf = (b) => (b ? KEYS.map((k) => (b[k] - b.t0Ms) / 60000) : null);

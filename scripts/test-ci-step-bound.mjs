@@ -13,7 +13,10 @@
 //     runner's cancel) handed to the group, the command's end on it the step's (143, 130, 129); its RED COPY, a wrapper that
 //     swallows the status, reads 0 for a 3;
 //   · THE REFUSALS, each by name, exit 2, nothing run: no start mark, one not a number, one in the future, one older than the
-//     job's bound, a job it does not stand in, no command; its RED COPY, a wrapper that runs on with no mark, runs the command.
+//     job's bound, a job it does not stand in, no command; its RED COPY, a wrapper that runs on with no mark, runs the command;
+//   · THE ENVIRONMENT (主开发 r15123) — the wrapper handed a home OUTSIDE every temp root (as the hosted runner's is; the machines this
+//     runs on have a temp home, so no other leg meets it): its command reads the handed HOME, PATH and names, whole; its RED COPY,
+//     the same wrapper beside a scripts/scratch.mjs without its NOT_REHOMED row, hands a built environment.
 // Real processes and real signals (a heavy row); every child is bounded by the leg, and the leg's own groups are ended at its close.
 import './scratch.mjs';   // FIRST (B-ba47): a NEW suite takes the re-home before any of its code (test-architecture §113)
 import fs from 'node:fs';
@@ -194,6 +197,36 @@ try {
     && W.childWord('/usr/bin/node\0/usr/lib/node_modules/npm/bin/npm-cli.js\0run\0build\0') === 'the program node (npm-cli.js)'
     && /; no forty-hex GITHUB_SHA, so the reading file cannot be named$/.test(W.cutLineOf({ job: 'heavy-shards', atMin: 58, boundMin: 60, unnamed: true })),
     'PURE: the start mark read as whole epoch seconds (0, 1e9 refused); a child\'s word is its test file, else its program\'s name (a node program with its script\'s file name — the build) — never an argument or a path');
+
+  console.log('\n§5 the environment: handed a home outside every temp root, the wrapper hands its command the step\'s own names, whole; RED: a kit without its row');
+  // the hosted runner's shape: a real home, the pin step's folder on PATH, the runner's and the workflow's names. The home is a
+  // name outside the temp roots that is never made (nothing here opens it); the values stand for the runner's
+  const TOOLS = path.join(S, 'tool-node', 'bin'), OUT_HOME = `/nonexistent-vs-stepbound-${process.pid}`;
+  const HANDED = { HOME: OUT_HOME, PATH: [TOOLS, path.dirname(process.execPath), '/usr/bin', '/bin'].join(':'), VS_CLAUDE_BIN: path.join(TOOLS, 'claude'),
+    GITHUB_STEP_SUMMARY: path.join(OUT_HOME, 'work', 'step-summary.md'), GITHUB_REF: 'refs/heads/a-ref', RUNNER_TEMP: path.join(OUT_HOME, 'work', 'temp') };
+  const NAMES = Object.keys(HANDED);
+  const SAYS = put('says-env.mjs', `import fs from 'node:fs';\nfs.writeFileSync(process.argv[2], JSON.stringify(Object.fromEntries(${JSON.stringify(NAMES)}.map((n) => [n, process.env[n] ?? null]))));\n`);
+  /** THE ENVIRONMENT LEG — one reading, over the tree's wrapper and over its red copy: → { r, got, changed (the names not as handed) } */
+  const envBy = async (file, tag) => {
+    const f = path.join(S, `env-${tag}.json`), r = await wrap(['--job', 'fast', '--', process.execPath, SAYS, f], { ...far(), ...HANDED }, { file, boundMs: 30000 });
+    const got = JSON.parse(readOr(f, 'null')); return { r, got, changed: got ? NAMES.filter((n) => got[n] !== HANDED[n]) : null };
+  };
+  const whole = await envBy(WRAPPER, 'tree');
+  okd(whole.r.status === 0 && !!whole.changed && whole.changed.length === 0 && !/handed a home outside every temp root/.test(whole.r.out) && !fs.existsSync(OUT_HOME),
+    `handed a home outside every temp root, the wrapper hands its command ${NAMES.join(', ')} as they were handed to it — the pin step's folder first on PATH — and is given no home of its own`, { status: whole.r.status, changed: whole.changed, out: whole.r.out.slice(-600) });
+  // the RED COPY: a scripts/ folder with the wrapper, ci.mjs and a scratch.mjs WITHOUT the row as files of its own, all else links
+  const RT = mktmp('stepbound-row'), RS = path.join(RT, 'scripts'), OWN = ['ci-step-bound.mjs', 'ci.mjs', 'scratch.mjs'];
+  fs.mkdirSync(RS); fs.mkdirSync(path.join(RT, '.github', 'workflows'), { recursive: true });
+  fs.writeFileSync(path.join(RT, '.github', 'workflows', 'ci.yml'), yml);
+  fs.symlinkSync(path.join(REPO, 'src'), path.join(RT, 'src')); fs.symlinkSync(path.join(REPO, 'package.json'), path.join(RT, 'package.json'));
+  for (const e of fs.readdirSync(path.join(REPO, 'scripts'))) if (!OWN.includes(e)) fs.symlinkSync(path.join(REPO, 'scripts', e), path.join(RS, e));
+  for (const e of OWN.slice(0, 2)) fs.copyFileSync(path.join(REPO, 'scripts', e), path.join(RS, e));
+  const kit = fs.readFileSync(path.join(REPO, 'scripts', 'scratch.mjs'), 'utf-8').split('\n'), rowAt = kit.map((l, k) => (/^ {2}Object\.freeze\(\{ file: 'ci-step-bound\.mjs', why: /.test(l) ? k : -1)).filter((k) => k >= 0);
+  if (rowAt.length !== 1) throw new Error(`the red copy «no row»: the wrapper's NOT_REHOMED row is not ONE line of scripts/scratch.mjs (${rowAt.length}) — the mutation would not apply`);
+  fs.writeFileSync(path.join(RS, 'scratch.mjs'), kit.filter((l, k) => k !== rowAt[0]).join('\n'));
+  const built = await envBy(path.join(RS, 'ci-step-bound.mjs'), 'no-row');
+  okd(built.r.status === 0 && JSON.stringify(built.changed) === JSON.stringify(NAMES) && !String(built.got.PATH).split(':').includes(TOOLS) && built.got.VS_CLAUDE_BIN === null && /^\[scratch\] ci-step-bound\.mjs: handed a home outside every temp root — it runs on its own /m.test(built.r.out),
+    'RED COPY: beside a kit without the row the same wrapper runs on a home of its own and hands a BUILT environment — every one of those names changed or gone, the pin step\'s folder off PATH (hosted run 50957914090\'s own line)', { status: built.r.status, changed: built.changed, got: built.got, out: built.r.out.slice(-600) });
 } finally {
   for (const k of kids) endChild(k, 'SIGKILL');
   for (const g of groups) endChild(g, 'SIGKILL', { group: true });   // the group its detached spawn made, through the handle (the kill law)

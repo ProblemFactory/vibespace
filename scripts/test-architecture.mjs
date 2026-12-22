@@ -9607,7 +9607,7 @@ await section(async () => {
   // (f) the main files that run on the handed home ON PURPOSE: named rows, each a file of scripts/ with its reason
   const nrBlock = (sm.match(/export const NOT_REHOMED = Object\.freeze\(\[([\s\S]*?)\n\]\);/) || [, ''])[1];
   const nr = [...nrBlock.matchAll(/'([\w.-]+\.mjs)'/g)].map((m) => m[1]);
-  ok(nr.length === 11 && nr.slice(0, 3).join() === 'ci.mjs,probe-claude-stdout.mjs,measure-tier3.mjs' && gateOf(nr.every((f) => fs.existsSync(path.join(REPO, 'scripts', f)))) && verdictOf(/BY_HAND_BROWSER = "by hand: it drives the person's OWN browser driver/.test(sm)),
+  ok(nr.length === 12 && nr.slice(0, 3).join() === 'ci.mjs,probe-claude-stdout.mjs,measure-tier3.mjs' && gateOf(nr.every((f) => fs.existsSync(path.join(REPO, 'scripts', f)))) && verdictOf(/BY_HAND_BROWSER = "by hand: it drives the person's OWN browser driver/.test(sm)),
     `§113 (f) every scripts/ main file that loads the scratch module re-homes, except the NAMED rows (${nr.join(', ')}), each a file with its reason`);
   // (g) said limits: a worker's own execPath, the process title and the report's command line still name the handed node — nothing reads them
   const codeFiles = trackedFiles(REPO).filter((f) => /^(?:scripts|src)\/.*\.(?:m?js|cjs)$/.test(f) && !f.startsWith('scripts/fixtures/') && f !== 'scripts/test-architecture.mjs');

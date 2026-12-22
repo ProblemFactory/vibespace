@@ -464,6 +464,8 @@ export const NOT_REHOMED = Object.freeze([
   Object.freeze({ file: 'measure-tier3.mjs', why: "its §12.36 leg finds the stock Chrome in the person's own agent-browser install, on purpose, by hand" }),
   // 主开发 r1083 / r1139: the REMOTE tier's driver ships a snapshot and runs ITS ci.mjs over ssh
   Object.freeze({ file: 'ci-remote.mjs', why: "the REMOTE tier's driver: it ships a snapshot to the test machine and runs that snapshot's ci.mjs over ssh; the suites run there under the machine's lane homes (temp folders), so they are never re-homed; its own git, rsync and ssh run on the account's own config and agent, on purpose" }),
+  // 主开发 r15123 (hosted run 50957914090, 2.369.454's candidate): re-homed, it handed the tier runner a BUILT environment — no claude on its PATH
+  Object.freeze({ file: 'ci-step-bound.mjs', why: "the suite steps' OUTSIDE bound: it runs nothing of its own, its one child is the TIER RUNNER (the row above), which must get the environment the workflow's step was handed, whole; each suite re-homes itself from that" }),
   // the by-hand browser measurements (主开发 02:28Z cure 6): re-homed, they no longer found the person's driver and SKIPPED in silence
   ...['measure-browser-windows.mjs', 'measure-dialog-hold.mjs', 'measure-held-enable.mjs', 'measure-hidden-window-cpu.mjs', 'measure-input-receipts.mjs', 'measure-navigation-loop.mjs', 'measure-shared-profile-freeze.mjs'].map((file) => Object.freeze({ file, why: BY_HAND_BROWSER })),
 ]);

@@ -308,8 +308,8 @@ console.log("— ④d the accessors answer a row's FILE in this checkout (主开
     "a row's own file is answered; a file with its name in another folder, another file, or no main file is not");
   ok(JSON.stringify(SM.cliCandidatesOf('claude', { HOME: '/home/u', PATH: '/a::/b', VS_CLAUDE_BIN: '/x/claude' })) === JSON.stringify(['/x/claude', '/a/claude', '/b/claude', '/home/u/.local/bin/claude']),
     'the CLI candidates are read from the HANDED env: $VS_<CLI>_BIN, each handed PATH dir, the handed ~/.local/bin');
-  ok(SM.NOT_REHOMED.map((r) => r.file).join() === 'ci.mjs,probe-claude-stdout.mjs,measure-tier3.mjs,ci-remote.mjs,measure-browser-windows.mjs,measure-dialog-hold.mjs,measure-held-enable.mjs,measure-hidden-window-cpu.mjs,measure-input-receipts.mjs,measure-navigation-loop.mjs,measure-shared-profile-freeze.mjs' && SM.NOT_REHOMED.every((r) => r.why.length > 40),
-    '(f) the main files that run on the handed home ON PURPOSE are named rows, each with its reason: the tier runner, the real-CLI probe, the measure script that reads the person\'s browser install, and the seven by-hand browser measurements (cure 6: one family reason)');
+  ok(SM.NOT_REHOMED.map((r) => r.file).join() === 'ci.mjs,probe-claude-stdout.mjs,measure-tier3.mjs,ci-remote.mjs,ci-step-bound.mjs,measure-browser-windows.mjs,measure-dialog-hold.mjs,measure-held-enable.mjs,measure-hidden-window-cpu.mjs,measure-input-receipts.mjs,measure-navigation-loop.mjs,measure-shared-profile-freeze.mjs' && SM.NOT_REHOMED.every((r) => r.why.length > 40),
+    '(f) the main files that run on the handed home ON PURPOSE are named rows, each with its reason: the tier runner, the real-CLI probe, the measure script that reads the person\'s browser install, the remote tier\'s driver, the suite steps\' outside bound (r15123), and the seven by-hand browser measurements (cure 6: one family reason)');
 }
 
 console.log('— ⑤ purity');

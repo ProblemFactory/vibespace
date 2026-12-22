@@ -21,6 +21,10 @@
 // never the job's shell, never another group (a hub a suite started detached keeps its own; the runner ends it with the job).
 // A signal the runner sends THIS step (a cancel) is handed to that group: the wrapper is never a wall around the command.
 // The child's output passes through this process, so the step ends when it does, whatever a grandchild still holds open.
+// THE ENVIRONMENT IT HANDS ON IS THE STEP'S OWN, WHOLE (主开发 r15123): it loads scripts/scratch.mjs through ci.mjs, and that module gives
+// every main file of scripts/ a home and a BUILT environment of its own — so this file is a row of its NOT_REHOMED, as ci.mjs is.
+// Without the row (hosted run 50957914090) the tier runner lost 75 names and the PATH the pin step's claude stands on: the record
+// oracle red, and the run's one real turn SKIPPED in a green job. No lane read it: a test machine's home is a temp folder.
 // It lives on the workflow's road alone: no machine of ours runs it outside the leg.
 import fs from 'node:fs';
 import os from 'node:os';
