@@ -2175,6 +2175,10 @@ router.post('/api/agent/browser/tab', async (req, res) => {
     } else if (r.switched && r.switched.targetId && ctx.dialogs && typeof ctx.dialogs.noteActiveTab === 'function') {
       try { const t = dialogTargetFor(k, f, r.profileId); if (t.ok) ctx.dialogs.noteActiveTab(t, r.switched.targetId); } catch { /* optional */ }
     }
+    // 主开发 r15380 (3): the tab this door's own verb opened or switched to is the conversation's tab — told to the live view's bridge here,
+    // as the audit road tells an unfenced one (row B-1202: on a shared profile the view never followed, the CLI's audit does not see these)
+    { const tidR = (r.opened && r.opened.targetId) || (r.switched && r.switched.targetId) || null;
+      if (tidR && !r.passthrough && typeof ctx.agentTab === 'function') { try { ctx.agentTab({ sessionId: f.sessionId, browserKey: f.browserKey, profileId: r.profileId, targetId: tidR }); } catch { /* optional */ } } }
     res.json(r);
   } catch (e) { fail(res, e); }
 });
@@ -2247,6 +2251,9 @@ router.post('/api/agent/browser/audit', async (req, res) => {
     // bridge is told; it moves the session there by the session's own `tab <id>` only where the daemon's stream names another tab active
     if (profileId && tabObj && (tabObj.switched || tabObj.new) && tabTid && typeof ctx.agentTab === 'function') {
       try { ctx.agentTab({ sessionId: f.sessionId, browserKey: f.browserKey, profileId, targetId: tabTid }); } catch { /* optional */ }
+    } else if (profileId && typeof req.body?.activeTab === 'string' && typeof ctx.agentTab === 'function') {
+      // 主开发 r15380 (1): the tab a navigation verb ENDED on (read by the CLI): nothing to follow — a stream that does not list it is another driver's
+      try { ctx.agentTab({ sessionId: f.sessionId, browserKey: f.browserKey, profileId, targetId: req.body.activeTab, seen: true }); } catch { /* optional */ }
     }
     // int347: `daemonSaw` = the dialog type the verb's own daemon printed (its «… dialog is blocking the page» line) — awaited on the watch
     const saw = req.body?.daemonSaw && typeof req.body.daemonSaw === 'object' && typeof req.body.daemonSaw.type === 'string' ? { type: req.body.daemonSaw.type.slice(0, 24) } : null;

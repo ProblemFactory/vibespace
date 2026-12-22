@@ -12644,12 +12644,20 @@ function create({ refusedTellMs = 3000 /* row B-ae8c r12523 (a): a refusal's tel
   }
 
   /** lane browser-windows (U0b): is this tab PAINTING — asked of the page (server-side CDP; the endpoint never leaves it).
-   *  A background tab of its window paints nothing (measured: 0 fps); the bridge says so and polls its picture. */
+   *  A background tab of its window paints nothing (measured: 0 fps); the bridge says so and polls its picture.
+   *  主开发 r15380 (2): A TAB THAT IS GONE IS NOT A BUSY PAGE — Chrome refuses the page socket of a target it no longer has (500), which
+   *  read like a hang. A page that did not answer is looked up in the browser's OWN target list (never by the error's text): a list that
+   *  was read and does not hold it ⇒ `gone: true` beside the refusal; a list not read says nothing of the kind. */
   async function tabVisibilityFor(target, targetId) {
     ensureLoaded();
     if (!target || !target.ok || !TBS.TARGET_ID_RE.test(String(targetId || ''))) return { ok: false, error: 'no tab' };
-    const VP = require('./browser-viewport.js');
-    return withCdpUrl(target, (url) => (typeof visibilityOfFn === 'function' ? visibilityOfFn : VP.visibilityOf)(url, String(targetId).toUpperCase())); // B-e674: the gate's seam
+    const VP = require('./browser-viewport.js'), id = String(targetId).toUpperCase();
+    return withCdpUrl(target, async (url) => {
+      const r = await (typeof visibilityOfFn === 'function' ? visibilityOfFn : VP.visibilityOf)(url, id); // B-e674: the gate's seam
+      if (r && r.ok) return r;
+      const list = await tabTargetsOf(url);
+      return list && !TBS.pageTargets(list).some((x) => x.targetId === id) ? { ...r, ok: false, gone: true } : r;
+    });
   }
   /** lane browser-windows (U3/U0b): ONE fresh picture of a named tab (a background tab's polled frame). */
   async function captureTabFor(target, targetId) {

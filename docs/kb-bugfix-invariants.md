@@ -1099,6 +1099,7 @@
 - (2026-12-22) ONE READER SCROLLING UP ASKED A STALLED DISK ON THE HUB'S LOOP (B-54e3 unit 3, 主开发 r15241). 不变量 = an older page's place comes from memory, its facts from the transcript worker, a miss from the worker's search; a refused search is a cause, never «no gap» (kb-bugfix-invariants)
 - (2026-12-22) THE OLDEST CARDS OF A LONG TURN NEVER LEARNED THEIR LINE (B-54e3, 主开发 r15264): the newest 256 were asked, the next walk began past the highest line known. 不变量 = a walk starts by the oldest card still owed, never by the furthest reached (kb-bugfix-invariants)
 - (2026-12-22) A LOOK NOBODY WAITED ON MARKED A CONVERSATION'S FILE AS DEAD (B-54e3 unit 4, 主开发 r15241): the turn's end look at a stalled file ended the worker others read through; the next opener was refused. 不变量 = a background look says so and blames nobody (kb-bugfix-invariants)
+- (2026-12-22) THE LIVE VIEW STOOD ON A DRIVER THAT HAD BEEN REPLACED (主开发 r15380): an empty closed tab on show, no step recorded. 不变量 = a relay asks for its driver's port again on a FACT (a viewer, a takeover, a tab gone or unlisted), and a gone tab is never said to hang (kb-bugfix-invariants)
 
 ## A STOP THE PROGRAM NEVER HEARD ENDED THE PROGRAM (row B-54e3's follow, 主开发 r15374, lane bl-jobs)
 - **WHAT WAS THERE (read in the code, in the release).** A Stop was written bare into the bridge, then `postInterrupt` armed the second step at once: two seconds later, if the wrapper's side file still said `streaming`, SIGINT to the program, which ends the whole process in today's versions. On a bridge that forwards nothing the first step never arrived, so the turn of course still streamed: the person pressed Stop and lost the program, its background work with it. The turn was marked «stopped by the person» either way (its wall arms no continue). With no bridge at all (the re-attach ladder running) the press did nothing and nothing said so. A permission mode was written bare too: the badge kept a mode the program never had.
@@ -1149,6 +1150,15 @@ THE GATE: test-older-page-off-loop wraps every function of `fs` and `fs.promises
 NAMED, not cured here: the parse's own find and stat, the warm's, the rescue's find, the write of a fetched copy (docs/kb-file-structure.md «transcript-service.js»).
 
 不变量 = an older page's place comes from memory, its facts from the transcript worker, a miss from the worker's search; a refused search is a cause, never «no gap».
+
+## THE LIVE VIEW STOOD ON A DRIVER THAT HAD BEEN REPLACED (主开发 r15380, lane bl-tests-chrome, 2026-12-22; met by the owner)
+
+THE FAULT. The view showed an empty tab that had been closed long ago, while the agent worked on another one, and the recorder wrote no step of that work. The relay of a live view asks for the port of the session's driver once and keeps that one socket until it closes. The driver can be started anew for the same session (its launch print changed), and the old one neither ends nor closes its stream; the recorder's tap keeps the relay for ever. So a new viewer, a takeover and the recorder all stood on the old driver. Two faults hid it: a closed tab read as «does not answer» (Chrome refuses the page socket of a target it no longer has with a 500), and the tab verbs of a shared profile never told the view their tab.
+
+THE CURE. The relay asks again on four facts (a viewer, a takeover, a tab that is gone, a reported tab the stream does not list) and moves to another port with its viewers, its tap, its mode and its holder. A closed tab is told from a hung one by the browser's own target list. The door that runs a fenced tab verb reports its tab. The whole mechanism and its limits: kb-file-structure «### src/server/browser-stream.js», 主开发 r15380.
+
+- Gate: test-browser-driver-moved, with a red copy for each of the three.
+- 不变量: a port asked once is a fact of that moment: what stands on it asks again when a fact says otherwise, never on a clock; and «does not answer» is said only of a tab the browser still has.
 
 ## THE TIER'S OUTSIDE BOUND RAN THE HOSTED SUITES IN A BUILT ENVIRONMENT (主开发 r15123, lane bl-ci — found by .454's candidate, never shipped)
 - WHAT HAPPENED. Hosted run 50957914090 at the candidate ea9c9e622: test-record-shape §4 red twice in «fast 1/2» (Node 22), «installed (none), pinned 2.1.332», though the pin step had installed that build in the same job; in «fast 2/2» test-chat-e2e, the run's one real turn, said SKIP in 118 ms and the job was green (33 to 37 s and ALL PASS in the four runs of 2.369.453).
