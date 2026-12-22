@@ -240,16 +240,19 @@ function helperFilesOf(session, record, state) {
   const h = harnessHooks(session);
   if (!h) return [];
   try {
-    const named = h.helperTranscriptsOf(record, { sessionId: session.claudeSessionId || session.backendSessionId || null, cwd: session.cwd || '', runs: state.runs, call: oneHelperCall, looked: state.looked, before: state.chain }) || [];
+    const named = h.helperTranscriptsOf(record, { sessionId: session.claudeSessionId || session.backendSessionId || null, cwd: session.cwd || '', runs: state.runs, call: oneHelperCall, looked: state.looked, before: state.chain, kept: state.kept }) || [];
     return typeof named.then === 'function' ? named.then((list) => list || [], () => []) : named;
   } catch { return []; }
 }
+/** A helper transcript's date and size, asked in the turn of the helper calls → the stat | null. */
+const helperDate = (file) => oneHelperCall(() => require('fs').promises.stat(file)).catch(() => null);
 /** ONE helper transcript → its ops [{o, cwd}] (the hook's own ops of each record, untagged), read off the loop; null = not read.
  *  `fg` (r1384 (1)): {on} — while on, the read's slices take the person's FOREGROUND share (the rebuild's prefetch: a history open
- *  awaits it inside its bound); the prefetch turns it off when its bound is over (the rest is read in the background's share) */
-async function helperFileOps(of, file, fg = null) {
-  let st = null;
-  try { st = await oneHelperCall(() => require('fs').promises.stat(file)); } catch { return []; } // gone: nothing to fold (the release's reader read nothing either)
+ *  awaits it inside its bound); the prefetch turns it off when its bound is over (the rest is read in the background's share).
+ *  `date`: helperDate's promise, where the caller has asked it already. */
+async function helperFileOps(of, file, fg = null, date = helperDate(file)) {
+  const st = await date;
+  if (!st) return []; // gone: nothing to fold (the release's reader read nothing either)
   const keptOf = () => {
     const kept = _helperOps.get(file);
     if (!kept || kept.size !== st.size || kept.mtimeMs !== st.mtimeMs) return null;
@@ -343,17 +346,21 @@ const helperSettled = (session) => Promise.resolve(session && session._helperArt
 /** THE REBUILD'S READ (the normalizers' helper seam, before the derivation runs): every helper the records name, LOOKED FOR and read off
  *  the loop — waited for HELPER_PREFETCH_MS at most, the looks and the reads together (主开发 r604: the history opens then; what is left
  *  goes on and is kept for the next open, `done`: the looks by the hook, the reads here; what was left is said once a rebuild, the ends
- *  not looked up yet and the transcripts not read yet apart). A transcript whose date was not asked in time stands as it was read last.
+ *  not looked up yet and the transcripts not read yet apart). What was not asked in time stands as it was last: an end not looked up by the
+ *  last list of its folder, a transcript by its last read.
  *  → {files: WeakMap record → [{file, via}], ops: Map file → [{o, cwd}] | null (the reads done
  *  by then), left, done}. The walk asks the hook ONCE a record, as the fold
  *  would (its own `runs`), paced as the reads are; the fold takes the hook's answer from `files` and asks it nothing. A claude end's hook
- *  looks through the conversation's subagents folder: that folder is listed ONCE for the whole walk (`looked` — every record here is
- *  past), where it was listed, and all its side files read, once for each helper the history names, on this loop and outside the bound. */
+ *  looks through the conversation's subagents folder: that folder is listed at most ONCE for the whole walk (`looked` — every record here is
+ *  past), whatever number of helpers the history names. */
 const NO_FILES = Object.freeze([]);
 async function helperPrefetch(session, records) {
   const h = session && harnessHooks(session);
   if (!h || !Array.isArray(records) || (session.host && session.host !== 'local')) return null;
-  const state = { runs: new Map(), looked: new Map(), chain: null }, files = new WeakMap(), names = new Set(), looks = [];
+  const state = { runs: new Map(), looked: new Map(), chain: null }, files = new WeakMap(), names = new Set(), looks = [], dates = new Map();
+  // a list's dates are asked TOGETHER, as it lands and before the next look begins (the turn keeps them one at a time on the disk): asked
+  // one after another, the second waited behind a later look's call, and a folder that stands there kept a landed helper's rows out
+  const dated = (list) => { for (const { file } of list) if (!dates.has(file)) dates.set(file, helperDate(file)); return list; };
   // B-360d (主开发 r1339): a history open AWAITS this walk — a FOREGROUND stretch (its own FG_TURN_MS of every iteration, never the
   // crawler behind background folds); it starts on an iteration of its own and keeps no part of the shared budget (no timer entry needed)
   const pace = pacer({ foreground: true });
@@ -362,8 +369,8 @@ async function helperPrefetch(session, records) {
     for (let i = 0; i < records.length; i++) {
       if (pace.due()) await pace.turn();
       const rec = records[i], named = helperFilesOf(session, rec, state);
-      if (!Array.isArray(named)) { looks.push({ rec, named }); state.chain = named; }   // the looks go one after another
-      else for (const { file } of named) names.add(file);
+      if (!Array.isArray(named)) looks.push({ rec, named: state.chain = named.then(dated), home: false });   // the looks go one after another
+      else for (const { file } of dated(named)) names.add(file);
       if (rec && typeof rec === 'object') files.set(rec, Array.isArray(named) && named.length ? named : NO_FILES);   // a look's answer is set when it lands
     }
   } finally { pace.end(); }
@@ -372,18 +379,21 @@ async function helperPrefetch(session, records) {
   // r1384 (1): the reads a history open awaits take the person's share too (never a crawl behind two live folds); once the open's
   // bound is over nobody waits on them: the rest is read in the background's share
   const fg = { on: true };
-  let landed = 0;
-  const read = async (file) => { if (!got.has(file)) got.set(file, await helperFileOps(h.artifactsOf, file, fg)); };
-  for (const { rec, named } of looks) named.then((list) => { landed++; if (!list.length) return; files.set(rec, list); for (const { file } of list) names.add(file); });
+  let timer = null, over = false;   // over: the bound is, and what the history is told by then stands
+  const read = async (file) => { if (!got.has(file)) got.set(file, await helperFileOps(h.artifactsOf, file, fg, dates.get(file))); };
+  for (const l of looks) l.named.then((list) => { l.home = true; if (over || !list.length) return; files.set(l.rec, list); for (const { file } of list) names.add(file); });
   const done = (async () => {
     for (const file of [...names]) await read(file);
     for (const { named } of looks) for (const { file } of await named) await read(file);   // each list is read as it lands, never behind the looks after it
   })().catch(() => { });
-  let timer = null;
   const late = await Promise.race([done.then(() => false), new Promise((r) => { timer = setTimeout(() => r(true), HELPER_PREFETCH_MS); })]);
-  clearTimeout(timer); fg.on = false;
-  const now = late ? new Map(got) : got, unlooked = looks.length - landed, unread = names.size - now.size, left = unlooked + unread;
-  if (late) for (const file of names) if (!now.has(file) && _helperOps.has(file)) now.set(file, _helperOps.get(file).ops);   // its date not asked in time: what was read of it last
+  clearTimeout(timer); fg.on = false; over = true;
+  const now = late ? new Map(got) : got, unlooked = looks.filter((l) => !l.home).length, unread = names.size - now.size, left = unlooked + unread;
+  if (late) {   // what was not asked in time stands as it was last: an end not looked up by the last list of its folder, a transcript by its last read
+    const last = new Set(names);
+    for (const l of looks) if (!l.home) { const list = helperFilesOf(session, l.rec, { runs: state.runs, kept: true }); if (Array.isArray(list) && list.length) { files.set(l.rec, list); for (const { file } of list) last.add(file); } }
+    for (const file of last) if (!now.has(file) && _helperOps.has(file)) now.set(file, _helperOps.get(file).ops);
+  }
   if (left) {
     _helperStats.left += left;
     const before = [unlooked && `${unlooked} of ${looks.length} ended helpers or workflows were looked up`, unread && `${unread} of ${names.size} helper transcripts were read`].filter(Boolean).join(' and ');

@@ -10,7 +10,7 @@
 //   · a task-notification user record naming that tool-use id (a background agent / a workflow run ended)
 //   · a tool_result saying "Run ID: wf_…" REMEMBERS the run under its tool-use id (ctx.runs) — its notification reads
 //     every agent of the run
-// `ctx` = {sessionId, cwd, home, runs: Map, call, looked, before}; this machine's disk only (a remote conversation's sidechains are not
+// `ctx` = {sessionId, cwd, home, runs: Map, call, looked, before, kept}; this machine's disk only (a remote conversation's sidechains are not
 // fetched — none is read). A record that ends nothing ⇒ [] at once, no disk asked. Never throws. The transcripts are read by the artifact
 // registry OFF the hub's loop (B-299b: the transcript pool's pager — src/server/artifact-registry.js helperFileOps), never here.
 // THE LOOK FOR THEM IS OFF THE LOOP TOO (B-54e3, 主开发 r15710): which agent a tool-use id names stands in the side files of the whole
@@ -21,11 +21,13 @@
 //           conversations lie under the one home, so a disk that stands holds ONE of the hub's 32 disk threads, whatever asks
 //   looked  Map of ONE walk over records that are all past (a history open): a folder is listed once for the whole walk
 //   before  a promise: the look starts once it has settled (the caller's looks go one after another)
+// `kept: true` asks no disk and answers a LIST at once: the transcripts as the last look of the folder had them (a history open's bound is over)
 // WHAT A LOOK LEARNED STAYS (主开发 r15894), a folder at a time (`FOLDERS`): a look begun from nothing at every history open passed the
 // open's bound again and again on a slow disk, and the helpers' rows never came. A side file already read costs one stat while its size and
-// time stand. A HISTORY OPEN joins the look under way, and takes the last whole one while the folder's own date stands (a name that comes
-// or goes moves it; a side file rewritten in place is seen by the next live end's look). A LIVE end always lists the folder anew: its agent
-// may be younger than the look under way.
+// time stand. A HISTORY OPEN joins the look under way, and takes the last list while the folder's own date stands (a name that comes or goes
+// moves it; a side file rewritten in place is seen by the next live end's look): it asks again only the side files that list was not sure of
+// (one a killed process left half written stays so for good). A LIVE end always lists the folder anew: its agent may be younger than the look
+// under way.
 const fs = require('fs');
 const path = require('path');
 
@@ -37,12 +39,13 @@ const projDirOf = (cwd) => String(cwd || '').replace(/[^a-zA-Z0-9]/g, '-');
 const straight = (fn) => fn();   // a caller that gives no turn
 const isThere = (p, call) => call(() => fs.promises.access(p)).then(() => true, () => false);
 
-const SIDES_MAX = 20000, FOLDERS_MAX = 200;   // side files kept in all, folders kept in all: the folder asked last goes last
-const YOUNG_MS = 2000;                        // a folder's date this near to the look's begin proves nothing: a name could come in the same tick
-/** a folder → {sides: Map side file → what it says, list: its agents as the last whole look had them, at: the folder's date then, out: the look under way} */
+const SIDES_MAX = 20000, FOLDERS_MAX = 200;   // side files kept in all, folders kept in all, judged when a folder is asked: the one asked last goes last
+const YOUNG_MS = 2000;                        // a listing begun this soon after the folder's date, or after that date was first seen (a file server's clock may run ahead), may lack a name of the same tick
+/** a folder → {sides: Map side file → what it says, list: its agents as the last look had them, at: the folder's date then, first: when that
+ *  date was first seen, still: the listing began long enough after it, nth: looks begun, from: the one the list is of, out: the look under way} */
 const FOLDERS = new Map();
 function keptOf(dir) {
-  const F = FOLDERS.get(dir) || { sides: new Map(), list: null, at: null, out: null };
+  const F = FOLDERS.get(dir) || { sides: new Map(), list: null, at: null, first: null, still: false, nth: 0, from: 0, out: null };
   FOLDERS.delete(dir); FOLDERS.set(dir, F);
   let n = 0;
   for (const x of FOLDERS.values()) n += x.sides.size;
@@ -50,14 +53,20 @@ function keptOf(dir) {
   return F;
 }
 
-/** The conversation's subagents dir (the cwd's project dir first, then the one found before, then any project dir holding the session) → the path | null. */
-async function subagentsDir(ctx, call = straight) {
+/** Where a conversation's subagents dir would stand: {sid, projects, first: under the cwd's project dir, known: where it was found before} | null; no disk. */
+function placesOf(ctx) {
   const sid = String((ctx && ctx.sessionId) || '');
   if (!SID.test(sid)) return null;
   const projects = path.join((ctx && ctx.home) || require('os').homedir(), '.claude', 'projects');
-  const first = path.join(projects, projDirOf(ctx.cwd), sid, 'subagents');
-  if (ctx.cwd && await isThere(first, call)) return first;
-  const known = [...FOLDERS.keys()].find((d) => d.startsWith(projects + path.sep) && d.endsWith(path.join(path.sep, sid, 'subagents')));
+  const first = ctx.cwd ? path.join(projects, projDirOf(ctx.cwd), sid, 'subagents') : null;
+  return { sid, projects, first, known: [...FOLDERS.keys()].find((d) => d.startsWith(projects + path.sep) && d.endsWith(path.join(path.sep, sid, 'subagents'))) || null };
+}
+/** The conversation's subagents dir (the cwd's project dir first, then the one found before, then any project dir holding the session) → the path | null. */
+async function subagentsDir(ctx, call = straight) {
+  const at = placesOf(ctx);
+  if (!at) return null;
+  const { sid, projects, first, known } = at;
+  if (first && await isThere(first, call)) return first;
   if (known && await isThere(known, call)) return known;
   let dirs = [];
   try { dirs = await call(() => fs.promises.readdir(projects)); } catch { }
@@ -76,30 +85,38 @@ async function sideOf(f, sides, call) {
   if (meta) sides.set(f, side);
   return side;
 }
-/** The agents of a dir, asked of the disk: [{file, toolUseId, name}] (agent-<id>.jsonl beside agent-<id>.meta.json). Each side file is kept as it is read (`F.sides`, as many as the folder holds), the list once the look was whole. */
-async function agentsIn(dir, F, call) {
-  const began = Date.now();
-  let names = [], at = null, whole = true;
-  try { at = (await call(() => fs.promises.stat(dir))).mtimeMs; names = await call(() => fs.promises.readdir(dir)); } catch { return []; }
-  const out = [], here = new Set();
+/** The agents of a dir, asked of the disk: [{file, toolUseId, name, sure}] (agent-<id>.jsonl beside agent-<id>.meta.json). Each side file is
+ *  kept as it is read (`F.sides`, as many as the folder holds), the list with the folder's date once the look has ended. `past` (a history
+ *  open): what the last list was sure of stands while that date does. */
+async function agentsIn(dir, F, past, call) {
+  const began = Date.now(), nth = ++F.nth;
+  let names = [], at = null;
+  try { at = (await call(() => fs.promises.stat(dir))).mtimeMs; } catch { return []; }
+  const known = past && F.list && F.at === at ? F.list : null, listed = !!known && F.still, first = F.at === at ? F.first : began;
+  if (listed && known.every((a) => a.sure)) return known;
+  if (listed) names = known.map((a) => path.basename(a.file)); else try { names = await call(() => fs.promises.readdir(dir)); } catch { return []; }
+  const had = new Map((known || []).map((a) => [a.file, a])), out = [], here = new Set();
   for (const n of names) {
     if (!/^agent-[\w-]+\.jsonl$/.test(n)) continue;
-    const f = path.join(dir, n.replace(/\.jsonl$/, '.meta.json')), { toolUseId, name, sure } = await sideOf(f, F.sides, call);
-    here.add(f); out.push({ file: path.join(dir, n), toolUseId, name });
-    if (!sure) whole = false;
+    const file = path.join(dir, n), f = file.replace(/\.jsonl$/, '.meta.json'), was = had.get(file);
+    here.add(f);
+    if (was && was.sure) { out.push(was); continue; }
+    const { toolUseId, name, sure } = await sideOf(f, F.sides, call);
+    out.push({ file, toolUseId, name, sure });
   }
+  if (nth < F.from) return out;   // a look begun after this one (a live end's) has ended before it: what that one saw stands
   for (const f of [...F.sides.keys()]) if (!here.has(f)) F.sides.delete(f);
-  F.at = at; F.list = whole && began - at >= YOUNG_MS ? out : null;
+  F.from = nth; F.at = at; F.first = first; F.still = listed || began - Math.min(at, first) >= YOUNG_MS; F.list = out;
   return out;
 }
 /** …with what the looks before learned. `past`: the asker is a history open. Never rejects. */
 async function agentsOf(dir, past, call) {
   const F = keptOf(dir);
-  if (past && F.out) await F.out;   // joined, never begun again beside it
-  if (past && F.list) { const st = await call(() => fs.promises.stat(dir)).catch(() => null); if (st && F.list && st.mtimeMs === F.at) return F.list; }
-  const mine = F.out = agentsIn(dir, F, call);
+  while (past && F.out) await F.out;   // joined, never begun again beside it; one that failed left nothing: the first of its askers looks, the others join that
+  const mine = F.out = agentsIn(dir, F, past, call);
   try { return await mine; } finally { if (F.out === mine) F.out = null; }
 }
+const viaOf = (agents, wf = null) => agents.map((a) => ({ file: a.file, via: { kind: 'subagent', name: a.name, ...(wf ? { wf } : {}) } }));
 /** THE LOOK: the transcripts of the agents these tool-use ids name, and of the runs they end → [{file, via}] in the order they ended. */
 async function look(ends, ctx) {
   if (ctx.before) await ctx.before;
@@ -109,11 +126,16 @@ async function look(ends, ctx) {
   if (!dir) return [];
   const agents = await once(dir, () => agentsOf(dir, past, call)), out = [];
   for (const { tuid, wf } of ends) {
-    for (const a of agents) if (a.toolUseId === tuid) out.push({ file: a.file, via: { kind: 'subagent', name: a.name } });
+    out.push(...viaOf(agents.filter((a) => a.toolUseId === tuid)));
     const run = wf ? path.join(dir, 'workflows', wf) : null;
-    if (run) for (const a of await once(run, () => agentsOf(run, past, call))) out.push({ file: a.file, via: { kind: 'subagent', name: a.name, wf } });
+    if (run) out.push(...viaOf(await once(run, () => agentsOf(run, past, call)), wf));
   }
   return out;
+}
+/** The same answer from the lists the looks before left, at once and without the disk (`ctx.kept`): [] where there is none. */
+function keptLook(ends, ctx) {
+  const at = placesOf(ctx), dir = at && (FOLDERS.has(at.first) ? at.first : at.known), listOf = (d) => (FOLDERS.get(d) || {}).list || [];
+  return dir ? ends.flatMap(({ tuid, wf }) => [...viaOf(listOf(dir).filter((a) => a.toolUseId === tuid)), ...(wf ? viaOf(listOf(path.join(dir, 'workflows', wf)), wf) : [])]) : [];
 }
 
 function claude(record, ctx = {}) {
@@ -140,6 +162,7 @@ function claude(record, ctx = {}) {
   if (!ended.length) return [];
   const sid = r.sessionId || r.session_id || ctx.sessionId;
   const ends = ended.map((tuid) => { const wf = note && ctx.runs ? ctx.runs.get(tuid) : null; return { tuid, wf: wf && /^wf_[\w-]+$/.test(wf) ? wf : null }; });
+  if (ctx.kept) return keptLook(ends, { ...ctx, sessionId: sid });
   return look(ends, { ...ctx, sessionId: sid }).catch(() => []);
 }
 /** tests only: what is kept → [{dir, sides, listed}], the folder asked last at the end */
