@@ -35,9 +35,9 @@ import path from 'node:path';
 import { freePorts, scratch, scratchHome } from './scratch.mjs';
 import { bootXpraWindow } from './xpra-window-boot.mjs';
 
-const { agentTokens, bin, bootedCopy, check, copyBack7, crashed, ctlServers, DIGITS7, dropPage, ensureActive, FAKE_CLAUDE, fakeHome, finish, HOSTNAME,
+const { bin, bootedCopy, check, copyBack7, crashed, ctlServers, DIGITS7, dropPage, endHeld, ensureActive, FAKE_CLAUDE, fakeHome, finish, hold, HOSTNAME,
   hostResolves, keySeen7, launchOn, measurePane, mkPage, openPage, page, PORT, R2, reach7, readyOn, repo, sizeWinOn, skip, sleep, spawnCopy, srvEnv,
-  target, threw, trustedClickAt, until, VNC_ENV, WebSocket, worktrees, wt, XCLIP, xclipKids, xenvFor, XTERM } = await bootXpraWindow('test-desktop-xpra-window-seamless');
+  target, threw, trustedClickAt, until, VNC_ENV, WebSocket, worktrees, wt, XCLIP, xenvFor, XTERM } = await bootXpraWindow('test-desktop-xpra-window-seamless');
 // B-0d3e: a red control's product edit, its anchor judged BY NAME — any count but one (for 'all' / 'join' / 'first' or a /g
 // anchor: none) is a red row of this suite's own check naming the anchor and the file; the copy is then built as before (nothing
 // crashes). 'first' = an anchor the product holds more than once today: the first one is patched, as it always was
@@ -244,7 +244,6 @@ try {
           wsMain.send(JSON.stringify({ type: 'create', backend: 'claude', mode: 'chat', cwd: fakeHome, cols: 80, rows: 24, reqId: 'seam12', name: 'seam-agent' }));
           const created = await until(() => msgs.find((m) => m.type === 'created' && m.reqId === 'seam12'), 20000, 100);
           const token = created && await until(() => { for (const f of fs.readdirSync(path.join(wt, 'data', 'session-meta'))) { try { const j = JSON.parse(fs.readFileSync(path.join(wt, 'data', 'session-meta', f), 'utf8')); if (j.agentToken && j.webuiSessionId === created.sessionId) return j.agentToken; } catch {} } return null; }, 10000, 200);
-          agentTokens.push(token);
           wsMain.close();
           const agent = (verb, body) => fetch(`${O12}/api/agent/window/${verb}`, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` }, body: JSON.stringify(body) }).then(async (r) => ({ status: r.status, j: await r.json().catch(() => null) }));
           if (token) await fetch(`${O12}/api/desktop/apps/${id}/reach`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ principal: { kind: 'session', id: created.sessionId } }) }); // lane E (D1): shared first
@@ -313,7 +312,7 @@ try {
           check('§12 (9): the calculator is seamless on the hostname page too (plain http, isSecureContext false)', !!hs && await H.p.evalJs('window.isSecureContext === false'));
           if (hs) {
             const xe = xenvFor(wt, rc);
-            const k = spawn('sh', ['-c', `printf '%s' 'vs-seam-float' | ${XCLIP} -i -selection clipboard`], { env: xe, stdio: 'ignore', detached: true }); xclipKids.push(k);
+            const k = hold(spawn('sh', ['-c', `printf '%s' 'vs-seam-float' | ${XCLIP} -i -selection clipboard`], { env: xe, stdio: 'ignore', detached: true }));
             const fl = await until(async () => { const v = await H.p.evalJs(SM(id)); return v && v.chip && v.chip.shown ? v : null; }, 8000, 150);
             const t0 = Date.now();
             // FIX r1: at the pane's BOTTOM-right — the top-right is where the app's own ─ □ ✕ are (§12 (3) measured them at
@@ -334,7 +333,7 @@ try {
             check('§12 (9) CONTROL: the lane\'s first placement (top-right) over the same chip covers the app\'s own buttons — the leg above can fail', !!fl && !!frC && !clear(frC, fl.pane) && btnBoxes(fl.pane).some((b) => inter(b, frC.chip)), frC);
             const gone = await until(async () => { const v = await H.p.evalJs(SM(id)); return v && !v.chip.shown ? v : null; }, 13000, 250);
             check(`§12 (9): …and hides itself after 10 s (${gone ? ((Date.now() - t0) / 1000).toFixed(1) + ' s' : 'still shown'})`, !!gone && Date.now() - t0 >= 9000);
-            try { process.kill(-k.pid, 'SIGKILL'); } catch {}
+            endHeld(k);
           }
           await dropPage(H); H = null;
           await A.p.cdp('Page.bringToFront');

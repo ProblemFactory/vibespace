@@ -17,7 +17,6 @@
 "scripts/test-desktop-display.mjs": 1,
 "scripts/test-desktop-serve.mjs": 2,
 "scripts/test-desktop-signin-chrome.mjs": 1,
-"scripts/test-desktop-xpra-window-seamless.mjs": 1,
 "scripts/test-desktop-xpra.mjs": 2,
 "scripts/test-fork-groups.mjs": 1,
 "scripts/test-hub-program-starts.mjs": 1,

@@ -26,7 +26,7 @@ import path from 'node:path';
 import { freePorts, scratch, scratchHome } from './scratch.mjs';
 import { bootXpraWindow } from './xpra-window-boot.mjs';
 
-const { agentTokens, bin, bootedCopy, CDP_PORT, check, crashed, ctlServers, D, dropPage, ensureActive, FAKE_CLAUDE, fakeHome, finish, launchOn, mkPage, openPage, page, PORT,
+const { bin, bootedCopy, CDP_PORT, check, crashed, ctlServers, D, dropPage, ensureActive, FAKE_CLAUDE, fakeHome, finish, launchOn, mkPage, openPage, page, PORT,
   R2, reach7, readyOn, repo, revealBars, SEAT, sizeWinOn, skip, sleep, spawnCopy, srvEnv, srvLog, target, threw, trustedClickAt, until, VNC_ENV,
   WebSocket, WIN, worktrees, wt, XTERM } = await bootXpraWindow('test-desktop-xpra-window-close');
 // B-0d3e: a red control's product edit, its anchor judged BY NAME — any count but one (for 'all' / 'join' / 'first' or a /g
@@ -356,7 +356,6 @@ try {
       const created = await until(() => msgs.find((m) => m.type === 'created' && m.reqId === 'h10'), 20000, 100);
       token = created && await until(() => { for (const f of fs.readdirSync(path.join(wt, 'data', 'session-meta'))) { try { const j = JSON.parse(fs.readFileSync(path.join(wt, 'data', 'session-meta', f), 'utf8')); if (j.agentToken && j.webuiSessionId === created.sessionId) return j.agentToken; } catch {} } return null; }, 15000, 200);
       wsMain.close();
-      if (token) agentTokens.push(token);
       const pr = await api('/api/browser/profiles', { method: 'POST', body: { label: 'vs-held-display' } });
       pid = pr.j && pr.j.profile ? pr.j.profile.id : null;
       check('§10h: a live conversation (fake claude, its vsst_ token) and a browser profile the user created', !!created && /^vsst_/.test(token || '') && !!pid, { created: !!created, pr: pr.status });

@@ -10,7 +10,8 @@
 // or a dial flag; a spawn, fork or exec whose options hand an agent root (either root name: 主开发 r11651 — a program that reaches
 // the line as a value from a helper is seen by its root); a --stdio start in a module that names the agent; the hosts install road.
 // THE LIMIT, named: a start of the node program through a value from a helper with NO root in its environment. Each module with one is a ROW of
-// scripts/fixtures/agent-end-census.json: meets / debt / not-a-start / manual / hub-owned (the hub boot's own rooted end, by its line).
+// scripts/fixtures/agent-end-census.json: meets / debt / not-a-start / manual / hub-owned (the hub boot's own rooted end, by its line) /
+// boot and by-boot (slice A4, 主开发 r15069: a boot module that arms the end for its parts, and a part ended by it, followed by its import).
 // A test that imports a helper row is that row's by the import. A shape in no row is UNSEEN and red; a dead row is red; a meets row
 // that lacks anything is red; a debt row whose lacks are not exactly the ones read is red (a cured lack leaves its row; a new one is
 // a regression); THE LIST ONLY FALLS: debtCeiling is the count of debt rows, never above it, never left above it.
@@ -21,7 +22,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { checker } from './lib/check.mjs';
-import { scratchDir } from './scratch.mjs';
+import { anchored, scratchDir } from './scratch.mjs';
 
 const { ok, report } = checker();
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -179,6 +180,7 @@ function factsOf(text) {
   });
   const lineOf = (arr, rx) => { const i = arr.findIndex((x) => rx.test(x)); return i < 0 ? null : i + 1; };
   const f = {
+    views: { code, kept },   // slice A4: a boot's and a part's rows read the same two views
     starts,
     stamp: /\bscratchDir\s*\(|\bscratchHome\s*\(|\bstampScratchRun\s*\(/.test(wholeCode),   // scratchHome stamps its home too (scripts/scratch.mjs)
     ownTemp: /\bmkdtempSync\s*\([^)]*\btmpdir\s*\(/.test(wholeCode),
@@ -205,16 +207,69 @@ function factsOf(text) {
 // ── THE CENSUS over a tree: its modules, the table's rows ──
 const MODULE = /\.(?:mjs|js|cjs)$/;
 const modulesOf = (root) => ['scripts', 'scripts/lib'].flatMap((d) => { let ents = []; try { ents = fs.readdirSync(path.join(root, d), { withFileTypes: true }); } catch { } return ents.filter((e) => e.isFile() && MODULE.test(e.name)).map((e) => `${d}/${e.name}`); }).sort();
-const KINDS = new Set(['meets', 'debt', 'not-a-start', 'manual', 'hub-owned']);
+const KINDS = new Set(['meets', 'debt', 'not-a-start', 'manual', 'hub-owned', 'boot', 'by-boot']);
+// B-a2fc slice A4 (主开发 r15069): A PART ENDED BY ITS BOOT. A family of suites may start through ONE boot module that arms the end for
+// all of them; a part has no exit listener of its own (test-ci-gate-tiers §8d refuses one), so its end is FOLLOWED THROUGH ITS IMPORT:
+//   a boot row (door / ender / end / start) — the module's own end, judged by the same reader as a meets row: no lack, the named ender on
+//     its `end` line, which stands in the function its exit and signal arms call, both arms before its own first start (`start`);
+//   a by-boot row (boot / hands / start) — the part imports that module's door and calls it, hands its agent's root to the list the
+//     boot's end line walks (`hands`), and only then starts the agent (`start`, which names that root); of its own it lacks at most the
+//     end, the exit and the signals. WHAT THE BOOT LACKS, ITS PART LACKS: a boot whose end is cut is red on the boot and on every part.
+const linesAt = (lines, want) => lines.map((l, i) => (l.trim() === String(want || '').trim() ? i + 1 : 0)).filter(Boolean);
+/** why a boot module's end does not hold ([]: it does) */
+function bootFaults(r, f, text) {
+  const { kept } = f.views, lines = text.split('\n'), out = [];
+  if (f.lacks.length) out.push(`it lacks ${f.lacks.join(', ')}`);
+  if (!kept.some((k) => new RegExp(`^export\\s+(?:async\\s+)?function\\s+${esc(String(r.door || ''))}\\s*\\(`).test(k))) out.push(`it exports no door named ${r.door}`);
+  const end = linesAt(lines, r.end), start = linesAt(lines, r.start);
+  if (!f.enders.includes(r.ender) || !new RegExp(`\\b${esc(String(r.ender || ''))}\\s*\\(`).test(String(r.end))) out.push(`its named ender (${r.ender}) is not called on its end line`);
+  if (end.length !== 1) { out.push(`its end line stands ${end.length} times in it, not once`); return out; }
+  if (start.length !== 1) { out.push(`its start line («${r.start}») stands ${start.length} times in it, not once`); return out; }
+  if (!f.exitArm || !f.signalsAt) return out;   // said above, as its lacks
+  if (!(f.exitArm < start[0] && f.signalsAt < start[0])) out.push(`its end is armed AFTER its first start (exit at line ${f.exitArm}, signals at line ${f.signalsAt}, the start at line ${start[0]})`);
+  const fn = (/process\.(?:on|once)\(\s*'exit'\s*,\s*([A-Za-z_$][\w$]*)\s*\)/.exec(kept[f.exitArm - 1]) || [])[1];
+  const def = fn ? kept.findIndex((k) => new RegExp(`^\\s*(?:const\\s+${esc(fn)}\\s*=|function\\s+${esc(fn)}\\s*\\()`).test(k)) + 1 : 0;
+  if (!def || !(def < end[0] && end[0] < f.exitArm) || !new RegExp(`(?<![\\w$.])${esc(fn)}\\s*\\(`).test(kept[f.signalsAt - 1])) out.push('its end line does not stand in the ONE function its exit and signal arms call');
+  return out;
+}
+/** why a part's agent is not ended by the boot its row names ([]: it is) */
+function partFaults(rel, r, f, text, boot) {
+  const { code, kept } = f.views, lines = text.split('\n'), out = [];
+  if (!boot) return [`its row names a boot (${r.boot}) that is no boot row`];
+  out.push(...boot.faults.map((x) => `its boot ${r.boot} does not end it: ${x}`));
+  const door = esc(String(boot.row.door || ''));
+  const brought = kept.some((k) => { const m = new RegExp(`^import\\s*\\{[^}]*(?<![\\w$])${door}(?![\\w$])[^}]*\\}\\s*from\\s*'([^']+)'`).exec(k); return !!m && path.posix.join(path.posix.dirname(rel), m[1]) === r.boot; });
+  if (!brought) out.push(`it does not import ${boot.row.door} from ${r.boot}`);
+  const call = code.findIndex((c) => new RegExp(`(?<![\\w$.])${door}\\s*\\(`).test(c)) + 1;
+  if (!call) out.push(`it never calls ${boot.row.door}`);
+  const own = f.lacks.filter((x) => !['no-birth-end', 'no-exit-end', 'signals-incomplete'].includes(x));
+  if (own.length) out.push(`of its own it lacks ${own.join(', ')}`);
+  if (!f.lacks.length) out.push('it meets the law by itself — its row is a meets row');
+  const hand = linesAt(lines, r.hands), start = linesAt(lines, r.start), h = /^([A-Za-z_$][\w$]*)\.push\(([A-Za-z_$][\w$]*)\);$/.exec(String(r.hands || '').trim());
+  if (hand.length !== 1 || start.length !== 1) out.push(`its hand line stands ${hand.length} times in it and its start line ${start.length} times, not once each`);
+  else {
+    if (!(call && call < hand[0] && hand[0] < start[0]) || f.starts[0].line < start[0]) out.push(`it starts its agent before the boot holds its root (the boot's call at line ${call}, the hand at line ${hand[0]}, the start at line ${start[0]}, the first start shape at line ${f.starts[0].line})`);
+    if (!h || !new RegExp(`\\bof ${esc(h[1])}\\)`).test(String(boot.row.end)) || !code.slice(0, call).some((c) => new RegExp(`(?<![\\w$.])${esc(h[1])}(?![\\w$])`).test(c))) out.push('its hand line hands no root to the list the boot\'s end line walks');
+    else if (!new RegExp(`(?<![\\w$.])${esc(h[2])}(?![\\w$])`).test(code[start[0] - 1])) out.push(`its start line does not name the root it handed (${h[2]})`);
+  }
+  return out;
+}
 function census({ root, rows, debtCeiling, startWords = START_WORDS }) {
   const files = modulesOf(root), facts = {}, texts = new Map(), res = { unseen: [], dead: [], wrong: [], byImport: {}, kinds: {}, files: files.length, unfollowed: [] };
   const NO_START = Object.freeze({ starts: Object.freeze([]), unfollowed: Object.freeze([]) });   // r13177: a module holding no start word (and no row)
   for (const rel of files) { const text = fs.readFileSync(path.join(root, rel), 'utf8'); texts.set(rel, text); const f = rows[rel] || startWords.some((w) => text.includes(w)) ? factsOf(text) : NO_START; facts[rel] = f; if (f.starts.length && !rows[rel]) res.unseen.push(`${rel}:${f.starts[0].line} (${f.starts[0].kind})`); if (f.starts.length && f.unfollowed.length) res.unfollowed.push(`${rel}:${f.unfollowed.join(',')}`); }
+  const boots = new Map();   // A4: each boot row judged ONCE, before the parts that name it
+  for (const [rel, r] of Object.entries(rows)) if (r.kind === 'boot' && files.includes(rel)) boots.set(rel, { row: r, faults: bootFaults(r, facts[rel], texts.get(rel)) });
   for (const [rel, r] of Object.entries(rows)) {
     res.kinds[r.kind] = (res.kinds[r.kind] || 0) + 1;
     if (!files.includes(rel)) { res.dead.push(`${rel}: no such module`); continue; }
     if (!KINDS.has(r.kind)) { res.wrong.push(`${rel}: a kind the census does not know (${r.kind})`); continue; }
     const f = facts[rel];
+    if (r.kind === 'boot') {   // it starts no agent itself: its parts do, and a boot row no part names is dead
+      if (!Object.values(rows).some((x) => x.kind === 'by-boot' && x.boot === rel)) res.dead.push(`${rel}: a boot row no part's row names`);
+      for (const x of boots.get(rel).faults) res.wrong.push(`${rel}: a boot row — ${x}`);
+      continue;
+    }
     if (r.kind === 'hub-owned') {
       const lines = fs.readFileSync(path.join(root, rel), 'utf8').split('\n');
       if (!r.witness || !lines.includes(r.witness) || !r.why) res.wrong.push(`${rel}: a hub-owned row whose witness line is not in it, word for word, or that says no why`);
@@ -222,6 +277,7 @@ function census({ root, rows, debtCeiling, startWords = START_WORDS }) {
     }
     if (!f.starts.length) { res.dead.push(`${rel}: no start shape is left in it — its row is dead`); continue; }
     if (r.kind === 'not-a-start' || r.kind === 'manual') { if (!r.why || String(r.why).trim().length < 12) res.wrong.push(`${rel}: a ${r.kind} row with no why`); continue; }
+    if (r.kind === 'by-boot') { for (const x of partFaults(rel, r, f, texts.get(rel), boots.get(r.boot))) res.wrong.push(`${rel}: a by-boot row — ${x}`); continue; }
     if (r.kind === 'meets') {
       const lines = fs.readFileSync(path.join(root, rel), 'utf8').split('\n'), at = lines.map((l, i) => (l.trim() === String(r.start || '').trim() ? i + 1 : 0)).filter(Boolean);
       if (f.lacks.length) res.wrong.push(`${rel}: a meets row that lacks ${f.lacks.join(', ')}`);
@@ -432,6 +488,47 @@ const clean = (c) => !c.unseen.length && !c.dead.length && !c.wrong.length;
   ok(clean(c), `a hub-owned row whose witness line stands in its file passes${clean(c) ? '' : ': ' + JSON.stringify(c)}`);
   const w = run({ 'scripts/p-hub.mjs': hub }, { 'scripts/p-hub.mjs': { kind: 'hub-owned', witness: '  endRooted(root);', why: 'x' } });
   ok(w.wrong.some((x) => /witness line is not in it/.test(x)), `RED: a hub-owned row whose witness line is not in its file (${w.wrong.join('; ')})`);
+}
+{
+  // B-a2fc slice A4 (主开发 r15069): A PART ENDED BY ITS BOOT — the tree's own boot and its one part that starts an agent, their texts
+  // planted whole with their two rows. Each cut is ONE anchored edit of one of the two texts, and a boot whose end does not hold is
+  // red on the BOOT and on the PART: the census follows the part's end through its import
+  const BOOT = 'scripts/xpra-window-boot.mjs', PART = 'scripts/test-desktop-xpra-window-open.mjs', row = { [BOOT]: TABLE.rows[BOOT] || {}, [PART]: TABLE.rows[PART] || {} };
+  const bootText = fs.readFileSync(path.join(REPO, BOOT), 'utf8'), partText = fs.readFileSync(path.join(REPO, PART), 'utf8');
+  const judged = ({ boot = bootText, part = partText } = {}, rows = row) => run({ [BOOT]: boot.split('\n'), [PART]: part.split('\n') }, rows);
+  const said = (c) => c.wrong.map((w) => w.replace(/^scripts\//, '').slice(0, 220)).join('; ');
+  const redOn = (c, rel, rx) => c.wrong.some((w) => w.startsWith(`${rel}: `) && rx.test(w));
+  const c0 = judged();
+  ok(row[BOOT].kind === 'boot' && row[PART].kind === 'by-boot' && clean(c0), `the tree's boot and its part, planted whole, hold: the boot's end is armed before its first start and walks the list the part hands its agent's root to${clean(c0) ? '' : ': ' + said(c0) + c0.dead.join('; ')}`);
+  const EXIT = "  process.on('exit', cleanup);\n", END = `    ${row[BOOT].end}\n`, GRACED = '    endIdsGraced(held);   // r7311';
+  const bootCuts = {   // the cut's name → [the boot's text after it, what both rows say]
+    'its exit arm cut': [anchored(bootText, EXIT, '', 'the exit arm'), /it lacks [^;]*no-exit-end/],
+    'one of its three signals dropped': [anchored(bootText, "['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(sig", "['SIGINT', 'SIGTERM']) process.on(sig", 'the signal loop'), /it lacks [^;]*signals-incomplete/],
+    'its end line cut': [anchored(bootText, END, '', 'the end line'), /it lacks [^;]*no-birth-end/],
+    'a kill by a recorded number put back': [anchored(bootText, GRACED, `    for (const p of recordedPids()) { try { ${KILL}(p, 'SIGKILL'); } catch {} }\n${GRACED}`, 'a kill by number'), /it lacks [^;]*number-end/],
+    'a sweep of the process table put back': [anchored(bootText, GRACED, `    for (const d of fs.${LIST}) { try { if (cmdOf(d).includes(wt)) ${KILL}(Number(d), 'SIGKILL'); } catch {} }\n${GRACED}`, 'a sweep'), /it lacks [^;]*name-pattern-end/],
+    'its exit armed after its first start': [anchored(anchored(bootText, EXIT, '', 'the exit arm'), '\n  bootServer();\n', `\n  bootServer();\n${EXIT}`, 'the exit arm, late'), /its end is armed AFTER its first start/],
+    'its end line outside the function its arms call': [anchored(anchored(bootText, END, '', 'the end line'), '  const cleanup = () => {\n', `${END}  const cleanup = () => {\n`, 'the end line, elsewhere'), /its end line does not stand in the ONE function/],
+  };
+  for (const [name, [boot, rx]] of Object.entries(bootCuts)) {
+    const c = judged({ boot });
+    ok(redOn(c, BOOT, rx) && redOn(c, PART, new RegExp(`its boot .* does not end it: .*${rx.source}`)), `RED: the boot with ${name} — red on the boot and, through its import, on the part (${said(c)})`);
+  }
+  const HAND = `    ${row[PART].hands}\n`, START = row[PART].start;
+  const partCuts = {
+    'its import from another module': [anchored(partText, "from './xpra-window-boot.mjs';", "from './another-boot.mjs';", 'the import'), /it does not import bootXpraWindow from/],
+    'its call of the boot gone': [anchored(partText, 'await bootXpraWindow(', 'await another(', 'the call'), /it never calls bootXpraWindow/],
+    'its agent\'s root never handed to the boot': [anchored(partText, HAND, '', 'the hand'), /its hand line stands 0 times/],
+    'the root handed after the start': [anchored(anchored(partText, HAND, '', 'the hand'), START, `${START}\n${HAND}`, 'the hand, late'), /it starts its agent before the boot holds its root/],
+    'a kill of its own by a number': [anchored(partText, START, `${START}\n${KILL}(dev.pid, 'SIGKILL');`, 'a kill by number'), /of its own it lacks [^;]*number-end/],
+  };
+  for (const [name, [part, rx]] of Object.entries(partCuts)) {
+    const c = judged({ part });
+    ok(redOn(c, PART, rx) && !redOn(c, BOOT, /./), `RED: the part with ${name} — red on the part alone (${said(c)})`);
+  }
+  const noBoot = judged({}, { [PART]: row[PART] }), noPart = run({ [BOOT]: bootText.split('\n') }, { [BOOT]: row[BOOT] });
+  ok(redOn(noBoot, PART, /that is no boot row/), `RED: a by-boot row whose boot has no row (${said(noBoot)})`);
+  ok(noPart.dead.some((d) => d.startsWith(`${BOOT}: `) && /no part's row names/.test(d)), `RED: a boot row no part's row names is dead (${noPart.dead.join('; ')})`);
 }
 {
   // 主开发 r13177 (lane bl-ci, a speed unit): THE PREFILTER HOLDS EVERY START KIND — the census reads no module that holds none of

@@ -9,8 +9,10 @@
 //   • headless chrome on a free CDP port, its profile in scratch;
 //   • §5's fake claude (an agent's lease needs a LIVE session) and the apps' PRIVATE runtime dir (test-architecture §76:
 //     the server — and so every app it launches — never shares the owner's /run/user/<uid>);
-//   • the teardown, ONCE, on exit: the recorded pids, the marker sweep, §5's agent session, §13's paired devices, every
-//     process rooted in a scratch tree or HOME (scratch.mjs endRootedProcesses — test-architecture §57b), the worktrees;
+//   • the teardown, ONCE, on exit and on the three signals, armed before the first start: what the boot started and holds
+//     (B-a2fc slice A4 — by a handle or by a birth record, never by a number read off the process table), the agents of
+//     §13's paired devices by their own birth records, every process rooted in a scratch tree or HOME (scratch.mjs
+//     endRootedProcesses — test-architecture §57b), the worktrees;
 //   • the measures more than one § uses, moved from the § that first defined them (keyOf §1–§4, newPage §5, the r2
 //     measures and the page / launch helpers of §6), and a part's end (threw / crashed / finish: the real-home census,
 //     the verdict line, the exit).
@@ -28,9 +30,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
-import { endIdsGraced, idOf, signalRoad } from './lib/ends-by-identity.mjs';   // r7311 (lane bl-windows): the apps' display processes end SIGTERM first
-import { freePorts, scratch, scratchHome, fixtureSid, ONBOARDED_SOURCE, vncEnv, endRootedProcesses, CHROME_STORE, CHROME_QUIET, chromeNames, chromeNamesProgram } from './scratch.mjs';
-import { endAgent } from './lib/ends-by-identity.mjs';   // B-0bd4 U1: the device agent ended by its own birth record
+import { PI, endChild, endGroup, endIdsGraced, holdGroup, idOf, signalRoad } from './lib/ends-by-identity.mjs';   // r7311 (lane bl-windows): the apps' display processes end SIGTERM first
+import { freePorts, scratch, scratchHome, fixtureSid, ONBOARDED_SOURCE, vncEnv, endDaemonsAndWait, endRootedProcesses, CHROME_STORE, CHROME_QUIET, chromeNames, chromeNamesProgram } from './scratch.mjs';
 
 /** Boot ONE part of the xpra window family: everything above, up and checked ('worktree server boots'); returns the
  *  handles, the evidence deadlines, the shared measures and the part's end. `part` names the part in its verdict line. */
@@ -96,6 +97,35 @@ export async function bootXpraWindow(part) {
   // stderr in a ring of their last COPY_RING_LINES lines, named by the copy — a copy used to run with `stdio: 'ignore'`, so its boot
   // red under an 8-lane heavy load said only "did not boot"; a miss now prints what the copy itself last said, and the elapsed ms
   const COPY_RING_LINES = 60;
+  // THE BOOT ENDS ONLY WHAT IT STARTED AND HOLDS (B-a2fc slice A4, 主开发 r15069). What it holds is one of three, never a number read
+  // off the process table (its two sweeps of /proc by a mark in an environment or a word in a command line are gone):
+  //   (1) A HANDLE — a child the boot or its part spawned, its BIRTH (pid and start) read in the spawn's own run (mine / hold); a
+  //       part's detached one (a clipboard holder, a second window, the paired device) by its GROUP too, through holdGroup's record;
+  //   (2) A BIRTH RECORD — a pid written beside its start by the program that started it: the parts of a desktop app (its store's
+  //       pids + starts, r7620 (3)), a conversation's CLI (its wrapper's side file: childPid + childStart), a device agent
+  //       (agentd.birth, read by scratch.mjs endDaemonsAndWait);
+  //   (3) A CHILD OF ONE OF THOSE, named by its own parent's children list while that parent still is the process recorded
+  //       (standing) — read BEFORE the first signal: an end orphans what stood under it, and no list names an orphan.
+  // LEFT, named: a process whose parent ended earlier in the run and that no record names — never looked for by its environment;
+  // the rooted end below judges it by its own rules, and the gate's reaper names what stays.
+  const own = [], groups = new Map();
+  const mine = (child) => { child.born = idOf(child.pid); own.push(child); return child; };
+  /** a child a part spawned DETACHED, held from its spawn's own run: → the child (endHeld ends it, the exit ends what still stands) */
+  const hold = (child) => { child.born = idOf(child.pid); groups.set(child, holdGroup(child)); return child; };
+  const endHeld = (child) => { const g = groups.get(child); return g ? endGroup(g) : endChild(child); };
+  /** these identities and every process under them that stands now, each by its pid and its start (the product's own walk of a tree:
+   *  src/proc-identity.js childTreeOf — each member's children lists, never a listing of /proc); the root judged before and after it */
+  const standing = (ids) => {
+    const out = new Map();
+    for (const id of ids) {
+      if (!id || PI.aliveIdentity(id) !== true) continue;
+      const t = PI.childTreeOf(id.pid, { maxRows: 4096, maxMs: 1000 });
+      if (PI.aliveIdentity(id) !== true) continue;   // it ended during the walk: its list is no proof
+      if (t.cut) console.log(`  (the tree under pid ${id.pid} was not read whole — what was not listed is left to the rooted end)`);
+      for (const x of [id, ...t.rows.map(([pid, starttime]) => ({ pid, starttime }))]) if (!out.has(`${x.pid}:${x.starttime}`)) out.set(`${x.pid}:${x.starttime}`, x);
+    }
+    return [...out.values()];
+  };
   // B-92aa (scope-leftovers named test-desktop-xpra-window-scale a B-b403 spawner: after its runs the job scope held a
   // vibespace-device and a `sleep 600` whose cwd was /tmp/vs-deskxpra-dctl-<pid> / -lanedctl-<pid>, deleted): a server COPY's
   // tree and HOME are its ROOTS — the exit sweep ends what is rooted in them (a copy's HOME was never swept), and endCopy()
@@ -103,6 +133,7 @@ export async function bootXpraWindow(part) {
   const copyRoots = new Set();
   const spawnCopy = (name, cwd, env) => {
     const child = spawn(process.execPath, ['server.js'], { cwd, env: { ...VNC_ENV, ...env, HOME: env.HOME || fakeHome }, stdio: ['ignore', 'pipe', 'pipe'] }); // the per-run Desktop names (§57) under the copy's own; a scratch HOME always
+    mine(child);
     child.roots = [cwd, env.HOME || fakeHome].map((r) => path.resolve(r)).filter((r) => r !== path.resolve(wt) && r !== path.resolve(fakeHome));
     for (const r of child.roots) copyRoots.add(r);
     const ring = { name, lines: [], part: { out: '', err: '' } };
@@ -111,9 +142,15 @@ export async function bootXpraWindow(part) {
     child.ring = ring;
     return child;
   };
-  /** B-92aa: end a server copy NOW — the server, then every process rooted in its tree or HOME (its setsid-detached device
-   *  daemon and the apps it launched outlive the server's SIGKILL) → the pids ended */
-  const endCopy = (child) => { try { child.kill('SIGKILL'); } catch {} const hit = []; for (const r of (child && child.roots) || []) { try { hit.push(...endRootedProcesses(r)); } catch {} } return hit; };
+  /** B-92aa: end a server copy NOW — the server, what stood under it (its setsid-detached device daemon and the apps it launched
+   *  outlive the server's SIGKILL: read before it, A4), then every process rooted in its tree or HOME → the pids ended */
+  const endCopy = (child) => {
+    const held = standing([child && child.born]).filter((id) => id.pid !== child.pid);
+    endChild(child); endIdsGraced(held);
+    const hit = new Set(held.map((id) => id.pid));
+    for (const r of (child && child.roots) || []) { try { for (const p of endRootedProcesses(r)) hit.add(p); } catch {} }
+    return [...hit];
+  };
   /** …and what is still alive under its roots (a probe: signal 0 asks, never ends) */
   const copyLeft = (child) => { const left = []; for (const r of (child && child.roots) || []) { try { left.push(...endRootedProcesses(r, { signal: 0 })); } catch {} } return left; };
   const ringTail = (child, n = 5) => { const r = child.ring; return r ? [...r.lines, r.part.out, r.part.err].filter(Boolean).slice(-n) : []; };
@@ -127,90 +164,40 @@ export async function bootXpraWindow(part) {
     return v === 'up';
   };
 
-  try { execSync(`git worktree remove --force ${wt}`, { cwd: repo, stdio: 'ignore' }); } catch {}
-  execSync(`git worktree add --detach ${wt} HEAD`, { cwd: repo, stdio: 'ignore' });
-  for (const f of ['src', 'public', 'server.js']) { execSync(`rm -rf ${wt}/${f} && cp -r ${repo}/${f} ${wt}/${f}`); }
-  fs.symlinkSync(path.join(repo, 'node_modules'), path.join(wt, 'node_modules'));
-  fs.mkdirSync(path.join(wt, 'data'), { recursive: true });
-  execSync('npm run build:bundles', { cwd: wt, stdio: 'ignore' });   // B-c27e: the bundles alone — the four checks run once, in the tier's own build (ci.mjs runBuild)
-
-  // §5's agent lease needs a LIVE agent session: a fake claude (prints the init frame, then sleeps) under the real ws create
-  const FAKE_BIN = path.join(fakeHome, 'fake-bin');
-  const FAKE_CLAUDE = path.join(FAKE_BIN, 'claude');
-  fs.mkdirSync(FAKE_BIN, { recursive: true });
-  {
-    const sid = fixtureSid('5a');
-    const init = JSON.stringify({ type: 'system', subtype: 'init', session_id: sid, cwd: fakeHome, model: 'claude-fable-5', apiKeySource: 'none', tools: [], mcp_servers: [] });
-    fs.writeFileSync(FAKE_CLAUDE, `#!/bin/sh\ncase " $* " in *" --output-format "*) sleep 1; printf '%s\\n' '${init}';; esac\nexec sleep 600\n`, { mode: 0o755 });
-  }
-  const agentTokens = [];
-  // the apps this suite runs (GNOME Calculator, the §18 GTK window) get a PRIVATE runtime dir: under a private bus their
-  // org.a11y.Bus launcher binds `$XDG_RUNTIME_DIR/at-spi/bus`, and with the owner's /run/user/<uid> it REPLACED the desktop's
-  // accessibility socket (2026-10-04 08:55Z, a loaded rerun of this suite) — test-architecture §76 holds every fixture to it
-  const RUNTIME = path.join(fakeHome, 'run'); fs.mkdirSync(RUNTIME, { recursive: true }); fs.chmodSync(RUNTIME, 0o700);
-  const srvEnv = { ...process.env, ...VNC_ENV, PORT: String(PORT), HOME: fakeHome, XDG_RUNTIME_DIR: RUNTIME, VIBESPACE_SKIP_AGENT_HOOKS: '1', CLAUDE_CMD: FAKE_CLAUDE, PATH: FAKE_BIN + ':' + (process.env.PATH || '') , HOST: '0.0.0.0' };   // B-5139 (主开发 r8533 (e)): its suites open the hub by the machine's hostname (127.0.1.1 or the LAN address, never 127.0.0.1): it names every interface
-  // B-8695 (主开发 r4685 M1): a profile this hub starts takes the ATTACH road on a box with the driver (test-desktop-xpra-window-close §10h):
-  // the harness's own Chrome program, first on the hub's PATH, puts the names rule first — ONE seam for every suite that boots here
-  { const NP = chromeNamesProgram(path.join(fakeHome, 'chrome-bin'), srvEnv); if (NP) srvEnv.PATH = NP.env.PATH; }
-  let srv = null;
-  const srvLog = [];
-  const bootServer = () => { srv = spawnCopy('the worktree server', wt, srvEnv); srv.stdout.on('data', (d) => srvLog.push(String(d))); srv.stderr.on('data', (d) => srvLog.push(String(d))); return srv; };
-  bootServer();
-  // B-9dd0 (主开发 r3968): CHROME_QUIET's names rule refuses every name AND address but the loopback's — this box's own name (the xpra suites' plain-http pages), stated as its own
-  const chrome = spawn(CHROME, [...CHROME_QUIET, ...(HOSTNAME ? [chromeNames({ own: [HOSTNAME] })] : []), ...CHROME_STORE, '--headless=new', `--remote-debugging-port=${CDP_PORT}`, '--no-first-run', '--disable-gpu', '--disable-background-timer-throttling', '--window-size=1400,900', `--user-data-dir=${scratch('deskxpra-chrome')}`, 'about:blank'], { stdio: 'ignore' });
-  const worktrees = [wt];
-  const devProcs = [], devHomes = []; // §13 (lane C2): the paired scratch devices (their daemons + HOMEs) // + §5's pre-x5 CONTROL copy while it exists
+  // THE ONE END, armed before the first start (A4: it stood after the server's and Chrome's, so a signal between them left both)
+  const worktrees = [wt];   // + each CONTROL copy's tree while it exists
+  const devHomes = [];      // §13 (lane C2): the HOME of each paired scratch device, handed here by its part BEFORE it starts the device
   const ctlServers = [];
-  const appsOf = (w) => { try { return Object.values(JSON.parse(fs.readFileSync(path.join(w, 'data/desktop-apps.json'), 'utf8')).apps).map((a) => ({ ...a, _wt: w })); } catch { return []; } };
+  const appsIn = (file) => { try { return Object.values(JSON.parse(fs.readFileSync(file, 'utf8')).apps); } catch { return []; } };
+  const appsOf = (w) => appsIn(path.join(w, 'data/desktop-apps.json')).map((a) => ({ ...a, _wt: w }));
   const recordedApps = () => worktrees.flatMap(appsOf);
   const recordedPids = () => recordedApps().flatMap((a) => Object.values(a.pids || {})).filter(Boolean);
   // r7620 (3): the identities RECORDED AT THE START — each part's pid with the start the store wrote beside it (desktop-serve rec.starts),
-  // never read from the pid at cleanup (a pid taken by another process in between would be read as ours); a part with no start: none
-  const recordedIds = () => recordedApps().flatMap((a) => Object.entries(a.pids || {}).map(([k, p]) => (p && a.starts && a.starts[k] != null ? { pid: Number(p), starttime: a.starts[k] } : null))).filter(Boolean);
-  // A crashed run used to leave xpra's own Xvfb alive (measured: two `Xvfb-for-Xpra` orphans, cwd `/tmp/vs-deskxpra-smoke-… (deleted)`):
-  // killing the RECORDED pids kills xpra, and its Xvfb child outlives that. The sweep the keeper itself runs: every
-  // process whose environ carries this worktree's session marker (`VIBESPACE_DESKTOP_APP=<id>`) or its XAUTHORITY
-  // path is ours by evidence — the marker xpra rewrites away is still on the Xvfb and the app it spawned.
-  const markerSweep = () => {
-    const apps = recordedApps().filter((a) => a.id);
-    const needles = [...apps.map((a) => `VIBESPACE_DESKTOP_APP=${a.id}`), ...apps.map((a) => `XAUTHORITY=${path.join(a._wt, 'data', 'desktop-apps', a.id, 'Xauthority')}`)];
-    const hit = [];
-    if (!needles.length) return hit;
-    for (const d of fs.readdirSync('/proc')) { if (!/^\d+$/.test(d) || Number(d) === process.pid) continue; if (needles.some((n) => D.environHas(Number(d), n))) hit.push(Number(d)); }
-    endIdsGraced(hit.map((p) => idOf(p)).filter(Boolean));   // r7311: SIGTERM first, a bounded synchronous wait, the hard end after
-    return hit;
-  };
-  const xclipKids = [];
+  // never read from the pid at cleanup (a pid taken by another process in between would be read as ours); a part with no start: none.
+  // A paired device keeps its own store under its HOME, and is read the same way (A4)
+  const recordedIds = () => [...recordedApps(), ...devHomes.flatMap((h) => appsIn(path.join(h, '.vibespace', 'desktop-apps.json')))]
+    .flatMap((a) => Object.entries(a.pids || {}).map(([k, p]) => (p && a.starts && a.starts[k] != null ? { pid: Number(p), starttime: a.starts[k] } : null))).filter(Boolean);
+  // A conversation's CLI (§5's fake claude) by the birth its wrapper wrote beside its pid; the wrapper ends with it, and their session
+  // keeper is the rooted end's (its socket lies in the tree). A side file with no start: none
+  const sessionIds = () => worktrees.flatMap((w) => {
+    const dir = path.join(w, 'data', 'session-buffers');
+    let names = []; try { names = fs.readdirSync(dir).filter((f) => f.endsWith('.json')); } catch {}
+    return names.map((f) => { try { const m = JSON.parse(fs.readFileSync(path.join(dir, f), 'utf8')); return m.childPid && m.childStart ? PI.identityFromToken(Number(m.childPid), String(m.childStart), String(m.childBoot || '')) : null; } catch { return null; } });
+  }).filter(Boolean);
+  let ended = false;
   const cleanup = () => {
-    for (const k of xclipKids) { try { process.kill(-k.pid, 'SIGKILL'); } catch {} try { k.kill('SIGKILL'); } catch {} }
-    try { chrome.kill('SIGKILL'); } catch {}
-    try { srv?.kill('SIGKILL'); } catch {}
-    for (const c of ctlServers) { try { c.kill('SIGKILL'); } catch {} }
-    endIdsGraced(recordedIds());   // r7311 (lane bl-windows — the dead display sockets): xpra and the X servers end SIGTERM first (an X server ended so removes its socket and lock); r7620 (3): by the identities recorded at their start
-    const swept = markerSweep();
-    if (swept.length) console.log(`  (exit sweep reaped ${swept.length} process(es) still carrying this run's marker: ${swept.join(', ')})`);
-    // §5's agent session (dtach + the wrapper + the fake claude): by EVIDENCE — its token in the environ / argv, or this worktree's socket dir in the argv
-    const sessionHit = [];
-    for (const d of fs.readdirSync('/proc')) {
-      if (!/^\d+$/.test(d) || Number(d) === process.pid) continue;
-      let cmd = ''; try { cmd = fs.readFileSync(`/proc/${d}/cmdline`, 'latin1'); } catch { continue; }
-      if (cmd.includes(path.join(wt, 'data', 'sockets') + '/') || agentTokens.some((t) => t && (cmd.includes(t) || D.environHas(Number(d), `VIBESPACE_SESSION_TOKEN=${t}`)))) sessionHit.push(Number(d));
-    }
-    for (const p of sessionHit) { try { process.kill(p, 'SIGKILL'); } catch {} }
-    if (sessionHit.length) console.log(`  (exit sweep reaped ${sessionHit.length} process(es) of §5's agent session: ${sessionHit.join(', ')})`);
-    // §13: the paired scratch device — its dialing daemon (the process group we spawned, then its pidfile), then every
-    // process still carrying one of ITS records' session marker (by evidence: the ids in its own record file)
-    for (const d of devProcs) { try { process.kill(-d.pid, 'SIGKILL'); } catch {} try { d.kill('SIGKILL'); } catch {} }
-    for (const h of devHomes) {
-      // B-0bd4 U1 (主开发 r6740): the agent by its OWN birth record, never its pid file's bare number — no birth: left to the reaper, said
-      try { const r = endAgent(path.join(h, 'agentd-root', 'state'), 'SIGKILL'); if (!r.ok && r.why !== 'gone') console.log(`  (the device agent under ${h}: ${r.why} — not signalled here, left to the gate's reaper)`); } catch {}
-      let ids = []; try { ids = Object.keys(JSON.parse(fs.readFileSync(path.join(h, '.vibespace', 'desktop-apps.json'), 'utf8')).apps || {}); } catch {}
-      if (ids.length) for (const d of fs.readdirSync('/proc')) { if (/^\d+$/.test(d) && ids.some((id) => D.environHas(Number(d), `VIBESPACE_DESKTOP_APP=${id}`))) { try { process.kill(Number(d), 'SIGKILL'); } catch {} } }
-      try { fs.rmSync(h, { recursive: true, force: true }); } catch {}
-    }
+    if (ended) return;   // a signal's end and the exit it asks for are ONE teardown
+    ended = true;
+    let held = []; try { held = standing([...[...own, ...groups.keys()].map((c) => c.born), ...recordedIds(), ...sessionIds()]); } catch (e) { console.log(`  (what stands under the boot could not be read: ${e.message} — its handles and the rooted end only)`); }
+    for (const k of groups.keys()) endHeld(k);
+    for (const c of own) endChild(c);
+    endIdsGraced(held);   // r7311 (lane bl-windows — the dead display sockets): xpra and the X servers end SIGTERM first (an X server ended so removes its socket and lock)
+    // B-0bd4 U1 (主开发 r6740): a device agent by its OWN birth record, never its pid file's bare number (the agent-end census reads this line)
+    for (const h of devHomes) { try { const r = endDaemonsAndWait(h, { signal: 'SIGKILL' }); if (!r.gone) console.log(`  (a device agent under ${h} still stands: ${r.pids.join(', ')})`); } catch (e) { console.log(`  (the device agent under ${h}: ${e.message})`); } }
     // §57b (B-442c): what this part's servers started ends with them — every process whose cwd / HOME / daemon root / argv
     // lies in one of its scratch trees or HOMEs (a server's setsid-detached device daemon outlives the server's SIGKILL)
     for (const r of [...worktrees, fakeHome, ...devHomes, ...copyRoots]) { try { endRootedProcesses(r); } catch {} }
+    for (const h of devHomes) { try { fs.rmSync(h, { recursive: true, force: true }); } catch {} }
     for (const w of worktrees) { try { execSync(`git worktree remove --force ${w}`, { cwd: repo, stdio: 'ignore' }); } catch {} }
     try { fs.rmSync(scratch('deskxpra-chrome'), { recursive: true, force: true }); } catch {}
     try { fs.rmSync(scratch('deskxpra-x5ctl-home'), { recursive: true, force: true }); } catch {}
@@ -228,6 +215,38 @@ export async function bootXpraWindow(part) {
   };
   process.on('exit', cleanup);
   for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(sig, () => { signalRoad(); cleanup(); process.exit(1); });   // r7620 (5): the road's ONE deadline before its graced ends
+
+  try { execSync(`git worktree remove --force ${wt}`, { cwd: repo, stdio: 'ignore' }); } catch {}
+  execSync(`git worktree add --detach ${wt} HEAD`, { cwd: repo, stdio: 'ignore' });
+  for (const f of ['src', 'public', 'server.js']) { execSync(`rm -rf ${wt}/${f} && cp -r ${repo}/${f} ${wt}/${f}`); }
+  fs.symlinkSync(path.join(repo, 'node_modules'), path.join(wt, 'node_modules'));
+  fs.mkdirSync(path.join(wt, 'data'), { recursive: true });
+  execSync('npm run build:bundles', { cwd: wt, stdio: 'ignore' });   // B-c27e: the bundles alone — the four checks run once, in the tier's own build (ci.mjs runBuild)
+
+  // §5's agent lease needs a LIVE agent session: a fake claude (prints the init frame, then sleeps) under the real ws create
+  const FAKE_BIN = path.join(fakeHome, 'fake-bin');
+  const FAKE_CLAUDE = path.join(FAKE_BIN, 'claude');
+  fs.mkdirSync(FAKE_BIN, { recursive: true });
+  {
+    const sid = fixtureSid('5a');
+    const init = JSON.stringify({ type: 'system', subtype: 'init', session_id: sid, cwd: fakeHome, model: 'claude-fable-5', apiKeySource: 'none', tools: [], mcp_servers: [] });
+    fs.writeFileSync(FAKE_CLAUDE, `#!/bin/sh\ncase " $* " in *" --output-format "*) sleep 1; printf '%s\\n' '${init}';; esac\nexec sleep 600\n`, { mode: 0o755 });
+  }
+  // the apps this suite runs (GNOME Calculator, the §18 GTK window) get a PRIVATE runtime dir: under a private bus their
+  // org.a11y.Bus launcher binds `$XDG_RUNTIME_DIR/at-spi/bus`, and with the owner's /run/user/<uid> it REPLACED the desktop's
+  // accessibility socket (2026-10-04 08:55Z, a loaded rerun of this suite) — test-architecture §76 holds every fixture to it
+  const RUNTIME = path.join(fakeHome, 'run'); fs.mkdirSync(RUNTIME, { recursive: true }); fs.chmodSync(RUNTIME, 0o700);
+  const srvEnv = { ...process.env, ...VNC_ENV, PORT: String(PORT), HOME: fakeHome, XDG_RUNTIME_DIR: RUNTIME, VIBESPACE_SKIP_AGENT_HOOKS: '1', CLAUDE_CMD: FAKE_CLAUDE, PATH: FAKE_BIN + ':' + (process.env.PATH || '') , HOST: '0.0.0.0' };   // B-5139 (主开发 r8533 (e)): its suites open the hub by the machine's hostname (127.0.1.1 or the LAN address, never 127.0.0.1): it names every interface
+  // B-8695 (主开发 r4685 M1): a profile this hub starts takes the ATTACH road on a box with the driver (test-desktop-xpra-window-close §10h):
+  // the harness's own Chrome program, first on the hub's PATH, puts the names rule first — ONE seam for every suite that boots here
+  { const NP = chromeNamesProgram(path.join(fakeHome, 'chrome-bin'), srvEnv); if (NP) srvEnv.PATH = NP.env.PATH; }
+  let srv = null;
+  const srvLog = [];
+  const bootServer = () => { srv = spawnCopy('the worktree server', wt, srvEnv); srv.stdout.on('data', (d) => srvLog.push(String(d))); srv.stderr.on('data', (d) => srvLog.push(String(d))); return srv; };
+  bootServer();
+  // B-9dd0 (主开发 r3968): CHROME_QUIET's names rule refuses every name AND address but the loopback's — this box's own name (the xpra suites' plain-http pages), stated as its own
+  const chrome = spawn(CHROME, [...CHROME_QUIET, ...(HOSTNAME ? [chromeNames({ own: [HOSTNAME] })] : []), ...CHROME_STORE, '--headless=new', `--remote-debugging-port=${CDP_PORT}`, '--no-first-run', '--disable-gpu', '--disable-background-timer-throttling', '--window-size=1400,900', `--user-data-dir=${scratch('deskxpra-chrome')}`, 'about:blank'], { stdio: 'ignore' });
+  mine(chrome);
 
   check('worktree server boots', await bootedCopy(srv, PORT), srv.bootWhy);
   const WebSocket = require('ws');
@@ -457,11 +476,11 @@ export async function bootXpraWindow(part) {
     check(`B-baa5 one bound for every call: a CDP call the page never answers fails by name at its bound («${said.slice(0, 120)}» after ${t1 - t0} ms) and until(…, 600) over such calls ends at its bound plus one call's (after ${t2 - t1} ms)`, /^cdp Runtime\.evaluate: no answer in 400 ms/.test(said) && u === null && t2 - t1 < 10000, { said, ms: [t1 - t0, t2 - t1] });
   }
 
-  return { agentTokens, allDigits7, appsOf, bin, BOOT_DEADLINE_MS, bootedCopy, bootServer, CALC6, CDP_PORT, cdpTargets, check, chordC7, CHROME,
-  chrome, COPY_RING_LINES, copyBack7, copyLeft, crashed, ctlServers, D, endCopy, devHomes, devProcs, DIGITS7, dropPage, ensureActive, FAKE_BIN, FAKE_CLAUDE, fakeHome,
-  finish, fixtureLitter, HIT7, HOSTNAME, hostResolves, identity7, KEY_DEADLINE_MS, keyOf, keySeen7, LAST7, launchOn, markerSweep, measurePane, mkPage,
+  return { allDigits7, appsOf, bin, BOOT_DEADLINE_MS, bootedCopy, bootServer, CALC6, CDP_PORT, cdpTargets, check, chordC7, CHROME,
+  chrome, COPY_RING_LINES, copyBack7, copyLeft, crashed, ctlServers, D, endCopy, endHeld, devHomes, DIGITS7, dropPage, ensureActive, FAKE_BIN, FAKE_CLAUDE, fakeHome,
+  finish, fixtureLitter, HIT7, hold, HOSTNAME, hostResolves, identity7, KEY_DEADLINE_MS, keyOf, keySeen7, LAST7, launchOn, measurePane, mkPage,
   newPage, openPage, page, PORT, R2, REACH_DEADLINE_MS, reach7, readyOn, REAL_PROJECTS, realBefore, recordedApps, recordedPids, repo,
   revealBars, ringTail, RUNTIME, SEAT, SETTLE_DEADLINE_MS, sizeWinOn, skip, sleep, spawnCopy, srvEnv, srvLog, target, threw, TITLE_DEADLINE_MS,
-  trustedClickAt, typedFile, until, VNC_ENV, WebSocket, WIN, worktrees, wt, XAGREE_DEADLINE_MS, XAUTH, XCLIP, xclipKids, XDOTOOL, xenvFor, XPRA,
+  trustedClickAt, typedFile, until, VNC_ENV, WebSocket, WIN, worktrees, wt, XAGREE_DEADLINE_MS, XAUTH, XCLIP, XDOTOOL, xenvFor, XPRA,
   xpraVersion, xq, XTERM, CDP_CALL_MS, FETCH_CALL_MS };
 }

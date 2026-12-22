@@ -80,7 +80,6 @@ import path from 'node:path';
 import { createRequire } from 'node:module';
 import { freePorts, scratch, scratchHome } from './scratch.mjs';
 import { bootXpraWindow } from './xpra-window-boot.mjs';
-import { holdGroup, endGroup, endChild } from './lib/ends-by-identity.mjs';
 
 const require = createRequire(import.meta.url);
 // B-34bc's MEASURE (主开发 r2145, tests only: it prints, it judges nothing): where the page and the display part. For one app:
@@ -105,10 +104,10 @@ async function displayFacts(pg, id, xenvX, xid = null) {
   }
   return out;
 }
-const { agentTokens, bin, bootedCopy, CDP_PORT, check, crashed, ctlServers, D, devHomes, devProcs, dropPage, ensureActive, FAKE_CLAUDE, fakeHome,
-  finish, HOSTNAME, hostResolves, keyOf, launchOn, measurePane, mkPage, newPage, openPage, page, PORT, R2, readyOn, repo, RUNTIME, SEAT,
+const { bin, bootedCopy, CDP_PORT, check, crashed, ctlServers, D, devHomes, dropPage, endHeld, ensureActive, FAKE_CLAUDE, fakeHome,
+  finish, hold, HOSTNAME, hostResolves, keyOf, launchOn, measurePane, mkPage, newPage, openPage, page, PORT, R2, readyOn, repo, RUNTIME, SEAT,
   SETTLE_DEADLINE_MS, sizeWinOn, skip, sleep, spawnCopy, srvEnv, srvLog, target, threw, TITLE_DEADLINE_MS, trustedClickAt, typedFile, until, VNC_ENV,
-  WebSocket, WIN, worktrees, wt, XAGREE_DEADLINE_MS, XCLIP, xclipKids, XDOTOOL, xenvFor, XTERM } = await bootXpraWindow('test-desktop-xpra-window-open');
+  WebSocket, WIN, worktrees, wt, XAGREE_DEADLINE_MS, XCLIP, XDOTOOL, xenvFor, XTERM } = await bootXpraWindow('test-desktop-xpra-window-open');
 // B-0d3e: a red control's product edit, its anchor judged BY NAME — any count but one (for 'all' / 'join' / 'first' or a /g
 // anchor: none) is a red row of this suite's own check naming the anchor and the file; the copy is then built as before (nothing
 // crashes). 'first' = an anchor the product holds more than once today: the first one is patched, as it always was
@@ -118,12 +117,9 @@ function editAnchor(text, from, to, file, mode = 'one') {
   if (many ? n === 0 : n !== 1) { const shown = re ? String(from) : JSON.stringify(String(from)).slice(0, 100); check(`ANCHOR (${file}): ${shown} — found ${n} times, ${many ? 'at least one' : 'one'} meant: the copy is not the control it says`, false); }
   return mode === 'join' ? t.split(from).join(to) : mode === 'all' ? t.replaceAll(from, to) : t.replace(from, to);
 }
-// B-a2fc slice A3 (主开发 r15040): what this part starts on an app's display (the clipboard's holders, a second window) is ended as the
-// GROUP it holds — the record taken in the spawn's own run —, never by a group's number. A holder's `sh` ends at once and leaves its
-// clipboard program in the session: the record keeps who was there at that end, each by its pid and its start time
-const recs = new Map();
-const hold = (k) => { recs.set(k, holdGroup(k)); xclipKids.push(k); return k; };   // xclipKids: the boot's cleanup ends what still stands
-const endHeld = (k) => (recs.get(k) ? endGroup(recs.get(k)) : endChild(k));
+// B-a2fc slices A3 / A4 (主开发 r15040 / r15069): what this part starts on an app's display (the clipboard's holders, a second window)
+// is ended as the GROUP it holds — the boot's hold / endHeld: the record taken in the spawn's own run —, never by a group's number. A
+// holder's `sh` ends at once and leaves its clipboard program in the session: the record keeps who was there, pid and start time each
 let p1 = await page(target);
 let appId = null, rec = null;
 try {
@@ -207,7 +203,7 @@ try {
     const xsel = await until(() => { try { const s = execFileSync(XCLIP, ['-o', '-selection', 'clipboard'], { env: xenv, encoding: 'utf8', timeout: 4000 }); return s === 'from-the-browser' ? s : null; } catch { return null; } }, 10000, 400);
     check('browser → app: the paste event\'s text is what `xclip -o` reads on the app\'s display', xsel === 'from-the-browser', xsel);
     // app → browser on the SECURE page: a copy on the display lands in navigator.clipboard
-    hold(spawn('sh', ['-c', `printf 'from-the-app' | ${XCLIP} -i -selection clipboard`], { env: xenv, stdio: 'ignore', detached: true }));
+    const holder = hold(spawn('sh', ['-c', `printf 'from-the-app' | ${XCLIP} -i -selection clipboard`], { env: xenv, stdio: 'ignore', detached: true }));
     const gotSecure = await until(() => p1.evalJs(`navigator.clipboard.readText().then((t) => (t === 'from-the-app' ? t : null)).catch(() => null)`), 10000, 400);
     check('app → browser (secure context): a copy inside the app (xclip -i on its display) lands in navigator.clipboard', gotSecure === 'from-the-app', { got: gotSecure, chip: (await p1.evalJs(WIN(appId))).chip, logs: p1.logs.slice(-5) });
     // app → browser on the PLAIN-HTTP page: the chip, then a trusted click copies — read back from the secure page
@@ -234,7 +230,7 @@ try {
         // copies. The click below is what a human does before copying anyway.
         await trustedClickAt(p2, c2.pane.x + c2.pane.w / 2, c2.pane.y + c2.pane.h / 2);
         await sleep(400);
-        for (const k of xclipKids.splice(0)) endHeld(k);
+        endHeld(holder);
         hold(spawn('sh', ['-c', `printf 'from-the-app-2' | ${XCLIP} -i -selection clipboard`], { env: xenv, stdio: 'ignore', detached: true }));
         const chipSt = await until(async () => { const s = await p2.evalJs(WIN(appId)); return s && s.chip && s.chip.shown && s.chip.text === 'from-the-app-2' ? s : null; }, 10000, 300);
         check('on plain http the copy becomes the "Copied in the app — click to copy" chip holding the text (never a silent no-op)', !!chipSt, chipSt || (await p2.evalJs(WIN(appId))).chip);
@@ -530,7 +526,6 @@ try {
       wsMain.send(JSON.stringify({ type: 'create', backend: 'claude', mode: 'chat', cwd: fakeHome, cols: 80, rows: 24, reqId: 'x5a', name: 'x5-agent' }));
       const created = await until(() => msgs.find((m) => m.type === 'created' && m.reqId === 'x5a'), 20000, 100);
       token = created && await until(() => { for (const f of fs.readdirSync(path.join(wt, 'data', 'session-meta'))) { try { const j = JSON.parse(fs.readFileSync(path.join(wt, 'data', 'session-meta', f), 'utf8')); if (j.agentToken && j.webuiSessionId === created.sessionId) return j.agentToken; } catch {} } return null; }, 10000, 200);
-      agentTokens.push(token);
       check('a live agent session (fake claude) with its vsst_ token', !!created && !!token && /^vsst_/.test(token), created);
       wsMain.close();
       const agent = (verb, body) => fetch(`http://127.0.0.1:${PORT}/api/agent/window/${verb}`, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` }, body: JSON.stringify(body) }).then(async (r) => ({ status: r.status, j: await r.json().catch(() => null) }));
@@ -996,7 +991,7 @@ try {
       check('§13: the server mints a pairing (dial token + host token) for the scratch device', !!(pair && pair.dialToken && pair.hostToken && pair.deviceId), pair);
       fs.writeFileSync(path.join(devRoot, 'state', 'token'), pair.hostToken, { mode: 0o600 });
       const dev = spawn(process.execPath, [path.join(wt, 'data', 'bin', 'vibespace-agentd.js'), '--dial', `ws://127.0.0.1:${PORT}/api/device-dial?device=${pair.deviceId}`, '--dial-token', pair.dialToken], { cwd: devHome, env: { ...process.env, HOME: devHome, VIBESPACE_AGENTD_ROOT: devRoot }, stdio: 'ignore', detached: true });
-      devProcs.push(dev); dev.unref();
+      hold(dev); dev.unref();
       const row = await until(async () => { const r = await p12.evalJs(`fetch('/api/desktop/machines').then((r) => r.json())`); const m = r && r.machines && r.machines.find((x) => x.label === devName); return m && m.code === 'ready' ? m : null; }, 30000, 500);
       check(`§13: the paired device dialed in and the machine picker offers it (${row && row.hostId}: ${row && row.code}, platform ${row && row.platform})`, !!row && row.selectable === true, row);
       devId = row && row.hostId;
@@ -1154,7 +1149,6 @@ try {
             wsA.send(JSON.stringify({ type: 'create', backend: 'claude', mode: 'chat', cwd: fakeHome, cols: 80, rows: 24, reqId: 'x18', name: 'x18-agent' }));
             const created = await until(() => msgs.find((m) => m.type === 'created' && m.reqId === 'x18'), 20000, 100);
             const token = created && await until(() => { for (const f of fs.readdirSync(path.join(wt, 'data', 'session-meta'))) { try { const j = JSON.parse(fs.readFileSync(path.join(wt, 'data', 'session-meta', f), 'utf8')); if (j.agentToken && j.webuiSessionId === created.sessionId) return j.agentToken; } catch {} } return null; }, 10000, 200);
-            if (token) agentTokens.push(token);
             wsA.close();
             const agent = (verb, body) => fetch(`http://127.0.0.1:${PORT}/api/agent/window/${verb}`, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` }, body: JSON.stringify(body) }).then(async (r) => ({ status: r.status, j: await r.json().catch(() => null) }));
             if (token) await fetch(`http://127.0.0.1:${PORT}/api/desktop/apps/${id18}/reach`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ principal: { kind: 'session', id: created.sessionId } }) });
