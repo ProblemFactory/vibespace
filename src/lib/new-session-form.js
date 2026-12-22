@@ -424,7 +424,7 @@ export function installNewSessionForm(App) {
   // ── FOOTER ──────────────────────────────────────────────────────────────────
   App.prototype._nsRefusal = function () {
     const be = $('input-backend')?.value || 'claude';
-    return createRefusal({ cwd: this._ns?.cwd || this._cwdField?.verdict?.() || null, modelsNone: !!document.querySelector('#row-model .ns-models-none:not(.hidden)'), noAgent: terminalOnly(be) });
+    return createRefusal({ cwd: this._ns?.cwd || this._cwdField?.verdict?.() || null, modelsNone: !!document.querySelector('#row-model .ns-models-none:not(.hidden)'), models: this._modelsState?.() || 'ok', noAgent: terminalOnly(be) });
   };
   App.prototype._nsPaintFoot = function () {
     const box = $('ns-foot-info'); if (!box || !this._ns) return;

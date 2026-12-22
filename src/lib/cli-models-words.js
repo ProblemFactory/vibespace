@@ -27,26 +27,28 @@ export const notInReport = (t, harness, model) => t('{model} — not in {harness
  *  list for a machine whose program is not asked (`asked: false`). Every other menu keeps its own rule. */
 export const holdsChoice = (report) => !!(report && typeof report === 'object' && (report.host ? report.asked === false : ['reported', 'kept'].includes(report.source)));
 /** A saved or running model NO ROW is → its words, or null (a row is it: nothing to add). 主开发 r15580: what a person chose never falls out of the menu.
+ *  `always` = the New Session field, whose own rule (fieldChoice) holds a choice under every list of the harness's own: also with no report.
  *  A model some row means (`resolves`) or spells otherwise is shown as itself: nothing is missing from the list then; so is Claude Code's own word
  *  `default`, which its answer does hold (it has no row beside «Default» on purpose). */
-export function heldChoice(report, models, model, { t, harness }) {
+export function heldChoice(report, models, model, { t, harness, always = false }) {
   const rows = Array.isArray(models) ? models : [];
-  if (!model || !holdsChoice(report) || rows.some((m) => m && m.id === model)) return null;
-  if (report.source !== 'reported' && (model === 'default' || rows.some((m) => m && m.id && (sameModel(m.id, model) || sameModel(m.resolves || '', model))))) return model;
-  return report.source === 'reported' || report.answered ? notInReport(t, harness, model) : t('{model} — not in this list', { model });
+  if (!model || !(always || holdsChoice(report)) || rows.some((m) => m && m.id === model)) return null;
+  if (report?.source !== 'reported' && (model === 'default' || rows.some((m) => m && m.id && (sameModel(m.id, model) || sameModel(m.resolves || '', model))))) return model;
+  return report?.source === 'reported' || report?.answered ? notInReport(t, harness, model) : t('{model} — not in this list', { model });
 }
 /** Whose list an answer draws: the harness's own, or one provider's (two providers may hold the very same rows). */
 export const modelListOf = (ans) => (ans && ans.open ? 'harness' : `provider ${(ans && ans.provider && ans.provider.id) || ''}`);
 /** THE MODEL THE NEW SESSION FIELD STANDS ON once a list was drawn → {value, add, keep}. `prev` = what stood in it, `touched` = a person picked that,
  *  `want` = the saved default, `ids` = the rows drawn, `same` = the rows before were of the same list (an account of another provider brings another
- *  one). A REPORT NEVER DROPS A PERSON'S CHOICE (round 2 law E): under a list that holds it, a model that is no row is added (`add`; heldChoice words
- *  it) — but A MODEL OF ANOTHER PROVIDER'S LIST IS NO CHOICE FOR THIS ONE (r15580's reader: it would be sent to this login): `keep` false, and the
+ *  one). NO LIST OF THE HARNESS'S OWN DROPS A PERSON'S CHOICE (round 2 law E; every open list since lane bl-ci's follow: a model saved by hand fell to
+ *  «Default» without a word wherever the installed build states its list): a model that is no row is added (`add`; heldChoice words it, or it stands
+ *  as itself) — but A MODEL OF ANOTHER PROVIDER'S LIST IS NO CHOICE FOR THIS ONE (r15580's reader: it would be sent to this login): `keep` false, and the
  *  field stands on the saved default, or on this list's own. A CLOSED LIST TOO (主开发 r15971): a provider that lists the saved default starts on it, as
  *  before this rule stood; its own default stands where it does not. */
 export function fieldChoice({ report = null, ids = [], open = false, defaultId = '', prev = '', want = '', touched = false, same = true }) {
   const custom = prev === '__custom__' && open, model = (v) => (v && v !== '__custom__' && v !== '__refresh__' ? v : '');
   const keep = same || custom || (touched && !!prev && ids.includes(prev));   // what the other list put there by itself was nobody's pick
-  const held = !holdsChoice(report) ? '' : touched && keep ? model(prev) : (keep && model(prev)) || model(want);
+  const held = !open && !holdsChoice(report) ? '' : touched && keep ? model(prev) : (keep && model(prev)) || model(want);
   if (held) return { value: held, add: !ids.includes(held), keep };
   if (custom || (keep && ids.includes(prev))) return { value: prev, add: false, keep };
   return { value: want && ids.includes(want) ? want : open ? '' : (defaultId && ids.includes(defaultId) ? defaultId : ids[0]), add: false, keep: false };   // what stood there is gone: a pick of it is no pick of this one

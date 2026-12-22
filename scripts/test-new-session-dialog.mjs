@@ -35,7 +35,8 @@
 //     C5 CONTROL: `git status` is a plain Bash card, its Always Allow unwidened
 //   D  THE MODEL MENU FOLLOWS THE ACCOUNT'S PROVIDER (lane models-at-session, design q-053 r1 §3 / §6 P0c): the machine's
 //      login ⇒ claude's own list; an ACCOUNT SWITCH to a third-party account (providerId) ⇒ the menu REDRAWN to exactly its
-//      entered rows, its default picked; a provider with NONE ⇒ ONE line (CONTROL: no menu under it), Create says why and
+//      entered rows, its default picked; D8 Create pressed before the picked account's list is here (held in the page), or when it got no
+//      answer ⇒ never the account before's model; D8b a form closed or turned to another harness while its folder is being made; D9 a default saved by hand stands in the field from the start; a provider with NONE ⇒ ONE line (CONTROL: no menu under it), Create says why and
 //      spawns nothing, one real click opens the account's models; back to Default ⇒ claude's list
 //   E  THE RUNNING BADGE PER SESSION (the §6 chrome leg): three live conversations — the machine's login lists claude's
 //      models, the DeepSeek one exactly its rows ("DeepSeek · Entered by you"), the Empty one ONE line + its door; a pick is
@@ -229,6 +230,7 @@ fs.mkdirSync(path.join(wt, 'data'), { recursive: true });
     { id: 'pv-lane-empty', kind: 'self-hosted', label: 'Empty', modelsSource: 'none' },
     { id: 'pv-lane-twin', kind: 'self-hosted', label: 'Twin', auth: 'x-api-key', modelsSource: 'configured', models: rowsDs, defaultModel: 'deepseek-chat' },
     { id: 'pv-lane-own', kind: 'self-hosted', label: 'Own', auth: 'x-api-key', modelsSource: 'configured', models: [{ id: 'opus', label: 'opus', context: null, caps: [] }, { id: 'own-large', label: 'own-large', context: null, caps: [] }], defaultModel: 'own-large' },
+    { id: 'pv-lane-real', kind: 'self-hosted', label: 'Real row', wire: 'anthropic-messages', baseUrl: 'http://127.0.0.1:9/anthropic', auth: 'x-api-key', modelsSource: 'configured', models: rowsDs, defaultModel: 'deepseek-chat' },   // D8: it fits claude, so the hub lists it as a row of its own (type «provider»)
   ] }), { mode: 0o600 });
   // D6: the hub's own reading of the stand-in's bytes (they state no list), as an earlier start left it — the report under which a choice is HELD stands
   // from this hub's first answer (its own first look comes 20 s after its start)
@@ -742,6 +744,74 @@ try {
     await pickAcct('acct-lane-empty');
     const again7 = await waitFor(none7, 8000), second7 = await evalJs(seed7);
     check('D7 the harness applied anew: its own list stands at once, the line and the «no models» of the list before are gone until the answer', !!held7 && !!again7 && [first7, second7].every((x) => x.line === '' && x.none === null && x.shown === true && x.opus === true), { held7, again7, first7, second7 });
+    // D8 (lane bl-ci): THE PRESS BEFORE THE ANSWER. The page's own ask for the menu is held (or fails) here; what Create would send is recorded.
+    await evalJs(`(() => { window.__sent8 = []; app.createSession = (o) => { window.__sent8.push(o.model || '(none)'); window.__acct8 = o.accountId || ''; }; const real = window.fetch; window.__gate8 = { mode: '', held: [], mkdir: null, real };
+      window.fetch = function (u, o) { const g = window.__gate8, s = String(u); if (g.mode === 'mkdir' && /\\/api\\/mkdir$/.test(s)) return new Promise((r) => { g.mkdir = () => r(new Response('{\\"ok\\":true}', { headers: { 'Content-Type': 'application/json' } })); });
+        if (!['hold', 'fail', 'hang', 'unread'].includes(g.mode) || !/\\/api\\/available-models\\?/.test(s)) return real.call(window, u, o); return g.mode === 'fail' ? Promise.reject(new Error('the suite: no answer')) : g.mode === 'unread' ? Promise.resolve(new Response(JSON.stringify({ error: 'the suite: the accounts could not be read', code: 'accounts_unread' }), { status: 503, headers: { 'Content-Type': 'application/json' } })) : g.mode === 'hang' ? new Promise((r, no) => { if (o && o.signal) o.signal.addEventListener('abort', () => no(o.signal.reason)); }) : new Promise((r) => g.held.push(() => r(real.call(window, u, o)))); }; return true; })()`);
+    const at8 = async () => evalJs(`({ sent: window.__sent8.join(), open: ${dialogVisible}, field: document.getElementById('input-model').value, foot: document.getElementById('ns-foot-info').textContent, toast: [...document.querySelectorAll('#global-toasts .global-toast')].map((x) => x.textContent).join(' | ') })`);
+    const mode8 = (m) => evalJs(`(() => { const g = window.__gate8; g.mode = ${JSON.stringify(m)}; if (!g.mode) for (const f of g.held.splice(0)) f(); return true; })()`);
+    const press8 = async (done) => { await evalJs(`document.querySelectorAll('#global-toasts .global-toast').forEach((x) => x.remove()); true`); await realClick('#dialog-new-session .btn-create'); await waitFor(done, 8000); return at8(); };
+    const list8 = (p, v) => waitFor(`(() => { const m = ${menu}; return m.provider === ${JSON.stringify(p)} && m.value === ${JSON.stringify(v)} && document.getElementById('input-model').dataset.list === ${JSON.stringify(p === OWN8 ? 'harness' : 'provider ' + p)} && app._modelsState() === 'ok'; })()`, 8000);   // `dataset.list`: an ANSWER drew these rows, not the seed
+    const OWN8 = 'pv-anthropic-subscription', SENT8 = 'window.__sent8.length > 0', SAID8 = `!!document.querySelector('#global-toasts .global-toast')`;
+    const form8 = async () => { await mode8(''); await evalJs(`(() => { app.hideDialogs(); app._nsKept = null; window.__sent8.length = 0; app.showNewSessionDialog(); app.applyBackend('claude'); return true; })()`); await waitFor(`[...document.querySelectorAll('#input-account option')].some((o) => o.value === 'acct-lane-ds')`, 8000); await pickAcct(''); await list8(OWN8, '');
+      await evalJs(`(() => { const c = document.getElementById('input-cwd'); c.value = ${JSON.stringify(CWD)}; c.dispatchEvent(new Event('input')); return true; })()`); };
+    // the DeepSeek account's list stands in the field, then «Default» is picked while the page's ask is held or fails
+    const away8 = async (mode) => { await form8(); await pickAcct('acct-lane-ds'); await list8('pv-lane-ds', 'deepseek-reasoner'); await mode8(mode); await pickAcct(''); };
+    await away8('hold'); await waitFor('window.__gate8.held.length > 0', 6000); const early8 = await press8(SAID8); await mode8(''); await list8(OWN8, ''); const then8 = await press8(SENT8);
+    check('D8 the account picked and Create pressed before its list is here: Create says that it is still being read and starts nothing; the list lands, and the next press names no DeepSeek model', early8.sent === '' && early8.open && early8.field === 'deepseek-reasoner' && /still being read — press Create again/.test(early8.toast) && /Cannot create yet: This account’s models are still being read/.test(early8.foot) && then8.sent === '(none)', { early8, then8 });
+    await away8('fail'); const foot8 = await waitFor(`/could not be read/.test(document.getElementById('ns-foot-info').textContent)`, 8000), fail8 = await press8(SAID8); await mode8(''); await press8(SAID8); await list8(OWN8, ''); const back8 = await press8(SENT8);
+    check('D8 no answer for the picked account: the footer says that its models could not be read, Create starts nothing and asks again; once they are here it starts', !!foot8 && fail8.sent === '' && fail8.open && /could not be read — reading them again/.test(fail8.toast) && back8.sent === '(none)', { foot8, fail8, back8 });
+    // …an ask that hangs ends by its own bound (15 s, cut short here) as «no answer»: the next press asks again, nothing is «still being read» for good
+    await form8(); await pickAcct('acct-lane-ds'); await list8('pv-lane-ds', 'deepseek-reasoner'); await evalJs(`(() => { const t = AbortSignal.timeout; AbortSignal.timeout = (ms) => t.call(AbortSignal, ms === 15000 ? 300 : ms); window.__bound8 = () => { AbortSignal.timeout = t; }; return true; })()`);
+    await mode8('hang'); await pickAcct(''); const hung8 = await waitFor(`app._modelAsk.failed === true && app._modelsState() === 'unread'`, 6000); await evalJs('window.__bound8(); true'); await mode8('');
+    check('D8 an ask that hangs ends as «no answer»', !!hung8, await at8());
+    // …and the other way: from the harness's own list to a provider's own row (as the hub lists one: type «provider»)
+    await form8(); await mode8('fail'); const row8 = await pickAcct('pv-lane-real'); await waitFor(`app._modelsState() === 'unread'`, 6000); const third8 = await press8(SAID8);
+    await mode8(''); await press8(SAID8); await list8('pv-lane-real', 'deepseek-chat'); const third8b = await press8(SENT8);
+    check('D8 a provider\'s row whose list did not come: this login\'s models are not sent there; once its list is here it starts on its own default', row8 === 'pv-lane-real' && third8.sent === '' && third8.open && /could not be read — reading them again/.test(third8.toast) && third8b.sent === 'deepseek-chat', { row8, third8, third8b });
+    // an account removed on another page while this form stands open: its row is still offered here, its menu never comes — the press goes, and the hub refuses the account by name
+    await form8(); await evalJs(`fetch('/api/hosts').then((r) => r.text()).then(() => true)`);   // (the open's own machine list has landed: it draws the account row anew)
+    const del8 = await evalJs(`fetch('/api/accounts/acct-lane-twin', { method: 'DELETE' }).then((r) => r.status)`); await waitFor(`!app._accounts.accounts.some((a) => a.id === 'acct-lane-twin')`, 8000);
+    const at8b = await pickAcct('acct-lane-twin'); await waitFor(`app._modelAsk.failed === true`, 6000); const lost8 = await press8(SENT8), acct8 = await evalJs('window.__acct8');
+    // CONTROL the hub holds its accounts UNREAD: the page's list is empty then, and the account exists all the same — no press sends it the DeepSeek model
+    await form8(); await pickAcct('acct-lane-ds'); await list8('pv-lane-ds', 'deepseek-reasoner'); await mode8('unread'); await evalJs(`(() => { window.__accts8 = app._accounts; app._accounts = { ...app._accounts, accounts: [], held: { why: 'the suite' }, answered: true }; return true; })()`);
+    const at8c = await pickAcct('acct-lane-empty'); await waitFor(`app._modelAsk.failed === true`, 6000); const unread8 = await press8(SAID8); await evalJs('app._accounts = window.__accts8; true'); await mode8('');
+    check('D8 CONTROL the accounts held unread (the page\'s list is empty): the account is not taken for a removed one, nothing starts', at8c === 'acct-lane-empty' && unread8.sent === '' && unread8.open && unread8.field === 'deepseek-reasoner' && /could not be read — reading them again/.test(unread8.toast), { at8c, unread8 });
+    check('D8 an account removed elsewhere while the form stood open: Create is no dead end — it goes to the hub, whose word it is', del8 === 200 && at8b === 'acct-lane-twin' && lost8.sent === '(none)' && acct8 === 'acct-lane-twin', { del8, at8b, lost8, acct8 });
+    // the form closed and KEPT while the answer failed, the menu told to read again meanwhile (hidden: it asks nothing): the form comes back, asks, and starts with its own
+    await away8('fail'); await waitFor(`app._modelsState() === 'unread'`, 6000); await evalJs(`app.hideDialogs({ keepNs: true }); app._refreshModelMenu(); true`); await sleep(100); await mode8('');
+    const kept8 = await evalJs(`(() => { app.showNewSessionDialog(); return { state: app._modelsState(), line: !!document.querySelector('.ns-kept'), field: document.getElementById('input-model').value }; })()`); await list8(OWN8, ''); const kept8b = await press8(SENT8);
+    check('D8 the form kept over a failed answer: opened again it asks by itself, and starts with this login\'s own', kept8.line && kept8.state !== 'ok' && kept8.field === 'deepseek-reasoner' && kept8b.sent === '(none)', { kept8, kept8b });
+    await form8(); await mode8('fail'); await evalJs(`app.applyBackend('claude'); true`); await waitFor(`app._modelAsk.failed === true`, 6000); const own8 = await press8(SENT8);
+    check('D8 CONTROL the harness\'s own list on its own login: a menu that does not answer stops no start', own8.sent === '(none)', own8);
+    await away8('hold'); await evalJs(`app._modelsState = () => 'ok'; true`); const old8 = await press8(SENT8); await evalJs('delete app._modelsState; true');
+    check('D8 RED (the press without its question — the release\'s): the same press sends the DeepSeek model to the machine\'s login', old8.sent === 'deepseek-reasoner', old8);
+    // D8b: the folder is still being made (its answer held): Cancel ends the press; a form turned to another harness is said
+    const made8 = async (then, done = null) => { await form8(); await evalJs(`(() => { const f = app._cwdField; window.__ensure8 = f.ensure; f.ensure = async () => { const r = await window.fetch('/api/mkdir', { method: 'POST' }); return (await r.json()).ok === true; }; window.__gate8.mode = 'mkdir'; window.__gate8.mkdir = null; return true; })()`);
+      await realClick('#dialog-new-session .btn-create'); await waitFor('!!window.__gate8.mkdir', 8000); await evalJs(then); await evalJs('window.__gate8.mkdir(); true'); if (done) await waitFor(done, 6000); else await sleep(400); const r = await at8(); await evalJs('app._cwdField.ensure = window.__ensure8; true'); return r; };
+    const gone8 = await made8('app.hideDialogs(); app.showNewSessionDialog(); true'), turned8 = await made8(`document.querySelectorAll('#global-toasts .global-toast').forEach((x) => x.remove()); app.applyBackend('codex'); true`, SAID8), stays8 = await made8('true', SENT8);
+    // …turned to another machine (picked and the folder's answer in one go), and another dialog opened over the form
+    const other8 = await made8(`document.querySelectorAll('#global-toasts .global-toast').forEach((x) => x.remove()); (() => { const h = document.getElementById('input-host'); h.appendChild(new Option('another machine', 'host-d8b')); h.value = 'host-d8b'; window.__gate8.mkdir(); })(); true`, SAID8); await evalJs(`(() => { const h = document.getElementById('input-host'); h.querySelector('option[value="host-d8b"]')?.remove(); h.value = ''; return true; })()`);
+    const under8 = await made8(`document.querySelectorAll('#global-toasts .global-toast').forEach((x) => x.remove()); app._showDialog('dialog-fork'); true`, SAID8);
+    const aside8 = await made8(`document.querySelectorAll('#global-toasts .global-toast').forEach((x) => x.remove()); app.hideDialogs({ keepNs: true }); true`, SAID8), anew8 = await made8('app._nsKept = null; app.showNewSessionDialog(); true');
+    // Cancel while the path itself is still being judged: no folder is made for a form that is gone
+    await form8(); await evalJs(`(() => { const f = app._cwdField, g = window.__gate8; g.was = [f.commit, f.ensure]; g.commit = null; g.made = 0; f.commit = async () => { const r = await g.was[0](); await new Promise((go) => { g.commit = go; }); return r; }; f.ensure = async () => { g.made++; return true; }; return true; })()`);
+    await realClick('#dialog-new-session .btn-create'); const held8 = !!(await waitFor('!!window.__gate8.commit', 8000)); await evalJs('app.hideDialogs(); window.__gate8.commit(); true'); await sleep(400);
+    const early8b = { held8, made: await evalJs('window.__gate8.made'), ...(await at8()) }; await evalJs(`(() => { const f = app._cwdField; [f.commit, f.ensure] = window.__gate8.was; return true; })()`);
+    check('D8b a click beside the form (it is kept): the press ends and says so; «Start empty» ends it too, and the form begun anew stays', aside8.sent === '' && !aside8.open && /Nothing was started/.test(aside8.toast) && anew8.sent === '' && anew8.open, { aside8, anew8 });
+    check('D8b Cancel before the path is judged: no folder is made, nothing starts', held8 && early8b.made === 0 && early8b.sent === '' && !early8b.open, early8b);
+    check('D8b Cancel while the folder is still being made: that press starts nothing, and the form opened since stays open', gone8.sent === '' && gone8.open, gone8);
+    check('D8b the machine changed meanwhile, or another dialog opened over the form: said, and nothing starts', other8.sent === '' && other8.open && /The agent or the machine was changed/.test(other8.toast) && under8.sent === '' && !under8.open && /Nothing was started/.test(under8.toast), { other8, under8 });
+    check('D8b the harness changed meanwhile: said, and nothing starts; CONTROL left alone, the same press starts', turned8.sent === '' && turned8.open && /The agent or the machine was changed/.test(turned8.toast) && stays8.sent === '(none)', { turned8, stays8 });
+    // D9: a default saved by hand is no row of any list: the field stands on it at once — with no answer at all too — and Create sends it
+    await evalJs(`(() => { app.hideDialogs(); app.settings.set('claude.defaultModel', 'my-own-model'); return true; })()`);
+    await mode8('fail'); await evalJs(`(() => { window.__sent8.length = 0; app.showNewSessionDialog(); app.applyBackend('claude'); const c = document.getElementById('input-cwd'); c.value = ${JSON.stringify(CWD)}; c.dispatchEvent(new Event('input')); return true; })()`);
+    const seed9 = await evalJs(menu), sent9 = await press8(SENT8);
+    await mode8(''); await evalJs(`(() => { app.showNewSessionDialog(); app.applyBackend('claude'); return true; })()`);
+    const drawn9 = await waitFor(`(() => { const m = ${menu}; return m.provider === 'pv-anthropic-subscription' && document.getElementById('input-model').dataset.list === 'harness' && m.value === 'my-own-model' && m.ids[1] === 'my-own-model'; })()`, 8000);   // the answer's rows, not the seed's
+    check('D9 a default model saved by hand: the field stands on it from the start and after the answer, and Create sends it where no answer came (the harness\'s own list stands)', seed9.value === 'my-own-model' && seed9.labels[1] === 'my-own-model — not in this list' && sent9.sent === 'my-own-model' && !!drawn9, { seed9: [seed9.value, seed9.ids.slice(0, 3)], sent9, drawn: await evalJs(menu) });
+    await evalJs(`(() => { app.settings.reset('claude.defaultModel'); window.fetch = window.__gate8.real; delete app.createSession; app.hideDialogs(); app.showNewSessionDialog(); app.applyBackend('claude'); return true; })()`);
+    await waitFor(`(() => { const m = ${menu}; return m.provider === 'pv-anthropic-subscription' && m.value === ''; })()`, 8000);
     await pickAcct('');
     await evalJs(`app.hideDialogs(); true`);
   }
@@ -977,7 +1047,7 @@ try {
     // H4 the fold, by the person's own data
     const fold0 = { host: await where('row-host'), account: await where('row-account'), args: await where('row-extra-args'), worktree: await where('row-worktree'), names: await evalJs(`document.getElementById('ns-more-names').textContent`), note: await evalJs(`document.querySelector('#row-account .ns-auto-note')?.textContent || ''`) };
     check('H4 no machine used lately ⇒ the machine row folds; the arguments and the worktree tick (no git folder) fold too', fold0.host === 'fold' && fold0.args === 'fold' && fold0.worktree === 'fold' && verdictOf(/Machine/.test(fold0.names)), fold0);
-    check('H4 four accounts for Claude (this instance\'s) ⇒ the account row stands in its card and says why', fold0.account === 'backend' && verdictOf(/you have 4 accounts/.test(fold0.note)), fold0);
+    check('H4 four accounts for Claude (four planted, one of them removed in D8; a provider that serves by itself is a row too) ⇒ the account row stands in its card and says why', fold0.account === 'backend' && verdictOf(/you have 4 accounts/.test(fold0.note)), fold0);
     await evalJs(`document.getElementById('input-cwd').value = ${JSON.stringify(REPO_DIR)}; document.getElementById('input-cwd').dispatchEvent(new Event('input')); document.getElementById('input-cwd').dispatchEvent(new Event('blur')); true`);
     await waitFor(`!!document.getElementById('row-worktree').closest('#ns-card-backend')`, 6000);
     check('H4 a git folder ⇒ the worktree tick unfolds by itself ("this folder is a git repository")', await where('row-worktree') === 'backend' && verdictOf(/git repository/.test(await evalJs(`document.querySelector('#row-worktree .ns-auto-note')?.textContent || ''`))));

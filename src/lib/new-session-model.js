@@ -73,12 +73,24 @@ export function footerChips(v = {}, folded = []) {
 }
 
 /** WHY CREATE CANNOT RUN YET — the first reason, as a key the form words (the cwd field's own sentence first). */
-export function createRefusal({ cwd = null, modelsNone = false, noAgent = false } = {}) {
+export function createRefusal({ cwd = null, modelsNone = false, models = 'ok', noAgent = false } = {}) {
   const st = cwd && cwd.status;
   if (st === 'empty') return { row: 'cwd', key: 'Choose a folder first' };
   if (st === 'unresolved' || st === 'searching' || st === 'pending' || st === 'unanswered' || st === 'unreachable') return { row: 'cwd', text: String(cwd.text || ''), key: cwd.text ? null : 'The working directory is not chosen yet' };   // (B-ckpt61: «unanswered» — the machine did not answer — says the line's words too)
+  if (models === 'unread' && !noAgent) return { row: 'model', key: 'This account’s models could not be read — Create asks for them again' };
+  if (models !== 'ok' && !noAgent) return { row: 'model', key: 'This account’s models are still being read' };   // before «no models»: that line is the account before's then
   if (modelsNone && !noAgent) return { row: 'model', key: 'This account’s provider has no models — set them up first' };
   return null;
+}
+
+/** WHOSE MODELS STAND IN THE FIELD (lane bl-ci) — it keeps the rows of the account before until the picked account's list is drawn, and for good when
+ *  none came: Create then sent one provider's model to another's login. `ofThis` = the rows were drawn for this very account and machine;
+ *  `ofProvider` = they are a third party's list; `own` = the account signs in to the harness's own service (an account the page does not know: no); `gone` = the hub answered that
+ *  it holds no such account (removed elsewhere with the form open): the press goes, the hub refuses it by name; `failed` = this account's ask got no answer. → 'ok' (these rows, or a list of the harness's own on its own service, as before: a slow or failing menu stops no such start) |
+ *  'reading' | 'unread': Create says so and starts nothing (createRefusal `models`). Nothing waits: what stands in the form is what is sent. */
+export function modelsState({ ofThis = false, ofProvider = false, own = true, gone = false, failed = false } = {}) {
+  if (ofThis || gone || (own && !ofProvider)) return 'ok';
+  return failed ? 'unread' : 'reading';
 }
 
 // ── 可用工具 ──────────────────────────────────────────────────────────────────

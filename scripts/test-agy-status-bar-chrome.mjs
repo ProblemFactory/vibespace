@@ -431,7 +431,8 @@ try {
   check('a REAL press on the field = THE OPENING: ONE POST /api/cli-models/open, answered «floor» (agy not asked — reported 5 min ago); no GET carries a list', cm.filter((c) => /cli-models\/open/.test(c.url)).length === 1 && cm.find((c) => /cli-models\/open/.test(c.url)).method === 'POST' && cm.find((c) => /cli-models\/open/.test(c.url)).code === 'floor' && !cm.some((c) => /list=/.test(c.url)), cm);
   // round 2 law E: a SAVED default the report does not list stays selected, said — never a silent fall to «Default»
   await evalJs(`app.hideDialogs(); app.settings.set('antigravity.defaultModel', 'gemini-9-saved-high'); app.showNewSessionDialog({ backend: 'antigravity' }); true`);
-  await waitFor(`!!document.querySelector('#input-model option[value="gemini-9-saved-high"]')`, 15000);
+  // the account's answer, not the harness's first seed: the saved default stands in the field from the open on, there with the words «not in this list»
+  await waitFor(`(() => { const s = document.getElementById('input-model'), l = document.querySelector('#row-model .ns-models-src'); return s.dataset.list === 'harness' && !!l && !l.classList.contains('hidden') && !!s.querySelector('option[value="gemini-9-saved-high"]'); })()`, 15000);
   const sv = await evalJs(`(() => { const sel = document.getElementById('input-model'); const o = sel.querySelector('option[value="gemini-9-saved-high"]'); return { value: sel.value, text: o && o.textContent, index: o ? [...sel.options].indexOf(o) : -1 }; })()`);
   check('E: a SAVED default the report does not list STAYS selected, right under Default, said «gemini-9-saved-high — not in Antigravity’s report» — never a silent fall to «Default»', sv.value === 'gemini-9-saved-high' && sv.text === 'gemini-9-saved-high — not in Antigravity’s report' && sv.index === 1, sv);
   await evalJs(`app.hideDialogs(); app.settings.reset('antigravity.defaultModel'); app.showNewSessionDialog({ backend: 'antigravity' }); true`);

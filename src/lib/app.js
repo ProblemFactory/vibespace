@@ -45,7 +45,7 @@ import { MobileNav } from './mobile-nav.js';
 import { installMobileBack } from './mobile-back.js'; // lane mobile-back-guard: the phone's back gesture closes the open panel first
 import { pathField, appGroups } from './path-field.js'; // lane path-field: THE path field at every door (src/path-candidates.js ranks)
 import { installNewSessionForm } from './new-session-form.js'; // lane new-session-form: the two columns, the fold, the right column, the footer
-import { createPlan, untouchedRows } from './new-session-model.js'; // PURE: what Create sends (lane new-session-layout-v3-build: Agent | Terminal + the harness's own terminal UI → the road + the v2 payload)
+import { createPlan, untouchedRows, modelsState } from './new-session-model.js'; // PURE: what Create sends (lane new-session-layout-v3-build: Agent | Terminal + the harness's own terminal UI → the road + the v2 payload)
 import { getAvailableFonts } from './terminal.js';
 import { SettingsManager } from './settings.js';
 import { SETTINGS_SCHEMA, registerHarnessSettings, isSettingKey } from './settings-schema.js';
@@ -1752,23 +1752,33 @@ class App {
 
     document.querySelector('#dialog-new-session .btn-create').addEventListener('click', async (ev) => {
       const createBtn = ev.currentTarget;
-      if (createBtn.dataset.busy) return; // Enter + click racing the async check
+      const turn = 'form ' + (this._nsTurn || 0);
+      if (createBtn.dataset.busy === turn) return; // Enter + click racing the async check (a press of a form closed since is no press of this one)
+      const formNow = () => [document.getElementById('input-backend')?.value || 'claude', document.getElementById('input-host')?.value || ''].join(' @ '), pressed = formNow();
       const openAt = this._openStartNow?.();   // B-c87d r871: the create's start is this press, read before the path's commit and the folder's ensure
       const backend = document.getElementById('input-backend').value || 'claude';
       const hostId = document.getElementById('input-host')?.value || undefined;
       // lane new-session-form: THE PATH FIELD COMMITS FIRST (the contract: Create awaits pf.commit() — a value that does not
       // take is said under the field and in the footer, «Cannot create yet: …», and nothing spawns)
-      createBtn.dataset.busy = '1';
+      createBtn.dataset.busy = turn;
+      const idle = () => { if (createBtn.dataset.busy === turn) delete createBtn.dataset.busy; };
+      // the form this press was made in is over: closed by the person (Cancel, ✕, Escape) or begun anew = nothing to say; closed and KEPT (a click beside it, a door) = said
+      const over = () => { if (turn === 'form ' + (this._nsTurn || 0)) return false; if (this._nsKept) showToast(t('Nothing was started — the form was closed while its folder was being prepared'), { type: 'error' }); return true; };
       const picked = await Promise.resolve(this._cwdField?.commit()).catch(() => null);
-      if (!picked) { delete createBtn.dataset.busy; this._nsPaintFoot?.(); this._nsReveal?.('cwd'); return; }
+      if (over()) return idle();
+      if (!picked) { idle(); this._nsPaintFoot?.(); this._nsReveal?.('cwd'); return; }
       const cwd = String(picked.path || '').trim();
       // A typo'd/nonexistent cwd used to fail opaquely at spawn time (pty chdir
       // error → instant "terminated"; remote silently fell back to $HOME).
       // Stat it first and offer to create the folder; on cancel the dialog
       // stays open for correction (the field's ensure: today's confirm under the stub, L1's ticked «create» road).
       {
-        const ok = await Promise.resolve(this._cwdField.ensure()).catch(() => false).finally(() => delete createBtn.dataset.busy);
-        if (!ok) return;
+        const ok = await Promise.resolve(this._cwdField.ensure()).catch(() => false).finally(idle);
+        if (!ok) return void over();
+        // a folder made on another machine takes its time: a form closed meanwhile starts nothing, and one turned to another harness or machine is not
+        // the one this press was for — the rows below are read now, the folder and the machine were read then
+        if (over()) return;
+        if (formNow() !== pressed) { showToast(t('The agent or the machine was changed while the folder was being prepared — press Create again'), { type: 'error' }); return; }
       }
       // lane new-session-layout-v3-build: WHAT CREATE SENDS is PURE (new-session-model createPlan — the v2 payload, meaning
       // unchanged): the header's Terminal = a login shell (openShellTerminal handles host + defaults); Agent = the harness,
@@ -1794,6 +1804,9 @@ class App {
         this.hideDialogs();
         return;
       }
+      // the rows in the model field are another provider's: this account's list is not here yet, or got no answer — asked (again) by this press
+      const rowsOf = this._modelsState();
+      if (rowsOf !== 'ok') { this._askModelsNow(); showToast(rowsOf === 'unread' ? t('This account’s models could not be read — reading them again; press Create again in a moment') : t('This account’s models are still being read — press Create again in a moment'), { type: 'error' }); return; }
       // q-053 §3: the account's provider serves no model — the row says so with its door; Create says it too, never spawns
       if (document.querySelector('#row-model .ns-models-none:not(.hidden)')) { showToast(t('This account’s provider has no models — set them up first'), { type: 'error' }); return; }
       const channels = this._nsChannelTicks?.() || [];
@@ -1909,6 +1922,7 @@ class App {
 
     modelSel.innerHTML = '';
     this._modelMenuSig = null; // the harness's seed list is drawn: the account's answer below draws over it
+    this._modelDrawnFor = '';
     delete modelSel.dataset.touched; // a new harness: nothing picked yet
     delete modelSel.dataset.list;    // …and no account's list drawn yet: the line and the «no models» of the one before go with it
     for (const el of document.querySelectorAll('#row-model .ns-models-src, #row-model .ns-models-none')) el.classList.add('hidden');
@@ -1916,7 +1930,8 @@ class App {
     if (applyDefaults) for (const el of [modelSel, permissionSel, effortSel]) { if (el?.dataset) delete el.dataset.stated; }   // 主开发 r15027: a form just opened — no row is the person's yet (dataset.stated = the value the person's own change left)
     const modelIds = [];
     const seed = cfg.models.map((x) => (typeof x === 'string' ? { id: x, label: x } : x));
-    for (const m of modelOptions(document.getElementById('input-host')?.value ? rowsElsewhere(seed, { named: false }) : seed, t)) {   // the answer's own words and line (主开发 r15580): it may be slow, or never come — another machine is told nothing of this one's program
+    const seedRows = document.getElementById('input-host')?.value ? rowsElsewhere(seed, { named: false }) : seed;
+    for (const m of modelOptions(seedRows, t)) {   // the answer's own words and line (主开发 r15580): it may be slow, or never come — another machine is told nothing of this one's program
       const opt = document.createElement('option');
       opt.value = m.value;
       opt.textContent = m.label;
@@ -1932,7 +1947,8 @@ class App {
     const nextModel = applyDefaults
       ? defaults.model
       : (modelIds.includes(currentModel) ? currentModel : defaults.model);
-    modelSel.value = modelIds.includes(nextModel) ? nextModel : '';
+    if (nextModel && !modelIds.includes(nextModel)) this._addHeldModel(modelSel, null, seedRows, nextModel, backend);   // a default saved by hand stands from the start, as under every answer (fieldChoice)
+    modelSel.value = nextModel;
 
     // Wire custom model toggle
     modelSel.onchange = () => {
@@ -1984,28 +2000,59 @@ class App {
   // list — the harness's own for a first-party login (as before), exactly the entered or provider-listed rows for a
   // third-party one (GET /api/available-models?backend=&account=). Redrawn whenever the harness, the machine or the account
   // changes (one answer wins: the newest ask). A provider with none is ONE line that says so and opens its account's models.
+  // `_modelDrawnFor` = whom the rows in the field were drawn for (_modelAskOf's key; '' = the harness's seed), `_modelAsk` = the newest ask, how it ended.
   _refreshModelMenu() {
     clearTimeout(this._modelMenuTimer);
     this._modelMenuTimer = setTimeout(async () => { // after the account row has followed the same change
       const dlg = document.getElementById('dialog-new-session');
       const be = document.getElementById('input-backend')?.value || 'claude';
       if (!dlg || dlg.classList.contains('hidden') || terminalOnly(be)) return;
-      const acctSel = document.getElementById('input-account');
-      const rowShown = !!acctSel && document.getElementById('row-account')?.style.display !== 'none';
-      const picked = rowShown ? acctSel.value : '';
-      const id = picked === 'subscription' ? '' : (picked || (rowShown ? this._accounts?.[billingRow(be).defaultIdField] || '' : ''));
-      const seq = (this._modelMenuSeq = (this._modelMenuSeq || 0) + 1);
-      const hostId = document.getElementById('input-host')?.value || ''; // another machine ⇒ its menu is the plain shipped rows (lane cli-update-needs-nothing)
-      const ans = await fetchJson(`/api/available-models?backend=${encodeURIComponent(be)}&account=${encodeURIComponent(id)}${hostId ? `&host=${encodeURIComponent(hostId)}` : ''}`);
-      if (seq !== this._modelMenuSeq || !ans || !Array.isArray(ans.models)) return; // a newer ask, or an older server: the harness's list stays
-      if ((document.getElementById('input-backend')?.value || 'claude') !== ans.backend) return;
+      const { id, hostId, key } = this._modelAskOf(be), ask = this._modelAsk = { key, failed: false };
+      this._nsPaintFoot?.(); // «still being read» where another provider's rows stand
+      const ans = await fetchJson(`/api/available-models?backend=${encodeURIComponent(be)}&account=${encodeURIComponent(id)}${hostId ? `&host=${encodeURIComponent(hostId)}` : ''}`, { signal: AbortSignal.timeout?.(15000) }); // an ask that hangs ends as «no answer», so that the next press asks again
+      if (ask !== this._modelAsk) return; // a newer ask
+      if (!ans || !Array.isArray(ans.models) || (document.getElementById('input-backend')?.value || 'claude') !== ans.backend) { ask.failed = true; ask.gone = ans?.code === 'unknown'; this._nsPaintFoot?.(); return; } // no answer, or an older server: the rows that stood stay (`gone`: the hub holds no such account — ITS word, after it read its list; never the page's empty copy of a list held unread)
       this._modelMenuAns = ans;
+      this._modelDrawnFor = key;
       // an answer that changes no row never rebuilds the field (the person may be holding it open): its line only
       // — but the same rows of ANOTHER provider are another list: its own default, and no model the one before put there
-      if (this._modelMenuSig && rowsSig(ans) === this._modelMenuSig && document.getElementById('input-model')?.dataset.list === modelListOf(ans)) { this._paintModelReport(be, ans); return; }
+      if (this._modelMenuSig && rowsSig(ans) === this._modelMenuSig && document.getElementById('input-model')?.dataset.list === modelListOf(ans)) { this._paintModelReport(be, ans); this._nsPaintFoot?.(); return; }
       this._drawModelMenu(be, ans);
       this._nsPaintFoot?.(); // the footer's model chip / its «no models» refusal: after the field stands on its model
     }, 0);
+  }
+
+  /** Whose models the form's choices ask for NOW: the account a start would use, on which machine. */
+  _modelAskOf(be) {
+    const acctSel = document.getElementById('input-account');
+    const rowShown = !!acctSel && document.getElementById('row-account')?.style.display !== 'none';
+    const picked = rowShown ? acctSel.value : '';
+    const id = picked === 'subscription' ? '' : (picked || (rowShown ? this._accounts?.[billingRow(be).defaultIdField] || '' : ''));
+    const hostId = document.getElementById('input-host')?.value || ''; // another machine ⇒ its menu is the plain shipped rows (lane cli-update-needs-nothing)
+    return { id, hostId, key: JSON.stringify([be, id, hostId]) };
+  }
+
+  /** May Create send the model the field holds? (new-session-model modelsState: 'ok' | 'reading' | 'unread') — read off the form as it stands. */
+  _modelsState() {
+    const be = document.getElementById('input-backend')?.value || 'claude';
+    if (terminalOnly(be)) return 'ok';
+    const { id, key } = this._modelAskOf(be), last = this._modelAsk, ask = last && last.key === key ? last : null;   // this very choice's own ask
+    return modelsState({ ofThis: this._modelDrawnFor === key, ofProvider: String(document.getElementById('input-model')?.dataset.list || '').startsWith('provider '),
+      own: !id || !['provider', undefined].includes((this._accounts?.accounts || []).find((a) => a.id === id)?.type), gone: !!ask?.gone, failed: !!ask?.failed });
+  }
+
+  /** Create pressed without this account's list: an ask on its way is left alone, one that got no answer or was for another choice is asked anew. */
+  _askModelsNow() {
+    const ask = this._modelAsk, { key } = this._modelAskOf(document.getElementById('input-backend')?.value || 'claude');
+    if (!ask || ask.key !== key || ask.failed) this._refreshModelMenu();
+  }
+
+  /** A model no row is — a saved default, a person's pick — as a row of its own, right under «Default», with the word that the list lacks it. */
+  _addHeldModel(sel, report, rows, value, by) {
+    const o = document.createElement('option');
+    o.value = value;
+    o.textContent = heldChoice(report, rows, value, { t, harness: report?.by || by, always: true }) || value;
+    sel.insertBefore(o, sel.firstChild ? sel.firstChild.nextSibling : null);
   }
 
   // lane agy-models-report: THE LINE under the model field for a CLI that reports its own models — «As reported by Antigravity
@@ -2093,12 +2140,7 @@ class App {
     // model the list lacks STAYS selected and says so, never a silent fall to «Default» — but never another provider's (the rule: fieldChoice)
     const pick = fieldChoice({ report: ans.report, ids, open: ans.open, defaultId: ans.defaultId, prev, want: this._getBackendSessionDefaults(be).model, touched: sel.dataset.touched === '1', same });
     if (!pick.keep) delete sel.dataset.touched;   // what was picked was another list's, or is no row any more
-    if (pick.add) {
-      const o = document.createElement('option');
-      o.value = pick.value;
-      o.textContent = heldChoice(ans.report, ans.models, pick.value, { t, harness: ans.report.by || be }) || pick.value;
-      sel.insertBefore(o, sel.firstChild ? sel.firstChild.nextSibling : null); // right under Default
-    }
+    if (pick.add) this._addHeldModel(sel, ans.report, ans.models, pick.value, be);
     sel.value = pick.value;
     sel.dataset.prev = sel.value;
     if (sel.value !== '__custom__') customRow?.classList.add('hidden');
@@ -2230,7 +2272,7 @@ class App {
     if (this.isMobile && this.sidebar?.isOpen) this.sidebar.toggle(false);
     const overlay = document.getElementById('dialog-overlay'); overlay.classList.remove('hidden');
     const ns = document.getElementById('dialog-new-session');   // r5746: another dialog over the New Session form keeps it
-    if (id !== 'dialog-new-session' && ns && !ns.classList.contains('hidden')) this._nsKept = { at: Date.now() };
+    if (id !== 'dialog-new-session' && ns && !ns.classList.contains('hidden')) { this._nsKept = { at: Date.now() }; this._nsTurn = (this._nsTurn || 0) + 1; }
     overlay.querySelectorAll('.dialog').forEach(d => d.classList.add('hidden'));
     document.getElementById(id).classList.remove('hidden');
     announceModal(overlay); // lane dialog-keys: the static overlay says it opened too (a live view you drive judges who opened it)
@@ -2239,8 +2281,9 @@ class App {
   showNewSessionDialog({ cwd, backend, hostId, taskId, taskIds } = {}) {
     if (this.isMobile) this.sidebar.toggle(false); // close sidebar so dialog is visible
     // r5746: a form a road KEPT comes back as it was — nothing reset; one line says so and offers «Start empty» (this open's own values)
-    if (this._nsKept) { this._nsKept.args = { cwd, backend, hostId, taskId, taskIds }; this._showDialog('dialog-new-session'); this._nsKeptShow?.(this._nsKept); return; }
+    if (this._nsKept) { this._nsKept.args = { cwd, backend, hostId, taskId, taskIds }; this._showDialog('dialog-new-session'); this._nsKeptShow?.(this._nsKept); if (this._modelsState() !== 'ok') this._refreshModelMenu(); return; }
     this._nsKeptShow?.(null);
+    this._nsTurn = (this._nsTurn || 0) + 1;   // begun anew («Start empty» in the open form too): a press still under way was the form's before
     this._showDialog('dialog-new-session');
     // THE CHOICES FIRST (lane new-session-account-follows-backend): every select still holds the PREVIOUS open's value
     // until this open sets it, so the backend and the machine are decided and set before any row derived from them is
@@ -2467,7 +2510,7 @@ class App {
   // «Start empty» (new-session-form.js _nsKeptShow); a Create, a Cancel or a plain programmatic close keeps nothing
   hideDialogs({ keepNs = false } = {}) {
     const ns = document.getElementById('dialog-new-session');
-    if (ns && !ns.classList.contains('hidden')) this._nsKept = keepNs ? { at: Date.now() } : null;
+    if (ns && !ns.classList.contains('hidden')) { this._nsKept = keepNs ? { at: Date.now() } : null; this._nsTurn = (this._nsTurn || 0) + 1; }   // `_nsTurn`: this showing of the form is over, and with it a Create press still under way
     document.getElementById('dialog-overlay').classList.add('hidden'); document.getElementById('dialog-overlay').querySelectorAll('.dialog').forEach(d => d.classList.add('hidden'));
   }
 

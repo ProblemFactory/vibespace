@@ -12978,6 +12978,12 @@ export default {
   "The list could not be saved — try again": "列表未能保存——请重试", // lane lg-providers U1 cure
   "Only a person on this page can refresh the list": "只有在此页面上的人才能刷新列表", // lane models-at-session
   "This account’s provider has no models — set them up first": "此账号的提供方没有模型 — 请先设置", // lane models-at-session
+  "This account’s models could not be read — Create asks for them again": "未能读取此账号的模型 — 「创建」会先重新读取",
+  "This account’s models are still being read": "正在读取此账号的模型",
+  "The agent or the machine was changed while the folder was being prepared — press Create again": "准备文件夹期间更换了 agent 或机器 — 请再按一次「创建」",
+  "Nothing was started — the form was closed while its folder was being prepared": "没有开始对话 — 准备文件夹期间表单被关闭了",
+  "This account’s models are still being read — press Create again in a moment": "正在读取此账号的模型 — 请稍后再按「创建」",
+  "This account’s models could not be read — reading them again; press Create again in a moment": "未能读取此账号的模型 — 正在重新读取，请稍后再按「创建」",
   "Models of {provider}": "{provider} 的模型", // lane models-at-session
   "{provider} does not serve the model “{model}”": "{provider} 不提供模型「{model}」", // lane models-at-session
   "Anthropic-compatible": "Anthropic 兼容", // lane lg-providers

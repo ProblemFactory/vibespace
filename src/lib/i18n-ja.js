@@ -12977,6 +12977,12 @@ export default {
   "The list could not be saved — try again": "一覧を保存できませんでした — もう一度お試しください", // lane lg-providers U1 cure
   "Only a person on this page can refresh the list": "一覧を更新できるのは、このページを開いている人だけです", // lane models-at-session
   "This account’s provider has no models — set them up first": "このアカウントの提供元にはモデルがありません — 先に設定してください", // lane models-at-session
+  "This account’s models could not be read — Create asks for them again": "このアカウントのモデルを読み取れませんでした — 「作成」はまず読み直します",
+  "This account’s models are still being read": "このアカウントのモデルを読み取り中です",
+  "The agent or the machine was changed while the folder was being prepared — press Create again": "フォルダーの準備中にエージェントまたはマシンが変更されました — もう一度「作成」を押してください",
+  "Nothing was started — the form was closed while its folder was being prepared": "会話は開始されていません — フォルダーの準備中にフォームが閉じられました",
+  "This account’s models are still being read — press Create again in a moment": "このアカウントのモデルを読み取り中です — 少し待ってからもう一度「作成」を押してください",
+  "This account’s models could not be read — reading them again; press Create again in a moment": "このアカウントのモデルを読み取れませんでした — 読み直しています。少し待ってからもう一度「作成」を押してください",
   "Models of {provider}": "{provider} のモデル", // lane models-at-session
   "{provider} does not serve the model “{model}”": "{provider} はモデル「{model}」を提供していません", // lane models-at-session
   "Anthropic-compatible": "Anthropic 互換", // lane lg-providers
