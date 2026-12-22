@@ -64,14 +64,16 @@ async function frameLook({ cdp, cdpPort, linkUrl }) {
 // ── THE BOOT'S FACT (主开发 r14627 (a), round 367 / r14632): ONE copy for the same four suites — exit-slow-world's roads,
 // test-exit-late-chrome, test-exit-hop-chrome and test-mobile-back-chrome import it, so no copy drifts from another. (Not
 // exit-slow-world.mjs: importing that module builds its whole world — a worktree, a hub, an aux server, a watchdog.)
-// Each suite waits the autosave gate first (_restoring — it opens 5 s after the restore, src/lib/layout.js loadAutoSave) and KEEPS
-// that wait; then the fixed sleep that followed it (900 ms in afterBoot, 1200 ms in mobile-back's boot()) is THIS: the facts below
-// hold and read the SAME twice, a turn of the page apart (one read, a frame — requestAnimationFrame, 50 ms if none comes — then a
+// test-mobile-back-chrome waits the autosave gate first (_restoring — it opens 5 s after the restore, src/lib/layout.js loadAutoSave);
+// the exit suites PLACE it after this fact (bootPlaced, below). The fixed sleep that followed the gate (900 ms in afterBoot, 1200 ms
+// in mobile-back's boot()) is THIS: the facts below hold and read the SAME twice, a turn of the page apart (one read, a frame — requestAnimationFrame, 50 ms if none comes — then a
 // task, then the rest of the millisecond waited out — the two performance.now stamps at least 1 ms apart BY CONSTRUCTION, never two
 // reads inside one act; measured on the box (aeba03597-20261221132128-box): a frame and a task alone can pass in 0.3 ms). The old sleep
 // is the CEILING: a ceiling reached prints ONE line (a fact that never comes true is otherwise unseen) and the road goes on as it did.
-//  · restored — the restore ended (B-c87d's _bootRestoring). Behind the gate it holds at once today; it stays because it is the boot's
-//    own fact (the wait does not lean on the gate's 5 s to be true — the gate's own cut is a separate proposal, (a2)).
+//  · restored — the restore ended (B-c87d's _bootRestoring, read as exactly false: a renamed field never holds). Behind the gate it
+//    holds at once; before it (bootPlaced) it is the boot's own word that the restore is over.
+//  · splash — the loading screen is out of the page (src/client.js fades it at app.ready and removes it 300 ms later): the one thing on
+//    the page the gate's 5 s still changed after the restore (bootPlaced's table, below). Behind the gate it is long gone.
 //  · sentinel — on a phone with the back guard on, history.state in back-guard.js isSentinel's shape: the guard's own arming
 //    (installMobileBack, App's constructor, pushes it at once; a later push only when the setting turns on).
 //  · home — the phone's first screen has run. THE ORDER IT LEANS ON: the inbox's first snapshot sets the loaded field and emits in
@@ -84,17 +86,57 @@ async function frameLook({ cdp, cdpPort, linkUrl }) {
 //    as the old sleep did (each element's OWN animations — a running spinner inside the list is not the sidebar moving).
 //  · len · at · st — the history (its length, the entry, its state), equal in both reads: a late history write shows as a change.
 //    (The service worker's control is not read: the client registers none — only published pages do — so it judged nothing.)
-const BOOT_FACTS = `(() => { const a = window.app, phone = !!(a && a.isMobile), guard = phone && a.settings?.get?.('mobile.backGuard') !== false; const moving = (el) => !!el && el.getAnimations().some((x) => x.playState === 'running' || x.pending); return { restored: !!a && a.layoutManager?._bootRestoring !== true, sentinel: !guard || !!(history.state && typeof history.state === 'object' && history.state.vs === 1), home: !phone || !!location.search || !!(a && a._inboxModel && a._inboxModel.loaded), still: !moving(a && a.sidebar && a.sidebar.el) && !moving(document.getElementById('main-wrapper')), len: history.length, at: globalThis.navigation?.currentEntry?.index ?? null, st: JSON.stringify(history.state), loc: location.pathname + location.search }; })()`;
+const BOOT_FACTS = `(() => { const a = window.app, phone = !!(a && a.isMobile), guard = phone && a.settings?.get?.('mobile.backGuard') !== false; const moving = (el) => !!el && el.getAnimations().some((x) => x.playState === 'running' || x.pending); return { restored: !!a && a.layoutManager?._bootRestoring === false, splash: !document.getElementById('loading-screen'), sentinel: !guard || !!(history.state && typeof history.state === 'object' && history.state.vs === 1), home: !phone || !!location.search || !!(a && a._inboxModel && a._inboxModel.loaded), still: !moving(a && a.sidebar && a.sidebar.el) && !moving(document.getElementById('main-wrapper')), len: history.length, at: globalThis.navigation?.currentEntry?.index ?? null, st: JSON.stringify(history.state), loc: location.pathname + location.search }; })()`;
 /** The boot's fact (above), the suite's old sleep its ceiling → true when settled, false when the ceiling was reached (its line printed). */
 export async function bootSettled({ evalJs, sleep, ceiling, where, log = console.log, now = Date.now }) {   // `now` injectable (r14973: the shared loader's fake-page legs run on an injected clock; every suite's call keeps Date.now)
   const t0 = now(); let last = null;
   while (now() - t0 < ceiling) {
     last = await evalJs(`(async () => { const read = () => ${BOOT_FACTS}; const a = read(), t1 = performance.now(); await new Promise((res) => { let d = false; const go = () => { if (!d) { d = true; setTimeout(res, 0); } }; requestAnimationFrame(go); setTimeout(go, 50); }); while (performance.now() - t1 < 1) await new Promise((res) => setTimeout(res, 1)); const b = read(); return { a, b, gap: Math.round((performance.now() - t1) * 10) / 10 }; })()`).catch((e) => ({ error: String((e && e.message) || e) }));
-    if (last && last.a && last.gap >= 1 && last.a.restored && last.a.sentinel && last.a.home && last.a.still && JSON.stringify(last.a) === JSON.stringify(last.b)) return true;
+    if (last && last.a && last.gap >= 1 && last.a.restored && last.a.splash && last.a.sentinel && last.a.home && last.a.still && JSON.stringify(last.a) === JSON.stringify(last.b)) return true;
     await sleep(50);
   }
   log(`  · after a boot (${where}): its facts did not settle within the ${ceiling} ms ceiling — ${JSON.stringify(last).replace(/\b\d{1,3}(?:\.\d{1,3}){3}(?::\d+)?/g, '<addr>')}`);   // a page error's words never print an address
   return false;
+}
+
+// ── THE GATE PLACED (主开发 r15086): the app holds its AUTOSAVE back for 5 s after a restore (GATE_LINE, src/lib/layout.js
+// loadAutoSave: _restoring and _booting go false in one timer) and the exit suites waited it out at each of a road's two boots. What else
+// reads the two flags: another client's record (deferred), a desktop switch, a window's open over the sidebar, a window's close — and
+// these roads have one page, one desktop and open or close no window, so none of it runs. bootPlaced() waits the boot's OWN fact instead (above: read twice, a turn apart) and then
+// does what that timer does. THREE LAWS:
+//  1. the flags go only AFTER the fact; a boot that does not reach it inside the OLD time (the timer's 5 s and the 900 ms that
+//     followed it) is RED BY NAME — it throws, never goes on as the ceiling did.
+//  2. it reads both flags as TRUE first. A flag that is not there, or stands open before the app's own timer can have run (GATE_MS from
+//     the page's start), is refused by name: a renamed field is a red, never a silent no-cut. A gate the app's own timer opened first
+//     (a boot slower than 5 s) is said in one line and the road goes on: the old wait's own end.
+//  3. scripts/test-desktop-record-pins.mjs §9 holds GATE_LINE, GATE_FLAGS and GATE_MS to layout.js's own text.
+// The app's timer still fires later and sets both false again (nothing raises them meanwhile: one page, no record of another client).
+// WHAT THE 5 s COVERED, READ ON THE PAGE'S OWN CLOCK (the never-lined probe dbg-exit-boot-five, run 1c1c2dfe0-20261222022845-box: this
+// world's hub and phone, both boots of a road, the back/forward cache off and on; ms from the restore's settled read): the splash
+// removed at about 290 — IN THE FACT above. NOT WAITED, because none of them changed an element, the history, the focus, a toast or a
+// storage key in any of the four boots, and no judge counts what they ask: three body classes set again from the settings (about 450),
+// parked telemetry looked for (1300), the Stage's stray windows looked for (1570; these hubs have no window), the GPU's name read (2300),
+// the session list asked again (3550, then every 5 s, during a road as ever), the hub's own model-list and channel words. NO layout save
+// left the page, the gate waited or placed; one that did would be a socket frame (layout-sync), or at the leave a POST of it — never a
+// Document request (what the Fetch domain holds and counts), a main-frame load, a visit of the other site or an incident.
+export const GATE_LINE = 'setTimeout(() => { this._restoring = false; this._booting = false; }, 5000);';
+export const GATE_FLAGS = ['_restoring', '_booting'];
+export const GATE_MS = 5000;
+/** In the page: both flags read true → set false, { placed }; both false once the app's own timer can have run → { opened }; else { refused }. */
+export const GATE_PLACE = `(() => { const m = window.app && window.app.layoutManager, names = ${JSON.stringify(GATE_FLAGS)}, was = names.map((k) => (m ? m[k] : undefined)), at = Math.round(performance.now());
+  const read = names.map((k, i) => k + ' ' + String(was[i])).join(', ');
+  if (was.some((v) => typeof v !== 'boolean')) return { refused: 'a flag of the gate is not there', read, at };
+  if (was.every((v) => v === false) && at >= ${GATE_MS}) return { opened: true, read, at };
+  if (!was.every((v) => v === true)) return { refused: 'the gate does not stand closed', read, at };
+  for (const k of names) m[k] = false;
+  return names.every((k) => m[k] === false) ? { placed: true, read, at } : { refused: 'a flag of the gate did not take its value', read, at }; })()`;
+/** After a boot: its own fact inside the old wait's time, then the autosave gate placed (the laws above). Throws by name. */
+export async function bootPlaced({ evalJs, sleep, where, ceiling = GATE_MS + 900, log = console.log }) {
+  if (!(await bootSettled({ evalJs, sleep, ceiling, where, log }))) throw new Error(`THE BOOT'S FACT WAS NOT REACHED (${where}): not inside the ${ceiling} ms the old wait took — the facts it read last stand in the line above`);
+  const g = await evalJs(GATE_PLACE);
+  if (g && g.opened) { log(`  · after a boot (${where}): the app's own timer had opened the autosave gate (${g.read}, ${g.at} ms from the page's start) — nothing was placed`); return g; }
+  if (!g || g.placed !== true) throw new Error(`THE AUTOSAVE GATE WAS NOT PLACED (${where}): ${g ? `${g.refused} — read ${g.read} at ${g.at} ms from the page's start` : 'no answer from the page'} (src/lib/layout.js loadAutoSave, its 5 s timer)`);
+  return g;
 }
 
 /** THE JUDGED FACTS, ONE ROAD A LINE AND WHOLE (主开发 r15086 must 3): what a road's judgment reads, printed for every road of both rule

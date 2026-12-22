@@ -34,7 +34,7 @@ import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
 import { freePorts, scratch, ONBOARDED_SOURCE, vncEnv, CHROME_STORE, CHROME_QUIET } from './scratch.mjs';
 import { loadPage, afterNavigation } from './cdp-page-load.mjs';
-import { jointStep, bootSettled, factsLines } from './joint-step.mjs';   // 主开发 r12016 / r12102: THE JOINT STEP, one helper for the four iframe-road suites
+import { jointStep, bootPlaced, factsLines } from './joint-step.mjs';   // 主开发 r12016 / r12102: THE JOINT STEP, one helper for the four iframe-road suites
 import { mintRoot, startHub, strippedEnv } from './hub-boot.mjs';
 import { armWatchdog } from './suite-watchdog.mjs';
 import { verdictOf, gateOf } from './lib/check.mjs';
@@ -181,8 +181,8 @@ const phone = async () => {
 };
 // B-1217 (13) unit 2: the boot is the navigation's own (loadPage for a navigate call, afterNavigation for one the PAGE makes —
 // scripts/cdp-page-load.mjs: the old document is marked, a timeout is a named red); afterBoot() is what follows the boot
-// 主开发 r14627 (a) / r14632: the fixed sleep after the gate is THE BOOT'S FACT — scripts/joint-step.mjs bootSettled, one copy for the four (its head says what it holds)
-const afterBoot = async (where = 'afterBoot') => { await waitFor('!app.layoutManager._restoring', 15000); await bootSettled({ evalJs, sleep, ceiling: 900, where }); };
+// 主开发 r14627 (a) / r14632 / r15086: THE BOOT'S FACT, then the autosave gate PLACED — scripts/joint-step.mjs bootPlaced (its head says what it holds)
+const afterBoot = (where = 'afterBoot') => bootPlaced({ evalJs, sleep, where });
 const atHome = async () => { await evalJs('document.querySelectorAll("[data-popover]").forEach((e) => e.remove()); if (!app.sidebar.isOpen) app.sidebar.toggle(true); true'); await sleep(300); };
 const toasts = () => evalJs(`[...document.querySelectorAll('#global-toasts .global-toast-body')].map((e) => e.textContent)`).catch(() => []);
 const diary = () => evalJs(`JSON.parse(sessionStorage.getItem('vibespace.navLog') || '[]')`);

@@ -11,7 +11,7 @@ import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
 import { freePorts, scratch, ONBOARDED_SOURCE, vncEnv, CHROME_STORE, CHROME_QUIET } from '../scratch.mjs';
 import { loadPage, afterNavigation } from '../cdp-page-load.mjs';
-import { jointStep, bootSettled } from '../joint-step.mjs';   // 主开发 r12016 / r12102: THE JOINT STEP, one helper for the four iframe-road suites
+import { jointStep, bootPlaced } from '../joint-step.mjs';   // 主开发 r12016 / r12102: THE JOINT STEP, one helper for the four iframe-road suites
 import { buildClientBundleApi } from '../client-bundle.mjs';   // 主开发 r11913 (2a): the rounds through THE product's client step
 import { mintRoot, startHub, strippedEnv } from '../hub-boot.mjs';
 import { armWatchdog } from '../suite-watchdog.mjs';
@@ -163,8 +163,8 @@ const phone = async () => {
 // kept AS IT IS (主开发 r14627): row B-0673's road (⑦, cancelBackRoad — its probe leg and its four notices) and the forward measure
 // (test-exit-forward-measure imports it) keep the fixed 900 ms; every other road's boot takes afterBootFact
 const afterBoot = async () => { await waitFor('!app.layoutManager._restoring', 15000); await sleep(900); };
-// 主开发 r14627 (a) / r14632: the fixed sleep after the gate is THE BOOT'S FACT — scripts/joint-step.mjs bootSettled, one copy for the four (its head says what it holds)
-const afterBootFact = async (where) => { await waitFor('!app.layoutManager._restoring', 15000); await bootSettled({ evalJs, sleep, ceiling: 900, where }); };
+// 主开发 r14627 (a) / r14632 / r15086: THE BOOT'S FACT, then the autosave gate PLACED — scripts/joint-step.mjs bootPlaced (its head says what it holds)
+const afterBootFact = (where) => bootPlaced({ evalJs, sleep, where });
 const atHome = async () => { await evalJs('document.querySelectorAll("[data-popover]").forEach((e) => e.remove()); if (!app.sidebar.isOpen) app.sidebar.toggle(true); true'); await sleep(300); };
 const toasts = () => evalJs(`[...document.querySelectorAll('#global-toasts .global-toast-body')].map((e) => e.textContent)`).catch(() => []);
 const TOAST = 'Press back again to exit';

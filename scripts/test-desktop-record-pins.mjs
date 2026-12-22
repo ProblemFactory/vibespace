@@ -10,7 +10,9 @@
 import './scratch.mjs';   // FIRST (B-ba47): a suite that reads a home or loads a module that does takes the re-home before any of its code (§113 THE ROW: a NEW one takes the import)
 import fs from 'node:fs';
 import path from 'node:path';
+import vm from 'node:vm';
 import { createRequire } from 'node:module';
+import { GATE_LINE, GATE_FLAGS, GATE_MS, GATE_PLACE, bootPlaced } from './joint-step.mjs';   // §9: the exit suites' boot helper, held to layout.js's text
 const require = createRequire(import.meta.url);   // acorn (the capture census) and the PURE CJS record model
 const REPO = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
 const read = (f) => fs.readFileSync(path.join(REPO, f), 'utf8');
@@ -327,6 +329,44 @@ console.log('— §8 THE CAPTURE CENSUS over src/lib/layout.js (COPIED VERBATIM 
   leg(RW.includes(CM) && J(captureKeys(LT, RW.replace(CM, CM + '        o.paneTab = win._tab;\n')).filter((k) => layerOf(k) == null)) === J(['paneTab']) && ['serverSessionId', 'backendSessionId', 'terminalOverrides', 'editorState', 'hostId'].every((k) => cap.includes(k)),
     '§8 RED control (B-cfe6 slice 2): a field the conversation kinds\' capture maker writes that no layer names (paneTab) is RED, by name — and the chat\'s / terminal\'s saved keys are in the census', J(cap));
   leg(!captureKeys(LT.replace('  captureWin(win, id = win?.id) {', "  // winState.dockSide = win._dock; 'winState.sidebarWidth = 1'\n  captureWin(win, id = win?.id) {")).filter((k) => layerOf(k) == null).length, '§8 control: the same assignment in a comment and a string captures nothing (acorn reads code only)');
+}
+
+// ── §9 THE BOOT'S AUTOSAVE GATE AND THE SUITES' HELPER (主开发 r15086 must 2) ────────────────────────────────────────
+// scripts/joint-step.mjs bootPlaced does what layout.js's boot timer does (both flags false), so the exit suites need not wait its 5 s:
+// the helper's line, flags and time are held to layout.js's own text here, and its page half runs over a stand-in page, no wall time
+console.log("— §9 THE BOOT'S AUTOSAVE GATE: the exit suites' helper (scripts/joint-step.mjs bootPlaced) does exactly what src/lib/layout.js's boot timer does");
+{
+  const LT = read('src/lib/layout.js');
+  /** What layout.js's boot does with the gate: { raised, lowered: [names], ms, after the restore's end } or null. */
+  const gateOfBoot = (src) => {
+    const a = src.indexOf('  async loadAutoSave() {'), z = src.indexOf('\n  }\n', a); if (a < 0 || z < 0) return null;
+    const body = src.slice(a, z), at = body.indexOf(GATE_LINE), end = body.indexOf('this._bootRestoring = false;');
+    if (at < 0 || body.split(GATE_LINE).length !== 2 || !(end > 0 && end < at)) return null;
+    const lowered = [...GATE_LINE.matchAll(/this\.(\w+) = false;/g)].map((m) => m[1]), ms = Number(/\}, (\d+)\);$/.exec(GATE_LINE)?.[1]);
+    return { lowered, ms, raised: lowered.every((k) => body.slice(0, body.indexOf('try {')).includes(`this.${k} = true;`)) };
+  };
+  const g = gateOfBoot(LT);
+  ok(!!g && g.raised && J(g.lowered) === J(GATE_FLAGS) && g.ms === GATE_MS, "§9 layout.js's boot raises both flags, and ONE timer after the restore's end lowers exactly the helper's (GATE_LINE, GATE_FLAGS, GATE_MS)", J(g));
+  ok(gateOfBoot(LT.split('_booting').join('_startingUp')) === null && gateOfBoot(LT.replace(GATE_LINE, GATE_LINE.replace('5000', '4000'))) === null && gateOfBoot(LT.replace(GATE_LINE, GATE_LINE + ' ' + GATE_LINE)) === null, '§9 RED controls: a renamed flag, another time and a second such timer are each RED');
+  const page = (lm, at) => { const w = { app: { layoutManager: lm } }; const r = vm.runInNewContext(GATE_PLACE, { window: w, performance: { now: () => at } }); return { r: JSON.parse(J(r)), lm }; };
+  const shut = page({ _restoring: true, _booting: true }, 2100);
+  ok(shut.r.placed === true && shut.lm._restoring === false && shut.lm._booting === false, '§9 the gate standing closed 2.1 s into the page: both flags read true, then placed', J(shut));
+  const renamed = page({ _restoring: true, _startingUp: true }, 2100), gone = page(undefined, 2100), early = page({ _restoring: false, _booting: false }, 4999), half = page({ _restoring: true, _booting: false }, 9000);
+  ok(/not there/.test(renamed.r.refused) && /_booting undefined/.test(renamed.r.read) && renamed.lm._restoring === true && /not there/.test(gone.r.refused), '§9 a flag that is not there is REFUSED by name and nothing is set (a renamed field is a red, never a silent no-cut)', J([renamed, gone]));
+  ok(/does not stand closed/.test(early.r.refused) && /does not stand closed/.test(half.r.refused) && half.lm._restoring === true, "§9 a gate open before the app's own timer can have run, or half open, is REFUSED by name", J([early, half]));
+  ok(page({ _restoring: false, _booting: false }, 5000).r.opened === true, "§9 a gate the app's own timer opened first (a boot slower than 5 s) is said as that, never as placed");
+  // the whole helper over the stand-in page: the fact first, then the flags; a fact not reached and a flag not there both THROW by name
+  const run = async (lm, settled, at = 2100) => {
+    const lines = [], fact = { restored: settled, splash: true, sentinel: true, home: true, still: true }, asked = [];
+    const evalJs = async (e) => { asked.push(e === GATE_PLACE ? 'place' : 'fact'); return e === GATE_PLACE ? page(lm, at).r : { a: fact, b: fact, gap: 2 }; };
+    const said = await bootPlaced({ evalJs, sleep: async () => { }, where: 'a stand-in boot', ceiling: 25, log: (l) => lines.push(l) }).then((r) => ({ r }), (e) => ({ e: e.message }));
+    return { ...said, lines, asked, lm };
+  };
+  const okRun = await run({ _restoring: true, _booting: true }, true), late = await run({ _restoring: true, _booting: true }, false), miss = await run({ _restoring: true }, true), own = await run({ _restoring: false, _booting: false }, true, 7400);
+  ok(okRun.r?.placed === true && J(okRun.asked) === J(['fact', 'place']) && okRun.lm._booting === false && !okRun.lines.length, '§9 bootPlaced: the fact first, then the flags', J(okRun));
+  ok(/THE BOOT'S FACT WAS NOT REACHED \(a stand-in boot\)/.test(late.e || '') && !late.asked.includes('place') && late.lm._restoring === true && late.lines.length === 1, '§9 bootPlaced: a boot whose fact is not reached inside the old time is RED by name, its flags untouched', J(late));
+  ok(/THE AUTOSAVE GATE WAS NOT PLACED \(a stand-in boot\): a flag of the gate is not there/.test(miss.e || ''), '§9 bootPlaced: a flag that is not there is RED by name', J(miss));
+  ok(own.r?.opened === true && own.lines.length === 1 && /nothing was placed/.test(own.lines[0]), "§9 bootPlaced: the app's own timer first: one line says so, and the road goes on", J(own));
 }
 
 console.log(fail ? `\n${fail} FAILED (${pass} passed)` : `\nALL PASS (${pass})`);
