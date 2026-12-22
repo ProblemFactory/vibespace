@@ -152,7 +152,7 @@ async function secondAccount(h, tag) {
   if (!passed()) throw new Error(`${tag}: the second account's first pass never landed within 2000 looks`);
   await h.e2.idle(id2); await h.e2.settleWakes();
   await h.e2.store.index.update(() => { const en = h.e2.store.index.entry(id2, CONV2); en.title = 'Your parking is confirmed'; en.kind = 'thread'; en.lastAt = T0; en.listedAt = T0; });
-  h.e2.store.appendRecords(id2, CONV2, [oldRecordOf(mail('m-old-3', T0 - 86400e3, { conv: CONV2 }))]);
+  await h.e2.store.appendRecords(id2, CONV2, [oldRecordOf(mail('m-old-3', T0 - 86400e3, { conv: CONV2 }))]);
   await OMF.createOldMailFiles({ dir: path.join(h.dir, 'channels') }).oldMailWrite(id2, OMR.stateNew(), { land: true });
   await h.e2.idle(id2); await h.e2.settleWakes(); h.pace.t += 600e3;
   return id2;
@@ -812,7 +812,7 @@ console.log('㉒b 主开发 r15475: a WAIT is said and needs nobody — the stor
   const storeTwo = async (eng, tag) => {
     const h = await rig(tag, { eng, msgs: TWO_CONVS }), id2 = await secondAccount(h, tag);
     await h.e2.store.index.update(() => { const en = h.e2.store.index.entry(id2, CONV); en.title = 'Your parking is confirmed'; en.kind = 'thread'; en.lastAt = T0; en.listedAt = T0; });   // a second conversation of the second account: its run is still at work an hour on
-    h.e2.store.appendRecords(id2, CONV, [oldRecordOf(mail('m-old-1', T0 - 3 * 86400e3))]); await h.e2.idle(id2); await h.e2.settleWakes(); h.pace.t += 600e3;
+    await h.e2.store.appendRecords(id2, CONV, [oldRecordOf(mail('m-old-1', T0 - 3 * 86400e3))]); await h.e2.idle(id2); await h.e2.settleWakes(); h.pace.t += 600e3;
     refusing(h, 'EIO', (a) => a === 'gmail');
     const tick = async () => { await h.e2.idle(id2); await tick1(h); h.mono.t += 10e3; h.pace.t += 600e3; };
     await tick(); await tick(); const met = lineOf(h);
