@@ -480,9 +480,9 @@ console.log('\n③ a resume whose CLI announces a DIFFERENT conversation id (the
           if (ok(!c4b.err && !!c4b.created, `session D again: a second resume of ${X.slice(0, 8)}… while session C lives (${c4b.err ? 'error: ' + JSON.stringify(c4b.err).slice(0, 160) : c4b.created?.sessionId})`)) {
             const sD2 = c4b.created.sessionId;
             await until(() => !!envOf(sD2)?.AGENT_BROWSER_SESSION, 5000);
-            await until(() => backLines() > 0, 3000);
-            ok(gateOf(!!envOf(sC)) && envOf(sD2)?.AGENT_BROWSER_SESSION === 'vs-' + kD && besideLines() === 1 && backLines() === 1 && bindingOf(X) === kX,
-              `its restart came back to the browser it was given (${envOf(sD2)?.AGENT_BROWSER_SESSION || 'none'}) — minted once (${besideLines()}), said as back (${backLines()}); ${X.slice(0, 8)}… stays bound to ${bindingOf(X)}`);
+            await until(() => backLines() > 0 && !!metaOf(X, sD2)?.meta?.browserKey, 3000);
+            ok(gateOf(!!envOf(sC)) && envOf(sD2)?.AGENT_BROWSER_SESSION === 'vs-' + kD && besideLines() === 1 && backLines() === 1 && metaOf(X, sD2)?.meta?.browserKeyFor === 'no conversation' && bindingOf(X) === kX,
+              `its restart came back to the browser it was given (${envOf(sD2)?.AGENT_BROWSER_SESSION || 'none'}) — minted once (${besideLines()}), said as back (${backLines()}), its record still for no conversation; ${X.slice(0, 8)}… stays bound to ${bindingOf(X)}`);
             await killAndWait(sD2, X);
           }
           await killAndWait(sC, Y);

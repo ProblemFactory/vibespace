@@ -2193,7 +2193,7 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
             // belongs to the id the harness will announce; `forkSourceId`
             // guards the parent) and a new session states nothing (its first
             // announced id is the one). Spread forward by every later write.
-            // …and a key minted beside one in another live session's use (主开发 r15104 (c)) is decided for NO conversation: nothing binds it.
+            // …and a key minted beside one in another live session's use (主开发 r15104 (c)) is decided for NO conversation: nothing binds it, at the comeback on it too (r15162).
             browserKeyFor: (session._browserKey && data.resume && data.resumeId && !data.fork) ? (spawnKeyBeside ? require('./server/browser-bindings.js').KEY_FOR_NONE : String(data.resumeId)) : undefined,
             // B-f7ab verify r2: a keyless spawn's WITNESS of its pin ladder's pick (+ the group cap) at the start — the late
             // key restores exactly this, never the default the user has by then (browser-key.js; PURE lateDefaultPin)
