@@ -184,7 +184,7 @@ const MOUNT_REFUSALS = Object.freeze([
   "rclone install on host failed: {detail}",
   "net use failed: {detail}",
   "device serve-folder failed: {detail}",
-  "endpoint proxy rewrites signed headers (Cloudflare?) — temporary-credential (STS) shares need rclone 1.63–1.69, a service-account share, or an un-proxied endpoint",
+  "endpoint proxy rewrites signed headers (Cloudflare?) — temporary-credential (STS) shares do not work through it with this rclone; a service-account share or an un-proxied endpoint is needed",
   "connected but the sign-in has expired or been revoked — listings come from cache while every file read fails; re-authorize to fix",
   "CephFS mount failed: {detail}",
   "OneDrive drive lookup failed (HTTP {status})",

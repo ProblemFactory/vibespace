@@ -83,7 +83,7 @@ const WORDS = Object.freeze({
   unmount_unconfirmed: i18nKey('Disconnected, but could not confirm its process ended — {why}'),   // …and one that threw after it detached
   mount_cant_tell: i18nKey('could not tell whether this storage’s previous connection still runs (a process did not answer) — it is tried again by itself'),
   s3_access_denied: i18nKey('the credential can’t access “{target}” (AccessDenied) — check the bucket name (S3 buckets are lowercase letters/digits/hyphens) and the token’s bucket scope'),
-  s3_sts_proxy: i18nKey('endpoint proxy rewrites signed headers (Cloudflare?) — temporary-credential (STS) shares need rclone 1.63–1.69, a service-account share, or an un-proxied endpoint'),
+  s3_sts_proxy: i18nKey('endpoint proxy rewrites signed headers (Cloudflare?) — temporary-credential (STS) shares do not work through it with this rclone; a service-account share or an un-proxied endpoint is needed'),
   start_hung: i18nKey('rclone made no progress for {s} s and never mounted — stopped it; will retry'),
   start_ceiling: i18nKey('still not mounted after {min} min of starting — stopped it; will retry'),
   start_exited: i18nKey('rclone exited before mounting'),

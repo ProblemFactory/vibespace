@@ -434,7 +434,7 @@ const limitedScene = async (proto) => {
 // ── 2c. the pin + self-heal (a pin bump must REACH existing installs) ──
 {
   const { MountManager: MM } = require(path.join(REPO, 'src/mounts.js'));
-  ok('rclone pin is v1.69.3 (1.65.2 fails migrated consumer OneDrive downloads; 1.69.x fixes it AND stays in the Cloudflare-STS-safe 1.63–1.69 range)', MM.RCLONE_PIN === 'v1.69.3');
+  ok('rclone pin is v1.69.3 (1.65.2 fails migrated consumer OneDrive downloads; 1.69.3 fixes it; behind a proxy that rewrites a signed header it serves no temporary keys: B-b8a3)', MM.RCLONE_PIN === 'v1.69.3');
   const src = read('src/mounts.js');
   ok('boot self-heal exists and only touches OUR data/bin install (PATH rclone is the user\'s)', verdictOf(/maybeUpgradePinnedRclone\(\)\s*{[\s\S]{0,200}if \(!fs\.existsSync\(local\)\)/.test(src)));
   // 2.368.9: the binary is untracked from git (a 60MB arch-specific blob in a

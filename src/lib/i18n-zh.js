@@ -3440,7 +3440,7 @@ export default {
   "rclone webdav mount did not come up: {detail}": "rclone webdav 挂载没有起来：{detail}",
   "could not tell whether this storage’s previous connection still runs (a process did not answer) — it is tried again by itself": "无法判断这个存储之前的连接是否仍在运行（有个进程没有回应）——会自动再试",
   "the credential can’t access “{target}” (AccessDenied) — check the bucket name (S3 buckets are lowercase letters/digits/hyphens) and the token’s bucket scope": "该凭据无法访问“{target}”（AccessDenied）——请检查桶名（S3 桶名只含小写字母、数字和连字符）以及令牌的桶范围",
-  "endpoint proxy rewrites signed headers (Cloudflare?) — temporary-credential (STS) shares need rclone 1.63–1.69, a service-account share, or an un-proxied endpoint": "端点代理改写了已签名的请求头（Cloudflare？）——临时凭据（STS）共享需要 rclone 1.63–1.69、服务账号共享，或不经代理的端点",
+  "endpoint proxy rewrites signed headers (Cloudflare?) — temporary-credential (STS) shares do not work through it with this rclone; a service-account share or an un-proxied endpoint is needed": "端点代理改写了已签名的请求头（Cloudflare？）——用现在这个 rclone，临时凭据（STS）共享无法经过它；需要服务账号共享，或不经代理的端点",
   "rclone made no progress for {s} s and never mounted — stopped it; will retry": "rclone {s} 秒没有进展且始终没有挂载——已停止它；将重试",
   "still not mounted after {min} min of starting — stopped it; will retry": "启动 {min} 分钟后仍未挂载——已停止它；将重试",
   "rclone exited before mounting": "rclone 在挂载前退出了",

@@ -3440,7 +3440,7 @@ export default {
   "rclone webdav mount did not come up: {detail}": "rclone webdav マウントが起動しませんでした: {detail}",
   "could not tell whether this storage’s previous connection still runs (a process did not answer) — it is tried again by itself": "このストレージの前回の接続がまだ動いているか判断できませんでした（プロセスが応答しません）— 自動で再試行します",
   "the credential can’t access “{target}” (AccessDenied) — check the bucket name (S3 buckets are lowercase letters/digits/hyphens) and the token’s bucket scope": "この認証情報では「{target}」にアクセスできません（AccessDenied）— バケット名（S3 のバケットは小文字・数字・ハイフンのみ）とトークンのバケット範囲を確認してください",
-  "endpoint proxy rewrites signed headers (Cloudflare?) — temporary-credential (STS) shares need rclone 1.63–1.69, a service-account share, or an un-proxied endpoint": "エンドポイントのプロキシが署名済みヘッダーを書き換えています（Cloudflare？）— 一時認証情報（STS）の共有には rclone 1.63–1.69、サービスアカウントの共有、またはプロキシを通らないエンドポイントが必要です",
+  "endpoint proxy rewrites signed headers (Cloudflare?) — temporary-credential (STS) shares do not work through it with this rclone; a service-account share or an un-proxied endpoint is needed": "エンドポイントのプロキシが署名済みヘッダーを書き換えています（Cloudflare？）— 今の rclone では、一時認証情報（STS）の共有はこのプロキシ越しに使えません。サービスアカウントの共有か、プロキシを通らないエンドポイントが必要です",
   "rclone made no progress for {s} s and never mounted — stopped it; will retry": "rclone が {s} 秒進まず、マウントもされませんでした — 停止しました。再試行します",
   "still not mounted after {min} min of starting — stopped it; will retry": "起動から {min} 分経ってもマウントされません — 停止しました。再試行します",
   "rclone exited before mounting": "rclone がマウント前に終了しました",

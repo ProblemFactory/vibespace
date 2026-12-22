@@ -103,10 +103,21 @@ The Remote tab's **Hosts** section manages ssh machines that run agent sessions 
 
 ## Proxied endpoints (Cloudflare) — signing gotcha
 
-If the S3 endpoint sits behind a CDN/proxy that rewrites the `Accept-Encoding` header (Cloudflare does), rclone's SigV4 signature breaks with `SignatureDoesNotMatch` — rclone signs that header, most other clients don't. Symptoms: listing works but reads fail (old rclone), or everything fails (rclone ≥1.70). VibeSpace handles this automatically:
+If the S3 endpoint sits behind a CDN/proxy that rewrites the `Accept-Encoding` header (Cloudflare does), an S3 signature that holds that header no longer matches: `SignatureDoesNotMatch`. Which of rclone's requests hold it depends on its version and its flags. Measured on 2026-12-22 with three versions (list, read, small write and stat):
 
-- rclone **1.63–1.69**: the mount adds `--s3-use-accept-encoding-gzip=false` — everything works, including temporary-credential (STS) shares. This is the recommended rclone range for proxied endpoints.
-- rclone ≥1.70 (aws-sdk-go-v2 always signs the header): a probe at the mount's start detects the mismatch and falls back to **V2 signatures** for permanent-credential mounts. STS shares can't use V2 (session tokens require V4) — the mount fails with an explanatory error; use rclone 1.63–1.69, a service-account share (`mc` installed on the owner side), or un-proxy the endpoint (grey-cloud the DNS record).
+| rclone | permanent keys | temporary (STS) keys |
+|---|---|---|
+| **1.69.3**, the version VibeSpace installs | refused with V4 signatures, served with **V2 signatures** | refused |
+| 1.76.1 | refused with V4, served with V2 | refused |
+| 1.76.1 with `--s3-sign-accept-encoding=false` (VibeSpace does not pass this flag today) | served | served |
+| 1.65.2 with `--s3-use-accept-encoding-gzip=false` (VibeSpace passes it to every rclone that knows it) | served | served |
+
+Not measured: any other version, a real CDN (the test's own proxy rewrites every request; a real one may leave some alone), a large upload in parts, and V2 with temporary keys.
+
+What VibeSpace does:
+
+- **Permanent keys**: a probe at the mount's start detects the mismatch and falls back to V2 signatures by itself.
+- **Temporary (STS) shares** can't use V2 (session tokens require V4): the mount fails with a message that says so. Use a service-account share (`mc` installed on the owner side), or un-proxy the endpoint (grey-cloud the DNS record). Putting an older rclone on the machine is no lasting way out: VibeSpace runs its own copy first when it has one, and raises that copy to the version it installs at its next start.
 
 The probe result is kept per mount together with the version of rclone that gave it. It is asked again only when that version or the storage's server address changes, at the mount's next start.
 

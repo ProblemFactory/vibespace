@@ -1963,8 +1963,8 @@ class MountManager {
     // avoids signing it and rescues PERMANENT-credential mounts; STS session
     // tokens require V4, so those need a program that leaves the header
     // unsigned or an un-proxied endpoint — fail with a message that says so.
-    // (Its «1.63–1.69» was read on a program of the vendor's older S3 library;
-    // 1.68 and 1.69 are on aws-sdk-go-v2: the sentence follows B-b8a3's table.)
+    // (B-b8a3's table, 2026-12-22: the pin serves no temporary keys there. The
+    // sentence names no version: this hub's own copy is the pin, raised to it.)
     // B-b8a3's follow (主开发 r15060): THE VERDICT IS ONE PROGRAM's — kept with the version that gave it (`v2By`) and asked again HERE, at
     // the mount's own start, when the version differs or none is kept; no check and no timer of its own asks it (a storage that is down is
     // started again by the sweep, and each such start that still has no answer asks). It was asked once and kept for good: a storage
@@ -1990,7 +1990,7 @@ class MountManager {
       else if (v4err === null) says(false);
       else if (v4err !== undefined && SIGN_REFUSED.test(v4err)) {
         if (temporary) {
-          this._errors.set(id, 'endpoint proxy rewrites signed headers (Cloudflare?) — temporary-credential (STS) shares need rclone 1.63–1.69, a service-account share, or an un-proxied endpoint');
+          this._errors.set(id, 'endpoint proxy rewrites signed headers (Cloudflare?) — temporary-credential (STS) shares do not work through it with this rclone; a service-account share or an un-proxied endpoint is needed');
           this._notify();
           return false;
         }
