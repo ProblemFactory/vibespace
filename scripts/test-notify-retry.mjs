@@ -2379,6 +2379,33 @@ section('\n§B-6721 a notice stashed while its conversation was not running: For
     const cr = await claimRun(JMclaim);
     ok(cr.closedWhileClaimed === true, 'RED control: the settle that ignores a claim closes «notices wait» while the notices are only claimed (a failed resume then leaves For you silent for the episode)', JSON.stringify(cr));
   }
+  // (l) B-574d (主开发 r15056): A HUB KILLED INSIDE A HAND-OVER — the frame written, its answer never heard, the notice's claim on disk. The
+  // next start releases the claim AND says on the notice that it may have been delivered: it owes no wake, so nothing posts it again by
+  // itself; the next prompt carries it as a possible repeat. The file is the one the killed process left. RED: the release without the
+  // word — the conversation's chain posts the same notice again, a second billed turn
+  const killedRun = async (JMc) => {
+    const W = wakeRig('b6721-killed-' + rnd()); W.mk(SH);
+    await fire(W, 'fired while stopped'); await W.run(); W.comeBack();
+    let written = 0; W.setAnswer(() => { written++; return new Promise(() => { }); });   // the process dies inside this post
+    W.broadcast(); await sleep(5); await W.run();
+    const left = (JSON.parse(fs.readFileSync(path.join(W.dir, 'job-notifications.json'), 'utf8'))[W.cid] || []);
+    const claimed = left.filter((n) => n && /^ho-/.test(String(n.ho || ''))).length;
+    const N = wakeRig('b6721-killed-next-' + rnd(), JMc); N.mk(SH);
+    N.jm._notifsAnswer({ state: 'data', value: { [N.cid]: left } });
+    N.comeBack(); N.jm.announceOwedWakes(); N.broadcast(); await sleep(20); await N.run();
+    const out = { written, claimed, released: (N.jm.releasedAtBoot || []).length, again: N.posts.length, billed: N.ledger.length, armed: N.scheduled.length, waits: N.jm.peekNotifs(N.cid).length };
+    out.prompt = AR.drainNotifsUnderCap(N.jm, N.deliver, N.cid, 0, () => { });
+    return out;
+  };
+  {
+    const k = await killedRun(JobManager);
+    ok(k.written === 1 && k.claimed === 1 && k.released === 1 && k.again === 0 && k.billed === 0 && k.armed === 0 && k.waits === 1, '(l) a hub killed inside a hand-over: the next start releases the notice and nothing posts it again by itself — no second billed turn; it waits', JSON.stringify({ ...k, prompt: undefined }));
+    ok(gateOf(/fired while stopped/.test(k.prompt)) && gateOf(/one or more may have reached you already/.test(k.prompt)), '(l) …the next prompt carries it, said as a possible repeat', JSON.stringify(String(k.prompt).slice(0, 300)));
+    const JSRCl = fs.readFileSync(path.join(REPO, 'src/jobs.js'), 'utf8');
+    const JMkilled = MB.load('src/jobs.js', anchored(JSRCl, "{ ids.add(n.ho); delete n.ho; if (n.held && typeof n.held === 'object') n.held.maybeDelivered = true; }", '{ ids.add(n.ho); delete n.ho; }', 'B-574d: a claim released with no word that it may have been delivered'), 'jobs-killed').JobManager;
+    const kr = await killedRun(JMkilled);
+    ok(kr.written === 1 && kr.claimed === 1 && kr.released === 1 && kr.again === 1 && kr.billed === 1, 'RED control (the release: the claim given back with no word): the next start\'s chain posts the same notice again — a second billed turn for one notice', JSON.stringify({ ...kr, prompt: undefined }));
+  }
 }
 
 // ── B-54b7 (主开发 r519, shape B — THE WAIT AT THE TAKE) ──────────────────────────────────────────────────────────────────────────

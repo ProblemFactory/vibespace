@@ -1091,8 +1091,10 @@ class JobManager {
         // a notice DRAINED while the file was held (its copy put back at the boot, already in the file) leaves the merge: never twice — FIRST, so the journal
         // never says «waits again» for a copy the merge then removes (the read's should)
         if (merge && this._drainedWhileHeld && this._drainedWhileHeld.size) { for (let i = list.length - 1; i >= 0; i--) if (this._drainedWhileHeld.has(`${cid}\u0000${list[i].jobId}\u0000${list[i].ts}`)) list.splice(i, 1); }
+        // B-574d (主开发 r15056): …and what it told MAY HAVE BEEN DELIVERED (the frame may have landed before the kill): said on the notice, so
+        // it owes no wake (wakeOwed) — never posted again by itself, a second billed turn; it rides the next prompt, told as a possible repeat
         const ids = new Set();
-        for (const n of list) if (n && n.ho) { ids.add(n.ho); delete n.ho; }
+        for (const n of list) if (n && n.ho) { ids.add(n.ho); delete n.ho; if (n.held && typeof n.held === 'object') n.held.maybeDelivered = true; }
         if (ids.size) { this.releasedAtBoot.push({ cid, ids: [...ids], n: list.length }); const ho = [...ids].filter((x) => x !== 'carry'), both = ids.has('carry') && ho.length > 0; this.d.log(`[jobs] ${cid}: ${[ids.has('carry') ? 'an unconfirmed answer\'s claim (carry)' : '', ho.length ? `a hand-over (${ho.join(', ')})` : ''].filter(Boolean).join(' and ')} ${both ? 'were' : 'was'} in flight when the previous server stopped — ${both ? 'their' : 'its'} job results wait again`); }   // lane report-mark-on-ack: a carry claim is an unconfirmed answer's, named apart from a hand-over
         const mine = merge ? (this.pendingNotifs.get(cid) || []).filter((n) => !list.includes(n)) : [];
         // B-574d: a copy PUT BACK before the read whose first put-back had landed is in the file already — kept once (restoreNotifs' own rule:
