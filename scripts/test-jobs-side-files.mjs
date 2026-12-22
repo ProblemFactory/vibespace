@@ -38,7 +38,8 @@
 //      refused with the way out (--orphan goes); the collapse and the archive keep the record (pins). Each with its red (a copy)
 //   ⑨ r5074's smalls: the single take-back answers the held lock; a deleted entry's stops are owed and done at the lift; the end card's
 //      owner reader answers a held engine by its words, and the press's answer names it
-//   ALL PLANTS (r5135 law 1): each control is judged on a witness that its plant was read, else a NAMED SKIP in the closing line
+//   ALL PLANTS (r5135 law 1): each control is judged on a witness that its plant was read, else a NAMED SKIP — and a skip is a RED at the
+//      suite's end (主开发 r15431: one stood unread from 12-21 to 12-22 under a green closing line)
 //   ④ PINS: every jobs door (src/server/jobs-wiring.js: the list, the held digest, the wake rows, a create, a job's detail, seen, its
 //      acts; src/agent-routes.js; the job-token gates of src/agent-routes.js and src/routes/browser.js) answers the lock's hold by name;
 //      a job's token while held is answered by the hold (tokenHeldAnswer), never «unknown job token» (r4994)
@@ -55,11 +56,11 @@ import { checker } from './lib/check.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const require = createRequire(import.meta.url);
-const { ok, report, counts } = checker();
+const { ok, report } = checker();
 // 主开发 r5135 LAW 1: a control is judged on a WITNESS that its plant was in force — here, that the product READ the planted path (a refused
-// read counted, on the loop or off it); a plant never read is a NAMED SKIP, counted in the closing line, never a red and never a green
-let skipped = 0;
-const skip = (m) => { skipped++; console.log(`  ⚠ SKIP: ${m}`); };
+// read counted, on the loop or off it); a plant never read is a NAMED SKIP, never a green: the suite's last leg is red by its name (r15431)
+const skipped = [];
+const skip = (m) => { skipped.push(m); console.log(`  ⚠ SKIP: ${m}`); };
 const plantHits = new Map(), hitsOf = (p) => plantHits.get(String(p)) || 0;
 const judged = (witnessed, cond, name, detail) => { if (witnessed) ok(cond, name, detail); else skip(`${name} — its plant was never read: not judged`); };
 const WD = armWatchdog({ capMs: 40e3 });
@@ -94,9 +95,10 @@ const NO_START_WORD = anchored(JSRC, "    } finally {\n      this._flushAfterRea
 const TipNoFlush = MJ.load('src/jobs.js', anchored(NO_START_WORD, "        this._flushAfterRead();   // r5680: what waited for the records (the boot's line of a VibeSpace started inside a job)\n", '', 'the lock lift that says no owed word (the release)'), 'the-lock-lift-that-says-no-owed-word').JobManager;
 const TipNoFlushStore = cut("      if (which === 'store') this._flushAfterRead();   // r5680: what waited for the records (the boot's line of a VibeSpace started inside a job)\n", '', 'the records lift that says no owed word (the release)');
 const TipLate = cut("    try { this._bootReplayOne(job); }   // r4994: and the boot's REPLAY of it, once (a wanted service up again, an update window's task run) — its words true\n    catch (e) { if (e && e.code === 'memory-budget' && job.kind === 'service' && job.state === 'down' && job.desiredUp) this._budgetLadder(job, e); else this.d.log(`[jobs] the late replay of ${job.id} (its exit record read at last) refused:`, e.message); }   // r5017 (lens two): a refused replay said — never out of the sweep's pass\n", '', 'the late judge with no replay as the tip');   // (its replay and the catch r5017 put round it, cut together)
-// row B-1ec1 slice B (its gate at 3d3067921): the tip's «no exit record» needs the owed road taken away too — slice B's pass keeps an answer
-// that is not kept OWED (never judged on it), so the copy's «missing» alone was never judged and the red could not bite
-const TipExit = MJ.load('src/jobs.js', anchored(anchored(JSRC, "    const a = given || this._ctlAnswer(job, run, 'exit.json', { sync: road === 'boot' });", "    const a0 = given || this._ctlAnswer(job, run, 'exit.json', { sync: road === 'boot' }), a = a0.state === 'unreadable' || a0.state === 'corrupt' ? { state: 'missing' } : a0;   /* MUTANT: the tip — «no exit record» */", 'the exit record as the tip'), "  _exitOwed(run, exA) { return !!exA && (", "  _exitOwed(run, exA) { return false && (", 'the exit record as the tip: nothing owed'), 'the-exit-record-as-the-tip').JobManager;
+// row B-1ec1 slice B: the tip's «no exit record» = the read's ANSWERED failure taken as absent, AND judged (slice B's pass keeps such a «missing»
+// owed). «Not read yet» stays owed in the copy too (主开发 r15431): with the owed road cut whole the copy judged before the record's read got
+// its turn on the records' line (one read out at a time, the run's bound record first) — the refused read was never made, its plant never read
+const TipExit = MJ.load('src/jobs.js', anchored(anchored(JSRC, "    if (a.state === 'missing') return { state: 'missing', value: null };", "    if (a.state !== 'data') return { state: 'missing', value: null };   /* MUTANT: the tip — «no exit record» */", 'the exit record as the tip'), "((exA.state === 'data' || exA.state === 'missing') && !exA.road", "(exA.state === 'data' && !exA.road", 'the exit record as the tip: its «missing» judged'), 'the-exit-record-as-the-tip').JobManager;
 
 let n = 0;
 function world(tag) { const dir = path.join(BASE, `${tag}-${++n}`); fs.mkdirSync(dir, { recursive: true }); return dir; }
@@ -771,5 +773,5 @@ console.log('⑨ r5074: the single take-back, a deleted entry\'s stops, the end 
 }
 for (const r of copiesCensus(MJD.files, MJD.dir, ROOT, { minCopies: 1, label: 'side-files door ' })) ok(r.pass, r.name, r.detail);
 for (const r of copiesCensus(MJ.files, MJ.dir, ROOT, { minCopies: 17, label: 'side-files ' })) ok(r.pass, r.name, r.detail);
-if (skipped) { console.log(counts.fail ? `\n${counts.fail} FAILED (${counts.pass} passed; ${skipped} SKIPPED: named above)` : `\n${counts.pass} passed, ${skipped} SKIPPED: the plants named above were never read — not ALL PASS`); process.exit(counts.fail ? 1 : 0); }
+ok(skipped.length === 0, 'every plant was read, so every red copy above was judged', skipped);
 report();
