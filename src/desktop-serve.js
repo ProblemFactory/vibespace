@@ -804,7 +804,7 @@ function install({ dataDir, env, serverSetting = () => undefined, singleton = nu
     // src/server/cwd-wait.js); its refusal is said by name before anything starts; a paired machine is handed none. Its second read: asked
     // BEFORE the folder's own stat (resolveCwd) — a folder missing on a storage that is down is that storage's refusal, never «does not exist»
     const cwdAsked = row.cwd ? path.resolve(String(row.cwd)) : null;
-    if (cwdAsked && opts && typeof opts.cwdGate === 'function') { const no = await opts.cwdGate(cwdAsked); if (no) throw storageBlocked(no); }   // r8170 (10): its storage rides to the page
+    if (cwdAsked && opts && typeof opts.cwdGate === 'function') { const no = await opts.cwdGate(cwdAsked, row.id); if (no) throw storageBlocked(no); }   // r8170 (10): its storage rides to the page
     const cwd = resolveCwd(row.cwd);
     if (row.registered || row.flatpak) log.log?.(`[apps] launch ${row.id}${row.variant ? ` (variant ${row.variant})` : ''}: ${AWD.commandLine({ exec: execPath, args: row.args, env: row.env })}`); // F4b: every launch of a home app journalled with its exact argv. B-ae8c (r12028): never its working folder (a folder a person chose; the record holds it)
     const id = opts.id || newId(); // a relaunch mints the successor's id first (the old record names it before it stops)
@@ -1107,7 +1107,7 @@ function install({ dataDir, env, serverSetting = () => undefined, singleton = nu
     // §7.9: a LibreOffice session relaunches the same way — its document is LOCKED by the running instance
     // (.~lock.<name>#: a successor started beside it would open "Document in use"), and its profile goes with it
     // 主开发 r8170 (5), its read: the gate is asked BEFORE the app is asked to quit — a refusal leaves the running app as it was
-    if (typeof cwdGate === 'function' && rec.cwd) { const no = await cwdGate(rec.cwd); if (no) throw storageBlocked(no); }
+    if (typeof cwdGate === 'function' && rec.cwd) { const no = await cwdGate(rec.cwd, id); if (no) throw storageBlocked(no); }
     if (rec.browser || rec.office) {
       // B-04da ④: a LibreOffice session is ASKED to quit first (its own save prompt, in its window) — the successor is
       // minted only once it has; an app still asking leaves everything as it was (`app-asked`: the person answers the
