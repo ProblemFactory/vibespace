@@ -29,6 +29,8 @@
 //      two folded sends both drawn; a search hit lands by both names; a page that slept past the ring keeps the hash id and no line
 //      (r11614, the second follow) two folded sends never re-keyed, both drawn with the switch on; the landing tries the held id first;
 //      an older page's first attach after a re-key; a mark across a replaced session object; a resize of a viewer-only entry (the safe side)
+//   §10 A LONG TURN (主开发 r15264 (2), B-54e3): every card of a turn of 400 learns its line, in portions, one a turn of the loop, bounded a
+//      turn's end; a card settled below placed ones is reached; one that never landed is asked three times; the walk's start (PURE)
 //   r10970 B3/B4 inside §1 and §2: one cursor a question (RED: one a file); the owed set taken once after the wait; the re-key removed,
 //      the owed card placed (REDs)
 import './scratch.mjs';   // FIRST (§113): the re-home before any of the tree's modules
@@ -651,8 +653,8 @@ try {
       // (b) THE WAIT OUTLIVES THE SOCKET, ONE EPOCH (主开发 r11411 M1 / r11414): the older page's socket closes (its entry goes from the
       // clients map — a sleeping laptop, a lost link, or its reload: the hub cannot tell which); its attach MARKED the conversation with its
       // epoch, so the next turn's typed message WAITS too. The epoch moves (a hub restart, a rebuild of the history): the wait ends — the
-      // at-need placing re-keys the waited ones, their lines placed. RED (the mark left out — the wait for the attached only): the second
-      // is re-keyed while the older page is away; RED (a wait for ANY page): after the epoch moved the page with the word still holds both
+      // at-need placing re-keys the waited ones, their lines placed. RED (the mark left out — the wait for the attached only): both
+      // are re-keyed while the older page is away; RED (a wait for ANY page): after the epoch moved the page with the word still holds both
       const MARKLESS = "  try { const P = require('./old-page.js'); for (const [w, c] of (session && session.clients) || []) if (P.oldPage(w, c)) return false; return true; } catch { return false; }";
       const endScene = async (M) => {
         const h = hub8(), t1 = turn(h.mm, 1), f1 = t1.id;
@@ -669,7 +671,7 @@ try {
       const en = await endScene(CL), enRed = await endScene(MKL),
         enAny = await endScene(mut8(WAIT_LINE, '  return !(session && session.clients && session.clients.size);', 'a wait for any page', 'any-page'));
       ok(en.r2.rekeyed === 0 && en.away.t2 === en.f2 && en.away.marked && !en.marked && en.t1.id === `${P8}:u:${V1}` && en.t2.id === `${P8}:u:${V2}` && en.t1.line === L8(V1) && en.t2.line === L8(V2)
-         && enRed.r2.rekeyed === 1 && enRed.away.t2 === `${P8}:u:${V2}` && enAny.t1.id === enAny.f1 && enAny.t2.id === enAny.f2,
+         && enRed.r2.rekeyed === 2 && enRed.away.t2 === `${P8}:u:${V2}` && enAny.t1.id === enAny.f1 && enAny.t2.id === enAny.f2,
         `the older page's socket closed: the next turn's typed message waits too (${en.r2.rekeyed} re-keyed — the mark stands at the epoch); the epoch moved: the at-need placing re-keys both (lines ${en.t1.line}, ${en.t2.line}); RED (the mark left out): re-keyed while the page is away (${enRed.r2.rekeyed}); RED (a wait for any page): both kept after the epoch moved`, { en, enRed, enAny });
 
       // THE PAGE, as src/lib/chat-view-seek.js draws an older page: what it holds by BOTH names (its window's cards, the older cards drawn
@@ -729,7 +731,7 @@ try {
       // (d) THE ORDER (r11222 (1)): a reply composed BEFORE a re-key and read AFTER that re-key's `lines` op, and the other way round — the
       // page knows a typed message by its hash id and by its record's (cardNames: the card carries its record's uuid from the stamp on, and
       // the reply keeps it on the card it names by the held id), so either order draws it once. The re-key here is the real placing at need
-      // (placeNamed — the turn's end does not reach a card below a later placed one). RED (one name a card — the draw by id only): twice
+      // (placeNamed: at a moment the leg chooses). RED (one name a card — the draw by id only): twice
       const HSRC = read('src/lib/history-causes.js');
       const ONENAME = await import(pathToFileURL(MUT.write('src/lib/history-causes.js', anchored(HSRC, '  return i > 0 && UUID_SHAPE.test(u) && !/-0{11,}1?$/.test(u) ? [id, `${id.slice(0, i)}:u:${u}`] : [id];', '  return [id];', 'one name a card'), 'one-name', { esm: true })).href);
       const orderScene = async (H) => {
@@ -949,8 +951,8 @@ try {
       // (h2) 主开发 r11614 T1: R4's LAW IN EVERY ORDER — the switch ON and a turn's end over two queued sends the CLI folded into ONE record
       // (both cards wear its uuid; the real normalizer, the real placing over the written transcript): the hub re-keys NEITHER (both keep
       // their hash ids and no line); a page whose window's edge falls between them (it starts at the second) reads the first by range — the
-      // record's card answered under the first's held id (asHeld) and DRAWN. RED (the folded sends re-keyed as before: the newer moves to the
-      // record's id, the older is refused): the window holds the record's id as a card and the range card is dropped — the first send lost
+      // record's card answered under the first's held id (asHeld) and DRAWN. RED (the folded sends re-keyed: the older, asked first, moves to the
+      // record's id, the newer is refused): the window's card wears the record's id and the range card is dropped — the first send lost
       const FOLD_LINE = "    if (a && a.rekey && (worn.get(m.uuid) || 0) > 1) continue;   // T1: a folded send is never re-keyed (another hash card wears its record)\n";
       const foldScene = async (M) => {
         const h = hub8({ old: false });
@@ -968,8 +970,8 @@ try {
       const fo = await foldScene(CL), foRed = await foldScene(mut8(FOLD_LINE, '', 'the folded sends re-keyed as before', 'fold-rekey'));
       const recG = `${P8}:u:${VG}`;
       ok(!!fo.fromA && !!fo.fromB && fo.fromA !== fo.fromB && fo.r.rekeyed === 0 && fo.a === fo.fromA && fo.b === fo.fromB && fo.seen.includes(fo.fromA) && fo.seen.includes(fo.fromB) && !fo.seen.includes(recG)
-         && foRed.r.rekeyed === 1 && foRed.b === recG && foRed.a === foRed.fromA && !foRed.seen.includes(foRed.fromA) && foRed.seen.filter((x) => x === recG).length === 1,
-        `two folded sends, the switch on: the hub re-keys neither (${fo.r.rekeyed}), both keep their hash ids; a window from the second reads the first by range under its held id — both drawn (${fo.seen.length} cards); RED (re-keyed as before): the newer moves to the record's id (${foRed.r.rekeyed}), and the first send is not drawn above the edge`, { fo, foRed });
+         && foRed.r.rekeyed === 1 && foRed.a === recG && foRed.b === foRed.fromB && !foRed.seen.includes(recG) && !foRed.seen.includes(foRed.fromA) && foRed.seen.includes(foRed.fromB),
+        `two folded sends, the switch on: the hub re-keys neither (${fo.r.rekeyed}), both keep their hash ids; a window from the second reads the first by range under its held id — both drawn (${fo.seen.length} cards); RED (re-keyed all the same): the older moves to the record's id (${foRed.r.rekeyed}), and it is not drawn above the edge`, { fo, foRed });
 
       // (j2) 主开发 r11614 T2: THE LANDING TRIES THE CARD THAT HOLDS THE ID FIRST — a hash card that WEARS a record's uuid drawn above the card
       // that HOLDS that record's id as its own: a hit naming the record's id lands on the card that holds it, never on its neighbour of the same
@@ -1148,6 +1150,96 @@ try {
         `the road chooser: not held → line, closed → index, its own line → the at road, none → ask, asked → index (${J(rd)}); each branch's red bites; the ask's ids: the pressed first, at most 16, once each`, { rd, rdRed });
 
     } finally { CX.transcriptConvertAsync = realConvert; CL.wire(ON); }
+  }
+
+  console.log('§10 A LONG TURN (主开发 r15264 (2); B-54e3): every card learns its line, in portions; the walk begins by the oldest card still without one');
+  {
+    const SID10 = 'c1a00000-0000-4000-8000-0000000a0010', P10 = 'c1a00000-0000-4000-8000-0000000c0010', N10 = 1200;
+    const block = (i) => ({ id: `msg_e${i}`, role: 'assistant', content: [{ type: 'tool_use', id: `toolu_e${i}`, name: 'Bash', input: { command: `ls shelf-${i}` } }] });
+    const FILE10 = [{ type: 'user', uuid: 'c1a00000-0000-4000-9000-000000009999', timestamp: ts(99), message: { role: 'user', content: 'list every shelf' } },
+      ...Array.from({ length: N10 }, (_, i) => ({ type: 'assistant', uuid: `c1a00000-0000-4000-9000-${String(i).padStart(12, '0')}`, timestamp: ts(100 + i), message: block(i) }))];
+    const fp10 = SS.knownPathOf(SID10, CWD);
+    fs.writeFileSync(fp10, FILE10.map((r) => J(r)).join('\n') + '\n');
+    const st10 = fs.statSync(fp10), byte10 = Buffer.byteLength(J(FILE10[0])) + 1, line10 = (i) => 1 + i;
+    const hub10 = () => {
+      const mm = createMessageManager('claude', P10, { threadId: SID10 }), ops = [];
+      mm.onOp((op) => { if (op.op === 'lines') ops.push(Object.keys(op.lines).length); });
+      const tool = (i) => { mm.processLive({ type: 'assistant', uuid: PH, message: block(i) }); return mm.messages.findLast((m) => CL.keyPartOf(m.id) === `t:toolu_e${i}`); };
+      return { mm, ops, tool, session: { _normalizer: mm, backend: 'claude', backendSessionId: SID10, cwd: CWD, _residentStart: { ino: st10.ino, dev: st10.dev, byte: byte10 } } };
+    };
+    // each walk as the worker is asked it: its keys, its start, the turn of the loop it was asked in; `during`: a step of the leg while one is out
+    const walks10 = async (fn, during = null) => {
+      const was = CX.transcriptFoldsAsync, walks = [];
+      let turns = 0, on = true;
+      const tick = () => { if (on) { turns++; setImmediate(tick); } };
+      setImmediate(tick);
+      CX.transcriptFoldsAsync = async (...a) => { walks.push({ keys: a[2].keys.map((k) => k.v), from: Number.isInteger(a[2].from) ? a[2].from : null, turn: turns }); if (during) during(walks.length); return was(...a); };
+      try { await fn(); return walks; } finally { on = false; CX.transcriptFoldsAsync = was; }
+    };
+    const CLS10 = read('src/server/card-lines.js');
+    const copy10 = (edits, tag) => { const M = MUT.load('src/server/card-lines.js', edits.reduce((s, [from, to, why]) => anchored(s, from, to, why), CLS10), tag); M.wire({ serverSetting: (k) => (k === 'history.rangeCards' ? true : undefined) }); return M; };
+    CL.wire({ serverSetting: (k) => (k === 'history.rangeCards' ? true : undefined) });
+    const HIGHEST = ['const from = want ? null : startLine(mm.messages, first);', 'const from = want ? null : mm.messages.reduce((t, m) => Math.max(t, m && Number.isFinite(m.srcLine) ? m.srcLine : -1), -1) + 1 || null;', 'the walk past the highest line known'];   // the release's start, planted back as the RED
+    const RELEASE = copy10([HIGHEST, ['const PORTIONS_MAX = 4;', 'const PORTIONS_MAX = 1;', 'one landing a turn\'s end'],
+      ['  for (let i = 0; i < end; i++) {\n    const m = mm.messages[i];', '  for (let i = end - 1; i >= 0; i--) {\n    const m = mm.messages[i];', 'the newest cards first']], 'release-placing');
+    // (a) a turn of 400 cards, and the turn after it; (b) 1 200: bounded a turn's end, the rest at the next
+    const turnOf = async (M, n, ends) => {
+      const h = hub10(), cards = Array.from({ length: n }, (_, i) => h.tool(i)), after = [];
+      const walks = await walks10(async () => { for (let e = 0; e < ends; e++) { await M.place(h.session); after.push(cards.filter((c) => Number.isFinite(c.srcLine)).length); } });
+      return { after, right: cards.every((c, i) => !Number.isFinite(c.srcLine) || c.srcLine === line10(i)), oldest: cards.findIndex((c) => Number.isFinite(c.srcLine)), ops: h.ops, asked: walks.map((w) => w.keys.length), froms: walks.map((w) => w.from), turns: walks.map((w) => w.turn) };
+    };
+    const t400 = await turnOf(CL, 400, 1), t400Red = await turnOf(RELEASE, 400, 2), t1200 = await turnOf(CL, 1200, 2);
+    const SAMETURN = copy10([['    if (n) await new Promise((r) => setImmediate(r));\n', '', 'the portions without a turn of the loop between them']], 'same-turn');
+    const sameTurn = await turnOf(SAMETURN, 400, 1);
+    ok(J(t400.after) === J([400]) && t400.right && J(t400.asked) === J([256, 144]) && J(t400.ops) === J([256, 144]) && J(t400.froms) === J([null, line10(256)])
+       && J(t400Red.after) === J([256, 256]) && t400Red.right && t400Red.oldest === 144 && t400Red.froms[1] === line10(400),
+      `a turn of 400 cards: ${t400.after[0]} have their line at its end, in portions of ${t400.asked.join(' and ')}, one op each, the second walk from line ${t400.froms[1]}; RED (the release: the newest 256, the next walk past the highest line known): ${t400Red.after.join(', then ')} — the oldest 144 never`, { t400, t400Red });
+    ok(t400.turns[1] > t400.turns[0] && sameTurn.turns[1] === sameTurn.turns[0] && J(t1200.after) === J([1024, 1200]) && J(t1200.asked) === J([256, 256, 256, 256, 176]) && t1200.right,
+      `one portion a turn of the loop (asked in turns ${t400.turns.join(', ')}; RED, no turn between them: ${sameTurn.turns.join(', ')}); bounded: of 1 200 cards ${t1200.after[0]} at the turn's end, the rest at the next (${t1200.asked.join(', ')} asked)`, { t400: t400.turns, sameTurn: sameTurn.turns, t1200 });
+    // (c) a card owed while the ones after it are placed; settled, the next turn's end reaches it. RED (past the highest line known): never
+    const settled = async (M) => {
+      const h = hub10(), [a, b, c] = [0, 1, 2].map((i) => h.tool(i));
+      b.permission = { requestId: 'p10', toolName: 'Bash', input: {}, resolved: false };
+      const walks = await walks10(async () => { await M.place(h.session); b.permission.resolved = 'allow'; await M.place(h.session); });
+      return { a: a.srcLine, b: Number.isFinite(b.srcLine) ? b.srcLine : null, c: c.srcLine, from: walks[1] && walks[1].from };
+    };
+    const HIGH = copy10([HIGHEST], 'highest-line'), se = await settled(CL), seRed = await settled(HIGH);
+    ok(J(se) === J({ a: line10(0), b: line10(1), c: line10(2), from: line10(1) }) && J(seRed) === J({ a: line10(0), b: null, c: line10(2), from: line10(3) }),
+      `a card a person still owed, the cards after it placed: once settled the next turn's end walks from line ${se.from} and places it (line ${se.b}); RED (past the highest line known): from line ${seRed.from}, never placed`, { se, seRed });
+    // (d) a card whose record never lands is asked at three turns' ends, a typed message whose record waits for its queue at every one of them
+    const ghosts = async (M, typed) => {
+      const h = hub10(), key = typed ? 'c1a00000-0000-4000-9000-00000000aaaa' : 'toolu_ghost';
+      h.tool(0);
+      if (typed) { h.mm.processLive({ type: 'user', message: { role: 'user', content: 'and the cellar, later' }, msgId: 'w-z1', timestamp: ts(400), _fromWebui: true }); h.mm.processLive({ type: 'frame_stamp', msg_id: 'w-z1', cli_uuid: key }); }
+      else h.mm.processLive({ type: 'assistant', uuid: PH, message: { id: 'msg_ghost', role: 'assistant', content: [{ type: 'tool_use', id: key, name: 'Bash', input: { command: 'ls attic' } }] } });
+      const last = [];
+      const walks = await walks10(async () => { for (let i = 1; i <= 5; i++) { last.push(h.tool(i)); await M.place(h.session); } });
+      return { asked: walks.map((w) => w.keys.includes(key)), froms: walks.map((w) => w.from), placed: last.every((c, i) => c.srcLine === line10(i + 1)) };
+    };
+    const EVER = copy10([['const MISSES_MAX = 3,', 'const MISSES_MAX = Infinity,', 'a card never found asked for ever']], 'for-ever');
+    const gh = await ghosts(CL, false), ghRed = await ghosts(EVER, false), ty = await ghosts(CL, true);
+    ok(J(gh.asked) === J([true, true, true, false, false]) && gh.froms[2] === line10(1) && gh.froms[4] === line10(5) && gh.placed && ghRed.asked.every(Boolean) && ghRed.froms[4] === line10(1) && ty.asked.length === 5 && ty.asked.every(Boolean) && ty.placed,
+      `a card whose record is not in the file is asked at three turns' ends (${gh.asked.map(Number).join('')}), then the walk's start moves on (lines ${gh.froms.join(', ')}); a typed message goes on being asked (${ty.asked.map(Number).join('')}); RED (asked for ever): every walk stays at line ${ghRed.froms[4]}`, { gh, ghRed, ty });
+    // (e) a card drawn while the portions run waits for its own turn's end. RED (the last card of this turn's end not kept): asked at once
+    const meanwhile = async (M) => { const h = hub10(); for (let i = 0; i < 400; i++) h.tool(i); let late = null; const walks = await walks10(() => M.place(h.session), (n) => { if (n === 1) late = h.tool(700); }); const w2 = walks[1].keys.includes('toolu_e700'); await M.place(h.session); return { asked: w2, then: late.srcLine }; };
+    const mw = await meanwhile(CL), mwRed = await meanwhile(copy10([['const lastAt = run ? mm.messages.lastIndexOf(run.last) : -1,', 'const lastAt = -1,', 'the last card of this turn\'s end not kept']], 'no-last'));
+    ok(mw.asked === false && mw.then === line10(700) && mwRed.asked === true, `a card drawn while the portions run is asked at its own turn's end (line ${mw.then}); RED (no last card kept): in the portion that follows`, { mw, mwRed });
+    // (e2) a message a person queued, still waiting below the last placed card, spends none of its turns' ends: asked once it took its place.
+    // RED (the list's last card as the end): asked while it waits
+    const waiting = async (M) => {
+      const h = hub10(), key = 'c1a00000-0000-4000-9000-00000000aaab'; h.tool(0);
+      h.mm.processLive({ type: 'user', message: { role: 'user', content: 'then the loft' }, msgId: 'w-z2', timestamp: ts(401), _fromWebui: true }); h.mm.processLive({ type: 'frame_stamp', msg_id: 'w-z2', cli_uuid: key });
+      const card = h.mm.messages.find((m) => m.uuid === key); h.mm._floatMsg(card);
+      const walks = await walks10(async () => { await M.place(h.session); h.mm._landFloat(card, { opens: true }); h.tool(1); await M.place(h.session); });
+      return walks.map((w) => w.keys.includes(key));
+    };
+    const wt = await waiting(CL), wtRed = await waiting(copy10([["last: (mm && typeof mm._lastPlaced === 'function' && mm._lastPlaced()) || null", 'last: mm.messages[mm.messages.length - 1]', 'the list\'s last card as the end']], 'list-end'));
+    ok(J(wt) === J([false, true]) && J(wtRed) === J([true, true]), `a queued message still waiting below the last card is not asked, and is once it took its place (${J(wt)}); RED (the list's last card): ${J(wtRed)}`, { wt, wtRed });
+    // (f) THE START (PURE startLine): a person's message says nothing, a line over one a later card holds neither. REDs: each belt left out
+    const A = (srcLine) => ({ role: 'assistant', ...(srcLine == null ? {} : { srcLine }) }), QUEUED = [A(5), { role: 'user', srcLine: 50 }, A(null), A(60)], CROSSED = [A(5), A(40), A(null), A(30)];
+    const starts = (M) => [M.startLine(QUEUED, 2), M.startLine(CROSSED, 2), M.startLine([A(null), A(9)], 0)];
+    const TYPEDCOUNTS = copy10([["c && c.role !== 'user' ? c.srcLine : null", 'c ? c.srcLine : null', 'a person\'s message counted']], 'typed-counts'), NOBELT = copy10([['else if (line < under && (at === null', 'else if ((at === null', 'the later lines not read']], 'no-belt');
+    ok(J(starts(CL)) === J([6, 6, null]) && starts(TYPEDCOUNTS)[0] === 51 && starts(NOBELT)[1] === 41, `the walk's start: past the last card above that says something of the file's order (${J(starts(CL))}); REDs: a queued message counted (${starts(TYPEDCOUNTS)[0]}), a line over a later card's (${starts(NOBELT)[1]})`);
   }
 
 } finally { CX.transcriptFoldsAsync = realFolds; }

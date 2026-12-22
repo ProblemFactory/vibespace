@@ -1097,6 +1097,7 @@
 - (2026-12-22) A STOP THE PROGRAM NEVER HEARD ENDED THE PROGRAM (B-54e3, 主开发 r15374): on a dead bridge the second step ran 2 s after the press. 不变量 = a second step begins at the word that the first was READ; a press that did not arrive is said and leaves no mark (kb-bugfix-invariants)
 - (2026-12-22) A FILE THAT WAITED TO BE UPLOADED WAS LEFT BEHIND WHEN THE STORAGE'S SIGN-IN CHANGED, with no word (主开发 r15236 / r15248): rclone names its cache folder by a hash of every setting. 不变量 = the last start's folder is handed on by proof or said, never guessed (kb-bugfix-invariants)
 - (2026-12-22) ONE READER SCROLLING UP ASKED A STALLED DISK ON THE HUB'S LOOP (B-54e3 unit 3, 主开发 r15241). 不变量 = an older page's place comes from memory, its facts from the transcript worker, a miss from the worker's search; a refused search is a cause, never «no gap» (kb-bugfix-invariants)
+- (2026-12-22) THE OLDEST CARDS OF A LONG TURN NEVER LEARNED THEIR LINE (B-54e3, 主开发 r15264): the newest 256 were asked, the next walk began past the highest line known. 不变量 = a walk starts by the oldest card still owed, never by the furthest reached (kb-bugfix-invariants)
 - (2026-12-22) A LOOK NOBODY WAITED ON MARKED A CONVERSATION'S FILE AS DEAD (B-54e3 unit 4, 主开发 r15241): the turn's end look at a stalled file ended the worker others read through; the next opener was refused. 不变量 = a background look says so and blames nobody (kb-bugfix-invariants)
 
 ## A STOP THE PROGRAM NEVER HEARD ENDED THE PROGRAM (row B-54e3's follow, 主开发 r15374, lane bl-jobs)
@@ -1116,6 +1117,16 @@
 - 不变量 = (1) an answer is on record when it WENT, never when it was pressed; (2) one request id goes to a program once; (3) an answer that waited is judged again before it goes; (4) what the hub does by itself for a person stops at that person's press, not at the program's reply. What marks a card for an answer (the takeover's «browser paused») follows the same rule: when it went, not when it was given.
 - STILL BARE then: Stop and the mode (the essay above, r15374), the model, the automatic continue, effort, answer style, goal.
 - Gate: test-answer-road (fast), test-ask-no-card ⑦ ⑮, test-bypass-auto-allow §4, test-dead-bridge §5 (heavy).
+
+## THE OLDEST CARDS OF A LONG TURN NEVER LEARNED THEIR LINE (主开发 r15264 (2), lane hub-loop-stalls, row B-54e3 — found by a reading of lane lg-vault-file's history-window unit)
+
+THE FAULT: a turn's end asked the file for the newest 256 cards without a line, and the next turn's walk began past the highest line any card held. In a turn of 400 cards the oldest 144 stood above placed ones: no later walk looked at their part of the file, though it holds them. A jump to such a card took the index road; with the history window no card without a line can be let go, so long agent turns would have kept their history in memory for good.
+
+THE CURE: src/server/card-lines.js `place` asks the oldest first, in portions of 256, four a turn's end at most, one a turn of the loop; `startLine` begins the walk by the oldest card still without a line, never by the highest line known. That start would stand still for ever at a card whose record never lands, so such a card is asked at three turns' ends; a typed message, whose record is written when its queue comes to it, at 32.
+
+THE GATE: test-card-lines §10 — turns of 400 and 1 200 cards, a card settled below placed ones, one that never lands, one drawn while the portions run; the reds are the release's placing, the highest line, no bound on the asks.
+
+不变量 = a walk's start is told by what is still OWED, never by the furthest place reached.
 
 ## A LOOK NOBODY WAITED ON MARKED A CONVERSATION'S FILE AS DEAD (主开发 r15241, lane hub-loop-stalls, row B-54e3 unit 4 — found by reading, for the history window's judge)
 
