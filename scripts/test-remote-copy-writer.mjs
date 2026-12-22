@@ -28,12 +28,18 @@
 //   ⑥ the ssh rung (its whole `cat`) under ①'s placed stall: no main-thread write. RED: the release's write on that rung.
 //   ⑦ the record only after its bytes, on both rungs: a copy whose write FAILS leaves no record. RED: the failure swallowed.
 //   ⑧ a ~9 MB copy (above PIECE_BYTES, 4 MB) handed by reference in pieces, verifyByRef on: byte-equal on disk (no red control).
+//   ⑨ B-574d (主开发 r15452): A DELTA (what an open conversation grew by) is written off the loop too: (a) no main-thread write under the
+//     data folder. RED: the release's delta. (b) law D for a delta: a stop in the middle of one, past the cap — the next poll heals and
+//     grows the slot, never «too large». REDs: no mark before the delta; the heal's stamp written at the call. (c) another file takes the
+//     copy's name while its delta is written: no landing, the whole file again. RED: the size asked before the write alone. (d) a record
+//     that names a landing the old copy outlived: the delta takes that name off first. RED: the landing still named — a splice.
 // (Its own suite, not a leg of test-codex-zst: that suite's time is its own — lane bl-loop-b, the unit's line.)
 import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import './scratch.mjs';   // §113's order (主开发 r1845): the first import after node's own
-import { scratchDir } from './scratch.mjs';
+import { anchored, scratchDir } from './scratch.mjs';
+import { mutantCopies } from './mutant-copy.mjs';
 import { checker } from './lib/check.mjs';
 const require = createRequire(import.meta.url);
 const REPO = path.resolve(new URL('..', import.meta.url).pathname);
@@ -162,7 +168,7 @@ console.log('③ r4006 law B: a whole write REFUSED (ECACHEWRITE) never lands la
   // fetch 2 — the remote ROTATED SMALLER (R2, its first two records): localSize > size ⇒ no delta (deltaSlab) ⇒ WHOLE, the old
   // record first written without its exact claim (law D), then the copy's write FAILING on the stand-in thread (ECACHEWRITE);
   // fetch 3 — the remote back at R1 and grown (R3): the old copy R1 is no longer than the record's size (_prefixIsOurs) ⇒ the
-  // DELTA (_appendDeltaAt grows the copy on the loop) and a record of R3's size. Then past the writer's first retry (store-pace
+  // DELTA (_appendDeltaAt grows the copy at its own offset) and a record of R3's size. Then past the writer's first retry (store-pace
   // retryMs: 1 s, a REAL timer — a placed clock does not shorten it).
   // NOTE: on a dial host the slab rung's ECACHEWRITE is not the fetch's answer — its catch (not terminal: _isTerminalFetchError)
   // degrades it to the ssh rung, which here finds nothing (an empty probe answer) and serves the copy the slot holds. So the leg
@@ -204,7 +210,7 @@ console.log('③ r4006 law B: a whole write REFUSED (ECACHEWRITE) never lands la
   // fetch 1 — WHOLE, R1 and its exact record; fetch 2 — the remote rotated (R2, WHOLE): its old record written without its exact claim,
   // then the copy's write HELD on the stand-in thread past THE FETCH's BOUND, PLACED (a view of the writer whose durable() of the copy
   // answers false after BOUND_MS, as CACHE_LAND_MS does at 120 s): ECACHEWRITE said, the entry forgotten while its write flies; fetch 3
-  // — the remote back at R1 and grown (R3): its DELTA appends on the loop into the old copy at once, and its record waits on the writer's
+  // — the remote back at R1 and grown (R3): its DELTA goes into the old copy at once (no writer job), and its record waits on the writer's
   // thread behind the held write AND its unlink (the hold is read per job: the unlink is held as long). So the late rename lands R2 over
   // the delta, the unlink removes it, then the record of R3 lands: no copy, never R2's bytes under R3's record; fetch 4 fetches whole
   const BOUND_MS = 100, HOLD_IN = 700;
@@ -496,6 +502,100 @@ console.log('⑧ B-0248 unit 4: a copy ABOVE PIECE_BYTES (4 MB) goes by referenc
     const H = { bytes: big8.length, pieces: Math.ceil(big8.length / SW.PIECE_BYTES), answer: answerOf(r, sc.copy), same: !!b && b.equals(big8), metaSize: m && m.size, rows: rowsFor(W, [sc.copy, sc.meta]) };
     ok(big8.length > 2 * SW.PIECE_BYTES && H.answer === 'the copy' && H.same && H.metaSize === big8.length && H.rows.length === 0, `⑧ THE PIECES ROAD: a ${(big8.length / 1048576).toFixed(1)} MB whole fetch (${H.pieces} pieces of ${SW.PIECE_BYTES / 1048576} MB, the handed buffer's sum checked) lands byte-equal with its record, the writer keeping no row (no red control: the byte-equal copy is the verdict)`, H);
   } finally { W.stop(); if (dataDir8) { try { fs.rmSync(dataDir8, { recursive: true, force: true }); } catch { } } }   // ~19 MB on the scratch folder's tmpfs: gone at once
+}
+
+console.log('⑨ B-574d (主开发 r15452): A DELTA is written off the loop too — a stop in its middle, and a copy that moved under it');
+{
+  // THE ROADS (src/hosts.js _fetchRemoteByFindOnce, the slab rung): fetch 1 — WHOLE, R1 and its EXACT record; fetch 2 — the remote grown
+  // (R2): its delta (_appendDeltaAt). (a) no main-thread write under the data folder (the placed stall's own list of calls). (b) LAW D FOR
+  // A DELTA, past a CAP of 6 KB: THE STOP is placed inside the delta's first write (half of it on disk, then the write ends in an error
+  // and the ssh rung finds nothing: what a hub that ended there leaves); fetch 3 — the remote grown on (R3) — heals and grows the slot,
+  // the heal's own stamp off the loop too. (c) under the cap, another file takes the copy's place while the delta is written.
+  const STALL9 = require(path.join(REPO, 'scripts/fixtures/fs-stall.cjs'));
+  const R1 = Buffer.concat([lawHead, turns(0, 1, 200)]);
+  const R2 = Buffer.concat([R1, turns(1, 4, 1000)]);
+  const R3 = Buffer.concat([R2, turns(5, 1, 1000)]);
+  const CAP = 6 * 1024;
+  // `act` meets the handle the delta is written through (an 'r+' open of the copy), as the product opened it
+  const atDelta = (copy, act) => { const P = fs.promises, open = P.open; P.open = async function (f, flags, ...a) { const fh = await open.call(P, f, flags, ...a); if (f === copy && flags === 'r+') act(fh); return fh; }; return () => { P.open = open; }; };
+  // the release's own delta: opened, measured and written in one turn of the loop
+  const releaseDelta = (file, offset, buf) => { const fd = fs.openSync(file, 'r+'); try { if (fs.fstatSync(fd).size !== offset) return false; fs.writeSync(fd, buf, 0, buf.length, offset); return true; } finally { fs.closeSync(fd); } };
+  const scene = async ({ HM = HMR, setup = () => { }, delta = null, opts = undefined, next = false }) => {
+    const W = SW.create({ log: quiet });
+    try {
+      const R = remote(R1, 9000), reads = [];
+      let sshUp = false, marks = 0;
+      const { hm, dataDir, copy, meta } = lawScene(HM, { R, writer: W, ssh: sshStand(R, () => sshUp) });
+      const plane = hm.deviceBounded; hm.deviceBounded = async () => { const d = await plane(), rr = d.fsReadRange; return { ...d, fsReadRange: async (p, off, len) => { reads.push([off, len]); return rr(p, off, len); } }; };
+      const f1 = await fetchR(hm), first = readMeta(meta);
+      const mark = hm._landCacheNotExact; hm._landCacheNotExact = async function (...a) { marks++; return mark.apply(this, a); };
+      setup(hm);
+      R.bytes = R2; R.mtimeS = 9001; reads.length = 0;
+      const writes = async (f) => { const S = STALL9.install({ under: dataDir, ms: 5 }); try { return [await f(), S.calls.filter((c) => c.kind === 'write').map((c) => c.fn)]; } finally { S.restore(); } };
+      const undo = delta ? atDelta(copy, (fh) => delta(fh, copy)) : () => { };
+      let f2, w2; try { [f2, w2] = await writes(() => fetchR(hm, opts)); } finally { undo(); }
+      const b2 = readBytes(copy), m2 = readMeta(meta);
+      const out = { f1: answerOf(f1, copy), firstExact: !!first && first.sizeExact === true && first.size === R1.length, f2: answerOf(f2, copy), writes: w2, reads: reads.slice(), marks, size: b2 && b2.length, same: !!b2 && b2.equals(R2), record: m2 && m2.size, exact: !!m2 && m2.sizeExact === true };
+      if (!next) return out;
+      R.bytes = R3; R.mtimeS = 9002; sshUp = true;
+      const [f3, w3] = await writes(() => fetchR(hm, opts));
+      const b3 = readBytes(copy), m3 = readMeta(meta);
+      return { ...out, f3: answerOf(f3, copy), tooLarge: !!f3.e && /too large/.test(String(f3.e.message)), writes3: w3, same3: !!b3 && b3.equals(R3), record3: m3 && m3.size, exact3: !!m3 && m3.sizeExact === true, healed: !!m3 && typeof m3.healedStampAt === 'number' };
+    } finally { W.stop(); }
+  };
+  const DELTA = [R1.length, R2.length - R1.length];
+  const A9 = await scene({});
+  ok(A9.f1 === 'the copy' && A9.firstExact && A9.f2 === 'the copy' && A9.same && A9.record === R2.length && A9.exact && A9.writes.length === 0 && A9.marks === 0 && JSON.stringify(A9.reads) === JSON.stringify([DELTA]), `⑨ (a) A DELTA of ${DELTA[1]} bytes: read from ${DELTA[0]} on, written behind the copy with NO main-thread write under the data folder, the copy byte-equal and its record after it (far under the cap: one record written, no mark before it)`, A9);
+  const A9X = await scene({ setup: (hm) => { hm._appendDeltaAt = releaseDelta; } });
+  ok(A9X.same && ['openSync', 'writeSync', 'closeSync'].every((f) => A9X.writes.includes(f)), `⑨ RED control (a) (the release's delta): the same copy, by ${A9X.writes.join(', ')} on the loop (red)`, A9X);
+
+  // (b) THE STOP: half of the delta on disk, nothing after it
+  const stopHalf = (fh) => { const w = fh.write; fh.write = async (buf, off, len, pos) => { await w.call(fh, buf, off, len >> 1, pos); throw Object.assign(new Error('stopped'), { code: 'ESTOP' }); }; };
+  const HALF = R1.length + ((R2.length - R1.length) >> 1);
+  const sizes9 = R2.length <= CAP && R3.length > CAP && R2.length > CAP / 2 && R3.length - HALF <= CAP;
+  const B9 = await scene({ delta: stopHalf, opts: { maxBytes: CAP }, next: true });
+  ok(sizes9 && B9.firstExact && B9.size === HALF && B9.record === R1.length && !B9.exact && B9.marks === 1, `⑨ (b) LAW D FOR A DELTA, at the stop: ${HALF} bytes on disk beside a record of ${R1.length} that no longer claims an exact size (the remote past half the cap)`, { sizes9, R1: R1.length, R2: R2.length, R3: R3.length, CAP, B9 });
+  ok(B9.f3 === 'the copy' && B9.same3 && B9.record3 === R3.length && B9.exact3 && B9.healed && B9.writes3.length === 0, '⑨ (b) …the next poll, the remote past the cap by then: the half is checked against the machine\'s own bytes, stamped, and the rest grows it — byte-equal, its record exact, NO main-thread write (the heal\'s stamp included)', B9);
+  const B9X = await scene({ delta: stopHalf, opts: { maxBytes: CAP }, next: true, setup: (hm) => { hm._landCacheNotExact = async () => null; } });
+  ok(B9X.size === HALF && B9X.exact && B9X.tooLarge, `⑨ RED control (b) (no mark before the delta): the exact record of ${R1.length} stands beside ${HALF} bytes, and the same poll ends «${String(B9X.f3).slice(0, 60)}» (red)`, B9X);
+  const HSRC9 = fs.readFileSync(path.join(REPO, 'src/hosts.js'), 'utf8');
+  const OLDHEAL = mutantCopies('remote-copy-heal', REPO).load('src/hosts.js', anchored(HSRC9, '        await this._landCacheMeta(metaPath, JSON.stringify(meta), id);   // B-574d: through the store writer, answered once on disk (it was a write on the loop)\n', '        fs.writeFileSync(metaPath, JSON.stringify(meta));\n', 'heal-on-the-loop'), 'heal-on-the-loop').HostManager;
+  const B9H = await scene({ HM: OLDHEAL, delta: stopHalf, opts: { maxBytes: CAP }, next: true });
+  ok(B9H.same3 && B9H.writes3.includes('writeFileSync'), `⑨ RED control (b) (a copy whose heal stamps at the call): the same slot healed, by ${B9H.writes3.join(', ') || 'nothing'} on the loop (red)`, B9H);
+
+  // (c) THE COPY MOVED UNDER THE WRITE: another file (one foreign record) takes the copy's name once the delta's bytes are written
+  const FOREIGN = Buffer.concat([lawHead, turns(90, 1, 50)]);
+  const swap = (fh, copy) => { const w = fh.write; fh.write = async (buf, off, len, pos) => { const r = await w.call(fh, buf, off, len, pos); fs.writeFileSync(copy + '.other', FOREIGN); fs.renameSync(copy + '.other', copy); return r; }; };
+  const C9 = await scene({ delta: swap });
+  ok(C9.f2 === 'the copy' && C9.same && C9.record === R2.length && JSON.stringify(C9.reads) === JSON.stringify([DELTA, [0, R2.length]]), '⑨ (c) A COPY MOVED WHILE ITS DELTA WAS WRITTEN: the slot does not end where the delta ended — no landing, the whole file read again, byte-equal', C9);
+  const C9X = await scene({ delta: swap, setup: (hm) => { const real = hm._appendDeltaAt; hm._appendDeltaAt = async function (...a) { await real.apply(this, a); return true; }; } });
+  ok(C9X.size === FOREIGN.length && C9X.record === R2.length && !C9X.same, `⑨ RED control (c) (the size asked before the write alone, as when both were one turn): ${C9X.size} foreign bytes stand under a record of ${C9X.record} (red)`, C9X);
+
+  // (d) A RECORD THAT NAMES A LANDING THE OLD COPY OUTLIVED (r11050: a whole landing of another file that stopped after its mark): the
+  // old file is back at the path and has grown, and its delta is stopped in the middle; then the other file is at the path again
+  const OTHER = Buffer.concat([lawHead, turns(50, 6, 1000)]);
+  const outlived = async ({ noMark = false } = {}) => {
+    const W = SW.create({ log: quiet });
+    try {
+      const R = remote(R1, 9100); let ino = '5001';
+      const { hm, copy, meta } = lawScene(HMR, { R, writer: W, ssh: sshStand(R, () => false) });
+      const plane = hm.deviceBounded; hm.deviceBounded = async () => { const d = await plane(); return { ...d, fsStat: async () => { const s = await d.fsStat(); return { stat: { ...s.stat, ino } }; } }; };
+      const f1 = await fetchR(hm), first = readMeta(meta), st = fs.statSync(copy, { bigint: true });
+      const { sizeExact, ...kept } = first;
+      fs.writeFileSync(meta, JSON.stringify({ ...kept, landing: { ino: '5002', size: OTHER.length, copyIno: String(st.ino), copySize: Number(st.size), copyBorn: String(st.birthtimeNs) } }));
+      if (noMark) hm._landCacheNotExact = async () => null;
+      R.bytes = R2; R.mtimeS = 9101;
+      const undo = atDelta(copy, stopHalf); try { await fetchR(hm); } finally { undo(); }
+      const size = (readBytes(copy) || '').length, named = !!(readMeta(meta) || {}).landing;
+      R.bytes = Buffer.concat([OTHER, turns(56, 1, 100)]); R.mtimeS = 9102; ino = '5002';
+      const f3 = await fetchR(hm), b = readBytes(copy);
+      return { f1: answerOf(f1, copy), ino: first && first.ino, exact: sizeExact === true, size, named, f3: answerOf(f3, copy), same: !!b && b.equals(R.bytes), length: b && b.length, want: R.bytes.length };
+    } finally { W.stop(); }
+  };
+  const D9 = await outlived();
+  ok(D9.f1 === 'the copy' && D9.ino === '5001' && D9.exact && D9.size === HALF && !D9.named && D9.f3 === 'the copy' && D9.same, `⑨ (d) A LANDING THE OLD COPY OUTLIVED: its record names no landing any more once a delta grows the old copy — stopped at ${D9.size} bytes, the other file at the path is read WHOLE, byte-equal`, D9);
+  const D9X = await outlived({ noMark: true });
+  ok(D9X.size === HALF && D9X.named && D9X.length === D9X.want && !D9X.same, `⑨ RED control (d) (the landing still named): the grown copy is taken for the other file and that file's tail is written behind it — ${D9X.length} bytes, not the machine's (red)`, D9X);
 }
 
 report();

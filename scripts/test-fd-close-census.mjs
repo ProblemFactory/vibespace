@@ -435,7 +435,7 @@ console.log('⑤ a close of a written file says a failed close once (its code, w
   // THE SITES go through it (pins): the hub's two, the three wrappers' overwrite, the job's log rotation (its number forgotten), the CLI
   const P = (f, re) => re.test(FILES[f] || '');
   const sites = {
-    hosts: P('src/hosts.js', /\} finally \{ fd = FC\.closeWritten\(fd, `the hosts delta \(\$\{path\.basename\(cachePath\)\}\)`, \(l\) => \{ closeFailed = true; console\.warn\(`\[hosts\] \$\{l\}`\); \}\); \}[^\n]*\n\s*return !closeFailed;/),
+    hosts: P('src/hosts.js', /\} finally \{ fh = await FC\.closeWrittenHandle\(fh, `the hosts delta \(\$\{path\.basename\(cachePath\)\}\)`, \(l\) => \{ closeFailed = true; console\.warn\(`\[hosts\] \$\{l\}`\); \}\); \}[^\n]*\n\s*if \(closeFailed\) return false;/),
     channels: P('src/channel-store.js', /journalFd = FC\.closeWritten\(journalFd, 'the channels journal', \(l\) => warn\(`\[channels\] \$\{l\}`\)\);/),
     chat: P('data/bin/chat-wrapper.js', /\} finally \{ fd = closeWritten\(fd, `\$\{path\.basename\(file\)\} \(rewritten in place\)`, log\); \}/),
     codex: P('data/bin/codex-chat-wrapper.js', /\} finally \{ fd = closeWritten\(fd, `\$\{path\.basename\(file\)\} \(rewritten in place\)`, log\); \}/),
@@ -445,19 +445,25 @@ console.log('⑤ a close of a written file says a failed close once (its code, w
   };
   ok(Object.values(sites).every(Boolean), '⑤ THE SITES go through the helper: the hosts delta, the channels journal, the chat / codex / pty wrappers\' overwrite in place (their own log), the job\'s log rotation (the number forgotten — a reopen that throws leaves none, never a closed one), the channels CLI\'s attachment (pins)', sites);
   // a hub site DRIVEN: the hosts delta's close refused (placed) — said once in the journal by its name
+  // (B-574d, 主开发 r15452: the delta is written off the loop, through a FileHandle — the refusal is that handle's own close)
   const { HostManager } = require(path.join(REPO, 'src/hosts.js'));
-  const deltaScene = (HM, tag) => {
+  const placedHandle = async (fn) => {
+    const P = fs.promises, open = P.open; let n = 0;
+    P.open = async function (...a) { const fh = await open.apply(P, a); const close = fh.close.bind(fh); fh.close = async () => { n++; await close(); throw eio(); }; return fh; };
+    try { return { r: await fn(), n }; } finally { P.open = open; }
+  };
+  const deltaScene = async (HM, tag) => {
     const d = scratchDir('fd-close-delta-' + tag); const f = path.join(d, 'cache.jsonl'); fs.writeFileSync(f, 'old\n');
     const warns = []; const cw = console.warn; console.warn = (...a) => warns.push(a.join(' '));
-    let r; try { r = placed(() => HM.prototype._appendDeltaAt.call({}, f, 4, Buffer.from('new\n'))); } finally { console.warn = cw; }
-    fs.rmSync(d, { recursive: true, force: true });
-    return { landed: r.r, closes: r.n, said: warns.filter((l) => /^\[hosts\] the hosts delta \(cache\.jsonl\): the file could not be closed \(EIO\)/.test(l)).length };
+    let r; try { r = await placedHandle(() => HM.prototype._appendDeltaAt.call({}, f, 4, Buffer.from('new\n'))); } finally { console.warn = cw; }
+    const bytes = fs.readFileSync(f, 'utf8'); fs.rmSync(d, { recursive: true, force: true });
+    return { landed: r.r, closes: r.n, bytes, said: warns.filter((l) => /^\[hosts\] the hosts delta \(cache\.jsonl\): the file could not be closed \(EIO\)/.test(l)).length };
   };
-  const ds = deltaScene(HostManager, 'real');
-  ok(ds.landed === false && ds.closes === 1 && ds.said === 1, '⑤ the hosts delta, driven: its close refused (placed) is SAID once in the hub\'s journal by its name, and it answers FALSE (no landing — its caller reads the whole file again: round wrm8730fx), closed once', ds);
+  const ds = await deltaScene(HostManager, 'real');
+  ok(ds.landed === false && ds.closes === 1 && ds.said === 1 && ds.bytes === 'old\nnew\n','⑤ the hosts delta, driven: its close refused (placed) is SAID once in the hub\'s journal by its name, and it answers FALSE (no landing — its caller reads the whole file again: round wrm8730fx), closed once', ds);
   const HSRC = FILES['src/hosts.js'];
-  const XH = mutantCopies('fdc-delta-swallow', REPO).load('src/hosts.js', anchored(HSRC, /\} finally \{ fd = FC\.closeWritten\(fd, `the hosts delta[^\n]*\n/, '} finally { if (fd !== undefined) { try { fs.closeSync(fd); } catch { } } }   // MUTANT: the old swallow\n', 'delta-swallow'), 'delta-swallow').HostManager;
-  const xd = deltaScene(XH, 'red');
+  const XH = mutantCopies('fdc-delta-swallow', REPO).load('src/hosts.js', anchored(HSRC, /\} finally \{ fh = await FC\.closeWrittenHandle\(fh, `the hosts delta[^\n]*\n/, '} finally { if (fh) { try { await fh.close(); } catch { } } }   // MUTANT: the old swallow\n', 'delta-swallow'), 'delta-swallow').HostManager;
+  const xd = await deltaScene(XH, 'red');
   ok(xd.landed === true && xd.said === 0, 'CONTROL (the hosts delta\'s old swallow, in a copy): its close refused and NOTHING said — red', xd);
 }
 

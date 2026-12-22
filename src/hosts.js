@@ -369,6 +369,7 @@ const RETIRED_MAX = 512, RETIRED_DAYS = 180;   // B-4d71: the unpaired dial toke
 const codeOf = (c) => { const x = String(c || ''); return /^[A-Za-z0-9_-]{1,48}$/.test(x) ? x : /^hub[-_]/.test(x) ? 'hub-key-mismatch' : 'device-key-mismatch'; }; // 主开发 01:11Z small (5): a hub-side word stays hub-side
 // B-0248 unit 4: a cached remote copy's landing waits at most this long (the fetch's own ssh bound is 120 s)
 const CACHE_LAND_MS = 120000;
+const DELTA_STEP = 4 * 1024 * 1024;   // …and a delta is written into it this much at a time (_appendDeltaAt), as the writer copies a whole one
 
 class HostManager {
   constructor({ dataDir }) {
@@ -2578,11 +2579,11 @@ class HostManager {
     const ver = String(rel.version || version).replace(/[^\w.-]/g, '');
     // stage a tar: agentd.js + token (+ agentd.manifest.json — the release record — when signed)
     const os2 = require('os');
-    const stage = fs.mkdtempSync(path.join(os2.tmpdir(), 'vs-agentd-stage-'));
+    const stage = await fs.promises.mkdtemp(path.join(os2.tmpdir(), 'vs-agentd-stage-'));   // B-574d: the stage is made, filled and removed off the loop (a connect redoes it while an install keeps failing)
     try {
-      fs.copyFileSync(bundlePath, path.join(stage, 'agentd.js'));
-      fs.writeFileSync(path.join(stage, 'token'), String(hostToken), { mode: 0o600 });
-      if (rel.signed) fs.writeFileSync(path.join(stage, 'agentd.manifest.json'), JSON.stringify(rel.manifest));
+      await fs.promises.copyFile(bundlePath, path.join(stage, 'agentd.js'));
+      await fs.promises.writeFile(path.join(stage, 'token'), String(hostToken), { mode: 0o600 });
+      if (rel.signed) await fs.promises.writeFile(path.join(stage, 'agentd.manifest.json'), JSON.stringify(rel.manifest));
       // B-323e (lane bl-keys-misc, 主开发 r1351): the tar is ASYNC — it was a SYNCHRONOUS start (up to 15 s held) redone on every connect
       // while an install keeps failing (connects come from polls). B-323e's remainder (lane nl-starts): it rides the hub's STARTER — its
       // bytes cannot cross the starter's line pipe, so the archive is written into its own stage folder (`-f`, the same members) and read
@@ -2590,7 +2591,7 @@ class HostManager {
       // TOKEN (主开发 r4910): it is made EMPTY AND 0600 before tar writes into it (tar keeps an existing file's mode — so no road, a failed
       // or orphaned tar included, leaves it wider), inside the stage mkdtemp made (0700), and set 0600 again before it is read back; its
       // SIZE is asked first — past the bound it is refused by name and never read into memory; the stage (the token, the
-      // archive) is removed on every road (a failed tar, a failed read-back, a failed or finished ssh — the catch below; a hub that ends
+      // archive) is removed on every road (a failed tar, a failed read-back, a failed or finished ssh — the finally below; a hub that ends
       // between leaves it to the OS's own temp cleaning: nothing of ours sweeps vs-agentd-stage-, src/temp-sweepers.js). Every failure
       // fails the install BY NAME — a tar with no reply or that failed in execFile's words («Command failed: tar …» + what it said, the
       // starter's silence as itself), a read-back that failed or an empty archive as theirs — never «nothing to install»
@@ -2598,7 +2599,7 @@ class HostManager {
       try { await fs.promises.writeFile(tarFile, '', { mode: 0o600, flag: 'wx' }); } catch (e) { throw new Error(`the agent bundle's archive could not be made: ${(e && e.code) || (e && e.message) || e}`); }
       const tr = await require('./server/child-starter').childStarter().run('tar', tarArgs, { timeoutMs: 15000, capture: true, maxBuffer: 64 * 1024, envAdd: {} });
       if (!tr || tr.unknown || tr.timedOut || tr.overflow || tr.started === false || tr.code !== 0) {
-        // the starter gave NO answer (it may have ended with its tar still running, unbounded): the catch removes the stage now, and
+        // the starter gave NO answer (it may have ended with its tar still running, unbounded): the finally removes the stage now, and
         // once more past the tar's own bound — a late write of an orphaned tar can keep the folder from going (its reader's find)
         if (!tr || tr.unknown) { const late = setTimeout(() => { fs.promises.rm(stage, { recursive: true, force: true }).catch(() => { }); }, 15000 + 4000); late.unref?.(); }
         const said = !tr || tr.unknown ? 'the starter gave no answer' : tr.timedOut ? 'no answer in 15000 ms' : tr.started === false ? `spawn tar ${tr.error || 'failed'}` : tr.overflow ? 'its output passed 64 KiB' : (String(tr.stderr || '').trim() || (tr.code == null ? (tr.signal ? `ended by ${tr.signal}` : `ended with no exit code${tr.error ? ` (${tr.error})` : ''}`) : `exit ${tr.code}`));
@@ -2611,10 +2612,9 @@ class HostManager {
       let tar;
       try { tar = await fs.promises.readFile(tarFile); } catch (e) { throw new Error(`the agent bundle's tar could not be read back: ${(e && e.code) || (e && e.message) || e}`); }
       const remote = installAgentdScript(ver, rel.signed);
-      return await new Promise((resolve, reject) => {   // awaited: a rejection inside reaches the catch below too (the stage removed — idempotent)
+      return await new Promise((resolve, reject) => {   // awaited: the stage stands until the ssh answered
         const child = execFile('ssh', [...this.sshArgs(h, { multiplex: true }), '--', remote],
           { env: this.sshEnv(), timeout: 30000 }, (err, stdout, stderr) => {
-            try { fs.rmSync(stage, { recursive: true, force: true }); } catch {}
             if (err) return reject(sshRefusal(h, err, stderr, fed) || new Error((stderr?.toString() || err.message || '').trim().slice(0, 300)));
             const r = installAgentdAnswer(stdout);
             if (!r) return reject(new Error('unexpected response: ' + String(stdout).slice(0, 120)));
@@ -2627,7 +2627,7 @@ class HostManager {
           });
         const fed = feedStdin(child, tar);
       });
-    } catch (e) { try { fs.rmSync(stage, { recursive: true, force: true }); } catch {}; throw e; }
+    } finally { await fs.promises.rm(stage, { recursive: true, force: true }).catch(() => { }); }   // every road, before the answer goes out
   }
 
   /** Remove the integration: unregister the hook from the remote CLI configs
@@ -2756,10 +2756,10 @@ class HostManager {
     return keys.length ? { ok: true, keys } : { ok: false, code: 'no_key' };
   }
 
-  generateKey() {
+  async generateKey() {
     this._key = null;   // B-48a4: a fresh read before making one (a key made outside this process since: never overwritten — ssh-keygen would ask)
     if (this.keyInfo().exists) return this.keyInfo();
-    fs.mkdirSync(this._sshDir, { recursive: true, mode: 0o700 });
+    await fs.promises.mkdir(this._sshDir, { recursive: true, mode: 0o700 });
     return new Promise((resolve, reject) => {
       execFile('ssh-keygen', ['-t', 'ed25519', '-N', '', '-C', 'vibespace', '-f', path.join(this._sshDir, 'id_ed25519')], (err) => {
         this._key = null;   // B-48a4: the kept key facts are read again (made, or a failure left something)
@@ -3127,21 +3127,28 @@ class HostManager {
    *  moved" ⇒ the caller refetches whole (or fails loudly when a whole refetch
    *  is impossible), never splices. Extracted as a method so a test can neuter
    *  it and show the pre-fix doubling. */
-  _appendDeltaAt(cachePath, offset, buf) {
-    let fd, closeFailed = false;   // B-15ac follow (主开发 r831): a failed close is NO landing — false, so the caller reads the whole file again
+  async _appendDeltaAt(cachePath, offset, buf, before = null) {
+    // OFF THE LOOP (B-574d, 主开发 r15452): what an open conversation grew by, up to the fetch cap (64 MB), was opened, measured and
+    // written in one turn of the hub. The one flight a slot (_fetchRemoteByFind) still makes this the slot's only append, and the
+    // record is still written after it. `before`: the caller's own step (deltaMark), taken only once the bytes are really coming
+    let fh = null, closeFailed = false;   // B-15ac follow (主开发 r831): a failed close is NO landing — false, so the caller reads the whole file again
     try {
-      try { fd = fs.openSync(cachePath, 'r+'); } catch { return false; }     // no prefix to grow — whole refetch
-      if (fs.fstatSync(fd).size !== offset) return false;                    // the slot moved under the delta
-      // …and write the WHOLE delta: writeSync may return short on a big buffer
-      // (appendFileSync loops internally; a positional write does not), and a
-      // silently truncated tail is the 2.187.0 stump class one layer down.
+      try { fh = await fs.promises.open(cachePath, 'r+'); } catch { return false; }     // no prefix to grow — whole refetch
+      const atOffset = async () => (await fh.stat()).size === offset;        // asked again after `before`: the slot may move while it waits
+      if (!(await atOffset())) return false;                    // the slot moved under the delta
+      if (before) { await before(); if (!(await atOffset())) return false; }
+      // …and write the WHOLE delta: a positional write may return short on a big
+      // buffer, and a silently truncated tail is the 2.187.0 stump class one
+      // layer down. A step at a time, so one append never holds a pool thread long.
       for (let off = 0; off < buf.length;) {
-        const n = fs.writeSync(fd, buf, off, buf.length - off, offset + off);
+        const { bytesWritten: n } = await fh.write(buf, off, Math.min(DELTA_STEP, buf.length - off), offset + off);
         if (!(n > 0)) throw new Error(`short cache write at ${offset + off}`);
         off += n;
       }
-    } finally { fd = FC.closeWritten(fd, `the hosts delta (${path.basename(cachePath)})`, (l) => { closeFailed = true; console.warn(`[hosts] ${l}`); }); }   // B-15ac: said, never swallowed
-    return !closeFailed;
+    } finally { fh = await FC.closeWrittenHandle(fh, `the hosts delta (${path.basename(cachePath)})`, (l) => { closeFailed = true; console.warn(`[hosts] ${l}`); }); }   // B-15ac: said, never swallowed
+    if (closeFailed) return false;
+    // the write takes more than one turn now: the slot must END where this delta ends — a copy cut, grown or replaced meanwhile is a moved slot
+    try { return (await fs.promises.stat(cachePath)).size === offset + buf.length; } catch { return false; }
   }
   /** TERMINAL vs DEGRADABLE (B-7638 round 5). The data-plane rung's catch means
    *  "this transport did not work — try the other one", and that is right for
@@ -3501,6 +3508,15 @@ class HostManager {
       // are length-checked; the ssh rung stamps buf.length / localSize+delta).
       return { ...m, ...fields, fetchedAt: Date.now(), compressed: isZstPath(fields.remotePath), v: META_V, sizeExact: true };
     };
+    // LAW D FOR A DELTA (r4006's, B-574d): the append takes more than one turn now, so the hub can stop in the middle of one — a true
+    // prefix of it then stands past the record. Two records would read that wrong at the next start, so the record is written first as
+    // this fetch knows it, claiming no exact size and naming no landing: (1) an EXACT one, which past the cap reads those bytes as
+    // foreign, «too large» for good — asked from half the cap on (under it a whole refetch repairs the slot; it can grow past the cap
+    // while the hub is down); (2) one that names a LANDING the old copy outlived — the grown copy is no longer the one it wrote of
+    // (_resolveLanding S1), so its bytes would be read as the other file's. The next poll's heal, or its whole fetch, goes on from there
+    let landingNamed = false;   // the record this rung resolved named a landing
+    const resolveMeta = (copyNow) => { landingNamed = !!(meta && meta.landing); meta = this._resolveLanding(meta, copyNow); };
+    const deltaMark = (size) => (landingNamed || (size > maxBytes / 2 && exactMeta()) ? async () => { meta = (await this._landCacheNotExact(metaPath, { ...meta, sizeExact: true }, id)) || meta; } : null);
     // GROW ONLY WHAT WE STAMPED (B-7638 round 5). `_appendDeltaAt` catches a
     // slot that moves DURING the remote read; the same movement one poll
     // EARLIER is invisible to it — the foreign bytes are already in the file,
@@ -3597,7 +3613,7 @@ class HostManager {
       if (!remoteGap.subarray(0, gap).equals(localGap)) return refuse('foreign');
       try {
         meta = { ...meta, size: localSize, sizeExact: true, healedStampAt: Date.now(), v: META_V };
-        fs.writeFileSync(metaPath, JSON.stringify(meta));
+        await this._landCacheMeta(metaPath, JSON.stringify(meta), id);   // B-574d: through the store writer, answered once on disk (it was a write on the loop)
       } catch (e) { return (healVerdict = 'unverified'); }
       refusedAt.delete(cachePath);
       console.warn(`[hosts] ${id}: over-stamped cache slot healed — the ${gap} bytes past the stamped ${stamped} are the remote's own, meta re-stamped at ${localSize}`);
@@ -3665,7 +3681,7 @@ class HostManager {
         // birth beside it (a landing changes them); S4: this rung's one stat of the copy (the hold below reuses it)
         let localSize = 0, copyNow = null;
         try { const ls = fs.statSync(cachePath, { bigint: true }); localSize = Number(ls.size); copyNow = { ino: String(ls.ino), size: localSize, born: String(ls.birthtimeNs) }; } catch { }
-        meta = this._resolveLanding(meta, copyNow);
+        resolveMeta(copyNow);
         const replaced = otherFile(fid) || blindDelta(fid); if (replaced) { observed.replaced = true; said.replaced = true; }
         const usable = !replaced && cacheUsable(remotePath, size);   // ONE verdict per poll AND per rung: the whole-file scan behind it is memoized against the bytes it judged (round 7)
         if (meta && meta.size === size && meta.mtime === mtime && usable && copyNow != null && localSize === size) { await stampVerified(remotePath, size, mtime, fid); return cachePath; }
@@ -3706,7 +3722,7 @@ class HostManager {
           // file is still fetchable, so fall through to the whole read below;
           // over it (where the delta is the only road) fail loudly rather than
           // splice — the corruption this whole batch exists to prevent.
-          if (this._appendDeltaAt(cachePath, localSize, delta.data)) dropScanMemo();   // the bytes changed ⇒ so does the verdict about them
+          if (await this._appendDeltaAt(cachePath, localSize, delta.data, deltaMark(size))) dropScanMemo();   // the bytes changed ⇒ so does the verdict about them
           else {
             // MOVEMENT OUTLIVES THIS RUNG (round 5). The verdict used to be a
             // plain Error thrown INSIDE the data-plane try, so the over-cap
@@ -3786,7 +3802,7 @@ class HostManager {
     // r11050: the same reading of which bytes stand (the slab rung may not have run, or failed before its own)
     let localSizeSsh = 0, copyNowSsh = null;
     try { const ls = fs.statSync(cachePath, { bigint: true }); localSizeSsh = Number(ls.size); copyNowSsh = { ino: String(ls.ino), size: localSizeSsh, born: String(ls.birthtimeNs) }; } catch { }   // r11093 S1, S4
-    meta = this._resolveLanding(meta, copyNowSsh);
+    resolveMeta(copyNowSsh);
     const replacedSsh = !!observed.replaced || otherFile(fidSsh) || blindDelta(fidSsh), usableSsh = !replacedSsh && cacheUsable(remotePath, size);
     if (replacedSsh) said.replaced = true;
     if (meta && meta.size === size && meta.mtime === mtime && usableSsh && copyNowSsh != null && localSizeSsh === size) { await stampVerified(remotePath, size, mtime, fidSsh); return cachePath; }
@@ -3834,7 +3850,7 @@ class HostManager {
           // measured before the `tail` ran; if anything moved the cache since,
           // appending welds a DUPLICATE region on. The throw lands in the
           // fallback below — whole `cat` under the cap, a hard failure over it.
-          if (!this._appendDeltaAt(cachePath, localSizeSsh, delta)) throw slotMovedError(`cache slot moved under the tail delta (offset ${localSizeSsh}) — refusing to splice`);
+          if (!(await this._appendDeltaAt(cachePath, localSizeSsh, delta, deltaMark(size)))) throw slotMovedError(`cache slot moved under the tail delta (offset ${localSizeSsh}) — refusing to splice`);
           dropScanMemo();
           stampSize = localSizeSsh + delta.length;
         }
@@ -3880,7 +3896,8 @@ class HostManager {
    *  fetched buffer is handed BY REFERENCE (byRef: the writer copies it 4 MB a turn, so nothing holds one turn — the buffer is never
    *  written into after), urgent (its fetch waits), and answered only once ON DISK: the record (meta) is written after it, so a
    *  reader never meets a record that names bytes the copy does not hold. A write that cannot land THROWS by name, as the release's
-   *  failed write did (the fetch's own road says it). The delta APPENDS (_appendDeltaAt) stay where they are: a small tail a poll */
+   *  failed write did (the fetch's own road says it). A DELTA is no whole write: _appendDeltaAt puts it at its
+   *  own offset, off the loop too */
   async _landCacheWhole(file, data, id = null) {
     // r4006 (the round on line 888), laws A, B, E, F: the fetched bytes are held in ONE cell, reachable only while their write is owed
     // (a producer answering null writes nothing: «equal to the disk»); once durable() has answered — landed, refused or past its

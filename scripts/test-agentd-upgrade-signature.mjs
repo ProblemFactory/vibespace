@@ -576,13 +576,13 @@ try {
       const down = await shipOne(HM, 'vs-ssh-down', null);
       const goneHM = { ...fakeHM, sshArgs: () => { throw new Error('the leg: the host went away mid-connect'); } };
       const gone = await shipOne(HM, 'arch-host-gone', null, goneHM);
-      ok(gone.r.error === 'the leg: the host went away mid-connect' && !gone.left, 'a throw inside the ssh step (the host gone mid-connect): the install fails by name, the stage removed (the ssh promise awaited inside the catch)', gone);
+      ok(gone.r.error === 'the leg: the host went away mid-connect' && !gone.left, 'a throw inside the ssh step (the host gone mid-connect): the install fails by name, the stage removed (the finally\'s one removal)', gone);
       ok(!!down.r.error && !down.r.landed && down.reads.length === 1 && !down.left && !down.tokSaid, `an ssh that failed (unreachable): the install fails by name («${down.r.error}»), the stage removed`, down);
-      // REDs (copies of the tip's src/hosts.js): the catch that keeps the stage; no chmod; the size asked after the read
+      // REDs (copies of the tip's src/hosts.js): the finally that keeps the stage; no chmod; the size asked after the read
       const HSRC2 = fs.readFileSync(path.join(REPO, 'src/hosts.js'), 'utf8'), MCA = mutantCopies('agentd-upgrade-archive', REPO);
-      const KEEPS = require(MCA.write('src/hosts.js', anchored(HSRC2, "    } catch (e) { try { fs.rmSync(stage, { recursive: true, force: true }); } catch {}; throw e; }\n", "    } catch (e) { throw e; }\n", 'archive-stage-kept'), 'archive-stage-kept'));
+      const KEEPS = require(MCA.write('src/hosts.js', anchored(HSRC2, "    } finally { await fs.promises.rm(stage, { recursive: true, force: true }).catch(() => { }); }   // every road, before the answer goes out\n", "    } finally { }\n", 'archive-stage-kept'), 'archive-stage-kept'));
       const k1 = await shipOne(KEEPS, 'arch-red-keep', FAILS[1][1]);
-      ok(!!k1.r.error && verdictOf(k1.left), 'RED: a copy whose catch keeps the stage — a failed tar leaves the token and its archive on disk', k1);
+      ok(!!k1.r.error && verdictOf(k1.left), 'RED: a copy whose finally keeps the stage — a failed tar leaves the token and its archive on disk', k1);
       if (k1.stage) { try { fs.rmSync(k1.stage, { recursive: true, force: true }); } catch { } }   // the RED's left stage, removed by the suite
       const NOCH = require(MCA.write('src/hosts.js', anchored(HSRC2, "try { await fs.promises.chmod(tarFile, 0o600); size = ", "try { size = ", 'archive-no-chmod'), 'archive-no-chmod'));
       const k2 = await shipOne(NOCH, 'arch-red-mode', born644);
@@ -590,9 +590,9 @@ try {
       const RFIRST = require(MCA.write('src/hosts.js', anchored(HSRC2, "      if (size > 32 * 1024 * 1024) throw new RangeError(", "      if (false) throw new RangeError(", 'archive-unbounded-read'), 'archive-unbounded-read'));
       const k3 = await shipOne(RFIRST, 'vs-ssh-down-red-big', FAILS.find((x) => /past the bound/.test(x[0]))[1]);
       ok(k3.reads.length === 1 && !k3.r.landed, `RED: a copy with no size bound reads the ${BIG}-byte archive into memory (${k3.reads.length} read)`, { r: k3.r, reads: k3.reads.length });
-      const NOAWAIT = require(MCA.write('src/hosts.js', anchored(HSRC2, '      return await new Promise((resolve, reject) => {   // awaited:', '      return new Promise((resolve, reject) => {   // awaited:', 'archive-not-awaited'), 'archive-not-awaited'));
-      const k4 = await shipOne(NOAWAIT, 'arch-red-gone', null, goneHM);
-      ok(!!k4.r.error && verdictOf(k4.left), 'RED: a copy that does not await the ssh promise — a throw inside it leaves the token and its archive on disk', k4);
+      // (B-574d: one removal, the finally's, for every road out — a promise handed back unawaited would only take the stage away earlier)
+      const k4 = await shipOne(KEEPS, 'arch-red-gone', null, goneHM);
+      ok(!!k4.r.error && verdictOf(k4.left), 'RED: the same copy, a throw inside the ssh step — it leaves the token and its archive on disk', k4);
       if (k4.stage) { try { fs.rmSync(k4.stage, { recursive: true, force: true }); } catch { } }
       const NOPRE = require(MCA.write('src/hosts.js', anchored(HSRC2, "      try { await fs.promises.writeFile(tarFile, '', { mode: 0o600, flag: 'wx' }); }", '      try { }', 'archive-not-premade'), 'archive-not-premade'));
       const k5 = await shipOne(NOPRE, 'arch-red-pre', born644);
