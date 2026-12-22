@@ -18,7 +18,10 @@ import './scratch.mjs';   // FIRST (B-ba47): handed a home outside every temp ro
 const require = createRequire(import.meta.url);
 const { waitEverySave } = require('./lib/accounts-landed.cjs');   // accounts.json is the store writer's — each save waited for (the suite's thread)
 let pass = 0, fail = 0;
-const ck = (n, c) => { if (typeof n !== 'string') throw new TypeError(`ck(name, cond): the name is a ${typeof n} — the arguments are swapped`); if (c) { pass++; console.log('  ✓ ' + n); } else { fail++; console.log('  ✗ ' + n); } };   // the swap guard (test-ci-gate-tiers §7b)
+// THE SUITE's OWN LINES NEVER GO INTO A CAPTURE: `ck` and the closing count print through the console as it stood at the start — a scene whose
+// capture was still open at a loaded machine once took a failing check's name with it (exit 1 with no ✗ and no count, record 3212)
+const print = console.log.bind(console);
+const ck = (n, c) => { if (typeof n !== 'string') throw new TypeError(`ck(name, cond): the name is a ${typeof n} — the arguments are swapped`); if (c) { pass++; print('  ✓ ' + n); } else { fail++; print('  ✗ ' + n); } };   // the swap guard (test-ci-gate-tiers §7b)
 // A person's standing, unconfirmed mark on a PLAN lane is a standing ask for ONE proof: at the first wall of a conversation of a pool
 // that lists the member with nobody usable (that conversation's OWN continue, armed as the usable road arms; its gate the press's own),
 // and at the first start that needs it (the proving spawn, one more guess). The ten lines' §8 laws, each a leg here with its red on a
@@ -1066,26 +1069,31 @@ const ck = (n, c) => { if (typeof n !== 'string') throw new TypeError(`ck(name, 
       const fileLane = (v) => { try { const j = JSON.parse(fs.readFileSync(RCS.at(v.dataDir).file, 'utf8')); const c = j && j.claims && j.claims[v.M]; return (c && c.lanes && c.lanes['plan:7d']) || null; } catch { return null; } };
       const memLane = (v) => { const c = RCS.at(v.dataDir).get(v.M); return (c && c.lanes && c.lanes['plan:7d']) || null; };
       // hold: 'land' (held, then let go), 'fail' (the write answers false), 'hang' (it never answers: the bound decides)
-      const lawA = async (E, { road = 'wall', hold = 'land' } = {}) => {
+      // THE GATE's OWN ANSWER is waited for, with a bound no loaded machine meets (record 3212: 1.5 s ran out at load 41 with the write let go
+      // and not back yet, and the scene went on beside a gate still under way); only the red that must never answer names a short one. A
+      // scene ends when its gate's capture has: `settled` in each finally
+      const answerOf = (gp, ms = 30000) => { let t = null; return Promise.race([gp, new Promise((res) => { t = setTimeout(() => res('no-answer'), ms); })]).finally(() => clearTimeout(t)); };
+      const settled = (gp) => (gp ? answerOf(gp.catch(() => null)) : null);
+      const lawA = async (E, { road = 'wall', hold = 'land', answerMs = 30000 } = {}) => {
         const v = world({ E, ...(hold === 'hang' ? { spendWaitMs: 60 } : {}) }); if (!v) return null;
         const st = RCS.at(v.dataDir), realP = st.persisted;
-        let letGo = null; const held = new Promise((res) => { letGo = res; });
+        let letGo = null, gp = null; const held = new Promise((res) => { letGo = res; });
         st.persisted = () => held.then((ok) => (ok ? realP() : false));
         try {
           let s = v.mk('s'), opts;
           if (road === 'wall') v.wall(s, v.X); else { s = stop(s, v.X, 1); opts = { personAsked: true }; }
           let answered = false;
-          const gp = v.capA(() => v.eng.beforeAutoResumeFire('s', s, opts)).then((g) => { answered = true; return g; });
+          gp = v.capA(() => v.eng.beforeAutoResumeFire('s', s, opts)).then((g) => { answered = true; return g; });
           for (let k = 0; k < 6; k++) await new Promise((res) => setImmediate(res));
           const inHold = { answered, on: v.on('s'), row: (rowOf(v) || {}).kind || null };
           if (hold === 'land') letGo(true); else if (hold === 'fail') letGo(false);
-          const g = await Promise.race([gp, new Promise((res) => setTimeout(() => res('no-answer'), 1500))]);
+          const g = await answerOf(gp, answerMs);
           await realP();   // the gap: the gate answered, nothing handed yet — what a restart reads now is the FILE
           const f = fileLane(v), m = memLane(v);
           const out = { inHold, gate: g, fileTried: !!(f && Number(f.triedAt) > 0), memTried: !!(m && Number(m.triedAt) > 0), row: rowOf(v), on: v.on('s'), notDurable: v.said('notDurable') };
           if (g === true) { const fresh = world({ E, reuse: v }); const t = fresh.mk('t'); fresh.wall(t, fresh.X); out.second = fresh.proofArms('t').length; }
           return out;
-        } finally { st.persisted = realP; letGo(false); }
+        } finally { st.persisted = realP; letGo(false); await settled(gp); }
       };
       // THE RED: the cure's order (8/n) — the gate answers at once, the spent fact laid only at the delivery
       const handFirst = engRed('hand-before-the-disk', [
@@ -1115,7 +1123,7 @@ const ck = (n, c) => { if (typeof n !== 'string') throw new TypeError(`ck(name, 
         !!wh && wh.gate === false && !!wh.row && wh.row.kind === 'not-run' && wh.row.why === 'not-durable' && !wh.memTried);
       if (POOL_MARK_PROOF_AXIS) {   // the bound's own red: the write awaited with no bound — the gate never answers (1.5 s of the twin's time)
         const noBound = engRed('spent-fact-unbounded', [['const r = await Promise.race([Promise.resolve(st.persisted()), bound]);', 'const r = await Promise.resolve(st.persisted());   /* RED: no bound */']]);
-        const whR = noBound ? await lawA(noBound, { hold: 'hang' }) : null;
+        const whR = noBound ? await lawA(noBound, { hold: 'hang', answerMs: 1500 }) : null;
         ck(`mark proof RED (r8941 (1), the write awaited with no bound): a write that never answers leaves the gate unanswered (${J(whR)})`, !!whR && whR.gate === 'no-answer');
       }
       }
@@ -1171,16 +1179,16 @@ const ck = (n, c) => { if (typeof n !== 'string') throw new TypeError(`ck(name, 
       const rePress = async (E, when) => {
         const v = world({ E }); if (!v) return null;
         const st = RCS.at(v.dataDir), realP = st.persisted;
-        let letGo = null; const held = new Promise((res) => { letGo = res; });
+        let letGo = null, gp = null; const held = new Promise((res) => { letGo = res; });
         st.persisted = () => held.then((ok) => (ok ? realP() : false));
         try {
           const s = v.mk('s'); v.wall(s, v.X);
-          const gp = v.capA(() => v.eng.beforeAutoResumeFire('s', s));
+          gp = v.capA(() => v.eng.beforeAutoResumeFire('s', s));
           for (let k = 0; k < 6; k++) await new Promise((res) => setImmediate(res));
           const again = async () => { const raw = JSON.parse(fs.readFileSync(path.join(v.cacheDir, v.M + '.json'), 'utf8')); await new Promise((res) => setTimeout(res, 2)); const c2 = st.claim(v.M, ['plan:7d'], raw); return c2.ok ? ((v.cap(() => v.eng.claimPressTest(v.M, c2.lanes, { pressed: 'p2' })) || {}).code || null) : 'claim:' + c2.code; };
           let answer = when === 'held' ? await again() : null;
           letGo(true);
-          const g = await Promise.race([gp, new Promise((res) => setTimeout(() => res('no-answer'), 1500))]);
+          const g = await answerOf(gp);
           if (g === true) v.cap(() => v.eng.markProofDelivered('s', true));   // auto-resume's delivery answer: the continue was handed
           if (when === 'handed') answer = await again();
           await realP();
@@ -1188,7 +1196,7 @@ const ck = (n, c) => { if (typeof n !== 'string') throw new TypeError(`ck(name, 
           const out = { when, answer, gate: g, fileTried: !!(f && Number(f.triedAt) > 0) };
           const fresh = world({ E, reuse: v }); const t = fresh.mk('t'); fresh.wall(t, fresh.X); out.second = fresh.proofArms('t').length;
           return out;
-        } finally { st.persisted = realP; letGo(false); }
+        } finally { st.persisted = realP; letGo(false); await settled(gp); }
       };
       const outUnheard = engRed('spend-out-unheard', [['try { resetClaimsStore().setSpendOut((key) => markProofSpendOutLanes(key)); } catch { }', '/* RED: the store hears no try out */']]);
       const rpH = await rePress(engReal, 'held'), rpHR = outUnheard ? await rePress(outUnheard, 'held') : null;
@@ -1223,20 +1231,20 @@ const ck = (n, c) => { if (typeof n !== 'string') throw new TypeError(`ck(name, 
       const pinWait = async (E) => {
         const v = world({ E }); if (!v) return null;
         const st = RCS.at(v.dataDir), realP = st.persisted;
-        let letGo = null; const held = new Promise((res) => { letGo = res; });
+        let letGo = null, gp = null; const held = new Promise((res) => { letGo = res; });
         st.persisted = () => held.then((ok) => (ok ? realP() : false));
         try {
           const s = v.mk('s'); v.wall(s, v.X);
           const placed = v.on('s');
-          const gp = v.capA(() => v.eng.beforeAutoResumeFire('s', s));
+          gp = v.capA(() => v.eng.beforeAutoResumeFire('s', s));
           for (let k = 0; k < 6; k++) await new Promise((res) => setImmediate(res));
           s._poolPin = { memberId: v.X, at: Date.now() }; v.realLink(v.P, 's', v.X);   // the person pins it to Work in the wait, its link with it
           letGo(true);
-          const g = await Promise.race([gp, new Promise((res) => setTimeout(() => res('no-answer'), 1500))]);
+          const g = await answerOf(gp);
           await realP();
           const m = memLane(v);
           return { placed, gate: g, memTried: !!(m && Number(m.triedAt) > 0), row: rowOf(v), on: v.on('s') };
-        } finally { st.persisted = realP; letGo(false); }
+        } finally { st.persisted = realP; letGo(false); await settled(gp); }
       };
       const notAgain = engRed('gate-not-asked-again', [['  { const s2 = activeSessions.get(id) || mp.sess || null, again = s2 ? markProofLandsStill(s2, mp) : null;', '  { const s2 = null, again = null;   /* RED: the gate not asked again after its wait */']]);
       const pw2 = await pinWait(engReal), pw2R = notAgain ? await pinWait(notAgain) : null;
@@ -2204,5 +2212,5 @@ const ck = (n, c) => { if (typeof n !== 'string') throw new TypeError(`ck(name, 
   for (const r of copiesCensus(MPM.files, MPM.dir, path.resolve('.'), { minCopies: POOL_MARK_PROOF_AXIS ? 109 : 66, label: 'mark proof: ' })) ck(r.name, r.pass);
 }
 
-console.log(fail ? `${fail} FAILED (${pass} passed)` : `ALL PASS (${pass})`);
+print(fail ? `${fail} FAILED (${pass} passed)` : `ALL PASS (${pass})`);
 process.exit(fail ? 1 : 0);
