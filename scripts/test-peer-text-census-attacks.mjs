@@ -866,9 +866,9 @@ const PRINTS = {
     'r.nextTurn': 'judged:msgSendAnswer — the next-turn names the woke line prints (wokeLine\'s return, reached through `w`)',
     // B-0ec4: `withdraw` — the sender's own messages and what became of each receiver's copy; the send's count of them
     'r.messages': 'judged:msgWithdrawAnswer — the rows (m.* / d.*)', 'm.at': `${V}:an instant`, 'm.text': 'judged:msgWithdrawAnswer — the caller\'s own message, one line piece', 'm.ref': 'judged:msgWithdrawAnswer — the message number the caller named (msgName)', 'm.unknown': `${V}:a flag`, 'm.of': 'judged:msgWithdrawAnswer — the receivers\' rows (d.*)',
-    'd.name': 'judged:msgWithdrawAnswer — a receiver\'s name (msgName)', 'd.state': `${V}:taken-back / asked / too-late`, 'd.why': `${V}:TAKE_BACK_NO, looked up in this CLI's own words`, 'd.at': `${V}:an instant`, 'd.maybe': `${V}:a flag`, 'x.maybe': `${V}:a flag (its program ended first)`,
+    'd.name': 'judged:msgWithdrawAnswer — a receiver\'s name (msgName)', 'd.state': `${V}:taken-back / asked / too-late`, 'd.why': `${V}:TAKE_BACK_NO, looked up in this CLI's own words`, 'd.at': `${V}:an instant`, 'd.maybe': `${V}:a flag`, 'x.maybe': `${V}:a flag (its program ended first)`, 'rows[].maybe': `${V}:the same flag of the one row (x.maybe)`,
     'r.latest.at': `${V}:an instant`, 'r.latest.text': 'judged:msgWithdrawAnswer — one line piece', 'r.latest.of': 'judged:msgWithdrawAnswer — its receivers\' rows',
-    'taken': `${V}:a count`, 'asked': `${V}:a count`, 'unsure': `${V}:a count`, 'r.older': `${V}:a count`, 'r.yourUnread': `${V}:a count of the caller's own unread messages`,
+    'taken': `${V}:a count`, 'asked': `${V}:a count`, 'unsure': `${V}:a count`, 'r.older': `${V}:a count`, 'r.yourUnread': `${V}:a count of the caller's own unread messages`, 'r.yourUnreadMore': `${V}:a flag (the look that counted them was full)`,
     // lane queued-is-not-woke (law 1): the queued wake and the claude hand-in — msgSendAnswer's own rows
     'r.queued': 'judged:msgSendAnswer — the queued rows: each name msgName, `since` an instant', 'r.intoTurn': 'judged:msgSendAnswer — the hand-in names (msgNames)',
     'into.size': `${V}:a count of the hand-in names`, 'x.since': `${V}:an instant (a queued row\'s running turn — msgSendAnswer / msgDeliveryRows)`, 'wk.since': `${V}:an instant (dispatchRecord: the worker\'s running turn)`,

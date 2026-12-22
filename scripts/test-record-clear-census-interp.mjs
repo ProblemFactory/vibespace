@@ -454,6 +454,7 @@ const I_RECV = {
   'src/browser-takeover-request.js|rec': ['takeover request', 'a takeover request (lane browser-takeover-queue) — its own store (data/browser-takeovers.json), not one of the five kinds a clear reaches: the agent\'s words answered back to the agent'],
   'src/lib/browser-takeover-queue.js|req': ['takeover request', 'a takeover request a «Waiting for you» row / the Reply dialog draws (lane browser-takeover-queue) — the request store\'s record, never a For-you item\'s words'],
   'src/agent-routes/status.js|s': ['session', 'the filing session\'s own name (a For-you item\'s label)'],
+  'src/agent-routes.js|err': ['error', 'B-0ec4: the Error a take-back of an agent\'s own message threw — its CODE, else its class NAME, else «an error», in the 500 the agent reads; never its message (it can hold a path)'],
   'src/agent-routes.js|req.body': ['activity', 'the agent\'s OWN Activity note (vibespace-task progress) — the record itself'],
   'src/agentd/agentd.js|msg': ['carrier', 'the delivered text of the device\'s peer-post op (the ladder\'s rung ③)'],
   'src/jobs.js|job': ['job', 'the Background Work record'],

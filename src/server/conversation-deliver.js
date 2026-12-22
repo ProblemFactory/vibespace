@@ -876,7 +876,7 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
       let out = null;
       for (const fn of judges) {
         let r = null;
-        try { r = fn({ ...x, ...(out || {}) }); } catch (err) { log('[deliver] a judge of a parked delivery threw:', err && err.message); r = typeof x.text !== 'string' && x.cardText ? { cardText: null } : null; }
+        try { r = fn({ ...x, ...(out || {}) }, { parked: true }); } catch (e) { log(`[deliver] a judge of a parked delivery threw (${(e && (e.code || e.name)) || 'an error'})`); r = typeof x.text !== 'string' && x.cardText ? { cardText: null } : null; }
         if (!r || typeof r !== 'object') continue;
         if (r.keep === true) keep = true;
         for (const id of Array.isArray(r.jobIds) ? r.jobIds : []) jobIds.add(String(id));
@@ -896,13 +896,15 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
   }
   /** …asked once, of every judge there is, for every entry that came from a file: at the lift of its hold, and at the first attempt of its
    *  conversation after a start (the stores that judge are made after this one). One a judge cannot say anything about yet is asked again at
-   *  the next attempt; nothing waits for the answer */
-  const fromFile = new WeakMap();   // entry → how many judges were asked
-  const askFiled = (e) => { const n = judges.length; if (!n || !fromFile.has(e) || fromFile.get(e) === n) return false; const v = judgeParked(e); if (!v.keep) fromFile.set(e, n); return v.any; };
+   *  the next attempt, and so is one that was parked at such a moment (`askLater`); nothing waits for the answer */
+  const toAsk = new WeakMap();   // entry → how many judges were asked (none here = nothing to ask)
+  const askLater = (e) => { toAsk.set(e, 0); };
+  const askOf = (from, to) => { if (toAsk.has(from) && toAsk.get(from) !== judges.length) askLater(to); };   // …and one that folds into another leaves its question with the wake that holds its words now
+  const askFiled = (e) => { const n = judges.length; if (!n || !toAsk.has(e) || toAsk.get(e) === n) return false; const v = judgeParked(e); if (!v.keep) toAsk.set(e, n); return v.any; };
   function askParked(cid) {
     let n = 0;
     for (const e of retry[cid] || []) if (e && askFiled(e)) n++;
-    if (n) { log(`[deliver] ${cid}: ${n} parked deliver${n === 1 ? 'y' : 'ies'} of a file named a cleared record — kept as the cleared sentence`); handRetry(); stashChanged(cid); }
+    if (n) { log(`[deliver] ${cid}: ${n} parked deliver${n === 1 ? 'y' : 'ies'} named a cleared record — kept as the cleared sentence`); handRetry(); stashChanged(cid); }
   }
   /** A READ of one conversation's held entries (2026-09-27 verify: the
    *  channels engine's boot reconcile asks whether a receipt is still
@@ -1215,7 +1217,7 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
     return hit.length;
   }
   function adoptRetryDoc(doc) {
-    for (const q of Object.values(doc || {})) if (Array.isArray(q)) for (const e of q) if (e && typeof e === 'object') { listUnchecked.add(e); fromFile.set(e, 0); }   // r10072 (1): looked at once against the list; B-0ec4 unit 2: …and asked once of the clears
+    for (const q of Object.values(doc || {})) if (Array.isArray(q)) for (const e of q) if (e && typeof e === 'object') { listUnchecked.add(e); askLater(e); }   // r10072 (1): looked at once against the list; B-0ec4 unit 2: …and asked once of the clears
     const notes = [];
     let waitedOut = 0;
     for (const [cid, q] of Object.entries(doc)) {
@@ -1326,6 +1328,7 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
         const keep = [];
         for (const e of q) {
           if (isEnded(e)) for (const s of lateOf(cid)) onStart(s, withRiders(e), false);   // B-0ec4: a start past the line's bound hands over for this one too (it holds the claim: one in the line may be turned away by it)
+          if (isEnded(e) && live) askOf(e, live);   // B-0ec4 unit 2
           if (isEnded(e) && live && live.withdrawn) { takeOverStart(live, withRiders(e)); log(`[deliver] ${cid}: the held file's wake owed to the ended conversation (${e.id}) takes over ${live.id}, the resume of a message taken back`); continue; }   // …and so does the one in the line whose own message was taken back
           if (isEnded(e) && (live || settled === 'delivered' || settled === 'running')) {
             if (live) { const f = withRiders(e); for (const x of f.senders || []) if (!live.senders.includes(x)) live.senders.push(x); live.reasons = { ...reasonsOf(f), ...reasonsOf(live) }; live.producers = mergeProducers(live, f); live.metas = [...metasOf(f), ...metasOf(live)].slice(-ENDED_METAS); live.deliveries = (Number(live.deliveries) || 1) + (Number(f.deliveries) || 1); }
@@ -1559,7 +1562,7 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
     const e = { id: `rt-${now.toString(36)}-${retryRun}-${++retrySeq}`, cid, text, fromName: opts.fromName || null, cardText: opts.cardText || null, kind, ...(opts.group ? { group: opts.group } : {}), spendReason, producer: (opts.retry && opts.retry.producer) || null, meta: (opts.retry && opts.retry.meta) || null,
       charged: charged ? { reason: charged.reason, identity: charged.identity ? { key: charged.identity.key, name: charged.identity.name || charged.identity.key } : null, hold: charged.hold || null, holdAt: now } : null,
       firstAt: now, attempts: [attempt], nextAt: now + RETRY_STEPS_MS[0], retries: 0, ...(waitsLift ? { waitsLift } : {}) };   // B-ef83 unit 1's cure: a held first try's mark rides the write that parks it
-    judgeParked(e);   // B-0ec4 unit 2: a clear made while its frame was on the wire found it nowhere
+    if (judgeParked(e).keep) askLater(e);   // B-0ec4 unit 2: a clear made while its frame was on the wire found it nowhere
     retryQueue(cid).push(e);
     writeRetryNow();
     scheduleRetry();
@@ -1790,10 +1793,11 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
     rereadRetry();   // B-f276's remainder: a HELD park's file read again at the park's own road (no-op when it reads)
     if (hostsHeld() && !localSessionFor(cid) && ownerHostOf(cid)) return { parked: false, live: true, held: true };   // B-95fc U1: a held list makes only a REMOTE owner «unknown» — nothing parked for it (round w00h341sv: a conversation the index calls LOCAL is parked as before)
     const delivery = { producer, spendReason, kind, fromName, cardText: cardText ? String(cardText).slice(0, 2000) : null, sender, meta: meta ? { ...meta } : null };
-    if (judgeParked(delivery).any) { ({ fromName, cardText } = delivery); if (meta && meta.jobId) reason = ''; }   // B-0ec4 unit 2: words written before a clear that came while this was on its way here
+    const judged = judgeParked(delivery), holds = (e) => { if (judged.keep) askLater(e); };   // B-0ec4 unit 2: words written before a clear that came while this was on its way here; a judge that cannot say yet is asked again of the wake that holds them
+    if (judged.any) { ({ fromName, cardText } = delivery); if (meta && meta.jobId) reason = ''; }
     meta = delivery.meta;
     const same = (retry[cid] || []).find(isEnded), live = liveForWake(cid), own = same && !same.withdrawn ? same : null;
-    for (const e of startsOf(cid)) if (live || e !== own) onStart(e, delivery);   // B-0ec4: a start that runs hands this one's words over too (its own entry takes it below)
+    for (const e of startsOf(cid)) if (live || e !== own) { onStart(e, delivery); holds(e); }   // B-0ec4: a start that runs hands this one's words over too (its own entry takes it below)
     if (live) return { parked: false, live: true };   // B-95fc U1: a remote conversation its machine said ended is not «live»
     if (same && !own) {   // B-0ec4: its start runs and the message it was for was taken back — the start is this delivery's now
       log(`[deliver] ${cid}: ended — owed ONE wake (${same.id}, ${producer} under ${spendReason}): it takes over the resume of a message taken back`);
@@ -1809,7 +1813,7 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
       same.producers = mergeProducers(same, { producer });
       if (meta) same.metas = [...metasOf(same), meta].slice(-ENDED_METAS);
       if (!same.cardText && cardText) { same.cardText = String(cardText).slice(0, 2000); same.fromName = fromName || same.fromName; }
-      same.deliveries = (Number(same.deliveries) || 1) + 1;
+      same.deliveries = (Number(same.deliveries) || 1) + 1; holds(same);
       if (same.waitsHeld && same.waitsHeld.kept) { liftHeld(same); scheduleRetry(); }   // B-f276 1a: new words — the kept-only wait ends
       handRetry();
       log(`[deliver] ${cid}: another delivery for the ended conversation rides the wake it is already owed (${same.id}${same.inflight ? ', in the resume line' : ''})`);
@@ -1817,6 +1821,7 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
     }
     const now = clock.now();
     const e = { id: `rt-${now.toString(36)}-${retryRun}-${++retrySeq}`, cid, text: null, fromName, cardText: cardText ? String(cardText).slice(0, 2000) : null, kind, spendReason, producer, producers: [producer], key: null, meta, metas: meta ? [meta] : [], senders: sender ? [sender] : [], held: { why: 'ended', reason: String(reason || '').slice(0, 200) }, charged: null, firstAt: now, nextAt: now, attempts: [], deliveries: 1 , ...(away ? { away } : {}) };
+    holds(e);
     retryQueue(cid).push(e);
     writeRetryNow();
     scheduleRetry();
@@ -1923,7 +1928,7 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
     if (!ends.length) return;
     if (!endedHook) return;   // the line is not wired yet (the boot): registerEndedWake schedules the attempt again
     const [e, ...twins] = own ? [own, ...ends.filter((x) => x !== own)] : ends;
-    for (const t of twins) { for (const x of t.senders) if (!e.senders.includes(x)) e.senders.push(x); e.reasons = { ...reasonsOf(t), ...reasonsOf(e) }; e.producers = mergeProducers(e, t); e.metas = [...metasOf(e), ...metasOf(t)].slice(-ENDED_METAS); if (!e.cardText && t.cardText) { e.cardText = t.cardText; e.fromName = t.fromName || e.fromName; } e.deliveries = (Number(e.deliveries) || 1) + (Number(t.deliveries) || 1); if (Array.isArray(t.riders)) e.riders = [...(Array.isArray(e.riders) ? e.riders : []), ...t.riders].slice(-ENDED_METAS); removeRetry(t); }
+    for (const t of twins) { for (const x of t.senders) if (!e.senders.includes(x)) e.senders.push(x); e.reasons = { ...reasonsOf(t), ...reasonsOf(e) }; e.producers = mergeProducers(e, t); e.metas = [...metasOf(e), ...metasOf(t)].slice(-ENDED_METAS); if (!e.cardText && t.cardText) { e.cardText = t.cardText; e.fromName = t.fromName || e.fromName; } e.deliveries = (Number(e.deliveries) || 1) + (Number(t.deliveries) || 1); if (Array.isArray(t.riders)) e.riders = [...(Array.isArray(e.riders) ? e.riders : []), ...t.riders].slice(-ENDED_METAS); askOf(t, e); removeRetry(t); }
     // r10846 L2: BOUNDED, AND THE END IS TRUE — the producers told what the window says since the last miss (never «running»)
     if (e.resumedAs && resumedSpent(e.resumedAs, e)) { const m = e.resumedAs; endEnded(e, { outcome: 'failed', code: 'stamp-not-landed', why: resumedEndWhy(m, e), sessionId: m.sessionId }); return; }
     e.inflight = clock.now();

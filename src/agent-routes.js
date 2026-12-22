@@ -140,7 +140,7 @@ const taskShowAnswer = (t, openSorted) => ({ id: t.id, title: taskLine(t.title),
 // lane task-group-context: + every Context-table row's files (`rows`) — a stepped-down row's line points here
 const contextIndexAnswer = (ix) => ({ dir: ix.dir == null ? null : taskLine(ix.dir), files: (ix.files || []).map((f) => ({ path: taskLine(f.path), size: Number(f.size) || 0 })), rows: (ix.rows || []).map((r) => ({ path: taskLine(r.path), note: taskLine(r.note || ''), files: (r.files || []).map((f) => ({ path: taskLine(f.path), size: Number(f.size) || 0 })) })) });
 const taskGroupBrief = (t) => ({ id: t.id, title: taskLine(t.title), archived: !!t.archived, contextDir: t.contextDir ? taskLine(t.contextDir) : null, sessions: (t.sessions || []).length });   // verify r5 F2: a manager's context-dir path is its words too (group-list prints it)
-const msgSendAnswer = (r) => ({ posted: true, group: { id: r.group.id, name: msgName(r.group.name), pair: !!r.group.pair }, pairCreated: !!r.pairCreated, woke: msgNames(r.woke), refused: msgRefusals(r.refused), nextTurn: msgNames(r.later), ...(r.message && typeof r.message.text === 'string' ? { chars: cliText.chars(r.message.text) } : {}), ...(Number.isInteger(r.scrubbed) && r.scrubbed > 0 ? { scrubbed: r.scrubbed } : {}), ...(Array.isArray(r.masked) && r.masked.length ? { masked: r.masked.slice(0, 8).map((x) => msgName(String(x).slice(0, 60))), ...(r.masked.length > 8 ? { maskedMore: true } : {}) } : {}), queued: (r.queued || []).map((w) => ({ name: msgName(w && w.name), since: w && Number.isFinite(w.since) ? w.since : null })), intoTurn: msgNames((r.woke || []).filter((w) => w && w.intoTurn)), ...(r.jump ? { jump: jumpAnswer(r.jump) } : {}), ...(Number.isInteger(r.yourUnread) ? { yourUnread: r.yourUnread } : {}) });   // queued / intoTurn: lane queued-is-not-woke (law 1)
+const msgSendAnswer = (r) => ({ posted: true, group: { id: r.group.id, name: msgName(r.group.name), pair: !!r.group.pair }, pairCreated: !!r.pairCreated, woke: msgNames(r.woke), refused: msgRefusals(r.refused), nextTurn: msgNames(r.later), ...(r.message && typeof r.message.text === 'string' ? { chars: cliText.chars(r.message.text) } : {}), ...(Number.isInteger(r.scrubbed) && r.scrubbed > 0 ? { scrubbed: r.scrubbed } : {}), ...(Array.isArray(r.masked) && r.masked.length ? { masked: r.masked.slice(0, 8).map((x) => msgName(String(x).slice(0, 60))), ...(r.masked.length > 8 ? { maskedMore: true } : {}) } : {}), queued: (r.queued || []).map((w) => ({ name: msgName(w && w.name), since: w && Number.isFinite(w.since) ? w.since : null })), intoTurn: msgNames((r.woke || []).filter((w) => w && w.intoTurn)), ...(r.jump ? { jump: jumpAnswer(r.jump) } : {}), ...(Number.isInteger(r.yourUnread) ? { yourUnread: r.yourUnread, ...(r.yourUnreadMore ? { yourUnreadMore: true } : {}) } : {}) });   // queued / intoTurn: lane queued-is-not-woke (law 1)
 // B-60a0 (主开发 r12131): the jump's outcome as the ladder answered it — its level, what became of it, and a refusal's code (no name in it)
 const JUMP_OUTCOMES = Object.freeze(['ran', 'into-turn', 'handed', 'waits', 'owed', 'not-woken', 'refused']);   // B-60a0 U2: handed — the target's running wrapper took the level
 const jumpAnswer = (j) => ({ level: String(j.level), outcome: JUMP_OUTCOMES.includes(j.outcome) ? j.outcome : 'refused', ...(j.code ? { code: String(j.code).slice(0, 40) } : {}), ...(typeof j.handed === 'boolean' ? { handed: j.handed } : {}) });
@@ -2167,9 +2167,9 @@ app.post('/api/agent/msg/send', async (req, res) => {
     if (!r || !r.ok) return groupAnswer(res, r);
     _msgRate.set(floorKey, { ts: Date.now(), h: _msgDigest(text), ...(r.message ? { gid: r.group.id, rec: { vendorId: r.message.vendorId, at: r.message.at, author: { id: myCid } } } : {}) });   // …with the message it stands for (its id, never its words)
     if (_msgRate.size > 500) { const cut = Date.now() - 600000; for (const [k, v] of _msgRate) if (v.ts < cut) _msgRate.delete(k); }
-    // B-0ec4 unit 2: two or more of the caller's own messages wait there unread — the count is said, with the verb that takes them back
+    // B-0ec4 unit 2: two or more of the caller's own messages wait there and nobody has read them — the count is said, with the verb that takes just these back
     // (a job is not told: it may not withdraw)
-    try { const n = !who.job && typeof ge.ownUnread === 'function' ? await within(ge.ownUnread(r.group.id, myCid), OWN_UNREAD_WAIT_MS, 0) : 0; if (n >= 2) r = { ...r, yourUnread: n }; } catch { }
+    try { const own = !who.job && typeof ge.ownUnread === 'function' ? await within(ge.ownUnread(r.group.id, myCid), OWN_UNREAD_WAIT_MS, null) : null; if (own && own.n >= 2) r = { ...r, yourUnread: own.n, yourUnreadMore: own.more === true }; } catch { }
     if (handItems.length) return res.json(withWaiting(ge, myCid, { ...msgSendAnswer(r), handover: handoverAfterSend({ ge, r, tgt, myCid, s, items: handItems }) }));
     return res.json(withWaiting(ge, myCid, msgSendAnswer(r)));   // verify r2 (lane peer-census): every name in the echo through the belt (the door)
   }
@@ -2298,7 +2298,7 @@ app.post('/api/agent/msg/withdraw', async (req, res) => {
   if (ids !== undefined && !(Array.isArray(ids) && ids.length > 0 && ids.length <= 200 && ids.every((x) => (typeof x === 'string' && x.trim()) || Number.isFinite(x)))) return res.status(400).json({ error: 'ids is a list of 1 to 200 message numbers — nothing was taken back', code: 'bad-request' });
   let r;
   try { r = await c.ge.takeBack({ by: c.cid, to, ids: ids === undefined ? null : ids.map((x) => String(x).trim()) }); }
-  catch (e) { return res.status(500).json({ error: 'the take-back failed: ' + e.message }); }
+  catch (err) { return res.status(500).json({ error: `the take-back failed (${(err && (err.code || err.name)) || 'an error'})` }); }
   if (!r || !r.ok) return groupAnswer(res, r);
   res.json(withWaiting(c.ge, c.cid, msgWithdrawAnswer(r)));
 });

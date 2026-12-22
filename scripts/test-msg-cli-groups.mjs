@@ -252,7 +252,7 @@ const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
     const answer = (messages, extra = {}) => { override = (key) => (key === 'POST /api/agent/msg/withdraw' ? { status: 200, body: { ok: true, group: { id: 'g-0000ffff', name: 'alpha & beta', pair: true }, messages, ...extra } } : null); };
     answer([{ at: 7, text: 'the old order', of: [{ name: 'beta', state: 'taken-back', at }] }, { at: 8, text: 'the older one', of: [{ name: 'beta', state: 'too-late', why: 'read', at }] }]);
     r = await run(['withdraw', 'beta']);
-    ok(r.code === 0 && last().method === 'POST' && last().path === '/api/agent/msg/withdraw' && gateOf(same(last().body, { to: 'beta' })) && last().auth === 'Bearer vsst_cli', 'withdraw <agent> ⇒ POST /withdraw {to} with the session bearer — no list of messages means every unread one', JSON.stringify(last()));
+    ok(r.code === 0 && last().method === 'POST' && last().path === '/api/agent/msg/withdraw' && gateOf(same(last().body, { to: 'beta' })) && last().auth === 'Bearer vsst_cli', 'withdraw <agent> ⇒ POST /withdraw {to} with the session bearer — no list of messages names none: what nobody has read yet', JSON.stringify(last()));
     ok(gateOf(/"alpha & beta" \(g-0000ffff\): 1 message taken back\n/.test(r.out)) && gateOf(r.out.includes('- [7] the old order — taken back from beta\n')) && gateOf(r.out.includes('- [8] the older one — too late for beta: read already 03:20Z\n')) && verdictOf(/nobody is woken for it; a wake you already paid for stays paid/.test(r.out)), 'one line a message with what became of it, the count at the head, and that nothing is given back', r.out);
     r = await run(['withdraw', 'api', '7', '8']);
     ok(verdictOf(same(last().body, { to: 'api', ids: ['7', '8'] })), 'withdraw <group> <message>… ⇒ {to, ids}: the numbers `read` prints in brackets', JSON.stringify(last().body));
@@ -267,6 +267,9 @@ const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
     const noOlder = !/older of yours/.test(r.out); answer([{ at: 7, text: 'one of many', of: [{ name: 'beta', state: 'taken-back', at }] }], { older: 3 });
     r = await run(['withdraw', 'beta']);
     ok(r.code === 0 && noOlder && gateOf(r.out.includes('  3 older of yours still wait there — run it again for them, or name them by number\n')), 'more waited than one call takes: how many are left is said, with what to do; without them no such line', r.out);
+    answer([{ at: 7, text: 'one that stays', of: [{ name: 'beta', state: 'too-late', why: 'on-its-way' }] }], { older: 3 });
+    r = await run(['withdraw', 'beta']);
+    ok(r.code === 0 && gateOf(r.out.includes('  3 older of yours still wait there — name them by number\n')) && !/run it again/.test(r.out), '…a call that took nothing back would meet the same ones again: it says to name the older ones by number, never to run it again', r.out);
     answer([{ at: null, text: '', unknown: true, ref: '999', of: [] }, { at: 9, text: 'asked for', of: [{ name: 'beta', state: 'asked' }, { name: 'gamma', state: 'taken-back', at, maybe: true }] }]);
     r = await run(['withdraw', 'api', '999', '9']);
     ok(gateOf(r.out.includes('- [999] is none of your messages there')) && gateOf(/asked back from beta's queue, no answer yet — vibespace-msg read g-0000ffff/.test(r.out)) && gateOf(/taken back from gamma \(it had gone out once — it may have read it\)/.test(r.out)) && verdictOf(/1 message taken back \(1 may have been read\) · 1 message asked back/.test(r.out)), 'a number that names no message of the caller, a copy asked back with no answer yet, and one nobody can vouch for: each said', r.out);
@@ -275,7 +278,14 @@ const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
     ok(gateOf(r.out.includes('taken back from beta before 03:20Z (it may have read it) · taken back from gamma before 03:20Z\n')), 'one taken back earlier that nobody could vouch for is not said as certain the second time', r.out);
     answer([], { latest: { at: 12, text: 'the newest', of: [{ name: 'beta', state: 'handed', at }] } });
     r = await run(['withdraw', 'beta']);
-    ok(r.code === 0 && gateOf(/nothing of yours waits unread in "alpha & beta"/.test(r.out)) && verdictOf(/your newest message there: \[12\] the newest — read by beta 03:20Z/.test(r.out)), 'nothing waiting: said, with what became of the newest one', r.out);
+    ok(r.code === 0 && gateOf(r.out.includes('no message of yours waits in "alpha & beta" (g-0000ffff) that nobody has read yet — one that some have read is taken back from the others by its number\n')) && verdictOf(/your newest message there: \[12\] the newest — read by beta 03:20Z/.test(r.out)), 'nothing waiting: said, with what became of the newest one', r.out);
+    answer([], { latest: { at: 12, text: 'the newest', of: [{ name: 'beta', state: 'waiting', at: null, maybe: true }] } }); const mayOne = (await run(['withdraw', 'beta'])).out;
+    answer([], { latest: { at: 12, text: 'the newest', of: [{ name: 'beta', state: 'waiting', at: null, maybe: true }, { name: 'gamma', state: 'handed', at }] } }); const mayTwo = (await run(['withdraw', 'beta'])).out;
+    ok(gateOf(mayOne.includes("the newest — waiting for beta's next turn — it may have read it\n")) && gateOf(mayTwo.includes('the newest — waiting: beta (it may have read it) · read: gamma 03:20Z\n')), 'the newest one went out once and nobody confirmed it: it waits, and may have been read — both are said', JSON.stringify([mayOne, mayTwo]));
+    const saysOf = async (...of) => { answer([], { latest: { at: 12, text: 'the newest', of } }); return ((await run(['withdraw', 'beta'])).out.split('the newest — ')[1] || '').trim(); }, may = { name: 'beta', maybe: true }, sure = { name: 'beta' };
+    const M = await saysOf({ ...may, state: 'muted' }), Mx = await saysOf({ ...sure, state: 'muted' }), E = await saysOf({ ...may, state: 'undeliverable', why: 'gone' }), Ex = await saysOf({ ...sure, state: 'undeliverable', why: 'gone' }), D = await saysOf({ ...may, state: 'undeliverable', why: 'dropped' }), L = await saysOf({ ...may, state: 'undeliverable', why: 'gone' }, { name: 'gamma', state: 'undeliverable', why: 'dropped', maybe: true });
+    ok(gateOf(M === 'beta is muted — it may have read it' && E === "beta's conversation is gone — it may have read it" && D === 'the copy for beta was dropped — it may have read it' && L.includes('gamma (it may have read it)') && L.includes('beta (it may have read it)')), 'one that may have been read is never told as not read in the same line: muted since, ended since, dropped since', JSON.stringify([M, E, D, L]));
+    ok(gateOf(Mx === 'beta is muted (never reads it)' && Ex === "not delivered — beta's conversation is gone"), 'CONTROL: the same rows without the doubt say it plainly', JSON.stringify([Mx, Ex]));
     override = (key) => (key === 'POST /api/agent/msg/withdraw' ? { status: 404, body: {} } : null);
     r = await run(['withdraw', 'beta']);
     ok(r.code === 1 && gateOf(/older than the verb «vibespace-msg withdraw» — nothing was taken back/.test(r.err)), 'a hub without the route: said by name, exit 1', r.err);
@@ -305,9 +315,11 @@ const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
       { at: 10, from: 'alpha', kind: 'message', text: 'four', delivery: [{ member: 'b', name: 'beta', state: 'taken-back', at, by: 'alpha', maybe: true }, { member: 'c', name: 'gamma', state: 'taken-back', at, by: 'alpha' }] }] } } : null);
     r = await run(['read', 'api']);
     ok(gateOf(r.out.includes('- [7] alpha: one — taken back from beta 03:20Z\n')) && gateOf(r.out.includes('- [8] alpha: two — taken back from beta 03:20Z — it may have read it\n')) && verdictOf(r.out.includes('- [9] alpha: three — read: gamma 03:20Z · taken back from: beta 03:20Z\n')) && verdictOf(r.out.includes('- [10] alpha: four — taken back from: beta 03:20Z (it may have read it), gamma 03:20Z\n')), 'read: a copy taken back is said, in a direct group and among others; one that may have been read says so in both', r.out);
-    const sent = (n) => { override = (key) => (key === 'POST /api/agent/msg/send' ? { status: 200, body: { posted: true, group: { id: 'g-0000ffff', name: 'alpha & beta', pair: true }, pairCreated: false, woke: [], refused: [], nextTurn: ['beta'], chars: 2, ...(n == null ? {} : { yourUnread: n }) } } : null); };
+    const sent = (n, more = false) => { override = (key) => (key === 'POST /api/agent/msg/send' ? { status: 200, body: { posted: true, group: { id: 'g-0000ffff', name: 'alpha & beta', pair: true }, pairCreated: false, woke: [], refused: [], nextTurn: ['beta'], chars: 2, ...(n == null ? {} : { yourUnread: n, ...(more ? { yourUnreadMore: true } : {}) }) } } : null); };
     sent(3); r = await run(['send', 'beta', 'hi']);
     ok(verdictOf(/3 of your messages wait there unread — no longer meant\? vibespace-msg withdraw g-0000ffff asks for them back and says what became of each/.test(r.out)), 'send: the count of the sender\'s own unread messages, with the verb, and no promise', r.out);
+    const exact = r.out; sent(100, true); r = await run(['send', 'beta', 'hi']);
+    ok(gateOf(r.out.includes('  at least 100 of your messages wait there unread — ')) && !/at least/.test(exact), 'a count whose look was full is said as «at least»; one that saw them all is not', r.out);
     sent(1); const one = await run(['send', 'beta', 'hi']); sent(null); const none = await run(['send', 'beta', 'hi']);
     ok(!/wait there unread/.test(one.out) && !/wait there unread/.test(none.out) && gateOf(/posted to/.test(one.out)), 'CONTROL: one message, or no count at all, says nothing', one.out);
     override = null;
@@ -315,6 +327,7 @@ const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
   r = await run(['help-me']);
   ok(gateOf(/group list/.test(r.out)) && gateOf(/ambiguous name is refused with the candidates/.test(r.out)) && verdictOf(/Inside a Background Work job: list \/ group list \/ read \/ send only/.test(r.out)), 'the usage names group list, the ambiguity rule and the job fence', r.out);
+  { const one = /naming no message takes back what nobody has read yet/i, flat = (s) => s.replace(/\s+/g, ' '); ok(gateOf(one.test(flat(r.out))) && gateOf(one.test(flat(fs.readFileSync(path.join(REPO, 'docs/agent/msg-manual.md'), 'utf-8')))) && ['docs/kb-features.md', 'docs/kb-api.md', 'docs/kb-file-structure.md'].every((f) => gateOf(one.test(flat(fs.readFileSync(path.join(REPO, f), 'utf-8'))))), 'the help, the manual and the kb say in one sentence which messages an ask that names none takes back'); }
 }
 srv.close();
 
@@ -660,13 +673,17 @@ console.log('§2 the routes over the REAL engine + store + ladder');
       const m1 = (await at('do the fourth thing')).pop(); await say('something else'); const again = (await say('do the fourth thing')).status; await c(W, 'vsst_P', { to: 'target', ids: [m1] });
       o.twice = `${again} ${(await say('do the fourth thing')).status}`;   // the older of two is gone; the newer waits
       const ofJob = await say('a word of the job', 'jbt_P'), ofSelf = await say('a word of its own'); o.jobTold = `${ofJob.status} ${ofJob.body.yourUnread === undefined} ${Number(ofSelf.body.yourUnread) >= 2}`;
-      if (hang) {   // the log that the count is read from hangs: «posted» is answered without it
-        let release = null; const order = []; cur = { ...ge, ownUnread: () => new Promise((r) => { release = r; }) };
-        const p = say('a word while the log hangs').then((x) => order.push(`${x.status} ${x.body.yourUnread || 'no count'}`));
+      if (hang) {   // the log that the count is read from hangs: «posted» is answered without it. The bound is read off the timer the route sets beside the ask (in the same step), and met by hand
+        let release = null, bound = null; const order = [], timer = globalThis.setTimeout;
+        cur = { ...ge, ownUnread: () => { globalThis.setTimeout = (fn, ms, ...with_) => { bound = { ms, meet: () => fn(...with_) }; globalThis.setTimeout = timer; return null; }; queueMicrotask(() => { globalThis.setTimeout = timer; }); return new Promise((r) => { release = r; }); } };
+        const p = say('a word while the log hangs').then((x) => order.push(`${x.status} ${x.body.yourUnread || 'no count'}`)), turns = async (n) => { for (let i = 0; i < n && !order.length; i++) await new Promise((r) => setImmediate(r)); };
         for (let i = 0; i < 20000 && !release; i++) await new Promise((r) => setImmediate(r)); if (!release) throw new Error('NOT FORMED: the count was never asked');
-        await Promise.race([p, new Promise((r) => setTimeout(r, 300))]); order.push('the log answers'); release(5); await p; cur = ge; o.hung = order.join(' · ');
+        await turns(50); order.push(bound ? `the bound of ${bound.ms} ms` : 'no bound'); if (bound) { const n = order.length; bound.meet(); for (let i = 0; i < 2000 && order.length === n; i++) await new Promise((r) => setImmediate(r)); }
+        order.push('the log answers'); release({ n: 5, more: false }); await p; cur = ge; o.hung = order.join(' · ');
       }
+      const look = async (more) => { cur = { ...ge, ownUnread: async () => ({ n: 3, more }) }; const x = (await say(`a word more, ${more}`)).body; cur = ge; return `${x.yourUnread}${x.yourUnreadMore === undefined ? '' : `/${x.yourUnreadMore}`}`; }; o.more = `${await look(true)} ${await look(false)}`;   // a look that was full says so on its way out
       o.quiet = posted.length === 0 && asked.length === 0;
+      const broke = []; for (const e of [Object.assign(new Error('EIO: /the/data/groups.json'), { code: 'E-LOG' }), new TypeError('of /the/data'), null]) { cur = { ...ge, takeBack: async () => { throw e; } }; const x = await c(W, 'vsst_P', { to: 'target' }); broke.push(`${x.status} ${x.body.error}`); } cur = ge; o.broke = broke.join(' · ');
       try { dl.flush(); } catch {}
       st.close();
       return o;
@@ -686,8 +703,9 @@ console.log('§2 the routes over the REAL engine + store + ladder');
     const src = fs.readFileSync(path.join(REPO, 'src/agent-routes.js'), 'utf-8');
     const cBody = await withdrawLeg(MW.load('src/agent-routes.js', editAnchor(src, 'c.ge.takeBack({ by: c.cid, to,', 'c.ge.takeBack({ by: req.body.by || c.cid, to,', 'src/agent-routes.js'), 'by-from-body'), 'withdraw-ctl-by');
     ok(/do the (first|second) thing:target=taken-back/.test(cBody.asOtherSaid), 'CONTROL: a route that reads the author from the body lets the target take the pilot\'s messages back', cBody.asOtherSaid);
-    const cAlways = await withdrawLeg(MW.load('src/agent-routes.js', editAnchor(src, 'if (n >= 2) r = { ...r, yourUnread: n };', 'r = { ...r, yourUnread: n };', 'src/agent-routes.js'), 'count-always'), 'withdraw-ctl-count');
+    const cAlways = await withdrawLeg(MW.load('src/agent-routes.js', editAnchor(editAnchor(src, 'if (own && own.n >= 2) r = {', 'if (own) r = {', 'src/agent-routes.js'), ', ...(r.yourUnreadMore ? { yourUnreadMore: true } : {})', '', 'src/agent-routes.js'), 'count-always'), 'withdraw-ctl-count');
     ok(cAlways.counts === '1,2,1', 'CONTROL: a route that always says the count says it at one', cAlways.counts);
+    ok(w.more === '3/true 3' && cAlways.more === '3 3', 'a look that was full reaches the sender beside the count, and only then — CONTROL (left out of the answer): «3» said of three or more', JSON.stringify([w.more, cAlways.more]));
     ok(w.belted === '200 true 200' && w.stands === 429 && w.later === '200 200', 'a text the belt changed on its way in, and a copy its queue gave back after the answer: the same text goes again; one that stands is not repeated', JSON.stringify([w.belted, w.stands, w.later]));
     ok(w.twice === '200 429', 'the older of two messages of the same words taken back: the newer still waits, and a third is not sent', w.twice);
     ok(w.jobTold === '200 true true', 'a job that sends is not told of the verb it may not run; its conversation is', w.jobTold);
@@ -695,10 +713,14 @@ console.log('§2 the routes over the REAL engine + store + ladder');
     ok(cFloor.resend === 429 && cFloor.belted === '200 true 429' && cFloor.later === '200 429', 'CONTROL: with the identical-text floor kept, the text taken back cannot be sent again', JSON.stringify([cFloor.resend, cFloor.belted, cFloor.later]));
     const cAny = await withdrawLeg(MW.load('src/agent-routes.js', editAnchor(src, 'ge.takenBackWhole(rate.gid, rate.rec) === true; }', 'Object.keys(ge.get(rate.gid).takenBack || {}).length > 0; }', 'src/agent-routes.js'), 'floor-any'), 'withdraw-ctl-any');
     ok(cAny.twice === '200 200', 'CONTROL: a floor that any take-back lifts sends the words a third time while the second still waits', cAny.twice);
-    const cJob = await withdrawLeg(MW.load('src/agent-routes.js', editAnchor(src, "const n = !who.job && typeof ge.ownUnread === 'function'", "const n = typeof ge.ownUnread === 'function'", 'src/agent-routes.js'), 'job-told'), 'withdraw-ctl-job');
+    const cJob = await withdrawLeg(MW.load('src/agent-routes.js', editAnchor(src, "const own = !who.job && typeof ge.ownUnread === 'function'", "const own = typeof ge.ownUnread === 'function'", 'src/agent-routes.js'), 'job-told'), 'withdraw-ctl-job');
     ok(cJob.jobTold === '200 false true', 'CONTROL: a route that does not ask who sends tells a job to run a verb it is refused', cJob.jobTold);
-    const hung = await withdrawLeg(MW.load('src/agent-routes.js', editAnchor(src, 'const OWN_UNREAD_WAIT_MS = 1000;', 'const OWN_UNREAD_WAIT_MS = 5;', 'src/agent-routes.js'), 'short-wait'), 'withdraw-hung', GE, true), cHung = await withdrawLeg(MW.load('src/agent-routes.js', editAnchor(src, 'await within(ge.ownUnread(r.group.id, myCid), OWN_UNREAD_WAIT_MS, 0)', 'await ge.ownUnread(r.group.id, myCid)', 'src/agent-routes.js'), 'waits-for-the-count'), 'withdraw-ctl-hung', GE, true);
-    ok(hung.hung === '200 no count · the log answers' && hung.counts === '0,2,0' && cHung.hung === 'the log answers · 200 5', 'a message that was posted is answered within the bound though the count beside it never comes (the bound is short here) — CONTROL (the count waited for): the sender hears nothing until the log answers, and would send it again', JSON.stringify([hung.hung, hung.counts, cHung.hung]));
+    const hung = await withdrawLeg(AR, 'withdraw-hung', GE, true), cHung = await withdrawLeg(MW.load('src/agent-routes.js', editAnchor(src, 'await within(ge.ownUnread(r.group.id, myCid), OWN_UNREAD_WAIT_MS, null)', 'await ge.ownUnread(r.group.id, myCid)', 'src/agent-routes.js'), 'waits-for-the-count'), 'withdraw-ctl-hung', GE, true);
+    ok(hung.hung === 'the bound of 1000 ms · 200 no count · the log answers' && cHung.hung === 'no bound · the log answers · 200 5', 'a message that was posted is answered at the bound, one second, though the count beside it never comes — CONTROL (the count waited for): the sender hears nothing until the log answers, and would send it again', JSON.stringify([hung.hung, cHung.hung]));
+    ok(w.broke === "500 the take-back failed (E-LOG) · 500 the take-back failed (TypeError) · 500 the take-back failed (an error)", 'an engine that fails: the agent hears the error\'s code, else its name, never its message', w.broke);
+    const FORK = "  const own = ownConversationIdOf(s);\n  return { job: null, cid: own.cid, cidWhy: own.why, s, id, myGroups: _myGroupIds(s, id) };";
+    const cFence = await withdrawLeg(MW.load('src/agent-routes.js', editAnchor(editAnchor(editAnchor(src, "  if (c.job) return res.status(403).json({ error: JOB_NO_WITHDRAW, code: 'job-token' });\n", '', 'src/agent-routes.js'), FORK, "  return { job: null, cid: s.claudeSessionId || s.backendSessionId || null, s, id, myGroups: _myGroupIds(s, id) };", 'src/agent-routes.js'), "the take-back failed (${(err && (err.code || err.name)) || 'an error'})", 'the take-back failed (${err && err.message})', 'src/agent-routes.js'), 'no-fence'), 'withdraw-ctl-fence');
+    ok(cFence.job.status === 200 && /do the (first|second) thing/.test(JSON.stringify(cFence.job.body)) && cFence.fork.status === 200 && /\/the\/data/.test(cFence.broke), 'CONTROLS (the job not asked; a fork\'s borrowed id taken; the error by its message): a job takes back what its conversation wrote, a fork passes for its parent, a path stands in the answer', JSON.stringify([cFence.job.status, cFence.fork.status, cFence.broke]));
     const cEmpty = await withdrawLeg(MW.load('src/agent-routes.js', editAnchor(src, 'ids.length > 0 && ids.length <= 200 &&', 'ids.length <= 200 &&', 'src/agent-routes.js'), 'empty-list'), 'withdraw-ctl-empty');
     ok(cEmpty.empty.status === 200, 'CONTROL: without the length check an empty list is taken as an ask', JSON.stringify(cEmpty.empty.body));
     const cSure = await withdrawLeg(MW.load('src/agent-routes.js', editAnchor(src, "...(d.by ? { by: msgName(d.by) } : {}), ...(d.maybe ? { maybe: true } : {}) })));", "...(d.by ? { by: msgName(d.by) } : {}) })));", 'src/agent-routes.js'), 'maybe-dropped'), 'withdraw-ctl-maybe');

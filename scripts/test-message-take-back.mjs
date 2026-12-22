@@ -203,7 +203,8 @@ await leg('② whose it is', async () => {
   const byOwner = await W.eng.takeBack({ by: G.OWNER, to: gid }), byZ = await W.eng.takeBack({ by: Z, to: gid });
   ok(byOwner.ok === false && byOwner.code === 'bad-member' && byZ.ok === false && W.state(gid, s.message) === 'waiting', 'never through the person\'s door, never by a conversation that is not in the group', { byOwner, byZ });
   await W.turnOf(B);
-  const r = await W.eng.takeBack({ by: A, to: gid });
+  const unnamed = await W.eng.takeBack({ by: A, to: gid }), stood = W.state(gid, s.message), r = await W.eng.takeBack({ by: A, to: gid, ids: [s.message.vendorId] });
+  ok(unnamed.messages.length === 0 && unnamed.latest.text === 'from alpha' && stood === 'waiting', 'beta has read it: an ask that names no message leaves it where it is, and says where that is', unnamed);
   ok(statesOf(r) === 'beta:too-late/read,xray:taken-back' && W.state(gid, s.message, B) === 'handed' && textsSeen(W, gid, B).includes('from alpha') && !textsSeen(W, gid, X).includes('from alpha') && W.state(gid, o.message) === 'waiting', 'in a group each receiver is judged alone: beta had read it — too late, by name — xray had not', statesOf(r));
   const again = await W.eng.takeBack({ by: A, to: gid, ids: [s.message.vendorId] });
   ok(statesOf(again) === 'beta:too-late/read,xray:too-late/already', 'asked twice: «already»', statesOf(again));
@@ -345,21 +346,62 @@ await leg('③ a post in flight', async () => {
 });
 
 await leg('③ the count a send says, and what became of the newest one', async () => {
+  const waiting = async (W, gid) => (await W.eng.ownUnread(gid, A)).n;
   const count = async (tag, ge = null) => {
     const W = world('count-' + tag, ge ? { GE: ge } : {}); W.c.now += 1000; const gid = await W.group('lane', A, [B, X]); await W.post(gid, A, 'one'); await W.post(gid, A, 'two');
-    const seen = [await W.eng.ownUnread(gid, A)]; W.eng.read({ by: B, group: gid }); seen.push(await W.eng.ownUnread(gid, A));   // beta reads them by itself, xray still waits for both
-    const m = (await W.post(gid, A, 'three')).message; await W.post(gid, A, 'four'); seen.push(await W.eng.ownUnread(gid, A));
-    await W.store.groups.update((gr) => { gr.groups[gid].takenBack = { [m.vendorId]: { by: A, of: { [B]: { at: W.c.now, maybe: true } } } }; }); seen.push(await W.eng.ownUnread(gid, A)); W.close(); return seen.join();
+    const seen = [await waiting(W, gid)]; W.eng.read({ by: B, group: gid }); seen.push(await waiting(W, gid));   // beta reads them by itself, xray still waits for both
+    const m = (await W.post(gid, A, 'three')).message; await W.post(gid, A, 'four'); seen.push(await waiting(W, gid));
+    await W.store.groups.update((gr) => { gr.groups[gid].takenBack = { [m.vendorId]: { by: A, of: { [B]: { at: W.c.now, maybe: true } } } }; }); seen.push(await waiting(W, gid)); W.close(); return seen.join();
   };
-  const n = await count('head'), nx = await count('cut', red('src/server/groups-engine.js', "return !asked.some(({ d, v }) => v.no === 'read' || v.maybe || d.maybe) &&", "return !asked.some(({ d }) => d.state === 'handed') &&", 'the reports alone are asked'));
+  const n = await count('head'), nx = await count('cut', red('src/server/groups-engine.js', "return d.state === 'left' || d.maybe || v.no === 'read' || v.maybe; });", "return d.state === 'left' || d.state === 'handed'; });", 'the reports alone are asked'));
   ok(n === '2,0,2,1' && nx === '2,2,4,4', 'the count of a sender\'s own unread messages: one a member read by itself, or may have read, is not among them, whoever else waits for it — RED CONTROL (the reports alone asked): «nobody has read them» said of messages that were read', { n, nx });
   const gone = async (tag, ge = null) => {
     const W = world('gone-' + tag, ge ? { GE: ge } : {}), gid = await W.group('lane', A, [B, X]); await W.post(gid, A, 'one'); await W.turnOf(B); W.c.now += 1000;
     const l = await W.eng.leave({ by: B, group: gid }); if (!l.ok) throw new Error('NOT FORMED: ' + JSON.stringify(l));
-    const seen = [await W.eng.ownUnread(gid, A)]; await W.post(gid, A, 'two'); seen.push(await W.eng.ownUnread(gid, A)); W.close(); return seen.join();
+    const seen = [await waiting(W, gid)]; await W.post(gid, A, 'two'); seen.push(await waiting(W, gid)); W.close(); return seen.join();
   };
-  const g = await gone('head'), gx = await gone('cut', red('src/server/groups-engine.js', 'const rows = G.deliveryOf(g, r, { log: records, liveness: livenessNow });', 'const rows = G.deliveryOf(g, r, { liveness: livenessNow });', 'the members of today alone are asked'));
+  const g = await gone('head'), gx = await gone('cut', red('src/server/groups-engine.js', 'const rows = G.deliveryOf(g, rec, { log: moves, liveness: livenessNow });', 'const rows = G.deliveryOf(g, rec, { liveness: livenessNow });', 'the members of today alone are asked'));
   ok(g === '0,1' && gx === '1,2', 'one that a member read before it left the group is not among them; one written after it left is — RED CONTROL (the members of today alone asked): «nobody has read it» said of a message that was read', { g, gx });
+  // ONE RULE, TWO READERS (主开发 r15536): an ask that names no message takes back exactly what a send's count counts
+  const GRP = 'src/server/groups-engine.js', RULE = "if (!rows.some((d) => d.state === 'waiting' || d.state === 'queued')) return false;";
+  const same = async (tag, ge = null) => {
+    const W = world('same-' + tag, ge ? { GE: ge } : {}), gid = await W.group('lane', A, [B, X]), sent = []; await W.turnOf(B); await W.turnOf(X);
+    for (const t of ['1', '2', '3', '4', '5']) { sent.push((await W.post(gid, A, t)).message); if (t === '3') await W.turnOf(B); }   // beta read 1 to 3, xray read none
+    const n = await waiting(W, gid), r = await W.eng.takeBack({ by: A, to: gid }), xray = sent.map((s) => W.state(gid, s)).join(), then = await waiting(W, gid);
+    const named = statesOf(await W.eng.takeBack({ by: A, to: gid, ids: [sent[0].vendorId] })); W.close(); return { n, took: r.messages.map((m) => m.text).join(''), xray, then, named };
+  };
+  const s1 = await same('head'), s1x = await same('cut', red(GRP, 'own.filter((r) => Number(r.at) > floor && waits(r))', "own.filter((r) => Number(r.at) > floor && !rowsOf(r).every((d) => ['read', 'already'].includes(verdictNow(g, r, d).no)))", 'whatever somebody has not read'));
+  ok(s1.n === 2 && s1.took === '45' && s1.then === 0 && s1.xray === 'waiting,waiting,waiting,taken-back,taken-back' && s1.named === 'beta:too-late/read,xray:taken-back', 'the count says two and the command it names takes these two; what beta read is taken back from xray by its name alone', s1);
+  ok(s1x.n === 2 && s1x.took === '12345', 'RED CONTROL (the ask by a rule of its own): the count says two, and five are taken, three of them read by beta', s1x);
+  // …a member that is muted, or whose conversation is over, waits for nothing: alone it keeps no message open
+  const idle = async (tag, why, ge = GE) => {
+    const W = world(`idle-${why}-${tag}`, { GE: { create: (o) => ge.create({ ...o, roster: () => o.roster().filter((s) => why === 'muted' || s.cid !== X) }) } });
+    if (why !== 'muted') await W.store.groups.update((gr) => { gr.groups['g-0000e0e0'] = G.makeGroup({ id: 'g-0000e0e0', name: 'over', createdBy: A, at: T0, members: [X], names: NAMES }).group; gr.ended = { ...gr.ended, [X]: { why, at: T0 + 1 } }; });
+    const gid = why === 'muted' ? await W.pair() : 'g-0000e0e0'; if (why === 'muted') await W.eng.setNotify({ by: X, group: gid, notify: 'mute' }); const first = await waiting(W, gid);
+    const s = (await W.post(gid, A, 'for nobody')).message; const n = await waiting(W, gid) - first, r = await W.eng.takeBack({ by: A, to: gid }), out = `${W.row(gid, s) ? r.latest ? r.latest.of[0].state : 'taken' : 'NOT FORMED'} ${n} ${r.messages.length}`; W.close(); return out;
+  };
+  const ANY = red(GRP, RULE, '', 'whoever it is that has not read it');
+  const i = [await idle('head', 'muted'), await idle('head', 'archived'), await idle('head', 'gone')], ix = [await idle('cut', 'muted', ANY), await idle('cut', 'archived', ANY)];
+  ok(i.join(' | ') === 'muted 0 0 | undeliverable 0 0 | undeliverable 0 0' && ix.every((x) => /^taken 1 [12]$/.test(x)), 'a message that only a muted member, or one whose conversation is archived or gone, has not read is neither counted nor taken — RED CONTROL (the state not asked): «waits unread» said of one that nobody will read', { i, ix });
+  // …and it says nothing of whether the copy can be had: one on its way to a turn is counted, asked, and told so
+  const way = async (tag, ge = null) => { const W = world('way-' + tag, ge ? { GE: ge } : {}), gid = await W.pair(); await W.turnOf(X); await W.post(gid, A, 'one'); await W.post(gid, A, 'two'); W.eng.reportsForTurn(X); const n = await waiting(W, gid), r = await W.eng.takeBack({ by: A, to: gid }); W.close(); return `${n} ${statesOf(r)}${r.latest ? 'none, the newest: ' + r.latest.of[0].state : ''}`; };
+  const wy = await way('head'), wyx = await way('cut', red(GRP, RULE, "if (!rows.some((d) => (d.state === 'waiting' || d.state === 'queued') && !!verdictNow(g, rec, d).do)) return false;", 'only what can be had'));
+  ok(wy === '2 xray:too-late/on-its-way | xray:too-late/on-its-way' && wyx === '0 none, the newest: waiting', 'two messages on their way to a turn are in both sets, and the answer says why they stay — RED CONTROL (only what can be had): «nothing waits» and «waiting» in one answer', { wy, wyx });
+  // …a look that was full says so: there may be more behind it
+  const LOOK = (src) => anchored(src, 'const OWN_LOOK = 100;', 'const OWN_LOOK = 4;', 'groups-engine: a look of four'), full = async (tag, ge) => { const W = world('full-' + tag, { GE: ge }), gid = await W.pair(), out = []; await W.turnOf(X); for (let k = 0; k < 5; k++) { await W.post(gid, A, 'n' + k); const u = await W.eng.ownUnread(gid, A); out.push(u.n + (u.more ? '+' : '')); } W.close(); return out.join(); };
+  const fl = await full('head', MUT.load(GRP, LOOK(read(GRP)), 'a look of four')), flx = await full('cut', MUT.load(GRP, anchored(LOOK(read(GRP)), 'more: records.length >= OWN_LOOK', 'more: false', 'groups-engine: a full look says nothing'), 'a full look says nothing'));
+  ok(/^1\+?,2\+?,3\+,4\+,4\+$/.test(fl) && flx === '1,2,3,4,4', 'the count of a full look is told as «at least»: older ones may wait behind it — RED CONTROL: «4» said of five', { fl, flx });
+  // ONE ROSTER A JUDGING: a liveness read outside a pass takes the fingerprint of every live session again
+  const roster = async (tag, ge = GE) => {
+    let fp = 0; const { createRosterPass } = require(path.join(REPO, 'src/server/roster-pass.js')), W = world('roster-' + tag, { GE: { create: (o) => ge.create({ ...o, roster: createRosterPass(o.roster, { fingerprint: () => { fp++; return 'one'; } }).read }) } });
+    const gid = await W.group('lane', A, [B, X]), cost = async (fn) => { const was = fp; await fn(); return fp - was; }, of = {}; let last = null;
+    for (const n of [2, 7]) { for (let k = 0; k < n; k++) last = (await W.post(gid, A, `m${n}${k}`)).message; const m = last; of['count' + n] = await cost(() => W.eng.ownUnread(gid, A)); of['whole' + n] = await cost(() => W.eng.takenBackWhole(gid, m)); of['ask' + n] = await cost(() => W.eng.takeBack({ by: A, to: gid })); }
+    W.close(); return of;
+  };
+  const once = (s, from, to, what) => anchored(s, from, to, `groups-engine: ${what}`), LOOSE = '((fn) => fn())(() =>';
+  const ro = await roster('head'), rox = await roster('cut', MUT.load(GRP, once(once(once(read(GRP), 'return inPass(() => { const waits', `return ${LOOSE} { const waits`, 'the count outside a pass'), 'step = inPass(() => judgeTake(', `step = ${LOOSE} judgeTake(`, 'the ask outside a pass'), 'inPass(() => G.deliveryOf(g, rec, { liveness: livenessNow })) : [];', `${LOOSE} G.deliveryOf(g, rec, { liveness: livenessNow })) : [];`, 'the floor\'s question outside a pass'), 'no pass'));
+  ok(ro.count2 === 1 && ro.count7 === 1 && ro.whole2 === 1 && ro.whole7 === 1 && ro.ask2 === ro.ask7, 'the count and the floor\'s question read one roster each, and an ask as many for seven messages as for two', ro);
+  ok(rox.count7 > rox.count2 && rox.count2 > 1 && rox.whole2 > 1 && rox.ask7 > rox.ask2, 'RED CONTROL (each outside a pass): the live sessions are walked again for every receiver of every message', rox);
   // the identical-text floor asks this of the message it stands for
   const whole = async (tag, ge = null) => {
     const W = world('whole-' + tag, ge ? { GE: ge } : {}), gid = await W.pair(), s = (await W.post(gid, A, 'say it again')).message, of = () => W.eng.takenBackWhole(gid, { vendorId: s.vendorId, at: s.at, author: s.author });
@@ -373,16 +415,16 @@ await leg('③ the count a send says, and what became of the newest one', async 
     const W = world('many-' + tag, { GE: ge }), gid = await W.pair(); await W.turnOf(X); for (const t of ['a', 'b', 'c']) await W.post(gid, A, t);
     const out = []; for (let i = 0; i < 3; i++) { const r = await W.eng.takeBack({ by: A, to: gid }); out.push(`${r.messages.map((m) => m.text).join('')}+${r.older || 0}${r.latest ? ' ' + r.latest.text : ''}`); } W.close(); return out;
   };
-  const my = await many('head', MUT.load(ENG, FEW(read(ENG)), 'two a call')), mx = await many('cut', MUT.load(ENG, anchored(FEW(read(ENG)), 'own.filter((r) => Number(r.at) > floor && !rowsOf(r).every((d) => over(verdictOf(r, d).no)))', 'own.filter((r) => Number(r.at) > floor)', 'groups-engine: every own message is looked at'), 'the ones that are over take the places'));
-  ok(my.join(' | ') === 'bc+1 | a+0 | +0 c' && mx[0].startsWith('bc+') && mx[1].startsWith('+'), 'more messages wait than one call takes: the newest go, how many older ones wait is said, and the next call takes them — RED CONTROL (the ones taken already keep their places): the older ones are never reached, and «nothing waits» is said of them', { my, mx });
-  const newest = async (tag, sees, ge = null) => {
-    const W = world('newest-' + tag, ge ? { GE: ge } : {}), gid = await W.pair(); await W.post(gid, A, 'the newest');
-    if (sees) W.eng.read({ by: X, group: gid }); else { await W.eng.takeBack({ by: A, to: gid }); await W.store.groups.update((gr) => { for (const t of Object.values(gr.groups[gid].takenBack)) t.of[X].maybe = true; }); }
+  const my = await many('head', MUT.load(ENG, FEW(read(ENG)), 'two a call')), mx = await many('cut', MUT.load(ENG, anchored(FEW(read(ENG)), 'own.filter((r) => Number(r.at) > floor && waits(r))', 'own.filter((r) => Number(r.at) > floor)', 'groups-engine: every own message is looked at'), 'the ones that are over take the places'));
+  ok(my.join(' | ') === 'bc+1 | a+0 | +0 c' && mx[0].startsWith('bc+') && !mx.some((x) => x.startsWith('a')), 'more messages wait than one call takes: the newest go, how many older ones wait is said, and the next call takes them — RED CONTROL (the ones taken already keep their places): the older ones are never reached', { my, mx });
+  const newest = async (tag, sees, ge = null) => {   // `out`: in a report that no turn confirmed within its bound
+    const W = world('newest-' + tag, ge ? { GE: ge } : {}), gid = await W.pair(); if (sees === 'out') await W.turnOf(X); await W.post(gid, A, 'the newest');
+    if (sees === 'out') { W.eng.reportsForTurn(X); W.c.now += CLAIM_MS; } else if (sees) W.eng.read({ by: X, group: gid }); else { await W.eng.takeBack({ by: A, to: gid }); await W.store.groups.update((gr) => { for (const t of Object.values(gr.groups[gid].takenBack)) t.of[X].maybe = true; }); }
     const r = await W.eng.takeBack({ by: A, to: gid }); W.close(); return `${r.messages.length} ${r.latest && r.latest.text}: ${r.latest && r.latest.of.map((d) => d.state + (d.maybe ? '?' : '')).join()}`;
   };
   const OLD = red('src/server/groups-engine.js', 'rowsOf(newest).map(became)', 'rowsOf(newest).map((d) => ({ member: d.member, name: d.name, state: d.state, at: d.at }))', 'the bare state');
-  const w = [await newest('read', true), await newest('maybe', false)], wx = [await newest('read-cut', true, OLD), await newest('maybe-cut', false, OLD)];
-  ok(w.join(' | ') === '0 the newest: handed | 0 the newest: taken-back?' && wx.join(' | ') === '0 the newest: waiting | 0 the newest: taken-back', 'nothing waits: the newest message is said as the log says it — read, where the receiver read it by itself; «may have been read», where nobody can vouch — RED CONTROL (the bare state): «nothing waits» and «waiting» in one answer, and a doubt told as certain', { w, wx });
+  const w = [await newest('read', true), await newest('maybe', false), await newest('out', 'out')], wx = [await newest('read-cut', true, OLD), await newest('maybe-cut', false, OLD), await newest('out-cut', 'out', OLD)];
+  ok(w.join(' | ') === '0 the newest: handed | 0 the newest: taken-back? | 0 the newest: waiting?' && wx.join(' | ') === '0 the newest: waiting | 0 the newest: taken-back | 0 the newest: waiting', 'nothing waits: the newest message is said as the log says it — read, where the receiver read it by itself; «may have been read», where nobody can vouch — RED CONTROL (the bare state): «nothing waits» and «waiting» in one answer, and a doubt told as certain', { w, wx });
 });
 
 console.log('④ a frame in the member\'s queue');
@@ -889,7 +931,7 @@ await leg('⑤ a stopped member\'s resume', async () => {
   ok(late.r === 'xray:taken-back' && late.reopens === 1 && late.posts === 0 && late.auths === 0 && late.late === 0, 'the start passed the line\'s bound and answers later, its message taken back in between: it hands nothing over', late);
   ok(lateX.posts === 1, 'RED CONTROL (a late start forgotten, the hand-over does not ask): it posts, and a turn is billed', lateX);
   // somebody else's word rides that resume
-  const RIDE = '    for (const e of startsOf(cid)) if (live || e !== own) onStart(e, delivery);   // B-0ec4: a start that runs hands this one\'s words over too (its own entry takes it below)\n', mineToo = (x) => x.r === 'xray:taken-back' && x.state === 'taken-back' && x.reopens === 1 && x.posts === 1 && x.left === 0 && x.late === 0;
+  const RIDE = '    for (const e of startsOf(cid)) if (live || e !== own) { onStart(e, delivery); holds(e); }   // B-0ec4: a start that runs hands this one\'s words over too (its own entry takes it below)\n', mineToo = (x) => x.r === 'xray:taken-back' && x.state === 'taken-back' && x.reopens === 1 && x.posts === 1 && x.left === 0 && x.late === 0;
   const rides = await scene('rides', 'rides'), over = await scene('over', 'over');
   ok([rides, over].every((x) => x.told === true && x.r === 'xray:taken-back' && x.state === 'taken-back' && x.reopens === 1 && x.posts === 1 && x.auths === 1), 'beta was told «its next turn carries it» because of that resume: alpha\'s take-back leaves the hand-over to beta, whichever came first', { rides, over });
   const ridesX = await scene('rides-cut', 'rides', { dm: red('src/server/conversation-deliver.js', RIDE, '', 'who rides a resume is not known') });
@@ -915,7 +957,7 @@ await leg('⑤ a stopped member\'s resume', async () => {
   // …or wakes xray by itself while nobody is there yet: that wake is turned away by the start that holds the claim (`auths`: beta's own send asked the ceiling, and gave it back)
   const twin = await scene('late-twin', 'late-twin'), first = await scene('late-first', 'late-first');
   ok([twin, first].every((x) => mineToo(x) && x.auths === 2), 'beta\'s own wake runs into that late start: the hand-over is beta\'s, whichever of the two came first, and it is one turn', { twin, first });
-  const cutAlone = red('src/server/conversation-deliver.js', 'if (live || e !== own) onStart(e, delivery);', 'if (live) onStart(e, delivery);', 'a wake of its own rides nothing'), twinX = await scene('late-twin-cut', 'late-twin', { dm: cutAlone }), firstX = await scene('late-first-cut', 'late-first', { dm: cutAlone });
+  const cutAlone = red('src/server/conversation-deliver.js', 'if (live || e !== own) { onStart(e, delivery); holds(e); }', 'if (live) { onStart(e, delivery); holds(e); }', 'a wake of its own rides nothing'), twinX = await scene('late-twin-cut', 'late-twin', { dm: cutAlone }), firstX = await scene('late-first-cut', 'late-first', { dm: cutAlone });
   ok([twinX, firstX].every((x) => x.r === 'xray:taken-back' && x.posts === 0), 'RED CONTROL (a wake of its own rides nothing): beta was told xray is being resumed, and no turn comes', { twinX, firstX });
   // an answer that keeps the wake owed keeps who rides it
   const stamp = await scene('stamp', 'stamp'), stampX = await scene('stamp-cut', 'stamp', { dm: red('src/server/conversation-deliver.js', "        delete e.inflight;\n        if (r && r.code === 'start_bound')", "        delete e.inflight; delete e.riders;\n        if (r && r.code === 'start_bound')", 'riders leave with any answer') });
@@ -1309,17 +1351,19 @@ await leg('⑦ a clear that could not reach a parked delivery is told to it', as
     W.sessions.delete('w-xray'); const jm = asks(W, jobs); W.c.now += 1000; const s = await W.eng.sendToAgent({ from: B, to: X, text: 'beta\'s own secret', wake: false }); W.c.now += 1000;
     const c = await W.eng.clearMessages({ group: s.group.id, ids: [s.message.vendorId] }), j = jm.clearJobs(['jb-0000aa01'], { by: 'owner', at: W.c.now });
     if (!W.deliver.retryHeldState() || c.cleared.length !== 1 || j.cleared.length !== 1) throw new Error('NOT FORMED: a message and a job cleared while the park\'s file is not read');
-    W.c.now += 31e3; fs.writeFileSync(path.join(W.dataDir, 'msg-retry.json'), JSON.stringify({ [X]: [cardOf(s, T0 + 40 * 60e3), noticeOf(2, 'jb-0000aa01', SECRET), noticeOf(3, 'jb-0000aa02', 'it stands')] }));
+    W.c.now += 31e3; fs.writeFileSync(path.join(W.dataDir, 'msg-retry.json'), JSON.stringify({ [X]: [{ ...cardOf(s, T0 + 40 * 60e3), riders: [{ producer: 'groups', spendReason: 'peer-message', kind: 'peer', fromName: 'beta', cardText: 'beta\'s own secret', sender: B, meta: { gid: s.group.id, at: s.message.at } }] }, noticeOf(2, 'jb-0000aa01', SECRET), noticeOf(3, 'jb-0000aa02', 'it stands')] }));
     await W.deliver.noteTurnEnd(null); await until(() => !W.deliver.retryHeldState(), 'the park\'s file reads again');
-    const file = await inFile(W), of = Object.fromEntries(W.deliver.retryPeek(X).map((e) => [e.id, e])), out = { n: Object.keys(of).length, card: of['rt-old-1'].cardText, name: of['rt-old-2'].fromName, handed: of['rt-old-2'].meta.ev.what, other: of['rt-old-3'].fromName, kept: ['beta\'s own', SECRET].filter((w) => file.includes(w)).join(), stands: file.includes('it stands') };
+    const file = await inFile(W), of = Object.fromEntries(W.deliver.retryPeek(X).map((e) => [e.id, e])), out = { n: Object.keys(of).length, card: of['rt-old-1'].cardText, rides: (of['rt-old-1'].riders || []).map((d) => d.cardText).join(), name: of['rt-old-2'].fromName, handed: of['rt-old-2'].meta.ev.what, other: of['rt-old-3'].fromName, kept: ['beta\'s own', SECRET].filter((w) => file.includes(w)).join(), stands: file.includes('it stands') };
     W.close(); return out;
   };
   const l = await lift('head');
-  ok(l.n === 3 && l.card === null && l.name === LABEL + WORD && l.handed === WORD && l.kept === '' && l.other === LABEL + 'nightly' && l.stands, 'a message and a job cleared while the park\'s file cannot be read: when it reads again their words leave it at once — the card, the notice, what the next prompt is handed — and another job of the same name keeps its own', l);
+  ok(l.n === 3 && l.card === null && l.rides === '' && l.name === LABEL + WORD && l.handed === WORD && l.kept === '' && l.other === LABEL + 'nightly' && l.stands, 'a message and a job cleared while the park\'s file cannot be read: when it reads again their words leave it at once — the card, the card of a delivery that rides the wake, the notice, what the next prompt is handed — and another job of the same name keeps its own', l);
   const lx = await lift('cut', { dm: red(DEL, "for (const e of q) if (e && typeof e === 'object') askFiled(e);", '', 'the file that reads again is asked nothing') });
   ok(lx.n === 3 && lx.card === 'beta\'s own secret' && lx.name === LABEL + 'nightly' && lx.kept === 'beta\'s own,' + SECRET, 'RED CONTROL (the lift asks nobody): every cleared word is back, to be handed on', lx);
   const lg = await lift('cut-card', { ge: red(GRP, "    if (e && typeof e.text !== 'string' && typeof e.cardText === 'string') return judgeHeldCard(e);   // B-0ec4 unit 2\n", '', 'a card alone is not judged') }), ByText = red(JOBS, 'const facts = this._judgeFacts(e);', 'const facts = undefined;', 'the text alone is judged'), lj = await lift('cut-facts', { jobs: ByText });
   ok(lg.kept === 'beta\'s own' && lg.name === LABEL + WORD && lj.kept === SECRET && lj.handed === SECRET && lj.card === null, 'RED CONTROLS (a card alone passed over; a notice\'s facts passed over): the message\'s words stay on the wake, what the job said is handed to the next prompt', { lg, lj });
+  const lr = await lift('cut-rider', { dm: red(DEL, "if (r && typeof r === 'object') { d.cardText = null; if (typeof r.fromName === 'string') d.fromName = r.fromName; any = true; }", '', 'a delivery that rides is not asked') });
+  ok(lr.card === null && lr.rides === 'beta\'s own secret' && lr.kept === 'beta\'s own', 'RED CONTROL (a delivery that rides the wake passed over): it may take the wake over, and the cleared words with it', lr);
   // (b) an earlier process stopped while it could not read the file: this start reads it, and its stores are read a little later than it
   const start = async (tag, first, { dm = null, jobs = null } = {}) => {
     const W0 = world('left-' + tag, STOPPED); W0.sessions.delete('w-xray'); W0.c.now += 1000; const s = await W0.eng.sendToAgent({ from: B, to: X, text: 'beta\'s own secret', wake: false }); W0.c.now += 1000; await W0.eng.clearMessages({ group: s.group.id, ids: [s.message.vendorId] }); W0.close();
@@ -1344,7 +1388,7 @@ await leg('⑦ a clear that could not reach a parked delivery is told to it', as
     const e = W.deliver.retryPeek(X)[0]; if (!e || !jm.jobs.get('jb-0000aa01').clearedAt) throw new Error('NOT FORMED: the notice is parked after the clear');
     const out = { kept: (await inFile(W)).includes(SECRET), handed: e.meta.ev.what, name: e.fromName }; W.close(); return out;
   };
-  const w = await wire('head'), wx = await wire('cut', red(DEL, '    judgeParked(e);   // B-0ec4 unit 2: a clear made while its frame was on the wire found it nowhere\n', '', 'it is parked as it was sent'));
+  const w = await wire('head'), wx = await wire('cut', red(DEL, '    if (judgeParked(e).keep) askLater(e);   // B-0ec4 unit 2: a clear made while its frame was on the wire found it nowhere\n', '', 'it is parked as it was sent'));
   ok(!w.kept && w.handed === WORD && w.name === LABEL + WORD && wx.kept && wx.handed === SECRET, 'a job cleared while its notice is being posted: the post fails, and what is parked for the next try holds none of its words — RED CONTROL (parked as it was sent): the retry posts them', { w, wx });
   // (d) a wake for a message cleared on its way to the park, and one for a message written after that clear
   const late = async (tag, { dm = null, ge = null, broken = false } = {}) => {
@@ -1352,16 +1396,96 @@ await leg('⑦ a clear that could not reach a parked delivery is told to it', as
     const s1 = await W.eng.sendToAgent({ from: B, to: X, text: 'ok', wake: false }); W.c.now += 1000; await W.eng.clearMessages({ group: s1.group.id, ids: [s1.message.vendorId] }); W.c.now += 1000; const s2 = await W.eng.sendToAgent({ from: B, to: X, text: 'ok go on', wake: false });
     if (broken) W.deliver.registerStashJudge(() => { throw new Error('the store broke'); });
     const park = (s, cardText) => { W.deliver.parkEndedWake(X, { producer: 'groups', spendReason: 'peer-message', kind: 'peer', fromName: 'beta', cardText, sender: B, meta: { gid: s.group.id, at: s.message.at } }); return String(W.deliver.endedEntries(X)[0].cardText); };
-    const out = [park(s1, 'ok'), park(s2, 'ok go on')].join(' | '); W.close(); return out;
+    const out = [park(s1, 'ok'), park(s2, 'ok go on')].join(' | ') + (broken ? ` | ${W.logs.some((l) => l.endsWith('a judge of a parked delivery threw (Error)'))} ${W.logs.some((l) => l.includes('the store broke'))}` : ''); W.close(); return out;
   };
-  const d = await late('head'), dx = await late('cut', { dm: red(DEL, 'if (judgeParked(delivery).any) {', 'if (false) {', 'parked with the words it came with') }), dg = await late('cut-since', { ge: red(GRP, '      if (!vids.some((v) => !(Number(g.cleared[v] && g.cleared[v].at) < since))) continue;\n', '', 'every clear there ever was is asked') });
+  const d = await late('head'), dx = await late('cut', { dm: red(DEL, 'if (judged.any) {', 'if (false) {', 'parked with the words it came with') }), dg = await late('cut-since', { ge: red(GRP, '      if (!vids.some((v) => !(Number(g.cleared[v] && g.cleared[v].at) < since))) continue;\n', '', 'every clear there ever was is asked') });
   ok(d === 'null | ok go on' && dx === 'ok | ok' && dg === 'null | null', 'a message cleared before its wake is parked leaves no card, and a later message that begins with the same word keeps its own — RED CONTROLS (parked as it came: the cleared word is on the wake; an old clear asked of a new message: its card is lost)', { d, dx, dg });
-  const br = await late('broken', { broken: true }), brX = await late('broken-cut', { broken: true, dm: red(DEL, "r = typeof x.text !== 'string' && x.cardText ? { cardText: null } : null;", 'r = null;', 'a judge that breaks says nothing') });
-  ok(br === 'null | null' && brX === 'null | ok go on', 'a judge that breaks takes the card (the message is in the log) — RED CONTROL: unknown is taken for «not cleared»', { br, brX });
+  const br = await late('broken', { broken: true }), brX = await late('broken-cut', { broken: true, dm: MUT.load(DEL, anchored(anchored(read(DEL), "r = typeof x.text !== 'string' && x.cardText ? { cardText: null } : null;", 'r = null;', 'conversation-deliver: a judge that breaks says nothing'), "a judge of a parked delivery threw (${(e && (e.code || e.name)) || 'an error'})", 'a judge of a parked delivery threw (${e.message})', 'conversation-deliver: …and its message is printed'), 'a judge that breaks') });
+  ok(br === 'null | null | true false' && brX === 'null | ok go on | false true', 'a judge that breaks takes the card (the message is in the log), and the journal says the error by its name — RED CONTROL: unknown is taken for «not cleared», and the message, which may quote the words, is printed', { br, brX });
   // (e) why a job asked for its owner's wake: what it said before its clear is not written down
   const why = (jobs) => { const W = world('why-' + (jobs ? 'cut' : 'head')), jm = jobsOf(W, jobs), told = [], job = jm.jobs.get('jb-0000aa01'); jm.d.parkEndedWake = (cid, o) => { told.push(o.reason); return { parked: false }; }; Object.assign(job, { name: WORD, clearedAt: T0 + 5 }); for (const [what, at] of [[SECRET, T0], ['ended well', T0 + 9]]) jm._oweWake(X, job, { what, at, wake: 'result' }); W.close(); return told.join(' | '); };
   const y = why(null), yx = why(red(JOBS, "reason: before ? '' : (ev && ev.what) || job.state,", 'reason: (ev && ev.what) || job.state,', 'the reason as it was said'));
   ok(y === ' | ended well' && yx === SECRET + ' | ended well', 'a wake owed for what a job said before its clear carries no reason; what it said after it does — RED CONTROL: the cleared words are written into the park', { y, yx });
+});
+await leg('⑦ a delivery parked at a bad moment is asked again, and nobody walks a log for it', async () => {
+  const JOBS = 'src/jobs.js', DEL = 'src/server/conversation-deliver.js', GRP = 'src/server/groups-engine.js', SECRET = 'the spare plan is under the mat', WORD = "[cleared at the user's request]", LABEL = 'Background Work · ', JOB = 'jb-0000aa01';
+  const meta = (at) => ({ jobId: JOB, jobName: 'nightly', ev: { what: SECRET, at } }), text = `task "nightly" (${JOB}): ${SECRET} — poll ${JOB}`;
+  const judgedBy = (W, jobs = null) => { const jm = Object.assign(jobsOf(W, jobs), { ready: true }); W.deliver.registerStashJudge((e) => jm.judgeHeldEntry(e)); return jm; };
+  // a job is cleared, its registry cannot be asked yet, and words from before the clear are parked — a notice whose post failed, or a wake owed to a stopped conversation; then the registry is read
+  const early = async (tag, { owed = false, ready = false, dm = null } = {}) => {
+    const W = world('early-' + tag, { ...(owed ? STOPPED : {}), ...(dm ? { DELIVER: dm } : {}) }), jm = judgedBy(W), registry = jm.jobs; jm.clearJobs([JOB], { by: 'owner', at: T0 + 1 }); if (!ready) Object.assign(jm, { ready: false, jobs: new Map() });
+    let got = null;
+    if (owed) { W.sessions.delete('w-xray'); W.deliver.parkEndedWake(X, { producer: 'jobs', spendReason: 'job-notification', kind: 'notification', fromName: LABEL + 'nightly', reason: SECRET, meta: { jobId: JOB, jobName: 'nightly', ev: { at: T0 } } }); }
+    else { W.answers.push({ ok: false, reason: 'timeout', phase: 'connect', transient: true, elapsedMs: 5000 }); await W.deliver.deliverToConversation(X, text, { kind: 'notification', spendReason: 'job-notification', fromName: LABEL + 'nightly', retry: { producer: 'jobs', meta: meta(T0) } }); }
+    const at = () => { const e = owed ? W.deliver.endedEntries(X)[0] : W.deliver.retryPeek(X)[0]; return `${e.fromName.replace(LABEL, '').replace(WORD, '-')}/${(owed ? e.held.reason : e.meta.ev.what).replace(WORD, '-')}`; }, first = at();
+    Object.assign(jm, { ready: true, jobs: registry });
+    if (owed && !ready) { W.deliver.registerEndedWake(async () => { got = at(); return { ok: true, outcome: 'delivered' }; }); dueNow(W); await until(() => got, 'the wake goes to the line'); await turns(20); }
+    else if (!owed) got = W.deliver.retryEntries(X).map((v) => (v.text.includes(SECRET) ? 'told' : 'clean')).join();   // the prompt that comes first takes it
+    W.close(); return `${first}${got === null ? '' : ' > ' + got}`;
+  };
+  const pn = await early('notice'), pw = await early('wake', { owed: true }), NoAgain = red(DEL, 'const askLater = (e) => { toAsk.set(e, 0); };', 'const askLater = () => { };', 'asked once, at the door alone'), pnX = await early('notice-cut', { dm: NoAgain }), pwX = await early('wake-cut', { owed: true, dm: NoAgain });
+  ok(pn === `nightly/${SECRET} > clean` && pw === `nightly/${SECRET} > -/`, 'parked while the job registry is not read: asked again in the same process, by the prompt that takes a notice before its next try, and at the attempt of an owed wake, whose reason goes too', { pn, pw });
+  ok(pnX === `nightly/${SECRET} > told` && pwX === `nightly/${SECRET} > nightly/${SECRET}`, 'RED CONTROL (the door\'s «cannot say» forgotten): the cleared words are handed to the prompt and stay on the wake', { pnX, pwX });
+  const re = await early('reason', { owed: true, ready: true }), reX = await early('reason-cut', { owed: true, ready: true, dm: red(DEL, " if (meta && meta.jobId) reason = ''; }", ' }', 'why it asked is written as it was said') });
+  ok(re === '-/' && reX === `-/${SECRET}`, 'a wake owed after the clear with words from before it: its name and its reason are gone from the first write — RED CONTROL (the reason written as it was said)', { re, reX });
+  // a file an earlier process left, and a prompt that comes before the first timed try
+  const drain = async (tag, dm = null) => {
+    const dir = path.join(ROOT, 'drain-' + tag); fs.mkdirSync(dir, { recursive: true }); fs.writeFileSync(path.join(dir, 'msg-retry.json'), JSON.stringify({ [X]: [{ id: 'rt-old-8', cid: X, text, fromName: LABEL + 'nightly', cardText: null, kind: 'notification', spendReason: 'job-notification', producer: 'jobs', meta: meta(T0), charged: null, firstAt: T0, nextAt: T0 + 40 * 60e3, attempts: [{ at: T0, reason: 'timeout', phase: 'connect' }], retries: 0 }] }));
+    const W = world('drain-' + tag, { dir, ...(dm ? { DELIVER: dm } : {}) }), jm = judgedBy(W); Object.assign(jm.jobs.get(JOB), { name: WORD, clearedAt: T0 + 1 });   // cleared by that process, which could not read the file
+    const v = W.deliver.retryEntries(X); W.close(); return `${v.length} ${JSON.stringify(v).includes(SECRET)}`;
+  };
+  // …a job that spoke again after its clear, under a new name: the wake it is owed says so
+  const since = async (tag, jobs = null) => {
+    const W = world('since-' + tag, STOPPED); W.sessions.delete('w-xray'); const jm = judgedBy(W, jobs), job = jm.jobs.get(JOB); jm.d.parkEndedWake = (cid, o) => W.deliver.parkEndedWake(cid, o); Object.assign(job, { name: 'weekly', clearedAt: T0 + 5 });
+    jm._oweWake(X, job, { what: 'ended well', at: T0 + 9, wake: 'result' }); const e = W.deliver.endedEntries(X)[0]; W.close(); return e ? `${e.fromName.replace(LABEL, '').replace(WORD, '-')}/${e.held.reason}` : 'NOT FORMED';
+  };
+  const si = await since('head'), siX = await since('no-time', red(JOBS, 'wake: ev.wake, ev: { at: Number(ev.at) || null } } }); }', 'wake: ev.wake } }); }', 'the wake says no time')), siL = await since('label', red(JOBS, 'its.some(before), text =', 'its.some(markOf), text =', 'the label by any clear'));
+  ok(si === 'weekly/ended well' && siX === '-/' && siL === '-/', 'what a job said after its clear is owed under its new name and with its reason — RED CONTROLS (no time on the wake; the label by any clear there was): a new result reads as cleared', { si, siX, siL });
+  // …and the cleared set of a group is taken as it is at hand: this start has read none, and it is read beside the loop
+  const cold = async (tag, ge = null) => {
+    const W0 = world('cold-' + tag, STOPPED); W0.sessions.delete('w-xray'); const say = async (t) => { W0.c.now += 1000; return W0.eng.sendToAgent({ from: B, to: X, text: t, wake: false }); }, stands = await say('still true'), goes = await say('beta\'s own secret'); W0.c.now += 1000;
+    await W0.eng.clearMessages({ group: goes.group.id, ids: [goes.message.vendorId] }); W0.close();
+    const W = world('cold-' + tag, { ...STOPPED, dir: W0.dataDir, shared: W0.c, ...(ge ? { GE: ge } : {}) }); W.sessions.delete('w-xray'); let walks = 0; for (const k of ['findRecordsBounded', 'findRecord']) { const was = W.store[k]; W.store[k] = (...a) => { walks++; return was.apply(W.store, a); }; }
+    const park = () => { W.deliver.parkEndedWake(X, { producer: 'groups', spendReason: 'peer-message', kind: 'peer', fromName: 'beta', cardText: 'still true', sender: B, meta: { gid: stands.group.id, at: stands.message.at } }); return String(W.deliver.endedEntries(X)[0].cardText); };
+    const first = park(); await until(() => park() === 'still true', 'the cleared set is at hand'); W.close(); return `${first} ${walks}`;
+  };
+  const co = await cold('head'), coX = await cold('cut', red(GRP, 'const c = needlesAtHand(gid, vids);\n      if (c.partial || cardHolds(', 'const c = clearedNeedles(gid, vids);\n      if (c.partial || cardHolds(', 'the set is read where it is asked'));
+  ok(co === 'null 0' && /^still true [1-9]/.test(coX), 'a card asked before this start has the group\'s cleared set: the card goes, the set is read off the loop, and the next card is judged by it — RED CONTROL (read where it is asked): the group\'s log is walked on the loop at the park\'s door', { co, coX });
+  // …a TEXT that quotes a cleared line is not held back by «cannot say»: its first ask has the set read, off the loop, and the next prompt is not handed the line
+  const quote = async (tag, ge = null) => {
+    const W0 = world('quote-' + tag), goes = await W0.eng.sendToAgent({ from: B, to: X, text: 'beta\'s own secret', wake: false }), gid = goes.group.id; W0.c.now += 1000; await W0.eng.clearMessages({ group: gid, ids: [goes.message.vendorId] }); W0.close();
+    const W = world('quote-' + tag, { dir: W0.dataDir, shared: W0.c, ...(ge ? { GE: ge } : {}) }); let walks = 0; for (const k of ['findRecordsBounded', 'findRecord']) { const was = W.store[k]; W.store[k] = (...a) => { walks++; return was.apply(W.store, a); }; }
+    const far = W.store.findRecordsAsync; let go = null; const gate = new Promise((r) => { go = r; }); W.store.findRecordsAsync = async (...a) => { await gate; return far.apply(W.store, a); };   // the read beside the loop comes home after the first look
+    W.answers.push({ ok: false, reason: 'timeout', phase: 'connect', transient: true, elapsedMs: 5000 }); await W.deliver.deliverToConversation(X, `what the job read in "alpha" (${gid}):\n- beta: beta's own secret\n- a line that stays`, { kind: 'notification', spendReason: 'job-notification', fromName: LABEL + 'nightly', retry: { producer: 'jobs', meta: { jobId: 'jb-0000aa02', jobName: 'nightly', ev: { what: 'read', at: W.c.now } } } });
+    const told = () => W.deliver.retryEntries(X).map((v) => `${v.text.includes('beta\'s own secret') ? 'told' : 'clean'}${v.text.includes('a line that stays') ? '' : ' EMPTY'}`).join(), first = told(); go(); await until(() => told() === 'clean', 'the cleared line is found'); W.close(); return `${first} ${walks}`;
+  };
+  const qu = await quote('head'), quX = await quote('cut', red(GRP, 'const c = parked ? needlesAtHand(gid, vids) : clearedNeedles(gid, vids);', 'const c = clearedNeedles(gid, vids);', 'a parked text has the set read where it is asked'));
+  ok(qu === 'told 0' && /^clean [1-9]/.test(quX), 'THE LIMIT, PINNED: a parked text that quotes a cleared line is handed on as it was until the group\'s cleared set is at hand; the set is read off the loop, and the next prompt is not handed the line — RED CONTROL (read where it is asked): the group\'s log is walked on the loop', { qu, quX });
+  // …and a wake that folds into another leaves its question with the one that holds its words: in the resume line when the last run's file reads again (`line`), beside it at the next attempt (`twin`), or asked for while one is owed (`rides`)
+  const folds = async (tag, how, dm = null) => {
+    const readNow = fs.readFileSync; let W, answer = null;
+    if (how !== 'rides') fs.readFileSync = function (p, ...a) { if (path.basename(String(p)) === 'msg-retry.json') throw Object.assign(new Error('EIO'), { code: 'EIO' }); return readNow.call(this, p, ...a); };
+    try { W = world('folds-' + tag, { ...STOPPED, ...(dm ? { DELIVER: dm } : {}) }); } finally { fs.readFileSync = readNow; }
+    W.sessions.delete('w-xray'); const jm = judgedBy(W), registry = jm.jobs, seen = [], job = { jobId: JOB, jobName: 'nightly' }, word = { gid: 'g-0000f01d', at: T0 };
+    jm.clearJobs([JOB], { by: 'owner', at: T0 + 1 }); Object.assign(jm, { ready: false, jobs: new Map() });
+    W.deliver.registerEndedWake((cid, e) => { seen.push(e.metas.map((m) => (m.jobId ? m.jobName.replace(WORD, '-') : 'word')).join()); return seen.length > 1 ? Promise.resolve({ ok: true, outcome: 'delivered' }) : new Promise((r) => { answer = r; }); });
+    const of = (m) => (m === job ? { kind: 'notification', spendReason: 'job-notification', producer: 'jobs', fromName: LABEL + 'nightly' } : { kind: 'peer', spendReason: 'peer-message', producer: 'groups', fromName: 'beta' }), park = (m) => W.deliver.parkEndedWake(X, { ...of(m), meta: m });
+    const goes = async (n) => { dueNow(W); await until(() => seen.length === n, `the wake goes to the line (${n})`); };
+    const lift = async (m) => {
+      if (!W.deliver.retryHeldState()) throw new Error('NOT FORMED: the park\'s file is held'); W.c.now += 31e3;
+      fs.writeFileSync(path.join(W.dataDir, 'msg-retry.json'), JSON.stringify({ [X]: [{ id: 'rt-old-9', cid: X, text: null, cardText: null, ...of(m), producers: [of(m).producer], key: null, meta: m, metas: [m], senders: [], held: { why: 'ended', reason: '' }, charged: null, firstAt: T0, nextAt: T0, attempts: [], deliveries: 1 }] }));
+      await W.deliver.noteTurnEnd(null); await until(() => !W.deliver.retryHeldState(), 'the park\'s file reads again');
+    };
+    if (how === 'line') { park(word); await goes(1); await lift(job); } else if (how === 'twin') { park(job); await lift(word); await goes(1); } else { park(word); park(job); await goes(1); }
+    Object.assign(jm, { ready: true, jobs: registry }); answer({ ok: false, outcome: 'waits', code: 'readopt-pending', why: 'the start is not settled' }); await turns(20);
+    W.deliver.readoptSettled(); await goes(2); await turns(20); W.close(); return seen[1];
+  };
+  const fo = [await folds('line', 'line'), await folds('twin', 'twin'), await folds('rides', 'rides')];
+  const foX = [await folds('line-cut', 'line', red(DEL, '          if (isEnded(e) && live) askOf(e, live);   // B-0ec4 unit 2\n', '', 'the file\'s question ends with it')), await folds('twin-cut', 'twin', red(DEL, 'askOf(t, e); removeRetry(t); }', 'removeRetry(t); }', 'a twin\'s question ends with it')), await folds('rides-cut', 'rides', red(DEL, 'same.deliveries = (Number(same.deliveries) || 1) + 1; holds(same);', 'same.deliveries = (Number(same.deliveries) || 1) + 1;', 'a delivery that rides leaves no question'))];
+  ok(fo.join(' ') === '-,word word,- word,-', 'a cleared job\'s name in a wake that folded into another while the job registry was not read: gone when that one goes to the line again', fo);
+  ok(foX.join(' ') === 'nightly,word word,nightly word,nightly', 'RED CONTROLS (the question ends with the wake that folded, at each of the three places): the wake that goes on names the cleared job', foX);
+  const dr = await drain('head'), drX = await drain('cut', red(DEL, '    askParked(cid);   // B-0ec4 unit 2\n', '', 'a prompt asks nobody'));
+  ok(dr === '1 false' && drX === '1 true', 'a notice an earlier process left, its job cleared since: the prompt that comes before its first try is not handed the words — RED CONTROL (not asked at the prompt)', { dr, drX });
 });
 await leg('⑦ a parked notice is judged by the jobs it is for, and by when its words were said', async () => {
   const JOBS = 'src/jobs.js', DEL = 'src/server/conversation-deliver.js', { vibespaceNoticeText } = require(path.join(REPO, 'src/notification-senders.js')), WORD = "[cleared at the user's request]", LABEL = 'Background Work · ', W = world('facts', STOPPED);
