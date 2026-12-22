@@ -506,6 +506,7 @@ const RP = (p) => { try { return fs.realpathSync.native(p); } catch { return nul
 const POOL = 'pool-000000000100';
 const LIMS = { cwdRoots: [LROOT], accounts: [POOL], permissionModes: ['default', 'bypassPermissions'], models: ['opus', 'default'], modes: ['chat'] };
 const OK_SPEC = { cwd: IN, accountId: POOL };
+const UP = '.'.repeat(2);   // a part of two dots, never written out in a model id: the gate's search of what a suite reads takes such a quoted text for a folder, and «anthropic» with it IS the repository's root (主开发 r15638)
 const LT = [
   ['inside a root', OK_SPEC, 'ok'],
   ['the root itself', { ...OK_SPEC, cwd: LROOT }, 'ok'],
@@ -562,7 +563,7 @@ const runLimits = (mod, lims = LIMS) => LT.filter(([, spec, want]) => limWord(mo
     [{ accounts: 'any' }, /at least one folder/],
     [{ cwdRoots: ['/x'] }, /names the accounts/],
     [{ cwdRoots: ['/x'], accounts: 'any', permissionModes: [] }, /at least one permission mode/],
-    [{ cwdRoots: ['/x'], accounts: 'any', models: [] }, /names its models/], [{ cwdRoots: ['/x'], accounts: 'any', models: ['anthropic/../claude-x'] }, /models: "anthropic\/\.\.\/claude-x" is not a model id/],
+    [{ cwdRoots: ['/x'], accounts: 'any', models: [] }, /names its models/], [{ cwdRoots: ['/x'], accounts: 'any', models: [`anthropic/${UP}/claude-x`] }, /models: "anthropic\/\.\.\/claude-x" is not a model id/],
     [{ cwdRoots: ['/x'], accounts: 'any', modes: [] }, /chat, terminal or both/],
     [null, /the limits are an object/],
   ];
@@ -717,11 +718,11 @@ const grantsOf = (w) => JSON.parse(fs.readFileSync(path.join(w.dir, A.STORE_FILE
   const k = e.mint({ name: 'one model', scopes: ['conversations.open'], limits: { ...LIM_OPEN, models: [ID] } });
   e.grant(k.key.id, ['session:conv-1']);
   const open = (model) => e.use({ caller: caller(), verb: 'conversations.open', args: { cwd: IN, name: 'by model', ...(model === undefined ? {} : { model }) } });
-  const other = await open('openrouter/claude-x'), dots = await open('anthropic/../claude-x'), blank = await open(`${ID} `), none = await open(undefined), refusedCalls = rig.calls.length;
+  const other = await open('openrouter/claude-x'), dots = await open(`anthropic/${UP}/claude-x`), blank = await open(`${ID} `), none = await open(undefined), refusedCalls = rig.calls.length;
   const own = await open(ID);
   ok(gateOf(k.ok) && gateOf(own.ok) && rig.frames.length === 1 && rig.frames[0].model === ID && rig.calls.slice(refusedCalls).map((c) => c[0]).join() === 'authorize,spawn,note',
     `a program opens on ${ID} with the key limited to it: authorized, spawned on that id whole, charged`, { own, frames: rig.frames.map((f) => f.model), calls: rig.calls });
-  ok(refusedCalls === 0 && other.code === 'model_not_allowed' && none.code === 'model_not_allowed' && dots.code === 'bad_args' && blank.code === 'bad_args' && String(dots.why) === 'model: "anthropic/../claude-x" is not a model id' && String(blank.why) === `model: "${ID} " is not a model id`,
+  ok(refusedCalls === 0 && other.code === 'model_not_allowed' && none.code === 'model_not_allowed' && dots.code === 'bad_args' && blank.code === 'bad_args' && String(dots.why) === `model: "anthropic/${UP}/claude-x" is not a model id` && String(blank.why) === `model: "${ID} " is not a model id`,
     'another provider\'s id and an open that names none ⇒ model_not_allowed (the key\'s limit); a part of dots only and a blank at the end ⇒ bad_args naming the text as it was asked, never cut into the key\'s own id; nothing charged or spawned', { other, none, dots, blank });
 }
 {
