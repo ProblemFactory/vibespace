@@ -273,7 +273,9 @@ WD.section('⑦');
 
 say('⑥ THE CENSUS — every write of a session\'s ring in the tree, each a row; a claude ring\'s goes through the one trim');
 WD.section('⑥');
-// [file, a needle its write lines hold, count, kind, why] — kind 'ring' = a claude chat's ring: trimRing(…, <session> …) required
+// [file, a needle its write lines hold, count, kind, why] — kind 'ring' = trimRing(…, <session> …) required: a claude chat's ring; the three
+// writers every harness shares (the automatic resume's send, the person's send, a permission answer) write a codex or ACP ring through it
+// too — one whose store keeps heads they only append to (B-54e3, 主开发 r15075; its row below, its scenes in test-attach-rebuild)
 const WRITES = [
   ['server.js', 's.buffer = require(\'./src/chat-ring.js\').trimRing(s.buffer + JSON.stringify(userMsg) + \'\\n\', s, id);', 1, 'ring', 'the automatic resume\'s send (the fifth writer, r1488 (3))'],
   ['src/server/stdout/claude-stream-json.js', 'session.buffer = trimRing(session.buffer + output, session, id);', 1, 'ring', 'the stream parser'],
@@ -289,7 +291,7 @@ const WRITES = [
   ['src/server/session-stdout.js', 'session.buffer = session.buffer.slice(-50000)', 2, 'other', 'a terminal\'s ring (75 000 → 50 000)'],
   ['src/server/session-stdout.js', 'session.buffer = tail.toString(\'utf-8\').slice(-50000);', 1, 'other', 'a terminal\'s repaint from its buffer file'],
   ['src/server/stdout/acp-events.js', 'session.buffer += output;', 1, 'other', 'an ACP harness\'s ring'],
-  ['src/server/stdout/acp-events.js', 'session.buffer = cut >= 0 ? session.buffer.slice(cut + 1) : \'\'', 1, 'other', 'an ACP harness\'s ring (1.2 MB → 800 KB at a line)'],
+  ['src/server/stdout/acp-events.js', 'session.buffer = cut >= 0 ? session.buffer.slice(cut + 1) : \'\'', 1, 'other', 'an ACP harness\'s ring (1.2 MB → 800 KB at a line) — the ONE bound of a ring whose store keeps heads: its cut is handed to the head (src/server/journal-head.js)'],
   ['src/server/stdout/codex-events.js', 'session.buffer += output;', 1, 'other', 'codex\'s ring'],
   ['src/server/stdout/codex-events.js', 'session.buffer = session.buffer.slice(-800000);', 1, 'other', 'codex\'s ring (1.2 MB → 800 KB)'],
 ];
@@ -321,6 +323,11 @@ function census(read = (f) => fs.readFileSync(path.join(ROOT, f), 'utf8'), rows 
   ok(r5.some((x) => x.includes('server.js') && x.includes('UNROWED')), 'RED: the release\'s fifth writer (the automatic resume\'s .slice(-500000)) in a copy of server.js is named', r5.slice(0, 2));
   const planted = census((f) => (f === 'src/server/permission-answer.js' ? fs.readFileSync(path.join(ROOT, f), 'utf8') + '\nfunction x(sess) { sess.buffer = sess.buffer.slice(-1000); }\n' : fs.readFileSync(path.join(ROOT, f), 'utf8')));
   ok(planted.some((x) => x.includes('src/server/permission-answer.js') && x.includes('UNROWED')), 'RED: a new write planted under another spelling (sess.buffer) is named', planted.slice(0, 2));
+  // B-54e3 (主开发 r15075): A RING WHOSE STORE KEEPS HEADS IS ONLY APPENDED TO HERE — its text comes back whole, past any size; the mark is the
+  // store's word, set where its stream is attached. RED: the same text of a ring without the mark is cut (what a send and an answer did to it)
+  const long = lines(800000), kept = CR.trimRing(long, { _ringHeadKept: true }, 'chat-ring-suite'), cutTo = CR.trimRing(long, { _ringHeadKept: false }, 'chat-ring-suite');
+  const evSrc = fs.readFileSync(path.join(ROOT, 'src/server/stdout/acp-events.js'), 'utf8');
+  ok(long.length > CR.RING_MAX && kept === long && cutTo.length <= CR.RING_KEEP && evSrc.includes('    session._ringHeadKept = keepHead;'), `a ring whose store keeps heads is never cut by this trim (${long.length} chars in, ${kept.length} out), the mark set by acp-events from the store's word — RED: the same text without the mark is cut to ${cutTo.length}`, { long: long.length, kept: kept.length, cutTo: cutTo.length });
 }
 say('⑧ A DAEMON PIPE SESSION AFTER A HUB RESTART (the row\'s last item, r5680): its held message is drawn ONCE — bubble and strip row — from the wrapper\'s own file, the daemon re-attached at its END');
 WD.section('⑧');

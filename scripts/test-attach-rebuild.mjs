@@ -1672,6 +1672,85 @@ console.log('— ⑤ row B-422c: a rebuild of a history the reader refused (notL
           const G = { sameForHost: HD.headFileOf('/b', 'sess-9-9') === path.join('/b', 'sess-9-9.head'), noExport: !/take\(['"]session-buffers/.test(persist) && !/take\(['"]sessionBuffers/.test(persist) };
           ok(G.sameForHost && G.noExport, `B-54e3 THE KEPT HEAD (g): the head's file is the hub session's, on the hub's disk, whatever machine runs the conversation; the settings export names no buffers' folder (${JSON.stringify(G)})`, JSON.stringify(G));
 
+          // THE WHOLE-TRAIN REVIEW's MUST (主开发 r15075): A SEND AND A PERMISSION ANSWER NEVER CUT A RING WHOSE STORE KEEPS HEADS — through the
+          // REAL doors: the stream's parser attached (src/server/stdout/acp-events.js), THE one sender (src/server/user-input.js), THE one answer
+          // (src/server/permission-answer.js), the wiring's own reader factory, the ws attach and the release's act. A hub start seeds an OpenCode
+          // ring past the chat ring's 750 000 characters (the wrapper's buffer holds up to 800 000); then ONE send, ONE permission answer, or ONE
+          // picture whose line is over 500 000 characters, the wrapper's own lines after it; let go; shown again: every card there, once. RED,
+          // each: the same doors over the train's src/chat-ring.js (this cure's one line out) — a send or an answer drops the ring's oldest
+          // characters into neither ring nor head, the picture empties the whole ring
+          {
+            const WIREd = fs.readFileSync(path.join(REPO, 'src/server/mounts-plugins-wiring.js'), 'utf8');
+            const atD = WIREd.indexOf('function createSessionMessages(session, sessionId, { ringOnly = false } = {}) {'), endD = WIREd.indexOf('\n}\n', atD);
+            if (atD < 0 || endD < 0) ok(false, 'B-54e3 r15075 A SEND AND AN ANSWER NEVER CUT A KEPT RING — NOT FORMED: the wiring\'s createSessionMessages was not found in its source (move the anchor with the line)', JSON.stringify({ atD, endD }));
+            else {
+              const facD = new Function('activeSessions', 'BUFFERS_DIR', 'PERMISSION_MODES', 'CodexSessionMessages', 'SessionMessages', 'require', WIREd.slice(atD, endD + 2) + '\nreturn createSessionMessages;');
+              const ACPE = require(path.join(REPO, 'src/server/stdout/acp-events.js')), hO = HREG.get('opencode'), adO = new hO.Adapter(hO.adapterConfig({})), adapters = { get: () => adO };
+              const real = { ui: require(path.join(REPO, 'src/server/user-input.js')), pa: require(path.join(REPO, 'src/server/permission-answer.js')) };
+              const MD = mcA('b54e3-doors', REPO), srcD = (rel) => fs.readFileSync(path.join(REPO, rel), 'utf8');
+              const crTrain = MD.write('src/chat-ring.js', anchA(srcD('src/chat-ring.js'), "  if (key && key._ringHeadKept === true) return String(buffer || '');   // B-54e3 (主开发 r15075): a ring whose store keeps heads is only appended to here (the module's head)\n", '', 'b54e3-doors-ring'), 'b54e3-doors-ring');
+              const overTrain = (rel, tag) => require(MD.write(rel, anchA(srcD(rel), "require('../chat-ring.js')", `require(${JSON.stringify(crTrain)})`, tag), tag));
+              const train = { ui: overTrain('src/server/user-input.js', 'b54e3-doors-send'), pa: overTrain('src/server/permission-answer.js', 'b54e3-doors-answer') };
+              const lineD = (o) => JSON.stringify({ ts: '2026-12-20T23:30:00.000Z', type: 'acp', ...o }) + '\n';
+              const doorScene = async (tag, act, { ui, pa }) => {
+                LLQ.resetLoadLine(); LLQ.setLoadLineBound(2);
+                const headDir = dirOf(`doors-${tag}`), sessionsD = new Map(), sid = `sb-door-${tag}`;
+                const factory = facD(sessionsD, headDir, ['default'], require(path.join(REPO, 'src/codex-session-store.js')).CodexSessionMessages, require(path.join(REPO, 'src/session-store.js')).SessionMessages, createRequire(path.join(REPO, 'src/server/mounts-plugins-wiring.js')));
+                const ctxD = new Proxy({ activeSessions: sessionsD, WS_OPEN: 1, BUFFERS_DIR: headDir, SOCKETS_DIR: scratchDir, fs, path, os, telemetry: { record() { } }, serverNotice() { }, activeSessionsPayload: () => [], resizeSessionToMin() { },
+                  broadcastActiveSessions() { }, broadcastToSession() { }, refreshWebuiPids() { }, readSessionMeta: () => null, writeSessionMeta() { }, readLayouts: () => ({}), writeLayouts() { }, createSessionMessages: factory }, { has: () => true, get: (t, k) => (k in t ? t[k] : undefined) });
+                const onD = {}, wssD = { _heartbeatTimer: true, clients: new Set(), on: (ev, fn) => { onD[ev] = fn; } };
+                WSH.registerWsHandler(wssD, ctxD);
+                let seeded = '', n = 0; while (seeded.length < 790000) { seeded += R(n, `door card ${n} ` + 'd'.repeat(1900)); n++; }
+                const s = { backend: 'opencode', mode: 'chat', backendSessionId: KID, cwd: '/srv/stand-in', buffer: seeded, clients: new Map(), name: sid, _normalizer: createMessageManager('opencode', sid), _historyLoaded: false, _normEpoch: 1 };
+                sessionsD.set(sid, s);
+                let feed = null;
+                const h = {}, frames = [], sock = { readyState: 1, bufferedAmount: 0, send: (t) => frames.push(JSON.parse(t)), on: (ev, fn) => { h[ev] = fn; }, ping() { }, terminate() { }, close() { } }; wssD.clients.add(sock); onD.connection(sock);
+                const attachedN = () => frames.filter((f) => f.type === 'attached' && f.sessionId === sid).length;
+                const seen = () => { const c = new Map(); for (const m of JSON.stringify(s._normalizer.messages.map((x) => x.content)).matchAll(/door card (\d+) /g)) c.set(m[1], (c.get(m[1]) || 0) + 1); return { cards: c.size, once: [...c.values()].every((k) => k === 1), first: c.has('0'), last: c.has(String(n - 1)) }; };
+                // the one trim's cut lands in this leg's own folder (a suite names no default one) — the line that hands it is acp-events' own
+                const keepWas = HD.keepCut; HD.keepCut = (a, b, t, o = {}) => keepWas(a, b, t, { ...o, buffersDir: headDir, writer: syncWriter() });
+                try {
+                  ACPE.create({ engine: { noteTurnEnd() { }, sessionModelFor: () => null, noteTurnRunning() { }, noteTurnStart() { }, recordIsLate: () => false, noteBoundWall() { }, feedOwedLine() { } }, deliverRef: null })
+                    .attach(s, sid, { onData: (cb) => { feed = cb; } }, { feedLive, broadcastToSession() { }, broadcastActiveSessions() { }, readSessionMeta: () => null, writeSessionMeta() { }, updateSessionTodos() { } });
+                  h.message(JSON.stringify({ type: 'attach', sessionId: sid, attachId: 1, caps: LET_CAPS }));
+                  const formed = (await untilMs(() => attachedN() === 1 && s._historyLoaded === true, 2000)) && seeded.length > 750000 && seeded.length < 800000;
+                  const d0 = seen();
+                  s.pty = { write() { } };   // the wrapper's stdin; what the wrapper answers is fed below
+                  const send = ui.createUserInputSender({ activeSessions: sessionsD, adapterRegistry: adapters, BUFFERS_DIR: headDir, broadcastToSession() { }, feedLive, autoResume: null, reattachLocalPty() { }, ptyQuietSince: () => false, log() { }, framesDir: headDir }).send;
+                  const wrote = (msgId, content) => { feed(ACK(1)); feed(lineD({ kind: 'user', msgId, content, peer: null })); feed(lineD({ kind: 'prompt_start' })); };
+                  const went = act({ s, sid, send, answer: (d) => pa.answerPermission(s, d, { adapterRegistry: adapters, feedLive }), feed, wrote });
+                  const atDoor = went.ring; feed(lineD({ kind: 'prompt_end', stopReason: 'end_turn' }));
+                  delete s.pty;
+                  h.message(JSON.stringify({ type: 'view-shown', sessionId: sid, shown: false })); await turns(5);
+                  const clkD = Date.now() + 10 * 60 * 1000 + 1000;
+                  HR.setNow(() => clkD); HR.setFloor(10 * 60 * 1000); HR.setBudget(1); HR.setJournal(() => { });
+                  let rel = null; try { rel = await HR.releaseHistory(s, sid); await turns(5); } finally { HR.setNow(null); HR.setBudget(null); HR.setJournal(null); HR.setFloor(null); }
+                  const letGo = rel.done === true && s._historyLoaded === false;
+                  h.message(JSON.stringify({ type: 'attach', sessionId: sid, attachId: 2, caps: LET_CAPS }));
+                  const again = await untilMs(() => attachedN() === 2 && s._historyLoaded === true, 2000);
+                  const own = s._normalizer.messages.filter((m) => m.webuiMsgId === 'm-door');
+                  return { n, formed, ok: went.ok, atDoor, letGo, why: rel.why || null, again, before: d0.cards, ...seen(), own: own.length, picture: own.some((m) => (m.content || []).some((b) => b.type === 'image')), head: fs.existsSync(path.join(headDir, `${sid}.head`)) };
+                } finally { HD.keepCut = keepWas; }
+              };
+              const PICTURE = { type: 'image', source: { type: 'base64', media_type: 'image/png', data: 'A'.repeat(520000) } };
+              const ACTS = {
+                send: ({ s, sid, send, wrote }) => { const r = send(sid, 'one question at the door', { msgId: 'm-door' }), ring = s.buffer.length; wrote('m-door', [{ type: 'text', text: 'one question at the door' }]); return { ok: r.ok === true, ring }; },
+                answer: ({ s, answer, feed }) => { const r = answer({ requestId: 'p-door', approved: true }), ring = s.buffer.length; feed(ACK(1)); return { ok: r.ok === true, ring }; },
+                picture: ({ s, sid, send, wrote }) => { const r = send(sid, JSON.stringify({ type: 'user', message: { role: 'user', content: [PICTURE, { type: 'text', text: 'what is in this picture' }] } }), { msgId: 'm-door' }), ring = s.buffer.length; wrote('m-door', [{ type: 'image', mediaType: 'image/png', data: PICTURE.source.data }, { type: 'text', text: 'what is in this picture' }]); return { ok: r.ok === true, ring }; },
+              };
+              const DG = {}, DR = {};
+              for (const k of Object.keys(ACTS)) { DG[k] = await doorScene(k, ACTS[k], real); DR[k] = await doorScene(`${k}-red`, ACTS[k], train); }
+              const formedD = (x) => x.formed && x.ok && x.letGo && x.again && x.before === x.n;
+              const wholeD = (x) => formedD(x) && x.cards === x.n && x.once && x.first && x.last;
+              ok(wholeD(DG.send) && DG.send.atDoor > 790000 && DG.send.own === 1 && formedD(DR.send) && DR.send.atDoor <= 500000 && !DR.send.first && DR.send.cards < DR.send.n && DR.send.last && !DR.send.head,
+                `B-54e3 r15075 A SEND NEVER CUTS A RING WHOSE STORE KEEPS HEADS: an OpenCode ring seeded past 750 000 characters at a start, one send through THE sender, let go, shown again — every card there, once (${JSON.stringify(DG.send)}); RED (the train's chat-ring.js): its oldest cards stand in neither ring nor head (${JSON.stringify(DR.send)})`, JSON.stringify({ g: DG.send, r: DR.send }));
+              ok(wholeD(DG.answer) && DG.answer.atDoor > 790000 && formedD(DR.answer) && DR.answer.atDoor <= 500000 && !DR.answer.first && DR.answer.cards < DR.answer.n && DR.answer.last && !DR.answer.head,
+                `B-54e3 r15075 A PERMISSION ANSWER NEVER CUTS IT: the same, one answer through THE answer's door — every card there, once (${JSON.stringify(DG.answer)}); RED (the train's chat-ring.js): the oldest gone (${JSON.stringify(DR.answer)})`, JSON.stringify({ g: DG.answer, r: DR.answer }));
+              ok(wholeD(DG.picture) && DG.picture.atDoor > 1300000 && DG.picture.own === 1 && DG.picture.picture && DG.picture.head && formedD(DR.picture) && DR.picture.atDoor === 0 && DR.picture.cards === 0 && DR.picture.own === 1 && !DR.picture.head,
+                `B-54e3 r15075 A PICTURE's LINE OVER 500 000 CHARACTERS: the send only appends; the stream's own trim cuts at the wrapper's next line and hands its cut to the head — every card there, once, and the picture's (${JSON.stringify(DG.picture)}); RED (the train's chat-ring.js): the send empties the whole ring, every older card gone (${JSON.stringify(DR.picture)})`, JSON.stringify({ g: DG.picture, r: DR.picture }));
+            }
+          }
+
           // ROUND 354 (主开发 r14518), THE KEPT HEAD's FOLLOWS — each leg with its red control by construction
           const recs = (got) => got.parts.join('') + got.ring;
           const later = (log = {}) => { const W = { lands: [], dirty(file, o) { const p = o.produce(); if (!p || !p.append) return; const land = new Promise((res) => setImmediate(() => setImmediate(() => setImmediate(() => { fs.appendFileSync(file, p.append); o.onWritten(true, null); res(true); })))); W.lands.push(land); }, durable: () => Promise.all(W.lands).then(() => true), forget(f) { log.forgot = f; } }; return W; };

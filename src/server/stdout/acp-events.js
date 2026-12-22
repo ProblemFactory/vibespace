@@ -84,6 +84,7 @@ function create({ engine, noteHarnessModels, deliverRef, permissionRulesRef }) {
     };
     const HEAD = require('../journal-head.js');
     const keepHead = (() => { try { return HEAD.keepsHead(require('../../harnesses').get(session.backend || '').store); } catch { return false; } })();   // B-54e3: the store's word, read once at the attach
+    session._ringHeadKept = keepHead;   // 主开发 r15075: the chat ring's trim (src/chat-ring.js trimRing — a send, a permission answer) only appends to this ring; its one bound is the trim below, which hands its cut to the head
     session._acpLate = routeLate; // B-299b A1 r2: the warm's cards that land after the attach drew its history (agy-backfill warmCards)
     ptyProcess.onData((output) => {
       session.buffer += output;

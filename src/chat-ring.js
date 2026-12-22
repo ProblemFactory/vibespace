@@ -46,6 +46,12 @@
 // session-store's history merge (bufferRecordsOf) re-parses a ring whose kept span changed (its tail probe decides: a carried
 // head may keep the first chars the same across trims); the carried lines precede the kept tail, so they anchor before its
 // first transcript match — they are older than every kept line, as in the ring.
+//
+// A RING WHOSE STORE KEEPS HEADS IS NEVER CUT HERE (B-54e3, 主开发 r15075; `session._ringHeadKept`, set by src/server/stdout/acp-events.js at
+// its attach): a person's send, a permission answer and the continue after a limit write to every harness's ring through this one trim. An
+// OpenCode or ACP conversation has no transcript to read a cut back from — what leaves its ring is kept only by the head
+// (src/server/journal-head.js), and only the stream's own trim hands it there. So these doors append, and that trim (past 1 200 000 characters,
+// at the next output: the wrapper answers every line it is given) stays the ring's ONE bound.
 
 const RING_MAX = 750000;            // the text that is not owed passes this ⇒ a trim (the stream parser's number since the start)
 const RING_KEEP = 500000;           // a trim keeps at most this many of the stream's newest chars, cut at a line
@@ -128,6 +134,7 @@ const _carried = new WeakMap();
  *  A dropped owed record (past OWED_MAX) is said in the journal by its msgIds and count. */
 function trimRing(buffer, session = null, id = null, opts = {}) {
   const key = session && typeof session === 'object' ? session : null;
+  if (key && key._ringHeadKept === true) return String(buffer || '');   // B-54e3 (主开发 r15075): a ring whose store keeps heads is only appended to here (the module's head)
   const r = trimRingOf(buffer, { ...opts, owedChars: key ? _carried.get(key) || 0 : 0 });
   if (key && r.cut) _carried.set(key, r.carriedChars);
   if (r.dropped) {

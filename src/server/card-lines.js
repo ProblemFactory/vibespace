@@ -406,6 +406,7 @@ const SESSION_NO_CARD = [
   ["_retireCompaction", "a bound function"],
   ["_ringAt", "a time in ms"],
   ["_ringChars", "a character count"],
+  ["_ringHeadKept", "a yes or no"],
   ["_sawFirstId", "a yes or no"],
   ["_secondStepSaid", "a yes or no"],
   ["_seenMarksKey", "JSON of the seen marks"],
