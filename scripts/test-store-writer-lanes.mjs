@@ -682,7 +682,8 @@ parentPort.on('message', (m) => {
       let T = 0; const w = SWx.create({ log: { warn: (l) => said.push(String(l)), log: () => { }, error: () => { } }, workerPath: STAND, now: () => T });
       try {
         let fails = 0;
-        if (owed) for (let k = 1; k <= 5; k++) { T += 60000; w.dirty(path.join(dir, 'owed.json'), { name: 'owed.write', produce: () => { fails++; throw new Error('a placed failure'); }, debounceMs: 0, urgent: true, answers: true }); await until(() => fails >= k, `the third store's failure ${k}`); }
+        // five failures AT ONCE, each by a flush (it tries a store inside its backoff). Never by the writer's own retries: a timer it has armed does not come forward with a placed clock, so they took the real 1 + 2 + 4 + 8 s
+        if (owed) for (let k = 1; k <= 5; k++) { T += 60000; w.dirty(path.join(dir, 'owed.json'), { name: 'owed.write', produce: () => { fails++; throw new Error('a placed failure'); }, debounceMs: 0, urgent: true, answers: true }); w.flushSync([path.join(dir, 'owed.json')], { waitedBy: 'the suite' }); }
         if (owed) w.dirty(path.join(dir, 'owed.json'), { name: 'owed.write', debounceMs: 0, urgent: true, answers: true });   // asked again INSIDE its backoff: an act, due in sixteen seconds (a failed write's own retry is no act: no look is armed for it)
         const T1 = T;
         w.dirty(hung, { name: 'hung.write', produce: () => '{"hung":1}', debounceMs: 0, urgent: true, answers: true });

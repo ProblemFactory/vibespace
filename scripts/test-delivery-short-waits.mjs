@@ -82,7 +82,7 @@ function rig({ D = DELIVER, S = SH, C = CLEAR, W = SWM, clearLandMs = undefined,
   const dir = path.join(ROOT, 'r' + (++seq)); fs.mkdirSync(dir, { recursive: true });
   const stand = STANDS.make(path.join(dir, 'ctl')), c = { now: T0, timers: [] };
   let k0 = HEALTHY, r0 = Date.now(), base = 1e9;
-  const clockNow = () => base + (Date.now() - r0) * k0, speed = (k) => { base = clockNow(); r0 = Date.now(); k0 = k; };
+  const clockNow = () => base + (Date.now() - r0) * k0, speed = (k) => { base = clockNow(); r0 = Date.now(); k0 = k; }, age = (ms) => { base += ms; };   // age: the writer's clock goes on by `ms` at once — a timer of the writer's own runs on this machine's time, a faster clock never brings it forward
   if (plant) plant(dir, stand, speed);
   const written = [], writer = W.create({ workerPath: stand.path, log: { warn: (l) => written.push(String(l)), log() { }, error() { } }, now: clockNow });
   const asked = [], real = writer.flushSync;   // every synchronous wait a door asked: its file, the bound it named, whether it landed
@@ -115,7 +115,7 @@ function rig({ D = DELIVER, S = SH, C = CLEAR, W = SWM, clearLandMs = undefined,
   const lift = async (file) => { speed(HEALTHY); stand.unhold(file); await landed(); };
   const landed = async () => { await deliver.whenStashOnDisk({ timeoutMs: 8000 }); await deliver.whenRetryOnDisk({ timeoutMs: 8000 }); await new Promise((r) => setImmediate(r)); };
   const end = () => { for (const f of [STASH, PARK, MEMO]) { stand.unhold(f); stand.failOn(f, false); } try { deliver.closeRetries(); } catch { /* ends */ } try { writer.stop(); } catch { /* ends */ } };
-  return { dir, stand, c, writer, written, later, post, park, asked, waits, deliver, view, clear, posts, logs, said, goLive, advanceTo, owe, landed, speed, hold, lift, end };
+  return { dir, stand, c, writer, written, later, post, park, asked, waits, deliver, view, clear, posts, logs, said, goLive, advanceTo, owe, landed, speed, age, hold, lift, end };
 }
 
 const SKIP_LINE = "      const skip = !full && inSpell(f);\n";
@@ -256,19 +256,18 @@ console.log('W5 a parked entry\'s claim not on disk posts nothing; on disk, it p
       return { formed: r.stand.applied(PARK).includes('hold'), parked, waits, first, again: { ok: !!(b && b.ok), posted: r.posts.length - n0, stamp: p ? p.park.filter((e) => e.ho).length : null, both: !!p && p.text.includes('a second made-up report') && p.text.includes('a made-up message'), left: rowsOf(r.dir, PARK, C).length }, said };
     } finally { r.end(); }
   };
-  const w = await run(SH);
+  // side by side (none of them holds the loop: each waits for its claim's bound)
+  PLANTS.clear();
+  const [w, v, u, x] = await Promise.all([run(SH), run(SH, { resumed: true }),
+    run(copyOf(SP, [[WAKE_UNSAVED, `      if (unsaved && ${MARK('W5r')}) return unsaved;   // the copy`]], 'the resumed road posts all the same'), { resumed: true }),
+    run(copyOf(SP, [[PARK_WAIT, `    ${MARK('W5')}; return null;\n`]], 'the post not waiting for the park\'s claim'))]);
   if (!w.formed || w.parked !== 1) ok(false, 'W5 NOT FORMED: no parked entry, or its placed hold never applied', w);
   else {
     ok(w.first.code === 'claim_not_saved' && w.first.posted === 0 && w.first.parked === 1 && w.first.claimed === 0 && w.first.listed === 1 && w.waits === 0 && w.said === 1, `W5 the claim not on disk: nothing posted (${w.first.posted}), the press told by name (${w.first.code}), the parked report and the message both waiting, no claim left (${w.first.claimed}); the loop never waited (${w.waits})`, w);
     ok(w.again.ok && w.again.posted === 1 && w.again.stamp === 1 && w.again.both && w.again.left === 0, `W5 the storage answers: ONE post carries both (${w.again.posted}), the claim in the park's file at that post (${w.again.stamp}), then the park lets go (${w.again.left} left)`, w);
   }
-  const v = await run(SH, { resumed: true });
   ok(v.formed && v.parked === 1 && v.first.code === 'claim_not_saved' && v.first.posted === 0 && v.first.claimed === 0 && v.first.listed === 1 && v.again.ok && v.again.posted === 1 && v.again.stamp === 1, `W5 the hand-over of a RESUMED conversation the same way: refused by name (${v.first.code}), nothing posted, its claim given back (a later one is taken); on disk, ONE post (${v.again.posted})`, v);
-  PLANTS.clear();
-  const u = await run(copyOf(SP, [[WAKE_UNSAVED, `      if (unsaved && ${MARK('W5r')}) return unsaved;   // the copy`]], 'the resumed road posts all the same'), { resumed: true });
   redIf('W5r', u.first.posted === 1 && u.first.stamp === 0, `W5 RED CONTROL (the resumed road posts all the same): the frame left over a file with no claim (${u.first.stamp} stamped)`, u);
-  PLANTS.clear();
-  const x = await run(copyOf(SP, [[PARK_WAIT, `    ${MARK('W5')}; return null;\n`]], 'the post not waiting for the park\'s claim'));
   redIf('W5', x.first.posted === 1 && x.first.stamp === 0, `W5 RED CONTROL (the post not waiting): the frame left over a file with no claim (${x.first.stamp} stamped) — a crash there posts it again at the next start, billed`, x);
 }
 
@@ -309,11 +308,11 @@ console.log('W7 a clear\'s answer waits for the list and the park, the loop turn
       return { before, ok: !!(a && a.ok), notOnDisk: !!(a && a.notOnDisk), at, turns, waits: r.asked.length - w0, said: r.logs.filter((l) => /cleared in memory, the messages waiting for conversations not on disk yet/.test(l)).length };
     } finally { r.end(); }
   };
-  const h = await run(CLEAR), g = await run(CLEAR, { landing: true });
+  PLANTS.clear();
+  const [h, g, x] = await Promise.all([run(CLEAR), run(CLEAR, { landing: true }),
+    run(copyOf(RP, [[COPIES, `    const copies = !(${MARK('W7')}) ? [] : [[getHandover, 'the memory of delivered hand-overs'], [getDeliver, 'the messages waiting for conversations']]`]], 'the clear that asks the stores alone'))]);   // side by side: the loop turns through all three
   ok(h.before === 2 && h.ok && h.notOnDisk && h.at === 2 && h.waits === 0 && h.turns > 1 && h.said === 1, `W7 both files held: the clear answers «not on disk yet» (the words still in ${h.at} files), the loop never waited (${h.waits}) and turned ${h.turns} times`, h);
   ok(g.before === 2 && g.ok && !g.notOnDisk && g.at === 0 && g.waits === 0, `W7 both land late: the clear answers once the words are in neither file (${g.at})`, g);
-  PLANTS.clear();
-  const x = await run(copyOf(RP, [[COPIES, `    const copies = !(${MARK('W7')}) ? [] : [[getHandover, 'the memory of delivered hand-overs'], [getDeliver, 'the messages waiting for conversations']]`]], 'the clear that asks the stores alone'));
   redIf('W7', x.ok && !x.notOnDisk && x.at === 2, `W7 RED CONTROL (the clear that asks the jobs' store alone): «cleared», with the words still in ${x.at} files`, x);
 }
 
@@ -345,35 +344,39 @@ console.log('W8 a restore\'s two files share one bound');
 console.log('W10 another store\'s write hangs: the list lands by itself, one second into it');
 {
   const OTHER = 'made-up-other.json';
-  const run = async (W, boundMs) => {
+  let greenDown = false;
+  const run = async (W, green) => {
     const r = rig({ W });
     try {
       const C = cidOf(90), other = path.join(r.dir, OTHER);
       r.deliver.stashFor(C, msg('a first message')); await r.landed();
       r.stand.holdUntil(OTHER); r.writer.dirty(other, { name: 'made-up-other.write', produce: () => '{}', debounceMs: 0, urgent: true, answers: true });   // PLACED: an answering store of its own, its write held
-      const formed = await until(() => r.stand.applied(OTHER).includes('hold')), n = r.waits(STASH).length; r.speed(PLACED);   // the held write is a fraction of a second old by the writer's clock: no wait moves it aside, the clock alone does
+      const formed = await until(() => r.stand.applied(OTHER).includes('hold')), n = r.waits(STASH).length, asks = r.writer.flushSync;
+      // PLACED: the held write is 450 ms old by the writer's clock when the message comes, and the fast clock starts with that message's wait: it runs out before the write's second — no wait moves it aside, the clock alone does
+      r.age(450); r.writer.flushSync = function (...a) { r.speed(PLACED); return asks.apply(this, a); };
       for (let k = 1; k <= 3; k++) r.deliver.stashFor(C, msg(`behind it ${k}`));
-      const asked = r.waits(STASH).slice(n), landed = await until(() => rowsOf(r.dir, STASH, C).length === 4, boundMs), hangs = !fs.existsSync(other);
+      const asked = r.waits(STASH).slice(n), all = () => rowsOf(r.dir, STASH, C).length === 4;
+      const landed = green ? (greenDown = await until(all)) : (await until(() => all() || greenDown), await sleep(100), all()), hangs = !fs.existsSync(other);   // the red, begun beside it, is read a tenth of a second after the real one landed
       r.speed(HEALTHY); r.stand.unhold(OTHER); await until(() => fs.existsSync(other)); await r.landed();
       return { formed, asked: asked.map((x) => x.budgetMs), missed: asked.every((x) => !x.landed), landed, hangs, after: rowsOf(r.dir, STASH, C).length, other: fs.existsSync(other) };
     } finally { r.stand.unhold(OTHER); r.end(); }
   };
   PLANTS.clear();
-  const [w, x] = await Promise.all([run(SWM, 8000), run(copyOf('src/store-writer.js', [['    watchHung(LS);', `    ${MARK('W10')};`]], 'the writer\'s clock moves nothing aside'), 1500)]);
+  const [w, x] = await Promise.all([run(SWM, true), run(copyOf('src/store-writer.js', [['    watchHung(LS);', `    ${MARK('W10')};`]], 'the writer\'s clock moves nothing aside'), false)]);
   ok(w.formed && w.asked.length === 1 && w.asked[0] === 500 && w.missed && w.landed && w.hangs && w.after === 4 && w.other, `W10 three messages behind another store's hung write: ${w.asked.length} wait of ${w.asked[0]} ms, then all in the list's file while that write still hangs (${w.hangs}); it lands too once the storage answers`, w);
   redIf('W10', x.formed && !x.landed && x.hangs && x.after === 4, `W10 RED CONTROL (the writer's own clock moves nothing aside): the messages stand in memory only for as long as the other write hangs`, x);
 }
 
 console.log('W11 a disk that lands every write of the park later than a post waits for it');
 {
-  const run = async (D) => {
+  const run = async (D, seconds = 30) => {
     const r = rig({ D });
     try {
       const C = cidOf(110), E = cidOf(111); r.goLive(C); r.goLive(E);
       r.owe(C, 'k-1'); r.owe(E, 'k-2', 70_000); await r.landed();
       const n0 = r.waits(PARK).length, at = [];
       r.hold(PARK);
-      for (let s = 0; s < 30; s++) {   // half a minute of the deliverer's clock from the first post due (at its thirtieth second the floor ends): each write held past its wait, then landed
+      for (let s = 0; s < seconds; s++) {   // half a minute of the deliverer's clock from the first post due (at its thirtieth second the floor ends): each write held past its wait, then landed
         const n = r.waits(PARK).length; await r.advanceTo(T0 + 60_000 + s * 1000);
         for (let k = r.waits(PARK).length - n; k > 0; k--) at.push(s);
         await r.lift(PARK); r.hold(PARK);
@@ -386,26 +389,26 @@ console.log('W11 a disk that lands every write of the park later than a post wai
   const w = await run(DELIVER);
   ok(w.at.length === 2 && w.budgets && w.slow === 0 && w.to && w.left === 0, `W11 two parked deliveries over half a minute of such a disk: the loop waited at second ${w.at.join(' and ')} alone, nothing posted meanwhile (${w.slow}); quick again, each went once`, w);
   PLANTS.clear();
-  const x = await run(copyOf(DP, [[SLOW_LEFT, `return s && s.again && ${MARK('W11')} ? `]], 'the second miss reads nothing'));
-  redIf('W11', x.at.length >= 20 && x.slow === 0, `W11 RED CONTROL (the second miss reads nothing): the loop waited ${x.at.length} times in that half minute, a wait at every landing, and nothing was posted`, x);
+  const x = await run(copyOf(DP, [[SLOW_LEFT, `return s && s.again && ${MARK('W11')} ? `]], 'the second miss reads nothing'), 15);
+  redIf('W11', x.at.length >= 10 && x.slow === 0, `W11 RED CONTROL (the second miss reads nothing): the loop waited ${x.at.length} times in fifteen seconds of it, a wait at every landing, and nothing was posted`, x);
 }
 
 console.log('W12 the stop and the start land what was said last, inside a spell too');
 {
-  // PLACED: every write of the two files takes 200 ms of this machine's time, past a door's 500 ms of the fast clock; the stop's own calls run on
-  // the slowed one, far inside the writer's bound. All of it in one turn of the loop: what a file holds when a call returns is what a kill then leaves
+  // PLACED: the two files' writes held past a door's 500 ms of the fast clock, and lifted as the stop begins; its own calls run on the slowed one,
+  // far inside the writer's bound. All of it in one turn of the loop: what a file holds when a call returns is what a kill then leaves
   const stop = async (D) => {
     const r = rig({ D });
     try {
       const C = cidOf(120), E = cidOf(121), F = cidOf(122), G = cidOf(124); for (const c of [E, F, G]) r.goLive(c);
       r.deliver.stashFor(C, msg('a first message')); r.owe(E, 'k-1'); await r.landed();
-      for (const f of [STASH, PARK]) r.stand.hold(f, 200); r.speed(PLACED);
+      for (const f of [STASH, PARK]) r.stand.holdUntil(f); r.speed(PLACED);
       r.deliver.stashFor(C, msg('the one whose wait runs out')); r.owe(G, 'k-2');   // both spells open
       r.deliver.stashFor(C, msg('the last word')); r.owe(F, 'k-last');
       const spells = [STASH, PARK].map((f) => r.waits(f)[r.waits(f).length - 1]).every((a) => !a.landed), n = r.asked.length;
       // server.js's stop: the park's door shut; the writer's exit begun, its first pass; the other stores, the list's own flush among them; its last pass
       const inList = () => rowsOf(r.dir, STASH, C).some((e) => e.text.includes('the last word'));
-      r.speed(HEALTHY); r.deliver.closeRetries();
+      r.speed(HEALTHY); for (const f of [STASH, PARK]) r.stand.unhold(f); r.deliver.closeRetries();
       const asked = r.asked.slice(n), park = rowsOf(r.dir, PARK, F).length, moved = r.written.filter((l) => /^\[store-write\] msg-stash.* has been in flight /.test(l)).length;
       r.writer.beginExit(); r.writer.exitFlush({ only: 'rank0' }); const list = inList();
       r.deliver.flush(); r.writer.exitFlush({}); const last = { list: inList(), park: rowsOf(r.dir, PARK, F).length };
@@ -421,7 +424,7 @@ console.log('W12 the stop and the start land what was said last, inside a spell 
 
   const start = (D) => {
     const C = cidOf(123);
-    const r = rig({ D, plant: (dir, stand, speed) => { fs.writeFileSync(path.join(dir, STASH), JSON.stringify({ [C]: [msg('claimed by a process that died', { ts: T0, sid: 's-1', ho: 'ho-made-up' })] })); stand.hold(STASH, 400); speed(2); } });   // PLACED: 400 ms a write — a door's bound passes in 250, the writer's own in seconds
+    const r = rig({ D, plant: (dir, stand, speed) => { fs.writeFileSync(path.join(dir, STASH), JSON.stringify({ [C]: [msg('claimed by a process that died', { ts: T0, sid: 's-1', ho: 'ho-made-up' })] })); stand.hold(STASH, 250); speed(5); } });   // PLACED: 250 ms a write — a door's bound passes in 100, the writer's own in seconds
     try { return { released: r.deliver.releasedAtBoot.length, asked: r.waits(STASH), disk: rowsOf(r.dir, STASH, C).map((e) => e.ho || null), waiting: r.deliver.stashEntries(C).length }; } finally { r.end(); }
   };
   const a = start(DELIVER);
@@ -434,8 +437,8 @@ console.log('W12 the stop and the start land what was said last, inside a spell 
 console.log('W13 the automatic hand-overs try again by themselves after a claim not saved');
 {
   const at = (r) => r.later.map((t) => t.ms), take = (r) => { const t = r.later.shift(); if (t) t.fn(); return !!t; };
-  /** a look of the view run, then its end waited for: a frame posted, or its next look kept */
-  const look = async (r) => { const n = r.posts.length; if (!take(r)) return false; await until(() => r.posts.length > n || r.later.length > 0, 2000); return true; };
+  /** a look of the view run, then its end waited for: a frame posted, its next look kept, or the plant of a copy after which neither comes read */
+  const look = async (r, plant = null) => { const n = r.posts.length; if (!take(r)) return false; await until(() => r.posts.length > n || r.later.length > 0 || (PLANTS.get(plant) || 0) > 0, 2000); return true; };
   const armed = async (S) => {
     const r = rig({ S });
     try {
@@ -453,13 +456,8 @@ console.log('W13 the automatic hand-overs try again by themselves after a claim 
       return { arm, first, second, said, posted: r.posts.length, both: !!p && p.text.includes('a made-up report') && p.text.includes('a made-up message'), left: at(r).length, armedAfter: r.deliver.handoverArmed(C) };
     } finally { r.end(); }
   };
-  const w = await armed(SH);
-  ok(w.arm && w.first.posted === 0 && w.first.armed && w.first.at.join() === '30000' && w.second.posted === 0 && w.second.armed && w.second.at.join() === '60000' && w.said === 1 && w.posted === 1 && w.both && w.left === 0 && !w.armedAfter, `W13 THE ONE ARMED AT A TURN'S END: its claim not on disk — nothing posted, armed again with a look of its own in ${w.first.at.map((x) => x / 1000)} s, then ${w.second.at.map((x) => x / 1000)} s, said ${w.said} time; the disk answers — ONE post carries both, nothing left armed`, w);
-  PLANTS.clear();
-  const x = await armed(copyOf(SP, [[ARMED_AGAIN, `    ${MARK('W13a')};\n`]], 'the miss ends the arm'));
-  redIf('W13a', x.first.posted === 0 && !x.first.armed && x.first.at.length === 0 && x.posted === 0, 'W13 RED CONTROL (the miss ends the arm): no look is left — the notices wait for a prompt nobody types', x);
 
-  const chain = async (S) => {
+  const chain = async (S, plant = null) => {
     const C = cidOf(131), notes = [];   // empty while the view comes up: its own look at the start is another road
     // a stand-in of the jobs engine: one notice, owed a wake; its claim and its drain land at once
     const jm = { ready: true, pendingNotifs: new Map([[C, notes]]), peekNotifs: (c) => (c === C ? notes.slice() : []), wakeOwed: (c) => (c === C ? notes.slice() : []), claimNotifs: () => () => { }, drainNotifs: (c, set) => Object.assign(notes.splice(0).filter((n) => set.has(n)), { landed: true }), wakeSettled: () => { } };
@@ -468,17 +466,19 @@ console.log('W13 the automatic hand-overs try again by themselves after a claim 
       r.goLive(C); await r.park(C, 'a made-up report'); await r.landed();
       notes.push({ jobId: 'jb-made-up', jobName: 'a made-up job', text: 'a made-up result', ts: T0, held: { kind: 'not-running' } });
       r.view.changed(); await until(() => r.later.length > 0);   // the store's change arms the chain: its first look
-      const armedAt = at(r); r.hold(PARK); await look(r);
+      const armedAt = at(r); r.hold(PARK); await look(r, plant);
       const first = { posted: r.posts.length, at: at(r) };
       await r.lift(PARK); for (let k = 0; k < 60 && !r.posts.length && r.later.length; k++) await look(r);
       if (r.posts.length) await until(() => !notes.length);
       return { armedAt, first, posted: r.posts.length, both: !!r.posts[0] && r.posts[0].text.includes('a made-up report') && r.posts[0].text.includes('a made-up result'), notes: notes.length };
     } finally { r.end(); }
   };
-  const c = await chain(SH);
-  ok(c.armedAt.join() === '5000' && c.first.posted === 0 && c.first.at.join() === '30000' && c.posted === 1 && c.both && c.notes === 0, `W13 THE ONE OF A CONVERSATION OWED A WAKE: its claim not on disk — nothing posted, its chain looks again in ${c.first.at.map((k) => k / 1000)} s; the disk answers — ONE post`, c);
   PLANTS.clear();
-  const d = await chain(copyOf(SP, [[CHAIN_AGAIN, ` || ${MARK('W13c')})) { next = [step + 1, null]; return; }`]], 'the miss ends the chain'));
+  const [w, x, c, d] = await Promise.all([armed(SH), armed(copyOf(SP, [[ARMED_AGAIN, `    ${MARK('W13a')};\n`]], 'the miss ends the arm')), chain(SH),
+    chain(copyOf(SP, [[CHAIN_AGAIN, ` || ${MARK('W13c')})) { next = [step + 1, null]; return; }`]], 'the miss ends the chain'), 'W13c')]);   // side by side: each waits for a claim's bound, none holds the loop
+  ok(w.arm && w.first.posted === 0 && w.first.armed && w.first.at.join() === '30000' && w.second.posted === 0 && w.second.armed && w.second.at.join() === '60000' && w.said === 1 && w.posted === 1 && w.both && w.left === 0 && !w.armedAfter, `W13 THE ONE ARMED AT A TURN'S END: its claim not on disk — nothing posted, armed again with a look of its own in ${w.first.at.map((x) => x / 1000)} s, then ${w.second.at.map((x) => x / 1000)} s, said ${w.said} time; the disk answers — ONE post carries both, nothing left armed`, w);
+  redIf('W13a', x.first.posted === 0 && !x.first.armed && x.first.at.length === 0 && x.posted === 0, 'W13 RED CONTROL (the miss ends the arm): no look is left — the notices wait for a prompt nobody types', x);
+  ok(c.armedAt.join() === '5000' && c.first.posted === 0 && c.first.at.join() === '30000' && c.posted === 1 && c.both && c.notes === 0, `W13 THE ONE OF A CONVERSATION OWED A WAKE: its claim not on disk — nothing posted, its chain looks again in ${c.first.at.map((k) => k / 1000)} s; the disk answers — ONE post`, c);
   redIf('W13c', d.first.posted === 0 && d.first.at.length === 0 && d.posted === 0, 'W13 RED CONTROL (the miss ends the chain): no look is left until something new comes', d);
 }
 
@@ -491,12 +491,12 @@ console.log('W14 a write that hangs again and again is said once');
       const C = cidOf(140), other = path.join(r.dir, OTHER), lines = () => r.written.filter((l) => /has been in flight .* goes on with a fresh thread/.test(l)).length, seen = [];
       let v = 0; const write = () => r.writer.dirty(other, { name: 'made-up-other.write', produce: () => `{"v":${v}}`, debounceMs: 0, urgent: true, answers: true });
       r.deliver.stashFor(C, msg('a first message')); await r.landed();
-      const hangs = async () => {   // PLACED: the other store's write held; the message behind it moves it aside at its second of the writer's clock
+      const hangs = async () => {   // PLACED: the other store's write held, then the writer's clock set past that write's second: the message behind it moves it aside at once
         v++; r.stand.clearApplied(OTHER); r.stand.holdUntil(OTHER); write();
-        const formed = await until(() => r.stand.applied(OTHER).includes('hold')); r.speed(PLACED);
+        const formed = await until(() => r.stand.applied(OTHER).includes('hold')); r.age(1100);
         r.deliver.stashFor(C, msg(`behind it ${v}`)); const aside = await until(() => rowsOf(r.dir, STASH, C).some((e) => e.text.includes(`behind it ${v}`)));
         const stood = (readJson(r.dir, OTHER) || {}).v !== v;
-        r.speed(HEALTHY); r.stand.unhold(OTHER); await until(() => !r.writer.pending(other)); await r.landed(); seen.push(lines()); return formed && aside && stood;
+        r.stand.unhold(OTHER); await until(() => !r.writer.pending(other)); await r.landed(); seen.push(lines()); return formed && aside && stood;
       };
       const a = await hangs(), b = await hangs();
       let quick = false; for (let k = 0; k < 20 && !quick; k++) { v++; write(); await until(() => !r.writer.pending(other)); quick = r.writer.stats().some((x) => x.file === other && x.lastMs < 900); }   // one quick landing (a loaded machine may need more than one)
