@@ -37,6 +37,7 @@ function dirtyWitness(meta, rcQueue) {
   const items = Math.max(meta.dirty, rcQueue ? rcQueue.queue.length : 0);
   if (items) return { dirty: true, items, why: 'uploading' };
   if (meta.unread) return unread('unparsable');
+  if (meta.left) return { dirty: true, items: meta.left, why: 'left' };   // r15248 (lane bl-storage): only a folder of an EARLIER start holds waiting files — no start uploads them, so never «still uploading»; the cache is not moved off them either
   return { dirty: false, items: 0, why: 'clean' };
 }
 
@@ -81,7 +82,7 @@ function cachePlacement({ recordDir, recordNetwork = false, recordFs, exists = t
   const to = (from, reason) => ({ dir: target.dir, move: true, from, reason, network: fsOf(target) === 'network', fs: fsOf(target), pendingMove: false, needWitness: false, ...(said ? { said } : {}) });
   if (!exists) return to(null, 'fresh');
   if (!witness) return stay('witness', { needWitness: true });
-  if (witness.dirty) return stay(witness.why === 'unread' ? 'unread' : 'dirty', { pendingMove: true, items: witness.items, code: witness.code || null });
+  if (witness.dirty) return stay(witness.why === 'unread' || witness.why === 'left' ? witness.why : 'dirty', { pendingMove: true, items: witness.items, code: witness.code || null });
   return to(recordDir, 'moved');
 }
 

@@ -144,10 +144,13 @@ const HOLD = require('./store-read-hold.js');   // B-f276 family unit 1: mounts.
 const MOUNTS_SHAPE = (v) => !!v && typeof v === 'object' && !Array.isArray(v);   // lane mount-liveness: THE sweep's verdict table (PURE)
 const MW = require('./mount-error-words.js');   // B-af94: a row's words BY CODE — the page words them in its language
 const CACHE_PLACE = require('./vfs-cache-place.js');   // lane vfs-cache-local: where the VFS cache lives + the dirty witnesses (PURE)
+const CARRY = require('./vfs-cache-carry.js');   // r15248 B (2) (lane bl-storage): which folder of it a start opens, whose storage that is of, which one the last start's is
+const CACHE_CHILD = require.resolve('./server/vfs-cache-child.js');   // …read and renamed in a process of its own (_cacheAct)
 // The vfsMeta walk, run in a CHILD node (never the loop, never the threadpool: 164 788 files over NFS): each file judged
 // by the PURE metaVerdict (PARSED — never a grep for a spelling) → one JSON summary on stdout.
 const CACHE_META_CHILD = `const fs = require('fs'), path = require('path'), { metaVerdict } = require(process.argv[1]);
-const dir = process.argv[2], out = { exists: false, files: 0, dirty: 0, unread: 0 };
+const dir = process.argv[2], here = process.argv[3] || '', out = { exists: false, files: 0, dirty: 0, unread: 0, left: 0 };
+let own = true;   // is the walk in the last start's folder (named by the hub; not named: every folder counts as its)
 // only a TRUE absence is 'no cache' (ENOENT under a root that exists); any other stat error, a non-dir, or an absent root
 // (a mount not there yet) is UNKNOWN — exists null + the code, judged dirty (verify r1 #0)
 try { const st = fs.statSync(dir); out.exists = st.isDirectory() ? true : null; if (!out.exists) out.error = 'ENOTDIR'; }
@@ -158,8 +161,10 @@ catch (e) {
 const walk = (d) => { let es; try { es = fs.readdirSync(d, { withFileTypes: true }); } catch (e) { if (e.code !== 'ENOENT') out.unread++; return; }
   for (const e of es) { const p = path.join(d, e.name); if (e.isDirectory()) { walk(p); continue; } if (!e.isFile()) continue;
     out.files++; let t = null; try { t = fs.readFileSync(p, 'utf8'); } catch {} const v = t == null ? 'unread' : metaVerdict(t);
-    if (v === 'dirty') out.dirty++; else if (v === 'unread') out.unread++; } };
-if (out.exists) walk(path.join(dir, 'vfsMeta'));
+    if (v === 'dirty') { if (own) out.dirty++; else out.left++; } else if (v === 'unread') out.unread++; } };
+if (out.exists && !here) walk(path.join(dir, 'vfsMeta'));
+else if (out.exists) { const top = path.join(dir, 'vfsMeta'); let es = []; try { es = fs.readdirSync(top); } catch (e) { if (e.code !== 'ENOENT') out.unread++; }
+  for (const n of es) { own = n === here; walk(path.join(top, n)); } }
 process.stdout.write(JSON.stringify(out));`;
 const PROVIDERS = require('./mount-providers/index.js');   // lane dc-mount-providers: a storage provider = its row file + one list line
 /** A record's storage-provider ROW (src/mount-providers/): every per-provider fact and branch is asked of it. A module
@@ -1092,6 +1097,7 @@ class MountManager {
         starting: st ? { since: st.since, files: st.files, capped: st.capped, maxMin: Math.round((this._startingT || MountManager.STARTING).ceilingMs / 60e3) } : null,
         stranded: this._stranded?.get(m.id) || null,
         cache: rowFor(this, m).rclone === false || this._kindOf(m) === 'credential' ? null : this._cacheCell(m),   // lane vfs-cache-local: the row's one cache line
+        cacheLeft: (m.cacheNote && m.cacheNote.left) || null,   // r15248 B (5): [{folder, files}] — files no start will upload by itself, as last read
         program: rowFor(this, m).rclone === false || this._kindOf(m) === 'credential' ? null : (this._pinNote || null),   // r10320 (7): only when the pin could not be installed
         createdAt: m.createdAt,
       };
@@ -1618,7 +1624,7 @@ class MountManager {
     setTimeout(() => this._cleanupEmptyMountpoint(mpRemoved, id), 1500);
     this._errors.delete(id); this._errorCodes?.delete(id);   // B-af94: the code goes with its record
     this._cursorOwed?.delete(id);   // item six: a removal owed for its old cursor goes with the record (its folder goes; a removal on the thread answers absent)
-    this._reconnects?.delete(id);
+    this._reconnects?.delete(id); this._cacheLooks?.delete(id);
     // a CHILD removes the cache (up to vfsCacheMaxSizeGB, 164 788 files over NFS on the owner's box): fs.rm on the
     // libuv threadpool is the FUSE-threadpool outage class this module exists to prevent (lane vfs-cache-local)
     for (const dir of new Set([this._cacheDirOf(m), m.cacheOld].filter(Boolean))) this._dropCacheDir(m, dir, { removing: true });
@@ -1978,6 +1984,8 @@ class MountManager {
     // cache, the s3 proxy-signing flag for an s3 backend, the owner-only rc socket — every version-sensitive flag
     // gated on the installed rclone knowing it.
     const s3 = isS3(this, m), at = s3 ? signedAt(env) : null, prog = s3 ? await this._rcloneVersion() : null;
+    let was = null;   // r15248 B (4): no note yet (the first start since the hub keeps one) ⇒ the name the start before this one gave its folder, worked out from today's record as that start did; a folder of that very name is the proof, none is «not known»
+    if (!m.cacheNote) { const then = { ...env }; was = CARRY.folderName(then, signingOf(this, m, then)); }
     if (s3 && m.v2At && m.v2At !== at) { delete m.v2Auth; delete m.v2By; delete m.v2At; }   // 主开发 r15068: another server address or region — the old one's verdict says nothing of it: as a storage never asked
     if (s3 && m.v2No && !m.v2No.endsWith(` ${at}`)) delete m.v2No;   // …nor does its «both forms refused»
     const had = m.v2Auth;
@@ -2050,6 +2058,10 @@ class MountManager {
     const args = this._mountArgv(m, { remote, mp, cacheDir, rcSocket: this._rcSocketReady(m) });
     const httpLine = httpLineOf(rowFor(this, m), args);   // 主开发 r10191 (4) / r10257: the form, one line at the daemon's start (the record id, never its name) —
     if (httpLine) console.warn(`[mounts] ${m.id}: ${httpLine}`);   // only for a row that declares the cell (OneDrive, its child): no other kind has the setting
+    // THE LAST START's FOLDER TAKES THIS START's NAME (r15248 B): what waits in it is taken up by this daemon. Two halves apart ⇒ nothing starts
+    const whole = await this._carryCache(m, cacheDir, { env, args, remote, was });
+    if (this._mountGen?.get(id) !== myGen || !this._state.mounts.some((x) => x.id === id)) return false;   // a person's Disconnect, or a removal, meanwhile
+    if (!whole) { m.desired = 'mounted'; this._errors.set(id, this._sayW(id, 'cache_carry_unfinished')); this._save(); this._notify(); return false; }
     // THE DAEMON'S OWN START (B-323e, 主开发 r1299): THE STARTER starts it DETACHED — never signalled, held nor counted by it — so it
     // outlives the starter and the hub and is adopted after a restart as before, and the hub never forks for it. Its output goes to the
     // record's OWN log (the path judged here, the marker written first, as today); its env is the record's whole env (the starter keeps
@@ -2202,8 +2214,10 @@ class MountManager {
 
   async _startSettled(m, mp, r, opts = {}) {
     if (r === 'mounted') {
+      if (m.cacheNote && m.cacheNote.next) { m.cacheNote.next.up = true; this._save(); }   // r15248 B (2): this start IS the last one now, whatever its first check says
       const ok = await this._afterMounted(m, mp);
       if (ok && m.cacheOld) this._dropCacheDir(m, m.cacheOld); // the moved-from dir goes only once the new daemon MOUNTED
+      if (ok) void this._lookCache(m);   // …and its folders are looked at: which one it made, what waits in another
       return ok;
     }
     const id = m.id;
@@ -3009,6 +3023,7 @@ class MountManager {
           if (!this.isMounted(m) && m.desired === 'mounted') await this._maybeAutoRemount(m);
           continue;
         }
+        this._cacheDue(m);
         if (!this.isMounted(m)) {
           // STARTING is not dead (2.369.213): never remount over / kill a
           // daemon that is still rebuilding its cache index.
@@ -3687,10 +3702,10 @@ class MountManager {
   }
 
   /** The crash-surviving witness: the vfsMeta walk in a child, bounded → its summary | {timedOut} | null. */
-  _readCacheMeta(dir, timeoutMs = MountManager.CACHE_WITNESS_MS) {
+  _readCacheMeta(dir, timeoutMs = MountManager.CACHE_WITNESS_MS, here = null) {
     return new Promise((resolve) => {
       // B-323e's part 3 remainder: asked of the starter; NO ANSWER reads as a walk past its bound (unread, fail closed, retried at its bound)
-      viaStarter(process.execPath, ['-e', CACHE_META_CHILD, require.resolve('./vfs-cache-place.js'), dir], { timeoutMs, capture: true, maxBuffer: 64 * 1024 }).then((r) => {
+      viaStarter(process.execPath, ['-e', CACHE_META_CHILD, require.resolve('./vfs-cache-place.js'), dir, ...(here ? [here] : [])], { timeoutMs, capture: true, maxBuffer: 64 * 1024 }).then((r) => {
         if (!endedOk(r)) return resolve(noAnswer(r) || (r && r.overflow) ? { timedOut: true } : null);   // output past its buffer: as the release read it (the retry memo armed)
         try { resolve(JSON.parse(String(r.stdout || ''))); } catch { resolve(null); }
       });
@@ -3711,7 +3726,7 @@ class MountManager {
       if (lv === 'unreachable' || lv === 'wedged' || lv === 'dead') meta = { exists: null, error: 'mount-' + lv };
       else if (Date.now() - (memo.get(m.id) || 0) < MountManager.CACHE_WALK_RETRY_MS) meta = { timedOut: true };
       else {
-        meta = await this._readCacheMeta(inp.recordDir);
+        meta = await this._readCacheMeta(inp.recordDir, undefined, CARRY.lastOf(m.cacheNote).name);   // r15248: «still uploading» counts the last start's folder alone
         if (meta && meta.timedOut) memo.set(m.id, Date.now()); else if (meta) memo.delete(m.id);
       }
       p = CACHE_PLACE.cachePlacement({ ...inp, exists: meta && meta.exists === false ? false : true, witness: CACHE_PLACE.dirtyWitness(meta, rcQueue) });
@@ -3728,7 +3743,7 @@ class MountManager {
     }
     if (!m.cacheDir) { m.cacheDir = p.dir; this._save(); }   // the record remembers its dir (a later env change never orphans it)
     const SAY = { 'no-local': 'no writable persistent local disk to move it to', 'ephemeral-home': 'the home folder is not a persistent disk',
-      dirty: `${p.items} items still uploading — moves at the next reconnect once clean`, unread: `its state could not be read (${p.code}) — not moved` };
+      dirty: `${p.items} items still uploading — moves at the next reconnect once clean`, left: `${p.items} files that were not uploaded lie in a folder of an earlier start — not moved`, unread: `its state could not be read (${p.code}) — not moved` };
     if (p.reason === 'override-refused') {
       const said = (this._cacheOverrideSaid = this._cacheOverrideSaid || new Set());   // once per boot per override
       if (!said.has(p.override)) { said.add(p.override); console.warn(`[mounts] vfs cache: the cache folder override ${p.override} is refused (${p.code}) — every cache stays where it is until it is fixed or cleared`); }
@@ -3739,12 +3754,120 @@ class MountManager {
     return p.dir;
   }
 
+  // ── WHAT WAITS IS TAKEN UP AGAIN AFTER A CHANGED SIGN-IN (lane bl-storage, 主开发 r15236 / r15248 B) ── the rules and why:
+  // src/vfs-cache-carry.js. The record keeps ONE note, `cacheNote`: {name, of, sure} the folder of the last start that mounted · `next`
+  // {name, of, before, up} the start since, not looked at yet · `to` a carry begun (landed BEFORE the first rename, so an interrupted one is
+  // known and finished before anything starts) · `left` [{folder, files}] what waits in every other folder, for the row · `salt`.
+  static CACHE_ASK_MS = 20e3;       // names, a carry, a move aside: a few directory acts
+  static CACHE_LOOK_MS = 5 * 60e3;  // while something is said, it is read again (never sooner than twenty times what the last look took)
+
+  /** one act of the cache's child (src/server/vfs-cache-child.js) → its answer, or null: no answer, never «empty» */
+  async _cacheAct(act, dir, more = {}, timeoutMs = MountManager.CACHE_ASK_MS) {
+    const r = await viaStarter(process.execPath, [CACHE_CHILD, act, dir, JSON.stringify(more)], { timeoutMs, capture: true, maxBuffer: 256 * 1024 });
+    if (!endedOk(r)) return null;
+    try { return JSON.parse(String(r.stdout || '')); } catch { return null; }
+  }
+  async _cacheNames(dir) { const r = await this._cacheAct('names', dir); return r && Array.isArray(r.names) ? r.names : null; }
+
+  /** BEFORE A START, no daemon of this record running: the last start's folder is given this start's name. The usual start (the same name, or
+   *  another storage) asks nothing. ONLY THE NAMES are read before the rename: a rename keeps every byte and every record, whatever they say.
+   *  Not read, not on disk, or a folder of that name there already ⇒ nothing is renamed and the start goes on. → false ONLY when a carry began
+   *  and did not finish: a start over one half would lose what the other holds. */
+  async _carryCache(m, dir, { env, args, remote, was = null }) {
+    const say = (words) => console.log(`[mounts] vfs cache ${m.id}: ${words}`);
+    await this._cacheAway?.get(m.id);   // clean folders on their way aside: this start may be about to open one of them
+    if (m.cacheNote && m.cacheNote.to && !(await this._carryOn(m, dir, say))) return false;
+    const { next = null, ...note } = m.cacheNote || {};
+    note.salt = note.salt || CARRY.newSalt();
+    const now = { name: CARRY.folderName(env, args), of: CARRY.whoseOf(env, remote, note.salt) };
+    let stood = null;
+    if (next && next.up) {   // the last start mounted and was not looked at: which folder did it make?
+      stood = await this._cacheNames(dir);
+      Object.assign(note, stood ? CARRY.madeBy({ name: next.name, before: next.before, names: stood }) : { name: next.name, sure: false }, { of: next.of });
+    }
+    const last = m.cacheNote ? { name: note.name, ok: !!note.sure && !!note.of && note.of === now.of } : { name: was, ok: true };
+    if (last.ok && last.name && now.name && last.name !== now.name) {
+      stood = stood || await this._cacheNames(dir);
+      if (!stood) say('the folder of its last start was not read — nothing is renamed, the start goes on');
+      else if (stood.includes(last.name) && stood.includes(now.name)) say('a folder of this start\'s name stands beside the last start\'s — nothing is renamed');
+      else if (stood.includes(last.name)) {
+        m.cacheNote = { ...note, name: last.name, of: now.of, sure: true, to: now.name };
+        this._save({ now: true, why: 'a storage\'s cache folder' });
+        if (!(await this._landing())) say('the storage list did not reach the disk — nothing is renamed, the start goes on');
+        else {
+          if (!(await this._carryOn(m, dir, say))) return false;
+          stood = stood.map((n) => (n === last.name ? m.cacheNote.name : n));
+        }
+        const { to, ...on } = m.cacheNote; Object.assign(note, on);
+      }
+    }
+    m.cacheNote = { ...note, next: { ...now, before: stood } };
+    this._save();
+    return true;
+  }
+  /** the carry the note names (`name` → `to`), begun or half done: finished, or taken back whole → may a start go on? */
+  async _carryOn(m, dir, say) {
+    const { to, ...note } = m.cacheNote, ask = () => this._cacheAct('carry', dir, { from: note.name, to });
+    const r = (await ask()) || (await ask());   // no answer: asked once more — what is done is done
+    if (!r || (!r.ok && r.half !== false)) { say(`the last start's folder is not carried whole (${r ? r.error : 'no answer'}) — nothing is started over it; tried again at the next connect`); return false; }
+    m.cacheNote = r.ok ? { ...note, name: to } : note;
+    this._save();
+    say(r.ok ? `the last start's folder is carried to this start (${r.moved} of its 2 parts renamed now)` : `the last start's folder could not be renamed (${r.error}) — it stays as it was, the start goes on`);
+    return true;
+  }
+
+  /** AFTER A MOUNT, and on a clock while something is said: which folder the program made (another than the one worked out ⇒ nothing is ever
+   *  renamed or removed on that word), what waits in every other one (the row's sentence), and the ones where every record was read and
+   *  nothing waits go. One look a record at a time; nothing here waits on the hub's loop. */
+  _lookCache(m) {
+    const looks = (this._cacheLooks = this._cacheLooks || new Map()), had = looks.get(m.id);
+    if (!m.cacheNote) return Promise.resolve();
+    if (had && had.run) return had.run;
+    const it = { run: null, nextAt: 0 }, t0 = this._nowMs();
+    looks.set(m.id, it);
+    it.run = this._lookCacheNow(m).catch((e) => { console.warn(`[mounts] vfs cache ${m.id}: its folders were not looked at (${e.message})`); })
+      .then(() => { it.run = null; const t = this._nowMs(); it.nextAt = t + Math.max(MountManager.CACHE_LOOK_MS, 20 * (t - t0)); });
+    return it.run;
+  }
+  async _lookCacheNow(m) {
+    const note = m.cacheNote, up = note.next && note.next.up ? note.next : null, gen = this._mountGen?.get(m.id), dir = this._cacheDirOf(m);
+    let root = ''; try { const { remote } = this._rcloneFor(m); root = remote.slice(remote.indexOf(':') + 1); } catch { }   // a locked record: its own folder is not looked into
+    const r = await this._cacheAct('look', dir, { root, ...(up ? { name: up.name, before: up.before } : { name: note.name, sure: !!note.sure }) }, MountManager.CACHE_WITNESS_MS);
+    if (!r || !Array.isArray(r.names) || m.cacheNote !== note || !this._state.mounts.includes(m)) return;   // not read (asked again on the clock), or another start since (its own look)
+    const left = r.folders.filter((f) => f.waits).map((f) => ({ folder: path.join(dir, 'vfs', f.name, ...f.at), files: f.waits }));
+    const { next, left: said = [], ...kept } = note;
+    m.cacheNote = { ...kept, name: r.name, sure: r.sure, of: up ? up.of : note.of, ...(up || !next ? {} : { next }), ...(left.length ? { left } : {}) };
+    this._save();
+    if (JSON.stringify(said) !== JSON.stringify(left)) this._notify();
+    if (up && !r.sure && r.names.length) console.warn(`[mounts] vfs cache ${m.id}: the program did not open the folder worked out for it — nothing is renamed or removed there`);
+    const old = r.folders.filter((f) => !f.own), clean = r.sure ? old.filter((f) => !f.waits && !f.unread && !f.bare).map((f) => f.name) : [];
+    let gone = 0;
+    if (clean.length && this._mountGen?.get(m.id) === gen && this.isMounted(m) && !this._connecting?.has(m.id)) {
+      const aside = this._cacheAct('away', dir, { names: clean });
+      (this._cacheAway = this._cacheAway || new Map()).set(m.id, aside);   // a start waits for it (_carryCache)
+      const a = await aside;
+      if (this._cacheAway.get(m.id) === aside) this._cacheAway.delete(m.id);
+      gone = a && Array.isArray(a.done) ? a.done.length : 0;
+    }
+    if (gone || r.aside) void this._cacheAct('clear', dir, {}, MountManager.CACHE_RM_MS);
+    const n = (k) => r.folders.reduce((sum, f) => sum + f[k], 0), words = `${old.length} of earlier starts, ${gone} removed (nothing waited there) · ${n('waits')} files not uploaded and said on the row · ${n('unread')} records not read, ${n('bare')} files with no record (kept)`;
+    if ((old.length || left.length) && this._cacheSaid?.get(m.id) !== words) { (this._cacheSaid = this._cacheSaid || new Map()).set(m.id, words); console.log(`[mounts] vfs cache ${m.id}: ${words}`); }
+  }
+  /** the sweep's: a look owed (a mount no hub watched come up, a look not answered) or due (something is said on the row) */
+  _cacheDue(m) {
+    const note = m.cacheNote, k = this._cacheLooks?.get(m.id);
+    if (!note || note.to || this._connecting?.has(m.id) || this._starting?.has(m.id)) return;
+    if (note.next && !note.next.up && this.isMounted(m)) note.next.up = true;
+    if (!note.left && !(note.next && note.next.up)) return;
+    if (!k || (!k.run && this._nowMs() >= k.nextAt)) void this._lookCache(m);
+  }
+
   /** The row's cache cell: {dir, network, fs, pendingMove, why, items, code, override} — why null when nothing needs saying. */
   _cacheCell(m) {
     const dir = this._cacheDirOf(m), last = this._cachePlace?.get(m.id);
     const SAID = new Set(['no-local', 'ephemeral-home', 'override-refused']);
     if (last && last.dir === dir) {
-      const why = SAID.has(last.reason) ? last.reason : last.pendingMove ? (last.reason === 'unread' ? 'unread' : 'dirty') : null;
+      const why = SAID.has(last.reason) ? last.reason : last.pendingMove && last.reason !== 'left' ? (last.reason === 'unread' ? 'unread' : 'dirty') : null;   // left: the row says it by its own sentence (cacheLeft)
       return { dir, network: last.network, fs: last.fs, pendingMove: !!last.pendingMove, why, items: last.items ?? null, code: last.code ?? null, override: last.override ?? null };
     }
     const p = CACHE_PLACE.cachePlacement({ ...this._cacheInputs(m, false), exists: true });

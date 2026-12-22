@@ -5999,6 +5999,7 @@ html:is([data-vc="compact"], [data-vc="regular"]) .chat-attn-dock.cad-open { max
 .mounts-syncline { display: flex; align-items: center; gap: 8px; font-size: 10px; color: var(--text-secondary); padding: 2px 0 0 18px; }
 .mounts-sync-label { flex-shrink: 0; white-space: nowrap; }
 .mounts-syncline { overflow: visible; }
+.mounts-leftline { overflow-wrap: anywhere; }   /* a folder's whole path: it wraps inside the row */
 .mounts-syncbar { flex: 1 1 24px; min-width: 24px; max-width: 140px; height: 4px; border-radius: 999px; background: color-mix(in srgb, var(--accent) 18%, transparent); overflow: hidden; }
 .mounts-syncbar i { display: block; height: 100%; border-radius: 999px; background: var(--accent); transition: width .3s ease; }
 .mounts-syncbar-ind { position: relative; overflow: hidden; }

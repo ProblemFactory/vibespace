@@ -90,6 +90,7 @@ const WORDS = Object.freeze({
   start_not_asked: i18nKey('Could not start the storage’s connection — VibeSpace’s own helper did not start; it is tried again by itself'),   // B-323e line 385's small follow (lane bl-machines-b, r2259 (2)): its starter never ran — nothing was started
   start_lost_wait: i18nKey('Waiting for an earlier start of this storage that may still run — up to {min} min, then it connects again by itself'),   // B-323e follow (lane bl-machines-b)
   start_unanswered: i18nKey('Could not tell whether the storage’s connection started — VibeSpace got no answer; it is tried again by itself'),   // B-323e (lane bl-machines-b)
+  cache_carry_unfinished: i18nKey('Not connected yet: files waiting to be uploaded are being moved to this connection, and that did not finish. Nothing was removed; it is tried again by itself.'),   // r15248 B (2) (lane bl-storage): a carry of the last start's cache folder that did not finish — nothing starts over it
   share_expired: i18nKey('connected but access denied — this share credential has expired'),
   share_revoked: i18nKey('connected but access denied — the share may have been revoked or its credentials changed'),
   oauth_dead: i18nKey('connected but the sign-in has expired or been revoked — listings come from cache while every file read fails; re-authorize to fix'),

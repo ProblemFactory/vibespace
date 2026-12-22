@@ -50,6 +50,7 @@ CS.setChildStarter({
   run: async (_cmd, args, o = {}) => {
     if (args[0] === 'version') { versions++; return answer(plan.version === null ? null : { stdout: `rclone ${plan.version}\n- os/version: made up\n` }); }
     if (args[0] === 'help' || args[1] === '--help') return answer({ stdout: plan.help });
+    if (String(args[0]).endsWith('vfs-cache-child.js')) return answer({ stdout: '{"names":[]}' });   // r15248 B: the names of the storage's cache folders on this machine's disk, asked where a start signs another way: no ask of the storage
     const v2 = !!(o.env && o.env[V2] === 'true');
     asks.push({ what: o.detach ? 'daemon' : args[0], v2, argv: args });
     if (o.detach) return { started: false, error: 'the daemon is not started here (a plan of this suite)' };

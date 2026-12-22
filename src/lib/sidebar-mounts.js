@@ -894,6 +894,12 @@ export function installSidebarMounts(Sidebar) {
         sd.textContent = tr('Files written while it was not mounted were moved to {dest} — nothing was deleted', { dest: m.stranded });
         row.appendChild(sd);
       }
+      for (const l of m.cacheLeft || []) {   // r15248 B (5): files that wait in the cache folder of an earlier connection — said, one line a folder, until the folder holds none
+        const ll = document.createElement('div');
+        ll.className = 'mounts-syncline mounts-leftline';
+        ll.textContent = tr('Files that were not uploaded: {n}. They are in {dir}, and VibeSpace will not upload them by itself.', { n: l.files, dir: l.folder });
+        row.appendChild(ll);
+      }
       // lane vfs-cache-local: the cache's ONE line — only while it sits on a network filesystem (the dir in its title)
       if (m.cache && m.cache.why) {
         const cl = document.createElement('div');

@@ -3451,6 +3451,8 @@ export default {
   "still not mounted after {min} min of starting — stopped it; will retry": "启动 {min} 分钟后仍未挂载——已停止它；将重试",
   "rclone exited before mounting": "rclone 在挂载前退出了",
   "Could not tell whether the storage’s connection started — VibeSpace got no answer; it is tried again by itself": "无法确定存储的连接是否已启动——VibeSpace 没有得到回应；会自动重试",   // B-323e (lane bl-machines-b)
+  "Not connected yet: files waiting to be uploaded are being moved to this connection, and that did not finish. Nothing was removed; it is tried again by itself.": "尚未连接：正在把等待上传的文件移到这次连接，但没有完成。没有删除任何内容；会自动重试。",   // r15248 B (lane bl-storage)
+  "Files that were not uploaded: {n}. They are in {dir}, and VibeSpace will not upload them by itself.": "有 {n} 个文件没有上传。它们在 {dir} 里，VibeSpace 不会自动上传它们。",   // r15248 B (5)
   "Could not start the storage’s connection — VibeSpace’s own helper did not start; it is tried again by itself": "无法启动这个存储的连接——VibeSpace 自己的辅助进程没有启动；会自动重试",   // B-323e line 385's small follow (lane bl-machines-b)
   "Waiting for an earlier start of this storage that may still run — up to {min} min, then it connects again by itself": "正在等待这个存储之前的一次启动（它可能仍在运行）——最多 {min} 分钟，之后会自动重新连接",   // B-323e (lane bl-machines-b)
   "connected but access denied — this share credential has expired": "已连接但访问被拒绝——这个共享凭据已过期",

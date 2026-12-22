@@ -222,6 +222,7 @@ const ROWS = [
   ["src/jobs.js", "unsynced", "live-record", "主开发 r12417 R2 (lane bl-jobs): the stop's WORD in this hub's MEMORY place (/dev/shm, its kind proven tmpfs/ramfs by statfs before the write) — a record of a LIVE run's stop only, read by its wrapper's listener at once; a power loss empties the memory place with the run", "JobManager._groupWithWord"],
   ["src/machine-mounts.js", "move", "move", "", "MachineMounts._migrateLegacy", "MachineMounts._migrateLegacy"],
   ["src/mounts.js", "move", "move", "", "MountManager._openMountLog"],
+  ["src/server/vfs-cache-child.js", "move", "move", "lane bl-storage (主开发 r15248 B): the mount program's own cache folder takes the name its next start asks for (the records first, then the bytes; taken back when the second is refused), and a folder nothing waits in is moved aside before it is deleted: no byte written here", "carry", "carry", "away"],
   ["src/node-runtime.js", "unsynced", "derived", "a downloaded Node runtime (checked by its digest), fetched again", "fetchFile", "flip", "flip"],
   ["src/node-runtime.js", "move", "derived", "a downloaded Node runtime (checked by its digest), fetched again", "provision", "provision"],
   ["src/pool-pin-record.js", "move", "move", "the person's pool pin record (B-526c unit 2): a symlink whose target text is the pin, renamed over its name — a symlink swap, no file bytes written", "write"],
