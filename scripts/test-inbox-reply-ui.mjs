@@ -1567,11 +1567,15 @@ try {
       check(`㉒ r11006 THE MUST (the For-you window, ${how}): ONE request, ONE frame, no false «changed» line on the pane`, gateOf(o.boxed) && o.posts === 1 && o.frames === 1 && o.falseLine === false, o);
     }
     // 主开发 r15146 (4) — THE HOSTED RED'S CAUSE, HELD IN HAND: the list's broadcast kept back, the window asked for an item the page has
-    // not read stays on the item it showed and draws no box of the one asked for; the list read, the SAME ask draws it at once
+    // not read stays on the item it showed and draws no box of the one asked for; the list read, the SAME ask draws it at once.
+    // The pane is given an OPEN item to show first: the leg before leaves it with none (its item resolved by the reply), and an empty
+    // pane takes the first open item of the list by itself, which is another road
     {
       const text = 'S22 asked for before the page holds it', box = (id) => `.iw-item[data-id=${S(id)}] .iw-reply-input`;
       const ask = (id) => evalJs(`(() => { app.openInbox({ itemId: ${S(id)} }); const it = document.querySelector('.iw-item'); return { box: !!document.querySelector(${S(box(id))}), pane: it ? it.dataset.id : null }; })()`);
-      const showed = (await stoodOn('')).pane;
+      const first = (await fileItem(token, { text: 'S22 the item the pane shows meanwhile', urgency: 'high' })).item.id;
+      const formed = (await pageHolds(first)) && (await ask(first)) && (await waitFor(`!!document.querySelector(${S(box(first))})`));
+      const showed = (await stoodOn(first)).pane;
       await evalJs(HOLD);
       const id = (await fileItem(token, { text, urgency: 'high' })).item.id;
       const heldEarly = await pageHolds(id, 1000);
@@ -1581,7 +1585,7 @@ try {
       const heldNow = await pageHolds(id);
       const alone = (await stoodOn(id)).pane === id;   // told below, not judged: nobody asked again
       const now = await ask(id);
-      check('㉒ r15146 the window asked for an item the page has not read yet: no reply box of it, the pane still on the item it showed — the list read, the same ask draws its box at once', typeof showed === 'string' && again === id && heldEarly === false && early.box === false && early.pane === showed && heldNow === true && now.box === true && now.pane === id, { showed, id, again, heldEarly, early, heldNow, alone, now });
+      check('㉒ r15146 the window asked for an item the page has not read yet: no reply box of it, the pane still on the item it showed — the list read, the same ask draws its box at once', gateOf(formed === true && showed === first && first !== id) && again === id && heldEarly === false && early.box === false && early.pane === showed && heldNow === true && now.box === true && now.pane === id, { first, formed, showed, id, again, heldEarly, early, heldNow, alone, now });
       console.log(`    · told, not judged: the list read and nobody asking again, the pane ${alone ? 'came to the item by itself' : 'stayed on the item it showed'}`);
     }
     await clearTray(); await boot();
