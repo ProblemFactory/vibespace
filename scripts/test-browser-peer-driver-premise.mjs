@@ -19,6 +19,7 @@ import net from 'node:net';
 import { execFile } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { keeperLaunch, RUN_ROWS, FLAG_ROWS, READ_ROWS, NOT_READING, readRowsOf, driverReply, refusedRow, rowDetail, premiseLines } from './lib/peer-driver-premise.mjs';
+import { agentDoorEnv } from './lib/agent-door-env.mjs';
 import { endIds } from './lib/ends-by-identity.mjs';   // THE KILL LAW: a stand-in's browser is ended by its identity (pid + start time), read again at the signal
 const require = createRequire(import.meta.url);
 const REPO = path.resolve(new URL('..', import.meta.url).pathname);
@@ -45,6 +46,8 @@ const read = () => { try { return JSON.parse(fs.readFileSync(f, 'utf8')); } catc
 const alive = (pid) => { try { process.kill(pid, 0); return true; } catch { return false; } };
 const out = (o) => { process.stdout.write(JSON.stringify(o) + '\\n'); };
 const [a, b] = process.argv.slice(2).filter((x) => x !== '--pin-tab');
+// each call's launch view, kept: the real driver starts its session's connection anew when a call names another one than the last (box row 3754)
+if (a !== '--version') fs.appendFileSync(path.join(st, 'views.log'), JSON.stringify({ ns, session: process.env.AGENT_BROWSER_SESSION || null, verb: [a, b].filter(Boolean).join(' '), webmcp: process.env.AGENT_BROWSER_NO_WEBMCP ?? null }) + '\\n');
 if (a === '--version') { console.log('agent-browser 0.38.0'); process.exit(0); }
 if (a === 'session' && b === 'info') { const s = read(); const act = !!(s && alive(s.pid)); out({ success: true, data: { active: act, namespace: ns, pid: act ? s.pid : null, session: process.env.AGENT_BROWSER_SESSION || null, socketDir: path.join(st, ns, 'run'), version: act ? '0.38.0' : null } }); process.exit(0); }
 if (a === 'open') { let s = read(); if (!(s && alive(s.pid))) { const c = spawn('sleep', ['600'], { detached: true, stdio: 'ignore' }); c.unref(); s = { pid: c.pid, id: PI.identityOf(c.pid) }; writeState(s); } out({ success: true, data: { url: process.argv[3] || 'about:blank' } }); process.exit(0); }
@@ -63,20 +66,36 @@ const prof = kk.createProfile({ label: 'Peer premise' }, { owner: { kind: 'insta
 const fake = (args, env) => new Promise((res) => execFile(path.join(BIN, 'agent-browser'), args, { env: { ...kenv, ...env }, encoding: 'utf8', timeout: 15000 }, (err, out) => { let j = null; try { j = JSON.parse(String(out || '').trim().split('\n').filter(Boolean).pop()); } catch { } res({ err, j }); }));
 const drive = (args, env) => new Promise((res) => execFile(path.join(BIN, 'agent-browser'), args, { env: { ...kenv, ...env }, encoding: 'utf8', timeout: 15000 }, (err, out, er) => res(driverReply(err, out, er))));   // the heavy suite's own reply builder
 try {
-  const L = await keeperLaunch({ kk, profileId: prof.id, browserKey: KEY });
+  const L = await keeperLaunch({ kk, profileId: prof.id, browserKey: KEY, base: kenv, home: KH });
   console.log('① the launch and the record');
   ok(!!L.v && L.v.state === 'ready', 'the keeper launches the scratch profile over the driver — its reply says ready', L.why || L.v);
   const rec = L.rec;
   ok(!!rec && /^wss?:\/\/127\.0\.0\.1:\d+\//.test(String(rec.cdpUrl || '')) && typeof rec.launch === 'string', 'its record carries what the measurement suite reads: a loopback cdpUrl and its launch road (its socketDir is read on the attach road only)', rec ? { cdpUrl: rec.cdpUrl, launch: rec.launch, socketDir: rec.socketDir } : L.why);
-  console.log('② the pairs — the keeper\'s own road');
-  const env = L.pairs ? S.pairsToEnv(L.pairs) : {};
+  console.log('② the agent\'s side — the door\'s answer, laid by the CLI\'s rule');
+  const env = L.penv || {};
   ok(!!L.penv && !!rec && env.AGENT_BROWSER_CDP === rec.cdpUrl && !!env.AGENT_BROWSER_NAMESPACE && !!env.AGENT_BROWSER_SESSION && typeof L.penv.AGENT_BROWSER_CONFIG === 'string' && L.penv.AGENT_BROWSER_JSON === '1',
-    'the pairs: its session, its namespace and the record\'s own cdp url (attachedEnvFor — the keeper\'s lease answer), the keeper\'s config and the JSON switch', L.penv || L.why);
+    'the door answers its session, its namespace, the record\'s own cdp url and the keeper\'s config; the JSON switch is the suite\'s', L.penv || L.why);
   const got = L.penv ? await fake(['get', 'cdp-url'], L.penv) : null;
   ok(!!got && !!got.j && got.j.success === true && !!got.j.data && !!rec && got.j.data.cdpUrl === rec.cdpUrl, 'a driver call with those pairs reaches THAT browser: the driver answers the record\'s own cdp url under the pairs\' namespace', got && got.j);
+  // 主开发 r15556 (1): NOT PASSED BY TWO BARE SIDES — the record is stamped, the agent's side carries the pair, and the calls of the two
+  // speakers of ONE session, turn about, name one launch view
+  const SESSION = `vs-${KEY}`, NS = env.AGENT_BROWSER_NAMESPACE || '', viewsLog = path.join(ST, 'views.log');
+  const viewsFrom = (n) => fs.readFileSync(viewsLog, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)).filter((c) => c.session === SESSION && c.ns === NS).slice(n);
+  /** the hub's call, the agent's, the hub's, the agent's, on the lease's own session → { views, breaks }: a break = a call that names another view than the one before it */
+  const turnAbout = async (agentEnv) => {
+    const n = viewsFrom(0).length, hub = () => kk._runtime.exec(NS, ['tab', 'list', '--json'], { session: SESSION, extraEnv: { AGENT_BROWSER_CDP: rec.cdpUrl } });
+    for (let i = 0; i < 2; i++) { await hub(); await fake(['get', 'title'], agentEnv); }
+    const views = viewsFrom(n).map((c) => c.webmcp);
+    return { views, breaks: views.filter((v, i) => i > 0 && v !== views[i - 1]).length };
+  };
+  const t1 = L.penv ? await turnAbout(L.penv) : null;
+  ok(!!t1 && !!rec && rec.webmcpOff === true && L.penv.AGENT_BROWSER_NO_WEBMCP === '1' && t1.views.length === 4 && t1.views.every((v) => v === '1') && t1.breaks === 0, 'row B-4112: the browser was launched with the WebMCP pair, the agent\'s side carries it, and four calls turn about (the hub\'s and the agent\'s, one session) name ONE launch view', { stamp: rec && (rec.webmcpOff ?? null), agent: env.AGENT_BROWSER_NO_WEBMCP ?? null, t1, why: L.why });
+  const bareDoor = await agentDoorEnv({ kk: Object.create(kk, { webmcpPairsForAnswer: { value: () => [] } }), profileId: prof.id, browserKey: KEY, base: kenv, home: KH });
+  const t2 = bareDoor.env ? await turnAbout(bareDoor.env) : null;
+  ok(!!t2 && !('AGENT_BROWSER_NO_WEBMCP' in bareDoor.env) && t2.views.length === 4 && t2.breaks === 3, 'RED (box row 3754): a door that answers no pair — the same four calls change the launch view three times, and the real driver would attach anew each time', { t2, why: bareDoor.why });
   console.log('③ one premise, read by the heavy suite');
   const heavy = fs.readFileSync(path.join(REPO, 'scripts/test-browser-peer-driver.mjs'), 'utf8');
-  ok(heavy.includes("import { keeperLaunch, RUN_ROWS, FLAG_ROWS, READ_ROWS, driverReply, refusedRow, rowDetail, premiseLines } from './lib/peer-driver-premise.mjs';") && heavy.includes('keeperLaunch({ kk, profileId: prof.id, browserKey: KEY })') && !heavy.includes('envPairs'), 'scripts/test-browser-peer-driver.mjs reads its premise through this ONE function — never a field of the record');
+  ok(heavy.includes("import { keeperLaunch, RUN_ROWS, FLAG_ROWS, READ_ROWS, driverReply, refusedRow, rowDetail, premiseLines } from './lib/peer-driver-premise.mjs';") && heavy.includes('keeperLaunch({ kk, profileId: prof.id, browserKey: KEY, base: kenv, home: KH })') && heavy.includes("rec.webmcpOff === true && penv.AGENT_BROWSER_NO_WEBMCP === '1'") && !heavy.includes('envPairs'), 'scripts/test-browser-peer-driver.mjs reads its premise through this ONE function — never a field of the record');
   // ④ (主开发 r7505 — box row 2078 fell in 1.3 s on ①'s FIRST ROW: its argv was the address alone, the peer table refused it, and the
   // suite's own refusal stand-in had no `err` when its detail was built): THE ROWS the heavy suite drives, judged HERE, fast
   console.log('④ the rows the heavy suite drives — the same table, the same builders, over the fake driver');

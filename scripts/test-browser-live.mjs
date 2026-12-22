@@ -113,6 +113,7 @@ import { mutantCopies, copiesCensus } from './mutant-copy.mjs';
 import { gitEnvFrom } from './git-env.mjs';
 import { launchChrome as doorLaunchChrome, waitPortFile } from './cdp-page-target.mjs'; import { markTimedOut } from './lib/timed-out.mjs';   // a wait that runs out says so: THE ONE MARK (test-ci-gate §2p)
 import { verdictOf, gateOf } from './lib/check.mjs';
+import { agentDoorEnv } from './lib/agent-door-env.mjs';   // 主开发 r15556: an agent's side comes from the door's answer, never built here
 import { envWriteLine, ownEnvLook, lookWords, OWN_NAMES } from './lib/stand-in-env.mjs';   // 主开发 r13186: the stand-in's environment, written whole and taken by its conversation's own names
 const DEAD_CDP = await deadPort(); // the fake's cdp-url: a port the kernel just released, never a fixed one (§81)
 const VNC_ENV = await vncEnv(); // per-run singleton-Desktop display + port for every server this suite boots (never the machine-global :7/5901 — test-architecture §57)
@@ -432,10 +433,12 @@ async function legAttach() {
     ok(!!NP && rec.executable === NP.program && verdictOf(argv.includes(NP.rule)), `⑨ the attach Chrome came through the harness's Chrome program (B-8695): the keeper ran it (its recorded executable) and the names rule stands on the real Chrome's own command line, the product's argv beside it`, { exe: rec.executable, program: NP && NP.program, ruled: argv.includes(NP && NP.rule) });
     ok(gateOf(AT9.ATTACH_REQUIRED.every((f) => argv.includes(f))) && !argv.some((a) => a.startsWith('--disable-sync')) && gateOf(argv.includes(`--user-data-dir=${p.dir}`)) && verdictOf(/chrome$/.test(argv[0])), `⑨ the REAL Chrome's own command line: every required flag, its profile dir, NO --disable-sync (${path.basename(argv[0])}, ${argv.length} args)`, argv.join(' '));
     ok(gateOf(/^Chrome\/\d+\./.test(rec.cdpBrowser || '')) && rec.cdpPort === Number(fs.readFileSync(path.join(p.dir, 'DevToolsActivePort'), 'utf8').split('\n')[0]) && verdictOf((ownEnvOf({ pid: rec.pid, starttime: rec.starttime }, { what: '⑨: the display the keeper handed its own attach Chrome', values: ['DISPLAY'] }).values || {}).DISPLAY === drec.display), `⑨ its port = the NEW DevToolsActivePort (${rec.cdpPort}); it answers as ${rec.cdpBrowser}; it runs on the session's display`);
-    // THE AGENT: the real driver as the shipped CLI runs it — the attach answer's pairs (the CDP url + the config's socket
-    // root) and the config /resolve names (the lease file)
-    const pairs = B9.attachedEnvFor({ browserKey: 'bk-0000b901', profileId: p.id, cdpUrl: rec.cdpUrl, socketDir: rec.socketDir });
-    const penv = { ...S.pairsToEnv(pairs), ...S.pairsToEnv(k.webmcpPairsForAnswer({ pairs })), AGENT_BROWSER_CONFIG: k.configFileFor({ ephemeral: false }) };   // row B-4112: the pair /resolve's answer lays too (src/routes/browser.js foldDriverEnv) — without it each keeper call re-attaches the session (box row 3754)
+    // THE AGENT: the real driver as the shipped CLI runs it — the REAL answer of /resolve for a lease of this browser, laid by the CLI's
+    // own rule (scripts/lib/agent-door-env.mjs): never pairs built here (主开发 r15556; box row 3754: the hand-made side lacked the pair)
+    const door9 = await agentDoorEnv({ kk: k, profileId: p.id, browserKey: 'bk-0000b901', base: env, home: env.HOME });
+    const penv = door9.env || {};
+    ok(!!door9.env && gateOf(rec.webmcpOff === true) && verdictOf(penv.AGENT_BROWSER_NO_WEBMCP === '1') && penv.AGENT_BROWSER_CDP === rec.cdpUrl && penv.AGENT_BROWSER_SOCKET_DIR === rec.socketDir, '⑨ row B-4112: this browser was launched with the WebMCP pair (its record says so) and the door answers its agent the same pair, the record\'s own cdp url and socket folder — the drop leg below is not passed by two bare sides', { why: door9.why, stamp: rec.webmcpOff ?? null, agent: penv.AGENT_BROWSER_NO_WEBMCP ?? null });
+    if (!door9.env) return;
     sess9.push({ AGENT_BROWSER_SESSION: B9.sessionNameFor('bk-0000b901'), AGENT_BROWSER_NAMESPACE: k.nsOf(p.id), ...(typeof rec.socketDir === 'string' && rec.socketDir.startsWith('/') ? { AGENT_BROWSER_SOCKET_DIR: rec.socketDir } : {}) });
     const o1 = await abRun(['open', PAGE], penv);
     const snap = await abRun(['snapshot', '-i'], penv);
@@ -468,6 +471,14 @@ async function legAttach() {
     await k._runtime.exec(k.nsOf(p.id), ['tab', 'list', '--json'], { session: B9.sessionNameFor('bk-0000b901'), extraEnv: { AGENT_BROWSER_CDP: rec.cdpUrl, AGENT_BROWSER_IDLE_TIMEOUT_MS: '0' } });
     await abRun(['eval', 'document.getElementById("big").style.background="#f0f0f0";1'], penv); await sleep(600);
     ok(drops.length === 0, `⑨ …and the keeper's calls between the agent's never drop the session's connection (${drops.length} "connected: false" on the stream)`, JSON.stringify(drops.slice(0, 2)));
+    // RED CONTROL (主开发 r15556 (1)): ONE agent call without the pair, then the agent's own again — the driver attaches anew and the stream says
+    // so; without it the leg above would measure a driver that never drops
+    {
+      const { AGENT_BROWSER_NO_WEBMCP: gone, ...bare } = penv, d0 = drops.length;
+      const rb = await abRun(['get', 'title'], bare); await abRun(['get', 'title'], penv);
+      await until(() => drops.length > d0, 4000, 50);
+      ok(gateOf(gone === '1') && gateOf(rb.ok) && verdictOf(drops.length > d0), `⑨ RED CONTROL: one agent call without the pair — the session's connection drops (${drops.length - d0} "connected: false")`, JSON.stringify({ rb, drops: drops.length - d0 }));
+    }
     if (PNG && frames.length) fs.writeFileSync(path.join(PNG, 'b1-stream-frame.jpg'), Buffer.from(frames[frames.length - 1].data, 'base64'));
     // THE X CLICK: a private viewer attaches (xpra maps a window only for a client), xdotool clicks on the SESSION's display
     const VD = [2731, 2733, 2735].find((n) => !fs.existsSync(`/tmp/.X11-unix/X${n}`) && !fs.existsSync(`/tmp/.X${n}-lock`));

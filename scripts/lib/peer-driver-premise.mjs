@@ -1,25 +1,25 @@
 // THE MEASUREMENT SUITE's PREMISE (row B-98ea commit 2's cure, 主开发 r7358) — what scripts/test-browser-peer-driver.mjs reads before its
 // first REAL driver command, as ONE function that its fast twin (scripts/test-browser-peer-driver-premise.mjs) reads over a FAKE driver.
 // Box row 2033 fell in 1.4 s on a field of the keeper's record that does not exist (envPairs): a premise no run had witnessed.
-// The pairs come the keeper's OWN way: src/browser-profiles.js attachedEnvFor over the record's cdpUrl (and its socketDir on the attach
-// road only) — the keeper's lease answer (src/server/browser-keeper.js, `env: B.attachedEnvFor({ … })`), as test-browser-live ⑨ takes them.
+// The pairs come from the DOOR (主开发 r15556): the real answer of /resolve laid by the CLI's own rule (scripts/lib/agent-door-env.mjs) — the
+// hand-made side of before (attachedEnvFor over the record's cdpUrl, the config beside it) lacked the pair row B-4112 added.
 import { createRequire } from 'node:module';
 const require = createRequire(import.meta.url);
-const B = require('../../src/browser-profiles.js');
-const S = require('../../src/browser-stream.js');
+import { agentDoorEnv } from './agent-door-env.mjs';
 const PV = require('../../src/browser-peer-verbs.js');   // r8057 (5): the reading rows are the table's own
 
-/** The keeper `kk` starts `profileId` → { v, rec, pairs, penv, why }: `why` is null when the premise stands, else what failed (words). */
-export async function keeperLaunch({ kk, profileId, browserKey }) {
+/** The keeper `kk` starts `profileId`, the door answers its agent → { v, rec, answer, penv, why }: `why` is null when the premise stands,
+ *  else what failed (words). `base` = the environment the suite's driver calls lay `penv` over. */
+export async function keeperLaunch({ kk, profileId, browserKey, base = {}, home = '' }) {
+  const no = (why, more = {}) => ({ v: null, rec: null, answer: null, penv: null, ...more, why });
   let v = null;
-  try { v = await kk.start(profileId, { why: 'heavy' }); } catch (e) { return { v: null, rec: null, pairs: null, penv: null, why: `the launch threw: ${String((e && e.message) || e).slice(0, 200)}` }; }
-  if (!v || v.state !== 'ready') return { v, rec: null, pairs: null, penv: null, why: `the launch answered ${JSON.stringify(v).slice(0, 200)}` };
+  try { v = await kk.start(profileId, { why: 'heavy' }); } catch (e) { return no(`the launch threw: ${String((e && e.message) || e).slice(0, 200)}`); }
+  if (!v || v.state !== 'ready') return no(`the launch answered ${JSON.stringify(v).slice(0, 200)}`, { v });
   const rec = ((kk._reg() || {}).browsers || {})[profileId] || null;
-  if (!rec) return { v, rec: null, pairs: null, penv: null, why: 'the keeper keeps no record for the profile it launched' };
-  const pairs = B.attachedEnvFor({ browserKey, profileId, cdpUrl: rec.cdpUrl, socketDir: rec.launch === 'attach' ? rec.socketDir : null });
-  if (!Array.isArray(pairs) || !pairs.length) return { v, rec, pairs: null, penv: null, why: `the keeper's road hands no pairs (the record's cdpUrl ${JSON.stringify(rec.cdpUrl)}; its fields ${Object.keys(rec).join(', ')})` };
-  const penv = { ...S.pairsToEnv(pairs), AGENT_BROWSER_CONFIG: kk.configFileFor({ ephemeral: false }), AGENT_BROWSER_JSON: '1' };
-  return { v, rec, pairs, penv, why: null };
+  if (!rec) return no('the keeper keeps no record for the profile it launched', { v });
+  const d = await agentDoorEnv({ kk, profileId, browserKey, base, home });
+  if (d.why) return no(`the door hands no environment — ${d.why} (the record's cdpUrl ${JSON.stringify(rec.cdpUrl)}; its fields ${Object.keys(rec).join(', ')})`, { v, rec, answer: d.answer });
+  return { v, rec, answer: d.answer, penv: { ...d.env, AGENT_BROWSER_JSON: '1' }, why: null };
 }
 
 /** ① (a)'s ROWS — ONE table both suites read (主开发 r7505): [name, argv, the page event it fires | null]. Each argv BEGINS WITH ITS
