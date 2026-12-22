@@ -173,7 +173,9 @@ function create({ engine, deliverRef, permissionRulesRef }) {
           // 主开发 r15027: THE PERMISSION A PERSON SET ON A RUNNING CODEX, CONFIRMED — the wrapper's record after the press names the mode it
           // runs in; the hub's copy (what a restart carries, the record on disk) stayed the START's before. Only the mode that was asked: the
           // wrapper's own word for a start it degraded (no sandbox on this machine: «read-only» runs as «default») is no person's change
+          let picked = null, saved = null;
           if (msg.type === 'wrapper_meta' && typeof payload.permissionMode === 'string' && require('../../stated-picks.js').confirmsMode(session, payload.permissionMode)) {
+            picked = payload.permissionMode;
             try { require('../conversation-ops.js').handPick(session, { permission: payload.permissionMode }); } catch { }   // …and it is the conversation's own from here on (src/stated-picks.js)
             if (session._permissionMode !== payload.permissionMode) { session._permissionMode = payload.permissionMode; changed = true; }
           }
@@ -193,7 +195,7 @@ function create({ engine, deliverRef, permissionRulesRef }) {
             }
           }
           if (changed && session.sockName) {
-            writeSessionMeta(session.sockName, {
+            saved = writeSessionMeta(session.sockName, {
               ...(readSessionMeta(session.sockName) || {}), // preserve keys not re-listed (agentToken/taskId/accountId)
               name: session.name,
               cwd: session.cwd,
@@ -229,6 +231,9 @@ function create({ engine, deliverRef, permissionRulesRef }) {
             }, { durable: true, whole: true });   // r3141: a whole record from the live conversation (restates a torn one)
             broadcastActiveSessions();
           }
+          // 主开发 r15748: …and the pages hear the yes the Claude and ACP readers send, after the disk: a page that did not hear it went on holding the
+          // mode from before this one, and turned its badge back to THAT when a later press was lost (a narrower word than the mode that ran)
+          if (picked) Promise.resolve(saved).then((ok) => broadcastToSession(session, id, { type: 'permission-mode-ack', sessionId: id, ok: true, mode: picked, ...(ok === false ? { persisted: false, error: 'Saved, but not on disk yet — the storage has not written it (it is slow or failing). It stays in memory and is written when the storage can; a restart before then loses it.' } : {}) }), () => { });
           // Track turn lifecycle: streaming state + activity label
           {
             let newLabel = null;

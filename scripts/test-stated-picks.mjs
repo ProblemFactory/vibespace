@@ -232,13 +232,13 @@ say('— ③ THE LAST HAND CHANGE WINS');
   // …and the two other readers: their wrapper's record names the mode it runs in, with no id of the ask
   const other = async (backend, { old = 0, asks = true } = {}, o = {}) => { const w = world(o), id = backend + '-1', cid = CID(), key = `${backend}:${cid}`, mode = backend === 'codex' ? 'read-only' : 'plan', s = w.live(id, backend, { backendSessionId: cid, _permissionMode: 'default' });
     const feed = w.drive(s, id, o.proto || require(path.join(REPO, backend === 'codex' ? CX_REL : AC_REL)));
-    if (asks) await w.send({ type: 'set-permission-mode', sessionId: id, mode }); if (old) s._pendingModeReqs.get('untracked').ts -= old;
+    if (asks) await w.send({ type: 'set-permission-mode', sessionId: id, mode }); if (old) [...s._pendingModeReqs.values()].at(-1).ts -= old;
     const mid = w.saved(key).permission ?? null; await feed(backend === 'codex' ? { type: 'wrapper_meta', payload: { threadId: cid, permissionMode: mode } } : { type: 'acp', kind: 'config', ts: Date.now(), mode });
     return { mid, saved: w.saved(key).permission ?? null }; };
   for (const [b, P, CUT, MODE] of [['codex', CX_REL, "require('../conversation-ops.js').handPick(session, { permission: payload.permissionMode });", 'read-only'], ['opencode', AC_REL, "require('../conversation-ops.js').handPick(session, { permission: m });", 'plan']]) {
     const g = await other(b), late = await other(b, { old: 121000 }), own = await other(b, { asks: false });
     ok(g.mid === null && g.saved === MODE && late.saved === null && own.saved === null, `${b}: a mode set on the running conversation is saved when its wrapper's record names it, not before; an ask two minutes old, or none, is no pick`, { g, late, own });
-    const r1 = await other(b, {}, { proto: M.load(P, anchored(read(P), CUT, '', 'a confirmation nobody keeps'), b + '-deaf') }), r2 = await other(b, { old: 121000 }, { rule: ruleWith('return now - Number(a.ts) <= MODE_ASK_MS;', 'return true;', 'an old ask counts') });
+    const r1 = await other(b, {}, { proto: M.load(P, anchored(read(P), CUT, '', 'a confirmation nobody keeps'), b + '-deaf') }), r2 = await other(b, { old: 121000 }, { rule: ruleWith(' && now - Number(a.ts) <= MODE_ASK_MS);', ');', 'an old ask counts') });
     ok(r1.saved === null && r2.saved === MODE, `RED, ${b}: a confirmation nobody keeps; an ask that never ends`, { r1, r2 });
   }
   // a plan the person ALLOWED in this run, and the modes the CLI moves to by itself

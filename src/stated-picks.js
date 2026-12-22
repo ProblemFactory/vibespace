@@ -136,13 +136,16 @@ const typedAtTurnEnd = (typed) => (typed && typed.ends > 0 ? { ...typed, ends: t
 function echoNames(typed, echo) { const w = word(typed && typed.word); return !!(w && echo && (echo.alias === w || echo.id === w)); }
 
 /** A RECORD THAT NAMES THE MODE A PERSON ASKED FOR (codex, an ACP wrapper: their answer carries no id of the ask) confirms that ask, once,
- *  within the bound a tracked ask has too (src/server/press-road.js pressMode, which notes both): an old one is over, a record that names it later is the wrapper's own word. */
+ *  within the bound a tracked ask has too (src/server/press-road.js pressMode, which notes both): an old one is over, a record that names it later is
+ *  the wrapper's own word. Each press has its own note, in press order, and the wrapper works through them in that order: the oldest that asked
+ *  for this mode is the one answered, and those before it are over (主开发 r15748). */
 const MODE_ASK_MS = 120000;
 function confirmsMode(s, mode, now = Date.now()) {
-  const asks = s && s._pendingModeReqs, a = asks && typeof asks.get === 'function' ? asks.get('untracked') : null;
-  if (!a || !mode || a.mode !== mode) return false;
-  asks.delete('untracked');
-  return now - Number(a.ts) <= MODE_ASK_MS;
+  const asks = s && s._pendingModeReqs, notes = asks && mode ? [...asks].filter(([, a]) => a && a.untracked === true) : [];
+  const hit = notes.find(([, a]) => a.mode === mode && now - Number(a.ts) <= MODE_ASK_MS);
+  if (!hit) return false;
+  for (const [k] of notes) { asks.delete(k); if (k === hit[0]) break; }
+  return true;
 }
 
 /** SAID after a resume whose saved model the provider it runs on does not serve (src/ws-create.js pvModelHere): it started, and on what */

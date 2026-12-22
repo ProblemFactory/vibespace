@@ -13,7 +13,8 @@
 //   ⑧ the product's own stop: done and said once it was read, no page told; taking a person's place it stays the person's; the engine's own function:
 //     its policy line and «turn stopped» only then, a lost one said and its mark back
 //   ⑨ the permission mode: the last press wins; not delivered ⇒ the badge back, said, no restart offered (the page's own handler); on a Codex
-//     conversation it is the person's pick once its line went and the wrapper's record names it, never one that was lost (主开发 r15727)
+//     and an ACP conversation it is the person's pick once its line went and the wrapper's record names it, each press by its own note, never one
+//     that was lost; the page hears each confirmation, so a later loss turns its badge back to the mode that runs (主开发 r15727, r15748)
 //   ⑩ the page's half of a lost Stop: the running line stays and the button is live again
 //   ⑪ the ladder, the end of the process, an end under way, another machine, another harness and the turn mark its reader sets
 //   ⑫ the wiring and the words
@@ -24,7 +25,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { checker } from './lib/check.mjs';
 import { noProcessPid } from './lib/no-process.mjs';
-import { REPO, require, read, realTimeout, sleep, until, HEAL_MS, giveConsoleBack, bridge, spawned, setNextBridge, journal, ROAD, PRESS, TYPED, CLAUDE, N, REAL, copyOf, world, callOf, askOf, deafAfterAsk } from './lib/bridge-world.mjs';
+import { REPO, require, read, realTimeout, sleep, until, HEAL_MS, giveConsoleBack, bridge, spawned, setNextBridge, journal, ROAD, PRESS, TYPED, CLAUDE, CODEX_STREAM, N, REAL, copyOf, world, callOf, askOf, deafAfterAsk } from './lib/bridge-world.mjs';
 
 const { ok, report } = checker();
 const SECOND_MS = 80;   // more than the second step's two seconds on this clock
@@ -220,25 +221,51 @@ console.log('— ⑨ the permission mode —');
   const o1 = await older(REAL), ro = await older(copyOf('its-own-note-alone', { [PRESS]: [['for (const rid of [...pend.keys()]) { pend.delete(rid); if (rid === id) break; }', 'pend.delete(id);']] }));
   ok(o1.noted === 2 && o1.off === true && o1.acks === 'false true plan' && o1.left === 0 && o1.still === false, 'the last of two is lost: the older one\'s note goes with it, the badge and the hub\'s own allowing under bypass are back together', o1);
   ok(ro.left === 1 && ro.still === true, 'RED (its own note alone): the badge says bypass and the hub goes on refusing to allow', ro);
-  // 主开发 r15727: Codex answers with no id of the ask. Its wrapper's record that names the mode makes it the person's pick, kept with the conversation
-  // (src/stated-picks.js), when this press went; the reader and the picks' writer are the product's own, the store is the suite's
-  const OPS = require(path.join(REPO, 'src/server/conversation-ops.js')), kept = [];
-  OPS.provide({ getSessionKey: (s) => `${s.backend}:${s.backendSessionId}`, savePicks: (rows) => { kept.push(...rows.map((r) => `${r.key} ${r.config.permission}`)); return rows.length; } });
-  const onCodex = async (K, goes) => {
-    const v = inTurn(K, { backend: 'codex', acks: goes ? 'plain' : null }), asked = () => [...(v.s._pendingModeReqs || new Map()).values()].map((x) => x.mode).join(), x = {};
-    v.s.backendSessionId = 'thread-1'; kept.length = 0; v.first.say({ type: '_stdin_ack' }); await sleep(2);
-    const late = goes ? v.deaf() : null; for (const m of ['full-access', 'read-only']) K.PR.pressMode(v.s, v.id, K.adapterRegistry.get('codex'), m); x.pressed = asked();
-    if (goes) late.connect(); else { await until(() => spawned.length > 0, 1500); spawned[0]?.connect(); await until(() => acks(v) !== '', 2500); }
-    Object.assign(x, { then: asked(), acks: acks(v), lines: v.prog.lines.length }); v.s.pty.say({ type: 'wrapper_meta', payload: { threadId: 'thread-1', permissionMode: 'read-only' } }); x.kept = kept.join(); v.done(); return x;
-  };
-  const c1 = await onCodex(REAL, true), c2 = await onCodex(REAL, false);
-  ok(c1.pressed === '' && c1.lines === 1 && c1.then === 'read-only' && c1.kept === 'codex:thread-1 read-only', 'a Codex conversation, its bridge dead: nothing is noted while the mode waits; it goes at the connect, and the record that names it makes it the pick the next run starts on', c1);
-  ok(c2.pressed === 'read-only' && c2.acks === 'false true read-only' && c2.then === '' && c2.kept === '', '…written and never read: said as not delivered, its note is off, and a record that names that mode later is the wrapper\'s own word', c2);
-  const rn = await onCodex(copyOf('no-note-on-the-road', { [PRESS]: [['namesLines(session, sessionId), went, lost: undelivered,', 'namesLines(session, sessionId), lost: undelivered,']] }), true), rk = await onCodex(copyOf('noted-though-lost', { [PRESS]: [["    if (gone) session._pendingModeReqs.delete('untracked');", '    ']] }), false);
-  ok(rn.lines === 1 && rn.kept === '' && rk.kept === 'codex:thread-1 read-only', 'RED (not noted on the road): the mode is set and the next run starts on the old one; RED (the note stays): a mode the person was told is not set is kept as the pick', { rn, rk });
-  OPS.provide(null);
   const VIEW = read('src/lib/chat-view.js');
-  const page = async (src) => { const seen = []; const v = new Function('t', 'showToast', 'showConfirmDialog', `return ({ ${cut(src, '  async _onPermissionModeAck({', '\n  /** Kill + resume with the mode')} });`)((x) => x, (x) => seen.push(x), async () => { seen.push('RESTART?'); return false; });
+  // 主开发 r15727 / r15748: Codex and an ACP agent answer with no id of the ask. Their wrapper's record that names the mode makes it the person's pick,
+  // kept with the conversation (src/stated-picks.js), when that press went. The readers and the picks' writer are the product's own, the store is the
+  // suite's; the page's half is its own pick, badge and handler. Scenes of different copies run side by side: none looks at what another opened
+  const handler = (src, say) => new Function('t', 'showToast', 'showConfirmDialog', `return ({ ${cut(src, '  async _onPermissionModeAck({', '\n  /** Kill + resume with the mode')} });`)((x) => x, say, async () => { say('RESTART?'); return false; });
+  const OPS = require(path.join(REPO, 'src/server/conversation-ops.js')), BAR = read('src/lib/chat-status-bar.js'), kept = {}; let nth = 0;
+  OPS.provide({ getSessionKey: (s) => s.backendSessionId, savePicks: (rows) => { for (const r of rows) (kept[r.key] ||= []).push(r.config.permission); return rows.length; } });
+  const NAMES = { codex: (cid, m) => ({ type: 'wrapper_meta', payload: { threadId: cid, permissionMode: m } }), opencode: (cid, m) => ({ type: 'acp', kind: 'config', ts: Date.now(), mode: m }) };
+  const noId = (K, backend = 'codex') => {
+    const v = inTurn(K, { backend, acks: 'plain' }), cid = v.s.backendSessionId = `thread-${++nth}`, adapter = backend === 'codex' ? K.adapterRegistry.get(backend) : new (require(path.join(REPO, 'src/adapters/acp.js')).AcpAdapter)();
+    const bar = v.bar = new Function(`return ({ render() { }, ${cut(BAR, '  setPermMode(mode) {', '\n  }\n')} }, ${cut(BAR, '  revertPermMode() {', '\n  }\n')} }, pick(mode) { ${cut(BAR, 'if (this._permModePrev === undefined) this._permModePrev = this._statusPermMode;', 'this.render();')} } })`)();
+    Object.assign(bar, { _statusPermMode: 'default', _permModePrev: undefined, _ws: { send: (m) => K.PR.pressMode(v.s, v.id, adapter, m.mode) } });
+    const view = Object.assign(handler(VIEW, (x) => (v.toasts ||= []).push(x)), { _statusBar: bar }); let heard = 0;
+    return Object.assign(v, { noted: () => [...(v.s._pendingModeReqs || new Map()).values()].map((x) => x.mode).join(), kept: () => (kept[cid] || []).join(),
+      names: async (m) => { v.s.pty.say(NAMES[backend](cid, m)); await sleep(3); v.hears(); }, hears: () => { const all = v.frames.filter((f) => f.type === 'permission-mode-ack'); while (heard < all.length) view._onPermissionModeAck(all[heard++]); },
+      lost: async () => { await until(() => /false true/.test(acks(v)), 2500); v.hears(); v.s.pty.connect(); } });
+  };
+  const waited = async (K, backend) => {   // two modes on a dead bridge, then its connect
+    const v = noId(K, backend), late = v.deaf(); for (const m of ['full-access', 'read-only']) v.bar.pick(m);
+    const x = { pressed: v.noted() }; late.connect(); Object.assign(x, { lines: v.prog.lines.length, went: v.noted() }); await v.names('read-only');
+    Object.assign(x, { kept: v.kept(), runs: v.s._permissionMode, badge: v.bar._statusPermMode }); v.done(); return x;
+  };
+  const written = async (K) => {   // A went and was read; B, pressed before A's record came, went and was never read
+    const v = noId(K); await sleep(2); v.bar.pick('read-only'); await sleep(5); v.prog.acks = null; v.bar.pick('full-access'); await v.lost();
+    const x = { acks: acks(v), toasts: (v.toasts || []).join(), back: v.bar._statusPermMode }; await v.names('full-access'); x.word = v.kept(); await v.names('read-only');
+    Object.assign(x, { kept: v.kept(), runs: v.s._permissionMode, badge: v.bar._statusPermMode }); v.done(); return x;
+  };
+  const waiting = async (K) => {   // A confirmed; B went and was read; C waits for a bridge that never connects; then B's record
+    const v = noId(K); await sleep(2); v.bar.pick('read-only'); await sleep(5); await v.names('read-only'); v.bar.pick('yolo'); await sleep(5); v.deaf(); v.bar.pick('full-access'); await v.lost();
+    const x = { back: v.bar._statusPermMode, toasts: (v.toasts || []).join() }; await v.names('yolo'); Object.assign(x, { kept: v.kept(), runs: v.s._permissionMode, badge: v.bar._statusPermMode }); v.done(); return x;
+  };
+  const NOTE = '    if (note) session._pendingModeReqs?.delete(note);', c1 = await waited(REAL), a1 = await waited(REAL, 'opencode');
+  const rn = await waited(copyOf('no-note-on-the-road', { [PRESS]: [['namesLines(session, sessionId), went, lost: undelivered,', 'namesLines(session, sessionId), lost: undelivered,']] }));
+  ok([c1, a1].every((x) => x.pressed === '' && x.lines === 1 && x.went === 'read-only' && x.kept === 'read-only' && x.runs === 'read-only' && x.badge === 'read-only'), 'a Codex and an ACP conversation, the bridge dead: nothing is noted while two modes wait; the last goes at the connect, and the record that names it makes it the pick the next run starts on', { c1, a1 });
+  ok(rn.lines === 1 && rn.kept === '' && rn.runs === 'default', 'RED (not noted on the road): the mode is set, and the next run starts on the old one', rn);
+  const [w1, one, stays] = await Promise.all([written(REAL), written(copyOf('one-note-for-all', { [PRESS]: [['all.set(note, note);', "all.set('untracked', note);"], [NOTE, "    if (note) session._pendingModeReqs?.delete('untracked');"]] })), written(copyOf('noted-though-lost', { [PRESS]: [[NOTE, '    ']] }))]);
+  ok(w1.acks === 'false true full-access' && w1.toasts === REAL.PR.MODE_UNDELIVERED && w1.word === '' && w1.kept === 'read-only' && w1.runs === 'read-only' && w1.badge === 'read-only', 'the first was read, the second, pressed before the first\'s record, was not: said; a record that names the second is the wrapper\'s own word; the first\'s record confirms the first: kept, known to the hub, on the badge', w1);
+  ok(one.kept === '' && one.runs === 'default' && stays.word === 'full-access', 'RED (one note for all): the first runs and is neither kept nor known, a restart starts on the mode before it; RED (the note stays): a mode the person was told is not set is kept as the pick', { one, stays });
+  const [w2, all, mute] = await Promise.all([waiting(REAL), waiting(copyOf('takes-every-note', { [PRESS]: [[NOTE, '    session._pendingModeReqs?.clear();']] })), waiting(copyOf('no-yes-to-the-page', { [CODEX_STREAM]: [['          if (picked) Promise.resolve(saved)', '          if (false) Promise.resolve(saved)']] }))]);
+  ok(w2.back === 'read-only' && w2.toasts === REAL.PR.MODE_UNDELIVERED, 'a first mode confirmed, a later press lost: the badge goes back to the first', w2);
+  ok(w2.kept === 'read-only,yolo' && w2.runs === 'yolo' && w2.badge === 'yolo', '…and the press between them, read and not yet confirmed, keeps its note while a later one waits and is lost: its record confirms it', w2);
+  ok(all.kept === 'read-only' && all.runs === 'read-only', 'RED (a lost press takes every note): the mode that runs is neither kept nor known', all);
+  ok(mute.back === 'default' && mute.kept === 'read-only,yolo', 'RED (the Codex reader tells no page): the badge goes back to the mode from before the first', mute);
+  OPS.provide(null);
+  const page = async (src) => { const seen = [], v = handler(src, (x) => seen.push(x));
     v._statusBar = { _permModePrev: 'default', revertPermMode: () => seen.push('back') }; await v._onPermissionModeAck({ ok: false, undelivered: true, mode: 'bypassPermissions', error: 'x' }); return seen.join(' | '); };
   const p = await page(VIEW), rp = await page(anchored(VIEW, "    if (undelivered) { showToast(", "    if (false) { showToast(", 'read as a refusal'));
   ok(p === 'back | ' + REAL.PR.MODE_UNDELIVERED && /RESTART\?/.test(rp), 'the page: its badge goes back and it says so; RED (read as a refusal): it offers to restart the conversation in bypass', { p, rp });

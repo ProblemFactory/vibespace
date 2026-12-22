@@ -9,7 +9,7 @@
 //      another conversation begun under the same id is not healed for it
 //   ③ it connects late by itself: the answer goes at its first bytes, no heal; a bridge that speaks without the attach's preamble takes it too
 //   ④ judged again before it goes: its question withdrawn, its id begun again for another call ⇒ nothing written, said; an Allow of the plan is the
-//      person's word on it once it went, never one that was taken off (主开发 r15727)
+//      person's word on it once it went, never one that was taken off or lost; a Deny in its place says No, the hub's own deny says nothing (r15727, r15748)
 //   ⑤ no bridge at all: after one heal it is given up — every window told, the card drawn again, answered again, the old answer never sent;
 //      THE PAGE'S HALF: its card flipped at the press, its own edit handler (src/lib/chat-view.js) brings the buttons back
 //   ⑥ the re-attach ladder: an answer given while it runs goes at its connect; the ladder stopped ⇒ given up, and a later press refused by name
@@ -131,15 +131,27 @@ const againScene = (K, meanwhile) => { const w = world(K), late = deafAfterAsk(w
   const blind = copyOf('not-judged-again', { [ROAD]: [['if (a.still && !a.still()) { tell(a.gone); continue; }', '']] });
   const rx = againScene(blind, withdrawn), ry = againScene(blind, again);
   ok(rx.got === 1 && ry.got === 1, 'RED (not judged again): the withdrawn question is answered, and the old Allow runs the other call', { withdrawn: rx.got, again: ry.got });
-  // `_planAllowed` (主开发 r15159): the mode the CLI goes on in may take a saved «plan»'s place only after the person allowed that plan
-  const plan = (K, meanwhile) => {
-    const w = world(K, { mode: 'plan' }), P = { plan: 'first this, then that' }; w.prog.asks.add('R1'); w.first.say(callOf('T1', 'ExitPlanMode', P), askOf('R1', 'T1', { tool_name: 'ExitPlanMode', input: P }));
-    const late = w.on(bridge({ prog: w.prog })), r = w.press('R1'), at = w.s._planAllowed === true; meanwhile(w); late.connect(); const x = [r.held === true, at, w.prog.got.length, w.s._planAllowed === true].join(); w.done(); return x;
+  // `_planAllowed` (主开发 r15159): the mode the CLI goes on in may take a saved «plan»'s place only after the person allowed that plan. `was` = what an
+  // earlier plan of this run left there; `by` = who answers (the hub's own deny is nobody's press) → was it held, the note at the press, written, the note
+  const PLAN = { plan: 'first this, then that' }, noted = (w) => String(w.s._planAllowed);
+  const planOf = (K, { was, by = (w) => w.press('R1') } = {}) => {
+    const w = world(K, { mode: 'plan' }); w.prog.asks.add('R1'); w.first.say(callOf('T1', 'ExitPlanMode', PLAN), askOf('R1', 'T1', { tool_name: 'ExitPlanMode', input: PLAN })); w.s._planAllowed = was;
+    w.late = w.on(bridge({ prog: w.prog })); const r = by(w); w.at = `${r.held === true} ${noted(w)}`; return w;
   };
-  const stop = (K) => (w) => K.PR.pressStop(w.s, w.id, K.adapter, { person: true }), atPress = copyOf('the-plan-at-the-press', { [DOOR]: [['const ownPlan = !serverDeny && ownPlanAsk(target.session, data.requestId);', 'const ownPlan = false; if (ownPlanAsk(target.session, data.requestId)) target.session._planAllowed = data.approved === true;']] });
+  const plan = (K, meanwhile, how) => { const w = planOf(K, how); meanwhile(w); w.late.connect(); const x = `${w.at} ${w.prog.got.map((f) => f.response.response.behavior).join() || '-'} ${noted(w)}`; w.done(); return x; };
+  const given = async (K) => { const w = planOf(K); await until(() => w.told().length > 0, 2500); const x = `${w.at} ${w.told().map((t) => t[0]).join()} ${noted(w)}`; w.done(); return x; };   // no bridge ever connects
+  const stop = (K) => (w) => K.PR.pressStop(w.s, w.id, K.adapter, { person: true }), no = (w) => w.press('R1', false), hub = (K) => ({ was: true, by: (w) => K.HA.answerFrame({ sessionId: w.id, requestId: 'R1', approved: false, denyMessage: 'not now' }, { activeSessions: w.act, adapterRegistry: K.adapterRegistry, feedLive: N.feedLive }, { serverDeny: true }) });
+  const ASKED = 'const ownPlan = !serverDeny && ownPlanAsk(target.session, data.requestId);', WENT = 'if (ownPlan) target.session._planAllowed = shaped.data.approved === true;';
+  const atPress = copyOf('the-plan-at-the-press', { [DOOR]: [[ASKED, 'const ownPlan = false; if (ownPlanAsk(target.session, data.requestId)) target.session._planAllowed = data.approved === true;']] });
   const goes = plan(REAL, () => { }), off = plan(REAL, stop(REAL)), back = plan(REAL, withdrawn), rp = plan(atPress, stop(atPress));
-  ok(goes === 'true,false,1,true' && off === 'true,false,0,false' && back === off, 'the plan\'s Allow waits: it is the person\'s word when it went; taken off by a Stop, or its question withdrawn, it is none', { goes, off, back });
-  ok(rp === 'true,true,0,true', 'RED (noted at the press): the plan was never allowed, and the next mode the CLI moves to takes the saved «plan»\'s place', rp);
+  ok(goes === 'true undefined allow true' && off === 'true undefined - undefined' && back === off, 'the plan\'s Allow waits: it is the person\'s word when it went; taken off by a Stop, or its question withdrawn, it is none', { goes, off, back });
+  ok(rp === 'true true - true', 'RED (noted at the press): the plan was never allowed, and the next mode the CLI moves to takes the saved «plan»\'s place', rp);
+  const turn = plan(REAL, no, { was: true }), only = copyOf('an-allow-alone-is-noted', { [DOOR]: [[WENT, 'if (ownPlan && shaped.data.approved === true) target.session._planAllowed = true;']] }), rt = plan(only, no, { was: true });
+  ok(turn === 'true true deny false' && rt === 'true true deny true', 'a Deny that takes the waiting Allow\'s place, after an earlier plan was allowed: the note says No; RED (an Allow alone is noted): the earlier Yes stands for this plan', { turn, rt });
+  const own = plan(REAL, () => { }, hub(REAL)), any = copyOf('the-hubs-deny-too', { [DOOR]: [[ASKED, 'const ownPlan = ownPlanAsk(target.session, data.requestId);']] }), ra = plan(any, () => { }, hub(any));
+  ok(own === 'true true deny true' && ra === 'true true deny false', 'the hub\'s own deny is no word of the person: the note stands as it was; RED (it counts): it takes the person\'s Yes away', { own, ra });
+  const [lost, rl] = await Promise.all([given(REAL), given(atPress)]);
+  ok(lost === 'true undefined permission-undelivered undefined' && rl === 'true true permission-undelivered true', 'no bridge ever takes it: said, and nothing is noted; RED (noted at the press): a Yes that never went stands', { lost, rl });
 }
 
 console.log('— ⑤ no bridge connects: one heal, then it is given up, said, and the question is open again —');

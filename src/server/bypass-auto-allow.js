@@ -44,8 +44,9 @@ function headOf(tool, input) {
   return String(s || '').replace(/\s+/g, ' ').trim().slice(0, HEAD_MAX);
 }
 
-/** Did the person press another mode than bypass and the program not answer yet? The LAST press decides (`_pendingModeReqs`, in press order: the
- *  ws case notes each, the stream's ack takes it and the ones before it off). Refused ⇒ the badge and this allowing come back together. */
+/** Did the person press another mode than bypass and the program not answer yet? The LAST press decides (`_pendingModeReqs`, in press order:
+ *  src/server/press-road.js notes each at the press, the stream's ack takes it and the ones before it off). Refused, or not
+ *  delivered ⇒ the badge and this allowing come back together. */
 function leavingBypass(session) {
   const last = session._pendingModeReqs && [...session._pendingModeReqs.values()].pop();
   return !!last && last.mode !== 'bypassPermissions';
