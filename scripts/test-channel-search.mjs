@@ -27,6 +27,8 @@ import { spawnSync } from 'node:child_process';
 import { verdictOf, gateOf } from './lib/check.mjs';
 const require = createRequire(import.meta.url);
 const REPO = path.resolve(new URL('..', import.meta.url).pathname);
+/** a memo's file leaves by the store writer's own door, a moment after the act that dropped it (B-574d) → whether it is gone within 2 s */
+const gone = async (f) => { for (let i = 0; i < 400 && fs.existsSync(f); i++) await new Promise((r) => setTimeout(r, 5)); return !fs.existsSync(f); };
 let pass = 0, fail = 0;
 const ok = (c, n, e) => { if (typeof c !== 'boolean') throw new TypeError(`ok: its condition is a ${typeof c}, not a boolean — the arguments are swapped, or a value stands where a comparison belongs`); if (c) { pass++; console.log('  ✓ ' + n); } else { fail++; console.error('  ✗ ' + n + (e ? '\n    ' + e : '')); } };
 const SR = require(path.join(REPO, 'src/channel-search.js'));
@@ -478,7 +480,7 @@ console.log('§M the memo: one ask per (account, scope, query) — a repeat, a r
   // DROPPED with the account: a disconnect forgets it (file and all)
   await R.eng.disconnect('srch');
   const d1 = await R.eng.searchVendor('srch', 'budget', { peek: true });
-  ok(!fs.existsSync(file) && (gateOf(d1.unasked) || d1.ok === false) && !d1.memo && R.S.calls.search === 0, 'a disconnect drops the account\'s memo — its file gone, nothing answered from it', JSON.stringify({ file: fs.existsSync(file), d1: d1.code || d1.unasked }));
+  ok((await gone(file)) && (gateOf(d1.unasked) || d1.ok === false) && !d1.memo && R.S.calls.search === 0, 'a disconnect drops the account\'s memo — its file gone, nothing answered from it', JSON.stringify({ file: fs.existsSync(file), d1: d1.code || d1.unasked }));
   R.eng.stop && R.eng.stop();
   // ANOTHER IDENTITY: a file written for one account holder is never read for another
   const I1 = await mkEngine('eng-ident', ENG, [], { identity: { email: 'ada@example.com' } });
@@ -488,7 +490,7 @@ console.log('§M the memo: one ask per (account, scope, query) — a repeat, a r
   const held = JSON.parse(fs.readFileSync(ifile, 'utf-8')).identity;
   const I2 = await mkEngine('eng-ident', ENG, [], { identity: { email: 'bob@example.com' } });
   const i2 = await I2.eng.searchVendor('srch', 'budget', { peek: true });
-  ok(gateOf(held) && held.email === 'ada@example.com' && gateOf(i2.unasked) && !fs.existsSync(ifile), 'the file names whose account answered; read under another identity it is dropped, never shown', JSON.stringify({ held, i2: i2.code || i2.unasked }));
+  ok(gateOf(held) && held.email === 'ada@example.com' && gateOf(i2.unasked) && (await gone(ifile)), 'the file names whose account answered; read under another identity it is dropped, never shown', JSON.stringify({ held, i2: i2.code || i2.unasked }));
   I2.eng.stop && I2.eng.stop();
 }
 

@@ -5468,6 +5468,7 @@ console.log('\n㉒ lane lark-search-poll: the change feed over the real engine')
     ok(gateOf(v.lagLearned) && v.lagLearned.sec >= 30 && v.overlapSec === Math.max(60, v.lagLearned.sec) && N.eng.adapterRecords().adapters[0].feed.lagMargin.sec === v.lagLearned.sec,
       `(I2) the lag misses taught the window its overlap (${v.overlapSec} s, persisted with the feed row)`, JSON.stringify({ ov: v.overlapSec, l: v.lagLearned }));
     await N.eng.disconnect('feedy');
+    for (let i = 0; i < 400 && fs.existsSync(file); i++) await sleep(5);   // it leaves by the store writer's own door, a moment after the act (B-574d)
     ok(!fs.existsSync(file), '(I2) a disconnect drops the account\'s miss memo, file and all');
     N.eng.stop();
   }
