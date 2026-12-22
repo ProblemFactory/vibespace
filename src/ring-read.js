@@ -22,8 +22,9 @@ function inLine(job) {
 /** the whole lines of a ring text (a part of a line at its end left out: it is still being written) */
 const wholeLines = (text) => { const s = String(text || ''); return s.slice(0, s.lastIndexOf('\n') + 1); };
 
-/** dtach's clear-screen burst: an attaching client is sent it in front of the next line (src/server/stdout/acp-events.js, its own copy) */
-const DTACH_CLEAR_PREAMBLE = /^(?:\x1b\[H|\x1b\[[0-3]?J)+/;
+/** dtach's clear-screen burst: an attaching client is sent it in front of the next line (src/server/stdout/acp-events.js, its own copy) — behind
+ *  the word that ends the client before it (the cursor shown again, with no line end after it: B-54e3), where a bridge was attached again */
+const DTACH_CLEAR_PREAMBLE = /^(?:\x1b\[H|\x1b\[[0-3]?J|\x1b\[\?25h)+/;
 /** A RING LINE AS THE LIVE PARSERS TAKE IT: the carriage returns, the surrounding space and that burst taken off. After a hub's start the ring
  *  is seeded, then the burst arrives glued to the next line — a reader that parses the ring's raw text without this loses that line (主开发
  *  r15075 (c)'s follow). PURE */

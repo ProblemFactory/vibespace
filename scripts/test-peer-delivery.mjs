@@ -596,16 +596,16 @@ ok('wrapperCaps surfaces peerMessage (stateless, negative verdicts never cached)
   const SD = fs.mkdtempSync(path.join(os.tmpdir(), 'vs-agesweep-'));
   const now = Date.now(), cutoff = now - 7 * 86400000, aged = (now - 8 * 86400000) / 1000;
   const plant = (fn, old) => { const p = path.join(SD, fn); fs.writeFileSync(p, '{"pid":4242}'); if (old) fs.utimesSync(p, aged, aged); return p; };
-  const deadTmp = plant('sess-7-1000.json.4242.tmp', true), deadBuf = plant('sess-7-1000.buf', true), deadSide = plant('sess-7-1000.json', true);
+  const deadTmp = plant('sess-7-1000.json.4242.tmp', true), deadBufTmp = plant('sess-7-1000.buf.4242.tmp', true), deadBuf = plant('sess-7-1000.buf', true), deadSide = plant('sess-7-1000.json', true);
   const youngTmp = plant('sess-8-1000.json.4343.tmp', false), liveTmp = plant('sess-9-1000.json.4444.tmp', true), stranger = plant('notes.json.tmp', true);
   let n = null;
   try { n = await sweepAgedWrapperFiles(SD, { cutoff, isActive: (id) => id === 'sess-9-1000' }); } catch (e) { n = 'threw: ' + e.message; }
   const left = `swept ${n}; left: ${fs.readdirSync(SD).sort().join(' ')}`;
-  ok('age sweep (ci358-reds round 2): a sidecar TEMP untouched for longer than the age, of a session not live, is REAPED', !fs.existsSync(deadTmp), left);
-  ok('age sweep: …beside the old law\'s own files — the dead session\'s aged .buf and .json go too (3 unlinked)', !fs.existsSync(deadBuf) && !fs.existsSync(deadSide) && n === 3, left);
+  ok('age sweep (ci358-reds round 2; B-54e3 the buffer\'s): a sidecar\'s or a buffer\'s TEMP untouched for longer than the age, of a session not live, is REAPED', !fs.existsSync(deadTmp) && !fs.existsSync(deadBufTmp), left);
+  ok('age sweep: …beside the old law\'s own files — the dead session\'s aged .buf and .json go too (4 unlinked)', !fs.existsSync(deadBuf) && !fs.existsSync(deadSide) && n === 4, left);
   ok('age sweep CONTROL: a temp YOUNGER than the age is left alone', verdictOf(fs.existsSync(youngTmp)), left);
   ok('age sweep CONTROL: a LIVE session\'s aged temp is left alone (the same id rule as its .buf / .json)', verdictOf(fs.existsSync(liveTmp)), left);
-  ok('age sweep CONTROL: a file not shaped <id>.buf / <id>.json / <id>.json.<pid>.tmp is never touched', verdictOf(fs.existsSync(stranger)), left);
+  ok('age sweep CONTROL: a file not shaped <id>.buf / <id>.json / <id>.<json or buf>.<pid>.tmp is never touched', verdictOf(fs.existsSync(stranger)), left);
   ok('age sweep WIRING: server.js\'s boot sweep IS this function over BUFFERS_DIR with the live-session check and the open road (r10918: a conversation whose road into the live set is open keeps its files) — no inline pattern of its own', gateOf(/sweepAgedWrapperFiles\(BUFFERS_DIR, \{ cutoff, isActive: \(id\) => activeSessions\.has\(id\)(?: \|\| require\('\.\/src\/server\/session-meta-verdict\.js'\)\.keeps\(id\))? \|\| !!roadOf\(id\) \}\)/.test(srv)) && !srv.includes('(buf|json)'));
   fs.rmSync(SD, { recursive: true, force: true });
 }

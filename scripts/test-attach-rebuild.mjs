@@ -3008,7 +3008,7 @@ console.log('— ⑤ row B-422c: a rebuild of a history the reader refused (notL
               H4R = await again(anchA(hdSrc, '  if (H[H.length - 1] !== at) H.push(at);\n', '  if (!H.length) H.push(at);   // B-54e3 RED: the first mark alone\n', 'b54e3-hole-again'), 'hole-again-red');
               H5R = await torn(anchA(hdSrc, "  if (session.buffer && !session.buffer.endsWith('\\n')) session.buffer += '\\n';\n", '', 'b54e3-hole-half'), 'hole-half-red');
               const unread = () => ({ skipped: 'its buffer was rewritten' }), soSrc = fs.readFileSync(path.join(REPO, 'src/server/session-stdout.js'), 'utf8');
-              const NO_MARK = hubWith(require(mcA('b54e3-gate-mark', REPO).write('src/server/session-stdout.js', anchA(soSrc, "if (gate.wired) require('./journal-head.js').noteHole(session); else gate.lost = true; };\n", '};   // B-54e3 RED: a gate that opens without its gap leaves no mark\n', 'b54e3-gate-mark'), 'b54e3-gate-mark')));
+              const NO_MARK = hubWith(require(mcA('b54e3-gate-mark', REPO).write('src/server/session-stdout.js', anchA(soSrc, '      if (!gate.wired) { gate.lost = true; return; }\n', '      return;   // B-54e3 RED: a gate that opens without its gap leaves no mark\n', 'b54e3-gate-mark'), 'b54e3-gate-mark')));
               H6 = await whole(hdSrc, 'whole'); H6R = await whole(hdSrc, 'whole-unasked', { asks: false });
               console.warn = () => { };   // the gate says its file was not read
               H7 = await whole(hdSrc, 'whole-unread', { read: unread }); H7R = await whole(hdSrc, 'whole-unread-red', { read: unread, so: NO_MARK });

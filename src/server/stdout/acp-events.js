@@ -38,7 +38,9 @@ function create({ engine, noteHarnessModels, deliverRef, permissionRulesRef }) {
   // sessionModelFor: the session's OWN model (lane agy-wall-signal r2 — the wall's group; server.js's literal must carry
   // every name destructured here: test-fable-cap-pool-storm §10)
   const { noteTurnEnd, sessionModelFor, noteTurnRunning, noteTurnStart, recordIsLate, noteBoundWall, feedOwedLine } = engine;   // noteTurnRunning + recordIsLate: lane auto-resume-bulk; noteTurnStart: B-f276 r5188; noteBoundWall + feedOwedLine: B-4373 step 2 (r13915)
-  function attach(session, id, ptyProcess, { feedLive, broadcastToSession, broadcastActiveSessions, readSessionMeta, writeSessionMeta, updateSessionTodos }) {
+  // inRing (B-54e3, 主开发 r15182): a restore's gate feeds lines this ring HOLDS already, which this consumer has not met (session-stdout
+  // windowOnce) — they change the conversation's state, and enter neither the ring nor a card (its feedLive) nor a helper's steps again
+  function attach(session, id, ptyProcess, { feedLive, broadcastToSession, broadcastActiveSessions, readSessionMeta, writeSessionMeta, updateSessionTodos, inRing = () => false }) {
     let lineBuf = '';
     // lane queued-is-not-woke round 2: a (re)attach of a session whose wrapper holds frames of ours ASKS it for its queue
     // (queue-resync) — an entry its turn carried while the hub was down settles from the answer. Property access on the ref.
@@ -93,7 +95,7 @@ function create({ engine, noteHarnessModels, deliverRef, permissionRulesRef }) {
     if (keepHead) HEAD.noteLife(session, id);   // the restart seam (主开发 r14919): this hub life's identity read starts at the first attach (off the loop)
     session._acpLate = routeLate; // B-299b A1 r2: the warm's cards that land after the attach drew its history (agy-backfill warmCards)
     ptyProcess.onData((output) => {
-      session.buffer += output;
+      if (!inRing(session)) session.buffer += output;
       // the ring keeps the last 800 000 bytes FROM A WHOLE LINE (lane agy-harness-fixes): a cut mid-line left a corrupt
       // half record as the history's first line
       // B-54e3 THE KEPT HEAD (主开发 r14502): what the trim cuts of the ring of a store that keeps heads is kept on disk — its record lines, by
@@ -119,7 +121,7 @@ function create({ engine, noteHarnessModels, deliverRef, permissionRulesRef }) {
           if (msg.type === '_stdin_ack' || msg.type === '_stdin_nack') { acked(session, msg); continue; }   // the detector's fact, and the end of a press it names (src/server/input-road.js)
           if (msg.type !== 'acp') { feedLive(session, msg); continue; } // e.g. the echoed permission-response frame
           // a SUBAGENT's own step (lane agy-subagent-cards): its virtual session's, never the parent's cards / label
-          if (msg.kind === 'sub') { require('../acp-subagents.js').feed(session, id, msg, broadcastToSession); continue; }
+          if (msg.kind === 'sub') { if (!inRing(session)) require('../acp-subagents.js').feed(session, id, msg, broadcastToSession); continue; }
           // A WALL THE STREAM NAMES IS A READING (lane agy-wall-signal): the descriptor's signal, written for the session's
           // account; the wall notice carries the room sentence's facts (`wallRoom`) to the chat. r6160 (2): config (the wrapper starts its
           // process again) and prompt_start (a turn begins) tell the road which process its held copy belongs to

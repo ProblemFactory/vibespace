@@ -84,6 +84,9 @@ function create({ file, rewrite = null, say = () => { }, fs = FS, budget = APPEN
 // (feed `lost` before `live`; `drop` = the catch-up's partial last line the hub already holds), or { skipped: why } — fed nothing.
 const DTACH_CLEAR = /^(?:\x1b\[H|\x1b\[[0-3]?J)+/;
 const isTransport = (l) => { if (l[0] !== '{') return false; try { const o = JSON.parse(l); return !!o && typeof o.type === 'string' && o.type[0] === '_'; } catch { return false; } };
+const TRANSPORT_HEAD = /^\{"type":"_/;   // the same said cheaply, over a whole ring: these records are written by JSON.stringify, their type first
+/** the said lines of a text the hub read from the file: an earlier hub's fence that still stands in it is none (it is no live line either) */
+const saidLines = (text) => String(text || '').split('\n').filter((l) => l && !TRANSPORT_HEAD.test(l));
 function fenceGap(cu, line, live, fed = '') {
   if (!cu) return { skipped: 'the fence is not in the file (nothing written past the catch-up)' };
   if (cu.skipped) return { skipped: cu.skipped };
@@ -109,7 +112,7 @@ function fenceGap(cu, line, live, fed = '') {
     // THE ACCEPTED WINDOW (r1266): a line appended just before the catch-up's read and read off the pty only after the connect — the
     // catch-up fed it and the live stream brought it again (drawn twice). Its place is BEFORE the catch-up's end: the live stream's
     // first lines that are the fed text's LAST lines are set aside, and the rest is matched as above
-    const FD = String(fed).replace(/\n$/, '').split('\n');
+    const FD = saidLines(fed);
     for (let t = Math.min(L.length, FD.length); t > 0 && !twice; t--) {
       let same = true;
       for (let i = 0; i < t && same; i++) same = i === 0 ? FD[FD.length - t + i].endsWith(L[i]) : FD[FD.length - t + i] === L[i];
@@ -129,6 +132,18 @@ function sinceConnect(live) {
   const s = String(live || ''), k = s.indexOf(CONNECT);
   return (k < 0 ? s : s.slice(k + CONNECT.length)).replace(/^[\uFFFD]+/, '');
 }
+
+/** B-54e3: WHAT dtach's OWN CLIENT PRINTS AS IT ENDS (PURE) — on every exit, after the survivor's last byte, its goodbye («[EOF - dtach
+ *  terminating]» and the like, the cursor sent to the last row before it and shown again after). Read as lines of the survivor they were in no
+ *  file, so an exit before the fence never closed its gap. No record holds a raw ESC. → [the survivor's text, the goodbye] */
+const GOODBYE = '\x1b[999H';
+function splitGoodbye(live) { const s = String(live || ''), k = s.lastIndexOf(GOODBYE); return k < 0 ? [s, ''] : [s.slice(0, k), s.slice(k)]; }
+
+/** B-54e3: THE ACCEPTED WINDOW's LINES THE STREAM'S CONSUMER HAS NOT MET (PURE) — fenceGap's `twice` is `n`: the last `n` said lines of what the
+ *  hub had read (`fed`). The catch-up's text (`met`) was fed to the consumer; what only the registration had read was not, and a turn's end
+ *  among those would leave the conversation reading as working. → '' where the catch-up held all n, else ALL n, whole as the file holds them
+ *  and in their order: a line met before an unmet one meets the consumer again after it, or an older turn's end would be its last word */
+function unmetSaid(fed, n, met = '') { return n > saidLines(met).length ? saidLines(fed).slice(-n).map((l) => `${l}\n`).join('') : ''; }
 
 /** B-54e3 (主开发 r15182): THE LIVE TEXT WITHOUT ITS FIRST `n` SAID LINES (PURE) — fenceGap's `twice`: the catch-up fed exactly these, so for a
  *  ring that is the conversation's ONLY record (session-stdout: a store that keeps a head) they are left out — an ACP stream is made of
@@ -172,9 +187,10 @@ function endMarkIn(text) {
 }
 const EXIT_MARK = '\u0000vs-exit-mark';
 function exitGap(cu, live, fed = '') {
-  if (!cu || cu.skipped) return { skipped: (cu && cu.skipped) || 'nothing was written past the catch-up' };
-  const text = String(cu.text || ''), whole = text.slice(0, text.lastIndexOf('\n') + 1);
+  if (cu && cu.skipped) return { skipped: cu.skipped };
+  // no answer: nothing was written past the read — what came live, if anything, is the accepted window's (B-54e3: it read as a file unread)
+  const text = String((cu && cu.text) || ''), whole = text.slice(0, text.lastIndexOf('\n') + 1);
   return fenceGap({ ...cu, text: whole + EXIT_MARK + '\n' }, EXIT_MARK, live, fed);
 }
 
-module.exports = { create, APPEND_BUDGET, FENCE_TYPE, FENCE_VERSION, fenceLine, fenceAsk, fenceGap, sinceConnect, dropSaid, dropTornHead, exitGap, endMarkIn };
+module.exports = { create, APPEND_BUDGET, FENCE_TYPE, FENCE_VERSION, fenceLine, fenceAsk, fenceGap, sinceConnect, splitGoodbye, unmetSaid, dropSaid, dropTornHead, exitGap, endMarkIn };

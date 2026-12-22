@@ -1926,10 +1926,10 @@ function drainSurvivorAttaches(queue, { tRestore, tBuilt, regTurns = null }) {
 function wrapperReadAtRestore(id, meta, sockPath) {
   const wrapperFiles = require('./wrapper-files.js').resolveWrapperFiles(BUFFERS_DIR, id, sockPath);
   restoredSidecars.set(id, wrapperFiles.sidecar); // the lock capture's pid witness (the wrapper's own pid)
-  let sidecarText = null, raw = null;
+  let sidecarText = null, raw = null, none = false;
   try { sidecarText = fs.readFileSync(wrapperFiles.sidecar, 'utf-8'); } catch {}
-  try { raw = fs.readFileSync(wrapperFiles.buf); } catch {}
-  return wrapperReadFold(meta, wrapperFiles, sidecarText, raw);
+  try { raw = fs.readFileSync(wrapperFiles.buf); } catch (e) { none = !!e && e.code === 'ENOENT'; }
+  return wrapperReadFold(meta, wrapperFiles, sidecarText, raw, none);
 }
 /** lane hub-loop-stalls, unit 2 of (g) (主开发 r6456): THE SAME READ, OFF THE LOOP — the files resolved (r6050's resolveWrapperFilesAsync:
  *  the expected side file, else the dtach master's argv by /proc), the side file and the history file read by fs.promises, in the
@@ -1937,13 +1937,15 @@ function wrapperReadAtRestore(id, meta, sockPath) {
  *  small end), never the raw bytes — a read in flight holds one file's bytes, as the release's held one at a time */
 async function wrapperReadOffLoop(id, meta, sockPath) {
   const wrapperFiles = await require('./wrapper-files.js').resolveWrapperFilesAsync(BUFFERS_DIR, id, sockPath);
-  let sidecarText = null, raw = null;
+  let sidecarText = null, raw = null, none = false;
   try { sidecarText = await fs.promises.readFile(wrapperFiles.sidecar, 'utf-8'); } catch {}
-  try { raw = await fs.promises.readFile(wrapperFiles.buf); } catch {}
-  return wrapperReadFold(meta, wrapperFiles, sidecarText, raw);
+  // «no such file» is the read's own answer: the disk asked again a moment later, a file written meanwhile read as one that could not be read
+  try { raw = await fs.promises.readFile(wrapperFiles.buf); } catch (e) { none = !!e && e.code === 'ENOENT'; }
+  return wrapperReadFold(meta, wrapperFiles, sidecarText, raw, none);
 }
-/** PURE over the bytes a read got (a side file's text or null, a history file's bytes or null) → the facts, by the restore's names */
-function wrapperReadFold(meta, wrapperFiles, sidecarText, raw) {
+/** PURE over the bytes a read got (a side file's text or null, a history file's bytes or null; `none` = there is no such file) → the facts, by
+ *  the restore's names */
+function wrapperReadFold(meta, wrapperFiles, sidecarText, raw, none = false) {
   // Detect mode and streaming state from wrapper metadata
   let sessionMode = meta.mode || 'terminal';
   let wrapperStreaming = false;
@@ -1995,6 +1997,9 @@ function wrapperReadFold(meta, wrapperFiles, sidecarText, raw) {
   if (raw) { try { savedBuffer = raw.toString('utf-8'); restoreBuf = restoreBufOf(wrapperFiles.buf, raw); } catch { savedBuffer = ''; restoreBuf = null; } }
   // B-cd4b (the wrapper's hold): a wrapper that writes every said line before saying it answers a FENCE — its attach then reads what
   // it said between the catch-up and the connect (session-stdout setupSessionPty `fence`); an older wrapper is attached as before
+  // B-54e3: such a wrapper that has said NOTHING YET has no file — its read is empty, never unknown: the fence is asked all the same. An ACP
+  // agent can take seconds to make its session, and the record that says so names the conversation: said in the gap, no hub life learned it
+  if (none && !restoreBuf && wrapperObs && wrapperObs.caps && wrapperObs.caps.fence === SJ.FENCE_VERSION) restoreBuf = restoreBufOf(wrapperFiles.buf, Buffer.alloc(0));
   if (restoreBuf && wrapperObs && wrapperObs.caps && wrapperObs.caps.fence === SJ.FENCE_VERSION) restoreBuf.fence = true;
   // r1418 (2): a CHAT record whose sidecar could not be read (or parsed) may be a journaled wrapper, whose file is APPENDED — a read
   // can land in the middle of a line. Its catch-up takes the SAFE SHAPE, whole lines: a torn tail is never fed, so a line said after
@@ -2841,6 +2846,14 @@ function restoreBufOf(file, raw) {
   const lineAt = raw.lastIndexOf(10) + 1;   // the byte after the read's last '\n' (0: no whole line yet)
   return { file, len: raw.length, lineAt, guard: Buffer.from(raw.subarray(Math.max(0, lineAt - RESTORE_GUARD), lineAt)), partial: raw.subarray(lineAt).toString('utf-8'), partialBytes: Buffer.from(raw.subarray(lineAt)) };   // r1266: the partial as BYTES too (a read torn inside a many-byte character decodes to a replacement mark)
 }
+/** B-54e3: THE GUARD's BYTES AS A REWRITTEN FILE MAY STILL HOLD THEM (PURE) — a wrapper takes an earlier hub's fence line out of its ring after ten
+ *  seconds, so a hub started again within them read a guard with that line in it, found it nowhere in the next rewrite and gave the gap up:
+ *  the guard itself, then without the fence's lines, then also without the line it begins inside (that may be the fence's own tail) */
+const GUARD_LEAST = 64;
+function guardsOf(guard) {
+  const bare = guard.toString('latin1').replace(/\{"type":"_fence"[^\n]*\n/g, ''), tail = bare.slice(bare.indexOf('\n') + 1);
+  return [guard, ...[bare, tail].filter((t) => t.length >= GUARD_LEAST && t.length < guard.length).map((t) => Buffer.from(t, 'latin1'))];
+}
 /** → null (nothing written since the read), { text, drop } (feed `text`; it begins with `drop`, the read's partial last line,
  *  which leaves the session's buffer first), or { skipped: why }. */
 function restoreCatchUp(rb, { max = RESTORE_CATCHUP_MAX } = {}) {
@@ -2858,8 +2871,8 @@ function restoreCatchUp(rb, { max = RESTORE_CATCHUP_MAX } = {}) {
     let start = -1;
     if (size > rb.len && inPlace()) start = rb.lineAt;   // appended: the plain case
     else if (rb.guard.length) {   // rewritten (the ring trimmed): find where the read's whole lines ended
-      const all = read(Math.max(0, size - max), Math.min(size, max)), k = all.lastIndexOf(rb.guard);
-      if (k >= 0) start = Math.max(0, size - max) + k + rb.guard.length;
+      const all = read(Math.max(0, size - max), Math.min(size, max));
+      for (const g of guardsOf(rb.guard)) { const k = all.lastIndexOf(g); if (k >= 0) { start = Math.max(0, size - max) + k + g.length; break; } }
     }
     if (start < 0) return { skipped: `its buffer was rewritten (${rb.len} → ${size} bytes) and the read's end is not in it` };
     if (size - start > max) return { skipped: `${size - start} bytes since the read — over the ${max}-byte bound` };
@@ -2881,7 +2894,7 @@ function restoreCatchUp(rb, { max = RESTORE_CATCHUP_MAX } = {}) {
     const whole = body.subarray(0, nl + 1), text = whole.toString('utf-8'), ctx = Buffer.concat([rb.guard, whole]), tailB = body.subarray(nl + 1);
     const rbEnd = { file: rb.file, len: size, lineAt: start + nl + 1, guard: Buffer.from(ctx.subarray(Math.max(0, ctx.length - RESTORE_GUARD))), partial: tailB.toString('utf-8'), partialBytes: Buffer.from(tailB), fence: !!rb.fence, ...(rb.wholeLines ? { wholeLines: true } : {}) };
     return whole.length > pb.length ? { text, drop: pfx ? rb.partial : '', rb: rbEnd } : null;
-  } catch (e) { return { skipped: `its buffer could not be read (${(e && e.code) || (e && e.message) || e})` }; }
+  } catch (e) { return rb.len === 0 && e && e.code === 'ENOENT' ? null : { skipped: `its buffer could not be read (${(e && e.code) || (e && e.message) || e})` }; }
   finally {   // one owner, closed once, the number forgotten at its close; a failed close is SAID (its errno and the file), never swallowed — what was read is returned whatever the close answered (test-fd-close-census)
     if (fd !== null) { try { fs.closeSync(fd); } catch (e) { console.warn(`[boot-restore] the catch-up could not close its descriptor of ${rb.file} (${(e && e.code) || (e && e.message) || e})`); } fd = null; }
   }

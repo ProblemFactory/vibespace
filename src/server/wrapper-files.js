@@ -333,11 +333,12 @@ async function sweepAgedFiles(dir, { cutoff, keeps = () => false, remove = (fp) 
 }
 
 /** THE AGE SWEEP OF THE WRAPPERS' FILES (2.89.1's law; moved here out of server.js's boot by ci358-reds round 2 so a
- *  leg drives the code the hub runs): <id>.buf, <id>.json and <id>.json.<pid>.tmp — the temp a wrapper's persistMeta
- *  renames over its sidecar (ci358-reds item 7), left behind when the wrapper is killed between its write and its rename.
+ *  leg drives the code the hub runs): <id>.buf, <id>.json, and <id>.json.<pid>.tmp / <id>.buf.<pid>.tmp — the temps a wrapper
+ *  renames over its sidecar (ci358-reds item 7) and over its buffer (every chat wrapper since B-54e3), left behind when the wrapper is
+ *  killed between its write and its rename (the ACP wrapper has no signal handler: a plain SIGTERM does it).
  *  A file is unlinked only when untouched since `cutoff` AND its id is not live: a dead wrapper's files stop being
  *  written, so age is race-free by construction. → a promise of the count unlinked (off the loop: sweepAgedFiles). */
-const AGED_WRAPPER_FILE = new RegExp(`^(.+)\\.(${[...WRAPPER_FILE_KINDS.map((k) => k.replace(/\./g, '\\.')), 'json\\.\\d+\\.tmp'].join('|')})$`); // THE ONE LIST's kinds (lane human-cli r5) + the json.<pid>.tmp a wrapper killed between its sidecar temp and the rename leaves (ci358-reds item 7)
+const AGED_WRAPPER_FILE = new RegExp(`^(.+)\\.(${[...WRAPPER_FILE_KINDS.map((k) => k.replace(/\./g, '\\.')), '(?:json|buf)\\.\\d+\\.tmp'].join('|')})$`); // THE ONE LIST's kinds (lane human-cli r5) + the json.<pid>.tmp (and buf.<pid>.tmp, B-54e3) a wrapper killed between its sidecar temp and the rename leaves (ci358-reds item 7)
 function sweepAgedWrapperFiles(BUFFERS_DIR, { cutoff, isActive = () => false } = {}) {
   return sweepAgedFiles(BUFFERS_DIR, {
     cutoff,
