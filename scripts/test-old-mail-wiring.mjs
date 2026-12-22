@@ -769,10 +769,11 @@ console.log('㉗ r14858 (2): the run\'s own read of a kept part is not a use —
 console.log('㉘ r14858 (3): A MEASURE — the main thread\'s time for one put\'s own turn (the ledger\'s reduce) and for the ledger\'s bytes (its stringify), over made-up ledgers of 10 000, 50 000 and 100 000 entries; the run\'s order (one sort of the conversation ids) beside');
 {
   const CS_SRC = fs.readFileSync(path.join(REPO, 'src/channel-store.js'), 'utf8');
-  const REDUCE = '    let total = Object.values(l.items).reduce((n, x) => n + (Number(x && x.bytes) || 0), 0);';
+  // r15020: the walk of every entry was a put's own turn; since the running total it is a read's, a landing's and an eviction's only
+  const REDUCE = '  function lruWalked(l) { const items = Object.values(l.items); return { bytes: items.reduce((n, x) => n + lruBytesOf(x), 0), files: items.length }; }';
   const BYTES = "    return JSON.stringify(l, RUNTIME_KEYS, 1);   // writeJsonAtomic's own bytes";
   const RK = "const RUNTIME_KEYS = (k, v) => (k.startsWith('_') ? undefined : v);";
-  ok([REDUCE, BYTES, RK].every((x) => CS_SRC.split(x).length === 2), 'control setup: the put\'s reduce, the ledger\'s stringify and its replacer are each ONE line of the store — the measure times those very expressions');
+  ok([REDUCE, BYTES, RK].every((x) => CS_SRC.split(x).length === 2), 'control setup: the walk of every entry (a put\'s turn before r15020), the ledger\'s stringify and its replacer are each ONE line of the store — the measure times those very expressions');
   const RUNTIME_KEYS = (k, v) => (k.startsWith('_') ? undefined : v);
   const ledgerOf = (n) => { const items = {}; for (let i = 0; i < n; i++) items[`thr_${String(i % 4000).padStart(6, '0')}/${i.toString(16).padStart(8, '0').repeat(5)}`] = { bytes: 20000 + (i % 7000), usedAt: T0 + i }; return { v: 2, items }; };
   const best = (fn, k = 3) => { let m = Infinity, out; for (let i = 0; i < k; i++) { const t0 = performance.now(); out = fn(); m = Math.min(m, performance.now() - t0); } return { ms: m, out }; };
@@ -785,7 +786,7 @@ console.log('㉘ r14858 (3): A MEASURE — the main thread\'s time for one put\'
     const s = best(() => [...new Set(ids)].sort(), 1);
     rows.push({ n, reduceMs: Number(r.ms.toFixed(2)), stringifyMs: Number(b.ms.toFixed(2)), bytes: b.out.length, orderSortMs: Number(s.ms.toFixed(2)) });
   }
-  console.log(`  MEASURE (r14858 (3), the best of three, in process): ${rows.map((x) => `${x.n} entries — the put's reduce ${x.reduceMs} ms, the ledger's stringify ${x.stringifyMs} ms (${x.bytes} bytes); the run's order sort ${x.orderSortMs} ms`).join(' · ')}`);
+  console.log(`  MEASURE (r14858 (3), the best of three, in process): ${rows.map((x) => `${x.n} entries — the walk of every entry (a put's turn before r15020) ${x.reduceMs} ms, the ledger's stringify ${x.stringifyMs} ms (${x.bytes} bytes); the run's order sort ${x.orderSortMs} ms`).join(' · ')}`);
   ok(rows.length === 3 && rows.every((x) => Number.isFinite(x.reduceMs) && Number.isFinite(x.stringifyMs) && x.bytes > 0), `the measure ran at the three sizes: ${J(rows)}`);
 }
 

@@ -44,6 +44,14 @@
 //   ⑬ (主开发 r12632, the eviction's own unit after F3) THE EVICTION MEETS A PUT OF ITS OWN VICTIM: (a) a put after the judging waits
 //      for the victim's unlinks — the fresh file and its entry stand; (b) a victim whose put is in flight is skipped. REDs: the
 //      release's eviction (the fresh file unlinked, the fresh entry dropped); the hand alone with no skip and no identity check.
+//   ⑭ (主开发 r15020, the ledger's bound, lane lg-providers) THE RUNNING TOTAL: a put's turn and the row's count read it, never a walk.
+//      (a) EXACT ON EVERY ROAD — the store's read, a put, a put that replaces an entry, the eviction, the landing's merge and its
+//      prune, a hit admitted during a held rebuild on both reads: after each, the running total equals a walk of the entries
+//      (attachmentLedgerTotals). REDs: one copy a road, that road forgetting the total. (b) NEVER TRUSTED TO DELETE: on the copy whose
+//      prune forgets it (the total 999 bytes high), a put past a bound only the drift crosses walks the entries first, removes
+//      nothing, sets the total and says so once. RED: the eviction judging the running total (kept files deleted). (c) A TOTAL NOT
+//      KNOWN (the read's copy): the row's count reads the walk, as before. A ledger PAST 50 000 ENTRIES is said once, at the put that
+//      passes it. RED: never said.
 // Run: node scripts/test-channel-att-ledger.mjs
 import fs from 'node:fs';
 import path from 'node:path';
@@ -145,7 +153,7 @@ async function lostLeg(mod, tag, how) {
     const rv = await lostLeg(M.load('src/channel-store.js', anchored(SRC, VER, '    if (!good) {', 'an earlier version\'s ledger taken as it is'), 'no-version'), 'lost-over-red', 'over');
     ok(rv.files === 2, `② RED CONTROL: an earlier version's written-over ledger taken as it is — ${rv.files} entries counted (one of ${N} files and one with no file), the rest orphaned for good — the leg above would go red`, rv);
   });
-  const PRUNE = '      for (const k of Object.keys(l.items)) if (!r.found[k] && !admitted.has(k)) { delete l.items[k]; pruned++; }';
+  const PRUNE = '      for (const k of Object.keys(l.items)) if (!r.found[k] && !admitted.has(k)) { lruDrop(l, k); pruned++; }';
   await redOf(PRUNE, async () => {
     const rp = await lostLeg(M.load('src/channel-store.js', anchored(SRC, PRUNE, '', 'an entry with no file kept'), 'no-prune'), 'lost-prune-red', 'over');
     ok(rp.files === N + 1, `② RED CONTROL: a whole walk that keeps an entry with no file — ${rp.files} counted for ${N} files on disk (a size the folder does not hold) — the leg above would go red`, rp);
@@ -673,7 +681,7 @@ console.log('⑬ the eviction meets a put of its own victim: a put after the jud
     '          try { await fs.promises.unlink(f); } catch {}',
     "          try { await fs.promises.unlink(f + '.json'); } catch {}",
     '          if (l.items[k] !== x) return false;   // the entry judged is the one dropped (nothing else holds the key meanwhile)',
-    '          delete l.items[k];',
+    '          lruDrop(l, k);   // r15020: the running total with it',
     '          return true;',
     '        });',
     '        if (!took) continue;',
@@ -697,6 +705,115 @@ console.log('⑬ the eviction meets a put of its own victim: a put after the jud
     '          if (l.items[k] !== x) return false;   // the entry judged is the one dropped (nothing else holds the key meanwhile)\n', '', 'no identity at the delete'), 'evict-noskip');
   const br = await putInFlight(NOSKIP);
   ok(br.held && !br.stands && !br.known, `⑬ RED CONTROL (no skip and no identity — the hand alone): the eviction waits out the put, then unlinks its FRESH file (stands ${br.stands}) and drops its FRESH entry (known ${br.known}) — (b) above is red on it`, br);
+}
+
+// ═══ ⑭ THE RUNNING TOTAL (主开发 r15020, the ledger's bound) ═══
+console.log('⑭ r15020: the running total equals a walk of the entries after every road; the eviction walks before it removes; a total not known reads the walk; a ledger past 50 000 entries is said once');
+{
+  const TPL = tmp('total-seed');
+  const seededT = await seed(TPL);
+  const copyOf = (tag) => { const d = tmp(tag); fs.cpSync(TPL, d, { recursive: true }); return d; };   // one seed, copied (no put's fsyncs a road)
+  const T = (st) => st.attachmentLedgerTotals(ACC);
+  const same = (t) => !!(t && t.running && t.running.bytes === t.walked.bytes && t.running.files === t.walked.files);
+  const W = (t) => (t && t.walked ? `${t.walked.files}/${t.walked.bytes}` : '?'), Rn = (t) => (t && t.running ? `${t.running.files}/${t.running.bytes}` : 'not known');
+  const pic = (fill, k = 1) => ({ data: Buffer.alloc(SIZE * k, fill), mime: 'image/png' });
+  const FREE = { budgetBytes: 1e12 };
+  const withGhost = (d) => { const lf = ledgerOf(d), led = JSON.parse(R0.call(fs, lf, 'utf8')); led.v = 1; led.items[`${CONV}/ghost`] = { bytes: 999, usedAt: 1 }; fs.writeFileSync(lf, JSON.stringify(led)); return d; };   // an earlier version's ledger with an entry whose file is gone
+  async function hitLeg(mod, tag, how) {
+    const d = copyOf(tag);
+    fs.unlinkSync(ledgerOf(d));
+    const stalled = path.join(d, 'attachments', ACC, CONV, seededT.find((x) => x !== blob('att-1', 'm1'))) + '.json';
+    let release = null, hit = false;
+    const gate = new Promise((z) => { release = z; });
+    fs.promises.readFile = async function (q, ...x) { if (path.resolve(String(q)) === stalled && !hit) { hit = true; await gate; } return P0.call(this, q, ...x); };   // THE REBUILD HELD at one meta (placed)
+    const o = open(mod, d);
+    try {
+      o.st.attachmentUsage(ACC);
+      for (let k = 0; k < 100 && !hit; k++) await turns(10);
+      if (how === 'sync') o.st.attachmentGet(ACC, CONV, 'att-1', 'm1'); else await o.st.attachmentGetAsync(ACC, CONV, 'att-1', 'm1');
+      return { ...T(o.st), held: hit };
+    } finally { restore(); release(); await settled(o.st); shut(o); }
+  }
+  // each road alone, over a fresh copy of the seeded folder (the store's own read of its ledger first)
+  const ROADS = {
+    async read(mod, tag) { const o = open(mod, copyOf(tag)); try { const usage = o.st.attachmentUsage(ACC); return { ...T(o.st), usage }; } finally { shut(o); } },
+    async put(mod, tag) { const o = open(mod, copyOf(tag)); try { o.st.attachmentUsage(ACC); await o.st.attachmentPut(ACC, CONV, 'p-new', { ...pic(1), msg: 'pn' }, FREE); return T(o.st); } finally { shut(o); } },
+    async replace(mod, tag) { const o = open(mod, copyOf(tag)); try { o.st.attachmentUsage(ACC); await o.st.attachmentPut(ACC, CONV, 'att-0', { ...pic(2, 3), msg: 'm0' }, FREE); return T(o.st); } finally { shut(o); } },
+    async evict(mod, tag) { const d = copyOf(tag), o = open(mod, d); try { o.st.attachmentUsage(ACC); const r = await o.st.attachmentPut(ACC, CONV, 'p-ev', { ...pic(3), msg: 'pe' }, { budgetBytes: 3 * SIZE + 100 }); return { ...T(o.st), evicted: r.evicted.length, onDisk: filesOf(d).length }; } finally { shut(o); } },
+    async merge(mod, tag) { const d = copyOf(tag); fs.unlinkSync(ledgerOf(d)); const o = open(mod, d); try { o.st.attachmentUsage(ACC); await settled(o.st); return T(o.st); } finally { shut(o); } },
+    async prune(mod, tag) { const o = open(mod, withGhost(copyOf(tag))); try { o.st.attachmentUsage(ACC); await settled(o.st); return T(o.st); } finally { shut(o); } },
+    hitSync: (mod, tag) => hitLeg(mod, tag, 'sync'),
+    hitAsync: (mod, tag) => hitLeg(mod, tag, 'async'),
+  };
+  const real = {};
+  for (const k of Object.keys(ROADS)) real[k] = await ROADS[k](CS, `total-${k}`);
+  const shape = real.read.walked.files === N && real.put.walked.files === N + 1 && real.replace.walked.files === N && real.replace.walked.bytes === (N + 2) * SIZE
+    && real.evict.onDisk === 3 && real.evict.walked.files === 3 && real.merge.walked.files === N && real.prune.walked.files === N
+    && real.hitSync.held && real.hitSync.walked.files === 1 && real.hitAsync.held && real.hitAsync.walked.files === 1;
+  ok(shape && Object.values(real).every(same), `⑭ (a) THE RUNNING TOTAL EQUALS A WALK OF THE ENTRIES after every road (running = walked, files/bytes): ${Object.keys(real).map((k) => `${k} ${Rn(real[k])} = ${W(real[k])}`).join(' · ')}`, real);
+  ok(real.read.usage.files === N && real.read.usage.bytes === N * SIZE, `⑭ the row's count reads the running total (${real.read.usage.files} files, ${real.read.usage.bytes} bytes)`, real.read.usage);
+  const RED_ROADS = [
+    ['read', '    lruCache.set(adapterId, lruKnow(adapterId, l));   // r15020: the running total set once, from the read', '    lruCache.set(adapterId, l);'],
+    ['put', '    lruSet(adapterId, l0, key, { bytes: buf.length, usedAt: now() });   // r15020: a replace takes the old size out', '    l0.items[key] = { bytes: buf.length, usedAt: now() };'],
+    ['replace', '    l._bytes += lruBytesOf(x) - (had ? lruBytesOf(was) : 0);', '    l._bytes += lruBytesOf(x);'],
+    ['evict', '          lruDrop(l, k);   // r15020: the running total with it', '          delete l.items[k];'],
+    ['merge', '      lruKnow(adapterId, l);   // r15020: the landing sets the running total once, after the merge (an unfinished walk returns below)\n', ''],
+    ['prune', '{ lruDrop(l, k); pruned++; }', '{ delete l.items[k]; pruned++; }'],
+    ['hitSync', '{ lruSet(adapterId, l, k, { bytes: Number(meta.bytes), usedAt: now() });', '{ l.items[k] = { bytes: Number(meta.bytes), usedAt: now() };'],
+    ['hitAsync', '{ lruSet(adapterId, l, `${safeSeg(convId)}/${attSlot(attId, msg)}`, { bytes: Number(meta.bytes), usedAt: now() });', '{ l.items[`${safeSeg(convId)}/${attSlot(attId, msg)}`] = { bytes: Number(meta.bytes), usedAt: now() };'],
+  ];
+  const copies = {};
+  for (const [road, from, to] of RED_ROADS) {
+    await redOf(from, async () => {
+      copies[road] = M.load('src/channel-store.js', anchored(SRC, from, to, `the ${road} road forgotten`), `total-no-${road}`);
+      const r = await ROADS[road](copies[road], `total-red-${road}`);
+      ok(!same(r), `⑭ RED CONTROL (the ${road} road forgetting the total): running ${Rn(r)} against the entries' ${W(r)} — (a) above would go red`, r);
+      if (road === 'read') ok(r.running === null && r.usage.files === r.walked.files && r.usage.bytes === r.walked.bytes, `⑭ (c) A TOTAL NOT KNOWN (that copy's read sets none) is never taken as known: the row's count reads a walk, as before (${r.usage.files} files, ${r.usage.bytes} bytes), never nought`, r);
+    });
+  }
+  // (b) THE EVICTION NEVER TRUSTS IT: on the copy whose prune forgets the total (999 bytes high), a put past a bound the drift alone crosses
+  async function driftLeg(mod, tag) {
+    const d = withGhost(copyOf(tag)), warns = [];
+    const o = open(mod, d, warns);
+    try {
+      o.st.attachmentUsage(ACC); await settled(o.st);
+      const before = T(o.st);
+      const r = await o.st.attachmentPut(ACC, CONV, 'p-drift', { ...pic(4), msg: 'pd' }, { budgetBytes: (N + 1) * SIZE + 500 });
+      return { before, after: T(o.st), evicted: r.evicted.length, onDisk: filesOf(d).length, said: warns.filter((x) => /running total .* differed from its entries/.test(x)).length };
+    } finally { shut(o); }
+  }
+  if (copies.prune) {
+    const rb = await driftLeg(copies.prune, 'total-drift');
+    ok(!same(rb.before) && rb.before.running && rb.before.running.bytes === rb.before.walked.bytes + 999 && rb.evicted === 0 && rb.onDisk === N + 1 && same(rb.after) && rb.said === 1, `⑭ (b) A DRIFTED TOTAL NEVER DELETES (the copy whose prune forgets it: running ${Rn(rb.before)} against ${W(rb.before)}): a put past a bound only the drift crosses walks the entries first, removes nothing (${rb.evicted} evicted, ${rb.onDisk} files on disk), sets the total to the walk (${Rn(rb.after)} = ${W(rb.after)}) and says so once (${rb.said})`, rb);
+    const TRUST = '      total = truth.bytes;   // r15020 (b): the eviction judges the walk, never the running total';
+    await redOf(TRUST, async () => {
+      const rt = await driftLeg(M.load('src/channel-store.js', anchored(anchored(SRC, RED_ROADS[5][1], RED_ROADS[5][2], 'the prune road forgotten'), TRUST, '', 'the eviction judging the running total'), 'total-trust'), 'total-trust-red');
+      ok(rt.evicted >= 1 && rt.onDisk < N + 1, `⑭ RED CONTROL (the eviction judging the running total): the drift deletes kept files the entries never asked for (${rt.evicted} evicted, ${rt.onDisk} on disk) — (b) above would go red`, rt);
+    });
+  } else ok(false, '⑭ (b): the copy whose prune forgets the total was not made');
+  // A LEDGER PAST 50 000 ENTRIES (r15020 (2)): said once, by the account, at the put that passes it — not at 50 000, not again
+  async function bigLeg(mod, tag) {
+    const d = tmp(tag), warns = [];
+    const items = {};
+    for (let i = 0; i < 50000; i++) items[`${CONV}/${i.toString(16).padStart(40, '0')}`] = { bytes: 100, usedAt: 1 };
+    fs.mkdirSync(path.join(d, 'attachments', ACC), { recursive: true });
+    fs.writeFileSync(ledgerOf(d), JSON.stringify({ v: 2, items }));
+    const o = open(mod, d, warns);
+    const said = () => warns.filter((x) => /attachment ledger holds \d+ entries, past 50000/.test(x));
+    try {
+      o.st.attachmentUsage(ACC); const atRead = said().length;
+      await o.st.attachmentPut(ACC, CONV, 'big-1', { ...pic(5), msg: 'b1' }, FREE); const atPass = said().length;
+      await o.st.attachmentPut(ACC, CONV, 'big-2', { ...pic(6), msg: 'b2' }, FREE);
+      return { atRead, atPass, after: said().length, line: said()[0] || null };
+    } finally { shut(o); }
+  }
+  const rg = await bigLeg(CS, 'total-big');
+  ok(rg.atRead === 0 && rg.atPass === 1 && rg.after === 1 && /holds 50001 entries/.test(rg.line || '') && /segments/.test(rg.line || '') && rg.line.includes(ACC), `⑭ a ledger of 50 000 entries is not said at its read (${rg.atRead}); the put that passes it says so once, by the account, naming the count and the cure (${rg.atPass}, then ${rg.after}): «${rg.line}»`, rg);
+  const SAY = '    if (!(l._files > LRU_SAY_ENTRIES) || lruBigSaid.has(adapterId)) return;';
+  await redOf(SAY, async () => {
+    const rs = await bigLeg(M.load('src/channel-store.js', anchored(SRC, SAY, '    return;', 'the size never said'), 'total-big-quiet'), 'total-big-red');
+    ok(rs.atPass === 0 && rs.after === 0, `⑭ RED CONTROL (the size never said): ${rs.after} lines past 50 000 entries — the leg above would go red`, rs);
+  });
 }
 
 fs.rmSync(ROOT, { recursive: true, force: true });

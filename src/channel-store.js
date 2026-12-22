@@ -4168,13 +4168,52 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
   const lruUnfinished = new Map();   // adapterId → { tries, retryAt, said, why }
   const lruAdmitted = new Map();     // adapterId → Set(key) admitted while its rebuild ran (they win at the merge, never pruned by it)
   const lruOk = (v) => !!v && typeof v === 'object' && !!v.items && typeof v.items === 'object' && !Array.isArray(v.items);
+  // 主开发 r15020 (the ledger's bound, ruled on lgp2005's quiet reading: a put's turn walked every entry — 1.52 ms at ten thousand,
+  // 9.26 at fifty, 19.45 at a hundred thousand — at EVERY put, and the account row's count at EVERY view): THE LEDGER'S RUNNING TOTAL.
+  // Its bytes and entries live on the ledger in memory (`_bytes`, `_files`; RUNTIME_KEYS keeps both out of the file), set ONCE from a
+  // walk at a read (lruAnswer) and at a rebuild's landing, and kept EXACT on every road that changes an entry (lruSet / lruDrop): a
+  // put's admit and its replace (the old size out, the new in), a hit admitted during a rebuild, the eviction's drop, the landing's
+  // prune. A ledger whose total is not known answers a walk, as before, and is never judged on as known. The eviction never TRUSTS
+  // it to delete (attachmentPut: the true total from its own walk first). The SEGMENTS are not built (r15020 (2)): what stays on the
+  // loop is one write's bytes (39 ms at a hundred thousand entries), and a ledger past LRU_SAY_ENTRIES is said ONCE a process an account
+  const LRU_SAY_ENTRIES = 50000;
+  const lruBigSaid = new Set(), lruDriftSaid = new Set();
+  const lruBytesOf = (x) => Number(x && x.bytes) || 0;
+  const lruHas = (l, k) => Object.prototype.hasOwnProperty.call(l.items, k);
+  /** a walk of every entry → { bytes, files } (the truth the running total keeps; O(entries)) */
+  function lruWalked(l) { const items = Object.values(l.items); return { bytes: items.reduce((n, x) => n + lruBytesOf(x), 0), files: items.length }; }
+  const lruKnown = (l) => typeof l._bytes === 'number' && typeof l._files === 'number';
+  /** the running total set from a walk (a read, a rebuild's landing) */
+  function lruKnow(adapterId, l) { const w = lruWalked(l); l._bytes = w.bytes; l._files = w.files; lruSaySize(adapterId, l); return l; }
+  function lruSaySize(adapterId, l) {
+    if (!(l._files > LRU_SAY_ENTRIES) || lruBigSaid.has(adapterId)) return;
+    lruBigSaid.add(adapterId);
+    warn(`[channels] ${adapterId}: the attachment ledger holds ${l._files} entries, past ${LRU_SAY_ENTRIES} — each of its writes now holds the main thread for tens of milliseconds (39 ms measured at a hundred thousand); the cure is the ledger in segments (主开发 r15020) — said once`);
+  }
+  /** an entry in, its old size out when it replaces one — the running total kept exact */
+  function lruSet(adapterId, l, k, x) {
+    const had = lruHas(l, k), was = l.items[k];
+    l.items[k] = x;
+    if (!lruKnown(l)) return;
+    l._bytes += lruBytesOf(x) - (had ? lruBytesOf(was) : 0);
+    if (!had) { l._files++; lruSaySize(adapterId, l); }
+  }
+  /** an entry out — the running total kept exact */
+  function lruDrop(l, k) {
+    if (!lruHas(l, k)) return;
+    const was = l.items[k];
+    delete l.items[k];
+    if (lruKnown(l)) { l._bytes -= lruBytesOf(was); l._files--; }
+  }
+  /** the account's total: the running one when known, else a walk (as before: never stored by this read, never judged on as known) */
+  const lruTotalOf = (l) => (lruKnown(l) ? { bytes: l._bytes, files: l._files, known: true } : { ...lruWalked(l), known: false });
   /** the ledger from its read's answer (`{text}` | `{error}`), cached; a rebuild started when it cannot be taken as it is */
   function lruAnswer(adapterId, read) {
     let v = null;
     if (read && typeof read.text === 'string') { try { v = JSON.parse(read.text); } catch { v = null; } }
     const good = lruOk(v);
     const l = good ? v : { v: 1, items: {} };
-    lruCache.set(adapterId, l);
+    lruCache.set(adapterId, lruKnow(adapterId, l));   // r15020: the running total set once, from the read
     if (!good || Number(v.v) !== LRU_V) {
       const why = read && read.error ? (read.error.code === 'ENOENT' ? 'missing' : `unreadable (${read.error.code || 'error'})`) : good ? 'written by an earlier version' : 'torn';
       lruUnfinished.set(adapterId, { tries: 0, retryAt: 0, said: false, why }); lruStartRebuild(adapterId, why);
@@ -4236,11 +4275,12 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
       if (!l) return;
       let added = 0, pruned = 0;
       for (const [k, x] of Object.entries(r.found)) if (!l.items[k]) { l.items[k] = x; added++; }   // in place: what was admitted meanwhile wins
+      lruKnow(adapterId, l);   // r15020: the landing sets the running total once, after the merge (an unfinished walk returns below)
       // r3279 (9): the only strays are the store's own — a blob whose meta write never landed (a crash between its rename and its meta)
       if (r.bad) warn(`[channels] ${adapterId}: ${r.bad} cached attachment(s) have a meta that is missing or does not parse — counted by their own size, evictable like any cached file`);
       if (r.failed) { lruLater(adapterId, `${r.failed}: a conversation's folder could not be listed`); return; }   // r3279 (6): UNFINISHED — counted what could be read
       // r3279 (8): a WHOLE walk — the folder is the truth: an entry whose file is not there leaves (never one admitted meanwhile)
-      for (const k of Object.keys(l.items)) if (!r.found[k] && !admitted.has(k)) { delete l.items[k]; pruned++; }
+      for (const k of Object.keys(l.items)) if (!r.found[k] && !admitted.has(k)) { lruDrop(l, k); pruned++; }
       lruUnfinished.delete(adapterId);
       l.v = LRU_V;
       if (added || pruned || why !== 'missing') warn(`[channels] ${adapterId}: the attachment ledger (lru.json) ${why} — rebuilt from the folder: ${Object.keys(r.found).length} cached file(s), ${added} put back in the count${pruned ? `, ${pruned} entry(ies) with no file left` : ''}`);
@@ -4611,7 +4651,7 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
     const l = lruOf(adapterId);
     const k = `${safeSeg(convId)}/${h}`;
     if (l.items[k]) { l.items[k].usedAt = now(); lruTouch(adapterId); }
-    if (!l.items[k] && lruRebuilding.has(adapterId) && meta && Number.isFinite(Number(meta.bytes))) { l.items[k] = { bytes: Number(meta.bytes), usedAt: now() }; lruAdmit(adapterId, k); }   // r3188: a hit while it is rebuilt counts in memory (a statement of its own: a control's cut of the line above leaves it whole)
+    if (!l.items[k] && lruRebuilding.has(adapterId) && meta && Number.isFinite(Number(meta.bytes))) { lruSet(adapterId, l, k, { bytes: Number(meta.bytes), usedAt: now() }); lruAdmit(adapterId, k); }   // r3188: a hit while it is rebuilt counts in memory (a statement of its own: a control's cut of the line above leaves it whole)
     return { file, meta };
   }
   /** B-360d r1360 (the loop-hold digest: 2 holds were ingest's held bodies asking attachmentGet — a synchronous open of a
@@ -4643,7 +4683,7 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
     if (!l || (purgeSeq.get(adapterId) || 0) !== ep) return null;   // 主开发 r2557 (2): purged during the wait — no answer, no touch
     const hit = l.items[`${safeSeg(convId)}/${attSlot(attId, msg)}`];
     if (hit) { hit.usedAt = now(); lruTouch(adapterId); }   // attachmentGet's touch on the async road, in words of its own (test-channels-images anchors the synchronous one)
-    if (!l.items[`${safeSeg(convId)}/${attSlot(attId, msg)}`] && lruRebuilding.has(adapterId) && meta && Number.isFinite(Number(meta.bytes))) { l.items[`${safeSeg(convId)}/${attSlot(attId, msg)}`] = { bytes: Number(meta.bytes), usedAt: now() }; lruAdmit(adapterId, `${safeSeg(convId)}/${attSlot(attId, msg)}`); }   // r3188: a hit while it is rebuilt counts in memory (a statement of its own)
+    if (!l.items[`${safeSeg(convId)}/${attSlot(attId, msg)}`] && lruRebuilding.has(adapterId) && meta && Number.isFinite(Number(meta.bytes))) { lruSet(adapterId, l, `${safeSeg(convId)}/${attSlot(attId, msg)}`, { bytes: Number(meta.bytes), usedAt: now() }); lruAdmit(adapterId, `${safeSeg(convId)}/${attSlot(attId, msg)}`); }   // r3188: a hit while it is rebuilt counts in memory (a statement of its own)
     return { file, meta };
   }
   /** 主开发 r14858 (2): THE OLDER MAILS' RUN's OWN READ of a kept part — its record and its file on disk, and NO TOUCH: the run's reads
@@ -4707,15 +4747,22 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
     try { await FC.renameSyncedAsync(`${file}.json.tmp-${process.pid}-${++attSeq}`, file + '.json', JSON.stringify(meta, RUNTIME_KEYS, 1), { mode: 0o600, where: '[channels] an attachment\'s record', say: saySync }); } catch (e) { if (await gone()) return null; throw e; }
     if (await gone()) return null;
     const l0 = lruOf(adapterId);
-    l0.items[key] = { bytes: buf.length, usedAt: now() };
+    lruSet(adapterId, l0, key, { bytes: buf.length, usedAt: now() });   // r15020: a replace takes the old size out
     lruAdmit(adapterId, key);   // r3279: admitted while its rebuild runs (never pruned by it)
     return meta;
     });
     if (!meta) return null;
     const l = lruOf(adapterId);
     const evicted = [];
-    let total = Object.values(l.items).reduce((n, x) => n + (Number(x && x.bytes) || 0), 0);
+    let total = lruTotalOf(l).bytes;   // r15020: the running total — a put's turn walks no entry
     if (total > budgetBytes && !lruRebuilding.has(adapterId) && !lruUnfinished.has(adapterId)) {   // r3188 + r3279: NEVER from a part of the truth (a rebuild in flight, a walk unfinished)
+      // r15020 (b): THE RUNNING TOTAL IS NEVER TRUSTED TO DELETE — the true total from this eviction's own walk, before anything is
+      // removed; the running one set to it, said ONCE an account when the two differed (a drifted total starts at worst a walk that
+      // removes nothing)
+      const truth = lruWalked(l);
+      if (lruKnown(l) && (truth.bytes !== l._bytes || truth.files !== l._files) && !lruDriftSaid.has(adapterId)) { lruDriftSaid.add(adapterId); warn(`[channels] ${adapterId}: the attachment ledger's running total (${l._bytes} bytes, ${l._files} entries) differed from its entries (${truth.bytes} bytes, ${truth.files}) at an eviction — set to the entries before anything was removed; said once`); }
+      l._bytes = truth.bytes; l._files = truth.files;
+      total = truth.bytes;   // r15020 (b): the eviction judges the walk, never the running total
       const order = Object.entries(l.items).filter(([k]) => k !== key).sort((a, b) => (Number(a[1].usedAt) || 0) - (Number(b[1].usedAt) || 0));
       for (const [k, x] of order) {
         if (total <= budgetBytes) break;
@@ -4727,7 +4774,7 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
           try { await fs.promises.unlink(f); } catch {}
           try { await fs.promises.unlink(f + '.json'); } catch {}
           if (l.items[k] !== x) return false;   // the entry judged is the one dropped (nothing else holds the key meanwhile)
-          delete l.items[k];
+          lruDrop(l, k);   // r15020: the running total with it
           return true;
         });
         if (!took) continue;
@@ -4741,9 +4788,15 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
   }
   /** The account's cache footprint (the card may say it). */
   function attachmentUsage(adapterId) {
-    const l = lruOf(adapterId);
-    const items = Object.values(l.items);
-    return { files: items.length, bytes: items.reduce((n, x) => n + (Number(x && x.bytes) || 0), 0) };
+    const t = lruTotalOf(lruOf(adapterId));   // r15020: the running total (a walk only for a ledger whose total is not known, as before)
+    return { files: t.files, bytes: t.bytes };
+  }
+  /** r15020 (a), a suite's read: the account's running total beside a walk of its entries, from memory only (null: no ledger read yet;
+   *  `running` null: a total not known) */
+  function attachmentLedgerTotals(adapterId) {
+    const l = lruCache.get(adapterId);
+    if (!l) return null;
+    return { running: lruKnown(l) ? { bytes: l._bytes, files: l._files } : null, walked: lruWalked(l) };
   }
   /** r3188: the account's ledger rebuild settled (resolves at once when none is in flight) — a suite's wait; the card's footprint
    *  keeps its shape meanwhile (it under-counts for a moment) */
@@ -5821,7 +5874,7 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
     // 2026-09-26 (the aggregated IM): backfill, search, attachments
     searchStats: () => ({ ...searchStats }),   // B-360d found holder 3: the search's own counts (files, rows read, fallbacks, rows passed over)
     prependRecords, oldestRecord, oldestRecordAsync, search: notReadingAsync('a search of the conversations', search), searchSlice: notReadingAsync('a search of the conversations', searchSlice), arrivalsState,   // r12339: the search reads the index (logFilesOf) — refused by name while it is READING
-    attachmentGet, attachmentGetAsync, attachmentKnownAsync, attachmentMetaAsync, attachmentPut, attachmentUsage, attachmentLedgerSettled, avatarGet, avatarPut, avatarRefuse, peopleRead, peopleWrite, peopleHeld, peopleUpdate, onPeopleLift, peopleDrop,
+    attachmentGet, attachmentGetAsync, attachmentKnownAsync, attachmentMetaAsync, attachmentPut, attachmentUsage, attachmentLedgerSettled, attachmentLedgerTotals, avatarGet, avatarPut, avatarRefuse, peopleRead, peopleWrite, peopleHeld, peopleUpdate, onPeopleLift, peopleDrop,
     searchMemoRead, searchMemoWrite, searchMemoDrop,
     feedMissRead, feedMissWrite, feedMissDrop,
     // R3 (§23): one record by its vendorId (the attachment's owner), the LRU ledger's coalesced flush
