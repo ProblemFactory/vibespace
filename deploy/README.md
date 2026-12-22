@@ -679,7 +679,9 @@ NOW» is read again and printed.
   0600), handed to helm by `-f` and removed at every exit; a folder of the command's prefix left by a hard stop is NAMED at the
   next start, never removed by the command. Every release's facts are read whole first — a release whose stored values could
   not be read is refused by name, never adopted anew over a standing seed — and every dry run is judged before the first write;
-  what stands after each write is read from the live workload.
+  what stands after each write is read from the live workload. ONE release that is refused stops the adopt, and the stage below,
+  for every other one. Another chart's release in that namespace is refused too: move it out of the namespace, or uninstall it.
+  A person's workspace whose stored values lost the user reads the same: never uninstall it, store its user again.
 - `deploy/fleet-release/stage.mjs --id <target> --chart <chart> [--set key=value …] --prove <release>[,…] --deadline-days <n> --reason-file <reason.json> [--minutes <n>] [--contact <words>] [--app-floor <x.y.z>] [--target-out <file>] [--side-objects-reviewed] [--yes]`
   — the preflight and the diff for every release (refusals by name; a person's volume — a claim document, or the claim the
   workload mounts — or the workload's kind is never staged; a Secret the release does not render, minted by hand, is named

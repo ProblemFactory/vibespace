@@ -40,6 +40,9 @@ const readAs = (t, v) => (t === 'boolean' ? typeof v === 'boolean' : t === 'coun
 const refusal = (why) => { const e = new Error(why); e.refusal = true; return e; };
 /** a release of another chart: its stored values were read and name no user, so no Deployment of this chart was asked for. That is no read that failed */
 const NO_USER = 'not a workspace of this chart (its stored values name no user)';
+/** …and where it stops every other release too, the stage and the adopt, WHAT ENDS IT (主开发 r15688 (3): never passed over on a guess). A person's
+ *  workspace whose stored values lost the user reads the same, so the sentence names that one beside «uninstall it» */
+const NO_USER_ENDS = `${NO_USER}. Nothing is written for any release while it stands in this namespace. Another chart's release: move it out of this namespace, or uninstall it. A person's workspace whose stored values lost the user: never uninstall it, store its user again`;
 
 /** THE CLASS of a pod template (a parsed pod spec, JSON): what a template's proof must cover — the capabilities added, the device
  *  resources, the kinds of volumes, the security settings that decide where a pod can start. Values never enter it: names only. */
@@ -90,7 +93,7 @@ function preflight(releases, { proving = [], id = null } = {}) {
     // uninstalled one has no workload to read, and its true words are the revision's, never «a fact unread»
     const rev = typeof r.revisionStatus === 'string' && r.revisionStatus ? revisionWords(r.revisionStatus) : null;
     if (rev) { refused.push({ release: name, why: rev }); continue; }
-    if (r.noUser === true) { refused.push({ release: name, why: NO_USER }); continue; }
+    if (r.noUser === true) { refused.push({ release: name, why: NO_USER_ENDS }); continue; }
     if (r.noDeployment === true) { refused.push({ release: name, why: 'no Deployment stands' }); continue; }   // the cluster answered that none is there: no read that failed
     const unread = Object.keys(FACT_TYPES).filter((f) => !readAs(FACT_TYPES[f], r[f]));   // then: an unread values read leaves no Deployment name either (r7313 M1)
     if (unread.length) { refused.push({ release: name, why: `a fact unread: ${unread.join(', ')}` }); continue; }
@@ -252,7 +255,7 @@ function adoptDiffOk(d, { deployment }) {
 function adoptChoice(f) {
   const r = f || {}, rev = typeof r.revisionStatus === 'string' && r.revisionStatus ? revisionWords(r.revisionStatus) : null;
   if (rev) return { refused: rev };
-  if (r.noUser === true) return { refused: NO_USER };
+  if (r.noUser === true) return { refused: NO_USER_ENDS };
   if (r.noDeployment === true) return { refused: 'no Deployment stands' };
   const unread = Object.keys(FACT_TYPES).filter((k) => !readAs(FACT_TYPES[k], r[k]));
   if (unread.length) return { refused: `a fact unread: ${unread.join(', ')}` };
@@ -348,5 +351,5 @@ function closingBlock(f) {
 /** the names of a release's facts that are not of their read type (the preflight's own judgement, for the status command) */
 const unreadOf = (r) => Object.keys(FACT_TYPES).filter((f) => !readAs(FACT_TYPES[f], (r || {})[f]));
 
-module.exports = { BUILT_FOR, OVERRIDE_SUFFIX, ID_RE, FORBIDDEN_FLAGS, WRITING, SET_RESERVED, FACT_TYPES, NO_USER, shown, phrase, unreadOf, revisionWords, serviceWords, classOf, preflight, diffOf, checkedSet, stageArgv, releasePatch, releaseArgv, readBack, stageActs, planLines, closingBlock,
+module.exports = { BUILT_FOR, OVERRIDE_SUFFIX, ID_RE, FORBIDDEN_FLAGS, WRITING, SET_RESERVED, FACT_TYPES, NO_USER, NO_USER_ENDS, shown, phrase, unreadOf, revisionWords, serviceWords, classOf, preflight, diffOf, checkedSet, stageArgv, releasePatch, releaseArgv, readBack, stageActs, planLines, closingBlock,
   ORIGIN_SRC, ORIGIN_RE, urlOk, keyNeeded, seedValuesText, recordRow, adoptArgv, adoptDiffOk, adoptChoice, adoptReadBack, adoptClosing };
