@@ -110,6 +110,7 @@ function rig({ D = DELIVER, S = SH, C = CLEAR, W = SWM, clearLandMs = undefined,
   });
   const view = S.create({ activeSessions: sessions, getDeliver: () => deliver, schedule, getJobs: () => jm, getGroups: () => groups, broadcastSessions: () => { }, renderMsgStash: AR.renderMsgStash, renderNotifStash: JM_MODEL.renderNotifStash, debounceMs: 5, claimLandMs, writer, handoverLandMs: 100, log: { log: (...a) => said.push(a.join(' ')), warn: (...a) => said.push(a.join(' ')) }, now: () => c.now, dataDir: dir });
   deliver.registerFrameRestorer((cid, text, meta) => view.restoreHandedOver(cid, text, meta));
+  deliver.registerRedactor((match, scope) => view.redactDelivered(match, scope));   // as server.js wires it: a clear reaches the memory of hand-overs through the ladder's door
   deliver.registerOwedWake('test-short', { render: () => ({ text: 'the words of the wake', kind: 'peer', fromName: 'Stand-in' }), fell: () => true, cancelled: () => { } });
   // the person's clear of a job over the REAL clear: its store a stand-in that answers «on disk» at once — what is left to wait for is the delivery's own files
   const jobs = { ready: true, clearJobs: (ids) => { deliver.redactStash((e) => (e && String(e.text || '').includes('CLEAR-ME') ? { text: 'cleared' } : null), { jobIds: ids }); return { cleared: ids.slice(), already: [], unknown: [], refused: [] }; }, persisted: (answer) => { answer(true); return Promise.resolve(true); } };

@@ -759,7 +759,7 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
       const a = d && d.agent;
       if (!a || !Array.isArray(a.from)) continue;
       let hit = false;
-      const from = a.from.map((nm) => { let r = null; try { r = match({ source: 'agent', kind: 'notification', fromName: nm, text: '' }); } catch { r = null; } if (!r || typeof r.fromName !== 'string') return nm; hit = true; return r.fromName; });
+      const from = a.from.map((fromName) => { let r = null; try { r = match({ source: 'agent', kind: 'notification', fromName, text: '' }); } catch { r = null; } if (!r || typeof r.fromName !== 'string') return fromName; hit = true; return r.fromName; });
       if (hit) { a.from = [...new Set(from)]; n++; touched.add(cid); }
     }
     // THE PARK IS A COPY TOO (notify-retry verify r1, found by the record-clear census and reproduced): a cleared job's
