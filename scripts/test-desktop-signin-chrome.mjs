@@ -41,6 +41,7 @@ import { mutantCopies, copiesCensus } from './mutant-copy.mjs';
 import { fakeVncMachine, modpPrime } from './fake-vnc-machine.mjs';
 import { verdictOf, gateOf } from './lib/check.mjs';
 import { driverEnv } from './lib/keeper-record-ends.mjs';   // B-1279 second slice (主开发 r10926, lane lg-vault-file): THE ONE SCRUB of this suite's hub and browser starts
+import { holdGroup, endGroup } from './lib/ends-by-identity.mjs';   // B-a2fc slice C (主开发 r15370): a GROUP is ended by the record taken at its spawn, never by a number
 import { scratchDir as scrubTmpOf } from './scratch.mjs';   // B-1279 second slice (主开发 r10926, lane lg-vault-file): the starts' own temp folder
 // B-1279 second slice (主开发 r10926, lane lg-vault-file): THE STARTS' OWN TEMP FOLDER — the scrub drops the run's TMPDIR (the kit's private /tmp folder lies under no root a start
 // names), so every hub and browser start is handed this suite's own folder (0700, removed with it)
@@ -68,10 +69,12 @@ const MUT = mutantCopies('dsc', REPO);
 
 const root = scratch('dsc');
 fs.mkdirSync(root, { recursive: true });
-let chrome = null, srv = null;
+let chrome = null, chromeHeld = null, srv = null;
 const machines = [];
+// the end's answer is READ: an end not sent is a red by name (B-a2fc slice C)
+const endHeld = (rec, what) => { const r = endGroup(rec); if (!r.ok) ok(false, `END NOT SENT: SIGKILL to the group of ${what} — ${r.why}`, r); return r; };
 const cleanup = () => {
-  try { if (chrome) process.kill(-chrome.pid, 'SIGKILL'); } catch { /* gone */ }
+  if (chrome) { chrome = null; endHeld(chromeHeld, 'the browser'); }   // once: the exit's own cleanup finds it ended
   try { srv && srv.close(); } catch { /* gone */ }
   for (const m of machines) { try { m.close(); } catch { /* gone */ } }
   try { fs.rmSync(root, { recursive: true, force: true }); } catch { /* best effort */ }
@@ -201,6 +204,7 @@ const chromeHome = path.join(root, 'chrome-home'), chromeRun = path.join(root, '
 fs.mkdirSync(chromeHome, { recursive: true }); fs.mkdirSync(chromeRun, { recursive: true, mode: 0o700 });
 const cenv = { ...driverEnv(process.env, { runnerNames: false, tmp: SCRUB_TMP }), HOME: chromeHome, XDG_RUNTIME_DIR: chromeRun };   // B-1279 second slice (主开发 r10926, lane lg-vault-file): through the one scrub (the displays dropped there), its HOME and runtime folder set after
 chrome = spawn(CHROME, [...CHROME_QUIET, ...CHROME_STORE, '--headless=new', `--remote-debugging-port=${CDP_PORT}`, '--no-first-run', '--disable-gpu', '--no-sandbox', '--disable-dev-shm-usage', '--hide-scrollbars', '--font-render-hinting=none', `--user-data-dir=${path.join(root, 'chrome-profile')}`, 'about:blank'], { stdio: 'ignore', env: cenv, detached: true });
+chromeHeld = holdGroup(chrome);
 const WebSocket = require(path.join(REPO, 'node_modules/ws'));
 for (let i = 0; i < 120; i++) { try { await (await fetch(`http://127.0.0.1:${CDP_PORT}/json`)).json(); break; } catch { await sleep(250); } }
 async function page(lang, red = false) {
@@ -479,5 +483,6 @@ console.log('⑬ B-e16b\'s follow: the marks file NOT READ — a remembered sign
 for (const r of copiesCensus(MUT.files, MUT.dir, REPO, { minCopies: 3 })) ok(verdictOf(r.pass), 'tree: ' + r.name, r.pass ? undefined : r.detail);
 try { access.shutdown(); } catch { /* gone */ }
 try { eng.close(); } catch { /* gone */ }
+cleanup();   // before the verdict, so an end not sent counts in it
 console.log(fail ? `\n${fail} FAILED (${pass} passed)` : `\nALL PASS (${pass})`);
 process.exit(fail ? 1 : 0);

@@ -24,6 +24,7 @@ import { spawn } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { freePort, scratch, ONBOARDED_SOURCE, CHROME_STORE, CHROME_QUIET, withoutVendorKeys } from './scratch.mjs';
 import { driverEnv } from './lib/keeper-record-ends.mjs';   // B-1279 (主开发 r9490): THE ONE SCRUB of every hub and Chrome this suite starts
+import { holdGroup, endGroup, endId } from './lib/ends-by-identity.mjs';   // B-a2fc slice C (主开发 r15370): a GROUP is ended by the record taken at its spawn, never by a number
 import { verdictOf, gateOf } from './lib/check.mjs';
 const require = createRequire(import.meta.url);
 const REPO = path.resolve(new URL('..', import.meta.url).pathname);
@@ -47,8 +48,17 @@ const esbuild = require(path.join(REPO, 'node_modules/esbuild'));
 const WebSocket = require(path.join(REPO, 'node_modules/ws'));
 // the exit hooks run in order: Chrome and the sessions are ended BEFORE scratch()'s own hook removes the dir (Chrome alive
 // would still be writing its profile into it)
-let chrome = null, srv = null, machineSrv = null, keeper = null;
-const bye = () => { try { if (chrome) process.kill(-chrome.pid, 'SIGKILL'); } catch { } try { srv && srv.close(); machineSrv && machineSrv.close(); } catch { } try { if (keeper) for (const r of keeper.machine.listApps()) for (const pid of Object.values(r.pids || {})) if (pid) { try { process.kill(-pid, 'SIGKILL'); } catch { } } } catch { } }; // Chrome's whole process group: its helpers too
+let chrome = null, chromeHeld = null, srv = null, machineSrv = null, keeper = null;
+// the end's answer is READ: an end not sent is a red by name (B-a2fc slice C)
+const endHeld = (rec, what) => { const r = endGroup(rec); if (!r.ok) ok(false, `END NOT SENT: SIGKILL to the group of ${what} — ${r.why}`, r); return r; };
+// an application of the keeper is started detached, no handle of ours: its group is ended by the pid AND the start its own record holds
+// (endId re-reads the start at the signal); one already gone is no lack, a record with no start is one
+const endApp = (rec, part) => { const pid = (rec.pids || {})[part]; if (!pid) return; const r = endId({ pid, starttime: (rec.starts || {})[part] }, 'SIGKILL', { group: true }); if (!r.ok && !['gone', 'pid-recycled'].includes(r.why)) ok(false, `END NOT SENT: SIGKILL to the ${part} of the application ${rec.id} — ${r.why}`, r); };
+const bye = () => { // Chrome's whole process group: its helpers too
+  if (chrome) endHeld(chromeHeld, 'the browser');
+  try { srv && srv.close(); machineSrv && machineSrv.close(); } catch { }
+  for (const rec of (() => { try { return keeper ? keeper.machine.listApps() : []; } catch { return []; } })()) for (const part of Object.keys(rec.pids || {})) endApp(rec, part);
+};
 process.on('exit', bye);
 const root = scratch('racard'); fs.mkdirSync(root, { recursive: true });
 
@@ -122,6 +132,7 @@ fs.mkdirSync(chromeHome, { recursive: true }); fs.mkdirSync(chromeRun, { recursi
 const chromeTmp = path.join(root, 'chrome-tmp'); fs.mkdirSync(chromeTmp, { recursive: true, mode: 0o700 });
 const cenv = { ...driverEnv(withoutVendorKeys(Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith('AGENT_BROWSER_') && !k.startsWith('VIBESPACE_') && k !== 'WAYLAND_DISPLAY'))), { roots: [root], tmp: chromeTmp }), HOME: chromeHome, XDG_RUNTIME_DIR: chromeRun }; delete cenv.DISPLAY; delete cenv.WAYLAND_DISPLAY;
 chrome = spawn(CHROME, [...CHROME_QUIET, ...CHROME_STORE, '--headless=new', `--remote-debugging-port=${CDP_PORT}`, '--no-first-run', '--disable-gpu', '--no-sandbox', '--disable-dev-shm-usage', '--hide-scrollbars', '--font-render-hinting=none', `--user-data-dir=${path.join(root, 'chrome-profile')}`, 'about:blank'], { stdio: 'ignore', env: cenv, detached: true }); // its own process group (ended whole)
+chromeHeld = holdGroup(chrome);
 for (let i = 0; i < 120; i++) { try { await (await fetch(`http://127.0.0.1:${CDP_PORT}/json`)).json(); break; } catch { await sleep(250); } }
 async function page(w, h, lang, { mut = false } = {}) {
   const tg = await (await fetch(`http://127.0.0.1:${CDP_PORT}/json/new?about:blank`, { method: 'PUT' })).json();
@@ -269,8 +280,9 @@ console.log('CONTROL — the words census can fail');
   m.close();
 }
 
-// end Chrome and wait for its group to be gone, so the scratch dir's removal at exit races nothing
-try { process.kill(-chrome.pid, 'SIGKILL'); } catch { }
+// end Chrome (and what the keeper still records) before the verdict, so an end not sent counts in it, and wait for the browser to be gone, so
+// the scratch dir's removal at exit races nothing
+bye();
 await new Promise((r) => { chrome.once('exit', r); setTimeout(r, 3000); });
 await sleep(200);
 console.log(fail ? `\n${fail} FAILED (${pass} passed)` : `\nALL PASS (${pass})`);

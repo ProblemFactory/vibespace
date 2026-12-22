@@ -39,6 +39,7 @@ import { freePorts, scratch, fixtureSid, ONBOARDED_SOURCE, vncEnv, stillPresser,
 import { armWatchdog } from './suite-watchdog.mjs';
 import { mintRoot, startHub } from './hub-boot.mjs';   // THE SUITES' ONE HUB BOOT (§57c): the tree and the home live in its root
 import { driverEnv } from './lib/keeper-record-ends.mjs';   // B-1279 slice 4 (主开发 r11298, lane bl-ci): THE ONE SCRUB of this suite's browser start
+import { holdGroup, endGroup } from './lib/ends-by-identity.mjs';   // B-a2fc slice C (主开发 r15370): a GROUP is ended by the record taken at its spawn, never by a number
 import { scratchDir as scrubTmpOf } from './scratch.mjs';   // B-1279 slice 4 (主开发 r11298, lane bl-ci): the start's own temp folder
 // B-1279 slice 4 (主开发 r11298, lane bl-ci): THE START's OWN TEMP FOLDER — the scrub drops the run's TMPDIR, so the browser start is
 // handed this suite's own folder (0700, removed with it)
@@ -137,10 +138,13 @@ const srvEnv = { ...baseEnv, ...VNC_ENV, HOME: fakeHome, XDG_RUNTIME_DIR: RUNTIM
 const hub = startHub({ root, tree: wt, port: PORT, env: { ...srvEnv, HOME: fakeHome }, log: 'arb-hub' });   // the HOME named in startHub's own env (test-fixture-isolation)
 // B-1279 slice 4 (主开发 r11298, lane bl-ci): the browser starts through THE ONE SCRUB, handed this suite's own temp folder
 const client = spawn(CHROME, [...CHROME_QUIET, ...CHROME_STORE, '--headless=new', `--remote-debugging-port=${CDP_PORT}`, '--no-first-run', '--disable-gpu', '--window-size=1100,800', `--user-data-dir=${scratch('arb-client')}`, 'about:blank'], { stdio: 'ignore', detached: true, env: driverEnv(process.env, { runnerNames: false, tmp: SCRUB_TMP }) });
+const clientHeld = holdGroup(client);
+// the end's answer is READ: an end not sent is a red by name (B-a2fc slice C)
+const endHeld = (rec, what) => { const r = endGroup(rec); if (!r.ok) check(`END NOT SENT: SIGKILL to the group of ${what} — ${r.why}`, false, r); return r; };
 let cleaned = false;
 const cleanup = () => {
   if (cleaned) return; cleaned = true;
-  try { process.kill(-client.pid, 'SIGKILL'); } catch { }
+  endHeld(clientHeld, 'the browser');
   try { hub.stop(); } catch { }   // the root itself (tree, home, worktree) goes with the helper's own exit hook
 };
 process.on('exit', cleanup);

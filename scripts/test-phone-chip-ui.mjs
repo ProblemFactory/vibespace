@@ -20,6 +20,8 @@
 // SKIPs with evidence without chrome. Scratch: /tmp/vs-pchip-<pid>/ only.
 // Cleanup kills Chrome's whole process group and waits for it to be empty before removing the scratch (a lone
 // browser-pid SIGKILL left its network service writing into Default/: ENOTEMPTY on the runner).
+// Its last act (B-a2fc slice C): THE END BY THE RECORD — the browser itself ends first and its helpers, paused, still stand: endGroup ends
+// each by the record's snapshot. RED CONTROLS: an end with no record signals nothing, by name; the reaped handle's end reaches none.
 import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
@@ -28,6 +30,7 @@ import { createRequire } from 'node:module';
 import { freePort, ONBOARDED_SOURCE, CHROME_STORE, CHROME_QUIET } from './scratch.mjs';
 import { verdictOf, gateOf } from './lib/check.mjs';
 import { driverEnv } from './lib/keeper-record-ends.mjs';   // B-1279 slice 4 (主开发 r11298, lane bl-ci): THE ONE SCRUB of this suite's browser start
+import { holdGroup, endGroup, endChild, idOf, PI } from './lib/ends-by-identity.mjs';   // B-a2fc slice C (主开发 r15370): a GROUP is ended by the record taken at its spawn, never by a number
 import { scratchDir as scrubTmpOf } from './scratch.mjs';   // B-1279 slice 4 (主开发 r11298, lane bl-ci): the start's own temp folder
 // B-1279 slice 4 (主开发 r11298, lane bl-ci): THE START's OWN TEMP FOLDER — the scrub drops the run's TMPDIR, so the browser start is
 // handed this suite's own folder (0700, removed with it)
@@ -84,14 +87,17 @@ const chrome = spawn(CHROME, [...CHROME_QUIET, ...CHROME_STORE, '--headless=new'
 // directory that had gained an entry: ENOTEMPTY on the Actions runner (disk-backed /tmp, Node 22's JS rimraf, and the
 // depth-1 checkout skipping the CONTROL leg, so the cleanup ran seconds sooner). Chrome runs in its own process group;
 // the group is killed, the browser reaped, and the folder removed only once no process of the group is left.
+const chromeHeld = holdGroup(chrome);
+// the end's answer is READ: an end not sent is a red by name (B-a2fc slice C)
+const endHeld = (rec, what, judge = ok) => { const r = endGroup(rec); if (!r.ok) judge(false, `END NOT SENT: SIGKILL to the group of ${what} — ${r.why}`, JSON.stringify(r)); return r; };
 const done = async () => {
-  try { process.kill(-chrome.pid, 'SIGKILL'); } catch { }
+  endHeld(chromeHeld, 'the browser');
   if (chrome.exitCode === null && chrome.signalCode === null) await new Promise((r) => { chrome.once('exit', r); setTimeout(r, 5000); });
   for (let i = 0; i < 200; i++) { try { process.kill(-chrome.pid, 0); } catch { break; } await sleep(25); } // ESRCH = the group is empty
   fs.rmSync(ROOT, { recursive: true, force: true });
 };
 let target = null; for (let i = 0; i < 120 && !target; i++) { try { target = (await (await fetch(`http://127.0.0.1:${CDP}/json`)).json()).find((t) => t.type === 'page'); } catch { } if (!target) await sleep(250); }
-if (!target) { console.log('SKIP: chrome exposed no CDP page target'); await done(); process.exit(0); }
+if (!target) { console.log('SKIP: chrome exposed no CDP page target'); await done(); process.exit(fail ? 1 : 0); }
 const cdp = new WebSocket(target.webSocketDebuggerUrl, { maxPayload: 64 * 1024 * 1024 });
 await new Promise((r, e) => { cdp.on('open', r); cdp.on('error', e); });
 let seq = 0; const pend = new Map();
@@ -156,6 +162,34 @@ if (pagePre) {
   await ev(`window.mkBar(${JSON.stringify(NAMES[0].auth)})`); await sleep(80);
   const r = await ev(READ_PRE);
   ok(gateOf(r) && r.overflow > 0, `CONTROL: the pre-fix chip CUTS the owner's name (its text overflows its box by ${r && r.overflow} px — "⣿ 全部 → Beta Ma…")`, JSON.stringify(r));
+}
+// ── THE END BY THE RECORD (B-a2fc slice C, 主开发 r15370): on this suite's own browser, as its last act ──
+{
+  const L = chrome.pid, leader = idOf(L), stands = (id) => PI.judge(id).verdict === 'same', paused = (id) => PI.stateOf(id.pid) === 'T';
+  const helpers = () => PI.membersOf({ sid: L }).filter((m) => m.pid !== L), names = (ids) => ids.map((m) => m.pid).join(', ');
+  // RED CONTROL — the same end with no record, and with a stand-in that NAMES this very group but is no record of holdGroup: each answers
+  // no-record, sends nothing (the first's sends are captured; the second would have ended the browser, whose page still answers after
+  // it), and the suite's own reader of the answer says the red by name
+  const sent = [], said = [];
+  const none = endGroup(null, 'SIGKILL', { kill: (p, s) => sent.push([p, s]) });
+  const alike = endHeld({ L, start: leader && leader.starttime, child: chrome, procRoot: '/proc' }, 'a stand-in', (c, n) => said.push([c, n]));
+  const page = await Promise.race([ev('1 + 1'), sleep(5000).then(() => 'no answer')]);
+  ok(!none.ok && none.why === 'no-record' && sent.length === 0 && !alike.ok && alike.why === 'no-record' && said.length === 1 && said[0][0] === false && said[0][1] === 'END NOT SENT: SIGKILL to the group of a stand-in — no-record' && page === 2 && stands(leader),
+    `RED CONTROL: an end with no record answers «${none.why}» / «${alike.why}» and signals nothing (${sent.length} sent; the page still answers), and it is read as a red: «${said.length ? said[0][1] : 'nothing said'}»`, JSON.stringify({ none, alike, sent, said, page }));
+  // THE GAIN — the browser itself ends FIRST and its helpers still stand: only the record's snapshot names them. Each is PAUSED by its
+  // identity before, so none leaves by itself while it is looked at (unpaused they last some 40 ms, the note above)
+  let held = [];
+  for (let i = 0; i < 200; i++) { for (const m of helpers()) if (!paused(m)) PI.signalIdentity(m, 'SIGSTOP'); await sleep(25); held = helpers(); if (held.length && held.every(paused)) break; }
+  ok(held.length > 0 && held.every(paused), `the browser ${L} has ${held.length} helper(s) in its session, each paused (${names(held)})`);
+  const gone = new Promise((r) => { chrome.once('exit', () => r(true)); setTimeout(() => r(false), 5000); });
+  chrome.kill('SIGKILL');   // the leader alone, by its own handle
+  const reaped = await gone, after = held.filter(stands);
+  ok(reaped && held.length > 0 && after.length === held.length, `the browser itself ended first (its exit is in: ${reaped}) and its ${held.length} helper(s) still stand (${after.length})`, names(after));
+  const byHandle = endChild(chrome, 'SIGKILL', { group: true });
+  ok(!byHandle.ok && byHandle.why === 'gone' && held.length > 0 && held.every(stands), `RED CONTROL: the end by the reaped handle, its group asked too, answers «${byHandle.why}» and every helper still stands (${held.filter(stands).length} of ${held.length})`, JSON.stringify(byHandle));
+  const byRecord = endHeld(chromeHeld, 'the browser, ended first');
+  let left = held; for (let i = 0; i < 200 && left.length; i++) { left = left.filter(stands); if (left.length) await sleep(25); }
+  ok(byRecord.ok && byRecord.by === 'the snapshot' && held.length > 0 && held.every((m) => byRecord.ended.includes(m.pid)) && left.length === 0, `the end by the record ends each helper its snapshot kept (${byRecord.ended.length} by ${byRecord.by}); ${left.length} still stand`, JSON.stringify({ byRecord, left: names(left) }));
 }
 await done();
 console.log(`\n${pass} passed, ${fail} failed`);

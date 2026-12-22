@@ -22,6 +22,7 @@ import { fileURLToPath } from 'node:url';
 import { freePorts, scratch, scratchHome, vncEnv, endRootedProcesses, ONBOARDED_SOURCE, CHROME_STORE, CHROME_QUIET } from './scratch.mjs';
 import { verdictOf, gateOf } from './lib/check.mjs';
 import { driverEnv } from './lib/keeper-record-ends.mjs';   // B-1279 hub slice B (主开发 r11409, lane bl-ci): THE ONE SCRUB of this suite's hub and browser starts
+import { holdGroup, endGroup } from './lib/ends-by-identity.mjs';   // B-a2fc slice C (主开发 r15370): a GROUP is ended by the record taken at its spawn, never by a number
 import { scratchDir as scrubTmpOf } from './scratch.mjs';   // B-1279 hub slice B (主开发 r11409, lane bl-ci): the starts' own temp folder
 // B-1279 hub slice B (主开发 r11409, lane bl-ci): THE STARTS' OWN TEMP FOLDER — the scrub drops the run's TMPDIR, so the hub and the browser are
 // handed this suite's own folder (0700, removed with it)
@@ -67,14 +68,18 @@ const srvEnv = { ...driverEnv(process.env), TMPDIR: SCRUB_TMP, ...VNC_ENV, PORT:
 for (const k of ['DISPLAY', 'WAYLAND_DISPLAY', 'DBUS_SESSION_BUS_ADDRESS', 'CLAUDE_CMD', 'CODEX_CMD', 'ANTHROPIC_API_KEY', 'OPENAI_API_KEY']) delete srvEnv[k];
 const srvLog = [];
 const srv = spawn(process.execPath, ['server.js'], { cwd: wt, env: srvEnv, stdio: ['ignore', 'pipe', 'pipe'], detached: true });
+const srvHeld = holdGroup(srv);
 srv.stdout.on('data', (d) => srvLog.push(String(d))); srv.stderr.on('data', (d) => srvLog.push(String(d)));
 // B-1279 hub slice B (主开发 r11409, lane bl-ci): the browser starts through THE ONE SCRUB, handed this suite's own temp folder
 const client = spawn(CHROME, [...CHROME_QUIET, ...CHROME_STORE, '--headless=new', `--remote-debugging-port=${CDP_PORT}`, '--no-first-run', '--disable-gpu', '--window-size=1100,800', `--user-data-dir=${path.join(ROOT, 'client')}`, 'about:blank'], { stdio: 'ignore', detached: true, env: driverEnv(process.env, { runnerNames: false, tmp: SCRUB_TMP }) });
+const clientHeld = holdGroup(client);
+// the end's answer is READ: an end not sent is a red by name (B-a2fc slice C)
+const endHeld = (rec, what) => { const r = endGroup(rec); if (!r.ok) check(`END NOT SENT: SIGKILL to the group of ${what} — ${r.why}`, false, r); return r; };
 let cleaned = false;
 const cleanup = () => {
   if (cleaned) return; cleaned = true;
-  try { process.kill(-client.pid, 'SIGKILL'); } catch { }
-  try { process.kill(-srv.pid, 'SIGKILL'); } catch { }
+  endHeld(clientHeld, 'the browser');
+  endHeld(srvHeld, 'the hub');
   for (const root of [ROOT, home]) { try { endRootedProcesses(root); } catch { } }
   try { fs.rmSync(ROOT, { recursive: true, force: true }); } catch { }
   try { fs.rmSync(home, { recursive: true, force: true }); } catch { }
@@ -159,7 +164,7 @@ try {
 } catch (e) {
   check('the suite ran to its end', false, e && e.stack);
 } finally {
+  cleanup();   // before the verdict, so an end not sent counts in it
   console.log(`\n${failed ? failed + ' FAILED (' + passed + ' passed)' : 'ALL PASS (' + passed + ')'}`);
-  cleanup();
   process.exit(failed ? 1 : 0);
 }

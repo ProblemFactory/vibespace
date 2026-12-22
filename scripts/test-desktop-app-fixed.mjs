@@ -48,6 +48,7 @@ import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
 import { freePorts, scratch, scratchHome, vncEnv, endRootedProcesses, ONBOARDED_SOURCE, CHROME_STORE, CHROME_QUIET, withoutVendorKeys, CSP_REPORTS_ENV } from './scratch.mjs';
 import { driverEnv } from './lib/keeper-record-ends.mjs';   // B-1279 (主开发 r9478): THE ONE SCRUB of every hub and Chrome this suite starts
+import { holdGroup, endGroup } from './lib/ends-by-identity.mjs';   // B-a2fc slice C (主开发 r15370): a GROUP is ended by the record taken at its spawn, never by a number
 import { markTimedOut } from './lib/timed-out.mjs';   // a wait that runs out says so: THE ONE MARK (test-ci-gate §2p)
 import { verdictOf, gateOf } from './lib/check.mjs';
 const require = createRequire(import.meta.url);
@@ -95,12 +96,14 @@ const mkTree = (name, levers = []) => {
   return t;
 };
 const appsOf = (t) => { try { return Object.values(JSON.parse(fs.readFileSync(path.join(t, 'data/desktop-apps.json'), 'utf8')).apps).map((a) => ({ ...a, _t: t })); } catch { return []; } };
-let chrome = null, cleaned = false;
+let chrome = null, chromeHeld = null, cleaned = false;
 const CHROME_DIR = path.join(ROOT, 'chrome');
+// the end's answer is READ: an end not sent is a red by name (B-a2fc slice C)
+const endHeld = (rec, what) => { const r = endGroup(rec); if (!r.ok) check(`END NOT SENT: SIGKILL to the group of ${what} — ${r.why}`, false, r); return r; };
 const cleanup = () => {
   if (cleaned) return; cleaned = true;
-  if (chrome) { try { process.kill(-chrome.pid, 'SIGKILL'); } catch {} try { chrome.kill('SIGKILL'); } catch {} }
-  for (const s of servers) { try { process.kill(-s.pid, 'SIGKILL'); } catch {} }
+  if (chrome) endHeld(chromeHeld, 'the browser');
+  for (const s of servers) endHeld(s.held, "a hub (its session bus's runner leads it)");
   for (const p of trees.flatMap(appsOf).flatMap((a) => Object.values(a.pids || {})).filter(Boolean)) { try { process.kill(p, 'SIGKILL'); } catch {} }
   // everything the servers started — the xpra rung, the apps, the session bus's daemons (cwd / HOME / argv under a scratch root)
   for (const r of [ROOT, ...homes]) { try { endRootedProcesses(r); } catch {} }
@@ -132,6 +135,7 @@ const bootServer = async (t, name) => {
   const benv = { ...driverEnv(withoutVendorKeys(Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith('AGENT_BROWSER_') && (!k.startsWith('VIBESPACE_') || k === CSP_REPORTS_ENV) && k !== 'WAYLAND_DISPLAY'))), { roots: [t, home], tmp: btmp, xdg: rt }), ...(await vncEnv()), PORT: String(port), HOST: '127.0.0.1', HOME: home, XDG_RUNTIME_DIR: rt, VIBESPACE_SKIP_AGENT_HOOKS: '1', NO_AUTO_UPDATE: '1', CLAUDE_CMD: '/bin/false', CODEX_CMD: '/bin/false', DBUS_SESSION_BUS_ADDRESS: '' };
   delete benv.AT_SPI_BUS_ADDRESS;
   const s = spawn(DBUS, ['--', process.execPath, 'server.js'], { cwd: t, detached: true, env: benv, stdio: ['ignore', 'pipe', 'pipe'] });
+  s.held = holdGroup(s);   // in the spawn's own run
   s.stdout.on('data', (d) => log.push(String(d))); s.stderr.on('data', (d) => log.push(String(d)));
   servers.push(s);
   let up = false; for (let i = 0; i < 160 && !up; i++) { try { await fetch(`http://127.0.0.1:${port}/api/home`); up = true; } catch { await sleep(250); } }
@@ -146,6 +150,7 @@ const [CDP_PORT] = await freePorts(1);
 const CHROME_TMP = path.join(ROOT, 'tmp'); fs.mkdirSync(CHROME_TMP, { recursive: true, mode: 0o700 });
 const chromeEnv = driverEnv(withoutVendorKeys(Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith('AGENT_BROWSER_') && (!k.startsWith('VIBESPACE_') || k === CSP_REPORTS_ENV) && k !== 'WAYLAND_DISPLAY'))), { roots: [ROOT], tmp: CHROME_TMP, home: path.join(ROOT, 'chrome-home') });
 chrome = spawn(CHROME, [...CHROME_QUIET, ...CHROME_STORE, '--headless=new', `--remote-debugging-port=${CDP_PORT}`, '--no-first-run', '--disable-gpu', '--disable-background-timer-throttling', `--window-size=${VW},${VH + 100}`, `--user-data-dir=${CHROME_DIR}`, 'about:blank'], { env: chromeEnv, stdio: 'ignore', detached: true });
+chromeHeld = holdGroup(chrome);
 const WebSocket = require('ws');
 const target = await until(async () => (await (await fetch(`http://127.0.0.1:${CDP_PORT}/json`)).json()).find((x) => x.type === 'page'), 20000, 250);
 const ws = new WebSocket(target.webSocketDebuggerUrl, { maxPayload: 256 * 1024 * 1024 });
@@ -437,5 +442,6 @@ console.log('§3 CONTROL TOP-LEFT — a tree with lane app-window-fit-topleft\'s
   check(`CONTROL TOP-LEFT: WIDE — pre-lane it keeps the cascade's y (${w ? (w.win.y - w.ws.y).toFixed(1) : '?'} CSS px down) and its bar runs past the workspace: the ✕ ${w ? (w.close.x + w.close.w / 2 - w.ws.r).toFixed(1) : '?'} CSS px beyond the right edge, a click there never hits it`, !!w && !near(w.win.y, w.ws.y, 1) && !inside(w.close, w.ws) && !w.closeHit, w);
 }
 
+cleanup();   // before the verdict, so an end not sent counts in it
 console.log(`${failed ? `\n${failed} FAILED (${passed} passed)` : `\nALL PASS (${passed})`}`);
 process.exit(failed ? 1 : 0);

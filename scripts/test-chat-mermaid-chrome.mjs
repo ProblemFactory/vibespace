@@ -39,6 +39,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { freePorts, scratch, scratchHome, fixtureSid, ONBOARDED_SOURCE, vncEnv, endRootedProcesses, evalInBlankTab, cspReportLines, takeProbeCspReport, probeVerdictFault, REPORTS_DROPPED_HANDLER, CHROME_STORE, CHROME_QUIET, chromeNames } from './scratch.mjs';
 import { verdictOf, gateOf } from './lib/check.mjs';
 import { driverEnv, SOCKET_BASE_ENV } from './lib/keeper-record-ends.mjs';   // B-1279 hub slice C (主开发 r11409 / r11426, lane bl-ci): THE ONE SCRUB of this suite's hub and browser starts, and the name of the run's own socket folder
+import { holdGroup, endGroup } from './lib/ends-by-identity.mjs';   // B-a2fc slice C (主开发 r15370): a GROUP is ended by the record taken at its spawn, never by a number
 import { scratchDir as scrubTmpOf } from './scratch.mjs';   // B-1279 hub slice C (主开发 r11409 / r11426, lane bl-ci): the starts' own temp folder
 // B-1279 hub slice C (主开发 r11409 / r11426, lane bl-ci): THE STARTS' OWN TEMP FOLDER — the scrub drops the run's TMPDIR, so the hub and the browser are
 // handed this suite's own folder (0700, removed with it)
@@ -126,15 +127,19 @@ check('B-1279 hub slice C: the hub\'s base built on the one scrub from a copy wi
 const srvEnv = { ...baseEnv, ...VNC_ENV, PORT: String(PORT), HOME: fakeHome, XDG_RUNTIME_DIR: RUNTIME, VIBESPACE_SKIP_AGENT_HOOKS: '1' };
 const srvLog = [];
 const srv = spawn(process.execPath, ['server.js'], { cwd: wt, env: srvEnv, stdio: ['ignore', 'pipe', 'pipe'], detached: true });
+const srvHeld = holdGroup(srv);
 srv.stdout.on('data', (d) => srvLog.push(String(d))); srv.stderr.on('data', (d) => srvLog.push(String(d)));
 // OUTBOUND BLOCKED: no host name resolves but the hub's own address (a diagram that reaches out fails, never leaks)
 // B-1279 hub slice C (主开发 r11409 / r11426, lane bl-ci): the browser starts through THE ONE SCRUB, handed this suite's own temp folder
 const client = spawn(CHROME, [...CHROME_QUIET, ...CHROME_STORE, '--headless=new', `--remote-debugging-port=${CDP_PORT}`, '--no-first-run', '--disable-gpu', '--window-size=1280,900', chromeNames(), `--user-data-dir=${scratch('cmm-client')}`, 'about:blank'], { stdio: 'ignore', detached: true, env: driverEnv(process.env, { runnerNames: false, tmp: SCRUB_TMP }) });
+const clientHeld = holdGroup(client);
+// the end's answer is READ: an end not sent is a red by name (B-a2fc slice C)
+const endHeld = (rec, what) => { const r = endGroup(rec); if (!r.ok) check(`END NOT SENT: SIGKILL to the group of ${what} — ${r.why}`, false, r); return r; };
 let cleaned = false;
 const cleanup = () => {
   if (cleaned) return; cleaned = true;
-  try { process.kill(-client.pid, 'SIGKILL'); } catch { }
-  try { process.kill(-srv.pid, 'SIGKILL'); } catch { }
+  endHeld(clientHeld, 'the browser');
+  endHeld(srvHeld, 'the hub');
   for (const root of [wt, fakeHome]) { try { endRootedProcesses(root); } catch { } }
   try { execSync(`git worktree remove --force ${wt}`, { cwd: repo, stdio: 'ignore' }); } catch { }
   try { fs.rmSync(fakeHome, { recursive: true, force: true }); } catch { }

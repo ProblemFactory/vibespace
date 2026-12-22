@@ -26,6 +26,7 @@ import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
 import { freePorts, scratch, scratchHome, fixtureSid, ONBOARDED_SOURCE, vncEnv, endRootedProcesses, CHROME_STORE, CHROME_QUIET, withoutVendorKeys, CSP_REPORTS_ENV } from './scratch.mjs';
 import { driverEnv } from './lib/keeper-record-ends.mjs';   // B-1279 (主开发 r9478): THE ONE SCRUB of every hub and Chrome this suite starts
+import { holdGroup, endGroup, signalGroup } from './lib/ends-by-identity.mjs';   // B-a2fc slice C (主开发 r15370): a GROUP is ended by the record taken at its spawn, never by a number
 import { verdictOf, gateOf } from './lib/check.mjs';
 const require = createRequire(import.meta.url);
 const repo = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -78,8 +79,10 @@ const baseEnv = { ...oneScrub() };   // DISPLAY, WAYLAND_DISPLAY and the session
 const srvEnv = { ...baseEnv, ...VNC_ENV, PORT: String(PORT), HOST: '127.0.0.1', HOME: fakeHome, XDG_RUNTIME_DIR: RUNTIME, VIBESPACE_SKIP_AGENT_HOOKS: '1', CLAUDE_CMD: FAKE_CLAUDE, PATH: FAKE_BIN + ':' + (process.env.PATH || '') };
 const srvLog = [];
 const srv = spawn(DBUS, ['--', process.execPath, 'server.js'], { cwd: wt, env: srvEnv, stdio: ['ignore', 'pipe', 'pipe'], detached: true });
+const srvHeld = holdGroup(srv);
 srv.stdout.on('data', (d) => srvLog.push(String(d))); srv.stderr.on('data', (d) => srvLog.push(String(d)));
 const client = spawn(CHROME, [...CHROME_QUIET, ...CHROME_STORE, '--headless=new', `--remote-debugging-port=${CDP_PORT}`, '--no-first-run', '--disable-gpu', '--window-size=1400,900', `--user-data-dir=${scratch('da-rung-client')}`, 'about:blank'], { env: oneScrub(path.join(fakeHome, 'chrome-home')), stdio: 'ignore', detached: true });
+const clientHeld = holdGroup(client);
 const hits = [];
 // B-dbb4 unit 2's stand-in (r756 / r772): /popups is one button over the whole page — a REAL click (XTEST: a user gesture, so
 // Chrome's popup blocker lets it through) opens two TOP-LEVEL windows by the page's own script, the sign-in shape: one at the
@@ -95,11 +98,15 @@ const POPUPS_HTML = '<!doctype html><title>Popups</title><button id="open" style
 const page = http.createServer((req, res) => { hits.push({ url: req.url, ua: req.headers['user-agent'] || '' }); res.setHeader('Content-Type', 'text/html; charset=utf-8'); if (String(req.url).startsWith('/popups')) return res.end(POPUPS_HTML); if (/^\/p[12]\b/.test(String(req.url))) return res.end(`<!doctype html><title>Sign in – stand-in ${String(req.url).slice(2, 3)}</title><h1>Sign in</h1>${KEYS_JS('p' + String(req.url).slice(2, 3))}`); res.end('<!doctype html><title>E2A rung page</title><h1>Hello rung</h1><button>Press me</button>'); });
 await new Promise((r) => page.listen(PAGE_PORT, '127.0.0.1', r));
 const appsOf = () => { try { return Object.values(JSON.parse(fs.readFileSync(path.join(wt, 'data/desktop-apps.json'), 'utf8')).apps); } catch { return []; } };
+let srv2Held = null;   // the hub started again at the end (e2b r3)
+// the end's answer is READ: an end not sent is a red by name (B-a2fc slice C)
+const endHeld = (rec, what) => { const r = endGroup(rec); if (!r.ok) check(`END NOT SENT: SIGKILL to the group of ${what} — ${r.why}`, false, r); return r; };
 let cleaned = false;
 const cleanup = () => {
   if (cleaned) return; cleaned = true;
-  try { process.kill(-client.pid, 'SIGKILL'); } catch { }
-  try { process.kill(-srv.pid, 'SIGKILL'); } catch { }
+  endHeld(clientHeld, 'the browser');
+  endHeld(srvHeld, "the hub (its session bus's runner leads it)");
+  if (srv2Held) endHeld(srv2Held, 'the hub after its restart');
   const apps = appsOf();
   for (const a of apps) for (const p of Object.values(a.pids || {})) if (p) { try { process.kill(p, 'SIGKILL'); } catch { } }
   // by EVIDENCE only: a process carrying one of this tree's app markers (xpra's Xvfb outlives the recorded pids)
@@ -440,14 +447,14 @@ try {
   let lastXt = null;
   const xtFit = await until(async () => { const g = await xtGeom(); lastXt = g; return g.main && /^1600x900\+0\+0$/.test(g.main) ? g : null; }, 30000, 500);
   check(`e2b r3: NO viewer — the keeper fitted the xterm to the pin (xwininfo: root ${lastXt && lastXt.root}, xterm ${lastXt && lastXt.main})`, !!xtFit, lastXt);
-  try { process.kill(-srv.pid, 'SIGTERM'); } catch { }
+  { const r = signalGroup(srvHeld, 'SIGTERM'); if (!r.ok) check(`END NOT SENT: SIGTERM to the group of the hub — ${r.why}`, false, r); }   // the scene's own subject: ONE polite signal, no kill behind it
   await until(() => (srv.exitCode !== null || srv.signalCode ? true : null), 20000, 200);
   for (const l of srvLog.join('').split('\n').filter((x) => XT && x.includes(XT) && /pinned|fitted|cannot fit/.test(x)).slice(-5)) console.log(`  · server (xterm): ${l.trim().slice(0, 220)}`);
   if (xtFit) await xx('xdotool', ['windowsize', xtFit.wid, '700', '500']); // r3: the window knocked off-size while VibeSpace is down (the root is xpra's)
   const knocked = await xtGeom();
   const srv2 = spawn(DBUS, ['--', process.execPath, 'server.js'], { cwd: wt, env: srvEnv, stdio: ['ignore', 'pipe', 'pipe'], detached: true });
   srv2.stdout.on('data', (d) => srvLog.push(String(d))); srv2.stderr.on('data', (d) => srvLog.push(String(d)));
-  process.on('exit', () => { try { process.kill(-srv2.pid, 'SIGKILL'); } catch { } });
+  srv2Held = holdGroup(srv2);
   await until(async () => { try { await fetch(`http://127.0.0.1:${PORT}/api/home`); return true; } catch { return null; } }, 120000, 250);
   let lastRe = null;
   const restored = await until(async () => { const g = await xtGeom(); lastRe = g; return g.main && /^1600x900\+0\+0$/.test(g.main) ? g : null; }, 60000, 500);
@@ -461,5 +468,6 @@ try {
   const lit = fixtureLitter(added);
   check(`the real ~/.claude/projects gained no fixture entry (${added.length} new from concurrent real sessions, 0 fixtures)`, lit.offenders.length === 0, JSON.stringify(lit.offenders.slice(0, 3)));
 }
+cleanup();   // before the verdict, so an end not sent counts in it
 console.log(failed ? `\nFAIL (${failed} failed)` : '\nALL PASS');
 process.exit(failed ? 1 : 0);

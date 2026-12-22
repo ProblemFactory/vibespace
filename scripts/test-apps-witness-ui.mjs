@@ -30,6 +30,7 @@ import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
 import { freePorts, scratch, scratchHome, ONBOARDED_SOURCE, vncEnv, endRootedProcesses, realClicker, CHROME_STORE, CHROME_QUIET, withoutVendorKeys, CSP_REPORTS_ENV } from './scratch.mjs';
 import { driverEnv } from './lib/keeper-record-ends.mjs';   // B-1279 (主开发 r9490): THE ONE SCRUB of every hub and Chrome this suite starts
+import { holdGroup, endGroup } from './lib/ends-by-identity.mjs';   // B-a2fc slice C (主开发 r15370): a GROUP is ended by the record taken at its spawn, never by a number
 import { verdictOf, gateOf } from './lib/check.mjs';
 const VNC_ENV = await vncEnv();
 const require = createRequire(import.meta.url);
@@ -96,16 +97,20 @@ const LOG = path.join(stubDir, 'server.log');
 const startServer = (pathTail) => {
   const fd = fs.openSync(LOG, 'a');
   const p = spawn(process.execPath, ['server.js'], { cwd: wt, env: { ...oneScrub(), ...VNC_ENV, PATH: `${stubDir}:${pathTail}`, PORT: String(PORT), HOST: '127.0.0.1', HOME: fakeHome, VIBESPACE_SKIP_AGENT_HOOKS: '1', VIBESPACE_PASSWORD: '' }, stdio: ['ignore', fd, fd], detached: true });
+  p.held = holdGroup(p);   // in the spawn's own run
   fs.closeSync(fd);
   return p;
 };
 srv = startServer(process.env.PATH);
 const chrome = spawn(CHROME, [...CHROME_QUIET, ...CHROME_STORE, '--headless=new', `--remote-debugging-port=${CDP_PORT}`, '--no-first-run', '--disable-gpu', '--no-sandbox', '--disable-dev-shm-usage', '--disable-background-timer-throttling', `--user-data-dir=${wt}-chrome`, 'about:blank'], { env: oneScrub(path.join(fakeHome, 'chrome-home')), stdio: 'ignore', detached: true });
+const chromeHeld = holdGroup(chrome);
+// the end's answer is READ: an end not sent is a red by name (B-a2fc slice C)
+const endHeld = (rec, what) => { const r = endGroup(rec); if (!r.ok) check(`END NOT SENT: SIGKILL to the group of ${what} — ${r.why}`, false, r); return r; };
 let cleaned = false;
 const cleanup = () => {
   if (cleaned) return; cleaned = true;
-  try { chrome.kill('SIGKILL'); } catch {}
-  try { srv && process.kill(-srv.pid, 'SIGKILL'); } catch {}
+  endHeld(chromeHeld, 'the browser');   // its helpers too: the handle's own kill ends the browser process alone
+  endHeld(srv.held, 'the hub');
   for (const root of [wt, fakeHome, stubDir]) { try { endRootedProcesses(root); } catch {} } // every process this suite caused carries one of these roots (the server, xpra, the stub flatpak)
   try { execSync(`git worktree remove --force ${wt}`, { cwd: repo, stdio: 'ignore' }); } catch {}
   for (const d of [wt, `${wt}-chrome`, fakeHome, stubDir]) { try { fs.rmSync(d, { recursive: true, force: true }); } catch {} }
@@ -239,7 +244,7 @@ try {
   if (!BACKEND) console.log('  (① already ran without a display backend — this machine IS that shape)');
   else {
     await cdp('Page.navigate', { url: 'about:blank' }); await sleep(200);
-    try { process.kill(-srv.pid, 'SIGKILL'); } catch {}
+    endHeld(srv.held, 'the hub before its restart');
     for (let i = 0; i < 80; i++) { try { await fetch(`http://127.0.0.1:${PORT}/api/home`); await sleep(100); } catch { break; } }
     srv = startServer(noBackendPath());
     const up5 = await serverUp(); const b5 = up5 ? await backendNow() : 'down';
@@ -258,4 +263,5 @@ try {
     check('no page error without a display backend', pageErrors.length === 0, pageErrors.slice(0, 3));
   }
 } catch (e) { check('the suite ran to its end', false, e.stack || String(e)); }
+cleanup();   // before the verdict, so an end not sent counts in it
 done();

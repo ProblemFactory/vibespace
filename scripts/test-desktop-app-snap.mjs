@@ -59,7 +59,7 @@ import { freePorts, scratch, scratchHome, vncEnv, ONBOARDED_SOURCE, CHROME_STORE
 const endsOf = (roots) => roots.filter(Boolean).flatMap((r) => { try { return endRootedProcesses(r); } catch (e) { console.error(`  the shared end of ${r}: ${e && e.message}`); return []; } });
 import { driverEnv } from './lib/keeper-record-ends.mjs';   // B-1279 (主开发 r9478): THE ONE SCRUB of every hub and Chrome this suite starts
 import { markTimedOut } from './lib/timed-out.mjs';   // a wait that runs out says so: THE ONE MARK (test-ci-gate §2p)
-import { idOf } from './lib/ends-by-identity.mjs';   // the kill law in a suite: a pid AND its start, read again at the signal
+import { idOf, holdGroup, endGroup } from './lib/ends-by-identity.mjs';   // the kill law in a suite: a pid AND its start, read again at the signal; a GROUP by the record taken at its spawn (B-a2fc slice C, 主开发 r15370)
 import { endOwnSessions, unmountKnown, TERM_BOUND_MS } from './lib/snap-teardown.mjs';   // row B-ee63: the private sessions' teardown
 import { verdictOf, gateOf } from './lib/check.mjs';
 const require = createRequire(import.meta.url);
@@ -90,7 +90,7 @@ const mkTree = (name) => {
   return wt;
 };
 const appsOf = (w) => { try { return Object.values(JSON.parse(fs.readFileSync(path.join(w, 'data/desktop-apps.json'), 'utf8')).apps).map((a) => ({ ...a, _wt: w })); } catch { return []; } };
-let chrome = null;
+let chrome = null, chromeHeld = null;
 const CHROME_DIR = scratch('deskapp-snap-chrome');
 // 2.369.198: the witness for the runtime-dir rule below — the invoking user's accessibility-bus socket file (when there is
 // one) is the SAME file at the end of the run (inode + ctime), never one this suite's private session re-created
@@ -98,10 +98,12 @@ const OWNER_A11Y = process.env.XDG_RUNTIME_DIR ? path.join(process.env.XDG_RUNTI
 const a11yStamp = () => { try { const st = fs.statSync(OWNER_A11Y); return `${st.ino}:${st.ctimeMs}`; } catch { return null; } };
 const OWNER_A11Y_AT_START = OWNER_A11Y ? a11yStamp() : null;
 let cleaned = false;
+// the end's answer is READ: an end not sent is a red by name (B-a2fc slice C)
+const endHeld = (rec, what) => { const r = endGroup(rec); if (!r.ok) check(`END NOT SENT: SIGKILL to the group of ${what} — ${r.why}`, false, r); return r; };
 const cleanup = () => {
   if (cleaned) return; cleaned = true;
   endsOf([...worktrees, ...homes]);   // B-1279 (r12768, slice B1): the roots first — what the hubs started, by identity (TERM first)
-  if (chrome) { try { process.kill(-chrome.pid, 'SIGKILL'); } catch {} try { chrome.kill('SIGKILL'); } catch {} }
+  if (chrome) endHeld(chromeHeld, 'the browser');
   // ROW B-ee63 (主开发 r6548 / r6616): the sessions this run's own spawns made — each server's private bus (its DETACHED spawn) and
   // each recorded app's (an app is started detached: its session id is its recorded pid) — each ANCHORED by the identity recorded
   // at its spawn (a leader now of another start: not ours, nothing in it signalled, said); their members in ONE scan by the
@@ -160,6 +162,7 @@ const [CDP_PORT] = await freePorts(1);
 const CHROME_TMP = path.join(CHROME_DIR, 'tmp'); fs.mkdirSync(CHROME_TMP, { recursive: true, mode: 0o700 });
 const chromeEnv = driverEnv(withoutVendorKeys(Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith('AGENT_BROWSER_') && (!k.startsWith('VIBESPACE_') || k === CSP_REPORTS_ENV) && k !== 'WAYLAND_DISPLAY'))), { roots: [CHROME_DIR], tmp: CHROME_TMP, home: path.join(CHROME_DIR, 'home') });
 chrome = spawn(CHROME, [...CHROME_QUIET, ...CHROME_STORE, '--headless=new', `--remote-debugging-port=${CDP_PORT}`, '--no-first-run', '--disable-gpu', '--disable-background-timer-throttling', `--window-size=${VW},${VH + 100}`, `--user-data-dir=${CHROME_DIR}`, 'about:blank'], { env: chromeEnv, stdio: 'ignore', detached: true });
+chromeHeld = holdGroup(chrome);
 const WebSocket = require('ws');
 const target = await until(async () => (await (await fetch(`http://127.0.0.1:${CDP_PORT}/json`)).json()).find((t) => t.type === 'page'), 20000, 250);
 async function page(t) {
@@ -561,6 +564,7 @@ try {
 finally { P.close(); }
 if (OWNER_A11Y_AT_START) check(`the owner's accessibility-bus socket ${OWNER_A11Y} is the file it was at the start (no private session of this suite re-created it)`, a11yStamp() === OWNER_A11Y_AT_START, { start: OWNER_A11Y_AT_START, end: a11yStamp() });
 console.log(`  the pixel judge's instrument: ${STATS.waited} of ${STATS.states} states waited for a toast of ours to leave the picture before the shot; ${STATS.retaken} re-taken — ${STATS.toast} shots with a toast of ours over the picture, ${STATS.moved} of a picture moving across the shot; ${STATS.low} of those reads < ${PIX_MIN * 100} % (no verdict); ${STATS.never} never shot clean${STATS.words.length ? ` · the toasts: ${STATS.words.map((w) => `"${w}"`).join(' · ')}` : ''}`);
+cleanup();   // before the verdict, so an end not sent counts in it
 const narrowed = ONLY.length || NO_CONTROL;
 console.log(failed ? `\n${failed} FAILED${skipped ? ` (${skipped} skipped)` : ''}` : narrowed ? `\nNARROWED RUN (SNAP_ONLY / SNAP_CONTROL) — its checks passed, but a narrowed run is never a verdict` : `\ndesktop-app snap test passed${skipped ? ` (${skipped} skipped)` : ''}`);
 process.exit(failed || narrowed ? 1 : 0);

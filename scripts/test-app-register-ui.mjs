@@ -33,6 +33,7 @@ import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
 import { freePorts, scratch, scratchHome, ONBOARDED_SOURCE, vncEnv, endRootedProcesses, realClicker, CHROME_STORE, CHROME_QUIET, withoutVendorKeys, CSP_REPORTS_ENV } from './scratch.mjs';
 import { driverEnv } from './lib/keeper-record-ends.mjs';   // B-1279 (主开发 r9490): THE ONE SCRUB of every hub and Chrome this suite starts
+import { holdGroup, endGroup } from './lib/ends-by-identity.mjs';   // B-a2fc slice C (主开发 r15370): a GROUP is ended by the record taken at its spawn, never by a number
 import { verdictOf, gateOf } from './lib/check.mjs';
 const VNC_ENV = await vncEnv();
 const require = createRequire(import.meta.url);
@@ -81,13 +82,16 @@ fs.writeFileSync(path.join(fakeHome, AM.APPS_REL, 'manifest.json'), JSON.stringi
 const LOG = path.join(fakeHome, 'server.log');
 const fd = fs.openSync(LOG, 'a');
 const srv = spawn(process.execPath, ['server.js'], { cwd: wt, env: { ...oneScrub(), ...VNC_ENV, PATH: `${FBIN}:${process.env.PATH}`, PORT: String(PORT), HOST: '127.0.0.1', HOME: fakeHome, VIBESPACE_SKIP_AGENT_HOOKS: '1', VIBESPACE_PASSWORD: '' }, stdio: ['ignore', fd, fd], detached: true });
+const srvHeld = holdGroup(srv);
 fs.closeSync(fd);
 const chrome = spawn(CHROME, [...CHROME_QUIET, ...CHROME_STORE, '--headless=new', `--remote-debugging-port=${CDP_PORT}`, '--no-first-run', '--disable-gpu', '--no-sandbox', '--disable-dev-shm-usage', '--disable-background-timer-throttling', `--user-data-dir=${wt}-chrome`, 'about:blank'], { env: oneScrub(path.join(fakeHome, 'chrome-home')), stdio: 'ignore' });
+// the end's answer is READ: an end not sent is a red by name (B-a2fc slice C)
+const endHeld = (rec, what) => { const r = endGroup(rec); if (!r.ok) check(`END NOT SENT: SIGKILL to the group of ${what} — ${r.why}`, false, r); return r; };
 let cleaned = false;
 const cleanup = () => {
   if (cleaned) return; cleaned = true;
   try { chrome.kill('SIGKILL'); } catch {}
-  try { process.kill(-srv.pid, 'SIGKILL'); } catch {}
+  endHeld(srvHeld, 'the hub');
   for (const root of [wt, fakeHome]) { try { endRootedProcesses(root); } catch {} }
   try { execSync(`git worktree remove --force ${wt}`, { cwd: repo, stdio: 'ignore' }); } catch {}
   for (const d of [wt, `${wt}-chrome`, fakeHome]) { try { fs.rmSync(d, { recursive: true, force: true }); } catch {} }
@@ -318,4 +322,5 @@ try {
   await evalJs(`localStorage.setItem('vibespace.lang', 'en'); true`);
   check('⑧ no page errors', !pageErrors.length, pageErrors);
 } catch (e) { check('the suite ran to its end', false, String(e && e.stack || e)); }
+cleanup();   // before the verdict, so an end not sent counts in it
 done();
