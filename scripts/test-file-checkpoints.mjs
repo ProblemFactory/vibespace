@@ -486,8 +486,8 @@ console.log('⑨ ONE RUN AT A TIME, BOTH WAYS (r5839 (5)) — the sign-in check 
   z.forks[0].c.emit('exit', 1, null);
   ok(z.o.state().ckptRunning === null && z.forks.length === 1, 'RED CONTROL: a run\'s end that does not ask the queued pair drops it — the leg above is red on it', z.forks.length);
   z.o.stop();
-  ok(SMSRC.includes("if (settleAs) { settle(me, settleAs); if (run !== me) { askQueuedCkpt(); return; } }") && SMSRC.split('askQueuedCkpt();').length === 3,
-    'both exits of a run\'s end ask the queued pair (the settle\'s early return too)');
+  ok(SMSRC.includes("if (settleAs) { settle(me, settleAs); if (run !== me) { askQueuedCkpt(); return; } }") && SMSRC.includes('function askWaiting() { decideWaiting(); if (!run) askQueuedCkpt(); }') && SMSRC.split('askQueuedCkpt();').length === 4,
+    'both exits of a run\'s end ask the queued pair (the settle\'s early return too), and so does the end of the models question when no run took its place');
 }
 
 console.log('⑩ THE FOLLOW (r6024): «Check again» while a pair runs is said as it is; the check read as it stands NOW; the fixture read off the loop');

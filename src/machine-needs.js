@@ -72,7 +72,7 @@ const NEEDS = Object.freeze([
   { id: 'engine-kernel', need: 'a browser engine plugin\'s kernel on the hub machine', platforms: ['linux', 'darwin', 'win32'], kind: 'a',
     match: /kernel is not installed on this computer/, door: { none: 'VibeSpace fetches the kernel itself at the engine\'s first use (and the fleet\'s), and says its download and any failure on the same line — nothing for a person to install' } }, // B-bd27 X3
   { id: 'hub-machine', need: 'the hub machine\'s own system (strace 6.6 or newer, setpriv, unzip, a tracing permission, a private folder outside the home)', platforms: ['linux'], kind: 'b',
-    match: /^(this machine has no strace|this machine does not let strace|the check needs strace|this machine has no setpriv|this machine has no private folder|unzip is missing)/,
+    match: /^(this machine has no strace|this machine does not let strace|the check needs strace|asking it needs strace|this machine has no setpriv|this machine has no private folder|unzip is missing)/,
     door: { none: 'the hub machine\'s own system tools (for a check, for a download): the sentence names the package and its apt line; VibeSpace runs sudo only without a password prompt (sudo -n) and installs none of these tools itself; a kernel setting or a folder is the administrator\'s to change' } }, // B-bd27 H
   // lane lg-providers (B-d578 cure 3, the checkpoint's red of 2.369.412 — 主开发 09:03Z): a third-party provider's Test on Claude Code
   // reads the machine's Windows policy through Windows' own reg.exe; on a WSL hub that needs WSL interop on (Windows programs runnable
