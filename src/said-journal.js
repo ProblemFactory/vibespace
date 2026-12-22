@@ -140,10 +140,34 @@ const GOODBYE = '\x1b[999H';
 function splitGoodbye(live) { const s = String(live || ''), k = s.lastIndexOf(GOODBYE); return k < 0 ? [s, ''] : [s.slice(0, k), s.slice(k)]; }
 
 /** B-54e3: THE ACCEPTED WINDOW's LINES THE STREAM'S CONSUMER HAS NOT MET (PURE) — fenceGap's `twice` is `n`: the last `n` said lines of what the
- *  hub had read (`fed`). The catch-up's text (`met`) was fed to the consumer; what only the registration had read was not, and a turn's end
- *  among those would leave the conversation reading as working. → '' where the catch-up held all n, else ALL n, whole as the file holds them
- *  and in their order: a line met before an unmet one meets the consumer again after it, or an older turn's end would be its last word */
-function unmetSaid(fed, n, met = '') { return n > saidLines(met).length ? saidLines(fed).slice(-n).map((l) => `${l}\n`).join('') : ''; }
+ *  hub had read (`fed`). The catch-up's text (`met`, the last of them) was fed to the consumer; what only the registration had read was not, and a
+ *  turn's end among those would leave the conversation reading as working. → those alone, in their order, whole as the file holds them ('' where
+ *  the catch-up held all n): a line met twice ACTS twice — a message handed back was kept twice for its conversation (主开发 r15257). They
+ *  meet the consumer after lines said later, so a record that only tells a STATE one of those has told since is left out (an older turn's end
+ *  would be the last word); a `session` record names the conversation too: where its mode alone was told since, it goes in without it */
+const STATE_OF = new Map([['prompt_start', 'turn'], ['prompt_end', 'turn'], ['queue_changed', 'queue'], ['session', 'conversation'], ['config', 'mode']]);
+const LABELS = new Set(['agent_message_chunk', 'agent_thought_chunk', 'tool_call']);   // the updates that say what the agent is doing now
+const stateOf = (r) => {
+  if (!r || r.type !== 'acp') return null;
+  if (r.kind !== 'update') return STATE_OF.get(r.kind) || null;
+  const u = r.update && r.update.sessionUpdate;
+  return u === 'plan' ? 'plan' : LABELS.has(u) ? 'label' : null;
+};
+function unmetSaid(fed, n, met = '') {
+  const F = saidLines(fed), M = saidLines(met), told = new Set(), rec = (l) => { try { return JSON.parse(l); } catch { return null; } };
+  if (!(n > M.length)) return '';
+  for (const r of M.map(rec)) {
+    const w = stateOf(r);
+    if (w) told.add(w);
+    if (w === 'turn') told.add('label');
+    if (w === 'conversation' && typeof r.mode === 'string') told.add('mode');
+  }
+  return F.slice(-n, F.length - M.length).map((l) => {
+    const r = told.size ? rec(l) : null, w = stateOf(r);
+    if (w && told.has(w)) return '';
+    return (w === 'conversation' && told.has('mode') ? JSON.stringify({ ...r, mode: undefined }) : l) + '\n';
+  }).join('');
+}
 
 /** B-54e3 (主开发 r15182): THE LIVE TEXT WITHOUT ITS FIRST `n` SAID LINES (PURE) — fenceGap's `twice`: the catch-up fed exactly these, so for a
  *  ring that is the conversation's ONLY record (session-stdout: a store that keeps a head) they are left out — an ACP stream is made of

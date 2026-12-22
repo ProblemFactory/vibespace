@@ -65,9 +65,11 @@ function create({ rootDir, BUFFERS_DIR, META_DIR, DTACH_CMD, USAGE_SCANNER_PATH,
   const stdoutHelpers = { feedLive: (s, m) => { feedLive(s, m); SEARCH.noteLive(s); }, broadcastToSession, broadcastActiveSessions, readSessionMeta, writeSessionMeta,
     patchSessionMeta /* r11389: the turn's end writes by a patch */, updateSessionTodos, applyTaskToolUpdate, emitTaskListTodos };
   // B-54e3 (主开发 r15182): the sessions whose ring HOLDS the lines a restore's gate is feeding this moment (setupSessionPty windowOnce) — their
-  // consumer meets them (`inRing`), and they enter neither the ring nor a page a second time
+  // consumer meets them (`inRing`), and they enter neither the ring nor a page a second time. A notice the HUB makes as it meets one is in no
+  // ring and on no page yet: it is drawn all the same (`feedOwn`, 主开发 r15257)
   const ringHolds = new WeakSet(), drawLive = stdoutHelpers.feedLive;
   stdoutHelpers.inRing = (s) => ringHolds.has(s);
+  stdoutHelpers.feedOwn = drawLive;
   stdoutHelpers.feedLive = (s, m) => { if (!ringHolds.has(s)) drawLive(s, m); };
   // lane stop-refills-composer: THE ONE WRITER of a Stop put-back (src/server/queue-putback.js) rides that same gate, per
   // attach (it writes the draft of THIS webui id) and BEFORE the normalizer — the draft op precedes the record's meta op
@@ -292,7 +294,7 @@ function setupSessionPty(session, id, ptyProcess, { cleanupOnExit = true, catchU
     // Left out ONCE, BEFORE what was lost is fed (they were said before it). What only the registration had read has met no consumer (a turn's
     // end there would leave the conversation reading as working): the consumer meets it now, as lines the ring HOLDS (`ringHolds`) — they enter
     // neither the ring nor a page again: a page draws them from that ring, one whose rebuild is running too, and a send made meanwhile stands
-    // behind them. → the live text without those lines
+    // behind them. What the catch-up fed meets nobody again (r15257). → the live text without those lines
     const windowOnce = (text, n) => {
       if (!n || !ringIsRecord()) return text;
       const unmet = SJ.unmetSaid(gate.fed, n, caught ? catchUp.text : '');
@@ -381,8 +383,9 @@ function setupSessionPty(session, id, ptyProcess, { cleanupOnExit = true, catchU
     if (ptyProcess._pipe && !gate.id) askFence();
     // B-54e3: THE WAIT IS COUNTED IN TURNS THIS LOOP REALLY HAD (a hold of any length costs one of them): timers run before the bytes that came
     // meanwhile are read, so a hub held for three seconds as it started gave up a fence it had not asked yet, and the ask in the gap was not drawn
+    const since = performance.now();   // the time said is the time that passed: a held loop's twelve turns take longer than the bound (r15257)
     const waitTurn = (left) => {
-      gate.timer = setTimeout(() => { if (gate.open) return; if (left > 1) waitTurn(left - 1); else openGate(`no fence came back in ${FENCE_WAIT_MS} ms`); }, FENCE_WAIT_MS / FENCE_WAIT_TURNS);
+      gate.timer = setTimeout(() => { if (gate.open) return; if (left > 1) waitTurn(left - 1); else openGate(`no fence came back in ${Math.round(performance.now() - since)} ms`); }, FENCE_WAIT_MS / FENCE_WAIT_TURNS);
       if (gate.timer.unref) gate.timer.unref();
     };
     waitTurn(FENCE_WAIT_TURNS);

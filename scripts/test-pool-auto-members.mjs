@@ -1489,7 +1489,7 @@ console.log('── pool-silent-members r2: the roster is read ONCE per evaluati
       const MA2 = fsx.readFileSync(path.resolve('src/acp-message-manager.js'), 'utf8'), CR2 = fsx.readFileSync(path.resolve('src/lib/chat-renderers.js'), 'utf8');
       ck('unit C …the message manager carries its fact to the page and the chat draws it in the reader\'s language (one branch)', MA2.includes('...(sandbox ? { sandbox } : {}), ...(afterError ? { afterError } : {}), ...(poolMark ? { poolMark } : {}), ...(jump ? { jump } : {}) }]')
         && CR2.includes("if (msg.noticeKind === 'pool-mark-unsaved' && msg.content?.[0]?.poolMark) {") && CR2.includes('escHtml(poolMarkUnsavedWords(msg.content[0].poolMark, t))'));
-      const redS = mc('acp-unsaved', path.resolve('.')).load('src/server/stdout/acp-events.js', an(evSrc, " try { feedLive(session, poolMarkUnsavedNotice((e && e.code) || (e && e.message) || 'refused')); } catch { }", '', 'the notice cut'), 'acp-no-notice');
+      const redS = mc('acp-unsaved', path.resolve('.')).load('src/server/stdout/acp-events.js', an(evSrc, " try { feedOwn(session, poolMarkUnsavedNotice((e && e.code) || (e && e.message) || 'refused')); } catch { }", '', 'the notice cut'), 'acp-no-notice');
       homes(path.join(scr, 'marks-held-frame-red'), '{"v":1,"marks":');
       const heldRed = await saidOf({ backend: MBID, mode: 'chat', buffer: '', sockName: 'cw-hr', _poolMark: { pool: SP } }, [{ type: 'acp', kind: 'session', sessionId: CH }], redS);
       ck('unit C RED (r7362): a reader whose refused write is said in the journal alone tells the conversation nothing', heldRed.length === 0);

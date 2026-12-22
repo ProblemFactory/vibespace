@@ -60,7 +60,7 @@ const STOP_HAND_BUDGET_MS = 250;        // r14919 (1), round 395 R4: the stop's 
 const QUEUE_MAX = 64 * 1024 * 1024;     // unwritten cuts held at most; past it the keep has failed (a storage that never answers)
 const PAGE = 1024 * 1024;               // a read's page (one decode a turn)
 const RING_BOUND = 1200000;             // the hub's ring of the stream (acp-events: past it the ring is cut) — the cuts a whole read keeps for its fold, at most this (round 360 A)
-const WRAPPER_FILE = 800000;            // the wrapper's own file holds at most this many characters of its records (data/bin/acp-wrapper.js MAX_BUFFER, 800 000 in every release of it — a string's length, as every count here; the suite holds the two equal)
+const WRAPPER_FILE = 800000;            // the wrapper's own file holds at most this many characters of its records (data/bin/acp-wrapper.js MAX_BUFFER, 800 000 in every release of it — a string's length, as every count here; the suite holds the two equal). A journaled wrapper's file holds more until its next whole rewrite, up to a second's appends: no margin for them (kb «THE HOLE AT AN ATTACH», NO MARGIN)
 const HOLES_MAX = 16;                   // the marks a session keeps at most (r15140 (3)); past it the two oldest become one (noteHole)
 const RECORD_LINE = /^\{"ts":"[^"\n]*","type":"acp",/;
 // 主开发 r15075 (c) (the restart seam's round 395 M3, round 397): THE HUB's OWN LINE shaped as a record — its preview of a send

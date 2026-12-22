@@ -328,7 +328,7 @@ setInterval(() => {}, 1e3);
     ok(!r.threw && r.n[0] === 0 && r.n[1] === 1 && r.n[2] === 1, 'RED: the gap not fed ⇒ the line said between the catch-up and the connect never reaches the conversation', r);
     ok(!nf.threw && !nf.asked && nf.n[1] === 1, 'a wrapper with no fence (its sidecar adverts none): no ask, the live lines as before', nf);
     ok(!sp.threw && sp.asked && sp.n.join() === '1,1,1' && sp.at[0] < sp.at[1] && sp.at[1] < sp.at[2] && !sp.fence, `a fence SPLIT across two chunks is found (the previous tail + the new bytes), the order kept (${sp.at.join(' < ')})`, sp);
-    ok(!bd.threw && bd.asked && bd.n[1] === 1 && bd.n[0] === 0 && bd.warns.some((w) => /no fence came back in 50 ms/.test(w)), 'the bound: no fence back ⇒ the held bytes are fed as they came, and that is SAID', bd);
+    ok(!bd.threw && bd.asked && bd.n[1] === 1 && bd.n[0] === 0 && bd.warns.some((w) => /no fence came back in \d+ ms/.test(w)), 'the bound: no fence back ⇒ the held bytes are fed as they came, and that is SAID', bd);
     // r4664: THE SAME GATE WITH THE CODEX CONSUMER — the gate is session-stdout's chat-mode code with no backend branch; the line said
     // between the catch-up and the connect is placed by ORDER as above (appended after the catch-up's read, before the connect)
     const gx = await run(soOf(SO, 'gx'), { backend: 'codex' });
@@ -373,7 +373,7 @@ setInterval(() => {}, 1e3);
     ok(!pg.threw && pg.askedAtOnce && pg.n.join() === '1,1,1' && pg.at[0] < pg.at[1] && pg.at[1] < pg.at[2] && pg.whole === 1 && !pg.tornDrawn && !pg.fence,
       `A DAEMON PIPE (attached at its END, no preamble): the fence asked AT ONCE (no byte had come); the line said between the read and the attach fed FROM THE FILE, the line the attach tore COMPLETED from the file (whole once, never torn), each line once, in order (${pg.at.join(' < ')})`, pg);
     const pr = await pipeRun(soOf(require(M.write('src/server/session-stdout.js', anchored(anchored(soSrc, '    if (ptyProcess._pipe && !gate.id) askFence();\n', '', 'pipe-ask-cut'), 'const FENCE_WAIT_MS = 3000,', 'const FENCE_WAIT_MS = 50,', 'pipe-ask-cut-bound'), 'pipe-ask-cut')), 'pr'));
-    ok(!pr.threw && !pr.askedAtOnce && pr.n[0] === 0 && pr.warns.some((w) => /no fence came back in 50 ms/.test(w)), 'RED: the release\'s gate on a pipe (its fence asked only at a first byte that never comes) — past the bound, the line said between the read and the attach is NEVER drawn', pr);
+    ok(!pr.threw && !pr.askedAtOnce && pr.n[0] === 0 && pr.warns.some((w) => /no fence came back in \d+ ms/.test(w)), 'RED: the release\'s gate on a pipe (its fence asked only at a first byte that never comes) — past the bound, the line said between the read and the attach is NEVER drawn', pr);
     // r5852 (1): A LONG LINE ALREADY WHOLE IN THE READ, its write to the stream still running at the attach — the gap is skipped (its tail
     // is no line past the read); the leading fragment is DROPPED, never fed to the ring. RED: a gate without the drop
     const pipeDuck = (writes, Ld, Le) => ({ _pipe: true, pid: noProcessPid(0), onData: (cb) => Ld.on(cb), onExit: (cb) => Le.on(cb), write(x) { writes.push(String(x)); }, resize() { }, kill() { } });
@@ -869,12 +869,14 @@ setInterval(() => { }, 1e3);
   // the hub's half, in-process, for ⑰ to ⑳
   const BRa = require(path.join(REPO, 'src/server/boot-restore.js')), { ptyListeners: listenersA } = require(path.join(REPO, 'src/pty-duck.js')), { createMessageManager: managerA } = require(path.join(REPO, 'src/normalizers')), { lineOf } = require(path.join(REPO, 'src/ring-read.js'));
   const anyA = () => new Proxy(function () { }, { get: (t, k) => (k === 'then' || typeof k === 'symbol' ? undefined : anyA()), apply: () => undefined });
-  const hubOf = (mod, tag) => { const dd = fs.mkdtempSync(path.join(HOME, `so16-${tag}-`)); for (const s of ['buffers', 'meta']) fs.mkdirSync(path.join(dd, s));
+  const hubOf = (mod, tag, over = {}) => { const dd = fs.mkdtempSync(path.join(HOME, `so16-${tag}-`)); for (const s of ['buffers', 'meta']) fs.mkdirSync(path.join(dd, s));
     return mod.create({ rootDir: dd, BUFFERS_DIR: path.join(dd, 'buffers'), META_DIR: path.join(dd, 'meta'), DTACH_CMD: 'dtach', USAGE_SCANNER_PATH: path.join(dd, 'none'), CLAUDE_STREAM_TYPES: new Set(), _seenStreamTypes: new Set(), activeSessions: new Map(),
       engine: new Proxy({ _vsuPending: new Map() }, { get: (t, k) => (k in t ? t[k] : anyA()), has: () => true }), checkClaudeGoalStatus() { }, broadcastToSession() { }, broadcastActiveSessions() { }, noteModelSeen() { }, noteHarnessModels() { }, recordUsageAttribution() { }, daemonPtyShim: (h) => h, sbSeenFirst: () => true, getDeviceMgr: () => null, getHosts: () => null,
-      getUsageHistory: () => ({ _cost: () => 0, ingestRemoteEvents() { } }), getTelemetry: () => null, getNoConvoRef: () => ({ map: new Map() }), getDeliver: () => ({ stashFor: () => ({}) }), getBrain: () => anyA(), getPages: () => null, getPermissionRules: () => null, agentEnv: () => ({}) }); };
-  const soA = read('src/server/session-stdout.js'), HUB = hubOf(require(path.join(REPO, 'src/server/session-stdout.js')), 'hub');
-  const hubWith = (src, tag) => hubOf(require(M.write('src/server/session-stdout.js', src, tag)), tag);
+      getUsageHistory: () => ({ _cost: () => 0, ingestRemoteEvents() { } }), getTelemetry: () => null, getNoConvoRef: () => ({ map: new Map() }), getDeliver: () => ({ stashFor: () => ({}) }), getBrain: () => anyA(), getPages: () => null, getPermissionRules: () => null, agentEnv: () => ({}), ...over }); };
+  const soA =read('src/server/session-stdout.js'), HUB = hubOf(require(path.join(REPO, 'src/server/session-stdout.js')), 'hub');
+  const hubWith = (src, tag, over) => hubOf(require(M.write('src/server/session-stdout.js', src, tag, { same: src === soA })), tag, over);   // the file as it stands, with stand-ins of its own: said
+  // …with another file in the place of its ACP consumer
+  const consumerIn = (src, file, label) => anchored(src, "const { createStdoutRegistry } = require('./stdout/index.js');", `const createStdoutRegistry = (deps) => { const c = require(${JSON.stringify(file)}).create(deps); return { get: (p) => (p === c.protocol ? c : null) }; };`, label);
   // over a REAL wrapper the gate waits thirty seconds for its fence, not three: a loaded machine's slow turn there is no fence that never came
   const patient = (src) => anchored(src, 'const FENCE_WAIT_MS = 3000,', 'const FENCE_WAIT_MS = 30000,', 'patient'), PATIENT = hubWith(patient(soA), 'patient');
   // a ring as the page's whole read draws it, and its permission cards
@@ -930,20 +932,22 @@ setInterval(() => { }, 1e3);
     const ASKED = (k, rid = 'ask-1', tc = 'tc-1') => JSON.stringify({ ts: at(k), type: 'acp', kind: 'permission_request', requestId: rid, sessionId: 's', toolCall: { toolCallId: tc, title: `GAP-${k} `, kind: 'execute', status: 'pending' }, options: [{ optionId: 'once', name: 'Allow once', kind: 'allow_once' }] });
     const BYE = '\x1b[999H\r\n[EOF - dtach terminating]\r\n\x1b[?25h';   // what a real dtach client prints as its survivor ends (the bytes test-fork-groups holds)
     // 0 = the restore's read (`absent` = no file yet; `half` = a line it met half written, whole in the file by the connect), `cu` = its catch-up, `lost` = said before the
-    // connect (dtach dropped it), `live` = heard before the fence, `after` = behind it; `connect` = what the terminal gives first
-    const gate = (so, { backend = 'opencode', half = '', cu = [T(1)], lost = [T(2)], live = [T(3)], after = [T(4)], ends = 'fence', readAs = null, refuse = false, connect = '\x1b[H\x1b[J', bye = false, hold = 0, absent = false, loaded = false, zero = T(0), busy = false, rebuilding = false, sent = '' } = {}) => quietly(async () => {
+    // connect (dtach dropped it), `live` = heard before the fence, `after` = behind it; `connect` = what the terminal gives first; `own` = the
+    // session's own fields, `helper` = the id of a helper whose view a person opens before the fence is back; `br` = the restore's reader
+    const gate = (so, { backend = 'opencode', half = '', cu = [T(1)], lost = [T(2)], live = [T(3)], after = [T(4)], ends = 'fence', readAs = null, refuse = false, connect = '\x1b[H\x1b[J', bye = false, hold = 0, absent = false, loaded = false, zero = T(0), busy = false, rebuilding = false, sent = '', own = {}, helper = '', br = BRa } = {}) => quietly(async () => {
       const file = path.join(fs.mkdtempSync(path.join(HOME, 'gate18-')), 'w.buf'), put = (ls) => { for (const l of ls) fs.appendFileSync(file, l + '\n'); };
       const cut = half.length >> 1, seed = absent ? '' : zero + '\n' + half.slice(0, cut);
       if (!absent) fs.writeFileSync(file, seed);
-      const rb = Object.assign(BRa.restoreBufOf(file, absent ? Buffer.alloc(0) : fs.readFileSync(file)), { fence: true });
-      put(cu); const caught = BRa.restoreCatchUp(rb); if (half) put([half.slice(cut)]); put(lost);
-      const Ld = listenersA(), Le = listenersA(), writes = [], s = { mode: 'chat', backend, buffer: seed, sockName: null, clients: new Set(), _normalizer: managerA(backend, 'w-gate18'), _isStreaming: busy, ...(loaded ? { _historyLoaded: true } : {}), ...(rebuilding ? { _rebuildQueue: [] } : {}) };
+      const rb = Object.assign(br.restoreBufOf(file, absent ? Buffer.alloc(0) : fs.readFileSync(file)), { fence: true });
+      put(cu); const caught = br.restoreCatchUp(rb); if (half) put([half.slice(cut)]); put(lost);
+      const Ld = listenersA(), Le = listenersA(), writes = [], s = { mode: 'chat', backend, buffer: seed, sockName: null, clients: new Set(), _normalizer: managerA(backend, 'w-gate18'), _isStreaming: busy, ...(loaded ? { _historyLoaded: true } : {}), ...(rebuilding ? { _rebuildQueue: [] } : {}), ...own };
       so.setupSessionPty(s, 'w-gate18', { ...(refuse ? { _pipe: true } : {}), pid: noProcessPid(0), onData: (cb) => Ld.on(cb), onExit: (cb) => Le.on(cb), write(x) { if (refuse) throw new Error('the pipe is closed'); writes.push(String(x)); }, resize() { }, kill() { } },
-        { catchUp: caught && caught.text ? caught : null, fence: { rb: caught && caught.rb ? caught.rb : rb, read: readAs || BRa.restoreCatchUp } });
+        { catchUp: caught && caught.text ? caught : null, fence: caught && caught.skipped ? null : { rb: caught && caught.rb ? caught.rb : rb, read: readAs || br.restoreCatchUp } });   // no fence after a read that was skipped (boot-restore restoreFenceOf)
       if (hold) { Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, hold); await sleep(1); }   // the hub's own loop held (it sleeps, it burns nothing): its timers run before what came meanwhile is read
       if (!refuse) Ld.emit(connect);
       const ask = writes.map((x) => { try { return JSON.parse(x); } catch { return null; } }).find((o) => o && o.type === 'webui_fence');
       if (sent) s.buffer += sent + '\n';   // a person's send before the fence is back: its record joins the ring here
+      if (helper) require(path.join(REPO, 'src/server/acp-subagents.js')).seed(new Map([['w-gate18', s]]), helper, 'w-gate18');   // ws-handler's road at an attach of a helper's view
       for (const l of live) { if (!readFile(file).includes(l + '\n')) put([l]); Ld.emit(l + '\r\n'); }   // a line the file holds, or the tail of one, is said again, never written again
       if (bye) Ld.emit(BYE);
       if (ends === 'exit') Le.emit({ exitCode: 0 });
@@ -955,7 +959,8 @@ setInterval(() => { }, 1e3);
       // `kept` = the records a whole read of the ring gets. dtach's goodbye is no line of the survivor and is not counted
       // `busy` / `ended` = what the stream's consumer made of the lines it met; `queued` = what a page's running rebuild was handed
       const ls = s.buffer.replace(BYE, '').split('\n').map(lineOf).filter(Boolean), whole = ls.filter((l) => { try { return !!JSON.parse(l); } catch { return false; } }), broken = ls.length - whole.length;
-      return { ring: nums(s.buffer), kept: nums(whole.join('\n')), broken, page: [...new Set(nums(JSON.stringify(s._normalizer.messages)))].join(''), marks: (s._headHoles || []).map((p) => nums(s.buffer.slice(0, p))), cards: cardsOf(drawn(s.buffer, null, backend)), live: cardsOf(s._normalizer), busy: s._isStreaming === true, ended: nums(String(s._promptStopReason || '')), queued: nums(JSON.stringify(s._rebuildQueue || [])) };
+      return { ring: nums(s.buffer), kept: nums(whole.join('\n')), broken, page: [...new Set(nums(JSON.stringify(s._normalizer.messages)))].join(''), marks: (s._headHoles || []).map((p) => nums(s.buffer.slice(0, p))), cards: cardsOf(drawn(s.buffer, null, backend)), live: cardsOf(s._normalizer), busy: s._isStreaming === true, ended: nums(String(s._promptStopReason || '')), queued: nums(JSON.stringify(s._rebuildQueue || [])),
+        unsaved: s._normalizer.messages.filter((m) => JSON.stringify(m).includes('was not saved')).length, steps: s.subagentBuffers && s.subagentBuffers.has(helper) ? s.subagentBuffers.get(helper).length : 0 };   // the hub's own notice on the page; the helper's steps in its view
     });
     const MARK_LINE = cutIn(soA, '    const holeHere = () => {\n', '\n    };\n');
     const SHORT = anchored(soA, 'const FENCE_WAIT_MS = 3000,', 'const FENCE_WAIT_MS = 50,', 'acp-short'), SMALL = anchored(soA, 'FENCE_HELD_MAX = 4 * 1024 * 1024;', 'FENCE_HELD_MAX = 64;', 'acp-small');
@@ -1003,12 +1008,38 @@ setInterval(() => { }, 1e3);
     ok([rw, rt, rl, rm].every((x) => x.page === '34' && x.ring === '034') && rx0.page === '2' && rq.queued === '34' && rq.ring === '034' && rs.ring === '0934' && re.ring === '02' && [rm, rq, rs, re].every((x) => x.ended === '0' && !x.busy),
       `such a line is drawn on no page again (${rw.page}, torn ${rt.page}, loaded ${rl.page}, at an exit ${rx0.page}; a running rebuild is handed ${rq.queued}) and the stream's consumer meets it: a turn that ended there reads as ended — a send made meanwhile keeps its place (${rs.ring})`, { rw, rt, rx0, rl, rm, rq, rs, re });
     ok(ru.busy && !ru.ended && rn.ring === '0034' && rn.page === '034' && rst.busy && !rst.ended, `REDS: left out unmet ⇒ the conversation reads as working (${ru.busy}); fed as if new ⇒ in the ring and on the page twice (${rn.ring}, ${rn.page}); the ring's last lines met in its place ⇒ the send meets the consumer and the turn's end does not (${rst.ended || 'none'})`, { ru, rn, rst });
-    // a window longer than the catch-up: a turn's end the registration read, the next turn's start the catch-up fed — both met, in their order, so
-    // the conversation reads as working. RED: nothing met where a catch-up was fed
-    const longer = { zero: ENDED(0), cu: [BEGUN(1)], lost: [], live: [ENDED(0), BEGUN(1), T(3)] }, CAUGHT = hubWith(anchored(soA, FEEDS, '      if (unmet && !caught) { ringHolds.add(session); try {   /* MUTANT: never where a catch-up was fed */', 'acp-window-caught'), 'acp-window-caught');
-    const rc = await gate(HUB, longer), rcr = await gate(CAUGHT, longer);
-    ok(rc.ring === '0134' && rc.ended === '0' && rc.busy && rcr.ring === '0134' && !rcr.ended && SJ.unmetSaid('A\nB\n', 2, 'B\n') === 'A\nB\n' && SJ.unmetSaid('A\nB\n', 1, 'B\n') === '',
-      `a window longer than the catch-up: what only the registration had read is met before what the catch-up fed (ended ${rc.ended}, then working ${rc.busy}); one the catch-up held whole meets nobody again; RED: ${rcr.ended || 'the end unmet'}`, { rc, rcr });
+    // a window longer than the catch-up: what only the registration had read is met — a turn's end the catch-up says nothing of. RED: nothing met
+    // where a catch-up was fed ⇒ the conversation reads as working. And A STATE TOLD SINCE is not told again by an older line: the turn that ended
+    // before the one the catch-up saw begin. RED: that rule cut ⇒ the older end is the last word, and a running turn reads as ended
+    const behind = { zero: ENDED(0), cu: [T(1)], lost: [], live: [ENDED(0), T(1), T(3)], busy: true }, longer = { zero: ENDED(0), cu: [BEGUN(1)], lost: [], live: [ENDED(0), BEGUN(1), T(3)] };
+    const CAUGHT = hubWith(anchored(soA, FEEDS, '      if (unmet && !caught) { ringHolds.add(session); try {   /* MUTANT: never where a catch-up was fed */', 'acp-window-caught'), 'acp-window-caught');
+    const RETOLD = hubWith(anchored(soA, "const SJ = require('../said-journal.js');", `const SJ = require(${JSON.stringify(M.write('src/said-journal.js', anchored(read('src/said-journal.js'), "    if (w && told.has(w)) return '';\n", '', 'window-retold'), 'window-retold'))});`, 'hub-retold'), 'hub-retold');
+    const rb0 = await gate(HUB, behind), rbr = await gate(CAUGHT, behind), rc = await gate(HUB, longer), rcr = await gate(RETOLD, longer);
+    ok(rb0.ring === '0134' && rb0.ended === '0' && !rb0.busy && rbr.ring === '0134' && !rbr.ended && rbr.busy, `a window longer than the catch-up: the turn's end only the registration had read is met (ended ${rb0.ended}); RED: ${rbr.ended || 'the end unmet, the conversation reads as working'}`, { rb0, rbr });
+    ok(rc.ring === '0134' && rc.busy && !rc.ended && rcr.ring === '0134' && !rcr.busy && rcr.ended === '0', `…and an older turn's end is not the last word over a turn the catch-up saw begin: it reads as working (${rc.busy}); RED: every line met, whatever was told since ⇒ it reads as ended (${rcr.ended})`, { rc, rcr });
+    const SESSION = JSON.stringify({ type: 'acp', kind: 'session', sessionId: 's-1', mode: 'build' }), MODE = JSON.stringify({ type: 'acp', kind: 'config', mode: 'plan' }), WAITS = (n) => JSON.stringify({ type: 'acp', kind: 'queue_changed', items: [], n });
+    ok(SJ.unmetSaid('A\nB\n', 2, 'B\n') === 'A\n' && SJ.unmetSaid('A\nB\n', 1, 'B\n') === '' && SJ.unmetSaid(`${SESSION}\n${MODE}\n`, 2, `${MODE}\n`) === '{"type":"acp","kind":"session","sessionId":"s-1"}\n' && SJ.unmetSaid(`${WAITS(1)}\nA\n${WAITS(2)}\n`, 3, `${WAITS(2)}\n`) === 'A\n',
+      'unmetSaid (PURE): only what the catch-up did not feed; a queue told since is left out; the conversation\'s id goes in without the mode a later line named');
+    // A LINE THAT ACTS, ACTS ONCE (主开发 r15257): the wrapper hands an agent's message back, and a Stop hands the person's own — the catch-up fed
+    // both, and the window reaches back past it. RED: the whole window met again ⇒ the message kept twice for the conversation, its charge settled twice
+    const BACK = JSON.stringify({ ts: at(1), type: 'acp', kind: 'peer_result', ok: false, reason: 'stopped', text: 'GAP-1 ' }), DROPPED = JSON.stringify({ ts: at(2), type: 'acp', kind: 'queue_dropped', dropId: 'd-1', by: 'stop', items: [{ id: 'q-1', msgId: 'm-1', text: 'GAP-2 ' }] });
+    const handed = { cu: [BACK, DROPPED], lost: [], live: [T(0), BACK, DROPPED, T(3)], own: { backendSessionId: 'conv-1' } };
+    const acting = async (src, tag) => { const acts = { kept: [], settled: 0, drafts: [] }; const x = await gate(hubWith(src, tag, { getDeliver: () => ({ stashFor(cid, e) { acts.kept.push(`${cid} ${String(e.text).trim()}`); return {}; }, settleRpcDelivery() { acts.settled++; } }), getSyncStore: () => ({ version: 1, get: () => '', set(k, v) { acts.drafts.push(v.trim()); } }) }), handed); return { ...x, ...acts }; };
+    const ac = await acting(soA, 'acp-acts'), acr = await acting(anchored(soA, "SJ.unmetSaid(gate.fed, n, caught ? catchUp.text : '')", "SJ.unmetSaid(gate.fed, n, '')   /* MUTANT: the whole window met again */", 'acp-acts-twice'), 'acp-acts-twice');
+    ok(ac.ring === '01234' && ac.kept.join() === 'conv-1 GAP-1' && ac.settled === 1 && ac.drafts.join() === 'GAP-2' && acr.ring === '01234' && acr.kept.length === 2 && acr.settled === 2,
+      `a message handed back and a queued message a Stop put back, both in the window: kept once (${ac.kept.length}), settled once (${ac.settled}), one draft write (${ac.drafts.length}); RED: the whole window met again ⇒ kept ${acr.kept.length} times, settled ${acr.settled}`, { ac, acr });
+    // A NOTICE THE HUB MAKES ITSELF as it meets such a line is in no ring: it is drawn (r15257). RED: it takes the gate's own way ⇒ the pool that was
+    // not saved is said to nobody
+    require(path.join(REPO, 'src/server/pool-marks.js')).configure({ dataDir: fs.mkdtempSync(path.join(HOME, 'marks-')), writer: null, log: { log() { }, warn() { } } });
+    const NAMED = JSON.stringify({ ts: at(0), type: 'acp', kind: 'session', sessionId: '6d2f0c1a-0000-4000-8000-000000000001', note: 'GAP-0 ' }), noPool = { zero: NAMED, cu: [], lost: [], live: [NAMED, T(3)], own: { _poolMark: { pool: 'not a pool of this hub' } } };
+    const nw = await gate(HUB, noPool), nwr = await gate(hubWith(anchored(soA, '  stdoutHelpers.feedOwn = drawLive;\n', '', 'acp-own-notice'), 'acp-own-notice'), noPool);
+    ok(nw.ring === '034' && nw.unsaved === 1 && nwr.ring === '034' && nwr.unsaved === 0, `a notice the hub makes at a line its ring holds already (the conversation's pool could not be saved) is on the page once (${nw.unsaved}); RED: held back with that line ⇒ said to nobody (${nwr.unsaved})`, { nw, nwr });
+    // A HELPER's STEP IN THE WINDOW, its view opened before the fence is back (read from the ring, which holds the step): there once. RED: the
+    // consumer takes it as it takes a new one ⇒ the step twice in the helper's view
+    const HELPER = '6d2f0c1a-0000-4000-8000-0000000000aa', STEP = JSON.stringify({ ts: at(0), type: 'acp', kind: 'sub', subId: HELPER, toolCallId: 'tc-h', rec: { type: 'acp', kind: 'update', sessionId: 'h', update: { sessionUpdate: 'agent_message_chunk', messageId: 'h-0', content: { type: 'text', text: 'GAP-0 ' } } } });
+    const helped = { zero: STEP, cu: [], lost: [], live: [STEP, T(3)], helper: HELPER }, evTwice = M.write('src/server/stdout/acp-events.js', anchored(read('src/server/stdout/acp-events.js'), "if (msg.kind === 'sub') { if (!inRing(session)) require(", "if (msg.kind === 'sub') { /* MUTANT: a step the ring holds taken again */ require(", 'acp-sub-twice'), 'acp-sub-twice');
+    const hs = await gate(HUB, helped), hsr = await gate(hubWith(consumerIn(soA, evTwice, 'hub-sub-twice'), 'hub-sub-twice'), helped);
+    ok(hs.ring === '034' && hs.steps === 1 && hsr.ring === '034' && hsr.steps === 2, `a helper's step in the window, its view opened before the fence is back: there once (${hs.steps}); RED: ${hsr.steps} times`, { hs, hsr });
     // A BRIDGE ATTACHED AGAIN IN ONE HUB LIFE: the client before it ended with a word that has no line end, so the next record stands behind it (a
     // ring that keeps no head gets none at the attach) — a whole read of the ring takes that record. RED: the clear-screen words alone taken off
     const again = `${BYE}\x1b[H\x1b[J${T(1)}`.split('\n').at(-1), CLEAR_ONLY = require(M.write('src/ring-read.js', anchored(read('src/ring-read.js'), '|\\x1b\\[\\?25h)+/;', ')+/;   /* MUTANT */', 'ring-goodbye'), 'ring-goodbye'));
@@ -1029,11 +1060,26 @@ setInterval(() => { }, 1e3);
     const ONE_TURN = hubWith(anchored(SHORT, 'const FENCE_WAIT_TURNS = 12;', 'const FENCE_WAIT_TURNS = 1;', 'acp-one-turn'), 'acp-one-turn');
     const lg = await gate(hubWith(SHORT, 'acp-held'), { hold: 200 }), lr = await gate(ONE_TURN, { hold: 200 });
     ok(lg.ring === '01234' && !lg.marks.length && lr.ring === '0134' && lr.marks.length === 1, `the hub's loop held four times its bound: the fence is asked and the gap closed (${lg.ring}); RED: one timer gives it up before it was asked (${lr.ring}, a mark)`, { lg, lr });
+    // …and where no fence comes at all, the time said is the time that passed. RED: the bound's own figure, whatever the hold was
+    const saidMs = (x) => Number((/no fence came back in (\d+) ms/.exec(x.warns.join('\n')) || [])[1]), heldLong = { hold: 200, ends: 'none' };
+    const lt = await gate(hubWith(SHORT, 'acp-time-said'), heldLong), ltr = await gate(hubWith(anchored(SHORT, '${Math.round(performance.now() - since)} ms', '${FENCE_WAIT_MS} ms', 'acp-bound-said'), 'acp-bound-said'), heldLong);
+    ok(saidMs(lt) > heldLong.hold / 2 && saidMs(ltr) === 50 && lt.marks.length === 1, `a gate that gave up says how long it waited, the hold counted (${saidMs(lt)} ms); RED: the bound (${saidMs(ltr)} ms)`, { lt, ltr });
+    // THE SAME TWO WITH A CLAUDE CONVERSATION, the road with the most use: a half line of the read whose rest is not coming leaves the records
+    // after it whole (its history is its transcript: no mark is kept), and a loop held past the bound still closes the gap. REDS: as above
+    const C = (k) => JSON.stringify({ type: 'system', subtype: 'informational', level: 'info', content: `GAP-${k}` }), said = { backend: 'claude', zero: C(0), cu: [C(1)], lost: [C(2)], live: [C(3)], after: [C(4)] }, halfC = { ...said, half: C(1), cu: [], lost: [], readAs: skipped };
+    const OPEN_LINE = hubWith(anchored(soA, "      if (session.buffer && !session.buffer.endsWith('\\n')) session.buffer += '\\n';", '      /* MUTANT: the half line left open */', 'claude-half-open'), 'claude-half-open');
+    const ch = await gate(HUB, halfC), chr = await gate(OPEN_LINE, halfC), cl = await gate(hubWith(SHORT, 'claude-held'), { ...said, hold: 200 }), clr = await gate(ONE_TURN, { ...said, hold: 200 });
+    ok(ch.kept === '034' && !ch.marks.length && chr.kept === '04' && cl.ring === '01234' && cl.page === '1234' && !cl.broken && clr.ring === '0134', `Claude's ring: a half line of the read closed, what follows whole (${ch.kept}); the loop held past the bound, the gap closed (${cl.ring}); REDS: glued (${chr.kept}); one timer, the lost line not drawn (${clr.ring})`, { ch, chr, cl, clr });
     // NO FILE YET (the agent is still making its session as the hub starts): the read is empty, never unknown. RED: no read, so no fence
     const na = await gate(HUB, { absent: true }), brT = read('src/server/boot-restore.js'), foldText = cutIn(brT, "  let savedBuffer = '', restoreBuf = null;\n", 'restoreBuf.wholeLines = true;\n');
     const readEnd = (none, caps) => new Function('raw', 'none', 'wrapperFiles', 'wrapperObs', 'sessionMode', 'restoreBufOf', 'SJ', `${foldText}return restoreBuf;`)(null, none, { buf: '/none/s.buf' }, caps ? { caps } : null, 'chat', BRa.restoreBufOf, SJ);
     const e1 = readEnd(true, { fence: SJ.FENCE_VERSION }), e2 = readEnd(false, { fence: SJ.FENCE_VERSION }), e3 = readEnd(true, {}), e4 = readEnd(true, null);
     ok(na.ring === '1234' && na.page === '1234' && !na.marks.length && !!e1 && e1.fence === true && e1.len === 0 && e2 === null && e3 === null && e4 === null, `a wrapper that has written nothing yet: its fence is asked all the same, and every record it says from then on is drawn (${na.page}); a file that could not be read, an older wrapper or an unread sidecar: no empty read is made up`, { na, e1, e2, e3, e4 });
+    // …and STILL ABSENT AT THE CATCH-UP (the agent takes longer): nothing was written since an empty read, so the fence is asked all the same; a file
+    // that was read and is gone is not that. RED: the absence read as a failure ⇒ no fence, and what is said before the connect is not drawn
+    const late = { absent: true, cu: [], lost: [T(1)], live: [T(3)] }, GONE = require(M.write('src/server/boot-restore.js', anchored(brT, "return rb.len === 0 && e && e.code === 'ENOENT' ? null : { skipped:", 'return { skipped:   /* MUTANT: an absent file is a failed read */', 'absent-failed'), 'absent-failed'));
+    const nl = await gate(HUB, late), nlr = await gate(HUB, { ...late, br: GONE }), gone = BRa.restoreCatchUp(Object.assign(BRa.restoreBufOf(path.join(HOME, 'no-such.buf'), Buffer.from(`${T(0)}\n`)), { fence: true }));
+    ok(nl.ring === '134' && nl.page === '134' && !nl.marks.length && nlr.ring === '34' && !!gone && !!gone.skipped, `a wrapper whose file is not there at the catch-up either: what it says before the connect is drawn (${nl.page}); a file that was read and is gone reads as unreadable; RED: the first records never drawn (${nlr.ring})`, { nl, nlr, gone });
     // …said by the read's OWN answer, on both roads (the start's reads off the loop, the one in place): a file written a moment later changes nothing.
     // RED: the disk asked a second time ⇒ a file that could not be read, no fence
     const OFF = cutIn(brT, 'async function wrapperReadOffLoop(id, meta, sockPath) {\n', '\n}\n'), INPLACE = cutIn(brT, 'function wrapperReadAtRestore(id, meta, sockPath) {\n', '\n}\n');
@@ -1081,8 +1127,9 @@ setInterval(() => { }, 1e3);
     const NOBELT = require(M.write('src/acp-message-manager.js', anchored(mmSrcA, 'if (this._asksDrawn.has(k)) return; this._asksDrawn.add(k);', '/* MUTANT: every reading draws */', 'acp-belt'), 'acp-belt')).AcpMessageManager;
     const rd = (ls, Cls) => cardsOf(drawn(ls.join('\n'), Cls));
     const B = { again: rd([ASKED(2), DONE, ASKED(2)]), bare: rd([bare, bare]), other: rd([ASKED(2), DONE, ASKED(7, 'ask-1', 'tc-2')]), question: rd([Q, ECHO, Q]) }, BR2 = { again: rd([ASKED(2), DONE, ASKED(2)], NOBELT), bare: rd([bare, bare], NOBELT) };
+    const NOPASS = require(M.write('src/acp-message-manager.js', anchored(mmSrcA, 'if (rec.ts && !Array.isArray(rec.questions)) {', 'if (rec.ts) {   /* MUTANT: a question held back too */', 'acp-belt-question'), 'acp-belt-question')).AcpMessageManager, qr = rd([Q, ECHO, Q], NOPASS);
     ok(B.again === 'ask-1 allowed' && B.bare === 'ask-1 open' && B.other === 'ask-1 allowed, ask-1 open' && B.question === 'q-1 open', `the reader's belt: the same ask read again leaves the answered card answered, an ask that names no tool draws one card, another ask of the same number is its own card, a store's question stated again is taken again (${JSON.stringify(B)})`, B);
-    ok(BR2.again === 'ask-1 open' && BR2.bare === 'ask-1 open, ask-1 open', `RED: without it an answered card opens again, and an ask that names no tool draws two (${JSON.stringify(BR2)})`, BR2);
+    ok(BR2.again === 'ask-1 open' && BR2.bare === 'ask-1 open, ask-1 open' && qr === 'q-1 allowed', `REDS: without it an answered card opens again, and an ask that names no tool draws two (${JSON.stringify(BR2)}); a question held back too ⇒ the one its store states again never opens (${qr})`, { BR2, qr });
   }
 
   console.log('— ⑳ THE NEW WRAPPER UNDER THE RELEASE\'S HUB (a person put the hub back a version)');
@@ -1092,7 +1139,7 @@ setInterval(() => { }, 1e3);
     const evSrc = read('src/server/stdout/acp-events.js'), relEv = M.write('src/server/stdout/acp-events.js', anchored(anchored(splice(evSrc, '    ptyProcess.onData((output) => {\n      if (!inRing(session)) session.buffer += output;', '      lineBuf += output;\n', frozen('src/server/stdout/acp-events.js'), 'the ACP ring'),
       '    session._ringHeadKept = keepHead;', '    ', 'the ring\'s word'), '    if (keepHead) HEAD.noteLife(session, id);', '    ', 'the head\'s life'), 'acp-events-453');
     const REL = require(M.write('src/acp-message-manager.js', splice(read('src/acp-message-manager.js'), '  _processPermissionRequest(rec, emit) {\n', '  _resolvePermission(requestId, resolved', frozen('src/acp-message-manager.js'), 'the card'), 'acp-manager-453')).AcpMessageManager;
-    const relHub = hubWith(anchored(patient(relSo), "const { createStdoutRegistry } = require('./stdout/index.js');", `const createStdoutRegistry = (deps) => { const c = require(${JSON.stringify(relEv)}).create(deps); return { get: (p) => (p === c.protocol ? c : null) }; };`, 'the ACP consumer'), 'hub-453');
+    const relHub = hubWith(consumerIn(patient(relSo), relEv, 'the ACP consumer'), 'hub-453');
     ok(!/holeHere|dropSaid|noteHole|ringIsRecord|sinceConnect|windowOnce|splitGoodbye|waitTurn|unmetSaid/.test(relSo.replace(/\/\/[^\n]*/g, '')) && !/_asksDrawn\.(has|add)/.test(REL.prototype._processPermissionRequest.toString()), 'the copies hold the release\'s gate and card: no name of this unit in them');
     const N = { window: await restart(REPO, { so: relHub, Cls: REL }), before: await restart(REPO, { so: relHub, Cls: REL, when: 'before' }) }, was = await restart(olderRoot, { so: relHub, Cls: REL, older: true });
     for (const [when, x] of Object.entries(N)) ok(x.asked && x.first === 'ask-1 open' && x.live === 'ask-1 open' && x.then === 'ask-1 allowed' && x.goesOn && x.whole && !x.errors.length,

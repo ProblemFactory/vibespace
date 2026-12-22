@@ -39,8 +39,9 @@ function create({ engine, noteHarnessModels, deliverRef, permissionRulesRef }) {
   // every name destructured here: test-fable-cap-pool-storm §10)
   const { noteTurnEnd, sessionModelFor, noteTurnRunning, noteTurnStart, recordIsLate, noteBoundWall, feedOwedLine } = engine;   // noteTurnRunning + recordIsLate: lane auto-resume-bulk; noteTurnStart: B-f276 r5188; noteBoundWall + feedOwedLine: B-4373 step 2 (r13915)
   // inRing (B-54e3, 主开发 r15182): a restore's gate feeds lines this ring HOLDS already, which this consumer has not met (session-stdout
-  // windowOnce) — they change the conversation's state, and enter neither the ring nor a card (its feedLive) nor a helper's steps again
-  function attach(session, id, ptyProcess, { feedLive, broadcastToSession, broadcastActiveSessions, readSessionMeta, writeSessionMeta, updateSessionTodos, inRing = () => false }) {
+  // windowOnce) — they change the conversation's state, and enter neither the ring nor a card (its feedLive) nor a helper's steps again.
+  // feedOwn (r15257): a notice this hub makes itself is in no ring, so it is drawn whatever line it was made at
+  function attach(session, id, ptyProcess, { feedLive, feedOwn = feedLive, broadcastToSession, broadcastActiveSessions, readSessionMeta, writeSessionMeta, updateSessionTodos, inRing = () => false }) {
     let lineBuf = '';
     // lane queued-is-not-woke round 2: a (re)attach of a session whose wrapper holds frames of ours ASKS it for its queue
     // (queue-resync) — an entry its turn carried while the hub was down settles from the answer. Property access on the ref.
@@ -127,7 +128,7 @@ function create({ engine, noteHarnessModels, deliverRef, permissionRulesRef }) {
           // process again) and prompt_start (a turn begins) tell the road which process its held copy belongs to
           if (msg.kind === 'notice' || msg.kind === 'prompt_end' || msg.kind === 'usage' || msg.kind === 'config' || msg.kind === 'prompt_start') {
             try {
-              const w = require('../stream-wall.js').onRecord(session, msg, { modelOf: () => (typeof sessionModelFor === 'function' ? sessionModelFor(session) : null), say: (r) => feedLive(session, r) });
+              const w = require('../stream-wall.js').onRecord(session, msg, { modelOf: () => (typeof sessionModelFor === 'function' ? sessionModelFor(session) : null), say: (r) => feedOwn(session, r) });
               // the room rides WHICHEVER record carries the wall first (notice or error prompt_end — the chat draws both;
               // agy's stdout result can be read before its stderr line): one wall, one sentence
               if (w && w.wallRoom) msg.wallRoom = w.wallRoom;
@@ -157,7 +158,7 @@ function create({ engine, noteHarnessModels, deliverRef, permissionRulesRef }) {
               // B-4373 unit B (主开发 r6902): a conversation of a member-bound pool — its id is known now, so its pool mark goes to its ONE home
               // (src/server/pool-marks.js; a start never writes over a standing entry). A write refused (its store held) is said; the
               // live row keeps its mirror, and the conversation's next resume reads the home (held ⇒ refused by name, never a default)
-              if (session._poolMark && session._poolMark.pool) { try { const PM = require('../pool-marks.js').shared(); if (PM) PM.setMark(session.backend, msg.sessionId, session._poolMark.pool, { by: 'start' }); } catch (e) { console.warn(`[pool-marks] ${id}: the conversation's pool mark was not written (${(e && e.code) || (e && e.message) || 'refused'}) — its mirror stays on the live row`); try { feedLive(session, poolMarkUnsavedNotice((e && e.code) || (e && e.message) || 'refused')); } catch { } } }   // B-4373 unit C: said in its chat
+              if (session._poolMark && session._poolMark.pool) { try { const PM = require('../pool-marks.js').shared(); if (PM) PM.setMark(session.backend, msg.sessionId, session._poolMark.pool, { by: 'start' }); } catch (e) { console.warn(`[pool-marks] ${id}: the conversation's pool mark was not written (${(e && e.code) || (e && e.message) || 'refused'}) — its mirror stays on the live row`); try { feedOwn(session, poolMarkUnsavedNotice((e && e.code) || (e && e.message) || 'refused')); } catch { } } }   // B-4373 unit C: said in its chat
               try { deliverRef?.noteAttached?.(session); } catch (e) { console.warn(`[deliver] ${id}: queue re-ask failed: ${e.message}`); }   // the id is known now (queued-is-not-woke)
             }
             if (msg.sessionId) require('../sent-record.js').adoptFor(session);   // B-9a2e part 2: an id report (new or the same) — the sends made before the first one follow it
