@@ -30,6 +30,7 @@ const os = require('os');
 const path = require('path');
 const AS = require('./agy-store');
 const { storeReader, snapshotsOf } = require('./agy-store-fs');
+const { agySlashCommand } = require('./harnesses/antigravity-slash');   // PURE: a line the wrapper refuses never reaches agy
 const { AcpSessionMessages, parseAcpBufferRecords } = require('./acp-message-manager');
 let _pool = null; // the hub's «agy-cards» worker: ONE, serial (a lane's two clocks); no worker ⇒ no read at all — never the loop's
 const CARDS_RUN_MS = 60000;    // a call's RUN, counted from its send — past it the worker is wedged (it respawns; the call is asked again later)
@@ -387,13 +388,13 @@ function warmHistory(id, { session = null, dataDir = null, remote = false, log, 
       steps.push(st); bytes += st.bytes; last = st.idx;
       if (st.type === 'GENERIC') { const sub = AS.createdSubagentOf(st.content); if (sub) created.set(st.idx, sub); }
     }
-    // the oldest go past the budget, and a cut history opens where a person's message stands (a tool's result alone names no call)
+    // the oldest go past the budget, and a cut history never opens on a tool's result, whose call went with them (主开发 r15469: nor does it jump to the
+    // next message of the person — a turn longer than the budget would leave the last short question alone)
     let drop = 0;
     while (bytes > maxBytes && drop < steps.length) bytes -= steps[drop++].bytes || 0;
     if (drop || (capped && !on)) {
       capped = true;
-      const turn = steps.findIndex((s, i) => i >= drop && s.type === 'USER_INPUT' && AS.userTextOf(s));
-      while (drop < turn) bytes -= steps[drop++].bytes || 0;
+      while (drop < steps.length && steps[drop].type === 'GENERIC') bytes -= steps[drop++].bytes || 0;
       steps = steps.slice(drop);
     }
     historyCache.set(id, { home, account: accountOf(session), next: got.next, size: got.size, steps, created, capped, ms: Date.now() - t0, bytes, at: Date.now() });
@@ -408,12 +409,22 @@ function historyOf(session) {
   const id = convIdOf(session), e = id && historyCache.get(id);
   return e && e.account === accountOf(session) ? e : null;
 }
+const idOf = (r) => (r && r.msgId ? String(r.msgId) : '');
+const itemsOf = (r) => (r && r.kind === 'queue_changed' && Array.isArray(r.items) ? r.items : []);
+const lists = (items, id) => !!id && items.some((x) => idOf(x) === id);
 /** A HOLE INSIDE THE JOINED RECORDS IS FILLED (E8 unit 8a). The head and the ring of a hub life that began after a crash do not meet: what the
  *  hub's ring held past the head is in neither (its bound is 1 200 000 characters, the wrapper's file 800 000), and a later life's cuts leave that
  *  hole in the head. Before the head was kept the transcript drew those steps (all that stood before the ring); it does again. A HOLE = two
  *  steps the records name with an ANSWER of the transcript between them that no record names (every answer the wrapper heard is named
  *  `<conversation>:<step>`; a row alone proves nothing — an older wrapper named no row for a helper's start). All the transcript has there is put in at
- *  its place, but a message of the person's whose bubble the records hold: known by its words, else as many as the bubbles, the last ones.
+ *  its place, but the step of a message whose bubble the records hold (`placesOf`).
+ *  A BUBBLE THAT WAITED (主开发 r15469): the wrapper records a message as it ARRIVES; agy's own step for it comes after the running turn, so its bubble
+ *  can stand steps before the hole that holds its step. So the bubbles looked at are those between the two named steps and those that waited when
+ *  the hole opened: arrived since the last start or end of a prompt, or still named by the last listing — never the whole history. Where the
+ *  record that landed one is in the hole, its landing is put at its step, by its own id, as the wrapper said it there (un-listed, «written»): never
+ *  a second bubble, never one «Queued» for good. A turn that began inside the hole was «written» there too: said again right before its end (without
+ *  that word a Stop's «Interrupted» is not drawn: src/acp-message-manager.js `_writtenPromptId`).
+ *  NOT KNOWN HERE: a waiting message TAKEN BACK inside the hole. No kept record says so; its bubble keeps the chip it had.
  *  Nothing to fill ⇒ the same list. PURE over the kept steps */
 function fillHoles(session, records) {
   const e = historyOf(session), conv = convIdOf(session);
@@ -427,47 +438,97 @@ function fillHoles(session, records) {
     if (!drawn) { drawn = new Map(); for (const r of AS.conversationRecords(e.steps, { convId: conv })) { const n = r.kind === 'user' ? Number(String(r.msgId).slice(conv.length + 1)) : stepOf(r); const l = drawn.get(n); if (l) l.push(r); else drawn.set(n, [r]); } }
     return drawn.get(idx) || [];
   };
-  const out = [];
+  const told = new Set(records.filter((r) => r && (r.kind === 'written' || r.kind === 'not_written')).map((r) => String(r.promptId || ''))), says = told.size > 0;   // this wrapper says «written» and a bubble lands there; an older one's lands where a listing drops it
+  const out = [], waits = new Map();   // the bubbles that wait where `out` ends: id (or the record, when it has none) → record
+  let listed = [], filled = false;     // the last listing there; a hole stands above
+  const put = (r) => {
+    if (filled && says && r && r.kind === 'prompt_end' && r.promptId && !told.has(String(r.promptId))) out.push({ ts: r.ts || null, type: 'acp', kind: 'written', queueId: null, msgId: null, promptId: r.promptId });
+    out.push(r);
+    if (!r) return;
+    if (r.kind === 'user') waits.set(idOf(r) || r, r);
+    else if (r.kind === 'queue_changed') listed = itemsOf(r);
+    else if (r.kind === 'written') waits.delete(idOf(r));
+    else if (r.kind === 'queue_op_result' && r.op === 'remove' && r.ok !== false) waits.delete(String(r.msg_id || ''));
+    else if (r.kind === 'prompt_start' || r.kind === 'prompt_end') for (const k of [...waits.keys()]) if (k === idOf(r) || !lists(listed, k)) waits.delete(k);
+  };
+  const fill = (gap, between) => {   // gap: the steps no record names there · between: the records there
+    filled = true;
+    const places = placesOf(gap, between, { waiting: [...waits.values()], listed, says }), before = new Map();   // before: a record → the last step that stands before it
+    for (const p of places.values()) if (p.before) before.set(p.before, Math.max(p.step, before.get(p.before) ?? -1));
+    let g = 0;
+    const upTo = (idx) => {
+      for (; g < gap.length && gap[g].idx < idx; g++) {
+        const p = places.get(gap[g].idx), ts = gap[g].at ? new Date(gap[g].at).toISOString() : null;
+        if (!p) { out.push(...recsOf(gap[g].idx)); continue; }
+        if (p.lands && lists(listed, p.id)) put({ ts, type: 'acp', kind: 'queue_changed', items: listed.filter((x) => idOf(x) !== p.id) });
+        if (p.lands && says) put({ ts, type: 'acp', kind: 'written', queueId: null, msgId: p.id, promptId: null });
+        waits.delete(p.id || p.bubble);
+      }
+    };
+    for (const r of between) { if (before.has(r)) upTo(before.get(r)); put(r); }
+    upTo(Infinity);
+  };
   let top = null, from = 0, p = 0;   // the highest step met, the first record after the last named one, the next owed answer
   for (let i = 0; i < records.length; i++) {
     const n = at[i];
     if (!(n >= 0)) continue;
     if (top !== null && n > top) {
       while (p < owed.length && owed[p] <= top) p++;
-      if (p < owed.length && owed[p] < n) {
-        const gap = e.steps.filter((s) => s.idx > top && s.idx < n && !named.has(s.idx)), between = records.slice(from, i), held = new Map();
-        const asked = gap.filter((s) => s.type === 'USER_INPUT' && AS.userTextOf(s)), said = between.filter((r) => r && r.kind === 'user' && !r.peer);
-        const wordsOf = (r) => (Array.isArray(r.content) ? r.content : []).filter((b) => b && b.type === 'text').map((b) => b.text).join('\n').trim();
-        for (const r of said) { const k = asked.findIndex((s) => AS.userTextOf(s).trim() === wordsOf(r)); if (k >= 0) held.set(r, asked.splice(0, k + 1)[k].idx); }   // in order: a bubble's step comes after the one before it
-        for (let k = said.length - 1; k >= 0 && !held.has(said[k]) && asked.length; k--) held.set(said[k], asked.pop().idx);   // `asked` holds only what stands after the last one known
-        const skip = new Set(held.values()); let g = 0;
-        const upTo = (idx) => { for (; g < gap.length && gap[g].idx < idx; g++) if (!skip.has(gap[g].idx)) out.push(...recsOf(gap[g].idx)); };
-        for (const r of between) { if (held.has(r)) upTo(held.get(r)); out.push(r); }
-        upTo(n);
-        from = i;
-      }
+      if (p < owed.length && owed[p] < n) { fill(e.steps.filter((s) => s.idx > top && s.idx < n && !named.has(s.idx)), records.slice(from, i)); from = i; }
     }
     if (top === null || n > top) top = n;
-    while (from <= i) out.push(records[from++]);
+    while (from <= i) put(records[from++]);
   }
-  while (from < records.length) out.push(records[from++]);
+  while (from < records.length) put(records[from++]);
   return out;
+}
+/** WHOSE BUBBLE THE RECORDS HOLD, of a hole's steps → Map(step → {step, id, bubble, before, lands}). `before` = the record the steps up to this one stand
+ *  before (null: the bubble waits where it arrived, and its landing moves it); `lands` = the record that landed it is not kept.
+ *  A bubble's step is the one with ITS WORDS: an edited message's are the listing's (the wrapper records no second bubble); a peer's stand under the line
+ *  the wrapper writes over them (which names the sender); a step agy cut short (`truncated_fields`) is known by how it begins. A person's bubble whose
+ *  words no step has takes the last step after those known — never one a listing says still waits, nor a slash command the wrapper refused */
+function placesOf(gap, between, { waiting, listed, says }) {
+  const asked = gap.filter((s) => s.type === 'USER_INPUT' && AS.userTextOf(s)), edited = new Map(), places = new Map();
+  for (const items of [listed, ...between.map(itemsOf)]) for (const x of items) if (x && x.msgId && typeof x.text === 'string') edited.set(String(x.msgId), x.text);
+  const wordsOf = (r) => ((!r.peer && edited.get(idOf(r))) || (Array.isArray(r.content) ? r.content : []).filter((b) => b && b.type === 'text').map((b) => b.text).join('\n')).trim();
+  const isOf = (s, r) => {
+    const t = AS.userTextOf(s), words = wordsOf(r), said = (r.peer ? (/^[^\n]*:\n([\s\S]*)$/.exec(t) || [])[1] || '' : t).trim();
+    return !!said && !!words && (said === words || (s.truncated.includes('content') && said.length > 200 && words.startsWith(said.slice(0, 200))));
+  };
+  /** what the records between say of a bubble from its place on: the record that landed it, whether its «written» is kept, whether a listing named it */
+  const fateOf = (id, u) => {
+    let on = u < 0 && lists(listed, id), queued = on, by = null, written = false;
+    if (id) for (const x of between.slice(u + 1)) {
+      if (x && x.kind === 'queue_changed') { const now = lists(itemsOf(x), id); if (!says && on && !now) by = by || x; on = now; queued = queued || now; }
+      else if (x && (x.kind === 'prompt_start' || x.kind === 'written') && idOf(x) === id) { by = by || x; written = written || x.kind === 'written'; }
+    }
+    return { by, queued, lands: !!id && (says ? !written : !by) };
+  };
+  const take = (b, step) => places.set(step, { step, id: b.id, bubble: b.r, lands: b.lands, before: b.u < 0 ? b.by : b.queued && !b.by ? null : b.r });
+  const bubbles = [...waiting.map((r) => ({ r, u: -1 })), ...between.map((r, u) => ({ r, u }))].filter((b) => b.r && b.r.kind === 'user' && !agySlashCommand(wordsOf(b.r)))
+    .map((b) => ({ ...b, id: idOf(b.r), ...fateOf(idOf(b.r), b.u) }));
+  const left = [];
+  for (const b of bubbles) { const k = asked.findIndex((s) => isOf(s, b.r)); if (k < 0) left.push(b); else take(b, asked.splice(k, 1)[0].idx); }
+  const last = Math.max(-1, ...places.keys());
+  for (const b of left.reverse()) if (b.u >= 0 && !b.r.peer && !(b.queued && !b.by) && asked.length && asked[asked.length - 1].idx > last) take(b, asked.pop().idx);
+  return places;
 }
 
 /** THE HISTORY, WHOLE: the records (the ring's; the kept head's and the ring's) with the conversation's earlier steps (kept by the warm)
  *  before them. The steps reach the file's end, so between them and the records nothing is missing; a conversation past the read budget begins
- *  at the first step drawn, and that is SAID (主开发 r15393 (4)) — once a conversation, by its id. */
+ *  at the first step drawn, and that is SAID (主开发 r15393 (4)) — once a conversation, by its id. `say` null = a read that is not the whole one (the
+ *  ring alone where a head is kept, a head that could not be read): it begins later than the history does, so it says nothing (r15469) */
 const SHORT_SAID_MAX = 512, shortSaid = new Set();
 function withHistory(session, records, { say = (l) => console.warn(l) } = {}) {
   const e = historyOf(session), conv = convIdOf(session);
   if (!e) return records;
   e.at = Date.now();
   const got = AS.historySplice(records, e.steps, conv);
-  if (e.capped && !shortSaid.has(conv)) {
+  if (say && e.capped && !shortSaid.has(conv)) {
     const own = got.prepended ? null : AS.ringStart(got.records, conv), first = own ? own.first : e.steps[0].idx;
     if (Number.isFinite(first) && first > (own ? own.leadUsers : 0)) {   // not a conversation whose records begin at its first message
       shortSaid.add(conv); if (shortSaid.size > SHORT_SAID_MAX) shortSaid.delete(shortSaid.values().next().value);
-      try { say(`[agy] ${conv}: its history is drawn from step ${first} on — agy's own record of it is longer than what is read of it (its newest ${HISTORY_MAX_BYTES / 1048576} MB), and what stands before that step is not read (said once)`); } catch { }
+      try { say(`[agy] ${conv}: its history is drawn from step ${first} on — agy's own record of it is longer than what is kept of it here (at most its newest ${HISTORY_MAX_BYTES / 1048576} MB), and what stands before that step is not drawn (said once)`); } catch { }
     }
   }
   return got.records;
@@ -485,12 +546,12 @@ class AgySessionMessages extends AcpSessionMessages {
     if (this._all) return;
     super._ensureParsed();
     if (this._ringOnly) return;   // B-54e3 (主开发 r14465): the ring alone — no kept steps, no helper cards (a shown attach reads those again by the warm)
-    try { this._all = withHistory(this._session, this._all); } catch { /* the ring alone */ }
+    try { this._all = withHistory(this._session, this._all, this.rawAsync ? { say: null } : {}); } catch { /* the ring alone */ }   // rawAsync: a head is kept, and this is not its read
     try { this._all = withCards(this._session, this._all); } catch { /* the plain journal */ }
   }
   async _wholeAsync(wholeRead) {
     await super._wholeAsync(wholeRead);   // a head that could not be read: the ring, and «not loaded» by the reader's word — the kept steps before it all the same
-    try { this._all = withHistory(this._session, fillHoles(this._session, this._all)); } catch { /* the head and the ring */ }
+    try { this._all = withHistory(this._session, fillHoles(this._session, this._all), this.notLoaded ? { say: null } : {}); } catch { /* the head and the ring */ }
     try { await warmUnseen(this._session, this._all); } catch { /* the cards kept so far */ }
     try { this._all = withCards(this._session, this._all); } catch { /* the plain journal */ }   // this._all as it stands NOW: a raw() during the wait folded the live tail into it
     this._helpersOwed = !this.notLoaded;

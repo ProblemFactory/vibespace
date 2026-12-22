@@ -843,7 +843,7 @@ console.log('— ⑬ the whole history: the steps before the journal\'s 800 KB r
     fs.mkdirSync(path.dirname(TR2), { recursive: true }); fs.writeFileSync(TR2, all);
     await BF.warmHistory(C2, { session: sess({ backendSessionId: C2 }), maxBytes: 64 * 1024 });
     const e3 = BF.historyOf(sess({ backendSessionId: C2 }));
-    ok(e3 && e3.capped && e3.bytes <= 64 * 1024 && e3.steps.length > 0 && e3.steps.length < 301 && e3.steps[e3.steps.length - 1].idx === 300 && e3.steps[0].type === 'USER_INPUT', `BOUNDED: a read budget of 64 KB reads the transcript's NEWEST steps, to its last one, opening at a person's message (${e3 && e3.steps.length} steps, ${e3 && e3.bytes} B, capped) — never the whole file`, e3 && { n: e3.steps.length, bytes: e3.bytes });
+    ok(e3 && e3.capped && e3.bytes <= 64 * 1024 && e3.steps.length > 0 && e3.steps.length < 301 && e3.steps[e3.steps.length - 1].idx === 300 && e3.steps[0].type !== 'GENERIC', `BOUNDED: a read budget of 64 KB reads the transcript's NEWEST steps, to its last one, opening on no tool's result (${e3 && e3.steps.length} steps, ${e3 && e3.bytes} B, capped) — never the whole file`, e3 && { n: e3.steps.length, bytes: e3.bytes });
     ok(await BF.warmHistory(C, { remote: true }) === false && await BF.warmHistory('../x', {}) === false && await BF.warmHistory(C, { session: sess({ host: 'mac-1' }) }) === false, 'a remote / another machine\'s / a non-id conversation is never read here');
     let warmedN = 0;
     for (let i = 0; i < BF.HISTORY_CACHE_MAX + 3; i++) {

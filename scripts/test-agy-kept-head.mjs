@@ -6,12 +6,14 @@
 //     descriptor's own two doors (store.warmTranscript, store.SessionMessages) and drawn by its own normalizer. Every turn between the first
 //     one drawn and the last is drawn, once, in order; what stands before the first one drawn is SAID, once. RED: the read from the file's start
 //     (the release's) — turns in the middle drawn nowhere, nothing said.
-//   ② THE BOUND, SMALL: what is appended is read on; past the budget the oldest go; a stretch longer than the budget leaves no hole; the history
-//     opens at a person's message; a conversation whose records begin at its start says nothing.
-//   ③ THE KEPT HEAD, the real parser on the stream: what the transcript lacks — a picture sent, a skipped tool's card and its answer, a notice, a
+//   ② THE BOUND, SMALL: what is appended is read on; past the budget the oldest go; a stretch longer than the budget leaves no hole; the history never
+//     opens on a tool's result, and does not jump to the next question; what is not drawn is said, by the read that knows it. RED: the jump.
+//   ③ THE KEPT HEAD, the real parser on the stream: what the transcript lacks — a skipped tool's card and its answer, a notice, a
 //     helper's card and its own steps — is drawn from the head, every turn once; after a restart too. REDS: the store without its word; the
-//     reader without the transcript over the head; the helpers' steps left in the head; a start only the head holds, not asked.
-//   ④ A CRASH: the head and the next life's ring do not meet — the transcript fills the hole, every turn once. RED: the hole left.
+//     reader without the transcript over the head; the helpers' steps left in the head; a start only the head holds, by its row or by an older
+//     wrapper's line, not asked.
+//   ④ A CRASH: the head and the next life's ring do not meet — the transcript fills the hole, every turn once, the messages that waited when it opened
+//     too, each landed at its place. REDS: the hole left; the waiting ones not looked for; a peer's message not known.
 //   ⑤ THE LAWS of the kept head for this store (record 4586's): 0600, removed at the end and by the age sweep, none written for an ended
 //     conversation, in no export, no synchronous read on the loop, a failed keep held whole and said; the wrapper's file bound.
 // Run: node scripts/test-agy-kept-head.mjs
@@ -52,12 +54,12 @@ const putStore = (conv, text) => { const f = storeFile(conv); fs.mkdirSync(path.
 const rec = (i, o) => ({ ts: at(i), type: 'acp', ...o });
 const upd = (conv, i, update) => rec(i, { kind: 'update', sessionId: conv, update });
 const says = (conv, i, text) => upd(conv, i, { sessionUpdate: 'agent_message_chunk', messageId: `${conv}:${i}`, content: { type: 'text', text } });
-const asks = (t, i, text = `question ${t}`, picture = false) => rec(i, { kind: 'user', msgId: `m${t}`, content: [...(picture ? [{ type: 'image', mediaType: 'image/png', data: 'iVBORw0KGgo=' }] : []), { type: 'text', text }], peer: null });
+const asks = (t, i, text = `question ${t}`) => rec(i, { kind: 'user', msgId: `m${t}`, content: [{ type: 'text', text }], peer: null });
 /** the records the LIVE wrapper journals for turn t (its shapes; a tool's output clipped at its 20 000) */
-const journalOf = (conv, t, { picture = false, out = 20000, call = { title: 'run_command', kind: 'execute', rawInput: { command: `echo ${t}` } } } = {}) => {
+const journalOf = (conv, t, { out = 20000, call = { title: 'run_command', kind: 'execute', rawInput: { command: `echo ${t}` } } } = {}) => {
   const i = 4 * t;
   return [
-    asks(t, i, undefined, picture), says(conv, i + 1, `answer ${t} begins`),
+    asks(t, i), says(conv, i + 1, `answer ${t} begins`),
     upd(conv, i + 2, { sessionUpdate: 'tool_call', toolCallId: `${conv}:${i + 2}`, ...call, status: 'in_progress' }),
     upd(conv, i + 2, { sessionUpdate: 'tool_call_update', toolCallId: `${conv}:${i + 2}`, status: 'completed', content: [{ type: 'content', content: { type: 'text', text: `${t} ${X}`.slice(0, out) } }] }),
     says(conv, i + 3, `answer ${t} done`),
@@ -95,13 +97,13 @@ console.log('— ① a transcript past its read bound');
   // the two doors every attach goes through, twice
   const open = () => hearing(async () => { const s = sessionOf(CONV, ring), warmed = await H.store.warmTranscript(CONV, '/home/u/proj', { remote: false, session: s }); return { warmed, mm: draw(new H.store.SessionMessages(s, 'hub-1', {}).raw()) }; });
   const first = await open(), again = await open();
-  const R1 = reach(first.got.mm, TURNS - 1), said = first.heard.filter((l) => l.includes(CONV)), facts = { size, bound: READ_BOUND, ringFirst, ...R1, said };
+  const R1 = reach(first.got.mm, TURNS - 1), opens = BF.historyOf(sessionOf(CONV)).steps[0], said = first.heard.filter((l) => l.includes(CONV)), facts = { size, bound: READ_BOUND, ringFirst, ...R1, opens: `${opens.idx} ${opens.type}`, said };
   console.log('  · ' + JSON.stringify(facts));
   ok(first.got.warmed === true && size > READ_BOUND + 1024 * 1024 && ring.length <= WRAPPER_RING && ringFirst > 290 && R1.last === TURNS - 1,
     `PREMISE: a transcript of ${size} bytes (its read bound ${READ_BOUND}), the wrapper's ring of ${ring.length} characters beginning at turn ${ringFirst} of ${TURNS}, the newest turn drawn`, facts);
   ok(R1.missing === 0 && R1.order && R1.answers && R1.first > 0 && R1.first < ringFirst - 200,
-    `NO HOLE: every turn from the first one drawn (${R1.first}) to the newest is drawn, once, in order, with its answer`, facts);
-  ok(said.length === 1 && said[0].includes(`from step ${4 * R1.first} on`) && !again.heard.some((l) => l.includes(CONV)) && reach(again.got.mm, TURNS - 1).first === R1.first,
+    `NO HOLE: every turn from the first question drawn (${R1.first}) to the newest is drawn, once, in order, with its answer`, facts);
+  ok(said.length === 1 && said[0].includes(`from step ${opens.idx} on`) && opens.type !== 'GENERIC' && opens.idx <= 4 * R1.first && opens.idx > 4 * R1.first - 4 && !again.heard.some((l) => l.includes(CONV)) && reach(again.got.mm, TURNS - 1).first === R1.first,
     `WHAT IS NOT DRAWN IS SAID, once, by the conversation's id and the step its history begins at (${said[0] || 'nothing'})`, { said, again: again.heard });
   const RB = fromStart('release-read'), red = await hearing(async () => { const s = sessionOf(CONV, ring); await RB.warmHistory(CONV, { session: s }); return draw(new RB.AgySessionMessages(s, 'hub-1', {}).raw()); });
   const RR = reach(red.got, TURNS - 1);
@@ -117,11 +119,22 @@ console.log('— ② the bound, small');
   await warm(); const a = stateOf();
   fs.appendFileSync(file, linesOf(100, 105, OUT)); await warm(); const b = stateOf();
   fs.appendFileSync(file, linesOf(105, 205, OUT)); await warm(); const c = stateOf();
-  const lawful = (s, last) => s.capped && s.run && s.last === last && s.first > 0 && s.opens === 'USER_INPUT' && s.bytes <= KB && s.bytes > KB - 4000;
+  const lawful = (s, last) => s.capped && s.run && s.last === last && s.first > 0 && s.opens !== 'GENERIC' && s.bytes <= KB && s.bytes > KB - 4000;
   ok(lawful(a, 399) && lawful(b, 419) && b.first > a.first && lawful(c, 819) && c.first > 419,
-    `a budget of 64 KB holds the NEWEST steps, always to the file's end and one after another: at first ${a.first} to ${a.last}; five turns appended ${b.first} to ${b.last} (the oldest gone); a stretch longer than the budget ${c.first} to ${c.last} — each opens at a person's message`, { a, b, c });
+    `a budget of 64 KB holds the NEWEST steps, always to the file's end and one after another: at first ${a.first} to ${a.last}; five turns appended ${b.first} to ${b.last} (the oldest gone); a stretch longer than the budget ${c.first} to ${c.last} — none opens on a tool's result`, { a, b, c });
   const RB = fromStart('small-start'); await warm(RB); const r = stateOf(RB);
   ok(r.first === 0 && r.last < 819 && !r.capped, `RED (the read from the start): steps ${r.first} to ${r.last}, never the newest, and it does not know it is short`, r);
+  fs.writeFileSync(file, linesOf(0, 3, OUT)); await warm(); const shrunk = stateOf();
+  ok(shrunk.first === 0 && shrunk.last === 11 && shrunk.run && !shrunk.capped, 'a transcript that shrank while its kept part was cut is read again from its start, and is whole', shrunk);
+  // where a cut history opens: never on a tool's result, and not at the next question when that is a turn longer than the budget away
+  const SKIP = "      while (drop < steps.length && steps[drop].type === 'GENERIC') bytes -= steps[drop++].bytes || 0;\n", noSkip = bfCopy(SKIP, '', 'no-skip'), jump = bfCopy(SKIP, "      const turn = steps.findIndex((s, i) => i >= drop && s.type === 'USER_INPUT'); while (drop < turn) bytes -= steps[drop++].bytes || 0;\n", 'jump');
+  const E2 = convOf(21), L2 = convOf(22); putStore(E2, linesOf(0, 100, OUT));
+  const openings = async (B) => { const seen = []; for (let k = 0; k < 10; k++) { await B.warmHistory(E2, { session: sessionOf(E2), maxBytes: KB - 200 * k }); seen.push(stateOf(B, E2).opens); } return seen.filter((x) => x === 'GENERIC').length; };
+  const LONG = 200, longTurn = [stepLine(0), ...Array.from({ length: LONG }, (_, k) => ({ ...stepLine(k % 2 ? 2 : 1, OUT), step_index: k + 1 })), { ...stepLine(0), step_index: LONG + 1, content: 'a short question' }, { ...stepLine(3), step_index: LONG + 2 }];
+  putStore(L2, longTurn.map((s) => JSON.stringify(s)).join('\n') + '\n'); await warm(BF, L2); await warm(jump, L2);
+  const inside = stateOf(BF, L2), jumped = stateOf(jump, L2), onResults = await openings(BF), bare = await openings(noSkip);
+  ok(inside.last === LONG + 2 && inside.run && inside.opens === 'PLANNER_RESPONSE' && inside.bytes > KB - 4000 && inside.bytes <= KB && onResults === 0, `one turn longer than the budget, then a short question: the history opens inside that turn (${inside.n} steps, ${inside.bytes} B); of ten budgets none opens on a tool's result`, { inside, onResults });
+  ok(jumped.n === 2 && jumped.opens === 'USER_INPUT' && bare > 0, `RED: the jump to the next question leaves ${jumped.n} steps of ${LONG + 3}; the cut as it falls opens on a tool's result (${bare} of ten)`, { jumped, bare });
   // a budget the transcript just fits; one byte less; the budget falling at a line's start and inside a line; a budget under one line
   const T3 = convOf(3), text3 = linesOf(0, 6, 50), size3 = Buffer.byteLength(text3), line0 = Buffer.byteLength(text3.split('\n')[0]) + 1; putStore(T3, text3);
   const reader = require(path.join(REPO, 'src/agy-store-fs.js')).storeReader(HOME), parses = (l) => { try { JSON.parse(l); return true; } catch { return false; } };
@@ -130,6 +143,13 @@ console.log('— ② the bound, small');
   const cutWhole = (s, n) => s.startsWith(`${n} lines from byte `) && s.endsWith(', cut, whole, to the end');
   ok(edge[0] === '24 lines from byte 0, whole, to the end' && edge[1] === `23 lines from byte ${line0}, cut, whole, to the end` && edge[2] === edge[1] && cutWhole(edge[3], 22) && cutWhole(edge[4], 0),
     `the read from the end begins at a whole line, wherever the budget falls (${edge.join(' · ')})`, edge);
+  // a stretch in which no line ends yet (a step longer than the budget, half written): what was kept stands, and it is asked again from its place
+  const F2 = convOf(23), text2 = linesOf(0, 4, 50), size2 = Buffer.byteLength(text2), f2 = putStore(F2, text2); await warm(BF, F2);
+  fs.appendFileSync(f2, JSON.stringify(stepLine(16)).slice(0, -2) + 'y'.repeat(KB + 5000)); await warm(BF, F2); const half = { ...stateOf(BF, F2), next: BF._historyCache.get(F2).next };
+  const FS_REL = 'src/agy-store-fs.js', noBack = M.load(FS_REL, anchored(src(FS_REL), /^      if \(part\) next = start = from;.*\n/m, '', 'no way back'), 'no-way-back');
+  const tornAt = (await noBack.storeReader(HOME).linesFrom(AS.storePaths(F2).transcript, size2, KB, { tail: true })).next;
+  fs.appendFileSync(f2, '"}\n' + linesOf(5, 6, 50)); await warm(BF, F2); const after2 = stateOf(BF, F2);
+  ok(half.n === 16 && half.last === 15 && half.next === size2 && after2.first === 20 && after2.last === 23 && after2.capped && tornAt > size2, `a step longer than the budget, half written: the ${half.n} steps kept stand and the next read asks from their end; written whole, the steps after it are drawn. RED (no way back): the next read would begin inside that step's line (${tornAt - size2} characters in)`, { half, after2, tornAt, size2 });
   // said, and not said
   const S4 = convOf(4); putStore(S4, linesOf(0, 100, OUT)); await warm(BF, S4);
   const all = Array.from({ length: 100 }, (_, t) => journalOf(S4, t, { out: 50 })).flat(), words = [], say = (l) => words.push(l);
@@ -137,6 +157,17 @@ console.log('— ② the bound, small');
   BF.withHistory(sessionOf(S4), all.slice(-40), { say });
   ok(start.length === all.length && none === 0 && tail.length > 40 && once === 1 && words.length === 1 && words[0].includes(S4) && !/question|answer/.test(words[0]),
     'a conversation whose records begin at its first message says nothing, whatever its transcript\'s size; one that begins later says it once, by its id, never its words', { none, once, words });
+  const S5 = convOf(24), S6 = convOf(25); for (const c of [S5, S6]) putStore(c, linesOf(0, 100, OUT)); await warm(BF, S5);
+  const later = BF.withHistory(sessionOf(S5), all.map((r) => JSON.parse(JSON.stringify(r).replaceAll(S4, S5))).slice(50), { say: (l) => words.push(l) });
+  ok(later.length === all.length - 50 && words.length === 2 && words[1].includes(S5) && words[1].includes(`from step ${4 * 10 + 1} on`), 'records that begin past the start and before all that is read of the transcript: said by the step they begin at', words[1]);
+  // …by the read that knows it: where a head is kept the ring alone begins later than the history does (it says nothing), and so does a head that could not be read
+  const textFrom = (from, to) => { let t = ''; for (let k = from; k < to; k++) t += textOf(journalOf(S6, k, { out: 50 })); return t; }, ring6 = textFrom(90, 100);
+  const readerS = (B, read = async () => ({ parts: [textFrom(10, 90)], ring: ring6, snapshot: ring6 })) => new B.AgySessionMessages(sessionOf(S6, ring6), 'hub-1', { wholeRead: read });
+  const saidBy = async (B, fn) => (await hearing(() => fn(B))).heard.filter((l) => l.includes(S6)).map((l) => (/from step (\d+) on/.exec(l) || [])[1]).join();
+  const early = async (B) => readerS(B).raw(), broken = async (B) => { const r = readerS(B, async () => { throw new Error('unreadable'); }); await r.rawAsync(); return r.raw(); }, wholeOne = async (B) => { const r = readerS(B); r.raw(); const w = readerS(B); await w.rawAsync(); return w.raw(); };
+  const hasty = bfCopy('withHistory(this._session, this._all, this.rawAsync ? { say: null } : {})', 'withHistory(this._session, this._all)', 'hasty'); await warm(BF, S6); await warm(hasty, S6);
+  const S = [await saidBy(BF, early), await saidBy(BF, broken), await saidBy(BF, wholeOne)], RS = await saidBy(hasty, wholeOne);
+  ok(S[0] === '' && S[1] === '' && S[2] === '41' && Number(RS) > 200, `a conversation with a head: the ring's read says nothing, a head that could not be read says nothing, the whole read says its step (${S[2]}); RED (the first read says it): step ${RS}, for good`, { S, RS });
   BF._historyCache.clear();
 }
 
@@ -182,21 +213,20 @@ const EXTRA = {
   25: [card('running'), ...HELPER, card('completed')],
 };
 let journal3 = '';
-for (let t = FROM; t < UNTIL; t++) journal3 += textOf([...journalOf(CONV3, t, { picture: t === 22, ...(t === 25 ? { call: { title: 'invoke_subagent', kind: 'other', rawInput: { TypeName: 'self', Role: 'reviewer' } } } : {}) }), ...(EXTRA[t] || [])]);
+for (let t = FROM; t < UNTIL; t++) journal3 += textOf([...journalOf(CONV3, t, t === 25 ? { call: { title: 'invoke_subagent', kind: 'other', rawInput: { TypeName: 'self', Role: 'reviewer' } } } : {}), ...(EXTRA[t] || [])]);
 const lacks = (mm) => ({
-  picture: mm.messages.filter((m) => m.role === 'user' && wordsOf(m) === 'question 22' && m.content.some((b) => b.type === 'image')).length,
   skipped: mm.messages.filter((m) => m.permission).map((m) => `${m.permission.requestId} ${m.permission.resolved || 'open'}`).join(),
   notice: mm.messages.filter((m) => JSON.stringify(m.content || '').includes('a line only the wrapper said')).length,
   helper: mm.messages.filter((m) => m.taskInfo && m.taskInfo.subId === SUB).map((m) => m.taskInfo.status).join(),
 });
-const complete = (x) => x.picture === 1 && x.skipped === 'agy-deny-1-1 denied' && x.notice === 1 && x.helper === 'completed';
+const complete = (x) => x.skipped === 'agy-deny-1-1 denied' && x.notice === 1 && x.helper === 'completed';
 const helperSteps = (s) => ((s.subagentBuffers && s.subagentBuffers.get(SUB)) || []).map((r) => (r.update && r.update.content && r.update.content.text) || '').join();
 {
   const dir = dirOf('kept'), sid = 'sess-agy-kept', one = lifeOf(CONV3, sid, dir); one.feed(journal3);
   const got = await readWhole(one), R3 = reach(got.mm, UNTIL - 1), L3 = lacks(got.mm), head = headOf(dir, sid);
   ok(H.store.keepsHead === true && H.store.ringReader === true && one.s._ringHeadKept === true && one.s.buffer.length <= 1200000 && head.length > 1000000 && !one.s.buffer.includes('agy-deny-1-1') && !one.s.buffer.includes(SUB) && journal3.length === head.length + one.s.buffer.length,
-    `PREMISE: Antigravity's store keeps a head — of a journal of ${journal3.length} characters the ring keeps ${one.s.buffer.length} and the head has the rest (${head.length}); the picture, the skipped tool, the notice and the helper have left the ring`, { head: head.length, ring: one.s.buffer.length, journal: journal3.length });
-  ok(whole(R3, 0, UNTIL - 1) && complete(L3), `the transcript's turns, the head, the ring: every turn 0 to ${UNTIL - 1} once, in order, with its answer — and what agy's own record lacks: the picture sent, the skipped tool's card with its answer, the notice, the helper's card (${JSON.stringify(L3)})`, { R3, L3 });
+    `PREMISE: Antigravity's store keeps a head — of a journal of ${journal3.length} characters the ring keeps ${one.s.buffer.length} and the head has the rest (${head.length}); the skipped tool, the notice and the helper have left the ring`, { head: head.length, ring: one.s.buffer.length, journal: journal3.length });
+  ok(whole(R3, 0, UNTIL - 1) && complete(L3), `the transcript's turns, the head, the ring: every turn 0 to ${UNTIL - 1} once, in order, with its answer — and what agy's own record lacks: the skipped tool's card with its answer, the notice, the helper's card (${JSON.stringify(L3)})`, { R3, L3 });
   // THE STOP, and the next hub life: the ring a start seeds is the wrapper's own file
   stop(); HD.endLife(one.s);
   const two = lifeOf(CONV3, sid, dir, { buffer: ringOf(journal3) }), next = await readWhole(two), R4 = reach(next.mm, UNTIL - 1), L4 = lacks(next.mm);
@@ -219,8 +249,8 @@ const helperSteps = (s) => ((s.subagentBuffers && s.subagentBuffers.get(SUB)) ||
   const redLife = async (tag, { B = BF, store = H.store } = {}) => { const d = dirOf(tag), id = `sess-${tag}`; fs.copyFileSync(path.join(dir, `${sid}.head`), path.join(d, `${id}.head`)); const L = lifeOf(CONV3, id, d, { buffer: ringOf(journal3) }), g = await readWhole(L, { B, store }); HD.endLife(L.s); return { r: reach(g.mm, UNTIL - 1), l: lacks(g.mm), steps: helperSteps(L.s) }; };
   const plain = M.load('src/harnesses/antigravity.js', anchored(src('src/harnesses/antigravity.js'), '    keepsHead: true,\n', '', 'no-word'), 'no-word');
   const noWord = await redLife('red-word', { store: plain.store });
-  ok(whole(noWord.r, 0, UNTIL - 1) && noWord.l.picture === 0 && noWord.l.skipped === '' && noWord.l.notice === 0,
-    `RED (the store without its word, the release): the turns come from the transcript, and the picture, the skipped tool and the notice are gone (${JSON.stringify(noWord.l)})`, noWord);
+  ok(whole(noWord.r, 0, UNTIL - 1) && noWord.l.skipped === '' && noWord.l.notice === 0,
+    `RED (the store without its word, the release): the turns come from the transcript, and the skipped tool and the notice are gone (${JSON.stringify(noWord.l)})`, noWord);
   const undressed = await redLife('red-dress', { B: bfCopy('  async _wholeAsync(wholeRead) {', '  async _wholeAsyncOut(wholeRead) {', 'undressed') });
   ok(undressed.r.first === FROM && complete(undressed.l), `RED (the ACP reader's whole read as it stands): the turns before the head are not drawn — the history begins at turn ${undressed.r.first}`, undressed);
   const unseeded = await redLife('red-steps', { B: bfCopy('try { seedKept(this._session, all); } catch', 'try { /* MUTANT: the steps stay in the head */ } catch', 'unseeded') });
@@ -230,26 +260,61 @@ const helperSteps = (s) => ((s.subagentBuffers && s.subagentBuffers.get(SUB)) ||
   const FIX = path.join(REPO, 'scripts/fixtures/agy-store'), P = '9c0f0000-0000-4000-8000-0000000000a1', brain = path.join(HOME, '.gemini', 'antigravity-cli', 'brain');
   fs.cpSync(path.join(FIX, 'brain'), brain, { recursive: true });
   fs.copyFileSync(path.join(FIX, 'answer.json'), path.join(brain, P, '.system_generated', 'messages', 'c0000000-0000-4000-8000-0000000000c3.json'));
-  const starts = async (tag, B = BF) => {
-    const d = dirOf(tag), id = `sess-${tag}`; fs.copyFileSync(path.join(FIX, 'journal-before-cards.jsonl'), path.join(d, `${id}.head`));
+  const starts = async (tag, B = BF, text = fs.readFileSync(path.join(FIX, 'journal-before-cards.jsonl'), 'utf8')) => {
+    const d = dirOf(tag), id = `sess-${tag}`; fs.writeFileSync(path.join(d, `${id}.head`), text);
     const L = lifeOf(P, id, d, { buffer: textOf([says(P, 90, 'much later')]) }), g = await readWhole(L, { B }); HD.endLife(L.s);
-    return { cards: g.mm.messages.filter((m) => m.taskInfo && m.taskInfo.subId).map((m) => m.taskInfo.status).join(), later: g.mm.messages.some((m) => wordsOf(m).includes('much later')) };
+    return { cards: g.mm.messages.filter((m) => m.taskInfo && m.taskInfo.subId).map((m) => m.taskInfo.status).join(), later: g.mm.messages.some((m) => wordsOf(m).includes('much later')), lines: g.mm.messages.filter((m) => wordsOf(m).includes('started 1 subagent')).length };
   };
   const seen = await starts('starts'), blind = await starts('starts-red', bfCopy('    try { await warmUnseen(this._session, this._all); } catch { /* the cards kept so far */ }\n', '', 'blind'));
   ok(seen.cards === 'completed' && seen.later && blind.cards === '' && blind.later, `a helper's start whose row stands in the head, with no card of its own, is asked of the store at the whole read (${seen.cards}); RED (the ring's warm alone): no card`, { seen, blind });
+  // …and by an older wrapper's LINE alone (it wrote no row for such a start): said twice in the head, drawn once, the card right after it
+  const older = fs.readFileSync(path.join(FIX, 'journal-before-cards.jsonl'), 'utf8').split('\n').filter((l) => !l.includes('"toolCallId"')).flatMap((l) => (l.includes('"noticeKind":"subagents"') ? [l, l] : [l])).join('\n');
+  putStore(P, [{ ...stepLine(0), content: 'please start a subagent' }, { ...stepLine(1), step_index: 5, content: '', tool_calls: [{ name: 'invoke_subagent', args: { Role: '示例评审专家', TypeName: 'self' } }] },
+    { ...stepLine(2), step_index: 6, content: 'Created the following subagent: {\n  "conversationId": "49120000-0000-4000-8000-0000000000b1"\n}' }, { ...stepLine(3), step_index: 7 }, { ...stepLine(3), step_index: 90 }].map((s) => JSON.stringify(s)).join('\n') + '\n');
+  const BYLINE = 'const byLine = rowless.length ? AS.noticeSpawnsOf(records, rowless) : { anchors: new Map(), folded: new Set() };';
+  const byLine = await starts('lines', BF, older), unread = await starts('lines-red', bfCopy(BYLINE, 'const byLine = { anchors: new Map(), folded: new Set() };', 'line-unread'), older);
+  ok(byLine.cards === 'completed' && byLine.lines === 1 && byLine.later && unread.cards === '' && unread.lines === 2, `an older wrapper's start in the head, a line said twice and no row: one line, its card after it (${byLine.cards}); RED (the line not read back): the line twice, no card`, { byLine, unread });
+  // what a card opens on is bounded: the newest 64 helpers, of each its newest 4 000 steps
+  const C64 = convOf(26), HELPERS = 66, STEPS = 4002, sub = (h, k) => rec(1, { kind: 'sub', subId: `h${h}`, toolCallId: `${C64}:${h}`, rec: { type: 'acp', kind: 'update', update: { sessionUpdate: 'agent_message_chunk', messageId: `h${h}:${k}`, content: { type: 'text', text: `${h}-${k}` } } } });
+  const crowd = textOf([...Array.from({ length: HELPERS - 1 }, (_, h) => sub(h, 0)), ...Array.from({ length: STEPS }, (_, k) => sub(HELPERS - 1, k))]);
+  const seeded = async (tag, B = BF) => {
+    const d = dirOf(tag), id = `sess-${tag}`; fs.writeFileSync(path.join(d, `${id}.head`), crowd);
+    const L = lifeOf(C64, id, d, { buffer: textOf([says(C64, 90, 'later')]) }); await readWhole(L, { B }); HD.endLife(L.s);
+    const bufs = L.s.subagentBuffers || new Map(), last = bufs.get(`h${HELPERS - 1}`) || [], word = (r) => r && r.update.content.text;
+    return `${bufs.size} helpers from ${[...bufs.keys()][0]}, the last one's ${last.length} steps from ${word(last[0])} to ${word(last[last.length - 1])}`;
+  };
+  const bounded = await seeded('crowd'), unbounded = await seeded('crowd-red', bfCopy('of [...by].slice(-MAX_SPAWNS)) seedSubs(session, { subId, subs: subs.slice(-KEPT_STEPS) });', 'of by) seedSubs(session, { subId, subs });', 'unbounded'));
+  ok(bounded === "64 helpers from h2, the last one's 4000 steps from 65-2 to 65-4001" && unbounded === "66 helpers from h0, the last one's 4002 steps from 65-0 to 65-4001", `of ${HELPERS} helpers in a head: ${bounded}; RED (no bound): ${unbounded}`, { bounded, unbounded });
 }
 
 console.log('— ④ a crash: the head and the next ring do not meet');
 {
-  const dir = dirOf('crash'), sid = 'sess-agy-crash', one = lifeOf(CONV3, sid, dir); one.feed(journal3); await one.s._headChain; HD.endLife(one.s);   // no stop: what the ring held past the head is handed nowhere
-  const stepsIn = (t) => parseAcpBufferRecords(t).map((r) => AS.ringStart([r], CONV3).first).filter(Number.isFinite), ring = ringOf(journal3), hole = { from: Math.max(...stepsIn(headOf(dir, sid))), to: Math.min(...stepsIn(ring)) };
-  const two = lifeOf(CONV3, sid, dir, { buffer: ring }), got = await readWhole(two), R5 = reach(got.mm, UNTIL - 1), L5 = lacks(got.mm);
-  ok(hole.to - hole.from > 8 && whole(R5, 0, UNTIL - 1) && complete(L5), `the head ends at step ${hole.from} and the ring begins at step ${hole.to}: the steps between them come from agy's own record, every turn once, in order, with its answer`, { hole, R5, L5 });
+  // the crash's journal: turns 20 to 129; in turn 77 the person sent ten messages while the agent was working — they waited in the wrapper's queue and ran
+  // one after another, as data/bin/agy-wrapper.js records it. The hub's last cut falls among those runs: bubbles stand above the hole that run in it
+  const CRASH = 130, Q0 = 77, QN = 87;
+  const waitsNow = (i, ts) => rec(i, { kind: 'queue_changed', items: ts.map((t) => ({ id: `q${t}`, msgId: `m${t}`, preview: `question ${t}`, text: `question ${t}`, ts: T0, kind: 'user', from: null })), turn_id: null, fresh: true });
+  const runs = (i, t) => ['prompt_start', 'written'].map((kind) => rec(i, { kind, promptId: `p${t}`, queueId: `q${t}`, msgId: `m${t}` })), ends = (i, t) => rec(i, { kind: 'prompt_end', promptId: `p${t}`, stopReason: 'end_turn', error: null });
+  const upTo = (from, to) => Array.from({ length: Math.max(0, to - from + 1) }, (_, k) => from + k);
+  const crashText = upTo(FROM, CRASH - 1).map((t) => {
+    const i = 4 * t, [ask, begins, ...rest] = journalOf(CONV3, t, t === 25 ? { call: { title: 'invoke_subagent', kind: 'other', rawInput: { TypeName: 'self', Role: 'reviewer' } } } : {});
+    if (t < Q0 || t > QN) return textOf([ask, begins, ...rest, ...(EXTRA[t] || [])]);
+    const sent = t === Q0 ? upTo(Q0 + 1, QN).flatMap((q) => [asks(q, i + 1), waitsNow(i + 1, upTo(Q0 + 1, q))]) : [];
+    return textOf([...(t === Q0 ? [ask] : [waitsNow(i, upTo(t + 1, QN))]), ...runs(i, t), begins, ...sent, ...rest, ends(i + 3, t)]);
+  }).join('');
+  const queued = (mm) => mm.messages.filter((m) => m.queueState === 'queued').length;
+  const dir = dirOf('crash'), sid = 'sess-agy-crash', one = lifeOf(CONV3, sid, dir); one.feed(crashText); await one.s._headChain; HD.endLife(one.s);   // no stop: what the ring held past the head is handed nowhere
+  const stepsIn = (t) => parseAcpBufferRecords(t).map((r) => AS.ringStart([r], CONV3).first).filter(Number.isFinite), ring = ringOf(crashText), hole = { from: Math.max(...stepsIn(headOf(dir, sid))), to: Math.min(...stepsIn(ring)) }, hubRing = one.s.buffer.length;
+  ok(hubRing > 900000 && hubRing < 1150000 && hole.from >= 4 * (Q0 + 1) && hole.from < 4 * (QN - 1) && hole.to > 4 * QN + 4, `PREMISE: the hub's ring holds ${hubRing} characters at the crash (a cut comes past 1 200 000 and leaves 800 000: neither is near); the head ends at step ${hole.from}, in the run of a message that had waited, others still waiting; the wrapper's ring begins at step ${hole.to}, past the last of them`, { hubRing, hole });
+  const two = lifeOf(CONV3, sid, dir, { buffer: ring }), got = await readWhole(two), R5 = reach(got.mm, CRASH - 1), L5 = lacks(got.mm);
+  ok(whole(R5, 0, CRASH - 1) && complete(L5) && queued(got.mm) === 0, 'the steps between them come from agy\'s own record: every turn once, in order, with its answer, the messages that had waited each at its place and none «Queued»', { R5, L5, queued: queued(got.mm) });
+  const WAITING = 'waiting: [...waits.values()]', blind = bfCopy(WAITING, 'waiting: []', 'nobody-waited'), d3 = dirOf('crash-blind'); fs.copyFileSync(path.join(dir, `${sid}.head`), path.join(d3, 'sess-crash-blind.head'));
+  const doubled = lifeOf(CONV3, 'sess-crash-blind', d3, { buffer: ring }), RD = await readWhole(doubled, { B: blind }), RDr = reach(RD.mm, CRASH - 1); HD.endLife(doubled.s);
+  ok(!RDr.order && RDr.drawn > CRASH && queued(RD.mm) === RDr.drawn - CRASH, `RED (the ones that waited not looked for): ${RDr.drawn - CRASH} messages drawn twice, the first bubble of each «Queued» for good`, { RDr, queued: queued(RD.mm) });
   // a life later the hole stands inside the head itself
-  const LATER = UNTIL + 70, more = turnsText(CONV3, UNTIL, LATER); two.feed(more); fs.appendFileSync(storeFile(CONV3), linesOf(UNTIL, LATER, 200)); stop(); HD.endLife(two.s);
+  const LATER = UNTIL + 70, more = turnsText(CONV3, CRASH, LATER); two.feed(more); fs.appendFileSync(storeFile(CONV3), linesOf(UNTIL, LATER, 200)); stop(); HD.endLife(two.s);
   const three = lifeOf(CONV3, sid, dir, { buffer: ringOf(more) }), later = await readWhole(three), R6 = reach(later.mm, LATER - 1); HD.endLife(three.s);
-  ok(whole(R6, 0, LATER - 1) && complete(lacks(later.mm)), 'the hole then stands inside the head: filled all the same, every turn once', R6);
-  const B = bfCopy('withHistory(this._session, fillHoles(this._session, this._all))', 'withHistory(this._session, this._all)', 'unfilled'), d2 = dirOf('crash-red'); fs.copyFileSync(path.join(dir, `${sid}.head`), path.join(d2, 'sess-crash-red.head'));
+  ok(whole(R6, 0, LATER - 1) && complete(lacks(later.mm)) && queued(later.mm) === 0, 'the hole then stands inside the head: filled all the same, every turn once', R6);
+  const B = bfCopy('fillHoles(this._session, this._all), this.notLoaded', 'this._all, this.notLoaded', 'unfilled'), d2 = dirOf('crash-red'); fs.copyFileSync(path.join(dir, `${sid}.head`), path.join(d2, 'sess-crash-red.head'));
   const red = lifeOf(CONV3, 'sess-crash-red', d2, { buffer: ringOf(more) }), RH = reach((await readWhole(red, { B })).mm, LATER - 1); HD.endLife(red.s);
   ok(RH.first === 0 && RH.missing > 0 && RH.from >= Math.floor(hole.from / 4) && RH.to <= Math.ceil(hole.to / 4), `RED (the hole left): turns ${RH.from} to ${RH.to} drawn nowhere`, RH);
   // what a hole is, and what is none (PURE over the kept steps)
@@ -264,6 +329,49 @@ console.log('— ④ a crash: the head and the next ring do not meet');
     ['nothing after the last named step is added', [asks(1, 4), A(5), A(7)], 'Q1 5 7'],
   ].map(([name, recs, want]) => ({ name, want, is: BF.fillHoles(sessionOf(CONV3), recs).map(keyOf).join(' ') }));
   ok(TABLE.every((x) => x.is === x.want), `a hole is an answer no record names between two steps that are named (${TABLE.map((x) => x.name).join(' · ')})`, TABLE.filter((x) => x.is !== x.want));
+  // WHOSE BUBBLE IT IS, and where it lands (PURE, then drawn). A row = the records, then what they become; one word a record: a number = the agent's answer of that
+  // step · m1 / f1 = a person's / a peer's message as it arrived · [m1] = the listing · (m1 = its prompt's start · +m1 = «written» · )m1 = its end (! stopped) ·
+  // -m1 = taken back · #4 = a message drawn from the transcript, by its step
+  const Q = convOf(27), LONGTEXT = 'a long message '.repeat(30).trim(), TEXTS = { m0: 'go on', m1: 'and the second', f1: 'look at the tests', f: 'look at the tests', m2: 'first words', 'm2*': 'edited words', m3: 'the last', m4: LONGTEXT, m5: '/model opus' };
+  const STEPS_Q = ['go on', 0, 0, 0, 'and the second', 0, 'Message from reviewer:\nlook at the tests', 0, 'only in the hole', 0, 'edited words', 0, 0, 'the last', 0, LONGTEXT.slice(0, 250), 0, 0];
+  putStore(Q, STEPS_Q.map((w, i) => JSON.stringify({ step_index: i, status: 'DONE', created_at: at(i), ...(w ? { source: 'USER_EXPLICIT', type: 'USER_INPUT', content: w, ...(i === 15 ? { truncated_fields: ['content'] } : {}) } : { source: 'MODEL', type: 'PLANNER_RESPONSE', content: `a${i}` }) })).join('\n') + '\n');
+  const recordOf = (w, i) => {
+    const id = w.replace(/^[(+)-]/, '').replace(/!$/, ''), p = { promptId: `p-${id}`, queueId: null, msgId: id || undefined };
+    if (/^\d+$/.test(w)) return says(Q, Number(w), `a${w}`);
+    if (w[0] === '[') return rec(i, { kind: 'queue_changed', items: w.slice(1, -1).split(',').filter(Boolean).map((x) => ({ id: `q-${x}`, msgId: x.replace('*', ''), ...(x[0] === 'm' ? { text: TEXTS[x] } : {}) })) });
+    if (w[0] === '(') return rec(i, { kind: 'prompt_start', blocks: 1, ...p });
+    if (w[0] === '+') return rec(i, { kind: 'written', ...p });
+    if (w[0] === ')') return rec(i, { kind: 'prompt_end', promptId: p.promptId, stopReason: w.endsWith('!') ? 'cancelled' : 'end_turn' });
+    if (w[0] === '-') return rec(i, { kind: 'queue_op_result', op: 'remove', id: 'q', ok: true, msg_id: id });
+    if (w === 'note') return rec(i, { kind: 'notice', level: 'error', text: 'refused', noticeKind: 'slash-refused' });
+    return rec(i, { kind: 'user', ...(w === 'f' ? {} : { msgId: w }), content: [{ type: 'text', text: TEXTS[w] }], peer: w[0] === 'f' ? { name: 'reviewer', body: null, kind: 'peer' } : null });
+  };
+  const wordOf = (r) => (r.kind === 'user' ? (String(r.msgId || 'f').startsWith(Q) ? `#${String(r.msgId).slice(Q.length + 1)}` : r.msgId || 'f') : r.update ? String(r.update.messageId).slice(Q.length + 1)
+    : r.kind === 'queue_changed' ? `[${r.items.map((x) => x.msgId).join()}]` : r.kind === 'prompt_start' ? `(${r.msgId || ''}` : r.kind === 'written' ? `+${r.msgId || r.promptId}` : r.kind === 'prompt_end' ? `)${r.promptId.slice(2)}` : r.kind === 'queue_op_result' ? `-${r.msg_id}` : 'note');
+  const parsed = (row) => row.split(' ').map(recordOf), filledBy = async (B, row) => { if (!B.historyOf(sessionOf(Q))) await B.warmHistory(Q, { session: sessionOf(Q) }); return B.fillHoles(sessionOf(Q), parsed(row)); };
+  const HEAD0 = 'm0 (m0 +m0 1', ROWS = [
+    ['a message that waited when the hole opened', `${HEAD0} m1 [m1] 2 7`, `${HEAD0} m1 [m1] 2 3 [] +m1 5 #6 7`],
+    ['the same under an older wrapper, which says no «written»', 'm0 ( 1 m1 [m1] 2 7', 'm0 ( 1 m1 [m1] 2 3 [] 5 #6 7'],
+    ['a peer\'s that waited', `${HEAD0} f1 [f1] 2 9`, `${HEAD0} f1 [f1] 2 3 #4 5 [] +f1 7 #8 9`],
+    ['a peer\'s at the hole\'s edge', `${HEAD0} 2 f1 (f1 +f1 7`, `${HEAD0} 2 3 #4 5 f1 (f1 +f1 7`],
+    ['a peer\'s with no id (an older wrapper)', `${HEAD0} 2 f ( 7`, `${HEAD0} 2 3 #4 5 f ( 7`],
+    ['the record that landed it is kept', `${HEAD0} m1 [m1] 2 )m0 [] (m1 +m1 7`, `${HEAD0} m1 [m1] 2 )m0 [] 3 (m1 +m1 5 #6 7`],
+    ['one that waited through a whole turn', `${HEAD0} m1 [m1] f1 [m1,f1] 2 3 )m0 [f1] (m1 +m1 5 9`, `${HEAD0} m1 [m1] f1 [m1,f1] 2 3 )m0 [f1] (m1 +m1 5 [] +f1 7 #8 9`],
+    ['one edited while it waited', `${HEAD0} m2 [m2] [m2*] 2 12`, `${HEAD0} m2 [m2] [m2] 2 3 #4 5 #6 7 #8 9 [] +m2 11 12`],
+    ['one agy cut short in its record', `${HEAD0} m4 [m4] 14 17`, `${HEAD0} m4 [m4] 2 3 #4 5 #6 7 #8 9 #10 11 12 #13 14 [] +m4 16 17`],
+    ['one taken back before the hole: another of the same words is drawn', `${HEAD0} m1 [m1] -m1 [] 2 7`, `${HEAD0} m1 [m1] -m1 [] 2 3 #4 5 #6 7`],
+    ['one that waits still takes no other\'s place', `${HEAD0} 2 m3 [m3] 7`, `${HEAD0} 2 m3 [m3] 3 #4 5 #6 7`],
+    ['a slash command the wrapper refused takes none', `${HEAD0} 2 m5 note 7`, `${HEAD0} 2 m5 note 3 #4 5 #6 7`],
+    ['a turn that began in the hole is named by its end', `${HEAD0} 2 7 )x!`, `${HEAD0} 2 3 #4 5 #6 7 +p-x )x`],
+  ];
+  const is = []; for (const [name, row, want] of ROWS) is.push({ name, want, is: (await filledBy(BF, row)).map(wordOf).join(' ') });
+  ok(is.every((x) => x.is === x.want), `whose bubble a step is (${is.map((x) => x.name).join(' · ')})`, is.filter((x) => x.is !== x.want));
+  const shown = async (B, n) => draw(await filledBy(B, ROWS[n][1])).messages.map((m) => wordsOf(m).replace(/\n/g, ' ') + (m.queueState === 'queued' ? ' (Queued)' : '')).join(', ');
+  const D = [await shown(BF, 0), await shown(BF, 1), await shown(BF, 2), await shown(BF, 12)], FIRST = 'go on, a1, a2, a3, and the second, a5, ';
+  ok(D[0] === `${FIRST}Message from reviewer: look at the tests, a7` && D[1] === D[0] && D[2] === `${FIRST}look at the tests, a7, only in the hole, a9` && D[3] === `${D[0]}, Interrupted`, 'as a page draws them: each once, at the turn that took it, none «Queued»; the stop of a turn that began in the hole is said', D);
+  const deafToPeers = bfCopy("b.r.kind === 'user' && !agySlashCommand", "b.r.kind === 'user' && !b.r.peer && !agySlashCommand", 'peers-unknown'), unnamed = bfCopy('    filled = true;\n', '', 'end-names-nothing');
+  const RQ = [await shown(blind, 0), await shown(deafToPeers, 3), await shown(unnamed, 12)];
+  ok(RQ[0].split('and the second').length === 3 && RQ[0].includes('and the second (Queued)') && RQ[1].split('look at the tests').length === 3 && !RQ[2].includes('Interrupted'), 'RED: the ones that waited not looked for ⇒ the message twice, its first bubble «Queued»; a peer\'s not known ⇒ the peer\'s message twice; the end that names nothing ⇒ the stop is not said', RQ);
 }
 
 console.log('— ⑤ the laws of the kept head, for this store');
@@ -288,7 +396,8 @@ console.log('— ⑤ the laws of the kept head, for this store');
   ok(late.s.buffer.length <= 1200000 && names(dir, 'sess-agy-late') === '', 'a conversation that ended before its ring\'s first cut writes no head either', names(dir, 'sess-agy-late'));
   const aged = dirOf('aged'); for (const x of ['.head', '.head.1']) fs.writeFileSync(path.join(aged, `sess-agy-old${x}`), '{}\n');
   const swept = WF.sweepAgedWrapperFiles(aged, { cutoff: Date.now() + 60000, isActive: () => false });
-  ok(swept === 2 && !/session-buffers/.test(src('src/routes/persistence.js')), `the age sweep takes both names (${swept}), and the settings export names no buffers' folder`, swept);
+  const EXPORTS = src('src/routes/persistence.js'), named = (text) => /session-buffers|BUFFERS_DIR|buffersDir/.test(text);
+  ok(swept === 2 && !named(EXPORTS) && EXPORTS.includes("router.post('/api/config/export'") && named(src('server.js')), `the age sweep takes both names (${swept}); the file the settings export is made in names no buffers' folder (the same question finds it in server.js)`, swept);
   // a keep that failed: the conversation held whole, the reason said once, its cuts still drawn
   const said = [], full = { dirty(file, o) { o.produce(); o.onWritten(false, Object.assign(new Error('no space'), { code: 'ENOSPC' })); }, durable: async () => false, forget() { } };
   const F = lifeOf(CONV3, 'sess-agy-full', dirOf('full'), { writer: full, log: (l) => said.push(l) }); F.feed(journal5); await F.s._headChain;
