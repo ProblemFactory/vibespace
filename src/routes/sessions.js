@@ -1318,21 +1318,28 @@ function heldAccountOf(backend, id, rows = _heldRows) {
  *  bounded) → {accountId} of the one store that holds it | {refuse} by name (a store not read; more than one copy) | null (none holds it, or a
  *  harness with no such lookup: as before). */
 const i18nKey = (k) => k;   // marks a dictionary key (the i18n check reads it)
-const HOLDERS_LATE = i18nKey('The account that holds this conversation cannot be told yet — the account stores did not answer in time; nothing was started.');
-const HOLDERS_NOT_READ = i18nKey('The account that holds this conversation cannot be told yet — {n} of the account stores could not be read; nothing was started.');
-const HOLDERS_MANY = i18nKey('{n} accounts each hold a copy of this conversation, so the one to resume it on cannot be told; nothing was started.');
-async function heldByFiles(backend, id, holders = null) {
+const HOLDERS_LATE = i18nKey('The account that holds this conversation cannot be told yet — the account stores did not answer in time; nothing was started. Try again in a moment.');
+const HOLDERS_NOT_READ = i18nKey('The account that holds this conversation cannot be told yet — {n} of the account stores could not be read; nothing was started. Try again in a moment.');
+// two holders: a person's page names them (HOLDERS_NAMED, the i18n); an agent's reply and the journal carry the count alone (HOLDERS_MANY, `refuse`; 主开发 r15207)
+const HOLDERS_MANY = '{n} accounts each hold a copy of this conversation, so it cannot be told which one to resume it on; nothing was started.';
+const HOLDERS_NAMED = i18nKey('{n} accounts each hold a copy of this conversation ({names}), so it cannot be told which one to resume it on; nothing was started.');
+async function heldByFiles(backend, id, holders = null, accounts = null) {
   if (!accountBoundOf(backend)) return null;
   let r = null;
   try { const st = require('../harnesses').get(backend || 'claude')?.store, ask = holders || (st && typeof st.holders === 'function' ? (x) => st.holders(x) : null); r = ask ? await ask(String(id)) : null; } catch { r = null; }
   if (!r || !Array.isArray(r.holders)) return null;
   const no = (code, key, params) => ({ refuse: fillWords(key, params), code, i18n: { key, params } });
   if (Array.isArray(r.unread) && r.unread.length) return r.timedOut ? no('resume-holder-unknown', HOLDERS_LATE, {}) : no('resume-holder-unknown', HOLDERS_NOT_READ, { n: r.unread.length });
-  if (r.holders.length > 1) return no('resume-two-holders', HOLDERS_MANY, { n: r.holders.length });
+  if (r.holders.length > 1) {
+    // `names` (the page says a { word } in the reader's language): a person's own account name as it is; the machine's login and an account this hub does not know by a word, never an id
+    const ids = r.holders.map((x) => x || 'subscription'), n = ids.length;
+    const nameOf = (x) => { const name = heldNameOf(backend, x, accounts); return x === 'subscription' ? { word: name } : name === x ? { word: i18nKey('Unknown account') } : name; };
+    return { refuse: fillWords(HOLDERS_MANY, { n }), code: 'resume-two-holders', holders: ids, i18n: { key: HOLDERS_NAMED, params: { n, names: ids.map(nameOf) }, names: ['names'] } };
+  }
   return r.holders.length ? { accountId: r.holders[0] || 'subscription' } : null;   // null in the list = this machine's own login
 }
 async function heldAccountOfNow(backend, id, { holders = null, ...opts } = {}) {
-  return (await heldRowNow(backend, id, opts)) || heldByFiles(backend, id, holders);
+  return (await heldRowNow(backend, id, opts)) || heldByFiles(backend, id, holders, opts.accounts);
 }
 /** B-a5a4 (3): the seam's question before the first /api/sessions sweep (an automation's create at boot): the kept copies
  *  themselves (boot-restore stoppedSessions) — never «no row» because no page asked yet. */
@@ -1376,6 +1383,8 @@ async function boundElsewhereOf(backend, id, accountId, opts = {}) {
   if (!accountBoundOf(backend) || !accountId) return null;
   const held = await heldAccountOfNow(backend, id, opts);
   if (held && held.refuse && (held.code === 'conversation-moving' || held.code === 'holders_unread')) return { refuse: held.i18n ? held.i18n.key : held.refuse, code: held.code, message: held.refuse, ...(held.i18n ? { params: held.i18n.params } : {}), ...(held.accountId ? { accountId: held.accountId } : {}) };   // r11328 4: a member's words keep their key and params   // B-4373 slice 1a: whatever account is stated
+  // two stores hold a copy and the account stated is neither: refused as unstated (it would start a new conversation there, in the old one's name)
+  if (held && Array.isArray(held.holders) && !held.holders.includes(accountId)) return { refuse: held.i18n.key, code: held.code, message: held.refuse, params: held.i18n.params, names: held.i18n.names };
   if (!(held && held.accountId && held.accountId !== accountId)) return null;
   // r2: the account that holds it was DELETED — the deleted-account sentence, never «resume it on» an account that is gone
   // the B-f276 family (r3129 (6)): the accounts could not be read — the hold's words, never «deleted» over the empty list

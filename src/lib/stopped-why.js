@@ -137,6 +137,8 @@ export function keptAccountOf(rows, backend, id) {
 export function i18nParams(i) {
   const p = { ...((i && i.params) || {}) };
   for (const k of (i && Array.isArray(i.words) ? i.words : [])) if (typeof p[k] === 'string') p[k] = t(p[k]);
+  // `names` = the params that hold a LIST of names (主开发 r15207): a person's own account names as they are, `{ word }` an interface word
+  for (const k of (i && Array.isArray(i.names) ? i.names : [])) if (Array.isArray(p[k])) p[k] = p[k].map((x) => (x && typeof x === 'object' ? t(x.word) : String(x))).join(t(', '));
   // B-4373 unit C (主开发 r10031 R3): `instants` = the param names that hold an INSTANT (ms) — said in the page's own near-date words
   // (its clock, and its day when it is not today), never a raw time string
   for (const k of (i && Array.isArray(i.instants) ? i.instants : [])) if (Number(p[k]) > 0) p[k] = stampAt(Number(p[k]), { words: true });

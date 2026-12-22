@@ -499,8 +499,8 @@ await section('§9 THE HELD ACCOUNT (r2, major 2) — a resume that states no ac
     let twice = null, chosen = null;
     try { ST.holders = (id) => require(path.join(REPO, 'src/agy-discover.js')).holdersOf(id, d2);
       twice = await replyTo(61); chosen = await replyTo(61, null, { readUserState: () => ({ sessionConfigs: { ['antigravity:' + UUID(61)]: { account: 'agy-ababababab61' } } }) }); } finally { ST.holders = H0; }
-    ok(twice.asked.length === 0 && twice.o.ok === false && !!twice.o.i18n && twice.o.i18n.params.n === 2 && twice.o.why.startsWith('2 accounts each hold a copy of this conversation') && J(chosen.asked) === J(['agy-ababababab61']),
-      '§9 …two stores hold a copy: the reply is refused by name, its key and count with it; with an account chosen for the conversation it is reopened there', { twice, chosen }); }
+    ok(twice.asked.length === 0 && twice.o.ok === false && !!twice.o.i18n && twice.o.i18n.params.n === 2 && Array.isArray(twice.o.i18n.params.names) && twice.o.why === '2 accounts each hold a copy of this conversation, so it cannot be told which one to resume it on; nothing was started.' && J(chosen.asked) === J(['agy-ababababab61']),
+      '§9 …two stores hold a copy: the reply is refused by name (the names in the page\'s part alone); with an account chosen for the conversation it is reopened there', { twice, chosen }); }
   // §11 (4) THE DELETED ACCOUNT, DRIVEN (the follow-up — it had a source pin alone): the row names agy-dddd…, the accounts store
   // no longer knows it ⇒ the REAL create answers resume-account-gone by name and spawns nothing (never the default's store)
   asked.length = 0; throwWith = 'unknown account: agy-dddddddddddd';
@@ -534,7 +534,7 @@ await section('§10 B-a5a4 — the r2 reviewer\'s follow-ups: a deleted account 
   const h3b = await RS.heldAccountOfNow('antigravity', UUID(5), { rows: [], stopped: async () => [keptRow] });
   const h3c = await RS.heldAccountOfNow('antigravity', UUID(5), { rows: [{ ...keptRow, accountId: 'agy-0123456789ab' }], stopped: async () => [keptRow] });
   const h3d = await RS.heldAccountOfNow('antigravity', UUID(5), { rows: [keptRow], stopped: () => new Promise(() => { }), boundMs: 30 });
-  ok(J(h3) === J({ accountId: 'agy-e0e0e0e0e0e0' }) && J(h3b) === J(h3) && J(h3d) === J(h3) && verdictOf(/held = await require\('\.\/routes\/sessions'\)\.heldAccountOfNow\(backend, data\.resumeId\);/.test(WSRC)),
+  ok(J(h3) === J({ accountId: 'agy-e0e0e0e0e0e0' }) && J(h3b) === J(h3) && J(h3d) === J(h3) && verdictOf(/held = await require\('\.\/routes\/sessions'\)\.heldAccountOfNow\(backend, data\.resumeId, \{ accounts \}\);/.test(WSRC)),
     '§10 (3) the seam reads the kept copies AS THEY STAND, over the last sweep\'s rows (none yet, an empty one); a read-back that hangs is bounded — the sweep\'s rows then', { h3, h3b, h3d });
   ok(J(h3c) === J({ accountId: 'agy-0123456789ab' }), '§10 (3) …a sweep\'s STOPPED row naming its own account keeps it (the page\'s merge rule — §11 (1))', h3c);
   // (1) r1: an account the door STATES on an account-bound harness, not the row's, is refused (the seam's helper)
@@ -550,17 +550,26 @@ await section('§10 B-a5a4 — the r2 reviewer\'s follow-ups: a deleted account 
     put(under(A), X); fs.mkdirSync(under(O), { recursive: true }); put(own, UUID(52)); put(under(A), UUID(53)); put(under(O), UUID(53));
     const f = { one: await seam(real), login: await seam(real, none, 'antigravity', UUID(52)), nobody: await seam(real, none, 'antigravity', UUID(54)), two: await seam(real, none, 'antigravity', UUID(53)) };
     ok(J(f.one) === J({ accountId: A }) && J(f.login) === J({ accountId: 'subscription' }) && f.nobody === null, '§10 (7) a conversation no row names: the account whose store holds its files (the machine\'s own login too); held nowhere ⇒ nothing said, as before', f);
-    const MANY = '{n} accounts each hold a copy of this conversation, so the one to resume it on cannot be told; nothing was started.';
-    ok(gateOf(f.two) && f.two.code === 'resume-two-holders' && f.two.refuse === MANY.replace('{n}', '2') && J(f.two.i18n) === J({ key: MANY, params: { n: 2 } })
-      && ['src/lib/i18n-zh.js', 'src/lib/i18n-ja.js'].every((x) => read(x).includes(J(MANY) + ':')), '§10 (7) …two stores each hold a copy ⇒ refused by name, in the reader\'s language', f.two);
+    // 主开发 r15207: the page's sentence names the accounts (its key + params), an agent's reply and the journal read the count alone (`refuse`)
+    const COUNT = '2 accounts each hold a copy of this conversation, so it cannot be told which one to resume it on; nothing was started.', MANY = '{n} accounts each hold a copy of this conversation ({names}), so it cannot be told which one to resume it on; nothing was started.';
+    put(own, UUID(55)); put(under(A), UUID(55)); put(under(O), UUID(55));
+    const ACC = { get: (id) => (id === A ? { id, name: 'Kiln study' } : null) }, three = await seam(real, { ...none, accounts: ACC }, 'antigravity', UUID(55));
+    ok(gateOf(f.two) && f.two.code === 'resume-two-holders' && f.two.refuse === COUNT && f.two.i18n.key === MANY && f.two.i18n.params.n === 2 && J(f.two.holders) === J([A, O])
+      && ['src/lib/i18n-zh.js', 'src/lib/i18n-ja.js'].every((x) => read(x).includes(J(MANY) + ':')), '§10 (7) …two stores each hold a copy ⇒ refused by name; the sentence an agent and the journal read carries the count alone', f.two);
+    const SWn = await import(pathToFileURL(path.join(REPO, 'src/lib/stopped-why.js')).href);
+    ok(J(three.i18n.params) === J({ n: 3, names: [{ word: 'Google login' }, 'Kiln study', { word: 'Unknown account' }] }) && J(three.i18n.names) === J(['names']) && !three.refuse.includes('Kiln study') && J(SWn.i18nParams(three.i18n)) === J({ n: 3, names: 'Google login, Kiln study, Unknown account' }),
+      '§10 (7) …the page\'s sentence names them: a person\'s own name as it is, the machine\'s login and an account this hub does not know by a word, never an id', three);
+    const neither = await RS.boundElsewhereOf('antigravity', UUID(53), 'agy-0123456789ab', { ...none, holders: real, accounts: ACC }), oneOf = await RS.boundElsewhereOf('antigravity', UUID(53), O, { ...none, holders: real, accounts: ACC });
+    ok(gateOf(neither) && neither.code === 'resume-two-holders' && neither.refuse === MANY && neither.message === COUNT && J(neither.names) === J(['names']) && oneOf === null && read('src/ws-create.js').includes('...(wrong.names ? { names: wrong.names } : {})'),
+      '§10 (7) …an account a door states that is neither of the two is refused the same way (it would start a new conversation there); one of the two goes', { neither, oneOf });
     const unread = await seam(async () => ({ holders: [A], unread: [O] })), late = await seam(async () => ({ holders: [], unread: ['bound'], timedOut: true })), threw = await seam(async () => { throw new Error('no lookup'); });
-    ok(gateOf(unread) && unread.code === 'resume-holder-unknown' && /1 of the account stores could not be read/.test(unread.refuse) && gateOf(late) && late.code === 'resume-holder-unknown' && /did not answer in time/.test(late.refuse) && threw === null, '§10 (7) …a store that could not be read, or in time ⇒ refused by name, though another holds a copy (what was not read is not «none»)', { unread, late, threw });
+    ok(gateOf(unread) && unread.code === 'resume-holder-unknown' && /1 of the account stores could not be read; nothing was started\. Try again in a moment\.$/.test(unread.refuse) && gateOf(late) && late.code === 'resume-holder-unknown' && /did not answer in time/.test(late.refuse) && threw === null, '§10 (7) …a store that could not be read, or in time ⇒ refused by name, though another holds a copy (what was not read is not «none»)', { unread, late, threw });
     let asks = 0; const count = async () => { asks++; return { holders: [O], unread: [] }; };
     const row = await seam(count, { rows: [{ ...keptRow, sessionId: X, backendSessionId: X }], stopped: async () => [] }), cl = await seam(count, none, 'claude', CID(5));
     ok(J(row) === J({ accountId: A }) && cl === null && asks === 0, '§10 (7) …a row that names its account is asked first and the files are not looked at; claude (not account-bound) is never asked', { row, cl, asks });
     const wrong = await RS.boundElsewhereOf('antigravity', X, O, { ...none, holders: real }), right = await RS.boundElsewhereOf('antigravity', X, A, { ...none, holders: real });
     ok(gateOf(wrong) && wrong.refuse === RS.BOUND_ELSEWHERE && wrong.accountId === A && right === null, '§10 (7) …an account the door states that does not hold it is refused, naming the one that does; the right one goes', { wrong, right });
-    const ROWS = "  return (await heldRowNow(backend, id, opts)) || heldByFiles(backend, id, holders);";
+    const ROWS = "  return (await heldRowNow(backend, id, opts)) || heldByFiles(backend, id, holders, opts.accounts);";
     const red = await seam(real, none, 'antigravity', X, mutantCopies('dsk-by-files', REPO).load('src/routes/sessions.js', anchored(RSRC, ROWS, '  return heldRowNow(backend, id, opts);', 'the rows alone'), 'rows-alone'));
     ok(red === null, '§10 (7) RED: by the rows alone nothing is said, and the resume went to the default login, whose store does not hold it', red);
   }
