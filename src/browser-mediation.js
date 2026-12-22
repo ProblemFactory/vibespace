@@ -1002,6 +1002,9 @@ function loginFillChannelVerdict(road, { proxy = true, external = false, remote 
  */
 function admitReply(reply, pending, scope, { explicit = false } = {}) {
   if (!reply || typeof reply !== 'object' || !pending) return { reply, emit: [] };
+  // row B-54e3: only a Target.* answer moves a scope, so any other's body is not even LOOKED at — a large reply's opens at the first look
+  // (src/cdp-large-reply.js, its table's 'Target.*' row)
+  if (!String(pending.method || '').startsWith('Target.')) return { reply, emit: [] };
   const r = reply.result && typeof reply.result === 'object' ? reply.result : null;
   const p = pending.params || {};
   const emit = [];

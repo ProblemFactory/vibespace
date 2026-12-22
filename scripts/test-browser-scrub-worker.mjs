@@ -370,7 +370,7 @@ console.log('⑪ THE MEDIATOR\'s REAL WIRING (主开发 r3342 (1) + (5)) — a w
   const real = await leg(MED, 3000);
   const withheldReply = !!(real.r2 && real.r2.id === 2 && real.r2.sessionId === 'S-T1' && M.refusalCodeOf(real.r2) === MED.FRAME_WITHHELD_CODE);
   const ownAnswered = !!(real.r4 && real.r4.id === 4 && M.refusalCodeOf(real.r4) && M.refusalCodeOf(real.r4) !== MED.FRAME_WITHHELD_CODE && real.order);
-  const noIdentity = MUT.load('src/server/cdp-mediator.js', anchored(SRC_MED, 'sendClient(JSON.stringify(out.reply), out.reply);', 'sendClient(JSON.stringify(out.reply));', 'test-browser-scrub-worker ⑪ the reply\'s identity dropped'), 'reply-no-identity');
+  const noIdentity = MUT.load('src/server/cdp-mediator.js', anchored(SRC_MED, 'sendClient(asItCame ? text : JSON.stringify(out.reply), out.reply);', 'sendClient(asItCame ? text : JSON.stringify(out.reply));', 'test-browser-scrub-worker ⑪ the reply\'s identity dropped'), 'reply-no-identity');
   const redA = await leg(noIdentity, 600);
   const ownBound = MUT.load('src/server/cdp-mediator.js', anchored(SRC_MED, "postOut(t, Buffer.byteLength(t, 'utf8'), null, true);", "postOut(t, Buffer.byteLength(t, 'utf8'), null);", 'test-browser-scrub-worker ⑪ its own frames under the bound'), 'own-under-bound');
   const redB = await leg(ownBound, 600);

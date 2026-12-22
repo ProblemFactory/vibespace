@@ -63,6 +63,7 @@ const http = require('http');
 const crypto = require('crypto');
 const { WebSocketServer, WebSocket } = require('ws');
 const M = require('../browser-mediation.js');
+const LARGE = require('../cdp-large-reply.js');
 
 const MAX_PAYLOAD = 256 * 1024 * 1024; // a Page.captureScreenshot / printToPDF answer can be tens of MB
 // 主开发 r2445 (lane lg-vault-file, the frame scrub's worker): what may WAIT for one client behind a frame scrubbed off the loop —
@@ -99,7 +100,7 @@ const VERSION_RETRY_MS = 5000;
  *  the close reason the grant's live connections get (verify r3 M3). */
 const REFUSE_TEXT = Object.freeze({ lease_gone: 'Lease Gone', browser_restarting: 'Browser Restarting', browser_stopped: 'Browser Stopped', server_shutdown: 'Server Shutting Down' });
 
-function create({ clientQueueMaxBytes = CLIENT_QUEUE_MAX_BYTES /* r2445 law 6: a suite's seam */, log = console, now = Date.now, versionRetryMs = VERSION_RETRY_MS, windowBoundMs = M.WINDOW_BOUND_MS, windowAnswerMs = FETCH_MS, loginFence: initLoginFence = null } = {}) {   // (lane chrome-157: a suite's world shortens THE WINDOW's bound)
+function create({ clientQueueMaxBytes = CLIENT_QUEUE_MAX_BYTES /* r2445 law 6: a suite's seam */, log = console, now = Date.now, versionRetryMs = VERSION_RETRY_MS, largePast = LARGE.LARGE_PAST /* a suite's seam */, windowBoundMs = M.WINDOW_BOUND_MS, windowAnswerMs = FETCH_MS, loginFence: initLoginFence = null } = {}) {   // (lane chrome-157: a suite's world shortens THE WINDOW's bound)
   /** lane chrome-157: the methods an unclassified refusal was said for in the journal, this RUN of this mediator (the hub makes
    *  ONE a run) — once a method, never per call; r2: at most UNCLASSIFIED_SAY of them, the rest counted (`unsaid`) */
   const unclassifiedSaid = new Set();
@@ -542,7 +543,9 @@ function create({ clientQueueMaxBytes = CLIENT_QUEUE_MAX_BYTES /* r2445 law 6: a
     conn.deliver = (ev) => deliverEvent(ev);
     up.on('message', (data) => {
       let msg = null;
-      try { msg = JSON.parse(String(data)); } catch { msg = null; }
+      // row B-54e3 (主开发 r15625 (a)): a large reply is read by its envelope alone (src/cdp-large-reply.js) and its text goes on as it came
+      const text = data.length > largePast ? String(data) : null, large = text === null ? null : LARGE.openLarge(text, (id) => conn.pending.get(id));
+      if (large) msg = large.msg; else { try { msg = JSON.parse(text === null ? String(data) : text); } catch { msg = null; } }
       if (!msg || typeof msg !== 'object') return;
       // the takeover's own calls (Runtime.terminateExecution): the browser's answer is the interruption's record, never the client's
       if (msg.id != null && conn.internal && conn.internal.has(msg.id)) {
@@ -604,7 +607,7 @@ function create({ clientQueueMaxBytes = CLIENT_QUEUE_MAX_BYTES /* r2445 law 6: a
             }
           }
           // lane chrome-157 (round 32, Q3): a fenced tab's frame tree, title and location are answered with the fill's, never the document's
-          if (lfNow && !msg.error && msg.result) {
+          if (lfNow && (LARGE.rowOf(pend.method) || {}).when === 'fenced' && !msg.error && msg.result) {   // (its two methods alone: a large reply of another is not opened)
             const fr = M.fencedReadResult(pend.method, pend.params || null, msg.result, lfNow.urlAtFill || '');
             if (fr && out.reply && typeof out.reply === 'object') out.reply = { ...out.reply, result: fr };
           }
@@ -621,7 +624,8 @@ function create({ clientQueueMaxBytes = CLIENT_QUEUE_MAX_BYTES /* r2445 law 6: a
           }
         }
         if (pend.split && placeGate && !msg.error && msg.result && typeof msg.result.targetId === 'string' && msg.result.targetId) { placeSplitReply({ g, ws, conn, sendOwn, sendClient }, pend, msg, out, msg.result.targetId); return; }   // B-f1b5
-        try { for (const ev of out.emit) sendClient(JSON.stringify(ev)); sendClient(JSON.stringify(out.reply), out.reply); } catch { /* gone */ }
+        const asItCame = large && out.reply === msg && !large.opened();
+        try { for (const ev of out.emit) sendClient(JSON.stringify(ev)); sendClient(asItCame ? text : JSON.stringify(out.reply), out.reply); } catch { /* gone */ }
         return;
       }
       if (msg.id != null) return; // a reply to nothing we forwarded
