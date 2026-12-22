@@ -423,7 +423,7 @@ export function boundMoveRowHtml({ bound = false, boundMove = 'ask' } = {}, t, e
       <label><input type="radio" name="pool-bound-mode" value="ask" ${allow ? '' : 'checked'}> ${esc(t('Ask me first'))}</label>
       <label><input type="radio" name="pool-bound-mode" value="allow" ${allow ? 'checked' : ''}> ${esc(t('Move without asking'))}</label>
     </div>
-    <div class="usage-note pool-bound-note">${esc(allow ? t('The pool moves a conversation by itself to another of its accounts with room, each move counted in the pool\'s hourly limit. It is ready there, and nothing is sent until you type.') : t('A card in For you asks each time before a conversation moves to another of the pool\'s accounts.'))}</div>
+    <div class="usage-note pool-bound-note">${esc(allow ? t('The pool moves a conversation by itself to another of its accounts with room, each move counted in the pool\'s hourly limit. With Auto-continue on, it goes on there by itself; otherwise nothing is sent until you type.') : t('A card in For you asks each time before a conversation moves to another of the pool\'s accounts.'))}</div>
   </div>`;
 }
 /** B-4373 unit C (主开发 r7362): WHICH PARTS «Members & placement…» DRAWS for a pool — `bound` is the hub's row (backend-caps

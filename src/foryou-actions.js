@@ -37,6 +37,8 @@
  *             DECISION_ENDS: allowed / denied / expired)
  *   answers   (B-1bdf unit 1) the DECLARED answer door of a held ask's buttons: the page POSTs {answer: once | always | deny} to
  *             `<answers><askId>` (a person-only route) — read by the client from the row, never a branch on its type
+ *   startsHere (r15234 M3) its answer may END the conversation's run and start it again: the page sends `here` with the answer —
+ *             whether it lists the conversation itself, so can start it (false: the hub does) — read off the row, never a branch on its type
  *   plainWords (B-1bdf, r7117) true ⇒ the item's words are drawn as PLAIN TEXT on every surface (the tray, the chat card, its band,
  *             the resolved rows, the For-you window) — no path or link in them is ever made pressable (a sign-in notice names a key
  *             file: no press may open it, a slip while a screen is shared is the mistake it guards)
@@ -195,7 +197,7 @@ const ROWS = Object.freeze([
   { type: 'pool-cross-provider', identity: 'askId', producer: 'src/server/usage-pool-engine.js', waits: false, answer: 'buttons', card: 'row', handled: true, chat: true, kind: 'approval', scope: 'conversation' },
   // B-4373 step 2 (主开发 r13915): a MEMBER-BOUND pool's conversation met its limit — «Move it to …?», asked each time by default: Allow once
   // (the person's own move: the mover's live road, the pressing page starts it there, nothing sent), Always for this pool, Deny (until the limit lifts)
-  { type: 'pool-bound-move', identity: 'askId', producer: 'src/server/usage-pool-engine.js', waits: false, answer: 'buttons', card: 'row', handled: true, chat: true, kind: 'approval', scope: 'conversation', answers: '/api/accounts/pool-bound/asks/' },   // B-4373 step 2 (r13915): the bound pool's at-limit card — its DECLARED answer door (a person's only), read off this row
+  { type: 'pool-bound-move', identity: 'askId', producer: 'src/server/usage-pool-engine.js', waits: false, answer: 'buttons', card: 'row', handled: true, chat: true, kind: 'approval', scope: 'conversation', answers: '/api/accounts/pool-bound/asks/', startsHere: true },   // B-4373 step 2 (r13915): the bound pool's at-limit card — its DECLARED answer door (a person's only), read off this row
   // B-ca30 unit 2 (主开发 r9427 fork (a), r9429): a TERMINAL conversation that keeps billing paid overage — its notice carries ONE press,
   // «Move now…», a person press only: the confirm says first (the hub plan), the hub judges it again, the PRESSING page restarts it in its
   // own terminal window. A terminal window has no chat card: the For-you row and window draw it. The person ✕ stays final for the episode
@@ -352,6 +354,9 @@ const STORED_WORDS_LEGACY = Object.freeze({
   'agent-update-stuck-title': Object.freeze({ left: '2.369.453', filedBy: 'src/server/device-upgrade-watch.js', key: '{machine}: its agent could not update ({from} → {to})' }),
   'agent-update-stuck-tried': Object.freeze({ left: '2.369.453', filedBy: 'src/server/device-upgrade-watch.js', key: 'VibeSpace tried 3 times to update the device agent on {machine} from {from} to {to}; it stayed at {from}.' }),
   'agent-update-stuck-step': Object.freeze({ left: '2.369.453', filedBy: 'src/server/device-upgrade-watch.js', key: "The one step: rerun the device's install command (Remote → {machine} → Pairing command). This item resolves itself when the device reports {to}." }),
+  // r15169 (b) (lane bl-scratch): the bound pool's at-limit card says both ends of Auto-continue now — the line a hub up to 2.369.456 filed stays
+  // drawable (`left` = the last release that stored it: it follows the release this lands after)
+  'pool-bound-allow-once': Object.freeze({ left: '2.369.456', filedBy: 'src/server/usage-pool-engine.js', key: 'Allow once moves it to {to} now. It is ready there, and nothing is sent until you type.' }),
   // B-1bdf unit 2a's follow (主开发 r9243 (3), lane card-door-in-chat): the sign-in card's words took a DASH for the colon after the kind
   // (the For-you store's belt masked the file word after «key:» in the stored text); the colon sentences stored on the items a hub up to
   // 2.369.447 filed stay drawable — their zh / ja rows kept; `left` names 2.369.447, the LAST release that stored them (主开发 r9552:

@@ -1677,16 +1677,27 @@ console.log('§7 r11718 U2: THE PRESS ON AN IDLE LIVE CONVERSATION — L1\'s ord
     } finally { await endOf(W1.proc); await endOf(C1.proc); }
   }
   {
-    // ㉑ r12010 F7 — THE ROAD THE HOLD DOES NOT CLOSE, PINNED: the hub's own writers (auto-resume's delivery, the goal and setting syncs, the
-    // pool's model set) do not read the hold; what closes that road for a live move today is that the harness whose wrapper states an end
-    // bound (the press's own precondition) states NO resume verb (auto-resume never fires on it). A harness stating BOTH is red here — its
-    // own leg (the hold in auto-resume's delivery) is owed before it may
-    const H0 = require(path.join(REPO, 'src/harnesses'));
+    // ㉑ r12010 F7, rewritten by round 425 (M4) — A HARNESS THAT STATES BOTH a wrapper end bound (a live move's precondition) and a resume verb
+    // (VibeSpace may continue it by itself) could be sent a message while a move holds its doors. So such a harness is named HERE, one by
+    // one, and each door of a continue reads the hold: the one queue at the continue's turn (askQueued), the core right before its delivery
+    // (notNow), the hub's one send (sendToSession). The first two are driven, each with its red, in test-bound-move-goes-on ④ and ⑬; the
+    // third is a line of server.js, read here. A harness stating both that is not named is red: its own legs come first. (The hub's other
+    // writers — the goal and setting syncs, the pool's model set — still do not read the hold.)
+    const HELD_ROADS = ['antigravity'];
+    const H0 = require(path.join(REPO, 'src/harnesses')), src = (f) => fs.readFileSync(path.join(REPO, f), 'utf8');
     const census = (list) => list.filter((h) => h && Number(h.wrapperEndBoundMs) > 0 && !!h.resume).map((h) => h.id);   // the resume verb: the descriptor's `resume` (harnesses resumeVerb)
-    const all = H0.list(), bound = all.filter((h) => h && Number(h.wrapperEndBoundMs) > 0).map((h) => h.id);
-    ok(bound.includes('antigravity') && census(all).length === 0, '㉑ F7: no harness states BOTH a wrapper end bound (a live move\'s precondition) and a resume verb (auto-resume\'s delivery does not read the hold)', { bound, both: census(all) });
+    const all = H0.list(), unnamed = (list) => census(list).filter((id) => !HELD_ROADS.includes(id));
+    ok(census(all).join() === HELD_ROADS.join() && unnamed(all).length === 0, '㉑ F7: the harnesses that state BOTH a wrapper end bound (a live move\'s precondition) and a resume verb are the ones named here', { both: census(all), named: HELD_ROADS });
     const planted = { ...all.find((h) => h && h.id === 'antigravity'), id: 'planted-both', resume: { verb: 'continue' } };
-    ok(census([...all, planted]).join() === 'planted-both', '㉑ F7 RED: a planted harness stating both is named by the census', census([...all, planted]));
+    ok(unnamed([...all, planted]).join() === 'planted-both', '㉑ F7 RED: a planted harness stating both, named nowhere, is told by the census', unnamed([...all, planted]));
+    const DOORS = [['the queue, at the continue\'s turn', 'src/server/usage-pool-engine.js', /function askQueued\(q, s\) \{/, "s._moveHold ? 'it is being moved to another account' : "],
+      ['the core, right before its delivery', 'src/server/auto-resume.js', /const notNow = \(\(\) => \{/, "if (session._moveHold) return 'being-moved';"],
+      ['the hub\'s one send', 'server.js', /sendToSession: \(id, s, text/, 'if (s._moveHold) return false; ']];
+    const reads = (text, at, line) => { const m = at.exec(text); return !!m && text.slice(m.index, m.index + 3000).includes(line); };   // the hold's line stands inside that door, not somewhere in its file
+    for (const [name, file, at, line] of DOORS) {
+      const text = src(file);
+      ok(reads(text, at, line) && !reads(text.replace(line, ''), at, line), `㉑ F7: ${name} reads the hold (RED: its line cut, the check says so)`, { file, found: at.test(text), holds: text.includes(line) });
+    }
   }
   for (const r of copiesCensus(MC.files, MC.dir, REPO, { minCopies: 5 })) ok(r.pass, r.name, r.detail);
 }

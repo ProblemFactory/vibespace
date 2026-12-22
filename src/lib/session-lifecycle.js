@@ -87,12 +87,15 @@ export function installSessionLifecycle(App, ctx = {}) {
    *  Round 313 R3 (主开发 r13962): a move that ENDED the CLI and was TAKEN BACK (`moved` false; the mover's `parts` say why, its restartOn is
    *  the account it stays on) is started again THERE, as the release's switcher does, with its words: «… It runs again there.»
    *  `goesOn` (r15151): the move owes the conversation its one automatic continue — a one-use key this page's create hands back (restartOf.goOn);
-   *  the hub sends it once the run named its conversation. Without it, as before: nothing is sent. */
-  _poolBoundRestart({ backend, backendSessionId, webuiId, restartOn, fromAccountName = '', toName = '', moved = true, parts = [], goesOn = null } = {}) {
+   *  the hub sends it once the run named its conversation. Without it, as before: nothing is sent. Round 425: a page with NO WINDOW of it (the card
+   *  pressed in For you) finds the STOPPED row by its conversation — the run the move ended is gone from the list by then — else `row`, the one it had
+   *  at the press (a list read in between may name neither). */
+  _poolBoundRestart({ backend, backendSessionId, webuiId, restartOn, fromAccountName = '', toName = '', moved = true, parts = [], goesOn = null, row = null } = {}) {
     if (!backendSessionId || !webuiId || !restartOn) return false;
     let win = null;
     for (const [wid, term] of this.sessions || []) if (term && term.sessionId === webuiId) { win = this.wm?.windows?.get(wid) || null; break; }
-    const live = (this.sidebar?._allSessions || []).find((s) => s.webuiId === webuiId) || null;
+    const rows = this.sidebar?._allSessions || [];
+    const live = rows.find((s) => s.webuiId === webuiId) || (goesOn && (rows.find((s) => !s.webuiId && (s.backend || 'claude') === backend && (s.backendSessionId || s.sessionId) === backendSessionId) || row)) || null;
     if (!win && !live) return false;
     const spec = (win && win._openSpec) || {};
     const name = this.sidebar?.getCustomName?.({ backend, backendSessionId }) || live?.name || spec.name || win?.title || t('Session');
@@ -102,13 +105,22 @@ export function installSessionLifecycle(App, ctx = {}) {
     this.resumeSession(backendSessionId, live?.cwd || spec.cwd || '', name, { mode: live?.webuiMode || 'chat', backend, backendSessionId, accountId: String(restartOn), winBounds, excludeWebuiId: webuiId, openAt: this._openStartNow(), ...(moved && goesOn ? { goOn: String(goesOn) } : {}),
       onCreateResult: (started) => {
         if (!moved) showToast(started ? `${said} ${t('It runs again there.')}` : `${said} ${t('It did not start again — resume it there.')}`, { type: 'error' });
-        else if (started && goesOn) showToast(t('Moved to {to} after reaching its limit on {from}. It goes on there by itself.', { to, from: String(fromAccountName || '') }));
+        else if (started && goesOn) showToast(t('Moved to {to}.', { to }));   // round 425: the conversation itself shows the rest
         else if (started) showToast(t('Moved to {to} after reaching its limit on {from}. It is ready there; nothing was sent.', { to, from: String(fromAccountName || '') }));
         else showToast(t('It is on {name} now, but it did not start again — resume it there.', { name: to }), { type: 'error' });
       } });
     this.sidebar?.refresh?.();
     return true;
   },   // B-c87d r673: the ONE fact { at, by } — the person's act now, else unhanded
+  /** Round 425: WHAT THIS PAGE HOLDS of conversation `key` («<backend>:<its id>») — its row, or its window's own recipe | null. The press on a move card
+   *  tells the hub whether there is one (user-todos-actions `here`): with none this page cannot start it, and the hub starts what the move owes */
+  _poolBoundRowOf(key) {
+    const is = (backend, id) => !!id && `${backend || 'claude'}:${id}` === key;
+    const row = (this.sidebar?._allSessions || []).find((s) => is(s.backend, s.backendSessionId || s.sessionId));
+    if (row) return row;
+    for (const wid of (this.sessions || new Map()).keys()) { const spec = this.wm?.windows?.get(wid)?._openSpec; if (spec && is(spec.backend, spec.backendSessionId)) return { cwd: spec.cwd || '', name: spec.name || '', webuiMode: spec.mode || 'chat' }; }
+    return null;
+  },
 
   createSession({ cwd, name, model, permission, extraArgs, resumeId, mode, syncId, effort, outputStyle, fileCheckpoints, autoResume, worktree, fork, hostId, keeperSid, backend = 'claude', backendSessionId, agentKind, agentRole, agentNickname, sourceKind, parentThreadId, initialMessage, initialCommand, forkAtUuid, forkTitle, taskId, taskIds, tools, extraTaskBinds, accountId, modelLock, lockModel, lockContext, poolPin, ephemeral = false, purpose = null, winBounds, recreateCwd = false, ignoreNoConvo = false, opencodePty = false, onCreateResult, onCreateEnd, browserProfileId, browserProfileOrigin, quiet = false, bulk = false, openAt: pressAt = null, restartOf = null, savedPicks = null, untouched = null }) {
     const openAt = openStart(this, { quiet, given: pressAt });   // B-c87d: the open began at the person's act — the press a road hands on (r558), else NOW; nobody on this page started it: the page's start

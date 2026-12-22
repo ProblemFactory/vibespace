@@ -1949,6 +1949,8 @@ function create({ dataDir, activeSessions, sendToSession, serverSetting, broadca
             if (putBack.gone() || activeSessions.get(id) !== session) return 'gone';
             if (armed.has(id)) return 're-armed';
             if (session._isStreaming || outlived(session, a2)) return 'its-own-turn';
+            if (session._moveHold) return 'being-moved';   // round 425: its doors are held while it moves to another account (src/server/conversation-move.js)
+            if (inMemoryOnly(a2) && session._turnPersonStop === true) return 'person-stop';   // round 425: a person's Stop while a landed move's own continue was on its way
             if (!enabledFor(session)) return 'switched-off';
             const i3 = identityFor(id, session) || ident2; if ((i3 ? i3.key : null) !== key2) return 'account-moved';
             return null;

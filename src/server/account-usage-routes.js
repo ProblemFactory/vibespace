@@ -778,14 +778,16 @@ app.post('/api/accounts/pool-cross/asks/:askId', (req, res) => {
 // itself). once / always: the move is the person's own (the mover's live road, the press's own actor — never counted: a person's press is not),
 // and its answer's `restartOn` names where THIS page's own switch-and-restart tail starts it (road (a): a resume); r15169 (b): with the
 // conversation's automatic continue on, `goesOn` (a one-use key the page's create hands back) says it goes on there by itself. always also
-// sets the pool's boundMove to 'allow'. deny: nothing moves; not asked again about that conversation until its limit lifts. {answer}
+// sets the pool's boundMove to 'allow'. deny: nothing moves; not asked again about that conversation until its limit lifts. {answer, here}:
+// `here` (round 425) = the pressing page has a row or a window of it, so it can start it; any other door ⇒ the HUB starts what the move owes, by
+// its own road (`byHub`, and no `restartOn`: no page starts it a second time)
 app.post('/api/accounts/pool-bound/asks/:askId', async (req, res) => {
   try {
     const who = require('../routes/vault.js').personVerdict(req);
     if (!who.ok) return res.status(who.status || 403).json({ ok: false, code: who.code || 'human_only', error: who.error || 'a person\'s press only' });
     if (typeof engine.answerBoundMoveAsk !== 'function') return res.status(503).json({ error: 'pool engine unavailable', code: 'no_engine' });
     const askId = String(req.params.askId || '');
-    const a0 = engine.answerBoundMoveAsk(askId, { answer: (req.body || {}).answer });
+    const a0 = engine.answerBoundMoveAsk(askId, { answer: (req.body || {}).answer, here: (req.body || {}).here === true });
     // (r13971 (2)) a press the POOL's own move answers («always» at a full account) WAITS for that move and replies what happened
     const a = a0 && a0.done ? await a0.done : a0;
     // (round 313 R6) a press the engine judged again and refused (the named account has no room, or the pool no longer lists it) answers
@@ -805,7 +807,7 @@ app.post('/api/accounts/pool-bound/asks/:askId', async (req, res) => {
     if (r && r.ok) { try { broadcastAll({ type: 'conversation-moved', backend: a.backend, id: String(a.conv).toLowerCase(), from: r.from, to: r.to }); } catch { } }
     // (round 313, the should) the reply names the conversation's LIVE id (its session's own), the card's id where none runs
     const live = activeSessions && typeof activeSessions.get === 'function' ? activeSessions.get(a.sid) : null;
-    res.status(r && r.ok ? 200 : 409).json({ ...(r || { ok: false, code: 'failed', said: 'The move did not happen.' }), state: r && r.ok ? 'moved' : 'not-moved', ...(goesOn ? { goesOn } : {}), backend: a.backend, backendSessionId: (live && live.backendSessionId) || a.conv, webuiId: a.sid, fromAccountName: a.fromAccountName, toName: a.toName });
+    res.status(r && r.ok ? 200 : 409).json({ ...(r || { ok: false, code: 'failed', said: 'The move did not happen.' }), state: r && r.ok ? 'moved' : 'not-moved', ...(goesOn ? { goesOn } : a.byHub ? { byHub: true, restartOn: null } : {}), backend: a.backend, backendSessionId: (live && live.backendSessionId) || a.conv, webuiId: a.sid, fromAccountName: a.fromAccountName, toName: a.toName });
   } catch (e) { res.status(500).json({ ok: false, code: 'failed', error: e.message }); }
 });
 // B-ca30 unit 2 (主开发 r9427 fork (a), r9429): THE PRESS on the terminal notice — a person press only (personVerdict: every bearer, an

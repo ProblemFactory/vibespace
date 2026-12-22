@@ -34,7 +34,9 @@ export async function setAutoResumeForAll(app, on) {
       // VibeSpace's own sessions only (a webui id: live, or stopped and kept) — never an archived one or a transcript the
       // walk merely found (turning those on would make a months-old conversation continue by itself when next resumed)
       if (!s.webuiId || (typeof sb.isArchived === 'function' && sb.isArchived(s))) continue;
-      if (!autoResumeCapsFor(s.backend || 'claude').supported) continue;   // no resume verb ⇒ nothing to turn on
+      const verb = autoResumeCapsFor(s.backend || 'claude');
+      if (!verb.supported) continue;   // no resume verb ⇒ nothing to turn on
+      if (on && verb.only === 'bound-move' && !(s.auth && s.auth.poolId)) continue;   // round 425: as the hub's own switchServes — a switch that serves its pool's move alone is turned on only where a pool holds the conversation (OFF goes to every one)
       const cfg = (sb.getSessionConfig && sb.getSessionConfig(s)) || {};
       if (cfg.autoResume === !!on) continue;
       pairs.push([s, { autoResume: !!on }]);   // a PATCH — setSessionConfigs writes it over the saved config

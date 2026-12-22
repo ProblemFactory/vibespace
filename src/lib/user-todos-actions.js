@@ -744,12 +744,13 @@ export function inboxModel(app) {
     // B-4373 step 2 (主开发 r13915): a declared door whose answer is a MOVE — a member-bound pool's card «Move it to …?» (its answer names
     // its `state`; the sign-in door's names its `outcome`): deny ⇒ nothing moves; a move that landed is started again by THIS page's own
     // tail (road (a): a resume on the account it landed on; `goesOn`: the hub continues it there); one that did not says the mover's own words (where it stands)
-    const moveAnswered = (r) => {
+    const moveAnswered = (r, row = null) => {
       if (r.ok && r.state === 'denied') { showToast(t('denied')); return true; }
       // r13970 (a) / r13971 (2): «Always», pressed when its named account had no room — the pool's own rule moved it elsewhere (its page is told by the hub; the reply came after the move)
       if (r.ok && r.state === 'pool-moved') { showToast((Array.isArray(r.parts) ? r.parts : []).map((x) => t(x.key, x.params || {})).join(' ')); return true; }
       if (r.ok) {
-        const started = r.live === true && r.restartOn ? app._poolBoundRestart?.({ backend: r.backend, backendSessionId: r.backendSessionId, webuiId: r.webuiId, restartOn: r.restartOn, fromAccountName: r.fromAccountName, toName: r.toName, goesOn: r.goesOn }) : false;
+        if (r.byHub) { showToast(t('Moved to {to}.', { to: String(r.toName || '') })); return true; }   // round 425: this page had no row and no window of it — the hub starts it there
+        const started = r.live === true && r.restartOn ? app._poolBoundRestart?.({ backend: r.backend, backendSessionId: r.backendSessionId, webuiId: r.webuiId, restartOn: r.restartOn, fromAccountName: r.fromAccountName, toName: r.toName, goesOn: r.goesOn, row }) : false;
         if (!started) showToast(t('Moved to {to}. Resume it there.', { to: String(r.toName || '') }));
         return true;
       }
@@ -765,8 +766,9 @@ export function inboxModel(app) {
       // B-1bdf unit 1 (lane bl-windows, 主开发 r6856): a row that DECLARES its answer door (src/foryou-actions.js `answers` — the
       // sign-in notice): the person's answer (a cookie route; a bearer is refused by name) — once (the agent's NEXT try passes) /
       // always (this conversation, a grants row) / deny (refused, no new card for the hour)
-      const r = await fetchJson(`${declaredDoor}${encodeURIComponent(rec.action.askId)}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ answer: answer === 'always' ? 'always' : answer === 'once' ? 'once' : 'deny' }) });
-      if (r && typeof r.state === 'string') return moveAnswered(r);   // B-4373 step 2: a move's answer (read off the answer, never the type)
+      const starts = FORYOU_ROW_OF[rec.action.type].startsHere === true, row = starts ? app._poolBoundRowOf?.(rec.sessionKey) || null : null;   // round 425: what THIS page can start after the move — read at the press (the move ends the run its row names)
+      const r = await fetchJson(`${declaredDoor}${encodeURIComponent(rec.action.askId)}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ answer: answer === 'always' ? 'always' : answer === 'once' ? 'once' : 'deny', ...(starts ? { here: !!row } : {}) }) });
+      if (r && typeof r.state === 'string') return moveAnswered(r, row);   // B-4373 step 2: a move's answer (read off the answer, never the type)
       if (r && r.ok) { showToast(r.outcome === 'always' ? t('Allowed for this conversation — take it back in its Properties, under What it may use') : r.outcome === 'once' ? t('Allowed once — the agent\'s next try goes through') : t('Refused — the agent is told on its next try')); return true; }
       showToast((r && r.code) === 'ask_restarted' ? t('VibeSpace restarted before you answered — the card is closed; the agent is asked again at its next try') : (r && r.code) === 'ask_unknown' ? t('That request is gone') : (r && r.error) || t('server unreachable'), { type: 'error' });
       return false;

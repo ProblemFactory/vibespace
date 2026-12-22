@@ -18991,13 +18991,14 @@ export default {
   "The message from {sender} did not run: clearing the running goal did not end in time. It reaches this conversation on its next turn.": "来自 {sender} 的消息没有运行：清除正在进行的目标没能及时结束。它会在这个对话的下一轮送达。",   // row B-60a0 U3 follow (主开发 r13973 J6, lane card-door-in-chat): a jump the receiver was told about did not run
   "A conversation of Pool \"{pool}\" reached its limit on {from}. Move it to {to}?": "号池「{pool}」的一个对话在 {from} 上达到额度上限。移到 {to} 吗？",   // lane bl-accounts B-4373 step 2 (主开发 r13915 / r13916: byte for byte)
   "Allow once moves it to {to} now. With Auto-continue on, it goes on there by itself; otherwise nothing is sent until you type.": "「允许一次」现在就把它移到 {to}。「自动继续」开着时，它会在那里自己继续；否则你输入之前不会发送任何内容。",   // r15169 (b)
+  "Allow once moves it to {to} now. It is ready there, and nothing is sent until you type.": "「允许一次」现在就把它移到 {to}。它在那里已就绪，你输入之前不会发送任何内容。",   // lane bl-accounts B-4373 step 2 (r13916); filed by no producer now (foryou-actions STORED_WORDS_LEGACY)
   "Always lets this pool move a conversation by itself when it reaches a limit, each move counted in the pool's hourly limit.": "「一直（这个池）」让这个号池以后在对话达到上限时自行把它移走，每次移动都计入号池每小时的上限。",   // lane bl-accounts B-4373 step 2 (r13916)
   "Deny keeps it on {from}, and you are not asked again about it until its limit lifts.": "「拒绝」让它留在 {from}，在额度恢复前不再询问。",   // lane bl-accounts B-4373 step 2 (r13916)
   "Moved to {to} after reaching its limit on {from}. It is ready there; nothing was sent.": "因在 {from} 上达到额度上限，已移到 {to}。它在那里已就绪，没有发送任何内容。",   // lane bl-accounts B-4373 step 2 (r13916: the line left in the conversation)
-  "Moved to {to} after reaching its limit on {from}. It goes on there by itself.": "因在 {from} 上达到额度上限，已移到 {to}。它会在那里自己继续。",   // r15151
+  "Moved to {to}.": "已移到 {to}。",   // round 425: the toast of a move that goes on by itself
   "Moved to {to}. Resume it there.": "已移到 {to}。请在那里恢复它。",   // lane bl-accounts B-4373 step 2 (no page started it)
   "When a conversation reaches its limit": "当对话达到额度上限时",   // lane bl-accounts B-4373 step 2 (the member-bound pool's row)
-  "The pool moves a conversation by itself to another of its accounts with room, each move counted in the pool's hourly limit. It is ready there, and nothing is sent until you type.": "号池会自行把对话移到池里另一个还有额度的账号，每次移动都计入号池每小时的上限。它在那里已就绪，你输入之前不会发送任何内容。",   // lane bl-accounts B-4373 step 2
+  "The pool moves a conversation by itself to another of its accounts with room, each move counted in the pool's hourly limit. With Auto-continue on, it goes on there by itself; otherwise nothing is sent until you type.": "号池会自行把对话移到池里另一个还有额度的账号，每次移动都计入号池每小时的上限。「自动继续」开着时，它会在那里自己继续；否则你输入之前不会发送任何内容。",   // lane bl-accounts B-4373 step 2; round 425 (r15234 M2)
   "A card in For you asks each time before a conversation moves to another of the pool's accounts.": "每次把对话移到池里另一个账号之前，都会在「待你处理」里用一张卡片问你。",   // lane bl-accounts B-4373 step 2
   "«When a conversation reaches its limit» was changed on another page — nothing was saved; the dialog opens again with the pool as it is now": "「当对话达到额度上限时」已在另一个页面被修改——没有保存任何内容；对话框会按池现在的状态重新打开",   // lane bl-accounts B-4373 step 2 (the stale dialog's toast names the row)
   // B-574d «browser-trace» (lane lg-store-writes, 主开发 r14078): a set-aside or a permanent delete whose ledger row did not land
