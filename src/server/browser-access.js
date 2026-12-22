@@ -78,7 +78,7 @@ function create({ hosts = null, env = () => ({}), homeDir = undefined, local = n
     if (!hostKnown(hostId)) throw named('unsupported-host', `${JSON.stringify(hostId)} is not a paired machine on this instance`);
     let dm;
     try { dm = await hosts.deviceBounded(hostId, connectMs); }
-    catch (e) { throw named('host_unavailable', `${hostId}: ${e && e.message}`); }
+    catch (e) { throw Object.assign(named('host_unavailable', `${hostId}: ${e && e.message}`), { unanswered: true }); }
     if (typeof dm.browserServe !== 'function') throw named('host_needs_daemon', `${hostId}: this machine's agent cannot serve a browser (no daemon, or one that predates browser-serve) — upgrade the agent on it`);
     return dm;
   }
@@ -96,8 +96,9 @@ function create({ hosts = null, env = () => ({}), homeDir = undefined, local = n
     else {
       const dm = await deviceOf(hostId);
       try { r = await dm.browserServe(action, params, { by }); }
-      // `mayRun` (主开发 r15909 (c)): the ask went out and no answer came — the machine may still be at it
-      catch (e) { throw Object.assign(named(e && (e.code === 'host_needs_daemon' || e.code === 'builds_unsupported' || e.code === 'remove_unsupported' || e.code === 'stop_facts_unsupported' || e.code === 'owner_unsupported') ? e.code : 'host_unavailable', `${hostId}: ${e && e.message}`), e && !e.stage && (e.code === 'request-timeout' || e.code === 'link_lost') ? { mayRun: true } : {}); } // lane browser-admin 2a: an agent too old to list builds says so by name
+      // `mayRun` (主开发 r15909 (c)): the ask went out and no answer came — the machine may still be at it (whatever was asked; a removal alone
+      // reads it: src/server/browser-keeper.js removeOnMachine). `unanswered` (r15943 (a)): it is this MACHINE that gave no answer, never this side's list of them
+      catch (e) { throw Object.assign(named(e && (e.code === 'host_needs_daemon' || e.code === 'builds_unsupported' || e.code === 'remove_unsupported' || e.code === 'stop_facts_unsupported' || e.code === 'owner_unsupported') ? e.code : 'host_unavailable', `${hostId}: ${e && e.message}`), e && !e.stage && (e.code === 'request-timeout' || e.code === 'link_lost') ? { mayRun: true } : {}, { unanswered: true }); } // lane browser-admin 2a: an agent too old to list builds says so by name
     }
     // lane remote-profile-start: a machine's refusal keeps its ONE step (`{code, command, shell}`) for whoever says it
     // r13949 (round 310 point 3): a machine's refusal words are MASKED here, the hub's one door — an agent that predates the masked reply

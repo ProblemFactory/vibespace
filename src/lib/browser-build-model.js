@@ -470,7 +470,7 @@ export function buildRefusalWords(r, t, { label: doorLabel = '' } = {}) {   // r
  *  engine refusal (an engine plugin's own error quoted — B-a470). '' = a code whose server sentence carries what only the server
  *  knows (a launch failure: what failed and why): the door says that sentence after its own lead. */
 export const RESTART_HUMAN_CODES = Object.freeze(['browsing_yourself', 'profile_locked', 'browser_unstable', 'backend_unavailable', 'not_ours']);
-export function restartRefusalWords(r, { label = '', machine = '', human = null } = {}, t) {
+export function restartRefusalWords(r, { label = '', machine = '', human = null, step = null } = {}, t) {   // `step`: the one command where no browser can run on its machine (src/lib/browser-new-profile-model.js machineStepWords: this file imports nothing)
   const code = String((r && r.code) || '');
   if (!code) return '';
   const facts = { label: String(label || ''), act: 'restart', ...(Number.isInteger(r.holderPid) ? { pid: r.holderPid } : {}), ...(r.endable === true ? { endable: true } : {}), ...(r.mine === true ? { mine: true } : {}) };
@@ -480,12 +480,14 @@ export function restartRefusalWords(r, { label = '', machine = '', human = null 
   if (code === 'shared') return t(i18nKey("This profile's browser is shared with other conversations — restarting it would close their tabs too. Stop it from the Agent browser panel if that is what you want."));
   if (code === 'browser_released') return t(i18nKey('That browser has not started yet — there is nothing to restart.'));
   if (code === 'not-found') return t(i18nKey('That browser is not there any more — there is nothing to restart.'));
+  if ((code === 'browser_cli_missing' || code === 'browser_missing') && step && step.command) return `${step.note} ${step.command}`;
   return buildRefusalWords(r, t, { label }) || machineRefusalWords(r, { machine }, t);
 }
 /** WHAT KEPT A PRESS FROM A PROFILE ON A PAIRED MACHINE, BY ITS CODE — THE ONE TABLE of the four presses (主开发 r15909 (b)): a Stop, a Restart,
  *  a Delete and «Use it here». The machine is the one the hub's answer names (`host`), or the row's own (`machine`). `left`: the profile
  *  is deleted here and only its folder there stayed ⇒ the reason alone, never «press again» (its row is gone). '' = a code this table
- *  does not know, or no machine to name: the door says the server's sentence. PURE. */
+ *  does not know, or no machine to name: the door says the server's sentence. «Did not answer» is said only of a machine the ANSWER names (主开发
+ *  r15943 (a)): the same code without one is this side's trouble (its list of machines not read), and the server's sentence says it. PURE. */
 export function machineRefusalWords(e, { machine = '', left = false } = {}, t) {
   const at = String((e && e.host) || machine || ''), code = String((e && e.code) || '');
   if (!at) return '';
@@ -502,7 +504,11 @@ export function machineRefusalWords(e, { machine = '', left = false } = {}, t) {
     case 'profile_busy': return t(i18nKey('another act on this profile is on its way on {machine}; press again in a moment'), { machine: at });
     case 'browser_unread': return t(i18nKey('{machine} could not say whether a browser runs on this profile; press again in a moment'), { machine: at });
     case 'owner_unwritable': return t(i18nKey('{machine} could not write down that this VibeSpace uses the profile now; nothing was started'), { machine: at });
-    case 'host_unavailable': return t(i18nKey('{machine} did not answer; look at this row again before you press once more'), { machine: at });
+    case 'host_unavailable': return e.host ? t(i18nKey('{machine} did not answer; look at this row again before you press once more'), { machine: at }) : '';
+    // whose it is by now (a Restart met it: its row offers the press from then on)
+    case 'another_hub': return t(i18nKey('another VibeSpace uses this profile on {machine} now; to take it over, press “Use it here” on its row in the Agent browser panel'), { machine: at });
+    case 'owner_unknown': return t(i18nKey('a browser runs on this profile on {machine}, and nothing there says which VibeSpace started it; to take it over, press “Use it here” on its row in the Agent browser panel'), { machine: at });
+    case 'owner_unreadable': return t(i18nKey('{machine} could not read which VibeSpace this profile belongs to; to take it over, press “Use it here” on its row in the Agent browser panel'), { machine: at });
     case 'hub_unnamed': return hubUnnamedWords(String((e && e.hubState) || ''), at, t);   // this side's cause: the keeper says which of its states stands
     default: return '';
   }
@@ -512,6 +518,7 @@ function hubUnnamedWords(state, machine, t) {
   if (!state) return '';
   if (state === 'asked') return t(i18nKey('{machine} keeps which VibeSpace this profile belongs to, and this one does not know yet whether it moved here or is a copy; answer that in For you, then press again'), { machine });
   if (state === 'unfiled') return t(i18nKey('{machine} keeps which VibeSpace this profile belongs to, and this one does not know yet whether it moved here or is a copy; the question could not be put in For you yet, and VibeSpace puts it there again by itself'), { machine });
+  if (state === 'unsettled') return t(i18nKey('{machine} keeps which VibeSpace this profile belongs to, and this one could not read its own place; restart VibeSpace, then press again'), { machine });   // 主开发 r15943 (f)
   if (state === 'reading') return t(i18nKey('{machine} keeps which VibeSpace this profile belongs to, and this one is still reading its own place; press again in a moment'), { machine });
   return t(i18nKey('{machine} keeps which VibeSpace this profile belongs to, and this one could not read or write its own mark; restart VibeSpace, then press again'), { machine });
 }

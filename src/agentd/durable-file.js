@@ -53,9 +53,11 @@ function sayOnce(key, line, log) {
  *  `strict` (B-bcb8's save unit: a PERSON's file, never a record): a sync that FAILS (syncRefusal «failed») is a failed write too —
  *  the temp removed, thrown (marked `syncFailed`), the old file standing; one the file system does not offer still lands, said.
  *  `gid` (the same unit): the temp given the standing file's group before its rename (a group not kept is a refused write).
+ *  `anew` (row B-456e, 主开发 r15943): the name is taken only where NONE STANDS, in one step (a hard link; an exclusive copy where the file
+ *  system has none): one that stands is never written over — thrown, marked `stands`, the temp removed.
  *  `unchanged` (the same unit): asked just before the rename — false (another save landed meanwhile) removes the temp and throws,
  *  marked `changed`, the file left as the other save made it. */
-function writeDurable({ fs = nodeFs, file, tmp, data, mode = null, chmod = null, gid = null, log = null, what = null, strict = false, unchanged = null } = {}) {
+function writeDurable({ fs = nodeFs, file, tmp, data, mode = null, chmod = null, gid = null, log = null, what = null, strict = false, unchanged = null, anew = false } = {}) {
   if (!file) throw new Error('durable-file: a file is required');
   const temp = tmp || file + '.' + process.pid + '.tmp';
   try { fs.unlinkSync(temp); } catch { /* no stale temp */ }
@@ -70,7 +72,11 @@ function writeDurable({ fs = nodeFs, file, tmp, data, mode = null, chmod = null,
   } catch (e) { failure = e; }
   try { fs.closeSync(fd); } catch (e) { failure = failure || e; }
   if (!failure) {
-    try { if (gid != null) fs.chownSync(temp, -1, gid); if (chmod != null) fs.chmodSync(temp, chmod); if (typeof unchanged === 'function' && !unchanged()) throw Object.assign(new Error(`${what || nodePath.basename(file)} changed while this save was on its way`), { changed: true }); fs.renameSync(temp, file); } catch (e) { failure = e; }
+    try { if (gid != null) fs.chownSync(temp, -1, gid); if (chmod != null) fs.chmodSync(temp, chmod); if (typeof unchanged === 'function' && !unchanged()) throw Object.assign(new Error(`${what || nodePath.basename(file)} changed while this save was on its way`), { changed: true }); if (!anew) fs.renameSync(temp, file); } catch (e) { failure = e; }
+    if (anew && !failure) {
+      try { fs.linkSync(temp, file); } catch (e) { if (e && e.code === 'EEXIST') failure = Object.assign(e, { stands: true }); else try { fs.copyFileSync(temp, file, nodeFs.constants.COPYFILE_EXCL); } catch (e2) { failure = e2 && e2.code === 'EEXIST' ? Object.assign(e2, { stands: true }) : e2; } }
+      if (!failure) try { fs.unlinkSync(temp); } catch { /* its name is taken; what is left is a second name of it */ }
+    }
   }
   if (failure) { try { fs.unlinkSync(temp); } catch { /* already gone */ } throw failure; }
   return { synced };

@@ -924,7 +924,7 @@ async function act(url, init, what, wordsOf = null) {
   return r;
 }
 /** B-53df: a profile row's Restart refusal in the device's words (PURE restartRefusalWords by its code). */
-const restartWordsOf = (row) => (r) => restartRefusalWords(r, { label: String((row && (row.label || row.id)) || ''), machine: hostOf(row), human: humanRefusalText }, t);
+const restartWordsOf = (row) => (r) => restartRefusalWords(r, { label: String((row && (row.label || row.id)) || ''), machine: hostOf(row), human: humanRefusalText, step: machineStepWords(r && r.step, { machine: hostOf(row), t }) }, t);
 /** row B-456e (主开发 r15909 (b)): what a paired machine refused, for a row's Stop and its Delete — the one table's words. */
 const hostOf = (row) => String((row && row.host) || '');
 const machineWordsOf = (row) => (r) => machineRefusalWords(r, { machine: hostOf(row) }, t);

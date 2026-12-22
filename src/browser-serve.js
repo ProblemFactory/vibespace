@@ -326,7 +326,7 @@ function takeTurn(bs, id, key, alone) {
   return () => { if (--t.n === 0) turns.delete(id); };
 }
 /** THE ONE WRITE of that file (an owner, or the word of a folder a failed start made): on disk when it returns, through the device's door. */
-function writeOwner(bs, dir, doc) { writeDurable({ file: ownerFileOf(dir), data: JSON.stringify(doc), mode: 0o600, what: 'the owner of a browser profile', log: (l) => ownerSay(bs, l) }); }
+function writeOwner(bs, dir, doc, { anew = false } = {}) { writeDurable({ file: ownerFileOf(dir), data: JSON.stringify(doc), mode: 0o600, anew, what: 'the owner of a browser profile', log: (l) => ownerSay(bs, l) }); }
 /** A start's owner, WRITTEN last before the launch: read again here, then this hub's id, the time and its computer's name under the
  *  file's name after one sync → null, or the refusal (nothing launched). */
 function noteOwner(bs, dir, own, hubName, had) {
@@ -529,31 +529,43 @@ async function inTurn(bs, op, place, params, own) {
     return op === 'start' && !r.ok ? await startFailed(bs, place, own, r) : r;
   } finally { done(); }
 }
-/** How often a removal reads what is left in the folder before it says that files go on appearing in it. */
-const REMOVE_ROUNDS = 5;
-/** A PROFILE'S FOLDER GOES, WHOSE IT IS STRICTLY LAST (row B-456e, 主开发 r15909 (a)) → null once it is gone, or the refusal. The folder is
- *  listed AGAIN before the owner's file is taken, and that file goes alone; the folder itself is removed only EMPTY, never with what is in it.
- *  A file that appeared between those two steps stops that: the owner is written back (unless another VibeSpace's stands there by then: the
- *  next look refuses by its name) and the folder is read once more. Whatever stops it, content that stays still names its owner. */
+/** How often a removal reads what is left in the folder before it gives up, and the wait before it reads again. */
+const REMOVE_ROUNDS = 5, REMOVE_WAIT_MS = 100;
+/** Why an emptied folder may not go right now (what a removal of a tree asks again about): the next round asks once more. */
+const FOLDER_BUSY = Object.freeze(['ENOTEMPTY', 'EEXIST', 'EBUSY', 'EPERM', 'EMFILE', 'ENFILE']);
+/** A PROFILE'S FOLDER GOES, WHOSE IT IS STRICTLY LAST (row B-456e, 主开发 r15909 (a) / r15943) → null once it is gone, or the refusal. The folder
+ *  is listed AGAIN before the owner's file is taken, and that file goes alone; the folder itself is removed only EMPTY, never with what is in it.
+ *  A file that appeared between those two steps, or a folder that is busy, stops that: the owner is written back, only where none stands (another
+ *  VibeSpace's is never written over: the next look refuses by its name), and the folder is read once more after a short wait. Whatever stops
+ *  it, content that stays still names its owner — but where the write back itself fails, said in this agent's log. Names are read as BYTES: one
+ *  that is no text is still the name of a file. */
 async function removeFolder(bs, dir, own) {
-  let some = false;
-  const rest = async () => { try { return (await fs.promises.readdir(dir)).filter((n) => n !== OWNER_FILE); } catch (e) { if (e && e.code === 'ENOENT') return []; throw e; } };
-  const take = async (n) => { const f = path.join(dir, n); const no = own.refused(some ? 'part of its folder was deleted before that' : undefined); if (no) return no; await fs.promises.rm(f, { recursive: true, force: true, maxRetries: 2 }); some = true; return null; };
-  for (let round = 1, list = await rest(); round <= REMOVE_ROUNDS; round++) {
+  let some = false, stopped = null; const tried = new Set();
+  const rest = async () => { try { return (await fs.promises.readdir(dir, { encoding: 'buffer' })).filter((n) => String(n) !== OWNER_FILE); } catch (e) { if (e && e.code === 'ENOENT') return []; throw e; } };
+  const at = (n) => (Buffer.from(String(n)).equals(Buffer.from(n)) ? path.join(dir, String(n)) : Buffer.concat([Buffer.from(dir + path.sep), n]));
+  const take = async (n) => { const f = at(n); const no = own.refused(some ? 'part of its folder was deleted before that' : undefined); if (no) return no; await fs.promises.rm(f, { recursive: true, force: true, maxRetries: 2 }); some = true; tried.add(Buffer.from(n).toString('hex')); return null; };
+  for (let round = 1, list = await rest(); ; round++) {
     for (const n of list) { const no = await take(n); if (no) return no; }
-    list = await rest();
-    if (list.length) continue;
-    const was = ownerOf(dir), no = await take(OWNER_FILE);
-    if (no) return no;
-    try { await fs.promises.rmdir(dir); return null; }
-    catch (e) {
-      if (e && e.code === 'ENOENT') return null;
-      if (was.state === 'named' && ownerOf(dir).state === 'none') writeOwner(bs, dir, { hub: was.hub, at: was.at, name: was.name });
-      if (!e || (e.code !== 'ENOTEMPTY' && e.code !== 'EEXIST')) throw e;
+    list = await rest(); stopped = null;
+    if (!list.length) {
+      const was = ownerOf(dir), no = await take(OWNER_FILE);
+      if (no) return no;
+      try { await fs.promises.rmdir(dir); return null; }
+      catch (e) {
+        if (e && e.code === 'ENOENT') return null;
+        stopped = e;
+        if (was.state === 'named') try { writeOwner(bs, dir, { hub: was.hub, at: was.at, name: was.name }, { anew: true }); }
+        catch (w) { if (!w || (w.stands !== true && w.code !== 'ENOENT')) { ownerSay(bs, `${path.basename(dir)}: its folder was not removed, and whose it is could not be written back (${(w && w.code) || 'error'}) — what stands there names no VibeSpace`); throw e; } }
+        if (!FOLDER_BUSY.includes(e && e.code)) throw e;
+      }
       list = await rest();
     }
+    if (round >= REMOVE_ROUNDS) {
+      if (!list.length && stopped) throw stopped;
+      throw new Error(list.length && list.every((n) => tried.has(Buffer.from(n).toString('hex'))) ? 'some of its files stand there again each time they are removed' : 'files go on appearing in it');
+    }
+    await sleep(REMOVE_WAIT_MS);
   }
-  throw new Error('files go on appearing in it');
 }
 /** One op, its owner already asked at the door above; `own.refused()` is asked AGAIN right before what cannot be taken back, `own.meets()`
  *  before a browser that already runs is joined, closed or handed out. */

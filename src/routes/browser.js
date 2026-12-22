@@ -990,7 +990,7 @@ router.post('/api/browser/attach', async (req, res) => {
     const r = await k.attach({ profile: req.body?.profile, browserKey: f.browserKey, sessionId: f.sessionId, taskIds: f.taskIds, groupsUnreadable: f.groupsUnreadable, alias: req.body?.alias, by: 'user' });
     const set = k.setFor(f.browserKey);
     if (r.created) noteChange(f, { kind: 'browser-profile', was, now: spellSet(set), handles: set.handles.map((h) => h.handle) });
-    res.json({ ...attachAnswer(r), attachments: set.attachments, handles: set.handles, defaultId: set.defaultId });
+    const a = attachAnswer(r); res.json({ ...a, ...(a.browser ? { browser: browserFor(req, a.browser) } : {}), attachments: set.attachments, handles: set.handles, defaultId: set.defaultId });
   } catch (e) { fail(res, e); }
 });
 router.post('/api/browser/detach', (req, res) => {
@@ -1415,7 +1415,7 @@ router.post('/api/browser/switch', async (req, res) => {
     if (!p) return res.status(404).json({ error: `no profile ${req.body?.profile || ''}`, code: 'not-found' });
     const r = await k.switchBackend({ profileId: p.id, target: req.body?.provider, by: { kind: 'user' }, browserKey: f ? f.browserKey : null, sessionId: f ? f.sessionId : null, confirmDowngrade: req.body?.confirmDowngrade === true, makeDefault: req.body?.makeDefault === true });
     if (r.mode === 'proposal') return res.json({ ...r, filed: fileProposal(f, r, { by: 'user' }) });
-    res.json(r);
+    res.json({ ...r, browser: browserFor(req, r.browser) });   // 主开发 r15943 (e): as every road that hands a record to an asker who may not be the person
   } catch (e) { fail(res, e); }
 });
 // ── lane browser-propose step 3: THE PROPOSAL — the USER's Approve / Reject (owner-only: an agent's bearer is refused by

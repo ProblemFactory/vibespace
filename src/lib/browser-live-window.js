@@ -1485,7 +1485,7 @@ function createLiveView(app, winInfo, { sessionId, profileId, human = null, take
     const r = startSaid(await fetchJson(`/api/browser/session/${encodeURIComponent(sessionId)}/restart`, { method: 'POST', body: JSON.stringify({ ref }), headers: { 'Content-Type': 'application/json' } }), t);
     st.restarting = false; renderDialog();
     if (r?.error && PROXY_REFUSALS.includes(r.code)) sayProxyRefusal(r, t('Could not restart the browser'));   // B-7aef: a proxy's refusal with its press
-    else if (r?.error) showToast(t('Could not restart the browser: {why}', { why: restartRefusalWords(r, { label: String((st.target && st.target.label) || ''), human: humanRefusalText }, t) || String(r.error) }), { type: 'error' });
+    else if (r?.error) showToast(t('Could not restart the browser: {why}', { why: restartRefusalWords(r, { label: String((st.target && st.target.label) || ''), human: humanRefusalText, step: machineStepWords(r.step, { t }) }, t) || String(r.error) }), { type: 'error' });
     else showToast(r && r.restarted ? t('The browser was restarted — its tabs open fresh') : t('The browser was stopped — the agent’s next browser command starts it fresh'), { duration: 4000 });
   }
   const renderViewers = () => { viewersEl.textContent = t('{n} viewer(s)', { n: st.viewers || 1 }); viewersEl.title = t('Windows watching this browser right now (on every client)'); };

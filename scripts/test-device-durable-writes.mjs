@@ -89,6 +89,18 @@ console.log('② a record\'s refused sync is said and the record lands');
   let threw = null; try { DF.writeDurable({ fs: s5.f, file: F2, tmp: F2 + '.t5', data: 'five', mode: 0o600, log: () => { } }); } catch (e) { threw = e && e.code; }
   ok(threw === 'ENOSPC' && fs.readFileSync(F2, 'utf8') === 'four' && !fs.existsSync(F2 + '.t5'), 'a WRITE that fails throws (the caller\'s own catch and words): its temp removed, the record as it was', { threw });
 }
+console.log('②b a name taken only where none stands (`anew`: 主开发 r15943 (c), lane bl-design)');
+{
+  const dir = path.join(DOOR, 'anew'); fs.mkdirSync(dir);
+  const one = (D, name, { theirs = null, noLinks = false } = {}) => { const file = path.join(dir, name), tmp = `${file}.t`, s = spyFs(); if (noLinks) s.f.linkSync = () => { throw Object.assign(new Error('EPERM: placed by the suite'), { code: 'EPERM' }); };
+    const sync = s.f.fsyncSync; s.f.fsyncSync = (fd) => { sync(fd); if (theirs !== null) fs.writeFileSync(file, theirs); };   // the other's file lands after ours was written, before it takes its name
+    let threw = null; try { D.writeDurable({ fs: s.f, file, tmp, data: 'ours', mode: 0o600, anew: true, log: () => { } }); } catch (e) { threw = { code: e.code, stands: e.stands === true }; } return { threw, text: fs.readFileSync(file, 'utf8'), left: fs.existsSync(tmp), mode: fs.statSync(file).mode & 0o777 }; };
+  const free = one(DF, 'free'), met = one(DF, 'met', { theirs: 'theirs' }), free2 = one(DF, 'free-no-links', { noLinks: true }), met2 = one(DF, 'met-no-links', { theirs: 'theirs', noLinks: true });
+  ok([free, free2].every((x) => x.threw === null && x.text === 'ours' && !x.left && x.mode === 0o600), 'none stands: the name is taken, whole, at its mode, no temp left — by a link, and by an exclusive copy where the file system has none', { free, free2 });
+  ok([met, met2].every((x) => x.threw && x.threw.code === 'EEXIST' && x.threw.stands && x.text === 'theirs' && !x.left), 'one that lands in that moment is never written over: thrown, marked as standing, the temp gone', { met, met2 });
+  const DR = MUT.load(DF_REL, anchored(DF_SRC, 'if (!anew) fs.renameSync(temp, file); }', 'fs.renameSync(temp, file); anew = false; }', 'the name taken by a rename'), 'df-anew-red'), red = one(DR, 'met-red', { theirs: 'theirs' });
+  ok(red.threw === null && red.text === 'ours', 'RED CONTROL (the name taken by a rename): the other\'s file is gone', red);
+}
 console.log('③ a refused sync\'s two classes (PURE)');
 {
   const T = [['EIO', 'failed'], ['ENOSPC', 'failed'], ['EDQUOT', 'failed'], ['EROFS', 'failed'], ['EBADF', 'failed'], ['', 'failed'], [null, 'failed'], ['ENOTSUP', 'not-offered'], ['EOPNOTSUPP', 'not-offered'], ['ENOSYS', 'not-offered'], ['EINVAL', 'not-offered'], ['EISDIR', 'not-offered']];   // EISDIR: Windows' «no flush on this volume» through libuv

@@ -660,6 +660,9 @@ function create({ refusedTellMs = 3000 /* row B-ae8c r12523 (a): a refusal's tel
       throw e;
     });
   }
+  /** 主开发 r15943 (a): A REFUSAL NAMES THE MACHINE THAT REFUSED, or that gave no answer. «Not available» for another cause (this side cannot
+   *  read its list of machines, the way to a started browser did not open) names none: the page then says the server's own sentence. */
+  const ofMachine = (e, host) => (e && e.code === 'host_unavailable' && e.unanswered !== true ? {} : { host });
   async function machineForward(profileId, host, port, opts) {
     if (heldOnMachine(profileId)) throw remoteHeldAsk('a forward');
     return opts === undefined ? acc().forwardCdp(host, port) : acc().forwardCdp(host, port, opts);
@@ -3750,7 +3753,7 @@ function create({ refusedTellMs = 3000 /* row B-ae8c r12523 (a): a refusal's tel
     for (let n = 0; ; n++) try { const r = await machineCall(p.host, 'remove', { profileId: p.id }); log.log?.(`[browser] profile ${p.id}: its folder on ${p.host} ${r.removed ? 'deleted' : 'was already gone'} (${r.dir || where})`); return { host: p.host, removed: !!r.removed, dir: r.dir || where, left: null }; }
     catch (e) { if (e && e.code === 'profile_busy' && n < MOVING_ASKS) { if (n === 0) log.log?.(`[browser] profile ${p.id}: another act on it is on its way on ${p.host}, so its folder there is not deleted yet — asked again, at most ${MOVING_ASKS} times`); await sleep(breakSettleMs); continue; }   // row B-456e: another act on that profile is on its way there; its record is gone here, so nobody asks later: asked again now, at most so often
       const late = !!(e && e.mayRun);   // 主开发 r15909 (c): asked, and no answer in time (or its link fell meanwhile) — the machine may still be deleting it, so «was left there» is not known
-      const left = late ? `whether its folder ${where} on ${p.host} is gone is not known: the machine had not answered when VibeSpace stopped waiting, and may still be deleting it` : `its folder ${where} on ${p.host} was left there (${e && e.code === 'profile_busy' ? 'another act on that profile was on its way there each time it was asked' : e && e.message})`; log.warn?.(`[browser] profile ${p.id}: ${left}`); return { host: p.host, removed: false, dir: where, code: late ? 'remove_unanswered' : (e && e.code) || 'remove_failed', left }; }
+      const left = late ? `whether its folder ${where} on ${p.host} is gone is not known: the machine had not answered when VibeSpace stopped waiting, and may still be deleting it` : `its folder ${where} on ${p.host} was left there (${e && e.code === 'profile_busy' ? 'another act on that profile was on its way there each time it was asked' : e && e.message})`; log.warn?.(`[browser] profile ${p.id}: ${left}`); return { host: p.host, removed: false, dir: where, code: late ? 'remove_unanswered' : !e || !e.code || !ofMachine(e, p.host).host ? 'remove_failed' : e.code, left }; }
   }
   /** P5: the editable fields of a record — `record` (the per-profile screencast
    *  opt-in, D7), `label` (validated like a create: free text, unique, never a
@@ -7647,7 +7650,7 @@ function create({ refusedTellMs = 3000 /* row B-ae8c r12523 (a): a refusal's tel
    *  would hand over the other's browser, so it is not asked. An older agent answers whether the folder is there too. */
   async function asksFirst(p) {
     const copy = unprovenCopy(reg.browsers[p.id]);
-    let st; try { st = await machineCall(p.host, 'status', { profileId: p.id }); } catch (e) { throw namedError((e && e.code) || 'host_unavailable', `${p.host}: ${(e && e.message) || 'the machine could not be asked'}`); }
+    let st; try { st = await machineCall(p.host, 'status', { profileId: p.id }); } catch (e) { throw namedError((e && e.code) || 'host_unavailable', `${p.host}: ${(e && e.message) || 'the machine could not be asked'}`, ofMachine(e, p.host)); }
     if (st.exists === false || (st.owner && (st.owner.state === 'mine' || st.owner.made === true))) { copyRefused.delete(p.id); return; }
     if (!copy && st.owner) return;
     if (!copy) throw namedError('another_hub', `${p.host} said before that this browser profile is not this VibeSpace's there, and its agent does not keep whose a profile is now — nothing was started; VibeSpace updates it by itself when the machine next connects, and after that ${USE_HERE}`);
@@ -7668,7 +7671,7 @@ function create({ refusedTellMs = 3000 /* row B-ae8c r12523 (a): a refusal's tel
     if (unsettledPaired(p)) throw namedError('browser_held', unsettledWords(p, 'taken over'));
     const cur = reg.browsers[profileId];
     if (cur && cur.held && !takeable(cur)) throw namedError('browser_held', B.heldRefusalText(p.label, 'taken over', heldWordsOf(cur)));
-    let st; try { st = await machineCall(p.host, 'status', { profileId }, { person: true }); } catch (e) { throw namedError((e && e.code) || 'host_unavailable', `${p.host}: ${(e && e.message) || 'the machine could not be asked'}`); }
+    let st; try { st = await machineCall(p.host, 'status', { profileId }, { person: true }); } catch (e) { throw namedError((e && e.code) || 'host_unavailable', `${p.host}: ${(e && e.message) || 'the machine could not be asked'}`, ofMachine(e, p.host)); }
     if (!st.owner) throw namedError('owner_unsupported', `${p.host}'s agent does not keep whose a browser profile is yet: VibeSpace updates it by itself when the machine next connects — press again after that`);
     if (st.unread && st.step) throw Object.assign(namedError(String(st.step.code), `${p.host}: ${require('../browser-serve.js').NO_TOOL}`), { step: { ...st.step, machine: p.host } });   // no browser tool there: nobody can answer, now or in a moment — the words and the one command its start has
     if (st.unread) throw namedError('browser_unread', `${p.host}: whether a browser runs on this profile could not be read — nothing was done; ask again in a moment`);
@@ -7701,7 +7704,7 @@ function create({ refusedTellMs = 3000 /* row B-ae8c r12523 (a): a refusal's tel
   const breakAsks = new Map();   // profileId → {timer, again}
   const breakAskedAt = new Map();   // profileId → when an ask after a break last changed nothing
   const STOP_REFUSED = Object.freeze(['profile_busy', 'browser_unread', 'hub_unnamed']);   // a machine's refusal of a stop by name: the browser runs on
-  const idleRefusedAt = new Map();   // profileId → when its machine last refused a stop of the tick's own (the idle clock's, or the unused rule's) by name: asked again fifteen settles later, never at every tick
+  const idleRefusedAt = new Map();   // profileId → {at, code}: when its machine last refused a stop of the tick's own (the idle clock's, or the unused rule's), and by which name: asked again fifteen settles later, never at every tick
   const MOVING_ASKS = 3;   // a press on its way there has closed the browser and not written its owner yet: asked again, at most so often
   const remoteRuns = (rec) => !!rec && reg.browsers[rec.profileId] === rec && rec.state === 'ready' && !rec.held && !rec.external && !!rec.hostId && !starting.has(rec.profileId) && !stopping.has(rec.profileId);
   const browserPathOf = (url) => { const m = /(\/devtools\/browser\/[^/?#]+)/.exec(String(url || '')); return m ? m[1] : null; };
@@ -7958,13 +7961,13 @@ function create({ refusedTellMs = 3000 /* row B-ae8c r12523 (a): a refusal's tel
         // whose profile is this hub's by now although the browser did not start is a start that failed, not a press refused
         const ownNow = () => { pressed = false; copyRefused.delete(profileId); if (hub.id) rec.hub = hub.id; delete rec.elsewhere; delete rec.unproven; };
         const startRefused = (e) => { if (e && e.owner && e.owner.state === 'mine') return ownNow(); const w = elsewhereOf(e), at = pressed ? prevRec || {} : rec; if (w) at.elsewhere = w; else if (e && e.owner && e.owner.state === 'none') delete at.elsewhere; /* nobody owns it there now: the other one's time on this record is over */ };
-        try { r = await machineCall(p.host, 'start', { profileId, idleMs: 0, runsIdle: rec.driverIdle, headed: headedSetting(), noDisplayMode: noDisplayMode(), ...(remoteChoice && remoteChoice.kind !== 'default' ? { browser: remoteChoice } : {}), ...(take ? { take } : {}) }); } catch (e) { startRefused(e); if (e && JOIN_REFUSED.includes(e.code)) rec.joinRefused = e.code; const row = e && typeof e.said === 'string' && e.said ? `${p.host}: ${B.startSentence(B.maskSignIns(e.said))}` : null; throw Object.assign(failed(e.code || 'launch_failed', `${p.host}: ${e.message}`, row), { host: p.host }, e && e.step ? { step: { ...e.step, machine: p.host } } : {}, e && e.closed === true ? { closed: true } : {}); }   /* 主开发 r9527 / r9767 (WAY A): the machine's driver words in the record's lastError (the owner's row and an agent's status read it, as on the hub), written once; the thrown reply keeps today's */ // lane remote-profile-start: the machine's one step rides the refusal (+ which machine)
-        ownNow(); delete rec.daemonWas;   // the machine started it for this hub: its record names the daemon from here on
+        try { r = await machineCall(p.host, 'start', { profileId, idleMs: 0, runsIdle: rec.driverIdle, headed: headedSetting(), noDisplayMode: noDisplayMode(), ...(remoteChoice && remoteChoice.kind !== 'default' ? { browser: remoteChoice } : {}), ...(take ? { take } : {}) }); } catch (e) { startRefused(e); if (e && JOIN_REFUSED.includes(e.code)) rec.joinRefused = e.code; const row = e && typeof e.said === 'string' && e.said ? `${p.host}: ${B.startSentence(B.maskSignIns(e.said))}` : null; throw Object.assign(failed(e.code || 'launch_failed', `${p.host}: ${e.message}`, row), ofMachine(e, p.host), e && e.step ? { step: { ...e.step, machine: p.host } } : {}, e && e.closed === true ? { closed: true } : {}); }   /* 主开发 r9527 / r9767 (WAY A): the machine's driver words in the record's lastError (the owner's row and an agent's status read it, as on the hub), written once; the thrown reply keeps today's */ // lane remote-profile-start: the machine's one step rides the refusal (+ which machine)
+        ownNow(); delete rec.daemonWas; idleRefusedAt.delete(profileId);   // the machine started it for this hub: its record names the daemon from here on
         rec.pid = r.pid; rec.starttime = r.starttime;   // r15335: its driver, with what it runs with (below), before anything after it can fail: a record that names no driver says «not known», and the next start would name none to one that runs with 0
         if (r.joined) rec.driverIdle = Number.isInteger(r.idleMs) ? r.idleMs : null; else { delete rec.driverIdle; delete rec.adoptedAt; }   // r15305
         if (!r.cdpPort) throw failed('launch_failed', `${p.host} started the browser but reported no CDP url — the hub cannot reach it`);
         let fwd;
-        try { fwd = await machineForward(profileId, p.host, r.cdpPort, { remoteUrl: r.cdpUrl, onBreak: () => connectionBroke(profileId) }); } catch (e) { throw Object.assign(failed(e.code || 'host_unavailable', `${p.host}: ${e.message}`), { host: p.host }); }
+        try { fwd = await machineForward(profileId, p.host, r.cdpPort, { remoteUrl: r.cdpUrl, onBreak: () => connectionBroke(profileId) }); } catch (e) { throw Object.assign(failed(e.code || 'host_unavailable', `${p.host}: ${e.message}`), ofMachine(e, p.host)); }
         rec.socketDir = r.socketDir; rec.dir = r.dir || null; rec.remoteCdpUrl = r.cdpUrl; rec.cdpUrl = fwd.url; rec.forward = { remotePort: r.cdpPort, localPort: fwd.localPort };
         if (mediator) mediator.repoint(profileId, rec.cdpUrl); // B-19a9 (r1846 (c)): a paired machine's scope leases follow its forward, as the local starts do (P6)
         rec.display = r.display && typeof r.display === 'object' ? r.display : null; // lane headless-fallback: the fact THAT machine probed at its launch
@@ -8846,6 +8849,7 @@ function create({ refusedTellMs = 3000 /* row B-ae8c r12523 (a): a refusal's tel
             if (said) left = said;
           } else if (r && r.left) left = `${rec.hostId}: ${r.left}`;
         }
+        idleRefusedAt.delete(profileId);   // 主开发 r15943 (d): a stop went through, whoever asked it
         if (rec.forward) acc().closeForward(`${rec.hostId}:${rec.forward.remotePort}`);
         rec.state = why === 'failed' ? 'failed' : 'stopped';
         rec.endedAt = now(); rec.stoppedBy = why === 'idle' && theirs ? 'elsewhere' : why;
@@ -12469,11 +12473,11 @@ function create({ refusedTellMs = 3000 /* row B-ae8c r12523 (a): a refusal's tel
       if (uf ? !askedWithin(rec.profileId, now(), UNUSED_AGAIN_MS) : idle.expired) {   // r15362: a machine that gave no answer is asked again later
         // row B-456e U2: a stop its machine REFUSED BY NAME waits before it is asked again, whichever of the two ends asked: the browser runs
         // on, and nothing is written of a stop (a refusal is no silence: `unusedUnanswered` is neither made nor taken away by it)
-        const id = rec.profileId; if (idleRefusedAt.has(id) && Math.abs(now() - idleRefusedAt.get(id)) < 15 * breakSettleMs) continue;   // abs: a clock set back never holds the ask off for longer
+        const id = rec.profileId; if (idleRefusedAt.has(id) && Math.abs(now() - idleRefusedAt.get(id).at) < 15 * breakSettleMs) continue;   // abs: a clock set back never holds the ask off for longer
         stop(id, { why: 'idle', ...(uf ? { unused: uf } : {}) }).then(() => idleRefusedAt.delete(id), (e) => {
           if (!e || !STOP_REFUSED.includes(e.code)) return;
-          if (!idleRefusedAt.has(id)) log.log?.(`[browser] ${id}: its ${uf ? 'stop as unused' : 'idle stop'} was refused by its machine (${e.code}) — it runs on, asked again later: ${e.message}`);   // 主开发 r15909 (d): once a profile, until a stop of it goes through
-          idleRefusedAt.set(id, now());
+          if ((idleRefusedAt.get(id) || {}).code !== e.code) log.log?.(`[browser] ${id}: its ${uf ? 'stop as unused' : 'idle stop'} was refused by its machine (${e.code}) — it runs on, asked again later`);   // 主开发 r15909 (d) / r15943: once a profile and name, until a stop or a start of it goes through; never the refusal's own sentence (it can carry the name a person gave)
+          idleRefusedAt.set(id, { at: now(), code: e.code });
         });
         continue;
       }

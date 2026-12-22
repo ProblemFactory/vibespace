@@ -168,7 +168,7 @@ console.log('— ① the machine\'s own facts + ops (win32 / darwin / linux)');
     };
     const h = await heldRemove(S);
     ok(h.mid.asked === 1 && !h.mid.done && h.mid.there && h.mid.other && h.removed && h.gone, 'remove: the folder goes through the asynchronous remove — another profile is answered meanwhile, and the answer comes once it is gone (r15331 (3))', h);
-    const OnLoopS = mutantCopies('rps-r15331', REPO).load('src/browser-serve.js', anchored(anchored(sSrcR, 'await fs.promises.rm(f, { recursive: true, force: true, maxRetries: 2 });', 'fs.rmSync(f, { recursive: true, force: true, maxRetries: 2 });', 'the folder removed on the loop'), '(await fs.promises.readdir(dir))', 'fs.readdirSync(dir)', 'its list read on the loop'), 'onloop');   // stale-pins: kept — the RED: the release's own call
+    const OnLoopS = mutantCopies('rps-r15331', REPO).load('src/browser-serve.js', anchored(anchored(sSrcR, 'await fs.promises.rm(f, { recursive: true, force: true, maxRetries: 2 });', 'fs.rmSync(f, { recursive: true, force: true, maxRetries: 2 });', 'the folder removed on the loop'), "(await fs.promises.readdir(dir, { encoding: 'buffer' }))", 'fs.readdirSync(dir)', 'its list read on the loop'), 'onloop');   // stale-pins: kept — the RED: the release's own call
     const hr = await heldRemove(OnLoopS);
     ok(hr.mid.asked === 0 && hr.mid.done && !hr.mid.there, 'RED (the remove on the loop, a copy): it never asks the asynchronous one, and all of it is over before the agent answers anything else', hr);
     // 主开发 r15384 (2) b: A BROWSER TOOL THAT GAVE NO ANSWER IN TIME (its call ended at its bound) is no word that nothing runs — refused by
@@ -678,7 +678,7 @@ if (OWNER_LEGS) {
     const real = fs.promises.rm, gone = []; fs.promises.rm = async (f, o) => { if (stuck && path.basename(String(f)) === 'Default') throw Object.assign(new Error('EBUSY: resource busy'), { code: 'EBUSY' }); gone.push(path.basename(String(f))); return real.call(fs.promises, f, o); };
     try { return { v, gone, r: await v.ask(X, 'remove', {}, T) }; } finally { fs.promises.rm = real; }
   };
-  const h1 = await half('half'), h2 = await half('red-half', red('owner-not-last', '(await fs.promises.readdir(dir)).filter((n) => n !== OWNER_FILE)', '(await fs.promises.readdir(dir)).sort()'));
+  const h1 = await half('half'), h2 = await half('red-half', red('owner-not-last', "(await fs.promises.readdir(dir, { encoding: 'buffer' })).filter((n) => String(n) !== OWNER_FILE)", '(await fs.promises.readdir(dir)).sort()'));
   // …AND IT GIVES THE TURN BACK (主开发 r15861): the same VibeSpace's next Delete is answered by the machine, and takes what had stayed
   const after = async (h, T = S) => ({ turns: h.v.m.bs.turns.size, look: await h.v.ask(X, 'status', {}, T), again: await h.v.ask(X, 'remove', {}, T), gone: !fs.existsSync(h.v.dir) });
   ok(h1.r.code === 'remove_failed' && h1.r.owner.state === 'mine' && h1.v.who() === X && !h1.gone.includes(S.OWNER_FILE) && h2.r.code === 'remove_failed' && h2.gone.includes(S.OWNER_FILE) && h2.v.who() === 'none', 'a file that cannot be deleted stops the Delete: the folder that stays still says whose it is (RED: the record taken like any other file)', { r: h1.r, gone: h1.gone, red: h2.gone });
@@ -694,7 +694,7 @@ if (OWNER_LEGS) {
     try { const slow = v.ask(X, 'remove', {}, T); const held = await Promise.race([met.p.then(() => true), slow.then(() => false)]); fs.promises.rm = real; const turn = v.m.bs.turns.size, busy = await v.ask(X, 'remove', {}, T);
       v.m.bs.turns = undefined; const look = await v.ask(X, 'status', {}, T), theirs = await v.ask(Y, 'start', {}, T); return { formed: held && turn === 1 && busy.code === 'profile_busy', look, theirs, who: v.who(), again: await v.ask(X, 'remove', {}, T), gone: !fs.existsSync(v.dir) }; } finally { fs.promises.rm = real; }
   };
-  const ra = await restarted('agent-over'), ra0 = await restarted('red-agent-over', red('owner-first', '(await fs.promises.readdir(dir)).filter((n) => n !== OWNER_FILE)', '(await fs.promises.readdir(dir)).sort()'));
+  const ra = await restarted('agent-over'), ra0 = await restarted('red-agent-over', red('owner-first', "(await fs.promises.readdir(dir, { encoding: 'buffer' })).filter((n) => String(n) !== OWNER_FILE)", '(await fs.promises.readdir(dir)).sort()'));
   ok(ra.formed && ra.look.ok === true && ra.look.moving !== true && ra.look.owner.id === X && ra.theirs.code === 'another_hub' && ra.who === X && ra.again.removed === true && ra.gone, 'an agent that ends in the middle of a removal: the next one holds no turn, reads whose the half-empty folder is, refuses another VibeSpace\'s start, and the next Delete takes what stayed', ra);
   ok(ra0.formed && ra0.theirs.ok === true && ra0.who === Y && ra0.again.code === 'another_hub', 'RED (whose it is taken first): the half-empty folder is nobody\'s, and another VibeSpace\'s start takes it with what stayed in it', ra0);
   // 8c · WHAT APPEARS WHILE THE FOLDER GOES (主开发 r15909 (a)): the folder is listed again before the owner's file is taken, and is removed only empty.
@@ -705,9 +705,9 @@ if (OWNER_LEGS) {
     fs.promises.rm = async (f, o) => { const at = path.resolve(String(f)), base = path.basename(at); if (path.dirname(at) !== v.dir) return real.call(fs.promises, f, o);
       seen.push({ base, who: v.who(), beside: fs.readdirSync(v.dir).filter((x) => x !== S.OWNER_FILE && x !== base).join() }); await real.call(fs.promises, f, o);
       if (base === after && n < times) { n++; if (put) put(v); else fs.writeFileSync(path.join(v.dir, `late-${n}`), 'x'); } };
-    try { const r = await v.ask(X, 'remove', {}, T); return { r, order: seen.map((x) => x.base).join(), seen, n, who: v.who(), left: fs.existsSync(v.dir) ? fs.readdirSync(v.dir).filter((x) => x !== S.OWNER_FILE).length : null, turns: v.m.bs.turns.size }; } finally { fs.promises.rm = real; }
+    try { const r = await v.ask(X, 'remove', {}, T); return { r, order: seen.map((x) => x.base).join(), seen, n, who: v.who(), left: fs.existsSync(v.dir) ? fs.readdirSync(v.dir).filter((x) => x !== S.OWNER_FILE).length : null, turns: v.m.bs.turns.size, said: v.said.filter((l) => /written back/.test(l)) }; } finally { fs.promises.rm = real; }
   };
-  const O = S.OWNER_FILE, Once = red('listed-once', '    list = await rest();\n    if (list.length) continue;\n', ''), NoBack = red('owner-not-written-back', "if (was.state === 'named' && ownerOf(dir).state === 'none') writeOwner(bs, dir, { hub: was.hub, at: was.at, name: was.name });", ''), Over = red('written-over-theirs', "if (was.state === 'named' && ownerOf(dir).state === 'none') writeOwner(", "if (was.state === 'named') writeOwner(");
+  const O = S.OWNER_FILE, Once = red('listed-once', '    list = await rest(); stopped = null;\n', '    list = []; stopped = null;\n'), NoBack = red('owner-not-written-back', "if (was.state === 'named') try { writeOwner(", 'if (false) try { writeOwner('), Over = red('written-over-theirs', ', { anew: true });', ');');
   const ap1 = await appears('appears', S, { after: 'Default' }), ap1r = await appears('red-appears', Once, { after: 'Default' });
   ok(ap1.n === 1 && ap1.r.removed === true && ap1.left === null && ap1.order === `Default,late-1,${O}` && ap1.seen.every((x) => x.who === X) && ap1.seen[2].beside === '', 'a file that appears after the list was read is taken before the owner\'s file, which goes when nothing is beside it', ap1);
   ok(ap1r.n === 1 && ap1r.seen.some((x) => x.base === O && x.beside === 'late-1'), 'RED (listed once): the owner\'s file goes while that file still stands beside it', ap1r);
@@ -720,6 +720,22 @@ if (OWNER_LEGS) {
   const ap4 = await appears('appears-theirs', S, { after: O, put: other(Y) }), ap4r = await appears('red-appears-theirs', Over, { after: O, put: other(Y) });
   ok(ap4.n === 1 && ap4.r.code === 'another_hub' && ap4.r.owner.id === Y && ap4.who === Y && /part of its folder was deleted before that/.test(ap4.r.error), '…another VibeSpace\'s owner file that appears there (an agent on another state folder of this home): it stands, and the Delete is refused by its name', ap4);
   ok(ap4r.n === 1 && ap4r.r.removed === true && ap4r.left === null, 'RED (written over): the Delete takes the folder that VibeSpace had just taken', ap4r);
+  // 主开发 r15943 (c): A NAME THAT IS NO TEXT (one byte that ends no character) is a file like any other
+  const odd = async (name, T) => { const v = world(name); await v.ask(X, 'start'); await v.ask(X, 'stop'); fs.writeFileSync(Buffer.concat([Buffer.from(v.dir + path.sep), Buffer.from([0x6f, 0xff])]), 'x'); const there = fs.readdirSync(v.dir, { encoding: 'buffer' }).some((n) => n.includes(0xff)); return { there, r: await v.ask(X, 'remove', {}, T), left: fs.existsSync(v.dir), who: v.who() }; };
+  const od = await odd('odd-name', S), odr = await odd('red-odd-name', red('names-read-as-text', "readdir(dir, { encoding: 'buffer' })", 'readdir(dir)'));
+  ok(od.there && od.r.removed === true && !od.left, 'a file whose name is no text goes with the others, and the folder with them', od);
+  ok(odr.there && odr.left && odr.r.code === 'remove_failed' && /stand there again each time they are removed/.test(odr.r.error) && !/go on appearing/.test(odr.r.error) && odr.who === X, 'RED (names read as text): it is never found by its name; the Delete says that what it removed stands there again, never that files go on appearing, and the folder still names its owner', odr);
+  // …AN EMPTIED FOLDER THAT IS BUSY FOR A MOMENT is asked again; one that stays so is said by the file system's own word, over a folder that names its owner
+  const busyDir = async (name, T, times) => { const v = world(name); await v.ask(X, 'start'); await v.ask(X, 'stop'); const real = fs.promises.rmdir; let n = 0; fs.promises.rmdir = async (f, ...o) => { if (path.resolve(String(f)) === v.dir && ++n <= times) throw Object.assign(new Error('EBUSY: placed by the suite'), { code: 'EBUSY' }); return real.call(fs.promises, f, ...o); };
+    try { const r = await v.ask(X, 'remove', {}, T); return { r, n, left: fs.existsSync(v.dir), who: v.who() }; } finally { fs.promises.rmdir = real; } };
+  const bd = await busyDir('dir-busy', S, 2), bdOn = await busyDir('dir-busy-on', S, 99), bdr = await busyDir('red-dir-busy', red('dir-asked-once', "const FOLDER_BUSY = Object.freeze(['ENOTEMPTY', 'EEXIST', 'EBUSY', 'EPERM', 'EMFILE', 'ENFILE']);", "const FOLDER_BUSY = Object.freeze(['ENOTEMPTY', 'EEXIST']);"), 2);
+  ok(bd.r.removed === true && bd.n === 3 && !bd.left && bdOn.r.code === 'remove_failed' && /EBUSY/.test(bdOn.r.error) && bdOn.n === 5 && bdOn.who === X, 'the emptied folder is busy there twice: asked again, and it goes; busy for good: five asks, its own word, and its owner stands', { bd, bdOn });
+  ok(bdr.r.code === 'remove_failed' && bdr.n === 1 && bdr.left && bdr.who === X, 'RED (asked once): a moment\'s refusal ends the Delete over an empty folder', bdr);
+  // …THE WRITE BACK ITSELF FAILS: the person reads what stopped the removal, the agent's log says that nothing there names a VibeSpace
+  const noBack = (v) => { fs.mkdirSync(path.join(v.dir, `${S.OWNER_FILE}.${process.pid}.tmp`, 'x'), { recursive: true }); }, SaysSecond = red('second-error-said', "what stands there names no VibeSpace`); throw e; }", "what stands there names no VibeSpace`); throw w; }");
+  const nb = await appears('back-fails', S, { after: O, put: noBack }), nbr = await appears('red-back-fails', SaysSecond, { after: O, put: noBack });
+  ok(nb.n === 1 && nb.r.code === 'remove_failed' && /rmdir/.test(nb.r.error) && !nb.r.error.includes(O) && nb.who === 'none' && nb.said.length === 1 && /could not be written back \(\w+\)/.test(nb.said[0]), 'the owner could not be written back: the Delete says what stopped the removal, and the log says the rest', nb);
+  ok(nbr.n === 1 && nbr.r.code === 'remove_failed' && nbr.r.error.includes(O), 'RED (the later error said): the person reads of a temporary file instead of the folder', nbr);
   const w12 = world('unwritable'); fs.mkdirSync(path.join(w12.dir, `${S.OWNER_FILE}.${process.pid}.tmp`, 'x'), { recursive: true });   // its temp's name is taken by a folder
   const u12 = await w12.ask(X, 'start');
   ok(u12.ok === false && u12.code === 'owner_unwritable' && !w12.calls.some((c) => c.startsWith('launch')) && w12.who() === 'none', 'a record that cannot be written: the start is refused by name, no browser runs on a folder nobody owns', { u12, calls: w12.calls });
@@ -1099,7 +1115,7 @@ if (OWNER_LEGS) {
         up.on('end', over); up.on('close', over); up.on('error', over);
         return h;
       } };
-    const ac = Acc.create({ hosts: { isLocal: (id) => !id || id === 'local', get: (id) => { if (id === HOST) return { id }; throw new Error('host not found'); }, deviceBounded: async () => dm }, env: () => ({ PATH: PATH_ENV, HOME: home }), homeDir: home, install: false, log });
+    const ac = Acc.create({ hosts: { isLocal: (id) => !id || id === 'local', get: (id) => { if (id === HOST) return { id }; throw new Error('host not found'); }, unreadWords: () => w.unlisted || '', deviceBounded: async () => dm }, env: () => ({ PATH: PATH_ENV, HOME: home }), homeDir: home, install: false, log });
     const kk = Mod.create({ dataDir: dir, homeDir: home, env: () => ({ PATH: PATH_ENV, HOME: home }), broadcast: () => { }, serverSetting: () => undefined, serverNotice: () => { },
       getTelemetry: () => null, liveKeys: () => new Set(), limits: { ...LIMITS, CONCURRENT_CAP: 4 }, log: { log: note, warn: note, error: note }, tickMs: 3600e3, install: false, access: ac, hostKnown: (h) => ac.hostKnown(h), breakSettleMs: 5, now: () => (w.clock == null ? Date.now() : w.clock) });
     kk.list(); open.push(kk);
@@ -1348,7 +1364,7 @@ if (OWNER_LEGS) {
       const t = await twin(tag, { ModA: Mod, AccA: Acc }); await stopOf(t.a, t.w.id); const there = fs.existsSync(t.w.dir()); t.a.asks.length = 0; if (down) t.w.isDown = true; else t.w.late = 'remove';
       const L = await t.a.k.removeProfile(t.w.id, { machine: t.a.k.profile(t.w.id) }).landing, m = await L.value.onMachine; return { formed: t.formed && there, asks: t.a.acts(), removed: m.removed, code: m.code, left: String(m.left), gone: !fs.existsSync(t.w.dir()), lines: t.a.lines.filter((l) => l.includes(m.left)).length };
     };
-    const od4 = await overdue4('removal-late'), od4d = await overdue4('removal-unreached', { down: true }), od4r = await overdue4('removal-late-red', { Acc: MB.load('src/server/browser-access.js', anchored(ASRC, '? { mayRun: true } : {})', '? {} : {})', 'late-is-unreached'), 'late-is-unreached') });
+    const od4 = await overdue4('removal-late'), od4d = await overdue4('removal-unreached', { down: true }), od4r = await overdue4('removal-late-red', { Acc: MB.load('src/server/browser-access.js', anchored(ASRC, '? { mayRun: true } : {}', '? {} : {}', 'late-is-unreached'), 'late-is-unreached') });
     ok(od4.formed && od4.asks === 'remove' && od4.removed === false && od4.code === 'remove_unanswered' && /is not known/.test(od4.left) && /may still be deleting it/.test(od4.left) && !/was left there/.test(od4.left) && od4.gone && od4.lines === 1, 'a machine that had not answered when VibeSpace stopped waiting: the answer and the journal say that it is not known, and the folder is gone', od4);
     ok(od4d.formed && od4d.asks === '' && od4d.code === 'host_unavailable' && /was left there/.test(od4d.left) && !od4d.gone, 'a machine that could not be reached was told nothing: its folder was left there, and that is what is said', od4d);
     ok(od4r.formed && od4r.gone && /was left there/.test(od4r.left) && od4r.code === 'host_unavailable', 'RED (no answer in time read as not reached): «was left there» is said of a folder the machine deleted', od4r);
@@ -1358,7 +1374,7 @@ if (OWNER_LEGS) {
       const tick = async (ms) => { t.w.clock += ms; await t.a.k.tick(); await turns(60); out.push(n()); }; await tick(0); const idle = B.browserIdle(t.a.rec(), [], t.w.clock, B.DEFAULT_IDLE_TIMEOUT_MS).expired; await tick(1); await tick(73); await tick(1); t.w.m.bs.turns.clear(); await tick(74); const before = t.a.rec().state; await tick(1); const ended = await until(() => t.a.rec().state === 'stopped');
       return { formed: t.formed && idle, asked: out.join(), before, ended, closed: t.w.runs() === null };
     };
-    const id4 = await idle4('idle-refused'), id4r = await idle4('idle-refused-red', redK('asked-every-tick', 'if (idleRefusedAt.has(id) && Math.abs(now() - idleRefusedAt.get(id)) < 15 * breakSettleMs) continue;', ''));
+    const id4 = await idle4('idle-refused'), id4r = await idle4('idle-refused-red', redK('asked-every-tick', 'if (idleRefusedAt.has(id) && Math.abs(now() - idleRefusedAt.get(id).at) < 15 * breakSettleMs) continue;', ''));
     ok(id4.formed && id4.asked === '1,1,1,2,2,3' && id4.before === 'ready' && id4.ended && id4.closed, 'an idle browser whose machine refuses the stop by name: asked once, again after fifteen settles, and closed at the first ask that is let through', id4);
     ok(id4r.formed && id4r.asked.startsWith('1,2,3,4'), 'RED (no wait): the machine is asked at every tick', id4r);
     // 4f′ · THE ROUND THAT ENDS A DRIVER LEFT WITHOUT A BROWSER passes by one that is another VibeSpace's now
@@ -1524,9 +1540,29 @@ if (OWNER_LEGS) {
       busy(); const out = [await askAs(base, 'POST', `${at}/stop`), await askAs(base, 'POST', `${at}/restart`)]; t.w.m.bs.turns = new Map(); const ended = await stopOf(t.a, t.w.id); busy(); out.push(await askAs(base, 'POST', `${at}/restart`)); t.w.m.bs.turns = new Map();
       return { formed: t.formed && ended.state === 'stopped' && out.every((r) => r.status === 409 && r.json.code === 'profile_busy'), hosts: out.map((r) => String(r.json.host || '-')).join(), page: out.map((r) => (BMW.machineRefusalWords(r.json, {}, T) ? 'words' : '-')).join(), out: out.map((r) => r.json) };
     };
-    const nm9 = await named9('refusal-named'), nm9r = await named9('refusal-named-red', MB.load('src/server/browser-keeper.js', anchored(anchored(KSRC, '{ host: rec.hostId, ...(e.code ===', '{ ...(e.code ===', 'refusal-with-no-machine'), 'row), { host: p.host }, e && e.step', 'row), {}, e && e.step', 'refusal-with-no-machine'), 'refusal-with-no-machine'));
+    const nm9 = await named9('refusal-named'), nm9r = await named9('refusal-named-red', MB.load('src/server/browser-keeper.js', anchored(anchored(KSRC, '{ host: rec.hostId, ...(e.code ===', '{ ...(e.code ===', 'refusal-with-no-machine'), 'row), ofMachine(e, p.host), e && e.step', 'row), {}, e && e.step', 'refusal-with-no-machine'), 'refusal-with-no-machine'));
     ok(nm9.formed && nm9.hosts === [HOST, HOST, HOST].join() && nm9.page === 'words,words,words', 'a Stop, a Restart that has to stop and a Restart that only starts, each refused by name: the answer names the machine, and the page has its words', nm9);
     ok(nm9r.formed && nm9r.hosts === '-,-,-' && nm9r.page === '-,-,-', 'RED (the refusal without its machine): a page that has no row to read it from is left with the server\'s sentence', nm9r);
+    // 主开发 r15943 (a): «DID NOT ANSWER» IS SAID OF A MACHINE THAT DID NOT, at a Restart and at the press's look; where this side cannot read its list of machines nobody was asked, and the server's sentence stands
+    const silent9 = async (tag, down, { Mod = K, Acc = A } = {}) => {
+      const t = await twin(tag, { ModA: Mod, AccA: Acc }), base = await appOf(R, t.a), at = `/api/browser/profiles/${t.w.id}`; await stopOf(t.a, t.w.id); t.a.asks.length = 0; if (down) t.w.isDown = true; else t.w.unlisted = 'its file could not be read';
+      const out = [await askAs(base, 'POST', `${at}/restart`), await askAs(base, 'GET', `${at}/owner`)]; return { formed: t.formed && !t.a.asks.length && out.every((r) => r.json.code === 'host_unavailable'), hosts: out.map((r) => String(r.json.host || '-')).join(), page: out.map((r) => (/did not answer/.test(BMW.machineRefusalWords(r.json, { machine: HOST }, T)) ? 'did not answer' : '-')).join(), said: out.map((r) => String(r.json.error)) };
+    };
+    const sl9 = await silent9('silent', true), un9 = await silent9('list-unread', false), un9r = await silent9('list-unread-red', false, { Mod: redK('any-cause-names-it', "(e && e.code === 'host_unavailable' && e.unanswered !== true ? {} : { host });", '({ host });') });
+    ok(sl9.formed && sl9.hosts === [HOST, HOST].join() && sl9.page === 'did not answer,did not answer', 'a machine that gave no answer is named in the refusal, and the page says so', sl9);
+    ok(un9.formed && un9.hosts === '-,-' && un9.page === '-,-' && un9.said.every((x) => /cannot be read right now/.test(x)), 'the list of paired machines cannot be read: the refusal names none, and the page keeps the server\'s sentence', un9);
+    ok(un9r.formed && un9r.page === 'did not answer,did not answer', 'RED (every «not available» names the machine): it is said not to have answered, and nobody asked it', un9r);
+    // 主开发 r15943 (e): THE TWO WRITE ROUTES that answer with a record, an attach and a switch of the backend: the read routes' own strip. The keeper stands in, its record is given raw
+    const write9 = async (Route = R) => {
+      const raw = () => ({ profileId: 'bp-00000009', state: 'ready', hub: 'THE-HUB', unproven: true, healedClock: { at: 1 }, elsewhere: { state: 'another', name: 'desk-two', at: 5 } }), set = { attachments: [], handles: [], defaultId: null };
+      const keeper = { attach: async () => ({ ok: true, created: false, profile: { id: 'bp-00000009' }, browser: raw() }), setFor: () => set, profileByRef: () => ({ id: 'bp-00000009' }), profile: () => ({ id: 'bp-00000009' }), switchBackend: async () => ({ ok: true, mode: 'switch', browser: raw() }) };
+      const ap = express(); ap.use(express.json()); Route.setup({ keeper, activeSessions: new Map([['s-9', { _browserKey: B.mintBrowserKey() }]]), browserEnv: () => null, tasksForSession: () => [] }); ap.use(Route.router); const base = await new Promise((r) => { const x = ap.listen(0, '127.0.0.1', () => { servers.add(x); r(`http://127.0.0.1:${x.address().port}`); }); });
+      const seen = []; for (const b of [null, AGENT]) for (const at of ['attach', 'switch']) seen.push((await askAs(base, 'POST', `/api/browser/${at}`, b, { sessionId: 's-9', profile: 'bp-00000009', provider: 'chromium' })).json);
+      return { formed: seen.every((v) => v && v.browser && v.browser.state === 'ready' && v.browser.elsewhere), clock: seen.map((v) => (v.browser && v.browser.healedClock ? 'told' : '-')).join(), desk: seen.map((v) => (JSON.stringify(v).includes('desk-two') ? 'told' : '-')).join(), hub: seen.some((v) => JSON.stringify(v).includes('THE-HUB')), seen };
+    };
+    const wr9 = await write9(), wr9r = await write9(MB.load('src/routes/browser.js', anchored(anchored(RSRC, '...(a.browser ? { browser: browserFor(req, a.browser) } : {}), ', '', 'attach-raw'), 'res.json({ ...r, browser: browserFor(req, r.browser) });', 'res.json(r);', 'switch-raw'), 'write-routes-raw'));
+    ok(wr9.formed && wr9.clock === 'told,told,-,-' && wr9.desk === 'told,told,-,-' && !wr9.hub, 'an attach and a switch hand the person their view of the record, and an agent\'s token neither the other VibeSpace\'s computer nor the keeper\'s mark; the hub\'s own id leaves for nobody', wr9);
+    ok(wr9r.formed && wr9r.clock === 'told,told,told,told' && wr9r.desk === 'told,told,told,told' && wr9r.hub, 'RED (the record handed as it is): an agent\'s token reads both on both routes', wr9r);
     R.setup({ keeper: t9.b.k, activeSessions: new Map(), browserEnv: () => null });
     const trail9 = TS.create({ dataDir: t9.b.dir, homeDir: t9.b.home, keeper: t9.b.k, log, sweepEveryMs: 3600e3 }), row9 = async () => (await trail9.housekeeping()).profiles.find((x) => x.id === t9.w.id);
     const xOf = (h) => ({ w: { t: T }, held: ((h.k.list().browsers || {})[t9.w.id] || {}).held, passkeys: 0 });
