@@ -125,12 +125,12 @@ console.log('② the four doors and the storage\'s back, pinned (one site each)'
 const PINS = [
   ['src/ws-create.js', '} else {   // 主开发 r7317 (6): a SHELL asks the start door too', 'the conversation\'s preflight opened to the shell'],
   ['src/ws-create.js', 'let w = CW.verdict(cwd, { missing });', 'a conversation and a shell ask the one verdict'],
-  ['src/ws-create.js', 'const dirMissing = () => require(\'./server/cwd-wait.js\').missingAt(cwd);', 'the one folder probe'],
+  ['src/ws-create.js', 'const dirMissing = () => require(\'./server/cwd-wait.js\').missingAt(cwd, { label: `the start of ${id}` });', 'the one folder probe'],
   ['src/jobs.js', 'if (this._storageGate(job, trigger, fire) === false) return;', 'a job\'s run asks at its ONE spawn, before the budget'],
   ['src/jobs.js', 'w = CW.askNow(String(cwd));', 'the run\'s gate asks the one verdict'],
-  ['src/server/vault-run-door.js', 'w = await CW.ask(place); if (w) { note(\'storage_blocked\');', 'a vault run asks before its spawn — AFTER its own fence (r8170 (9)), of the fenced folder'],
-  ['src/mounts.js', 'try { w = await (this._cwdAsk || CW.ask)(cwd); } catch { w = null; } if (w) return { ok: false, code: \'storage_blocked\'', 'a storage\'s direct run asks before its spawn (B-1e09, r14130 M4; _cwdAsk: a suite\'s seam)'],
-  ['src/server/desktop-app-keeper.js', 'const localCwdGate = async (cwd) => { const CW = require(\'./cwd-wait.js\'), w = await CW.ask(String(cwd));', 'this machine\'s ONE gate of an app\'s folder'],
+  ['src/server/vault-run-door.js', 'w = await CW.ask(place, { label: `a vault run of ${caller.conversationId}` }); if (w) { note(\'storage_blocked\');', 'a vault run asks before its spawn — AFTER its own fence (r8170 (9)), of the fenced folder'],
+  ['src/mounts.js', 'try { w = await (this._cwdAsk || CW.ask)(cwd, { label: `a run on storage ${id}` }); } catch { w = null; } if (w) return { ok: false, code: \'storage_blocked\'', 'a storage\'s direct run asks before its spawn (B-1e09, r14130 M4; _cwdAsk: a suite\'s seam)'],
+  ['src/server/desktop-app-keeper.js', 'const localCwdGate = async (cwd) => { const CW = require(\'./cwd-wait.js\'), w = await CW.ask(String(cwd), { label: \'a desktop app\\\'s start\' });', 'this machine\'s ONE gate of an app\'s folder'],
   ['src/server/desktop-app-keeper.js', 'o.cwdGate = localCwdGate;', 'a launch hands it'],
   ['src/server/desktop-app-keeper.js', 'cwdGate: localCwdGate });', 'a Scale ▸ RELAUNCH hands it too (r8170 (5))'],
   ['src/desktop-serve.js', 'if (typeof cwdGate === \'function\') lopts.cwdGate = cwdGate;', 'the relaunch\'s successor starts through the same gate'],
@@ -165,7 +165,7 @@ ok(dropped.some((p) => p.f === 'src/server/jobs-wiring.js' && p.n === 0), '② R
 // 主开发 r8170 (9): the vault run asks its OWN FENCE first (an agent never makes the hub probe a folder outside it), then the storage's probe
 // of the fenced folder
 const VRS = fs.readFileSync(path.join(ROOT, 'src/server/vault-run-door.js'), 'utf8');
-const iFence = VRS.indexOf("const place = fenced(String(cwd || ''), caller.cwd);"), iAsk = VRS.indexOf('w = await CW.ask(place);');
+const iFence = VRS.indexOf("const place = fenced(String(cwd || ''), caller.cwd);"), iAsk = VRS.indexOf('w = await CW.ask(place, {');
 ok(iFence > 0 && iAsk > iFence, '② r8170 (9): the vault run\'s own fence FIRST, then the storage\'s probe of the fenced folder', { iFence, iAsk });
 // 主开发 r8170 (10): THE PAGE's ONE SENTENCE for a start refused for its storage (src/lib/mount-page-verdicts.js storageRefusalText): a storage
 // being connected says so, never «not connected»; the jobs panel, the app launcher and the app's relaunch read it, the route carries the storage
@@ -229,12 +229,12 @@ const lines = (w) => { try { return fs.readFileSync(PLOG, 'utf8').split('\n').fi
 const starts = () => lines('start');
 const settle = async (n) => { for (let i = 0; i < 100 && lines('end') < n; i++) await new Promise((r) => setTimeout(r, 30)); };   // the stand-ins' own ends (a fact, bounded)
 const PATH0 = process.env.PATH; process.env.PATH = FB + ':' + PATH0;
-const warned = [];
+const warned = []; const STEP = 'the start of sess-a-suite';
 let p1, p2, p3, w1s, n2, w3, nPlain, hHeld, nHeld, red, pK, pK2, nK, nK2, cool;
 try {
   // its read (SHOULD 3): TWO asks AT ONCE — the first child outlives its bound (here 100 ms), the second waits its turn behind it and,
   // the first being wedged, starts NO child (the release of the first cure started one per ask inside the bound)
-  [p1, p2] = await Promise.all([CW.missingAt('/srv/wedged', { bound: 100, warn: (m) => warned.push(m) }), CW.missingAt('/srv/other', { bound: 100, warn: (m) => warned.push(m) })]);
+  [p1, p2] = await Promise.all([CW.missingAt('/srv/wedged', { label: STEP, bound: 100, warn: (m) => warned.push(m) }), CW.missingAt('/srv/other', { bound: 100, warn: (m) => warned.push(m) })]);
   w1s = CW.probeWedged();
   await settle(1); for (let i = 0; i < 50 && CW.probeWedged(); i++) await new Promise((r) => setTimeout(r, 20));
   n2 = starts();
@@ -258,8 +258,14 @@ try {
   const warnedK = [];
   pK = await CW.missingAt('/srv/slow', { timeout: 80, bound: 3000, warn: (m) => warnedK.push(m) }); nK = slowStarts();
   pK2 = await CW.missingAt('/srv/slow-after', { bound: 3000, warn: (m) => warnedK.push(m) }); nK2 = slowStarts(); cool = warnedK.length;
-  ok(p1 === false && !!w1s && w1s.cwd === '/srv/wedged' && p2 === false && n2 === 1 && warned.length === 1 && w3 === 2 && p3 === true && nPlain === 2 && nHeld === 3 && hHeld && hHeld.held === true && red === 2 && pK === false && nK === 1 && pK2 === false && nK2 === 1 && cool === 1 && CW.PROBE_COOL_MS === 30000,
+  ok(p1 === false && !!w1s && w1s.step === STEP && p2 === false && n2 === 1 && warned.length === 1 && w3 === 2 && p3 === true && nPlain === 2 && nHeld === 3 && hHeld && hHeld.held === true && red === 2 && pK === false && nK === 1 && pK2 === false && nK2 === 1 && cool === 1 && CW.PROBE_COOL_MS === 30000,
     `③ r8170 (8): ONE probe child at a time — two asks at once, the first past its bound reads «not read» (said once), the second starts NO child while it lives (${n2}); once it ended a probe starts again (${w3}); a door's ask with no list held asks none (${nPlain}), with the list held one (${nHeld}, held: ${hHeld && hHeld.held}) — RED (no line, a copy): ${red} children; a probe its own timeout ended cools the line (the next ask: ${nK2 - nK} child, said ${cool}×)`, { p1, p2, p3, n2, w3, nPlain, nHeld, red, pK, pK2, nK, nK2, cool, warned });
+  // B-ae8c: THE WORDS OF A PROBE NAME THE ASKING STEP — a start and a vault run by the conversation's id —, never the folder a person
+  // chose; a caller that names none is said by the probe's own door. RED: the folder handed on as the step (the release's words, a copy)
+  const CWF = require(MC3.write('src/server/cwd-wait.js', anchored(CW_SRC, "stepOf(opts, 'a folder (missingAt)')", 'String(cwd)', 'the asking step'), 'folder-red'));
+  const warnedF = []; await CWF.missingAt('/srv/slow', { label: STEP, timeout: 80, bound: 3000, warn: (m) => warnedF.push(m) });
+  ok(warned.length === 1 && warned[0].includes(STEP) && !warned[0].includes('/srv/') && warnedK.length === 1 && warnedK[0].includes('a folder (missingAt)') && !warnedK[0].includes('/srv/') && warnedF.length === 1 && warnedF[0].includes('/srv/slow'),
+    `③ B-ae8c: a probe past its bound and one its own timeout ended are said by the step that asked («${STEP}»; none named: the probe's own door), never by the folder — RED (the folder handed on, a copy): the folder stands in the journal`, { warned, warnedK, warnedF });
 } finally { process.env.PATH = PATH0; }
 // the stand-in of the rest of the suite
 CW.register({ mounts: {

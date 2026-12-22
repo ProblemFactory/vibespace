@@ -1314,7 +1314,7 @@ class MountManager {
     if (typeof cwd !== 'string' || !path.isAbsolute(cwd)) return { ok: false, code: 'cwd_refused', error: 'the run\'s folder is not an absolute path — nothing ran' };
     { const m0 = this._state.mounts.find((x) => x.id === id); if (m0) await signReady(this, m0); }   // B-b8a3's follow: the help text its flag is judged by, read BEFORE the two checks of the folder (round 408: neither grows old behind it) and the last re-asks; kept for the process
     { const DOOR = require('./mount-door.js'); if (DOOR.blocked(cwd)) return { ok: false, code: 'storage_blocked', error: `${DOOR.sentenceFor(cwd)} (the run's folder is on it) — nothing ran` }; }
-    { const CW = require('./server/cwd-wait.js'); let w = null; try { w = await (this._cwdAsk || CW.ask)(cwd); } catch { w = null; } if (w) return { ok: false, code: 'storage_blocked', error: CW.doorWords(w, cwd, "the run's folder is on it — nothing ran") }; }
+    { const CW = require('./server/cwd-wait.js'); let w = null; try { w = await (this._cwdAsk || CW.ask)(cwd, { label: `a run on storage ${id}` }); } catch { w = null; } if (w) return { ok: false, code: 'storage_blocked', error: CW.doorWords(w, cwd, "the run's folder is on it — nothing ran") }; }
     // 主开发 r14162 N3: AFTER the folder's await and BEFORE the spawn, with no await between them: a stop that came meanwhile (the caller
     // gone, an access ended) starts NOTHING, and the tier is asked AGAIN here (the orchestrator's synchronous hook — section 65c)
     if (signal && signal.aborted) return { ok: false, started: false, code: stopWord(signal), error: 'the run was stopped while its folder was judged — nothing ran' };

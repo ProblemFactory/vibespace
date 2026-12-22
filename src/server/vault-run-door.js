@@ -2609,7 +2609,7 @@ function create({ dataDir, vault, sources = {}, userTodos = null, agentEnv = () 
     // 主开发 r8170 (9): AFTER its own fence (an agent never makes the hub probe a folder outside it). 主开发 r7317: THE START DOOR — the run's folder asks the ONE verdict too (src/server/cwd-wait.js ask): a storage merely not mounted,
     // one being connected, one behind the locked vault, a held mounts list — beside the sweep's own block above (a path the liveness
     // sweep blocked, a parked one: the door's words); refused by name before anything is stat-ed or spawned
-    if (cwd) { const CW = require('./cwd-wait.js'), w = await CW.ask(place); if (w) { note('storage_blocked'); return named('storage_blocked', { words: CW.doorWords(w, place, "the run's folder is on it — nothing ran") }); } }
+    if (cwd) { const CW = require('./cwd-wait.js'), w = await CW.ask(place, { label: `a vault run of ${caller.conversationId}` }); if (w) { note('storage_blocked'); return named('storage_blocked', { words: CW.doorWords(w, place, "the run's folder is on it — nothing ran") }); } }
     const base = agentEnv();
     const resolved = req.argv.length ? resolveTool(req.argv[0], place, base) : null;
     if (req.argv.length && !resolved) {

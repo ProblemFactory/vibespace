@@ -1111,7 +1111,7 @@ console.log('— ⑫ THE THREAD\'S OWN FOLDER AT A RESUME (主开发 r14865 / r1
   for (let i = 0; i < 500 && CW.probeWedged(); i++) await sleep(20);   // the planted child ends: the line is free again — waited for by the line's own word, 10 s at most (a fixed 800 ms can end first on a slow runner)
   const after = await CW.dirAt(A, { label: LABEL });
   ok(jo.verdict === 'kept-not-read' && jo.cwd === B && jh.verdict === 'moved' && jh.cwd === A
-    && (asRoot || shut.state === 'not-read') && wedge.state === 'not-read' && during === false && rec && rec.cwd === LABEL && !String(rec.cwd).includes(base12)
+    && (asRoot || shut.state === 'not-read') && wedge.state === 'not-read' && during === false && rec && rec.step === LABEL && !String(rec.step).includes(base12)
     && warned.length === 1 && warned[0].includes(LABEL) && !warned[0].includes(A) && CW.probeWedged() === null && after.state === 'dir',
     '⑫ (j) the probe\'s «not read»: for the own folder kept, for the handed one (the own folder proved) moved; a directory that cannot be entered reads «not read» (the real probe' + (asRoot ? ', not judged as root' : '') + '); a WEDGED line answers «not read» to an ordinary start\'s probe too, its record and its warning naming the step\'s label, never the folder\'s path; the line free again when the child ends', JSON.stringify({ jo: jo.verdict, jh: jh.verdict, shut, wedge, during, rec, warned, after }));
   // (k) A PATH THAT BEGINS WITH A DASH: an own «folder» that is no absolute path is kept «not read»; the probe takes a dash-led path as

@@ -577,7 +577,7 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
             // usable; a transcript-coupled session in the wrong dir is not.)
             let missing = false;
             let hostName = '';
-            const dirMissing = () => require('./server/cwd-wait.js').missingAt(cwd);   // 主开发 r7317: THE one folder probe of every start door
+            const dirMissing = () => require('./server/cwd-wait.js').missingAt(cwd, { label: `the start of ${id}` });   // 主开发 r7317: THE one folder probe of every start door
             try {
               if (!data.hostId) {
                 // Child-process probe, NEVER node fs (§2.108.3 hung-mount
