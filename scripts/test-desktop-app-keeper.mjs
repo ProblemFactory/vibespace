@@ -2331,19 +2331,47 @@ console.log('§18 B-bfe6 — a BROWSER as a desktop app: its OWN profile dir (cr
 
 }
 
+/** 主开发 r15423: WHAT THE DISPLAY'S OWN LIST SAID OF ONE WINDOW WHILE A LEG WAITED (§19 (b), §20 (a)/(f)) — printed always, judged nowhere.
+ *  Read 2026-12-22 from the runs' files: §20 (a) red with «null» after its whole 10 s and §19 (b) with a census of 0, and neither said
+ *  whether the list was empty, refused, or held the ONE CELL an xterm opens with (23×42 and 17×30 read so before; one cell at 1× is
+ *  under the census's 16×16). `look()` = the titled rows now; `words()` = each size with its ms since ready, each refusal with its
+ *  reason, the app's start against ready and against the moment xpra called itself ready (its log line, by the hour's clock alone) */
+const windowSeen = (k, id, title) => {
+  const r0 = k.get(id), base = r0.readyAt || Date.now(), seen = []; let looks = 0, last = '', cut = 0;
+  const look = async () => {
+    const r = await k.windows(id).catch((e) => ({ ok: false, why: (e && (e.code || e.message)) || 'it threw', windows: [] })), rows = r.windows || [];
+    const mine = rows.filter((x) => x.title === title);
+    const said = !r.ok ? `refused (${String(r.why).slice(0, 120)})` : mine.length ? mine.map((x) => `${x.w}×${x.h}`).join(' + ') : `not listed, ${rows.length} other(s)`;
+    looks++;
+    if (said !== last) { last = said; if (seen.length < 12) seen.push(`${said} at ${Date.now() - base} ms`); else cut++; }
+    return mine;
+  };
+  const xpraReady = () => {
+    let t = ''; try { t = fs.readFileSync(path.join(k.logRoot, id, 'app.log'), 'utf8'); } catch (e) { return `not known (its log: ${e.code || 'not read'})`; }
+    const m = /\d\d:(\d\d):(\d\d)[,.](\d{3}) .*xpra is ready/.exec(t), HOUR = 3600000, a = Number(r0.appAt) % HOUR;
+    const left = /failed to manage client window/.test(t) ? ', and says it FAILED to manage a window' : '';
+    if (!m || !Number.isFinite(a)) return `not known (no such line in its log)${left}`;
+    const by = ((Number(m[1]) * 60 + Number(m[2])) * 1000 + Number(m[3]) - a + HOUR * 1.5) % HOUR - HOUR / 2;
+    return `${Math.abs(by)} ms ${by < 0 ? 'before' : 'after'} the app's start${left}`;
+  };
+  const words = () => `the app started ${base - r0.appAt} ms before ready, xpra ready ${xpraReady()}; its window, in ms since ready: ${seen.join(', ') || 'never asked'}${cut ? `, ${cut} more change(s)` : ''} (${looks} looks)`;
+  return { look, words };
+};
+
 console.log('§19 round 3 A2 (docs/design-desktop-apps-seamless §3.2) — an app EXIT: the record + the broadcast carry the windows LEFT on the display (the census before the teardown)');
 {
   const XT = D.binOnPath('xterm', { env: process.env });
   const exitedOf = (k, id) => k._events.filter((m) => m.type === 'desktop-apps-updated').map((m) => (m.apps || []).find((a) => a.id === id)).filter((a) => a && a.state === 'exited');
   /** launch, wait ready, then time the exit: the record's state flip and the broadcast that carries it */
-  const runExit = async (k, body, label) => {
+  const runExit = async (k, body, label, title = null) => {
     const r0 = await k.launch(body);
     await until(() => (k.get(r0.id).state !== 'launching' ? true : null), 40000);
     const r1 = k.get(r0.id);
     if (r1.state !== 'ready') return { r1, label };
-    const flipAt = await until(() => (k.get(r0.id).state === 'exited' ? Date.now() : null), 20000, 10);
+    const seen = title ? windowSeen(k, r0.id, title) : null;   // r15423: a titled window is looked at until the exit (then the 10 ms of the flip's reading are 100: no leg times it)
+    const flipAt = await until(async () => { if (k.get(r0.id).state === 'exited') return Date.now(); if (seen) await seen.look(); return null; }, 20000, seen ? 100 : 10);
     const castAt = await until(() => (exitedOf(k, r0.id).length ? Date.now() : null), 10000, 10);
-    return { id: r0.id, r1, rec: k.get(r0.id), cast: exitedOf(k, r0.id)[0] || null, flipAt, castAt, label };
+    return { id: r0.id, r1, rec: k.get(r0.id), cast: exitedOf(k, r0.id)[0] || null, flipAt, castAt, label, seen };
   };
   if (!XT) skip('§19: xterm not on PATH — no app that exits by itself and a forking launcher to drive');
   else {
@@ -2369,8 +2397,9 @@ console.log('§19 round 3 A2 (docs/design-desktop-apps-seamless §3.2) — an ap
         ok(!!aGone, `§19 ${rung} (a): the teardown still ran after the census — nothing of the session left`, markerPids(a.id));
       }
       // (b) a FORKING launcher: the shell exits 0 after 3 s while the xterm it started keeps its window ⇒ the census counts it
-      const b = await runExit(k, { exec: '/bin/sh', args: ['-c', `sh ${REC_EXEC} ${XT} -T vs-a2-child -geometry 40x10 & sleep 3; exit 0`], label: 'a2-fork' }, 'fork');   // B-1279: the orphaned child records itself
+      const b = await runExit(k, { exec: '/bin/sh', args: ['-c', `sh ${REC_EXEC} ${XT} -T vs-a2-child -geometry 40x10 & sleep 3; exit 0`], label: 'a2-fork' }, 'fork', 'vs-a2-child');   // B-1279: the orphaned child records itself
       if (b.rec) {
+        console.log(`  §19 ${rung} (b): ${b.seen.words()}; the launcher's exit ${b.flipAt ? `${b.flipAt - b.r1.readyAt} ms after ready` : 'not seen'}, its census ${b.rec.windowsAtExit}`);
         ok(b.rec.state === 'exited' && b.rec.windowsAtExit >= 1, `§19 ${rung} (b): a forking launcher exits while its child still shows a window ⇒ windowsAtExit ${b.rec.windowsAtExit} (≥ 1) — "the app exited" is not claimed for a window that is still there`, { windowsAtExit: b.rec.windowsAtExit, lastError: b.rec.lastError });
         ok(M.exitCloseVerdict(b.rec).close === false && M.exitCloseVerdict(b.rec).why === 'windows-left', `§19 ${rung} (b): …the client verdict keeps that window with its sentence (${JSON.stringify(M.exitCloseVerdict(b.rec))})`);
         const bGone = await until(() => (markerPids(b.id).length === 0 ? true : null), 10000, 50); // the teardown follows the broadcast (lane exit-close-cadence)
@@ -2415,7 +2444,13 @@ console.log('§20 round 3 A3 (docs/design-desktop-apps-seamless §3.4) — the s
     // the 2× face (16, the CONTROL (f) below) the X window is 1.5× the size, SHOWN at the record's pictureScale 0.8333 ⇒ 1.25 = 2.5 / 2
     // (the GRID's window: xterm opens as ONE cell, taller than wide — 23×42 read once at GDK_SCALE 3 on a loaded machine — and grows to its 40×10, wider than tall)
     const isGrid = (x) => x.w > x.h;
-    const xtermWin = async (kk, id, title) => { const w = await until(async () => { const r = await kk.windows(id).catch(() => null); return ((r && r.windows) || []).find((x) => x.title === title && isGrid(x)) || null; }, 10000).catch(() => null); return w ? { w: w.w, h: w.h } : null; };
+    // r15423: a miss is looked at 20 s MORE before its line is printed (late, or one cell for good?) — the answer stays the 10 s' own: null
+    const xtermWin = async (kk, id, title) => {
+      const s = windowSeen(kk, id, title), grid = async () => (await s.look()).find(isGrid) || null;
+      const w = await until(grid, 10000).catch(() => null), late = w ? null : await until(grid, 20000).catch(() => null);
+      console.log(`  §20 ${title}: ${s.words()}${w ? '' : ` — NO GRID in the leg's 10 s; ${late ? `it came late, ${late.w}×${late.h}` : 'none in 20 s more either'}`}`);
+      return w ? { w: w.w, h: w.h } : null;
+    };
     ok(!isGrid({ w: 23, h: 42 }) && isGrid({ w: 764, h: 384 }) && isGrid({ w: 524, h: 264 }), '§20 (a): the reader waits for the 40×10 grid — the one cell xterm opens with (23×42) is not taken for it, both measured grids are');
     const aWin = await xtermWin(k, a0.id, 'vs-a3-scale');
     console.log(`  §20 (a): record scale ${a1.scale} dpi ${a1.dpi} origin ${a1.scaleOrigin} from ${JSON.stringify(a1.scaleFrom)}; inside the display: GDK_SCALE=${aEnv.GDK_SCALE}, Xft.dpi ${aDpi}`);
