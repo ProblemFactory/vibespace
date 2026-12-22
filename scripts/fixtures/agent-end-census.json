@@ -1,6 +1,6 @@
 {
  "about": "B-a2fc slice C piece one (主开发 r11469 / r11642, lane bl-tests-a, 2026-12-13): the table of scripts/test-agent-end-census.mjs. Every module under scripts/ (the lib folder too) that holds a START SHAPE of a device agent (a DeviceManager made in it; a spawn, fork or exec handed the agent's file, a name bound to it, or a dial flag; a --stdio start where the agent is named; the hosts install road) is a row. KINDS: meets (the law: its root through scratchDir, stamped; ONE end through the birth-record enders of scripts/scratch.mjs or endAgent, armed on exit and on SIGTERM / SIGINT / SIGHUP BEFORE its first start — `start` names that start's line; no call of a kill-by-name program and no kill call aimed at a number ends it, whatever the number's source (census piece two, r11859: a call, never a word in a comment, a string or an assertion); `ender` names the ender it uses), debt (`lacks`: exactly what the census reads missing — a lack that is gone or a new one is red; THE LIST ONLY FALLS: `debtCeiling` is the count of debt rows and may only be lowered), not-a-start (`why`: it only looks like one), manual (`why`: run by hand, in no tier), hub-owned (`witness`: the hub boot's own rooted end, a line of that file, word for word). A test that imports a helper row is that row's by the import. A shape in no row is UNSEEN and red; a dead row is red.",
- "debtCeiling": 8,
+ "debtCeiling": 5,
  "rows": {
   "scripts/dbg-daemon-open-latency.mjs": {
    "kind": "manual",
@@ -165,10 +165,9 @@
    "why": "a stream transport (its stand-in paired device, one manager): it dials an in-process pair, no agent is started."
   },
   "scripts/test-browser-paired-scope.mjs": {
-   "kind": "debt",
-   "lacks": [
-    "no-stamp"
-   ]
+   "kind": "meets",
+   "ender": "endDaemonsAndWait",
+   "start": "const dial = async () => { const dm = new DeviceManager({ dataDir, bundlePath: bundle, version, log: () => { } }); dm.installLocal(); await dm.connect(); return dm; };"
   },
   "scripts/test-browser-providers.mjs": {
    "kind": "meets",
@@ -246,13 +245,9 @@
    "why": "spawnSync with --land-upgrade / --write-policy (:187, :197, :208, :230). One-shot modes (agentd.js:889, :1174, guard :1203)."
   },
   "scripts/test-device-install-check.mjs": {
-   "kind": "debt",
-   "lacks": [
-    "no-stamp",
-    "signals-incomplete",
-    "name-pattern-end",
-    "number-end"
-   ]
+   "kind": "meets",
+   "ender": "endDaemonsAndWait",
+   "start": "const md = spawn(process.execPath, [bundle, '--dial', DIAL], { detached: true, stdio: 'ignore', env: { ...process.env, HOME: home, VIBESPACE_DEVICE_ROOT: mroot, VIBESPACE_AGENTD_ROOT: mroot, VIBESPACE_DIAL_TOKEN: pair.dialToken } });"
   },
   "scripts/test-device-key-pin-real.mjs": {
    "kind": "meets",
@@ -304,12 +299,9 @@
    "why": "stream :54, :800, :826."
   },
   "scripts/test-dial-token-sinks.mjs": {
-   "kind": "debt",
-   "lacks": [
-    "no-stamp",
-    "no-birth-end",
-    "signals-incomplete"
-   ]
+   "kind": "meets",
+   "ender": "endDaemonsAndWait",
+   "start": "const d1 = spawn(process.execPath, [bundle], { detached: true, stdio: 'ignore', env: { ...process.env, HOME: devDir, VIBESPACE_DEVICE_ROOT: D1, VIBESPACE_AGENTD_ROOT: D1 } }); // the root inside its HOME, as an install puts it (place-secret's own fence)"
   },
   "scripts/test-dir-collect-fallback.mjs": {
    "kind": "meets",

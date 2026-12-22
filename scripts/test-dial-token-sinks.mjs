@@ -25,7 +25,7 @@ import path from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { bootWorld, REPO, sleep } from './pairing-ui-harness.mjs';
-import { scratch, endRootedProcesses } from './scratch.mjs';
+import { scratchDir, endRootedProcesses, endDaemonsAndWait } from './scratch.mjs';
 import { verdictOf, gateOf } from './lib/check.mjs';
 const require = createRequire(import.meta.url);
 const T0 = Date.now();
@@ -35,10 +35,14 @@ const ok = (c, n, d) => { if (typeof c !== 'boolean') throw new TypeError(`ok: i
 const waitFor = async (fn, ms = 20000, step = 150) => { const end = Date.now() + ms; while (Date.now() < end) { try { const v = await fn(); if (v) return v; } catch { } await sleep(step); } return null; };
 
 // ── the fake `ssh`: the machine the graduation installs onto ──
-const FAKE = scratch('sinks-ssh');
+// B-a2fc slice A3 (主开发 r15040, slice A1's form): the root is minted by scratchDir under /tmp and STAMPED with this run's record; the end
+// is armed BEFORE the first start — on exit and on SIGTERM, SIGINT and SIGHUP — the agent the fake machine's installer started first, by
+// its own birth record, waited for (endDaemonsAndWait), then whatever else runs under the root, then the root. The first device's agent
+// lies under the pairing harness's device folder, and the harness's own end takes it (scripts/pairing-ui-harness.mjs)
+const FAKE = scratchDir('sinks-ssh');
 const DEV2 = path.join(FAKE, 'gradroot');
-fs.mkdirSync(FAKE, { recursive: true });
-process.on('exit', () => { try { endRootedProcesses(FAKE); } catch { } try { fs.rmSync(FAKE, { recursive: true, force: true }); } catch { } });
+process.on('exit', () => { try { endDaemonsAndWait(FAKE); } catch { } try { endRootedProcesses(FAKE); } catch { } try { fs.rmSync(FAKE, { recursive: true, force: true }); } catch { } });
+for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(sig, () => process.exit(1));
 const FAKE_SSH = path.join(FAKE, 'bin', 'ssh');
 fs.mkdirSync(path.dirname(FAKE_SSH), { recursive: true });
 // 主开发 r14523 (the hosted proof of the train 2.369.452's candidate C): THE FAKE PLAYS THE MACHINE, never matches a command's text.

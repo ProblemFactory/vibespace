@@ -29,7 +29,7 @@ import path from 'node:path';
 import http from 'node:http';
 import { spawn, execFile, execFileSync } from 'node:child_process';
 import { createRequire } from 'node:module';
-import { scratch, freePort, CHROME_QUIET, CHROME_STORE, endDaemonsAndWait, endRootedProcesses, DRIVER, driverHome } from './scratch.mjs';
+import { scratchDir, freePort, CHROME_QUIET, CHROME_STORE, endDaemonsAndWait, endRootedProcesses, DRIVER, driverHome } from './scratch.mjs';
 import { idOf } from './lib/ends-by-identity.mjs'; // 主开发 r5980: a process by its pid AND its start time
 import { createHeld, holdBrowserRecords, askDriverDaemon, endHeld, holdSocketDaemons, verdict, SESSION_NAMES, boundedStop, armSignalEnd, verdictJudged, driverEnv, nameRoad, heldTable , socketPlaces } from './lib/keeper-record-ends.mjs';   // B-1279 (主开发 r8217 / r8222): the run's own facts, ended by identity
 import { agentdBundle } from './agentd-bundle.mjs';
@@ -46,15 +46,15 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const CAP_MS = 6 * 60000, TRIALS = 4, BIND_MS = 35000, SLOW_MS = 5000, FAULT_MS = 20000, ANSWER_BOUND_MS = 15000;
 const T0 = Date.now(), left = () => CAP_MS - (Date.now() - T0);
 
-const ROOT = scratch('pairedscope');
-fs.rmSync(ROOT, { recursive: true, force: true }); fs.mkdirSync(ROOT, { recursive: true, mode: 0o700 });
+// B-a2fc slice A3 (主开发 r15040): both roots are minted AND stamped with this run's record (a root with no record is never read by the
+// gate's reaper, so what a cut run left under it stood for good); the owner alone opens them, as before
+const ROOT = scratchDir('pairedscope'); fs.chmodSync(ROOT, 0o700);
 // r4773 (the candidate's box row 953, the first real-driver read): the driver's socket is <root>/namespaces/<label>/run/<session>.sock
 // and its root was each world's runtime folder (<world>/xdg/agent-browser) — 118 / 114 bytes against the driver's 103 («Session name
 // 'vs-SA' is too long … set AGENT_BROWSER_SOCKET_DIR to a shorter path»). The sockets go to a SHORT folder of the suite's own instead:
 // a second stamped scratch root (/tmp/vs-pss-<pid>, a folder a world), ended at exit like the first; the label stays the suite's own
 // with its run's mark
-const SOCKETS = scratch('pss');
-fs.rmSync(SOCKETS, { recursive: true, force: true }); fs.mkdirSync(SOCKETS, { recursive: true, mode: 0o700 });
+const SOCKETS = scratchDir('pss'); fs.chmodSync(SOCKETS, 0o700);
 const AGENTD_ROOT = path.join(ROOT, 'agentd');
 process.env.VIBESPACE_AGENTD_ROOT = AGENTD_ROOT;
 process.env.VIBESPACE_NODE_MODULES = path.join(new URL('..', import.meta.url).pathname, 'node_modules');

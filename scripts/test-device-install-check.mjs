@@ -27,10 +27,10 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { spawn, execFileSync } from 'node:child_process';
 import { createRequire } from 'node:module';
-import { scratch, endDaemonsAndWait, deadPort } from './scratch.mjs';   // r5404: + the harness's own end-and-wait
+import { scratchDir, endDaemonsAndWait, deadPort } from './scratch.mjs';  // r5404: + the harness's own end-and-wait
 import { agentdBundle } from './agentd-bundle.mjs';   // B-ba47's class: the daemon bundled at a stamp, nothing written under src/
 import { verdictOf, gateOf } from './lib/check.mjs';
-import { endChild } from './lib/ends-by-identity.mjs';   // 主开发 r14719, row B-a2fc slice B: an END through the handle
+import { endChild, endId, endIds, idOf, PI } from './lib/ends-by-identity.mjs';   // 主开发 r14719, row B-a2fc slice B: an END through the handle; slice A3: an agent's by its own record
 const require = createRequire(import.meta.url);
 const REPO = path.resolve(new URL('..', import.meta.url).pathname);
 const T0 = Date.now();
@@ -52,16 +52,30 @@ function editAnchor(text, from, to, file, mode = 'one') {
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const waitFor = async (fn, ms = 20000, step = 150) => { const end = Date.now() + ms; while (Date.now() < end) { try { const v = await fn(); if (v) return v; } catch { } await sleep(step); } return null; };
 
-const S = scratch('installcheck');
-fs.mkdirSync(S, { recursive: true });
-const pids = [];
+// B-a2fc slice A3 (主开发 r15040, slice A1's form): the root is minted by scratchDir under /tmp and STAMPED with this run's record; the end
+// is armed BEFORE the first start — on exit and on SIGTERM, SIGINT and SIGHUP — every device agent under the WHOLE root by its own birth
+// record, waited for, then this suite's own children (the stand-in agents and sleeps of the sibling installs among them), each by the
+// identity read at its start (kids); never by a number read off a lock file. Then the root
+const S = scratchDir('installcheck');
+const kids = [];
+const born = (c) => { const id = idOf(c.pid); if (id) kids.push(id); return id; };   // the child's number AND its start, read at its spawn
 const cleanup = () => {
   try { endDaemonsAndWait(S); } catch { }   // r5404: every device daemon rooted under the scratch dir ENDED AND GONE before it goes
-  for (const p of pids) { try { process.kill(p, 'SIGTERM'); } catch { } }
+  try { endIds(kids); } catch { }
   try { fs.rmSync(S, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }); } catch { }
 };
 process.on('exit', cleanup);
-process.on('SIGINT', () => process.exit(130));
+for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(sig, () => process.exit({ SIGINT: 130, SIGTERM: 143, SIGHUP: 129 }[sig]));
+// AN AGENT THIS SUITE STOPS MID-RUN goes by its OWN birth record (<root>/state/agentd.birth: its number, its start, its boot), and the
+// answer is READ: an end that sent nothing while an agent of that root still stands is a red by name (slice B's endOwn, for a record).
+// The lock file's number is only looked at (a probe with signal 0), never signalled
+const alive = (pid) => { try { process.kill(pid, 0); return true; } catch { return false; } };
+const stands = (id) => !!id && PI.aliveIdentity(id) === true;
+const birthOf = (root) => { try { const b = JSON.parse(fs.readFileSync(path.join(root, 'state', 'agentd.birth'), 'utf8')); return PI.identityFromToken(Number(b.pid), String(b.start || ''), String(b.boot || '')); } catch { return null; } };
+const lockOf = (root) => { try { return Number(String(fs.readFileSync(path.join(root, 'state', 'agentd.lock'), 'utf8')).trim()) || 0; } catch { return 0; } };
+const endUnread = (r, id, lock) => !r.ok && (stands(id) || (!id && lock > 1 && alive(lock)));   // nothing was sent, and something of that root still stands
+const endAgentOf = (root, id = birthOf(root)) => { const r = id ? endId(id, 'SIGTERM') : { ok: false, why: 'no-birth-record' }; if (endUnread(r, id, lockOf(root))) ok(false, `END NOT SENT: SIGTERM to the agent of ${path.basename(root)} — ${r.why}`, r); return r; };
+const stopAgent = async (root, ms = 8000) => { const id = birthOf(root), r = endAgentOf(root, id); await waitFor(() => !stands(id), ms, 50); return r; };
 
 // ── the REAL bundle, built from this tree into the scratch dir ──
 const bundle = path.join(S, 'vibespace-device.js');
@@ -206,17 +220,14 @@ console.log('--no-check writes them; the right token installs and dials in');
   const nc = await install(['--dial', DIAL, '--dial-token', 'vsdt_' + 'e'.repeat(36), '--host-token', HOST_TOKEN, '--no-check', '--node', SHIM]);
   const ncArgv = (() => { try { return fs.readFileSync(argvLog, 'utf8'); } catch { return ''; } })();
   ok(gateOf(ncArgv.includes('-e')) && !/vs[dh]t_/.test(ncArgv), 'verify-r3 B-inst: the flags shape still installs (commands users already hold) and no node the installer starts carries a token in its argv (the dial.json writer reads it from its environment)', ncArgv.split('\n').map((l) => l.replace(/-e \S.{0,60}/, '-e …').slice(0, 200)));
-  if (lockPid()) pids.push(lockPid());
   ok(nc.code === 0 && gateOf(fs.existsSync(path.join(ROOT, 'state', 'dial.json'))) && gateOf(fs.existsSync(path.join(ROOT, 'state', 'token'))) && !/checking that this device can dial/.test(nc.out), 'with --no-check the installer skips the check and writes dial.json + the token (the daemon starts)', nc.out.slice(-600));
   const refused = await waitFor(() => { const j = JSON.parse(fs.readFileSync(path.join(ROOT, 'state', 'dial-status.json'), 'utf8')); return j.last && j.last.code === 'refused-token-mismatch' ? j : null; }, 20000);
   ok(!!refused, '…and the started daemon records WHY it is refused (state/dial-status.json: refused-token-mismatch)');
-  try { process.kill(lockPid(), 'SIGTERM'); } catch { }
-  await waitFor(() => { try { process.kill(lockPid(), 0); return false; } catch { return true; } }, 8000);
+  await stopAgent(ROOT);
   try { fs.unlinkSync(argvLog); } catch { }
   leakMarks = [pair.dialToken, HOST_TOKEN]; leakHits.clear(); sampleWalks = 0;
   sampling = true; sampler();
   const good = await installEnv({ dial: pair.dialToken, host: HOST_TOKEN }, ['--dial', DIAL]);
-  if (lockPid()) pids.push(lockPid());
   await sleep(300); sampling = false; sampleArgv();
   const sampleSpan = Date.now() - sampleFrom;
   const goodArgv = (() => { try { return fs.readFileSync(argvLog, 'utf8'); } catch { return ''; } })();
@@ -252,12 +263,11 @@ console.log('--no-check writes them; the right token installs and dials in');
   ok(!!up && DF.dialRowState(H.list().find((h) => h.deviceId === 'icdev')).state === 'connected', 'the device dials in; the row reads connected');
   // the manual daemon form the pair route's `command` field now names: `VIBESPACE_DIAL_TOKEN=… node vibespace-device.js --dial <url>`
   {
-    try { process.kill(lockPid(), 'SIGTERM'); } catch { }
-    await waitFor(() => { try { process.kill(lockPid(), 0); return false; } catch { return true; } }, 8000);
+    await stopAgent(ROOT);
     const mroot = path.join(S, 'manual-root'); fs.mkdirSync(path.join(mroot, 'state'), { recursive: true, mode: 0o700 });
     fs.writeFileSync(path.join(mroot, 'state', 'token'), HOST_TOKEN, { mode: 0o600 });
     const md = spawn(process.execPath, [bundle, '--dial', DIAL], { detached: true, stdio: 'ignore', env: { ...process.env, HOME: home, VIBESPACE_DEVICE_ROOT: mroot, VIBESPACE_AGENTD_ROOT: mroot, VIBESPACE_DIAL_TOKEN: pair.dialToken } });
-    md.unref(); pids.push(md.pid);
+    md.unref(); born(md);
     const mj = await waitFor(() => { try { return JSON.parse(fs.readFileSync(path.join(mroot, 'state', 'dial.json'), 'utf8')); } catch { return null; } }, 8000);
     const mup = await waitFor(() => DP.agentdDials.has('icdev'), 20000);
     ok(gateOf(mj) && mj.token === pair.dialToken && (fs.statSync(path.join(mroot, 'state', 'dial.json')).mode & 0o777) === 0o600 && !!mup, 'verify-r3 B-inst: the manual form (the token in the daemon\'s environment, `--dial <url>` alone) persists the token at 0600 and dials in — r2 read argv[0] (the node binary\'s path) as the token when the flag was absent', mj);
@@ -265,12 +275,12 @@ console.log('--no-check writes them; the right token installs and dials in');
     await waitFor(() => !DP.agentdDials.has('icdev'), 8000);
     // B-inst r2: its SELF-UPGRADE RE-EXEC carries the flags (`--dial <url>`) and not the token (removed from the environment
     // on purpose) — the re-exec'd daemon must keep the pairing on disk, not write `token: ''` over it (reproduced before the fix)
-    const reexecShape = (script) => { const d = spawn(process.execPath, [script, '--dial', DIAL], { detached: true, stdio: 'ignore', env: { ...process.env, HOME: home, VIBESPACE_DEVICE_ROOT: mroot, VIBESPACE_AGENTD_ROOT: mroot, VIBESPACE_DIAL_TOKEN: '' } }); d.unref(); pids.push(d.pid); return d; };
+    const reexecShape = (script) => { const d = spawn(process.execPath, [script, '--dial', DIAL], { detached: true, stdio: 'ignore', env: { ...process.env, HOME: home, VIBESPACE_DEVICE_ROOT: mroot, VIBESPACE_AGENTD_ROOT: mroot, VIBESPACE_DIAL_TOKEN: '' } }); d.unref(); born(d); return d; };
     const rd = reexecShape(bundle);
     const rup = await waitFor(() => DP.agentdDials.has('icdev'), 20000);
     const rj = JSON.parse(fs.readFileSync(path.join(mroot, 'state', 'dial.json'), 'utf8'));
     ok(!!rup && rj.token === pair.dialToken, 'verify-r3 B-inst r2: the re-exec shape (`--dial <url>`, no token anywhere) keeps the pairing on disk and dials back in', rj);
-    try { process.kill(rd.pid, 'SIGTERM'); } catch { }
+    endOwn(rd, 'SIGTERM');
     await waitFor(() => !DP.agentdDials.has('icdev'), 8000);
     // CONTROL (o): the daemon without the guard (run from a patched SOURCE copy) writes `token: ''` over it
     {
@@ -283,7 +293,7 @@ console.log('--no-check writes them; the right token installs and dials in');
       const cd = reexecShape(cp);
       const clob = await waitFor(() => { try { return JSON.parse(fs.readFileSync(path.join(mroot, 'state', 'dial.json'), 'utf8')).token === '' ? true : null; } catch { return null; } }, 8000);
       ok(!!clob, 'CONTROL (o): the unguarded daemon writes `token: \'\'` over the pairing in the re-exec shape — the r2 leg above goes red');
-      try { process.kill(cd.pid, 'SIGTERM'); } catch { }
+      endOwn(cd, 'SIGTERM');
       for (const x of copiesCensus(M.files, M.dir, REPO, { minCopies: 1, label: 'mutant-copy: ' })) ok(verdictOf(x.pass), x.name, x.detail);
     }
   }
@@ -299,11 +309,10 @@ console.log('--no-check writes them; the right token installs and dials in');
     const copy = path.join(M.dir, 'vibespace-agentd-install-r2children.sh'); fs.writeFileSync(copy, r2, { mode: 0o755 }); M.files.push(copy);
     try { fs.unlinkSync(argvLog); } catch { }
     const cr = await installEnv({ dial: pair.dialToken, host: HOST_TOKEN }, ['--dial', DIAL], copy);
-    if (lockPid()) pids.push(lockPid());
     const cArgv = (() => { try { return fs.readFileSync(argvLog, 'utf8'); } catch { return ''; } })();
     ok(cr.code === 0 && cArgv.split('\n').filter((l) => l.includes(pair.dialToken)).length === 2, 'CONTROL (n): with r2\'s children the dial check and the dial.json writer carry the dial token in their argv — the B-inst argv legs go red', cArgv.split('\n').map((l) => l.replace(/-e \S.{0,40}/, '-e …').slice(0, 160)));
     for (const x of copiesCensus(M.files, M.dir, REPO, { minCopies: 1, label: 'mutant-copy: ' })) ok(verdictOf(x.pass), x.name, x.detail);
-    try { process.kill(lockPid(), 'SIGTERM'); } catch { }
+    await stopAgent(ROOT);
   }
 }
 
@@ -334,9 +343,8 @@ console.log('a re-pair retires the older installs of the SAME hub, after the new
   const agentArgv = ['-e', 'setInterval(() => {}, 1e6)', 'vibespace-device'];
   // B-8475: the installer stops a lock's pid only when it is an agent OF THAT ROOT (root_of_pid reads /proc/<pid>/environ) — so a
   // fake agent carries its root as a real installed one does (its plist / unit sets both), never the runner's own environment
-  const fakeAgent = (root, home) => { const c = spawn(process.execPath, agentArgv, { stdio: 'ignore', detached: true, env: { PATH: process.env.PATH, HOME: home, VIBESPACE_DEVICE_ROOT: root, VIBESPACE_AGENTD_ROOT: root } }); c.unref(); pids.push(c.pid); return c.pid; };
-  const innocent = () => { const c = spawn('sleep', ['600'], { stdio: 'ignore', detached: true }); c.unref(); pids.push(c.pid); return c.pid; };
-  const alive = (pid) => { try { process.kill(pid, 0); return true; } catch { return false; } };
+  const fakeAgent = (root, home) => { const c = spawn(process.execPath, agentArgv, { stdio: 'ignore', detached: true, env: { PATH: process.env.PATH, HOME: home, VIBESPACE_DEVICE_ROOT: root, VIBESPACE_AGENTD_ROOT: root } }); c.unref(); born(c); return c.pid; };
+  const innocent = () => { const c = spawn('sleep', ['600'], { stdio: 'ignore', detached: true }); c.unref(); born(c); return c.pid; };
   const SIB = { A: 'device@192.0.2.10', B: 'device@198.51.100.7', C: 'device@192.0.2.20', D: 'device@203.0.113.5', E: 'device@old.invalid' };
   const keyOf = (n) => n.replace(/[^A-Za-z0-9.-]/g, '-');
   const world = (tag, { foreign = {} } = {}) => {   // foreign: { <sibling key>: a root } — that sibling's agent runs with ANOTHER root
@@ -361,13 +369,14 @@ console.log('a re-pair retires the older installs of the SAME hub, after the new
   };
   const installIn = (w, script = path.join(REPO, 'scripts/vibespace-agentd-install.sh'), extra = []) => run(['bash', script, '--bundle-url', `${BASE}/vibespace-device.js`, '--node', process.execPath, '--dial', DIAL, ...extra],
     { env: { HOME: w.h, PATH: `${path.dirname(w.stub.log)}:${process.env.PATH}`, XDG_RUNTIME_DIR: '', DBUS_SESSION_BUS_ADDRESS: '', VIBESPACE_DEVICE_ROOT: '', VIBESPACE_AGENTD_ROOT: '', VIBESPACE_DIAL_TOKEN: pair.dialToken, VIBESPACE_HOST_TOKEN: HOST_TOKEN } });
-  const rootLock = (w) => { try { return Number(fs.readFileSync(path.join(w.root, 'state', 'agentd.lock'), 'utf8').trim()); } catch { return 0; } };
+  const rootLock = (w) => lockOf(w.root);
   // r8999 (主开发, lane bl-windows — the 2.369.435 hosted run's first-try red of CONTROL (p), placed): the wait before a restart is the
   // old agent's EXIT and its lock freed, not only its dial link's drop at the hub — an agent still alive holding the lock refuses the
-  // next start («already running», exit 3: it never dials). `waitExit: false` is the release's wait, for the red control only
-  const stopRoot = async (w, { waitExit = true } = {}) => { const p = rootLock(w); if (p) { pids.push(p); try { process.kill(p, 'SIGTERM'); } catch { } } await waitFor(() => !DP.agentdDials.has('icdev'), 10000);
+  // next start («already running», exit 3: it never dials). `waitExit: false` is the release's wait, for the red control only.
+  // Slice A3: the agent goes by its own birth record (endAgentOf above); a stand-in agent, which writes none, by the identity read at its spawn (w.agent)
+  const stopRoot = async (w, { waitExit = true } = {}) => { const p = rootLock(w), id = w.agent || birthOf(w.root); if (p) endAgentOf(w.root, id); await waitFor(() => !DP.agentdDials.has('icdev'), 10000);
     if (!waitExit || !p) return { pid: p, gone: !p };
-    return { pid: p, gone: !!(await waitFor(() => !alive(p) && rootLock(w) !== p, 10000)) }; };
+    return { pid: p, gone: !!(await waitFor(() => !stands(id) && rootLock(w) !== p, 10000)) }; };
   const dis = (w) => path.join(w.vs, 'disabled-launchagents');
 
   // ① the re-pair
@@ -415,7 +424,7 @@ console.log('a re-pair retires the older installs of the SAME hub, after the new
     fs.writeFileSync(dj, JSON.stringify(cfg), { mode: 0o600 });
     // r8999: the daemon's own last words and its exit are KEPT (a scene that does not form names why — the hosted copy's went to «ignore»)
     const errFile = path.join(w.h, `${tag}.err`), errFd = fs.openSync(errFile, 'w');
-    const d = spawn(process.execPath, [script], { detached: true, stdio: ['ignore', 'ignore', errFd], env: { ...process.env, HOME: w.h, VIBESPACE_DEVICE_ROOT: w.root, VIBESPACE_AGENTD_ROOT: w.root } }); fs.closeSync(errFd); d.unref(); pids.push(d.pid);
+    const d = spawn(process.execPath, [script], { detached: true, stdio: ['ignore', 'ignore', errFd], env: { ...process.env, HOME: w.h, VIBESPACE_DEVICE_ROOT: w.root, VIBESPACE_AGENTD_ROOT: w.root } }); fs.closeSync(errFd); d.unref(); born(d);
     let exit = null; d.on('exit', (code, signal) => { exit = { code, signal }; });
     const up = await waitFor(() => DP.agentdDials.has('icdev'), 20000);
     let dm = null; try { dm = await DP.deviceForDial('icdev'); } catch (e) { dm = { error: e.message }; }
@@ -457,10 +466,10 @@ console.log('a re-pair retires the older installs of the SAME hub, after the new
     const SR = path.join(S, 'linger-root'); fs.mkdirSync(path.join(SR, 'state'), { recursive: true });
     const lockF = path.join(SR, 'state', 'agentd.lock');
     const lingerJs = `const fs = require('fs'); fs.writeFileSync(${JSON.stringify(lockF)}, String(process.pid)); process.on('SIGTERM', () => setTimeout(() => { try { fs.unlinkSync(${JSON.stringify(lockF)}); } catch { } process.exit(0); }, 1500)); setInterval(() => { }, 1e6);`;
-    const lingerOf = async () => { const c = spawn(process.execPath, ['-e', lingerJs], { stdio: 'ignore' }); pids.push(c.pid); await waitFor(() => rootLock({ root: SR }) === c.pid, 5000, 50); return c; };
-    const a1 = await lingerOf(), t1 = Date.now(), s1 = await stopRoot({ root: SR }), ms1 = Date.now() - t1;
+    const lingerOf = async () => { const c = spawn(process.execPath, ['-e', lingerJs], { stdio: 'ignore' }), agent = born(c); await waitFor(() => rootLock({ root: SR }) === c.pid, 5000, 50); return { pid: c.pid, agent }; };
+    const a1 = await lingerOf(), t1 = Date.now(), s1 = await stopRoot({ root: SR, agent: a1.agent }), ms1 = Date.now() - t1;
     ok(gateOf(s1.gone) && !alive(a1.pid) && ms1 >= 1000, `r8999: the wait before a restart is the old agent's EXIT — stopRoot returned after ${ms1} ms, the lingering stand-in gone and its lock freed`, { s1, ms1 });
-    const b1 = await lingerOf(), s2 = await stopRoot({ root: SR }, { waitExit: false }), stillUp = alive(b1.pid);
+    const b1 = await lingerOf(), s2 = await stopRoot({ root: SR, agent: b1.agent }, { waitExit: false }), stillUp = alive(b1.pid);
     ok(stillUp, 'RED (the release\'s wait — the hub\'s dial link only): stopRoot returns at once while the old agent still lives — a restart there is refused («already running», exit 3) and never dials', { s2, stillUp });
     await waitFor(() => !alive(b1.pid), 5000, 50);
   }
@@ -528,6 +537,11 @@ console.log('a re-pair retires the older installs of the SAME hub, after the new
 
 srv.close(); plain.close();
 for (const d of DP.agentdDialDevices.values()) { try { d.stop(); } catch { } }
+{   // slice A3, the end's own controls: a root whose birth record is not there answers by name and signals nothing; and «nothing sent, something stands» is what goes red
+  const none = endAgentOf(path.join(S, 'no-record-root'));
+  ok(none.ok === false && none.why === 'no-birth-record', 'an end over a root with no birth record answers «no-birth-record» and signals nothing', none);
+  ok(endUnread(none, null, process.pid) && !endUnread(none, null, 0) && !endUnread({ ok: true }, null, process.pid), 'RED CONTROL: an end that sent nothing while the lock names a living process is the one judged «END NOT SENT» (an empty lock, or a sent end, is not)');
+}
 { const end = endDaemonsAndWait(S); ok(gateOf(end.gone) && !end.killed, `r5404: every device daemon rooted under the scratch dir (${end.pids.length} still running at the end) ends on SIGTERM and is gone before the dir is removed`, end); }
 console.log(fail ? `\n${fail} FAILED (${pass} passed) · ${((Date.now() - T0) / 1000).toFixed(1)} s` : `\nALL PASS (${pass}) · ${((Date.now() - T0) / 1000).toFixed(1)} s`);
 process.exit(fail ? 1 : 0);

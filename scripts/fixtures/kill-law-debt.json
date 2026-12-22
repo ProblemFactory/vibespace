@@ -74,7 +74,6 @@
 "scripts/test-desktop-serve.mjs": 2,
 "scripts/test-desktop-vnc-fit.mjs": 2,
 "scripts/test-desktop-xpra.mjs": 2,
-"scripts/test-device-install-check.mjs": 7,
 "scripts/test-dir-slice-remote.mjs": 4,
 "scripts/test-discovery-spawn.mjs": 1,
 "scripts/test-exit-access-ui.mjs": 1,
