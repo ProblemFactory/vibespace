@@ -24,6 +24,8 @@
 //     fence by its own text, and the record it prints without the sign-in link's query + the reds
 //   ㉟ THE MODE THE CLI NAMED (B-2063 A + C): what the hub keeps and tells of the mode an init names where none is picked — the chat's
 //     status from the journal, from an old sidecar alone, the live word to the windows — and the strict side of the settings row, Plan
+//   ㊲ THE NEWEST RECORD (B-2063 unit 3): what the installed program printed offline, as it was printed and with nobody named in it; the
+//     flags, modes and efforts the product sends, and its reader of the sign-in refusal, held to that record + the reds
 //   ③ THE SLASH REFUSAL + its RED control (a wrapper copy that forwards it: agy ends the stream, exit 2)
 //   ④ THE SOFT-DENY CARD + Allow once and retry (one turn with the bypass, then back) / Keep skipped / stale + its RED control
 //     (a copy whose stderr reader drops it: the skip is silent); ④b the one-turn bypass never reaches a reordered user
@@ -536,6 +538,37 @@ console.log('— ㉟ B-2063 A + C: THE MODE THE CLI NAMED at its start, kept and
   const strict = flagsBy(require(path.join(REPO, HELD))), loose = flagsBy(MN.load(HELD, anchored(srcOf(HELD), `'${KEY}': row('safety', 'plan', `, `'${KEY}': row('safety', '', `, 'the empty strict side'), 'strict-empty'));
   ok('while the settings are held a start that takes this row runs in Plan: `--mode plan`', strict === '--mode plan', strict);
   ok('RED (the release\'s strict side, the empty mode): the start says no mode at all, so since 1.5.7 it can run in Auto', loose === '', loose);
+}
+
+
+console.log('— ㊲ B-2063: THE NEWEST RECORD — what the installed program printed offline, as it was printed, and what the product sends and reads held to it');
+{
+  const REC = await import(pathToFileURL(path.join(REPO, 'scripts/lib/agy-cli-record.mjs')).href), DIR = path.join(REPO, 'scripts/fixtures');
+  const version = REC.recordedIn(fs.readdirSync(DIR)).at(-1), text = fs.readFileSync(path.join(DIR, REC.recordFile(version)), 'utf8'), NEW = JSON.parse(text);
+  // AS PRINTED: the file is the printer's own text, and its lists are what its help text says — nothing was typed into it
+  const asPrinted = (t) => { const r = JSON.parse(t), again = REC.helpOf(r.help.text.join('\n')); return r.version === version && t === REC.printedRecord(r).text && JSON.stringify(again.flags) === JSON.stringify(r.help.flags) && JSON.stringify(again.subcommands) === JSON.stringify(r.help.subcommands); };
+  // NOBODY IN IT: no piece of a sign-in link, no folder of a person or of a run, no address
+  const named = (t) => [REC.linkLeft(t), ...['/(?:home|Users|root|tmp|run/user)/', '[\\w.+-]+@[\\w-]+\\.\\w', '[a-z][a-z0-9+.-]*://'].map((re) => new RegExp(re).exec(t)?.[0])].filter(Boolean);
+  ok(`the newest record, ${version}, is the text the probe printed (its flags and subcommands are its own help's) and names no person, place or link`, REC.byNumber(version, '1.6.1') >= 0 && asPrinted(text) && named(text).length === 0, { version, named: named(text) });
+  const typed = text.replace('"--model": "Model for', '"--model": "The model for'), linked = text.replace('"Error: authentication required.', '"Error: authentication required. Visit https://accounts.google.com/o/oauth2/auth?client_id=1-abcdefgh'), homed = text.replace("Run 'agy'", "Run '/home/someone/agy'");
+  ok('RED (planted texts): a flag\'s words typed over, a link with its client id, a person\'s folder — each is read as what it is', typed !== text && asPrinted(typed) === false && named(linked).length > 0 && JSON.stringify(named(homed)) === JSON.stringify(['/home/']), { linked: named(linked).length, homed: named(homed) });
+  // WHAT WE SEND: every flag of the terminal's builder, of the chat wrapper's own (childArgs) and of the usage reading stands in that help
+  const wrapperArgs = /^function childArgs\(\) \{[\s\S]*?^\}/m.exec(fs.readFileSync(WRAPPER, 'utf8'))?.[0] || '';
+  const sent = [...new Set([...wrapperArgs.matchAll(/'(--?[a-z][\w-]*)'/g)].map((m) => m[1]).concat([{ permissionMode: 'plan' }, { permissionMode: 'bypassPermissions' }].flatMap((o) => agyFlags({ model: 'm', effort: 'max', resumeId: 'c-1', ...o })), require(path.join(REPO, 'src/harnesses/antigravity-usage.js')).USAGE_ARGV).filter((a) => /^--?[a-z]/.test(a)))].sort();
+  const lacks = (r) => sent.filter((f) => !(f in r.help.flags));
+  ok(`every flag the product sends stands in the help of ${version}`, gateOf(['--conversation', '--dangerously-skip-permissions', '--effort', '--input-format', '--mode', '--model', '--output-format', '--print-timeout', '-p'].every((f) => sent.includes(f))) && lacks(NEW).length === 0, { sent, lacks: lacks(NEW) });
+  const { '--print-timeout': gone, ...rest } = NEW.help.flags;
+  ok('RED (that help without --print-timeout): it is named', gone.length > 0 && lacks({ help: { flags: rest } }).join() === '--print-timeout', lacks({ help: { flags: rest } }));
+  // THE VALUES: the list in the brackets of a flag's own words
+  const listed = (r, flag) => (/\(([\w-]+(?:(?:\||, )[\w-]+)+)\)/.exec(r.help.flags[flag])?.[1] || '').split(/\||, /);
+  const more = (r) => ({ modes: listed(r, '--mode').filter((m) => !AGY_MODES.includes(m)), efforts: listed(r, '--effort').filter((e) => !AGY_EFFORTS.includes(e)) });
+  ok(`the modes and efforts the product offers are values that help lists; it lists one more effort, «none», which no menu of ours offers`, AGY_MODES.filter((m) => m !== 'bypassPermissions').every((m) => listed(NEW, '--mode').includes(m)) && AGY_EFFORTS.every((e) => listed(NEW, '--effort').includes(e)) && JSON.stringify(more(NEW)) === JSON.stringify({ modes: [], efforts: ['none'] }) && JSON.stringify(more(FX)) === JSON.stringify({ modes: [], efforts: [] }), { now: more(NEW), at143: more(FX) });
+  // THE REFUSAL: the same words as 1.4.3's, read by the usage door as «not signed in»
+  const { judgeUsageAnswer } = require(path.join(REPO, 'src/harnesses/antigravity-usage.js')), refusal = NEW.unauthenticated.streamPipe, was = FX.unauthenticated.streamPipe;
+  const read = (r) => judgeUsageAnswer({ code: 1, stdout: JSON.stringify(r.stdout.result), stderr: r.stderr.join('\n') }).verdict;
+  ok(`the refusal of a start that is not signed in reads as at 1.4.3 (${version}: the same lines, the same error), and our usage reader takes it as «auth-required»`, JSON.stringify(refusal.stderr) === JSON.stringify(was.stderr) && refusal.stdout.result.error === was.stdout.result.error && refusal.ended === 'exit 1' && read(refusal) === 'auth-required', { stderr: refusal.stderr, ended: refusal.ended, read: read(refusal) });
+  const other = { stderr: ['Error: no account'], stdout: { result: { ...refusal.stdout.result, error: 'no account' } } };
+  ok('RED (a refusal in other words): the same reader says «error», never «auth-required»', read(other) === 'error', read(other));
 }
 
 
