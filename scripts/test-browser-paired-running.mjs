@@ -31,6 +31,7 @@ const REPO = new URL('..', import.meta.url).pathname;
 const S = require('../src/browser-serve.js');
 const A = require('../src/server/browser-access.js');
 const K = require('../src/server/browser-keeper.js');
+const T = require('../src/browser-trace.js');
 const LIMITS = require('../src/keeper-limits.js');
 
 let pass = 0, fail = 0;
@@ -263,6 +264,9 @@ console.log('— a start of VibeSpace leaves a paired machine\'s browser as it i
   const unreached = async (m, k, id) => { const back = away(m); await k.stop(id, { why: 'user' }); await k.stop(id, { why: 'user' }); back(); m.say = null; await k.stop(id, { why: 'idle' }); return String(k.browserOf(id).lastError).split('could not be asked to stop it').length - 1; };
   const said1 = await scene([[K, S], [K, S]], silent, {}, unreached);
   ok(said1.after === 1 && said1.closes === 0 && said1.same === true && said1.state === 'stopped', 'r15305: a machine that cannot be asked: the record says that the browser may still run there; the idle clock\'s own stop asks nothing', seen(said1));
+  // r15335: what the panel's judge reads in the records this keeper really writes: these say that the browser may still run, and the row never «stopped»
+  const told = { notAsked: T.mayRunText(said1.rec), silent: T.mayRunText((await scene([[K, S], [K, S]], silent)).rec), refused: T.mayRunText(redWayOut.rec), stopped: T.mayRunText(stop.rec), runs: T.mayRunText(cured.rec) };
+  ok(/could not be asked to stop it/.test(told.notAsked || '') && /^dev-9 could not be asked/.test(told.silent || '') && /did not state its address/.test(told.refused || '') && told.stopped === null && told.runs === null, 'r15335: a Stop its machine never got, a machine silent at a start, a refused start: each record says that its browser may still run; one stopped clean, and one that runs, do not', told);
   // …and never where that machine's folder is not proven this VibeSpace's (keepsFolderOf): a folder known a copy, its record another one's.
   // The record is set by hand after the look at the folder: here such a record is held, and a held one is answered before
   const othersBrowser = async (Mod) => {

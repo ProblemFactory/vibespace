@@ -55,7 +55,7 @@ import { memoryText } from '../runaway-guard.js';
 import { metaChanged } from '../task-delta.js'; // PURE (lane task-group-fanout): a Task Group's title / membership moved
 import { stepWord } from '../browser-cover.js'; // row B-8b15 (主开发 r8038): a press refused as covered / not judged, said on its step
 import { stuckWords, unresponsiveWords } from '../browser-stuck.js'; // lane browser-stuck: a profile row whose page waits on a dialog / does not respond
-import { frameUrl, bytesText, traceSummary, timelineLabel, positionText, overlayGeometry, traceWindowFor, unionWindow, assignEntriesToWindows, armGapFor, EPHEMERAL_SCOPE, TRACE_BYTES_PER_PROFILE, foldFits, visibleEntries, isFitEntry, fitCount } from '../browser-trace.js'; // lane trace-fits: the page-size fold
+import { frameUrl, bytesText, traceSummary, timelineLabel, positionText, overlayGeometry, traceWindowFor, unionWindow, assignEntriesToWindows, armGapFor, EPHEMERAL_SCOPE, TRACE_BYTES_PER_PROFILE, foldFits, visibleEntries, isFitEntry, fitCount, mayRunText /* r15335 */ } from '../browser-trace.js'; // lane trace-fits: the page-size fold
 import { sessionOfEntry, sessionOrdinals } from '../browser-sessions.js'; // 2026-09-27: the live view's session dividers + Sessions list (PURE)
 import { humanStateLine, humanRefusalText } from '../browser-human.js'; // BROWSE YOURSELF (B-6ae8): the row's "You are browsing it" line (PURE)
 import { dividerText, sessionRowText, sessionReplays, retentionText, sizeText, traceHeldText, sweepHeldText, sweepNotDoneText /* r4703 */ } from './browser-session-words.js'; // the words every session surface shares
@@ -92,6 +92,7 @@ export function ephemeralStopOf(e) {
 export function stopToastOf(reply, label) {
   const b = reply && reply.browser;
   if (b && b.state === 'failed') return { type: 'error', text: t('{label} is NOT stopped — something it named still stands; its row says what', { label: String(label || '') }) };
+  if (mayRunText(b)) return { type: 'error', text: `${String(label || '')} — ${t('its browser may still be running')}` };   // r15335: its machine could not be asked, or its stop failed there
   return { type: null, text: t('Stopped {label}', { label: String(label || '') }) };
 }
 const sayStop = (reply, label) => { const st = stopToastOf(reply, label); showToast(st.text, st.type ? { type: st.type, duration: 9000 } : { duration: 4000 }); };
@@ -728,7 +729,7 @@ export function rowWhyText(r) {
   const x = r || {};
   const closed = x.browserClosed === 'browser_unstable' ? (x.closedHow === 'failing' ? t('its browser could not be started; VibeSpace stopped trying (Stop resets it)') : t('its browser keeps closing; VibeSpace stopped starting it (Stop resets it)'))
     : x.browserClosed === 'profile_locked' ? t('its folder is held by another browser')
-      : x.browserClosed ? t('its browser is closed (the next command starts it again)') : '';
+      : x.browserClosed ? t('its browser is closed (the next command starts it again)') : x.mayRun ? t('its browser may still be running') : '';   // r15335: the row's `mayRun`
   const age = Number.isFinite(Number(x.ageMs)) && x.ageMs !== null ? Number(x.ageMs) : null;
   const w = rowStateWhy(x, closed, age);
   // lane browsers-stop: a named profile a conversation's key stopped says so, as the short-lived rows do (ephemeralStateText)
@@ -1597,10 +1598,11 @@ export function openBrowserProfilesWindow(app, { syncId, focus = null, open = nu
   /** r14992 (the owner: «after pressing Stop the row still shows running»): THE PRESS's OWN ANSWER IS ITS ROW's AT ONCE — a stop
    *  the keeper answered as done (its record, never `failed`) leaves the row not live; a conversation's lease still standing makes it
    *  the verdict's own 'held' (its browser stopped, held by a conversation), none makes it 'recent' (the verdict's word for a folder
-   *  just written). The re-read that follows (load) confirms it; a failed stop leaves the row as it is and its toast says why. */
+   *  just written). The re-read that follows (load) confirms it; a failed stop leaves the row as it is and its toast says why.
+   *  r15335: and so does every answer whose record does not read stopped, or says that the browser may still run. */
   function stoppedNow(id, res) {
     const b = res && res.browser;
-    if (!b || b.state === 'failed') return;
+    if (!b || b.state !== 'stopped' || mayRunText(b)) return;
     const row = (st.view && Array.isArray(st.view.profiles) ? st.view.profiles : []).find((p) => p && p.id === id);
     if (!row || !row.live) return;
     row.live = false;

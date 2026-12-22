@@ -186,6 +186,48 @@ console.log('— ① the trace model, the retention plan, the recording gate, th
     const redHeld = TR.housekeepingVerdict({ profiles: [{ ...chrom, id: 'bp-00000002', label: 'Held' }], leases: [{ profileId: 'bp-00000002', browserKey: KEY_A }], browsers: {}, now: t0 })[0];
     ok(!!redHeld && redHeld.state === 'in-use' && /attached by 1 session/.test(redHeld.why), `RED CONTROL (r14992): the release's line (the lease first) says the same stopped «Held» row is 'in-use' — «${redHeld ? redHeld.why : 'no row'}»`);
   }
+  // r15335 (the whole-train review): …and never over a record that says itself that the browser may still run. The row says what the record
+  // says, the lease alone («in use»); the press's answer and its toast follow the same judge. (The real keeper's records: test-browser-paired-running)
+  {
+    const HP = 'bp-00000002';
+    const REPO_MR = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
+    const read = (f) => fs.readFileSync(path.join(REPO_MR, f), 'utf8'), src = read('src/browser-trace.js');
+    const TV = await import(new URL('../src/lib/browser-trace-view.js', import.meta.url).href);
+    const MAY = {
+      'its machine could not be asked': { state: 'stopped', stoppedBy: 'user', lastError: 'h1 could not be asked to stop it (no answer) — the browser may still run there' },
+      'its stop failed there': { state: 'stopped', stoppedBy: 'user', lastError: 'h1: its stop failed (close --all failed) — the browser may still run there' },
+      'it survived the stop there': { state: 'stopped', stoppedBy: 'user', lastError: 'h1: its browser is still running there after the stop (pid 7) — nothing was freed' },
+      'its machine was silent at a start of VibeSpace': { state: 'stopped', lastError: 'h1 could not be asked (no answer)' },
+      'whether it runs was not read': { state: 'stopped', lastError: 'h1 could not read whether its browser runs (its browser tool did not answer)' },
+      'a Stop left its process standing': { state: 'failed', standing: true, stoppedBy: 'user', lastError: 'daemon pid 7 survived SIGKILL' },
+      'a start was refused over it': { state: 'failed', joinRefused: 'no_cdp', lastError: 'h1: its browser runs on this machine and did not state its address' },
+    };
+    const ENDED = {
+      'no record': null, 'stopped by the person': { state: 'stopped', stoppedBy: 'user', lastError: null }, 'the idle clock': { state: 'stopped', stoppedBy: 'idle', lastError: 'stopped after 30 min with no lease (idle timeout)' },
+      'a start that failed': { state: 'failed', lastError: 'the browser did not start: Chrome not found' }, 'its machine says it is gone': { state: 'stopped', lastError: 'h1 reports the browser daemon gone' },
+    };
+    const rowOf = (Mod, rec) => Mod.housekeepingVerdict({ profiles: [{ ...chrom, id: HP, label: 'There', host: 'h1', dir: null }], leases: [{ profileId: HP, browserKey: KEY_A }], browsers: rec ? { [HP]: rec } : {}, now: t0 })[0];
+    const said = (rec) => { const r = rowOf(T, rec); return `${r.state} · ${TV.rowWhyText(r)} · ${TV.stopToastOf({ browser: rec }, 'There').text}`; };
+    const may = Object.entries(MAY).filter(([, rec]) => { const r = rowOf(T, rec); return !(r.state === 'in-use' && r.live === false && r.mayRun === true && r.canForget === false && r.why === `attached by 1 session(s) — ${rec.lastError}` && TV.rowWhyText(r) === '1 conversation uses it · its browser may still be running' && !/^Stopped /.test(TV.stopToastOf({ browser: rec }, 'There').text)); });
+    ok(may.length === 0, `r15335: a held row whose record says that the browser may still run says what the record says, never «stopped» (${Object.keys(MAY).length} such records; the toast too)`, may.map(([k, rec]) => `${k}: ${said(rec)}`).join('\n    '));
+    const ended = Object.entries(ENDED).filter(([, rec]) => { const r = rowOf(T, rec); return !(r.state === 'held' && r.mayRun === undefined && /^its browser is stopped; held by 1 session/.test(r.why)); });
+    ok(ended.length === 0, `…and one with nothing against it keeps «its browser is stopped» (${Object.keys(ENDED).length} records)`, ended.map(([k, rec]) => `${k}: ${said(rec)}`).join('\n    '));
+    const TS = mutantCopies('hk-may-run', REPO_MR).load('src/browser-trace.js', anchored(src, '    const mayRun = held ? mayRunText(br) : null;', '    const mayRun = null;', 'r15335 red: the record not read'), 'record-not-read');
+    const redMay = Object.values(MAY).map((rec) => rowOf(TS, rec));
+    ok(redMay.every((r) => r.state === 'held' && /^its browser is stopped/.test(r.why)), 'r15335 RED (the record not read, a copy): each of them reads «its browser is stopped»', redMay.map((r) => r.why).join('\n    '));
+    // THE PRESS's OWN ANSWER (the view's function, cut out of its source): the row is patched only by a record that reads stopped and says nothing against it
+    const vsrc = read('src/lib/browser-trace-view.js'), at = vsrc.indexOf('  function stoppedNow(id, res) {'), fnText = vsrc.slice(at, vsrc.indexOf('\n  }\n', at) + 5);
+    const press = (text, rec) => { const row = { id: HP, live: true, state: 'in-use', held: 1 }; let drawn = 0; new Function('st', 'render', 'mayRunText', `${text}\nreturn stoppedNow;`)({ view: { profiles: [row] } }, () => { drawn++; }, T.mayRunText)(HP, { browser: rec }); return `${row.state}/${row.live}/${drawn}`; };
+    const answers = { stopped: press(fnText, ENDED['stopped by the person']), idle: press(fnText, ENDED['the idle clock']), notAsked: press(fnText, MAY['its machine could not be asked']), failed: press(fnText, MAY['a Stop left its process standing']), starting: press(fnText, { state: 'starting', lastError: null }), none: press(fnText, null) };
+    const WAS = 'in-use/true/0', PATCHED = 'held/false/1';
+    ok(at > 0 && JSON.stringify(answers) === JSON.stringify({ stopped: PATCHED, idle: PATCHED, notAsked: WAS, failed: WAS, starting: WAS, none: WAS }), 'r15335: the press\'s own answer moves its row only where the replied record reads stopped; the others leave it to the re-read', JSON.stringify(answers));
+    const wasText = anchored(fnText, "if (!b || b.state !== 'stopped' || mayRunText(b)) return;", "if (!b || b.state === 'failed') return;", 'r15335 red: the answer as it was read');
+    ok(press(wasText, MAY['its machine could not be asked']) === PATCHED && press(wasText, { state: 'starting', lastError: null }) === PATCHED, 'r15335 RED (the condition as it was, a copy): a Stop its machine never got reads «stopped · held by a conversation» at once');
+    // the judge reads the keeper's own sentences: one written anew there with other words is red here
+    const code = [read('src/server/browser-keeper.js'), read('src/browser-serve.js')].join('\n').split('\n').filter((l) => !/^\s*(\*|\/\*|\/\/)/.test(l)).map((l) => l.replace(/\s\/\/ .*$/, ''));
+    const lost = T.MAY_RUN_WORDS.filter((x) => !code.some((l) => l.includes(x)));
+    ok(T.MAY_RUN_WORDS.length === 9 && lost.length === 0, `r15335: each of the ${T.MAY_RUN_WORDS.length} words the judge looks for stands in a sentence of the keeper or of the machine's op`, lost.join(', '));
+  }
   ok(by.Fresh.state === 'recent' && verdictOf(/written 1 min ago — may be in flight \(grace 10 min\)/.test(by.Fresh.why)), 'a directory written inside the grace window is spared WITH its age');
   ok(by.Old.state === 'stale' && gateOf(/unused for 40 d/.test(by.Old.why)) && verdictOf(/never deleted by itself/.test(by.Old.why)), 'a stale row is listed, never deleted by itself');
   ok(by.Work.state === 'kept' && by.Work.bytes === 4096 && verdictOf(/last used 3 h ago/.test(by.Work.why)), 'a kept row carries its size and its age');

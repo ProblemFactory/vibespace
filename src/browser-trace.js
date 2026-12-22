@@ -599,6 +599,16 @@ function queueVerdict(profile, rowOf = B.providerRow) {
   if (!profile.dir) return { ok: false, code: 'not_ours', error: `"${profile.label}" has no directory` };
   return { ok: true, code: null, error: null };
 }
+/** r15335: DOES A RECORD THAT IS NOT LIVE SAY THAT ITS BROWSER MAY STILL RUN? A Stop that left something standing (`standing`), a start
+ *  refused over a browser that runs there (`joinRefused`), a paired machine that could not be asked or whose stop failed: the keeper
+ *  writes it on the record's error, in these words (test-browser-housekeeping finds each in its source). → the record's own words, or
+ *  null: nothing on it speaks against «stopped». The panel's row, the press's answer and its toast say «stopped» only where this is null. */
+const MAY_RUN_WORDS = Object.freeze(['may still run', 'still running there', 'could not be asked', 'could not read whether', 'runs on a paired machine', 'survived SIGKILL', 'is still alive', 'still stands', 'could not be ended']);
+function mayRunText(rec) {
+  if (!rec || B.isLiveBrowser(rec)) return null;
+  const said = typeof rec.lastError === 'string' ? rec.lastError : '';
+  return rec.standing || rec.joinRefused || MAY_RUN_WORDS.some((w) => said.includes(w)) ? said || 'its browser may still run' : null;
+}
 /**
  * The listing the profiles panel shows — EVERY row says what it is and why,
  * and NONE says 'delete' (D8: deletion is a human act). `dirFacts` =
@@ -637,6 +647,9 @@ function housekeepingVerdict({ profiles = [], leases = [], browsers = {}, dirFac
     // a person's Stop leaves the conversations' leases (they keep their profile), and the row said 'in-use' («1 conversation uses
     // it») over a browser that had stopped. A lease beside a LIVE browser stays 'in-use'; a lease with no live browser is 'held'
     if (held && live) return { ...base, state: 'in-use', why: `attached by ${held} session(s)${closedWhy}`, canForget: false };
+    // r15335: …where its record does not say that it may still run: there the lease alone is told («in use»), and what the record says
+    const mayRun = held ? mayRunText(br) : null;
+    if (mayRun) return { ...base, state: 'in-use', mayRun: true, why: `attached by ${held} session(s) — ${mayRun}`, canForget: false };
     if (held) return { ...base, state: 'held', why: `its browser is stopped; held by ${held} session(s) — their next command starts it again`, canForget: false };
     if (live) return { ...base, state: 'live', why: browserClosed ? `its daemon is running${closedWhy}` : 'its browser is running', canForget: false };
     if (ageMs !== null && ageMs < graceMs) return { ...base, state: 'recent', why: `written ${Math.round(ageMs / 60000)} min ago — may be in flight (grace ${Math.round(graceMs / 60000)} min)`, canForget: true };
@@ -793,6 +806,6 @@ module.exports = {
   entryFor, isEntryId, mintEntryId, timelineLabel, traceWindowFor, commandDrivesBrowser, entriesInWindow, overlayGeometry,
   traceBytesLimit, entryFrameBytes, entryListBytes, traceSizePlan, recordingVerdict, recordingFileFor, isRecordingFile,
   cleanRecordError, recordingChipWords, // lane live-input: a failed record start's words kept without its command line / paths; the bar's recording chip
-  sweepScope, queueVerdict, housekeepingVerdict, forgetVerdict, forgottenDirName, isForgottenName, orphanCandidates, orphanPathVerdict, scopeDigest,
+  sweepScope, queueVerdict, mayRunText, MAY_RUN_WORDS, housekeepingVerdict, forgetVerdict, forgottenDirName, isForgottenName, orphanCandidates, orphanPathVerdict, scopeDigest,
   HOUSEKEEPING_STATES, frameUrl, bytesText, toolCommandText, traceSummary, unionWindow, assignEntriesToWindows, positionText, targetWhy, cleanStoredEntry, BOX_UNREAD, armGapFor,
 };

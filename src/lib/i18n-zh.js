@@ -6211,6 +6211,7 @@ export default {
   "not ours": "不归我们管",
   "in use": "使用中",
   "stopped · held by a conversation": "已停止 · 仍被对话占用",
+  "its browser may still be running": "它的浏览器可能还在运行",   // r15335
   "its browser is stopped; 1 conversation holds it — its next command starts it again": "浏览器已停止；仍有 1 个对话占着它，该对话下次操作时会自动重新打开",
   "its browser is stopped; {n} conversations hold it — their next command starts it again": "浏览器已停止；仍有 {n} 个对话占着它，这些对话下次操作时会自动重新打开",
   "recent": "最近写入",

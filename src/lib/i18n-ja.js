@@ -6210,6 +6210,7 @@ export default {
   "not ours": "管理外",
   "in use": "使用中",
   "stopped · held by a conversation": "停止済み · まだ会話が保持中",
+  "its browser may still be running": "ブラウザがまだ動いている可能性があります",   // r15335
   "its browser is stopped; 1 conversation holds it — its next command starts it again": "ブラウザは停止済みです。まだ 1 件の会話が保持しており、その会話の次の操作で自動的に再び開きます",
   "its browser is stopped; {n} conversations hold it — their next command starts it again": "ブラウザは停止済みです。まだ {n} 件の会話が保持しており、それらの次の操作で自動的に再び開きます",
   "recent": "最近書き込み",
