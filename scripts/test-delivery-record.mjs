@@ -214,8 +214,9 @@ console.log('D7 a kill at each step of a hand-over — with its record on disk n
       h = await r.view.handOver('w-' + P);
       left = cut(dir, tag + '-cut');
     } finally { STAND.unhold(STASH); kill(r); }
-    const rec = recs(left)[0] || {}, r2 = rig(left); await until(() => !!takenLine(r2), 200); await sleep(20);
-    const out = { ok: !!(h && h.ok), bare, named: (rec.msg || []).filter((m) => m && m.sid).length, disk: hoOnDisk(readJson(left, STASH), P), next: [0, 1, 2].map((i) => inList(r2, P, `a made-up bare ${i}`)).join(','), line: takenLine(r2) };
+    const rec = recs(left)[0] || {}, disk = hoOnDisk(readJson(left, STASH), P);   // the kill's own files, read BEFORE the next start writes over them
+    const r2 = rig(left); await until(() => !!takenLine(r2), 200); await sleep(20);
+    const out = { ok: !!(h && h.ok), bare, named: (rec.msg || []).filter((m) => m && m.sid).length, disk, next: [0, 1, 2].map((i) => inList(r2, P, `a made-up bare ${i}`)).join(','), line: takenLine(r2) };
     kill(r2); return out;
   };
   const e = await run(DELIVER, 'd7e');
@@ -238,16 +239,18 @@ console.log('D8 the frame handed back while the hand-over waits for its record �
       STAND.unhold(MEMO); const h = await p;
       const asked = [await r.view.whenMemoryOnDisk({ timeoutMs: 5000 }), await r.deliver.whenStashOnDisk({ timeoutMs: 5000 })];
       await until(() => hoOnDisk(readJson(dir, STASH), P).n === r.deliver.stashEntries(P).length);   // the FACT the cut reads: the list's file holds what waits (a write that failed and is written again answers `asked` false first)
-      const left = cut(dir, tag + '-cut'), r2 = rig(left); await sleep(40);
-      const out = { asked, k, code: h && h.code, cameBack: !!(h && h.cameBack), okd: !!(h && h.ok), waiting: [0, 1, 2].map((i) => inList(r, P, `a made-up returned ${i}`)).join(','), claimed: r.deliver.claimedCount ? r.deliver.claimedCount(P) : null, disk: hoOnDisk(readJson(left, STASH), P), next: [0, 1, 2].map((i) => inList(r2, P, `a made-up returned ${i}`)).join(','), posts: r.posts.length };
+      const owes = () => recs(dir).some((x) => x && x.msgOwed);   // the record still owes the list its messages (a kill now: the next start puts them back from it): waited for, so the cut reads the LIST's word alone
+      const letGo = await until(() => !owes());
+      const left = cut(dir, tag + '-cut'), disk = hoOnDisk(readJson(left, STASH), P), r2 = rig(left); await sleep(40);   // disk: read before the next start writes over it
+      const out = { asked, letGo, k, code: h && h.code, cameBack: !!(h && h.cameBack), okd: !!(h && h.ok), waiting: [0, 1, 2].map((i) => inList(r, P, `a made-up returned ${i}`)).join(','), claimed: r.deliver.claimedCount ? r.deliver.claimedCount(P) : null, disk, next: [0, 1, 2].map((i) => inList(r2, P, `a made-up returned ${i}`)).join(','), posts: r.posts.length };
       kill(r2); return out;
     } finally { STAND.unhold(MEMO); kill(r); }
   };
   const d8 = await run(SH, 'd8');
-  ok(d8.k === 3 && !d8.okd && d8.cameBack && d8.code === 'unreachable' && d8.waiting === '1,1,1' && !d8.claimed && d8.disk.n === 3 && d8.disk.stamped === 0 && d8.next === '1,1,1' && d8.posts === 1, `D8 HANDED BACK INSIDE THE WAIT: answered «${d8.code}», not delivered; the three wait again once each (${d8.waiting}), unclaimed, on disk (${d8.disk.n}), and at the next start (${d8.next}); posted ${d8.posts} time`, d8);
+  ok(d8.k === 3 && d8.letGo && !d8.okd && d8.cameBack && d8.code === 'unreachable' && d8.waiting === '1,1,1' && !d8.claimed && d8.disk.n === 3 && d8.disk.stamped === 0 && d8.next === '1,1,1' && d8.posts === 1, `D8 HANDED BACK INSIDE THE WAIT: answered «${d8.code}», not delivered; the three wait again once each (${d8.waiting}), unclaimed, on disk (${d8.disk.n}), and at the next start (${d8.next}); posted ${d8.posts} time`, d8);
   PLANTS.clear();
   const d8x = await run(copyOf(SP, [[BACK_REC, '      ' + MARK('D8') + 'const back = false;\n']], 'the drain whatever came back'), 'd8x');
-  redIf((PLANTS.get('D8') || 0) > 0, `the copy's drain ran ${PLANTS.get('D8') || 0} time(s)`, d8x.k === 3 && d8x.waiting === '0,0,0' && d8x.next === '0,0,0', `D8 RED CONTROL (the drain after the wait whatever came back): in neither place (${d8x.waiting}; next start ${d8x.next}) — lost`, d8x);
+  redIf((PLANTS.get('D8') || 0) > 0, `the copy's drain ran ${PLANTS.get('D8') || 0} time(s)`, d8x.k === 3 && d8x.letGo && d8x.waiting === '0,0,0' && d8x.disk.n === 0 && d8x.next === '0,0,0', `D8 RED CONTROL (the drain after the wait whatever came back): in neither place (${d8x.waiting}; next start ${d8x.next}) — lost`, d8x);
 }
 
 console.log('D9 a restore landed in the list, its mark not in the record: the start leaves what waits — the record\'s id is not enough');

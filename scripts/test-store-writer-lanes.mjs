@@ -673,8 +673,8 @@ parentPort.on('message', (m) => {
       `⑫ (q2) r11404 E2 THE DOOR BEHIND A MEGABYTE WRITE (a placed clock): another answering store's write of ${((sbq.hungDisk || '').length / 1048576).toFixed(1)} MB held on the answer lane — the stash's flush, its clock placed past the sideline's second, landed on a fresh thread while the megabyte write still stood held (said ${sbq.said}); released, the megabyte write landed after it by itself (its newer state, ${sbq.order})`, { ...sbq, hungDisk: (sbq.hungDisk || '').slice(0, 40) });
     // (q9) B-574d SET TWO — WHAT IS ONLY HANDED WAITS BEHIND A HUNG WRITE NO LONGER: no door flushes, the writer's own clock (watchHung) meets the
     // held job past the sideline's second (the placed clock, as (q2)) and moves it aside for the act behind it. A store merely PACED behind it
-    // moves nothing. RED (no such clock): the handed write is not begun for as long as the other hangs. `owed`: a THIRD answering store stands in its
-    // failure backoff (its fifth failure: sixteen seconds) when the write hangs — the look armed for it moves forward for the act that is due
+    // moves nothing. RED (no such clock): the handed write is not begun for as long as the other hangs. `owed`: a THIRD answering store, asked again, stands in
+    // its failure backoff (its fifth failure: sixteen seconds) when the write hangs — the look armed for it moves forward for the act that is due
     // now. RED (a look once armed stays): the handed write waits for that store's turn. And a flush that NAMES the hung store, its write on the
     // sidelined thread and nothing newer owed, names it NOT on disk. RED: an empty «left», read as written
     const handedScene = async (SWx, tag, { urgent = true, turns = 40, owed = false } = {}) => {
@@ -683,6 +683,7 @@ parentPort.on('message', (m) => {
       try {
         let fails = 0;
         if (owed) for (let k = 1; k <= 5; k++) { T += 60000; w.dirty(path.join(dir, 'owed.json'), { name: 'owed.write', produce: () => { fails++; throw new Error('a placed failure'); }, debounceMs: 0, urgent: true, answers: true }); await until(() => fails >= k, `the third store's failure ${k}`); }
+        if (owed) w.dirty(path.join(dir, 'owed.json'), { name: 'owed.write', debounceMs: 0, urgent: true, answers: true });   // asked again INSIDE its backoff: an act, due in sixteen seconds (a failed write's own retry is no act: no look is armed for it)
         const T1 = T;
         w.dirty(hung, { name: 'hung.write', produce: () => '{"hung":1}', debounceMs: 0, urgent: true, answers: true });
         await until(() => fs.existsSync(path.join(dir, 'held')), 'the answering store\'s write held by its storage');
@@ -712,8 +713,9 @@ parentPort.on('message', (m) => {
     // (q8) 主开发 r11404 E1 — THE EXIT WRITES A STORE's NEWEST STATE EVEN WHERE AN OLDER JOB OF IT STANDS ON A SIDELINED THREAD. An answering
     // store's write HELD (the stand-in: until trigger.json is on disk — a store the exit itself writes, so the hold ends INSIDE the exit, by a
     // fact); a door's flush sidelines it (a placed clock); the store changed again; then the exit: the file holds the NEWEST bytes, nothing of it
-    // left. RED (this tip's last pass: its «failed» set built from every left entry): the older bytes, its sidelined line left. The same for a
-    // store of the first rank (rank 0: the rank-0 pass, then the rest) — it holds today, kept proven
+    // left. RED (this tip's last pass: its «failed» set built from every left entry): the older bytes, its sidelined line left. A store of
+    // the first rank (B-574d SET TWO, 主开发 r15284): its newest bytes on disk when the rank-0 PASS returns, before the shutdown's other stores. RED
+    // (that pass leaves it to the last one): the older bytes there — a kill between the two passes loses what was said last
     const sidelinedExit = async (SWx, tag, { rank0 = false } = {}) => {
       const dir = scene(`q8-${tag}`, { hold: 'whole', holdName: 'hung.json', releaseOn: 'trigger.json' }), hung = path.join(dir, 'hung.json'), stash = path.join(dir, 'msg-stash.json'), trigger = path.join(dir, 'trigger.json'), said = [];
       let T = 0; const clock = () => T;
@@ -729,16 +731,18 @@ parentPort.on('message', (m) => {
         w.dirty(trigger, { name: 'trigger.write', produce: () => '{"t":1}', debounceMs: 0, ...(rank0 ? { rank: 0 } : {}) });   // the exit writes it: its landing ends the hold
         const formed = said.filter((l) => /hung\.write's write has been in flight/.test(l)).length === 1 && !evs(dir).some((e) => e.ev === 'end' && e.name === 'hung.json');
         w.beginExit();
-        if (rank0) w.exitFlush({ only: 'rank0' });
+        let first = null; if (rank0) { w.exitFlush({ only: 'rank0' }); first = fs.existsSync(hung) ? fs.readFileSync(hung, 'utf8') : null; }   // what a kill between the exit's two passes leaves
         const r = w.exitFlush() || {};
-        return { formed, disk: fs.existsSync(hung) ? fs.readFileSync(hung, 'utf8') : null, left: (r.left || []).filter((x) => x.file === hung).map((x) => x.why) };
+        return { formed, first, disk: fs.existsSync(hung) ? fs.readFileSync(hung, 'utf8') : null, left: (r.left || []).filter((x) => x.file === hung).map((x) => x.why) };
       } finally { try { w.stop(); } catch { } }
     };
     const OLD_EXIT = M12.load('src/store-writer.js', anchored(srcW, '      const failedNow = new Set(left.filter((x) => !(x.sidelined && !sideOf(x.file))).map((x) => x.file));', '      const failedNow = new Set(left.map((x) => x.file));', 'the exit\'s last pass with every left entry a failure (this tip)'), 'old-exit');
-    const [x1q, x0q, xrq] = await Promise.all([sidelinedExit(SW, 'exit'), sidelinedExit(OLD_EXIT, 'old-exit'), sidelinedExit(SW, 'exit-rank0', { rank0: true })]);
+    const LATE_FIRST = M12.load('src/store-writer.js', anchored(srcW, '    if (exiting && !exited && !names) {', '    if (false) {', 'the first pass leaves a freed store to the last one'), 'late-first');
+    const [x1q, x0q, xrq, xlq] = await Promise.all([sidelinedExit(SW, 'exit'), sidelinedExit(OLD_EXIT, 'old-exit'), sidelinedExit(SW, 'exit-rank0', { rank0: true }), sidelinedExit(LATE_FIRST, 'exit-rank0-red', { rank0: true })]);
     ok(x1q.formed && x1q.disk === '{"hung":2}' && x1q.left.length === 0, `⑫ (q8) r11404 E1 THE EXIT AND A SIDELINED STORE: an answering store changed again while its older job stood sidelined — the exit wrote its NEWEST bytes once that job settled (${x1q.disk}; left ${x1q.left.length})`, x1q);
     ok(x0q.formed && x0q.disk === '{"hung":1}' && x0q.left.some((y) => /sidelined thread/.test(y)), `⑫ (q8) RED (this tip's last pass): the exit left it — the OLDER bytes on disk (${x0q.disk}), its sidelined line left`, x0q);
-    ok(xrq.formed && xrq.disk === '{"hung":2}' && xrq.left.length === 0, `⑫ (q8) r11404 E1, a store of the FIRST RANK: the rank-0 pass, then the rest — its newest bytes on disk (${xrq.disk}); the rank-0 pass's settle releases its job and the full pass's dirty pass writes it, so the changed line is not reached: kept proven, no red owed`, xrq);
+    ok(xrq.formed && xrq.first === '{"hung":2}' && xrq.disk === '{"hung":2}' && xrq.left.length === 0, `⑫ (q8) a store of the FIRST RANK: its newest bytes on disk when the rank-0 pass returns (${xrq.first}), before the shutdown's other stores`, xrq);
+    ok(xlq.formed && xlq.first === '{"hung":1}' && xlq.disk === '{"hung":2}', `⑫ (q8) RED (the first pass leaves it to the last one): the OLDER bytes on disk between the two passes (${xlq.first}) — a kill there loses what was said last`, xlq);
     // (q3) 主开发 r8158 — THE WRITER's OWN OUTCOME FOR A WRITE HELD PAST ITS BOUND (its callers act on these fields). A store's write, posted
     // by its own synchronous flush, is HELD by its storage (PLACED: the stand-in holds held.json's job until <dir>/release); the flush's bound
     // of 1 s runs on a PLACED CLOCK (the writer's own `now`, 100 ms a read — never a real write raced against a real bound). The answer

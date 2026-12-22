@@ -388,7 +388,7 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
   // 主开发 r5164 (2), a silence of the release: the health read only the last write's ERROR — while the list is HELD (unread: every write
   // refused, what comes kept in memory) it answered «durable» over a file nothing is written to. A hold and an owed landing count now;
   // a failed write answers as before (durable false, its error), a healed one durable again
-  const stashHealth = () => { const held = !!stashHold.held(), owed = !held && !lastWriteError && landingOwed; return { durable: !lastWriteError && !held && !landingOwed, error: lastWriteError ? lastWriteError.message : held ? 'the list of messages waiting for conversations could not be read — nothing is written over it until it reads' : owed ? 'a write is owed: it has not landed yet' : null, since: lastWriteError ? lastWriteError.at : null, ...(lastWriteError && lastWriteError.code ? { code: lastWriteError.code } : {}), ...(lastWriteError && lastWriteError.name ? { name: lastWriteError.name } : {}), ...(held ? { held: true } : {}), ...(owed ? { owed: true } : {}) }; };
+  const stashHealth = () => { const held = !!stashHold.held(), owed = !held && !lastWriteError && landingOwed; return { durable: !lastWriteError && !held && !landingOwed, error: lastWriteError ? lastWriteError.message : held ? 'the list of messages waiting for conversations could not be read — nothing is written over it until it reads' : owed ? 'a write is owed: it has not landed yet' : null, since: lastWriteError ? lastWriteError.at : null, ...(lastWriteError && lastWriteError.code ? { code: lastWriteError.code } : {}), ...(lastWriteError ? { failedAs: lastWriteError.code || lastWriteError.name || null } : {}), ...(held ? { held: true } : {}), ...(owed ? { owed: true } : {}) }; };
   // SIGTERM/SIGINT belt (review-caught): a debounced-only write loses a
   // just-stashed "queued" promise on the ROUTINE restart path — same law as
   // every other data/*.json store.
@@ -894,7 +894,7 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
   /** the hub's stop: the last write; what memory still holds UNHANDED while the list is unread is counted (r3728), never named */
   function flushAtStop({ stop = true } = {}) {
     if (!stop) return handStash();   // B-574d: the hand-over memory's lift drops its marks on disk — handed: nobody reads the answer
-    const ok = flush('the list\'s own flush (the stop)', { full: true });   // the stop keeps the writer's own bound: nothing comes after it
+    const ok = flush('the list\'s own flush (the stop)', { full: true });   // server.js asks it once the exit has begun: the writer owes it to the exit's passes (the list is of its first one); asked outside an exit, the writer's own bound
     // r3728: what memory still holds UNHANDED at this moment — never the hold's acceptances (one handed out at a prompt is not lost)
     const unhanded = isHeld() ? Object.keys(stash).filter(isConvName).reduce((n, c) => n + (Array.isArray(stash[c]) ? stash[c].length : 0), 0) : 0;
     if (unhanded) log(`[deliver] the stop while the messages waiting for conversations are unread: ${unhanded} entr${unhanded === 1 ? 'y' : 'ies'} taken this hold and not handed out ${unhanded === 1 ? 'is' : 'are'} lost with this process (their producers were told)`);

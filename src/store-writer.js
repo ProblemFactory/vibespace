@@ -1161,6 +1161,13 @@ function create({ log = console, now = mono, record = null, graceMs: graceIn = n
       if (only && !(s1 && only(s1))) continue;
       if (!settleSide(l, side, deadline, waitedBy)) left.push({ name: s1 ? s1.name : f0.name, file: f0.name, why: `its write was still held by the storage after ${((now() - f0.startedAt) / 1000).toFixed(1)} s (a sidelined thread)` });
     }
+    // B-574d SET TWO (主开发 r15284, W12): THE EXIT'S FIRST PASS WRITES IT TOO — a store of its own list left only by that fence is written here
+    // once its older job settled. Left to the last pass it stood behind the shutdown's unmoved stores: on a slow storage, where the grace ended
+    // between the two passes, a person's last word was in no file
+    if (exiting && !exited && !names) {
+      const freed = (s) => want(s) && !sideOf(s.file) && left.some((x) => x.sidelined && x.file === s.file);
+      for (const s of P.exitOrder([...stores.values()].filter(freed))) { for (let i = left.length - 1; i >= 0; i--) if (left[i].sidelined && left[i].file === s.file) left.splice(i, 1); writeOne(s); }
+    }
     // round 6's amend: THE EXIT'S LAST PASS RUNS UNTIL NOTHING IS DIRTY — a store a write's own callback dirtied meanwhile
     // (the channels index's onWritten → the acts compaction) is written too; a store whose write failed here is not
     // retried (named); one still changing after EXIT_ROUNDS more rounds is named as such

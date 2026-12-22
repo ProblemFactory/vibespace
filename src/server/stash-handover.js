@@ -891,7 +891,7 @@ function create({ activeSessions, buffersDir = null, getDeliver = () => null, ge
       let ok = false;
       try { ok = await d.whenStashOnDisk({ timeoutMs: claimLandMs }); } catch { ok = false; }
       if (!ok) { const h = typeof d.stashHealth === 'function' ? d.stashHealth() : null;   // a write that FAILED is said as failed, never as late
-        log.warn?.(`[stash] ${cid}: the claim of hand-over ${id} (${some(prep.shownStashed.length)}) ${h && h.since ? `could not be written (${h.code || h.name || 'an error'})` : late} — held in memory, the post goes on; a crash before it lands re-delivers them`); }
+        log.warn?.(`[stash] ${cid}: the claim of hand-over ${id} (${some(prep.shownStashed.length)}) ${h && h.since ? `could not be written (${h.failedAs || 'an error'})` : late} — held in memory, the post goes on; a crash before it lands re-delivers them`); }
     }
     if (await park) return null;
     log.warn?.(`[stash] ${cid}: the claim of hand-over ${id} on ${some(prep.shownParked.length)} still being retried ${typeof prep.parkClaim.failing === 'function' && prep.parkClaim.failing() ? 'could not be written' : late} — nothing is posted (a crash after the post would post ${prep.shownParked.length === 1 ? 'it' : 'them'} again, billed); all of it keeps waiting`);

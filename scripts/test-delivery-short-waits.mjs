@@ -27,9 +27,10 @@
 //      into that write, which still hangs. RED: a writer whose own clock moves nothing aside — the messages in memory only for as long as it hangs
 //   W11 A DISK THAT LANDS EVERY WRITE OF THE PARK LATER THAN A POST WAITS FOR IT: two waits in thirty seconds, then the posts wait for their end.
 //      RED: the second miss reads nothing — a wait at every landing, the loop held most of the time and nothing posted
-//   W12 THE STOP AND THE START WAIT THE WRITER'S OWN BOUND, INSIDE A SPELL TOO (主开发 r15177: that is where memory is lost): the list and the park
-//      are on disk when the stop's calls return; an earlier hand-over's claims are released on disk when the start answers. REDS, one a file:
-//      the short bound there — what was said last is in no file when the process ends; the claims still stand in the file
+//   W12 THE STOP AND THE START LAND WHAT WAS SAID LAST, INSIDE A SPELL TOO (主开发 r15177: that is where memory is lost), in server.js's own order: the
+//      park is on disk when its door shuts (the writer's own bound), the list when the exit's FIRST pass returns — behind its own older write too,
+//      moved aside by the park's; an earlier hand-over's claims are released on disk when the start answers. REDS: the short bound at the park's
+//      door — the last parked delivery in no file there; at the start — the claims still stand in the file (the exit's: test-store-writer-lanes q8)
 //   W13 THE AUTOMATIC HAND-OVERS TRY AGAIN BY THEMSELVES after a claim not saved (nobody may type there): the one armed at a turn's end, at 30 s
 //      then a minute, said once; the one of a conversation owed a wake, at its chain's next step. REDS: the miss ends either — no look is left
 //   W14 a write that hangs again and again is moved aside each time and SAID ONCE, until one of its landings is quick. RED: said every time
@@ -128,9 +129,9 @@ const WAKE_UNSAVED = '      if (unsaved) return unsaved;   // B-574d SET TWO, th
 const UNREAD_POSTS = 'release.onDisk = ({ timeoutMs = 3000 } = {}) => (onDisk ? Promise.resolve(true)';
 const ONE_ROOM = "      if (f !== stashFile) { room = Math.max(1, (r.budgetMs - r.ms) || 1);";
 const MEMO_SPELL = "if (!full && !r.deferred && ranOut((r.left || []).find((x) => x.file === f))) openSpell(f); }\n";
-const STOP_LIST = "flush('the list\\'s own flush (the stop)', { full: true })", STOP_PARK = "writeRetryNow('msg-retry.json: the stop', { budgetMs: null })", START_LIST = "of an earlier hand-over', { full: true })";
+const STOP_PARK = "writeRetryNow('msg-retry.json: the stop', { budgetMs: null })", START_LIST = "of an earlier hand-over', { full: true })";
 const ARMED_AGAIN = "    if (r && r.code === 'claim_not_saved') { armAgain(cid, why, r); return; }\n", CHAIN_AGAIN = " || r.code === 'claim_not_saved')) { next = [step + 1, null]; return; }";
-const SIDE_ONCE = '    if (s && s.sideSaid) return true;', FAILED_NAME = "`could not be written (${h.code || h.name || 'an error'})`";
+const SIDE_ONCE = '    if (s && s.sideSaid) return true;', FAILED_NAME = "`could not be written (${h.failedAs || 'an error'})`";
 const COPIES = "    const copies = !touched.memory ? [] : [[getHandover, 'the memory of delivered hand-overs'], [getDeliver, 'the messages waiting for conversations']]";
 
 console.log('W1 a storage that does not answer: one short wait a spell, never one a message');
@@ -215,7 +216,7 @@ console.log('W4 the park\'s doors and the stamps before a post read one spell');
       r.owe(C, 'k-1'); await r.landed(); const n0 = r.waits(PARK).length;
       r.hold(PARK); r.owe(E, 'k-2');   // a delivery's park over a storage that holds it: its wait runs out
       const door = r.waits(PARK).slice(n0);
-      more.forEach((c, i) => r.owe(c, `m-${i}`, 3_600_000));   // ten more parks: the same spell
+      more.forEach((c, i) => r.owe(c, `m-${i}`, 300_000));   // ten more parks: the same spell; none due in this leg (a wait past the longest step, ten minutes, is read as a clock gone back and pulled to thirty seconds)
       const doors = r.waits(PARK).length - n0 - door.length, n1 = r.waits(PARK).length;
       await r.advanceTo(T0 + 61_000);   // C and E fall due: each stamp before its post reads the same spell
       const stamps = r.waits(PARK).length - n1, posted = r.posts.length;
@@ -389,10 +390,10 @@ console.log('W11 a disk that lands every write of the park later than a post wai
   redIf('W11', x.at.length >= 20 && x.slow === 0, `W11 RED CONTROL (the second miss reads nothing): the loop waited ${x.at.length} times in that half minute, a wait at every landing, and nothing was posted`, x);
 }
 
-console.log('W12 the stop and the start wait the writer\'s own bound, inside a spell too');
+console.log('W12 the stop and the start land what was said last, inside a spell too');
 {
   // PLACED: every write of the two files takes 200 ms of this machine's time, past a door's 500 ms of the fast clock; the stop's own calls run on
-  // the slowed one, far inside the writer's bound. All of it in one turn of the loop: what a file holds when they return is what a kill leaves
+  // the slowed one, far inside the writer's bound. All of it in one turn of the loop: what a file holds when a call returns is what a kill then leaves
   const stop = async (D) => {
     const r = rig({ D });
     try {
@@ -402,20 +403,21 @@ console.log('W12 the stop and the start wait the writer\'s own bound, inside a s
       r.deliver.stashFor(C, msg('the one whose wait runs out')); r.owe(G, 'k-2');   // both spells open
       r.deliver.stashFor(C, msg('the last word')); r.owe(F, 'k-last');
       const spells = [STASH, PARK].map((f) => r.waits(f)[r.waits(f).length - 1]).every((a) => !a.landed), n = r.asked.length;
-      r.speed(HEALTHY); r.deliver.closeRetries(); const answered = r.deliver.flush();   // server.js's stop: the park's door shut, then the list's own flush
-      const asked = r.asked.slice(n), list = rowsOf(r.dir, STASH, C).some((e) => e.text.includes('the last word')), park = rowsOf(r.dir, PARK, F).length;
-      return { spells, asked, answered, list, park, said: r.logs.filter((l) => /the retry park stops NOT on disk/.test(l)).length };
+      // server.js's stop: the park's door shut; the writer's exit begun, its first pass; the other stores, the list's own flush among them; its last pass
+      const inList = () => rowsOf(r.dir, STASH, C).some((e) => e.text.includes('the last word'));
+      r.speed(HEALTHY); r.deliver.closeRetries();
+      const asked = r.asked.slice(n), park = rowsOf(r.dir, PARK, F).length, moved = r.written.filter((l) => /^\[store-write\] msg-stash.* has been in flight /.test(l)).length;
+      r.writer.beginExit(); r.writer.exitFlush({ only: 'rank0' }); const list = inList();
+      r.deliver.flush(); r.writer.exitFlush({}); const last = { list: inList(), park: rowsOf(r.dir, PARK, F).length };
+      return { spells, moved, asked, park, list, last, said: r.logs.filter((l) => /the retry park stops NOT on disk/.test(l)).length };
     } finally { r.end(); }
   };
   const w = await stop(DELIVER);
   if (!w.spells) ok(false, 'W12 NOT FORMED: a door\'s wait did not run out', w);
-  else ok(w.asked.length === 2 && w.asked.every((a) => a.budgetMs === null && a.landed) && w.answered === true && w.list && w.park === 1 && w.said === 0, `W12 THE STOP inside both spells: it waited for each file at the writer's own bound (${w.asked.map((a) => a.file).join(', ')}), and the last word of each is on disk when it returns`, w);
-  PLANTS.clear();
-  const x = await stop(copyOf(DP, [[STOP_LIST, `(${MARK('W12l')}, flush('the list\\'s own flush (the stop)'))`]], 'the stop\'s list at a door\'s bound'));
-  redIf('W12l', !x.list && x.answered === false && x.park === 1, 'W12 RED CONTROL (the stop\'s list at a door\'s bound): inside the spell it is not waited for — the last message is in no file when the process ends', x);
+  else ok(w.asked.length === 1 && w.asked[0].file === PARK && w.asked[0].budgetMs === null && w.asked[0].landed && w.park === 1 && w.said === 0 && w.list && w.last.list && w.last.park === 1, `W12 THE STOP inside both spells: the last parked delivery is on disk when the park's door shuts (the writer's own bound), the last message when the exit's first pass returns (its older write moved aside ${w.moved} time)`, w);
   PLANTS.clear();
   const y = await stop(copyOf(DP, [[STOP_PARK, `(${MARK('W12p')}, writeRetryNow('msg-retry.json: the stop'))`]], 'the stop\'s park at a door\'s bound'));
-  redIf('W12p', y.park === 0 && y.said === 1 && y.list, 'W12 RED CONTROL (the stop\'s park at a door\'s bound): the last parked delivery is in no file when the process ends', y);
+  redIf('W12p', y.park === 0 && y.said === 1 && y.list, 'W12 RED CONTROL (the stop\'s park at a door\'s bound): the last parked delivery is in no file when its door shuts, and the posts in flight are waited for after it', y);
 
   const start = (D) => {
     const C = cidOf(123);
@@ -521,11 +523,23 @@ console.log('W15 a claim that failed names a code or the error\'s name, never it
       return { ok: !!(a && a.ok), line: (r.said.find((l) => /the claim of hand-over .* could not be written/.test(l)) || '').replace(/^.*(could not be written \([^)]*\)).*$/, '$1') };
     } finally { r.end(); }
   };
-  const bare = { error: 'cannot make /made/up/path of a store', name: 'TypeError' };
-  const w = await run(SH, { ...bare, code: 'EIO' }), n = await run(SH, bare);
+  // the health's own word for a failure, read from the REAL one: a write its storage refused (a code), one that threw with none (the error's name)
+  const words = () => {
+    const r = rig();
+    try {
+      r.stand.failOn(STASH, true); r.deliver.stashFor(cidOf(151), msg('a made-up message')); const coded = r.deliver.stashHealth(); r.stand.failOn(STASH, false);
+      const real = r.writer.flushSync; r.writer.flushSync = () => { throw new TypeError('cannot make /made/up/path of a store'); };   // PLACED
+      r.deliver.stashFor(cidOf(152), msg('another made-up message')); const bare = r.deliver.stashHealth(); r.writer.flushSync = real;
+      return { coded: [coded.failedAs, coded.code], bare: [bare.failedAs, bare.code || null] };
+    } finally { r.end(); }
+  };
+  const h = words();
+  ok(!!h.coded[0] && h.coded[0] === h.coded[1] && h.bare[0] === 'TypeError' && h.bare[1] === null, `W15 the list's health says a failed write by its code («${h.coded[0]}»), and one with no code by the error's name («${h.bare[0]}»)`, h);
+  const bare = { error: 'cannot make /made/up/path of a store', failedAs: 'TypeError' };
+  const w = await run(SH, { ...bare, failedAs: 'EIO' }), n = await run(SH, bare);
   ok(w.ok && w.line === 'could not be written (EIO)' && n.ok && n.line === 'could not be written (TypeError)', `W15 the journal says «${w.line}», and with no code «${n.line}»; the post goes on`, { w, n });
   PLANTS.clear();
-  const x = await run(copyOf(SP, [[FAILED_NAME, "`could not be written (${h.code || (" + MARK('W15') + ", h.error)})`"]], 'the message in the journal'), bare);
+  const x = await run(copyOf(SP, [[FAILED_NAME, "`could not be written (${(" + MARK('W15') + ", h.error)})`"]], 'the message in the journal'), bare);
   redIf('W15', x.line.includes('/made/up/path'), 'W15 RED CONTROL (the message in the journal): a path stands in the line', x);
 }
 

@@ -162,7 +162,7 @@
   "why": "the drain's synchronous write (bounded) ANSWERS its landing; the hand-over's record of delivery is on disk before the drain, its reply waits for the drain",
   "at": "src/jobs.js:return this._onDisk(this.notifsFile, 'the notifications (a claim, a drain)');",
   "branch": "src/server/stash-handover.js:      if (tookJobs.length && tookJobs.landed === false && typeof jm.whenNotifsLanded === 'function') {",
-  "stops": "the hand-over's reply, until the drain lands or its bound (the record of delivery landed before it)"
+  "stops": "the hand-over's reply, until the drain lands or its bound"
  },
  {
   "key": "jobs · src/jobs.js · JobManager.drainNotifs · _dirty = true",
