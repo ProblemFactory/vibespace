@@ -255,10 +255,10 @@ try {
    *  opens its folder; `asks` = the cache child's acts, in order; `answer(act, ask)` = the child's answer in place of its own */
   const world = (MM, tag) => {
     const g = mk(MM, false, 'carry-' + tag), up = new Set(), starts = [], asks = [];
-    Object.assign(g, { _adoptable: async () => 0, _ensureMountpointDir: async () => null, _rcloneFlagsReady: async () => true, _rcloneHasFlag: () => false, _rcloneSupportsAcceptEncodingFlag: () => false, _rcloneVersion: async () => null, _daemonAlive: async () => false,
+    Object.assign(g, { _adoptable: async () => 0, _ensureMountpointDir: async () => null, _rcloneFlagsReady: async () => true, _rcloneHasFlag: (f) => w.knows && f === 's3-sign-accept-encoding', _rcloneSupportsAcceptEncodingFlag: () => false, _rcloneVersion: async () => null, _daemonAlive: async () => false,
       _rcloneProbeRun: async () => ({ started: true, code: 0, stdout: '', stderr: '' }), _rcSocketReady: () => null, rcloneBin: () => 'rclone', _seedDaemonId: () => { }, _afterMounted: async () => true, isMounted: (m) => up.has(m.id) });
     g._watchStart = async (m, mp) => { if (w.down) return false; up.add(m.id); return g._startSettled(m, mp, 'mounted'); };   // down: the program starts and its mount never comes up
-    const w = { g, starts, asks, answer: null, child: null, down: false, gone: (id) => { up.delete(id); g._bumpGen(id); }, look: (id) => { const l = g._cacheLooks && g._cacheLooks.get(id); return l && l.run; } };
+    const w = { g, starts, asks, answer: null, child: null, down: false, knows: false, gone: (id) => { up.delete(id); g._bumpGen(id); }, look: (id) => { const l = g._cacheLooks && g._cacheLooks.get(id); return l && l.run; } };
     w.s3 = (name, more = {}) => g.add({ type: 's3', name, endpoint: 'https://s3.example', bucket: 'shelf', accessKey: 'A1', secretKey: 'one', ...more });
     w.sign = (id, key) => { const m = g._get(id); m.accessKey = key; m.secretKeyEnc = g._enc('secret of ' + key); };
     w.dir = (id) => g._cacheDirOf(g._get(id));
@@ -408,6 +408,20 @@ try {
     const lots = Array.from({ length: 24000 }, (_, j) => `VS{${String(j).padStart(5, '0')}}`), far = await w.g._cacheAct('away', w.dir(l), { names: lots });
     ok(JSON.stringify(lots).length > 256 * 1024 && !!far && Array.isArray(far.done) && far.done.length === lots.length, `⑦ the child takes ${lots.length} names and answers them (more than one argument, or the bound before, would hold)`, JSON.stringify([JSON.stringify(lots).length, far && (far.error || (far.done || []).length)]));
 
+    // the S3 switch of a newer program (r15229 (1)): one more setting is another folder
+    {
+    const deaf = (act, ask) => (act === 'names' ? { started: true, timedOut: true } : ask());
+    const k = w.s3('switch'), k1 = await w.connect(k); put(w.dir(k), k1.start.name, 'shelf', 'waits.txt', META_DIRTY); w.knows = true; w.answer = deaf;
+    const k2 = await w.connect(k); w.answer = null;
+    ok(k2.start.name === k1.start.name && k2.start.waits.dirty === true && k2.left === null && !k2.note.bare && k2.asks.join() === 'names,look', '⑦ a program that knows the S3 switch, the folders not read: the start signs as the last one did — the same folder, what waits is found, nothing is left behind', JSON.stringify(k2));
+    const k3 = await w.connect(k);
+    ok(k3.start.name !== k1.start.name && k3.start.stood.join() === k3.start.name && k3.start.waits.dirty === true && k3.start.waits.body === 'mine' && k3.note.bare === true && k3.note.sure === true, '⑦ …read at the next connect: the switch is given and the folder carried to its name', JSON.stringify(k3));
+    w.answer = deaf; const k4 = await w.connect(k); w.answer = null;
+    ok(k4.start.name === k3.start.name && k4.start.waits.dirty === true && k4.asks.join() === 'look', '⑦ …given once, it stays given, read or not: the folder\'s name rests on it', JSON.stringify(k4));
+    w.knows = false; const k5 = await w.connect(k);
+    ok(k5.start.name === k1.start.name && k5.start.stood.join() === k1.start.name && k5.start.waits.dirty === true && !k5.note.bare, '⑦ …a program that does not know it again (the older one put back): the folder is carried back', JSON.stringify(k5));
+    }
+
     // what is «still uploading»
     const fsWas = w.g._cacheFs; w.g._cacheFs = (d) => (d === w.g.dataDir || d.startsWith(w.g.dataDir + '/') ? 'network' : 'local');
     const said1 = (i) => { const r = w.g.list().find((x) => x.id === i); return `${r.cache.why},${(r.cacheLeft || []).length}`; };
@@ -445,6 +459,9 @@ try {
     ok(r2b.starts === 1 && r2b.start.waits.dirty === true && r2b.start.waits.body === null, '⑦ RED (a start over two halves): the program meets a record with no bytes beside it', JSON.stringify(r2b.start));
     const R3 = redOf('old.filter((f) => !f.waits && ', 'old.filter((f) => ', 'clean'), r3 = R3.s3('moved'), r3a = await R3.connect(r3); put(R3.dir(r3), r3a.start.name, 'shelf', 'waits.txt', META_DIRTY); R3.g._get(r3).bucket = 'other'; R3.sign(r3, 'B2');
     await R3.connect(r3);
+    const RS = redOf('    if (names && (!names.length || ', '    if (!names || (!names.length || ', 'unasked'), rs = RS.s3('switch'), rsA = await RS.connect(rs); put(RS.dir(rs), rsA.start.name, 'shelf', 'waits.txt', META_DIRTY); RS.knows = true; RS.answer = deaf;
+    const rsB = await RS.connect(rs);
+    ok(rsB.start.name !== rsA.start.name && rsB.start.waits.dirty === null && rsB.start.stood.join() === rsA.start.name, '⑦ RED (folders not read are taken for empty): the switch moves the start to a new folder and what waits stays behind', JSON.stringify(rsB.start));
     ok(!foldersIn(R3.dir(r3)).includes(r3a.start.name), '⑦ RED (a folder is taken for clean without asking what waits in it): the waiting file is gone with it');
     const csrc = fs.readFileSync(path.join(REPO, 'src/server/vfs-cache-child.js'), 'utf8'), RN = world(MountManager, 'red-name'); RN.child = MR.write('src/server/vfs-cache-child.js', editAnchor(csrc, "if (e.name.includes('\\uFFFD')) { out.unread++; continue; }", '', 'src/server/vfs-cache-child.js'), 'name');
     const k5 = [await guardRun(redOf('!f.unread && ', '', 'torn')), await guardRun(redOf(' && !f.bare).map(', ').map(', 'bare')), await guardRun(RN)];

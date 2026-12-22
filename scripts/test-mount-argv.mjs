@@ -61,7 +61,7 @@ const PROV = require(path.join(REPO, 'src/mount-providers/index.js'));
 const { MountManager } = require(path.join(REPO, 'src/mounts.js'));
 const DM = require(path.join(REPO, 'src/device-mount.js'));
 const D = fs.mkdtempSync(path.join(process.env.VS_TEST_TMP || os.tmpdir(), 'vs-margv-'));
-const RCLONE_1693 = ['vfs-fast-fingerprint', 'vfs-read-ahead', 'use-accept-encoding-gzip', 'rc-addr', 'disable-http2'];   // what v1.69.3 knows, and v1.76.1 too (disable-http2: fs/config.go «disable_http2» at both tags)
+const RCLONE_1693 = ['vfs-fast-fingerprint', 'vfs-read-ahead', 'use-accept-encoding-gzip', 'rc-addr', 'disable-http2'];   // of what v1.69.3 knows, and v1.76.1 too (disable-http2: fs/config.go «disable_http2» at both tags)
 
 function makeMgr(MM, tag, recs, flags = RCLONE_1693) {
   const dataDir = path.join(D, 'data-' + tag); fs.mkdirSync(dataDir, { recursive: true });
@@ -141,6 +141,10 @@ try {
   const gdc = argvOf(mgr, 'gdc');
   ok(!gdc.includes(S3F) && cell(gdc, '--dir-cache-time') === '5m' && cell(gdc, '--poll-interval') === '1m', '③ a drive CHILD (parentId, no type): no s3 flag, its parent\'s 5m / 1m (/mnt/gdrive_39ai_shared)', JSON.stringify(gdc));
   ok(verdictOfGuard(argvOf(mgr, 's3c').includes(S3F)), '③ an s3 child keeps the s3 flag');
+  // r15207 (lane bl-storage): the newer switch, for a program that knows it and a start that may have it (`bare`) — right behind the other flag, nothing else moved
+  const BARE = '--s3-sign-accept-encoding=false', newer = makeMgr(MountManager, 's3new', [{ id: 's', name: 's', type: 's3' }, { id: 'c', name: 'c', parentId: 's' }, { id: 'r', name: 'r', type: 'rclone', rcloneType: 's3' }, { id: 'wd', name: 'wd', type: 'webdav' }], [...RCLONE_1693, 's3-sign-accept-encoding']);
+  ok(['s', 'c', 'r'].every((id) => { const on = argvOf(newer, id, { bare: true }), off = argvOf(newer, id); return on[on.indexOf(S3F) + 1] === BARE && on.filter((w) => w !== BARE).join(' ') === off.join(' ') && !off.includes(BARE); }), '③ v1.76.1\'s own switch: an s3 storage, its child and a raw s3 record carry it once, right behind the flag, at a start that may have it — and not at one that may not');
+  ok(argvOf(newer, 'wd', { bare: true }).every((w) => !w.startsWith('--s3-')) && !argvOf(mgr, 's3p', { bare: true }).includes(BARE), '③ …never on another kind of storage, never for a program that does not know it');
   ok(gateOf(argvOf(mgr, 'ro').includes('--read-only')) && !argvOf(mgr, 'od').includes('--read-only'), '③ mode ro ⇒ --read-only, rw ⇒ none');
 
   console.log('④ the rc socket');
@@ -1120,7 +1124,7 @@ try {
     ok(others.every((r) => r.http1 === undefined) && ROW_OD.http1 === true, `⑭ the census: only the OneDrive row declares the cell (${others.length} other rows declare none)`);
     ok(A.httpFormOf(on.od) === 'HTTP/1.1' && /^HTTP\/2/.test(A.httpFormOf(off.od)) && /^HTTP\/2/.test(A.httpFormOf(on.gd)), '⑭ the form a daemon starts on, as its journal line names it: HTTP/1.1 with the flag, HTTP/2 without');
     const MSRC = fs.readFileSync(path.join(REPO, 'src/mounts.js'), 'utf8');
-    ok(/const args = this\._mountArgv\(m, \{ remote, mp, cacheDir, rcSocket: this\._rcSocketReady\(m\) \}\);\n\s*const httpLine = httpLineOf\(rowFor\(this, m\), args\);[^\n]*\n\s*if \(httpLine\) console\.warn\(`\[mounts\] \$\{m\.id\}: \$\{httpLine\}`\);/.test(MSRC)
+    ok(/const args = this\._mountArgv\(m, \{ remote, mp, cacheDir, rcSocket: this\._rcSocketReady\(m\), bare \}\);\n\s*const httpLine = httpLineOf\(rowFor\(this, m\), args\);[^\n]*\n\s*if \(httpLine\) console\.warn\(`\[mounts\] \$\{m\.id\}: \$\{httpLine\}`\);/.test(MSRC)
       && (MSRC.match(/httpLineOf\(/g) || []).length === 1 && !/httpFormOf\(/.test(MSRC), '⑭ ONE journal line at a daemon\'s start names its form, right where its argv is built, by the row the argv was built from (the record id, never its name)');
     // r10257 (the .438 reader round): the line ONLY for a row that declares the cell — an s3, Google Drive, local or WebDAV start says
     // nothing about a setting it does not have; a OneDrive storage and its child say their form either way

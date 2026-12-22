@@ -107,19 +107,21 @@ If the S3 endpoint sits behind a CDN/proxy that rewrites the `Accept-Encoding` h
 
 | rclone | permanent keys | temporary (STS) keys |
 |---|---|---|
-| **1.76.1**, the version VibeSpace installs | refused with V4 signatures, served with **V2 signatures** | refused |
-| 1.69.3, the version VibeSpace installed before | refused with V4, served with V2 | refused |
-| 1.76.1 with `--s3-sign-accept-encoding=false` (VibeSpace does not pass this flag today) | served | served |
+| **1.76.1**, the version VibeSpace installs, with `--s3-sign-accept-encoding=false` (VibeSpace passes it to every rclone that knows it) | served | served |
+| 1.76.1 without that flag | refused with V4 signatures, served with V2 signatures | refused |
+| 1.69.3, the version VibeSpace installed before (it does not know that flag) | refused with V4, served with V2 | refused |
 | 1.65.2 with `--s3-use-accept-encoding-gzip=false` (VibeSpace passes it to every rclone that knows it) | served | served |
 
 The first time it starts after an update, VibeSpace fetches the new version, checks it against the vendor's published checksum, asks it its version, and only then puts it in the old one's place. A machine that cannot fetch it, or on which it does not run, keeps the version it has and works as before. A paired machine that already has VibeSpace's own 1.69.3 copy keeps that copy.
+
+That flag is one more setting of the storage, and rclone keeps the files still waiting to be uploaded in a folder named after its settings. So VibeSpace hands that folder on when it gives the flag for the first time. When the folder cannot be read at that moment, the storage is connected without the flag, as before, and the next connection tries again.
 
 Not measured: any other version, a real CDN (the test's own proxy rewrites every request; a real one may leave some alone), a large upload in parts, and V2 with temporary keys.
 
 What VibeSpace does:
 
-- **Permanent keys**: a probe at the mount's start detects the mismatch and falls back to V2 signatures by itself.
-- **Temporary (STS) shares** can't use V2 (session tokens require V4): the mount fails with a message that says so. Use a service-account share (`mc` installed on the owner side), or un-proxy the endpoint (grey-cloud the DNS record). Putting an older rclone on the machine is no lasting way out: VibeSpace runs its own copy first when it has one, and raises that copy to the version it installs at its next start.
+- **Permanent keys**: a probe at the mount's start detects a mismatch and falls back to V2 signatures by itself. A storage already served by V2 stays on it.
+- **Temporary (STS) shares** work through such a proxy with the version VibeSpace installs. An rclone that does not know the flag above can't serve them there, and V2 is no way out (session tokens require V4): the mount fails with a message that says so. Use a service-account share (`mc` installed on the owner side), or un-proxy the endpoint (grey-cloud the DNS record). Putting an older rclone on the machine is no lasting way out: VibeSpace runs its own copy first when it has one, and raises that copy to the version it installs at its next start.
 
 The probe result is kept per mount together with the version of rclone that gave it. It is asked again only when that version or the storage's server address changes, at the mount's next start.
 

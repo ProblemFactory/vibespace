@@ -42,7 +42,7 @@ const { ok, report } = checker();
 const BEFORE = 'v1.69.3';   // the pin until 2026-12-22 (measured here on that day as the pin, v1.76.1 beside it); the pin has one spelling, src/rclone-pin.js
 /** the SHA-256 of each program's bytes (linux-amd64) BY ITS VERSION, the ones test-mount-s3-proxy-sign holds: a pin moved on with no line here is refused */
 const SUMS = { 'v1.76.1': '61cf690cecc327eb3d9cfa0fcb2555f1a068c580ab59ae2bbd87f15ddd9c2192', 'v1.69.3': '265fd2524a0ae73683a524761219e683959259a3beeb8a30f07c04372a78c241' };
-const RUN_MS = 20000, START_MS = 20000, UP_MS = 20000, HOLD_MS = 8000, END_MS = 10000, SAMPLE_MS = 100, WRITE_BACK = '300ms';
+const RUN_MS = 20000, START_MS = 20000, UP_MS = 20000, HOLD_MS = 8000, END_MS = 10000, SAMPLE_MS = 100, WRITE_BACK = '300ms', SWITCH = '--s3-sign-accept-encoding=false';   // SWITCH: the pin's own, which the product hands it since 2026-12-22 (src/mount-argv.js s3SignArgs)
 const WAIT = 'waited.txt', WAIT_TEXT = 'saved while the storage took no write\n', LATER = 'later.txt', LATER_TEXT = 'saved after the storage was connected again\n', NEWER_TEXT = 'a newer one, saved on the storage from somewhere else meanwhile\n';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 /** true as soon as `fn` is, false when `ms` have passed without it */
@@ -112,8 +112,9 @@ for (const p of PROGRAMS) {
   ok(p.version === p.want, `${p.name} hands rclone ${p.version}, by its own version call — ${p.want} is the one this name is for${v.bad || v.cut ? ` (${v.bad || 'ended at its bound'})` : ''}`);
   const help = (await run(p.file, ['help', 'flags'])).out;
   p.has = (n) => new RegExp(`(^|\\s)--${n.replace(/[-]/g, '\\-')}(\\s|=|$)`, 'm').test(help);
-  // the product's own S3 flags for THIS program: its builder, asked with the flags this program says it has (as the hub asks)
-  const s3 = MA.rcloneMountArgs({ row: rowOf('s3'), remote: 'VS:', mountpoint: path.join(ROOT, 'never-mounted'), cacheDir: path.join(ROOT, 'never-cached'), s3: true, hasFlag: (n) => p.has(n) || p.has(`s3-${n}`) }).filter((a) => a.startsWith('--s3-'));
+  // the product's own S3 flags for THIS program: its builder, asked with the flags this program says it has (as the hub asks), at a start that may
+  // have the newer switch (src/mounts.js _bareStart)
+  const s3 = MA.rcloneMountArgs({ row: rowOf('s3'), remote: 'VS:', mountpoint: path.join(ROOT, 'never-mounted'), cacheDir: path.join(ROOT, 'never-cached'), s3: true, bare: true, hasFlag: (n) => p.has(n) || p.has(`s3-${n}`) }).filter((a) => a.startsWith('--s3-'));
   p.flags = { s3, webdav: [] };
   ok(s3.includes('--s3-use-accept-encoding-gzip=false'), `${p.version}: the product hands it its S3 flag (its help text was read)`, s3);
 }
@@ -200,7 +201,7 @@ for (const p of READY) {
     const other = K.signIn();
     await go(p, 'another sign-in', LEFT, { signIn: other });
     if (K.again) await go(p, 'the same password, scrambled again (every start of the product until it kept one form, r15248)', LEFT, { signIn: K.again(W.signIn) });
-    if (K.id === 's3' && p.has('s3-sign-accept-encoding')) await go(p, 'the same sign-in and --s3-sign-accept-encoding=false', LEFT, { flags: [...p.flags.s3, '--s3-sign-accept-encoding=false'] });
+    if (K.id === 's3' && p.flags.s3.includes(SWITCH)) await go(p, `the same sign-in, without ${SWITCH}`, LEFT, { flags: p.flags.s3.filter((a) => a !== SWITCH) });
     await go(p, 'another sign-in, the old folder renamed first (the cure\'s first step)', UP, { signIn: other, carry: true });
     await go(p, 'another sign-in handed by a config file, the old folder renamed to the plain name first', UP, { signIn: other, carry: true, byFile: true });
     if (p.id === 'before') older[K.id] = W; else await W.S.close();
@@ -208,7 +209,11 @@ for (const p of READY) {
 }
 const NOW = READY.find((p) => p.id === 'pin');
 for (const W of Object.values(older)) {
-  if (NOW) every.push(tell(await start(NOW, W, { flags: W.p.flags[W.K.id] }), `the same sign-in, the folder written by ${W.p.version}`, UP));
+  if (NOW) {   // an update of the product, its two roads (src/mounts.js _bareStart): signed as before where the folders were not read; else with the switch, the folder renamed first
+    const as = W.p.flags[W.K.id], moved = NOW.flags[W.K.id].join() !== as.join();
+    every.push(tell(await start(NOW, W, { flags: as }), `the same sign-in, the folder written by ${W.p.version}${moved ? ', signed as that one did' : ''}`, UP));
+    if (moved) every.push(tell(await start(NOW, W, { carry: true }), `the same sign-in, the folder written by ${W.p.version} renamed first, ${SWITCH} given`, UP));
+  }
   await W.S.close();
 }
 

@@ -188,7 +188,7 @@ const rowOf = (m) => PROVIDERS.rowOf(m && m.type);                 // lane clust
  *  read in this file goes through here (test-mount-providers' census); `x` = the manager whose records hold the parent. */
 const rowFor = (x, m) => rowOf((m && !m.type && m.parentId && x?._state?.mounts?.find((r) => r.id === m.parentId)) || m);
 const clusterPresets = require('./server/cluster-presets.js');              // the presets DIRECTORY's reader (the file rung, live)
-const { rcloneMountArgs, rcSocketPath, LOG_ROTATE_BYTES, cutMountSecret, httpLineOf, s3SignArgs } = require('./mount-argv.js');   // lane mount-argv-dir-cache: THE mount argv (hub + device twin)
+const { rcloneMountArgs, rcSocketPath, LOG_ROTATE_BYTES, cutMountSecret, httpLineOf, s3SignArgs, SIGN_BARE } = require('./mount-argv.js');   // lane mount-argv-dir-cache: THE mount argv (hub + device twin)
 /** r15278: does the program sign in to GOOGLE for this record — its row's backend, or a raw record's — and did Google refuse the CLIENT? Kept by the
  *  storage's id (`_clientNo`: which sentence a refusal gets, `_accessErrorMsg`), said once in the journal; another answer forgets it. A module
  *  function: suites call the checks on a bare `this` */
@@ -203,13 +203,15 @@ const clientRefused = (x, m, said) => {
 /** B-b8a3's follow (主开发 r15060): HOW AN S3 STORAGE's REQUESTS ARE SIGNED — THE ONE PLACE every road that runs the program on such a
  *  storage asks (its mount, the question at its start, the access check, the read check, the root probe, the agents' direct door): a
  *  road that forgot one of the two cells failed behind a proxy that rewrites a signed header while the mount beside it worked.
- *  `isS3`: is this record's backend rclone's s3 (a child: its parent's)? `signFlags`: the flag, for a program that knows it.
+ *  `isS3`: is this record's backend rclone's s3 (a child: its parent's)? `signFlags`: the flags, for a program that knows them; `bare` (the
+ *  newer one, src/mount-argv.js) as its latest start was given it (_bareStart) — a record no start was noted of keeps no folder: given.
  *  `signingOf`: the kept verdict written into `env` (_rcloneFor's; V2) + the flag → the argv words, [] for any other backend. The flag's
  *  check reads the help text, so a road awaits `signReady` first. */
 const isS3 = (x, m) => !!rowFor(x, m).s3Backend?.(m.parentId ? x._connOf(m) : m);
 const signReady = (x, m) => (isS3(x, m) ? x._rcloneFlagsReady() : Promise.resolve(true));
-const signFlags = (x, m) => s3SignArgs({ s3: isS3(x, m), hasFlag: () => x._rcloneSupportsAcceptEncodingFlag() });
-const signingOf = (x, m, env) => { if (m.v2Auth && isS3(x, m) && verdictHere(m, env)) env.RCLONE_CONFIG_VS_V2_AUTH = 'true'; return signFlags(x, m); };
+const bareNow = (m) => !m.cacheNote || CARRY.bareOf(m.cacheNote, { mounted: false });
+const signFlags = (x, m, bare = bareNow(m)) => s3SignArgs({ s3: isS3(x, m), bare, hasFlag: (f) => x._rcloneSupportsAcceptEncodingFlag() && (f !== SIGN_BARE || x._rcloneHasFlag(f)) });
+const signingOf = (x, m, env, bare) => { if (m.v2Auth && isS3(x, m) && verdictHere(m, env)) env.RCLONE_CONFIG_VS_V2_AUTH = 'true'; return signFlags(x, m, bare); };
 /** …and WHERE a verdict was given: the server address and region the program is handed (a folder's: its parent's; a raw record's: its
  *  parameters), as a short digest — never the address, and a name, a password or a key inside one is cut before it is digested.
  *  `verdictHere`: is the kept verdict this address's (a record of before the digest: yes, until it is asked)? No road uses another's. */
@@ -2023,9 +2025,9 @@ class MountManager {
     // PERSISTENT per-mount --cache-dir (dirty writes survive a daemon crash), bounded timeouts, the row's directory
     // cache, the s3 proxy-signing flag for an s3 backend, the owner-only rc socket — every version-sensitive flag
     // gated on the installed rclone knowing it.
-    const s3 = isS3(this, m), at = s3 ? signedAt(env) : null, prog = s3 ? await this._rcloneVersion() : null;
+    const s3 = isS3(this, m), at = s3 ? signedAt(env) : null, prog = s3 ? await this._rcloneVersion() : null, bare = s3 && await this._bareStart(m);
     let was = null;   // r15248 B (4): no note yet (the first start since the hub keeps one) ⇒ the name the start before this one gave its folder, worked out from today's record as that start did; a folder of that very name is the proof, none is «not known»
-    if (!m.cacheNote) { const then = { ...env }; was = CARRY.folderName(then, signingOf(this, m, then)); }
+    if (!m.cacheNote) { const then = { ...env }; was = CARRY.folderName(then, signingOf(this, m, then, false)); }
     if (s3 && m.v2At && m.v2At !== at) { delete m.v2Auth; delete m.v2By; delete m.v2At; }   // 主开发 r15068: another server address or region — the old one's verdict says nothing of it: as a storage never asked
     if (s3 && m.v2No && !m.v2No.endsWith(` ${at}`)) delete m.v2No;   // …nor does its «both forms refused»
     const had = m.v2Auth;
@@ -2033,9 +2035,9 @@ class MountManager {
     // Accept-Encoding header → SignatureDoesNotMatch on everything. V2 auth
     // avoids signing it and rescues PERMANENT-credential mounts; STS session
     // tokens require V4, so those need a program that leaves the header
-    // unsigned or an un-proxied endpoint — fail with a message that says so.
-    // (B-b8a3's table, 2026-12-22: the pin serves no temporary keys there. The
-    // sentence names no version: this hub's own copy is the pin, raised to it.)
+    // unsigned (the pin does by its newer switch, `bare`: B-b8a3's table,
+    // 2026-12-22) or an un-proxied endpoint — else fail with a message that says
+    // so. The question is asked in the form THIS start's daemon signs in.
     // B-b8a3's follow (主开发 r15060): THE VERDICT IS ONE PROGRAM's — kept with the version that gave it (`v2By`) and asked again HERE, at
     // the mount's own start, when the version differs or none is kept; no check and no timer of its own asks it (a storage that is down is
     // started again by the sweep, and each such start that still has no answer asks). It was asked once and kept for good: a storage
@@ -2050,7 +2052,7 @@ class MountManager {
       // B-323e (its mount half): by THE STARTER with the record's whole env, as the sweep's probes; an ended 0 = signed fine (null),
       // anything else its words (no answer / never started / ended at its bound: no verdict word — the record stays undecided)
       const probe = (extraEnv) => this._rcloneProbeRun(['lsf', remote, '--max-depth', '1', '--retries', '1', '--low-level-retries', '1',
-        ...signFlags(this, m)], { ...env, ...extraEnv }, 20000)
+        ...signFlags(this, m, bare)], { ...env, ...extraEnv }, 20000)
         .then((r) => (!r || r.unknown ? 'no answer' : !r.started || r.timedOut ? 'failed' : r.code === 0 ? null : String(r.stderr || 'failed')), () => 'failed');   // a run that never started or was ended at its bound answered nothing, whatever it had written
       const byV2 = () => probe({ RCLONE_CONFIG_VS_V2_AUTH: 'true' });
       const noAccess = (said) => had === undefined && /AccessDenied|Access Denied/i.test(said);
@@ -2095,11 +2097,11 @@ class MountManager {
     }
     // WHERE the cache lives is decided HERE, at a remount, after the outgoing daemon is gone (lane vfs-cache-local)
     const cacheDir = await this._placeCache(m, rcQueue, was);
-    const args = this._mountArgv(m, { remote, mp, cacheDir, rcSocket: this._rcSocketReady(m) });
+    const args = this._mountArgv(m, { remote, mp, cacheDir, rcSocket: this._rcSocketReady(m), bare });
     const httpLine = httpLineOf(rowFor(this, m), args);   // 主开发 r10191 (4) / r10257: the form, one line at the daemon's start (the record id, never its name) —
     if (httpLine) console.warn(`[mounts] ${m.id}: ${httpLine}`);   // only for a row that declares the cell (OneDrive, its child): no other kind has the setting
     // THE LAST START's FOLDER TAKES THIS START's NAME (r15248 B): what waits in it is taken up by this daemon. Two halves apart ⇒ nothing starts
-    const whole = await this._carryCache(m, cacheDir, { env, args, remote, was });
+    const whole = await this._carryCache(m, cacheDir, { env, args, remote, was, bare });
     if (this._mountGen?.get(id) !== myGen || !this._state.mounts.some((x) => x.id === id)) return false;   // a person's Disconnect, or a removal, meanwhile
     if (!whole) { m.desired = 'mounted'; this._errors.set(id, this._sayW(id, 'cache_carry_unfinished')); this._save(); this._notify(); return false; }
     // THE DAEMON'S OWN START (B-323e, 主开发 r1299): THE STARTER starts it DETACHED — never signalled, held nor counted by it — so it
@@ -3432,9 +3434,9 @@ class MountManager {
   /** The rclone mount argv of a record (lane mount-argv-dir-cache): its EFFECTIVE row — a child (parentId, no type)
    *  mounts its parent's backend, but its own typeless row is the s3 DEFAULT row (/mnt/gdrive_39ai_shared carried the s3
    *  flag, its parent did not), read through rowFor (lane mount-liveness: ONE resolver) — through THE builder the device twin calls too. */
-  _mountArgv(m, { remote, mp, cacheDir, rcSocket = null }) {
+  _mountArgv(m, { remote, mp, cacheDir, rcSocket = null, bare = false }) {
     const conn = this._connOf(m), row = rowFor(this, m);
-    return rcloneMountArgs({ row, remote, mountpoint: mp, cacheDir, s3: !!row.s3Backend?.(conn), readOnly: m.mode === 'ro',
+    return rcloneMountArgs({ row, remote, mountpoint: mp, cacheDir, s3: !!row.s3Backend?.(conn), bare, readOnly: m.mode === 'ro',
       cacheGB: this._getSetting('mounts.vfsCacheMaxSizeGB'), hasFlag: (f) => this._rcloneHasFlag(f), rcSocket, dataDir: this.dataDir,
       http1: this._getSetting('mounts.onedriveHttp1') !== false });   // r10195: read at a daemon's START only (never a teardown for it)
   }
@@ -3802,14 +3804,29 @@ class MountManager {
   }
 
   // ── WHAT WAITS IS TAKEN UP AGAIN AFTER A CHANGED SIGN-IN (lane bl-storage, 主开发 r15236 / r15248 B) ── the rules and why:
-  // src/vfs-cache-carry.js. The record keeps ONE note, `cacheNote`: {name, of, sure} the folder of the last start that mounted · `next`
-  // {name, of, before, up} the start since, not looked at yet · `to` a carry begun (landed BEFORE the first rename, so an interrupted one is
+  // src/vfs-cache-carry.js. The record keeps ONE note, `cacheNote`: {name, of, sure, bare} the folder of the last start that mounted (bare: _bareStart) · `next`
+  // {name, of, before, up, bare} the start since, not looked at yet · `to` a carry begun (landed BEFORE the first rename, so an interrupted one is
   // known and finished before anything starts) · `left` [{folder, files}, …, {more, files}] what waits in every other folder, for the row (the CACHE_LEFT_LINES fullest, then how many more) · `salt`.
   static CACHE_ASK_MS = 20e3;       // names, a carry, a move aside: a few directory acts
   static CACHE_ANSWER_MAX = 4 * 1024 * 1024;   // a storage that made a folder at every connect holds thousands: some 90 bytes a folder
   static CACHE_LEFT_LINES = 3;
   static CACHE_LOOK_MS = 5 * 60e3;  // while something is said, it is read again (never sooner than twenty times what the last look took)
   static CACHE_PRESS_MS = 5e3;      // the count a person waits for at «Remove…»
+
+  /** DOES THIS START LEAVE THE HEADER OUT OF ITS S3 SIGNATURE (src/mount-argv.js s3SignArgs «bare»; 主开发 r15229 (1) / r15248)? One more setting is
+   *  another folder, so a storage gets the switch at a start where what waits can be handed on: its cache folders' names were READ, and none
+   *  stands, or the last start's is known for certain. Not read is never «empty»: this start then signs as the last one did, said once a
+   *  record, and the next one asks again. Once given it stays given, read or not: the folder's name rests on it. */
+  async _bareStart(m) {
+    if (!this._rcloneHasFlag(SIGN_BARE)) return false;
+    const note = m.cacheNote, up = note && note.next && note.next.up ? note.next : null;
+    if (CARRY.bareOf(note)) return true;
+    const names = await this._cacheNames(this._cacheDirOf(m));
+    if (names && (!names.length || !note || (up ? CARRY.madeBy({ name: up.name, before: up.before, names }).sure : note.sure))) return true;
+    const said = (this._bareSaid = this._bareSaid || new Set());
+    if (!said.has(m.id)) { said.add(m.id); console.warn(`[mounts] vfs cache ${m.id}: ${names ? 'the folder of its last start is not known for certain' : 'the folders in it were not read'} — this start signs its requests as the last one did, so what waits there keeps its folder`); }
+    return false;
+  }
 
   /** one act of the cache's child (src/server/vfs-cache-child.js) → its answer, or null: no answer, never «empty» */
   async _cacheAct(act, dir, more = {}, timeoutMs = MountManager.CACHE_ASK_MS) {
@@ -3823,17 +3840,19 @@ class MountManager {
    *  another storage) asks nothing. ONLY THE NAMES are read before the rename: a rename keeps every byte and every record, whatever they say.
    *  Not read, not on disk, or a folder of that name there already ⇒ nothing is renamed and the start goes on. → false ONLY when a carry began
    *  and did not finish: a start over one half would lose what the other holds. */
-  async _carryCache(m, dir, { env, args, remote, was = null }) {
+  async _carryCache(m, dir, { env, args, remote, was = null, bare = false }) {
     const say = (words) => console.log(`[mounts] vfs cache ${m.id}: ${words}`);
     await this._cacheAway?.get(m.id);   // clean folders on their way aside: this start may be about to open one of them
     if (m.cacheNote && m.cacheNote.to && !(await this._carryOn(m, dir, say))) return false;
     const { next = null, ...note } = m.cacheNote || {};
     note.salt = note.salt || CARRY.newSalt();
+    const signed = (b) => { if (b) note.bare = true; else delete note.bare; };   // how the start behind note.name signed (_bareStart)
     const now = { name: CARRY.folderName(env, args), of: CARRY.whoseOf(env, remote, note.salt) };
     let stood = null;
     if (next && next.up) {   // the last start mounted and was not looked at: which folder did it make?
       stood = await this._cacheNames(dir);
       Object.assign(note, stood ? CARRY.madeBy({ name: next.name, before: next.before, names: stood }) : { name: next.name, sure: false }, { of: next.of });
+      signed(next.bare);
     }
     const last = m.cacheNote ? { name: note.name, ok: !!note.sure && !!note.of && note.of === now.of } : { name: was, ok: true };
     if (!m.cacheNote && was) Object.assign(note, { name: was, of: now.of, sure: true });   // kept with the first note: a first start that never comes up (its sign-in had run out), then a renewed one, still knows it
@@ -3850,9 +3869,10 @@ class MountManager {
           stood = stood.map((n) => (n === last.name ? m.cacheNote.name : n));
         }
         const { to, ...on } = m.cacheNote; Object.assign(note, on);
+        if (note.name === now.name) signed(bare);
       }
     }
-    m.cacheNote = { ...note, next: { ...now, before: stood } };
+    m.cacheNote = { ...note, next: { ...now, before: stood, ...(bare ? { bare } : {}) } };
     this._save();
     return true;
   }
@@ -3890,13 +3910,13 @@ class MountManager {
       if (!unread.has(m.id)) { unread.add(m.id); console.warn(`[mounts] vfs cache ${m.id}: its folders were not read (${(r && r.error) || 'no answer'}) — nothing is removed there and what its row says stays; asked again`); }
       return;
     }
-    const { next, left: said = [], ...kept } = note, lost = !r.name && r.names.length > 0;   // lost: several stand and the program's own cannot be told — the last sentence stays, nothing is cleared
+    const { next, left: said = [], bare, ...kept } = note, lost = !r.name && r.names.length > 0;   // lost: several stand and the program's own cannot be told — the last sentence stays, nothing is cleared
     const waits = r.folders.filter((f) => f.waits).sort((a, b) => b.waits - a.waits), rest = waits.slice(MountManager.CACHE_LEFT_LINES);
     const left = lost ? said : waits.slice(0, MountManager.CACHE_LEFT_LINES).map((f) => ({ folder: path.join(dir, 'vfs', f.name, ...f.at), files: f.waits }));
     if (!lost && rest.length) left.push({ more: rest.length, files: rest.reduce((n, f) => n + f.waits, 0) });
     const p = this._cachePlace?.get(m.id);   // one folder is never «still uploading» and «not uploaded» at once: this start did not take up what the placement counted
     if (p && p.reason === 'dirty' && waits.some((f) => (!p.own || f.name === p.own) && (!f.own || f.waits >= p.items))) p.reason = 'left';
-    m.cacheNote = { ...kept, name: r.name, sure: r.sure, of: up ? up.of : note.of, ...(up || !next ? {} : { next }), ...(left.length ? { left } : {}) };
+    m.cacheNote = { ...kept, name: r.name, sure: r.sure, of: up ? up.of : note.of, ...((up ? up.bare : bare) ? { bare: true } : {}), ...(up || !next ? {} : { next }), ...(left.length ? { left } : {}) };
     this._save();
     if (JSON.stringify(said) !== JSON.stringify(left)) this._notify();
     if (up && !r.sure && r.names.length) console.warn(`[mounts] vfs cache ${m.id}: the program did not open the folder worked out for it — nothing is renamed or removed there`);

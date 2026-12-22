@@ -73,4 +73,8 @@ function madeBy({ name, before = null, names }) {
  *  last one, not proven; one that never came up changes nothing. */
 const lastOf = (note) => (!note ? { name: null, of: null, sure: false } : note.next && note.next.up ? { name: note.next.name, of: note.next.of, sure: false } : { name: note.name || null, of: note.of || null, sure: !!note.sure });
 
-module.exports = { FOLDER, settingsOf, folderName, whoseOf, newSalt, madeBy, lastOf };
+/** HOW THE LAST START SIGNED (S3; src/mount-argv.js s3SignArgs «bare»): kept in the note beside its folder's name, which rests on it.
+ *  `mounted` (the default) = the last start that came up; else the last one given, come up or not. */
+const bareOf = (note, { mounted = true } = {}) => !!(note && (note.next && (note.next.up || !mounted) ? note.next : note).bare);
+
+module.exports = { FOLDER, settingsOf, folderName, whoseOf, newSalt, madeBy, lastOf, bareOf };

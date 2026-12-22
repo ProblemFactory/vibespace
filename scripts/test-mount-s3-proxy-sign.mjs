@@ -22,7 +22,7 @@
 // repeat it is wrong about the world. SAID, NOT JUDGED: which cells
 // of the pin and of BEFORE answer behind the rewriting proxy — that is the measure, printed beside what docs/mounts.md's table says (that
 // table is written from this one alone). THE KINDS OF STORAGE, one table a program: permanent keys signed by
-// V4, permanent keys by V2 (the product's fallback, its second signing question: the forms A2, C2 and F2), temporary keys. The first command
+// V4, permanent keys by V2 (the product's fallback, its second signing question: the forms A2, B2, C2 and F2), temporary keys. The first command
 // of each cell is the product's own signing question, a listing.
 // Run: node scripts/test-mount-s3-proxy-sign.mjs   (with the three names; alone it proves the stand-in and skips the rest by name)
 import './scratch.mjs';   // FIRST (B-ba47)
@@ -44,7 +44,7 @@ const OLD = 'v1.65.2';   // on the vendor's older S3 library (go.mod of v1.67.0 
  *  checking the zips of v1.76.1 and v1.65.2 against the vendor's published lists; v1.69.3's is that of the copy kept for the box rows. A pin moved
  *  on with no line here is refused: a program without a sum is never started */
 const SUMS = { 'v1.76.1': '61cf690cecc327eb3d9cfa0fcb2555f1a068c580ab59ae2bbd87f15ddd9c2192', 'v1.69.3': '265fd2524a0ae73683a524761219e683959259a3beeb8a30f07c04372a78c241', 'v1.65.2': '7fe429c45156ea6f3bcddd6aae4a91feaed7875db8de5aba39152c11d8bf1555' };
-const RUN_MS = 20000, SAMPLE_MS = 25;
+const RUN_MS = 20000, SAMPLE_MS = 25, SWITCH = '--s3-sign-accept-encoding=false';   // SWITCH: the pin's own, which the product hands it since 2026-12-22 (src/mount-argv.js s3SignArgs)
 const NOT = 'SignatureDoesNotMatch', PROBE_READS = /SignatureDoesNotMatch/i;   // the word the product's own probe looks for in the program's output (src/mounts.js)
 
 // OUR exit belt, registered before the scratch root's own removal: every program by its handle, then anything rooted in the root
@@ -103,11 +103,14 @@ for (const p of PROGRAMS) {
   const v = await run(p.file, ['version']);
   p.version = (/^rclone (v\S+)/m.exec(v.out) || [])[1] || '(no version said)';
   ok(p.version === p.want, `${p.name} hands rclone ${p.version}, by its own version call — ${p.want} is the one this name is for${v.bad || v.cut ? ` (${v.bad || 'ended at its bound'})` : ''}`);
-  // the product's own S3 flags for THIS program: its builder, asked with the flags this program says it has (as the hub asks)
+  // the product's own S3 flags for THIS program: its builder, asked with the flags this program says it has (as the hub asks), at a start that may
+  // have the newer switch (src/mounts.js _bareStart); `older` = at one that may not: its cache folders were not read
   const help = (await run(p.file, ['help', 'flags'])).out;
   p.has = (n) => new RegExp(`(^|\\s)--${n.replace(/[-]/g, '\\-')}(\\s|=|$)`, 'm').test(help);
-  p.flags = MA.rcloneMountArgs({ row: S3_ROW, remote: 'VS:', mountpoint: path.join(ROOT, 'never-mounted'), cacheDir: path.join(ROOT, 'never-cached'), s3: true, hasFlag: (n) => p.has(n) || p.has(`s3-${n}`) }).filter((a) => a.startsWith('--s3-'));
+  p.flags = MA.rcloneMountArgs({ row: S3_ROW, remote: 'VS:', mountpoint: path.join(ROOT, 'never-mounted'), cacheDir: path.join(ROOT, 'never-cached'), s3: true, bare: true, hasFlag: (n) => p.has(n) || p.has(`s3-${n}`) }).filter((a) => a.startsWith('--s3-'));
   ok(p.flags.includes('--s3-use-accept-encoding-gzip=false'), `${p.version}: the product hands it its S3 flag (its help text was read; the cells named «the product's flags» are so)`, p.flags);
+  p.older = p.flags.filter((a) => a !== SWITCH);
+  ok(p.flags.includes(SWITCH) === p.has('s3-sign-accept-encoding') && p.has('s3-sign-accept-encoding') === (p.id === 'pin'), `${p.version}: ${p.id === 'pin' ? 'it knows the newer switch and the product hands it over' : 'it does not know the newer switch and is not handed it'}`, p.flags);
   console.log(`  (the product's S3 flags for ${p.version}: ${p.flags.join(' ') || 'none'}; it ${p.has('s3-sign-accept-encoding') ? 'has' : 'does not have'} --s3-sign-accept-encoding)`);
 }
 const READY = PROGRAMS.filter((p) => p.version === p.want);
@@ -154,13 +157,13 @@ const signs = (reqs) => ['list', 'head', 'get', 'put'].map((k) => { const xs = r
 
 // THE ORDER (主开发 r15052): each program's cells behind the rewriting proxy first, the PIN's own four commands with TEMPORARY keys before
 // anything else, and every row printed as it is measured — a row cut by its bound has already said what decides the move. The controls follow
-const V2_ROAD = (p, id, claim = null) => ({ p, id, what: 'the product\'s flags, signed by V2 (its fallback)', o: { v2: true }, kinds: ['permanent'], claim });   // V2 for permanent keys alone, as the product
+const V2_ROAD = (p, id, claim = null, flags = p.flags, of = 'the product\'s flags') => ({ p, id, what: `${of}, signed by V2 (its fallback)`, o: { v2: true, flags }, kinds: ['permanent'], claim });   // V2 for permanent keys alone, as the product
 const FORMS = READY.flatMap((p) => (p.id !== 'pin'
   ? [{ p, id: p.id === 'before' ? 'C' : 'F', what: 'the product\'s flags', o: {}, claim: p.id === 'before' ? 'refused' : 'answered' }, V2_ROAD(p, p.id === 'before' ? 'C2' : 'F2', p.id === 'before' ? 'answered' : null), { p, id: p.id === 'before' ? 'D' : 'G', what: 'without the product\'s flag', o: { flags: [] }, claim: null }]
-  : [{ p, id: 'A', what: 'the product\'s flags', o: {}, claim: 'refused' }, V2_ROAD(p, 'A2', 'answered'), { p, id: 'B', what: 'the product\'s flags and --s3-sign-accept-encoding=false', o: { flags: [...p.flags, '--s3-sign-accept-encoding=false'] }, claim: 'answered' }, { p, id: 'E', what: 'the product\'s flags and --s3-sign-accept-encoding=true', o: { flags: [...p.flags, '--s3-sign-accept-encoding=true'] }, claim: null }]))
+  : [{ p, id: 'A', what: 'the product\'s flags, its newer switch among them', o: {}, claim: 'answered' }, V2_ROAD(p, 'A2'), { p, id: 'B', what: 'the product\'s flags without that switch (a start whose cache folders were not read)', o: { flags: p.older }, claim: 'refused' }, V2_ROAD(p, 'B2', 'answered', p.older, 'without that switch'), { p, id: 'E', what: 'that switch set to true', o: { flags: [...p.older, '--s3-sign-accept-encoding=true'] }, claim: null }]))
   .map((f) => ({ kinds: KINDS, ...f }));
-/** the last column: what docs/mounts.md's table says. Under permanent keys a refused row has two halves — V4 refused (A, C), then V2 signatures (A2, C2) */
-const claimed = (f, kind, all) => (f.claim === null ? '(says nothing)' : ['A', 'C'].includes(f.id) && kind === 'permanent' ? `says V4 refused, then V2 signatures: its V4 half ${f.claim === all ? 'AGREES' : `DIFFERS, measured ${all}`}, its V2 half is ${f.id}2` : f.claim === all ? `says ${f.claim}: AGREES` : `says ${f.claim}: DIFFERS, measured ${all}`);
+/** the last column: what docs/mounts.md's table says. Under permanent keys a refused row has two halves — V4 refused (B, C), then V2 signatures (B2, C2) */
+const claimed = (f, kind, all) => (f.claim === null ? '(says nothing)' : ['B', 'C'].includes(f.id) && kind === 'permanent' ? `says V4 refused, then V2 signatures: its V4 half ${f.claim === all ? 'AGREES' : `DIFFERS, measured ${all}`}, its V2 half is ${f.id}2` : f.claim === all ? `says ${f.claim}: AGREES` : `says ${f.claim}: DIFFERS, measured ${all}`);
 const say = (x) => (x.answered ? 'answered' : x.refused ? `REFUSED at its ${x.no[0].kind}` : 'NOT FORMED');
 const HEAD = `  | form | program | flags | keys | ${OPS.join(' | ')} | the product's probe reads ${NOT} in the program's words | docs/mounts.md |`;
 const line = (f, kind, cells) => {
@@ -221,9 +224,9 @@ ok(refusals.length > 0, `THE SCENE: ${refusals.length} of ${reqs.length} request
 ok(refusals.every((r) => r.code === NOT && r.aeSigned && r.headerAlone === true), `every refusal is ${NOT}, of a request that signed ${AE}; with that one header put back the same signature is right`, refusals.filter((r) => !(r.code === NOT && r.aeSigned && r.headerAlone === true)).slice(0, 3));
 if (passed.length) ok(passed.every((r) => !r.aeSigned), `RED: every request that passed the rewriting proxy (${passed.length}) had left the header out of its signature`, passed.filter((r) => r.aeSigned).slice(0, 3));
 else console.log('  (NO request of the programs handed passed the rewriting proxy: the control «a passed request had not signed the header» has nothing to judge here; ① holds it with no program)');
-const B = FORMS.find((f) => f.id === 'B'), E = FORMS.find((f) => f.id === 'E');
-if (B && E && B.rows.every((x) => x.answered)) ok(E.rows.some((x) => x.refused), `RED for B: the same switch set to true is refused — the switch is what B rests on`, brief(E.rows));
-else if (B && E) console.log('  (B did not answer every command: its control, the same switch set to true, has nothing to prove)');
+const A = FORMS.find((f) => f.id === 'A'), B = FORMS.find((f) => f.id === 'B'), E = FORMS.find((f) => f.id === 'E');
+if (A && B && E && A.rows.every((x) => x.answered)) ok(B.rows.some((x) => x.refused) && E.rows.some((x) => x.refused), `RED for A: without the switch, and with it set to true, the pin is refused — the switch is what A rests on`, `${brief(B.rows)} ‖ ${brief(E.rows)}`);
+else if (A && B && E) console.log('  (A did not answer every command: its controls, the switch left out or set to true, have nothing to prove)');
 
 const F = FORMS.find((f) => f.id === 'F'), G = FORMS.find((f) => f.id === 'G'), of = (f, ...ops) => f.rows.filter((x) => ops.includes(x.op));
 if (F && G) {

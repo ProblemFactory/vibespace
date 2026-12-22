@@ -134,12 +134,18 @@ function rcSocketPath({ id, dataDir = '', xdgRuntimeDir = '', uid = null, tmpBas
 
 /** Proxy-safe signing, THE ONE SPELLING of its flag (B-b8a3's follow): a CDN proxy (Cloudflare) rewrites the Accept-Encoding header the
  *  program signs into V4 ⇒ SignatureDoesNotMatch. Keyed by the BACKEND (native s3 or a raw rclone s3 record), never by a program that
- *  does not know the flag. The daemon's argv (below) and every other road that runs such a storage (src/mounts.js signingOf) take it here. */
-const s3SignArgs = ({ s3 = false, hasFlag = () => false } = {}) => (s3 && hasFlag('use-accept-encoding-gzip') ? ['--s3-use-accept-encoding-gzip=false'] : []);
+ *  does not know the flag. The daemon's argv (below) and every other road that runs such a storage (src/mounts.js signingOf) take it here.
+ *  `bare` (r15207): the newer switch too, with which the header is left out of the signature — temporary keys then pass such a proxy, and
+ *  permanent ones with no V2 (docs/mounts.md's table). It is one more setting, so it moves the folder what waits is kept in
+ *  (src/vfs-cache-carry.js): the caller says when it may be given (src/mounts.js _bareStart). */
+const s3SignArgs = ({ s3 = false, hasFlag = () => false, bare = false } = {}) => (!s3 ? [] : [
+  ...(hasFlag('use-accept-encoding-gzip') ? ['--s3-use-accept-encoding-gzip=false'] : []),
+  ...(bare && hasFlag(SIGN_BARE) ? ['--s3-sign-accept-encoding=false'] : [])]);
+const SIGN_BARE = 's3-sign-accept-encoding';
 
 /**
  * THE argv. `row` = the EFFECTIVE provider row (a child record mounts its parent's backend — the caller resolves
- * it; this never sees a record). `s3` = the record's backend is rclone's s3 (the caller asks the row's s3Backend).
+ * it; this never sees a record). `s3` = the record's backend is rclone's s3 (the caller asks the row's s3Backend); `bare` = s3SignArgs'.
  * `hasFlag(name)` = the installed rclone knows `--name` (an unknown flag makes rclone refuse to start).
  * A `row.pull` row is the device pull mount (read-only webdav, minimal cache — device-mount.js); a `row.host` row is
  * the ssh-host push mount (SSH_HOST_WEBDAV_ROW: `logFile` = the machine-side log a `daemon` row needs, `hostOs` +
@@ -147,7 +153,7 @@ const s3SignArgs = ({ s3 = false, hasFlag = () => false } = {}) => (s3 && hasFla
  * `row.subs`, default MOUNT_SUBS: `fuse` → `mount`). `rcSocket` (a path from rcSocketPath) adds the owner-only rc
  * server when rclone has it.
  */
-function rcloneMountArgs({ row, remote, mountpoint, cacheDir = null, cacheGB = 10, s3 = false, readOnly = false,
+function rcloneMountArgs({ row, remote, mountpoint, cacheDir = null, cacheGB = 10, s3 = false, bare = false, readOnly = false,
   hasFlag = () => false, rcSocket = null, dataDir = '', via = 'fuse', logFile = null, hostOs = '', folderName = '', http1 = true }) {
   const subs = (row && row.subs) || MOUNT_SUBS, sub = Object.prototype.hasOwnProperty.call(subs, via) ? subs[via] : null;
   if (!sub) throw new Error(`rclone mount: the ${(row && row.id) || 'hub'} row has no ${JSON.stringify(via)} rung`);
@@ -182,7 +188,7 @@ function rcloneMountArgs({ row, remote, mountpoint, cacheDir = null, cacheGB = 1
       '--log-level', LOG_LEVEL);
     if (hasFlag('vfs-fast-fingerprint')) args.push('--vfs-fast-fingerprint');
     if (hasFlag('vfs-read-ahead')) args.push('--vfs-read-ahead', '128M');
-    args.push(...s3SignArgs({ s3, hasFlag }));
+    args.push(...s3SignArgs({ s3, hasFlag, bare }));
     if (readOnly) args.push('--read-only');
   }
   if (rcSocket && hasFlag('rc-addr') && !(dataDir && isUnder(rcSocket, dataDir))) args.push('--rc', '--rc-addr', `unix://${rcSocket}`, '--rc-no-auth');
@@ -201,4 +207,4 @@ function cutMountSecret(text, { word = '', value = '' } = {}) {
 }
 
 module.exports = { httpArgs, httpFormOf, httpLineOf, CHANGE_NOTIFY_BACKENDS, DIR_CACHE_DEFAULT, LOG_LEVEL, LOG_ROTATE_BYTES, RC_DIR, MOUNT_SUBS, SSH_HOST_WEBDAV_ROW,
-  durationMs, dirCacheOf, dirCacheArgs, rateOf, rateArgs, rcSocketPath, s3SignArgs, shellWords, rcloneMountArgs, cutMountSecret };
+  durationMs, dirCacheOf, dirCacheArgs, rateOf, rateArgs, rcSocketPath, s3SignArgs, SIGN_BARE, shellWords, rcloneMountArgs, cutMountSecret };
