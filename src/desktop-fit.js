@@ -39,6 +39,10 @@ const keeperFits = (policy) => !!(policy && policy.by === 'keeper');
 function topLevelWindows(rows) {
   return (rows || []).filter((w) => w && (w.depth == null || w.depth === 1) && w.mapped !== false && w.w > 1 && w.h > 1);
 }
+/** THE ONE SIZE A WINDOW STARTS AT: 16x16. Below it a row is a helper (a window manager's 5x5, a 1x1 or 10x10 leader), never
+ *  a window a person looks at — while the app runs (`appWindows`) and after it exited (`windowsLeftCount`), by one rule. */
+const WINDOW_MIN = 16;
+const windowSized = (w) => w.w >= WINDOW_MIN && w.h >= WINDOW_MIN;
 /**
  * The APPLICATION's own windows — the CLIENT, never a window manager's frame
  * (2026-09-22, MEASURED on the fleet image's xfwm4 4.18 over a scratch X):
@@ -52,7 +56,12 @@ function topLevelWindows(rows) {
  * shallowest classed descendant is the client; once any frame is seen the
  * display is managed and depth-1 classed rows (the WM's helpers,
  * override-redirect menus) are never the app's. Without frames (bare X) the
- * top-levels are the app's windows, as before. Entries are the client's own
+ * top-levels are the app's windows, as before — from WINDOW_MIN up: a window
+ * manager is on the display BEFORE a slow app maps, with no frame yet, and the
+ * depth-1 rule took its 5x5 helper again (2026-12-22, read from the code while
+ * the manager legs were built, formed by test-desktop-app-keeper §13 (h)): the
+ * helper sized over the display, the window titled after it, the quick
+ * first-window asks ended, the app itself fitted a tick later. Entries are the client's own
  * fields (absolute x/y, its w/h, `mapped` = viewable) plus `frame`
  * ({id,x,y,w,h} of the WM's frame, or null).
  */
@@ -60,7 +69,7 @@ function appWindows(rows) {
   const list = (rows || []).filter(Boolean);
   const named = (w) => !!(w.cls || w.instance || w.name);
   const classed = (w) => !!(w.cls || w.instance);
-  const shown = (w) => w.mapped !== false && w.w > 1 && w.h > 1;
+  const shown = (w) => w.mapped !== false && windowSized(w);
   if (!list.some((w) => w.depth != null)) return list.filter(shown).map((w) => ({ ...w, frame: null }));
   const groups = [];
   for (const w of list) { if (w.depth == null || w.depth <= 1) groups.push({ top: w, sub: [] }); else if (groups.length) groups[groups.length - 1].sub.push(w); }
@@ -445,10 +454,10 @@ function scaleMenuModel(rec, { dpr = 1, uiScale = 1, leased = false, seat = 'act
 /** The outer ✕ asks the app first; a second ✕ within this window = Stop. */
 const OUTER_CLOSE_AGAIN_MS = 5000;
 /** Windows a person could still see after the app process exited: mapped, at least
- *  16×16 (a WM's 5×5 helper, a 1×1 leader are not windows), on screen (xfwm4 parks
+ *  WINDOW_MIN on both sides (`appWindows`' own rule: a WM's 5×5 helper, a 1×1 leader are not windows), on screen (xfwm4 parks
  *  its helper at -1000,-1000). Rows are the keeper's app-window rows. */
 function windowsLeftCount(rows) {
-  return (rows || []).filter((w) => w && w.mapped !== false && w.w >= 16 && w.h >= 16 && w.x + w.w > 0 && w.y + w.h > 0).length;
+  return (rows || []).filter((w) => w && w.mapped !== false && windowSized(w) && w.x + w.w > 0 && w.y + w.h > 0).length;
 }
 /** Does a window whose record reached a terminal state close itself?
  *  → { close, why: 'no-record'|'relaunched'|'live'|'failed'|'lease'|'stopped'|'windows-left'|'exited' } ('relaunched' also names `replacedBy`) */

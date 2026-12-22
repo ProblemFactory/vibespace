@@ -1896,7 +1896,11 @@ function install({ dataDir, env, serverSetting = () => undefined, singleton = nu
         if (changed) commit();
         return { ok: false, why: plan.why };
       }
-      f.firstUntil = 0;
+      // THE QUICK ASKS END AT A WINDOW OF THE APP's: one with a class or a name. A NAMELESS main is fitted as ever, but before the app
+      // has mapped it can be the window manager's (a compositing one holds X's overlay window: nameless, as large as the root) — asked
+      // again inside the SAME budget, never past it
+      if (plan.main.cls || plan.main.name || !(f.firstUntil && t < f.firstUntil)) f.firstUntil = 0;
+      else if (!stopping.has(id)) scheduleFit(id, why, FIT_FIRST_STEP_MS);
       // the main window's OWN title (a fact read by the same enumeration — no extra spawn): the window shows it instead of the label
       const title = M.windowTitleOf(plan.main.name);
       if ((rec.appTitle || null) !== title) { rec.appTitle = title; changed = true; }

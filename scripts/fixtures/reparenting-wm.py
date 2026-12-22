@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""A SMALL FRAME-DRAWING WINDOW MANAGER for scripts/test-desktop-app-keeper.mjs §13 (g) (B-f633): the suite brings its own, so
+"""A SMALL FRAME-DRAWING WINDOW MANAGER for scripts/test-desktop-app-keeper.mjs §13 (g), (h) (B-f633): the suite brings its own, so
 no machine needs one installed. Python 3 + ctypes over libX11.so.6, no package. It has the SHAPE measured on the fleet image's
 xfwm4 4.18 (docs/design-desktop-apps.md §8 point 8), and only that shape — it is NOT xfwm4:
   - every managed window sits one level down in a depth-1 FRAME with no name and no class, under a 24 px title strip;

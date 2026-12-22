@@ -1804,15 +1804,15 @@ console.log('§13 P8-2 x4 — THE PICTURE IS THE APP on the vnc-display rung: fi
     const maximised = (f) => filled(f) && f.fit.via === 'wm';
     /** ONE session under a window manager → FACTS, never a verdict: `first` = the look `settled` accepts, `after` = the look once
      *  the app was asked to be 300x200 and `answered(words, look, ms)` says the ask was dealt with. No `first` ⇒ nothing is asked */
-    const framedRun = async (tag, { mod = K, display, dir, settled, answered = null }) => {
+    const framedRun = async (tag, { mod = K, display, dir, settled, answered = null, exec = appBin, args = appArgs, tickMs = 500 }) => {
       const t0 = Date.now(), PATH = dir ? `${dir}:${process.env.PATH}` : process.env.PATH;
       D.forgetBin('xfwm4'); D.forgetBin('openbox'); // binOnPath keeps a YES by NAME: this run's folder must be the answer
-      const kw = mkOf(mod, `k13-wm-${tag}`, { backends: M.DISPLAY_BACKENDS, tickMs: 500, display, env: () => ({ ...baseEnv(), PATH }) });
+      const kw = mkOf(mod, `k13-wm-${tag}`, { backends: M.DISPLAY_BACKENDS, tickMs, display, env: () => ({ ...baseEnv(), PATH }) });
       await kw.adoptAll(); kw.start();
       kw.setWatchProbe(() => true); // somebody looks at the window: the belt reads every tick, so a frame that comes AFTER the first fit is fitted too
-      const { id } = await kw.launch({ exec: appBin, args: appArgs, label: 'wm' });
-      let last = null, after = null, cmd = '';
-      const first = await waitFact(async () => { last = await framedLook(kw, id); return last.state === 'ready' && settled(last) ? last : null; }, 30000, `${tag}: the app fitted under the window manager`, 200);
+      const { id } = await kw.launch({ exec, args, label: 'wm' });
+      let last = null, after = null, cmd = ''; const looks = []; // every look on the way to `first`
+      const first = await waitFact(async () => { last = await framedLook(kw, id); looks.push(last); return last.state === 'ready' && settled(last) ? last : null; }, 30000, `${tag}: the app fitted under the window manager`, 200);
       try { cmd = fs.readFileSync(`/proc/${last.wm}/cmdline`, 'latin1'); } catch {}
       const depth1 = first ? await top(kw, id, first.fitted.id) : null;
       if (first && answered) {
@@ -1823,7 +1823,7 @@ console.log('§13 P8-2 x4 — THE PICTURE IS THE APP on the vnc-display rung: fi
       }
       const words = wmWords(kw, id);
       await kw.stop(id); kw.shutdown();
-      return { first, after, last, words, cmd, depth1, ended: !last.wm || !alive(last.wm), ms: Date.now() - t0 };
+      return { first, after, last, looks, words, cmd, depth1, ended: !last.wm || !alive(last.wm), ms: Date.now() - t0 };
     };
     const judgeFramed = (who, program, g) => {
       const f = g.first, a = g.after, seen = { last: g.last, words: g.words };
@@ -1855,7 +1855,21 @@ console.log('§13 P8-2 x4 — THE PICTURE IS THE APP on the vnc-display rung: fi
       ok(!!c3.after && !full(c3.after) && !filled(c3.after), `CONTROL: a WM that grants the ask and ignores the keeper's next maximise leaves the frame at ${c3.after && rect(c3.after.frame)}`, { last: c3.last, words: c3.words });
       const c4 = await framedRun('loose-frames', { display: OWN_WM, dir: wmFolder('--loose-frames'), settled: maximised, answered: (_words, f) => !!f.fitted && f.fitted.w === 300 && f.fitted.h === 200 });
       ok(!!c4.after && full(c4.after) && !filled(c4.after), `CONTROL: a WM that holds no redirect on its frames leaves a ${c4.after && rect(c4.after.fitted)} app in a frame that is still ${c4.after && rect(c4.after.frame)} — a look at the frame alone calls that good`, { last: c4.last, words: c4.words });
-      console.log(`    measured: ${Object.entries({ own, depth1: c1, none: c2, 'then-grant': c3, 'loose-frames': c4 }).map(([n, g]) => `${n} ${g.ms} ms`).join(', ')}`);
+      // (h) B-f633's follow (r15054): A SLOW APP. The manager is on the display before the app has mapped, its 5x5 helper alone there —
+      // the first fit waits for the app's own window. No tick in these two (tickMs one hour): the quick asks alone can fit it
+      const LATE = path.join(root, 'k13-late-app');
+      fs.writeFileSync(LATE, `#!/bin/sh\nsleep 2.5\nexec ${[appBin, ...appArgs].map((a) => JSON.stringify(a)).join(' ')}\n`, { mode: 0o755 });
+      const late = await framedRun('late', { display: OWN_WM, dir: wmFolder(), exec: LATE, args: [], tickMs: 3600e3, settled: maximised });
+      const alone = late.looks.filter((f) => f.state === 'ready' && f.helper && !f.client), lf = late.first;
+      ok(!!lf && lf.fit.why === 'ready' && lf.fitted.depth === 2 && !!lf.title && lf.title === lf.fitted.title, `(h) an app that maps 2.5 s after its start is fitted by the FIRST asks (${lf && lf.fit.why}): its own window (${lf && rect(lf.fitted)}, class ${lf && lf.fitted.cls}) under its own title`, { last: late.last, words: late.words });
+      ok(alone.length > 0 && alone.every((f) => !f.fit && !f.title && rect(f.helper) === '5x5+-1000+-1000'), `(h) not vacuous: in ${alone.length} looks before it the manager's helper stood ALONE on the ready display — nothing fitted, the helper at its own size, no title taken from it`, alone[0] || late.looks[0]);
+      const FIT_SRC = fs.readFileSync(path.join(repo, 'src/desktop-fit.js'), 'utf8');
+      const fitFile = MUTK.write('src/desktop-fit.js', editAnchor(FIT_SRC, 'const shown = (w) => w.mapped !== false && windowSized(w);', 'const shown = (w) => w.mapped !== false && w.w > 1 && w.h > 1; // the release\'s size rule', 'src/desktop-fit.js'), 'late');
+      const { mod: KL } = mutant('late', [['const plan0 = M.appFitPlan(windows, target, {', `const plan0 = require(${JSON.stringify(fitFile)}).appFitPlan(windows, target, {`]]);
+      since = 0;
+      const c5 = await framedRun('late-release', { mod: KL, display: OWN_WM, dir: wmFolder(), exec: LATE, args: [], tickMs: 3600e3, settled: onHelper });
+      ok(!!c5.first && c5.first.fit.why === 'ready' && c5.first.title === c5.first.helper.title && !maximised(c5.first), `CONTROL (the release's size rule): the first asks fit the helper (now ${c5.first && rect(c5.first.fitted)}), the window is titled ${JSON.stringify(c5.first && c5.first.title)}, and the app that mapped after it stays ${c5.first && rect(c5.first.client)}`, { last: c5.last, words: c5.words });
+      console.log(`    measured: ${Object.entries({ own, depth1: c1, none: c2, 'then-grant': c3, 'loose-frames': c4, late, 'late-release': c5 }).map(([n, g]) => `${n} ${g.ms} ms`).join(', ')}`);
     }
     const wmDir = process.env.VIBESPACE_TEST_WM_DIR ? path.resolve(process.env.VIBESPACE_TEST_WM_DIR) : null;
     const realEnv = { PATH: wmDir ? `${wmDir}:${process.env.PATH}` : process.env.PATH };

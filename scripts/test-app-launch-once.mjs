@@ -40,7 +40,11 @@
 //      (a real child started from ctx.x11Env, the window manager's and the portal bus's road) start with a UTF-8 character type (LC_CTYPE only,
 //      display.appStartEnv); a person's own locale (here a non-UTF-8 LANG) is never replaced. RED CONTROL: bringUp without its
 //      start environment (a copy) ⇒ all three start in the C locale.
-// ~3 s.
+//   ⑭ B-f633's follow (r15054): THE FIRST FIT WAITS FOR THE APP'S OWN WINDOW — over a fake window list, no tick: the window
+//      manager's 5x5 helper alone, or a nameless window as large as the display, is not the app (nothing named after it, the
+//      quick asks go on, the late app is fitted); a display whose only window stays small ends its asks by the 15 s bound.
+//      RED CONTROLS: the release's size rule, a keeper whose asks end at any main, one with no bound.
+// ~7 s.
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -466,6 +470,59 @@ await leg('⑧', async () => {
       `${name}: pin_unsupported BY NAME (the backend named, the picture follows the pane there, where to change it) — no record, no X server`, e2 && e2.message);
     d2.shutdown?.();
   }
+});
+await leg('⑭', async () => {
+  console.log('⑭ B-f633\'s follow (r15054) — THE FIRST FIT WAITS FOR THE APP\'S OWN WINDOW: the window manager\'s helper, alone on the display before a slow app maps, neither is fitted nor ends the quick asks; and they end by their bound');
+  const SLOW = script('slow-app', 'exec sleep 600');
+  const ROW = { id: 'slow-app', label: 'Slow App', exec: SLOW, args: [], category: 'app' };
+  const noApps = { catalogRows: () => [], refreshCatalog: async () => {}, witnessRows: () => [] };
+  const FITTED = Object.freeze([Object.freeze({ ...BACKENDS[0], fit: Object.freeze({ fakex: 'fixed' }) })]);
+  // the rows xwininfo gives: the manager's 5×5 helper (measured on xfwm4), a nameless window as large as the root (a compositing
+  // manager's — its shape is taken from the X server's code, not measured), and the app in its frame
+  const helper = { id: 33, depth: 1, w: 5, h: 5, x: -1000, y: -1000, cls: 'Xfwm4', instance: 'xfwm4', name: 'Xfwm4' };
+  const overlay = { id: 34, depth: 1, w: 1280, h: 800, x: 0, y: 0, cls: null, instance: null, name: null };
+  const app = [{ id: 30, depth: 1, w: 494, h: 350, x: 393, y: 225, cls: null, instance: null, name: null }, { id: 31, depth: 2, w: 484, h: 316, x: 398, y: 254, cls: 'XTerm', instance: 'xterm', name: 'the slow app' }];
+  const PAST = 15000 + 1; // the keeper's own budget for the quick asks (FIT_FIRST_WINDOW_MS), moved by the leg's clock, never waited
+  /** one slow app on `mod`: `rowsAt(look)` is what the display holds at the keeper's n-th look; `past` ⇒ the budget runs out during the first */
+  const scene = async (mod, tag, rowsAt, { past = false } = {}) => {
+    let ahead = 0; const s = { looks: 0, acts: [] };
+    const display = { ...fakeDisplay, displaySize: async () => ({ ok: true, w: 1280, h: 800 }), viewableWindows: async () => new Set([30, 31, 33, 34]),
+      windowTree: async () => { const rows = rowsAt(++s.looks); if (past) ahead = PAST; return { ok: true, why: null, rows, text: JSON.stringify(rows) }; },
+      applyWindowPlan: async ({ plan }) => { s.acts.push(plan.main.id); return { ok: true, ms: 0, via: 'wm' }; } };
+    const ds = mod.install({ dataDir: path.join(root, `ds-first-${tag}`), env, display, backends: FITTED, registryRows: [ROW], log, now: () => Date.now() + ahead, tickMs: 3600e3, apps: noApps }); // no tick: the quick asks alone can fit it
+    const { id } = await ds.launch({ appId: 'slow-app' }, {});
+    s.read = () => { const r = ds.get(id); return { looks: s.looks, acts: [...s.acts], fit: r.fit && r.fit.ok ? `${r.fit.wid} ${r.fit.why}` : null, title: r.appTitle || null, state: r.state }; };
+    s.end = async () => { try { await ds.stop(id, { why: 'user' }); } catch { } ds.shutdown?.(); };
+    return s;
+  };
+  const DSRC = fs.readFileSync(path.join(repo, 'src/desktop-serve.js'), 'utf8'), ASRC = fs.readFileSync(path.join(repo, 'src/desktop-apps.js'), 'utf8'), FSRC = fs.readFileSync(path.join(repo, 'src/desktop-fit.js'), 'utf8');
+  const MF = mutantCopies('alo-first', repo);
+  const fitFile = MF.write('src/desktop-fit.js', anchored(FSRC, 'const shown = (w) => w.mapped !== false && windowSized(w);', 'const shown = (w) => w.mapped !== false && w.w > 1 && w.h > 1;', 'the release size rule'), 'fit');
+  const appsFile = MF.write('src/desktop-apps.js', anchored(ASRC, "require('./desktop-fit.js')", `require(${JSON.stringify(fitFile)})`, 'the model over that rule'), 'apps');
+  const SMALL = MF.load('src/desktop-serve.js', anchored(DSRC, "const M = require('./desktop-apps');", `const M = require(${JSON.stringify(appsFile)});`, 'the keeper over that model'), 'small');
+  const ENDS = 'if (plan.main.cls || plan.main.name || !(f.firstUntil && t < f.firstUntil)) f.firstUntil = 0;';
+  const ANY = MF.load('src/desktop-serve.js', anchored(DSRC, ENDS, 'if (true) f.firstUntil = 0; // the release: any main ends them', 'any main ends the asks'), 'any');
+  const NOBOUND = MF.load('src/desktop-serve.js', anchored(anchored(DSRC, 'if (f.firstUntil && t < f.firstUntil && !stopping.has(id)) scheduleFit(', 'if (f.firstUntil && !stopping.has(id)) scheduleFit(', 'the bound with no window'), ENDS, 'if (plan.main.cls || plan.main.name) f.firstUntil = 0;', 'the bound with a nameless one'), 'nobound');
+  const late = (first) => (look) => (look < 2 ? first : [...first, ...app]);
+  const all = await Promise.all([
+    scene(DS, 'late', late([helper])), scene(SMALL, 'late-small', late([helper])),
+    scene(DS, 'overlay', late([overlay, helper])), scene(ANY, 'overlay-any', late([overlay, helper])),
+    scene(DS, 'never', () => [helper], { past: true }), scene(NOBOUND, 'never-nobound', () => [helper], { past: true }),
+    scene(DS, 'bare', () => [overlay, helper], { past: true }), scene(NOBOUND, 'bare-nobound', () => [overlay, helper], { past: true }),
+  ]);
+  try {
+    const [lateOk, lateRed, overOk, overRed, neverOk, neverRed, bareOk, bareRed] = all;
+    // every «no more» below is read at one moment: both copies with no bound have asked four times, twice what the keeper itself may
+    await until(() => neverRed.looks >= 4 && bareRed.looks >= 4 && overOk.acts.length > 0 && lateOk.acts.length > 0);
+    const r = Object.fromEntries(Object.entries({ lateOk, lateRed, overOk, overRed, neverOk, neverRed, bareOk, bareRed }).map(([k, s]) => [k, s.read()]));
+    ok(r.lateOk.looks === 2 && r.lateOk.acts.length === 1 && r.lateOk.fit === '31 ready' && r.lateOk.title === 'the slow app', 'the helper alone at the first look, the app at the second: ONE fit, the app\'s own window, by the first asks (\'ready\', no tick in this keeper), and the title is the app\'s', r.lateOk);
+    ok(r.lateRed.looks === 1 && r.lateRed.fit === '33 ready' && r.lateRed.title === 'Xfwm4', 'RED CONTROL (the release\'s size rule, «larger than 1×1»): the helper is fitted at the first look, the window is titled after it, and nobody looks again', r.lateRed);
+    ok(r.overOk.fit === '31 ready' && r.overOk.acts.length === 1 && r.overOk.title === 'the slow app', 'a NAMELESS window as large as the display beside the helper is not the app either: asked again, and the app\'s own window is the one fitted', r.overOk);
+    ok(r.overRed.looks === 1 && r.overRed.acts.length === 0 && r.overRed.fit === null, 'RED CONTROL (any main ends the quick asks): the nameless one reads as settled at the first look and the app that maps after it is not fitted', r.overRed);
+    ok(r.neverOk.looks === 2 && r.neverOk.acts.length === 0 && r.neverOk.fit === null && r.neverOk.title === null && r.neverOk.state === 'ready', `a display whose ONLY window stays 5×5 for ever ends its quick asks by the bound: the look in which the 15 s ran out had asked for one more, and that one is the last (${r.neverOk.looks} looks, nothing fitted, nothing named)`, r.neverOk);
+    ok(r.bareOk.looks === 2 && r.bareOk.acts.length === 0, `so does one whose main stays the nameless window (${r.bareOk.looks} looks)`, r.bareOk);
+    ok(r.neverRed.looks >= 4 && r.bareRed.looks >= 4, `RED CONTROL (both asks without the bound): the two went on asking, ${r.neverRed.looks} and ${r.bareRed.looks} looks in the same time`, { neverRed: r.neverRed, bareRed: r.bareRed });
+  } finally { await Promise.all(all.map((s) => s.end())); }
 });
 await leg('⑫', async () => {
   console.log('⑫ B-34bc — every child of an app window starts with a UTF-8 character type when the hub names no locale; a person\'s own locale is never replaced');

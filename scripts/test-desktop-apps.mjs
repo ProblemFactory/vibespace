@@ -766,6 +766,18 @@ console.log('§9 P8-2 x4 — THE PICTURE IS THE APP on the vnc-display rung: the
   ok(gateOf(same(p6.moves, [{ id: 41, x: 970, y: 570 }])) && p6.resize === null, 'a second framed window off the framebuffer: the move names its CLIENT and the corner that puts its FRAME inside (1280−310, 800−230)', p6.moves);
   ok(M.appWindows([frame, { ...client, mapped: false }]).length === 0 && M.appFitPlan([frame, { ...client, mapped: false }], fb).main === null, 'a frame whose client is not viewable (iconified) holds no app window');
   ok(M.appWindows([main, child, leader]).length === 1 && M.appWindows([main, child, leader])[0].frame === null, 'CONTROL: bare X (a classed top-level with an unnamed child) is NOT a frame — the pre-WM rule is unchanged');
+  // THE HELPER WINDOW (r15054): the window manager is on the display before a slow app has mapped — its helper stands there ALONE, no frame yet
+  const before = (m) => { const p = m.appFitPlan([helper], fb); return { rows: m.appWindows([helper]).length, main: p.main && p.main.id, resize: p.resize, why: p.why }; };
+  ok(same(before(M), { rows: 0, main: null, resize: null, why: 'no top-level window yet' }), 'a window manager\'s 5×5 helper ALONE on the display (the app has not mapped yet) is no app window: no main, nothing to size, «no top-level window yet» — so the keeper goes on asking', before(M));
+  const counted = (m, w, h) => m.appWindows([{ ...main, w, h }]).length === 1, left = (w, h) => M.windowsLeftCount([{ ...main, w, h }]) === 1;
+  ok(counted(M, 16, 16) && !counted(M, 15, 16) && !counted(M, 16, 15) && counted(M, 370, 616), 'an app window starts at 16×16, on both sides (15×16 and 16×15 are none; the calculator\'s 370×616 is one)');
+  const apart = (m) => { const out = []; for (let w = 1; w <= 40; w++) for (let h = 1; h <= 40; h++) if (counted(m, w, h) !== left(w, h)) out.push(`${w}x${h}`); return out; };
+  ok(apart(M).length === 0, 'ONE RULE for both readers: over every size from 1×1 to 40×40 what counts as a window while the app runs (appWindows) is what counts after it exited (windowsLeftCount)', apart(M).slice(0, 8));
+  ok(M.appWindows([frame, { ...client, w: 5, h: 5 }]).length === 0 && M.appWindows([frame, client, helper]).length === 1, 'inside a frame the same rule reads the CLIENT\'s own size');
+  const RULE = 'const shown = (w) => w.mapped !== false && windowSized(w);';
+  const Mw = require(MUTD.write('src/desktop-fit.js', editAnchor(read('src/desktop-fit.js'), RULE, 'const shown = (w) => w.mapped !== false && w.w > 1 && w.h > 1; // the release\'s rule', 'src/desktop-fit.js'), 'helper'));
+  const pre = before(Mw), gap = apart(Mw);
+  ok(pre.main === helper.id && same(pre.resize, { id: helper.id, w: 1280, h: 800 }) && gap.length > 0 && gap.includes('5x5'), `CONTROL (the release's «larger than 1×1»): the helper IS the main and is sized over the display, and the two readers differ on ${gap.length} sizes, 5×5 among them`, pre);
   // the keeper's records are FACTS: newRecord carries no fb/fit; the VIEW lays fitMode over
   ok(!('fb' in M.newRecord({ id: 'x', label: 'x', exec: 'x', args: [], cwd: null, env: null, source: 'adhoc', backend: 'vnc-display', via: 'Xvnc', fallbackWhy: null, idleTimeoutMs: 0, now: 1 })), 'a new record carries no fb/fit — the keeper writes them as measured facts');
   // the chip (client PURE helper): fixed names the geometry + the group's X server; follows/client/none print nothing
