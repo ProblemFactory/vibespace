@@ -293,6 +293,21 @@ console.log('§6 the routed names (design-unknown-records, 2026-09-21): a routed
   cc.processLive({ type: 'system', subtype: 'code_change_published', identifier: '42', action: 'pushed', uuid: 'cc6', session_id: 's' });
   const pr2 = cc.messages.filter((m) => m.noticeKind === 'code-change-published');
   ok('url-less dedupe is repo#identifier (o/r#609 edits the existing card to merged); a row with NEITHER url nor repo is never deduped (two "#42" rows from unknown repos = two cards, never a "null#42" key)', pr2.length === 4 && pr2[1].content[0].action === 'merged' && pr2[2].content[0].identifier === '42' && pr2[3].content[0].identifier === '42', pr2.map((m) => m.content[0]));
+  // stop_hook_summary (主开发 r15606): ONE record, TWO spellings — the stream's snake_case, the transcript's camelCase (src/record-shape.js has a row of each)
+  const inner = [{ command: 'node sweep.js' }, { command: 'node lock.js' }];
+  const STREAM = { type: 'system', subtype: 'stop_hook_summary', hook_count: 2, hook_infos: [inner[0], { ...inner[1], exit_code: 3 }], uuid: 'sh1', session_id: 's' };
+  const FILE = { type: 'system', subtype: 'stop_hook_summary', hookCount: 2, hookInfos: [inner[0], { ...inner[1], exitCode: 3 }], uuid: 'sh1', sessionId: 's', timestamp: '2026-09-01T00:02:00Z' };
+  const hookSays = (make, rec, how) => { const x = make('test-stop-hooks'); x[how](how === 'convertHistory' ? [rec] : rec); return x.messages.map((m) => [m.status, m.content[0].text, m.content[0].hookData ? m.content[0].hookData.output : null]); };
+  const TWO = [['error', '2 hooks ran, 1 failed (sweep.js, lock.js)', '- sweep.js\n  node sweep.js\n- lock.js (exit 3)\n  node lock.js']], real = (id) => createMessageManager('claude', id);
+  const byStream = hookSays(real, STREAM, 'processLive'), byFile = hookSays(real, FILE, 'convertHistory');
+  ok('stop_hook_summary, the stream\'s spelling (hook_count, hook_infos, exit_code): the card counts the hooks, names them and says which failed', JSON.stringify(byStream) === JSON.stringify(TWO), byStream);
+  ok('stop_hook_summary, the transcript\'s spelling (hookCount, hookInfos, exitCode): the same card, word for word', JSON.stringify(byFile) === JSON.stringify(TWO), byFile);
+  const HM = mutantCopies('stop-hooks', REPO), hookSrc = read('src/message-manager.js');
+  const deaf = (tag, cut) => { const X = require(HM.write('src/message-manager.js', cut.reduce((t, w) => editAnchor(t, w, '', 'src/message-manager.js'), hookSrc), tag)); return (id) => new X.MessageManager(id); };
+  const NONE = [['complete', '0 hooks ran', null]];
+  const noStream = deaf('no-stream-spelling', [' || raw.hook_count', ' || raw.hook_infos']), noFile = deaf('no-file-spelling', ['raw.hookCount || ', 'raw.hookInfos || ']);
+  const red = { stream: hookSays(noStream, STREAM, 'processLive'), streamsFile: hookSays(noStream, FILE, 'convertHistory'), file: hookSays(noFile, FILE, 'convertHistory'), filesStream: hookSays(noFile, STREAM, 'processLive') };
+  ok('CONTROL: a maker that reads one spelling says «0 hooks ran» of the other, and still reads its own', JSON.stringify([red.stream, red.file]) === JSON.stringify([NONE, NONE]) && JSON.stringify([red.streamsFile, red.filesStream]) === JSON.stringify([TWO, TWO]), red);
   ok('none of the routed names fired the red card', ![mm, h, td, td2, ig, bg, cc].some((x) => cards(x).length));
   global.__vsEvent = prevEv;
 }

@@ -1525,16 +1525,18 @@ class MessageManager extends MessageWindow {
     }
 
     if (raw.subtype === 'stop_hook_summary') {
-      const count = raw.hookCount || 0;
-      const infos = raw.hookInfos || [];
-      const failed = infos.filter(h => h.exitCode !== 0 && h.exitCode != null);
+      // TWO SPELLINGS of one record (src/record-shape.js has a row of each): the transcript's hookCount, the stream's hook_count
+      const count = raw.hookCount || raw.hook_count || 0;
+      const infos = raw.hookInfos || raw.hook_infos || [];
+      const exitOf = (h) => (h.exitCode != null ? h.exitCode : h.exit_code);
+      const failed = infos.filter((h) => exitOf(h) !== 0 && exitOf(h) != null);
       // Inline: SHORT names only. hookInfos often has no name field, just the
       // raw command — which can be a whole embedded shell script (claude-mem's
       // is ~1KB; dumping it inline made the card an unreadable wall — user
       // report). Derive a short name (first script filename in the command);
       // the full commands live in the expandable hookData body instead.
       const shortName = (h) => {
-        const n = h.name || h.hookName;
+        const n = h.name || h.hookName || h.hook_name;
         if (n) return String(n).slice(0, 40);
         const cmd = String(h.command || '');
         const m = cmd.match(/([\w.-]+\.(?:mjs|cjs|js|sh|py|ts))\b/);
@@ -1543,7 +1545,7 @@ class MessageManager extends MessageWindow {
       const names = [...new Set(infos.map(shortName).filter(Boolean))];
       const nameStr = names.length ? ` (${names.slice(0, 3).join(', ')}${names.length > 3 ? ', …' : ''})` : '';
       const text = (failed.length ? `${count} hooks ran, ${failed.length} failed` : `${count} hooks ran`) + nameStr;
-      const detail = infos.map((h) => `- ${shortName(h)}${h.exitCode != null ? ` (exit ${h.exitCode})` : ''}${h.command ? `\n  ${String(h.command)}` : ''}`).join('\n');
+      const detail = infos.map((h) => `- ${shortName(h)}${exitOf(h) != null ? ` (exit ${exitOf(h)})` : ''}${h.command ? `\n  ${String(h.command)}` : ''}`).join('\n');
       const msg = this._create({
         role: 'system', status: failed.length ? 'error' : 'complete',
         content: [{ type: 'system_info', text, ...(detail ? { hookData: { name: `${count} hooks`, event: 'Stop', outcome: failed.length ? 'partial' : 'success', exitCode: null, output: detail } } : {}) }],
