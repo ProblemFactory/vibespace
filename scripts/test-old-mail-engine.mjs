@@ -1009,7 +1009,7 @@ console.log('㉒ 主开发 r15475: a hold of the hub\'s own is due an hour after
   // the vendor states a wait of six hours while the state cannot be written: held as the storage's, and still never asked before those six hours
   const stated = [{ ...REPLY.rate, retryAfterSec: 6 * 3600 }, { ok: true }];
   const six = await legOf(E, stated, { ticks: 14, stepMs: HOUR / 2, refuseState: true });
-  ok(J(six.at) === J([0, 6 * HOUR]) && J(six.dues) === J([6 * HOUR]), `a rate's stated wait stands though its count could not be written: asked again at ${six.at.map((x) => x / HOUR).join(' and ')} h, not at the first hour`, six);
+  ok(J(six.at) === J([0, 6 * HOUR, 6.5 * HOUR]) && J(six.dues) === J([6 * HOUR]), `a rate's stated wait stands though its count could not be written: asked again at ${six.at[1] / HOUR} h, not at the first hour, and the other conversation at the tick after (${six.at[2] / HOUR} h)`, six);
   const early = copy('    if (left > 0 && left <= OMR.RETRY_MAX_WAIT_MS) return false;\n', '', 'the storage\'s hour alone', 'stated-wait-lost');
   const redSix = await legOf(early, stated, { ticks: 14, stepMs: HOUR / 2, refuseState: true });
   ok(J(redSix.at.slice(0, 2)) === J([0, HOUR]), `RED (the storage's hour alone): the provider that said six hours is asked again after ${redSix.at[1] / HOUR}`, redSix);
@@ -1017,7 +1017,7 @@ console.log('㉒ 主开发 r15475: a hold of the hub\'s own is due an hour after
   const back3 = await legOf(E, stated, { ticks: 4, stepMs: HOUR / 2, refuseState: true, setBack: true });
   const anyAhead = copy('    if (left > 0 && left <= OMR.RETRY_MAX_WAIT_MS) return false;\n', '    if (left > 0) return false;\n', 'an instant however far ahead', 'instant-without-bound');
   const redBack = await legOf(anyAhead, stated, { ticks: 4, stepMs: HOUR / 2, refuseState: true, setBack: true });
-  ok(J(back3.at) === J([0, HOUR]) && J(redBack.at) === J([0]), `the wall clock set back three days after a wait was stated: the instant written before it holds nothing, asked again at ${back3.at[1] / HOUR} h; RED (an instant however far ahead): never within those ticks, and for three days`, { back3, redBack });
+  ok(J(back3.at) === J([0, HOUR, 1.5 * HOUR]) && J(redBack.at) === J([0]), `the wall clock set back three days after a wait was stated: the instant written before it holds nothing, asked again at ${back3.at[1] / HOUR} h, and the other conversation at the tick after; RED (an instant however far ahead): never within those ticks, and for three days`, { back3, redBack });
   // looked at by the caller and still so: held on under the name it has now, an hour from that look; an account no longer held stays so
   { const dir = tmp('renew'), o = openStore(dir), clock = { t: 5e6 }, b = box(['kept']), d = doors(b);
     d.ask = async () => ({ hold: 'disk-low' });

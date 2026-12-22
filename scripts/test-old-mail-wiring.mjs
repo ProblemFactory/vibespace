@@ -54,6 +54,12 @@ import { mutantCopies, copiesCensus } from './mutant-copy.mjs';
 import { engineSource } from './channels-engine-src.mjs';
 import { checker } from './lib/check.mjs';
 
+// THE SPLIT (主开发 r15490, in the form of r15307 / r15458): the legs of a wait and of an opened conversation (㉒b and ㉒c, between the marks «THE WAITS
+// AND THE OPENED ONE: BEGINS» and «ENDS») are more than half of this file's seconds, so they run in the heavy twin
+// scripts/test-old-mail-wiring-waits.mjs (OLD_MAIL_WAITS=1, this whole file); here one line names it
+const WAITS = process.env.OLD_MAIL_WAITS === '1';
+const leftOut = (what) => console.log(`  LEFT OUT (${what}): run by the heavy twin test-old-mail-wiring-waits (r15490)`);
+
 const require = createRequire(import.meta.url);
 const REPO = path.resolve(new URL('..', import.meta.url).pathname);
 const { ok, report } = checker();
@@ -579,6 +585,8 @@ console.log('㉒ C1–C3 THE ACCOUNT\'s OWN PAGE through the real row: dark, not
     `C1 / C4: a sign-in dead — the row carries its ONE line (${J(heldRow.oldMail)}), nothing asked while it stands (${still}); a person's sign-in lifts it (${lifted} read)`);
 }
 
+// THE WAITS AND THE OPENED ONE: BEGINS (主开发 r15490) — every leg from here to the mark ENDS runs in the heavy twin; a new one goes inside
+if (WAITS) {
 // THE FORM BEFORE ROUND 466's CURES (主开发 r15517), one copy: four cuts, each read by its own leg of ㉒b (2c, 2c') and ㉒c (2')
 const ENG_8da = MK.load('src/server/channels-engine.js', [
   ['          const k = `ahead:${rec.id}/${x.convId}`;\n', '          throw err;\n', 'an opened conversation that cannot be read ends the tick'],
@@ -913,6 +921,8 @@ console.log('㉒c 主开发 r15490: a conversation a PERSON opened goes first �
     const order = out.asks.map((x) => Number(x.slice(-3))), want = [...Array.from({ length: 20 }, (_, i) => 21 - i), 0, 1, 22];
     ok(J(order) === J(want) && out.reads === 23, `twenty-two opened one after another: the last twenty go first, the newest opening before the others, then the order with the two that fell off — every conversation once (${out.reads} reads)`, { order, want }); }
 }
+} else leftOut('the waits of the run on the account\'s page, the hub\'s one place, a conversation the person opened');
+// THE WAITS AND THE OPENED ONE: ENDS
 
 console.log('㉓ r11839 (smalls): another hub\'s hold — ONE journal line a process, by the account\'s id, the page silent; an asked mail that ENDED still counts what else of its conversation landed');
 {
@@ -1149,6 +1159,6 @@ console.log('㉘ r14858 (3): A MEASURE — the main thread\'s time for the walk 
   ok(rows.length === 3 && rows.every((x) => Number.isFinite(x.reduceMs) && Number.isFinite(x.stringifyMs) && x.bytes > 0), `the measure ran at the three sizes: ${J(rows)}`);
 }
 
-for (const x of copiesCensus(MK.files, MK.dir, REPO, { minCopies: 34, label: '' })) ok(x.pass, x.name, x.detail);
+for (const x of copiesCensus(MK.files, MK.dir, REPO, { minCopies: WAITS ? 34 : 16, label: '' })) ok(x.pass, x.name, x.detail);
 } catch (e) { ok(false, `the suite itself failed: ${e && e.stack ? e.stack.split('\n').slice(0, 5).join(' · ') : e}`); }
 report();
