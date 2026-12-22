@@ -8481,7 +8481,8 @@ export function ownSlowList({ range, root = repo, gitRoot = root, changed, suite
   const ch = Array.isArray(changed) ? { files: changed } : changedFiles(range, gitRoot);
   if (ch.files === null) return { rows: [], owed: [], boxOwed: [], head: [`[ci:own-slow] the changed files of ${range} could not be listed (${ch.error}) — nothing is known, nothing is listed`], error: ch.error };
   const heavy = suites.filter((s) => s.tier === 'heavy'), files = ch.files.filter((f) => f.startsWith('scripts/') && f !== 'scripts/ci.mjs');
-  const kindOf = (f) => (/^scripts\/test-[^/]+\.mjs$/.test(f) ? 'hands itself to' : f.startsWith('scripts/lib/') ? 'legs' : f.startsWith('scripts/fixtures/') ? 'stand-in' : null);
+  // each asked by a pattern: a folder's name in QUOTES here is a path this file writes, and the walk (fileExpansion) takes every suite that reads this file for a reader of each file in it (主开发 r15741)
+  const kindOf = (f) => (/^scripts\/test-[^/]+\.mjs$/.test(f) ? 'hands itself to' : /^scripts\/lib\//.test(f) ? 'legs' : /^scripts\/fixtures\//.test(f) ? 'stand-in' : null);
   const have = new Set(), dirs = ['scripts'];
   while (dirs.length) { const d = dirs.pop(); let ents = []; try { ents = fs.readdirSync(path.join(root, d), { withFileTypes: true }); } catch { } for (const e of ents) { if (e.isDirectory()) { if (e.name !== 'node_modules') dirs.push(`${d}/${e.name}`); } else have.add(`${d}/${e.name}`); } }
   const read = new Map();

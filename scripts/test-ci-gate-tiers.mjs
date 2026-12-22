@@ -713,6 +713,20 @@ console.log('\n§8 lanes, the serial table, the impact scope, the full-tier cloc
     ok(!mute.head, `RED «no answer is an empty answer»: nothing says that git compared nothing (${JSON.stringify(mute)})`);
     const form = await copyOf(anchored(OSRC, 'const m = /^(test-[\\w.-]+)\\t', 'const m = /(test-[\\w.-]+)\\t', 'any-form'), 'any-form');
     ok(said(list(form, C, F), 'box') === `green ${R2}`, 'RED «any line that holds a suite\'s name»: the refused row is told as a green reading');
+    // GUARDS (主开发 r15741, the sixth dry tip's test-tip-check ⑫): THE LISTING'S OWN TEXT QUOTES NO FOLDER. The gate's walk goes into every quoted path of a script, and a quoted
+    // folder is every file under it: with the two folders' names in quotes in ci.mjs, each suite that reads ci.mjs hung on every library of legs and every stand-in, and a change of one
+    // brought them all into the gate of any lane. The names are joined here, so that this file quotes none either.
+    const LEGS = ['scripts', 'lib', ''].join('/'), STANDS = ['scripts', 'fixtures', ''].join('/'), rd = { name: 'test-os-reader', tier: 'fast' };
+    const readers = (tag, text) => {
+      const dir = mktmp(tag);
+      for (const [f, body] of [['scripts/ci.mjs', text], [`${LEGS}os-legs.mjs`, 'export const legs = 1;\n'], [`${STANDS}os-stand`, '#!/bin/sh\n'], ['scripts/test-os-reader.mjs', "fs.readFileSync(path.join(REPO, 'scripts/ci.mjs'), 'utf-8');\n"]]) { fs.mkdirSync(path.dirname(path.join(dir, f)), { recursive: true }); fs.writeFileSync(path.join(dir, f), body); }
+      const { files, prefixes } = suiteInputs(rd, { root: dir }), by = (f) => affectedSuites({ suites: [rd], root: dir, changed: [f], reach: false }).selected.length;
+      return { ci: files.has('scripts/ci.mjs'), folders: [...prefixes].filter((p) => p.startsWith('scripts/')).sort().join(), legs: by(`${LEGS}os-legs.mjs`), stand: by(`${STANDS}os-stand`), own: by('scripts/ci.mjs') };
+    };
+    const quiet = readers('own-slow-walk', OSRC);
+    ok(quiet.ci && quiet.folders === '' && quiet.legs === 0 && quiet.stand === 0 && quiet.own === 1, `a suite that reads ci.mjs hangs on ci.mjs and on no folder it writes: a change of one library of legs, or of one stand-in, does not bring it into the gate (${JSON.stringify(quiet)})`);
+    const quoted = readers('own-slow-walk-red', anchored(OSRC, "/^scripts\\/lib\\//.test(f) ? 'legs' : /^scripts\\/fixtures\\//.test(f) ? 'stand-in'", `f.startsWith('${LEGS}') ? 'legs' : f.startsWith('${STANDS}') ? 'stand-in'`, 'quoted-folders'));
+    ok(quoted.folders === [STANDS, LEGS].join() && quoted.legs === 1 && quoted.stand === 1, `RED «the two folders in quotes», as the listing first stood: the same suite is brought in by both (${JSON.stringify(quoted)})`);
     // the command: no range, or a file that is not there, lists nothing and says so (never the fast tier)
     const cli = (...a) => spawnSync(process.execPath, [path.join(REPO, 'scripts', 'ci.mjs'), ...a], { encoding: 'utf-8', env: GIT_ENV, timeout: 60000 });
     const bare = cli('--own-slow'), gone = cli('--own-slow', `--range=${A}..${B}`, `--readings=${path.join(os, 'no-such-file')}`);
