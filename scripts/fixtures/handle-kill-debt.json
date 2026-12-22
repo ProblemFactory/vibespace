@@ -2,6 +2,5 @@
 "scripts/test-architecture.mjs": 8,
 "scripts/test-job-logs-sweep-heavy.mjs": 5,
 "scripts/test-jobs-memory-scopes.mjs": 1,
-"scripts/test-scratch-reaper.mjs": 1,
 "scripts/test-x-display-leftovers.mjs": 3
 }

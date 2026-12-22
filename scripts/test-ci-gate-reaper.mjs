@@ -24,6 +24,9 @@ import { REHOME_PREFIX } from './scratch.mjs';
 import { SOCKET_BASE_PREFIX, PRODUCT_TMP_NAMES } from './scratch-run.mjs';   // 主开发 r9818 (3): the run's socket folder's prefix   // B-ba47 B2: the re-home root's prefix (§9b')
 import { noProcessPid } from './lib/no-process.mjs';   // B-a2fc slice B (§9e): a number no process can hold, for the stand-in table's rows
 import { birthRecordsUnder } from './scratch.mjs';   // B-a2fc slice B (§9e, r11581 F1): the real reader, wrapped by a counting one
+import { idOf } from './lib/ends-by-identity.mjs';
+import { heldEnds } from './lib/held-ends.mjs';   // B-a2fc (主开发 r15612 / r15639): what this suite starts ends by its handle, or by its number AND its start; an end that was not sent is a red
+const { endOwn, endKnown, endLed } = heldEnds((name) => ok(false, name));
 
 try {
 
@@ -149,6 +152,7 @@ console.log('\n§9 the scratch-orphan reaper');
   // fake proc root whose ONE victim is a real process this suite started (never anything else on the box):
   // a detached `sleep` (reparented, so its reaper is init, not us), named as the field daemon.
   const victim = Number(spawnSync('bash', ['-c', 'sleep 120 >/dev/null 2>&1 & echo $!'], { encoding: 'utf-8' }).stdout.trim());
+  const victimId = idOf(victim);   // taken right at its start: the end below never goes by the number alone
   const root2 = mktmp('procroot-reap');
   const mk2 = (pid, { name, argv, ppid, cwd, env = {} }) => { const d = path.join(root2, String(pid)); fs.mkdirSync(d); fs.writeFileSync(path.join(d, 'stat'), `${pid} (${name.slice(0, 15)}) S ${ppid} ${pid} ${pid} 0 -1 4194560 0 0 0 0 0 0 0 0 20 0 1 0 12345 0 0`); fs.writeFileSync(path.join(d, 'cmdline'), (argv || [name]).join('\0') + '\0'); fs.writeFileSync(path.join(d, 'environ'), Object.entries(env).map(([k, v]) => `${k}=${v}`).join('\0') + '\0'); fs.symlinkSync(cwd, path.join(d, 'cwd')); fs.utimesSync(d, OLD / 1000, OLD / 1000); };
   const lock2 = path.join(root2, 'reaper.lock');   // this leg's OWN sweep lock (B-1d08) — never contends with a real tier's sweep
@@ -161,7 +165,7 @@ console.log('\n§9 the scratch-orphan reaper');
     const lines = []; reapByHand({ procRoot: root2, self: 999999, log: (m) => lines.push(m), graceMs: 2000, lockPath: lock2 });
     let dead = false; for (let i = 0; i < 40 && !(dead = !aliveNow(victim)); i++) spawnSync('sleep', ['0.05']);
     ok(/^\[ci\] reaping 1 scratch orphan process\(es\) from 1 finished scratch dir\(s\)/.test(lines[0] || '') && lines.some((l) => l.includes(`pid ${victim} (ppid 1) agent-browser-linux-x64`) && l.includes('scratch dir gone')) && /^\[ci\] reaped 1 of 1 scratch orphan process\(es\)$/.test(lines[lines.length - 1] || '') && dead, `\`--reap\` BY HAND names every pid it kills (head + one line per victim, before the first SIGTERM) and closes with the count — the victim is gone`, lines);
-    try { process.kill(victim, 'SIGKILL'); } catch { }
+    endKnown(victimId, 'the stand-in the reap by hand was to end');
   } else ok(false, `could not start the reap leg's own victim process (got ${JSON.stringify(victim)})`);
   // lane race-sweep (B-8b81): main() exits once its output has left — `exitFlushed`, never a bare process.exit (test-scratch-reaper §6b)
   ok(/if \(arg\('reap'\)\) return exitFlushed\(reapByHand\(\{ dryRun: !!arg\('dry-run'\) \}\)\);/.test(wired) && /export function reapByHand\([^)]*\) \{[\s\S]{0,400}for \(const line of verdictReport\(judgeScratch\(\{ \.\.\.opts, procRoot: seam \|\| opts\.procRoot \}\)\)\) log\(line\);[\s\S]{0,200}const list = reapScratchOrphans\(\{ log, \.\.\.opts \}\);/.test(wired), 'WIRING: `--reap` goes through reapByHand — the verdicts printed through the operator\'s log on both paths, `--dry-run` signalling nothing');
@@ -347,7 +351,7 @@ console.log('\n§9b the reaper judges the singleton Desktop\'s X server (Xtigerv
   const deadOwner = Number(String(spawnSync(process.execPath, ['-e', 'console.log(process.pid)'], { encoding: 'utf8', timeout: 10000 }).stdout || '').trim());
   fs.writeFileSync(path.join(dry, '.vs-run.json'), JSON.stringify({ v: 1, run: 'cigate9b-dead-owner', pid: deadOwner, starttime: 1, bootId: '', createdAt: Date.now() }) + '\n');
   const kid = spawnSync(process.execPath, ['-e', "const c = require('child_process').spawn('sleep', ['60'], { argv0: 'Xtigervnc', cwd: process.argv[1], detached: true, stdio: 'ignore' }); c.unref(); console.log(c.pid);", dry], { encoding: 'utf8', timeout: 10000 });
-  const dpid = Number(String(kid.stdout || '').trim());
+  const dpid = Number(String(kid.stdout || '').trim()), dryId = idOf(dpid);
   try {
     const argv0 = (() => { try { return fs.readFileSync(`/proc/${dpid}/cmdline`, 'utf8').split('\0')[0]; } catch { return null; } })();
     const listed = scratchOrphans({ now: Date.now() + 11 * 60 * 1000 }).find((o) => o.pid === dpid);
@@ -357,7 +361,7 @@ console.log('\n§9b the reaper judges the singleton Desktop\'s X server (Xtigerv
     ok(!!young && /^young: /.test(young.why), `…and with the real clock the same seconds-old process is SPARED (${young ? young.why : 'not among the spared'}): a young orphan may be a run in flight or a stray planted on purpose`);
     let alive = true; try { process.kill(dpid, 0); } catch { alive = false; }
     ok(alive, '…and listing signalled nothing: the process is still alive until this suite ends it');
-  } finally { if (dpid > 0) { try { process.kill(dpid, 'SIGKILL'); } catch { } } }
+  } finally { if (dpid > 0) endKnown(dryId, 'the stand-in under an X server\'s name'); }
 }
 
 // ── §9b' A RE-HOMED SUITE'S HOME IS EVERY CHILD'S (B-ba47 B2 — the second hosted run, 主开发 2026-11-15 11:17Z item 3: «a
@@ -729,7 +733,7 @@ console.log('\n§9d the directory sweep (B-60d2)');
   const runOrder = (file, urls, road) => new Promise((res) => {
     const f = path.join(MUT, file); fs.writeFileSync(f, orderBody(urls));
     const c = spawn(process.execPath, [f, road], { stdio: ['ignore', 'pipe', 'pipe'] }); let out = '';
-    const t = setTimeout(() => c.kill('SIGKILL'), 20000);
+    const t = setTimeout(() => endOwn(c, `the child ${file} at its 20 s bound`), 20000);
     c.stdout.on('data', (d) => { out += d; }); c.on('close', (code) => { clearTimeout(t); let o = null; try { o = JSON.parse(out.trim().split('\n').pop()); } catch { } if (o) for (const d of o.roots) tmpDirs.push(d); res({ code, o }); });
   });
   const [ord, ordThrow, ordHook, ordOld, ordNoFin, ordNat] = await Promise.all([runOrder('test-fx9d-order.mjs', [scratchUrl, twinUrl], 'exit'), runOrder('test-fx9d-order-throw.mjs', [scratchUrl], 'throw'),
@@ -750,7 +754,7 @@ console.log('\n§9d the directory sweep (B-60d2)');
   const runReuse = (file, url) => new Promise((res) => {
     const f = path.join(MUT, file); fs.writeFileSync(f, reuseBody(url));
     const c = spawn(process.execPath, [f], { stdio: ['ignore', 'pipe', 'pipe'] }); let out = '', err = '';
-    const t = setTimeout(() => c.kill('SIGKILL'), 20000);
+    const t = setTimeout(() => endOwn(c, `the child ${file} at its 20 s bound`), 20000);
     c.stdout.on('data', (d) => { out += d; }); c.stderr.on('data', (d) => { err += d; });
     c.on('close', (code) => { clearTimeout(t); let o = null; try { o = JSON.parse(out.trim().split('\n').pop()); } catch { } if (o) for (const d of [o.left, o.p]) tmpDirs.push(d); res({ code, o, err: err.trim().slice(0, 300) }); });
   });
@@ -768,7 +772,7 @@ console.log('\n§9d the directory sweep (B-60d2)');
   const runCsp = (file, url) => new Promise((res) => {
     const f = path.join(MUT, file); fs.writeFileSync(f, cspBody(url));
     const c = spawn(process.execPath, [f], { stdio: ['ignore', 'pipe', 'pipe'] }); let out = '', err = '';
-    const t = setTimeout(() => c.kill('SIGKILL'), 20000);
+    const t = setTimeout(() => endOwn(c, `the child ${file} at its 20 s bound`), 20000);
     c.stdout.on('data', (d) => { out += d; }); c.stderr.on('data', (d) => { err += d; });
     c.on('close', (code) => { clearTimeout(t); let o = null; try { o = JSON.parse(out.trim().split('\n').pop()); } catch { } if (o) for (const d of [o.left, o.dir]) tmpDirs.push(d); res({ code, o, err: err.trim().slice(0, 300) }); });
   });
@@ -784,7 +788,7 @@ console.log('\n§9d the directory sweep (B-60d2)');
   const sl = spawn('sleep', ['30'], { cwd: hc, env: { PATH: process.env.PATH, XDG_RUNTIME_DIR: hx + '/run' }, stdio: 'ignore' });
   await new Promise((r) => setTimeout(r, 150));
   const live = liveScratchPaths({ procRoot: '/proc' });
-  sl.kill('SIGKILL');
+  endOwn(sl, 'the sleep whose cwd is held');
   ok(live.includes(hc) && live.includes(hx + '/run'), 'liveScratchPaths (real /proc) carries a live process\'s cwd and its XDG_RUNTIME_DIR');
   ok(JSON.stringify(scratchRootsOf({ cwd: '/', env: { HOME: '/tmp/vs-work/dpi-measure/run-1/home', XDG_RUNTIME_DIR: '/tmp/vs-work/dpi-measure/run-1/xdg' } })) === '["/tmp/vs-work/dpi-measure"]' && JSON.stringify(scratchRootsOf({ cwd: '/tmp/vs-work' })) === '["/tmp/vs-work"]', 'a verify workspace lane dir is its own root (/tmp/vs-work/<lane>), XDG_RUNTIME_DIR names it');
   const proc9d = mktmp('procroot9d'), dpi = mktmp('dpi9d');
@@ -938,7 +942,7 @@ console.log('\n§9d the directory sweep (B-60d2)');
       const written = [root, plain, beneath].filter((d) => fs.existsSync(path.join(d, SR.RUN_RECORD)));
       const good = stamp([root, '--owner', String(owner.pid)]);
       const rec = SR.readRunRecord(root), whileAlive = rec ? SR.runOwnerState(rec) : null;
-      const exited = new Promise((res) => owner.once('exit', res)); owner.kill('SIGKILL'); await exited;   // the owner ends: its exit event, the fact
+      const exited = new Promise((res) => owner.once('exit', res)); endOwn(owner, 'the stamped root\'s owner'); await exited;   // the owner ends: its exit event, the fact
       const afterEnd = rec ? SR.runOwnerState(rec) : null;
       const said = Object.fromEntries(Object.entries(refusals).map(([k, v]) => [k, `${v.code}: ${v.err}`]));
       console.log(`    B-f397 stamp door — refusals ${JSON.stringify(said)} · written before the stamp ${JSON.stringify(written)} · stamped ${good.code}: ${good.out} · the owner while it runs: ${whileAlive && whileAlive.why} · after its exit: ${afterEnd && afterEnd.why}`);
@@ -961,7 +965,7 @@ console.log('\n§9d the directory sweep (B-60d2)');
       finally { if (prevR === undefined) delete process.env.VIBESPACE_CI_SCRATCH_ROOTS; else process.env.VIBESPACE_CI_SCRATCH_ROOTS = prevR; }
       console.log(`    B-f397 stamp door — a service manager as the owner: ${mgr}: ${errs.join(' | ')}`);
       ok(mgr === 2 && /a service manager never ends/.test(errs.join(' ')) && SR.readRunRecord(root).pid === owner.pid, `B-f397: a service manager as the owner (a \`systemd\` of this user) is refused by name and the root keeps its record (${errs.join(' | ')})`);
-    } finally { try { owner.kill('SIGKILL'); } catch { } }
+    } finally { endOwn(owner, 'the stamped root\'s owner'); }
   }
 }
 
@@ -1081,7 +1085,7 @@ console.log('\n§9e an agent\'s own birth record under a root whose owner is gon
     const sig9 = await ended9(stand9, 3000), ownerStands = owner9.exitCode === null && !owner9.signalCode;
     ok(tipB.list.length === 1 && tipB.list[0].pid === stand9.pid && tipB.list[0].via === 'its birth record' && sig9 === 'SIGTERM' && ownerStands && tipB.lines.some((l) => l.includes('named by its birth record')),
       `the reaper ends the stand-in agent its record names (SIGTERM, by its number and start re-read), and nothing else: listed ${JSON.stringify(tipB.list.map((o) => o.pid === stand9.pid ? 'the agent' : o.pid))}, its end ${sig9}, the owner sleep ${ownerStands ? 'still runs' : 'ENDED'}`);
-  } finally { for (const c of [owner9, stand9]) { try { c.kill('SIGKILL'); } catch { } } }
+  } finally { endOwn(owner9, 'the live root\'s owner'); endOwn(stand9, 'the stand-in agent'); }
   // r11581 F3: THROUGH THE REAL READER over real processes — three stand-in sleeps this suite starts, each spared by the live root its
   // cwd and HOME name while its root variable names a dead root: one whose record is of another boot; one whose STATE FOLDER under the
   // dead root is a link into another tree; one whose FOLDER above the state is such a link. Judged over a table of their own linked
@@ -1121,7 +1125,7 @@ console.log('\n§9e an agent\'s own birth record under a root whose owner is gon
     ok(linkRed9.out(sState9) && linkRed9.out(sDir9), 'CONTROL (r11581 F3, a reader that follows links): the agents whose records lie in another tree become the dead root\'s victims (red)');
     const bootRed9 = judgeR9(standIn9({ follow: false, boot: false }));
     ok(bootRed9.out(sBoot9), 'CONTROL (r11581 F3, a reader that skips the boot): the agent whose record is of another boot becomes the dead root\'s victim (red)');
-  } finally { for (const c of [ownerR9, sBoot9, sState9, sDir9]) { try { c.kill('SIGKILL'); } catch { } } }
+  } finally { endOwn(ownerR9, 'the live root\'s owner'); for (const c of [sBoot9, sState9, sDir9]) endOwn(c, 'a stand-in agent'); }
   for (const r of copiesCensus(M9e.files, M9e.dir, REPO)) ok(r.pass, r.name, r.detail);
 }
 
@@ -1149,6 +1153,7 @@ console.log('\n§10 the launcher, once, for real (a stub repository)');
   ok(r.status === 0 && /launched the FULL tier/.test(r.stderr || ''), `--heavy-launch detaches a run and returns (exit ${r.status}, ${launchMs} ms: ${(r.stderr || '').trim().split('\n').pop()})`);
   const pidFile = path.join(md, `${st.sha}.pid`);
   let pidRec = null; try { pidRec = JSON.parse(fs.readFileSync(pidFile, 'utf-8')); } catch { }
+  const runId = pidRec ? idOf(pidRec.pid) : null;   // the run's birth, read with its number; null: it was over before this read
   ok(!!pidRec && pidRec.pid > 0 && pidRec.pid !== process.pid, `a pid file names the SEPARATE detached child (pid ${pidRec && pidRec.pid})`);
   const sleep = (ms) => new Promise((res) => setTimeout(res, ms));
   const markerOf = () => ['green', 'red'].map((k) => path.join(md, `${st.sha}.${k}`)).find((f) => fs.existsSync(f));
@@ -1167,7 +1172,10 @@ console.log('\n§10 the launcher, once, for real (a stub repository)');
     if (!wtGone) await sleep(50);
   }
   ok(wtGone, `the child's isolated worktree is cleaned up (${ourWt}: no registration, no directory)`);
-  if (pidRec) { try { process.kill(-pidRec.pid, 'SIGKILL'); } catch { } try { fs.rmSync(path.join(os.tmpdir(), ourWt), { recursive: true, force: true }); } catch { } }
+  // over by now in a green run (its marker is in, its worktree gone): only one still standing is ended, with the group it leads. UNDER-KILL,
+  // named: once the run itself is over, a member of its group left behind is not signalled (its one stub suite had ended before the marker)
+  if (runId) endLed(runId, 'the launched run');
+  if (pidRec) { try { fs.rmSync(path.join(os.tmpdir(), ourWt), { recursive: true, force: true }); } catch { } }
 }
 } finally {
   for (const d of tmpDirs) { try { fs.rmSync(d, { recursive: true, force: true }); } catch {} }

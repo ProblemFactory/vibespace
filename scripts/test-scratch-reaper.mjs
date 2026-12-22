@@ -33,13 +33,14 @@ import { scratch, scratchDir, scratchHome, stampScratchRun, readRunRecord, runOw
 import { procStat, procUid, machineBootId, makeRunRecord, procBootMs, procBornMs } from './scratch-run.mjs';
 import { mutantCopies, copiesCensus } from './mutant-copy.mjs';
 import { verdictOf, gateOf } from './lib/check.mjs';
-import { endId } from './lib/ends-by-identity.mjs';
+import { heldEnds } from './lib/held-ends.mjs';   // B-a2fc (主开发 r15612 / r15639): each end's answer is read; one that was not sent is a red of this suite
 import { noProcessPid } from './lib/no-process.mjs';   // 主开发 r11152 / r11254: a planted process number no process can hold   // 主开发 r9166: the stand-ins this suite starts, ended by pid and start
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const require = createRequire(import.meta.url);
 const FG = require('../src/fixture-guard.js');
 let pass = 0, fail = 0;
 const ok = (cond, name, detail) => { if (typeof cond !== 'boolean') throw new TypeError(`ok: its condition is a ${typeof cond}, not a boolean — the arguments are swapped, or a value stands where a comparison belongs`); if (cond) { pass++; console.log(`  ✓ ${name}`); } else { fail++; console.log(`  ✗ ${name}${detail !== undefined ? ' — ' + (typeof detail === 'string' ? detail : JSON.stringify(detail)) : ''}`); } };
+const { endOwn, endKnown, endLed } = heldEnds((name, r) => { ok(false, name, r); process.exitCode = 1; });   // the exit code too: the last ends run on the exit road, where the count is already printed
 const sleepSync = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const NOW = Date.now(), OLD = NOW - 30 * 60 * 1000, HOUR_AGO = NOW - 60 * 60 * 1000;
@@ -58,13 +59,8 @@ const QUIET_ENV = { PATH: process.env.PATH, HOME: '/' };
 const FAKE_HOME = '/home/reaper-owner';
 const planted = [];   // [{pid, starttime, group}] — ended in `finally`, each by pid + starttime
 const plant = (pid, { group = false } = {}) => { const st = procStat(pid); if (pid > 0 && st) planted.push({ pid, starttime: st.starttime, group }); return st; };
-const endPlanted = () => {
-  for (const p of planted) {
-    const st = procStat(p.pid);
-    if (!st || st.starttime !== p.starttime) continue;   // gone, or the number is somebody else's now
-    try { process.kill(p.group ? -p.pid : p.pid, 'SIGKILL'); } catch { try { process.kill(p.pid, 'SIGKILL'); } catch { } }
-  }
-};
+// gone, or the number is somebody else's now: no end is needed (heldEnds says so); a planted leader takes its group with it
+const endPlanted = () => { for (const p of planted) (p.group ? endLed : endKnown)({ pid: p.pid, starttime: p.starttime }, 'a process this suite planted'); };
 // a symlink first (rmSync follows a DANGLING link to its missing target and removes nothing), then the dirs + files
 process.on('exit', () => { endPlanted(); for (const d of made) { try { if (fs.lstatSync(d).isSymbolicLink()) { fs.unlinkSync(d); continue; } } catch { continue; } try { fs.rmSync(d, { recursive: true, force: true }); } catch { } } });
 
@@ -509,7 +505,7 @@ const LOCK = path.join(MAIN, 'reaper.lock');
   const heldBy = Number((/HELD (\d+)/.exec(out) || [])[1]);
   const D = acquireReaperLock({ lockPath: LOCK, waitMs: 200 });
   ok(gateOf(/HELD/.test(out)) && !D.ok, `a sweep in another process holds it (${out.trim()})`);
-  try { process.kill(taker.pid, 'SIGKILL'); } catch { }
+  endOwn(taker, 'the sweep that holds the lock');
   t = Date.now(); const E = acquireReaperLock({ lockPath: LOCK, waitMs: 3000 });
   ok(gateOf(E.ok) && Date.now() - t < 2500 && !(procStat(heldBy) && procStat(heldBy).state !== 'Z'), `…SIGKILLed mid-sweep, its holder saw EOF and exited: the kernel released the lock (${Date.now() - t} ms) — no owner file, nothing to break`);
   E.release();
@@ -1102,7 +1098,7 @@ console.log('\n§9 the dir sweep runs on a pace — a boundary, 60 s or 20 ran r
     for (let i = 0; i < 100 && !(own.pid && stat9166(own.pid)); i++) await nap(10);
     return { own, a, b, ida: a ? stat9166(a) : null, idb: b ? stat9166(b) : null };
   };
-  const endB = (s) => { if (s.b && s.idb) { try { endId({ pid: s.b, starttime: s.idb.starttime }, 'SIGKILL'); } catch { } } };
+  const endB = (s) => { if (s.b) endKnown({ pid: s.b, starttime: s.idb ? s.idb.starttime : null }, 'the near stand-in that stands past the grace'); };
   const errDuring = (fn) => { const said = [], w0 = process.stderr.write.bind(process.stderr); process.stderr.write = (s, ...rest) => { if (String(s).startsWith('scratch: ')) { said.push(String(s)); return true; } return w0(s, ...rest); }; let out; try { out = fn(); } finally { process.stderr.write = w0; } return { out, said }; };
   const names = (said, pid) => said.some((l) => l.includes(`left pid ${pid} `));
   // scratch's end
