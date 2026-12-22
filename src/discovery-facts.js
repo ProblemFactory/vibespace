@@ -645,6 +645,26 @@ const CODEX_TID_RE = /rollout-.*-([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4
 const CODEX_ROLLOUT_RE = /^rollout-.*\.jsonl(?:\.zst)?$/i;
 const codexThreadIdOf = (fp) => { const m = CODEX_TID_RE.exec(String(fp || '')); return m ? m[1] : null; };
 const codexTakenBack = (fp) => { const m = CODEX_TID_RE.exec(String(fp || '')); return !!(m && m[2]); };
+/** B-437e unit 1 B1: THE FILE's OWN ID — the second id of its name where it has two, else the first (a first file's id IS the
+ *  conversation's). It is what another file's history_base names. null = no rollout's name (a paired machine's cached copy). */
+const codexFileIdOf = (fp) => { const m = CODEX_TID_RE.exec(String(fp || '')); return m ? (m[2] ? m[2].slice(1) : m[1]) : null; };
+/** B-437e unit 1 B1: WHICH OF TWO FILES OF ONE CONVERSATION IS THE LATER ONE — by their names alone, never by a file's time on disk (a
+ *  copy or a compression moves it). A file a take-back began is later than the first file. Of two such, the later OWN ID: it is a v7
+ *  id, whose first 48 bits are its time in milliseconds (measured on 0.177.3: the record's own time), so the ids themselves compare;
+ *  where one is not, the time in the names (whole seconds, local time — two files of one conversation often share a second). Two names
+ *  of one file (.jsonl and .jsonl.zst, or a copy in another folder): neither is later. Codex itself asks its own database; we do not. */
+const V7_ID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-/i;
+function codexLaterFile(a, b) {
+  if (a === b) return false;
+  const A = CODEX_TID_RE.exec(String(a || '')), B = CODEX_TID_RE.exec(String(b || ''));
+  if (!A || !B || !A[2] !== !B[2]) return !!(A && B && A[2]);
+  if (!A[2]) return false;
+  const x = A[2].slice(1).toLowerCase(), y = B[2].slice(1).toLowerCase();
+  if (x === y) return false;
+  const time = (m) => (/rollout-(\d{4}-\d\d-\d\dT\d\d-\d\d-\d\d)-/i.exec(m[0]) || [])[1] || '';
+  if (!V7_ID_RE.test(x) || !V7_ID_RE.test(y)) { const s = time(A), t = time(B); if (s !== t) return s > t; }
+  return x > y;
+}
 
 /** B-7e2d (主开发 r11456): WHO HOLDS EACH OPEN ROLLOUT — the open-rollout walk's facts WITH the process that holds each, so the hub
  *  tells a conversation's OWN thread by its process, never by its folder or its clock. Per rollout held by a codex CLI (the same
@@ -1241,6 +1261,6 @@ module.exports = {
   // S3 (codex facts + zstd rollouts)
   deriveCodexSessionName, nameFromCodexUserLine,
   // codex thread classification (2026-09-24): ONE rule for local/daemon/ssh
-  classifyCodexThread, formatCodexRoleLabel, deriveCodexAgentName, codexAgentFieldsFromScTokens, codexMetaFromAgentFields, codexScTokensFromHead, SC_KEYS, listOpenCodexRolloutPaths, listOpenRolloutPathsViaLsof, listOpenCodexRolloutHolders, ownThreadOf, ownCodexThread, ownThreadAnswerOf, rootBirthAsync, holderRowOf, holdersForJudge, holdersAnswerOf, ownWalkKeeper, ownRootsTable, LSOF_BUDGET_MS, isCliProcess, CODEX_TID_RE, CODEX_ROLLOUT_RE, codexThreadIdOf, codexTakenBack,
+  classifyCodexThread, formatCodexRoleLabel, deriveCodexAgentName, codexAgentFieldsFromScTokens, codexMetaFromAgentFields, codexScTokensFromHead, SC_KEYS, listOpenCodexRolloutPaths, listOpenRolloutPathsViaLsof, listOpenCodexRolloutHolders, ownThreadOf, ownCodexThread, ownThreadAnswerOf, rootBirthAsync, holderRowOf, holdersForJudge, holdersAnswerOf, ownWalkKeeper, ownRootsTable, LSOF_BUDGET_MS, isCliProcess, CODEX_TID_RE, CODEX_ROLLOUT_RE, codexThreadIdOf, codexTakenBack, codexFileIdOf, codexLaterFile,
   ZSTD_SUPPORTED, ZSTD_MAGIC, isZstPath, isZstBuffer, zstdDecompressFrames, zstdDecompressHead, readHeadText,
 };

@@ -601,7 +601,7 @@ if (!process.env.TASK_SCAN_LOOP_CHILD) {
       const RR = path.join(HOME_FAKE, 'remote-root-a60e'); fs.mkdirSync(path.join(RR, 'host-y', 'codex'), { recursive: true });
       const ROOTLINE = "const CODEX_REMOTE_ROOT = path.join(__dirname, '..', '..', 'data', 'remote-jsonl');   // the remote-jsonl cache (hosts.fetchCodexJsonl)\n";
       const adRR = anchored(adSrc, ROOTLINE, `const CODEX_REMOTE_ROOT = ${JSON.stringify(RR)};\n`, 'a60e-remote-root');
-      const EXACT = "      for (const d of last.hostDirs || []) for (const ext of ['.jsonl', '.jsonl.zst']) { const f = path.join(d, threadId + ext); if (fs.existsSync(f)) { ROLLOUT_INDEX.missAt.delete(threadId); return { fp: f, known: true }; } }\n";
+      const EXACT = "      for (const d of last.hostDirs || []) for (const ext of ['.jsonl', '.jsonl.zst']) { const f = path.join(d, idOfKey(threadId) + ext); if (fs.existsSync(f)) { ROLLOUT_INDEX.missAt.delete(threadId); return { fp: f, known: true }; } }\n";
       const NOTE = "  keepBounded(ROLLOUT_INDEX.noted, String(threadId), String(fp));\n";
       const exactRoad = async (A) => {
         const tY = 'eeeeeeee-0000-4000-8000-0000000a60f2', tX = 'eeeeeeee-0000-4000-8000-0000000a60f3';

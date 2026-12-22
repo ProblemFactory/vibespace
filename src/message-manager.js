@@ -3180,6 +3180,12 @@ function notReadBlock(raw) {
   const mib = Math.round((Number(raw && raw.bytes) || 0) / 104857.6) / 10;
   return { type: 'harness_informational', text: `A record of ${mib} MiB is not shown here: it is too large to read. The messages before and after it are shown.`, level: 'notice', say: 'record-not-read', params: { mib } };
 }
+/** B-437e unit 1 B1: where a Codex history begins after its beginning (src/codex-session-store.js gapRecord) — the same notice line, in the
+ *  first place: 'missing' = the file that holds the earlier part was not found, 'depth' = a bound ended the walk */
+function earlierNotHereBlock(raw) {
+  const depth = !!raw && raw.why === 'depth';
+  return { type: 'harness_informational', text: depth ? 'This conversation begins earlier: it was rewound or forked too many times to read it all here.' : 'This conversation begins earlier: the file that holds that part was not found.', level: 'notice', say: 'earlier-not-here', params: { why: depth ? 'depth' : 'missing' } };
+}
 function noteFieldDrift({ conversation, harness, shape, fields, cli, raw, recordKey }) {
   const conv = String(conversation || '?').slice(0, 80);
   const rows = DRIFT_LEDGER.get(conv) || new Map();
@@ -3368,4 +3374,4 @@ const KNOWN_IGNORED_SYSTEM_SUBTYPES = new Set([
   'task_list_statuses',     // {statuses: [{id, status: pending | in_progress | completed}]}: the task list's statuses — card-less: no consumer yet (the chat draws the task tools' calls as calls)
 ]);
 
-module.exports = { notReadBlock, jumpNoticeFacts, turnOpenerOf, turnByForAsk, splitToolResultContent, pictureBaseOf, pictureOrdinalsOf, PICTURE_N0, toolResultText, MessageManager, classifyResultError, parseBackgroundLaunch, normalizeTaskType, TASK_TYPE_MAP, peerDisplayName, peerOriginOf, applyPeerOrigin, userRecordOf, PEER_RECORDED, initFrameFacts, commandNames, normalizeWorkflowProgress, HANDLED_SYSTEM_SUBTYPES, KNOWN_IGNORED_RECORD_TYPES, KNOWN_IGNORED_SYSTEM_SUBTYPES, unknownRecordJson, noteFieldDrift, driftLedgerRows, lateAllowOf };
+module.exports = { notReadBlock, earlierNotHereBlock, jumpNoticeFacts, turnOpenerOf, turnByForAsk, splitToolResultContent, pictureBaseOf, pictureOrdinalsOf, PICTURE_N0, toolResultText, MessageManager, classifyResultError, parseBackgroundLaunch, normalizeTaskType, TASK_TYPE_MAP, peerDisplayName, peerOriginOf, applyPeerOrigin, userRecordOf, PEER_RECORDED, initFrameFacts, commandNames, normalizeWorkflowProgress, HANDLED_SYSTEM_SUBTYPES, KNOWN_IGNORED_RECORD_TYPES, KNOWN_IGNORED_SYSTEM_SUBTYPES, unknownRecordJson, noteFieldDrift, driftLedgerRows, lateAllowOf };

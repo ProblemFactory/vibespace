@@ -194,7 +194,7 @@ console.log('— ⑤ the wiring');
 {
   const store = read('src/codex-session-store.js'), sfs = read('src/safe-fs.js');
   const raw = (store.match(/  rawAsync\(\{ bulk = false, wanted = null \} = \{\}\) \{[\s\S]*?\n  \}\n/) || [''])[0];
-  ok(raw.indexOf('codexHistoryMergedPagedAsync(') > 0 && raw.indexOf('codexHistoryMergedPagedAsync(') < raw.indexOf('await parseCodexSessionJsonlAsync(forkId, { fp: fps.get(forkId) })'), 'rawAsync asks the worker\'s merge before the old steps (which stay its fallback, reading the paths it looked up — never a second walk)');
+  ok(raw.indexOf('codexHistoryMergedPagedAsync(') > 0 && raw.indexOf('codexHistoryMergedPagedAsync(') < raw.indexOf('await parseCodexSessionJsonlAsync(forkId, { fp: fps.get(a), cut: a })'), 'rawAsync asks the worker\'s merge before the old steps (which stay its fallback, reading the paths it looked up — never a second walk)');
   ok(/codexHistoryMergedPage: 'history'/.test(sfs), 'the op runs in the history lane (one worker: its pages answer from its own snapshot)');
 }
 

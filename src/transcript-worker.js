@@ -159,7 +159,7 @@ function runOp(op, payload = {}) {
         } else {
           if (payload.whole) snap = { token, fp: payload.fp, slot, whole: wholeOpen(payload.fp), timer: null };   // B-12e0: the sub-agent viewer's read, the file entire, in byte pages (below)
           else {
-            const content = _codex().readJsonlBounded(payload.fp, { tailOnly: payload.tailOnly !== false, tail: payload.tail, tailIno: payload.tailIno });
+            const content = _codex().readJsonlBounded(payload.fp, { tailOnly: payload.tailOnly !== false, tail: payload.tail, tailIno: payload.tailIno, cut: payload.cut });   // cut: an earlier file of a codex history ends there (B-437e unit 1 B1)
             snap = { token, fp: payload.fp, slot, lines: content.split('\n'), timer: null };
           }
         }
@@ -228,7 +228,7 @@ function runOp(op, payload = {}) {
         let history = [];
         for (const f of Array.isArray(payload.files) ? payload.files : []) {
           let content = '';
-          try { content = _codex().readJsonlBounded(f.fp, { tailOnly: true }); }
+          try { content = _codex().readJsonlBounded(f.fp, { tailOnly: true, cut: f }); }   // B-437e unit 1 B1: an earlier file's end is found FIRST, then its bounded tail is read before it
           catch (e) { if (e && (e.code === 'EZSTBIG' || e.code === 'EZSTUNSUPPORTED')) continue; throw e; }
           const recs = [];
           for (const line of content.split('\n')) { const msg = parseTailLine(line, false); if (msg !== undefined) recs.push(msg); }
@@ -293,7 +293,7 @@ function runOp(op, payload = {}) {
       const { readJsonlBounded } = _codex();
       // B-12e0: a WHOLE read is never one string (that road ended the process) — only boundedParsedPage reads it, in byte pages
       if (payload.whole) throw Object.assign(new Error('a whole transcript is read only in pages (boundedParsedPage), never as one string'), { code: 'whole_in_pages' });
-      const content = readJsonlBounded(payload.fp, { tailOnly: payload.tailOnly !== false, tail: payload.tail, tailIno: payload.tailIno });
+      const content = readJsonlBounded(payload.fp, { tailOnly: payload.tailOnly !== false, tail: payload.tail, tailIno: payload.tailIno, cut: payload.cut });
       const records = [];
       const dropSub = !!payload.dropSubagent;
       for (const line of content.split('\n')) { const msg = parseTailLine(line, dropSub); if (msg !== undefined) records.push(msg); }

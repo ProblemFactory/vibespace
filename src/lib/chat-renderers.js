@@ -2278,7 +2278,8 @@ class ChatRenderers {
       const p = b.params || {};
       const ours = b.say === 'instruction-size' ? escHtml(t('The CLI warns the instructions are large: {chars} characters (limit {limit})', { chars: num(p.chars), limit: p.limit == null ? '?' : num(p.limit) }))
         : b.say === 'per-turn-effort-off' ? escHtml(t('The API stopped taking the effort per turn — from now on, changing the effort rewrites the prompt cache (its next request pays the full cache write)'))
-        : b.say === 'record-not-read' ? escHtml(t('A record of {mib} MiB is not shown here: it is too large to read. The messages before and after it are shown.', { mib: p.mib == null ? '?' : String(p.mib) })) : null;   // B-8dcf ① · 主开发 r9142 (2): a record past the line bound
+        : b.say === 'record-not-read' ? escHtml(t('A record of {mib} MiB is not shown here: it is too large to read. The messages before and after it are shown.', { mib: p.mib == null ? '?' : String(p.mib) }))
+        : b.say === 'earlier-not-here' ? escHtml(p.why === 'depth' ? t('This conversation begins earlier: it was rewound or forked too many times to read it all here.') : t('This conversation begins earlier: the file that holds that part was not found.')) : null;   // B-8dcf ① · 主开发 r9142 (2): a record past the line bound · B-437e unit 1 B1: a Codex history whose earlier file is not here
       const auto = b.say === 'bypass-auto-allow' ? bypassLineWords(p) : b.say === 'attachments-missing' ? attachmentsMissingWords(p) : b.say === 'writes-lost' ? writesLostWords(p) : null; // lane bypass-no-prompts · lane record-oracle-2-1-296 · lane cli-2-1-319-records
       el.innerHTML = `<span class="chat-system-text" title="${escHtml(auto ? auto.title : t('Harness message · {level}', { level: lv }))}">${lv === 'warning' ? UI_ICONS.alert : UI_ICONS.info || ''} ${ours ?? (auto ? escHtml(auto.text) : escHtml(b.text || ''))}</span>`;
       return { el, sideEffect: null };

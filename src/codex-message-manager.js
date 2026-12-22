@@ -781,6 +781,11 @@ class CodexMessageManager extends MessageWindow {
       if (emit) this._emit({ op: 'create', message: msg });
       return;
     }
+    if (record.type === 'system' && record.subtype === 'vs_earlier_not_here') {   // B-437e unit 1 B1: the history begins after its beginning — said where it starts
+      const msg = this._create({ role: 'system', status: 'complete', noticeKind: 'harness-informational', content: [require('./message-manager').earlierNotHereBlock(record)] });
+      if (emit) this._emit({ op: 'create', message: msg });
+      return;
+    }
     if (SKIPPED_RECORD_TYPES.has(record.type)) return;
     this._noteUnknown('record', record.type, record, emit);
   }
