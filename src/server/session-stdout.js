@@ -346,6 +346,10 @@ function setupSessionPty(session, id, ptyProcess, { cleanupOnExit = true, catchU
       session._lastPtyDataAt = lastAt;   // the catch-up is the FILE's, not a byte of this bridge: the liveness probe judges the bridge alone
     }
   }
+  // B-54e3 (主开发 r15132): this attach joined a wrapper that spoke before it and says no fence — what it said between its last write and the
+  // connect is in no ring of this hub life. The place is marked, after the catch-up's text and before the pty's first byte: nothing past it
+  // enters the kept head while the wrapper's own file still holds that hole (journal-head noteHole; a ring with no kept head has no mark)
+  if (!newWrapper && !gate) require('./journal-head.js').noteHole(session);
   // r6510 (2) THE HOLDS A LIVE SESSION RELEASES AT ITS END — the exit teardown's own list, in its own order and words, moved here
   // unchanged so the two ends that release a live session (the teardown below; the ladder's end, endGone) run ONE list. → midTurn.
   const releaseLiveHolds = () => {

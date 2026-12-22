@@ -300,6 +300,8 @@ const SESSION_NO_CARD = [
   ["_headFailed", "an error code"],
   ["_headFresh", "a yes or no"],
   ["_headHeldCut", "a yes or no"],
+  ["_headHoleGap", "a count of characters"],
+  ["_headHoles", "counts of characters (places in the ring)"],
   ["_headIdent", "a yes or one word"],
   ["_headPassed", "a yes or no"],
   ["_heldLate", "late facts with replay functions"],

@@ -27,7 +27,7 @@
 //     FIRST place the stream holds W's last line at a line end with W's bytes before it, its places bounded. A torn last line (a kill during
 //     an append) is matched on the whole lines BEFORE it, and the next append starts on a fresh line (R2) — the fragment then stands as a line
 //     of its own, which no later life takes for a record of W (it does not parse). AT is nought, and said by the
-//     session's id, where W holds no whole line, is not in the stream (the stream is wholly newer: the downtime's own loss) or the places
+//     session's id, where W holds no whole line, is not in the stream or the places
 //     passed their bound. BEFORE ITS FIRST USE by a whole read or a cut the head's end is compared with ALL of the stream up to AT — not equal
 //     gives nought, said (主开发 r15103 (A)). A trim appends only what lies past AT, then AT drops by the cut; a whole read joins the head,
 //     the held cuts and the ring's RAW text from AT's place in it (R3). Each record enters the head once; an idle life adds no byte. A head
@@ -38,6 +38,9 @@
 //     of time for the whole walk (STOP_HAND_BUDGET_MS) — past it the rest hand nothing (said once with their count — their hole is the
 //     release's); a session whose identity never answered reads W synchronously within it (W_MAX only); a read that fails, or a
 //     last record longer than W_MAX (its place not known), hands nothing (said by the id) — the ring is never handed a second time. A failed keep or a head past its bound hands nothing (it is held whole).
+//   - A HOLE OF OUR OWN MAKING (主开发 r15132, r15140): what a wrapper with no fence said between its last write and an attach is in no ring of
+//     that hub life, but in the wrapper's own file. The attach leaves a mark, and neither a cut nor the stop's hand goes past it until what
+//     was heard behind it is as long as that file can be (HOLE, mayEnter, noteHole below)
 //   - THE END (round 395 R7): a session leaves the lives' map at its end — every road that drops it from the hub's live sessions calls
 //     endLife — so the stop walks live conversations alone.
 //   - THE READ — the whole reader of a store that keeps heads (src/acp-message-manager.js): the writer's landing for the file, the head read
@@ -56,6 +59,8 @@ const STOP_HAND_BUDGET_MS = 250;        // r14919 (1), round 395 R4: the stop's 
 const QUEUE_MAX = 64 * 1024 * 1024;     // unwritten cuts held at most; past it the keep has failed (a storage that never answers)
 const PAGE = 1024 * 1024;               // a read's page (one decode a turn)
 const RING_BOUND = 1200000;             // the hub's ring of the stream (acp-events: past it the ring is cut) — the cuts a whole read keeps for its fold, at most this (round 360 A)
+const WRAPPER_FILE = 800000;            // the wrapper's own file holds at most this many characters of its records (data/bin/acp-wrapper.js MAX_BUFFER, 800 000 in every release of it — a string's length, as every count here; the suite holds the two equal)
+const HOLES_MAX = 16;                   // the marks a session keeps at most (r15140 (3)); past it the two oldest become one (noteHole)
 const RECORD_LINE = /^\{"ts":"[^"\n]*","type":"acp",/;
 // 主开发 r15075 (c) (the restart seam's round 395 M3, round 397): THE HUB's OWN LINE shaped as a record — its preview of a send
 // (src/adapters/acp.js _buildUserPreview), known by its mark AS A KEY wherever it stands: the field's unescaped text and its true value, then a
@@ -180,6 +185,7 @@ function keepOf(session, sid, { buffersDir, writer = null, log = WARN } = {}) {
       KEEPS.delete(file); if (session._headKeep === K) session._headKeep = null;
     },
     landed: () => { try { return W().durable(file); } catch { return Promise.resolve(false); } },
+    waiting: () => queued,   // the text not on disk yet (characters)
     flying: () => inFlight > 0,   // a batch handed to the writer and not answered yet: on no disk a read can count on, and in no list
   };
   KEEPS.set(file, K);
@@ -195,8 +201,8 @@ function forgetFile(file) { LIVES.delete(file); const K = KEEPS.get(file); if (K
 /** THE END OF A LIFE (round 395 R7) — EVERY road that drops a session from the hub's live sessions calls it (src/server/session-stdout.js:
  *  the gone master and the teardown; src/ws-handler.js: the kill; src/server/boot-restore.js: an unadopted survivor and a listing that
  *  leaves): its entry leaves the lives' map, so the stop walks live conversations alone. Its keep's queue still lands (the writer owes it);
- *  its files stay until the end door removes them. Never throws. */
-function endLife(session) { try { if (!session) return; for (const [f, L] of LIVES) if (L.session === session) LIVES.delete(f); } catch { } }
+ *  its files stay until the end door removes them; its marks go with it (r15140 (3)). Never throws. */
+function endLife(session) { try { if (!session) return; for (const [f, L] of LIVES) if (L.session === session) LIVES.delete(f); session._headHoles = null; session._headHoleGap = 0; } catch { } }
 
 /** THE STOP's HAND (主开发 r14919 (1) (2); round 395 R4 R5) — called by server.js's ORDERED stop AFTER the rank-0 pass (never before or
  *  beside it; never on the crash road — after a crash the hole is the release's, said by the next life's identity): every session whose
@@ -220,14 +226,15 @@ function handAtStop({ budgetMs = STOP_HAND_BUDGET_MS, log = WARN, now = Date.now
         if (end && ((end.failed && !end.exists) || end.more)) { unread++; try { log(`[journal-head] ${sid}: its kept head's end ${end.more ? `holds no whole record in its last ${W_MAX} bytes` : 'could not be read'} at the stop — nothing handed (what its ring held past the head is not kept)`); } catch { } continue; }   // never the ring again over an end not known
         setIdentity(session, sid, end, L.log || log);   // a torn end: matched on the whole lines before it (R2)
       }
-      const P = session._headPend || [];
-      const pend = P.join(''), ring = recordLinesOf(RING.wholeLines(session.buffer)), stream = pend + ring;
+      const P = session._headPend || [], pieces = piecesOf(session);
+      const upTo = mayEnter(pieces, session._headHoleGap);   // r15132: never past a hole of our own making — the rest stands in the wrapper's own file for the next life
+      const pend = P.slice(0, upTo).join(''), stream = pieces.slice(0, upTo).join('');
       const at = session._headAt || 0;
-      P.length = 0;   // the chain's waiting steps find nothing (the process ends with this exit)
-      if (at >= stream.length) { session._headAt = Math.max(0, at - pend.length); continue; }   // R4: relative to the ring alone
+      P.splice(0, upTo);   // the chain's waiting steps find nothing of it (the process ends with this exit)
+      if (at >= stream.length) { session._headAt = Math.max(0, at - pend.length); continue; }   // R4: relative to what stays — the ring alone, as a rule
       const K = keepOf(session, sid, { buffersDir: L.buffersDir, log: L.log || log, writer: L.writer || null });
       if (!K) continue;
-      session._headAt = ring.length;   // R4: the head now holds the whole ring's records (the waiting cuts handed with them)
+      session._headAt = stream.length - pend.length;   // R4: the head now holds the ring's records up to there (the waiting cuts handed with them)
       K.push((session._headFresh ? '\n' : '') + stream.slice(at)); session._headFresh = false;
       handed++;
     } catch { /* one session's hand: the next */ }
@@ -313,6 +320,52 @@ function wOf(end) {
 const parses = (l) => { try { JSON.parse(l); return true; } catch { return false; } };
 /** THIS HUB LIFE's STREAM, whole record lines in order: the cuts held in memory (a keep that failed), the cuts waiting, the ring. PURE */
 const streamOf = (s) => (s._headHeld || []).join('') + (s._headPend || []).join('') + recordLinesOf(RING.wholeLines(s.buffer));
+
+/** A HOLE OF OUR OWN MAKING (主开发 r15132). A wrapper that says no fence writes its file on a timer of a second, and dtach drops what it says
+ *  while no hub is attached: what is said between its last write before an attach and that attach is in no ring of this hub life — and it stands
+ *  in the wrapper's own file for the next one. Handed past it, the head would lack those lines while the next life's ring holds them: the compare
+ *  of (A) says no, and that whole ring goes behind the head, twice for good. So the attach leaves a mark (the ring's end then, kept as a raw
+ *  place in the ring), and THE ONE RULE for a cut and for the stop: NOTHING PAST A MARK ENTERS THE HEAD until what the hub heard behind it is as
+ *  long as the wrapper's file can be (WRAPPER_FILE, counted as the wrapper counts it: a string's length over its records alone — the filter's).
+ *  From then on that file begins behind the hole; before that all of it is in the file, and is left to the next life. No margin over it, though
+ *  the file can be a second old: what lies between has left the file and would not be handed — lost for certain, where twice is the worst
+ *  without one (docs/kb-file-structure.md, «the hole at an attach»). */
+const HOLE = '';   // the mark among the waiting cuts: an empty piece — every join and every length passes it over
+/** a ring text's record lines in pieces, a HOLE between two of them at each of `holes` (raw places, each a line's start). PURE */
+function inPieces(text, holes) {
+  const out = [];
+  let from = 0;
+  const put = (to) => { const t = recordLinesOf(RING.wholeLines(text.slice(from, to))); if (t) out.push(t); from = to; };   // whole lines only: a part still being written is no record yet
+  for (const h of holes || []) { put(h); out.push(HOLE); }
+  put(text.length);
+  return out;
+}
+/** the stream past the held cuts, in pieces: the waiting cuts, then the ring. PURE */
+const piecesOf = (s) => (s._headPend || []).concat(inPieces(String(s.buffer || ''), s._headHoles));
+/** HOW MANY OF THE PIECES MAY ENTER THE HEAD: all, or those before the first hole with less behind it than the wrapper's file can hold.
+ *  `gap`: what is not counted behind the FIRST hole — two marks made one (noteHole). PURE */
+function mayEnter(pieces, gap = 0) {
+  const first = pieces.indexOf(HOLE);
+  let n = pieces.length;
+  for (let i = pieces.length - 1, live = 0; i >= 0; i--) { if (pieces[i] !== HOLE) live += pieces[i].length; else if (live - (i === first ? gap : 0) < WRAPPER_FILE) n = i; }
+  return n;
+}
+/** AN ATTACH TO A WRAPPER THAT SPOKE BEFORE IT and says no fence (src/server/session-stdout.js setupSessionPty, the one place a stream is
+ *  wired — a restore's, and a bridge's that died in this life; never a wrapper this hub started): the mark, at the ring's end once the
+ *  catch-up's text is in it and before the pty's first byte. A half line at that end gets its line end: its rest was said to nobody, and the
+ *  next record would stand glued to it. AT MOST HOLES_MAX MARKS (主开发 r15140 (3)): past it the two oldest become one — it stands at the
+ *  EARLIER place (nothing past that hole enters) and counts from the LATER one (`_headHoleGap`: the text between the two is not counted), so
+ *  neither hole enters the head by the bound. */
+function noteHole(session) {
+  if (!session || session._ringHeadKept !== true) return;
+  if (session.buffer && !session.buffer.endsWith('\n')) session.buffer += '\n';
+  const at = String(session.buffer || '').length, H = session._headHoles || (session._headHoles = []), P = session._headPend || [];
+  if (H[H.length - 1] !== at) H.push(at);
+  if (P.filter((t) => t === HOLE).length + H.length <= HOLES_MAX) return;
+  const all = piecesOf(session), a = all.indexOf(HOLE), b = all.indexOf(HOLE, a + 1);
+  session._headHoleGap = (session._headHoleGap || 0) + all.slice(a, b).join('').length;
+  if (b < P.length) P.splice(b, 1); else H.splice(a < P.length ? 0 : 1, 1);
+}
 /** DOES THE HEAD's END HOLD ALL OF `want` (whole record lines of the stream)? `pages`: the head's newest text, oldest first. Both walked
  *  from the end, line by line, each byte for byte; a head's line that is no record or does not parse (a fragment an earlier kill left) is
  *  passed over. PURE */
@@ -357,7 +410,7 @@ function setIdentity(session, sid, end, log) {
   const w = typeof end.w === 'string' ? end.w : wOf(end);
   if (!w) { say(end.torn ? 'its kept head holds no whole line before its torn last one' : 'its kept head holds no whole line'); return; }
   const f = RING.atFind(streamOf(session), w);
-  if (!f.at) say(f.passed ? `its kept head's end met more than ${RING.MAX_CANDIDATES} places of this life's stream (the places compared passed their bound)` : 'its kept head\'s end is not in this life\'s stream (the stream is newer)');
+  if (!f.at) say(f.passed ? `its kept head's end met more than ${RING.MAX_CANDIDATES} places of this life's stream (the places compared passed their bound)` : 'its kept head\'s end is not in this life\'s stream');
   else if (end.torn) { try { log(`[journal-head] ${sid}: its kept head ends on a torn line — matched on the whole lines before it; the next append starts on a fresh line`); } catch { } }
   session._headAt = f.at;
 }
@@ -424,17 +477,33 @@ function keepCut(session, sid, cutText, opts = {}) {
       let n = L.reduce((m, t) => m + t.length, 0);
       while (n > RING_BOUND && L.length > 1) n -= L.shift().length;
     }
-    const text = recordLinesOf(RING.wholeLines(cutText));   // whole lines only (the trim cuts at a line's end; a part still being written is no record yet)
-    if (!text) return;   // a cut of no record (acks alone): the seam is still ahead
-    if (session._headFailed) { holdCut(session, sid, text, opts.log || WARN); return; }   // M4
-    const K = keepOf(session, sid, opts);
-    if (!K) return;
-    lifeOf(session, sid, opts);   // the life's identity, the chain's first step (once)
+    const cut = String(cutText || ''), marks = session._headHoles || [], holes = marks.filter((h) => h <= cut.length);
+    if (marks.length) session._headHoles = marks.filter((h) => h > cut.length).map((h) => h - cut.length);   // the marks count from the ring's start: they move with the cut
+    const pieces = inPieces(cut, holes);   // whole record lines only, a HOLE where an attach stands in the cut (r15132)
+    const any = pieces.some((t) => t !== HOLE);
+    if (!any && !holes.length) return;   // a cut of no record (acks alone): the seam is still ahead
+    const log = opts.log || WARN, K = any && !session._headFailed ? keepOf(session, sid, opts) : null;
+    if (any && !session._headFailed && !K) return;
     const P = session._headPend || (session._headPend = []);
-    P.push(text);   // waits in order: the identity reads it as the stream's start; the stop's hand takes it if the chain never ran
-    const log = opts.log || WARN;
-    const take = () => { if (!P.length) return; const t = P.shift(); if (session._headFailed) holdCut(session, sid, t, log); else applyCut(session, K, t); };
-    const step = () => (session._headFailed || session._headIdent === 'sure' ? take() : placeForCut(session, sid, K.file, { buffersDir: opts.buffersDir, log }).catch((e) => failed(session, sid, e, log)).then(take));
+    P.push(...pieces);   // waits in order: the identity reads it as the stream's start; the stop's hand takes it if the chain never ran
+    const hold = () => { for (const t of P.splice(0)) if (t !== HOLE) holdCut(session, sid, t, log); };   // M4: all that waits, in order
+    // THE ONE BOUND OF THE WAITING TEXT (QUEUE_MAX; r15140 (4)): what waits here is counted with what waits on the queue — past it the keep has
+    // failed, said once by the session's id, and the held cuts' own bound lets the oldest go (said once too)
+    if (K && P.reduce((n, t) => n + t.length, K.waiting()) > QUEUE_MAX) failed(session, sid, Object.assign(new Error('the waiting cuts passed their bound'), { code: 'EQUEUE' }), log);
+    if (session._headFailed) { hold(); return; }
+    if (!any) return;
+    lifeOf(session, sid, opts);   // the life's identity, the chain's first step (once)
+    // what may enter the head now (r15132): with a hole among the waiting cuts what lies behind it is counted — a pass over the ring, IN THE RING
+    // LINE; what may not stays the stream's start, and the next cut or the stop asks again
+    const take = () => {
+      if (session._headFailed) { hold(); return; }
+      for (let n = P.includes(HOLE) ? Math.min(mayEnter(piecesOf(session), session._headHoleGap), P.length) : P.length; n > 0; n--) {
+        const t = P.shift();
+        if (t === HOLE) session._headHoleGap = 0; else applyCut(session, K, t);   // the mark goes with what follows it (a mark made of two is the first)
+      }
+    };
+    const taken = () => (P.includes(HOLE) && !session._headFailed ? RING.inLine(async () => take()) : take());
+    const step = () => (session._headFailed || session._headIdent === 'sure' ? taken() : placeForCut(session, sid, K.file, { buffersDir: opts.buffersDir, log }).catch((e) => failed(session, sid, e, log)).then(taken));
     session._headChain = (session._headChain || Promise.resolve()).then(step, step);
   } catch (e) { try { (opts.log || WARN)(`[journal-head] ${sid}: a cut of its ring could not be handed to its kept head (${(e && e.code) || (e && e.name) || 'Error'}) — what that cut held is not kept`); } catch { } }   // round 397: never a silent lost cut; r14954: the error by its code, else its name — never its message (the journal's law)
 }
@@ -526,9 +595,10 @@ async function wholeText(session, sid, { buffersDir } = {}) {
       // THE CHECK's TURN — no await since the count was read again
       // the ring's WHOLE LINES alone: a record half arrived now comes whole with the tail the reader folds after this snapshot (src/acp-message-manager.js
       // _foldTail) — taken as it stood, neither half parsed and the record was in no history (主开发 r15075, the follow's own read)
-      const snapshot = RING.wholeLines(session && session.buffer), held = session && session._headHeld ? session._headHeld.slice() : [];
-      // r14919: THE RING FROM AT — the chain awaited above applied every waiting cut, so AT counts from the ring's start (exact: no seam
-      // is asked, the trailing pages are never searched), or from the held cuts' where the keep failed before it was used (主开发 r15103 (1)).
+      const snapshot = RING.wholeLines(session && session.buffer), held = session ? (session._headHeld || []).concat(session._headPend || []) : [];
+      // r14919: THE RING FROM AT — the chain awaited above applied every waiting cut but one that may not enter the head yet (r15132: behind a
+      // hole of our own making — joined here, from memory), so AT counts from the ring's start (exact: no seam is asked, the trailing pages are
+      // never searched), or from the held cuts' where the keep failed before it was used (主开发 r15103 (1)).
       // A ring whose identity is nought is joined whole. (A): at the life's first use the pages are compared with all of the stream up to AT.
       // Round 395 R3: from AT's PLACE in the ring's RAW text — what lies past it reaches the reader as the ring shows it (the hub's own
       // lines, a permission answer's echo)
@@ -542,4 +612,4 @@ async function wholeText(session, sid, { buffersDir } = {}) {
   throw Object.assign(new Error(`the kept head moved under each of ${RING.TAIL_ROUNDS} reads`), { code: 'EHEADMOVED' });
 }
 
-module.exports = { RING_BOUND, headFileOf, recordLinesOf, rawPlaceOf, isRecordLine, keepsHead, ringReadable, onlyHere, keepCut, keepOf, forgetFile, endLife, headEnd, headEndSync, readHead, wholeText, readerWords, noteLife, handAtStop, setIdentity, HEAD_ROTATE, READ_MAX, W_MAX, END_MAX, STOP_HAND_BUDGET_MS, QUEUE_MAX };
+module.exports = { RING_BOUND, headFileOf, recordLinesOf, rawPlaceOf, isRecordLine, keepsHead, ringReadable, onlyHere, keepCut, keepOf, forgetFile, endLife, headEnd, headEndSync, readHead, wholeText, readerWords, noteLife, noteHole, handAtStop, setIdentity, HEAD_ROTATE, READ_MAX, W_MAX, END_MAX, STOP_HAND_BUDGET_MS, QUEUE_MAX, WRAPPER_FILE, HOLES_MAX };

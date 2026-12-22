@@ -293,6 +293,7 @@ const WRITES = [
   ['src/server/stdout/acp-events.js', 'session.buffer += output;', 1, 'other', 'an ACP harness\'s ring'],
   ['src/server/stdout/acp-events.js', 'session.buffer = cut >= 0 ? session.buffer.slice(cut + 1) : \'\'', 1, 'other', 'an ACP harness\'s ring whose store keeps no head (1.2 MB → 800 KB at a line)'],
   ['src/server/stdout/acp-events.js', 'session.buffer = session.buffer.slice(c + 1);', 1, 'other', 'the ONE bound of an ACP ring whose store keeps heads (1.2 MB → 800 KB, at a line\'s end alone — B-54e3, 主开发 r15075 (d)): its cut is handed to the head first (src/server/journal-head.js)'],
+  ['src/server/journal-head.js', 'session.buffer += \'\\n\';', 1, 'other', 'the same ring at an attach: a half line at its end gets its line end (noteHole — its rest was said to nobody; no trim, no bound — B-54e3, 主开发 r15132)'],
   ['src/server/stdout/codex-events.js', 'session.buffer += output;', 1, 'other', 'codex\'s ring'],
   ['src/server/stdout/codex-events.js', 'session.buffer = session.buffer.slice(-800000);', 1, 'other', 'codex\'s ring (1.2 MB → 800 KB)'],
 ];
