@@ -20,6 +20,7 @@ import { makeFixture, SESSIONS, writeAliveStamp } from './jobs-triage-fixture.mj
 import { mutantCopies, copiesCensus } from './mutant-copy.mjs'; // r6 D-F5: the pre-fix panel identity as a negative control
 import { verdictOf, gateOf } from './lib/check.mjs';
 import { trackedFiles } from './tracked-files.mjs';   // 主开发 r10206: the readers' search lists files by git (test-architecture §96)
+import { stopWaitsWords } from '../src/lib/value-words.js';   // the panel's own words of a Stop that waits: a free name of the jobAction (14) evaluates
 const require = createRequire(import.meta.url);
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const { JobManager, ARCHIVE_CAP, ARCHIVE_SWEEP_MS } = require(path.join(ROOT, 'src/jobs.js'));
@@ -3518,8 +3519,8 @@ console.log('§B-0248 step 3: the archive through the store writer (bytes at the
     const out = {};
     for (const [code, status] of [['being-removed', 409], ['live', 409], ['not-durable', 503]]) {
       const toasts = [];
-      const f = new Function('t', 'fetchJson', 'showToast', 'showConfirmDialog', 'openInteractWindow', 'isCleared', 'clearedText', 'budgetRefusalPersonWords', `${body}; return jobAction;`)(
-        (k) => k, async () => ({ error: `the server's own English (${code})`, code, status }), (m) => toasts.push(m), async () => true, () => { }, () => false, () => '', () => '');
+      const f = new Function('t', 'fetchJson', 'showToast', 'showConfirmDialog', 'openInteractWindow', 'isCleared', 'clearedText', 'budgetRefusalPersonWords', 'stopWaitsWords', `${body}; return jobAction;`)(
+        (k) => k, async () => ({ error: `the server's own English (${code})`, code, status }), (m) => toasts.push(m), async () => true, () => { }, () => false, () => '', () => '', stopWaitsWords);
       await f({}, { id: 'jb-0000aaaa', name: 'x' }, 'rm', () => { });
       out[code] = toasts[0] || null;
     }
