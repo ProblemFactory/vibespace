@@ -390,6 +390,7 @@ function sessionFromMeta(meta, transportFacts) {
     _permissionMode: meta.permissionMode || null,
     _effort: meta.effort || null,
     _modelOrigin: meta.modelOrigin || null, _effortOrigin: meta.effortOrigin || null, // B-6b6d: the spawn's model/effort ORIGIN survives a restart (else the panel's honest row degrades to a guess)
+    _savedAtStart: meta.savedAtStart && typeof meta.savedAtStart === 'object' ? meta.savedAtStart : null, // 主开发 r15096: what was saved with the conversation as this run began (its restart compares; a record from before: not known)
     _outputStyle: meta.outputStyle || null, // 2.369.58: the chip must not report "default" for a session really running a style
     // B-437e U1: the files switch AS THE RUNNING CLI STARTED WITH IT (its start's facts, kept in the meta) — kept as stored and read
     // through factsFromMeta wherever they are said (liveFactOf); no free name here: a dozen suites lift this function on its own

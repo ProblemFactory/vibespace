@@ -147,8 +147,30 @@ function continuityLogLine(backend, resumeId, picks) {
 //     the person's saved one, else the harness's strictest mode that still runs (its `spawn.strictestPermission`; none declared ⇒
 //     nothing stated, the harness's own default) — never the instance's default
 //   · a run started with NO permission stated is a known value: the next one states none either
+//   · A SAVED PICK THAT CHANGED SINCE THE RUN BEGAN STANDS over the run's value (主开发 r15096), at every restart, a page's and the hub's:
+//     the person set it for the next start, and this is that start. The run notes what was saved as it began (`savedAtStart`, in its
+//     record), the door hands what is saved now (`savedPicks`): different ⇒ the saved one («picked»; one taken away ⇒ the road of a value
+//     not known); equal ⇒ the run's, so a mode the CLI left by itself still carries; what was saved then is not known (a record from
+//     before) ⇒ the saved one where one is stated. A harness that keeps a conversation in ONE account's own store (`bound`) resumes on
+//     the account that holds it whatever is saved: there no account pick decides
 // The model keeps its own ladder above (the door names it, the saved pick, the conversation's own).
 const RESTART_STATES = Object.freeze(['permission', 'effort', 'account']);
+const NONE_SAVED = Object.freeze({ id: '', permission: '', effort: '', account: '' });
+
+/** What is SAVED with a conversation, as the door that starts it reads it → {permission, effort, account} ('' = nothing), or null (not said). */
+function savedPicksOf(x) {
+  if (!x || typeof x !== 'object' || Array.isArray(x)) return null;
+  const word = (v) => (typeof v === 'string' ? v.trim().slice(0, 128) : '');
+  return { permission: word(x.permission), effort: word(x.effort), account: word(x.account) };
+}
+/** …as a run BEGINS: noted for its own restarts, under the conversation it was read for (a clear inside the run makes another one, with
+ *  nothing saved). A new conversation, or a fork, starts with nothing saved; null = the door did not say. */
+function savedAtStart({ resume, resumeId, fork, keeperSid, savedPicks } = {}) {
+  if (keeperSid) return null;
+  if (!resume || !resumeId || fork) return { ...NONE_SAVED };
+  const p = savedPicksOf(savedPicks);
+  return p ? { id: String(resumeId), ...p } : null;
+}
 
 /** What a live session runs with, as the hub holds it now → the note, or null (no session; a record the hub could not read). */
 function runValuesOf(s) {
@@ -158,6 +180,7 @@ function runValuesOf(s) {
     backend: word(s.backend) || 'claude', ids: [s.claudeSessionId, s.backendSessionId].filter((x) => word(x)),
     permission: word(s._permissionMode), effort: word(s._effort), effortOrigin: word(s._effortOrigin),
     accountId: word(s._accountId), name: word(s.name), nameExplicit: s._nameExplicit === true,
+    saved: s._savedAtStart && typeof s._savedAtStart === 'object' ? { ...NONE_SAVED, ...s._savedAtStart } : null,   // r15096: what was saved with the conversation as this run began; null = not known
   };
 }
 
@@ -166,25 +189,31 @@ function runValuesOf(s) {
  * @param {object} data   the create ({backend, resumeId, permissionMode, effort, accountId, sessionName, restartOf}): permissionMode /
  *                        effort / accountId / sessionName are the person's SAVED values or absent — a restart's door fills no default
  * @param {object|null} run  runValuesOf of the run `restartOf.run` names, or null (not known)
- * @param {{strictest?: string, accounts?: boolean}} o  the harness's strictest mode that still runs; whether it has accounts at all
- * @returns null (no restart) | {data: the fields to lay over the create, effortOrigin, nameExplicit, from: {knob → 'stated'|'run'|'saved'|'strictest'|'none'}}
+ *                        (`savedPicks` says them once more, as saved: what the compare below reads)
+ * @param {{strictest?: string, accounts?: boolean, bound?: boolean}} o  the harness's strictest mode that still runs; whether it has
+ *                        accounts at all; whether this conversation lives in one account's own store (no saved account decides there)
+ * @returns null (no restart) | {data: the fields to lay over the create, effortOrigin, nameExplicit, from: {knob → 'stated'|'picked'|'run'|'saved'|'strictest'|'none'}}
  */
-function restartCarry(data, run, { strictest = '', accounts = false } = {}) {
+function restartCarry(data, run, { strictest = '', accounts = false, bound = false } = {}) {
   const ask = data && data.restartOf;
   if (!ask || typeof ask !== 'object' || typeof ask.run !== 'string' || !ask.run) return null;
   const states = new Set(Array.isArray(ask.states) ? ask.states.filter((k) => RESTART_STATES.includes(k)) : []);
   const r = run && run.backend === (data.backend || 'claude') && run.ids.includes(data.resumeId) ? run : null;
   const out = {}, from = {};
   let effortOrigin = null, nameExplicit = null;
+  // r15096: is what is saved NOW another pick than what was saved as the run began? (not known then ⇒ a pick stated now is one)
+  const now = savedPicksOf(data.savedPicks), then = !r || !r.saved ? null : r.saved.id === data.resumeId ? r.saved : NONE_SAVED;
+  const moved = (k) => !!r && !!now && (then ? now[k] !== then[k] : !!now[k]);
   if (states.has('permission')) from.permission = 'stated';
-  else if (r) { out.permissionMode = r.permission || undefined; from.permission = 'run'; }
-  else if (data.permissionMode) from.permission = 'saved';
+  else if (r && !moved('permission')) { out.permissionMode = r.permission || undefined; from.permission = 'run'; }
+  else if (data.permissionMode) from.permission = r ? 'picked' : 'saved';
   else { out.permissionMode = strictest || undefined; from.permission = 'strictest'; }
   if (states.has('effort')) from.effort = 'stated';
-  else if (r && r.effort) { out.effort = r.effort; effortOrigin = r.effortOrigin; from.effort = 'run'; }
-  else from.effort = data.effort ? 'saved' : 'none';   // none ⇒ the ladder reads the conversation's own, never the instance default
+  else if (r && r.effort && !moved('effort')) { out.effort = r.effort; effortOrigin = r.effortOrigin; from.effort = 'run'; }
+  else from.effort = data.effort ? (moved('effort') ? 'picked' : 'saved') : 'none';   // none ⇒ the ladder reads the conversation's own, never the instance default
   if (states.has('account')) from.account = 'stated';
-  else if (r && accounts) { out.accountId = r.accountId || 'subscription'; from.account = 'run'; }   // no account = this machine's own login, SAID (silence means the instance's default account)
+  else if (r && accounts && (bound || !moved('account'))) { out.accountId = r.accountId || 'subscription'; from.account = 'run'; }   // no account = this machine's own login, SAID (silence means the instance's default account)
+  else if (r && accounts && now.account) { out.accountId = now.account; from.account = 'picked'; }   // …over the account a restart nobody pressed names (the pool's own)
   else from.account = data.accountId ? 'saved' : 'none';
   if (r && r.nameExplicit && r.name) { out.sessionName = r.name; nameExplicit = true; from.name = 'run'; }
   else if (data.sessionName && !(r && r.name === data.sessionName)) from.name = 'saved';
@@ -199,4 +228,4 @@ function restartLine(backend, resumeId, carry) {
   return `[session] restart ${backend} ${String(resumeId || '').slice(0, 8)}: permission=${('permissionMode' in d ? d.permissionMode : '') || '∅'}(${f.permission}) effort=${d.effort || '∅'}(${f.effort}) account=(${f.account}) name=(${f.name})`;
 }
 
-module.exports = { resumeSpawnPick, applyOriginHint, continuityLogLine, SPAWN_ORIGINS, runValuesOf, restartCarry, restartLine };
+module.exports = { resumeSpawnPick, applyOriginHint, continuityLogLine, SPAWN_ORIGINS, runValuesOf, restartCarry, restartLine, savedPicksOf, savedAtStart };

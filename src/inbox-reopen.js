@@ -76,6 +76,7 @@ function reopenCreate({ key, entry = null, item = null, cfg = null, defaults = n
     spawnOriginHint: { model: modelPick.origin, effort: effortPick.origin },
     resume: true, resumeId: conv.id, cols: 120, rows: 30, reqId: str(reqId) || undefined,
     restartOf: restartOf ? { run: restartOf, states: [] } : undefined,
+    savedPicks: { permission: str(c.permission), effort: str(c.effort), account: str(c.account) },   // 主开发 r15096: what is saved now, as the page's resume says it (a restart compares it with what was saved as the run began)
     taskId: str(taskId) || undefined,
     accountId: str(c.account) || undefined,
     modelLock: c.modelLock || undefined, lockModel: c.lockModel || undefined, lockContext: c.modelLock && c.lockContext === '1m' ? '1m' : undefined,   // B-6c55

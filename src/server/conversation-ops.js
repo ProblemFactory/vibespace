@@ -870,7 +870,7 @@ function automationVerbs({ activeSessions, groupsOf = () => [], lineageOf = null
 }
 
 // WHAT AN ENDED RUN HAD (主开发 r15027): noted as the run ends — a Terminate's own body (src/ws-handler.js), an exit by itself
-// (src/server/session-stdout.js), the pool's restart (usage-pool-engine hubStart, off the live session before its end) — and read by
+// (src/server/session-stdout.js; the hub's own pool restart ends through a Terminate's body) — with what was SAVED as it began (r15096) — and read by
 // the create that names it (`restartOf`, src/ws-create.js; the rule is PURE src/resume-continuity.js restartCarry). MEMORY ONLY, no
 // store: a hub restarted in between holds none, and the create takes the narrower road. One list a server instance (its live map is
 // the key), the newest RUNS_KEPT
