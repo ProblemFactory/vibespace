@@ -799,7 +799,8 @@ await leg('⑭', async () => {
 // ⑮ B-574d (主开发 r15199 (3), lane bl-accounts): A MACHINE's ROWS ARE APPENDED OFF THE LOOP, IN THEIR SHARD's LANE (src/usage-ledger-dedup.js
 // ShardLanes), ANSWERED ONCE LANDED, AND NEVER COUNTED TWICE: (a) no append on the loop, the answer after the sync; (b) two batches of the
 // same rows at once; (c) a kill in the middle of an append; (d) a dedup beside an append; (e) a repair's rewrite under an append; (f) a disk
-// that does not answer; (g) a reader meanwhile. Each beside its RED, one line of a copy
+// that does not answer; (g) a reader meanwhile; round 429: (h) one push of 20 chunks; (i) a landing that fails after a hold's read-back; (j) two
+// failed appends in a row; (k) rows written whose sync failed. Each beside its RED, one line of a copy
 console.log('⑮ B-574d — a machine\'s rows appended off the loop, in the shard\'s lane, answered once landed, never twice');
 await leg('⑮', async () => {
   const { mutantCopies } = await import('./mutant-copy.mjs'), { anchored } = await import('./scratch.mjs'), { onShardAppend } = await import('./lib/shard-append.mjs');
@@ -883,21 +884,26 @@ await leg('⑮', async () => {
     // (f) the ledger's file does not answer: the batch is answered in its bound, unacked, by name; past the queue's bound the next at once;
     // when it answers, the batches sent again are duplicates
     const hung = async (P, tag, ms = 5000) => {
-      const { sh, uh } = world('hung-' + tag), g = gate(); uh.holdAnswerMs = 60; uh.holdQueueMax = 2; if (P) uh._landMonths = P._landMonths;
+      const { sh, uh } = world('hung-' + tag), g = gate(); uh.holdAnswerMs = 60; uh.holdSlowMs = 20; uh.holdQueueMax = 2; if (P) { uh._landMonths = P._landMonths; uh._ledgerLate = P._ledgerLate; }
       const undo = onShardAppend(async (f, t, write) => { await g.shut; return write(t); }), out = {};
-      const within = (p, ms) => Promise.race([p, new Promise((res) => setTimeout(() => res(null), ms))]);
+      const within = (p, ms) => Promise.race([p, new Promise((res) => setTimeout(() => res(null), ms))]), noted = () => uh.ingestWaiting().map((w) => `${w.month === MONTH}/${w.why}`).join();
       try {
         const p1 = uh.ingestRemoteEvents('host-m', 'M', batchOf(1000, 5)), p2 = uh.ingestRemoteEvents('host-m', 'M', batchOf(1100, 5));
+        await new Promise((res) => setTimeout(res, 40));   // the append at the lane's head has waited past holdSlowMs
         const third = await within(Promise.resolve(uh.ingestRemoteEvents('host-m', 'M', batchOf(1200, 5))), 40), [r1, r2] = await Promise.all([within(p1, ms), within(p2, ms)]), errOf = (r) => (r ? [r.ack, (r.holdFailed || []).map((x) => x.error).join(), r.retryAfter > 0].join('/') : 'no answer');
-        Object.assign(out, { first: errOf(r1), second: errOf(r2), third: errOf(third), depth: uh._lanes.depth(sh), waited: inFile(sh).rows });
+        Object.assign(out, { first: errOf(r1), second: errOf(r2), third: errOf(third), depth: uh._lanes.depth(sh), waited: inFile(sh).rows, noted: noted() });
         g.open(); await Promise.all([p1, p2]); for (const end = Date.now() + 5000; uh._lanes.depth(sh) && Date.now() < end;) await tick();
-        const again = await uh.ingestRemoteEvents('host-m', 'M', batchOf(1000, 5) + batchOf(1100, 5)); Object.assign(out, { again: [again.ack, again.appended, again.duplicates].join('/'), file: inFile(sh) });
+        await turns(2); out.landed = noted();   // the first two are in; the refused batch's rows are still to come
+        const again = await uh.ingestRemoteEvents('host-m', 'M', batchOf(1000, 5) + batchOf(1100, 5)); Object.assign(out, { taken: noted(), again: [again.ack, again.appended, again.duplicates].join('/'), file: inFile(sh) });
       } finally { g.open(); undo(); }
       return out;
     };
     const h0 = heard.length, f = await hung(null, 'tree'), late = heard.slice(h0).filter((l) => /are not recorded yet \(ledger-/.test(l)).length;
-    ok(f.first === 'false/ledger-slow/true' && f.second === 'false/ledger-slow/true' && f.third === 'false/ledger-busy/true' && f.depth === 2 && f.waited === 20 && late === 2, `⑮ (f) a disk that does not answer: the batch is answered in its bound, unacked (${f.first}); with ${f.depth} appends waiting the next is refused at once (${f.third}); each said once (${late})`, { f, late });
+    ok(f.first === 'false/ledger-slow/true' && f.second === 'false/ledger-slow/true' && f.third === 'false/ledger-busy/true' && f.depth === 2 && f.waited === 20 && late === 2, `⑮ (f) a disk that does not answer: the batch is answered in its bound, unacked (${f.first}); with ${f.depth} appends in the lane and the first of them waiting too long the next is refused at once (${f.third}); each said once (${late})`, { f, late });
     ok(f.again === 'true/0/10' && f.file.rows === 30 && f.file.ids === 30, `⑮ (f) …when it answers, the rows land, and the two batches sent again are ${f.again.split('/')[2]} duplicates — ${f.file.rows} rows of ${f.file.ids} requests`, f);
+    ok(f.noted === 'true/disk' && f.landed === 'true/disk' && f.taken === '', `⑮ (f) round 429 e: the Usage window says the month waits for the disk («${f.noted}») — and still does when the first two are in, for the refused rows are not («${f.landed}»); no more once the machine's next batch is («${f.taken}»)`, f);
+    const fm = await hung(road("    this._waitNote(b.hostId, b.hostName, shard, 'disk', code);", '    // RED: no word to the window', 'no-note'), 'mute');
+    ok(fm.noted === '' && fm.third === 'false/ledger-busy/true', '⑮ (f) RED (no word where the month is refused): the window shows a smaller number and says nothing', fm);
     const fr = await hung(road('    return Promise.race([land, late]).finally(() => clearTimeout(t));', '    return land.finally(() => clearTimeout(t));', 'no-bound'), 'red', 400);
     ok(fr.first === 'no answer', `⑮ (f) RED (the landing without its bound): ${fr.first} in 0.4 s (its bound 0.06 s) — a machine's push waits for the disk for ever`, fr);
 
@@ -912,6 +918,63 @@ await leg('⑮', async () => {
     const k = await reader(UsageHistory0, 'tree'), kr = await reader(HALF, 'red');
     ok(k.before === 20 && k.half === 20 && k.after === 25 && k.file === 25, `⑮ (g) a reader in the middle of an append: ${k.half} rows — the ledger before it — and ${k.after} once it landed`, k);
     ok(kr.half > 20 && kr.half < 25, `⑮ (g) RED (a reader that knows of no append in flight): ${kr.half} rows, a part of the batch`, kr);
+
+    // (h) round 429 a: one push of a machine — 20 chunks of one month in ONE turn, on a disk that is well: a deep lane is no slow disk
+    const push = async (P, tag) => {
+      const { sh, uh } = world('push-' + tag); if (P) uh._ingestPass = P._ingestPass;
+      const rs = await Promise.all(Array.from({ length: 20 }, (_, i) => uh.ingestRemoteEvents('host-m', 'M', batchOf(2000 + i * 5, 5))));
+      return { acked: rs.filter((r) => r && r.ack === true).length, refused: rs.filter((r) => r && (r.holdFailed || []).some((x) => x.error === 'ledger-busy')).length, waiting: uh.ingestWaiting().length, file: inFile(sh) };
+    };
+    const COUNT = road(' && this._lanes.headMs(shard) > (this.holdSlowMs || HOLD_SLOW_MS)) {', ') {', 'bare-count');
+    const p = await push(null, 'tree'), pr = await push(COUNT, 'red');
+    ok(p.acked === 20 && p.refused === 0 && p.waiting === 0 && p.file.rows === 120 && p.file.ids === 120, `⑮ (h) 20 chunks of one month in one turn: all ${p.acked} acked at the first push, each row once (${p.file.rows} rows of ${p.file.ids} requests), nothing said as waiting`, p);
+    ok(pr.refused === 12 && pr.acked === 8, `⑮ (h) RED (the bare count): ${pr.refused} of the 20 refused on a disk that is well — the push unacked, and sent again whole`, pr);
+
+    // (i) round 429 b: a month waits for its hold's read-back while the batch's other month lands; the landing FAILS after the read-back
+    // ended — the wait is given back once
+    const back = async (P, tag) => {
+      const { d, uh } = world('back-' + tag), g = gate(), load = gate(); if (P) uh._loadsBounded = P._loadsBounded;
+      const at = Date.UTC(Number(MONTH.slice(0, 4)), Number(MONTH.slice(5, 7)) - 1, 0, 12), other = path.join(d, 'usage-history', `events-${new Date(at).toISOString().slice(0, 7)}.ndjson`);   // the month before: its hold is being read back
+      const h = { waiting: 0, pending: 0, waitEnds: [], loading: load.shut.then(() => { h.loading = null; }) }; uh._holds.set(uh._holdKey(other, 'host-m'), h);
+      const undo = onShardAppend(async () => { g.came(); await g.shut; throw Object.assign(new Error('ENOSPC: no space left on device'), { code: 'ENOSPC' }); });
+      let code = null, during, after; try {
+        const q = uh.ingestRemoteEvents('host-m', 'M', batchOf(1000, 5) + JSON.stringify({ ...JSON.parse(remote(3000)), ts: at }) + '\n'); await g.here; during = h.waiting;
+        load.open(); await turns(5); after = h.waiting; g.open(); try { await q; } catch (e) { code = e && e.code; }
+      } finally { undo(); }
+      return { code, during, after, end: h.waiting, ends: h.waitEnds.length };
+    };
+    const COPY = road('this._unwait(waits); });   //', 'this._unwait(waits.slice()); });   //', 'a-copy-emptied');
+    const w = await back(null, 'tree'), wr = await back(COPY, 'red');
+    ok(w.code === 'ENOSPC' && w.during === 1 && w.after === 0 && w.end === 0 && w.ends === 0, `⑮ (i) one batch waits for the hold (${w.during}), the read-back ends (${w.after}), then the other month's landing fails (${w.code}): ${w.end} waiting`, w);
+    ok(wr.end === -1, `⑮ (i) RED (a copy of the batch's list emptied): given back twice — ${wr.end} batches waiting, a hold that takes one too many for ever`, wr);
+
+    // (j) round 429 c: an append cut in the middle of a row, then one that fails with nothing written: the third still begins with a line end
+    const twoFail = async (Lanes, tag) => {
+      const { sh } = world('two-fail-' + tag), L = new (Lanes || LD.ShardLanes)(), codes = []; let n = 0;
+      const undo = onShardAppend(async (f, t, write) => { n++; if (n === 1) await write(t.slice(0, 40)); if (n < 3) throw Object.assign(new Error('ENOSPC: no space left on device'), { code: 'ENOSPC' }); return write(t); });
+      try { for (const i of [500, 501, 502]) { try { await L.run(sh, () => L.append(sh, { name: 'usage-shards.write', text: row(i) + '\n' })); codes.push('landed'); } catch (e) { codes.push(e && e.code); } } } finally { undo(); }
+      return { codes: codes.join(), file: inFile(sh) };
+    };
+    const MOVED = lanes('if (cut) cut.owed = true; else this._cut.set(k, { at: st.size, owed: true });', 'this._cut.set(k, { at: st.size, owed: true });', 'the-mark-moved');
+    const t2 = await twoFail(null, 'tree'), tr = await twoFail(MOVED, 'red');
+    ok(t2.codes === 'ENOSPC,ENOSPC,landed' && t2.file.rows === 21 && t2.file.torn === 1, `⑮ (j) two appends failed in a row (${t2.codes}): the third's row is its own line (${t2.file.rows} rows, the half one alone)`, t2);
+    ok(tr.codes === 'ENOSPC,ENOSPC,landed' && tr.file.rows === 20, `⑮ (j) RED (the mark moved by the second failure): the row landed glued to the half one — ${tr.file.rows} rows, acked and lost to every reader`, tr);
+
+    // (k) round 429 d: rows written whose SYNC failed: the batch sent again finds them there — synced once before it is acked
+    const owed = async (Lanes, tag) => {
+      const { sh, uh } = world('owed-' + tag), O = fs.promises.open, seen = []; if (Lanes) uh._lanes = new Lanes(); let syncs = 0, first = null, again, third, vouched;
+      fs.promises.open = async function (f, flags, ...x) { const fh = await O.call(this, f, flags, ...x); if (String(f) === sh && flags === 'a') { const s = fh.datasync.bind(fh); fh.datasync = async () => { if (++syncs === 1) throw Object.assign(new Error('EIO: i/o error, fdatasync'), { code: 'EIO' }); await s(); seen.push('synced'); }; } return fh; };
+      try {
+        try { await uh.ingestRemoteEvents('host-m', 'M', batchOf(1000, 5)); } catch (e) { first = e && e.code; }
+        vouched = !uh._lanes.owes(sh);
+        again = await uh.ingestRemoteEvents('host-m', 'M', batchOf(1000, 5)); seen.push('acked'); third = await uh.ingestRemoteEvents('host-m', 'M', batchOf(1000, 5));
+      } finally { fs.promises.open = O; }
+      return { first, vouched, again: [again.ack, again.appended, again.duplicates].join('/'), third: [third.ack, third.appended, third.duplicates].join('/'), seen: seen.join(' · '), file: inFile(sh) };
+    };
+    const UNASKED = lanes('const cut = this._cut.get(path.basename(shard)); if (!cut || !cut.owed) return;', 'const cut = this._cut.get(path.basename(shard)); if (cut || !cut) return;', 'never-settled');
+    const o = await owed(null, 'tree'), or = await owed(UNASKED, 'red');
+    ok(o.first === 'EIO' && o.vouched === false && o.again === 'true/0/5' && o.third === 'true/0/5' && o.seen === 'synced · acked' && o.file.rows === 25 && o.file.ids === 25, `⑮ (k) the first batch written, its sync failed (${o.first}, unacked); sent again it is ${o.again.split('/')[2]} duplicates, and «${o.seen}» — once: a third time asks for no sync`, o);
+    ok(or.again === 'true/0/5' && or.seen === 'acked', `⑮ (k) RED (nothing synced before the duplicates are answered): «${or.seen}» — the device lets go of rows no disk was asked to keep`, or);
   } finally { console.warn = said; console.log = log; }
 });
 

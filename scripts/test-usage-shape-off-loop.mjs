@@ -214,8 +214,10 @@ try {
     ok(said.length === 2 && said[0].includes(NAME) && /2026-10/.test(said[0]) && /nothing is lost/.test(said[0]) && /could not be read \(EIO\)/.test(said[1]), `two lines under the totals: «${said.join('» · «')}»`);
     const dict = (f) => { const x = fs.readFileSync(path.join(REPO, f), 'utf8').replace(/\\'/g, "'"); const out = {}; for (const m of x.matchAll(/^\s+"((?:[^"\\]|\\.)*)": "((?:[^"\\]|\\.)*)",/gm)) out[JSON.parse(`"${m[1]}"`)] = JSON.parse(`"${m[2]}"`); return out; };
     const zh = dict('src/lib/i18n-zh.js'), ja = dict('src/lib/i18n-ja.js');
-    const keys = [LN.LEDGER_NOTE_WORDS.waitReading, LN.LEDGER_NOTE_WORDS.waitUnread];
-    ok(keys.every((k) => zh[k] && ja[k] && ['{machine}', '{month}'].every((p) => zh[k].includes(p) && ja[k].includes(p))), `both words in zh and ja, with their {machine} and {month}`);
+    const disk = LN.ledgerNote({ ingestWaiting: [{ host: HOST, hostName: NAME, month: '2026-10', why: 'disk', code: 'ledger-busy' }] })[0];   // B-574d, round 429: its rows not taken in time
+    ok(!!disk && disk.words === LN.LEDGER_NOTE_WORDS.waitDisk && /is slow to take it — nothing is lost/.test(t(disk.words, disk.vars)), `a month refused for a slow disk: «${disk && t(disk.words, disk.vars)}»`);
+    const keys = [LN.LEDGER_NOTE_WORDS.waitReading, LN.LEDGER_NOTE_WORDS.waitUnread, LN.LEDGER_NOTE_WORDS.waitDisk];
+    ok(keys.every((k) => zh[k] && ja[k] && ['{machine}', '{month}'].every((p) => zh[k].includes(p) && ja[k].includes(p))), `the three words in zh and ja, with their {machine} and {month}`);
   }
 
   console.log('⑦ r8950 (2): a pause restored at a start while its shape is read — kept, marked, no dedup');

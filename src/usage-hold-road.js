@@ -171,7 +171,7 @@ class UsageHoldRoad {
    *  B-574d (主开发 r15199 (3)): THE MONTHS THAT GO LAND OFF THE LOOP — started in this call, their landing awaited (bounded,
    *  `_landMonths`): a batch with rows for one is a promise too; the ack and the hub's cursor come after it. */
   _ingestBatch(hostId, hostName, shardBuffers, added, { cursors = null, since = null } = {}) {
-    const b = { hostId, hostName, shardBuffers, added, cursors, since, appended: 0, duplicates: 0, lastTs: 0, lastRid: null, held: false, jobs: [], holdFailed: [], retry: [], waits: [], seen: new Set(), landing: null };
+    const b = { hostId, hostName, shardBuffers, added, cursors, since, appended: 0, duplicates: 0, lastTs: 0, lastRid: null, held: false, jobs: [], holdFailed: [], retry: [], waits: [], seen: new Set(), landing: null, began: performance.now() };
     let deferred;
     // r11: EVERY COUNTER COMES DOWN ON EVERY ROAD — a pass that throws (the ledger append's ENOSPC) gives its waits back too
     // (r10 gave them back only on the deferred return: 8 such batches and the hold answered `hold-busy` with nobody waiting)
@@ -200,7 +200,7 @@ class UsageHoldRoad {
           if (left.delete(shard)) { this._holdFailedOf(b, shard, e); this._waitNote(hostId, hostName, shard, ...this._ixWhy(shard)); }
           continue;
         }
-        left.delete(shard);
+        left.delete(shard); this._waitDone(hostId, shard, b.began);   // its rows are on disk — said as waiting no more, at a late landing too
         b.appended += a.appended; b.duplicates += a.duplicates; if (a.lastRid && a.lastTs >= b.lastTs) { b.lastTs = a.lastTs; b.lastRid = a.lastRid; }
         // r8 (e5's stuck pause): a month in shape whose pause holds nothing resumes at its first ingest that recorded it (a pause
         // with no hold — its write refused, its listing failed at boot — was never resumed while the month took rows)
@@ -215,6 +215,7 @@ class UsageHoldRoad {
    *  (`ledger-busy`) — unacked, its device sends it again; said, at most once a minute a month and a machine */
   _ledgerLate(b, shard, code) {
     const f = this._holdFailedOf(b, shard, { code });
+    this._waitNote(b.hostId, b.hostName, shard, 'disk', code);   // round 429: the Usage window says the month waits (r8906), never a smaller number in silence — until its rows land (_landMonths)
     this._sayAgain(`late\n${b.hostId}\n${f.shard}\n${code}`, (n) => `[usage] the rows of ${f.shard} from ${b.hostId} are not recorded yet (${code}: the ledger's file is slow to take them) — this batch is not acked: its device sends it again${n ? ` (${n} more batch(es) since the last such line)` : ''}`);
   }
   /** why a month's index is not there: its last read failed (its code), or it is being read — r8950 (4) */
@@ -253,15 +254,17 @@ class UsageHoldRoad {
     // F1 — every appended shard's rid index ready (a big one loads in steps; the batch waits, the device keeps it — r9: a month
     // that waited for its hold meets it as that month's answer: the rest of the batch is appended already)
     for (const shard of [...go]) if (!this._ingestIndex(shard)) { if (first) { this._waitNote(hostId, hostName, shard, ...this._ixWhy(shard)); return { added: 0, appended: 0, duplicates: 0, deferred: 'ledger-index-loading', retryAfter: 1, ack: false }; } go.splice(go.indexOf(shard), 1); this._holdFailedOf(b, shard, { code: 'ledger-index-loading' }); this._waitNote(hostId, hostName, shard, ...this._ixWhy(shard)); }   // r8910: the batch's months wait SAID while the index is read
-    // B-574d: a shard whose lane already holds HOLD_QUEUE_MAX appends (its disk does not answer) takes no more: unacked, no rows kept here
-    for (const shard of [...go]) if (this._lanes.depth(shard) >= (this.holdQueueMax || HOLD_QUEUE_MAX)) { go.splice(go.indexOf(shard), 1); this._ledgerLate(b, shard, 'ledger-busy'); }
+    // B-574d: a shard whose lane holds HOLD_QUEUE_MAX appends or more AND whose append at work has itself taken over HOLD_SLOW_MS (its disk does
+    // not answer) takes no more: unacked, no rows kept here. Round 429: never by the count alone — one push of a machine is 10 to 140 chunks of a
+    // month in one turn, and its ninth was refused on a disk that was well: the whole push unacked, sent again, refused again
+    for (const shard of [...go]) if (this._lanes.depth(shard) >= (this.holdQueueMax || HOLD_QUEUE_MAX) && this._lanes.headMs(shard) > (this.holdSlowMs || HOLD_SLOW_MS)) { go.splice(go.indexOf(shard), 1); this._ledgerLate(b, shard, 'ledger-busy'); }
     // r8: the held months' rows go on their hold's road (r5: a hold that could not be written is THAT month's — its notice,
     // the answer's `holdFailed` — never stamped on the batch's other months); r8 (residual 3): the month's rid index, when it
     // is in memory, tells the rows the ledger already has
     if (hold.length) b.held = true;
     for (const { shard, v } of hold) {
       let h; try { h = this._holdOf(shard, hostId, true); } catch (e) { b.jobs.push(Promise.resolve({ shard, v, e })); continue; }
-      const ix = this._ingestIx.get(shard), use = ix && !ix.loading && !ix.over ? ix : null;
+      const ix = this._ingestIx.get(shard), use = ix && !ix.loading && !ix.over && !this._lanes.owes(shard) ? ix : null;   // round 429: a shard owed a sync vouches for no row — held, and told apart when the hold drains
       const job = this._holdRows(h, shardBuffers[shard], hostName, { ix: use, checked: !!(use && use.ino && v.size != null && use.size === v.size) }).then((r) => ({ shard, v, r }), (e) => ({ shard, v, e }));
       b.jobs.push(this._bounded(job, { shard, v }));
     }
@@ -280,7 +283,6 @@ class UsageHoldRoad {
       // again at its machine's every ingest (r8 wrote `unsaid` and never read it)
       for (const h of [...this._holds.values()]) if (h.unsaid && h.host === String(hostId)) this._sayUnsaid(h);
     }
-    for (const shard of go) this._waitDone(hostId, shard);
     for (const { shard } of hold) this._waitDone(hostId, shard);
     if (go.length) b.landing = this._landMonths(b, go);
     return null;
@@ -327,7 +329,7 @@ class UsageHoldRoad {
     answer.ack = ackOf(answer);
     // record 3128's hole (r8906): a machine's batch ACKED whole — none of its months waits any more (a month the device never sends
     // again is never said as waiting for ever)
-    if (answer.ack && this._waits) for (const [k, w] of [...this._waits]) if (w.host === String(hostId)) this._waits.delete(k);
+    if (answer.ack && this._waits) for (const [k, w] of [...this._waits]) if (w.host === String(hostId) && !(w.refusedAt > b.began)) this._waits.delete(k);   // round 429: a month refused (`ledger-busy`) since this batch began waits still: its rows come with the next one
     // F2 — r5: THE ACK commits the hub's copy of the device cursor (every row appended or held beside the ledger)
     if (b.cursors && typeof b.cursors === 'object' && answer.ack) this._writeHostCursor(hostId, { cursors: b.cursors, since: b.since || 'hub', lastTs: b.lastTs || null, lastRid: b.lastRid, events: b.added });
     return answer;
@@ -337,7 +339,7 @@ class UsageHoldRoad {
   _loadsBounded(waits) {
     let t = null;
     const late = new Promise((resolve) => { t = setTimeout(resolve, this.holdAnswerMs || HOLD_ANSWER_MS); t.unref?.(); });
-    return Promise.race([Promise.all(waits.map((w) => Promise.resolve(w.h.loading).catch(() => { }))), late]).finally(() => { clearTimeout(t); this._unwait(waits.slice()); });
+    return Promise.race([Promise.all(waits.map((w) => Promise.resolve(w.h.loading).catch(() => { }))), late]).finally(() => { clearTimeout(t); this._unwait(waits); });   // the batch's OWN list, emptied: a landing that fails after it gives nothing back twice (round 429: a copy was emptied, and `waiting` went under nought)
   }
   /** r9: ONE line for a state many batches meet (r8: a stalled hold said 127 identical lines in one millisecond) — said, then
    *  at most once a minute, with how many met it since. r10: A COUNT IS SAID EVEN WHEN ITS KEY NEVER COMES BACK — the
@@ -1749,13 +1751,15 @@ class UsageHoldRoad {
       if (!said.has(key)) { said.add(key); console.warn(`[usage] the usage ledger file of ${path.basename(shard).slice(7, 14)} could not be read to judge its shape (${v.code}) — the new usage of machine ${b.hostId} for that month waits on that machine; nothing is dropped`); }   // r8906: the month and the machine by its id only
     }
   }
-  /** THE WAITING MONTHS (r8906): host × shard → {host, hostName, month, shard, why: 'reading' | 'judging' | 'unread', code, since,
+  /** THE WAITING MONTHS (r8906): host × shard → {host, hostName, month, shard, why: 'reading' | 'judging' | 'unread' | 'disk' (its rows not taken in time, B-574d), code, since,
    *  lastAt} — kept until that month's rows are appended or held; the Usage window says each (ingestWaiting) */
   _waitNote(hostId, hostName, shard, why, code) {
     const m = this._waits || (this._waits = new Map()), key = this._pauseKey(hostId, shard), prev = m.get(key), now = Date.now(), base = path.basename(shard);
-    m.set(key, { host: String(hostId), hostName: hostName || (prev && prev.hostName) || String(hostId), month: base.slice(7, 14), shard: base, why, code: code || null, since: prev ? prev.since : now, lastAt: now });
+    const refusedAt = code === 'ledger-busy' ? performance.now() : prev && prev.refusedAt;
+    m.set(key, { host: String(hostId), hostName: hostName || (prev && prev.hostName) || String(hostId), month: base.slice(7, 14), shard: base, why, code: code || null, since: prev ? prev.since : now, lastAt: now, ...(refusedAt ? { refusedAt } : {}) });
   }
-  _waitDone(hostId, shard) { if (this._waits) this._waits.delete(this._pauseKey(hostId, shard)); }
+  /** … no more: its rows appended or held (`began`: that batch's start — a month REFUSED since then waits for the batch that brings it again) */
+  _waitDone(hostId, shard, began = Infinity) { const k = this._pauseKey(hostId, shard), w = this._waits && this._waits.get(k); if (w && !(w.refusedAt > began)) this._waits.delete(k); }
   /** The months whose new usage WAITS on its paired machine (r8906: said where a person looks — /api/usage-stats `ingestWaiting`) */
   ingestWaiting() { return this._waits ? [...this._waits.values()].map((r) => ({ ...r })) : []; }
   /** The paused months — host × shard, r4 (the Usage panel's ledger note, /api/usage-stats `ingestPaused`). */

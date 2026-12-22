@@ -39,6 +39,8 @@ export const LEDGER_NOTE_WORDS = {
   // silent smaller number: its ledger file being read or checked, or not read (the device keeps the rows; nothing is lost)
   waitReading: 'The newest usage of {machine} for {month} waits on that machine while its ledger file is read — nothing is lost: it is recorded once the read ends',
   waitUnread: 'The newest usage of {machine} for {month} waits on that machine: its ledger file could not be read ({error}) — nothing is lost: it is asked again at the machine\'s next harvest',
+  // B-574d (round 429): the machine's rows came and the ledger's file did not take them in time (or was refused more) — the batch unacked
+  waitDisk: 'The newest usage of {machine} for {month} waits on that machine: the disk of VibeSpace\'s data folder is slow to take it — nothing is lost: that machine sends it again',
   // r8950 (3): past the four months said, the rest COUNTED — never a smaller number in silence
   waitMore: '{n} more months wait on their machines the same way — nothing is lost',
   waitMoreOne: 'One more month waits on its machine the same way — nothing is lost',   // r9014 (d)
@@ -91,7 +93,7 @@ export function ledgerNote(d, now = Date.now()) {
   const waiting = d && Array.isArray(d.ingestWaiting) ? d.ingestWaiting : [];
   for (const w of waiting.slice(0, 4)) {   // record 3128's hole (r8906)
     const vars = { machine: String(w.hostName || w.host || ''), month: String(w.month || ''), error: String(w.code || '').slice(0, 60) };
-    out.push({ kind: 'waiting', words: w.why === 'unread' ? LEDGER_NOTE_WORDS.waitUnread : LEDGER_NOTE_WORDS.waitReading, vars });
+    out.push({ kind: 'waiting', words: w.why === 'unread' ? LEDGER_NOTE_WORDS.waitUnread : w.why === 'disk' ? LEDGER_NOTE_WORDS.waitDisk : LEDGER_NOTE_WORDS.waitReading, vars });
   }
   if (waiting.length > 4) out.push({ kind: 'waiting', words: waiting.length === 5 ? LEDGER_NOTE_WORDS.waitMoreOne : LEDGER_NOTE_WORDS.waitMore, vars: { n: waiting.length - 4 } });   // r8950 (3); r9014 (d): one month more reads as one
   return out;

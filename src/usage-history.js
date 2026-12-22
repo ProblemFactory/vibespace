@@ -1028,6 +1028,8 @@ class UsageHistory {
             }
           }
         }
+        // round 429: rows a FAILED append left in a shard were refused above as there already, and no append of this commit synced them: synced before the cursors pass them
+        for (const shard of order) if (this._lanes.owes(shard)) await this._walkWait(path.basename(shard), () => this._lanes.run(shard, () => this._lanes.settle(shard)));
       } catch (e) {   // B-6ded list 4: an append failed after others landed — what landed is known to the next walk's filter
         if (landed.length) { const p = this._partialRids || (this._partialRids = new Set()); for (const ids of landed) for (const rid of ids) if (rid) p.add(rid); }
         this._liftCaps();
@@ -1181,6 +1183,7 @@ class UsageHistory {
         for (const e of keep) if (e.ts >= sum.lastTs) { sum.lastTs = e.ts; sum.lastRid = e.rid; }
         sum.appended += keep.length;
       }
+      if (duplicates && !keep.length) await this._lanes.settle(shard);   // round 429: rows a FAILED append left there are duplicates now, and nothing synced them — synced before they are answered (an append's own sync takes them along)
       sum.duplicates += duplicates;
       return;
     }

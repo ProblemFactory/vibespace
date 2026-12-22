@@ -18128,6 +18128,7 @@ export default {
   // record 3128's hole (lane hub-loop-stalls, 主开发 r8906): a month whose newest usage waits on its paired machine
   "The newest usage of {machine} for {month} waits on that machine while its ledger file is read — nothing is lost: it is recorded once the read ends": "{machine} 在 {month} 的最新用量还在那台机器上等待，这边正在读取它的账本文件——没有丢失：读完后就会记录",
   "The newest usage of {machine} for {month} waits on that machine: its ledger file could not be read ({error}) — nothing is lost: it is asked again at the machine's next harvest": "{machine} 在 {month} 的最新用量还在那台机器上等待：它的账本文件读不了（{error}）——没有丢失：那台机器下次收集时会再问一次",
+  "The newest usage of {machine} for {month} waits on that machine: the disk of VibeSpace's data folder is slow to take it — nothing is lost: that machine sends it again": "{machine} 在 {month} 的最新用量还在那台机器上等待：VibeSpace 数据文件夹所在的磁盘写入太慢——没有丢失：那台机器会再发一次",
   "{n} more months wait on their machines the same way — nothing is lost": "另有 {n} 个月份也这样在各自的机器上等待——没有丢失",
   "One more month waits on its machine the same way — nothing is lost": "另有 1 个月份也这样在它的机器上等待——没有丢失",
   "Usage of {machine} for {month} is held: its ledger file {shard} ({size}) is being read again to judge its shape — recording resumes if it reads in shape": "{machine} 在 {month} 的用量暂停记录：正在重新读取它的账本文件 {shard}（{size}）以判断其形状——如果形状正常就恢复记录",

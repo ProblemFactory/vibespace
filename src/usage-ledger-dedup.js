@@ -466,14 +466,16 @@ class ShardLanes {
   constructor() { this._lanes = new Map(); this._before = new Map(); this._cut = new Map(); }
   /** `fn` after everything the shard's lane already holds → its promise */
   run(shard, fn) {
-    const k = path.basename(shard), l = this._lanes.get(k) || { n: 0, tail: Promise.resolve() };
+    const k = path.basename(shard), l = this._lanes.get(k) || { n: 0, since: 0, tail: Promise.resolve() };
     this._lanes.set(k, l); l.n++;
-    const p = l.tail.then(fn), off = () => { if (--l.n === 0 && this._lanes.get(k) === l) this._lanes.delete(k); };
+    const p = l.tail.then(() => { l.since = performance.now(); return fn(); }), off = () => { l.since = 0; if (--l.n === 0 && this._lanes.get(k) === l) this._lanes.delete(k); };
     l.tail = p.then(off, off);
     return p;
   }
   /** how many runs the shard's lane holds (the one running and those waiting) */
   depth(shard) { const l = this._lanes.get(path.basename(shard)); return l ? l.n : 0; }
+  /** how long the run at the lane's head has run, in ms (0: none runs) — a deep lane on a disk that answers is no slow disk (round 429) */
+  headMs(shard) { const l = this._lanes.get(path.basename(shard)); return l && l.since ? performance.now() - l.since : 0; }
   /** the lane held by a caller that works in steps of its own: `ready` = its turn has come, `done()` gives the lane back */
   turn(shard) {
     let come, go; const ready = new Promise((r) => { come = r; }), over = new Promise((r) => { go = r; });
@@ -501,9 +503,9 @@ class ShardLanes {
     const k = path.basename(shard), fh = await fs.promises.open(shard, 'a');
     let failing = null;   // r611 (ONE OWNER, ONE CLOSE): a failed close rides the error already thrown, or is thrown itself — never swallowed
     try {
-      const st = await fh.stat(), cut = this._cut.get(k);
-      this._before.set(k, st.size); this._cut.set(k, st.size);
-      await fh.appendFile(cut !== undefined && cut !== st.size && !text.startsWith('\n') ? '\n' + text : text);
+      const st = await fh.stat(), cut = this._cut.get(k);   // the mark of a FAILED append: the size before the FIRST one (round 429: a second failure never moves it past the half row) and `owed`, a sync
+      this._before.set(k, st.size); if (cut) cut.owed = true; else this._cut.set(k, { at: st.size, owed: true });
+      await fh.appendFile(cut && cut.at !== st.size && !text.startsWith('\n') ? '\n' + text : text);
       try { await fh.datasync(); } catch (e) { if (!syncUnsupportedLands(e, 'the usage ledger', (w) => console.warn(`[usage] ${w}`))) throw e; }
       this._cut.delete(k);
       let at = null;
@@ -514,6 +516,23 @@ class ShardLanes {
       try { await fh.close(); } catch (ce) { if (!failing) throw ce; failing.closeError = ce; } finally { this._before.delete(k); }
     }
   }
+  /**
+   * ROWS A FAILED APPEND LEFT IN THE SHARD are read there like any other, so a batch sent again meets them as DUPLICATES and appends nothing —
+   * and nothing had synced them (round 429). While the mark of a failed append is owed a sync, the shard is synced ONCE before «it is there
+   * already» is answered (inside its lane): the machines' one append asks this for a month with nothing to append, the walk before its cursors
+   * pass; the hold road asks the index of such a shard nothing (`owes`). One that fails is thrown, and the batch stays unanswered.
+   */
+  async settle(shard) {
+    const cut = this._cut.get(path.basename(shard)); if (!cut || !cut.owed) return;
+    const fh = await fs.promises.open(shard, 'a');
+    let failing = null;
+    try {
+      try { await fh.datasync(); } catch (e) { if (!syncUnsupportedLands(e, 'the usage ledger', (w) => console.warn(`[usage] ${w}`))) throw e; }
+      cut.owed = false;
+    } catch (e) { failing = e; throw e; } finally { try { await fh.close(); } catch (ce) { if (!failing) throw ce; failing.closeError = ce; } }
+  }
+  /** a sync is owed to the shard (a failed append's rows) */
+  owes(shard) { const cut = this._cut.get(path.basename(shard)); return !!(cut && cut.owed); }
 }
 
 module.exports = { ShardLanes, shapeOf, shapeOfAsync, dedupSteps, runStepped, runNow, ridAt, eachLine, eachLineAsync, hostOfRid, STEP_BYTES, LINE_MAX, SAMPLES, SAMPLE_BYTES, MAX_IDS, SLICE_MS, TMP_SUFFIX, SHARD_RE };

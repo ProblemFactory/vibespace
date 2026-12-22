@@ -45,6 +45,8 @@
 //      slice's first row glued to the half one and lost.
 //   ⑰ (主开发 r15237 (4)) AN APPEND THAT DOES NOT ANSWER KEEPS ITS WALK WAITING: said once a walk by its code word (`walk-waits`), and the
 //      scan asked meanwhile starts no second walk beside it; answered, the walk ends whole. RED: nothing said; said at each append; two walks.
+//   ⑱ (round 429) THE ROWS A FAILED APPEND LEFT (written, its sync refused) are refused by the next walk as there already: the shard is
+//      synced before that walk's cursors pass them. RED the sync not asked for: the cursors alone.
 import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
@@ -354,7 +356,7 @@ console.log('⑮ r10917 S3 (R4\'s positive half): after a whole walk and the cur
 console.log('⑯ B-574d: a paired machine\'s append cut in the middle of a row BETWEEN two slices never takes the next slice\'s first row');
 {
   const LD_SRC = fs.readFileSync(path.join(REPO, 'src/usage-ledger-dedup.js'), 'utf8');
-  const BLIND = M.load('src/usage-ledger-dedup.js', cut(LD_SRC, "      await fh.appendFile(cut !== undefined && cut !== st.size && !text.startsWith('\\n') ? '\\n' + text : text);\n", '      await fh.appendFile(text);   // RED ⑯: what a failed append left is not asked about\n', 'the failed append forgotten'), 'blind-lanes').ShardLanes;
+  const BLIND = M.load('src/usage-ledger-dedup.js', cut(LD_SRC, "      await fh.appendFile(cut && cut.at !== st.size && !text.startsWith('\\n') ? '\\n' + text : text);\n", '      await fh.appendFile(text);   // RED ⑯: what a failed append left is not asked about\n', 'the failed append forgotten'), 'blind-lanes').ShardLanes;
   const batch = Array.from({ length: 3 }, (_, k) => JSON.stringify({ rid: `req_z${k}`, ts: EARLY + 1000 * k, sid: 'sid-z', model: 'claude-fable-5', cwd: '/srv/proj/z', origin: 'main', i: 0, o: 20, cw5: 0, cw1: 0, cr: 0 })).join('\n') + '\n';
   const run = async (Lanes) => {
     const sc = scene(); plant(sc, 1, N); let h = null, sent = null, code = null, torn = 0;
@@ -402,6 +404,25 @@ console.log('⑰ 主开发 r15237 (4): a walk whose append does not answer says 
   ok(m.one === 0 && m.two === 0, 'RED (the line cut): the walk waits and nothing says so', m);
   ok(e.one === 1 && e.two >= 2, `RED (no memory of the word): said again at the next append (${e.two} lines for one walk)`, e);
   ok(!t.second && t.beside === 2, `RED (the guard cut): a second walk begins beside the one that waits (${t.beside} begun, ${t.led.lines} rows for ${N} requests)`, t);
+}
+
+console.log('⑱ round 429: the rows a FAILED append left in a shard are refused by the next walk as there already — and synced before its cursors pass them');
+{
+  const UH_UNSYNCED = M.load('src/usage-history.js', cut(small, '        for (const shard of order) if (this._lanes.owes(shard)) await this._walkWait(path.basename(shard), () => this._lanes.run(shard, () => this._lanes.settle(shard)));\n', '', 'the sync owed is not asked for'), 'unsynced').UsageHistory;
+  const run = async (UH) => {
+    const sc = scene(); plant(sc, 1, N); const h = open(sc, UH, { slice: 1 << 20 }), O = fs.promises.open; let seen = [], syncs = 0;   // one slice a shard: two appends, the second one's sync fails
+    fs.promises.open = async function (f, flags, ...x) { const fh = await O.call(this, f, flags, ...x); if (flags === 'a' && SHARD_FILE.test(String(f))) { const s = fh.datasync.bind(fh); fh.datasync = async () => { if (++syncs === 2) throw Object.assign(new Error('EIO: i/o error, fdatasync'), { code: 'EIO' }); await s(); seen.push('synced'); }; } return fh; };
+    const w = h._writeCursors; h._writeCursors = function (...a) { seen.push('cursors'); return w.apply(this, a); };
+    try {
+      const r1 = await quiet(() => walk(h)), left = ledger(h); seen = [];
+      const r2 = await quiet(() => walk(h)), then = seen.join(' · '); seen = [];
+      await quiet(() => walk(h));
+      return { failed: !!(r1 && r1.error), left: left.lines, r2: r2 && (r2.error || r2.dropped || 'walked'), then, after: seen.filter((x) => x === 'synced').length, led: ledger(h) };
+    } finally { fs.promises.open = O; }
+  };
+  const g = await run(UH_SMALL), r = await run(UH_UNSYNCED);
+  ok(g.failed && g.left === N && g.r2 === 'walked' && g.then === 'synced · cursors' && g.after === 0 && g.led.lines === N && g.led.distinct === N, `the second shard's sync failed with its rows written (${g.left} rows in the files, the walk failed): the next walk appends none of them again and says «${g.then}»; the walk after it syncs nothing more (${g.after})`, g);
+  ok(r.r2 === 'walked' && r.then === 'cursors', `RED (the sync owed not asked for): «${r.then}» — the cursors pass rows no sync ever took to the disk`, r);
 }
 
 {   // 主开发 r13456 (2): THE RED AT WILL — the same rows read under a clock past the ledger's 45-day hot window (the written stamps'
