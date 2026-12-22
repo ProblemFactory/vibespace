@@ -64,6 +64,16 @@ export async function api(url, opts = {}) {
   return d;
 }
 
+/** «Remove…» asks with it (the storage's Edit dialog, the Vault window; 主开发 r15269 (3)): the sentence about files not uploaded yet, or '' where every
+ *  record was read and none waits. `path` = the storage's own route. Not read is said, never taken for none */
+export async function notUploadedLine(path) {
+  let r = null;
+  try { r = await api(`${path}/not-uploaded`); } catch { }
+  const n = r && Number.isInteger(r.files) ? r.files : 0;
+  if (r && r.sure === true) return n ? tr('Files that were not uploaded: {n}. They are deleted with it.', { n }) : '';
+  return n ? tr('Files that were not uploaded: at least {n}. They are deleted with it.', { n }) : tr('It is not known whether files still wait to be uploaded. Any that do are deleted with it.');
+}
+
 // OAuth cross-browser affordance (2.226.2, real report: the target Google
 // account lived in ANOTHER browser and the flow force-opened the consent page
 // in THIS one with the URL never shown). Always render the auth URL as a

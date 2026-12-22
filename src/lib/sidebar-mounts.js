@@ -7,7 +7,7 @@ import { pluginProvides, relayRefusalWords } from './plugins-ui.js'; // the ONE 
 import { t as tr, tc, deviceLocale, resolveLang } from './i18n.js'; // sidebar cluster convention: local `t` is pervasively a task var (verify-r5 A1: + the device's locale for a time)
 import { dateOf, clockOf, stampAt as when } from './page-time.js';
 import { techFold } from './plain-words.js'; // lane ui-plain-words: the mechanics fold
-import { api, oauthLinkRow, mountsDialog, wireOAuthConnect, reauthDialog } from './mounts-dialog.js'; // D1: the ONE dialog component (storage + channel accounts)
+import { api, oauthLinkRow, mountsDialog, wireOAuthConnect, reauthDialog, notUploadedLine } from './mounts-dialog.js'; // D1: the ONE dialog component (storage + channel accounts)
 import { credentialDoorWords } from './account-tails.js';   // B-ee0a: a credential door's refusal in the page's words
 import { revealHeaders, askRevealPassword } from './vault-reveal.js'; // lane vault-contents-window r2: a set-up vault prefills secrets only inside the reveal window of this page
 import { classifyPrivateKey } from '../ssh-key-format.js'; // shared with the server (CJS pulled into the bundle, like task-color-seq.js)
@@ -3671,7 +3671,10 @@ export function installSidebarMounts(Sidebar) {
         del.textContent = tr('Remove…');
         del.title = tr('Remove this connection (nothing is deleted remotely)');
         del.onclick = async () => {
-          const ok = await showConfirmDialog({ title: tr('Remove "{name}"?', { name }), message: tr('The mount record and local mountpoint go away. Nothing is deleted remotely.'), confirmText: tr('Remove'), danger: true });
+          del.disabled = true;
+          const waits = await notUploadedLine(`/api/mounts/${encodeURIComponent(m.id)}`);
+          del.disabled = false;
+          const ok = await showConfirmDialog({ title: tr('Remove "{name}"?', { name }), message: [tr('The mount record and local mountpoint go away. Nothing is deleted remotely.'), waits], confirmText: tr('Remove'), danger: true });
           if (!ok) return;
           try {
             const r = await api(`/api/mounts/${m.id}`, { method: 'DELETE' });

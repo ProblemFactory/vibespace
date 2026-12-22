@@ -30,6 +30,7 @@ import { registerWindowType, svgIcon16 } from './window-types.js';
 import { registerMenuItem } from './contributions.js';
 import { showUnlock, showSetup, showChange, vaultFacts, onVaultFacts, refreshVaultFacts, lockNow, setIdleHours, stateIconEl, vaultWaitLine } from './vault-unlock.js';
 import { revealLeftMs, revealHeaders, onRevealChange, noteRevealLeft, forgetReveal, endReveal, revealValue, revealWords, askRevealPassword } from './vault-reveal.js';
+import { notUploadedLine } from './mounts-dialog.js';
 import { vaultSecretForm, secretWord } from './vault-secret-form.js';   // row B-0b6d (r7504 (1)): the turn's own dialog asks the second password as the verify dialog does // r2: THE PAGE's window (its secret in page memory)
 import { removeAccount, showReauthAccountDialog } from './channel-account-dialogs.js';
 import { passkeyDeleteWords } from './browser-panel-model.js';
@@ -115,7 +116,7 @@ const CONFIRM_WORDS = {
   account: (row) => (row.field === 'oat'   // an account's long-lived token (the account stays)
     ? { title: t('Remove token'), message: t('Remove the long-lived token from “{name}”? Machines relying on it lose access at their next spawn (running sessions keep working).', { name: row.label }), confirm: t('Remove') }
     : { title: t('Remove account'), message: t('Remove "{name}" from VibeSpace? Sessions already running keep working.', { name: row.label }), confirm: t('Remove') }),
-  mount: (row) => ({ title: t('Remove "{name}"?', { name: row.label }), message: t('The mount record and local mountpoint go away. Nothing is deleted remotely.'), confirm: t('Remove') }),
+  mount: (row) => ({ title: t('Remove "{name}"?', { name: row.label }), message: t('The mount record and local mountpoint go away. Nothing is deleted remotely.'), confirm: t('Remove'), more: () => notUploadedLine(row.doors.delete.path) }),
   integration: (row) => ({ title: t('Clear my keys'), message: t('Clear the keys you entered for {label}? The row falls back to the cluster default when one exists.', { label: row.label }), confirm: t('Clear') }),
   passkey: (row) => { const [site, user] = String(row.label).split(' · '); const w = passkeyDeleteWords({ site, user: user || '' }, { w: t }); return { title: w.title, message: w.message, confirm: w.confirm }; },
   'app-logins': () => ({ title: t('Forget the logins this app keeps?'), message: t('VibeSpace keeps this app\'s logins for it in its own session; after you forget them the app asks again.'), confirm: t('Forget') }),
@@ -409,6 +410,7 @@ export function openVaultWindow(app, { syncId, focus = null } = {}) {
       return;
     }
     const w = confirmWords(d.confirm, row, app);
+    if (w.more) w.message = [w.message, await w.more()];   // a sentence read at the press (a storage: its files not uploaded)
     if (!(await showConfirmDialog({ title: w.title, message: w.message, confirmText: w.confirm, danger: true }))) return;
     const r = await fetchJson(d.path, { method: d.method, headers: { 'Content-Type': 'application/json' }, ...(d.method === 'POST' ? { body: '{}' } : {}) });
     if (r && r.code === 'providers_torn_named') {   // (r3106 (1)) the old key a damaged list still names: removed only by a CONFIRMED press

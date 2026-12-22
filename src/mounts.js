@@ -3763,6 +3763,7 @@ class MountManager {
   static CACHE_ANSWER_MAX = 4 * 1024 * 1024;   // a storage that made a folder at every connect holds thousands: some 90 bytes a folder
   static CACHE_LEFT_LINES = 3;
   static CACHE_LOOK_MS = 5 * 60e3;  // while something is said, it is read again (never sooner than twenty times what the last look took)
+  static CACHE_PRESS_MS = 5e3;      // the count a person waits for at «Remove…»
 
   /** one act of the cache's child (src/server/vfs-cache-child.js) → its answer, or null: no answer, never «empty» */
   async _cacheAct(act, dir, more = {}, timeoutMs = MountManager.CACHE_ASK_MS) {
@@ -3874,6 +3875,17 @@ class MountManager {
     if (note.next && !note.next.up && this.isMounted(m)) note.next.up = true;
     if (!note.left && !(note.next && note.next.up)) return;
     if (!k || (!k.run && this._nowMs() >= k.nextAt)) void this._lookCache(m);
+  }
+
+  /** WHAT A REMOVAL TAKES WITH IT (主开发 r15269 (3)): the files not uploaded, in every folder of this storage's cache, counted once at the press
+   *  by the child, bounded → {files, sure}. `sure` only where every record was read; no answer ⇒ what the last look left on the row, not sure:
+   *  the question says that it is not known, never «none» */
+  async notUploaded(id) {
+    const m = this._get(id);
+    if (rowFor(this, m).rclone === false || this._kindOf(m) === 'credential') return { files: 0, sure: true };   // it has no cache
+    const r = await this._cacheAct('count', this._cacheDirOf(m), { fresh: !m.cacheDir }, MountManager.CACHE_PRESS_MS);
+    if (r && Number.isInteger(r.waits)) return { files: r.waits, sure: !r.unread && !r.bare };
+    return { files: ((m.cacheNote && m.cacheNote.left) || []).reduce((n, l) => n + l.files, 0), sure: false };
   }
 
   /** The row's cache cell: {dir, network, fs, pendingMove, why, items, code, override} — why null when nothing needs saying. */

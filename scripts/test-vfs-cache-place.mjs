@@ -419,6 +419,21 @@ try {
     const zTo = await z._placeCache(Z.m), zRow = z.list().find((r) => r.id === 'Z').cache;
     ok(zTo === Z.dir && z._cachePlace.get('Z').reason === 'left' && zRow.why === null, '⑦ files left in a folder of an earlier start are not «still uploading»: the cache is not moved off them, and that line says nothing', JSON.stringify([z._cachePlace.get('Z'), zRow]));
 
+    // what a removal takes with it (r15269 (3))
+    const rm = w.s3('removed'), said = async (id, answer = null) => { w.answer = answer; try { return JSON.stringify(await w.g.notUploaded(id)); } finally { w.answer = null; } }, never = await said(rm);
+    const rm1 = await w.connect(rm), rd0 = w.dir(rm); put(rd0, rm1.start.name, 'shelf', 'waits.txt', META_DIRTY); put(rd0, rm1.start.name, 'shelf', 'clean.txt', META_CLEAN); w.g._get(rm).bucket = 'other'; w.sign(rm, 'R2');
+    const rm2 = await w.connect(rm); put(rd0, rm2.start.name, 'other', 'two.txt', META_DIRTY); put(rd0, rm2.start.name, 'other', 'three.txt', META_DIRTY);
+    const whole = await said(rm), silent = await said(rm, () => ({ started: true, timedOut: true })), none = await said(id, () => ({ started: true, timedOut: true }));
+    put(rd0, rm2.start.name, 'other', 'torn.txt', '{"Dirty": tr'); const torn = await said(rm);
+    ok(never === '{"files":0,"sure":true}' && whole === '{"files":3,"sure":true}' && silent === '{"files":1,"sure":false}' && none === '{"files":0,"sure":false}' && torn === '{"files":3,"sure":false}',
+      '⑦ «Remove…»: the files not uploaded in every folder, its own among them; a storage never connected has none; no answer ⇒ what the row says, not sure; a record not read ⇒ not sure', JSON.stringify([never, whole, silent, none, torn]));
+    fs.renameSync(rd0, rd0 + '.away'); const gone = await said(rm);
+    ok(gone === '{"files":1,"sure":false}', '⑦ …its cache folder not there (a disk not mounted): never «none»', gone);
+    const MD = fs.readFileSync(path.join(REPO, 'src/lib/mounts-dialog.js'), 'utf8'), at = MD.indexOf('export async function notUploadedLine('), text = MD.slice(at + 'export '.length, MD.indexOf('\n}\n', at) + 2);
+    const lineOf = async (r) => { const asked = []; const s = await new Function('api', 'tr', `${text}\nreturn notUploadedLine;`)(async (u) => { asked.push(u); if (!r) throw new Error('down'); return r; }, (k, v = {}) => k.replace(/\{(\w+)\}/g, (_, x) => v[x]))('/api/mounts/m1'); return asked.join() === '/api/mounts/m1/not-uploaded' ? s : `asked ${asked}`; };
+    const L = [await lineOf({ files: 0, sure: true }), await lineOf({ files: 3, sure: true }), await lineOf({ files: 3, sure: false }), await lineOf({ files: 0, sure: false }), await lineOf(null)], known = /^It is not known whether /;
+    ok(at > 0 && L[0] === '' && /not uploaded: 3\. They are deleted with it\.$/.test(L[1]) && /not uploaded: at least 3\. They are deleted with it\.$/.test(L[2]) && known.test(L[3]) && known.test(L[4]), '⑦ …the question\'s sentence: nothing where all was read and none waits, the number, «at least», «not known» (a hub that does not answer too)', JSON.stringify(L));
+
     // RED copies
     const src = fs.readFileSync(path.join(REPO, 'src/mounts.js'), 'utf8'), MR = mutantCopies('vfs-cache-carry', REPO), redOf = (from, to, tag) => world(MR.load('src/mounts.js', editAnchor(src, from, to, 'src/mounts.js'), tag).MountManager, tag);
     const R1 = redOf('ok: !!note.sure && !!note.of && note.of === now.of }', 'ok: true }', 'whose'), r1 = R1.s3('moved'), r1a = await R1.connect(r1); put(R1.dir(r1), r1a.start.name, 'shelf', 'waits.txt', META_DIRTY); R1.g._get(r1).bucket = 'other'; R1.sign(r1, 'B2');
@@ -436,6 +451,9 @@ try {
     ok(!k5[0].includes('VS{torn1}') && k5[1] === 'VS{name1},VS{torn1}' && k5[2] === 'VS{bare1},VS{torn1}', '⑦ RED ×3 (a record not read, bytes with no record, a name that is no UTF-8 not asked about): that folder goes with the bytes in it', JSON.stringify(k5));
     const k6 = await asideRun(redOf('    await this._cacheAway?.get(m.id);', '', 'aside')), k7 = await goneRun(redOf('if (clean.length && this._mountGen?.get(m.id) === gen && this.isMounted(m) && !this._connecting?.has(m.id)) {', 'if (clean.length) {', 'gone'));
     ok(k6.asked && k6.early && !k7.stands, '⑦ RED ×2 (a start does not wait; the look does not ask whether the mount still stands): a program starts while folders move; a folder goes with no mount up', JSON.stringify([k6, k7]));
+    const R4 = redOf('{ fresh: !m.cacheDir }', '{ fresh: true }', 'fresh'), r4 = R4.s3('gone'); await R4.connect(r4); fs.renameSync(R4.dir(r4), R4.dir(r4) + '.away');
+    const r4a = JSON.stringify(await R4.g.notUploaded(r4));
+    ok(r4a === '{"files":0,"sure":true}', '⑦ RED (a cache folder that is not there is always «none»): the question says that nothing waits', r4a);
   } finally { CS.setChildStarter(realStarter); }
 
   // ── ⑤ patched-copy controls ──

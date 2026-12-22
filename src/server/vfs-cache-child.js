@@ -11,6 +11,8 @@
  *            fails takes the other back
  *   look   {name, before, sure?, root}: which folder the program made; every other folder's records counted (waiting, clean, not read), and what
  *            waits in its own folder outside the part of the storage it serves (a mount whose folder on the storage was changed)
+ *   count  {fresh}: what waits in every folder, this start's own among them → {waits, unread, bare}; a cache dir that is not there is an answer
+ *            («none») only where the storage never had one of its own (`fresh`)
  *   away   {names}: folders moved aside under `removed` by a rename (the bytes first), out of every start's reach; `clear` deletes what lies there
  */
 if (require.main !== module) throw new Error('src/server/vfs-cache-child.js runs only as its own process (src/mounts.js starts it through the starter)');
@@ -87,6 +89,13 @@ function look(dir, { name, before = null, sure, root = '' }) {
   return { ...made, names, folders, aside: stands(path.join(dir, ASIDE)) };
 }
 
+function count(dir, fresh) {
+  const n = { waits: 0, unread: 0, bare: 0 };
+  if (fresh && !stands(dir)) return n;
+  for (const name of namesIn(dir)) { const f = read(dir, name); for (const k of Object.keys(n)) n[k] += f[k]; }
+  return n;
+}
+
 function away(dir, names) {
   const done = [], stamp = `${Date.now()}-${process.pid}`;
   fs.mkdirSync(path.join(dir, ASIDE), { recursive: true, mode: 0o700 });
@@ -108,6 +117,7 @@ process.stdin.setEncoding('utf8').on('data', (d) => { asked += d; }).on('end', (
     if (act === 'names') said = { names: namesIn(dir) };
     else if (act === 'carry') said = FOLDER.test(o.from) && FOLDER.test(o.to) && o.from !== o.to ? carry(dir, o.from, o.to) : { ok: false, error: 'names', half: false };
     else if (act === 'look') said = look(dir, o);
+    else if (act === 'count') said = count(dir, o.fresh === true);
     else if (act === 'away') said = away(dir, o.names || []);
     else if (act === 'clear') { fs.rmSync(path.join(dir, ASIDE), { recursive: true, force: true }); said = { ok: true }; }
     else said = { error: 'act' };

@@ -1424,6 +1424,11 @@ app.post('/api/mounts/:id/convert', async (req, res) => {
   try { await mounts.convert(req.params.id, req.body?.to === 'credential' ? 'credential' : 'mount'); mounts.replySaved(res, () => ({ success: true, mounts: mounts.list() }), { list: true }); }
   catch (e) { res.status(400).json({ ...require('../mount-error-words.js').errorBody(e), mounts: mounts.list() }); }
 });
+// 主开发 r15269 (3): what «Remove…» asks with — the files of this storage not uploaded yet (src/mounts.js notUploaded)
+app.get('/api/mounts/:id/not-uploaded', async (req, res) => {
+  try { res.json(await mounts.notUploaded(req.params.id)); }
+  catch (e) { res.status(400).json(require('../mount-error-words.js').errorBody(e)); }
+});
 app.delete('/api/mounts/:id', async (req, res) => {
   try { await mounts.remove(req.params.id); mounts.replySaved(res, () => ({ success: true })); }
   catch (e) { res.status(400).json(require('../mount-error-words.js').errorBody(e)); }
