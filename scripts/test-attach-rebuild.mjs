@@ -1751,6 +1751,29 @@ console.log('— ⑤ row B-422c: a rebuild of a history the reader refused (notL
             }
           }
 
+          // r15075 (a) ONLY «NO SUCH FILE» IS NO HEAD: a head file that stands and cannot be read (an input-output error at its open, planted here)
+          // fails the whole read by its own code — the reader answers the ring and says «not loaded» (the page asks again); the same for the
+          // rotated copy under a live file that reads. No head at all reads as loaded. RED: every failure taken for «no head» — a history
+          // without its older part that says it is loaded
+          {
+            const openAt = async (bad, job) => { const was = fs.promises.open; fs.promises.open = (f, ...a) => (f === bad ? Promise.reject(Object.assign(new Error('a stand-in input-output error'), { code: 'EIO' })) : was.call(fs.promises, f, ...a)); try { return await job(); } finally { fs.promises.open = was; } };
+            const unread = async (M, tag, { live = true, old = false, bad = null } = {}) => {
+              const dir = dirOf(tag), sid = `sess-${tag}`, file = path.join(dir, `${sid}.head`), s = { backend: 'opencode', mode: 'chat', buffer: R(3) };
+              if (old) fs.writeFileSync(`${file}.1`, R(1));
+              if (live) fs.writeFileSync(file, R(2));
+              const r = new ACPM.AcpSessionMessages(s, sid, { buffersDir: dir, wholeRead: () => M.wholeText(s, sid, { buffersDir: dir }) });
+              await openAt(bad === 'live' ? file : bad === 'old' ? `${file}.1` : null, () => r.rawAsync());
+              const t = JSON.stringify(r.raw());
+              return { has: [1, 2, 3].filter((k) => t.includes(`record ${k}`)), notLoaded: r.notLoaded || null, why: r.notLoadedWhy || null };
+            };
+            const HDany = require(mcA('b54e3-r15075-a', REPO).write('src/server/journal-head.js', anchA(hdSrc, "    } catch (e) { if (!(e && e.code === 'ENOENT')) throw Object.assign(new Error('the kept head could not be read'), { code: (e && e.code) || 'EHEADREAD' }); } finally {", '    } catch { /* B-54e3 RED: any failure is no head */ } finally {', 'b54e3-r15075-a'), 'b54e3-r15075-a'));
+            const U = { none: await unread(HD, 'unread-none', { live: false }), whole: await unread(HD, 'unread-whole', { old: true }), live: await unread(HD, 'unread-live', { bad: 'live' }), old: await unread(HD, 'unread-old', { old: true, bad: 'old' }) };
+            const UR = { live: await unread(HDany, 'unread-live-red', { bad: 'live' }), old: await unread(HDany, 'unread-old-red', { old: true, bad: 'old' }) };
+            const failedBy = (x) => x.notLoaded === 'transcript_reader_restarting' && x.why === 'EIO' && x.has.includes(3);
+            ok(U.none.notLoaded === null && U.none.has.join() === '3' && U.whole.notLoaded === null && U.whole.has.join() === '1,2,3' && failedBy(U.live) && failedBy(U.old) && UR.live.notLoaded === null && !UR.live.has.includes(2) && UR.old.notLoaded === null && !UR.old.has.includes(1),
+              `B-54e3 r15075 (a): only «no such file» is no head — a head file (or its rotated copy) that stands and cannot be read answers «not loaded» by its own code (${JSON.stringify(U)}); RED (any failure is no head): the older part gone, said loaded (${JSON.stringify(UR)})`, JSON.stringify({ U, UR }));
+          }
+
           // ROUND 354 (主开发 r14518), THE KEPT HEAD's FOLLOWS — each leg with its red control by construction
           const recs = (got) => got.parts.join('') + got.ring;
           const later = (log = {}) => { const W = { lands: [], dirty(file, o) { const p = o.produce(); if (!p || !p.append) return; const land = new Promise((res) => setImmediate(() => setImmediate(() => setImmediate(() => { fs.appendFileSync(file, p.append); o.onWritten(true, null); res(true); })))); W.lands.push(land); }, durable: () => Promise.all(W.lands).then(() => true), forget(f) { log.forgot = f; } }; return W; };

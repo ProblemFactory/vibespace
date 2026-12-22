@@ -191,6 +191,9 @@ function keepCut(session, sid, cutText, opts = {}) {
 /** The head of a session, its newest READ_MAX, read in PAGES off the loop — each page whole lines, handed back as a list (round 354 M5 (c):
  *  never one string of the whole head). It waits for NOTHING (round 373 (a)): its caller has awaited the session's chain and the writer's
  *  landing and judged the landing's answer (wholeText, the one road) — no second road reads a landing and throws its answer away.
+ *  ONLY «NO SUCH FILE» IS NO HEAD (主开发 r15075 (a)): any other failure of either file (an input-output error, a file it may not open)
+ *  fails the read by its own code — the reader answers the ring and says «not loaded», the page asks again; never a history without its
+ *  older part that says it is loaded.
  *  → [page text…], oldest first */
 async function readHead(session, sid, { buffersDir } = {}) {
   const file = headFileOf(buffersDir, sid);
@@ -220,7 +223,7 @@ async function readHead(session, sid, { buffersDir } = {}) {
       const rest = carry + dec.end();
       if (rest) pages.push(rest.endsWith('\n') ? rest : rest + '\n');
       files.unshift(pages); left -= n;
-    } catch { /* none, or unreadable: the rest of the head as read */ } finally { const h = fh; fh = null; await closeOnce(h, sid); }
+    } catch (e) { if (!(e && e.code === 'ENOENT')) throw Object.assign(new Error('the kept head could not be read'), { code: (e && e.code) || 'EHEADREAD' }); } finally { const h = fh; fh = null; await closeOnce(h, sid); }
   }
   return files.flat();
 }
