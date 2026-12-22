@@ -8,8 +8,10 @@
 //      RED: the release's count (one number; nothing said)
 //   L3 the ladder's fell-at-once answer (the park full of held wakes): «its words are in the stash», stashed: true — now with the list's own
 //      answer to the fall (stored, storeWhy; «in memory only, not on disk yet»).  RED: the release's answer (stashed: true alone)
-//   L4 the restore's 'unwritten' words on the HAND-OVER road: «lost if VibeSpace restarts» — since U1 the record keeps the originals on disk,
-//      owed: now «the hand-over memory keeps them … until the list lands», kept: 'handover'.  RED: the release's restore (lost)
+//   L4 the restore's 'unwritten' words on the HAND-OVER road: «lost if VibeSpace restarts» — the record keeps the originals too. A frame just
+//      handed back (r15056: the record's own write is HANDED, not landed yet): «the hand-over memory holds them too and is being written»,
+//      kept: 'handover-handed'; a start's put-back (the owed marks read FROM the disk): «keeps them on disk, owed», kept: 'handover'.
+//      RED: the release's restore (lost)
 //   L5 the held memory's echo keep: «kept as itself» whatever stashFor answered — now «in memory only, not on disk yet» when it did not land.
 //      RED: the release's words
 // FAST, in-process: the REAL modules over scratch folders; a placed EIO at the list's rename is a write that fails; every red copy carries
@@ -40,12 +42,11 @@ const redIf = (inForce, witness, cond, words, detail) => { if (inForce) return o
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 // U3b (主开发 r7856 / r7888): msg-stash.json is the store writer's — its placed refusal is its thread's (the stand-in thread of
-// scripts/fixtures/store-stand-writer.cjs, the REAL writeJob); the hand-over memory's is still the rename's
+// scripts/fixtures/store-stand-writer.cjs, the REAL writeJob); the hand-over memory's too (r15056)
 const STASH = 'msg-stash.json', MEMO = 'stash-handover.json';
 const SWM = require(path.join(REPO, 'src/store-writer.js'));
 const STAND = require(path.join(REPO, 'scripts/fixtures/store-stand-writer.cjs')).make(path.join(ROOT, 'stand'));
-const FAIL = new (class extends Set { add(b) { if (b === STASH) STAND.failOn(STASH, true); return super.add(b); } delete(b) { if (b === STASH) STAND.failOn(STASH, false); return super.delete(b); } })();
-{ const rn = fs.renameSync; fs.renameSync = function (from, to, ...a) { if (FAIL.has(path.basename(String(to))) && path.basename(String(to)) !== STASH) throw Object.assign(new Error('a placed EIO at the rename'), { code: 'EIO' }); return rn.call(this, from, to, ...a); }; }
+const FAIL = new (class extends Set { add(b) { STAND.failOn(b, true); return super.add(b); } delete(b) { STAND.failOn(b, false); return super.delete(b); } })();
 const cidOf = (n) => `dddddddd-0000-4000-8000-${String(n).padStart(12, '0')}`;
 let seq = 0;
 /** one process: the REAL delivery + the hand-over view over a scratch folder; `refuse` = the spend gate's held answer */
@@ -61,9 +62,9 @@ function rig({ D = DELIVER, S = SH, dir = null } = {}) {
     authorizeSpend: () => (R.refuse ? { ok: false, why: R.refuse } : { ok: true, identity: { key: 'slot-1', name: 'Personal' }, hold: { id: 'h1' } }), noteSpend: () => { }, releaseSpend: () => { },
   });
   deliver.onStash((ev, cid, entries, extra) => events.push({ ev, cid, n: (entries || []).length, extra: extra || {} }));
-  const view = S.create({ activeSessions: sessions, getDeliver: () => deliver, getJobs: () => null, getGroups: () => null, broadcastSessions: () => { }, renderMsgStash: AR.renderMsgStash, renderNotifStash: JM_MODEL.renderNotifStash, debounceMs: 5, log: { log: (...a) => said.push(a.join(' ')), warn: (...a) => said.push(a.join(' ')) }, now: () => Date.now(), dataDir });
+  const view = S.create({ activeSessions: sessions, getDeliver: () => deliver, getJobs: () => null, getGroups: () => null, broadcastSessions: () => { }, renderMsgStash: AR.renderMsgStash, renderNotifStash: JM_MODEL.renderNotifStash, debounceMs: 5, log: { log: (...a) => said.push(a.join(' ')), warn: (...a) => said.push(a.join(' ')) }, now: () => Date.now(), dataDir, writer });
   const goLive = (cid) => { live.add(cid); sessions.set('w-' + cid, { claudeSessionId: cid, backendSessionId: cid, mode: 'chat', backend: 'claude', name: 'live', _isStreaming: false }); };
-  return Object.assign(R, { deliver, view, posts, said, events, goLive, dataDir });
+  return Object.assign(R, { deliver, view, posts, said, events, goLive, dataDir, kill: () => { try { writer.stop(); } catch { } } });
 }
 const handOver3 = async (r, n) => { const cid = cidOf(n); for (let i = 0; i < 3; i++) r.deliver.stashFor(cid, { source: 'agent', kind: 'peer', fromName: 'a made-up peer', text: `a made-up original ${n}-${i}` }); r.goLive(cid); const h = await r.view.handOver('w-' + cid); if (!h || !h.ok) throw new Error('the hand-over did not post'); await r.deliver.whenStashOnDisk({ timeoutMs: 5000 }); /* U3b: its drain handed — landed before a placed refusal */ return { cid, frame: r.posts[r.posts.length - 1].text }; };
 
@@ -72,7 +73,7 @@ const SLOT_U5 = "    const stored = writeStashNow('msg-stash.json: a keyed slot'
 const COUNT_U5 = "if (r.filed) { senders++; if (r.stored === false) memOnly++; } }";
 const SAY_U5 = "      if (memOnly) say(`[wait-watch] the waiting entries filed this sweep: ${senders - memOnly} on disk, ${memOnly} in memory only (the list's write did not land) — none of them delivered yet`);\n";
 const FELL_U5 = "            const fa = fellAnswer.get(e), memOnly = !!(fa && fa.stored === false);   // U5 (r6989): the list's own answer to the fall\n";
-const RESTORE_U5 = "k += d.restoreStash(cid, copy, marked ? { keptBy: 'handover' } : {});";   // r7045 (1): kept only when the record's owed marks landed first
+const RESTORE_U5 = "k += d.restoreStash(cid, copy, handed ? { keptBy: 'handover-handed', first: file } : {});";   // r7045 (1): «on disk» only once the record's owed marks landed; r15056: handed here, so said as handed
 const FALLWHY_U5 = "            const fallWhy = memOnly ? (!retryHeld && !parkFailing ? notOnDiskWhy({ parkKeeps: true }) : fa.why) : null;\n";
 const ECHO_U5 = "until it reads${st && st.stored === false ? ` — in memory only, not on disk yet (${st.why || 'the list did not land it'})` : ''}`);";
 
@@ -139,7 +140,17 @@ console.log('L4 the restore\'s «unwritten» words on the hand-over road');
     return { found: !!u, kept: u && u.extra.kept, why: String((u && u.extra.why) || '') };
   };
   const l4 = await run(SH);
-  ok(l4.found && l4.kept === 'handover' && /the hand-over memory keeps them on disk, owed, until the list lands/.test(l4.why) && !/lost if VibeSpace restarts/.test(l4.why), `L4 THE RESTORE, THE LIST REFUSED: the «unwritten» event says kept («${l4.why.slice(0, 60)}…»), kept: ${l4.kept} — never «lost»`, l4);
+  ok(l4.found && l4.kept === 'handover-handed' && /the hand-over memory holds them too and is being written; they are lost only if VibeSpace ends before either lands/.test(l4.why) && !/lost if VibeSpace restarts|on disk/.test(l4.why), `L4 THE RESTORE, THE LIST REFUSED: the «unwritten» event says who holds them («${l4.why.slice(0, 100)}…»), kept: ${l4.kept}`, l4);
+  {   // a start's put-back: the record's owed marks came FROM the disk — «on disk» is true there
+    const r = rig(), { cid, frame } = await handOver3(r, 13);
+    FAIL.add(STASH); let r2 = null;
+    try {
+      r.view.restoreHandedOver(cid, frame, { kind: null }); const landed = await r.view.whenMemoryOnDisk({ timeoutMs: 5000 }); r.kill();
+      r2 = rig({ dir: r.dataDir }); for (let i = 0; i < 400 && !r2.events.some((x) => x.ev === 'unwritten'); i++) await sleep(5);
+      const u = r2.events.find((x) => x.ev === 'unwritten') || null, l4s = { landed, found: !!u, kept: u && u.extra.kept, why: String((u && u.extra.why) || ''), n: u && u.n };
+      ok(l4s.landed && l4s.found && l4s.kept === 'handover' && l4s.n === 3 && /the hand-over memory keeps them on disk, owed, until the list lands/.test(l4s.why), `L4 …A START's PUT-BACK, THE LIST STILL REFUSED: three owed by the record on disk — «${l4s.why.slice(0, 100)}…», kept: ${l4s.kept}`, l4s);
+    } finally { if (r2) r2.kill(); FAIL.delete(STASH); }
+  }
   PLANTS.clear();
   const l4x = await run(copyOf(SP, [[RESTORE_U5, MARK('L4') + "k += d.restoreStash(cid, copy);"]], 'the release restore words'));
   redIf((PLANTS.get('L4') || 0) > 0, `the copy's restore ran ${PLANTS.get('L4') || 0} time(s)`, l4x.found && !l4x.kept && /lost if VibeSpace restarts/.test(l4x.why), 'L4 RED CONTROL (the release\'s restore): «lost if VibeSpace restarts» — though the record keeps the originals on disk', l4x);
@@ -155,7 +166,7 @@ console.log('L4b both files refuse at the restore — «kept on disk» is never 
     return { found: !!u, kept: u && u.extra.kept, why: String((u && u.extra.why) || '') };
   };
   const l4b = await run(SH);
-  ok(l4b.found && !l4b.kept && /held in memory only: they are lost if VibeSpace restarts/.test(l4b.why) && !/keeps them on disk/.test(l4b.why), `L4b BOTH WRITES REFUSED (a full data folder): the record's owed marks did not land, so the «unwritten» event keeps the release's words («${l4b.why.slice(0, 70)}…») — never «kept on disk»`, l4b);
+  ok(l4b.found && l4b.kept === 'handover-handed' && /lost only if VibeSpace ends before either lands/.test(l4b.why) && !/on disk/.test(l4b.why), `L4b BOTH WRITES REFUSED (a full data folder): neither file holds them yet and the «unwritten» event says what that costs («…${l4b.why.slice(-64)}») — never «kept on disk»`, l4b);
   PLANTS.clear();
   const l4bx = await run(copyOf(SP, [[RESTORE_U5, MARK('L4b') + "k += d.restoreStash(cid, copy, { keptBy: 'handover' });"]], 'U5\'s first form: kept always'));
   redIf((PLANTS.get('L4b') || 0) > 0, `the copy's restore ran ${PLANTS.get('L4b') || 0} time(s)`, l4bx.kept === 'handover' && /keeps them on disk/.test(l4bx.why), 'L4b RED CONTROL (U5\'s first form: kept always): «the hand-over memory keeps them on disk» though neither file holds them', l4bx);

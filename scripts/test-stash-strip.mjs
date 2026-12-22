@@ -172,6 +172,8 @@ const CD = (() => {
 })();
 const { JobManager } = require(path.join(REPO, 'src/jobs.js'));
 const SH = require(path.join(REPO, 'src/server/stash-handover.js'));
+/** the hand-over memory's bytes ON DISK: its writes are HANDED to the store writer (B-574d), so what was handed lands before the read */
+const memOnDisk = (f) => { SWM.storeWriter().flushSync([f]); return fs.readFileSync(f, 'utf8'); };
 // lane owner-press-attended r2: the PRESS the strip's door mints for a person on its own page (src/write-origin.js pressOf)
 const PRESS = require(path.join(REPO, 'src/write-origin.js')).pressOf({ headers: { 'sec-fetch-site': 'same-origin' } });
 const { renderMsgStash } = require(path.join(REPO, 'src/agent-routes.js'));
@@ -794,7 +796,7 @@ console.log('②e verify r4: the cap under claim (both stores), the memory on di
   const frameText = R.frames[0].text;
   const memFile = path.join(R.dir, SH.DELIVERED_FILE);
   ok(gateOf(r.ok) && r.delivered === 6 && gateOf(fs.existsSync(memFile)) && JSON.parse(fs.readFileSync(memFile, 'utf8'))[r.id].text === frameText && JSON.parse(fs.readFileSync(memFile, 'utf8'))[r.id].msg.length === 5,
-    'a delivered hand-over\'s record (its exact frame text + both stores\' originals) is on disk at once, in data/' + SH.DELIVERED_FILE, { file: fs.existsSync(memFile) });
+    'a delivered hand-over\'s record (its exact frame text + both stores\' originals) is on disk when the hand-over answers, in data/' + SH.DELIVERED_FILE, { file: fs.existsSync(memFile) });
   R.deliver.flush(); R.jm.shutdown();
   const N = rig2({ dir: R.dir, boot: true, backend: 'codex', streaming: true, sidecar: { peerMessage: true, inputQueue: true, queueVerbs: ['remove', 'steer', 'steer-all'] }, inbox: false, dataDir: true });
   ok(N.view._delivered.size === 1 && N.deliver.releasedAtBoot.length === 0 && (N.jm.releasedAtBoot || []).length === 0, 'the next server reads the record back (nothing to release: the drain was on disk — the ideal boot, no duplicate)');
@@ -802,12 +804,12 @@ console.log('②e verify r4: the cap under claim (both stores), the memory on di
   const f = N.view.summaryFor(N.s);
   ok(gateOf(f) && f.count === 6 && f.items.map((i) => i.kind + ':' + i.n).join() === 'channel:5,job:1' && N.deliver.stashEntries(N.CID).filter((e) => /^lark-/.test(e.text)).length === 5 && N.jm.peekNotifs(N.CID).length === 1 && !N.deliver.stashEntries(N.CID).some((e) => /hand-over ho-/.test(e.text)),
     'the frame handed back AFTER the restart restores its 6 ORIGINALS, each as itself (was: "1 VibeSpace notice" — 400 chars of a 4 KB frame at the next injection, the job result gone from its store)', f);
-  ok(N.deliver.restoreFrame(N.CID, frameText) === 6 && JSON.parse(fs.readFileSync(memFile, 'utf8'))[r.id].restored === 6, 'a second echo (a Stop AND a queue removal) is handled by the persisted mark, never a copy');
+  ok(N.deliver.restoreFrame(N.CID, frameText) === 6 && JSON.parse(memOnDisk(memFile))[r.id].restored === 6, 'a second echo (a Stop AND a queue removal) is handled by the persisted mark, never a copy');
   // the TTL outlives a long turn; the count bounds the file
   ok(SH.DELIVERED_TTL_MS >= 12 * 60 * 60 * 1000 && SH.DELIVERED_MAX === 50, `the memory keeps a record for ${SH.DELIVERED_TTL_MS / 3600000} h (a queued frame is handed back any time before its turn ends — was 10 min) and at most ${SH.DELIVERED_MAX} records`);
   const M = rig2({ dataDir: true });
   for (let i = 0; i < 55; i++) { M.deliver.stashFor(M.CID, { source: 'agent', kind: 'peer', fromName: 'Ada', text: 'm' + i }); await M.view.handOver('w1'); }
-  ok(M.view._delivered.size === 50 && Object.keys(JSON.parse(fs.readFileSync(path.join(M.dir, SH.DELIVERED_FILE), 'utf8'))).length === 50, '55 hand-overs ⇒ 50 records in memory and on disk (the oldest forgotten)');
+  ok(M.view._delivered.size === 50 && Object.keys(JSON.parse(memOnDisk(path.join(M.dir, SH.DELIVERED_FILE)))).length === 50, '55 hand-overs ⇒ 50 records in memory and on disk (the oldest forgotten)');
 }
 {
   // ── THE BELT at the injection: a notification VibeSpace wrote is never cut to a 400-char LINE in silence ──
@@ -964,7 +966,7 @@ const ends = (ctx) => Array.from({ length: 6 }, (_, i) => ctx.includes(`END-${i}
   const memFile = path.join(dir, SH.DELIVERED_FILE);
   fs.writeFileSync(memFile, JSON.stringify({ 'ho-junk': { cid: 'c', text: 't', msg: [], jobs: [], at: 'yesterday' }, 'ho-old': { cid: 'c', text: 't', msg: [], jobs: [], at: Date.now() - 48 * 3600e3 }, 'ho-live': { cid: 'c', text: 't', msg: [{ text: 'x' }], jobs: [], at: Date.now() } }));
   const v1 = SH.create({ activeSessions: new Map(), getDeliver: () => null, getJobs: () => null, dataDir: dir, log: L });
-  ok([...v1._delivered.keys()].join() === 'ho-live' && Object.keys(JSON.parse(fs.readFileSync(memFile, 'utf8'))).join() === 'ho-live', 'load: a record with a junk instant is dropped (was: never older than the TTL\'s cut, it lived until the count bound), a 48 h one forgotten, the live one kept — and the file rewritten');
+  ok([...v1._delivered.keys()].join() === 'ho-live' && Object.keys(JSON.parse(memOnDisk(memFile))).join() === 'ho-live', 'load: a record with a junk instant is dropped (was: never older than the TTL\'s cut, it lived until the count bound), a 48 h one forgotten, the live one kept — and the file rewritten');
   const obj = {}; for (let i = 0; i < 50; i++) obj['ho-live-' + i] = { cid: 'c', text: 't' + i, msg: [{ text: 'x' }], jobs: [], at: Date.now() - 50 + i }; for (let i = 0; i < 5; i++) obj['ho-spent-' + i] = { cid: 'c', text: 's' + i, msg: [], jobs: [], at: Date.now(), restored: 2 }; obj['ho-new'] = { cid: 'c', text: 'n', msg: [], jobs: [], at: Date.now() };
   fs.writeFileSync(memFile, JSON.stringify(obj));
   const before = logs.length;
@@ -1892,9 +1894,9 @@ console.log('⑤ negative controls (patched scratch copies)');
     ok(gateOf(f9) && f9.count === 1 && f9.items[0].kind === 'notice' && R9.jm.peekNotifs(R9.CID).length === 0, 'CONTROL the restorer removed: the wrapper\'s ok:false frame is re-stashed as ONE notice — "1 notice" for four, the job result gone from its store (②c can go red)', f9);
   }
   // `held` dropped from the result: the toast hides the rest
-  const anchor10 = "      const out = { ok: true, id, delivered: tookMsg.length + tookJobs.length, held, lane";   // lane lg-store-writes (the census cure, finding 11): the answer is built once, then sent at the drain's landing
+  const anchor10 = "      const out = { ok: true, id, delivered: tookParked.length + tookStashed.length + tookJobs.length, held, lane";   // lane lg-store-writes (the census cure, finding 11): the answer is built once, then sent at the drain's landing
   if (!src.includes(anchor10)) throw new Error('mutation anchor missing: no-held');
-  const NoHeld = MUT.load('src/server/stash-handover.js', editAnchor(src, anchor10, "      const out = { ok: true, id, delivered: tookMsg.length + tookJobs.length, held: 0, lane", "src/server/stash-handover.js"), 'no-held');
+  const NoHeld = MUT.load('src/server/stash-handover.js', editAnchor(src, anchor10, "      const out = { ok: true, id, delivered: tookParked.length + tookStashed.length + tookJobs.length, held: 0, lane", "src/server/stash-handover.js"), 'no-held');
   {
     const R10 = rig2({ handoverModule: NoHeld });
     for (let i = 0; i < 9; i++) R10.deliver.stashFor(R10.CID, { source: 'channel', kind: 'notification', fromName: 'Channels · Lark', text: 'm' + i + ' ' + 'x'.repeat(1900) });
@@ -1995,9 +1997,9 @@ console.log('⑤ negative controls (patched scratch copies)');
     ok(verdictOf(mc.anyClaimed), `CONTROL the cap over the whole store: its \`evicted\` names a claimed entry (${JSON.stringify(mc.evicted.slice(0, 6))}) — a receipt the hand-over carries would read "not delivered" (②c can go red)`, mc);
   }
   // the delivered memory not persisted: the echo after a restart restores nothing — the frame is one notice
-  const anchor16 = "    try { fs.writeFileSync(file + '.tmp', JSON.stringify(Object.fromEntries(delivered))); fs.renameSync(file + '.tmp', file); }";
+  const anchor16 = "    SW().dirty(file, { name: 'stash-handover.write', produce: memProduce, onWritten: memWritten, mode: 0o600, rank: 0, urgent: true, answers: true });\n";   // B-574d: the memory's write is handed to the store writer
   if (!src.includes(anchor16)) throw new Error('mutation anchor missing: no-persist');
-  const NoPersist = MUT.load('src/server/stash-handover.js', editAnchor(src, anchor16, "    try { void file; }", "src/server/stash-handover.js"), 'no-persist');
+  const NoPersist = MUT.load('src/server/stash-handover.js', editAnchor(src, anchor16, "    void file;\n", "src/server/stash-handover.js"), 'no-persist');
   {
     const steerCaps = { peerMessage: true, inputQueue: true, queueVerbs: ['remove', 'steer', 'steer-all'] };
     const R16 = rig2({ backend: 'codex', streaming: true, sidecar: steerCaps, inbox: false, dataDir: true, handoverModule: NoPersist });

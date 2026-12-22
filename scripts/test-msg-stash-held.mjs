@@ -444,7 +444,7 @@ const RN = require(path.join(REPO, 'src/refresh-note.js'));
   };
   const g = await runR(SH);
   ok(g.queued === 1 && g.notOnDisk === 1 && g.after.length === 1 && /refresh note B/.test(g.after[0]), `the refresh note pressed while the list is unread: TAKEN and said (notOnDisk ${g.notOnDisk}); at the lift the newest stays, the older goes («${g.after.join(' | ')}»)`, g);
-  const r = await runR(M.load('src/server/stash-handover.js', anchored(SHSRC, "  { const d0 = getDeliver(); if (d0 && typeof d0.onStashLift === 'function') d0.onStashLift(() => keepNewestRefresh()); }\n", '', 'no-refresh-replace-at-lift'), 'no-refresh-replace-at-lift'));
+  const r = await runR(M.load('src/server/stash-handover.js', anchored(SHSRC, "  { const d0 = getDeliver(); if (d0 && typeof d0.onStashLift === 'function') d0.onStashLift(() => { takeOutDelivered(); keepNewestRefresh(); }); }\n", '', 'no-refresh-replace-at-lift'), 'no-refresh-replace-at-lift'));
   ok(r.after.length === 2 && /refresh note A/.test(r.after[0]), `RED: no replace at the lift — the stale note and the new one, the stale first (${r.after.length})`, r);
 }
 {
@@ -545,7 +545,7 @@ const RN = require(path.join(REPO, 'src/refresh-note.js'));
   };
   const g = await runW(CD);
   ok(g.whileHeld === false && g.afterFailed.onDisk === false && g.afterFailed.lands === 0 && !g.afterFailed.inFile && g.afterLanded.onDisk === true && g.afterLanded.insideTheWrite === 0 && g.afterLanded.lands === 1 && g.afterLanded.inFile && g.landsAfterSecond === 1, 'THE STASH\'s WORD: taken while held — not in the file; the lift\'s write FAILS — still not (no landing told); the next write LANDS — in the file, the landing told ONCE on the next turn (never inside the write; not again for a write after it)', g);
-  const r = await runW(M.load('src/server/conversation-deliver.js', anchored(SRC10, "    landingOwed = true;\n    if (err && err.code === 'EDROPPED') { runAfterWrite(); return; }", "    if (madeRefs) onDiskRefs = madeRefs; noteLanded();\n    landingOwed = true;\n    if (err && err.code === 'EDROPPED') { runAfterWrite(); return; }", 'failed-write-noted-as-landed'), 'failed-write-noted-as-landed'));
+  const r = await runW(M.load('src/server/conversation-deliver.js', anchored(SRC10, "    landingOwed = true;\n    if (err && err.code === 'EDROPPED') return;", "    if (madeRefs) onDiskRefs = madeRefs; noteLanded();\n    landingOwed = true;\n    if (err && err.code === 'EDROPPED') return;", 'failed-write-noted-as-landed'), 'failed-write-noted-as-landed'));
   ok(r.afterFailed.onDisk === true && !r.afterFailed.inFile, 'RED: a failed write noted as landed — the word says «in the file» over an entry in memory only', r);
 }
 {

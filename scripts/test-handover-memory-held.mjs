@@ -37,6 +37,7 @@ const mk = () => { const d = path.join(scratch('handover-memory-held'), 'd' + (+
 const CID = 'c0ffee00-0000-4000-8000-0000000000c9';
 const FIRST = 'the first hand-over\'s message', SECOND = 'the second hand-over\'s message', THIRD = 'the third hand-over\'s message';
 /** one life of the hub: the REAL deliver ladder and hand-over view, wired as server.js wires them (the frame restorer, the redactor) */
+const W0 = () => require(path.join(REPO, 'src/store-writer.js')).storeWriter();
 const rig = (dir, Mod = SH, jobs = null) => {
   const s = { name: 'Agent One', backend: 'claude', backendSessionId: CID, claudeSessionId: CID, mode: 'chat', _isStreaming: false, buffer: '', sockName: 'cw-w1', socketPath: path.join(dir, 'cw-w1') };
   const sessions = new Map([['w1', s]]);
@@ -52,10 +53,13 @@ const rig = (dir, Mod = SH, jobs = null) => {
   view = Mod.create({ activeSessions: sessions, getDeliver: () => deliver, getJobs: () => jm, broadcastSessions: () => { }, renderMsgStash, renderNotifStash, debounceMs: 10,
     log: { log: (...a) => logs.push(a.join(' ')), warn: (...a) => logs.push(a.join(' ')) }, dataDir: dir });
   deliver.registerFrameRestorer((c, t, m) => view.restoreHandedOver(c, t, m)); deliver.registerRedactor((m, sc) => view.redactDelivered(m, sc));   // server.js's two lines
-  const stop = () => { deliver.flush(); jm.shutdown?.(); view.close(); };   // r3772: the view's stop stops its hold too
+  const stop = () => { deliver.flush(); jm.shutdown?.(); view.close(); W0().flushSync([path.join(dir, SH.DELIVERED_FILE)]); };   // r3772: the view's stop stops its hold too; r15056: the memory is the store writer's — its last write lands as the hub's exit pass lands it
   return { deliver, jm, view, logs, stop };
 };
 const fileOf = (dir) => path.join(dir, SH.DELIVERED_FILE);
+/** the memory's writes are handed: a leg reads its file once they LANDED (a fact, bounded) */
+const landed = async (dir) => { const f = fileOf(dir); if (W0().pending(f)) await W0().durable(f, { timeoutMs: 5000 }); };
+const again = async (R, dir) => { const v = await R.view.memoryReadAgain(); await landed(dir); return v; };
 /** the first life: one hand-over delivered, its record on disk */
 async function firstLife(dir, Mod = SH) {
   const R = rig(dir, Mod);
@@ -83,11 +87,11 @@ console.log('§1 a hand-over memory that could not be read is HELD: nothing is w
   ok(seen === 1 && !!R.view.memoryHeld() && /could not be read/.test(R.view.memoryUnreadWords() || ''), 'HELD: the start\'s one read refused ⇒ the memory is held (its facts and words say so)', R.view.memoryHeld());
   ok(r2 && r2.ok && r3 && r3.ok && untouched, 'HELD: the next two hand-overs are delivered and NOTHING is written over the file (its bytes as they were)', { r2, r3, untouched });
   ok(R.logs.filter((l) => /kept in memory only until it reads/.test(l)).length === 1, 'HELD: TWO hand-overs while held, ONE journal line a hold says the records kept in memory only (a count, no words)', R.logs);
-  const lifted = await R.view.memoryReadAgain();
+  const lifted = await again(R, d);
   const j = readJson(fileOf(d)) || {};
   ok(lifted === true && !R.view.memoryHeld() && !!j[f.id] && !!j[r2.id] && !!j[r3.id] && Object.keys(j).indexOf(f.id) < Object.keys(j).indexOf(r2.id), 'LIFTED: every record on disk, the file\'s first, memory\'s after it', Object.keys(j));
   R.stop();
-  const NOHOLD = M.load('src/server/stash-handover.js', anchored(SRC, "    if (memHold && !memHold.writable('a write of the hand-over memory')) {   // HELD: never over a file that could not be read\n", '    if (false) {\n', 'persist-over-unread'), 'persist-over-unread');
+  const NOHOLD = M.load('src/server/stash-handover.js', anchored(anchored(SRC, "    if (memHold && !memHold.writable('a write of the hand-over memory')) {   // HELD: never over a file that could not be read\n", '    if (false) {\n', 'persist-over-unread'), "    if (memHeld()) throw Object.assign(new Error('stash-handover.json is held (its read failed) — nothing is written over it until it reads'), { code: 'EHELD' });\n", '', 'persist-over-unread, its bytes'), 'persist-over-unread');
   const dr = mk(); const fr = await firstLife(dr);
   const H = heldLife(dr, NOHOLD); H.R.deliver.stashFor(CID, { source: 'agent', kind: 'peer', fromName: 'Ada', text: SECOND }); await H.R.view.handOver('w1'); H.R.stop();
   ok(!(readJson(fileOf(dr)) || {})[fr.id], 'RED: a save that writes over the unread file ⇒ the first hand-over\'s record is gone (the release\'s loss)');
@@ -110,7 +114,7 @@ console.log('§3 THE ECHO while held: a frame naming a hand-over the memory cann
   const visible = R.deliver.stashEntries(CID).filter((e) => e && e.text === echo).length;
   const onDisk = ((readJson(path.join(d, 'msg-stash.json')) || {})[CID] || []).filter((e) => e && e.about && e.about.handover === f.id).length;
   ok(typeof echo === 'string' && n === 1 && visible === 0 && R.deliver.stashKeptCount(CID) === 1 && onDisk === 1, `HELD: the frame is kept in the stash as itself, on disk, marked — not handed out (kept ${R.deliver.stashKeptCount(CID)}, visible ${visible})`, { n, visible, onDisk });
-  await R.view.memoryReadAgain();
+  await again(R, d);
   const after = R.deliver.stashEntries(CID);
   ok(after.some((e) => e && e.text === FIRST && e.fromName === 'Ada') && !after.some((e) => e && e.about && e.about.handover) && R.deliver.stashKeptCount(CID) === 0, 'LIFTED: the hand-over\'s ORIGINAL is back as itself and the kept frame is gone', after.map((e) => e && e.text));
   ok(!!((readJson(fileOf(d)) || {})[f.id] || {}).restored, 'LIFTED: the record is marked restored (a second echo is never restored twice)');
@@ -135,7 +139,7 @@ console.log('§3b THE SAME FRAME ECHOED TWICE while held (a Stop AND a queue rem
     const { R } = heldLife(d, Mod);
     const n1 = R.deliver.restoreFrame(CID, echo, { kind: null }), n2 = R.deliver.restoreFrame(CID, echo, { kind: null });
     const kept = R.deliver.stashKeptCount(CID);
-    await R.view.memoryReadAgain();
+    await again(R, d);
     const after = R.deliver.stashEntries(CID);
     const out = { n1, n2, kept, firsts: after.filter((e) => e && e.text === FIRST).length, frames: after.filter((e) => e && e.text === echo).length };
     R.stop(); return out;
@@ -157,7 +161,7 @@ console.log('§3c A RESTORE THAT THROWS at the lift: (i) after its messages land
     const jobs = { peekNotifs: () => [], restoreNotifs: (c, js) => { calls++; if (!throwsOnce || calls === 1) throw new Error('the jobs store refused (placed)'); landedJobs += js.length; return js.length; }, afterNotifsLanded: () => { }, shutdown: () => { } };
     const { R } = heldLife(d, Mod, jobs);
     R.deliver.restoreFrame(CID, echo, { kind: null });
-    await R.view.memoryReadAgain(); await sleep(30);
+    await again(R, d); await sleep(30);
     const after = R.deliver.stashEntries(CID);
     const out = { frames: after.filter((e) => e && e.text === echo && !(e.about && e.about.handover)).length, firsts: after.filter((e) => e && e.text === FIRST).length, calls, landedJobs,
       said: R.logs.filter((l) => /1 kept frame whose originals could not all be restored/.test(l)).length, spentOnDisk: !!((readJson(fileOf(d)) || {})[f.id] || {}).restored };
@@ -165,7 +169,7 @@ console.log('§3c A RESTORE THAT THROWS at the lift: (i) after its messages land
   };
   const g = await run();
   ok(g.firsts === 1 && g.frames === 0 && g.calls === 2 && g.landedJobs === 1, `(i) the jobs store throws AFTER the messages landed: the message back ONCE (${g.firsts}), no frame handed out (${g.frames}), the job result OWED and put back once (${g.landedJobs})`, g);
-  const PROPAGATES = M.load('src/server/stash-handover.js', anchored(SRC, "      try { k += jm.restoreNotifs(cid, rec.jobs); }\n      catch (e) { if (!(k > 0)) throw e; jobsThrew = e; rec.jobsOwed = true; }\n", "      k += jm.restoreNotifs(cid, rec.jobs);\n", 'restore-throws-whole'), 'restore-throws-whole');
+  const PROPAGATES = M.load('src/server/stash-handover.js', anchored(SRC, "      try { k += jm.restoreNotifs(cid, rec.jobs); }\n      catch (e) { if (!(k > 0)) { unmark(); throw e; } jobsThrew = e; }\n", "      k += jm.restoreNotifs(cid, rec.jobs);\n", 'restore-throws-whole'), 'restore-throws-whole');
   const r1 = await run(PROPAGATES);
   ok(r1.firsts === 1 && r1.frames === 1, `RED: the follow's first form (a throw after the messages landed reaches the caller) — the message back AND the frame handed out: the same message twice (${r1.firsts} + ${r1.frames})`, r1);
   const n = await run(SH, { msg: false, throwsOnce: false });
@@ -181,7 +185,7 @@ console.log('§3e THE DOUBLE ECHO IN THE TWO ORDERS NOT YET LEGGED (r3995): one 
     const d = mk(); const f = await firstLife(d); const echo = echoOf(d, f.id);
     const { R } = heldLife(d, Mod);
     R.deliver.restoreFrame(CID, echo, { kind: null });
-    await R.view.memoryReadAgain();
+    await again(R, d);
     const n2 = R.deliver.restoreFrame(CID, echo, { kind: null });
     if (!n2) R.deliver.stashFor(CID, { source: 'agent', kind: 'notification', fromName: 'VibeSpace notices', text: echo });   // as the two stdout consumers do with a 0: the frame stashed as itself
     const after = R.deliver.stashEntries(CID);
@@ -197,7 +201,7 @@ console.log('§3e THE DOUBLE ECHO IN THE TWO ORDERS NOT YET LEGGED (r3995): one 
     const a = rig(d); a.deliver.restoreFrame(CID, echo, { kind: null }); a.stop();   // an EARLIER LIFE: read, restored, written
     const { R } = heldLife(d, Mod);
     R.deliver.restoreFrame(CID, echo, { kind: null });   // echoed again while this life's memory is unread: kept
-    await R.view.memoryReadAgain();
+    await again(R, d);
     const after = R.deliver.stashEntries(CID);
     const out = { firsts: after.filter((e) => e && e.text === FIRST).length, frames: after.filter((e) => e && e.text === echo).length };
     R.stop(); return out;
@@ -216,7 +220,7 @@ console.log('§3d A FRAME FOR A HAND-OVER THE MEMORY DOES NOT KNOW, even after t
     const other = echoOf(d, f.id).split(f.id).join('ho-unknown-1');
     const { R } = heldLife(d, Mod);
     const n = R.deliver.restoreFrame(CID, other, { kind: null, fromName: LABEL });
-    await R.view.memoryReadAgain();
+    await again(R, d);
     const seen = R.deliver.stashEntries(CID).filter((e) => e && e.text === other);
     const disk = ((readJson(path.join(d, 'msg-stash.json')) || {})[CID] || []).filter((e) => e && e.text === other);
     const out = { n, seen: seen.length, label: seen[0] && seen[0].fromName, marks: seen.filter((e) => e.about && e.about.handover).length, disk: disk.length, diskMarks: disk.filter((e) => e.about && e.about.handover).length };
@@ -265,12 +269,12 @@ console.log('§5 a clear made while held reaches the file\'s record at the lift'
   ok(fs.readFileSync(fileOf(d), 'utf8').includes(FIRST), 'CONTROL: the record on disk carries the words before any clear');
   const { R } = heldLife(d);
   R.view.redactDelivered(match, {});
-  await R.view.memoryReadAgain();
+  await again(R, d);
   ok(!fs.readFileSync(fileOf(d), 'utf8').includes(FIRST), 'a clear made while held: at the lift the file\'s record carries none of its words');
   R.stop();
   const NOCLEAR = M.load('src/server/stash-handover.js', anchored(SRC, '      clearsHeld.push({ match, scope });\n', '', 'clear-not-kept'), 'clear-not-kept');
   const dr = mk(); await firstLife(dr);
-  const H = heldLife(dr, NOCLEAR); H.R.view.redactDelivered(match, {}); await H.R.view.memoryReadAgain();
+  const H = heldLife(dr, NOCLEAR); H.R.view.redactDelivered(match, {}); await again(H.R, dr);
   ok(fs.readFileSync(fileOf(dr), 'utf8').includes(FIRST), 'RED: a clear not kept for the lift ⇒ the file\'s record keeps the cleared words');
   H.R.stop();
 }
@@ -285,7 +289,7 @@ console.log('§6 a put-back of job notifications the last process left in the fi
   const { R } = heldLife(d, SH, jobs);
   await sleep(60);
   const whileHeld = calls.length;
-  await R.view.memoryReadAgain();
+  await again(R, d);
   const put = await waitFor(() => calls.length === 1);
   ok(whileHeld === 0 && put && calls[0][0] === CID && calls[0][1] === 1, `the file's put-back: nothing while held (${whileHeld}), put back ONCE at the lift`, calls);
   R.stop();
@@ -301,7 +305,7 @@ console.log('§6b the lift puts back ONLY the file\'s put-backs — never memory
     const { R } = heldLife(d, Mod, jobs);
     // a record memory made while held whose put-back has not landed (its landing never came in this life)
     R.view._delivered.set('ho-x-2', { cid: CID, msg: [], jobs: [{ jobId: 'jb-mem1', jobName: 'mine', text: 'a result memory keeps', at: 6 }], jobsOwed: true, at: Date.now(), text: 'a frame (hand-over ho-x-2)' });
-    await R.view.memoryReadAgain();
+    await again(R, d);
     await waitFor(() => calls.length >= 1); await sleep(80);
     R.stop(); return calls;
   };
@@ -348,7 +352,7 @@ console.log('§9 THE STOP STOPS THE HOLD: after close() no read again, no lift, 
     const { R } = heldLife(d, Mod);
     R.deliver.stashFor(CID, { source: 'agent', kind: 'peer', fromName: 'Ada', text: SECOND }); await R.view.handOver('w1');
     R.view.close();
-    const lifted = await R.view.memoryReadAgain();
+    const lifted = await again(R, d);
     const out = { lifted, untouched: fs.readFileSync(fileOf(d), 'utf8') === f.bytes };
     R.stop(); return out;
   };

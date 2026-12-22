@@ -979,12 +979,16 @@ await (async () => {
   const ho = await view.handOver('w1', { pressed: PRESS });
   const memFile = path.join(R.dir, 'stash-handover.json');
   const mem = () => { try { return JSON.parse(fs.readFileSync(memFile, 'utf-8')); } catch { return {}; } };
+  // B-574d (主开发 r15056): the memory is the store writer's — a leg reads its file once what was handed LANDED (a fact, bounded)
+  const memDown = async (f) => { const W = require(path.join(REPO, 'src/store-writer.js')).storeWriter(); if (W.pending(f)) await W.durable(f, { timeoutMs: 5000 }); };
   // THE CENSUS CURE (主开发 19:44Z, the last hunt's finding 11): the drained job notices are NOT on disk (the held writer) ⇒ the hand-over's
-  // reply says so (finishes-on-landing, after its bound) and its record of delivery is NOT written yet — never «delivered» over a drain
-  // a kill would undo (the next start would hand the same notices over again)
+  // reply says so (finishes-on-landing, after its bound) — never «delivered» over a drain a kill would undo. Since r15056 its RECORD OF
+  // DELIVERY is on disk first (it was written at that landing): a kill now leaves the claimed notices in their file and the record beside
+  // them, and the next start takes them out (test-delivery-record D7)
   const memAtReply = mem();
-  ok(gateOf(ho.ok) && ho.notOnDisk === true && ho.code === 'finishes-on-landing' && Object.keys(memAtReply).length === 0, 'FINDING 11: a hand-over whose drained job notices are not on disk says finishes-on-landing, and its record of delivery waits for their landing', { ho, memAtReply });
+  ok(gateOf(ho.ok) && ho.notOnDisk === true && ho.code === 'finishes-on-landing' && Object.keys(memAtReply).length === 1 && (Object.values(memAtReply)[0].jobs || []).length === 1, 'FINDING 11: a hand-over whose drained job notices are not on disk says finishes-on-landing — its record of delivery, naming them, is on disk already', { ho, memAtReply });
   const back = view.restoreHandedOver(R.cid, R.posts[R.posts.length - 1], { kind: 'notification' });
+  await memDown(memFile);
   const rec0 = Object.values(mem())[0] || {};
   ok(gateOf(ho.ok) && back === 1 && jm.peekNotifs(R.cid).length === 1 && rec0.jobsOwed === true && (rec0.jobs || []).length === 1,
     '(must 1) a hand-over\'s frame that comes back: its job notification is back in the jobs store AND the hand-over memory keeps its copy (jobsOwed, on disk) while the put-back is not on disk', { ho, back, rec0 });
@@ -998,8 +1002,9 @@ await (async () => {
   SH.create({ activeSessions: R.sessions, getDeliver: () => R.deliver, getJobs: () => jm2, broadcastSessions: () => { }, renderMsgStash, renderNotifStash: JM_MODEL.renderNotifStash, debounceMs: 5, dataDir: R.dir, log: { log() { }, warn() { } } });
   await sleep(30);
   ok(atStart === 1 && jm2.peekNotifs(R.cid).length === 1, '(must 1) a START puts the copy still held back into the jobs store — and a second start never twice (the same job at the same instant)', { atStart, again: jm2.peekNotifs(R.cid).length });
+  await memDown(memFile);
   const owedBeforeLanding = !!(Object.values(mem())[0] || {}).jobsOwed;
-  H2.land();
+  H2.land(); await memDown(memFile);
   const rec1 = Object.values(mem())[0] || {};
   ok(gateOf(owedBeforeLanding) && !rec1.jobsOwed && (rec1.jobs || []).length === 0, '(must 1) …and the copy is dropped only when the put-back LANDS — the new engine\'s (the dead one\'s writer never lands after the kill)', { owedBeforeLanding, rec1 });
   // the moved2 cure 3: its RED control — a copy of the hand-over that drops its kept copy at once (anchored)
@@ -1013,6 +1018,7 @@ await (async () => {
     Rx.setAnswer(async () => ({ ok: true, phase: 'written' }));
     await viewx.handOver('w1', { pressed: PRESS });
     viewx.restoreHandedOver(Rx.cid, Rx.posts[Rx.posts.length - 1], { kind: 'notification' });
+    await memDown(path.join(Rx.dir, 'stash-handover.json'));
     let recx = {}; try { recx = Object.values(JSON.parse(fs.readFileSync(path.join(Rx.dir, 'stash-handover.json'), 'utf-8')))[0] || {}; } catch { }
     ok(!recx.jobsOwed && (recx.jobs || []).length === 0, '(must 1) CONTROL (a copy that drops the kept copy at the put-back): the copy is GONE while the put-back is not on disk — a kill now loses the job notifications (red)', recx);
   }
@@ -1039,14 +1045,14 @@ await (async () => {
       Rh.setAnswer(async () => ({ ok: true, phase: 'written' }));
       const hoh = await vh.handOver('w1', { pressed: PRESS });
       const backh = vh.restoreHandedOver(Rh.cid, Rh.posts[Rh.posts.length - 1], { kind: 'notification' });
-      const memh = () => { try { return Object.values(JSON.parse(fs.readFileSync(path.join(Rh.dir, 'stash-handover.json'), 'utf-8')))[0] || {}; } catch { return {}; } };
+      const memh = async () => { const f = path.join(Rh.dir, 'stash-handover.json'); await memDown(f); try { return Object.values(JSON.parse(fs.readFileSync(f, 'utf-8')))[0] || {}; } catch { return {}; } };
       Wh.land(); await sleep(10);   // the writer lands all it owes — nothing for the held file
-      const held = memh();
+      const held = await memh();
       fs.writeFileSync(jh.notifsFile, '{}');   // the storage answers again
       await jh._notifsRetry();   // the read again lifts the hold; its own save is owed
-      const lifted = { unread: !!jh._notifsUnread, rec: memh() };
+      const lifted = { unread: !!jh._notifsUnread, rec: await memh() };
       Wh.land(); await sleep(10);
-      const landed = memh();
+      const landed = await memh();
       clearTimeout(jh._notifsT); jh._notifsT = null;
       return { hoOk: !!(hoh && hoh.ok), backh, heldOwed: held.jobsOwed === true && (held.jobs || []).length === 1, liftedOwed: !lifted.unread && lifted.rec.jobsOwed === true, landedDropped: !landed.jobsOwed && (landed.jobs || []).length === 0 };
     };
@@ -1094,17 +1100,17 @@ await (async () => {
     const twc = await twiceScene(JCX, 'held-drain-nocid-red');
     ok(twc.took === 1 && gateOf(twc.lifted) && twc.sub === 0, 'CONTROL (the conversation dropped from the identity, in a copy): the SUBSCRIBER\'s copy is taken out at the lift — never told, nothing said (red)', twc);
   }
-  {   // FINDING 11's RED (anchored): a copy of the hand-over that does not hold — «delivered» and the record of delivery at once, over a drain not on disk
+  {   // FINDING 11's RED (anchored): a copy of the hand-over that does not hold — «delivered» at once, over a drain not on disk
     const SHSRC11 = fs.readFileSync(path.join(REPO, 'src/server/stash-handover.js'), 'utf-8');
     const HOLD_A = "      if (tookJobs.length && tookJobs.landed === false && typeof jm.whenNotifsLanded === 'function') {";
-    const SH11 = mutantCopies('ntr-ho-nohold', REPO).load('src/server/stash-handover.js', anchored(SHSRC11, HOLD_A, "      if (false) {   // MUTANT: the reply and the record before the drain lands", 'the hand-over holds behind the drain'), 'ho-no-hold');
+    const SH11 = mutantCopies('ntr-ho-nohold', REPO).load('src/server/stash-handover.js', anchored(SHSRC11, HOLD_A, "      if (false) {   // MUTANT: the reply before the drain lands", 'the hand-over holds behind the drain'), 'ho-no-hold');
     const R11 = rig('ride-handover-nohold'), H11 = heldWriter(), { jm: jm11, job: job11 } = mkJm({ JobManager }, R11, H11.W);
     const v11 = SH11.create({ handoverLandMs: 30, activeSessions: R11.sessions, getDeliver: () => R11.deliver, getJobs: () => jm11, broadcastSessions: () => { }, renderMsgStash, renderNotifStash: JM_MODEL.renderNotifStash, debounceMs: 5, dataDir: R11.dir, log: { log() { }, warn() { } } });
     jm11._stashNotif(R11.cid, job11, { what: 'a kept result' }, 'not reachable', { held: { kind: 'not-reachable' } });
     R11.setAnswer(async () => ({ ok: true, phase: 'written' }));
     const ho11 = await v11.handOver('w1', { pressed: PRESS });
     let m11 = {}; try { m11 = JSON.parse(fs.readFileSync(path.join(R11.dir, 'stash-handover.json'), 'utf-8')); } catch { }
-    ok(gateOf(ho11.ok) && !ho11.notOnDisk && Object.keys(m11).length === 1, 'CONTROL FINDING 11 (a copy that does not hold): «delivered» and the record written at once while the drain is not on disk — red', { ho11, m11: Object.keys(m11).length });
+    ok(gateOf(ho11.ok) && !ho11.notOnDisk && Object.keys(m11).length === 1, 'CONTROL FINDING 11 (a copy that does not hold): «delivered» at once while the drain is not on disk — red', { ho11, m11: Object.keys(m11).length });
   }
 })();
 
@@ -2147,7 +2153,7 @@ section('\n§B-6721 a notice stashed while its conversation was not running: For
   {
     const f = await floorRun(SH);
     ok(f.posts === 1 && verdictOf(f.stamped), '(a) …the engine\'s 30 s floor counts the hand-over (stamped AT it, as a post of its own)', JSON.stringify(f));
-    const SHnoStamp = MB.load('src/server/stash-handover.js', anchored(SHSRC, "      if (tookJobs.length && jm && typeof jm.noteHandedOver === 'function') { try { jm.noteHandedOver(cid, frame); } catch { } }   // B-6721: the engine's 30 s floor counts this delivery\n", '', 'B-6721: the floor not stamped'), 'sh-nostamp');
+    const SHnoStamp = MB.load('src/server/stash-handover.js', anchored(SHSRC, "      if (rec.jobs.length && jm && typeof jm.noteHandedOver === 'function') { try { jm.noteHandedOver(cid, frame); } catch { } }   // B-6721: the engine's 30 s floor counts this delivery (from the post, not from the record's landing)\n", '', 'B-6721: the floor not stamped'), 'sh-nostamp');
     const fr = await floorRun(SHnoStamp);
     ok(fr.posts === 1 && !fr.stamped, 'RED control: without the stamp the floor still reads the ATTEMPT\'s older stamp (two billed posts could land inside 30 s)', JSON.stringify(fr));
   }

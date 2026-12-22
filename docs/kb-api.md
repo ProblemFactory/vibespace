@@ -1451,7 +1451,10 @@ and restored at boot.
   message restores nothing).
   **Verify r4:** the delivered-hand-over memory the restore reads is on disk
   (`data/stash-handover.json`, 24 h, ≤ 50 records) — a restart between the
-  delivery and the wrapper's echo restores the originals too; the echo's own
+  delivery and the wrapper's echo restores the originals too, and a restart after the record landed does not
+  tell what it names again (B-574d U6; the few cases where it may — a claim
+  that never landed, a notice taken from the retry park, a second hard kill
+  during a start — are listed in kb-file-structure «U6»); the echo's own
   `kind` is judged (a `peer` frame never restores); `delivered` on the result
   counts every claimed entry (the cap no longer evicts a claimed one).
 - `POST /api/sessions/:id/stash/dropped-seen` (B-ea39's leftover, 主开发 r10175 (3) / r10645 — a PERSON's page only: every bearer → **403 `agent_forbidden`**; no press is minted: it starts no turn and spends nothing) → `{ok, cleared}` — the person opened the strip's Details (or Details was open, the strip in front of a person — drawn, the page visible and focused — when a drop arrived; elsewhere Details closes and the person's press marks it): the count of the notices the 30-entry cap dropped for this conversation leaves the strip; the agent's own line, if not yet told, stays. 404 `no_session`. A failed clear is said on the page (a toast), never silent.

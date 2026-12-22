@@ -278,11 +278,6 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
     if (isHeld()) return `taken, not on disk: ${cause} — ${many ? 'they are' : 'this one is'} lost if VibeSpace restarts before that list reads again (unless that conversation's next turn takes ${many ? 'them' : 'it'} first)`;
     return `${cause} — held in memory only: ${many ? 'they are' : 'it is'} lost if VibeSpace restarts before that conversation's next turn`;
   };
-  // B-574d U3a (主开发 r6915): ONE STORAGE HOLD A TICK — a step that must not write in the same loop turn as the list (the hand-over record's
-  // retry while the list's own write fails too) runs ONE TURN AFTER the list's next write attempt, landed or not (a timer of 0: the next turn)
-  const afterWriteWaiters = [];
-  const afterStashWrite = (fn) => { if (typeof fn === 'function') afterWriteWaiters.push(fn); };
-  const runAfterWrite = () => { if (!afterWriteWaiters.length) return; const ws = afterWriteWaiters.splice(0); setTimeout(() => { for (const fn of ws) { try { fn(); } catch (err) { log('[deliver] a step after the list\'s write threw:', err && err.message); } } }, 0); };
   // B-574d U3b (lane lg-store-writes, 主开发 r7856 / r7888) — THE LIST IS ONE STORE OF THE STORE WRITER, ON EVERY ROAD ('msg-stash.write', on
   // the writer's ANSWER LANE). The drain, a claim and its release, the gate and the owed notice are HANDED (urgent: the list's next
   // write; the loop never waits); the doors that answer «stored» at once (stashFor, stashSlot, restoreStash, the lift, the start's release,
@@ -325,11 +320,10 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
    *  owed: the writer writes it again on its own clock (an empty queue too: a stale file would re-deliver at boot) */
   const stashWritten = (ok, err) => {
     stashInFlight = false;   // r8169 (4): the write in flight answered (landed, or failed)
-    if (ok) { lastWriteError = null; if (madeRefs) onDiskRefs = madeRefs; noteLanded(); runAfterWrite(); return; }
+    if (ok) { lastWriteError = null; if (madeRefs) onDiskRefs = madeRefs; noteLanded(); return; }
     landingOwed = true;
-    if (err && err.code === 'EDROPPED') { runAfterWrite(); return; }   // r12547 F1 (主开发 r12594 (B)): a write the WRITER DROPPED (EDROPPED: not posted, or its thread lost) is written again by itself — owed, never «could not be saved to disk» (no last error)
+    if (err && err.code === 'EDROPPED') return;   // r12547 F1 (主开发 r12594 (B)): a write the WRITER DROPPED (EDROPPED: not posted, or its thread lost) is written again by itself — owed, never «could not be saved to disk» (no last error)
     if (!(err && err.code === 'EHELD')) { lastWriteError = { at: Date.now(), message: String((err && (err.message || err.code)) || err).slice(0, 240), code: (err && err.code) || null }; log('[deliver] stash persist failed:', (err && (err.code || err.name)) || 'an error'); }   // the thread's answer carries its code alone; r14791 (C): the journal hears its code, else its name — the message (bounded) stays for the person's words (notOnDiskWhy, stashHealth)
-    runAfterWrite();   // U3a: a step waiting on the list's attempt runs one turn after it, landed or not
   };
   /** HANDED: the list's next write (urgent, no debounce) — the loop never waits. → false while HELD (memory keeps it; the lift writes) */
   function handStash() {   // a declaration: the timed-store census reads its site by name (test-architecture §72)
@@ -338,11 +332,16 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
     return true;
   }
   /** A DOOR THAT ANSWERS «stored» AT ONCE: handed, then the writer's synchronous flush of the list on its answer lane (bounded). → landed
-   *  now; not landed at the bound (its write still in flight) = owed: it lands by itself, and its landing tells the listeners */
-  const writeStashNow = (waitedBy = 'msg-stash.json: a door that answers at once') => {
-    if (!handStash()) return false;
+   *  now; not landed at the bound (its write still in flight) = owed: it lands by itself, and its landing tells the listeners.
+   *  `first`: another file whose owed write goes BEFORE the list's (B-574d, a restore: the hand-over memory's mark), under the same one bound
+   *  and in a pass of its own — a pass that names both waits for the list's write in flight first, however long that one hangs */
+  const writeStashNow = (waitedBy = 'msg-stash.json: a door that answers at once', { first = null } = {}) => {
     let r = null;
-    try { r = SW().flushSync([stashFile], { waitedBy }); } catch (e) { stashWritten(false, e); return false; }
+    for (const f of first ? [first, stashFile] : [stashFile]) {
+      if (f === stashFile && !handStash()) return false;
+      try { r = SW().flushSync([f], { waitedBy, ...(r ? { budgetMs: Math.max(1, (r.budgetMs - r.ms) || 1) } : {}) }); }
+      catch (e) { if (f !== stashFile) continue; stashWritten(false, e); return false; }
+    }
     const left = r && !r.deferred ? (r.left || []).find((x) => x.file === stashFile) : null;
     const landed = !!r && !r.deferred && !left;
     // r8169 (4) / r8176 (2): NOT LANDED AT THE BOUND ≠ FAILED — named POSITIVELY: its write still held by the storage (in flight, on a
@@ -615,6 +614,12 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
     emitStash('drained', cid, q);
     return q;
   }
+  /** B-574d: the entries a record of delivery names, by their own ids — out of the queue whatever the gate would keep (they were handed over
+   *  already), never one a hand-over holds now → what left */
+  function takeTold(cid, sids) {
+    const told = (stash[cid] || []).filter((e) => e && !e.ho && e.sid && sids.has(e.sid));
+    return told.length ? drainStash(cid, new Set(told)) : [];
+  }
   /** the conversations holding an entry in `slot`, or a set it handed (the watch asks them when their set empties) */
   const slotHolders = (slot) => [...new Set([...Object.keys(stash).filter((cid) => isConvName(cid) && Array.isArray(stash[cid]) && stash[cid].some((e) => e && e.slot === slot)), ...Object.keys(slots).filter((cid) => slots[cid] && slots[cid][slot])])];
   /** a keyed slot's entry that went out: its set is the one it HANDED (written with the drain's own stash write) */
@@ -651,7 +656,7 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
   /** Put drained entries BACK, each as itself (the hand-over's frame came back undelivered — verify r2: the codex
    *  wrapper's `peer_message_result ok:false` used to re-stash the ONE combined text as ONE notice; 5 became 1 and the
    *  job results left their own store for good). Order by ts, NO cap (verify r4, below), one change signal. */
-  function restoreStash(cid, entries, { keptBy = null } = {}) {   // U5: keptBy 'handover' — the hand-over memory keeps the originals owed (U1)
+  function restoreStash(cid, entries, { keptBy = null, first = null } = {}) {   // U5: keptBy 'handover' — the hand-over memory keeps the originals owed ON DISK (U1: a start's put-back); 'handover-handed' — it holds them too, its own write handed (B-574d: a frame just handed back) and waited for here, before the list's (`first`)
     const mine = (Array.isArray(entries) ? entries : []).filter((e) => e && typeof e === 'object');
     if (!cid || !mine.length) return 0;
     const q = stash[cid] || (stash[cid] = []);
@@ -664,12 +669,13 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
     // NO cap here (verify r4): the restored entries are the OLDEST, so trimming would evict exactly what came back
     // while answering "restored". They wait as if the hand-over had never happened; the next arrival's cap applies.
     if (q.length > STASH_CAP) log(`[deliver] ${cid}: ${q.length} entries wait after a restore (cap ${STASH_CAP}) — the oldest fall off with the next arrivals`);
-    const stored = writeStashNow('msg-stash.json: a restore');   // a restore answers «stored» at once (U5): the answer lane's synchronous flush
+    const stored = writeStashNow('msg-stash.json: a restore', { first });   // a restore answers «stored» at once (U5): the answer lane's synchronous flush
     stashChanged(cid);
     // a ref'd entry back in the queue is WAITING again (the .195 merge, withdraw's checklist ⑤): without `stashed` its
     // producer's card kept "handed" over a receipt the agent never got; no `evicted` — a restore never trims (jump r4)
     emitStash('stashed', cid, mine);
-    if (!stored) { const taken = isHeld(); if (taken) for (let i = 0; i < mine.length; i++) noteMemOnly(); emitStash('unwritten', cid, mine, { ...(keptBy === 'handover' ? { kept: 'handover' } : {}), why: keptBy === 'handover' ? 'not in the list\'s file yet — the hand-over memory keeps them on disk, owed, until the list lands (a restart does not lose them: the next start puts them back)' : notOnDiskWhy({ many: true }), ...(taken ? { taken: true } : {}) }); }   // r3919 (should): while held, the hold's own words and count
+    const keptWhy = { handover: 'not in the list\'s file yet — the hand-over memory keeps them on disk, owed, until the list lands (a restart does not lose them: the next start puts them back)', 'handover-handed': 'not in the list\'s file yet — the hand-over memory holds them too and is being written; they are lost only if VibeSpace ends before either lands' }[keptBy] || null;
+    if (!stored) { const taken = isHeld(); if (taken) for (let i = 0; i < mine.length; i++) noteMemOnly(); emitStash('unwritten', cid, mine, { ...(keptWhy ? { kept: keptBy } : {}), why: keptWhy || notOnDiskWhy({ many: true }),...(taken ? { taken: true } : {}) }); }   // r3919 (should): while held, the hold's own words and count
     return mine.length;
   }
   // A FRAME THAT CAME BACK (verify r2): the two stdout consumers re-stash a delivered frame the wrapper could not run.
@@ -3281,6 +3287,7 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
   return {
     retryHeldState: () => (retryHeld ? { ...retryHeld } : null), _retryReading: () => retryReading,   // B-f276's remainder: the park held unread (a copy), its read again in flight
     deliverToConversation, jumpVerdict, peerReachable, liveForWake, unreachableOf, machineAwayOf, machineNameOf: (hid) => { const h = pairingOf(hid).host; return String((h && (h.name || h.id)) || hid || '').slice(0, 80); }, pairingOf: (hid) => pairingOf(hid).reply, stashFor, stashSlot, slotHolders, drainStash, stashCount, stashPeek, stashHealth, onStash,   // stashPeek: COPIES (the engine's boot reconcile); stashHealth: is the file current (withdraw r5); onStash: the ref'd entries' events (stashed / drained / evicted / unwritten)
+    takeTold,   // B-574d: what a record of delivery names leaves the list at a start
     droppedOf, takeDroppedAgent, seenDropped,   // r10175 (3): the drops at the cap — the agent's line, the person's count
     noteLoadGone,   // r13238 (2): a Codex load that ENDED without landing (its cause; the session's end on each road) — its frames' entries given back now
     noteLoadLanded,   // r13019 / r13025: a Codex resume landed (codex-events' «loaded» record, with ITS session) — the frames that session's load held count their settle bound from now
@@ -3290,7 +3297,7 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
     stashTornActed: (cid) => tornActed.has(cid),
     onStashLift: (fn) => { if (typeof fn !== 'function') return () => { }; liftListeners.add(fn); return () => liftListeners.delete(fn); },
     // r3988 (A): the stash's own word that an entry is IN THE FILE (the last write that landed held it), and who hears a write land after none did
-    stashOnDisk, whenStashLanded, whenStashOnDisk, whenRetryOnDisk, afterStashWrite, onStashLanded: (fn) => { if (typeof fn !== 'function') return () => { }; landListeners.add(fn); return () => landListeners.delete(fn); }, capUnclaimed, redactStash, registerRedactor, registerStashJudge,   // stashEntries: the SAME objects; claimStash / claimedCount: the hand-over's claim (a full drain leaves a claimed entry in place; the `ho` stamp is on disk); restoreStash / restoreFrame: a frame that came back is its original entries
+    stashOnDisk, whenStashLanded, whenStashOnDisk, whenRetryOnDisk, onStashLanded: (fn) => { if (typeof fn !== 'function') return () => { }; landListeners.add(fn); return () => landListeners.delete(fn); }, capUnclaimed, redactStash, registerRedactor, registerStashJudge,   // stashEntries: the SAME objects; claimStash / claimedCount: the hand-over's claim (a full drain leaves a claimed entry in place; the `ho` stamp is on disk); restoreStash / restoreFrame: a frame that came back is its original entries
     registerStashGate,   // verify r3 (lane channel-threads): a producer re-asks, at every read, whether an entry's `about` still reaches its conversation
     settleRpcDelivery,   // the wrapper's own peer_message_result settles a predicted-free steer
     // lane queued-is-not-woke (law 1): the wrapper's queue and turn edges, and a queued frame handed back — read off its records

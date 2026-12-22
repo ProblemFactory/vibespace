@@ -806,16 +806,17 @@ class JobManager {
    *  null once they are read. A caller that names a job by its id says this, never «a job this VibeSpace does not hold» */
   heldReason() { return this._lockHold ? 'its lock could not be read' : this._lockLanding ? 'its lock is not on disk yet' : this._unread && this._unread.store ? (this._unread.store.early ? (this.initError ? `jobs engine down: ${this.initError}` : 'its records are not read yet') : 'its records could not be read') : null; }
   /** r5680: `fn` once this engine's records are read: now when they are, else at the lift of what holds them (the lock's, the
-   *  records'), once; never in an engine that ended */
-  afterRead(fn) {
+   *  records'), once; never in an engine that ended. `notices`: and once the waiting notices' own file is read too (B-574d) */
+  afterRead(fn, { notices = false } = {}) {
     if (typeof fn !== 'function') return false;
-    if (!this.heldReason()) { fn(); return true; }
-    (this._afterRead || (this._afterRead = [])).push(fn); return false;
+    if (!this.heldReason() && !(notices && this._notifsUnread)) { fn(); return true; }
+    (this._afterRead || (this._afterRead = [])).push({ fn, notices }); return false;
   }
   _flushAfterRead() {
     if (this._unreadStopped || this.heldReason() || !this._afterRead || !this._afterRead.length) return;
-    const fns = this._afterRead; this._afterRead = [];
-    for (const fn of fns) { try { fn(); } catch (e) { this.d.log('[jobs] a word owed until the records read failed:', e && e.message); } }
+    const due = this._afterRead.filter((w) => !(w.notices && this._notifsUnread));
+    this._afterRead = this._afterRead.filter((w) => !due.includes(w));
+    for (const w of due) { try { w.fn(); } catch (e) { this.d.log('[jobs] a word owed until the records read failed:', e && e.message); } }
   }
   _load(got = null) {   // got (row B-1ec1 slice E): the hub's start read it off the loop already (_gather) — its answer, no file touched here
     // B-f276: THE STORE READ (src/store-read.js) — data / missing / unreadable; only bytes that were READ and do not parse are corrupt.
@@ -1388,6 +1389,7 @@ class JobManager {
     if (L && L.ok) resolveHeld(); else this._ride(this.notifsFile, 'the held notices read again', resolveHeld);
     // must 2: the steps that waited for the lift (a hand-over's put-back while held) ride THIS save's landing — never before it
     this._notifsWaitsRide();
+    this._flushAfterRead();   // B-574d: what waited for the notices' own read
     // its read r2 (S2): a read again that found the file GONE or TORN lost what waited in it — said where the person looks, never only in the journal
     if (a.state !== 'data') this._forYou(null, M.forYouCopy(null, 'notifs-lost', { file: a.setAside || path.basename(this.notifsFile) }));
     for (const cid of this.pendingNotifs.keys()) { try { this.d.onStash?.(cid); } catch { } }   // its read r1 (S1): each conversation's strip and its held count follow
@@ -3196,6 +3198,14 @@ class JobManager {
     this.wakeSettled(cid);   // B-6721: what was owed a wake left the stash (a hand-over, the person's prompt) — For you's line about it goes
     this._machineAwaySettle();   // B-2566's remainder: nothing waits for a machine any more — its item goes by itself
     return q;
+  }
+  /** B-574d: the notices a record of delivery names, by job and instant (`keys`) — out of the queue whatever holds their view now (the archive
+   *  not read, a Task Group's): they were handed over already. Never one a hand-over holds now, never a copy taken from the park (it waits
+   *  for its landing) → what left */
+  takeTold(cid, keys) {
+    const told = (this.pendingNotifs.get(cid) || []).filter((n) => n && !n.ho && !this._waitsForLanding(n) && keys.has(`${n.jobId}\u0000${n.ts}`));
+    for (const n of told) this._unjudged.delete(n);
+    return told.length ? this.drainNotifs(cid, new Set(told)) : [];
   }
   /** B-6721 (fb-708fa798a0: a one-shot fired while its conversation was not running — stashed at 08:30, the conversation was
    *  resumed at 09:18 and heard nothing until a prompt hours later): THE NOTICES OWED A WAKE — stashed because the

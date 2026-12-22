@@ -881,6 +881,84 @@ console.log('§3e an already-cleared press, by the item: waits for the landing t
   ok(verdictOf(a4m.message === true), '§3e r13540 RED (the error named by its message): a path and a person\'s words reach the journal', a4m);
 }
 
+// ── §3f B-574d (lane lg-store-writes, 主开发 r15056): THE MEMORY OF DELIVERED HAND-OVERS IS WAITED FOR TOO — its write is handed to the store
+// writer (its thread), and it holds a copy of held words for a day: a clear that rewrote a record of it answers once THAT file is on disk.
+// (1) the write held by the storage: no answer, the words still in the file; released — «cleared», the words gone. (2) refused: the answer says
+// «not on disk yet» and the journal names the file; cleared AGAIN while that write is owed it says so again, once it landed it does not.
+// (3) a clear that reached no record waits for nothing. (4) the file itself UNREAD: the clear reaches its records at the lift — «not on disk
+// yet» meanwhile, the words gone after it. RED: the orchestrator without the memory (what set one first built): «cleared» while the words
+// stand in the file; one that waits for a first clear alone; a memory whose hold is not asked
+console.log('§3f a clear waits for the memory of delivered hand-overs too: held, then landed; refused — said; nothing of it touched — no wait');
+{
+  const SHM = require(path.join(ROOT, 'src/server/stash-handover.js')), SWm = require(path.join(ROOT, 'src/store-writer.js'));
+  const SF = require(path.join(ROOT, 'scripts/fixtures/store-stand-writer.cjs')).make(path.join(DATA, 'stand-3f')), MEMF = SHM.DELIVERED_FILE;
+  const until3f = async (fn, ms = 8000) => { const t0 = Date.now(); while (!fn()) { if (Date.now() - t0 > ms) return false; await new Promise((z) => setTimeout(z, 5)); } return true; };
+  const world = (tag, handover = true, { O = ORCH, S = SHM, unread = false } = {}) => {
+    const dir = path.join(DATA, 'handover-wait-' + tag); fs.mkdirSync(dir, { recursive: true });
+    const W = SWm.create({ log: { log() { }, info() { }, warn() { }, error() { } }, workerPath: SF.path, graceMs: 600 });
+    fs.writeFileSync(path.join(dir, MEMF), J({ 'ho-wait-0001': { cid: ME_CID, at: Date.now() - 1000, text: `a frame with the ${MARK} sheet (hand-over ho-wait-0001)`, msg: [{ source: 'agent', kind: 'peer', fromName: 'me', text: `the ${MARK} sheet`, ts: Date.now() - 5000, sid: 's-wait-1' }], jobs: [] } }));
+    const rd = fs.readFileSync, file3f = path.join(dir, MEMF); if (unread) fs.readFileSync = function (f, ...a) { if (String(f) === file3f) throw Object.assign(new Error('a placed EIO at the read'), { code: 'EIO' }); return rd.call(this, f, ...a); };   // PLACED: the start cannot read the memory
+    let view = null; try { view = S.create({ activeSessions: new Map(), getDeliver: () => null, getJobs: () => null, renderMsgStash: () => ({ text: '', shown: [], rest: [] }), renderNotifStash: () => '', log: { log() { }, warn() { } }, dataDir: dir, writer: W }); } finally { fs.readFileSync = rd; }
+    const lines = [], groups = { clearMessages: async ({ ids }) => { const mine = ids.filter((id) => id !== 'gone'); if (mine.includes('m-kept')) view.redactDelivered((e) => (e && has(e.text) ? { text: CT } : null), {}); return { ok: true, cleared: mine, already: ids.filter((id) => id === 'gone'), unknown: [], refused: [] }; } };
+    const rc = O.create({ getGroups: () => groups, ...(handover ? { getHandover: () => view } : {}), log: (...a) => lines.push(a.join(' ')) });
+    const press = (id) => { const p = { out: null }; p.done = rc.clear({ kind: 'group-message', id, groupId: 'g-wait' }, { caller: { role: 'owner' } }).then((x) => { p.out = x; }); return p; };
+    return { dir, W, lines, press, view, words: () => has(fs.readFileSync(path.join(dir, MEMF), 'utf8')) };
+  };
+  const turns = async () => { for (let i = 0; i < 30; i++) await new Promise((z) => setTimeout(z, 1)); };
+  const held = async (handover) => {
+    const w = world('held-' + handover, handover);
+    try {
+      SF.clearApplied(MEMF); SF.holdUntil(MEMF);
+      const p = w.press('m-kept'); const inForce = await until3f(() => SF.applied(MEMF).includes('hold')); await turns();
+      const at = { inForce, answered: !!p.out, words: w.words() };
+      SF.unhold(MEMF); await p.done; await until3f(() => !w.words());
+      return { ...at, ok: p.out.ok === true && p.out.cleared === 1 && !p.out.notOnDisk, wordsAfter: w.words() };
+    } finally { SF.unhold(MEMF); w.W.stop(); }
+  };
+  const h = await held(true);
+  ok(gateOf(h.inForce) && !h.answered && gateOf(h.words) && h.ok && verdictOf(!h.wordsAfter), '§3f (1) the memory\'s write held by its storage: the clear has not answered and the words still stand in its file; released — «cleared», and they are gone', h);
+  const hx = await held(false);
+  ok(gateOf(hx.inForce) && verdictOf(hx.answered && hx.words), '§3f RED (the orchestrator without the memory): «cleared» is answered while the words still stand in that file', hx);
+  const again3f = async (O, tag) => {
+    const w = world(tag, true, { O });
+    try {
+      SF.failOn(MEMF, true);
+      const p = w.press('m-kept'); await p.done;
+      const q = w.press('gone'); await q.done;   // «or clear it again»: the same item, already cleared, its write still owed
+      const o = { first: p.out, lines: w.lines, words: w.words(), again: q.out };
+      SF.failOn(MEMF, false); w.W.flushSync(); const l = w.press('gone'); await l.done; return { ...o, landed: l.out, wordsAfter: w.words() };
+    } finally { SF.failOn(MEMF, false); w.W.stop(); }
+  };
+  {
+    const a = await again3f(ORCH, 'refused');
+    ok(a.first.ok === true && a.first.cleared === 1 && a.first.notOnDisk === true && gateOf(a.words) && verdictOf(a.lines.some((l) => /cleared in memory, the memory of delivered hand-overs not on disk yet/.test(l))), '§3f (2) its write refused: cleared in memory, the answer says «not on disk yet» and the journal names the file', a);
+    ok(a.again.ok === true && a.again.already === 1 && a.again.notOnDisk === true && a.landed.already === 1 && verdictOf(!a.landed.notOnDisk && !a.wordsAfter), '§3f (2) cleared AGAIN while that write is owed: «not on disk yet» again; once it landed, no more', a);
+    const FIRST = MUT.load('src/server/record-clear.js', anchored(fs.readFileSync(path.join(ROOT, 'src/server/record-clear.js'), 'utf8'), "if ((r.cleared.length || r.already.length) && (kind === 'job'", "if (r.cleared.length && (kind === 'job'", 'a first clear alone waits'), '3f-first-clear-alone');
+    const ax = await again3f(FIRST, 'refused-red');
+    ok(ax.again.already === 1 && verdictOf(!ax.again.notOnDisk && ax.words), '§3f RED (only a first clear waits for the memory): cleared again, the answer is clean while the words still stand in the file', ax);
+  }
+  {   // (4) the memory's file UNREAD at the start: nothing is written over it, the clear reaches it at the lift
+    const unread = async (S, tag) => {
+      const w = world(tag, true, { S, unread: true });
+      try {
+        const p = w.press('m-kept'); await p.done; const at = { out: p.out, words: w.words() };
+        await w.view.memoryReadAgain(); const gone = await until3f(() => !w.words()); const q = w.press('gone'); await q.done;
+        return { ...at, gone, after: q.out };
+      } finally { w.W.stop(); }
+    };
+    const u = await unread(SHM, 'unread');
+    ok(u.out.ok === true && u.out.cleared === 1 && u.out.notOnDisk === true && gateOf(u.words) && gateOf(u.gone) && verdictOf(!u.after.notOnDisk), '§3f (4) the memory\'s file unread: the clear says «not on disk yet» while the words stand there; at the lift they are gone, and a press says so', u);
+    const BLIND = MUT.load('src/server/stash-handover.js', anchored(fs.readFileSync(path.join(ROOT, 'src/server/stash-handover.js'), 'utf8'), '(file && clearsHeld.length && memHeld() ? (answer) => answer(false) : ', '(', 'the hold not asked'), '3f-hold-not-asked');
+    const ux = await unread(BLIND, 'unread-red');
+    ok(ux.out.ok === true && verdictOf(!ux.out.notOnDisk && ux.words), '§3f RED (the hold not asked): «cleared», clean, while the words still stand in a file nobody could read', ux);
+  }
+  {
+    const w = world('untouched');
+    try { SF.failOn(MEMF, true); const p = w.press('m-other'); await p.done; ok(p.out.ok === true && p.out.cleared === 1 && verdictOf(!p.out.notOnDisk), '§3f (3) a clear that reached no record of the memory does not wait for its file', p.out); }
+    finally { SF.failOn(MEMF, false); w.W.stop(); }
+  }
+}
+
 // ── §4 JOBS ──
 console.log('§4 Background Work');
 {
@@ -1206,6 +1284,8 @@ console.log('§4b Background Work — verify r3: the ask panel, a covered run\'s
     const DELIVER = require(path.join(ROOT, 'src/server/conversation-deliver.js'));
     const SH_REL = 'src/server/stash-handover.js';
     const SH = require(path.join(ROOT, SH_REL));
+    /** the memory's bytes on disk: its writes go through the store writer (B-574d), so what was handed lands before the read */
+    const memOnDisk = (dir) => { require(path.join(ROOT, 'src/store-writer.js')).storeWriter().flushSync([path.join(dir, SH.DELIVERED_FILE)]); return fs.readFileSync(path.join(dir, SH.DELIVERED_FILE), 'utf8'); };
     const CD_REL = 'src/server/conversation-deliver.js', CD_SRC = fs.readFileSync(path.join(ROOT, CD_REL), 'utf8');
     const JB_REL3 = 'src/jobs.js', JB_SRC3 = fs.readFileSync(path.join(ROOT, JB_REL3), 'utf8');
     const JOB3 = 'jb-0000ee11';
@@ -1236,7 +1316,7 @@ console.log('§4b Background Work — verify r3: the ask panel, a covered run\'s
       const job = jobRec(JOB3, { name: `ledger ${MARK}` });
       jmx.jobs.set(job.id, job);
       const out = jmx.clearJobs([job.id], { by: 'owner', at: JT });
-      const disk = fs.readFileSync(path.join(dir, SH.DELIVERED_FILE), 'utf8');
+      const disk = memOnDisk(dir);
       const echo = view.restoreHandedOver(ME_CID, frames.live, {});
       return { out, disk, mem: JSON.parse(disk), echo, restored, frames };
     };
@@ -1290,7 +1370,7 @@ console.log('§4b Background Work — verify r3: the ask panel, a covered run\'s
       await new Promise((r) => setTimeout(r, 15));   // the post is in flight
       const out = jmx.clearJobs([JOBR], { by: 'owner', at: JT });
       release(); const r = await p;
-      const disk = fs.readFileSync(path.join(dir, SH.DELIVERED_FILE), 'utf8');
+      const disk = memOnDisk(dir);
       const rec = JSON.parse(disk)[r.id];
       // the wrapper hands the frame back (its `ok:false` echo of the headed text): what comes back?
       const { vibespaceNoticeText } = require(path.join(ROOT, 'src/notification-senders.js'));
@@ -1305,7 +1385,7 @@ console.log('§4b Background Work — verify r3: the ask panel, a covered run\'s
     ok(rr.k === 2 && rr.back.length === 1 && rr.back[0].text === CT && rr.jobsBack.length === 1 && rr.jobsBack[0].text === CT && !has(rr.back) && !has(rr.jobsBack),
       'the wrapper handing that frame back is still recognised by the digest and restores both originals AS THE SENTENCE', { k: rr.k, back: rr.back, jobsBack: rr.jobsBack });
     {
-      const NEW_RACE = 'if (readsCleared(tookMsg, tookJobs)) {';
+      const NEW_RACE = 'if (readsCleared(rec.msg, rec.jobs)) {';
       ok(SH_SRC.split(NEW_RACE).length === 2, 'the mid-flight judge is present once (the control swaps exactly it)');
       const PRE_SH = MUT.load(SH_REL, SH_SRC.replace(NEW_RACE, 'if (false) {'), 'handover-race-unjudged');
       const c3 = await race('ctl', { shMod: PRE_SH });
@@ -1335,7 +1415,7 @@ console.log('§4b Background Work — verify r3: the ask panel, a covered run\'s
         ladder.registerRedactor((m, sc) => view.redactDelivered(m, sc));
         jmx.jobs.set(JOBL, job);
         const out = jmx.clearJobs([JOBL], { by: 'owner', at: JT });
-        const disk = fs.readFileSync(path.join(dir, SH.DELIVERED_FILE), 'utf8');
+        const disk = memOnDisk(dir);
         return { out, frame, disk, rec: JSON.parse(disk)[`ho-spent-${tag}`], echo: view.restoreHandedOver(ME_CID, frame, {}) };
       };
       const sp = spentLadder('real');
@@ -1383,10 +1463,10 @@ console.log('§4b Background Work — verify r3: the ask panel, a covered run\'s
         ladder.registerRedactor((m, sc) => view.redactDelivered(m, sc));
         ladder.registerFrameRestorer((cid, text, meta) => view.restoreHandedOver(cid, text, meta));
         const ho = await view.handOver('cw-o');
-        const before = fs.readFileSync(path.join(dir, SH.DELIVERED_FILE), 'utf8');
+        const before = memOnDisk(dir);
         const rc = await g.clearMessages({ group: made.group.id, ids: [p1.message.vendorId], by: G.OWNER });
         const rj = jmx.clearJobs([JOBG], { by: 'owner', at: JT });
-        const disk = fs.readFileSync(path.join(dir, SH.DELIVERED_FILE), 'utf8');
+        const disk = memOnDisk(dir);
         const k = ladder.restoreFrame(OTHER_CID, vibespaceNoticeText(sent), { kind: 'notification' });
         const back = ladder.stashEntries(OTHER_CID), jobsBack = jmx.pendingNotifs.get(OTHER_CID) || [];
         gs.close();

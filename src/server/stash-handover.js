@@ -67,7 +67,6 @@
  */
 const fs = require('fs');
 const path = require('path');
-const LC = require('./loop-counts.js');   // B-574d U3a: the record retry's holds, under its own name in the loop's hour line
 const crypto = require('crypto');
 const SR = require('../store-read.js');   // r3003 (c), lane hub-loop-stalls: stash-handover.json under the store-read law…
 const HOLD = require('../store-read-hold.js');   // …and its hold (lane bl-jobs's helper): a failed read held, never read as «nothing remembered»
@@ -121,7 +120,7 @@ const GROUP_LATE_MS = 60 * 1000;
  *  does not export (it is on create()'s result), so every press in production was refused «not wired». An unwired door refuses,
  *  and says so once (scripts/test-spend-paths §2c: every injected guard is passed at every construction site). */
 
-function create({ activeSessions, buffersDir = null, getDeliver = () => null, getJobs = () => null, getGroups = () => null, getChannels = () => null, broadcastSessions = () => {}, renderMsgStash, renderNotifStash, log = console, debounceMs = 300, now = () => Date.now(), holdBoundMs = null, schedule = (fn, ms) => { const t = setTimeout(fn, ms); if (t && t.unref) t.unref(); return t; }, dataDir = null, getSendUserInput = () => null, getSpendGuard = () => null, groupHandedWaitMs = GROUP_HANDED_WAIT_MS, wakeBootGraceMs = 60 * 1000, handoverLandMs = HANDOVER_LAND_MS, claimLandMs = CLAIM_LAND_MS } = {}) {
+function create({ activeSessions, buffersDir = null, getDeliver = () => null, getJobs = () => null, getGroups = () => null, getChannels = () => null, broadcastSessions = () => {}, renderMsgStash, renderNotifStash, log = console, debounceMs = 300, now = () => Date.now(), schedule = (fn, ms) => { const t = setTimeout(fn, ms); if (t && t.unref) t.unref(); return t; }, dataDir = null, writer = null, getSendUserInput = () => null, getSpendGuard = () => null, groupHandedWaitMs = GROUP_HANDED_WAIT_MS, wakeBootGraceMs = 60 * 1000, handoverLandMs = HANDOVER_LAND_MS, claimLandMs = CLAIM_LAND_MS } = {}) {
   const cidOf = (s) => (s && (s.backendSessionId || s.claudeSessionId)) || null;
   const jobsReady = () => { try { const jm = getJobs(); return jm && typeof jm.peekNotifs === 'function' ? jm : null; } catch { return null; } };
   let seq = 0;
@@ -345,6 +344,8 @@ function create({ activeSessions, buffersDir = null, getDeliver = () => null, ge
       // the frame WRITTEN and then the post failed (a write-phase timeout): it may have landed — the chain ENDS (the round's should: a
       // second post 30 s later is a second billed turn for one notice); the notices ride the next prompt, as a refusal's do
       if (r && r.code === 'unreachable' && ((r.phase === 'write' && r.error === 'timeout') || r.unanswered === true)) { log.log?.(`[stash] ${cid}: the hand-over's frame was written but the post did not complete (phase write) — it may have reached the agent: not posted again; the notices ride its next prompt`); quiet(cid, 'refused'); return; }
+      // B-574d: the frame came BACK while the hand-over waited for its record — refused by the agent's own wrapper: posted again it would be refused again, billed
+      if (r && r.cameBack) { log.log?.(`[stash] ${cid}: the agent handed the message of hand-over ${r.id} back undelivered — not posted again; the notices ride its next prompt`); quiet(cid, 'refused'); return; }
       if (r && (r.code === 'unreachable' || r.code === 'in_flight')) { next = [step + 1, null]; return; }
       log.log?.(`[stash] ${cid}: the notices waiting for the conversation were not handed over — ${(r && r.code) || 'unknown'}: ${(r && r.error) || ''} (they ride its next prompt; nothing retries them until something changes)`);
       quiet(cid, 'refused');
@@ -452,6 +453,9 @@ function create({ activeSessions, buffersDir = null, getDeliver = () => null, ge
         if (!j || !ids.has(String(j.jobId))) continue;
         j.jobName = CLEARED_TEXT; j.text = CLEARED_TEXT; hit = true;
       }
+      // B-574d: while a hand-over waits for its record's landing the originals ARE the list's and the jobs' own entries — the clear's door
+      // rewrote them a moment ago, so the match no longer names them: an original that reads the sentence takes the frame's words too
+      if (!hit && typeof rec.text === 'string' && readsCleared(rec.msg, rec.jobs)) hit = true;
       // a SPENT record (restored: its originals are back in their stores) keeps only its frame — judged by the frame itself
       if (!hit && typeof rec.text === 'string') {
         if (ask({ source: 'agent', kind: 'notification', fromName: FROM_NAME, text: rec.text })) hit = true;
@@ -461,82 +465,81 @@ function create({ activeSessions, buffersDir = null, getDeliver = () => null, ge
       n++;
       if (typeof rec.text === 'string') { rec.textSha = frameSha(rec.text); delete rec.text; }
     }
-    if (n) persistDelivered();
+    if (n) { clearsMade++; persistDelivered(); }
     return n;
   }
-  function persistDelivered() {
+  /** B-574d: THE CLEAR'S ANSWER WAITS FOR THIS FILE TOO (record-clear.js whenStored): null = every clear made here is on disk; else
+   *  `(answer) → …`, its landing told on the writer's synchronous road (a clear still waiting at the stop answers inside the exit's flush).
+   *  The write is handed now, so without this the person read «cleared» while the words still stood in the file. Counted, never one flag:
+   *  a landing that carries an earlier clear says nothing of one made since. HELD (the file not read), a clear reaches its records at the
+   *  lift: whether they hold the words is not known, and nothing is written — «not on disk yet» is the answer, at once */
+  let clearsMade = 0, clearsLanded = 0;
+  const clearLanding = () => (file && clearsHeld.length && memHeld() ? (answer) => answer(false) : !file || clearsMade <= clearsLanded ? null : (answer) => {
+    const at = clearsMade, told = (ok) => { if (ok) clearsLanded = Math.max(clearsLanded, at); answer(!!ok); };
+    try { SW().durable(file, { timeoutMs: 20000, answer: told }).catch(() => { }); } catch { told(false); }
+  });
+  // B-574d (lane lg-store-writes, 主开发 r15056) — THE MEMORY IS ONE STORE OF THE STORE WRITER, ON EVERY ROAD ('stash-handover.write', on the
+  // writer's ANSWER LANE, as its two siblings the list and the park are): persistDelivered HANDS it at every act (urgent: the memory's next
+  // write; the loop never waits), the bytes are made when the writer TAKES them (memory is the truth: a burst of acts is ONE write), 0600.
+  // A failed write is SAID ONCE A SPELL with what memory holds, its heal once; the writer writes it again by itself (this module's own clock,
+  // U3a's, is gone). HELD: refused — nothing is written over a file that could not be read; the lift writes. THE ORDER BETWEEN THE THREE
+  // FILES IS KEPT BY LANDINGS: a hand-over delivered waits OFF the loop for its record's landing before the list, the park and the jobs'
+  // file let go (finishHandOver); a restore's originals leave the record at the landing of the store that took them (U1, the moved2 cure 2)
+  const SW = () => writer || require('../store-writer.js').storeWriter();
+  let memFailing = null;   // {at, n, code}: a failing spell, said once
+  const owedCounts = () => { let recs = 0, owe = 0; for (const r of delivered.values()) { recs++; if (r && r.msgOwed && Array.isArray(r.msg) && r.msg.length) owe++; } return { recs, owe }; };
+  const memProduce = () => {
+    if (memHeld()) throw Object.assign(new Error('stash-handover.json is held (its read failed) — nothing is written over it until it reads'), { code: 'EHELD' });
+    return JSON.stringify(Object.fromEntries(delivered));
+  };
+  const memWritten = (ok, err) => {
+    if (ok) {
+      if (memFailing) log.log?.(`[stash] the memory of delivered hand-overs is on disk again (${memFailing.n} failed write${memFailing.n === 1 ? '' : 's'} since ${new Date(memFailing.at).toISOString()})`);
+      memFailing = null; return;
+    }
+    const code = (err && err.code) || 'an error';
+    if (code === 'EHELD' || code === 'EDROPPED') return;   // the hold says itself; a write the writer DROPPED is made again by itself (r12547 F1), never «could not be saved»
+    if (!memFailing) {
+      memFailing = { at: now(), n: 0, code };
+      const { recs, owe } = owedCounts();
+      log.warn?.(`[stash] the memory of delivered hand-overs could not be saved to disk (${code}) — its ${recs} record${recs === 1 ? '' : 's'}${owe ? ` (${owe} owing the list their messages)` : ''} held in memory only: the store writer writes it again on its own clock, lost if VibeSpace restarts before it is written`);
+    }
+    memFailing.n++; memFailing.code = code;
+  };
+  /** HANDED: the memory's next write — the loop never waits. → false while HELD (memory keeps it; the lift writes) */
+  function persistDelivered() {   // a declaration: the timed-store census reads its site by name (test-architecture §72)
     if (!file) return true;
     if (memHold && !memHold.writable('a write of the hand-over memory')) {   // HELD: never over a file that could not be read
       if (!heldNewSaid && delivered.size) { heldNewSaid = true; log.warn?.(`[stash] the memory of delivered hand-overs could not be read — ${delivered.size} record${delivered.size === 1 ? ' is' : 's are'} kept in memory only until it reads (a restart before then loses them: a frame handed back for one is then kept as one notice)`); }
       return false;
     }
-    try { fs.writeFileSync(file + '.tmp', JSON.stringify(Object.fromEntries(delivered))); fs.renameSync(file + '.tmp', file); }
-    catch (e) { memFailed(e); return false; }
-    memHealed();
+    SW().dirty(file, { name: 'stash-handover.write', produce: memProduce, onWritten: memWritten, mode: 0o600, rank: 0, urgent: true, answers: true });
     return true;
   }
-  // B-574d U3a (lane lg-store-writes, 主开发 r6910 / r6915) — THE RECORD's OWN WRITE HEALS ON ITS OWN CLOCK. A failed write of this memory
-  // is SAID ONCE A SPELL (what memory holds: its records, how many owe the list their messages) and written again on its own clock (one
-  // unref'd timer, the module's `schedule`): MEM_RETRY_MS, DOUBLED after a retry whose own hold of the loop passed the loop recorder's bound
-  // (src/loop-hold.js HOLD_MS — slow storage is not asked again at the same pace), up to MEM_RETRY_CAP_MS, back to MEM_RETRY_MS at the heal;
-  // any act's write heals it too; the heal is said once. Each retry's hold is counted under its own name in the loop's hour line
-  // (handover-retries / handover-retry-max). THE LIST GOES FIRST: while the list's own write fails too, this retry runs one loop turn after the
-  // list's next write attempt (deliver.afterStashWrite), never in the same turn — one storage hold a tick (the list holds the messages
-  // themselves; a list landing can release what a record owes, so the record's next write is the right one). HELD: nothing written and no
-  // clock (the hold's lift writes). The stop ends the clock with the hold; a failure still open then is said once with what it costs.
-  const MEM_RETRY_MS = 30 * 1000, MEM_RETRY_CAP_MS = 8 * 60 * 1000;
-  const HOLD_BOUND_MS = holdBoundMs != null ? holdBoundMs : require('../loop-hold.js').HOLD_MS;
-  let memFailing = null, memRetryArmed = false, memRetryEvery = MEM_RETRY_MS, inMemRetry = false;
-  const owedCounts = () => { let recs = 0, owe = 0; for (const r of delivered.values()) { recs++; if (r && r.msgOwed && Array.isArray(r.msg) && r.msg.length) owe++; } return { recs, owe }; };
-  function memFailed(e) {
-    const code = (e && e.code) || 'an error';
-    if (!memFailing) {
-      memFailing = { at: now(), n: 0, code };
-      const { recs, owe } = owedCounts();
-      log.warn?.(`[stash] the memory of delivered hand-overs could not be saved to disk (${code}) — its ${recs} record${recs === 1 ? '' : 's'}${owe ? ` (${owe} owing the list their messages)` : ''} held in memory only: written again every ${Math.round(memRetryEvery / 1000)} s, lost if VibeSpace restarts before it is written`);
-    }
-    memFailing.n++; memFailing.code = code;
-    if (!inMemRetry) armMemRetry();   // a retry sets its pace first, then arms (memRetryWrite)
-  }
-  function memHealed() {
-    if (!memFailing) return;
-    log.log?.(`[stash] the memory of delivered hand-overs is on disk again (${memFailing.n} failed write${memFailing.n === 1 ? '' : 's'} since ${new Date(memFailing.at).toISOString()})`);
-    memFailing = null; memRetryEvery = MEM_RETRY_MS;
-  }
-  function armMemRetry() {
-    if (memRetryArmed || closed) return;
-    memRetryArmed = true;
-    schedule(() => { memRetryArmed = false; if (closed || !memFailing) return; memRetryTick(); }, memRetryEvery);
-  }
-  function memRetryTick() {
-    const d = getDeliver && getDeliver();
-    let h = null; try { h = d && typeof d.stashHealth === 'function' ? d.stashHealth() : null; } catch { h = null; }
-    if (h && h.error && !h.held && !h.owed && typeof d.afterStashWrite === 'function') { d.afterStashWrite(() => { if (!closed && memFailing) memRetryWrite(); }); return; }   // the list first, while ITS last write FAILED (r6960: not a write merely owed; a held list writes nothing: no wait)
-    memRetryWrite();
-  }
-  function memRetryWrite() {
-    const t0 = performance.now();
-    inMemRetry = true;
-    try { persistDelivered(); } finally { inMemRetry = false; }
-    const held = performance.now() - t0;
-    try { LC.inc('handoverRetries'); LC.max('handoverRetryMaxMs', held); } catch { /* counts only */ }
-    if (!memFailing) return;   // healed (memHealed set the pace back)
-    if (held > HOLD_BOUND_MS) memRetryEvery = Math.min(memRetryEvery * 2, MEM_RETRY_CAP_MS);   // slow storage: not asked again at the same pace
-    armMemRetry();
-  }
+  /** the memory as it is NOW, on disk — waited for OFF the loop, bounded → Promise<boolean> (false while HELD, at a failed write, or still in
+   *  flight at the bound) */
+  const whenMemoryOnDisk = ({ timeoutMs = 3000 } = {}) => {
+    if (!file) return Promise.resolve(true);
+    if (memHeld()) return Promise.resolve(false);
+    if (!SW().pending(file)) return Promise.resolve(true);
+    return SW().durable(file, { timeoutMs }).then((ok) => !!ok, () => false);
+  };
   /** read only — no view reads it yet (a Diagnostics row would; r6960); never sent to a producer */
-  const memoryHealth = () => { const { recs, owe } = owedCounts(); return { durable: !memFailing && !(memHold && memHold.held()), error: memFailing ? memFailing.code : null, held: !!(memHold && memHold.held()), failures: memFailing ? memFailing.n : 0, since: memFailing ? memFailing.at : null, records: recs, owing: owe, retryEveryMs: memRetryEvery }; };
+  const memoryHealth = () => { const { recs, owe } = owedCounts(); return { durable: !memFailing && !memHeld() && !(file && SW().pending(file)), error: memFailing ? memFailing.code : null, held: memHeld(), failures: memFailing ? memFailing.n : 0, since: memFailing ? memFailing.at : null, records: recs, owing: owe }; };
 
   /** The TTL, then the count bound. Over the bound a SPENT record goes first (verify r5: it holds no originals — it
    *  only answers a second echo of the same frame), then the oldest; a LIVE record evicted by the bound is said by
    *  name — its frame, if it ever comes back, is kept as one notice under the injection's block budget, so the
-   *  loss is a clip the log can trace, never a silence. */
+   *  loss is a clip the log can trace, never a silence. A record READ FROM THE FILE is not too old before the start has asked it what it
+   *  shows delivered (takeOutDelivered, B-574d): after a day's stop those entries were told again — nor while the LIST is held: it is asked at its lift */
+  let proofAsked = true;
+  const listHeld = () => { try { const d = getDeliver && getDeliver(); return !!(d && typeof d.stashHeld === 'function' && d.stashHeld()); } catch { return false; } };
   function forget() {
     const cut = now() - DELIVERED_TTL_MS;
     let n = 0;
     // a record still HOLDING a put-back's copy (jobsOwed — the moved2 cure 2) is never forgotten: it is the copy's only home
     const held = (rec) => !!(rec && ((rec.jobsOwed && rec.jobs && rec.jobs.length) || (rec.msgOwed && rec.msg && rec.msg.length)));   // U1: a record owing the list its messages too
-    for (const [id, rec] of delivered) if (rec.at < cut && !held(rec)) { delivered.delete(id); n++; }
+    for (const [id, rec] of delivered) if (rec.at < cut && !held(rec) && (rec.restored || (proofAsked && !listHeld()))) { delivered.delete(id); n++; }
     if (delivered.size > DELIVERED_MAX) for (const [id, rec] of delivered) { if (delivered.size <= DELIVERED_MAX) break; if (rec.restored && !held(rec)) { delivered.delete(id); n++; } }
     while (delivered.size > DELIVERED_MAX) {
       let id = null; for (const [k, r] of delivered) if (!held(r)) { id = k; break; }
@@ -547,6 +550,7 @@ function create({ activeSessions, buffersDir = null, getDeliver = () => null, ge
     }
     return n;
   }
+  if (delivered.size) proofAsked = false;
   if (forget()) persistDelivered();
   /** THE KEPT COPY IS DROPPED ONLY ON THE LANDING (lane lg-store-writes, the moved2 cure 2 — its must 1): the job notifications put
    *  back go through the jobs store's writer, so this memory keeps its copy (`jobsOwed`, on disk here) until the store holding
@@ -591,8 +595,9 @@ function create({ activeSessions, buffersDir = null, getDeliver = () => null, ge
     if (!d || typeof d.restoreStash !== 'function') { if (tries < 60) schedule(() => putBackMsgOwed(tries + 1, only), 1000); else log.warn?.(`[stash] ${owed.length} hand-over record${owed.length === 1 ? '' : 's'} still owe the list their messages and the delivery never came up — kept here until the next start`); return 0; }
     let n = 0, skipped = 0;
     // r6893 (1): an original a LATER hand-over already delivered from memory (its record holds the same id, not restored) is not put back;
-    // one a turn's own injection took from memory before this start is not seen here — it may come a second time (a duplicate, never a loss)
-    const deliveredLater = (rec) => { const ids = new Set(); for (const r of delivered.values()) if (r !== rec && !r.restored && Array.isArray(r.msg)) for (const m of r.msg) if (m && m.sid) ids.add(m.sid); return ids; };
+    // one a turn's own injection took from memory before this start is not seen here — it may come a second time (a duplicate, never a loss).
+    // LATER by its own instant: an EARLIER unrestored record (a kill before its claim landed: told again, then handed back) proves nothing here
+    const deliveredLater = (rec) => { const ids = new Set(); for (const r of delivered.values()) if (r !== rec && !r.restored && r.at > rec.at && Array.isArray(r.msg)) for (const m of r.msg) if (m && m.sid) ids.add(m.sid); return ids; };
     for (const rec of owed) { const copy = rec.msg, later = deliveredLater(rec), back = copy.filter((m) => !(m && m.sid && later.has(m.sid))); skipped += copy.length - back.length; if (back.length) { const c0 = typeof d.stashCount === 'function' ? d.stashCount(rec.cid) : null; const k = d.restoreStash(rec.cid, back, { keptBy: 'handover' }); n += c0 != null ? Math.max(0, d.stashCount(rec.cid) - c0) : k; } keepMsgUntilLanded(rec, copy, d); }   // r6934 (1): what was really PUSHED (the list's own count before and after; it skips an id it holds)
     persistDelivered(); changed();
     const heldNow = typeof d.stashHeld === 'function' && !!d.stashHeld();
@@ -602,6 +607,49 @@ function create({ activeSessions, buffersDir = null, getDeliver = () => null, ge
     return n;
   }
   if (delivered.size) schedule(() => putBackMsgOwed(0), 0);
+  /** B-574d (lane lg-store-writes, 主开发 r15056 (6)) — THE RECORD ON DISK IS THE PROOF OF DELIVERY: a process killed after a hand-over's record
+   *  landed and before the list's or the jobs' drain did left the entries there under that hand-over's CLAIM; the start released the claim
+   *  and they were told a second time. Now what an UNRESTORED record names leaves: the list's entry by its own id (`sid`), a job's notice by
+   *  its job and instant — never by text; an entry whose id the record does not hold stays. AND ONLY WHERE THAT STORE'S FILE STILL HELD THE
+   *  HAND-OVER'S OWN CLAIM (its `releasedAtBoot`): a frame handed back puts its originals back with NO claim, and the record's own mark may be
+   *  the write that did not land — an unrestored record then names entries that wait again, never told: by the id alone they would be lost.
+   *  No claim in the file (it never landed, or the drain or the put-back did) = nothing is taken. Taken from the queues as they are
+   *  (`takeTold`), never through a view that keeps some back now. Asked at the start, at the list's lift, at this memory's, and when the jobs
+   *  engine has read both its files (after the hub listens; a file held then: at its lift) */
+  function takeOutDelivered() {
+    const d = getDeliver && getDeliver(), jm = jobsReady();
+    const proven = [...delivered].filter(([, r]) => r && !r.restored);
+    if (!proven.length) return 0;
+    const claimed = (store, cid, id) => Array.isArray(store.releasedAtBoot) && store.releasedAtBoot.some((x) => x && x.cid === cid && Array.isArray(x.ids) && x.ids.includes(id));
+    let msgs = 0, notices = 0; const by = [];
+    for (const [id, rec] of proven) {
+      let k = 0;
+      if (rec.msg.length && d && typeof d.takeTold === 'function' && claimed(d, rec.cid, id)) {
+        const took = d.takeTold(rec.cid, new Set(rec.msg.map((m) => m && m.sid).filter(Boolean)));
+        if (took.length) { noteChannelsHandedOver(rec.cid, took); msgs += took.length; k += took.length; }
+      }
+      if (rec.jobs.length && jm && typeof jm.takeTold === 'function' && claimed(jm, rec.cid, id)) {
+        const took = jm.takeTold(rec.cid, new Set(rec.jobs.map((n) => n && `${n.jobId}\u0000${n.ts}`)));
+        notices += took.length; k += took.length;
+      }
+      if (k) by.push(id);
+    }
+    if (by.length) {
+      log.log?.(`[stash] the last process stopped before ${by.length} delivered hand-over${by.length === 1 ? '' : 's'} left the waiting lists (${by.join(', ')}) — ${msgs} message${msgs === 1 ? '' : 's'} and ${notices} job notice${notices === 1 ? '' : 's'} its record shows delivered taken out, not told again`);
+      changed();
+    }
+    return msgs + notices;
+  }
+  /** …the list's now, the jobs' once their engine has read both its files (its own door: now when it has, else at that read) — the records
+   *  read from the file are asked by then, and age from there (forget) */
+  const takeOutAtReads = () => {
+    const last = () => { if (closed) return; takeOutDelivered(); proofAsked = true; if (forget()) persistDelivered(); };
+    const jm = jobsReady();
+    if (!jm || typeof jm.afterRead !== 'function') { last(); return; }
+    takeOutDelivered();
+    jm.afterRead(last, { notices: true });
+  };
+  if (delivered.size) schedule(() => takeOutAtReads(), 0);
   /** r3003 (c): THE KEPT FRAMES (a frame handed back while this memory was held, `about.handover`): the stash gate keeps them while
    *  held — neither handed out nor changed (B-f276's keep: the wake's claim waits) — and lets them through once it reads */
   const echoGate = (cid, e) => (e && e.about && typeof e.about.handover === 'string' && memHeld() ? { keep: true } : null);
@@ -657,14 +705,14 @@ function create({ activeSessions, buffersDir = null, getDeliver = () => null, ge
   }
   if (file && !memHeld()) schedule(() => settleEchoes(), 0);   // an earlier life's kept frames whose lift never came: judged at a readable start
   /** the hold LIFTED: the file's records (null: torn bytes kept aside — none), memory's after them (memory's record wins on an id),
-   *  the clears made while held, the bounds, ONE write (then one more a kept frame restored, and one write of the stash's own when a kept
-   *  frame's mark is dropped — settleEchoes' d.flush — each the release's synchronous writer: standing debt, r3995); the file's put-backs of
-   *  job notifications put back; the kept frames judged */
+   *  the clears made while held, the bounds, ONE write handed (a kept frame restored after it rides the same one or the next; a dropped mark is the
+   *  list's own write — settleEchoes' d.flush); the file's put-backs of job notifications put back; the kept frames judged */
   function liftMemory(v, facts) {
     const mine = new Set(delivered.keys());
     const ids = v ? loadRecords(v, mine) : [];
     if (ids.length) { const all = [...delivered]; delivered.clear(); for (const [id, r] of all) if (!mine.has(id)) delivered.set(id, r); for (const [id, r] of all) if (mine.has(id)) delivered.set(id, r); }   // the file's first, memory's after them
     for (const c of clearsHeld.splice(0)) { try { redactDelivered(c.match, c.scope); } catch (e) { log.warn?.(`[stash] a clear made while the hand-over memory was held could not reach its records: ${(e && e.message) || e}`); } }
+    if (ids.length) proofAsked = false;   // B-574d: asked below (takeOutAtReads), then they age
     forget();
     persistDelivered();
     heldNewSaid = false; clearsSaid = false;
@@ -673,6 +721,7 @@ function create({ activeSessions, buffersDir = null, getDeliver = () => null, ge
     const msgOwed = new Set(ids.map((id) => delivered.get(id)).filter((r) => r && r.msgOwed && r.msg.length));   // U1: a restore owed to the list, too
     if (msgOwed.size) schedule(() => putBackMsgOwed(0, msgOwed), 0);
     log.log?.(`[stash] the memory of delivered hand-overs read again: ${facts && facts.setAside ? `torn bytes, kept aside as ${facts.setAside} — no earlier record could be read` : `${ids.length} record${ids.length === 1 ? '' : 's'} back`}${mine.size ? `, ${mine.size} made meanwhile after them` : ''}`);
+    takeOutAtReads();   // B-574d: what the file's unrestored records name, before a kept frame gives originals back
     settleEchoes();
     changed();
   }
@@ -739,38 +788,47 @@ function create({ activeSessions, buffersDir = null, getDeliver = () => null, ge
         if (r && r.code === 'registry_unread') return { ok: false, code: 'registry_unread', id, error: r.reason || 'its machine could not read its conversations\' registry' };   // B-95fc follow-up: said by name   // B-95fc U2: the machine's wait ran out (nothing posted, nothing charged)
         return { ok: false, code: 'unreachable', id, error: (r && r.reason) || 'the agent could not be reached — the notices keep waiting for its next turn', phase: (r && r.phase) || null, unanswered: !!(r && r.unanswered) };   // B-6721: a frame written before a timeout, or a device's post sent and never answered, may have landed
       }
-      // DELIVERED: take exactly what went out; what arrived meanwhile keeps waiting
-      const tookStashed = shownStashed.length ? d.drainStash(cid, new Set(shownStashed)) : [];
-      // R4 (lane owner-press-attended): a channel block a refused wake left here reached the agent — its row's «last wake
-      // held» clears now (the channels engine stamps that wake `handedOverAt`), not at the rule's next successful wake
-      try { const ch = getChannels(); if (ch && typeof ch.noteHandedOver === 'function') ch.noteHandedOver(cid, tookStashed).catch((e) => log.warn?.(`[stash] ${cid}: the channels row could not take the hand-over — ${(e && e.message) || e}`)); } catch { }
+      // DELIVERED. THE RECORD OF DELIVERY IS HANDED FIRST (B-574d, 主开发 r15056), with the originals: the entries themselves, still standing
+      // CLAIMED in the list, the park and the jobs' file (the claim is the holding form: a typed turn passes them by, a second press is
+      // refused, the cap never takes one). The hand-over waits OFF the loop for that record's landing, bounded (recordLanded), and only
+      // then do the three let go — so, ONCE THAT RECORD LANDED, a kill at any step leaves the originals in their own files, in the record, or
+      // in both: with the record on disk the next start takes them out (takeOutDelivered; a parked one it lists as «may have landed»), without
+      // it they wait again (a repeat, free, never a loss). Past the bound (a stalled or refused write) the three let go all the same: they WERE
+      // delivered, and a frame handed back is restored from memory — only a kill before the write lands leaves it one notice (recordLanded says it)
       // a parked entry leaves the park (its hold given back — this hand-over billed its own turn) and is remembered as
       // a plain entry: a frame that comes back restores it as a WAITING notice, never as one still being retried
-      const tookParked = shownParked.length && typeof d.retryTake === 'function' ? d.retryTake(cid, new Set(shownParked), { via: 'hand-over', lane: r.lane || null }).map((e) => ({ source: 'agent', kind: e.kind, fromName: e.fromName || null, text: e.text, ts: e.firstAt, held: { kind: 'not-reachable', attempts: (e.attempts || []).length } })) : [];
-      const tookMsg = [...tookParked, ...tookStashed];
-      const tookJobs = jobsText && jm ? jm.drainNotifs(cid, new Set(jobs)) : [];
-      if (tookJobs.length && jm && typeof jm.noteHandedOver === 'function') { try { jm.noteHandedOver(cid, frame); } catch { } }   // B-6721: the engine's 30 s floor counts this delivery
+      const parkedAsPlain = shownParked.map((v) => v._retry).filter(Boolean).map((e) => ({ source: 'agent', kind: e.kind, fromName: e.fromName || null, text: e.text, ts: e.firstAt, held: { kind: 'not-reachable', attempts: (e.attempts || []).length } }));
       // the exact frame the ladder wrote (headed as a notification) — the wrapper echoes it verbatim, and equality is
       // what makes a frame OURS (verify r3: a tag alone is a string a peer can write)
-      delivered.set(id, { cid, msg: tookMsg, jobs: tookJobs, at: now(), text: vibespaceNoticeText(frame) });
+      const rec = { cid, msg: [...parkedAsPlain, ...shownStashed], jobs: jobsText ? jobs.slice() : [], at: now(), text: vibespaceNoticeText(frame) };
+      delivered.set(id, rec);
       // "CLEAR CONTENT…" (lane-redact verify r3, reproduced): a clear that landed WHILE the post was on its way rewrote
       // these very entries in their stores (both doors ran before this record existed, so `redactDelivered` had nothing
       // to touch) — yet the frame the ladder wrote still carried the words. An entry that reads the sentence now was
       // cleared mid-flight: the record keeps the frame's DIGEST only (the echo is still recognised — `sameFrame`).
-      if (readsCleared(tookMsg, tookJobs)) {
-        const rec = delivered.get(id);
+      if (readsCleared(rec.msg, rec.jobs)) {
         rec.textSha = frameSha(rec.text); delete rec.text;
         log.log?.(`[stash] ${cid}: hand-over ${id} was on its way when a clear reached its entries — the frame is remembered by its digest only (the words it carried reached the agent as a turn)`);
       }
       forget();
-      // THE HAND-OVER HOLDS ITS RECORD OF DELIVERY AND ITS REPLY BEHIND THE DRAIN'S LANDING (the census cure's hunt, finding 11 —
-      // 主开发 19:44Z): the job notices it drained are not on disk at the writer's bound ⇒ the reply waits for them (bounded); still
-      // not ⇒ the reply says so (finishes-on-landing) and the record of delivery is written at their landing — never «delivered»
-      // over a drain the disk does not hold (a kill would hand the same notices over again)
-      const out = { ok: true, id, delivered: tookMsg.length + tookJobs.length, held, lane: r.lane || null, steered: r.steered === true, remaining: S.summarize(entriesOf(cid)) };
-      // U3b: the LIST's drain is handed (the loop never waits on it) and NOT waited for here — the record of delivery is written at once,
-      // as before: a later hand-over's record on disk is what lets the start's put-back skip what it delivered while the list refused
-      // (r6893); a kill before the drain lands delivers its entries again at the next start — a duplicate, never a loss (said)
+      persistDelivered();
+      if (rec.jobs.length && jm && typeof jm.noteHandedOver === 'function') { try { jm.noteHandedOver(cid, frame); } catch { } }   // B-6721: the engine's 30 s floor counts this delivery (from the post, not from the record's landing)
+      if (rec.msg.length || rec.jobs.length) await recordLanded(cid, id);
+      // THE SAME FRAME HANDED BACK INSIDE THAT WAIT (the wrapper's ok:false): restoreHandedOver marked the record restored and gave the
+      // entries back — they stand in the list and the jobs' file, their claims gone, and WAIT AGAIN: a drain now would lose them. Only
+      // the park lets its copy go (the list took the plain one). Not delivered, and never posted again by itself (`cameBack`)
+      const back = !!rec.restored;
+      const tookParked = shownParked.length && typeof d.retryTake === 'function' ? d.retryTake(cid, new Set(shownParked), { via: 'hand-over', lane: r.lane || null }) : [];
+      if (back) { changed(); return { ok: false, code: 'unreachable', id, cameBack: true, error: 'the agent handed the message back undelivered — the notices wait for its next turn' }; }
+      // take exactly what went out; what arrived meanwhile keeps waiting
+      const tookStashed = shownStashed.length ? d.drainStash(cid, new Set(shownStashed)) : [];
+      noteChannelsHandedOver(cid, tookStashed);
+      const tookJobs = jobsText && jm ? jm.drainNotifs(cid, new Set(jobs)) : [];
+      const out = { ok: true, id, delivered: tookParked.length + tookStashed.length + tookJobs.length, held, lane: r.lane || null, steered: r.steered === true, remaining: S.summarize(entriesOf(cid)) };
+      // THE HAND-OVER HOLDS ITS REPLY BEHIND THE JOBS' DRAIN'S LANDING (the census cure's hunt, finding 11 — 主开发 19:44Z): the job
+      // notices it drained are not on disk at the writer's bound ⇒ the reply waits for them (bounded); still not ⇒ the reply says so
+      // (finishes-on-landing). A kill before that landing hands nothing over again: the record of delivery is on disk already (above).
+      // The LIST's drain and the park's leave are handed (U3b, U4) and not waited for: the same record covers them
       if (tookJobs.length && tookJobs.landed === false && typeof jm.whenNotifsLanded === 'function') {
         // the writer's own bound answers; a timer of our own beside it (a writer that never answers a bound never holds the reply for good;
         // NOT unref'd: the reply is awaited — an unref'd timer let a process with nothing else alive end with the hand-over unanswered)
@@ -778,13 +836,25 @@ function create({ activeSessions, buffersDir = null, getDeliver = () => null, ge
         try { L = await Promise.race([jm.whenNotifsLanded({ timeoutMs: handoverLandMs }), new Promise((r) => { raceT = setTimeout(() => r({ landed: false }), handoverLandMs + 50); })]); }
         catch { L = { landed: false }; }
         finally { if (raceT) clearTimeout(raceT); }
-        // (small 3: the record of delivery made at the landing is tried as its sibling is — a throw there never rejects a hand-over already posted and drained)
-        if (!(L && L.landed)) { try { jm.afterNotifsLanded(() => { persistDelivered(); changed(); }); } catch (e) { log.warn?.(`[stash] ${cid}: hand-over ${id}'s record of delivery could not wait for the notices' landing: ${(e && e.message) || e}`); } return { ...out, notOnDisk: true, code: 'finishes-on-landing' }; }
+        if (!(L && L.landed)) { changed(); return { ...out, notOnDisk: true, code: 'finishes-on-landing' }; }
       }
-      persistDelivered();
       changed();
       return out;
     }
+  }
+  /** R4 (lane owner-press-attended): a channel block a refused wake left in the list reached the agent — its row's «last wake held» clears
+   *  now (the channels engine stamps that wake `handedOverAt`), not at the rule's next successful wake */
+  function noteChannelsHandedOver(cid, took) {
+    try { const ch = getChannels(); if (ch && typeof ch.noteHandedOver === 'function') ch.noteHandedOver(cid, took).catch((e) => log.warn?.(`[stash] ${cid}: the channels row could not take the hand-over — ${(e && e.message) || e}`)); } catch { }
+  }
+  /** B-574d (主开发 r15056): a hand-over's RECORD on disk before anything lets its originals go — waited for off the loop, at most the
+   *  claim's own bound. Not landed by then (a slow storage, a failed write): said, and what it delivered is let go all the same (it WAS
+   *  delivered); the record lands by itself. HELD: memory only, said once a hold (persistDelivered) → landed */
+  async function recordLanded(cid, id) {
+    let ok = false;
+    try { ok = await whenMemoryOnDisk({ timeoutMs: claimLandMs }); } catch { ok = false; }
+    if (!ok && !memHeld()) log.warn?.(`[stash] ${cid}: the record of hand-over ${id} is not on disk within ${Math.round(claimLandMs / 100) / 10} s — held in memory, written by itself; what it delivered leaves the waiting lists all the same; a frame handed back after a crash before it lands is kept as one notice`);
+    return ok;
   }
 
   /** B-574d U3b (lane lg-store-writes, 主开发 r7856): THE CLAIM IS HANDED to the store writer — the loop never waits on it — and THE POST
@@ -940,12 +1010,26 @@ function create({ activeSessions, buffersDir = null, getDeliver = () => null, ge
     // (`rec.msg` emptied at once); a throw of the jobs store AFTER them leaves its notifications OWED (put back on the jobs store's own road,
     // by job and instant — never twice) and the frame is taken out for what came back; only a restore where NOTHING landed throws to the
     // caller (the frame then goes as itself: it carries them all)
-    if (rec.msg.length && d && typeof d.restoreStash === 'function') { const copy = rec.msg; rec.msgOwed = true; const marked = persistDelivered(); k += d.restoreStash(cid, copy, marked ? { keptBy: 'handover' } : {}); keepMsgUntilLanded(rec, copy, d); }   // r7045 (1): the owed marks written FIRST — «kept on disk» only when they landed; otherwise the release's words   // U1 (r6888): the originals leave this record only on the list's landing
-    const jm = jobsReady();
+    // B-574d — THE RECORD SAYS «HANDED BACK» BEFORE EITHER STORE IS TOUCHED (restored, and what it owes each store), its write handed first and
+    // waited for in the list's own call, before the list's (`first`; a frame of job notices alone: handed, the next write of its lane):
+    // killed from there on, the next start puts back what is still owed, none twice. Marked
+    // after them, a record on disk without its mark beside a claim still in a store's file read as DELIVERED: the start took out what the
+    // agent never got. Nothing came back at all (a throw): the marks go, the frame goes as itself
+    const jm = jobsReady(), toList = !!(rec.msg.length && d && typeof d.restoreStash === 'function');
+    rec.restored = rec.msg.length + rec.jobs.length || -1;
+    if (toList) rec.msgOwed = true;
+    if (rec.jobs.length) rec.jobsOwed = true;
+    const handed = persistDelivered();   // HELD: false — the release's words
+    const unmark = () => { delete rec.restored; delete rec.msgOwed; delete rec.jobsOwed; persistDelivered(); };
+    if (toList) {
+      const copy = rec.msg;
+      try { k += d.restoreStash(cid, copy, handed ? { keptBy: 'handover-handed', first: file } : {}); } catch (e) { unmark(); throw e; }   // r7045 (1): never «kept on disk» before it landed
+      keepMsgUntilLanded(rec, copy, d);   // U1 (r6888): the originals leave this record only on the list's landing
+    }
     let jobsThrew = null;
     if (rec.jobs.length && jm && typeof jm.restoreNotifs === 'function') {
       try { k += jm.restoreNotifs(cid, rec.jobs); }
-      catch (e) { if (!(k > 0)) throw e; jobsThrew = e; rec.jobsOwed = true; }
+      catch (e) { if (!(k > 0)) { unmark(); throw e; } jobsThrew = e; }
     }
     rec.restored = k || -1; if (!rec.msgOwed) rec.msg = [];   // spent: the ladder's originals are back in its store (landed — or kept here, owed, until it lands)
     if (!jobsThrew) keepUntilLanded(rec, jm);
@@ -1052,7 +1136,7 @@ function create({ activeSessions, buffersDir = null, getDeliver = () => null, ge
     if (n) log.log?.(`[stash] the list of waiting messages read again: ${n} older refresh note${n === 1 ? '' : 's'} taken out — the newest of each conversation stays`);
     return n;
   }
-  { const d0 = getDeliver(); if (d0 && typeof d0.onStashLift === 'function') d0.onStashLift(() => keepNewestRefresh()); }
+  { const d0 = getDeliver(); if (d0 && typeof d0.onStashLift === 'function') d0.onStashLift(() => { takeOutDelivered(); keepNewestRefresh(); }); }
   function refreshLive(note, { others = [] } = {}) {
     if (closed) return { ok: false, code: 'restarting', error: 'the server is restarting — nothing was queued' };
     const d = getDeliver();
@@ -1091,8 +1175,10 @@ function create({ activeSessions, buffersDir = null, getDeliver = () => null, ge
   /** Shutdown, step one: no hand-over starts from here on (a press during the wait below would be one nobody
    *  waited for — verify r3). Idempotent; `settle()` is step two. */
   function close() { closed = true; if (memHold) memHold.stop(); }
-  /** B-574d U3a: THE STOP — close(), then a failure of the record's write still open is said ONCE with what it costs (the clock wrote nothing after) */
-  function closeView() { close(); if (!memFailing) return; const { recs, owe } = owedCounts(); log.warn?.(`[stash] the stop came while the memory of delivered hand-overs could not be saved (${memFailing.code}, ${memFailing.n} failed write${memFailing.n === 1 ? '' : 's'}) — ${recs} record${recs === 1 ? '' : 's'}${owe ? ` and the messages ${owe} of them owe the list` : ''} lost with this stop unless a hand-over settling now writes it`); memFailing = null; }
+  /** B-574d U3a: THE STOP — close(), then a failure of the record's write still open is said ONCE with what it costs (the exit's own flush of
+   *  the store writer tries it a last time, and names it when it fails) */
+  let stopSaid = false;
+  function closeView() { close(); if (!memFailing || stopSaid) return; stopSaid = true; const { recs, owe } = owedCounts(); log.warn?.(`[stash] the stop came while the memory of delivered hand-overs could not be saved (${memFailing.code}, ${memFailing.n} failed write${memFailing.n === 1 ? '' : 's'}) — ${recs} record${recs === 1 ? '' : 's'}${owe ? ` and the messages ${owe} of them owe the list` : ''} lost with this stop unless its last write lands`); }
   function settle(maxMs = 5000) {
     const ps = [...inflight.values()].map((r) => r.p).filter(Boolean);
     if (!ps.length) return Promise.resolve(0);
@@ -1187,7 +1273,7 @@ function create({ activeSessions, buffersDir = null, getDeliver = () => null, ge
   armOwedWakes(1);   // B-6721: AT BOOT — what a stopped hub left owed a wake is looked at from the 30 s step (restored sessions attach first)
   /** B-f276 1a: the park's ONE door, asked by the resume line's start (a producer held while the wake waited in the line) */
   function heldWhyOfWake(entry) { const d = getDeliver(); return d && typeof d.heldWhyOf === 'function' ? d.heldWhyOf(entry) : null; }
-  return { waitingAll, summaryFor, billedFor, reachableFor, changed, handOver, heldWhyOfWake, claimForWake, handOverWake, releaseWake, handOverGroups, groupInFlight: (cid) => groupInflight.has(cid), refreshLive, register, entriesOf, restoreHandedOver, redactDelivered, settleEchoes, memoryHealth, memoryHeld: () => (memHold ? memHold.held() : null), memoryUnreadWords: () => (memHold ? memHold.words() : null), memoryTorn: () => (memHold ? memHold.torn() : null), memoryReadAgain: () => (memHold ? memHold.again() : Promise.resolve(false)), close: closeView, settle, isClosed: () => closed, inFlight: (cid) => inflight.has(cid), inFlightCount: () => inflight.size, _delivered: delivered };
+  return { waitingAll, summaryFor, billedFor, reachableFor, changed, handOver, heldWhyOfWake, claimForWake, handOverWake, releaseWake, handOverGroups, groupInFlight: (cid) => groupInflight.has(cid), refreshLive, register, entriesOf, restoreHandedOver, redactDelivered, settleEchoes, takeOutDelivered, clearLanding, whenMemoryOnDisk, memoryHealth, memoryHeld: () => (memHold ? memHold.held() : null), memoryUnreadWords: () => (memHold ? memHold.words() : null), memoryTorn: () => (memHold ? memHold.torn() : null), memoryReadAgain: () => (memHold ? memHold.again() : Promise.resolve(false)), close: closeView, settle, isClosed: () => closed, inFlight: (cid) => inflight.has(cid), inFlightCount: () => inflight.size, _delivered: delivered };
 }
 
 module.exports = { create, typedOnlyOf, STATUS, FROM_NAME, HANDOVER_MAX_ENTRIES, HANDOVER_MAX_BYTES, HANDOVER_TAG_RE, DELIVERED_TTL_MS, DELIVERED_MAX, DELIVERED_FILE, GROUP_HANDOVER_BYTES, GROUP_HANDED_WAIT_MS, GROUP_LATE_MS };

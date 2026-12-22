@@ -2,7 +2,7 @@
 // test-delivery-order — B-574d U1 (主开发 r6888, lane lg-store-writes). THE ORDER BETWEEN THE DELIVERY'S THREE FILES: a copy leaves its
 // file only on the LANDING of the file that took it. msg-stash.json (the messages waiting for a conversation's next turn),
 // msg-retry.json (the retry park) and stash-handover.json (the memory of delivered hand-overs) hand entries to each other; their writes
-// are synchronous on the loop and stay so in this unit. Two moves let a copy go before the file that took it had landed it — a write of
+// are the store writer's on every road (B-574d: the list U3b, the park U4, the memory r15056). Two moves let a copy go before the file that took it had landed it — a write of
 // the list that fails or is held then left the message in NEITHER file, lost at a restart:
 //   · a park entry that FALLS to the list (src/server/conversation-deliver.js fellRetry): the park's copy now leaves only on the list's
 //     landing (deliver.whenStashLanded);
@@ -30,10 +30,12 @@
 //      already in the list — none twice. RED: the release's restore by object identity alone (each twice)
 //   H3 (r6893) a LATER hand-over delivered the restored originals from memory (the list still refused), then a kill: the start's
 //      put-back skips each (its id stands in that later record, not restored). RED: the put-back without that skip (each again)
+//   H4 (r15056) …and an EARLIER record that names the original too is no proof of a later delivery: put back once. RED: any unrestored record
+//      taken for a later one (never told)
 // U3b (主开发 r7856 / r7888): THE DRAIN AND THE HAND-OVER PRESS LEAVE THE LOOP — msg-stash.json is the store writer's on every road (here its
 // stand-in thread, the REAL writeJob, a placed hold or refusal of its write that thread's):
-//   D1 the loop's own writes of the list: 0 at a drain, 0 at a press (the record of delivery's one stays: U3a's own write, in place).
-//      RED: the release's in-place writes — 1 and 2
+//   D1 the loop's own writes: 0 at a drain, 0 at a press — of the list and of the memory of delivered hand-overs.
+//      RED: the release's in-place writes of the list — 1 and 2
 //   D2 a slow write placed: the press posts only once its claim is ON DISK (the file at the post holds every entry stamped).
 //      RED: a post not waiting for its claim — the frame leaves with no stamp on disk
 //   D3 the claim's wait is BOUNDED (100 ms here, 3 s in the hub): held past it, the post goes on, said once. RED: an unbounded wait
@@ -58,6 +60,7 @@
 //      (its end joins the job's log at that read); a job's alone waits; one that needs to know whether a person lets its job wake it waits
 //      too, asked once. RED: the first producer alone (it waits); a permission not read taken for «no» (refused for good); the log's line lost
 //   J7 (r15120) the engine's start FAILED before its read: a door that does not ask whether it is ready says it is down and why. RED: «ask again»
+// The record of delivery as the proof at a start (D6 to D12, J8, J9): scripts/test-delivery-record.mjs
 // SAID, NOT A LEG: a copy the list already DRAINED inside the park's window comes back once at every start while the park's write keeps
 // failing (r10072, named in the kb); an original a turn's own injection took from memory before a kill comes a second time (a duplicate, said)
 // Run: node scripts/test-delivery-order.mjs
@@ -84,18 +87,19 @@ globalThis.__dlordPlant = (n) => { PLANTS.set(n, (PLANTS.get(n) || 0) + 1); };
 const MARK = (n) => `globalThis.__dlordPlant && globalThis.__dlordPlant(${JSON.stringify(n)}); `;
 const redIf = (inForce, witness, cond, words, detail) => { if (inForce) return ok(cond, words, detail); console.log(`NOTE ⊘ SKIP: ${words} — NOT JUDGED: its plant was not read (${witness}; 主开发 r5135 law 1)`); return true; };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+/** a FACT waited for, never a margin: bounded, the bound answers false */
+const until = async (fact, boundMs = 8000) => { const end = Date.now() + boundMs; for (;;) { if (fact()) return true; if (Date.now() >= end) return false; await sleep(5); } };
 
 // THE PLACED REFUSAL: a rename onto one of these files throws EIO (the write that fails); nothing else of the file system is touched.
-// U3b (主开发 r7856 / r7888): msg-stash.json is the STORE WRITER's — written on its own thread (here the stand-in thread of
-// scripts/fixtures/store-stand-writer.cjs, running the REAL writeJob): its placed refusal is that thread's (EIO), its placed hold too; the
-// park and the hand-over memory are still written in place — their refusal is the rename's, as before. Every main-thread rename is
-// counted by its file (D1: the loop's own writes)
+// U3b (主开发 r7856 / r7888), then r15056: the list and the hand-over memory are the STORE WRITER's — written on its own thread (here the
+// stand-in thread of scripts/fixtures/store-stand-writer.cjs, running the REAL writeJob): their placed refusal is that thread's (EIO), their
+// placed hold too. Every main-thread rename is counted by its file (D1: the loop's own writes)
 const STASH = 'msg-stash.json', PARK = 'msg-retry.json', MEMO = 'stash-handover.json';
 const SWM = require(path.join(REPO, 'src/store-writer.js'));
 const STAND = require(path.join(REPO, 'scripts/fixtures/store-stand-writer.cjs')).make(path.join(ROOT, 'stand'));
-const FAIL = new (class extends Set { add(b) { if (b === STASH) STAND.failOn(STASH, true); return super.add(b); } delete(b) { if (b === STASH) STAND.failOn(STASH, false); return super.delete(b); } })();
+const FAIL = new (class extends Set { add(b) { STAND.failOn(b, true); return super.add(b); } delete(b) { STAND.failOn(b, false); return super.delete(b); } })();
 const RENAMES = new Map();
-{ const rn = fs.renameSync; fs.renameSync = function (from, to, ...a) { const b = path.basename(String(to)); RENAMES.set(b, (RENAMES.get(b) || 0) + 1); if (FAIL.has(b) && b !== STASH) throw Object.assign(new Error('a placed EIO at the rename'), { code: 'EIO' }); return rn.call(this, from, to, ...a); }; }
+{ const rn = fs.renameSync; fs.renameSync = function (from, to, ...a) { const b = path.basename(String(to)); RENAMES.set(b, (RENAMES.get(b) || 0) + 1); return rn.call(this, from, to, ...a); }; }
 
 const T0 = Date.UTC(2026, 10, 30, 12, 0);   // made up
 const cidOf = (n) => `bbbbbbbb-0000-4000-8000-${String(n).padStart(12, '0')}`;
@@ -113,7 +117,7 @@ function rig(dataDir, { D = DELIVER, S = SH, claimLandMs = undefined, graceMs = 
     getHosts: () => null, getConvIndex: () => null, emitPeerCard: () => true,
     authorizeSpend: () => ({ ok: true, identity: { key: 'slot-1', name: 'Personal' }, hold: { id: 'h1' } }), noteSpend: () => { }, releaseSpend: () => { }, writer,
   });
-  const view = S.create({ activeSessions: sessions, getDeliver: () => deliver, getJobs: () => null, getGroups: () => null, broadcastSessions: () => { }, renderMsgStash: AR.renderMsgStash, renderNotifStash: JM_MODEL.renderNotifStash, debounceMs: 5, ...(claimLandMs != null ? { claimLandMs } : {}), log: { log: (...a) => said.push(a.join(' ')), warn: (...a) => said.push(a.join(' ')) }, now: () => c.now, dataDir });
+  const view = S.create({ activeSessions: sessions, getDeliver: () => deliver, getJobs: () => null, getGroups: () => null, broadcastSessions: () => { }, renderMsgStash: AR.renderMsgStash, renderNotifStash: JM_MODEL.renderNotifStash, debounceMs: 5, ...(claimLandMs != null ? { claimLandMs } : {}), writer, handoverLandMs: 100, log: { log: (...a) => said.push(a.join(' ')), warn: (...a) => said.push(a.join(' ')) }, now: () => c.now, dataDir });
   deliver.registerFrameRestorer((cid, text, meta) => view.restoreHandedOver(cid, text, meta));
   const goLive = (cid) => { live.add(cid); const s = { claudeSessionId: cid, backendSessionId: cid, mode: 'chat', backend: 'claude', name: 'live', _isStreaming: false }; sessions.set('w-' + cid, s); return s; };
   return { deliver, view, posts, logs, said, goLive, c, writer, kill: () => { try { writer.stop(); } catch { } } };
@@ -137,7 +141,11 @@ const sweep = async (r, cid) => { const s = r.goLive(cid); await r.deliver.noteT
 
 // the U1 lines, word for word, and the release's (the red copies plant them back, their witness marked)
 const FALL_U1 = " if (!(st && st.stored === true)) riders.push((step) => { whenStashLanded(() => step()); }); }   // U1 (r6888): not on disk yet (a failed or held write) — the park keeps its copy until the list lands";
-const RESTORE_U1 = "{ const copy = rec.msg; rec.msgOwed = true; const marked = persistDelivered(); k += d.restoreStash(cid, copy, marked ? { keptBy: 'handover' } : {}); keepMsgUntilLanded(rec, copy, d); }";   // U5: the restore names its road (law 9)
+const OWED_B = "    if (toList) rec.msgOwed = true;\n";
+const RESTORE_B = "      try { k += d.restoreStash(cid, copy, handed ? { keptBy: 'handover-handed', first: file } : {}); } catch (e) { unmark(); throw e; }";   // U5: the restore names its road (law 9); B-574d: the memory's mark waited for in the same call
+const LETGO_B = "      keepMsgUntilLanded(rec, copy, d);   // U1 (r6888): the originals leave this record only on the list's landing\n";
+/** the release's restore: the originals to the list, the record emptied at once */
+const RELEASE_RESTORE = (n) => [[OWED_B, ''], [RESTORE_B, '      ' + MARK(n) + 'k += d.restoreStash(cid, copy);'], [LETGO_B, '']];
 const SKIP_F = "back = copy.filter((m) => !(m && m.sid && later.has(m.sid)));";
 const DEDUP_U1 = "      if (!q.includes(e) && !q.some((x) => x && x !== e && x.sid && x.sid === e.sid)) q.push(e);";
 
@@ -287,6 +295,7 @@ const handOverAndEcho = async (r, cid, { failStash = false, keepFail = false } =
   await r.deliver.whenStashOnDisk({ timeoutMs: 5000 });   // U3b: the hand-over's drain is handed — landed before the placed refusal
   if (failStash) FAIL.add(STASH);
   let k = 0; try { k = r.view.restoreHandedOver(cid, frame, { kind: null }); } finally { if (failStash && !keepFail) FAIL.delete(STASH); }
+  if (typeof r.view.whenMemoryOnDisk === 'function') await r.view.whenMemoryOnDisk({ timeoutMs: 5000 });   // r15056: the record's owed marks are handed — landed before a leg reads the file or places the next refusal
   return { k, frame };
 };
 const memo = (dir) => { const j = readJson(dir, MEMO) || {}; const recs = Object.values(j).filter((x) => x && typeof x === 'object'); return { owed: recs.filter((x) => x.msgOwed).length, msg: recs.reduce((a, x) => a + (Array.isArray(x.msg) ? x.msg.length : 0), 0) }; };
@@ -307,7 +316,7 @@ console.log('H1 a frame\'s originals restored while the list\'s write fails — 
   const h1 = await run(SH, 'h1');
   ok(h1.k === 3 && h1.memoOwed === 1 && h1.memoMsg === 3 && h1.listDisk === 0 && h1.after.join() === '1,1,1' && /— 3 messages put back \(none/.test(h1.words) && /may come a second time/.test(h1.words), `H1 THE RESTORE, THE LIST REFUSED: the record keeps the three originals on disk, owed (${h1.memoOwed} record, ${h1.memoMsg} messages; the list's file ${h1.listDisk}); killed, the next start puts each back ONCE (${h1.after.join(',')})`, h1);
   PLANTS.clear();
-  const h1x = await run(copyOf(SP, [[RESTORE_U1, '{ ' + MARK('H1') + 'k += d.restoreStash(cid, rec.msg); rec.msg = []; }']], 'the release restore'), 'h1x');
+  const h1x = await run(copyOf(SP, RELEASE_RESTORE('H1'), 'the release restore'), 'h1x');
   redIf((PLANTS.get('H1') || 0) > 0, `the copy's restore ran ${PLANTS.get('H1') || 0} time(s)`, h1x.memoMsg === 0 && h1x.listDisk === 0 && h1x.after.join() === '0,0,0', 'H1 RED CONTROL (the release\'s restore: the record emptied at once): the originals in NEITHER file — lost at the kill', h1x);
 }
 
@@ -317,9 +326,9 @@ console.log('H2 the other order — the list lands, the record\'s release write 
     const dir = dirOf(tag), Y = cidOf(6), X = cidOf(7);
     const r1 = rig(dir); await handOverAndEcho(r1, Y, { failStash: true });
     FAIL.add(MEMO);
-    try { r1.deliver.stashFor(X, { source: 'agent', kind: 'peer', fromName: 'a made-up peer', text: 'a made-up message that makes the list land' }); await sleep(20); } finally { FAIL.delete(MEMO); }
+    try { r1.deliver.stashFor(X, { source: 'agent', kind: 'peer', fromName: 'a made-up peer', text: 'a made-up message that makes the list land' }); await until(() => r1.view.memoryHealth().failures > 0); } finally { kill(r1); FAIL.delete(MEMO); }   // the record's release write refused; the KILL before the refusal goes
     const m = memo(dir), listDisk = [0, 1, 2].map((i) => onDisk(dir, STASH, Y, `a made-up original ${i}`)).reduce((a, b) => a + b, 0);
-    kill(r1); const r2 = rig(dir, { D }); await sleep(40);   // the KILL between the two landings
+    const r2 = rig(dir, { D }); await sleep(40);   // a new process: the KILL was between the two landings
     const out = { memoOwed: m.owed, listDisk, after: originals(r2, Y), afterDisk: [0, 1, 2].map((i) => onDisk(dir, STASH, Y, `a made-up original ${i}`)) };
     kill(r2); return out;
   };
@@ -349,6 +358,22 @@ console.log('H3 a later hand-over delivered the restored originals from memory �
   redIf((PLANTS.get('H3') || 0) > 0, `the copy's put-back ran ${PLANTS.get('H3') || 0} time(s)`, h3x.after.join() === '1,1,1', 'H3 RED CONTROL (the put-back without the skip): each original delivered by the later hand-over comes back AGAIN', h3x);
 }
 
+console.log('H4 an EARLIER hand-over\'s record names the original too (killed before its claim landed: told again, then handed back) — the start puts it back');
+{
+  const run = async (S, tag) => {
+    const dir = dirOf(tag), X = cidOf(49), m = { source: 'agent', kind: 'peer', fromName: 'a made-up peer', text: 'a made-up original told twice', ts: T0, sid: 's-h4' };
+    fs.writeFileSync(path.join(dir, STASH), '{}');
+    fs.writeFileSync(path.join(dir, MEMO), JSON.stringify({ 'ho-h4-a': { cid: X, at: T0 - 120e3, text: 'a frame (hand-over ho-h4-a)', msg: [m], jobs: [] }, 'ho-h4-b': { cid: X, at: T0 - 60e3, text: 'a frame (hand-over ho-h4-b)', msg: [m], jobs: [], restored: T0 - 30e3, msgOwed: true } }));
+    const r = rig(dir, { S }); for (let i = 0; i < 30; i++) await sleep(1); await r.deliver.whenStashOnDisk({ timeoutMs: 5000 });
+    const o = { inMemory: inList(r, X, m.text), disk: onDisk(dir, STASH, X, m.text) }; kill(r); return o;
+  };
+  const h4 = await run(SH, 'h4');
+  ok(h4.inMemory === 1 && h4.disk === 1, `H4 what the last hand-over handed back waits again (${h4.inMemory}, on disk ${h4.disk}) — the older record is no proof of a later delivery`, h4);
+  PLANTS.clear();
+  const h4x = await run(copyOf(SP, [['!r.restored && r.at > rec.at && Array.isArray(r.msg)', `!r.restored && (${MARK('H4').replace(/; $/, '')}, true) && Array.isArray(r.msg)`]], 'any unrestored record is a later one'), 'h4x');
+  redIf((PLANTS.get('H4') || 0) > 0, `the ask ran ${PLANTS.get('H4') || 0} time(s)`, h4x.inMemory === 0, `H4 RED CONTROL (any unrestored record taken for a later one): the handed-back original is never told (${h4x.inMemory})`, h4x);
+}
+
 // ── U3b (主开发 r7856 / r7888): THE DRAIN AND THE HAND-OVER PRESS LEAVE THE LOOP ─────────────────────────────────────────────
 // the U3b lines, word for word (the red copies plant the release's road back, their witness marked)
 const HAND_U3B = "    SW().dirty(stashFile, { name: 'msg-stash.write', produce: stashProduce, onWritten: stashWritten, mode: 0o600, rank: 0, urgent: true, answers: true, memory: true });   // memory: its producer keeps the refs of what it made — the owed() door never runs it\n    return true;";
@@ -358,7 +383,7 @@ const LANDED_U3B = "    SW().afterLanding(stashFile, () => { setImmediate(() => 
 const stashThree = (r, cid, tag) => { for (let i = 0; i < 3; i++) r.deliver.stashFor(cid, { source: 'agent', kind: 'peer', fromName: 'a made-up peer', text: `a made-up ${tag} ${i}` }); };
 const hoOnDisk = (list, cid) => { const q = list && Array.isArray(list[cid]) ? list[cid] : []; return { n: q.length, stamped: q.filter((e) => e && e.ho).length }; };
 
-console.log('D1 the loop writes the list itself neither at a drain nor at a press (the record of delivery stays its own write)');
+console.log('D1 the loop writes neither the list nor the memory itself, at a drain or at a press');
 {
   const run = async (D, tag) => {
     const dir = dirOf(tag), C = cidOf(21), P = cidOf(22), r = rig(dir, { D });
@@ -367,11 +392,11 @@ console.log('D1 the loop writes the list itself neither at a drain nor at a pres
       RENAMES.clear(); r.deliver.drainStash(C); const drain = RENAMES.get(STASH) || 0;
       RENAMES.clear(); const h = await r.view.handOver('w-' + P); const press = RENAMES.get(STASH) || 0, record = RENAMES.get(MEMO) || 0;
       await r.deliver.whenStashOnDisk({ timeoutMs: 5000 });
-      return { drain, press, record, posted: !!(h && h.ok), left: [C, P].map((x) => onDisk(dir, STASH, x, 'a made-up')).join(',') };
+      return { drain, press, record, recordOnDisk: Object.keys(readJson(dir, MEMO) || {}).length, posted: !!(h && h.ok), left: [C, P].map((x) => onDisk(dir, STASH, x, 'a made-up')).join(',') };
     } finally { kill(r); }
   };
   const d1 = await run(DELIVER, 'd1');
-  ok(d1.drain === 0 && d1.press === 0 && d1.record === 1 && d1.posted && d1.left === '0,0', `D1 THE LOOP's OWN WRITES OF THE LIST: a drain ${d1.drain}, a press ${d1.press} (the claim and the drain handed to the writer's thread, both landed: ${d1.left} left on disk); the record of delivery ${d1.record} (U3a's own write, in place)`, d1);
+  ok(d1.drain === 0 && d1.press === 0 && d1.record === 0 && d1.recordOnDisk === 1 && d1.posted && d1.left === '0,0', `D1 THE LOOP's OWN WRITES OF THE LIST: a drain ${d1.drain}, a press ${d1.press} (the claim and the drain handed to the writer's thread, both landed: ${d1.left} left on disk); of the record of delivery ${d1.record}, on disk when the hand-over answers (${d1.recordOnDisk})`, d1);
   PLANTS.clear();
   const d1x = await run(copyOf(DP, [[HAND_U3B, "    " + MARK('D1') + "try { fs.writeFileSync(stashFile + '.tmp', stashProduce(), { mode: 0o600 }); fs.renameSync(stashFile + '.tmp', stashFile); stashWritten(true); } catch (e) { stashWritten(false, e); }\n    return true;"]], 'the release in place'), 'd1x');
   redIf((PLANTS.get('D1') || 0) > 0, `the copy's in-place write ran ${PLANTS.get('D1') || 0} time(s)`, d1x.drain === 1 && d1x.press === 2, `D1 RED CONTROL (the release's in-place writes): a drain ${d1x.drain}, a press ${d1x.press} (the claim and the drain, each a rename on the loop)`, d1x);
@@ -499,7 +524,6 @@ const hubRig = (dir, { W = JW, live = [], D = DELIVER, ended = null } = {}) => {
 };
 const quiet = (jm) => { for (const t of jm._timers || []) { clearInterval(t); clearTimeout(t); } };
 const flushed = () => { SWM.storeWriter().flushSync(); };   // what a stop would still write
-const until = async (f, ms = 10000) => { const end = Date.now() + ms; for (;;) { const v = f(); if (v || Date.now() > end) return v; await sleep(10); } };
 const raw = (dir, f) => { try { return fs.readFileSync(path.join(dir, f), 'utf8'); } catch { return null; } };
 const PARKED = { parked: true, id: 'rt-order-j1', lane: 'message', ok: false, reason: 'timeout', nextAt: T0, ts: T0 };
 const jobRow = (id, name, extra = {}) => ({ id, kind: 'task', name, state: 'done', createdAt: T0, owner: { conversation: { id: cidOf(31) } }, access: { view: 'all', control: 'session' }, runs: [], ...extra });

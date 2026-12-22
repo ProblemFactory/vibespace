@@ -31,7 +31,7 @@ const RC = require('../record-clear.js');
 
 const MAX_ITEMS = RC.MAX_ITEMS; // ONE number: the PURE module's (a client chunks a bigger batch by it)
 
-function create({ tasks = null, userTodos = null, sessionStatus = null, getJobs = () => null, getGroups = () => null, getChannels = () => null, log = (...a) => console.log(...a), now = () => Date.now() } = {}) {
+function create({ tasks = null, userTodos = null, sessionStatus = null, getJobs = () => null, getGroups = () => null, getChannels = () => null, getHandover = () => null, log = (...a) => console.log(...a), now = () => Date.now() } = {}) {
   const byOf = (caller) => (caller && caller.role === 'owner' ? 'owner' : String((caller && caller.by) || 'agent'));
   const sayCleared = (kind, container, ids, by) => {   // the clear's journal line (B-ae8c: named for what it does; every value a code or an id)
     if (!ids.length) return;
@@ -63,14 +63,18 @@ function create({ tasks = null, userTodos = null, sessionStatus = null, getJobs 
   function whenStored(touched, done) {
     const stores = [...touched].map((name) => [name, name === 'tasks' ? tasks : name === 'jobs' ? (getJobs && getJobs()) : null]).filter(([, st]) => st && typeof st.persisted === 'function');
     const rides = touched.rides || [];   // B-574d S-small: the For-you list's and the status history's own clears — each heard ONCE
-    if (!stores.length && !rides.length) { done(true); return; }
-    let n = stores.length + rides.length; const left = [];
+    // B-574d (主开发 r15056): THE MEMORY OF DELIVERED HAND-OVERS holds a copy of held words for a day, and its write is handed — a job's or a
+    // group message's clear (`touched.memory`: one that cleared something, or cleared it again) waits for that file too while a clear made there is not on disk
+    const view = touched.memory && getHandover ? getHandover() : null, memory = view && typeof view.clearLanding === 'function' ? view.clearLanding() : null;
+    if (!stores.length && !rides.length && !memory) { done(true); return; }
+    let n = stores.length + rides.length + (memory ? 1 : 0); const left = [];
     const one = (ok, words) => {
       if (!ok && !left.includes(words)) left.push(words);
       if (--n) return;
       if (left.length) log(`[clear] cleared in memory, ${left.join(' and ')} not on disk yet — written when the storage answers (the store writer retries its writes; the jobs' drained history refused to a read is read again), or clear it again`);   // 主开发 r9667 (2): what is said is what runs
       done(!left.length);
     };
+    if (memory) memory((ok) => one(ok, 'the memory of delivered hand-overs'));
     for (const ride of rides) ride.on((ok) => one(ok, ride.words));
     for (const [name, st] of stores) {
       st.persisted((ok) => {
@@ -117,6 +121,7 @@ function create({ tasks = null, userTodos = null, sessionStatus = null, getJobs 
       res.cleared += r.cleared.length;
       res.already += r.already.length;
       if (r.store) touched.add(r.store);   // the U4/U5 cure: a store whose file the answer waits for — once, at the end (whenStored)
+      if ((r.cleared.length || r.already.length) && (kind === 'job' || kind === 'group-message')) touched.memory = true;   // B-574d: the two kinds whose words the delivered hand-overs' memory may hold — cleared AGAIN too (a job's second clear takes words announced since; «clear it again» after a write that did not land)
       if (r.ride) touched.rides.push(r.ride);   // B-574d S-small: a store's clear whose broadcast and answer ride its own landing
       if (r.archiveSeq) { touched.archiveSeq = Math.max(touched.archiveSeq || 0, r.archiveSeq); delete r.archiveSeq; }   // B-0248 step 3: the jobs' archive write this clear made
       if (r.spillSeq) { touched.spillSeq = Math.max(touched.spillSeq || 0, r.spillSeq); delete r.spillSeq; }   // 主开发 r9404: the jobs' rewrite of the drained history this clear started — its answer waits for it too

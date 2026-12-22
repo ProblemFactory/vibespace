@@ -45,7 +45,7 @@ const sceneStash = async (Cmod, tag) => { const ctx = writerOf(SWm, tag); const 
 { const r = await sceneStash(CDm, 'b6');
   ok(r.at.dropped === true && r.at.failed.length === 0 && !/not posted|could not/.test(String(r.at.error)) && r.after.claimEnd === true && r.after.has === true && r.after.error === null && /a write is owed/.test(String(r.after.atBound)) && r.after.landed === true,
     'B6 the list\'s write DROPPED: no «stash persist failed», no last error (the health says a write is owed); a claim waiting on its landing is NOT answered at the drop — it hears TRUE at the re-made landing, the entry in the FILE; a later flush left in flight at its bound says «a write is owed», and nothing once it landed', r);
-  const RED = cutLine('src/server/conversation-deliver.js', "    if (err && err.code === 'EDROPPED') { runAfterWrite(); return; }   // r12547 F1 (主开发 r12594 (B)): a write the WRITER DROPPED (EDROPPED: not posted, or its thread lost) is written again by itself — owed, never «could not be saved to disk» (no last error)\n", 'b6-red');
+  const RED = cutLine('src/server/conversation-deliver.js', "    if (err && err.code === 'EDROPPED') return;   // r12547 F1 (主开发 r12594 (B)): a write the WRITER DROPPED (EDROPPED: not posted, or its thread lost) is written again by itself — owed, never «could not be saved to disk» (no last error)\n", 'b6-red');
   const q = await sceneStash(RED, 'b6r');
   ok(q.at.dropped === true && q.at.failed.length >= 1 && /not posted/.test(String(q.at.error)), 'B6 RED — without its line the drop is said «stash persist failed» and stands as the list\'s LAST ERROR (its health: not durable)', q.at); }
 
