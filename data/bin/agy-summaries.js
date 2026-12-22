@@ -20,7 +20,7 @@ for (const home of process.argv.slice(2)) {
   const abs = sqlite && storeReader(home).path(AS.SUMMARIES, 'index');
   if (!abs) continue;
   let db = null;
-  try { db = new sqlite.DatabaseSync(abs, { readOnly: true }); out[home] = db.prepare(AS.SUMMARY_SQL).all().map(AS.summaryRowOf).filter(Boolean); }
+  try { db = new sqlite.DatabaseSync(abs, { readOnly: true }); out[home] = db.prepare(AS.summarySql(db.prepare(AS.COLUMNS_SQL).all())).all().map(AS.summaryRowOf).filter(Boolean); }
   catch (e) { process.stderr.write(`agy-summaries: ${home}: ${e.message}\n`); }
   finally { try { db?.close(); } catch { } }
 }

@@ -20,7 +20,8 @@
 //   ⑧ r11128 M3 — NO ITEM MOVES PAST ONE THAT CANNOT FOLLOW: FINISH meets two copies (a brain under both stores; two different
 //      databases) or a foreign split (the database over without its brain — what this mover's order never leaves) and refuses `two-copies`
 //      with NOTHING touched; every answer says what stands under the target (`under`: none / this / other); a cut of THIS move reads `this`.
-//   ⑨ r11128 R7: a sub-agent's own conversation (its index row names a parent) is refused `is-sub-agent`, naming the parent.
+//   ⑨ r11128 R7: a sub-agent's own conversation (its index row names a parent) is refused `is-sub-agent`, naming the parent. r15139: so is
+//      a workflow's worker (agent «self», depth 0, no parent), its parent unnamed; one cut before that rule is finished.
 //   ⑩ FINISH's gate: a live CLI holds a FINISH as it holds a MOVE (never a signal).
 //   ⑪ r11177: K3 a check refusal keeps what it knows of this move (FINISH «this», MOVE «other»); K4 the whole check again after the
 //      gate's wait (a brain or a journal that came inside it) and no rename skipped (two copies, before the act); K6 a failure before any
@@ -45,12 +46,16 @@ import path from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { DatabaseSync } from 'node:sqlite';
-import { scratchDir } from './scratch.mjs';
+import { anchored, scratchDir } from './scratch.mjs';
+import { mutantCopies } from './mutant-copy.mjs';
 import { checker } from './lib/check.mjs';
 
 const require = createRequire(import.meta.url);
 const REPO = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
 const CHILD = path.join(REPO, 'data/bin/agy-handover.js');
+const COPIES = mutantCopies('agy-handover', REPO);
+/** a red control: the child's copy with one named edit (its requires reach the tree's own files) → its path */
+const childCopy = (tag, from, to, what) => COPIES.write('data/bin/agy-handover.js', anchored(fs.readFileSync(CHILD, 'utf8'), from, to, what), tag);
 const H8 = require(path.join(REPO, 'src/harnesses/antigravity.js'));
 const PI = require(path.join(REPO, 'src/proc-identity.js'));
 const { ok, report } = checker();
@@ -78,6 +83,10 @@ function index(end, rows) {
   db.exec("CREATE TABLE IF NOT EXISTS `conversation_summaries` (`conversation_id` text,`title` text NOT NULL DEFAULT \"\",`preview` text NOT NULL DEFAULT \"\",`step_count` integer NOT NULL DEFAULT 0,`last_modified_time` datetime NOT NULL,`workspace_uris` text NOT NULL,`status` text NOT NULL DEFAULT \"\",`parent_conversation_id` text NOT NULL DEFAULT \"\",`nesting_depth` integer NOT NULL DEFAULT 0,`last_user_input_time` datetime NOT NULL,PRIMARY KEY (`conversation_id`))");
   const ins = db.prepare('INSERT OR REPLACE INTO conversation_summaries (conversation_id, title, last_modified_time, workspace_uris, parent_conversation_id, nesting_depth, last_user_input_time) VALUES (?,?,?,?,?,?,?)');
   for (const r of rows) ins.run(r.id, r.title || 'stand-in', '2026-12-10 01:00:00.000000000+00:00', '[]', r.parent || '', r.depth || 0, '2026-12-10 01:00:00.000000000+00:00');
+  if (rows.some((r) => r.agent)) {   // r15139: the index of a newer program has the agent's name; every other leg's index is an older one's, without the column
+    db.exec("ALTER TABLE conversation_summaries ADD COLUMN agent_name text NOT NULL DEFAULT ''");
+    for (const r of rows) if (r.agent) db.prepare('UPDATE conversation_summaries SET agent_name = ? WHERE conversation_id = ?').run(r.agent, r.id);
+  }
   db.close();
 }
 function conv(end, id, { subs = [] } = {}) {
@@ -92,8 +101,8 @@ const has = (end, id) => ({ db: fs.existsSync(path.join(STORE(end), 'conversatio
 const inoOf = (end, id) => { try { return fs.statSync(path.join(STORE(end), 'conversations', id + '.db')).ino; } catch { return null; } };
 const nowhere = (W, id) => !has(W.T, id).db && !has(W.T, id).brain;
 const whole = (end, id) => has(end, id).db && has(end, id).brain;
-function run(mode, a) {
-  const r = spawnSync(process.execPath, [CHILD, mode, JSON.stringify(a)], { encoding: 'utf8', timeout: 30000, env: { PATH: process.env.PATH || '/usr/bin:/bin', LANG: 'C.UTF-8' } });
+function run(mode, a, child = CHILD) {   // child: a red control's copy
+  const r = spawnSync(process.execPath, [child, mode, JSON.stringify(a)], { encoding: 'utf8', timeout: 30000, env: { PATH: process.env.PATH || '/usr/bin:/bin', LANG: 'C.UTF-8' } });
   const line = String(r.stdout || '').trim().split('\n').pop();
   try { return JSON.parse(line); } catch { return { unparsed: String(r.stdout || ''), stderr: String(r.stderr || '').slice(0, 400), status: r.status }; }
 }
@@ -258,6 +267,24 @@ console.log('⑨ R7: a sub-agent\'s own conversation is refused, naming its pare
   ok(r.ok === false && r.code === 'is-sub-agent' && r.parent && r.parent.id === P && r.parent.title === 'Parent study', 'the sub-agent\'s own CHECK refuses «is-sub-agent», naming its parent (id and title)', r);
   const m = run('MOVE', args(W, C));
   ok(m.ok === false && m.code === 'is-sub-agent' && whole(W.S, C) && nowhere(W, C), 'its MOVE refuses the same, nothing moved', m);
+}
+{
+  // r15139 (report fb-17e12f6c47): THE ONE RULE the list has (src/agy-store.js subAgentRow) — a workflow's worker, whose row says «self», depth 0 and no parent
+  const W = world('sub-self'); keepTokens(W);
+  const A = ID(), N = ID(), K = ID(); for (const x of [A, N, K]) conv(W.S, x);
+  index(W.S, [{ id: A, agent: 'self' }, { id: N, agent: 'night-review' }, { id: K, agent: 'self' }]);
+  const UNNAMED = childCopy('sub-self-release', "if (!ID_RE.test(p)) return { id: null, title: '' };", 'if (!ID_RE.test(p)) return null;', 'a row that names no parent is a conversation');   // stale-pins: kept — the release's line planted in the red copy
+  const red = run('CHECK', args(W, A), UNNAMED), r = run('MOVE', args(W, A));
+  ok(r.ok === false && r.code === 'is-sub-agent' && r.parent && r.parent.id === null && whole(W.S, A) && nowhere(W, A), 'a row whose agent is «self» is a sub-agent\'s though it names no parent: refused alone, no parent named, nothing moved', r);
+  ok(red.ok === true, 'RED: without that word of the rule its CHECK lets it go alone', red);
+  const n = run('MOVE', args(W, N));
+  ok(n.ok === true && n.moved === true && whole(W.T, N), 'a conversation with any OTHER agent\'s name moves as before', n);
+  // cut by a hub of before this rule (its brain over): it goes FORWARD, never held half on each side for good
+  fs.renameSync(path.join(STORE(W.S), 'brain', K), path.join(STORE(W.T), 'brain', K));
+  const HELD = childCopy('sub-self-held', "if (parent && (parent.id || u.under === 'none')) return", 'if (parent) return', 'a cut move of it refused');   // stale-pins: kept — a line planted in the red copy
+  const held = run('FINISH', args(W, K), HELD), f = run('FINISH', args(W, K));
+  ok(held.ok === false && held.code === 'is-sub-agent' && held.under === 'this', 'RED: refused there too, a move cut before this rule could never be finished', held);
+  ok(f.ok === true && f.moved === true && whole(W.T, K), 'a move of such a row cut before this rule is finished', f);
 }
 
 console.log('⑩ FINISH\'s gate: a live CLI holds a FINISH (never a signal)');
@@ -524,6 +551,15 @@ for (const [code, rows] of [['member-own-conversation', (C) => [{ id: C }]], ['m
   index(W.T, rows(C[0]));
   const r = run('MOVE', backArgs(W, P, m1.ids));
   ok(r.ok === false && r.code === code && whole(W.T, P) && whole(W.T, C[0]), `D6: B's index places the carried sub-agent elsewhere — «${code}», as the index says it; nothing moved (RED at 42b8cf504: sub-agent-not-indexed)`, r);
+}
+{
+  const W = world('second-self'); keepTokens(W);   // r15139: B's newer program lists the carried sub-agent as a «self» with no parent — nowhere else: the landing's set stands
+  const { P, C, m1 } = landed(W);
+  index(W.T, [{ id: P }, { id: C[0], agent: 'self' }]);
+  const red = run('CHECK', backArgs(W, P, m1.ids), childCopy('second-self-release', 'if (!AS.subAgentRow(r)) return fail(', 'if (!ID_RE.test(parent) || Number(r.nesting_depth) === 0) return fail(', 'the release\'s rule of a member\'s row'));   // stale-pins: kept — the release's line planted in the red copy
+  const r = run('MOVE', backArgs(W, P, m1.ids));
+  ok(r.ok === true && same(r.ids, C) && whole(W.S, P) && whole(W.S, C[0]) && offT(W, C[0]), 'D6: a carried sub-agent B\'s index lists as «self» with no parent is a sub-agent still: both move back whole', r);
+  ok(red.ok === false && red.code === 'member-own-conversation', 'RED: by the depth and the parent alone it was called a conversation of its own, and the parent could never move again', red);
 }
 {
   const W = world('second-gone'); keepTokens(W);

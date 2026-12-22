@@ -72,6 +72,7 @@ const WORDS = Object.freeze({
   'children-too-deep': 'Its sub-agents nest deeper than one move carries.',
   'is-sub-agent': 'This is a sub-agent of «{parent}»: move that conversation, and it comes along.',
   'is-sub-agent-untitled': 'This is a sub-agent of another conversation: move that conversation, and it comes along.',   // its parent has no title: a person never reads its id (test-channel-names)
+  'is-sub-agent-unnamed': 'This is a sub-agent of another conversation, and its folder\'s index does not say which one, so it is not moved by itself.',   // r15139: a workflow's «self» row — its parent's move does not find it, so «it comes along» would be false
   'different-storage': 'The two accounts keep their files on different storage, so nothing was moved.',
   'sign-in-unknown': 'Whether {to} is signed in could not be read just now, so nothing was moved. Try again in a minute.',   // r11633 M1
   'other-machine': 'This conversation is held on another machine, so it is not moved from this one.',   // r11633 A2
@@ -212,6 +213,8 @@ function create({ dataDir, accounts, activeSessions, harnessOf = (id) => require
     if (c === 'different-storage' && anyOwn) return 'storage-apart';
     return c === 'running' ? 'program-alive' : c;
   };
+  /** …of «is-sub-agent» where the child gave no title: a parent the index names, or none at all (r15139) */
+  const untitledOf = (r) => (r.parent && r.parent.id ? 'is-sub-agent-untitled' : 'is-sub-agent-unnamed');
   const answerOf = (ok, code, parts, extra = {}) => ({ ok, code, said: parts.map((x) => fill(x.key, x.params)).join(' '), parts, ...extra });
   /** a refusal before the child is asked (no row written): its words and «It stays on …» */
   const refuse = (code, p = {}, extra = {}) => answerOf(false, code, partsOf('code', p, code), extra);
@@ -396,7 +399,7 @@ function create({ dataDir, accounts, activeSessions, harnessOf = (id) => require
       const parentTitle = r && r.parent && typeof r.parent.title === 'string' && r.parent.title.trim() ? r.parent.title.trim() : '';
       // slice 1b (r11393 (a)): between the machine's own login and a named account, other storage is said in THE ONE SENTENCE the
       // switcher's line and the held note say (two named accounts apart keep the plain different-storage words)
-      const wordsCode = r && r.code === 'is-sub-agent' && !parentTitle ? 'is-sub-agent-untitled' : (r ? wordsOf(r, from, target) : 'failed');
+      const wordsCode = r && r.code === 'is-sub-agent' && !parentTitle ? untitledOf(r) : (r ? wordsOf(r, from, target) : 'failed');
       if (o.row !== 'go') return answerOf(false, (r && r.code) || 'silent', partsOf(o.words, { ...P, parent: parentTitle }, wordsCode), { row: 'none' });
       checked = r && Array.isArray(r.ids) ? r.ids : []; }
     if (liveAny(backend, checked)) return refuse('member-running', P);   // D8: the members the check found, before the row
@@ -533,7 +536,7 @@ function create({ dataDir, accounts, activeSessions, harnessOf = (id) => require
       const r0 = await child('CHECK', a); const o0 = outcomeOf('CHECK', r0);
       if (o0.row !== 'go') {
         const parentTitle = r0 && r0.parent && typeof r0.parent.title === 'string' && r0.parent.title.trim() ? r0.parent.title.trim() : '';
-        const wordsCode = r0 && r0.code === 'is-sub-agent' && !parentTitle ? 'is-sub-agent-untitled' : (r0 ? wordsOf(r0, from, target) : 'failed');
+        const wordsCode = r0 && r0.code === 'is-sub-agent' && !parentTitle ? untitledOf(r0) : (r0 ? wordsOf(r0, from, target) : 'failed');
         return await backAfter((r0 && r0.code) || 'silent', partsOf(o0.words, { ...P, parent: parentTitle }, wordsCode), 'the check after its end');
       }
       const checked = r0 && Array.isArray(r0.ids) ? r0.ids : [];

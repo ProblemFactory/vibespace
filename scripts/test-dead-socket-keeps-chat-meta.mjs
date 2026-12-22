@@ -261,19 +261,27 @@ await section('§6 ANTIGRAVITY\'S STORE.DISCOVER — the account store\'s conver
   const D = require(path.join(REPO, 'src/agy-discover.js'));
   const AS = require(path.join(REPO, 'src/agy-store.js'));
   const dd = scratchDir('dsk-agy-data');
-  const mkIndex = (home, rows) => {
+  const mkIndex = (home, rows, { agent = true } = {}) => {   // agent: false = the index of a program before the agent_name column (the shape measured at 1.4.x)
     const root = path.join(home, '.gemini', 'antigravity-cli'); fs.mkdirSync(root, { recursive: true });
     const db = new DatabaseSync(path.join(root, AS.SUMMARIES));
     db.exec("CREATE TABLE IF NOT EXISTS `conversation_summaries` (`conversation_id` text,`title` text NOT NULL DEFAULT \"\",`preview` text NOT NULL DEFAULT \"\",`step_count` integer NOT NULL DEFAULT 0,`last_modified_time` datetime NOT NULL,`workspace_uris` text NOT NULL,`status` text NOT NULL DEFAULT \"\",`parent_conversation_id` text NOT NULL DEFAULT \"\",`nesting_depth` integer NOT NULL DEFAULT 0,`last_user_input_time` datetime NOT NULL,PRIMARY KEY (`conversation_id`))");
-    const ins = db.prepare('INSERT OR REPLACE INTO conversation_summaries (conversation_id, title, preview, last_modified_time, workspace_uris, nesting_depth, last_user_input_time) VALUES (?,?,?,?,?,?,?)');
-    for (const r of rows) ins.run(r.id, r.title, 'PREVIEW-NEVER-READ', r.at, J(['file://' + encodeURI(r.cwd)]), r.depth || 0, r.at);
+    if (agent && !db.prepare(AS.COLUMNS_SQL).all().some((c) => c.name === 'agent_name')) db.exec("ALTER TABLE conversation_summaries ADD COLUMN agent_name text NOT NULL DEFAULT ''");
+    const ins = db.prepare('INSERT OR REPLACE INTO conversation_summaries (conversation_id, title, preview, last_modified_time, workspace_uris, parent_conversation_id, nesting_depth, last_user_input_time) VALUES (?,?,?,?,?,?,?,?)');
+    const named = agent ? db.prepare('UPDATE conversation_summaries SET agent_name = ? WHERE conversation_id = ?') : null;
+    db.exec('BEGIN');
+    for (const r of rows) { ins.run(r.id, r.title, 'PREVIEW-NEVER-READ', r.at, J(['file://' + encodeURI(r.cwd)]), r.parent || '', r.depth || 0, r.at); if (r.agent) named.run(r.agent, r.id); }
+    db.exec('COMMIT');
     db.close();
   };
   const acct = path.join(dd, 'agy-subs', 'agy-e0e0e0e0e0e0');
   mkIndex(acct, [{ id: UUID(1), title: 'Kiln glaze study', at: '2026-10-30 08:58:46.926677824+00:00', cwd: '/srv/u/kiln study' },
     { id: UUID(2), title: '', at: '2026-10-21 23:15:38.095028728+00:00', cwd: '/srv/u/kiln study', depth: 1 },
-    { id: UUID(3), title: 'Older one', at: '2026-10-21 14:47:51.257754886+00:00', cwd: '/srv/u/other' }]);
-  mkIndex(HOME, [{ id: UUID(5), title: 'On the machine login', at: '2026-10-29 10:00:00.000000000+00:00', cwd: '/srv/u/m' }]);
+    { id: UUID(3), title: 'Older one', at: '2026-10-21 14:47:51.257754886+00:00', cwd: '/srv/u/other' },
+    { id: UUID(21), title: 'Check part 1 of 8', at: '2026-10-21 13:00:00.000000000+00:00', cwd: '/srv/u/other', agent: 'self' },   // a workflow's worker as reported (fb-17e12f6c47): depth 0, no parent
+    { id: UUID(22), title: 'Named under a parent', at: '2026-10-21 12:00:00.000000000+00:00', cwd: '/srv/u/other', parent: UUID(1) },
+    { id: UUID(23), title: 'Night review', at: '2026-10-21 11:00:00.000000000+00:00', cwd: '/srv/u/other', agent: 'night-review' }]);   // a person's, with a named agent
+  mkIndex(HOME, [{ id: UUID(5), title: 'On the machine login', at: '2026-10-29 10:00:00.000000000+00:00', cwd: '/srv/u/m' },
+    { id: UUID(24), title: 'Its sub-agent', at: '2026-10-29 09:00:00.000000000+00:00', cwd: '/srv/u/m', parent: UUID(5), depth: 1 }], { agent: false });
   fs.mkdirSync(path.join(dd, 'agy-subs', 'not-an-account'), { recursive: true });
   let runs = 0; const runChild = (...a) => { runs++; return D.runIndexChild(...a); };
   const active = new Map([['sess-live-3', { backend: 'antigravity', backendSessionId: UUID(3), name: 'Running', mode: 'chat' }]]);
@@ -289,7 +297,29 @@ await section('§6 ANTIGRAVITY\'S STORE.DISCOVER — the account store\'s conver
   const r5 = rows.find((r) => r.backendSessionId === UUID(5));
   ok(gateOf(r5) && r5.accountId === 'subscription' && r5.name === 'On the machine login', '§6 the machine\'s own login root is listed too — its account named the create\'s way («subscription» = the CLI\'s own login), so a resume goes to THAT store, never the default (r2)', r5);
   ok(rows[0].backendSessionId === UUID(1) && runs === 1, `§6 newest first; ONE child for every root whose index was not read yet (${runs})`);
-  ok(!/preview/i.test(AS.SUMMARY_SQL) && !J(rows).includes('PREVIEW-NEVER-READ'), '§6 the index is asked for a list row only — never a preview, never a transcript');
+  ok(!/preview/i.test(AS.summarySql([{ name: 'preview' }, { name: 'agent_name' }])) && !J(rows).includes('PREVIEW-NEVER-READ'), '§6 the index is asked for a list row only — never a preview, never a transcript');
+  // WHOSE ROW IT IS (主开发 r15139, report fb-17e12f6c47: every worker of an Antigravity workflow stood in the sidebar as a stopped conversation)
+  const listed = (list, n) => list.some((r) => (r.backendSessionId || r.id) === UUID(n));
+  ok(!listed(rows, 21) && !listed(rows, 22) && listed(rows, 23), '§6 a row whose agent is «self» (depth 0, no parent), or that names a parent, is a sub-agent\'s; one with any OTHER agent\'s name is a conversation', rows.map((r) => r.name));
+  ok(listed(rows, 5) && !listed(rows, 24), '§6 an index without the agent_name column (an older program\'s) reads as before: its conversations listed, its sub-agent not', rows.map((r) => r.name));
+  {
+    const CHILD = path.join(REPO, 'data/bin/agy-summaries.js'), ST = read('src/agy-store.js'), SUM = read('data/bin/agy-summaries.js'), MA = mutantCopies('dsk-agy-own-row', REPO);
+    const readBy = async (child, home) => { const r = await D.runIndexChild(process.execPath, [child, home], 10000); try { return JSON.parse(r.out)[home]; } catch { return `no answer (${r.code})`; } };
+    const childOf = (tag, from, to, what) => MA.write('data/bin/agy-summaries.js', anchored(SUM, "require(path.join(__dirname, '..', '..', 'src', 'agy-store.js'))", `require(${J(MA.write('src/agy-store.js', anchored(ST, from, to, what), `${tag}-store`))})`, 'the child over a copy of the rule'), tag);
+    const full = path.join(dd, 'full');   // 500 workers newer than the one conversation: the statement's own cut
+    mkIndex(full, [{ id: UUID(30), title: 'The conversation', at: '2026-10-01 00:00:00.000000000+00:00', cwd: '/srv/u/w' }, ...Array.from({ length: 500 }, (_, i) => ({ id: UUID(1000 + i), title: `Part ${i}`, at: '2026-10-02 00:00:00.000000000+00:00', cwd: '/srv/u/w', agent: 'self' }))]);
+    const all = await readBy(CHILD, full), names = (x) => (Array.isArray(x) ? x.map((r) => r.title).slice(0, 8) : x);
+    ok(Array.isArray(all) && all.length === 1 && listed(all, 30), '§6 the rule is IN the statement: 500 workers newer than a conversation do not push it past the cut', names(all));
+    const COLS = "const ruleColumns = (table) => Object.keys(OWN_ROW).filter((c) => c === 'nesting_depth' || (table || []).some((x) => x && x.name === c));";
+    const byDepth = await readBy(childOf('depth-only', COLS, "const ruleColumns = () => ['nesting_depth'];", 'the release\'s rule: the depth alone'), acct);
+    ok(Array.isArray(byDepth) && listed(byDepth, 21) && listed(byDepth, 22) && listed(byDepth, 1), '§6 RED: by the depth alone (the release\'s rule) the worker and the row under a parent are conversations of their own', names(byDepth));
+    const after = await readBy(childOf('after-cut', "WHERE ${ruleColumns(table).map((c) => OWN_ROW[c]).join(' AND ')}", 'WHERE nesting_depth = 0', 'the rule after the statement alone'), full);   // stale-pins: kept — the release's clause planted in the red copy
+    ok(Array.isArray(after) && after.length === 0, '§6 RED: with the rule after the statement alone the conversation is gone from the list', names(after));
+    const unasked = await readBy(childOf('unasked', COLS, 'const ruleColumns = () => Object.keys(OWN_ROW);', 'the columns not asked first'), HOME);
+    ok(unasked === null, '§6 RED: with the columns not asked first an older index gives no list at all', names(unasked));
+    const wide = await readBy(childOf('any-agent', 'row.agent_name === SELF_AGENT', "str(row.agent_name) !== ''", 'any agent\'s name'), acct);
+    ok(Array.isArray(wide) && !listed(wide, 23) && listed(wide, 1), '§6 RED: by any agent\'s name a person\'s conversation with a named agent is hidden', names(wide));
+  }
   await D.discover({ activeSessions: active, harnessId: 'antigravity', dataDir: dd, now: t0 + 1000, runChild });
   await D.discover({ activeSessions: active, harnessId: 'antigravity', dataDir: dd, now: t0 + D.CHECK_MS + 1, runChild });
   ok(runs === 1, `§6 within CHECK_MS nothing is looked at; past it, an UNCHANGED index is not read again (children: ${runs})`);

@@ -18558,6 +18558,7 @@ export default {
   "this machine's login": "这台机器自己的登录",   // B-4373 slice 1b follow (lane bl-accounts, 主开发 r11633)
   "Its files are under this machine's own login, so it resumes there.": "它的文件在这台机器自己的登录下，所以在这里恢复。",   // B-4373 slice 1b (lane bl-accounts, 主开发 r11393 (a)): the two storages, said before the press
   "This is a sub-agent of another conversation: move that conversation, and it comes along.": "这是另一个对话的子代理：移动那个对话，它会一起移过去。",   // B-4373 slice 1a (lane bl-accounts): the move a person presses
+  "This is a sub-agent of another conversation, and its folder's index does not say which one, so it is not moved by itself.": "这是另一个对话的子代理，而它所在文件夹的索引没有写明是哪个对话，所以不会单独移动它。",   // r15139 (lane bl-storage): the move a person presses
   "Its account is read from the list, which has not answered yet.": "它的账号要等列表回应后才能读到。",   // B-4373 slice 1a (lane bl-accounts): the move a person presses
   "A file beside its database is left from a run of its program, so the move that was cut cannot be finished. It stays unfinished while that file is there.": "它的数据库旁边留着一次程序运行留下的文件，所以被打断的移动无法完成。只要那个文件还在，它就保持未完成。",   // B-4373 slice 1a (lane bl-accounts): the move a person presses
   "The two accounts now keep their files on different storage, so the move that was cut cannot be finished. It stays unfinished until they share one storage again.": "两个账号现在把文件放在不同的存储上，所以被打断的移动无法完成。在它们重新共用同一个存储之前，它会一直保持未完成。",   // B-4373 slice 1a (lane bl-accounts): the move a person presses

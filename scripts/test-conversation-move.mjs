@@ -298,13 +298,14 @@ function realWorld(tag, { durable = null, accts = accounts, door = null, run = n
   }
   if (home) { for (const sub of ['conversations', 'brain']) fs.mkdirSync(path.join(store('subscription'), sub), { recursive: true }); fs.writeFileSync(path.join(home, H8.TOKEN_REL), 'STAND-IN', { mode: 0o600 }); }
   { const x = new DatabaseSync(path.join(store(S), 'conversation_summaries.db')); x.exec(INDEX_SQL); x.close(); }
-  const conv = (id, { parent = '', depth = 0, subs = [], title = 'stand-in', at = S } = {}) => {   // r11633: `at` = the store it is written in
+  const conv = (id, { parent = '', depth = 0, subs = [], title = 'stand-in', at = S, agent = '' } = {}) => {   // r11633: `at` = the store it is written in; r15139: `agent` = a newer program's index, its column added
     const x = new DatabaseSync(path.join(store(at), 'conversations', id + '.db')); x.exec('CREATE TABLE stand_in (k TEXT)'); x.close();
     const sg = path.join(store(at), 'brain', id, '.system_generated');
     fs.mkdirSync(path.join(sg, 'logs'), { recursive: true });
     if (subs.length) { fs.mkdirSync(path.join(sg, 'subagents'), { recursive: true }); for (const c of subs) fs.writeFileSync(path.join(sg, 'subagents', c + '.json'), JSON.stringify({ conversationId: c })); }   // the vendor's record names its own id (kb: the Antigravity store; r11246 D4 reads it)
     const ix = new DatabaseSync(path.join(store(at), 'conversation_summaries.db')); ix.exec(INDEX_SQL);
     ix.prepare('INSERT OR REPLACE INTO conversation_summaries (conversation_id, title, last_modified_time, workspace_uris, parent_conversation_id, nesting_depth, last_user_input_time) VALUES (?,?,?,?,?,?,?)').run(id, title, '2026-12-10 01:00:00.000000000+00:00', '[]', parent, depth, '2026-12-10 01:00:00.000000000+00:00');
+    if (agent) { ix.exec("ALTER TABLE conversation_summaries ADD COLUMN agent_name text NOT NULL DEFAULT ''"); ix.prepare('UPDATE conversation_summaries SET agent_name = ? WHERE conversation_id = ?').run(agent, id); }   // once a world
     ix.close();
   };
   CH.configure({ dataDir: d, writer: null, log: quiet, ...(durable ? { durable } : {}) });
@@ -471,6 +472,16 @@ for (const [cause, acct] of [['target-pooled', { id: T, name: 'Home T', backend:
   W.conv(P, { subs: [C], title: '' }); W.conv(C, { parent: P, depth: 1 });
   const r = await W.J.move({ backend: B, id: C, to: T });
   ok(r.code === 'is-sub-agent' && /sub-agent of another conversation/.test(r.said) && !r.said.includes(P) && W.H.rowOf(B, C) === null, 'R7: a parent with no title is «another conversation» — its id is never in the words (test-channel-names: no title-or-id fallback toward a person)', r);
+}
+{
+  // r15139: a workflow's worker (its row says «self» and names no parent) — refused in words that promise nothing: its parent's move does not find it
+  const OLD = mutantCopies('conv-move-self', REPO).load('src/server/conversation-move.js', anchored(fs.readFileSync(path.join(REPO, 'src/server/conversation-move.js'), 'utf8'), "(r.parent && r.parent.id ? 'is-sub-agent-untitled' : 'is-sub-agent-unnamed')", "'is-sub-agent-untitled'", 'one sentence for both'), 'one-sentence');
+  const of = async (tag, judgeMod) => { const W = realWorld(tag, judgeMod ? { judgeMod } : {}), C = ID(); W.conv(C, { agent: 'self' }); const r = await W.J.move({ backend: B, id: C, to: T }); return { r, still: W.H.rowOf(B, C) === null && W.has(S, C).db && !W.has(T, C).db }; };
+  const now = await of('sub-self'), old = await of('sub-self-red', OLD), SAID = 'This is a sub-agent of another conversation, and its folder\'s index does not say which one, so it is not moved by itself.';
+  ok(now.r.code === 'is-sub-agent' && now.r.said.startsWith(SAID) && now.still, 'a sub-agent whose parent the index does not name: refused, no row, nothing moved, and the words name what is not known', now);
+  ok(old.r.code === 'is-sub-agent' && /and it comes along/.test(old.r.said), 'RED: with one sentence for both the words promise that it comes along with its parent', old.r);
+  const zh = fs.readFileSync(path.join(REPO, 'src/lib/i18n-zh.js'), 'utf8'), ja = fs.readFileSync(path.join(REPO, 'src/lib/i18n-ja.js'), 'utf8');
+  ok([zh, ja].every((d) => d.includes(JSON.stringify(SAID) + ':')), 'the sentence has its zh and ja entry');
 }
 {
   let release = null; const gate = new Promise((res) => { release = res; });

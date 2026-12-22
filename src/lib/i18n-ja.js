@@ -18557,6 +18557,7 @@ export default {
   "this machine's login": "このマシン自身のログイン",   // B-4373 slice 1b follow (lane bl-accounts, 主开发 r11633)
   "Its files are under this machine's own login, so it resumes there.": "ファイルがこのマシン自身のログインにあるため、ここで再開します。",   // B-4373 slice 1b (lane bl-accounts, 主开发 r11393 (a)): the two storages, said before the press
   "This is a sub-agent of another conversation: move that conversation, and it comes along.": "これは別の会話のサブエージェントです。その会話を移動すれば、一緒に移動します。",   // B-4373 slice 1a (lane bl-accounts): the move a person presses
+  "This is a sub-agent of another conversation, and its folder's index does not say which one, so it is not moved by itself.": "これは別の会話のサブエージェントですが、フォルダーのインデックスにどの会話か記されていないため、単独では移動しません。",   // r15139 (lane bl-storage): the move a person presses
   "Its account is read from the list, which has not answered yet.": "アカウントは一覧の応答を待ってから読み取られます。",   // B-4373 slice 1a (lane bl-accounts): the move a person presses
   "A file beside its database is left from a run of its program, so the move that was cut cannot be finished. It stays unfinished while that file is there.": "データベースの横にプログラムの実行で残ったファイルがあるため、中断された移動を完了できません。そのファイルがある間は未完了のままです。",   // B-4373 slice 1a (lane bl-accounts): the move a person presses
   "The two accounts now keep their files on different storage, so the move that was cut cannot be finished. It stays unfinished until they share one storage again.": "2 つのアカウントが今は別々のストレージにファイルを置いているため、中断された移動を完了できません。再び同じストレージを使うまで未完了のままです。",   // B-4373 slice 1a (lane bl-accounts): the move a person presses
