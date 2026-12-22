@@ -537,6 +537,7 @@ console.log('— ③b the forgotten ledger through a failed read: never emptied,
       // so a read right after the hold can still meet the torn ones. The live file read here and the file a restart reads below both wait
       // for that landing, by the store writer's own answer
       ok(await require('../src/store-writer.js').storeWriter().durable(h.forgottenFile) === true, `${pl.name}: the write the lift asked has landed (the live file and a restart are read after it, never after the hold alone)`);
+      await until(() => { try { return !fs.readFileSync(h.forgottenFile).equals(bytes0); } catch { return false; } }, 15000);   // …and the new list goes through the store writer: the hold is over before it lands (one run in the UTC zone read the torn bytes here)
       const copies = fs.readdirSync(path.dirname(h.forgottenFile)).filter((x) => x.startsWith(path.basename(h.forgottenFile) + '.corrupt-'));
       const same = copies.some((x) => fs.readFileSync(path.join(path.dirname(h.forgottenFile), x)).equals(bytes0));
       let live = null; try { live = JSON.parse(fs.readFileSync(h.forgottenFile, 'utf8')); } catch (e) { live = { unread: e.code || String(e) }; }

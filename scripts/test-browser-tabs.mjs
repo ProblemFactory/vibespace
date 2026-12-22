@@ -1023,6 +1023,8 @@ console.log('— ③d B-1626 / K23: a live view attaching shows its conversation
     // THE CENSUS of the hub's exits (read by name; a new exit is red until it passes the door): the live view's ONE send and what
     // leaves the relay of the driver's records (src/server/browser-stream.js), the keeper's broadcasts (one wrapper at create), and EVERY
     // JSON reply of both browser routers (the door mounted before their first route)
+    const IN_HAND_SEND = '  if (inHand) return res.send(inHand);';
+    const IN_HAND_FROM = "  const inHand = typeof tr.frameInHand === 'function' ? tr.frameInHand(req.params.id, which) : null;";
     const exitsCensus = (src) => {
       const bad = [];
       const st = src.stream.split('\n');
@@ -1053,7 +1055,11 @@ console.log('— ③d B-1626 / K23: a live view attaching shows its conversation
         const doorAt = lines.findIndex((l) => l.startsWith('router.use(') && l.includes('markOut(body)'));
         const firstRoute = lines.findIndex((l) => /^router\.(get|post|put|patch|delete|use)\(/.test(l) && !l.includes('markOut(body)'));
         if (doorAt < 0 || (firstRoute >= 0 && firstRoute < doorAt)) bad.push(`${name}: the reply door is not mounted before its first route`);
-        const raw = lines.filter((l) => /\bres\.(send|end|write)\(/.test(l));
+        // B-574d: ONE raw reply is let through, by its whole line and once — a recorded picture not on the disk yet, its own bytes (a
+        // JPEG, no address), and only while what it sends is the recorder's `frameInHand` answer; any other raw reply stays red
+        const oneOf = (line) => lines.filter((x) => x === line).length === 1;
+        const picture = (l) => name === 'routes/browser-trace' && l === IN_HAND_SEND && oneOf(IN_HAND_SEND) && oneOf(IN_HAND_FROM) && lines.filter((x) => /\binHand\s*=[^=]/.test(x)).length === 1;
+        const raw = lines.filter((l) => /\bres\.(send|end|write)\(/.test(l) && !picture(l));
         if (raw.length) bad.push(`${name}: a reply written past the door — ${raw.map((l) => l.trim().slice(0, 90)).join(' | ')}`);
       }
       return bad;
@@ -1065,6 +1071,11 @@ console.log('— ③d B-1626 / K23: a live view attaching shows its conversation
     ok(planted.stream !== exitSrc.stream && exitsCensus(planted).length > 0, 'CONTROL (one raw site planted: a viewer send past the door): the census is RED by name', exitsCensus(planted));
     const plantedF = { ...exitSrc, stream: exitSrc.stream.replace('  const broadcast = (relay, obj) =>', "  const leak = (ws, rec) => sendFrame(ws, JSON.stringify(rec)); // planted\n  const broadcast = (relay, obj) =>") };
     ok(plantedF.stream !== exitSrc.stream && verdictOf(exitsCensus(plantedF).some((b) => /frame send/.test(b))), 'CONTROL (a record that is no picture planted on the frame send — past the door): the census is RED by name', exitsCensus(plantedF));
+    const TRACE_F = 'src/routes/browser-trace.js';
+    const plantedR = { ...exitSrc, trace: editAnchor(exitSrc.trace, IN_HAND_SEND + '\n', IN_HAND_SEND + '\n  if (req.query.raw) return res.send(JSON.stringify(tr.entry(req.params.id))); // planted\n', TRACE_F) };
+    ok(verdictOf(exitsCensus(plantedR).some((b) => /^routes\/browser-trace: a reply written past the door/.test(b) && b.includes('req.query.raw') && !b.includes('if (inHand)'))), 'CONTROL (a step sent raw beside the picture\'s own bytes): the census is RED by name — the one line let through opens nothing beside it', exitsCensus(plantedR));
+    const plantedH = { ...exitSrc, trace: editAnchor(exitSrc.trace, IN_HAND_FROM + '\n', '  const inHand = JSON.stringify(tr.entry(req.params.id)); // planted\n', TRACE_F) };
+    ok(verdictOf(exitsCensus(plantedH).some((b) => /^routes\/browser-trace: a reply written past the door/.test(b) && b.includes('if (inHand)'))), 'CONTROL (the same line sending something that is not the recorder\'s picture): the census is RED by name', exitsCensus(plantedH));
     // ═══ 主开发 r4339 FOLLOW: the mark is kept out at the WRITE too — the kept tabs (their ONE row normalizer: the relay's record
     //     and a CDP read alike), the rebind's pick (the lease's stored rebound note, the journal line), a takeover request's page;
     //     the trace's only input is the relay's tap, which takes the masked record. The door's match is anchored ═══
