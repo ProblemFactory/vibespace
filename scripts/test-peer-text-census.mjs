@@ -132,6 +132,8 @@ const DOORS = ['deliverToConversation(', 'stashFor(', 'stashSlot(', 'pushNotice(
   'beltRow(',
   // verify r2 F1: the send / group-op ECHOES (`woke: …`, `added to "…": …`, `members: …` — one line of names each)
   'msgSendAnswer(', 'msgGroupOpAnswer(',
+  // B-0ec4: `vibespace-msg withdraw` — the head of each of the caller's own messages, every receiver's name
+  'msgWithdrawAnswer(',
   // verify r2 F3: a REFUSAL — the engine's sentence embeds the stored group name, `ambiguous` carries candidate names; stderr
   'msgRefusalAnswer(',
   // lane worker-dispatch: the dispatch's answer — the send echo + the record (the worker's name, the record's sentence,
@@ -204,6 +206,7 @@ const TABLE = {
   'src/agent-routes.js :: msgPeerRow(': { rules: BELT, pin: /stateReason: st\.reason \? agentText\(st\.reason, \{ kind: 'line', max: 300 \}\)/, why: 'GET /api/agent/msg/peers: a peer\'s name and its self-set status reason as pieces' },
   // verify r2 F1: the send / group-op echoes print ONE line of member names (`woke 2: A, > beta`, `members: A, > beta`) —
   // a name the store held with a dangling opener beside a `> …` name was live; every name through the belt at the door
+  'src/agent-routes.js :: msgWithdrawAnswer(': { rules: BELT, pin: /text: agentText\(m\.text \|\| '', \{ kind: 'line', max: 120 \}\)/, pin2: /of: m\.of\.map\(\(d\) => \(\{ name: msgName\(d\.name\), state: d\.state/, why: 'POST /api/agent/msg/withdraw (B-0ec4): the caller\'s own message cut to a line and each receiver\'s name, each a piece' },
   'src/agent-routes.js :: msgSendAnswer(': { rules: BELT, pin: /woke: msgNames\(r\.woke\), refused: msgRefusals\(r\.refused\), nextTurn: msgNames\(r\.later\)/, pin2: /const msgName = \(v\) => agentText\(v == null \? '' : v, \{ kind: 'line', max: 200 \}\)/, why: 'POST /api/agent/msg/send: the group\'s name, every woken / refused / next-turn member name as a piece' },
   'src/agent-routes.js :: msgGroupOpAnswer(': { rules: BELT, pin: /members: r\.group\.members\.map\(\(m\) => \(\{ name: msgName\(m\.name\), notify: m\.notify \}\)\)/, pin2: /added: r\.added \? msgNames\(r\.added\) : null, already: r\.already \? msgNames\(r\.already\) : null, woke: msgNames\(r\.woke\), refused: msgRefusals\(r\.refused\)/, why: 'POST /api/agent/msg/group: the group\'s name, every member / added / already / woken / refused name as a piece' },
   // verify r2 F3: a refusal's sentence embeds the STORED group name and `ambiguous` carries candidate names; vibespace-msg
@@ -853,6 +856,7 @@ const JUDGED_DOORS = {   // door → [file, a pin on its belt call]
   msgReadAnswer: ['src/agent-routes.js', /text: agentText\(x\.text, \{ kind: 'block' \}\)/],
   // r10175 (1): `vibespace-msg stash` — the conversation's OWN waiting entries through renderMsgStash's belt (a peer entry agentText, block)
   pullStashText: ['src/agent-routes.js', /const pm = renderMsgStash\(pulled, \{ heading: '### The messages that waited for this conversation \(vibespace-msg stash\)', restWords: 'pull' \}\);/],
+  msgWithdrawAnswer: ['src/agent-routes.js', /text: agentText\(m\.text \|\| '', \{ kind: 'line', max: 120 \}\)/],
   msgSendAnswer: ['src/agent-routes.js', /woke: msgNames\(r\.woke\), refused: msgRefusals\(r\.refused\), nextTurn: msgNames\(r\.later\)/],
   msgGroupOpAnswer: ['src/agent-routes.js', /members: r\.group\.members\.map\(\(m\) => \(\{ name: msgName\(m\.name\), notify: m\.notify \}\)\)/],
   msgRefusalAnswer: ['src/agent-routes.js', /error: agentText\(\(r && r\.error\) \|\| 'refused', \{ kind: 'line', max: 600 \}\)/],
@@ -976,6 +980,11 @@ const PRINTS = {
     'res._neterr': `${V}:node's fetch error text`,
     // verify r3 F4: the REACH of the prints — what a printed local holds and what a called helper returns
     'r.nextTurn': 'judged:msgSendAnswer — the next-turn names the woke line prints (wokeLine\'s return, reached through `w`)',
+    // B-0ec4: `withdraw` — the sender's own messages and what became of each receiver's copy; the send's count of them
+    'r.messages': 'judged:msgWithdrawAnswer — the rows (m.* / d.*)', 'm.at': `${V}:an instant`, 'm.text': 'judged:msgWithdrawAnswer — the caller\'s own message, one line piece', 'm.ref': 'judged:msgWithdrawAnswer — the message number the caller named (msgName)', 'm.unknown': `${V}:a flag`, 'm.of': 'judged:msgWithdrawAnswer — the receivers\' rows (d.*)',
+    'd.name': 'judged:msgWithdrawAnswer — a receiver\'s name (msgName)', 'd.state': `${V}:taken-back / asked / too-late`, 'd.why': `${V}:TAKE_BACK_NO, looked up in this CLI's own words`, 'd.at': `${V}:an instant`, 'd.maybe': `${V}:a flag`, 'x.maybe': `${V}:a flag (its program ended first)`,
+    'r.latest.at': `${V}:an instant`, 'r.latest.text': 'judged:msgWithdrawAnswer — one line piece', 'r.latest.of': 'judged:msgWithdrawAnswer — its receivers\' rows',
+    'taken': `${V}:a count`, 'asked': `${V}:a count`, 'unsure': `${V}:a count`, 'r.older': `${V}:a count`, 'r.yourUnread': `${V}:a count of the caller's own unread messages`,
     // lane queued-is-not-woke (law 1): the queued wake and the claude hand-in — msgSendAnswer's own rows
     'r.queued': 'judged:msgSendAnswer — the queued rows: each name msgName, `since` an instant', 'r.intoTurn': 'judged:msgSendAnswer — the hand-in names (msgNames)',
     // B-60a0 U1 (主开发 r12131): a jump's line — the level the caller chose, the outcome the route's jumpAnswer shaped (no name in it)

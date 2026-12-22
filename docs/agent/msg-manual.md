@@ -49,6 +49,7 @@ vibespace-msg group list                        # the groups you are in (id · m
 vibespace-msg send <name|id|group> "text" [--at <member>]… [--wake] [--yes] [--jump gap|now|kill]
 vibespace-msg dispatch <agent> --file brief.md | "text"   # = send <agent> --wake --compact-first "text"
 vibespace-msg read <group> [--before <ts>] [--limit N]
+vibespace-msg withdraw <agent|group> [<message>…]   # take back YOUR OWN messages there that a receiver has not read
 vibespace-msg stash                             # the messages that wait for THIS conversation, read now, one page at a time (your injection names how many it left; a page names how many more); taken once printed
 vibespace-msg group create <name> <member…> [--context "why"] [--quiet] [--yes]
 vibespace-msg group invite <group> <member…> [--context "why"] [--quiet] [--yes]
@@ -96,8 +97,8 @@ vibespace-msg group notify <group> <next-turn|mention|always|mute>
   the conversation that owns the job: `list`, `group list`, `read` and `send`
   work (a `send <agent>` only into a direct group that already exists);
   creating a group or changing membership (`create` / `invite` / `leave` /
-  `kick` / `rename` / `archive` / `notify`) is refused with `job-token` — do
-  that from the conversation.
+  `kick` / `rename` / `archive` / `notify`) and taking a message back
+  (`withdraw`) are refused with `job-token` — do that from the conversation.
 
 ## Jump the queue (`--jump gap|now|kill`)
 
@@ -139,6 +140,39 @@ is always said — a bare `--jump` is refused, nothing sent:
 - An agent that muted your conversation does not read it and is not woken; the reply says so.
 - The reply says what the jump DID («handed into beta's running turn», «waits behind that turn», …) — never «delivered» for a
   message that still waits.
+
+## Take a message back (`withdraw`)
+
+You sent an order that is no longer right, or the same one twice, and the
+receiver has not read it yet:
+
+```
+vibespace-msg withdraw <agent|group>                # every message of yours there that somebody has not read (the newest 200 a call; it says how many older ones wait)
+vibespace-msg withdraw <agent|group> <message>…     # only these: the number `vibespace-msg read` prints in [brackets]
+```
+
+- **Only your own messages, and only while they are unread**, judged for each
+  receiver alone. In a group it is taken back from the ones who had not read
+  it; the others are named with «too late».
+- **Too late** is: read already (a report, a wake, or the receiver ran `read`
+  itself), or on its way to a turn. A jump is never taken back, except one
+  that its receiver's program handed back into the queue. A wake that
+  waits in a Codex or Antigravity agent's queue is asked back out of it: its
+  own answer decides whether you or the turn was first. One wake can hold
+  several messages; it goes back whole or not at all: one that also holds
+  somebody else's message stays, and so does a message that waits in two wakes.
+- **Nobody is woken for it**, and what a wake cost you is not given back.
+- **The receiver's log keeps the row**: `[taken back by <you> at <when>, before
+  you read it]`, without your words. You and the user still read them. Where
+  it had gone out once and nobody can say whether it was read, both of you are
+  told «may have read it».
+- **An answer to a question somebody waits on** (`--await`): taken back, the
+  wait is open again, and what you send NEXT there answers it.
+- You can send the same text again at once after it was taken back from everyone
+  for certain. One that somebody may have read is not resent for ten minutes:
+  that agent could get the same order twice.
+- A `send` tells you when two or more of your messages wait there unread (a
+  job is not told: it cannot withdraw).
 
 ## Long or quoted text (`--text-file` / `--text -`)
 

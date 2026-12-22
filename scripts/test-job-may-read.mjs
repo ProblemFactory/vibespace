@@ -314,6 +314,7 @@ const TOKEN_ROUTES = {
   'GET /api/agent/msg/peers': ['door', OWN_MSG], 'POST /api/agent/msg/send': ['door', OWN_MSG], 'POST /api/agent/msg/dispatch': ['door', OWN_MSG],
   'GET /api/agent/msg/groups': ['door', OWN_GROUP], 'GET /api/agent/msg/read': ['door', OWN_GROUP], 'POST /api/agent/msg/group': ['door', OWN_GROUP],
   'POST /api/agent/channels/proposals/:id/withdraw': ['door', OWN_MSG + ' (its own channel proposal)'], 'POST /api/agent/channels/proposals/:id/resend': ['door', OWN_MSG + ' (its own channel proposal)'],
+  'POST /api/agent/msg/withdraw': ['refused', 'a job lists, reads and sends as its owner conversation; taking a message back is that conversation\'s own act — 403 job-token (B-0ec4)'],
   'GET /api/agent/docs/:topic': ['door', OWN_DOC], 'GET /api/agent/jobs-docs': ['door', OWN_DOC],
   'POST /api/agent/pages/publish': ['door', OWN_PAGE], 'POST /api/agent/pages/unpublish': ['door', OWN_PAGE], 'POST /api/agent/pages/visibility': ['door', OWN_PAGE], 'GET /api/agent/pages': ['door', OWN_PAGE],
 };

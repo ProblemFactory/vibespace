@@ -2002,6 +2002,8 @@ class JobManager {
    * and the archive), never a memory of past clears. null = not a cleared job's words.
    */
   judgeHeldEntry(e) {
+    const facts = this._judgeFacts(e);
+    if (facts !== undefined) return facts;   // B-0ec4 unit 2: it says itself whose words it holds and when they were said — the ids its text names are the other jobs it speaks of
     const text = e && typeof e.text === 'string' ? e.text : '';
     if (!text) return null;
     const ids = text.match(/\bjb-[0-9a-f]{8}\b/g);
@@ -2019,6 +2021,23 @@ class JobManager {
     if (!cleared) return unknown ? { keep: true } : null;   // the ladder's own KEEP: the entry held, its text unchanged, judged again at every read — never the cleared sentence written over it
     const label = typeof e.fromName === 'string' && /^Background Work · /.test(e.fromName);
     return { text: CLEARED_TEXT, ...(label ? { fromName: 'Background Work · ' + CLEARED_TEXT } : {}) };
+  }
+  /** B-0ec4 unit 2 — …AND OF A DELIVERY THAT IS PARKED, BY THE FACTS IT CARRIES (`meta` / `metas`: the jobs it is for, by id): `jobIds` = the ones
+   *  cleared since — their name, and what they said, go from it (conversation-deliver judgeParked) — and its text and its label, by clearJobs'
+   *  own rule: its own job's (the one of that name, else any of them). What a job said AFTER its latest clear is new and stays, also in the
+   *  text (no time written down counts as before it). `keep` = a job of it cannot be looked up now (the registry is not read yet, or it or the
+   *  archive is held): asked again. null = no job of it was cleared; undefined = it carries no job's facts. */
+  _judgeFacts(e) {
+    const of = e ? [e.meta, ...(Array.isArray(e.metas) ? e.metas : [])].filter((m) => m && m.jobId) : [], LABEL = 'Background Work · ';
+    if (!of.length) return undefined;
+    if (!this.ready) return { keep: true };
+    const recs = new Map(of.map((m) => [m.jobId, this.jobs.get(m.jobId) || (this._archiveNext() || []).find((r) => r && r.id === m.jobId) || null]));
+    const keep = this._recordsHeld() && [...recs.values()].some((r) => !r);
+    const markOf = (m) => clearMarkOf(recs.get(m.jobId)), before = (m) => markOf(m) > 0 && !(m.ev && Number(m.ev.at) > markOf(m));
+    const jobIds = [...new Set(of.filter((m) => before(m) && (m.jobName !== CLEARED_TEXT || (m.ev && m.ev.what !== CLEARED_TEXT))).map((m) => m.jobId))];
+    const own = of.filter((m) => LABEL + m.jobName === e.fromName), its = own.length ? own : of;
+    const label = typeof e.fromName === 'string' && e.fromName.startsWith(LABEL) && e.fromName !== LABEL + CLEARED_TEXT && its.some(markOf), text = typeof e.text === 'string' && !!e.text && its.some(before);
+    return keep || jobIds.length || label || text ? { ...(keep ? { keep: true } : {}), ...(jobIds.length ? { jobIds } : {}), ...(text ? { text: CLEARED_TEXT } : {}), ...(label ? { fromName: 'Background Work · ' + CLEARED_TEXT } : {}) } : null;
   }
   /** 主开发 r9404 / r9488 (THE LAW of a clear's rewrite, in the ONE FILE): EVERY conversation's history the clear touches has its queue
    *  redacted AT ONCE — the folder's files AND the stores whose first block is still queued (no file yet) — and a CLEAR STEP queued on
@@ -2631,7 +2650,8 @@ class JobManager {
     if (!v.owe) return null;
     let r = null;
     const label = this.labelOf(job);   // the ONE accessor (test-architecture §93), named once
-    try { r = this.d.parkEndedWake(cid, { producer: 'jobs', spendReason: v.reason, kind: 'notification', fromName: `Background Work · ${label}`, reason: (ev && ev.what) || job.state, meta: { jobId: job.id, jobName: label, wake: ev.wake } }); }
+    const before = clearMarkOf(job) > 0 && !(Number(ev && ev.at) > clearMarkOf(job));   // B-0ec4 unit 2: what it said before its latest clear is no reason to write down (_stashNotif's own rule)
+    try { r = this.d.parkEndedWake(cid, { producer: 'jobs', spendReason: v.reason, kind: 'notification', fromName: `Background Work · ${label}`, reason: before ? '' : (ev && ev.what) || job.state, meta: { jobId: job.id, jobName: label, wake: ev.wake } }); }
     catch (e) { this.d.log(`[jobs] ${cid}: the owed wake could not be parked — ${e.message} (the words wait in the stash)`); return null; }
     if (r && r.parked) this._notifyLogPush(job, { lane: 'wake', ok: null, owed: true, to: cid, reason: r.merged ? 'its owner is ended — this rides the wake it is already owed' : 'its owner is ended — owed a wake: it goes to the resume line' });
     return r;

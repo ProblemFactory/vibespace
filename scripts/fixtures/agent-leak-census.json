@@ -79,6 +79,20 @@
       ],
       "why": "the agent-group verbs on B's Task Group (A is no member): invite, leave, rename"
     },
+    "POST /api/agent/msg/withdraw": {
+      "bodies": [
+        {
+          "to": "$B.sid"
+        },
+        {
+          "to": "$B.group",
+          "ids": [
+            1
+          ]
+        }
+      ],
+      "why": "A takes back what it sent to B (nothing was sent: the refusal a send gets), and a message in a group A is no member of (must refuse)"
+    },
     "POST /api/agent/pages/visibility": {
       "bodies": [
         {

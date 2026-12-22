@@ -110,6 +110,9 @@ console.log('① the one place «unread» is decided, and the words (PURE)');
   ok(v(inQueue({}, second), {}, B, OneCopy) === 'pull', 'RED CONTROL (one copy asked): the first frame is taken out and told so, and the second hands the words over');
   const unsure = G.takeBackVerdict(g0, B, r1, { wasOut: [[T0, r1.at]] }), both = G.takeBackVerdict(g0, B, r1, { wasOut: [[T0, r1.at]], onItsWay: [[T0, r1.at]] }), pullUnsure = G.takeBackVerdict(held({}), B, r1, { wasOut: [[T0, r1.at]] });
   ok(unsure.do === 'mark' && unsure.maybe === true && both.no === 'on-its-way' && pullUnsure.do === 'pull' && pullUnsure.maybe === true && G.takeBackVerdict(g0, B, r1, { wasOut: [[T0, r1.at - 1]] }).maybe === undefined, 'a report nobody confirmed within the bound: its messages wait again and are taken back as «may have been read», from a frame too; one still open ⇒ too late', { unsure, both, pullUnsure });
+  const sure = G.takeBackVerdict(taken, B, r1), unsureBefore = G.takeBackVerdict(withOf((g) => { g.takenBack = { [r1.vendorId]: { by: A, of: { [B]: { at: T0 + 150, maybe: true } } } }; }), B, r1);
+  const Certain = red('src/channel-groups.js', "return { no: 'already', at: row.at, ...(row.maybe ? { maybe: true } : {}) };", "return { no: 'already', at: row.at };", 'an earlier take-back told as certain');
+  ok(sure.no === 'already' && sure.maybe === undefined && unsureBefore.no === 'already' && unsureBefore.maybe === true && Certain.takeBackVerdict(withOf((g) => { g.takenBack = { [r1.vendorId]: { by: A, of: { [B]: { at: T0 + 150, maybe: true } } } }; }), B, r1).maybe === undefined, 'asked for a second time, one that may have been read is still told so; RED: a verdict without the mark reads as certain', { sure, unsureBefore });
   ok([...Object.values(table), ...Object.values(copies)].every((x) => x === 'mark' || x === 'pull' || G.TAKE_BACK_NO.includes(x)), 'every «too late» is of the closed list');
   const NoWay = red('src/channel-groups.js', "  if (inOne(onItsWay)) return { no: 'on-its-way' };", '', 'on its way is not asked');
   ok(NoWay.takeBackVerdict(g0, B, r1, { onItsWay: [[T0, r1.at]] }).do === 'mark', 'RED CONTROL (on its way not asked): the row alone says «waiting» and a message already composed for a turn is told taken back');
@@ -339,6 +342,47 @@ await leg('③ a post in flight', async () => {
   ok(refused.during === 'xray:too-late/on-its-way' && refused.after === 'xray:taken-back' && refused.state === 'taken-back', 'it did not leave the hub ⇒ its sender\'s again', refused);
   const cut = await scene('cut', { ok: true, phase: 'written' }, red('src/server/groups-engine.js', "    const way = noteOnItsWay(gid, member, rep.upTo);   // B-0ec4: composed ⇒", '    const way = {};   // B-0ec4: composed ⇒','a wake on the wire is not known'));
   ok(cut.during === 'xray:taken-back', 'RED CONTROL (a wake on the wire not known): TWO winners — told taken back while the words land in xray\'s inbox', cut);
+});
+
+await leg('③ the count a send says, and what became of the newest one', async () => {
+  const count = async (tag, ge = null) => {
+    const W = world('count-' + tag, ge ? { GE: ge } : {}); W.c.now += 1000; const gid = await W.group('lane', A, [B, X]); await W.post(gid, A, 'one'); await W.post(gid, A, 'two');
+    const seen = [await W.eng.ownUnread(gid, A)]; W.eng.read({ by: B, group: gid }); seen.push(await W.eng.ownUnread(gid, A));   // beta reads them by itself, xray still waits for both
+    const m = (await W.post(gid, A, 'three')).message; await W.post(gid, A, 'four'); seen.push(await W.eng.ownUnread(gid, A));
+    await W.store.groups.update((gr) => { gr.groups[gid].takenBack = { [m.vendorId]: { by: A, of: { [B]: { at: W.c.now, maybe: true } } } }; }); seen.push(await W.eng.ownUnread(gid, A)); W.close(); return seen.join();
+  };
+  const n = await count('head'), nx = await count('cut', red('src/server/groups-engine.js', "return !asked.some(({ d, v }) => v.no === 'read' || v.maybe || d.maybe) &&", "return !asked.some(({ d }) => d.state === 'handed') &&", 'the reports alone are asked'));
+  ok(n === '2,0,2,1' && nx === '2,2,4,4', 'the count of a sender\'s own unread messages: one a member read by itself, or may have read, is not among them, whoever else waits for it — RED CONTROL (the reports alone asked): «nobody has read them» said of messages that were read', { n, nx });
+  const gone = async (tag, ge = null) => {
+    const W = world('gone-' + tag, ge ? { GE: ge } : {}), gid = await W.group('lane', A, [B, X]); await W.post(gid, A, 'one'); await W.turnOf(B); W.c.now += 1000;
+    const l = await W.eng.leave({ by: B, group: gid }); if (!l.ok) throw new Error('NOT FORMED: ' + JSON.stringify(l));
+    const seen = [await W.eng.ownUnread(gid, A)]; await W.post(gid, A, 'two'); seen.push(await W.eng.ownUnread(gid, A)); W.close(); return seen.join();
+  };
+  const g = await gone('head'), gx = await gone('cut', red('src/server/groups-engine.js', 'const rows = G.deliveryOf(g, r, { log: records, liveness: livenessNow });', 'const rows = G.deliveryOf(g, r, { liveness: livenessNow });', 'the members of today alone are asked'));
+  ok(g === '0,1' && gx === '1,2', 'one that a member read before it left the group is not among them; one written after it left is — RED CONTROL (the members of today alone asked): «nobody has read it» said of a message that was read', { g, gx });
+  // the identical-text floor asks this of the message it stands for
+  const whole = async (tag, ge = null) => {
+    const W = world('whole-' + tag, ge ? { GE: ge } : {}), gid = await W.pair(), s = (await W.post(gid, A, 'say it again')).message, of = () => W.eng.takenBackWhole(gid, { vendorId: s.vendorId, at: s.at, author: s.author });
+    const seen = [of()]; await W.eng.takeBack({ by: A, to: gid, ids: [s.vendorId] }); seen.push(of()); await W.store.groups.update((gr) => { gr.groups[gid].takenBack[s.vendorId].of[X].maybe = true; }); seen.push(of()); W.close(); return seen.join();
+  };
+  const wh = await whole('head'), whX = await whole('cut', red('src/server/groups-engine.js', "rows.every((d) => d.state === 'taken-back' && !d.maybe)", "rows.every((d) => d.state === 'taken-back')", 'a doubt is taken for certain'));
+  ok(wh === 'false,true,false' && whX === 'false,true,true', 'taken back from everybody, for certain: only then may the same text go again; a copy that may have been read keeps the floor — RED CONTROL (the doubt not asked): the same order could reach a receiver twice', { wh, whX });
+  // one call takes the newest TAKE_IDS_MAX that wait (here two), says how many older ones wait, and the next call finds them
+  const FEW = (src) => anchored(src, 'const TAKE_IDS_MAX = 200;', 'const TAKE_IDS_MAX = 2;', 'groups-engine: two a call'), ENG = 'src/server/groups-engine.js';
+  const many = async (tag, ge) => {
+    const W = world('many-' + tag, { GE: ge }), gid = await W.pair(); await W.turnOf(X); for (const t of ['a', 'b', 'c']) await W.post(gid, A, t);
+    const out = []; for (let i = 0; i < 3; i++) { const r = await W.eng.takeBack({ by: A, to: gid }); out.push(`${r.messages.map((m) => m.text).join('')}+${r.older || 0}${r.latest ? ' ' + r.latest.text : ''}`); } W.close(); return out;
+  };
+  const my = await many('head', MUT.load(ENG, FEW(read(ENG)), 'two a call')), mx = await many('cut', MUT.load(ENG, anchored(FEW(read(ENG)), 'own.filter((r) => Number(r.at) > floor && !rowsOf(r).every((d) => over(verdictOf(r, d).no)))', 'own.filter((r) => Number(r.at) > floor)', 'groups-engine: every own message is looked at'), 'the ones that are over take the places'));
+  ok(my.join(' | ') === 'bc+1 | a+0 | +0 c' && mx[0].startsWith('bc+') && mx[1].startsWith('+'), 'more messages wait than one call takes: the newest go, how many older ones wait is said, and the next call takes them — RED CONTROL (the ones taken already keep their places): the older ones are never reached, and «nothing waits» is said of them', { my, mx });
+  const newest = async (tag, sees, ge = null) => {
+    const W = world('newest-' + tag, ge ? { GE: ge } : {}), gid = await W.pair(); await W.post(gid, A, 'the newest');
+    if (sees) W.eng.read({ by: X, group: gid }); else { await W.eng.takeBack({ by: A, to: gid }); await W.store.groups.update((gr) => { for (const t of Object.values(gr.groups[gid].takenBack)) t.of[X].maybe = true; }); }
+    const r = await W.eng.takeBack({ by: A, to: gid }); W.close(); return `${r.messages.length} ${r.latest && r.latest.text}: ${r.latest && r.latest.of.map((d) => d.state + (d.maybe ? '?' : '')).join()}`;
+  };
+  const OLD = red('src/server/groups-engine.js', 'rowsOf(newest).map(became)', 'rowsOf(newest).map((d) => ({ member: d.member, name: d.name, state: d.state, at: d.at }))', 'the bare state');
+  const w = [await newest('read', true), await newest('maybe', false)], wx = [await newest('read-cut', true, OLD), await newest('maybe-cut', false, OLD)];
+  ok(w.join(' | ') === '0 the newest: handed | 0 the newest: taken-back?' && wx.join(' | ') === '0 the newest: waiting | 0 the newest: taken-back', 'nothing waits: the newest message is said as the log says it — read, where the receiver read it by itself; «may have been read», where nobody can vouch — RED CONTROL (the bare state): «nothing waits» and «waiting» in one answer, and a doubt told as certain', { w, wx });
 });
 
 console.log('④ a frame in the member\'s queue');
@@ -1214,20 +1258,21 @@ await leg('⑦ a clear reaches a job\'s own words, and a wake two of them asked 
   const p = await posting('head'), px = await posting('cut', red(DEL, '          if (e.posting) log(', '          if (false) log(', 'a clear in the middle of a post says nothing'));
   ok(p.card === null && p.said === true && px.said === false, 'a message cleared while its hand-over is being posted: the wake lets the words go, and the log says that the card of that turn may still show them; RED CONTROL (nothing said): the clear is counted as whole', { p, px });
 });
+/** the REAL jobs engine over one hub's park: three jobs of one conversation, two of them of ONE name, the third renamed since its result was owed */
+const jobsOf = (W, jobs) => {
+  const dir = path.join(W.dataDir, 'jobs-engine'); fs.mkdirSync(dir, { recursive: true });
+  const jm = new (jobs || require(path.join(REPO, 'src/jobs.js'))).JobManager({ dataDir: dir, broadcast() { }, log() { }, redactStash: (m, s) => W.deliver.redactStash(m, s) });
+  Object.assign(jm, { readOnly: false, jobs: new Map(), events: [], pendingNotifs: new Map(), _loadArchive: () => [], _writeArchive: () => ({ ok: true }), _save: () => { }, _rewriteSpills: () => { } });
+  for (const [id, name] of [['jb-0000aa01', 'nightly'], ['jb-0000aa02', 'nightly'], ['jb-0000aa03', 'renamed since']]) jm.jobs.set(id, { id, kind: 'task', name, note: '', cmd: { argv: ['true'], cwd: dir }, envFrom: [], ports: [], schedule: null, action: null, context: null, interaction: { pending: null, answers: [] }, owner: {}, access: {}, runs: [], notifyLog: [], state: 'done' });
+  return jm;
+};
 await leg('⑦ a clear asks a job by its id, and leaves the word that it was one', async () => {
   const JOBS = 'src/jobs.js', DEL = 'src/server/conversation-deliver.js', { resumedLine } = require(path.join(REPO, 'src/delivery-wake.js')), WORD = "[cleared at the user's request]";
-  // three jobs of one conversation, two of them of ONE name, the third renamed since its result was owed; the REAL engine clears them one by one
-  const engine = (W, jobs) => {
-    const dir = path.join(W.dataDir, 'jobs-engine'); fs.mkdirSync(dir, { recursive: true });
-    const jm = new (jobs || require(path.join(REPO, JOBS))).JobManager({ dataDir: dir, broadcast() { }, log() { }, redactStash: (m, s) => W.deliver.redactStash(m, s) });
-    Object.assign(jm, { readOnly: false, jobs: new Map(), events: [], pendingNotifs: new Map(), _loadArchive: () => [], _writeArchive: () => ({ ok: true }), _save: () => { }, _rewriteSpills: () => { } });
-    for (const [id, name] of [['jb-0000aa01', 'nightly'], ['jb-0000aa02', 'nightly'], ['jb-0000aa03', 'renamed since']]) jm.jobs.set(id, { id, kind: 'task', name, note: '', cmd: { argv: ['true'], cwd: dir }, envFrom: [], ports: [], schedule: null, action: null, context: null, interaction: { pending: null, answers: [] }, owner: {}, access: {}, runs: [], notifyLog: [], state: 'done' });
-    return jm;
-  };
+  // the REAL engine clears the three one by one
   const owe = (W, jobId, jobName) => W.deliver.parkEndedWake(X, { producer: 'jobs', spendReason: 'job-notification', kind: 'notification', fromName: 'Background Work · ' + jobName, meta: { jobId, jobName } });
   const scene = async (tag, { jobs = null, dm = null } = {}) => {
     const W = world('by-id-' + tag, { ...STOPPED, ...(dm ? { DELIVER: dm } : {}) }), xray = W.sessions.get('w-xray'); W.sessions.delete('w-xray'); let start = null;
-    const jm = engine(W, jobs);
+    const jm = jobsOf(W, jobs);
     W.deliver.registerEndedWake((cid, e) => new Promise((end) => { start = { e, end }; }));
     owe(W, 'jb-0000aa01', 'nightly'); dueNow(W); await until(() => start, 'its start runs');
     W.sessions.set('w-xray', xray); owe(W, 'jb-0000aa02', 'nightly'); owe(W, 'jb-0000aa03', 'the name before');   // …it brought xray up: the two others ride it
@@ -1243,13 +1288,110 @@ await leg('⑦ a clear asks a job by its id, and leaves the word that it was one
   ok(x.seen.startsWith(WHOLE + ' | -/nightly,-/-,') && x.kept, 'RED CONTROL (asked by the name alone): the clear of one takes the other\'s label, and the name a job had before stays on disk', x);
   // one wake that TWO jobs of one name asked for: its label is the name of the one that stands, and goes with the last
   const pair = async (tag, jobs = null) => {
-    const W = world('pair-' + tag, STOPPED); W.sessions.delete('w-xray'); const jm = engine(W, jobs), at = () => { const e = W.deliver.endedEntries(X)[0]; return [e.fromName.replace('Background Work · ', ''), ...e.metas.map((m) => m.jobName)].map((x) => (x === WORD ? '-' : x)).join('/'); };
+    const W = world('pair-' + tag, STOPPED); W.sessions.delete('w-xray'); const jm = jobsOf(W, jobs), at = () => { const e = W.deliver.endedEntries(X)[0]; return [e.fromName.replace('Background Work · ', ''), ...e.metas.map((m) => m.jobName)].map((x) => (x === WORD ? '-' : x)).join('/'); };
     owe(W, 'jb-0000aa01', 'nightly'); owe(W, 'jb-0000aa02', 'nightly'); const seen = [at()]; for (const id of ['jb-0000aa01', 'jb-0000aa02']) { jm.clearJobs([id], { by: 'owner', at: T0 }); seen.push(at()); } W.close(); return seen.join(' | ');
   };
   const two = await pair('head'), twoX = await pair('cut', nameAlone);
   ok(two === 'nightly/nightly/nightly | nightly/-/nightly | -/-/-' && twoX === 'nightly/nightly/nightly | -/-/nightly | -/-/-', 'one wake for two jobs of one name keeps its label while one of them stands, and loses it with the last; RED CONTROL (asked by the name alone): the first clear takes it from both', { two, twoX });
   const nx = await scene('no-word', { dm: red(DEL, 'if (m.jobName && m.jobName !== CLEARED_TEXT) { m.jobName = CLEARED_TEXT; any = true; }', 'if (m.jobName) { m.jobName = null; any = true; }', 'the name goes, no word stays') });
   ok(nx.says === null, 'RED CONTROL (nothing left in the name\'s place): the resumed conversation says nothing of why it runs', nx);
+});
+await leg('⑦ a clear that could not reach a parked delivery is told to it', async () => {
+  const JOBS = 'src/jobs.js', DEL = 'src/server/conversation-deliver.js', GRP = 'src/server/groups-engine.js', SECRET = 'the spare plan is under the mat', WORD = "[cleared at the user's request]", LABEL = 'Background Work · ';
+  const inFile = async (W) => { await W.deliver.whenRetryOnDisk(); return fs.readFileSync(path.join(W.dataDir, 'msg-retry.json'), 'utf8'); };
+  const asks = (W, jobs = null) => { const jm = jobsOf(W, jobs); jm.ready = true; W.deliver.registerStashJudge((e) => jm.judgeHeldEntry(e)); return jm; };   // as src/server/jobs-wiring.js does
+  const cardOf = (s, nextAt) => { const meta = { gid: s.group.id, at: s.message.at }; return { id: 'rt-old-1', cid: X, text: null, fromName: 'beta', cardText: 'beta\'s own secret', kind: 'peer', spendReason: 'peer-message', producer: 'groups', producers: ['groups'], key: null, meta, metas: [meta], senders: [B], held: { why: 'ended', reason: '' }, charged: null, firstAt: T0, nextAt, attempts: [], deliveries: 1 }; };
+  const noticeOf = (n, jobId, what) => ({ id: 'rt-old-' + n, cid: X, text: `task "nightly" (${jobId}): ${what} — poll ${jobId}`, fromName: LABEL + 'nightly', cardText: null, kind: 'notification', spendReason: 'job-notification', producer: 'jobs', meta: { jobId, jobName: 'nightly', ev: { what, at: T0 } }, charged: null, firstAt: T0, nextAt: T0 + 40 * 60e3, attempts: [{ at: T0, reason: 'timeout', phase: 'connect' }], retries: 0 });
+  // (a) the park's file cannot be read when the message and the job are cleared; it reads again later, with every word it had
+  const lift = async (tag, { dm = null, ge = null, jobs = null } = {}) => {
+    const readNow = fs.readFileSync; fs.readFileSync = function (p, ...a) { if (path.basename(String(p)) === 'msg-retry.json') throw Object.assign(new Error('EIO'), { code: 'EIO' }); return readNow.call(this, p, ...a); };
+    let W; try { W = world('told-' + tag, { ...STOPPED, ...(dm ? { DELIVER: dm } : {}), ...(ge ? { GE: ge } : {}) }); } finally { fs.readFileSync = readNow; }
+    W.sessions.delete('w-xray'); const jm = asks(W, jobs); W.c.now += 1000; const s = await W.eng.sendToAgent({ from: B, to: X, text: 'beta\'s own secret', wake: false }); W.c.now += 1000;
+    const c = await W.eng.clearMessages({ group: s.group.id, ids: [s.message.vendorId] }), j = jm.clearJobs(['jb-0000aa01'], { by: 'owner', at: W.c.now });
+    if (!W.deliver.retryHeldState() || c.cleared.length !== 1 || j.cleared.length !== 1) throw new Error('NOT FORMED: a message and a job cleared while the park\'s file is not read');
+    W.c.now += 31e3; fs.writeFileSync(path.join(W.dataDir, 'msg-retry.json'), JSON.stringify({ [X]: [cardOf(s, T0 + 40 * 60e3), noticeOf(2, 'jb-0000aa01', SECRET), noticeOf(3, 'jb-0000aa02', 'it stands')] }));
+    await W.deliver.noteTurnEnd(null); await until(() => !W.deliver.retryHeldState(), 'the park\'s file reads again');
+    const file = await inFile(W), of = Object.fromEntries(W.deliver.retryPeek(X).map((e) => [e.id, e])), out = { n: Object.keys(of).length, card: of['rt-old-1'].cardText, name: of['rt-old-2'].fromName, handed: of['rt-old-2'].meta.ev.what, other: of['rt-old-3'].fromName, kept: ['beta\'s own', SECRET].filter((w) => file.includes(w)).join(), stands: file.includes('it stands') };
+    W.close(); return out;
+  };
+  const l = await lift('head');
+  ok(l.n === 3 && l.card === null && l.name === LABEL + WORD && l.handed === WORD && l.kept === '' && l.other === LABEL + 'nightly' && l.stands, 'a message and a job cleared while the park\'s file cannot be read: when it reads again their words leave it at once — the card, the notice, what the next prompt is handed — and another job of the same name keeps its own', l);
+  const lx = await lift('cut', { dm: red(DEL, "for (const e of q) if (e && typeof e === 'object') askFiled(e);", '', 'the file that reads again is asked nothing') });
+  ok(lx.n === 3 && lx.card === 'beta\'s own secret' && lx.name === LABEL + 'nightly' && lx.kept === 'beta\'s own,' + SECRET, 'RED CONTROL (the lift asks nobody): every cleared word is back, to be handed on', lx);
+  const lg = await lift('cut-card', { ge: red(GRP, "    if (e && typeof e.text !== 'string' && typeof e.cardText === 'string') return judgeHeldCard(e);   // B-0ec4 unit 2\n", '', 'a card alone is not judged') }), ByText = red(JOBS, 'const facts = this._judgeFacts(e);', 'const facts = undefined;', 'the text alone is judged'), lj = await lift('cut-facts', { jobs: ByText });
+  ok(lg.kept === 'beta\'s own' && lg.name === LABEL + WORD && lj.kept === SECRET && lj.handed === SECRET && lj.card === null, 'RED CONTROLS (a card alone passed over; a notice\'s facts passed over): the message\'s words stay on the wake, what the job said is handed to the next prompt', { lg, lj });
+  // (b) an earlier process stopped while it could not read the file: this start reads it, and its stores are read a little later than it
+  const start = async (tag, first, { dm = null, jobs = null } = {}) => {
+    const W0 = world('left-' + tag, STOPPED); W0.sessions.delete('w-xray'); W0.c.now += 1000; const s = await W0.eng.sendToAgent({ from: B, to: X, text: 'beta\'s own secret', wake: false }); W0.c.now += 1000; await W0.eng.clearMessages({ group: s.group.id, ids: [s.message.vendorId] }); W0.close();
+    const e0 = cardOf(s, T0), job = { jobId: 'jb-0000aa01', jobName: 'nightly' };
+    fs.writeFileSync(path.join(W0.dataDir, 'msg-retry.json'), JSON.stringify({ [X]: [first === 'card' ? e0 : { ...e0, kind: 'notification', spendReason: 'job-notification', producer: 'jobs', producers: ['jobs'], fromName: LABEL + 'nightly', cardText: null, meta: job, metas: [job], senders: [] }] }));
+    const W = world('left-' + tag, { ...STOPPED, dir: W0.dataDir, shared: W0.c, ...(dm ? { DELIVER: dm } : {}) }); W.sessions.delete('w-xray');
+    const jm = asks(W, jobs), registry = jm.jobs; Object.assign(registry.get('jb-0000aa01'), { name: WORD, clearedAt: T0 + 1 }); Object.assign(jm, { ready: false, jobs: new Map() });
+    const seen = []; W.deliver.registerEndedWake(async (cid, e) => { seen.push(first === 'card' ? String(e.cardText) : `${e.fromName}/${e.metas.map((m) => m.jobName).join()}`.replaceAll(WORD, '-').replace(LABEL, '')); return seen.length === 1 && first === 'job' ? { ok: false, outcome: 'waits', code: 'readopt-pending', why: 'the start is not settled' } : { ok: true, outcome: 'delivered' }; });
+    dueNow(W); await until(() => seen.length === 1, 'the wake goes to the line'); await turns(20);
+    if (first === 'job') { Object.assign(jm, { ready: true, jobs: registry }); W.deliver.readoptSettled(); dueNow(W); await until(() => seen.length === 2, 'it goes again when the start has settled'); }
+    W.close(); return seen.join(' | ');
+  };
+  const sc = await start('card', 'card'), scX = await start('card-cut', 'card', { dm: red(DEL, "    askParked(cid);   // B-0ec4 unit 2: the clears a start's own file never heard of\n", '', 'the first attempt asks nothing') });
+  ok(sc === 'null' && scX === 'beta\'s own secret', 'a file left by a process that never heard of the clear: the wake goes to the line without the cleared card — RED CONTROL (not asked at the attempt): the card is drawn in the conversation it wakes', { sc, scX });
+  const sj = await start('job', 'job'), sjX = await start('job-cut', 'job', { jobs: red(JOBS, '    if (!this.ready) return { keep: true };\n', '', 'a registry not read yet says «not cleared»') });
+  ok(sj === 'nightly/nightly | -/-' && sjX === 'nightly/nightly | nightly/nightly', 'a job judged before the registry is read is asked again at the next attempt, and its name goes — RED CONTROL («not read» taken for «not cleared»): the name is kept for good', { sj, sjX });
+  // (c) the clear comes while a notice's frame is on the wire: it is parked after it
+  const wire = async (tag, dm = null) => {
+    const W = world('wire-' + tag, dm ? { DELIVER: dm } : {}), jm = asks(W);
+    W.answers.push(async () => { jm.clearJobs(['jb-0000aa01'], { by: 'owner', at: W.c.now }); return { ok: false, reason: 'timeout', phase: 'connect', transient: true, elapsedMs: 5000 }; });
+    const n = noticeOf(0, 'jb-0000aa01', SECRET); await W.deliver.deliverToConversation(X, n.text, { kind: 'notification', spendReason: 'job-notification', fromName: n.fromName, retry: { producer: 'jobs', meta: n.meta } });
+    const e = W.deliver.retryPeek(X)[0]; if (!e || !jm.jobs.get('jb-0000aa01').clearedAt) throw new Error('NOT FORMED: the notice is parked after the clear');
+    const out = { kept: (await inFile(W)).includes(SECRET), handed: e.meta.ev.what, name: e.fromName }; W.close(); return out;
+  };
+  const w = await wire('head'), wx = await wire('cut', red(DEL, '    judgeParked(e);   // B-0ec4 unit 2: a clear made while its frame was on the wire found it nowhere\n', '', 'it is parked as it was sent'));
+  ok(!w.kept && w.handed === WORD && w.name === LABEL + WORD && wx.kept && wx.handed === SECRET, 'a job cleared while its notice is being posted: the post fails, and what is parked for the next try holds none of its words — RED CONTROL (parked as it was sent): the retry posts them', { w, wx });
+  // (d) a wake for a message cleared on its way to the park, and one for a message written after that clear
+  const late = async (tag, { dm = null, ge = null, broken = false } = {}) => {
+    const W = world('parked-late-' + tag, { ...STOPPED, ...(dm ? { DELIVER: dm } : {}), ...(ge ? { GE: ge } : {}) }); W.sessions.delete('w-xray'); W.c.now += 1000;
+    const s1 = await W.eng.sendToAgent({ from: B, to: X, text: 'ok', wake: false }); W.c.now += 1000; await W.eng.clearMessages({ group: s1.group.id, ids: [s1.message.vendorId] }); W.c.now += 1000; const s2 = await W.eng.sendToAgent({ from: B, to: X, text: 'ok go on', wake: false });
+    if (broken) W.deliver.registerStashJudge(() => { throw new Error('the store broke'); });
+    const park = (s, cardText) => { W.deliver.parkEndedWake(X, { producer: 'groups', spendReason: 'peer-message', kind: 'peer', fromName: 'beta', cardText, sender: B, meta: { gid: s.group.id, at: s.message.at } }); return String(W.deliver.endedEntries(X)[0].cardText); };
+    const out = [park(s1, 'ok'), park(s2, 'ok go on')].join(' | '); W.close(); return out;
+  };
+  const d = await late('head'), dx = await late('cut', { dm: red(DEL, 'if (judgeParked(delivery).any) {', 'if (false) {', 'parked with the words it came with') }), dg = await late('cut-since', { ge: red(GRP, '      if (!vids.some((v) => !(Number(g.cleared[v] && g.cleared[v].at) < since))) continue;\n', '', 'every clear there ever was is asked') });
+  ok(d === 'null | ok go on' && dx === 'ok | ok' && dg === 'null | null', 'a message cleared before its wake is parked leaves no card, and a later message that begins with the same word keeps its own — RED CONTROLS (parked as it came: the cleared word is on the wake; an old clear asked of a new message: its card is lost)', { d, dx, dg });
+  const br = await late('broken', { broken: true }), brX = await late('broken-cut', { broken: true, dm: red(DEL, "r = typeof x.text !== 'string' && x.cardText ? { cardText: null } : null;", 'r = null;', 'a judge that breaks says nothing') });
+  ok(br === 'null | null' && brX === 'null | ok go on', 'a judge that breaks takes the card (the message is in the log) — RED CONTROL: unknown is taken for «not cleared»', { br, brX });
+  // (e) why a job asked for its owner's wake: what it said before its clear is not written down
+  const why = (jobs) => { const W = world('why-' + (jobs ? 'cut' : 'head')), jm = jobsOf(W, jobs), told = [], job = jm.jobs.get('jb-0000aa01'); jm.d.parkEndedWake = (cid, o) => { told.push(o.reason); return { parked: false }; }; Object.assign(job, { name: WORD, clearedAt: T0 + 5 }); for (const [what, at] of [[SECRET, T0], ['ended well', T0 + 9]]) jm._oweWake(X, job, { what, at, wake: 'result' }); W.close(); return told.join(' | '); };
+  const y = why(null), yx = why(red(JOBS, "reason: before ? '' : (ev && ev.what) || job.state,", 'reason: (ev && ev.what) || job.state,', 'the reason as it was said'));
+  ok(y === ' | ended well' && yx === SECRET + ' | ended well', 'a wake owed for what a job said before its clear carries no reason; what it said after it does — RED CONTROL: the cleared words are written into the park', { y, yx });
+});
+await leg('⑦ a parked notice is judged by the jobs it is for, and by when its words were said', async () => {
+  const JOBS = 'src/jobs.js', DEL = 'src/server/conversation-deliver.js', { vibespaceNoticeText } = require(path.join(REPO, 'src/notification-senders.js')), WORD = "[cleared at the user's request]", LABEL = 'Background Work · ', W = world('facts', STOPPED);
+  const notice = (jobId, jobName, text, at, what = text) => ({ text, fromName: LABEL + jobName, kind: 'notification', producer: 'jobs', meta: { jobId, jobName, ev: { what, at } } });
+  const judged = (jobs = null) => {
+    const said = (jm, e) => { const r = jm.judgeHeldEntry(e); return r ? [r.keep && 'keep', ...(r.jobIds || []), r.text && 'text', r.fromName && 'label'].filter(Boolean).join('+') : 'stays'; };
+    const engine = () => Object.assign(jobsOf(W, jobs), { ready: true }), clear = (jm, id, at) => { const r = jm.clearJobs([id], { by: 'owner', at }); if ([...r.cleared, ...r.already].join() !== id) throw new Error('NOT FORMED: ' + JSON.stringify(r)); };
+    const out = {}, one = engine(); clear(one, 'jb-0000aa02', T0 + 10);
+    out.names = said(one, notice('jb-0000aa01', 'nightly', 'task "nightly" (jb-0000aa01): waits for jb-0000aa02 — poll jb-0000aa01', T0 + 5));   // a job that stands, whose words name a cleared one
+    const two = engine(), late = (at) => said(two, notice('jb-0000aa01', WORD, `task "${WORD}" (jb-0000aa01): ended well — poll jb-0000aa01`, at)); clear(two, 'jb-0000aa01', T0 + 10); clear(two, 'jb-0000aa01', T0 + 20);
+    out.between = late(T0 + 15); out.after = late(T0 + 30);
+    const three = engine(), job = three.jobs.get('jb-0000aa01'), ask = () => said(three, notice('jb-0000aa01', 'nightly', 'task "nightly" (jb-0000aa01): done — poll jb-0000aa01', T0 + 5)); three.jobs.delete('jb-0000aa01');
+    three._unread.store = { code: 'EIO', why: 'the scene', at: T0 }; const held = ask(); three._unread.store = null; const unknown = ask(); three.jobs.set('jb-0000aa01', job); clear(three, 'jb-0000aa01', T0 + 10); out.held = [held, unknown, ask()].join();
+    return out;
+  };
+  const h = judged();
+  ok(h.names === 'stays' && judged(red(JOBS, 'const facts = this._judgeFacts(e);', 'const facts = undefined;', 'by the ids its text names')).names === 'text+label', 'a notice of a job that stands keeps its words when they name a cleared job — RED CONTROL (judged by the ids in its text): a result nobody cleared is gone', h);
+  const cutTime = judged(red(JOBS, 'before = (m) => markOf(m) > 0 && !(m.ev && Number(m.ev.at) > markOf(m));', 'before = (m) => markOf(m) > 0;', 'whenever it was said'));
+  ok(h.between === 'jb-0000aa01+text' && h.after === 'stays' && cutTime.after === 'jb-0000aa01+text', 'of a job cleared twice, what it said between the two goes and what it said after the second stays — RED CONTROL (the time not asked): its new result is gone', { h, cutTime });
+  const cutHeld = judged(red(JOBS, 'const keep = this._recordsHeld() && [...recs.values()].some((r) => !r);', 'const keep = false;', 'records nobody can read are no records'));
+  ok(h.held === 'keep,stays,jb-0000aa01+text+label' && cutHeld.held === 'stays,stays,jb-0000aa01+text+label', 'the job records cannot be read: a notice is asked again, not taken for one nobody cleared; with the records read, a job they do not know is let be — RED CONTROL: «cannot read» is «not cleared», and it is not asked again', { h, cutHeld });
+  // …and a delivery that reads the sentence already has lost nothing: no line in the log, no write for it
+  const reads = async (tag, e, dm = null) => {
+    const dir = path.join(ROOT, 'reads-' + tag); fs.mkdirSync(dir, { recursive: true }); fs.writeFileSync(path.join(dir, 'msg-retry.json'), JSON.stringify({ [X]: [{ id: 'rt-old-9', cid: X, cardText: null, spendReason: 'job-notification', charged: null, firstAt: T0, nextAt: T0, attempts: [{ at: T0, reason: 'timeout', phase: 'connect' }], retries: 0, ...e }] }));
+    const V = world('reads-' + tag, { dir, ...(dm ? { DELIVER: dm } : {}) }), jm = Object.assign(jobsOf(V), { ready: true }); Object.assign(jm.jobs.get('jb-0000aa01'), { name: WORD, clearedAt: T0 + 10 }); V.deliver.registerStashJudge((x) => jm.judgeHeldEntry(x));
+    dueNow(V); await until(() => V.posts.length, 'its next try'); await V.settle(); const out = `${V.posts.length} ${V.posts[0].text.includes('under the mat')} ${V.logs.filter((l) => l.includes('named a cleared record')).length}`; V.close(); return out;
+  };
+  const already = notice('jb-0000aa01', WORD, vibespaceNoticeText(WORD), T0, WORD), words = await reads('words', notice('jb-0000aa01', 'nightly', 'task "nightly" (jb-0000aa01): it is under the mat — poll jb-0000aa01', T0)), none = await reads('already', already), noneX = await reads('already-cut', already, red(DEL, 'if ((e[k] ?? null) !== v) { e[k] = v; any = true; }', '{ e[k] = v; any = true; }', 'the same words written again'));
+  ok(words === '1 false 1' && none === '1 false 0' && noneX === '1 false 1', 'a delivery of a file that holds cleared words loses them before its next try, and the log says so; one that reads the sentence already is passed over — RED CONTROL (written again): «named a cleared record» said of it, and a write', { words, none, noneX });
+  W.close();
 });
 await leg('⑦ nothing changed, nothing written', async () => {
   const scene = async (tag, ge = null) => {

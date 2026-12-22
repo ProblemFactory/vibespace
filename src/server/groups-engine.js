@@ -1814,8 +1814,8 @@ function create({
    *   · nobody is woken or resumed for it: no report, wake, count or strip holds it (each asks the index), and what was parked for it alone ends;
    *   · a copy that already left for the member's queue is asked back out through the ladder (queued-wakes takeBack): WHOLE or not at all, and
    *     the wrapper's answer decides. What its wake cost stays counted, the pace gives nothing back.
-   * @param ids the messages by their record id or their instant in the log (the number `read` prints), or null = every message of `by` there that somebody has not read
-   * @returns {ok:true, group:{id, name, pair}, at, messages:[{id, at, text, of:[{member, name, state:'taken-back' | 'asked' | 'too-late', why?, at?, maybe?}]}], latest?, notOnDisk?} | a refusal
+   * @param ids the messages by their record id or their instant in the log (the number `read` prints), or null = every message of `by` there that somebody has not read (the newest TAKE_IDS_MAX; `older` = how many more wait)
+   * @returns {ok:true, group:{id, name, pair}, at, messages:[{id, at, text, of:[{member, name, state:'taken-back' | 'asked' | 'too-late', why?, at?, maybe?}]}], latest?, older?, notOnDisk?} | a refusal
    */
   async function takeBack({ by, to: ref, ids = null } = {}) {
     if (!G.isCid(by)) return { ok: false, code: 'bad-member', error: 'a message is taken back by the conversation that sent it' };
@@ -1853,7 +1853,33 @@ function create({
     const taken = step.messages.filter((m) => m.of.some((x) => x.state !== 'too-late'));
     if (taken.length) { try { store.audit({ kind: 'take-back', groupId: gid, recordIds: taken.map((m) => m.id), by, at: step.at, taken: taken.reduce((n, m) => n + m.of.filter((x) => x.state === 'taken-back').length, 0), asked: taken.reduce((n, m) => n + m.of.filter((x) => x.state === 'asked').length, 0) }); } catch { } }
     const g = getGroup(gid) || g0;
-    return { ok: true, group: { id: gid, name: view(g).name, pair: !!g.pair }, at: step.at, messages: step.messages, ...(step.latest ? { latest: step.latest } : {}), ...(unkept && taken.length ? { notOnDisk: true } : {}) };
+    return { ok: true, group: { id: gid, name: view(g).name, pair: !!g.pair }, at: step.at, messages: step.messages, ...(step.latest ? { latest: step.latest } : {}), ...(step.older ? { older: step.older } : {}), ...(unkept && taken.length ? { notOnDisk: true } : {}) };
+  }
+  /** B-0ec4 unit 2: HOW MANY OF `by`'s OWN MESSAGES IN A GROUP WAIT AND NOBODY HAS READ, by the take-back's own verdict: one that a member
+   *  read (by a report, a wake, or its own `read`) or may have read is not counted, whoever else still waits for it. The send's answer says the
+   *  count from two up, so an agent takes an order back instead of repeating it; it promises nothing (a wake that holds another's message too
+   *  stays). One that left the group since may have read it before it went: not counted. The newest records only (OWN_LOOK), read off the loop;
+   *  a log that cannot be read says nothing. */
+  const OWN_LOOK = 100;
+  async function ownUnread(gid, by) {
+    let records;
+    try { records = (await readFoldedAsync(gid, { limit: OWN_LOOK })).records; } catch { return 0; }
+    const g = getGroup(gid);
+    if (!g || g.archivedAt || !G.memberOf(g, by)) return 0;
+    return records.filter((r) => G.spokenBy(r) === by).filter((r) => {
+      const rows = G.deliveryOf(g, r, { log: records, liveness: livenessNow });
+      if (rows.some((d) => d.state === 'left')) return false;
+      const asked = rows.map((d) => ({ d, v: G.takeBackVerdict(g, d.member, r, { ...onItsWayOf(g, d.member), saw: justRead.get(gid + '|' + d.member) || null, row: d }) }));
+      return !asked.some(({ d, v }) => v.no === 'read' || v.maybe || d.maybe) && asked.some(({ d, v }) => (d.state === 'waiting' || d.state === 'queued') && !!v.do);
+    }).length;
+  }
+  /** B-0ec4 unit 2: WAS A MESSAGE TAKEN BACK FROM EVERYBODY, FOR CERTAIN? The identical-text floor asks this of the last message a sender sent
+   *  somewhere: it stands for what was sent and still stands, or may have been read (`maybe`: the same order would reach that receiver twice).
+   *  Read from the marks as they are now, so a copy its queue gave back later, and one taken back in an earlier ask, count like the others.
+   *  `rec` = {vendorId, at, author}, as the post answered it */
+  function takenBackWhole(gid, rec) {
+    const g = getGroup(gid), rows = g && rec ? G.deliveryOf(g, rec, { liveness: livenessNow }) : [];
+    return rows.length > 0 && rows.every((d) => d.state === 'taken-back' && !d.maybe);
   }
   /** the take-back's one step inside the groups door: every verdict, the marks, the wakes parked for them; the frames to ask back go out after it */
   function judgeTake(g, { by, want, records, last }) {
@@ -1867,8 +1893,13 @@ function create({
     const floors = g.members.filter((m) => m.member !== by).map((m) => Math.min(memberSince(m), ...(Array.isArray(m.queued) ? m.queued : []).map((q) => (q && Number.isFinite(q.from) ? q.from : -Infinity))));
     const floor = floors.length ? Math.min(...floors) : Infinity;
     const named = (id) => { const rec = own.find((r) => r.vendorId === id) || own.find((r) => String(r.at) === id) || null; return { id: rec ? rec.vendorId : id, rec }; };
-    const picked = want ? want.map(named).filter((p, i, xs) => xs.findIndex((x) => x.id === p.id) === i) : own.filter((r) => Number(r.at) > floor).slice(-TAKE_IDS_MAX).map((rec) => ({ id: rec.vendorId, rec }));
     const rowsOf = (rec) => G.deliveryOf(g, rec, { liveness: livenessNow });
+    const verdictOf = (rec, d) => G.takeBackVerdict(g, d.member, rec, { ...onItsWayOf(g, d.member), saw: justRead.get(g.id + '|' + d.member) || null, row: d });
+    const over = (why) => why === 'read' || why === 'already';
+    // …and not one that is over for each of its receivers: the newest TAKE_IDS_MAX that wait go, `older` = how many the next call finds
+    const open = want ? [] : own.filter((r) => Number(r.at) > floor && !rowsOf(r).every((d) => over(verdictOf(r, d).no)));
+    const picked = want ? want.map(named).filter((p, i, xs) => xs.findIndex((x) => x.id === p.id) === i) : open.slice(-TAKE_IDS_MAX).map((rec) => ({ id: rec.vendorId, rec }));
+    const older = open.length - picked.length;
     const said = (rec, of) => ({ id: rec.vendorId, at: rec.at, text: String(rec.text || ''), of });
     const wanted = new Set(picked.filter((p) => p.rec).map((p) => p.id)), stay = new Set();   // `stay`: named, yet NOT taken from that member and not read by it either — its frame goes for it, so nothing else comes out of that frame
     const frames = new Map(), marks = new Map(), messages = [];
@@ -1881,8 +1912,8 @@ function create({
       for (const d of rowsOf(rec)) {
         const row = { member: d.member, name: d.name };
         of.push(row);
-        const v = G.takeBackVerdict(g, d.member, rec, { ...onItsWayOf(g, d.member), saw: justRead.get(g.id + '|' + d.member) || null, row: d });
-        if (v.no) { if (v.no === 'on-its-way' || v.no === 'shares-frame') stay.add(d.member + '|' + id); Object.assign(row, { state: 'too-late', why: v.no, ...(Number.isFinite(v.at) ? { at: v.at } : {}) }); continue; }
+        const v = verdictOf(rec, d);
+        if (v.no) { if (v.no === 'on-its-way' || v.no === 'shares-frame') stay.add(d.member + '|' + id); Object.assign(row, { state: 'too-late', why: v.no, ...(Number.isFinite(v.at) ? { at: v.at } : {}), ...(v.maybe ? { maybe: true } : {}) }); continue; }
         if (!entered && room <= 0) { stay.add(d.member + '|' + id); Object.assign(row, { state: 'too-late', why: 'full' }); continue; }
         if (!entered) { entered = true; room--; }
         if (v.do === 'mark') { const unsure = v.maybe ? { maybe: true } : {}; Object.assign(row, { state: 'taken-back', at, ...unsure }); const l = marks.get(d.member) || []; l.push({ id, at: rec.at, ...unsure }); marks.set(d.member, l); continue; }
@@ -1890,8 +1921,7 @@ function create({
         const f = frames.get(key) || { member: d.member, upTo: v.upTo, recs: [], rows: [] };
         f.recs.push({ id, at: rec.at, ...(v.maybe ? { maybe: true } : {}) }); f.rows.push(row); frames.set(key, f);
       }
-      const over = (row) => row.state === 'too-late' && (row.why === 'read' || row.why === 'already');
-      if (want || !of.every(over)) messages.push(said(rec, of));   // unnamed: one everybody has read (or that is taken back already) is not «waiting»
+      if (want || !of.every((row) => row.state === 'too-late' && over(row.why))) messages.push(said(rec, of));   // unnamed: one everybody has read (or that is taken back already) is not «waiting»
     }
     const out = [];
     for (const f of frames.values()) {
@@ -1902,7 +1932,9 @@ function create({
     for (const [member, recs] of marks) { takeFrom(g, recs, member, { at, by }); withdrawWakes(g, member, records); }
     if (marks.size) { forgetCounts(g.id, marks.keys()); try { dispatchLedger.takenBack([...marks.values()].flat().map((r) => r.id)); } catch (e) { (log.warn || log.log || (() => {})).call(log, `[groups] the dispatch ledger could not forget a brief taken back (${(e && (e.code || e.name)) || 'an error'})`); } }
     const newest = want || messages.length ? null : own[own.length - 1];   // nothing waits: what became of the newest one is the answer
-    return { at, messages, frames: out, marked: [...marks.keys()], ...(newest ? { latest: said(newest, rowsOf(newest).map((d) => ({ member: d.member, name: d.name, state: d.state, at: d.at }))) } : {}) };
+    // …worded by the log's own rows, whole (`maybe`, `why`, `stopped`), and one the receiver read by its own `read` is read, whatever its row still says
+    const became = (d) => { const v = verdictOf(newest, d); return v.no === 'read' && d.state !== 'handed' ? { member: d.member, name: d.name, state: 'handed', at: null } : { member: d.member, name: d.name, state: d.state, at: d.at, ...(d.why ? { why: d.why } : {}), ...(d.stopped ? { stopped: true } : {}), ...(d.maybe ? { maybe: true } : {}) }; };
+    return { at, messages, frames: out, marked: [...marks.keys()], ...(!want && older > 0 ? { older } : {}), ...(newest ? { latest: said(newest, rowsOf(newest).map(became)) } : {}) };
   }
 
   /**
@@ -2085,6 +2117,7 @@ function create({
     heldNeedles.set(gid, { ...add, recs: [...new Map([...c.recs, ...add.recs].map((x) => [x.text, x])).values()], keys: [...c.keys, ...add.keys], wholes: [...c.wholes, ...add.wholes] });
   }
   function judgeHeldEntry(e) {
+    if (e && typeof e.text !== 'string' && typeof e.cardText === 'string') return judgeHeldCard(e);   // B-0ec4 unit 2
     if (!e || typeof e.text !== 'string' || !e.text.includes('(')) return null;
     if (groupsPaused()) return { keep: true };   // B-f276 A3 (M4): which lines were cleared cannot be read now — kept until it can (the deliverer judges it again at every read)
     let out = null;
@@ -2101,6 +2134,22 @@ function create({
     }
     return out;
   }
+  /** B-0ec4 unit 2 — …AND OF A CARD THAT IS PARKED ALONE (a wake owed to a stopped member, `cardHolds` below), where the clear's own rewrite could
+   *  not reach it: it stood in a file that was not read then, or it is parked now with words composed before the clear. Only a clear made
+   *  since the oldest message it is for can have left words on it (an older one was the sentence already when the card was written). A set
+   *  that cannot be read now takes the card: the message is in the log, and no wake waits for a card */
+  function judgeHeldCard(e) {
+    const of = new Map();
+    for (const m of cardFacts(e)) of.set(m.gid, Math.min(of.has(m.gid) ? of.get(m.gid) : Infinity, Number(m.at) || 0));
+    if (of.size && groupsPaused()) return { cardText: null };
+    for (const [gid, since] of of) {
+      const g = all()[gid], vids = clearedVids(g);
+      if (!vids.some((v) => !(Number(g.cleared[v] && g.cleared[v].at) < since))) continue;
+      const c = clearedNeedles(gid, vids);
+      if (c.partial || cardHolds(e, gid, [...c.recs, ...c.keys.map((k) => ({ at: Number(k.slice(gid.length + 1)) }))])) return { cardText: null };
+    }
+    return null;
+  }
   if (deliver && typeof deliver.registerStashJudge === 'function') deliver.registerStashJudge(judgeHeldEntry);
   /** A held report (one stash entry) that names group `gid`: every LINE that carries a cleared record's
    *  words (the report writes each record's text whitespace-collapsed, possibly cut — the first 40 code
@@ -2114,8 +2163,9 @@ function create({
   /** B-0ec4 — A WAKE OWED TO A STOPPED MEMBER HOLDS NO REPORT, ONLY A CARD (so does a delivery that rides it): the words of the message that asked
    *  for it, or of the several its report carried. Its deliveries name the group; the card holds a cleared record's words when it was made
    *  for that record or repeats its first words (a word or two: as a word of its own). In doubt it goes: the message itself is in the log */
+  const cardFacts = (e) => [e.meta, ...(Array.isArray(e.metas) ? e.metas : [])].filter((m) => m && m.gid);
   function cardHolds(e, gid, recs) {
-    const metas = (Array.isArray(e.metas) ? e.metas : [e.meta]).filter((m) => m && m.gid === gid), card = ` ${e.cardText.replace(/\s+/g, ' ').trim()} `;
+    const metas = cardFacts(e).filter((m) => m.gid === gid), card = ` ${e.cardText.replace(/\s+/g, ' ').trim()} `;
     return metas.length > 0 && recs.some((r) => { const w = RC.clearWitness(r && r.text); return !!r && (metas.some((m) => Number(m.at) === Number(r.at)) || (!!w && card.includes(w.length >= 4 ? w : ` ${w} `))); });
   }
   /** B-b291: WHAT THE SEARCH INDEX MAY NOT HOLD — per group whose cleared index is not empty (`gid`: that group only):
@@ -2449,6 +2499,8 @@ function create({
     read: ['refused', 'sync', 'a group’s log read — «no such group» over a list nobody read'],
     clearMessages: ['refused', 'async', 'a log rewrite and a groups.json write'],
     takeBack: ['refused', 'async', 'a message its sender takes back: a groups.json write over marks nobody read'],
+    ownUnread: ['refused', 'async', 'how many of a sender’s messages wait unread — a count over marks nobody read; the answer to a send then names none'],
+    takenBackWhole: ['refused', 'sync', 'whether a message was taken back from everybody — «no» or «yes» over marks nobody read'],
     reportsNotSent: ['allow', 'sync', 'a composed report that did not go: the engine’s own memory, no family'],
     clearedCopies: ['refused', 'sync', 'what was cleared — «nothing» over a list nobody read would un-redact; the search worker asks again'],
     clearedCopiesAsync: ['refused', 'async', 'the same, off the loop'],
@@ -2467,7 +2519,7 @@ function create({
     list, listFor, markRead, liveRoster, pacerFor, noteRoster, get: (id) => { const g = getGroup(id); return g ? view(g, null) : null; }, resolveGroup, resolveMember, resolveTarget, reach,
     sharesGroup, dispatchLedger,   // lane worker-dispatch verify r1 ④ / ②
     create: createGroup, invite, leave: (o) => remove({ ...o, kick: false }), kick: (o) => remove({ ...o, kick: true }),
-    rename: renameGroup, archive: archiveGroup, setNotify, post, sendToAgent, findPair, findOrCreatePair, wake, read, takeBack, clearMessages, clearedCopies, clearedCopiesAsync,
+    rename: renameGroup, archive: archiveGroup, setNotify, post, sendToAgent, findPair, findOrCreatePair, wake, read, takeBack, ownUnread, takenBackWhole, clearMessages, clearedCopies, clearedCopiesAsync,
     reportsForTurn, reportsNotSent, reportStarts, turnBegan, commitReports,
     WAKE_BUDGET, TURN_BUDGET, MIN_REPORT_ROOM,
   }, GROUP_HELD_DOORS, { held: groupsPaused, error: groupsPausedError, answer: groupsPausedAnswer, say: sayPausedDoor });

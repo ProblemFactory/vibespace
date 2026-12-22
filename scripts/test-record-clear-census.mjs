@@ -384,6 +384,7 @@ const ROUTES = {
   'GET /api/agent/msg/groups': 'meta',                  // names + counts; no lastText
   'GET /api/agent/msg/read': 'folded',
   'GET /api/agent/msg/stash': 'writes',  // r10175 (1) (src/agent-routes.js pullStashText): like the hand-over — reads the conversation's OWN stash (renderMsgStash's belt) and CLAIMS what it renders; taken at the CLI's confirm; answers that text once
+  'POST /api/agent/msg/withdraw': 'echo',              // B-0ec4: marks the caller's OWN messages taken back; answers the head of each of those own messages (read folded)
   'POST /api/agent/msg/group': 'writes',
   'POST /api/agent/channels/request': 'meta',
   'GET /api/agent/jobs-docs': 'meta',

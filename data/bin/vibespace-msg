@@ -14,7 +14,9 @@
 // name that matches more than one is refused with the candidates, never
 // guessed. Inside a Background Work job (VIBESPACE_JOB_TOKEN) it speaks as
 // the conversation that owns the job: list / read / send only — creating a
-// group or changing membership is refused locally, before any request.
+// group, changing membership or taking a message back is refused locally, before any request.
+// `withdraw <agent|group>` (B-0ec4) takes back the caller's OWN messages that a receiver has not read —
+// POST /api/agent/msg/withdraw; each message's line says what became of it for each receiver.
 // Exit codes: 0 ok · 1 refused (the server's typed code + its remedy) ·
 // 2 not inside a session, or a stray word after the text (refused before any request) · 3 server unreachable.
 // Full manual: vibespace-docs msg.
@@ -89,12 +91,15 @@ const MSG_FLAGS = {
   send: { valued: ['--at', '--file', '--jump'], multi: ['--artifact'], bare: ['--wake', '--await', '--yes', '--compact-first', '--again'], eq: ['--again'] },
   dispatch: { valued: ['--file'], bare: ['--yes', '--again', '--wake', '--compact-first'], eq: ['--again'] },
   read: { valued: ['--before', '--limit'] },
+  withdraw: {},   // B-0ec4
   stash: {},   // r10175 (1): the pull
   group: { valued: ['--context'], bare: ['--quiet', '--yes'] },
 };
 if (TX && typeof TX.flagLaw === 'function' && args[0] !== '--help' && args[0] !== '-h') {
   const v = args.find((w) => !TX.FLAG_WORD.test(String(w)));
-  const law = TX.flagLaw({ tool: `vibespace-msg ${v || 'list'}`, argv, spec: MSG_FLAGS[v || 'list'] || null, doors: v === 'send' || v === 'dispatch' ? ['--text', '--text-file'] : [] });
+  // B-0ec4 unit 2: the text doors left argv above, for every verb. One that takes no text is judged over the words AS TYPED, so they are refused there too: `withdraw beta --text "…"` dropped the flag with its value and took back every message
+  const texts = v === 'send' || v === 'dispatch';
+  const law = TX.flagLaw({ tool: `vibespace-msg ${v || 'list'}`, argv: texts ? argv : process.argv.slice(2), spec: MSG_FLAGS[v || 'list'] || null, doors: texts ? ['--text', '--text-file'] : [] });
   if (law) { console.error(law.error); process.exit(TX.STRAY_EXIT); }
 }
 
@@ -143,6 +148,7 @@ async function call(method, p, body, cc = {}) {
   if (res._neterr) { console.error('vibespace-msg: server unreachable (' + res._neterr + ')'); process.exit(3); }
   let j = {};
   try { j = await res.json(); } catch { }
+  if (p === '/api/agent/msg/withdraw' && res.status === 404 && !j.code) { console.error('vibespace-msg: this VibeSpace is older than the verb «vibespace-msg withdraw» — nothing was taken back'); process.exit(1); }   // a route this hub does not have (a typed 404 carries its code)
   if (j.error || !res.ok) refused(j, res.status);
   if (typeof j.waiting === 'string' && j.waiting) waitingSaid = j.waiting;
   return j;
@@ -193,14 +199,18 @@ const USAGE = `vibespace-msg — message other agent sessions (groups; Task-Grou
           Compacts only a worker in a Task Group you both belong to, idle, with no owner input for 10 min; the compaction
           counts as an unattended turn beside the wake. A retry of the same brief within 10 min re-sends nothing.
   vibespace-msg read <group> [--before <ts>] [--limit N]   ← the group's log (older history on purpose); each message ends with where it
-          stands: "waiting for <name>'s next turn" (not handed over yet) / "read by <name>" / muted / left
+          stands: "waiting for <name>'s next turn" (not handed over yet) / "read by <name>" / muted / left / taken back
+  vibespace-msg withdraw <agent|group> [<message>…]   ← TAKE BACK YOUR OWN messages there that a receiver has not read (stale or
+        repeated orders): all of them (200 a call), or the ones you name by the number «read» prints in [brackets]. Nobody is woken for it. Each
+        message's line says what became of it for each receiver; one already read, or on its way to a turn, is too late and says so.
+        A wake you already paid for stays paid; the receiver's log keeps «taken back by you», without the words.
   vibespace-msg group create <name> <member…> [--context "why"] [--quiet] [--yes]
   vibespace-msg group invite <group> <member…> [--context "why"] [--quiet] [--yes]   ← an invite wakes each invitee (billed) unless --quiet; > 5 need --yes
   vibespace-msg group leave <group> | kick <group> <member> | rename <group> <new name> | archive <group>
   vibespace-msg group notify <group> <next-turn|mention|always|mute>        ← YOUR mode in that group (mention = only what @names you reaches you)
 Members: a session name or conversation id · <group>: a group id (g-…) or its name — an ambiguous name is refused with the candidates.
 Reach: same Task Group = mutual by default; other groups only if opened by the user.
-Inside a Background Work job: list / group list / read / send only (as the conversation that owns the job) — never dispatch.`;
+Inside a Background Work job: list / group list / read / send only (as the conversation that owns the job) — never dispatch or withdraw.`;
 
 const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 /** B-60a0 (主开发 r12130 / r12131): a jump's levels (the hub's own list, src/channel-groups.js JUMP_LEVELS — this CLI runs on hosts with
@@ -261,12 +271,12 @@ const deliveryClause = (rows) => {
   const hhmm = (ms) => (Number.isFinite(ms) ? ' ' + new Date(ms).toISOString().slice(11, 16) + 'Z' : '');
   // lane pair-group-fate: an ENDED addressee is said (never "waiting" for ever); a stopped one still waits for its resume
   const day = (ms) => (Number.isFinite(ms) ? ' ' + new Date(ms).toISOString().slice(0, 10) : '');
-  const word = (x) => (x.state === 'undeliverable' ? (x.why === 'dropped' ? `not delivered — the copy for ${x.name} was dropped before a turn read it; send it again` : `not delivered — ${x.name}'s conversation ${x.why === 'gone' ? 'is gone' : 'was archived' + day(x.at)}`) : x.state === 'waiting' && x.stopped ? `${x.name} is stopped — delivered when it resumes` : x.state === 'queued' ? `waiting for ${x.name}'s current turn${Number.isFinite(x.since) ? ` (running since${hhmm(x.since)})` : ''}` : x.state === 'waiting' ? `waiting for ${x.name}'s next turn` : x.state === 'handed' ? `read by ${x.name}${hhmm(x.at)}` : x.state === 'muted' ? `${x.name} is muted (never reads it)` : x.state === 'left' ? `${x.name} left` : '');
+  const word = (x) => (x.state === 'undeliverable' ? (x.why === 'dropped' ? `not delivered — the copy for ${x.name} was dropped before a turn read it; send it again` : `not delivered — ${x.name}'s conversation ${x.why === 'gone' ? 'is gone' : 'was archived' + day(x.at)}`) : x.state === 'waiting' && x.stopped ? `${x.name} is stopped — delivered when it resumes` : x.state === 'queued' ? `waiting for ${x.name}'s current turn${Number.isFinite(x.since) ? ` (running since${hhmm(x.since)})` : ''}` : x.state === 'waiting' ? `waiting for ${x.name}'s next turn` : x.state === 'handed' ? `read by ${x.name}${hhmm(x.at)}` : x.state === 'muted' ? `${x.name} is muted (never reads it)` : x.state === 'left' ? `${x.name} left` : x.state === 'taken-back' ? `taken back from ${x.name}${hhmm(x.at)}${x.maybe ? ' — it may have read it' : ''}` : '');
   if (rows.length === 1) { const w = word(rows[0]); return w ? ' — ' + w : ''; }
   const names = (s) => rows.filter((x) => x.state === s).map((x) => x.name);
   const parts = [];
-  const named = (s) => rows.filter((x) => x.state === s).map((x) => x.name + (s === 'handed' ? hhmm(x.at) : ''));
-  for (const [s, label] of [['waiting', 'waiting'], ['queued', 'waiting for a current turn'], ['handed', 'read'], ['muted', 'muted'], ['left', 'left']]) if (names(s).length) parts.push(`${label}: ${named(s).join(', ')}`);
+  const named = (s) => rows.filter((x) => x.state === s).map((x) => x.name + (s === 'handed' || s === 'taken-back' ? hhmm(x.at) : '') + (s === 'taken-back' && x.maybe ? ' (it may have read it)' : ''));
+  for (const [s, label] of [['waiting', 'waiting'], ['queued', 'waiting for a current turn'], ['handed', 'read'], ['muted', 'muted'], ['left', 'left'], ['taken-back', 'taken back from']]) if (names(s).length) parts.push(`${label}: ${named(s).join(', ')}`);
   // K9 (follow-up 2026-11-13): a copy DROPPED before a turn read it is not an ended conversation — said apart, with its door
   const und = rows.filter((x) => x.state === 'undeliverable');
   const dropped = und.filter((x) => x.why === 'dropped'), ended = und.filter((x) => x.why !== 'dropped');
@@ -274,6 +284,24 @@ const deliveryClause = (rows) => {
   if (ended.length) parts.push(`not delivered (ended): ${ended.map((x) => x.name).join(', ')}`);
   return parts.length ? ' — ' + parts.join(' · ') : '';
 };
+
+/** B-0ec4: WHAT BECAME OF ONE RECEIVER'S COPY, in its sender's words (`why` = the hub's closed set, src/channel-groups.js TAKE_BACK_NO) */
+const hhmmZ = (ms) => (Number.isFinite(ms) ? ' ' + new Date(ms).toISOString().slice(11, 16) + 'Z' : '');
+const NOT_TAKEN = {
+  read: (d) => `too late for ${d.name}: read already${hhmmZ(d.at)}`,
+  already: (d) => `taken back from ${d.name} before${hhmmZ(d.at)}${d.maybe ? ' (it may have read it)' : ''}`,
+  'on-its-way': (d) => `too late for ${d.name}: it is on its way to a turn`,
+  started: (d) => `too late for ${d.name}: its turn took it first`,
+  jump: (d) => `too late for ${d.name}: a jump acts at once, it does not wait`,
+  'shares-frame': (d) => `left where it is for ${d.name}: it waits in a wake that is not its alone, and a wake goes back whole or not at all`,
+  'no-remove': (d) => `left where it is for ${d.name}: its agent cannot give a queued message back`,
+  'not-known': (d) => `not taken back from ${d.name}: the hub cannot say where its copy is`,
+  'not-addressed': (d) => `${d.name} was never sent it`,
+  full: (d) => `left where it is for ${d.name}: this group holds as many messages taken back as it may`,
+  'not-now': (d) => `not taken back from ${d.name} this time — run the command again`,
+};
+const takenWord = (d, gid) => (d.state === 'taken-back' ? `taken back from ${d.name}${d.maybe ? ' (it had gone out once — it may have read it)' : ''}`
+  : d.state === 'asked' ? `asked back from ${d.name}'s queue, no answer yet — vibespace-msg read ${gid} says what became of it` : (NOT_TAKEN[d.why] || NOT_TAKEN['not-now'])(d));
 
 (async () => {
   if (!verb || verb === 'list') {
@@ -359,6 +387,7 @@ const deliveryClause = (rows) => {
       const w = wokeLine(r);
       if (w) console.log('  ' + w);
       if (r.jump) console.log('  ' + jumpLine(r.jump, to));   // B-60a0: what the jump really did — never «delivered» for a message still waiting
+      if (Number(r.yourUnread) >= 2) console.log(`  ${r.yourUnread} of your messages wait there unread — no longer meant? vibespace-msg withdraw ${r.group.id} asks for them back and says what became of each`);   // B-0ec4
       if (flags.await) console.log('  --await: will wake you once on the first reply (one billed turn, within 2 h)');
       console.log('  replies arrive in this conversation (a report on your next turn, or now if they @name you and you are not muted)');
       return;
@@ -394,6 +423,27 @@ const deliveryClause = (rows) => {
     for (const x of r.records) console.log(`- [${x.at}] ${x.kind === 'message' ? x.from + ':' : '(' + x.kind + ')'} ${x.text}${x.kind === 'message' ? deliveryClause(x.delivery) + awaitClause(x.await) : ''}`);
     if (r.closed) console.log(`(closed — the other conversation ${r.closed.why === 'gone' ? 'is gone' : 'was archived'}; the log is kept, a new send starts a new direct group)`);
     if (r.records.length) console.log(`older: vibespace-msg read ${r.group.id} --before ${r.records[0].at}`);
+    return;
+  }
+  if (verb === 'withdraw') {   // B-0ec4: take back your own unread messages
+    if (AS_JOB) { console.error('vibespace-msg: refused [job-token] — a job may list, read and send; taking a message back is its conversation\'s own act\n  → ' + REMEDY['job-token']); process.exit(1); }
+    const to = args[1], ids = args.slice(2);
+    if (!to) { console.error('usage: vibespace-msg withdraw <agent|group> [<message>…]   (a message = the number vibespace-msg read prints in [brackets])'); process.exit(1); }
+    const r = await call('POST', '/api/agent/msg/withdraw', { to, ...(ids.length ? { ids } : {}) }, { cls: 'wake' });
+    const g = r.group;
+    if (!g) { console.log(`nothing of yours waits there — you have no direct group with "${to}"`); return; }
+    const known = r.messages.filter((m) => !m.unknown);
+    const back = known.filter((m) => m.of.some((d) => d.state === 'taken-back')), taken = back.length, unsure = back.filter((m) => m.of.some((d) => d.state === 'taken-back' && d.maybe)).length, asked = known.filter((m) => m.of.some((d) => d.state === 'asked')).length;
+    if (!r.messages.length) {
+      console.log(`nothing of yours waits unread in "${g.name}" (${g.id})`);
+      if (r.latest) console.log(`  your newest message there: [${r.latest.at}] ${r.latest.text}${deliveryClause(r.latest.of)}`);
+      return;
+    }
+    console.log(`"${g.name}" (${g.id}): ${taken ? plural(taken, 'message', 'messages') + ' taken back' + (unsure ? ` (${unsure} may have been read)` : '') : 'nothing was taken back'}${asked ? ` · ${plural(asked, 'message', 'messages')} asked back` : ''}`);
+    for (const m of r.messages) console.log(m.unknown ? `- [${m.ref}] is none of your messages there (the number is the one vibespace-msg read prints in brackets)` : `- [${m.at}] ${m.text} — ${m.of.length ? m.of.map((d) => takenWord(d, g.id)).join(' · ') : 'nobody was there to read it'}`);
+    if (taken) console.log('  nobody is woken for it; a wake you already paid for stays paid');
+    if (r.older) console.log(`  ${r.older} older of yours still wait there — run it again for them, or name them by number`);
+    if (r.notOnDisk) console.log('  not on disk yet: the storage has not written it — VibeSpace writes it when it can; a restart before then brings the messages back');
     return;
   }
   if (verb === 'group') {

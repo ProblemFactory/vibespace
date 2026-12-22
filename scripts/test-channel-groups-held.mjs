@@ -795,9 +795,9 @@ console.log('§2b a torn groups.json is HELD (damaged), never set aside at a sta
   // async route it hung the request), and the group answer maps store-blocked to 503
   {
     const AR = fs.readFileSync(path.join(REPO, 'src/agent-routes.js'), 'utf8');
-    const routes = ["app.post('/api/agent/msg/send'", "app.post('/api/agent/msg/dispatch'", "app.get('/api/agent/msg/groups'", "app.get('/api/agent/msg/read'", "app.post('/api/agent/msg/group'"];
+    const routes = ["app.post('/api/agent/msg/send'", "app.post('/api/agent/msg/dispatch'", "app.get('/api/agent/msg/groups'", "app.get('/api/agent/msg/read'", "app.post('/api/agent/msg/withdraw'", "app.post('/api/agent/msg/group'"];
     const asks = routes.map((r) => { const i = AR.indexOf(r); return i >= 0 && /^[^]*?if \(!(?:who|c)\) return;\n  if \(msgPausedRefused\(res\)\) return;/.test(AR.slice(i, i + 400)); });
-    ok(asks.every(Boolean) && /const status = code === 'store-blocked' \? 503 :/.test(AR) && /const msgPausedRefused = \(res\) => \{ const ge = groupsEngine\(\);/.test(AR), 'PIN (B-f276 1c, r1 M4 / S4): the five agent msg routes ask the groups\' pause first (503 store-blocked by name), and groupAnswer maps store-blocked to 503', JSON.stringify(asks));
+    ok(asks.every(Boolean) && /const status = code === 'store-blocked' \? 503 :/.test(AR) && /const msgPausedRefused = \(res\) => \{ const ge = groupsEngine\(\);/.test(AR), 'PIN (B-f276 1c, r1 M4 / S4): the six agent msg routes ask the groups\' pause first (503 store-blocked by name), and groupAnswer maps store-blocked to 503', JSON.stringify(asks));
   }
   // the For-you notice: the channels engine files ONE item per held file — a damaged one carries its door (the For-you check row)
   const ddir = path.join(ROOT, 'store-corrupt-engine');

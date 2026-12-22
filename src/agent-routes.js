@@ -77,7 +77,7 @@ const msgGroupsAnswer = (groups) => groups.map((g) => ({ id: g.id, name: agentTe
 // same rows the owner's window words under the message; the CLI prints them as one trailing clause. Names through
 // the belt like every other piece of the answer; a system record carries none (the window draws none either).
 const { deliveryOf: groupDeliveryOf, awaitState: groupAwaitState } = require('./channel-groups.js');
-const msgDeliveryRows = (g, x, log) => (((x.raw && x.raw.kind) || 'message') !== 'message' ? null : groupDeliveryOf(g, x, { log }).map((d) => ({ member: d.member, name: agentText(d.name, { kind: 'line', max: 200 }), state: d.state, at: d.at, ...(d.why ? { why: d.why } : {}), ...(d.stopped ? { stopped: true } : {}), ...(Number.isFinite(d.since) ? { since: d.since } : {}) })));   // since: a queued row's running turn (lane queued-is-not-woke)
+const msgDeliveryRows = (g, x, log) => (((x.raw && x.raw.kind) || 'message') !== 'message' ? null : groupDeliveryOf(g, x, { log }).map((d) => ({ member: d.member, name: agentText(d.name, { kind: 'line', max: 200 }), state: d.state, at: d.at, ...(d.why ? { why: d.why } : {}), ...(d.stopped ? { stopped: true } : {}), ...(Number.isFinite(d.since) ? { since: d.since } : {}), ...(d.by ? { by: msgName(d.by) } : {}), ...(d.maybe ? { maybe: true } : {}) })));   // since: a queued row's running turn (lane queued-is-not-woke); by / maybe: a copy its sender took back (B-0ec4)
 const msgReadAnswer = (r) => ({ ok: true, group: { id: r.group.id, name: agentText(r.group.name, { kind: 'line', max: 200 }) }, records: r.records.map((x) => ({ at: x.at, from: agentText((x.author && (x.author.name || x.author.id)) || 'unknown', { kind: 'line', max: 200 }), kind: (x.raw && x.raw.kind) || 'message', text: agentText(x.text, { kind: 'block' }), delivery: msgDeliveryRows(r.group, x, r.records), ...(x.raw && x.raw.await ? { await: groupAwaitState(x, (r.group.awaits || {})[x.vendorId], Date.now()) } : {}) })), ...(r.group.closed ? { closed: { why: r.group.closed.why, at: r.group.closed.at } } : {}) });
 // verify r2 (lane peer-census): the SEND and GROUP-OP echoes are doors too — `vibespace-msg` prints `woke N: <name>,
 // <name>`, `added to "<group>": <name>, <name>`, `members: <name>, <name> + the user` as ONE line of names, so a member
@@ -87,6 +87,11 @@ const msgReadAnswer = (r) => ({ ok: true, group: { id: r.group.id, name: agentTe
 // the answer leaves the store — the same shape as the three answers above; the census names both doors.
 const msgName = (v) => agentText(v == null ? '' : v, { kind: 'line', max: 200 });
 const msgNames = (xs) => (xs || []).map((w) => msgName(w && typeof w === 'object' ? w.name : w));
+/** B-0ec4 unit 2: what became of each message its sender asked back — the sender's own words cut to a line, every name through the belt */
+const msgWithdrawAnswer = (r) => {
+  const said = (m) => ({ at: m.at, text: agentText(m.text || '', { kind: 'line', max: 120 }), ...(m.unknown ? { unknown: true, ref: msgName(m.id) } : {}), of: m.of.map((d) => ({ name: msgName(d.name), state: d.state, ...(d.why ? { why: d.why } : {}), ...(Number.isFinite(d.at) ? { at: d.at } : {}), ...(d.stopped ? { stopped: true } : {}), ...(d.maybe ? { maybe: true } : {}) })) });
+  return { ok: true, group: r.group ? { id: r.group.id, name: msgName(r.group.name), pair: !!r.group.pair } : null, messages: r.messages.map(said), ...(r.latest ? { latest: said(r.latest) } : {}), ...(Number.isInteger(r.older) ? { older: r.older } : {}), ...(r.notOnDisk ? { notOnDisk: true } : {}) };
+};
 // lane report-mark-on-ack (law 4 + addition c): what waits for THIS conversation's next turn — a reply staged for a turn that
 // never confirmed it, or one not yet handed out — is said on its next message-tool call (`vibespace-msg` prints `waiting`),
 // so an asker that checks never reads «unanswered». The engine's own preview list (the composer strip's), every name and
@@ -135,7 +140,7 @@ const taskShowAnswer = (t, openSorted) => ({ id: t.id, title: taskLine(t.title),
 // lane task-group-context: + every Context-table row's files (`rows`) — a stepped-down row's line points here
 const contextIndexAnswer = (ix) => ({ dir: ix.dir == null ? null : taskLine(ix.dir), files: (ix.files || []).map((f) => ({ path: taskLine(f.path), size: Number(f.size) || 0 })), rows: (ix.rows || []).map((r) => ({ path: taskLine(r.path), note: taskLine(r.note || ''), files: (r.files || []).map((f) => ({ path: taskLine(f.path), size: Number(f.size) || 0 })) })) });
 const taskGroupBrief = (t) => ({ id: t.id, title: taskLine(t.title), archived: !!t.archived, contextDir: t.contextDir ? taskLine(t.contextDir) : null, sessions: (t.sessions || []).length });   // verify r5 F2: a manager's context-dir path is its words too (group-list prints it)
-const msgSendAnswer = (r) => ({ posted: true, group: { id: r.group.id, name: msgName(r.group.name), pair: !!r.group.pair }, pairCreated: !!r.pairCreated, woke: msgNames(r.woke), refused: msgRefusals(r.refused), nextTurn: msgNames(r.later), ...(r.message && typeof r.message.text === 'string' ? { chars: cliText.chars(r.message.text) } : {}), ...(Number.isInteger(r.scrubbed) && r.scrubbed > 0 ? { scrubbed: r.scrubbed } : {}), ...(Array.isArray(r.masked) && r.masked.length ? { masked: r.masked.slice(0, 8).map((x) => msgName(String(x).slice(0, 60))), ...(r.masked.length > 8 ? { maskedMore: true } : {}) } : {}), queued: (r.queued || []).map((w) => ({ name: msgName(w && w.name), since: w && Number.isFinite(w.since) ? w.since : null })), intoTurn: msgNames((r.woke || []).filter((w) => w && w.intoTurn)), ...(r.jump ? { jump: jumpAnswer(r.jump) } : {}) });   // queued / intoTurn: lane queued-is-not-woke (law 1)
+const msgSendAnswer = (r) => ({ posted: true, group: { id: r.group.id, name: msgName(r.group.name), pair: !!r.group.pair }, pairCreated: !!r.pairCreated, woke: msgNames(r.woke), refused: msgRefusals(r.refused), nextTurn: msgNames(r.later), ...(r.message && typeof r.message.text === 'string' ? { chars: cliText.chars(r.message.text) } : {}), ...(Number.isInteger(r.scrubbed) && r.scrubbed > 0 ? { scrubbed: r.scrubbed } : {}), ...(Array.isArray(r.masked) && r.masked.length ? { masked: r.masked.slice(0, 8).map((x) => msgName(String(x).slice(0, 60))), ...(r.masked.length > 8 ? { maskedMore: true } : {}) } : {}), queued: (r.queued || []).map((w) => ({ name: msgName(w && w.name), since: w && Number.isFinite(w.since) ? w.since : null })), intoTurn: msgNames((r.woke || []).filter((w) => w && w.intoTurn)), ...(r.jump ? { jump: jumpAnswer(r.jump) } : {}), ...(Number.isInteger(r.yourUnread) ? { yourUnread: r.yourUnread } : {}) });   // queued / intoTurn: lane queued-is-not-woke (law 1)
 // B-60a0 (主开发 r12131): the jump's outcome as the ladder answered it — its level, what became of it, and a refusal's code (no name in it)
 const JUMP_OUTCOMES = Object.freeze(['ran', 'into-turn', 'handed', 'waits', 'owed', 'not-woken', 'refused']);   // B-60a0 U2: handed — the target's running wrapper took the level
 const jumpAnswer = (j) => ({ level: String(j.level), outcome: JUMP_OUTCOMES.includes(j.outcome) ? j.outcome : 'refused', ...(j.code ? { code: String(j.code).slice(0, 40) } : {}), ...(typeof j.handed === 'boolean' ? { handed: j.handed } : {}) });
@@ -1938,6 +1943,9 @@ const _msgRate = new Map(); // senderCid|targetKey → {ts, h}
 // the identical-text floor compares a DIGEST (lane-redact verify r9): the map kept the last message's TEXT per pair — a group
 // message's words in the server's memory, pruned only past 500 pairs, that "Clear content…" of the message never reaches
 const _msgDigest = (t) => crypto.createHash('sha256').update(String(t)).digest('hex');
+const takenBackSince = (ge, rate) => { try { return !!rate.rec && typeof ge.takenBackWhole === 'function' && ge.takenBackWhole(rate.gid, rate.rec) === true; } catch { return false; } };   // B-0ec4 unit 2: unknown ⇒ the floor stands
+const OWN_UNREAD_WAIT_MS = 1000;   // …and a sent message's answer waits this long at most for the count beside it: a log that hangs never holds «posted»
+const within = (p, ms, other) => { let t = null; return Promise.race([p, new Promise((done) => { t = setTimeout(done, ms, other); })]).finally(() => clearTimeout(t)); };
 // THE WAKE PACE (2026-09-23 verifier, r2): asked of EVERY wake a send /
 // invite would cause (an @mention, `--wake`, an invite, a member on
 // `always`), keyed by the conversation id the wake goes to, never by how
@@ -2125,7 +2133,8 @@ app.post('/api/agent/msg/send', async (req, res) => {
     if (handItems.length) { const no = handoverPrecheck(s, handItems, tgt, req.body || {}); if (no) return res.status(no.status).json({ error: no.error, code: no.code }); }
     const floorKey = myCid + '|' + (tgt.kind === 'group' ? tgt.group.id : tgt.cid);   // the RESOLVED target, never the `to` spelling
     const rate = _msgRate.get(floorKey) || {};
-    if (rate.h === _msgDigest(text) && rate.ts && Date.now() - rate.ts < 600000) return res.status(429).json({ error: 'identical message within 10min — not resent' });
+    // B-0ec4 unit 2: the floor stands for a message that still stands — one its sender took back from everybody, for certain, is no repeat
+    if (rate.h === _msgDigest(text) && rate.ts && Date.now() - rate.ts < 600000 && !takenBackSince(ge, rate)) return res.status(429).json({ error: 'identical message within 10min — not resent' });
     let mayWake = wakeFloorFor(myCid);
     let jumpSlot = null;   // B-60a0: the pace slot the route reserved for the jump's one wake (handed back if no wake was tried)
     if (jump !== null) {
@@ -2156,8 +2165,11 @@ app.post('/api/agent/msg/send', async (req, res) => {
     catch (e) { if (jumpSlot && !jumpSlot.taken) jumpSlot.refund(); return res.status(500).json({ error: 'group send failed: ' + e.message }); }
     if (jumpSlot && !jumpSlot.taken) jumpSlot.refund();   // B-60a0: no wake was tried (a refusal before the post's wake) — the slot goes back
     if (!r || !r.ok) return groupAnswer(res, r);
-    _msgRate.set(floorKey, { ts: Date.now(), h: _msgDigest(text) });
+    _msgRate.set(floorKey, { ts: Date.now(), h: _msgDigest(text), ...(r.message ? { gid: r.group.id, rec: { vendorId: r.message.vendorId, at: r.message.at, author: { id: myCid } } } : {}) });   // …with the message it stands for (its id, never its words)
     if (_msgRate.size > 500) { const cut = Date.now() - 600000; for (const [k, v] of _msgRate) if (v.ts < cut) _msgRate.delete(k); }
+    // B-0ec4 unit 2: two or more of the caller's own messages wait there unread — the count is said, with the verb that takes them back
+    // (a job is not told: it may not withdraw)
+    try { const n = !who.job && typeof ge.ownUnread === 'function' ? await within(ge.ownUnread(r.group.id, myCid), OWN_UNREAD_WAIT_MS, 0) : 0; if (n >= 2) r = { ...r, yourUnread: n }; } catch { }
     if (handItems.length) return res.json(withWaiting(ge, myCid, { ...msgSendAnswer(r), handover: handoverAfterSend({ ge, r, tgt, myCid, s, items: handItems }) }));
     return res.json(withWaiting(ge, myCid, msgSendAnswer(r)));   // verify r2 (lane peer-census): every name in the echo through the belt (the door)
   }
@@ -2269,6 +2281,26 @@ app.get('/api/agent/msg/read', (req, res) => {
   const r = c.ge.read({ by: c.cid, group: req.query.group, before: req.query.before !== undefined && req.query.before !== '' ? Number(req.query.before) : null, limit: Number(req.query.limit) || 50 });
   if (!r.ok) return groupAnswer(res, r);
   res.json(withWaiting(c.ge, c.cid, msgReadAnswer(r), r.group && r.group.id));   // lane peer-census verify r1: the group's name, each record's author and text through the belt (judged where they leave the store)
+});
+// B-0ec4 unit 2 (the owner's word of 2026-12-22): AN AGENT TAKES BACK ITS OWN UNREAD MESSAGES — `vibespace-msg withdraw`. The author is the
+// CALLER'S own conversation id (groupCaller: a fork that still carries its parent's is refused), never a field of the body; a job is refused,
+// for it may list, read and send only. The engine judges each receiver (groups-engine takeBack); nothing here decides.
+const JOB_NO_WITHDRAW = 'a job token may list, read and send — taking a message back is its conversation\'s own act; run it from the conversation that owns this job';
+app.post('/api/agent/msg/withdraw', async (req, res) => {
+  const c = groupCaller(req, res);
+  if (!c) return;
+  if (msgPausedRefused(res)) return;   // B-f276 1c
+  if (c.job) return res.status(403).json({ error: JOB_NO_WITHDRAW, code: 'job-token' });
+  const to = String(req.body?.to || '').trim();
+  const ids = req.body?.ids;
+  if (!to) return res.status(400).json({ error: 'need {to}: the agent or the group you sent it to', code: 'bad-request' });
+  // an `ids` that names nothing is a mistake, never «all of them»
+  if (ids !== undefined && !(Array.isArray(ids) && ids.length > 0 && ids.length <= 200 && ids.every((x) => (typeof x === 'string' && x.trim()) || Number.isFinite(x)))) return res.status(400).json({ error: 'ids is a list of 1 to 200 message numbers — nothing was taken back', code: 'bad-request' });
+  let r;
+  try { r = await c.ge.takeBack({ by: c.cid, to, ids: ids === undefined ? null : ids.map((x) => String(x).trim()) }); }
+  catch (e) { return res.status(500).json({ error: 'the take-back failed: ' + e.message }); }
+  if (!r || !r.ok) return groupAnswer(res, r);
+  res.json(withWaiting(c.ge, c.cid, msgWithdrawAnswer(r)));
 });
 // THE LEFTOVER UNIT (主开发 r10175 (1)): THE PULL — `vibespace-msg stash`. The session's OWN bearer names the conversation (no target is
 // taken: another conversation's stash is never read here); a carry route of its own ('MsgPull'), so its confirm takes exactly what it printed

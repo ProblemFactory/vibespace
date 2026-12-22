@@ -992,14 +992,14 @@ function deliveryOf(group, rec, { log = [], liveness = null } = {}) {
  * the step that marks it. → one of
  *   {do:'mark', maybe?}       no copy left the hub (or its copy was dropped, or went out unconfirmed): the index alone takes it back
  *   {do:'pull', upTo, maybe?} its one copy waits in the member's queue, or came back from it (the frame of the wake up to `upTo`)
- *   {no: <TAKE_BACK_NO>, at}  too late, or not this member's to take
+ *   {no: <TAKE_BACK_NO>, at, maybe?}  too late, or not this member's to take (`maybe`: taken back before, and nobody could vouch for it then)
  */
 const TAKE_BACK_NO = Object.freeze(['not-addressed', 'already', 'read', 'on-its-way', 'jump', 'shares-frame', 'full',
   // …and what only the copy's own road can say (src/server/queued-wakes.js takeBack)
   'started', 'no-remove', 'not-known', 'not-now']);
 function takeBackVerdict(group, member, rec, { onItsWay = null, wasOut = null, liveness = null, saw = null, row = deliveryOf(group, rec, { liveness }).find((x) => x.member === member) } = {}) {   // `saw`: read a moment ago, not on its row yet; `row`: the caller's own, already asked
   if (!row) return { no: 'not-addressed' };
-  if (row.state === 'taken-back') return { no: 'already', at: row.at };
+  if (row.state === 'taken-back') return { no: 'already', at: row.at, ...(row.maybe ? { maybe: true } : {}) };
   if (row.state === 'handed') return { no: 'read', at: row.at };
   if (sawRecord(memberOf(group, member), Number(rec.at)) || sawRecord({ saw }, Number(rec.at))) return { no: 'read' };   // it read the record itself, before any report
   const at = Number(rec.at), q = queuedFor(memberOf(group, member), at);

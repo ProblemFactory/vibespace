@@ -761,23 +761,7 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
     // B-0ec4: A WAKE'S OTHER HOLDERS OF WORDS — the deliveries that ride it (`riders`: each one's name and card; one of them may take the wake
     // over, words and all) and the jobs its deliveries name (`metas`: a job's name, and what it said — a parked notice is handed to the next
     // prompt from there, never from its text). Asked of the entry itself and of each rider, by the same matcher
-    const cleared = new Set((scope && Array.isArray(scope.jobIds) ? scope.jobIds : []).map(String));
-    const clearRiders = (e) => {
-      let any = false;
-      for (const m of [...metasOf(e), e.meta]) {
-        if (!m || !cleared.has(String(m.jobId))) continue;
-        if (m.jobName && m.jobName !== CLEARED_TEXT) { m.jobName = CLEARED_TEXT; any = true; }   // the word, never nothing: a conversation resumed for this job alone still says that something woke it (resumedLine)
-        if (m.ev && m.ev.what && m.ev.what !== CLEARED_TEXT) { m.ev.what = CLEARED_TEXT; any = true; }
-        if (m === e.meta && isEnded(e) && e.held.reason) { e.held.reason = ''; any = true; }   // why that job asked: its own words
-      }
-      for (const d of Array.isArray(e.riders) ? e.riders : []) {
-        let r = null;
-        try { r = match(d); } catch { r = null; }
-        if (r && typeof r === 'object') { d.cardText = null; if (typeof r.fromName === 'string') d.fromName = r.fromName; any = true; }
-        if (clearRiders(d)) any = true;
-      }
-      return any;
-    };
+    const clearRiders = ridersCleared(match, new Set((scope && Array.isArray(scope.jobIds) ? scope.jobIds : []).map(String)));
     for (const [cid, q] of Object.entries(retry)) {
       for (const e of q) {
         const more = clearRiders(e);
@@ -831,6 +815,26 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
     for (const fn of redactors) { try { fn(match, scope || {}); } catch (e) { log('[deliver] a stash-copy redactor threw:', e && e.message); } }
     return n;
   }
+  /** the clear of what a parked delivery holds beside its own words (redactStash above, judgeParked below): `match` = the clear's matcher, `cleared` = the ids of the jobs it takes → (entry) → whether anything went */
+  const ridersCleared = (match, cleared) => {
+    const clearRiders = (e) => {
+      let any = false;
+      for (const m of [...metasOf(e), e.meta]) {
+        if (!m || !cleared.has(String(m.jobId))) continue;
+        if (m.jobName && m.jobName !== CLEARED_TEXT) { m.jobName = CLEARED_TEXT; any = true; }   // the word, never nothing: a conversation resumed for this job alone still says that something woke it (resumedLine)
+        if (m.ev && m.ev.what && m.ev.what !== CLEARED_TEXT) { m.ev.what = CLEARED_TEXT; any = true; }
+        if (m === e.meta && isEnded(e) && e.held.reason) { e.held.reason = ''; any = true; }   // why that job asked: its own words
+      }
+      for (const d of Array.isArray(e.riders) ? e.riders : []) {
+        let r = null;
+        try { r = match(d); } catch { r = null; }
+        if (r && typeof r === 'object') { d.cardText = null; if (typeof r.fromName === 'string') d.fromName = r.fromName; any = true; }
+        if (clearRiders(d)) any = true;
+      }
+      return any;
+    };
+    return clearRiders;
+  };
   // EVERY ENTRY IS JUDGED AT ITS WRITE (lane-redact verify r4, 2026-09-28, reproduced): the clear's `redactStash` rewrites
   // what is QUEUED at that instant — but a frame the wrapper hands BACK later re-enters this queue WHOLE with the words it
   // was given before the clear: a queued notification / group wake dropped by Stop or removed from the codex queue
@@ -859,6 +863,46 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
       hit = true;
     }
     return hit;
+  }
+  /** B-0ec4 unit 2 — …AND A PARKED DELIVERY WHERE THE CLEAR'S OWN HANDS COULD NOT REACH IT (redactStash rewrites what memory holds at that
+   *  moment): it came from a file — one that could not be read when the clear was made, or that an earlier process left — or it is parked only
+   *  now, with words written before the clear (the clear came while its frame was on the wire). The same judges, asked of the entry and of
+   *  every delivery that rides it; about a parked one a judge may also name the jobs cleared since (`jobIds`). A judge that throws takes a card
+   *  alone (its message is in the log), a text stays as at the stash's write. → {any: something went, keep: a judge cannot say yet} */
+  function judgeParked(e) {
+    const jobIds = new Set();
+    let keep = false;
+    const ask = (x) => {
+      let out = null;
+      for (const fn of judges) {
+        let r = null;
+        try { r = fn({ ...x, ...(out || {}) }); } catch (err) { log('[deliver] a judge of a parked delivery threw:', err && err.message); r = typeof x.text !== 'string' && x.cardText ? { cardText: null } : null; }
+        if (!r || typeof r !== 'object') continue;
+        if (r.keep === true) keep = true;
+        for (const id of Array.isArray(r.jobIds) ? r.jobIds : []) jobIds.add(String(id));
+        for (const k of ['text', 'fromName']) if (typeof r[k] === 'string') out = { ...(out || {}), [k]: r[k] };
+        if (r.cardText === null) out = { ...(out || {}), cardText: null };
+      }
+      return out;
+    };
+    for (const x of [e, ...(Array.isArray(e.riders) ? e.riders : [])]) ask(x);   // which of its jobs: their facts go first, then the label is judged by those that stand (clearJobs' own order)
+    let any = ridersCleared(ask, jobIds)(e);
+    const r = ask(e) || {}, to = {};
+    if (typeof r.text === 'string' && typeof e.text === 'string') Object.assign(to, { text: e.kind === 'notification' ? vibespaceNoticeText(r.text) : r.text, cardText: null });
+    if (r.cardText === null) to.cardText = null;
+    if (typeof r.fromName === 'string') to.fromName = r.fromName;
+    for (const [k, v] of Object.entries(to)) if ((e[k] ?? null) !== v) { e[k] = v; any = true; }   // one that reads the sentence already lost nothing now
+    return { any, keep };
+  }
+  /** …asked once, of every judge there is, for every entry that came from a file: at the lift of its hold, and at the first attempt of its
+   *  conversation after a start (the stores that judge are made after this one). One a judge cannot say anything about yet is asked again at
+   *  the next attempt; nothing waits for the answer */
+  const fromFile = new WeakMap();   // entry → how many judges were asked
+  const askFiled = (e) => { const n = judges.length; if (!n || !fromFile.has(e) || fromFile.get(e) === n) return false; const v = judgeParked(e); if (!v.keep) fromFile.set(e, n); return v.any; };
+  function askParked(cid) {
+    let n = 0;
+    for (const e of retry[cid] || []) if (e && askFiled(e)) n++;
+    if (n) { log(`[deliver] ${cid}: ${n} parked deliver${n === 1 ? 'y' : 'ies'} of a file named a cleared record — kept as the cleared sentence`); handRetry(); stashChanged(cid); }
   }
   /** A READ of one conversation's held entries (2026-09-27 verify: the
    *  channels engine's boot reconcile asks whether a receipt is still
@@ -1171,7 +1215,7 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
     return hit.length;
   }
   function adoptRetryDoc(doc) {
-    for (const q of Object.values(doc || {})) if (Array.isArray(q)) for (const e of q) if (e && typeof e === 'object') listUnchecked.add(e);   // r10072 (1): looked at once against the list
+    for (const q of Object.values(doc || {})) if (Array.isArray(q)) for (const e of q) if (e && typeof e === 'object') { listUnchecked.add(e); fromFile.set(e, 0); }   // r10072 (1): looked at once against the list; B-0ec4 unit 2: …and asked once of the clears
     const notes = [];
     let waitedOut = 0;
     for (const [cid, q] of Object.entries(doc)) {
@@ -1267,6 +1311,8 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
     if (doc) {
       const { notes, waitedOut } = adoptRetryDoc(doc);
       const liftAt = clock.now();
+      // B-0ec4 unit 2: a clear made while the file could not be read is told to its entries now — before any of them folds into another, and before the lift's one write
+      for (const q of Object.values(doc)) for (const e of q) if (e && typeof e === 'object') askFiled(e);
       for (const [cid, q] of Object.entries(doc)) {
         if (!q.length) continue;
         if (readoptDone) for (const e of q) if (e && e.waitsReadopt) { delete e.waitsReadopt; e.nextAt = clock.now(); }   // the settle ran while the file was held: it runs now
@@ -1403,6 +1449,7 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
   /** how many parked notices a conversation's next hand-over would carry — a COUNT, never judged (the ended row's fact reads it on a GET) */
   function retryWaitingCount(cid) { return (retry[cid] || []).filter((e) => e && !isEnded(e) && !e.inflight && !e.maybeDelivered && !isOwed(e) && !e.ho).length; }
   function retryEntries(cid) {
+    askParked(cid);   // B-0ec4 unit 2
     judgeRetries(cid);
     return (retry[cid] || []).filter((e) => e && !isEnded(e) && !e.inflight && !e.maybeDelivered && !isOwed(e) && !waitsStart(e)).map((e) => ({ source: 'retry', kind: e.kind, fromName: e.fromName || null, text: e.text, ts: e.firstAt, held: { kind: 'retrying', nextAt: e.nextAt, attempts: e.attempts.length, phase: (e.attempts[e.attempts.length - 1] || {}).phase || null, busy: (e.attempts[e.attempts.length - 1] || {}).busy ?? null, producer: e.producer || null, meta: e.meta || null }, ho: e.ho || undefined, _retry: e }));
   }
@@ -1512,6 +1559,7 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
     const e = { id: `rt-${now.toString(36)}-${retryRun}-${++retrySeq}`, cid, text, fromName: opts.fromName || null, cardText: opts.cardText || null, kind, ...(opts.group ? { group: opts.group } : {}), spendReason, producer: (opts.retry && opts.retry.producer) || null, meta: (opts.retry && opts.retry.meta) || null,
       charged: charged ? { reason: charged.reason, identity: charged.identity ? { key: charged.identity.key, name: charged.identity.name || charged.identity.key } : null, hold: charged.hold || null, holdAt: now } : null,
       firstAt: now, attempts: [attempt], nextAt: now + RETRY_STEPS_MS[0], retries: 0, ...(waitsLift ? { waitsLift } : {}) };   // B-ef83 unit 1's cure: a held first try's mark rides the write that parks it
+    judgeParked(e);   // B-0ec4 unit 2: a clear made while its frame was on the wire found it nowhere
     retryQueue(cid).push(e);
     writeRetryNow();
     scheduleRetry();
@@ -1741,7 +1789,9 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
     if (!cid || !producer || !spendReason) return { parked: false, why: 'no conversation, producer or reason' };
     rereadRetry();   // B-f276's remainder: a HELD park's file read again at the park's own road (no-op when it reads)
     if (hostsHeld() && !localSessionFor(cid) && ownerHostOf(cid)) return { parked: false, live: true, held: true };   // B-95fc U1: a held list makes only a REMOTE owner «unknown» — nothing parked for it (round w00h341sv: a conversation the index calls LOCAL is parked as before)
-    const delivery = { producer, spendReason, kind, fromName, cardText: cardText ? String(cardText).slice(0, 2000) : null, sender, meta };
+    const delivery = { producer, spendReason, kind, fromName, cardText: cardText ? String(cardText).slice(0, 2000) : null, sender, meta: meta ? { ...meta } : null };
+    if (judgeParked(delivery).any) { ({ fromName, cardText } = delivery); if (meta && meta.jobId) reason = ''; }   // B-0ec4 unit 2: words written before a clear that came while this was on its way here
+    meta = delivery.meta;
     const same = (retry[cid] || []).find(isEnded), live = liveForWake(cid), own = same && !same.withdrawn ? same : null;
     for (const e of startsOf(cid)) if (live || e !== own) onStart(e, delivery);   // B-0ec4: a start that runs hands this one's words over too (its own entry takes it below)
     if (live) return { parked: false, live: true };   // B-95fc U1: a remote conversation its machine said ended is not «live»
@@ -2202,6 +2252,7 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
   async function attemptRetry(cid, why) {
     if (retryClosed) return;   // shutting down: no new post leaves (the ones in flight are waited for)
     asideHeld(cid);   // B-f276 1a: THE DOOR, before any road — a held wake is set aside (every road below passes over it)
+    askParked(cid);   // B-0ec4 unit 2: the clears a start's own file never heard of
     judgeRetries(cid);   // lane jobs-addressed-push r4: the turn end's and the timer's attempt ask each entry's producer first
     attemptEnded(cid, why);   // piece 7: a wake owed to an ENDED conversation goes to the resume line (or leaves: it runs again); r10846: a turn's end is another hand's
     const tk = takenByList(cid);   // r10072 (1): a previous run's entry whose copy the list holds leaves as taken — before any fall or frame
