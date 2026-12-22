@@ -2415,6 +2415,7 @@ export const WALKS = Object.freeze({
   'test-mount-probe-starts': ['data/bin/', 'src/'],
   'test-mount-store-writes-refused': ['scripts/'],
   'test-new-session-form': ['src/'],
+  'test-notify-retry-landing': ['scripts/'],
   'test-oat-identity': ['data/bin/', 'scripts/', 'src/'],
   'test-peer-command-card': ['src/'],
   'test-peer-text-census': ['data/bin/', 'src/'],

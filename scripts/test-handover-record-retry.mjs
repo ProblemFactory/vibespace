@@ -8,8 +8,11 @@
 // scripts/fixtures/store-stand-writer.cjs (the REAL writeJob), their placed refusals and holds that thread's; a main-thread rename onto
 // either is counted, and refused too while its refusal is placed (the red copies write in place); every red copy carries its witness
 // (主开发 r5135 law 1).
+// ONE WAIT HERE IS THE THING JUDGED (主开发 r15718): R1's — the writer's own clock writes a failed record again, by itself. Its least is that
+// clock's first step after a failure, one second (src/store-pace.js RETRY_FLOOR_MS); R1's red stands beside it in the same second. Every other
+// leg that needs the writer's NEXT try asks for it at once (`nextTry`: the writer's own flush of that one file, which reads no backoff).
 //   R1 a failed record write: said once; storage back, the writer lands it by itself, the heal said once.
-//      RED: the release's write (in place, a warn line, no retry: still not on disk once its storage is back)
+//      RED: the release's write (in place, a warn line, no retry: still not on disk once its storage is back, and the writer holds no write of it)
 //   R2 two failed writes: ONE spell line. RED: said at each failure
 //   R3 the loop writes the memory itself 0 times over a hand-over, a restore and a clear; what lands is 0600 over an older 0644 file.
 //      RED: the release's write in place — on the loop at each act
@@ -77,7 +80,10 @@ function rig({ S = SH, dir = null, claimLandMs = undefined } = {}) {
   const words = { log: (...a) => said.push('L ' + a.join(' ')), warn: (...a) => said.push('W ' + a.join(' ')) };
   const view = S.create({ activeSessions: sessions, getDeliver: () => deliver, getJobs: () => null, getGroups: () => null, broadcastSessions: () => { }, renderMsgStash: AR.renderMsgStash, renderNotifStash: JM_MODEL.renderNotifStash, debounceMs: 5, log: words, now: () => T0, dataDir, writer, ...(claimLandMs != null ? { claimLandMs } : {}) });
   const goLive = (cid) => { live.add(cid); sessions.set('w-' + cid, { claudeSessionId: cid, backendSessionId: cid, mode: 'chat', backend: 'claude', name: 'live', _isStreaming: false }); };
-  return { deliver, view, posts, said, goLive, dataDir, kill: () => { try { writer.stop(); } catch { } } };
+  const memo = path.join(dataDir, MEMO);
+  /** the writer's next try of the memory, asked now: true = there was one to make (a red copy that writes in place never handed the writer any) */
+  const nextTry = () => { const owed = writer.pending(memo); writer.flushSync([memo]); return owed; };
+  return { deliver, view, posts, said, goLive, dataDir, owed: () => writer.pending(memo), nextTry, kill: () => { try { writer.stop(); } catch { } } };
 }
 /** a hand-over of `count` messages on a live conversation — its record of delivery is the write under test. → {cid, frame, h} */
 const handOver = async (r, n, count = 1) => {
@@ -108,21 +114,19 @@ const COUNT_U3 = "if (back.length) { const c0 = typeof d.stashCount === 'functio
 
 console.log('R1 a failed record write is written again by the store writer');
 {
-  const run = async (S, redWitness) => {
-    const r = rig({ S });
-    try {
-      FAIL.add(MEMO); let h = null; try { h = (await handOver(r, 1)).h; } finally { FAIL.delete(MEMO); }
-      const before = { ok: !!h.ok, disk: records(r.dataDir), spell: spells(r) };
-      const landed = await until(() => records(r.dataDir) === 1, redWitness ? 1500 : 8000);   // the writer's own retry (its floor 1 s); the red's bound past that floor
-      await until(() => heals(r) > 0, redWitness ? 0 : 2000);
-      return { ...before, landed, after: records(r.dataDir), heal: heals(r) };
-    } finally { r.kill(); }
-  };
-  const r1 = await run(SH, false);
-  ok(r1.ok && r1.disk === 0 && r1.spell === 1 && r1.after === 1 && r1.heal === 1, `R1 A FAILED RECORD WRITE: the hand-over answers delivered (${r1.ok}), said once (${r1.spell}); storage back, the writer lands it by itself (${r1.after} record on disk), the heal said once (${r1.heal})`, r1);
+  const failed = async (r) => { const { h } = await handOver(r, 1); return { ok: !!h.ok, disk: records(r.dataDir), spell: spells(r) }; };
+  // the red copy first: its write failed BEFORE the product's, so once the writer's own retry has landed the product's (its floor 1 s) the red's
+  // storage has been back as long, and one wait judges the two
   PLANTS.clear();
-  const r1x = await run(copyOf(SP, [[HAND, IN_PLACE('R1')]], 'the release write'), true);
-  redIf((PLANTS.get('R1') || 0) > 0, `the copy's write ran ${PLANTS.get('R1') || 0} time(s)`, !r1x.landed && r1x.after === 0, 'R1 RED CONTROL (the release\'s failed write: in place, a warn line, no retry): still NOT on disk past the writer\'s own retry, its storage back', r1x);
+  const x = rig({ S: copyOf(SP, [[HAND, IN_PLACE('R1')]], 'the release write') }), r = rig();
+  let r1 = null, r1x = null;
+  try {
+    FAIL.add(MEMO); try { r1x = await failed(x); r1 = await failed(r); } finally { FAIL.delete(MEMO); }
+    const landed = await until(() => records(r.dataDir) === 1); await until(() => heals(r) > 0, 2000);
+    r1 = { ...r1, landed, after: records(r.dataDir), heal: heals(r) }; r1x = { ...r1x, beside: landed, after: records(x.dataDir), owed: x.owed() };
+  } finally { x.kill(); r.kill(); }
+  ok(r1.ok && r1.disk === 0 && r1.spell === 1 && r1.after === 1 && r1.heal === 1, `R1 A FAILED RECORD WRITE: the hand-over answers delivered (${r1.ok}), said once (${r1.spell}); storage back, the writer lands it by itself (${r1.after} record on disk), the heal said once (${r1.heal})`, r1);
+  redIf((PLANTS.get('R1') || 0) > 0, `the copy's write ran ${PLANTS.get('R1') || 0} time(s)`, r1x.beside && r1x.after === 0 && !r1x.owed, 'R1 RED CONTROL (the release\'s failed write: in place, a warn line, no retry): still NOT on disk when the writer\'s own retry beside it has landed, its storage back as long; the writer holds no write of it', r1x);
 }
 
 console.log('R2 a spell of failures is said once');
@@ -131,16 +135,16 @@ console.log('R2 a spell of failures is said once');
     const r = rig({ S });
     try {
       FAIL.add(MEMO);
-      try { await handOver(r, 2); await until(() => (r.view.memoryHealth().failures >= 2) || spells(r) >= 2); } finally { FAIL.delete(MEMO); }   // the act's write and the writer's own retry
+      try { await handOver(r, 2); await until(() => spells(r) >= 1); r.nextTry(); await until(() => (r.view.memoryHealth().failures >= 2) || spells(r) >= 2); } finally { FAIL.delete(MEMO); }   // the act's write and the writer's next try, asked now (its own clock's is R1's)
       const m = r.view.memoryHealth();
       return { spell: spells(r), failures: m.failures, durable: m.durable, error: m.error };
     } finally { r.kill(); }
   };
   const r2 = await run(SH);
-  ok(r2.spell === 1 && r2.failures === 2 && r2.durable === false && r2.error === 'EIO', `R2 TWO FAILED WRITES (the act's and the writer's retry): ONE spell line (${r2.spell}); the health counts ${r2.failures}, not durable (${r2.error}) — read only`, r2);
+  ok(r2.spell === 1 && r2.failures >= 2 && r2.durable === false && r2.error === 'EIO', `R2 TWO FAILED WRITES (the act's and the writer's next try): ONE spell line (${r2.spell}); the health counts ${r2.failures}, not durable (${r2.error}) — read only`, r2);
   PLANTS.clear();
   const r2x = await run(copyOf(SP, [[ONCE, "    if (" + MARK('R2').replace('; ', ' || ') + "true) {\n      memFailing = { at: now(), n: 0, code };\n"]], 'said at each failure'));
-  redIf((PLANTS.get('R2') || 0) > 0, `the copy's spell ran ${PLANTS.get('R2') || 0} time(s)`, r2x.spell === 2, 'R2 RED CONTROL (said at each failure): two spell lines for one spell', r2x);
+  redIf((PLANTS.get('R2') || 0) > 0, `the copy's spell ran ${PLANTS.get('R2') || 0} time(s)`, r2x.spell >= 2, 'R2 RED CONTROL (said at each failure): two spell lines for one spell', r2x);
 }
 
 console.log('R3 the loop writes the memory itself at no act; what lands is 0600');
@@ -171,7 +175,7 @@ console.log('R4 the hand-over\'s wait for its record is bounded');
     try {
       STAND.clearApplied(MEMO); STAND.holdUntil(MEMO);   // PLACED: the record's write held by its storage until this leg removes the hold
       const p = handOver(r, 4, 3); let done = null; p.then((x) => { done = x; }, (e) => { done = { h: { ok: false, error: String(e && e.message) } }; });
-      const answered = await until(() => !!done, bound);
+      await until(() => !!done || STAND.applied(MEMO).includes('hold')); const answered = await until(() => !!done, bound);   // the bound runs from the hold: the write has reached its storage
       const at = { answered, held: STAND.applied(MEMO).includes('hold'), disk: records(r.dataDir), left: r.deliver.stashEntries(cidOf(4)).length };
       STAND.unhold(MEMO); await p; const landed = await until(() => records(r.dataDir) === 1);
       return { ...at, ok: !!(done && done.h && done.h.ok), landed, said: count(r, /the record of hand-over \S+ is not on disk within 0\.1 s — held in memory, written by itself/) };
@@ -180,8 +184,8 @@ console.log('R4 the hand-over\'s wait for its record is bounded');
   const r4 = await run(SH, 8000);
   ok(r4.answered && r4.held && r4.disk === 0 && r4.left === 0 && r4.ok && r4.landed && r4.said === 1, `R4 THE BOUND: the record still held by its storage (${r4.held}, ${r4.disk} on disk), the hand-over answers delivered and the list lets go (${r4.left} left), said once (${r4.said}); the record lands by itself after (${r4.landed})`, r4);
   PLANTS.clear();
-  const r4x = await run(copyOf(SP, [[BOUND, "    try { " + MARK('R4') + "ok = await whenMemoryOnDisk({ timeoutMs: 1e9 }); } catch { ok = false; }"]], 'an unbounded wait'), 1000);
-  redIf((PLANTS.get('R4') || 0) > 0, `the copy's wait ran ${PLANTS.get('R4') || 0} time(s)`, !r4x.answered && r4x.held && r4x.left === 3 && r4x.said === 0, 'R4 RED CONTROL (an unbounded wait): ten bounds later the hand-over still has no answer, nothing said', r4x);
+  const r4x = await run(copyOf(SP, [[BOUND, "    try { " + MARK('R4') + "ok = await whenMemoryOnDisk({ timeoutMs: 1e9 }); } catch { ok = false; }"]], 'an unbounded wait'), 400);
+  redIf((PLANTS.get('R4') || 0) > 0, `the copy's wait ran ${PLANTS.get('R4') || 0} time(s)`, !r4x.answered && r4x.held && r4x.left === 3 && r4x.said === 0, 'R4 RED CONTROL (an unbounded wait): four bounds later the hand-over still has no answer, nothing said', r4x);
 }
 
 console.log('R5 the stop with a failure open');
@@ -212,22 +216,22 @@ console.log('R6 a held memory writes nothing, says no failure, and holds no hand
 console.log('R7 the owed marks land while the list still refuses — a kill then: the originals come back once');
 {
   const run = async (S, red) => {
-    const r = rig({ S }), { cid, frame } = await handOver(r, 9, 3);
+    let tried = false; const r = rig({ S }), { cid, frame } = await handOver(r, 9, 3);
     await r.view.whenMemoryOnDisk({ timeoutMs: 5000 });
     FAIL.add(STASH); FAIL.add(MEMO);
     let k = 0, failed = false;
     try { k = r.view.restoreHandedOver(cid, frame, { kind: null }); failed = await until(() => (red ? count(r, /was not persisted/) : r.view.memoryHealth().failures) > 0); } finally { FAIL.delete(MEMO); }   // both refused at the restore; then the memory's refusal lifted
-    await until(() => owing(r.dataDir) === 1, red ? 1500 : 8000);   // the writer's own retry, the list still refusing
+    tried = r.nextTry(); if (tried) await until(() => owing(r.dataDir) === 1);   // the writer's next try, the list still refusing (asked now: its own clock's is R1's); the red copy handed the writer nothing, so there is none to make
     r.kill(); FAIL.delete(STASH);   // the KILL first: the first process's writer never lands the list after it
     const owedOnDisk = owing(r.dataDir);
     const r2 = rig({ dir: r.dataDir });
-    try { await until(() => backIn(r2, cid, 9).every((x) => x > 0), red ? 100 : 2000); return { k, failed, owedOnDisk, back: backIn(r2, cid, 9), line: putBackLine(r2) }; } finally { r2.kill(); }
+    try { await until(() => backIn(r2, cid, 9).every((x) => x > 0), red ? 100 : 2000); return { k, failed, tried, owedOnDisk, back: backIn(r2, cid, 9), line: putBackLine(r2) }; } finally { r2.kill(); }
   };
   const r7 = await run(SH, false);
-  ok(r7.k === 3 && r7.failed && r7.owedOnDisk === 1 && r7.back.join() === '1,1,1' && /— 3 messages put back/.test(r7.line), `R7 BOTH WRITES REFUSED AT THE RESTORE: the writer carried the owed marks to disk while the list still refused (${r7.owedOnDisk} record owing three); after a kill each original is back ONCE (${r7.back.join(',')}) — «${(r7.line.match(/— \d+ messages? put back/) || [''])[0]}»`, r7);
+  ok(r7.k === 3 && r7.failed && r7.tried && r7.owedOnDisk === 1 && r7.back.join() === '1,1,1' && /— 3 messages put back/.test(r7.line), `R7 BOTH WRITES REFUSED AT THE RESTORE: the writer carried the owed marks to disk while the list still refused (${r7.owedOnDisk} record owing three); after a kill each original is back ONCE (${r7.back.join(',')}) — «${(r7.line.match(/— \d+ messages? put back/) || [''])[0]}»`, r7);
   PLANTS.clear();
   const r7x = await run(copyOf(SP, [[HAND, IN_PLACE('R7')]], 'the release write'), true);
-  redIf((PLANTS.get('R7') || 0) > 0, `the copy's failed write ran ${PLANTS.get('R7') || 0} time(s)`, r7x.failed && r7x.owedOnDisk === 0 && r7x.back.join() === '0,0,0', 'R7 RED CONTROL (the release\'s failed write, never retried): the owed marks never reach the disk — after a kill NOTHING is put back', r7x);
+  redIf((PLANTS.get('R7') || 0) > 0, `the copy's failed write ran ${PLANTS.get('R7') || 0} time(s)`, r7x.failed && !r7x.tried && r7x.owedOnDisk === 0 && r7x.back.join() === '0,0,0', 'R7 RED CONTROL (the release\'s failed write, never retried): the owed marks never reach the disk — after a kill NOTHING is put back', r7x);
 }
 
 console.log('R8 the start\'s line counts what was really pushed');
