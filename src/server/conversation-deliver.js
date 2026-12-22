@@ -183,7 +183,7 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
     a.n += gone.length; a.seq = (Number(a.seq) || 0) + gone.length;
     if (!a.anon) {
       a.oldestTs = Math.min(Number(a.oldestTs) || oldest, oldest);
-      for (const e of gone) { const nm = String((e && (e.fromName || e.source)) || 'unknown').slice(0, 300); if (!a.from.includes(nm) && a.from.length < 3) a.from.push(nm); }   // whole (a clear finds a job's name by the name itself, redactStash); the line cuts each at 80
+      for (const e of gone) { const nm = String((e && (e.fromName || e.source)) || 'unknown').slice(0, 300); if (a.from.length < 3 && !a.from.some((x) => String(x).slice(0, 80) === nm.slice(0, 80))) a.from.push(nm); }   // whole (a clear finds a job's name by the name itself, redactStash); the line cuts each at 80, so two alike up to there are one
     }
     a.cap = STASH_CAP;   // the line names the cap from here — never a number typed twice
     d.agent = a;

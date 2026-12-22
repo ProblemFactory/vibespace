@@ -1247,28 +1247,33 @@ console.log('§4b Background Work — verify r3: the ask panel, a covered run\'s
     drive4(PRE);
     ok(verdictOf(has(ladder.drainStash('codex-owner'))), 'NEGATIVE CONTROL: without the rewrite the ladder\'s stash keeps the job\'s words');
     // …and THE NAMES OF WHAT ITS CAP DROPPED (`__dropped`, in the same file, told in the conversation's next injection — B-574d, the small's own
-    // read): the 31st entry drops the oldest and its sender's name is noted; a clear of that job takes the name too, a long one as well
+    // read): the 31st entry drops the oldest and its sender's name is noted; a clear of that job takes the name too, a long one as well, and OWES the
+    // file by itself (asked before anything else writes it). Two names alike up to the line's 80 characters are noted once
     {
       const DL_REL = 'src/server/conversation-deliver.js', DL_SRC = fs.readFileSync(path.join(ROOT, DL_REL), 'utf8'), { dropLineFor } = require(path.join(ROOT, 'src/agent-routes.js'));
       const drops = (Mod, tag) => {
         const dir = path.join(DATA, 'ladder-drops-' + tag), name = `ledger ${MARK} ${'and more words '.repeat(6).trim()}`; fs.mkdirSync(dir, { recursive: true });
         const l = Mod.create({ dataDir: dir, peerMsg: null, getHosts: () => null, getConvIndex: () => null, serverSetting: () => undefined, activeSessions: new Map(), emitPeerCard: () => {}, log: () => {} });
-        for (let i = 0; i < 32; i++) l.stashFor('codex-owner', { source: 'agent', kind: 'notification', fromName: 'Background Work · ' + (i ? 'other job' : name), text: `a made-up notice ${i}`, ts: JT + i });
+        for (let i = 0; i < 33; i++) l.stashFor('codex-owner', { source: 'agent', kind: 'notification', fromName: 'Background Work · ' + (i > 1 ? 'other job' : i ? name + '-2' : name), text: `a made-up notice ${i}`, ts: JT + i });
         const from = () => { const f = l.droppedOf('codex-owner'); return f && f.agent ? f.agent.from : []; }, before = from();
         const jmx = bareJm(require(path.join(ROOT, JB_REL)), { redactStash: (match) => l.redactStash(match) }); jmx._rewriteSpills = () => {};
-        jmx.jobs.set('jb-0000ee08', jobRec('jb-0000ee08', { name }));
-        const cleared = jmx.clearJobs(['jb-0000ee08'], { by: 'owner', at: JT }).cleared.length; l.flush();
-        return { before, cleared, after: from(), disk: fs.readFileSync(path.join(dir, 'msg-stash.json'), 'utf8'), line: dropLineFor(l, 'codex-owner', { stage: () => {} }) };
+        jmx.jobs.set('jb-0000ee08', jobRec('jb-0000ee08', { name })); l.flush();   // nothing on its way at the clear
+        const cleared = jmx.clearJobs(['jb-0000ee08'], { by: 'owner', at: JT }).cleared.length, owed = typeof l.clearLanding() === 'function'; l.flush();
+        return { before, cleared, owed, after: from(), disk: fs.readFileSync(path.join(dir, 'msg-stash.json'), 'utf8'), line: dropLineFor(l, 'codex-owner', { stage: () => {} }) };
       };
       const d = drops(DELIVER, 'real');
-      ok(d.before.length === 2 && d.before[0].length > 80 && gateOf(has(d.before)) && d.cleared === 1 && J(d.after) === J(['Background Work · ' + CT, 'Background Work · other job']) && verdictOf(!has(d.disk)) && verdictOf(!has(d.line) && d.line.includes(CT)),
-        'the cap dropped the cleared job\'s notice before the clear: its noted sender reads the sentence, on disk and in the line its conversation is told; another job\'s name stays', { before: d.before, after: d.after, line: d.line });
-      const NOTED = '      if (hit) { a.from = [...new Set(from)]; n++; touched.add(cid); }\n', WHOLE = "|| 'unknown').slice(0, 300); if (!a.from.includes(nm)";
-      ok(DL_SRC.split(NOTED).length === 2 && DL_SRC.split(WHOLE).length === 2, 'the noted names\' rewrite and their whole length are present once (the controls change exactly them)');
+      ok(d.before.length === 2 && d.before[0].length > 80 && gateOf(has(d.before)) && d.cleared === 1 && d.owed && J(d.after) === J(['Background Work · ' + CT, 'Background Work · other job']) && verdictOf(!has(d.disk)) && verdictOf(!has(d.line) && d.line.includes(CT)),
+        'the cap dropped the cleared job\'s notice before the clear: its noted sender reads the sentence, on disk and in the line its conversation is told, the file owed by the clear itself; another job\'s name stays; two names alike up to 80 characters are one', { before: d.before, owed: d.owed, after: d.after, line: d.line });
+      const NOTED = '      if (hit) { a.from = [...new Set(from)]; n++; touched.add(cid); }\n', WHOLE = "|| 'unknown').slice(0, 300); if (a.from.length < 3", ONE = '!a.from.some((x) => String(x).slice(0, 80) === nm.slice(0, 80))';
+      ok(DL_SRC.split(NOTED).length === 2 && DL_SRC.split(WHOLE).length === 2 && DL_SRC.split(ONE).length === 2, 'the noted names\' rewrite, their whole length and their one line are present once (the controls change exactly them)');
       const c1 = drops(MUT.load(DL_REL, DL_SRC.replace(NOTED, ''), 'dropped-names-kept'), 'kept');
       ok(c1.cleared === 1 && gateOf(has(c1.before)) && verdictOf(has(c1.disk) && has(c1.line)), 'NEGATIVE CONTROL: the noted names left out, the cleared job\'s name stays on disk and is told to its conversation', c1.line);
-      const c2 = drops(MUT.load(DL_REL, DL_SRC.replace(WHOLE, "|| 'unknown').slice(0, 80); if (!a.from.includes(nm)"), 'dropped-names-cut'), 'cut');
+      const c2 = drops(MUT.load(DL_REL, DL_SRC.replace(WHOLE, "|| 'unknown').slice(0, 80); if (a.from.length < 3"), 'dropped-names-cut'), 'cut');
       ok(c2.cleared === 1 && gateOf(has(c2.before)) && verdictOf(has(c2.disk)), 'NEGATIVE CONTROL: a name noted cut at 80 characters is not the job\'s name any more — the clear passes it by', c2.after);
+      const c3 = drops(MUT.load(DL_REL, DL_SRC.replace(NOTED, NOTED.replace(' n++;', '')), 'dropped-names-not-owed'), 'unowed');
+      ok(c3.cleared === 1 && gateOf(has(c3.before)) && verdictOf(!c3.owed && !has(c3.after)), 'NEGATIVE CONTROL: the noted names not counted, the name is gone from memory and the clear owes the file nothing — it would answer with the name on disk', { owed: c3.owed, after: c3.after });
+      const c4 = drops(MUT.load(DL_REL, DL_SRC.replace(ONE, '!a.from.includes(nm)'), 'dropped-names-twice'), 'twice');
+      ok(verdictOf(c4.before.length === 3), 'NEGATIVE CONTROL: told apart by their whole length, two names the line prints alike take two of its three places', c4.before);
     }
     // …and a GROUP WAKE handed back: every line of the held report that repeats a cleared record's words
     const gStore2 = createChannelStore({ dir: path.join(DATA, 'channels2') });
