@@ -1459,10 +1459,14 @@ function setup({ dataDir, wss, WS_OPEN, getSyncStore, activeSessions, auth, getH
   // first real change CREATES the file exclusively (R6 — a file that appeared since is read and adopted, the change refused by name).
   // A hold begins only at the START (R12): once read, the copy in memory is the list. THE LIFT IS A CHANGE (userStateAgain).
   let _userStateRead = false;
+  // 主开发 r15210: IN THE LIFT'S OWN TURN — what was pressed while the list was held (a conversation's owed picks: conversation-ops settlePicks,
+  // wired in src/server/mounts-plugins-wiring.js) lands before any later save can; at the next notify it would go over that later one
+  const _userStateLiftHooks = [];
+  router.onUserStateLift = (fn) => { if (typeof fn === 'function') _userStateLiftHooks.push(fn); };
   const userStateHold = SH.create({
     file: USER_STATE_FILE,
     valid: (v) => !!v && typeof v === 'object' && !Array.isArray(v),
-    onLift: () => userStateAgain('its hold lifted'),
+    onLift: () => { userStateAgain('its hold lifted'); for (const fn of _userStateLiftHooks) { try { fn(); } catch (e) { console.warn('[user-state] a lift hook failed:', e && e.message); } } },
     // B-0248 (c) (lane bl-loop-b): THE STORE WRITER's — a write that held the loop for its rename before its own answer. At the
     // LANDING (once a write — a burst of changes is one): every page told the state that landed, then the write hook (the archived
     // list the groups judge) — never ahead of the disk; a write that changed no state (its facts alone, the read's own rewrite) tells nothing

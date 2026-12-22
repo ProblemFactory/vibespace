@@ -50,6 +50,7 @@ const CID = () => `ab5eed00-0000-4000-8000-${String(++seq).padStart(12, '0')}`;
 const PREL = 'src/routes/persistence.js';
 const landing = () => { const put = (f, o) => { const b = o.produce(), parts = Array.isArray(b) ? b : [b]; fs.writeFileSync(f + '.t', parts.map((x) => (Buffer.isBuffer(x) ? x : Buffer.from(String(x)))).reduce((a, x) => Buffer.concat([a, x]), Buffer.alloc(0))); fs.renameSync(f + '.t', f); if (o.onWritten) o.onWritten(true, null); };
   return { dirty: put, durable(f, o) { if (o && typeof o.produce === 'function') put(f, o); if (o && typeof o.answer === 'function') o.answer(true); return Promise.resolve(true); }, flush: () => Promise.resolve(true), flushSync() { }, stop() { } }; };
+const LIFT = (read('src/server/mounts-plugins-wiring.js').match(/^if \(typeof persistenceRouter\.onUserStateLift === 'function'\).*$/m) || [''])[0];   // the hub's own line, run as written: what is settled as the held list lifts
 function store(dir = scratchDir('spicks-state')) {
   delete require.cache[require.resolve(path.join(REPO, PREL))];
   const P = require(path.join(REPO, PREL));
@@ -57,8 +58,8 @@ function store(dir = scratchDir('spicks-state')) {
   return P.router;
 }
 /** ONE HUB: the create, the ws door, the parser and the store over one map. `over` = a changed copy of one of them, `accounts` a stand-in's */
-function world({ create, handler, parser, ops = OPS, reopen, rule = null, accounts = null, save = null, page: pageOf = install } = {}) {
-  const active = new Map(), R = store(), notices = [], kept = [];
+function world({ create, handler, parser, ops = OPS, reopen, rule = null, accounts = null, save = null, page: pageOf = install, dir, lift = true } = {}) {
+  const active = new Map(), R = store(dir), notices = [], kept = [];
   const settings = { harnessDeclares: (b, k) => ['defaultModel', 'defaultEffort'].includes(k), harnessSetting: (b, k) => ({ defaultModel: INST.model, defaultEffort: INST.effort })[k] };
   const H = creator(active, create, { ...settings, serverNotice: (...a) => { notices.push(a); return 1; }, ...(accounts ? { accounts } : {}) });
   const door = wsDoor(active, handler);
@@ -67,6 +68,7 @@ function world({ create, handler, parser, ops = OPS, reopen, rule = null, accoun
   OPS.provide(deps);
   const mine = w.ops = ops === OPS ? OPS : ops.opsOver(() => deps);
   w.notify = () => { mine.settleBirthGroups(); };   // what server.js's session list asks at each notify
+  if (lift) new Function('persistenceRouter', 'require', LIFT)(R, () => ({ settlePicks: () => mine.settlePicks() }));
   w.state = () => R.readUserStatePending();
   w.saved = (key) => ({ ...((w.state().sessionConfigs || {})[key] || {}) });
   w.nameOf = (key) => (w.state().customNames || {})[key] || null;
@@ -234,7 +236,8 @@ say('— ③ THE LAST HAND CHANGE WINS');
   // a plan the person ALLOWED in this run, and the modes the CLI moves to by itself
   const LEFT = "if (session._permissionMode === 'plan' && session._planAllowed) { try {", PLAN = { id: 'm-plan', permission: { requestId: 'plan-1', toolName: 'ExitPlanMode', input: { plan: 'x' } } };
   const modes = async (start, seen, o = {}) => { const w = world(o), c = await w.open(await w.pageCreate(w.form({ ...PICK, permission: start }))), s = c.run.session;
-    for (const m of seen) { if (m.startsWith('SAYS ')) { await c.cli.feed(w.status(c.cid, m.slice(5))); continue; } if (m !== 'ALLOW' && m !== 'DENY') { await c.cli.feed(w.init(c.cid, { permissionMode: m })); continue; } s._normalizer = { ...s._normalizer, messages: [PLAN] }; await w.send({ type: 'permission-response', sessionId: c.run.id, requestId: 'plan-1', approved: m === 'ALLOW' }); }
+    for (const m of seen) { if (m.startsWith('SAYS ')) { await c.cli.feed(w.status(c.cid, m.slice(5))); continue; } if (m === 'HELPER') { s._normalizer = { ...s._normalizer, messages: [PLAN], helperAskById: (rid) => (rid === 'plan-h' ? { ask: { requestId: 'plan-h', toolName: 'ExitPlanMode', input: { plan: 'y' } }, card: null } : null) }; await w.send({ type: 'permission-response', sessionId: c.run.id, requestId: 'plan-h', approved: true }); continue; }
+      if (m !== 'ALLOW' && m !== 'DENY') { await c.cli.feed(w.init(c.cid, { permissionMode: m })); continue; } s._normalizer = { ...s._normalizer, messages: [PLAN] }; await w.send({ type: 'permission-response', sessionId: c.run.id, requestId: 'plan-1', approved: m === 'ALLOW' }); }
     return w.saved(c.key).permission; };
   const m1 = await modes('plan', ['ALLOW', 'acceptEdits']), m2 = await modes('default', ['plan', 'default']), m3 = await modes('default', ['acceptEdits']), m5 = await modes('plan', ['acceptEdits']), m6 = await modes('plan', ['DENY', 'acceptEdits']);
   ok(m1 === 'acceptEdits' && m2 === 'default' && m3 === 'default', 'a plan the person allowed: «plan» gives way to the mode the CLI went on in; any other mode the CLI moves to is nobody\'s pick', { m1, m2, m3 });
@@ -244,9 +247,22 @@ say('— ③ THE LAST HAND CHANGE WINS');
   // …the CLI says the mode it goes on in at once, by a bare status word; an allow is spent by the next message
   const m8 = await modes('plan', ['ALLOW', 'SAYS acceptEdits']), m9 = await modes('plan', ['ALLOW', 'plan', 'acceptEdits']);
   ok(m8 === 'acceptEdits' && m9 === 'plan', 'the turn ends on the allowed plan, no message after it: the CLI\'s bare word of its mode is heard; an allow the next message found still in «plan» is over', { m8, m9 });
-  const BARE = "(msg.subtype === 'init' || msg.subtype === 'status')", SPENT = "if (msg.type === 'system' && msg.subtype === 'init' && !msg.parent_tool_use_id) session._planAllowed = false;";
+  const BARE = "(msg.subtype === 'init' || (msg.subtype === 'status' && session._permissionMode === 'plan'))", SPENT = "if (msg.type === 'system' && msg.subtype === 'init' && !msg.parent_tool_use_id) session._planAllowed = false;";
   const m10 = await modes('plan', ['ALLOW', 'SAYS acceptEdits'], { parser: M.load(CL_REL, anchored(read(CL_REL), BARE, "msg.subtype === 'init'", 'the bare word is not read'), 'no-bare-mode') }), m11 = await modes('plan', ['ALLOW', 'plan', 'acceptEdits'], { parser: M.load(CL_REL, anchored(read(CL_REL), SPENT, '', 'an allow is never over'), 'allow-for-ever') });
   ok(m10 === 'plan' && m11 === 'acceptEdits', 'RED, a hub that reads the mode off an init alone: the next run is back in «plan»; an allow that is never spent: a later leaving counts as allowed', { m10, m11 });
+  // …A HELPER's plan allowed is not the conversation's own (r15210), though a card of its own waits beside it
+  const ANYPLAN = M.write('src/server/helper-asks.js', anchored(read('src/server/helper-asks.js'), ' && String(m.permission.requestId) === rid && PLAN_TOOLS', ' && PLAN_TOOLS', 'any plan card counts'), 'any-plan-card');
+  const m12 = await modes('plan', ['HELPER', 'SAYS acceptEdits']), m13 = await modes('plan', ['HELPER', 'SAYS acceptEdits'], { handler: M.load(WH_REL, anchored(read(WH_REL), "require('./server/helper-asks').answerFrame(data,", `require(${J(ANYPLAN)}).answerFrame(data,`, 'the door asks that rule'), 'door-any-plan') });
+  ok(m12 === 'plan' && m13 === 'acceptEdits', 'a helper\'s plan allowed beside the conversation\'s own waiting card: «plan» stays saved; RED, any plan card counts for the answer: the next run is wider than the person set', { m12, m13 });
+  // …THE BARE WORD ON ENTERING «plan» (r15210): the agent plans by itself inside a turn, nobody looks. The run is still on its own mode: its
+  // ExitPlanMode is answered at the door, and a restart in that window starts in that mode
+  const inTurn = async (o = {}) => { const w = world(o), c = await w.open(await w.pageCreate(w.form({ ...PICK, permission: 'bypassPermissions' })));
+    await c.cli.feed(w.status(c.cid, 'plan'), { type: 'control_request', request_id: 'own-plan', request: { subtype: 'can_use_tool', tool_name: 'ExitPlanMode', tool_use_id: 'toolu_own_plan', input: { plan: 'x' } } });
+    const said = c.cli.wrote.map((x) => { try { return JSON.parse(x); } catch { return null; } }).find((x) => x && x.type === 'control_response' && x.response && x.response.request_id === 'own-plan');
+    return `${said ? said.response.response.behavior : 'a card'}, ${c.run.session._permissionMode}, saved ${w.saved(c.key).permission}`; };
+  const plans = await inTurn(), plansRed = await inTurn({ parser: M.load(CL_REL, anchored(read(CL_REL), BARE, "(msg.subtype === 'init' || msg.subtype === 'status')", 'every bare word is taken'), 'every-bare-mode') });
+  ok(plans === 'allow, bypassPermissions, saved bypassPermissions', 'a run on bypassPermissions whose agent enters «plan» inside a turn: its ExitPlanMode is answered at the door, the run stays on its mode', plans);
+  ok(plansRed === 'a card, plan, saved bypassPermissions', 'RED, a hub that takes the bare word on entering too (019a665c3): it stops at a card nobody sees, and a restart then would start in «plan»', plansRed);
   // «plan» SET IN THE CHAT, then allowed: back in the mode the run was in, the pick from before the plan stands again — that mode is nobody's pick
   const planned = async (rows, touched, { first = null, to, early = false } = {}, o = {}) => { const w = world(o), c = await w.open(await w.pageCreate(w.form(rows, touched))), s = c.run.session; if (first) await c.cli.feed(w.init(c.cid, { permissionMode: first }));
     await w.send({ type: 'set-permission-mode', sessionId: c.run.id, mode: 'plan' }); const m = c.cli.wrote.map((x) => { try { return JSON.parse(x); } catch { return null; } }).filter((x) => x && x.request_id).pop(); if (early) await c.cli.feed(w.status(c.cid, 'plan'));
@@ -315,6 +331,25 @@ say('— ⑤ ONCE, INTO EMPTY FIELDS; a store that cannot be read keeps it owed'
   ok(l3.saved.permission === 'bypassPermissions' && l3.saved.model === 'haiku', '…a plan left replaces a saved «plan» alone: another mode saved in between stands', l3.saved);
   const lr = await late({ ops: M.load(OPS_REL, anchored(read(OPS_REL), '    if (n === null) { keepPicks(s, PICKS.lateChange(config, { leaving })); return false; }', '    if (n === null) return false;', 'a change the store refused is dropped'), 'late-dropped') });
   ok(lr.saved.model === PICK.model, 'RED, a change the store could not take is dropped: the pick before it comes back', lr.saved);
+  // r15210: WHAT IS OWED IS SETTLED IN THE LIFT'S OWN TURN — a save the person makes after the lift is the later act, and stands
+  const lifted = async (o = {}) => { const dir = scratchDir('spicks-lift'), F = path.join(dir, 'user-state.json'), cid = CID(), key = 'claude:' + cid; fs.mkdirSync(F);
+    const w = putOn(world({ ...o, dir })), s = w.live('lift-1', 'claude', { claudeSessionId: cid, backendSessionId: cid }), T = globalThis.setTimeout;
+    globalThis.setTimeout = (f, ms, ...a) => T(f, ms === 1000 ? 1 : ms, ...a);   // (the hold's first read again, a second away, comes at once)
+    try { quiet(() => { w.ops.handPick(s, { model: 'haiku' }); }); } finally { globalThis.setTimeout = T; }
+    const owed = s._picks.model; fs.rmdirSync(F); fs.writeFileSync(F, J({ stateVersion: 2, sessionConfigs: { [key]: { model: 'opus' } } }));
+    const at = () => { try { return w.saved(key).model; } catch { return undefined; } }; await until(() => at() !== undefined); const first = at();
+    await quiet(async () => { w.put({ sessionConfigs: { [key]: { model: 'sonnet' } } }); await tick(5); w.notify(); w.notify(); }); return `${owed} ${first} ${at()}`; };
+  const f1 = await lifted(), f2 = await lifted({ lift: false });
+  ok(f1 === 'haiku haiku sonnet', 'a model pressed while the list was held unread lands as the list is read, before anything else is saved; the model saved after that stands', f1);
+  ok(f2 === 'haiku opus haiku', 'RED, a lift that settles nothing: at the next notify the older press goes over the later save', f2);
+  // r15210: A CONVERSATION WHOSE OWN RECORD THE HUB COULD NOT READ YET: nothing of it lands and its record is not written, until that record is read
+  const unread = async (o = {}) => { const w = world(o), cid = CID(), key = 'claude:' + cid, s = w.live('unread-1', 'claude', { claudeSessionId: cid, backendSessionId: cid, _metaUnread: { sock: 'cw-1' }, _effort: 'high', _picks: { model: 'opus', over: ['model'] } });
+    await quiet(async () => { w.R.savePicks([{ key, config: { model: 'sonnet' } }]); w.notify(); w.ops.handPick(s, { effort: 'high' }); await tick(0); }); const mid = `${w.saved(key).model} ${w.kept.length}`;
+    s._metaUnread = null; await quiet(async () => { w.notify(); await tick(0); }); const g = w.saved(key); return `${mid}, ${g.model} ${g.effort} ${J(w.kept[w.kept.length - 1] || null)}`; };
+  const TAKES = 'if (s && !s._metaUnread) take(s);', WRITES = "if (!s._metaUnread && typeof D().keepPicks === 'function')", READ = 'opus high {"saved":true}';
+  const [y1, y2, y3] = [await unread(), await unread({ ops: M.load(OPS_REL, anchored(read(OPS_REL), TAKES, 'if (s) take(s);', 'an unread record lands'), 'unread-lands') }), await unread({ ops: M.load(OPS_REL, anchored(read(OPS_REL), WRITES, "if (typeof D().keepPicks === 'function')", 'an unread record is written'), 'unread-written') })];
+  ok(y1 === `sonnet 0, ${READ}`, 'a record still unread at the landing: nothing is saved off it and nothing is written into it; once it is read, both picks land and the record says so', y1);
+  ok(y2.startsWith('opus 0') && y3 === `sonnet 1, ${READ}`, 'RED, a landing off a record nobody read; a write into it', { y2, y3 });
   // a pick TAKEN AWAY, and a rename, while the store takes nothing: owed too
   const taken = async (o = {}) => { let bad = false; const w = world(o), real = w.save, say2 = (n) => { if (bad) throw Object.assign(new Error('held'), { code: 'store_unread' }); return w.R.setCustomName(n.key, n.name); }; w.save = (rows) => (bad ? null : real(rows));
     const c = await w.open(await w.pageCreate(w.form())), s = c.run.session, rename = (name) => (o.ops || OPS).renameSession({ activeSessions: w.active, setCustomName: (key, n) => say2({ key, name: n }), writeSessionMeta: () => Promise.resolve(true), readSessionMeta: () => ({}), broadcastActiveSessions() { }, getSessionKey: () => c.key }, { webuiId: c.run.id, name });

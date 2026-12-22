@@ -127,10 +127,10 @@
    "file": "src/model-family.js",
    "keyedOn": "model",
    "needsReleaseOnOrdinaryUpdate": false,
-   "road": "familyOfModel: the seed words, then the installed CLI's catalog family BY EXACT ID; projectCacheForFamily gives it a lane only on a reading that carries a bucket of its whole name (acceptance r2 law C final) — no release for a new family",
+   "road": "familyOfModel: the seed words, then the installed CLI's catalog family BY EXACT ID; projectCacheForFamily gives it a lane only on a reading that carries a bucket of its whole name (acceptance r2 law C final) — no release for a new family; loginModel (主开发 r15186) asks it of a model's own name before a move back may command it: a provider's own row is never commanded on a login",
    "suite": "test-claude-update-needs-nothing",
    "match": "family-of",
-   "sites": 5
+   "sites": 6
   },
   {
    "id": "family-words",
@@ -401,10 +401,10 @@
    "file": "src/model-family.js",
    "keyedOn": "model",
    "needsReleaseOnOrdinaryUpdate": false,
-   "road": "the catalog-family lookup reads an id's core (no claude-, no [1m]) — spelling only, the same model",
+   "road": "the catalog-family lookup reads an id's core (no claude-, no [1m]) — spelling only, the same model; loginModel (主开发 r15186) lets the [1m] mark stand at the end of a name Claude Code itself takes",
    "suite": "test-claude-update-needs-nothing",
    "match": "one-m-suffix",
-   "sites": 1
+   "sites": 2
   },
   {
    "id": "learn-tier-option",

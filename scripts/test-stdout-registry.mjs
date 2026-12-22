@@ -512,11 +512,13 @@ const inflight = (id) => calls.broadcasts.filter((b) => b.id === id && b.type ==
   // NEGATIVE CONTROLS — the same subtype carries the CLI's permission-mode echo
   // (`_r(p,P)` = {status:null, permissionMode, …}, offset 199038328). One of
   // those must never be read as "the compaction finished", and one arriving
-  // outside a compaction must not invent a stage at all.
+  // outside a compaction must not invent a stage at all. The mode it names is
+  // the run's own only where it LEAVES «plan» (r15210; its legs: test-stated-picks ③)
+  // — this conversation is on no mode of its own, so neither echo is taken here.
   {
     const before = stB().length, lbefore = labels('w-b3-st').length;
     p3.data(J({ type: 'system', subtype: 'status', status: null, permissionMode: 'acceptEdits', session_id: 'sid-st', uuid: 'u-st-e' }));
-    ok('NEGATIVE CONTROL: a permission-mode echo (status:null, no outcome) outside a compaction changes NOTHING', stB().length === before && labels('w-b3-st').length === lbefore && s3._streamingKind === null);
+    ok('NEGATIVE CONTROL: a permission-mode echo (status:null, no outcome) outside a compaction: no stage, no label, no frame, and its mode is not taken for the run\'s (the run is not in «plan»)', stB().length === before && labels('w-b3-st').length === lbefore && s3._streamingKind === null && s3._permissionMode === undefined, String(s3._permissionMode));
   }
   {
     p3.data(J({ type: 'system', subtype: 'status', status: 'compacting', session_id: 'sid-st', uuid: 'u-st-f' }));
@@ -525,7 +527,7 @@ const inflight = (id) => calls.broadcasts.filter((b) => b.id === id && b.type ==
     // Stated as "the echo changed nothing", not as "we are compacting" — a
     // negative control must stay green when the FEATURE is neutered, or it is
     // measuring the feature instead of the failure mode.
-    ok('NEGATIVE CONTROL: a permission-mode echo DURING a compaction does not end it (the outcome field, or its absence, is what makes the record ours)', s3._streamingKind === kindBefore && stB().length === before, `${kindBefore}→${s3._streamingKind} ${before}→${stB().length}`);
+    ok('NEGATIVE CONTROL: a permission-mode echo DURING a compaction does not end it (the outcome field, or its absence, is what makes the record ours), nor is its mode taken', s3._streamingKind === kindBefore && stB().length === before && s3._permissionMode === undefined, `${kindBefore}→${s3._streamingKind} ${before}→${stB().length}`);
     p3.data(J({ type: 'system', subtype: 'status', status: null, compact_error: 'ran out of context', session_id: 'sid-st', uuid: 'u-st-h' }));
     ok('a compact_error ends it and SAYS the failure (silently reverting to the 1-2-minute apology would be a lie)', s3._streamingKind === null && stB().slice(-1)[0]?.event === 'compact_end' && stB().slice(-1)[0]?.error === 'ran out of context' && stB().slice(-1)[0]?.result === 'error', JSON.stringify(stB().slice(-1)[0]));
   }

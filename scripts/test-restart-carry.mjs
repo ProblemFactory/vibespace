@@ -269,6 +269,9 @@ say('— ⑤ A SAVED PICK THAT CHANGED SINCE THE RUN BEGAN STANDS (r15096); one 
   const unchanged = async (k, mod) => { const L = await life({ creatorMod: mod }); L.runsOn({ [k]: RAN[k] }); return { first: L.first, out: await L.restart() }; };
   const unknown = async (k, mod, now = NOW[k]) => { const L = await life({ creatorMod: mod }); L.runsOn({ [k]: RAN[k] }); L.run.session._savedAtStart = null; L.cfg[k] = now; return { first: L.first, out: await L.restart() }; };
   const older = createBy('  const moved = (k) => !!r && !!now && (then ? now[k] !== then[k] : !!now[k]);', 'saved-over-unknown');   // daa03e563's compare
+  // r15210: a pick TAKEN AWAY while it ran is a change too: the harness's strictest mode, no effort, the instance's own account — never what ran
+  const away = async (k, mod) => { const L = await life({ creatorMod: mod }); L.save({ [k]: '' }); return { first: L.first, out: await L.restart() }; };
+  const kept = createBy('  const moved = (k) => !!r && !!now && !!now[k] && (then ? now[k] !== then[k] : k !== \'permission\');', 'away-is-same'), NONE = { permission: 'default', effort: null, account: 'sub-b2' };
   for (const k of KEYS) {
     const mode = k === 'permission';   // r15131: its saved one never goes over the run's own while what was saved then is not known
     const [c, u, n, none, cr, ur, nr] = await Promise.all([changed(k), unchanged(k), unknown(k, undefined, mode ? WAS[k] : NOW[k]), unknown(k, undefined, ''), changed(k, tip), unchanged(k, eager), unknown(k, mode ? older : sure, mode ? WAS[k] : NOW[k])]);
@@ -278,6 +281,9 @@ say('— ⑤ A SAVED PICK THAT CHANGED SINCE THE RUN BEGAN STANDS (r15096); one 
     ok(ur.out[k] === WAS[k], '…RED, a rule that lets any saved pick stand: the restart is on what was saved before', ur.out);
     ok(same(n.out, { ...WAS, [k]: mode ? RAN[k] : NOW[k] }) && same(none.out, { ...WAS, [k]: RAN[k] }), mode ? 'permission: what was saved then is NOT KNOWN (a record from before), bypassPermissions saved, the run on a narrower mode ⇒ the RUN\'s own, never the saved one over it' : `${k}: what was saved then is NOT KNOWN (a record from before) ⇒ the saved one where one is stated, else the run's`, { n, none });
     ok(nr.out[k] === (mode ? WAS[k] : RAN[k]), mode ? '…RED, the compare of daa03e563: the restart is WIDER than what ran (the saved bypassPermissions)' : '…RED, a rule that takes «not known» for «unchanged»: the saved pick is lost', nr.out);
+    const [a, ar] = await Promise.all([away(k), away(k, kept)]);
+    ok(same(a.first, WAS) && same(a.out, { ...WAS, [k]: NONE[k] }), `${k}: the saved one taken away while it ran ⇒ ${mode ? 'the mode that asks first' : k === 'effort' ? 'no effort is commanded' : 'the instance\'s own account'}`, a);
+    ok(ar.out[k] === WAS[k], '…RED, a rule that reads an empty one as «nothing changed»: the restart is on what was taken away', ar.out);
   }
   // the account's own doors: the pool's restart on a page is no press; a billing switch saves its account once the start is confirmed
   const STATES = "((accountId !== undefined && !unattended) || statesAccount) && 'account'", SAID = 'account: (accountId !== undefined && !unattended ? accountId : savedCfg.account) || \'\'';

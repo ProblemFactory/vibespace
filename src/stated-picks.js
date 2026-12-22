@@ -9,7 +9,7 @@
  * opened by the verb on a model, an effort and a name came back as «Session N», on no effort and the instance's permission.
  *
  * THE LAW
- *  ① ONE hub writer (src/server/conversation-ops.js settlePicks, at the session list's one notify point), once a conversation, the
+ *  ① ONE hub writer (src/server/conversation-ops.js settlePicks, at the session list's one notify point and as a held list is read), once a conversation, the
  *    moment it has its OWN id: only STATED picks, only into EMPTY fields. A default is never saved (an untouched form row, an instance
  *    setting, a blank name's folder): not stated ⇒ not saved ⇒ not commanded. A permission row a person SET to «Default» is stated: the
  *    harness's ask-first mode is saved for it (none declared ⇒ nothing can be: OpenCode, Antigravity).
