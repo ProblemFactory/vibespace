@@ -17,6 +17,12 @@
 //    loopback port, and a port that takes the TCP connection and closes it before any secure connection: «not left» both —
 //    closed, «not sent», the place given back under a ceiling of one. RED: a copy marking the connection when the socket is
 //    handed out (not when the secure connection stands) keeps the place. The CA is the runtime's own public root (a real PEM).
+// §9 (the check owed since the pod's quiet rule, 主开发 r7873; stand-ins only) THE QUIET ROAD, JOINED: the hub's REAL engine
+//    (src/server/pod-update-engine.js; its clock, its quiet facts and its store the leg's) calls this REAL script. Quiet past the
+//    deadline: ONE act, the act of a person's press. A person back during the announcement: none. Past the record's end: none, and
+//    once the next activity takes the quiet wish down the page promises nothing. RED: an engine that never raises the quiet wish; one
+//    whose announcement ends without looking again; a service that ignores the end (the page then still promises). It stands here, not
+//    in the acceptance kit's suite (test-fleet-stage §11): that one runs child programs and holds no engine.
 import http from 'node:http';
 import net from 'node:net';
 import tls from 'node:tls';
@@ -24,7 +30,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { createRequire } from 'node:module';
 import { pathToFileURL } from 'node:url';
-import { anchored } from './scratch.mjs';   // §113: the scratch import first (after node's own); r6930 F6: no unused binding
+import { anchored, scratch } from './scratch.mjs';   // §113: the scratch import first (after node's own); r6930 F6: no unused binding
 import { mutantCopies } from './mutant-copy.mjs';
 import fs from 'node:fs';
 const require = createRequire(import.meta.url);
@@ -433,6 +439,136 @@ console.log('§8 THE PRODUCTION TRANSPORT\'s OWN WORD (主开发 r7112): the scr
   const writeOnly = await mutantScript([['left: Number.isInteger(status) || (connected && written) })', 'left: Number.isInteger(status) || written })']], 'the write alone');
   const m1 = await twoAsks(closedPort, writeOnly), m2 = await twoAsks(TCP_PORT, writeOnly);
   console.log(`  · measure (not a leg): the secure-connection mark alone dropped — closed port: ${JSON.stringify([m1.first, m1.second])}; closed before TLS: ${JSON.stringify([m2.first, m2.second])}`);
+}
+
+console.log('§9 THE QUIET ROAD, JOINED (主开发 r7873, the check owed since the pod\'s quiet rule): the hub\'s real engine to this real script');
+{
+  const express = require('express');
+  const POD = require(path.join(REPO, 'src/pod-update-model.js'));
+  const OPEN = require(path.join(REPO, 'src/fleet-open-plan.js'));   // the owner's own builders of the target and of the record's limits
+  const ENG_REL = 'src/server/pod-update-engine.js';
+  const ENG = require(path.join(REPO, ENG_REL)), ENG_SRC = fs.readFileSync(path.join(REPO, ENG_REL), 'utf8');
+  const ROOT = scratch('frs-pods'), FAR = 600000, HOUR = 3600000;
+  const HELD = Object.fromEntries(POD.QUIET_FACTS.map((k) => [k, true]));
+  /** wait until a fact holds (never a verdict on time: every leg below judges what was sent, and in what order) */
+  const until = async (pred, ms = 15000) => { for (const t0 = Date.now(); Date.now() - t0 < ms;) { if (pred()) return true; await wait(5); } return !!pred(); };
+  /** ONE OPENING, as the owner's commands build it from the clock: the target, `days` ahead, and the record's end, `endDays` past it */
+  const opening = (days, endDays) => {
+    clock = Math.ceil(clock / 1000) * 1000;
+    const tg = OPEN.targetFrom({ id: ID, days, reasonText: JSON.stringify({ en: 'An update.' }), now: clock });
+    const lim = tg.ok ? OPEN.limitsOf({ ceiling: '5/5', endDays: String(endDays), deadline: tg.target.deadline }) : tg;
+    if (!lim.ok) throw new Error(`§9: the opening was not formed — ${lim.why}`);
+    return { target: tg.target, actUntil: lim.actUntil, record: recordOf({ rate: lim.rate, actUntil: lim.actUntil }) };
+  };
+  let made = 0;
+  /** ONE POD: the hub's real engine (its clock, its quiet facts and its store the leg's) on the road to ONE service of this script.
+   *  The coarse look stands FAR away, so every look is one the leg makes or the announcement's own end */
+  async function pod(who, op, { mod = ENG, create = createReleaser, onAnnounced = null } = {}) {
+    const S = await service({ files: { '/etc/release-record/record.json': op.record }, opts: { actMs: 30000, headersMs: 30000, bodyMs: 30000 }, create });
+    const p = { S, facts: { look: HELD, stamps: { person: 0, terminal: 0 } }, looks: 0, pushes: [], announced: null, disk: null };
+    const dataDir = path.join(ROOT, `pod-${++made}`); fs.mkdirSync(dataDir, { recursive: true });
+    let produce = null;
+    const writer = { dirty: (f, o) => { produce = o.produce; }, durable: (f, { answer }) => { p.disk = produce(); answer(true); return Promise.resolve(); } };
+    const app = express(); app.use(express.json());
+    p.eng = mod.create({ app, dataDir, writer, now: () => clock, upAt: clock - 3 * HOUR, appVersion: '2.400.0', log: { log() {}, warn() {}, error() {} },
+      env: { VIBESPACE_INSTANCE_NAME: who, VIBESPACE_POD_GENERATION: '2026-11-z' }, readStamp: () => Promise.resolve({ version: '9.9.8' }),
+      presets: { fleet: () => ({ podUpdate: op.target, podStaged: ID, podRelease: { url: `http://127.0.0.1:${S.port}`, key: SEEDS[who] } }), onChange: () => {} },
+      quietSource: () => { p.looks++; return p.facts; }, quietLimits: { tickMs: FAR, announceMs: 40 }, callLimits: { timeoutMs: 30000, retryMs: FAR, jitterMs: 0 },
+      // the first announcement: what the page then says, the looks so far, and the leg's own act IN THE SAME TURN (before its end can come)
+      broadcast: (m) => { p.pushes.push(m); if (m.state === 'announced' && !p.announced) { p.announced = { looks: p.looks, byItself: m.quietRoad.byItself }; if (onAnnounced) onAnnounced(p); } } });
+    const srv = http.createServer(app), appPort = await listen(srv);
+    closeAll.push(() => { p.eng.stop(); srv.close(); });
+    await p.eng.ready;
+    p.firstAt = clock;   // the notice first shown (the engine stamps it as its store reads)
+    p.view = () => p.eng.view();
+    p.call = () => { const r = p.view().release; return r ? r.state + (r.code ? `/${r.code}` : '') : null; };
+    p.wish = () => { const f = p.disk ? JSON.parse(p.disk) : null; return f && f.wish ? f.wish.by : null; };
+    /** a wish was EVER raised: the engine lands its record durably for a wish alone, up or down. A leg that says «no wish» after a
+     *  withdraw reads this, never the wish that stands — that press takes any wish back */
+    p.landed = () => p.disk !== null;
+    /** the engine says «asking» BEFORE a call leaves: none said ⇒ nothing left */
+    p.asked = () => p.pushes.some((m) => m.release && m.release.state === 'asking');
+    p.press = (door) => new Promise((resolve) => {
+      const body = JSON.stringify({ id: ID });
+      const req = http.request({ host: '127.0.0.1', port: appPort, method: 'POST', path: `/api/pod-update/${door}`, agent: false, headers: { 'sec-fetch-site': 'same-origin', 'content-type': 'application/json', 'content-length': Buffer.byteLength(body) } }, (res) => { res.resume(); res.on('end', () => resolve(res.statusCode)); });
+      req.on('error', () => resolve(null)); req.end(body);
+    });
+    /** past the road's opening: one look and one settle by hand (the look that finds it by itself is test-pod-update-quiet ④b's) */
+    p.openRoad = () => { clock = POD.roadOpenAt(op.target, { targetId: ID, at: p.firstAt }) + 1000; p.eng.lookNow(); p.eng.settle(); };
+    /** the announcement's end has judged, and everything it started is over: its look was counted, and a press that has nothing to take
+     *  back was answered BEHIND it (the engine takes its acts one at a time) */
+    p.endJudged = async () => (await until(() => p.announced && p.looks > p.announced.looks)) && (await p.press('withdraw')) === 200;
+    return p;
+  }
+  const acts = (p) => p.S.lines.filter((l) => / (released|maybe|not-staged|closed|gone|held) /.test(l)).map((l) => l.slice(l.indexOf(' ') + 1));
+  const facts = (p, more = {}) => ({ sent: api.seen.length, asked: p.asked(), call: p.call(), wish: p.wish(), landed: p.landed(), announced: p.announced, state: `${p.view().state}/${p.view().variant}`, road: p.view().quietRoad, lines: p.S.lines, ...more });
+  const shown = (list) => list.map(({ auth, ...rest }) => ({ ...rest, token: auth === `Bearer ${TOKEN1}` }));   // a failing leg never prints the token
+  const PERSON_BACK = (p) => { p.facts = { look: HELD, stamps: { person: clock, terminal: 0 } }; };
+
+  // (a) QUIET PAST THE DEADLINE: one act, the act of a person's press
+  {
+    const op = opening(14, 7);   // the first update's own numbers for the end (the owner's: 7 days)
+    api.seen = []; api.next = [];
+    const B = await pod('bob', op); await B.press('consent'); await until(() => B.call() === 'released');
+    const byNeighbour = api.seen.slice(); api.seen = [];
+    const P = await pod('ada', op); await P.press('consent'); await until(() => P.call() === 'released');
+    const byPress = api.seen.slice(); api.seen = [];
+    const Q = await pod('ada', op); Q.openRoad(); const past = clock > Date.parse(op.target.deadline); await until(() => Q.call() === 'released');
+    const byQuiet = api.seen.slice();
+    ok(past && P.wish() === 'person' && byPress.length === 1 && Q.announced && Q.wish() === 'quiet' && byQuiet.length === 1 && same(byQuiet[0], byPress[0]) && same(acts(Q), [`released ada ${ID}`]) && same(acts(P), acts(Q)),
+      'a QUIET pod past the deadline: announced, then ONE act reaches the platform — its method, path, type, token and body those of a person\'s press on the same pod — and the service logs «released», the same line', { past, ...facts(Q), quiet: shown(byQuiet), press: shown(byPress) });
+    ok(byNeighbour.length === 1 && !same(byNeighbour[0], byPress[0]), 'RED (the comparison): a press on ANOTHER pod is another act — the equality above can fail', { neighbour: shown(byNeighbour), press: shown(byPress) });
+    const never = MUT.load(ENG_REL, anchored(ENG_SRC, "      if (!(await land({ ...base, wish: { by: 'quiet', at: now() } }))) { settle(); return; }\n", '      { settle(); return; }\n', '§9 the quiet wish'), 'no quiet wish');
+    const op2 = opening(14, 7);
+    api.seen = [];
+    const R = await pod('ada', op2, { mod: never }); R.openRoad();
+    const judged = await R.endJudged();
+    ok(judged && !R.asked() && !R.landed() && api.seen.length === 0 && acts(R).length === 0, 'RED: a copy of the engine that never raises the quiet wish — the announcement ran to its end and NOTHING was sent', facts(R, { judged }));
+  }
+
+  // (b) A PERSON BACK DURING THE ANNOUNCEMENT: no act. Two guards hold it: any look cancels the announcement (test-pod-update-quiet ②),
+  // and its END looks again, live. The coarse look is far away here, so the end's own look stands ALONE — its red drops exactly that
+  for (const [label, mod] of [['the engine', ENG], ['RED', MUT.load(ENG_REL, anchored(ENG_SRC, "      if (stopped || !t || t.id !== targetId) { settle(); return; }\n      lookNow();\n", "      if (stopped || !t || t.id !== targetId) { settle(); return; }\n", '§9 the look at the announcement\'s end'), 'no look at the end')]]) {
+    const op = opening(14, 7);
+    api.seen = []; api.next = [];
+    const p = await pod('ada', op, { mod, onAnnounced: PERSON_BACK }); p.openRoad();
+    if (label === 'RED') {
+      await until(() => p.call() === 'released');
+      ok(!!p.announced && p.looks === p.announced.looks && api.seen.length === 1 && same(acts(p), [`released ada ${ID}`]), 'RED: a copy whose announcement ends WITHOUT looking again — the pod is released with the person back', facts(p));
+    } else {
+      const judged = await p.endJudged();
+      ok(judged && !p.asked() && !p.landed() && api.seen.length === 0 && acts(p).length === 0 && p.view().state === 'overdue' && p.view().quietRoad.why === 'person', 'a person BACK during the announcement: its end looks again and stops — no wish, no call, no act; the page says who used it is why', facts(p, { judged }));
+    }
+  }
+
+  // (c) PAST THE RECORD's END: the service releases nothing. The acceptance kit's own numbers (accept.mjs: a deadline of 1 day, an end 1 day
+  // past it): the road opens 48 hours after a notice that itself comes after the stage, so the end is always first — the kit cannot
+  // show the quiet road on a real cluster (in one run). THE PAGE LEARNS THE END FROM THE SERVICE's ANSWER ONLY: until then it holds its
+  // own (7 days). While the refused wish stands the strip says the service's «no»; the next activity takes that wish down, and what the
+  // page then promises is judged — after the same steps in both legs, the service's answer the one difference
+  for (const [label, create] of [['the service', createReleaser], ['RED', await mutantScript([['    const record = rec.record;\n', '    const record = { ...rec.record, actUntil: null };\n']], 'the end ignored')]]) {
+    const op = opening(1, 1);
+    clock += 60000;   // the pod shows its notice a minute after the stage
+    api.seen = []; api.next = [];
+    const p = await pod('ada', op, { create }); p.openRoad();
+    const past = clock > op.actUntil;
+    if (label === 'RED') {
+      await until(() => p.call() === 'released');
+      ok(past && !!p.announced && api.seen.length === 1 && same(acts(p), [`released ada ${ID}`]), 'RED: a copy of the service that ignores the record\'s end releases the pod past it', facts(p, { past }));
+      PERSON_BACK(p); p.eng.lookNow(); p.eng.settle();
+      const after = await p.press('withdraw'), v = p.view();   // a released wish stands through an activity: the press takes it down
+      ok(after === 200 && v.state === 'overdue' && v.variant === null && v.quietRoad.byItself === true, 'RED (the page): no «closed» was said — after the same activity the page still promises «by itself»', { after, v });
+    } else {
+      await until(() => p.call() === 'refused/closed');
+      const answered = p.call();
+      PERSON_BACK(p); p.eng.lookNow(); p.eng.settle();   // the next activity takes the quiet wish down BY ITSELF …
+      const down = await until(() => p.view().state === 'overdue');
+      const after = await p.press('withdraw'), v = p.view();   // … and the press, answered behind that act, has nothing to take back
+      clock += 61000; await post(p.S.port, 'x');
+      ok(past && !!p.announced && answered === 'refused/closed' && api.seen.length === 0 && acts(p).length === 0 && p.S.lines.some((l) => / past the end: close me 1$/.test(l)), 'PAST THE RECORD\'s END (the kit\'s own numbers): the quiet pod asks, is told «closed», and no act reaches the platform; the service counts «past the end: close me»', facts(p, { past, answered }));
+      ok(!!p.announced && p.announced.byItself === true && down && after === 200 && v.state === 'overdue' && v.variant === 'ended' && v.quietRoad.byItself === false, 'the page promised «by itself» as it announced (it holds its own end, the deadline + 7 days); the next activity takes the refused wish down, and the page promises it no more: the administrator\'s hand', { down, after, announced: p.announced, v });
+    }
+  }
 }
 
 for (const c of closeAll) { try { c(); } catch { /* closed */ } }
