@@ -182,7 +182,7 @@ pair(legFrozen, redCopy(MARK, '  e.moduleGuard = true;\n', 'the mark set with no
 console.log('② a child node at a full table (its own limit): a timer first-loads a module whose body first-loads another');
 const TARGET = path.join(ROOT, 'late-target.js'), DEP = path.join(ROOT, 'late-dep.js'), FILLER = path.join(ROOT, 'filler.txt');
 fs.writeFileSync(TARGET, "const d = require('./late-dep.js');\nmodule.exports = { here: 'late-target', dep: d.here };\n");
-fs.writeFileSync(DEP, "module.exports = { here: 'late-dep' };\n");
+fs.writeFileSync(DEP, "if (globalThis.giveRoom) globalThis.giveRoom();\nmodule.exports = { here: 'late-dep' };\n");
 fs.writeFileSync(FILLER, 'x\n');
 const CHILD = path.join(ROOT, 'child.cjs');
 // the filler handles are on a file of their own (never the null device), so the count of null-device handles is the guard's alone
@@ -191,6 +191,9 @@ const G = require(process.argv[2]); const fs = require('fs');
 const lines = []; const g = G.install({ log: (s) => lines.push(s) });
 const held = [], fill = () => { for (;;) { try { held.push(fs.openSync(process.argv[4], 'r')); } catch (e) { if (e.code === 'EMFILE' || e.code === 'ENFILE') break; throw e; } } };
 fill();
+// THE ROOM (主开发 r15107): with «room» asked, the inner module's body — run inside its own second try, before the take that follows it —
+// closes eight filler handles, so BOTH takes after the rescue find a slot whatever the runtime opens meanwhile
+if (process.argv[5] === 'room') globalThis.giveRoom = () => { for (const fd of held.splice(0, 8)) fs.closeSync(fd); };
 setTimeout(() => {
   fill();   // FORMED BY CONSTRUCTION (主开发 r14603): a slot freed since the first fill (the runtime's own, under load) is taken again — the table is full AT the load
   const m = require(process.argv[3]); const filled = held.length; const state = g && g.state();
@@ -199,8 +202,8 @@ setTimeout(() => {
   process.stdout.write(JSON.stringify({ alive: true, loaded: m && m.here, dep: m && m.dep, held: filled, state, lines, nulls }) + '\\n'); process.exit(0);
 }, 20);
 `);
-const child = (guardPath) => {
-  const r = spawnSync('/bin/sh', ['-c', 'ulimit -n 64 && exec "$0" "$@"', process.execPath, CHILD, guardPath, TARGET, FILLER], { encoding: 'utf8', timeout: 20000 });
+const child = (guardPath, room = '') => {
+  const r = spawnSync('/bin/sh', ['-c', 'ulimit -n 64 && exec "$0" "$@"', process.execPath, CHILD, guardPath, TARGET, FILLER, room], { encoding: 'utf8', timeout: 20000 });
   let out = null; try { out = JSON.parse(String(r.stdout || '').trim().split('\n').pop()); } catch { out = null; }
   return { code: r.status, signal: r.signal, out, err: String(r.stderr || '') };
 };
@@ -213,12 +216,16 @@ const legChild = (c) => ({ pass: c.code === 0 && !!c.out && c.out.loaded === 'la
   ok(!!lineOf('late-target.js') && !!lineOf('late-dep.js'), `② …its journal lines «${lineOf('late-target.js')}» and «${lineOf('late-dep.js')}»`, c.out && c.out.lines);
   const red = child(M.write(REL, anchored(SRC, RETRY, '      throw e;\n', 'the guard without its retry (a child)'), 'no-retry-child'));
   ok(red.code !== 0 && /EMFILE: too many open files/.test(red.err), `RED (the copy without the retry): the same child ENDS at the timer's first load — exit ${red.code}, «${(red.err.match(/Error: EMFILE[^\n]*/) || [''])[0].replace(/'[^']*\//, "'…/")}»`);
-  // r14603: the unchecked take's red, FORMED by construction (the table full at the load) and judged by its own POSITIVE fact (left
-  // unarmed, or a second handle); a scene where no rescue happened (no EMFILE line for both modules) is NOT FORMED — a red by name
-  const un = child(M.write(REL, anchored(SRC, IDEM, '', 'the unchecked take (a child)'), 'unchecked-take-child'));
+  // THE IDEMPOTENT TAKE in a real child, and its red MADE CERTAIN BY CONSTRUCTION (主开发 r15107). At a table still full the red copy had
+  // THREE ends: the inner take opens the one free slot and the outer one fails (unarmed); both open (a second handle); or, by a slot the
+  // runtime held for a moment, the inner fails and the outer opens — armed with ONE handle, the cure's own picture (read red so on a
+  // loaded machine). With the room above both takes open: the module itself ends with the reserve alone, the unchecked copy always with
+  // TWO handles on the null device. r14603 stays: no rescue of both modules (no EMFILE line for each) is NOT FORMED — a red by name
   const rescued = (x) => !!x.out && ['late-target\\.js', 'late-dep\\.js'].every((n) => x.out.lines.some((l) => new RegExp(`^\\[module-guard\\] EMFILE · \\d+ · ${n}$`).test(l)));
-  if (!rescued(un)) ok(false, `NOT FORMED: the unchecked take's scene — no rescue of both modules in the red copy (the table was not full at the load): ${legChild(un).said}`, un.out ? un.out.lines : un.err.slice(-300));
-  else ok(un.code === 0 && !!un.out.state && (un.out.state.armed === false || un.out.nulls >= 2), `RED (the unchecked take): the same child, its rescue formed, is left UNARMED or with a SECOND handle — ${legChild(un).said}`, un.err.slice(-300));
+  const roomy = child(path.join(REPO, REL), 'room'), un = child(M.write(REL, anchored(SRC, IDEM, '', 'the unchecked take (a child)'), 'unchecked-take-child'), 'room');
+  const formedOr = (x, what, held, name) => (rescued(x) ? ok(held, name, x.err.slice(-300)) : ok(false, `NOT FORMED: ${what} — no rescue of both modules (the table was not full at the load): ${legChild(x).said}`, x.out ? x.out.lines : x.err.slice(-300)));
+  formedOr(roomy, 'the guard with room after the rescue', legChild(roomy).pass, `② with room for a second handle after the rescue the guard still holds THE RESERVE ALONE — ${legChild(roomy).said}`);
+  formedOr(un, "the unchecked take's scene", un.code === 0 && !!un.out.state && un.out.state.armed === true && un.out.nulls === 2, `RED (the unchecked take): the same child, its rescue formed, ends with a SECOND handle — ${legChild(un).said}`);
 }
 
 // ── ③ THE INSTRUMENTS: a hold inside a guarded load names the load's caller ──

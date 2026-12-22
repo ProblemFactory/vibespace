@@ -43,6 +43,12 @@ const settleOn = async (id, what) => {
   expired.push(`${what}: neither gone nor quiet ${SETTLE_MS / 1000} s after the stop answered (${st || 'unreadable'})`);
   return false;
 };
+// 主开发 r15107 (by reading; run 194ad2f6c-20261222020429-both: a force stop with nothing left, the right sentence, and the lock still
+// held — 51 green readings beside it): THE LOCK HAS A FACT OF ITS OWN. A `sleep 0.1` the waiter started AFTER the tree was read inherits
+// flock's descriptor and holds the queue's lock until it ends by itself; it is no row of the tree, so nothing is left and one read at
+// once says «held». With nothing left the scene waits for the lock itself; with something left it reads once, as before
+const takesLock = (marker) => spawnSync('flock', ['-n', marker, 'true']).status === 0;
+const lockFree = async (marker, ms = SETTLE_MS) => { let reads = 0; const free = await until(() => { reads++; return takesLock(marker); }, ms); return { free, reads }; };
 const jobScene = async (wrapperText, tag, { force = false, argv = null, signalAlone = false, before = null, ready = null, jobsMod = null, deps = {}, refusal = null } = {}) => {
   const dd = path.join(D, tag); fs.mkdirSync(path.join(dd, 'bin'), { recursive: true });
   fs.writeFileSync(path.join(dd, 'bin', 'job-wrapper.js'), wrapperText);
@@ -63,7 +69,7 @@ const jobScene = async (wrapperText, tag, { force = false, argv = null, signalAl
   let stamp = null;
   await until(async () => { const st = jm._readStamp(job); if (!st || !jm._verifyAlive(st)) return false; stamp = st; tree = PI.treeOf([Number(st.pid)], { since: Number(st.starttime) || 0 }); return ready ? ready(tree) : tree.some((m) => m.comm === 'flock') && tree.filter((m) => m.comm === 'sleep').length >= 2; }, 8000);
   mine.push(...tree);
-  const held = spawnSync('flock', ['-n', marker, 'true']).status !== 0;
+  const held = !takesLock(marker);
   const pre = before ? await before({ dd, stamp, tree, jm }) : null;   // r1979: a scene's before may wait on its own state (escScene's settle)
   const heldOut = !!stamp && PI.keptOut([]).some((x) => x[0] === Number(stamp.pid));   // the engine keeps its wrappers out of other stops' walks
   if (!signalAlone && typeof jm.pressReady === 'function') await jm.pressReady(job);   // row B-1ec1 slice A (主开发 r14247): the press as its door makes it — the run's two records answered first
@@ -80,7 +86,7 @@ const jobScene = async (wrapperText, tag, { force = false, argv = null, signalAl
   }
   const after = pre && pre.after ? await pre.after() : null;   // read before this scene ends what is left
   const left = tree.filter((m) => PI.aliveIdentity(m) === true);
-  const free = spawnSync('flock', ['-n', marker, 'true']).status === 0;
+  const { free, reads: freeReads } = left.length ? { free: takesLock(marker), reads: 1 } : await lockFree(marker);
   const terms = (() => { try { return fs.readFileSync(heard, 'utf8').trim().split('\n').filter(Boolean).length; } catch { return 0; } })();
   const readLog = () => { try { const run = job.runs[job.runs.length - 1]; return fs.readFileSync(path.join(dd, 'job-logs', job.id, String(run.startedAt), 'current.log'), 'utf8'); } catch { return ''; } };
   if (force && !(await until(() => forcedLanded(logs, job.id, readLog()), FORCED_MS))) {   // r4294: the wait on its fact, generous — its expiry NAMED
@@ -91,7 +97,7 @@ const jobScene = async (wrapperText, tag, { force = false, argv = null, signalAl
   let intent = null; try { const run = job.runs[job.runs.length - 1]; intent = JSON.parse(fs.readFileSync(path.join(dd, 'job-logs', job.id, String(run.startedAt), 'stop.json'), 'utf8')); } catch { }
   for (const m of left) PI.signalIdentity(m, 'SIGKILL');
   try { jm.shutdown(); } catch { }
-  return { tree, left, held, free, terms, state: job.state, log, said, intent, heldOut, after };
+  return { tree, left, held, free, freeReads, terms, state: job.state, log, said, intent, heldOut, after };
 };
 const timed = (fn) => async (...a) => { const t0 = Date.now(), r = await fn(...a); r.ms = Date.now() - t0; console.log(`  · ${a[1]}: ${r.ms} ms, the job ${r.state}`); return r; };   // each scene's own time, printed
 const escScene = timed(async (wrapperText, tag, opts = {}) => {
@@ -137,5 +143,5 @@ const escScene = timed(async (wrapperText, tag, opts = {}) => {
       } };
     } });
 });
-return { jobScene, timed, escScene, settleOn, quietOrGone, expired };
+return { jobScene, timed, escScene, settleOn, quietOrGone, takesLock, lockFree, expired };
 }

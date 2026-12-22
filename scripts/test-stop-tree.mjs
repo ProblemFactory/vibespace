@@ -137,7 +137,7 @@ const PIsrc = fs.readFileSync(path.join(ROOT, 'src/proc-identity.js'), 'utf8'), 
 ok(twinOf(PIsrc) && twinOf(PIsrc) === twinOf(WRAP), 'data/bin/job-wrapper.js carries src/proc-identity.js childTreeOf byte-for-byte (the wrapper cannot require src/)');
 
 console.log('§4 THE JOB DOOR — the wrapper\'s one table: a stopped job leaves nothing of its tree, each heard ONCE, its queue marker free');
-const { jobScene, timed, escScene, expired } = stopScenes({ D, mine, ROOT });   // B-d8f4 (r1045): the scene builders live in scripts/lib/stop-scenes.mjs (one file for both stop suites)
+const { jobScene, timed, escScene, takesLock, lockFree, expired } = stopScenes({ D, mine, ROOT });   // B-d8f4 (r1045): the scene builders live in scripts/lib/stop-scenes.mjs (one file for both stop suites)
 const real = await jobScene(WRAP, 'job');
 ok(real.tree.length >= 4 && real.held && real.state === 'interrupted', 'the scene: the job\'s tree holds the setsid env -i flock + its waiter and the timeout + its sleep, the queue\'s lock HELD', { tree: names(real.tree), held: real.held, state: real.state });
 ok(!real.left.length && real.free, 'B-c134: the job\'s STOP leaves NOTHING of its tree running — and its queue marker is free', { left: names(real.left), free: real.free });
@@ -169,8 +169,21 @@ const ctl = await jobScene(relWrap, 'job-mut');
 ok(ctl.held && ctl.left.some((m) => m.comm === 'flock' || m.comm === 'sh') && !ctl.free, 'CONTROL (the release\'s wrapper): the setsid env -i waiter is LEFT RUNNING with the queue\'s lock held', { left: names(ctl.left), free: ctl.free });
 // THE FORCE STOP: the wrapper is SIGKILLed — its stop step never runs; the ENGINE ends the tree (read first) — nothing left
 const fz = await jobScene(WRAP, 'job-force', { force: true });
-ok(fz.held && !fz.left.length && fz.free && /its forced end killed \d+ process(es)? it started outside its group/.test(fz.said), 'B-c134: a FORCE stop (the wrapper SIGKILLed) — the engine reads the tree first and kills it, said in the log; nothing left', { left: names(fz.left), said: fz.said });   // stale-pins: kept — the engine's line still opens «its forced end killed N» whenever it killed any (B-d8f4 r902 builds it in two parts)
+ok(fz.held && !fz.left.length && fz.free && /its forced end killed \d+ process(es)? it started outside its group/.test(fz.said), 'B-c134: a FORCE stop (the wrapper SIGKILLed) — the engine reads the tree first and kills it, said in the log; nothing left', { heldBefore: fz.held, left: names(fz.left), freeAfter: fz.free, freeReads: fz.freeReads, said: fz.said });   // stale-pins: kept — the engine's line still opens «its forced end killed N» whenever it killed any (B-d8f4 r902 builds it in two parts)
 ok(/\[jobs\] stop: its forced end killed \d+ process(es)? it started outside its group \([^)]*\)/.test(fz.log), 'B-c134 cure (MUST B): the FORCE stop\'s line is in the job\'s OWN log — where the person reads it (the wrapper is dead; the engine writes it)', fz.log.split('\n').filter((l) => /\[jobs\]/.test(l)));
+// 主开发 r15107: «FREE» WAITS FOR THE LOCK's OWN FACT. The red run's state, placed: nothing of the tree is left and the lock is still held,
+// by a process the tree never had (there: a sleep the waiter started after the tree was read; here: a holder of the suite's own, let go
+// once the first read has said «held»). The scene's old single read answers «held» there; the wait answers «free»
+{
+  const LK = path.join(D, 'late.lock'), holder = spawn('flock', [LK, 'sh', '-c', 'echo held; read go'], { stdio: ['pipe', 'pipe', 'ignore'] });
+  mine.push(PI.identityOf(holder.pid));
+  const holds = await new Promise((r) => { holder.stdout.once('data', () => r(true)); holder.once('close', () => r(false)); });
+  const once = takesLock(LK), waited = lockFree(LK);   // its first read is made in the call itself: the lock is held then
+  holder.stdin.end();
+  const f = await waited;
+  ok(holds && f.free && f.reads >= 2, 'r15107: a lock held a moment longer by a process the tree never had — the scene waits for the lock itself and reads it free', { holds, ...f });
+  ok(holds && !once, 'RED (the one read the scene made): it says the lock is held, with nothing left', { holds, once });
+}
 // r3888 (the MUST B item, placed by reading — r3876): the force scene waits on its FACT — every forced-end sentence the journal holds for
 // the job is in its log (forcedLanded). The red run's own state, placed: the journal holds the «killed» sentence and the log only the
 // other one — the release's wait (the first sentence's landing) read there; the fact's wait does not
