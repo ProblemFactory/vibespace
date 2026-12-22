@@ -2,11 +2,11 @@
 // THE MOUNT PROGRAM's PIN, in ONE place (主开发 r10320 / r10322, lane nl-mounts): the rclone version the hub installs for itself
 // (src/mounts.js installRclone, its boot self-heal maybeUpgradePinnedRclone) and for a paired machine (src/machine-mounts.js
 // _ensureRclone) — before r10320 two spellings of one fact — and the DIGEST of every file either may fetch, so a download is PROVEN
-// before it is run. THE VERSION STAYS v1.69.3 (r10322: a move to a later program changes the S3 signing road for every storage kind at
-// once; that is the owner's choice, asked separately). r10322 placed the vendor's change of S3 library at 1.70; its go.mod moved from
-// aws-sdk-go to aws-sdk-go-v2 at 1.68 (B-b8a3), so this pin is already on the new one: what each program does behind a proxy that
-// rewrites a signed header is a measure, scripts/test-mount-s3-proxy-sign.mjs.
-// THE DIGESTS: the vendor's own published sums for the tag, https://downloads.rclone.org/v1.69.3/SHA256SUMS — a PGP-signed file; the
+// before it is run. THE VERSION IS v1.76.1 SINCE 2026-12-22, THE OWNER's CHOICE (主开发 r15207; v1.69.3 before): behind a proxy that rewrites
+// a signed header it serves temporary S3 keys, with its own switch, where v1.69.3 refuses them (measured: scripts/test-mount-s3-proxy-sign.mjs,
+// B-b8a3), and the vendor asks for v1.76 or later on OneDrive before 2027-04-01 (docs/onedrive.md at the tag). Every fact of this tree that
+// names the program was read again at the new tag; a comment that says «measured on v1.69.3» was measured there and read the same here.
+// THE DIGESTS: the vendor's own published sums for the tag, https://downloads.rclone.org/v1.76.1/SHA256SUMS — a PGP-signed file; the
 // product does not check that signature: the digest carried in this tree (read from that file, reviewed with it) is the proof. One row
 // per zip the two installers may ask: linux amd64 / arm64 / arm-v7, osx amd64 / arm64 — any other file has no digest and is refused by
 // name, never fetched and run unchecked.
@@ -17,13 +17,13 @@
 // installers do theirs).
 
 const { SYNC_FILE } = require('./install-slot.js');   // the one data-only sync of a file the tree's machine scripts use (never the machine's)
-const VERSION = 'v1.69.3';
+const VERSION = 'v1.76.1';
 const SUMS = Object.freeze({
-  'rclone-v1.69.3-linux-amd64.zip': '14c841f24de6dfb5b914900b345b02e6a00278ad20e7502041d856a4f1d4e221',
-  'rclone-v1.69.3-linux-arm-v7.zip': 'a25ed97d52eb929c0779e6f2273ee5ec8d9221e511f9a7a0a60326a8553fef77',
-  'rclone-v1.69.3-linux-arm64.zip': 'c23f03c11931b2dd4c6ccc091a11ec508f1ca936cc8916ac69669be5b433941c',
-  'rclone-v1.69.3-osx-amd64.zip': 'b2e9e178f2aebee4033b7c02105ef250da61846a8c7dab00fb71281983c9762e',
-  'rclone-v1.69.3-osx-arm64.zip': 'c8c4a8a76990aeec4774832046471d46a556cedf6a42cb328055b6012b1dc3aa',
+  'rclone-v1.76.1-linux-amd64.zip': '76e009a1d5d9325eeec3f9e0f6140c48f7b06a8cc66cec4d8ce8f1024ffa6c31',
+  'rclone-v1.76.1-linux-arm-v7.zip': 'e50314809549402de2f8aa6173fb48d31af0f0c3bb05abebdd8a4cdbc3c5c05d',
+  'rclone-v1.76.1-linux-arm64.zip': '3eef4b7ed3f71f9d8c37ab63939caafb35f61441819bb91c53b4ce5c1181c698',
+  'rclone-v1.76.1-osx-amd64.zip': 'e87e6578a46f1f4fc6c47f06cc998b738c6ef4499ead8409f1a85fef63386213',
+  'rclone-v1.76.1-osx-arm64.zip': 'f8a11796fca19cf93e8f2ea9975c63ce976b48975af3f3ccf734441479eac292',
 });
 const SUMS_SOURCE = `https://downloads.rclone.org/${VERSION}/SHA256SUMS`;
 // node's process.arch → the vendor's name (the hub's own copy); `uname -m` → the vendor's name (a paired machine's). 主开发 r10398 (2):

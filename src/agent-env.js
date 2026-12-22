@@ -146,7 +146,7 @@ function withSpawnPath(env, { platform, agentDirs = [], fallback = '' } = {}) {
 const SERVICE_ENV_KEEP = Object.freeze(['PATH', 'HOME', 'LANG', 'TMPDIR', 'XDG_RUNTIME_DIR', 'TERM']);
 const SERVICE_ENV_LC = /^LC_[A-Z]+$/;
 /** What an EGRESS daemon (its job IS the network: rclone, tailscaled) reads to get out through the operator's network —
- *  MEASURED on the pinned rclone 1.69.3, Go's net/http + crypto/x509 (lane spawn-env-debts): HTTP_PROXY / http_proxy for
+ *  MEASURED on rclone 1.69.3 (read the same at 1.76.1), Go's net/http + crypto/x509 (lane spawn-env-debts): HTTP_PROXY / http_proxy for
  *  http, HTTPS_PROXY / https_proxy for https, NO_PROXY / no_proxy (ALL_PROXY never), and the trust roots of a
  *  TLS-inspecting egress, SSL_CERT_FILE / SSL_CERT_DIR. A proxy URL may carry credentials, so `keep` refuses it;
  *  `egress: true` is the one door, opened by name at the spawn. Lane engine-distribution round 3: + GIT_SSL_CAINFO /

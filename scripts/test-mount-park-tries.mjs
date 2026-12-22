@@ -291,7 +291,7 @@ console.log('the wedge\'s evidence (r7243; r10014 (A): strike one keeps its stac
   const OPEN = anchored(anchored(EVSRC, "    const fh = await fs.promises.open(tmp, 'w', 0o600);\n", "    const fh = await fs.promises.open(tmp, 'w', 0o644);\n", 'the file made 0600'), "    await fs.promises.chmod(tmp, 0o600);\n", "    await fs.promises.chmod(tmp, 0o644);\n", 'the file kept 0600');
   const RO = await scene(copyMM(OPEN, 'ev-open'), 'ev-open');
   ok(RO.mode === 0o644, `RED (the file made readable by others, in a copy): mode ${RO.mode.toString(8)}`);
-  // (ev9) THE EVIDENCE NEVER ASKS WHAT NEEDS A FOLDER's LOCK (主开发 r7276): no vfs/stats — at v1.69.3 its walk holds each cached
+  // (ev9) THE EVIDENCE NEVER ASKS WHAT NEEDS A FOLDER's LOCK (主开发 r7276): no vfs/stats — at v1.69.3 and v1.76.1 its walk holds each cached
   // folder's lock on the way down, so under a provider's throttle it waits holding the root's; RED: the ask planted back, in a copy
   const FOLD = anchored(EVSRC, "asks = ['core/stats', 'vfs/queue', 'core/memstats'];", "asks = ['core/stats', 'vfs/stats', 'vfs/queue', 'core/memstats'];", 'the asks of the evidence');   // stale-pins: kept (the RED restores the release's ask)
   const RF = await scene(copyMM(FOLD, 'ev-fold'), 'ev-fold');
@@ -463,7 +463,7 @@ console.log('THE ROW\'s CLOCK (B-edbe\'s pictures, r7419): the page says a row\'
 console.log('«limited» (主开发 r7275 / r7276): a mount its provider throttles is NOT wedged — no strike, no teardown, no park; while it lasts the sweep asks the provider nothing more');
 {
   const http = require('node:http');
-  // THE STAND-IN PROFILES (r7276 (8)): texts written from the FUNCTION NAMES at the pinned v1.69.3 in the runtime's debug=1 form, never a
+  // THE STAND-IN PROFILES (r7276 (8)): texts written from the FUNCTION NAMES at the pinned v1.76.1 (the same at v1.69.3) in the runtime's debug=1 form, never a
   // copy of a real dump. The WAITER: a call waiting for its turn in the pacer's begin-call; the SLEEPER: begin-call's closure in its
   // sleep; ON_LOCK: a listing waiting on a folder's lock (the others behind the waiter). Each frame's file:line is a stand-in, never read.
   const fr = (fn) => `#\t0x4a1b2c\t${fn}+0x5c\t/src/${fn.replace(/[^A-Za-z]+/g, '_')}.go:1`;
@@ -574,7 +574,7 @@ console.log('«limited» (主开发 r7275 / r7276): a mount its provider throttl
 
   // «PACED» (主开发 r9275 / r9278): the root's listing hung, the provider ANSWERED the fresh ask (as in both of the owner's episodes on
   // 2.369.430) and calls wait in the daemon's OWN request rate limit — ALIVE: never a strike, said on its row. THE STAND-INS, written from
-  // the function names at the pinned v1.69.3 and golang.org/x/time v0.8.0 (never a copy of a real dump): a listing's call and a file
+  // the function names at the pinned v1.76.1 and golang.org/x/time v0.16.0 (the same at v1.69.3 and v0.8.0; never a copy of a real dump): a listing's call and a file
   // read's call, each waiting in the limiter's wait under LimitTPS under the transport's RoundTrip, under the pacer that runs it (its
   // begin-call has RETURNED: «limited»'s frames do not stand); each stack's goroutines by its «<count> @»
   console.log('«paced» (主开发 r9278): a mount waiting in its OWN request rate limit is alive — never a strike, said on its row');
@@ -586,7 +586,7 @@ console.log('«limited» (主开发 r7275 / r7276): a mount its provider throttl
   const Q41 = counted([38, LISTING], [3, READING], [2, ON_LOCK]), Q0 = counted([2, ON_LOCK]), SWAP = counted([5, [TPS[0], TPS[1], TPS[2], TPS[4], TPS[3]]]);
   const PQ = (t) => LIVENESS.pacedWitness(t).waiting;
   // r9302 (4): TWO NEAR MISSES — the limit function standing with no wait under it; a rate wait under ANOTHER caller: rclone's bandwidth
-  // bucket (fs/accounting token_bucket.go at v1.69.3: «func (tb *tokenBucket) LimitBandwidth(i TokenBucketSlot, n int) {» … «tb.curr[i].WaitN»)
+  // bucket (fs/accounting token_bucket.go at v1.69.3 and v1.76.1: «func (tb *tokenBucket) LimitBandwidth(i TokenBucketSlot, n int) {» … «tb.curr[i].WaitN»)
   const NO_WAIT = counted([7, TPS.slice(3).concat(HTTP)]), BANDWIDTH = counted([7, [TPS[0], TPS[1], 'github.com/rclone/rclone/fs/accounting.(*tokenBucket).LimitBandwidth']]);
   ok(PQ(NO_WAIT) === 0 && PQ(BANDWIDTH) === 0 && PQ(counted([7, LISTING], [7, TPS.slice(3).concat(HTTP)], [7, [TPS[0], TPS[1], 'github.com/rclone/rclone/fs/accounting.(*tokenBucket).LimitBandwidth']])) === 7,
     `(P0) the near misses count NONE: LimitTPS standing with no limiter's wait under it (${PQ(NO_WAIT)}); a limiter's wait under the bandwidth bucket (${PQ(BANDWIDTH)}) — beside a true waiter only it is counted`);

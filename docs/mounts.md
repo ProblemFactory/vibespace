@@ -107,10 +107,12 @@ If the S3 endpoint sits behind a CDN/proxy that rewrites the `Accept-Encoding` h
 
 | rclone | permanent keys | temporary (STS) keys |
 |---|---|---|
-| **1.69.3**, the version VibeSpace installs | refused with V4 signatures, served with **V2 signatures** | refused |
-| 1.76.1 | refused with V4, served with V2 | refused |
+| **1.76.1**, the version VibeSpace installs | refused with V4 signatures, served with **V2 signatures** | refused |
+| 1.69.3, the version VibeSpace installed before | refused with V4, served with V2 | refused |
 | 1.76.1 with `--s3-sign-accept-encoding=false` (VibeSpace does not pass this flag today) | served | served |
 | 1.65.2 with `--s3-use-accept-encoding-gzip=false` (VibeSpace passes it to every rclone that knows it) | served | served |
+
+The first time it starts after an update, VibeSpace fetches the new version, checks it against the vendor's published checksum, asks it its version, and only then puts it in the old one's place. A machine that cannot fetch it, or on which it does not run, keeps the version it has and works as before. A paired machine that already has VibeSpace's own 1.69.3 copy keeps that copy.
 
 Not measured: any other version, a real CDN (the test's own proxy rewrites every request; a real one may leave some alone), a large upload in parts, and V2 with temporary keys.
 

@@ -501,19 +501,19 @@ function keptNameOf(req, headers) {
 // own remote in its environment. These lists are the door's whole map of rclone: every command of the pinned version in exactly ONE
 // class; every flag passes except a short list refused by name (no allow list: a closed list of flags would stop ordinary uses every
 // day and still prove nothing against an agent that means harm).
-const RCLONE_VERSION = 'v1.69.3';
+const RCLONE_VERSION = 'v1.76.1';
 const RCLONE_READ = Object.freeze(['about', 'cat', 'check', 'checksum', 'cryptcheck', 'cryptdecode', 'hashsum', 'help', 'listremotes', 'ls', 'lsd', 'lsf', 'lsjson', 'lsl', 'md5sum', 'sha1sum', 'size', 'tree', 'version']);
 /** the write class. copy / copyto whose source is on the storage and whose destination is not are a DOWNLOAD (a read, `rcloneClassOf`) */
 const RCLONE_CHANGE = Object.freeze(['copy', 'copyto', 'copyurl', 'mkdir', 'move', 'moveto', 'touch']);
 /** always asks unless Full trust. settier (r14129 (4)): it can make files unreadable until restored and changes what the person pays;
  *  move / moveto join this class when the storage's copy LEAVES the storage (`rcloneClassOf`) */
-const RCLONE_SENSITIVE = Object.freeze(['backend', 'bisync', 'cleanup', 'dedupe', 'delete', 'deletefile', 'link', 'purge', 'rmdir', 'rmdirs', 'settier', 'sync']);
+const RCLONE_SENSITIVE = Object.freeze(['archive', 'backend', 'bisync', 'cleanup', 'convmv', 'dedupe', 'delete', 'deletefile', 'index', 'link', 'purge', 'rmdir', 'rmdirs', 'settier', 'sync']);   // 主开发 r15229 (3), new since v1.70: archive (it lists, but also creates and extracts: the class goes by the first word), convmv (renames whole folders in place), index (writes pages over what stands there)
 const RCLONE_REFUSED = Object.freeze({
   authorize: 'it handles a sign-in: nothing of the storage is used by it (VibeSpace supplies the saved sign-in)',
   config: 'it handles a config: nothing of the storage is used by it (VibeSpace supplies the storage as its remote)',
   obscure: 'it handles a password for a config: nothing of the storage is used by it',
   mount: 'a mount, not one command (the storage\'s folder is its mount)', nfsmount: 'a mount, not one command (the storage\'s folder is its mount)',
-  serve: 'a server, not one command', rcd: 'a server, not one command', rc: 'it drives a server, not the storage', ncdu: 'a screen, not one command (size or lsjson answer the same question)',
+  serve: 'a server, not one command', rcd: 'a server, not one command', gui: 'a server, not one command', rc: 'it drives a server, not the storage', ncdu: 'a screen, not one command (size or lsjson answer the same question)',
   selfupdate: 'it replaces the program',
   rcat: 'it reads a stream the door does not hand — write the file to a local path, then copy it',
   completion: 'not a use of the storage', gendocs: 'not a use of the storage', gitannex: 'not a use of the storage', test: 'not a use of the storage',

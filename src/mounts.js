@@ -82,7 +82,7 @@ const { redactSecrets } = require('./secret-shapes.js');
  *  and only THEN the 200-character cut — a value the cut would split is masked whole first */
 const signInTail = (buf) => redactSecrets(String(buf || '').slice(-8192)).text.slice(-200);
 // 主开发 r10405 (the ten lines of r10379): A PROVIDER's RATE REFUSAL IS NOT A DEAD SIGN-IN. Each word from the provider's own published page, as
-// rclone v1.69.3 prints it (one attempt: --low-level-retries 1): Google Drive answers its rate with 403 — userRateLimitExceeded, rateLimitExceeded,
+// rclone v1.76.1 prints it (one attempt: --low-level-retries 1): Google Drive answers its rate with 403 — userRateLimitExceeded, rateLimitExceeded,
 // dailyLimitExceeded, sharingRateLimitExceeded («googleapi: Error 403: User Rate Limit Exceeded, userRateLimitExceeded»); the others with 429 / 503 / 509
 // (OneDrive / Graph activityLimitReached, throttledRequest, TooManyRequests; Dropbox too_many_requests, too_many_write_operations; Box
 // rate_limit_exceeded; a token endpoint's «429 Too Many Requests»). The fresh checks read it FIRST: «limited», never «denied»
@@ -100,6 +100,12 @@ function providerWords(out, names = [], objects = []) {
   for (const n of names) if (n) t = t.split(String(n)).join('«name»');
   return t.replace(/(file system for )"(?:[^"\\]|\\.)*"/g, '$1«name»').replace(/(\b(?:ERROR|NOTICE|INFO|DEBUG|CRITICAL)\s*:\s)[^\n]*?:(\s)/g, '$1«name»:$2');
 }
+// v1.76.1 (r15207) says one line before anything else on a Google Drive storage signed in through its own shared client (lib/oauthutil SharedClientIDWarning):
+// «NOTICE: VS: This remote uses rclone's shared Google Drive client_id, which will be heavily rate limited from 1st April 2027. …», some 250 characters.
+// It is no cause of a failure, and it stood where a person reads the cause (the first 300 characters, or the last two lines): it is left out
+// there. A text that holds nothing else stays as it is
+const SHARED_CLIENT_LINE = /NOTICE: .*uses rclone's shared .* client_id\b/;
+const causeLines = (lines) => { const rest = lines.filter((l) => !SHARED_CLIENT_LINE.test(l)); return rest.some((l) => l.trim()) ? rest : lines; };
 const STATUS_AT = (n) => String.raw`\b(?:Error|HTTP|status code:?|StatusCode:?|code)\s*"?${n}\b|[([]${n}\b|\b${n}\s+(?:Unauthorized|Forbidden|Too Many Requests)`;
 const RATE_REFUSAL = new RegExp(String.raw`\b(?:userRateLimitExceeded|rateLimitExceeded|dailyLimitExceeded|sharingRateLimitExceeded|activityLimitReached|throttledRequest|TooManyRequests|too_many_requests|too_many_write_operations|rate_limit_exceeded)\b|Rate Limit Exceeded|Too Many Requests|${STATUS_AT('429')}`, 'i');
 const ACCESS_DENIED = new RegExp(String.raw`${STATUS_AT('40[13]')}|Unauthorized|unauthenticated|invalid_grant|InvalidAuthenticationToken|AccessDenied|Access Denied|expired|Forbidden|SignatureDoesNotMatch|InvalidAccessKeyId|no longer valid`, 'i');
@@ -482,9 +488,10 @@ class MountManager {
   // OneDrive rejects 1.65.2's download path with "unauthenticated" on EVERY
   // file read while listings/uploads/token-refresh all work — A/B against the
   // live account: 1.65.2 fails, 1.69.3 and 1.75.0 both download fine.
+  // v1.69.3 → v1.76.1 (2026-12-22, the owner's choice): src/rclone-pin.js says why.
   static RCLONE_PARAMS = RCLONE_PARAMS;   // THE table (the census reads every provider option against it)
   static SECRET_PARAM = SECRET_PARAM;   // the census (scripts/test-write-only-secrets.mjs) reads the law from here
-  // 主开发 r10320 / r10322: THE PIN LIVES IN src/rclone-pin.js (still v1.69.3), with the vendor's digest of every zip either installer
+  // 主开发 r10320 / r10322: THE PIN LIVES IN src/rclone-pin.js, with the vendor's digest of every zip either installer
   // may fetch; a paired machine's install reads the same place
   static RCLONE_PIN = RCLONE_PIN_MOD.VERSION;
 
@@ -2255,7 +2262,7 @@ class MountManager {
     }
     const id = m.id;
     let tail = '';
-    tail = this.tailMountLog(id, 2, { current: true }).join(' ');
+    tail = causeLines(this.tailMountLog(id, 3, { current: true })).slice(-2).join(' ');
     // "not empty": something wrote into the bare directory while it started —
     // isolate the strays (the connect-time stranded move) and retry ONCE
     if (r === 'died' && /is not empty/i.test(tail) && !opts.retried) {
@@ -3470,8 +3477,9 @@ class MountManager {
    *  stats answer at `answerBytes`; each question bounded at `askMs`. A wedge's account: its strike one's stacks, and at strike two the
    *  stacks + three stats answers (at most 352 KiB); the file keeps `keep` of them and never passes `capBytes` (a strike one that heals
    *  writes no wedge's end). */
-  // THE LAW OF THE STATS (主开发 r7251, measured by the coordinator on real data at the pinned v1.69.3: every stats ask through its
-  // control socket leaves ONE more goroutine behind — the stats average loop it starts and never ends):
+  // THE LAW OF THE STATS (主开发 r7251, measured by the coordinator on real data at v1.69.3: every stats ask through its
+  // control socket leaves ONE more goroutine behind — the stats average loop it starts and never ends; v1.76.1 starts it with the first
+  // transfer only (its stats_groups.go), and the law STAYS: a daemon of the older program lives on until its storage is connected again):
   // the stats are asked `statsPerDaemon` (1) time a daemon, at strike two of a wedge, right before its teardown ends it — never at
   // strike one, never on a timer, never by a row's status. The other caller at the release (_mountInner: a STALE daemon's vfs/queue)
   // asks once, right before that daemon is killed. test-mount-park-tries pins every caller of the socket.
@@ -3499,7 +3507,7 @@ class MountManager {
     return { ok: true, out: String(r.stdout || ''), ms };
   }
   /** 主开发 r9278 (3) «paced»: the rate the daemon was GIVEN (its --tpslimit, never typed here) — read through its control socket,
-   *  rc options/get of the main block (rclone's rc at v1.69.3: «Returns an object where keys are option block names and values are
+   *  rc options/get of the main block (rclone's rc at v1.76.1: «Returns an object where keys are option block names and values are
    *  an object with the current option values in», the block's options by their Go names: TPSLimit) — by the documentation, asked
    *  ONCE a daemon (its generation), at its first paced sweep; a failed read is asked again at the next one. → a positive number, or
    *  null (the words then say no rate) */
@@ -3522,7 +3530,7 @@ class MountManager {
     return true;   // r10014 (A): no level asked
   }
   /** B-edbe (主开发 r7251 (2)): THE RUNTIME's OWN STACKS — the profile path the control socket serves (rclone's rc documentation at
-   *  v1.69.3: «If you use the `--rc` flag this will also enable the use of the go profiling tools on the same port.»; «See all active
+   *  v1.76.1: «If you use the `--rc` flag this will also enable the use of the go profiling tools on the same port.»; «See all active
    *  go routines using» …/debug/pprof/goroutine?debug=1), read by ONE request over the socket — it costs the daemon nothing (no
    *  stats loop), async, bounded by askMs and stacksBytes, never on the loop. → {ok, out, cut, ms} | {ok: false, error, ms} */
   _rcStacks(m) {
@@ -3542,9 +3550,9 @@ class MountManager {
     });
   }
   /** B-edbe (r7243 (b) / r7251 / r7276): THE DAEMON's OWN ACCOUNT before the teardown — FIRST its full goroutine stacks (they cost it
-   *  nothing), then core/stats, vfs/queue, core/memstats (each named by rclone's rc documentation at v1.69.3), each a child of askMs —
+   *  nothing), then core/stats, vfs/queue, core/memstats (each named by rclone's rc documentation at v1.76.1), each a child of askMs —
    *  the stats ONCE a daemon (the law above: a second account of the same daemon asks only its stacks).
-   *  NEVER vfs/stats (主开发 r7276, measured by the coordinator on real data): at v1.69.3 it walks the folder tree (vfs.root.walk),
+   *  NEVER vfs/stats (主开发 r7276, measured by the coordinator on real data): at v1.69.3 and v1.76.1 it walks the folder tree (vfs.root.walk),
    *  taking each cached folder's lock and holding it on the way down, so under a provider's throttle it waits on the folder whose read
    *  waits in the pacer — holding the root's lock, which hangs every attribute read of the mount. The three kept wait on no folder's
    *  lock: vfs/queue takes the write-back's own mutex, core/stats the accounting's, core/memstats none. `read`: the stacks this
@@ -4245,7 +4253,7 @@ class MountManager {
   }
 
   /** B-b8a3's follow: THE VERSION THE PROGRAM SAYS OF ITSELF (`rclone version`, its first line), asked of THE STARTER and kept as the
-   *  help text is: for the process, dropped by an install (the generation). No answer keeps nothing. → 'v1.69.3' | null */
+   *  help text is: for the process, dropped by an install (the generation). No answer keeps nothing. → 'v1.76.1' | null */
   _rcloneVersion(timeoutMs = 20000) {
     const gen = this._rcloneFlagsGen || 0;
     if (this._rcloneVer && this._rcloneVer.gen === gen) return this._rcloneVer.ask;   // kept, or in flight
@@ -4543,7 +4551,7 @@ class MountManager {
     }
     return new Promise((resolve, reject) => {
       execFile(this.rcloneBin(), ['backend', 'drives', 'VS:'], { env, timeout: 30000, maxBuffer: 4 * 1024 * 1024 }, (err, stdout, stderr) => {
-        if (err) return reject(new Error((stderr || err.message || '').toString().trim().slice(0, 300)));
+        if (err) return reject(new Error(causeLines((stderr || err.message || '').toString().trim().split('\n')).join('\n').slice(0, 300)));
         try {
           const list = JSON.parse(String(stdout));
           resolve(list.map((d) => ({ id: d.id, name: d.name })));
@@ -4633,7 +4641,7 @@ class MountManager {
 
   /** B-e23d: a sign-in's OAuth client as the authorize child's ENVIRONMENT, never its arguments (a process listing shows every
    *  argument for the sign-in's minutes). rclone reads a backend's options from `RCLONE_<prefix>_<option>`, the prefix its
-   *  backend's name, into the same config its old two positional words filled (fs/config/authorize.go → fs.ConfigMap, v1.69.3;
+   *  backend's name, into the same config its old two positional words filled (fs/config/authorize.go → fs.ConfigMap, v1.76.1;
    *  measured on the pinned binary: test-channel-api-rclone ⑪d) → { name: value } for rcloneEnv's `add` */
   static authorizeClientEnv(backend, clientId, clientSecret) {
     const at = 'RCLONE_' + String(backend).toUpperCase().replace(/[^A-Z0-9]/g, '_') + '_';

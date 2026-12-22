@@ -447,14 +447,14 @@ console.log('⑪c B-1e09: the real-binary section — only on the box\'s named o
     const help = run(['help']);
     const listed = commandsOfHelp(help) || [];   // the «Available commands:» block alone (r14189); none ⇒ the census below is RED
     ok(shallow.length === 1 && /top\.txt/.test(shallow[0]) && !fs.existsSync(path.dirname(MountManager.DIRECT_SEAL)), `the pinned rclone with the environment's remote and the sealed config: a first --max-depth=1 lists to depth one (${shallow.join(' | ')}), nothing is created at the seal`, shallow);
-    ok(/rclone v1\.69\.3/.test(version), 'the pinned path holds rclone v1.69.3', String(version).split('\n')[0]);
+    ok(String(version).startsWith(`rclone ${F.RCLONE_VERSION}\n`), `the pinned path holds rclone ${F.RCLONE_VERSION}`, String(version).split('\n')[0]);
     ok(listed.length > 0 && JSON.stringify([...new Set(listed)].sort()) === JSON.stringify([...F.RCLONE_COMMANDS].sort()), 'THE CENSUS: the table holds exactly the pinned binary\'s own command list (its «Available commands:» block)', { notInTable: listed.filter((c) => !F.RCLONE_COMMANDS.includes(c)), notListed: F.RCLONE_COMMANDS.filter((c) => !listed.includes(c)), listed: listed.length });
   }
 }
 
 console.log('⑪d B-e23d: the storage sign-in\'s client in the authorize child\'s ENVIRONMENT — the pinned binary takes it (the box\'s own row, offline: a local consent and token server)');
 {
-  // THE MEASURE the row asked first (主开发's row B-e23d): rclone v1.69.3's authorize, its client handed by MountManager.authorizeClientEnv
+  // THE MEASURE the row asked first (主开发's row B-e23d): rclone's authorize (v1.69.3 then, the pin now), its client handed by MountManager.authorizeClientEnv
   // alone (no client word), its consent and token addresses a local server's (RCLONE_DRIVE_AUTH_URL / _TOKEN_URL, the backend's own
   // options) — the leg plays the browser: it reads the consent address rclone redirects to, then returns a code to rclone's sign-in
   // port; the local token server reads the client the exchange is handed. Nothing leaves the machine; only the leg's own child is read
@@ -464,7 +464,7 @@ console.log('⑪d B-e23d: the storage sign-in\'s client in the authorize child\'
   if (!optIn) console.log('  · SKIPPED (named): the measure runs only on the box\'s own row (VS_RCLONE_REAL_ROW=1 — 主开发\'s host-binary row), its fast twin is test-mounts-oauth §5 (a stand-in)');
   else if (!there) ok(false, 'the box\'s row opted in but the pinned rclone is not at data/bin/rclone', bin);
   else {
-    // THE PORT: rclone's authorize binds its own fixed sign-in port (lib/oauthutil bindPort, v1.69.3) — the leg claims none of its own: it
+    // THE PORT: rclone's authorize binds its own fixed sign-in port (lib/oauthutil bindPort, the same at v1.76.1) — the leg claims none of its own: it
     // reads the address rclone prints and answers there. Held by another program (a person's own sign-in?) ⇒ rclone cannot bind: NOT
     // MEASURED, red by name; the leg touches nothing of that program
     const http = require('http');

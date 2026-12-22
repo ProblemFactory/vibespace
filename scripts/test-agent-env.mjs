@@ -154,7 +154,7 @@ const spread = judgeService((b, o) => ({ ...b, ...serviceEnv(b, o) }));
 check(`MUTANT a spread of the hub's env under the built names ⇒ RED (${spread.length} rows fail)`, spread.length > 0);
 
 // 4. THE EGRESS DOOR + THE SSH / RCLONE KEEP LISTS (lane spawn-env-debts): serviceEnv's `egress: true` adds the names Go's
-//    net/http + crypto/x509 read (measured on the pinned rclone 1.69.3) — a proxy stays un-keepable by `keep`
+//    net/http + crypto/x509 read (measured on rclone 1.69.3) — a proxy stays un-keepable by `keep`
 const { SSH_ENV_KEEP, EGRESS_ENV, RCLONE_ENV_KEEP } = require('../src/agent-env.js');
 {
   const hubE = { ...hub, HTTP_PROXY: 'http://p:1', HTTPS_PROXY: 'http://p:2', NO_PROXY: 'localhost', no_proxy: 'localhost', ALL_PROXY: 'socks5://p:3', SSL_CERT_FILE: '/r.pem', SSL_CERT_DIR: '/certs', GIT_SSL_CAINFO: '/g.pem', GIT_SSL_CAPATH: '/gcerts', XDG_CACHE_HOME: '/xc' };

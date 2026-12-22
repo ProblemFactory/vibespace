@@ -1,14 +1,15 @@
 #!/usr/bin/env node
 // test-mount-s3-proxy-sign — B-b8a3 unit 1 (lane bl-storage): DOES AN S3 STORAGE WORK BEHIND A PROXY THAT REWRITES A SIGNED HEADER, with the
-// program the product installs and with the vendor's current one? A CDN proxy rewrites Accept-Encoding; a V4 signature that holds the
+// program the product installs and with the two it installed before? A CDN proxy rewrites Accept-Encoding; a V4 signature that holds the
 // header then no longer matches (SignatureDoesNotMatch). Permanent keys can fall back to V2 signatures, temporary ones (a session token)
-// cannot. The owner put the program's move off for this risk; this row MEASURES it, on the loopback alone. NOT MEASURED: a real proxy —
+// cannot. The owner put the program's move off for this risk; this row MEASURED it (2026-12-22, on the loopback alone), and the owner then chose
+// v1.76.1: since that move the pin is the program measured there as «the vendor's current one», and v1.69.3 is BEFORE. NOT MEASURED: a real proxy —
 // the stand-in applies the vendor's published rule to every request (its module's head says it, and the second rule our own record names).
 // THE FENCE (test-mount-silent-stream's form):
 //   · a host program: a BOX ROW only, on the coordinator's word — the lane that wrote it ran none
-//   · THE PROGRAMS only through three names: VS_STEP0_RCLONE (the product's pin), VS_STEP0_RCLONE_NEXT (NEXT below) and VS_STEP0_RCLONE_OLD
+//   · THE PROGRAMS only through three names: VS_STEP0_RCLONE (the product's pin), VS_STEP0_RCLONE_BEFORE (BEFORE below) and VS_STEP0_RCLONE_OLD
 //     (OLD below). Not handed = a counted skip by name; no lookup, no PATH, nothing fetched. A value that names no file, and a file whose
-//     SHA-256 is not the one written here for that name, are refused by name and NEVER STARTED (red; 主开发 r15106); so is, after its own
+//     SHA-256 is not the one written here for that version, are refused by name and NEVER STARTED (red; 主开发 r15106); so is, after its own
 //     version call, a program that states another version than the one its name is for
 //   · NO MOUNT: the program's list, read, small write and stat commands, each its own short process ended by its handle at RUN_MS
 //   · NO VENDOR: the one remote is the product's own S3 row pointed at the stand-in on 127.0.0.1, by environment names (keys never in an
@@ -19,8 +20,8 @@
 // of the vendor's older S3 library an answer behind a real proxy is on record (2026-07-04; the version is not named there): with the product's
 // flag everything answered, temporary keys too; without it reads failed while lists and writes passed. A stand-in under which OLD does not
 // repeat it is wrong about the world. SAID, NOT JUDGED: which cells
-// of the pin and of NEXT answer behind the rewriting proxy — that is the measure, printed beside what docs/mounts.md claimed at 2.369.453
-// (that page is corrected from the table alone, in a commit of its own). THE KINDS OF STORAGE, one table a program: permanent keys signed by
+// of the pin and of BEFORE answer behind the rewriting proxy — that is the measure, printed beside what docs/mounts.md's table says (that
+// table is written from this one alone). THE KINDS OF STORAGE, one table a program: permanent keys signed by
 // V4, permanent keys by V2 (the product's fallback, its second signing question: the forms A2, C2 and F2), temporary keys. The first command
 // of each cell is the product's own signing question, a listing.
 // Run: node scripts/test-mount-s3-proxy-sign.mjs   (with the three names; alone it proves the stand-in and skips the rest by name)
@@ -37,11 +38,12 @@ import { AE, REWRITTEN, notTheProgram, remotesOf, s3StandIn, signProofLegs, star
 const require = createRequire(import.meta.url);
 const REPO = path.resolve(new URL('..', import.meta.url).pathname);
 const { ok, report } = checker();
-const NEXT = 'v1.76.1';   // the vendor's current version when this was written; named here only (the product's pin has one spelling, src/rclone-pin.js)
-const OLD = 'v1.65.2';   // on the vendor's older S3 library (go.mod of v1.67.0 still names it); the pin before v1.69.3, and the fleet image's own
-/** the SHA-256 of each program's bytes (linux-amd64, out of the vendor's zip), as the coordinator wrote them on 2026-12-22 after checking the zips
- *  of NEXT and OLD against the vendor's published lists; the pin's is that of the copy kept for the box rows */
-const SUMS = { pin: '265fd2524a0ae73683a524761219e683959259a3beeb8a30f07c04372a78c241', next: '61cf690cecc327eb3d9cfa0fcb2555f1a068c580ab59ae2bbd87f15ddd9c2192', old: '7fe429c45156ea6f3bcddd6aae4a91feaed7875db8de5aba39152c11d8bf1555' };
+const BEFORE = 'v1.69.3';   // the pin until 2026-12-22, and the copy a paired machine keeps (the product's pin has one spelling, src/rclone-pin.js)
+const OLD = 'v1.65.2';   // on the vendor's older S3 library (go.mod of v1.67.0 still names it); the pin before BEFORE
+/** the SHA-256 of each program's bytes (linux-amd64, out of the vendor's zip) BY ITS VERSION, as the coordinator wrote them on 2026-12-22 after
+ *  checking the zips of v1.76.1 and v1.65.2 against the vendor's published lists; v1.69.3's is that of the copy kept for the box rows. A pin moved
+ *  on with no line here is refused: a program without a sum is never started */
+const SUMS = { 'v1.76.1': '61cf690cecc327eb3d9cfa0fcb2555f1a068c580ab59ae2bbd87f15ddd9c2192', 'v1.69.3': '265fd2524a0ae73683a524761219e683959259a3beeb8a30f07c04372a78c241', 'v1.65.2': '7fe429c45156ea6f3bcddd6aae4a91feaed7875db8de5aba39152c11d8bf1555' };
 const RUN_MS = 20000, SAMPLE_MS = 25;
 const NOT = 'SignatureDoesNotMatch', PROBE_READS = /SignatureDoesNotMatch/i;   // the word the product's own probe looks for in the program's output (src/mounts.js)
 
@@ -58,10 +60,10 @@ signProofLegs(ok);
 console.log('② the programs handed');
 const PIN = require(path.join(REPO, 'src/mounts.js')).MountManager.RCLONE_PIN;
 const PROGRAMS = [];
-for (const [id, name, want] of [['pin', 'VS_STEP0_RCLONE', PIN], ['next', 'VS_STEP0_RCLONE_NEXT', NEXT], ['old', 'VS_STEP0_RCLONE_OLD', OLD]]) {
+for (const [id, name, want] of [['pin', 'VS_STEP0_RCLONE', PIN], ['before', 'VS_STEP0_RCLONE_BEFORE', BEFORE], ['old', 'VS_STEP0_RCLONE_OLD', OLD]]) {
   const file = process.env[name] || '';
   if (!file) { console.log(`  ⊘ SKIP ${name} is not handed (the coordinator's word): the cells of rclone ${want} are not run`); continue; }
-  const other = notTheProgram(file, SUMS[id]);
+  const other = notTheProgram(file, SUMS[want]);
   if (other) { ok(false, `${name} is handed but names ${other} (its value not printed; rclone ${want} is meant) — refused by name, never started`); continue; }
   console.log(`  (${name}: its bytes are those written here for rclone ${want})`);
   PROGRAMS.push({ id, name, want, file });
@@ -153,14 +155,14 @@ const signs = (reqs) => ['list', 'head', 'get', 'put'].map((k) => { const xs = r
 // THE ORDER (主开发 r15052): each program's cells behind the rewriting proxy first, the PIN's own four commands with TEMPORARY keys before
 // anything else, and every row printed as it is measured — a row cut by its bound has already said what decides the move. The controls follow
 const V2_ROAD = (p, id, claim = null) => ({ p, id, what: 'the product\'s flags, signed by V2 (its fallback)', o: { v2: true }, kinds: ['permanent'], claim });   // V2 for permanent keys alone, as the product
-const FORMS = READY.flatMap((p) => (p.id !== 'next'
-  ? [{ p, id: p.id === 'pin' ? 'A' : 'F', what: 'the product\'s flags', o: {}, claim: 'answered' }, V2_ROAD(p, p.id === 'pin' ? 'A2' : 'F2'), { p, id: p.id === 'pin' ? 'B' : 'G', what: 'without the product\'s flag', o: { flags: [] }, claim: null }]
-  : [{ p, id: 'C', what: 'the product\'s flags', o: {}, claim: 'refused' }, V2_ROAD(p, 'C2', 'answered'), { p, id: 'D', what: 'the product\'s flags and --s3-sign-accept-encoding=false', o: { flags: [...p.flags, '--s3-sign-accept-encoding=false'] }, claim: null }, { p, id: 'E', what: 'the product\'s flags and --s3-sign-accept-encoding=true', o: { flags: [...p.flags, '--s3-sign-accept-encoding=true'] }, claim: null }]))
+const FORMS = READY.flatMap((p) => (p.id !== 'pin'
+  ? [{ p, id: p.id === 'before' ? 'C' : 'F', what: 'the product\'s flags', o: {}, claim: p.id === 'before' ? 'refused' : 'answered' }, V2_ROAD(p, p.id === 'before' ? 'C2' : 'F2', p.id === 'before' ? 'answered' : null), { p, id: p.id === 'before' ? 'D' : 'G', what: 'without the product\'s flag', o: { flags: [] }, claim: null }]
+  : [{ p, id: 'A', what: 'the product\'s flags', o: {}, claim: 'refused' }, V2_ROAD(p, 'A2', 'answered'), { p, id: 'B', what: 'the product\'s flags and --s3-sign-accept-encoding=false', o: { flags: [...p.flags, '--s3-sign-accept-encoding=false'] }, claim: 'answered' }, { p, id: 'E', what: 'the product\'s flags and --s3-sign-accept-encoding=true', o: { flags: [...p.flags, '--s3-sign-accept-encoding=true'] }, claim: null }]))
   .map((f) => ({ kinds: KINDS, ...f }));
-/** the last column: what docs/mounts.md claimed. Under permanent keys its claim for ≥ 1.70 has two halves — V4 refused (C), then V2 signatures (C2) */
-const claimed = (f, kind, all) => (f.claim === null ? '(says nothing)' : f.id === 'C' && kind === 'permanent' ? `says V4 refused, then V2 signatures: its V4 half ${f.claim === all ? 'AGREES' : `DIFFERS, measured ${all}`}, its V2 half is C2` : f.claim === all ? `says ${f.claim}: AGREES` : `says ${f.claim}: DIFFERS, measured ${all}`);
+/** the last column: what docs/mounts.md's table says. Under permanent keys a refused row has two halves — V4 refused (A, C), then V2 signatures (A2, C2) */
+const claimed = (f, kind, all) => (f.claim === null ? '(says nothing)' : ['A', 'C'].includes(f.id) && kind === 'permanent' ? `says V4 refused, then V2 signatures: its V4 half ${f.claim === all ? 'AGREES' : `DIFFERS, measured ${all}`}, its V2 half is ${f.id}2` : f.claim === all ? `says ${f.claim}: AGREES` : `says ${f.claim}: DIFFERS, measured ${all}`);
 const say = (x) => (x.answered ? 'answered' : x.refused ? `REFUSED at its ${x.no[0].kind}` : 'NOT FORMED');
-const HEAD = `  | form | program | flags | keys | ${OPS.join(' | ')} | the product's probe reads ${NOT} in the program's words | docs/mounts.md at 2.369.453 |`;
+const HEAD = `  | form | program | flags | keys | ${OPS.join(' | ')} | the product's probe reads ${NOT} in the program's words | docs/mounts.md |`;
 const line = (f, kind, cells) => {
   const all = cells.every((x) => x.answered) ? 'answered' : cells.every((x) => x.refused) ? 'refused' : 'mixed', list = cells[0];
   return `  | ${f.id} | ${f.p.version} | ${f.what} | ${kind} | ${cells.map(say).join(' | ')} | ${list.answered ? '(it answered)' : !list.refused ? '(not formed)' : PROBE_READS.test(list.r.err) ? 'yes' : 'NO'} | ${claimed(f, kind, all)} |`;
@@ -197,7 +199,7 @@ for (const p of READY) {
   const wrong2 = await cell(p, 'permanent', { v2: true, otherKey: true });
   ok(wrong2.every((x) => !x.answered && x.recs.length > 0 && x.recs.every((r) => r.code === NOT)), `${p.version} V2, RED: a stand-in holding another key refuses every command (${NOT})`, brief(wrong2));
 
-  if (p.id === 'pin') {   // the flag's own effect: read in v1.69.3's code it moves an object's GET alone, and behind the proxy no GET is reached when the list or the stat before it is refused — A and B then read the same
+  if (p.id === 'before') {   // the flag's own effect: read in v1.69.3's code it moves an object's GET alone, and behind the proxy no GET is reached when the list or the stat before it is refused — C and D then read the same
     const bare = await cell(p, 'temporary', { flags: [] });
     formed(bare, `${p.version}, headers untouched, without the product's flag`);
     console.log(`  (what it signs WITHOUT the product's flag: ${signs(bare.flatMap((x) => x.recs))})`);
@@ -219,9 +221,9 @@ ok(refusals.length > 0, `THE SCENE: ${refusals.length} of ${reqs.length} request
 ok(refusals.every((r) => r.code === NOT && r.aeSigned && r.headerAlone === true), `every refusal is ${NOT}, of a request that signed ${AE}; with that one header put back the same signature is right`, refusals.filter((r) => !(r.code === NOT && r.aeSigned && r.headerAlone === true)).slice(0, 3));
 if (passed.length) ok(passed.every((r) => !r.aeSigned), `RED: every request that passed the rewriting proxy (${passed.length}) had left the header out of its signature`, passed.filter((r) => r.aeSigned).slice(0, 3));
 else console.log('  (NO request of the programs handed passed the rewriting proxy: the control «a passed request had not signed the header» has nothing to judge here; ① holds it with no program)');
-const D = FORMS.find((f) => f.id === 'D'), E = FORMS.find((f) => f.id === 'E');
-if (D && E && D.rows.every((x) => x.answered)) ok(E.rows.some((x) => x.refused), `RED for D: the same switch set to true is refused — the switch is what D rests on`, brief(E.rows));
-else if (D && E) console.log('  (D did not answer every command: its control, the same switch set to true, has nothing to prove)');
+const B = FORMS.find((f) => f.id === 'B'), E = FORMS.find((f) => f.id === 'E');
+if (B && E && B.rows.every((x) => x.answered)) ok(E.rows.some((x) => x.refused), `RED for B: the same switch set to true is refused — the switch is what B rests on`, brief(E.rows));
+else if (B && E) console.log('  (B did not answer every command: its control, the same switch set to true, has nothing to prove)');
 
 const F = FORMS.find((f) => f.id === 'F'), G = FORMS.find((f) => f.id === 'G'), of = (f, ...ops) => f.rows.filter((x) => ops.includes(x.op));
 if (F && G) {

@@ -44,7 +44,7 @@
 //      first row's second try came at +6 s with the first connection still open: r10114)
 //   D4 h1 (--disable-http2): as D1, with a further listing every 30 s (D2's twin)
 //   D5 h2: as D1, with ONE further listing every 60 s (the change poll's own cadence at the hub's flags: its argv's --poll-interval,
-//      else the program's own default, one minute at v1.69.3)
+//      else the program's own default, one minute at v1.76.1)
 //   D6 h1: the FIRST connection deaf FOR GOOD — no byte and no close of the stand-in's side reaches the client after the measured
 //      listing's start (r10132: in D3 / D4 the stand-in's own HTTP/1.1 server closed its idle side after its 5 s keep-alive bound and the
 //      tap passed that close on: the client read EOF and retried at +6 s; D3 stays, as the control with the close let through)
@@ -421,7 +421,7 @@ const deafFirst = (c, S) => { const d = S.armed && c.id === 1; if (d) S.deafConn
 // K1 (r10137): with each connection used once, the measured listing comes on a NEW connection — the deaf one is the first to take a
 // request after its start, whichever that is
 const deafNext = (c, S) => { if (!S.armed) return false; if (S.deafConn == null) S.deafConn = c.id; return c.id === S.deafConn; };
-// the change poll's own cadence at the hub's flags: its argv's --poll-interval, else the program's own default (one minute at v1.69.3,
+// the change poll's own cadence at the hub's flags: its argv's --poll-interval, else the program's own default (one minute at v1.76.1,
 // vfs/vfscommon/options.go «poll_interval» Default time.Minute)
 const durS = (v) => { const m = /^(\d+(?:\.\d+)?)(ms|s|m|h)$/.exec(String(v || '')); return m ? Number(m[1]) * { ms: 0.001, s: 1, m: 60, h: 3600 }[m[2]] : null; };
 const CHANGE_S = durS(flagOf('--poll-interval')) || 60;
@@ -458,7 +458,7 @@ const REFUSED = new Map([
 ]);
 // r10137 (C1 to C3): THE COST of each setting — N listings at once, then N one after another, against a stand-in that answers at once
 // (no deaf connection): the connections opened (each a TLS handshake) and the time to the last answer. N = the hub's checkers figure: its
-// argv's --checkers, else the program's own default (8 at v1.69.3, fs/config.go «checkers» Default 8)
+// argv's --checkers, else the program's own default (8 at v1.76.1, fs/config.go «checkers» Default 8)
 const N_LIST = Number(flagOf('--checkers')) || 8;
 const COST = new Map([
   ['C1', ['THE COST, HTTP/2 as today', {}]],
@@ -658,10 +658,10 @@ const pressRows = [], pressNotes = [];
 const phead = '| cell | the moment | the product\'s own call | requests: all (listings · stats · reads · other) | first → last, from the moment\'s start | the busiest second | each request\'s time (s from the moment\'s start) | the clock |';
 const pline = (r) => `| ${r.id} | ${esc(r.label)} | ${esc(r.call)} | ${r.n} (${r.lists} · ${r.stats} · ${r.gets} · ${r.other}) | ${esc(r.span)} | ${r.busiest} | ${esc(r.times)} | ${esc(r.clock)} |`;
 const SOURCE_LINES = [
-  '## what only the OneDrive backend asks — READ FROM THE SOURCE at rclone v1.69.3 (backend/onedrive/onedrive.go), NEVER measured here: the stand-in speaks WebDAV',
-  '- EVERY rclone process of a OneDrive storage — the daemon, and EACH of the fresh checks\' three — asks the drive\'s ROOT ITEM once at its start: onedrive.go 1110 (NewFs: readMetaDataForPath of ""; the hub hands no root folder id). So a connect adds 1 for the daemon and every turn of the fresh checks adds 3.',
-  '- the daemon\'s CHANGE POLL: its first delta request once at its start (onedrive.go 2818), then ONE every --poll-interval (2845-2847, the ticker: the row\'s 1 m, so 60 an hour), each by f.srv.CallJSON alone (2869-2875: outside the pacer, no retry), under the cap (fs/fshttp/http.go 327: accounting.LimitTPS in RoundTrip).',
-  '- a refused FIRST delta request ends the poll for that daemon\'s life (onedrive.go 2819-2821); a refused later one empties its token (2847, its runner\'s early return 2889-2891) — v1.76.0 keeps the token and retries under the pacer.',
+  '## what only the OneDrive backend asks — READ FROM THE SOURCE at rclone v1.76.1 (backend/onedrive/onedrive.go), NEVER measured here: the stand-in speaks WebDAV',
+  '- EVERY rclone process of a OneDrive storage — the daemon, and EACH of the fresh checks\' three — asks the drive\'s ROOT ITEM once at its start: onedrive.go 1364 (NewFs: readMetaDataForPath of ""; the hub hands no root folder id). So a connect adds 1 for the daemon and every turn of the fresh checks adds 3.',
+  '- the daemon\'s CHANGE POLL: its first delta request once at its start (onedrive.go 3318), then ONE every --poll-interval (3345-3348, the ticker: the row\'s 1 m, so 60 an hour), one request a page of changes (3424-3469), each through the pacer with its retries (3383-3387; v1.69.3 asked outside it, once), under the cap (fs/fshttp/http.go 651: accounting.LimitTPS in RoundTrip).',
+  '- a refused FIRST delta request ends the poll for that daemon\'s life (onedrive.go 3319-3322); a refused later one keeps its token (3349-3356) and the next turn asks from it (v1.69.3 emptied it).',
 ];
 const press = { starter: false, flags: null };
 const hasFlagP = (name) => {

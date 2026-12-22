@@ -98,7 +98,7 @@ const portOpen = () => new Promise((res) => { const so = net.connect(PORT, '127.
 for (let i = 0; i < 50 && !(await portOpen()); i++) await sleep(100);
 // the hub's OWN mount argv (its cached-mount row) over that backend
 const MA = require(path.join(repo, 'src/mount-argv.js'));
-// the flags THIS rclone knows, as the hub asks them (mounts.js _rcloneHasFlag): on 1.69.3 the hub mounts in `full` mode with the
+// the flags THIS rclone knows, as the hub asks them (mounts.js _rcloneHasFlag): on 1.69.3 and 1.76.1 the hub mounts in `full` mode with the
 // fast fingerprint and read-ahead — the mode the rule must hold in (the rc socket is left out: it serves no getattr)
 const FLAGS = spawnSync(RCLONE, ['help', 'flags'], { encoding: 'utf8', timeout: 20000 }).stdout || '';
 const hasFlag = (name) => new RegExp(`(^|\\s)--${name.replace(/[-]/g, '\\-')}(\\s|=|$)`, 'm').test(FLAGS);

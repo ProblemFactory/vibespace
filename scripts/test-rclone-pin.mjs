@@ -68,6 +68,9 @@ const planted = anchored(MMSRC, "const RCLONE_PIN_MOD = require('./rclone-pin.js
 ok(spellings([['src/machine-mounts.js (a copy)', planted]]).length === 1, '§1 RED: the paired machine\'s own pin line planted back in a copy ⇒ the census names it');
 ok(MM.RCLONE_PIN === PIN.VERSION && /static RCLONE_PIN = RCLONE_PIN_MOD\.VERSION;/.test(fs.readFileSync(path.join(REPO, 'src/mounts.js'), 'utf8')) && /machineInstallScript\(/.test(MMSRC),
   `§1 the hub's manager reads the one place (${MM.RCLONE_PIN}) and a paired machine's install builds its script there`);
+// the channel door's table of commands was READ in one version's source: a pin moved on without it would judge a new program's commands by an old list
+const DOOR = require(path.join(REPO, 'src/channel-api.js')).RCLONE_VERSION;
+ok(DOOR === PIN.VERSION, `§1 the channel door's table of commands is the pin's own version (${DOOR})`);
 
 // ── §2 THE DIGESTS ──
 console.log('§2 the vendor\'s digests, one per zip the installers may ask');

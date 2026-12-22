@@ -12,7 +12,7 @@
 // with no ChangeNotify only {ttl} (no poll flag: a change shows when the ttl ends).
 'use strict';
 
-/** rclone backends whose ChangeNotify is implemented in the pinned v1.69.3 AND that a row names (onedrive, drive);
+/** rclone backends whose ChangeNotify is implemented in the pinned v1.76.1 AND that a row names (onedrive, drive);
  *  local / sftp / webdav / smb / s3 have none. Only these may declare `poll`. */
 const CHANGE_NOTIFY_BACKENDS = Object.freeze(['drive', 'onedrive']);
 /** A row that declares nothing (an unknown type): today's listing bound, no poll. */
@@ -69,7 +69,7 @@ function dirCacheArgs(row) {
 }
 
 /** THE REQUEST-RATE CAP IS A ROW FACT too (B-edbe, the owner's word for OneDrive, 主开发 r7284): `rate: {tps, burst}` →
- *  rclone's `--tpslimit` (v1.69.3: «Limit transactions per second to this number» — for an HTTP backend «an HTTP
+ *  rclone's `--tpslimit` (v1.76.1: «Limit transactions per second to this number» — for an HTTP backend «an HTTP
  *  PUT/GET/POST/etc and its response»: EVERY transaction of that mount's process, listings, reads, uploads, the poll) and
  *  `--tpslimit-burst` («rclone can save up some transactions from when it was idle giving a burst of up to the parameter
  *  supplied»). A row that declares none: no cap (rclone's default, unlimited). → null | `{tps, burst, ok, why}` */
@@ -88,7 +88,7 @@ function rateArgs(row) {
 }
 
 /** 主开发 r10191 / r10195: a row's `http1` cell — its mount program talks HTTP/1.1 (rclone --disable-http2, «Disable HTTP/2 in the global
- *  transport», fs/config.go at v1.69.3; the flag empties the one transport of the whole process, which the backend's own client —
+ *  transport», fs/config.go at v1.76.1; the flag empties the one transport of the whole process, which the backend's own client —
  *  OneDrive's through its OAuth client — rides). The ONE place the flag is written: only for a row that declares the cell, only where
  *  the program has the flag, and only while the person's setting leaves it on (`http1`, handed in by the caller). Every other row's
  *  argv is the release's, byte for byte. A daemon takes it at its START only (one transport a process): never a teardown for it. */

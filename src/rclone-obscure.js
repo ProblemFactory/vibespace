@@ -10,7 +10,7 @@
 // in-process.
 //
 // THE ALGORITHM (rclone source: fs/config/obscure/obscure.go — `cryptKey`, `crypt`, `Obscure`, `Reveal`; measured
-// equivalent on rclone v1.60.1, v1.65.2 and v1.69.3, lane fence of 2026-10-20): AES-256-CTR under rclone's fixed
+// equivalent on rclone v1.60.1, v1.65.2 and v1.69.3, lane fence of 2026-10-20; the same source at v1.76.1): AES-256-CTR under rclone's fixed
 // 32-byte key, with a random 16-byte IV PREFIXED to the ciphertext, the whole base64url-encoded WITHOUT padding
 // (Go's base64.RawURLEncoding). Reveal reverses it: decode, split off the 16-byte IV, CTR-decrypt the rest. The IV is
 // random, so two obscurings of the same password differ byte-for-byte — equivalence with the binary is proven by

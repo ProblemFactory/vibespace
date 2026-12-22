@@ -136,8 +136,8 @@ const oldRule = (w, row) => w.list.state === 'hung' && !(w.cpuTicks >= 30) && 1 
     return !(file && entry.includes('`' + f + '`') && entry.includes(file) && decl.test(entry));
   });
   const red = unpinned(L.PACED.frames.map((f) => f.replace(/\.wait$/, '.waitN')));
-  ok(entry.length > 0 && pinV === 'v1.69.3' && entry.includes(`rclone ${pinV}`) && entry.includes('«golang.org/x/time v0.8.0»') && L.PACED.frames.length === 3 && unpinned(L.PACED.frames).length === 0 && red.length === 1,
-    `① the frames (${L.PACED.frames.join(' · ')}) pinned against the source's own text in the kb, rclone ${pinV} and golang.org/x/time v0.8.0; RED (a frame renamed, not in the kb): ${red.join() || 'none caught'}`, unpinned(L.PACED.frames).join());
+  ok(entry.length > 0 && pinV === 'v1.76.1' && entry.includes(`rclone ${pinV}`) && entry.includes('«golang.org/x/time v0.16.0»') && L.PACED.frames.length === 3 && unpinned(L.PACED.frames).length === 0 && red.length === 1,
+    `① the frames (${L.PACED.frames.join(' · ')}) pinned against the source's own text in the kb, rclone ${pinV} and golang.org/x/time v0.16.0; RED (a frame renamed, not in the kb): ${red.join() || 'none caught'}`, unpinned(L.PACED.frames).join());
 }
 // ── ② cells ──
 console.log('② probe cells');

@@ -146,8 +146,8 @@ const urgentScene = async (proto) => {
   ok(`RED (a copy whose read condition drops «urgent»): ${JSON.stringify(UR)} — the words cleared with no download proven, and the leg above sees it`, UR.reads === 1 && UR.cleared && !(UR.said && UR.reads === 2 && UR.cleared));
 }
 
-// ── 2e. 主开发 r10405 (the ten lines of r10379): A PROVIDER's RATE REFUSAL IS «limited», NEVER A SIGN-IN. The phrasings as rclone v1.69.3
-// prints them, each provider's word from its own published page (Google Drive sends its rate as 403; the others 429 / 503 / 509).
+// ── 2e. 主开发 r10405 (the ten lines of r10379): A PROVIDER's RATE REFUSAL IS «limited», NEVER A SIGN-IN. The phrasings as rclone
+// prints them (v1.69.3, read the same at v1.76.1), each provider's word from its own published page (Google Drive sends its rate as 403; the others 429 / 503 / 509).
 const probeSelf = (answers) => { const q = [...answers]; return { _rcloneFor: () => ({ env: {}, remote: 'VS:' }), _rcloneFlagsReady: async () => { },
   _rcloneSupportsAcceptEncodingFlag: () => false, _adoptProbed: () => { }, _state: { mounts: [] }, _rcloneProbeRun: async () => q.shift() }; };
 const refused = (stderr) => ({ started: true, code: 1, stdout: '', stderr });
@@ -196,6 +196,34 @@ const limitedScene = async (proto) => {
   const NOHOLD = require(MC5.write('src/mounts.js', anchored(read('src/mounts.js'), '      const held = limitedAt != null && now - limitedAt < MountManager.FRESH.accessMs;\n', '      const held = false;\n', 'the hold'), 'no-hold')).MountManager;
   const NH = await limitedScene(NOHOLD.prototype);
   ok(`RED (a copy without the hold): the urgent road checks at every sweep while the provider refuses (${NH.calls} checks)`, NH.calls > L.calls);
+}
+
+// ── 2e'. 主开发 r15207 (the program's move to v1.76.1): ITS SHARED-CLIENT NOTICE. A Google Drive storage signed in through the program's own
+// shared client says it before anything else, at every start of a command (lib/oauthutil SharedClientIDWarning, read at the tag; the words
+// below are the vendor's, the time and the remote as the program writes them). It says «rate limited» and is no rate refusal, no denial and
+// no cause: the checks read past it, and where a person reads a cause it is left out. NOT RUN HERE: the program itself
+{
+  const NOTE = "2026/12/22 06:00:00 NOTICE: VS: This remote uses rclone's shared Google Drive client_id, which will be heavily rate limited from 1st April 2027. Create your own client_id to avoid interruption: https://rclone.org/drive/#making-your-own-client-id";
+  const after = (x) => `${NOTE}\n2026/12/22 06:00:01 CRITICAL: Failed to lsf with 2 errors: last error was: ${x}`;
+  const alone = [await accessSays(P, NOTE), await readSays(P, NOTE)], den = [await accessSays(P, after(DENIED_SAYS[0])), await readSays(P, after(DENIED_SAYS[0]))], lim = [await accessSays(P, after(RATE_SAYS[0])), await readSays(P, after(RATE_SAYS[0]))];
+  ok(`the shared-client notice alone is no verdict, before a denial it is «denied», before a rate refusal «limited» (access / read): ${[alone, den, lim].map((v) => v.join(' / ')).join(' · ')}`,
+    alone.every((v) => v === 'unknown') && den.every((v) => v === 'denied') && lim.every((v) => v === 'limited'));
+
+  // THE WORDS A PERSON READS: a start that died (the daemon's last lines), and the shared drives' list that failed (its first 300 characters)
+  const CAUSE = "CRITICAL: Failed to create file system for \"VS:\": drive: failed when making oauth client: failed to refresh the sign-in";
+  const died = async (proto, lines) => { const errors = new Map(); await proto._startSettled.call({ tailMountLog: (id, n) => lines.slice(-n), _errors: errors, unblockPath: () => { }, _notify: () => { } }, { id: 'gd' }, '/mp', 'died'); return errors.get('gd'); };
+  const RUNS = "      execFile(this.rcloneBin(), ['backend', 'drives', 'VS:'], { env, timeout: 30000, maxBuffer: 4 * 1024 * 1024 }, (err, stdout, stderr) => {\n";
+  const HANDED = "      ((says, then) => then(new Error('exit 1'), '', says))(this.saysHere, (err, stdout, stderr) => {\n";   // the program's answer handed in, so no program is started
+  const MC6 = mutantCopies('mount-oauth-note', REPO);
+  const listed = (proto, says) => proto.listSharedDrives.call({ saysHere: says }, { token: '{"access_token":"x"}', clientId: 'none.example.test' }).then(() => 'a list', (e) => e.message);
+  const HERE = require(MC6.write('src/mounts.js', anchored(read('src/mounts.js'), RUNS, HANDED, 'the shared drives\' run'), 'handed')).MountManager.prototype;
+  const D1 = await died(P, [NOTE, CAUSE]), D2 = await died(P, [NOTE, 'one line', CAUSE]), D3 = await died(P, [NOTE]), S1 = await listed(HERE, `${NOTE}\n${CAUSE}\n`), S2 = await listed(HERE, `${NOTE}\n`);
+  ok('a start that died says its cause, never the notice before it; the two last lines as before', D1 === CAUSE && D2 === `one line ${CAUSE}`, JSON.stringify([D1, D2]));
+  ok('the shared drives\' list that failed says its cause, whole', S1 === CAUSE, S1);
+  ok('…and with nothing but the notice said, the notice stays: never an empty cause', D3 === NOTE && S2 === NOTE.slice(0, 300), JSON.stringify([D3, S2]));
+  const KEPT = require(MC6.write('src/mounts.js', anchored(anchored(read('src/mounts.js'), RUNS, HANDED, 'the shared drives\' run'), 'const rest = lines.filter((l) => !SHARED_CLIENT_LINE.test(l));', 'const rest = lines;', 'the notice left out'), 'note-kept')).MountManager.prototype;
+  const K1 = await died(KEPT, [NOTE, CAUSE]), K2 = await listed(KEPT, `${NOTE}\n${CAUSE}\n`);
+  ok('RED (a copy that keeps the notice): the start\'s words open with it, and the list\'s 300 characters end before the cause does', K1.startsWith(NOTE) && K2.startsWith(NOTE) && !K2.includes(CAUSE), JSON.stringify([K1, K2]));
 }
 
 // ── 2f. 主开发 r10551 (the rate refusal unit's short round, its two musts): THE ROW's VERDICT IS ONE PURE TABLE, WALKED WHOLE; THE
@@ -490,7 +518,7 @@ const limitedScene = async (proto) => {
 // ── 2c. the pin + self-heal (a pin bump must REACH existing installs) ──
 {
   const { MountManager: MM } = require(path.join(REPO, 'src/mounts.js'));
-  ok('rclone pin is v1.69.3 (1.65.2 fails migrated consumer OneDrive downloads; 1.69.3 fixes it; behind a proxy that rewrites a signed header it serves no temporary keys: B-b8a3)', MM.RCLONE_PIN === 'v1.69.3');
+  ok('rclone pin is v1.76.1 (1.65.2 fails migrated consumer OneDrive downloads, 1.69.3 and later do not; behind a proxy that rewrites a signed header 1.69.3 serves no temporary keys, 1.76.1 does with its own switch: B-b8a3)', MM.RCLONE_PIN === 'v1.76.1');
   const src = read('src/mounts.js');
   ok('boot self-heal exists and only touches OUR data/bin install (PATH rclone is the user\'s)', verdictOf(/maybeUpgradePinnedRclone\(\)\s*{[\s\S]{0,200}if \(!fs\.existsSync\(local\)\)/.test(src)));
   // 2.368.9: the binary is untracked from git (a 60MB arch-specific blob in a

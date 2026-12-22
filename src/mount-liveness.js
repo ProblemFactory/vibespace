@@ -3,7 +3,7 @@
 // PURE: imports nothing. src/mounts.js `_healthSweep` only GATHERS witnesses (children with timeouts, /proc reads) and
 // applies the verdict this file returns — there is no second decision site. Two questions, never one:
 //   LIVENESS  — does the mount's own process answer?  `attr` = `ls -d <mp>`, a root GETATTR rclone serves from its VFS
-//               root node without a backend call (measured, rclone 1.69.3 over a SIGSTOPped webdav backend: 3–4 ms while
+//               root node without a backend call (measured, rclone 1.69.3, read the same at 1.76.1, over a SIGSTOPped webdav backend: 3–4 ms while
 //               `ls` hung; the daemon SIGSTOPped ⇒ hung). Only its silence is the deadlock signature.
 //   READINESS — does the storage answer?  `list` = `ls <mp>` (a cold listing is a backend round trip by construction),
 //               `backend` = a fresh-process `rclone lsf` run only when the listing hung.
@@ -42,10 +42,10 @@ function parkWaitMs(n) {
 }
 
 /** B-edbe «LIMITED BY THE PROVIDER» (主开发 r7275 / r7276 — the cause of the owner's «wedges», measured by the coordinator on real
- *  data): under many listings the provider throttles; rclone obeys (its pacer honours a Retry-After uncapped, at v1.69.3), says
+ *  data): under many listings the provider throttles; rclone obeys (its pacer honours a Retry-After uncapped, at v1.76.1), says
  *  nothing at the NOTICE level, and every other listing waits on the lock of the folder whose read waits in the pacer — a daemon
  *  that is ALIVE. The witness is the daemon's own goroutine profile (/debug/pprof/goroutine?debug=1, read through its control
- *  socket), its frames matched by their FUNCTION NAMES at the pinned v1.69.3, never by a line number: a goroutine WAITING in the
+ *  socket), its frames matched by their FUNCTION NAMES at the pinned v1.76.1 (the same at v1.69.3), never by a line number: a goroutine WAITING in the
  *  pacer's begin-call AND the pacer's SLEEPER (the closure begin-call starts) in its sleep, in the same profile, while the listing
  *  has hung past the probe's bound. A waiter alone may wait for a CONNECTION turn (the pacer's bound on calls in flight) behind
  *  calls hung on a dead network — no provider's limit, so today's verdicts stand for it. `boundMs`: an episode (from its first
@@ -95,9 +95,9 @@ function limitedNow(state, w) {
 
 /** 主开发 r9275 / r9278 «PACED» — the owner's OneDrive on 2.369.430 (its root check ~5 ms, a fresh listing ~2 s, the root's listing
  *  hung two sweeps in a row ⇒ wedged, torn down, parked): the wait is the daemon's OWN request rate limit (--tpslimit, its burst
- *  --tpslimit-burst), not the provider's. At v1.69.3 EVERY HTTP request of the daemon passes ONE bucket — listings, file reads and
+ *  --tpslimit-burst), not the provider's. At v1.76.1 EVERY HTTP request of the daemon passes ONE bucket — listings, file reads and
  *  the change poll alike: fs/fshttp's (*Transport).RoundTrip calls fs/accounting's LimitTPS, which waits in the bucket of
- *  golang.org/x/time v0.8.0 ((*Limiter).Wait → WaitN → wait). The bucket gives each call its moment in order, so under a walk the
+ *  golang.org/x/time v0.16.0 ((*Limiter).Wait → WaitN → wait). The bucket gives each call its moment in order, so under a walk the
  *  k-th call waits about k / N s; the folder whose re-read waits holds its lock (vfs (*Dir).ReadDirAll and stat), so the probe's
  *  root listing waits behind the queue. The pacer's begin-call has RETURNED by then (the call waits inside the function the pacer
  *  runs): «limited»'s two frames do not stand. THE WITNESS (`frames`): a stack holding the limiter's wait UNDER LimitTPS UNDER the

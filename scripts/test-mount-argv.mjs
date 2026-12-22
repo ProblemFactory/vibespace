@@ -61,7 +61,7 @@ const PROV = require(path.join(REPO, 'src/mount-providers/index.js'));
 const { MountManager } = require(path.join(REPO, 'src/mounts.js'));
 const DM = require(path.join(REPO, 'src/device-mount.js'));
 const D = fs.mkdtempSync(path.join(process.env.VS_TEST_TMP || os.tmpdir(), 'vs-margv-'));
-const RCLONE_1693 = ['vfs-fast-fingerprint', 'vfs-read-ahead', 'use-accept-encoding-gzip', 'rc-addr', 'disable-http2'];   // what the pinned v1.69.3 knows (disable-http2: fs/config.go «disable_http2» at the tag)
+const RCLONE_1693 = ['vfs-fast-fingerprint', 'vfs-read-ahead', 'use-accept-encoding-gzip', 'rc-addr', 'disable-http2'];   // what v1.69.3 knows, and v1.76.1 too (disable-http2: fs/config.go «disable_http2» at both tags)
 
 function makeMgr(MM, tag, recs, flags = RCLONE_1693) {
   const dataDir = path.join(D, 'data-' + tag); fs.mkdirSync(dataDir, { recursive: true });

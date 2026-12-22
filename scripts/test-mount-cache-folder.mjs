@@ -7,9 +7,9 @@
 // NOT MEASURED: a mount (the program's own serve verb stands for it: the same cache, the same start), a real provider, a big cache.
 // THE FENCE (test-mount-s3-proxy-sign's form):
 //   · a host program: a BOX ROW only, on the coordinator's word — the lane that wrote it ran none
-//   · THE PROGRAMS only through two names: VS_STEP0_RCLONE (the product's pin) and VS_STEP0_RCLONE_NEXT (NEXT below). Not handed = a counted
+//   · THE PROGRAMS only through two names: VS_STEP0_RCLONE (the product's pin) and VS_STEP0_RCLONE_BEFORE (BEFORE below). Not handed = a counted
 //     skip by name; no lookup, no PATH, nothing fetched. A value that names no file, and a file whose SHA-256 is not the one written here for
-//     that name, are refused by name and NEVER STARTED (red); so is, after its own version call, one that states another version
+//     that version, are refused by name and NEVER STARTED (red); so is, after its own version call, one that states another version
 //   · NO MOUNT: `serve webdav` on 127.0.0.1, a port of the system's choice, over a storage of the suite's own on 127.0.0.1; one program at a
 //     time, ended by its handle; its cache folder, its home and its config file are this run's
 //   · NO VENDOR: every remote is the product's own row pointed at a stand-in, by environment names (a sign-in never in an argument). ⑤ alone names
@@ -39,9 +39,9 @@ import { notTheProgram, remotesOf, signProofLegs, startOf } from './lib/s3-sign-
 const require = createRequire(import.meta.url);
 const REPO = path.resolve(new URL('..', import.meta.url).pathname);
 const { ok, report } = checker();
-const NEXT = 'v1.76.1';   // the version the product moves to next (the owner's choice, 2026-12-22); the pin has one spelling, src/rclone-pin.js
-/** the SHA-256 of each program's bytes (linux-amd64), the ones test-mount-s3-proxy-sign holds for the same names */
-const SUMS = { pin: '265fd2524a0ae73683a524761219e683959259a3beeb8a30f07c04372a78c241', next: '61cf690cecc327eb3d9cfa0fcb2555f1a068c580ab59ae2bbd87f15ddd9c2192' };
+const BEFORE = 'v1.69.3';   // the pin until 2026-12-22 (measured here on that day as the pin, v1.76.1 beside it); the pin has one spelling, src/rclone-pin.js
+/** the SHA-256 of each program's bytes (linux-amd64) BY ITS VERSION, the ones test-mount-s3-proxy-sign holds: a pin moved on with no line here is refused */
+const SUMS = { 'v1.76.1': '61cf690cecc327eb3d9cfa0fcb2555f1a068c580ab59ae2bbd87f15ddd9c2192', 'v1.69.3': '265fd2524a0ae73683a524761219e683959259a3beeb8a30f07c04372a78c241' };
 const RUN_MS = 20000, START_MS = 20000, UP_MS = 20000, HOLD_MS = 8000, END_MS = 10000, SAMPLE_MS = 100, WRITE_BACK = '300ms';
 const WAIT = 'waited.txt', WAIT_TEXT = 'saved while the storage took no write\n', LATER = 'later.txt', LATER_TEXT = 'saved after the storage was connected again\n', NEWER_TEXT = 'a newer one, saved on the storage from somewhere else meanwhile\n';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -62,10 +62,10 @@ await cacheFolderLegs(ok, scratchDir('mount-cache-folder-legs'));
 console.log('② the programs handed');
 const PIN = require(path.join(REPO, 'src/mounts.js')).MountManager.RCLONE_PIN;
 const PROGRAMS = [];
-for (const [id, name, want] of [['pin', 'VS_STEP0_RCLONE', PIN], ['next', 'VS_STEP0_RCLONE_NEXT', NEXT]]) {
+for (const [id, name, want] of [['before', 'VS_STEP0_RCLONE_BEFORE', BEFORE], ['pin', 'VS_STEP0_RCLONE', PIN]]) {
   const file = process.env[name] || '';
   if (!file) { console.log(`  ⊘ SKIP ${name} is not handed (the coordinator's word): the starts of rclone ${want} are not run`); continue; }
-  const other = notTheProgram(file, SUMS[id]);
+  const other = notTheProgram(file, SUMS[want]);
   if (other) { ok(false, `${name} is handed but names ${other} (its value not printed; rclone ${want} is meant) — refused by name, never started`); continue; }
   console.log(`  (${name}: its bytes are those written here for rclone ${want})`);
   PROGRAMS.push({ id, name, want, file });
@@ -187,7 +187,7 @@ const tell = (r, what, reads) => {
   return r;
 };
 const UP = { up: true, folders: 1 }, LEFT = { up: false, folders: 2 };
-const byPin = {}, every = [];
+const older = {}, every = [];   // older: the folders the program before the pin wrote, taken up by the pin's at the end (an update of the product)
 console.log(HEAD);
 for (const p of READY) {
   for (const K of KINDS.filter((k) => !k.tls || PAIR)) {
@@ -203,12 +203,12 @@ for (const p of READY) {
     if (K.id === 's3' && p.has('s3-sign-accept-encoding')) await go(p, 'the same sign-in and --s3-sign-accept-encoding=false', LEFT, { flags: [...p.flags.s3, '--s3-sign-accept-encoding=false'] });
     await go(p, 'another sign-in, the old folder renamed first (the cure\'s first step)', UP, { signIn: other, carry: true });
     await go(p, 'another sign-in handed by a config file, the old folder renamed to the plain name first', UP, { signIn: other, carry: true, byFile: true });
-    if (p.id === 'pin') byPin[K.id] = W; else await W.S.close();
+    if (p.id === 'before') older[K.id] = W; else await W.S.close();
   }
 }
-const NEXT_P = READY.find((p) => p.id === 'next');
-for (const W of Object.values(byPin)) {
-  if (NEXT_P) every.push(tell(await start(NEXT_P, W, {}), `the same sign-in, the folder written by ${W.p.version}`, UP));
+const NOW = READY.find((p) => p.id === 'pin');
+for (const W of Object.values(older)) {
+  if (NOW) every.push(tell(await start(NOW, W, { flags: W.p.flags[W.K.id] }), `the same sign-in, the folder written by ${W.p.version}`, UP));
   await W.S.close();
 }
 
