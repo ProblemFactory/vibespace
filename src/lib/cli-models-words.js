@@ -42,7 +42,7 @@ export function heldChoice(report, models, model, { t, harness }) {
  *  field stands on the saved default, or on this list's own. */
 export function fieldChoice({ report = null, ids = [], open = false, defaultId = '', prev = '', want = '', touched = false, same = true }) {
   const custom = prev === '__custom__' && open, model = (v) => (v && v !== '__custom__' && v !== '__refresh__' ? v : '');
-  const keep = same || custom || (!!prev && ids.includes(prev));
+  const keep = same || custom || (touched && !!prev && ids.includes(prev));   // what the other list put there by itself was nobody's pick
   const held = !holdsChoice(report) ? '' : touched && keep ? model(prev) : (keep && model(prev)) || model(want);
   if (held) return { value: held, add: !ids.includes(held), keep };
   if (custom || (keep && ids.includes(prev))) return { value: prev, add: false, keep };

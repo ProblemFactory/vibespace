@@ -416,7 +416,7 @@ function noteHarnessModels(backend, models) {
 const CMCS = require('./cli-model-catalog.js');
 global.__vsCliBinary = (o) => CMCS.noteBinary(o); // oat-file-sync's --version tick tells it which binary the sessions spawn
 let claudeBaseIds = new Set(AVAILABLE_MODELS.claude.map((r) => r.id));
-let claudeBehind = [];   // rows from elsewhere that wait behind a base row no list has (CMC.rejoined)
+let claudeBehind = [];   // rows from elsewhere that wait behind a base row of the same id (CMC.rejoined)
 CMCS.onView((view) => {
   claudeCatalogView = view;
   // the recomputed base + every row that came from elsewhere (the /v1/models fetch, the passive ingest of served models):

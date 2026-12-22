@@ -1909,7 +1909,9 @@ class App {
     modelSel.innerHTML = '';
     this._modelMenuSig = null; // the harness's seed list is drawn: the account's answer below draws over it
     delete modelSel.dataset.touched; // a new harness: nothing picked yet
-    delete modelSel.dataset.list;    // …and no account's list drawn yet
+    delete modelSel.dataset.list;    // …and no account's list drawn yet: the line and the «no models» of the one before go with it
+    for (const el of document.querySelectorAll('#row-model .ns-models-src, #row-model .ns-models-none')) el.classList.add('hidden');
+    modelSel.classList.remove('hidden');
     if (applyDefaults) for (const el of [modelSel, permissionSel, effortSel]) { if (el?.dataset) delete el.dataset.stated; }   // 主开发 r15027: a form just opened — no row is the person's yet (dataset.stated = the value the person's own change left)
     const modelIds = [];
     for (const m of modelOptions(cfg.models.map((x) => (typeof x === 'string' ? { id: x, label: x } : x)), t)) {   // the answer's own words and line (主开发 r15580): it may be slow, or never come
@@ -2056,6 +2058,8 @@ class App {
       none.textContent = t(MENU_EMPTY);
       none.classList.remove('hidden');
       none.onclick = (e) => { e.preventDefault(); openAccountModelsDialog({ accountId: ans.account?.id || '', name: ans.account?.name || '', onClose: () => this._refreshModelMenu() }); };
+      this._modelMenuSig = null;   // no list stands here: the one before is drawn anew when its account is picked again
+      this._paintModelReport(be, ans);
       return;
     }
     none?.classList.add('hidden');

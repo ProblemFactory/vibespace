@@ -669,6 +669,12 @@ try {
     // whether its list put it in the field or a person picked it (it stood there, «not in this list», and Create would have sent it to that login)
     await evalJs(`(() => { const c = document.getElementById('input-cwd'); c.value = ${JSON.stringify(CWD)}; c.dispatchEvent(new Event('input')); return true; })()`);   // a folder: the footer shows the run's chips, not the refusal
     const foot6 = `(document.querySelector('#ns-foot-info [data-chip="model"]')?.textContent || '')`, seen6 = [];
+    // the report that HOLDS a choice (the stand-in's bytes state no list; the hub reads them at its first version look, 20 s after its start): before it
+    // the old field fell to «Default» as well, so nothing below could go red
+    const line6 = `(() => { const l = document.querySelector('#row-model .ns-models-src'); return l && !l.classList.contains('hidden') ? l.textContent : ''; })()`, KEPT6 = /^VibeSpace’s list — the model list of the installed Claude Code \S+ cannot be read$/, isKept6 = `new RegExp(${JSON.stringify(KEPT6.source)}).test(${line6})`;
+    let held6 = false;
+    for (let i = 0; i < 45 && !held6; i++) { await pickAcct(''); held6 = !!(await waitFor(isKept6, 1000)); }
+    check('D6 the login\'s menu says whose list it is (the installed build\'s cannot be read): the report under which a choice is held', held6, await evalJs(line6));
     for (const pick of [null, 'deepseek-chat']) {
       await pickAcct('acct-lane-ds');
       await waitFor(`(() => { const m = ${menu}; return m.provider === 'pv-lane-ds' && m.value === 'deepseek-reasoner' && ${foot6} === 'deepseek-reasoner'; })()`, 8000);
@@ -676,9 +682,22 @@ try {
       const there = await evalJs(`${foot6} + ' / ' + document.getElementById('input-model').value`);
       await pickAcct('');
       await waitFor(`(() => { const m = ${menu}; return m.provider === 'pv-anthropic-subscription' && m.ids.includes('opus') && ${foot6} === 'Default model'; })()`, 8000);
-      seen6.push({ there, ...(await evalJs(`(() => { const m = ${menu}, src = document.querySelector('#row-model .ns-models-src'); return { value: m.value, theirs: m.ids.filter((i) => /deepseek/.test(i)), foot: ${foot6}, line: src && !src.classList.contains('hidden') ? src.textContent : null }; })()`)) });
+      seen6.push({ there, ...(await evalJs(`(() => { const m = ${menu}; return { value: m.value, theirs: m.ids.filter((i) => /deepseek/.test(i)), foot: ${foot6}, line: ${line6} }; })()`)) });
     }
-    check('D6 from the DeepSeek account straight to Default: the field stands on Default, no DeepSeek model in it or picked — its own default or one a person picked — and the footer says the same', seen6.length === 2 && seen6[0].there === 'deepseek-reasoner / deepseek-reasoner' && / \/ deepseek-chat$/.test(seen6[1].there) && seen6.every((x) => x.value === '' && x.theirs.length === 0 && x.foot === 'Default model'), seen6);
+    check('D6 from the DeepSeek account straight to Default: the field stands on Default, no DeepSeek model in it or picked — its own default or one a person picked — and the footer says the same', seen6.length === 2 && seen6[0].there === 'deepseek-reasoner / deepseek-reasoner' && / \/ deepseek-chat$/.test(seen6[1].there) && seen6.every((x) => x.value === '' && x.theirs.length === 0 && x.foot === 'Default model' && KEPT6.test(x.line)), seen6);
+    // D7: an account with NO models, then straight back: that login's list is drawn again (its rows were «unchanged», and the field stayed hidden) — and
+    // a harness applied anew shows its own list at once, without the line or the «no models» of the one before (its answer may be slow, or never come)
+    const none7 = `(() => { const m = ${menu}; return m.provider === 'pv-lane-empty' && m.line !== null && !m.selectShown; })()`, seed7 = `(() => { app.applyBackend('claude'); const m = ${menu}; return { line: ${line6}, none: m.line, shown: m.selectShown, opus: m.ids.includes('opus') }; })()`;
+    await pickAcct('acct-lane-empty');
+    const at7 = { none: !!(await waitFor(none7, 8000)), line: await evalJs(line6) };
+    await pickAcct('');
+    at7.back = !!(await waitFor(`(() => { const m = ${menu}; return m.provider === 'pv-anthropic-subscription' && m.ids.includes('opus') && m.selectShown && m.line === null; })()`, 8000));
+    check('D7 from an account with no models straight to Default: its list again, the «no models» gone; while that stood, no line of the list before it', at7.none && at7.line === '' && at7.back, { at7, menu: await evalJs(menu) });
+    const held7 = await waitFor(isKept6, 8000), first7 = await evalJs(seed7);
+    await pickAcct('acct-lane-empty');
+    const again7 = await waitFor(none7, 8000), second7 = await evalJs(seed7);
+    check('D7 the harness applied anew: its own list stands at once, the line and the «no models» of the list before are gone until the answer', !!held7 && !!again7 && [first7, second7].every((x) => x.line === '' && x.none === null && x.shown === true && x.opus === true), { held7, again7, first7, second7 });
+    await pickAcct('');
     await evalJs(`app.hideDialogs(); true`);
   }
 

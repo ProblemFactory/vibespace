@@ -321,17 +321,17 @@ function withStated(rows, a) {
 /** A row NO LIST has: one a build's bytes name, or one its program alone stated. It is offered, and it is no listed row of the provider's
  *  (src/model-providers.js listedRows, by the same two marks) */
 const inNoList = (r) => !!(r && (r.named || r.unlisted));
-/** the rows with what a listing by key added (src/server/cli-env.js fetchModels): the key's own row for an id both have — but a row the program
- *  stated keeps its words, once */
+/** the rows with what a listing by key added (src/server/cli-env.js fetchModels): the key's own row for an id a list has too — but a row the program
+ *  stated keeps its words, and a row NO LIST has stands, as it does over every change of the view (rejoined): each id once */
 function withKeyRows(rows, models) {
-  const known = rows.filter((k) => k.stated || !models.some((m) => m.id === k.id)), said = new Set(known.filter((k) => k.stated).map((k) => k.id));
-  return [...known, ...models.filter((m) => !said.has(m.id))];
+  const stand = rows.filter((k) => k.stated || inNoList(k) || !models.some((m) => m.id === k.id)), ids = new Set(stand.map((k) => k.id));
+  return [...stand, ...models.filter((m) => !ids.has(m.id))];
 }
 /** the list again after a view changed: `base` = the rows it gives now, `prev` = the list that stood, `was` = the ids its base had, `behind` = the rows
  *  from elsewhere (that listing, the models this hub served) that wait behind a base row of the same id. A catalog read never drops a row from
- *  elsewhere; one whose id the base offers though NO LIST has it waits — the base's row says whose word it is, and a typed window word is not
- *  lost to it — and stands again once the base has it no more. → {rows, behind} */
-const behindOf = (base, from) => from.filter((r) => base.some((b) => b.id === r.id && inNoList(b)));
+ *  elsewhere: one whose id the base has too waits — the base's row says whose word it is, and a typed window word is not lost to it — and
+ *  stands again once the base has it no more. → {rows, behind} */
+const behindOf = (base, from) => from.filter((r) => base.some((b) => b.id === r.id));
 function rejoined(base, { prev = [], was = new Set(), behind = [] } = {}) {
   const from = [...(Array.isArray(prev) ? prev : []).filter((r) => r && !was.has(r.id)), ...behind];
   return { rows: [...base, ...from.filter((r) => !base.some((b) => b.id === r.id))], behind: behindOf(base, from) };
