@@ -108,7 +108,7 @@ const DELIVERED_MAX = 50;
 const DELIVERED_FILE = 'stash-handover.json';
 /** The frame's own name for its hand-over (the text the wrapper echoes back carries it). */
 const HANDOVER_TAG_RE = /\(hand-over (ho-[a-z0-9]+-[a-z0-9]+)\)/;
-const STATUS = Object.freeze({ msg_stash_unread: 503, agent_forbidden: 403, no_session: 404, no_conversation: 409, nothing_waiting: 409, in_flight: 409, held_for_next_turn: 409, spend_refused: 429, unreachable: 409, unavailable: 503, restarting: 503, not_mid_turn: 409, not_steerable: 409, stopping: 409, unconfirmed: 409, too_long: 409, awaiting_word: 409 });
+const STATUS = Object.freeze({ msg_stash_unread: 503, claim_not_saved: 503, agent_forbidden: 403, no_session: 404, no_conversation: 409, nothing_waiting: 409, in_flight: 409, held_for_next_turn: 409, spend_refused: 429, unreachable: 409, unavailable: 503, restarting: 503, not_mid_turn: 409, not_steerable: 409, stopping: 409, unconfirmed: 409, too_long: 409, awaiting_word: 409 });
 /** B-02a3: the group hand-over's budget (the frame the running turn takes — the next-turn report's own composition, bounded
  *  like the stash's hand-over), how long a press waits for the wrapper's word «handed», and how long a late word still
  *  settles it (the marks are committed only on that word). */
@@ -346,7 +346,7 @@ function create({ activeSessions, buffersDir = null, getDeliver = () => null, ge
       if (r && r.code === 'unreachable' && ((r.phase === 'write' && r.error === 'timeout') || r.unanswered === true)) { log.log?.(`[stash] ${cid}: the hand-over's frame was written but the post did not complete (phase write) — it may have reached the agent: not posted again; the notices ride its next prompt`); quiet(cid, 'refused'); return; }
       // B-574d: the frame came BACK while the hand-over waited for its record — refused by the agent's own wrapper: posted again it would be refused again, billed
       if (r && r.cameBack) { log.log?.(`[stash] ${cid}: the agent handed the message of hand-over ${r.id} back undelivered — not posted again; the notices ride its next prompt`); quiet(cid, 'refused'); return; }
-      if (r && (r.code === 'unreachable' || r.code === 'in_flight')) { next = [step + 1, null]; return; }
+      if (r && (r.code === 'unreachable' || r.code === 'in_flight' || r.code === 'claim_not_saved')) { next = [step + 1, null]; return; }   // B-574d SET TWO: nothing was posted — the next step asks the disk again
       log.log?.(`[stash] ${cid}: the notices waiting for the conversation were not handed over — ${(r && r.code) || 'unknown'}: ${(r && r.error) || ''} (they ride its next prompt; nothing retries them until something changes)`);
       quiet(cid, 'refused');
     } finally {
@@ -697,7 +697,7 @@ function create({ activeSessions, buffersDir = null, getDeliver = () => null, ge
         n++;
       }
     }
-    if (unmarked && typeof d.flush === 'function') { try { d.flush(); } catch (err) { log.warn?.(`[stash] the kept frames' marks could not be dropped on disk: ${(err && err.message) || err}`); } }   // the mark dropped in memory is dropped on disk too
+    if (unmarked && typeof d.flush === 'function') { try { d.flush({ stop: false }); } catch (err) { log.warn?.(`[stash] the kept frames' marks could not be dropped on disk: ${(err && err.message) || err}`); } }   // the mark dropped in memory is dropped on disk too
     if (failed) log.warn?.(`[stash] ${failed} kept frame${failed === 1 ? '' : 's'} whose originals could not all be restored — each goes as itself`);
     if (again) log.log?.(`[stash] ${again} kept frame${again === 1 ? '' : 's'} echoed again after the restore — taken out, none handed out`);
     if (n) changed();
@@ -771,9 +771,10 @@ function create({ activeSessions, buffersDir = null, getDeliver = () => null, ge
     // stamp is on disk in both stores before the post leaves (verify r2)
     const releases = [];
     if (shownStashed.length && typeof d.claimStash === 'function') releases.push(d.claimStash(cid, shownStashed, id));
-    if (shownParked.length && typeof d.claimRetry === 'function') releases.push(d.claimRetry(cid, shownParked, id));   // the park's timer skips a claimed entry
+    const parkClaim = shownParked.length && typeof d.claimRetry === 'function' ? d.claimRetry(cid, shownParked, id, { handed: true }) : null;   // the park's timer skips a claimed entry; handed: the post waits for its landing off the loop (claimLanded)
+    if (parkClaim) releases.push(parkClaim);
     if (jobsText && jm && typeof jm.claimNotifs === 'function') releases.push(jm.claimNotifs(cid, jobs, id));
-    return { ok: true, d, jm, text, n, held, why, pm, shownStashed, shownParked, jobs, jobsText, releases };
+    return { ok: true, d, jm, text, n, held, why, pm, shownStashed, shownParked, parkClaim, jobs, jobsText, releases };
   }
   /** The ladder answered `r` for `frame`: a refusal answers by name (the stash exactly as it was); a delivery drains exactly
    *  what went out and remembers the frame. The CALLER spells its own ladder call — the reason literal on that very line (the
@@ -862,15 +863,24 @@ function create({ activeSessions, buffersDir = null, getDeliver = () => null, ge
   /** B-574d U3b (lane lg-store-writes, 主开发 r7856): THE CLAIM IS HANDED to the store writer — the loop never waits on it — and THE POST
    *  WAITS OFF THE LOOP for its landing, bounded (R2: claimLandMs, 3 s): the stamp is on disk before the frame leaves (verify r2). Not on
    *  disk by the bound (a slow storage, a failed write, the list held): said as a claim that could not be written always was, and the post
-   *  goes on — a crash before it lands delivers the entries again at the next start: a duplicate, never a loss. → landed */
+   *  goes on — a crash before it lands delivers the entries again at the next start: a duplicate, never a loss (they ride the next prompt, free).
+   *  B-574d SET TWO (主开发 r15056, point 5): A PARKED ENTRY'S CLAIM IS THE OTHER LAW (r9100's) — the park posts by itself, so a crash after the
+   *  post and before that claim is on disk posts the entry again at the next start, BILLED. Not landed inside the same bound: NOTHING IS
+   *  POSTED, everything keeps waiting (the releases run in the caller's `finally`), and the press is told (`claim_not_saved`). The park held
+   *  unread posts: its entries are in memory only. Both waits run beside each other, one bound. → null: post | the refusal */
   async function claimLanded(cid, id, prep) {
-    const d = prep && prep.d;
-    if (!prep || !prep.shownStashed || !prep.shownStashed.length || !d || typeof d.whenStashOnDisk !== 'function') return true;
-    let ok = false;
-    try { ok = await d.whenStashOnDisk({ timeoutMs: claimLandMs }); } catch { ok = false; }
-    if (!ok) { const k = prep.shownStashed.length, h = typeof d.stashHealth === 'function' ? d.stashHealth() : null;   // a write that FAILED is said as failed, never as late
-      log.warn?.(`[stash] ${cid}: the claim of hand-over ${id} (${k} entr${k === 1 ? 'y' : 'ies'}) ${h && h.since ? `could not be written (${h.code || h.error})` : `is not on disk within ${Math.round(claimLandMs / 100) / 10} s`} — held in memory, the post goes on; a crash before it lands re-delivers them`); }
-    return ok;
+    const d = prep && prep.d, late = `is not on disk within ${Math.round(claimLandMs / 100) / 10} s`, some = (k) => `${k} entr${k === 1 ? 'y' : 'ies'}`;
+    if (!prep || !d) return null;
+    const park = prep.parkClaim && typeof prep.parkClaim.onDisk === 'function' ? Promise.resolve(prep.parkClaim.onDisk({ timeoutMs: claimLandMs })).then((v) => v === true, () => false) : true;
+    if (prep.shownStashed && prep.shownStashed.length && typeof d.whenStashOnDisk === 'function') {
+      let ok = false;
+      try { ok = await d.whenStashOnDisk({ timeoutMs: claimLandMs }); } catch { ok = false; }
+      if (!ok) { const h = typeof d.stashHealth === 'function' ? d.stashHealth() : null;   // a write that FAILED is said as failed, never as late
+        log.warn?.(`[stash] ${cid}: the claim of hand-over ${id} (${some(prep.shownStashed.length)}) ${h && h.since ? `could not be written (${h.code || h.error})` : late} — held in memory, the post goes on; a crash before it lands re-delivers them`); }
+    }
+    if (await park) return null;
+    log.warn?.(`[stash] ${cid}: the claim of hand-over ${id} on ${some(prep.shownParked.length)} still being retried ${typeof prep.parkClaim.failing === 'function' && prep.parkClaim.failing() ? 'could not be written' : late} — nothing is posted (a crash after the post would post ${prep.shownParked.length === 1 ? 'it' : 'them'} again, billed); all of it keeps waiting`);
+    return { ok: false, code: 'claim_not_saved', id, error: 'the hand-over could not be saved to disk in time, so nothing was sent — the notices keep waiting' };
   }
   async function handOverNow(s, cid, id, { auto = false, pressed = null } = {}) {
     const prep = prepareHandOver(cid, id);
@@ -886,7 +896,8 @@ function create({ activeSessions, buffersDir = null, getDeliver = () => null, ge
     // r2: the ATTENDED reason only on the door's press (write-origin isPress) — a hand-over nobody pressed is the gated twin
     const { d } = prep;
     try {
-      await claimLanded(cid, id, prep);   // U3b: off the loop, bounded — inside the try: a throw past it still releases the claims
+      const unsaved = await claimLanded(cid, id, prep);   // U3b: off the loop, bounded — inside the try: a throw past it still releases the claims
+      if (unsaved) return unsaved;   // B-574d SET TWO: a parked entry's claim not on disk — nothing is posted
       let r = null;
       const cardText = S.handoverCardText(n, text, { why: prep.why });   // 2026-09-28: the card carries the notices behind an expander (handoverFacts), not the count alone; R4: its head says why they waited
       try {
@@ -949,7 +960,8 @@ function create({ activeSessions, buffersDir = null, getDeliver = () => null, ge
       : `This conversation had been ended. VibeSpace resumed it to hand you the ${prep.n} notice(s) that were waiting (hand-over ${id}):\n\n${prep.text}${tail ? '\n\n' + tail : ''}`;
     const { d } = prep;
     try {
-      await claimLanded(cid, id, prep);   // U3b: the resumed conversation's post waits for its claim the same way (off the loop, bounded)
+      const unsaved = await claimLanded(cid, id, prep);   // U3b: the resumed conversation's post waits for its claim the same way (off the loop, bounded)
+      if (unsaved) return unsaved;   // B-574d SET TWO, the same law; the posting mark before this call is the park's own later write: landed, the claim is on disk with it
       let r = null;
       const cardText = prep.bare ? String(card || lead || '') : S.handoverCardText(prep.n, prep.text, { why: prep.why });
       const fromName = (prep.bare && from) || FROM_NAME;   // a bare wake's card is the message that woke it (the design: «shows the … message card that woke it»)
@@ -1015,7 +1027,9 @@ function create({ activeSessions, buffersDir = null, getDeliver = () => null, ge
     // caller (the frame then goes as itself: it carries them all)
     // B-574d — THE RECORD SAYS «HANDED BACK» BEFORE EITHER STORE IS TOUCHED (restored, and what it owes each store), its write handed first and
     // waited for in the list's own call, before the list's (`first`; a frame of job notices alone: handed, the next write of its lane):
-    // killed from there on, the next start puts back what is still owed, none twice. Marked
+    // killed from there on, the next start puts back what is still owed, none twice. Inside the memory's own spell (a wait for it ran out less
+    // than thirty seconds ago) it is not waited for again and the list may land first: the list's file then holds the entries with NO claim,
+    // which the start never takes out (takeOutDelivered). Marked
     // after them, a record on disk without its mark beside a claim still in a store's file read as DELIVERED: the start took out what the
     // agent never got. Nothing came back at all (a throw): the marks go, the frame goes as itself
     const jm = jobsReady(), toList = !!(rec.msg.length && d && typeof d.restoreStash === 'function');

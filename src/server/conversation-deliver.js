@@ -111,7 +111,7 @@ const RETRY_CAP = STASH_CAP;   // the hand-over's sender (src/notification-sende
 // cannot name. It is charged to a NAMED bucket (`host:<id>` / `unattributed`)
 // rather than guessed at or waved through — the instance/day ceiling still
 // applies to it, and the name says what we do not know.
-function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activeSessions, emitPeerCard, authorizeSpend = null, noteSpend = null, releaseSpend = null, keepSpendHolds = null, reservationState = null, waitingReservations = null, waitingOverCap = null, onStashChange = () => { }, log = () => { }, retryClock = null, renderBatch = null, writer = null }) {   // renderBatch (verify r1 N1d): the hand-over's renderer (agent-routes renderMsgStash), injected — a batch of parked entries goes out as ONE frame in its shape
+function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activeSessions, emitPeerCard, authorizeSpend = null, noteSpend = null, releaseSpend = null, keepSpendHolds = null, reservationState = null, waitingReservations = null, waitingOverCap = null, onStashChange = () => { }, log = () => { }, retryClock = null, renderBatch = null, writer = null, clearLandMs = 20000 }) {   // renderBatch (verify r1 N1d): the hand-over's renderer (agent-routes renderMsgStash), injected — a batch of parked entries goes out as ONE frame in its shape
   const stashFile = path.join(dataDir, 'msg-stash.json');
   // B-f276 family (主开发 r3003 (a), lane hub-loop-stalls): THE STORE-READ LAW (src/store-read-hold.js). The release read ANY failure of
   // this file — a failed read, torn bytes — as an EMPTY stash, and the next write (the hub's own stop, any stash or drain) wrote it
@@ -201,7 +201,7 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
     if (left <= 0) d.agent = null;
     else { a.n = left; a.takenTo = upTo; a.anon = true; a.from = []; a.oldestTs = null; }
     if (!d.agent && !d.person) delete dropped[cid];
-    flush('a drop at the cap told to its conversation');
+    handStash();   // B-574d: a drop at the cap told to its conversation — handed: nobody reads whether it is on disk, so the loop never waits
     return true;
   }
   /** the person opened the strip: the count leaves (the agent's line, if not yet told, stays) */
@@ -210,7 +210,7 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
     if (!d || !d.person) return false;
     d.person = null;
     if (!d.agent) delete dropped[cid];
-    flush('a drop at the cap seen on the strip');
+    handStash();   // B-574d: …seen on the strip — handed the same way
     return true;
   }
   // A CLAIM THE PREVIOUS PROCESS DID NOT SETTLE (channel-jump verify r2, 2026-09-27): an entry stamped `ho:<id>` was
@@ -320,7 +320,7 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
    *  owed: the writer writes it again on its own clock (an empty queue too: a stale file would re-deliver at boot) */
   const stashWritten = (ok, err) => {
     stashInFlight = false;   // r8169 (4): the write in flight answered (landed, or failed)
-    if (ok) { lastWriteError = null; if (madeRefs) onDiskRefs = madeRefs; noteLanded(); return; }
+    if (ok) { spellLanded(stashFile); lastWriteError = null; if (madeRefs) onDiskRefs = madeRefs; noteLanded(); return; }
     landingOwed = true;
     if (err && err.code === 'EDROPPED') return;   // r12547 F1 (主开发 r12594 (B)): a write the WRITER DROPPED (EDROPPED: not posted, or its thread lost) is written again by itself — owed, never «could not be saved to disk» (no last error)
     if (!(err && err.code === 'EHELD')) { lastWriteError = { at: Date.now(), message: String((err && (err.message || err.code)) || err).slice(0, 240), code: (err && err.code) || null }; log('[deliver] stash persist failed:', (err && (err.code || err.name)) || 'an error'); }   // the thread's answer carries its code alone; r14791 (C): the journal hears its code, else its name — the message (bounded) stays for the person's words (notOnDiskWhy, stashHealth)
@@ -331,30 +331,57 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
     SW().dirty(stashFile, { name: 'msg-stash.write', produce: stashProduce, onWritten: stashWritten, mode: 0o600, rank: 0, urgent: true, answers: true, memory: true });   // memory: its producer keeps the refs of what it made — the owed() door never runs it
     return true;
   }
-  /** A DOOR THAT ANSWERS «stored» AT ONCE: handed, then the writer's synchronous flush of the list on its answer lane (bounded). → landed
-   *  now; not landed at the bound (its write still in flight) = owed: it lands by itself, and its landing tells the listeners.
-   *  `first`: another file whose owed write goes BEFORE the list's (B-574d, a restore: the hand-over memory's mark), under the same one bound
-   *  and in a pass of its own — a pass that names both waits for the list's write in flight first, however long that one hangs */
-  const writeStashNow = (waitedBy = 'msg-stash.json: a door that answers at once', { first = null } = {}) => {
-    let r = null;
+  // B-574d SET TWO (lane lg-store-writes, 主开发 r15056) — A DOOR THAT ANSWERS AT ONCE WAITS A SHORT TIME, ONCE A SPELL. The writer's own bound is
+  // a third of the stop's grace (30 s under systemd, 10 s in a pod): on a storage that does not answer, ONE message to a conversation held the
+  // whole loop that long, and the next message again. Now such a door waits AT_ONCE_MS at most — one number for the list and the park, the
+  // stamps' own (r9181). A wait that RAN OUT (the write still in flight; a write that FAILED answers at once and opens nothing) opens the
+  // file's SPELL: inside it a door hands its write and answers «not on disk yet» at once. The spell ends at the file's first landing, but
+  // never before SPELL_FLOOR_MS from the miss: a disk that takes 600 ms a write would end it at every landing and the next door would pay
+  // again. So these doors hold the loop one bound in thirty seconds at most, for each file. The stamps before a post read the same fact.
+  // A wait spent behind ANOTHER store's hung write opens the spell too: no door asks again inside it, and the writer's own clock moves
+  // that write aside at one second (store-writer.js watchHung), so what was handed here goes on
+  const AT_ONCE_MS = 500, SPELL_FLOOR_MS = 30000;
+  const spells = new Map();   // file → { at, landed }: a door's wait for it ran out at `at`; landed since?
+  const nowMs = () => (retryClock || performance).now();   // the machine's steady clock: a wall clock set back would keep a spell open for as long as the step
+  const openSpell = (file) => { const was = spells.get(file), s = { at: nowMs(), landed: false, again: !!was && was.landed && nowMs() - was.at < SPELL_FLOOR_MS }; spells.set(file, s); if (file !== stashFile && file !== retryFile) SW().afterLanding(file, () => { s.landed = true; }, { what: 'the end of a wait that ran out', timeoutMs: null }); };   // the list and the park say their own landing (spellLanded)
+  const spellLanded = (file) => { const s = spells.get(file); if (s) s.landed = true; };
+  const spellStuck = (file) => { const s = spells.get(file); return !!s && !s.landed; };   // the write a wait ran out on has not landed since
+  // a stamp alone waits again after a landing (r9153). `again`: that wait ran out too, inside the floor of the one before it — a disk that
+  // lands every write later than a post waits for it: each landing started the post, whose wait held the loop again, for as long as the
+  // disk stayed slow. Then the rest of the floor stands for the stamps as well → the milliseconds left of it, 0 when none does
+  const slowLeft = (file) => { const s = spells.get(file); return s && s.again ? Math.max(0, s.at + SPELL_FLOOR_MS - nowMs()) : 0; };
+  const inSpell = (file) => { const s = spells.get(file); if (!s) return false; if (!s.landed || nowMs() - s.at < SPELL_FLOOR_MS) return true; spells.delete(file); return false; };
+  const ranOut = (left) => !!left && /still held by the storage|^the bound was spent$/.test(String(left.why || ''));
+  const folderRefused = () => { const w = SW().whyNotDurable(stashFile); return !!w && w.code === 'EFOLDER'; };   // another store's write found the folder replaced: the writer tells every store of it, and nothing is written there
+  /** A DOOR THAT ANSWERS «stored» AT ONCE: handed, then the writer's synchronous flush of the list on its answer lane, AT_ONCE_MS at most and
+   *  once a spell. → landed now; not landed (its write still in flight) = owed: it lands by itself, and its landing tells the listeners.
+   *  `full`: the start's release and the stop keep the writer's own bound (nothing waits behind them).
+   *  `first`: another file whose owed write goes BEFORE the list's (a restore: the hand-over memory's mark), under the same one bound and in
+   *  a pass of its own — a pass that names both waits for the list's write in flight first, however long that one hangs; its spell is its own */
+  const writeStashNow = (waitedBy = 'msg-stash.json: a door that answers at once', { first = null, full = false } = {}) => {
+    let r = null, room = full ? null : AT_ONCE_MS;   // null: the writer's own bound
     for (const f of first ? [first, stashFile] : [stashFile]) {
+      const skip = !full && inSpell(f);
       if (f === stashFile && !handStash()) return false;
-      try { r = SW().flushSync([f], { waitedBy, ...(r ? { budgetMs: Math.max(1, (r.budgetMs - r.ms) || 1) } : {}) }); }
+      if (skip) { if (f !== stashFile) continue; landingOwed = true; stashInFlight = !lastWriteError && !folderRefused(); return false; }   // the file's own last word: no failure since = in flight; a failed write stays one, and a folder refused since is no write at all
+      try { r = SW().flushSync([f], { waitedBy, ...(room === null ? {} : { budgetMs: room }) }); }
       catch (e) { if (f !== stashFile) continue; stashWritten(false, e); return false; }
+      if (f !== stashFile) { room = Math.max(1, (r.budgetMs - r.ms) || 1); if (!full && !r.deferred && ranOut((r.left || []).find((x) => x.file === f))) openSpell(f); }
     }
     const left = r && !r.deferred ? (r.left || []).find((x) => x.file === stashFile) : null;
     const landed = !!r && !r.deferred && !left;
     // r8169 (4) / r8176 (2): NOT LANDED AT THE BOUND ≠ FAILED — named POSITIVELY: its write still held by the storage (in flight, on a
     // sidelined thread, or behind the lane's held write) or the bound spent before it was posted: the store stays owed and is written by
     // itself. A refused folder (nothing is written there), a failed write or bytes that could not be made: no write at all
-    stashInFlight = !landed && !!left && /still held by the storage|^the bound was spent$/.test(String(left.why || ''));
+    stashInFlight = !landed && ranOut(left);
+    if (stashInFlight && !full) openSpell(stashFile);
     if (!landed) landingOwed = true;
     return landed;
   };
   // r5164 (2), a silence of the release: the start's release of a dead process's claims that did not reach the disk was an EMPTY catch.
   // Said by name now, the stash's health says it, and the store writer writes it again by itself (the next start would release the same
   // claims again with the same lines: nothing is lost, the entries wait again in memory)
-  if (releasedAtBoot.length && stashHold.writable('the release of an earlier hand-over') && !writeStashNow('msg-stash.json: the start\'s release of an earlier hand-over')) {
+  if (releasedAtBoot.length && stashHold.writable('the release of an earlier hand-over') && !writeStashNow('msg-stash.json: the start\'s release of an earlier hand-over', { full: true })) {
     log(`[deliver] the release of the earlier hand-over claims of ${releasedAtBoot.length} conversation${releasedAtBoot.length === 1 ? '' : 's'} could not be saved to disk (${(lastWriteError && lastWriteError.code) || 'not landed yet'}) — the entries wait again in memory; the file still holds the claims, so the next start releases them again; the store writer writes it again by itself`);
   }
   /** Is the file behind the queue current? `{durable, error}` — a producer's reply can say so. */
@@ -365,7 +392,7 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
   // SIGTERM/SIGINT belt (review-caught): a debounced-only write loses a
   // just-stashed "queued" promise on the ROUTINE restart path — same law as
   // every other data/*.json store.
-  const flush = (why = 'a message stashed for a conversation\'s next turn') => writeStashNow(`msg-stash.json: ${why}`);
+  const flush = (why = 'a message stashed for a conversation\'s next turn', how = {}) => writeStashNow(`msg-stash.json: ${why}`, how);
 
   // THE STASH'S OWN EVENTS (2026-09-27, the owner: "我在界面里完全看不到有消息
   // 在 queue"): a producer that stashed an entry with a `ref` (the channels
@@ -702,6 +729,14 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
   // for the jobs-store originals a ladder match never sees). Never throws into the door.
   const redactors = [];
   function registerRedactor(fn) { if (typeof fn === 'function') redactors.push(fn); }
+  /** B-574d SET TWO — THE CLEAR'S ANSWER WAITS FOR THESE TWO FILES (record-clear.js whenStored, beside the stores it waits for): null = every
+   *  clear made here is on disk; else `(answer) → …`, told ONCE on the writer's synchronous road (a clear still waiting at the stop answers
+   *  inside the exit's flush). Before, the loop itself waited, and a miss was silent: «cleared», with the words still in the file. A file HELD
+   *  (not read): whether it holds the words is not known, and nothing is written over it — «not on disk yet», at once */
+  const clearsOwed = new Map();   // file → the number of its newest clear not on disk yet (counted: an earlier clear's landing says nothing of a later one)
+  let clearsMade = 0;
+  const owesClear = (file) => { const at = ++clearsMade; clearsOwed.set(file, at); SW().afterLanding(file, () => { if (clearsOwed.get(file) === at) clearsOwed.delete(file); }, { what: 'a clear of the words it held', timeoutMs: null }); };
+  const clearLanding = () => (stashHold.held() || retryHeld ? (answer) => answer(false) : clearsOwed.size ? (answer) => { SW().whenDurable([...clearsOwed.keys()], { timeoutMs: clearLandMs }, answer); } : null);   // 20 s, the clear's other stores' own bound: under the CLI's 30 s call
   function redactStash(match, scope = {}) {
     let n = 0;
     const touched = new Set();
@@ -746,10 +781,11 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
       if (typeof r.fromName === 'string') e.fromName = r.fromName;
       n++; parked++;
     }
-    if (parked) writeRetryNow();
+    // B-574d SET TWO (主开发 r15056, point 8): both files are HANDED — the loop never waits; the clear's own answer waits for them (clearLanding)
+    if (parked && handRetry()) owesClear(retryFile);
     // a clear is written at once and the conversation's `stash` fact re-published (the strip above its composer
     // draws a peer's NAME — a cleared job's `Background Work · <name>` label must not outlive the clear there)
-    if (n) { writeStashNow('msg-stash.json: a clear'); for (const cid of touched) stashChanged(cid); }   // U3b: a clear is a person's act — its words leave the disk before the clear returns (the answer lane: at most one small write waited for)
+    if (n) { if (handStash()) owesClear(stashFile); for (const cid of touched) stashChanged(cid); }
     for (const fn of redactors) { try { fn(match, scope || {}); } catch (e) { log('[deliver] a stash-copy redactor threw:', e && e.message); } }
     return n;
   }
@@ -856,8 +892,9 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
     log(`[deliver] the messages waiting for conversations could not be read — ${memOnly} entr${memOnly === 1 ? 'y' : 'ies'} taken into memory only this hold (a restart before the list reads loses what is still waiting): their producers were told`);
   }
   /** the hub's stop: the last write; what memory still holds UNHANDED while the list is unread is counted (r3728), never named */
-  function flushAtStop() {
-    const ok = flush('the list\'s own flush (the stop, the hand-over memory\'s lift)');
+  function flushAtStop({ stop = true } = {}) {
+    if (!stop) return handStash();   // B-574d: the hand-over memory's lift drops its marks on disk — handed: nobody reads the answer
+    const ok = flush('the list\'s own flush (the stop)', { full: true });   // the stop keeps the writer's own bound: nothing comes after it
     // r3728: what memory still holds UNHANDED at this moment — never the hold's acceptances (one handed out at a prompt is not lost)
     const unhanded = isHeld() ? Object.keys(stash).filter(isConvName).reduce((n, c) => n + (Array.isArray(stash[c]) ? stash[c].length : 0), 0) : 0;
     if (unhanded) log(`[deliver] the stop while the messages waiting for conversations are unread: ${unhanded} entr${unhanded === 1 ? 'y' : 'ies'} taken this hold and not handed out ${unhanded === 1 ? 'is' : 'are'} lost with this process (their producers were told)`);
@@ -994,6 +1031,7 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
   /** the writer's answer for a write of the park: LANDED — on disk again (said once after a failing spell); FAILED — said once a spell */
   const retryWritten = (ok, err) => {
     if (ok) {
+      spellLanded(retryFile);
       if (stampSpell) setImmediate(endStampSpell);   // r9153: the landing ends a stamp spell (the next turn: never inside the writer's answer)
       if (parkFailing) { log(`[deliver] the retry park is on disk again (${parkFailing.n} failed write${parkFailing.n === 1 ? '' : 's'} since ${new Date(parkFailing.at).toISOString()})`); parkFailing = null; }
       return;
@@ -1024,14 +1062,20 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
   // stamp that misses its budget opens the spell exactly as a failed one does, and the landing posts it. A healthy landing of the park
   // took a median of 0.80 ms and at the longest 33.65 ms over twenty landings of a 10 KB park on the test kit at load 37 (the measure
   // test-msg-retry-held ⑮ prints at every run): the budget is thirteen times the longest.
-  // Every other door that answers «parked» at once keeps the writer's bound (row B-574d: a census owed)
-  const STAMP_BUDGET_MS = 500;
-  const STAMP_FLUSH = { budgetMs: STAMP_BUDGET_MS };
-  const writeRetryNow = (waitedBy = 'msg-retry.json: a park that answers at once', { budgetMs = null } = {}) => {
-    if (!handRetry()) return false;
+  // B-574d SET TWO (主开发 r15056): every other door that answers «parked» at once waits the same AT_ONCE_MS (the list's own number, above), once a
+  // spell. ONE FACT, READ BY BOTH: a wait that ran out here, a stamp's or a door's, opens the park's spell — a door inside it hands its write
+  // and does not wait; a stamp is put back at once while the write that ran out has not landed (its own rules, r9153, stay: the landing
+  // starts every put-back frame, so after a landing a stamp may wait again — once: a second miss inside the floor waits for the floor's end,
+  // `slowLeft`). The stop alone keeps the writer's bound (`budgetMs: null`)
+  const STAMP_FLUSH = { budgetMs: AT_ONCE_MS, stamp: true };
+  const writeRetryNow = (waitedBy = 'msg-retry.json: a park that answers at once', { budgetMs = AT_ONCE_MS, stamp = false } = {}) => {
+    const skip = !stamp && budgetMs > 0 && inSpell(retryFile);
+    if (!handRetry() || skip) return false;
     let r = null;
     try { r = SW().flushSync([retryFile], { waitedBy, ...(budgetMs > 0 ? { budgetMs } : {}) }); } catch (e) { retryWritten(false, e); return false; }
-    return !!r && !r.deferred && !(r.left || []).some((x) => x.file === retryFile);
+    const left = r && !r.deferred ? (r.left || []).find((x) => x.file === retryFile) : null;
+    if (budgetMs > 0 && ranOut(left)) openSpell(retryFile);
+    return !!r && !r.deferred && !left;
   };
   /** the park as it is NOW, on disk — waited for OFF the loop, bounded → Promise<boolean> (false while HELD, at a failed write, or still
    *  in flight at the bound) */
@@ -2255,7 +2299,7 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
   const STAMP_STEP_MS = 5000, STAMP_STEP_MAX_MS = 60000;
   let stampSpell = null;   // { at, n, entries } while a stamp did not land
   const stampTries = new Map();   // cid → put-backs in this spell
-  const stampSpellOpen = () => !!stampSpell && (!!parkFailing || !!SW().pending(retryFile));
+  const stampSpellOpen = () => (!!stampSpell && (!!parkFailing || !!SW().pending(retryFile))) || spellStuck(retryFile) || slowLeft(retryFile) > 0;   // B-574d: …or a door's wait ran out on the park and that write has not landed since, or two waits in a row ran out inside the floor
   function stampNotLanded(cid, entries, what) {
     if (!stampSpell) {
       stampSpell = { at: clock.now(), n: 0, entries: new Set() };
@@ -2271,8 +2315,9 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
     if (!stampSpell) return;
     const sp = stampSpell; stampSpell = null; stampTries.clear();
     const back = [...sp.entries].filter((e) => e && retry[e.cid] && retry[e.cid].includes(e) && !e.inflight);
-    for (const e of back) e.nextAt = clock.now();
-    log(`[deliver] the retry park is on disk again: ${sp.n} post${sp.n === 1 ? ' was' : 's were'} put back in this spell (${Math.round((clock.now() - sp.at) / 1000)} s) — ${back.length ? 'they go now' : 'none waits'}`);
+    const rest = slowLeft(retryFile);   // B-574d: a disk that lands each write too late: the floor's end, never the next landing
+    for (const e of back) e.nextAt = clock.now() + rest;
+    log(`[deliver] the retry park is on disk again: ${sp.n} post${sp.n === 1 ? ' was' : 's were'} put back in this spell (${Math.round((clock.now() - sp.at) / 1000)} s) — ${!back.length ? 'none waits' : rest ? `they go in ${Math.ceil(rest / 1000)} s (this storage lands the park later than a post waits for it, twice in a row)` : 'they go now'}`);
     if (back.length) { handRetry(); scheduleRetry(); }
   }
   function rescheduleMany(entries, at, why) {
@@ -2302,7 +2347,7 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
     if (retryHeld) { const n = Object.values(retry).reduce((a, q) => a + (Array.isArray(q) ? q.length : 0), 0); if (n) log(`[deliver] the retry park stops HELD (data/msg-retry.json could not be read): ${n} deliver${n === 1 ? 'y' : 'ies'} parked during the hold lived in memory only and ${n === 1 ? 'is' : 'are'} not written — the file is kept as it is`); }
     // U4: THE STOP's WRITE IS ONE WRITE (r5235 should) — what the store writer still owes of the park, flushed on its answer lane now; a
     // last write that does not land is said by name (r5164 (2)): what memory alone held is lost with this stop
-    if (!retryHeld && SW().pending(retryFile) && !writeRetryNow('msg-retry.json: the stop')) { const n = parkedCount(retry); log(`[deliver] the retry park stops NOT on disk: its last write did not land — ${n} parked entr${n === 1 ? 'y' : 'ies'} held in memory only ${n === 1 ? 'is' : 'are'} lost with this stop`); }
+    if (!retryHeld && SW().pending(retryFile) && !writeRetryNow('msg-retry.json: the stop', { budgetMs: null })) { const n = parkedCount(retry); log(`[deliver] the retry park stops NOT on disk: its last write did not land — ${n} parked entr${n === 1 ? 'y' : 'ies'} held in memory only ${n === 1 ? 'is' : 'are'} lost with this stop`); }
     if (parkTimer) { clock.clearTimeout(parkTimer); parkTimer = null; }
   }
   function retryInFlightCount() { return retryInFlight.size; }
@@ -2341,13 +2386,21 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
     return mine;
   }
   /** a hand-over CLAIMS parked entries like stash entries (the `ho` stamp on disk): the park skips them until released */
-  function claimRetry(cid, entries, id = null) {
+  // B-574d SET TWO (主开发 r15056, point 5): `handed` = the caller waits OFF the loop for this claim (a hand-over, before its post) — the write is
+  // handed, never flushed, and the release carries `onDisk({timeoutMs})`: is THIS claim on disk? Its own landing, not the park's newest state (a
+  // later change still on its way takes nothing back). The park HELD unread: true — its entries live in memory only, no later start can post
+  // one from the file. Without it (a typing turn's claim: its answer cannot wait) the short bounded flush, as every door that answers at once
+  function claimRetry(cid, entries, id = null, { handed = false } = {}) {
     const tag = id ? String(id) : 'ho';
     const mine = [];
     for (const x of (Array.isArray(entries) ? entries : [])) { const e = x && x._retry ? x._retry : x; if (e && !e.inflight && retry[cid] && retry[cid].includes(e)) { e.ho = tag; mine.push(e); } }   // never one in flight (verify r1)
-    if (mine.length) writeRetryNow('msg-retry.json: a hand-over\'s claim');   // B-574d U4: a claim is a stamp before the hand-over's post (as R4's three) — it waits on the answer lane; its release is handed
-    let released = false;
-    return () => { if (released) return; released = true; let n = 0; for (const e of mine) if (e.ho === tag) { delete e.ho; n++; } if (n) { handRetry(); scheduleRetry(); } };
+    let released = false, onDisk = true, landing = null;
+    if (mine.length && !handed) writeRetryNow('msg-retry.json: a typing turn\'s claim');   // B-574d U4: a claim is a stamp before the act it speaks for (as R4's three); its release is handed
+    else if (mine.length && handRetry()) { onDisk = false; landing = SW().afterLanding(retryFile, () => { onDisk = true; }, { what: 'a hand-over\'s claim of parked entries', timeoutMs: null }); }
+    const release = () => { if (released) return; released = true; let n = 0; for (const e of mine) if (e.ho === tag) { delete e.ho; n++; } if (n) { handRetry(); scheduleRetry(); } };
+    release.onDisk = ({ timeoutMs = 3000 } = {}) => (onDisk ? Promise.resolve(true) : Promise.race([landing, SW().durable(retryFile, { timeoutMs })]).then(() => onDisk, () => onDisk));
+    release.failing = () => !!parkFailing;   // a claim not on disk is said as failed or as late, whichever it is
+    return release;
   }
   scheduleRetry();
   // THE ARMED HAND-OVER (R3): a prompt's injection could not carry the waiting notices under the inline cap (the
@@ -3297,7 +3350,7 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
     stashTornActed: (cid) => tornActed.has(cid),
     onStashLift: (fn) => { if (typeof fn !== 'function') return () => { }; liftListeners.add(fn); return () => liftListeners.delete(fn); },
     // r3988 (A): the stash's own word that an entry is IN THE FILE (the last write that landed held it), and who hears a write land after none did
-    stashOnDisk, whenStashLanded, whenStashOnDisk, whenRetryOnDisk, onStashLanded: (fn) => { if (typeof fn !== 'function') return () => { }; landListeners.add(fn); return () => landListeners.delete(fn); }, capUnclaimed, redactStash, registerRedactor, registerStashJudge,   // stashEntries: the SAME objects; claimStash / claimedCount: the hand-over's claim (a full drain leaves a claimed entry in place; the `ho` stamp is on disk); restoreStash / restoreFrame: a frame that came back is its original entries
+    stashOnDisk, whenStashLanded, whenStashOnDisk, whenRetryOnDisk, clearLanding, onStashLanded: (fn) => { if (typeof fn !== 'function') return () => { }; landListeners.add(fn); return () => landListeners.delete(fn); }, capUnclaimed, redactStash, registerRedactor, registerStashJudge,   // stashEntries: the SAME objects; claimStash / claimedCount: the hand-over's claim (a full drain leaves a claimed entry in place; the `ho` stamp is on disk); restoreStash / restoreFrame: a frame that came back is its original entries
     registerStashGate,   // verify r3 (lane channel-threads): a producer re-asks, at every read, whether an entry's `about` still reaches its conversation
     settleRpcDelivery,   // the wrapper's own peer_message_result settles a predicted-free steer
     // lane queued-is-not-woke (law 1): the wrapper's queue and turn edges, and a queued frame handed back — read off its records

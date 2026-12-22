@@ -12,7 +12,7 @@ const require = createRequire(import.meta.url);
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 
 // 主开发 r10614 / r10615 — THE MANUAL CLOCK NEVER RUNS PAST THE PARK's WRITE IN FLIGHT. A post whose claim stamp did not land within
-// its own budget (STAMP_BUDGET_MS, 500 ms) is put back, never posted, and the writer's LANDING sends it at the same instant (主开发 r9100 (a)
+// its own budget (AT_ONCE_MS, 500 ms) is put back, never posted, and the writer's LANDING sends it at the same instant (主开发 r9100 (a)
 // / r9153). Twice in one hour on machine 1 (b1ed254a0-20261209071020-both, leg (d); d43379c2a-20261209070931-both, S31) the park's
 // writes took 3 to 10 s, and the rigs' manual clock leapt past a stamp still in flight: the ladder shifted, and S31's turn end
 // handed over what the park's own timer had put back. So, after each fired timer, WHILE the park's write is at the writer: its

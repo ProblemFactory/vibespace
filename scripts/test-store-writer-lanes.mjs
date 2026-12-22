@@ -6,7 +6,7 @@
 // failures, (h) unit 1 on the pieces road, (i) the producer census, (j) a post that throws mid-pieces at the exit, (k) a detached
 // handed buffer, (l) a buffer spanning pieces, (m) the exit's rank-0 pass and a parked job, (n) both isolates in the memory
 // census, (p) the own numbers of an own-only store's file across the lanes, (q) THE ANSWER LANE (主开发 r7888: a synchronous flush never
-// waits on a write of another class; its size bound; (q2) r8104: never behind another store's HUNG write — its thread sidelined; (q3) r8158: the writer's own outcome for a write held past its bound) — each with its RED where one exists. Split out of test-store-writer-r4 (its fast seconds).
+// waits on a write of another class; its size bound; (q2) r8104: never behind another store's HUNG write — its thread sidelined; (q9) nor what is only HANDED, by the writer's own clock; (q3) r8158: the writer's own outcome for a write held past its bound) — each with its RED where one exists. Split out of test-store-writer-r4 (its fast seconds).
 // Run: node scripts/test-store-writer-lanes.mjs
 import fs from 'node:fs';
 import path from 'node:path';
@@ -671,6 +671,44 @@ parentPort.on('message', (m) => {
     let bigHung = null; try { bigHung = JSON.parse(sbq.hungDisk || 'null'); } catch { }
     ok(sbq.settled && sbq.left.length === 0 && sbq.stashEnded && !sbq.hungEnded && sbq.said === 1 && sbq.hungBegunWhileHeld === 1 && !!bigHung && bigHung.hung === 2 && (sbq.hungDisk || '').length > 1024 * 1024 && sbq.order === 'begin end begin end',
       `⑫ (q2) r11404 E2 THE DOOR BEHIND A MEGABYTE WRITE (a placed clock): another answering store's write of ${((sbq.hungDisk || '').length / 1048576).toFixed(1)} MB held on the answer lane — the stash's flush, its clock placed past the sideline's second, landed on a fresh thread while the megabyte write still stood held (said ${sbq.said}); released, the megabyte write landed after it by itself (its newer state, ${sbq.order})`, { ...sbq, hungDisk: (sbq.hungDisk || '').slice(0, 40) });
+    // (q9) B-574d SET TWO — WHAT IS ONLY HANDED WAITS BEHIND A HUNG WRITE NO LONGER: no door flushes, the writer's own clock (watchHung) meets the
+    // held job past the sideline's second (the placed clock, as (q2)) and moves it aside for the act behind it. A store merely PACED behind it
+    // moves nothing. RED (no such clock): the handed write is not begun for as long as the other hangs. `owed`: a THIRD answering store stands in its
+    // failure backoff (its fifth failure: sixteen seconds) when the write hangs — the look armed for it moves forward for the act that is due
+    // now. RED (a look once armed stays): the handed write waits for that store's turn. And a flush that NAMES the hung store, its write on the
+    // sidelined thread and nothing newer owed, names it NOT on disk. RED: an empty «left», read as written
+    const handedScene = async (SWx, tag, { urgent = true, turns = 40, owed = false } = {}) => {
+      const dir = scene(`q9-${tag}`, { hold: 'whole', holdName: 'hung.json', holdTurns: 2000 }), hung = path.join(dir, 'hung.json'), stash = path.join(dir, 'msg-stash.json'), said = [];
+      let T = 0; const w = SWx.create({ log: { warn: (l) => said.push(String(l)), log: () => { }, error: () => { } }, workerPath: STAND, now: () => T });
+      try {
+        let fails = 0;
+        if (owed) for (let k = 1; k <= 5; k++) { T += 60000; w.dirty(path.join(dir, 'owed.json'), { name: 'owed.write', produce: () => { fails++; throw new Error('a placed failure'); }, debounceMs: 0, urgent: true, answers: true }); await until(() => fails >= k, `the third store's failure ${k}`); }
+        const T1 = T;
+        w.dirty(hung, { name: 'hung.write', produce: () => '{"hung":1}', debounceMs: 0, urgent: true, answers: true });
+        await until(() => fs.existsSync(path.join(dir, 'held')), 'the answering store\'s write held by its storage');
+        T = T1 + 1500;   // PLACED: 1.5 s past the held job's start, frozen
+        w.dirty(stash, { name: 'msg-stash.write', produce: () => '{"handed":1}', debounceMs: 0, urgent, answers: true });
+        const ended = (n) => evs(dir).some((e) => e.ev === 'end' && e.name === n);
+        if (turns) await timerTurns(turns); else await until(() => ended('msg-stash.json'), 'the handed write on a fresh thread');
+        const out = { stashEnded: ended('msg-stash.json'), stashBegun: evs(dir).some((e) => e.ev === 'begin' && e.name === 'msg-stash.json'), hungEnded: ended('hung.json'), said: said.filter((l) => /hung\.write's write has been in flight/.test(l)).length, fails };
+        out.named = (w.flushSync([hung], { budgetMs: 1, waitedBy: 'the suite' }).left || []).map((x) => `${x.name}: ${x.why}`); out.hungStill = !evs(dir).some((e) => e.ev === 'end' && e.name === 'hung.json');
+        fs.writeFileSync(path.join(dir, 'release'), '1');
+        out.settled = await until(() => !w.pending(hung) && !w.pending(stash), 'both answered after the release', 8000).then(() => true, () => false);
+        out.disk = [hung, stash].every((f) => fs.existsSync(f));
+        return out;
+      } finally { try { w.stop(); } catch { } }
+    };
+    const NO_WATCH = M12.load('src/store-writer.js', anchored(srcW, '    watchHung(LS);', '    void 0;', 'the writer\'s own clock moves nothing aside'), 'no-watch');
+    const STAYS = M12.load('src/store-writer.js', anchored(srcW, '    if (hungTimer && hungAt <= old) return;', '    if (hungTimer) return;', 'a look once armed stays'), 'look-stays');
+    const UNNAMED = M12.load('src/store-writer.js', anchored(srcW, '    if (names && !exiting) for (const f of names) { const side = sideOf(f),', '    if (false) for (const f of names) { const side = sideOf(f),', 'a sidelined store named by nobody'), 'unnamed');
+    const [c1q, c0q, cpq, cwq, csq, cnq] = await Promise.all([handedScene(SW, 'handed', { turns: 0 }), handedScene(NO_WATCH, 'handed-red'), handedScene(SW, 'handed-paced', { urgent: false }), handedScene(SW, 'handed-owed', { turns: 0, owed: true }), handedScene(STAYS, 'handed-owed-red', { owed: true }), handedScene(UNNAMED, 'handed-unnamed', { turns: 0 })]);
+    ok(c1q.stashEnded && !c1q.hungEnded && c1q.said === 1 && c1q.settled && c1q.disk, `⑫ (q9) WHAT IS ONLY HANDED (a placed clock, no flush asked): its write landed on a fresh thread while hung.json's still stood (said ${c1q.said}); released, both on disk`, c1q);
+    ok(!c0q.stashBegun && !c0q.hungEnded && c0q.said === 0 && c0q.settled, `⑫ (q9) RED (no such clock): the handed write was not begun while the other hung, and landed only after it`, c0q);
+    ok(!cpq.stashBegun && cpq.said === 0 && cpq.settled, `⑫ (q9) a PACED write behind it moves nothing aside (said ${cpq.said})`, cpq);
+    ok(cwq.fails === 5 && cwq.stashEnded && !cwq.hungEnded && cwq.said === 1 && cwq.settled, `⑫ (q9) a THIRD store in its failure backoff (${cwq.fails} failures) when the write hung: the look moved forward for the act due now, its write landed while hung.json's still stood`, cwq);
+    ok(csq.fails === 5 && !csq.stashBegun && !csq.hungEnded && csq.said === 0, `⑫ (q9) RED (a look once armed stays): the handed write was not begun — it waits for the third store's turn`, csq);
+    ok(c1q.hungStill && c1q.named.length === 1 && /^hung\.write: its write is still held by the storage .*sidelined thread/.test(c1q.named[0]), `⑫ (q9) a flush that NAMES the store on the sidelined thread, nothing newer owed: left, by name (${c1q.named.join()})`, c1q);
+    ok(cnq.hungStill && cnq.named.length === 0, `⑫ (q9) RED (named by nobody): an empty «left» while its write still hangs — read as written`, cnq);
     // (q8) 主开发 r11404 E1 — THE EXIT WRITES A STORE's NEWEST STATE EVEN WHERE AN OLDER JOB OF IT STANDS ON A SIDELINED THREAD. An answering
     // store's write HELD (the stand-in: until trigger.json is on disk — a store the exit itself writes, so the hold ends INSIDE the exit, by a
     // fact); a door's flush sidelines it (a placed clock); the store changed again; then the exit: the file holds the NEWEST bytes, nothing of it

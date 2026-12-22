@@ -7639,6 +7639,7 @@ export default {
   "Not handed over — the limit for turns nobody typed is reached; the notices keep waiting for the next turn": "没有交出去——无人输入的轮次已到上限; 这些通知继续等待下一轮",
   "Not handed over — the agent could not be reached; the notices keep waiting for its next turn": "没有交出去——联系不上这个 agent; 这些通知继续等它的下一轮",
   "Not handed over — the server is restarting; the notices keep waiting for the agent’s next turn": "没有交出去——服务器正在重启; 这些通知继续等这个 agent 的下一轮",
+  "Not handed over — VibeSpace could not save the hand-over to disk in time, so nothing was sent; the notices keep waiting": "没有交出去——VibeSpace 没能及时把这次交付保存到磁盘，所以什么都没有发出；这些通知继续等着",
   "Nothing is waiting any more": "已经没有在等的通知了",
   "Hand-over failed: {why}": "交出失败: {why}",
   "A hand-over for this agent is already in progress": "这个 agent 的一次交出正在进行中",

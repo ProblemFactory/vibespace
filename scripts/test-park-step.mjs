@@ -418,7 +418,7 @@ console.log('\n§5 the door census: every engine door is a table event, every ev
     ['the boot: a hand-over\'s claim', CDS, /if \(e\.ho\) \{ notes\.push\(/, ['boot-ho']],
     ['the clock repair', CDS, /function repairClock\(\) \{/, ['clock-backward']],
     ['the redactor\'s park walk', CDS, /if \(e\.inflight\) \{ e\.clearedInFlight = true; log\(/, ['clear-single', 'clear-batch']],
-    ['the hand-over\'s claim', CDS, /function claimRetry\(cid, entries, id = null\) \{/, ['handover-claim']],
+    ['the hand-over\'s claim', CDS, /function claimRetry\(cid, entries, id = null, \{ handed = false \} = \{\}\) \{/, ['handover-claim']],
     ['the take (a prompt\'s drain, a hand-over\'s landing)', CDS, /function retryTake\(cid, entries, \{ via = 'hand-over', lane = null \} = \{\}\) \{/, ['prompt-take', 'post-ok']],
   ];
   const claimed = new Set();

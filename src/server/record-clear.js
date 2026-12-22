@@ -31,7 +31,7 @@ const RC = require('../record-clear.js');
 
 const MAX_ITEMS = RC.MAX_ITEMS; // ONE number: the PURE module's (a client chunks a bigger batch by it)
 
-function create({ tasks = null, userTodos = null, sessionStatus = null, getJobs = () => null, getGroups = () => null, getChannels = () => null, getHandover = () => null, log = (...a) => console.log(...a), now = () => Date.now() } = {}) {
+function create({ tasks = null, userTodos = null, sessionStatus = null, getJobs = () => null, getGroups = () => null, getChannels = () => null, getHandover = () => null, getDeliver = () => null, log = (...a) => console.log(...a), now = () => Date.now() } = {}) {
   const byOf = (caller) => (caller && caller.role === 'owner' ? 'owner' : String((caller && caller.by) || 'agent'));
   const sayCleared = (kind, container, ids, by) => {   // the clear's journal line (B-ae8c: named for what it does; every value a code or an id)
     if (!ids.length) return;
@@ -65,16 +65,18 @@ function create({ tasks = null, userTodos = null, sessionStatus = null, getJobs 
     const rides = touched.rides || [];   // B-574d S-small: the For-you list's and the status history's own clears — each heard ONCE
     // B-574d (主开发 r15056): THE MEMORY OF DELIVERED HAND-OVERS holds a copy of held words for a day, and its write is handed — a job's or a
     // group message's clear (`touched.memory`: one that cleared something, or cleared it again) waits for that file too while a clear made there is not on disk
-    const view = touched.memory && getHandover ? getHandover() : null, memory = view && typeof view.clearLanding === 'function' ? view.clearLanding() : null;
-    if (!stores.length && !rides.length && !memory) { done(true); return; }
-    let n = stores.length + rides.length + (memory ? 1 : 0); const left = [];
+    // B-574d SET TWO (r15056, point 8): and for THE MESSAGES WAITING FOR CONVERSATIONS (the list and the retry park, one word) — the loop waited for them before, and a miss was silent
+    const copies = !touched.memory ? [] : [[getHandover, 'the memory of delivered hand-overs'], [getDeliver, 'the messages waiting for conversations']]
+      .map(([get, words]) => { const o = get ? get() : null; return [o && typeof o.clearLanding === 'function' ? o.clearLanding() : null, words]; }).filter(([wait]) => wait);
+    if (!stores.length && !rides.length && !copies.length) { done(true); return; }
+    let n = stores.length + rides.length + copies.length; const left = [];
     const one = (ok, words) => {
       if (!ok && !left.includes(words)) left.push(words);
       if (--n) return;
       if (left.length) log(`[clear] cleared in memory, ${left.join(' and ')} not on disk yet — written when the storage answers (the store writer retries its writes; the jobs' drained history refused to a read is read again), or clear it again`);   // 主开发 r9667 (2): what is said is what runs
       done(!left.length);
     };
-    if (memory) memory((ok) => one(ok, 'the memory of delivered hand-overs'));
+    for (const [wait, words] of copies) wait((ok) => one(ok, words));
     for (const ride of rides) ride.on((ok) => one(ok, ride.words));
     for (const [name, st] of stores) {
       st.persisted((ok) => {

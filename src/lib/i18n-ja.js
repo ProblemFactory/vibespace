@@ -7638,6 +7638,7 @@ export default {
   "Not handed over — the limit for turns nobody typed is reached; the notices keep waiting for the next turn": "渡せませんでした — 誰も入力していないターンの上限に達しています。通知は次のターンを待ち続けます",
   "Not handed over — the agent could not be reached; the notices keep waiting for its next turn": "渡せませんでした — エージェントに届きませんでした。通知は次のターンまで待ちます",
   "Not handed over — the server is restarting; the notices keep waiting for the agent’s next turn": "渡せませんでした — サーバーを再起動中です。通知はエージェントの次のターンまで待ちます",
+  "Not handed over — VibeSpace could not save the hand-over to disk in time, so nothing was sent; the notices keep waiting": "渡せませんでした — VibeSpace がこの受け渡しを時間内にディスクに保存できなかったため、何も送っていません。通知は引き続き待っています",
   "Nothing is waiting any more": "待っている通知はもうありません",
   "Hand-over failed: {why}": "渡せませんでした: {why}",
   "A hand-over for this agent is already in progress": "このエージェントへの引き渡しはすでに進行中です",

@@ -74,7 +74,8 @@ const ANSWERING = new Set(['msg-stash.write', 'jobs-notifs.write', 'jobs.write',
   'window-targets.write', 'desktop-apps.write', 'desktop-apps-hosts.write', 'device-alerts.write', 'feedback-outbox.write', 'session-status.write', 'session-meta.write',
   'turn-carry-outstanding.write', 'user-todos.write']);
 /** 主开发 r8104 (U3b's find): A HUNG WRITE OF ANOTHER STORE NEVER HOLDS AN ANSWERING DOOR — on the answer lane, a door that meets another
- *  store's job in flight for SIDELINE_AFTER_MS or more SIDELINES that thread (see sidelineFor); at most SIDELINE_MAX a lane at once */
+ *  store's job in flight for SIDELINE_AFTER_MS or more SIDELINES that thread (see sidelineFor), and the writer's own clock does it for an act
+ *  nobody waits on that long (watchHung); at most SIDELINE_MAX a lane at once */
 const SIDELINE_AFTER_MS = 1000, SIDELINE_MAX = 2;
 const EXIT_ROUNDS = 4;          // round 6's amend: the exit's last pass writes what its own writes' callbacks dirtied, at most 4 more rounds   // the writer's thread restarted at most 3 times an hour, then the main thread — said
 
@@ -234,6 +235,31 @@ function create({ log = console, now = mono, record = null, graceMs: graceIn = n
     const file = f.name, s = stores.get(file);
     say(`[store-write] ${storeWordOf(s, file)}'s write has been in flight ${((now() - f.startedAt) / 1000).toFixed(1)} s — the ${threadWord(l)} goes on with a fresh thread; that write keeps its own, its store waits for its answer`);
     return true;
+  }
+  /** B-574d SET TWO (lane lg-store-writes) — THE CLOCK SIDELINES TOO. sidelineFor needs a door that waits up to SIDELINE_AFTER_MS: the delivery's
+   *  doors wait half a second at most, and what is only HANDED (a drain, a claim, a door inside its spell) flushes nothing — each stood
+   *  behind another store's hung write for as long as the kernel held it. So the lane's job in flight is looked at when it is
+   *  SIDELINE_AFTER_MS old: an act of another store due by then (or one a flush made and could not post) sidelines it, by the same rule and
+   *  limits. Armed only for a job `sideline` would take: with both sidelines taken a sideline's own end schedules again. An act due sooner
+   *  than the one it was armed for (a store in its backoff waits up to a minute) moves the look forward */
+  let hungTimer = null, hungAt = 0;
+  const behindDue = (l) => { const at = dueRows(l).filter((r) => r.urgent || (stores.get(r.name) || {}).droppedRoad).map((r) => r.due); if (l.parked.length) at.push(-Infinity); return at.length ? Math.min(...at) : null; };
+  function watchHung(l) {
+    const f = l.inflight;
+    if (!f || f.unlink || !l.worker || l.feed || (l.sidelined || []).length >= SIDELINE_MAX) return;
+    const old = f.startedAt + SIDELINE_AFTER_MS;
+    if (hungTimer && hungAt <= old) return;   // no act can move it earlier
+    const due = behindDue(l); if (due === null) return;
+    const at = Math.max(old, due);
+    if (hungTimer) { if (hungAt <= at) return; clearTimeout(hungTimer); }
+    hungAt = at;
+    hungTimer = setTimeout(() => {
+      hungTimer = null;
+      if (stopped || exiting) return;
+      if (l.inflight === f && l.S && Atomics.load(l.S, 1) < l.posted && now() - f.startedAt >= SIDELINE_AFTER_MS) { const d = behindDue(l); if (d !== null && d <= now()) sideline(l); }
+      schedule();
+    }, Math.max(1, at - now()));
+    hungTimer.unref?.();
   }
   function sideAnswer(l, side, m) {
     if (m && m.ev === 'written' && m.own && m.file) { const s = stores.get(m.file); if (s) s.own = m.own; }
@@ -614,6 +640,7 @@ function create({ log = console, now = mono, record = null, graceMs: graceIn = n
   function schedule() {
     if (stopped || exiting) return;
     if (removals.length) runRemovals();   // B-574d FEATURE TWO: a removal whose stores have landed goes when its lane is free
+    watchHung(LS);   // B-574d SET TWO: an act behind another answering store's hung write waits at most the sideline's second
     const free = LANES.filter((l) => !l.inflight);
     if (free.some((l) => l.parked.length)) { if (timer) clearTimeout(timer); timerAt = now(); timer = setTimeout(tick, 0); timer.unref?.(); return; }   // a job made and waiting for a lane now free
     const rows = free.flatMap((l) => dueRows(l));
@@ -1118,6 +1145,8 @@ function create({ log = console, now = mono, record = null, graceMs: graceIn = n
     }
     const tried = new Set();
     for (const s of P.exitOrder([...stores.values()].filter(want))) { tried.add(s.file); writeOne(s); }   // what cannot be re-derived first
+    // B-574d SET TWO: a file asked BY NAME whose last write hangs on a sidelined thread, nothing newer owed: not on disk, and never read as such
+    if (names && !exiting) for (const f of names) { const side = sideOf(f), s1 = side && !side.inflight.unlink ? stores.get(f) : null; if (s1 && !left.some((x) => x.file === f)) left.push({ name: s1.name, file: f, why: `its write is still held by the storage (${((now() - side.inflight.startedAt) / 1000).toFixed(1)} s, on a sidelined thread)`, sidelined: true }); }
     // r8169 (1) / r8176 (1): at the EXIT, every sidelined job is settled through its own cells — LAST, after the parked and dirty stores (a job
     // sidelined on a storage that never returns never holds a healthy store's exit write; the fence already keeps its own file out of them),
     // and by the pass's own list (`only`: the rank-0 pass waits only for its own) — its store's last change, whose door said «saved, it

@@ -74,17 +74,17 @@ const PERSON = { stopReason: 'ended', stoppedAt: T0 - 60e3, endedBy: { kind: 'pe
 const AGENT = { stopReason: 'ended', stoppedAt: T0 - 60e3, endedBy: { kind: 'agent', by: 'agent:c0', name: 'coordinator' } };
 let seq = 0;
 
-// 主开发 r11759 — THE RIG's OWN STAMP BUDGET (lane lg-store-writes): the product's three stamp doors wait at most STAMP_BUDGET_MS for the
+// 主开发 r11759 — THE RIG's OWN STAMP BUDGET (lane lg-store-writes): the product's three stamp doors wait at most AT_ONCE_MS for the
 // park's landing (src/server/conversation-deliver.js, r9181 — untouched here). On a loaded test machine the real writer's write of the park
 // crossed it (section ①, red on the .443 candidate at loads 44 and 62) and a scene that reads a stamp that LANDS read a put-back instead.
 // Every rig without a writer of its own hands its deliverer the real writer through THIS seam: a budgeted flush of the park alone (a
 // stamp) is given RIG_STAMP_BUDGET_MS (at least what it asked); every other call is the real writer's, unchanged. The scenes read the
 // road, never the disk's speed; a stamp that misses is PLACED (heldPark, sections ㉖ to ㉘). → {W, asked: each stamp's own budget}
 const RIG_STAMP_BUDGET_MS = 10_000;
-const PRODUCT_STAMP_MS = Number((/\n  const STAMP_BUDGET_MS = (\d+);\n/.exec(DELIVER_SRC) || [])[1]);
+const PRODUCT_STAMP_MS = Number((/\n  const AT_ONCE_MS = (\d+), SPELL_FLOOR_MS = \d+;\n/.exec(DELIVER_SRC) || [])[1]);   // B-574d SET TWO: one number for every door that answers at once, the stamps too
 function stampBudgetWriter() {
   const real = require(path.join(REPO, 'src/store-writer.js')).storeWriter(), asked = [];
-  const isStamp = (names, o) => !!o && Number(o.budgetMs) > 0 && Array.isArray(names) && names.length === 1 && path.basename(String(names[0])) === 'msg-retry.json';
+  const isStamp = (names, o) => !!o && Number(o.budgetMs) > 0 && Array.isArray(names) && names.length === 1 && path.basename(String(names[0])) === 'msg-retry.json' && /stamp|posting mark/.test(String(o.waitedBy));   // a stamp by its own words: a door that parks names a bound of its own on the same file
   const W = new Proxy(real, {
     get(t, k) {
       if (k === 'flushSync') return (names, o) => { if (!isStamp(names, o)) return t.flushSync(names, o); asked.push(o.budgetMs); return t.flushSync(names, { ...o, budgetMs: Math.max(o.budgetMs, RIG_STAMP_BUDGET_MS) }); };
@@ -260,7 +260,7 @@ console.log('① a restart-ended conversation: the probe, then ONE resume, ONE f
   const ln = R.lines[0] && R.lines[0].line;
   ok(!!ln && ln.key === 'Resumed {when} to deliver: {what}' && ln.params.what === 'nightly report' && ln.at >= T0 && ln.at <= R.c.now && ln.rule === 'restart' && !ln.by, 'rule 3: the resumed session carries the line its window shows — what resumed it and when', R.lines);
   ok(Array.isArray(R.stampAsked) && R.stampAsked.length >= 1 && Number.isInteger(PRODUCT_STAMP_MS) && PRODUCT_STAMP_MS > 0 && R.stampAsked.every((b) => b === PRODUCT_STAMP_MS),
-    'r11759 the rig\'s own stamp budget: the posting mark asked the product\'s own budget (STAMP_BUDGET_MS, read from its source, untouched) and the rig\'s writer gave it RIG_STAMP_BUDGET_MS — the scene reads the road, never the disk\'s speed', { asked: R.stampAsked, product: PRODUCT_STAMP_MS });
+    'r11759 the rig\'s own stamp budget: the posting mark asked the product\'s own budget (AT_ONCE_MS, read from its source, untouched) and the rig\'s writer gave it RIG_STAMP_BUDGET_MS — the scene reads the road, never the disk\'s speed', { asked: R.stampAsked, product: PRODUCT_STAMP_MS });
 
   const Y = cidOf(2);
   const C = rig('cap', { kept: { [Y]: RESTART }, cap: 'the hour\'s 30 unattended turns on Personal are spent' });

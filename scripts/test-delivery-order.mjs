@@ -377,7 +377,7 @@ console.log('H4 an EARLIER hand-over\'s record names the original too (killed be
 // ── U3b (主开发 r7856 / r7888): THE DRAIN AND THE HAND-OVER PRESS LEAVE THE LOOP ─────────────────────────────────────────────
 // the U3b lines, word for word (the red copies plant the release's road back, their witness marked)
 const HAND_U3B = "    SW().dirty(stashFile, { name: 'msg-stash.write', produce: stashProduce, onWritten: stashWritten, mode: 0o600, rank: 0, urgent: true, answers: true, memory: true });   // memory: its producer keeps the refs of what it made — the owed() door never runs it\n    return true;";
-const CLAIM_WAIT_U3B = "      await claimLanded(cid, id, prep);   // U3b: off the loop, bounded — inside the try: a throw past it still releases the claims\n";
+const CLAIM_WAIT_U3B = "      const unsaved = await claimLanded(cid, id, prep);   // U3b: off the loop, bounded — inside the try: a throw past it still releases the claims\n      if (unsaved) return unsaved;   // B-574d SET TWO: a parked entry's claim not on disk — nothing is posted\n";
 const CLAIM_BOUND_U3B = "    try { ok = await d.whenStashOnDisk({ timeoutMs: claimLandMs }); } catch { ok = false; }";
 const LANDED_U3B = "    SW().afterLanding(stashFile, () => { setImmediate(() => { try { fn(false); } catch (err) { log('[deliver] a step waiting on the list\\'s landing threw:', err && err.message); } }); }, { what: 'a copy leaving its file at the list\\'s landing', timeoutMs: null });";
 const stashThree = (r, cid, tag) => { for (let i = 0; i < 3; i++) r.deliver.stashFor(cid, { source: 'agent', kind: 'peer', fromName: 'a made-up peer', text: `a made-up ${tag} ${i}` }); };

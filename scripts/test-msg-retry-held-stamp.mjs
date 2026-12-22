@@ -97,9 +97,9 @@ console.log('⑭ 主开发 r9153, A STALL MUST NOT MULTIPLY THE LOOP\'s WAITS: t
   }
   if (!REDS) console.log('    ⑭a, ⑭b, ⑭d RED CONTROLS (no spell, the landing starts nothing, a line a try): run by the heavy twin test-msg-retry-held-stamp-reds (B-7e49; moved by 主开发 r11130)');
   if (REDS) {
-  const ga = await run12(cut(DSRC, "  const stampSpellOpen = () => !!stampSpell && (!!parkFailing || !!SW().pending(retryFile));", "  const stampSpellOpen = () => false;", 'no spell: a flush a try', 'mr-stamp-flush-each'));
+  const ga = await run12(cut(DSRC, "  const stampSpellOpen = () => (!!stampSpell && (!!parkFailing || !!SW().pending(retryFile))) || spellStuck(retryFile) || slowLeft(retryFile) > 0;", "  const stampSpellOpen = () => false;", 'no spell: a flush a try', 'mr-stamp-flush-each'));
   if (ga.refused >= 1) ok(ga.flushes >= 12, `⑭a RED CONTROL (no spell: the bounded wait paid again at every try): ${ga.flushes} synchronous flushes of the park`, ga);
-  const gb = await run12(cut(DSRC, "    for (const e of back) e.nextAt = clock.now();\n", "", 'the landing starts nothing', 'mr-stamp-landing-idle'));
+  const gb = await run12(cut(DSRC, "    for (const e of back) e.nextAt = clock.now() + rest;\n", "", 'the landing starts nothing', 'mr-stamp-landing-idle'));
   if (gb.refused >= 1) ok(gb.after === 0, `⑭b RED CONTROL (the landing starts nothing: each frame waits its step): ${gb.after} posted within the millisecond`, gb);
   const gd = await run12(cut(DSRC, "    if (!stampSpell) {\n      stampSpell = { at: clock.now(), n: 0, entries: new Set() };\n", "    if (true) {\n      if (!stampSpell) stampSpell = { at: clock.now(), n: 0, entries: new Set() };\n", 'a line a try', 'mr-stamp-line-each'));
   if (gd.refused >= 1) ok(gd.opened >= 12, `⑭d RED CONTROL (a line a try): ${gd.opened} lines in one spell`, gd);
@@ -179,7 +179,7 @@ console.log('⑮ 主开发 r9181, THE STAMP\'s OWN BUDGET: the three stamp doors
     ok(g.flushes === 1, `⑮ the count of synchronous flushes of the park stays ONE a spell (${g.flushes}): the second conversation's post put back with no wait`, g);
     ok(g.landed === true && g.after === 2, `⑮ at the landing the frames go at once: ${g.after} of 2 posted within one millisecond of the deliverer's clock`, g);
   }
-  const gx = await runSlow(cut(DSRC, "  const STAMP_FLUSH = { budgetMs: STAMP_BUDGET_MS };", "  const STAMP_FLUSH = {};", 'the default bound', 'mr-stamp-default-bound'));
+  const gx = await runSlow(cut(DSRC, "  const STAMP_FLUSH = { budgetMs: AT_ONCE_MS, stamp: true };", "  const STAMP_FLUSH = { budgetMs: null, stamp: true };", 'the default bound', 'mr-stamp-default-bound'));
   if (gx.applied.includes('hold')) ok(!!gx.first && !gx.first.left && gx.before >= 1, `⑮ RED CONTROL (the default bound): the stamp's wait runs until the held write lands — the park landed inside the flush (${gx.first && gx.first.ms} ms of the writer's clock, read) — and the post goes late, inside it (${gx.before} posted)`, gx);
   else ok(false, `⑮ RED CONTROL NOT FORMED: the placed hold was never applied (${JSON.stringify(gx)})`, gx);
 }

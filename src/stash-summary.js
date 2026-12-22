@@ -343,6 +343,7 @@ function handOverRefusalWords(r, t, { now = Date.now(), locale = undefined, time
   if (code === 'unreachable') return { text: t('Not handed over — the agent could not be reached; the notices keep waiting for its next turn'), door: null };
   if (code === 'in_flight') return { text: t('A hand-over for this agent is already in progress'), door: null };
   if (code === 'held_for_next_turn') return { text: t('Not handed over — this agent’s process predates mid-turn notifications; the notices ride its next prompt (restart the session to receive them mid-turn)'), door: null };
+  if (code === 'claim_not_saved') return { text: t('Not handed over — VibeSpace could not save the hand-over to disk in time, so nothing was sent; the notices keep waiting'), door: null };   // B-574d SET TWO: a notice still being retried would be posted again, billed, after a crash
   if (code === 'nothing_waiting') return { text: t('Nothing is waiting any more'), door: null };
   if (code === 'restarting') return { text: t('Not handed over — the server is restarting; the notices keep waiting for the agent’s next turn'), door: null };   // verify r3: the door shut before the shutdown's wait
   if (code === 'no_session') return { text: t('That agent session is no longer running'), door: null };
