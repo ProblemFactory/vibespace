@@ -716,6 +716,7 @@ console.log('§14 the settings\' faces: the server reads schema keys only, the d
     'src/usage-routes.js: setting(CLAUDE_READS_ROW)': [1, "the Claude descriptor's own reads row (src/harnesses/claude-quota.js readsRow — the panel door's fence, B-5279)"],
     'src/server/window-targets-engine.js: readSetting(k)': [1, "the window engine's one helper setting(k, d, safe) hands its key to the memo's read (B-50e7: the takeover's clock and the desktop switch, the last value known while the settings are held)"],
     "src/server/window-targets-engine.js: serverSetting(Symbol.for('vibespace.settings-held'))": [1, "no key: the settings hold's marker (B-50e7)"],
+    "src/ws-create.js: serverSetting(Symbol.for('vibespace.settings-held'))": [1, "no key: the settings hold's marker (主开发 r15143: a new Antigravity start under held settings takes the strict mode's word)"],
     'server.js: serverSetting(...a)': [8, "the reader handed to a module as a dependency (a pass-through: the module's own reads are walked by name)"],
     'server.js: serverSetting(k)': [7, 'the reader handed to a module as a dependency (a pass-through) — the seventh (B-460d\'s follow, block line 294): cli-env\'s create, so the OpenCode serve\'s start reads the person\'s agents.lowerCpuPriority through the one reader'],
   });
