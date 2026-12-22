@@ -356,6 +356,7 @@ async function wrapped(o, run, script, args, judge, own = null) {   // own (主�
   const rows = [...ownBefore, { name: `the ${script} writes`, verdict: act.code === 0 ? A.AS_EXPECTED : A.DIFFERS, words: A.wordsOf((act.out.trim().split('\n').reverse().find((l) => /^(STAGED|OPEN|CLOSED|STOPPED|NOTHING WRITTEN|NOTHING STOOD|INTERRUPTED)/.test(l)) || `exit ${act.code}`), 300) }];
   if (stopSent && !act.signal && act.code !== 130) say(`INTERRUPTED (${stopSent}): the ${script} writes had ended when the stop came; what stands after them was not read`);
   if (stopSent || act.signal || act.code === 130) { if (own && !own.first) rows.push(...own.act()); append(o, rows); return 130; }
+  if (!stopSays) stopSays = `the ${script} writes ended (exit ${act.code}), but what stands after them was not judged and no section of it is in the report — run «close» with this report (${o.report}): it takes away what may stand`;
   if (act.code === 0 || (own && own.always)) rows.push(...(await judge()));   // the close: what stands is read however its command ended (1 where nothing stood), a stop apart
   if (own && !own.first) rows.push(...own.act());   // after the wrapped writes, whatever they did (the close's two removals: a half-done run still removes what the kit made)
   append(o, rows);

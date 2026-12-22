@@ -10,7 +10,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { childEnv, makeRun, waitUntilAsync, tick, PLAN_SHA_RE } from './runner.mjs';
+import { childEnv, makeRun, waitUntilAsync, tick, PLAN_SHA_RE, lastWords } from './runner.mjs';
 import { P, O, A, readFleet, readStanding, readHolders, targetPresence } from './facts.mjs';
 import { frame } from './command.mjs';
 
@@ -169,4 +169,4 @@ async function main() {
   if (back !== true) F.finish(1, `STOPPED: the target read back ${back === false ? 'absent' : 'not read'}`);
   F.finish(0, `OPEN for ${P.shown(o.id, 40)}: ${rows.length} release(s) in the record, the proofs passed, the service up, the target set — every press starts its own rebuild`);
 }
-main().catch((e) => { process.stdout.write(`STOPPED: ${String(e && e.message).slice(0, 200)}\n`); process.exit(1); });
+main().catch((e) => { lastWords(`STOPPED: ${String(e && e.message).slice(0, 200)}\n`); process.exit(1); });   // the output's reader may be gone: the error stream takes it then

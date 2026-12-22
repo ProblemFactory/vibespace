@@ -11,7 +11,7 @@
 //   --rekey <release> --chart <c> --url <origin>   a new seed for one release (a private file, by -f, held, nothing restarts);
 //                                  the record's row follows with the new public half when the record stands
 import crypto from 'node:crypto';
-import { childEnv, makeRun, makeScratch, waitUntilAsync, tick } from './runner.mjs';
+import { childEnv, makeRun, makeScratch, waitUntilAsync, tick, lastWords } from './runner.mjs';
 import { P, M, O, W, readFleet, readFacts, readPods, podWords } from './facts.mjs';
 import { frame } from './command.mjs';
 
@@ -57,7 +57,7 @@ async function main() {
   const one = o.release === null ? null : byName.get(o.release);
   if (o.release !== null && !one) F.finish(2, `${P.shown(o.release)}: not a release of ${P.shown(o.namespace)}`);
   const user = (f) => String(f.who || '');   // the release's user, read from its values (the chart names its pods by it)
-  const second = () => { if (!o.yes) F.finish(0, 'NOTHING WRITTEN: add --yes to run the WRITE acts above'); };
+  const second = (unread = 0) => { if (!o.yes) F.finish(unread ? 1 : 0, `NOTHING WRITTEN: add --yes to run the WRITE acts above${unread ? ` — ${unread} NOT READ` : ''}`); };   // the plan alone, too, ends 1 on what was not read
   /** what keeps a verb off one release before the verb's own question, in its own words: its revision, another chart, no Deployment, a fact nobody read → words | null */
   const keptOff = (f) => P.revisionWords(f.revisionStatus) || (f.noUser === true ? P.NO_USER : f.noDeployment === true ? 'no Deployment stands' : P.unreadOf(f).length ? `a fact unread: ${P.unreadOf(f).join(', ')}` : null);
   /** the owner's own release of one Deployment, read back from the live object; with a pod wait when asked */
@@ -130,7 +130,7 @@ async function main() {
     // a flag nobody read is no answer: the verb says how many it did not read and ends non-zero, whatever the others agreed
     const dark = words.filter((x) => /^unread$|not read$/.test(x.word)).length, bare = words.filter((x) => x.word === 'no Deployment stands').length, other = words.filter((x) => x.word === P.NO_USER).length;
     if (!agreed.length) F.finish(dark ? 1 : 0, `${dark ? 'NOTHING RELEASED' : 'NOTHING TO RELEASE'}: no flag agreed (${words.length - dark - bare - other} read${bare ? `, ${bare} with no Deployment` : ''}${other ? `, ${other} not of this chart` : ''}${dark ? `, ${dark} NOT READ` : ''})`);
-    second();
+    second(dark);
     const done = [];
     for (const { f } of agreed) { const w = await releaseOne(f, { waitPod: false }); F.out(`  ${P.shown(f.release)}: ${w}`); if (/^released/.test(w)) done.push(f.release); }
     F.finish(done.length === agreed.length && !dark ? 0 : 1, `RELEASED ${done.length} of ${agreed.length} agreed${dark ? `, ${dark} NOT READ` : ''}: ${done.map((n) => P.shown(n)).join(', ') || 'none'}; left alone: ${words.filter((x) => x.word !== 'agreed').map((x) => `${P.shown(x.f.release)} (${x.word})`).join(', ') || 'none'}`);
@@ -194,4 +194,4 @@ async function main() {
     F.finish(0, `REKEYED ${P.shown(one.release)}${inRecord ? ', its record row following' : ''}`);
   }
 }
-main().catch((e) => { process.stdout.write(`STOPPED: ${String(e && e.message).slice(0, 200)}\n`); process.exit(1); });
+main().catch((e) => { lastWords(`STOPPED: ${String(e && e.message).slice(0, 200)}\n`); process.exit(1); });   // the output's reader may be gone: the error stream takes it then

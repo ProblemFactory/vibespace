@@ -29,6 +29,7 @@ const TOKEN_RE = /eyJ[A-Za-z0-9_-]{6,}\.[A-Za-z0-9_-]{6,}\.[A-Za-z0-9_-]{6,}/g; 
  *  lookup, of «the connection to the server» and of a certificate; a dotted address, also spelt with dashes in a host's name; one of the longer form */
 const ADDRESS = '«an address»', HEX = '[0-9a-f]{1,4}', V6 = `(?:(?:${HEX}:){3,7}${HEX}|(?:${HEX}(?::${HEX})*)?::(?:${HEX}(?::${HEX})*)?)(?:%\\w+)?`;
 const HOSTS = [[/\b(https?:\/\/)[^\s/"'«]+/gi, `$1${ADDRESS}`], [/(certificate is valid for ).*?(, not )(?:«an address»|[^\s"']+)/g, `$1${ADDRESS}$2${ADDRESS}`],
+  [/(certificate is (?:not valid for any names, but wanted to match|valid for \d+ (?:names|IP SANs), but none matched) )(?:«an address»|[^\s"']+)/g, `$1${ADDRESS}`],
   [/(?<![\d.])\d{1,3}(?:\.\d{1,3}){3}(?![\d]|\.\d)/g, ADDRESS], [/\b[a-z][a-z0-9]*-\d{1,3}(?:-\d{1,3}){3}(?!\d)[\w.-]*/gi, ADDRESS],
   [new RegExp(`\\[${V6}\\]|(?<![\\w:])${V6}(?!\\w|:\\w)`, 'gi'), ADDRESS], [/((?:^|: )lookup |connection to the server )[^\s:"«]+/gi, `$1${ADDRESS}`]];
 const noAddress = (t) => HOSTS.reduce((s, [re, to]) => s.replace(re, to), t);
@@ -109,6 +110,8 @@ function pairRow({ prover, held }) {
   const two = [prover, held], gone = two.filter((f) => f.noDeployment === true), dark = two.filter((f) => f.noDeployment !== true && typeof f.paused !== 'boolean'), named = (l) => l.map((f) => S.shown(f.release)).join(', ');
   return row('the test pair', stands(true, ...two.map((f) => (f.noDeployment === true ? false : typeof f.paused === 'boolean' ? true : null))), gone.length ? `no Deployment stands: ${named(gone)}` : dark.length ? `the Deployment was not read: ${named(dark)}` : `${prover.release} proves (released at the stage); ${held.release} waits for THE press`);
 }
+/** a rights table's first line where it is not the header, for the report: a right (it closes with its verbs in brackets) by its kind, its verbs and how many names it is for, as every other one; any other line in its own words */
+const firstLineWords = (text) => { const l = String(text || '').split('\n')[0].trimEnd(); return l.endsWith(']') ? `no header: its first line is a right — ${O.oneRuleOf(`\n${l}`, []).kinds.join('; ') || 'one of the platform\'s own'}` : `its header: ${headerOf(text).join(' · ')}`; };
 /** the read-first rows, in KIT_READS_FIRST's order, from the answers ({ ok, stdout, stderr } each; a missing one = not read) and the
  *  facts the kit read → [{ name, assumed, verdict, words, stop? }] — `stop` names a row the kit cannot go past */
 function readFirstRows(a, { ns, serviceNs, releases = [], listFlags = [] }) {
@@ -129,7 +132,7 @@ function readFirstRows(a, { ns, serviceNs, releases = [], listFlags = [] }) {
     } else if (k.name === 'the can-i table') {
       const r = ans('canI'), head = r && r.ok ? headerOf(r.stdout) : [], extra = r && r.ok ? O.oneRuleOf(r.stdout, []).kinds : [];   // the report is handed back: kinds and verbs, never the names of the owner's objects
       const ok = r && r.ok && JSON.stringify(head) === JSON.stringify(CANI_HEADER) && extra.length === 0;
-      out.push({ ...row(k.name, judged(ok, answered(r)), !r || !r.ok ? err(r) : JSON.stringify(head) !== JSON.stringify(CANI_HEADER) ? `its header: ${head.join(' · ')}` : extra.length ? `SURPLUS beyond the platform's defaults: ${extra.join('; ')}` : 'the platform\'s default rows only'), ...base, ...(extra.length ? { stop: 'a right beyond the platform\'s defaults: settle it first' } : {}) });
+      out.push({ ...row(k.name, judged(ok, answered(r)), !r || !r.ok ? err(r) : JSON.stringify(head) !== JSON.stringify(CANI_HEADER) ? firstLineWords(r.stdout) : extra.length ? `SURPLUS beyond the platform's defaults: ${extra.join('; ')}` : 'the platform\'s default rows only'), ...base, ...(extra.length ? { stop: 'a right beyond the platform\'s defaults: settle it first' } : {}) });
     } else if (k.name === 'an absent object') {
       const r = ans('absent'), ok = O.notFound(r, O.RECORD_MAP);
       out.push({ ...row(k.name, judged(ok, answered(r)), r && r.ok ? `the record stands (${wordsOf(r.stdout, 80)}): an open stands, or a close left it — run close.mjs first` : err(r)), ...base, ...(r && r.ok ? { stop: 'a record stands' } : {}) });
@@ -419,7 +422,7 @@ function proofRows(proofs, answers, { names, serviceNs, policyMessages = [] }) {
     if (p.name === 'P6' && got === 'admitted') {
       const head = headerOf(r.stdout), one = O.oneRuleOf(r.stdout, names);   // a right beside the one rule is the server's own answer, whatever names that rule may carry
       got = JSON.stringify(head) !== JSON.stringify(CANI_HEADER) ? 'its header differs' : !one.ok ? O.ruleKind(one) : !names ? UNJUDGED : O.ruleKind(one);
-      words = JSON.stringify(head) !== JSON.stringify(CANI_HEADER) ? `its header: ${head.join(' · ')}` : !one.ok ? `${one.extra.length ? 'beyond it: ' : ''}${O.besideOf({ ...one, extra: one.kinds })}` : !names ? `the table holds the access rule, for ${one.found} name(s); the Deployment of a test workspace was not read, so the names it may carry are not known` : `the one rule: patch deployments.apps [${[...names].sort().join(' ')}]`;
+      words = JSON.stringify(head) !== JSON.stringify(CANI_HEADER) ? firstLineWords(r.stdout) : !one.ok ? `${one.extra.length ? 'beyond it: ' : ''}${O.besideOf({ ...one, extra: one.kinds })}` : !names ? `the table holds the access rule, for ${one.found} name(s); the Deployment of a test workspace was not read, so the names it may carry are not known` : `the one rule: patch deployments.apps [${[...names].sort().join(' ')}]`;
     }
     if (got === 'policy' && policyMessages.length && !policyMessages.some((m) => O.errText(r).includes(m))) got = 'policy, without its own message';
     const spoke = got !== 'other' || answered(r);   // a call the server did not answer proves nothing, the informing one too: «not read», never «differs»

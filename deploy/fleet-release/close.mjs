@@ -6,7 +6,7 @@
 // still behind keep their notice with the by-hand words. The last word says what the close FOUND: «CLOSED» only when something stood
 // (and asks after the name of a half that found nothing; exit 0), else «NOTHING STOOD», and that ends 1: nothing was closed. Every act on a
 // cluster is the owner's own hand.
-import { childEnv, makeRun, tick, waitUntilAsync, PLAN_SHA_RE } from './runner.mjs';
+import { childEnv, makeRun, tick, waitUntilAsync, PLAN_SHA_RE, lastWords } from './runner.mjs';
 import { P, O, readService, targetPresence } from './facts.mjs';
 import { frame } from './command.mjs';
 
@@ -84,4 +84,4 @@ async function main() {
   }
   F.finish(O.stood(found) ? 0 : 1, O.closedWords(found, { ns: o.namespace, serviceNs: o.serviceNs, presetsName: o.presetsName, noSecret }));
 }
-main().catch((e) => { process.stdout.write(`STOPPED: ${String(e && e.message).slice(0, 200)}\n`); process.exit(1); });
+main().catch((e) => { lastWords(`STOPPED: ${String(e && e.message).slice(0, 200)}\n`); process.exit(1); });   // the output's reader may be gone: the error stream takes it then
