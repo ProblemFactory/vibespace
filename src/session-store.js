@@ -1985,7 +1985,7 @@ class SessionMessages {
   chatStatus() {
     this._ensureParsed();
     const msgs = this._all;
-    let lastUsage = null, model = null, contextWindow = 0, slashCommands = null, permissionMode = null;
+    let lastUsage = null, model = null, contextWindow = 0, slashCommands = null;
     let assistantModel = null, iAsst = -1;
     // Scan depth: the tail of _all can be dominated by hundreds of surviving
     // buffer records (stdout-only system/hook events that never dedup against
@@ -2020,7 +2020,6 @@ class SessionMessages {
       if (m.type === 'system' && m.subtype === 'init') {
         if (m.slash_commands) slashCommands = m.slash_commands;
         if (!model && m.model) model = m.model;
-        if (m.permissionMode) permissionMode = m.permissionMode;
         break;
       }
     }
@@ -2052,11 +2051,11 @@ class SessionMessages {
     // `slash_commands` cannot happen on a real CLI (the field is REQUIRED in
     // the 2.1.257 zod schema) — this is the degradation branch, not a shape
     // we expect.
-    let initFrame = null, initIdx = -1, pushedCommands = null, pushedIdx = -1;
+    let initFrame = null, initIdx = -1, pushedCommands = null, pushedIdx = -1, permissionMode = (this._session && this._session._permissionMode) || null;   // THE MODE IN FORCE is the hub's own copy (every init and every confirmed press moves it); a view with none: the NEWEST init's word — the first init says the mode the run was STARTED in
     for (let i = msgs.length - 1; i >= Math.max(0, msgs.length - 2000); i--) {
       const m = msgs[i];
       if (!pushedCommands && m.type === 'system' && m.subtype === 'commands_changed') { pushedCommands = commandNames(m.commands); pushedIdx = i; }
-      if (!initFrame && m.type === 'system' && m.subtype === 'init') { initFrame = initFrameFacts(m); initIdx = i; }
+      if (!initFrame && m.type === 'system' && m.subtype === 'init') { initFrame = initFrameFacts(m); initIdx = i; permissionMode = permissionMode || m.permissionMode || null; }
       if (initFrame && pushedCommands) break;
     }
     if (initFrame) {

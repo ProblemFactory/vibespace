@@ -168,6 +168,7 @@ export class ChatStatusBar {
     this._statusCost = 0;
     this._statusContextWindow = 0;
     this._statusPermMode = '';
+    this._pressBy = Math.random().toString(36).slice(2, 12);   // names THIS window's mode presses: the hub says it back with a refusal or a loss, and that window alone says it to the person
     this._statusEffort = '';      // applies from the NEXT turn (what the chip shows)
     this._statusEffortLive = '';  // what the running / last turn actually ran at
     // seeded per backend (BACKEND_META.permissionModes) so an early click never
@@ -376,7 +377,10 @@ export class ChatStatusBar {
       this._statusLastCacheRead = u.cache_read_input_tokens || 0;
     }
     if (status.total_cost_usd) this._statusCost = status.total_cost_usd;
-    if (status.permissionMode) this._statusPermMode = status.permissionMode;
+    if (status.permissionMode) {
+      this._statusPermMode = status.permissionMode;
+      this._permModePrev = undefined;   // the mode in force, as setPermMode's: a yes told while this page was away leaves no older mode to go back to
+    }
     if (typeof status.permissionModeNamed === 'string') this._statusPermNamed = status.permissionModeNamed;
     // a told list REPLACES the seed only when it names a mode (lane agy-harness-fixes-2): `[]` is truthy, and a status whose
     // journal head the ring cut said `[]` — the chip then opened an empty menu; the harness's declared modes stay
@@ -680,9 +684,10 @@ export class ChatStatusBar {
 
   setPermMode(mode) {
     this._statusPermMode = mode;
-    // any authoritative set (ack, init sideEffect, attach) resolves the
-    // in-flight optimistic pick — a stale prev otherwise corrupted a later
-    // revert (review-confirmed multi-pick/multi-client scenarios)
+    // any authoritative set (ack, init sideEffect, attach) says the mode in
+    // force: the badge has nothing to go back to — a stale prev otherwise
+    // corrupted a later revert (review-confirmed multi-pick/multi-client
+    // scenarios). Whose a later refusal is, the press's own name says (`_pressBy`)
     this._permModePrev = undefined;
     this.render();
   }
@@ -2609,10 +2614,9 @@ export class ChatStatusBar {
         // (bypassPermissions on a non-bypass-capable launch — 2.195.0).
         // Only the FIRST of rapid re-picks captures prev — a second pick
         // before the ack must not make "revert" restore the refused mode
-        // (review-confirmed). prev!==undefined ⇔ a pick is in flight; it also
-        // marks THIS client as the initiator for the broadcast ack.
+        // (review-confirmed).
         if (this._permModePrev === undefined) this._permModePrev = this._statusPermMode;
-        this._ws.send({ type: 'set-permission-mode', sessionId: this._sessionId, mode });
+        this._ws.send({ type: 'set-permission-mode', sessionId: this._sessionId, mode, by: this._pressBy });
         this._statusPermMode = mode;
         this.render();
       };

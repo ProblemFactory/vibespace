@@ -1306,7 +1306,7 @@ function create({ activeSessions, engine, CLAUDE_STREAM_TYPES, _seenStreamTypes,
             }
             if (!ok) global.__vsEvent?.('perm-mode-refused', pend.mode);
             persisted.then((pok) => broadcastToSession(session, id, {
-              type: 'permission-mode-ack', sessionId: id, ok, mode: pend.mode,
+              type: 'permission-mode-ack', sessionId: id, ok, mode: pend.mode, by: pend.by,
               error: ok ? null : String(msg.response?.error || 'permission mode change refused'),
             ...(pok === false ? { persisted: false, error: 'Saved, but not on disk yet — the storage has not written it (it is slow or failing). It stays in memory and is written when the storage can; a restart before then loses it.' } : {}),
             }), () => { });

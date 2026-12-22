@@ -102,20 +102,24 @@ function pressStop(session, sessionId, adapter, { person = false, origin = null,
 /** The person typed a new message: a Stop that still waits is off (law 4). */
 const dropStop = (session) => dropPress(session, 'stop');
 
+/** The name a page gives itself with a press: said back as it came, never read; anything but a short word is none. */
+const windowName = (by) => (typeof by === 'string' && /^[a-z0-9]{1,32}$/.test(by) ? by : undefined);
+
 /**
  * THE PERMISSION MODE. Claude ANSWERS it by its id (2.1.215 refuses bypassPermissions unless the session was launched so): the press is noted in
  * `_pendingModeReqs` AT THE PRESS, its line taken by a bridge or not — one that leaves bypass stops the hub's own allowing now (主开发 r15349
  * (4), src/server/bypass-auto-allow.js leavingBypass) — and the reader settles it at that answer. The other harnesses answer nothing by name:
  * their wrapper says the new mode, or refuses in a line of its own. So each press of theirs has a note of its own in the same list (`untracked`), from
  * when its line WENT until that record names its mode: then it is the person's pick (主开发 r15027, r15727, r15748; src/stated-picks.js confirmsMode). One
- * that never went, or was not read, is no pick: the person was told that the mode was not changed.
+ * that never went, or was not read, is no pick: the person was told that the mode was not changed. `by` = the name the pressing window gives itself: a
+ * refusal and a loss go to every window with it, and that one alone says them to the person (src/lib/chat-view.js _onPermissionModeAck).
  */
-function pressMode(session, sessionId, adapter, mode) {
+function pressMode(session, sessionId, adapter, mode, by) {
   if (!session || session.mode !== 'chat' || !mode || !adapter) return;
   const tracked = adapter.buildTrackedSetPermissionMode?.(mode) || null, id = tracked ? tracked.requestId : null;
   const pend = tracked ? (session._pendingModeReqs ||= new Map()) : null;
   if (pend) {
-    pend.set(id, { mode, ts: Date.now() });
+    pend.set(id, { mode, ts: Date.now(), by: windowName(by) });
     for (const [rid, p] of pend) if (Date.now() - p.ts > 120000) pend.delete(rid);
   }
   const line = tracked ? tracked.line : adapter.formatSetPermissionMode(mode);
@@ -130,7 +134,7 @@ function pressMode(session, sessionId, adapter, mode) {
     if (note) session._pendingModeReqs?.delete(note);   // its own alone: an older press that was read may still be confirmed (主开发 r15748)
     if (pend?.has(id)) for (const rid of [...pend.keys()]) { pend.delete(rid); if (rid === id) break; }   // …and every older one, as the reader does at an answer: the badge turns back to the mode the program has, and the hub's own allowing with it
     console.warn(`[${sessionId}] a permission mode never reached the program (${inJournal(why)})`);
-    if (why !== 'process-ended') deps.broadcast(session, sessionId, { type: 'permission-mode-ack', sessionId, ok: false, undelivered: true, mode, error: MODE_UNDELIVERED });
+    if (why !== 'process-ended') deps.broadcast(session, sessionId, { type: 'permission-mode-ack', sessionId, ok: false, undelivered: true, mode, by: windowName(by), error: MODE_UNDELIVERED });
   };
   if (unreachable(session, deps.road)) { undelivered(ending(session) ? 'process-ended' : 'no connection'); return; }
   sendPress(session, line, deps.road, { sessionId, slot: 'mode', id, byId: id != null && namesLines(session, sessionId), went, lost: undelivered,

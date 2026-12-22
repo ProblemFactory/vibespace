@@ -282,7 +282,7 @@ const caught = (K, recs, meanwhile = () => { }) => {
 console.log('— ⑩ a press that leaves bypass —');
 const modeScene = (D, after = () => { }, { deaf = true } = {}) => {
   const w = world(REAL, { mode: 'bypassPermissions' }), b = deaf ? w.on(bridge({ prog: w.prog })) : w.first;
-  const press = (mode) => { w.K.PR.pressMode(w.s, w.id, w.K.adapter, mode); return [...w.s._pendingModeReqs.keys()].at(-1); };
+  const press = (mode, by) => { w.K.PR.pressMode(w.s, w.id, w.K.adapter, mode, by); return [...w.s._pendingModeReqs.keys()].at(-1); };
   const reply = (rid, good) => w.s.pty.say({ type: 'control_response', response: good ? { subtype: 'success', request_id: rid, response: {} } : { subtype: 'error', request_id: rid, error: 'the mode was refused' } });
   let k = 0;
   /** the next question, handed to the hub's door as the stream reader hands it → is a card open for it? */
@@ -298,11 +298,11 @@ const modeScene = (D, after = () => { }, { deaf = true } = {}) => {
   ok(rx.before === false && rx.after === false, 'RED (the release: the mode the program last named): the hub goes on allowing after the press', rx);
   const between = modeScene(REAL.D, ({ w, press, asked }) => { w.s.pty = null; w.s._ladder = { stopped: null }; press('default'); return asked(); });
   ok(between === true, 'pressed between two bridges of the re-attach ladder: noted the same');
-  const none = modeScene(REAL.D, ({ w, press, asked }) => { w.s.pty = null; press('default'); w.s.pty = w.first; return { asked: asked(), left: w.s._pendingModeReqs.size, ack: w.frames.filter((f) => f.type === 'permission-mode-ack').map((f) => [f.ok, f.undelivered, f.mode].join(' ')).join() }; });
-  ok(none.asked === false && none.left === 0 && none.ack === 'false true default', 'pressed while no bridge stands and none is being opened: said as not delivered, and the mode is what it was: nothing pretends', none);
-  const refused = modeScene(REAL.D, ({ w, press, reply, asked }) => { const rid = press('plan'), during = asked(); reply(rid, false); return new Promise((res) => setImmediate(() => res({ during, after: asked(), mode: w.s._permissionMode, ack: w.frames.filter((f) => f.type === 'permission-mode-ack').map((f) => f.ok) }))); }, { deaf: false });
+  const none = modeScene(REAL.D, ({ w, press, asked }) => { w.s.pty = null; press('default', 'window1'); press('plan', '<b>'); w.s.pty = w.first; return { asked: asked(), left: w.s._pendingModeReqs.size, ack: w.frames.filter((f) => f.type === 'permission-mode-ack').map((f) => [f.ok, f.undelivered, f.mode, f.by].join(' ')).join() }; });
+  ok(none.asked === false && none.left === 0 && none.ack === 'false true default window1,false true plan ', 'pressed while no bridge stands and none is being opened: said as not delivered, with the name of the window that pressed (anything but a short word is none), and the mode is what it was: nothing pretends', none);
+  const refused = modeScene(REAL.D, ({ w, press, reply, asked }) => { const rid = press('plan', 'window2'), during = asked(); reply(rid, false); return new Promise((res) => setImmediate(() => res({ during, after: asked(), mode: w.s._permissionMode, ack: w.frames.filter((f) => f.type === 'permission-mode-ack').map((f) => `${f.ok} ${f.by}`) }))); }, { deaf: false });
   const r = await refused;
-  ok(r.during === true && r.after === false && r.mode === 'bypassPermissions' && r.ack.join() === 'false', 'the program refuses the change: its answer turns the badge back (the page\'s ack) and the allowing with it', r);
+  ok(r.during === true && r.after === false && r.mode === 'bypassPermissions' && r.ack.join() === 'false window2', 'the program refuses the change: its answer, with the name of the window that pressed, turns the badge back (the page\'s ack) and the allowing with it', r);
   const took = modeScene(REAL.D, ({ w, press, reply, asked }) => { reply(press('default'), true); return { asked: asked(), mode: w.s._permissionMode, left: w.s._pendingModeReqs.size }; }, { deaf: false });
   ok(took.asked === true && took.mode === 'default' && took.left === 0, 'it takes the change: asked by its mode from there on', took);
   const back = ({ w, press, reply, asked }) => { press('default'); const rid = press('bypassPermissions'), meanwhile = asked(); reply(rid, true); return { meanwhile, after: asked(), left: w.s._pendingModeReqs.size }; };

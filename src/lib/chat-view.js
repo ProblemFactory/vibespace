@@ -5760,6 +5760,9 @@ class ChatView {
     // the server picks the NEWEST init over the whole record list, which a
     // page-up never can.
     this._applyInitHealth(initFrameOf(msg), { replay: this._loadingHistory });
+    // THE MODE THE PROGRAM RUNS IN, by the same law (row B-54e3's follow): every turn's init says it, so a live one moves the badge wherever
+    // its reader stands, and one replayed out of history says the mode of ITS turn: a page-up past an older turn put that on the badge
+    if (!this._loadingHistory && msg.content?.[0]?.initData?.permissionMode) this._statusBar?.setPermMode(msg.content[0].initData.permissionMode);
     // §26 (B-099e): a LIVE user message starts a turn — the channels chip keeps only what this turn touches (above
     // the deferral, like the init frame: the turn changed whether or not the reader is scrolled back)
     if (!this._loadingHistory && msg.role === 'user' && !msg.imageAttachment) this._channelTouches?.noteTurn(msg.ts);
@@ -5815,12 +5818,11 @@ class ChatView {
         const result = this._renderers.renderSystemMsg(msg);
         if (result?.sideEffect) {
           const se = result.sideEffect;
-          if (se.permMode) this._statusBar.setPermMode(se.permMode);
           if (se.slashCommands && this._chatInput) this._chatInput.setSlashCommands(se.slashCommands, { terminal: se.terminalSlashCommands || null });
           if (se.memoryPaths) noteMemoryPaths(se.memoryPaths);
           if (se.refusalFallback) this._statusBar.setRefusalFallback(se.refusalFallback); // B-c643
-          // (the init frame's health facts are applied ABOVE the deferral, not
-          // here — a renderer runs for replays too; see round 5)
+          // (the init frame's health facts and its permission mode are applied
+          // ABOVE the deferral, not here — a renderer runs for replays too; see round 5)
           this._statusBar.render();
         }
         el = result?.el || null;
@@ -6470,25 +6472,31 @@ class ChatView {
    * offer the working path: restart this conversation with the mode as a
    * launch flag (history preserved via --resume).
    */
-  async _onPermissionModeAck({ ok, mode, error, undelivered = false }) {
+  async _onPermissionModeAck({ ok, mode, error, undelivered = false, by }) {
     // The ack is BROADCAST to every attached client — only the INITIATOR
-    // (the client with an optimistic pick in flight: _permModePrev set) may
-    // pop dialogs; other tabs just sync the badge on success and ignore
-    // refusals (their badge never changed). Review-confirmed: unconditional
-    // handling made BOTH tabs offer the restart → double kill+resume flap.
+    // (the window that pressed: the hub says its name back, `by`) may
+    // pop dialogs; other tabs just sync the badge. Review-confirmed:
+    // unconditional handling made BOTH tabs offer the restart → double
+    // kill+resume flap.
     // The successful mode is NOT saved by the page: the HUB saves it with the
     // conversation at the CLI's confirmation (src/stated-picks.js, 主开发
     // r15027), once for every page, and it alone hears the CLI leave a plan
     // the person allowed (a frozen 'plan' would relaunch every resume into
     // plan mode). Of the page's own acts only the explicit
     // restart-with-bypass persists (its whole point is the launch flag).
-    const initiated = this._statusBar && this._statusBar._permModePrev !== undefined;
+    // Never judged by the badge's way back: an init, a status or the yes for an
+    // older pick clears it while a later pick is on its way, and that one's
+    // refusal or loss was then said to nobody.
+    const mine = by === this._statusBar?._pressBy;
     if (ok) {
       this._statusBar?.setPermMode(mode);
       return;
     }
-    if (!initiated) return;
+    // THE BADGE SHOWS THE MODE IN FORCE in every window: a press of this one
+    // that another window's took the place of has no word of its own. A press
+    // still on its way is shown again by its yes.
     this._statusBar?.revertPermMode();
+    if (!mine) return;
     if (undelivered) { showToast(t('The new permission mode did not reach the agent: it was not changed. Pick it again.'), { type: 'error', duration: 8000 }); return; }   // 主开发 r15374: nobody refused it, so no restart is offered
     if (mode === 'bypassPermissions') {
       const go = await showConfirmDialog({
@@ -8442,6 +8450,7 @@ class ChatView {
       // asks for no seq, so the full rung rebuilds the lost one (perf r1)
       try { this._onOp(op); applied++; } catch (e) { failed++; console.error('[chat] held replay op failed', e); }
     }
+    if (msg.chatStatus?.permissionMode) this._statusBar?.setPermMode(msg.chatStatus.permissionMode);   // the replayed inits said the mode of their turns; this attach's status is the later word
     if (typeof msg.opSeq === 'number' && !this._seqPoisoned) {
       if (!(typeof this._lastSeq === 'number' && this._seqEpoch === msg.normEpoch && this._lastSeq > msg.opSeq)) this._lastSeq = msg.opSeq;
       if (msg.normEpoch) this._seqEpoch = msg.normEpoch;

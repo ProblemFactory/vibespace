@@ -1341,7 +1341,7 @@ function registerWsHandler(wss, ctx) {
         }
         case 'set-permission-mode': {   // its road to the program, what settles it, and what a lost one says: src/server/press-road.js
           const session = activeSessions.get(data.sessionId);
-          require('./server/press-road.js').pressMode(session, data.sessionId, session && adapterRegistry.get(session.backend), data.mode);
+          require('./server/press-road.js').pressMode(session, data.sessionId, session && adapterRegistry.get(session.backend), data.mode, data.by);
           break;
         }
 
