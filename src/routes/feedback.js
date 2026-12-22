@@ -24,10 +24,12 @@
  *   POST /api/feedback/forward {text, about, kind, at, count, session, group, harness, origin {instance, id, version}}
  *                                                  → {ok, id, duplicate} — the body (≤ 64 KB) is read only after the token;
  *                                                     stored through the belt; the same origin's same id again = duplicate;
- *                                                     503 hub_full: no open report is pushed out for another (row B-5786)
+ *                                                     503 hub_full: no open report is pushed out for another (row B-5786);
+ *                                                     400 body_bad: no JSON, or no report in it (lost on the way)
  *   GET  /api/feedback/forward/marks?since=N       → {marks: [{id (the origin's), status, version, note, by, at}], next, more}
  *                                                     — only the reports THIS origin key forwarded
- *   Both journal what they take and refuse, bounded by the hour (doorJournal, row B-5786 unit 3): by the origin key's hash and
+ *   The reports taken and every refusal are journaled (marks served are not), bounded by the hour (doorJournal, row B-5786
+ *   unit 3): by the origin key's hash and
  *   the refusal's code, never a name, an address or a word of a report. deploy/README.md states what a relay before them owes
  * The live copy every client draws is the `feedback` StateSync store (the store mirrors each change into it).
  */
@@ -137,6 +139,7 @@ function registerFeedbackRoutes(app, { store, activeSessions, getJobs = () => nu
     const key = originOf(req, res);
     if (!key) return;
     if (key === selfKeyId()) return res.json({ ok: true, self: true });   // a hub whose own target is itself: the report is here already
+    if (!Object.keys(body(req)).length) return refuse(res, 400, 'body_bad', 'no report in the body: it, or its Content-Type, was lost on the way');   // row B-5786: the road's fault, never «text_missing» — that code drops the report
     const r = store.receive(body(req), { key });
     if (!r.ok) { journal.refused(r.code || 'refused'); return answer(res, r); }
     journal.took(key, r.duplicate);

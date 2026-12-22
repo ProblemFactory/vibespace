@@ -53,7 +53,8 @@ TXT
   `already reported … ×N`. A repeat is useful signal, not noise; still, check
   `vibespace-feedback list` before you send the same thing twice yourself.
 - One report per 10 seconds from a conversation (`paced` names the wait).
-- The list keeps the 500 most recent reports.
+- The list keeps 500 reports: at one more, the longest handled goes first, then
+  the least recently reported open one.
 
 ## Your own reports
 

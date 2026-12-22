@@ -62,6 +62,7 @@ function create({ dataDir, wss = { clients: new Set() }, now = () => Date.now(),
     if (hold.start(a0) === 'data') state = fromRaw(a0.value); }
   const heldRefusal = () => ({ ok: false, code: 'feedback_unread', error: hold.words(), status: 503 });
   let dirty = false;
+  const unsaved = new Set();   // new reports whose write failed (row B-5786): their agent was told to try again, and its second try is a repeat — the forward hears of them at the write that lands
   const lastPost = new Map();   // session id → the instant of its last accepted report (pacing; memory only)
   const api = {};
   const sync = new FeedbackSync(wss, api);
@@ -80,8 +81,14 @@ function create({ dataDir, wss = { clients: new Set() }, now = () => Date.now(),
   const save = () => {
     if (!hold.writable('a feedback change')) return false;   // held: nothing written over it (every writer refused first)
     state.syncVersion = sync.version;
-    try { writeJsonAtomic(file, state); dirty = false; return true; }
+    try { writeJsonAtomic(file, state); dirty = false; }
     catch (e) { dirty = true; log('[feedback] data/feedback.json not written:', e.message); return false; }
+    for (const id of unsaved) {
+      const r = state.records.find((x) => x.id === id);
+      unsaved.delete(id);
+      if (r && onNew) { try { onNew(M.publicRow(r)); } catch (e) { log('[feedback] the forward did not take report', id, e.message); } }
+    }
+    return true;
   };
   const mintId = () => {
     for (;;) { const id = 'fb-' + crypto.randomBytes(5).toString('hex'); if (!state.records.some((r) => r.id === id)) return id; }
@@ -111,7 +118,10 @@ function create({ dataDir, wss = { clients: new Set() }, now = () => Date.now(),
     state.dropped += f.dropped.length;
     for (const id of f.dropped) sync.delete(id);
     sync.set(f.record.id, M.publicRow(f.record));
-    if (!save()) return { ok: false, code: 'write_failed', error: 'the report could not be written on the server — try again in a minute' };
+    if (!save()) {
+      if (!f.duplicate) unsaved.add(f.record.id);
+      return { ok: false, code: 'write_failed', error: 'the report could not be written on the server — try again in a minute' };
+    }
     if (sid) lastPost.set(sid, at);
     if (!f.duplicate && onNew) { try { heard(onNew(M.publicRow(f.record))); } catch (e) { log('[feedback] the forward did not take report', f.record.id, e.message); } }
     else if (f.duplicate && onRepeat) { try { heard(onRepeat(M.publicRow(f.record))); } catch { } }   // r12266 (2): a repeat waits on its first filing's landing

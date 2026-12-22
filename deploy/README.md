@@ -83,9 +83,13 @@ reports on to the maintainers' hub. What it owes:
   `X-VibeSpace-Feedback-Origin` and `Content-Type`, and the body (up to 64 KB).
   `X-VibeSpace-Feedback-Origin` names the instance: without it the hub refuses
   every report.
+  A body or a `Content-Type` lost on the way is refused too (`body_bad`).
 - Back to the instance, unchanged: the status, the JSON body and the header
   `X-VibeSpace-Version`. An instance lets a report go only on the hub's own
   answer; a page or an answer of the relay's own keeps the report.
+- When the relay cannot reach the hub: 502, 503 or 504 within 10 seconds. An
+  instance then tries again within the hour. 404, 405 and 501 stop it for a day
+  at once; 401, a page and a redirect do after they came again and again.
 - No sign-in layer and no redirect over the two paths: the bearer token is the
   credential, and an instance follows no redirect.
 - The maintainers' hub holds the same shared token as its
@@ -94,12 +98,14 @@ reports on to the maintainers' hub. What it owes:
 - The relay opens ONLY after both paths were tried through it from ONE
   instance: a report filed there is on the maintainers' hub once, and a mark
   made on the hub came back to it.
+- After it opens, an instance that had stopped asks again within a day.
 - An instance older than the release that brought this section judges an answer
   by its status alone. On a road that answers with a page it can lose reports:
   update the instances first.
 
-The hub's log says what the two paths took and refused (`[feedback] the forward
-door…`), at most two lines an hour for one origin or one refusal.
+The hub's log says what the forward path took and what both paths refused
+(`[feedback] the forward door…`), at most two lines an hour for one origin or one
+refusal.
 
 ## Notes
 
