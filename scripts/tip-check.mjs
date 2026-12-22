@@ -63,7 +63,8 @@ const SECTIONS = [
 /** One row a check: the suite, the changed files that can move it (its own suite, and any script or fixture it names, always can), its words;
  *  «?words»: a line the suite prints only when something is stale.
  *  'namers': the changed files and the suites that name one of them are read (an anchor of another suite stands where it stood).
- *  'each': the rule judges every suite by itself (and costs a minute over them all), so the changed ones alone are read. */
+ *  'each': the rule judges every suite by itself (and costs a minute over them all), so the changed ones alone are read.
+ *  scripts/ci.mjs takes the suites' names from these lines (the reads of this script's own suite): a row stands on a line of its own, its suite first. */
 export const TABLES = Object.freeze([
   ['test-sync-fs-census', SRC, ['sites is claimed by a row', "every row's count is exact", 'the owed rows are the']],
   ['test-sync-fs-census', CODE, ['callback cp site is on the allowlist']],

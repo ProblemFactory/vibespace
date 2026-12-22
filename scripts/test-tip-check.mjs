@@ -20,6 +20,8 @@
 //     committed yet too; the page never prints it; a scan that cannot read is NOT READ, never clean
 //   ⑩ a new start of a display server with no row is named (the real test-x-display-leftovers, over its own files)
 //   ⑪ RUN FIRST is a hint: the page stays CLEAN and the exit 0; a suite with a row of the table is judged, not hinted at
+//   ⑫ THE GATE ROW OF THIS SUITE (r15650 / r15657): a suite of the table that changes brings this one into the gate; a suite that reads
+//     scripts/ci.mjs is not walked through this row into the suites of the table, nor chosen for a change in what they load
 // Run: node scripts/test-tip-check.mjs
 import { scratchDir } from './scratch.mjs';
 import fs from 'node:fs';
@@ -30,6 +32,7 @@ import { checker } from './lib/check.mjs';
 import { gitEnvFrom } from './git-env.mjs';
 import { tipCheck, pageOf, exitOf, stalePins, secretsOf, NEVER, TABLES } from './tip-check.mjs';
 import { readOnlyWorld } from './lib/suite-slice.mjs';
+import { SUITES, suiteInputs, affectedSuites } from './ci.mjs';
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const { ok, report } = checker();
@@ -150,10 +153,10 @@ ok(built.said === '✗' && built.small.tables[0].line === '✗ ANCHOR (src/a.js)
 
 console.log('⑥ the table over this tree');
 const by = new Map(); for (const [s, , words] of TABLES) by.set(s, [...(by.get(s) || []), ...words.map((x) => x.replace(/^\?/, ''))]);
-const textOf = (rel) => fs.readFileSync(path.join(REPO, rel), 'utf8'), row = textOf('scripts/ci.mjs').split('\n').find((l) => l.includes("name: 'test-tip-check'")) || '';
+const textOf = (rel) => fs.readFileSync(path.join(REPO, rel), 'utf8'), READS = (SUITES.find((s) => s.name === 'test-tip-check') || {}).reads || [], MINE = [...by.keys()].map((s) => `scripts/${s}.mjs`);
 const lost = [...by].flatMap(([s, words]) => { const t = textOf(`scripts/${s}.mjs`).replace(/\\(['"`])/g, '$1'); return words.filter((x) => !t.includes(x)).map((x) => `${s} «${x}»`); });
 ok(TABLES.length >= 30 && lost.length === 0, `⑥ every one of the ${[...by.values()].flat().length} checks of the table stands in its suite (${by.size} suites) — a check that is reworded moves its words in TABLES`, lost);
-ok([...by.keys()].every((s) => row.includes(`'scripts/${s}.mjs'`)), '⑥ the gate row of this suite reads every suite of the table: a reworded check brings this suite into that tip\'s gate', [...by.keys()].filter((s) => !row.includes(`'scripts/${s}.mjs'`)));
+ok(READS.length === MINE.length && MINE.every((f) => READS.includes(f)), `⑥ the gate row of this suite reads the suites of the table, all ${MINE.length} and no other (${READS.length}): scripts/ci.mjs takes their names from the table's own lines`, { missing: MINE.filter((f) => !READS.includes(f)), more: READS.filter((f) => !MINE.includes(f)) });
 
 console.log('⑦ a cut reading is not clean');
 const last = (r) => pageOf(r).split('\n').at(-1), quiet = { 'src/a.js': A.replace('a word nobody quotes', 'another word') }, broken = { 'src/b.js': B.replace('a line the suite quotes', 'another line') };
@@ -221,5 +224,30 @@ console.log('⑩ a display server started with no row');
 console.log('⑪ run first, a hint');
 const hinted = await step.with({ 'src/c.js': 'module.exports = 1; // _turnLive\n' }), rowed = await step.with({ 'src/c.js': 'module.exports = 1; // _turnLive\n' }, [['test-fx-words', /^src\//, ['?no such words']]]), hint = pageOf(hinted).split('\n').find((l) => l.startsWith('RUN FIRST')) || '';
 ok(exitOf(hinted) === 0 && /· CLEAN ·/.test(pageOf(hinted)) && hint.startsWith('RUN FIRST (a hint, no verdict): test-fx-words («_turnLive», src/c.js)') && !/RUN FIRST/.test(pageOf(byBoot)) && rowed.first.length === 0, `⑪ a word a fast suite searches the source for comes into a changed file: the page names the suite, stays CLEAN, exit ${exitOf(hinted)} — «${hint.slice(0, 90)}»; no such word, or the suite has a row of the table: no hint`, { page: pageOf(hinted), rowed: rowed.first });
+
+console.log('⑫ the gate row of this suite');
+{
+  // GUARDS: a check reworded in its suite needs its words in TABLES moved in the same tip, so a change of that suite has to bring this one into the gate.
+  // Asked of a row that has these reads and no text of its own: whatever else selects this suite says nothing here.
+  const asked = (reads, f) => affectedSuites({ suites: [{ name: 'test-fx-no-text', tier: 'fast', reads }], changed: [f], reach: false }).selected.length;
+  const brought = MINE.filter((f) => asked(READS, f) === 1), without = MINE.filter((f) => asked(READS.filter((x) => x !== f), f) === 1);
+  ok(MINE.length > 0 && brought.length === MINE.length, `⑫ each of the ${MINE.length} suites of the table, changed alone, brings this suite into the gate by its row's reads (${brought.length})`, MINE.filter((f) => !brought.includes(f)));
+  ok(without.length === 0, `⑫ RED: the list without that suite does not (${without.length})`, without);
+  // GUARDS: the gate's walk goes into every path a script writes, so suites written in this row as paths take every suite that reads scripts/ci.mjs into
+  // them, and through them into nearly the whole tree: each walk takes longer, and a change in what they load brings in all those suites too.
+  const CI = 'scripts/ci.mjs', LOADED = 'scripts/lib/fx-loaded.mjs', text = here(CI), rowOf = (l) => l.startsWith("  { name: '"), own = (l) => l.startsWith("  { name: 'test-tip-check',");
+  const others = text.split('\n').filter((l) => rowOf(l) && !own(l)).join('\n'), elsewhere = MINE.filter((f) => others.includes(`'${f}'`));   // a suite another row writes is that row's
+  const walked = (name, t) => {
+    const dir = path.join(ROOT, name), set = (rel, body) => { fs.mkdirSync(path.dirname(path.join(dir, rel)), { recursive: true }); fs.writeFileSync(path.join(dir, rel), body); };
+    for (const f of MINE) set(f, elsewhere.includes(f) ? '// a suite of the table\n' : `import x from './lib/fx-loaded.mjs';\nif (!x) process.exitCode = 1;\n`);
+    set(LOADED, 'export default 1;\n'); set(CI, t); set('scripts/test-fx-reader.mjs', `import fs from 'node:fs';\nif (!fs.readFileSync('${CI}', 'utf8')) process.exitCode = 1;\n`);
+    const reader = { name: 'test-fx-reader', tier: 'fast' }, { files } = suiteInputs(reader, { root: dir });
+    return { ci: files.has(CI), into: MINE.filter((f) => files.has(f) && !elsewhere.includes(f)).length, chosen: affectedSuites({ suites: [reader], root: dir, changed: [LOADED], reach: false }).selected.length };
+  };
+  const written = text.replace(/^( {2}\{ name: 'test-tip-check', tier: 'fast', reads: )[\w$]+/m, (m, head) => `${head}[${MINE.map((f) => `'${f}'`).join(', ')}]`);
+  const now = walked('walk-now', text), red = walked('walk-red', written), all = MINE.length - elsewhere.length;
+  ok(now.ci && now.into === 0 && now.chosen === 0, `⑫ a suite that reads scripts/ci.mjs is walked into it, through this row into no suite of the table (${now.into} of ${all}; ${elsewhere.length} more are written by another row), and not chosen for a change in a file they load (${now.chosen})`, now);
+  ok(written !== text && red.ci && red.into === all && red.chosen === 1, `⑫ RED: with the suites written in the row as paths, as it stood, it is walked into all of them (${red.into} of ${all}) and chosen for that change (${red.chosen})`, { edited: written !== text, ...red });
+}
 
 report();
