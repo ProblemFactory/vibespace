@@ -1390,7 +1390,8 @@ async function bootScene(Kmod, tag, { scene = 'silent', foreign = false, silentR
   // row B-4112 (主开发 r15036): the launch's WebMCP stamp goes with the PROCESS it was written for — the same one keeps it over the boot,
   // another one re-owned under the record has none (it was started without the pair, which laid on it would start its browser again)
   ok(gateOf(g.state === 'ready' && g.liveStands) && verdictOf(g.stamp === true) && gateOf(h.state === 'ready' && h.pid === h.livePid) && verdictOf(h.stamp === null), '⑨ B-4112: a boot keeps the WebMCP stamp of the recorded process (⑨(g)) and takes it off a record whose daemon is another process (⑨(f))', { same: g.stamp, another: h.stamp });
-  const KNs = keeperCopy('stamp-over-reown', [['rec.notStartedByHub = true; delete rec.webmcpOff;', 'rec.notStartedByHub = true;']]);
+  // the stamp goes at two places on this road since r15094: where the boot marks the recorded process gone, and at the re-own — the copy keeps it at both
+  const KNs = keeperCopy('stamp-over-reown', [["if (daemonGone(rec)) { delete rec.webmcpOff; reapOrphan(rec, 'boot'); }", "if (daemonGone(rec)) { reapOrphan(rec, 'boot'); }"], ['rec.notStartedByHub = true; delete rec.webmcpOff;', 'rec.notStartedByHub = true;']]);
   const hs = KNs ? await bootScene(KNs, 'h-stamp-red', { scene: 'replaced' }) : null;
   ok(gateOf(hs) && gateOf(hs.state === 'ready' && hs.pid === hs.livePid) && hs.stamp === true, '⑨ B-4112 RED CONTROL (the stamp stays on the record): another process is taken for one launched with the pair', hs);
   const i = await bootScene(K, 'i', { scene: 'replaced', foreign: true });
