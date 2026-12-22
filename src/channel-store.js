@@ -4907,6 +4907,10 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
     auditQ.push({ seq: ++auditSeq, day: dayStamp(t), text: `${JSON.stringify({ at: t, ...rec })}\n` });
     auditAsk();
   }
+  // Waited for, a line answers whether it stands; a refusal of the disk is `false`, never a rejection: a wake makes the promise before its
+  // mark and waits for it after, and must leave no loose end when the mark throws and nobody waits any more. The 64 rounds end a line that
+  // stays owed while OTHER writes land; they are no bound of time — on a disk that does not answer, a waited line waits as long as the
+  // group's own mark does.
   async function audit(rec) {
     auditLater(rec);
     const seq = auditSeq, owed = () => auditQ.length > 0 && auditQ[0].seq <= seq;
@@ -5044,8 +5048,11 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
   // B-0ec4: a closure that changed nothing answers `groups.unchanged` — nothing is written for it; what was owed before it is still waited for
   const GROUPS_UNCHANGED = Symbol('unchanged');
   // B-574d: a verb's body may WAIT (its line in the group's log is written first, off the loop); the next body waits for it. THE LAW OF
-  // SUCH A BODY: what it changes in `gr` it changes after its last wait, in one turn — a write of an older change owed meanwhile, and
-  // every reader, meets the groups as they were before the verb or after it, never between (src/server/groups-engine.js)
+  // SUCH A BODY: what it changes in a group it changes after the last wait for THAT group, in one turn, a group at a time — a write of an
+  // older change owed meanwhile, and every reader, meets a group as it was before the verb or after it, never between
+  // (src/server/groups-engine.js). Three bodies change something before a wait, and none of it is half a verb: a post refreshes its
+  // sender's name before its line; the end of a conversation closes one group after another, each after its own line, the ledger row last
+  // (the empty ledger may be made first); a clear may make the group's empty list of cleared messages before it waits.
   function groupsUpdate(fn) {
     if (grLoad.blocked) return Promise.reject(blockedError(grLoad.blocked));
     const run = grChain.then(() => fn(gr)).then((r) => { if (r !== GROUPS_UNCHANGED) owe(groupsFile, { name: 'channels-groups.write', produce: jsonOf(() => gr), act: true }); return r; });

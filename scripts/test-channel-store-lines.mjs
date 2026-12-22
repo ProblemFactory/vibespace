@@ -24,6 +24,11 @@
 //   ⑧ A GROUP's LINE is counted once while it is being written (red: a count that takes it — one unread too many); a conversation that
 //      ended is said so when its groups' lines are written (red: the ledger row first); a log that refuses that line is its own group's
 //      matter (red: the first group told again at every sweep); a member woken again meanwhile gets no message twice (red: the wait first).
+//   ⑨ A WAKE THAT WENT IS ANSWERED WHEN ITS LINE IS WRITTEN, ON EVERY ROAD: the plain one, a wake queued behind a running turn, a jump the
+//      running wrapper took, a paced wake that landed — marked while the line is awaited (red, on each: no wait there). A MARK THE DISK
+//      REFUSED: the words are off their way, their sender takes them back; the line, waited for by nobody, stands once and is no loose
+//      rejection (red: let go only when the mark stood). A TAKE-BACK's OWN LINE: once, with its counts, before the sender hears, and only
+//      when something was taken back (red: a line for every ask, waited for by nobody).
 // Run: node scripts/test-channel-store-lines.mjs
 import fs from 'node:fs';
 import path from 'node:path';
@@ -464,6 +469,83 @@ console.log('⑧ a group\'s line is counted once while it is being written; «en
   ok(w2.came && w2.sent === 2 && w2.one === '1,0' && w2.two === '0,1', '⑧ a member woken again while the first wake\'s line is still being written: each wake carries its own message, once', w2);
   const w2r = await wakes(MB.load('src/server/groups-engine.js', anchored(GSRC, '    const told = r && r.ok ? store.audit(line) : null; if (!told) store.auditLater(line);', '    const told = r && r.ok ? store.audit(line) : null; if (!told) store.auditLater(line); await told;', 'the line waited for before the mark'), 'waits-before-the-mark'));
   ok(w2r.came && w2r.one === '1,1', 'RED CONTROL (the line waited for before the mark): the second wake carries the first one\'s message again', w2r);
+
+  console.log('⑨ a wake that went is answered when its line is written, on every road; a mark the disk refuses lets the words go; a take-back\'s own line');
+  /** one group of two, its wakes answered by `r`. The first audit line of the kind `hold` is written, and its promise kept at the suite's gate */
+  const hub = async (Gmod, { r, hold = 'group-wake' }) => {
+    const o = open(), app = gate(), D0 = o.st.audit, U0 = o.st.groups.update, owed = {}, h = { o, app, owed, refuse: false }; let t = T, first = true;
+    o.st.audit = function (l) { const p = D0.call(this, l); if (!first || l.kind !== hold) return p; first = false; app.came = true; return app.p.then(() => p); };
+    o.st.groups.update = function (fn) { if (!h.refuse) return U0.call(this, fn); h.refuse = false; return Promise.reject(Object.assign(new Error('a placed refusal of the disk'), { code: 'ENOSPC' })); };
+    h.ge = Gmod.create({ store: o.st, deliver: { registerStashJudge() { }, registerOwedWake: (_, x) => Object.assign(owed, x), deliverToConversation: async () => r(h) }, broadcast() { }, now: () => (t += 1000), roster: () => ROSTER, groupSetting: () => 'none', onCleared() { } });
+    h.gid = (await h.ge.create({ by: G.OWNER, name: 'nine', members: [ME, OTHER], quiet: true, consent: () => ({ ok: true }) })).group.id;
+    h.mark = () => { const g = o.st.groups.live().groups[h.gid], m = G.memberOf(g, OTHER), q = (m.queued || [])[0]; return q ? (q.jump ? 'handed' : 'queued') : Number(m.reportedUpTo) >= Number(g.lastAt) ? 'read' : 'none'; };
+    h.lines = (kind) => o.st.auditTail({ limit: 50 }).filter((l) => l.kind === kind && l.ok !== false);
+    return h;
+  };
+  /** the turns an answer is given to come BEFORE the gate opens, asked once the act's own write is on the disk: an engine that waits for its line
+   *  never uses them (no speed makes it red); a red copy is waited for as long as it takes */
+  const FEW = 3000, UNTIL = 200000;
+  const early = async (h, p, bound) => {
+    let said = false; p.then(() => { said = true; }, () => { said = true; });
+    const came = await turns(() => h.app.came); await h.o.st.groups.update(() => h.o.st.groups.unchanged);
+    return { came, mark: h.mark(), early: await turns(() => said, bound) };
+  };
+  const say = (h) => h.ge.post({ group: h.gid, from: ME, text: 'tok-nine', wake: true });
+  /** a wake the pace held: refused at its post, its frame asked for later and delivered */
+  const paced = async (h) => {
+    const sent = await say(h), f = h.owed.render(OTHER, { meta: { gid: h.gid, at: Number(sent.message.at), why: 'sender', vids: [] }, senders: [ME] });
+    if (!f || typeof f.landed !== 'function') throw new Error(`⑨ the owed frame did not form: ${JSON.stringify(f)}`);
+    return () => f.landed({ lane: 'test' }).finally(() => f.release());
+  };
+  const WAYS = [
+    ['a wake that went', { ok: true, lane: 'test' }, 'read'],
+    ['a wake queued behind a running turn', { ok: true, queued: true, since: T, lane: 'test' }, 'queued'],
+    ['a jump the running wrapper took', { ok: true, queued: true, jumpHanded: true, since: T, lane: 'test' }, 'handed'],
+    ['a paced wake that landed', { ok: false, reason: 'not now' }, 'read', paced],
+  ];
+  const way = async (Gmod, [, r, , make], bound) => {
+    const h = await hub(Gmod, { r: () => r }), go = make ? await make(h) : () => say(h), p = go(), out = await early(h, p, bound);
+    h.app.go(); await p; out.lines = h.lines('group-wake').length; shut(h.o); return out;
+  };
+  const CUTS = [
+    ['await told; return { ok: true, lane: r.lane || null, ...withJump }; }', 'return { ok: true, lane: r.lane || null, ...withJump }; }', 'the handed jump answers before its line'],
+    ['await told; return { ok: true, queued: true,', 'return { ok: true, queued: true,', 'the queued wake answers before its line'],
+    ['await told; return { ok: true, lane: r.lane || null, ...(r.intoTurn', 'return { ok: true, lane: r.lane || null, ...(r.intoTurn', 'the plain wake answers before its line'],
+    ['        await told;\n      },\n      release:', '      },\n      release:', 'the paced landing ends before its line'],
+  ];
+  const HASTY = MB.load('src/server/groups-engine.js', CUTS.reduce((s, [a, b, why]) => anchored(s, a, b, why), GSRC), 'answers-before-the-line');
+  for (const w of WAYS) {
+    const g = await way(GE, w, FEW), r = await way(HASTY, w, UNTIL);
+    ok(g.came && g.mark === w[2] && g.early === false && g.lines === 1, `⑨ ${w[0]}: marked («${g.mark}») while its line is awaited, answered when the line is written`, g);
+    ok(r.came && r.mark === w[2] && r.early === true, `RED CONTROL (no wait on that road): ${w[0]} is answered before its line`, r);
+  }
+  // THE MARK REFUSED: the words went, the group's file did not take the mark — they are off their way all the same, so their sender may take them back; the
+  // line, asked for and waited for by nobody now, is written and throws nowhere
+  const refusedMark = async (Gmod) => {
+    const h = await hub(Gmod, { r: (x) => { x.refuse = true; return { ok: true, lane: 'test' }; } }), loose = [], note = (e) => loose.push(String((e && e.code) || e));
+    process.on('unhandledRejection', note);
+    const post = await say(h).then(() => 'answered', (e) => `threw ${e && e.code}`), back = await h.ge.takeBack({ by: ME, to: h.gid });
+    h.app.go(); await turns(() => false, 50); process.off('unhandledRejection', note);
+    const out = { came: h.app.came, post, back: back.messages.map((m) => m.of.map((x) => `${x.state}${x.why ? ` ${x.why}` : ''}`).join()).join(' | '), loose: loose.length, lines: h.lines('group-wake').length };
+    shut(h.o); return out;
+  };
+  const rm = await refusedMark(GE);
+  ok(rm.came && rm.post === 'threw ENOSPC' && rm.back === 'taken-back' && rm.loose === 0 && rm.lines === 1, '⑨ a wake that went and whose mark the disk refused: its words are off their way, its sender takes them back; its line stands once and is nobody\'s loose end', rm);
+  const rmr = await refusedMark(MB.load('src/server/groups-engine.js', anchored(GSRC, 'try { await markReported(gid, member, rep.upTo, way.from); } finally { noMoreOnItsWay(way); }', 'await markReported(gid, member, rep.upTo, way.from); noMoreOnItsWay(way);', 'let go only when the mark stood'), 'no-finally'));
+  ok(rmr.post === 'threw ENOSPC' && rmr.back === 'too-late on-its-way', `RED CONTROL (let go only when the mark stood): the sender is told «${rmr.back}» of words nobody marks any more`, rmr);
+  // THE TAKE-BACK's OWN LINE, read from the log's end: once, with its counts, and only when something was taken back
+  const taking = async (Gmod, bound) => {
+    const h = await hub(Gmod, { r: () => ({ ok: false, reason: 'not now' }), hold: 'take-back' });
+    for (const text of ['one', 'two']) await h.ge.post({ group: h.gid, from: ME, text });
+    const p = h.ge.takeBack({ by: ME, to: h.gid }), out = await early(h, p, bound);
+    h.app.go(); out.n = (await p).messages.length; out.again = (await h.ge.takeBack({ by: ME, to: h.gid })).messages.length;
+    const l = h.lines('take-back'), x = l[0] || {}; out.lines = l.length; out.row = `${(x.recordIds || []).length} ${x.taken} ${x.asked} ${x.by === ME && x.groupId === h.gid}`;
+    shut(h.o); return out;
+  };
+  const tb = await taking(GE, FEW);
+  ok(tb.came && tb.early === false && tb.n === 2 && tb.again === 0 && tb.lines === 1 && tb.row === '2 2 0 true', '⑨ two messages taken back, and asked for once more: one line with their two ids, two taken, none asked, written before the sender hears; nothing left to take writes none', tb);
+  const TOLD = 'const told = taken.length ? store.audit({ kind: \'take-back\',', tbr = await taking(MB.load('src/server/groups-engine.js', anchored(anchored(GSRC, TOLD, TOLD.replace('taken.length', 'true'), 'a line for every ask'), '    const g = getGroup(gid) || g0;\n    await told;\n', '    const g = getGroup(gid) || g0;\n', 'answered before it'), 'a-line-for-every-ask'), UNTIL);
+  ok(tbr.early === true && tbr.lines === 2, `RED CONTROL (a line for every ask, waited for by nobody): answered before it is written, and ${tbr.lines} lines of one take-back`, tbr);
 }
-for (const r of copiesCensus(MB.files, MB.dir, REPO, { minCopies: 15, label: 'B-574d the channel store\'s lines ' })) ok(r.pass, r.name, r.pass ? undefined : r.detail);
+for (const r of copiesCensus(MB.files, MB.dir, REPO, { minCopies: 18, label: 'B-574d the channel store\'s lines ' })) ok(r.pass, r.name, r.pass ? undefined : r.detail);
 report();

@@ -9692,7 +9692,9 @@ await section(async () => {
 // 2026-12-22). The message log, the side log and the audit log are written off the loop: each door answers a PROMISE, so a call
 // nobody takes is a write nobody waits for — the act is said before it stands, and its failure is nobody's. THE LAW, read from the text:
 //   (a) src and scripts: the promise is TAKEN — awaited, handed back, kept, put in a list; a bare statement (a forEach's too) is red.
-//   (b) src: one that is KEPT is waited for further down the same function, before any way out of it; an `await` that stands behind
+//   (b) src: one that is KEPT is waited for further down the same function, before EVERY way out of it (主开发 r15825: the first alone was
+//       asked): a wait inside one road, `if (…) { await told; return …}`, is that road's; each later one holds its own, down to the road of the
+//       keep's own condition, behind which nothing was kept, or to a wait that every road comes to; an `await` that stands behind
 //       the `return` is red.
 //   (c) the lines NOBODY waits for are asked by another name (`auditLater`, or the outbox's `{ waited: false }`) and are the SITES
 //       主开发 ruled (r15483, r15646 (4)), a count a kind, both ways: one more of a ruled kind, or one that hands another name, is red until ruled.
@@ -9718,9 +9720,17 @@ await section(async () => {
       if (!src || /const audit = \(line\) => $/.test(pre)) { say('ok'); continue; }   // the engine's one-line wrapper answers the door's promise
       const kept = [...pre.matchAll(/([\w$]+)(?: = |\.push\()/g)].map((x) => x[1]).pop();
       const end = text.indexOf('\n  }\n', m.index), rest = text.slice(from, end < 0 ? undefined : end).split('\n');
-      const w = kept ? rest.findIndex((l) => new RegExp(`(?:await (?:Promise\\.all\\()?|return )${kept.replace(/\$/g, '\\$')}\\)?;`).test(l)) : -1;
+      const waits = kept ? new RegExp(`(?:await (?:Promise\\.all\\()?|return )${kept.replace(/\$/g, '\\$')}\\)?;`) : null, w = kept ? rest.findIndex((l) => waits.test(l)) : -1;
       if (w < 0) { say(kept ? `«${kept}» is never waited for` : 'kept under no name'); continue; }
-      const ind = (l) => l.length - l.trimStart().length, out1 = rest.slice(1, w).find((l) => ind(l) === ind(rest[w]) && /^\s*(?:if \(.*\) )?(?:return|throw)\b/.test(l));
+      const ind = (l) => l.length - l.trimStart().length, cond = (/= (.+?) \? $/.exec(pre) || [])[1];
+      let out1 = null;   // every line at the wait's depth, in order: a way out that holds no wait before it is red
+      for (const l0 of rest.slice(1)) {
+        const l = l0.split(' // ')[0]; if (ind(l) !== ind(rest[w]) || /^\s*(?:\/\/|\*|\/\*|$)/.test(l)) continue;
+        const at = l.search(waits), way = /^\s*(?:if|else|for|while|try|switch|return|throw|\})/.test(l) ? l.search(/\b(?:return|throw)\b/) : -1;
+        if (at >= 0 && !/^\s*if \(/.test(l)) break;   // a wait every road comes to
+        if (way >= 0 && !(at >= 0 && at <= way)) { out1 = l; break; }
+        if (cond && way >= 0 && l.trimStart().startsWith(`if (${cond}) {`)) break;   // left on every road that kept one
+      }
       say(out1 ? `a way out stands before the wait: ${out1.trim().slice(0, 60)}` : 'ok');
     }
     return out;
@@ -9748,6 +9758,7 @@ await section(async () => {
   ok(more.join() === 'group-wake: 4 of 3' && named.join() === 'groups-engine.js (row): 1 of 0' && let1.join() === 'groups-engine.js (?): 1 of 0' && box.join() === 'channels-outbound.js (waited: false): 1 of 0', '§114 CONTROLS: one more line of a ruled kind, one handed under another name, the door taken under a name of its own, the outbox word kept in a variable — each is a site nobody ruled', { more, named, let1, box });
   const E = 'src/server/channels-x.js', fn = (body) => `  async function act() {\n${body}\n  }\n`, hows = (t, f) => callsOf(t, f).map((c) => c.how).join('|');
   const LINE = "store.audit({ kind: 'policy', at: t });";
+  const ROADS = '    const told = r.ok ? store.audit(line) : null;\n    if (r.ok && r.q) { m(); await told; return 1; }\n    if (r.ok) { await told; return 2; }\n    return 3;';   // the wake's form: nothing is kept behind the road of its own condition
   const reds = {
     'a bare append': [hows(fn('    if (x) y();\n    store.appendRecords(a, c, recs);'), E), 'nobody takes it'],
     'a bare append behind an if, in a suite': [hows('if (more) st.appendRecords(A, C, [r]);\n', 'scripts/test-x.mjs'), 'nobody takes it'],
@@ -9755,12 +9766,15 @@ await section(async () => {
     'a kept line never waited for': [hows(fn(`    const told = ${LINE}\n    return { ok: true };`), E), '«told» is never waited for'],
     'a wait behind the return': [hows(fn(`    const told = ${LINE}\n    return { ok: true };\n    await told;`), E), 'a way out stands before the wait: return { ok: true };'],
     'an early way out before the wait': [hows(fn(`    const told = ${LINE}\n    if (!x) return null;\n    await told;`), E), 'a way out stands before the wait: if (!x) return null;'],
+    'the first road of three without its wait': [hows(fn(ROADS.replace('{ m(); await told; return 1; }', '{ m(); return 1; }')), E), 'a way out stands before the wait: if (r.ok && r.q) { m(); return 1; }'],
+    'the last road of the kept line without its wait': [hows(fn(ROADS.replace('await told; return 2;', 'return 2;')), E), 'a way out stands before the wait: if (r.ok) { return 2; }'],
+    'a line kept on every road, waited for on one': [hows(fn(`    const told = ${LINE}\n    if (x) { await told; return 1; }\n    return 2;`), E), 'a way out stands before the wait: return 2;'],
     'the outbox\'s wrapper unwaited': [hows(fn("    auditOutbox(p, 'attempt', {});"), E), 'nobody takes it'],
   };
   const goods = fn(`    const w = ok.length ? await store.appendSide(a, c, ok) : null;\n    const told = ${LINE}\n    notify([]);\n    await told;\n    return w;`)
-    + fn("    const told = [];\n    for (const r of rows) told.push(auditGrant('grant', r, t));\n    if (wakes) { told.push(store.audit({ at: t })); }\n    await Promise.all(told);") + fn("    return store.audit({ at: t });") + fn("    auditOutbox(p, 'held', {}, { waited: false });");
+    + fn(ROADS) + fn("    const told = [];\n    for (const r of rows) told.push(auditGrant('grant', r, t));\n    if (wakes) { told.push(store.audit({ at: t })); }\n    await Promise.all(told);") + fn("    return store.audit({ at: t });") + fn("    auditOutbox(p, 'held', {}, { waited: false });");
   const missed = Object.entries(reds).filter(([, [got, want]]) => got !== want).map(([k, [got]]) => `${k}: ${got || 'no call'}`);
-  ok(missed.length === 0 && hows(goods, E) === 'ok|ok|ok|ok|ok|unwaited', `§114 CONTROLS: ${Object.keys(reds).length} red forms are named, the forms the tree uses pass${missed.length ? ' — ' + missed.join(' | ') : ''}`, { missed, goods: hows(goods, E) });
+  ok(missed.length === 0 && hows(goods, E) === 'ok|ok|ok|ok|ok|ok|unwaited', `§114 CONTROLS: ${Object.keys(reds).length} red forms are named, the forms the tree uses pass${missed.length ? ' — ' + missed.join(' | ') : ''}`, { missed, goods: hows(goods, E) });
 });
 
 await sectionsEnd();   // B-2c31: the worker's sections, every one handed over; the check floor
