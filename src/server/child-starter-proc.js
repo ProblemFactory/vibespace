@@ -2,7 +2,7 @@
 /**
  * THE STARTER PROCESS (B-91aa; the hub's half is src/server/child-starter.js). A small node process the hub makes once:
  * it starts the programs of the hub's timer sites so the 5 GB hub never forks for them. One JSON line a request on
- * stdin — {op:'run', id, cmd, args, env (the names the site sets), timeoutMs, maxBuffer, capture} —
+ * stdin — {op:'run', id, cmd, args, env (the names the site sets), timeoutMs, maxBuffer, capture, input (the child's own stdin, else none)} —
  * and one JSON line an event on stdout: started (its pid) · cut (at its bound, a captured child's output so far — B-6eab's follow) ·
  * timeout (killed at its bound; the child may stay in D state on a dead FUSE mount) · exit (code, signal, the captured output, capped). A child whose output passes maxBuffer is ENDED
  * (its pipes closed, SIGTERM — as execFile did) and both events say `overflow`. Its OWN env was built by the hub's
@@ -54,7 +54,7 @@ function handle(line) {
   // B-323e's remainder (r2689): a SESSION request — the child in its own session (detached) and folder; at its exit and at the bound
   // this process ends that session's group (a shell whose rc left a job holding the pipe answers when the shell itself has ended)
   const session = m.session && typeof m.session === 'object' ? { cwd: typeof m.session.cwd === 'string' && m.session.cwd ? m.session.cwd : undefined } : null;
-  try { c = spawn(cmd, args, { env, stdio: ['ignore', capture ? 'pipe' : 'ignore', capture ? 'pipe' : 'ignore'], ...(session ? { detached: true, cwd: session.cwd } : {}) }); }
+  try { c = spawn(cmd, args, { env, stdio: [typeof m.input === 'string' ? 'pipe' : 'ignore', capture ? 'pipe' : 'ignore', capture ? 'pipe' : 'ignore'], ...(session ? { detached: true, cwd: session.cwd } : {}) }); }
   catch (e) { send({ id, ev: 'exit', code: null, signal: null, error: String((e && e.code) || e) }); return; }
   held.set(id, c);
   // the error listener FIRST (ckpt61): a start that fails at once (EMFILE / ENFILE) returns with no pipes and its 'error' queued for
@@ -62,6 +62,7 @@ function handle(line) {
   // answers the error, the starter lives)
   const end = (o) => { if (done) return; done = true; if (timer) clearTimeout(timer); if (drainT) clearTimeout(drainT); if (graceT) clearTimeout(graceT); held.delete(id); send({ id, ev: 'exit', timedOut, overflow, stdout: out.slice(0, max), stderr: err.slice(0, max), ...o }); };
   c.on('error', (e) => end({ code: null, signal: null, error: String((e && e.code) || e) }));
+  if (c.stdin) { c.stdin.on('error', () => { }); c.stdin.end(m.input); }   // r15278: a child that ends before it read its input is answered by its exit
   if (session) { c.vsSession = true; c.on('exit', (code, signal) => { endOwnGroup(c); if (timer) { clearTimeout(timer); timer = null; } drainT = setTimeout(() => { drainT = null; setImmediate(() => { if (done) return; try { c.stdout?.destroy(); c.stderr?.destroy(); } catch { } end({ code, signal }); }); }, SESSION_DRAIN_MS); }); }   // r2862: the group ended ONCE, the run answered at the exit
   if (capture && c.stdout && c.stderr) {
     c.stdout.setEncoding('utf8'); c.stderr.setEncoding('utf8');

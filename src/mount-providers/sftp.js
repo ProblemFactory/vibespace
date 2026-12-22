@@ -11,6 +11,7 @@ module.exports = {
   id: 'sftp',
   dirCache: { ttl: '30s' },   // no ChangeNotify in rclone for this backend: a listing is re-read when 30 s old (no poll flag)
   label: (m) => `${m.sshUser}@${m.sshHost}:${m.sshPath || '~'}`,
+  whose: (get) => get('HOST') && get('USER'),   // whose storage a start is of (src/vfs-cache-carry.js whoseOf; `get` = a setting the program was given)
   config(m, out, dec, x) {
     Object.assign(out, { sshHost: m.sshHost, sshUser: m.sshUser, sshPort: m.sshPort, sshPath: m.sshPath, keyPath: m.keyPath, pass: dec(m.passEnc) });
   },

@@ -16,7 +16,8 @@
 //     settings, the sign-in among them, and takes up what waits only from the folder of its own name. PURE rules (src/vfs-cache-carry.js), then
 //     the REAL connect over the REAL child (src/server/vfs-cache-child.js) and a stand-in program that makes its folder as the vendor's text
 //     reads: a renewed sign-in carries what waits; another storage, a folder not read, two folders or an unproven name carry nothing and the
-//     row says what is left; an interrupted carry is finished before anything starts; a clean old folder goes. Each rule with its red copy
+//     row says what is left; an interrupted carry is finished before anything starts; a clean old folder goes, never one with a record that does
+//     not read, bytes with no record or a name that is no UTF-8 (r15278). Each rule with its red copy
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -257,7 +258,7 @@ try {
     Object.assign(g, { _adoptable: async () => 0, _ensureMountpointDir: async () => null, _rcloneFlagsReady: async () => true, _rcloneHasFlag: () => false, _rcloneSupportsAcceptEncodingFlag: () => false, _rcloneVersion: async () => null, _daemonAlive: async () => false,
       _rcloneProbeRun: async () => ({ started: true, code: 0, stdout: '', stderr: '' }), _rcSocketReady: () => null, rcloneBin: () => 'rclone', _seedDaemonId: () => { }, _afterMounted: async () => true, isMounted: (m) => up.has(m.id) });
     g._watchStart = async (m, mp) => { if (w.down) return false; up.add(m.id); return g._startSettled(m, mp, 'mounted'); };   // down: the program starts and its mount never comes up
-    const w = { g, starts, asks, answer: null, down: false, look: (id) => { const l = g._cacheLooks && g._cacheLooks.get(id); return l && l.run; } };
+    const w = { g, starts, asks, answer: null, child: null, down: false, gone: (id) => { up.delete(id); g._bumpGen(id); }, look: (id) => { const l = g._cacheLooks && g._cacheLooks.get(id); return l && l.run; } };
     w.s3 = (name, more = {}) => g.add({ type: 's3', name, endpoint: 'https://s3.example', bucket: 'shelf', accessKey: 'A1', secretKey: 'one', ...more });
     w.sign = (id, key) => { const m = g._get(id); m.accessKey = key; m.secretKeyEnc = g._enc('secret of ' + key); };
     w.dir = (id) => g._cacheDirOf(g._get(id));
@@ -265,7 +266,7 @@ try {
       const from = starts.length, m = g._get(id); up.delete(id); asks.length = 0;
       CS.setChildStarter({ run: (cmd, args, o) => {
         if (!(o && o.detach)) {
-          const own = args.some((a) => /vfs-cache-child/.test(a)), at = args.findIndex((a) => /vfs-cache-child/.test(a)), ask = () => realStarter.run(cmd, args, o);
+          const at = args.findIndex((a) => /vfs-cache-child/.test(a)), own = at >= 0, ask = () => realStarter.run(cmd, own && w.child ? args.map((a, i) => (i === at ? w.child : a)) : args, o);
           if (own) asks.push(args[at + 1]);
           return own && w.answer ? Promise.resolve(w.answer(args[at + 1], ask)) : ask();
         }
@@ -299,9 +300,10 @@ try {
     const b2 = await w.connect(b), oldAt = path.join(bd, 'vfs', b1.start.name, 'shelf', 'sub');
     ok(b2.start.stood.includes(b1.start.name) && !b2.start.stood.includes(b2.start.name) && heldIn(bd, b1.start.name, 'shelf/sub', 'waits.txt').dirty === true && JSON.stringify(b2.left) === JSON.stringify([{ folder: oldAt, files: 2 }]), '⑦ another bucket: nothing is renamed, the files stay as they were, and the row says how many wait and in which folder', JSON.stringify([b2.left, b2.start]));
     ok(!foldersIn(bd).includes('VS{clean}') && foldersIn(bd).length === 2, '⑦ …a folder of an earlier start where every record was read and none waits is gone after the mount', foldersIn(bd).join());
+    const cleared = await until(() => !fs.existsSync(path.join(bd, 'removed')), 5000);   // the first look's own removal has ended before the second look
     fs.rmSync(oldAt, { recursive: true });
     w.g._cacheLooks.get(b).nextAt = 0; w.g._cacheDue(w.g._get(b)); await w.look(b);
-    ok(w.g.list().find((x) => x.id === b).cacheLeft === null && !w.g._get(b).cacheNote.left && foldersIn(bd).join() === b2.start.name, '⑦ …the files taken out of it: the sweep\'s next look takes the sentence away', JSON.stringify(w.g._get(b).cacheNote));
+    ok(cleared && w.g.list().find((x) => x.id === b).cacheLeft === null && !w.g._get(b).cacheNote.left && foldersIn(bd).join() === b2.start.name, '⑦ …the files taken out of it: the sweep\'s next look takes the sentence away', JSON.stringify(w.g._get(b).cacheNote));
 
     // the storage's own folder changed: the same cache folder, another part of it
     const p = w.s3('part', { prefix: 'a' }), pd = w.dir(p), p1 = await w.connect(p); put(pd, p1.start.name, 'shelf/a', 'waits.txt', META_DIRTY); w.g._get(p).prefix = 'b';
@@ -352,7 +354,67 @@ try {
     const x1 = await w.connect(x);
     ok(x1.start.stood.join() === 'VS{aaaaa}' && JSON.stringify(x1.left) === JSON.stringify([{ folder: path.join(xd, 'vfs', 'VS{aaaaa}'), files: 1 }]), '⑦ no note yet, a WebDAV storage with a pass-phrase: its old folder\'s name proves nothing — said, not carried', JSON.stringify(x1));
 
+    // a WebDAV storage's pass-phrase edited, end to end: update(), its own reconnect
+    const e = w.g.add({ type: 'webdav', name: 'edited', url: 'https://d/', user: 'u', pass: 'one' }), ed = w.dir(e), e1 = await w.connect(e); put(ed, e1.start.name, '', 'waits.txt', META_DIRTY);
+    const e1b = await w.connect(e), eAt = w.starts.length; w.g.unmount = async (i) => { w.gone(i); return true; };   // the mount table's half alone is a stand-in
+    await w.g.update(e, { pass: 'two' }); await w.look(e); delete w.g.unmount;
+    const e2 = w.starts[eAt], eRow = w.g.list().find((r) => r.id === e);
+    ok(e1b.start.name === e1.start.name && w.starts.length === eAt + 1 && e2.name !== e1.start.name && e2.stood.join() === e2.name && e2.waits.body === 'mine' && e2.waits.dirty === true && eRow.cacheLeft === null && eRow.error === null,
+      '⑦ a WebDAV pass-phrase edited on the storage: one connect follows, and what waited is in the folder it opens, nothing beside it', JSON.stringify([e1b.start, w.starts.slice(eAt), eRow.cacheLeft, eRow.error]));
+
+    // the storage list does not reach the disk; a start while clean folders are on their way aside; a look answered when the mount has gone
+    const l = w.s3('not landed'), l1 = await w.connect(l); put(w.dir(l), l1.start.name, 'shelf', 'waits.txt', META_DIRTY); w.sign(l, 'L2'); w.g._landing = async () => false;
+    const l2 = await w.connect(l); w.g._landing = landing;
+    ok(l2.starts === 1 && l2.start.stood.join() === l1.start.name && l2.asks.join() === 'names,look' && !l2.note.to && l2.left.length === 1 && l2.left[0].files === 1, '⑦ the note of a carry not on the disk: nothing is renamed, the start goes on, the row says what is left', JSON.stringify(l2));
+    const asideRun = async (W) => {
+      const i = W.s3('aside'), d = W.dir(i); put(d, 'VS{clean}', 'shelf', 'old.txt', META_CLEAN);
+      let open; const gate = new Promise((r) => { open = r; }), from = W.starts.length; W.answer = (act, ask) => (act === 'away' ? gate.then(ask) : ask());
+      const one = W.connect(i), asked = await until(() => W.asks.includes('away'), 5000), two = W.connect(i), early = await until(() => W.starts.length - from > 1, 300);
+      open(); await Promise.all([one, two]); W.answer = null;
+      return { asked, early, starts: W.starts.length - from, clean: foldersIn(d).includes('VS{clean}') };
+    }, a1 = await asideRun(w);
+    ok(a1.asked && !a1.early && a1.starts === 2 && !a1.clean, '⑦ a start while a clean folder is on its way aside waits until it is out of the way', JSON.stringify(a1));
+    const goneRun = async (W) => {
+      const i = W.s3('gone meanwhile'), d = W.dir(i); put(d, 'VS{clean}', 'shelf', 'old.txt', META_CLEAN); W.answer = async (act, ask) => { const r = await ask(); if (act === 'look') W.gone(i); return r; };
+      const c = await W.connect(i); W.answer = null; return { asks: c.asks.join(), stands: foldersIn(d).includes('VS{clean}') };
+    }, g1 = await goneRun(w);
+    ok(g1.asks === 'look' && g1.stands, '⑦ a look answered when the mount has gone meanwhile: nothing is moved or removed on it', JSON.stringify(g1));
+
+    // THE GUARD between a person's bytes and a removal: a record that does not read, bytes with no record, a name that is no UTF-8
+    const guardRun = async (W) => {
+      const i = W.s3('guard'), d = W.dir(i); put(d, 'VS{torn1}', 'shelf', 'a.txt', '{"Dirty": tr'); put(d, 'VS{bare1}', 'shelf', 'a.txt', null); put(d, 'VS{clean}', 'shelf', 'old.txt', META_CLEAN);
+      for (const [t, text] of [['vfs', 'mine'], ['vfsMeta', META_DIRTY]]) { const at = path.join(d, t, 'VS{name1}', 'shelf'); fs.mkdirSync(at, { recursive: true }); fs.writeFileSync(Buffer.concat([Buffer.from(at + '/caf'), Buffer.from([0xe9]), Buffer.from('.txt')]), text); }
+      const c = await W.connect(i); return foldersIn(d).filter((x) => x !== c.start.name).join();
+    }, kept = await guardRun(w);
+    ok(kept === 'VS{bare1},VS{name1},VS{torn1}', '⑦ an old folder with a record that does not read, with bytes no record speaks of, or with a name that is no UTF-8 is kept; the clean one beside them goes', kept);
+
+    // a look not read; the program's own folder not to be told; more folders than the row has lines for; a storage no longer one; removed
+    const k = w.s3('many'), kd = w.dir(k), k1 = await w.connect(k); for (const [f, n] of [['VS{aaaa1}', 1], ['VS{aaaa2}', 2], ['VS{aaaa3}', 3], ['VS{aaaa4}', 4], ['VS{aaaa5}', 5]]) for (let j = 0; j < n; j++) put(kd, f, 'shelf', `w${j}.txt`, META_DIRTY);
+    const k2 = await w.connect(k), at5 = (f) => path.join(kd, 'vfs', f, 'shelf');
+    ok(JSON.stringify(k2.left) === JSON.stringify([{ folder: at5('VS{aaaa5}'), files: 5 }, { folder: at5('VS{aaaa4}'), files: 4 }, { folder: at5('VS{aaaa3}'), files: 3 }, { more: 2, files: 3 }]), '⑦ files wait in five folders: the row has the three fullest, then one line with how many more', JSON.stringify(k2.left));
+    const words = [], warn = console.warn; console.warn = (...a) => words.push(a.join(' '));
+    let k3; try { w.answer = (act, ask) => (act === 'look' ? { started: true, timedOut: true } : ask()); k3 = await w.connect(k); w.g._cacheLooks.get(k).nextAt = 0; w.g._cacheDue(w.g._get(k)); await w.look(k); } finally { console.warn = warn; w.answer = null; }
+    ok(k3.asks.join() === 'look' && JSON.stringify(k3.left) === JSON.stringify(k2.left) && JSON.stringify(w.g._get(k).cacheNote.left) === JSON.stringify(k2.left) && words.filter((x) => x.includes(`vfs cache ${k}: its folders were not read (no answer)`)).length === 1, '⑦ a look with no answer, twice: the row keeps its sentence, the journal says it once, by the storage\'s id', JSON.stringify([k3.left, words]));
+    put(kd, 'VS{clean}', 'shelf', 'old.txt', META_CLEAN); w.sign(k, 'K2'); w.answer = (act, ask) => (act === 'names' ? { started: true, timedOut: true } : ask());
+    const k4 = await w.connect(k, { opens: 'VS{other}' }); w.answer = null;
+    ok(k4.note.name === null && JSON.stringify(k4.left) === JSON.stringify(k2.left) && k4.asks.join() === 'names,look' && foldersIn(kd).includes('VS{clean}'), '⑦ several folders stand and the program\'s own cannot be told: the row keeps its sentence and nothing is cleared', JSON.stringify([k4.note, k4.asks]));
+    const SM = fs.readFileSync(path.join(REPO, 'src/lib/sidebar-mounts.js'), 'utf8'), from = SM.indexOf('      for (const l of m.cacheLeft || []) {'), loop = SM.slice(from, SM.indexOf('\n      }\n', from) + 9);
+    const drawn = (cacheLeft) => { const kids = []; new Function('m', 'row', 'document', 'tr', loop)({ cacheLeft }, { appendChild: (x) => kids.push(x) }, { createElement: () => ({}) }, (t, v) => t.replace(/\{(\w+)\}/g, (_, x) => v[x])); return kids.map((x) => x.textContent); };
+    const four = drawn(k2.left), single = drawn([{ folder: '/c/one', files: 2 }]);
+    ok(from > 0 && drawn(null).length === 0 && single.length === 1 && single[0].includes('not uploaded: 2.') && single[0].includes('in /c/one,') && four.length === 4 && four[0].includes(at5('VS{aaaa5}')) && four[3] === 'More folders like these: 2. Files in them that were not uploaded: 3.', '⑦ the page draws the sentence once a folder, and once for the rest', JSON.stringify([single, four]));
+    const kRow = () => w.g.list().find((r) => r.id === k), kRec = w.g._get(k); kRec.kind = 'credential'; const asKey = kRow().cacheLeft; delete kRec.kind;
+    const saidThen = w.g._cacheSaid.has(k) && w.g._cacheUnread.has(k); w.gone(k); await w.g.remove(k);
+    ok(asKey === null && Array.isArray(k2.left) && saidThen && !w.g._cacheSaid.has(k) && !w.g._cacheUnread.has(k) && !kRow(), '⑦ a storage turned into a credential shows no sentence; a removed one leaves nothing of what was said', JSON.stringify([asKey, saidThen]));
+    const lots = Array.from({ length: 24000 }, (_, j) => `VS{${String(j).padStart(5, '0')}}`), far = await w.g._cacheAct('away', w.dir(l), { names: lots });
+    ok(JSON.stringify(lots).length > 256 * 1024 && !!far && Array.isArray(far.done) && far.done.length === lots.length, `⑦ the child takes ${lots.length} names and answers them (more than one argument, or the bound before, would hold)`, JSON.stringify([JSON.stringify(lots).length, far && (far.error || (far.done || []).length)]));
+
     // what is «still uploading»
+    const fsWas = w.g._cacheFs; w.g._cacheFs = (d) => (d === w.g.dataDir || d.startsWith(w.g.dataDir + '/') ? 'network' : 'local');
+    const said1 = (i) => { const r = w.g.list().find((x) => x.id === i); return `${r.cache.why},${(r.cacheLeft || []).length}`; };
+    const u = w.g.add({ type: 'webdav', name: 'before the update', url: 'https://d/', user: 'u', pass: 'one' }); put(w.dir(u), 'VS{aaaaa}', '', 'waits.txt', META_DIRTY); await w.connect(u); const u1 = said1(u);
+    const s = w.s3('taken up'); put(w.dir(s), CARRY.folderName(w.g._rcloneFor(w.g._get(s)).env, []), 'shelf', 'waits.txt', META_DIRTY); await w.connect(s); const s1 = said1(s);
+    w.g._get(s).bucket = 'other'; w.sign(s, 'S2'); await w.connect(s); const s2 = said1(s); w.g._cacheFs = fsWas;
+    ok(u1 === 'null,1' && s1 === 'dirty,0' && s2 === 'null,1', '⑦ the first connect after the update: files this start takes up are «still uploading», files of a folder nothing proves are «not uploaded», never both; and so when the storage is another one since', JSON.stringify([u1, s1, s2]));
     const z = mk(MountManager, true, 'left'), Z = seed(z, 'Z', [META_CLEAN]); put(Z.dir, 'VS{older}', '', 'waits.txt', META_DIRTY); Z.m.cacheNote = { name: 'od', sure: true };
     const zTo = await z._placeCache(Z.m), zRow = z.list().find((r) => r.id === 'Z').cache;
     ok(zTo === Z.dir && z._cachePlace.get('Z').reason === 'left' && zRow.why === null, '⑦ files left in a folder of an earlier start are not «still uploading»: the cache is not moved off them, and that line says nothing', JSON.stringify([z._cachePlace.get('Z'), zRow]));
@@ -369,6 +431,11 @@ try {
     const R3 = redOf('old.filter((f) => !f.waits && ', 'old.filter((f) => ', 'clean'), r3 = R3.s3('moved'), r3a = await R3.connect(r3); put(R3.dir(r3), r3a.start.name, 'shelf', 'waits.txt', META_DIRTY); R3.g._get(r3).bucket = 'other'; R3.sign(r3, 'B2');
     await R3.connect(r3);
     ok(!foldersIn(R3.dir(r3)).includes(r3a.start.name), '⑦ RED (a folder is taken for clean without asking what waits in it): the waiting file is gone with it');
+    const csrc = fs.readFileSync(path.join(REPO, 'src/server/vfs-cache-child.js'), 'utf8'), RN = world(MountManager, 'red-name'); RN.child = MR.write('src/server/vfs-cache-child.js', editAnchor(csrc, "if (e.name.includes('\\uFFFD')) { out.unread++; continue; }", '', 'src/server/vfs-cache-child.js'), 'name');
+    const k5 = [await guardRun(redOf('!f.unread && ', '', 'torn')), await guardRun(redOf(' && !f.bare).map(', ').map(', 'bare')), await guardRun(RN)];
+    ok(!k5[0].includes('VS{torn1}') && k5[1] === 'VS{name1},VS{torn1}' && k5[2] === 'VS{bare1},VS{torn1}', '⑦ RED ×3 (a record not read, bytes with no record, a name that is no UTF-8 not asked about): that folder goes with the bytes in it', JSON.stringify(k5));
+    const k6 = await asideRun(redOf('    await this._cacheAway?.get(m.id);', '', 'aside')), k7 = await goneRun(redOf('if (clean.length && this._mountGen?.get(m.id) === gen && this.isMounted(m) && !this._connecting?.has(m.id)) {', 'if (clean.length) {', 'gone'));
+    ok(k6.asked && k6.early && !k7.stands, '⑦ RED ×2 (a start does not wait; the look does not ask whether the mount still stands): a program starts while folders move; a folder goes with no mount up', JSON.stringify([k6, k7]));
   } finally { CS.setChildStarter(realStarter); }
 
   // ── ⑤ patched-copy controls ──

@@ -11,6 +11,7 @@
  * No I/O here: src/mounts.js asks and decides by it, src/server/vfs-cache-child.js reads and renames in its own process.
  */
 const crypto = require('crypto');
+const { byId } = require('./mount-providers/index.js');
 
 const ENV = 'RCLONE_CONFIG_VS_';
 /** a folder the program names for our remote: with the cut of the hash, or bare (no setting at all) */
@@ -43,18 +44,15 @@ function folderName(env, args = []) {
  *  address, a shared drive, a root folder, one this list does not know) is never taken for the same storage. */
 const SIGN_IN = new Set(['TYPE', 'PASS', 'TOKEN', 'ACCESS_KEY_ID', 'SECRET_ACCESS_KEY', 'SESSION_TOKEN', 'V2_AUTH', 'CLIENT_ID', 'CLIENT_SECRET', 'BEARER_TOKEN', 'KEY_FILE',
   'USE_ACCEPT_ENCODING_GZIP', 'SIGN_ACCEPT_ENCODING']);
-/** WHOSE STORAGE a start is of, as one salted digest (no address, name or sign-in can be read from it): S3 its address and bucket, WebDAV and
- *  SFTP the address and the user, OneDrive the drive's id; a kind whose settings name no account (Google Drive) the renewal token itself:
- *  the same one is the same account, another one is not known. → a digest, or null: not known, and never the same as anything */
+/** WHOSE STORAGE a start is of, as one salted digest (no address, name or sign-in can be read from it): what the kind's own row names (its
+ *  `whose` cell, src/mount-providers/), beside every setting that says which storage it is (S3's and WebDAV's address among them); a kind whose
+ *  row has no such cell (Google Drive) the renewal token itself: the same one is the same account, another one is not known.
+ *  → a digest, or null: not known, and never the same as anything */
 function whoseOf(env, remote, salt) {
   const get = (k) => String(env[ENV + k] || ''), kind = get('TYPE');
   const bucket = String(remote || '').replace(/^[^:]*:\/*/, '').split('/')[0];
   const renewal = () => { try { const t = JSON.parse(get('TOKEN')); return t && typeof t.refresh_token === 'string' ? t.refresh_token : ''; } catch { return ''; } };
-  const who = kind === 's3' ? bucket
-    : kind === 'webdav' ? get('USER') || (get('BEARER_TOKEN') && `bearer ${get('BEARER_TOKEN')}`)
-    : kind === 'sftp' ? get('HOST') && get('USER')
-    : kind === 'onedrive' ? get('DRIVE_ID')
-    : renewal();
+  const row = byId[kind], who = row && row.whose ? row.whose(get, bucket) : renewal();
   if (!who || !salt) return null;
   const place = Object.keys(env).filter((k) => k.startsWith(ENV) && !SIGN_IN.has(k.slice(ENV.length)) && env[k] != null).sort().map((k) => [k, String(env[k])]);
   return crypto.createHmac('sha256', salt).update(JSON.stringify([kind, who, place])).digest('base64url').slice(0, 22);

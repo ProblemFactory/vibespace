@@ -9,6 +9,7 @@ module.exports = {
   id: 'webdav',
   dirCache: { ttl: '30s' },   // no ChangeNotify in rclone for this backend: a listing is re-read when 30 s old (no poll flag)
   label: (m) => m.url,
+  whose: (get) => get('USER') || (get('BEARER_TOKEN') && `bearer ${get('BEARER_TOKEN')}`),   // whose storage a start is of (src/vfs-cache-carry.js whoseOf; `get` = a setting the program was given)
   config(m, out, dec, x) {
     Object.assign(out, { url: m.url, vendor: m.vendor, user: m.user, pass: dec(m.passEnc), bearerToken: dec(m.bearerTokenEnc) });
   },

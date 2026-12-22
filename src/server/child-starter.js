@@ -118,6 +118,7 @@ function createChildStarter({ script = STARTER_SCRIPT, log = console, guardMs = 
     }
   }
   /** run(cmd, args, {timeoutMs, maxBuffer, capture, env, envAdd, onLateExit, session, termFirst}) → {started, timedOut, overflow, unknown, code, signal, stdout, stderr, error} (overflow: the output passed maxBuffer and the child was ended, as execFile did).
+   *  `input` (r15278): a string the child reads on its stdin, whole, then its end: a list too long for an argument (128 KiB); none ⇒ no stdin.
    *  `env` is read ONLY with `wholeEnv` (below); `envAdd` the names it sets, the only ones sent to the starter, on both roads —
    *  or, with `wholeEnv: true`, `env` IS the child's whole env (built through serviceEnv), sent whole (B-323e). */
   function run(cmd, args = [], o = {}) {
@@ -142,7 +143,7 @@ function createChildStarter({ script = STARTER_SCRIPT, log = console, guardMs = 
       if (!p.stdin.listenerCount('error')) p.stdin.on('error', () => { });   // a pipe the starter closed is never an uncaught 'error' (§101)
       try { p.stdin.write(JSON.stringify(o.detach
         ? { op: 'detach', id, cmd: String(cmd), args: (args || []).map(String), env: add, ...(o.wholeEnv ? { whole: true } : {}), log: String(o.detach.log || ''), ...(o.detach.quiet ? { quiet: true } : {}) }   // B-323e: never held there; a job's start: no log
-        : { op: 'run', id, cmd: String(cmd), args: (args || []).map(String), env: add, ...(o.wholeEnv ? { whole: true } : {}), ...(o.session ? { session: { cwd: typeof o.session.cwd === 'string' ? o.session.cwd : '' } } : {}), timeoutMs: o.timeoutMs > 0 ? o.timeoutMs : 0, maxBuffer: o.maxBuffer || 1048576, capture: !!o.capture, ...(o.handCut ? { handCut: true } : {}), ...(o.termFirst > 0 ? { termFirst: Number(o.termFirst) } : {}) }) + '\n'); }   // r11921 (R1): `handCut` — a cut child's output handed to the caller that ASKS for it (the walk alone)
+        : { op: 'run', id, cmd: String(cmd), args: (args || []).map(String), env: add, ...(o.wholeEnv ? { whole: true } : {}), ...(o.session ? { session: { cwd: typeof o.session.cwd === 'string' ? o.session.cwd : '' } } : {}), ...(typeof o.input === 'string' ? { input: o.input } : {}), timeoutMs: o.timeoutMs > 0 ? o.timeoutMs : 0, maxBuffer: o.maxBuffer || 1048576, capture: !!o.capture, ...(o.handCut ? { handCut: true } : {}), ...(o.termFirst > 0 ? { termFirst: Number(o.termFirst) } : {}) }) + '\n'); }   // r11921 (R1): `handCut` — a cut child's output handed to the caller that ASKS for it (the walk alone)
       catch { fault('the pipe to the starter broke'); }
     });
   }
@@ -175,10 +176,11 @@ function createChildStarter({ script = STARTER_SCRIPT, log = console, guardMs = 
       const max = o.maxBuffer || 1048576;
       const termFirst = o.termFirst > 0 ? Number(o.termFirst) : 0;   // line 1004's follow (r4444): the same ending on this road
       const over = () => { if (overflow) return; overflow = true; try { c.stdout?.destroy(); c.stderr?.destroy(); c.kill('SIGTERM'); } catch { } };   // past the bound: ended, as execFile did (the pipes first)
-      try { c = spawn(cmd, args, { env: directEnv(o), stdio: ['ignore', o.capture ? 'pipe' : 'ignore', o.capture ? 'pipe' : 'ignore'], ...(o.session ? { detached: true, cwd: (typeof o.session.cwd === 'string' && o.session.cwd) || undefined } : {}) }); }
+      try { c = spawn(cmd, args, { env: directEnv(o), stdio: [typeof o.input === 'string' ? 'pipe' : 'ignore', o.capture ? 'pipe' : 'ignore', o.capture ? 'pipe' : 'ignore'], ...(o.session ? { detached: true, cwd: (typeof o.session.cwd === 'string' && o.session.cwd) || undefined } : {}) }); }
       catch (e) { resolve({ started: false, code: null, error: String((e && e.code) || e) }); return; }
       // the error listener FIRST, as the starter's own (ckpt61): a start that fails at once has no pipes and its 'error' queued
       c.on('error', (e) => { if (t) clearTimeout(t); if (!done) { done = true; resolve({ started: false, code: null, error: String((e && e.code) || e), stdout: out, stderr: err }); } });
+      if (c.stdin) { c.stdin.on('error', () => { }); c.stdin.end(o.input); }   // as the starter's own
       if (o.session && c) { c.vsSession = true; c.on('exit', (code, signal) => { endOwnGroup(c); if (t) { clearTimeout(t); t = null; } setTimeout(() => setImmediate(() => { if (done) return; done = true; try { c.stdout?.destroy(); c.stderr?.destroy(); } catch { } resolve({ started: true, timedOut, overflow, code, signal, stdout: out, stderr: err }); }), SESSION_DRAIN_MS); }); }   // B-323e's remainder (r2689 / r2862): as the starter's own session branch — the group ended once, the run answered at the exit
       if (o.capture && c.stdout && c.stderr) { c.stdout.setEncoding('utf8'); c.stderr.setEncoding('utf8'); c.stdout.on('data', (d) => { if (out.length < max) out += d; outN += Buffer.byteLength(d); if (outN > max) over(); }); c.stderr.on('data', (d) => { if (err.length < max) err += d; errN += Buffer.byteLength(d); if (errN > max) over(); }); }
       // 主开发 r6233 (1): the time-out is judged ONE TURN later, as the starter's own road does (its read S) — a child that ended while

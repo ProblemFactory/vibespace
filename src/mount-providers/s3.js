@@ -12,6 +12,7 @@ module.exports = {
   oauth: null,            // no OAuth client of its own to lend
   s3Backend: () => true,  // rclone's s3 backend (the --s3-use-accept-encoding-gzip=false proxy fix)
   s3Share: true,          // a full-credential record mints S3 shares (canShareFromMount)
+  whose: (get, bucket) => bucket,   // whose storage a start is of (src/vfs-cache-carry.js whoseOf; `get` = a setting the program was given): the bucket, at its address
   label: (m) => `${m.bucket}${m.prefix ? '/' + m.prefix : ''} @ ${m.endpoint}`,
   config(m, out, dec, x) {
     Object.assign(out, { endpoint: m.endpoint, bucket: m.bucket, prefix: m.prefix, accessKey: m.accessKey, secretKey: dec(m.secretKeyEnc), sessionToken: dec(m.sessionTokenEnc) });

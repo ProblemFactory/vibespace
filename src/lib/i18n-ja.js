@@ -3453,6 +3453,7 @@ export default {
   "Could not tell whether the storage’s connection started — VibeSpace got no answer; it is tried again by itself": "ストレージの接続が始まったかどうか分かりませんでした — VibeSpace に応答がありませんでした。自動で再試行します",   // B-323e (lane bl-machines-b)
   "Not connected yet: files waiting to be uploaded are being moved to this connection, and that did not finish. Nothing was removed; it is tried again by itself.": "まだ接続していません：アップロード待ちのファイルをこの接続へ移していますが、完了しませんでした。何も削除していません。自動で再試行します。",   // r15248 B (lane bl-storage)
   "Files that were not uploaded: {n}. They are in {dir}, and VibeSpace will not upload them by itself.": "アップロードされていないファイルが {n} 個あります。場所は {dir} です。VibeSpace が自動でアップロードすることはありません。",   // r15248 B (5)
+  "More folders like these: {k}. Files in them that were not uploaded: {n}.": "同じようなフォルダがほかに {k} 個あり、その中にアップロードされていないファイルが {n} 個あります。",   // r15278 (3)
   "Could not start the storage’s connection — VibeSpace’s own helper did not start; it is tried again by itself": "このストレージの接続を開始できませんでした — VibeSpace 自身のヘルパーが起動しませんでした。自動で再試行します",   // B-323e line 385's small follow (lane bl-machines-b)
   "Waiting for an earlier start of this storage that may still run — up to {min} min, then it connects again by itself": "まだ動いている可能性があるこのストレージの以前の起動を待っています — 最大 {min} 分、その後は自動で再接続します",   // B-323e (lane bl-machines-b)
   "connected but access denied — this share credential has expired": "接続しましたがアクセスが拒否されました — この共有の認証情報は期限切れです",

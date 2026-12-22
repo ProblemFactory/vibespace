@@ -29,6 +29,7 @@ module.exports = {
   oauth: 'microsoft',
   rcloneType: 'onedrive',
   oauthBacked: () => true,
+  whose: (get) => get('DRIVE_ID'),   // whose storage a start is of (src/vfs-cache-carry.js whoseOf; `get` = a setting the program was given): the drive's id
   adopts: (rcloneType) => rcloneType === 'onedrive',
   label: (m) => 'OneDrive' + (m.driveType && m.driveType !== 'personal' ? ` (${m.driveType})` : '') + (m.remotePath ? `: ${m.remotePath}` : ''),
   fromRclone(cfg) {

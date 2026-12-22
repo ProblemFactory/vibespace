@@ -264,9 +264,13 @@ try {
   const OVER_D = "      const over = () => { if (overflow) return; overflow = true; try { c.stdout?.destroy(); c.stderr?.destroy(); c.kill('SIGTERM'); } catch { } };";
   mode('bigslow');
   let rMain, rOld, rOldR;
-  try { rMain = await bigRun(S); rOld = await viaOld(CS, bigRun); rOldR = await viaOld(MC.load('src/server/child-starter.js', anchored(cssrc, OVER_D, '      const over = () => { };', 'red-overcap-direct'), 'red-overcap-direct'), (Q) => Q.run(RCLONE, ['lsf', 'VS:'], { timeoutMs: 800, capture: true, maxBuffer: 1048576, env: builtEnv(), wholeEnv: true })); } finally { mode('ok'); }
+  // r15278 (lane bl-storage): A RUN'S OWN INPUT on both roads — read whole by the child (more than one argument holds), none ⇒ its stdin is at its end, a child that never reads it is answered by its exit
+  const IN = 'x'.repeat(300000) + '\u00e9', one = (r) => `${r && r.code}:${String((r && r.stdout) || '').trim()}`, env1 = { envAdd: { PATH: process.env.PATH || '' }, timeoutMs: 5000, capture: true };
+  const inputs = async (Q) => [one(await Q.run('wc', ['-c'], { ...env1, input: IN })), one(await Q.run('wc', ['-c'], env1)), one(await Q.run('true', [], { ...env1, input: IN }))].join(' '), inMain = await inputs(S); let inOld = null;
+  try { rMain = await bigRun(S); rOld = await viaOld(CS, async (Q) => { inOld = await inputs(Q); return bigRun(Q); }); rOldR = await viaOld(MC.load('src/server/child-starter.js', anchored(cssrc, OVER_D, '      const over = () => { };', 'red-overcap-direct'), 'red-overcap-direct'), (Q) => Q.run(RCLONE, ['lsf', 'VS:'], { timeoutMs: 800, capture: true, maxBuffer: 1048576, env: builtEnv(), wholeEnv: true })); } finally { mode('ok'); }
   ok(cssrc.split(OVER_D).length === 2 && rMain.overflow === true && !rMain.timedOut && rOld.overflow === true && !rOld.timedOut && rOldR.timedOut === true && !rOldR.overflow,
     `the answer says it: the starter's process «overflow ${rMain.overflow}», its old road «overflow ${rOld.overflow}» (neither its timer); RED (the old road keeps the child running): timed out ${rOldR.timedOut}, overflow ${!!rOldR.overflow}`);
+  ok(inMain === '0:300002 0:0 0:' && inOld === inMain, `a run's own input, by the starter's process and by its old road: read whole, none when none is given, never read by a child that ends at once (${inMain} · ${inOld})`);
   // …and the probe reads `overflow` FIRST: a stderr past the bound whose first line names a 401 is no proof of a revoked share
   // (the child was cut); RED: a copy of src/mounts.js without that line ⇒ «denied» — a false «access denied» banner
   const OVF = "      if (r.overflow) return 'unknown';   // the output passed the bound: the child was ended (as execFile did) — no proof either way";

@@ -2,7 +2,8 @@
 /**
  * src/server/vfs-cache-child.js — THE FOLDERS OF ONE MOUNT'S CACHE, READ AND RENAMED IN A PROCESS OF THEIR OWN (lane bl-storage, 主开发
  * r15248 B): src/mounts.js `_cacheAct` starts it through the hub's child starter, bounded; the hub's loop never waits on that disk, which may
- * be a network one. argv: <act> <the mount's cache dir> <JSON>. ONE JSON line on stdout. A folder that could not be read is an answer with
+ * be a network one. argv: <act> <the mount's cache dir>; the act's own words, one JSON, on stdin (the names of thousands of folders pass no
+ * argument's bound). ONE JSON line on stdout. A folder that could not be read is an answer with
  * `error` and no names: never «empty». It throws when it is not its own process. The rules are src/vfs-cache-carry.js.
  *   names  → the program's folders that stand there
  *   carry  {from, to}: the two renames, the records first. A record with no bytes beside it only drops a record; bytes with no record are
@@ -97,16 +98,19 @@ function away(dir, names) {
   return { done };
 }
 
-const [act, dir, more] = process.argv.slice(2);
-let said;
-try {
-  const o = JSON.parse(more || '{}');
-  if (!path.isAbsolute(String(dir || ''))) throw Object.assign(new Error('no dir'), { code: 'no-dir' });
-  if (act === 'names') said = { names: namesIn(dir) };
-  else if (act === 'carry') said = FOLDER.test(o.from) && FOLDER.test(o.to) && o.from !== o.to ? carry(dir, o.from, o.to) : { ok: false, error: 'names', half: false };
-  else if (act === 'look') said = look(dir, o);
-  else if (act === 'away') said = away(dir, o.names || []);
-  else if (act === 'clear') { fs.rmSync(path.join(dir, ASIDE), { recursive: true, force: true }); said = { ok: true }; }
-  else said = { error: 'act' };
-} catch (e) { said = { error: codeOf(e) }; }
-process.stdout.write(JSON.stringify(said));
+let asked = '';
+process.stdin.setEncoding('utf8').on('data', (d) => { asked += d; }).on('end', () => {
+  const [act, dir] = process.argv.slice(2);
+  let said;
+  try {
+    const o = JSON.parse(asked || '{}');
+    if (!path.isAbsolute(String(dir || ''))) throw Object.assign(new Error('no dir'), { code: 'no-dir' });
+    if (act === 'names') said = { names: namesIn(dir) };
+    else if (act === 'carry') said = FOLDER.test(o.from) && FOLDER.test(o.to) && o.from !== o.to ? carry(dir, o.from, o.to) : { ok: false, error: 'names', half: false };
+    else if (act === 'look') said = look(dir, o);
+    else if (act === 'away') said = away(dir, o.names || []);
+    else if (act === 'clear') { fs.rmSync(path.join(dir, ASIDE), { recursive: true, force: true }); said = { ok: true }; }
+    else said = { error: 'act' };
+  } catch (e) { said = { error: codeOf(e) }; }
+  process.stdout.write(JSON.stringify(said));
+});

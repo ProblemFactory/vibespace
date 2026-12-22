@@ -894,10 +894,11 @@ export function installSidebarMounts(Sidebar) {
         sd.textContent = tr('Files written while it was not mounted were moved to {dest} — nothing was deleted', { dest: m.stranded });
         row.appendChild(sd);
       }
-      for (const l of m.cacheLeft || []) {   // r15248 B (5): files that wait in the cache folder of an earlier connection — said, one line a folder, until the folder holds none
+      for (const l of m.cacheLeft || []) {   // r15248 B (5): files that wait in the cache folder of an earlier connection — said, one line a folder and one for the folders past the third, until they hold none
         const ll = document.createElement('div');
         ll.className = 'mounts-syncline mounts-leftline';
-        ll.textContent = tr('Files that were not uploaded: {n}. They are in {dir}, and VibeSpace will not upload them by itself.', { n: l.files, dir: l.folder });
+        ll.textContent = l.more ? tr('More folders like these: {k}. Files in them that were not uploaded: {n}.', { k: l.more, n: l.files })
+          : tr('Files that were not uploaded: {n}. They are in {dir}, and VibeSpace will not upload them by itself.', { n: l.files, dir: l.folder });
         row.appendChild(ll);
       }
       // lane vfs-cache-local: the cache's ONE line — only while it sits on a network filesystem (the dir in its title)

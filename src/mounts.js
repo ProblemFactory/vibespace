@@ -1097,7 +1097,7 @@ class MountManager {
         starting: st ? { since: st.since, files: st.files, capped: st.capped, maxMin: Math.round((this._startingT || MountManager.STARTING).ceilingMs / 60e3) } : null,
         stranded: this._stranded?.get(m.id) || null,
         cache: rowFor(this, m).rclone === false || this._kindOf(m) === 'credential' ? null : this._cacheCell(m),   // lane vfs-cache-local: the row's one cache line
-        cacheLeft: (m.cacheNote && m.cacheNote.left) || null,   // r15248 B (5): [{folder, files}] — files no start will upload by itself, as last read
+        cacheLeft: rowFor(this, m).rclone === false || this._kindOf(m) === 'credential' ? null : (m.cacheNote && m.cacheNote.left) || null,   // r15248 B (5): [{folder, files}, …, {more, files}] — files no start will upload by itself, as last read
         program: rowFor(this, m).rclone === false || this._kindOf(m) === 'credential' ? null : (this._pinNote || null),   // r10320 (7): only when the pin could not be installed
         createdAt: m.createdAt,
       };
@@ -1624,7 +1624,7 @@ class MountManager {
     setTimeout(() => this._cleanupEmptyMountpoint(mpRemoved, id), 1500);
     this._errors.delete(id); this._errorCodes?.delete(id);   // B-af94: the code goes with its record
     this._cursorOwed?.delete(id);   // item six: a removal owed for its old cursor goes with the record (its folder goes; a removal on the thread answers absent)
-    this._reconnects?.delete(id); this._cacheLooks?.delete(id);
+    this._reconnects?.delete(id); this._cacheLooks?.delete(id); this._cacheSaid?.delete(id); this._cacheUnread?.delete(id);
     // a CHILD removes the cache (up to vfsCacheMaxSizeGB, 164 788 files over NFS on the owner's box): fs.rm on the
     // libuv threadpool is the FUSE-threadpool outage class this module exists to prevent (lane vfs-cache-local)
     for (const dir of new Set([this._cacheDirOf(m), m.cacheOld].filter(Boolean))) this._dropCacheDir(m, dir, { removing: true });
@@ -2054,7 +2054,7 @@ class MountManager {
       await new Promise((r) => setTimeout(r, 300));
     }
     // WHERE the cache lives is decided HERE, at a remount, after the outgoing daemon is gone (lane vfs-cache-local)
-    const cacheDir = await this._placeCache(m, rcQueue);
+    const cacheDir = await this._placeCache(m, rcQueue, was);
     const args = this._mountArgv(m, { remote, mp, cacheDir, rcSocket: this._rcSocketReady(m) });
     const httpLine = httpLineOf(rowFor(this, m), args);   // 主开发 r10191 (4) / r10257: the form, one line at the daemon's start (the record id, never its name) —
     if (httpLine) console.warn(`[mounts] ${m.id}: ${httpLine}`);   // only for a row that declares the cell (OneDrive, its child): no other kind has the setting
@@ -3713,9 +3713,10 @@ class MountManager {
   }
 
   /** At a remount: the PURE rule over the gathered witnesses → the dir the new daemon gets. ONE journal line per decision. */
-  async _placeCache(m, rcQueue = null) {
+  async _placeCache(m, rcQueue = null, was = null) {   // was: with no note yet, the name the start before gave its folder (r15278 (4))
     const inp = this._cacheInputs(m, true);
     let p = CACHE_PLACE.cachePlacement({ ...inp, exists: true });
+    const own = CARRY.lastOf(m.cacheNote).name || was;   // r15248: «still uploading» counts the last start's folder alone
     if (p.needWitness) {
       // the walk is never started while the mount is down (the rel242 liveness verdict), and a walk that ran out its
       // ceiling is not repeated for CACHE_WALK_RETRY_MS — re-armed at EVERY timeout, cleared by a walk that finished
@@ -3726,10 +3727,10 @@ class MountManager {
       if (lv === 'unreachable' || lv === 'wedged' || lv === 'dead') meta = { exists: null, error: 'mount-' + lv };
       else if (Date.now() - (memo.get(m.id) || 0) < MountManager.CACHE_WALK_RETRY_MS) meta = { timedOut: true };
       else {
-        meta = await this._readCacheMeta(inp.recordDir, undefined, CARRY.lastOf(m.cacheNote).name);   // r15248: «still uploading» counts the last start's folder alone
+        meta = await this._readCacheMeta(inp.recordDir, undefined, own);
         if (meta && meta.timedOut) memo.set(m.id, Date.now()); else if (meta) memo.delete(m.id);
       }
-      p = CACHE_PLACE.cachePlacement({ ...inp, exists: meta && meta.exists === false ? false : true, witness: CACHE_PLACE.dirtyWitness(meta, rcQueue) });
+      p = { ...CACHE_PLACE.cachePlacement({ ...inp, exists: meta && meta.exists === false ? false : true, witness: CACHE_PLACE.dirtyWitness(meta, rcQueue) }), own };
     }
     const prev = this._cachePlace?.get(m.id);
     (this._cachePlace = this._cachePlace || new Map()).set(m.id, p);
@@ -3757,13 +3758,15 @@ class MountManager {
   // ── WHAT WAITS IS TAKEN UP AGAIN AFTER A CHANGED SIGN-IN (lane bl-storage, 主开发 r15236 / r15248 B) ── the rules and why:
   // src/vfs-cache-carry.js. The record keeps ONE note, `cacheNote`: {name, of, sure} the folder of the last start that mounted · `next`
   // {name, of, before, up} the start since, not looked at yet · `to` a carry begun (landed BEFORE the first rename, so an interrupted one is
-  // known and finished before anything starts) · `left` [{folder, files}] what waits in every other folder, for the row · `salt`.
+  // known and finished before anything starts) · `left` [{folder, files}, …, {more, files}] what waits in every other folder, for the row (the CACHE_LEFT_LINES fullest, then how many more) · `salt`.
   static CACHE_ASK_MS = 20e3;       // names, a carry, a move aside: a few directory acts
+  static CACHE_ANSWER_MAX = 4 * 1024 * 1024;   // a storage that made a folder at every connect holds thousands: some 90 bytes a folder
+  static CACHE_LEFT_LINES = 3;
   static CACHE_LOOK_MS = 5 * 60e3;  // while something is said, it is read again (never sooner than twenty times what the last look took)
 
   /** one act of the cache's child (src/server/vfs-cache-child.js) → its answer, or null: no answer, never «empty» */
   async _cacheAct(act, dir, more = {}, timeoutMs = MountManager.CACHE_ASK_MS) {
-    const r = await viaStarter(process.execPath, [CACHE_CHILD, act, dir, JSON.stringify(more)], { timeoutMs, capture: true, maxBuffer: 256 * 1024 });
+    const r = await viaStarter(process.execPath, [CACHE_CHILD, act, dir], { input: JSON.stringify(more), timeoutMs, capture: true, maxBuffer: MountManager.CACHE_ANSWER_MAX });
     if (!endedOk(r)) return null;
     try { return JSON.parse(String(r.stdout || '')); } catch { return null; }
   }
@@ -3834,13 +3837,23 @@ class MountManager {
     const note = m.cacheNote, up = note.next && note.next.up ? note.next : null, gen = this._mountGen?.get(m.id), dir = this._cacheDirOf(m);
     let root = ''; try { const { remote } = this._rcloneFor(m); root = remote.slice(remote.indexOf(':') + 1); } catch { }   // a locked record: its own folder is not looked into
     const r = await this._cacheAct('look', dir, { root, ...(up ? { name: up.name, before: up.before } : { name: note.name, sure: !!note.sure }) }, MountManager.CACHE_WITNESS_MS);
-    if (!r || !Array.isArray(r.names) || m.cacheNote !== note || !this._state.mounts.includes(m)) return;   // not read (asked again on the clock), or another start since (its own look)
-    const left = r.folders.filter((f) => f.waits).map((f) => ({ folder: path.join(dir, 'vfs', f.name, ...f.at), files: f.waits }));
-    const { next, left: said = [], ...kept } = note;
+    if (m.cacheNote !== note || !this._state.mounts.includes(m)) return;   // another start since (its own look), or removed
+    if (!r || !Array.isArray(r.names)) {   // not read: the row's sentence stays as it was; asked again on the clock, said once a record
+      const unread = (this._cacheUnread = this._cacheUnread || new Set());
+      if (!unread.has(m.id)) { unread.add(m.id); console.warn(`[mounts] vfs cache ${m.id}: its folders were not read (${(r && r.error) || 'no answer'}) — nothing is removed there and what its row says stays; asked again`); }
+      return;
+    }
+    const { next, left: said = [], ...kept } = note, lost = !r.name && r.names.length > 0;   // lost: several stand and the program's own cannot be told — the last sentence stays, nothing is cleared
+    const waits = r.folders.filter((f) => f.waits).sort((a, b) => b.waits - a.waits), rest = waits.slice(MountManager.CACHE_LEFT_LINES);
+    const left = lost ? said : waits.slice(0, MountManager.CACHE_LEFT_LINES).map((f) => ({ folder: path.join(dir, 'vfs', f.name, ...f.at), files: f.waits }));
+    if (!lost && rest.length) left.push({ more: rest.length, files: rest.reduce((n, f) => n + f.waits, 0) });
+    const p = this._cachePlace?.get(m.id);   // one folder is never «still uploading» and «not uploaded» at once: this start did not take up what the placement counted
+    if (p && p.reason === 'dirty' && waits.some((f) => (!p.own || f.name === p.own) && (!f.own || f.waits >= p.items))) p.reason = 'left';
     m.cacheNote = { ...kept, name: r.name, sure: r.sure, of: up ? up.of : note.of, ...(up || !next ? {} : { next }), ...(left.length ? { left } : {}) };
     this._save();
     if (JSON.stringify(said) !== JSON.stringify(left)) this._notify();
     if (up && !r.sure && r.names.length) console.warn(`[mounts] vfs cache ${m.id}: the program did not open the folder worked out for it — nothing is renamed or removed there`);
+    if (lost) return;
     const old = r.folders.filter((f) => !f.own), clean = r.sure ? old.filter((f) => !f.waits && !f.unread && !f.bare).map((f) => f.name) : [];
     let gone = 0;
     if (clean.length && this._mountGen?.get(m.id) === gen && this.isMounted(m) && !this._connecting?.has(m.id)) {
