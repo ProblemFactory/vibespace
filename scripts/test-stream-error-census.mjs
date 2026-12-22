@@ -128,6 +128,7 @@ const PIPE_ROWS = [
   ['src/server/loop-holds.js', 1, 'st → res: st holds its error'],
   ['src/server/path-mounts.js', 4, 'ur → res, req → up (up holds), socket → up → socket (both hold)'],
   ['src/server/proxy-pass.js', 1, 'the proxy package\'s own answer stream → the storage step (B-9d93 half one, r11771 C4 (ii)): both are heard from their birth by siteAnswer (r15093: every stream of a site\'s answer, the package\'s own steps\' too, whoever pipes it), which writes the reply itself, piece by piece'],
+  ['src/server/proxy-text.js', 6, 'the proxied page\'s own stream → the hub\'s text steps, one after another (B-9d93 unit 2): both ends of each are heard where the pipe is made, by siteAnswer (its `hear` stands on every stream\'s own pipe)'],
   ['src/webdav.js', 2, 'stream → res (stream holds), req → w (w holds)'],
 ];
 
