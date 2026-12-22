@@ -1269,15 +1269,17 @@ function create({ activeSessions, engine, CLAUDE_STREAM_TYPES, _seenStreamTypes,
           // …and ({status: null, permissionMode}) the moment it LEAVES «plan» by itself (r15159: a turn that ends on an allowed plan has no
           // init after it — the next run would start in «plan» again). Its bare word on ENTERING «plan» is not taken (r15210): an agent that
           // plans inside a turn is still on the mode the run was set to — a run on bypassPermissions goes on having its asks answered at the
-          // door (its ExitPlanMode too), and a restart in that window starts in that mode; an init that says «plan» is taken, as before
-          if (msg.type === 'system' && (msg.subtype === 'init' || (msg.subtype === 'status' && session._permissionMode === 'plan')) && !msg.parent_tool_use_id && !msg.isSidechain && typeof msg.permissionMode === 'string' && msg.permissionMode
+          // door (its ExitPlanMode too), and a restart in that window starts in that mode; an init that says «plan» is taken, as before.
+          // 主开发 r15793: a bare word is the run's mode where A PERSON'S ACT stands behind it, the allowed plan or an accepted card that carried the
+          // switch to THAT mode (`_modeAccepted`, src/server/helper-asks.js); any other word of the CLI's own is not. The saved pick stays: the switch is the run's alone
+          if (msg.type === 'system' && (msg.subtype === 'init' || (msg.subtype === 'status' && (session._permissionMode === 'plan' || session._modeAccepted === msg.permissionMode))) && !msg.parent_tool_use_id && !msg.isSidechain && typeof msg.permissionMode === 'string' && msg.permissionMode
               && session._permissionMode !== msg.permissionMode) {
             // 主开发 r15027: a PLAN the person approved (r15159: only then — the allow of that ask in this run, src/server/helper-asks.js; the CLI
             // leaving «plan» on its own keeps the strict side) — a saved «plan» would start the next run in it again; no other
             // mode the CLI moves to by itself is anybody's pick: back in the mode it was in before the person's «plan», the pick from before
             // that stands again (none ⇒ none; `_beforePlan`), never that mode as a pick
             if (session._permissionMode === 'plan' && session._planAllowed) { try { const was = session._beforePlan; require('../conversation-ops.js').handPick(session, { permission: was && was.mode === msg.permissionMode ? was.saved : msg.permissionMode }, { leaving: 'plan' }); } catch { } }
-            session._planAllowed = false; session._beforePlan = msg.permissionMode === 'plan' ? require('../conversation-ops.js').beforePlan(session) : null;   // (the next message's init may come before the CLI's answer to the person's switch, below)
+            session._modeAccepted = null; session._planAllowed = false; session._beforePlan = msg.permissionMode === 'plan' ? require('../conversation-ops.js').beforePlan(session) : null;   // (the next message's init may come before the CLI's answer to the person's switch, below)
             session._permissionMode = msg.permissionMode;
             // round 3 (smaller 3): DURABLE — re-derived only while the CLI runs; a kill in the window resumed the conversation
             // in the OLD mode (a person who had left plan mode found it again)
@@ -1287,6 +1289,7 @@ function create({ activeSessions, engine, CLAUDE_STREAM_TYPES, _seenStreamTypes,
             if (msg.subtype === 'status') { const now = msg.permissionMode; Promise.resolve(kept).then((ok) => broadcastToSession(session, id, { type: 'permission-mode-ack', sessionId: id, ok: true, mode: now, ...notSaved(ok) }), () => { }); }
           }
           if (msg.type === 'system' && msg.subtype === 'init' && !msg.parent_tool_use_id) session._planAllowed = false;   // r15159: an allow is spent by the next message, whether or not the mode moved
+          if (msg.type === 'system' && msg.subtype === 'init' && !msg.parent_tool_use_id) session._modeAccepted = null;   // …and an accepted switch: the init says the mode itself
 
           // set_permission_mode verdict (2.195.0): the CLI REFUSES a
           // mid-session switch to bypassPermissions unless the session was
@@ -1302,7 +1305,7 @@ function create({ activeSessions, engine, CLAUDE_STREAM_TYPES, _seenStreamTypes,
             const ok = msg.response?.subtype === 'success';
             let persisted = Promise.resolve(true);
             if (ok) {
-              session._planAllowed = false;
+              session._planAllowed = false; session._modeAccepted = null;   // a mode the person pressed since is the newer act
               if (pend.mode !== 'plan') session._beforePlan = null; else if (session._permissionMode !== 'plan') session._beforePlan = require('../conversation-ops.js').beforePlan(session);   // (read before the plan is saved)
               session._permissionMode = pend.mode;
               try { require('../conversation-ops.js').handPick(session, { permission: pend.mode }); } catch { }   // 主开发 r15027: a mode a person set, confirmed by the CLI, is the conversation's (src/stated-picks.js)

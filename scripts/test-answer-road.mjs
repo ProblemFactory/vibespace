@@ -152,6 +152,15 @@ const againScene = (K, meanwhile) => { const w = world(K), late = deafAfterAsk(w
   ok(own === 'true true deny true' && ra === 'true true deny false', 'the hub\'s own deny is no word of the person: the note stands as it was; RED (it counts): it takes the person\'s Yes away', { own, ra });
   const [lost, rl] = await Promise.all([given(REAL), given(atPress)]);
   ok(lost === 'true undefined permission-undelivered undefined' && rl === 'true true permission-undelivered true', 'no bridge ever takes it: said, and nothing is noted; RED (noted at the press): a Yes that never went stands', { lost, rl });
+  // …and the switch of the mode a card carries, by the same rule (`_modeAccepted`, 主开发 r15793): the mode it names, noted when that answer went
+  const SWITCH = { permission_suggestions: [{ type: 'setMode', mode: 'acceptEdits', destination: 'session' }] }, to = (w) => w.s._modeAccepted || 'none';
+  const cardOf = (K, yes = true) => { const w = world(K); w.prog.asks.add('R1'); w.first.say(callOf('T1'), askOf('R1', 'T1', SWITCH)); w.late = w.on(bridge({ prog: w.prog })); const r = w.press('R1', yes, { always: yes }); w.at = `${r.held === true} ${to(w)}`; return w; };
+  const switched = (K, meanwhile = () => { }, yes = true) => { const w = cardOf(K, yes); meanwhile(w); w.late.connect(); const x = `${w.at} ${w.prog.got.map((f) => f.response.response.behavior).join() || '-'} ${to(w)}`; w.done(); return x; };
+  const never = async (K) => { const w = cardOf(K); await until(() => w.told().length > 0, 2500); const x = `${w.at} ${w.told().map((t) => t[0]).join()} ${to(w)}`; w.done(); return x; };
+  const early = copyOf('the-switch-at-the-press', { [DOOR]: [['const turnsTo = serverDeny ? null : switchOn(shaped.data);', 'const turnsTo = null; if (!serverDeny && switchOn(shaped.data)) target.session._modeAccepted = switchOn(shaped.data);']] });
+  const s1 = switched(REAL), s2 = switched(REAL, stop(REAL)), s3 = switched(REAL, () => { }, false), s4 = switched(early, stop(early)), s5 = await never(REAL);
+  ok(s1 === 'true none allow acceptEdits' && s2 === 'true none - none' && s3 === 'true none deny none' && s5 === 'true none permission-undelivered none', 'a card whose accepted update switches the mode, its answer waiting: the switch is noted when it went; taken off by a Stop, denied, or never taken by a bridge, none is', { s1, s2, s3, s5 });
+  ok(s4 === 'true acceptEdits - acceptEdits', 'RED (noted at the press): a switch the program never heard of stands as the person\'s', s4);
 }
 
 console.log('— ⑤ no bridge connects: one heal, then it is given up, said, and the question is open again —');

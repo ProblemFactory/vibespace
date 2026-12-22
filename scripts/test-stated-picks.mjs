@@ -255,7 +255,7 @@ say('— ③ THE LAST HAND CHANGE WINS');
   // …the CLI says the mode it goes on in at once, by a bare status word; an allow is spent by the next message
   const m8 = await modes('plan', ['ALLOW', 'SAYS acceptEdits']), m9 = await modes('plan', ['ALLOW', 'plan', 'acceptEdits']);
   ok(m8 === 'acceptEdits' && m9 === 'plan', 'the turn ends on the allowed plan, no message after it: the CLI\'s bare word of its mode is heard; an allow the next message found still in «plan» is over', { m8, m9 });
-  const BARE = "(msg.subtype === 'init' || (msg.subtype === 'status' && session._permissionMode === 'plan'))", SPENT = "if (msg.type === 'system' && msg.subtype === 'init' && !msg.parent_tool_use_id) session._planAllowed = false;";
+  const BARE = "(msg.subtype === 'init' || (msg.subtype === 'status' && (session._permissionMode === 'plan' || session._modeAccepted === msg.permissionMode)))", SPENT = "if (msg.type === 'system' && msg.subtype === 'init' && !msg.parent_tool_use_id) session._planAllowed = false;";
   const m10 = await modes('plan', ['ALLOW', 'SAYS acceptEdits'], { parser: M.load(CL_REL, anchored(read(CL_REL), BARE, "msg.subtype === 'init'", 'the bare word is not read'), 'no-bare-mode') }), m11 = await modes('plan', ['ALLOW', 'plan', 'acceptEdits'], { parser: M.load(CL_REL, anchored(read(CL_REL), SPENT, '', 'an allow is never over'), 'allow-for-ever') });
   ok(m10 === 'plan' && m11 === 'acceptEdits', 'RED, a hub that reads the mode off an init alone: the next run is back in «plan»; an allow that is never spent: a later leaving counts as allowed', { m10, m11 });
   // …and the pages hear it (主开发 r15788): an init reaches them as a record of its own, the bare word as none — a badge that went on saying «plan»
@@ -303,6 +303,20 @@ say('— ③ THE LAST HAND CHANGE WINS');
   ok(same(a2, { saved: 'plan', out: 'plan' }) && same(a3, { saved: 'bypassPermissions', out: 'bypassPermissions' }), '…a mode the person saved under the gear while it ran stands; one set in the chat after that is saved too, so the two agree', { a2, a3 });
   const NOTE = 'noteSaved(s, rows[i]); ', r1 = await again(moves, { ops: M.load(OPS_REL, anchored(read(OPS_REL), NOTE, '', 'a landing the run does not note'), 'no-note') });
   ok(r1.out === 'default', 'RED, a landing the run does not note: the hub\'s own save reads as a pick made since', r1);
+  // THE SWITCH ON A CARD THE PERSON ACCEPTED (主开发 r15793): «Always Allow» where the card's update switches the mode. The word that names THAT mode is
+  // the run's: the hub's copy, every page, the next restart; the saved pick stays. Any other word is not → the mode · what the pages heard · saved, next
+  const EDIT = { id: 'm-edit', permission: { requestId: 'edit-1', toolName: 'Edit', input: { file_path: 'a.txt' }, suggestions: [{ type: 'setMode', mode: 'acceptEdits', destination: 'session' }] } }, YES = { approved: true, always: true };
+  const card = async (press, word, o = {}) => { let at = ''; const r = await again(async (w, c) => { const s = c.run.session; w.told.length = 0; s._normalizer = { ...s._normalizer, messages: [EDIT] };
+    if (press) await w.send({ type: 'permission-response', sessionId: c.run.id, requestId: 'edit-1', ...press }); if (word) await c.cli.feed(w.status(c.cid, word)); await tick(2);
+    at = `${s._permissionMode} · ${w.told.filter((m) => m.type === 'permission-mode-ack').map((m) => `${m.ok} ${m.mode}`).join() || 'no word'}`; }, o); return `${at} · ${r.saved}, ${r.out}`; };
+  const TAKEN = 'acceptEdits · true acceptEdits · default, acceptEdits', NOT = 'default · no word · default, default';
+  const k1 = await card(YES, 'acceptEdits'), k2 = await card(null, 'acceptEdits'), k3 = await card(YES, 'dontAsk'), k4 = await card({ approved: false }, 'acceptEdits'), k5 = await card({ approved: true }, 'acceptEdits'), k6 = await card(YES, null);
+  ok(k1 === TAKEN, 'the switch accepted, then the CLI\'s bare word of that mode: the hub\'s copy moves, every page hears the yes, a restart goes on in it, the saved pick stays', k1);
+  ok([k2, k3, k4, k5].every((x) => x === NOT), '…the word alone, a word of another mode, a Deny, a plain Allow that carries no switch: nothing is taken', { k2, k3, k4, k5 });
+  ok(k6 === NOT, '…a restart after the answer and before the word starts on the saved pick', k6);
+  const ACT = 'session._modeAccepted === msg.permissionMode', reads = (to, as) => ({ parser: M.load(CL_REL, anchored(read(CL_REL), ACT, to, 'the rule of the accepted switch'), as) });
+  const kr = [await card(YES, 'acceptEdits', reads('false', 'no-accepted-switch')), await card(null, 'acceptEdits', reads('true', 'every-word-is-taken')), await card(YES, 'dontAsk', reads('session._modeAccepted', 'any-mode-after-a-switch'))];
+  ok(kr[0] === NOT && kr[1] === TAKEN && kr[2] === 'dontAsk · true dontAsk · default, dontAsk', 'RED: the release (the agent edits unasked, each badge says every change is asked); a word nobody stands behind is taken; an accepted switch stands behind any mode', kr);
 }
 
 say('— ④ THE CLI\'S OWN FALLBACK AND A SWITCH\'S ECHO never touch the pick (a limit\'s step down, a pool\'s move: the census, ⑨)');

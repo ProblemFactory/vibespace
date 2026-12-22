@@ -357,6 +357,7 @@ const SESSION_NO_CARD = [
   ["_marksRestored", "a yes or no"],
   ["_metaUnread", "a socket name and path"],
   ["_mgrIntroSeen", "a yes or no, or a build version"],
+  ["_modeAccepted", "a permission mode word"],
   ["_modelLocked", "a yes or no"],
   ["_modelOrigin", "an origin word"],
   ["_modelSeq", "a count"],

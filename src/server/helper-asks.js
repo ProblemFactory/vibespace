@@ -427,9 +427,11 @@ function answerFrame(data, { activeSessions = deps && deps.activeSessions, adapt
   if (!shaped.ok) { redrawAsk(target.session, data.requestId); const words = `This answer was not sent: ${shaped.why}. Nothing was sent.`; return { ok: false, code: 'permission-mismatch', state: v.state, words, why: words }; }
   let held = false;
   const ownPlan = !serverDeny && ownPlanAsk(target.session, data.requestId);   // read at the press, while its card stands
+  const turnsTo = serverDeny ? null : switchOn(shaped.data);   // 主开发 r15793: the mode this card's own update switches the run to, where the answer accepts it
   const went = () => {   // B-54e3 unit 6: a second reply says settled from here on, its card there or not
     keepAnswered(target.session, data.requestId, state, !!shaped.data.approved);
     if (ownPlan) target.session._planAllowed = shaped.data.approved === true;   // 主开发 r15159: the person's word on the plan, noted when it WENT (r15727): one that waits may be taken off by a Stop or never arrive, and a «plan» left after that was left by the CLI alone
+    if (turnsTo) target.session._modeAccepted = turnsTo;   // …and the program's bare word naming THAT mode is the run's mode (claude-stream-json): a person's act stands behind it. An answer taken off or lost notes nothing
     if (held) wentLater?.();
   };
   const told = endsOfAnswer(target, data, { serverDeny, sent: went });
@@ -439,6 +441,10 @@ function answerFrame(data, { activeSessions = deps && deps.activeSessions, adapt
   if (held) noteOnTheWay(target.session, data.requestId, !!shaped.data.approved);
   return { ok: true, state: v.state, payload: res.payload, ...(held ? { held } : {}) };
 }
+
+/** The mode an accepted card switches the run to: the last `setMode` of the updates the answer carries (this server's record of what the card offered,
+ *  answerFromRecord — never the client's list), else null: a Deny and a plain Allow carry none */
+const switchOn = (d) => (d.approved === true && Array.isArray(d.permissionUpdates) ? d.permissionUpdates.filter((u) => u && u.type === 'setMode' && typeof u.mode === 'string' && u.mode).map((u) => u.mode).pop() || null : null);
 
 /** 主开发 r15159: is this request the MAIN conversation's own plan (a card of its chat, never a helper's)? A person's allow of it — this road
  *  alone, never a rule's or the bypass door's answer — is what lets the mode the CLI goes on in replace a saved «plan» (claude-stream-json) */
