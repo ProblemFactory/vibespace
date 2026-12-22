@@ -332,7 +332,7 @@ say('— ⑤ ONCE, INTO EMPTY FIELDS; a store that cannot be read keeps it owed'
   const lr = await late({ ops: M.load(OPS_REL, anchored(read(OPS_REL), '    if (n === null) { keepPicks(s, PICKS.lateChange(config, { leaving })); return false; }', '    if (n === null) return false;', 'a change the store refused is dropped'), 'late-dropped') });
   ok(lr.saved.model === PICK.model, 'RED, a change the store could not take is dropped: the pick before it comes back', lr.saved);
   // r15210: WHAT IS OWED IS SETTLED IN THE LIFT'S OWN TURN — a save the person makes after the lift is the later act, and stands
-  const lifted = async (o = {}) => { const dir = scratchDir('spicks-lift'), F = path.join(dir, 'user-state.json'), cid = CID(), key = 'claude:' + cid; fs.mkdirSync(F);
+  let lifts = 0; const lifted = async (o = {}) => { const dir = scratchDir(`spicks-lift-${++lifts}`), F = path.join(dir, 'user-state.json'), cid = CID(), key = 'claude:' + cid; fs.mkdirSync(F);
     const w = putOn(world({ ...o, dir })), s = w.live('lift-1', 'claude', { claudeSessionId: cid, backendSessionId: cid }), T = globalThis.setTimeout;
     globalThis.setTimeout = (f, ms, ...a) => T(f, ms === 1000 ? 1 : ms, ...a);   // (the hold's first read again, a second away, comes at once)
     try { quiet(() => { w.ops.handPick(s, { model: 'haiku' }); }); } finally { globalThis.setTimeout = T; }
