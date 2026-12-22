@@ -11,7 +11,8 @@
 //      differs or none is kept, never otherwise; two starts side by side ask once
 //   ③ what does NOT change a kept verdict: no reply, a run past its bound, a refused access, other words, both forms refused, no version
 //   ④ temporary keys (a child's: its parent's; a raw record's parameter) — the sentence, not a mounted folder whose files fail; V2 never tried
-//   ⑤ a refused SIGNATURE is no denial: the access check under another program's verdict, the root probe
+//   ⑤ a refused SIGNATURE is no denial: the access check under another program's verdict, the root probe — and IS one where this program's
+//      own start had both forms refused at that address (round 408: an imported share whose key was changed), after a restart of the hub too
 // Run: node scripts/test-mount-signing-verdict.mjs
 import './scratch.mjs';   // FIRST (B-ba47)
 import { EventEmitter } from 'node:events';
@@ -36,12 +37,14 @@ const NOT = { code: 1, stderr: 'Failed to lsf: operation error S3: ListObjectsV2
 const NOT_OLD = { code: 1, stderr: 'Failed to lsf: SignatureDoesNotMatch: the signature we calculated does not match\n\tstatus code: 403, request id: R1' };
 const NO_ACCESS = { code: 1, stderr: 'Failed to lsf: AccessDenied: Access Denied\n\tstatus code: 403, request id: R1' };
 const FINE = { code: 0, stdout: 'a.txt\n' };
+const BUSY = { code: 1, stderr: 'Failed to lsf: operation error S3: ListObjects, https response error StatusCode: 503, api error SlowDown: Please reduce your request rate.' };
+const NO_V2 = { code: 1, stderr: 'Failed to lsf: operation error S3: ListObjects, https response error StatusCode: 400, api error InvalidRequest: The authorization mechanism you have provided is not supported. Please use AWS4-HMAC-SHA256.' };
 
 /** THE STARTER's stand-in: `plan.v4` / `plan.v2` answer a listing by the V2 cell of its env, `plan.version` the program's own word; every
  *  ask that reaches the storage is kept in `asks` ({what, v2, argv}) */
 const plan = { version: NOW, v4: FINE, v2: FINE, help: '--use-accept-encoding-gzip --rc-addr' };
 let asks = [], versions = 0;
-const answer = (a) => (a === null ? { unknown: true, why: 'no reply (a plan of this suite)' } : a === 'late' ? { started: true, timedOut: true, code: null, stdout: '', stderr: '' } : { started: true, timedOut: false, code: 0, stdout: '', stderr: '', ...a });
+const answer = (a) => (a === null ? { unknown: true, why: 'no reply (a plan of this suite)' } : a === 'late' ? { started: true, timedOut: true, code: null, stdout: '', stderr: 'NOTICE: Config file not found - using defaults\n' } : { started: true, timedOut: false, code: 0, stdout: '', stderr: '', ...a });
 CS.setChildStarter({
   stats: () => ({}),
   run: async (_cmd, args, o = {}) => {
@@ -57,8 +60,8 @@ const quiet = console.warn; console.warn = () => { };   // the start's own line 
 
 let nth = 0;
 /** a real manager over a data folder of its own; its seams are the roads past the signing: the folder, the walk, the cache's place, the socket */
-const world = (M = MOUNTS) => {
-  const D = path.join(ROOT, `d${++nth}`); fs.mkdirSync(D, { recursive: true });
+const world = (M = MOUNTS, dir = null) => {   // dir: the folder of a manager before it (a restart of the hub)
+  const D = dir || path.join(ROOT, `d${++nth}`); fs.mkdirSync(D, { recursive: true });
   const mm = new M.MountManager({ dataDir: D });
   Object.assign(mm, { _getSetting: () => undefined, isMounted: () => false, _daemonAlive: async () => false, _adoptable: async () => 0, _connectHeld: () => false, _ensureMountpointDir: async () => null, _rcSocketReady: () => null, _placeCache: async () => path.join(D, 'cache'), _cwdAsk: async () => null });
   return mm;
@@ -151,8 +154,12 @@ const STILL = await twice(MOUNTS, { v2Auth: true, v2By: OLD }, {});
 ok(STILL.first === 'lsf V2, daemon V2' && STILL.k1 === `true/${NOW}` && STILL.second === 'daemon V2', 'judged V2 by the version before, V2 still answers: ONE question, by V2, and it stays there (a listing that passes by V4 proves no other request)', STILL);
 const V4FIRST = await twice(MC.load('src/mounts.js', anchored(MSRC, 'let v2err = had === true && !temporary ? await byV2() : undefined;', 'let v2err;', 'V4 asked first'), 'v4first'), { v2Auth: true, v2By: OLD }, {});
 ok(V4FIRST.first === 'lsf, daemon' && V4FIRST.k1 === `false/${NOW}`, 'RED: with V4 asked first, one listing takes the storage off the V2 that serves it', V4FIRST);
-const BACK = await twice(MOUNTS, { v2Auth: true, v2By: OLD }, { v2: NOT });
-ok(BACK.first === 'lsf V2, lsf, daemon' && BACK.k1 === `false/${NOW}` && BACK.second === 'daemon', 'judged V2 by the version before, V2 refused now and V4 fine: back to V4', BACK);
+const BACK = await twice(MOUNTS, { v2Auth: true, v2By: OLD }, { v2: NOT }), GONE = await twice(MOUNTS, { v2Auth: true, v2By: OLD }, { v2: NO_V2 });
+ok([BACK, GONE].every((x) => x.first === 'lsf V2, lsf, daemon' && x.k1 === `false/${NOW}` && x.second === 'daemon'), 'judged V2 by the version before, V2\'s signature refused now (or V2 «not supported» there) and V4 fine: back to V4', { BACK, GONE });
+const HOLDS = await twice(MOUNTS, { v2Auth: true, v2By: OLD }, { v2: BUSY });
+ok(HOLDS.first === 'lsf V2, daemon V2' && HOLDS.k2 === `true/${OLD}` && HOLDS.second === HOLDS.first, 'V2 answered by a busy server (503) while V4 would list: V4 is not asked, V2 stays, the next start asks again', HOLDS);
+const ANYWORD = await twice(MC.load('src/mounts.js', anchored(MSRC, "V2_REFUSED.test(v2err || '') ? await probe({})", '(v2err && !/^(no answer|failed)$/.test(v2err)) ? await probe({})', 'any word of V2 asks V4'), 'anyword'), { v2Auth: true, v2By: OLD }, { v2: BUSY });   // stale-pins: kept — the form before round 408, planted in the red copy
+ok(ANYWORD.first === 'lsf V2, lsf, daemon' && ANYWORD.k1 === `false/${NOW}`, 'RED: with V4 asked after any word of V2, one busy answer takes the storage off V2', ANYWORD);
 const REL = await twice(MOUNTS, { v2Auth: false }, { v4: NOT, v2: FINE });
 ok(REL.first === 'lsf, lsf V2, daemon V2' && REL.k1 === `true/${NOW}`, 'a verdict kept with no version (a record of the releases before): asked once', REL);
 const FOREVER = MC.load('src/mounts.js', anchored(MSRC, 'if (s3 && (had === undefined || (prog && prog !== m.v2By))) {', 'if (s3 && had === undefined) {', 'the verdict kept for good'), 'forever');
@@ -196,9 +203,9 @@ ok(FR.first === 'daemon' && FR.k1 === `false/${OLD}`, 'RED: the release\'s form 
 
 console.log('③ what leaves a kept verdict as it is');
 const OTHER = { code: 3, stderr: 'Failed to lsf: directory not found' };
-/** [what, the plan, the questions asked of a storage kept «fine», of one kept V2 (V2 first; V4 only after a refusal in words)] */
+/** [what, the plan, the questions asked of a storage kept «fine», of one kept V2 (V2 first; V4 only where V2's own signature is refused)] */
 for (const [what, p, fine, onV2] of [['no reply', { v4: null, v2: null }, 'lsf', 'lsf V2'], ['a run past its bound', { v4: 'late', v2: 'late' }, 'lsf', 'lsf V2'],
-  ['a refused access', { v4: NO_ACCESS, v2: NO_ACCESS }, 'lsf', 'lsf V2, lsf'], ['other words', { v4: OTHER, v2: OTHER }, 'lsf', 'lsf V2, lsf'],
+  ['a refused access', { v4: NO_ACCESS, v2: NO_ACCESS }, 'lsf', 'lsf V2'], ['other words', { v4: OTHER, v2: OTHER }, 'lsf', 'lsf V2'],
   ['both forms refused (a wrong secret key)', { v4: NOT, v2: NOT }, 'lsf, lsf V2', 'lsf V2, lsf'], ['V4 refused, V2\'s own question with no reply', { v4: NOT, v2: null }, 'lsf, lsf V2', 'lsf V2']]) {
   for (const had of [false, true]) {
     const t = await twice(MOUNTS, { v2Auth: had, v2By: OLD }, p), want = had ? `${onV2}, daemon V2` : `${fine}, daemon`;
@@ -208,6 +215,8 @@ for (const [what, p, fine, onV2] of [['no reply', { v4: null, v2: null }, 'lsf',
 const DENY1 = await twice(MOUNTS, {}, { v4: NO_ACCESS }), DENY2 = await twice(MOUNTS, {}, { v4: NOT, v2: NO_ACCESS });
 ok(DENY1.first === 'lsf' && DENY1.k1 === 'undefined/undefined' && DENY1.r === false && /AccessDenied/.test(DENY1.words), 'a refused access with NO verdict kept ends the start as before: its own words, nothing kept', DENY1);
 ok(DENY2.first === 'lsf, lsf V2' && DENY2.k1 === 'undefined/undefined' && DENY2.r === false && DENY2.words === DENY1.words, 'the same refusal said by V2, once V4\'s signature was refused: the same end, not a mounted folder whose files fail', DENY2);
+const DEAF = await twice(MC.load('src/mounts.js', anchored(MSRC, 'if (noAccess(v4err) || noAccess(v2err)) {', 'if (noAccess(v4err)) {', 'V2\'s refused access unheard'), 'deaf'), {}, { v4: NOT, v2: NO_ACCESS });
+ok(DEAF.first === 'lsf, lsf V2, daemon', 'RED: without V2\'s word the daemon starts on a storage its keys cannot open', DEAF);
 const NOVER = await twice(MOUNTS, { v2Auth: true, v2By: OLD }, { version: null }), NOVER1 = await twice(MOUNTS, {}, { version: null });
 ok(NOVER.first === 'daemon V2' && NOVER.k2 === `true/${OLD}`, 'the version not read: a kept verdict is not asked about', NOVER);
 ok(NOVER1.first === 'lsf, daemon' && NOVER1.k1 === 'false/undefined', 'the version not read and none kept: asked as before, the verdict kept with no version (so a later start asks)', NOVER1);
@@ -217,6 +226,12 @@ const STS = await twice(MOUNTS, { v2Auth: false, v2By: OLD }, { token: true, v4:
 ok(STS.first === 'lsf' && STS.r === false && /temporary-credential \(STS\)/.test(STS.words) && STS.k2 === `false/${OLD}`, 'refused under this version: no daemon, no V2 question, the existing sentence on the row, the kept verdict as it was', STS);
 const STSV2 = await twice(MOUNTS, { v2Auth: true, v2By: OLD }, { token: true, v4: NOT });
 ok(STSV2.first === 'lsf' && STSV2.r === false && /temporary-credential \(STS\)/.test(STSV2.words) && STSV2.k2 === `true/${OLD}`, 'a storage kept V2 whose keys are temporary ones now: V2 is not asked first either', STSV2);
+{
+  const token = { token: true, v4: NOT, v2: FINE };
+  const a = await twice(MC.load('src/mounts.js', anchored(MSRC, 'if (temporary) {', 'if (false) {', 'temporary keys fall back to V2'), 'sts-back'), { v2Auth: false, v2By: OLD }, token);
+  const b = await twice(MC.load('src/mounts.js', anchored(MSRC, 'had === true && !temporary ? await byV2()', 'had === true ? await byV2()', 'temporary keys asked by V2 first'), 'sts-first'), { v2Auth: true, v2By: OLD }, token);
+  ok(a.first === 'lsf, lsf V2, daemon V2' && b.first === 'lsf V2, daemon V2', 'RED: without either word about temporary keys, V2 is asked with a token it cannot carry and the folder is mounted on it', { a, b });
+}
 {
   Object.assign(plan, { version: NOW, v4: NOT, v2: FINE });
   const mm = world(), p = s3(mm, { sessionToken: 'made-up-t' }), c = mm._get(mm.addChild(p.id, { name: `c${++nth}`, bucket: 'other' })), t = await start(mm, c);
@@ -234,7 +249,33 @@ ok(A.other === 'unknown' && A.none === 'unknown', 'a signature refused under ano
   const at = String(m.v2At), here = await mm._probeBackendAccess(m); m.v2At = '0123456789ab'; const far = await mm._probeBackendAccess(m);
   ok(/^[0-9a-f]{12}$/.test(at) && kept(m) === `false/${NOW}` && here === 'denied' && far === 'unknown', 'judged by a start of this program: «denied» at the address the verdict was given at, «unknown» at another', { at, here, far });
 }
-const LOOSE = MC.load('src/mounts.js', anchored(MSRC, "if (SIGN_REFUSED.test(said) && isS3(this, m)) return this._rcloneVersion().then((v) => (v && v === m.v2By && verdictHere(m, env) ? 'denied' : 'unknown'));", '', 'the access check reads a signature as a denial'), 'loose');
+{
+  // BOTH FORMS REFUSED AT A START (round 408): an imported share whose key was changed at its server gets no verdict — and read «connected»
+  // for good, with no word. The start's own finding is kept on the record, by program and address; a restart of the hub adopts with no start
+  const SHARE = 'connected but access denied — the share may have been revoked or its credentials changed', both = { v4: NOT, v2: NOT };
+  const share = async (M, p, had = {}) => {
+    Object.assign(plan, { version: NOW, v4: FINE, v2: FINE }, p);
+    const mm = world(M), m = Object.assign(s3(mm, { origin: 'imported' }), had), a = await start(mm, m); Object.assign(plan, both);
+    return { mm, m, asked: a.asks, no: String(m.v2No), says: String(await mm._accessErrorFor(m, mm.pathOf(m), 'ok')) };
+  };
+  const show = ({ asked, no, says }) => ({ asked, no, says });
+  const S = await share(MOUNTS, both);
+  ok(S.asked === 'lsf, lsf V2, daemon' && kept(S.m) === 'undefined/undefined' && /^v1\.69\.3 [0-9a-f]{12}$/.test(S.no) && S.says === SHARE, 'an imported share refused by V4 and by V2 at its start: no verdict kept, the check says «denied», the row the share\'s own words', show(S));
+  const again = world(MOUNTS, S.mm.dataDir), m2 = again._get(S.m.id), said2 = String(await again._accessErrorFor(m2, again.pathOf(m2), 'ok'));
+  ok(m2 !== S.m && m2.v2No === S.no && said2 === SHARE, 'the hub started again over the same records, the share adopted with no start: the same words', { no: m2.v2No, said2 });
+  const K = { fine: await share(MOUNTS, both, { v2Auth: false, v2By: OLD }), v2: await share(MOUNTS, both, { v2Auth: true, v2By: OLD }) };
+  ok(K.fine.says === SHARE && K.v2.says === SHARE && kept(K.fine.m) === `false/${OLD}` && kept(K.v2.m) === `true/${OLD}`, 'the same under a verdict of the program before: the verdict stands, the words are said', { fine: show(K.fine), v2: show(K.v2) });
+  const Q = { none: await share(MOUNTS, { v4: NOT, v2: null }), late: await share(MOUNTS, { v4: NOT, v2: 'late' }), v4: await share(MOUNTS, { v4: null }) };
+  ok(Object.values(Q).every((x) => x.no === 'undefined' && x.says === 'undefined'), 'a question with no reply, or one ended at its bound whatever it had written, is no refusal: nothing kept, the row left as it is', { none: show(Q.none), late: show(Q.late), v4: show(Q.v4) });
+  const old = await S.mm._accessErrorFor(Object.assign(S.m, { v2No: S.no.replace(NOW, OLD) }), S.mm.pathOf(S.m), 'ok'), far = await S.mm._accessErrorFor(Object.assign(S.m, { v2No: `${NOW} 0123456789ab` }), S.mm.pathOf(S.m), 'ok');
+  ok(old === undefined && far === undefined, 'refused both ways by another program, or at another address: no proof here', { old, far });
+  Object.assign(plan, { v4: null, v2: null }); await start(S.mm, S.m); const dropped = String(S.m.v2No);
+  Object.assign(plan, { v4: FINE, v2: FINE }); await start(K.fine.mm, K.fine.m);
+  ok(dropped === 'undefined' && kept(K.fine.m) === `false/${NOW}` && K.fine.m.v2No === undefined, 'a start at another address drops it, an answered question clears it', { dropped, k: kept(K.fine.m), no: K.fine.m.v2No });
+  const MUTE = await share(MC.load('src/mounts.js', anchored(MSRC, ' || m.v2No === refusedBoth(v, signedAt(env))', '', 'both forms refused, unheard by the check'), 'mute'), both);
+  ok(MUTE.no === S.no && MUTE.says === 'undefined', 'RED: without the check\'s half the row reads «connected» with no word, for good', show(MUTE));
+}
+const LOOSE = MC.load('src/mounts.js', anchored(MSRC, "if (SIGN_REFUSED.test(said) && isS3(this, m)) return this._rcloneVersion().then((v) => (v && ((v === m.v2By && verdictHere(m, env)) || m.v2No === refusedBoth(v, signedAt(env))) ? 'denied' : 'unknown'));", '', 'the access check reads a signature as a denial'), 'loose');
 ok(await access(LOOSE, { v2Auth: false, v2By: OLD }, NOT) === 'denied', 'RED: the release\'s form says «denied» there');
 const rootOf = async (M, v4) => { Object.assign(plan, { version: NOW, v4, v2: v4 }); const mm = world(M); return mm._probeRootDenied(raw(mm)); };
 const RT = { sign: await rootOf(MOUNTS, NOT), signOld: await rootOf(MOUNTS, NOT_OLD), acc: await rootOf(MOUNTS, NO_ACCESS) };

@@ -186,6 +186,11 @@ const signingOf = (x, m, env) => { if (m.v2Auth && isS3(x, m) && verdictHere(m, 
 const verdictHere = (m, env) => !m.v2At || m.v2At === signedAt(env);
 const signedAt = (env) => crypto.createHash('sha256').update(String(env.RCLONE_CONFIG_VS_ENDPOINT || '').replace(/^([a-z][\w+.-]*:\/\/)?[^/]*@/i, '$1').replace(/[?#].*$/, '') + '\n' + String(env.RCLONE_CONFIG_VS_REGION || '')).digest('hex').slice(0, 12);
 const SIGN_REFUSED = /SignatureDoesNotMatch/i;   // the storage's word for a signature that is not the one of the request as it arrived: a proxy on the way, or a wrong secret key — never «no access»
+const V2_REFUSED = /SignatureDoesNotMatch|SignatureVersionNotSupported|not supported/i;   // …and for V2: its signature, or V2 itself, is not taken there (round 408: a busy server's word, or «no access», is neither)
+/** BOTH FORMS REFUSED (round 408's MUST): the program and the address of a start whose V4 signature AND V2 were refused — no verdict, yet
+ *  proof enough for the access check that THIS program is refused there (a share's key changed at its server). On the record: a storage is
+ *  adopted after a restart of the hub with no start. */
+const refusedBoth = (prog, at) => `${prog} ${at}`;
 const { ensureSocketDir } = require('./sock-path.js');
 
 const SHARE_PREFIX = 'vibespace-share:v1:';
@@ -1282,9 +1287,9 @@ class MountManager {
     // run door judges a run's folder: the sweep's block, then the ONE verdict of src/server/cwd-wait.js (a child whose folder is on a
     // wedged storage would hold the hub's loop inside the spawn)
     if (typeof cwd !== 'string' || !path.isAbsolute(cwd)) return { ok: false, code: 'cwd_refused', error: 'the run\'s folder is not an absolute path — nothing ran' };
+    { const m0 = this._state.mounts.find((x) => x.id === id); if (m0) await signReady(this, m0); }   // B-b8a3's follow: the help text its flag is judged by, read BEFORE the two checks of the folder (round 408: neither grows old behind it) and the last re-asks; kept for the process
     { const DOOR = require('./mount-door.js'); if (DOOR.blocked(cwd)) return { ok: false, code: 'storage_blocked', error: `${DOOR.sentenceFor(cwd)} (the run's folder is on it) — nothing ran` }; }
     { const CW = require('./server/cwd-wait.js'); let w = null; try { w = await (this._cwdAsk || CW.ask)(cwd); } catch { w = null; } if (w) return { ok: false, code: 'storage_blocked', error: CW.doorWords(w, cwd, "the run's folder is on it — nothing ran") }; }
-    { const m0 = this._state.mounts.find((x) => x.id === id); if (m0) await signReady(this, m0); }   // B-b8a3's follow: the help text its flag is judged by, read BEFORE the last re-asks below (no await after them); kept for the process
     // 主开发 r14162 N3: AFTER the folder's await and BEFORE the spawn, with no await between them: a stop that came meanwhile (the caller
     // gone, an access ended) starts NOTHING, and the tier is asked AGAIN here (the orchestrator's synchronous hook — section 65c)
     if (signal && signal.aborted) return { ok: false, started: false, code: stopWord(signal), error: 'the run was stopped while its folder was judged — nothing ran' };
@@ -1951,6 +1956,7 @@ class MountManager {
     // gated on the installed rclone knowing it.
     const s3 = isS3(this, m), at = s3 ? signedAt(env) : null, prog = s3 ? await this._rcloneVersion() : null;
     if (s3 && m.v2At && m.v2At !== at) { delete m.v2Auth; delete m.v2By; delete m.v2At; }   // 主开发 r15068: another server address or region — the old one's verdict says nothing of it: as a storage never asked
+    if (s3 && m.v2No && !m.v2No.endsWith(` ${at}`)) delete m.v2No;   // …nor does its «both forms refused»
     const had = m.v2Auth;
     // The signing question: some proxies (Cloudflare) rewrite the signed
     // Accept-Encoding header → SignatureDoesNotMatch on everything. V2 auth
@@ -1966,19 +1972,20 @@ class MountManager {
     // changes a kept verdict: with one kept, no reply, a refused access or any other word leaves it as it is and the start goes on
     // (`v2By` stays too, so the next start asks); a version that could not be read asks nothing of a kept verdict. A storage SERVED BY V2
     // is asked by V2 FIRST and keeps it when it answers (one listing): a listing that passes by V4 — a proxy may leave listings as they
-    // are — never takes it off what works for it; V4 is asked only once V2 was refused.
+    // are — never takes it off what works for it; V4 is asked only where V2's own answer was a refused signature or «not supported»
+    // (round 408: a busy server's 503 took it off). BOTH FORMS REFUSED is kept beside the verdict (`v2No`) and never is one.
     if (s3 && (had === undefined || (prog && prog !== m.v2By))) {
-      const says = (v2) => { m.v2Auth = v2; m.v2At = at; if (prog) m.v2By = prog; else delete m.v2By; };
+      const says = (v2) => { m.v2Auth = v2; m.v2At = at; delete m.v2No; if (prog) m.v2By = prog; else delete m.v2By; };
       // B-323e (its mount half): by THE STARTER with the record's whole env, as the sweep's probes; an ended 0 = signed fine (null),
       // anything else its words (no answer / never started / ended at its bound: no verdict word — the record stays undecided)
       const probe = (extraEnv) => this._rcloneProbeRun(['lsf', remote, '--max-depth', '1', '--retries', '1', '--low-level-retries', '1',
         ...signFlags(this, m)], { ...env, ...extraEnv }, 20000)
-        .then((r) => (r && !r.unknown && r.started && !r.timedOut && r.code === 0 ? null : String((r && (r.stderr || r.error)) || (r && r.unknown ? 'no answer' : 'failed'))), (e) => String((e && e.message) || e));
+        .then((r) => (!r || r.unknown ? 'no answer' : !r.started || r.timedOut ? 'failed' : r.code === 0 ? null : String(r.stderr || 'failed')), () => 'failed');   // a run that never started or was ended at its bound answered nothing, whatever it had written
       const byV2 = () => probe({ RCLONE_CONFIG_VS_V2_AUTH: 'true' });
       const noAccess = (said) => had === undefined && /AccessDenied|Access Denied/i.test(said);
       const temporary = !!env.RCLONE_CONFIG_VS_SESSION_TOKEN;   // read where the program reads it: a folder's token is its parent's, a raw record's a parameter; V2 cannot carry one
       let v2err = had === true && !temporary ? await byV2() : undefined;
-      const v4err = v2err === undefined || (v2err && !/^(no answer|failed)$/.test(v2err)) ? await probe({}) : undefined;
+      const v4err = v2err === undefined || V2_REFUSED.test(v2err || '') ? await probe({}) : undefined;
       if (v2err === null) says(true);
       else if (v4err === null) says(false);
       else if (v4err !== undefined && SIGN_REFUSED.test(v4err)) {
@@ -1989,6 +1996,7 @@ class MountManager {
         }
         if (had !== true) v2err = await byV2();
         if (v2err === null) says(true);
+        else if (prog && !/^(no answer|failed)$/.test(v2err)) m.v2No = refusedBoth(prog, at);
       }
       if (noAccess(v4err) || noAccess(v2err)) {
         // Definitive server answer (by V4, or by V2 once V4's signature was refused): the token can't list this path. Fail NOW
@@ -2387,8 +2395,9 @@ class MountManager {
       // MS Graph) — a real OneDrive incident failed every read with
       // "unauthenticated: Unauthenticated" and matched NOTHING here.
       // B-b8a3's follow: A REFUSED SIGNATURE under a verdict THIS program did not give, or given at ANOTHER address, is no proof — a storage kept
-      // mounted across the hub's change of program (its daemon the old one) is checked by the new one: «may have been revoked» was said of a share that works
-      if (SIGN_REFUSED.test(said) && isS3(this, m)) return this._rcloneVersion().then((v) => (v && v === m.v2By && verdictHere(m, env) ? 'denied' : 'unknown'));
+      // mounted across the hub's change of program (its daemon the old one) is checked by the new one: «may have been revoked» was said of a share that works.
+      // It IS one where this program's own start had both forms refused at this address (round 408: a share whose key was changed read «connected» for good)
+      if (SIGN_REFUSED.test(said) && isS3(this, m)) return this._rcloneVersion().then((v) => (v && ((v === m.v2By && verdictHere(m, env)) || m.v2No === refusedBoth(v, signedAt(env))) ? 'denied' : 'unknown'));
       if (ACCESS_DENIED.test(said)) return 'denied';   // the denied words read the same cut text (r10551 M2: a name holding 401 or 403 is no denial)
       // A NON-auth lsf failure is NOT a revocation — SMB especially fails
       // to enumerate the server root while the mounted share lists fine
