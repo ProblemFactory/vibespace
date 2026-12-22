@@ -74,6 +74,7 @@ const BIdle = require('../browser-idle.js'); // lane browser-swiftshader-cpu: a 
 const J = require('../browser-job-principal.js'); // lane jobs-browser: a Background Work job's browser handle + its release rule
 const SW = require('../browser-switch.js');
 const F = require('../browser-facts.js');
+const { pidAlive: numberStands } = require('../desktop-display.js'); // row B-4112: signal 0 alone — no /proc read, so a call's look costs no file (round 378)
 const T = require('../browser-takeover.js');
 const BF = require('../browser-fact.js'); // lane S2: THE browser fact (one answer per conversation) + the delete's refuse-or-warn
 const M = require('../browser-mediation.js'); // P6: the per-session url + env of a MEDIATED lease
@@ -2741,11 +2742,13 @@ function create({ refusedTellMs = 3000 /* row B-ae8c r12523 (a): a refusal's tel
   /** row B-4112 (r15036): was the browser this call or answer is for LAUNCHED with the pair (its record's stamp — a record without one is
    *  a browser from before the stamp, or one this hub did not launch: NO pair until its next launch, the automationFlag precedent)? The
    *  record is found by the NAMESPACE the call runs in — its own (`ns`), else its pairs': an attachment's pairs name the conversation's
-   *  own session, so a look by the session alone would read the stamp of the conversation's OTHER browser. In memory only. */
+   *  own session, so a look by the session alone would read the stamp of the conversation's OTHER browser. In memory only — and a record
+   *  whose process is GONE has none: what answers under its name before the keeper looks again (its tick, the next command) is another
+   *  daemon, one the agent's own bare command started. A page watch that lost its browser asks for the address in that very moment. */
   function webmcpStamped(ns, ex) {
     const e = ex && typeof ex === 'object' ? ex : {};
     const r = browserRecordForCall(ns || (typeof e.AGENT_BROWSER_NAMESPACE === 'string' && e.AGENT_BROWSER_NAMESPACE) || null, e);
-    return !!(r && r.webmcpOff === true);
+    return !!(r && r.webmcpOff === true && (r.pid == null || numberStands(r.pid)));   // no number yet = its own launch in flight
   }
   /** row B-4112: the WebMCP pair for /resolve's answer (src/routes/browser.js envBasis) — `KEY=value` strings, the CLI lays them on the
    *  driver child last: the pair the answered browser was launched with (its stamp), or none. */
