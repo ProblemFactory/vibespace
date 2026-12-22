@@ -6198,6 +6198,8 @@ export default {
   "The browser record is still being read — this list fills in by itself.": "ブラウザの記録をまだ読み込み中です——読み終わると自動で表示されます。",   // B-574d «first read» (主开发 r15321)
   "The browser record could not be read — VibeSpace reads it again at its next start; new actions are still recorded.": "ブラウザの記録を読み込めません——VibeSpace の次回起動時に読み直します。新しい操作は引き続き記録されます。",
   "actions are still being read": "操作を読み込み中",
+  "actions could not be read": "操作を読み込めません",
+  "{n} action(s), earlier ones could not be read": "操作 {n} 件（それより前は読み込めません）",
   "After (nothing repainted)": "操作後(再描画なし)",
   "Covered by a dialog — not pressed": "ダイアログに覆われています — 押していません",   // row B-8b15 (主开発 r8038): a press refused as covered, on its step
   "Covered by another element — not pressed": "別の要素に覆われています — 押していません",

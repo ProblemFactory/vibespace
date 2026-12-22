@@ -242,10 +242,11 @@ function create({ dataDir, homeDir = os.homedir(), keeper = null, bridge = null,
   //   · UNTIL IT IS HOME no list is read or answered: a reader THROWS `browser_record_reading` (a route waits RECORD_WAIT_MS, then answers it
   //     by name) — never an empty list for one that is not read;
   //   · WHAT THE BROWSERS DO MEANWHILE waits in its order (`held`: a step, a session's start or end, each with its own instant) and is
-  //     recorded at home. Its pictures count in the lane's own bound (noRoom): past it a step waits without them, and says so;
+  //     recorded at home. Its two pictures count in the lane's own bound (noRoom): past it a step waits without them, and says so; the
+  //     frames its after picture was picked from are let go at once;
   //   · THE READ HAS NO BOUND: its disk is the one the lane writes to. One that does not answer is said by the lane's own line (laneCall);
   //   · A STOP BEFORE IT IS HOME records what waits without it (shutdown): a second start of a browser still open on disk is ended by the
-  //     next start (ensureOpenLoaded).
+  //     next start (ensureOpenLoaded), and an end whose start is on that disk is said in the journal (endNotRecorded), not recorded.
   // After it no list is read on the loop again: a browser that memory does not know has no file. Never asked (a suite, a script): a list is
   // read by its first asker, as before.
   let first = null;                 // {home, p, held: [{at, run}], code: the folder's own failed read, asked: a reader was refused}
@@ -264,18 +265,28 @@ function create({ dataDir, homeDir = os.homedir(), keeper = null, bridge = null,
       let names = [];
       try { names = (await laneCall(() => fs.promises.readdir(traceRoot))).filter((x) => SCOPE_RE.test(x)); }
       catch (e) { if (codeOf(e) !== 'ENOENT') { f.code = codeOf(e); log.warn?.(`[browser-trace] the browser record's folder could not be read (${f.code}) — read again at the next start; the steps from now on are recorded`); } }
-      for (const sc of names) { if (f.home) return; await loadMarkersAsync(sc, step, whole); await loadIndexAsync(sc, step, whole); }
+      for (const sc of names) {   // one browser's bad file ends its own read alone: it is a list that was not read, like one the disk refused
+        if (f.home) return;
+        const bad = (e) => { log.warn?.(`[browser-trace] the record of ${sc} could not be read (${codeOf(e)}) — read again at the next start; the steps from now on are recorded`); return codeOf(e); };
+        try { await loadMarkersAsync(sc, step, whole); } catch (e) { markersFailed.set(sc, bad(e)); loadedNone(markersBy, sc, BS.MARKERS_FILE); }
+        try { await loadIndexAsync(sc, step, whole); } catch (e) { noteRead(sc, [], bad(e)); loadedNone(indexes, sc, INDEX_FILE); }
+      }
       f.whole = true; recordHome(f);
       if (f.asked) bc({ type: 'browser-housekeeping-updated', sweep: { record: true } });   // the panel and an open replay ask again
-    })().catch((e) => { log.warn?.(`[browser-trace] the first read of the browser record ended early (${codeOf(e)})`); recordHome(f); });
+    })().catch((e) => { if (!f.home) f.code = f.code || codeOf(e); log.warn?.(`[browser-trace] the first read of the browser record ended early (${codeOf(e)})`); recordHome(f); });
     return f.p;
   }
+  /** a list that was not read: empty in memory, its file's end unknown (its next line takes a line end first) */
+  const loadedNone = (by, scope, file) => { noteTail(scope, file, null, true); if (!by.has(scope)) by.set(scope, []); };
+  /** memory is the record: the code of why a browser it does not know was NOT READ (the folder refused; the hub stops before the read is
+   *  home), or null = there is none on the disk */
+  const notRead = () => first.code || (first.whole ? null : 'not_read');
   /** the record is home (or the hub stops): what waited is recorded in its order, in this turn — nothing newer comes before it */
   function recordHome(f) {
     if (f.home) return;
     f.home = f.homing = true;   // homing: what is written now is of the past — its chat card takes its own place
-    try { ensureOpenLoaded(); } catch (e) { log.warn?.(`[browser-trace] the sessions left open were not read off the record: ${e && e.message}`); }
-    for (const h of f.held.splice(0)) { heldAt = h.at; try { h.run(); } catch (e) { log.warn?.(`[browser-trace] an act that waited for the browser record was not recorded: ${e && e.message}`); } finally { heldAt = 0; } }
+    try { ensureOpenLoaded(); } catch (e) { log.warn?.(`[browser-trace] the sessions left open were not read off the record (${codeOf(e)})`); }
+    for (const h of f.held.splice(0)) { heldAt = h.at; try { h.run(); } catch (e) { log.warn?.(`[browser-trace] an act that waited for the browser record was not recorded (${codeOf(e)})`); } finally { heldAt = 0; } }
     f.homing = false;
     if (!laneRun) laneDrained();
   }
@@ -286,19 +297,24 @@ function create({ dataDir, homeDir = os.homedir(), keeper = null, bridge = null,
     if (reading()) first.asked = true;
     return !reading();
   }
-  /** the code of a list that could not be READ — one browser's (`profileId`, null = the ephemeral ones) or any's — or null: with one, an
-   *  empty answer is no answer */
-  function recordUnread(profileId = undefined) {
+  /** the code of a list the ask COVERS that could not be READ, or null: with one, an empty answer is no answer. `profileId` (null = the
+   *  ephemeral ones) covers that browser; a conversation's ask (its key, its webui id) covers every browser but one whose other half was read
+   *  and names others alone. `marks: false` = the steps are asked for, not the sessions */
+  function recordUnread({ profileId = undefined, browserKey = null, sessionId = null, marks = true } = {}) {
     if (first && first.code) return first.code;
-    const of = (sc) => (readState.get(sc) || {}).code || markersFailed.get(sc) || null;
+    const noSteps = (sc) => (readState.get(sc) || {}).code || null, of = (sc) => noSteps(sc) || (marks && markersFailed.get(sc)) || null;
     if (profileId !== undefined) return of(profileId || T.EPHEMERAL_SCOPE);
-    return [...readState.keys(), ...markersFailed.keys()].map(of).find(Boolean) || null;
+    const its = (x) => (browserKey && (x.browserKey === browserKey || (B.isChildKey(x.browserKey) && B.parentKeyOf(x.browserKey) === browserKey))) || (sessionId && (x.sessionId === sessionId || x.webuiSessionId === sessionId));
+    const covers = (sc) => { const known = [...(markersFailed.has(sc) ? [] : markersBy.get(sc) || []), ...(noSteps(sc) ? [] : indexes.get(sc) || [])]; return !known.length || known.some(its); };
+    for (const sc of new Set([...readState.keys(), ...markersFailed.keys()])) if (of(sc) && covers(sc)) return of(sc);
+    return null;
   }
   const bytesOf = (rec) => (rec && rec.data ? Math.floor(rec.data.length * 3 / 4) : 0);
   /** a step that came before the record is home */
   function holdStep(tp, p) {
     const url = tp.lastUrl, same = p.after === p.before, pics = bytesOf(p.before) + (same ? 0 : bytesOf(p.after)), full = noRoom(pics);
     const bare = (rec) => (rec && rec.data ? { ...rec, data: null, lost: true } : rec);
+    p.since.length = 0;   // its after picture is picked: the frames it was picked from do not wait with it
     if (full) { p.before = bare(p.before); p.after = same ? p.before : bare(p.after); } else heldPics += pics;
     hold(() => { if (!full) heldPics -= pics; const was = tp.lastUrl; tp.lastUrl = url; try { finalize(tp, p); } finally { tp.lastUrl = was; } });
   }
@@ -309,7 +325,7 @@ function create({ dataDir, homeDir = os.homedir(), keeper = null, bridge = null,
    *  no line to any reader) */
   const noteTail = (scope, f, text, unknown = null) => { if (unknown || (text && !text.endsWith('\n'))) halfLine.add(path.join(scopeDir(scope), f)); };
   function loadIndex(scope) {
-    if (inMemory() && !indexes.has(scope)) { noteRead(scope, [], first.code); noteTail(scope, INDEX_FILE, null, !first.whole || first.code); indexes.set(scope, []); }
+    if (inMemory() && !indexes.has(scope)) { const un = notRead(); noteRead(scope, [], un); noteTail(scope, INDEX_FILE, null, un); indexes.set(scope, []); }
     if (indexes.has(scope)) return indexes.get(scope);
     const out = [];
     // lane trace-fits: the index stays APPEND-ONLY — a coalesced fit is appended again under the run's id, and the later
@@ -598,7 +614,7 @@ function create({ dataDir, homeDir = os.homedir(), keeper = null, bridge = null,
 
   // ── browser sessions: the markers, the open set, start / end ──
   function loadMarkers(scope) {
-    if (inMemory() && !markersBy.has(scope)) { noteTail(scope, BS.MARKERS_FILE, null, !first.whole || first.code); markersBy.set(scope, []); }
+    if (inMemory() && !markersBy.has(scope)) { const un = notRead(); if (un) markersFailed.set(scope, un); noteTail(scope, BS.MARKERS_FILE, null, un); markersBy.set(scope, []); }
     if (markersBy.has(scope)) return markersBy.get(scope);
     const out = [];
     try {
@@ -667,6 +683,16 @@ function create({ dataDir, homeDir = os.homedir(), keeper = null, bridge = null,
     sayMarker(m);
     return m;
   }
+  /** an end whose start may stand among marks that were NOT READ (a stop before the record is home, a list the disk refused): it has no
+   *  session to end, so it is not recorded — said once a browser, by ids; the next start ends what it finds open (`restart`) */
+  const endsUnread = new Set();
+  function endNotRecorded(scope, browserKey, reason) {
+    if (first) loadMarkers(scope);
+    const code = markersFailed.get(scope), k = `${scope}${browserKey ? `, ${browserKey}` : ''}`;
+    if (!code || endsUnread.has(k)) return;
+    endsUnread.add(k);
+    log.warn?.(`[browser-trace] the end of a browser session on ${k} may not be recorded (${reason}) — its marks were not read (${code}); the next start ends what it finds open`);
+  }
   /** Close the open session of (browser key, scope) — `reason` ∈ BS.END_REASONS. */
   function endSession({ browserKey, profileId = null, reason = 'stopped', at = null } = {}) {
     if (reading()) { hold(() => endSession({ browserKey, profileId, reason, at })); return null; }
@@ -674,7 +700,7 @@ function create({ dataDir, homeDir = os.homedir(), keeper = null, bridge = null,
     const scope = profileId || T.EPHEMERAL_SCOPE;
     const k = BS.sessionKey(browserKey, scope);
     const o = openSessions.get(k);
-    if (!o) return null;
+    if (!o) { endNotRecorded(scope, browserKey, reason); return null; }
     openSessions.delete(k);
     return endOpen(scope, o, reason, o.count, at || clock());
   }
@@ -1016,7 +1042,7 @@ function create({ dataDir, homeDir = os.homedir(), keeper = null, bridge = null,
     if (ev.kind === 'attach') startSession({ browserKey: ev.browserKey, profileId: ev.profileId, webuiSessionId: ev.sessionId || null, why: 'attach' });
     else if (ev.kind === 'browser-ready') { for (const l of keeper ? keeper.leasesOn(ev.profileId) : []) startSession({ browserKey: l.browserKey, profileId: ev.profileId, webuiSessionId: l.sessionId || null, why: 'launch' }); }
     else if ((ev.kind === 'detach' || ev.kind === 'lease-dropped') && reason) endSession({ browserKey: ev.browserKey, profileId: ev.profileId, reason });
-    else if (ev.kind === 'browser-stopped' && reason) { if (reading()) { hold(() => sessionsOnEvent(ev)); return; } ensureOpenLoaded(); for (const o of [...openSessions.values()]) if (o.profileId === ev.profileId) endSession({ browserKey: o.browserKey, profileId: ev.profileId, reason }); }
+    else if (ev.kind === 'browser-stopped' && reason) { if (reading()) { hold(() => sessionsOnEvent(ev)); return; } ensureOpenLoaded(); for (const o of [...openSessions.values()]) if (o.profileId === ev.profileId) endSession({ browserKey: o.browserKey, profileId: ev.profileId, reason }); endNotRecorded(ev.profileId, null, reason); }
   }
   function onLeaseEvent(ev) {
     if (!ev) return null;
@@ -1545,7 +1571,8 @@ function create({ dataDir, homeDir = os.homedir(), keeper = null, bridge = null,
     refuseIfKeeperHeld();   // the B-f276 remainder: the panel says the hold, never an empty list of profiles
     // 主开发 r15273 (4): the record not home yet — its figures are said as being read (never as none), the rest of the panel is answered
     await recordWithin();
-    const traceOf = (sc) => (reading() ? { n: 0, reading: true, limit: bytesLimit() } : { ...T.scopeDigest(loadIndex(sc)), ...usageOf(sc) });
+    const unreadOf = (sc) => { const code = recordUnread({ profileId: sc, marks: false }); return code ? { unread: code } : {}; };   // its steps could not be read: said so, never «none»
+    const traceOf = (sc) => (reading() ? { n: 0, reading: true, limit: bytesLimit() } : { ...T.scopeDigest(loadIndex(sc)), ...usageOf(sc), ...unreadOf(sc) });
     const reg = keeper ? keeper._reg() : { profiles: [], leases: [], browsers: {} };
     const scope = T.sweepScope(reg.profiles);
     const sizes = await duBatch(scope.map((p) => p.dir).filter(Boolean));

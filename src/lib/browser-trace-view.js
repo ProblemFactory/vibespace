@@ -546,7 +546,7 @@ export function createTraceTimeline(app, { sessionId, browserKey: ownKey = null,
   const listEl = el('div', 'browser-live-trace-list');
   const empty = el('div', 'browser-live-trace-empty chat-status-dim', '');
   root.append(sessBox, head, listEl, empty);
-  const st = { entries: [], ids: new Set(), scope: undefined, off: false, loading: false, error: null, record: null, seq: 0, sessions: [], ordinals: new Map(), browserKey: ownKey || null, lastSid: undefined, sessTimer: null, rows: new Map(), sessRows: new Map(), folds: new Map(), divs: new Map(), showFits: showFitsPref() };
+  const st = { entries: [], ids: new Set(), scope: undefined, off: false, loading: false, error: null, record: null, known: false, seq: 0, sessions: [], ordinals: new Map(), browserKey: ownKey || null, lastSid: undefined, sessTimer: null, rows: new Map(), sessRows: new Map(), folds: new Map(), divs: new Map(), showFits: showFitsPref() };
   function scopeQuery() { if (st.scope === undefined) return ''; return st.scope === null ? EPHEMERAL_SCOPE : String(st.scope); }
   const agentCount = () => st.entries.filter((e) => !isFitEntry(e)).length;
   const fitTotal = () => st.entries.reduce((n, e) => n + fitCount(e), 0);
@@ -657,9 +657,9 @@ export function createTraceTimeline(app, { sessionId, browserKey: ownKey = null,
   async function loadSessions() {
     if (!askBy()) return;
     const q = new URLSearchParams(askBy());
-    const sc = scopeQuery(); if (sc) q.set('profile', sc); const scope = st.scope;
+    const sc = scopeQuery(); if (sc) q.set('profile', sc); const my = st.seq;
     const r = await fetchJson(`/api/browser/sessions?${q}`);
-    if (st.gone || scope !== st.scope) return;   // the window is closed, or another pane is shown: this reply is not its own
+    if (my !== st.seq) return;   // closed, cleared, switched or loaded again meanwhile: this reply is not its own (a load asks for the list anew)
     again.see(r);
     if (!r || r.error) return; // the actions still show; the list is an addition, its absence says nothing false
     noteTraceLimit(r.limit);
@@ -682,7 +682,7 @@ export function createTraceTimeline(app, { sessionId, browserKey: ownKey = null,
     if (render) { renderList(); renderHead(); listEl.scrollTop = listEl.scrollHeight; }
     return true;
   }
-  function clear() { st.entries = []; st.ids = new Set(); st.rows = new Map(); st.folds = new Map(); st.divs = new Map(); st.lastSid = undefined; listEl.replaceChildren(); st.error = null; st.record = null; st.loading = false; st.seq++; again.stop(); st.sessions = []; st.ordinals = new Map(); st.sessRows = new Map(); sessList.replaceChildren(); sessBox.style.display = 'none'; renderHead(); }
+  function clear() { st.entries = []; st.ids = new Set(); st.rows = new Map(); st.folds = new Map(); st.divs = new Map(); st.lastSid = undefined; listEl.replaceChildren(); st.error = null; st.record = null; st.known = false; st.loading = false; st.seq++; again.stop(); st.sessions = []; st.ordinals = new Map(); st.sessRows = new Map(); sessList.replaceChildren(); sessBox.style.display = 'none'; renderHead(); }
   /** A session started or ended on this conversation's browser: re-read the list (debounced). */
   function onSessions() { if (st.sessTimer) clearTimeout(st.sessTimer); st.sessTimer = setTimeout(() => { st.sessTimer = null; loadSessions(); }, 500); }
   /** Seed (or re-seed after a reconnect — same scope keeps what it has, `push` dedups; a pane switch clears first). */
@@ -699,15 +699,17 @@ export function createTraceTimeline(app, { sessionId, browserKey: ownKey = null,
     if (!r || r.error) { st.error = st.record ? null : (r && r.error) || t('server unreachable'); renderHead(); return; }
     st.off = r.traceOn === false; st.offHeld = r.traceUnread || null;
     if (r.browserKey) st.browserKey = r.browserKey;
+    st.known = true;
     for (const e of r.entries || []) push(e, { render: false });
+    st.entries.sort((a, b) => (Number(a.at) || 0) - (Number(b.at) || 0));   // a step pushed before this list came (the record was still being read) stands at its own time, not above the older ones
     renderList();
     renderHead();
     listEl.scrollTop = listEl.scrollHeight;
   }
   renderHead();
-  function dispose() { st.gone = true; st.seq++; again.stop(); if (st.sessTimer) clearTimeout(st.sessTimer); st.sessTimer = null; }
+  function dispose() { st.seq++; again.stop(); if (st.sessTimer) clearTimeout(st.sessTimer); st.sessTimer = null; }
   // lane trace-fits: `count()` = the agent's actions (the window's "Actions (N)"); the fits are `fits()`
-  return { el: root, load, push, clear, dispose, unread: () => !st.entries.length && !!st.record, onSessions, count: () => st.entries.filter((e) => !isFitEntry(e)).length, fits: fitTotal, sessionsCount: () => st.sessions.length, browserKey: () => st.browserKey, state: () => ({ n: agentCount(), entries: st.entries.length, fits: fitTotal(), folds: listEl.querySelectorAll('.browser-live-trace-row.fold').length, fitRows: listEl.querySelectorAll('.browser-live-trace-row.fits:not(.fold)').length, showFits: st.showFits, off: st.off, error: st.error, record: st.record, waiting: again.waiting(), scope: st.scope, sessions: st.sessions.length, dividers: listEl.querySelectorAll('.browser-live-trace-divider').length }) };
+  return { el: root, load, push, clear, dispose, unread: () => !st.entries.length && (!!st.record || !st.known), onSessions, count: () => st.entries.filter((e) => !isFitEntry(e)).length, fits: fitTotal, sessionsCount: () => st.sessions.length, browserKey: () => st.browserKey, state: () => ({ n: agentCount(), entries: st.entries.length, fits: fitTotal(), folds: listEl.querySelectorAll('.browser-live-trace-row.fold').length, fitRows: listEl.querySelectorAll('.browser-live-trace-row.fits:not(.fold)').length, showFits: st.showFits, off: st.off, error: st.error, record: st.record, waiting: again.waiting(), scope: st.scope, sessions: st.sessions.length, dividers: listEl.querySelectorAll('.browser-live-trace-divider').length }) };
 }
 
 // ── THE BROWSER PROFILES PANEL (§6.4 / §8 step 3 / D7 / D8) ──

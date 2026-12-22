@@ -312,10 +312,10 @@ function setBrowserCardSource(fn, { home = null, whole = null } = {}) { browserC
 /** Are the markers in hand (`home`, the wiring's word: the browser record's first read runs off the loop at a start)? null = yes, nothing to
  *  wait for; else a BOUNDED promise. Every road that places the cards by time awaits it BEFORE it asks for them. Past the bound the history
  *  is drawn without them, and they are OWED to it (`browserCardsOwed`). */
-function browserCardsReady() { try { return browserCardHome ? browserCardHome() || null : null; } catch (e) { console.warn('[normalizer] browser session cards not waited for:', e && e.message); return null; } }
+function browserCardsReady() { try { return browserCardHome ? browserCardHome() || null : null; } catch (e) { console.warn('[normalizer] browser session cards not waited for:', (e && e.code) || 'an error'); return null; } }
 /** What a history drawn NOW will miss: the whole read's promise (`whole`, the wiring's word) while the markers are not in hand, else null.
  *  Asked after the bounded wait and before the cards. */
-function browserCardsOwed() { try { return browserCardWhole ? browserCardWhole() || null : null; } catch (e) { console.warn('[normalizer] browser session cards not owed:', e && e.message); return null; } }
+function browserCardsOwed() { try { return browserCardWhole ? browserCardWhole() || null : null; } catch (e) { console.warn('[normalizer] browser session cards not owed:', (e && e.code) || 'an error'); return null; } }
 /** THE CARDS THAT CAME LATE (主开发 r15331): the read is home — a history drawn without its cards is given them, each at the place its time
  *  gives it, as a rebuild would (placeBrowserCard `late`), one history a loop turn. `still()` = is this yet the history to give them to (a
  *  rebuild since has asked for itself; a view's window may be gone). */
@@ -323,7 +323,7 @@ function browserCardsLate(mm, q, owed, still) {
   if (!owed) return;
   lateTurn = Promise.all([lateTurn, owed]).then(() => new Promise((r) => setImmediate(r))).then(() => {
     if (still()) for (const c of browserSessionCards(q)) placeBrowserCard(mm, c, { emit: true, late: true });
-  }).catch((e) => console.warn('[normalizer] late browser session cards not placed:', e && e.message));
+  }).catch((e) => console.warn('[normalizer] late browser session cards not placed:', (e && e.code) || 'an error'));
 }
 // lane browser-propose step 3: the conversation's PROPOSAL cards (the keeper's claim records carrying a proposal, as
 // SW.proposalCardBlock blocks) — the SAME seam: a rebuild and a view-only history place them by time with the session cards

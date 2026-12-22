@@ -6199,6 +6199,8 @@ export default {
   "The browser record is still being read — this list fills in by itself.": "浏览器记录仍在读取中——读完后这里会自动显示。",   // B-574d «first read» (主开发 r15321)
   "The browser record could not be read — VibeSpace reads it again at its next start; new actions are still recorded.": "无法读取浏览器记录——VibeSpace 下次启动时会重新读取；新的操作照常记录。",
   "actions are still being read": "操作仍在读取",
+  "actions could not be read": "无法读取操作",
+  "{n} action(s), earlier ones could not be read": "{n} 个操作，更早的无法读取",
   "After (nothing repainted)": "操作后(页面未重绘)",
   "Covered by a dialog — not pressed": "被对话框挡住——未点击",   // row B-8b15 (主开发 r8038): a press refused as covered, on its step
   "Covered by another element — not pressed": "被另一个元素挡住——未点击",

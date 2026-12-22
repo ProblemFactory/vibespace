@@ -161,10 +161,10 @@ router.use(['/api/browser/actions', '/api/browser/sessions'], (req, res, next) =
   if (!tr || typeof tr.reading !== 'function' || !tr.reading()) return next();
   tr.recordWithin().then((home) => (home ? next() : fail(res, Object.assign(new Error('the browser record is still being read — ask again in a moment'), { code: 'browser_record_reading' }))), next);
 });
-/** …and an EMPTY list where the start could not read the record (one browser's, or the folder) is no answer either: refused by name, with
- *  the storage's code. A list that holds something is answered as it is. */
-const unreadOf = (tr, profileId) => {
-  const code = typeof tr.recordUnread === 'function' ? tr.recordUnread(profileId) : null;
+/** …and an EMPTY list where the start could not read the record (a browser's the ask covers, or the folder) is no answer either: refused by
+ *  name, with the storage's code. A list that holds something is answered as it is. `ask` = src/server/browser-trace.js recordUnread's */
+const unreadOf = (tr, ask) => {
+  const code = typeof tr.recordUnread === 'function' ? tr.recordUnread(ask) : null;
   return code ? Object.assign(new Error('the browser record could not be read — it is read again at the next start; new actions are still recorded'), { code: 'browser_record_unread', why: code }) : null;
 };
 
@@ -194,7 +194,7 @@ router.get('/api/browser/actions', (req, res) => {
   if (!sessionId && !browserKey) return res.json({ sessionId: null, conversation: conversation || null, browserKey: null, keyFrom: null, traceOn: tr.enabled(), ...heldOf(tr), entries: [] });
   try {
     const entries = tr.list({ sessionId: sessionId || null, browserKey, anyOf: true, profileId: sc.profileId, from: Number(req.query.from) || 0, to: req.query.to != null && req.query.to !== '' ? Number(req.query.to) : Infinity, limit: Number(req.query.limit) || 200 }).filter((e) => !(agent && e && e.holder === 'user'));
-    { const un = entries.length ? null : unreadOf(tr, sc.profileId); if (un) return fail(res, un); }
+    { const un = entries.length ? null : unreadOf(tr, { profileId: sc.profileId, browserKey, sessionId, marks: false }); if (un) return fail(res, un); }
     // lane trace-fits: `summary` = the agent's actions (`n`, `failed`) with the live view's page-size changes beside (`fits`)
     res.json({ sessionId: sessionId || null, conversation: conversation || null, browserKey, keyFrom, traceOn: tr.enabled(), ...heldOf(tr), entries, summary: T.traceSummary(entries) });
   } catch (e) { fail(res, e); }
@@ -224,13 +224,16 @@ router.get('/api/browser/sessions', (req, res) => {
   if (conversationAsked && !browserKey && !sessionId) return res.json({ traceOn: tr.enabled(), ...heldOf(tr), limit, browserKey: null, keyFrom: null, sessions: [] });
   try {
     const list = tr.sessions({ browserKey, sessionId: conversationAsked ? sessionId || null : null, profileId: sc.profileId }).filter((x) => !(agent && x && x.holder === 'user'));
-    { const un = list.length ? null : unreadOf(tr, sc.profileId); if (un) return fail(res, un); }
+    const covers = { profileId: sc.profileId, browserKey, sessionId };
+    { const un = list.length ? null : unreadOf(tr, covers); if (un) return fail(res, un); }
     const out = { traceOn: tr.enabled(), ...heldOf(tr), limit, browserKey, keyFrom, sessions: list };
     if (asked) {
       const s = list.find((x) => x.id === asked);
       // the LAST `ENTRIES_MAX` actions ride the answer; a cut is NAMED (`entriesTotal` > `entries.length`) — the window
       // says "last N of M", never a silent 1000 under a session row that says 5 000 (verifier 2026-09-28)
       const all = s ? tr.sessionEntries(asked, { scope: s.scope }) : [];
+      // the session is there, its steps are not: none was done, or its browser's list could not be read
+      { const un = all.length ? null : unreadOf(tr, s ? { profileId: s.scope, marks: false } : covers); if (un) return fail(res, un); }
       out.entries = all.slice(-ENTRIES_MAX);
       out.entriesTotal = all.length;
       out.session = s || null;

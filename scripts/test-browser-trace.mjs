@@ -40,16 +40,16 @@
 //   ⑩ THE RECORD'S FIRST READ (B-574d, 主开发 r15273 (4) / r15310 (4)) through the REAL recorder and the REAL router, the reads of each
 //      world under the suite's hand (held, or refused): no synchronous read of a list; what the browsers do meanwhile recorded once, in
 //      its order, at its own instant; the pictures that wait inside the one bound; an ask meanwhile told «being read», one whose wait the
-//      read beats answered; a stop meanwhile; a list that cannot be read said by name, and what is done then on the disk at the next start;
-//      half a line at a file's end; the panel meanwhile. Each with its red copy.
+//      read beats answered; a stop meanwhile; an end whose start was not read; a list that cannot be read said by name to the asks that
+//      cover it, one bad file that browser's alone, what is done then on the disk at the next start; half a line at a file's end; the
+//      panel meanwhile. A red copy beside each lettered leg.
 //   ⑪ THE PAGES MEANWHILE (主开发 r15321): the Actions pane, a tool card, the replay window (the shipped modules on a small page of this
 //      suite) and the panel's two lines — the record's own sentence, asked again only while the reply says «being read», never by a
-//      hidden or a closed page. Each with its red copy.
-// In-process, scratch dirs only, no browser, no vendor call.
+//      hidden or a closed page; a step pushed before the list came; a pane switched meanwhile. A red copy beside each lettered leg.
 import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
-import { scratch, deadPort } from './scratch.mjs';
+import { scratch, deadPort, anchored } from './scratch.mjs';
 import { mutantCopies } from './mutant-copy.mjs';
 import { verdictOf, gateOf } from './lib/check.mjs';
 const require = createRequire(import.meta.url);
@@ -949,14 +949,15 @@ console.log('— ⑩ B-574d: the browser record is read off the loop at a start:
   // are counted — not the suite's own (`own`)
   const readStage = (w) => {
     const P = fs.promises, was = {}, wasS = {}, here = (f) => String(f).startsWith(path.join(w.DATA, 'browser-trace'));
-    const st = { sync: 0, mute: false, holds: null, refuses: null, waiting: [] };
+    const st = { sync: 0, mute: false, holds: null, refuses: null, garbles: null, waiting: [] };
     for (const k of ['readFile', 'readdir']) { was[k] = P[k]; P[k] = async function (f, ...a) {
       if (!here(f)) return was[k].call(P, f, ...a);
       const n = path.basename(String(f));
       if (st.holds && st.holds(n)) await new Promise((r) => st.waiting.push(r));
       const no = st.refuses && st.refuses(n);
       if (no) throw Object.assign(new Error('a placed refusal'), { code: no });
-      return was[k].call(P, f, ...a); }; }
+      if (st.garbles && st.garbles(String(f))) return 7;   // no text at all: reading it throws
+      const got = await was[k].call(P, f, ...a); return Array.isArray(got) ? got.sort() : got; }; }
     for (const k of ['readFileSync', 'readdirSync']) { wasS[k] = fs[k]; fs[k] = function (f, ...a) { if (!st.mute && here(f)) st.sync++; return wasS[k].call(fs, f, ...a); }; }
     st.own = (fn) => { st.mute = true; try { return fn(); } finally { st.mute = false; } };
     st.release = () => { st.holds = null; for (const r of st.waiting.splice(0)) r(); };
@@ -990,8 +991,15 @@ console.log('— ⑩ B-574d: the browser record is read off the loop at a start:
   const LATE = copy('heldAt = h.at; try { h.run(); }', 'heldAt = 0; try { h.run(); }', 'instants-of-the-landing');
   const NOBOUND = copy('if (!need || heldPics + handBytes + need <= stepPicsMax) return false;', 'if (!need || handBytes + need <= stepPicsMax) return false;', 'held-pictures-uncounted');   // stale-pins: kept — the red copy puts the release's text back on purpose
   const STOPLOSES = copy('if (first) recordHome(first); for (', 'for (', 'stop-loses');
-  const RTopen = M.load(RTF, editAnchor(RTS, "if (!tr || typeof tr.reading !== 'function' || !tr.reading()) return next();", 'return next();', RTF), 'first-route-asks-at-once');
-  const RTempty = M.load(RTF, editAnchor(RTS, "const code = typeof tr.recordUnread === 'function' ? tr.recordUnread(profileId) : null;", 'const code = null;', RTF), 'first-route-unread-is-empty');
+  const FRAMES = copy('p.since.length = 0;', '', 'frames-kept');
+  const UNTOLD = copy('{ late: !!first && first.homing === true }', '{ late: false }', 'past-not-said');
+  const ENDLOST = copy('{ endNotRecorded(scope, browserKey, reason); return null; }', 'return null;', 'end-not-said');   // stale-pins: kept — the red copy puts the release's text back on purpose
+  const COVERSALL = copy('return !known.length || known.some(its); };', 'return true; };', 'every-list-covered');
+  const ONETRY = copy('try { await loadMarkersAsync(sc, step, whole); } catch (e) { markersFailed.set(sc, bad(e)); loadedNone(markersBy, sc, BS.MARKERS_FILE); }', 'await loadMarkersAsync(sc, step, whole);', 'one-try-for-all');   // stale-pins: kept — the red copy puts the release's text back on purpose
+  const NOWORD = copy('{ n: 0, reading: true, limit: bytesLimit() }', '{ n: 0, limit: bytesLimit() }', 'panel-says-none'), NOTSAID = copy(', ...unreadOf(sc) });', ' });', 'panel-not-told');
+  const route = (from, to, tag) => M.load(RTF, editAnchor(RTS, from, to, RTF), 'first-route-' + tag);
+  const RTopen = route("if (!tr || typeof tr.reading !== 'function' || !tr.reading()) return next();", 'return next();', 'asks-at-once'), RTnow = route('tr.recordWithin().then(', 'Promise.resolve(false).then(', 'waits-for-nothing');
+  const RTempty = route("const code = typeof tr.recordUnread === 'function' ? tr.recordUnread(ask) : null;", 'const code = null;', 'unread-is-empty'), RTsteps = route('const un = all.length ? null : unreadOf(', 'const un = true ? null : unreadOf(', 'asked-is-empty');
   const keep = setInterval(() => { }, 1000);
   try {
     // (a) + (b): the read waits for the disk; the browser left open is taken up again, two steps, its end — each at its own instant
@@ -1024,10 +1032,10 @@ console.log('— ⑩ B-574d: the browser record is read off the loop at a start:
     ok(aL.order === 'old' && aL.told === 0, '⑩ CONTROL (b): a step that does not wait for the record is lost — RED', { order: aL.order, told: aL.told });
     ok(J10(aT.ended) === J10([[false, 3, 'released']]), '⑩ CONTROL (b): what waited recorded at the instant of the landing — the browser\'s end is a minute late — RED', aT.ended);
     // 主开发 r15331: the wiring's hook is told which mark is of the past — its chat card takes its own place, never the end of the chat
-    { const hook = [], x = start('first-hook', R, { onSession: (m, how) => hook.push(`${m.phase}${how.late ? ' late' : ''}`) }), on = (kind) => x.w.emit({ kind, browserKey: KA, profileId: P1, sessionId: 's-a' });
-      try { await readHeld(x); await attach(x.w); clock += SEC; await on('detach'); const early = hook.length; x.st.release(); await x.tr.readRecord(); clock += SEC; await on('attach');
-        ok(early === 0 && hook.join() === 'end late,start', '⑩ (b) …and the hook hears it when the record is home, said to be of the past; what comes after is not', { early, hook }); }
-      finally { x.st.off(); x.tr.shutdown(); } }
+    const hooked = async (name, Rmod) => { const hook = [], x = start(name, Rmod, { onSession: (m, how) => hook.push(`${m.phase}${how.late ? ' late' : ''}`) }), on = (kind) => x.w.emit({ kind, browserKey: KA, profileId: P1, sessionId: 's-a' });
+      try { await readHeld(x); await attach(x.w); clock += SEC; await on('detach'); const early = hook.length; x.st.release(); await x.tr.readRecord(); clock += SEC; await on('attach'); return `${early}: ${hook.join()}`; }
+      finally { x.st.off(); x.tr.shutdown(); } };
+    { const k = await hooked('first-hook', R), kR = await hooked('first-hook-untold', UNTOLD); ok(k === '0: end late,start', '⑩ (b) …and the hook hears it when the record is home, said to be of the past; what comes after is not', k); ok(kR === '0: end,start', '⑩ CONTROL (b): a mark of the past told like one of now — its card would stand at the end of the chat — RED', kR); }
     // (c) what is asked meanwhile
     const TOLD = { status: 503, code: 'browser_record_reading', why: null, n: null };
     ok(a.early.reading === true && a.early.lines === 1 && a.early.list === 'browser_record_reading' && J10(a.early.route) === J10(TOLD) && J10(a.early.sess) === J10(TOLD) && a.late.route.status === 200 && a.late.route.n === 3 && a.late.sess.n === 1 && a.home === 1,
@@ -1035,22 +1043,26 @@ console.log('— ⑩ B-574d: the browser record is read off the loop at a start:
     const aE = await held('first-empty', EMPTY, { RTmod: RTopen });
     ok(aE.early.route.status === 200 && aE.early.route.n === 0, '⑩ CONTROL (c): a list answered before it is read is empty — «no actions» of a browser that has some — RED', aE.early.route);
     // …and one that comes in time is answered without a word of it
-    { const x = start('first-in-time', R, { recordWaitMs: 60 * SEC });
-      try { await readHeld(x); const r = ask(RT, x.tr, '/api/browser/actions', { browserKey: KA }); await new Promise((r2) => setImmediate(r2)); x.st.release(); const g = await r; ok(g.status === 200 && g.n === 1, '⑩ (c) …one whose wait the read beats is answered with the list', g); }
-      finally { x.st.off(); x.tr.shutdown(); } }
+    const inTime = async (name, RTmod) => { const x = start(name, R, { recordWaitMs: 60 * SEC });
+      try { await readHeld(x); const r = ask(RTmod, x.tr, '/api/browser/actions', { browserKey: KA }); await new Promise((r2) => setImmediate(r2)); x.st.release(); return await r; }
+      finally { x.st.off(); x.tr.shutdown(); } };
+    { const g = await inTime('first-in-time', RT), gN = await inTime('first-in-time-not', RTnow); ok(g.status === 200 && g.n === 1, '⑩ (c) …one whose wait the read beats is answered with the list', g); ok(gN.status === 503, '⑩ CONTROL (c): an ask that waits for nothing is turned back beside a read that was about to land — RED', gN); }
     // (d) the pictures that wait for the record count in the recorder's one bound
     const pics = async (name, Rmod) => {
-      const x = start(name, Rmod, { stepPicsMax: 20 }), { w, st, tr, said } = x;   // one step's two pictures are 18 bytes here
+      const x = start(name, Rmod, { stepPicsMax: 20 }), { w, st, tr, said } = x, picks = new Set(), pickWas = T.afterFramePick;   // one step's two pictures are 18 bytes here
+      T.afterFramePick = (q) => { picks.add(q.frames); return pickWas(q); };   // the frames each step's after picture is picked from
       try {
         await readHeld(x); await attach(w); action(w, K, 'p1'); clock += SEC; action(w, K, 'p2'); clock += SEC;
         const full = said.some((s) => s.includes('of pictures wait'));   // said while the record is still being read: the second step's pictures are not kept in memory
+        const frames = picks.size === 2 ? [...picks].reduce((k, l) => k + l.length, 0) : 'no two steps';
         st.release(); await tr.readRecord(); await tr.whenWritten(); action(w, K, 'p3'); await tr.whenWritten();
-        return { full, steps: st.own(() => indexLines(w)).filter((e) => e.id !== OLD).map((e) => (e.before && e.after ? 'both' : `none, ${e.framesLost ? `${e.framesLost.why} ${e.framesLost.which.join('+')}` : 'nothing said'}`)) };
-      } finally { st.off(); tr.shutdown(); }
+        return { full, frames, steps: st.own(() => indexLines(w)).filter((e) => e.id !== OLD).map((e) => (e.before && e.after ? 'both' : `none, ${e.framesLost ? `${e.framesLost.why} ${e.framesLost.which.join('+')}` : 'nothing said'}`)) };
+      } finally { T.afterFramePick = pickWas; st.off(); tr.shutdown(); }
     };
-    const d = await pics('first-pics', R), dR = await pics('first-pics-unbound', NOBOUND);
-    ok(d.full === true && J10(d.steps) === J10(['both', 'none, storage before+after', 'both']), '⑩ (d) THE PICTURES THAT WAIT count in the recorder\'s bound: past it a step waits without them and says so; the record home, the next one keeps its own', d);
+    const d = await pics('first-pics', R), dR = await pics('first-pics-unbound', NOBOUND), dF = await pics('first-pics-frames', FRAMES);
+    ok(d.full === true && d.frames === 0 && J10(d.steps) === J10(['both', 'none, storage before+after', 'both']), '⑩ (d) THE PICTURES THAT WAIT count in the recorder\'s bound: past it a step waits without them and says so; the frames a picture was picked from do not wait with it; the record home, the next one keeps its own', d);
     ok(dR.full === false, '⑩ CONTROL (d): the pictures that wait for the record not counted — they are kept without a bound for as long as the read takes — RED', dR);
+    ok(dF.frames > 0, '⑩ CONTROL (d): the frames a picture was picked from wait with the step, outside the bound — RED', dF);
     // (e) a stop before the record is home: what waited is on the disk, once; the next start has it all, and ends the browser the hub before left open
     const stop = async (name, Rmod) => {
       const x = start(name, Rmod), { w, st, tr } = x, n = () => st.own(() => `${indexLines(w).length} line(s), ${marksOf(w).length} mark(s)`);
@@ -1064,6 +1076,21 @@ console.log('— ⑩ B-574d: the browser record is read off the loop at a start:
     const e = await stop('first-stop', R), eR = await stop('first-stop-loses', STOPLOSES);
     ok(J10(e) === J10({ at: '2 line(s), 2 mark(s)', after: '2 line(s), 2 mark(s)', list: 2, browsers: 'open restart' }), '⑩ (e) A STOP WHILE THE RECORD IS READ: the start and the step that waited are written at the stop, once — the next start reads the step beside the old one, and the browser left open before is ended there', e);
     ok(eR.at === '1 line(s), 1 mark(s)', '⑩ CONTROL (e): a stop that forgets what waited has nothing of it on the disk — RED', eR);
+    // …and THE END of a browser whose start is on the disk that was not read (the stop came first, or the disk refused): it has no session to
+    // end — said once, by ids; the start stays open there for the next start to end
+    const lostEnd = async (name, Rmod, { refused = false, ev = { kind: 'detach', browserKey: KA, sessionId: 's-a' } } = {}) => {
+      const x = start(name, Rmod), { w, st, tr, said } = x;
+      try {
+        if (refused) { st.refuses = (n) => (n === BS.MARKERS_FILE ? 'EIO' : null); await tr.readRecord(); } else await readHeld(x);
+        for (let i = 0; i < 2; i++) await w.emit({ ...ev, profileId: P1 });
+        tr.shutdown(); st.refuses = null; st.release(); await tr.readRecord();
+        const its = said.filter((s) => s.includes('may not be recorded')), next = mkRecorder(w, []), open = st.own(() => next.sessions({ browserKey: KA }).map((s) => (s.open ? 'open' : s.reason)).join(' ')); next.shutdown();
+        return { said: its.length, code: (/not read \((\w+)\)/.exec(its[0] || '') || [])[1] || null, path: its.some((s) => s.includes(w.DATA)), open };
+      } finally { st.off(); }
+    };
+    const STOPPED = { kind: 'browser-stopped', why: 'user' }, eE = [await lostEnd('first-end', R), await lostEnd('first-end-refused', R, { refused: true }), await lostEnd('first-end-stopped', R, { ev: STOPPED })], eL = await lostEnd('first-end-lost', ENDLOST), one = (code) => ({ said: 1, code, path: false, open: 'open' });
+    ok(J10(eE) === J10([one('not_read'), one('EIO'), one('not_read')]), '⑩ (e) AN END WHOSE START WAS NOT READ — at a stop, of a list the disk refused, of a browser that was stopped — is said in the journal, once, with the reason; its start stays open for the next start to end', eE);
+    ok(eL.said === 0, '⑩ CONTROL (e): that end goes and nothing says so — RED', eL);
     // (f) a list that cannot be read is said by name where it would have been empty; what is done from now on is recorded and answered —
     // and is on the disk behind the old steps at the next start, which reads both («new actions are still recorded»: the page's own words)
     const nextRead = async (w) => { const next = mkRecorder(w, []); try { await next.readRecord(); return next.list({ profileId: P1 }).map((s) => (s.id === OLD ? 'old' : 'new')).join(' ') + `, ${next.sessions({ browserKey: KA }).length} browser(s)`; } finally { next.shutdown(); } };
@@ -1084,6 +1111,27 @@ console.log('— ⑩ B-574d: the browser record is read off the loop at a start:
     ok(f.next === 'old new, 2 browser(s)', '⑩ (f) «NEW ACTIONS ARE STILL RECORDED»: the next start, whose disk answers, reads the step made in that state behind the old one, and both browsers', f.next);
     ok(fR.mine.status === 200 && fR.mine.n === 0, '⑩ CONTROL (f): an unread list answered as an empty one — RED', fR.mine);
     ok(fN.then.n === 1 && !/new/.test(fN.next), '⑩ CONTROL (f): a list that takes no line until it is read — the step is shown now and gone at the next start — RED', { then: fN.then, next: fN.next });
+    // …WHICH LISTS AN ASK COVERS: a browser whose other half was read and names other conversations alone is none of its; the steps are not
+    // the sessions; a session that stands with no step of it is no answer where its browser's list was not read
+    const SESS = '/api/browser/sessions', covered = async (name, Rmod = R, RTmod = RT) => {
+      const one = async (file, tag) => { const x = start(`${name}-${tag}`, Rmod), of = async (q, where = '/api/browser/actions') => { const r = await ask(RTmod, x.tr, where, q); return r.code ? `${r.status} ${r.code}` : r.n; };
+        try { x.st.refuses = (n) => (n === file ? 'EIO' : null); await x.tr.readRecord(); return { mine: await of({ browserKey: KA }), another: await of({ browserKey: KB }), sessions: await of({ browserKey: KB }, SESS), asked: await of({ browserKey: KA, session: OPEN }, SESS) }; }
+        finally { x.st.off(); x.tr.shutdown(); } };
+      return { steps: await one(R.INDEX_FILE, 'steps'), marks: (({ mine, another, sessions }) => ({ mine, another, sessions }))(await one(BS.MARKERS_FILE, 'marks')) };
+    };
+    const NO = '503 browser_record_unread', c1 = await covered('first-covers'), cA = await covered('first-covers-all', COVERSALL), cS = await covered('first-covers-asked', R, RTsteps);
+    ok(J10(c1) === J10({ steps: { mine: NO, another: 0, sessions: 0, asked: NO }, marks: { mine: 1, another: 0, sessions: 0 } }), '⑩ (f) AN ASK IS REFUSED FOR A LIST IT COVERS alone: a conversation whose marks stand on that browser, and the replay of a session whose steps were not read; one that never used it is answered «none»', c1);
+    ok(cA.steps.another === NO, '⑩ CONTROL (f): every list taken for its own — a conversation that did nothing is told its record could not be read — RED', cA.steps);
+    ok(cS.steps.asked === 0, '⑩ CONTROL (f): the replay of a session whose steps were not read is answered «the agent did not act» — RED', cS.steps);
+    // …ONE TRY FOR EACH BROWSER: a file whose reading throws is that browser's alone
+    const P0 = 'bp-00000000', bad = async (name, Rmod) => {
+      const x = start(name, Rmod), of = async (q) => { const r = await ask(RT, x.tr, '/api/browser/actions', q); return r.code ? `${r.status} ${r.code}` : r.n; };
+      try { fs.mkdirSync(path.join(x.w.DATA, 'browser-trace', P0)); x.st.garbles = (p) => p.includes(P0); await x.tr.readRecord(); return { it: await of({ browserKey: KA, profile: P0 }), others: await of({ browserKey: KA }), said: x.said.filter((s) => s.includes(P0)).length, path: x.said.some((s) => s.includes(x.w.DATA)) }; }
+      finally { x.st.off(); x.tr.shutdown(); }
+    };
+    const b1 = await bad('first-bad-one', R), bR = await bad('first-bad-all', ONETRY);
+    ok(J10(b1) === J10({ it: NO, others: 1, said: 2, path: false }), '⑩ (f) ONE BROWSER\'S BAD FILE ends its own read alone: it is said unread, the browsers after it are read', b1);
+    ok(bR.others === NO, '⑩ CONTROL (f): one try for all — the first bad file leaves every browser after it unread (and says so: never an empty list) — RED', bR);
     // (h) a hub killed in the middle of a line: half of it stands at the list's end (and the marks'); the first line of the next hub is one of its own
     const torn = async (name, Rmod, { read = true, refused = false } = {}) => {
       const w = world(name), of = (n) => path.join(w.DATA, 'browser-trace', P1, n); plant(w); for (const n of [R.INDEX_FILE, BS.MARKERS_FILE]) fs.appendFileSync(of(n), '{"id":"tr-00000000');
@@ -1099,12 +1147,17 @@ console.log('— ⑩ B-574d: the browser record is read off the loop at a start:
     const ends = async (tag, Rmod) => ({ home: await torn(`first-torn-${tag}`, Rmod), byAsk: await torn(`first-torn-ask-${tag}`, Rmod, { read: false }), refused: await torn(`first-torn-unread-${tag}`, Rmod, { refused: true }) }), h = await ends('own', R), hR = await ends('red', NOTAIL);
     ok(J10(h) === J10({ home: 'old new, 2 mark(s)', byAsk: 'old new, 2 mark(s)', refused: 'old new, 3 mark(s)' }), '⑩ (h) HALF A LINE AT THE END of the list and of the marks (a hub killed as it wrote): the next hub\'s first step and its first mark stand on lines of their own — read off the loop, by the first asker, or not readable at all', h);
     ok(J10(hR) === J10({ home: 'old, 1 mark(s)', byAsk: 'old, 1 mark(s)', refused: 'old, 2 mark(s)' }), '⑩ CONTROL (h): written straight behind the half line — the step and the mark are gone at the next start — RED', hR);
-    // (g) the panel meanwhile: the browser's row is answered, its record said as being read
-    { const x = start('first-panel', R);
+    // (g) the panel meanwhile: the browser's row is answered, its record said as being read — and as not read where the disk refused it
+    const panel = async (name, Rmod, refused = false) => {
+      const x = start(name, Rmod), row = async () => ((await x.tr.housekeeping()).profiles.find((p) => p.id === P1) || {}).trace;
       try {
-        await readHeld(x); const row = async () => ((await x.tr.housekeeping()).profiles.find((p) => p.id === P1) || {}).trace, was = await row(); x.st.release(); await x.tr.readRecord(); const is = await row();
-        ok(was.reading === true && was.n === 0 && !('used' in was) && !is.reading && is.n === 1 && is.used > 0, '⑩ (g) THE PANEL answers while the record is read, each browser\'s record said as being read, no size of it; home, its figures', { was, is });
-      } finally { x.st.off(); x.tr.shutdown(); } }
+        if (refused) { x.st.refuses = (n) => (n === R.INDEX_FILE ? 'EIO' : null); await x.tr.readRecord(); return await row(); }
+        await readHeld(x); const was = await row(); x.st.release(); await x.tr.readRecord(); return { was, is: await row() };
+      } finally { x.st.off(); x.tr.shutdown(); }
+    };
+    const g = await panel('first-panel', R), gR = await panel('first-panel-none', NOWORD), gU = await panel('first-panel-unread', R, true), gN = await panel('first-panel-not-told', NOTSAID, true);
+    ok(g.was.reading === true && g.was.n === 0 && !('used' in g.was) && !g.is.reading && !('unread' in g.is) && g.is.n === 1 && g.is.used > 0 && gU.n === 0 && gU.unread === 'EIO', '⑩ (g) THE PANEL answers while the record is read, each browser\'s record said as being read, no size of it; home, its figures; a record the disk refused, its code', { g, gU });
+    ok(!gR.was.reading && gR.was.n === 0 && !('unread' in gN) && gN.n === 0, '⑩ CONTROL (g): neither is said — a browser that has actions is shown with none — RED', { was: gR.was, unread: gN });
   } finally { clearInterval(keep); }
 }
 
@@ -1139,8 +1192,9 @@ console.log('— ⑪ B-574d: the pages while the record is read — the Actions 
   const TV = await import('../src/lib/browser-trace-view.js'), RW = await import('../src/lib/browser-replay-window.js'), PM = await import('../src/lib/browser-panel-model.js'), SW = await import('../src/lib/browser-session-words.js');
   const zh = (await import('../src/lib/i18n-zh.js')).default, ja = (await import('../src/lib/i18n-ja.js')).default;
   const TVF = 'src/lib/browser-trace-view.js', RWF = 'src/lib/browser-replay-window.js', J = (x) => JSON.stringify(x);
-  // a copy of a page module without the lines that register it (one page holds each once)
-  const copy = async (file, end, from, to, tag) => import(M.write(file, editAnchor(read(file).split(end)[0], from, to, file), 'pages-' + tag, { esm: true }));
+  // a copy of a page module, without the lines that register it (`end` on: one page holds each once)
+  const CUT = '\u0000', cutAt = (file, end) => (end ? anchored(read(file), end, CUT, file).split(CUT)[0] : read(file));
+  const copy = async (file, end, from, to, tag) => import(M.write(file, anchored(cutAt(file, end), from, to, tag), 'pages-' + tag, { esm: true }));
   const TVend = '// B-acb9: the two CORE commands', RWend = 'export function installBrowserReplay';
   // the seconds of the re-ask are PLACED: each waits in `due` until the scene lets it go; every other timer of the pages runs at once
   const due = [], ran = async () => { for (let i = 0; i < 6; i++) await new Promise((r) => was.setTimeout(r, 2)); }, passed = async () => { for (const fn of due.splice(0)) fn(); await ran(); };
@@ -1149,13 +1203,13 @@ console.log('— ⑪ B-574d: the pages while the record is read — the Actions 
   const E1 = { id: 'tr-0000000000e1', at: 1700000000000, action: 'click', ok: true, text: 'click 1 1', params: { x: 1, y: 1 }, position: { kind: 'point', x: 1, y: 1 }, browserKey: KA, profileId: P1, browserSession: 'bs-0000aaaa' };
   const S1 = { id: 'bs-0000aaaa', browserKey: KA, profileId: P1, label: 'work', startAt: 1700000000000, endAt: 1700000060000, open: false, count: 1, durationMs: 60000, frameEntries: 0, framesRemoved: 0 };
   const LIST = { traceOn: true, limit: 1024 * MB, sessionId: 's-a', browserKey: KA, entries: [E1], sessions: [S1], entriesTotal: 1 }, NONE = { ...LIST, entries: [], sessions: [], entriesTotal: 0 };
-  const A = 'The browser record is still being read — this list fills in by itself.', B2 = 'The browser record could not be read — VibeSpace reads it again at its next start; new actions are still recorded.', C = 'actions are still being read';
+  const A = 'The browser record is still being read — this list fills in by itself.', B2 = 'The browser record could not be read — VibeSpace reads it again at its next start; new actions are still recorded.', C = 'actions are still being read', C2 = 'actions could not be read', C3 = '{n} action(s), earlier ones could not be read';
   globalThis.document = page;
   globalThis.fetch = async () => { asked++; const r = reply; return { json: async () => r }; };
   globalThis.setTimeout = (fn, ms, ...a) => { if (ms === TV.RECORD_ASK_MS) { due.push(fn); return fn; } return was.setTimeout(fn, Math.min(ms || 0, 1), ...a); };
   globalThis.clearTimeout = (x) => { if (typeof x === 'function') { const i = due.indexOf(x); if (i >= 0) due.splice(i, 1); } else was.clearTimeout(x); };
   try {
-    ok(SW.recordText(READING) === A && SW.recordText(UNREAD) === B2 && SW.recordText({ code: 'trace_off' }) === null && SW.recordText(null) === null && [A, B2, C].every((k) => !!zh[k] && !!ja[k]), '⑪ the words: «being read» and «could not be read» by the reply\'s code, nothing for any other; zh and ja');
+    ok(SW.recordText(READING) === A && SW.recordText(UNREAD) === B2 && SW.recordText({ code: 'trace_off' }) === null && SW.recordText(null) === null && [A, B2, C, C2, C3].every((k) => !!zh[k] && !!ja[k]), '⑪ the words: «being read» and «could not be read» by the reply\'s code, nothing for any other; zh and ja');
     // (a) the Actions pane: its sentence, its number, its next ask
     const pane = async (T2 = TV) => {
       const tl = T2.createTraceTimeline({}, { sessionId: 's-a' }); page.body.appendChild(tl.el);
@@ -1176,16 +1230,28 @@ console.log('— ⑪ B-574d: the pages while the record is read — the Actions 
     { const Tx = await copy(TVF, TVend, "if (r && r.code === 'browser_record_reading' && ", 'if (r && r.error && ', 'asks-on'), p = await pane(Tx); await p.load(UNREAD); const u = p.says(); p.end(); ok(u.due === 1, '⑪ CONTROL (a): a page that asks again after any refusal — it would ask for as long as it is open — RED', u);
       const Th = await copy(TVF, TVend, 'if (!doc || !doc.hidden) { ask(); return; }', 'ask(); return;', 'asks-hidden'), q = await pane(Th); await q.load(READING); page.hidden = true; const n = asked; await passed(); const asks = asked - n; page.hidden = false; q.end(); ok(asks > 0, '⑪ CONTROL (a): a hidden page that asks — RED', asks);
       const Te = await copy(TVF, TVend, 'st.loading = false; st.record = recordText(r);', 'st.loading = false; if (r && r.code) r.error = null;', 'reads-as-empty'), z = await pane(Te); await z.load({ ...READING }); const e = z.says(); z.end(); ok(/^No actions yet/.test(e.body || ''), '⑪ CONTROL (a): the reply taken for an empty list — «No actions yet» of a browser that has some — RED', e); }
-    // (b) a pane switched while the first ask still waits: the late reply is not drawn into the other pane
-    { const p = await pane(); let let1 = null; const real = globalThis.fetch; globalThis.fetch = async (u) => (String(u).includes(P1) ? new Promise((r) => { const was1 = let1; let1 = () => { if (was1) was1(); r({ json: async () => LIST }); }; }) : { json: async () => NONE });
-      const one = p.tl.load({ profileId: P1 }), two = p.tl.load({ profileId: 'bp-00000002' }); await two; let1(); await one; await ran(); globalThis.fetch = real; const s = p.says(), sess = p.tl.sessionsCount(); p.end();
-      ok(s.rows === 0 && sess === 0, '⑪ (b) a reply that comes after the pane was switched is not drawn into the other one', { s, sess }); }
+    // …a step pushed between «being read» and the list stands at its own time, below the older ones the list brings
+    { const E2 = { ...E1, id: 'tr-0000000000e2', at: E1.at + SEC }, order = async (T2) => { const p = await pane(T2); await p.load(READING); p.tl.push(E2); reply = { ...LIST, entries: [E1, E2] }; await passed(); const ids = p.tl.el.querySelectorAll('.browser-live-trace-row').map((r) => (r.dataset.traceId === E1.id ? 'older' : 'pushed')).join(); p.end(); return ids; };
+      const o = await order(TV), oR = await order(await copy(TVF, TVend, 'st.entries.sort((a, b) => (Number(a.at) || 0) - (Number(b.at) || 0));', '', 'as-it-came'));
+      ok(o === 'older,pushed', '⑪ (a) A STEP PUSHED BEFORE THE LIST CAME stands at its own time: «newest last» is true of the pane that filled in by itself', o); ok(oR === 'pushed,older', '⑪ CONTROL (a): the entries left as they came — the newest step stands first — RED', oR); }
+    // …the live window's button: a number only once a list named one
+    { const seen = async (T2) => { const p = await pane(T2), at = [p.tl.unread()]; await p.load(READING); at.push(p.tl.unread()); reply = NONE; await passed(); at.push(p.tl.unread()); p.tl.clear(); at.push(p.tl.unread()); p.end(); return at.map((u) => (u ? 'none' : 'number')).join(); };
+      const s = await seen(TV), sR = await seen(await copy(TVF, TVend, '(!!st.record || !st.known)', '!!st.record', 'number-at-once'));
+      ok(s === 'none,none,number,none', '⑪ (a) THE BUTTON «Actions» has no number before a list named one — not at the start, not while the record is read, not after a switch', s); ok(sR === 'number,none,number,number', '⑪ CONTROL (a): «Actions (0)» of a list nobody has read — RED', sR); }
+    // (b) a pane switched while the first ask still waits — by the next load, or cleared at once as the live window does: the late reply is not drawn
+    { const switched = async (T2, cleared) => { const p = await pane(T2), late = [], real = globalThis.fetch; globalThis.fetch = async (u) => (String(u).includes(P1) ? new Promise((r) => late.push(() => r({ json: async () => LIST }))) : { json: async () => NONE });
+        const one = p.tl.load({ profileId: P1 }); let two = null; if (cleared) p.tl.clear(); else two = p.tl.load({ profileId: 'bp-00000002' }); await two; await ran(); for (const f of late) f(); await one; await ran(); globalThis.fetch = real; const out = `${late.length} late, ${p.says().rows} row(s), ${p.tl.sessionsCount()} session(s)`; p.end(); return out; };
+      const s = [await switched(TV, false), await switched(TV, true)], sR = await switched(await copy(TVF, TVend, 'if (my !== st.seq) return;   // closed, cleared,', 'if (false) return;   // closed, cleared,', 'late-sessions'), true);
+      ok(s.every((x) => x === '2 late, 0 row(s), 0 session(s)'), '⑪ (b) a reply that comes after the pane was switched — by the next load, or cleared first — is not drawn into the other one: neither the steps nor the sessions', s);
+      ok(sR === '2 late, 0 row(s), 1 session(s)', '⑪ CONTROL (b): the sessions of the browser before, in the pane of the next — RED', sR); }
     // (c) a tool card in the chat
     { const card = () => { const m = new Nd('div'), h = new Nd('div'); m.className = 'chat-msg'; h.className = 'chat-browser-trace'; h.dataset.traceTs = String(E1.at); for (const c of ['btn', 'sum', 'strip', 'list']) { const x = new Nd('div'); x.className = 'chat-browser-trace-' + c; h.appendChild(x); } m.appendChild(h); return m; };
-      const list = new Nd('div'); page.body.appendChild(list); const m = card(); list.appendChild(m); const L = TV.createCardTraceLoader({ sessionId: 's-a', _messageList: list, app: {} }), sum = m.querySelector('.chat-browser-trace-sum'), rows = m.querySelector('.chat-browser-trace-list');
-      reply = READING; L.observe(m); await ran(); m.querySelector('.chat-browser-trace-btn').on.click({ stopPropagation() { } }); const told = [sum.textContent, rows.textContent, due.length]; reply = LIST; await passed(); const home = [sum.textContent, due.length, m.querySelectorAll('.browser-trace-row').length];
-      reply = READING; L.onStatus({ type: 'browser-trace-status', code: 'settings-lifted' }); await ran(); const again = due.length; L.dispose(); const closed = due.length; list.remove();
-      ok(J(told) === J([A, A, 1]) && home[0] === '1 action(s)' && home[1] === 0 && home[2] === 1 && again === 1 && closed === 0, '⑪ (c) A TOOL CARD says the same — its line and its open list —, fills in by itself, and a closed chat asks no more', { told, home, again, closed }); }
+      const cards = async (T2) => { const list = new Nd('div'); page.body.appendChild(list); const m = card(); list.appendChild(m); const L = T2.createCardTraceLoader({ sessionId: 's-a', _messageList: list, app: {} }), sum = m.querySelector('.chat-browser-trace-sum'), rows = m.querySelector('.chat-browser-trace-list');
+        reply = READING; L.observe(m); await ran(); m.querySelector('.chat-browser-trace-btn').on.click({ stopPropagation() { } }); const told = [sum.textContent, rows.textContent, due.length]; reply = LIST; await passed(); const home = [sum.textContent, due.length, m.querySelectorAll('.browser-trace-row').length];
+        reply = READING; L.onStatus({ type: 'browser-trace-status', code: 'settings-lifted' }); await ran(); const again = due.length; L.dispose(); const closed = due.length; list.remove(); due.length = 0; return { told, home, again, closed }; };
+      const c = await cards(TV), cR = await cards(await copy(TVF, TVend, 'if (st.disposed) return;\n    again.see(r);', 'if (st.disposed) return;', 'card-never-asks'));
+      ok(J(c) === J({ told: [A, A, 1], home: ['1 action(s)', 0, 1], again: 1, closed: 0 }), '⑪ (c) A TOOL CARD says the same — its line and its open list —, fills in by itself, and a closed chat asks no more', c);
+      ok(cR.home[0] === A && cR.home[2] === 0, '⑪ CONTROL (c): a card that says «fills in by itself» and never asks — RED', cR); }
     // (d) the replay window
     const replay = async (R2 = RW, first = READING) => {
       const win = { id: 'w1', content: new Nd('div') }, hears = []; page.body.appendChild(win.content);
@@ -1199,9 +1265,12 @@ console.log('— ⑪ B-574d: the pages while the record is read — the Actions 
       ok(J(un) === J({ head: 'Browsing records', body: B2, sessions: 0, due: 0 }) && none.body === 'No browser sessions recorded for this conversation' && d1 === 1 && d0 === 0, '⑪ (d) …a record that could not be read is said and not asked again; an empty one says «none» as before; a closed window asks no more', { un, none, d1, d0 });
       const Rx = await copy(RWF, RWend, '    again.see(r);\n', '', 'never-asks-again'), x = await replay(Rx), xs = x.says(); x.end(); ok(xs.body === A && xs.due === 0, '⑪ CONTROL (d): a window that says «fills in by itself» and never asks — RED', xs); }
     // (e) the browsers panel: a row and its fold
-    { const x = { t: (s, p = {}) => String(s).replace(/\{(\w+)\}/g, (m, k) => (k in p ? p[k] : m)) }, row = (trace) => ({ id: P1, label: 'work', trace }), txt = (r) => J([PM.usageLine(r, x), PM.rowFold(r, x)]);
-      const r1 = txt(row({ n: 0, reading: true, limit: 1024 * MB })), r0 = txt(row({ n: 0, limit: 1024 * MB }));
-      ok(r1.split(C).length === 3 && !r1.includes('no actions') && !r1.includes('{used}') && r0.split('no actions').length === 3 && !r0.includes(C), '⑪ (e) THE PANEL\'s row and its fold say that the actions are still being read, in the place of «no actions» and of the size', { r1, r0 }); }
+    { const x = { t: (s, p = {}) => String(s).replace(/\{(\w+)\}/g, (m, k) => (k in p ? p[k] : m)) }, txt = (trace, P = PM) => { const r = { id: P1, label: 'work', trace: { limit: 1024 * MB, ...trace } }; return J([P.usageLine(r, x), P.rowFold(r, x)]); }, twice = (s, w) => s.split(w).length === 3, SIZE = '0 of ';
+      const r0 = txt({ n: 0 }), r1 = txt({ n: 0, reading: true }), r2 = txt({ n: 0, unread: 'EIO' }), r3 = txt({ n: 2, unread: 'EIO' });
+      ok(twice(r0, 'no actions') && r0.includes(SIZE) && !r0.includes(C) && twice(r1, C) && !r1.includes('no actions') && !r1.includes(SIZE), '⑪ (e) THE PANEL\'s row and its fold say that the actions are still being read, in the place of «no actions» and of the size', { r1, r0 });
+      ok(twice(r2, C2) && !r2.includes('no actions') && !r2.includes(SIZE) && twice(r3, C3.replace('{n}', '2')) && !r3.includes(SIZE), '⑪ (e) …and that they could not be read, beside the count of the new ones when there are some', { r2, r3 });
+      const Pn = await copy('src/lib/browser-panel-model.js', null, "if (tr.reading) return t('actions are still being read');\n  if (tr.unread) return", 'if (false) return', 'panel-says-none'), n1 = txt({ n: 0, reading: true }, Pn), n2 = txt({ n: 0, unread: 'EIO' }, Pn);
+      ok(twice(n1, 'no actions') && twice(n2, 'no actions'), '⑪ CONTROL (e): neither word known — «no actions» of a browser that has some — RED', { n1, n2 }); }
   } finally { Object.assign(globalThis, was); if (was.document === undefined) delete globalThis.document; }
 }
 
