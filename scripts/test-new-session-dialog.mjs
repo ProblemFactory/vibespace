@@ -962,7 +962,7 @@ try {
     // H4 the fold, by the person's own data
     const fold0 = { host: await where('row-host'), account: await where('row-account'), args: await where('row-extra-args'), worktree: await where('row-worktree'), names: await evalJs(`document.getElementById('ns-more-names').textContent`), note: await evalJs(`document.querySelector('#row-account .ns-auto-note')?.textContent || ''`) };
     check('H4 no machine used lately ⇒ the machine row folds; the arguments and the worktree tick (no git folder) fold too', fold0.host === 'fold' && fold0.args === 'fold' && fold0.worktree === 'fold' && verdictOf(/Machine/.test(fold0.names)), fold0);
-    check('H4 two accounts for Claude (this instance\'s) ⇒ the account row stands in its card and says why', fold0.account === 'backend' && verdictOf(/you have 2 accounts/.test(fold0.note)), fold0);
+    check('H4 four accounts for Claude (this instance\'s) ⇒ the account row stands in its card and says why', fold0.account === 'backend' && verdictOf(/you have 4 accounts/.test(fold0.note)), fold0);
     await evalJs(`document.getElementById('input-cwd').value = ${JSON.stringify(REPO_DIR)}; document.getElementById('input-cwd').dispatchEvent(new Event('input')); document.getElementById('input-cwd').dispatchEvent(new Event('blur')); true`);
     await waitFor(`!!document.getElementById('row-worktree').closest('#ns-card-backend')`, 6000);
     check('H4 a git folder ⇒ the worktree tick unfolds by itself ("this folder is a git repository")', await where('row-worktree') === 'backend' && verdictOf(/git repository/.test(await evalJs(`document.querySelector('#row-worktree .ns-auto-note')?.textContent || ''`))));

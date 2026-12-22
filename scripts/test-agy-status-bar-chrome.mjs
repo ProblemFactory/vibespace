@@ -136,10 +136,11 @@ process.stdin.on('end', () => process.exit(0));
 // claude-sonnet-5-6 claude-sonnet-5-6 Sonnet 5.6
 // 2.1.274 (built 2026-12-01T00:00:00Z)
 `, { mode: 0o755 });   // ⑨: the two sentences (--version's and this last one) and no catalog literal = a build with no source text (src/claude-level-signal.js); it NAMES one model beyond every list
-// ⑨ a claude conversation an hour old, stopped, in a folder of its own (its «Session parameters» draw the same list)
+// ⑨ a claude conversation an hour old, stopped, in a folder of its own (its «Session parameters» draw the same list). Its store folder's NAME is no
+// encoding of a path under the temp roots: the list leaves such a folder out as a suite's own (src/fixture-guard.js); the record names the real folder
 const KEPT9 = '5c3a0000-0000-4000-8000-0000000ab009', KEPT9_CWD = path.join(fakeHome, 'kept');
 {
-  const d = path.join(fakeHome, '.claude', 'projects', KEPT9_CWD.replace(/[/._]/g, '-')), at = (s) => new Date(Date.now() - 3600e3 + s * 1000).toISOString(); fs.mkdirSync(KEPT9_CWD, { recursive: true }); fs.mkdirSync(d, { recursive: true });
+  const d = path.join(fakeHome, '.claude', 'projects', '-kiln-notes'), at = (s) => new Date(Date.now() - 3600e3 + s * 1000).toISOString(); fs.mkdirSync(KEPT9_CWD, { recursive: true }); fs.mkdirSync(d, { recursive: true });
   fs.writeFileSync(path.join(d, KEPT9 + '.jsonl'), [{ type: 'user', uuid: 'k9-u', timestamp: at(0), message: { role: 'user', content: 'Audit the kiln notes.' } }, { type: 'assistant', uuid: 'k9-a', timestamp: at(5), message: { id: 'msg_k9', type: 'message', role: 'assistant', model: 'claude-opus-5-5', content: [{ type: 'text', text: 'Audited.' }], stop_reason: 'end_turn', usage: { input_tokens: 10, output_tokens: 5 } } }].map((r) => JSON.stringify({ ...r, sessionId: KEPT9, cwd: KEPT9_CWD })).join('\n') + '\n');
 }
 // ⑨ the hub's two records, as an earlier start left them: 2.1.270 stated its list, 2.1.274's own cannot be read, and its program answered 5 min ago
@@ -453,6 +454,8 @@ try {
     const starts9 = () => (fs.existsSync(STARTS9) ? fs.readFileSync(STARTS9, 'utf8').split('\n').filter(Boolean) : []), from9 = starts9();   // what the program was started with till now
     const HEAD9 = 'VibeSpace’s list, from Claude Code 2.1.270 — not among the choices 2.1.274 reported', WORDS9 = [...SAID9.slice(1).map(([v, id, , about]) => `${v} · ${about} · ${id}`), 'Sonnet 5.6 — named by Claude Code 2.1.274'], IDS9 = [...SAID9.slice(1).map(([v]) => v), 'claude-sonnet-5-6'], LINE9 = /^As reported by Claude Code 2\.1\.274 \d+min ago$/;
     const DIR9 = process.env.VS_UI_SHOTS_DIR ? path.join(process.env.VS_UI_SHOTS_DIR, 'agy-status-bar-chrome') : null, was9 = await evalJs(`document.documentElement.getAttribute('data-theme')`);
+    // the switch back from 390 px settles after the resize and then closes every open panel by design (src/lib/viewport-switch.js): the menu is opened after it
+    const desk9 = await waitFor(`app._vc === 'desktop' && !app._viewportSwitch.pending()`, 8000);
     // one picture a theme: the box named by a selector, a little air around it
     const both9 = async (name, sel) => { for (const th of ['dark', 'light']) {
       await evalJs(`document.documentElement.setAttribute('data-theme', '${th}'); true`); await sleep(150);
@@ -469,7 +472,7 @@ try {
     const read9 = () => evalJs(`(() => { const d = document.querySelector('.chat-status-dropdown'); if (!d) return null; const xs = [...d.querySelectorAll('.chat-status-dropdown-item')].filter((i) => !i.classList.contains('chat-status-dropdown-lock')); const h = d.querySelector('.chat-status-models-head'); if (h) h.scrollIntoView({ block: 'nearest' }); const r = h && h.getBoundingClientRect(), b = d.getBoundingClientRect(), hx = r ? r.left + r.width / 2 : 0, hy = r ? r.top + r.height / 2 : 0, at = r && document.elementFromPoint(hx, hy);
       return { rows: xs.map((i) => i.textContent.trim()), ids: xs.map((i) => i.dataset.model || ''), heads: d.querySelectorAll('.chat-status-models-head').length, over: d.scrollWidth - d.clientWidth, head: r && { x: hx, y: hy, on: !!at && h.contains(at), inside: r.left >= b.left - 1 && r.right <= b.right + 1 }, active: xs.filter((i) => i.classList.contains('active')).map((i) => i.textContent.trim()) }; })()`);
     const c9 = await read9(), h9 = c9 ? c9.rows.indexOf(HEAD9) : -1;
-    check('a claude chat\'s model menu (a real press on its chip): whose report it is, the answered rows in the program\'s order and words, the model it only names, ONE heading, VibeSpace\'s own rows under it, Custom…', at9.on === true && !!c9 && c9.rows.some((x) => LINE9.test(x)) && c9.heads === 1 && JSON.stringify(c9.rows.slice(h9 - 5, h9)) === JSON.stringify(WORDS9) && JSON.stringify(c9.ids.slice(h9 - 5, h9)) === JSON.stringify(IDS9) && c9.rows.at(-1) === 'Custom…', { at9, c9 });
+    check('a claude chat\'s model menu (a real press on its chip): whose report it is, the answered rows in the program\'s order and words, the model it only names, ONE heading, VibeSpace\'s own rows under it, Custom…', desk9 === true && at9.on === true && !!c9 && c9.rows.some((x) => LINE9.test(x)) && c9.heads === 1 && JSON.stringify(c9.rows.slice(h9 - 5, h9)) === JSON.stringify(WORDS9) && JSON.stringify(c9.ids.slice(h9 - 5, h9)) === JSON.stringify(IDS9) && c9.rows.at(-1) === 'Custom…', { desk9, at9, c9 });
     check('…nothing left it: the 1M words, the pinned ids and the earlier list\'s own models stand under the heading, each word once, «default» nowhere', !!c9 && ['fable[1m]', 'opus[1m]', 'claude-fable-5-2', 'claude-fable-5-2[1m]', 'claude-opus-5-5'].every((id) => c9.ids.indexOf(id) > h9) && c9.ids.filter(Boolean).length === new Set(c9.ids.filter(Boolean)).size && !c9.ids.includes('default'), c9 && c9.ids);
     check('…the heading wraps inside the menu, nothing sideways; the menu asked nobody: one GET, no opening', !!c9 && !!c9.head && c9.head.inside === true && c9.over <= 1 && await evalJs(`window.__cm.filter((c) => /available-models\\?session=/.test(c.url)).length === 1 && !window.__cm.some((c) => /cli-models/.test(c.url))`) === true, { c9: c9 && [c9.head, c9.over], cm: await evalJs('window.__cm.slice()') });
     await both9('claude-models-chat', '.chat-status-dropdown');
@@ -520,11 +523,12 @@ try {
     check('⚙ the default model: the same rows under the same heading, Default chosen, and the same line of whose list it is', whole9(g9) && g9.value === '' && LINE9.test(gl9 || ''), { g9, gl9 });
     await evalJs(`(() => { for (const w of [...app.wm.windows.values()]) if (w.type === 'settings') app.wm.closeWindow(w.id); app.sidebar.toggle(true); return true; })()`);
     const CARD9 = `[...document.querySelectorAll('.session-item-card')].find((c) => c._sessionId === ${JSON.stringify(KEPT9)})`;
-    const card9 = await waitFor(`!!${CARD9}`, 30000);
+    // its folder opened as «Locate in sidebar» opens it (a folded or not yet drawn one holds no card)
+    const card9 = await waitFor(`(() => { app.sidebar._openFolderOf(${JSON.stringify(KEPT9)}); return !!${CARD9}; })()`, 30000);
     await evalJs(`(() => { const c = ${CARD9}, b = c && c.querySelector('.session-expand-btn'); if (b && !c.classList.contains('expanded')) b.click(); return !!b; })()`);
     const gear9 = await waitFor(`(() => { const c = ${CARD9}, g = c && [...c.querySelectorAll('button')].find((b) => b.title === 'Session parameters'); if (!g) return false; if (!document.querySelector('.session-config-popover')) g.click(); return !!document.querySelector('.session-config-popover select optgroup'); })()`, 10000);
     const POP9 = '.session-config-popover .session-config-row', s9p = await all9(POP9 + ' select'), sl9 = await lineOf9(POP9 + ' .session-config-note');
-    check('a stopped conversation\'s «Session parameters»: the same rows under the same heading, and the same line of whose list it is', card9 === true && gear9 === true && whole9(s9p) && LINE9.test(sl9 || ''), { card9, gear9, s9p, sl9 });
+    check('a stopped conversation\'s «Session parameters»: the same rows under the same heading, and the same line of whose list it is', card9 === true && gear9 === true && whole9(s9p) && LINE9.test(sl9 || ''), { card9, gear9, s9p, sl9, list: card9 ? null : await evalJs(`({ tab: app.sidebar._activeTab, open: app.sidebar.isOpen, vc: app._vc, groups: [...document.querySelectorAll('.folder-group')].map((g) => [g.textContent.trim().slice(0, 60), g.className]) })`) });
     await evalJs(`document.querySelectorAll('.session-config-popover').forEach((p) => p.remove()); true`);
     check('through all of it the program was started for this suite\'s own claude conversation alone: no menu, field or settings row starts it', from9.length > 0 && JSON.stringify(starts9()) === JSON.stringify(from9), { from9, now: starts9() });
   }
