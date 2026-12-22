@@ -7,8 +7,9 @@
 // THE FENCE (test-mount-silent-stream's form):
 //   · a host program: a BOX ROW only, on the coordinator's word — the lane that wrote it ran none
 //   · THE PROGRAMS only through three names: VS_STEP0_RCLONE (the product's pin), VS_STEP0_RCLONE_NEXT (NEXT below) and VS_STEP0_RCLONE_OLD
-//     (OLD below). Not handed = a counted skip by name; no lookup, no PATH, nothing fetched. A value that names no file, and a program that
-//     states another version than the one its name is for, are refused by name (red)
+//     (OLD below). Not handed = a counted skip by name; no lookup, no PATH, nothing fetched. A value that names no file, and a file whose
+//     SHA-256 is not the one written here for that name, are refused by name and NEVER STARTED (red; 主开发 r15106); so is, after its own
+//     version call, a program that states another version than the one its name is for
 //   · NO MOUNT: the program's list, read, small write and stat commands, each its own short process ended by its handle at RUN_MS
 //   · NO VENDOR: the one remote is the product's own S3 row pointed at the stand-in on 127.0.0.1, by environment names (keys never in an
 //     argument); HOME and the config file are this run's; a dead loopback proxy takes any request past the loopback; each program's own
@@ -19,8 +20,9 @@
 // flag everything answered, temporary keys too; without it reads failed while lists and writes passed. A stand-in under which OLD does not
 // repeat it is wrong about the world. SAID, NOT JUDGED: which cells
 // of the pin and of NEXT answer behind the rewriting proxy — that is the measure, printed beside what docs/mounts.md claimed at 2.369.453
-// (that page is corrected from the table alone, in a commit of its own). The zips as the vendor names them: rclone-v1.76.1-linux-amd64.zip,
-// rclone-v1.65.2-linux-amd64.zip.
+// (that page is corrected from the table alone, in a commit of its own). THE KINDS OF STORAGE, one table a program: permanent keys signed by
+// V4, permanent keys by V2 (the product's fallback, its second signing question: the forms A2, C2 and F2), temporary keys. The first command
+// of each cell is the product's own signing question, a listing.
 // Run: node scripts/test-mount-s3-proxy-sign.mjs   (with the three names; alone it proves the stand-in and skips the rest by name)
 import './scratch.mjs';   // FIRST (B-ba47)
 import crypto from 'node:crypto';
@@ -30,13 +32,16 @@ import { spawn, spawnSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { deadPort, endRootedProcesses, scratchDir } from './scratch.mjs';
 import { checker } from './lib/check.mjs';
-import { AE, REWRITTEN, remotesOf, s3StandIn, signProofLegs, startOf } from './lib/s3-sign-standin.mjs';
+import { AE, REWRITTEN, notTheProgram, remotesOf, s3StandIn, signProofLegs, startOf } from './lib/s3-sign-standin.mjs';
 
 const require = createRequire(import.meta.url);
 const REPO = path.resolve(new URL('..', import.meta.url).pathname);
 const { ok, report } = checker();
 const NEXT = 'v1.76.1';   // the vendor's current version when this was written; named here only (the product's pin has one spelling, src/rclone-pin.js)
 const OLD = 'v1.65.2';   // on the vendor's older S3 library (go.mod of v1.67.0 still names it); the pin before v1.69.3, and the fleet image's own
+/** the SHA-256 of each program's bytes (linux-amd64, out of the vendor's zip), as the coordinator wrote them on 2026-12-22 after checking the zips
+ *  of NEXT and OLD against the vendor's published lists; the pin's is that of the copy kept for the box rows */
+const SUMS = { pin: '265fd2524a0ae73683a524761219e683959259a3beeb8a30f07c04372a78c241', next: '61cf690cecc327eb3d9cfa0fcb2555f1a068c580ab59ae2bbd87f15ddd9c2192', old: '7fe429c45156ea6f3bcddd6aae4a91feaed7875db8de5aba39152c11d8bf1555' };
 const RUN_MS = 20000, SAMPLE_MS = 25;
 const NOT = 'SignatureDoesNotMatch', PROBE_READS = /SignatureDoesNotMatch/i;   // the word the product's own probe looks for in the program's output (src/mounts.js)
 
@@ -56,8 +61,9 @@ const PROGRAMS = [];
 for (const [id, name, want] of [['pin', 'VS_STEP0_RCLONE', PIN], ['next', 'VS_STEP0_RCLONE_NEXT', NEXT], ['old', 'VS_STEP0_RCLONE_OLD', OLD]]) {
   const file = process.env[name] || '';
   if (!file) { console.log(`  ⊘ SKIP ${name} is not handed (the coordinator's word): the cells of rclone ${want} are not run`); continue; }
-  let is = 'a file'; try { if (!fs.statSync(file).isFile()) is = 'something that is not a file'; } catch { is = 'nothing there'; }
-  if (is !== 'a file') { ok(false, `${name} is handed but names ${is} (its value not printed) — refused by name`); continue; }
+  const other = notTheProgram(file, SUMS[id]);
+  if (other) { ok(false, `${name} is handed but names ${other} (its value not printed; rclone ${want} is meant) — refused by name, never started`); continue; }
+  console.log(`  (${name}: its bytes are those written here for rclone ${want})`);
   PROGRAMS.push({ id, name, want, file });
 }
 if (!PROGRAMS.length) report();
@@ -121,22 +127,23 @@ const did = {
 const ALL = [];   // every command of every cell, for the socket reader's own judgment (⑦)
 /** four commands of one program, one key kind, against a stand-in of its own → [{op, answered, refused, formed, recs, …}]. REFUSED = the
  *  storage refused a request AND the program ended by itself with an error: one that hung or never started is no refusal, it is NOT FORMED */
-async function cell(p, kind, { flags = p.flags, proxy = {}, otherKey = false }) {
+async function cell(p, kind, { flags = p.flags, proxy = {}, otherKey = false, v2 = false }) {
   const keys = newKeys(kind), S = s3StandIn({ keys: otherKey ? { ...keys, key: crypto.randomBytes(20).toString('hex') } : keys, objects: { [NAME]: HELD }, proxy, onRequest: look });
   await S.listen(PAIR);
   const env = {}, at = S3_ROW.rclone({ endpoint: `https://127.0.0.1:${S.port}`, bucket: 'shelf', prefix: '', accessKey: keys.id, secretKeyEnc: keys.key, sessionTokenEnc: keys.token || null }, env, (k) => `RCLONE_CONFIG_VS_${k}`, 'VS', { _dec: (x) => x });
+  if (v2) env.RCLONE_CONFIG_VS_V2_AUTH = 'true';   // as the product asks for V2 (src/mounts.js)
   const out = [];
   for (const op of OPS) {
     const from = S.rec.length, r = await run(p.file, [...COMMAND[op](at), '--config', CONF, '--ca-cert', CERT, '--retries', '1', '--low-level-retries', '1', '--timeout', '10s', '--contimeout', '5s', ...flags], env);
     const recs = S.rec.slice(from), answered = r.code === 0 && did[op](r, S), no = recs.filter((x) => x.code !== 'ok');
     const refused = !answered && no.length > 0 && !r.cut && !r.bad && r.code !== 0;
-    out.push({ op, kind, answered, refused, formed: recs.length > 0 && recs.every((x) => x.status !== 501) && (answered || refused), recs, no, r });
+    out.push({ op, kind, by: p.id, form: v2 ? 'V2' : 'V4', answered, refused, formed: recs.length > 0 && recs.every((x) => x.status !== 501) && (answered || refused), recs, no, r });
   }
   ALL.push(...out);
   await S.close();
   return out;
 }
-const asked = (x) => `${x.kind} (${x.method}, ${x.query ? 'with a query' : 'no query'}) ${AE} ${x.sent === null ? 'not sent' : `«${x.sent}»`}${x.came !== x.sent ? ` → «${x.came}»` : ''}, ${x.aeSigned ? 'SIGNED' : 'not signed'}: ${x.code}`;
+const asked = (x) => `${x.kind} (${x.method}, ${x.query ? 'with a query' : 'no query'}) by ${x.form || 'no signature'}, ${AE} ${x.sent === null ? 'not sent' : `«${x.sent}»`}${x.came !== x.sent ? ` → «${x.came}»` : ''}, ${x.aeSigned ? 'SIGNED' : 'not signed'}: ${x.code}`;
 const brief = (rows) => rows.map((x) => `${x.kind} ${x.op}: ${x.answered ? 'answered' : x.refused ? 'refused' : 'NOT FORMED'}`).join(' · ');
 const detail = (rows) => rows.filter((x) => !x.formed || !x.answered).map((x) => `${x.kind} ${x.op}: rc ${x.r.code}${x.r.cut ? ' (ended at its bound)' : ''} «${lastLine(x.r.err)}» ${x.recs.map(asked).join(' | ')}`).join(' ‖ ');
 const formed = (rows, what) => ok(rows.every((x) => x.formed), `${what}: every command reached the stand-in, asked only what it speaks, and was answered or refused by it`, detail(rows));
@@ -145,12 +152,13 @@ const signs = (reqs) => ['list', 'head', 'get', 'put'].map((k) => { const xs = r
 
 // THE ORDER (主开发 r15052): each program's cells behind the rewriting proxy first, the PIN's own four commands with TEMPORARY keys before
 // anything else, and every row printed as it is measured — a row cut by its bound has already said what decides the move. The controls follow
+const V2_ROAD = (p, id, claim = null) => ({ p, id, what: 'the product\'s flags, signed by V2 (its fallback)', o: { v2: true }, kinds: ['permanent'], claim });   // V2 for permanent keys alone, as the product
 const FORMS = READY.flatMap((p) => (p.id !== 'next'
-  ? [{ p, id: p.id === 'pin' ? 'A' : 'F', what: 'the product\'s flags', o: {}, claim: 'answered' }, { p, id: p.id === 'pin' ? 'B' : 'G', what: 'without the product\'s flag', o: { flags: [] }, claim: null }]
-  : [{ p, id: 'C', what: 'the product\'s flags', o: {}, claim: 'refused' }, { p, id: 'D', what: 'the product\'s flags and --s3-sign-accept-encoding=false', o: { flags: [...p.flags, '--s3-sign-accept-encoding=false'] }, claim: null }, { p, id: 'E', what: 'the product\'s flags and --s3-sign-accept-encoding=true', o: { flags: [...p.flags, '--s3-sign-accept-encoding=true'] }, claim: null }]));
-/** the last column: what docs/mounts.md claimed. Under permanent keys its claim for ≥ 1.70 has two halves — V4 refused, then V2 signatures;
- *  these cells sign V4 alone, so the second half is named as not measured, never read as wrong or right */
-const claimed = (f, kind, all) => (f.claim === null ? '(says nothing)' : f.id === 'C' && kind === 'permanent' ? `says V4 refused, then V2 signatures: its V4 half ${f.claim === all ? 'AGREES' : `DIFFERS, measured ${all}`}, the V2 road is NOT MEASURED here` : f.claim === all ? `says ${f.claim}: AGREES` : `says ${f.claim}: DIFFERS, measured ${all}`);
+  ? [{ p, id: p.id === 'pin' ? 'A' : 'F', what: 'the product\'s flags', o: {}, claim: 'answered' }, V2_ROAD(p, p.id === 'pin' ? 'A2' : 'F2'), { p, id: p.id === 'pin' ? 'B' : 'G', what: 'without the product\'s flag', o: { flags: [] }, claim: null }]
+  : [{ p, id: 'C', what: 'the product\'s flags', o: {}, claim: 'refused' }, V2_ROAD(p, 'C2', 'answered'), { p, id: 'D', what: 'the product\'s flags and --s3-sign-accept-encoding=false', o: { flags: [...p.flags, '--s3-sign-accept-encoding=false'] }, claim: null }, { p, id: 'E', what: 'the product\'s flags and --s3-sign-accept-encoding=true', o: { flags: [...p.flags, '--s3-sign-accept-encoding=true'] }, claim: null }]))
+  .map((f) => ({ kinds: KINDS, ...f }));
+/** the last column: what docs/mounts.md claimed. Under permanent keys its claim for ≥ 1.70 has two halves — V4 refused (C), then V2 signatures (C2) */
+const claimed = (f, kind, all) => (f.claim === null ? '(says nothing)' : f.id === 'C' && kind === 'permanent' ? `says V4 refused, then V2 signatures: its V4 half ${f.claim === all ? 'AGREES' : `DIFFERS, measured ${all}`}, its V2 half is C2` : f.claim === all ? `says ${f.claim}: AGREES` : `says ${f.claim}: DIFFERS, measured ${all}`);
 const say = (x) => (x.answered ? 'answered' : x.refused ? `REFUSED at its ${x.no[0].kind}` : 'NOT FORMED');
 const HEAD = `  | form | program | flags | keys | ${OPS.join(' | ')} | the product's probe reads ${NOT} in the program's words | docs/mounts.md at 2.369.453 |`;
 const line = (f, kind, cells) => {
@@ -163,7 +171,7 @@ for (const p of READY) {
   console.log(HEAD);
   for (const f of FORMS.filter((x) => x.p === p)) {
     f.rows = [];
-    for (const kind of KINDS) {
+    for (const kind of f.kinds) {
       const cells = await cell(p, kind, { ...f.o, proxy: { rewrite: true } });
       f.rows.push(...cells); behind.push(...cells); table.push(line(f, kind, cells));
       console.log(table[table.length - 1]);
@@ -182,6 +190,13 @@ for (const p of READY) {
   ok(wrong.every((x) => !x.answered && x.recs.length > 0 && x.recs.every((r) => r.code === NOT)), `${p.version} RED: a stand-in holding another key refuses every command (${NOT})`, brief(wrong));
   console.log(`  (what it signs, by request: ${signs(reqs)}; a write's body goes as ${[...new Set(reqs.filter((r) => r.kind === 'put').map((r) => r.bodyForm))].join(' and ') || '(none)'})`);
 
+  // V2: the same two controls
+  p.two = await cell(p, 'permanent', { v2: true }); every.push(...p.two);
+  formed(p.two, `${p.version}, headers untouched, signed by V2`);
+  ok(p.two.every((x) => x.answered && x.no.length === 0), `${p.version} V2, THE POSITIVE CONTROL: headers untouched, list, read, small write and stat all answer, no request refused`, detail(p.two));
+  const wrong2 = await cell(p, 'permanent', { v2: true, otherKey: true });
+  ok(wrong2.every((x) => !x.answered && x.recs.length > 0 && x.recs.every((r) => r.code === NOT)), `${p.version} V2, RED: a stand-in holding another key refuses every command (${NOT})`, brief(wrong2));
+
   if (p.id === 'pin') {   // the flag's own effect: read in v1.69.3's code it moves an object's GET alone, and behind the proxy no GET is reached when the list or the stat before it is refused — A and B then read the same
     const bare = await cell(p, 'temporary', { flags: [] });
     formed(bare, `${p.version}, headers untouched, without the product's flag`);
@@ -195,8 +210,12 @@ for (const p of READY) {
 }
 
 console.log('⑤ what the rewriting proxy did, judged');
-const reqs = behind.flatMap((x) => x.recs), refusals = reqs.filter((r) => r.code !== 'ok'), passed = reqs.filter((r) => r.code === 'ok');
-ok(refusals.length > 0, `THE SCENE: ${refusals.length} of ${reqs.length} requests behind the rewriting proxy were refused — with none, the stand-in proves nothing`);
+const crossed = ALL.filter((x) => x.recs.some((r) => r.form !== x.form));
+ok(crossed.length === 0, `every request of every cell was signed by the form its cell names (V4, or V2 where it says so)`, brief(crossed));
+const reqs = behind.filter((x) => x.form === 'V4').flatMap((x) => x.recs), refusals = reqs.filter((r) => r.code !== 'ok'), passed = reqs.filter((r) => r.code === 'ok');
+const byV2 = behind.filter((x) => x.form === 'V2'), untouched = (x) => READY.find((p) => p.id === x.by).two.find((y) => y.op === x.op);
+ok(byV2.every((x) => x.answered === untouched(x).answered), `V2 behind the rewriting proxy reads as V2 with headers untouched, in each of ${byV2.length} commands (its signature holds no ${AE})`, detail(byV2));
+ok(refusals.length > 0, `THE SCENE: ${refusals.length} of ${reqs.length} requests signed by V4 were refused behind the rewriting proxy — with none, the stand-in proves nothing`);
 ok(refusals.every((r) => r.code === NOT && r.aeSigned && r.headerAlone === true), `every refusal is ${NOT}, of a request that signed ${AE}; with that one header put back the same signature is right`, refusals.filter((r) => !(r.code === NOT && r.aeSigned && r.headerAlone === true)).slice(0, 3));
 if (passed.length) ok(passed.every((r) => !r.aeSigned), `RED: every request that passed the rewriting proxy (${passed.length}) had left the header out of its signature`, passed.filter((r) => r.aeSigned).slice(0, 3));
 else console.log('  (NO request of the programs handed passed the rewriting proxy: the control «a passed request had not signed the header» has nothing to judge here; ① holds it with no program)');
@@ -219,6 +238,6 @@ const sent = ALL.filter((x) => x.recs.length > 0), blind = sent.filter((x) => !x
 ok(sent.length > 0 && blind.length === 0, `the reader saw a loopback socket of its own in each of the ${sent.length} commands that sent a request (${near.size} in all) — it is blind in none`, blind.map((x) => `${x.kind} ${x.op}`));
 // its RED: a planted remote line, in ①. The address is never printed (a line of ours names no machine's), its port alone; TCP alone is read: a name asked over UDP is not seen — the remote is an address, so none has to be
 ok(far.size === 0, `no program had a TCP socket past the loopback (${far.size ? `${far.size}, to port ${[...new Set([...far].map((a) => parseInt(a.split(':').pop(), 16)))].join(', ')}` : 'none'})`);
-ok(came(every) === READY.length * OPS.length * KINDS.length && came(behind) === FORMS.length * OPS.length * KINDS.length, `every cell reached the stand-in: ${came(every)} commands with headers untouched, ${came(behind)} behind the rewriting proxy`);
+ok(came(every) === READY.length * OPS.length * (KINDS.length + 1) && came(behind) === FORMS.reduce((n, f) => n + f.kinds.length, 0) * OPS.length, `every cell reached the stand-in: ${came(every)} commands with headers untouched, ${came(behind)} behind the rewriting proxy`);
 
 report();

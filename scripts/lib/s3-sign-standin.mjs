@@ -8,6 +8,8 @@
 // (`headerAlone`): true = that header alone broke the signature.
 // WHAT PROVES IT (signProofLegs, run by both suites): the vendor's OWN published answers — three rows of its signing test suite and the one
 // of the very library rclone signs with, a session token among its signed headers — accepted, and each refused with one thing moved.
+// V2 TOO (主开发 r15106: the signing questions): the product's fallback for permanent keys, checked by its own published rule (`expectedV2`),
+// proved by the vendor's own examples and one row of the library rclone's V2 signer was taken from (VENDOR_V2). V2 holds no Accept-Encoding.
 // THE PROXY is one step between the socket and the storage, in this process: `dropToken` takes the session token off; `rewrite` applies the
 // rule the vendor publishes for its CDN: toward the origin Accept-Encoding «will always be set to» «br, gzip», no exception named
 // (developers.cloudflare.com/fundamentals/reference/http-headers/, its page of 2026-12-08, read 2026-12-22) — so to EVERY request here, put
@@ -17,6 +19,8 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import http from 'node:http';
 import https from 'node:https';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 const sha256 = (b) => crypto.createHash('sha256').update(b).digest('hex');
 const hmac = (k, s) => crypto.createHmac('sha256', k).update(s).digest();
@@ -56,16 +60,29 @@ export function expectedSignature(req, key, { day, region, service, signed }) {
   const toSign = ['AWS4-HMAC-SHA256', headerOf(req.headers, 'x-amz-date') || '', scope, sha256(canonicalOf(req, signed))].join('\n');
   return hmac([day, region, service, 'aws4_request'].reduce((k, part) => hmac(k, part), 'AWS4' + key), toSign).toString('hex');
 }
-/** THE VERDICT of one request against `keys` {id, key, token}: { code: 'ok' | the S3 error code, why, signed, region } */
+/** V2's Authorization header, «AWS <id>:<signature>»; null for anything else */
+export function v2Parts(text) { const m = /^AWS ([^:\s]+):([A-Za-z0-9+/]{27}=)$/.exec(String(text || '').trim()); return m ? { id: m[1], signature: m[2] } : null; }
+/** the query names V2 signs (the vendor's list); every other one is left out of the signature */
+const V2_SIGNS = new Set(['acl', 'cors', 'delete', 'lifecycle', 'location', 'logging', 'notification', 'partNumber', 'policy', 'requestPayment', 'tagging', 'torrent', 'uploadId', 'uploads', 'versionId', 'versioning', 'versions', 'website',
+  'response-cache-control', 'response-content-disposition', 'response-content-encoding', 'response-content-language', 'response-content-type', 'response-expires']);
+/** the signature V2 expects for the request as it arrived; `at` = «/bucket» for a request that names its bucket by its host, '' when its path does */
+export function expectedV2({ method, url, headers }, key, at = '') {
+  const cut = url.indexOf('?'), rawPath = cut < 0 ? url : url.slice(0, cut), rawQuery = cut < 0 ? '' : url.slice(cut + 1), one = (n) => (headerOf(headers, n) || '').trim();
+  const vendor = [...new Set(headers.map(([k]) => String(k).toLowerCase()).filter((k) => k.startsWith('x-amz-')))].sort().map((k) => `${k}:${one(k)}\n`).join('');
+  const query = rawQuery.split('&').filter(Boolean).map((kv) => { const i = kv.indexOf('='); return i < 0 ? [kv, ''] : [kv.slice(0, i), dec(kv.slice(i + 1))]; }).filter(([k]) => V2_SIGNS.has(k)).sort((a, b) => (a[0] < b[0] ? -1 : 1)).map(([k, v]) => (v ? `${k}=${v}` : k)).join('&');
+  const date = headerOf(headers, 'x-amz-date') === null ? one('date') : '';   // the vendor's rule: with x-amz-date there, the Date line is empty
+  return crypto.createHmac('sha1', key).update([method, one('content-md5'), one('content-type'), date, `${vendor}${at}${rawPath}${query ? `?${query}` : ''}`].join('\n')).digest('base64');
+}
+/** THE VERDICT of one request against `keys` {id, key, token}: { code: 'ok' | the S3 error code, why, form: 'V4' | 'V2' | null, signed (V4's header list), region } */
 export function judge(req, keys) {
-  const auth = v4Parts(headerOf(req.headers, 'authorization'));
-  const no = (code, why) => ({ code, why, signed: auth ? auth.signed : [], region: auth ? auth.region : null });
-  if (!auth) return no('AccessDenied', 'no V4 signature in its Authorization header');
-  if (auth.id !== keys.id) return no('InvalidAccessKeyId', 'another access key id');
+  const auth = v4Parts(headerOf(req.headers, 'authorization')), two = auth ? null : v2Parts(headerOf(req.headers, 'authorization'));
+  const no = (code, why) => ({ code, why, form: auth ? 'V4' : two ? 'V2' : null, signed: auth ? auth.signed : [], region: auth ? auth.region : null });
+  if (!auth && !two) return no('AccessDenied', 'no V4 and no V2 signature in its Authorization header');
+  if ((auth || two).id !== keys.id) return no('InvalidAccessKeyId', 'another access key id');
   if (keys.token && headerOf(req.headers, TOKEN_HEADER) !== keys.token) return no('InvalidToken', headerOf(req.headers, TOKEN_HEADER) === null ? 'no session token arrived' : 'another session token');
-  const bare = req.headers.map(([k]) => String(k).toLowerCase()).filter((k) => (k === 'host' || k.startsWith('x-amz-')) && !auth.signed.includes(k));
+  const bare = auth ? req.headers.map(([k]) => String(k).toLowerCase()).filter((k) => (k === 'host' || k.startsWith('x-amz-')) && !auth.signed.includes(k)) : [];   // V2 signs every x-amz- header there is
   if (bare.length) return no('AccessDenied', `headers present and not signed: ${bare.join(', ')}`);
-  if (expectedSignature(req, keys.key, auth) !== auth.signature) return no('SignatureDoesNotMatch', 'the signature is not the one of the request as it arrived');
+  if ((auth ? expectedSignature(req, keys.key, auth) : expectedV2(req, keys.key, keys.at || '')) !== (auth || two).signature) return no('SignatureDoesNotMatch', 'the signature is not the one of the request as it arrived');
   const said = headerOf(req.headers, 'x-amz-content-sha256');
   if (/^[0-9a-f]{64}$/.test(said || '') && said !== sha256(req.body || EMPTY)) return no('XAmzContentSHA256Mismatch', 'the body is not the one its hash names');
   return no('ok', '');
@@ -76,6 +93,18 @@ export function signedRequest({ method, url, headers, body = EMPTY }, keys, { si
   const names = [...new Set([...signed, 'host', 'x-amz-date', 'x-amz-content-sha256', ...(keys.token ? [TOKEN_HEADER] : [])])].sort();
   const scope = { day: stamp.slice(0, 8), region, service: 's3', signed: names }, req = { method, url, headers: all, body };
   return { ...req, headers: [...all, ['Authorization', `AWS4-HMAC-SHA256 Credential=${keys.id}/${scope.day}/${region}/s3/aws4_request, SignedHeaders=${names.join(';')}, Signature=${expectedSignature(req, keys.key, scope)}`]] };
+}
+
+/** …and one signed by V2 */
+export function signedV2({ method, url, headers, body = EMPTY }, keys) {
+  const all = [...headers, ['Date', 'Mon, 21 Dec 2026 00:00:00 UTC']];
+  return { method, url, body, headers: [...all, ['Authorization', `AWS ${keys.id}:${expectedV2({ method, url, headers: all }, keys.key)}`]] };
+}
+/** IS THE FILE HANDED UNDER A NAME THE PROGRAM THAT NAME IS FOR — by its bytes, before anything starts it (主开发 r15106): null = yes; else what
+ *  the name names instead (the value itself is never in the words) */
+export function notTheProgram(file, sum) {
+  try { if (!fs.statSync(file).isFile()) return 'something that is not a file'; } catch { return 'nothing there'; }
+  try { return sha256(fs.readFileSync(file)) === sum ? null : 'a file whose SHA-256 is not that program\'s'; } catch { return 'a file that cannot be read'; }
 }
 
 /** a body sent in the vendor's chunked form (`aws-chunked`: a size line, the bytes, …, then trailers) → its bytes; null when it does not parse */
@@ -116,7 +145,7 @@ export function s3StandIn({ keys, bucket = 'shelf', objects = {}, proxy = {}, on
     const plain = ![...q.keys()].some((k) => ['uploads', 'uploadId', 'partNumber', 'location', 'versioning', 'acl', 'policy'].includes(k));
     const kind = parts[0] !== bucket || !plain ? 'other' : name ? ({ GET: 'get', HEAD: 'head', PUT: 'put' }[method] || 'other') : method === 'GET' ? 'list' : 'other';
     const req = { method, url, headers: arrived, body }, v = judge(req, keys), sent = headerOf(headers, AE), came = headerOf(arrived, AE);
-    const r = { n: S.rec.length + 1, kind, method, url, query: url.includes('?'), sent, came, signed: v.signed, region: v.region, aeSigned: v.signed.includes(AE), tokenCame: headerOf(arrived, TOKEN_HEADER) !== null, tokenSigned: v.signed.includes(TOKEN_HEADER), code: v.code, why: v.why, headerAlone: null, bodyForm: null, status: 0 };
+    const r = { n: S.rec.length + 1, kind, method, url, query: url.includes('?'), sent, came, form: v.form, signed: v.signed, region: v.region, aeSigned: v.signed.includes(AE), tokenCame: headerOf(arrived, TOKEN_HEADER) !== null, tokenSigned: v.signed.includes(TOKEN_HEADER), code: v.code, why: v.why, headerAlone: null, bodyForm: null, status: 0 };
     S.rec.push(r);
     if (v.code === 'SignatureDoesNotMatch' && sent !== came) r.headerAlone = judge({ ...req, headers: withHeader(arrived, AE, sent) }, keys).code === 'ok';
     const reply = (status, h, out = '') => { r.status = status; const b = Buffer.from(out); return { status, headers: { 'Content-Length': b.length, 'x-amz-request-id': `R${r.n}`, ...h }, body: method === 'HEAD' ? EMPTY : b }; };
@@ -202,6 +231,23 @@ export const VENDOR_ROWS = Object.freeze([
       ['Authorization', 'AWS4-HMAC-SHA256 Credential=AKID/19700101/us-east-1/dynamodb/aws4_request, SignedHeaders=content-length;content-type;host;x-amz-date;x-amz-meta-other-header;x-amz-meta-other-header_with_underscore;x-amz-security-token;x-amz-target, Signature=a518299330494908a70222cec6899f6f32f297f8595f6df1776d998936652ad9']] } },
 ]);
 
+// V2's published rows. The vendor's: its S3 guide, «Signing and authenticating REST requests», the examples Object GET, Object PUT, List and
+// Fetch (github.com/awsdocs/amazon-s3-developer-guide, doc_source/RESTAuthentication.md, read 2026-12-22): each names its bucket by its
+// host, so `at` puts it back. The last: the Go library rclone's own V2 signer says it was taken from (github.com/mitchellh/goamz,
+// s3/sign_test.go, TestSignWithIAMToken, read the same day), the one with an x-amz- header in its signature. Every key is made up by its
+// page and built here from its pieces.
+const V2_KEYS = { id: ['AKIA', 'IOSFODNN7', 'EXAMPLE'].join(''), key: ['wJalrXUtnFEMI/K7MD', 'ENG/bPxRfiCY', 'EXAMPLEKEY'].join(''), token: '', at: '/awsexamplebucket1' };
+const v2Row = (name, method, url, date, signature, more = []) => ({ name: `the S3 guide, ${name}`, keys: V2_KEYS, req: { method, url, body: EMPTY, headers: [['Host', 'awsexamplebucket1.us-west-1.s3.amazonaws.com'], ['Date', date], ...more, ['Authorization', `AWS ${V2_KEYS.id}:${signature}`]] } });
+const GO_KEYS = { id: ['0PN5J17HBG', 'ZHT7JJ3X82'].join(''), key: ['uV3F3YluFJax1c', 'knvbcGwgjvx4Qp', 'vB+leU8dUj2o'].join(''), token: 'totallysecret' };
+export const VENDOR_V2 = Object.freeze([
+  v2Row('Object GET', 'GET', '/photos/puppy.jpg', 'Tue, 27 Mar 2007 19:36:42 +0000', 'qgk2+6Sv9/oM7G3qLEjTH1a1l1g='),
+  v2Row('Object PUT', 'PUT', '/photos/puppy.jpg', 'Tue, 27 Mar 2007 21:15:45 +0000', 'iqRzw+ileNPu1fhspnRs8nOjjIA=', [['Content-Type', 'image/jpeg'], ['Content-Length', '94328']]),
+  v2Row('List', 'GET', '/?prefix=photos&max-keys=50&marker=puppy', 'Tue, 27 Mar 2007 19:42:41 +0000', 'm0WP8eCtspQl5Ahe6L1SozdX9YA='),
+  v2Row('Fetch (a signed query name)', 'GET', '/?acl', 'Tue, 27 Mar 2007 19:44:46 +0000', '82ZHiFIjc+WbcwFKGUVEQspPn+0='),
+  { name: 'the library rclone\'s V2 signer was taken from, its TestSignWithIAMToken (an x-amz- header signed)', keys: GO_KEYS,
+    req: { method: 'GET', url: '/', body: EMPTY, headers: [['Host', 's3.amazonaws.com'], ['Date', 'Wed, 28 Mar 2007 01:29:59 +0000'], [TOKEN_HEADER, 'totallysecret'], ['Authorization', `AWS ${GO_KEYS.id}:SJ0yQO7NpHyXJ7zkxY+/fGQ6aUw=`]] } },
+]);
+
 /** the legs both suites run: ok(cond, name, detail) */
 export function signProofLegs(ok) {
   const code = (row, req = {}, keys = {}) => judge({ ...row.req, ...req }, { ...row.keys, ...keys }).code, NOT = 'SignatureDoesNotMatch';
@@ -214,6 +260,16 @@ export function signProofLegs(ok) {
   const last = VENDOR_ROWS[VENDOR_ROWS.length - 1], noToken = last.req.headers.filter(([k]) => k !== 'X-Amz-Security-Token');
   ok(code(last, { headers: noToken }) === 'InvalidToken' && code(last, {}, { token: 'ANOTHER' }) === 'InvalidToken', 'RED: the row with a session token is refused without it, and with another one');
   ok(code(VENDOR_ROWS[2], { body: Buffer.from('Param1=value2') }) === 'XAmzContentSHA256Mismatch', 'RED: a body that is not the one its signed hash names is refused');
+  for (const row of VENDOR_V2) {
+    const moved = (name) => row.req.headers.map(([k, v]) => (k.toLowerCase() === name ? [k, v + '0'] : [k, v]));
+    ok(code(row) === 'ok' && judge(row.req, row.keys).form === 'V2', `V2, the published signature is accepted: ${row.name}`, judge(row.req, row.keys));
+    const reds = { 'another key': code(row, {}, { key: row.keys.key + '0' }), 'its date moved': code(row, { headers: moved('date') }), 'its path moved': code(row, { url: row.req.url.replace('/', '/0') }), 'another method': code(row, { method: 'HEAD' }), 'a signed query name added': code(row, { url: row.req.url + (row.req.url.includes('?') ? '&' : '?') + 'uploads' }), 'an x-amz- header added': code(row, { headers: [...row.req.headers, ['x-amz-meta-a', '1']] }) };
+    ok(Object.values(reds).every((c) => c === NOT), `V2, RED: refused with one thing moved (${Object.keys(reds).join(', ')}): ${row.name}`, reds);
+  }
+
+  // the programs' own fence: a file is taken by its bytes alone. This module's own file stands for one
+  const here = fileURLToPath(import.meta.url), sum = sha256(fs.readFileSync(here)), fence = [notTheProgram(here, sum), notTheProgram(here, sha256('other bytes')), notTheProgram(path.dirname(here), sum), notTheProgram(here + '.none', sum)];
+  ok(fence[0] === null && fence.slice(1).every((x) => typeof x === 'string') && new Set(fence).size === 4 && !fence.some((x) => String(x).includes(path.sep)), 'a program is taken by the SHA-256 of its bytes; other bytes, a folder and nothing there are each refused by name, no path in the words', fence);
 
   // the storage's own road, by requests signed here: what a rewritten header does to a signature that holds it, and to one that does not
   const keys = { id: 'STANDIN', key: crypto.randomBytes(12).toString('hex'), token: '' }, temp = { ...keys, token: crypto.randomBytes(9).toString('hex') };
@@ -225,6 +281,10 @@ export function signProofLegs(ok) {
     ok(left.a.status === 403 && left.r.code === NOT && left.r.aeSigned && left.r.headerAlone === true && left.a.body.includes(`<Code>${NOT}</Code>`), `${what} keys, the header SIGNED and rewritten: refused with ${NOT}, and that header alone is the cause`, left.r);
     ok(out.a.status === 200 && !out.r.aeSigned && out.r.came === REWRITTEN, `${what} keys, RED: the same rewriting proxy, the header NOT signed: served`, out.r);
   }
+  const byV2 = (o = {}) => signedV2({ method: 'GET', url: '/shelf/a.txt?x-id=GetObject', headers: [['Host', 'stand-in.invalid'], ['Accept-Encoding', 'identity'], ['x-amz-meta-a', 'one']], ...o }, keys);
+  const v2 = run(keys, { rewrite: true }, byV2()), v2Other = run({ ...keys, key: keys.key + '0' }, { rewrite: true }, byV2());
+  ok(v2.a.status === 200 && v2.r.form === 'V2' && !v2.r.aeSigned && v2.r.came === REWRITTEN, 'permanent keys by V2, the same rewriting proxy: served (V2 holds no such header)', v2.r);
+  ok(v2Other.r.code === NOT && v2Other.r.headerAlone === false, 'V2, RED: a storage holding another key refuses, and does not lay it on the rewritten header', v2Other.r);
   const other = run({ ...keys, key: keys.key + '0' }, { rewrite: true }, ask(keys, [AE]));
   ok(other.r.code === NOT && other.r.headerAlone === false, 'RED: a storage holding another key refuses too, and does NOT lay it on the rewritten header', other.r);
   ok(run(temp, { dropToken: true }, ask(temp, [])).r.code === 'InvalidToken', 'temporary keys, the token taken off on its way: refused by its own name');
