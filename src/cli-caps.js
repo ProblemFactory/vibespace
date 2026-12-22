@@ -146,6 +146,7 @@ const ASKED = Object.freeze({
   'no-models': i18nKey('its answer holds no list of models'),
   'no-valid-model': i18nKey('no model in its answer is written in a form VibeSpace knows'),
   'no-answer': i18nKey('it did not answer'),
+  'strace-old': i18nKey('asking it needs strace 6.6 or newer, and this machine’s is older or does not say its version'),   // words of its own: the sign-in check's hold a blank for the version (reasonWords fills it), and speak of accounts on an image
   'aborted': i18nKey('it reached past the local stand-in server and was stopped — it is not asked again'),
 });
 const askedText = (code) => ASKED[code] || REASONS[code] || REASONS.setup;

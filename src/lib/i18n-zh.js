@@ -16000,6 +16000,7 @@ export default {
   "its answer holds no list of models": "它的回答里没有模型列表",
   "no model in its answer is written in a form VibeSpace knows": "它的回答里没有一个模型的写法是 VibeSpace 认识的",
   "it did not answer": "它没有回答",
+  "asking it needs strace 6.6 or newer, and this machine’s is older or does not say its version": "询问它需要 strace 6.6 或更新的版本，而这台机器上的更旧，或没有说出自己的版本",
   "it reached past the local stand-in server and was stopped — it is not asked again": "它越过了本地替身服务器，已被停止——不会再问",
   "Check this Claude Code version on this machine once more now — this item goes away by itself when it passes": "现在在本机把这个 Claude Code 版本再确认一次——通过后这一项会自动消失",
   "this Claude Code version is not cleared on this machine yet": "这个 Claude Code 版本还没有在本机确认通过",

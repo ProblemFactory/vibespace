@@ -15999,6 +15999,7 @@ export default {
   "its answer holds no list of models": "回答にモデルの一覧がありません",
   "no model in its answer is written in a form VibeSpace knows": "回答に VibeSpace が読める形式のモデルがありません",
   "it did not answer": "回答がありませんでした",
+  "asking it needs strace 6.6 or newer, and this machine’s is older or does not say its version": "問い合わせには strace 6.6 以降が必要ですが、このマシンのものは古いか、バージョンを確認できません",
   "it reached past the local stand-in server and was stopped — it is not asked again": "ローカルの代役サーバーの外に接続しようとしたため停止しました——再度の問い合わせはしません",
   "Check this Claude Code version on this machine once more now — this item goes away by itself when it passes": "この Claude Code のバージョンを今もう一度このマシンで確認します——通るとこの項目は自動で消えます",
   "this Claude Code version is not cleared on this machine yet": "この Claude Code のバージョンはまだこのマシンで確認が通っていません",
