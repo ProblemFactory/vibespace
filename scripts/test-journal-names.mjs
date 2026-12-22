@@ -553,7 +553,7 @@ function errByMessage(code, bound) {
 }
 /** the pinned total of the rows: entries [total, why] that only fall (r14812 (2)) */
 const ERROR_BY_MESSAGE_PIN = Object.freeze([
-  Object.freeze([1828, '2026-12-21, lane lg-vault-file (主开发 r14803 (2) / r14812): the first measure of the tree, on the browser-env seam\'s tip — 1828 lines in 246 files, the rows laid to it (run cc2a290ac-20261221174738-box)']),
+  Object.freeze([1851, '2026-12-22, int361, the train 2.369.454 (主开发 r15065): the first measure of the tree, taken again on the tree it ships on, at the land tip 91e004dc5 — 1851 lines in 248 files (run 91e004dc5-20261222015938-box); lane lg-vault-file s own first measure, 1828 lines in 246 files (r14803 (2) / r14812, run cc2a290ac-20261221174738-box), stood on a tree forked before 2.369.449 (8a150f0a1), without the lines shipped since']),
 ]);
 /** measured { file: lines } against the rows { file: ceiling } and the pin → the RED items, each by name */
 function errTableFindings(measured, rows, pin = ERROR_BY_MESSAGE_PIN) {
