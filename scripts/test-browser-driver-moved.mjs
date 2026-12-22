@@ -42,7 +42,11 @@ const express = require('express');
 const { ok, report } = checker();
 const read = (f) => fs.readFileSync(path.join(REPO, f), 'utf8');
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-async function until(fn, ms = 4000, step = 5) { const t0 = Date.now(); for (;;) { let v; try { v = await fn(); } catch { v = false; } if (v) return v; if (Date.now() - t0 > ms) return null; await sleep(step); } }
+/** `ms` under 4000 = a wait that may run out (a red copy's, «nothing comes»). A wait at its whole bound that nobody answered makes the run
+ *  4 s slower and says nothing by itself: each is kept by its own words, and the last check of the suite is that there was none. */
+const ranOut = [];
+async function until(fn, ms = 4000, step = 5) { const t0 = Date.now(); for (;;) { let v; try { v = await fn(); } catch { v = false; } if (v) return v; if (Date.now() - t0 > ms) { if (ms >= 4000) ranOut.push(String(fn).slice(0, 160)); return null; } await sleep(step); } }
+const parts = []; const part = (title) => { parts.push([title[0], Date.now()]); console.log('— ' + title); };
 const quiet = { log() { }, warn() { }, error() { }, info() { } };
 const ROOT = scratch('driver-moved');
 fs.rmSync(ROOT, { recursive: true, force: true }); fs.mkdirSync(ROOT, { recursive: true, mode: 0o700 });
@@ -132,7 +136,7 @@ const inOrder = (got, tag, from = 0) => { const t = at(got, isTab(NEW_TAB), from
 const click = (rid) => ({ type: 'input_mouse', eventType: 'mousePressed', x: 3, y: 4, button: 'left', clickCount: 1, rid });
 
 // ═══ ① A NEW VIEWER ═══════════════════════════════════════════════════════════
-console.log('— ① a new viewer: the relay moves, and who stands on it moves with it');
+part('① a new viewer: the relay moves, and who stands on it moves with it');
 async function newViewer(mod, { url = NEW_URL } = {}) {
   const O = await oldDriver(), N = await newDriver({ url, early: 'new' });
   const w = await world({ mod }); w.serve = O.port;
@@ -170,7 +174,9 @@ async function newViewer(mod, { url = NEW_URL } = {}) {
 }
 
 // ═══ ② THE HOLDER ═════════════════════════════════════════════════════════════
-console.log('— ② a takeover: its holder stays the holder; a takeover is itself a fact');
+// THE LEGS THAT WAIT ON THE PRODUCT'S OWN CLOCKS (a fresh picture's second, a step's after picture) run in worlds of their own beside other sections; judged in theirs
+const still = stillPages();                                   // ③'s
+part('② a takeover: its holder stays the holder; a takeover is itself a fact');
 {
   const O = await oldDriver(), N = await newDriver({ late: 'new' });
   const w = await world(); w.serve = O.port;
@@ -232,7 +238,7 @@ console.log('— ② a takeover: its holder stays the holder; a takeover is itse
 }
 
 // ═══ ③ AN ACT IN FLIGHT, AND NOTHING DRIVEN UNSEEN ════════════════════════════
-console.log('— ③ an act in flight is failed by name, once; after the move nothing is driven before its first picture went out');
+part('③ an act in flight is failed by name, once; after the move nothing is driven before its first picture went out');
 const release = (rid) => ({ ...click(rid), eventType: 'mouseReleased' });
 async function inFlight(mod) {
   const O = await oldDriver(), N = await newDriver({ mute: true });
@@ -343,11 +349,14 @@ async function stillPage(mod, how) {
   w.end(); O.close(); N.close();
   return out;
 }
-{
+function stillPages() {
   const nobody = M.load(BRIDGE, anchored(bsrc, '  function freshOwed(relay) { ', '  function freshOwed(relay) { if (relay) return; ', 'r15455 RED (1) (2): a picture owed and asked by nobody'), 'owed-by-nobody');
   const loose = M.load(BRIDGE, anchored(anchored(bsrc, '    if (relay.moves && !relay.activeTarget) return;', '    if (relay.moves && !relay.activeTarget && !relay.activeUrl) return;', 'r15455 RED (3): an address is enough to ask'),
     "if ((relay.moves || (relay.driver.gone && relay.activeTarget)) && String(r.targetId || '')", "if (relay.moves && r.targetId && relay.activeTarget && String(r.targetId || '')", 'r15455 RED (3): both ids needed to compare'), 'address-is-enough');
-  const [named, follow, address, namedRed, followRed, addressRed] = await Promise.all([stillPage(BR, 'named'), stillPage(BR, 'follow'), stillPage(BR, 'address'), stillPage(nobody, 'named'), stillPage(nobody, 'follow'), stillPage(loose, 'address')]);
+  return Promise.all([stillPage(BR, 'named'), stillPage(BR, 'follow'), stillPage(BR, 'address'), stillPage(nobody, 'named'), stillPage(nobody, 'follow'), stillPage(loose, 'address')]);
+}
+{
+  const [named, follow, address, namedRed, followRed, addressRed] = await still;
   const opened = (x) => x.shut !== 'landed' && x.before === 0 && x.asked.join() === NEW_TAB && x.seen && x.press === 'landed' && x.landed, stuck = (x) => x.asked.length === 0 && !x.seen && x.press === 'moved_unseen' && !x.landed;
   ok(opened(named), 'the hold ended with NO TAB NAMED, and the stream names it later on a still page: one fresh picture is asked, of that tab, it goes out, and the next click lands', named);
   ok(opened(follow) && !follow.held, 'a FOLLOW in flight across the swap that then fails: the new stream\'s first picture was held for it and dropped — one fresh picture of the tab on show is asked, and the next click lands', follow);
@@ -357,7 +366,8 @@ async function stillPage(mod, how) {
 }
 
 // ═══ ④ WHAT DOES NOT MOVE ═════════════════════════════════════════════════════
-console.log('— ④ the same port does nothing; a failed ask keeps the old one; facts at once make one ask');
+const records = Promise.all([recorded(BR, 'green'), recorded(DEAF, 'red')]);   // ⑨'s, beside this section and the next
+part('④ the same port does nothing; a failed ask keeps the old one; facts at once make one ask');
 {
   const O = await oldDriver(), N = await newDriver({ late: 'new' });
   const w = await world(); w.serve = O.port;
@@ -392,7 +402,7 @@ console.log('— ④ the same port does nothing; a failed ask keeps the old one;
   w.end(); O.close();
 }
 /** a listener that takes a connection and never answers the handshake */
-async function deafPort() { const st = { conns: new Set() }; const s = net.createServer((c) => { st.conns.add(c); c.on('error', () => { }); c.on('close', () => st.conns.delete(c)); }); await new Promise((r) => s.listen(0, '127.0.0.1', r)); st.port = s.address().port; st.close = () => { for (const c of st.conns) c.destroy(); s.close(); }; closers.push(st.close); return st; }
+async function deafPort() { const st = { conns: new Set() }; const s = net.createServer((c) => { st.conns.add(c); c.resume(); c.on('error', () => { }); c.on('close', () => st.conns.delete(c)); }); await new Promise((r) => s.listen(0, '127.0.0.1', r)); st.port = s.address().port; st.close = () => { for (const c of st.conns) c.destroy(); s.close(); }; closers.push(st.close); return st; }
 {
   const O = await oldDriver(), N = await newDriver({ late: 'new' }), D = await deafPort();
   const ends = async (answer) => {
@@ -417,7 +427,8 @@ async function deafPort() { const st = { conns: new Set() }; const s = net.creat
 
 
 // ═══ ⑤ GONE IS NOT HUNG ═══════════════════════════════════════════════════════
-console.log('— ⑤ a tab that is gone is no busy page: the keeper reads the browser\'s own list, the bridge asks');
+const swaps = swapPair();                                     // ⑨'s, beside this section and the next
+part('⑤ a tab that is gone is no busy page: the keeper reads the browser\'s own list, the bridge asks');
 const KENV = { PATH: path.join(ROOT, 'no-programs'), HOME: path.join(ROOT, 'home') };
 /** the REAL keeper over scratch folders and no program on its PATH */
 const keeperOver = (mod, tag, extra) => mod.create({ dataDir: path.join(ROOT, tag), homeDir: KENV.HOME, socketDirBase: path.join(ROOT, 'sock'), attachSocketBase: path.join(ROOT, 'sock'), env: () => KENV, serverSetting: () => undefined, liveKeys: () => new Set([KA]), log: quiet, install: false, facts: F.createBrowserFacts({ env: KENV }), ...extra });
@@ -492,7 +503,7 @@ async function silentTab(mod, vis, { moved = true, answer = null, rounds = 0 } =
 }
 
 // ═══ ⑥ WHAT AN AGENT's VERB TELLS ═════════════════════════════════════════════
-console.log('— ⑥ a reported tab the stream does not list asks, once a tab; so does a verb the stream mirrored nothing of, once a relay');
+part('⑥ a reported tab the stream does not list asks, once a tab; so does a verb the stream mirrored nothing of, once a relay');
 /** the hub waits driverListMs for the stream's own record of a verb: a leg that needs that record IN TIME (it answers null when the record
  *  came after the wait — a loaded machine) is done again with a longer wait, never judged by a race */
 async function inTime(leg) { for (const ms of [40, 250, 1500]) { const r = await leg(ms); if (r) return r; } return {}; }
@@ -553,7 +564,7 @@ async function unmirrored(mod) {
 }
 
 // ═══ ⑦ EACH KIND OF RELAY ═════════════════════════════════════════════════════
-console.log('— ⑦ an ephemeral browser\'s relay, a helper\'s, the person\'s own, a linked holder\'s');
+part('⑦ an ephemeral browser\'s relay, a helper\'s, the person\'s own, a linked holder\'s');
 {
   const PAIRS = ['AGENT_BROWSER_SESSION=vs-' + KA], KPAIRS = ['AGENT_BROWSER_SESSION=vs-' + KID];
   const own = { set: { attachments: [], handles: [], children: [{ handle: KID }] }, env: PAIRS, keeper: { pairsForKey: () => KPAIRS } };
@@ -577,7 +588,7 @@ console.log('— ⑦ an ephemeral browser\'s relay, a helper\'s, the person\'s o
 }
 
 // ═══ ⑧ THE FENCED TAB VERBS ═══════════════════════════════════════════════════
-console.log('— ⑧ the fenced tab verbs of a shared profile tell the view their tab at the door that ran them');
+part('⑧ the fenced tab verbs of a shared profile tell the view their tab at the door that ran them');
 async function fenced(Rmod) {
   const O = await oldDriver(), N = await newDriver({ late: 'new' });
   const w = await world({ opts: { driverListMs: 20 } }); w.serve = O.port;
@@ -618,7 +629,7 @@ const ROUTES = require('../' + ROUTE);
 }
 
 // ═══ ⑨ THE RECORDER ═══════════════════════════════════════════════════════════
-console.log('— ⑨ the recorder alone (no viewer): a step of the present driver is recorded after the move');
+part('⑨ the recorder alone (no viewer): a step of the present driver is recorded after the move');
 /** the REAL recorder over a world's bridge: its steps on record, and a picture's bytes */
 function recorder(w, tag, mod = null) {
   const dataDir = path.join(ROOT, 'trace-' + tag), dir = path.join(dataDir, 'browser-trace', P1); fs.mkdirSync(dataDir, { recursive: true });
@@ -646,7 +657,7 @@ async function recorded(mod, tag) {
   return out;
 }
 {
-  const [g, red] = await Promise.all([recorded(BR, 'green'), recorded(DEAF, 'red')]);
+  const [g, red] = await records;
   ok(g.armed && g.viewers === 0 && g.n === 2 && g.urls[1] === NEW_URL, 'the tap kept the relay with no viewer; after the move the present driver\'s step is on record, at its own address', g);
   ok(g.before === 'picture new' && g.after === 'picture new after', '…with the present driver\'s pictures before and after it, never the replaced one\'s', { before: g.before, after: g.after });
   ok(red.armed && red.n === 1 && red.urls[0] === OLD_URL, 'RED (the port asked once, as it was): the replaced driver\'s step is on record, the present driver\'s never', red);
@@ -671,9 +682,12 @@ async function swapped(tmod, tag) {
   try { tr.shutdown?.(); } catch { /* ended */ } w.end(); O.close(); N.close();
   return late ? null : { n: all.length, all: all.map(of), inAir };
 }
-{
+function swapPair() {
   const TRACE = 'src/server/browser-trace.js', keeps = M.load(TRACE, anchored(read(TRACE), "if (msg.type === 'tap-moved') {", 'if (false) {', 'r15416 RED (c): the recorder not told'), 'recorder-not-told');
-  let nth = 0; const [g, red] = await Promise.all([inTime(() => swapped(null, 'swap-' + ++nth)), inTime(() => swapped(keeps, 'swap-red-' + ++nth))]), [pictured, owed, unanswered, first] = g.all || [];
+  let nth = 0; return Promise.all([inTime(() => swapped(null, 'swap-' + ++nth)), inTime(() => swapped(keeps, 'swap-red-' + ++nth))]);
+}
+{
+  const [g, red] = await swaps, [pictured, owed, unanswered, first] = g.all || [];
   ok(g.n === 4 && owed.url === OLD_URL && owed.before === 'picture old after' && owed.after === null, 'a step whose after picture was owed at the swap: ONE entry, at its own address, WITHOUT an after picture', g);
   ok(pictured && pictured.after === 'picture old after' && pictured.url === OLD_URL, 'one that had a picture of the old tab after its result keeps it', pictured);
   ok(unanswered && unanswered.url === OLD_URL && unanswered.after === null, 'one whose result never came is written all the same', unanswered);
@@ -685,7 +699,7 @@ async function swapped(tmod, tag) {
 
 
 // ═══ ⑩ THE ASK STARTS NOTHING ═════════════════════════════════════════════════
-console.log('— ⑩ «which driver serves it now» is ONE launch-free read for every kind of target; a silent driver is left alone');
+part('⑩ «which driver serves it now» is ONE launch-free read for every kind of target; a silent driver is left alone');
 const CWD = path.join(ROOT, 'cwd'), DRV = path.join(ROOT, 'drv'); for (const d of [CWD, DRV]) fs.mkdirSync(d, { recursive: true });
 /** A STAND-IN CLI: `session info` answers what `info(env)` says; every OTHER command first makes sure of a driver, as the real one does — counted `started` */
 function cli(info, port = 0) {
@@ -713,7 +727,7 @@ const PAIRS = ['AGENT_BROWSER_SESSION=vs-' + KA], KPAIRS = ['AGENT_BROWSER_SESSI
 {
   const c = cli(info()), k = keeperOver(require('../' + KEEPER), 'asks', { runtime: c.rt }), reg = (k.list(), k._reg()), P2 = 'bp-0000c0f2', P3 = 'bp-0000c0f3', EPH = 'bp-0000c0e1';
   const row = (id, o = {}) => ({ id, label: 'Work ' + id.slice(-2), provider: 'chromium', dir: path.join(ROOT, id), host: null, sharing: 'owner', owner: { kind: 'instance', id: null }, ...o });
-  reg.profiles.push(row(P1), row(P2, { sharing: 'instance' }), row(P3, { host: 'lab-1' }), row(EPH, { ephemeral: true, owner: { kind: 'session', id: KID } })); reg.browsers[EPH] = { profileId: EPH, state: 'ready', envPairs: KPAIRS };
+  reg.profiles.push(row(P1), row(P2, { sharing: 'instance' }), row(P3, { host: 'lab-1' }), row(EPH, { ephemeral: true, owner: { kind: 'conversation', id: KID } })); reg.browsers[EPH] = { profileId: EPH, state: 'ready', envPairs: KPAIRS };
   const att = (id) => ({ ok: true, kind: 'attachment', profileId: id, browserKey: KA, ns: 'vs-' + id, sessionName: 'vs-' + KA });
   const want = [
     ['the conversation\'s own', { ok: true, kind: 'ephemeral', ns: 'vs-' + KA, sessionName: 'vs-' + KA, envPairs: PAIRS }, 'vs-' + KA, null],
@@ -749,5 +763,7 @@ async function silentDriver(mod, tag) {
 }
 
 for (const r of copiesCensus(M.files, M.dir, REPO, { minCopies: 12 })) ok(r.pass === true, r.name, r.detail);
+ok(ranOut.length === 0, 'no wait of this suite ran out at its whole bound (4 s): a condition that never comes true is named here, by its own words', ranOut);
+console.log('  a part\'s time, ms: ' + parts.map(([n, t0], i) => `${n} ${(parts[i + 1] ? parts[i + 1][1] : Date.now()) - t0}`).join(' · '));
 for (const c of closers) { try { c(); } catch { /* closed */ } }
 report();
