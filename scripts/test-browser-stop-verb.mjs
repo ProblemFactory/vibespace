@@ -692,7 +692,9 @@ console.log('— 主开发 r14990 / r14991 / r15006 (E): a named browser no agen
   const K_NOJOB = cutE("    if (j === 'running' || j === 'unknown') return true;", '    if (false) return true;', 'unused-no-job');
   const K_NOFLIGHT = cutE('    if (usesOpen.has(`${h.profileId}|${h.browserKey}`)) {', '    if (false) {', 'unused-no-flight');
   const K_NOPEER = cutE('    if (!h || h.human || h.peer) return true;', '    if (!h || h.human) return true;', 'unused-no-peer');
-  const K_SILENCE = cutE('const u = Number(p.agentUsedAt), base = usedBase === null ? t : usedBase;', 'const u = Number(p.agentUsedAt), base = 0;', 'unused-silence-is-old');
+  const STAMP_AT_LOAD = '      for (const p of reg.profiles) if (p && !isEph(p) && !(Number(p.agentUsedAt) > 0)) { p.agentUsedAt = usedBase; n++; }';   // r15012: the base saved once
+  const K_SILENCE = MUTE.load('src/server/browser-keeper.js', anchored(anchored(ksrcE, STAMP_AT_LOAD, '      ;', 'silence-no-stamp'), 'const u = Number(p.agentUsedAt), base = usedBase === null ? t : usedBase;', 'const u = Number(p.agentUsedAt), base = 0;', 'silence-base-0'), 'unused-silence-is-old');
+  const K_NOSAVE = cutE(STAMP_AT_LOAD, '      ;', 'unused-base-not-saved');
   const K_NOOFF = cutE('      if (!(idleMs() > 0)) { const uf = unusedStopOf(rec.profileId, t); if (uf) {', '      if (false) { const uf = null; if (uf) {', 'unused-no-clock-off');
   const K_EPH = cutE('    if (!p || isEph(p)) return { unused: false };', '    if (!p) return { unused: false };', 'unused-eph-too');
   const K_EXT = cutE('    if (rec && rec.external) return { unused: false };', '    if (false) return { unused: false };', 'unused-external-too');
@@ -829,7 +831,7 @@ console.log('— 主开发 r14990 / r14991 / r15006 (E): a named browser no agen
       const W1 = world(K, 'restart-' + tag);
       const p1 = W1.k.createProfile({ label: 'No stamp ' + tag }, { owner: { kind: 'instance', id: null } }), p2 = W1.k.createProfile({ label: 'Old stamp ' + tag }, { owner: { kind: 'instance', id: null } });
       const t0 = W1.at();
-      W1.k.reshapeStore((reg) => { for (const p of [p1, p2]) reg.leases.push({ profileId: p.id, browserKey: KEY_A, sessionId: 'sess-a', targetId: null, since: t0 - 21 * 24 * H, input: 'agent', viewers: 0, carrierLostAt: null }); const r1 = reg.profiles.find((x) => x.id === p1.id), r2 = reg.profiles.find((x) => x.id === p2.id); r1.lastUsedAt = 0; r2.lastUsedAt = 0; r2.agentUsedAt = t0 - 30 * H; });
+      W1.k.reshapeStore((reg) => { for (const p of [p1, p2]) reg.leases.push({ profileId: p.id, browserKey: KEY_A, sessionId: 'sess-a', targetId: null, since: t0 - 21 * 24 * H, input: 'agent', viewers: 0, carrierLostAt: null }); const r1 = reg.profiles.find((x) => x.id === p1.id), r2 = reg.profiles.find((x) => x.id === p2.id); r1.lastUsedAt = 0; delete r1.agentUsedAt; r2.lastUsedAt = 0; r2.agentUsedAt = t0 - 30 * H; });   // p1: a store from before this unit (no stamp, its creation's stamp taken off)
       W1.k.shutdown();
       const W2 = world(Km, 'restart2-' + tag, { dir: W1.dataDir });
       W2.k.held();                                                       // the keeper's first read of its store that succeeds: the base
@@ -954,6 +956,28 @@ console.log('— 主开发 r14990 / r14991 / r15006 (E): a named browser no agen
     const peerScene = (Km, tag) => { const W = world(Km, tag), p = W.k.createProfile({ label: 'Linked ' + tag }, { owner: { kind: 'instance', id: null } }); plantLease(W, p.id, KEY_A, { peer: { link: 'lk-0000e0e0', key: 'bk-0000e0e2', name: 'Other hub' } }); W.adv(25 * H); const n = held(W, p.id); W.k.shutdown(); return n; };
     const L1 = peerScene(K, 'cure'), L0 = peerScene(K_NOPEER, 'no-peer');
     ok(L1 === 1 && L0 === 0, 'r15006 (E) a LINKED hub\'s holder holds it 25 h on (its commands are not this keeper\'s to see) — RED: the line cut lets it go', { cure: L1, red: L0 });
+  }
+  // (m) 主开发 r15012: THE BASE IS SAVED. A held named browser whose store holds no stamp (a store from before this unit): its first life
+  // stamps it ONCE and the tick's deferred save carries it; two restarts inside the bound move nothing; when the three lives together have
+  // passed the bound the rule lets it go, its lease kept. RED: the base not saved — each life counts from its own start, held for ever.
+  // And a profile CREATED here is stamped by its creation (createProfile)
+  {
+    const lives = async (Km, tag) => {
+      const W0 = world(K, 'lives-' + tag), p = W0.k.createProfile({ label: 'Lives ' + tag }, { owner: { kind: 'instance', id: null } });
+      const c0 = W0.k._reg().profiles.find((x) => x.id === p.id) || {};
+      const stampAtCreation = Number(c0.agentUsedAt) > 0 && Number(c0.agentUsedAt) === Number(c0.createdAt);
+      W0.k.reshapeStore((reg) => { const r = reg.profiles.find((x) => x.id === p.id); delete r.agentUsedAt; r.lastUsedAt = 0; reg.leases.push({ profileId: p.id, browserKey: KEY_A, sessionId: 'sess-a', targetId: null, since: W0.at() - 21 * 24 * H, input: 'agent', viewers: 0, carrierLostAt: null }); });
+      W0.k.shutdown();
+      const life = (ms) => { const W = world(Km, 'lives-' + tag, { dir: W0.dataDir }); W.adv(ms); W.k.held(); return W; };   // a hub start ms after the first: its first read
+      const L1 = life(0), T1 = L1.at(); await L1.k.tick(); L1.k.shutdown();                       // the first life: the stamp, carried by the tick's save
+      const L2 = life(10 * H), s2 = Number((L2.k._reg().profiles.find((x) => x.id === p.id) || {}).agentUsedAt), h2 = held(L2, p.id); await L2.k.tick(); L2.k.shutdown();
+      const L3 = life(20 * H), h3 = held(L3, p.id); L3.adv(5 * H); const h3b = held(L3, p.id), kept = leaseOn(L3.k, p.id); L3.k.shutdown();
+      return { stampAtCreation, saved: s2 === T1, h2, h3, h3b, kept };
+    };
+    const V1 = await lives(K, 'cure'), V0 = await lives(K_NOSAVE, 'not-saved');
+    ok(V1.stampAtCreation, 'r15012 a profile CREATED with this unit is stamped by its creation (its stamp equals its createdAt)', V1);
+    ok(V1.saved && V1.h2 === 1 && V1.h3 === 1 && V1.h3b === 0 && V1.kept, 'r15012 THE BASE IS SAVED: a store with no stamp is stamped ONCE at the first life\'s first read (the next life reads that very stamp); restarts at 10 h and 20 h move nothing; at 25 h after the first the rule lets it go, its lease kept', V1);
+    ok(V0.h3b === 1, 'RED CONTROL r15012: the base not saved — each life counts from its own start, and the browser is held for ever (at 25 h it still is)', V0);
   }
   // (l) PROMISE (2) ONCE THROUGH THE REAL ROUTE: after the rule's stop, the agent's next command (POST /api/agent/browser/resolve with its
   // bearer: resolveFor, then attach) opens the browser again, signed in by its own folder, the lease the same
