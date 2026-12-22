@@ -562,7 +562,7 @@ const runLimits = (mod, lims = LIMS) => LT.filter(([, spec, want]) => limWord(mo
     [{ accounts: 'any' }, /at least one folder/],
     [{ cwdRoots: ['/x'] }, /names the accounts/],
     [{ cwdRoots: ['/x'], accounts: 'any', permissionModes: [] }, /at least one permission mode/],
-    [{ cwdRoots: ['/x'], accounts: 'any', models: [] }, /names its models/],
+    [{ cwdRoots: ['/x'], accounts: 'any', models: [] }, /names its models/], [{ cwdRoots: ['/x'], accounts: 'any', models: ['anthropic//claude-x'] }, /models: "anthropic\/\/claude-x" is not a model id/],
     [{ cwdRoots: ['/x'], accounts: 'any', modes: [] }, /chat, terminal or both/],
     [null, /the limits are an object/],
   ];
@@ -590,6 +590,21 @@ console.log('⑪b MUTANTS — a lexical-only folder check; a root prefix without
   ok(verdictOf(r2.some((x) => x.startsWith('a sibling sharing the root'))), 'MUTANT RED: a bare startsWith lets lim-root-evil pass as lim-root', r2);
 }
 
+console.log('⑪b2 主开发 r15085: a STORED limit the one model rule would refuse keeps its text and its refusal by name — never dropped in silence; RED: a reader that keeps only today\'s names');
+{
+  const FORMER = 'opus[x', heldRec = K({ limits: { ...LIMS, models: [FORMER, 'opus', 'anthropic/claude-x'] } });   // `[` inside a name: the rule limits were saved under up to 2.369.456 took it
+  const keptBy = (mod) => { const k = mod.keyOf(heldRec); return { models: k.limits.models, words: mod.limitsWords(k.limits), pub: mod.publicKey(heldRec).limits.models }; };
+  const now = keptBy(A), again = A.limitsPlan(A.keyOf(heldRec).limits, ['conversations.open']), byScopes = A.editPlan(heldRec, { scopes: ['conversations.open', 'conversations.rename'] }), cured = A.editPlan(heldRec, { limits: { ...LIMS, models: ['opus', 'anthropic/claude-x'] } });
+  ok(JSON.stringify(now.models) === JSON.stringify([FORMER, 'opus', 'anthropic/claude-x']) && JSON.stringify(now.pub) === JSON.stringify(now.models) && now.words.includes(FORMER), `its text stays in the record, on the window's row and in the words (${now.models.join(' · ')})`, now);
+  ok(again.code === 'bad_args' && /^models: "opus\[x" is not a model id/.test(again.why) && byScopes.code === 'bad_args' && /"opus\[x" is not a model id/.test(byScopes.why) && cured.ok === true && JSON.stringify(cured.limits.models) === JSON.stringify(['opus', 'anthropic/claude-x']),
+    `a save that still holds it is refused naming it (${again.why}); the save without it lands, the other picks kept`, { again, byScopes, cured });
+  ok(A.openLimitsVerdict(A.keyOf(heldRec).limits, { ...OK_SPEC, model: 'opus' }, { realpath: RP }).ok === true && A.openLimitsVerdict(A.keyOf(heldRec).limits, { ...OK_SPEC, model: 'anthropic/claude-x' }, { realpath: RP }).ok === true && A.openLimitsVerdict(A.keyOf(heldRec).limits, { ...OK_SPEC, model: 'gpt-9000' }, { realpath: RP }).code === 'model_not_allowed',
+    'the key\'s other models open as before, one not named is refused as before');
+  const KSRC = fs.readFileSync(path.join(ROOT, 'src/automation-keys.js'), 'utf8');
+  const Dx = M.load('src/automation-keys.js', editAnchor(KSRC, 'const heldModelOk = (v) => limitModelOk(v) || limitIdOk(v);', 'const heldModelOk = limitModelOk;', 'src/automation-keys.js'), 'held-dropped');
+  const red = keptBy(Dx);
+  ok(JSON.stringify(red.models) === JSON.stringify(['opus', 'anthropic/claude-x']) && !red.words.includes(FORMER), `RED: the pick vanishes from the record's reading with no word said (${red.models.join(' · ')})`, red);
+}
 console.log('⑪c q-049 M2 — permissionResolvedVerdict: the RESOLVED mode (the CLI\'s own setting) against the key\'s list');
 {
   const PR = R('src/permission-rules.js');

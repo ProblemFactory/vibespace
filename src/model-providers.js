@@ -315,13 +315,17 @@ function sameModel(a, b) {
   return x === y || x.replace(DATED, '') === y || y.replace(DATED, '') === x;
 }
 /** THE DOOR for a model a frame names (lane fable-52-cli-321 r5–r6 — a set-model, a create / resume): a string, trimmed, at most
- *  MODEL_NAME_MAX characters, id-shaped (an alias, a full id, a provider path, a `[1m]` mark). → the trimmed id, or null. */
+ *  MODEL_NAME_MAX characters, id-shaped (an alias, a full id, a provider path, a `[1m]` mark). → the trimmed id, or null.
+ *  THE ONE RULE FOR A MODEL's NAME (主开发 r15085): the page's doors, an automation's open spec (src/conversation-spec.js) and a key's
+ *  limits (src/automation-keys.js) ask it. In a provider path every part between slashes NAMES something: an empty part or one of dots
+ *  only (`a//b`, `a/`, `a/../b`) is no name. */
 const MODEL_NAME = /^[A-Za-z0-9][A-Za-z0-9._:@/+-]*(\[[A-Za-z0-9]+\])?$/;
 const MODEL_NAME_MAX = 128;
+const namesNothing = (part) => /^\.*(\[[A-Za-z0-9]+\])?$/.test(part);   // empty, dots only, or either under a bare `[1m]` mark
 function namedModel(x) {
   if (typeof x !== 'string') return null;
   const t = x.trim();
-  return t && t.length <= MODEL_NAME_MAX && MODEL_NAME.test(t) ? t : null;
+  return t && t.length <= MODEL_NAME_MAX && MODEL_NAME.test(t) && !t.split('/').some(namesNothing) ? t : null;
 }
 /** '' = the provider's default (its defaultModel; a harness-listed one leaves it to the harness → ''); an exact row; an
  *  ALIAS — which lands on a row of the table or NOWHERE (a dangling alias is never passed on); the same model spelled

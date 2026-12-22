@@ -1,6 +1,6 @@
 'use strict';
 /**
- * VIBESPACE'S OWN AUTOMATION KEYS — PURE (imports only the PURE grant model; CJS so the hub's engine, the routes, the Vault window and the
+ * VIBESPACE'S OWN AUTOMATION KEYS — PURE (imports only the PURE grant model and the PURE model-providers.js; CJS so the hub's engine, the routes, the Vault window and the
  * suites share ONE set of rules). Design q-046 (the owner, 2026-10-19 22:1xZ: "给 vibespace 本身开发个 API … 相关可以用作自动
  * 化的 API 都提供专门的 key 授权，存在 vault 里，内部 agent 可以被单项授权这个 key，全程不需要我看到 key"), lane L1
  * automation-keys-core.
@@ -240,6 +240,7 @@ const scopeOf = (verb) => SCOPES.find((s) => s.verb === verb) || null;
 // from the store; every admission is the model's `admits` (src/grant-model.js). A grant built from a pre-unify record (its
 // `subject` / `reach` — the migration's and the suites' shape) is read through the model's mappers.
 const GM = require('./grant-model.js');
+const { namedModel } = require('./model-providers.js');   // PURE → PURE: the one rule for a model's name (主开发 r15085)
 
 /** THE CODES a use answers, and their HTTP status (the door's table — src/routes/automation.js). */
 const CODES = Object.freeze({
@@ -604,9 +605,15 @@ const HARNESS_DEFAULT = 'default';     // a permission mode / model the open did
 const SUBSCRIPTION = 'subscription';   // the CLI's own login — the account an open bills when it names none and no default is set
 const ROOTS_MAX = 20, LIMIT_LIST_MAX = 50, PATH_MAX = 4096;
 const ACCOUNT_RE = /^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$/;            // an account / pool id (src/conversation-spec.js)
-const LIMIT_ID_RE = /^[A-Za-z0-9][A-Za-z0-9._:\-[\]]{0,79}$/;      // a model / permission-mode id (conversation-spec.js MODEL_RE)
-/** THE ONE READING OF THAT RULE for a door that OFFERS ids (主开发 r15076; conversation-ops limitChoices): what a page offers is what a save takes. */
+const LIMIT_ID_RE = /^[A-Za-z0-9][A-Za-z0-9._:\-[\]]{0,79}$/;      // a permission-mode id (and the rule a limit's MODELS were saved under up to 2.369.456)
+/** THE RULES A SAVE JUDGES BY, read by a door that OFFERS ids (主开发 r15076; conversation-ops limitChoices): what a page offers is what a
+ *  save takes. A permission mode is judged by LIMIT_ID_RE; a MODEL by the one rule every door asks (主开发 r15085: src/model-providers.js
+ *  namedModel — provider/model is a name), exact: never trimmed into another text. */
 const limitIdOk = (v) => typeof v === 'string' && LIMIT_ID_RE.test(v);
+const limitModelOk = (v) => typeof v === 'string' && namedModel(v) === v;
+/** A STORED limit's model: a name by today's rule, or by the rule it was saved under — such a one keeps its text (the window shows it, the
+ *  next save refuses it by name), never dropped in silence (r15085). */
+const heldModelOk = (v) => limitModelOk(v) || limitIdOk(v);
 const PATH_BAD_RE = /[\u0000-\u001f\u007f\u2028\u2029]/;
 /** 「所有路径」 (lane key-folder-picker-all): the root `/` — any folder on this instance, the owner's home included. Not a new
  *  verdict: `/` was always a valid root (a root covers its subfolders); the window writes exactly `['/']` for it. */
@@ -628,12 +635,12 @@ const within = (p, root) => root === '/' || p === root || p.startsWith(root + '/
 /** A record's limits → their shape (named fields only; a malformed entry is dropped) | null (not an object). */
 function limitsOf(raw) {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
-  const ids = (v, re) => (Array.isArray(v) ? v : []).map(str).filter((x, i, a) => re.test(x) && a.indexOf(x) === i).slice(0, LIMIT_LIST_MAX);
+  const ids = (v, takes) => (Array.isArray(v) ? v : []).map(str).filter((x, i, a) => takes(x) && a.indexOf(x) === i).slice(0, LIMIT_LIST_MAX);
   return {
     cwdRoots: (Array.isArray(raw.cwdRoots) ? raw.cwdRoots : []).map(normPath).filter((x, i, a) => x && a.indexOf(x) === i).slice(0, ROOTS_MAX),
-    accounts: raw.accounts === 'any' ? 'any' : ids(raw.accounts, ACCOUNT_RE),
-    permissionModes: ids(raw.permissionModes, LIMIT_ID_RE),
-    models: raw.models === 'any' ? 'any' : ids(raw.models, LIMIT_ID_RE),
+    accounts: raw.accounts === 'any' ? 'any' : ids(raw.accounts, (x) => ACCOUNT_RE.test(x)),
+    permissionModes: ids(raw.permissionModes, limitIdOk),
+    models: raw.models === 'any' ? 'any' : ids(raw.models, heldModelOk),
     modes: OPEN_MODES.filter((m) => Array.isArray(raw.modes) && raw.modes.includes(m)),
   };
 }
@@ -648,11 +655,11 @@ function limitsPlan(raw, scopes = []) {
   if (!a) return bad('the limits are an object {cwdRoots, accounts, permissionModes, models, modes}');
   for (const k of Object.keys(a)) if (!LIMIT_FIELDS.includes(k)) return bad(`unknown limit "${clean(k, 40)}" (one of: ${LIMIT_FIELDS.join(', ')})`);
   const v = { ...DEFAULT_LIMITS, ...Object.fromEntries(Object.entries(a).filter(([, x]) => x !== undefined)) };
-  const listOf = (k, re, what, { any = false, max = LIMIT_LIST_MAX } = {}) => {
+  const listOf = (k, takes, what, { any = false, max = LIMIT_LIST_MAX } = {}) => {
     if (any && v[k] === 'any') return null;
     if (!Array.isArray(v[k])) return bad(`${k} is a list${any ? ' or "any"' : ''}`);
     if (v[k].length > max) return bad(`${k} holds at most ${max}`);
-    const badOne = v[k].find((x) => typeof x !== 'string' || !re.test(x));
+    const badOne = v[k].find((x) => typeof x !== 'string' || !takes(x));
     return badOne === undefined ? null : bad(`${k}: "${clean(badOne, 80)}" is not ${what}`);
   };
   const e = (() => {
@@ -660,10 +667,10 @@ function limitsPlan(raw, scopes = []) {
     if (v.cwdRoots.length > ROOTS_MAX) return bad(`cwdRoots holds at most ${ROOTS_MAX}`);
     const badRoot = v.cwdRoots.find((r) => normPath(r) === null);
     if (badRoot !== undefined) return bad(`cwdRoots: "${clean(badRoot, 80)}" is not an absolute folder`);
-    return listOf('accounts', ACCOUNT_RE, 'an account or pool id', { any: true })
-      || listOf('permissionModes', LIMIT_ID_RE, 'a permission mode')
-      || listOf('models', LIMIT_ID_RE, 'a model id', { any: true })
-      || listOf('modes', /^(?:chat|terminal)$/, 'chat or terminal');
+    return listOf('accounts', (x) => ACCOUNT_RE.test(x), 'an account or pool id', { any: true })
+      || listOf('permissionModes', limitIdOk, 'a permission mode')
+      || listOf('models', limitModelOk, 'a model id', { any: true })
+      || listOf('modes', (x) => OPEN_MODES.includes(x), 'chat or terminal');
   })();
   if (e) return e;
   const lim = limitsOf(v);
@@ -863,7 +870,7 @@ module.exports = {
   subjectOfRow, reachOfRow, useRowOf, reachRowOf, useRowForSubject, reachRowFor,   // lane grants-unify
   listedUseRow,   // r5746 unit two: the form's key ticks
   useVerdict, pickKey, mintPlan, scopesPlan, editPlan, scopesChangeWords, entryOf, keyIdOfEntry, identityOf, argsSummary, auditLine,
-  LIMIT_FIELDS, LIMIT_CODES, OPEN_MODES, HARNESS_DEFAULT, SUBSCRIPTION, DEFAULT_LIMITS, ALL_PATHS, allPaths, normPath, limitsOf, limitsPlan, limitIdOk, limitsWords, openLimitsVerdict, permissionResolvedVerdict,
+  LIMIT_FIELDS, LIMIT_CODES, OPEN_MODES, HARNESS_DEFAULT, SUBSCRIPTION, DEFAULT_LIMITS, ALL_PATHS, allPaths, normPath, limitsOf, limitsPlan, limitIdOk, limitModelOk, limitsWords, openLimitsVerdict, permissionResolvedVerdict,
   NAMED_MAX, limitSetView, FAMILIES, familyOf, verbFamilies, grantEnded, grantOrder, pruneWords,   // lane vault-key-row-compact
   MAINTAINER_PREFIX, MAINTAINER_RE, MAINTAINER_SHA_ENV, MAINTAINER_VERBS, MAINTAINER_SUBJECT, MAINTAINER_NAME, maintainerShaOf, isMaintainerToken, maintainerVerdict, maintainerNote,   // lane fleet-feedback-marks
 };

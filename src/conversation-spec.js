@@ -1,6 +1,6 @@
 'use strict';
 /**
- * PURE (imports nothing) — WHAT ANOTHER PROGRAM MAY ASK OF A CONVERSATION (lane automation-verbs, design q-046 §2
+ * PURE (imports only the PURE model-providers.js: the one rule for a model's name) — WHAT ANOTHER PROGRAM MAY ASK OF A CONVERSATION (lane automation-verbs, design q-046 §2
  * 「动词实现」 / §4 L2; the owner's directive 2026-10-19: VibeSpace's own API for what the coordinator does — open, name,
  * bind, end a worker conversation, invite it to a group). src/server/conversation-ops.js asks these verdicts BEFORE it
  * runs a verb for anyone but the owner's own window: the owner's ws frames (the New-session dialog, the sidebar's rename,
@@ -18,13 +18,14 @@
  *   wireOf(spec) — the create frame's fields for a judged spec (spawnOriginHint says a model / effort was CHOSEN)
  */
 
+const { namedModel } = require('./model-providers.js');
+
 const NAME_MAX = 60;
 const CWD_MAX = 4096;
 const MODES = Object.freeze(['chat', 'terminal']);
 const FIELDS = Object.freeze(['backend', 'mode', 'cwd', 'name', 'model', 'effort', 'permissionMode', 'taskId', 'accountId']);
 const BY_KINDS = Object.freeze(['human', 'agent', 'automation']);
 const SUBJECT_RE = /^(?:session:[A-Za-z0-9][A-Za-z0-9._-]{0,127}|group:T-[A-Za-z0-9][A-Za-z0-9-]{0,95}|external)$/;
-const MODEL_RE = /^[A-Za-z0-9][A-Za-z0-9._:\-[\]]{0,79}$/;
 const EFFORT_RE = /^[a-z][a-z0-9-]{0,23}$/;
 const TASK_RE = /^T-[A-Za-z0-9][A-Za-z0-9-]{0,95}$/;
 const ACCOUNT_RE = /^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$/;
@@ -111,7 +112,8 @@ function openSpecVerdict(spec, tables) {
   const row = (T.byBackend && T.byBackend[backend]) || {};
   if (has(s, 'model') && s.model !== undefined) {
     const known = list(row.models);
-    if (!isStr(s.model) || !(known.includes(s.model) || (row.modelFree !== false && MODEL_RE.test(s.model)))) return no('bad_model', 'model', known.length ? `the model is one of ${known.join(', ')}${row.modelFree !== false ? ' or a model id' : ''}` : 'the model is a model id');
+    // 主开发 r15085: the page's own rule for a model's name — a provider/model id (OpenCode's) opens; exact, never trimmed into another text
+    if (!isStr(s.model) || !(known.includes(s.model) || (row.modelFree !== false && namedModel(s.model) === s.model))) return no('bad_model', 'model', known.length ? `the model is one of ${known.join(', ')}${row.modelFree !== false ? ' or a model id' : ''}` : 'the model is a model id');
     out.model = s.model;
   }
   if (has(s, 'effort') && s.effort !== undefined) {
@@ -128,7 +130,7 @@ function openSpecVerdict(spec, tables) {
     // THE MODEL / EFFORT VERDICT (lane lg-providers, 主开发 r5749): an effort the asked model does not take is REFUSED BY NAME —
     // never a conversation the harness's CLI ends at once (src/effort-verdict.js: a model whose own slug fixes its effort, a model
     // with none, a level not among the model's own); the words name the model's own effort or levels
-    // (PURE: the verdict rides IN the tables — src/server/conversation-ops.js specTables hands `effortPair`, this file imports nothing)
+    // (PURE: the verdict rides IN the tables — src/server/conversation-ops.js specTables hands `effortPair`)
     const pair = typeof T.effortPair === 'function' ? T.effortPair(backend, out.model || '', out.effort, cat ? cat.row || null : null) : null;   // r14916: the model's own catalog row, where one was read (its levels judge the pair)
     if (pair) return no('effort_not_for_model', 'effort', pair.message.replace(/^Effort not changed: /, ''));   // agent-facing: the fact, no «not changed» (nothing was yet)
   }
