@@ -132,7 +132,7 @@ async function hubEndScene(wrapperText, tag, capMs, { launcher = false } = {}) {
   const fnOf = (src, head) => { const i = src.indexOf(head); if (i < 0) throw new Error('not found: ' + head); let d = 0; for (let k = src.indexOf('{', i); k < src.length; k++) { if (src[k] === '{') d++; else if (src[k] === '}') { d--; if (d === 0) return src.slice(i, k + 1); } } throw new Error('unbalanced: ' + head); };
   const onStopOf = (src, wasHub) => {
     const seen = [];
-    const env = { seen, mainKept: () => false, sayMainKept: (sig) => seen.push('said ' + sig), mainWasHub: wasHub, sayHubLeft: (sig) => seen.push('hub-left ' + sig), markStopping: () => { throw new Error('MARKED'); }, stopWordInHand: null };   // r12417: no stop word in hand (the word's road is test-stop-rung §15's)
+    const env = { seen, mainKept: () => false, sayMainKept: (sig) => seen.push('said ' + sig), mainWasHub: wasHub, sayHubLeft: (sig) => seen.push('hub-left ' + sig), markStopping: () => { throw new Error('MARKED'); }, stopWordInHand: null };   // r12417: no stop word in hand (the word's road is test-stop-hard-step §15's)
     const f = new Function(...Object.keys(env), `let stopping = null, stopAt = 0, stopBy = '', refusedAt = 0; ${fnOf(src, 'function onStop(sig, at, by) {')}\nreturn (s, a, b) => { try { onStop(s, a, b); } catch (e) { seen.push(e.message); } return { seen: seen.join(), stopping, refusedAt }; };`)(...Object.values(env));   // eslint-disable-line no-new-func
     return f('SIGTERM', 4321, 'engine');
   };
