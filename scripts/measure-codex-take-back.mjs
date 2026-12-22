@@ -520,7 +520,7 @@ async function inside(proofOnly) {
 
   // ── the short reading, printed ──
   console.log(`${program.standIn ? 'A STAND-IN' : `codex ${table.codexVersion}`} · ${table.parts.length} parts · ${model.requests.length} requests to the model · ${model.refused.length} refused at it`);
-  for (const q of table.parts) { console.log(`· ${q.name}`); for (const f of q.facts) if (/^TAKEN BACK|^WATCHED|^NOT FORMED|^turn /.test(f.what)) console.log(`    ${f.what}: ${f.why || (f.error ? `REFUSED ${S(f.error)}` : f.result !== undefined ? 'done' : f.sent ? `${f.ended}; the model was sent ${f.sent.map((x) => S(x.marks)).join(' then ')}` : S(f)).slice(0, 400)}`); }
+  for (const q of table.parts) { console.log(`· ${q.name}`); for (const f of q.facts) if (/^TAKEN BACK|^WATCHED|^NOT FORMED|^turn /.test(f.what)) console.log(`    ${f.what}: ${f.why || (f.error ? `REFUSED ${S(f.error)}` : f.result !== undefined ? 'done' : f.sent ? `${f.ended ? `${f.ended}; ` : ''}the model was sent ${f.sent.map((x) => S(x.marks)).join(' then ')}` : S(f)).slice(0, 400)}`); }
   for (const s of table.files) console.log(`· files after ${s.step}: ${(s.rows || []).map((x) => `${path.basename(x.name)} ${x.state}`).join(' · ') || 'none'}`);
   process.exit(0);
 }
