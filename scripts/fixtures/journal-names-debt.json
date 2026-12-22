@@ -8,14 +8,8 @@
    "src/server/cwd-wait.js": {
     "unseen: a writer not placed": 2
    },
-   "src/server/live-socket.js": {
-    "unseen: a variable not followed": 1
-   },
    "src/server/usage-pool-engine.js": {
     "unseen: a name-shaped value": 3
-   },
-   "src/store-read-hold.js": {
-    "unseen: a path (the path half's)": 1
    }
   },
   "bl-jobs": {},

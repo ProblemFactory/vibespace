@@ -115,7 +115,7 @@ function create({ file, parse = JSON.parse, valid = () => true, aside, words, co
   let held = null, tries = 0, timer = null, busy = false, missingAt = 0, stopped = false, saveSaid = false, tornLift = null, nextAt = 0, waitingSince = 0, waitSaid = false, unlikeSaid = false, keepFailSaid = false, emptySaid = false;   // r3986: said once a hold each (r4039 (b): the empty file's)   // waitingSince: a read past its bound (2b)   // nextAt: B-f276 unit B — the armed read again's due time (the family's notice says the next try)
   // THE FIRST LANDING (主开发 r3616 / r3691): a start that read «not there» owes its FIRST write as an exclusive create — a file that
   // appeared since (a network folder that answered «not there» once, a file put back during the boot) is never written over
-  const mark = landingMark(); let secondName = null;   // r5778 MUST 2: the mark's one owner
+  const mark = landingMark(); let secondFile = null;   // r5778 MUST 2: the mark's one owner
   const prefix = path.basename(aside(''));   // the copies' common head (`<file>.corrupt-`)
   const onErr = (e) => { log(`${file}: a read again failed: ${(e && e.message) || e}`); arm(); };
   function arm() {
@@ -268,7 +268,7 @@ function create({ file, parse = JSON.parse, valid = () => true, aside, words, co
     /** the words a person reads while held (null: not held) */
     words: () => (held ? (held.code === 'appeared' ? APPEARED_WORDS(name) : words(facts())) : null),
     /** the caller's save asks it: false while held — nothing is written over the file (said ONCE a hold in the journal) */
-    writable(what = 'a write') { if (!held && !secondName) return true; if (!saveSaid) { saveSaid = true; log(`${what} to ${file} was refused: ${secondName ? `its first write left a second name of it (${secondName}) that could not be removed — nothing more is written until a restart` : 'the file could not be read, and nothing is written over it until it reads'}`); } return false; },
+    writable(what = 'a write') { if (!held && !secondFile) return true; if (!saveSaid) { saveSaid = true; log(`${what} to ${file} was refused: ${secondFile ? `its first write left a second name of it (${secondFile}) that could not be removed — nothing more is written until a restart` : 'the file could not be read, and nothing is written over it until it reads'}`); } return false; },
     /** THE FIRST LANDING's options for the store writer's dirty() (r3616): {exclusive: true} ONCE after a «not there» start (the writer
      *  links its temp to the name: a file that appeared is refused, EEXIST, nothing written), {exclusive: false} once after the lift of
      *  an appeared hold (the writer's mark of it cleared), else {} */
@@ -298,7 +298,7 @@ function create({ file, parse = JSON.parse, valid = () => true, aside, words, co
       mark.landed();
       // the temp is now a SECOND NAME of the store file: a later write that opens it would truncate the live file — removed, else set
       // aside, else nothing more is written in this life (said once)
-      try { fs.unlinkSync(tmp); } catch { try { fs.renameSync(tmp, `${tmp}.linked-${now()}`); } catch { secondName = tmp; log(`${file}: the temp of its first write could not be removed — nothing more is written over it in this life`); } }
+      try { fs.unlinkSync(tmp); } catch { try { fs.renameSync(tmp, `${tmp}.linked-${now()}`); } catch { secondFile = path.basename(tmp); log(`${file}: the temp of its first write could not be removed — nothing more is written over it in this life`); } }
       return true;
     },
     stop() { const listed = !!held || !!tornLift; stopped = true; LIVE.delete(H); if (timer) { clearTimeout(timer); timer = null; } if (listed) changed(); },

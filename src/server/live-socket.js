@@ -23,26 +23,36 @@ const SAY_PER_MIN = 6, MINUTE_MS = 60000;
 const KINDS = Object.freeze(['a page\'s socket', 'a device\'s dial-in', 'a desktop stream', 'a browser live view', 'the embedded browser\'s proxy']);
 const kinds = new Map();   // kind → { start, said, held, timer } — at most KINDS.length + 1 entries
 
-/** say one fault of `kind`, within the kind's bound — the rest counted and said as a count */
-function sayBounded(kind0, line, { log = console, now = Date.now } = {}) {
+/** one fault of `kind` counted in its kind's minute → what goes behind its line ('' or the count the minute before left unsaid); null:
+ *  past the bound, counted and said as a count at the minute's end */
+function admitted(kind0, log, now) {
   const kind = KINDS.includes(kind0) ? kind0 : 'another socket';
   const t = now();
-  let k = kinds.get(kind);
+  let k = kinds.get(kind), before = '';
   if (!k || t - k.start >= MINUTE_MS) {
-    const before = k && k.held ? ` — and ${k.held} more of this kind in the minute before, unsaid` : '';
+    before = k && k.held ? ` — and ${k.held} more of this kind in the minute before, unsaid` : '';
     if (k && k.timer) clearTimeout(k.timer);
     k = { start: t, said: 0, held: 0, timer: null };
     kinds.set(kind, k);
-    line += before;
   }
-  if (k.said < SAY_PER_MIN) { k.said++; try { log.warn(line); } catch { } return true; }
+  if (k.said < SAY_PER_MIN) { k.said++; return before; }
   k.held++;
   if (!k.timer) {
     const k0 = k;
     k0.timer = setTimeout(() => { if (kinds.get(kind) === k0 && k0.held) { try { log.warn(`[live-socket] ${kind}: ${k0.held} more faults of this kind in the last minute, unsaid (at most ${SAY_PER_MIN} a minute are said)`); } catch { } k0.held = 0; } k0.timer = null; }, Math.max(0, MINUTE_MS - (t - k0.start)));
     if (typeof k0.timer.unref === 'function') k0.timer.unref();
   }
-  return false;
+  return null;
+}
+
+/** say one fault of `kind`, within the kind's bound (its line handed whole to the journal here, so the census of the journal's names
+ *  reads every line its callers form: B-ae8c) */
+function sayBounded(kind0, line, { log = console, now = Date.now } = {}) {
+  const behind = admitted(kind0, log, now);
+  if (behind === null) return false;
+  line += behind;
+  try { log.warn(line); } catch { }
+  return true;
 }
 
 function holdSocket(ws, what, { saysItself = false, log = console, kind = String(what).replace(/\s*\(.*\)$/, ''), now = Date.now } = {}) {
@@ -52,7 +62,7 @@ function holdSocket(ws, what, { saysItself = false, log = console, kind = String
     const others = typeof ws.listenerCount === 'function' ? ws.listenerCount('error') - 1 : 0;
     if (!said && !(saysItself && others > 0)) {
       said = true;
-      sayBounded(kind, `[live-socket] ${what}: ${(e && (e.code || e.message)) || e} — this socket ended; the hub goes on`, { log, now });
+      sayBounded(kind, `[live-socket] ${what}: ${(e && (e.code || e.name)) || 'error'} — this socket ended; the hub goes on`, { log, now });
     }
     try { if (typeof ws.readyState === 'number' ? ws.readyState < 2 : true) { if (typeof ws.terminate === 'function') ws.terminate(); else if (typeof ws.destroy === 'function') ws.destroy(); } } catch { }
   });
@@ -64,7 +74,7 @@ function holdRawSocket(socket, what, { log = console, kind = String(what).replac
   if (!socket || typeof socket.on !== 'function') return socket;
   let said = false;
   socket.on('error', (e) => {
-    if (!said) { said = true; sayBounded(kind, `[live-socket] ${what}: ${(e && (e.code || e.message)) || e} — this socket ended; the hub goes on`, { log, now }); }
+    if (!said) { said = true; sayBounded(kind, `[live-socket] ${what}: ${(e && (e.code || e.name)) || 'error'} — this socket ended; the hub goes on`, { log, now }); }
     try { socket.destroy(); } catch { }
   });
   return socket;
