@@ -22,7 +22,11 @@
 //    deadline: ONE act, the act of a person's press. A person back during the announcement: none. Past the record's end: none, and
 //    once the next activity takes the quiet wish down the page promises nothing. RED: an engine that never raises the quiet wish; one
 //    whose announcement ends without looking again; a service that ignores the end (the page then still promises). It stands here, not
-//    in the acceptance kit's suite (test-fleet-stage §11): that one runs child programs and holds no engine.
+//    in the acceptance kit's suite (test-fleet-stage §11): that one runs child programs and holds no engine. Two more joined legs (the
+//    design memo's step 7, 主开发 r15111): A PRESS WITH THE SERVICE AT ZERO is served by itself once a service stands (RED: an engine
+//    that asks once), and A PRESS AFTER THE CLOSE releases nothing — nobody answers, ten minutes, no more calls; pressed again with a
+//    service put back and the grant off: «closed», once (RED: an engine that asks past the ten minutes; a service that takes any
+//    answer as a release; an engine that asks a refusal again).
 import http from 'node:http';
 import net from 'node:net';
 import tls from 'node:tls';
@@ -47,7 +51,7 @@ let pass = 0, fail = 0;
 const ok = (c, n, e) => { if (typeof n !== 'string') throw new TypeError(`ok(cond, name): the name is a ${typeof n} — the arguments are swapped`); if (c) { pass++; console.log('  ✓ ' + n); } else { fail++; console.error('  ✗ ' + n + (e !== undefined ? ' — ' + JSON.stringify(e).slice(0, 400) : '')); } };
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
-const listen = (srv, host = '127.0.0.1') => new Promise((r) => srv.listen(0, host, () => r(srv.address().port)));
+const listen = (srv, host = '127.0.0.1', port = 0) => new Promise((r) => srv.listen(port, host, () => r(srv.address().port)));
 const closeAll = [];
 
 // made-up names; seeds and keys made at run time; a token made at run time (never a literal)
@@ -87,11 +91,11 @@ const httpTransport = ({ host, port, method, path: p, headers, body, timeoutMs }
 /** r7112: hand `transport: PRODUCTION` to run the script's OWN default transport (none handed to it) */
 const PRODUCTION = Symbol('the script\'s own transport');
 /** ONE service in process: its files in memory (a missing one throws), its clock injected, its log captured */
-async function service({ files = {}, env = { KUBERNETES_SERVICE_HOST: '127.0.0.1', KUBERNETES_SERVICE_PORT: String(API_PORT) }, opts = {}, create = createReleaser, transport = httpTransport } = {}) {
+async function service({ files = {}, env = { KUBERNETES_SERVICE_HOST: '127.0.0.1', KUBERNETES_SERVICE_PORT: String(API_PORT) }, opts = {}, create = createReleaser, transport = httpTransport, at = null } = {}) {
   const fs0 = { '/etc/release-record/record.json': recordOf(), '/var/run/releaser/token': TOKEN1, '/var/run/releaser/ca.crt': 'a-ca-placeholder', ...files };
   const lines = [];
   const r = create({ env, opts: { actMs: 400, headersMs: 300, bodyMs: 300, ...opts }, readFile: async (f) => { if (fs0[f] === undefined || fs0[f] === null) throw Object.assign(new Error('ENOENT'), { code: 'ENOENT' }); return Buffer.from(typeof fs0[f] === 'function' ? await fs0[f]() : fs0[f]); }, now: () => clock, ...(transport === PRODUCTION ? {} : { transport }), log: (l) => lines.push(l), crypto });
-  const port = await listen(r.server);
+  const port = await (at ? listen(r.server, at.host, at.port) : listen(r.server));
   closeAll.push(() => r.server.close());
   return { r, port, fs: fs0, lines };
 }
@@ -461,10 +465,13 @@ console.log('§9 THE QUIET ROAD, JOINED (主开发 r7873, the check owed since t
     return { target: tg.target, actUntil: lim.actUntil, record: recordOf({ rate: lim.rate, actUntil: lim.actUntil }) };
   };
   let made = 0;
+  /** one service of this script on an opening's record, its limits FAR away; `at`: at that address */
+  const stands = (op, create, at = null) => service({ files: { '/etc/release-record/record.json': op.record }, opts: { actMs: 30000, headersMs: 30000, bodyMs: 30000 }, create, at });
   /** ONE POD: the hub's real engine (its clock, its quiet facts and its store the leg's) on the road to ONE service of this script.
-   *  The coarse look stands FAR away, so every look is one the leg makes or the announcement's own end */
-  async function pod(who, op, { mod = ENG, create = createReleaser, onAnnounced = null } = {}) {
-    const S = await service({ files: { '/etc/release-record/record.json': op.record }, opts: { actMs: 30000, headersMs: 30000, bodyMs: 30000 }, create });
+   *  The coarse look stands FAR away, so every look is one the leg makes or the announcement's own end.
+   *  `at`: the road leads to that address, where no service stands yet ((d), (e)); without it the pod's own service stands from the start */
+  async function pod(who, op, { mod = ENG, create = createReleaser, onAnnounced = null, at = null, retryMs = FAR } = {}) {
+    const S = at ? { lines: [], port: at.port } : await stands(op, create);
     const p = { S, facts: { look: HELD, stamps: { person: 0, terminal: 0 } }, looks: 0, pushes: [], announced: null, disk: null };
     const dataDir = path.join(ROOT, `pod-${++made}`); fs.mkdirSync(dataDir, { recursive: true });
     let produce = null;
@@ -472,8 +479,8 @@ console.log('§9 THE QUIET ROAD, JOINED (主开发 r7873, the check owed since t
     const app = express(); app.use(express.json());
     p.eng = mod.create({ app, dataDir, writer, now: () => clock, upAt: clock - 3 * HOUR, appVersion: '2.400.0', log: { log() {}, warn() {}, error() {} },
       env: { VIBESPACE_INSTANCE_NAME: who, VIBESPACE_POD_GENERATION: '2026-11-z' }, readStamp: () => Promise.resolve({ version: '9.9.8' }),
-      presets: { fleet: () => ({ podUpdate: op.target, podStaged: ID, podRelease: { url: `http://127.0.0.1:${S.port}`, key: SEEDS[who] } }), onChange: () => {} },
-      quietSource: () => { p.looks++; return p.facts; }, quietLimits: { tickMs: FAR, announceMs: 40 }, callLimits: { timeoutMs: 30000, retryMs: FAR, jitterMs: 0 },
+      presets: { fleet: () => ({ podUpdate: op.target, podStaged: ID, podRelease: { url: `http://${at ? at.host : '127.0.0.1'}:${S.port}`, key: SEEDS[who] } }), onChange: () => {} },
+      quietSource: () => { p.looks++; return p.facts; }, quietLimits: { tickMs: FAR, announceMs: 40 }, callLimits: { timeoutMs: 30000, retryMs, jitterMs: 0 },
       // the first announcement: what the page then says, the looks so far, and the leg's own act IN THE SAME TURN (before its end can come)
       broadcast: (m) => { p.pushes.push(m); if (m.state === 'announced' && !p.announced) { p.announced = { looks: p.looks, byItself: m.quietRoad.byItself }; if (onAnnounced) onAnnounced(p); } } });
     const srv = http.createServer(app), appPort = await listen(srv);
@@ -488,6 +495,9 @@ console.log('§9 THE QUIET ROAD, JOINED (主开发 r7873, the check owed since t
     p.landed = () => p.disk !== null;
     /** the engine says «asking» BEFORE a call leaves: none said ⇒ nothing left */
     p.asked = () => p.pushes.some((m) => m.release && m.release.state === 'asking');
+    /** the call's states as the page was told them, one for each change: every call says «asking» first */
+    p.told = () => p.pushes.map((m) => (m.release ? m.release.state + (m.release.code ? `/${m.release.code}` : '') : null)).filter(Boolean).filter((s, i, all) => s !== all[i - 1]);
+    p.calls = () => p.told().filter((s) => s === 'asking').length;
     p.press = (door) => new Promise((resolve) => {
       const body = JSON.stringify({ id: ID });
       const req = http.request({ host: '127.0.0.1', port: appPort, method: 'POST', path: `/api/pod-update/${door}`, agent: false, headers: { 'sec-fetch-site': 'same-origin', 'content-type': 'application/json', 'content-length': Buffer.byteLength(body) } }, (res) => { res.resume(); res.on('end', () => resolve(res.statusCode)); });
@@ -567,6 +577,79 @@ console.log('§9 THE QUIET ROAD, JOINED (主开发 r7873, the check owed since t
       clock += 61000; await post(p.S.port, 'x');
       ok(past && !!p.announced && answered === 'refused/closed' && api.seen.length === 0 && acts(p).length === 0 && p.S.lines.some((l) => / past the end: close me 1$/.test(l)), 'PAST THE RECORD\'s END (the kit\'s own numbers): the quiet pod asks, is told «closed», and no act reaches the platform; the service counts «past the end: close me»', facts(p, { past, answered }));
       ok(!!p.announced && p.announced.byItself === true && down && after === 200 && v.state === 'overdue' && v.variant === 'ended' && v.quietRoad.byItself === false, 'the page promised «by itself» as it announced (it holds its own end, the deadline + 7 days); the next activity takes the refused wish down, and the page promises it no more: the administrator\'s hand', { down, after, announced: p.announced, v });
+    }
+  }
+
+  // (d) and (e): A PRESS WHILE NO SERVICE STANDS (the design memo's step 7; 主开发 r15111). The road's address answers nobody, as a
+  // service at zero: the port is held on 127.0.0.1 so no other program takes it, and the road leads to another loopback address, where
+  // a service comes to stand later. NOTHING HERE JUDGES A TIME: the engine asks again every RETRY ms, and timers of one length end in the
+  // order they were armed, so a timer armed after another has ended only when that one ended too
+  const RETRY = 25;
+  const ENG_RETRY = "    if (state === 'held' || state === 'unreached') arm('retry', targetId,";
+  const nobody = async () => {
+    const hold = net.createServer(), at = { host: '127.0.0.9', port: await listen(hold) };
+    closeAll.push(() => hold.close());
+    const word = await new Promise((resolve) => { const c = net.connect(at.port, at.host); c.on('connect', () => { c.destroy(); resolve('connected'); }); c.on('error', (e) => resolve(e.code)); });
+    return { ...at, word };
+  };
+  /** every call this pod had waiting has left: an equal wait, begun after its own */
+  const waitedOut = () => wait(RETRY);
+
+  // (d) THEN THE SERVICE STANDS AGAIN: the same press is served, by no hand. The RED copy's pod pressed FIRST, on the same road
+  {
+    const op = opening(14, 7), at = await nobody();
+    api.seen = []; api.next = [];
+    const once = MUT.load(ENG_REL, anchored(ENG_SRC, ENG_RETRY, "    if (state === 'held') arm('retry', targetId,", '§9 the call again'), 'not reached is not asked again');
+    const R = await pod('bob', op, { mod: once, at, retryMs: RETRY });
+    const rPress = await R.press('consent'); await until(() => R.call() === 'unreached');
+    const P = await pod('ada', op, { at, retryMs: RETRY });
+    const press = await P.press('consent'); await until(() => P.calls() >= 3 && P.call() === 'unreached');
+    const zero = { told: P.told().slice(0, 4), sent: api.seen.length, wish: P.wish(), state: P.view().state };
+    ok(at.word === 'ECONNREFUSED' && press === 200 && P.calls() >= 3 && same(zero, { told: ['asking', 'unreached', 'asking', 'unreached'], sent: 0, wish: 'person', state: 'waiting' }), 'a press with the service at ZERO: the page is told the service did not answer, and the pod asks again and again', { word: at.word, press, zero });
+    const S = await stands(op, createReleaser, at);
+    await until(() => P.call() === 'released');
+    ok(P.call() === 'released' && P.wish() === 'person' && api.seen.length === 1 && api.seen[0].url.endsWith('/vibespace-ada') && same(acts({ S }), [`released ada ${ID}`]), 'the service stands again: the SAME press is served, no second press — one act reaches the platform, the service logs one «released»', { told: P.told(), sent: shown(api.seen), lines: S.lines });
+    ok(rPress === 200 && R.wish() === 'person' && same(R.told(), ['asking', 'unreached']), 'RED: a copy of the engine that asks once and never again when nobody answered — the service stands, its pod, pressed before the other, is left waiting', { told: R.told(), lines: S.lines });
+  }
+
+  // (e) AFTER THE OWNER's CLOSE (close.mjs: the service to zero, then the grant deleted). A press finds nobody; its ten minutes over, the
+  // page says so and the pod asks no more. Then a service put back by hand, with no new opening: the platform refuses its act (403)
+  for (const [label, mod, create] of [
+    ['the close', ENG, createReleaser],
+    ['RED (the service)', ENG, await mutantScript([['P.afterAnswer(memory, record, row, status, now()', 'P.afterAnswer(memory, record, row, 200, now()']], 'any answer is a release')],
+    ['RED (the engine)', MUT.load(ENG_REL, anchored(ENG_SRC, ENG_RETRY, "    if (state === 'held' || state === 'unreached' || state === 'refused') arm('retry', targetId,", '§9 a refusal asked again'), 'a refusal is asked again'), createReleaser],
+    ['RED (ten minutes)', MUT.load(ENG_REL, anchored(ENG_SRC, "    if (g === 'late') { release = { targetId, state: 'late', at: now() }; push(); return; }\n    if (g !== true) { settle(); return; }\n", '', '§9 the ten minutes'), 'no end to the asking'), createReleaser],
+  ]) {
+    const op = opening(14, 7), at = await nobody();
+    api.seen = []; api.next = [403];   // the grant is off for the act a press sends; an act after it would land
+    const p = await pod('ada', op, { mod, at, retryMs: RETRY });
+    const first = await p.press('consent'); await until(() => p.calls() >= 2 && p.call() === 'unreached');
+    clock += POD.GO_MS;
+    if (label === 'RED (ten minutes)') {
+      p.S = await stands(op, create, at); await until(() => acts(p).length > 0);
+      ok(api.seen.length === 1 && same(acts(p), [`closed ada ${ID}`]) && !p.told().includes('late'), 'RED: a copy of the engine without the ten minutes\' end — the pod asks on, and a service put back is sent the act of an old press by itself', facts(p));
+      continue;
+    }
+    await until(() => p.call() === 'late');
+    const late = p.call(), calls = p.calls();
+    p.S = await stands(op, create, at); await waitedOut();
+    const alone = { calls: p.calls() - calls, sent: api.seen.length, state: p.call() };
+    const again = await p.press('consent'); await until(() => /^(refused|released)/.test(p.call() || ''));
+    const answered = p.call(), told = p.told().slice(-2);
+    await waitedOut();
+    const asks = p.calls() - calls;   // the press's own call, and any the pod made by itself after the answer
+    clock += 1000;
+    if (label === 'RED (the engine)') {
+      await until(() => p.call() === 'released');
+      ok(answered === 'refused/closed' && asks >= 2 && api.seen.length === 2 && same(acts(p), [`closed ada ${ID}`, `released ada ${ID}`]), 'RED: a copy of the engine that asks again after a refusal — within the wait that judges it, and once the grant is back the pod is released by a press that was already told «no»', facts(p, { answered, asks }));
+      continue;
+    }
+    await waitedOut();   // and no later one, a second on
+    if (label === 'RED (the service)') ok(answered === 'released' && api.seen.length === 1 && same(acts(p), [`released ada ${ID}`]), 'RED: a copy of the service that takes any answer as a release — the platform said no, and the page says the restart is on its way', facts(p));
+    else {
+      ok(at.word === 'ECONNREFUSED' && first === 200 && late === 'late' && same(alone, { calls: 0, sent: 0, state: 'late' }), 'a press AFTER THE CLOSE: nobody answers, and ten minutes later the page says so; the pod asks no more, not even when a service stands there again', { word: at.word, first, late, alone });
+      const v = p.view();
+      ok(again === 200 && same(told, ['asking', 'refused/closed']) && asks === 1 && p.calls() === calls + 1 && api.seen.length === 1 && same(acts(p), [`closed ada ${ID}`]) && v.state === 'waiting' && p.wish() === 'person', 'pressed again, with the service put back and no new opening: the platform refuses the act, the page is told «closed», and nothing is asked again', facts(p, { again, asks, calls: p.calls() - calls, told, toldAll: p.told() }));
     }
   }
 }

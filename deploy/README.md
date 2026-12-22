@@ -703,7 +703,10 @@ rule, the proofs, the service, the target), close and the by-hand verbs are the 
   - A skip is not a pass. A `yes` not typed, a measure not seen, a pod file never read and a question not answered each end their
     step with a non-zero code. The `report` names each of them, every step with no section, and every measure or the page's
     question a step's section lacks (an interrupted step). Its first line then says INCOMPLETE, and `report` ends 0 only when
-    every step and row passed. It also says what no run of the kit shows: an update by itself at a quiet time.
+    every step and row passed. It also says what no run of the kit shows: an update by itself at a quiet time; a hold put back
+    while the platform is already replacing a pod; and what no step of it does, for your own hand — a held pod deleted and made
+    again on the OLD template, the service reached or refused under a network policy, an act tried as the service's
+    own account after the close.
   - `open` measures how long a changed target takes to reach a pod; `watch` measures the seconds from your press to the stop
     and the minutes of the rebuild, and asks you once what the page said.
   - `token-proofs` repeats the proofs with a real ten-minute token of the service's account.

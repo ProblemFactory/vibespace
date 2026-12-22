@@ -610,9 +610,13 @@ console.log('§10 who else holds the rights the road rests on (B-079b step two, 
   const anyLine = amut('/^(?: {2})?REFUSED |^NOTHING /.test(l)', '/REFUSED|NOTHING/.test(l)', 'any line with the word taken');
   ok(/made-up/.test(anyLine.refusalsOf(PLAN)), 'RED: a filter by the word alone hands the holder\'s name into the report (the law above bites)');
   // what no run of the kit shows
-  ok(AK.summaryLines('').includes(AK.NOT_SHOWN) && /not shown by this run: an update by itself at a quiet time/.test(AK.NOT_SHOWN), 'the report says what no run of the kit shows: an update by itself at a quiet time');
-  const silent = amut('    NOT_SHOWN, `what cannot', '    `what cannot', 'the quiet road not named');
-  ok(!silent.summaryLines('').some((l) => /quiet time/.test(l)), 'RED (the summary before it): the report says nothing of the quiet road (the law above bites)');
+  const NOT_SEEN = [/^not shown by this run: an update by itself at a quiet time /, /^not shown by this run: a hold put back while the platform is already replacing a pod /, /^not shown by this run: a held pod deleted and made again .*; under a network policy, .*; an act tried as the service's own account after the close /];
+  const saysAll = (K) => NOT_SEEN.map((re) => K.summaryLines('').filter((l) => re.test(l)).length);
+  ok(saysAll(AK).join() === '1,1,1' && AK.NOT_SHOWN.length === 3, 'the report says what no run of the kit shows: an update by itself at a quiet time, a hold put back in mid-release, and the acts no step of it does', saysAll(AK));
+  const silent = amut('    ...NOT_SHOWN, `what cannot', '    `what cannot', 'the quiet road not named');
+  ok(saysAll(silent).join() === '0,0,0', 'RED (the summary before it): the report says nothing of them (the law above bites)', saysAll(silent));
+  const first = amut('    ...NOT_SHOWN, `what cannot', '    NOT_SHOWN[0], `what cannot', 'the quiet road alone');
+  ok(saysAll(first).join() === '1,0,0', 'RED: a report that names the quiet road alone leaves the acceptance day\'s own reads unsaid (the law above bites)', saysAll(first));
 }
 
 report();

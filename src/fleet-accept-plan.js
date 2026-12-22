@@ -326,8 +326,13 @@ function readGateOf(text, ns = null) {
 const EXPECTED_ROWS = Object.freeze([['open', '(a) a changed target reaching the pod'], ['watch', '(b) a press to the stop'], ['watch', '(c) a rebuild'], ['watch', 'the page said it was restarting BEFORE it stopped (a person\'s eyes)']]);
 const ALL_PASSED = 'every step has its section and every row passed';
 /** what NO run of this kit shows, whatever its rows say: its target's deadline is one day off and its end one day more (accept.mjs), and a
- *  pod's quiet road opens 48 hours after its first notice at the earliest (src/pod-update-model.js ROAD_FLOOR_MS) */
-const NOT_SHOWN = 'not shown by this run: an update by itself at a quiet time (its two days end before a pod\'s quiet road opens)';
+ *  pod's quiet road opens 48 hours after its first notice at the earliest (src/pod-update-model.js ROAD_FLOOR_MS). No step of
+ *  the kit does the acts of the other two lines (主开发 r15111): the owner's acceptance day, by hand */
+const NOT_SHOWN = Object.freeze([
+  'not shown by this run: an update by itself at a quiet time (its two days end before a pod\'s quiet road opens)',
+  'not shown by this run: a hold put back while the platform is already replacing a pod (what becomes of the pod that is stopping)',
+  'not shown by this run: a held pod deleted and made again (it must come back on the OLD template); under a network policy, the service reached from a user\'s pod and refused to a pod elsewhere; an act tried as the service\'s own account after the close (the close only reads the rule and its binding gone)',
+]);
 function summaryLines(text, own = null) {
   const rows = String(text || '').split('\n').filter((l) => /^\| (?!row \|)(?!---)/.test(l)).map((l) => l.split(' | ').map((x) => x.replace(/^\| |\s\|$/g, '')));
   const by = (v) => rows.filter((r) => r[1] === v).length, att = attentionOf([...countsIn(text), ...(own ? [{ commands: 1 }] : [])]);   // the «report» command itself
@@ -337,7 +342,7 @@ function summaryLines(text, own = null) {
   const named = [...missing.map((st) => `  NO SECTION · ${st}: never run, or interrupted before its section`), ...absent.map(([st, name]) => `  NO ROW · ${name}: its «${st}» section holds none (interrupted before it was written)`), ...notPassed.map((r) => `  ${String(r[1]).toUpperCase()} · ${r[0]}: ${r[2]}`)];
   return [head, ...named, `rows: ${rows.length} — ${by(AS_EXPECTED) + by(AS_TREE) + by('equal')} as expected or as the tree says · ${by(DIFFERS)} differ · ${by('measured')} measured`,
     `the owner's ATTENTION: ${att.commands} command(s), ${att.secondWords} second word(s), ${att.lines} line(s) to read, ${att.questions} question(s), ${att.presses} press(es) — ${att.minutes} min at the stated rates (a command ${RATES.commandMin} min, ${RATES.linesPerMin} lines a minute, a second word ${RATES.secondWordMin} min, a question ${RATES.questionMin} min, the press and the page ${RATES.pressMin} min)`,
-    NOT_SHOWN, `what cannot be taken off the owner: ${NOT_OFF.join('; ')}`];
+    ...NOT_SHOWN, `what cannot be taken off the owner: ${NOT_OFF.join('; ')}`];
 }
 
 module.exports = { KIT_VERSION, PRESETS_MOUNT, STEPS, AS_EXPECTED, AS_TREE, DIFFERS, NOT_READ, PASSING, passed, notTestWhy, pairOf, readGateOf, EXPECTED_ROWS, ALL_PASSED, NAME_LABEL, testBindingName, testBindingOf, testBindingRow, testBindingArgv, NOT_YET, notYetRows, CANI_HEADER, wordsOf, headerOf, readFirstArgv, staleCopy, readFirstRows,
