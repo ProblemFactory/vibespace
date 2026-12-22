@@ -24,7 +24,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { scratch, deadPort, anchored } from './scratch.mjs';
-import { socketPlaces } from './lib/keeper-record-ends.mjs';   // 主开发 r9818 (B-1279): every keeper of this suite on the run's own short socket folder
+import { socketPlaces, createHeld, endHeld, childrenOf, armSignalEnd } from './lib/keeper-record-ends.mjs';   // 主开发 r9818 (B-1279): every keeper of this suite on the run's own short socket folder; r15897: what it starts held and ended by identity
+import { endId, endChild, idOf } from './lib/ends-by-identity.mjs';
 import { mutantCopies, copiesCensus } from './mutant-copy.mjs';
 import { verdictOf, gateOf } from './lib/check.mjs';
 const require = createRequire(import.meta.url);
@@ -75,6 +76,8 @@ let mode = 'ok'; try { mode = fs.readFileSync(path.join(ST, 'chrome-mode'), 'utf
 try { mode = fs.readFileSync(path.join(ST, 'chrome-mode-' + udd.replace(/[^A-Za-z0-9]/g, '_')), 'utf8').trim(); } catch {} // one profile's own mode (the cdp_port_missing keeper leg)
 // B-7e49: its port is written 15 ms after it listens; a leg that reads the WAIT itself (② new: r.ms >= 100) sets chrome-delay (120 ms)
 let delay = 15; try { delay = Number(fs.readFileSync(path.join(ST, 'chrome-delay'), 'utf8').trim()) || delay; } catch {}
+// r15897: ITS OWN BIRTH, its number and its start, before anything else it does: the suite ends it by this and by nothing else
+fs.appendFileSync(path.join(ST, 'births.log'), JSON.stringify({ what: 'the fake Chrome of ' + path.basename(udd), dir: udd, ...(require(${JSON.stringify(path.join(REPO, 'src/proc-identity.js'))}).identityOf(process.pid) || { pid: process.pid }) }) + '\\n');
 fs.appendFileSync(path.join(ST, 'chrome.log'), JSON.stringify({ pid: process.pid, args, mode, DISPLAY: process.env.DISPLAY || null, XAUTHORITY: process.env.XAUTHORITY || null, TMPDIR: process.env.TMPDIR || null, TZ: process.env.TZ || null, LC_ALL: process.env.LC_ALL || null, LC_CTYPE: process.env.LC_CTYPE || null, LANG: process.env.LANG || null, ab: Object.keys(process.env).filter((k) => k.startsWith('AGENT_BROWSER_')) }) + '\\n');
 process.on('SIGTERM', () => process.exit(0));
 if (mode === 'exit') { console.error('ERROR: the profile appears to be in use by another Google Chrome process'); process.exit(21); }
@@ -97,6 +100,33 @@ fs.writeFileSync(path.join(LAUNCH_BIN, 'google-chrome'), ['#!/bin/bash', 'exec <
 const chromeLog = () => { try { return fs.readFileSync(path.join(STATE, 'chrome.log'), 'utf8').trim().split('\n').filter(Boolean).map((l) => JSON.parse(l)); } catch { return []; } };
 const setMode = (m) => fs.writeFileSync(path.join(STATE, 'chrome-mode'), m);
 const alive = (pid) => { try { process.kill(pid, 0); return true; } catch { return false; } };
+// ── WHAT THIS SUITE STARTS, AND ITS END (row B-a2fc, 主开发 r15897) ──────────────────────────────────────────────────────────────────
+// A green run (row 3812: 108 passed) left one fake Chrome running: a browser its keeper has SET ASIDE is ended by no Stop (the keeper's
+// own law), and the suite ended with its keepers. So each stand-in writes its own birth, pid AND start, into births.log (never cut short,
+// unlike chrome.log); at each scene's end, and at the suite's, what still stands is ended by that identity, with what runs under it
+// (scripts/lib/keeper-record-ends.mjs), and read again: ONE THAT STAYS IS A RED BY ITS NAME. Nothing by a pattern, nothing by a number
+const HELD = createHeld(), NO_START = [];
+const bornOf = (rec) => ({ pid: rec.pid, starttime: rec.starttime });
+const endRec = (rec) => endId(bornOf(rec), 'SIGKILL');   // a keeper's record carries its browser's start beside its number
+const births = () => { const f = path.join(STATE, 'births.log'); return fs.existsSync(f) ? fs.readFileSync(f, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)) : []; };
+const holdBorn = (scene, beside = null) => {   // beside = the folder of a browser another scene still runs: neither held nor ended here
+  for (const b of births()) {
+    if (beside !== null && b.dir === beside) continue;
+    if (b.starttime == null) { if (!NO_START.some((x) => x.pid === b.pid)) NO_START.push(b); continue; }
+    HELD.add(b, b.what, scene); HELD.addTree(b, b.what, scene);   // …and its children, read while it lives (the launcher's two cats)
+  }
+};
+const sameBorn = (a, b) => a.pid === b.pid && String(a.starttime) === String(b.starttime);
+const nameOf = (id) => `${id.kind}, pid ${id.pid} (${id.from})`;
+const sceneEnds = (scene, { beside = null, last = false } = {}) => {
+  holdBorn(scene, beside);
+  if (last) for (const c of childrenOf(process.pid)) HELD.add(idOf(c), 'a child of this suite that wrote no birth', scene);
+  const stood = HELD.standing(); endHeld(HELD); const left = HELD.standing();
+  if (stood.length) console.log(`  · ${scene}: still running at its end, ended there by its identity: ${stood.map(nameOf).join(' · ')}`);
+  ok(left.length === 0 && NO_START.length === 0, `r15897 the end of «${scene}»: nothing it started runs on (${HELD.named()} held so far, each by its pid and start)`, { left: left.map(nameOf), noStart: NO_START });
+};
+const endAll = () => { try { holdBorn('a run cut short'); } catch (e) { console.error(`  the births at the end: ${e && e.message}`); } endHeld(HELD); return { line: `${HELD.named()} held; running after the end: ${HELD.standing().map(nameOf).join(' · ') || 'none'}` }; };
+process.on('exit', endAll); armSignalEnd(endAll);   // a throw, a process.exit, a signal: the same end
 const baseEnv = { PATH: `${FAKE_BIN}:/usr/bin:/bin`, HOME: S, FAKE_STATE: STATE };
 ok(ATL.chromeExecutable(baseEnv) === path.join(FAKE_BIN, 'google-chrome') && ATL.chromeExecutable({ PATH: path.join(S, 'nobin') }) === null, 'the executable: google-chrome first on the keeper\'s PATH (never process.env\'s); none ⇒ null');
 const PD = path.join(S, 'profile-io'); fs.mkdirSync(PD, { recursive: true });
@@ -106,7 +136,7 @@ fs.writeFileSync(path.join(STATE, 'chrome-delay'), '120');   // this leg reads t
 let r = await ATL.spawnChrome({ exe: path.join(FAKE_BIN, 'google-chrome'), argv: ['--remote-debugging-port=0', `--user-data-dir=${PD}`], env: baseEnv, profileDir: PD, logFile: path.join(S, 'io.log') });
 ok(gateOf(r.ok) && r.port > 9 && r.wsPath === '/devtools/browser/fake-0001' && gateOf(alive(r.pid)) && r.ms >= 100, 'new: the spawn deletes the stale file, waits for the NEW one and answers its port (never the dead 9)', { ...r, child: undefined });
 fs.rmSync(path.join(STATE, 'chrome-delay'), { force: true });
-try { process.kill(r.pid, 'SIGTERM'); } catch { }
+endChild(r.child, 'SIGTERM');   // its own handle (the launcher hands the child): never a number
 setMode('stale');
 let t = Date.now();
 r = await ATL.spawnChrome({ exe: path.join(FAKE_BIN, 'google-chrome'), argv: [`--user-data-dir=${PD}`], env: baseEnv, profileDir: PD, logFile: path.join(S, 'io.log'), waitMs: 900 });
@@ -116,7 +146,7 @@ ok(!r.ok && r.code === 'cdp_port_missing' && gateOf(/stale one/.test(r.error)) &
 // file written fresh and backdated only after a stall ⇒ the launcher takes the dead port 9 — the box-zone red's own values
 setMode('stale-torn');
 r = await ATL.spawnChrome({ exe: path.join(FAKE_BIN, 'google-chrome'), argv: [`--user-data-dir=${PD}`], env: baseEnv, profileDir: PD, logFile: path.join(S, 'io.log'), waitMs: 900 });
-const tornPid = chromeLog().pop().pid; try { process.kill(tornPid, 'SIGKILL'); } catch { } await until(() => !alive(tornPid), 5000);   // B-7e49: its 1500 ms stall holds a SIGTERM until it ends; the launcher's answer is already read
+const tornPid = chromeLog().pop().pid; endChild(r.child, 'SIGKILL'); await until(() => !alive(tornPid), 5000);   // B-7e49: its 1500 ms stall holds a SIGTERM until it ends; the launcher's answer is already read
 ok(r.ok === true && r.port === 9 && r.wsPath === '/devtools/browser/dead-0001' && !alive(tornPid), 'CONTROL — the stale file written fresh and backdated after a stall (the fixture\'s old order): the launcher takes the dead port 9 — the leg above writes it whole and runs WITH a stall in that window', { ...r, child: undefined });
 setMode('never');
 r = await ATL.spawnChrome({ exe: path.join(FAKE_BIN, 'google-chrome'), argv: [`--user-data-dir=${PD}`], env: baseEnv, profileDir: PD, logFile: path.join(S, 'io.log'), waitMs: 600 });
@@ -125,6 +155,8 @@ ok(!r.ok && r.code === 'cdp_port_missing' && !/stale one/.test(r.error) && !aliv
 setMode('exit');
 r = await ATL.spawnChrome({ exe: path.join(FAKE_BIN, 'google-chrome'), argv: [`--user-data-dir=${PD}`], env: baseEnv, profileDir: PD, logFile: path.join(S, 'io.log'), waitMs: 3000 });
 ok(!r.ok && r.code === 'launch_failed' && gateOf(/exit code 21/.test(r.error)) && verdictOf(/in use by another Google Chrome/.test(r.error)), 'an early exit is said with its code and its last words (the log FILE, never a pipe) — launch_failed, never the deadline\'s cdp_port_missing: it was seen before the deadline', r);
+
+sceneEnds('② the port file');
 
 // B-fbbe (lane nl-mounts, 主开发 r7903 / r7934 — its fresh read's should: the attach road held by its EFFECT, not its spelling): the
 // Chrome the launcher starts gets a UTF-8 character type when the env it is handed names none, or C / POSIX (src/browser-verbs.js, the
@@ -148,6 +180,8 @@ ok(!r.ok && r.code === 'launch_failed' && gateOf(/exit code 21/.test(r.error)) &
   ok(red.ok && !red.LC_CTYPE && !red.LANG && !red.LC_ALL, 'RED (the launcher as released): the attach road\'s Chrome starts with no locale at all — the reported harm', red);
 }
 
+sceneEnds('B-fbbe the character type');
+
 const SOCKBASE = path.join(S, 's'); fs.mkdirSync(SOCKBASE, { recursive: true }); // production's base is /tmp (it exists)   // (③'s, the keeper's socket base)
 
 // ═══ ④ THE KEEPER ═══
@@ -167,11 +201,11 @@ fs.appendFileSync(path.join(ST, 'ab.log'), JSON.stringify({ argv, cdp, ns, sess,
 const sdir = path.join(root, 'fake-sessions', ns); const sfile = path.join(sdir, sess);
 const dstate = path.join(ST, 'driver-' + ns + '.json');
 const readD = () => { try { return JSON.parse(fs.readFileSync(dstate, 'utf8')); } catch { return null; } };
-const aliveP = (p) => { try { process.kill(p, 0); return true; } catch { return false; } };
-if (argv[0] === 'close' && argv[1] === '--all') { fs.rmSync(path.join(root, 'fake-sessions'), { recursive: true, force: true }); const d = readD(); if (!cdp && d && aliveP(d.pid)) { try { process.kill(d.pid, 'SIGKILL'); } catch {} } out({ success: true, data: { closed: 1 } }); process.exit(0); }
-if (argv[0] === 'session' && argv[1] === 'info') { const d = readD(); const act = !cdp && !!(d && aliveP(d.pid)); out({ success: true, data: { active: act, pid: act ? d.pid : null, socketDir: path.join(root, 'run'), version: '0.38.2' } }); process.exit(0); }
+const PI = require(${JSON.stringify(path.join(REPO, 'src/proc-identity.js'))}); const aliveD = (d) => PI.aliveIdentity(d) === true;   // r15897: the browser it started is known by its number AND its start, as its own state file wrote them
+if (argv[0] === 'close' && argv[1] === '--all') { fs.rmSync(path.join(root, 'fake-sessions'), { recursive: true, force: true }); const d = readD(); if (!cdp && d && aliveD(d)) PI.signalIdentity(d, 'SIGKILL'); out({ success: true, data: { closed: 1 } }); process.exit(0); }
+if (argv[0] === 'session' && argv[1] === 'info') { const d = readD(); const act = !cdp && !!(d && aliveD(d)); out({ success: true, data: { active: act, pid: act ? d.pid : null, socketDir: path.join(root, 'run'), version: '0.38.2' } }); process.exit(0); }
 if (argv[0] === 'get' && argv[1] === 'cdp-url') { out({ success: true, data: { cdpUrl: 'ws://127.0.0.1:9/devtools/browser/fake-driver' } }); process.exit(0); }
-if (!cdp && !E('AGENT_BROWSER_CDP') && argv[0] === 'open') { const c = spawn('sleep', ['600'], { detached: true, stdio: 'ignore' }); c.unref(); fs.writeFileSync(dstate, JSON.stringify({ pid: c.pid })); fs.appendFileSync(path.join(ST, 'launches.log'), JSON.stringify({ ns, pid: c.pid }) + '\\n'); out({ success: true, data: { url: 'about:blank' } }); process.exit(0); }
+if (!cdp && !E('AGENT_BROWSER_CDP') && argv[0] === 'open') { const c = spawn('sleep', ['600'], { detached: true, stdio: 'ignore' }); c.unref(); const id = PI.identityOf(c.pid) || { pid: c.pid }; fs.appendFileSync(path.join(ST, 'births.log'), JSON.stringify({ what: 'the fake driver browser of ' + ns, dir: ns, ...id }) + '\\n'); fs.writeFileSync(dstate, JSON.stringify(id)); fs.appendFileSync(path.join(ST, 'launches.log'), JSON.stringify({ ns, pid: c.pid }) + '\\n'); out({ success: true, data: { url: 'about:blank' } }); process.exit(0); }
 fs.mkdirSync(sdir, { recursive: true }); fs.writeFileSync(sfile, String(cdp || E('AGENT_BROWSER_CDP')));
 out({ success: true, data: { ok: true, tabs: [] } }); process.exit(0);
 `, { mode: 0o755 });
@@ -250,6 +284,7 @@ ok(sessionsUnder(recA.socketDir).length === 0 && sessionsUnder(path.join(SOCKBAS
   execFileSync(path.join(FAKE_BIN, 'agent-browser'), c.args, { env: c.env });
   ok(sessionsUnder(shared).length === 0, 'CONTROL: configs sharing one socket root ⇒ A\'s close --all ended B\'s session (the crossing the per-config root prevents)');
 }
+sceneEnds('④ start, calls, stop');
 // cdp_port_missing AT THE KEEPER (judged below, after the heal and the two driver-road legs): a Chrome that never writes
 // its port waits out the product's real 5 s PORT_WAIT_MS. Lane fast-debt-clear: it runs on its OWN keeper (its own data
 // dir, its own fake display keeper, its mode in its own profile's file), so the deadline elapses BESIDE the legs between
@@ -273,7 +308,7 @@ setMode('ok');
 let vB = await k.start(pB.id, { why: 'test' });
 const recB = k._reg().browsers[pB.id];
 ok(vB.state === 'ready' && recB.launch === 'attach' && recB.displaySession.id === 'da-fake-2', 'a second config starts on its own display session', recB.displaySession);
-process.kill(recB.pid, 'SIGKILL'); await until(() => !alive(recB.pid));
+endRec(recB); await until(() => !alive(recB.pid));
 await k.tick();
 await until(() => k._reg().browsers[pB.id].state === 'stopped' && dcalls.some((c) => c[0] === 'stop' && c[1] === 'da-fake-2'), 1000);
 const recB2 = k._reg().browsers[pB.id];
@@ -287,26 +322,27 @@ ok(recB2.state === 'stopped' && gateOf(/the browser exited/.test(recB2.lastError
   let held = null; try { held = await kh.attach({ profileId: pH.id, browserKey: 'bk-0000000e', by: 'agent' }); } catch (e) { held = { error: e && e.message }; }
   const holders = () => kh.leasesOn(pH.id).length;
   ok(gateOf(kh._reg().browsers[pH.id]) && kh._reg().browsers[pH.id].launch === 'attach' && holders() === 1, 'a conversation holds an attach browser (a lease)', held && held.error);
-  const pids = [kh._reg().browsers[pH.id].pid];
+  const born = [bornOf(kh._reg().browsers[pH.id])], lastPid = () => born[born.length - 1].pid;
   for (let i = 1; i <= 3; i++) {
-    process.kill(pids[pids.length - 1], 'SIGKILL'); await until(() => !alive(pids[pids.length - 1]), 2000);   // B-7e49: the death landed (the tick reads it by its pid), not a fixed 250 ms
+    endRec(born[born.length - 1]); await until(() => !alive(lastPid()), 2000);   // B-7e49: the death landed (the tick reads it by its pid), not a fixed 250 ms
     await kh.tick();
-    const back = await (async () => { for (let j = 0; j < 80; j++) { const r0 = kh._reg().browsers[pH.id]; if (r0 && r0.state === 'ready' && r0.pid !== pids[pids.length - 1] && alive(r0.pid)) return r0; await sleep(100); } return null; })();
+    const back = await (async () => { for (let j = 0; j < 80; j++) { const r0 = kh._reg().browsers[pH.id]; if (r0 && r0.state === 'ready' && r0.pid !== lastPid() && alive(r0.pid)) return r0; await sleep(100); } return null; })();
     ok(gateOf(back) && back.launch === 'attach', `heal ${i}: its Chrome killed under the lease ⇒ the tick starts it again on the attach road (a new Chrome pid ${back && back.pid}, a new display session ${back && back.displaySession && back.displaySession.id})`);
     if (!back) break;
-    pids.push(back.pid);
+    born.push(bornOf(back));
   }
-  process.kill(pids[pids.length - 1], 'SIGKILL'); await until(() => !alive(pids[pids.length - 1]), 2000);
+  endRec(born[born.length - 1]); await until(() => !alive(lastPid()), 2000);
   await kh.tick(); await until(() => { const r0 = kh._reg().browsers[pH.id]; return r0 && r0.state === 'stopped' && /closed 3 times in 10 min/.test(r0.lastError || ''); }, 2000);   // B-7e49: the budget's own words, or the leg below is red
   const last = kh._reg().browsers[pH.id];
   ok(last.state === 'stopped' && verdictOf(/closed 3 times in 10 min, so it is not started again by itself; the next command starts it/.test(last.lastError || '')), 'the 4th closure inside the window: NOT started again (the budget), said on the record', last.lastError);
   const pU = kh.createProfile({ label: 'Unheld' }, { owner: { kind: 'instance', id: null } });
   await kh.start(pU.id, { why: 'test' });
-  const pidU = kh._reg().browsers[pU.id].pid;
-  process.kill(pidU, 'SIGKILL'); await until(() => !alive(pidU), 2000); await kh.tick(); await sleep(400);   // (the 400 ms stays: «no heal» is a window nothing may start in)
+  const bornU = bornOf(kh._reg().browsers[pU.id]);
+  endRec(bornU); await until(() => !alive(bornU.pid), 2000); await kh.tick(); await sleep(400);   // (the 400 ms stays: «no heal» is a window nothing may start in)
   ok(kh._reg().browsers[pU.id].state === 'stopped' && !kh._reg().browsers[pU.id].displaySession === false && !dlive.has(kh._reg().browsers[pU.id].displaySession.id), 'nobody holds it ⇒ no heal (stopped, its display gone; the next command starts it)');
   await kh.stop(pH.id, { why: 'user' }).catch(() => { });
 }
+sceneEnds('④ the own exit, the heal', { beside: pE.dir });   // the mute keeper's Chrome runs beside these scenes: its own end is below
 // lane engine-plugin: a profile on a browser ENGINE takes the ATTACH road too — the engine's program is the one spawned, its own
 // arguments go IN through the argv builder (the same census), the record says the engine + its version
 {
@@ -536,6 +572,8 @@ ok(recB2.state === 'stopped' && gateOf(/the browser exited/.test(recB2.lastError
   await kf.stop(pF.id, { why: 'user' });
 }
 
+sceneEnds('the engine block', { beside: pE.dir });
+
 // ═══ ⑦ LANE BROWSER-DISPLAY-HOLDERS (the owner 2026-10-25): ONE NOTION OF HELD — a person's stop is a fact, never a crash ═══
 console.log('— ⑦ lane browser-display-holders: the display record carries its holders; a person\'s stop is never healed, its holders told once');
 {
@@ -562,7 +600,7 @@ console.log('— ⑦ lane browser-display-holders: the display record carries it
     const sv = hooks.stop.length ? hooks.stop[0]({ profileId: pP.id, displayId: ds0, by: 'user' }) : null;
     const stamped = { rec: ku._reg().browsers[pP.id].userStopped || null, view: ku.displayHoldersOf(pP.id, ds0) };
     DU.live.delete(ds0); // the desktop keeper tears the display down…
-    process.kill(r0.pid, 'SIGKILL'); await until(() => !alive(r0.pid)); // …and Chrome dies with its X
+    endRec(r0); await until(() => !alive(r0.pid)); // …and Chrome dies with its X
     const t0 = Date.now();
     await ku.tick(); await until(() => { const r = ku._reg().browsers[pP.id]; return r && r !== r0 && r.state === 'ready'; }, settleMs); await ku.tick();
     const after = ku._reg().browsers[pP.id];
@@ -599,6 +637,7 @@ console.log('— ⑦ lane browser-display-holders: the display record carries it
   const mpw = fs.readFileSync(path.join(REPO, 'src/server/mounts-plugins-wiring.js'), 'utf8');
   ok(gateOf(/if \(!ev \|\| ev\.kind !== 'browser-user-stopped' \|\| !Array\.isArray\(ev\.holders\)\) return null;/.test(mpw)) && verdictOf(/st\.dropNotices\(key, \(x\) => x && x\.kind === 'browser-profile' && x\.event === 'user-stopped' && x\.profileId === ev\.profileId\); st\.pushNotice\(key, n\);/.test(mpw)), 'WIRING PIN: the browser-user-stopped event pushes ONE browser-profile notice per live holding conversation (the earlier one of the same profile withdrawn)');
 }
+sceneEnds('⑦ the display holders', { beside: pE.dir });
 // THE DRIVER ROAD: no xpra on the machine ⇒ today's launch, said on the record
 fakeXpra = false;
 const pC = k.createProfile({ label: 'Plain' }, { owner: { kind: 'instance', id: null } });
@@ -616,12 +655,14 @@ const recD = k._reg().browsers[pD.id];
 ok(vD.state === 'ready' && recD.launch === 'driver' && gateOf(/its display session did not come up \(xpra exited \(code 1\)\)/.test(recD.launchWhy)) && verdictOf(dcalls.some((c) => c[0] === 'stop' && c[1] === 'da-fail')), 'a display session that failed ⇒ stopped, the driver road runs, the record says why', recD.launchWhy);
 await k.stop(pD.id, { why: 'user' });
 fakeDisplayFail = false;
+sceneEnds('the driver road', { beside: pE.dir });
 // cdp_port_missing AT THE KEEPER (started before Chrome's own exit, on its own keeper): a Chrome that never writes its port
 // ⇒ refused by name, nothing left running
 const err = await muteRun;
 const muteChrome = chromeLog().find((l) => l.mode === 'never' && l.args.includes(`--user-data-dir=${pE.dir}`)) || {}; await until(() => !alive(muteChrome.pid));
 const recE = kM._reg().browsers[pE.id];
 ok(gateOf(err) && err.code === 'cdp_port_missing' && recE.state === 'failed' && gateOf(Number.isInteger(muteChrome.pid)) && !alive(muteChrome.pid) && Date.now() - tE >= AT.PORT_WAIT_MS && !DM.live.has(recE.displaySession && recE.displaySession.id), 'a Chrome that writes no port in 5 s ⇒ cdp_port_missing by name, the record failed, the Chrome ended, its display stopped', { code: err && err.code, state: recE.state });
+sceneEnds('the port that never came');
 // THE BOOT: a new keeper on the same data adopts a live attach record by Chrome's identity + its CDP answer
 setMode('ok');
 vA = await k.start(pA.id, { why: 'test' });
@@ -637,6 +678,8 @@ await k2.tick();
 await sleep(50);
 ok(!dlive.has('da-orphan') && gateOf(dcalls.some((c) => c[0] === 'stop' && c[1] === 'da-orphan')) && verdictOf(dlive.has(recA2.displaySession.id)), 'the tick stops a display session whose browser record is not live (and keeps the one a live record names)');
 await k2.stop(pA.id, { why: 'user' });
+
+sceneEnds('the boot, the reconcile');
 
 console.log('— B-8b87: the attach road carries the WebRTC policy beside a profile\'s proxy');
 setMode('ok');
@@ -663,6 +706,8 @@ setMode('ok');
   ok(gateOf(aU.args.some((a) => /^--proxy-server=/.test(a))) && !aU.args.includes(UDP), 'RED: an attach road that pushes the switch alone — the policy is missing (the leg above goes red on it)', aU.args.filter((a) => /proxy|webrtc/.test(a)));
   kU.shutdown?.(); kP2.shutdown?.();
 }
+
+sceneEnds('B-8b87 the policy beside a proxy');
 
 // B-9584 U2b (round wyx4vuerd 5 / 6): THE ATTACH ROAD WITH A PROFILE'S OWN LANGUAGE AND ZONE — its two switches in Chrome's argv
 // (before the keeper's mark), its TZ in the spawn env; a hostile stored value judged again at use reaches neither; an untouched
@@ -833,6 +878,8 @@ console.log('— B-9584 U2b: the attach road with a profile\'s own language and 
   for (const c of copiesCensus(MUTE.files, MUTE.dir, REPO, { label: 'B-9584 attach controls: ' })) ok(verdictOf(c.pass), c.name, c.detail);
 }
 
+sceneEnds('B-9584 U2b the language and the zone');
+
 // ═══ 主开发 r10448 (b): THE UPDATE SCENE IN A PERSON's OWN ORDER — THE ATTACH ROAD. Start, use, restart, use under THE RELEASE itself (its own
 // tree, read from git into this run's scratch — 2.369.436's, 7a58503bd, an ancestor of this unit: the hotfixes .437 and .438 change none of
 // the 120 files the release's keeper loads, so it IS the keeper a person on .438 runs; its keeper launches the Chrome on its own display and writes the record, the output
@@ -873,6 +920,7 @@ console.log('— r10448 (b): the update scene on the attach road (start, use, re
       const pU = kR.createProfile({ label: `Upd ${tag}` }, { owner: { kind: 'instance', id: null } });
       await kR.start(pU.id, { why: 'test' });                     // 1. START, under the release
       const r1 = { ...(kR._reg().browsers[pU.id] || {}) };
+      holdBorn(`the update scene ${tag}`);                         // r15897: held while it lives, with what runs under it (the launcher's two cats)
       try { await kR.start(pU.id, { why: 'test' }); } catch { }    // 2. USE
       kR.shutdown?.(); relFlush();
       kR = mkU(RK, RF); await kR.boot();                           // 3. RESTART, under the release: it adopts its Chrome
@@ -888,6 +936,10 @@ console.log('— r10448 (b): the update scene on the attach road (start, use, re
       const out = { release: { launch: r1.launch || null, stamp: r1.hub || null, samePid: !!r1.pid && r3.pid === r1.pid, state3: r3.state || null }, state: rN.state || null, stamped: !!rN.hub && rN.hub === kN.hubMark().id, held: !!rN.held, listed: kN.unprovenBrowsers().length,
         said: journal.slice(j0).filter((l) => /set aside|could not prove|the start's scan/.test(l)).length, alive: !!(r1.pid && alive(r1.pid)), why: rN.held ? String(rN.held.why || '') : null, ownOutput: outPipe, hadLog };
       try { await kN.stop(pU.id, { why: 'user' }); } catch { } kN.shutdown?.();
+      // r15897: read after the Stop that a person presses, then the scene's own end. A browser set aside is still running here
+      out.runsAfterStop = HELD.standing().some((x) => sameBorn(x, bornOf(r1)));
+      sceneEnds(`the update scene ${tag}`);
+      out.runsAfterEnd = HELD.standing().some((x) => sameBorn(x, bornOf(r1)));
       return out;
     };
     const UA = await updScene(K, 'a');
@@ -908,12 +960,16 @@ console.log('— r10448 (b): the update scene on the attach road (start, use, re
     const noRead = MUU.load('src/server/browser-keeper.js', anchored(ksU, "    if (!readingPaths && Object.values(reg.browsers).some((r) => r && r.foreign === 'path')) pathsReady = readPaths().catch(() => { });", "    /* RED: the off-loop read never made */", 'the path reads'), 'upd-noread');
     const UAr = await updScene(noRead, 'a-red');
     ok(!UAr.stamped, 'RED (the open file never read off the loop) — the release\'s Chrome is never proven this hub\'s at the update; the attach update leg is red on it', UAr);
+    // 主开发 r15897, THE CONTROL OF THE END: this is what row 3812 left on its machine
+    ok(UB.held && UB.runsAfterStop && !UB.runsAfterEnd && !UA.runsAfterStop && !UC.runsAfterStop, 'r15897 CONTROL: the browser set aside (scene b) runs on after its keeper\'s Stop, read by its pid and start, and the scene\'s own end takes it; the two proven ones (a, c) were gone at their Stop', { a: UA.runsAfterStop, c: UC.runsAfterStop, b: UB.runsAfterStop, bAfterEnd: UB.runsAfterEnd });
+    console.log(`  · r15897 running after the keeper's Stop, by pid and start: ${Object.entries({ a: UA, c: UC, b: UB, 'a-red': UAr }).map(([k, u]) => `scene ${k} ${u.runsAfterStop ? 'yes' : 'no'}`).join(' · ')}`);
     for (const c of copiesCensus(MUU.files, MUU.dir, REPO, { label: 'r10448 attach update controls: ' })) ok(verdictOf(c.pass), c.name, c.detail);
     console.log(`  · the release keeper's whole-table reads in the attach update scene, each fenced to this run (主开发 r10773 R6): ${Object.entries(updReads).map(([k, v]) => `${k} ${v}`).join(' · ')}`);
     ok(Object.keys(updReads).length === 4 && Object.values(updReads).every((v) => Number.isInteger(v) && v >= 0), '主开发 r11005 R6, ASSERTED: the release keeper\'s four whole-table reads (markedBrowsers, daemonRows, readChildPids, sessionIndex) are each fenced on its own modules and counted — the fence reached, its counts printed above', updReads);
   }
 }
 
+sceneEnds('the whole suite', { last: true });   // …and any child of this very process that wrote no birth
 fs.rmSync(S, { recursive: true, force: true });
 console.log(`\n${fail ? '✗' : '✓'} test-browser-keeper-launch: ${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

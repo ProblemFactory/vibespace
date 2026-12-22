@@ -158,11 +158,11 @@ fs.appendFileSync(path.join(ST, 'ab.log'), JSON.stringify({ argv, cdp, ns, sess,
 const sdir = path.join(root, 'fake-sessions', ns); const sfile = path.join(sdir, sess);
 const dstate = path.join(ST, 'driver-' + ns + '.json');
 const readD = () => { try { return JSON.parse(fs.readFileSync(dstate, 'utf8')); } catch { return null; } };
-const aliveP = (p) => { try { process.kill(p, 0); return true; } catch { return false; } };
-if (argv[0] === 'close' && argv[1] === '--all') { fs.rmSync(path.join(root, 'fake-sessions'), { recursive: true, force: true }); const d = readD(); if (!cdp && d && aliveP(d.pid)) { try { process.kill(d.pid, 'SIGKILL'); } catch {} } out({ success: true, data: { closed: 1 } }); process.exit(0); }
-if (argv[0] === 'session' && argv[1] === 'info') { const d = readD(); const act = !cdp && !!(d && aliveP(d.pid)); out({ success: true, data: { active: act, pid: act ? d.pid : null, socketDir: path.join(root, 'run'), version: '0.38.2' } }); process.exit(0); }
+const PI = require(${JSON.stringify(path.join(REPO, 'src/proc-identity.js'))}); const aliveD = (d) => PI.aliveIdentity(d) === true;   // r15897: the browser it started is known by its number AND its start, as its own state file wrote them
+if (argv[0] === 'close' && argv[1] === '--all') { fs.rmSync(path.join(root, 'fake-sessions'), { recursive: true, force: true }); const d = readD(); if (!cdp && d && aliveD(d)) PI.signalIdentity(d, 'SIGKILL'); out({ success: true, data: { closed: 1 } }); process.exit(0); }
+if (argv[0] === 'session' && argv[1] === 'info') { const d = readD(); const act = !cdp && !!(d && aliveD(d)); out({ success: true, data: { active: act, pid: act ? d.pid : null, socketDir: path.join(root, 'run'), version: '0.38.2' } }); process.exit(0); }
 if (argv[0] === 'get' && argv[1] === 'cdp-url') { out({ success: true, data: { cdpUrl: 'ws://127.0.0.1:9/devtools/browser/fake-driver' } }); process.exit(0); }
-if (!cdp && !E('AGENT_BROWSER_CDP') && argv[0] === 'open') { const c = spawn('sleep', ['600'], { detached: true, stdio: 'ignore' }); c.unref(); fs.writeFileSync(dstate, JSON.stringify({ pid: c.pid })); fs.appendFileSync(path.join(ST, 'launches.log'), JSON.stringify({ ns, pid: c.pid }) + '\\n'); out({ success: true, data: { url: 'about:blank' } }); process.exit(0); }
+if (!cdp && !E('AGENT_BROWSER_CDP') && argv[0] === 'open') { const c = spawn('sleep', ['600'], { detached: true, stdio: 'ignore' }); c.unref(); const id = PI.identityOf(c.pid) || { pid: c.pid }; fs.appendFileSync(path.join(ST, 'births.log'), JSON.stringify({ what: 'the fake driver browser of ' + ns, dir: ns, ...id }) + '\\n'); fs.writeFileSync(dstate, JSON.stringify(id)); fs.appendFileSync(path.join(ST, 'launches.log'), JSON.stringify({ ns, pid: c.pid }) + '\\n'); out({ success: true, data: { url: 'about:blank' } }); process.exit(0); }
 fs.mkdirSync(sdir, { recursive: true }); fs.writeFileSync(sfile, String(cdp || E('AGENT_BROWSER_CDP')));
 out({ success: true, data: { ok: true, tabs: [] } }); process.exit(0);
 `, { mode: 0o755 });
