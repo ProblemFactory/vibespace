@@ -608,15 +608,15 @@ class MountManager {
 
   async _installRcloneWork({ pin }) {
     const os = pin.osOf(process.platform === 'darwin'), arch = pin.hubArch(process.arch);
+    const binDir = path.join(this.dataDir, 'bin'), there = await fs.promises.readdir(binDir).catch(() => []);
+    const kept = there.includes('rclone') ? 'the old copy is kept' : 'it was not installed';   // how every refusal below ends (a first install keeps nothing)
     // r10398 (2): a kind with no row is refused by name, nothing fetched (it used to take the amd64 zip and rename it over a working copy)
-    if (!arch) throw new Error(`this machine's kind «${process.arch}» has no download of the pinned program — nothing fetched, the old copy is kept`);
+    if (!arch) throw new Error(`this machine's kind «${process.arch}» has no download of the pinned program — nothing fetched, ${kept}`);
     const ver = pin.VERSION, file = pin.zipName(os, arch), want = pin.sumOf(file);
-    if (!want) throw new Error(`no published digest is carried for ${file} — not installed, the old copy is kept`);
-    const binDir = path.join(this.dataDir, 'bin');
+    if (!want) throw new Error(`no published digest is carried for ${file} — nothing fetched, ${kept}`);
     await fs.promises.mkdir(binDir, { recursive: true });
     // r10398 (4): a dead install's fresh folders (a kill between their making and the finally below) are swept here — only those older
     // than the pin's STALE_STAGE_MS: no live install's folder is that old (the fetch is bounded at 120 s, the unpack at 30 s, the ask at 60 s)
-    const there = await fs.promises.readdir(binDir).catch(() => []);
     for (const d of there) {
       if (!d.startsWith('.rclone-new-')) continue;
       const st = await fs.promises.stat(path.join(binDir, d)).catch(() => null);
@@ -635,7 +635,7 @@ class MountManager {
         const h = crypto.createHash('sha256');
         fs.createReadStream(zipPath).on('error', reject).on('data', (d) => h.update(d)).on('end', () => resolve(h.digest('hex')));
       });
-      if (got !== want) throw new Error(`the download of ${file} did not match the vendor's published digest — the old copy is kept`);
+      if (got !== want) throw new Error(`the download of ${file} did not match the vendor's published digest — ${kept}`);
       await new Promise((resolve, reject) => {
         execFile('unzip', ['-oj', zipPath, pin.zipEntry(os, arch), '-d', stage], { timeout: 30000 }, (err, _o, stderr) =>
           err ? reject(new Error('unzip failed: ' + (stderr || err.message).slice(0, 200))) : resolve());
@@ -644,7 +644,7 @@ class MountManager {
       const fh = await fs.promises.open(path.join(stage, 'rclone'), 'r');   // ITS DATA synced before it takes the name (that file only, never the machine)
       try { await fh.sync(); } finally { await fh.close(); }
       const not = await this._stagedNot(path.join(stage, 'rclone'), ver, pin.STAGE_ASK_MS);   // 主开发 r15229 (2): a program that does not run here never takes the place of one that does
-      if (not) throw new Error(`${not} — ${there.includes('rclone') ? 'the old copy is kept' : 'it was not installed'}`);
+      if (not) throw new Error(`${not} — ${kept}`);
       await fs.promises.rename(path.join(stage, 'rclone'), path.join(binDir, 'rclone'));   // THE SWAP: one rename, never a write into the program
     } finally {
       await fs.promises.rm(stage, { recursive: true, force: true }).catch(() => {});

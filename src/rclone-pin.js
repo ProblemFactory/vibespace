@@ -46,7 +46,7 @@ const sumOf = (name) => (Object.prototype.hasOwnProperty.call(SUMS, name) ? SUMS
 const MISMATCH_EXIT = 117;   // the download did not match the digest (the old copy kept)
 const NO_TOOL_EXIT = 118;   // r10398 (3): no tool to compute a SHA-256 (sha256sum, shasum, python3) — its own words, nothing fetched
 const NEED_UNZIP_EXIT = 119;   // no unzip, busybox or python3 to unpack with
-const NO_RUN_EXIT = 120;   // r15229 (2): the new program did not answer its version in its fresh folder (nothing moved)
+const NO_RUN_EXIT = 120;   // r15229 (2): the new program did not answer as the pin in its fresh folder (nothing moved)
 // r10520 (3): the machine's fetch is BOUNDED under the sweep's age (STALE_STAGE_MIN below), so no live install's fresh folder is ever
 // old enough to be swept; the unpack after it is short
 const MACHINE_FETCH_MAX_S = 300;
@@ -60,34 +60,38 @@ const STALE_STAGE_MIN = 10, STALE_STAGE_MS = STALE_STAGE_MIN * 60e3;
  *  check the zip's digest (sha256sum, else shasum -a 256, else python3), unpack INTO THAT FOLDER (unzip, else busybox, else python3 —
  *  never into the program's own file), its DATA synced (src/install-slot.js sync_file: that file's, never the machine's), then ONE rename (mv -f within one folder); the fresh folder is removed on every way out. `want`
  *  is the digest (64 hex); a mismatch exits MISMATCH_EXIT with its words on stderr and nothing moved; so does a new program that does not
- *  answer its version in the fresh folder (NO_RUN_EXIT). Prints OK when it answers in its place too. 主开发 r10398 (3)(4): a machine with no tool to compute the digest is refused by its OWN words and exit
+ *  answer as the pin in the fresh folder (NO_RUN_EXIT: it does not run, says another version, or, where the machine has `timeout`, does not
+ *  answer within `askMs`). Each refusal ends as the hub's own does (K): the old copy is kept, or, at a first install, nothing was installed.
+ *  Prints OK when it answers in its place too. 主开发 r10398 (3)(4): a machine with no tool to compute the digest is refused by its OWN words and exit
  *  (NO_TOOL_EXIT) before anything is fetched; a dead install's fresh folders older than STALE_STAGE_MIN minutes are swept first. */
-function machineInstallScript({ home, url, want }) {
+function machineInstallScript({ home, url, want, askMs = STAGE_ASK_MS }) {
   if (!/^[0-9a-f]{64}$/.test(String(want || ''))) throw new Error('machineInstallScript: no digest — refused');
-  const bin = `${home}/.vibespace/bin`, dst = `${bin}/rclone`;
-  return `${SYNC_FILE}; set -e; `
-    + `if ! command -v sha256sum >/dev/null 2>&1 && ! command -v shasum >/dev/null 2>&1 && ! command -v python3 >/dev/null 2>&1; then echo "no tool on this machine to check the download's SHA-256 (sha256sum, shasum or python3) — nothing fetched, the old copy is kept" >&2; exit ${NO_TOOL_EXIT}; fi; `
+  const bin = `${home}/.vibespace/bin`, dst = `${bin}/rclone`, askS = Math.max(1, Math.round(askMs / 1000));
+  return `${SYNC_FILE}; set -e; K="it was not installed"; if [ -e "${dst}" ]; then K="the old copy is kept"; fi; `
+    + `if ! command -v sha256sum >/dev/null 2>&1 && ! command -v shasum >/dev/null 2>&1 && ! command -v python3 >/dev/null 2>&1; then echo "no tool on this machine to check the download's SHA-256 (sha256sum, shasum or python3) — nothing fetched, $K" >&2; exit ${NO_TOOL_EXIT}; fi; `
     + `mkdir -p "${bin}"; find "${bin}" -maxdepth 1 -type d -name '.rclone-new-*' -mmin +${STALE_STAGE_MIN} -exec rm -rf {} + 2>/dev/null || true; `
     + `T=$(mktemp -d "${bin}/.rclone-new-XXXXXX"); trap 'rm -rf "$T"' EXIT; cd "$T"; `
     + `curl -fsSL --max-time ${MACHINE_FETCH_MAX_S} -o r.zip '${url}'; `
     + `H=$( (sha256sum r.zip 2>/dev/null || shasum -a 256 r.zip 2>/dev/null || python3 -c "import hashlib;print(hashlib.sha256(open('r.zip','rb').read()).hexdigest())") | cut -d' ' -f1); `
-    + `if [ -z "$H" ]; then echo "the download's SHA-256 could not be computed on this machine — nothing installed, the old copy is kept" >&2; exit ${NO_TOOL_EXIT}; fi; `
-    + `if [ "$H" != '${want}' ]; then echo "the download did not match the vendor's published digest (got $H) — the old copy is kept" >&2; exit ${MISMATCH_EXIT}; fi; `
+    + `if [ -z "$H" ]; then echo "the download's SHA-256 could not be computed on this machine — $K" >&2; exit ${NO_TOOL_EXIT}; fi; `
+    + `if [ "$H" != '${want}' ]; then echo "the download did not match the vendor's published digest (got $H) — $K" >&2; exit ${MISMATCH_EXIT}; fi; `
     + `mkdir -p x; `
     + `if command -v unzip >/dev/null 2>&1; then unzip -oj r.zip 'rclone-*/rclone' -d x >/dev/null; `
     + `elif command -v busybox >/dev/null 2>&1 && busybox unzip -h >/dev/null 2>&1; then busybox unzip -o r.zip -d u >/dev/null && cp u/rclone-*/rclone x/rclone; `
     + `elif command -v python3 >/dev/null 2>&1; then python3 -c "import zipfile,glob,shutil; zipfile.ZipFile('r.zip').extractall('u'); shutil.copy(glob.glob('u/rclone-*/rclone')[0],'x/rclone')"; `
     + `else echo 'need unzip (or busybox/python3) on this machine — e.g. apt install unzip' >&2; exit ${NEED_UNZIP_EXIT}; fi; `
     + `chmod 755 x/rclone; sync_file x/rclone; `
-    + `if ! x/rclone version >/dev/null 2>&1; then echo "the new program does not run on this machine — it was not put in place, the old copy is kept" >&2; exit ${NO_RUN_EXIT}; fi; `
-    + `mv -f x/rclone "${dst}"; "${dst}" version >/dev/null 2>&1 && echo OK`;
+    // the bound of the question, where the machine has a tool for one: `timeout`, asked whether it takes this form (an old busybox has another)
+    + `B=; for W in "timeout -k 5" timeout; do if $W 5 true >/dev/null 2>&1; then B="$W ${askS}"; break; fi; done; `
+    + `R=0; $B x/rclone version >said 2>/dev/null || R=$?; P=; V=; read -r P V W <said || true; N=; case "$R" in 0) [ "$P $V" = "rclone ${VERSION}" ] || N="does not say it is ${VERSION}";; 124|137|143) N="does not run on this machine"; [ -z "$B" ] || N="did not answer within ${askS} seconds";; *) N="does not run on this machine";; esac; if [ -n "$N" ]; then echo "the new program $N — $K" >&2; exit ${NO_RUN_EXIT}; fi; `
+    + `mv -f x/rclone "${dst}"; $B "${dst}" version >/dev/null 2>&1 && echo OK`;
 }
 
 /** The script's OWN last word on a machine (its exit number AND its own sentence: a tool's exit that shares a number is not) → that sentence,
  *  plain, or null. It is final: the same machine asked again by another road answers the same. */
 const MACHINE_VERDICTS = Object.freeze([[MISMATCH_EXIT, /the download did not match the vendor's published digest[^\n]*/],
   [NO_TOOL_EXIT, /no tool on this machine to check the download's SHA-256[^\n]*|the download's SHA-256 could not be computed[^\n]*/],
-  [NO_RUN_EXIT, /the new program does not run on this machine[^\n]*/]]);
+  [NO_RUN_EXIT, /the new program (?:does not run on this machine|did not answer within|does not say it is)[^\n]*/]]);
 function machineVerdict(code, said) {
   const row = MACHINE_VERDICTS.find(([n]) => n === code), m = row && row[1].exec(String(said || ''));
   return m ? m[0].trim().slice(0, 200) : null;
