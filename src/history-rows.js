@@ -96,7 +96,7 @@ class HistoryRows {
   _put(i, at, { own, bytes, led }, card, line, owed) {
     this.idAt[i] = at; this.idLen[i] = bytes; this.idHash[i] = hashOf(own);
     this.lines[i] = Number.isInteger(line) && line >= 0 && line <= 0x7fffffff ? line : -1;
-    this.roles[i] = Math.max(0, ROLES.indexOf(card.role));
+    this.roles[i] = ROLES.indexOf(card.role);   // known: `stage` and `settle` ask first
     this.marks[i] = card.rewound ? markOf(card.rewound) : 0;
     let f = led ? LED : 0, side = null;
     if (isText(card.uuid)) {
@@ -117,10 +117,11 @@ class HistoryRows {
 
   /** A card that is about to leave → its row, behind the last one: nobody reads it before `commit`. `line` = its line in the file as the
    *  caller knows it (a card drawn live carries none), or null. `owed` = the card itself is kept beside the list, in this place.
-   *  → false: this card cannot be held as a row (no id, or one that does not come back the same; one that says it is afloat): it stays. */
+   *  → false: this card cannot be held as a row (no id, or one that does not come back the same; one that says it is afloat; a role the table
+   *  does not know): it stays. */
   stage(card, line = null, { owed = false } = {}) {
     const id = this._idOf(card);
-    if (!id || card.afloat) return false;
+    if (!id || card.afloat || !ROLES.includes(card.role)) return false;
     if (this.written === this.cap) this._grow(Math.ceil(this.cap * 1.25));
     this._put(this.written, this._write(id), id, card, line, owed);
     this.written++;
@@ -148,7 +149,7 @@ class HistoryRows {
    *  id come late). `line` = what the caller knows now; null: the card's own, else the row's. Never while staged rows wait */
   settle(i, card, line = null) {
     const id = this._idOf(card);
-    if (this.written !== this.n || !id || !(i >= 0 && i < this.n) || !(this.flags[i] & OWED)) return false;
+    if (this.written !== this.n || !id || !ROLES.includes(card.role) || !(i >= 0 && i < this.n) || !(this.flags[i] & OWED)) return false;
     const at = this.idOf(i) === card.id ? this.idAt[i] : this._write(id), had = this.marks[i], known = this.lines[i];
     this.side.delete(this.idAt[i]);
     this._put(i, at, id, card, Number.isInteger(line) ? line : Number.isInteger(card.srcLine) ? card.srcLine : known, false);

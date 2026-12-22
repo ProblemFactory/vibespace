@@ -37,7 +37,9 @@ function ofNoRecord(m) {
  *  the person's message the rewind went back to — it, the earlier members of its batch, and everything after go;
  *  else `leafUuid` = the last message KEPT (everything after it; null = nothing kept) — what VibeSpace drew right behind
  *  that one stood before the message taken back and stands on, as on the first road. `placed: false` = an anchor this
- *  view does not hold (mark nothing, say it); `already: true` = this rewind is cut already (its twin record). */
+ *  view does not hold (mark nothing, say it); `already: true` = this rewind is cut already (its twin record).
+ *  ITS TWIN: `cutOver` in src/history-rows.js, the same cut over cards that left the list — a rule changed here is changed there
+ *  (test-history-rows judges the two against each other). */
 function cutOf(messages, { targetUuid = null, leafUuid = undefined, untilId = null } = {}) {
   const list = Array.isArray(messages) ? messages : [];
   const notice = (m) => !!m && m.noticeKind === 'rewound';     // a rewind's own notice: never taken back, never an anchor

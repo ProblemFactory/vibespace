@@ -6,15 +6,15 @@
 // vendor call, no child of its own but `git ls-files`.
 //   §1 THE TWIN: the same cut asked of the whole list and of rows + owed cards + list, at several floors, over some thousand made-up
 //      cuts: the same cards taken back, the same numbers, the same marks, the same first record; a card owed is asked itself, never its older
-//      row. RED: five copies of the module, each less by one fact
+//      row. RED: copies of the module, each less by one fact
 //   §2 WHAT A REWIND READS OF A CARD is what a row holds: read off the tree's own readers by a spy, never a list kept here; the plan
 //      (src/rewind-door.js) over rows says what it says over the cards, but for the words
 //   §3 THE MARK STAYS WITH THE ROW: an older page that ends before the rewind's own record draws the message unmarked; the row gives the
 //      mark back, whichever came first, the rewind or the leaving; a message the hub drew itself, which the file has under another id and
 //      another uuid, gets it by where it stands; some thousand made-up pages against what the file itself says: never a wrong mark, never a
-//      missing one unsaid. RED: rows that lose the mark, a page read by names alone, five copies less by one rule
+//      missing one unsaid. RED: rows that lose the mark, a page read by names alone, copies less by one rule
 //   §4 a card owed stands in its row's place and answers for it, may go from it, and is written anew into it; the file's line at a position
-//   §5 what cannot be held is refused; staged rows are nobody's until they are shown; every id comes back as it was, never by a hash alone
+//   §5 what cannot be held is refused, a role the table does not know among it; staged rows are nobody's until they are shown; every id comes back as it was, never by a hash alone
 //   §6 75 000 ROWS: the longest turn of the loop, stated and held; the bytes a row costs. CONTROL: a step that stands still is over it
 //   §7 nothing of the product loads the file yet
 import './scratch.mjs';   // FIRST (§113): the re-home before any of the tree's modules
@@ -248,6 +248,8 @@ const TS = mod('src/transcript-service.js'), SS = mod('src/session-store.js'), N
     'between two rewinds': [[aR, NOTE, bR], [a, p, NOTE, q, b], [[R, R, S, S, R], ['S:q']]],
     'only cards nobody knows on the page': [[aR], [p], [[S], ['S:p']]],
     'a message replaced says nothing of the next': [[['S:a', U(1), 'superseded'], b], [a, p], [['superseded', S], ['S:p']]],
+    'between the press and the answer': [[a, bR, ours, NOTE, ['S:c', U(4), S]], [a, b, NOTE, p, ['S:c', U(4)]], [[S, R, S, S, S], []]],
+    'between the press and the answer, the page ends with it': [[a, bR, ours, NOTE, ['S:c', U(4), S]], [a, b, NOTE, p], [[S, R, S, S], ['S:p']]],
     'two cards of one record': [[a, ['S:b', U(1), R]], [a, ['S:b', U(1)]], [[S, R], []]],
     'the same id over another record': [[aR, ours, b], [['S:a', U(7)], b], [[S, S], []]],
     'a record stamped late, under its other id': [[a, ['S:h:x', U(5), R]], [a, ['S:u:x', U(5)]], [[S, R], []]],
@@ -356,8 +358,15 @@ console.log('— §4 a card owed stands in its row\'s place; the file\'s line at
 console.log('— §5 what cannot be held is refused; staged rows are nobody\'s; every id comes back as it was');
 {
   const rows = new H.HistoryRows({ lead: 'S:' }), base = { role: 'user', uuid: uuidOf(1) };
-  const no = [null, {}, { ...base, id: '' }, { ...base, id: 7 }, { ...base, id: 'S:u:1', afloat: true }, { ...base, id: 'S:u:' + 'x'.repeat(H.ID_MAX) }, { ...base, id: 'S:u:\ud800' }].map((c) => rows.stage(c));
-  ok(no.every((x) => x === false) && rows.written === 0 && rows.used === 0, 'no id, an id too long or one that would not come back the same, a message nobody read yet: each is refused, nothing is written', no);
+  const no = [null, {}, { ...base, id: '' }, { ...base, id: 7 }, { ...base, id: 'S:u:1', afloat: true }, { ...base, id: 'S:u:' + 'x'.repeat(H.ID_MAX) }, { ...base, id: 'S:u:\ud800' }, { ...base, id: 'S:u:1', role: 'narrator' }].map((c) => rows.stage(c));
+  ok(no.every((x) => x === false) && rows.written === 0 && rows.used === 0, 'no id, an id too long or one that would not come back the same, a message nobody read yet, a role the table does not know: each is refused, nothing is written', no);
+  {
+    const x = new H.HistoryRows(), was = { id: 'S:u:1', role: 'user' }, bare = { id: 'S:u:2' };
+    const held = [x.stage(was, 1, { owed: true }), x.stage(bare), x.commit()], refused = x.settle(0, { ...was, role: 'narrator', srcLine: 5 });
+    ok(J(held) === J([true, true, 2]) && refused === false && x.isOwed(0) && x.lines[0] === 1 && new H.Row(x, 0).role === 'user' && new H.Row(x, 1).role === undefined, 'an owed card that says such a role is not written anew, its row stands; a card with no role at all is held as one', { held, refused });
+    const Mute = mutantCopies('history-rows-role', REPO).load('src/history-rows.js', anchored(src('src/history-rows.js'), '!id || card.afloat || !ROLES.includes(card.role)', '!id || card.afloat', 'a role taken as nothing'), 'role-as-nothing'), y = new Mute.HistoryRows();
+    ok(y.stage({ ...was, role: 'narrator' }) === true && new Mute.Row(y, 0).role === undefined, 'CONTROL: without the rule the card is held and its role is gone, unsaid');
+  }
   const ids = ['S:u:one', 'x12', 'S:', 'S:u:une lanterne — 灯', 's9'], uuids = [uuidOf(5), uuidOf(6).toUpperCase(), 'a record', null, '00000000-0000-0000-0000-000000000000'];
   ids.forEach((id, i) => rows.stage({ id, role: 'assistant', uuid: uuids[i], ...(i === 2 ? { batchOf: uuidOf(5) } : {}) }, i * 7));
   ok(rows.n === 0 && rows.written === 5 && rows.findUuid(uuids[0]) === -1 && rows.findId('x12') === -1, 'staged rows are nobody\'s: not found, not counted');

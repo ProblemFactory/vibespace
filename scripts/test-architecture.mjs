@@ -315,6 +315,7 @@ const PURE = new Set(['src/tail-facts.js' /* row B-54e3 unit 7 (主开发 r15241
   'src/cli-copies.js', // 主开发 r5805 / r5854: the copies of a CLI and the person's choice — the version folders' shape, the neighbours, the link and target verdicts, the recipe; imports nothing
   'src/cli-update-plan.js', // 主开发 r5800: the CLI update door's plan (who owns the copy the shell runs, the one start) and its answer after (the re-read); imports only cli-copies, semver's order (PURE → PURE)
   'src/rewind-door.js', // B-437e: the rewind door — the verdict (refusal by name), the plan (the cut before the target), the harness's answer; imports only rewind-cut (PURE → PURE)
+  'src/history-rows.js', // B-54e3 (E8 cut (ii), unit 13's pure half): one row for each card that left, the cut and the older page's marks over them; imports only rewind-cut and rewind-ops (PURE → PURE)
   'src/rewind-cut.js', // B-437e: the cut a rewind makes + the person rule + the request prefix — the part the normalizer (and so the device agent) carries; imports nothing
   // THE FRESH-WINDOW EDGE (2026-09-08): does a normalized quota reading say the
   // wall a conversation is waiting on is gone? PURE because both producers ask
