@@ -674,38 +674,52 @@ console.log('— 主开发 r14958: a lease follows its conversation (a resume\'s
 }
 
 // ── 主开发 r14990 / r14991 (E), THE OWNER's ANSWER: «unused for more than 24 hours, it stops by itself» — configurable; «an agent that has
-// interacted with a browser has used it». A NAMED profile's browser that conversations hold and that NO AGENT (a conversation, a helper,
-// a job) has interacted with for `browser.unusedStopHours` (default 24; 0 = off) stops by itself by the idle end's own road, ITS LEASES
-// KEPT; the next use opens it again. A person's hands, a running job's handle and a command in flight hold it; a stamp not known is
-// «used now»; the clock off still ends it; a conversation's own unnamed browser is untouched. The bound's clock is INJECTED (no
-// wall-clock wait); every law with its red copy.
-console.log('— 主开发 r14990 / r14991 (E): a named browser no agent has used for the bound stops by itself, its leases kept');
+// interacted with a browser has used it» — and ROUND 402's amend (主开发 r15006). A NAMED profile's browser that conversations hold and that
+// NO AGENT has interacted with for `browser.unusedStopHours` (default 24; 0 = off) stops by itself by the idle end's own road, ITS LEASES
+// KEPT, its record saying so (M1); the next command opens it again. A start, an attach, a `size` are uses (C3, C4); a person's hands, a
+// running job's handle, a command in flight and a linked hub's holder hold it; a stamp not known is «used now»; held settings with nothing
+// read are OFF; the clock off still ends it; an unnamed or an EXTERNAL browser is untouched, a paired machine's covered (C6). NO
+// WALL-CLOCK WINDOW judges a leg: «runs on» / «would stop» is the rule's own verdict (`_idleHoldersOf`, the rule's one place) or
+// whether the stop rows still list the browser right after the tick (a stop takes it off them in that same step); every law with its red.
+console.log('— 主开发 r14990 / r14991 / r15006 (E): a named browser no agent has used for the bound stops by itself, its leases kept');
 {
   const H = 3600e3, RA = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
   const MUTE = mutantCopies('browser-stop-verb-unused', RA);
   const ksrcE = fs.readFileSync(path.resolve(RA, 'src', 'server', 'browser-keeper.js'), 'utf8');
-  const cutE = (from, to, name) => MUTE.load('src/server/browser-keeper.js', anchored(ksrcE, from, to, name), name);
-  const K_NORULE = cutE('    if (!u.unused) return hs;', '    return hs;', 'unused-no-rule');
+  const cutE = (from, to, name, count = 1) => MUTE.load('src/server/browser-keeper.js', anchored(ksrcE, from, to, name, { count }), name);
+  const K_NORULE = cutE('    if (!u.unused) return hs;', '    return hs;', 'unused-no-rule');   // stale-pins: kept — the anchor is the product's line (src/server/browser-keeper.js holds it); only the heavy suite's copy of the body pin went (r15006)
   const K_NOPERSON = cutE('    if (personHoldsLease(h)) return true;', '    if (false) return true;', 'unused-no-person');
   const K_NOJOB = cutE("    if (j === 'running' || j === 'unknown') return true;", '    if (false) return true;', 'unused-no-job');
+  const K_NOFLIGHT = cutE('    if (usesOpen.has(`${h.profileId}|${h.browserKey}`)) {', '    if (false) {', 'unused-no-flight');
+  const K_NOPEER = cutE('    if (!h || h.human || h.peer) return true;', '    if (!h || h.human) return true;', 'unused-no-peer');
   const K_SILENCE = cutE('const u = Number(p.agentUsedAt), base = usedBase === null ? t : usedBase;', 'const u = Number(p.agentUsedAt), base = 0;', 'unused-silence-is-old');
-  const K_NOOFF = cutE('      if (!(idleMs() > 0) && holdersOn(rec.profileId).length && !holdersForIdle(rec.profileId).length) {', '      if (false) {', 'unused-no-clock-off');
+  const K_NOOFF = cutE('      if (!(idleMs() > 0)) { const uf = unusedStopOf(rec.profileId, t); if (uf) {', '      if (false) { const uf = null; if (uf) {', 'unused-no-clock-off');
   const K_EPH = cutE('    if (!p || isEph(p)) return { unused: false };', '    if (!p) return { unused: false };', 'unused-eph-too');
+  const K_EXT = cutE('    if (rec && rec.external) return { unused: false };', '    if (false) return { unused: false };', 'unused-external-too');
+  const K_NOSTART = cutE('    if (rec && Number(rec.startedAt) > 0) at = Math.max(at, Number(rec.startedAt));', '    if (false) at = 0;', 'unused-start-no-use');
+  const K_NOATTACH = cutE('    if (Number(p.lastUsedAt) > 0) at = Math.max(at, Number(p.lastUsedAt));', '    if (false) at = 0;', 'unused-attach-no-use');
+  const K_NOSIZE = cutE("      noteAgentUse(p.id, target.browserKey || '');", '      ;', 'unused-size-no-use');
+  const K_OLDWORDS = cutE("if (why === 'idle') rec.lastError = unused ? unusedStopWords(unused) : ", "if (why === 'idle') rec.lastError = ", 'unused-old-words', 2);
   let nE = 0;
   const world = (Km, tag, { hours, idle = 600000, jobs = new Map(), dir = null } = {}) => {
     let t = Date.now();
+    const W = { turn: 'idle', held: false };
     const setE = { 'browser.idleTimeoutMs': idle, ...(hours === undefined ? {} : { 'browser.unusedStopHours': hours }) };
     const dataDir = dir || path.join(ROOT, 'unused-' + tag + '-' + (nE++)); fs.mkdirSync(dataDir, { recursive: true });
     const lines = [], log = { log: (l) => lines.push(String(l)), warn: (l) => lines.push(String(l)), error() { }, info() { } };
     const live = new Map([[KEY_A, 'sess-a'], [KEY_B, 'sess-b']]);
-    const k = Km.create({ dataDir, homeDir: HOME, env: () => rtEnv, serverSetting: (x) => setE[x], liveKeys: () => new Set(live.keys()), liveSessionOf: (bk) => live.get(bk) || null,
+    const k = Km.create({ dataDir, homeDir: HOME, env: () => rtEnv, serverSetting: (x) => setE[x], settingsHeld: () => (W.held ? { code: 'settings_unread', why: 'a suite holds them' } : null),
+      liveKeys: () => new Set(live.keys()), liveSessionOf: (bk) => live.get(bk) || null,
       runtime: F.createBrowserRuntime({ env: rtEnv }), facts: F.createBrowserFacts({ env: rtEnv }), limits: { ...LIMITS, CONCURRENT_CAP: 8 }, log, tickMs: 3600e3, install: false,
-      conversationFacts: () => ({ turn: 'idle' }), now: () => t, daemonTable: async () => [], jobRunning: (id) => (jobs.has(id) ? jobs.get(id) : false) });
+      conversationFacts: () => ({ turn: W.turn }), now: () => t, daemonTable: async () => [], jobRunning: (id) => (jobs.has(id) ? jobs.get(id) : false) });
     keepers.push(k);
-    return { k, lines, setE, dataDir, adv: (ms) => { t += ms; }, at: () => t };
+    return Object.assign(W, { k, lines, setE, dataDir, adv: (ms) => { t += ms; }, at: () => t });
   };
   const liveIn = (k, id) => B.isLiveBrowser(k._reg().browsers[id] || null);
   const leaseOn = (k, id, bk = KEY_A) => k._reg().leases.some((l) => l.profileId === id && l.browserKey === bk);
+  const held = (W, id) => W.k._idleHoldersOf(id).length;                              // the rule's own verdict: what still holds it for its idle end
+  const listed = (W, id) => W.k.stopRows().some((r) => r.id === id);                   // a stop takes it off the rows in the tick's own step
+  const plantLease = (W, id, bk = KEY_A, extra = {}) => W.k.reshapeStore((reg) => { reg.leases.push({ profileId: id, browserKey: bk, sessionId: bk === KEY_A ? 'sess-a' : 'sess-b', targetId: null, since: W.at(), input: 'agent', viewers: 0, carrierLostAt: null, ...extra }); });
   const named = async (W, label, keys = [KEY_A]) => {
     const p = W.k.createProfile({ label }, { owner: { kind: 'instance', id: null } });
     const alias = {};
@@ -715,152 +729,166 @@ console.log('— 主开发 r14990 / r14991 (E): a named browser no agent has use
   };
   const use = (W, P, bk = KEY_A, extra = {}) => { const v = W.k.resolveFor({ browserKey: bk, handle: P.alias[bk], verb: 'snapshot', ...extra }); W.k.audit({ sessionId: 'sess', browserKey: bk, profileId: P.id, verb: ['snapshot'], ok: true }); return v.ok === true; };
   const tickTo = async (W, ms) => { W.adv(ms); await W.k.tick(); };
-  const stoppedIn = async (W, id, ms = 5000) => until(() => { const r = W.k._reg().browsers[id]; return !!r && r.state === 'stopped'; }, ms);   // a scene expected to run on waits a short bound
+  const stoppedIn = async (W, id) => until(() => { const r = W.k._reg().browsers[id]; return !!r && r.state === 'stopped'; }, 5000);   // a POSITIVE wait only (a stop expected)
   const endW = async (W, id) => { try { await W.k.stop(id, { why: 'user' }); } catch { } try { W.k.shutdown(); } catch { } };
-  // (a) THE CORE: a use inside the bound resets the clock; unused past the bound ⇒ stopped by the idle end's road, the LEASE KEPT, said
-  // once by ids with the hours; the next use (the route's own road: resolve, then attach) opens it again. RED: the rule cut
+  // (a) THE CORE: a use inside the bound resets the clock; unused past it ⇒ stopped by the idle end's road, the LEASE KEPT, the RECORD SAYING
+  // SO (M1), said once by ids with the hours, the stop FIRED ONCE (counted over later ticks); the next use opens it again. REDS: the rule cut;
+  // the release's record sentence
   {
     const core = async (Km, tag) => {
       const W = world(Km, tag), P = await named(W, 'Unused core ' + tag);
       if (!P.formed) return { formed: false };
       const used0 = use(W, P);
-      await tickTo(W, 23 * H); const at23 = liveIn(W.k, P.id);
-      use(W, P);                                   // a use inside the bound
-      await tickTo(W, 2 * H); const at25 = liveIn(W.k, P.id);   // 25 h after the first use, 2 h after the second
-      await tickTo(W, 23 * H);                     // 25 h after the last use
-      const stopped = await stoppedIn(W, P.id, Km === K ? 5000 : 800);
+      await tickTo(W, 23 * H); const at23 = held(W, P.id) === 1 && listed(W, P.id);
+      use(W, P);
+      await tickTo(W, 2 * H); const at25 = held(W, P.id) === 1 && listed(W, P.id);
+      W.adv(23 * H); const verdict = held(W, P.id); await W.k.tick(); const offRows = !listed(W, P.id);
+      const stopped = Km === K_NORULE ? false : await stoppedIn(W, P.id);
+      const rec = W.k._reg().browsers[P.id] || {};
       const kept = leaseOn(W.k, P.id), said = W.lines.filter((l) => /no agent has used this browser for 25 h \(the bound: 24 h\) — its 1 lease\(s\) stay/.test(l)).length;
-      await tickTo(W, H); const saidAgain = W.lines.filter((l) => /no agent has used this browser/.test(l)).length;
-      const v = W.k.resolveFor({ browserKey: KEY_A, handle: P.alias[KEY_A], verb: 'open' }); let again = null; try { again = await W.k.attach({ profileId: P.id, browserKey: KEY_A, sessionId: 'sess-a' }); } catch (e) { again = { error: (e && (e.code || e.name)) || 'error' }; }
-      const reopened = await until(() => liveIn(W.k, P.id), 5000), stamp = Number((W.k._reg().profiles.find((x) => x.id === P.id) || {}).agentUsedAt) === W.at();
-      const out = { formed: true, used0, at23, at25, stopped, kept, said, saidAgain, resolved: v.ok === true, reopened, stamp, why: (W.k._reg().browsers[P.id] || {}).lastError || null };
+      for (let i = 0; i < 3; i++) await tickTo(W, H);
+      const fired = W.lines.filter((l) => l.includes(`${P.id} stopped (idle)`)).length;
+      const out = { formed: true, used0, at23, at25, verdict, offRows, stopped, kept, said, fired, why: rec.lastError || null };
+      if (Km === K) {
+        const v = W.k.resolveFor({ browserKey: KEY_A, handle: P.alias[KEY_A], verb: 'open' }); let again = null; try { again = await W.k.attach({ profileId: P.id, browserKey: KEY_A, sessionId: 'sess-a' }); } catch (e) { again = { error: (e && (e.code || e.name)) || 'error' }; }
+        out.resolved = v.ok === true; out.reopened = await until(() => liveIn(W.k, P.id), 5000); out.held = held(W, P.id) === 1;
+      }
       await endW(W, P.id); return out;
     };
-    const C1 = await core(K, 'cure'), C0 = await core(K_NORULE, 'no-rule');
-    if (!C1.formed || !C0.formed) ok(false, 'r14990 (E) NOT FORMED: the named browser did not start (red by name)', { C1, C0 });
+    const C1 = await core(K, 'cure'), C0 = await core(K_NORULE, 'no-rule'), CW = await core(K_OLDWORDS, 'old-words');
+    if (!C1.formed || !C0.formed || !CW.formed) ok(false, 'r14990 (E) NOT FORMED: the named browser did not start (red by name)', { C1, C0, CW });
     else {
-      ok(C1.used0 && C1.at23 && C1.at25 && C1.stopped && C1.kept && C1.said === 1 && C1.saidAgain === 1, 'r14990 (E) inside the bound it runs; a use inside the bound RESETS the clock; 25 h after the last use it is STOPPED by the idle end\'s road, its LEASE KEPT, said once by ids with the hours', C1);
-      ok(C1.resolved && C1.reopened && C1.stamp, 'r14990 (E) (1) the conversation\'s next use opens it again by the road a use already takes (resolve, then attach) — its stamp moves with it', C1);
-      ok(C0.at25 && !C0.stopped, 'RED CONTROL (E): the rule cut from holdersForIdle — the browser its conversation holds and nobody uses runs on (the release\'s nineteen days)', C0);
+      ok(C1.used0 && C1.at23 && C1.at25 && C1.verdict === 0 && C1.offRows && C1.stopped && C1.kept && C1.said === 1 && C1.fired === 1, 'r14990 (E) inside the bound it is held; a use inside the bound RESETS the clock; 25 h after the last use the rule lets it go and the tick STOPS it by the idle end\'s road — the LEASE KEPT, said once, the stop FIRED ONCE over three more ticks', C1);
+      ok(C1.why === 'stopped by itself: no agent has used it for 25 h (the bound: 24 h); its leases stay, and the next command opens it again', 'r15006 M1 THE RECORD\'s SENTENCE is the rule\'s own: no agent used it for N h, the bound, its leases stay, the next command opens it again (never «… with no lease (idle timeout)»)', C1.why);
+      ok(C1.resolved && C1.reopened && C1.held, 'r14990 (E) (1) the next command opens it again by the road a command takes (resolve, then attach) — and it is held again (a start is a use)', C1);
+      ok(C0.verdict === 1 && !C0.offRows, 'RED CONTROL (E): the rule cut — 25 h unused, its lease still holds it and the tick leaves it on the rows (the release\'s nineteen days)', C0);
+      ok(CW.stopped && /with no lease \(idle timeout\)/.test(String(CW.why)), 'RED CONTROL M1: the release\'s sentence on this stop says «with no lease (idle timeout)» while the lease stands', CW.why);
     }
   }
-  // (b) «AN AGENT THAT HAS INTERACTED WITH A BROWSER HAS USED IT» (r14991): another conversation's command, a helper's (a sub-agent's
-  // command through the parent's attachment) and a job's (its command's end reaching the browser) each move the BROWSER's stamp
+  // (b) «AN AGENT THAT HAS INTERACTED WITH A BROWSER HAS USED IT» (r14991): another conversation's command, a helper's (through the parent's
+  // attachment) and a JOB's own road (the route's resolveForJob: attach with the job's handle, then resolve) each move the browser's clock
   {
     const W = world(K, 'any-agent'), P = await named(W, 'Any agent', [KEY_A, KEY_B]);
     if (!P.formed) ok(false, 'r14991 (E) NOT FORMED: the shared named browser did not start (red by name)', P);
     else {
       use(W, P, KEY_A);
-      W.adv(20 * H); use(W, P, KEY_B);                                   // ANOTHER conversation
-      await tickTo(W, 5 * H); const afterOther = liveIn(W.k, P.id);      // 25 h after A's use, 5 h after B's
+      W.adv(20 * H); use(W, P, KEY_B);
+      W.adv(5 * H); const afterOther = held(W, P.id);                    // 25 h after A's, 5 h after B's
       W.adv(15 * H); W.k.resolveFor({ browserKey: KEY_A, handle: P.alias[KEY_A], subagent: true, verb: 'click' });   // a HELPER of A's
-      await tickTo(W, 10 * H); const afterHelper = liveIn(W.k, P.id);    // 30 h after B's, 10 h after the helper's
-      W.adv(10 * H); W.k.audit({ sessionId: null, browserKey: KEY_A + '.5', profileId: P.id, verb: ['fill'], ok: true });   // a JOB's command reaching it
-      await tickTo(W, 10 * H); const afterJob = liveIn(W.k, P.id);       // 20 h after the helper's, 10 h after the job's
-      await tickTo(W, 20 * H); const atLast = await stoppedIn(W, P.id);  // 30 h after the job's
-      ok(afterOther && afterHelper && afterJob && atLast && leaseOn(W.k, P.id, KEY_A) && leaseOn(W.k, P.id, KEY_B), 'r14991 (E) the stamp is the BROWSER\'s: another conversation\'s command, a helper\'s and a job\'s each reset its clock; past the bound after the last of them it stops, BOTH leases kept', { afterOther, afterHelper, afterJob, atLast });
+      W.adv(10 * H); const afterHelper = held(W, P.id);                  // 30 h after B's, 10 h after the helper's
+      const JOBH = KEY_A + '.5';
+      W.adv(10 * H); let jr = null; try { jr = await W.k.attach({ profileId: P.id, browserKey: JOBH, sessionId: null }); W.k.resolveFor({ browserKey: JOBH, handle: '', verb: 'fill' }); } catch (e) { jr = { error: (e && (e.code || e.name)) || 'error' }; }
+      W.adv(10 * H); const afterJob = held(W, P.id);                     // 20 h after the helper's, 10 h after the job's
+      W.adv(20 * H); const atLast = held(W, P.id);                       // 30 h after the job's
+      ok(afterOther === 2 && afterHelper === 2 && !!jr && !jr.error && afterJob === 3 && atLast === 0, 'r14991 (E) the clock is the BROWSER\'s: another conversation\'s command, a helper\'s and a JOB\'s own road (attach with its handle, then resolve) each reset it; 30 h after the last of them nothing holds it', { afterOther, afterHelper, jr: jr && (jr.error || 'ok'), afterJob, atLast });
       await endW(W, P.id);
     }
   }
-  // (c) A PERSON's HANDS hold it (the reader of r14986 C1: a takeover here). RED: the person's line cut
+  // (c) A PERSON's HANDS hold it — a takeover, a viewer, an open request (r14986 C1's reader). RED: the person's line cut
   {
     const person = async (Km, tag) => {
       const W = world(Km, tag), P = await named(W, 'Person ' + tag);
       if (!P.formed) return { formed: false };
-      use(W, P);
-      let took = null; try { took = W.k.takeover({ browserKey: KEY_A, profileId: P.id, viewerId: 'v-unused' }); } catch (e) { took = { ok: false }; }
-      const taken = W.k.inputStateFor(KEY_A, P.id).input === 'user';
-      await tickTo(W, 25 * H); const stopped = await stoppedIn(W, P.id, Km === K ? 800 : 5000);
-      const out = { formed: true, taken, live: !stopped && liveIn(W.k, P.id), kept: leaseOn(W.k, P.id) };
+      use(W, P); W.adv(25 * H);
+      let took = null; try { took = W.k.takeover({ browserKey: KEY_A, profileId: P.id, viewerId: 'v-unused' }); } catch { took = null; }
+      const taken = W.k.inputStateFor(KEY_A, P.id).input === 'user', byTakeover = held(W, P.id);
+      try { W.k.handback({ browserKey: KEY_A, profileId: P.id, viewerId: 'v-unused' }); } catch { }
+      W.k.noteViewers(KEY_A, P.id, 1); const byViewer = held(W, P.id); W.k.noteViewers(KEY_A, P.id, 0);
+      let rq = null; try { rq = W.k.requestTakeover({ browserKey: KEY_A, profileId: P.id, sessionId: 'sess-a', text: 'Please sign in for me' }); } catch (e) { rq = { error: (e && (e.code || e.name)) || 'error' }; }
+      const byRequest = held(W, P.id);
+      const out = { formed: true, taken, byTakeover, byViewer, requested: !!rq && !rq.error, byRequest };
       await endW(W, P.id); return out;
     };
     const P1 = await person(K, 'cure'), P0 = await person(K_NOPERSON, 'no-person');
-    if (!P1.formed || !P0.formed || !P1.taken || !P0.taken) ok(false, 'r14990 (E) NOT FORMED: the named browser or the person\'s takeover did not stand (red by name)', { P1, P0 });
+    if (!P1.formed || !P0.formed || !P1.taken || !P1.requested) ok(false, 'r14990 (E) NOT FORMED: the named browser, the takeover or the request did not stand (red by name)', { P1, P0 });
     else {
-      ok(P1.live && P1.kept, 'r14990 (E) (3) a PERSON\'s hands hold it: taken over, 25 h after the last agent\'s use it runs on', P1);
-      ok(!P0.live, 'RED CONTROL (E): without the person\'s line the browser stops under the person\'s hands', P0);
+      ok(P1.byTakeover === 1 && P1.byViewer === 1 && P1.byRequest === 1, 'r14990 (E) (3) a PERSON\'s hands hold it, 25 h after the last agent\'s use: a takeover, a live viewer, a request open to the person', P1);
+      ok(P0.byTakeover === 0 && P0.byViewer === 0 && P0.byRequest === 0, 'RED CONTROL (E): without the person\'s line none of the three holds it', P0);
     }
   }
-  // (d) A RUNNING JOB's HANDLE holds it (r14986 C2's fact). RED: the job's line cut
+  // (d) A RUNNING JOB's HANDLE holds it (r14986 C2's fact); its run ended, it does not. RED: the job's line cut
   {
     const jobScene = async (Km, tag) => {
       const jobs = new Map([['jb-0000e0e0', true]]);
-      const W = world(Km, tag, { jobs }), P = await named(W, 'Job ' + tag);
-      if (!P.formed) return { formed: false };
+      const W = world(Km, tag, { jobs }), p = W.k.createProfile({ label: 'Job ' + tag }, { owner: { kind: 'instance', id: null } });
       const JOBH = KEY_A + '.6';
-      W.k.reshapeStore((reg) => { reg.children[JOBH] = { parent: KEY_A, since: W.at(), sessionId: null, carrierLostAt: null, job: 'jb-0000e0e0' }; for (const l of reg.leases) if (l.profileId === P.id) { l.browserKey = JOBH; l.sessionId = null; } });
-      await tickTo(W, 25 * H); const stopped = await stoppedIn(W, P.id, Km === K ? 800 : 5000);
-      const out = { formed: true, live: !stopped && liveIn(W.k, P.id) };
-      await endW(W, P.id); return out;
+      W.k.reshapeStore((reg) => { reg.children[JOBH] = { parent: KEY_A, since: W.at(), sessionId: null, carrierLostAt: null, job: 'jb-0000e0e0' }; });
+      plantLease(W, p.id, JOBH);
+      W.adv(25 * H); const running = held(W, p.id);
+      jobs.set('jb-0000e0e0', false); const ended = held(W, p.id);
+      W.k.shutdown(); return { running, ended };
     };
     const J1 = await jobScene(K, 'cure'), J0 = await jobScene(K_NOJOB, 'no-job');
-    if (!J1.formed || !J0.formed) ok(false, 'r14990 (E) NOT FORMED: the job\'s browser did not start (red by name)', { J1, J0 });
-    else {
-      ok(J1.live, 'r14990 (E) (3) a RUNNING job\'s handle holds it: 25 h with no agent\'s command, it runs on', J1);
-      ok(!J0.live, 'RED CONTROL (E): without the job\'s line the browser a running job uses is stopped', J0);
-    }
+    ok(J1.running === 1 && J1.ended === 0, 'r14990 (E) (3) a RUNNING job\'s handle holds it 25 h with no agent\'s command; its run ended, it does not', J1);
+    ok(J0.running === 0, 'RED CONTROL (E): without the job\'s line a running job\'s browser is let go', J0);
   }
-  // (e) (4) A STAMP NOT KNOWN IS «USED NOW», across a restart: a browser the store holds no stamp for counts from the keeper's first
-  // read (its leases weeks old); one the store holds a stamp for counts from that stamp. RED: a silence read as long ago
+  // (e) (4) A STAMP NOT KNOWN IS «USED NOW», across a restart: no stamp in the store counts from the keeper's first read; a stored stamp
+  // counts from itself. RED: a silence read as long ago
   {
     const restart = (Km, tag) => {
       const W1 = world(K, 'restart-' + tag);
       const p1 = W1.k.createProfile({ label: 'No stamp ' + tag }, { owner: { kind: 'instance', id: null } }), p2 = W1.k.createProfile({ label: 'Old stamp ' + tag }, { owner: { kind: 'instance', id: null } });
       const t0 = W1.at();
-      W1.k.reshapeStore((reg) => { for (const p of [p1, p2]) reg.leases.push({ profileId: p.id, browserKey: KEY_A, sessionId: 'sess-a', targetId: null, since: t0 - 21 * 24 * H, input: 'agent', viewers: 0, carrierLostAt: null }); const r2 = reg.profiles.find((x) => x.id === p2.id); r2.agentUsedAt = t0 - 30 * H; });
+      W1.k.reshapeStore((reg) => { for (const p of [p1, p2]) reg.leases.push({ profileId: p.id, browserKey: KEY_A, sessionId: 'sess-a', targetId: null, since: t0 - 21 * 24 * H, input: 'agent', viewers: 0, carrierLostAt: null }); const r1 = reg.profiles.find((x) => x.id === p1.id), r2 = reg.profiles.find((x) => x.id === p2.id); r1.lastUsedAt = 0; r2.lastUsedAt = 0; r2.agentUsedAt = t0 - 30 * H; });
       W1.k.shutdown();
       const W2 = world(Km, 'restart2-' + tag, { dir: W1.dataDir });
-      W2.k.held();                                                    // the keeper's first read of its store: the boot
-      W2.adv(H); const a1 = W2.k._idleHoldersOf(p1.id).length, b1 = W2.k._idleHoldersOf(p2.id).length;
-      W2.adv(24 * H); const a25 = W2.k._idleHoldersOf(p1.id).length;
+      W2.k.held();                                                       // the keeper's first read of its store that succeeds: the base
+      W2.adv(H); const a1 = held(W2, p1.id), b1 = held(W2, p2.id);
+      W2.adv(24 * H); const a25 = held(W2, p1.id);
       W2.k.shutdown();
       return { a1, b1, a25 };
     };
     const R1 = restart(K, 'cure'), R0 = restart(K_SILENCE, 'silence');
-    ok(R1.a1 === 1 && R1.b1 === 0 && R1.a25 === 0, 'r14990 (E) (4) across a restart: a browser with NO stamp in the store counts from the keeper\'s first read (held an hour after it, its leases three weeks old; let go 25 h after it); one whose stamp the store read (30 h old) counts from that stamp', R1);
+    ok(R1.a1 === 1 && R1.b1 === 0 && R1.a25 === 0, 'r14990 (E) (4) across a restart: a browser with NO stamp in the store counts from the keeper\'s first read (held an hour after it, its lease three weeks old; let go 25 h after it); one whose stored stamp is 30 h old counts from that stamp', R1);
     ok(R0.a1 === 0, 'RED CONTROL (E): a copy that reads a silence as long ago lets the lease go an hour after the boot — a stop on a silence', R0);
   }
-  // (f) THE BOUND IS A SETTING (r14991): its default 24; a changed value; 0 is OFF; junk is silence and takes the default (PURE + the keeper)
+  // (f) THE BOUND IS A SETTING (r14991), read LIVE; HELD SETTINGS (B-50e7, r15006 confirmed): nothing read ⇒ OFF; a value read earlier stays
   {
     ok(B.unusedStopMs(undefined) === 24 * H && B.unusedStopMs('') === 24 * H && B.unusedStopMs('junk') === 24 * H && B.unusedStopMs(-3) === 24 * H && B.unusedStopMs(0) === 0 && B.unusedStopMs(2) === 2 * H && B.unusedStopMs('1.5') === 1.5 * H && B.DEFAULT_UNUSED_STOP_HOURS === 24,
       'r14991 (E) the bound read: hours ⇒ ms; 0 = off; junk, empty or negative ⇒ the default 24');
     const { SETTINGS_SCHEMA: SCH } = await import('../src/lib/settings-schema.js');
-    const row = SCH['browser.unusedStopHours'], keys = Object.keys(SCH);
-    ok(!!row && row.type === 'number' && row.default === 24 && row.min === 0 && row.category === SCH['browser.idleTimeoutMs'].category && /0 turns this off/.test(String(row.description)) && keys.indexOf('browser.unusedStopHours') === keys.indexOf('browser.idleTimeoutMs') + 1,
-      'r14991 (E) ONE schema row, beside the idle end\'s: hours, default 24, 0 is off (said in its description)', row && { type: row.type, default: row.default, min: row.min });
-    const W = world(K, 'bound'), p = W.k.createProfile({ label: 'Bound' }, { owner: { kind: 'instance', id: null } });
-    W.k.reshapeStore((reg) => { reg.leases.push({ profileId: p.id, browserKey: KEY_A, sessionId: 'sess-a', targetId: null, since: W.at(), input: 'agent', viewers: 0, carrierLostAt: null }); });
-    const held = () => W.k._idleHoldersOf(p.id).length;
-    W.adv(23 * H); const d23 = held(); W.adv(2 * H); const d25 = held();
-    W.setE['browser.unusedStopHours'] = 30; const c25 = held();
-    W.setE['browser.unusedStopHours'] = 2; const c2 = held();
-    W.setE['browser.unusedStopHours'] = 0; W.adv(100 * H); const off = held();
+    const row = SCH['browser.unusedStopHours'], keys = Object.keys(SCH), idleRow = SCH['browser.idleTimeoutMs'];
+    ok(!!row && row.type === 'number' && row.default === 24 && row.min === 0 && row.category === idleRow.category && /0 turns this off/.test(String(row.description)) && String(row.description).length <= 240 && Array.isArray(row.details) && keys.indexOf('browser.unusedStopHours') === keys.indexOf('browser.idleTimeoutMs') + 1,
+      'r14991 (E) ONE schema row, beside the idle end\'s: hours, default 24, 0 is off (said in its description, under the wall\'s 240 characters; the rest in its fold)', row && { type: row.type, default: row.default, min: row.min, len: String(row.description).length });
+    ok(/0 = never shut down for idleness, .*a named browser no agent has used still stops by the next setting/.test(String(idleRow.description)), 'r15006 C2 the idle end\'s own description: 0 never shuts it down FOR IDLENESS, and a named browser no agent has used still stops by the next setting');
+    const W = world(K, 'bound'), p = W.k.createProfile({ label: 'Bound' }, { owner: { kind: 'instance', id: null } }); plantLease(W, p.id);
+    W.adv(23 * H); const d23 = held(W, p.id); W.adv(2 * H); const d25 = held(W, p.id);
+    W.setE['browser.unusedStopHours'] = 30; const c25 = held(W, p.id);
+    W.setE['browser.unusedStopHours'] = 2; const c2 = held(W, p.id);
+    W.setE['browser.unusedStopHours'] = 0; W.adv(100 * H); const off = held(W, p.id);
     W.k.shutdown();
     ok(d23 === 1 && d25 === 0 && c25 === 1 && c2 === 0 && off === 1, 'r14991 (E) the keeper reads the bound LIVE: the default holds at 23 h and lets go at 25 h; set to 30 it holds again; to 2 it lets go; 0 is OFF (held at 125 h)', { d23, d25, c25, c2, off });
+    const Wn = world(K, 'held-nothing'); Wn.held = true; const pn = Wn.k.createProfile({ label: 'Held nothing' }, { owner: { kind: 'instance', id: null } }); plantLease(Wn, pn.id);
+    Wn.adv(100 * H); const hn = held(Wn, pn.id); Wn.k.shutdown();
+    const Wr = world(K, 'held-read', { hours: 2 }), pr = Wr.k.createProfile({ label: 'Held read' }, { owner: { kind: 'instance', id: null } }); plantLease(Wr, pr.id);
+    const r0 = held(Wr, pr.id); Wr.held = true; Wr.setE['browser.unusedStopHours'] = 50; Wr.adv(3 * H); const hr = held(Wr, pr.id); Wr.k.shutdown();
+    ok(hn === 1 && r0 === 1 && hr === 0, 'r15006 (E) HELD SETTINGS: nothing read this run ⇒ OFF (held at 100 h); a value read before the hold (2 h) stays in force while held (let go at 3 h — never the unread file\'s value)', { hn, r0, hr });
   }
-  // (g) THE IDLE CLOCK OFF (browser.idleTimeoutMs 0) still ends it — the owner's rule is its own, by the same end road. RED: its branch cut
+  // (g) THE IDLE CLOCK OFF (browser.idleTimeoutMs 0) still ends it, its record saying so. RED: its branch cut (the browser stays on the rows)
   {
     const off = async (Km, tag) => {
       const W = world(Km, tag, { idle: 0 }), P = await named(W, 'Clock off ' + tag);
       if (!P.formed) return { formed: false };
-      use(W, P); await tickTo(W, 25 * H);
-      const out = { formed: true, stopped: await stoppedIn(W, P.id, Km === K ? 5000 : 800), kept: leaseOn(W.k, P.id) };
+      use(W, P); await tickTo(W, 25 * H); const offRows = !listed(W, P.id);
+      const stopped = Km === K_NOOFF ? false : await stoppedIn(W, P.id);
+      const out = { formed: true, offRows, stopped, kept: leaseOn(W.k, P.id), why: (W.k._reg().browsers[P.id] || {}).lastError || null };
       await endW(W, P.id); return out;
     };
     const O1 = await off(K, 'cure'), O0 = await off(K_NOOFF, 'no-branch');
     if (!O1.formed || !O0.formed) ok(false, 'r14990 (E) NOT FORMED: the named browser did not start (red by name)', { O1, O0 });
     else {
-      ok(O1.stopped && O1.kept, 'r14990 (E) the idle clock OFF: 25 h unused still ends it by the same road, its lease kept', O1);
-      ok(!O0.stopped, 'RED CONTROL (E): without the clock-off branch the browser runs on while the idle clock is off', O0);
+      ok(O1.offRows && O1.stopped && O1.kept && /^stopped by itself: no agent has used it for 25 h \(the bound: 24 h\)/.test(String(O1.why)), 'r14990 (E) the idle clock OFF: 25 h unused still ends it by the same road, its lease kept, its record saying the rule\'s sentence (never «after 0 min with no lease»)', O1);
+      ok(!O0.offRows, 'RED CONTROL (E): without the clock-off branch the tick leaves the browser on the rows while the idle clock is off', O0);
     }
   }
-  // (h) A CONVERSATION's OWN UNNAMED BROWSER is untouched (its state does not survive a stop). RED: the named-only line cut
+  // (h) NOT IN IT: a conversation's own unnamed browser, and an EXTERNAL one (the hub does not run it); a PAIRED machine's named one IS
+  // covered (r15006 C6). REDS: unnamed taken too; external taken too
   {
     const eph = async (Km, tag) => {
-      const KEY_E = 'bk-0000e0e1', W = world(Km, tag), envE = beK.envFor({ browserKey: KEY_E, cwd: HOME });   // a key of its own: the main world's own browser never meets it
+      const KEY_E = 'bk-0000e0e1', W = world(Km, tag), envE = beK.envFor({ browserKey: KEY_E, cwd: HOME });
       let formed = true; try { await W.k.ensureEphemeral({ browserKey: KEY_E, sessionId: 'sess-e', envPairs: envE.pairs, sessionName: 'Own ' + tag, variant: envE.variant }); } catch { formed = false; }
       const e = W.k.ephemeralFor(KEY_E); const id = e && e.profileId;
-      W.adv(25 * H); const n = id ? W.k._idleHoldersOf(id).length : -1;
+      W.adv(25 * H); const n = id ? held(W, id) : -1;
       if (id) await endW(W, id); else W.k.shutdown();
       return { formed: formed && !!id, n };
     };
@@ -869,6 +897,83 @@ console.log('— 主开发 r14990 / r14991 (E): a named browser no agent has use
     else {
       ok(E1.n === 1, 'r14990 (E) NOT IN IT: a conversation\'s own unnamed browser — 25 h unused, its lease still holds it', E1);
       ok(E0.n === 0, 'RED CONTROL (E): a copy that takes unnamed browsers too lets its lease go (its state would not survive the stop)', E0);
+    }
+    const width = (Km, tag) => {
+      const W = world(Km, tag), pe = W.k.createProfile({ label: 'External ' + tag }, { owner: { kind: 'instance', id: null } }), pp = W.k.createProfile({ label: 'Paired ' + tag }, { owner: { kind: 'instance', id: null } });
+      plantLease(W, pe.id); plantLease(W, pp.id);
+      W.k.reshapeStore((reg) => { reg.browsers[pe.id] = { profileId: pe.id, state: 'ready', external: true, startedAt: W.at() - 30 * H }; reg.browsers[pp.id] = { profileId: pp.id, state: 'ready', hostId: 'host-paired', startedAt: W.at() - 30 * H }; });
+      W.adv(25 * H); const out = { external: held(W, pe.id), paired: held(W, pp.id) };
+      W.k.reshapeStore((reg) => { delete reg.browsers[pe.id]; delete reg.browsers[pp.id]; }); W.k.shutdown(); return out;
+    };
+    const X1 = width(K, 'cure'), X0 = width(K_EXT, 'external-too');
+    ok(X1.external === 1 && X1.paired === 0, 'r15006 C6 THE WIDTH: an EXTERNAL browser (one the hub does not run) is untouched — its lease holds it; a PAIRED machine\'s named browser is covered — let go past the bound (its stop asked of that machine)', X1);
+    ok(X0.external === 0, 'RED CONTROL C6: a copy that takes external browsers too lets the lease go (its «stop» would only release a forward)', X0);
+  }
+  // (i) r15006 C3 + C4: A START, AN ATTACH (a `use` of an existing lease) AND A `size` ARE USES — a person's Restart past the bound is never
+  // undone at the next tick. REDS: each count cut
+  {
+    const uses = async (Km, tag) => {
+      const W = world(Km, tag), P = await named(W, 'Uses ' + tag);
+      if (!P.formed) return { formed: false };
+      use(W, P);
+      W.adv(25 * H); W.k.reshapeStore((reg) => { reg.browsers[P.id].startedAt = W.at(); }); const afterStart = held(W, P.id);   // a start (the Restart's new run)
+      W.adv(25 * H); let att = null; try { att = await W.k.attach({ profileId: P.id, browserKey: KEY_A, sessionId: 'sess-a' }); } catch (e) { att = { error: (e && (e.code || e.name)) || 'error' }; }
+      W.k.reshapeStore((reg) => { reg.browsers[P.id].startedAt = W.at() - 30 * H; });   // the attach of a RUNNING browser starts nothing: the start's count is old
+      W.adv(2 * H); const afterAttach = held(W, P.id);
+      W.adv(25 * H); try { await W.k.setViewportFor({ ok: true, kind: 'profile', profileId: P.id, browserKey: KEY_A }, { width: 1280, height: 800 }); } catch { }
+      W.adv(2 * H); const afterSize = held(W, P.id);
+      const out = { formed: true, afterStart, attached: !!att && !att.error, afterAttach, afterSize };
+      await endW(W, P.id); return out;
+    };
+    const U1 = await uses(K, 'cure'), US = await uses(K_NOSTART, 'no-start'), UA = await uses(K_NOATTACH, 'no-attach'), UZ = await uses(K_NOSIZE, 'no-size');
+    if (!U1.formed || !US.formed || !UA.formed || !UZ.formed || !U1.attached) ok(false, 'r15006 (E) NOT FORMED: the named browser or the attach did not stand (red by name)', { U1, US, UA, UZ });
+    else {
+      ok(U1.afterStart === 1 && U1.afterAttach === 1 && U1.afterSize === 1, 'r15006 C3 + C4 a START, an ATTACH of the existing lease and a `size` each reset the clock — a Restart past the bound is held at the next tick', U1);
+      ok(US.afterStart === 0 && UA.afterAttach === 0 && UZ.afterSize === 0, 'RED CONTROLS C3 + C4: the start\'s count cut, the attach\'s cut, the size\'s cut — each lets the browser go right after that act', { start: US.afterStart, attach: UA.afterAttach, size: UZ.afterSize });
+    }
+  }
+  // (j) A COMMAND IN FLIGHT holds it while its conversation's turn is not idle (its start seen, its end not); an idle turn does not. RED: cut
+  {
+    const flight = async (Km, tag) => {
+      const W = world(Km, tag), P = await named(W, 'Flight ' + tag);
+      if (!P.formed) return { formed: false };
+      W.k.resolveFor({ browserKey: KEY_A, handle: P.alias[KEY_A], verb: 'wait' });   // its START, no end
+      W.turn = 'running'; W.adv(25 * H); W.k.reshapeStore((reg) => { reg.browsers[P.id].startedAt = W.at() - 30 * H; const pr = reg.profiles.find((x) => x.id === P.id); pr.lastUsedAt = W.at() - 30 * H; });
+      const busy = held(W, P.id); W.turn = 'idle'; const idle = held(W, P.id);
+      await endW(W, P.id); return { formed: true, busy, idle };
+    };
+    const F1 = await flight(K, 'cure'), F0 = await flight(K_NOFLIGHT, 'no-flight');
+    if (!F1.formed || !F0.formed) ok(false, 'r15006 (E) NOT FORMED: the named browser did not start (red by name)', { F1, F0 });
+    else {
+      ok(F1.busy === 1 && F1.idle === 0, 'r15006 (E) a COMMAND IN FLIGHT (its start seen, its end not) holds it while its conversation\'s turn runs; with the turn idle it does not', F1);
+      ok(F0.busy === 0, 'RED CONTROL (E): without the in-flight line a command still running is not seen', F0);
+    }
+  }
+  // (k) A LINKED HUB's HOLDER holds it (its commands are not this keeper's road). RED: cut
+  {
+    const peerScene = (Km, tag) => { const W = world(Km, tag), p = W.k.createProfile({ label: 'Linked ' + tag }, { owner: { kind: 'instance', id: null } }); plantLease(W, p.id, KEY_A, { peer: { link: 'lk-0000e0e0', key: 'bk-0000e0e2', name: 'Other hub' } }); W.adv(25 * H); const n = held(W, p.id); W.k.shutdown(); return n; };
+    const L1 = peerScene(K, 'cure'), L0 = peerScene(K_NOPEER, 'no-peer');
+    ok(L1 === 1 && L0 === 0, 'r15006 (E) a LINKED hub\'s holder holds it 25 h on (its commands are not this keeper\'s to see) — RED: the line cut lets it go', { cure: L1, red: L0 });
+  }
+  // (l) PROMISE (2) ONCE THROUGH THE REAL ROUTE: after the rule's stop, the agent's next command (POST /api/agent/browser/resolve with its
+  // bearer: resolveFor, then attach) opens the browser again, signed in by its own folder, the lease the same
+  {
+    const W = world(K, 'route'), P = await named(W, 'Route');
+    if (!P.formed) ok(false, 'r14990 (E) NOT FORMED: the named browser did not start (red by name)', P);
+    else {
+      use(W, P); await tickTo(W, 25 * H); const stopped = await stoppedIn(W, P.id);
+      const R = require('../src/routes/browser.js');
+      const TOKEN = 'vsst_' + 'e'.repeat(24), active = new Map([['sess-a', { agentToken: TOKEN, _browserKey: KEY_A, _browserVariant: envA.variant, sockName: 'cw-e' }]]);
+      const app = express(); app.use(express.json());
+      R.setup({ keeper: W.k, activeSessions: active, browserEnv: () => beK, adoptRoots: { homeDir: HOME, dataDir: W.dataDir }, notice: () => { }, persistPin: () => { }, tasksForSession: () => [] });
+      app.use(R.router);
+      const srv = await new Promise((r) => { const s = app.listen(0, '127.0.0.1', () => r(s)); });
+      let answer = null;
+      try { const res = await fetch(`http://127.0.0.1:${srv.address().port}/api/agent/browser/resolve`, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + TOKEN }, body: JSON.stringify({ handle: P.alias[KEY_A], verb: 'open' }) }); answer = { status: res.status, json: await res.json().catch(() => null) }; }
+      finally { await new Promise((r) => srv.close(() => r())); }
+      const reopened = await until(() => liveIn(W.k, P.id), 5000);
+      ok(stopped && !!answer && answer.status === 200 && !!answer.json && answer.json.ok === true && reopened && leaseOn(W.k, P.id), 'r14990 (E) (2) THROUGH THE REAL ROUTE: after the rule\'s stop the agent\'s next command (resolve, with its bearer) opens the browser again — its own folder, the same lease', { stopped, status: answer && answer.status, ok: answer && answer.json && answer.json.ok, reopened });
+      await endW(W, P.id);
     }
   }
   for (const r of copiesCensus(MUTE.files, MUTE.dir, RA, { label: 'r14990 controls: ' })) ok(r.pass === true, r.name, r.detail);

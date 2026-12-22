@@ -682,7 +682,7 @@ const SETTINGS_SCHEMA = {
   'browser.idleTimeoutMs': {
     type: 'number', default: 900000, min: 0, max: 86400000,
     label: t('Close an idle agent browser after (ms)'),
-    description: t('How long an agent\'s browser may sit idle before its daemon shuts itself down. Set explicitly because the installed CLI has NO default (and newer ones exempt browsers with a visible window), so nothing else would ever reclaim the browsers this feature creates — one per browsing session instead of one per machine. 0 = never shut down, which is the CLI\'s own meaning and a real choice; anything unreadable falls back to 15 minutes.'),
+    description: t('How long an agent\'s browser may sit idle before its daemon shuts itself down. Set explicitly because the installed CLI has NO default (and newer ones exempt browsers with a visible window), so nothing else would ever reclaim the browsers this feature creates — one per browsing session instead of one per machine. 0 = never shut down for idleness, which is the CLI\'s own meaning and a real choice (a named browser no agent has used still stops by the next setting); anything unreadable falls back to 15 minutes.'),
     tier: 'advanced',
     category: t('Agent browser'), liveApply: true,
   },
@@ -691,7 +691,8 @@ const SETTINGS_SCHEMA = {
   'browser.unusedStopHours': {
     type: 'number', default: 24, min: 0, max: 8760,
     label: t('Stop a named browser no agent has used after (hours)'),
-    description: t('A named browser profile that conversations still hold, but that no agent has used for this many hours, stops by itself. The conversations keep it: their next command opens it again, signed in as before; the tabs open before the stop are not restored. A person browsing in it, a running job and a command in progress keep it open. 0 turns this off.'),
+    description: t('A named browser profile that conversations still hold, but that no agent has used for this many hours, stops by itself. The conversations keep it: their next command opens it again, signed in as before. 0 turns this off.'),
+    details: [t('The tabs open before the stop are not restored. A person browsing in it, a running job and a command in progress keep it open.')],
     tier: 'advanced',
     category: t('Agent browser'), liveApply: true,
   },

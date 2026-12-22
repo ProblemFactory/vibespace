@@ -1200,6 +1200,7 @@ function create({ refusedTellMs = 3000 /* row B-ae8c r12523 (a): a refusal's tel
       if (unreadable.length) { const codes = [...new Set(unreadable.map((x) => x.code))].join(', '); log.warn?.(`[browser] the launch-host lineage of ${subject(unreadable.map((x) => x.d))} kept — the directory cannot be read right now (${codes}); judged again at the next load${each(unreadable.map((x) => x.d))}`); }
       if (rekeyed.length) log.log?.(`[browser] the launch-host lineage of ${subject(rekeyed.map((x) => x.d))} is remembered under its real path ${rekeyed.length === 1 ? rekeyed[0].id : 'now'}${each(rekeyed.map((x) => `${x.d} → ${x.id}`))}`); }
     loaded = true;
+    if (!heldReg && usedBase === null) usedBase = now();   // r15006 C5: (E)'s base is the FIRST read that SUCCEEDED (a held read is a silence, never a base)
     for (const [k, v] of Object.entries(reg.caps || {})) if (v && v.waiting === true) capWaiting.set(k, v.facts || {});
     if (capWaiting.size) Promise.resolve().then(() => retryWaitingCaps()).catch(() => { });
     hydrateAllUse();   // lane grants-unify: every record's "Who can use it" mirrored from the ONE store
@@ -1214,7 +1215,7 @@ function create({ refusedTellMs = 3000 /* row B-ae8c r12523 (a): a refusal's tel
   }
   /** What of the user's holders goes to disk (never the window's controls or the one-time token). */
   const humansForDisk = () => Object.fromEntries([...humans.values()].map((h) => [h.profileId, { key: h.key, profileId: h.profileId, since: h.since, launched: !!h.launched, ownTab: h.ownTab || null, adopted: Array.isArray(h.adopted) ? h.adopted.slice(-32) : [], state: h.state === 'driving' ? 'driving' : 'away', awaySince: h.awaySince || 0 }]));
-  function ensureLoaded() { if (!loaded) { if (usedBase === null) usedBase = now(); load(); warmCliVersions(); cliBoot(); reclaimFolderNotices(); } }   // r14990 (E): the load's instant — a lease the store holds no use stamp for counts from it
+  function ensureLoaded() { if (!loaded) { load(); warmCliVersions(); cliBoot(); reclaimFolderNotices(); } }
   function save() {
     if (heldReg) { if (!heldSaveSaid) { heldSaveSaid = true; log.warn?.(`[browser] a ${STORE_FILE} write was refused: the file could not be read, and nothing is written over it until it reads`); } return false; }   // the B-f276 remainder: FIRST
     reg.humans = humansForDisk(); // BROWSE YOURSELF verify r1 (H4): mirrored at every write (the Map stays the truth)
@@ -1396,11 +1397,23 @@ function create({ refusedTellMs = 3000 /* row B-ae8c r12523 (a): a refusal's tel
     if (!(bound > 0)) return { unused: false };
     const p = profile(profileId);
     if (!p || isEph(p)) return { unused: false };
+    const rec = reg.browsers[p.id] || null;
+    if (rec && rec.external) return { unused: false };   // r15006 C6: an EXTERNAL browser (the hub does not run it: its stop only releases a forward) is untouched; a paired machine's is covered
     const u = Number(p.agentUsedAt), base = usedBase === null ? t : usedBase;
     let at = Number.isFinite(u) && u > 0 ? u : base;
     for (const l of leasesOn(p.id)) at = Math.max(at, Number(l.since) || 0);
+    if (rec && Number(rec.startedAt) > 0) at = Math.max(at, Number(rec.startedAt));   // r15006 C3: a START is a use (a person's Restart past the bound is never undone at the next tick)
+    if (Number(p.lastUsedAt) > 0) at = Math.max(at, Number(p.lastUsedAt));   // r15006 C4: the keeper's OWN stamp, moved at every start and every attach (a command's, a `use` of an existing lease, a restart)
     return { unused: t - at >= bound, hours: Math.floor((t - at) / 3600000), boundHours: bound / 3600000 };
   }
+  /** r15006 M1: the owner's rule's facts when a stop of this browser is the rule's OWN (leases stand, none of them holds it for its idle
+   *  end) — the record then says so; else null (the idle end's own sentence). */
+  function unusedStopOf(profileId, t) {
+    if (!holdersOn(profileId).length || holdersForIdle(profileId).length) return null;
+    const u = browserUnused(profileId, t);
+    return u.unused ? { hours: u.hours, boundHours: u.boundHours } : null;
+  }
+  const unusedStopWords = (u) => `stopped by itself: no agent has used it for ${u.hours} h (the bound: ${u.boundHours} h); its leases stay, and the next command opens it again`;
   /** r14990 (3): what still HOLDS a browser no agent has used for the bound — a person's hands (personHoldsLease: driving, a takeover,
    *  an open request, a viewer), a running job's handle (r14986 C2; not known = holds), a command in flight (its start seen, its end
    *  not, its conversation's turn not idle) and a linked VibeSpace's holder (its commands are not this keeper's road). */
@@ -8388,7 +8401,7 @@ function create({ refusedTellMs = 3000 /* row B-ae8c r12523 (a): a refusal's tel
     log.log?.(`[browser] ${rec.profileId}: ${site} finished what an interrupted stop owed (${[(o.xvfb || []).length ? `${o.xvfb.length} display server(s)` : '', o.egress ? 'its egress' : '', o.word ? 'the stopped word' : ''].filter(Boolean).join(', ') || 'nothing'})`);
     commit();
   }
-  async function stop(profileId, { why = 'user' } = {}) {
+  async function stop(profileId, { why = 'user', unused = null } = {}) {   // r15006 M1: `unused` = the owner's rule's facts when the stop is its own ({ hours, boundHours })
     ensureLoaded();
     // 主开发 r11524 K8 / r11540 A1: EVERY STOP WAITS THE SAME BOUNDED READS, THEN ASKS THE JUDGE — the person's own too (the row, the
     // chip's route, Quit) and every reason of the hub's own: a record whose proof at this start is still being read is acted on by
@@ -8501,7 +8514,7 @@ function create({ refusedTellMs = 3000 /* row B-ae8c r12523 (a): a refusal's tel
         if (rec.forward) acc().closeForward(`${rec.hostId}:${rec.forward.remotePort}`);
         rec.state = why === 'failed' ? 'failed' : 'stopped';
         rec.endedAt = now(); rec.stoppedBy = why;
-        if (why === 'idle') rec.lastError = `stopped after ${Math.round(idleMs() / 60000)} min with no lease (idle timeout)`;
+        if (why === 'idle') rec.lastError = unused ? unusedStopWords(unused) : `stopped after ${Math.round(idleMs() / 60000)} min with no lease (idle timeout)`;   // r15006 M1: the owner's rule says its own sentence
         else if (why !== 'user') rec.lastError = why;
         if (left) rec.lastError = `${rec.lastError ? rec.lastError + '; ' : ''}${left}`;
         guard.delete(profileId); live.delete(profileId);
@@ -8560,7 +8573,7 @@ function create({ refusedTellMs = 3000 /* row B-ae8c r12523 (a): a refusal's tel
       if (heldNow()) return heldStop(LIVE_OWED);   // r11584 R8: the sweep — nothing is stamped on a record held now
       rec.state = why === 'failed' ? 'failed' : 'stopped';
       rec.endedAt = now(); rec.stoppedBy = why;
-      if (why === 'idle') rec.lastError = `stopped after ${Math.round(idleMs() / 60000)} min with no lease (idle timeout)`;
+      if (why === 'idle') rec.lastError = unused ? unusedStopWords(unused) : `stopped after ${Math.round(idleMs() / 60000)} min with no lease (idle timeout)`;   // r15006 M1: the owner's rule says its own sentence
       else if (why === 'switch') rec.lastError = 'stopped to switch backend (§7.4) — restarted on the new one';
       else if (why === 'turn-idle') { rec.lastError = null; rec.note = 'released after the turn ended — the next command starts it again'; }
       else if (why !== 'user') rec.lastError = why;
@@ -12042,10 +12055,10 @@ function create({ refusedTellMs = 3000 /* row B-ae8c r12523 (a): a refusal's tel
       if (p && isLocalRec(rec) && rec.state === 'ready' && rec.cdpUrl) asks.push(askAnswer(rec, p, 'the tick'));
       // BROWSE YOURSELF (B-6ae8): the user's own holder row counts — a browser he browses (or keeps while away) is USED
       const idle = B.browserIdle(rec, holdersForIdle(rec.profileId), t, idleMs());   // r14958 (B): the idle clock's one place
-      if (idle.expired) { stop(rec.profileId, { why: 'idle' }).catch(() => { }); continue; }
+      if (idle.expired) { const uf = unusedStopOf(rec.profileId, t); stop(rec.profileId, { why: 'idle', ...(uf ? { unused: uf } : {}) }).catch(() => { }); continue; }   // r15006 M1: the rule's own stop says so on the record
       // 主开发 r14990 (E): THE OWNER's RULE IS ITS OWN — with the idle clock OFF (its setting at 0) a named profile's browser that only
       // leases no agent used for the bound hold (holdersForIdle: none left of holdersOn's) still ends, by the same end road
-      if (!(idleMs() > 0) && holdersOn(rec.profileId).length && !holdersForIdle(rec.profileId).length) { stop(rec.profileId, { why: 'idle' }).catch(() => { }); continue; }
+      if (!(idleMs() > 0)) { const uf = unusedStopOf(rec.profileId, t); if (uf) { stop(rec.profileId, { why: 'idle', unused: uf }).catch(() => { }); continue; } }
       const g = guard.get(rec.profileId) || { prev: null, hotSince: 0, lastSampleAt: 0 };
       if (isLocalRec(rec) && t - g.lastSampleAt >= sampleEvery) {
         // 2026-09-25: the tree sample is AWAITED (ΣPss via smaps_rollup, ≈1.1 ms per pid, on the libuv pool); the slot
@@ -12351,6 +12364,7 @@ function create({ refusedTellMs = 3000 /* row B-ae8c r12523 (a): a refusal's tel
     } else {
       const p = profile(target.profileId);
       if (!p) return { ok: false, code: 'not-found', error: `no profile ${target.profileId}` };
+      noteAgentUse(p.id, target.browserKey || '');   // 主开发 r15006 C4: `size` acts on the browser — a use (the owner: an agent that interacted with it has used it)
       const rec = reg.browsers[p.id];
       if (!rec || rec.state !== 'ready' || starting.has(p.id) || stopping.has(p.id)) return { ok: false, code: 'browser_stopped', error: `"${p.label}"'s browser is not running` };
       if (p.host || !(B.providerRow(p.provider) || {}).starts) return { ok: false, code: 'stream_unavailable', error: `"${p.label}" is ${p.host ? 'on ' + p.host : 'an external browser over CDP'} — its page size is its own` };
