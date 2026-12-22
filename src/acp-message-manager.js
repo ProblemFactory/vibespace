@@ -265,6 +265,7 @@ class AcpMessageManager extends MessageWindow {
     this._queueVerbs = null;              // …and the verb list that publication named
     this.toolCards = new Map();           // toolCallId → message id
     this.pendingApprovals = new Map();    // requestId → {msgId, permission}
+    this._asksDrawn = new Set();          // B-54e3: each wrapper ask drawn, by its instant and its record key — read twice, it is one card
     this.streams = new Map();             // `${kind}:${messageId}` → message id (open agent/thought streams)
     this._userEcho = null;                // {messageId, text, skip, msgId}
     this._currentTs = Date.now();
@@ -1119,6 +1120,10 @@ class AcpMessageManager extends MessageWindow {
     const requestId = String(rec.requestId);
     const tc = rec.toolCall || {};
     const options = asArray(rec.options).map((o) => ({ optionId: String(o?.optionId ?? ''), name: String(o?.name || o?.optionId || ''), kind: String(o?.kind || 'allow_once') })).filter((o) => o.optionId);
+    // B-54e3 (主开发 r15182): ONE ASK IS ONE CARD — a wrapper's ask read a second time (a restart: from the file and from the live bytes) draws
+    // no second card and never opens an ANSWERED one again. The same record alone: its instant and its whole content — an agent's request
+    // ids begin again with its process. A question out of a store's transcript (`questions`) is re-stated on purpose: never held back
+    if (rec.ts && !Array.isArray(rec.questions)) { const k = `${rec.ts} ${this._currentRk}`; if (this._asksDrawn.has(k)) return; this._asksDrawn.add(k); }
     if (tc.toolCallId && !this.toolCards.has(tc.toolCallId)) this._toolCall({ ...tc, status: tc.status || 'pending' }, emit);
     const msgId = tc.toolCallId ? this.toolCards.get(tc.toolCallId) : null;
     let existing = msgId ? this.messageIndex.get(msgId) : null;

@@ -266,10 +266,21 @@ function setupSessionPty(session, id, ptyProcess, { cleanupOnExit = true, catchU
   if (caught || gate) { if (onDataOwn) Object.defineProperty(ptyProcess, 'onData', onDataOwn); else delete ptyProcess.onData; }
   if (gate) {
     const feedAll = (text) => { for (const cb of gate.cbs.slice()) { try { cb(text); } catch (e) { console.warn(`[${id}] the restore's fence: a consumer threw (${e && e.message})`); } } };
+    // B-54e3 (主开发 r15182): A GATE THAT OPENS WITHOUT ITS GAP CLOSED (no fence in time, too many bytes before it, a file that could not be
+    // read) leaves the hole an attach with no fence leaves: the same mark at the same place — after the catch-up's text, before the held
+    // bytes (journal-head noteHole). Before the catch-up is fed (a pipe that refused the ask at once) the mark waits for it, at the end below
+    const holeHere = () => { if (newWrapper) return; if (gate.wired) require('./journal-head.js').noteHole(session); else gate.lost = true; };
+    // …and THE ACCEPTED WINDOW's lines (`twice`: this hub read them from the file, the live stream brings them again) are left out of an ACP
+    // ring — it is that conversation's only record, made of deltas: drawn twice it would be KEPT twice (said-journal dropSaid). Its window is
+    // all the hub had read by this attach, the registration's own read too: with few survivors no catch-up follows it, and a line said during
+    // that read, met by nobody, read as a gap that could not be closed. A claude or codex ring takes the catch-up's alone, as r1266 ruled
+    const ringIsRecord = () => capsOf(session.backend).streamProtocol === 'acp-events';
+    if (ringIsRecord()) gate.fed = String(session.buffer || '').slice(0, String(session.buffer || '').lastIndexOf('\n') + 1) + gate.fed;
+    const windowSaid = () => (ringIsRecord() ? 'the accepted window: left out, drawn once' : 'the accepted window: drawn twice');
     const openGate = (why, { exit = false } = {}) => {
       if (gate.open) return;
       gate.open = true; if (gate.timer) { clearTimeout(gate.timer); gate.timer = null; }
-      let held = gate.held.join(''); gate.held = []; gate.size = 0; gate.tail = '';
+      let held = SJ.sinceConnect(gate.held.join('')); gate.held = []; gate.size = 0; gate.tail = '';
       // B-5a4d (r5852 (2)): an EXIT before the fence (a conversation that ended INSIDE the window) — its last lines are in its file: read
       // ONCE more from the fence's own mark; what the stream did not bring is fed first, whole lines (said-journal exitGap: fenceGap's match)
       // r5965: the exit road is EVERY road's — a dtach survivor that ends before its fence too (the production road; the kb says it)
@@ -278,13 +289,17 @@ function setupSessionPty(session, id, ptyProcess, { cleanupOnExit = true, catchU
         try { gx = SJ.exitGap(fence.read(fence.rb), held, gate.fed); } catch (e) { gx = { skipped: (e && e.message) || String(e) }; }
         // r5965 (3): NOTHING FALLS SILENTLY AT AN EXIT — a read that was skipped is said
         if (gx && gx.skipped) console.warn(`[${id}] the restore's fence: it ended before its fence, and its file could not be read once more (${gx.skipped}) — what it said last may not be drawn`);
-        if (gx && gx.twice) console.warn(`[${id}] the restore's fence: ${gx.twice} line(s) the catch-up fed came live again before its end (the accepted window: drawn twice) — nothing was lost`);
-        if (gx && gx.lost) { if (gx.drop && session.buffer.endsWith(gx.drop)) session.buffer = session.buffer.slice(0, session.buffer.length - gx.drop.length); feedAll(gx.lost); }
+        if (gx && gx.twice) console.warn(`[${id}] the restore's fence: ${gx.twice} line(s) the catch-up fed came live again before its end (${windowSaid()}) — nothing was lost`);
+        if (gx && gx.twice && ringIsRecord()) held = SJ.dropSaid(held, gx.twice);
+        // B-54e3: the read's half line leaves the ring whether or not a line was lost — left there, the same line come whole on the stream was glued behind it
+        if (gx && !gx.skipped && gx.drop && session.buffer.endsWith(gx.drop)) session.buffer = session.buffer.slice(0, session.buffer.length - gx.drop.length);
+        if (gx && gx.lost) feedAll(gx.lost);
       }
       if (why) console.warn(`[${id}] the restore's fence: ${why} — what the survivor said between its catch-up and its connect was not read`);
       // r5852 (1): a pipe's leading fragment of the read's last whole line never reaches the ring — r5965 (2): but NO drop where the exit
       // read fed: its lines can end with the HEAD of a line the attach tore, and the held part is then that line's tail, never a fragment
       if (held && ptyProcess._pipe && !(gx && gx.lost)) held = SJ.dropTornHead(held, session.buffer);
+      if (why || (gx && gx.skipped)) holeHere();
       if (held) feedAll(held);
       // r5965 (3): the file's lines after what the stream last brought (journaled, never said before the end) are DRAWN, and counted, said
       if (gx && gx.rest) { const n = gx.rest.split('\n').length - 1; console.warn(`[${id}] the restore's fence: ${n} line(s) its file holds after what the stream last brought, before its end — drawn`); feedAll(gx.rest); }
@@ -312,20 +327,21 @@ function setupSessionPty(session, id, ptyProcess, { cleanupOnExit = true, catchU
       const all = gate.held.join(''), k = gate.size - win.length + kw;   // ONE join, when the fence is found
       gate.held = []; gate.size = 0; gate.tail = '';
       let end = k + fl.length; if (all[end] === '\r') end++; if (all[end] === '\n') end++;
-      const before = all.slice(0, k), after = all.slice(end);
+      const before = SJ.sinceConnect(all.slice(0, k)), after = all.slice(end);   // B-54e3: nothing of the connect itself is fed — its preamble stood inside a line the connect tore
       gate.open = true; if (gate.timer) { clearTimeout(gate.timer); gate.timer = null; }
       let gap; try { gap = SJ.fenceGap(fence.read(fence.rb), fl, before, gate.fed); } catch (e) { gap = { skipped: `its file could not be read (${(e && e.message) || e})` }; }
-      if (gap.twice) console.warn(`[${id}] the restore's fence: ${gap.twice} line(s) the catch-up fed came live again (the accepted window: drawn twice) — nothing was lost`);
+      if (gap.twice) console.warn(`[${id}] the restore's fence: ${gap.twice} line(s) the catch-up fed came live again (${windowSaid()}) — nothing was lost`);
+      if (!gap.skipped && gap.drop && session.buffer.endsWith(gap.drop)) session.buffer = session.buffer.slice(0, session.buffer.length - gap.drop.length);   // B-54e3: whether or not a line was lost (the exit road's word)
       if (gap.skipped) console.warn(`[${id}] the restore's fence: ${gap.skipped} — what the survivor said between its catch-up and its connect was not read`);
       else if (gap.lost) {
-        if (gap.drop && session.buffer.endsWith(gap.drop)) session.buffer = session.buffer.slice(0, session.buffer.length - gap.drop.length);
         const lastAt = session._lastPtyDataAt;
         feedAll(gap.lost);
         session._lastPtyDataAt = lastAt;   // the file's, not a byte of this bridge
       }
       // r5852 (1): A TORN FRAGMENT NEVER REACHES THE RING — when the gap is skipped on a pipe, a leading partial line is the tail of the
       // read's last whole line (its write to the stream still running at the attach): dropped (said-journal dropTornHead)
-      const lead = gap.skipped && ptyProcess._pipe ? SJ.dropTornHead(before, session.buffer) : before;
+      const lead = gap.skipped && ptyProcess._pipe ? SJ.dropTornHead(before, session.buffer) : gap.twice && ringIsRecord() ? SJ.dropSaid(before, gap.twice) : before;
+      if (gap.skipped) holeHere();
       if (lead) feedAll(lead);
       if (after) feedAll(after);
     });
@@ -350,8 +366,10 @@ function setupSessionPty(session, id, ptyProcess, { cleanupOnExit = true, catchU
   }
   // B-54e3 (主开发 r15132): this attach joined a wrapper that spoke before it and says no fence — what it said between its last write and the
   // connect is in no ring of this hub life. The place is marked, after the catch-up's text and before the pty's first byte: nothing past it
-  // enters the kept head while the wrapper's own file still holds that hole (journal-head noteHole; a ring with no kept head has no mark)
-  if (!newWrapper && !gate) require('./journal-head.js').noteHole(session);
+  // enters the kept head while the wrapper's own file still holds that hole (journal-head noteHole; a ring with no kept head has no mark).
+  // r15182: a gate that already opened without its gap closed waits for its mark here; one that opens so later marks the place itself
+  if (!newWrapper && (!gate || gate.lost)) require('./journal-head.js').noteHole(session);
+  if (gate) gate.wired = true;
   // r6510 (2) THE HOLDS A LIVE SESSION RELEASES AT ITS END — the exit teardown's own list, in its own order and words, moved here
   // unchanged so the two ends that release a live session (the teardown below; the ladder's end, endGone) run ONE list. → midTurn.
   const releaseLiveHolds = () => {

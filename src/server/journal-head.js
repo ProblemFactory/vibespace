@@ -40,7 +40,8 @@
 //     last record longer than W_MAX (its place not known), hands nothing (said by the id) — the ring is never handed a second time. A failed keep or a head past its bound hands nothing (it is held whole).
 //   - A HOLE OF OUR OWN MAKING (主开发 r15132, r15140): what a wrapper with no fence said between its last write and an attach is in no ring of
 //     that hub life, but in the wrapper's own file. The attach leaves a mark, and neither a cut nor the stop's hand goes past it until what
-//     was heard behind it is as long as that file can be (HOLE, mayEnter, noteHole below)
+//     was heard behind it is as long as that file can be (HOLE, mayEnter, noteHole below). Since r15182 the ACP wrapper answers the fence and
+//     its attach closes the gap: the mark is an older wrapper's that still runs, and a fenced attach's whose gap was not closed
 //   - THE END (round 395 R7): a session leaves the lives' map at its end — every road that drops it from the hub's live sessions calls
 //     endLife — so the stop walks live conversations alone.
 //   - THE READ — the whole reader of a store that keeps heads (src/acp-message-manager.js): the writer's landing for the file, the head read
@@ -355,7 +356,8 @@ function mayEnter(pieces, gap = 0) {
 }
 /** AN ATTACH TO A WRAPPER THAT SPOKE BEFORE IT and says no fence (src/server/session-stdout.js setupSessionPty, the one place a stream is
  *  wired — a restore's, and a bridge's that died in this life; never a wrapper this hub started): the mark, at the ring's end once the
- *  catch-up's text is in it and before the pty's first byte. A half line at that end gets its line end: its rest was said to nobody, and the
+ *  catch-up's text is in it and before the pty's first byte. A fenced attach whose gate opened WITHOUT its gap closed (no answer in time, too
+ *  many bytes before it, a file that could not be read — r15182) leaves it at the same place, before the bytes it held. A half line at that end gets its line end: its rest was said to nobody, and the
  *  next record would stand glued to it. AT MOST HOLES_MAX MARKS (主开发 r15140 (3)): past it the two oldest become one — it stands at the
  *  EARLIER place (nothing past that hole enters) and counts from the LATER one (`_headHoleGap`: the text between the two is not counted), so
  *  neither hole enters the head by the bound. */

@@ -2887,35 +2887,42 @@ console.log('— ⑤ row B-422c: a rebuild of a history the reader refused (notL
           const SS = await shortStop(hdSrc, 'stop-short'), SSR = await shortStop(SHORT_BLIND, 'stop-short-red');
           ok(SS.handed === 0 && SS.unread === 1 && SS.said && SS.big === 1 && SS.counts.every((n) => n === 1) && SSR.handed === 1 && SSR.big === 2 && SSR.counts.every((n) => n === 2),
             `B-54e3 THE STOP's SHORT READ: a last record longer than the stop's window hands nothing, said by the id — the head as it was (${JSON.stringify(SS)}); RED (an end not known taken for none): the whole ring appended again (${JSON.stringify(SSR)})`, JSON.stringify({ SS, SSR }));
-          // A HOLE OF OUR OWN MAKING (主开发 r15132) — the wrapper's OWN save code (cut from data/bin/acp-wrapper.js: its ring and its file, written
-          // by its timer of a second, held here and fired by hand) and the REAL attach turn (src/server/session-stdout.js setupSessionPty with
+          // A HOLE OF OUR OWN MAKING (主开发 r15132) — the save code of a wrapper that still runs an older release (frozen, verbatim:
+          // scripts/fixtures/acp-journal-release-453.txt — its ring and its file, written by its timer of a second, held here and fired by hand)
+          // and the REAL attach turn (src/server/session-stdout.js setupSessionPty with
           // the stream's real parser behind it), what is said while no hub is attached going to nobody, as dtach does. Each hub life seeds its
           // ring from that file; what the wrapper said between its last write and the connect is the hole. The third life draws every record
           // once and its head holds every record once: (1) the plain case; (2) a live part longer than the wrapper's file can hold — it is handed,
           // the hole's own two records are in no place (the base's loss too); (3) a cut that ends a little past the mark, while a hub's own long
           // line makes the ring longer than the wrapper's bytes; (4) a bridge that died in a life and was attached again; (5) one that died in
           // the middle of a line. REDS: the stop hands past the mark; the mark stands however long the live part is; the cut goes past it; the
-          // first mark alone; the half line left open. Then the marks' own bound and the waiting text's
+          // first mark alone; the half line left open. Then (主开发 r15182) TODAY's wrapper, its own save code with its said journal and its fence:
+          // (6) the gap closed — no mark, the stop hands all; (7) its file not to be read at the fence — the mark. Then the marks' own bound
+          // and the waiting text's
           {
-            const wrSrc = fs.readFileSync(path.join(REPO, 'data/bin/acp-wrapper.js'), 'utf8');
-            const cutOf = (from, to) => { const a = wrSrc.indexOf(from), b = a < 0 ? -1 : wrSrc.indexOf(to, a); if (b < 0) throw new Error(`fixture: the wrapper's «${from}» moved`); return wrSrc.slice(a, b + to.length); };
-            const SAVE = [cutOf('const MAX_BUFFER = ', '\n'), cutOf("let buffer = '';", '\n'), cutOf('let writeTimer = null;', '\n'), cutOf('function persistBuffer() {', '\n}\n'), cutOf('function schedulePersist() {', '\n'), cutOf('function writeRecord(rec) {', '\n}\n')].join('');
-            const wrapperOf = (dir, sid) => {
-              const file = path.join(dir, `${sid}.buf`), timers = []; let to = null, waited = 0;
-              const W = new Function('fs', 'path', 'bufferFile', 'process', 'setTimeout', 'lastReceiptAt', 'FOLLOWED_MS', SAVE + '\nreturn { writeRecord, MAX_BUFFER };')(fs, path, file, { stdout: { write: (t) => { if (to) to(t); } } }, (fn, ms) => { timers.push(fn); waited = ms; return timers.length; }, 0, 120000);
-              return { file, max: W.MAX_BUFFER, say: (text) => { for (const l of text.split('\n')) if (l) W.writeRecord(JSON.parse(l)); }, second: () => { for (const f of timers.splice(0)) f(); return waited; }, to: (cb) => { to = cb; } };
+            const relSrc = fs.readFileSync(path.join(REPO, 'scripts/fixtures/acp-journal-release-453.txt'), 'utf8'), nowSrc = fs.readFileSync(path.join(REPO, 'data/bin/acp-wrapper.js'), 'utf8');
+            const cutOf = (from, to, src = relSrc) => { const a = src.indexOf(from), b = a < 0 ? -1 : src.indexOf(to, a); if (b < 0) throw new Error(`fixture: the wrapper's «${from}» moved`); return src.slice(a, b + to.length); };
+            const SAVE = [cutOf('const MAX_BUFFER = ', '\n'), cutOf("let buffer = '';", '\n'), cutOf('let writeTimer = null;', '\n'), cutOf('function persistBuffer() {', '\n}\n'), cutOf('function schedulePersist() {', '\n'), cutOf('function writeRecord(rec) {', '\n}\n'), '\nconst sayFence = null;'].join('');
+            const NOW = [cutOf('const renameSynced = ', '\n', nowSrc), cutOf('const MAX_BUFFER = ', '\n', nowSrc), cutOf("let buffer = '';", '\n}\n', nowSrc) /* its journal, its caps' word, sayFence */, cutOf('function persistBuffer() {', '\n}\n', nowSrc), cutOf('function schedulePersist() {', '\n', nowSrc), cutOf('function writeRecord(rec) {', '\n}\n', nowSrc)].join('');
+            const wrapperOf = (dir, sid, save) => {
+              const file = path.join(dir, `${sid}.buf`), timers = [], meta = { caps: {} }; let to = null, waited = 0;
+              const W = new Function('fs', 'path', 'bufferFile', 'process', 'setTimeout', 'clearTimeout', 'lastReceiptAt', 'FOLLOWED_MS', 'require', '__dirname', 'log', 'FC', 'meta', save + '\nreturn { writeRecord, sayFence, MAX_BUFFER };')(fs, path, file, { pid: process.pid, stdout: { write: (t) => { if (to) to(t); } } },
+                (fn, ms) => { const t = { fn, ms }; timers.push(t); waited = ms; return t; }, (t) => { const i = timers.indexOf(t); if (i >= 0) timers.splice(i, 1); }, 0, 120000, require, path.join(REPO, 'data/bin'), () => { }, require(path.join(REPO, 'src/fd-close.js')), meta);
+              const due = () => { const now = timers.filter((t) => t.ms <= 1000); for (const t of now) timers.splice(timers.indexOf(t), 1); return now; };   // the fence's keep of ten seconds stands
+              return { file, max: W.MAX_BUFFER, fences: meta.caps.fence || null, say: (text) => { for (const l of text.split('\n')) if (l) W.writeRecord(JSON.parse(l)); }, second: () => { for (const t of due()) t.fn(); return waited; }, to: (cb) => { to = cb; },
+                hear: (x) => { const m = JSON.parse(x); if (m.type === 'webui_fence') W.sayFence(m.id); } };
             };
             const { ptyListeners } = require(path.join(REPO, 'src/pty-duck.js')), CRh = require(path.join(REPO, 'src/chat-ring.js')), RRh = require(path.join(REPO, 'src/ring-read.js'));
             const anyFn = () => new Proxy(function () { }, { get: (t, k) => (k === 'then' || typeof k === 'symbol' ? undefined : anyFn()), apply: () => undefined });
             const hub = dirOf('hole-hub');
-            const SO = require(path.join(REPO, 'src/server/session-stdout.js')).create({ rootDir: hub, BUFFERS_DIR: path.join(hub, 'buffers'), META_DIR: path.join(hub, 'meta'), DTACH_CMD: 'dtach', USAGE_SCANNER_PATH: path.join(hub, 'none'), CLAUDE_STREAM_TYPES: new Set(), _seenStreamTypes: new Set(), activeSessions: new Map(),
+            const BRh = require(path.join(REPO, 'src/server/boot-restore.js')), hubWith = (mod) => mod.create({ rootDir: hub, BUFFERS_DIR: path.join(hub, 'buffers'), META_DIR: path.join(hub, 'meta'), DTACH_CMD: 'dtach', USAGE_SCANNER_PATH: path.join(hub, 'none'), CLAUDE_STREAM_TYPES: new Set(), _seenStreamTypes: new Set(), activeSessions: new Map(),
               engine: new Proxy({ _vsuPending: new Map() }, { get: (t, k) => (k in t ? t[k] : anyFn()), has: () => true }), checkClaudeGoalStatus() { }, broadcastToSession() { }, broadcastActiveSessions() { }, noteModelSeen() { }, noteHarnessModels() { }, recordUsageAttribution() { }, daemonPtyShim: (h) => h, sbSeenFirst: () => true, getDeviceMgr: () => null, getHosts: () => null,
-              getUsageHistory: () => ({ _cost: () => 0, ingestRemoteEvents() { } }), getTelemetry: () => null, getNoConvoRef: () => ({ map: new Map() }), getDeliver: () => ({ stashFor: () => ({}) }), getBrain: () => anyFn(), getPages: () => null, getPermissionRules: () => null, agentEnv: () => ({}) });
+              getUsageHistory: () => ({ _cost: () => 0, ingestRemoteEvents() { } }), getTelemetry: () => null, getNoConvoRef: () => ({ map: new Map() }), getDeliver: () => ({ stashFor: () => ({}) }), getBrain: () => anyFn(), getPages: () => null, getPermissionRules: () => null, agentEnv: () => ({}) }), SO = hubWith(require(path.join(REPO, 'src/server/session-stdout.js')));
             const LIFE = new WeakMap(), was = { noteLife: HD.noteLife, noteHole: HD.noteHole, keepCut: HD.keepCut };
             const seenIn = (text) => { const m = new Map(); for (const l of text.split('\n')) { let r = null; try { r = JSON.parse(RRh.lineOf(l)); } catch { continue; } const k = r && r.update ? Number(String(r.update.messageId).slice(2)) : 0; if (k) m.set(k, (m.get(k) || 0) + 1); } return m; };
             const L2k = (k) => R(k, `record ${k} ` + 'w'.repeat(1900));
-            const story = async (src, tag, play) => {
-              const dir = dirOf(tag), sid = `sess-${tag}`, W = wrapperOf(dir, sid); let n = 0;
+            const story = async (src, tag, play, { save = SAVE, so = SO, asks = true } = {}) => {
+              const dir = dirOf(tag), sid = `sess-${tag}`, W = wrapperOf(dir, sid, save); let n = 0;
               const T = {
                 W, k: 0, chars: 0,
                 say(count, line = R) { for (let i = 0; i < count; i++) { const l = line(++T.k); T.chars += l.length; W.say(l); } },
@@ -2924,16 +2931,23 @@ console.log('— ⑤ row B-422c: a rebuild of a history the reader refused (notL
                 /** the counts of the records a..b in `m`: a digit each (short), or how many stand never / once / more often */
                 digits: (m, b) => Array.from({ length: b }, (_, i) => m.get(i + 1) || 0).join(''),
                 sum: (m, a, b) => { const c = [0, 0, 0]; for (let k = a; k <= b; k++) c[Math.min(2, m.get(k) || 0)]++; return c.join('/'); },
-                async life({ born = false } = {}) {   // one hub life: the ring as a restart seeds it, the attach turn, then the connect
-                  const M = freshHD(`${tag}-${++n}`, src), s = { backend: 'opencode', mode: 'chat', backendSessionId: KID, cwd: '/srv/stand-in', buffer: born ? '' : fs.readFileSync(W.file, 'utf8'), clients: new Set(), name: sid };
+                async life({ born = false, between = null, read = BRh.restoreCatchUp } = {}) {   // one hub life: the ring as a restart seeds it, the attach turn (a wrapper whose word says so is asked its fence), what is said `between` it and the connect, the connect
+                  const raw = born ? null : fs.readFileSync(W.file), rb = raw && W.fences && asks ? Object.assign(BRh.restoreBufOf(W.file, raw), { fence: true }) : null;   // boot-restore's own mark: whole lines, a fence after them
+                  const M = freshHD(`${tag}-${++n}`, src), s = { backend: 'opencode', mode: 'chat', backendSessionId: KID, cwd: '/srv/stand-in', buffer: raw ? raw.toString('utf8') : '', clients: new Set(), name: sid };
                   LIFE.set(s, { M, o: { buffersDir: dir, writer: syncWriter(), log: () => { } } });
                   const life = {
                     s, emit: null,
-                    wire(o) { const L = ptyListeners(); life.emit = (t) => L.emit(t); SO.setupSessionPty(s, sid, { onData: (cb) => L.on(cb), onExit: () => ({ dispose() { } }), write() { }, resize() { }, kill() { } }, o); W.to((t) => L.emit(t.replace(/\n/g, '\r\n'))); L.emit('\x1b[H\x1b[J'); },
+                    wire(o) {
+                      const L = ptyListeners(), asked = []; life.emit = (t) => L.emit(t);
+                      so.setupSessionPty(s, sid, { onData: (cb) => L.on(cb), onExit: () => ({ dispose() { } }), write(x) { asked.push(x); }, resize() { }, kill() { } }, o);
+                      if (between) between();
+                      W.to((t) => L.emit(t.replace(/\n/g, '\r\n'))); L.emit('\x1b[H\x1b[J');
+                      for (const x of asked) W.hear(x);   // the wrapper's next stdin read
+                    },
                     read: async () => seenIn(recs(await M.wholeText(s, sid, { buffersDir: dir }))),
                     async stop() { await s._headChain; W.second(); M.handAtStop({ log: () => { } }); W.to(null); return T.head(); },
                   };
-                  life.wire(born ? { newWrapper: true } : {}); await s._headChain;
+                  life.wire(born ? { newWrapper: true } : rb ? { fence: { rb, read } } : {}); await s._headChain;
                   return life;
                 },
               };
@@ -2975,8 +2989,17 @@ console.log('— ⑤ row B-422c: a rebuild of a history the reader refused (notL
               const heard = T.digits(await b.read(), 9), two = T.digits(await b.stop(), 9), r = await last(T, {});
               return { heard, two, read: T.digits(r.read, r.n), head: T.digits(r.head, r.n) };
             });
+            // TODAY's WRAPPER (r15182): 7-8 while the hub is down and nothing fires its timer — its journal has them in the file; 9-10 between the hub's
+            // read and its connect; 11-14 live. The fence still rides the file when life three reads it
+            const whole = (src, tag, { read, ...o } = {}) => story(src, tag, async (T) => {
+              const one = await first(T); T.say(2);
+              const b = await T.life({ between: () => T.say(2), ...(read ? { read } : {}) }); T.say(4);
+              const marks = (b.s._headHoles || []).length, heard = T.digits(await b.read(), 14), two = T.digits(await b.stop(), 14), rides = fs.readFileSync(T.W.file, 'utf8').includes('"_fence"');
+              const r = await last(T, {}); return { one, max: T.W.max, says: T.W.fences, marks, heard, two, rides, read: T.digits(r.read, r.n), head: T.digits(r.head, r.n) };
+            }, { save: NOW, ...o });
             HD.noteLife = (s, id, o = {}) => LIFE.get(s).M.noteLife(s, id, { ...o, ...LIFE.get(s).o }); HD.noteHole = (s) => LIFE.get(s).M.noteHole(s); HD.keepCut = (s, id, t, o = {}) => LIFE.get(s).M.keepCut(s, id, t, { ...o, ...LIFE.get(s).o });
-            let H1, H2, H3, H4, H5, H1R, H2R, H3R, H4R, H5R;
+            let H1, H2, H3, H4, H5, H1R, H2R, H3R, H4R, H5R, H6, H6R, H7, H7R;
+            const w0 = console.warn;
             try {
               H1 = await plain(hdSrc, 'hole'); H2 = await long(hdSrc, 'hole-long'); H3 = await past(hdSrc, 'hole-cut'); H4 = await again(hdSrc, 'hole-again'); H5 = await torn(hdSrc, 'hole-half');
               H1R = await plain(anchA(hdSrc, '      const upTo = mayEnter(pieces, session._headHoleGap);', '      const upTo = pieces.length;   // B-54e3 RED: the stop hands past the mark\n     ', 'b54e3-hole-stop'), 'hole-red');
@@ -2984,7 +3007,12 @@ console.log('— ⑤ row B-422c: a rebuild of a history the reader refused (notL
               H3R = await past(anchA(hdSrc, 'P.includes(HOLE) ? Math.min(mayEnter(piecesOf(session), session._headHoleGap), P.length) : P.length', 'P.length', 'b54e3-hole-cut'), 'hole-cut-red');
               H4R = await again(anchA(hdSrc, '  if (H[H.length - 1] !== at) H.push(at);\n', '  if (!H.length) H.push(at);   // B-54e3 RED: the first mark alone\n', 'b54e3-hole-again'), 'hole-again-red');
               H5R = await torn(anchA(hdSrc, "  if (session.buffer && !session.buffer.endsWith('\\n')) session.buffer += '\\n';\n", '', 'b54e3-hole-half'), 'hole-half-red');
-            } finally { Object.assign(HD, was); }
+              const unread = () => ({ skipped: 'its buffer was rewritten' }), soSrc = fs.readFileSync(path.join(REPO, 'src/server/session-stdout.js'), 'utf8');
+              const NO_MARK = hubWith(require(mcA('b54e3-gate-mark', REPO).write('src/server/session-stdout.js', anchA(soSrc, "if (gate.wired) require('./journal-head.js').noteHole(session); else gate.lost = true; };\n", '};   // B-54e3 RED: a gate that opens without its gap leaves no mark\n', 'b54e3-gate-mark'), 'b54e3-gate-mark')));
+              H6 = await whole(hdSrc, 'whole'); H6R = await whole(hdSrc, 'whole-unasked', { asks: false });
+              console.warn = () => { };   // the gate says its file was not read
+              H7 = await whole(hdSrc, 'whole-unread', { read: unread }); H7R = await whole(hdSrc, 'whole-unread-red', { read: unread, so: NO_MARK });
+            } finally { Object.assign(HD, was); console.warn = w0; }
             const twice = (x) => Number(x.split(' ')[0].split('/')[2]) > 0;
             ok(H1.one === '111111' && H1.ms === 1000 && H1.max === HD.WRAPPER_FILE && H1.heard === '111111110011110' && H1.two === '111111110000000' && H1.read === '1'.repeat(15) && H1.head === H1.read
               && H1R.two === '111111110011110' && H1R.read === '222222221122221' && H1R.head === H1R.read,
@@ -2997,6 +3025,11 @@ console.log('— ⑤ row B-422c: a rebuild of a history the reader refused (notL
               `B-54e3 r15132 (4): a bridge that died in a hub life and was attached again leaves its own mark — the stop hands up to it, life three every record once (${JSON.stringify(H4)}); RED (the first mark alone): twice (${JSON.stringify(H4R)})`, JSON.stringify({ H4, H4R }));
             ok(H5.heard === '111111101' && H5.two === '111111000' && H5.read === '1'.repeat(10) && H5.head === H5.read && H5R.heard === '111111100',
               `B-54e3 r15132 (5): a bridge that died in the middle of a line — the next record stands on a line of its own and is drawn, life three every record once (${JSON.stringify(H5)}); RED (the half line left open): the next record glued to it, drawn nowhere in that life (${JSON.stringify(H5R)})`, JSON.stringify({ H5, H5R }));
+            ok(H6.one === '111111' && H6.max === HD.WRAPPER_FILE && H6.says === 1 && H6.marks === 0 && H6.heard === '1'.repeat(14) && H6.two === H6.heard && H6.rides && H6.read === '1'.repeat(15) && H6.head === H6.read
+              && H6R.marks === 1 && H6R.heard === '11111111001111' && H6R.two === '11111111000000' && H6R.read === H6.read && H6R.head === H6.read,
+              `B-54e3 r15182 (6): today's wrapper — what it said while the hub was down and between the hub's read and its connect is in the ring, once, no mark, the stop hands all of it, life three every record once with the fence still in the file (${JSON.stringify(H6)}); RED (its fence not asked): 9-10 in no ring of that life, the place marked (${JSON.stringify(H6R)})`, JSON.stringify({ H6, H6R }));
+            ok(H7.marks === 1 && H7.heard === '11111111001111' && H7.two === '11111111000000' && H7.read === '1'.repeat(15) && H7.head === H7.read && H7R.marks === 0 && H7R.two === H7R.heard && H7R.read.includes('2') && H7R.head === H7R.read,
+              `B-54e3 r15182 (7): the fence came back and the file could not be read — the place is marked, the stop hands up to it, life three every record once (${JSON.stringify(H7)}); RED (no mark at such a gate): records twice, and twice in the head for good (${JSON.stringify(H7R)})`, JSON.stringify({ H7, H7R }));
 
             // THE MARKS ARE BOUNDED (主开发 r15140 (3)) — a test-sized wrapper's file (four records) and at most two marks: marks after 2, 3 and 4, then
             // 5-6 or 5-7. The two oldest are one: it stands after 2 and counts from 3 on — with 5-6 behind it that file still holds both holes and

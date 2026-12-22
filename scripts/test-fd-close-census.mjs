@@ -718,7 +718,7 @@ console.log('⑥ a record takes its name after ONE sync — a failed sync is a F
   const same5 = (ls) => ls.length === 5 && ls.every((l) => l && l === ls[0]);
   const alt5 = fbLines.map((l, i) => (i === 2 ? l.replace("code: 'ESHORT'", "code: 'ESHORT2'") : l));
   ok(same5(fbLines) && alt5[2] !== fbLines[2] && !same5(alt5), '⑥ THE FIVE FALLBACKS (job, chat, codex, acp, agy) are one line, letter for letter; CONTROL: one letter changed in one of them (in memory) is red', fbLines.map((l) => l.length));
-  // THE TWO BUFFERS (主开发 r4563 + r4578 — A BUFFER IS NOT A DURABLE RECORD): the buffer file asks NO sync on ANY road — the timer's
+  // THE BUFFERS (主开发 r4563 + r4578 — A BUFFER IS NOT A DURABLE RECORD; the ACP wrapper's the third since B-54e3): the buffer file asks NO sync on ANY road — the timer's
   // (every 1–2 s, 250 ms while a person follows), the exit flushes, and the durable road's (chat's persistNow: the queue's records, a
   // turn's state, the journal's rewrite; codex's journal rewrite — the next timer write renames an unsynced ring over it within 2 s).
   // EVERY road's write and close are JUDGED: on a network folder a write error held back by the client comes out at the close, on a local
@@ -728,6 +728,7 @@ console.log('⑥ a record takes its name after ONE sync — a failed sync is a F
   const BUFFERS = [
     { f: 'data/bin/chat-wrapper.js', name: 'chat.buf', where: 'the chat buffer', road: 'said' },
     { f: 'data/bin/codex-chat-wrapper.js', name: 'codex.buf', where: 'the codex buffer', road: 'swallowed' },
+    { f: 'data/bin/acp-wrapper.js', name: 'acp.buf', where: 'the ACP buffer', road: 'swallowed' },   // B-54e3 (主开发 r15182): written in place until its said journal
   ];
   const CHOICE = ', sync: false }';
   const bufRun = (code, rs, say, d, name) => F('fs', 'path', 'bufferFile', 'buffer', 'JOURNAL', 'renameSynced', 'log', `let writeTimer = null;\n${code}\nreturn persistBuffer;`)(fs, path, path.join(d, name), 'history', null, rs, say)();
@@ -748,10 +749,10 @@ console.log('⑥ a record takes its name after ONE sync — a failed sync is a F
     const calls = (t.match(/persistBuffer\([^)]*\)/g) || []);
     wire6[key] = calls.length >= 3 && calls.every((c) => c === 'persistBuffer()') && (t.match(/renameSynced\(tmp, bufferFile, /g) || []).length === 1 ? 'no road asks a sync' : J({ calls });
   }
-  ok(Object.keys(cnt6).length === 2 && Object.values(cnt6).every((v) => v === 'no sync asked, landed'), '⑥ THE TWO BUFFERS (r4563 + r4578): the buffer\'s writer asks NO sync — the chat and the codex buffer, through the helper AND the fallback, landed', cnt6);
-  ok(Object.keys(red16).length === 2 && Object.values(red16).every((v) => v === 'one sync a write'), 'RED (1ce0eb76e\'s call, in a copy: no choice named): ONE sync asked at every buffer write', red16);
-  ok(Object.keys(ref6).length === 2 && Object.values(ref6).every((v) => /^old stands, /.test(v)), '⑥ THE TWO BUFFERS: a PLACED refusal at the write (ENOSPC — a full local disk) and at the close (EIO — a write error a network client held back): the OLD buffer byte for byte, the temp gone, no sync asked, the caller\'s own road (chat says it once in its own log, codex swallows) — a full disk never replaces a good buffer with an empty one', ref6);
-  ok(Object.keys(wire6).length === 2 && Object.values(wire6).every((v) => v === 'no road asks a sync'), '⑥ THE TWO BUFFERS\' WIRING (r4578): every call of the writer is bare — the timer\'s, the exits\', chat\'s persistNow and codex\'s journal rewrite — none names a sync', wire6);
+  ok(Object.keys(cnt6).length === 3 && Object.values(cnt6).every((v) => v === 'no sync asked, landed'), '⑥ THE THREE BUFFERS (r4563 + r4578): the buffer\'s writer asks NO sync — the chat, the codex and the ACP buffer, through the helper AND the fallback, landed', cnt6);
+  ok(Object.keys(red16).length === 3 &&Object.values(red16).every((v) => v === 'one sync a write'), 'RED (1ce0eb76e\'s call, in a copy: no choice named): ONE sync asked at every buffer write', red16);
+  ok(Object.keys(ref6).length === 3 && Object.values(ref6).every((v) => /^old stands, /.test(v)), '⑥ THE THREE BUFFERS: a PLACED refusal at the write (ENOSPC — a full local disk) and at the close (EIO — a write error a network client held back): the OLD buffer byte for byte, the temp gone, no sync asked, the caller\'s own road (chat says it once in its own log, codex and ACP swallow) — a full disk never replaces a good buffer with an empty one', ref6);
+  ok(Object.keys(wire6).length === 3 && Object.values(wire6).every((v) => v === 'no road asks a sync'), '⑥ THE THREE BUFFERS\' WIRING (r4578): every call of the writer is bare — the timer\'s, the exits\', chat\'s persistNow and the journal\'s rewrite in codex and ACP — none names a sync', wire6);
   // THE DURABLE ROAD'S ORDER (r4578), from the chat wrapper's own record / durable / persistNow / persistBuffer / say / batch code: a
   // durable line (queue_changed) is in the file — written, closed, renamed, NO sync asked — BEFORE it is said, alone and inside an input's
   // batch. A placed refusal at the write: the old buffer stands, the temp gone, the failure in the wrapper's own log BEFORE the saying —

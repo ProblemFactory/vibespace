@@ -1,0 +1,158 @@
+// FROZEN: the release 2.369.453 (1d1de9cff), verbatim, for row B-54e3's wrapper unit (主开发 r15182) — how an ACP conversation was saved and
+// read back BEFORE its wrapper wrote what it says ahead of saying it. A wrapper started by that release runs this save code until its own
+// conversation restarts, and a person can put the hub back to that release under a wrapper of this one. Read by
+// scripts/test-wrapper-said-journal.mjs and scripts/test-attach-rebuild.mjs. Never edited: a later release's code is a new file.
+//== data/bin/acp-wrapper.js: its ring, its timer, its file
+const MAX_BUFFER = 800000;
+let buffer = '';
+let writeTimer = null;
+let metaTimer = null;
+function persistBuffer() {
+  writeTimer = null;
+  try { fs.mkdirSync(path.dirname(bufferFile), { recursive: true }); fs.writeFileSync(bufferFile, buffer); } catch {}
+}
+function schedulePersist() { if (!writeTimer) writeTimer = setTimeout(persistBuffer, Date.now() - lastReceiptAt < FOLLOWED_MS ? 250 : 1000); }   // a person's CLI follows the buffer (it asked for a receipt lately): its replies land in 250 ms
+function writeRecord(rec) {
+  const line = JSON.stringify(rec);
+  buffer += `${line}\n`;
+  if (buffer.length > MAX_BUFFER) {
+    const idx = buffer.indexOf('\n', buffer.length - MAX_BUFFER);
+    if (idx > 0) buffer = buffer.slice(idx + 1);
+  }
+  try { process.stdout.write(`${line}\n`); } catch {}
+  schedulePersist();
+}
+//== src/server/session-stdout.js: the gate of a restore
+  if (gate) {
+    const feedAll = (text) => { for (const cb of gate.cbs.slice()) { try { cb(text); } catch (e) { console.warn(`[${id}] the restore's fence: a consumer threw (${e && e.message})`); } } };
+    const openGate = (why, { exit = false } = {}) => {
+      if (gate.open) return;
+      gate.open = true; if (gate.timer) { clearTimeout(gate.timer); gate.timer = null; }
+      let held = gate.held.join(''); gate.held = []; gate.size = 0; gate.tail = '';
+      // B-5a4d (r5852 (2)): an EXIT before the fence (a conversation that ended INSIDE the window) — its last lines are in its file: read
+      // ONCE more from the fence's own mark; what the stream did not bring is fed first, whole lines (said-journal exitGap: fenceGap's match)
+      // r5965: the exit road is EVERY road's — a dtach survivor that ends before its fence too (the production road; the kb says it)
+      let gx = null;
+      if (exit) {
+        try { gx = SJ.exitGap(fence.read(fence.rb), held, gate.fed); } catch (e) { gx = { skipped: (e && e.message) || String(e) }; }
+        // r5965 (3): NOTHING FALLS SILENTLY AT AN EXIT — a read that was skipped is said
+        if (gx && gx.skipped) console.warn(`[${id}] the restore's fence: it ended before its fence, and its file could not be read once more (${gx.skipped}) — what it said last may not be drawn`);
+        if (gx && gx.twice) console.warn(`[${id}] the restore's fence: ${gx.twice} line(s) the catch-up fed came live again before its end (the accepted window: drawn twice) — nothing was lost`);
+        if (gx && gx.lost) { if (gx.drop && session.buffer.endsWith(gx.drop)) session.buffer = session.buffer.slice(0, session.buffer.length - gx.drop.length); feedAll(gx.lost); }
+      }
+      if (why) console.warn(`[${id}] the restore's fence: ${why} — what the survivor said between its catch-up and its connect was not read`);
+      // r5852 (1): a pipe's leading fragment of the read's last whole line never reaches the ring — r5965 (2): but NO drop where the exit
+      // read fed: its lines can end with the HEAD of a line the attach tore, and the held part is then that line's tail, never a fragment
+      if (held && ptyProcess._pipe && !(gx && gx.lost)) held = SJ.dropTornHead(held, session.buffer);
+      if (held) feedAll(held);
+      // r5965 (3): the file's lines after what the stream last brought (journaled, never said before the end) are DRAWN, and counted, said
+      if (gx && gx.rest) { const n = gx.rest.split('\n').length - 1; console.warn(`[${id}] the restore's fence: ${n} line(s) its file holds after what the stream last brought, before its end — drawn`); feedAll(gx.rest); }
+    };
+    const askFence = () => {   // ONCE: dtach's at its first byte (its client is connected and raw — the ask is never echoed); a daemon pipe's at once (below)
+      gate.id = `${process.pid.toString(36)}${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
+      try { ptyProcess.write(SJ.fenceAsk(gate.id) + '\n'); } catch (e) { openGate(`its fence could not be asked (${(e && e.message) || e})`); return false; }
+      return true;
+    };
+    realOn.call(ptyProcess, (data) => {
+      if (gate.open) { feedAll(data); return; }
+      gate.held.push(data); gate.size += data.length;
+      if (!gate.id && !askFence()) return;   // the first byte: dtach's client is connected and raw — the ask is never echoed
+      const fl = SJ.fenceLine(gate.id), win = gate.tail + data, kw = win.indexOf(fl);   // r1236/r1266: the previous tail + the NEW bytes only
+      // r5965 (4): A PIPE's PROGRAM ENDED before it answered the fence (its end mark, the daemon's `_remote_exit` line, came on the tail):
+      // an EXIT to the gate — the file read once more at that mark, never the timer's loss
+      // r6030: the mark is a WHOLE LINE of the daemon's own shape (said-journal endMarkIn: parsed, its type that one) — never a part of a
+      // longer line a conversation printed; the held bytes are read line by line, a partial last line carried to the next chunk
+      if (kw < 0 && ptyProcess._pipe) {
+        const t = (gate.lineTail || '') + data, nl = t.lastIndexOf('\n');
+        gate.lineTail = nl < 0 ? t : t.slice(nl + 1);
+        if (nl >= 0 && SJ.endMarkIn(t.slice(0, nl + 1))) { openGate(null, { exit: true }); return; }
+      }
+      if (kw < 0) { gate.tail = win.slice(Math.max(0, win.length - fl.length + 1)); if (gate.size > FENCE_HELD_MAX) openGate(`${gate.size} bytes came before its fence`); return; }
+      const all = gate.held.join(''), k = gate.size - win.length + kw;   // ONE join, when the fence is found
+      gate.held = []; gate.size = 0; gate.tail = '';
+      let end = k + fl.length; if (all[end] === '\r') end++; if (all[end] === '\n') end++;
+      const before = all.slice(0, k), after = all.slice(end);
+      gate.open = true; if (gate.timer) { clearTimeout(gate.timer); gate.timer = null; }
+      let gap; try { gap = SJ.fenceGap(fence.read(fence.rb), fl, before, gate.fed); } catch (e) { gap = { skipped: `its file could not be read (${(e && e.message) || e})` }; }
+      if (gap.twice) console.warn(`[${id}] the restore's fence: ${gap.twice} line(s) the catch-up fed came live again (the accepted window: drawn twice) — nothing was lost`);
+      if (gap.skipped) console.warn(`[${id}] the restore's fence: ${gap.skipped} — what the survivor said between its catch-up and its connect was not read`);
+      else if (gap.lost) {
+        if (gap.drop && session.buffer.endsWith(gap.drop)) session.buffer = session.buffer.slice(0, session.buffer.length - gap.drop.length);
+        const lastAt = session._lastPtyDataAt;
+        feedAll(gap.lost);
+        session._lastPtyDataAt = lastAt;   // the file's, not a byte of this bridge
+      }
+      // r5852 (1): A TORN FRAGMENT NEVER REACHES THE RING — when the gap is skipped on a pipe, a leading partial line is the tail of the
+      // read's last whole line (its write to the stream still running at the attach): dropped (said-journal dropTornHead)
+      const lead = gap.skipped && ptyProcess._pipe ? SJ.dropTornHead(before, session.buffer) : before;
+      if (lead) feedAll(lead);
+      if (after) feedAll(after);
+    });
+    // B-5a4d (lane bl-keys-misc, 主开发 r5757 (1)): a daemon PIPE has no preamble — attached at its file's END it sends nothing until the
+    // wrapper speaks — so its fence is asked AT ONCE. The daemon reads the ask after the attach (one link, in its order), so the answer
+    // comes on the tail; what was said between the restore's read and the attach is in the file before the fence and in neither the
+    // catch-up nor the stream — fed from the file (fenceGap's `lost`); what was said after the attach is on the stream and in the file —
+    // matched from the end, fed once. A first live line that the attach tore (a CLI mid-write, r5757 (2)) is the END of its file line:
+    // fenceGap completes it with the file's head, never a torn line
+    if (ptyProcess._pipe && !gate.id) askFence();
+    gate.timer = setTimeout(() => openGate(`no fence came back in ${FENCE_WAIT_MS} ms`), FENCE_WAIT_MS);
+    if (gate.timer.unref) gate.timer.unref();
+    try { ptyProcess.onExit(() => openGate(null, { exit: true })); } catch { }   // r5852 (2): an exit before the fence reads the file once more
+  }
+//== src/server/stdout/acp-events.js: the ring
+    ptyProcess.onData((output) => {
+      session.buffer += output;
+      // the ring keeps the last 800 000 bytes FROM A WHOLE LINE (lane agy-harness-fixes): a cut mid-line left a corrupt
+      // half record as the history's first line
+      if (session.buffer.length > 1200000) { const cut = session.buffer.indexOf('\n', session.buffer.length - 800000); session.buffer = cut >= 0 ? session.buffer.slice(cut + 1) : ''; }
+//== src/acp-message-manager.js: the permission card
+  _processPermissionRequest(rec, emit) {
+    const requestId = String(rec.requestId);
+    const tc = rec.toolCall || {};
+    const options = asArray(rec.options).map((o) => ({ optionId: String(o?.optionId ?? ''), name: String(o?.name || o?.optionId || ''), kind: String(o?.kind || 'allow_once') })).filter((o) => o.optionId);
+    if (tc.toolCallId && !this.toolCards.has(tc.toolCallId)) this._toolCall({ ...tc, status: tc.status || 'pending' }, emit);
+    const msgId = tc.toolCallId ? this.toolCards.get(tc.toolCallId) : null;
+    let existing = msgId ? this.messageIndex.get(msgId) : null;
+    // ASK cards (S9 remainder, B-eac2): a record carrying `questions` is the
+    // harness-neutral "the agent is asking the user something" shape claude's
+    // AskUserQuestion already renders (kind 'user_input'), not an approval.
+    // OpenCode's `question` tool arrives this way, live and from the store.
+    const ask = Array.isArray(rec.questions) && rec.questions.length ? rec.questions : null;
+    const permission = ask ? {
+      requestId: rec.requestId,
+      toolName: existing?.toolName || 'AskUserQuestion',
+      input: existing?.content?.[0]?.input || inputOf(tc),
+      questions: ask,
+      resolved: rec.resolved || null,
+      selectedAnswers: rec.answers && typeof rec.answers === 'object' ? rec.answers : undefined,
+      via: rec.via || null,                 // which lane answers it (e.g. 'opencode-serve')
+      host: rec.host || null,               // …on which machine (hostId is a parameter here too)
+      // STALE = the ask is in the transcript but no live request is behind it
+      // any more (answered elsewhere, or the process that asked is gone). The
+      // card must SAY so instead of offering a Submit that could only fail.
+      stale: !!rec.stale,
+      kind: 'user_input',
+    } : {
+      requestId: rec.requestId,
+      toolName: existing?.toolName || toolNameOf(tc.kind),
+      input: existing?.content?.[0]?.input || inputOf(tc),
+      suggestions: options.some((o) => o.kind === 'allow_always') ? [{ kind: 'allow_always' }] : [],
+      options,
+      resolved: null,
+      kind: 'approval',
+    };
+    if (!existing) {
+      existing = this._create({ role: 'tool', status: 'pending', content: [{ type: 'tool_call', toolCallId: tc.toolCallId || requestId, toolName: permission.toolName, input: permission.input }], toolCallId: tc.toolCallId || requestId, toolName: permission.toolName, permission });
+      if (tc.toolCallId) this.toolCards.set(tc.toolCallId, existing.id);
+      // an ALREADY-resolved card (a store replay of an answered ask) is not
+      // pending — leaving it in the map would let a stray response echo flip
+      // a historical answer
+      if (!permission.resolved) this.pendingApprovals.set(requestId, { msgId: existing.id, permission });
+      if (emit) this._emit({ op: 'create', message: existing });
+      return;
+    }
+    existing.permission = permission;
+    if (!permission.resolved) this.pendingApprovals.set(requestId, { msgId: existing.id, permission });
+    else this.pendingApprovals.delete(requestId);
+    if (emit) this._emit({ op: 'edit', id: existing.id, fields: { permission } });
+  }

@@ -181,9 +181,36 @@ const meta = {
 let buffer = '';
 let writeTimer = null;
 let metaTimer = null;
+// THE SAID JOURNAL (row B-54e3, 主开发 r15182; src/said-journal.js says the law — the claude and codex wrappers' since r1132): every
+// record this wrapper SAYS is APPENDED to the file before it is said, between the timer's whole rewrites. An ACP agent keeps no
+// transcript here: a permission ask said while no hub was attached and not yet in the file was a card nobody drew, and the agent
+// waited on an answer nobody could give; a kill of this process took its last second for good. A tree without the module keeps
+// the timer alone, and adverts no fence.
+let SJ = null; try { SJ = require(path.join(__dirname, '..', '..', 'src', 'said-journal.js')); } catch { SJ = null; }
+const JOURNAL = SJ ? SJ.create({ file: bufferFile, rewrite: () => { if (writeTimer) { clearTimeout(writeTimer); } persistBuffer(); }, say: log }) : null;
+if (JOURNAL) meta.caps.fence = SJ.FENCE_VERSION;   // a restoring hub asks this wrapper's fence (session-stdout's gate); a wrapper without the word is never asked — it would answer an unknown verb with an error on the person's page
+// THE FENCE (the hub's half is src/server/session-stdout.js setupSessionPty `fence`): the answer to a restoring hub's `webui_fence` is in
+// the file AT ITS PLACE before it is said; it rides the ring for FENCE_KEEP_MS, then leaves it (the reader takes `acp` records alone).
+const FENCE_KEEP_MS = 10000;
+function sayFence(id) {
+  const line = SJ.fenceLine(id);
+  buffer += `${line}\n`;
+  JOURNAL.add(`${line}\n`); JOURNAL.flush();
+  try { process.stdout.write(`${line}\n`); } catch {}
+  const t = setTimeout(() => { const at = buffer.indexOf(`${line}\n`); if (at < 0) return; buffer = buffer.slice(0, at) + buffer.slice(at + line.length + 1); schedulePersist(); }, FENCE_KEEP_MS);
+  if (t && t.unref) t.unref();
+}
+// r4578 (主开发's ruling — a buffer is not a durable record): the buffer file asks no sync on any road
 function persistBuffer() {
   writeTimer = null;
-  try { fs.mkdirSync(path.dirname(bufferFile), { recursive: true }); fs.writeFileSync(bufferFile, buffer); } catch {}
+  // tmp + rename, as the claude and codex wrappers': a restarting hub that read this file between an in-place write's truncate and its
+  // bytes restored an EMPTY or half history; the journal's descriptor named the file the rename replaced (`rewritten`)
+  const tmp = `${bufferFile}.${process.pid}.tmp`;
+  try {
+    fs.mkdirSync(path.dirname(bufferFile), { recursive: true });
+    renameSynced(tmp, bufferFile, buffer, { where: 'the ACP buffer', say: log, sync: false });
+    if (JOURNAL) JOURNAL.rewritten();
+  } catch { try { fs.unlinkSync(tmp); } catch {} }
 }
 // replaced, never rewritten in place (ci358-reds item 7): a hub read between writeFileSync's truncate and its bytes saw an
 // EMPTY sidecar (wrapperCaps 'no-sidecar') — the temp file is renamed over it, a reader sees the old record or the new
@@ -214,6 +241,7 @@ function scheduleMeta() { if (!metaTimer) metaTimer = setTimeout(persistMeta, 20
 function writeRecord(rec) {
   const line = JSON.stringify(rec);
   buffer += `${line}\n`;
+  if (JOURNAL) { JOURNAL.add(`${line}\n`); JOURNAL.flush(); }   // B-54e3: in the file (the said journal's append) before it is said
   if (buffer.length > MAX_BUFFER) {
     const idx = buffer.indexOf('\n', buffer.length - MAX_BUFFER);
     if (idx > 0) buffer = buffer.slice(idx + 1);
@@ -1028,6 +1056,7 @@ async function boot() {
       // the ack: "the pipe is alive" (also for a line that is not valid) — naming its frame's msgId (lane human-cli r2); a
       // frame that asks for a RECEIPT (`webui_receipt`, the person's CLI) gets it in its receipts file (never the replay buffer)
       let msg = safeJsonParse(line);
+      if (msg && typeof msg === 'object' && msg.type === 'webui_fence') { if (JOURNAL) sayFence(msg.id); continue; }   // B-54e3: a restoring hub's fence — never acked (the claude and codex wrappers' rule), never the agent's
       const receipt = !!(msg && typeof msg === 'object' && msg.webui_receipt === true);
       if (receipt) delete msg.webui_receipt;
       const ack = { type: '_stdin_ack', timestamp: Date.now(), ...(msg && typeof msg === 'object' && (msg.msgId || msg.webui_msg_id) ? { msg_id: String(msg.msgId || msg.webui_msg_id) } : {}) };

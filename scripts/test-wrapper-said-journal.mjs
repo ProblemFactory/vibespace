@@ -17,7 +17,7 @@
 //     not fed ⇒ that line is lost; the bound: no fence ⇒ the held bytes are fed as they came, said; (r4664) the SAME gate with the
 //     REAL codex consumer (src/server/stdout/codex-events.js), the line placed by order the same way, and its RED
 //  ⑧ THE GAP, PURE (src/said-journal.js fenceGap): a torn first line, the transport records, the preamble, a line not in the file
-//  ⑨ THE CENSUS: every ring add and every stdout write of both wrappers is classified — a said line goes through the journal; a new
+//  ⑨ THE CENSUS: every ring add and every stdout write of the three wrappers is classified — a said line goes through the journal; a new
 //     site is red BY NAME (planted controls)
 //  ⑩ THE RESTORE'S WIRING (src/server/boot-restore.js): a fence only for a wrapper whose sidecar adverts it, from where the catch-up's
 //     read ended (restoreCatchUp's own end, driven)
@@ -36,6 +36,15 @@
 //     be read takes WHOLE LINES with no fence (a torn tail never fed); RED the release's as-read road feeds the torn head
 //  and in ⑦ a fence split across two chunks; in ⑧ the accepted window (a line drawn twice set aside, nothing said lost — and, r1418
 //  (3), a real gap line after it FED; RED: the window cut ⇒ that line is lost)
+// THE ACP WRAPPER (row B-54e3, 主开发 r15182) — the real wrapper over a stand-in agent that asks for a permission:
+//  ⑯ ①, ② and ⑤ for it; a tree without the module; its whole rewrite looked at after every step (RED: the release's, in place)
+//  ⑰ A PERMISSION ASKED WHILE NO HUB IS ATTACHED: one card, the answer reaches the agent; a wrapper that still runs the release's save code
+//     is never asked and marked — RED with the ask not in its file: no card, the agent waits
+//  ⑱ THE GATE THAT OPENS WITHOUT ITS GAP CLOSED leaves the kept head's mark at its place (REDS: none; before the catch-up's text)
+//  ⑲ what both the file and the live bytes hold is there ONCE (RED: twice in the ring), a line of the registration's own read too (RED: a hole
+//     said); a line the connect tore is whole (RED: dtach's preamble inside it); an echo before the connect is no line; a half line the read met
+//     leaves the ring; the reader's own belt (RED: an answered card opens again)
+//  ⑳ THE NEW WRAPPER UNDER THE RELEASE's HUB CODE (scripts/fixtures/acp-journal-release-453.txt)
 // Run: node scripts/test-wrapper-said-journal.mjs
 import fs from 'node:fs';
 import path from 'node:path';
@@ -58,8 +67,12 @@ const readFile = (f) => { try { return fs.readFileSync(f, 'utf8'); } catch { ret
 const read = (rel) => fs.readFileSync(path.join(REPO, rel), 'utf8');
 const M = mutantCopies('said-journal', REPO);
 const SJ = require(path.join(REPO, 'src/said-journal.js'));
-const CW = 'data/bin/chat-wrapper.js', CX = 'data/bin/codex-chat-wrapper.js';
-const cwSrc = read(CW), cxSrc = read(CX), sjSrc = read('src/said-journal.js');
+const CW = 'data/bin/chat-wrapper.js', CX = 'data/bin/codex-chat-wrapper.js', AW = 'data/bin/acp-wrapper.js';
+const cwSrc = read(CW), cxSrc = read(CX), awSrc = read(AW), sjSrc = read('src/said-journal.js');
+// the release's own save, gate, ring and card (verbatim, cut by file) — and a source whose part from the line `from` up to the line `to` is another
+const FROZEN = read('scripts/fixtures/acp-journal-release-453.txt');
+const frozen = (file) => { const a = FROZEN.indexOf(`//== ${file}: `), s = FROZEN.indexOf('\n', a) + 1, e = FROZEN.indexOf('\n//== ', s); if (a < 0) throw new Error(`fixture: ${file} is not in it`); return FROZEN.slice(s, e < 0 ? FROZEN.length : e + 1); };
+const splice = (src, from, to, part, what) => { const a = src.indexOf(from), b = a < 0 ? -1 : src.indexOf(to, a + from.length); if (b < 0 || src.indexOf(from, a + 1) >= 0) throw new Error(`splice: ${what} moved in the product`); return src.slice(0, a) + part + src.slice(b); };
 const JOURNAL_PLANT = "const JOURNAL = SJ ? SJ.create({ file: bufferFile, rewrite: () => persistNow(), say: log }) : null;";
 const CX_JOURNAL_PLANT = "const JOURNAL = SJ ? SJ.create({ file: bufferFile, rewrite: () => { if (writeTimer) { clearTimeout(writeTimer); } persistBuffer(); }, say: log }) : null;";
 
@@ -80,7 +93,7 @@ setInterval(() => { }, 1e3);
 const mirror = (tag, files = {}) => {
   const dir = fs.mkdtempSync(path.join(HOME, `mirror-${tag}-`));
   fs.mkdirSync(path.join(dir, 'data', 'bin'), { recursive: true });
-  for (const w of [CW, CX]) fs.writeFileSync(path.join(dir, w), files[w] !== undefined ? files[w] : read(w));
+  for (const w of [CW, CX, AW]) fs.writeFileSync(path.join(dir, w), files[w] !== undefined ? files[w] : read(w));
   const srcOwn = Object.keys(files).filter((f) => f.startsWith('src/'));
   if (!srcOwn.length) fs.symlinkSync(path.join(REPO, 'src'), path.join(dir, 'src'));
   else {
@@ -381,7 +394,7 @@ setInterval(() => {}, 1e3);
     };
     const tg = await tornReadRun(soOf(SO, 'tg'));
     ok(tg.asked && tg.skipped && tg.frag === 0 && tg.whole === 1 && tg.n6 === 1, `A PIPE whose END fell inside a line the read already held WHOLE (its 4 000-byte write still running): the gap is skipped (said), the fragment is DROPPED — the ring holds that line once, whole (${tg.whole}), no fragment (${tg.frag}), and the line after the fence once`, tg);
-    const tr = await tornReadRun(soOf(require(M.write('src/server/session-stdout.js', anchored(soSrc, '      const lead = gap.skipped && ptyProcess._pipe ? SJ.dropTornHead(before, session.buffer) : before;\n', '      const lead = before;   /* MUTANT: the torn head fed */\n', 'pipe-torn-fed'), 'pipe-torn-fed')), 'tr'));
+    const tr = await tornReadRun(soOf(require(M.write('src/server/session-stdout.js', anchored(soSrc, '      const lead = gap.skipped && ptyProcess._pipe ? SJ.dropTornHead(before, session.buffer) : ', '      const lead = /* MUTANT: the torn head fed */ ', 'pipe-torn-fed'), 'pipe-torn-fed')), 'tr'));
     ok(tr.frag === 1, 'RED: a gate without the drop — the torn fragment of that line reaches the ring (it will not parse)', tr);
     // r5852 (2): A CONVERSATION THAT ENDS INSIDE THE WINDOW — its last lines said and in its file after the read, then it EXITS: the fence is
     // never answered; at the exit the file is read ONCE more from the fence's mark and its whole lines fed. RED: the exit opens the gate unread
@@ -533,9 +546,10 @@ setInterval(() => {}, 1e3);
     ok(g4.lost === '' && g4.rest === '{"b":2}\n{"c":3}\n', 'r5965 (3): exitGap names the file\'s lines AFTER the stream\'s last line (`rest`), never lost silently', g4);
   }
 
-  console.log('— ⑨ THE CENSUS: every ring add and every stdout write of both wrappers, classified');
+  console.log('— ⑨ THE CENSUS: every ring add and every stdout write of the three wrappers, classified');
   {
-    const strip = (t) => t.replace(/\/\*[\s\S]*?\*\//g, (m) => m.replace(/[^\n]/g, '')).replace(/(^|[^:'"`\\])\/\/[^\n]*/g, '$1');
+    // a comment's whole line goes FIRST: one that names `fs/*` opens no block (it hid two hundred lines of the ACP wrapper from this walk)
+    const strip = (t) => t.replace(/^[ \t]*\/\/[^\n]*/gm, '').replace(/\/\*[\s\S]*?\*\//g, (m) => m.replace(/[^\n]/g, '')).replace(/(^|[^:'"`\\])\/\/[^\n]*/g, '$1');
     // a ring add is SAID when the journal takes it on its line or the next; the rest are never said (their reasons) — and every
     // stdout write goes after the journal's flush or is a transport record (never in the ring)
     const NOT_SAID = { [CW]: [
@@ -549,8 +563,11 @@ setInterval(() => {}, 1e3);
     ], [CX]: [
       ['JSON.stringify(nack)', null, 1, 'a torn stdin line\'s receipt (transport)'],
       ['JSON.stringify(ack)', null, 1, 'the stdin ack (transport)'],
+    ], [AW]: [
+      ['JSON.stringify(nack)', null, 1, 'a torn stdin line\'s receipt (transport)'],
+      ['JSON.stringify(ack)', null, 1, 'the stdin ack (transport)'],
     ] };
-    const SAID = { [CW]: 4, [CX]: 2 };
+    const SAID = { [CW]: 4, [CX]: 2, [AW]: 2 };
     const census = (rel, src) => {
       const L = strip(src).split('\n'), next = (i) => { for (let k = i + 1; k < L.length; k++) if (L[k].trim()) return L[k]; return ''; };
       let said = 0; const unlisted = [], seen = new Map();
@@ -561,10 +578,10 @@ setInterval(() => {}, 1e3);
       });
       return { said, unlisted, wrong: NOT_SAID[rel].filter((row) => (seen.get(row) || 0) !== row[2]).map((row) => `«${row[0]}» ${seen.get(row) || 0} of ${row[2]}`) };
     };
-    const cw = census(CW, cwSrc), cx = census(CX, cxSrc);
+    const cw = census(CW, cwSrc), cx = census(CX, cxSrc), aw = census(AW, awSrc);
     const pl = census(CW, cwSrc + "\nfunction plantedSay(x, r) {\n  buffer += x + '\\n'; schedulePersist();\n  process.stdout.write(JSON.stringify(r) + '\\n');\n}\n");
-    ok(cw.said === SAID[CW] && cx.said === SAID[CX] && !cw.unlisted.length && !cx.unlisted.length && !cw.wrong.length && !cx.wrong.length,
-      `every ring add of the two wrappers is a said line the journal takes (${cw.said} + ${cx.said}) or names why it is never said, and every stdout write follows the journal's flush or is a transport record (unlisted ${[...cw.unlisted, ...cx.unlisted].join(', ') || 'none'}; ${[...cw.wrong, ...cx.wrong].join(', ') || 'every row as counted'})`, { cw, cx });
+    ok([[CW, cw], [CX, cx], [AW, aw]].every(([rel, c]) => c.said === SAID[rel] && !c.unlisted.length && !c.wrong.length),
+      `every ring add of the three wrappers is a said line the journal takes (${cw.said} + ${cx.said} + ${aw.said}) or names why it is never said, and every stdout write follows the journal's flush or is a transport record (unlisted ${[...cw.unlisted, ...cx.unlisted, ...aw.unlisted].join(', ') || 'none'}; ${[...cw.wrong, ...cx.wrong, ...aw.wrong].join(', ') || 'every row as counted'})`, { cw, cx, aw });
     ok(pl.unlisted.length === 2 && pl.unlisted.every((u) => u.startsWith(`${CW}:`)), `CONTROL: a planted ring add and a planted stdout write outside the journal are named (${pl.unlisted.join(', ')})`, pl);
   }
 
@@ -747,6 +764,247 @@ setInterval(() => {}, 1e3);
       && /attachToDtach\(id, socketPath, session, \{ restore: true, catchUp: cu && cu\.text \? cu : null, fence \}\);/.test(brSrc)
       && /setupSessionPty\(session, id, attachPty, \{ catchUp, fence \}\);/.test(ssSrc),
       'a fence only for a wrapper whose sidecar adverts it, read from where the catch-up\'s read ENDED (restoreCatchUp returns its own end: the next read is exactly what came after), handed to the local attach and (B-5a4d) to a daemon pipe re-opened at its END only — one expression for both (pinned by text)', { cu: cu && { text: cu.text, len: cu.rb && cu.rb.len }, nx: nx && nx.text });
+  }
+
+  // ROW B-54e3's WRAPPER UNIT (主开发 r15182): THE ACP WRAPPER WRITES WHAT IT SAYS BEFORE IT SAYS IT, AND ANSWERS THE FENCE. The harm: an agent
+  // asked for a permission while VibeSpace was restarting — no card, and the agent waited for an answer nobody could give. The real
+  // wrapper over a stand-in agent that asks; the hub's own read, catch-up and gate in-process (no hub process, no real CLI)
+  const STAND_ACP = path.join(HOME, 'stand-in-acp.cjs');
+  fs.writeFileSync(STAND_ACP, `let b = '', prompt = null;
+const out = (o) => process.stdout.write(JSON.stringify({ jsonrpc: '2.0', ...o }) + '\\n');
+const say = (text) => out({ method: 'session/update', params: { sessionId: 'acp-said-1', update: { sessionUpdate: 'agent_message_chunk', messageId: 'am-1', content: { type: 'text', text } } } });
+process.stdin.setEncoding('utf8');
+process.stdin.on('data', (d) => { b += d; let i; while ((i = b.indexOf('\\n')) !== -1) { const line = b.slice(0, i); b = b.slice(i + 1); let m; try { m = JSON.parse(line); } catch { continue; }
+  if (m.method === 'initialize') out({ id: m.id, result: { protocolVersion: 1, agentCapabilities: {} } });
+  else if (m.method === 'session/new') out({ id: m.id, result: { sessionId: 'acp-said-1' } });
+  else if (m.method === 'session/prompt') { prompt = m.id; say('LOOKING '); out({ id: 'ask-1', method: 'session/request_permission', params: { sessionId: 'acp-said-1', toolCall: { toolCallId: 'tc-1', title: 'ls -la', kind: 'execute', status: 'pending', rawInput: { command: 'ls -la' } }, options: [{ optionId: 'once', name: 'Allow once', kind: 'allow_once' }, { optionId: 'no', name: 'Reject', kind: 'reject_once' }] } }); }
+  else if (m.id === 'ask-1' && m.result) { say('ANSWERED-' + String(m.result.outcome && m.result.outcome.optionId)); out({ id: prompt, result: { stopReason: 'end_turn' } }); } } });
+process.stdin.on('end', () => process.exit(0));
+setInterval(() => { }, 1e3);
+`);
+  // the ACP wrapper over it: every line it says, with whether the file held it AT THAT MOMENT; `to` = where its bytes go while a hub is attached
+  const runAcp = async (root, { onSaid = null } = {}) => {
+    const dir = fs.mkdtempSync(path.join(HOME, 'aw-')), buf = path.join(dir, 's.buf'), side = path.join(dir, 's.json');
+    const w = spawn(process.execPath, [path.join(root, AW), buf, side, process.execPath, STAND_ACP], { stdio: ['pipe', 'pipe', 'pipe'], env: { ...process.env, ACP_WEBUI_CWD: dir, ACP_WEBUI_BACKEND: 'opencode', ACP_WEBUI_MODEL: '', ACP_WEBUI_MODE: '', ACP_WEBUI_RESUME_ID: '', VIBESPACE_API: '', VIBESPACE_SESSION_TOKEN: '', VIBESPACE_SKIP_AGENT_HOOKS: '1' } });
+    const c = { w, buf, side, said: [], to: null }; let lb = '';
+    w.stdout.setEncoding('utf8');
+    w.stdout.on('data', (d) => { if (c.to) c.to(d); lb += d; let i; while ((i = lb.indexOf('\n')) >= 0) { const l = lb.slice(0, i); lb = lb.slice(i + 1); let r = null; try { r = JSON.parse(l); } catch { continue; }
+      const e = { r, l, inFile: readFile(buf).includes(l + '\n') }; c.said.push(e); if (onSaid) onSaid(e, w); } });
+    w.stderr.on('data', () => { }); w.stdin.on('error', () => { });   // a wrapper killed on purpose reads no more
+    const exited = new Promise((res) => w.on('exit', res));
+    Object.assign(c, {
+      exited, send: (o) => { try { w.stdin.write((typeof o === 'string' ? o : JSON.stringify(o)) + '\n'); } catch { } },
+      records: () => c.said.filter((e) => e.r.type === 'acp'), kind: (k) => c.said.filter((e) => e.r.kind === k),
+      caps: () => { try { return JSON.parse(readFile(side)).caps || {}; } catch { return {}; } },
+      errors: () => c.said.filter((e) => e.r.kind === 'notice' && e.r.level === 'error').map((e) => e.r.text),
+      save: async () => { const last = c.records().at(-1).l; w.kill('SIGUSR2'); await until(() => readFile(buf).includes(last + '\n')); },   // the older wrapper's timer of a second, fired by hand
+      end: async () => { try { w.kill('SIGKILL'); } catch { } await exited; },
+    });
+    await until(() => c.kind('queue_changed').length > 0 && Object.keys(c.caps()).length > 0, 10000);   // its session is made, its sidecar written
+    return c;
+  };
+  // A WRAPPER THAT STILL RUNS THE RELEASE's SAVE CODE (scripts/fixtures/acp-journal-release-453.txt, frozen): its ring, its timer, its file written
+  // in place, no fence word. Its timer of a second is fired by hand here (SIGUSR2), so that what it has not yet written is placed, never raced
+  const REL_AW = frozen('data/bin/acp-wrapper.js'), cutIn = (src, from, to) => { const a = src.indexOf(from), b = a < 0 ? -1 : src.indexOf(to, a); if (b < 0) throw new Error(`fixture: «${from}» is not there`); return src.slice(a, b + to.length); };
+  const OLDER = anchored(splice(splice(awSrc, "let buffer = '';\nlet writeTimer = null;\n", '// replaced, never rewritten in place (ci358-reds item 7)', cutIn(REL_AW, "let buffer = '';", '\n}\n'), 'the ACP ring and its file'),
+    'function writeRecord(rec) {', 'function record(kind', cutIn(REL_AW, 'function writeRecord(rec) {', '\n}\n'), 'the ACP writer'), "      if (msg && typeof msg === 'object' && msg.type === 'webui_fence') { if (JOURNAL) sayFence(msg.id); continue; }", '      ', 'the ACP fence verb');
+  const byHand = (src) => anchored(src, '? 250 : 1000); }', '? 250 : 60000); }', 'the ACP timer') + "\nprocess.on('SIGUSR2', () => persistBuffer());\n";
+  const olderRoot = mirror('acp-older', { [AW]: byHand(OLDER) });
+
+  console.log('— ⑯ THE ACP WRAPPER: every record it says is in the file when said, a kill never beats it; its fence; its whole rewrite');
+  {
+    const life = async (root, { fences = true } = {}) => {
+      let askAtSay = null;
+      const c = await runAcp(root, { onSaid: (e, w) => { if (e.r.kind === 'permission_request' && askAtSay === null) { askAtSay = e.inFile; try { w.kill('SIGKILL'); } catch { } } } });
+      const n0 = c.said.length, caps = c.caps();
+      c.send(SJ.fenceAsk('X-1'));
+      if (fences) await until(() => c.said.some((e) => e.r.type === SJ.FENCE_TYPE && e.r.id === 'X-1'), 3000); else { c.send({ type: 'queue-resync' }); await until(() => c.kind('queue_changed').length > 1, 3000); }   // a wrapper with none: its next answer has come
+      const after = c.said.slice(n0), fence = after.find((e) => e.r.type === SJ.FENCE_TYPE), acks = after.filter((e) => e.r.type === '_stdin_ack').length - (fences ? 0 : 1);
+      c.send({ type: 'chat-input', text: 'list it', msgId: 'm-1' });
+      await c.exited;   // killed the moment the ask was said
+      return { kinds: c.records().map((e) => e.r.kind + (e.inFile ? '' : '✗')), all: c.records().every((e) => e.inFile), askAtSay, askAfterKill: readFile(c.buf).includes('"kind":"permission_request"'), fence: !!(fence && fence.inFile), acks, caps: caps.fence || null, errors: c.errors() };
+    };
+    const g = await life(REPO);
+    const r = await life(mirror('acp-no-journal', { [AW]: byHand(anchored(awSrc, CX_JOURNAL_PLANT, 'const JOURNAL = null;', 'the ACP journal cut')) }), { fences: false });
+    ok(g.kinds.includes('session') && g.kinds.includes('update') && g.all && g.askAtSay === true && g.askAfterKill, `① ② the ACP wrapper: every record it said was in its file at that moment, the permission ask too (${g.kinds.join(', ')}); killed the moment the ask was said, its file holds the ask`, g);
+    ok(r.askAtSay === false && !r.askAfterKill && r.kinds.some((k) => k.endsWith('✗')), `RED: its journal cut (the timer alone, the base) ⇒ the ask is said with nothing of it in the file, and the kill loses it (${r.kinds.join(', ')})`, r);
+    ok(g.fence && g.acks === 0 && g.caps === SJ.FENCE_VERSION && !g.errors.length, `⑤ its fence is in its file at its place before it is said, never acked, never an error on the page; the sidecar adverts caps.fence ${g.caps}`, g);
+    // A TREE WITHOUT THE MODULE keeps the timer alone and says no fence word; a fence asked all the same is let pass, never an error on the page
+    const t = await life(mirror('acp-no-module', { 'src/said-journal.js': "throw new Error('not in this tree');\n" }), { fences: false });
+    ok(t.caps === null && !t.fence && t.acks === 0 && !t.errors.length && t.kinds.includes('permission_request' + (t.askAtSay ? '' : '✗')), 'a tree without src/said-journal.js: the wrapper runs, its sidecar adverts no fence, and no error is said', t);
+    // THE WHOLE REWRITE READ IN ITS MIDDLE — the wrapper's own persistBuffer over a file system that is looked at after every step
+    const steps = (src) => {
+      const f = path.join(fs.mkdtempSync(path.join(HOME, 'aw-rw-')), 'r.buf'), seen = []; fs.writeFileSync(f, 'OLD-WHOLE\n');
+      const look = () => { const x = readFile(f); if (seen.at(-1) !== x) seen.push(x); };
+      const spy = new Proxy(fs, { get: (T, k) => (k === 'writeFileSync' ? (p, s) => { const fd = T.openSync(p, 'w'), b = Buffer.from(s), h = b.length >> 1; look(); T.writeSync(fd, b, 0, h); look(); T.writeSync(fd, b, h); T.closeSync(fd); look(); } : typeof T[k] === 'function' ? (...a) => { const x = T[k](...a); look(); return x; } : T[k]) });
+      new Function('fs', 'path', 'bufferFile', 'log', 'JOURNAL', 'FC', `let writeTimer = null, buffer = 'NEW-WHOLE-RING\\n';\n${cutIn(awSrc, 'const renameSynced = ', '\n')}${cutIn(src, 'function persistBuffer() {', '\n}\n')}persistBuffer();`)(spy, path, f, () => { }, null, null);
+      return seen;
+    };
+    const sg = steps(awSrc), sr = steps(REL_AW);
+    ok(sg.join('|') === 'OLD-WHOLE\n|NEW-WHOLE-RING\n', `④ a hub that reads the file at any step of the wrapper's whole rewrite reads the old ring or the new one, whole (${JSON.stringify(sg)})`, sg);
+    ok(sr.includes('') && sr.some((x) => x && 'NEW-WHOLE-RING\n'.startsWith(x) && x !== 'NEW-WHOLE-RING\n'), `RED: the release's rewrite in place ⇒ a read in its middle gets an empty file, then half a ring (${JSON.stringify(sr)})`, sr);
+  }
+
+  // the hub's half, in-process, for ⑰ to ⑳
+  const BRa = require(path.join(REPO, 'src/server/boot-restore.js')), { ptyListeners: listenersA } = require(path.join(REPO, 'src/pty-duck.js')), { createMessageManager: managerA } = require(path.join(REPO, 'src/normalizers')), { lineOf } = require(path.join(REPO, 'src/ring-read.js'));
+  const anyA = () => new Proxy(function () { }, { get: (t, k) => (k === 'then' || typeof k === 'symbol' ? undefined : anyA()), apply: () => undefined });
+  const hubOf = (mod, tag) => { const dd = fs.mkdtempSync(path.join(HOME, `so16-${tag}-`)); for (const s of ['buffers', 'meta']) fs.mkdirSync(path.join(dd, s));
+    return mod.create({ rootDir: dd, BUFFERS_DIR: path.join(dd, 'buffers'), META_DIR: path.join(dd, 'meta'), DTACH_CMD: 'dtach', USAGE_SCANNER_PATH: path.join(dd, 'none'), CLAUDE_STREAM_TYPES: new Set(), _seenStreamTypes: new Set(), activeSessions: new Map(),
+      engine: new Proxy({ _vsuPending: new Map() }, { get: (t, k) => (k in t ? t[k] : anyA()), has: () => true }), checkClaudeGoalStatus() { }, broadcastToSession() { }, broadcastActiveSessions() { }, noteModelSeen() { }, noteHarnessModels() { }, recordUsageAttribution() { }, daemonPtyShim: (h) => h, sbSeenFirst: () => true, getDeviceMgr: () => null, getHosts: () => null,
+      getUsageHistory: () => ({ _cost: () => 0, ingestRemoteEvents() { } }), getTelemetry: () => null, getNoConvoRef: () => ({ map: new Map() }), getDeliver: () => ({ stashFor: () => ({}) }), getBrain: () => anyA(), getPages: () => null, getPermissionRules: () => null, agentEnv: () => ({}) }); };
+  const soA = read('src/server/session-stdout.js'), HUB = hubOf(require(path.join(REPO, 'src/server/session-stdout.js')), 'hub');
+  const hubWith = (src, tag) => hubOf(require(M.write('src/server/session-stdout.js', src, tag)), tag);
+  // over a REAL wrapper the gate waits thirty seconds for its fence, not three: a loaded machine's slow turn there is no fence that never came
+  const patient = (src) => anchored(src, 'const FENCE_WAIT_MS = 3000,', 'const FENCE_WAIT_MS = 30000,', 'patient'), PATIENT = hubWith(patient(soA), 'patient');
+  // a ring as the page's whole read draws it, and its permission cards
+  const drawn = (text, Cls = null) => { const mm = Cls ? new Cls('w-drawn') : managerA('opencode', 'w-drawn'), recs = []; for (const l of text.split('\n')) { try { recs.push(JSON.parse(lineOf(l))); } catch { } } mm.convertHistory(recs); return mm; };
+  const cardsOf = (mm) => mm.messages.filter((m) => m.permission).map((m) => `${m.permission.requestId} ${m.permission.resolved || 'open'}`).join(', ');
+  const quietly = async (fn) => { const warns = [], w0 = console.warn, l0 = console.log; console.warn = (...a) => { warns.push(a.map(String).join(' ')); }; console.log = () => { }; try { return { ...(await fn()), warns }; } finally { console.warn = w0; console.log = l0; } };
+
+  // ONE RESTART OF THE HUB OVER THE REAL WRAPPER: the hub reads the file as it starts; the person's message is with the agent, which asks — before
+  // the attach's catch-up («before»), or between it and the connect («window»); what is said with no hub attached goes to nobody, as dtach does
+  const restart = (root, { so = PATIENT, when = 'window', save = false, older = false, Cls = null } = {}) => quietly(async () => {
+    const c = await runAcp(root);
+    try {
+      if (older) await c.save();
+      const raw = fs.readFileSync(c.buf), rb = BRa.restoreBufOf(c.buf, raw);
+      if (c.caps().fence === SJ.FENCE_VERSION) rb.fence = true;   // boot-restore's one test (pinned in ⑩)
+      const goOn = async () => { c.send({ type: 'chat-input', text: 'list it', msgId: 'm-1' }); await until(() => c.kind('permission_request').length > 0); if (save) await c.save(); };
+      if (when === 'before') await goOn();
+      const cu = BRa.restoreCatchUp(rb), L = listenersA(), writes = [];
+      const s = { mode: 'chat', backend: 'opencode', buffer: raw.toString('utf8'), sockName: null, clients: new Set(), _normalizer: Cls ? new Cls('w-live') : managerA('opencode', 'w-live') };
+      so.setupSessionPty(s, 'w-acp17', { pid: noProcessPid(0), onData: (cb) => L.on(cb), onExit: () => ({ dispose() { } }), write(x) { writes.push(String(x)); c.send(String(x).trim()); }, resize() { }, kill() { } },
+        { catchUp: cu && cu.text ? cu : null, fence: rb.fence && !(cu && cu.skipped) ? { rb: cu && cu.text ? cu.rb : rb, read: BRa.restoreCatchUp } : null });
+      if (when === 'window') await goOn();
+      let heard = '';
+      c.to = (t) => { heard += t; L.emit(t.replace(/\n/g, '\r\n')); };   // THE CONNECT: from here dtach relays
+      L.emit('\x1b[H\x1b[J');
+      c.send({ type: 'queue-resync' }); await until(() => heard.includes('"kind":"queue_changed"') && (!rb.fence || heard.includes(SJ.FENCE_TYPE)));   // the stream lives, and what was asked is answered
+      const first = cardsOf(drawn(s.buffer, Cls)), live = cardsOf(s._normalizer);
+      if (first) { c.send({ type: 'permission-response', requestId: 'ask-1', approved: true }); await until(() => s.buffer.includes('ANSWERED-once') && s.buffer.includes('"kind":"prompt_end"')); }   // the person presses Allow once
+      const lines = s.buffer.split('\n').map(lineOf), n = c.records().map((e) => lines.filter((l) => l === e.l).length);
+      return { asked: writes.some((x) => x.includes('webui_fence')), first, live, then: cardsOf(drawn(s.buffer, Cls)), goesOn: c.said.some((e) => e.l.includes('ANSWERED-once')), whole: n.every((x) => x === 1), lost: n.filter((x) => x === 0).length, marks: (s._headHoles || []).length, errors: c.errors(), file: readFile(c.buf), ring: s.buffer };
+    } finally { await c.end(); }
+  });
+  const told = (x) => { const { file, ring, ...rest } = x; return rest; };
+
+  console.log('— ⑰ A PERMISSION ASKED WHILE NO HUB IS ATTACHED: the card is drawn, once, and the answer reaches the agent');
+  {
+    const G = { window: await restart(REPO), before: await restart(REPO, { when: 'before' }) };
+    for (const [when, x] of Object.entries(G)) ok(x.asked && x.first === 'ask-1 open' && x.live === 'ask-1 open' && x.then === 'ask-1 allowed' && x.goesOn && x.whole && x.marks === 0 && !x.errors.length,
+      `the agent asks ${when === 'window' ? 'between the hub\'s catch-up and its connect' : 'before the hub\'s catch-up'}: one card, open, in the ring and live; the person's answer reaches the agent and its turn goes on; every record it said is in the hub's ring once, no mark`, told(x));
+    // AN OLDER WRAPPER THAT STILL RUNS is never asked, no error reaches its page, its ring is marked. With a hole: the harm itself (RED) — no card,
+    // the agent waits. Without one (its file held the ask by then): the card, once
+    const hole = await restart(olderRoot, { older: true }), none = await restart(olderRoot, { older: true, when: 'before', save: true });
+    ok(!hole.asked && hole.first === '' && hole.live === '' && !hole.goesOn && hole.lost > 0 && hole.marks === 1 && !hole.errors.length,
+      `RED (a wrapper that still runs the release's save code, the ask not yet in its file): no card, the agent waits (${hole.lost} records in no ring) — it is never asked a fence, no error reaches its page, and the place is marked`, told(hole));
+    ok(!none.asked && none.first === 'ask-1 open' && none.then === 'ask-1 allowed' && none.goesOn && none.whole && none.marks === 1 && !none.errors.length, 'the same older wrapper, its file written before the attach: the card once, the answer reaches the agent; never asked, no error, the place marked all the same (the hub cannot know)', told(none));
+  }
+
+  console.log('— ⑱ THE GATE THAT OPENS WITHOUT ITS GAP CLOSED LEAVES THE MARK · ⑲ WHAT BOTH THE FILE AND THE LIVE BYTES HOLD IS THERE ONCE');
+  {
+    const at = (k) => `2026-12-21T00:00:0${k}.000Z`;
+    const T = (k) => JSON.stringify({ ts: at(k), type: 'acp', kind: 'update', sessionId: 's', update: { sessionUpdate: 'agent_message_chunk', messageId: `am-${k}`, content: { type: 'text', text: `GAP-${k} ` } } });
+    const ASKED = (k, rid = 'ask-1', tc = 'tc-1') => JSON.stringify({ ts: at(k), type: 'acp', kind: 'permission_request', requestId: rid, sessionId: 's', toolCall: { toolCallId: tc, title: `GAP-${k} `, kind: 'execute', status: 'pending' }, options: [{ optionId: 'once', name: 'Allow once', kind: 'allow_once' }] });
+    // 0 = the restore's read (`half` = a line it met half written, whole in the file by the connect), `cu` = its catch-up, `lost` = said before the
+    // connect (dtach dropped it), `live` = heard before the fence, `after` = behind it; `connect` = what the terminal gives first
+    const gate = (so, { half = '', cu = [T(1)], lost = [T(2)], live = [T(3)], after = [T(4)], ends = 'fence', readAs = null, refuse = false, connect = '\x1b[H\x1b[J' } = {}) => quietly(async () => {
+      const file = path.join(fs.mkdtempSync(path.join(HOME, 'gate18-')), 'w.buf'), put = (ls) => { for (const l of ls) fs.appendFileSync(file, l + '\n'); };
+      const cut = half.length >> 1, seed = T(0) + '\n' + half.slice(0, cut);
+      fs.writeFileSync(file, seed); const rb = Object.assign(BRa.restoreBufOf(file, fs.readFileSync(file)), { fence: true });
+      put(cu); const caught = BRa.restoreCatchUp(rb); if (half) put([half.slice(cut)]); put(lost);
+      const Ld = listenersA(), Le = listenersA(), writes = [], s = { mode: 'chat', backend: 'opencode', buffer: seed, sockName: null, clients: new Set(), _normalizer: managerA('opencode', 'w-gate18') };
+      so.setupSessionPty(s, 'w-gate18', { ...(refuse ? { _pipe: true } : {}), pid: noProcessPid(0), onData: (cb) => Ld.on(cb), onExit: (cb) => Le.on(cb), write(x) { if (refuse) throw new Error('the pipe is closed'); writes.push(String(x)); }, resize() { }, kill() { } },
+        { catchUp: caught && caught.text ? caught : null, fence: { rb: caught && caught.rb ? caught.rb : rb, read: readAs || BRa.restoreCatchUp } });
+      if (!refuse) Ld.emit(connect);
+      const ask = writes.map((x) => { try { return JSON.parse(x); } catch { return null; } }).find((o) => o && o.type === 'webui_fence');
+      for (const l of live) { if (!readFile(file).includes(l + '\n')) put([l]); Ld.emit(l + '\r\n'); }   // a line the file holds, or the tail of one, is said again, never written again
+      if (ends === 'exit') Le.emit({ exitCode: 0 });
+      else if (ends === 'fence' && ask) { put([SJ.fenceLine(ask.id)]); Ld.emit(SJ.fenceLine(ask.id) + '\r\n'); }
+      else if (ends === 'none') await until(() => s.buffer.includes('GAP-3'), 3000);
+      for (const l of after) { put([l]); Ld.emit(l + '\r\n'); }
+      const nums = (t) => (t.match(/GAP-\d/g) || []).map((x) => x.slice(4)).join('');
+      // `broken` = the ring's lines that are no record, `page` = what the page was given live (the restore's read is not fed to it)
+      const broken = s.buffer.split('\n').map(lineOf).filter((l) => { try { return l && !JSON.parse(l); } catch { return true; } }).length;
+      return { ring: nums(s.buffer), broken, page: [...new Set(nums(JSON.stringify(s._normalizer.messages)))].join(''), marks: (s._headHoles || []).map((p) => nums(s.buffer.slice(0, p))), cards: cardsOf(drawn(s.buffer)), live: cardsOf(s._normalizer) };
+    });
+    const MARK_LINE = "    const holeHere = () => { if (newWrapper) return; if (gate.wired) require('./journal-head.js').noteHole(session); else gate.lost = true; };\n";
+    const SHORT = anchored(soA, 'const FENCE_WAIT_MS = 3000,', 'const FENCE_WAIT_MS = 50,', 'acp-short'), SMALL = anchored(soA, 'FENCE_HELD_MAX = 4 * 1024 * 1024;', 'FENCE_HELD_MAX = 64;', 'acp-small');
+    const skipped = () => ({ skipped: 'its buffer was rewritten' });
+    const W = {
+      closed: await gate(HUB), late: await gate(hubWith(SHORT, 'acp-short'), { ends: 'none' }), full: await gate(hubWith(SMALL, 'acp-small'), { ends: 'full' }),
+      unread: await gate(HUB, { readAs: skipped }), ended: await gate(HUB, { readAs: skipped, ends: 'exit', after: [] }), refused: await gate(HUB, { refuse: true }),
+    };
+    ok(W.closed.ring === '01234' && !W.closed.marks.length, `the gap closed: every record in its order, no mark (${W.closed.ring})`, W.closed);
+    ok(Object.entries(W).every(([k, x]) => k === 'closed' || (x.ring === (k === 'ended' ? '013' : '0134') && x.marks.join() === '01')),
+      `⑱ the gate opened WITHOUT its gap (no fence in time, too many bytes before it, its file not to be read — at the fence, or at an exit before it — a pipe that refused the ask at once): what fell is marked at its place — after the catch-up's text, before what was heard (${Object.entries(W).map(([k, x]) => `${k} ${x.ring} mark ${x.marks.join() || 'none'}`).join('; ')})`, W);
+    const noMark = await gate(hubWith(anchored(soA, MARK_LINE, '    const holeHere = () => { };   /* MUTANT: no mark */\n', 'acp-no-mark'), 'acp-no-mark'), { readAs: skipped });
+    const early = await gate(hubWith(anchored(soA, MARK_LINE, "    const holeHere = () => { require('./journal-head.js').noteHole(session); };   /* MUTANT: marked before the catch-up is fed */\n", 'acp-early-mark'), 'acp-early-mark'), { refuse: true });
+    ok(noMark.ring === '0134' && !noMark.marks.length && early.marks.join() === '0', `REDS: no mark at a gate that opens so ⇒ the hole goes unsaid into the kept head; a mark set at once by a pipe that refused ⇒ it stands before the catch-up's text (${early.marks.join()})`, { noMark, early });
+
+    // ⑲ THE ACCEPTED WINDOW (r1266) in a ring that is the conversation's only record: the ask the catch-up fed comes live again — in the ring once, one card
+    const both = { cu: [T(1), ASKED(2)], lost: [], live: [ASKED(2), T(3)] };
+    const tw = await gate(HUB, both), tx = await gate(HUB, { cu: [T(1), ASKED(2)], lost: [T(3)], live: [ASKED(2)], ends: 'exit', after: [] });
+    const twr = await gate(hubWith(anchored(soA, 'gap.twice && ringIsRecord() ? SJ.dropSaid(before, gap.twice) : before;', 'before;   /* MUTANT: drawn twice, as r1266 ruled for a claude ring */', 'acp-twice'), 'acp-twice'), both);
+    ok(tw.ring === '01234' && tw.cards === 'ask-1 open' && tw.live === 'ask-1 open' && tw.warns.some((w) => w.includes('the accepted window: left out, drawn once')) && tx.ring === '0123' && tx.cards === 'ask-1 open',
+      `⑲ an ask the catch-up fed that the live bytes bring again: once in the ring, one card, and said — at the fence (${tw.ring}) and at an exit before it (${tx.ring})`, { tw, tx });
+    ok(twr.ring === '012234' && twr.cards === 'ask-1 open', `RED: the window's lines fed as a claude ring takes them ⇒ the record twice in the only record there is (${twr.ring}); the reader still draws one card`, twr);
+    ok(SJ.dropSaid(`\x1b[H\x1b[J${T(1)}\r\n{"type":"_stdin_ack","timestamp":1}\r\n${T(2)}\r\n${T(3)}\r\n`, 2) === `{"type":"_stdin_ack","timestamp":1}\r\n${T(3)}\r\n` && SJ.dropSaid(`${T(1)}\n`, 0) === `${T(1)}\n` && SJ.dropSaid(`${T(1)}`, 4) === '',
+      'dropSaid (PURE): the first said lines go, dtach\'s preamble and a transport record are not counted (that record stays), nought drops nothing');
+    // the round before the gate (reader A): A REGISTRATION's READ WITH NO CATCH-UP AFTER IT (few survivors) — a line said during that read comes live
+    // again, whole or torn by the connect: read already, left out, no hole. RED: the window that knows the catch-up's text alone
+    const NARROW = hubWith(anchored(soA, '    if (ringIsRecord()) gate.fed = ', '    if (false) gate.fed = /* MUTANT: the catch-up alone */ ', 'acp-window-narrow'), 'acp-window-narrow'), few = { cu: [], lost: [], live: [T(0), T(3)] }, fewTorn = { ...few, live: [T(0).slice(-60), T(3)] };
+    const rw = await gate(HUB, few), rt = await gate(HUB, fewTorn), rx0 = await gate(HUB, { cu: [], lost: [T(2)], live: [T(0)], ends: 'exit', after: [] }), rwr = await gate(NARROW, few);
+    ok([rw, rt].every((x) => x.ring === '034' && !x.broken && !x.marks.length) && rx0.ring === '02' && !rx0.broken && rwr.ring === '0034' && rwr.marks.length === 1,
+      `a line the registration's own read held (no catch-up after it) that comes live again: left out, whole or torn, at the fence (${rw.ring}, ${rt.ring}) and at an exit (${rx0.ring}), no mark; RED (the catch-up's text alone): there twice and a hole said where none is (${rwr.ring})`, { rw, rt, rx0, rwr });
+    // A LINE THE CONNECT TORE, behind dtach's preamble: its head from the file, its tail from the stream, one line. RED: the held bytes fed as they came
+    const RAW_HELD = hubWith(anchored(anchored(soA, 'const before = SJ.sinceConnect(all.slice(0, k)),', 'const before = all.slice(0, k),   /* MUTANT: as they came */', 'acp-raw-fence'), "let held = SJ.sinceConnect(gate.held.join(''));", "let held = gate.held.join('');", 'acp-raw-exit'), 'acp-raw-held');
+    const tornAt = { lost: [T(2), T(3)], live: [T(3).slice(-60)] }, tornEnd = { ...tornAt, ends: 'exit', after: [] };
+    const cc = await gate(HUB, tornAt), cx = await gate(HUB, tornEnd), ccr = await gate(RAW_HELD, tornAt), cxr = await gate(RAW_HELD, tornEnd);
+    ok(cc.ring === '01234' && !cc.broken && cc.page === '1234' && !cc.marks.length && cx.ring === '0123' && !cx.broken && cx.page === '123' && ccr.broken === 1 && ccr.page === '124' && cxr.broken === 1 && cxr.page === '12',
+      `a line the connect tore stands whole in the ring and on the page, at the fence (${cc.page}) and at an exit before it (${cx.page}); RED (the held bytes fed as they came): dtach's preamble stands inside it — no record, not on the page (${ccr.page}; ${cxr.page}), and nothing says so`, { cc, cx, ccr, cxr });
+    // WHAT THE HUB WROTE BEFORE dtach's CLIENT WAS RAW is echoed by the terminal: no line of the survivor. RED: taken for one — a hole said where none is
+    const echoed = { connect: '{"type":"chat-input","text":"hello"}\r\n\x1b[H\x1b[J' }, eg = await gate(HUB, echoed), er = await gate(RAW_HELD, echoed);
+    ok(eg.ring === '01234' && !eg.broken && !eg.marks.length && er.ring === '0134' && er.marks.length === 1, `an echo before the connect is dropped, the gap is closed (${eg.ring}); RED: it reads as a line the file does not hold — the lost line is not fed, a mark (${er.ring})`, { eg, er });
+    // A LINE THE READ MET HALF WRITTEN that comes whole on the stream, nothing lost before it: the half leaves the ring. RED: it stays, the whole line glued behind it
+    const LEFT = hubWith(anchored(anchored(soA, 'if (!gap.skipped && gap.drop && ', 'if (gap.lost && gap.drop && ', 'acp-half-fence'), 'if (gx && !gx.skipped && gx.drop && ', 'if (gx && gx.lost && gx.drop && ', 'acp-half-exit'), 'acp-half-left');
+    const halfRead = { half: T(1), cu: [], lost: [], live: [T(1), T(3)] }, halfEnd = { ...halfRead, ends: 'exit', after: [] };
+    const hg = await gate(HUB, halfRead), hx = await gate(HUB, halfEnd), hr = await gate(LEFT, halfRead), hxr = await gate(LEFT, halfEnd);
+    ok(hg.ring === '0134' && !hg.broken && !hg.marks.length && hx.ring === '013' && !hx.broken && hr.broken === 1 && hxr.broken === 1, `a line the read met half written, then whole on the stream: once and whole, at the fence and at an exit; RED: the half line left in the ring ⇒ the whole one glued behind it, no record (${hr.broken}, ${hxr.broken})`, { hg, hx, hr, hxr });
+    // an edge INSIDE a character of several bytes (ordinary for Chinese text): the marks its last bytes decode to are no part of the line
+    const ZHL = JSON.stringify({ type: 'acp', kind: 'update', text: '重启的那一刻，它正写到一句话的中间' }), zb = Buffer.from(ZHL + '\r\n'); let zk = zb.length - 24; while ((zb[zk] & 0xc0) !== 0x80) zk--;
+    const zl = `\x1b[H\x1b[J${zb.subarray(zk).toString('utf8')}`, zf = SJ.fenceLine('Z'), zg = SJ.fenceGap({ text: `${T(2)}\n${ZHL}\n${zf}\n` }, zf, SJ.sinceConnect(zl)), zr = SJ.fenceGap({ text: `${T(2)}\n${ZHL}\n${zf}\n` }, zf, zl);
+    ok(zl.includes('\u{fffd}') && zg.lost + SJ.sinceConnect(zl) === `${T(2)}\n${ZHL}\r\n` && !!zr.skipped && SJ.sinceConnect(`${T(1)}\n`) === `${T(1)}\n` && SJ.sinceConnect('') === '',
+      'sinceConnect (PURE): a line torn inside a Chinese character is whole again; what holds no preamble is as it came; RED (as it came): the line reads as one the file does not hold', { zg, zr });
+
+    // THE READER's OWN BELT — the same ask read twice by any road is one card, and an answered one never opens again; another process's ask with the
+    // same number is another ask; a question a store states again is taken again
+    const DONE = JSON.stringify({ ts: at(5), type: 'acp', kind: 'permission_resolved', requestId: 'ask-1', outcome: 'selected', optionId: 'once', optionKind: 'allow_once' });
+    const Q = JSON.stringify({ ts: at(6), type: 'acp', kind: 'permission_request', requestId: 'q-1', questions: [{ question: 'Which?', options: [] }], resolved: null, toolCall: { toolCallId: 'tc-q', title: 'Question', kind: 'other' } }), ECHO = JSON.stringify({ type: 'permission-response', requestId: 'q-1', approved: true });
+    const mmSrcA = read('src/acp-message-manager.js'), bare = ASKED(2).replace('"toolCallId":"tc-1",', '');
+    const NOBELT = require(M.write('src/acp-message-manager.js', anchored(mmSrcA, 'if (this._asksDrawn.has(k)) return; this._asksDrawn.add(k);', '/* MUTANT: every reading draws */', 'acp-belt'), 'acp-belt')).AcpMessageManager;
+    const rd = (ls, Cls) => cardsOf(drawn(ls.join('\n'), Cls));
+    const B = { again: rd([ASKED(2), DONE, ASKED(2)]), bare: rd([bare, bare]), other: rd([ASKED(2), DONE, ASKED(7, 'ask-1', 'tc-2')]), question: rd([Q, ECHO, Q]) }, BR2 = { again: rd([ASKED(2), DONE, ASKED(2)], NOBELT), bare: rd([bare, bare], NOBELT) };
+    ok(B.again === 'ask-1 allowed' && B.bare === 'ask-1 open' && B.other === 'ask-1 allowed, ask-1 open' && B.question === 'q-1 open', `the reader's belt: the same ask read again leaves the answered card answered, an ask that names no tool draws one card, another ask of the same number is its own card, a store's question stated again is taken again (${JSON.stringify(B)})`, B);
+    ok(BR2.again === 'ask-1 open' && BR2.bare === 'ask-1 open, ask-1 open', `RED: without it an answered card opens again, and an ask that names no tool draws two (${JSON.stringify(BR2)})`, BR2);
+  }
+
+  console.log('— ⑳ THE NEW WRAPPER UNDER THE RELEASE\'S HUB (a person put the hub back a version)');
+  {
+    // the release's gate, ring and card (the frozen fixture) in place of this tree's: no name of this unit is left in them
+    const relSo = anchored(splice(soA, '  if (gate) {\n    const feedAll', "  if (caught) {\n    if (session.mode === 'chat') {\n", frozen('src/server/session-stdout.js'), 'the gate'), "  if (!newWrapper && (!gate || gate.lost)) require('./journal-head.js').noteHole(session);\n  if (gate) gate.wired = true;\n", '', 'the mark');
+    const evSrc = read('src/server/stdout/acp-events.js'), relEv = M.write('src/server/stdout/acp-events.js', anchored(anchored(splice(evSrc, '    ptyProcess.onData((output) => {\n      session.buffer += output;', '      lineBuf += output;\n', frozen('src/server/stdout/acp-events.js'), 'the ACP ring'),
+      '    session._ringHeadKept = keepHead;', '    ', 'the ring\'s word'), '    if (keepHead) HEAD.noteLife(session, id);', '    ', 'the head\'s life'), 'acp-events-453');
+    const REL = require(M.write('src/acp-message-manager.js', splice(read('src/acp-message-manager.js'), '  _processPermissionRequest(rec, emit) {\n', '  _resolvePermission(requestId, resolved', frozen('src/acp-message-manager.js'), 'the card'), 'acp-manager-453')).AcpMessageManager;
+    const relHub = hubWith(anchored(patient(relSo),"const { createStdoutRegistry } = require('./stdout/index.js');", `const createStdoutRegistry = (deps) => { const c = require(${JSON.stringify(relEv)}).create(deps); return { get: (p) => (p === c.protocol ? c : null) }; };`, 'the ACP consumer'), 'hub-453');
+    ok(!/holeHere|dropSaid|noteHole|ringIsRecord|sinceConnect/.test(relSo.replace(/\/\/[^\n]*/g, '')) && !/_asksDrawn\.(has|add)/.test(REL.prototype._processPermissionRequest.toString()), 'the copies hold the release\'s gate and card: no name of this unit in them');
+    const N = { window: await restart(REPO, { so: relHub, Cls: REL }), before: await restart(REPO, { so: relHub, Cls: REL, when: 'before' }) }, was = await restart(olderRoot, { so: relHub, Cls: REL, older: true });
+    for (const [when, x] of Object.entries(N)) ok(x.asked && x.first === 'ask-1 open' && x.live === 'ask-1 open' && x.then === 'ask-1 allowed' && x.goesOn && x.whole && !x.errors.length,
+      `the release's hub over the new wrapper, the ask said ${when === 'window' ? 'between its catch-up and its connect' : 'before its catch-up'}: it asks the fence by the same word, draws one card, the answer reaches the agent, no error on the page`, told(x));
+    ok(!was.asked && was.first === '' && !was.goesOn && was.lost > 0, 'RED (the release\'s own wrapper under it): no card, the agent waits', told(was));
+    // …and a file read while the fence still rides it: the mark is no message for the release's reader
+    const f = N.window.file, bareF = f.split('\n').filter((l) => !l.includes(SJ.FENCE_TYPE)).join('\n'), shape = (t) => JSON.stringify(drawn(t, REL).messages.map((m) => [m.role, m.status, m.content]));
+    ok(f.includes(SJ.FENCE_TYPE) && shape(f) === shape(bareF) && shape(f).length > 200, 'the wrapper\'s file read while the fence still rides it: the release\'s reader draws the same messages as without it');
   }
 } catch (e) { fail++; console.log('  ✗ threw: ' + ((e && e.stack) || e)); }
 console.log(fail ? `\n${fail} FAILED (${pass} passed)` : `\nALL PASS (${pass})`);

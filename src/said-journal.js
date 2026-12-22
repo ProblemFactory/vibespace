@@ -20,8 +20,8 @@
 // THE FENCE (the restore's last gap — src/server/session-stdout.js): `_fence` is the one record a wrapper says ONLY when a hub asks
 // for it (`webui_fence`, written once its attach is connected). It is in the file AT ITS PLACE before it is said, so the restore
 // reads exactly what was said between its catch-up and its connect (dtach dropped it) and nothing the live stream also brings.
-// SHARED: required by data/bin/chat-wrapper.js and data/bin/codex-chat-wrapper.js (guarded: a tree without it keeps the timer
-// alone), and by the hub (the fence's words). Node builtins only.
+// SHARED: required by data/bin/chat-wrapper.js, data/bin/codex-chat-wrapper.js and data/bin/acp-wrapper.js (guarded: a tree without it
+// keeps the timer alone), and by the hub (the fence's words). Node builtins only.
 const FS = require('fs');
 const { closeWritten } = require('./fd-close.js');
 
@@ -120,6 +120,31 @@ function fenceGap(cu, line, live, fed = '') {
   return { lost: m.lost, rest: m.rest || '', drop: cu.drop || '', twice };   // rest (r5965 (3)): what the file holds after the stream's last line
 }
 
+/** B-54e3 (主开发 r15182): WHAT THE STREAM BROUGHT SINCE THE CONNECT (PURE) — the held text with nothing of the connect itself in it: dtach's
+ *  clear preamble and all before it go (a write made before dtach's client is raw is echoed by the terminal: no line of the survivor), and the
+ *  replacement marks an edge inside a character of several bytes left at its head. Fed as it came, the preamble stood BETWEEN the head the file
+ *  gives back and the tail of a line the connect tore: that line never parsed, and nothing said so. No record holds a raw ESC (JSON). */
+const CONNECT = '\x1b[H\x1b[J';
+function sinceConnect(live) {
+  const s = String(live || ''), k = s.indexOf(CONNECT);
+  return (k < 0 ? s : s.slice(k + CONNECT.length)).replace(/^[\uFFFD]+/, '');
+}
+
+/** B-54e3 (主开发 r15182): THE LIVE TEXT WITHOUT ITS FIRST `n` SAID LINES (PURE) — fenceGap's `twice`: the catch-up fed exactly these, so for a
+ *  ring that is the conversation's ONLY record (session-stdout: a store that keeps a head) they are left out — an ACP stream is made of
+ *  deltas, and a line held twice is drawn twice, kept twice in the head and met twice by the next life's identity read. Counted as fenceGap
+ *  counts them: dtach's clear preamble, empty lines and the wrapper's transport records are not said lines (those records stay). */
+function dropSaid(live, n) {
+  const s = String(live || '').replace(DTACH_CLEAR, '');
+  let at = 0, kept = '', left = n > 0 ? n : 0;
+  while (left > 0 && at < s.length) {
+    const nl = s.indexOf('\n', at), end = nl < 0 ? s.length : nl + 1, l = s.slice(at, nl < 0 ? end : nl).replace(/\r$/, '');
+    if (l && !isTransport(l)) left--; else kept += s.slice(at, end);
+    at = end;
+  }
+  return kept + s.slice(at);
+}
+
 // B-5a4d (lane bl-keys-misc, 主开发 r5852 (1)): A TORN FRAGMENT NEVER REACHES THE RING (PURE). A daemon pipe attached at its file's END can
 // start INSIDE a line the restore's read already holds WHOLE (its write to the stream still running at the attach). The live text's first
 // line is then a TAIL of the ring's last whole line: it is dropped. A first line that IS that whole line (said twice), or anything else, is
@@ -152,4 +177,4 @@ function exitGap(cu, live, fed = '') {
   return fenceGap({ ...cu, text: whole + EXIT_MARK + '\n' }, EXIT_MARK, live, fed);
 }
 
-module.exports = { create, APPEND_BUDGET, FENCE_TYPE, FENCE_VERSION, fenceLine, fenceAsk, fenceGap, dropTornHead, exitGap, endMarkIn };
+module.exports = { create, APPEND_BUDGET, FENCE_TYPE, FENCE_VERSION, fenceLine, fenceAsk, fenceGap, sinceConnect, dropSaid, dropTornHead, exitGap, endMarkIn };

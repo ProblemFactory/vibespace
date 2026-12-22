@@ -350,7 +350,7 @@ console.log('— ⑪ THE CENSUS: every caps write in every wrapper script');
   const sites = (f) => read(f).split('\n').map((l, i) => [i + 1, l]).filter(([, l]) => /meta\.caps\.[A-Za-z]+\s*=[^=]|meta\.caps\s*=[^=]/.test(l) && !/^\s*(\/\/|\*)/.test(l)).map(([n, l]) => l.trim().replace(/;.*$/, ''));
   const KNOWN = {
     'data/bin/chat-wrapper.js': ['meta.caps.receipts = true', 'meta.caps.undeliveredActs = 1', 'if (JOURNAL) meta.caps.fence = SJ.FENCE_VERSION', "try { CF = require(path.join(__dirname, '..', '..', 'src', 'conversation-facts.js'))", 'if (JUMP_SERVED.length) meta.caps.jumpLevels = JUMP_SERVED', 'meta.caps.queueVerbs = CLAUDE_QUEUE_VERBS'],
-    'data/bin/codex-chat-wrapper.js': ['if (JOURNAL) meta.caps.fence = SJ.FENCE_VERSION', 'if (JUMP_SERVED.length) meta.caps.jumpLevels = JUMP_SERVED'], 'data/bin/acp-wrapper.js': [], 'data/bin/agy-wrapper.js': [],
+    'data/bin/codex-chat-wrapper.js': ['if (JOURNAL) meta.caps.fence = SJ.FENCE_VERSION', 'if (JUMP_SERVED.length) meta.caps.jumpLevels = JUMP_SERVED'], 'data/bin/acp-wrapper.js': ['if (JOURNAL) meta.caps.fence = SJ.FENCE_VERSION'], 'data/bin/agy-wrapper.js': [],
   };
   const got = Object.fromEntries(Object.keys(KNOWN).map((f) => [f, sites(f)]));
   const cw = read('data/bin/chat-wrapper.js'), i = cw.indexOf('function proveState() {'), body = cw.slice(i, cw.indexOf('\n}\n', i));
