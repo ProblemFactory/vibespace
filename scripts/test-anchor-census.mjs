@@ -15,6 +15,9 @@
 //     standing twice, a chain that removes its next pattern: each red by name. THE GUARDED EDITS (主开发 r7555): a guard
 //     is judged on the text IT tested (a chain under a test of both anchors, a guard on another file's text: no row), and an edit
 //     that does not apply today is told by its class — beside a live sibling, said by the suite, or SILENT.
+//  ①b EDIT TABLES AND ROWS (主开发 r15460 / r15476) — «copyOf(tag, {file: [[anchor, to], …]})» and «mut(tag, [[anchor, to], …])», the
+//     file's name and the helper from the suite or from a module it imports: each row judged at its own line. bl-jobs' counter found the
+//     fault first (a product line added with the words of test-answer-road's anchor); its replay is a leg.
 //  ② THE TREE — every suite, every literal anchor: one red a miss, the counts of what it read and could not, the guarded edits that
 //     do not apply by class (listed, never red), its own time.
 import './scratch.mjs';   // test-architecture §113 PICK C: every suite takes the scratch import first
@@ -133,6 +136,36 @@ console.log("① the census's own controls — a fixture suite over fixture prod
     `① CONTROL — a GUARDED edit whose guard stands is judged by its call's own rule (the guard asked only that the anchor be present): one standing twice is red by name, one standing once is judged: ${gt.map(said).join(' ') || '(nothing said)'}`, r.misses);
   ok(wm.length === 1 && wm[0].found === 0 && wm[0].product === 'src/fx.js' && !missAt(at('const worldOk')).length && !famAt('source', at('const worldOk')) && !famAt('source', at('const worldMoved')),
     `① CONTROL — the repo root a suite IMPORTS from a local module (its own REPO, read there, under another name here) reads the product: a moved anchor through it is red by name, one that stands is judged: ${wm.map(said).join(' ') || '(nothing said)'}`, r.misses);
+}
+
+console.log('①b edit tables and rows handed to a copy helper (主开发 r15460 / r15476), in memory');
+{
+  // the two lines of src/server/input-road.js that met in one tip, and the row of test-answer-road (its line 96) that quotes the first one's words
+  const HEAD = '  const silent = () => activeSessions.get(sessionId) === session && !session._stdinAckReceived;\n', ADDED = '  const heard = () => !!bridge && activeSessions.get(sessionId) === session;\n';
+  const PRODUCTS = { 'src/fx-one.js': 'let p = 1;\nlet q = 2;\nend();\n', 'src/fx-two.js': 'let r = 3;\nend();\n' };
+  const MODULES = { 'scripts/lib/fx-bridge.mjs': "import { anchored } from '../scratch.mjs';\nexport const ROAD = 'src/fx-road.js', ONE = 'src/fx-one.js';\nexport function copyOf(tag, edit) {\n  const put = (rel) => (edit[rel] || []).reduce((t, [from, to]) => anchored(t, from, to, tag), read(rel));\n  put(ROAD); put(ONE);\n}\nexport const show = (tag, table) => { print(tag, table); };\n" };
+  const judged = (lines, road = HEAD) => { const files = { ...PRODUCTS, 'src/fx-road.js': road }; return censusOf('scripts/test-fixture-table.mjs', lines.join('\n'), { readProduct: (rel) => files[rel] ?? null, readScript: (rel) => MODULES[rel] ?? null }); };
+  const said = (r) => r.misses.map((m) => `«ANCHOR (${m.product}) at line ${m.line}: ${m.anchor} — found ${m.found} times, ${m.meant} meant»`).join(' ') || '(nothing said)';
+  const count = (r, fam) => (r.unread[fam] || []).length;
+  const IMPORT = "import { ROAD, ONE, copyOf, show } from './lib/fx-bridge.mjs';";
+  const byItsId = (anchor) => [IMPORT, "const rt = await taken(copyOf('by-its-id', {", `  [ROAD]: [[${JSON.stringify(anchor)}, 'activeSessions.has(sessionId)']] }));`];
+  const OLD = 'activeSessions.get(sessionId) === session', NEW = 'const silent = () => activeSessions.get(sessionId) === session';
+  const base = judged(byItsId(OLD)), faulty = judged(byItsId(OLD), HEAD + ADDED), cured = judged(byItsId(NEW), HEAD + ADDED);
+  ok(faulty.misses.length === 1 && faulty.misses[0].found === 2 && faulty.misses[0].meant === 'once' && faulty.misses[0].product === 'src/fx-road.js' && faulty.misses[0].line === 3 && base.judged === 1 && !base.misses.length && cured.judged === 1 && !cured.misses.length,
+    `①b REPLAY — 51c916f5c over its base: a second line with the anchor's words, and test-answer-road's row (its line 96) is named, at the row's own line; before it (18d969b3b) and at 7d481e439, where the row quotes more of its line, nothing is: ${said(faulty)} / ${said(base)} / ${said(cured)} — the file's name and the copy helper both come from a module under scripts/lib/`, { base: base.misses, faulty: faulty.misses, cured: cured.misses });
+  const chain = judged([IMPORT, "copyOf('x', { [ONE]: [['let p = 1;', 'let p = 5;'],", "  ['let p = 1;', 'gone'],", "  ['let q = 2;', 'let q = 5;']] });"]);
+  ok(chain.judged === 3 && chain.misses.length === 1 && chain.misses[0].line === 3 && chain.misses[0].found === 0, `①b CONTROL — a file's rows are judged in their order, each on the text the row before it leaves: ${said(chain)}`, chain.misses);
+  const other = judged([IMPORT, "const WORDS = { [ONE]: [['no such words', 'person', 'why']] };", 'for (const [f, rows] of Object.entries(WORDS)) use(f, rows);', "show('x', { [ONE]: [['no such words', 'b']] });"]);
+  ok(!other.judged && !other.misses.length && count(other, 'source') === 1 && other.unread.source[0].line === 4, `①b a table of words that nothing edits by is no edit (nothing said, nothing counted); one handed to a function with no edit in it is COUNTED, never judged (${count(other, 'source')})`, other);
+
+  const LOOP = ["import fs from 'node:fs';", "import path from 'node:path';", "const REPO = path.resolve(new URL('..', import.meta.url).pathname);", "const read = (rel) => fs.readFileSync(path.join(REPO, rel), 'utf8');"];
+  const mut = "const mut = (tag, pairs, rel = 'src/fx-one.js') => { let t = read(rel); for (const [from, to] of pairs) { if (t.split(from).length !== 2) throw new Error(tag); t = t.replace(from, to); } return t; };";
+  const loop = judged([...LOOP, mut, "mut('a', [['let p = 1;', 'x'],", "  ['let z = 0;', 'y']]);", "const ROWS = [['end();', 'z']];", "mut('b', [...ROWS, ['let r = 3;', 'w']], 'src/fx-two.js');", "mut('c', rowsFrom(process.env.X));"]);
+  ok(loop.judged === 4 && loop.misses.length === 1 && loop.misses[0].line === 7 && loop.misses[0].found === 0 && loop.misses[0].meant === 'once' && count(loop, 'anchor') === 1 && loop.unread.anchor[0].line === 10,
+    `①b CONTROL — a helper that LOOPS over the rows it is handed: each row judged at the call, at its own line, against the file the call names (or the helper's default); a row that moved is red by name, rows built from values are counted (${count(loop, 'anchor')}): ${said(loop)}`, { judged: loop.judged, misses: loop.misses, unread: loop.unread });
+  const two = "const both = (rows) => { let k = read('src/fx-one.js'), s = read('src/fx-two.js'); for (const [from, to] of rows) { const n = k.split(from).length - 1 + s.split(from).length - 1; if (n !== 1) throw new Error(from); if (k.includes(from)) k = k.replace(from, to); else s = s.replace(from, to); } return [k, s]; };";
+  const pick = judged([...LOOP, two, "both([['let q = 2;', 'x'], ['let r = 3;', 'y']]);", "both([['end();', 'z']]);"]);
+  ok(pick.judged === 3 && pick.misses.length === 1 && pick.misses[0].line === 7 && pick.misses[0].found === 2 && /fx-one\.js \+ src\/fx-two\.js/.test(pick.misses[0].product), `①b CONTROL — a helper that picks the file a row belongs to: the anchor is judged over its files together, as the helper counts it (one line in each of the two is two): ${said(pick)}`, { judged: pick.judged, misses: pick.misses });
 }
 
 console.log('② the tree — every literal anchor of every suite under scripts/, against the product file it edits');

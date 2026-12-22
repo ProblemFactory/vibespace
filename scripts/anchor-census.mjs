@@ -20,7 +20,11 @@
 // anchored by its count, editAnchor by its mode (a g pattern at least once, as the suites' own editAnchor reads it), a bare .replace
 // of a non-g pattern at least once. Counted in its family, never judged: a pattern built from values, and a bare edit of a g pattern
 // (every match, none allowed — an escape, a comment strip, a require rewrite: a TIDY, whose 0 is its normal state; the text it
-// leaves is still read for the chain after it).
+// leaves is still read for the chain after it). EDIT ROWS (主开发 r15460 / r15476: a line added to src/server/input-road.js with the words
+// of test-answer-road's anchor went by this census, a certain red): a TABLE {file: [[anchor, to], …]} handed to a function that edits,
+// and rows [[anchor, to], …] handed to a function that loops over them with an edit — each row judged at its own line, in its order;
+// the file's name and the copy helper may come from a module of scripts/ or scripts/lib/. Counted, never judged: a table handed to a
+// function in which no edit is read, rows handed to a helper of another module, a row or a list of rows built from values.
 import { createRequire } from 'node:module';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -81,10 +85,10 @@ export function censusOf(file, src, { readProduct, engineText = () => null, read
   const starts = [0]; for (let i = 0; i < src.length; i++) if (src.charCodeAt(i) === 10) starts.push(i + 1);
   function lineOf(node) { const pos = node ? node.start : 0; let lo = 0, hi = starts.length - 1; while (lo < hi) { const m = (lo + hi + 1) >> 1; if (starts[m] <= pos) lo = m; else hi = m - 1; } return lo + 1; }
   if (!ast) { unread('parse', null, 'acorn could not parse it as a module or a script'); return out; }
-  const self = `scripts/${path.posix.basename(file)}`;
+  const self = path.posix.normalize(file), HERE = path.posix.dirname(self);
   const products = new Map();
   const product = (rel) => { if (!products.has(rel)) products.set(rel, readProduct(rel)); return products.get(rel); };
-  const walked = new Set(), cache = new Map();
+  const walked = new Set(), cache = new Map(), loopsOver = new Set();
 
   // ── values: { t: 'str' | 'path' | 'text' | 'fn' | 'anchored' | 'engine' | 're' | 'meta' }, PARAM, or undefined (not known) ──
   const asPath = (v) => (v && v.t === 'path' ? v.p : isStr(v) ? normRel(v.s) : null);
@@ -158,7 +162,7 @@ export function censusOf(file, src, { readProduct, engineText = () => null, read
         return undefined;
       }
       case 'UnaryExpression': { const a = ev(node.argument, scope, ctx); return node.operator === '!' && a && a.t === 'bool' ? { t: 'bool', b: !a.b } : undefined; }
-      case 'Identifier': return node.name === '__dirname' ? { t: 'path', p: 'scripts' } : scope.get(node.name);
+      case 'Identifier': return node.name === '__dirname' ? { t: 'path', p: HERE } : scope.get(node.name);
       case 'MetaProperty': return node.meta.name === 'import' && node.property.name === 'meta' ? { t: 'importMeta' } : undefined;
       case 'MemberExpression': {
         const o = ev(node.object, scope, ctx);
@@ -170,7 +174,7 @@ export function censusOf(file, src, { readProduct, engineText = () => null, read
       case 'AwaitExpression': case 'ParenthesizedExpression': return ev(node.argument || node.expression, scope, ctx);
       case 'NewExpression': {
         const args = node.arguments.map((a) => ev(a, scope, ctx));
-        if (calleeName(node.callee) === 'URL' && isStr(args[0]) && args[1] && args[1].t === 'meta') { const p = normRel(path.posix.join('scripts', args[0].s)); return p == null ? undefined : { t: 'path', p }; }
+        if (calleeName(node.callee) === 'URL' && isStr(args[0]) && args[1] && args[1].t === 'meta') { const p = normRel(path.posix.join(HERE, args[0].s)); return p == null ? undefined : { t: 'path', p }; }
         if (calleeName(node.callee) === 'URL' && args.length === 1 && args[0] && args[0].t === 'meta') return { t: 'path', p: self };
         // 主开发 r9403: new RegExp of literal words is a literal pattern (judged); of anything else, a pattern built from values (counted)
         if (calleeName(node.callee) === 'RegExp') return isStr(args[0]) && args.length <= 2 && (args.length < 2 || isStr(args[1])) ? reOf(args[0].s, args[1] ? args[1].s : '') : { t: 're', p: null };
@@ -200,6 +204,25 @@ export function censusOf(file, src, { readProduct, engineText = () => null, read
         if (t && t.t === 'bool') return t.b ? a : b;   // a choice the census can make (a known word compared)
         const nothing = (n) => !n || (n.type === 'Literal' && n.value == null) || (n.type === 'Identifier' && n.name === 'undefined');
         return nothing(node.alternate) ? a : undefined;   // `cond ? copy : null`: the copy; any other choice: not known
+      }
+      // 主开发 r15476: EDIT ROWS — [['anchor', 'what is put in'], …] — and an EDIT TABLE — {file: rows, …}. A value only: judged where a call
+      // hands it to a function that edits by it. A row whose cells are not both written out there is kept, its cells as they read
+      case 'ArrayExpression': {
+        const vals = node.elements.map((e) => (e && e.type === 'SpreadElement' ? ev(e.argument, scope, ctx) : ev(e, scope, ctx)));
+        const row = (e) => e && e.type === 'ArrayExpression' && e.elements.length >= 2 && e.elements.every((x) => x && x.type !== 'SpreadElement');
+        if (!node.elements.length || !node.elements.every((e, i) => row(e) || (e && e.type === 'SpreadElement' && (row(e.argument) || !vals[i] || vals[i].t === 'rows'))) || !node.elements.some(row)) return undefined;
+        const rows = [];
+        node.elements.forEach((e, i) => { if (e.type === 'SpreadElement') rows.push(...(vals[i] ? vals[i].rows : [{ node: e, cells: null }])); else rows.push({ node: e, cells: e.elements.map((x) => ev(x, scope, ctx)) }); });
+        return { t: 'rows', rows };
+      }
+      case 'ObjectExpression': {
+        const files = [];
+        for (const p of node.properties) {
+          if (p.type !== 'Property') { ev(p.argument, scope, ctx); continue; }
+          const k = p.computed || p.key.type !== 'Identifier' ? ev(p.key, scope, ctx) : undefined, v = ev(p.value, scope, ctx), rel = asPath(k);
+          if (v && v.t === 'rows' && rel && PRODUCT.test(rel)) files.push({ rel, rows: v.rows });
+        }
+        return files.length ? { t: 'table', files } : undefined;
       }
       default: {   // anything else: every child read, so an edit nested anywhere is still judged
         for (const k in node) { if (k === 'type' || k === 'start' || k === 'end') continue; const c = node[k]; if (Array.isArray(c)) c.forEach((x) => x && typeof x.type === 'string' && ev(x, scope, ctx)); else if (c && typeof c.type === 'string') ev(c, scope, ctx); }
@@ -294,12 +317,37 @@ export function censusOf(file, src, { readProduct, engineText = () => null, read
       if (opt) { meant = undefined; if (opt.type === 'ObjectExpression') { const p = opt.properties.find((q) => q.type === 'Property' && !q.computed && (q.key.name || q.key.value) === 'count'); if (!p) meant = 1; else { const cv = p.value.type === 'Literal' ? p.value.value : undefined; meant = cv === 'any' ? 'atLeast' : Number.isInteger(cv) && cv > 0 ? cv : undefined; } } }
       return judge(node, ctx, args[0], args[1], args[2], meant, meant === 1 ? LIT_ONCE : LIT_ALL, 'anchored()');
     }
+    if (c.type === 'Identifier' && args.some((v) => v && v.t === 'table') && !ctx.silent && !ctx.attribute && !want) for (const v of args) if (v && v.t === 'table') judgeTable(v, helperOf(fv), ctx, name);
+    if (fv && fv.t === 'helper' && !ctx.silent && !want && args.some((v) => v && v.t === 'rows')) unread('source', node, `rows handed to ${name}(), a helper of another module: its file is not read here`);
     if (fv && fv.t === 'fn') return callFn(node, fv, args, ctx, name);
     // the shared shapes imported from another module (a world file's editAnchor, a re-exported anchored): read by their signature
     if (fv === undefined && c.type === 'Identifier' && name === 'editAnchor' && node.arguments.length >= 4) return callFn(node, { t: 'fn', node: { params: [1, 2, 3, 4, 5].map((i) => ({ type: 'Identifier', name: `p${i}` })), body: { type: 'BlockStatement', body: [] } }, scope: scope }, args, ctx, 'editAnchor');
     return undefined;
   }
 
+
+  /** how a function edits by the texts it is handed: 'once' (anchored, editAnchor, or a count of the anchor it holds itself), 'atLeast' (a bare
+   *  replace), null (no edit in it, nor in a function of the suite it calls). An imported one: said by its own module (importedValue) */
+  const meansOf = (text) => (/\banchored\s*\(|\beditAnchor\s*\(|\.split\(\s*(?:String\()?[\w$]+\)?\s*\)\.length/.test(text) ? 'once' : /\.replace(?:All)?\(|\.split\([^()]*\)\.join\(/.test(text) ? 'atLeast' : null);
+  function helperOf(fv) {
+    if (!fv || fv.t === 'helper') return fv ? fv.means : null;
+    if (fv.t !== 'fn') return null;
+    const text = src.slice(fv.node.start, fv.node.end), own = meansOf(text); if (own) return own;
+    for (const m of new Set([...text.matchAll(/(?<![\w$.])([A-Za-z_$][\w$]*)\s*\(/g)].map((x) => x[1]))) { const g = fv.scope && fv.scope.get(m); if (g && g !== fv) { const w = g.t === 'fn' ? meansOf(src.slice(g.node.start, g.node.end)) : g.t === 'helper' ? g.means : null; if (w) return w; } }
+    return null;
+  }
+  /** 主开发 r15476: AN EDIT TABLE handed to a copy helper — each file's rows in their order, each on the text the row before it leaves, said at
+   *  the ROW's own line. (test-answer-road's «by-its-id» copy: a second line with the anchor's words went by the census, a certain red.) */
+  function judgeTable(v, means, ctx, name) {
+    for (const { rel, rows } of v.files) {
+      let text = textOf(rel);
+      for (const r of rows) {
+        if (!means) { unread('source', r.node, `an edit table for ${rel} handed to ${name || 'a call'}, no edit read in it`); continue; }
+        if (!r.cells) { unread('anchor', r.node, 'a row of an edit table'); text = { t: 'text', s: null, file: rel }; continue; }
+        text = judge(r.node, ctx, text, r.cells[0], r.cells[1], means === 'once' ? 1 : 'atLeast', LIT_ONCE, `an edit table's row, ${name || 'a call'}()`) || { t: 'text', s: null, file: rel };
+      }
+    }
+  }
 
   /** a call of a suite's own function: its editAnchor; a helper whose edit's anchor is its own parameter (judged here, once a call); a
    *  reader (its returned text); anything else not known */
@@ -327,6 +375,31 @@ export function censusOf(file, src, { readProduct, engineText = () => null, read
       for (const s of stmts) { if (s.type === 'VariableDeclaration') for (const d of s.declarations) namesOf(d.id).forEach((n) => inner.declare(n, d.id.type === 'Identifier' && d.init && !containsNode(d.init, edit) ? ev(d.init, inner, quiet) : undefined)); }
       return ev(edit, inner, { silent: false, depth: quiet.depth, attribute: node, exactOnce: countsOwn.get(fn) === true });
     }
+    // 主开发 r15476: a helper that LOOPS over the rows it is handed — «for (const [from, to] of pairs) t = editAnchor(t, from, to, rel)» —
+    // each row judged at this call, at the row's own line, on the text the row before it leaves; rows the census cannot read are counted
+    const loop = rowLoopOf(fn);
+    if (loop && !ctx.silent && !want) {
+      fn.params.forEach((p, i) => { if (p.type === 'AssignmentPattern' && ps[i] && args[i] === undefined && node.arguments[i] === undefined) inner.set(ps[i], ev(p.right, inner, quiet)); });
+      for (const s of stmts) { if (s === loop.at) break; if (s.type === 'VariableDeclaration') for (const d of s.declarations) namesOf(d.id).forEach((n) => inner.declare(n, d.id.type === 'Identifier' && d.init ? ev(d.init, inner, quiet) : undefined)); }
+      const rows = inner.get(loop.over);
+      if (!rows || rows.t !== 'rows') { if (rows !== PARAM) unread('anchor', ctx.attribute || node, `${name || 'a call'}(): the rows it is handed`); return undefined; }
+      for (const r of rows.rows) {
+        // a helper that picks the file a row belongs to among two or more («nk + ns !== 1 ⇒ throw»): the anchor's home is the text that holds
+        // it, and it is judged over all of them together, as the helper counts it
+        if (loop.texts.length > 1) {
+          const vs = loop.texts.map((n) => (n ? inner.get(n) : undefined)), a = r.cells && r.cells[0], known = vs.every((v) => v && v.t === 'text' && textS(v) != null);
+          if (!known) { unread('source', r.node, `${name || 'a call'}(): a choice of files, one of them not read`); continue; }
+          const home = Math.max(0, isStr(a) ? vs.findIndex((v) => v.s.includes(a.s)) : 0);
+          judge(r.node, {}, { t: 'text', s: vs.map((v) => v.s).join('\0'), file: vs.map((v) => v.file).join(' + ') }, a, undefined, loop.counts ? 1 : 'atLeast', ONCE, `a row of ${name || 'a call'}()`);
+          inner.set(loop.texts[home], isStr(a) && r.cells[1] && isStr(r.cells[1]) ? { t: 'text', s: vs[home].s, ops: [[LIT_ONCE, a.s, r.cells[1].s]], file: vs[home].file } : { t: 'text', s: null, file: vs[home].file });
+          continue;
+        }
+        const b = new Scope(inner); loop.names.forEach((n, i) => { if (n) b.declare(n, r.cells ? r.cells[i] : undefined); });
+        const v = ev(loop.edit, b, { silent: false, depth: quiet.depth, attribute: r.node, exactOnce: loop.counts });
+        if (loop.text) inner.set(loop.text, v && v.t === 'text' ? v : { t: 'text', s: null, file: (inner.get(loop.text) || {}).file });
+      }
+      return undefined;
+    }
     // a reader: its returned value, read quietly
     const ret = stmts.find((s) => s.type === 'ReturnStatement');
     if (ret && stmts.length <= 3) { for (const s of stmts) if (s.type === 'VariableDeclaration') for (const d of s.declarations) namesOf(d.id).forEach((n) => inner.declare(n, d.id.type === 'Identifier' && d.init ? ev(d.init, inner, quiet) : undefined)); const r = ev(ret.argument, inner, quiet); return r && (r.t === 'text' || r.t === 'path') ? r : undefined; }
@@ -336,17 +409,17 @@ export function censusOf(file, src, { readProduct, engineText = () => null, read
   /** a function's own edit: the first anchored / editAnchor / .replace / .replaceAll / .split().join() in its body (not in a nested
    *  function) whose anchor is one of its parameters — the function is then a HELPER, judged at each call */
   const editCache = new Map(), countsOwn = new Map();
-  function editOf(fn) {
+  function editOf(fn, all = null) {
     if (editCache.has(fn)) return editCache.get(fn);
     const ps = new Set(paramNames(fn).filter(Boolean));
     let found = null;
     const go = (n, top) => {
-      if (found || !n || typeof n.type !== 'string') return;
+      if ((found && !all) || !n || typeof n.type !== 'string') return;
       if (!top && FN.has(n.type)) return;
       if (n.type === 'CallExpression') {
         const nm = calleeName(n.callee), a = n.arguments;
         const anchorArg = nm === 'anchored' || nm === 'editAnchor' ? a[1] : (nm === 'replace' || nm === 'replaceAll') && n.callee.type === 'MemberExpression' ? a[0] : nm === 'join' && n.callee.type === 'MemberExpression' && n.callee.object.type === 'CallExpression' && calleeName(n.callee.object.callee) === 'split' ? n.callee.object.arguments[0] : null;
-        if (anchorArg && anchorArg.type === 'Identifier' && ps.has(anchorArg.name)) { found = n; return; }
+        if (anchorArg && anchorArg.type === 'Identifier' && ps.has(anchorArg.name)) { found = found || n; if (all) all.push(n); return; }
       }
       for (const k in n) { if (k === 'type' || k === 'start' || k === 'end') continue; const c = n[k]; if (Array.isArray(c)) c.forEach((x) => go(x, false)); else if (c && typeof c.type === 'string') go(c, false); }
     };
@@ -357,30 +430,52 @@ export function censusOf(file, src, { readProduct, engineText = () => null, read
     return found;
   }
 
+  /** a function's own loop over rows it is handed (one of its parameters, `|| []` allowed): the loop, the names it gives a row's cells, and the
+   *  first edit in it whose anchor is the row's first cell; `text` = the name the edit's result is kept under, when it is the text edited */
+  const loopCache = new Map();
+  function rowLoopOf(fn) {
+    if (loopCache.has(fn)) return loopCache.get(fn);
+    let got = null;
+    const ps = new Set(paramNames(fn).filter(Boolean));
+    if (fn.body.type === 'BlockStatement') for (const s of fn.body.body) {
+      if (s.type !== 'ForOfStatement' || s.left.type !== 'VariableDeclaration' || s.left.declarations[0].id.type !== 'ArrayPattern') continue;
+      const r = s.right.type === 'LogicalExpression' && s.right.operator === '||' ? s.right.left : s.right;
+      if (r.type !== 'Identifier' || !ps.has(r.name)) continue;
+      const names = s.left.declarations[0].id.elements.map((e) => (e && e.type === 'Identifier' ? e.name : e && e.type === 'AssignmentPattern' && e.left.type === 'Identifier' ? e.left.name : null));
+      const edits = [], edit = names[0] ? editOf({ params: [{ type: 'Identifier', name: names[0] }], body: s.body }, edits) : null;
+      if (!edit) continue;
+      const texts = [...new Set(edits.map((e) => (e.callee.type === 'MemberExpression' ? (calleeName(e.callee) === 'join' ? e.callee.object.callee.object : e.callee.object) : e.arguments[0])).map((of) => (of && of.type === 'Identifier' ? of.name : null)))];
+      got = { at: s, over: r.name, names, edit, text: texts[0], texts, counts: new RegExp(`\\.split\\(\\s*(?:String\\()?${names[0].replace(/\$/g, '\\$')}\\)?\\s*\\)\\.length`).test(src.slice(s.start, s.end)) };
+      break;
+    }
+    loopCache.set(fn, got); return got;
+  }
+
   /** 主开发 r7641 (2): a binding a suite imports from a LOCAL module of scripts/ (the world and kit modules' REPO / ROOT) — that
    *  module's own top-level const of that name, resolved by this census over the module's text with the module as «self», nothing of
-   *  it judged; only a PATH is taken (a folder of the tree: the root), never a text; two levels deep at most, a cycle read once */
-  function importedPath(from, name) {
-    if (!ROOT_NAMES.includes(name)) return undefined;   // the root, by the names the world and kit modules give it — never a module's other bindings
-    const rel = normRel(path.posix.join(path.posix.dirname(self), from));
+   *  it judged; only a PATH is taken (a folder of the tree: the root), never a text; two levels deep at most, a cycle read once.
+   *  主开发 r15476: beside the root, a word that names a PRODUCT FILE (a table's key: «ROAD») and a function that edits (the copy helper
+   *  such a table is handed to), by how it edits — from scripts/ and scripts/lib/ */
+  function importedValue(from, name) {
+    const rel = normRel(path.posix.join(HERE, from));
     if (!rel || seen.has(rel) || seen.size > 2) return undefined;
     let vals = MODULE_VALUES.get(rel);
-    if (vals === undefined) {   // one quiet read of each module a process, its top-level root names only
+    if (vals === undefined) {   // one quiet read of each module a process, its top-level names only
       vals = null;
       const text = readScript(rel);
-      if (text != null) { try { vals = censusOf(rel, String(text), { readProduct, engineText, readScript, want: ROOT_NAMES, seen: new Set([...seen, self, rel]) }).values; } catch { vals = null; } }
+      if (text != null) { try { vals = censusOf(rel, String(text), { readProduct, engineText, readScript, want: true, seen: new Set([...seen, self, rel]) }).values; } catch { vals = null; } }
       MODULE_VALUES.set(rel, vals);
     }
-    const v = vals && vals[name];
-    return v && v.t === 'path' ? v : undefined;
+    return (vals && Object.hasOwn(vals, name) && vals[name]) || undefined;
   }
   // ── the ordered walk: statements in source order, scopes for blocks and functions, each function body walked ONCE ──
-  function hoist(stmts, scope) { for (const s of stmts) if (s.type === 'FunctionDeclaration' && s.id) scope.declare(s.id.name, { t: 'fn', node: s, scope }); }
+  function hoist(stmts, scope) { for (const x of stmts) { const s = x.type === 'ExportNamedDeclaration' && x.declaration ? x.declaration : x; if (s.type === 'FunctionDeclaration' && s.id) scope.declare(s.id.name, { t: 'fn', node: s, scope }); } }
   function walkFn(fn, scope, ctx) {
     if (ctx.silent || want || walked.has(fn)) return;   // a module read for its root names: top-level consts only
     walked.add(fn);
     const inner = new Scope(scope);
     for (const p of fn.params) namesOf(p).forEach((n) => inner.declare(n, PARAM));
+    const loop = rowLoopOf(fn); if (loop) loopsOver.add(loop.at);   // its rows are judged where they are handed in
     if (fn.body.type === 'BlockStatement') { hoist(fn.body.body, inner); fn.body.body.forEach((s) => stmt(s, inner)); } else ev(fn.body, inner, { silent: false });
   }
   function stmt(s, scope, gc = null) {
@@ -393,7 +488,7 @@ export function censusOf(file, src, { readProduct, engineText = () => null, read
           const imported = sp.type === 'ImportSpecifier' ? (sp.imported.name || sp.imported.value) : null;
           if (/(?:^|\/)scratch\.mjs$/.test(from) && imported === 'anchored') scope.declare(sp.local.name, { t: 'anchored' });
           else if (/(?:^|\/)channels-engine-src\.mjs$/.test(from) && imported === 'engineSource') scope.declare(sp.local.name, { t: 'engine' });
-          else if (imported && /^\.\/[\w.-]+\.mjs$/.test(from)) { const v = importedPath(from, imported); if (v) scope.declare(sp.local.name, v); }   // r7641 (2)
+          else if (imported && /^\.\.?\/(?:lib\/)?[\w.-]+\.mjs$/.test(from)) { const v = importedValue(from, imported); if (v) scope.declare(sp.local.name, v); }   // r7641 (2)
         }
         return;
       }
@@ -412,7 +507,7 @@ export function censusOf(file, src, { readProduct, engineText = () => null, read
         stmt(s.consequent, scope, into(G.pos, s.alternate)); stmt(s.alternate, scope, into(G.neg, s.consequent)); return;
       }
       case 'ForStatement': { const b = new Scope(scope); if (s.init) (s.init.type === 'VariableDeclaration' ? stmt(s.init, b, gc) : ev(s.init, b, ctx)); ev(s.test, b, ctx); ev(s.update, b, ctx); stmt(s.body, b, gc); return; }
-      case 'ForOfStatement': case 'ForInStatement': { const b = new Scope(scope); ev(s.right, b, ctx); if (s.left.type === 'VariableDeclaration') for (const d of s.left.declarations) namesOf(d.id).forEach((n) => b.declare(n, undefined)); stmt(s.body, b, gc); return; }
+      case 'ForOfStatement': case 'ForInStatement': { const b = new Scope(scope); ev(s.right, b, ctx); if (s.left.type === 'VariableDeclaration') for (const d of s.left.declarations) namesOf(d.id).forEach((n) => b.declare(n, loopsOver.has(s) ? PARAM : undefined)); stmt(s.body, b, gc); return; }
       case 'WhileStatement': case 'DoWhileStatement': ev(s.test, scope, ctx); stmt(s.body, scope, gc); return;
       case 'TryStatement': stmt(s.block, scope, gc); if (s.handler) { const b = new Scope(scope); namesOf(s.handler.param).forEach((n) => b.declare(n, undefined)); stmt(s.handler.body, b, gc); } stmt(s.finalizer, scope, gc); return;
       case 'SwitchStatement': ev(s.discriminant, scope, ctx); for (const cs of s.cases) { ev(cs.test, scope, ctx); cs.consequent.forEach((x) => stmt(x, scope, gc)); } return;
@@ -426,7 +521,13 @@ export function censusOf(file, src, { readProduct, engineText = () => null, read
     const top = new Scope(null);
     hoist(ast.body, top);
     ast.body.forEach((s) => stmt(s, top));
-    if (want) { for (const n of want) out.values[n] = top.get(n); }
+    if (want) {
+      for (const [n, v] of top.vars) {
+        if (!v) continue;
+        if (v.t === 'path' ? ROOT_NAMES.includes(n) : isStr(v) ? PRODUCT.test(v.s) : false) out.values[n] = v;
+        else if (v.t === 'fn' && n !== 'editAnchor' && n !== 'anchored') { const means = helperOf(v); if (means) out.values[n] = { t: 'helper', means }; }   // those two are read by their signature
+      }
+    }
     else for (const [fnName, v] of top.vars) if (v && v.t === 'fn' && v.node.type === 'FunctionDeclaration') walkFn(v.node, top, { silent: false });
   } catch (e) {
     unread('error', null, String((e && e.message) || e).slice(0, 160));
@@ -486,17 +587,19 @@ function classifySkips(skips, ast, src) {
  *  summed — misses whole, what it cannot read counted by family with its suites and three examples, the parse and walk times. */
 export const EDITS = /\banchored\s*\(|\beditAnchor\s*\(|\.replace(?:All)?\s*\(|\.split\s*\(|engineSource\s*\(/;
 export const READS = /['"`](?:\.\.\/)?(?:src|data\/bin|public)(?:\/|['"`])|server\.js|engineSource/;
+/** an edit table's opening, by its shape: «'src/x.js': [['» / «[FILE]: [['» (主开发 r15476) */
+export const TABLE = /[\]'"`]\s*:\s*\[\s*\[\s*['"`/]/;
 export function treeCensus(repo, names) {
   const texts = new Map();
   const readProduct = (rel) => { if (!texts.has(rel)) { let t = null; try { t = fs.readFileSync(path.join(repo, rel), 'utf8'); } catch { } texts.set(rel, t); } return texts.get(rel); };
-  const readScript = (rel) => { if (!/^scripts\/[\w.-]+\.mjs$/.test(rel)) return null; try { return fs.readFileSync(path.join(repo, rel), 'utf8'); } catch { return null; } };   // r7641 (2): a local module of the suites
+  const readScript = (rel) => { if (!/^scripts\/(?:lib\/)?[\w.-]+\.mjs$/.test(rel)) return null; try { return fs.readFileSync(path.join(repo, rel), 'utf8'); } catch { return null; } };   // r7641 (2): a local module of the suites
   let engine;
   const engineText = () => { if (engine === undefined) { try { engine = engineSource(repo); } catch { engine = null; } } return engine; };
   const sum = { judged: 0, read: 0, misses: [], unread: {}, skips: [], msParse: 0, msWalk: 0, products: 0 };
   const add = (fam, suite, x) => { const u = (sum.unread[fam] = sum.unread[fam] || { count: 0, suites: [], examples: [] }); u.count++; if (!u.suites.includes(suite)) u.suites.push(suite); if (u.examples.length < 3) u.examples.push({ suite, ...x }); };
   for (const n of names) {
     const src = fs.readFileSync(path.join(repo, 'scripts', n), 'utf8');
-    if (!EDITS.test(src) || !READS.test(src)) continue;
+    if (!(EDITS.test(src) && READS.test(src)) && !TABLE.test(src)) continue;
     sum.read++;
     let r;
     try { r = censusOf(`scripts/${n}`, src, { readProduct, engineText, readScript }); } catch (e) { add('error', `scripts/${n}`, { line: 0, why: String((e && e.message) || e).slice(0, 120) }); continue; }
