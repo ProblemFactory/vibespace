@@ -5,13 +5,15 @@
 //   · every read-only confirmation is RUN AND JUDGED here (src/fleet-accept-plan.js) and printed as one short table — «as expected»,
 //     «as the tree says», or what differed, word for word; the read-first list (O.KIT_READS_FIRST) comes FIRST, before any write;
 //   · every WRITE step prints the wrapped command's plan whole and waits for a typed «yes»; the writes then run on EXACTLY that plan
-//     (--plan-sha: a plan that changed meanwhile writes nothing);
+//     (--plan-sha: a plan that changed meanwhile writes nothing). The kit's OWN two writes stand in the stage's plan, and their removal
+//     in the close's: the fence's binding and the network rule for the test namespace (主开发 r8664, r15122);
 //   · the three measures are taken by the kit's own read-only watch (the target reaching the pod — in «open», right after the target
 //     is set; the press to the stop and the rebuild — in «watch», while the owner does the one press);
 //   · ONE report file, which the owner hands back: each step appends its section and its attention counts.
 // No lane, gate or suite runs this against a cluster: scripts/test-fleet-stage.mjs §11 runs it whole against the stand-in programs.
 import fs from 'node:fs';
 import path from 'node:path';
+import crypto from 'node:crypto';
 import readline from 'node:readline';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
@@ -56,8 +58,8 @@ const counts = { commands: 1, secondWords: 0, lines: 0, questions: 0, presses: 0
 const say = (...ls) => { for (const l of ls) for (const x of String(l).split('\n')) { process.stdout.write(x + '\n'); counts.lines++; } };
 let scratch = null;
 process.on('exit', () => { if (scratch) scratch.remove(); });
-let childLive = null;
-for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(sig, () => { if (childLive) return; if (scratch) scratch.remove(); process.exit(130); });   // a wrapped command handles its own stop and closing block
+let childLive = null, stopSays = null;   // stopSays: what a stop must say while the kit's own writes are made
+for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(sig, () => { if (childLive) return; if (scratch) scratch.remove(); if (stopSays) process.stdout.write(`\n${stopSays}\n`); process.exit(130); });   // a wrapped command handles its own stop and closing block
 /** ONE typed line from the owner (bounded in time); null when none came */
 function askLine(prompt, ms = 600000) {
   return new Promise((resolve) => {
@@ -111,6 +113,7 @@ async function stepRead(o, run) {
   const rows = A.readFirstRows(a, { ns: o.namespace, serviceNs: o.serviceNs, releases: facts, listFlags: LIST_STATUS_FLAGS });
   if (pair) rows.unshift({ name: 'the test pair', verdict: A.AS_EXPECTED, words: `${pair.prover.release} proves (released at the stage); ${pair.held.release} waits for THE press` });
   rows.push(A.testBindingRow(run('kubectl', A.testBindingArgv(o.namespace).get, { act: 'read first: the fence\'s binding in the test namespace' }), testBinding(o), o.namespace));   // 主开发 r8664 (3)
+  rows.push(A.ruleRow('read', ruleNow(o, run, 'read first: the network rules of the service\'s namespace')));   // 主开发 r15122 (3)
   // WHO ELSE HOLDS THE RIGHTS (主开发 r15049): the names on this terminal, counts and kinds alone in the report that is handed back
   const holders = readHolders(run, { namespace: o.namespace, serviceNs: o.serviceNs, timeoutMs: o.timeoutSeconds * 1000 });
   await tick();   // a stop that came during a read ends the step here: no section, no verdict on lists nobody finished reading
@@ -133,9 +136,13 @@ async function stepStage(o, run) {
   const args = ['--namespace', o.namespace, '--id', o.id, '--chart', o.chart, '--prove', pair.prover.release, '--deadline-days', '1', '--minutes', '5', '--reason-file', reason, '--target-out', `${o.report}.target-${o.id}.json`, ...o.pass.flatMap((n) => ['--pass-env', n])];
   const bind = testBinding(o), bn = A.testBindingName(o.namespace);
   if (!bind) { append(o, [{ name: 'the fence\'s binding in the test namespace', verdict: A.DIFFERS, words: 'the tree\'s admission.yaml holds no binding of the policy: nothing to bind' }]); return 1; }
-  const own = {   // 主开发 r8664 (2): the kit's OWN write, in the printed plan, behind the same second word, BEFORE anything is staged or opened
+  // 主开发 r15122: the network rule for the test namespace, read BEFORE the plan: one that stands and is not this run's, or a list not read,
+  // ends the stage here, before any write
+  const rule = ruleNow(o, run, 'read the network rules at the stage'), adds = rule.state === 'absent' && rule.closed;
+  if (!adds && !A.passed(A.ruleRow('stage', rule).verdict)) { append(o, [A.ruleRow('stage', rule)]); return 1; }
+  const own = {   // 主开发 r8664 (2): the kit's OWN writes, in the printed plan, behind the same second word, BEFORE anything is staged or opened
     first: true,
-    plan: [`  WRITE bind the fence to the test namespace: ValidatingAdmissionPolicyBinding ${bn} (the policy ${O.POLICY}; selected by the namespace's own name label ${A.NAME_LABEL}=${o.namespace}; the people's binding untouched)`],
+    plan: [`  WRITE bind the fence to the test namespace: ValidatingAdmissionPolicyBinding ${bn} (the policy ${O.POLICY}; selected by the namespace's own name label ${A.NAME_LABEL}=${o.namespace}; the people's binding untouched)`, ...(adds ? A.ruleAddPlan(rule) : [])],
     act: () => {
       // 主开发 r8680 (2): what stands under that name, read at the stage's OWN moment — other content (one that came after a clean read)
       // is refused before any apply, never merged over
@@ -143,7 +150,8 @@ async function stepStage(o, run) {
       if (at.verdict === A.DIFFERS) return [{ name: 'the fence bound to the test namespace', verdict: A.DIFFERS, words: `REFUSED before any apply: ${at.words}` }];
       const r = run('kubectl', A.testBindingArgv(o.namespace).apply, { input: JSON.stringify(bind), act: 'bind the fence to the test namespace' });
       const back = A.testBindingRow(run('kubectl', A.testBindingArgv(o.namespace).get, { act: 'read the test binding back' }), bind, o.namespace);
-      return [{ name: 'the fence bound to the test namespace', verdict: r.ok && back.verdict === A.AS_TREE ? A.AS_EXPECTED : A.DIFFERS, words: r.ok ? back.words : A.wordsOf(r.stderr || r.stdout, 200) }];
+      const fenced = { name: 'the fence bound to the test namespace', verdict: r.ok && back.verdict === A.AS_TREE ? A.AS_EXPECTED : A.DIFFERS, words: r.ok ? back.words : A.wordsOf(r.stderr || r.stdout, 200) };
+      return !A.passed(fenced.verdict) ? [fenced] : [fenced, adds ? addRule(o, run, rule) : A.ruleRow('stage', rule)];
     },
   };
   return await wrapped(o, run, 'stage.mjs', args, () => {
@@ -207,6 +215,29 @@ async function stepProofs(o, run) {
 function admissionDoc() { try { return JSON.parse(fs.readFileSync(path.join(HERE, 'admission.yaml'), 'utf8')); } catch { return null; } }
 /** 主开发 r8664: the test namespace's own binding of the fence, rendered from the tree's people's binding → object | null */
 const testBinding = (o) => A.testBindingOf(admissionDoc(), o.namespace);
+/** the tree's networkpolicy.yaml (its JSON form) → object | null */
+function networkDoc() { try { return JSON.parse(fs.readFileSync(path.join(HERE, 'networkpolicy.yaml'), 'utf8')); } catch { return null; } }
+/** 主开发 r15122: what stands of the test namespace's network rule NOW — the report's own mark says whether this run made it */
+const markOf = (o) => A.runIn(fs.readFileSync(o.report, 'utf8'));
+function ruleNow(o, run, act) {
+  const mark = markOf(o), ask = { ns: o.namespace, serviceNs: o.serviceNs, mark };
+  return A.ruleStateOf(run('kubectl', A.ruleArgv({ at: mark ? mark.at : o.serviceNs }).list, { act }), networkDoc(), ask);
+}
+/** the stage's one more write: the mark into the report FIRST, then a CREATE (never an apply: an object that came meanwhile is refused by
+ *  the cluster, never merged over), then what stands is read */
+function addRule(o, run, rule) {
+  const mark = markOf(o) || { run: crypto.randomBytes(8).toString('hex'), rule: rule.name, at: rule.at };
+  fs.appendFileSync(o.report, `${A.runLine(mark)}\n`);   // one mark a report, its line before EVERY write (a second stage, after a close, too)
+  const made = run('kubectl', A.ruleArgv(rule).create, { input: JSON.stringify(A.markedRule(rule, mark)), act: 'let the test namespace reach the service' });
+  return A.ruleAddedRow(ruleNow(o, run, 'read the network rule back'), made);
+}
+/** the close's: only the rule this run made, by its exact name; gone is READ */
+function removeRule(o, run) {
+  const before = ruleNow(o, run, 'read the network rule at the close');
+  if (before.state !== 'mine' && before.state !== 'changed') return A.ruleGoneRow(before, null);
+  const d = run('kubectl', A.ruleArgv(before).del, { act: 'remove the network rule of the test namespace' });
+  return A.ruleGoneRow(before, ruleNow(o, run, 'read the network rule after its removal'), d.ok ? '' : d.stderr || d.stdout || 'no answer');
+}
 /** the fence's own messages, read from the tree's admission.yaml (its JSON form) */
 function policyMessages() {
   try { const d = JSON.parse(fs.readFileSync(path.join(HERE, 'admission.yaml'), 'utf8')); return (d.items || [d]).filter((x) => x.kind === 'ValidatingAdmissionPolicy').flatMap((x) => ((x.spec || {}).validations || []).map((v) => v.message)).filter((m) => typeof m === 'string' && m.length > 8); } catch { return []; }
@@ -238,6 +269,8 @@ async function stepWatch(o, run) {
   const user = pair.held.who, who = pair.held.who;
   let pressAt = null, releasedAt = null, stopAt = null, backAt = null;
   const podReads = { reads: 0, unread: 0 };   // r10489 (3): a pod list not read is counted and said, never an empty one
+  const rule = A.ruleRow('watch', ruleNow(o, run, 'read the network rule before the press'));
+  append(o, [rule]);   // 主开发 r15122 (3): said before the press — without it a press may meet nobody
   counts.presses++;
   say(`PRESS NOW: open the page of the workspace ${pair.held.release} and press «Update». The kit watches, read-only, for up to ${o.watchMinutes} min.`);
   await waitUntilAsync(() => {
@@ -261,18 +294,18 @@ async function stepWatch(o, run) {
   const page = await askLine('did the page say it was restarting BEFORE it stopped? type yes or no:');
   const rows = A.measureRows({ pressAt, releasedAt, stopAt, backAt, pageSaid: page === 'yes' || page === 'no' ? page : null, podReads }).slice(1);
   append(o, rows);
-  return rows.every((r) => A.passed(r.verdict)) ? 0 : 1;   // r8642 (1): «not seen», «not answered» — no pass
+  return [rule, ...rows].every((r) => A.passed(r.verdict)) ? 0 : 1;   // r8642 (1): «not seen», «not answered» — no pass
 }
 async function stepClose(o, run) {
   const bn = A.testBindingName(o.namespace);
   const own = {   // 主开发 r8664 (2): the test binding REMOVED by its exact name, in the close's printed plan — after the close whatever it did, and
     // offered even when the close's own plan has a refusal: a half-done or failed run still has a road to remove it
     first: false, always: true,
-    plan: [`  WRITE remove the fence's binding in the test namespace: ValidatingAdmissionPolicyBinding ${bn} (by its exact name; the people's binding untouched)`],
+    plan: [`  WRITE remove the fence's binding in the test namespace: ValidatingAdmissionPolicyBinding ${bn} (by its exact name; the people's binding untouched)`, A.ruleGonePlan(markOf(o))],
     act: () => {
       const d = run('kubectl', A.testBindingArgv(o.namespace).del, { act: 'remove the fence\'s test binding' });
       const back = run('kubectl', A.testBindingArgv(o.namespace).get, { act: 'read the test binding back' }), gone = !back.ok && /not ?found/i.test(back.stderr || '');
-      return [{ name: 'the fence\'s binding in the test namespace removed', verdict: d.ok && gone ? A.AS_EXPECTED : A.DIFFERS, words: d.ok ? (gone ? `${bn} gone` : `${bn} read back ${back.ok ? 'still standing' : 'not read'}`) : A.wordsOf(d.stderr || d.stdout, 200) }];
+      return [{ name: 'the fence\'s binding in the test namespace removed', verdict: d.ok && gone ? A.AS_EXPECTED : A.DIFFERS, words: d.ok ? (gone ? `${bn} gone` : `${bn} read back ${back.ok ? 'still standing' : 'not read'}`) : A.wordsOf(d.stderr || d.stdout, 200) }, removeRule(o, run)];   // 主开发 r15122 (4): the network rule too, whatever the binding's removal said
     },
   };
   return wrapped(o, run, 'close.mjs', ['--namespace', o.namespace, '--service-namespace', o.serviceNs, '--clear', ...o.pass.flatMap((n) => ['--pass-env', n])], () => {
@@ -301,8 +334,11 @@ async function wrapped(o, run, script, args, judge, own = null) {   // own (主�
   }
   if (own) say(...own.plan);
   if (!(await secondWord())) { append(o, [...pre, { name: 'the second word', verdict: 'not given', words: 'nothing written' }]); return 3; }   // r8642 (1): a declined word is no pass
+  if (own && own.first) stopSays = `INTERRUPTED: what the kit's own lines of the plan above write may stand — run «close» with this report (${o.report}): it removes them`;
   const ownBefore = own && own.first ? own.act() : [];
   if (!planOk || ownBefore.some((r) => !A.passed(r.verdict))) { const rows = [...pre, ...ownBefore, ...(own && !own.first ? own.act() : [])]; append(o, rows); return 1; }   // the kit's own write first failed: nothing of the wrapped command runs
+  if (ownBefore.length) await tick();   // a stop that came during the kit's own writes ends the step here, before the wrapped ones (the report holds the rule's mark: «report» names it, «close» removes it)
+  stopSays = null;
   const act = await command(script, [...args, '--yes', '--plan-sha', digest]);
   const rows = [...ownBefore, { name: `the ${script} writes`, verdict: act.code === 0 ? A.AS_EXPECTED : A.DIFFERS, words: A.wordsOf((act.out.trim().split('\n').reverse().find((l) => /^(STAGED|OPEN|CLOSED|STOPPED|NOTHING WRITTEN|INTERRUPTED)/.test(l)) || `exit ${act.code}`), 300) }];
   if (act.signal || act.code === 130) { if (own && !own.first) rows.push(...own.act()); append(o, rows); return 130; }
@@ -320,10 +356,10 @@ async function main() {
     fs.writeFileSync(o.report, A.reportHead({ ns: o.namespace, serviceNs: o.serviceNs, at: Date.now() }).join('\n') + '\n', { flag: 'wx', mode: 0o644 });
   } else if (!reportBegun(o.report)) { say(`the report ${o.report} was not begun by the «read» step: run «read» first`); process.exit(2); }
   else if (WRITE_STEPS.includes(o.step)) {   // 主开发 r8642 (2): a STOP from the read stops what follows — and so does a read never judged, or one of another namespace
-    const g = A.readGateOf(fs.readFileSync(o.report, 'utf8'), o.namespace);
+    const g = A.readGateOf(fs.readFileSync(o.report, 'utf8'), o.namespace, o.serviceNs);
     if (!g.ok) { say(`REFUSED: ${g.why}`); process.exit(2); }
   } else if (o.step === 'close') {   // r8670 (shoulds): the close never in the people's own namespace, nor on a report begun for another one — and never held by a STOP
-    const g = o.namespace === O.USERS_NS ? { ok: false, why: `${o.namespace}: the chart's own namespace for people's workspaces — the kit never runs there` } : A.readGateOf(fs.readFileSync(o.report, 'utf8'), o.namespace);
+    const g = o.namespace === O.USERS_NS ? { ok: false, why: `${o.namespace}: the chart's own namespace for people's workspaces — the kit never runs there` } : A.readGateOf(fs.readFileSync(o.report, 'utf8'), o.namespace, o.serviceNs);
     if (!g.ok && !/the read named STOP|holds no «read» section/.test(g.why)) { say(`REFUSED: ${g.why}`); process.exit(2); }
   }
   if (o.step === 'report') process.exit(await stepReport(o));

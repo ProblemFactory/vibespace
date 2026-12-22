@@ -103,6 +103,7 @@ module.exports = function fake(prog, argv) {
     const tokenAs = kcFile ? (() => { try { const t = fs.readFileSync(kcFile, 'utf8'); if (state.ownerToken && t.includes(state.ownerToken)) { state.ownerLeaked = true; save(); } const c = JSON.parse(t); return (state.tokens || {})[c.users[0].user.token] || 'system:anonymous'; } catch { return 'system:anonymous'; } })() : '';
     const asFlag = (argv.find((x) => x.startsWith('--as=')) || '').slice(5), as = asFlag || tokenAs;
     const stdin = () => JSON.parse(fs.readFileSync(0, 'utf8'));
+    const OTHERS = (it) => ({ ...it, metadata: { ...it.metadata, annotations: {} }, spec: { ...it.spec, ingress: [] } });   // `netRace`: another hand's object of the same name
     const key = (n) => `${ns}/${n}`;
     if (asFlag && state.refuseImpersonate) fail(`Error from server (Forbidden): serviceaccounts "releaser" is forbidden: User "made-up-owner" cannot impersonate resource "serviceaccounts" in API group "" in the namespace "rollout-system"`);
     if (argv[0] === 'auth' && as) {
@@ -118,6 +119,7 @@ module.exports = function fake(prog, argv) {
         const k = `${it.metadata.namespace}/${it.metadata.name}`;
         if (it.kind === 'ConfigMap') { sd.configmaps[k] = it.data; sd.cmrv = sd.cmrv || {}; sd.cmrv[k] = (sd.cmrv[k] || 0) + 1; } else if (it.kind === 'Role') sd.roles[k] = it; else if (it.kind === 'RoleBinding') sd.bindings[k] = it;
         else if (it.kind === 'ValidatingAdmissionPolicyBinding') (sd.vapBindings = sd.vapBindings || {})[it.metadata.name] = it;   // 主开发 r8664: a binding of the policy (cluster-wide, by its name)
+        else if (it.kind === 'NetworkPolicy') { sd.netpols = sd.netpols || {}; if (state.netRace) sd.netpols[k] = OTHERS(it); if (sd.netpols[k]) state.netMerged = true; sd.netpols[k] = it; }   // 主开发 r15122: an apply goes OVER what stands (a red copy of the kit that applies)
         else fail('the fake applies no ' + it.kind);
         names.push(`${it.kind.toLowerCase()}/${it.metadata.name}`);
       }
@@ -127,6 +129,27 @@ module.exports = function fake(prog, argv) {
       const m = sd.vapBindings || {};
       if (!m[argv[2]]) { if (argv.includes('--ignore-not-found')) return say(''); fail(`Error from server (NotFound): validatingadmissionpolicybindings.admissionregistration.k8s.io "${argv[2]}" not found`); }
       delete m[argv[2]]; save(); return say(`validatingadmissionpolicybinding.admissionregistration.k8s.io "${argv[2]}" deleted\n`);
+    }
+    // ── 主开发 r15122: THE SERVICE's NETWORK RULES (`standing.netpols`, by namespace/name), listed whole, made by a CREATE (a name that
+    // stands is refused), removed by name. `netRace`: another hand's object of that name comes just before the create; `netCreateLost`:
+    // the rule is made, its answer never comes; `netHold`: made, its answer held until the suite writes the file `go` (60 s at most); `failDelete: 'networkpolicy'`: the delete is not answered; `netKeep`: «deleted», and it stands
+    const NP = 'networkpolicies.networking.k8s.io', nets = sd.netpols || (sd.netpols = {});
+    if (argv[0] === 'get' && argv[1] === NP && ![].concat(state.forbid || []).includes(NP)) return say(JSON.stringify({ apiVersion: 'v1', kind: 'List', metadata: {}, items: Object.values(nets).filter((x) => x.metadata.namespace === ns) }));
+    if (argv[0] === 'create' && argv[1] === '-f') {
+      const it = stdin(), k = `${it.metadata.namespace}/${it.metadata.name}`;
+      if (it.kind !== 'NetworkPolicy') fail('the fake creates no ' + it.kind);
+      if (state.netRace) { nets[k] = OTHERS(it); save(); }
+      if (nets[k]) fail(`Error from server (AlreadyExists): error when creating "STDIN": ${NP} "${it.metadata.name}" already exists`);
+      nets[k] = it; save();
+      if (state.netHold) for (let i = 0; i < 600 && !fs.existsSync(path.join(root, 'go')); i++) sleep(0.1);
+      if (state.netCreateLost) fail('Error from server (Timeout): the server was unable to return a response in the time allotted');
+      return say(`networkpolicy.networking.k8s.io/${it.metadata.name}\n`);
+    }
+    if (argv[0] === 'delete' && argv[1] === NP) {
+      if (state.failDelete === 'networkpolicy') fail('Unable to connect to the server: net/http: TLS handshake timeout');
+      if (!nets[key(argv[2])]) { if (argv.includes('--ignore-not-found')) return say(''); fail(`Error from server (NotFound): ${NP} "${argv[2]}" not found`); }
+      if (!state.netKeep) { delete nets[key(argv[2])]; save(); }
+      return say(`networkpolicy.networking.k8s.io "${argv[2]}" deleted\n`);
     }
     if (argv[0] === 'delete' && (argv[1] === 'role' || argv[1] === 'rolebinding')) {
       if (state.failDelete === argv[1]) fail(`Error from server (Forbidden): ${argv[1]}s.rbac.authorization.k8s.io "${argv[2]}" is forbidden: the delete was refused`);   // a take-back that FAILS (r7627 (7))

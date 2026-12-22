@@ -663,6 +663,9 @@ What it holds, said plainly:
   at every open, and refuses to start the service if a proof fails.
 - `close` scales the service to 0 AND deletes its Role and binding: that is the provable off.
 
+On a cluster that enforces network policies, people's pods must stand in the namespace the rule `releaser-ingress` of
+`networkpolicy.yaml` names (`fleet-users`), or the service does not answer them.
+
 The service reads no Secret, creates and deletes nothing, runs no helm or kubectl and dials no pod. The names in these files
 are made up: the owner's commands write the real ones.
 
@@ -764,19 +767,32 @@ rule, the proofs, the service, the target), close and the by-hand verbs are the 
   - The namespace must be a TEST one: exactly its two test workspaces, and never the chart's own namespace for people's
     workspaces (`fleet-users`). Anything else is a STOP at `read`.
   - A write step goes only after a `read` that was judged and named no STOP, on a report begun for the same namespace. After a
-    STOP, settle it and begin a new report. `close` always runs (a cleanup always has a road), but never in `fleet-users`.
+    STOP, settle it and begin a new report. The same goes for `--service-namespace`: name the one `read` was given in `stage`,
+    `open`, `token-proofs` and `close`. `close` always runs (a cleanup always has a road), but never in `fleet-users`.
   - THE FENCE IN THE TEST NAMESPACE: the fence's binding in `admission.yaml` selects `fleet-users` only. So the kit's `stage`
     writes a SECOND binding of the same policy for the test namespace, `fleet-release-only-<namespace>`, selected by the
     namespace's own name label (`kubernetes.io/metadata.name`), which the cluster sets and nobody can take off. It is a line in
     the stage's printed plan, behind the same `yes`. `close` removes it by that exact name, even after a half-done run. The
     people's binding is never touched. `read` says its state: absent (the stage binds it), as the tree renders it, or a STOP when
     it stands with other content. A refusal proof asked before the stage is «not yet».
+  - THE NETWORK RULE FOR THE TEST NAMESPACE: `networkpolicy.yaml` lets only the workspaces of `fleet-users` call the service.
+    Where the cluster enforces it, the press of a test workspace would get no answer. So the kit's `stage` adds ONE more rule in the
+    service's namespace, `releaser-ingress-<namespace>`: the same port and the same pod label, for the test namespace alone.
+    - It is a line in the stage's printed plan, behind the same `yes`. It does not end by itself: it stands until `close` removes
+      it by that exact name. `close` does that after a failed press or a half-done run too.
+    - The people's rule and its file are never touched. When no network rule there turns calls to the service away, none is
+      needed and none is added. The kit reads the cluster's own `NetworkPolicy` objects, not a network plug-in's other kinds.
+    - `read`, `stage`, `watch` and `close` each say its state as a row. A rule of that name this run did not make is a STOP: it is
+      never used and never removed. The run knows its own by a mark that stands in the report and on the rule, so close a run with
+      its own report.
+    - A removal that was not answered is said as STILL STANDING, by `close` and by `report`, with the command that removes it by
+      hand: `kubectl delete networkpolicies.networking.k8s.io releaser-ingress-<namespace> -n rollout-system`.
   - A skip is not a pass. A `yes` not typed, a measure not seen, a pod file never read and a question not answered each end their
     step with a non-zero code. The `report` names each of them, every step with no section, and every measure or the page's
     question a step's section lacks (an interrupted step). Its first line then says INCOMPLETE, and `report` ends 0 only when
     every step and row passed. It also says what no run of the kit shows: an update by itself at a quiet time; a hold put back
     while the platform is already replacing a pod; and what no step of it does, for your own hand — a held pod deleted and made
-    again on the OLD template, the service reached or refused under a network policy, an act tried as the service's
+    again on the OLD template, the service reached or refused through the people's own network rule, an act tried as the service's
     own account after the close.
   - `open` measures how long a changed target takes to reach a pod; `watch` measures the seconds from your press to the stop
     and the minutes of the rebuild, and asks you once what the page said.
