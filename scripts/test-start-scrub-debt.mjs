@@ -685,7 +685,7 @@ ok(FT.ratchetBad.length === 0, `each lane's noTemp totals only FALL: SCRUB_TEMP_
   const suites = new Set(FILES.map((f) => `scripts/${f}`)), others = walk('scripts').filter((f) => !suites.has(f)).sort();
   const textOf = (f) => fs.readFileSync(path.join(REPO, f), 'utf8');
   // a hub start that is no start: a text another census reads, its count held exactly
-  const QUOTED = Object.freeze({ 'scripts/chrome-store-census.mjs': 3 });   // three start lines quoted from suites, the plants of its own reader
+  const QUOTED = Object.freeze({ 'scripts/chrome-store-census.mjs': 3, 'scripts/hub-home-census.mjs': 1 });   // three start lines quoted from suites, the plants of its own reader · the launcher form in the words above its bootSites
   const outside = [], bare = [];
   for (const f of others) for (const x of hubsOf(textOf(f))) { outside.push(`${f} ${x.at}`); if (!x.hands) bare.push(`${f} ${x.at}`); }
   const quoted = bare.filter((x) => QUOTED[x.split(' ')[0]]), named = bare.filter((x) => !quoted.includes(x)), handed = outside.filter((x) => !bare.includes(x));

@@ -9460,6 +9460,9 @@ await section(async () => {
     'a launcher-wrapped boot with no HOME': PL_SPAWN + "(DBUS, ['--', process.execPath, 'server.js'], { env: { PORT } });",
     'a named env built without the process env': `const srvEnv = { PATH: '/usr/bin', PORT: '1' };\n${B}{ env: srvEnv });`,
     'a HOME literal in one branch of a conditional spread': `${B}{ env: { ...process.env, ...(c ? { HOME: '/home/someone' } : {}) } });`,
+    'the run\'s own socket folder and nothing of the process env (ownSocketBase hands no HOME)': `${B}{ env: { PORT: '1', ...ownSocketBase('x') } });`,
+    'a call this reader does not know, spread last': `${B}{ env: { ...process.env, ...someBase('x') } });`,
+    'ownSocketBase with more than its one text': `${B}{ env: { ...process.env, ...ownSocketBase('x', { make }) } });`,
   };
   const goods = {
     inherits: `${B}{ cwd: wt, stdio: 'ignore' });`,
@@ -9471,6 +9474,9 @@ await section(async () => {
   const goodBad = Object.entries(goods).filter(([k, t]) => cls(t) !== k).map(([k, t]) => `${k}: ${cls(t)}`);
   const condGood = cls(`const env = { ...process.env, PORT: '1' };\n${B}{ cwd: wt, env: { ...env, PORT: '2', ...(piped ? { VIBESPACE_START_FD: '3' } : {}) } });`);
   if (condGood !== 'process') goodBad.push(`a conditional spread adding no HOME (the piped start word): ${condGood}`);
+  // 主开发 r15610 (B-a2fc): the run's own socket folder spread last changes no HOME: the class is what stands before it, a quoted or a template name
+  const baseGood = cls(`${B}{ env: { ...process.env, PORT: '1', ...ownSocketBase('x') } });`), baseHome = cls(`const home = scratchHome('x-home', fs);\n${B}{ env: { ...process.env, HOME: home, ...ownSocketBase(\`a boot (\${name})\`) } });`);
+  if (baseGood !== 'process' || baseHome !== 'scratch-home') goodBad.push(`ownSocketBase spread last: ${baseGood} / ${baseHome}`);
   ok(redBad.length === 0 && goodBad.length === 0 && cls(`const f = "${B}{ env: { PORT } });";`) === '',
     `§113 CONTROLS: ${Object.keys(reds).length} red shapes are red, the four good classes pass, a boot spelled inside a string is data${redBad.length || goodBad.length ? ' — ' + [...redBad, ...goodBad].join(' | ') : ''}`);
   const mod = (m) => (m === 'boot-x.mjs' ? "import { scratch } from './scratch.mjs';" : '');

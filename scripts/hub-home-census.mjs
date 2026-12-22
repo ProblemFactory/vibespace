@@ -130,7 +130,7 @@ export function bootSites(src) {
 const HOME_FROM_PROCESS = /^(?:process\.env\.HOME|process\.env\[['"]HOME['"]\]|os\.homedir\(\))$/;
 const SCRATCH_CALL = /^(?:await\s+)?(?:scratchHome|scratch|scratchDir|endScratchAtExit)\s*\(|^os\.tmpdir\(\)$|^fs\.mkdtempSync\s*\(\s*path\.join\(\s*os\.tmpdir\(\)|^fs\.mkdtempSync\s*\(\s*['"`]\/tmp\/|^['"`]\/tmp\//;
 const ENV_PASS = /^(?:withoutVendorKeys|gitEnvFrom|cleanEnv|envWithout|stripEnv|driverEnv)\s*\(/;   // f(env[, options]) ⇒ a copy of env, keys removed — classed by its FIRST argument (B-1279 r8722: driverEnv, the one scrub, never adds a HOME)
-const NO_HOME_ENV = /^(?:\(?\s*await\s+vncEnv\(\)\s*\)?|vncEnv\(\)|VNC_ENV|runnerFontEnv\(\)|FONT_ENV|NO_BUS|busless|envNoBus)$/;
+const NO_HOME_ENV = /^(?:\(?\s*await\s+vncEnv\(\)\s*\)?|vncEnv\(\)|VNC_ENV|runnerFontEnv\(\)|FONT_ENV|NO_BUS|busless|envNoBus|ownSocketBase\((?:'[^'\n]*'|`[^`\n]*`)\))$/;   // ownSocketBase('…') (scripts/lib/hub-socket-base.mjs, 主开发 r15610) hands ONE key, the run's browser socket folder, never a HOME (test-start-scrub-debt reads its keys); any other call stays unresolved
 const IDENT = /^[A-Za-z_$][\w$]*$/;
 /** every right-hand side the name is given in the text — const/let/var x = …, x = …, `const { …, ...x } = process.env` —
  *  as [{ at, rhs }]; a destructured default is not followed */
