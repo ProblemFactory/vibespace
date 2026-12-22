@@ -35,7 +35,7 @@ const caught = (name, p) => {
   const s = typeof p === 'number' ? `fd ${p}` : String(p);
   if (CODE.some((c) => s.startsWith(c))) return;   // a module required late: the code itself, never a conversation's file
   trap.hits.push(`${name} ${s}`);
-  if (!trap.quiet) throwObject.assign(new Error(`a file call on the main thread: ${name} ${s}`), { code: 'ETRAPPED' });
+  if (!trap.quiet) throw Object.assign(new Error(`a file call on the main thread: ${name} ${s}`), { code: 'ETRAPPED' });
 };
 const wrapped = [];
 for (const [host, at] of [[fs, ''], [fs.promises, 'promises.']]) for (const name of Object.keys(host)) {
