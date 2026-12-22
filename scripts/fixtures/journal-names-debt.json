@@ -84,7 +84,7 @@
   "rows": {
    "server.js": 36,
    "src/accounts.js": 4,
-   "src/adapters/codex.js": 5,
+   "src/adapters/codex.js": 4,
    "src/agent-routes.js": 7,
    "src/app-serve.js": 3,
    "src/app-system-serve.js": 2,

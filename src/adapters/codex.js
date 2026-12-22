@@ -267,7 +267,7 @@ async function codexThreadOwnFolderAsync(threadId, { fsp = fs.promises } = {}) {
     }
     return { state: 'no-own-meta' };
   } catch (e) { return { state: 'not-read', code: code(e, 'error') }; }
-  finally { if (fh) { try { await fh.close(); } catch (e) { console.warn(`[codex] a rollout's head: its handle could not be closed (${code(e, 'error')})`); } } }
+  finally { if (fh) { try { await fh.close(); } catch (e) { console.warn(`[codex] a rollout's head: its handle could not be closed (${(e && e.code) || 'error'})`); } } }
 }
 
 /** lane roster-per-pass: every rollout `findCodexSessionJsonlPath(id)` would find, read ONCE for a liveness sweep — the

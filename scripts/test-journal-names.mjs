@@ -573,6 +573,7 @@ function errByMessage(code, bound) {
 const ERROR_BY_MESSAGE_PIN = Object.freeze([
   Object.freeze([1851, '2026-12-22, int361, the train 2.369.454 (主开发 r15065): the first measure of the tree, taken again on the tree it ships on, at the land tip 91e004dc5 — 1851 lines in 248 files (run 91e004dc5-20261222015938-box); lane lg-vault-file s own first measure, 1828 lines in 246 files (r14803 (2) / r14812, run cc2a290ac-20261221174738-box), stood on a tree forked before 2.369.449 (8a150f0a1), without the lines shipped since']),
   Object.freeze([1846, '2026-12-22, int361, the train 2.369.454 (主开发 r14912 (3) (b) / r15217): laid at the land tip of its second pick 886a99c62, the census s own line — 1846 lines in 247 files (run 886a99c62-20261222055116-box)']),
+  Object.freeze([1845, '2026-12-22, int361, the train 2.369.454 (主开发 r15228): the one row that rose, src/adapters/codex.js 4 to 5, is back at 4 — its one new line, a rollout s file handle that did not close, says the code in place ((e && e.code) or a closed word) and no longer hands the caught error to a helper — 1845 lines in 247 files']),
 ]);
 /** measured { file: lines } against the rows { file: ceiling } and the pin → the RED items, each by name */
 function errTableFindings(measured, rows, pin = ERROR_BY_MESSAGE_PIN) {
