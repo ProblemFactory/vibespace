@@ -16174,6 +16174,10 @@ export default {
   "The conversation is paused until you answer. Open the conversation and answer on its card (the “waiting for you” chip at the bottom of the chat jumps to it), or Stop it.": "回答するまで会話は一時停止しています。会話を開いてそのカードで回答する（チャット下部の「あなた待ち」から移動できます）か、停止してください。",
   "{tool}: {request}": "{tool}：{request}",
   "… cut here — {n} more characters; the card in the conversation shows the whole request": "… ここで省略（残り {n} 文字）。会話のカードに全文があります",
+  // B-54e3 unit 6: the For-you item of a helper's question, on its card and with no card
+  "… cut here — {n} more characters; the “waiting for you” chip in the conversation opens the whole request": "… ここで省略（残り {n} 文字）。会話の「あなた待ち」を押すと全文が開きます",
+  "The helper is paused until you answer. Open the conversation and use Allow or Deny on the helper's card (the “waiting for you” chip at the bottom of the chat jumps to it).": "回答するまでヘルパーは一時停止しています。会話を開き、ヘルパーのカードで許可か拒否を選んでください（チャット下部の「あなた待ち」から移動できます）。",
+  "The helper is paused until you answer. Open the conversation and press the “waiting for you” chip at the bottom of the chat: the request opens there with Allow and Deny.": "回答するまでヘルパーは一時停止しています。会話を開き、チャット下部の「あなた待ち」を押してください。リクエストがそこに開き、許可か拒否を選べます。",
   "A conversation": "ある会話",
   "Manage agents": "エージェント管理",
   "Page security": "ページのセキュリティ",

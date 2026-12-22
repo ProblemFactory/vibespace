@@ -7532,7 +7532,7 @@ class ChatView {
     const tid = a.kind === 'helper' ? a.parentToolUseId : a.toolUseId;
     if ((!card || !card.isConnected) && tid) card = this._messageList.querySelector(`[data-tool-id="${esc(tid)}"]`);
     if (!card || !card.isConnected) return null;
-    if (a.kind === 'helper') return card.querySelector(`.chat-helper-ask[data-request-id="${esc(a.requestId)}"]`) || card;
+    if (a.kind === 'helper') return card.querySelector(`.chat-helper-ask[data-request-id="${esc(a.requestId)}"]`) || (a.ask ? null : card);   // a row that carries its question (no card holds it, by the hub) is opened in its box
     return card.querySelector('.chat-permission-inline') || card;
   }
 
@@ -7569,7 +7569,7 @@ class ChatView {
       el = this._askElement(a);
     }
     // B-54e3 unit 6: a question with no card here (its row carries the ask itself) opens in a box of its own, with its buttons
-    if (!el && a && a.ask) return this._renderers.openHeldAsk(a.ask, () => (this._pendingAsks || []).some((x) => String(x.requestId) === String(a.requestId)));
+    if (!el && a && a.ask) return this._renderers.openHeldAsk(a.ask, () => (this._pendingAsks || []).some((x) => String(x.requestId) === String(a.requestId) && (x.toolUseId || null) === (a.toolUseId || null)));
     if (!el && !a) {
       // no list (an older server) — the first unanswered card on screen, if any. Never for a listed one: that card is ANOTHER question's Allow
       el = this._messageList.querySelector('.chat-helper-ask.pending') || [...this._messageList.querySelectorAll('.chat-permission-inline')].find((x) => x.querySelector('.chat-perm-btn')) || null;

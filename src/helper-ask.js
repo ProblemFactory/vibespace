@@ -407,9 +407,10 @@ function pendingAsksOf(messages, { indexOf = null, held = null } = {}) {
   return out;
 }
 
-/** A stable signature of a pending list (a change ⇒ one meta op / one inbox sync) — a row that got its card is a change (its place to go to). */
+/** A stable signature of a pending list (a change ⇒ one meta op / one inbox sync) — a row that got its card is a change (its place to go to);
+ *  one with no card carries its question itself, so another call under the same request id is a change too. */
 function asksSignature(asks) {
-  return (asks || []).map((a) => `${a.kind}:${a.requestId}${a.msgId == null ? ':no card' : ''}`).join('|');
+  return (asks || []).map((a) => `${a.kind}:${a.requestId}${a.msgId == null ? ':no card:' + (a.toolUseId || '') : ''}`).join('|');
 }
 
 /** The default formatter (the suite and the server pass none): English with
@@ -487,27 +488,33 @@ function lateAllowWords(late, t = fmt) {
  *  keeps a detail ≤ 8000 chars; the card in the conversation always has the whole request). The item is
  *  navigation only (no Allow here), but it never shows part of a request as if it were all of it. */
 const INBOX_SUBJECT_MAX = 6000;
-function inboxSubjectText(ask, tool) {
-  const s = askSubject(ask || {});
-  if (!s) return '';
-  const whole = revealHidden(s.text);
+const inboxSubjectWhole = (ask) => { const s = askSubject(ask || {}); return s ? revealHidden(s.text) : ''; };
+function inboxSubjectText(whole, tool, where) {
+  if (!whole) return '';
   const lines = whole.split('\n').length;
-  if (whole.length > INBOX_SUBJECT_MAX) return `${tool} (${whole.length} characters, ${lines} line${lines === 1 ? '' : 's'} — only the first ${INBOX_SUBJECT_MAX} are shown here; the helper's card in the conversation shows the whole request):\n${whole.slice(0, INBOX_SUBJECT_MAX)}\n[… cut here — ${whole.length - INBOX_SUBJECT_MAX} more characters]\n`;
+  if (whole.length > INBOX_SUBJECT_MAX) return `${tool} (${whole.length} characters, ${lines} line${lines === 1 ? '' : 's'} — only the first ${INBOX_SUBJECT_MAX} are shown here; ${where} the whole request):\n${whole.slice(0, INBOX_SUBJECT_MAX)}\n[… cut here — ${whole.length - INBOX_SUBJECT_MAX} more characters]\n`;
   if (lines > 1) return `${tool} (the whole request, ${lines} lines):\n${whole}\n`;
   return `${tool}: ${whole}\n`;
 }
+/** The detail's lines as structure (main-ask.js's twin: the person reads them in their language), and THE WAY OUT by where the question
+ *  stands: on the helper's card, or (B-54e3 unit 6) with no card — then no card is named, and the chip opens the request itself. */
+const REQUEST_LINE = i18nKey('{tool}: {request}');
+const ON_CARD = Object.freeze({ where: 'the helper\'s card in the conversation shows', cut: i18nKey('… cut here — {n} more characters; the card in the conversation shows the whole request'),
+  way: i18nKey('The helper is paused until you answer. Open the conversation and use Allow or Deny on the helper\'s card (the “waiting for you” chip at the bottom of the chat jumps to it).') });
+const NO_CARD = Object.freeze({ where: 'the “waiting for you” chip in the conversation opens', cut: i18nKey('… cut here — {n} more characters; the “waiting for you” chip in the conversation opens the whole request'),
+  way: i18nKey('The helper is paused until you answer. Open the conversation and press the “waiting for you” chip at the bottom of the chat: the request opens there with Allow and Deny.') });
 
 function inboxItemFor(ask, { label = '', sessionId = null } = {}) {
-  const tool = (ask && ask.toolName) || 'a tool';
+  const tool = (ask && ask.toolName) || 'a tool', at = ask && ask.msgId === null ? NO_CARD : ON_CARD;
   const text = label ? `Helper “${label}” needs your approval to use ${tool}` : `A helper needs your approval to use ${tool}`;
-  const subject = inboxSubjectText(ask, tool);
+  const whole = inboxSubjectWhole(ask), over = whole.length - INBOX_SUBJECT_MAX;
+  const subject = inboxSubjectText(whole, tool, at.where);
   const block = subject.split('\n').length > 2 ? subject + '\n' : subject; // a multi-line request stands apart from the words below it
-  const how = ask && ask.msgId === null ? 'press the “waiting for you” chip at the bottom of the chat: the request opens there with Allow and Deny'   // B-54e3 unit 6: a question with no card
-    : 'use Allow or Deny on the helper\'s card (the “waiting for you” chip at the bottom of the chat jumps to it)';
-  const detail = `${block}The helper is paused until you answer. Open the conversation and ${how}.`;
+  const detail = `${block}${at.way}`;
+  const lines = whole ? [{ key: REQUEST_LINE, params: { tool: (ask && ask.toolName) || { key: i18nKey('a tool') }, request: over > 0 ? whole.slice(0, INBOX_SUBJECT_MAX) : whole.includes('\n') ? whole + '\n' : whole } }, ...(over > 0 ? [{ key: at.cut, params: { n: over } }] : [])] : [];
   return {
     text, detail,
-    i18n: { text: label ? { key: i18nKey('Helper “{name}” needs your approval to use {tool}'), params: { name: label, tool } } : { key: i18nKey('A helper needs your approval to use {tool}'), params: { tool } } },
+    i18n: { text: label ? { key: i18nKey('Helper “{name}” needs your approval to use {tool}'), params: { name: label, tool } } : { key: i18nKey('A helper needs your approval to use {tool}'), params: { tool } }, detail: [...lines, { key: at.way }] },
     action: { type: 'helper-ask', requestId: String((ask && ask.requestId) || ''), ...(sessionId ? { sessionId: String(sessionId) } : {}) },
   };
 }

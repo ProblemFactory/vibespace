@@ -16175,6 +16175,10 @@ export default {
   "The conversation is paused until you answer. Open the conversation and answer on its card (the “waiting for you” chip at the bottom of the chat jumps to it), or Stop it.": "对话已暂停，等你回答。打开对话，在它的卡片上回答（对话底部的「等你操作」会跳过去），或者停止它。",
   "{tool}: {request}": "{tool}：{request}",
   "… cut here — {n} more characters; the card in the conversation shows the whole request": "… 此处截断，后面还有 {n} 个字符；对话里的卡片显示完整请求",
+  // B-54e3 unit 6: the For-you item of a helper's question, on its card and with no card
+  "… cut here — {n} more characters; the “waiting for you” chip in the conversation opens the whole request": "… 此处截断，后面还有 {n} 个字符；点对话里的「等你操作」可打开完整请求",
+  "The helper is paused until you answer. Open the conversation and use Allow or Deny on the helper's card (the “waiting for you” chip at the bottom of the chat jumps to it).": "帮手已暂停，等你回答。打开对话，在帮手的卡片上选择允许或拒绝（对话底部的「等你操作」会跳过去）。",
+  "The helper is paused until you answer. Open the conversation and press the “waiting for you” chip at the bottom of the chat: the request opens there with Allow and Deny.": "帮手已暂停，等你回答。打开对话，点对话底部的「等你操作」：请求会在那里打开，可以选择允许或拒绝。",
   "A conversation": "一个对话",
   "Manage agents": "管理 agent",
   "Page security": "页面安全",
