@@ -225,10 +225,12 @@ function adoptArgv({ release, namespace, chart, valuesFile }) {
   if (!fileOk(valuesFile)) throw refusal('the values file is an absolute path');
   return ['upgrade', release, chart, '-n', namespace, '--reuse-values', '--set', 'rollout.hold=true', '-f', valuesFile, '--description', 'adopt the release road'];
 }
+/** a release's own override Secret is its Deployment's name and this (the chart; pinned by test-fleet-open-plan §8) */
+const OVERRIDE_SUFFIX = '-preset-override';
 /** the adopt's dry-run diff is accepted EXACTLY: the Deployment changed outside its template (the paused line), this release's
  *  override Secret (the road's field), its egress policy (the one entry) — nothing in the pod template, nothing added or removed */
 function adoptDiffOk(d, { deployment }) {
-  const allowed = new Set([`Deployment/${deployment}/changed outside its pod template`, `Secret/${deployment}-preset-override/changed`, `NetworkPolicy/${deployment}/changed`]);
+  const allowed = new Set([`Deployment/${deployment}/changed outside its pod template`, `Secret/${deployment}${OVERRIDE_SUFFIX}/changed`, `NetworkPolicy/${deployment}/changed`]);
   const extra = (d.side || []).map((x) => `${x.kind}/${x.name}/${x.change}`).filter((k) => !allowed.has(k));
   return { ok: !d.template && extra.length === 0 && (d.removedKeys || []).length === 0 && (d.refusedObjects || []).length === 0, extra, template: !!d.template };
 }
@@ -332,5 +334,5 @@ function closingBlock(f) {
 /** the names of a release's facts that are not of their read type (the preflight's own judgement, for the status command) */
 const unreadOf = (r) => Object.keys(FACT_TYPES).filter((f) => !readAs(FACT_TYPES[f], (r || {})[f]));
 
-module.exports = { BUILT_FOR, ID_RE, FORBIDDEN_FLAGS, WRITING, SET_RESERVED, FACT_TYPES, shown, unreadOf, revisionWords, serviceWords, classOf, preflight, diffOf, checkedSet, stageArgv, releasePatch, releaseArgv, readBack, stageActs, planLines, closingBlock,
+module.exports = { BUILT_FOR, OVERRIDE_SUFFIX, ID_RE, FORBIDDEN_FLAGS, WRITING, SET_RESERVED, FACT_TYPES, shown, unreadOf, revisionWords, serviceWords, classOf, preflight, diffOf, checkedSet, stageArgv, releasePatch, releaseArgv, readBack, stageActs, planLines, closingBlock,
   ORIGIN_SRC, ORIGIN_RE, urlOk, keyNeeded, seedValuesText, recordRow, adoptArgv, adoptDiffOk, adoptChoice, adoptReadBack, adoptClosing };

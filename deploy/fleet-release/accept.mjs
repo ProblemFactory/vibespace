@@ -16,8 +16,8 @@ import readline from 'node:readline';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
-import { childEnv, makeRun, makeScratch, waitUntilAsync } from './runner.mjs';
-import { P, M, O, readFleet, readPods, readStanding, targetPresence, LIST_STATUS_FLAGS } from './facts.mjs';
+import { childEnv, makeRun, makeScratch, tick, waitUntilAsync } from './runner.mjs';
+import { P, M, O, readFleet, readPods, readStanding, readHolders, targetPresence, LIST_STATUS_FLAGS } from './facts.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const A = createRequire(import.meta.url)(path.join(HERE, '..', '..', 'src', 'fleet-accept-plan.js'));
@@ -111,10 +111,15 @@ async function stepRead(o, run) {
   const rows = A.readFirstRows(a, { ns: o.namespace, serviceNs: o.serviceNs, releases: facts, listFlags: LIST_STATUS_FLAGS });
   if (pair) rows.unshift({ name: 'the test pair', verdict: A.AS_EXPECTED, words: `${pair.prover.release} proves (released at the stage); ${pair.held.release} waits for THE press` });
   rows.push(A.testBindingRow(run('kubectl', A.testBindingArgv(o.namespace).get, { act: 'read first: the fence\'s binding in the test namespace' }), testBinding(o), o.namespace));   // 主开发 r8664 (3)
+  // WHO ELSE HOLDS THE RIGHTS (主开发 r15049): the names on this terminal, counts and kinds alone in the report that is handed back
+  const holders = readHolders(run, { namespace: o.namespace, serviceNs: o.serviceNs, timeoutMs: o.timeoutSeconds * 1000 });
+  await tick();   // a stop that came during a read ends the step here: no section, no verdict on lists nobody finished reading
+  if (holders.interrupted) { say(`INTERRUPTED (${holders.interrupted}): the read was not finished, no section is written — begin again on a new report`); return 130; }
+  say(...O.holdersLines(holders));
+  rows.push(A.holdersRow(holders));
   append(o, rows);
-  const stops = rows.filter((r) => r.stop);
-  for (const r of stops) say(`STOP: ${r.stop} — ${r.words}`);
-  return stops.length ? 1 : 0;
+  for (const r of rows.filter((x) => x.stop)) say(`STOP: ${r.stop} — ${r.words}`);
+  return rows.every((r) => A.passed(r.verdict)) ? 0 : 1;   // r8642 (1): a row that did not pass ends the step 1 — a STOP, one that differs, a list not read
 }
 async function stepStage(o, run) {
   if (!o.chart) { say('--chart: the chart you deploy with'); return 2; }
@@ -290,7 +295,7 @@ async function stepReport(o) {
 async function wrapped(o, run, script, args, judge, own = null) {   // own (主开发 r8664): the kit's OWN write — { plan: [lines], act: () => rows, first: before the wrapped writes (else after them), always: offered even when the wrapped plan has a refusal }
   const plan = await command(script, args), digest = A.digestOf(plan.out), planOk = plan.code === 0 && !!digest, pre = [];
   if (!planOk) {
-    pre.push({ name: `the ${script} plan`, verdict: A.DIFFERS, words: plan.code !== 0 ? `its plan has a refusal (exit ${plan.code}): ${A.wordsOf(plan.out.split('\n').filter((l) => /REFUSED|NOTHING/.test(l)).join(' · '))}` : 'its plan printed no digest' });
+    pre.push({ name: `the ${script} plan`, verdict: A.DIFFERS, words: plan.code !== 0 ? `its plan has a refusal (exit ${plan.code}): ${A.wordsOf(A.refusalsOf(plan.out))}` : 'its plan printed no digest' });
     if (!(own && own.always)) { append(o, pre); return 1; }
     say(`the ${script} plan has a refusal: only the kit's own write below is offered`);
   }

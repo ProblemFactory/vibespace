@@ -630,6 +630,18 @@ NOW» is read again and printed.
   could not be read is said as not read, never as an empty one. Read-only.
 - `deploy/fleet-release/check-rights.sh` — what the service's account may do (kinds, verbs, names); each ask bounded (30 s); a
   refused ask (your rights may not impersonate that account), no answer or kubectl absent ends in one plain line. Read-only.
+- `deploy/fleet-release/holders.mjs [--namespace <ns>] [--service-namespace <ns>]` — WHO ELSE holds the rights the road rests
+  on. Run it beside `check-rights.sh`, before any stage. It reads the cluster's roles and role bindings (the cluster-wide ones,
+  and those of the workspaces' and the service's namespaces) and names who may
+  - A: edit or delete the fence (the admission policy and its bindings), which drops it in silence;
+  - B: act as the service: impersonate it, make its token, run a workload or a command in its namespace;
+  - C: change its Deployment (its scale too), its code, its record or its access rule;
+  - D: give itself one of these (`escalate`, `bind`, impersonating any person or the administrators' group);
+  - E: read the Secrets that hold the pods' keys, by a read or through a workload or a node there, or write the presets Secrets.
+  Who ought to hold them is your judgment: it informs and stops nothing. An account of the platform bound by its own role is
+  listed apart, with the letters of what it may do; any other account is a holder, also one whose name starts `system:`. A list it
+  may not read is `NOT READ`, by its name, and the command then ends 1: run it with rights that may list these objects. It sees
+  access rules only, and says what it cannot see. Names go to your terminal, nothing is written. Read-only.
 The commands read every release. helm 3 (its source at v3.17.0, cmd/helm/list.go): «By default, it lists only releases that are
 deployed or failed.», with a flag «all»; helm 4 (its documentation at 4.3.1): «By default, it lists all releases in any status.»,
 with no «all» flag. So the list asks the six status flags by name (`--deployed --failed --pending --superseded --uninstalling
@@ -653,17 +665,23 @@ rule, the proofs, the service, the target), close and the by-hand verbs are the 
   (the owner's decision of 2026-12-02): `--ceiling 5/5 --end-days 7`. After the record is written it is read back, and the open
   says the ceiling and the end as they stand there. `--ceiling 5/5` lets at most 5 releases go in 5 minutes (a press over it is told «held» and asks again). `--end-days 7` sets
   the end of the window: past the target's deadline + 7 days the service releases nothing, the quiet road included, and logs
-  «past the end: close me». The right itself ends only at close, and the rest is your hand. Neither given: no ceiling and no
+  «past the end: close me». The right itself ends only at close, and the rest is your hand. `none` for each: no ceiling and no
   end — the plan says so. The plan also prints the deadline by its date: from it (or 48 hours after a pod first showed the
   notice, whichever is later) a pod that stays quiet updates by itself through the same release; a pod never quiet is never
-  forced.
+  forced. THE PODS ARE TOLD NO END: a quiet pod's page goes by its own, the deadline + 7 days, until the service refuses a call
+  of that pod. With another number, or `none`, the plan prints what the page says and when the service really stops.
+  The plan also lists who else holds the rights the road rests on (`holders.mjs`). A list it could not read stands there as
+  `NOT READ`: the open goes on when you say `--yes` to that plan. When a holder came or went since the plan you read, or a list was
+  read in one run and not in the other, the open says the plan changed and writes nothing: read the new one.
 - `deploy/fleet-release/close.mjs [--clear] [--yes]` — the service to zero, the rule and its binding deleted by exact name,
   with `--clear` the target removed.
 - `deploy/fleet-release/accept.mjs <step> --report <file> --namespace <a TEST namespace>` — THE ACCEPTANCE on a test namespace
   that holds two test workspaces of this chart (the first proves, the second waits for your one press). The steps, one command
   each, in order: `read` · `stage --chart <chart>` · `open` · `proofs` · `token-proofs` · `watch` · `close` · `report`.
   - `read` checks, before anything is written, what only your cluster can settle: the refusal words, the rights table, the
-    tools' flags.
+    tools' flags. It also lists who else holds the rights the road rests on (`holders.mjs`): the names on your terminal, only
+    counts and kinds in the report. A list it could not read is «not read»: `read` then ends 1, the steps after it still go, and
+    `report` says INCOMPLETE. Run `read` with rights that may list these objects.
   - Every write step shows its plan and waits for you to type `yes`; it then runs exactly that plan.
   - The namespace must be a TEST one: exactly its two test workspaces, and never the chart's own namespace for people's
     workspaces (`fleet-users`). Anything else is a STOP at `read`.
@@ -678,7 +696,7 @@ rule, the proofs, the service, the target), close and the by-hand verbs are the 
   - A skip is not a pass. A `yes` not typed, a measure not seen, a pod file never read and a question not answered each end their
     step with a non-zero code. The `report` names each of them, every step with no section, and every measure or the page's
     question a step's section lacks (an interrupted step). Its first line then says INCOMPLETE, and `report` ends 0 only when
-    every step and row passed.
+    every step and row passed. It also says what no run of the kit shows: an update by itself at a quiet time.
   - `open` measures how long a changed target takes to reach a pod; `watch` measures the seconds from your press to the stop
     and the minutes of the rebuild, and asks you once what the page said.
   - `token-proofs` repeats the proofs with a real ten-minute token of the service's account.

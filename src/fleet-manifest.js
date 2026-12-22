@@ -10,6 +10,7 @@
 // Nothing here is printed; the stage plan (src/fleet-stage-plan.js diffOf) prints kinds and names only. factsOf turns the owner's
 // reads of a release into the plan's typed facts (an unread one stays unread — a presence never read is NULL, never «absent»
 // (主开发 r7313 M1): the plan refuses it by name).
+const MODEL = require('./pod-update-model.js');
 
 const OFFSET = 0xcbf29ce484222325n, PRIME = 0x100000001b3n, MASK = 0xffffffffffffffffn;
 /** FNV-1a 64 of a text — change detection only, never a secret's hash for anyone to read */
@@ -271,14 +272,26 @@ function windowWord(s, { now, open, deadline = null, end = null }) {
   return { word: 'overdue, never quiet (past the deadline, still held: no press, and never quiet long enough for the quiet road)', loud: false };
 }
 const isoOf = (ms) => new Date(ms).toISOString().replace(/\.\d{3}Z$/, 'Z');
+/** THE PAGE's OWN END beside the window's (主开发 r15049): a quiet pod's page promises a restart by itself until its deadline + the pod
+ *  model's own days (src/pod-update-model.js SERVICE_END_MS), and the pod is told no other end — it learns of an earlier one by the
+ *  service's refusal of a call it made, and says so from then on. Where the window's differs, what the pod does and when the service
+ *  stops, in one sentence; '' where they are the same, or the deadline was not read */
+function pageEndWords({ deadline, end }) {
+  if (!Number.isFinite(deadline)) return '';   // not read: null would count from 1970
+  const own = deadline + MODEL.SERVICE_END_MS;
+  if (end === undefined || end === own) return '';
+  return Number.isFinite(end) && end < own
+    ? `a quiet pod's page says it restarts by itself until ${isoOf(own)}, and the pod is told no other end: from ${isoOf(end)} the service refuses it, and its page says so only after its first refused call`
+    : `a quiet pod restarts by itself until ${isoOf(own)} only, its page's own end: after it the service releases a person's press alone, until ${Number.isFinite(end) ? isoOf(end) : 'you close it'}`;
+}
 /** the status's line of THE WINDOW — the deadline and the end by their dates */
 function windowLine({ open, deadline = null, end }) {   // no default for `end`: undefined (the record not read) is said apart from null (none set)
   if (open === null) return 'THE WINDOW: not read (the presets were not read)';
   if (open === false) return 'THE WINDOW: no target open — no pod is asked';
   const d = Number.isFinite(deadline) ? isoOf(deadline) : 'not read';
-  const e = end === undefined ? 'not read (the record does not read)' : Number.isFinite(end) ? `${isoOf(end)} — the service releases nothing after it, the quiet road included; the rest is your hand` : 'none set — the service, and the quiet road, act until you close it';
-  return `THE WINDOW: the deadline ${d} — from it a quiet pod updates by itself through the same release, a pod never quiet is never forced · the end ${e}`;
+  const e = end === undefined ? 'not read (the record does not read)' : Number.isFinite(end) ? `${isoOf(end)} — the service releases nothing after it, the quiet road included; the rest is your hand` : 'none set — the service acts until you close it', own = pageEndWords({ deadline, end });
+  return `THE WINDOW: the deadline ${d} — from it a quiet pod updates by itself through the same release, a pod never quiet is never forced · the end ${e}${own ? ` · ${own}` : ''}`;
 }
 
-module.exports = { digestOf, docsOf, objectOf, manifestObjects, storedSecretRefs, secretKeysOf, secretRefsOf, factsOf, statusOf, releasingWord, livePods, ENDED_PHASES, podWaitRead, podWaitWords, podWaitTally, windowWord, windowLine,
+module.exports = { digestOf, docsOf, objectOf, manifestObjects, storedSecretRefs, secretKeysOf, secretRefsOf, factsOf, statusOf, releasingWord, livePods, ENDED_PHASES, podWaitRead, podWaitWords, podWaitTally, windowWord, windowLine, pageEndWords,
   DEPLOYMENT_PREFIX, INSTANCE_LABEL, BUILT_FOR };

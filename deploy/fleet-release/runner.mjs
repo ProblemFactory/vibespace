@@ -108,7 +108,7 @@ export function makeScratch(env = process.env) {
 
 /** the command's loop gets a turn: a signal that came while a child ran is handled HERE, between two acts (a synchronous run
  *  never lets its handler run before it ends) */
-export const tick = () => new Promise((r) => setTimeout(r, 0));
+export const tick = () => new Promise((r) => setTimeout(() => setImmediate(r), 0));   // past one poll of the loop: a timer alone can be due before a waiting signal is handed over
 /** THE PLAN's DIGEST (K7, 主开发 r7760 (2): «every cluster WRITE prints its plan and waits for a second explicit word»): the first 16
  *  hex of a sha256 over the plan's lines as printed (each trimmed) — the second word, --yes --plan-sha <it>, runs exactly the plan
  *  that was read, or nothing */

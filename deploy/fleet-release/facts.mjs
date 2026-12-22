@@ -116,3 +116,15 @@ export function readStanding(run, { namespace, serviceNs = O.SERVICE_NS, presets
     ...(presetsName ? { target: targetPresence(run, namespace, presetsName) } : {}),
   };
 }
+/** WHO ELSE HOLDS THE RIGHTS THE ROAD RESTS ON (B-079b step two, unit 1; 主开发 r15049): the cluster's access-rule objects, read whole and
+ *  read-only, in memory — the ONE reader of holders.mjs, the kit's «read» and the open's plan; the ONE judge is O.holdersOf. Each list is
+ *  asked, one's refusal never the others' → { unread, holders, platform, interrupted } */
+export function readHolders(run, { namespace, serviceNs = O.SERVICE_NS, presetsName = O.PRESETS_NAME, timeoutMs = 30000 }) {
+  const who = { ns: namespace, serviceNs, presetsName }, answers = {};
+  let interrupted = null;
+  for (const q of O.holderReads(who)) {
+    const r = answers[q.key] = run('kubectl', q.argv, { act: `read ${q.list}`, timeoutMs });
+    if (r.interrupted) { interrupted = r.interrupted; break; }
+  }
+  return { ...O.holdersOf(answers, who), interrupted };
+}

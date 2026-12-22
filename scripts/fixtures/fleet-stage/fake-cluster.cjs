@@ -160,8 +160,22 @@ module.exports = function fake(prog, argv) {
     if (argv[0] === 'get' && argv[1] === 'validatingadmissionpolicybinding' && sd.policyBinding && argv[2] === N.policyBinding) return say(`validatingadmissionpolicybinding.admissionregistration.k8s.io/${argv[2]}\n`);
     if (argv[0] === 'get' && argv[1] === 'secret' && sd.secrets[key(argv[2])] && flag('-o') === 'name') return say(`secret/${argv[2]}\n`);
     if (argv[0] === 'get' && argv[1] === 'secret' && sd.secrets[key(argv[2])]) { const x = sd.secrets[key(argv[2])]; return say(JSON.stringify({ apiVersion: 'v1', kind: 'Secret', metadata: { name: argv[2], namespace: ns, resourceVersion: String(x.rv), labels: { made: 'up' } }, type: 'Opaque', data: x.data })); }
+    // ── B-079b step two, unit 1: THE ACCESS-RULE OBJECTS, listed whole: the platform's own (below), what a leg plants (`state.rbac`, a list
+    // a kind, each item with its namespace) and what the open wrote. `rbacTurns`: every other read of a list comes in the other order;
+    // `rbacAnswer`: one kind's answer is no JSON, cut short, late, never comes, or the program is stopped at it (Ctrl-C). A kind named in `forbid` is refused below, as every read
+    const AR = /^(clusterroles|clusterrolebindings|roles|rolebindings)\.rbac\.authorization\.k8s\.io$/.exec(argv[0] === 'get' ? argv[1] || '' : '');
+    if (AR && ![].concat(state.forbid || []).includes(argv[1])) {
+      const kind = AR[1], how = (state.rbacAnswer || {})[kind], held = kind === 'roles' ? sd.roles : kind === 'rolebindings' ? sd.bindings : {};
+      if (how === 'never') sleep(30);
+      if (how === 'late') sleep(3);
+      if (how === 'stopped') { process.kill(process.pid, 'SIGINT'); sleep(30); }   // itself, as the terminal's own stop reaches it
+      if (how === 'not json') return say('not a list\n');
+      const items = [...(PLATFORM[kind] || []), ...((state.rbac || {})[kind] || []), ...Object.values(held)].filter((x) => /^cluster/.test(kind) || x.metadata.namespace === ns);
+      if (state.rbacTurns) { const k = `${kind} ${ns}`, n = state.rbacTurns[k] = (state.rbacTurns[k] || 0) + 1; save(); if (n % 2 === 0) items.reverse(); }
+      return say(JSON.stringify({ apiVersion: 'v1', kind: 'List', metadata: how === 'cut' ? { continue: 'made-up' } : {}, items }));
+    }
     // ── K7, THE ACCEPTANCE KIT's READS (made-up answers in the tools' shapes) ──
-    if (argv[0] === 'get' && argv[1] === 'namespace') { if (argv[2] !== USERS) fail(`Error from server (NotFound): namespaces "${argv[2]}" not found`); return say(`namespace/${argv[2]}\n`); }
+    if (argv[0] === 'get' && argv[1] === 'namespace') { if (argv[2] !== USERS && argv[2] !== N.serviceNs) fail(`Error from server (NotFound): namespaces "${argv[2]}" not found`); return say(`namespace/${argv[2]}\n`); }
     if (argv[0] === 'logs' && argv[1] === '--help') return say(['Print the logs for a container in a pod or specified resource.', '  -c, --container=\'\': Print the logs of this container', ...(state.helpLacks === '--limit-bytes' ? [] : ['      --limit-bytes=0: Maximum bytes of logs to return.']), '      --tail=-1: Lines of recent log file to display.'].join('\n') + '\n');
     if (argv[0] === 'config' && argv[1] === 'view') return say(JSON.stringify({ apiVersion: 'v1', kind: 'Config', clusters: [{ name: 'made-up', cluster: { server: 'https://made-up.example:6443', 'certificate-authority-data': Buffer.from('a made-up authority').toString('base64') } }], users: [{ name: 'made-up-owner', user: { token: state.ownerToken || 'none' } }], contexts: [{ name: 'made-up', context: { cluster: 'made-up', user: 'made-up-owner' } }], 'current-context': 'made-up' }));
     if (argv[0] === 'create' && argv[1] === 'token') {   // a TokenRequest: nothing stays but the fake's memory of whom it named (built at run time: no token-shaped literal)
@@ -246,6 +260,13 @@ module.exports = function fake(prog, argv) {
     }
     fail('the fake kubectl knows no ' + argv.join(' '));
   }
+};
+/** the platform's own access rules, three of the shapes every cluster starts with: its administrators' group, a component's user, a
+ *  controller's account bound by its own role (their names are the platform's: https://kubernetes.io/docs/reference/access-authn-authz/rbac/) */
+const ROLE_OF = (name, rules) => ({ kind: 'ClusterRole', metadata: { name }, rules }), BOUND = (name, role, subject) => ({ kind: 'ClusterRoleBinding', metadata: { name }, roleRef: { apiGroup: 'rbac.authorization.k8s.io', kind: 'ClusterRole', name: role }, subjects: [subject] });
+const PLATFORM = {
+  clusterroles: [ROLE_OF('cluster-admin', [{ apiGroups: ['*'], resources: ['*'], verbs: ['*'] }, { nonResourceURLs: ['*'], verbs: ['*'] }]), ROLE_OF('system:kube-controller-manager', [{ apiGroups: [''], resources: ['secrets', 'serviceaccounts'], verbs: ['create'] }, { apiGroups: [''], resources: ['serviceaccounts/token'], verbs: ['create'] }]), ROLE_OF('system:controller:job-controller', [{ apiGroups: [''], resources: ['pods'], verbs: ['create', 'delete', 'list', 'patch', 'watch'] }])],
+  clusterrolebindings: [BOUND('cluster-admin', 'cluster-admin', { kind: 'Group', name: 'system:masters' }), BOUND('system:kube-controller-manager', 'system:kube-controller-manager', { kind: 'User', name: 'system:kube-controller-manager' }), BOUND('system:controller:job-controller', 'system:controller:job-controller', { kind: 'ServiceAccount', name: 'job-controller', namespace: 'kube-system' })],
 };
 function setPath(o, k, v) { const ks = k.split('.'); let x = o; for (const p of ks.slice(0, -1)) x = x[p] = x[p] && typeof x[p] === 'object' ? x[p] : {}; x[ks[ks.length - 1]] = v === 'true' ? true : v === 'false' ? false : v; }
 function rollOut(state, user, r) {

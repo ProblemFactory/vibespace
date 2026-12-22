@@ -44,6 +44,7 @@ const TREE = (() => {
     builtFor: (/\n\s+([a-z0-9-]+): \{\{ \$gen \| quote \}\}/.exec(chart) || [])[1],
     presetsSecret: (/name: \{\{ \$presets\.clusterSecret \| default "([a-z0-9-]+)" \}\}/.exec(chart) || [])[1],
     fleetKey: (/\{ key: ([A-Za-z0-9._-]+), path: fleet\.json \}/.exec(src) || [])[1],
+    serviceNs: items('deploy/fleet-release/namespace.yaml').find((x) => x.kind === 'Namespace').metadata.name,   // B-079b step two: the one other namespace that is there
     service: svc.metadata.name, serviceContainer: svc.spec.template.spec.containers[0].name,
     policy: adm.find((x) => x.kind === 'ValidatingAdmissionPolicy').metadata.name, policyBinding: adm.find((x) => x.kind === 'ValidatingAdmissionPolicyBinding').metadata.name,
     // 主开发 r8664: the people's binding's own namespace (its selector's name label): the stand-in's fence answers there, and in a namespace another binding selects
@@ -71,7 +72,7 @@ function world(releases, { mutate = null, extra = {} } = {}) {
   const w = path.join(S, `w${++n}`), W = { w, tree: path.join(w, 't'), fake: path.join(w, 'fake'), run: path.join(w, 'run'), home: path.join(w, 'home'), tmp: path.join(w, 'tmp') };
   for (const d of [path.join(W.tree, 'deploy/fleet-release'), path.join(W.tree, 'src'), path.join(W.fake, 'bin'), W.run, W.home, W.tmp]) fs.mkdirSync(d, { recursive: true });
   fs.chmodSync(W.run, 0o700);
-  for (const f of ['runner.mjs', 'child-bound.cjs', 'facts.mjs', 'stage.mjs', 'status.mjs', 'check-rights.sh', 'command.mjs', 'open.mjs', 'close.mjs', 'hand.mjs', 'releaser.mjs', 'accept.mjs', 'admission.yaml']) fs.copyFileSync(path.join(ROOT, 'deploy/fleet-release', f), path.join(W.tree, 'deploy/fleet-release', f));
+  for (const f of ['runner.mjs', 'child-bound.cjs', 'facts.mjs', 'stage.mjs', 'status.mjs', 'check-rights.sh', 'command.mjs', 'open.mjs', 'close.mjs', 'hand.mjs', 'releaser.mjs', 'accept.mjs', 'holders.mjs', 'admission.yaml']) fs.copyFileSync(path.join(ROOT, 'deploy/fleet-release', f), path.join(W.tree, 'deploy/fleet-release', f));
   for (const f of ['fleet-stage-plan.js', 'fleet-manifest.js', 'pod-release-wire.js', 'pod-update-model.js', 'fleet-open-plan.js', 'fleet-release-plan.js', 'fleet-accept-plan.js']) fs.copyFileSync(path.join(ROOT, 'src', f), path.join(W.tree, 'src', f));
   for (const [rel, from, to] of mutate ? (Array.isArray(mutate[0]) ? mutate : [mutate]) : []) { const p = path.join(W.tree, rel), t = fs.readFileSync(p, 'utf8'); if (t.split(from).length !== 2) throw new Error(`a mutant's anchor is not in ${rel} once: ${from.slice(0, 60)}`); fs.writeFileSync(p, t.replace(from, to)); }
   fs.copyFileSync(path.join(ROOT, 'scripts/fixtures/fleet-stage/fake-cluster.cjs'), path.join(W.fake, 'fake-cluster.cjs'));
@@ -290,7 +291,7 @@ console.log('§5 the child\'s environment, a failure before the server, a child\
   ok(fs.existsSync(path.join(UR.fake, 'ignored.done')) && ur.ms >= 11000, 'RED: a bound with no hard end waits on that child until it runs to its own end (the leg above bites)', { ms: ur.ms, out: ur.out });
 }
 
-console.log('§6 the status lines and the rights read');
+console.log('§6 the status lines, the rights read, who else holds them');
 {
   const s = cmd(A, 'status.mjs', ['--id', '2026-12-a']);
   scene('the status after the clean stage', s);
@@ -300,6 +301,19 @@ console.log('§6 the status lines and the rights read');
   ok(cmd(A, 'check-rights.sh', ['--namespace', 'A B']).code === 2, 'a name that is no name is refused before any read');
   const mv = cmd(A, 'check-rights.sh', ['--account']);
   ok(mv.code === 2 && /^--account needs a value$/m.test(mv.out), 'S6: a flag without its value is said BY NAME (never a silent exit)', { code: mv.code, lines: mv.out.trimEnd().split('\n') });
+  // B-079b step two, unit 1 (主开发 r15049): WHO ELSE HOLDS THE RIGHTS, the owner's read before any stage — the names here, nothing written;
+  // a list not read (refused, no answer in time, a namespace that is not there) is said by its name and ends 1, never «nobody»
+  const NARROW = { rbac: { clusterroles: [{ metadata: { name: 'made-up-edit' }, rules: [{ apiGroups: ['apps'], resources: ['deployments'], verbs: ['get', 'patch'] }] }], rolebindings: [{ metadata: { name: 'made-up-oncall', namespace: 'rollout-system' }, roleRef: { kind: 'ClusterRole', name: 'made-up-edit' }, subjects: [{ kind: 'User', name: 'made-up-oncall' }] }] } };
+  const HW = world({ 'u-ada': REL('ada') }, { extra: NARROW }), hw = cmd(HW, 'holders.mjs', []);
+  scene('who else holds the rights the road rests on', hw);
+  ok(hw.code === 0 && /: 1 holder\(s\)$/m.test(hw.out) && /^ {2}User made-up-oncall: B run a workload in its namespace · C change its Deployment$/m.test(hw.out) && /^ {2}counted apart, the platform's own, each bound by its own role: Group system:masters \(ABCDE\), /m.test(hw.out) && /not seen by this read: another authorizer/.test(hw.out) && acts(HW).length === 8 && acts(HW).every((a) => a.prog === 'kubectl' && a.argv[0] === 'get' && !a.argv.some((x) => /secret/i.test(x))), 'the holders by name with their roads, the platform\'s own apart, what the read cannot see — eight reads, every one a get, none of a Secret', { out: hw.out.split('\n').slice(0, 6), acts: acts(HW).map((a) => a.argv.join(' ')) });
+  const unread = (extra, args = [], mutate = null) => cmd(world({ 'u-ada': REL('ada') }, { extra: { ...NARROW, ...extra }, mutate }), 'holders.mjs', args), notRead = (r) => (/^ {2}NOT READ: (.*) — the true number is not known/m.exec(r.out) || [])[1];
+  const nr = { refused: unread({ forbid: ['clusterroles.rbac.authorization.k8s.io'] }), late: unread({ rbacAnswer: { clusterrolebindings: 'never' } }, ['--timeout-seconds', '8']), cut: unread({ rbacAnswer: { clusterroles: 'cut' } }), form: unread({ rbacAnswer: { clusterroles: 'not json' } }), gone: unread({}, ['--service-namespace', 'rollout-sytem']) };
+  const why = Object.fromEntries(Object.entries(nr).map(([k, r]) => [k, `${r.code} ${notRead(r)}`]));
+  ok(JSON.stringify(why) === JSON.stringify({ refused: '1 the cluster roles (refused)', late: '1 the cluster role bindings (no answer in time)', cut: '1 the cluster roles (cut short)', form: '1 the cluster roles (not in its form)', gone: '1 the namespace rollout-sytem (not found)' }) && !Object.values(nr).some((r) => r.out.includes('made-up-owner')), 'each list not read is NOT READ by its name with a closed word, the command ends 1 — a mistyped namespace too, whose empty lists would read as nobody', why);
+  const NSRED = "{ key: `namespace ${n}`, list: `the namespace ${n}`, argv: ['get', 'namespace', n, '-o', 'name'] },\n    ", nsr = unread({}, ['--service-namespace', 'rollout-sytem'], ['src/fleet-open-plan.js', NSRED, '']);
+  ok(nsr.code === 0 && /: 0 holder\(s\)$/m.test(nsr.out), 'RED: without the namespace\'s own read a mistyped name says «0 holder(s)» and ends 0 (the law above bites)', nsr.out.split('\n').slice(0, 3));
+  ok(cmd(HW, 'holders.mjs', ['--namespace', 'A B']).code === 2 && acts(HW).length === 8, 'a name that is no name is refused before any read');
   const RI = world({ 'u-ada': REL('ada') }, { extra: { refuseImpersonate: true } }), ri = cmd(RI, 'check-rights.sh', []);
   const riLines = ri.out.trimEnd().split('\n');
   ok(ri.code === 1 && riLines.length === 2 && /^could not ask what system:serviceaccount:rollout-system:releaser may do in fleet-users: refused \(your rights may not impersonate that account\), no answer in 30 s, or no cluster — kubectl: Error from server \(Forbidden\)/.test(riLines[1]), 'S6: an ask the cluster refuses (the impersonation itself) ends in ONE plain line (bash\'s own words only: the PATH here holds no other tool)', { code: ri.code, lines: riLines });
@@ -449,6 +463,20 @@ console.log('§8 the open: the record, the access rule, the proofs as the servic
   const FM = openWorld({ 'u-ada': STAGED('ada') }, {}, [['deploy/fleet-release/open.mjs', "  if (o.ceiling === undefined || o.endDays === undefined) throw new Error('--ceiling and --end-days: an open never starts without its limits — give each its numbers or the word none (the first update: --ceiling 5/5 --end-days 7)');\n", ''], ['src/fleet-open-plan.js', "  if (ceiling === undefined) return bad('--ceiling: give <releases>/<minutes>, or none — an open never starts without its limits');\n  if (endDays === undefined) return bad('--end-days: give whole days after the deadline, or none — an open never starts without its limits');\n", "  if (ceiling === undefined) ceiling = 'none';\n  if (endDays === undefined) endDays = 'none';\n"]]);
   const fm = cmd(FM, 'open.mjs', ['--id', T_ID, '--target-file', path.join(FM.w, 'target.json'), '--yes']);
   ok(fm.code === 0 && kubeWrites(acts(FM)).length > 0, 'RED: without the rule a forgotten flag OPENS with no ceiling and no end (the law above bites)', fm.out.split('\n').slice(-2));
+  // B-079b step two, unit 1 (主开发 r15049): WHO ELSE HOLDS THE RIGHTS in the open's plan — it informs; the plan of an unchanged cluster
+  // digests the same whatever order its lists come in; a list not read is said by its name and the second word is given on that
+  const HOLD = [{ metadata: { name: 'made-up-admins' }, roleRef: { kind: 'ClusterRole', name: 'cluster-admin' }, subjects: [{ kind: 'Group', name: 'made-up-admins' }] }, { metadata: { name: 'made-up-second' }, roleRef: { kind: 'ClusterRole', name: 'cluster-admin' }, subjects: [{ kind: 'User', name: 'made-up-second' }] }];
+  const digest = (r) => (/^the plan's digest: ([0-9a-f]{16}) /m.exec(r.out) || [])[1], HP = openWorld({ 'u-ada': STAGED('ada') }, { rbac: { clusterrolebindings: HOLD }, rbacTurns: {} });
+  const h1 = cmd(HP, 'open.mjs', OPEN(HP)), h2 = cmd(HP, 'open.mjs', OPEN(HP)), h3 = cmd(HP, 'open.mjs', [...OPEN(HP), '--yes', '--plan-sha', digest(h1) || 'none']);
+  scene('the open\'s plan with who else holds the rights', h1);
+  ok(h1.code === 0 && /^ {2}who else holds the rights this road rests on.*: 2 holder\(s\)$/m.test(h1.out) && /^ {4}Group made-up-admins: every one of them, A to E$/m.test(h1.out) && /^ {4}counted apart, the platform's own, each bound by its own role: Group system:masters \(ABCDE\), ServiceAccount kube-system\/job-controller \(BE\), User system:kube-controller-manager \(B\)$/m.test(h1.out) && digest(h1) && digest(h1) === digest(h2) && h3.code === 0 && /OPEN for 2026-12-a/.test(h3.out), 'the plan names who else holds the rights, the platform\'s own apart; the lists turned round between two reads, the digest stays, and the second word runs that plan', { d1: digest(h1), d2: digest(h2), end: h3.out.trimEnd().split('\n').slice(-1) });
+  const HX = openWorld({ 'u-ada': STAGED('ada') }, { rbac: { clusterrolebindings: HOLD }, rbacTurns: {} }, ['src/fleet-open-plan.js', 'holders: inOrder(holders)', 'holders']);
+  const x1 = cmd(HX, 'open.mjs', OPEN(HX)), x2 = cmd(HX, 'open.mjs', OPEN(HX));
+  ok(digest(x1) && digest(x2) && digest(x1) !== digest(x2), 'RED: the holders printed in the cluster\'s own order change the digest of an unchanged cluster (the law above bites)', { d1: digest(x1), d2: digest(x2) });
+  const dotActs = acts(HP).length, dot = cmd(HP, 'open.mjs', [...OPEN(HP), '--namespace', 'fleet.users']);
+  ok(dot.code === 2 && /^fleet\.users: not a name$/m.test(dot.out) && cmd(HP, 'open.mjs', [...OPEN(HP), '--service-namespace', 'a.b']).code === 2 && acts(HP).length === dotActs, 'a namespace holds no dot: such a word is refused before anything is read (the holders\' read takes no other form)', dot.out.split('\n')[0]);
+  const HN = openWorld({ 'u-ada': STAGED('ada') }, { forbid: ['clusterrolebindings.rbac.authorization.k8s.io'] }), hn = cmd(HN, 'open.mjs', [...OPEN(HN), '--yes']);
+  ok(hn.code === 0 && /^ {4}NOT READ: the cluster role bindings \(refused\) — the true number is not known/m.test(hn.out) && !/REFUSED/.test(hn.out) && /OPEN for 2026-12-a/.test(hn.out) && !hn.out.includes('made-up-owner'), 'a list the cluster refuses stands in the plan as NOT READ, by its name and never in the server\'s words (they name the person); it informs, so the open goes on', hn.out.split('\n').filter((l) => /NOT READ|OPEN for/.test(l)));
   // r7873: THE WINDOW in the status — a held release said apart by what its pod is told
   const isoAt = (ms) => new Date(ms).toISOString().replace(/\.\d{3}Z$/, 'Z'), PUB = WIRE.publicOfSeed(seed(), crypto);
   const winWorld = (deadline, endMs) => {
@@ -457,7 +485,8 @@ console.log('§8 the open: the record, the access rule, the proofs as the servic
     if (endMs !== undefined) st.standing.configmaps['rollout-system/release-record'] = OP.recordObjects({ id: T_ID, ns: 'fleet-users', rows: [{ who: 'ada', deployment: `${TREE.prefix}ada`, pub: PUB }], serviceNs: 'rollout-system', actUntil: endMs }).record.data;
     fs.writeFileSync(path.join(W2.fake, 'state.json'), JSON.stringify(st)); return W2;
   };
-  const ended = winWorld(isoAt(Date.now() - 9 * 86400000), Date.now() - 2 * 86400000), en = cmd(ended, 'status.mjs', ['--id', T_ID]);
+  const PAST = Math.floor(Date.now() / 1000) * 1000 - 9 * 86400000;   // to the second, as the target's deadline is: the end is that deadline and its days
+  const ended = winWorld(isoAt(PAST), PAST + 7 * 86400000), en = cmd(ended, 'status.mjs', ['--id', T_ID]);
   scene('the status: overdue, the window ended', en);
   const inWin = cmd(winWorld(isoAt(Date.now() - 2 * 86400000), Date.now() + 5 * 86400000), 'status.mjs', ['--id', T_ID]), before = cmd(winWorld(isoAt(Date.now() + 3 * 86400000)), 'status.mjs', ['--id', T_ID]), shut = cmd(openWorld({ 'u-ada': STAGED('ada') }), 'status.mjs', ['--id', T_ID]);
   ok(/^ {2}u-ada: overdue, never quiet — the window has ended: your hand \(hand\.mjs --release\)$/m.test(en.out) && /^THE WINDOW: the deadline \S+Z — from it a quiet pod updates by itself through the same release, a pod never quiet is never forced · the end \S+Z — the service releases nothing after it, the quiet road included; the rest is your hand$/m.test(en.out) && /^ {2}u-ada: overdue, never quiet \(past the deadline/m.test(inWin.out) && /^ {2}u-ada: staged and held$/m.test(before.out) && /· the end none set/.test(before.out) && /^ {2}u-ada: staged and held — not asked \(no target open\)$/m.test(shut.out) && /^THE WINDOW: no target open — no pod is asked$/m.test(shut.out), 'r7873: the status says the window by its dates, and a held release apart by what its pod is told — «not asked», «staged and held», «overdue, never quiet», and past the end the owner\'s hand', [en, inWin, before, shut].map((r) => r.out.split('\n').filter((l) => /u-ada|WINDOW/.test(l))));
@@ -565,13 +594,14 @@ console.log('§11 the acceptance kit: one command a step, the read-first list, t
   // users' namespace is this one (the stand-in's `usersNs`), its presets Secret planted there
   const KNS = 'fleet-test', FROM = 'fleet-users/';
   const kitStanding = () => { const st = STANDING(); st.standing.secrets = Object.fromEntries(Object.entries(st.standing.secrets).map(([k, v]) => [k.startsWith(FROM) ? `${KNS}/${k.slice(FROM.length)}` : k, v])); return st; };
+  const NAMED = [{ metadata: { name: 'made-up-admins' }, roleRef: { kind: 'ClusterRole', name: 'cluster-admin' }, subjects: [{ kind: 'Group', name: 'made-up-admins' }] }], HOLDERS_ROW = 'who else holds the rights the road rests on';
   const kitWorld = (extra = {}, mutate = null, rels = { 'u-ada': REL('ada'), 'u-bo': REL('bo') }) => world(rels, { extra: { ...kitStanding(), usersNs: KNS, pods: { ada: [pod('ada', '2026-11-a')], bo: [pod('bo', '2026-11-a')], cy: [pod('cy', '2026-11-a')] }, propagateReads: 1, ownerToken: OWNER_TOKEN, ...extra }, mutate });
   const KIT = (W2, ns = KNS) => ['--report', path.join(W2.w, 'k7-report.md'), '--namespace', ns, '--id', K_ID, '--watch-minutes', '2'];
   const kit = (W2, step, { input = '', args = [], ns = KNS } = {}) => { const r = spawnSync(process.execPath, [path.join(W2.tree, 'deploy/fleet-release/accept.mjs'), step, ...KIT(W2, ns), ...args], { cwd: W2.w, env: envOf(W2), input, encoding: 'utf8', timeout: 240000 }); return { code: r.status, out: String(r.stdout || '') + String(r.stderr || '') }; };
   const reportOf = (W2) => { try { return fs.readFileSync(path.join(W2.w, 'k7-report.md'), 'utf8'); } catch { return ''; } };
   const section = (W2, step) => { const t = reportOf(W2), out = []; for (let i = t.indexOf(`## ${step} — `); i >= 0; i = t.indexOf(`## ${step} — `, i + 4)) { const j = t.indexOf('\n## ', i + 4); out.push(...t.slice(i, j < 0 ? undefined : j).split('\n').filter((l) => /^\| (?!row \|)(?!---)/.test(l)).map((l) => l.split(' | ').map((x) => x.replace(/^\| |\s\|$/g, '')))); } return out; };   // every section of the step: the open appends its writes, then its measure (r8642)
   const verdictOf = (rows, name) => (rows.find((r) => r[0] === name) || [])[1];
-  const KW = kitWorld();
+  const KW = kitWorld({ rbac: { clusterrolebindings: NAMED } });
   // read — the read-first list FIRST, read-only, before any write
   const b0 = acts(KW).length, rd = kit(KW, 'read');
   scene('the kit\'s «read»: the read-first list, judged', rd);
@@ -581,8 +611,44 @@ console.log('§11 the acceptance kit: one command a step, the read-first list, t
   // patch as a write by `writes`, which knows no dry run)
   const realWrites = (as) => [...kubeWrites(as), ...writes(as)].filter((a) => !a.argv.includes('--dry-run=server'));
   const rdActs = acts(KW).slice(b0), rdDry = rdActs.filter((a) => a.prog === 'kubectl' && a.argv.includes('--dry-run=server')).map((a) => a.argv[0]);
-  ok(rd.code === 0 && rr.length === 11 && verdictOf(rr, 'the fence\'s binding in the test namespace') === A_.AS_EXPECTED && rr.every((r) => [A_.AS_EXPECTED, A_.AS_TREE, 'read by the open\'s proofs'].includes(r[1])) && realWrites(rdActs).length === 0 && rdDry.includes('patch') && rdDry.includes('replace'), `read: every row of the read-first list is read and judged «as the tree says» (the fence's own refusal waits for the open's proofs) — and nothing is written (its two probes are server dry runs: ${rdDry.join(', ')})`, { rows: rr.map((r) => `${r[0]}: ${r[1]}`), writes: realWrites(rdActs).map((a) => a.argv.slice(0, 3).join(' ')) });
+  ok(rd.code === 0 && rr.length === 12 && verdictOf(rr, HOLDERS_ROW) === 'informing (1 holder(s))' && verdictOf(rr, 'the fence\'s binding in the test namespace') === A_.AS_EXPECTED && rr.every((r) => r[0] === HOLDERS_ROW || [A_.AS_EXPECTED, A_.AS_TREE, 'read by the open\'s proofs'].includes(r[1])) && realWrites(rdActs).length === 0 && rdDry.includes('patch') && rdDry.includes('replace'), `read: every row of the read-first list is read and judged «as the tree says» (the fence's own refusal waits for the open's proofs) — and nothing is written (its two probes are server dry runs: ${rdDry.join(', ')})`, { rows: rr.map((r) => `${r[0]}: ${r[1]}`), writes: realWrites(rdActs).map((a) => a.argv.slice(0, 3).join(' ')) });
   ok(/^\| the access rule's refusal \| as the tree says \| .*User "system:serviceaccount:rollout-system:releaser" cannot patch resource "deployments"/m.test(reportOf(KW)) && /^\| the can-i table \| as the tree says \| the platform's default rows only \|$/m.test(reportOf(KW)) && /Conflict/.test(verdictOf(rr, 'a changed object') === A_.AS_TREE ? reportOf(KW) : ''), 'the server\'s own WORDS are kept, word for word (the access rule\'s refusal naming the service; a changed object\'s conflict)');
+  // B-079b step two, unit 1 (主开发 r15049): WHO ELSE HOLDS THE RIGHTS — the names on the owner's terminal, counts and kinds in the report;
+  // a list not read is «not read», which does not pass and ends the step 1, and is no STOP
+  ok(/^ {2}Group made-up-admins: every one of them, A to E$/m.test(rd.out) && !/made-up-admins|system:masters/.test(reportOf(KW)) && /\| informing \(1 holder\(s\)\) \| A may undo the fence: 1 · .* · by kind: 1 Group · the platform's own, counted apart: 3 \|/.test(reportOf(KW)), 'the holders by name on the terminal; the report that is handed back carries the counts and the kinds, no name', (reportOf(KW).match(/^\| who else holds .*$/m) || [''])[0]);
+  const NM = kitWorld({ rbac: { clusterrolebindings: NAMED } }, ['src/fleet-accept-plan.js', ': O.holdersCount(h), HOLDERS_WORDS_MAX)', ": h.holders.map((x) => x.name).join(', '), HOLDERS_WORDS_MAX)"]); kit(NM, 'read');
+  ok(/made-up-admins/.test(reportOf(NM)), 'RED: a row that carries the names writes them into the report (the law above bites)');
+  const LIST = 'rolebindings.rbac.authorization.k8s.io', UR = kitWorld({ forbid: [LIST] }), ur = kit(UR, 'read'), urs = kit(UR, 'stage', { input: 'no\n', args: ['--chart', './made-up-chart.tgz'] });
+  scene('the kit\'s «read» with a list the cluster refuses', ur);
+  ok(ur.code === 1 && verdictOf(section(UR, 'read'), HOLDERS_ROW) === A_.NOT_READ && /\| 2 list\(s\) not read, at least 0 holder\(s\): the role bindings of rollout-system \(refused\), the role bindings of fleet-test \(refused\) \|/.test(reportOf(UR)) && !/^STOP/m.test(ur.out) && urs.code === 3 && !/^REFUSED/m.test(urs.out), 'a list refused is «not read» by its name: the read ends 1 and names no STOP — the step after it is offered', { code: ur.code, stage: urs.code, row: (reportOf(UR).match(/^\| who else holds .*$/m) || [''])[0] });
+  const UE = kitWorld({ forbid: [LIST] }, ['src/fleet-open-plan.js', "  if (!r.ok) return { ok: false, why: /forbidden|unauthorized/i.test(err) ? 'refused' : /\\(NotFound\\)|doesn't have a resource type/.test(err) ? 'not found' : 'failed' };", '  if (!r.ok) return { ok: true, items: [] };']), ue = kit(UE, 'read');
+  const UZ = kitWorld({ forbid: [LIST] }, ['deploy/fleet-release/accept.mjs', '  return rows.every((r) => A.passed(r.verdict)) ? 0 : 1;   // r8642 (1): a row', '  return rows.some((r) => r.stop) ? 1 : 0;   // r8642 (1): a row']), uz = kit(UZ, 'read');
+  ok(ue.code === 0 && verdictOf(section(UE, 'read'), HOLDERS_ROW) === 'informing (0 holder(s))' && uz.code === 0, 'RED: a copy that takes a refused list for an empty one says nobody holds them; one whose read ends 1 for a STOP alone passes over the list not read (the laws above bite)', { ue: ue.code, uz: uz.code });
+  // a STOP during that read ends the step with 130 and NO section: lists nobody finished reading are no verdict. The terminal's stop takes
+  // the program that reads (its own child); one sent to the kit alone is met in the turn after the reads
+  const RB_ = 'clusterrolebindings.rbac.authorization.k8s.io', SR = kitWorld({ rbacAnswer: { clusterrolebindings: 'stopped' } }), sr0 = kit(SR, 'read');
+  scene('the kit\'s «read» stopped at a list', sr0);
+  ok(sr0.code === 130 && /^INTERRUPTED \(SIGINT\): the read was not finished, no section is written/m.test(sr0.out) && !/^## read — /m.test(reportOf(SR)) && kit(SR, 'stage', { input: 'yes\n', args: ['--chart', './made-up-chart.tgz'] }).code === 2, 'a read stopped at a list ends 130, writes no section, and the step after it is refused', { code: sr0.code, report: reportOf(SR).split('\n').length });
+  const NOSTOP = "  if (holders.interrupted) { say(`INTERRUPTED (${holders.interrupted}): the read was not finished, no section is written — begin again on a new report`); return 130; }\n";
+  const SRR = kitWorld({ rbacAnswer: { clusterrolebindings: 'stopped' } }, ['deploy/fleet-release/accept.mjs', NOSTOP, '']), srr = kit(SRR, 'read');
+  ok(srr.code === 1 && /\(stopped\)/.test(reportOf(SRR)), 'RED: without that line the stopped read writes its section and its verdict (the law above bites)', srr.code);
+  const stopKit = async (W2) => {   // OUR OWN child, through the handle we hold, once the list is asked
+    const ch = spawn(process.execPath, [path.join(W2.tree, 'deploy/fleet-release/accept.mjs'), 'read', ...KIT(W2)], { cwd: W2.w, env: envOf(W2), stdio: ['ignore', 'pipe', 'pipe'] });
+    ch.stdout.on('data', () => {}); ch.stderr.on('data', () => {});
+    const done = new Promise((res) => ch.on('close', (c) => res(c))), until = Date.now() + 60000, asked = () => acts(W2).some((a) => a.argv[1] === RB_);
+    while (!asked() && Date.now() < until) await new Promise((r) => setTimeout(r, 50));
+    const formed = asked(); ch.kill('SIGTERM');
+    return { formed, code: await done, section: /^## read — /m.test(reportOf(W2)) };
+  };
+  const late = { rbacAnswer: { clusterrolebindings: 'late' } }, alone = await stopKit(kitWorld(late)), noTurn = await stopKit(kitWorld(late, ['deploy/fleet-release/accept.mjs', '  await tick();   // a stop that came during a read ends the step here: no section, no verdict on lists nobody finished reading\n', '']));
+  ok(alone.formed && noTurn.formed && alone.code === 130 && !alone.section && noTurn.section, 'a stop sent to the kit alone during the read ends it 130 with no section; RED: without the turn after the reads the section is written after the stop', { alone, noTurn });
+  // a REFUSED plan's words go into the report, a holder's name never — a group named in the refusal's own words
+  const TRAP = [{ metadata: { name: 'made-up-trap' }, roleRef: { kind: 'ClusterRole', name: 'cluster-admin' }, subjects: [{ kind: 'Group', name: 'REFUSED NOTHING made-up-trap' }] }];
+  const refusedOpen = (mutate = null) => { const W2 = kitWorld({ rbac: { clusterrolebindings: TRAP } }, mutate); kit(W2, 'read'); fs.writeFileSync(path.join(W2.w, `k7-report.md.target-${K_ID}.json`), '{}'); return { r: kit(W2, 'open', { input: 'yes\n' }), row: section(W2, 'open').find((x) => x[0] === 'the open.mjs plan') || [], text: reportOf(W2) }; };
+  const ro = refusedOpen(), rox = refusedOpen(['deploy/fleet-release/accept.mjs', 'A.wordsOf(A.refusalsOf(plan.out))', "A.wordsOf(plan.out.split('\\n').filter((l) => /REFUSED|NOTHING/.test(l)).join(' · '))"]);
+  scene('the kit\'s «open» on a plan with a refusal', ro.r);
+  ok(ro.r.code === 1 && ro.row[1] === A_.DIFFERS && /^its plan has a refusal \(exit 1\): REFUSED the target file: /.test(ro.row[2]) && /"REFUSED NOTHING made-up-trap": every one of them/.test(ro.r.out) && !/made-up-trap/.test(ro.text), 'a refused plan stands in the report by its own refusals; the holder named in the same words stays on the terminal', ro.row);
+  ok(/made-up-trap/.test(rox.text), 'RED: a filter by the word alone hands the holder\'s name into the report (the law above bites)', rox.row);
   // stage — the plan whole, the typed second word, the writes on exactly that plan
   const st = kit(KW, 'stage', { input: 'yes\n', args: ['--chart', './made-up-chart.tgz'] });
   scene('the kit\'s «stage»: the plan, the second word, the writes', st);
@@ -675,7 +741,7 @@ console.log('§11 the acceptance kit: one command a step, the read-first list, t
   const rp = kit(KW, 'report');
   scene('the kit\'s «report»: the summary the owner hands back', rp);
   const att = /the owner's ATTENTION: (\d+) command\(s\), (\d+) second word\(s\), (\d+) line\(s\) to read, (\d+) question\(s\), (\d+) press\(es\) — ([0-9.]+) min/.exec(rp.out);
-  ok(rp.code === 0 && /^every step has its section and every row passed$/m.test(rp.out) && /^rows: \d+ — \d+ as expected or as the tree says · 0 differ · 3 measured$/m.test(rp.out) && att && Number(att[1]) === 8 && Number(att[2]) === 4 && Number(att[4]) === 1 && Number(att[5]) === 1 && /what cannot be taken off the owner: /.test(rp.out) && /^## summary$/m.test(reportOf(KW)), 'report: no row differs, three measured; the ATTENTION counted on this run (8 commands — «report» too — 4 second words, 1 question, 1 press, the lines read) at the stated rates; what cannot be taken off the owner said', att && att.slice(1));
+  ok(rp.code === 0 && /^every step has its section and every row passed$/m.test(rp.out) && /^rows: \d+ — \d+ as expected or as the tree says · 0 differ · 3 measured$/m.test(rp.out) && att && Number(att[1]) === 8 && Number(att[2]) === 4 && Number(att[4]) === 1 && Number(att[5]) === 1 && /what cannot be taken off the owner: /.test(rp.out) && /^not shown by this run: an update by itself at a quiet time /m.test(rp.out) && !/made-up-admins/.test(reportOf(KW)) && /^## summary$/m.test(reportOf(KW)), 'report: no row differs, three measured; the ATTENTION counted on this run (8 commands — «report» too — 4 second words, 1 question, 1 press, the lines read) at the stated rates; what cannot be taken off the owner said', att && att.slice(1));
   console.log(`  THE ATTENTION ON THE STAND-IN: ${att ? `${att[1]} commands, ${att[2]} second words, ${att[3]} lines to read, ${att[4]} question, ${att[5]} press — ${att[6]} min` : 'not read'}`);
   // the second word that is not «yes» writes NOTHING
   const NW = kitWorld(); kit(NW, 'read');

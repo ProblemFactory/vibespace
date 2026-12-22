@@ -11,7 +11,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { childEnv, makeRun, waitUntilAsync, tick, PLAN_SHA_RE } from './runner.mjs';
-import { P, O, readFleet, readStanding, targetPresence } from './facts.mjs';
+import { P, O, readFleet, readStanding, readHolders, targetPresence } from './facts.mjs';
 import { frame } from './command.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -48,7 +48,8 @@ function parse(argv) {
   // r7935 (4): A FORGOTTEN FLAG NEVER OPENS WITHOUT LIMITS — refused before anything is read (the owner's numbers for the first update:
   // --ceiling 5/5 --end-days 7, the owner's decision of 2026-12-02)
   if (o.ceiling === undefined || o.endDays === undefined) throw new Error('--ceiling and --end-days: an open never starts without its limits — give each its numbers or the word none (the first update: --ceiling 5/5 --end-days 7)');
-  for (const n of [o.namespace, o.serviceNs, o.presetsName]) if (!/^[a-z0-9](?:[-a-z0-9.]{0,251}[a-z0-9])?$/.test(String(n))) throw new Error(`${P.shown(n)}: not a name`);
+  for (const n of [o.namespace, o.serviceNs]) if (!/^[a-z0-9](?:[-a-z0-9]{0,61}[a-z0-9])?$/.test(String(n))) throw new Error(`${P.shown(n)}: not a name`);   // a namespace holds no dot
+  if (!/^[a-z0-9](?:[-a-z0-9.]{0,251}[a-z0-9])?$/.test(String(o.presetsName))) throw new Error(`${P.shown(o.presetsName)}: not a name`);
   if (!(o.timeoutSeconds > 0 && o.timeoutSeconds <= 1800) || !(o.serviceWaitMinutes > 0 && o.serviceWaitMinutes <= 60)) throw new Error('a wait or a timeout out of its range');
   return o;
 }
@@ -87,13 +88,17 @@ async function main() {
     const pr = run('kubectl', ['get', 'secret', o.presetsName, '-n', o.namespace, '-o', 'name'], { act: 'read the presets', timeoutMs: 30000 });
     if (!pr.ok) refused.push(`the presets Secret ${P.shown(o.presetsName)} is ${/not ?found/i.test(pr.stderr) ? 'ABSENT' : 'not read'} in ${P.shown(o.namespace)}: the target has nowhere to go — create the cluster presets first (the chart's presets.clusterSecret)`);
   }
+  // WHO ELSE HOLDS THE RIGHTS (主开发 r15049): it informs and the open goes on — a list not read stands in the plan as NOT READ, by its name,
+  // and the second word is given on that (the plan's digest holds these lines)
+  const holders = readHolders(run, { namespace: o.namespace, serviceNs: o.serviceNs, presetsName: o.presetsName, timeoutMs: o.timeoutSeconds * 1000 });
+  await tick(); F.stoppedBy(holders);
   const { rows, left } = O.rowsOf(fleet.facts, o.id);
   const held = o.proveOn ? rows.find((r) => r.release === o.proveOn) : rows[0];
   if (!rows.length) refused.push('zero releases staged and held for this target: an access rule with zero names is refused');
   else if (!held) refused.push(`${P.shown(o.proveOn)}: not a release in the record (the proofs run on one release staged and held)`);
   const objs = rows.length ? O.recordObjects({ id: o.id, ns: o.namespace, rows, serviceNs: o.serviceNs, rate: lim.ok ? lim.rate : null, actUntil: lim.ok ? lim.actUntil : null }) : null;
   if (objs && !objs.ok) refused.push(`the record: ${objs.why}`);
-  const planLines = [...O.openPlanLines({ id: o.id, ns: o.namespace, serviceNs: o.serviceNs, rows, left, held: held ? held.deployment : '-', presetsName: o.presetsName }), ...(lim.ok ? lim.lines : []), ...refused.map((r) => `  REFUSED ${r}`)];
+  const planLines = [...O.openPlanLines({ id: o.id, ns: o.namespace, serviceNs: o.serviceNs, rows, left, held: held ? held.deployment : '-', presetsName: o.presetsName }), ...(lim.ok ? lim.lines : []), ...O.holdersLines(holders).map((l) => `  ${l}`), ...refused.map((r) => `  REFUSED ${r}`)];
   for (const l of planLines) F.out(l);
   F.planGate(o, planLines);
   if (refused.length) F.finish(1, 'NOTHING WRITTEN: the plan above has a refusal');

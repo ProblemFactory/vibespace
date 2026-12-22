@@ -20,6 +20,7 @@ const K4 = require('./fleet-release-plan.js');
 const MODEL = require('./pod-update-model.js');
 const W = require('./pod-release-wire.js');
 const S = require('./fleet-stage-plan.js');
+const M = require('./fleet-manifest.js');
 
 const RECORD_MAP = 'release-record', CODE_MAP = 'releaser-code', SERVICE = 'releaser', ACCOUNT = 'releaser';
 /** the service's code: the script and the two PURE modules it loads from its own folder (deploy/fleet-release/releaser.mjs:27-29) */
@@ -358,12 +359,15 @@ function limitsOf({ ceiling, endDays, deadline }) {
     if (!MODEL.deadlineOk(deadline) || !Number.isFinite(at)) return bad('--end-days: the target has no deadline to count from');
     actUntil = at + days * 86400000;
   }
+  const own = MODEL.deadlineOk(deadline) ? M.pageEndWords({ deadline: Date.parse(deadline), end: actUntil }) : '', past = !!own && actUntil > Date.parse(deadline) + MODEL.SERVICE_END_MS;   // past the page's own end only a person's press is released
   const lines = [
     rate ? `  the ceiling: at most ${rate.n} release(s) in ${rate.minutes} minute(s) — a press over it is told «held» and asks again` : '  the ceiling: NONE (as given) — every press goes at once',
-    actUntil ? `  the end: ${new Date(actUntil).toISOString().replace(/\.\d{3}Z$/, 'Z')} (the deadline + ${Number(endDays)} day(s)) — the window in which the service releases, the quiet road included; past it the service releases nothing and logs «past the end: close me», the rest is your hand; the right itself ends only at close` : '  the end: NONE (as given) — the service acts until you close it; the quiet road runs as long',
+    actUntil ? `  the end: ${new Date(actUntil).toISOString().replace(/\.\d{3}Z$/, 'Z')} (the deadline + ${Number(endDays)} day(s)) — the window in which the service releases${past ? '' : ', the quiet road included'}; past it the service releases nothing and logs «past the end: close me», the rest is your hand; the right itself ends only at close` : '  the end: NONE (as given) — the service acts until you close it',
     // 主开发 r7873 (the owner's own words, 2026-11-30): past the deadline a QUIET pod updates by itself, through the same release —
     // the pod's quiet rule (unit U7); a pod never quiet is never forced, and the status names it
     ...(MODEL.deadlineOk(deadline) ? [`  the deadline: ${deadline} — from it (or 48 hours after a pod first showed the notice, whichever is later) a pod that stays quiet by its own rule updates by itself through the same release; a pod never quiet is never forced: the status says «overdue, never quiet»`] : []),
+    // 主开发 r15049: no other end reaches the pod, so an end that is not the page's own is said here, before the second word
+    ...(own ? [`  NOT THE PAGE's OWN END: ${own}`] : []),
   ];
   return { ok: true, rate, actUntil, lines };
 }
@@ -417,8 +421,215 @@ function serviceLogOf(text, { shown = LOG_SHOWN } = {}) {
   return { lines: lines.slice(-shown), counts, other };
 }
 
+// ── WHO ELSE HOLDS THE RIGHTS THIS ROAD RESTS ON (B-079b step two, unit 1, lane bl-fleet; 主开发 r15049; the design memo of round 3,
+// ownerMustReadOnTheCluster, rows 3, 4 and 7) ─────────────────────────────────────────────────────────────────────────────────────────
+// The fence, the service's one right and the pods' keys hold only while nobody else can edit the fence, act as the service or read the
+// keys. P1–P7 ask what the SERVICE may do; this asks who ELSE may. ONE reader (deploy/fleet-release/facts.mjs readHolders: the cluster's
+// access-rule objects, read-only, in memory) and this ONE judge, for three doors: holders.mjs, the kit's «read», the open's plan. It
+// INFORMS and never stops: who OUGHT to hold these is a person's judgment.
+//   · A RULE ALLOWS AS THE PLATFORM SAYS (https://kubernetes.io/docs/reference/access-authn-authz/rbac/): «*» is every verb, group or
+//     resource, never every NAME; «You cannot restrict deletecollection or top-level create requests by resource name» — a rule with
+//     names allows neither, but for the EMPTY name, which is what a request that names no object carries; a rule bound by a RoleBinding
+//     counts in that namespace alone, so never for a cluster-scoped object (the fence).
+//   · A LIST NOT READ IS «NOT READ», by its name — refused, no answer, not found, cut short — and never zero holders.
+//   · THE PLATFORM's OWN is an account bound by its OWN role, and only for that role: any name may start «system:», so a name alone is
+//     never enough. It is counted apart with the groups of roads it holds; what another binding adds to it makes it a holder.
+//   · DIRECT ROADS ONLY: HOLDERS_NOT_SEEN says what this read cannot see.
+const RBAC = 'rbac.authorization.k8s.io', ADMISSION = 'admissionregistration.k8s.io', AUTHN = 'authentication.k8s.io';
+/** the fence's binding for ONE namespace that is not the people's (the acceptance kit's own; src/fleet-accept-plan.js names it from here) */
+const testBindingName = (ns) => `${POLICY}-${ns}`;
+/** a release's own override Secret is its Deployment's name and this (the chart; pinned by test-fleet-open-plan §8): the pod's key, its staged mark */
+const OVERRIDE_SUFFIX = S.OVERRIDE_SUFFIX;
+/** the upgrade tool's stored records, each with the release's values in it (helm pkg/storage/storage.go at v3.17.0: HelmStorageType
+ *  «is used as a prefix for the Kubernetes storage object name»; makeKey `<type>.<release>.v<version>`) */
+const STORED_PREFIX = 'sh.helm.release.v1.';
+/** a write on an object that STANDS (a create is refused while its name stands) */
+const STANDING_WRITES = Object.freeze(['update', 'patch', 'delete', 'deletecollection']);
+/** the platform's administrators: no rule bounds a member of this group, however it got there */
+const MASTERS = 'system:masters';
+/** the kinds that run a pod: https://kubernetes.io/docs/concepts/security/rbac-good-practices/ «Permission to create workloads … in a
+ *  namespace implicitly grants access to many other resources in that namespace, such as Secrets», and any account of it. A standing
+ *  job's pod template cannot change, so a job counts by its create alone */
+const WORKLOADS = Object.freeze([['', 'pods'], ['', 'replicationcontrollers'], ['apps', 'deployments'], ['apps', 'replicasets'], ['apps', 'statefulsets'], ['apps', 'daemonsets'], ['batch', 'jobs', ['create']], ['batch', 'cronjobs']]);
+/** the ways into a running pod: «get» on exec and attach opened a websocket exec before Kubernetes 1.35 (enhancement 4006) */
+const POD_DOORS = Object.freeze([['create', 'pods/exec'], ['get', 'pods/exec'], ['create', 'pods/attach'], ['get', 'pods/attach'], ['update', 'pods/ephemeralcontainers'], ['patch', 'pods/ephemeralcontainers']]);
+
+/** ONE rule against ONE question, as the platform's authorizer matches it; `name` judges a rule's resourceNames */
+function ruleAllows(rule, { verb, group, resource, name }) {
+  const has = (list, x) => Array.isArray(list) && (list.includes('*') || list.includes(x));
+  if (!rule || !has(rule.verbs, verb) || !has(rule.apiGroups, group)) return false;
+  const sub = resource.includes('/') ? resource.slice(resource.indexOf('/') + 1) : null;
+  if (!has(rule.resources, resource) && !(sub && Array.isArray(rule.resources) && rule.resources.includes(['*', sub].join('/')))) return false;
+  const names = Array.isArray(rule.resourceNames) ? rule.resourceNames : [], act = verb.slice(verb.lastIndexOf(':') + 1);   // «impersonate-on:<mode>:create» names an object no more than a create does
+  const nameless = act === 'deletecollection' || (act === 'create' && !sub);
+  if (!names.length) return true;
+  if (names.includes('') && (nameless || act === 'list' || act === 'watch')) return true;   // a request that names no object carries the empty name
+  if (nameless) return false;   // no other name rides these two
+  return names.some((n) => n !== '' && name(n));
+}
+const anyName = () => true, noName = () => false, named = (...xs) => (n) => xs.includes(n);
+/** a subject's grants ({ rule, ns }: ns null = bound cluster-wide) → can(verb, group, resource, ns, name): ns null asks for a
+ *  cluster-scoped object, which only a cluster-wide grant reaches */
+const canOf = (grants) => (verb, group, resource, ns, name = anyName) => grants.some((g) => (g.ns === null || g.ns === ns) && ruleAllows(g.rule, { verb, group, resource, name }));
+const anyVerb = (verbs, ask) => verbs.some((v) => ask(v));
+const intoPod = (can, ns, name) => POD_DOORS.some(([v, r]) => can(v, '', r, ns, name));
+/** starting a workload there, or changing one's pod template (a running pod's own image too: `podName` says whose pod counts) */
+const runsThere = (can, ns, podName) => WORKLOADS.some(([g, r, verbs = ['create', 'update', 'patch']]) => anyVerb(verbs, (v) => can(v, g, r, ns, r === 'pods' ? podName : anyName)));
+/** a node's own door runs a command in every pod on it («allows for command execution on every pod on the node(s)», the page above) */
+const throughNode = (can) => anyVerb(['get', 'create'], (v) => can(v, '', 'nodes/proxy', null));
+/** a role changed: written over, or taken away and made again under its name */
+const rewrites = (can, r, ns) => anyVerb(['update', 'patch'], (v) => can(v, RBAC, r, ns)) || (can('create', RBAC, r, ns) && can('delete', RBAC, r, ns));
+/** CONSTRAINED IMPERSONATION (asked first since Kubernetes 1.36; https://kubernetes.io/docs/reference/access-authn-authz/user-impersonation/)
+ *  is two permissions: whom, and `impersonate-on:<mode>:<verb>` on what. What one may do AS ANY PERSON: each verb by its second
+ *  permission; `escalate` and `bind` are the person's own, never asked of the one behind */
+const asAnyone = (can) => (verb, ...q) => verb === 'escalate' || verb === 'bind' || can(`impersonate-on:user-info:${verb}`, ...q);
+const anyone = (can, verb, group) => can(verb, group, 'users', null, noName) || can(verb, group, 'groups', null, named(MASTERS));   // unnamed, or the administrators' group: a named one is not followed
+/** whom one becomes may be a holder of any road here; constrained, one road must also be allowed as that person */
+const becomesAnyone = (can, c) => anyone(can, 'impersonate', '') || (anyone(can, 'impersonate:user-info', AUTHN) && HOLDER_ROADS.some((r) => r.holds !== becomesAnyone && r.holds(asAnyone(can), c)));
+/** one of the service's pods by its name (a Deployment's pod is named from it) */
+const itsPod = (n) => n.startsWith(`${SERVICE}-`);
+/** THE FIVE GROUPS: A the memo's row 3, B, C and D its row 4 (r15049: B and D reach further than the row, which stands), E its row 7 */
+const HOLDER_GROUPS = Object.freeze({ A: 'may undo the fence', B: 'may act as the service', C: 'may change what the service runs or may do', D: 'may give itself one of these', E: 'may read the pods\' keys or write the presets' });
+/** THE ROADS, one row each: the group, its words, and the question (c: { ns, serviceNs, presetsName }) */
+const HOLDER_ROADS = Object.freeze([
+  { group: 'A', what: 'edit or delete the fence', holds: (can, c) => anyVerb(STANDING_WRITES, (v) => can(v, ADMISSION, 'validatingadmissionpolicies', null, named(POLICY)) || can(v, ADMISSION, 'validatingadmissionpolicybindings', null, named(POLICY, testBindingName(c.ns)))) },
+  // a service account is asked for as `serviceaccounts`, never as a user; constrained, with the service's one right as the second permission
+  { group: 'B', what: 'impersonate it', holds: (can, c) => can('impersonate', '', 'serviceaccounts', c.serviceNs, named(ACCOUNT)) || (can('impersonate:serviceaccount', AUTHN, 'serviceaccounts', c.serviceNs, named(ACCOUNT)) && can('impersonate-on:serviceaccount:patch', 'apps', 'deployments', c.ns)) },
+  { group: 'B', what: 'make a token of its account', holds: (can, c) => can('create', '', 'serviceaccounts/token', c.serviceNs, named(ACCOUNT)) },
+  { group: 'B', what: 'run a workload in its namespace', holds: (can, c) => runsThere(can, c.serviceNs, itsPod) },
+  { group: 'B', what: 'run a command in its pod', holds: (can, c) => intoPod(can, c.serviceNs, itsPod) },
+  { group: 'B', what: 'reach any pod through its node', holds: throughNode },
+  { group: 'B', what: 'make a token Secret in its namespace and read it', holds: (can, c) => can('create', '', 'secrets', c.serviceNs) && anyVerb(['get', 'list', 'watch'], (v) => can(v, '', 'secrets', c.serviceNs)) },
+  { group: 'C', what: 'change its Deployment', holds: (can, c) => anyVerb(STANDING_WRITES, (v) => can(v, 'apps', 'deployments', c.serviceNs, named(SERVICE))) || anyVerb(['update', 'patch'], (v) => can(v, 'apps', 'deployments/scale', c.serviceNs, named(SERVICE))) },
+  { group: 'C', what: 'change its record or its code', holds: (can, c) => anyVerb(STANDING_WRITES, (v) => can(v, '', 'configmaps', c.serviceNs, named(RECORD_MAP, CODE_MAP))) },
+  { group: 'C', what: 'change its access rule', holds: (can, c) => anyVerb(STANDING_WRITES, (v) => ['roles', 'rolebindings'].some((r) => can(v, RBAC, r, c.ns, named(K4.ROLE)))) },
+  // «You can only create/update a role if … You already have all the permissions contained in the role» or hold `escalate`; a binding the
+  // same, or `bind` on the role. Named or not: whether a named role carries one of these roads is not followed, so it counts. A role
+  // only made new is bound to nobody (the binding's own road), and a cluster-wide binding takes a cluster role alone
+  { group: 'D', what: 'widen a role (escalate)', holds: (can, c) => [[null, 'clusterroles'], [c.serviceNs, 'roles'], [c.ns, 'roles']].some(([ns, r]) => can('escalate', RBAC, r, ns) && rewrites(can, r, ns)) },
+  { group: 'D', what: 'bind a role it does not hold (bind)', holds: (can, c) => [null, c.serviceNs, c.ns].some((ns) => (ns === null ? ['clusterroles'] : ['clusterroles', 'roles']).some((r) => can('bind', RBAC, r, ns)) && anyVerb(['create', 'update', 'patch'], (v) => can(v, RBAC, ns === null ? 'clusterrolebindings' : 'rolebindings', ns))) },
+  { group: 'D', what: 'impersonate any person or the administrators\' group', holds: becomesAnyone },
+  { group: 'E', what: 'read the Secrets that hold the pods\' keys', holds: (can, c) => anyVerb(['get', 'list', 'watch'], (v) => can(v, '', 'secrets', c.ns, (n) => n.endsWith(OVERRIDE_SUFFIX) || n.startsWith(STORED_PREFIX))) },
+  { group: 'E', what: 'reach them through a workload or a pod there', holds: (can, c) => runsThere(can, c.ns, anyName) || intoPod(can, c.ns, anyName) },
+  { group: 'E', what: 'reach them through their node', holds: throughNode },
+  { group: 'E', what: 'write the presets Secrets', holds: (can, c) => anyVerb(STANDING_WRITES, (v) => can(v, '', 'secrets', c.ns, (n) => n === c.presetsName || n.endsWith(OVERRIDE_SUFFIX))) },
+]);
+/** WHAT THIS READ CANNOT SEE — printed with every answer */
+const HOLDERS_NOT_SEEN = 'not seen by this read: another authorizer than these access rules; who is in a group, and how many (a member of the group system:masters, however it got there, is bound by no rule); a right held half by a person and half by a group of that person; who can become one of the holders by another account, or by a right in a namespace not read; a hand on a node, or a volume of a node\'s own path; who approves certificates, writes or runs an admission webhook, or writes an object some controller turns into a pod; release records kept as ConfigMaps';
+
+/** THE READS, one fixed argument array each, read-only → [{ key, list, argv }]: the four kinds of access-rule objects (the cluster's, and
+ *  those of the two namespaces) and that each namespace is there (a mistyped one would list nothing, which reads as nobody). EVERY
+ *  BINDING BEFORE ANY ROLE: a role made and bound between two reads would else be a binding of a role nobody saw, which grants nothing */
+function holderReads({ ns, serviceNs }) {
+  if (![ns, serviceNs].every((n) => NS_RE.test(String(n)))) throw new Error('the holders\' read needs the two namespaces');
+  const whole = (what, words) => ({ key: what, list: words, argv: ['get', `${what}.${RBAC}`, '-o', 'json'] }), each = (f) => [...new Set([serviceNs, ns])].map(f);
+  return [...each((n) => ({ key: `namespace ${n}`, list: `the namespace ${n}`, argv: ['get', 'namespace', n, '-o', 'name'] })),
+    whole('clusterrolebindings', 'the cluster role bindings'), ...each((n) => ({ key: `rolebindings ${n}`, list: `the role bindings of ${n}`, argv: ['get', `rolebindings.${RBAC}`, '-n', n, '-o', 'json'] })),
+    whole('clusterroles', 'the cluster roles'), ...each((n) => ({ key: `roles ${n}`, list: `the roles of ${n}`, argv: ['get', `roles.${RBAC}`, '-n', n, '-o', 'json'] }))];
+}
+/** an item in its form: a binding names its role; a role's rules are a list, or none at all (an aggregated role's not yet filled in) */
+const formOf = (key) => { const list = (x) => x === undefined || x === null || Array.isArray(x), bound = /^(?:cluster)?rolebindings\b/.test(key); return (x) => !!x && !!x.metadata && typeof x.metadata.name === 'string' && (bound ? !!x.roleRef && typeof x.roleRef.name === 'string' && x.roleRef.name !== '' && list(x.subjects) : list(x.rules)); };
+/** one read's answer → { ok: true, items } | { ok: false, why } — `why` a closed word (a server's own words can name a person) */
+function holderAnswer(read, r) {
+  const err = String((r && r.stderr) || '');
+  if (!r) return { ok: false, why: 'not asked' };
+  if (r.interrupted) return { ok: false, why: 'stopped' };
+  if (r.timedOut) return { ok: false, why: 'no answer in time' };
+  if (!r.ok) return { ok: false, why: /forbidden|unauthorized/i.test(err) ? 'refused' : /\(NotFound\)|doesn't have a resource type/.test(err) ? 'not found' : 'failed' };
+  if (/^namespace /.test(read.key)) return { ok: true, items: [] };
+  let doc = null; try { doc = JSON.parse(r.stdout); } catch { doc = null; }
+  if (!doc || !Array.isArray(doc.items) || !doc.items.every(formOf(read.key))) return { ok: false, why: 'not in its form' };
+  if (doc.metadata && doc.metadata.continue) return { ok: false, why: 'cut short' };
+  return { ok: true, items: doc.items };
+}
+/** a group (or the unsigned user) whose name starts as the platform's own do and which means EVERYBODY, or every service account */
+const EVERYBODY_RE = /^system:(?:authenticated|unauthenticated|anonymous|serviceaccounts(?::.*)?)$/;
+const byCode = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
+/** a binding's subject → { kind, name, sa } (a User spelled as a service account IS that account) */
+function subjectOf(s) {
+  const kind = String((s && s.kind) || 'other'), name = String((s && s.name) || ''), m = kind === 'User' ? /^system:serviceaccount:([^:]+):([^:]+)$/.exec(name) : null;
+  const sa = kind === 'ServiceAccount' ? { ns: String(s.namespace || ''), name } : m ? { ns: m[1], name: m[2] } : null;
+  return sa ? { kind: 'ServiceAccount', name: `${sa.ns}/${sa.name}`, sa } : { kind, name, sa: null };
+}
+/** THE PLATFORM's OWN binding: a controller of kube-system bound by its own role, the administrators' group by the administrators'
+ *  role, a «system:» name by the role of that very name. Any other name that starts alike — the nodes, a joining machine's groups, a
+ *  provider's word for everybody, a made-up one — is a holder like any other */
+function ownBinding(w, role) {
+  if (w.sa) return w.sa.ns === 'kube-system' && role === `system:controller:${w.sa.name}`;
+  if (EVERYBODY_RE.test(w.name)) return false;
+  return w.name === MASTERS ? w.kind === 'Group' && role === 'cluster-admin' : w.name.startsWith('system:') && role === w.name;
+}
+/** the groups every member of a subject is in as well: what THEY may do, the subject may, and it is said once, at the group */
+function groupsOf(w) {
+  if (w.sa) return ['system:authenticated', 'system:serviceaccounts', `system:serviceaccounts:${w.sa.ns}`];
+  if (w.kind === 'User' && w.name === 'system:anonymous') return ['system:unauthenticated'];
+  if (w.kind === 'Group' && /^system:serviceaccounts:/.test(w.name)) return ['system:authenticated', 'system:serviceaccounts'];
+  return w.kind === 'Group' && EVERYBODY_RE.test(w.name) && w.name !== 'system:serviceaccounts' ? [] : ['system:authenticated'];
+}
+/** the answers ({ key: answer }, holderReads' keys) → { unread: [{ list, why }], holders, platform: [{ kind, name, roads: [index in
+ *  HOLDER_ROADS] }] }, each in a fixed order whatever order the cluster listed (the plan's digest rests on it) */
+function holdersOf(answers, { ns, serviceNs, presetsName = PRESETS_NAME }) {
+  const got = holderReads({ ns, serviceNs }).map((q) => ({ ...q, a: holderAnswer(q, (answers || {})[q.key]) }));
+  const items = (key) => { const q = got.find((x) => x.key === key); return q && q.a.ok ? q.a.items : []; };
+  const rulesIn = (key) => new Map(items(key).map((x) => [x.metadata.name, Array.isArray(x.rules) ? x.rules : []])), clusterRoles = rulesIn('clusterroles');
+  const people = new Map();   // a subject's key → { w (subjectOf), grants: [{ rule, ns, own }] }
+  const bind = (b, at, roles) => {
+    const ref = b.roleRef || {}, rules = (ref.kind === 'Role' ? roles : clusterRoles).get(ref.name) || [];
+    for (const s of Array.isArray(b.subjects) ? b.subjects : []) {
+      const w = subjectOf(s), key = `${w.kind} ${w.name}`;
+      if (w.sa && w.sa.ns === serviceNs && w.sa.name === ACCOUNT) continue;   // the service itself: its rights are check-rights.sh's and P6's
+      const own = ref.kind !== 'Role' && ownBinding(w, ref.name);
+      if (!people.has(key)) people.set(key, { w, grants: [] });
+      people.get(key).grants.push(...rules.map((rule) => ({ rule, ns: at, own })));
+    }
+  };
+  for (const b of items('clusterrolebindings')) bind(b, null, new Map());
+  for (const n of new Set([serviceNs, ns])) { const roles = rulesIn(`roles ${n}`); for (const b of items(`rolebindings ${n}`)) bind(b, n, roles); }
+  const c = { ns, serviceNs, presetsName }, holders = [], platform = [];
+  for (const [key, { w, grants }] of people) {
+    const shared = groupsOf(w).filter((g) => `Group ${g}` !== key).flatMap((g) => (people.get(`Group ${g}`) || { grants: [] }).grants);
+    // what `more` opens that `base` does not: a group's own is said at the group, the platform's own apart
+    const adds = (more, base) => { const all = canOf([...base, ...more]), before = canOf(base); return HOLDER_ROADS.flatMap((r, i) => (r.holds(all, c) && !r.holds(before, c) ? [i] : [])); };
+    const own = grants.filter((g) => g.own), roads = adds(grants.filter((g) => !g.own), [...shared, ...own]), ownRoads = adds(own, shared);
+    if (roads.length) holders.push({ kind: w.kind, name: w.name, roads });
+    if (ownRoads.length) platform.push({ kind: w.kind, name: w.name, roads: ownRoads });
+  }
+  const inOrder = (xs) => xs.sort((a, b) => byCode(`${a.kind} ${a.name}`, `${b.kind} ${b.name}`));
+  return { unread: got.filter((q) => !q.a.ok).map((q) => ({ list: q.list, why: q.a.why })), holders: inOrder(holders), platform: inOrder(platform) };
+}
+const PLAIN_RE = /^[A-Za-z0-9][A-Za-z0-9:._@/+=-]*$/, NAME_MAX = 200;
+/** a name as the cluster holds it (it is any text at all) → one printable word, NO TWO NAMES THE SAME WORD: a plain one bare; any other
+ *  in quotes, the letters and digits of every script kept, each other character, and each one that is not drawn, by its number; one too
+ *  long is cut with its length and its digest (change detection: a name made to digest alike is not told apart) */
+function nameWord(x) {
+  const t = String(x), cut = t.length > NAME_MAX, s = cut ? t.slice(0, NAME_MAX) : t;
+  const word = PLAIN_RE.test(s) ? s : `"${[...s].map((ch) => (ch === '"' || ch === '\\' ? `\\${ch}` : /^[\x20-\x7e\p{L}\p{M}\p{N}]$/u.test(ch) && !/\p{Default_Ignorable_Code_Point}/u.test(ch) ? ch : `\\u{${ch.codePointAt(0).toString(16)}}`)).join('')}"`;
+  return cut ? `${word}… (${t.length} characters, digest ${M.digestOf(JSON.stringify(t))})` : word;
+}
+/** the letters of the groups a holder's roads are in: «A», «BE» */
+const lettersOf = (x) => Object.keys(HOLDER_GROUPS).filter((g) => x.roads.some((i) => HOLDER_ROADS[i].group === g)).join('');
+/** COUNTS AND KINDS, NO NAME: what the kit's report carries; with a list not read every number is «at least» */
+function holdersCount(h) {
+  const by = (xs) => Object.entries(xs.reduce((m, x) => ({ ...m, [x]: (m[x] || 0) + 1 }), {})).sort(([a], [b]) => byCode(a, b)).map(([k, n]) => `${n} ${k}`).join(', ');
+  const groups = Object.entries(HOLDER_GROUPS).map(([g, words]) => `${g} ${words}: ${h.holders.filter((x) => lettersOf(x).includes(g)).length}`);
+  return `${h.unread.length ? 'at least: ' : ''}${groups.join(' · ')}${h.holders.length ? ` · by kind: ${by(h.holders.map((x) => (/^(User|Group|ServiceAccount)$/.test(x.kind) ? x.kind : 'other')))}` : ''} · the platform's own, counted apart: ${h.platform.length}`;
+}
+/** the lists not read, by name, or null */
+const holdersUnread = (h) => (h.unread.length ? h.unread.map((u) => `${u.list} (${u.why})`).join(', ') : null);
+/** THE TERMINAL's LINES (names too — the owner's own screen, never the report) */
+function holdersLines(h) {
+  const not = holdersUnread(h), roads = (x) => (x.roads.length === HOLDER_ROADS.length ? 'every one of them, A to E' : Object.keys(HOLDER_GROUPS).map((g) => [g, x.roads.filter((i) => HOLDER_ROADS[i].group === g)]).filter(([, r]) => r.length).map(([g, r]) => `${g} ${r.map((i) => HOLDER_ROADS[i].what).join(', ')}`).join(' · '));
+  return [`who else holds the rights this road rests on, by the cluster's access rules (it informs, a person judges): ${not ? `NOT READ — at least ${h.holders.length}` : h.holders.length} holder(s)`,
+    ...(not ? [`  NOT READ: ${not} — the true number is not known; a person who may read them runs holders.mjs`] : []),
+    `  ${holdersCount(h)}`,
+    ...h.holders.map((x) => `  ${nameWord(x.kind)} ${nameWord(x.name)}: ${roads(x)}`),
+    ...(h.platform.length ? [`  counted apart, the platform's own, each bound by its own role: ${h.platform.map((x) => `${nameWord(x.kind)} ${nameWord(x.name)} (${lettersOf(x)})`).join(', ')}`] : []),
+    `  ${HOLDERS_NOT_SEEN}`];
+}
+
 module.exports = { ROLE: K4.ROLE, RECORD_KEY: K4.RECORD_KEY, RECORD_MAP, CODE_MAP, SERVICE, ACCOUNT, CODE_FILES, PRESETS_KEY, FLAG_PATH, CONTAINER, OUTSIDE, identityOf,
   rowsOf, recordObjects, codeObject, listText, proofsOf, answerOf, oneRuleOf, proofVerdict, targetOf, presetsWith, targetIn,
   agreedOf, flagReadArgv, recordChanged, recordMap, recordPausedIn, targetRawIn, inFlightOf, rekeyArgv, keyReadBack, recordEndIn, limitsBack, openPlanLines, closePlanLines,
   targetFrom, targetKept, DAYS_MAX, REASON_FILE_MAX, TARGET_FILE_MAX, serviceLogOf, logArgv, LOG_TAIL, LOG_BYTES, LOG_SHOWN, limitsOf, END_DAYS_MAX,
-  USERS_NS, SERVICE_NS, PRESETS_NAME, POLICY, KIT_READS_FIRST };
+  USERS_NS, SERVICE_NS, PRESETS_NAME, POLICY, KIT_READS_FIRST,
+  testBindingName, OVERRIDE_SUFFIX, ruleAllows, HOLDER_GROUPS, HOLDER_ROADS, HOLDERS_NOT_SEEN, holderReads, holderAnswer, holdersOf, holdersCount, holdersUnread, holdersLines };

@@ -115,12 +115,25 @@ function readFirstRows(a, { ns, serviceNs, releases = [], listFlags = [] }) {
   return out;
 }
 
+/** WHO ELSE HOLDS THE RIGHTS (主开发 r15049; O.holdersOf's answer) → the read's row: it INFORMS, never a STOP — who ought to hold them is a
+ *  person's judgment. COUNTS AND KINDS ONLY: the report is handed back, the names stay on the owner's terminal. A list not read is
+ *  «not read» by its name, which does not pass: the true number is not known */
+function holdersRow(h) {
+  const not = O.holdersUnread(h);
+  return { ...row('who else holds the rights the road rests on', not ? NOT_READ : `informing (${h.holders.length} holder(s))`, ''),
+    words: wordsOf(not ? `${h.unread.length} list(s) not read, at least ${h.holders.length} holder(s): ${not}` : O.holdersCount(h), HOLDERS_WORDS_MAX) };
+}
+const HOLDERS_WORDS_MAX = 1000;   // eight lists by their names, each with a namespace of 63 characters and its closed word, fit whole
+/** A WRAPPED PLAN's OWN REFUSALS, for the report: the lines the plan writes at its left edge (none, or its two spaces). A holder stands
+ *  deeper in, so no name of one goes into the report, whatever words it is made of */
+const refusalsOf = (text) => String(text || '').split('\n').filter((l) => /^(?: {2})?REFUSED |^NOTHING /.test(l)).map((l) => l.trim()).join(' · ');
+
 // ── 主开发 r8664: THE FENCE IN THE TEST NAMESPACE — a SECOND binding of the same policy, the test namespace's alone ─────────────────
 /** the label the cluster sets on every namespace itself, its own name — nobody can take it off (a label somebody PUTS ON a namespace
  *  can be removed, and the fence with it) */
 const NAME_LABEL = 'kubernetes.io/metadata.name';
 /** the test binding's object name, derived from the test namespace's name (the people's binding is never touched) */
-const testBindingName = (ns) => `${O.POLICY}-${ns}`;
+const testBindingName = O.testBindingName;
 /** the people's binding of the tree's admission.yaml (its JSON form), rendered for the test namespace: the same policy and actions,
  *  selected by the namespace's OWN NAME label → object | null (no binding of the policy in the tree) */
 function testBindingOf(admission, ns) {
@@ -312,6 +325,9 @@ function readGateOf(text, ns = null) {
  *  not these is named, never read as passed */
 const EXPECTED_ROWS = Object.freeze([['open', '(a) a changed target reaching the pod'], ['watch', '(b) a press to the stop'], ['watch', '(c) a rebuild'], ['watch', 'the page said it was restarting BEFORE it stopped (a person\'s eyes)']]);
 const ALL_PASSED = 'every step has its section and every row passed';
+/** what NO run of this kit shows, whatever its rows say: its target's deadline is one day off and its end one day more (accept.mjs), and a
+ *  pod's quiet road opens 48 hours after its first notice at the earliest (src/pod-update-model.js ROAD_FLOOR_MS) */
+const NOT_SHOWN = 'not shown by this run: an update by itself at a quiet time (its two days end before a pod\'s quiet road opens)';
 function summaryLines(text, own = null) {
   const rows = String(text || '').split('\n').filter((l) => /^\| (?!row \|)(?!---)/.test(l)).map((l) => l.split(' | ').map((x) => x.replace(/^\| |\s\|$/g, '')));
   const by = (v) => rows.filter((r) => r[1] === v).length, att = attentionOf([...countsIn(text), ...(own ? [{ commands: 1 }] : [])]);   // the «report» command itself
@@ -321,9 +337,9 @@ function summaryLines(text, own = null) {
   const named = [...missing.map((st) => `  NO SECTION · ${st}: never run, or interrupted before its section`), ...absent.map(([st, name]) => `  NO ROW · ${name}: its «${st}» section holds none (interrupted before it was written)`), ...notPassed.map((r) => `  ${String(r[1]).toUpperCase()} · ${r[0]}: ${r[2]}`)];
   return [head, ...named, `rows: ${rows.length} — ${by(AS_EXPECTED) + by(AS_TREE) + by('equal')} as expected or as the tree says · ${by(DIFFERS)} differ · ${by('measured')} measured`,
     `the owner's ATTENTION: ${att.commands} command(s), ${att.secondWords} second word(s), ${att.lines} line(s) to read, ${att.questions} question(s), ${att.presses} press(es) — ${att.minutes} min at the stated rates (a command ${RATES.commandMin} min, ${RATES.linesPerMin} lines a minute, a second word ${RATES.secondWordMin} min, a question ${RATES.questionMin} min, the press and the page ${RATES.pressMin} min)`,
-    `what cannot be taken off the owner: ${NOT_OFF.join('; ')}`];
+    NOT_SHOWN, `what cannot be taken off the owner: ${NOT_OFF.join('; ')}`];
 }
 
 module.exports = { KIT_VERSION, PRESETS_MOUNT, STEPS, AS_EXPECTED, AS_TREE, DIFFERS, NOT_READ, PASSING, passed, notTestWhy, pairOf, readGateOf, EXPECTED_ROWS, ALL_PASSED, NAME_LABEL, testBindingName, testBindingOf, testBindingRow, testBindingArgv, NOT_YET, notYetRows, CANI_HEADER, wordsOf, headerOf, readFirstArgv, staleCopy, readFirstRows,
   proofRows, sameViewRows, asTokenArgv, tokenArgv, tokenKubeconfig, PRESETS_READ_MAX, seenIdOf, presetsReadArgv, pressAtOf, podTimesOf, openPodOf,
-  measureRows, DIGEST_RE, digestOf, YES, RATES, NOT_OFF, attentionOf, REPORT_HEAD, reportHead, sectionLines, countsIn, summaryLines };
+  measureRows, DIGEST_RE, digestOf, YES, RATES, NOT_OFF, NOT_SHOWN, holdersRow, refusalsOf, attentionOf, REPORT_HEAD, reportHead, sectionLines, countsIn, summaryLines };

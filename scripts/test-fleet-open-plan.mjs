@@ -15,6 +15,8 @@
 //      settles are on KIT_READS_FIRST; no runner spells a pinned name itself
 //   §9 (主开发 r7760 (2)) THE ACCEPTANCE KIT's judgments (src/fleet-accept-plan.js; the kit whole is test-fleet-stage §11): the
 //      read-first rows, the proofs with their words, the token's one-cluster config, the measures, the attention, the report
+//   §10 (主开发 r15049) WHO ELSE HOLDS THE RIGHTS the road rests on: a rule allows as the platform says, a list not read is never zero
+//      holders, the platform's own apart and EVERYBODY never among them, names never in the report
 //   §7 (主开发 r7760) the target builder: the owner's days, minutes and reason file make the target the pod's own reader takes; a
 //      file that stands is kept only with the same words; the service's log judged against its own closed words, other lines counted
 import path from 'node:path';
@@ -195,9 +197,20 @@ console.log('§7 the target builder (主开发 r7760 (1c)); the service\'s log i
   ok(loose5.limitsOf({ ceiling: 'none', endDays: '', deadline: DL }).actUntil === Date.parse(DL), 'RED: a parse by Number() takes an empty --end-days for nought — the service would stop at the deadline itself (the law above bites)');
   const forgot = mutant("  if (ceiling === undefined) return bad('--ceiling: give <releases>/<minutes>, or none — an open never starts without its limits');\n  if (endDays === undefined) return bad('--end-days: give whole days after the deadline, or none — an open never starts without its limits');\n", "  if (ceiling === undefined) ceiling = 'none';\n  if (endDays === undefined) endDays = 'none';\n", 'a forgotten flag taken for none');
   ok(forgot.limitsOf({}).ok === true && forgot.limitsOf({}).rate === null, 'RED: without the rule a forgotten flag opens with no ceiling and no end (the law above bites)');
-  ok(none.ok && none.rate === null && none.actUntil === null && /the ceiling: NONE \(as given\) — every press goes at once/.test(none.lines[0]) && /the end: NONE \(as given\) — the service acts until you close it; the quiet road runs as long$/.test(none.lines[1]) && none.lines.length === 2, 'neither given: no ceiling and no end, both SAID in the plan');
+  ok(none.ok && none.rate === null && none.actUntil === null && /the ceiling: NONE \(as given\) — every press goes at once/.test(none.lines[0]) && /the end: NONE \(as given\) — the service acts until you close it$/.test(none.lines[1]) && none.lines.length === 2, 'neither given: no ceiling and no end, both SAID in the plan');
   ok(lim.ok && JSON.stringify(lim.rate) === '{"n":5,"minutes":5}' && lim.actUntil === Date.parse(DL) + 7 * 86400000 && /at most 5 release\(s\) in 5 minute\(s\)/.test(lim.lines[0]) && /the end: 2026-12-16T17:00:30Z \(the deadline \+ 7 day\(s\)\)/.test(lim.lines[1]), 'the ceiling n/minutes and the end whole days after the deadline, said in the plan');
   ok(['0/5', '5/0', '1001/5', '5/1441', '5', 'x/y', ' 5/5'].every((c) => /--ceiling: <releases>\/<minutes>/.test(O.limitsOf({ ceiling: c, endDays: 'none' }).why || '')) && ['-1', '61', '1.5', 'x'].every((d) => /--end-days: whole days after the deadline, 0 to 60/.test(O.limitsOf({ ceiling: 'none', endDays: d, deadline: DL }).why || '')) && /no deadline to count from/.test(O.limitsOf({ ceiling: 'none', endDays: '7', deadline: null }).why || ''), 'out of their bounds, or an end with no deadline: refused by name');
+  // 主开发 r15049: an end that is not the page's own (the deadline + the pod model's days) is said before the second word — what the page
+  // tells a quiet pod, and when the service really stops; no other end reaches the pod
+  const endOf = (mod, d) => mod.limitsOf({ ceiling: 'none', endDays: d, deadline: DL }).lines.filter((l) => /OWN END/.test(l));
+  ok(JSON.stringify([endOf(O, '7'), endOf(O, '1'), endOf(O, '30'), endOf(O, 'none')]) === JSON.stringify([[], ['  NOT THE PAGE\'s OWN END: a quiet pod\'s page says it restarts by itself until 2026-12-16T17:00:30Z, and the pod is told no other end: from 2026-12-10T17:00:30Z the service refuses it, and its page says so only after its first refused call'], ['  NOT THE PAGE\'s OWN END: a quiet pod restarts by itself until 2026-12-16T17:00:30Z only, its page\'s own end: after it the service releases a person\'s press alone, until 2027-01-08T17:00:30Z'], ['  NOT THE PAGE\'s OWN END: a quiet pod restarts by itself until 2026-12-16T17:00:30Z only, its page\'s own end: after it the service releases a person\'s press alone, until you close it']]), 'r15049: seven days say nothing more; an earlier end, a later one and none are each said in one line — the page\'s own end and the service\'s', { d1: endOf(O, '1'), d30: endOf(O, '30'), none: endOf(O, 'none') });
+  const mute = mutant('    ...(own ? [`  NOT THE PAGE\'s OWN END: ${own}`] : []),\n', '', 'the page\'s own end not said');
+  ok(['1', '30', 'none'].every((d) => endOf(mute, d).length === 0), 'RED (the plan before it): an end the pod is never told is not said (the law above bites)');
+  // an end past the page's own: the window up to it is a person's alone, so the plan's end line does not say the quiet road is in it
+  const endLine = (mod, d) => mod.limitsOf({ ceiling: 'none', endDays: d, deadline: DL }).lines[1], quietIn = (mod) => ['1', '7', '8', '30'].map((d) => /the window in which the service releases, the quiet road included; past it/.test(endLine(mod, d)));
+  ok(quietIn(O).join() === 'true,true,false,false' && ['8', '30'].every((d) => /the window in which the service releases; past it the service releases nothing/.test(endLine(O, d))), 'the end\'s line says «the quiet road included» up to the page\'s own end, and not of a later one', ['1', '7', '8', '30'].map((d) => endLine(O, d).slice(0, 130)));
+  const always = mutant("${past ? '' : ', the quiet road included'}", ', the quiet road included', 'the quiet road said of any end');
+  ok(quietIn(always).join() === 'true,true,true,true', 'RED: said of any end, the same plan holds two sentences that contradict each other (the law above bites)');
   // r7873: the deadline by its date in the plan — a quiet pod updates by itself from it; a pod never quiet is never forced
   ok(lim.lines.length === 3 && /^  the deadline: 2026-12-09T17:00:30Z — from it \(or 48 hours after a pod first showed the notice, whichever is later\) a pod that stays quiet by its own rule updates by itself through the same release; a pod never quiet is never forced: the status says «overdue, never quiet»$/.test(lim.lines[2]) && /the window in which the service releases, the quiet road included; past it .* the rest is your hand/.test(lim.lines[1]), 'r7873: the plan says the deadline by its date and what follows it (the quiet road; never a forced restart), and the end as the window\'s');
   const K4 = require(path.join(ROOT, 'src/fleet-release-plan.js')), lr = O.rowsOf([fact('u-ada')], ID).rows;
@@ -263,12 +276,13 @@ console.log('§8 the names census (主开发 r7771): every name and key the runn
       ['the target\'s field', written.join(','), [fleetFields.includes(written[0]) ? written[0] : `not among ${fleetFields.join(',')}`], 'src/preset-layers.js FLEET_FIELDS (the product\'s reader)'],
       ['the flag file', O2.FLAG_PATH, [`${m1(/ENV HOME=(\S+)/, docker)}/${m1(/^APP="\$HOME\/([a-z0-9._-]+)"/m, entry)}/${m1(/integrations-wiring\.js'\)\.create\(\{\s*app, dataDir: path\.join\(__dirname, '([a-z]+)'\)/, server)}/${m1(/const FILE_NAME = '([a-z0-9.-]+)'/, engine)}`], 'the Dockerfile\'s HOME, the entrypoint\'s APP, server.js\'s data folder, the engine\'s FILE_NAME'],
       ['the users\' namespace (a default; its truth is on KIT_READS_FIRST)', O2.USERS_NS, [rightsDefault('NS')], 'check-rights.sh (the one other spelling)'],
+      ['the override Secret\'s suffix (who may read a pod\'s key)', `{{ $name }}${O2.OVERRIDE_SUFFIX}`, [...new Set([...chart.matchAll(/^ +name: (\{\{ \$name \}\}-preset-[a-z]+)$/gm)].map((x) => x[1]))], 'templates/main.yaml (the Secret and the volume that reads it)'],
       ['the presets\' mount in the pod (the acceptance kit\'s read)', AK.PRESETS_MOUNT, [m1(/mountPath: \{\{ \$presets\.mountPath \| default "([^"]+)" \}\}/, chart)], 'templates/main.yaml (the presets volume\'s mount, its default)'],
     ];
   };
   const rows = census(O, M), wrong = rows.filter(([, ours, theirs]) => !theirs.length || theirs.some((t) => t !== ours));
   for (const [name, ours, , where] of rows) console.log(`  pinned · ${name}: ${ours}  ⇐ ${where}`);
-  ok(rows.length === 28 && wrong.length === 0, `the census: ${rows.length} names and keys, each equal to its counterpart's own text`, wrong.map(([n, o, t]) => `${n}: ours ${o}, the tree ${t.join(' | ')}`));
+  ok(rows.length === 29 && wrong.length === 0, `the census: ${rows.length} names and keys, each equal to its counterpart's own text`, wrong.map(([n, o, t]) => `${n}: ours ${o}, the tree ${t.join(' | ')}`));
   const mNs = mutant("const USERS_NS = 'fleet-users', SERVICE_NS = 'rollout-system', ", "const USERS_NS = 'fleet-users', SERVICE_NS = 'release-system', ", 'a service namespace no manifest names');
   const mKey = mutant("const PRESETS_KEY = 'fleet';\n", `const PRESETS_KEY = '${['fleet', 'json'].join('.')}';\n`, 'the key no pod mounts (census)');
   const badNs = census(mNs, M).filter(([, o, t]) => t.some((x) => x !== o)).map(([n]) => n), badKey = census(mKey, M).filter(([, o, t]) => t.some((x) => x !== o)).map(([n]) => n);
@@ -278,13 +292,13 @@ console.log('§8 the names census (主开发 r7771): every name and key the runn
   const codeOf = (t) => t.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:\\])\/\/[^\n]*/g, '$1');
   const spellings = (texts) => {
     const out = {};
-    for (const v of [O.SERVICE_NS, O.USERS_NS, O.PRESETS_NAME, O.SERVICE, O.RECORD_MAP, O.CODE_MAP, O.POLICY, O.ROLE, M.BUILT_FOR, M.INSTANCE_LABEL, M.DEPLOYMENT_PREFIX, O.CONTAINER, O.PRESETS_KEY, K4.RECORD_KEY, O.FLAG_PATH]) {
+    for (const v of [O.SERVICE_NS, O.USERS_NS, O.PRESETS_NAME, O.SERVICE, O.RECORD_MAP, O.CODE_MAP, O.POLICY, O.ROLE, M.BUILT_FOR, M.INSTANCE_LABEL, M.DEPLOYMENT_PREFIX, O.CONTAINER, O.PRESETS_KEY, K4.RECORD_KEY, O.FLAG_PATH, O.OVERRIDE_SUFFIX]) {
       out[v] = Object.entries(texts).flatMap(([f, t]) => [...codeOf(t).matchAll(new RegExp(`(['"\`])${v.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&')}\\1`, 'g'))].map(() => path.basename(f))).sort().join(',');
     }
     return out;
   };
   const texts = Object.fromEntries(RUNNERS.map((f) => [f, read(f)])), sp = spellings(texts);
-  const ONE = { 'rollout-system': 'fleet-open-plan.js', 'fleet-users': 'fleet-open-plan.js', 'vibespace-cluster-presets': 'fleet-open-plan.js', releaser: 'fleet-open-plan.js,fleet-open-plan.js', 'release-record': 'fleet-open-plan.js', 'releaser-code': 'fleet-open-plan.js', 'fleet-release-only': 'fleet-open-plan.js', 'fleet-release': 'fleet-release-plan.js', 'vibespace-built-for': 'fleet-manifest.js,fleet-release-plan.js,fleet-stage-plan.js', 'app.kubernetes.io/instance': 'fleet-manifest.js', 'vibespace-': 'fleet-manifest.js', vibespace: 'fleet-open-plan.js', fleet: 'fleet-open-plan.js', 'record.json': 'fleet-release-plan.js', [O.FLAG_PATH]: 'fleet-open-plan.js' };
+  const ONE = { 'rollout-system': 'fleet-open-plan.js', 'fleet-users': 'fleet-open-plan.js', 'vibespace-cluster-presets': 'fleet-open-plan.js', releaser: 'fleet-open-plan.js,fleet-open-plan.js', 'release-record': 'fleet-open-plan.js', 'releaser-code': 'fleet-open-plan.js', 'fleet-release-only': 'fleet-open-plan.js', 'fleet-release': 'fleet-release-plan.js', 'vibespace-built-for': 'fleet-manifest.js,fleet-release-plan.js,fleet-stage-plan.js', 'app.kubernetes.io/instance': 'fleet-manifest.js', 'vibespace-': 'fleet-manifest.js', vibespace: 'fleet-open-plan.js', fleet: 'fleet-open-plan.js', 'record.json': 'fleet-release-plan.js', [O.FLAG_PATH]: 'fleet-open-plan.js', [O.OVERRIDE_SUFFIX]: 'fleet-stage-plan.js' };
   ok(JSON.stringify(sp) === JSON.stringify(ONE), 'no runner spells a pinned name itself: each is quoted at its one definition (the service\'s own plan and the stage plan keep their own built-for, each pinned above)', Object.entries(sp).filter(([k, v]) => ONE[k] !== v));
   const stray = spellings({ ...texts, 'deploy/fleet-release/facts.mjs': texts['deploy/fleet-release/facts.mjs'].replace("['get', 'configmap', O.RECORD_MAP,", "['get', 'configmap', 'release-record',") });
   ok(stray['release-record'] === 'facts.mjs,fleet-open-plan.js', 'RED: a runner that spells the record\'s name itself again is seen (the law above bites)', stray['release-record']);
@@ -423,6 +437,182 @@ console.log('§9 the acceptance kit\'s judgments (主开发 r7760 (2)): words ke
   const line = (re) => sum.find((l) => re.test(l)) || '';
   ok(sec.includes('| a / b | differs | c / d |') && AK.countsIn(text).length === 2 && /^INCOMPLETE — 5 step\(s\) with no section \(stage, open, proofs, token-proofs, close\)/.test(sum[0]) && sum.includes('  NO SECTION · close: never run, or interrupted before its section') && !!line(/^rows: 5 — 1 as expected or as the tree says · 1 differ · 3 measured$/) && !!line(/DIFFERS · a \/ b: c \/ d/) && !!line(/3 command\(s\), 0 second word\(s\), 42 line\(s\) to read, 1 question\(s\), 1 press\(es\) — 5.4 min at the stated rates/) && !!line(/what cannot be taken off the owner: /), 'the report: a table a step (a pipe in the words cut), its attention counts read back by the kit\'s own comment only; the summary counts the rows, names each that differs, and the attention at the STATED rates');
   ok(AK.digestOf('…\nthe plan\'s digest: 0123456789abcdef (--yes …)\n') === '0123456789abcdef' && AK.digestOf('no digest') === null, 'the second word\'s digest read from the wrapped command\'s own line');
+}
+
+console.log('§10 who else holds the rights the road rests on (B-079b step two, unit 1; 主开发 r15049; the design memo\'s rows 3, 4 and 7)');
+{
+  const AK = require(path.join(ROOT, 'src/fleet-accept-plan.js')), rbac = 'rbac.authorization.k8s.io';
+  const list = (items, meta = {}) => ({ ok: true, stdout: JSON.stringify({ kind: 'List', metadata: meta, items }), stderr: '' }), R = (verbs, apiGroups, resources, resourceNames) => ({ verbs, apiGroups, resources, ...(resourceNames ? { resourceNames } : {}) });
+  const role = (name, ...rules) => ({ metadata: { name }, rules }), bound = (roleName, subject, kind = 'ClusterRole') => ({ metadata: { name: `b-${roleName}` }, roleRef: { kind, name: roleName }, subjects: [subject] });
+  const G = (name) => ({ kind: 'Group', name }), U = (name) => ({ kind: 'User', name }), SA = (ns, name) => ({ kind: 'ServiceAccount', namespace: ns, name });
+  /** the answers of one made-up cluster: cluster roles and bindings, and the roles and bindings of the service's (s) and the workspaces' (w) namespaces */
+  const answers = ({ cr = [], crb = [], sr = [], srb = [], wr = [], wrb = [] } = {}) => ({ clusterroles: list(cr), clusterrolebindings: list(crb), [`namespace ${SVC}`]: { ok: true, stdout: `namespace/${SVC}\n` }, [`roles ${SVC}`]: list(sr), [`rolebindings ${SVC}`]: list(srb), [`namespace ${NS}`]: { ok: true, stdout: `namespace/${NS}\n` }, [`roles ${NS}`]: list(wr), [`rolebindings ${NS}`]: list(wrb) });
+  const WHERE = { ns: NS, serviceNs: SVC, presetsName: O.PRESETS_NAME }, judge = (w, mod = O) => mod.holdersOf(answers(w), WHERE);
+  const roadsOf = (h, who) => ((h.holders.find((x) => `${x.kind} ${x.name}` === who) || { roads: [] }).roads).map((i) => O.HOLDER_ROADS[i].what), names = (h) => h.holders.map((x) => `${x.kind} ${x.name}`);
+  const ROADS = O.HOLDER_ROADS.map((r) => r.what);
+  // wildcards
+  const ALL = { cr: [role('all', R(['*'], ['*'], ['*']))], crb: [bound('all', G('made-up-admins'))] };
+  ok(roadsOf(judge(ALL), 'Group made-up-admins').join() === ROADS.join() && judge(ALL).unread.length === 0, 'a cluster-wide role of wildcards bound to a GROUP is a holder by every road', roadsOf(judge(ALL), 'Group made-up-admins'));
+  const literal = mutant("  const has = (list, x) => Array.isArray(list) && (list.includes('*') || list.includes(x));", '  const has = (list, x) => Array.isArray(list) && list.includes(x);', 'only literal words matched');
+  ok(judge(ALL, literal).holders.length === 0, 'RED: a judge that matches literal verbs only misses the group that may do everything (the law above bites)');
+  // the binding's scope
+  const FENCE = R(['update'], ['admissionregistration.k8s.io'], ['validatingadmissionpolicies']), DEPLOYS = R(['patch'], ['apps'], ['deployments']);
+  const SCOPED = { cr: [role('both', FENCE, DEPLOYS)], srb: [bound('both', U('made-up-one'))] };
+  ok(roadsOf(judge(SCOPED), 'User made-up-one').join() === 'run a workload in its namespace,change its Deployment' && roadsOf(judge({ cr: SCOPED.cr, crb: SCOPED.srb }), 'User made-up-one').includes('edit or delete the fence'), 'a cluster role bound in ONE namespace counts there — the service\'s — and never for the cluster-scoped fence; the same role bound cluster-wide does', roadsOf(judge(SCOPED), 'User made-up-one'));
+  const flat = mutant('grants.some((g) => (g.ns === null || g.ns === ns) && ruleAllows(', 'grants.some((g) => ruleAllows(', 'the scope of a binding ignored');
+  ok(roadsOf(judge(SCOPED, flat), 'User made-up-one').includes('edit or delete the fence'), 'RED: a judge that ignores the binding\'s scope names a false holder of the fence (the law above bites)');
+  // the names of a rule
+  const N_ = (n, verbs = ['update']) => ({ cr: [role('n', R(verbs, ['admissionregistration.k8s.io'], ['validatingadmissionpolicies'], [n]))], crb: [bound('n', U('made-up-one'))] });
+  ok(judge(N_('another-policy')).holders.length === 0 && names(judge(N_(O.POLICY))).join() === 'User made-up-one', 'a rule narrowed to another object\'s name is no holder; narrowed to the fence\'s own it is');
+  const anyN = mutant("  return names.some((n) => n !== '' && name(n));", '  return true;', 'the names of a rule ignored');
+  ok(judge(N_('another-policy'), anyN).holders.length === 1, 'RED: a judge that ignores a rule\'s names counts who may edit another policy (the law above bites)');
+  const RIDE = { cr: [role('c', R(['create'], [''], ['pods'], ['releaser-x']))], srb: [bound('c', U('made-up-one'))] };
+  ok(judge(RIDE).holders.length === 0 && judge(N_(O.POLICY, ['deletecollection'])).holders.length === 0, 'no name rides a top-level create or a deletecollection (the platform\'s own words): a rule with names allows neither');
+  const ride = mutant('  if (nameless) return false;   // no other name rides these two\n', '', 'a name ridden by a create');
+  ok(judge(RIDE, ride).holders.length === 1 && judge(N_(O.POLICY, ['deletecollection']), ride).holders.length === 1, 'RED: without that rule a named create reads as a right the platform refuses (the law above bites)');
+  // the empty name: a request that names no object carries it, so a rule of [""] opens a list, a watch, a create and a deletecollection
+  const EMPTY = (verb, at = 'crb') => ({ cr: [role('e', R([verb], ['admissionregistration.k8s.io'], ['validatingadmissionpolicies'], ['']), R([verb], [''], ['secrets', 'pods'], ['']))], [at]: [bound('e', U('made-up-one'))] });
+  const emptyOf = (mod) => ['deletecollection', 'list', 'watch', 'create', 'get', 'update', 'delete'].map((v) => `${v} ${judge(EMPTY(v), mod).holders.length}`).join();
+  ok(emptyOf(O) === 'deletecollection 1,list 1,watch 1,create 1,get 0,update 0,delete 0', 'a rule of the EMPTY name allows what names no object (deletecollection, list, watch, a top-level create), and never a verb that names one', emptyOf(O));
+  const noEmpty = mutant("  if (names.includes('') && (nameless || act === 'list' || act === 'watch')) return true;   // a request that names no object carries the empty name\n", '', 'the empty name taken for no name at all');
+  ok(judge(EMPTY('deletecollection'), noEmpty).holders.length === 0, 'RED: without that rule a role that may delete every fence at once is nobody (the law above bites)');
+  // one minimal grant a road: exactly that road (a node's door is two: the service's pod and the people's), and every road has its row here
+  const AUTHN = 'authentication.k8s.io', ADM = 'admissionregistration.k8s.io', PERSON_ = 'impersonate any person or the administrators\' group', NODE_ = 'reach any pod through its node,reach them through their node';
+  const MIN = [
+    ['edit or delete the fence', 'crb', R(['delete'], [ADM], ['validatingadmissionpolicybindings'], [`${O.POLICY}-${NS}`])],
+    ['impersonate it', 'srb', R(['impersonate'], [''], ['serviceaccounts'], [O.ACCOUNT])],
+    ['impersonate it', 'crb', [R(['impersonate:serviceaccount'], [AUTHN], ['serviceaccounts'], [O.ACCOUNT]), R(['impersonate-on:serviceaccount:patch'], ['apps'], ['deployments'])]],
+    ['make a token of its account', 'srb', R(['create'], [''], ['serviceaccounts/token'], [O.ACCOUNT])],
+    ['run a workload in its namespace', 'srb', R(['create'], ['batch'], ['cronjobs'])],
+    ['run a command in its pod', 'srb', R(['get'], [''], ['pods/exec'], ['releaser-7f9-x'])],
+    [NODE_, 'crb', R(['get'], [''], ['nodes/proxy'])],
+    ['make a token Secret in its namespace and read it', 'srb', R(['create', 'get'], [''], ['secrets'])],
+    ['change its Deployment', 'srb', R(['delete'], ['apps'], ['deployments'], [O.SERVICE])],
+    ['change its Deployment', 'srb', R(['patch'], ['apps'], ['deployments/scale'], [O.SERVICE])],
+    ['change its record or its code', 'srb', R(['patch'], [''], ['configmaps'], [O.CODE_MAP])],
+    ['change its access rule', 'wrb', R(['update'], [rbac], ['rolebindings'], [O.ROLE])],
+    ['widen a role (escalate)', 'srb', R(['escalate', 'patch'], [rbac], ['roles'])],
+    ['widen a role (escalate)', 'srb', R(['escalate', 'create', 'delete'], [rbac], ['roles'])],
+    ['bind a role it does not hold (bind)', 'wrb', R(['bind', 'create'], [rbac], ['clusterroles', 'rolebindings'])],
+    [PERSON_, 'crb', R(['impersonate'], [''], ['users'])],
+    [PERSON_, 'crb', R(['impersonate'], [''], ['groups'], ['system:masters'])],
+    [PERSON_, 'crb', [R(['impersonate:user-info'], [AUTHN], ['users']), R(['impersonate-on:user-info:delete'], [ADM], ['validatingadmissionpolicies'])]],
+    [PERSON_, 'crb', [R(['impersonate:user-info'], [AUTHN], ['groups'], ['system:masters']), R(['impersonate-on:user-info:create'], [rbac], ['clusterrolebindings'])]],
+    ['read the Secrets that hold the pods\' keys', 'wrb', R(['get'], [''], ['secrets'], [`vibespace-ada${O.OVERRIDE_SUFFIX}`])],
+    ['read the Secrets that hold the pods\' keys', 'wrb', R(['watch'], [''], ['secrets'], [`${['sh', 'helm', 'release', 'v1'].join('.')}.u-ada.v3`])],
+    ['read the Secrets that hold the pods\' keys', 'wrb', R(['list'], [''], ['secrets'], [''])],
+    ['reach them through a workload or a pod there', 'wrb', R(['create'], [''], ['pods/exec'])],
+    ['write the presets Secrets', 'wrb', R(['update'], [''], ['secrets'], [O.PRESETS_NAME])],
+  ];
+  const one = (at, rules, mod) => judge({ cr: [role('m', ...[].concat(rules))], [at]: [bound('m', U('made-up-one'))] }, mod), got = MIN.map(([what, at, rule]) => [what, roadsOf(one(at, rule), 'User made-up-one').join()]), row = (what, nth = 0) => MIN.filter(([w]) => w === what)[nth];
+  ok(got.every(([what, r]) => r === what) && ROADS.every((r) => MIN.some(([what]) => what.split(',').includes(r))), `one minimal grant a road — ${ROADS.length} roads, ${MIN.length} grants, each found by exactly its own road; every road of the table has its row here`, got.filter(([what, r]) => r !== what));
+  const elsewhere = [...new Set(MIN.filter(([, at]) => at !== 'crb').filter(([what, at, rule]) => roadsOf(one(at === 'srb' ? 'wrb' : 'srb', rule), 'User made-up-one').includes(what)).map(([what]) => what))];
+  ok(elsewhere.join() === 'widen a role (escalate),bind a role it does not hold (bind)', 'the same rule bound in the OTHER namespace is not that road — but for widening and binding a role, which count in both', elsewhere);
+  // a road not asked is a holder nobody is told of: each such copy misses its row
+  const missed = (r, mod) => roadsOf(one(r[1], r[2], mod), 'User made-up-one').join() !== r[0];
+  const MISS = [
+    ['the keys\' readers', row('read the Secrets that hold the pods\' keys'), mutant("(v) => can(v, '', 'secrets', c.ns, (n) => n.endsWith(OVERRIDE_SUFFIX) || n.startsWith(STORED_PREFIX))) },", '() => false) },', 'the keys\' readers not asked')],
+    ['the presets\' writers', row('write the presets Secrets'), mutant("(v) => can(v, '', 'secrets', c.ns, (n) => n === c.presetsName || n.endsWith(OVERRIDE_SUFFIX))) },", '() => false) },', 'the presets\' writers not asked')],
+    ['a node\'s door to the pods\' keys', row(NODE_), mutant("  { group: 'E', what: 'reach them through their node', holds: throughNode },\n", '', 'the node\'s door not counted for the keys')],
+    ['a scheduled job under the service\'s account', row('run a workload in its namespace'), mutant("const WORKLOADS = Object.freeze([['', 'pods'], ['', 'replicationcontrollers'], ['apps', 'deployments'], ['apps', 'replicasets'], ['apps', 'statefulsets'], ['apps', 'daemonsets'], ['batch', 'jobs', ['create']], ['batch', 'cronjobs']]);", "const WORKLOADS = Object.freeze([['', 'pods']]);", 'only a bare pod counted as a workload')],
+    ['the service\'s scale', row('change its Deployment', 1), mutant(" || anyVerb(['update', 'patch'], (v) => can(v, 'apps', 'deployments/scale', c.serviceNs, named(SERVICE)))", '', 'the scale of the service not asked')],
+    ['the administrators\' group impersonated', row(PERSON_, 1), mutant(" || can(verb, group, 'groups', null, named(MASTERS));", ';', 'a group impersonated not asked')],
+    ['any person, by the constrained verbs', row(PERSON_, 2), mutant(" || (anyone(can, 'impersonate:user-info', AUTHN) && HOLDER_ROADS.some((r) => r.holds !== becomesAnyone && r.holds(asAnyone(can), c)));", ';', 'the constrained verbs not asked')],
+  ];
+  const seenStill = MISS.filter(([, r, mod]) => !missed(r, mod)).map(([w]) => w);
+  ok(MISS.every(([, r]) => !missed(r, O)) && seenStill.length === 0, `RED (the memo's row 7 among them): ${MISS.length} copies that do not ask one road each miss its holder (the laws above bite)`, seenStill);
+  // nobody: a grant that opens no road is not named — a list of false holders is not read
+  const NONE = [
+    ['whom, and nothing allowed as the service', 'crb', R(['impersonate:serviceaccount'], [AUTHN], ['serviceaccounts'], [O.ACCOUNT]), mutant(" && can('impersonate-on:serviceaccount:patch', 'apps', 'deployments', c.ns)", '', 'the second permission not asked (the service)')],
+    ['any person, and only an act that is no road', 'crb', [R(['impersonate:user-info'], [AUTHN], ['users']), R(['impersonate-on:user-info:list'], [''], ['pods'])], mutant(" && HOLDER_ROADS.some((r) => r.holds !== becomesAnyone && r.holds(asAnyone(can), c))", '', 'the second permission not asked (a person)')],
+    ['any person, a create narrowed to a name', 'crb', [R(['impersonate:user-info'], [AUTHN], ['users']), R(['impersonate-on:user-info:create'], [rbac], ['clusterrolebindings'], ['made-up'])], mutant("act = verb.slice(verb.lastIndexOf(':') + 1);", 'act = verb;', 'a constrained create said to name an object')],
+    ['a standing job written over', 'srb', R(['update', 'patch'], ['batch'], ['jobs']), mutant("['batch', 'jobs', ['create']]", "['batch', 'jobs']", 'a standing job counted as a workload')],
+    ['a new role, bound to nobody', 'srb', R(['escalate', 'create'], [rbac], ['roles']), mutant("(can('create', RBAC, r, ns) && can('delete', RBAC, r, ns));", "can('create', RBAC, r, ns);", 'a new role taken for a widened one')],
+    ['a namespace\'s role in a cluster-wide binding', 'crb', R(['bind', 'create'], [rbac], ['roles', 'clusterrolebindings']), mutant("(ns === null ? ['clusterroles'] : ['clusterroles', 'roles'])", "['clusterroles', 'roles']", 'a namespace role bound cluster-wide')],
+  ];
+  const wrongly = NONE.filter(([, at, rules]) => one(at, rules).holders.length).map(([w]) => w), notRed = NONE.filter(([, at, rules, mod]) => one(at, rules, mod).holders.length !== 1).map(([w]) => w);
+  ok(wrongly.length === 0, `a grant that opens no road names nobody (${NONE.length} of them: half a constrained impersonation, a standing job, a role nobody is bound to)`, wrongly);
+  ok(notRed.length === 0, 'RED: a copy without each of those rules names a holder who is none (the laws above bite)', notRed);
+  // everybody, the platform's own, the service itself
+  const EXEC = role('x', R(['create'], [''], ['pods/exec'])), ADMIN = role('cluster-admin', R(['*'], ['*'], ['*'])), POD = R(['create'], [''], ['pods']), apart = (h) => O.holdersLines(h).find((l) => /counted apart, the platform's own, each/.test(l)) || '';
+  const OWN = { cr: [EXEC, ADMIN, role('system:controller:made-up', POD), role('system:made-up-agent', POD)], srb: [bound('x', G('system:serviceaccounts'))], crb: [bound('cluster-admin', G('system:masters')), bound('system:controller:made-up', SA('kube-system', 'made-up')), bound('system:made-up-agent', U('system:made-up-agent')), bound('cluster-admin', SA('kube-system', 'made-up-add-on'))] };
+  const EV = judge(OWN);
+  ok(names(EV).join() === 'Group system:serviceaccounts,ServiceAccount kube-system/made-up-add-on' && apart(EV) === '  counted apart, the platform\'s own, each bound by its own role: Group system:masters (ABCDE), ServiceAccount kube-system/made-up (BE), User system:made-up-agent (BE)', 'the platform\'s own — its administrators\' group, a controller, an account, each bound by its OWN role — is counted apart, by name, with the groups of roads it holds; a group that means EVERY service account, and another account of its namespace, are holders', { holders: names(EV), apart: apart(EV) });
+  // a name that starts alike is not enough: the nodes, a joining machine's groups and user, a provider's word for everybody, a made-up one
+  const ALIKE = [G('system:nodes'), G('system:bootstrappers'), G('system:bootstrappers:kubeadm:default-node-token'), G('system:authenticated:oauth'), G('system:made-up'), U('system:bootstrap:abcdef'), U('system:masters'), U('system:anonymous')];
+  const alike = (mod) => { const h = judge({ cr: [ADMIN], crb: ALIKE.map((s) => bound('cluster-admin', s)) }, mod); return { holders: h.holders.length, apart: h.platform.length }; };
+  ok(JSON.stringify(alike(O)) === JSON.stringify({ holders: ALIKE.length, apart: 0 }), `a «system:» name bound by a role that is not its own is a holder like any other (${ALIKE.length} of them: the nodes, a joining machine's, a provider's word for everybody, a made-up one)`, alike(O));
+  const byName = mutant("return w.name === MASTERS ? w.kind === 'Group' && role === 'cluster-admin' : w.name.startsWith('system:') && role === w.name;", "return w.name.startsWith('system:');", 'the platform told by its name alone');
+  ok(alike(byName).holders === 1 && alike(byName).apart === ALIKE.length - 1, 'RED: a judge that takes a «system:» name for the platform\'s own whatever role it is bound by hides a joining machine given everything (the law above bites)', alike(byName));
+  const EVERY = { cr: [role('system:authenticated', EXEC.rules[0])], srb: [bound('system:authenticated', G('system:authenticated'))] }, own = mutant('  if (EVERYBODY_RE.test(w.name)) return false;\n', '', 'everybody taken for the platform');
+  ok(names(judge(EVERY)).join() === 'Group system:authenticated' && !names(judge(EVERY, own)).length, 'RED: a group that means EVERYBODY is a holder even by a role of its own name; a judge without that rule hides a right given to everybody (the law above bites)');
+  // what ANOTHER binding adds to the platform's own is a hand's: a holder by the added road alone; one that adds nothing names nobody
+  const MORE = judge({ ...OWN, srb: [bound('x', U('system:made-up-agent')), bound('x', G('system:masters'))] });
+  ok(roadsOf(MORE, 'User system:made-up-agent').join() === 'run a command in its pod' && !names(MORE).includes('Group system:masters') && /User system:made-up-agent \(BE\)$/.test(apart(MORE)), 'a road that another binding adds to the platform\'s own account makes it a holder, by that road alone; a binding that adds nothing to its administrators names nobody', { holders: MORE.holders, apart: apart(MORE) });
+  const GREW = { ...OWN, cr: [EXEC, ADMIN, OWN.cr[2], role('system:made-up-agent', POD, R(['update'], ['admissionregistration.k8s.io'], ['validatingadmissionpolicies']))] };
+  const mute = mutant(' (${lettersOf(x)})`', '`', 'the platform\'s roads not said'), linesBy = (mod, w) => JSON.stringify(mod.holdersLines(judge(w, mod)));
+  ok(linesBy(O, OWN) !== linesBy(O, GREW) && linesBy(mute, OWN) === linesBy(mute, GREW), 'a road that opens for the platform\'s own account changes the lines (and the plan\'s digest); RED: named without its groups, the change is not seen');
+  const PART = judge({ cr: [role('w', R(['create'], [''], ['secrets'])), role('r', R(['get'], [''], ['secrets']))], srb: [bound('w', SA('ci', 'made-up-bot')), bound('r', G('system:serviceaccounts:ci'))] });
+  ok(names(PART).join() === 'ServiceAccount ci/made-up-bot' && roadsOf(PART, 'ServiceAccount ci/made-up-bot').join() === 'make a token Secret in its namespace and read it', 'half a road by its own rule, half by a group it is in as every account of its namespace: a holder; what the group alone may do is said at the group', PART.holders);
+  const SELF = { cr: [EXEC], srb: [bound('x', SA(SVC, O.ACCOUNT)), bound('x', U(`system:serviceaccount:${SVC}:${O.ACCOUNT}`)), bound('x', SA('ci', 'made-up-bot')), bound('x', U('system:serviceaccount:ci:made-up-bot'))] };
+  ok(names(judge(SELF)).join() === 'ServiceAccount ci/made-up-bot', 'the service itself is not «who else», in either spelling; an account bound as a user by its long name is the same account, once', names(judge(SELF)));
+  const selfIn = mutant('      if (w.sa && w.sa.ns === serviceNs && w.sa.name === ACCOUNT) continue;', '      ', 'the service counted as somebody else');
+  ok(names(judge(SELF, selfIn)).includes(`ServiceAccount ${SVC}/${O.ACCOUNT}`), 'RED: a judge that does not leave the service out names it as who else may act as it (the law above bites)');
+  ok(judge({ crb: [bound('a-role-that-is-gone', U('made-up-one'))] }).holders.length === 0, 'a binding whose role does not stand grants nothing');
+  // not read is never zero
+  const RD = O.holderReads(WHERE), said = (r) => O.holderAnswer({ key: 'clusterroles' }, r).why, PERSON = 'made-up-person';
+  ok(RD.length === 8 && RD.every((q) => q.argv[0] === 'get' && !q.argv.some((x) => /secret/i.test(x))) && RD.filter((q) => /^namespace /.test(q.key)).length === 2 && O.holderReads({ ns: NS, serviceNs: NS }).length === 5 && /two namespaces/.test(threw(() => O.holderReads({ ns: 'a b', serviceNs: SVC })) || ''), 'eight fixed reads, every one a get, none of a Secret; each namespace asked for itself (a mistyped one would list nobody); one namespace for both is read once', RD.map((q) => q.argv.join(' ')));
+  const WHYS = [said(undefined), said({ interrupted: 'SIGINT' }), said({ timedOut: true }), said({ ok: false, stderr: `Error from server (Forbidden): clusterroles is forbidden: User "${PERSON}" cannot list` }), said({ ok: false, stderr: 'Error from server (NotFound): not found' }), said({ ok: false, stderr: 'Unable to connect' }), said({ ok: true, stdout: 'x' }), said({ ok: true, stdout: '{"items":[{}]}' }), said(list([], { continue: 'more' })), said({ ok: false, stderr: 'exec: "a-login-helper": executable file not found in $PATH' }), said({ ...list([ADMIN]), ok: false, stderr: 'unexpected EOF' })];
+  ok(WHYS.join() === 'not asked,stopped,no answer in time,refused,not found,failed,not in its form,not in its form,cut short,failed,failed', 'each list not read by its own closed word — never the server\'s words, which can name a person; a login helper that is not there is no list «not found», and a list that came with a failure is not read', WHYS);
+  const anyFound = mutant("/\\(NotFound\\)|doesn't have a resource type/.test(err)", '/not ?found/i.test(err)', 'any «not found» taken for the server\'s');
+  ok(anyFound.holderAnswer({ key: 'clusterroles' }, { ok: false, stderr: 'exec: "a-login-helper": executable file not found in $PATH' }).why === 'not found', 'RED: a judge of loose words says the cluster has no such list when the login helper is what is missing (the law above bites)');
+  // an item not in its form is not read: a binding that names no role, a role whose rules are no list; an aggregated role with none yet is
+  const FORM = { ...answers(ALL), clusterrolebindings: list([{ metadata: { name: 'b' }, subjects: [G('made-up-admins')] }]), [`roles ${NS}`]: list([{ metadata: { name: 'r' }, rules: 'all' }]) }, unreadOf = (a, mod = O) => mod.holdersOf(a, WHERE).unread.map((u) => `${u.list} (${u.why})`).join();
+  ok(unreadOf(FORM) === `the cluster role bindings (not in its form),the roles of ${NS} (not in its form)` && unreadOf(answers({ cr: [{ metadata: { name: 'aggregated' }, rules: null }] })) === '', 'a binding that names no role, or a role whose rules are no list: that list is NOT READ; a role with no rules yet is in its form', unreadOf(FORM));
+  const loose = mutant('!doc.items.every(formOf(read.key))', "!doc.items.every((x) => x && x.metadata && typeof x.metadata.name === 'string')", 'an item judged by its name alone');
+  ok(unreadOf(FORM, loose) === '', 'RED: a judge of names alone reads such a binding as nobody, and says nothing (the law above bites)');
+  // every binding BEFORE any role: a role made and bound at ANY moment between the reads is never a binding of a role nobody saw
+  const race = (mod) => { const silent = []; for (let k = 0; k <= 8; k++) { const old = answers(), now = answers(ALL), a = {}; mod.holderReads(WHERE).forEach((q, i) => { a[q.key] = (i < k ? old : now)[q.key]; }); if (/made-up-admins/.test(a.clusterrolebindings.stdout) && mod.holdersOf(a, WHERE).holders.length === 0) silent.push(k); } return silent.join(); };
+  ok(race(O) === '', 'a role made and bound between two of the reads: whoever is seen bound is judged by the role, at each of the nine moments', race(O));
+  const rolesFirst = mutant("argv: ['get', `roles.${RBAC}`, '-n', n, '-o', 'json'] }))];", "argv: ['get', `roles.${RBAC}`, '-n', n, '-o', 'json'] }))].reverse();", 'the roles read before the bindings');
+  ok(race(rolesFirst) !== '', 'RED: with the roles read first, a binding made between the reads names a role nobody saw and its holder is nobody (the law above bites)', race(rolesFirst));
+  const REF = { ...answers(ALL), clusterrolebindings: { ok: false, stderr: `Error from server (Forbidden): User "${PERSON}" cannot list` } }, ref = O.holdersOf(REF, WHERE), rl = O.holdersLines(ref), rr = AK.holdersRow(ref);
+  ok(ref.holders.length === 0 && /: NOT READ — at least 0 holder\(s\)$/.test(rl[0]) && /^ {2}NOT READ: the cluster role bindings \(refused\) — the true number is not known/.test(rl[1]) && /^ {2}at least: A may undo the fence: 0 · /.test(rl[2]) && rr.verdict === AK.NOT_READ && !AK.passed(rr.verdict) && !rr.stop && /^1 list\(s\) not read, at least 0 holder\(s\): the cluster role bindings \(refused\)$/.test(rr.words) && !JSON.stringify([rl, rr]).includes(PERSON), 'a list refused is NOT READ by its name, on the terminal and in the kit\'s row, which does not pass and is no STOP — never zero holders: every count says «at least»', { rl: rl.slice(0, 3), rr });
+  const bare = mutant("${h.unread.length ? 'at least: ' : ''}${groups", '${groups', 'a bare count beside a list not read');
+  ok(/^ {2}A may undo the fence: 0 · /.test(bare.holdersLines(bare.holdersOf(REF, WHERE))[2]), 'RED: without the word the line under NOT READ says «A may undo the fence: 0» (the law above bites)');
+  const NONE8 = O.holdersOf({}, { ns: 'n'.repeat(63), serviceNs: 's'.repeat(63) }), row8 = AK.holdersRow(NONE8);
+  ok(NONE8.unread.length === 8 && /^8 list\(s\) not read, at least 0 holder\(s\): /.test(row8.words) && NONE8.unread.every((u) => row8.words.includes(`${u.list} (${u.why})`)), 'the kit\'s row names all eight lists whole when none was read, the longest names a namespace may have', row8.words.length);
+  const empty = mutant("  if (!r.ok) return { ok: false, why: /forbidden|unauthorized/i.test(err) ? 'refused' : /\\(NotFound\\)|doesn't have a resource type/.test(err) ? 'not found' : 'failed' };", '  if (!r.ok) return { ok: true, items: [] };', 'a failed read taken for an empty list');
+  ok(empty.holdersOf(REF, WHERE).unread.length === 0 && AK.passed(AK.holdersRow(empty.holdersOf(REF, WHERE)).verdict), 'RED: a copy that takes a failed read for an empty list says nobody holds them, and passes (the law above bites)');
+  // the fixed order, and the words
+  const TWO = { cr: [role('all', R(['*'], ['*'], ['*'])), ADMIN, EXEC], crb: [bound('all', G('made-up-admins')), bound('cluster-admin', G('system:masters')), bound('x', U('made-up-one'))] }, TURN = { cr: [...TWO.cr].reverse(), crb: [...TWO.crb].reverse() };
+  const lines = O.holdersLines(judge(TWO));
+  ok(JSON.stringify(lines) === JSON.stringify(O.holdersLines(judge(TURN))) && /: 2 holder\(s\)$/.test(lines[0]) && lines.some((l) => l === '  Group made-up-admins: every one of them, A to E') && lines.some((l) => l === '  User made-up-one: B run a command in its pod · E reach them through a workload or a pod there') && lines.some((l) => l === '  counted apart, the platform\'s own, each bound by its own role: Group system:masters (ABCDE)') && lines[lines.length - 1] === `  ${O.HOLDERS_NOT_SEEN}`, 'the lines come in ONE order whatever order the cluster lists (the plan\'s digest rests on it): the holders by name with their roads, the platform\'s own apart, and what this read cannot see', lines);
+  const unsorted = mutant('holders: inOrder(holders)', 'holders', 'the holders in the order they came');
+  ok(JSON.stringify(unsorted.holdersLines(judge(TWO, unsorted))) !== JSON.stringify(unsorted.holdersLines(judge(TURN, unsorted))), 'RED: the cluster\'s own order changes the plan of an unchanged cluster (the law above bites)');
+  // a name is any text: ONE printable, bounded word, and no two names the same word (the second word is given on these lines)
+  const wordOf = (name, mod = O) => (/^ {2}Group ([\s\S]*): every one of them, A to E$/.exec(mod.holdersLines(judge({ cr: ALL.cr, crb: [bound('all', G(name))] }, mod))[2]) || [])[1];
+  const LONG = 'c'.repeat(300), odd = wordOf(`a\nb\u001b[31m${LONG}`), NAMES = ['made-up-admins', 'made up admins', 'made,up,admins', 'made\tup', 'made\u200bup', 'made\ufe0fup', 'madeup', 'm\u00e4deup', 'm\u0430deup', 'ma"deup', 'ma\\deup', 'ma\\u{22}deup', '\u7ba1\u7406\u8005', '\u7ba1\u7406\u54e1', `${LONG}1`, `${LONG}2`, '', ' ', '\ud800'], words = NAMES.map((n) => wordOf(n));
+  ok(/^"a\\u\{a\}b\\u\{1b\}\[31mc+"… \(308 characters, digest [0-9a-f]{16}\)$/.test(odd) && odd.length < 300 && words[0] === 'made-up-admins' && words[1] === '"made up admins"' && words[4] === '"made\\u{200b}up"' && words[12] === '"\u7ba1\u7406\u8005"' && words.every((w) => w && !/[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u2028-\u202e\ufe0f\ud800]/.test(w)) && new Set(words).size === NAMES.length, 'a name is any text: a plain one stands bare, any other in quotes with its own letters, what is not drawn by its number, a long one cut with its length and digest — and no two names are the same word', { odd, words });
+  const marks = mutant('`\\\\u{${ch.codePointAt(0).toString(16)}}`', "'?'", 'every other character one mark'), short = mutant('  return cut ? `${word}… (${t.length} characters, digest ${M.digestOf(JSON.stringify(t))})` : word;', '  return cut ? `${word}…` : word;', 'a long name cut in silence');
+  ok(wordOf('made\tup', marks) === wordOf('made\u200bup', marks) && wordOf(`${LONG}1`, short) === wordOf(`${LONG}2`, short), 'RED: with one mark for every such character, or a cut that says nothing, two names are one word, and one put in the other\'s place does not change the plan (the law above bites)');
+  // the kit's row: counts and kinds, no name
+  const kr = AK.holdersRow(judge(TWO));
+  ok(kr.verdict === 'informing (2 holder(s))' && AK.passed(kr.verdict) && !kr.stop && /^A may undo the fence: 1 · B may act as the service: 2 · .* · by kind: 1 Group, 1 User · the platform's own, counted apart: 1$/.test(kr.words) && !/made-up|masters/.test(JSON.stringify(kr)), 'the kit\'s row informs and passes: counts and kinds only — no name goes into the report that is handed back', kr);
+  const MC3 = mutantCopies('fleet-accept-holders', ROOT), ASRC = fs.readFileSync(path.join(ROOT, 'src/fleet-accept-plan.js'), 'utf8'), amut = (from, to, name) => MC3.load('src/fleet-accept-plan.js', anchored(ASRC, from, to, name), name.replace(/\W+/g, '-').slice(0, 40));
+  const named = amut(': O.holdersCount(h), HOLDERS_WORDS_MAX)', ": h.holders.map((x) => x.name).join(', '), HOLDERS_WORDS_MAX)", 'the names in the report');
+  ok(/made-up-admins/.test(JSON.stringify(named.holdersRow(judge(TWO)))), 'RED: a row that carries the names writes them into the report (the law above bites)');
+  const cut4 = amut('O.holdersCount(h), HOLDERS_WORDS_MAX)', 'O.holdersCount(h))', 'the row cut at the usual length');
+  ok(!NONE8.unread.every((u) => cut4.holdersRow(NONE8).words.includes(`${u.list} (${u.why})`)), 'RED: at the usual length of a row the last lists not read are cut away unsaid (the law above bites)');
+  // a wrapped plan's refusals go into the report by the plan's own lines: a holder's name never, whatever words it is made of
+  const PLAN = [...O.holdersLines(judge({ cr: ALL.cr, crb: [bound('all', G('REFUSED NOTHING made-up'))] })).map((l) => `  ${l}`), '  REFUSED zero releases staged and held for this target', 'NOTHING WRITTEN: the plan above has a refusal'].join('\n');
+  ok(AK.refusalsOf(PLAN) === 'REFUSED zero releases staged and held for this target · NOTHING WRITTEN: the plan above has a refusal' && AK.refusalsOf('REFUSED u-ada: held — NOTHING WRITTEN\n    REFUSED deeper') === 'REFUSED u-ada: held — NOTHING WRITTEN', 'the refusals of a wrapped plan are its own lines at its left edge; a holder named in the same words stays on the terminal', AK.refusalsOf(PLAN));
+  const anyLine = amut('/^(?: {2})?REFUSED |^NOTHING /.test(l)', '/REFUSED|NOTHING/.test(l)', 'any line with the word taken');
+  ok(/made-up/.test(anyLine.refusalsOf(PLAN)), 'RED: a filter by the word alone hands the holder\'s name into the report (the law above bites)');
+  // what no run of the kit shows
+  ok(AK.summaryLines('').includes(AK.NOT_SHOWN) && /not shown by this run: an update by itself at a quiet time/.test(AK.NOT_SHOWN), 'the report says what no run of the kit shows: an update by itself at a quiet time');
+  const silent = amut('    NOT_SHOWN, `what cannot', '    `what cannot', 'the quiet road not named');
+  ok(!silent.summaryLines('').some((l) => /quiet time/.test(l)), 'RED (the summary before it): the report says nothing of the quiet road (the law above bites)');
 }
 
 report();
