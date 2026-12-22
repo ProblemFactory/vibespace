@@ -448,6 +448,11 @@ console.log('— ④ a crash: the head and the next ring do not meet');
     ['a list made while the next prompt was made ready names it no more', `${H1} m2 m3 [m3]@m2 (m2 [m3]@m2 +m2 9`, `${H1} [] +m1 m2 m3 [m3] (m2 [m3] +m2 9`],
     ['two waited: in the order of the last list', `${HEAD0} m1 [m1] f1 [f1,m1] 2 9 )x m2 (m2 +m2 12`, `${HEAD0} m1 [m1] f1 [f1,m1] 2 [m1] +f1 [] +m1 9 +p-x )x m2 (m2 +m2 12`],
     ['a conversation\'s first «session», inside its first turn', 'm0 (m0 +m0 m1 [m1] session 1 9 )x m2 (m2 +m2 12', 'm0 (m0 +m0 m1 [m1] session 1 [] +m1 9 +p-x )x m2 (m2 +m2 12'],
+    ['three jumps above the hole\'s end: at the widest', `${H1} 4 9 11 )x! m2 (m2 +m2 13`, `${H1} 4 [] +m1 9 11 +p-x )x m2 (m2 +m2 13`],
+    ['a hole as wide as the jump over a person\'s own input step: at the later', 'm0 (m0 +m0 1 m1 [m1] m2 [m1,m2] )m0 [m2] (m1 [m2] +m1 3 5 )m2! m3 (m3 +m3 7', 'm0 (m0 +m0 1 m1 [m1] m2 [m1,m2] )m0 [m2] (m1 [m2] +m1 3 [] +m2 5 +p-m2 )m2 m3 (m3 +m3 7'],
+    ['a list made in the turn whose end shows the hole still named it', `${H1} 9 m2 [m1,m2]@x 10 )x! [m2] 13 )m1 [] (m2 +m2 16`, `${H1} 9 m2 [m1,m2] 10 +p-x )x [m2] +m1 13 +p-m1 )m1 [] (m2 +m2 16`],
+    ['two holes: at the first', `${H1} 9 )x! 14 )y! m2 (m2 +m2 16`, `${H1} [] +m1 9 +p-x )x 14 +p-y )y m2 (m2 +m2 16`],
+    ['its own start is kept, the list that dropped it is not', `${H1} (m1 9 )m1! m2 (m2 +m2 12`, `${H1} (m1 [] +m1 9 )m1 m2 (m2 +m2 12`],
   ];
   const lost = LOST.map(([name, row, want]) => ({ name, want, is: landedBy(BF, row) })), whole8 = ROWS.map(([name, row]) => { const r = BF.fillHoles(sessionOf(Q), lostOf(row)); return { name, same: BF.landDropped(sessionOf(Q), r) === r, is: BF.landDropped(sessionOf(Q), r).map(lostWord).join(' ') }; });
   ok(lost.every((x) => x.is === x.want), `where a message landed when no record says it (${lost.map((x) => x.name).join(' · ')})`, lost.filter((x) => x.is !== x.want));
@@ -458,22 +463,38 @@ console.log('— ④ a crash: the head and the next ring do not meet');
   ok(R5b.every((x) => x.includes('and the second (queued)')) && R5b[0].endsWith('(queued)'), 'RED (the records as they are): the message sent long ago is «Queued» for good, the last thing on the page', R5b);
   const RULES = [
     ['the queue was empty', 'r.queueId === null && list.turn !== r.promptId ? ahead(own) : null', 'null', 0], ['…when the prompt was taken, not when it started', 'r.queueId === null && list.turn !== r.promptId', 'r.queueId === null', 9],
-    ['the hole\'s place', 'land(id, w.at || w.hole || empty)', 'land(id, w.at || empty)', 0], ['its own start', "if (id === own) w.at = { i, side: 'after', turn: r.promptId || null };\n        else if", 'if', 4], ['the turn that listed it', 'turn && turn === list.turn', 'false', 5],
+    ['the hole\'s place', 'land(id, w.at || w.hole || empty)', 'land(id, w.at || empty)', 0], ['its own start', "if (id === own) w.at = { i, side: 'after', turn: r.promptId || null, items: list.items };\n        else if", 'if', 4], ['the turn that listed it', 'turn && turn === list.turn', 'false', 5],
     ['a landing or leaving kept further down', '.filter(([id]) => !(last.get(id) > i))', '', 10], ['another process', 'if (sid && sid === r.sessionId) waits.clear();', '', 11], ['…of the same conversation, seen before', 'if (sid && sid === r.sessionId) waits.clear();', 'waits.clear();', 16], ['the older wrapper', 'if (!says) waits.delete(id);   // the drawing lands it there\n        else ', '', 12],
     ['the end that is told nowhere', '!begun.has(r.promptId) && !told.has(String(r.promptId))', 'false', 0], ['only before another prompt', 'else w.at = w.hole || there;', 'else land(id, there);', 7],
-    ['a list that names it again further down', ', ...itemsOf(r).map(idOf)]', ']', 13], ['a turn still in its waits', 'taken.has(turn) && !begun.has(turn) ? ahead(taken.get(turn)) : ', '', 14], ['the order of the last list', '{ waits.delete(id); waits.set(id, {}); }', 'waits.set(id, {});', 15]];
+    ['a list that names it again further down', ', ...itemsOf(r).map(idOf)]', ']', 13], ['a turn still in its waits', 'taken.has(turn) && !begun.has(turn) ? ahead(taken.get(turn)) : ', '', 14], ['the order of the last list', '{ waits.delete(id); waits.set(id, {}); }', 'waits.set(id, {});', 15],
+    ['the widest jump, not the first', 'by >= (jump ? jump.by : 2)', '!jump && by >= 2', 17], ['…nor the last', 'by >= (jump ? jump.by : 2)', 'by >= 2', 17], ['of two equal ones the later', 'by >= (jump ? jump.by : 2)', 'by > (jump ? jump.by : 1)', 18],
+    ['a list made in the hole\'s own turn', 'if (list.turn !== r.promptId) for', 'for', 19], ['the first hole', 'if (!w.hole) w.hole = hole;', 'w.hole = hole;', 20], ['the list at its own start', 'turn: r.promptId || null, items: list.items }', 'turn: r.promptId || null }', 21]];
   const without = RULES.map(([why, from, to, n], k) => ({ why, row: LOST[n][0], want: LOST[n][2], is: landedBy(bfCopy(from, to, `lost-${k}`), LOST[n][1]) }));
   ok(without.every((x) => x.is !== x.want), `RED, each rule taken out (${without.map((x) => x.why).join(' · ')})`, without.filter((x) => x.is === x.want));
-  // THE KEPT STEPS BEGIN INSIDE THE HOLE: agy's record is kept from step 5 on, the step of the message that waited (4) is gone, its answer is not
-  const CUT = [['its own step is gone, its answer kept', `${H1} 14 )x! m4 (m4 +m4 16 17`, `${H1} [] +m1 5 #6 7 #8 9 #10 11 12 #13 14 )x m4 (m4 +m4 16 17`],
-    ['the one behind it has its step', `${HEAD0} m1 [m1] f1 [m1,f1] 2 14 )x m4 (m4 +m4 16 17`, `${HEAD0} m1 [m1] f1 [m1,f1] 2 [f1] +m1 [] 5 +f1 7 #8 9 #10 11 12 #13 14 )x m4 (m4 +m4 16 17`]];
-  const cutBy = async (B) => {
+  // THE KEPT STEPS BEGIN INSIDE THE HOLE: agy's record is kept from step 5 on (a row's last word: from which), the step of the message that waited (4) is gone, its answer is not
+  const TO14 = '5 #6 7 #8 9 #10 11 12 #13 14', CUT = [
+    ['its own step is gone, its answer kept', `${H1} 14 )x! m4 (m4 +m4 16 17`, `${H1} [] +m1 ${TO14} +p-x )x m4 (m4 +m4 16 17`],
+    ['the one behind it has its step', `${HEAD0} m1 [m1] f1 [m1,f1] 2 14 )x m4 (m4 +m4 16 17`, `${HEAD0} m1 [m1] f1 [m1,f1] 2 [f1] +m1 [] 5 +f1 7 #8 9 #10 11 12 #13 14 +p-x )x m4 (m4 +m4 16 17`],
+    ['the turn that took it ended in the hole', `${H1} )x! m3 (m3 +m3 14`, `${H1} [] +m1 5 #6 7 #8 9 #10 11 12 +p-x )x m3 (m3 +m3 14`],
+    ['the same with none waiting', `${HEAD0} 2 )x! m3 (m3 +m3 14`, `${HEAD0} 2 5 #6 7 #8 9 #10 11 12 +p-x )x m3 (m3 +m3 14`],
+    ['a hole further down is filled by its own steps', `${H1} 7 m3 [m3]@x 9 16 )z! m2 (m2 +m2 17`, `${H1} [] +m1 5 #6 7 m3 [m3] 9 #10 11 12 [] +m3 14 #15 16 +p-z )z m2 (m2 +m2 17`],
+    ['a wider jump further down in the same turn', `${H1} 7 14 )x! m4 (m4 +m4 16 17`, `${H1} [] +m1 ${TO14} +p-x )x m4 (m4 +m4 16 17`],
+    ['taken off the list right before the hole, its own step the first kept', `${H1} )m0 [] 14 )m1! m4 (m4 +m4 16 17`, `${H1} )m0 [] +m1 ${TO14} +p-m1 )m1 m4 (m4 +m4 16 17`, 4],
+    ['…with a step named between the list and the hole', `${HEAD0} m1 [m1] )m0 [] 2 14 )m1! m4 (m4 +m4 16 17`, `${HEAD0} m1 [m1] )m0 [] 2 +m1 ${TO14} +p-m1 )m1 m4 (m4 +m4 16 17`, 4]];
+  const cutBy = async (B, rows = CUT) => {
     if (!B.historyOf(sessionOf(Q))) await B.warmHistory(Q, { session: sessionOf(Q) });
-    const e = B.historyOf(sessionOf(Q)), all = e.steps; e.steps = all.filter((s) => s.idx >= 5);
-    try { return CUT.map(([name, row, want]) => { const r = B.landDropped(sessionOf(Q), B.fillHoles(sessionOf(Q), lostOf(row))); return { name, want, is: r.map(lostWord).join(' '), drawn: draw(r).messages.map(wordsOf).join(', ').replace(/\n/g, ' ') }; }); } finally { e.steps = all; }
+    const e = B.historyOf(sessionOf(Q)), all = e.steps;
+    try { return rows.map(([name, row, want, from = 5]) => { e.steps = all.filter((s) => s.idx >= from); const r = B.landDropped(sessionOf(Q), B.fillHoles(sessionOf(Q), lostOf(row))); return { name, want, is: r.map(lostWord).join(' '), drawn: draw(r).messages.map(wordsOf).join(', ').replace(/\n/g, ' ') }; }); } finally { e.steps = all; }
   };
-  const inCut = await cutBy(BF), late = await cutBy(bfCopy('{ records = landDropped(session, records, cut); at = records.map(stepOf); }', '{ }', 'cut-unknown')), below = (x) => x.drawn.indexOf('and the second') > x.drawn.indexOf('a5');
-  ok(inCut.every((x) => x.is === x.want && !below(x)) && inCut[0].drawn.includes('a14, Interrupted') && late.every(below), `agy's record is kept from inside the hole on (${inCut.map((x) => x.name).join(' · ')}): the message stands above its answer; RED (landed after the hole is filled): below it`, { inCut: inCut.filter((x) => x.is !== x.want || below(x)), late });
+  const inCut = await cutBy(BF), late = await cutBy(bfCopy('{ records = landDropped(session, records, cut); at = records.map(stepOf); }', '{ }', 'cut-unknown'), CUT.slice(0, 2)), below = (x) => x.drawn.indexOf('and the second') > x.drawn.indexOf('a5'), times = (x) => x.drawn.split('and the second').length - 1;
+  ok(inCut.every((x) => x.is === x.want && !below(x) && times(x) < 2) && inCut[0].drawn.includes('a14, Interrupted') && inCut[2].drawn.includes('a12, Interrupted, the last') && late.every(below), `agy's record is kept from inside the hole on (${inCut.map((x) => x.name).join(' · ')}): the message stands once, above its answer, a stop below the replies it stopped; RED (landed after the hole is filled): below it`, { inCut: inCut.filter((x) => x.is !== x.want || below(x) || times(x) > 1), late });
+  // …and what each rule of that landing is for (主开发 r15665)
+  const CUTRULES = [
+    ['the turns told of, read as the records came', 'at = records.map(stepOf); }', "at = records.map(stepOf); for (const r of records) if (r.kind === 'written') told.add(String(r.promptId || '')); }", 2, (x) => x.drawn.includes('and the second, Interrupted, a5')],
+    ['an end is said once', 'if (cut < 0) add(', 'add(', 3], ['nothing is landed past the hole', 'i > cut || i <= above', 'i <= above', 4], ['that hole before any wider jump', 'i === cut ? Infinity : n - top', 'n - top', 5, below],
+    ['nor above it', 'i > cut || i <= above', 'i > cut', 7, (x) => times(x) === 2]];
+  const cutReds = []; for (const [why, from, to, n, drawn = () => true] of CUTRULES) { const [x] = await cutBy(bfCopy(from, to, `cut-${cutReds.length}`), [CUT[n]]); cutReds.push({ why, red: x.is !== x.want && drawn(x), ...x }); }
+  ok(cutReds.every((x) => x.red), `RED, each rule taken out (${cutReds.map((x) => x.why).join(' · ')}): the stop above the replies it stopped, the message below its answer or twice`, cutReds.filter((x) => !x.red));
 }
 
 console.log('— ⑤ the laws of the kept head, for this store');

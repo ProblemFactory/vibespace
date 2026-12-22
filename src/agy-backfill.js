@@ -431,7 +431,8 @@ const leftBy = (r) => (!r ? [] : r.kind === 'not_written' ? [idOf(r)] : r.kind =
  *  that word a Stop's «Interrupted» is not drawn: src/acp-message-manager.js `_writtenPromptId`).
  *  A message that LEFT the wait before the hole (taken out, put back into the input box by a Stop, not written) waits no more, though its words are sent
  *  again there; one the wrapper lists again does (主开发 r15545).
- *  NOT KNOWN HERE: a waiting message TAKEN BACK inside the hole (no kept record says so; its bubble keeps the chip it had) · one whose own record is the
+ *  NOT KNOWN HERE: a waiting message TAKEN BACK inside the hole (no kept record says so: `landDropped` draws it as sent, though the kept steps hold none of
+ *  its words) · one whose own record is the
  *  last the head holds, its first listing in the hole: nothing says it waited, so its bubble stands where it was typed, not at its step · which turn took a
  *  message landed here: its «written» carries no promptId, the drawing forgets the turn it had, and a turn stopped after it, with no bubble there, says no
  *  «Interrupted» (the drawing is shared with the other agents of its protocol).
@@ -447,6 +448,7 @@ function fillHoles(session, records) {
   if (!owed.length) return records;
   // THE KEPT STEPS BEGIN INSIDE A HOLE (agy's transcript outgrew what is kept of it): a message whose own step is gone is landed at that hole by the records
   // first (`landDropped`), or it would stand below its own answer
+  const told = new Set(records.filter((r) => r && (r.kind === 'written' || r.kind === 'not_written')).map((r) => String(r.promptId || '')));   // as the records came: a turn a landing below names is still one that began in the hole
   const cut = at.findIndex((n) => n >= e.steps[0].idx), above = at.slice(0, Math.max(0, cut)).reduce((m, n) => (n > m ? n : m), -1);
   if (above >= 0 && above + 1 < e.steps[0].idx && owed[0] < at[cut]) { records = landDropped(session, records, cut); at = records.map(stepOf); }
   // the kept steps, walked once and in order (each stands above the one before it); `calls` = the calls whose row is not met yet: a row's call stands in an
@@ -462,7 +464,6 @@ function fillHoles(session, records) {
     return gap;
   };
   const recsOf = (s) => AS.conversationRecords(callOf.has(s) ? [{ type: 'PLANNER_RESPONSE', toolCalls: [callOf.get(s)] }, s] : [s], { convId: conv });
-  const told = new Set(records.filter((r) => r && (r.kind === 'written' || r.kind === 'not_written')).map((r) => String(r.promptId || '')));
   const out = [], waits = new Map(), met = new Map();   // waits: the bubbles that wait where `out` ends, id (or the record, when it has none) → record · met: every bubble above, by its id
   let listed = [], filled = false;     // the last listing there; a hole stands above
   let says = false;   // «written» was said above: a bubble lands there from now on, for good; before that (an older wrapper's part) where a listing drops it — the drawing's own switch (src/acp-message-manager.js `_writtenRoad`)
@@ -557,12 +558,19 @@ function placesOf(gap, between, { waiting, listed, says }) {
  *    · or a prompt started that never waited itself (`queueId` null): the wrapper takes such a one with its queue empty, so an older listing is stale;
  *    · or its own prompt_start is kept, its «written» not — right after it.
  *  Taken off the list inside the very turn that listed it, it did not run: it was taken back. THE HOLE's place is known by an end whose start and «written»
- *  are told nowhere: the widest jump of the step numbers above that end; the end's prompt is «written» there too (a Stop's «Interrupted» is drawn).
- *  `cut` = that place, known: the hole the kept steps begin in (`fillHoles`), and what landed up to it alone is said.
+ *  are told nowhere: the widest jump of the step numbers above that end, since the last listing, start or end; the end's prompt is «written» there too (a
+ *  Stop's «Interrupted» is drawn). A person's own input step is named by no record, so a turn's first answer is a jump of two as well: a hole holds the input
+ *  step of the turn that began in it and stands behind that one, so of two equal ones THE LATER is taken.
+ *  `cut` = that place, known: the hole the kept steps begin in (`fillHoles`). What landed in that hole alone is said then: before the last step named above
+ *  it, the message's own step may be a kept one (`fillHoles` lands it there); past it, or a turn's end, `fillHoles` and the pass over the whole list say it.
  *  One whose landing or leaving is kept further down, or that a listing names again there (a line put back while nothing ran), is left to that record; the end
  *  of the list is LIVE: nothing is said until the next prompt. An older wrapper's part, with no «written» above: the drawing lands a bubble where a listing
  *  drops it, so none is said here.
- *  NOT KNOWN HERE: one taken back, or put back into the input box by a Stop, inside the hole and in a later turn — drawn as sent. Nothing lost ⇒ the same list. PURE */
+ *  NOT KNOWN HERE: one taken back, or put back into the input box by a Stop, inside the hole and in a later turn — drawn as sent, also where the hole was
+ *  filled and no kept step holds its words · a hole no wider than a jump of agy's silent steps (a system message, a checkpoint) in the same stretch: it lands
+ *  there, inside the same turn or the one before · a hole that ends between an emptied listing and the start of another message that had waited: the older
+ *  one stands below the later, before the next prompt · the wrapper of .448 to .451 lists nothing right after a start: a line put back while nothing ran,
+ *  with another typed after it, is drawn as sent until its own turn's records. Nothing lost ⇒ the same list. PURE */
 function landDropped(session, records, cut = -1) {
   const stepOf = stepIn(convIdOf(session)), last = new Map(), told = new Set(), taken = new Map();   // last: the last word of a bubble's fate, id → its place · taken: a prompt told of → its message, when that one never waited
   records.forEach((r, i) => {
@@ -572,7 +580,7 @@ function landDropped(session, records, cut = -1) {
   });
   const put = new Map(), add = (i, side, rec) => { if (!put.has(i)) put.set(i, { before: [], after: [] }); put.get(i)[side].push({ ts: records[i].ts || null, type: 'acp', ...rec }); };
   const waits = new Map(), met = new Map(), begun = new Set();   // waits: the bubbles a listing named, in its order, id → {at: where it landed, hole} · met: every bubble above, id → its place in the list · begun: the prompts whose start is kept
-  let says = false, wrote = null, list = { items: [], turn: null }, top = -1, jump = null, sid = null;
+  let says = false, wrote = null, list = { items: [], turn: null }, top = -1, above = -1, jump = null, sid = null;   // above: the last record above the cut that names a step
   const land = (id, at) => {
     waits.delete(id);
     if (at.items && lists(at.items, id)) add(at.i, at.side, { kind: 'queue_changed', items: at.items = at.items.filter((x) => idOf(x) !== id) });
@@ -581,7 +589,8 @@ function landDropped(session, records, cut = -1) {
   for (let i = 0; i < records.length; i++) {
     const r = records[i], n = stepOf(r);
     if (!r) continue;
-    if (n > top) { const by = i === cut ? Infinity : n - top; if (top >= 0 && by > (jump ? jump.by : 1)) jump = { by, i }; top = n; }
+    if (n >= 0 && i < cut) above = i;
+    if (n > top) { const by = i === cut ? Infinity : n - top; if (top >= 0 && by >= (jump ? jump.by : 2)) jump = { by, i }; top = n; }
     leftBy(r).forEach((id) => waits.delete(id));
     const open = () => [...waits].filter(([id]) => !(last.get(id) > i)), ahead = (own) => ({ i: met.get(own) ?? i, side: 'before', turn: wrote, items: list.items });   // ahead: before the message of a prompt that was taken with the queue empty
     if (r.kind === 'user') { if (idOf(r)) met.set(idOf(r), i); }
@@ -602,7 +611,7 @@ function landDropped(session, records, cut = -1) {
     } else if (r.kind === 'prompt_start') {
       const own = idOf(r), empty = r.queueId === null && list.turn !== r.promptId ? ahead(own) : null;
       for (const [id, w] of open()) {
-        if (id === own) w.at = { i, side: 'after', turn: r.promptId || null };
+        if (id === own) w.at = { i, side: 'after', turn: r.promptId || null, items: list.items };
         else if (w.at || empty) land(id, w.at || w.hole || empty);
       }
       begun.add(r.promptId); jump = null;
@@ -610,13 +619,13 @@ function landDropped(session, records, cut = -1) {
       if (says && r.promptId && !begun.has(r.promptId) && !told.has(String(r.promptId))) {
         const hole = { i: jump ? jump.i : i, side: 'before', turn: r.promptId, items: list.items };
         if (list.turn !== r.promptId) for (const [, w] of open()) if (!w.hole) w.hole = hole;
-        add(i, 'before', { kind: 'written', queueId: null, msgId: null, promptId: r.promptId });
+        if (cut < 0) add(i, 'before', { kind: 'written', queueId: null, msgId: null, promptId: r.promptId });   // (at a cut `fillHoles` says it, below the steps it puts in)
       }
       for (const [id, w] of open()) if (w.at) land(id, w.at);
       jump = null;
     }
   }
-  if (cut >= 0) for (const i of [...put.keys()]) if (i > cut) put.delete(i);
+  if (cut >= 0) for (const i of [...put.keys()]) if (i > cut || i <= above) put.delete(i);
   return put.size ? records.flatMap((r, i) => { const p = put.get(i); return p ? [...p.before, r, ...p.after] : [r]; }) : records;
 }
 
