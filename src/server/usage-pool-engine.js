@@ -11933,7 +11933,7 @@ function feedOwedLine(session) {
   _boundLinesOwed.delete(bsid);
   // r15151: does the move owe THIS run a continue? Sent, the core's card says the move and the line is only marked; not sent, the line is said
   const goOn = takeGoOn(session, backend, bsid);
-  if (goOn) askGoOn(session, goOn, { sent: () => markOwedLine(backend, bsid, owed), unsent: () => sayOwedLine(session, backend, bsid, owed) }).catch((e) => console.warn(`[pool] ${session._webuiId}: the continue after its move could not be asked:`, e && e.message));
+  if (goOn) askGoOn(session, goOn, { sent: () => markOwedLine(backend, bsid, owed), unsent: () => sayOwedLine(session, backend, bsid, owed) }).catch((e) => console.warn(`[pool] ${session._webuiId}: the continue after its move could not be asked:`, (e && (e.code || e.name)) || 'error'));   // r13008's law: a thrown error by its code, else its name
   else sayOwedLine(session, backend, bsid, owed);
 }
 function sayOwedLine(session, backend, bsid, owed) {
