@@ -15,6 +15,7 @@ import { createRequire } from 'node:module';
 import { freePorts, scratch, scratchDir, scratchHome, ONBOARDED_SOURCE, vncEnv, endRootedProcesses, endDaemonsOf, CHROME_STORE, realClicker, pageSceneSource, CHROME_QUIET } from './scratch.mjs';
 import { buildClientBundleApi } from './client-bundle.mjs';
 import { launchChrome, waitBrowserTarget } from './cdp-page-target.mjs'; import { loadPage } from './cdp-page-load.mjs';
+import { ownSocketBase } from './lib/hub-socket-base.mjs';   // 主开发 r15610: the hub under test keeps its browser sockets in the run's own folder
 export { sceneWords } from './scratch.mjs';   // a suite prints a page's scene (pageSceneSource) in the door's words
 const require = createRequire(import.meta.url);
 export const REPO = path.resolve(new URL('..', import.meta.url).pathname);
@@ -87,7 +88,7 @@ process.stdin.on('data', (d) => {
 });
 process.stdin.on('end', () => process.exit(0));
 `, { mode: 0o755 });
-  srv = spawn(process.execPath, ['server.js'], { cwd: wt, env: { ...process.env, ...VNC_ENV, PORT: String(PORT), HOME: home, CLAUDE_CMD: stubPath, VIBESPACE_SKIP_AGENT_HOOKS: '1', VIBESPACE_PASSWORD: '', VIBESPACE_AGENTD_ROOT: '', VIBESPACE_DEVICE_ROOT: '', ...extraEnv }, stdio: ['ignore', 'pipe', 'pipe'] });
+  srv = spawn(process.execPath, ['server.js'], { cwd: wt, env: { ...process.env, ...VNC_ENV, PORT: String(PORT), HOME: home, CLAUDE_CMD: stubPath, VIBESPACE_SKIP_AGENT_HOOKS: '1', VIBESPACE_PASSWORD: '', VIBESPACE_AGENTD_ROOT: '', VIBESPACE_DEVICE_ROOT: '', ...extraEnv, ...ownSocketBase('the pairing harness (bootWorld)') }, stdio: ['ignore', 'pipe', 'pipe'] });
   const serverLog = [];
   srv.stdout.on('data', (d) => serverLog.push(String(d))); srv.stderr.on('data', (d) => serverLog.push(String(d)));
   chrome = !withChrome ? null : launchChrome(CHROME, [...CHROME_QUIET, ...CHROME_STORE, '--headless=new', `--remote-debugging-port=${CDP_PORT}`, '--no-first-run', '--disable-gpu', '--no-sandbox', '--disable-dev-shm-usage',

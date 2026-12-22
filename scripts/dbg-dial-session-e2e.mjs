@@ -6,6 +6,7 @@
 // no real CLI/login is needed. Covers: daemon-crash-on-bad-cwd fix, OFFSET_MODE
 // relay, device-home cwd default, /api/file/info?host= (dial), device home API.
 import './scratch.mjs';   // FIRST (B-ba47): handed a home outside every temp root, this script and every hub it boots run on a temp home of their own
+import { ownSocketBase } from './lib/hub-socket-base.mjs';   // 主开发 r15610: this hub's browser sockets stay in the run's own folder
 import { spawn } from 'node:child_process';
 import net from 'node:net';
 import fs from 'node:fs';
@@ -59,7 +60,7 @@ if (!streamMode) {
 `, { mode: 0o755 });
 
 const srvLog = fs.openSync('/tmp/vs-dial-e2e-server.log', 'w');
-const srv = spawn(process.execPath, ['server.js'], { cwd: WT, env: { ...process.env, PORT: String(PORT) }, stdio: ['ignore', srvLog, srvLog] });
+const srv = spawn(process.execPath, ['server.js'], { cwd: WT, env: { ...process.env, PORT: String(PORT), ...ownSocketBase('dbg-dial-session-e2e') }, stdio: ['ignore', srvLog, srvLog] });
 let daemon = null;
 process.on('exit', () => { try { daemon?.kill('SIGKILL'); } catch {} try { srv.kill('SIGKILL'); } catch {} });
 for (let i = 0; i < 60; i++) { try { await fetch(`http://127.0.0.1:${PORT}/api/home`); break; } catch { await sleep(250); } }

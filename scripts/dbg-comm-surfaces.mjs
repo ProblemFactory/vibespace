@@ -72,6 +72,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
 import { freePort, scratch, scratchHome } from './scratch.mjs';
+import { ownSocketBase } from './lib/hub-socket-base.mjs';   // 主开发 r15610: this hub's browser sockets stay in the run's own folder
 import zhDict from '../src/lib/i18n-zh.js';
 import jaDict from '../src/lib/i18n-ja.js';
 const require = createRequire(import.meta.url);
@@ -132,7 +133,7 @@ const base = `http://127.0.0.1:${PORT}`;
 const GOOGLE_PRESETS = JSON.stringify([{ key: 'team', label: 'Team Google client', clientId: 'team.apps.googleusercontent.com', clientSecret: 'team-google-secret-0000' }]);
 const bootServer = (extraEnv = {}) => spawn(process.execPath, ['server.js'], {
   cwd: wt, stdio: 'ignore',
-  env: { ...process.env, PORT: String(PORT), HOME: fakeHome, VIBESPACE_SKIP_AGENT_HOOKS: '1', VIBESPACE_PASSWORD: '', VIBESPACE_CHANNELS_FAKE: '1', VIBESPACE_INTEGRATIONS: CLUSTER, VIBESPACE_GDRIVE_CLIENTS: GOOGLE_PRESETS, ...extraEnv },
+  env: { ...process.env, PORT: String(PORT), HOME: fakeHome, VIBESPACE_SKIP_AGENT_HOOKS: '1', VIBESPACE_PASSWORD: '', VIBESPACE_CHANNELS_FAKE: '1', VIBESPACE_INTEGRATIONS: CLUSTER, VIBESPACE_GDRIVE_CLIENTS: GOOGLE_PRESETS, ...extraEnv, ...ownSocketBase('dbg-comm-surfaces') },
 });
 const waitServer = async () => { for (let i = 0; i < 160; i++) { try { await fetch(`${base}/api/home`); return true; } catch { await sleep(250); } } return false; };
 const waitDown = async () => { for (let i = 0; i < 80; i++) { try { await fetch(`${base}/api/home`); await sleep(100); } catch { return true; } } return false; };

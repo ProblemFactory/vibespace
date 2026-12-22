@@ -18,6 +18,7 @@ import path from 'node:path';
 import { spawn, execFileSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { scratch, scratchHome, freePort, ONBOARDED_SOURCE } from './scratch.mjs';
+import { ownSocketBase } from './lib/hub-socket-base.mjs';   // 主开发 r15610: this hub's browser sockets stay in the run's own folder
 const require = createRequire(import.meta.url);
 const { WebSocket } = require('ws');
 
@@ -52,7 +53,7 @@ await (async () => {
   fs.symlinkSync(path.join(repo, 'node_modules'), path.join(wt, 'node_modules'));
   const env = { ...process.env, PATH: BIN + ':' + (process.env.PATH || ''), CLAUDE_CMD: path.join(BIN, 'claude'), PORT: String(PORT), HOME: fakeHome, VIBESPACE_SKIP_AGENT_HOOKS: '1', VIBESPACE_PASSWORD: '' };
   let journal = '';
-  const srv = spawn('node', ['server.js'], { cwd: wt, env, stdio: ['ignore', 'pipe', 'pipe'] });
+  const srv = spawn('node', ['server.js'], { cwd: wt, env: { ...env, ...ownSocketBase('dbg-split-gesture') }, stdio: ['ignore', 'pipe', 'pipe'] });
   procs.add(srv); srv.stdout.on('data', (d) => { journal += d; }); srv.stderr.on('data', (d) => { journal += d; });
   if (!await until(() => journal.includes('Ready.'), 40000, 100)) { console.error('server did not boot\n' + journal.slice(-800)); return; }
   const ws = new WebSocket(`ws://127.0.0.1:${PORT}/ws`); const msgs = []; ws.on('message', (d) => { try { msgs.push(JSON.parse(d)); } catch { } });

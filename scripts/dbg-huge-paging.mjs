@@ -34,6 +34,7 @@ import readline from 'node:readline';
 import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
 import { freePorts, scratch, scratchHome, ONBOARDED_SOURCE } from './scratch.mjs';
+import { ownSocketBase } from './lib/hub-socket-base.mjs';   // 主开发 r15610: this hub's browser sockets stay in the run's own folder
 import { judgeGesture, formatGesture, SNAP_SOURCE, RING_SINCE_SOURCE, WHEEL_POINT_SOURCE } from './paging-gesture-rules.mjs';
 import { waitPageTarget } from './cdp-page-target.mjs';
 const require = createRequire(import.meta.url);
@@ -261,7 +262,7 @@ async function repro(fp) {
   execSync('npm run build', { cwd: wt, stdio: 'ignore' });
   execSync('npx esbuild src/client.js --bundle --outfile=public/bundle.js --format=iife --platform=browser --target=es2020 --loader:.css=css', { cwd: wt, stdio: 'ignore' });
   const srvLog = fs.openSync(path.join(shots, `server-cv-${CV}.log`), 'w');
-  const srv = spawn(process.execPath, ['server.js'], { cwd: wt, env: { ...process.env, PORT: String(PORT), HOME: home, VIBESPACE_SKIP_AGENT_HOOKS: '1' }, stdio: ['ignore', srvLog, srvLog] });
+  const srv = spawn(process.execPath, ['server.js'], { cwd: wt, env: { ...process.env, PORT: String(PORT), HOME: home, VIBESPACE_SKIP_AGENT_HOOKS: '1', ...ownSocketBase('dbg-huge-paging') }, stdio: ['ignore', srvLog, srvLog] });
   const chrome = spawn(CHROME, ['--headless=new', `--remote-debugging-port=${CDP_PORT}`, '--no-first-run', '--disable-gpu', `--window-size=${W},${H}`,
     '--disable-background-timer-throttling', '--hide-scrollbars=false', `--user-data-dir=${scratch('hugepaging-chrome')}`, 'about:blank'], { stdio: 'ignore' });
   const cleanup = () => {

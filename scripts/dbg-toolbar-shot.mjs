@@ -3,6 +3,7 @@
 // resizing produces a big empty gap). Screenshots default / tall toolbar /
 // taskbar-top tall taskbar → /tmp/tbshot-*.png for visual inspection.
 import './scratch.mjs';   // FIRST (B-ba47): handed a home outside every temp root, this script and every hub it boots run on a temp home of their own
+import { ownSocketBase } from './lib/hub-socket-base.mjs';   // 主开发 r15610: this hub's browser sockets stay in the run's own folder
 import { execSync, spawn } from 'node:child_process';
 import fs from 'node:fs'; import path from 'node:path';
 import { fileURLToPath } from 'node:url'; import { createRequire } from 'node:module';
@@ -18,7 +19,7 @@ execSync(`git worktree add --detach ${wt} HEAD`,{cwd:repo,stdio:'ignore'});
 for(const f of ['src','public','server.js']) execSync(`rm -rf ${wt}/${f} && cp -r ${repo}/${f} ${wt}/${f}`);
 fs.symlinkSync(path.join(repo,'node_modules'),path.join(wt,'node_modules'));
 execSync('npm run build',{cwd:wt,stdio:'ignore'});
-const srv=spawn(process.execPath,['server.js'],{cwd:wt,env:{...process.env,PORT:String(PORT),VIBESPACE_SKIP_AGENT_HOOKS:'1'},stdio:'ignore'});
+const srv=spawn(process.execPath,['server.js'],{cwd:wt,env:{...process.env,PORT:String(PORT),VIBESPACE_SKIP_AGENT_HOOKS:'1', ...ownSocketBase('dbg-toolbar-shot') }, stdio:'ignore'});
 const chrome=spawn(CHROME,[`--headless=new`,`--remote-debugging-port=${CDP}`,'--no-first-run','--disable-gpu','--force-device-scale-factor=1','--window-size=1200,760','--user-data-dir=/tmp/vs-tbshot-chrome','about:blank'],{stdio:'ignore'});
 process.on('exit',()=>{try{chrome.kill('SIGKILL');}catch{}try{srv.kill('SIGKILL');}catch{}try{execSync(`git worktree remove --force ${wt}`,{cwd:repo,stdio:'ignore'});}catch{}try{fs.rmSync('/tmp/vs-tbshot-chrome',{recursive:true,force:true});}catch{}});
 for(let i=0;i<40;i++){try{await fetch(`http://127.0.0.1:${PORT}/api/home`);break;}catch{await sleep(250);}}

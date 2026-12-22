@@ -5,6 +5,7 @@
 // the flow breaks. Throwaway worktree server + headless chrome (rail-smoke
 // scaffolding). Run: node scripts/dbg-mobile-ports.mjs
 import './scratch.mjs';   // FIRST (B-ba47): handed a home outside every temp root, this script and every hub it boots run on a temp home of their own
+import { ownSocketBase } from './lib/hub-socket-base.mjs';   // 主开发 r15610: this hub's browser sockets stay in the run's own folder
 import { execSync, spawn } from 'node:child_process';
 import fs from 'node:fs';
 import http from 'node:http';
@@ -37,7 +38,7 @@ execSync('npm run build', { cwd: wt, stdio: 'ignore' });
 const dev = http.createServer((q, s) => s.end('hello-from-dev'));
 const DEV_PORT = await new Promise((r) => dev.listen(0, '127.0.0.1', function () { r(this.address().port); }));
 
-const srv = spawn(process.execPath, ['server.js'], { cwd: wt, env: { ...process.env, PORT: String(PORT) }, stdio: 'ignore' });
+const srv = spawn(process.execPath, ['server.js'], { cwd: wt, env: { ...process.env, PORT: String(PORT), ...ownSocketBase('dbg-mobile-ports') }, stdio: 'ignore' });
 const chrome = spawn(CHROME, ['--headless=new', `--remote-debugging-port=${CDP_PORT}`, '--no-first-run', '--disable-gpu',
   '--disable-background-timer-throttling', '--user-data-dir=/tmp/vs-mports-chrome', 'about:blank'], { stdio: 'ignore' });
 const cleanup = () => {

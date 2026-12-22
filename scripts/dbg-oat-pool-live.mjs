@@ -18,6 +18,7 @@
 //
 // Run: node scripts/dbg-oat-pool-live.mjs
 import { handedCliCandidates } from './scratch.mjs';   // FIRST (B-ba47): handed a home outside every temp root, this script and every hub it boots run on a temp home of their own — the REAL claude it needs is named from the HANDED env (scratch.mjs REAL_CLI_ALLOW's row)
+import { ownSocketBase } from './lib/hub-socket-base.mjs';   // 主开发 r15610: this hub's browser sockets stay in the run's own folder
 import { spawn, execSync, execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -90,7 +91,7 @@ console.log(`Accounts: pool=${pool.id} (→ ${pool.current})  oatOnly=${oatOnly}
 const spawnedSessions = new Set();
 const srv = spawn(process.execPath, ['server.js'], {
   cwd: wt,
-  env: { ...process.env, PORT: String(PORT), VIBESPACE_SKIP_AGENT_HOOKS: '1', CLAUDE_CMD: REAL_CLAUDE, CLAUDE_CODE_OAUTH_TOKEN: A.token /* ambient — must be stripped from spawns */ },
+  env: { ...process.env, PORT: String(PORT), VIBESPACE_SKIP_AGENT_HOOKS: '1', CLAUDE_CMD: REAL_CLAUDE, CLAUDE_CODE_OAUTH_TOKEN: A.token /* ambient — must be stripped from spawns */, ...ownSocketBase('dbg-oat-pool-live') },
   stdio: 'ignore',
 });
 const cleanup = () => {

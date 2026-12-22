@@ -31,6 +31,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
 import { PI, endChild, endGroup, endIdsGraced, holdGroup, idOf, signalRoad } from './lib/ends-by-identity.mjs';   // r7311 (lane bl-windows): the apps' display processes end SIGTERM first
+import { ownSocketBase, baseRefusedLine } from './lib/hub-socket-base.mjs';   // 主开发 r15610: every hub here keeps its browser sockets in the run's own folder, never the machine's shared one
 import { freePorts, scratch, scratchHome, fixtureSid, ONBOARDED_SOURCE, vncEnv, endDaemonsAndWait, endRootedProcesses, CHROME_STORE, CHROME_QUIET, chromeNames, chromeNamesProgram } from './scratch.mjs';
 
 /** Boot ONE part of the xpra window family: everything above, up and checked ('worktree server boots'); returns the
@@ -132,7 +133,7 @@ export async function bootXpraWindow(part) {
   // ends a copy WHEN ITS CONTROL IS DONE (a part killed at its budget never reaches the exit sweep)
   const copyRoots = new Set();
   const spawnCopy = (name, cwd, env) => {
-    const child = spawn(process.execPath, ['server.js'], { cwd, env: { ...VNC_ENV, ...env, HOME: env.HOME || fakeHome }, stdio: ['ignore', 'pipe', 'pipe'] }); // the per-run Desktop names (§57) under the copy's own; a scratch HOME always
+    const child = spawn(process.execPath, ['server.js'], { cwd, env: { ...VNC_ENV, ...env, HOME: env.HOME || fakeHome, ...ownSocketBase(`the xpra window boot (${name})`) }, stdio: ['ignore', 'pipe', 'pipe'] }); // the per-run Desktop names (§57) under the copy's own; a scratch HOME always; the run's own browser socket folder (主开发 r15610: §10h takes the attach road)
     mine(child);
     child.roots = [cwd, env.HOME || fakeHome].map((r) => path.resolve(r)).filter((r) => r !== path.resolve(wt) && r !== path.resolve(fakeHome));
     for (const r of child.roots) copyRoots.add(r);
@@ -249,6 +250,7 @@ export async function bootXpraWindow(part) {
   mine(chrome);
 
   check('worktree server boots', await bootedCopy(srv, PORT), srv.bootWhy);
+  { const no = baseRefusedLine(srvLog.join('')); check("the server took the run's own browser socket folder (its log refuses none)", !no, no); }   // 主开发 r15610: a folder the hub would not use is the machine's shared one again
   const WebSocket = require('ws');
   const cdpTargets = async () => (await (await fetch(`http://127.0.0.1:${CDP_PORT}/json`)).json());
   const target = await until(async () => (await cdpTargets()).find((t) => t.type === 'page'), 20000, 250);

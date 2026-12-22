@@ -67,8 +67,10 @@ import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { spawnSync } from 'node:child_process';
 import { checker } from './lib/check.mjs';
-import { scratchDir, CSP_REPORTS_ENV } from './scratch.mjs';
-import { HARNESS_OWN } from './lib/keeper-record-ends.mjs';
+import { scratchDir, CSP_REPORTS_ENV, anchored } from './scratch.mjs';
+import { HARNESS_OWN, SOCKET_BASE_ENV } from './lib/keeper-record-ends.mjs';
+import { ownSocketBase, baseRefusedLine } from './lib/hub-socket-base.mjs';   // the third law's helper (主开发 r15610)
+import { SOCKET_BASE_PREFIX } from './scratch-run.mjs';
 import { mutantCopies } from './mutant-copy.mjs';
 const VNC = ['vnc', 'Env'].join('');   // the harness's display helper (scripts/scratch.mjs), named from pieces: its whole word in this file's code would read it as a server-booting suite (ci.mjs THE TIER RULE)
 
@@ -206,8 +208,8 @@ const scrubbedName = (s, nm, seen = new Set()) => {
   return ds.every((m) => { const init = s.slice(m.index + m[0].length, m.index + m[0].length + 600).split('\n')[0]; if (init.includes('driverEnv(')) return true; const sp = /^\{\s*\.\.\.(\w+)/.exec(init); return !!sp && scrubbedName(s, sp[1], new Set(seen)); });
 };
 const okEnv = (s, e) => { if (!e) return false; if (e.includes('driverEnv(')) return true; const ar = /^\(\)\s*=>\s*(\w+)$/.exec(e); if (ar) e = ar[1]; if (/^\w+$/.test(e)) return scrubbedName(s, e); const sp = /^\{\s*\.\.\.(\w+)/.exec(e); return !!sp && scrubbedName(s, sp[1]); };
-/** a file's text → its starts OUTSIDE the one scrub: { hub, chrome, at: ['hub:L', 'chrome:L', …] } */
-const startsOutside = (s) => {
+/** a file's text → its starts OUTSIDE the one scrub: { hub, chrome, at: ['hub:L', 'chrome:L', …] } (`also`: an environment taken as handed besides, the third law's) */
+const startsOutside = (s, also = () => false) => {
   const out = { hub: 0, chrome: 0, at: [] };
   for (const m of s.matchAll(START)) {
     const fn = m[1], ls = s.lastIndexOf('\n', m.index - 1) + 1;
@@ -221,7 +223,7 @@ const startsOutside = (s) => {
     const e = envOf(t);
     const wrap = /^\s*(\w+)\(/.exec(e || '');   // a call of a local wrapper whose body is driverEnv( — `const f = (…) => driverEnv(`
     if (wrap && new RegExp(`\\b(?:const|let)\\s+${wrap[1]}\\s*=\\s*(?:\\([^()]*\\)|\\w+)\\s*=>\\s*driverEnv\\(`).test(s)) continue;
-    if (okEnv(s, e)) continue;
+    if (okEnv(s, e) || also(e)) continue;
     const line = s.slice(0, m.index).split('\n').length;
     if (hub) { out.hub++; out.at.push(`hub:${line}`); } else { out.chrome++; out.at.push(`chrome:${line}`); }
   }
@@ -663,6 +665,47 @@ ok(FT.ratchetBad.length === 0, `each lane's noTemp totals only FALL: SCRUB_TEMP_
   ok(unscrubbed(second).length === 1 && unscrubbed(forked).length === 1, 'RED (planted): a second node start written another way (its own env) and a fork with no env are each read as unscrubbed');
   const shellNode = HB_TEXT + `\nfunction zzShell() { return ${EX3}('${ND} x.js', { env: { ...process.env } }); }\n`, bareNode = HB_TEXT + `\nfunction zzBare() { return ${SP4}('${ND}', ['x.js'], { env: { ...process.env } }); }\n`;
   ok(unscrubbed(shellNode).length === 1 && unscrubbed(bareNode).length === 1, 'RED (planted, r10343 (3)): the two branches of the pattern each read — a shell line beginning with node, a start by the bare word «node» — each unscrubbed');
+}
+
+// ── THE THIRD LAW (B-a2fc, 主开发 r15610, lane bl-scratch, 2026-12-22): THE HUB STARTS OF EVERY SCRIPT THAT IS NO SUITE ──
+// The walk above reads the suites and the measure scripts. A boot module, a shared harness and a tool run by hand start hubs too, and
+// no census read them: scripts/xpra-window-boot.mjs (seven desktop suites) handed its hub no browser socket folder, so on a machine
+// with the driver its attach road wrote in the shared short folder (/tmp/vs-ab-<uid>), beside a person's live browsers. Every other
+// script under scripts/ is read here, as text: each hub start goes through the one scrub or the shared starter (both hand the run's
+// own folder), or hands it with scripts/lib/hub-socket-base.mjs ownSocketBase as the LAST spread of its environment (no spread behind it
+// can name another place). No row, no debt: such a start is cured. LIMITS: the judge's own (above); a start in a shell script is not read
+// (none starts a hub today); an environment handed by a NAME reads as handing none: toward RED.
+{
+  const OWN = ['...own', 'SocketBase('].join('');
+  const handsBase = (e) => { const at = (e || '').lastIndexOf(OWN); return at >= 0 && at === e.lastIndexOf('...'); };
+  /** a text's hub starts outside the scrub and the shared starter, read once → [{ at: 'hub:L', hands }] */
+  const hubsOf = (text) => { const hands = []; return startsOutside(text, (e) => { hands.push(handsBase(e)); return false; }).at.map((at, i) => ({ at, hands: hands[i] })).filter((x) => x.at.startsWith('hub:')); };
+  const bareOf = (text) => hubsOf(text).filter((x) => !x.hands).map((x) => x.at);
+  const walk = (rel) => fs.readdirSync(path.join(REPO, rel), { withFileTypes: true }).flatMap((d) => d.isDirectory() ? (d.name.startsWith('.') || d.name === 'node_modules' ? [] : walk(`${rel}/${d.name}`)) : /\.(?:mjs|js|cjs)$/.test(d.name) ? [`${rel}/${d.name}`] : []);
+  const suites = new Set(FILES.map((f) => `scripts/${f}`)), others = walk('scripts').filter((f) => !suites.has(f)).sort();
+  const textOf = (f) => fs.readFileSync(path.join(REPO, f), 'utf8');
+  // a hub start that is no start: a text another census reads, its count held exactly
+  const QUOTED = Object.freeze({ 'scripts/chrome-store-census.mjs': 3 });   // three start lines quoted from suites, the plants of its own reader
+  const outside = [], bare = [];
+  for (const f of others) for (const x of hubsOf(textOf(f))) { outside.push(`${f} ${x.at}`); if (!x.hands) bare.push(`${f} ${x.at}`); }
+  const quoted = bare.filter((x) => QUOTED[x.split(' ')[0]]), named = bare.filter((x) => !quoted.includes(x)), handed = outside.filter((x) => !bare.includes(x));
+  console.log(`THE HUB STARTS OF THE SCRIPTS THAT ARE NO SUITES: ${others.length} files read; ${outside.length - quoted.length} start(s) through neither the one scrub nor the shared starter, ${handed.length} of them hand the run's own socket folder: ${handed.join(', ')}`);
+  ok(named.length === 0, "every hub start of a script that is no suite keeps its browser sockets in the run's own folder (the one scrub, the shared starter, or ownSocketBase as the last spread of its environment)", named);
+  ok(Object.entries(QUOTED).every(([f, n]) => quoted.filter((x) => x.startsWith(`${f} `)).length === n), `the quoted start lines are the ones known (${Object.entries(QUOTED).map(([f, n]) => `${f} ${n}`).join(', ')}) — one more is a start until it is read`, quoted);
+  const BOOTS = [['scripts/xpra-window-boot.mjs', /, \.\.\.ownSocketBase\(`[^`\n]*`\)/], ['scripts/pairing-ui-harness.mjs', /, \.\.\.ownSocketBase\('[^'\n]*'\)/]];
+  ok(BOOTS.every(([f]) => handed.some((x) => x.startsWith(`${f} `))), 'the two shared boots are read, each with its start (the desktop window family\'s, the pairing pages\')', handed);
+  const reds = BOOTS.map(([f, hand]) => bareOf(anchored(textOf(f), hand, '', `${f} with no folder handed`)));
+  ok(reds.every((r) => r.length === 1), 'RED CONTROL: each shared boot with its hand taken out — the start as it stood — is named, by its line', reds);
+  const S3 = ['sp', 'awn'].join(''), V3 = ['server', 'js'].join('.'), plant = (env) => bareOf(`${S3}(process.execPath, ['${V3}'], { cwd: T, env: ${env} });\n`).length;
+  ok(plant(`{ ...process.env, ${OWN}'x') }`) === 0 && plant(`{ ${OWN}'x'), ...process.env }`) === 1 && plant('{ ...process.env }') === 1 && plant('ENV') === 1,
+    'RED (planted): a folder handed BEFORE a spread that may name another, none handed, an environment by a name — each named; the hand as the last spread is not');
+  // the helper itself: the run's one folder, and a refusal by name where none can be made (a driver handed or not)
+  const a = ownSocketBase('this suite'), b = ownSocketBase('this suite again'), dir = a[SOCKET_BASE_ENV], st = fs.lstatSync(dir);
+  ok(Object.keys(a).join() === SOCKET_BASE_ENV && dir === b[SOCKET_BASE_ENV] && dir.startsWith(SOCKET_BASE_PREFIX) && st.isDirectory() && (st.mode & 0o777) === 0o700, `ownSocketBase hands ONE folder a run, its own: made 0700 under ${SOCKET_BASE_PREFIX}…, the same at every ask`, a);
+  let refusal = null; try { ownSocketBase('a planted start', { make: () => null }); } catch (e) { refusal = e; }
+  ok(!!refusal && refusal.code === 'no-run-socket-folder' && refusal.message.includes('a planted start') && refusal.message.includes('no hub is started'), 'RED: where the folder cannot be made the start is REFUSED by name before anything runs, never handed the machine\'s place', refusal && refusal.message);
+  const said = `[browser] ${SOCKET_BASE_ENV} is not used — "x" has mode 755, not 0700 — it is never re-moded: the browser sockets keep the machine's place (/tmp)`;
+  ok(baseRefusedLine(`ready\n${said}\nmore`) === said && baseRefusedLine('ready\n[browser] the keeper is up\n') === null && textOf('scripts/hub-boot.mjs').includes('is not used — '), "a hub that would not use the folder is read from its own line (the shared starter's reader knows the same words); a log that refuses none reads null");
 }
 
 // ── THE PLANTS: each rule red by name (texts built here, never spelled in this file) ──

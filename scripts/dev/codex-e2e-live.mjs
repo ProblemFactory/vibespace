@@ -10,6 +10,7 @@ import { execSync, spawn } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
+import { ownSocketBase } from '../lib/hub-socket-base.mjs';   // 主开发 r15610: this hub's browser sockets stay in the run's own folder
 const require = createRequire(import.meta.url);
 const repo = path.resolve(new URL('../..', import.meta.url).pathname);
 const PORT = 3993, wt = '/tmp/vs-codex-e2e';
@@ -19,7 +20,7 @@ execSync(`git worktree add --detach ${wt} HEAD`, { cwd: repo, stdio: 'ignore' })
 for (const f of ['src', 'public', 'server.js', 'data/bin']) { execSync(`rm -rf ${wt}/${f} && mkdir -p $(dirname ${wt}/${f}) && cp -r ${repo}/${f} ${wt}/${f}`); }
 fs.symlinkSync(path.join(repo, 'node_modules'), path.join(wt, 'node_modules'));
 const log = fs.openSync('/tmp/codex-e2e-server.log', 'w');
-const srv = spawn(process.execPath, ['server.js'], { cwd: wt, env: { ...process.env, PORT: String(PORT), VIBESPACE_SKIP_AGENT_HOOKS: '1' }, stdio: ['ignore', log, log] });
+const srv = spawn(process.execPath, ['server.js'], { cwd: wt, env: { ...process.env, PORT: String(PORT), VIBESPACE_SKIP_AGENT_HOOKS: '1', ...ownSocketBase('codex-e2e-live') }, stdio: ['ignore', log, log] });
 const cleanup = () => { try { srv.kill('SIGKILL'); } catch {} };
 process.on('exit', cleanup);
 for (let i = 0; i < 60; i++) { try { await fetch(`http://127.0.0.1:${PORT}/api/home`); break; } catch { await sleep(250); } }
