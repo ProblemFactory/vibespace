@@ -7270,6 +7270,7 @@ export default {
   "This answer did not reach the agent: the conversation ended. Nothing was sent.": "この回答はエージェントに届きませんでした：会話は終了しています。今回は何も送信されていません。",
   "This answer did not reach the agent: no running session holds this request. Nothing was sent.": "この回答はエージェントに届きませんでした：このリクエストを保持している実行中のセッションはありません。今回は何も送信されていません。",
   "This answer did not reach the agent: VibeSpace could not connect to the conversation. Nothing was sent, and the question is open again.": "この回答はエージェントに届きませんでした：VibeSpace が会話に接続できませんでした。今回は何も送信されておらず、質問はもう一度開いています。", // B-54e3: an answer no connection took
+  "Model fallback detected ({from} → {to}), and \"Disable model fallback\" is on: this turn could not be stopped, because the stop did not reach the agent. It still runs.": "モデルのフォールバックを検出しました（{from} → {to}）。「モデルフォールバックを無効化」はオンですが、停止がエージェントに届かなかったため、このターンは止められませんでした。まだ動いています。", // 主开发 r15408 (e): the product's own stop, lost (src/server/usage-pool-engine.js maybeStopOnFallback)
   "Stop did not reach the agent: nothing was stopped. Press Stop again.": "停止はエージェントに届きませんでした：何も停止していません。もう一度「停止」を押してください。", // 主开发 r15374: a Stop no connection took (src/server/press-road.js)
   "The new permission mode did not reach the agent: it was not changed. Pick it again.": "新しい権限モードはエージェントに届きませんでした：変更されていません。もう一度選んでください。",
   "Ended — reason unknown (the CLI wrote a result VibeSpace does not recognise)": "終了——理由不明（CLI が書いた結果を VibeSpace が認識できません）",

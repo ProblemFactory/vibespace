@@ -17,10 +17,10 @@
  *      if nobody had pressed; the mode's badge returns.
  *
  * TWO CALLERS of `pressStop`: a page's Stop (src/ws-handler.js) and the product's own, on a model fallback the person's setting forbids
- * (src/server/usage-pool-engine.js maybeStopOnFallback: journalled, no page told). `install` is server.js's; without it (a suite's stand-in) a
+ * (src/server/usage-pool-engine.js maybeStopOnFallback: a lost one is journalled here and said by the engine, in its own words). `install` is server.js's; without it (a suite's stand-in) a
  * line is written bare, as before.
  */
-const { sendPress, dropPress, takeBack, unreachable } = require('./input-road.js');
+const { sendPress, dropPress, takeBack, ending, unreachable } = require('./input-road.js');
 const { wrapperCaps } = require('./wrapper-files.js');
 
 const STOP_UNDELIVERED = 'Stop did not reach the agent: nothing was stopped. Press Stop again.';
@@ -50,10 +50,11 @@ const onTheWay = new WeakMap();    // session → is the Stop on its way a perso
 const lastHeard = new WeakMap();   // session → {opened, person}: the turn a Stop was read in. A later press there that is lost takes no mark off it
 
 /**
- * STOP. `person` = a page of the person's (proven at its handshake); `origin` = the product's own stop, by name (its page is not told, its `read`
- * and `lost` are); `say` = where the words of a withheld second step go.
+ * STOP. `person` = a page of the person's (proven at its handshake); `origin` = the product's own stop, by name (no page is told here, its asker
+ * is: `read`, `lost(why, runs)` with `runs` = the turn it was for still runs, `replaced` = another Stop took its place before it was read);
+ * `say` = where the words of a withheld second step go.
  */
-function pressStop(session, sessionId, adapter, { person = false, origin = null, say = null, read = null, lost = null } = {}) {
+function pressStop(session, sessionId, adapter, { person = false, origin = null, say = null, read = null, lost = null, replaced = null } = {}) {
   if (!session || session.mode !== 'chat' || !adapter) return;
   const line = origin ? adapter.formatInterrupt({ webuiOrigin: origin }) : adapter.formatInterrupt();
   if (!deps) {
@@ -75,9 +76,9 @@ function pressStop(session, sessionId, adapter, { person = false, origin = null,
     if (persons && !heardHere()?.person) session._turnPersonStop = false;
     console.warn(`[${sessionId}] ${whose} never reached the program (${inJournal(why)}): nothing was signalled`);
     if ((!origin || persons) && why !== 'process-ended') deps.broadcast(session, sessionId, { type: 'error', scope: 'action', code: 'stop-undelivered', sessionId, error: STOP_UNDELIVERED, message: STOP_UNDELIVERED });
-    lost?.(why);
+    lost?.(why, why !== 'process-ended' && mark.live && sameTurn(session, mark));
   };
-  if (unreachable(session, deps.road)) { undelivered('no connection'); return; }
+  if (unreachable(session, deps.road)) { undelivered(ending(session) ? 'process-ended' : 'no connection'); return; }
   takeBack(session, 'stopped');
   const id = idOf(line), byId = id != null && namesLines(session, sessionId);
   sendPress(session, line, deps.road, {
@@ -94,7 +95,7 @@ function pressStop(session, sessionId, adapter, { person = false, origin = null,
       onTheWay.delete(session); session._stopAskedAt = 0;
       console.log(`[${sessionId}] ${whose} waited for a connection until its turn was over: not sent`);
     },
-    lost: undelivered,
+    lost: undelivered, replaced: () => replaced?.(),
     dropped: (written) => { if (written) onTheWay.delete(session); else undelivered('a new message was typed before it went'); },
   });
 }
@@ -118,11 +119,11 @@ function pressMode(session, sessionId, adapter, mode) {
   const line = tracked ? tracked.line : adapter.formatSetPermissionMode(mode);
   if (!deps) { session.pty?.write(line + '\n'); return; }
   const undelivered = (why) => {
-    pend?.delete(id);
+    if (pend?.has(id)) for (const rid of [...pend.keys()]) { pend.delete(rid); if (rid === id) break; }   // …and every older one, as the reader does at an answer: the badge turns back to the mode the program has, and the hub's own allowing with it
     console.warn(`[${sessionId}] a permission mode never reached the program (${inJournal(why)})`);
     if (why !== 'process-ended') deps.broadcast(session, sessionId, { type: 'permission-mode-ack', sessionId, ok: false, undelivered: true, mode, error: MODE_UNDELIVERED });
   };
-  if (unreachable(session, deps.road)) { undelivered('no connection'); return; }
+  if (unreachable(session, deps.road)) { undelivered(ending(session) ? 'process-ended' : 'no connection'); return; }
   sendPress(session, line, deps.road, { sessionId, slot: 'mode', id, byId: id != null && namesLines(session, sessionId), lost: undelivered,
     replaced: (written) => { if (!written) pend?.delete(id); } });   // an older press that never went: the last one wins
 }

@@ -65,9 +65,12 @@ const waits = (session, a) => (owed.get(session) || []).includes(a);
 const codeOf = (err) => (err && (err.code || err.name)) || 'error';
 const tell = (fn, why) => { try { fn?.(why); } catch (err) { console.warn(`[answer] what became of an answer or a press was not told: ${(err && (err.code || err.name)) || 'error'}`); } };   // one that throws never stops the others, nor the bridge's own reader
 
+/** Is it being ended, or ended and not proven gone, with no bridge left? (the healer's two marks, session-stdout reattachLocalPty) */
+const ending = (session) => !!session && !session.pty && !!(session._ending || session._endState);
 /** May a line be given to this conversation at all? → why not, or null. While the re-attach ladder runs it may (with a road): it waits for the
  *  next bridge. */
 function unreachable(session, road) {
+  if (ending(session)) return session._endState ? 'this conversation was ended' : 'this conversation is being ended';   // B-318f: no bridge is opened under an end that is under way
   if (session && !session.pty && typeof session._attachPending === 'function') session._attachPending();   // B-cd4b: a restored survivor whose batched attach still waits is attached at its first use
   if (session && !session.pty && session._attachFailed) return `this conversation could not be reconnected after the restart (${session._attachFailed})`;
   if (session && session.mode === 'chat' && session._ladder && session._ladder.stopped) return `this conversation could not be reconnected (${session._ladder.stopped})`;
@@ -76,6 +79,7 @@ function unreachable(session, road) {
 }
 /** Is the bridge one that spoke (or has none to speak through: a pipe, another machine's link)? What is written into it now is forwarded, as far
  *  as this hub can know. */
+const replaying = (session, pty) => { const held = session._bridgeHeldInputs; return !!(held && held.pty === pty && held.replaying); };   // typed lines still to go through this bridge: half a second after a heal (session-stdout replayHeldInputs)
 const connected = (session, { ptyQuietSince }) => !!session.pty && !session._ladder && (!session.socketPath || !ptyQuietSince(session, Number(session._ptyOpenedAt) || 0));
 
 /** `a` waits in `owed`, looked after until a bridge takes it or none will: one heal (`a.healed`), one more look. */
@@ -149,9 +153,9 @@ function sendPress(session, line, road, { sessionId, slot, id = null, byId = fal
   const all = presses.get(session), older = all.get(slot), held = session._bridgeHeldInputs, { ptyQuietSince } = road;
   if (older) end(session, older, 'replaced', older.at > 0);
   const p = { line, slot, id: id == null ? null : String(id), byId: !!byId && id != null, still, told, at: 0, healed: false, read: false,
-    after: !!(held && held.pty === session.pty && held.lines.length),   // typed lines this bridge has not forwarded were given before it: it follows them (`heard`)
+    after: !!(held && held.pty === session.pty && held.lines.length),   // typed lines this bridge has not forwarded were given before it: it follows them (`free`, `heard`)
     gone: () => end(session, p, 'gone'), lost: (why) => end(session, p, 'lost', why) };
-  const mine = () => all.get(slot) === p;
+  const mine = () => all.get(slot) === p, free = () => connected(session, road) && !(p.after && replaying(session, session.pty));
   const write = () => { try { if (p.still && !p.still()) { p.gone(); return; } session.pty.write(p.line + '\n'); } catch (err) { p.lost(codeOf(err)); return; } p.sent(); };
   p.sent = () => {   // it was written: here, or by `heard` at a connect
     const bridge = session.pty;
@@ -164,14 +168,14 @@ function sendPress(session, line, road, { sessionId, slot, id = null, byId = fal
     }, heal: () => {
       if (p.healed) { p.lost('not read'); return; }
       p.healed = true;
-      if (session.pty !== bridge && connected(session, road)) { write(); return; }   // another bridge stands already
+      if (session.pty !== bridge && free()) { write(); return; }   // another bridge stands already
       let next = session.pty !== bridge || !!session._ladder;                        // …or is being opened
       try { next = next || road.reattachLocalPty(sessionId, session, 'Broken pty stdin detected (a press was not read — it goes once more through the new bridge)'); } catch (err) { console.warn(`[${sessionId}] the re-attach for a press that was not read threw: ${(err && (err.code || err.name)) || 'error'}`); }
       if (next) wait(session, p, road, sessionId); else p.lost('not read');
     } });
   };
   all.set(slot, p);
-  if (connected(session, road)) write(); else wait(session, p, road, sessionId);
+  if (free()) write(); else wait(session, p, road, sessionId);
 }
 
 /** A press that is not wanted any more (a Stop, once the person typed a new message): off the road. → was there one? */
@@ -192,7 +196,7 @@ function heard(session, pty, up) {
   if (!owed.has(session)) return;
   if (!up) { setTimeout(() => { if (session.pty === pty && !session._ladder) heard(session, pty, true); }, BANNER_MS); return; }
   if (session.pty !== pty) return;
-  const held = session._bridgeHeldInputs, replaying = !!(held && held.pty === pty && held.replaying), all = take(session), later = all.filter((a) => a.after && replaying);
+  const behind = replaying(session, pty), all = take(session), later = all.filter((a) => a.after && behind);
   if (later.length) owed.set(session, later);
   for (const a of all) {
     if (later.includes(a)) continue;
@@ -215,4 +219,4 @@ function giveUp(session, why) {
   for (const a of l) tell(a.lost, why);
 }
 
-module.exports = { STDIN_QUIET_MS, STDIN_CONFIRM_MS, watchStdin, unreachable, sendAnswer, takeBack, sendPress, dropPress, acked, heard, giveUp };
+module.exports = { STDIN_QUIET_MS, STDIN_CONFIRM_MS, watchStdin, ending, unreachable, sendAnswer, takeBack, sendPress, dropPress, acked, heard, giveUp };

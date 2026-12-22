@@ -13167,8 +13167,14 @@ function maybeStopOnFallback(session, id, from, to) {
     if (!adapter?.formatInterrupt) return;
     session._fallbackStopFired = true;
     // B-fcd6 (r5988 (a)): the product's own stop names itself. 主开发 r15374: it goes by the road of a person's (src/server/press-road.js) and is done, and said, once the
-    // program read it. One that never arrived stopped nothing: the next fallback of this turn may stop it
-    presses().pressStop(session, id, adapter, { origin: 'fallback-stop', lost: () => { session._fallbackStopFired = false; }, read: () => {
+    // program read it. One that never arrived, or whose place a person's Stop took before it was read, stopped nothing: a later fallback of this turn may stop it
+    const again = () => { session._fallbackStopFired = false; };
+    presses().pressStop(session, id, adapter, { origin: 'fallback-stop', replaced: again, lost: (why, runs) => {
+      again();
+      if (!runs) return;   // its turn is over, or the process: there is nothing to say of it
+      const key = i18nKey('Model fallback detected ({from} → {to}), and "Disable model fallback" is on: this turn could not be stopped, because the stop did not reach the agent. It still runs.'), params = { from: from || '?', to: to || '?' };
+      broadcastToSession(session, id, { type: 'server-notice', key: `fallback-not-stopped:${id}:${Date.now()}`, level: 2, text: key.replace(/\{(from|to)\}/g, (_, k) => params[k]), i18n: { key, params } });
+    }, read: () => {
       // Belt-and-braces: also disarm fallback in this CLI for the rest of the
       // session, so the next turn stops at the refusal instead of re-routing.
       try { if (adapter.formatSetFallbackPolicy) session.pty.write(adapter.formatSetFallbackPolicy(true) + '\n'); } catch {}

@@ -4,15 +4,17 @@
 // first step had never been heard. The scenes drive src/server/press-road.js with the real parts of scripts/lib/bridge-world.mjs.
 //   ① heard: the second step's clock begins at the wrapper's word; the turn over by then ⇒ no second step; idle said and another turn begun ⇒ none
 //   ② NOT HEARD ⇒ NOTHING IS SIGNALLED: it goes once more through the healed bridge, then it is said and every mark is off again
-//   ③ a bridge that never spoke is handed nothing: the Stop goes at the connect, once; behind the typed lines that were given before it
+//   ③ a bridge that never spoke is handed nothing: the Stop goes at the connect, once; behind the typed lines that were given before it, one pressed
+//     while they are being replayed too
 //   ④ the second time only while its turn stands: another turn ⇒ not sent, said; no turn ⇒ nothing to stop, nothing said
 //   ⑤ wrappers that do not name the line they read: any byte since the write counts, as the typed message has it; none ⇒ nothing is signalled
 //   ⑥ an Allow that has not gone is taken off by a later Stop, the hub's own under bypass too: its card asks
 //   ⑦ a new message of the person takes a waiting Stop off, by the real sender; an agent's dispatch does not
-//   ⑧ the product's own stop: done and said once it was read, no page told; taking a person's place it stays the person's
+//   ⑧ the product's own stop: done and said once it was read, no page told; taking a person's place it stays the person's; the engine's own function:
+//     its policy line and «turn stopped» only then, a lost one said and its mark back
 //   ⑨ the permission mode: the last press wins; not delivered ⇒ the badge back, said, no restart offered (the page's own handler)
 //   ⑩ the page's half of a lost Stop: the running line stays and the button is live again
-//   ⑪ the ladder, the end of the process, another machine, another harness
+//   ⑪ the ladder, the end of the process, an end under way, another machine, another harness and the turn mark its reader sets
 //   ⑫ the wiring and the words
 // RED CONTROLS: copies of the product with ONE edit. PURE of processes: a process number here is one no process can hold, and it has no recorded
 // birth, so the second step is SAID where it would signal (src/adapters/claude-code.js) — that sentence is what the legs read.
@@ -39,6 +41,9 @@ const inTurn = (K = REAL, { acks = 'named', sidecar = NAMED, ...more } = {}) => 
   return w;
 };
 const LOST = 'stop-undelivered';
+/** the next bridge connects by itself in the first moment of its life: before the typed lines it is to forward are replayed (half a second) */
+const opens = (w, then = () => { }) => setNextBridge(() => { const b = bridge({ prog: w.prog }); realTimeout(() => { b.connect(); then(); }, 1); return b; });
+const cut = (src, from, to) => { const a = src.indexOf(from), z = src.indexOf(to, a); if (a < 0 || z < 0) throw new Error(`not in the file: ${from}`); return src.slice(a, z).trim(); };
 
 console.log('— ① a Stop that was read —');
 {
@@ -78,9 +83,10 @@ const unheard = async (K) => {
   ok(journal.some((l) => /a Stop never reached the program \(not read\): nothing was signalled/.test(l)), 'the journal says it too');
   const red = await unheard(copyOf('by-the-press', { [PRESS]: [["went: (heard) => { if (!byId) adapter.postInterrupt(session, sessionId, { say, heard }); }", 'went: () => { adapter.postInterrupt(session, sessionId, { say }); }']] }));
   ok(red.early.second === 1 && !!red.asked, 'RED (the release: the clock begins at the press): the program is signalled for a Stop it never heard', red);
-  const twice = async () => { const w = inTurn(); await sleep(2); w.stop(); await until(() => !!w.s._interruptTimer, 500); w.prog.acks = null; await sleep(2); w.stop(); await until(() => w.codes() !== '', 2500); w.done(); return [w.codes(), w.marks()]; };
-  const second = await twice();
+  const twice = async (K) => { const w = inTurn(K); await sleep(2); w.stop(); await until(() => !!w.s._interruptTimer, 500); w.prog.acks = null; await sleep(2); w.stop(); await until(() => w.codes() !== '', 2500); w.done(); return [w.codes(), w.marks()]; };
+  const second = await twice(REAL), forgot = await twice(copyOf('the-first-forgotten', { [PRESS]: [['return h && h.opened === mark.opened ? h : null; };', 'return null; };']] }));
   ok(second[0] === LOST && second[1] === 'true,true', 'a second press in a turn whose first Stop was read, itself lost: said, and the marks of the first stand', second);
+  ok(forgot[0] === LOST && forgot[1] === 'false,false', 'RED (the first is not asked): the turn it stopped is not «stopped by the person» any more', forgot);
 }
 
 console.log('— ③ a bridge that never spoke —');
@@ -91,29 +97,34 @@ console.log('— ③ a bridge that never spoke —');
   ok(before.join() === '0,0,false' && at === 'interrupt' && spawned.length === 1 && w.codes() === '' && w.second() === 1, 'handed nothing; one heal, it goes at the connect, once, and its clock begins there', { before, at, second: w.second() });
   w.done();
   const typedThen = async (K) => {
-    const v = inTurn(K), deaf = v.deaf(); const sent = v.type('go on'); v.stop();
-    await until(() => spawned.length > 0, 1500); spawned.at(-1).connect(); await until(() => v.prog.lines.length > 1, 500); await sleep(HEAL_MS); v.done();
+    const v = inTurn(K), deaf = v.deaf(); opens(v); const sent = v.type('go on'); v.stop();
+    await until(() => v.prog.lines.length > 1, 1500); await sleep(HEAL_MS); v.done();
     return { sent: sent && sent.ok, deaf: deaf.up, lines: v.lines(), codes: v.codes() };
   };
   const t = await typedThen(REAL), rt = await typedThen(copyOf('ahead-of-the-lines', { [ROAD]: [['    after: !!(held && held.pty === session.pty && held.lines.length),', '    after: false,']] }));
   ok(t.sent && t.lines === 'user,interrupt' && t.codes === '', 'typed, then Stop, on one dead bridge: the program reads them in that order', t);
   ok(rt.lines === 'interrupt,user', 'RED (the Stop does not wait for the lines before it): it stops nothing and the message runs after it', rt);
+  // pressed once the healed bridge had connected, in the half second before the typed line goes through it
+  const between = async (K) => { const v = inTurn(K); let at = null; v.deaf(); opens(v, () => { v.stop(); at = v.lines(); }); v.type('go on'); await until(() => v.prog.lines.length > 1, 1500); v.done(); return { at, lines: v.lines(), codes: v.codes() }; };
+  const b2 = await between(REAL), rb = await between(copyOf('into-the-replay', { [ROAD]: [['connected(session, road) && !(p.after && replaying(session, session.pty));', 'connected(session, road);']] }));
+  ok(b2.at === '' && b2.lines === 'user,interrupt' && b2.codes === '', 'typed, healed, connected, then Stop before the replay: it waits for the words it was pressed after', b2);
+  ok(rb.at === 'interrupt' && rb.lines === 'interrupt,user', 'RED (written at once): it overtakes them, and its second step ends the program in their turn', rb);
 }
 
 console.log('— ④ the second time, only while its turn stands —');
 {
-  const again = async (K, meanwhile) => {
+  const again = async (K, meanwhile, came = null) => {   // `came` = what to wait for; none: the time of one look, and nothing came
     const w = inTurn(K, { acks: null }); await sleep(2); w.stop(); meanwhile(w); w.prog.acks = 'named';
-    await until(() => spawned.length > 0, 1500); spawned[0].connect(); await sleep(HEAL_MS); w.done();
+    await until(() => spawned.length > 0, 1500); spawned[0].connect(); await (came ? until(() => came(w), 1500) : sleep(HEAL_MS)); w.done();
     return { lines: w.lines(), codes: w.codes(), marks: w.marks(), second: w.second() };
   };
-  const same = await again(REAL, () => { });
+  const same = await again(REAL, () => { }, (w) => w.second() > 0);
   ok(same.lines === 'interrupt,interrupt' && same.codes === '' && same.second === 1, 'the turn stands: it goes again, is read, and has its second step', same);
-  const nextTurn = (w) => { w.s._turnOpenedAt = 2000; w.s._turnPersonStop = false; }, other = await again(REAL, nextTurn);
+  const nextTurn = (w) => { w.s._turnOpenedAt = 2000; w.s._turnPersonStop = false; }, other = await again(REAL, nextTurn, (w) => w.codes() !== '');
   ok(other.lines === 'interrupt' && other.codes === LOST && other.second === 0 && other.marks === 'false,false', 'another turn runs (a queued message\'s, a goal\'s): not sent into it, and said', other);
   const none = await again(REAL, (w) => { w.s._isStreaming = false; });
   ok(none.lines === 'interrupt' && none.codes === '' && none.second === 0, 'no turn runs any more: nothing is sent, nothing is said', none);
-  const red = await again(copyOf('any-turn', { [PRESS]: [['still: () => sameTurn(session, mark),', 'still: null,']] }), nextTurn);
+  const red = await again(copyOf('any-turn', { [PRESS]: [['still: () => sameTurn(session, mark),', 'still: null,']] }), nextTurn, (w) => w.prog.lines.length > 1);
   ok(red.lines === 'interrupt,interrupt' && red.codes === '', 'RED (its turn is not asked): the old press goes into the next turn and stops it, and nothing is said', red);
 }
 
@@ -125,7 +136,7 @@ console.log('— ⑤ a wrapper that does not name the line it read —');
   const mute = async (K, speaks) => {
     const w = inTurn(K, { acks: null, sidecar: OLDER }); await sleep(2); w.stop(); await sleep(4);
     if (speaks) w.first.say({ type: 'system', subtype: 'status' });
-    await sleep(SECOND_MS); const x = { second: w.second(), codes: w.codes() }; await sleep(HEAL_MS); x.heals = spawned.length; w.done(); return x;
+    await sleep(SECOND_MS); const x = { second: w.second(), codes: w.codes() }; await until(() => spawned.length > 0, speaks ? HEAL_MS : 1500); x.heals = spawned.length; w.done(); return x;
   };
   const spoke = await mute(REAL, true), silent = await mute(REAL, false), red = await mute(copyOf('clock-alone', { [CLAUDE]: [["      if (typeof opts.heard === 'function' && !opts.heard()) return;\n", '']] }), false);
   ok(spoke.second === 1 && spoke.heals === 0, 'the oldest says nothing of a line: a byte since the write counts, the second step comes as before', spoke);
@@ -153,7 +164,7 @@ console.log('— ⑥ an Allow that has not gone, then a Stop —');
 
 console.log('— ⑦ a new message, then —');
 {
-  const typed = async (K, o) => { const w = inTurn(K); await sleep(2); w.deaf(); w.stop(); const r = w.type('go on with the tests', o); const x = { ok: r && r.ok, codes: w.codes(), marks: w.marks() }; await until(() => spawned.length > 0, 1500); spawned.at(-1).connect(); await until(() => w.prog.lines.includes('user'), 500); await sleep(HEAL_MS); w.done(); return { ...x, lines: w.lines(), end: w.codes() }; };
+  const typed = async (K, o) => { const w = inTurn(K); await sleep(2); w.deaf(); opens(w); w.stop(); const r = w.type('go on with the tests', o); const x = { ok: r && r.ok, codes: w.codes(), marks: w.marks() }; await until(() => w.prog.lines.includes('user'), 1500); await sleep(HEAL_MS); w.done(); return { ...x, lines: w.lines(), end: w.codes() }; };
   const x = await typed(REAL), red = await typed(copyOf('stop-stands', { [TYPED]: [['    if (human) dropStop(session);', '    ']] })), agent = await typed(REAL, { origin: 'dispatch' });
   ok(x.ok && x.lines === 'user' && x.codes === LOST && x.marks === 'false,false' && x.end === LOST, 'the person\'s words go, the Stop that waited does not, and that is said', x);
   ok(red.lines === 'interrupt,user' || red.lines === 'user,interrupt', 'RED (it stays on the road): it goes with the very words typed after it', red);
@@ -162,13 +173,31 @@ console.log('— ⑦ a new message, then —');
 
 console.log('— ⑧ the product\'s own stop —');
 {
-  const own = (w) => { const got = []; w.stop({ origin: 'fallback-stop', read: () => got.push('read'), lost: () => got.push('lost') }); return got; };
+  const own = (w) => { const got = []; w.stop({ origin: 'fallback-stop', read: () => got.push('read'), lost: (why, runs) => got.push(runs ? 'lost, its turn runs' : 'lost'), replaced: () => got.push('replaced') }); return got; };
   const w = inTurn(); await sleep(2); const got = own(w), at = got.join(); await until(() => got.length > 0, 500);
   ok(at === '' && got.join() === 'read' && /fallback-stop/.test(w.first.written[0]) && w.marks() === 'false,true', 'done once the program read it, by its own name; the turn is not «stopped by the person»', { at, got, frame: w.first.written[0] }); w.done();
   const l = inTurn(REAL, { acks: null }); await sleep(2); const lost = own(l); await until(() => lost.length > 0, 2500);
-  ok(lost.join() === 'lost' && l.codes() === '' && l.second() === 0, 'lost: its asker is told, no page is, nothing is signalled', { lost, told: l.told() }); l.done();
+  ok(lost.join() === 'lost, its turn runs' && l.codes() === '' && l.second() === 0, 'lost: its asker is told, no page is, nothing is signalled', { lost, told: l.told() }); l.done();
   const p = inTurn(); p.deaf(); p.stop(); const over = own(p), b = p.s.pty; b.connect(); await until(() => over.length > 0, 500);
   ok(p.lines() === 'interrupt' && over.join() === 'read' && p.marks() === 'true,true', 'in the place of a person\'s that waited: one Stop goes, and the turn is stopped by the person', { lines: p.lines(), marks: p.marks() }); p.done();
+  // THE ENGINE's OWN FUNCTION, by its own text, over this road
+  const ENGINE = read('src/server/usage-pool-engine.js');
+  const fallback = async (src, acks, then = () => { }) => {
+    const v = inTurn(REAL, { acks }), notices = []; await sleep(2);
+    new Function('harnessDeclares', 'harnessSetting', 'SFW', 'adapterRegistry', 'presses', 'broadcastToSession', 'i18nKey', `${cut(src, 'function maybeStopOnFallback(', '\n// SyncStore imported')}\nreturn maybeStopOnFallback;`)(
+      () => true, () => true, { fileGoverns: () => false }, REAL.adapterRegistry, () => REAL.PR, (s, i, m) => notices.push(m), (x) => x)(v.s, v.id, 'model-a', 'model-b');
+    const x = { at: [v.lines(), notices.length, v.s._fallbackStopFired].join() }; then(v);
+    x.fired = v.s._fallbackStopFired; await until(() => notices.length > 0 || v.s._fallbackStopFired === false || v.codes() !== '', 2500);
+    v.done(); return { ...x, end: v.s._fallbackStopFired, lines: v.lines(), keys: notices.map((n) => n.key.split(':')[0]).join(), n: notices[0] };
+  };
+  const f1 = await fallback(ENGINE, 'named'), f2 = await fallback(ENGINE, null), f3 = await fallback(ENGINE, null, (v) => { v.s._isStreaming = false; });
+  ok(f1.at === 'interrupt,0,true' && /^interrupt,./.test(f1.lines) && f1.keys === 'fallback-stop' && /turn stopped/.test(f1.n.text) && f1.end === true, 'the engine on a forbidden fallback: «turn stopped» and its policy line only once the Stop was read', f1);
+  ok(f2.at === 'interrupt,0,true' && f2.lines === 'interrupt' && f2.keys === 'fallback-not-stopped' && f2.end === false && f2.n.text.includes('(model-a → model-b)') && /did not reach the agent\. It still runs\.$/.test(f2.n.text) && f2.n.i18n.params.to === 'model-b', '…lost: the conversation\'s windows are told that it runs on, no policy line goes, and a later fallback of this turn may be stopped', f2);
+  ok(f3.keys === '' && f3.end === false, '…lost when its turn was over: nothing to say of it', f3);
+  const f4 = await fallback(ENGINE, null, (v) => v.stop()), r2 = await fallback(anchored(ENGINE, 'if (!runs) return;', 'return;', 'only the journal'), null), r4 = await fallback(anchored(ENGINE, "replaced: again, ", '', 'its mark stays'), null, (v) => v.stop());
+  ok(f4.fired === false && f4.keys === '' && r4.fired === true, 'a person\'s Stop takes its place before it was read: its mark is back; RED (it is not told): no later fallback of this turn is stopped', { f4, r4 });
+  ok(r2.keys === '' && r2.end === false, 'RED (only the journal has it): the turn runs on the forbidden model and no window says so', r2);
+  ok(['zh', 'ja'].every((l) => read(`src/lib/i18n-${l}.js`).includes(`\n  ${JSON.stringify(f2.n.i18n.key)}: "`)), 'its sentence is in zh and ja', f2.n.i18n.key);
 }
 
 console.log('— ⑨ the permission mode —');
@@ -179,7 +208,17 @@ console.log('— ⑨ the permission mode —');
   ok(noted === 'default' && w.lines() === 'interrupt,set_permission_mode default', 'two modes picked while the bridge is dead: the last one goes, beside the Stop', { noted, lines: w.lines() }); w.done();
   const l = inTurn(REAL, { acks: null, mode: 'default' }); await sleep(2); mode(l, 'bypassPermissions'); await until(() => spawned.length > 0, 1500); spawned[0].connect(); await until(() => acks(l) !== '', 2500);
   ok(l.lines() === 'set_permission_mode bypassPermissions,set_permission_mode bypassPermissions' && acks(l) === 'false true bypassPermissions' && l.s._pendingModeReqs.size === 0 && l.s._permissionMode === 'default', 'not read, twice: said as not delivered, no press is left noted, the mode is what it was', { lines: l.lines(), acks: acks(l) }); l.done();
-  const VIEW = read('src/lib/chat-view.js'), cut = (src, from, to) => { const a = src.indexOf(from), z = src.indexOf(to, a); if (a < 0 || z < 0) throw new Error(`not in the page: ${from}`); return src.slice(a, z).trim(); };
+  // two picks under bypass on a bridge that died after the first was written: neither was answered
+  const refuses = (K, v) => K.D.judge(v.s, askOf('R1', 'T1')) === null;   // the hub's own allowing, asked as its door asks it
+  const older = async (K) => {
+    const v = inTurn(K, { acks: null, mode: 'bypassPermissions' }); await sleep(2);
+    for (const m of ['default', 'plan']) K.PR.pressMode(v.s, v.id, K.adapter, m);
+    const x = { noted: v.s._pendingModeReqs.size, off: refuses(K, v) }; await until(() => acks(v) !== '', 2500); Object.assign(x, { acks: acks(v), left: v.s._pendingModeReqs.size, still: refuses(K, v) }); v.done(); return x;
+  };
+  const o1 = await older(REAL), ro = await older(copyOf('its-own-note-alone', { [PRESS]: [['for (const rid of [...pend.keys()]) { pend.delete(rid); if (rid === id) break; }', 'pend.delete(id);']] }));
+  ok(o1.noted === 2 && o1.off === true && o1.acks === 'false true plan' && o1.left === 0 && o1.still === false, 'the last of two is lost: the older one\'s note goes with it, the badge and the hub\'s own allowing under bypass are back together', o1);
+  ok(ro.left === 1 && ro.still === true, 'RED (its own note alone): the badge says bypass and the hub goes on refusing to allow', ro);
+  const VIEW = read('src/lib/chat-view.js');
   const page = async (src) => { const seen = []; const v = new Function('t', 'showToast', 'showConfirmDialog', `return ({ ${cut(src, '  async _onPermissionModeAck({', '\n  /** Kill + resume with the mode')} });`)((x) => x, (x) => seen.push(x), async () => { seen.push('RESTART?'); return false; });
     v._statusBar = { _permModePrev: 'default', revertPermMode: () => seen.push('back') }; await v._onPermissionModeAck({ ok: false, undelivered: true, mode: 'bypassPermissions', error: 'x' }); return seen.join(' | '); };
   const p = await page(VIEW), rp = await page(anchored(VIEW, "    if (undelivered) { showToast(", "    if (false) { showToast(", 'read as a refusal'));
@@ -205,7 +244,26 @@ console.log('— ⑪ the ladder, an ended process, another machine, another harn
   ok(d.codes() === '' && d.lines() === '', 'the process ended while it waited: nothing to say about a Stop', d.told()); d.done();
   const far = inTurn(); Object.assign(far.s, { host: 'h1', socketPath: null }); far.prog.acks = null; await sleep(2); far.stop(); await sleep(HEAL_MS * 2);
   ok(far.lines() === 'interrupt' && far.second() === 0 && far.codes() === '' && spawned.length === 0, 'another machine\'s conversation: written, never healed, never signalled from here, and nothing is claimed', { lines: far.lines(), told: far.told() }); far.done();
-  const { CodexAdapter } = require(path.join(REPO, 'src/adapters/codex.js')), cx = inTurn(REAL, { acks: 'plain' }), codex = new CodexAdapter({}); cx.deaf();
+  // a restored conversation whose attach still waits: its first use opens the bridge, never under an end that is under way
+  const restored = (K, mark) => {
+    const v = inTurn(K); let opened = 0;
+    Object.assign(v.s, { pty: null, _attachPending: () => { opened++; v.on(bridge({ prog: v.prog })).connect(); }, ...mark });
+    v.stop(); K.PR.pressMode(v.s, v.id, K.adapter, 'plan'); const x = [opened, v.lines(), v.frames.filter((f) => f.type === 'error' || f.type === 'permission-mode-ack').length, v.marks(), v.s._pendingModeReqs.size].join(' | '); v.done(); return x;
+  };
+  const used = restored(REAL, {}), under = [{ _ending: Promise.resolve() }, { _endState: 'not-proven-gone' }].map((m) => restored(REAL, m)), ru = restored(copyOf('under-an-end', { [ROAD]: [['  if (ending(session)) return', '  if (false) return']] }), { _ending: Promise.resolve() });
+  ok(used.startsWith('1 | interrupt,set_permission_mode plan | 0 |') && under.every((x) => x === '0 |  | 0 | false,false | 0'), 'a Stop and a mode are its first use and open its bridge; while it is being ended, or was, they open none and nothing is claimed', { used, under });
+  ok(ru.startsWith('1 |'), 'RED (the end is not asked): a bridge is attached under the end', ru);
+  // the turn's mark as the Codex reader sets it: a queued message's turn began after the press
+  const marked = async (K) => {
+    const v = inTurn(K, { backend: 'codex', acks: null }), ev = (...types) => v.first.say(...types.map((type) => ({ type: 'event_msg', payload: { type, turn_id: 't1' } }))); Object.assign(v.s, { _isStreaming: false, _turnOpenedAt: 0 });
+    ev('task_started'); const at = v.s._turnOpenedAt > 0 && v.s._isStreaming === true; v.first.say({ type: '_stdin_ack' });   // this wrapper is one that says it read a line
+    await sleep(2); K.PR.pressStop(v.s, v.id, K.adapterRegistry.get('codex'), { person: true }); await sleep(2); ev('task_complete', 'task_started');
+    await until(() => spawned.length > 0, 1500); spawned[0]?.connect(); await until(() => v.codes() !== '' || v.prog.lines.length > 1, 1500); v.done(); return { at, lines: v.lines(), codes: v.codes(), marks: v.marks() };
+  };
+  const m1 = await marked(REAL), rm = await marked(copyOf('any-codex-turn', { [PRESS]: [['still: () => sameTurn(session, mark),', 'still: null,']] }));
+  ok(m1.at && m1.lines === 'interrupt' && m1.codes === LOST && m1.marks === 'false,false', 'a Codex conversation, by the mark its own reader sets: the next turn is not stopped by the old press, and that is said', m1);
+  ok(rm.lines === 'interrupt,interrupt' && rm.codes === '', 'RED (its turn is not asked): it is', rm);
+  const cx = inTurn(REAL, { acks: 'plain' }), codex = REAL.adapterRegistry.get('codex'); cx.deaf();
   REAL.PR.pressStop(cx.s, cx.id, codex, { person: true }); cx.s.pty.connect(); await sleep(HEAL_MS);
   ok(cx.lines() === 'interrupt' && cx.codes() === '' && spawned.length === 0, 'a harness whose Stop has no id: its wrapper\'s word on any line ends it', { lines: cx.lines(), told: cx.told() }); cx.done();
 }
@@ -217,7 +275,7 @@ console.log('— ⑫ the wiring and the words —');
   ok(/pressStop\(session, data\.sessionId, session && adapterRegistry\.get\(session\.backend\), \{ person: ws\._personPage === true, say \}\)/.test(ws) && /pressMode\(session, data\.sessionId, session && adapterRegistry\.get\(session\.backend\), data\.mode\)/.test(ws) && !/formatInterrupt|formatSetPermissionMode/.test(ws), 'the two ws cases press by this road and write no line of their own');
   ok(readers.every((r) => r.includes("if (msg.type === '_stdin_ack' || msg.type === '_stdin_nack') { acked(session, msg); continue; }") && !/_stdinAckReceived/.test(r)), 'every reader hands the wrapper\'s word to the road');
   const pool = read('src/server/usage-pool-engine.js');
-  ok(read('server.js').includes("wss, WS_OPEN, presses: () => require('./src/server/press-road.js'),") && pool.includes('\n  presses = () => null,') && /presses\(\)\.pressStop\(session, id, adapter, \{ origin: 'fallback-stop', lost: \(\) => \{ session\._fallbackStopFired = false; \}, read: \(\) => \{/.test(pool) && !/adapter\.(formatInterrupt|postInterrupt)\(/.test(pool), 'the stop on a forbidden fallback goes by it, and says «turn stopped» once it was read');
+  ok(read('server.js').includes("wss, WS_OPEN, presses: () => require('./src/server/press-road.js'),") && pool.includes('\n  presses = () => null,') && /presses\(\)\.pressStop\(session, id, adapter, \{ origin: 'fallback-stop', replaced: again, lost: \(why, runs\) => \{/.test(pool) && !/adapter\.(formatInterrupt|postInterrupt)\(/.test(pool), 'the stop on a forbidden fallback goes by it, and says «turn stopped» once it was read');
   ok(['zh', 'ja'].every((l) => [REAL.PR.STOP_UNDELIVERED, REAL.PR.MODE_UNDELIVERED].every((s) => read(`src/lib/i18n-${l}.js`).includes(`\n  ${JSON.stringify(s)}: "`))) && [REAL.PR.STOP_UNDELIVERED, REAL.PR.MODE_UNDELIVERED].every((s) => read('src/lib/chat-view.js').includes(`t('${s}')`)), 'both sentences are the page\'s own, in zh and ja');
 }
 giveConsoleBack();

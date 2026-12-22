@@ -7271,6 +7271,7 @@ export default {
   "This answer did not reach the agent: the conversation ended. Nothing was sent.": "这个回答没有送达 agent：对话已结束。这次没有发送任何内容。",
   "This answer did not reach the agent: no running session holds this request. Nothing was sent.": "这个回答没有送达 agent：没有运行中的会话持有这个请求。这次没有发送任何内容。",
   "This answer did not reach the agent: VibeSpace could not connect to the conversation. Nothing was sent, and the question is open again.": "这个回答没有送达 agent：VibeSpace 没能连上这个对话。这次没有发送任何内容，问题已重新打开。", // B-54e3: an answer no connection took
+  "Model fallback detected ({from} → {to}), and \"Disable model fallback\" is on: this turn could not be stopped, because the stop did not reach the agent. It still runs.": "检测到模型回退（{from} → {to}），而「禁用模型 fallback」已开启：这一轮没能停下，因为停止没有送达 agent。它还在运行。", // 主开发 r15408 (e): the product's own stop, lost (src/server/usage-pool-engine.js maybeStopOnFallback)
   "Stop did not reach the agent: nothing was stopped. Press Stop again.": "停止没有送达 agent：什么都没有停下。请再按一次停止。", // 主开发 r15374: a Stop no connection took (src/server/press-road.js)
   "The new permission mode did not reach the agent: it was not changed. Pick it again.": "新的权限模式没有送达 agent：没有变更。请重新选一次。",
   "Ended — reason unknown (the CLI wrote a result VibeSpace does not recognise)": "已结束——原因未知（CLI 写下的结果 VibeSpace 无法识别）",

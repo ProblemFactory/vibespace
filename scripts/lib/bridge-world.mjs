@@ -68,9 +68,10 @@ export const program = ({ acks = null } = {}) => {
 
 // ── the product, and copies of it ──
 export const ROAD = 'src/server/input-road.js', SS = 'src/server/session-stdout.js', ANSWER = 'src/server/permission-answer.js', DOOR = 'src/server/helper-asks.js', BYPASS = 'src/server/bypass-auto-allow.js',
-  STREAM = 'src/server/stdout/claude-stream-json.js', READERS = 'src/server/stdout/index.js', PRESS = 'src/server/press-road.js', TYPED = 'src/server/user-input.js', CLAUDE = 'src/adapters/claude-code.js';
+  STREAM = 'src/server/stdout/claude-stream-json.js', CODEX_STREAM = 'src/server/stdout/codex-events.js', READERS = 'src/server/stdout/index.js', PRESS = 'src/server/press-road.js', TYPED = 'src/server/user-input.js', CLAUDE = 'src/adapters/claude-code.js';
+const { CodexAdapter } = require(path.join(REPO, 'src/adapters/codex.js'));
 export const N = require(path.join(REPO, 'src/normalizers.js')), H = require(path.join(REPO, 'src/helper-ask.js'));
-const load = (at) => { const adapter = new (require(at[CLAUDE]).ClaudeCodeAdapter)({ buffersDir: BUFFERS_DIR }); return { SS: require(at[SS]), HA: require(at[DOOR]), D: require(at[BYPASS]), PR: require(at[PRESS]), UI: require(at[TYPED]), adapter, adapterRegistry: { get: () => adapter } }; };
+const codex = new CodexAdapter({}), load = (at) => { const adapter = new (require(at[CLAUDE]).ClaudeCodeAdapter)({ buffersDir: BUFFERS_DIR }); return { SS: require(at[SS]), HA: require(at[DOOR]), D: require(at[BYPASS]), PR: require(at[PRESS]), UI: require(at[TYPED]), adapter, adapterRegistry: { get: (b) => (b === 'codex' ? codex : adapter) } }; };
 export const REAL = load(Object.fromEntries([SS, DOOR, BYPASS, PRESS, TYPED, CLAUDE].map((f) => [f, path.join(REPO, f)])));
 export const M = mutantCopies(NAME, REPO);
 /** the road's files as ONE closed world of copies, `edit` = {file: [[anchor, to], …]} */
@@ -81,7 +82,8 @@ export function copyOf(tag, edit) {
     for (const [need, said] of Object.entries(needs)) s = anchored(s, said || spelled[need][0], `require(${JSON.stringify(at[need])})`, `${tag} (${rel} reaches ${need})`);
     at[rel] = M.write(rel, s, tag, { same: true });
   };
-  put(ROAD); put(PRESS, { [ROAD]: null }); put(STREAM, { [ROAD]: "require('../../server/input-road.js')" }); put(READERS, { [STREAM]: "require('./claude-stream-json.js')" });
+  put(ROAD); put(PRESS, { [ROAD]: null }); for (const r of [STREAM, CODEX_STREAM]) put(r, { [ROAD]: "require('../../server/input-road.js')" });
+  put(READERS, { [STREAM]: "require('./claude-stream-json.js')", [CODEX_STREAM]: "require('./codex-events.js')" });
   put(SS, { [ROAD]: null, [READERS]: "require('./stdout/index.js')" }); put(ANSWER, { [ROAD]: null }); put(DOOR, { [ANSWER]: null, [ROAD]: null }); put(BYPASS, { [DOOR]: null });
   put(TYPED, { [ROAD]: null, [PRESS]: null }); put(CLAUDE);
   return load(at);
@@ -91,7 +93,7 @@ const engine = new Proxy({ _vsuPending: new Map(), usageEstimator: { noteLive() 
 let seq = 0;
 /** One conversation of `K`'s product on a bridge that spoke, its windows' frames and its cards' ops. `sidecar` = what its wrapper wrote beside its
  *  buffer (by itself it says nothing of what it can do); `acks` = `program`'s. */
-export function world(K = REAL, { mode = 'default', road = true, acks = null, sidecar = { pid: noProcessPid(800) } } = {}) {
+export function world(K = REAL, { mode = 'default', backend = 'claude', road = true, acks = null, sidecar = { pid: noProcessPid(800) } } = {}) {
   const id = `conv-${++seq}`, act = new Map(), frames = [], ops = [], prog = program({ acks });
   const sock = path.join(ROOT, 'sockets', 'cw-' + id); fs.writeFileSync(sock, '');
   const side = path.join(BUFFERS_DIR, id + '.json'), writeSide = (o) => fs.writeFileSync(side, JSON.stringify(o));
@@ -100,7 +102,7 @@ export function world(K = REAL, { mode = 'default', road = true, acks = null, si
     CLAUDE_STREAM_TYPES: new Set(['system', 'assistant', 'user', 'result', 'control_request', 'control_response', 'control_cancel_request', '_stdin_ack']), _seenStreamTypes: new Set(), activeSessions: act, engine, checkClaudeGoalStatus() { },
     broadcastToSession: (s, i, m) => frames.push(JSON.parse(JSON.stringify(m))), broadcastActiveSessions() { }, noteModelSeen() { }, noteHarnessModels() { }, recordUsageAttribution() { }, daemonPtyShim: (h) => h, agentEnv: () => ({}), sbSeenFirst: () => true,
     getDeviceMgr: () => null, getHosts: () => null, getUsageHistory: () => null, getTelemetry: () => null, getNoConvoRef: () => ({ map: new Map() }), getDeliver: () => null, getPages: () => null, getPermissionRules: () => null, getBrain: () => null });
-  const s = { mode: 'chat', backend: 'claude', name: 'a conversation', clients: new Map(), buffer: '', socketPath: sock, cwd: ROOT, _webuiId: id, _permissionMode: mode, _normalizer: N.createMessageManager('claude', id), _subNormalizers: new Map() };
+  const s = { mode: 'chat', backend, name: 'a conversation', clients: new Map(), buffer: '', socketPath: sock, cwd: ROOT, _webuiId: id, _permissionMode: mode, _normalizer: N.createMessageManager(backend, id), _subNormalizers: new Map() };
   s._normalizer.onOp((op) => ops.push(op));
   act.set(id, s);
   const tell = (x, i, m) => frames.push(JSON.parse(JSON.stringify(m))), theRoad = { activeSessions: act, reattachLocalPty: E.reattachLocalPty, ptyQuietSince: E.ptyQuietSince };

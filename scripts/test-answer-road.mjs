@@ -76,7 +76,7 @@ const silentScene = async (K, { b, road } = {}) => {
   const pair = async (K) => {
     const w = world(K); deafAfterAsk(w); w.prog.asks.add('R2'); N.feedLive(w.s, callOf('T2')); N.feedLive(w.s, askOf('R2', 'T2'));
     w.press('R1'); w.press('R2', false);
-    await until(() => spawned.length > 0, 1500); await sleep(8);
+    await until(() => spawned.length > 0, 1500); await until(() => spawned.length > 1, K === REAL ? 8 : 500);
     const heals = spawned.length; spawned.at(-1).connect(); await sleep(HEAL_MS); w.done();
     return { heals, after: spawned.length, got: w.prog.got.map((f) => f.response.request_id + ' ' + f.response.response.behavior).join() };
   };
@@ -92,7 +92,7 @@ const silentScene = async (K, { b, road } = {}) => {
   const stuck = turned(copyOf('an-allow-stands', { [DOOR]: [["  if (target && !data.approved) takeBack(target.session, 'replaced', data.requestId);", '  ']] }), true);
   ok(stuck.b[0] === false && stuck.got === 'allow', 'RED (a Deny does not take its place): the person\'s No is refused and the call runs', stuck);
   // (f): the conversation ended and another was begun under its id
-  const taken = async (K) => { const w = world(K); deafAfterAsk(w); w.press('R1'); w.act.set(w.id, { ...w.s, pty: w.first }); await sleep(HEAL_MS); w.done(); return spawned.length; };
+  const taken = async (K) => { const w = world(K); deafAfterAsk(w); w.press('R1'); w.act.set(w.id, { ...w.s, pty: w.first }); await until(() => spawned.length > 0, K === REAL ? HEAL_MS : 1500); w.done(); return spawned.length; };
   const mine = await taken(REAL), rt = await taken(copyOf('by-its-id', { [ROAD]: [['activeSessions.get(sessionId) === session', 'activeSessions.has(sessionId)']] }));
   ok(mine === 0 && rt === 1, 'another conversation under the same id is not healed for an answer the old one owed; RED (asked by the id alone): it is', { mine, rt });
 }
