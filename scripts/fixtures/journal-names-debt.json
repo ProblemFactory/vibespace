@@ -206,7 +206,7 @@
    "src/server/desktop-handover-engine.js": 1,
    "src/server/desktop-stream.js": 7,
    "src/server/desktop-webrtc.js": 5,
-   "src/server/device-alerts.js": 7,
+   "src/server/device-alerts.js": 6,
    "src/server/device-upgrade-watch.js": 9,
    "src/server/dial-health-watch.js": 5,
    "src/server/dial-pairing.js": 3,
