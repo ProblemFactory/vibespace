@@ -1005,7 +1005,7 @@ console.log('§14 B-f276: an unreadable store is kept as it is, written by nothi
   // off the loop after it — each anchored by its own text, each classified as the release did
   const archLine = "try { read = { text: fs.readFileSync(this.archiveFile, 'utf-8') }; } catch (error) { read = { error }; }\n    this._archiveAnswer(SR.storeAnswer(read, { valid: Array.isArray }));";
   const archLine2 = 'const a = SR.storeAnswer(read, { valid: Array.isArray });   // r14702 (1)';   // row B-1ec1 slice E: its answer is taken after torn bytes were set aside, off the loop
-  const saveLine = "if (!this._unread.store) {";   // lane lg-store-writes U4: the store's write hold now guards its hand-off to the store writer
+  const saveLine = "      if (!this._unread.store) {\n";   // lane lg-store-writes U4: the store's write hold now guards its hand-off to the store writer (whole: the start's own hold begins alike, row B-1ec1 slice E)
   ok(verdictOf([readLine, archLine, archLine2, saveLine].every((x) => jsrc.split(x).length === 2)), 'B-f276 control setup: the store\'s read, the archive\'s two reads and the store\'s write hold are each one line');
   const release = (r, f) => `((r) => (r.state === 'unreadable' && fs.existsSync(${f}) ? { ...r, state: 'corrupt' } : r))(${r})`;   // MUTANT: the release
   // (the moved line's must 1: the release had no producer guard either — the bytes refused while held at the write, cut too)
@@ -1013,7 +1013,7 @@ console.log('§14 B-f276: an unreadable store is kept as it is, written by nothi
     readLine, `this._loadAnswer(${release('SR.storeAnswer(read, { valid: STORE_SHAPE })', 'this.file')});`, "src/jobs.js"),
     archLine, `try { read = { text: fs.readFileSync(this.archiveFile, 'utf-8') }; } catch (error) { read = { error }; }\n    this._archiveAnswer(${release('SR.storeAnswer(read, { valid: Array.isArray })', 'this.archiveFile')});`, "src/jobs.js"),
     archLine2, `const a = ${release('SR.storeAnswer(read, { valid: Array.isArray })', 'this.archiveFile')};   // r14702 (1)`, "src/jobs.js"),
-    saveLine, "if (true) {", "src/jobs.js"), "  _recordsBytes() { if (this._unread && this._unread.store) throw", "  _recordsBytes() { if (false) throw", 'the release: no producer guard'));
+    saveLine, "      if (true) {\n", "src/jobs.js"), "  _recordsBytes() { if (this._unread && this._unread.store) throw", "  _recordsBytes() { if (false) throw", 'the release: no producer guard'));
   if (!asRoot) {
   const dX = mkDir('jobs-triage-unread-mut'), XF = path.join(dX, 'jobs.json');
   fs.writeFileSync(XF, body); fs.chmodSync(XF, 0o000);

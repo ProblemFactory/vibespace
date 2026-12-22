@@ -63,6 +63,9 @@ for (const op of ['readFile', 'open', 'readdir', 'rename', 'copyFile', 'writeFil
 }
 const watch = (dir, hold = null) => Object.assign(WATCH, { root: dir, hold, ev: [], sync: [], n: 0, live: 0, most: 0, atAct: null });
 /** one asynchronous call held until the scene lets it go: `pick(label, n)` names it (n: the how-manieth read, from nought) */
+/** a stand-in's own write (the store writer's, the remover's child's): in the hub no call of this thread, so the watch does not see it — nor the
+ *  openSync that fs.writeFileSync itself makes when a flag is given without an encoding */
+const hand = (f, bytes, o) => { const root = WATCH.root; WATCH.root = null; try { REAL.writeFileSync(f, bytes, o); } finally { WATCH.root = root; } };
 const holdOn = (pick) => { let r; const p = new Promise((x) => { r = x; }); const h = { hit: false, label: null, release: () => r(), hold: (label, n) => { if (h.hit || !pick(label, n)) return null; h.hit = true; h.label = label; return p; } }; return h; };
 
 const { JobManager } = require(path.join(ROOT, 'src/jobs.js'));
@@ -119,7 +122,7 @@ const standWriter = ({ held = [], onLand = null, graceMs = 60000 } = {}) => {
     try {
       const bytes = o.produce(), adds = !!bytes && typeof bytes === 'object' && !Buffer.isBuffer(bytes) && 'append' in bytes;
       REAL.mkdirSync(path.dirname(f), { recursive: true });
-      if (adds) REAL.writeFileSync(f, bytes.append, { flag: o.ownOnly ? 'ax' : 'a' }); else REAL.writeFileSync(f, bytes);
+      if (adds) hand(f, bytes.append, { flag: o.ownOnly ? 'ax' : 'a' }); else hand(f, bytes);
     } catch (e) { failed = e; }
     W.owed.delete(f); if (!failed && under(f)) WATCH.ev.push('landed ' + base(f));
     if (!failed && onLand) onLand(base(f), f);
@@ -146,7 +149,7 @@ const standWriter = ({ held = [], onLand = null, graceMs = 60000 } = {}) => {
 };
 /** THE LOG FOLDERS' REMOVER, a stand-in with no child: it writes a store's note where none stands, as the child does, and removes nothing */
 const standRemover = () => ({
-  note: async (dir, notes) => ({ notes: Object.fromEntries(notes.map((n) => { try { REAL.writeFileSync(path.join(dir, n.name), JSON.stringify(n.body), { flag: 'wx' }); return [n.name, 'written']; } catch (e) { return [n.name, e.code === 'EEXIST' ? 'stood' : { error: e.code }]; } })) }),
+  note: async (dir, notes) => ({ notes: Object.fromEntries(notes.map((n) => { try { hand(path.join(dir, n.name), JSON.stringify(n.body), { flag: 'wx' }); return [n.name, 'written']; } catch (e) { return [n.name, e.code === 'EEXIST' ? 'stood' : { error: e.code }]; } })) }),
   whole: async () => ({ removed: 0, entries: 0, keptAlive: 0, gone: [], kept: [], keptWhy: {} }), sweep: async () => ({ error: 'stopped' }), state: async () => ({ error: 'stopped' }), forget: async () => ({}),
   settled: async () => { }, busy: () => false, held: () => false, stop: () => null,
 });

@@ -203,6 +203,7 @@ const F8 = async (JW) => {
   const J = JW.create({ app: fa.app, dataDir: d, broadcastAll: () => { }, userTodos: todos, log: () => { }, serverSetting: () => undefined, taskGroups: null, activeSessions: new Map(), deliver: { peerReachable: () => false, deliverToConversation: async () => ({ ok: false, reason: 'none' }) } });
   J.jm.d.getPorts = () => w.pf;   // as server.js binds it (the late singleton)
   await J.initAfterListen();   // row B-1ec1 slice E: the start reads off the loop — its promise
+  for (const end = Date.now() + 5000; !J.jm.archive && !J.jm._unread.archive && Date.now() < end;) await sleep(2);   // …and the archive its first turn asks for, off the loop: before that answer every door says «not read yet»
   const S = svc('jb-fwdstop08', 47454, { state: 'down', desiredUp: false }); J.jm.jobs.set(S.id, { ...S });   // a stopped, not yet archived service
   const arch = await fa.call('POST', '/api/jobs/:id/:act', { params: { id: A.id, act: 'rm' }, body: {} });
   const live = await fa.call('POST', '/api/jobs/:id/:act', { params: { id: S.id, act: 'rm' }, body: {} });
@@ -224,6 +225,7 @@ const FR1 = async (JW) => {
   const todos = { filerKey: () => null, snapshot: () => ({ open: [], resolved: [] }), idsWhere: () => [], add: () => null, get: () => null, setStatus() { }, isHeldUnread: () => false };
   const J = JW.create({ app: fa.app, dataDir: d, broadcastAll: () => { }, userTodos: todos, log: () => { }, serverSetting: () => undefined, taskGroups: null, activeSessions: new Map(), deliver: { peerReachable: () => false, deliverToConversation: async () => ({ ok: false, reason: 'none' }) } });
   await J.initAfterListen();   // row B-1ec1 slice E: the start reads off the loop — its promise
+  for (const end = Date.now() + 5000; !J.jm.archive && !J.jm._unread.archive && Date.now() < end;) await sleep(2);   // …and the archive its first turn asks for, off the loop: before that answer every door says «not read yet»
   const S = svc('jb-unread13954', 47461, {}); J.jm.jobs.set(S.id, { ...S });
   const U = 'VibeSpace could not tell whether this job holds the running VibeSpace (this machine did not list its processes): it is not stopped here';
   J.jm.stop = () => ({ error: U, code: 'hub-is-main', unread: true });   // the engine's «not read» refusal (r13809), stood in at the route
