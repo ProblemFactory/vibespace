@@ -70,13 +70,17 @@ function madeBy({ name, before = null, names }) {
 }
 
 /** MAY THIS START OPEN ANOTHER FOLDER THAN THE LAST ONE DID (主开发 r15350 (2))? One verdict for the rename and for a new switch, so that a start never
- *  has the one without the other. `last` {name, ok}: the last start's folder, and whether it may be handed on (its name proven, the same storage);
- *  `now`: the name this start opens; `names`: what stands, null = not read. → 'yes' (it is the same one, or it takes this start's name) · 'none'
- *  (the last start's does not stand: nothing is left behind by it) · or why the last start's folder keeps its name: 'unread' (never «none»),
- *  'both' (a folder of the new name stands beside it: never merged), 'unknown' */
-function handOn({ last, now, names }) {
+ *  has the one without the other. `last` {name, ok, other}: the last start's folder, whether it may be handed on (its name proven, the same storage)
+ *  and whether it held a storage known to be another one; `now`: the name this start opens; `names`: what stands, null = not read; `older`: where a
+ *  switch is new at this start, the name it would open without it. → 'yes' (it is the same one, or it takes this start's name) · 'none' (nothing of
+ *  this storage is left behind: the last start's does not stand, or was another storage's) · or why this start opens no other folder: 'unread'
+ *  (never «none»), 'older' (that folder stands and is not the last start's: a start without the switch takes up what waits there, and the next one
+ *  hands it on by its note), 'both' (a folder of the new name stands beside the last start's: never merged), 'unknown' */
+function handOn({ last, now, names, older = null }) {
   if (last.name && last.name === now) return 'yes';
   if (!names) return 'unread';
+  if (older && names.includes(older) && (last.other || older !== last.name)) return 'older';
+  if (last.other) return 'none';
   if (!last.name) return names.some((n) => n !== now) ? 'unknown' : 'none';
   if (!names.includes(last.name)) return 'none';
   return !last.ok ? 'unknown' : names.includes(now) ? 'both' : 'yes';

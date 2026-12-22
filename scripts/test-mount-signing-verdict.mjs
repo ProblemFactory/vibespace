@@ -31,7 +31,7 @@ const REPO = path.resolve(new URL('..', import.meta.url).pathname);
 const { ok, report } = checker();
 const ROOT = scratchDir('mount-signing-verdict');
 process.env.VIBESPACE_MOUNT_BASE = path.join(ROOT, 'mnt');   // before the first manager: no record's folder is under a home
-const MOUNTS = require(path.join(REPO, 'src/mounts.js')), CS = require(path.join(REPO, 'src/server/child-starter.js'));
+const MOUNTS = require(path.join(REPO, 'src/mounts.js')), CARRY = require(path.join(REPO, 'src/vfs-cache-carry.js')), CS = require(path.join(REPO, 'src/server/child-starter.js'));
 const MSRC = fs.readFileSync(path.join(REPO, 'src/mounts.js'), 'utf8');
 const MC = mutantCopies('mount-signing-verdict', REPO);
 const FLAG = '--s3-use-accept-encoding-gzip=false', BARE = '--s3-sign-accept-encoding=false', V2 = 'RCLONE_CONFIG_VS_V2_AUTH';
@@ -332,16 +332,32 @@ console.log('⑥ the program\'s newer switch: the header left out of the signatu
     ok(/^lsf both, lsf, lsf V2, daemon V2 · /.test(L) && kept(slow) === `true/${NEWER}`, 'the second ask, at the rename, not answered: the start is made again without the switch — its question in that form too', L);
     Object.assign(plan, PROXY, { bare: NOT }); const refused = await mm._probeBackendAccess(t);
     ok(refused === 'denied', 'the access check under a verdict of the form it signs in: a refused signature is «denied»', refused);
-    const odd = s3(mm); await go(mm, odd); odd.cacheNote = { salt: 's', name: 'VS{odd}', of: 'x', sure: false };
+    const odd = s3(mm); await go(mm, odd); odd.cacheNote = { salt: 's', name: 'VS{odd}', of: null, sure: false };
     const N = await go(mm, odd, { names: ['VS{odd}'] }), N2 = await go(mm, odd, { names: [] });
     ok(!/both/.test(N) && said.some((l) => l.includes(odd.id) && /is not known for certain/.test(l)) && /daemon( V2)? both/.test(N2), 'a last start whose folder is not known for certain: its form stays while a folder stands; none stands: given', { N, N2 });
+    // 主开发 r15372 (f), (c), (e)
+    const folders = async (M) => {
+      const x = world(M), m = s3(x), told = (re) => said.some((l) => l.includes(m.id) && re.test(l)), out = {}; await go(x, m);
+      const { env, remote } = x._rcloneFor(m), older = CARRY.folderName(env, [FLAG]), whose = CARRY.whoseOf(env, remote, 's'), last = (of, names) => { m.v2Auth = false; m.cacheNote = { salt: 's', name: 'VS{lasts}', of, sure: true }; return go(x, m, { names }); };
+      out.other = await last('another storage', ['VS{lasts}']); out.otherBeside = await last('another storage', ['VS{lasts}', older]);
+      out.beside = await last(whose, [older]); out.said = told(/a start without the new switch opens stands there/); out.gone = await last(whose, []); out.bare = !!(m.cacheNote.next && m.cacheNote.next.bare);
+      return { ...out, whose: !!whose };
+    };
+    const A = await folders(MOUNTS), withIt = (s) => /daemon( V2)? both/.test(s), without = (s) => /daemon( V2)? ·/.test(s);
+    ok(A.whose && withIt(A.other) && without(A.otherBeside), 'the last start\'s folder stands and held a storage known to be another one: the switch is given, nothing of this one waits there — but not where the folder the older form opens stands too', A);
+    ok(without(A.beside) && A.said && withIt(A.gone) && A.bare, 'the last start\'s folder is gone and the one the older form opens stands: the older form is kept, said by its reason; neither stands: given', A);
+    const SAME = await folders(MC.load('src/mounts.js', anchored(MSRC, 'other: known && by.of !== of }', 'other: false }', 'another storage read as not known'), 'other')), PAST = await folders(MC.load('src/mounts.js', anchored(anchored(MSRC, 'now, names, older });', 'now, names });', 'the older form\'s folder not asked for'), 'older: first ? older : null });', 'older: null });', 'nor at the rename'), 'past'));   // stale-pins: kept — the form before round 444's cure, planted in the red copy
+    ok(without(SAME.other) && withIt(PAST.beside), 'RED ×2: another storage\'s folder keeps this one from the switch; the older form\'s folder, never asked for, is left behind', { SAME, PAST });
+    const handed = async (M) => { const x = world(M), m = s3(x), argv = x._mountArgv; x._mountArgv = function (...a) { return argv.apply(this, a).filter((y) => y !== BARE); }; const w = await go(x, m), n = m.cacheNote.next; return { w, bare: n.bare === true, name: n.name === CARRY.folderName(x._rcloneFor(m).env, [FLAG]) }; };   // an argv that does not hold the switch after all
+    const H = await handed(MOUNTS), HR = await handed(MC.load('src/mounts.js', anchored(MSRC, 'const bare = args.some((a) => String(a).startsWith(`--${SIGN_BARE}=`));', 'const bare = this._rcloneHasFlag(SIGN_BARE);', 'the note by what was meant'), 'meant'));
+    ok(/daemon · /.test(H.w) && !H.bare && H.name && HR.bare && HR.name, 'the note says how the start signed by what its argv held; RED: by what was meant, it names the older form\'s folder and calls it the newer one\'s', { H, HR });
     const lone = world(), older = s3(lone); Object.assign(plan, PROXY, { help: '--use-accept-encoding-gzip --rc-addr' }); await start(lone, older);
     ok(asks.length > 0 && asks.every((x) => !x.argv.includes(BARE)), 'a program that does not know the switch is never handed it', words(asks));
 
     const YES = "if (v === 'yes' || v === 'none') return true;", blind = anchored(MSRC, YES, 'return true;', 'folders not read taken for empty');
     const BLIND = MC.load('src/mounts.js', anchored(blind, "if (kept && first) { m.cacheNote = note; this._save(); return 'again'; }", '', 'the switch not taken back at the rename'), 'blind'), b1 = world(BLIND), B1 = await go(b1, s3(b1), { names: null });
     ok(/^lsf both, daemon both · /.test(B1), 'RED: not read taken for «empty», the switch is given over folders nobody looked at', B1);
-    const NEVER = MC.load('src/mounts.js', anchored(MSRC, 'this._cacheNames(this._cacheDirOf(m), { fresh: !m.cacheDir })', 'this._cacheNames(this._cacheDirOf(m))', 'a storage never started asked as any other'), 'never'), b3 = world(NEVER), n3 = s3(b3, { sessionToken: 'made-up-t' }), B3 = [await go(b3, n3), await go(b3, n3)];   // stale-pins: kept — the form before round 441's cure, planted in the red copy
+    const NEVER = MC.load('src/mounts.js', anchored(MSRC, 'this._cacheNames(this._cacheDirOf(m), { fresh })', 'this._cacheNames(this._cacheDirOf(m))', 'a storage never started asked as any other'), 'never'), b3 = world(NEVER), n3 = s3(b3, { sessionToken: 'made-up-t' }), B3 = [await go(b3, n3), await go(b3, n3)];   // stale-pins: kept — the form before round 441's cure, planted in the red copy
     ok(B3.every((x) => x === 'lsf · 1 look(s)') && n3.cacheDir === undefined, 'RED: a brand-new storage\'s missing folder read as «not read» — no connect ever makes it, and temporary keys never connect', B3);
     const APART = MC.load('src/mounts.js', anchored(MSRC, '...signFlags(this, m, bare)], { ...env, ...extraEnv }, 20000)', '...signFlags(this, m)], { ...env, ...extraEnv }, 20000)', 'the question asked in another form than the daemon\'s'), 'apart'), b2 = world(APART), B2 = await go(b2, s3(b2), { names: null });   // stale-pins: kept — the form before the switch, planted in the red copy
     ok(/^lsf both, daemon · /.test(B2), 'RED: the question asked with the switch, the daemon started without it — judged fine by a form it does not sign in', B2);

@@ -12,7 +12,8 @@
 //     removes by a child, only a dir named after the record
 //   ⑤ patched-copy controls: a grep-for-a-spelling witness ⇒ red on the real fixture; a move while dirty ⇒ red; a copy
 //     instead of a switch ⇒ red
-//   ⑥ also: files left in a folder of an earlier start never move the cache off them (r15278)
+//   ⑥ also: files left in a folder of an earlier start never move the cache off them (r15278); a cache folder setting that is refused at a
+//     storage's first start leaves it a folder all the same, so that temporary keys behind a rewriting proxy connect (r15372)
 // ⑦, the last start's folder handed on and what is left behind, is test-vfs-cache-carry and test-vfs-cache-left (r15341); the three share
 // scripts/lib/vfs-cache-world.mjs
 import fs from 'node:fs';
@@ -20,7 +21,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { mutantCopies } from './mutant-copy.mjs';
 import { verdictOf, gateOf } from './lib/check.mjs';
-import { REPO, require, pass, fail, ok, editAnchor, sleep, until, META_DIRTY, META_CLEAN, D, LOCAL_ROOT, MountManager, mk, put } from './lib/vfs-cache-world.mjs';
+import { REPO, require, pass, fail, ok, editAnchor, sleep, until, META_DIRTY, META_CLEAN, D, LOCAL_ROOT, S3_SWITCH, MountManager, CS, realStarter, mk, world, put } from './lib/vfs-cache-world.mjs';
 
 // ① REAL rclone vfsMeta bytes (scripts/lib/vfs-cache-world.mjs says how they were made), and the spelling with no space
 const META_NOSPACE = '{"ModTime":"2026-10-09T04:42:04.4329626-07:00","Size":6,"Rs":[{"Pos":0,"Size":6}],"Fingerprint":"","Dirty":true}';
@@ -196,6 +197,19 @@ try {
   const zTo = await z._placeCache(Z.m), zRow = z.list().find((r) => r.id === 'Z').cache;
   ok(zTo === Z.dir && z._cachePlace.get('Z').reason === 'left' && zRow.why === null, '⑥ files left in a folder of an earlier start are not «still uploading»: the cache is not moved off them, and that line says nothing', JSON.stringify([z._cachePlace.get('Z'), zRow]));
 
+  // 主开发 r15372 (a): an S3 storage with temporary keys behind a proxy that rewrites the signed header — served with the newer program's switch alone, and
+  // that is given only where the cache folder was read — under a cache folder setting that is refused: the whole connect, the real child
+  const behind = (MM, tag) => {
+    const w = world(MM, tag), file = path.join(D, 'a-file-' + tag); fs.writeFileSync(file, ''); w.knows = true;
+    Object.assign(w.g, { _getSetting: (k) => (k === 'mounts.vfsCacheRoot' ? path.join(file, 'vc') : undefined), _rcloneVersion: async () => 'v9', _rcloneProbeRun: async (args) => ({ started: true, stdout: '', ...(args.includes(S3_SWITCH) ? { code: 0, stderr: '' } : { code: 1, stderr: 'SignatureDoesNotMatch' }) }) });
+    const add = (name) => w.s3(name, { sessionToken: 'made-up' }), there = (i) => fs.existsSync(w.dir(i)), served = (i, c) => c.starts === 1 && c.error === null && c.start.name === w.nameOf(i, { bare: true }) && c.note.bare === true, no = (c) => c.starts === 0 && /temporary-credential \(STS\)/.test(String(c.error));
+    return { w, there, served, no, first: () => add('first'), remembered: () => { const i = add('remembered'); w.g._get(i).cacheDir = w.dir(i); return i; } };   // remembered: a record an earlier hub left behind such a setting, its folder never made
+  };
+  const T = behind(MountManager, 'refused'), n = T.first(), n0 = T.there(n), n1 = await T.w.connect(n), why = T.w.g.list().find((x) => x.id === n).cache.why, n2 = await T.w.connect(n);
+  ok(!n0 && why === 'override-refused' && T.served(n, n1) && T.there(n) && T.served(n, n2), '⑥ a new storage, its cache folder setting refused: its own folder is made and remembered, read as «none», and the very first start is served — as is the next', JSON.stringify([why, n1, n2]));
+  const o = T.remembered(), o0 = T.there(o), o1 = await T.w.connect(o), o2 = await T.w.connect(o);
+  ok(!o0 && T.no(o1) && T.there(o) && T.served(o, o2), '⑥ a folder remembered and never made: «not read», so refused once by its sentence, the folder made there; the next connect is served, the setting refused still', JSON.stringify([o1, o2]));
+
   // ── ⑤ patched-copy controls ──
   const MC = mutantCopies('vfs-cache-place', REPO);
   const psrc = fs.readFileSync(path.join(REPO, 'src/vfs-cache-place.js'), 'utf8');
@@ -210,6 +224,10 @@ try {
   const AM = seed(gm, 'AM', [META_CLEAN]);
   const toM = await gm._placeCache(AM.m);
   ok(fs.readdirSync(toM).length > 0, '⑤ NEGATIVE CONTROL: a copy instead of a switch fills the new dir (the switch leg above would be red)');
+  // r15372 (a)'s: nothing made for a new record and its missing folder asked as any other; nothing made at the refusal
+  const RF = behind(MC.load('src/mounts.js', editAnchor(editAnchor(msrc, "if (fresh || (!p.pendingMove && p.reason !== 'override-refused'))", "if (!p.pendingMove && p.reason !== 'override-refused')", 'src/mounts.js'), 'stood = await this._cacheNames(dir, { fresh });', 'stood = await this._cacheNames(dir);', 'src/mounts.js'), 'unmade').MountManager, 'unmade'), rf = RF.first(), rf1 = await RF.w.connect(rf);   // stale-pins: kept — the form before round 444's cure, planted in the red copy
+  const RK = behind(MC.load('src/mounts.js', editAnchor(msrc, 'if (m.cacheDir) this._makeCacheDir(m.cacheDir);', '', 'src/mounts.js'), 'forgood').MountManager, 'forgood'), rk = RK.remembered(), rk1 = await RK.w.connect(rk), rk2 = await RK.w.connect(rk);
+  ok(RF.no(rf1) && RK.no(rk1) && RK.no(rk2) && !RK.there(rk), '⑤ NEGATIVE CONTROL r15372 ×2: the new storage is refused at its first start; the remembered one at every connect (red)', JSON.stringify([rf1, rk1, rk2]));
   // r2 controls (verify r1 #0 #1 #2 #3)
   const statFrom = msrc.slice(msrc.indexOf('try { const st = fs.statSync(dir); out.exists'), msrc.indexOf("out.error = 'ENOENT-root'; } }\n}\n") + "out.error = 'ENOENT-root'; } }\n}\n".length);
   ok(statFrom.length > 100, '⑤ the #0 control anchors on the real stat block');
@@ -224,7 +242,7 @@ try {
   const mm2 = msrc.includes(memoFrom) && await memoRun(MC.load('src/mounts.js', editAnchor(msrc, memoFrom, 'if (meta && meta.timedOut && !memo.get(m.id)) memo.set(m.id, Date.now());', "src/mounts.js"), 'memo1').MountManager, 'mut');
   ok(gateOf(mm2) && mm2.w2 === 3, '⑤ NEGATIVE CONTROL #2: the memo armed only once ⇒ every reconnect after the window walks again (red)', JSON.stringify(mm2));
 } finally {
-  await sleep(200);
+  CS.setChildStarter(realStarter); await sleep(200);
   fs.rmSync(D, { recursive: true, force: true });
 }
 console.log(fail ? `\n${fail} FAILED (${pass} passed)` : `\nALL PASS (${pass})`);

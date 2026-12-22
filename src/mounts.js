@@ -211,13 +211,15 @@ const isS3 = (x, m) => !!rowFor(x, m).s3Backend?.(m.parentId ? x._connOf(m) : m)
 const signReady = (x, m) => (isS3(x, m) ? x._rcloneFlagsReady() : Promise.resolve(true));
 const bareNow = (m) => !m.cacheNote || CARRY.bareOf(m.cacheNote, { mounted: false });
 /** THE LAST START's CACHE FOLDER, for a start of the storage `of` (src/vfs-cache-carry.js whoseOf) → {name, ok}: `ok` = its name is proven and it held
- *  that very storage, so it may be handed on. `names` prove a start not looked at yet; no note ⇒ `was`, the name today's record gave it */
+ *  that very storage, so it may be handed on; `other` = it held a storage known to be another one, apart from one not known (主开发 r15372 (f)). `names`
+ *  prove a start not looked at yet; no note ⇒ `was`, the name today's record gave it */
 const lastFolder = (note, of, was, names = null) => {
   if (!note) return { name: was, ok: true };
   const up = note.next && note.next.up ? note.next : null, by = up ? { ...(names ? CARRY.madeBy({ name: up.name, before: up.before, names }) : { name: up.name, sure: false }), of: up.of } : note;
-  return { name: by.name || null, ok: !!by.sure && !!by.of && by.of === of };
+  const known = !!by.of && !!of;
+  return { name: by.name || null, ok: !!by.sure && known && by.of === of, other: known && by.of !== of };
 };
-const KEPT_NAME = { unread: 'the folders in it were not read', both: 'a folder of this start\'s name stands beside the last start\'s', unknown: 'the folder of its last start, or whose storage it held, is not known for certain' };   // handOn's words, for the journal
+const KEPT_NAME = { unread: 'the folders in it were not read', both: 'a folder of this start\'s name stands beside the last start\'s', older: 'the folder a start without the new switch opens stands there, and it is not known to be the last start\'s', unknown: 'the folder of its last start, or whose storage it held, is not known for certain' };   // handOn's words, for the journal
 const signFlags = (x, m, bare = bareNow(m)) => s3SignArgs({ s3: isS3(x, m), bare, hasFlag: (f) => x._rcloneSupportsAcceptEncodingFlag() && (f !== SIGN_BARE || x._rcloneHasFlag(f)) });
 const signingOf = (x, m, env, bare) => { if (m.v2Auth && isS3(x, m) && verdictHere(m, env)) env.RCLONE_CONFIG_VS_V2_AUTH = 'true'; return signFlags(x, m, bare); };
 /** …and WHERE a verdict was given: the server address and region the program is handed (a folder's: its parent's; a raw record's: its
@@ -2039,8 +2041,9 @@ class MountManager {
     // gated on the installed rclone knowing it.
     const s3 = isS3(this, m), at = s3 ? signedAt(env) : null, prog = s3 ? await this._rcloneVersion() : null;
     const opens = (b) => { const then = { ...env }; return CARRY.folderName(then, signingOf(this, m, then, b)); };   // the cache folder a start by today's record opens, without the S3 switch or with it
-    const was = m.cacheNote ? null : opens(false);   // r15248 B (4): no note yet (the first start since the hub keeps one) ⇒ the name the start before this one gave its folder, worked out from today's record as that start did; a folder of that very name is the proof, none is «not known»
-    const bare = s3 && !opts.signAsLast && await this._bareStart(m, { env, remote, was, now: opens(true) }), by = progAs(prog, bare);
+    const older = opens(false), fresh = !m.cacheDir;   // 主开发 r15372: the folder the older form opens (c); no cache folder on record yet, read here, before _placeCache writes one (a)
+    const was = m.cacheNote ? null : older;   // r15248 B (4): no note yet (the first start since the hub keeps one) ⇒ the name the start before this one gave its folder, worked out from today's record as that start did; a folder of that very name is the proof, none is «not known»
+    const bare = s3 && !opts.signAsLast && await this._bareStart(m, { env, remote, was, now: opens(true), older, fresh }), by = progAs(prog, bare);
     if (s3 && m.v2At && m.v2At !== at) { delete m.v2Auth; delete m.v2By; delete m.v2At; }   // 主开发 r15068: another server address or region — the old one's verdict says nothing of it: as a storage never asked
     if (s3 && m.v2No && !m.v2No.endsWith(` ${at}`)) delete m.v2No;   // …nor does its «both forms refused»
     const had = m.v2Auth;
@@ -2078,6 +2081,7 @@ class MountManager {
       else if (v4err !== undefined && SIGN_REFUSED.test(v4err)) {
         if (temporary) {
           this._errors.set(id, 'endpoint proxy rewrites signed headers (Cloudflare?) — temporary-credential (STS) shares do not work through it with this rclone; a service-account share or an un-proxied endpoint is needed');
+          if (m.cacheDir) this._makeCacheDir(m.cacheDir);   // 主开发 r15372 (a): no start reaches _placeCache here, so a remembered folder nobody made would be «not read», and this refused, at every connect
           this._notify();
           return false;
         }
@@ -2115,7 +2119,7 @@ class MountManager {
     const httpLine = httpLineOf(rowFor(this, m), args);   // 主开发 r10191 (4) / r10257: the form, one line at the daemon's start (the record id, never its name) —
     if (httpLine) console.warn(`[mounts] ${m.id}: ${httpLine}`);   // only for a row that declares the cell (OneDrive, its child): no other kind has the setting
     // THE LAST START's FOLDER TAKES THIS START's NAME (r15248 B): what waits in it is taken up by this daemon. Two halves apart ⇒ nothing starts
-    const whole = await this._carryCache(m, cacheDir, { env, args, remote, was, bare });
+    const whole = await this._carryCache(m, cacheDir, { env, args, remote, was, older, fresh });
     if (this._mountGen?.get(id) !== myGen || !this._state.mounts.some((x) => x.id === id)) return false;   // a person's Disconnect, or a removal, meanwhile
     if (whole === 'again') return this._mountInner(id, { ...opts, signAsLast: true });   // 主开发 r15350 (2): the switch is new and the last start's folder kept its name — the start is made again as the last one was: its question, its argv, its note
     if (!whole) { m.desired = 'mounted'; this._errors.set(id, this._sayW(id, 'cache_carry_unfinished')); this._save(); this._notify(); return false; }
@@ -3777,7 +3781,7 @@ class MountManager {
 
   /** At a remount: the PURE rule over the gathered witnesses → the dir the new daemon gets. ONE journal line per decision. */
   async _placeCache(m, rcQueue = null, was = null) {   // was: with no note yet, the name the start before gave its folder (r15278 (4))
-    const inp = this._cacheInputs(m, true);
+    const inp = this._cacheInputs(m, true), fresh = !m.cacheDir;
     let p = CACHE_PLACE.cachePlacement({ ...inp, exists: true });
     const own = CARRY.lastOf(m.cacheNote).name || was;   // r15248: «still uploading» counts the last start's folder alone
     if (p.needWitness) {
@@ -3814,9 +3818,10 @@ class MountManager {
     } else if (SAY[p.reason] && (!prev || prev.reason !== p.reason || prev.items !== p.items || prev.code !== p.code)) {
       console.log(`[mounts] vfs cache ${m.id}: kept (${SAY[p.reason]}) ${p.dir}`);
     }
-    if (!p.pendingMove && p.reason !== 'override-refused') { try { fs.mkdirSync(p.dir, { recursive: true }); } catch {} }
+    if (fresh || (!p.pendingMove && p.reason !== 'override-refused')) this._makeCacheDir(p.dir);   // fresh: remembered just now, so it is there for the next start's look too (主开发 r15372 (a))
     return p.dir;
   }
+  _makeCacheDir(dir) { try { fs.mkdirSync(dir, { recursive: true }); } catch {} }
 
   // ── WHAT WAITS IS TAKEN UP AGAIN AFTER A CHANGED SIGN-IN (lane bl-storage, 主开发 r15236 / r15248 B) ── the rules and why:
   // src/vfs-cache-carry.js. The record keeps ONE note, `cacheNote`: {name, of, sure, bare} the folder of the last start that mounted (bare: _bareStart) · `next`
@@ -3833,12 +3838,12 @@ class MountManager {
    *  `handOn`), asked here before the signing question and again at the rename (_carryCache, which takes the switch back where the folder was in
    *  fact not renamed). Not read is never «empty»: this start then signs as the last one did, said once a record, and the next one asks again.
    *  Once given it stays given, read or not: the folder's name rests on it. A storage with no cache folder on record yet has none to read. */
-  async _bareStart(m, { env, remote, was, now }) {
+  async _bareStart(m, { env, remote, was, now, older, fresh }) {
     if (!this._rcloneHasFlag(SIGN_BARE)) return false;
     const note = m.cacheNote;
     if (CARRY.bareOf(note) || (note && note.to)) return true;   // to: a carry begun is finished before anything starts, and its own answer decides
-    const names = await this._cacheNames(this._cacheDirOf(m), { fresh: !m.cacheDir });
-    const v = CARRY.handOn({ last: lastFolder(note, note && CARRY.whoseOf(env, remote, note.salt), was, names), now, names });
+    const names = await this._cacheNames(this._cacheDirOf(m), { fresh });
+    const v = CARRY.handOn({ last: lastFolder(note, note && CARRY.whoseOf(env, remote, note.salt), was, names), now, names, older });
     if (v === 'yes' || v === 'none') return true;
     const said = (this._bareSaid = this._bareSaid || new Set());
     if (!said.has(m.id)) { said.add(m.id); console.warn(`[mounts] vfs cache ${m.id}: ${KEPT_NAME[v]} — this start signs its requests as the last one did, so what waits there keeps its folder`); }
@@ -3858,8 +3863,9 @@ class MountManager {
    *  Not read, not on disk, or a folder of that name there already ⇒ nothing is renamed and the start goes on; where the S3 switch is new at this
    *  start (_bareStart) → 'again': made once more without it, so that what waits is still found (主开发 r15350 (2)). → false ONLY when a carry
    *  began and did not finish: a start over one half would lose what the other holds. */
-  async _carryCache(m, dir, { env, args, remote, was = null, bare = false }) {
+  async _carryCache(m, dir, { env, args, remote, was = null, older = null, fresh = false }) {
     const say = (words) => console.log(`[mounts] vfs cache ${m.id}: ${words}`);
+    const bare = args.some((a) => String(a).startsWith(`--${SIGN_BARE}=`));   // what this start's argv holds, as the folder's name is read from it (主开发 r15372 (e))
     const first = bare && !CARRY.bareOf(m.cacheNote), goes = first ? 'this start signs its requests as the last one did' : 'the start goes on';   // first: no start that mounted had the switch
     await this._cacheAway?.get(m.id);   // clean folders on their way aside: this start may be about to open one of them
     if (m.cacheNote && m.cacheNote.to && !(await this._carryOn(m, dir, say))) return false;
@@ -3877,8 +3883,8 @@ class MountManager {
     if (!m.cacheNote && was) Object.assign(note, { name: was, of: now.of, sure: true });   // kept with the first note: a first start that never comes up (its sign-in had run out), then a renewed one, still knows it
     let kept = false;   // the last start's folder stands and keeps its name
     if (last.name && now.name && last.name !== now.name && (last.ok || first)) {
-      if (!(next && next.up)) stood = await this._cacheNames(dir);
-      const v = CARRY.handOn({ last, now: now.name, names: stood });
+      if (!(next && next.up)) stood = await this._cacheNames(dir, { fresh });
+      const v = CARRY.handOn({ last, now: now.name, names: stood, older: first ? older : null });
       if (v === 'yes') {
         m.cacheNote = { ...note, name: last.name, of: now.of, sure: true, to: now.name };
         this._save({ now: true, why: 'a storage\'s cache folder' });

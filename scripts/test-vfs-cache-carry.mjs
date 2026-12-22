@@ -36,6 +36,9 @@ try {
   const may = (name, sure, now, names) => CARRY.handOn({ last: { name, ok: sure }, now, names });
   ok(may('a', true, 'a', null) === 'yes' && may('a', true, 'b', ['a', 'c']) === 'yes' && may('a', true, 'b', null) === 'unread' && may('a', true, 'b', ['a', 'b']) === 'both' && may('a', false, 'b', ['a']) === 'unknown' && may(null, false, 'b', ['c']) === 'unknown'
     && may('a', true, 'b', []) === 'none' && may('a', false, 'b', ['b', 'c']) === 'none' && may(null, false, 'b', ['b']) === 'none', '⑦ PURE: may a start open another folder than the last one did — one word for the rename and for a new switch: yes, nothing stands of it, or why it keeps its name (not read is never «none»)');
+  const sw = (last, names, older = 'a') => CARRY.handOn({ last, now: 'b', names, older }), mine = { name: 'c', ok: true, other: false }, foreign = { name: 'c', ok: false, other: true };   // a switch new at this start; without it: 'a'
+  ok(sw(mine, ['a']) === 'older' && sw(mine, ['a', 'c']) === 'older' && sw({ name: null, ok: false, other: false }, ['a']) === 'older' && sw({ ...mine, name: 'a' }, ['a']) === 'yes' && sw(mine, ['d']) === 'none' && sw(mine, ['c']) === 'yes', '⑦ PURE: a new switch waits while the folder the older form opens stands and is not the last start\'s (主开发 r15372 (c)); the last start\'s own is handed on');
+  ok(sw(foreign, ['c']) === 'none' && sw({ ...foreign, other: false }, ['c']) === 'unknown' && sw(foreign, ['a', 'c']) === 'older' && sw({ ...foreign, name: 'a' }, ['a']) === 'older' && sw(foreign, null) === 'unread', '⑦ PURE: the last start\'s folder held a storage KNOWN to be another one: nothing of this one is left in it; not known whose stays a reason to keep the form (r15372 (f))');
 
   // a renewed sign-in
   const w = world(MountManager, 'now'), id = w.s3('renewed'), dir = w.dir(id), landed = [];
@@ -145,7 +148,7 @@ try {
 
   // RED copies
   const src = fs.readFileSync(path.join(REPO, 'src/mounts.js'), 'utf8'), MR = mutantCopies('vfs-cache-carry', REPO), redOf = (from, to, tag) => world(MR.load('src/mounts.js', editAnchor(src, from, to, 'src/mounts.js'), tag).MountManager, tag);
-  const R1 = redOf('ok: !!by.sure && !!by.of && by.of === of }', 'ok: true }', 'whose'), r1 = R1.s3('moved'), r1a = await R1.connect(r1); put(R1.dir(r1), r1a.start.name, 'shelf', 'waits.txt', META_DIRTY); R1.g._get(r1).bucket = 'other'; R1.sign(r1, 'B2');
+  const R1 = redOf('ok: !!by.sure && known && by.of === of, other: known && by.of !== of }', 'ok: true, other: false }', 'whose'), r1 = R1.s3('moved'), r1a = await R1.connect(r1); put(R1.dir(r1), r1a.start.name, 'shelf', 'waits.txt', META_DIRTY); R1.g._get(r1).bucket = 'other'; R1.sign(r1, 'B2');
   const r1b = await R1.connect(r1);
   ok(!r1b.start.stood.includes(r1a.start.name) && r1b.start.stood.includes(r1b.start.name), '⑦ RED (whose storage it is not asked): another bucket\'s waiting files are handed to this one', JSON.stringify(r1b.start));
   const R2 = redOf('    if (!whole) { m.desired', '    if (false) { m.desired', 'halves'), r2 = R2.s3('halves'), r2a = await R2.connect(r2), rd = R2.dir(r2); put(rd, r2a.start.name, 'shelf', 'waits.txt', META_DIRTY); R2.sign(r2, 'H2');
