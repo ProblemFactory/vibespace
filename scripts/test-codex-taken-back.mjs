@@ -620,7 +620,11 @@ console.log('— ⑮ what it cost: the requests of all its files, each once, und
   let planted = false; const same = FIX[A3].map((l) => { const r = JSON.parse(l); if (!planted && total(r) != null) { planted = true; r.payload.info.total_token_usage.total_tokens = total(gone); } return JSON.stringify(r); }).join('\n') + '\n';
   await lay([A1, [A3, DAY, same]]);
   const ids = walk(require(path.join(REPO, WALK))).events.map((l) => JSON.parse(l)).filter((e) => e.be === 'codex').map((e) => e.rid);
-  ok(planted && ids.filter((id) => id === `cx:${ONE}:${total(gone)}`).length === 2 && new Set(ids).size === ids.length - 1, `the risk taken, planted: a request after the take-back that ends at the same running total (${total(gone)}) as a taken-back one bears its id, and is counted once`, ids);
+  const { UsageHistory } = require(path.join(REPO, 'src/usage-history.js')), uh = new UsageHistory({ dataDir: path.join(HOME, 'ledger'), homeDir: HOME });
+  uh.ledgerWindowMs = uh.ledgerHotMaxBytes = 1e15;   // the rows' dates are fixed: none is moved out of the resident list by a later day's run
+  await uh.scan(true);
+  const kept = uh._loadEvents().map((e) => e.rid);
+  ok(planted && ids.length > 2 && ids.filter((id) => id === `cx:${ONE}:${total(gone)}`).length === 2 && new Set(ids).size === ids.length - 1 && [...kept].sort().join() === [...new Set(ids)].sort().join(), `the risk taken, planted: a request after the take-back that ends at the same running total (${total(gone)}) as a taken-back one bears its id: the walk hands both on, the ledger keeps one row of the two`, { ids, kept });
   await lay(names);
   const red = rows(walk(copyOf(WALK, '(?:_[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})?\\.jsonl', '\\.jsonl', 'one id alone')).events);
   ok(red.length === want.length - 7 && red.every((r) => want.includes(r)), `RED (a name with two ids is nobody's): ${want.length - red.length} requests after a take-back are never counted`, red);
