@@ -482,6 +482,29 @@ for (const [cause, acct] of [['target-pooled', { id: T, name: 'Home T', backend:
   ok(old.r.code === 'is-sub-agent' && /and it comes along/.test(old.r.said), 'RED: with one sentence for both the words promise that it comes along with its parent', old.r);
   const zh = fs.readFileSync(path.join(REPO, 'src/lib/i18n-zh.js'), 'utf8'), ja = fs.readFileSync(path.join(REPO, 'src/lib/i18n-ja.js'), 'utf8');
   ok([zh, ja].every((d) => d.includes(JSON.stringify(SAID) + ':')), 'the sentence has its zh and ja entry');
+  // THE SAME WORDS IN EVERY CELL: a row such a conversation left «moving» (a hub stopped before the first rename), settled by the press — said
+  // from the CHECK's own chooser, never with «{parent}» left in it
+  const BARE = mutantCopies('conv-move-bare', REPO).load('src/server/conversation-move.js', anchored(fs.readFileSync(path.join(REPO, 'src/server/conversation-move.js'), 'utf8'), "    if (c === 'is-sub-agent' && !parentTitleOf(r)) return untitledOf(r);", '', 'the plain sentence in the other cells'), 'bare');
+  const cutOf = async (tag, how, judgeMod, over = false) => {
+    const W = realWorld(tag, judgeMod ? { judgeMod } : {}), P = ID(), C = ID();
+    if (how !== 'self') W.conv(P, { subs: [C], title: how === 'titled' ? 'Parent study' : '' });
+    W.conv(C, how === 'self' ? { agent: 'self' } : { parent: P, depth: 1 });
+    await W.H.beginMove(B, C, { from: S, to: T }); if (over) W.mv(C, 'brain');
+    const r = await W.J.move({ backend: B, id: C, to: T }), row = W.H.rowOf(B, C);
+    return { r, row, at: { S: W.has(S, C), T: W.has(T, C) } };
+  };
+  for (const [how, want] of [['self', SAID], ['titled', 'This is a sub-agent of «Parent study»: move that conversation, and it comes along.'], ['untitled', 'This is a sub-agent of another conversation: move that conversation, and it comes along.']]) {
+    const x = await cutOf('sub-cut-' + how, how);
+    ok(x.r.code === 'is-sub-agent' && x.r.said === `${want} It stays on Work S.` && x.row.state === 'held' && x.row.holder === S && x.at.S.db && x.at.S.brain && !x.at.T.db && !x.at.T.brain, `a cut move of a sub-agent (${how}) with nothing under the target goes back, said in the check's own words`, x);
+  }
+  const bare = await cutOf('sub-cut-red', 'self', BARE);
+  ok(bare.r.said.includes('«{parent}»'), 'RED: chosen at the check alone, the settled row said the sentence with its place for the parent left open', bare.r);
+  const held = await cutOf('sub-cut-over', 'untitled', null, true);
+  ok(held.r.code === 'unfinished' && held.row.state === 'moving' && held.r.said === 'Its folder\'s index now names it a sub-agent of another conversation, so the move that was cut cannot be finished. Part of it stands on Home T; it stays unfinished.', '…and one whose part already stands under the target stays unfinished, said in that cell\'s own sentence', held);
+  // the second check (it became a sub-agent between the check and the move): the same chooser
+  const late = judge('sub-late', { child: (args) => (args[1] === 'CHECK' ? CHECKED(args) : { ok: false, code: 'is-sub-agent', said: 'it is a sub-agent', parent: { id: ID(), title: 'Parent study' }, mode: args[1], under: 'none' }) });
+  const LC = ID(), lr = await late.J.move({ backend: B, id: LC, to: T });
+  ok(lr.code === 'is-sub-agent' && lr.said === 'This is a sub-agent of «Parent study»: move that conversation, and it comes along. It stays on Work S.' && late.H.rowOf(B, LC).holder === S, 'the move\'s own second check names the parent too', lr);
 }
 {
   let release = null; const gate = new Promise((res) => { release = res; });

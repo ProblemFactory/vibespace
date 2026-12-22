@@ -270,6 +270,12 @@ console.log('⑨ R7: a sub-agent\'s own conversation is refused, naming its pare
   const F = ID(); conv(W.S, F); index(W.S, [{ id: F, parent: P }]);   // r15150: depth 0 and a parent named (the list shows it): the mover's rule of it is unchanged
   const f = run('MOVE', args(W, F));
   ok(f.ok === false && f.code === 'is-sub-agent' && f.parent && f.parent.id === P && whole(W.S, F) && nowhere(W, F), 'a row of depth 0 that names a parent is refused alone, naming it, as before', f);
+  // …and one that names a parent, cut with its brain over, STAYS HELD in FINISH, as before (only a «self» row with no parent goes forward: below)
+  fs.renameSync(path.join(STORE(W.S), 'brain', C), path.join(STORE(W.T), 'brain', C));
+  const LET = childCopy('sub-own-forward', "if (parent && (parent.id || u.under === 'none')) return", "if (parent && u.under === 'none') return", 'a cut move of a named parent\'s let go forward');   // stale-pins: kept — a line planted in the red copy
+  const cut = run('FINISH', args(W, C)), let1 = run('FINISH', args(W, C), LET);
+  ok(cut.ok === false && cut.code === 'is-sub-agent' && cut.under === 'this' && cut.parent && cut.parent.id === P, 'a sub-agent whose parent the index names, cut with its brain over: FINISH refuses it with what stands («this»), naming the parent', cut);
+  ok(let1.ok === true && let1.moved === true, 'RED: refused only while nothing stands under the target, it is moved away from its parent', let1);
 }
 {
   // r15139 (report fb-17e12f6c47): «self» (src/agy-store.js selfRow) — a workflow's worker, whose row says «self», depth 0 and no parent
@@ -548,9 +554,10 @@ for (const [what, prep, tag] of [
   const r = run('MOVE', args(W, P));
   ok(r.ok === false && r.code === 'sub-agent-record-differs' && whole(W.S, P) && whole(W.S, C), 'D4: a sub-agent record whose conversationId is not its file\'s name refuses by name, nothing moved (RED at 42b8cf504: the file name trusted)', r);
 }
-for (const [code, rows, how = ''] of [['member-own-conversation', (C) => [{ id: C }]], ['member-under-other', (C) => [{ id: C, parent: ID(), depth: 1 }]],
-  ['member-own-conversation', (C) => [{ id: C, parent: ID() }], ' (depth 0, a parent named: r15150, unchanged)'], ['member-under-other', (C) => [{ id: C, parent: ID(), agent: 'self' }], ' (a «self» under another parent)']]) {
-  const W = world('second-' + code + (how ? '-2' : '')); keepTokens(W);
+for (const [n, [code, rows, how = '']] of [['member-own-conversation', (C) => [{ id: C }]], ['member-under-other', (C) => [{ id: C, parent: ID(), depth: 1 }]],
+  ['member-own-conversation', (C) => [{ id: C, parent: ID() }], ' (depth 0, a parent named: r15150, unchanged)'], ['member-own-conversation', (C) => [{ id: C, parent: ID(), agent: 'self' }], ' (depth 0, a parent named, agent «self»: the same)'],
+  ['member-under-other', (C) => [{ id: C, parent: ID(), depth: 1, agent: 'self' }], ' (a «self» under another parent)']].entries()) {
+  const W = world(`second-${code}-${n}`); keepTokens(W);
   const { P, C, m1 } = landed(W);
   index(W.T, rows(C[0]));
   const r = run('MOVE', backArgs(W, P, m1.ids));
@@ -560,10 +567,19 @@ for (const [code, rows, how = ''] of [['member-own-conversation', (C) => [{ id: 
   const W = world('second-self'); keepTokens(W);   // r15139: B's newer program lists the carried sub-agent as a «self» with no parent — nowhere else: the landing's set stands
   const { P, C, m1 } = landed(W);
   index(W.T, [{ id: P }, { id: C[0], agent: 'self' }]);
-  const red = run('CHECK', backArgs(W, P, m1.ids), childCopy('second-self-release', 'if (!AS.selfRow(r) && (!ID_RE.test(parent) || Number(r.nesting_depth) === 0)) return fail(', 'if (!ID_RE.test(parent) || Number(r.nesting_depth) === 0) return fail(', 'the release\'s rule of a member\'s row'));   // stale-pins: kept — the release's line planted in the red copy
+  const red = run('CHECK', backArgs(W, P, m1.ids), childCopy('second-self-release', 'if (named ? Number(r.nesting_depth) === 0 : !AS.selfRow(r)) return fail(', 'if (!ID_RE.test(parent) || Number(r.nesting_depth) === 0) return fail(', 'the release\'s rule of a member\'s row'));   // stale-pins: kept — the release's line planted in the red copy
   const r = run('MOVE', backArgs(W, P, m1.ids));
   ok(r.ok === true && same(r.ids, C) && whole(W.S, P) && whole(W.S, C[0]) && offT(W, C[0]), 'D6: a carried sub-agent B\'s index lists as «self» with no parent is a sub-agent still: both move back whole', r);
   ok(red.ok === false && red.code === 'member-own-conversation', 'RED: by the depth and the parent alone it was called a conversation of its own, and the parent could never move again', red);
+}
+{
+  const W = world('second-self-named'); keepTokens(W);   // r15150: a carried «self» of depth 0 that names a parent (here the other carried member, which B's index lacks) is judged by that parent and that depth, as before
+  const { P, C, m1 } = landed(W, { subs: 2 });
+  index(W.T, [{ id: P }, { id: C[0], parent: C[1], agent: 'self' }]);
+  const red = run('CHECK', backArgs(W, P, m1.ids), childCopy('second-self-any', 'if (named ? Number(r.nesting_depth) === 0 : !AS.selfRow(r)) return fail(', 'if (!AS.selfRow(r) && (!named || Number(r.nesting_depth) === 0)) return fail(', 'every «self» row passed over'));   // stale-pins: kept — a line planted in the red copy
+  const r = run('MOVE', backArgs(W, P, m1.ids));
+  ok(r.ok === false && r.code === 'member-own-conversation' && [P, ...C].every((x) => whole(W.T, x) && !has(W.S, x).db && !has(W.S, x).brain), 'D6: a carried «self» of depth 0 that names a parent is refused as before, nothing moved', r);
+  ok(red.ok === true, 'RED: with every «self» row passed over the move goes on past it', red);
 }
 {
   const W = world('second-gone'); keepTokens(W);

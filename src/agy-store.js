@@ -67,7 +67,7 @@ const clip = (s, n) => { const t = str(s); return t.length > n ? t.slice(0, n) +
 const SELF_AGENT = 'self';
 const selfRow = (row) => !!row && row.agent_name === SELF_AGENT;
 const subAgentRow = (row) => !!row && (Number(row.nesting_depth) > 0 || selfRow(row));
-const OWN_ROW = { nesting_depth: 'nesting_depth = 0', agent_name: `COALESCE(agent_name, '') <> '${SELF_AGENT}'` };   // the same rule, a clause a column
+const OWN_ROW = { nesting_depth: 'COALESCE(nesting_depth, 0) <= 0', agent_name: `COALESCE(agent_name, '') <> '${SELF_AGENT}'` };   // the same rule, a clause a column: an empty cell (NULL) hides nothing
 const COLUMNS_SQL = 'PRAGMA table_info(conversation_summaries)';
 const ruleColumns = (table) => Object.keys(OWN_ROW).filter((c) => c === 'nesting_depth' || (table || []).some((x) => x && x.name === c));   // table = COLUMNS_SQL's rows
 /** What a conversation's ROW in a list needs, never its content (`table` = COLUMNS_SQL's rows). */

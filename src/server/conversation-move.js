@@ -191,7 +191,7 @@ function create({ dataDir, accounts, activeSessions, harnessOf = (id) => require
   /** the FINISH cell «a refusal, under this» (r11177 K5): a code with its own true sentence; the codes no press clears say so (r11205 N3,
    *  r11246 D1 — the walk's refusals now reach this cell: every one of them says what stands) */
   const OWN_STANDING = new Set(['store-link-own', 'no-root-own', 'no-store-own']);   // r11635: the own end's standing refusals (also in NO_PRESS)
-  const FINISH_WORDS = { running: 'finish-running', 'side-file': 'finish-side-file', 'is-sub-agent': 'finish-sub-agent', 'different-storage': 'finish-storage',
+  const FINISH_WORDS = { running: 'finish-running', 'side-file': 'finish-side-file', 'is-sub-agent': 'finish-sub-agent', 'is-sub-agent-untitled': 'finish-sub-agent', 'is-sub-agent-unnamed': 'finish-sub-agent', 'different-storage': 'finish-storage',
     'index-absent': 'finish-index-absent', link: 'finish-link', 'history-folder-blocked': 'finish-history',   // r11328 (c), 5 — index-busy keeps the cell's own «press again later» (a)
     ...Object.fromEntries(['index-not-read', 'sub-agent-not-indexed', 'sub-agent-record-differs', 'sub-agent-record-unread', 'member-own-conversation', 'member-under-other', 'too-many-children', 'children-too-deep'].map((c) => [c, 'finish-members'])) };
   /** r11322 F2: the walk's codes NO PRESS CLEARS (they stand until the vendor's files or index change, and no resume runs while the row moves) —
@@ -209,12 +209,16 @@ function create({ dataDir, accounts, activeSessions, harnessOf = (id) => require
     if (c === 'store-link') return ownEnd(r.end) ? 'store-link-own' : r.end === 'to' ? 'store-link-to' : 'store-link-from';
     if (c === 'no-root') return ownEnd(r.end) ? 'no-root-own' : r.end === 'to' ? 'no-root-to' : 'no-root-from';
     if (c === 'no-store') return anyOwn ? 'no-store-own' : 'no-store';
+    if (c === 'is-sub-agent' && !parentTitleOf(r)) return untitledOf(r);   // in EVERY cell (CHECK, MOVE, FINISH, PLAN): the sentence with «{parent}» is said only where a title fills it
     if (finish) return c;
     if (c === 'different-storage' && anyOwn) return 'storage-apart';
     return c === 'running' ? 'program-alive' : c;
   };
   /** …of «is-sub-agent» where the child gave no title: a parent the index names, or none at all (r15139) */
   const untitledOf = (r) => (r.parent && r.parent.id ? 'is-sub-agent-untitled' : 'is-sub-agent-unnamed');
+  /** R7: a parent is named by its TITLE; one with none is «another conversation» — a person never reads its id. `withParent` = the words' params with it */
+  const parentTitleOf = (r) => (r && r.parent && typeof r.parent.title === 'string' ? r.parent.title.trim() : '');
+  const withParent = (P, r) => { const parent = parentTitleOf(r); return parent ? { ...P, parent } : P; };
   const answerOf = (ok, code, parts, extra = {}) => ({ ok, code, said: parts.map((x) => fill(x.key, x.params)).join(' '), parts, ...extra });
   /** a refusal before the child is asked (no row written): its words and «It stays on …» */
   const refuse = (code, p = {}, extra = {}) => answerOf(false, code, partsOf('code', p, code), extra);
@@ -395,12 +399,9 @@ function create({ dataDir, accounts, activeSessions, harnessOf = (id) => require
     // r11128 M1: THE CHECK BEFORE THE ROW — a refusal here writes nothing and says where it stands
     let checked = [];
     { const r = await child('CHECK', a); const o = outcomeOf('CHECK', r);
-      // R7: the parent is named by its TITLE; a parent with none is «another conversation» — a person never reads its id
-      const parentTitle = r && r.parent && typeof r.parent.title === 'string' && r.parent.title.trim() ? r.parent.title.trim() : '';
       // slice 1b (r11393 (a)): between the machine's own login and a named account, other storage is said in THE ONE SENTENCE the
       // switcher's line and the held note say (two named accounts apart keep the plain different-storage words)
-      const wordsCode = r && r.code === 'is-sub-agent' && !parentTitle ? untitledOf(r) : (r ? wordsOf(r, from, target) : 'failed');
-      if (o.row !== 'go') return answerOf(false, (r && r.code) || 'silent', partsOf(o.words, { ...P, parent: parentTitle }, wordsCode), { row: 'none' });
+      if (o.row !== 'go') return answerOf(false, (r && r.code) || 'silent', partsOf(o.words, withParent(P, r), r ? wordsOf(r, from, target) : 'failed'), { row: 'none' });
       checked = r && Array.isArray(r.ids) ? r.ids : []; }
     if (liveAny(backend, checked)) return refuse('member-running', P);   // D8: the members the check found, before the row
     // law 2: the 'moving' row on disk BEFORE anything moves (a write that did not land is taken back in memory: r11128 R2)
@@ -417,7 +418,7 @@ function create({ dataDir, accounts, activeSessions, harnessOf = (id) => require
     if (landed) log.log(`[conversation-move] ${backend}:${conv}: moved ${from} → ${target}`);
     else if (done.row === 'moving') log.warn(`[conversation-move] ${backend}:${conv}: the move ${from} → ${target} is not finished (${r ? `${r.code}: ${r.said}` : 'no answer'}) — it stays «moving»; the next press settles it`);
     // r11246 D8: the child's gate on a stopped row («running») names what runs — its last program, still alive
-    return answerOf(landed, landed ? 'moved' : done.words === 'settled-meanwhile' ? 'settled-meanwhile' : done.row === 'moving' ? 'unfinished' : (r && r.code) || 'failed', partsOf(done.words, { ...P, on: done.on ? nameOf(done.on) : '' }, wordsOf(r, from, target)), { from, to: landed ? target : from, row: done.row });   // r11633 A3: the second check says the one sentence too
+    return answerOf(landed, landed ? 'moved' : done.words === 'settled-meanwhile' ? 'settled-meanwhile' : done.row === 'moving' ? 'unfinished' : (r && r.code) || 'failed', partsOf(done.words, { ...withParent(P, r), on: done.on ? nameOf(done.on) : '' }, wordsOf(r, from, target)), { from, to: landed ? target : from, row: done.row });   // r11633 A3: the second check says the one sentence too
   }
 
   /** r11718 U2 — THE PRESS ON AN IDLE LIVE CONVERSATION (主开发 r11718, its laws L1–L6). In L1's order: the «no turn» reading → the row
@@ -535,9 +536,7 @@ function create({ dataDir, accounts, activeSessions, harnessOf = (id) => require
       if (!a) { const c = from === MACHINE_LOGIN || target === MACHINE_LOGIN ? 'home-unknown' : 'target-unknown'; return await backAfter(c, partsOf('code', P, c), 'an account of the move is gone'); }
       const r0 = await child('CHECK', a); const o0 = outcomeOf('CHECK', r0);
       if (o0.row !== 'go') {
-        const parentTitle = r0 && r0.parent && typeof r0.parent.title === 'string' && r0.parent.title.trim() ? r0.parent.title.trim() : '';
-        const wordsCode = r0 && r0.code === 'is-sub-agent' && !parentTitle ? untitledOf(r0) : (r0 ? wordsOf(r0, from, target) : 'failed');
-        return await backAfter((r0 && r0.code) || 'silent', partsOf(o0.words, { ...P, parent: parentTitle }, wordsCode), 'the check after its end');
+        return await backAfter((r0 && r0.code) || 'silent', partsOf(o0.words, withParent(P, r0), r0 ? wordsOf(r0, from, target) : 'failed'), 'the check after its end');
       }
       const checked = r0 && Array.isArray(r0.ids) ? r0.ids : [];
       if (liveAny(backend, checked)) return await backAfter('member-running', partsOf('code', P, 'member-running'), 'a sub-agent of it runs as a conversation of its own');   // D8
@@ -550,7 +549,7 @@ function create({ dataDir, accounts, activeSessions, harnessOf = (id) => require
       // r12010 F4: a person's Stop that met the press (it joined the press's end): NOTHING is started — moved: «It is on {to} now, but it did
       // not start again — resume it there.»; not moved: where it stays, and «It is stopped.»
       const restartOn = hold.stopMet ? null : landed ? target : done.row === 'back' ? from : done.words === 'settled-meanwhile' && done.row === 'held' && done.on ? String(done.on) : null;
-      const parts = landed && hold.stopMet ? [{ key: WORDS['moved-not-started'], params: { name: P.to } }] : partsOf(done.words, { ...P, on: done.on ? nameOf(done.on) : '' }, wordsOf(r, from, target));
+      const parts = landed && hold.stopMet ? [{ key: WORDS['moved-not-started'], params: { name: P.to } }] : partsOf(done.words, { ...withParent(P, r), on: done.on ? nameOf(done.on) : '' }, wordsOf(r, from, target));
       if (!restartOn && !(landed && hold.stopMet)) parts.push({ key: WORDS['stopped-now'], params: P });
       return answerOf(landed, landed ? 'moved' : done.words === 'settled-meanwhile' ? 'settled-meanwhile' : done.row === 'moving' ? 'unfinished' : (r && r.code) || 'failed', parts, { from, to: landed ? target : from, row: done.row, restartOn, live: true });
     } catch (err) {
@@ -595,7 +594,7 @@ function create({ dataDir, accounts, activeSessions, harnessOf = (id) => require
       if (!p.ok) {
         const o0 = outcomeOf('FINISH', p);
         const { o: done0 } = await apply(CH, backend, conv, o0, p, row.to);
-        return answerOf(false, done0.words === 'settled-meanwhile' ? 'settled-meanwhile' : done0.row === 'back' ? (o0.words === 'settled-back' ? 'settled-back' : p.code || 'failed') : done0.words === 'stuck' ? 'stuck' : 'unfinished', /* the same codes as the FINISH's own (another writer may settle it meanwhile) */ [...(done0.row === 'back' ? first : []), ...partsOf(done0.words, { ...P, on: done0.on ? nameOf(done0.on) : '' }, wordsOf(p, row.from, row.to, true))], { settled: true, from: row.from, to: row.from, row: done0.row });
+        return answerOf(false, done0.words === 'settled-meanwhile' ? 'settled-meanwhile' : done0.row === 'back' ? (o0.words === 'settled-back' ? 'settled-back' : p.code || 'failed') : done0.words === 'stuck' ? 'stuck' : 'unfinished', /* the same codes as the FINISH's own (another writer may settle it meanwhile) */ [...(done0.row === 'back' ? first : []), ...partsOf(done0.words, { ...withParent(P, p), on: done0.on ? nameOf(done0.on) : '' }, wordsOf(p, row.from, row.to, true))], { settled: true, from: row.from, to: row.from, row: done0.row });
       }
       planned = Array.isArray(p.ids) ? p.ids : [];
     }
@@ -608,7 +607,7 @@ function create({ dataDir, accounts, activeSessions, harnessOf = (id) => require
     else if (done.row === 'back') log.log(`[conversation-move] ${key}: the cut move ${row.from} → ${row.to} went back (${r ? r.code : 'no answer'})`);
     else if (done.words === 'stuck' && !stuckSaid.has(key)) { stuckSaid.add(key); log.warn(`[conversation-move] ${key}: ${row.from} and ${row.to} each hold part of it as two copies — VibeSpace moves neither copy, and no press settles it while both stand (${JSON.stringify((r && r.where) || {})})`); }
     const code = landed ? 'moved' : done.words === 'settled-meanwhile' ? 'settled-meanwhile' : done.row === 'back' ? (o.words === 'settled-back' ? 'settled-back' : (r && r.code) || 'failed') : done.words === 'stuck' ? 'stuck' : 'unfinished';
-    return answerOf(landed, code, [...(landed || done.row === 'back' ? first : []), ...partsOf(done.words, { ...P, on: done.on ? nameOf(done.on) : '' }, r ? wordsOf(r, row.from, row.to, true) : r && r.code)], { settled: true, from: row.from, to: landed ? row.to : row.from, row: done.row });
+    return answerOf(landed, code, [...(landed || done.row === 'back' ? first : []), ...partsOf(done.words, { ...withParent(P, r), on: done.on ? nameOf(done.on) : '' }, r ? wordsOf(r, row.from, row.to, true) : r && r.code)], { settled: true, from: row.from, to: landed ? row.to : row.from, row: done.row });
   }
 
   /** THE START's RECOVERY (memo unit 7 (7), r11128 R1): every 'moving' row, settled as a press settles it, under the same in-memory mark */

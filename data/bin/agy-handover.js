@@ -242,14 +242,15 @@ function walk(src, dst, id, carried) {
       fromSet.push(c);
     }
     { const r = indexWalk(fromSet); if (r) return r; }   // a sub-agent a carried member made since, indexed under it
-    // D6: a carried member the leaving index places ELSEWHERE — said as the index says it. r15139: a «self» row
-    // (a workflow's worker: AS.selfRow) that names no parent places it nowhere else: the set the hub's landing recorded stands
+    // D6: a carried member the leaving index places ELSEWHERE — said as the index says it. r15139 / r15150: a row that names a parent is
+    // judged as before, whoever its agent is; one that names none is a conversation of its own unless it says «self» (a workflow's worker:
+    // AS.selfRow), which places it nowhere else: the set the hub's landing recorded stands
     if (rowQ) for (const c of fromSet) {
       const r = rowQ.get(c);
       if (!r) continue;
-      const parent = String(r.parent_conversation_id || '').toLowerCase();
-      if (!AS.selfRow(r) && (!ID_RE.test(parent) || Number(r.nesting_depth) === 0)) return fail(no('member-own-conversation', 'its folder\'s index lists one of its sub-agents as a conversation of its own, so it cannot be moved whole'));
-      if (ID_RE.test(parent) && !seen.has(parent)) return fail(no('member-under-other', 'its folder\'s index lists one of its sub-agents under another conversation, so it cannot be moved whole'));
+      const parent = String(r.parent_conversation_id || '').toLowerCase(), named = ID_RE.test(parent);
+      if (named ? Number(r.nesting_depth) === 0 : !AS.selfRow(r)) return fail(no('member-own-conversation', 'its folder\'s index lists one of its sub-agents as a conversation of its own, so it cannot be moved whole'));
+      if (named && !seen.has(parent)) return fail(no('member-under-other', 'its folder\'s index lists one of its sub-agents under another conversation, so it cannot be moved whole'));
     }
     // the brains' own lists: an id one of them names that is neither indexed nor carried cannot be proven part of it
     for (const p of [id, ...out]) {

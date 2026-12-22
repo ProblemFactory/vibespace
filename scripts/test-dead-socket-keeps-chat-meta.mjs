@@ -320,6 +320,15 @@ await section('§6 ANTIGRAVITY\'S STORE.DISCOVER — the account store\'s conver
     ok(Array.isArray(after) && after.length === 0, '§6 RED: with the rule after the statement alone the conversation is gone from the list', names(after));
     const unasked = await readBy(childOf('unasked', COLS, 'const ruleColumns = () => Object.keys(OWN_ROW);', 'the columns not asked first'), HOME);
     ok(unasked === null, '§6 RED: with the columns not asked first an older index gives no list at all', names(unasked));
+    // AN EMPTY CELL HIDES NOTHING: an index whose two columns may be NULL (the vendor's own are NOT NULL as measured) lists each such row, by the statement as by the row
+    const loose = path.join(dd, 'loose'), looseRoot = path.join(loose, '.gemini', 'antigravity-cli'); fs.mkdirSync(looseRoot, { recursive: true });
+    { const db = new DatabaseSync(path.join(looseRoot, AS.SUMMARIES)); db.exec('CREATE TABLE conversation_summaries (conversation_id text, title text, last_modified_time datetime, workspace_uris text, nesting_depth integer, agent_name text)');
+      const put = db.prepare("INSERT INTO conversation_summaries VALUES (?, ?, '2026-10-21 13:00:00+00:00', '[]', ?, ?)");
+      put.run(UUID(40), 'No agent said', 0, null); put.run(UUID(41), 'No depth said', null, ''); put.run(UUID(42), 'A worker', null, 'self'); put.run(UUID(43), 'A sub-agent', 1, null); db.close(); }
+    const free = await readBy(CHILD, loose);
+    ok(Array.isArray(free) && listed(free, 40) && listed(free, 41) && !listed(free, 42) && !listed(free, 43), '§6 an empty cell hides no conversation: a row with no agent said and one with no depth said stay listed; «self» and a depth above nought do not', names(free));
+    const noName = await readBy(childOf('null-name', "COALESCE(agent_name, '') <> ", 'agent_name <> ', 'an empty agent name compared as it is'), loose), noDepth = await readBy(childOf('null-depth', 'COALESCE(nesting_depth, 0) <= 0', 'nesting_depth = 0', 'an empty depth compared as it is'), loose);   // stale-pins: kept — the release's clause planted in the red copy
+    ok(Array.isArray(noName) && !listed(noName, 40) && listed(noName, 41) && Array.isArray(noDepth) && !listed(noDepth, 41) && listed(noDepth, 40), '§6 RED: with either cell compared as it is, the row that leaves it empty is gone from the list', { noName: names(noName), noDepth: names(noDepth) });
     const wide = await readBy(childOf('any-agent', 'row.agent_name === SELF_AGENT', "str(row.agent_name) !== ''", 'any agent\'s name'), acct);
     ok(Array.isArray(wide) && !listed(wide, 23) && listed(wide, 1), '§6 RED: by any agent\'s name a person\'s conversation with a named agent is hidden', names(wide));
   }
