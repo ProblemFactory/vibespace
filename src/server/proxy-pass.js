@@ -464,13 +464,13 @@ function noMarkResponse(data) {
  *  nothing). Each only where the browser's own throws; gone with the document; nothing of it reaches the hub or the site (the page's
  *  requests still carry no cookie); the indexed store is NOT covered (it still throws). A PAGE THAT RELOADS ITSELF until its store keeps
  *  a mark finds it empty each time and may reload while its view is open: accepted (r15061 (3)), as in a browser with storage blocked. */
-const COOKIE_PRELUDE = "<script>(function(){var ok=false;try{document.cookie;ok=true}catch(e){}if(ok)return;var m=Object.create(null);try{Object.defineProperty(document,'cookie',{configurable:true,get:function(){return Object.keys(m).map(function(k){return k+'='+m[k]}).join('; ')},set:function(v){var p=String(v).split(';'),kv=p[0],i=kv.indexOf('=');if(i<1)return;var k=kv.slice(0,i).trim(),age=null,end=null;p.slice(1).forEach(function(a){a=a.trim();var n=a.slice(0,8).toLowerCase(),w=a.slice(8).trim();if(n==='max-age='&&/^-?[0-9]+$/.test(w))age=Number(w);if(n==='expires='&&/jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec/i.test(w)){var t=Date.parse(w);if(!isNaN(t))end=t}});if(age!==null?age<=0:end!==null&&end<=Date.now())delete m[k];else m[k]=kv.slice(i+1).trim()}})}catch(e){}})();</script>";
+const COOKIE_PRELUDE = "<script>(function(){var ok=false;try{document.cookie;ok=true}catch(e){}if(ok)return;var m=Object.create(null);try{Object.defineProperty(document,'cookie',{configurable:true,get:function(){return Object.keys(m).map(function(k){return k+'='+m[k]}).join('; ')},set:function(v){var p=String(v).split(';'),kv=p[0],i=kv.indexOf('=');if(i<1)return;var k=kv.slice(0,i).trim(),age=null,end=null;p.slice(1).forEach(function(a){var e=a.indexOf('='),n=a.slice(0,e<0?a.length:e).trim().toLowerCase(),w=e<0?'':a.slice(e+1).trim();if(n==='max-age'&&/^-?[0-9]+$/.test(w))age=Number(w);if(n==='expires'&&/jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec/i.test(w)){var t=Date.parse(w);if(!isNaN(t))end=t}});if(age!==null?age<=0:end!==null&&end<=Date.now())delete m[k];else m[k]=kv.slice(i+1).trim()}})}catch(e){}})();</script>";
 const STORAGE_PRELUDE = () => require('./published-pages.js').COMPAT_PRELUDE + COOKIE_PRELUDE;
 const STORAGE_HOLD_MAX = 16 * 1024;   // the most of an answer's start that is read, and held back, while the place is not yet known
 /** the first tags that say «this is a document» where no doctype does; an answer that begins as anything else (JSON, words, a fragment) is left alone */
 const DOCUMENT_TAGS = Object.freeze(new Set(['html', 'head', 'title', 'meta', 'base', 'link', 'style', 'script', 'noscript', 'body', 'frameset']));
 /** WHERE A SCRIPT GOES FIRST IN AN HTML DOCUMENT, read from its start piece by piece in ONE linear walk (never a search over the whole
- *  text: a tag that never closes is read once, and no more than `max` is read at all). Only what may stand before a document's content is
+ *  text: a tag that never closes is read once, and past `max` it answers with what it knows). Only what may stand before a document's content is
  *  walked — a byte-order mark, white space, comments, the doctype, <html …>, <head …> — so a <head> inside a comment, a <header> and a
  *  later <head> are never taken, and what is held back shows nothing in any browser. Comments and tags end where a browser ends them
  *  (a comment at --> and at --!>; a > inside a value only where the value is quoted): read otherwise, the place could fall inside the
@@ -518,18 +518,22 @@ function documentStart(max = STORAGE_HOLD_MAX) {
   };
 }
 /** is this request a browser's for a DOCUMENT it will show (a tab's, a frame's)? By its own mark where it sends one; over plain http to a
- *  non-loopback hub it sends none, and there an Accept naming both text/html and application/xhtml+xml is a navigation's (a page's own
- *  fetch for text/html names it alone). An image or a script tag answered with HTML shows nothing of it */
+ *  non-loopback hub it sends none, and there an Accept naming text/html, application/xhtml+xml AND anything at all is what a browser
+ *  writes for a navigation; the page libraries that fetch the next page by script name the first two alone, a plain fetch the last. (A page
+ *  that writes the browser's own words by hand gets the script in that text.) An image or a script tag answered with HTML shows nothing of it */
 const DOCUMENT_DESTS = Object.freeze(new Set(['document', 'iframe', 'frame', 'embed', 'object']));
 function documentAsked(req) {
   const h = (req && req.headers) || {}, dest = h['sec-fetch-dest'], accept = String(h.accept || '');
-  return dest != null ? DOCUMENT_DESTS.has(String(dest).toLowerCase()) : /text\/html/i.test(accept) && /application\/xhtml\+xml/i.test(accept);
+  return dest != null ? DOCUMENT_DESTS.has(String(dest).toLowerCase()) : /text\/html/i.test(accept) && /application\/xhtml\+xml/i.test(accept) && /\*\/\*/.test(accept);
 }
+/** does the browser SAVE this answer instead of showing it? Any disposition type but «inline» (attachment, or a word no browser knows); a
+ *  header that begins with a parameter names no type, and is shown */
+function savedNotShown(disposition) { const type = String(disposition || '').split(';')[0].trim().toLowerCase(); return !!type && type !== 'inline' && !type.includes('='); }
 /** the package's response step, the LAST on the sealed instance: the script ONCE into an answer that is a document — asked as one
- *  (documentAsked), said to be text/html (never XHTML: the script's text is not well-formed XML), shown and not saved (a download keeps
- *  the site's bytes) and beginning as one (documentStart). Every other byte goes on as it came */
+ *  (documentAsked), said to be text/html (never XHTML: the script's text is not well-formed XML), shown and not saved (savedNotShown)
+ *  and beginning as one (documentStart). To every other answer this step adds nothing: it goes on as the steps before it left it */
 function storagePrelude(data) {
-  if (String(data.contentType || '').toLowerCase() !== 'text/html' || !documentAsked(data.clientRequest) || /^\s*attachment/i.test(String((data.headers || {})['content-disposition'] || ''))) return;
+  if (String(data.contentType || '').toLowerCase() !== 'text/html' || !documentAsked(data.clientRequest) || savedNotShown((data.headers || {})['content-disposition'])) return;
   const read = documentStart(); let held = [], placed = false;
   data.stream = data.stream.pipe(new Transform({
     transform(chunk, enc, next) {

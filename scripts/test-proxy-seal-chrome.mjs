@@ -213,7 +213,8 @@ console.log('② a sealed page through src/server/proxy-pass.js, in a real brows
 // ③ THE STORAGE IN MEMORY (主开发 r11771 C4 (ii), formed again r15039 / r15061): through the real module a sealed page's own script finds a
 //    store in memory — localStorage, sessionStorage and document.cookie answer, the indexed store still throws, its requests still carry no
 //    cookie; and a page that reloads itself until its store keeps a mark goes on ONLY while its view is open (accepted, no bound: as in a
-//    browser with storage blocked): the frame gone, it has ended. Every wait ends on a fact, each under a counted expiry
+//    browser with storage blocked): the frame's element taken out, as the hub's own window close takes it out, it has ended. Every wait ends
+//    on a fact, each under a counted expiry
 console.log('③ the storage in memory, in a real browser');
 {
   const REPO3 = path.join(path.dirname(new URL(import.meta.url).pathname), '..');
@@ -239,7 +240,7 @@ console.log('③ the storage in memory, in a real browser');
     const P = Mod.create({ Unblocker, lookup, dial: (ip) => (ip === PUB ? '127.0.0.1' : ip), hubAddrs: () => [] }), app = express(), atHub = [];
     app.use('/sealed/', (req, res, next) => { atHub.push([String(req.originalUrl).split('/').pop(), String(req.headers.cookie || '')]); next(); }, P.door);   // what the BROWSER sent, read before the door cuts anything
     const pp = P.mint(view, '127.0.0.1');
-    app.get('/top3', (req, res) => { res.type('html').send(`<!doctype html><title>hub</title><script>window.__store = null; addEventListener('message', (e) => { if (e.data && e.data.store) window.__store = e.data.store; });</script><iframe id="view"${sandbox ? ` sandbox="${sandbox}"` : ''} src="/sealed/${pp}/http://store.test:${site.address().port}${page}"></iframe>`); });
+    app.get('/top3', (req, res) => { res.type('html').send(`<!doctype html><title>hub</title><script>window.__store = null; addEventListener('message', (e) => { if (e.data && e.data.store) window.__store = e.data.store; });</script><div id="win"><iframe id="view"${sandbox ? ` sandbox="${sandbox}"` : ''} src="/sealed/${pp}/http://store.test:${site.address().port}${page}"></iframe></div>`); });
     const s = http.createServer(app); await new Promise((r) => s.listen(0, '127.0.0.1', r));
     await cmd('Page.addScriptToEvaluateOnNewDocument', { source: ONBOARDED_SOURCE });   // §47: before EVERY navigate
     await cmd('Page.navigate', { url: `http://127.0.0.1:${s.address().port}/top3` });
@@ -261,11 +262,16 @@ console.log('③ the storage in memory, in a real browser');
   // CLOSING THE VIEW ENDS A PAGE THAT RELOADS ITSELF (r15061 (3)): the pass stays alive and the hub up, so nothing but the frame's end stops it
   const h3 = await hubOf(PPM, 'chrome-loop', '/loop');
   const open1 = await factOf(async () => loops, (v) => v >= 5), open2 = await factOf(async () => loops, (v) => v >= open1 + 5);   // it goes on while the view is open
-  const closed = await factOf(() => evalJs("(() => { const f = document.getElementById('view'); if (f) f.remove(); return !document.getElementById('view'); })()"), (v) => v === true);
+  // the hub's own close of a window: it takes the window's element out of the page, the frame in it (src/lib/window.js closeWindow; the Web view
+  // puts its frame in that element, src/lib/browser-window.js) — read here, then done to this page's window the same way
+  const winSrc = fs.readFileSync(path.join(REPO3, 'src/lib/window.js'), 'utf8'), closeAt = winSrc.indexOf('\n  closeWindow(id) {'), closeBody = closeAt < 0 ? '' : winSrc.slice(closeAt, winSrc.indexOf('\n  }\n', closeAt));
+  const takesOut = (body) => /if \(win\.onClose\) win\.onClose\(\); win\.element\.remove\(\);/.test(body);
+  ok(takesOut(closeBody) === true && takesOut(closeBody.replace('win.element.remove(); ', '')) === false, '③ the hub closes a window by taking its element out of the page (RED: the same body without that call)', closeBody.slice(0, 200));
+  const closed = await factOf(() => evalJs("(() => { const w = document.getElementById('win'); if (w) w.remove(); return !document.getElementById('view'); })()"), (v) => v === true);
   let still = loops, quiet = 0; for (let i = 0; i < 100 && quiet < 20; i++) { await sleep(100); if (loops === still) quiet++; else { still = loops; quiet = 0; } }   // two seconds with no load (its own turn is 50 ms and a load)
   console.log('    MEASURED ③ the reload: ' + JSON.stringify({ open1, open2, closed, atClose: still, quiet }));
   ok(open1 >= 5 && open2 >= open1 + 5, '③ a page that reloads itself until its cookie is kept goes on while its view is open (accepted: as in a browser with storage blocked; no bound is built)', { open1, open2 });
-  ok(closed === true && quiet >= 20, '③ closing the view ends it: the frame gone, the site is asked no more, its pass still alive and the hub still up', { closed, still, quiet });
+  ok(closed === true && quiet >= 20, '③ closing the view ends it: its element taken out as the hub\'s close does, the site is asked no more, its pass still alive and the hub still up', { closed, still, quiet });
   await closedIn(h3.s, 3000, 'the loop hub'); await closedIn(site, 3000, 'the store site');
 }
 
