@@ -86,7 +86,7 @@ function create({ dataDir, wss = { clients: new Set() }, now = () => Date.now(),
     for (const id of unsaved) {
       const r = state.records.find((x) => x.id === id);
       unsaved.delete(id);
-      if (r && onNew) { try { onNew(M.publicRow(r)); } catch (e) { log('[feedback] the forward did not take report', id, e.message); } }
+      if (r && onNew) { try { onNew(M.publicRow(r)); } catch (e) { log('[feedback] the forward did not take report', id, (e && (e.code || e.name)) || 'an error'); } }
     }
     return true;
   };

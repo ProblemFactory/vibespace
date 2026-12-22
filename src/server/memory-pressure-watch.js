@@ -244,7 +244,7 @@ function create({ activeSessions, BUFFERS_DIR, getUserTodos, getSessionStatus, s
     earlier = false;
     for (const i of mine) {
       if (!i.clearedAt && (!first || stays(i))) continue;
-      try { todos.setStatus(i.id, 'done', 'agent'); } catch (e) { log.warn?.(`[sysinfo] memory pressure: an earlier item was not resolved — ${e && e.message}`); }
+      try { todos.setStatus(i.id, 'done', 'agent'); } catch (e) { log.warn?.(`[sysinfo] memory pressure: an earlier item was not resolved — ${(e && (e.code || e.name)) || 'an error'}`); }
     }
   }
 
@@ -325,7 +325,7 @@ function create({ activeSessions, BUFFERS_DIR, getUserTodos, getSessionStatus, s
   function onSample(mem) {
     const at = now(), r = MP.pressureStep(state, { used: mem && mem.used, limit: mem && mem.limit, at });
     state = r.state;
-    if (r.pct !== null) queue = queue.then(() => sampled(r, mem, at)).catch((e) => log.warn?.(`[sysinfo] memory pressure: ${e && e.message}`));
+    if (r.pct !== null) queue = queue.then(() => sampled(r, mem, at)).catch((e) => log.warn?.(`[sysinfo] memory pressure: ${(e && (e.code || e.name)) || 'an error'}`));
     return r;
   }
 
