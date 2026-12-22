@@ -856,6 +856,10 @@ function create({ refusedTellMs = 3000 /* row B-ae8c r12523 (a): a refusal's tel
   const live = new Map();       // profileId → { cpuPct, memBytes, memMetric, rssBytes (deprecated), pids, over, since, sampledAt }
   const starting = new Map();   // profileId → in-flight start promise (single flight)
   const stopping = new Set();
+  // r15335: A PAIRED MACHINE's STOP IN FLIGHT, profileId → settled once the record says what came of it. A start of that profile waits for it
+  // (start(), at its head): sent beside it, it could join the very browser that stop closes, and the record would read ready over a dead one
+  const remoteStops = new Map();
+  const stopInFlight = (rec) => { if (isLocalRec(rec) || rec.external) return () => { }; let done; remoteStops.set(rec.profileId, new Promise((r) => { done = r; })); return () => { remoteStops.delete(rec.profileId); done(); }; };
   const switching = new Set();  // P4 (§7.4): profiles mid-switch — attach/resolve answer `browser_restarting`, never a timeout
   const ephPairs = new Map();   // takeover C3: ephemeral profileId → the session's spawn pairs it runs under
   const retiring = new Map();   // takeover C3: ephemeral profileId → the in-flight stop + removal
@@ -7580,6 +7584,7 @@ function create({ refusedTellMs = 3000 /* row B-ae8c r12523 (a): a refusal's tel
   async function start(profileId, { why = 'attach', browserKey = null } = {}) {
     ensureLoaded();
     await pathsReady;   // 主开发 r10448: no door acts before a record's path reads end
+    while (remoteStops.has(profileId)) await remoteStops.get(profileId);   // r15335: its paired machine's stop in flight, before anything here is read
     const p = profile(profileId);
     if (!p) throw namedError('not-found', `no profile ${profileId}`);
     { const hr = reg.browsers[profileId]; if (hr && hr.held) throw namedError('browser_held', B.heldRefusalText(p.label, 'started', heldWordsOf(hr))); }   // row B-456e U1; r12474 (2): a paired machine's has no End
@@ -7766,11 +7771,12 @@ function create({ refusedTellMs = 3000 /* row B-ae8c r12523 (a): a refusal's tel
           if (!bl || bl.ok === false) throw failed((bl && bl.code) || 'builds_unsupported', `${p.host}: ${(bl && bl.error) || 'its Chrome builds could not be listed'}`);
         }
         try { r = await machineCall(p.host, 'start', { profileId, idleMs: 0, runsIdle: rec.driverIdle, headed: headedSetting(), noDisplayMode: noDisplayMode(), ...(remoteChoice && remoteChoice.kind !== 'default' ? { browser: remoteChoice } : {}) }); } catch (e) { if (e && JOIN_REFUSED.includes(e.code)) rec.joinRefused = e.code; const row = e && typeof e.said === 'string' && e.said ? `${p.host}: the browser did not start: ${B.maskSignIns(e.said)}` : null; throw Object.assign(failed(e.code || 'launch_failed', `${p.host}: ${e.message}`, row), e && e.step ? { step: { ...e.step, machine: p.host } } : {}); }   /* 主开发 r9527 / r9767 (WAY A): the machine's driver words in the record's lastError (the owner's row and an agent's status read it, as on the hub), written once; the thrown reply keeps today's */ // lane remote-profile-start: the machine's one step rides the refusal (+ which machine)
-        if (r.joined) rec.driverIdle = Number.isInteger(r.idleMs) ? r.idleMs : null; else { delete rec.driverIdle; delete rec.adoptedAt; }   // r15305: before anything after it can fail
+        rec.pid = r.pid; rec.starttime = r.starttime;   // r15335: its driver, with what it runs with (below), before anything after it can fail: a record that names no driver says «not known», and the next start would name none to one that runs with 0
+        if (r.joined) rec.driverIdle = Number.isInteger(r.idleMs) ? r.idleMs : null; else { delete rec.driverIdle; delete rec.adoptedAt; }   // r15305
         if (!r.cdpPort) throw failed('launch_failed', `${p.host} started the browser but reported no CDP url — the hub cannot reach it`);
         let fwd;
         try { fwd = await machineForward(profileId, p.host, r.cdpPort, { remoteUrl: r.cdpUrl }); } catch (e) { throw failed(e.code || 'host_unavailable', `${p.host}: ${e.message}`); }
-        rec.pid = r.pid; rec.starttime = r.starttime; rec.socketDir = r.socketDir; rec.dir = r.dir || null; rec.remoteCdpUrl = r.cdpUrl; rec.cdpUrl = fwd.url; rec.forward = { remotePort: r.cdpPort, localPort: fwd.localPort };
+        rec.socketDir = r.socketDir; rec.dir = r.dir || null; rec.remoteCdpUrl = r.cdpUrl; rec.cdpUrl = fwd.url; rec.forward = { remotePort: r.cdpPort, localPort: fwd.localPort };
         if (mediator) mediator.repoint(profileId, rec.cdpUrl); // B-19a9 (r1846 (c)): a paired machine's scope leases follow its forward, as the local starts do (P6)
         rec.display = r.display && typeof r.display === 'object' ? r.display : null; // lane headless-fallback: the fact THAT machine probed at its launch
         sayDisplay(rec.display, `${profileId} on ${p.host}`);
@@ -8508,6 +8514,7 @@ function create({ refusedTellMs = 3000 /* row B-ae8c r12523 (a): a refusal's tel
       if (stopping.has(profileId) || starting.has(profileId)) return browserView(rec);
       const p0 = profile(profileId);
       stopping.add(profileId);
+      const landed = stopInFlight(rec);   // r15335
       try {
         if (rec.stopOwed) await finishOwed(rec, 'a stop after the lift');   // 主开发 r11604 F3: a Stop after the lift finishes what an interrupted Stop owed
         // r15305: A PAIRED MACHINE's BROWSER CAN RUN ON UNDER A RECORD THAT IS NOT LIVE HERE — a start over it was refused (joinRefused), or its
@@ -8568,11 +8575,12 @@ function create({ refusedTellMs = 3000 /* row B-ae8c r12523 (a): a refusal's tel
         // a daemon that still stands keeps it (the press stays offered)
         if (why === 'user' && ownGone && (rec.silentSince != null || rec.silentTries != null)) { delete rec.silentSince; delete rec.silentTries; commit(); }
       }
-      finally { stopping.delete(profileId); }
+      finally { stopping.delete(profileId); landed(); }
       return browserView(rec);
     }
     if (stopping.has(profileId)) return browserView(rec);
     stopping.add(profileId);
+    const landed = stopInFlight(rec);   // r15335
     noteDoor(profileId, `the stop (${String(why).slice(0, 40)})`, Number.isInteger(rec.pid) ? rec.pid : null); // B-346d U1: named BEFORE it acts
     try {
       const p = profile(profileId);
@@ -8696,7 +8704,7 @@ function create({ refusedTellMs = 3000 /* row B-ae8c r12523 (a): a refusal's tel
       if (isEph(p)) keptNote('stop', p, { why }); // lane browser-resume (§3.9): its logins + its tabs are KEPT (D2: `why` decides whether its next start reopens them)
       emitLease({ kind: 'browser-stopped', profileId, why, local: true, ...ephEventFields(profileId) }); // lane H: an ephemeral browser's stop is said like any other (ephemeral: true)
       return browserView(rec);
-    } finally { stopping.delete(profileId); }
+    } finally { stopping.delete(profileId); landed(); }
   }
 
   // ── leases (§3.4) ──

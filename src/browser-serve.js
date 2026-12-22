@@ -319,7 +319,7 @@ async function runBrowserServeOp(bs, action, params = {}) {
         const after = await bs.runtime.info(ns, { dir }), runs = after.active ? after : on;
         return { ok: true, active: true, joined: true, pid: runs.pid, starttime: runs.pid ? F.procStart(runs.pid) : null, socketDir: runs.socketDir, version: runs.version, cdpUrl: a.url, cdpPort: a.port, idleMs: a.idleMs, dir };
       }
-      if (held || silent) return { ...a, error: `its browser runs on this machine and did not state its address — no page was opened (${a.error}); ${RESTART_IT}` };
+      if (held || silent) return { ...a, error: `its browser runs on this machine and did not state its address — no page was opened; ${RESTART_IT} (${a.error})` };   // r15335: the way out before the driver's words, which can be long: the hub cuts the whole at 600
     }
     try { fs.mkdirSync(dir, { recursive: true, mode: 0o700 }); } catch (e) { return { ok: false, code: 'dir_unwritable', error: `cannot create the profile directory ${dir}: ${e.message}` }; }
     const headed = p.headed === true || p.headed === 'yes' ? true : (p.headed === false || p.headed === 'no' ? false : null);

@@ -10,7 +10,7 @@
 // x = { w: { t, state, why, ago, bytes, size, memory, display, human } — the view's word functions;
 //       chip (the browser chip's words), mine (this machine's name), stuck (stuckWords(…) or null), autoDialogs (bool),
 //       autoText (its sentence), buildLine (cardBuildLine's {text, warn} or null), limits (the housekeeping view's), now,
-//       unresponsive (browser-stuck's unresponsiveWords(…) for a row whose `r.unresponsive` stands, or null), joinRefused (r15305: bool) }
+//       unresponsive (browser-stuck's unresponsiveWords(…) for a row whose `r.unresponsive` stands, or null), joinRefused (r15305: the refusal's code or null) }
 
 /** The grid's four sized tracks (px minimums: profile, state, who, size) + the column gap; the fifth track (the acts)
  *  is `max-content` — the widest row's buttons, shared by every row. public/style.css's `.bprof-table` template says
@@ -29,9 +29,12 @@ const canBrowse = (r) => !!r.canBrowse && !notOurs(r);
 const label = (r) => String(r.label || r.id || '');
 /** lane browser-unresponsive: a live browser of THIS computer judged hung — its state word and its ONE primary (Restart). */
 const hung = (r, x) => !!(r && r.unresponsive && r.live && !r.host && x && x.unresponsive);
-/** r15305: a paired machine's browser whose last start was refused over what runs there (it did not state its address, or whether one runs was
- *  not read) — every next start is refused the same way while it stands, so the row has the same ONE way out: Restart ends it and starts anew. */
+/** r15305: a paired machine's browser whose last start was refused over what runs there. It did not state its address (`no_cdp`): every next
+ *  start is refused the same way while it stands, so the row has the same ONE way out: Restart ends it and starts anew. r15335: whether one
+ *  runs was not read (`browser_unread`): a silence that passes by itself, so Browse yourself stays the row's act and Restart stands beside it. */
 const joinRefused = (r, x) => !!(r && r.host && !r.live && x && x.joinRefused && !x.held && !notOurs(r));
+const unread = (r, x) => joinRefused(r, x) && x.joinRefused === 'browser_unread' && canBrowse(r);
+const RESTART_WORDS = (t) => ({ label: t('Restart'), title: t('Restart stops this browser and starts it again; open tabs close, logins in a saved profile stay') });
 
 /** The name cell's l2 chips, in order: the browser (whole, never folds), then the machine · legacy · separate tabs ·
  *  renamed-from — those fold from the end into "+n" when the column is narrow (the view measures). */
@@ -151,7 +154,7 @@ export function diskFold(r, x = {}) {
 export function rowPrimary(r, x = {}) {
   // lane browser-unresponsive: a browser that stopped answering has ONE way out — Restart is the primary, Browse is not offered
   if (hung(r, x)) return { id: 'restart', open: false, warn: true, label: String(x.unresponsive.action), title: String(x.unresponsive.tooltip || '') };
-  if (joinRefused(r, x)) return { id: 'restart', open: false, warn: true, label: T(x)('Restart'), title: T(x)('Restart stops this browser and starts it again; open tabs close, logins in a saved profile stay') };
+  if (joinRefused(r, x) && !unread(r, x)) return { id: 'restart', open: false, warn: true, ...RESTART_WORDS(T(x)) };
   if (!canBrowse(r)) return null;
   const t = T(x), open = !!r.human;
   return { id: 'browse', open, label: open ? t('Open your browsing window') : t('Browse yourself'), title: open ? t('Your own tab in this browser — its window') : t('Open this profile\'s browser and browse it yourself — its logins are there; conversations using it keep working in their own tabs') };
@@ -179,7 +182,8 @@ export function rowMenu(r, x = {}) {
   // row B-456e U1 (r9826 (4)): A PERSON CAN ALWAYS END THEIR OWN BROWSER — a browser set aside is ended only by this press, behind its confirm
   if (x.held && x.held.endable) out.push({ id: 'end-held', label: t('End it…'), warn: true, title: t('End this browser by its identity — VibeSpace asks first whose it may be') });
   if (r.live) out.push({ id: 'stop', label: t('Stop'), title: t('Stop this profile\'s browser now — its logins stay in the profile; the next command starts it again (this also resets a browser that keeps closing)') });
-  if (hung(r, x)) { /* Restart is the row's primary (never twice) */ } else if (x.stuck && x.stuck.action && r.live && !r.host) out.push({ id: 'restart', label: String(x.stuck.action), title: String(x.stuck.tooltip || '') });
+  if (unread(r, x)) out.push({ id: 'restart', ...RESTART_WORDS(t) });   // r15335: beside Browse yourself (a row not live has none of the three below)
+  else if (hung(r, x)) { /* Restart is the row's primary (never twice) */ } else if (x.stuck && x.stuck.action && r.live && !r.host) out.push({ id: 'restart', label: String(x.stuck.action), title: String(x.stuck.tooltip || '') });
   else if (x.autoDialogs) out.push({ id: 'restart-hold', label: t('Restart to hold dialogs'), title: t('Restart this browser so VibeSpace holds leave-page dialogs for a decision instead of the browser accepting them — its tabs close, logins stay') });
   // lane passkey-ui (design-passkey-store §2.5): Passkeys (n)… — n = 0 too (the agents-never switch lives inside)
   if (!notOurs(r)) out.push({ id: 'passkeys', label: x.passkeys === null ? t('Passkeys…') : t('Passkeys ({n})…', { n: Math.max(0, Number(x.passkeys) || 0) }),   /* r3261: the store held ⇒ no count (unknown), never «(0)» */ title: t('The passkeys this profile keeps — site, user, who registered it, last use, policy') });

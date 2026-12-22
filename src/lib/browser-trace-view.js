@@ -1049,8 +1049,8 @@ export function openBrowserProfilesWindow(app, { syncId, focus = null, open = nu
   /** lane browser-admin 2a: the build a profile's browser REPORTS (the digest's browser record — the fact, not the choice). */
   /** 主开发 r9685 (3): a failed start's clause — read only while its record is still failed (a later Stop or start leaves it) */
   function openLeftOf(id) { const b = app._browserProfiles && app._browserProfiles.browsers ? app._browserProfiles.browsers[id] : null; return openLeftLineOf(b) ? b.openLeft : null; }   // r10204: the one reader decides (its words need only t; rowSig reads it)
-  /** r15305: a paired machine's start refused over a browser that runs there — read only while its record is still that failed one */
-  function joinRefusedOf(id) { const b = app._browserProfiles && app._browserProfiles.browsers ? app._browserProfiles.browsers[id] : null; return !!(b && b.state === 'failed' && b.joinRefused); }
+  /** r15305: a paired machine's start refused over a browser that runs there, by its code — read only while its record is still that failed one */
+  function joinRefusedOf(id) { const b = app._browserProfiles && app._browserProfiles.browsers ? app._browserProfiles.browsers[id] : null; return (b && b.state === 'failed' && b.joinRefused) || null; }
   /** row B-456e U1: the record's set-aside words (its view carries no process number) */
   function heldOf(id) { const b = app._browserProfiles && app._browserProfiles.browsers ? app._browserProfiles.browsers[id] : null; return b && b.held && typeof b.held === 'object' ? b.held : null; }
   function runningBuildOf(id) { const b = app._browserProfiles && app._browserProfiles.browsers ? app._browserProfiles.browsers[id] : null; return b && typeof b.runningBuild === 'string' ? b.runningBuild : null; }
