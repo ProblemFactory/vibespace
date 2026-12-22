@@ -63,7 +63,7 @@ const owed = new WeakMap();   // session → [{line, still, sent, gone, lost, �
 const take = (session) => { const l = owed.get(session) || []; owed.delete(session); return l; };
 const waits = (session, a) => (owed.get(session) || []).includes(a);
 const codeOf = (err) => (err && (err.code || err.name)) || 'error';
-const tell = (fn, why) => { try { fn?.(why); } catch (err) { console.warn(`[answer] what became of an answer or a press was not told: ${codeOf(err)}`); } };   // one that throws never stops the others, nor the bridge's own reader
+const tell = (fn, why) => { try { fn?.(why); } catch (err) { console.warn(`[answer] what became of an answer or a press was not told: ${(err && (err.code || err.name)) || 'error'}`); } };   // one that throws never stops the others, nor the bridge's own reader
 
 /** May a line be given to this conversation at all? → why not, or null. While the re-attach ladder runs it may (with a road): it waits for the
  *  next bridge. */
@@ -87,7 +87,7 @@ function wait(session, a, { activeSessions, reattachLocalPty, ptyQuietSince }, s
       if (session._ladder && !session.pty) { look(); return; }   // between two tries of the re-attach ladder: it is bounded, and it tells its own end (giveUp)
       if (session.pty && session.pty !== bridge) { a.healed = true; look(); return; }   // another was opened since (the heal of an answer that waits beside this one, the ladder): it has a look of its own, never a second heal over it
       let again = false;
-      try { again = !a.healed && reattachLocalPty(sessionId, session, why); } catch (err) { console.warn(`[${sessionId}] the re-attach for a waiting answer threw: ${codeOf(err)}`); }
+      try { again = !a.healed && reattachLocalPty(sessionId, session, why); } catch (err) { console.warn(`[${sessionId}] the re-attach for a waiting answer threw: ${(err && (err.code || err.name)) || 'error'}`); }
       if (again) { a.healed = true; look(); } else giveUp(session, 'no bridge connected');
     } });
   };
@@ -166,7 +166,7 @@ function sendPress(session, line, road, { sessionId, slot, id = null, byId = fal
       p.healed = true;
       if (session.pty !== bridge && connected(session, road)) { write(); return; }   // another bridge stands already
       let next = session.pty !== bridge || !!session._ladder;                        // …or is being opened
-      try { next = next || road.reattachLocalPty(sessionId, session, 'Broken pty stdin detected (a press was not read — it goes once more through the new bridge)'); } catch (err) { console.warn(`[${sessionId}] the re-attach for a press that was not read threw: ${codeOf(err)}`); }
+      try { next = next || road.reattachLocalPty(sessionId, session, 'Broken pty stdin detected (a press was not read — it goes once more through the new bridge)'); } catch (err) { console.warn(`[${sessionId}] the re-attach for a press that was not read threw: ${(err && (err.code || err.name)) || 'error'}`); }
       if (next) wait(session, p, road, sessionId); else p.lost('not read');
     } });
   };

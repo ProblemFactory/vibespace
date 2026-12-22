@@ -114,7 +114,7 @@ console.log('— ④ the second time, only while its turn stands —');
   const none = await again(REAL, (w) => { w.s._isStreaming = false; });
   ok(none.lines === 'interrupt' && none.codes === '' && none.second === 0, 'no turn runs any more: nothing is sent, nothing is said', none);
   const red = await again(copyOf('any-turn', { [PRESS]: [['still: () => sameTurn(session, mark),', 'still: null,']] }), nextTurn);
-  ok(red.lines === 'interrupt,interrupt' && red.second === 1, 'RED (its turn is not asked): the old press stops the next turn', red);
+  ok(red.lines === 'interrupt,interrupt' && red.codes === '', 'RED (its turn is not asked): the old press goes into the next turn and stops it, and nothing is said', red);
 }
 
 console.log('— ⑤ a wrapper that does not name the line it read —');
@@ -153,7 +153,7 @@ console.log('— ⑥ an Allow that has not gone, then a Stop —');
 
 console.log('— ⑦ a new message, then —');
 {
-  const typed = async (K, o) => { const w = inTurn(K); w.deaf(); w.stop(); const r = w.type('go on with the tests', o); const x = { ok: r && r.ok, codes: w.codes(), marks: w.marks() }; await until(() => spawned.length > 0, 1500); spawned.at(-1).connect(); await until(() => w.prog.lines.includes('user'), 500); await sleep(HEAL_MS); w.done(); return { ...x, lines: w.lines(), end: w.codes() }; };
+  const typed = async (K, o) => { const w = inTurn(K); await sleep(2); w.deaf(); w.stop(); const r = w.type('go on with the tests', o); const x = { ok: r && r.ok, codes: w.codes(), marks: w.marks() }; await until(() => spawned.length > 0, 1500); spawned.at(-1).connect(); await until(() => w.prog.lines.includes('user'), 500); await sleep(HEAL_MS); w.done(); return { ...x, lines: w.lines(), end: w.codes() }; };
   const x = await typed(REAL), red = await typed(copyOf('stop-stands', { [TYPED]: [['    if (human) dropStop(session);', '    ']] })), agent = await typed(REAL, { origin: 'dispatch' });
   ok(x.ok && x.lines === 'user' && x.codes === LOST && x.marks === 'false,false' && x.end === LOST, 'the person\'s words go, the Stop that waited does not, and that is said', x);
   ok(red.lines === 'interrupt,user' || red.lines === 'user,interrupt', 'RED (it stays on the road): it goes with the very words typed after it', red);
@@ -217,7 +217,7 @@ console.log('— ⑫ the wiring and the words —');
   ok(/pressStop\(session, data\.sessionId, session && adapterRegistry\.get\(session\.backend\), \{ person: ws\._personPage === true, say \}\)/.test(ws) && /pressMode\(session, data\.sessionId, session && adapterRegistry\.get\(session\.backend\), data\.mode\)/.test(ws) && !/formatInterrupt|formatSetPermissionMode/.test(ws), 'the two ws cases press by this road and write no line of their own');
   ok(readers.every((r) => r.includes("if (msg.type === '_stdin_ack' || msg.type === '_stdin_nack') { acked(session, msg); continue; }") && !/_stdinAckReceived/.test(r)), 'every reader hands the wrapper\'s word to the road');
   const pool = read('src/server/usage-pool-engine.js');
-  ok(/pressStop\(session, id, adapter, \{ origin: 'fallback-stop', lost: \(\) => \{ session\._fallbackStopFired = false; \}, read: \(\) => \{/.test(pool) && !/adapter\.(formatInterrupt|postInterrupt)\(/.test(pool), 'the stop on a forbidden fallback goes by it, and says «turn stopped» once it was read');
+  ok(read('server.js').includes("wss, WS_OPEN, presses: () => require('./src/server/press-road.js'),") && pool.includes('\n  presses = () => null,') && /presses\(\)\.pressStop\(session, id, adapter, \{ origin: 'fallback-stop', lost: \(\) => \{ session\._fallbackStopFired = false; \}, read: \(\) => \{/.test(pool) && !/adapter\.(formatInterrupt|postInterrupt)\(/.test(pool), 'the stop on a forbidden fallback goes by it, and says «turn stopped» once it was read');
   ok(['zh', 'ja'].every((l) => [REAL.PR.STOP_UNDELIVERED, REAL.PR.MODE_UNDELIVERED].every((s) => read(`src/lib/i18n-${l}.js`).includes(`\n  ${JSON.stringify(s)}: "`))) && [REAL.PR.STOP_UNDELIVERED, REAL.PR.MODE_UNDELIVERED].every((s) => read('src/lib/chat-view.js').includes(`t('${s}')`)), 'both sentences are the page\'s own, in zh and ja');
 }
 giveConsoleBack();

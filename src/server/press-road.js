@@ -40,6 +40,9 @@ function namesLines(session, sessionId) {
   return !c || c.reason === 'no-sidecar' ? true : !!(c.caps && c.caps.receipts);
 }
 
+/** Why a press was lost, as the journal has it: a fixed word of this road or an error's code. Anything else is not written down. */
+const inJournal = (why) => (/^[\w -]{1,60}$/.test(String(why)) ? String(why) : 'another reason');
+
 /** The turn the hub sees now: when it opened, and whether one stands (a question inside it counts). */
 const turnMark = (s) => ({ opened: Number(s._turnOpenedAt) || 0, live: s._isStreaming === true || s._turnState === 'running' || s._turnState === 'requires_action' });
 const sameTurn = (s, was) => { const now = turnMark(s); return now.opened === was.opened && (now.live || !was.live); };
@@ -61,7 +64,7 @@ function pressStop(session, sessionId, adapter, { person = false, origin = null,
     read?.();
     return;
   }
-  const mark = turnMark(session), who = origin ? `the product's own Stop (${origin})` : 'a Stop', persons = person || onTheWay.get(session) === true;
+  const mark = turnMark(session), whose = origin ? 'the product\'s own Stop' : 'a Stop', persons = person || onTheWay.get(session) === true;
   const heardHere = () => { const h = lastHeard.get(session); return h && h.opened === mark.opened ? h : null; };
   if (person) session._turnPersonStop = true;   // B-60a0 U4 follow (主开发 r14198 F5 / r14201): the turn it stops keeps its wall and arms no continue (onWalledTurn); cleared at the next turn's start — and below, when it stopped nothing
   adapter.stopPressed?.(session);
@@ -70,7 +73,7 @@ function pressStop(session, sessionId, adapter, { person = false, origin = null,
     onTheWay.delete(session);
     if (!heardHere()) session._stopAskedAt = 0;
     if (persons && !heardHere()?.person) session._turnPersonStop = false;
-    console.warn(`[${sessionId}] ${who} never reached the program (${why}): nothing was signalled`);
+    console.warn(`[${sessionId}] ${whose} never reached the program (${inJournal(why)}): nothing was signalled`);
     if ((!origin || persons) && why !== 'process-ended') deps.broadcast(session, sessionId, { type: 'error', scope: 'action', code: 'stop-undelivered', sessionId, error: STOP_UNDELIVERED, message: STOP_UNDELIVERED });
     lost?.(why);
   };
@@ -89,7 +92,7 @@ function pressStop(session, sessionId, adapter, { person = false, origin = null,
     gone: () => {   // its turn is over. Another runs ⇒ said: whoever pressed sees a turn go on. None ⇒ there is nothing to stop any more
       if (turnMark(session).live) { undelivered('the turn it was pressed in is over'); return; }
       onTheWay.delete(session); session._stopAskedAt = 0;
-      console.log(`[${sessionId}] ${who} waited for a connection until its turn was over: not sent`);
+      console.log(`[${sessionId}] ${whose} waited for a connection until its turn was over: not sent`);
     },
     lost: undelivered,
     dropped: (written) => { if (written) onTheWay.delete(session); else undelivered('a new message was typed before it went'); },
@@ -116,7 +119,7 @@ function pressMode(session, sessionId, adapter, mode) {
   if (!deps) { session.pty?.write(line + '\n'); return; }
   const undelivered = (why) => {
     pend?.delete(id);
-    console.warn(`[${sessionId}] a permission mode never reached the program (${why})`);
+    console.warn(`[${sessionId}] a permission mode never reached the program (${inJournal(why)})`);
     if (why !== 'process-ended') deps.broadcast(session, sessionId, { type: 'permission-mode-ack', sessionId, ok: false, undelivered: true, mode, error: MODE_UNDELIVERED });
   };
   if (unreachable(session, deps.road)) { undelivered('no connection'); return; }

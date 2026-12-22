@@ -42,6 +42,7 @@ function create({ app, rootDir, USAGE_CACHE_DIR, activeSessions, wss, WS_OPEN, g
   // B-4373 step 2 (r13915): THE MOVER (src/server/conversation-move.js shared(), configured by the account routes), handed LAZILY by the
   // hub's wiring — a dep, never a require here (this file's imports stay under the reach model's composition-root line)
   conversationMove = () => null,
+  presses = () => null,   // 主开发 r15374: the road of a Stop to the program (src/server/press-road.js), a dep for the same reason
   conversationHolders = () => null, resumeInFlight = () => false,   // B-4373 the move a stop cut (r14145): the holder record and the resume road, lazy (the engine stays under ROOT_MIN)
   // (B-d578 F2 cure) the machine's managed Claude settings folder a fallback move is judged against BEFORE it kills the conversation
   // (null: the platform's own folder) and the vault's state (null: the data folder's vault) — a suite hands stand-ins
@@ -99,7 +100,6 @@ const arSignal = require('../auto-resume-signal.js'); // PURE: the limit LANE a 
 const FO = require('../five-hour-owner.js'); // PURE: 主开发 r8681 — whose five-hour window it is (the statusline carries its law byte for byte)
 const resetCredit = require('../reset-credit.js'); // PURE: is a stored reset credit worth spending at THIS wall, at THIS rung (design-reset-credits §4)
 const codexResetHelper = require('../codex-reset-helper.js'); // lane reset-path: ONE bounded app-server child carries a PERSON's press when no conversation can
-const { pressStop } = require('./press-road.js');   // a Stop's one road to the program (主开发 r15374)
 const { wrapperCaps } = require('./wrapper-files.js'); // the running wrapper's own advert (resetCreditKey: it sends the key AND reports the send)
 const { agentEnv: sanitizedSpawnEnv } = require('../agent-env.js'); // the helper child gets the agent env, never raw process.env
 const { agentCredentialEnvNames } = require('../harness-env.js'); // B-6be2: …minus every account selector the descriptors declare
@@ -13168,7 +13168,7 @@ function maybeStopOnFallback(session, id, from, to) {
     session._fallbackStopFired = true;
     // B-fcd6 (r5988 (a)): the product's own stop names itself. 主开发 r15374: it goes by the road of a person's (src/server/press-road.js) and is done, and said, once the
     // program read it. One that never arrived stopped nothing: the next fallback of this turn may stop it
-    pressStop(session, id, adapter, { origin: 'fallback-stop', lost: () => { session._fallbackStopFired = false; }, read: () => {
+    presses().pressStop(session, id, adapter, { origin: 'fallback-stop', lost: () => { session._fallbackStopFired = false; }, read: () => {
       // Belt-and-braces: also disarm fallback in this CLI for the rest of the
       // session, so the next turn stops at the refusal instead of re-routing.
       try { if (adapter.formatSetFallbackPolicy) session.pty.write(adapter.formatSetFallbackPolicy(true) + '\n'); } catch {}

@@ -147,7 +147,7 @@ const goneScene = async (K) => {
   ok(x.given && x.heals === 1 && x.told.length === 1 && x.told[0][0] === 'permission-undelivered' && x.words[0] === H.answerRefusalWords('undelivered'), 'one heal, one more look, then the conversation\'s windows are told that the answer did not reach the agent', { told: x.told, heals: x.heals, words: x.words });
   ok(x.card === 'open' && x.edits >= 1, 'the card never settled, and it is drawn again so that the page that pressed shows its buttons', { card: x.card, edits: x.edits });
   ok(x.again === true && x.got === 'deny', 'answered again, the new answer alone goes when a bridge connects: a given-up Allow never comes after a No', x.got);
-  const keeps = await goneScene(copyOf('never-let-go', { [ROAD]: [['  const l = take(session), answers', '  const l = owed.get(session) || [], answers']] }));
+  const keeps = await goneScene(copyOf('never-let-go', { [ROAD]: [['  const l = take(session), answers', '  const l = owed.get(session) || [], answers']], [DOOR]: [["  if (target && !data.approved) takeBack(target.session, 'replaced', data.requestId);", '  ']] }));   // the Deny of that same question would take it off by itself (主开发 r15374)
   ok(keeps.got !== 'deny' && /allow/.test(keeps.got), 'RED (given up but kept): the old Allow goes too', keeps.got);
   // THE PAGE'S HALF (主开发 r15374 (g)): the page's own edit handler by its own text, over a card its button flipped; the edits as the wire carries them
   const VIEW = read('src/lib/chat-view.js'), POINT_FIELDS = require(path.join(REPO, 'src/rewind-door.js')).POINT_FIELDS;
@@ -248,7 +248,7 @@ const caught = (K, recs, meanwhile = () => { }) => {
     const w = world(K, { mode: 'bypassPermissions' }), b = w.on(bridge({ prog: w.prog })), q = askOf('R1', 'T1'); w.prog.asks.add('R1'); N.feedLive(w.s, callOf('T1'));
     const allowed = K.D.door(w.s, w.id, q, { feedLive: N.feedLive, serverSetting: () => true, log: { log() { }, warn() { } } });
     N.feedLive(w.s, q); const open = w.waits().join(), r = w.press('R1', yes); b.connect();
-    const x = { allowed, open, press: [r.ok, r.code, r.words], got: w.prog.got.map((f) => f.response.response.behavior).join(), stale: w.prog.stale.length, waits: w.waits().join(), count: w.s._autoAllowed || 0, card: w.card('T1').permission.resolved || 'open' }; w.done(); return x;
+    const x = { allowed, open, press: [r.ok, r.code, r.words], got: w.prog.got.map((f) => f.response.response.behavior).join(), stale: w.prog.stale.length, waits: w.waits().join(), count: w.s._autoAllowed || 0, card: w.card('T1').permission?.resolved || 'open' }; w.done(); return x;
   };
   const d = drawn(REAL, true), rd = drawn(copyOf('beside-it', { [DOOR]: [['  if (res && res.held) noteOnTheWay(session, data.requestId, !!data.approved);\n', '']] }), true);
   ok(d.allowed && d.open === 'R1' && d.press[0] === false && d.press[1] === 'permission-settled' && d.press[2] === H.answerRefusalWords('allowed') && d.got === 'allow' && d.waits === '', 'an Allow pressed on that card is refused as a second press is; the one allow goes and settles it', d);
@@ -325,7 +325,7 @@ const sweepScene = async (BR, goes) => {
 console.log('— ⑫ the wiring and the words —');
 {
   const hub = read('server.js'), ui = read('src/server/user-input.js');
-  ok(hub.split('road: { activeSessions, reattachLocalPty, ptyQuietSince }, broadcast: broadcastToSession,').length === 2, 'server.js hands the road and the conversation\'s windows to the asks');
+  ok(hub.split('activeSessions, road: { activeSessions, reattachLocalPty, ptyQuietSince }, broadcast: broadcastToSession,').length === 2, 'server.js hands the road and the conversation\'s windows to the asks');
   ok(/watchStdin\(\{ activeSessions, sessionId, session, ptyQuietSince, heal: \(why\) => reattachLocalPty\(sessionId, session, why\) \}\);/.test(ui) && !/_stdinAckReceived/.test(ui), 'the typed message calls the same detector and has none of its own');
   const words = H.answerRefusalWords('undelivered');
   ok(['zh', 'ja'].every((l) => read(`src/lib/i18n-${l}.js`).includes(`\n  ${JSON.stringify(words)}: "`)), 'the new sentence is in zh and ja', words);

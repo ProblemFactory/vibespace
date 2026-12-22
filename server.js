@@ -324,7 +324,7 @@ const {
   writeUsageCacheForKey, clearSealedOrders, pushSealedOrders,
   estOverlayCache, predictCalib, heldWordsLifted,
 } = require('./src/server/usage-pool-engine.js').create({
-  app, rootDir: __dirname, USAGE_CACHE_DIR, activeSessions, wss, WS_OPEN,
+  app, rootDir: __dirname, USAGE_CACHE_DIR, activeSessions, wss, WS_OPEN, presses: () => require('./src/server/press-road.js'),   // 主开发 r15374: a Stop's one road to the program, a dep as the mover below (the engine stays under ROOT_MIN)
   broadcastToSession, getAutoResume: () => { try { return autoResume; } catch { return null; } }, getRestartRoad: () => { try { return { end: wsApi && wsApi.convOps && wsApi.convOps.endConversation, line: resumeLine, reopen: typeof resumeRoad.reopen === 'function' ? (item, o) => resumeRoad.reopen(item, o) : null, personEnded: wsApi && wsApi.convOps && typeof wsApi.convOps.personEndDuring === 'function' ? (s, id, at, o) => wsApi.convOps.personEndDuring(s, id, at, o) : null }; } catch { return null; } }, getQuotaProbe: () => { try { return usage.refreshViaCliPanel; } catch { return null; } }, usageDoor: () => require('./src/usage-routes').panelDoorRefusal(serverSetting) /* B-d7c4: the lift's one ask of the door */, // both lazy: created further down (TDZ otherwise); otelIngest = B-b3cd org verification
   serverNotice: (...a) => serverNotice(...a),
   serverSetting: (...a) => serverSetting(...a),
