@@ -155,7 +155,10 @@ export function stalePins({ world, base, changed, scripts, budgetMs = 20000 }) {
   const common = (f, p) => {
     const text = (p.text !== undefined ? p.text : quoted(p.re.pattern)).split('\n').sort((a, b) => b.length - a.length)[0], kind = KINDS.find((k) => k.some((d) => f === d || f.startsWith(`${d}/`))), key = `${kind[0]}|${text}`;
     if (!commons.has(key)) { const g = world.git(['grep', '-l', '-F', '-e', text, base, '--', ...kind], { encoding: 'utf8' }); commons.set(key, g.stdout.split('\n').filter(Boolean).map((l) => l.slice(base.length + 1))); }
-    return commons.get(key).filter((x) => x !== f && x !== p.of).length >= COMMON;
+    if (commons.get(key).filter((x) => x !== f && x !== p.of).length >= COMMON) return true;
+    // a frozen copy the suite names (scripts/fixtures/, as the tip has it: often made by this same diff) holds the text: it is held of that copy
+    const kept = `scripts/fixtures|${text}`; if (!commons.has(kept)) { const g = world.git(['grep', '-l', '-F', '-e', text, '--', 'scripts/fixtures'], { encoding: 'utf8' }); commons.set(kept, g.stdout.split('\n').filter(Boolean)); }
+    return commons.get(kept).some((x) => x !== f && p.src.includes(path.basename(x)));
   };
   if (files.length) for (const s of scripts) {
     if (Date.now() - t0 > budgetMs) { over = true; break; }
@@ -173,7 +176,7 @@ export function stalePins({ world, base, changed, scripts, budgetMs = 20000 }) {
       if (typeof p.use === 'object' ? !meant(p.use, n) || meant(p.use, m) : !(m === 0 || (p.use === 'once' && n === 1))) continue;   // it stood as it was meant at the base, and does not now
       if (old !== null && !old.includes(src.slice(p.at, p.end))) continue;
       const what = p.text !== undefined ? `«${p.text}»` : `/${p.re.pattern}/`, key = `${x.f}|${what}`;
-      if (seen.has(key)) continue; seen.add(key); if (common(x.f, { ...p, of: s })) continue;
+      if (seen.has(key)) continue; seen.add(key); if (common(x.f, { ...p, of: s, src })) continue;
       finds.push({ suite: s, line: p.line, file: x.f, what, was: n, now: m, use: p.use });
     }
   }

@@ -55,8 +55,9 @@ const PINS = [
   "anchored(src, \"let anchor = 'the anchor line';\", 'x');",
   "ok(/module\\.exports = \\{ keep, twice/.test(src));",
   "const A = 'src/a.js', U = 'src/u.js'; ok(A && '// the tail of the file, as it is');",
-  "ok(U && '// a usual line, wherever');", ''].join('\n');
-git('init', '-q'); put('src/a.js', A); put('src/b.js', B); put('src/c.js', "module.exports = 1;\n"); for (const x of ['u', 'v', 'w', 'x']) put(`src/${x}.js`, '// a usual line, wherever\nmodule.exports = 0;\n'); put('scripts/lib/fx-rows.mjs', LIB); put('scripts/test-fx-census.mjs', CENSUS); put('scripts/test-fx-pins.mjs', PINS);
+  "ok(U && '// a usual line, wherever');",
+  "const Y = 'src/y.js', Z = 'scripts/fixtures/y-release.txt'; ok(Y && Z && '// a line of the release, kept');", ''].join('\n');
+git('init', '-q'); put('src/y.js', '// a line of the release, kept\nmodule.exports = 0;\n'); put('scripts/fixtures/y-release.txt', 'nothing kept yet\n'); put('src/a.js', A); put('src/b.js', B); put('src/c.js', "module.exports = 1;\n"); for (const x of ['u', 'v', 'w', 'x']) put(`src/${x}.js`, '// a usual line, wherever\nmodule.exports = 0;\n'); put('scripts/lib/fx-rows.mjs', LIB); put('scripts/test-fx-census.mjs', CENSUS); put('scripts/test-fx-pins.mjs', PINS);
 git('add', '-A'); git('commit', '-qm', 'base'); const BASE = git('rev-parse', 'HEAD');
 const T = [['test-fx-census', /^src\//, ['FX every reading site has a row']]];
 const scene = async (edits, tables = T) => {
@@ -95,6 +96,8 @@ const wide = await scene({ 'src/a.js': A.replace('// the tail of the file, as it
 ok(wide.pins.join() === at('the tail of', 1, 0), `③ a text of this file alone, held by the same suite, is named: ${wide.pins.join(', ')}`, wide.pins);
 const spread = await scene({ 'src/u.js': 'module.exports = 0;\n' });
 ok(spread.pins.length === 0, `③ a text that stands in three other files is a way of writing, no pin of this one (${spread.pins.length})`, spread.pins);
+const dropped = await scene({ 'src/y.js': 'module.exports = 0;\n' }), kept = await scene({ 'src/y.js': 'module.exports = 0;\n', 'scripts/fixtures/y-release.txt': '// a line of the release, kept\n' });
+ok(dropped.pins.join() === at('a line of the release', 1, 0) && kept.pins.length === 0, `③ a text the diff moves into a frozen copy the suite names (scripts/fixtures/) is held of that copy, no pin (${kept.pins.length}); dropped from both it is named: ${dropped.pins.join(', ')}`, { kept: kept.pins, dropped: dropped.pins });
 
 console.log('④ what the read-only world refuses is no reading');
 const before = JSON.stringify(fs.readdirSync(ROOT).sort());
