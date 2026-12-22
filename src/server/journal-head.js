@@ -363,7 +363,7 @@ function noteHole(session) {
   if (H[H.length - 1] !== at) H.push(at);
   if (P.filter((t) => t === HOLE).length + H.length <= HOLES_MAX) return;
   const all = piecesOf(session), a = all.indexOf(HOLE), b = all.indexOf(HOLE, a + 1);
-  session._headHoleGap = (session._headHoleGap || 0) + all.slice(a, b).join('').length;
+  session._headHoleGap = all.slice(a, b).join('').length;   // from the first mark's place to the later one: what an earlier merge left uncounted lies within it
   if (b < P.length) P.splice(b, 1); else H.splice(a < P.length ? 0 : 1, 1);
 }
 /** DOES THE HEAD's END HOLD ALL OF `want` (whole record lines of the stream)? `pages`: the head's newest text, oldest first. Both walked

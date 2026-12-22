@@ -1671,7 +1671,9 @@ console.log('— ⑤ row B-422c: a rebuild of a history the reader refused (notL
           };
           // (round 371: the whole read's own waits are its chain line before «AT left open» and its landing line; round 373 (a): the one road.
           // r15095: with the chain not awaited AT is unset there, so the RED asks no identity of its own either — that ask is a wait too)
-          const noWaitSrc = anchA(anchA(anchA(hdSrc,
+          // r15132: a whole read joins what waits among the cuts from memory — a RED of a cut that came too early leaves that out too
+          const noPend = (src, tag) => anchA(src, '(session._headHeld || []).concat(session._headPend || [])', '(session._headHeld || [])', tag);
+          const noWaitSrc = anchA(anchA(anchA(noPend(hdSrc, 'b54e3-head-wait5'),
             '    try { if (session && session._headChain) await session._headChain; } catch { }\n    // AT left open', '    /* B-54e3 RED: the read does not wait */\n    // AT left open', 'b54e3-head-wait2'),
             '    if (session && session._headAt === undefined && headFileOf(buffersDir, sid)) {', '    if (false) {', 'b54e3-head-wait4'),
             '    try { if (session && session._headKeep) landed = (await session._headKeep.landed()) !== false; } catch { landed = false; }\n', '', 'b54e3-head-wait3');
@@ -2043,7 +2045,7 @@ console.log('— ⑤ row B-422c: a rebuild of a history the reader refused (notL
             const t = recs(got);
             return { counts: [1, 2, 3, 4, 5, 6, 7].map((k) => countOf(t, k)), err: got.err || null };
           };
-          const HDnoCheck = require(mcA('b54e3-m1', REPO).write('src/server/journal-head.js', anchA(hdSrc, "      if (((session && session._headCuts) || 0) !== cuts0) return null;   // rounds 354 M1, 371 MUST 1: a cut came while the chain, the landing, the pages or the line were awaited: the round again\n", '', 'b54e3-m1'), 'b54e3-m1'));
+          const HDnoCheck = require(mcA('b54e3-m1', REPO).write('src/server/journal-head.js', anchA(noPend(hdSrc, 'b54e3-m1-pend'), "      if (((session && session._headCuts) || 0) !== cuts0) return null;   // rounds 354 M1, 371 MUST 1: a cut came while the chain, the landing, the pages or the line were awaited: the round again\n", '', 'b54e3-m1'), 'b54e3-m1'));
           const T1 = await midTrim(HD, 'm1'), T1R = await midTrim(HDnoCheck, 'm1-red');
           ok(T1.counts.every((n) => n === 1) && T1R.counts.some((n) => n === 0),
             `B-54e3 ROUND 354 M1: a trim during a whole read — every record once (${JSON.stringify(T1)}); RED (the re-check removed): the cut is in neither part (${JSON.stringify(T1R)})`, JSON.stringify({ T1, T1R }));
@@ -2931,7 +2933,7 @@ console.log('— ⑤ row B-422c: a rebuild of a history the reader refused (notL
               `B-54e3 r15132 (3): a cut that ends a little past the mark while the wrapper's file still holds the hole keeps that piece in memory, joined by the whole read — life three every record once, in the read and in the head (${JSON.stringify(H3)}); RED (the cut goes past the mark): twice (${JSON.stringify(H3R)})`, JSON.stringify({ H3, H3R }));
             ok(H4.heard === `0/${H4.m}/0 2/0/0 0/2/0` && H4.two === `0/${H4.m}/0 2/0/0 2/0/0` && H4.read === `0/${H4.m}/0 0/2/0 0/3/0` && H4.head === H4.read && twice(H4R.read) && H4R.head === H4R.read,
               `B-54e3 r15132 (4): a bridge that died in a hub life and was attached again leaves its own mark — the stop hands up to it, life three every record once (${JSON.stringify(H4)}); RED (the first mark alone): twice (${JSON.stringify(H4R)})`, JSON.stringify({ H4, H4R }));
-            ok(H5.heard === '111111101' && H5.two === '111111100' && H5.read === '1'.repeat(10) && H5.head === H5.read && H5R.heard === '111111100',
+            ok(H5.heard === '111111101' && H5.two === '111111000' && H5.read === '1'.repeat(10) && H5.head === H5.read && H5R.heard === '111111100',
               `B-54e3 r15132 (5): a bridge that died in the middle of a line — the next record stands on a line of its own and is drawn, life three every record once (${JSON.stringify(H5)}); RED (the half line left open): the next record glued to it, drawn nowhere in that life (${JSON.stringify(H5R)})`, JSON.stringify({ H5, H5R }));
 
             // THE MARKS ARE BOUNDED (主开发 r15140 (3)) — a test-sized wrapper's file (four records) and at most two marks: marks after 2, 3 and 4, then
@@ -2940,21 +2942,26 @@ console.log('— ⑤ row B-422c: a rebuild of a history the reader refused (notL
             // An end drops the marks. REDS: the earlier mark alone (the second hole enters), the later alone (the first enters)
             const FOUR = anchA(anchA(hdSrc, 'const WRAPPER_FILE = 800000;', `const WRAPPER_FILE = ${R(1).length * 4};   // a test-sized file\n`, 'b54e3-marks-file'), 'const HOLES_MAX = 16;', 'const HOLES_MAX = 2;   // a test-sized bound\n', 'b54e3-marks');
             const digitsOf = (text, b) => Array.from({ length: b }, (_, i) => countOf(text, i + 1)).join('');
-            const marks = async (src, tag, { to, cut = false }) => {
+            // THE MERGE AGAIN: a fourth mark after 5, then 6-8 — the first now counts from 4 on, so 5-8 fill that file and 3-5 go. RED: the gap added to
+            // the one before it (3 counted out twice) — the stop hands 1-2 alone, and 3-4 have left that file
+            const marks = async (src, tag, { to, cut = false, more = false }) => {
               const dir = dirOf(tag), sid = `sess-${tag}`, M = freshHD(tag, src), s = await lifeAt(M, dir, sid, recRange(1, 2)); s._ringHeadKept = true;
               M.noteHole(s); s.buffer += R(3); M.noteHole(s);
               if (cut) { M.keepCut(s, sid, s.buffer, { buffersDir: dir, writer: syncWriter(), log: () => { } }); s.buffer = ''; await s._headChain; }
-              s.buffer += R(4); M.noteHole(s); M.noteHole(s); s.buffer += recRange(5, to);   // the same place twice is one mark
+              s.buffer += R(4); M.noteHole(s); M.noteHole(s);   // the same place twice is one mark
+              if (more) { s.buffer += R(5); M.noteHole(s); }
+              s.buffer += recRange(more ? 6 : 5, to);
               const n = (s._headHoles || []).length + (s._headPend || []).filter((t) => t === '').length;
               M.handAtStop({ log: () => { } }); M.endLife(s);
               return `${n} ${digitsOf(headOf(dir, sid), to)} ${s._headHoles === null && s._headHoleGap === 0}`;
             };
-            const EARLIER = anchA(FOUR, "  session._headHoleGap = (session._headHoleGap || 0) + all.slice(a, b).join('').length;\n", '  /* B-54e3 RED: the earlier mark alone */\n', 'b54e3-marks-early');
+            const EARLIER = anchA(FOUR, "  session._headHoleGap = all.slice(a, b).join('').length;", '  /* B-54e3 RED: the earlier mark alone */', 'b54e3-marks-early');
+            const ADDED = anchA(FOUR, "  session._headHoleGap = all.slice(a, b).join('').length;", "  session._headHoleGap = (session._headHoleGap || 0) + all.slice(a, b).join('').length;", 'b54e3-marks-added');
             const LATER = anchA(EARLIER, '  if (b < P.length) P.splice(b, 1); else H.splice(a < P.length ? 0 : 1, 1);', '  if (a < P.length) P.splice(a, 1); else H.splice(0, 1);   // B-54e3 RED: the later mark alone', 'b54e3-marks-late');
-            const MK = { six: await marks(FOUR, 'marks-6', { to: 6 }), seven: await marks(FOUR, 'marks-7', { to: 7 }), cutSix: await marks(FOUR, 'marks-c6', { to: 6, cut: true }), cutSeven: await marks(FOUR, 'marks-c7', { to: 7, cut: true }) };
-            const MKR = { early: await marks(EARLIER, 'marks-early', { to: 6 }), late: await marks(LATER, 'marks-late', { to: 6 }) };
-            ok(MK.six === '2 110000 true' && MK.seven === '2 1111000 true' && MK.cutSix === MK.six && MK.cutSeven === MK.seven && MKR.early.includes(' 1111') && MKR.late.includes(' 1110'),
-              `B-54e3 r15140 (3): past their bound the two oldest marks become one, at the earlier place and counting from the later — neither hole enters the head, in the ring or in the waiting cuts, and an end drops them (marks, the head's records, dropped: ${JSON.stringify(MK)}); REDS (the earlier alone, the later alone): one of the two holes enters (${JSON.stringify(MKR)})`, JSON.stringify({ MK, MKR }));
+            const MK = { six: await marks(FOUR, 'marks-6', { to: 6 }), seven: await marks(FOUR, 'marks-7', { to: 7 }), cutSix: await marks(FOUR, 'marks-c6', { to: 6, cut: true }), cutSeven: await marks(FOUR, 'marks-c7', { to: 7, cut: true }), again: await marks(FOUR, 'marks-8', { to: 8, more: true }), cutAgain: await marks(FOUR, 'marks-c8', { to: 8, more: true, cut: true }) };
+            const MKR = { early: await marks(EARLIER, 'marks-early', { to: 6 }), late: await marks(LATER, 'marks-late', { to: 6 }), added: await marks(ADDED, 'marks-added', { to: 8, more: true }) };
+            ok(MK.six === '2 110000 true' && MK.seven === '2 1111000 true' && MK.cutSix === MK.six && MK.cutSeven === MK.seven && MK.again === '2 11111000 true' && MK.cutAgain === MK.again && MKR.early.includes(' 1111') && MKR.late.includes(' 1110') && MKR.added.includes(' 11000000'),
+              `B-54e3 r15140 (3): past their bound the two oldest marks become one, at the earlier place and counting from the later — neither hole enters the head, in the ring or in the waiting cuts, and an end drops them (marks, the head's records, dropped: ${JSON.stringify(MK)}); REDS (the earlier alone, the later alone): one of the two holes enters; (a second merge that adds the first one's gap): 3-4 in no place (${JSON.stringify(MKR)})`, JSON.stringify({ MK, MKR }));
 
             // WHAT WAITS IS COUNTED (r15140 (4)) — a test-sized bound of five records and a half: 1-2, the mark, 3-5 wait behind it; with 6-8 the waiting
             // text passes the bound: the keep has failed, said once by the session's id, the oldest piece goes, said once. RED: what waits not counted
