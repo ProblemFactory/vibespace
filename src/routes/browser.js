@@ -330,6 +330,7 @@ function fail(res, e) {
     ...(e?.action ? { action: e.action } : {}), ...(Array.isArray(e?.waysOut) && e.waysOut.length ? { waysOut: e.waysOut } : {}), ...(e?.needsConfirm ? { needsConfirm: true } : {}), ...(e?.provider ? { provider: e.provider } : {}), ...(e?.integrationId ? { integrationId: e.integrationId } : {}),
     // lane H verify r2: a thrown `browser_paused` (an agent's detach while the user drives) carries when, like a resolve's; `profile_locked` names the holder pid
     ...(Number.isInteger(e?.takenAt) && e.takenAt > 0 ? { takenAt: e.takenAt, lastUserInputAt: e.lastUserInputAt || 0 } : {}), ...(Number.isInteger(e?.holderPid) ? { holderPid: e.holderPid } : {}),
+    ...(!agentRoad && typeof e?.host === 'string' && e.host ? { host: e.host, ...(typeof e.hubState === 'string' ? { hubState: e.hubState } : {}) } : {}),   // 主开发 r15909 (b): the paired machine that refused, and which state of this VibeSpace kept it from naming itself — the page's words by the code
     ...(!agentRoad && e?.closed === true ? { closed: true } : {}),   // row B-456e U2: a press closed the browser that ran there, and then failed
     ...(!agentRoad && e?.owner && typeof e.owner === 'object' && e.owner.shown ? { owner: e.owner } : {}),   // row B-456e U2: the facts of now, for the press asked again (the owner's cookie door)
     ...(e?.endable === true ? { endable: true } : {}), ...(e?.mine === true ? { mine: true } : {}),   // row B-456e U1's follow: whether the row offers the End, and whose
@@ -511,7 +512,9 @@ const notThePerson = (req) => isAgentBearer(req) || !!pressBearer(req.headers);
 function browserFor(req, b) {
   if (!b || typeof b !== 'object') return b;
   const v = { ...b, hub: undefined, unproven: undefined, daemonWas: undefined };
-  return notThePerson(req) ? require('../browser-profiles.js').withoutOtherComputer(v) : v;
+  if (!notThePerson(req)) return v;
+  delete v.healedClock;   // 主开发 r15083 / r15909 (e): the keeper's own relaunch mark, never an agent's (`agentBrowserOf`'s rule)
+  return require('../browser-profiles.js').withoutOtherComputer(v);
 }
 /** verify r1 (F5): a browser record in an AGENT's answer — never its launch view (`launchEnv` carries the executable's
  *  path) and a path choice by kind only (versions cross to an agent, paths never; the keeper's `agentBrowserView` rule). */

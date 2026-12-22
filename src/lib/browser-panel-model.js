@@ -206,8 +206,8 @@ export async function pressUseHere({ look, ask, send }) {
 }
 /** A refusal of the press in the page's words, by its code ('' = the server's sentence, which says a close itself). `closed`: the browser
  *  that ran there was closed before the press failed — said first, whatever failed after it. */
-export function useHereRefusal(e, { machine = '', unready = '', step = null, folder = '' } = {}, t = (s) => s) {   // `unready`: the start's own words where its time ran out (src/browser-fact.js startUnreadyWords); `step`: the one command where no browser can run there (src/lib/browser-new-profile-model.js machineStepWords); `folder`: the profile's folder there
-  const why = useHereWhy(e, { machine, step, folder }, t) || (e && e.code === 'launch_failed' ? String(unready || '') : '');
+export function useHereRefusal(e, { machine = '', unready = '', step = null, folder = '', common = '' } = {}, t = (s) => s) {   // `common`: the words every press on such a profile shares (src/lib/browser-build-model.js machineRefusalWords: this file imports nothing); `unready`: the start's own words where its time ran out (src/browser-fact.js startUnreadyWords); `step`: the one command where no browser can run there (src/lib/browser-new-profile-model.js machineStepWords); `folder`: the profile's folder there
+  const why = useHereWhy(e, { machine, step, folder }, t) || String(common || '') || (e && e.code === 'launch_failed' ? String(unready || '') : '');
   return why && e && e.closed ? t('the browser that ran on {machine} was closed; then: {reason}', { machine, reason: why }) : why;
 }
 function useHereWhy(e, { machine, step, folder }, t) {
@@ -216,10 +216,6 @@ function useHereWhy(e, { machine, step, folder }, t) {
     case 'running': return t('the browser on {machine} did not close, so it stays where it is; close it there, or press again in a moment', { machine });
     case 'folder_locked': return t('the folder of this profile on {machine} is still locked, and what locked it could not be checked; if no browser is open on it there, delete the file SingletonLock in {folder} on that machine, then press again', { machine, folder });
     case 'browser_cli_missing': case 'browser_missing': return step ? `${step.note} ${step.command}` : '';
-    case 'profile_busy': return t('another act on this profile is on its way on {machine}; press again in a moment', { machine });
-    case 'browser_unread': return t('{machine} could not say whether a browser runs on this profile; nothing was done — press again in a moment', { machine });
-    case 'owner_unwritable': return t('{machine} could not write down that this VibeSpace uses the profile now; nothing was started', { machine });
-    case 'host_unavailable': return t('{machine} did not answer; look at this row again before you press once more', { machine });
     default: return '';
   }
 }

@@ -750,6 +750,15 @@ console.log('— 主开发 r14990 / r14991 / r15006 / r15012 (E): a named browse
         const { status, json } = await ask(); out.route = { status, ok: !!json && json.ok === true, code: json && json.code };
         W.k.reshapeStore((reg) => { reg.browsers[P.id].healedClock = { at: 1, startedAt: 1, lastUsedAt: 1 }; });   // r15083: the keeper's relaunch mark on the record…
         const j2 = (await ask()).json; out.mark = { row: !!(j2 && j2.browser && j2.browser.profileId === P.id), stands: !!recOf(W, P.id).healedClock, told: JSON.stringify(j2).includes('healedClock') };   // …is never in the agent's answer
+        // 主开发 r15909 (f): …AND THE ROUTE's OWN VIEW takes out whose browser it is (four fields) with that mark, whatever the keeper handed it
+        const FOUR = { elsewhere: { state: 'another', name: 'desk-two', at: 5 }, daemonWas: { pid: 4242, starttime: 7 }, unproven: true };
+        W.k.reshapeStore((reg) => { Object.assign(reg.browsers[P.id], FOUR); });
+        const rsrc = fs.readFileSync(path.resolve(RA, 'src', 'routes', 'browser.js'), 'utf8'), RR = MUTE.load('src/routes/browser.js', anchored(anchored(rsrc, 'const { launchEnv, paint, framed, elsewhere, daemonWas,', 'const { launchEnv, paint, framed, daemonWas,', 'elsewhere kept'), "  delete rest.healedClock;   // 主开发 r15083: the keeper's own relaunch mark, never an agent's (the keeper's agentBrowserView rule)\n", '', 'the mark kept'), 'route-fields');
+        const seen = async (Rm) => { Rm.setup({ keeper: W.k, activeSessions: new Map([['sess-a', { agentToken: TOKEN, _browserKey: KEY_A, _browserVariant: envA.variant, sockName: 'cw-e' }]]), browserEnv: () => beK, adoptRoots: { homeDir: HOME, dataDir: W.dataDir }, notice: () => { }, persistPin: () => { }, tasksForSession: () => [] });
+          const a2 = express(); a2.use(express.json()); a2.use(Rm.router); const s2 = await new Promise((r) => { const s = a2.listen(0, '127.0.0.1', () => r(s)); });
+          try { const res = await fetch(`http://127.0.0.1:${s2.address().port}/api/agent/browser/resolve`, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + TOKEN }, body: JSON.stringify({ handle: P.alias }) }), b = ((await res.json()) || {}).browser || null; return { formed: !!b && b.profileId === P.id, keys: b ? ['daemonWas', 'elsewhere', 'healedClock', 'hub', 'unproven'].filter((x) => x in b).join() : null }; } finally { await new Promise((r) => s2.close(() => r())); } };
+        out.fields = { now: await seen(R), red: await seen(RR), stand: !!recOf(W, P.id).elsewhere };
+        W.k.reshapeStore((reg) => { for (const x of Object.keys(FOUR)) delete reg.browsers[P.id][x]; });
       }
       catch (e) { out.route = { status: 0, ok: false, code: (e && (e.code || e.name)) || 'error' }; }
       finally { await new Promise((r) => srv.close(() => r())); }
@@ -838,6 +847,7 @@ console.log('— 主开发 r14990 / r14991 / r15006 / r15012 (E): a named browse
     ok(says(C1.why, 25, 24), 'r15006 M1 THE RECORD\'s SENTENCE is the rule\'s own: no agent used it for N h, the bound, its leases stay, the next command opens it again', C1.why);
     ok(CW.stopped && /with no lease \(idle timeout\)/.test(String(CW.why)), 'RED M1: the release\'s sentence on this stop says «with no lease (idle timeout)» while the lease stands', CW.why);
     ok(C1.route.status === 200 && C1.route.ok && C1.reopened && C1.sameLease && C1.heldAgain, '(E) (2) THROUGH THE REAL ROUTE: the agent\'s next command (POST …/resolve, its bearer) opens it again — the same lease, held again (a start is a use)', C1.route);
+    ok(C1.fields && C1.fields.now.formed && C1.fields.red.formed && C1.fields.stand && C1.fields.now.keys === '' && /elsewhere/.test(C1.fields.red.keys) && /healedClock/.test(C1.fields.red.keys), 'r15909 an agent\'s command is answered without the other VibeSpace\'s computer, the daemon before, the hub\'s id and the keeper\'s marks — RED: a route\'s view that takes two of them out no more', C1.fields);
     ok(C1.mark && C1.mark.row && C1.mark.stands && !C1.mark.told, 'r15083 the keeper\'s relaunch mark on a record is never in an agent\'s answer (the route\'s own view of the browser)', C1.mark);
     ok(V1.offRows && says(V1.why, 25, 24) && V1.kept, 'r15083 A LIVE VIEW LEFT OPEN IS NO USE: open 25 h, nobody drives, no agent — the tick stops the browser, its lease kept', V1);
     ok(!V0.offRows, 'RED: the view counted as a person\'s hands (the earlier reader) — the browser never leaves the rows', V0);
@@ -999,8 +1009,8 @@ console.log('— 主开发 r14990 / r14991 / r15006 / r15012 (E): a named browse
     // somebody else's stop pressed while the rule's ask is out (its ask hangs until `free`); `says` = what the machine answers each ask with, the last
     // one from then on (null = done). A paired machine's stop in flight is waited for by the one that joins it, so the press is read after `free`
     const pressed = async (Km, tag, why = 'user', says = ['host_unavailable']) => { let free, n = 0; const out = new Promise((r) => { free = r; }), P = paired(Km, tag, async () => { const c = says[Math.min(n++, says.length - 1)]; await out; if (c) no(c); return { ok: true }; });
-      await P.W.k.tick(); const formed = await until(() => P.count('stop') === 1, 30000), press = P.W.k.stop(P.id, { why }).then((v) => v.state, (e) => e.code); for (let i = 0; i < 9; i++) await turn();
-      const joined = P.count('stop') === 1; free(); const told = await press, settled = await P.over(), got = { formed: formed && joined, told, settled, stops: P.count('stop'), state: recOf(P.W, P.id).state, why: P.why(), by: recOf(P.W, P.id).stoppedBy || null };
+      await P.W.k.tick(); const formed = await until(() => P.count('stop') === 1, 30000), press = P.W.k.stop(P.id, { why }).then((v) => v.state, (e) => e.code); let early = false; press.then(() => { early = true; }); for (let i = 0; i < 9; i++) await turn();
+      const joined = P.count('stop') === 1, before = early; free(); const told = await press, settled = await P.over(), got = { formed: formed && joined, told, before, settled, stops: P.count('stop'), state: recOf(P.W, P.id).state, why: P.why(), by: recOf(P.W, P.id).stoppedBy || null };
       if (got.state === 'stopped') { P.unused(); got.later = await P.look(); }   // …opened again, unused again, its machine silent again: nobody pressed anything this time
       P.W.k.shutdown(); return got; };
     const GONE = { ok: true, active: false, pid: null, socketDir: 'its-folder' }, RUNS = { ok: true, active: true, pid: 7, socketDir: 'its-folder', daemon: { pid: 7, chrome: true } }, ALONE = { ...RUNS, daemon: { pid: 7, chrome: false } }, MUTE_CLI = { ...GONE, socketDir: null }, ELSEWHERE = { ...GONE, socketDir: 'another-folder' };
@@ -1052,13 +1062,14 @@ console.log('— 主开发 r14990 / r14991 / r15006 / r15012 (E): a named browse
     // 主开发 r15851 (row B-456e's join): A STOP ITS MACHINE REFUSED BY NAME (another act on that profile is on its way there) is a word from the
     // machine: never a silence, never «stopped». The record stays live and says nothing of a stop, and the next ask waits fifteen settles (a
     // minute) for this end as for the idle one. `before`: that machine had been silent first, and what is not known since then stays not known
-    const byName = async (Km, tag, before = null) => { let say = before || 'profile_busy'; const P = paired(Km, tag, (act) => (act === 'status' ? RUNS : say ? no(say, 'REFUSED-THERE') : { ok: true })), out = { first: await P.look() };
-      if (before) { say = 'profile_busy'; P.W.adv(11 * M); out.then = await P.look(); }
+    const refusals = (P, id) => P.W.lines.filter((l) => l.includes(`${id}: its `) && l.includes('was refused by its machine ('));   // 主开发 r15909 (d): the tick's one line a profile
+    const byName = async (Km, tag, before = null, code = 'profile_busy') => { let say = before || code; const P = paired(Km, tag, (act) => (act === 'status' ? RUNS : say ? no(say, 'REFUSED-THERE') : { ok: true })), out = { first: await P.look() };
+      if (before) { say = code; P.W.adv(11 * M); out.then = await P.look(); }
       out.same = await P.look(); P.W.adv(20e3); out.soon = await P.look(); P.W.adv(41e3); out.minute = await P.look();
-      out.why = P.why(); out.by = recOf(P.W, P.id).stoppedBy || null; out.quiet = P.W.lines.filter((l) => l.includes('gave no answer to its stop')).length; out.kept = !!leaseOf(P.W, P.id);
+      out.why = P.why(); out.by = recOf(P.W, P.id).stoppedBy || null; out.quiet = P.W.lines.filter((l) => l.includes('gave no answer to its stop')).length; out.kept = !!leaseOf(P.W, P.id); out.no = refusals(P, P.id);
       P.W.adv(1); ended(P.W, P.id); P.W.adv(2 * M); await P.W.k.tick(); await turn(); out.used = await P.look();   // an agent uses it: only a silence before this is looked at again
       P.unused(); say = null; out.back = await P.look(); out.end = P.why(); P.W.k.shutdown(); return out; };
-    const K_REFUSED = "            else if (!facts && e && STOP_REFUSED.includes(e.code)) throw namedError(e.code, `${rec.hostId}: ${e.message}`);\n";
+    const K_REFUSED = "            else if (!facts && e && STOP_REFUSED.includes(e.code)) throw refusedThere(e);\n";
     const K_HASTY = cutE('const id = rec.profileId; if (idleRefusedAt.has(id) &&', 'const id = rec.profileId; if (!uf && idleRefusedAt.has(id) &&', 'unused-refused-no-wait'), K_ASDONE = cutE(K_REFUSED, '', 'unused-refused-is-stopped');
     const K_ASMUTE = MUTE.load('src/server/browser-keeper.js', [[K_REFUSED, '', 'a refusal read as the others'], ["const machineSilent = (e) => !!e && (", "const machineSilent = (e) => !!e && (e.code === 'profile_busy' || ", 'a refusal is a silence']].reduce((s, [a, b, n]) => anchored(s, a, b, n), ksrcE), 'unused-refused-is-silence');
     const [N1, NB, NH, ND, NM] = await Promise.all([byName(K, 'by-name'), byName(K, 'by-name-after-silence', 'host_unavailable'), byName(K_HASTY, 'by-name-hasty-red'), byName(K_ASDONE, 'by-name-stopped-red'), byName(K_ASMUTE, 'by-name-silence-red')]);
@@ -1070,6 +1081,19 @@ console.log('— 主开发 r14990 / r14991 / r15006 / r15012 (E): a named browse
     ok(NH.first.stops === 1 && NH.same.stops === 2 && NH.soon.stops === 3, 'RED r15851 (the wait for the idle end alone): the unused rule asks a machine that said no at every tick', NH);
     ok(ND.first.state === 'stopped' && says(ND.why, 25, 24) && ND.minute.stops === 1, 'RED r15851 (a refusal read as «could not be asked»): «stopped by itself» over a browser that runs on, and nobody asks again', ND);
     ok(NM.first.state === 'ready' && NM.quiet === 1 && NM.minute.stops === 1 && NM.used.looks === 1, 'RED r15851 (a refusal read as a silence): its machine is said to have given no answer, and is asked ten minutes later', NM);
+    // 主开发 r15909 (f): ALL THREE CODES of such a refusal, at BOTH ends of the tick (the unused rule's, and the idle clock's over a browser nobody holds)
+    const K_SHORT = cutE("const STOP_REFUSED = Object.freeze(['profile_busy', 'browser_unread', 'hub_unnamed']);", "const STOP_REFUSED = Object.freeze(['profile_busy']);", 'refused-list-shorter');
+    const K_CHATTY = cutE('if (!idleRefusedAt.has(id)) log.log?.(', 'log.log?.(', 'refused-said-at-every-ask');
+    const oneEnd = async (Km, tag, code, idle) => { let say = code; const P = paired(Km, tag, () => (say ? no(say, 'REFUSED-THERE') : { ok: true }));
+      if (idle) P.W.k.reshapeStore((reg) => { reg.leases = reg.leases.filter((l) => l.profileId !== P.id); });
+      const out = { first: await P.look(), same: await P.look() }; P.W.adv(61e3); out.minute = await P.look(); out.why = P.why(); out.by = recOf(P.W, P.id).stoppedBy || null; out.no = refusals(P, P.id);
+      say = null; P.W.adv(61e3); out.back = await P.look(); out.end = P.why(); P.W.k.shutdown(); return { code, idle, ...out }; };
+    const ENDS = ['profile_busy', 'browser_unread', 'hub_unnamed'].flatMap((code) => [[code, false], [code, true]]);
+    const [E1, E0, EC] = await Promise.all([Promise.all(ENDS.map(([c, i]) => oneEnd(K, `end-${c}-${i ? 'idle' : 'unused'}`, c, i))), Promise.all(ENDS.map(([c, i]) => oneEnd(K_SHORT, `end-${c}-${i ? 'idle' : 'unused'}-red`, c, i))), oneEnd(K_CHATTY, 'end-said-red', 'profile_busy', false)]);
+    const refusedRight = (x) => quietLive(x.first) && quietLive(x.same) && quietLive(x.minute) && [x.first, x.same, x.minute].map((y) => y.stops).join() === '1,1,2' && x.why === null && x.by === null && x.back.state === 'stopped' && x.back.stops === 3 && (x.idle ? /with no lease \(idle timeout\)/.test(String(x.end)) : says(x.end, 25, 24));
+    ok(E1.length === 6 && E1.every(refusedRight), 'r15909 each of the three names of a refused stop, at both ends of the tick: the record stays live and says nothing of a stop, asked again after a minute, ended by that end\'s own sentence once it is let through', E1);
+    ok(E0.every((x) => refusedRight(x) === (x.code === 'profile_busy')) && E0.filter((x) => x.code !== 'profile_busy').every((x) => x.first.state === 'stopped'), 'RED (a shorter list): the two codes that left it are read as «could not be asked», and the record says stopped over a browser that runs on', E0);
+    ok(E1.every((x) => x.no.length === 1 && x.no[0].includes(`(${x.code})`) && x.no[0].includes(x.idle ? 'its idle stop was' : 'its stop as unused was')) && N1.no.length === 1 && EC.no.length === 2, 'r15909 (d) the journal says such a refusal once a profile, by its code and by which end asked — RED: at every ask', { said: E1.map((x) => x.no), red: EC.no });
     // …A PERSON's STOP THAT JOINED AN ASK REFUSED BY NAME asks in its own name (r15362: never swallowed): the machine's answer is the press's, whichever it is
     const K_SWALLOW = cutE('      if (broke) return stop(profileId, { why, unused });\n', '', 'joined-refusal-swallowed'), K_NOABS = cutE('Math.abs(now() - idleRefusedAt.get(id)) < 15', 'now() - idleRefusedAt.get(id) < 15', 'refused-clock-back');
     // …ANOTHER VIBESPACE's BY NOW (`another_hub`, an answer too: nothing was closed there): the record ends with the machine's words alone, never the rule's «stopped by itself»
@@ -1084,6 +1108,15 @@ console.log('— 主开发 r14990 / r14991 / r15006 / r15012 (E): a named browse
       ["      return stop(id, { why: 'gone' }).then(", "      unusedUnanswered.delete(id); return stop(id, { why: 'gone' }).then(", 'its mark gone before the answer']].reduce((s, [a, b, n]) => anchored(s, a, b, n), ksrcE), 'unused-look-loose');
     const [J1, J2, J0, T1, T0, C1, C0, LM, LO, LR, LM0, LO0, LR0] = await Promise.all([pressed(K, 'joined-refused', 'user', ['profile_busy']), pressed(K, 'joined-let-through', 'user', ['profile_busy', null]), pressed(K_SWALLOW, 'joined-refused-red', 'user', ['profile_busy']), others(K, 'others'), others(K_OWNWORDS, 'others-red'), setBack(K, 'set-back'), setBack(K_NOABS, 'set-back-red'),
       ...[[K, ''], [K_LOOKED, '-red']].flatMap(([Km, x]) => [again(Km, 'look-moving' + x, MOVES), again(Km, 'look-others' + x, OTHERS), again(Km, 'look-refused' + x, GONE, true, undefined, ['profile_busy'])])]);
+    // 主开发 r15909 (f): THE MANAGER's STOP NEVER WAITS for the ask that is out; and A PERSON's STOP THAT JOINED ONE WHICH ENDED WELL asks nothing more
+    const K_WAITS = cutE("const broke = why !== 'manager' && remoteStops.has(profileId)", 'const broke = remoteStops.has(profileId)', 'manager-waits'), K_TWICE = cutE('if (broke) return stop(profileId, { why, unused });', 'return stop(profileId, { why, unused });', 'joined-asks-twice');
+    const [MW, MW0, JW, JW0] = await Promise.all([pressed(K, 'manager-never-waits', 'manager'), pressed(K_WAITS, 'manager-never-waits-red', 'manager'), pressed(K, 'joined-ended-well', 'user', [null]), pressed(K_TWICE, 'joined-ended-well-red', 'user', [null])]);
+    if (![MW, MW0, JW, JW0].every((x) => x.formed)) ok(false, 'NOT FORMED: the rule\'s ask never went out, or the press went out beside it (red by name)', { MW, MW0, JW, JW0 });
+    else {
+      ok(MW.before === true && MW.told === 'ready' && MW.stops === 1 && MW0.before === false, 'r15909 the manager\'s stop beside an ask that is out is answered at once, before that ask ends — RED: it waits for the machine', { MW, MW0 });
+      ok(JW.before === false && JW.told === 'stopped' && JW.stops === 1 && JW.state === 'stopped' && JW.by === 'idle' && says(JW.why, 25, 24), 'r15909 a person\'s Stop that joined the rule\'s ask, and the machine carried that ask out: the press is told «stopped», nothing more is asked, and the row says the rule\'s own sentence, which is what ended it', JW);
+      ok(JW0.stops === 2, 'RED (the joined stop asked again whatever the first one\'s end): the machine is asked to stop a browser that is stopped', JW0);
+    }
     if (![J1, J2, J0].every((x) => x.formed)) ok(false, 'NOT FORMED: the rule\'s ask never went out, or the person\'s Stop did not join it (red by name)', { J1, J2, J0 });
     else {
       ok(J1.told === 'profile_busy' && J1.stops === 2 && J1.state === 'ready' && J1.why === null && J1.by === null, 'r15851 a person\'s Stop that joined the rule\'s ask, and the machine refused that ask by name: the Stop asks in its own name and is told the refusal; the record stays live and says nothing of a stop', J1);

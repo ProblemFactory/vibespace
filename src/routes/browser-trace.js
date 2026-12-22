@@ -125,7 +125,7 @@ const STATUS = {
 };
 function fail(res, e) {
   const code = e?.code || null;
-  res.status(STATUS[code] || 500).json({ error: String(e?.message || e), code, ...(e?.why ? { why: e.why } : {}),
+  res.status(STATUS[code] || 500).json({ error: String(e?.message || e), code, ...(e?.why ? { why: e.why } : {}), ...(typeof e?.host === 'string' && e.host ? { host: e.host, ...(typeof e.hubState === 'string' ? { hubState: e.hubState } : {}) } : {}),
     // list-changed names the rows that differ (the dialog re-opens on the fresh list and says so)
     ...(Array.isArray(e?.added) ? { added: e.added } : {}), ...(Array.isArray(e?.removed) ? { removed: e.removed } : {}) });
 }

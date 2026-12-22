@@ -171,7 +171,7 @@ import { fitChipState, fitChipWords, pictureState, zoomAt, pinchStep, panStep, z
 import { browserFactWords, liveFollowPlan } from '../browser-fact.js'; // lane S2: THE browser fact — the view's names, and a view FOLLOWS its session's browser
 import { ownResumable, keptLineWords, startNoteWords, startSaid, startText } from '../browser-fact.js'; // lane browser-resume B (§3.9): may the user Resume its own browser, and the stopped line's words
 import { receiptBook, noteInputSent, noteInputReceipt, sweepInputReceipts } from '../browser-stream.js'; // lane S2: every input has a receipt
-import { restartRefusalWords } from './browser-build-model.js'; // B-53df: the Restart's refusal by its code (PURE words)
+import { machineRefusalWords, restartRefusalWords } from './browser-build-model.js'; // B-53df: the Restart's refusal by its code (PURE words)
 import { humanEndChoices, humanRefusalText, humanSyncId, addressVerdict, humanShareLine, LAUNCH_CODES } from '../browser-human.js'; // BROWSE YOURSELF (B-6ae8): the user's own browsing — its end buttons, its refusals, the address row (PURE)
 import { addressHandsOn } from '../browser-human.js'; // B-9f3d: the address act's answer hands the caret on only while the box holds what was sent, untouched
 import { dialogWords, answeredWords, stuckWords, promptWords, permissionWords, printWords, personPromptLines } from '../browser-stuck.js'; // lane browser-stuck: a page dialog / an unresponsive page in words (PURE)
@@ -1848,7 +1848,7 @@ function createLiveView(app, winInfo, { sessionId, profileId, human = null, take
       const yes = await showConfirmDialog({ title, message, confirmText: t('Quit the browser'), danger: true });
       if (!yes) return;
       const r = await fetchJson(`/api/browser/browse/${encodeURIComponent(H.key)}/quit`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
-      if (!r || r.error) { showToast(t('Could not quit the browser: {why}', { why: String((r && r.error) || t('server unreachable')) }), { type: 'error' }); return; }
+      if (!r || r.error) { showToast(t('Could not quit the browser: {why}', { why: machineRefusalWords(r, {}, t) || String((r && r.error) || t('server unreachable')) }), { type: 'error' }); return; }
       sayStop(r, label);   // row B-456e U2: what the machine said, as the row's Stop
       return;
     }
@@ -1858,7 +1858,7 @@ function createLiveView(app, winInfo, { sessionId, profileId, human = null, take
     const yes = await showConfirmDialog({ title, message, confirmText: t('Quit the browser'), danger: true });
     if (!yes) return;
     const r = await fetchJson(`/api/browser/session/${encodeURIComponent(sessionId)}/stop`, { method: 'POST', body: JSON.stringify({ ref: q.ref }), headers: { 'Content-Type': 'application/json' } });
-    if (!r || r.error) { showToast(r && r.code === 'browsing_yourself' ? humanRefusalText('browsing_yourself', { label: name, act: 'stop' }, t) : t('Could not quit the browser: {why}', { why: String((r && r.error) || t('server unreachable')) }), { type: 'error' }); return; }
+    if (!r || r.error) { showToast(r && r.code === 'browsing_yourself' ? humanRefusalText('browsing_yourself', { label: name, act: 'stop' }, t) : t('Could not quit the browser: {why}', { why: machineRefusalWords(r, {}, t) || String((r && r.error) || t('server unreachable')) }), { type: 'error' }); return; }
     if (stopToastOf(r, name).type) sayStop(r, name); else showToast(t('Stopped — the next command starts it again'), { duration: 3000 });   // row B-456e U2: a Stop its machine refused is never told as done
   }
   tabRowQuit.onclick = () => { closeAllTabs(); };
@@ -2107,7 +2107,7 @@ function createLiveView(app, winInfo, { sessionId, profileId, human = null, take
         stop.onclick = async () => {
           stop.disabled = true;
           const r = await fetchJson(`/api/browser/session/${encodeURIComponent(sessionId)}/stop`, { method: 'POST', body: JSON.stringify({ ref: x.ref }), headers: { 'Content-Type': 'application/json' } });
-          if (!r || r.error) { stop.disabled = false; showToast(r && r.code === 'browsing_yourself' ? humanRefusalText('browsing_yourself', { label: x.label || '', act: 'stop' }, t) : ((r && r.error) || t('server unreachable')), { type: 'error' }); return; }
+          if (!r || r.error) { stop.disabled = false; showToast(r && r.code === 'browsing_yourself' ? humanRefusalText('browsing_yourself', { label: x.label || '', act: 'stop' }, t) : (machineRefusalWords(r, {}, t) || (r && r.error) || t('server unreachable')), { type: 'error' }); return; }
           if (stopToastOf(r, name.textContent).type) sayStop(r, name.textContent); else showToast(t('Stopped — the next command starts it again'), { duration: 3000 });
           pop.remove(); refreshSet();
         };
@@ -2845,7 +2845,7 @@ function createLiveView(app, winInfo, { sessionId, profileId, human = null, take
     quitBtn.disabled = true;
     const r = await fetchJson(`/api/browser/browse/${encodeURIComponent(H.key)}/quit`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
     quitBtn.disabled = false;
-    if (!r || r.error) { showToast(t('Could not quit the browser: {why}', { why: String((r && r.error) || t('server unreachable')) }), { type: 'error' }); return; }
+    if (!r || r.error) { showToast(t('Could not quit the browser: {why}', { why: machineRefusalWords(r, {}, t) || String((r && r.error) || t('server unreachable')) }), { type: 'error' }); return; }
     sayStop(r, humanLabel() || String(profileId || ''));   // row B-456e U2: what the machine said, as the row's Stop
   };
   reBtn.onclick = () => {

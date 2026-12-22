@@ -470,7 +470,7 @@ export function buildRefusalWords(r, t, { label: doorLabel = '' } = {}) {   // r
  *  engine refusal (an engine plugin's own error quoted — B-a470). '' = a code whose server sentence carries what only the server
  *  knows (a launch failure: what failed and why): the door says that sentence after its own lead. */
 export const RESTART_HUMAN_CODES = Object.freeze(['browsing_yourself', 'profile_locked', 'browser_unstable', 'backend_unavailable', 'not_ours']);
-export function restartRefusalWords(r, { label = '', human = null } = {}, t) {
+export function restartRefusalWords(r, { label = '', machine = '', human = null } = {}, t) {
   const code = String((r && r.code) || '');
   if (!code) return '';
   const facts = { label: String(label || ''), act: 'restart', ...(Number.isInteger(r.holderPid) ? { pid: r.holderPid } : {}), ...(r.endable === true ? { endable: true } : {}), ...(r.mine === true ? { mine: true } : {}) };
@@ -480,7 +480,40 @@ export function restartRefusalWords(r, { label = '', human = null } = {}, t) {
   if (code === 'shared') return t(i18nKey("This profile's browser is shared with other conversations — restarting it would close their tabs too. Stop it from the Agent browser panel if that is what you want."));
   if (code === 'browser_released') return t(i18nKey('That browser has not started yet — there is nothing to restart.'));
   if (code === 'not-found') return t(i18nKey('That browser is not there any more — there is nothing to restart.'));
-  return buildRefusalWords(r, t, { label }) || '';
+  return buildRefusalWords(r, t, { label }) || machineRefusalWords(r, { machine }, t);
+}
+/** WHAT KEPT A PRESS FROM A PROFILE ON A PAIRED MACHINE, BY ITS CODE — THE ONE TABLE of the four presses (主开发 r15909 (b)): a Stop, a Restart,
+ *  a Delete and «Use it here». The machine is the one the hub's answer names (`host`), or the row's own (`machine`). `left`: the profile
+ *  is deleted here and only its folder there stayed ⇒ the reason alone, never «press again» (its row is gone). '' = a code this table
+ *  does not know, or no machine to name: the door says the server's sentence. PURE. */
+export function machineRefusalWords(e, { machine = '', left = false } = {}, t) {
+  const at = String((e && e.host) || machine || ''), code = String((e && e.code) || '');
+  if (!at) return '';
+  if (left) switch (code) {
+    case 'profile_busy': return t(i18nKey('another act on this profile was on its way there each time VibeSpace asked'));
+    case 'browser_unread': return t(i18nKey('that machine could not say whether a browser runs on it'));
+    case 'running': return t(i18nKey('a browser runs on it there'));
+    case 'host_unavailable': return t(i18nKey('that machine gave no answer'));
+    case 'remove_unsupported': return t(i18nKey('the agent on that machine is too old to delete it'));
+    case 'another_hub': case 'owner_unknown': case 'owner_unreadable': return t(i18nKey('that machine does not know this VibeSpace as the one it belongs to'));   // U2's words of the same three, met by the ask itself
+    default: return '';
+  }
+  switch (code) {
+    case 'profile_busy': return t(i18nKey('another act on this profile is on its way on {machine}; press again in a moment'), { machine: at });
+    case 'browser_unread': return t(i18nKey('{machine} could not say whether a browser runs on this profile; press again in a moment'), { machine: at });
+    case 'owner_unwritable': return t(i18nKey('{machine} could not write down that this VibeSpace uses the profile now; nothing was started'), { machine: at });
+    case 'host_unavailable': return t(i18nKey('{machine} did not answer; look at this row again before you press once more'), { machine: at });
+    case 'hub_unnamed': return hubUnnamedWords(String((e && e.hubState) || ''), at, t);   // this side's cause: the keeper says which of its states stands
+    default: return '';
+  }
+}
+/** This VibeSpace cannot name itself to a machine that keeps whose a profile is: why, and what helps ('' = no state said). */
+function hubUnnamedWords(state, machine, t) {
+  if (!state) return '';
+  if (state === 'asked') return t(i18nKey('{machine} keeps which VibeSpace this profile belongs to, and this one does not know yet whether it moved here or is a copy; answer that in For you, then press again'), { machine });
+  if (state === 'unfiled') return t(i18nKey('{machine} keeps which VibeSpace this profile belongs to, and this one does not know yet whether it moved here or is a copy; the question could not be put in For you yet, and VibeSpace puts it there again by itself'), { machine });
+  if (state === 'reading') return t(i18nKey('{machine} keeps which VibeSpace this profile belongs to, and this one is still reading its own place; press again in a moment'), { machine });
+  return t(i18nKey('{machine} keeps which VibeSpace this profile belongs to, and this one could not read or write its own mark; restart VibeSpace, then press again'), { machine });
 }
 
 // ── lane chrome-builds-download (design 004, B-80c1): "Download another build…" — THE PICKER'S WORDS. The server sends each

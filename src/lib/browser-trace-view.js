@@ -51,7 +51,7 @@ import { mountLinkedVibeSpaces } from './browser-peer-links.js';   // row B-98ea
 import { openNewProfileDialog } from './browser-new-profile.js'; // lane browser-admin: the panel's New profile…
 import { machineStepWords } from './browser-new-profile-model.js'; // row B-456e: «Use it here» on a machine with no browser to run: the one command
 import { openBuildDialog } from './browser-build-dialog.js'; // lane browser-admin 2a: a row's Change build…
-import { cardBuildLine, restartRefusalWords, temporaryBrowserWords } from './browser-build-model.js'; // lane browser-admin 2a: the row's Chrome build line (PURE words); B-53df: a restart's refusal by its code
+import { cardBuildLine, machineRefusalWords, restartRefusalWords, temporaryBrowserWords } from './browser-build-model.js'; // lane browser-admin 2a: the row's Chrome build line (PURE words); B-53df: a restart's refusal by its code
 import { cliRowWords, cliOfferLabel, cliConfirmWords, cliOutcomeWords } from './browser-cli-model.js'; // lane browser-admin 2b: the Browser CLI row
 import { UI_ICONS } from './icons.js';
 import { memoryText } from '../runaway-guard.js';
@@ -924,7 +924,10 @@ async function act(url, init, what, wordsOf = null) {
   return r;
 }
 /** B-53df: a profile row's Restart refusal in the device's words (PURE restartRefusalWords by its code). */
-const restartWordsOf = (row) => (r) => restartRefusalWords(r, { label: String((row && (row.label || row.id)) || ''), human: humanRefusalText }, t);
+const restartWordsOf = (row) => (r) => restartRefusalWords(r, { label: String((row && (row.label || row.id)) || ''), machine: hostOf(row), human: humanRefusalText }, t);
+/** row B-456e (主开发 r15909 (b)): what a paired machine refused, for a row's Stop and its Delete — the one table's words. */
+const hostOf = (row) => String((row && row.host) || '');
+const machineWordsOf = (row) => (r) => machineRefusalWords(r, { machine: hostOf(row) }, t);
 const jsonInit = (method, body) => ({ method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body || {}) });
 
 export function openBrowserProfilesWindow(app, { syncId, focus = null, open = null } = {}) {
@@ -1235,7 +1238,7 @@ export function openBrowserProfilesWindow(app, { syncId, focus = null, open = nu
     },
     // lane H verify r5: a live NAMED profile's browser can be stopped here — the remedy the "keeps closing" notice names
     // (a Stop ends the record and its restart count); its logins stay in the profile, the next command starts it again
-    stop: async (r) => { const res = await act(`/api/browser/profiles/${encodeURIComponent(r.id)}/stop`, jsonInit('POST'), t('Could not stop the browser')); if (res) { sayStop(res, String(r.label || r.id)); stoppedNow(r.id, res); } load(); },   // r9923 (ii): what the keeper replied
+    stop: async (r) => { const res = await act(`/api/browser/profiles/${encodeURIComponent(r.id)}/stop`, jsonInit('POST'), t('Could not stop the browser'), machineWordsOf(r)); if (res) { sayStop(res, String(r.label || r.id)); stoppedNow(r.id, res); } load(); },   // r9923 (ii): what the keeper replied
     // (r14992 — the press's OWN answer is the row's at once, before the re-read lands: see stoppedNow)
     // lane browser-stuck: a page that does not respond — the user's Restart (never automatic)
     restart: async (r) => { const res = await act(`/api/browser/profiles/${encodeURIComponent(r.id)}/restart`, jsonInit('POST'), t('Could not restart the browser'), restartWordsOf(r)); if (res) showToast(t('Restarted {label}', { label: String(r.label || r.id) }), { duration: 4000 }); load(); },
@@ -1262,7 +1265,7 @@ export function openBrowserProfilesWindow(app, { syncId, focus = null, open = nu
     // confirm says exactly that, and the press carries what the person read: anything that changed meanwhile asks again, with nothing done
     'use-here': async (r) => {
       if (st.busy) { showToast(t('Another act on this page is still on its way; press again in a moment')); return; }   // one act at a time, and it says so
-      const base = `/api/browser/profiles/${encodeURIComponent(r.id)}`, label = String(r.label || r.id), what = t('Could not use it here'), words = (e) => useHereRefusal(e, { machine: String(r.host || ''), unready: startUnreadyWords(e && e.error, t), step: machineStepWords(e && e.step, { machine: String(r.host || ''), t }), folder: `~/.agent-browser/vs-${r.id}` }, t);
+      const base = `/api/browser/profiles/${encodeURIComponent(r.id)}`, label = String(r.label || r.id), what = t('Could not use it here'), words = (e) => useHereRefusal(e, { machine: String(r.host || ''), unready: startUnreadyWords(e && e.error, t), step: machineStepWords(e && e.step, { machine: String(r.host || ''), t }), folder: `~/.agent-browser/vs-${r.id}`, common: machineRefusalWords(e, { machine: String(r.host || '') }, t) }, t);
       // a refusal of the look or of the press, said once; an agent too old for it carries its machine's door «Update its agent…» (src/machine-needs.js agent-version)
       const refused = (e) => showToast(t('{what} — {reason}', { what, reason: words(e) || (e && e.error) || t('server unreachable') }), { type: 'error', duration: 12000, action: e && isAgentOld(e.code) ? agentUpdateAction(r.host, { app }) : undefined });
       const held = async (f) => { st.busy = true; try { return await f(); } finally { st.busy = false; } };
@@ -1301,10 +1304,11 @@ export function openBrowserProfilesWindow(app, { syncId, focus = null, open = nu
         confirmText: t('Delete'), danger: users.length > 0 || (!!r.host && !r.keepsFolder) });
       if (!yes) return;
       const rq = deleteRequest(r);   // 主开发 r12565 M4: the menu item's own act — the page presses exactly this
-      const res = await act(rq.url, jsonInit(rq.method, rq.body), t('Could not delete'), (e) => deleteRefusal(e, t));
+      const res = await act(rq.url, jsonInit(rq.method, rq.body), t('Could not delete'), (e) => deleteRefusal(e, t) || machineWordsOf(r)(e));
       // 主开发 r12253 ruling 1 / r12468 (A) (C): a removal of the RECORD only says what it left, in the page's language, by the keeper's code
       if (res && res.machine && res.machine.code === 'remote_held') showToast(res.machine.dir ? t('Deleted {label} here; its folder and its browser on {machine} were left as they are: this VibeSpace cannot prove they are its own', { label: String(r.label || r.id), machine: String(res.machine.host || r.host || '') }) : t('Deleted {label} here; its browser on {machine} was left as it is: this VibeSpace cannot prove it is its own', { label: String(r.label || r.id), machine: String(res.machine.host || r.host || '') }),   /* r12690 (1): the keeper's answer names no folder (dir null) — nor does the page */ { type: 'warn', duration: 12000 });
-      else if (res && res.machine && res.machine.left) showToast(t('Deleted {label}, but its folder on {machine} was left there: {why}', { label: String(r.label || r.id), machine: String(res.machine.host || r.host || ''), why: res.machine.code === 'copy_unproven' ? t('this VibeSpace is a copy and cannot prove that folder is its own') : res.machine.code === 'another_hub' ? t('that machine does not know this VibeSpace as the one it belongs to') : String(res.machine.left) }), { type: 'warn', duration: 12000 });
+      else if (res && res.machine && res.machine.code === 'remove_unanswered') showToast(t('Deleted {label} here; {machine} had not answered when VibeSpace stopped waiting, and may still be deleting its folder there', { label: String(r.label || r.id), machine: String(res.machine.host || r.host || '') }), { type: 'warn', duration: 12000 });   // 主开发 r15909 (c)
+      else if (res && res.machine && res.machine.left) showToast(t('Deleted {label}, but its folder on {machine} was left there: {why}', { label: String(r.label || r.id), machine: String(res.machine.host || r.host || ''), why: res.machine.code === 'copy_unproven' ? t('this VibeSpace is a copy and cannot prove that folder is its own') : machineRefusalWords(res.machine, { left: true }, t) || String(res.machine.left) }), { type: 'warn', duration: 12000, action: isAgentOld(res.machine.code) ? agentUpdateAction(r.host, { app }) : undefined });
       else if (res && res.machine) showToast(t('Deleted {label} and its folder on {machine}', { label: String(r.label || r.id), machine: String(res.machine.host || r.host || '') }), { duration: 7000 });
       // the moved line's must 3's should (主开发 2026-11-19 22:38Z): a Forget that only partly happened is SAID — a removal not on disk
       // yet was said by fetchJson (it finishes by itself: no «deleted» on top of it); a record removed whose folder could not be set

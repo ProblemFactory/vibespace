@@ -529,6 +529,32 @@ async function inTurn(bs, op, place, params, own) {
     return op === 'start' && !r.ok ? await startFailed(bs, place, own, r) : r;
   } finally { done(); }
 }
+/** How often a removal reads what is left in the folder before it says that files go on appearing in it. */
+const REMOVE_ROUNDS = 5;
+/** A PROFILE'S FOLDER GOES, WHOSE IT IS STRICTLY LAST (row B-456e, 主开发 r15909 (a)) → null once it is gone, or the refusal. The folder is
+ *  listed AGAIN before the owner's file is taken, and that file goes alone; the folder itself is removed only EMPTY, never with what is in it.
+ *  A file that appeared between those two steps stops that: the owner is written back (unless another VibeSpace's stands there by then: the
+ *  next look refuses by its name) and the folder is read once more. Whatever stops it, content that stays still names its owner. */
+async function removeFolder(bs, dir, own) {
+  let some = false;
+  const rest = async () => { try { return (await fs.promises.readdir(dir)).filter((n) => n !== OWNER_FILE); } catch (e) { if (e && e.code === 'ENOENT') return []; throw e; } };
+  const take = async (n) => { const f = path.join(dir, n); const no = own.refused(some ? 'part of its folder was deleted before that' : undefined); if (no) return no; await fs.promises.rm(f, { recursive: true, force: true, maxRetries: 2 }); some = true; return null; };
+  for (let round = 1, list = await rest(); round <= REMOVE_ROUNDS; round++) {
+    for (const n of list) { const no = await take(n); if (no) return no; }
+    list = await rest();
+    if (list.length) continue;
+    const was = ownerOf(dir), no = await take(OWNER_FILE);
+    if (no) return no;
+    try { await fs.promises.rmdir(dir); return null; }
+    catch (e) {
+      if (e && e.code === 'ENOENT') return null;
+      if (was.state === 'named' && ownerOf(dir).state === 'none') writeOwner(bs, dir, { hub: was.hub, at: was.at, name: was.name });
+      if (!e || (e.code !== 'ENOTEMPTY' && e.code !== 'EEXIST')) throw e;
+      list = await rest();
+    }
+  }
+  throw new Error('files go on appearing in it');
+}
 /** One op, its owner already asked at the door above; `own.refused()` is asked AGAIN right before what cannot be taken back, `own.meets()`
  *  before a browser that already runs is joined, closed or handed out. */
 async function runOp(bs, action, params, own) {
@@ -653,8 +679,8 @@ async function runOp(bs, action, params, own) {
     // machine: its list and every entry are awaited, and the machine answers its other asks meanwhile. B-456e: whose it is goes LAST — a removal
     // that stops halfway still names its owner. And whose it is is asked again before EVERY entry: this agent refuses its other asks meanwhile (a
     // removal holds the profile's turn ALONE), but an agent on another state folder of this home has turns of its own, and its press can come between two
-    let some = false;
-    if (lst) { try { for (const f of [...(await fs.promises.readdir(dir)).filter((n) => n !== OWNER_FILE).map((n) => path.join(dir, n)), dir]) { const no = own.refused(some ? 'part of its folder was deleted before that' : undefined); if (no) return no; await fs.promises.rm(f, { recursive: true, force: true, maxRetries: 2 }); some = true; } } catch (e) { return { ok: false, code: 'remove_failed', error: `could not delete ${dir}: ${e && e.message}`, dir }; } }
+    // 主开发 r15909 (a): and what appeared since the list was read goes before the owner's file too (`removeFolder`)
+    if (lst) { try { const no = await removeFolder(bs, dir, own); if (no) return no; } catch (e) { return { ok: false, code: 'remove_failed', error: `could not delete ${dir}: ${e && e.message}`, dir }; } }
     let views = 0; for (const f of [planFileOf(bs, ns), buildFileOf(bs, ns), webmcpFileOf(bs, ns)]) { try { fs.unlinkSync(f); views++; } catch { /* none */ } }
     return { ok: true, removed: !!lst, dir, views };
   }

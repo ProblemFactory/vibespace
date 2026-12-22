@@ -10,8 +10,8 @@ import { t } from './i18n.js';
 
 /** The codes that mean «this machine's agent is too old for it» (the capability gates' and the routes' spellings; `no_facts`:
  *  the agent did not report what it runs — an install plan's «reconnect it to upgrade the agent»; `owner_unsupported`: the agent does not
- *  keep whose a browser profile is yet, row B-456e). */
-export const AGENT_OLD_CODES = Object.freeze(['host_needs_daemon', 'host_needs_update', 'agent_too_old', 'device_agent_outdated', 'no_mline', 'no_facts', 'owner_unsupported']);
+ *  keep whose a browser profile is yet, row B-456e; `remove_unsupported`: nor does it delete a profile's folder). */
+export const AGENT_OLD_CODES = Object.freeze(['host_needs_daemon', 'host_needs_update', 'agent_too_old', 'device_agent_outdated', 'no_mline', 'no_facts', 'owner_unsupported', 'remove_unsupported']);
 export const isAgentOld = (code) => AGENT_OLD_CODES.includes(String(code || ''));
 /** PURE: where the door leads for a host row — 'pairing' (a paired dial device) | 'machines' (any other, or none). */
 export function agentDoorTarget(row) { return row && row.transport === 'dial' && row.deviceId ? 'pairing' : 'machines'; }
