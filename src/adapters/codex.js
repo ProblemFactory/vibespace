@@ -581,6 +581,36 @@ function noteCodexRollout(threadId, fp) {
   keepBounded(ROLLOUT_INDEX.noted, String(threadId), String(fp));
   ROLLOUT_INDEX.missAt.delete(String(threadId)); ROLLOUT_INDEX.late.delete(String(threadId));
 }
+/** r15241 (B-54e3 unit 3): THE PLACES A LOOKUP WOULD TAKE, from memory and in its own order — the kept path, the name the last walk read on
+ *  this machine, a fetched copy, a name it read in the remote cache; a kept .zst a minute old gives way to a name a later walk read here
+ *  (keptCodexPath's rule). Each as the plain file, then its .zst twin: a rollout is compressed, or written again, beside its old name, and
+ *  the plain wins. No file call and no walk asked: whoever reads one (the transcript worker) says whether a file is there.
+ *  B-437e unit 1 B1: a LATER file of the conversation goes before all of those, whichever of them names it (laterSeen's rule), and a file of
+ *  this machine before a copy of another's (B3) */
+function codexRolloutPlaces(threadId) {
+  const id = String(threadId || ''), noted = ROLLOUT_INDEX.noted.get(id) || null;
+  if (!id) return [];
+  const k = CODEX_PATH_KEPT.get(id) || null, last = ROLLOUT_INDEX.last, read = last ? last.pathOf(id) : null, here = read && !isRemoteCachePath(read) ? read : null;
+  const older = !!(k && here && k.fp.endsWith('.jsonl.zst') && last.startedAt > k.at + CODEX_ZST_KEPT_MS);
+  const latest = (fps) => fps.filter(Boolean).sort((a, b) => (codexLaterFile(a, b) ? -1 : codexLaterFile(b, a) ? 1 : 0));
+  return twinsOf([...latest([...(older ? [here, k.fp] : [k && k.fp, here]), noted && !isRemoteCachePath(noted) ? noted : null]), ...latest([noted, read])]);
+}
+/** each file as the plain one, then its .zst twin, every name once */
+const twinsOf = (fps) => [...new Set(fps.flatMap((fp) => { const plain = fp.endsWith('.zst') ? fp.slice(0, -'.zst'.length) : fp; return [plain, plain + '.zst']; }))];
+/** B-437e unit 1 B2 under r15241: EVERY FILE OF ONE CONVERSATION THAT MEMORY NAMES, this machine's before a copy — what the hub hands the
+ *  worker that reads its earlier files (codexEarlierFiles), which walks only for one that is not among them; of two copies the one a fetch
+ *  wrote before the one a walk read (codexRolloutLookup's rule). No file call, no walk asked */
+function knownCodexFiles(threadId) {
+  const id = String(threadId || ''), all = [...namedFiles(id), ...[id, fileKey(id)].map((x) => (CODEX_PATH_KEPT.get(x) || {}).fp)].filter(Boolean);
+  return twinsOf([...all.filter((f) => !isRemoteCachePath(f)), ...all.filter(isRemoteCachePath)]);
+}
+const namedFiles = (id) => { const last = ROLLOUT_INDEX.last; return [...ROLLOUT_INDEX.noted.values(), ...(last && last.filesOf ? [...last.filesOf(id), last.fileOf(id)] : [])].filter((f) => f && path.basename(f).includes(id)); };
+/** …and where the transcript worker's search found it: a rollout on this machine is kept, a remote-cache copy noted as a fetch's is */
+function noteCodexPlace(threadId, fp) {
+  if (!threadId || !fp) return;
+  if (isRemoteCachePath(fp)) noteCodexRollout(threadId, fp);
+  else { ROLLOUT_INDEX.missAt.delete(String(threadId)); keepCodexPath(String(threadId), fp); }
+}
 /** B-437e unit 1 B3: THE PRESENT FILE OF A PAIRED MACHINE's CONVERSATION IS NOT HERE — its fetch named it and could not bring it (null: it
  *  came). What is here ends before it, and every read says so in that place: the last file that is here was taken for the present one, its
  *  taken-back turns shown as they stood and not a word of the later ones. */
@@ -645,8 +675,7 @@ function codexConversationFiles(threadId) {
 /** B-437e unit 1 B3: the copies here of one conversation's files on a paired machine, `now` among them (its name, or its first file's copy,
  *  bears the conversation's id). The hub's thread reads no folder: what the last walk read and what a fetch has written since. */
 function copiesOf(now, id) {
-  const dir = path.dirname(now), last = ROLLOUT_INDEX.last;
-  const known = isMainThread ? [...(last && last.filesOf ? [...last.filesOf(id), last.fileOf(id)] : []), ...ROLLOUT_INDEX.noted.values()] : fs.readdirSync(dir).map((n) => path.join(dir, n));
+  const dir = path.dirname(now), known = isMainThread ? namedFiles(id) : fs.readdirSync(dir).map((n) => path.join(dir, n));
   return known.filter((f) => f && path.dirname(f) === dir && path.basename(f).includes(id) && /\.jsonl(?:\.zst)?$/.test(f));
 }
 function findCodexSessionJsonlPathWalking(threadId) {
@@ -1171,7 +1200,7 @@ function _transcriptPoolGet() {
         // never the whole read's 60. Run out in its own file ⇒ the file is the storage's (its retry, its gaps), the facts answer as they stood.
         // NOT SHORTER: the clock starts at the send, and a reconnect sends one for each conversation it shows to these two workers at once. One
         // that runs out behind another call (as `locate`'s can) ends that call's worker, the pool remembers THAT call's file, and this ask falls to the warm
-        timeouts: { tailFacts: 20000, default: 60000, convert: 60000, search: 30000, gapInfo: 120000, lineRange: 60000, userTurns: 120000, folds: 60000, foldLine: 60000, taskLines: 120000, boundedParsed: 60000, boundedParsedPage: 60000, codexHistoryMergedPage: 120000, jsonlTail: 60000, codexThreadMetas: 30000, codexOpenThreads: 15000, locate: 20000 },
+        timeouts: { tailFacts: 20000, default: 60000, convert: 60000, search: 30000, gapInfo: 120000, lineRange: 60000, userTurns: 120000, folds: 60000, foldLine: 60000, taskLines: 120000, boundedParsed: 60000, boundedParsedPage: 60000, codexHistoryMergedPage: 120000, jsonlTail: 60000, codexThreadMetas: 30000, codexOpenThreads: 15000, locate: 20000, earlierFiles: 20000 },
       });
       if (_poolFails) console.log(`[transcript-worker] the pool is up (try ${_poolFails + 1})`);
     } catch (e) {
@@ -2308,10 +2337,10 @@ function piecedGapInfo(fp, { files = [], before = null }, opts) {
   let start = from + (own ? own.tailStartLine : 0);
   if (!own || own.whole) for (const p of parts.slice().reverse()) { if (p.held === null) break; start = p.held; if (p.held > p.from) break; }
   const said = [...parts, ...(own ? [{ fp, from, lines: null, holes }] : [])].map((p) => ({ fp: p.fp, from: p.from, lines: p.lines, ...(p.holes.length && !whole ? { holes: p.holes } : {}) })), totalLines = from + (own ? own.totalLines : 0);
-  if (own && !own.whole) return { ...own, headEndLine: 0, tailStartLine: start, totalLines, gapRecords: start, parts: said };
+  const { dev, ino } = own ? own.fid : fs.statSync(fp), fid = { dev, ino: `${ino}+${from}` };   // THE MARK IS OF ALL ITS FILES: a file before it that comes, or that cannot be read any more, is another count of lines, so another mark («file-moved») — never one line number for two lines
+  if (own && !own.whole) return { ...own, headEndLine: 0, tailStartLine: start, totalLines, gapRecords: start, fid, parts: said };
   if (start === 0 && !opts.always) return null;
-  const st = own ? null : fs.statSync(fp);
-  return { headEndLine: 0, tailStartLine: start, totalLines, gapRecords: start, ceiling: 'current', ...(start === 0 ? { whole: true } : {}), fid: own ? own.fid : { dev: st.dev, ino: st.ino }, parts: said };
+  return { headEndLine: 0, tailStartLine: start, totalLines, gapRecords: start, ceiling: 'current', ...(start === 0 ? { whole: true } : {}), fid, parts: said };
 }
 
 function jsonlGapInfo(fp, ceil = null, { always = false, tail, tailIno, pieces = null } = {}) {   // E7 step one (主开发 r9141): `always` — a history-at ask: an answer for EVERY file
@@ -2668,7 +2697,7 @@ function extractCodexThreadMeta(filePath) {
   let reviewHint = '';
   let firstUserName = '';
   let scannedRecords = 0;
-  let extractFailed = false;
+  let extractFailed = null;
   try {
     const stat = cachedStat || fs.statSync(filePath);
     updatedAt = stat.mtimeMs || 0;
@@ -2767,7 +2796,7 @@ function extractCodexThreadMeta(filePath) {
         break;
       }
     }
-  } catch (e) { extractFailed = true; _noteExtractFailure(filePath, e); }
+  } catch (e) { extractFailed = e || new Error('not read'); _noteExtractFailure(filePath, e); }
 
   if (!sourceMeta.agentRole && sessionAgentRole) sourceMeta.agentRole = sessionAgentRole;
   if (!sourceMeta.agentNickname && sessionAgentNickname) sourceMeta.agentNickname = sessionAgentNickname;
@@ -2809,6 +2838,7 @@ function extractCodexThreadMeta(filePath) {
     historyBase,                          // B-437e: { fileId, untilOrdinal, endOffset } — the file this one goes on from (a fork, a take-back), else null
     ownHistoryStartOrdinal,               // CHILD-numbered: a sub-agent's own history starts here (inherited context below)
     historyMode,                          // 'legacy' | 'paginated' (0.153), else null
+    ...(extractFailed ? { failed: extractFailed } : {}),   // the head was NOT READ: what is empty above is not known, never «none» (codexEarlierFiles)
   };
   // NEVER cache a failed extraction: a transient IO error (EMFILE under fd
   // pressure, mid-write race) would otherwise be cached keyed by the file's
@@ -3079,7 +3109,7 @@ module.exports = { codexTranscriptIndex, transcriptPool: _transcriptPoolGet, kno
   plainJsonlPath, fileIsZst, ZST_MAX_PLAIN, deriveCodexSessionName, CODEX_ROLLOUT_RE, lastCodexTurnContextAsync, codexThreadOwnFolderAsync,
   CODEX_SESSIONS_DIR,
   CodexAdapter,
-  findCodexSessionJsonlPath, findCodexSessionJsonlPathAsync, codexRolloutLookup, codexRolloutLookupAsync, warmCodexRolloutIndex, refreshCodexRolloutIndex, rolloutIndexEpoch, rolloutIndexUnreadable, rolloutIndexStats, noteCodexRollout, noteCodexTakenBack, noteCodexNotFetched, codexNotFetched, codexFileLookup, codexFileLookupAsync, codexConversationFiles, _resetRolloutIndexForTests, _setRolloutTimingForTests,   // B-a60e remainder: THE ROLLOUT INDEX
+  findCodexSessionJsonlPath, findCodexSessionJsonlPathAsync, codexRolloutLookup, codexRolloutLookupAsync, warmCodexRolloutIndex, refreshCodexRolloutIndex, rolloutIndexEpoch, rolloutIndexUnreadable, rolloutIndexStats, noteCodexRollout, noteCodexTakenBack, noteCodexNotFetched, codexNotFetched, codexFileLookup, codexFileLookupAsync, codexConversationFiles, knownCodexFiles, _resetRolloutIndexForTests, _setRolloutTimingForTests,   // B-a60e remainder: THE ROLLOUT INDEX
   CODEX_NONE_FRESH_MS, CODEX_ASK_BOUND_MS,
   normalizeCodexSource,
   parseCodexSessionJsonl,

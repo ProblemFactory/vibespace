@@ -50,7 +50,7 @@ export const ROWS = [
   ['src/cli-level-scan.js', 'own-tree', 1, null, `${CLI}; B-24e2: the claude binary a machine spawns — its bytes read for the background signal, never run (machine-probes cliLevel hands the realpath)`],
   ['src/cli-identity.js', 'own-tree', 18, null, PROC],
   ['src/codex-fork-ledger-purge.js', 'own-tree', 6, null, CLI],
-  ['src/codex-session-store.js', 'own-tree', 4, null, `${CLI}; B-952b smalls +1: loadWrapperMeta — the side file <buffers dir>/<webui id>.json under data/, read with fs.promises off the loop (the Properties status road), unreadable = null`],
+  ['src/codex-session-store.js', 'own-tree', 5, null, `${CLI}; B-437e under r15241 +1: codexEarlierFiles — whether a rollout the hub's memory names stands (~/.codex/sessions or its copy in data/remote-jsonl), in the transcript pool's worker; B-952b smalls +1: loadWrapperMeta — the side file <buffers dir>/<webui id>.json under data/, read with fs.promises off the loop (the Properties status road), unreadable = null`],
   ['src/conversation-index.js', 'own-tree', 1, null, DATA],
   ['src/ctx-sync.js', 'user-path', 4, 'DOOR\\.blocked\\(', 'the group context folder walk: refused by name before the device is dialled'],
   ['src/design-fs.js', 'user-path', 7, 'DOOR\\.blocked\\(', 'the design folder read: storage_blocked by name'],

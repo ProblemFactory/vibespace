@@ -11,7 +11,9 @@
 //   §3 no file on this machine: «no gap», said by the worker's search; two asks at once are one search
 //   §4 a search REFUSED is a cause by name, never «no gap» (RED: the route that says «no gap»); one that ran out its bound is the
 //      storage's and no other is sent for a minute; a place that is there and cannot be read is «unreadable»
-//   §5 codex: the kept rollout, its .zst twin's order, the search — the same law; §6 a device agent (no worker) keeps its own locator
+//   §5 codex: the kept rollout, its .zst twin's order, the search — the same law; a conversation taken back in Codex's own terminal (B-437e)
+//      is several files: the later one from memory, the ones before it by the worker (RED: their heads read here; the first file for ever)
+//   §6 a device agent (no worker) keeps its own locator
 import './scratch.mjs';   // FIRST (§113): the re-home before any of the tree's modules
 import fs from 'node:fs';
 import path from 'node:path';
@@ -102,7 +104,7 @@ const textOf = (m) => (m && Array.isArray(m.content) ? m.content.map((b) => (b &
 // existsSync here), and one whose search is the release's finder on this thread
 const TSRC = read('src/transcript-service.js');
 const RELEASE = MC.load('src/transcript-service.js', anchored(TSRC,
-  '    const at = await atPlace(r, (p) => jsonlGapInfoAsync(p, ceil, { always })), fp = at.fp;   // r15241',
+  '    const at = await atPlace(r, (p) => factsAt(r, p, ceil, always)), fp = at.fp;   // r15241',
   '    const fp0 = await localTranscriptPathAsync(r), at = fp0 && fs.existsSync(fp0) ? { fp: fp0, out: await jsonlGapInfoAsync(fp0, ceil, { always }) } : { fp: null }, fp = at.fp;   // the release', 'the release\'s gap road'), 'release-road');
 const LISTS = MC.load('src/transcript-service.js', anchored(TSRC,
   "    if (typeof S.placesOf !== 'function' || CX.transcriptReadsInPlace()) return localTranscriptPathAsync(r);\n", '    return localTranscriptPathAsync(r);\n', 'the search on this thread'), 'search-here');
@@ -236,6 +238,49 @@ try {
     const cache = path.join(REPO, 'data', 'remote-jsonl', 'm1', 'codex', `${far.sessionId}.jsonl`);
     HX.store.notePlace(far.sessionId, cache);
     ok(HX.store.placesOf(far.sessionId)[0] === cache && CX.rolloutIndexStats().kept === 1, 'a copy fetched from a paired machine is noted as a fetch notes it, never kept as this machine\'s own rollout');
+
+    // TAKEN BACK IN CODEX's OWN TERMINAL (B-437e): the conversation goes on in ANOTHER file, whose head names the file before it and where in
+    // it; a line's number counts both. A page was read from the first file, then the hub's own list saw the later one
+    const bid = '15241000-0000-7000-8000-00000000bac4', first = path.join(dir, `rollout-2026-12-22T01-00-00-${bid}.jsonl`), then = path.join(dir, `rollout-2026-12-22T01-00-01-${bid}_15241001-0000-7000-8000-00000000bac4.jsonl`);
+    const rec = (ordinal, type, payload) => ({ timestamp: `2026-12-22T01:00:0${ordinal}Z`, ordinal, type, payload }), turn = (o, n) => [['user', 'input_text', 'turn'], ['assistant', 'output_text', 'reply']].map(([role, type, w], k) => rec(o + k, 'response_item', { type: 'message', role, content: [{ type, text: `${w} ${n}` }] }));
+    const was = [rec(0, 'session_meta', { id: bid, cwd: CWD }), ...turn(1, 1), ...turn(3, 2), ...turn(5, 3)], back = { ...ref, sessionId: bid };
+    put(first, was);
+    const alone = await svc.gapInfo(back, { always: true });
+    put(then, [rec(5, 'session_meta', { id: bid, cwd: CWD, history_base: { thread_id: bid, end_ordinal_exclusive: 5, end_byte_offset: Buffer.byteLength(was.slice(0, 5).map((r) => J(r) + '\n').join('')) } }), ...turn(6, 4)]);
+    CX.noteCodexTakenBack([then]); asked = [];
+    const said = (ms) => ms.map((m) => (/(?:turn|reply) \d/.exec(J(m.content)) || [])[0]).filter(Boolean).join(', ');
+    const both = await armed(async () => {
+      const g = await svc.gapInfo(back, { always: true }), n = g.gap.totalLines, sl = await svc.gapSlabAt(back, g.fp, 0, n, { totalLines: n });
+      return { fp: g.fp, n, cards: said(sl.messages), map: (await svc.fullTurnmap(back, g.fp)).map((t) => t.line).join() };
+    }), names = asked.filter((x) => x === 'earlierFiles').length;
+    ok(alone.fp === first && alone.gap.totalLines === 7 && both.hits.length === 0 && both.out.fp === then && both.out.n === 8 && both.out.cards === 'turn 1, reply 1, turn 2, reply 2, turn 4, reply 4' && both.out.map === '1,3,6' && names === 3 && searches() === 0,
+      `taken back before its third turn: the page, the range and the turn map are read over both files (${both.out.cards}; ${both.out.n} lines, the turns on ${both.out.map}), the later one from memory, the one before it said by the worker (${names} asks, ${searches()} searches) — no file call here (${both.hits.length})`, { alone, both, names });
+    const over = (Svc) => Svc.createTranscriptService({ activeSessions: new Map(), createSessionMessages: (s) => new SS.SessionMessages(s, undefined, {}), hosts: null });
+    const heads = MC.load('src/transcript-service.js', anchored(TSRC, "    return require('./adapters/codex.js').transcriptWorkerCall('earlierFiles', { backend: r.backend || 'claude', id: r.sessionId, fp, known: st.knownFiles(r.sessionId) }, (e) => { throw e; });\n", '    return st.earlierFiles(r.sessionId, fp);\n', 'the heads read on this thread'), 'heads-here');
+    const red = await armed(() => over(heads).gapInfo(back, { always: true }), { quiet: true });
+    ok(red.hits[0] === `statSync ${then}` && red.out.gap.totalLines === 8, `RED (which files come before is asked on this thread): ${red.hits.length} file calls here, «${String(red.hits[0]).replaceAll(HOME, '~')}» first`, red);
+    const Kept = MC.load('src/adapters/codex.js', anchored(read('src/adapters/codex.js'), '  const latest = (fps) => fps.filter(Boolean).sort((a, b) => (codexLaterFile(a, b) ? -1 : codexLaterFile(b, a) ? 1 : 0));\n', '  const latest = (fps) => fps.filter(Boolean);\n', 'the kept place first'), 'kept-first');
+    Kept.noteCodexPlace(bid, first); Kept.noteCodexTakenBack([then]);
+    ok(HX.store.placesOf(bid)[0] === then && Kept.codexRolloutPlaces(bid)[0] === first, `the later file goes before the place kept from an earlier page; RED (memory's order alone): ${path.basename(Kept.codexRolloutPlaces(bid)[0])}, the turns taken back shown for ever`, { places: HX.store.placesOf(bid), red: Kept.codexRolloutPlaces(bid) });
+    // the later file stands and its reader does not find it (compressed, the folder of its unpacked copy cleaned): a cause by name. The first
+    // file is the next place in the row, and read there it would be the conversation as it stood before the take-back
+    standIn = (op, p) => (op === 'gapInfo' && p.fp === then ? Promise.reject(Object.assign(new Error('no such file'), { code: 'ENOENT' })) : undefined);
+    const goesOn = over(MC.load('src/transcript-service.js', anchored(TSRC, '    catch (e) { throw NOT_THERE.has(e && e.code) && wentBack(r, fp) ? ', '    catch (e) { throw false ? ', 'on to the earlier file'), 'goes-on'));
+    const stood = await armed(() => svc.gapInfo(back, { always: true })), past = await goesOn.gapInfo(back, { always: true }); standIn = null;
+    ok(stood.hits.length === 0 && stood.out.gap === null && (stood.out.unreadable || {}).code === 'transcript-unreadable' && past.fp === first && past.gap.totalLines === 7,
+      `the later file stood and its reader did not find it: «${(stood.out.unreadable || {}).code}»; RED (on to the next place): the first file's ${past.gap && past.gap.totalLines} lines, the third turn as it stood`, { stood, past });
+    // …and the names the hub's memory has are used: a first file that lies where no walk goes, known from a fetch. RED (nothing handed): it is not found
+    const cid = '15241000-0000-7000-8000-00000000cafe', away = path.join(HOME, 'elsewhere', path.basename(first).replace(bid, cid)), later = then.replaceAll(bid, cid).replace('_15241001', '_15241002'), named = { ...ref, sessionId: cid };
+    const as = (fp) => fs.readFileSync(fp, 'utf8').trim().split('\n').map((l) => JSON.parse(l.replaceAll(bid, cid)));
+    put(away, as(first)); put(later, as(then)); HX.store.noteFetched(`file:${cid}`, away); CX.noteCodexTakenBack([later]);
+    const unhanded = over(MC.load('src/transcript-service.js', anchored(TSRC, 'known: st.knownFiles(r.sessionId) }', 'known: [] }', 'nothing handed'), 'nothing-handed'));
+    const handed = await armed(() => svc.gapInfo(named, { always: true, mark: true })), bare = await unhanded.gapInfo(named, { always: true, mark: true });
+    ok(handed.hits.length === 0 && handed.out.gap.totalLines === 8 && handed.out.gap.parts[0].fp === away && bare.gap.totalLines === 3 && bare.gap.parts.length === 1 && !!handed.out.gap.file && handed.out.gap.file !== bare.gap.file,
+      `a file before it that no walk would find, named by the hub's memory: ${handed.out.gap.totalLines} lines over both, no file call here (${handed.hits.length}); RED (nothing handed): the later file's ${bare.gap.totalLines} lines alone, under another mark`, { handed, bare });
+    // the worker that says which files come before it refuses: that is said, never the later file's lines alone as the whole conversation
+    standIn = (op) => (op === 'earlierFiles' ? Promise.reject(Object.assign(new Error('no worker'), { status: 503, code: 'no-worker' })) : undefined);
+    const unsaid = await armed(() => svc.gapInfo(back, { always: true })); standIn = null;
+    ok(unsaid.hits.length === 0 && unsaid.out.gap === null && (unsaid.out.refused || {}).code === 'transcript_reader_restarting', `the files before it could not be asked for: «${(unsaid.out.refused || {}).code}», no page of the later file alone`, unsaid);
   }
 
   console.log('§6 A DEVICE AGENT (no worker ships with it) keeps its own locator');

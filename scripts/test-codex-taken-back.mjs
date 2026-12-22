@@ -174,6 +174,25 @@ console.log('— ⑥ a file that is not here is said, where the history starts')
   await lay([A1, A3, [`rollout-2026-12-22T19-43-00-${NOWHERE}.jsonl`, DAY, JSON.stringify(unplaced(NOWHERE, own(A3))) + '\n'], [A4, DAY, [JSON.stringify(unplaced(ONE, own(A3))), ...FIX[A4].slice(1)].join('\n') + '\n']]);
   const fork = await hubRead(NOWHERE), later = await hubRead(ONE), pages = await S.codexEarlierFiles(ONE, at(A4));
   ok(fork[0].why === 'unread' && said(fork) === '' && later[0].why === 'unread' && said(later) === '17 (17) 101 (101)' && pages.before === 'unread' && drawn(later)[0].content[0].params.why === 'unread', 'a base that names a file which is here and no place in it, of a fork and of a take-back: «could not be read», on the page and in the older pages', { fork: fork[0], later: later[0], pages });
+  // a head that was NOT READ is never «nothing before it» (lane hub-loop-stalls' read of the join): a read that failed once refuses the ask, by
+  // name; one that can never be read here is said in the page; a first file is the first by its name
+  const refusing = async (name, code, fn) => {
+    const open = fs.openSync, warn = console.warn; let left = 1;
+    fs.openSync = function (p, ...a) { if (left && path.basename(String(p)) === name) { left = 0; throw Object.assign(new Error('a stand-in refusal'), { code }); } return open.call(this, p, ...a); }; console.warn = () => { };
+    try { return await fn(); } finally { fs.openSync = open; console.warn = warn; }
+  };
+  const back = (Store) => Store.codexEarlierFiles(ONE, at(A4)).then((r) => (r ? `${r.files.length} ${r.before}` : 'nothing'), (e) => e.code);
+  const heads = async (Store) => { const r = []; for (const [n, code] of [[A4, 'EMFILE'], [A4, 'ENOENT'], [A3, 'EIO'], [A4, 'EZSTHEAD'], [A3, 'EZSTHEAD'], [A1, 'EZSTHEAD']]) { await lay([A1, A3, A4]); r.push(await refusing(n, code, () => back(Store))); } return r.join(' · '); };
+  const unread = await heads(S), taken = await heads(copyOf(STORE, '    if (!m.threadId) {\n', '    if (false) {\n', 'a head not read taken for a file with nothing before it'));
+  ok(unread === 'transcript-unreadable · transcript-unreadable · transcript-unreadable · 0 unread · 1 unread · 2 null' && taken === 'nothing · nothing · 1 null · nothing · 1 null · 2 null', `the head of one of its files is not read: ${unread}; RED (taken for «nothing before it»): ${taken}`, { unread, taken });
+  const walked = async (Store) => { await lay([A1, A3, A4]); return refusing(A4, 'EIO', () => { const p = {}; Store.resolveCodexForkAncestry(ONE, [], { partial: p }); return `${p.gap} ${p.gapOwn} ${p.steps.length}`; }); };
+  const heldPart = await walked(S), silent = await walked(copyOf(STORE, 'if (!m.threadId && codexTakenBack(fp)) {', 'if (false) {', 'the same, in the walk of the held part'));
+  ok(heldPart === 'unread true 0' && silent === 'null false 1', `the held part says it too, and the search drops no turn for it: ${heldPart}; RED (nothing said, every earlier turn taken for taken back): ${silent}`, { heldPart, silent });
+  // the mark of the file is of all its files: with a file before it not here the lines count otherwise, and the page is told «file-moved»
+  await lay([A1, A3, A4]);
+  const all = await S.codexEarlierFiles(ONE, at(A4)), marks = (Codex) => [all, all, { files: all.files.slice(1), before: 'missing' }].map((pieces) => { const g = Codex.jsonlGapInfo(at(A4), null, { always: true, pieces }); return `${g.fid.dev} ${g.fid.ino}`; });
+  const mark = marks(C), same = marks(copyOf(ADAPTER, 'ino: `${ino}+${from}`', 'ino', 'the present file\'s mark alone'));
+  ok(mark[0] === mark[1] && mark[0] !== mark[2] && same[0] === same[2], 'one file fewer before it is another mark, the same files the same one; RED (the present file\'s alone): one mark for two counts of lines', { mark, same });
   // the bound: 66 files, each a take-back of the one before
   const id = '01a2b000-0000-7000-8000-000000000000', files = [];
   for (let i = 0; i < 67; i++) {
@@ -376,7 +395,7 @@ console.log('— ⑫ a long one: its files share one bound, and the older pages 
     for (let i = 0; i < 9; i++) { const p = await svc.searchPage(ref, g.fp, 'go on', { before, gap: g.gap }); pages.push(p); if (!p.more) break; before = p.before; }
     const hits = pages.flatMap((p) => p.hits.map((h) => h.line)), lineOf = new Set(map.map((t) => t.line));
     ok(new Set(hits).size === all.length && hits.every((l) => lineOf.has(l)) && pages.at(-1).more === false, `the search on disk: ${hits.length} hits over ${pages.length} pages, a file at a time, each on its turn's line`, pages.map((p) => ({ hits: p.hits.map((h) => h.line), covered: p.covered, before: p.before, not: p.notSearched })));
-    const One = copyOf(TS, "typeof st.earlierFiles === 'function' ? st.earlierFiles(r.sessionId, fp) : null", 'false ? 0 : null', 'the present file alone').createTranscriptService({ activeSessions: new Map(), createSessionMessages: null, hosts: null });
+    const One = copyOf(TS, 'const st = wentBack(r, fp);', 'const st = null;', 'the present file alone').createTranscriptService({ activeSessions: new Map(), createSessionMessages: null, hosts: null });
     const red = await One.gapInfo(ref);
     ok(red.gap === null, `RED (the present file alone): no older page is offered, and turns ${below[0]} to ${below.at(-1)} cannot be reached`, red.gap);
     const Each = copyOf(STORE, 'const held = files.length > 1 || partial.gap ? codexHeld(files, ', 'const held = files.length > 1 || partial.gap ? ((list) => ({ gives: list.map(() => ({})), whole: true }))(files, ', 'a bound a file');
@@ -535,6 +554,15 @@ console.log('— ⑭ on a paired machine: each of its files is fetched under its
       ok(C.codexRolloutLookup(ONE).fp === copy(A4) && (await here(far.id)).startsWith(ONE_WHOLE), `${name}: that machine down after a restart — the copies here are still read whole`, C.codexRolloutLookup(ONE));
       fs.rmSync(path.join(COPIES, far.id), { recursive: true, force: true });
     }
+    // a conversation never taken back: no copy's head is read here to know what it goes on from
+    const stat = fs.statSync, find = CX.store.remoteFind, heads = async (files) => {
+      const m = machine('slab'), read = new Set(); await lay([]); farLay(files);
+      fs.statSync = function (p, ...a) { if (String(p).startsWith(path.join(COPIES, m.id)) && /extractCodexThreadMeta/.test(new Error().stack)) read.add(path.basename(String(p))); return stat.call(this, p, ...a); };
+      try { return { got: await m.fetch(), read: read.size }; } finally { fs.statSync = stat; fs.rmSync(path.join(COPIES, m.id), { recursive: true, force: true }); }
+    };
+    const never = await heads([A1]); CX.store.remoteFind = copyOf('src/harnesses/codex.js', '  if (!files.length) return null;', '', 'its head asked all the same').store.remoteFind;
+    const asked1 = await heads([A1]).finally(() => { CX.store.remoteFind = find; });
+    ok(never.got === `${ONE}.jsonl` && never.read === 0 && asked1.got === never.got && asked1.read === 1, `never taken back: ${never.read} heads of its copy read on the hub's loop; RED (asked all the same): ${asked1.read}`, { never, asked1 });
     const far = machine('slab'); await lay([]); farLay([A1, A3, A4]);
     broken = A3; console.warn = () => { };
     const cut = await far.fetch(), gap = await hubRead(ONE, S, { host: far.id });

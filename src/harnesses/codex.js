@@ -12,13 +12,14 @@ const { codexTakenBack, codexFileIdOf, codexLaterFile } = require('../discovery-
 const LATER_NAME = /^rollout-\d{4}-\d\d-\d\dT\d\d-\d\d-\d\d-([0-9a-f-]{36})_[0-9a-f-]{36}\.jsonl(?:\.zst)?$/;
 function laterRemoteFile(id, names, copy) {
   const files = names.map((p) => p.slice(p.lastIndexOf('/') + 1)).filter((n) => (LATER_NAME.exec(n) || [])[1] === id);
+  if (!files.length) return null;   // never taken back, by that machine's own list: no copy's head is read for it
   const base = copy ? extractCodexThreadMeta(copy).historyBase : null;
   const want = copy ? base && files.find((n) => codexFileIdOf(n) === base.fileId) : files.reduce((a, n) => (!a || codexLaterFile(n, a) ? n : a), null);
   if (!want) return null;
   const name = want.replace(/\.zst$/, '');
   return { findExpr: `-maxdepth 5 -type f \\( -name "${name}" -o -name "${name}.zst" \\)`, cacheRel: path.join('codex', name), holds: base ? base.endOffset : null };
 }
-const { findCodexSessionJsonlPath, findCodexSessionJsonlPathAsync, codexRolloutLookupAsync, codexFileLookup, codexFileLookupAsync, knownCodexRolloutPath, codexConversationFiles, noteCodexRollout, noteCodexNotFetched, extractCodexThreadMeta, lastCodexTurnContextAsync, codexThreadOwnFolderAsync } = require('../adapters/codex');
+const { findCodexSessionJsonlPath, findCodexSessionJsonlPathAsync, codexRolloutLookupAsync, codexFileLookup, codexFileLookupAsync, knownCodexRolloutPath, codexConversationFiles, knownCodexFiles, noteCodexRollout, codexRolloutPlaces, noteCodexPlace, noteCodexNotFetched, extractCodexThreadMeta, lastCodexTurnContextAsync, codexThreadOwnFolderAsync } = require('../adapters/codex');
 const { CodexMessageManager } = require('../codex-message-manager');
 const codexStore = require('../codex-session-store');
 const codexThreadRead = require('../codex-thread-read');
@@ -203,10 +204,13 @@ module.exports = {
     // B-437e unit 1 B2: A CONVERSATION TAKEN BACK IN CODEX's OWN TERMINAL HAS SEVERAL FILES — the three words its readers ask beside `locate`:
     presentFile: (id) => { const fp = knownCodexRolloutPath(id); return fp && codexTakenBack(fp) ? fp : null; },   // the later file this hub knows of (no disk read), else null: handed to a worker that walked before it was there
     filesOf: (id) => codexConversationFiles(id),   // every file of it, the latest first; [] = it has one
-    earlierFiles: (id, fp) => codexStore.codexEarlierFiles(id, fp),   // the files before `fp`, each to where the history left it, oldest first; null = none (the older pages, the turn map, the search on disk)
+    earlierFiles: (id, fp, known) => codexStore.codexEarlierFiles(id, fp, known),   // the files before `fp`, each to where the history left it, oldest first; null = none (the older pages, the turn map, the search on disk). It reads their heads: a hub asks it in the transcript worker (its op of this name)
+    knownFiles: (id) => knownCodexFiles(id),   // …with every file of it the hub's memory names, so that worker need not walk for them (no file call)
     wentBack: (fp) => codexTakenBack(fp),          // this file began at a take-back: turns the one before it holds may be out of the conversation
     takenBackSpans: (id) => codexStore.codexTakenBackSpans(id),   // when those turns were written: [{ after, before }] in ms (a worker's: it reads the files)
     noteFetched: (id, fp) => noteCodexRollout(id, fp),   // B-a60e remainder (r1638): a fetch WROTE its rollout into the remote cache — the index knows it at once
+    placesOf: (id) => codexRolloutPlaces(id),   // r15241: the places the lookup would take, from memory — an older page's reader asks each in the transcript worker, never on the hub's loop
+    notePlace: (id, fp) => noteCodexPlace(id, fp),   // …and where the worker's search found it, remembered as the lookup's own answer
     noteNotFetched: noteCodexNotFetched,   // B-437e unit 1 B3: the present file it named and could not bring (null: it came) — the history says so where it ends
     locateIsProof: true, // a null PROVES no rollout is here (the walk + the remote cache) — the transcript worker's `locate` op (a worker's thread walks)
     // lane chat-attachments-persist (the cut): WHERE A PICTURE SITS IN A ROLLOUT LINE — a function output's input_image data

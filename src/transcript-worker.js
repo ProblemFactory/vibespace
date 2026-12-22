@@ -378,6 +378,14 @@ function runOp(op, payload = {}) {
       if (payload.path === true) return { result: { fp: h.store.locate(payload.id, payload.cwd || '') || null } };   // r15241 (B-54e3 unit 3): the place itself, asked by an older page whose memory names none that stands (src/transcript-service.js searchPlace)
       return { result: h.store.locate(payload.id, payload.cwd || '') ? true : h.store.locateIsProof === true ? false : null };
     }
+    case 'earlierFiles': {
+      // B-437e unit 1 B2 under r15241: THE FILES BEFORE A TAKEN-BACK CONVERSATION's PRESENT ONE (the descriptor's `earlierFiles`), their heads
+      // read here, never on the hub's loop (src/transcript-service.js earlierOf). Its first call is the present file's stat, as every
+      // reader's of an older page: a place with no file goes on to the next one
+      require('fs').statSync(payload.fp);
+      const { store } = require('./harnesses').get(payload.backend);
+      return store.earlierFiles(payload.id, payload.fp, payload.known || []).then((result) => ({ result }));
+    }
     case 'picture': { // lane chat-attachments-persist (the cut): a picture read from the record it came in — its span in the file
       // (src/transcript-picture.js; this thread's index of the file is kept and EXTENDED, never rebuilt, while it only grows).
       // ASYNC (fs.promises): the inline fallback (SafeFs awaits it) never holds the hub's loop
