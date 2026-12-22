@@ -279,15 +279,21 @@ try {
     await cdp('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13, nativeVirtualKeyCode: 13 });
     return at;
   };
-  /** the map's list opened by its button, the row `expr` names pressed */
+  /** the map's list opened by its button, the row `expr` names pressed — once the list is ON SHOW: a popover is in the page at once and stands hidden
+   *  until its first frame (createPopover), and a hidden row is under no pointer. `miss` = why the last press did not land */
+  let miss = '';
+  const onShow = (expr) => `(() => { const e = ${expr}; return !!e && e.getClientRects().length > 0 && getComputedStyle(e).visibility === 'visible'; })()`;
+  const press = async (expr, what) => { const ok = await RC(`(${expr})`) === true; if (!ok) miss = `${what}: ${(RC.lastMiss && RC.lastMiss.why) || 'not in the page'}`; return ok; };
   const pressRow = async (expr) => {
-    if (await RC('(window.__pl.view()._chatMinimap._tocBtn)') !== true) return false;
-    if (!await waitFor(`!!(${expr})`, 3000)) return false;
-    return await RC(`(${expr})`) === true;
+    miss = '';
+    await evalJs("(document.querySelectorAll('.chat-minimap-toc').forEach((p) => p.remove()), true)");   // a list a missed press left open: its button would close it
+    if (!await press('window.__pl.view()._chatMinimap._tocBtn', 'the list\'s button')) return false;
+    if (!await waitFor(onShow(expr), 3000)) { miss = 'the row was not on show in 3 s'; return false; }
+    return press(expr, 'the row');
   };
   /** an ordinary press: the row of a turn far up (a tenth of the list) — its line's own card comes on the screen */
   const early = () => evalJs('(() => { const L = window.__pl.listed(), i = Math.floor(L.length / 10); return { i, line: L[i].line, n: L.length }; })()');
-  const goFar = async () => { const e = await early(); const pressed = await pressRow(`window.__pl.rows()[${e.i}]`); const landed = await waitFor(`window.__pl.view()._teleported && window.__pl.lineShown(${e.line})`, LAND_MS); await still(); return { ...e, ok: pressed && landed }; };
+  const goFar = async () => { const e = await early(); const pressed = await pressRow(`window.__pl.rows()[${e.i}]`); const landed = await waitFor(`window.__pl.view()._teleported && window.__pl.lineShown(${e.line})`, LAND_MS); await still(); return { ...e, ok: pressed && landed, miss }; };
 
   // ── (b) A PRESS ON A TURN MADE WHILE THE PAGE WAS OPEN ──
   const sceneRow = async ({ red = false, placeGone = false } = {}) => {
@@ -302,7 +308,7 @@ try {
     await still();
     const shown = await evalJs(`window.__pl.shown(${J(w)})`), used = rule && rule.used ? 1 : 0; rule = null;
     const wire = asks.slice(n0).map((u) => u.replace(/^.*\/api\//, '').replace(/&(cwd|backendSessionId|claudeSessionId|sid)=[^&]*/g, ''));
-    return { formed: tail && answered && !!row && far.ok && gone && pressed, row, far, came, ms, shown, used, wire, empty: wire.filter((u) => /startLine=(NaN|undefined|null|&|$)/.test(u)).length, said: await evalJs('window.__pl.row()') };
+    return { formed: tail && answered && !!row && far.ok && gone && pressed, miss, row, far, came, ms, shown, used, wire, empty: wire.filter((u) => /startLine=(NaN|undefined|null|&|$)/.test(u)).length, said: await evalJs('window.__pl.row()') };
   };
   // ── (a) A JUMP WHOSE REPLY DOES NOT HOLD ITS TARGET ──
   const GAP = (u) => u.includes('/api/session-history-gap') && /[?&]startLine=\d+/.test(u);
@@ -318,7 +324,7 @@ try {
     for (const t0 = Date.now(); !rule.used && Date.now() - t0 < LAND_MS;) await sleep(50);
     const spoke = await waitFor('/^Couldn/.test(window.__pl.row())', red ? RED_MS : LAND_MS);
     const said = await evalJs('window.__pl.row()'), after = await still(), used = !!rule.used; rule = null;
-    return { formed: tail && quiet && pressed === true && used && !before.moving, same: same(before, after), quiet, spoke, said, before, after };
+    return { formed: tail && quiet && pressed === true && used && !before.moving, miss, same: same(before, after), quiet, spoke, said, before, after };
   };
   // ── (c) AN EDIT FOR A CARD A JUMP BROUGHT ──
   const sceneEdit = async ({ red = false } = {}) => {
@@ -333,7 +339,7 @@ try {
     ctl.send(J({ type: 'permission-response', sessionId: S0, requestId: rid, approved: true }));
     let ran = null; for (const t0 = Date.now(); (ran = lineOf(`OUT-${w}`)) == null && Date.now() - t0 < TURN_MS;) await sleep(100);
     const t0 = Date.now(), changed = await waitFor(`window.__pl.call(${J(id)}).outcome`, red ? RED_MS : LAND_MS);
-    return { id, formed: tail && asked && Number.isInteger(line) && far.ok && gone && there && before.byLine && !before.outcome && ran != null, line, before, changed, ms: Date.now() - t0, after: await evalJs(`window.__pl.call(${J(id)})`), tele: await evalJs('!!window.__pl.view()._teleported') };
+    return { id, formed: tail && asked && Number.isInteger(line) && far.ok && gone && there && before.byLine && !before.outcome && ran != null, far, line, before, changed, ms: Date.now() - t0, after: await evalJs(`window.__pl.call(${J(id)})`), tele: await evalJs('!!window.__pl.view()._teleported') };
   };
   // ── (d) AN ANSWER HALF TYPED ON A CARD A JUMP BROUGHT ── (the card of a scene (c), its call over: `id`)
   const TYPED = 'half an ans', ASK = { requestId: 'ask-typed', toolName: 'AskUserQuestion', kind: 'user_input', input: {}, questions: [{ question: 'Which folder should I list?', header: 'Folder', multiSelect: false, options: [{ label: 'work', description: 'the project' }, { label: 'home', description: 'everything' }] }] };
