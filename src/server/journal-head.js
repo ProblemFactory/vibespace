@@ -8,8 +8,10 @@
 //     conversation: a resume replays the whole conversation into the new session's journal (session/load), which a conversation's head
 //     would draw twice.
 //   - WHAT IS KEPT — the wrapper's RECORD lines alone, in the wrapper's own bytes (data/bin/acp-wrapper.js record(): {"ts":…,"type":"acp",…}).
-//     The hub's ring also holds the wrapper's acks and other output; the ring a restart seeds is the wrapper's buffer, records alone — so
-//     only records can meet at the seam.
+//     The hub's ring also holds the wrapper's acks, other output and lines the HUB ITSELF made — its preview of a person's send
+//     (src/adapters/acp.js _buildUserPreview, its key "_fromWebui":true wherever it stands) is shaped as a record; the ring a restart seeds is
+//     the wrapper's buffer, which never held it, so the two would never meet at the seam and every card would draw twice (主开发 r15075 (c)).
+//     ONE FILTER (recordLinesOf): the head holds the wrapper's own records alone (its own `user` record carries the person's message).
 //   - THE RING's ONE BOUND (主开发 r15075) — acp-events' own trim, the one caller of keepCut. The chat ring's trim (src/chat-ring.js: a person's
 //     send, a permission answer, the continue after a limit) cuts a claude or codex ring; a ring of a store that keeps heads it only appends
 //     to (`session._ringHeadKept`) — its cut was handed to nobody, and what it took stood in neither ring nor head.
@@ -38,6 +40,16 @@ const RING_BOUND = 1200000;             // the hub's ring of the stream (acp-eve
 // the dtach attach's clear-screen preamble that can lead the wrapper's first line (src/server/stdout/acp-events.js, its twin)
 const DTACH_CLEAR_PREAMBLE = /^(?:\x1b\[H|\x1b\[[0-3]?J)+/;
 const RECORD_LINE = /^\{"ts":"[^"\n]*","type":"acp",/;
+// 主开发 r15075 (c) (the restart seam's round 395 M3, round 397): THE HUB's OWN LINE shaped as a record — its preview of a send
+// (src/adapters/acp.js _buildUserPreview), known by its mark AS A KEY wherever it stands: the field's unescaped text and its true value, then a
+// comma or the closing brace. No order of the fields is relied on — an agent's send adds `origin` AFTER the mark (src/server/user-input.js),
+// the continue after a limit its own fields; a string's quotes are escaped, so no text a person or an agent wrote matches it
+const HUB_MARK = /"_fromWebui":true[,}]/;
+/** the hub's own line: the mark is the LINE's OWN key — a line holding the mark's text (few do) is parsed, for a record can carry an object of
+ *  an agent's with that very key, unescaped (a tool's raw input or output); one that holds it and does not parse is no record either. PURE */
+const isHubLine = (t) => { if (!HUB_MARK.test(t)) return false; try { return JSON.parse(t)._fromWebui === true; } catch { return true; } };
+/** a line (as recordLinesOf trims it) that is one of the WRAPPER's records — never a line the hub made. PURE */
+const isRecordLine = (t) => RECORD_LINE.test(t) && !isHubLine(t);
 const WARN = (l) => console.warn(l);   // the default journal of a keep (one name: test-architecture §72 reads keepOf's site by its parameter list)
 
 // = server.js BUFFERS_DIR (the wrappers' buffers' folder) — ONLY in the hub's own process (src/handed-records.js's rule): a suite or a tool
@@ -46,15 +58,38 @@ const HUB_MAIN = (() => { try { return !!require.main && require.main.filename =
 const DEFAULT_DIR = HUB_MAIN ? path.join(__dirname, '..', '..', 'data', 'session-buffers') : null;
 const headFileOf = (buffersDir, sid) => { const d = buffersDir || DEFAULT_DIR; return d && sid ? path.join(d, `${sid}.head`) : null; };
 
-/** The wrapper's RECORD lines of a ring text, in the wrapper's own bytes (the carriage returns, the surrounding space and the dtach preamble
- *  taken off as the live parser takes them off; acks, notices of the hub and other output left out). → whole lines ('' when none). PURE */
+/** a ring line as the live parser takes it (the carriage returns, the surrounding space and the dtach preamble taken off). PURE */
+const lineOf = (raw) => raw.replace(/\r/g, '').trim().replace(DTACH_CLEAR_PREAMBLE, '').trim();
+/** THE ONE FILTER: the wrapper's RECORD lines of a ring text, in the wrapper's own bytes (acks, the hub's own lines — its preview of a send
+ *  among them — and other output left out). → whole lines ('' when none). PURE */
 function recordLinesOf(text) {
   const out = [];
   for (const raw of String(text || '').split('\n')) {
-    const t = raw.replace(/\r/g, '').trim().replace(DTACH_CLEAR_PREAMBLE, '').trim();
-    if (RECORD_LINE.test(t)) out.push(t);
+    const t = lineOf(raw);
+    if (isRecordLine(t)) out.push(t);
   }
   return out.length ? out.join('\n') + '\n' : '';
+}
+/** A PLACE IN THE RING's RAW TEXT: the index in `ring` just past the record line at which its filtered stream (recordLinesOf) reaches `at`
+ *  characters — so a read from there hands the ring's raw text (the hub's own lines still reach the reader: a person's message whose record
+ *  the wrapper has not written yet, a permission answer's echo). `at` inside a record line gives that line's START: a record may repeat,
+ *  none is lost; past the ring's records, the end of its whole lines. PURE */
+function rawPlaceOf(ring, at) {
+  const s = String(ring || '');
+  if (!(at > 0)) return 0;
+  let count = 0;
+  for (let p = 0; p < s.length;) {
+    const e = s.indexOf('\n', p);
+    if (e < 0) return p;   // a part of a line at the end: not a whole line yet
+    const t = lineOf(s.slice(p, e));
+    if (isRecordLine(t)) {
+      count += t.length + 1;
+      if (count === at) return e + 1;
+      if (count > at) return p;
+    }
+    p = e + 1;
+  }
+  return s.length;
 }
 
 /** Does a store keep heads, and what do its two words say for THIS session (its keep may have failed in this hub life). PURE */
@@ -272,7 +307,7 @@ async function wholeText(session, sid, { buffersDir } = {}) {
       const recs = recordLinesOf(snapshot);
       let tail = '';
       for (let i = parts.length - 1; i >= 0 && tail.length < Math.min(recs.length, END_MAX); i--) tail = parts[i] + tail;
-      return { parts, ring: recs.slice(RING.seamOverlap(tail, recs)), snapshot };
+      return { parts, ring: snapshot.slice(rawPlaceOf(snapshot, RING.seamOverlap(tail, recs))), snapshot };   // r15075 (c): from the seam's place in the ring's RAW text (the hub's own lines past it reach the reader)
     });
     if (got) return got;
   }

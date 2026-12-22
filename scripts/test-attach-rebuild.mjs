@@ -1774,6 +1774,62 @@ console.log('— ⑤ row B-422c: a rebuild of a history the reader refused (notL
               `B-54e3 r15075 (a): only «no such file» is no head — a head file (or its rotated copy) that stands and cannot be read answers «not loaded» by its own code (${JSON.stringify(U)}); RED (any failure is no head): the older part gone, said loaded (${JSON.stringify(UR)})`, JSON.stringify({ U, UR }));
           }
 
+          // r15075 (c) THE HUB's OWN LINE NEVER IN THE HEAD — life one's ring holds the hub's preview of a send among the records and its trim cuts
+          // them; life two's ring is the wrapper's buffer (the same records, no preview): the whole read and life two's first trim both meet the
+          // seam, every record once. The same with AN AGENT's sent line (src/server/user-input.js adds `origin` AFTER the mark — the line does
+          // not end with it). REDS: the train's filter (the hub's line kept) — no seam, the overlap twice in the read and in the head; the mark
+          // known by the line's END alone — the agent's line kept, the same
+          {
+            const FILTER = 'const isRecordLine = (t) => RECORD_LINE.test(t) && !isHubLine(t);\n';
+            const filterRed = (to, label) => require(mcA(label, REPO).write('src/server/journal-head.js', anchA(hdSrc, FILTER, to, label), label));
+            const HDhubKept = filterRed('const isRecordLine = (t) => RECORD_LINE.test(t);   // B-54e3 RED: the hub\'s own line kept\n', 'b54e3-r15075-c1');
+            const HDendOnly = filterRed('const isRecordLine = (t) => RECORD_LINE.test(t) && !t.endsWith(\',"_fromWebui":true}\');   // B-54e3 RED: the mark by the line\'s end alone\n', 'b54e3-r15075-c2');
+            const HDtextOnly = filterRed('const isRecordLine = (t) => RECORD_LINE.test(t) && !HUB_MARK.test(t);   // B-54e3 RED: the mark\'s text anywhere\n', 'b54e3-r15075-c3');
+            const { AcpAdapter: ADP } = require(path.join(REPO, 'src/adapters/acp.js'));
+            const PREVIEW = (k) => JSON.stringify(ADP._buildUserPreview(`asked ${k}`, 'm-' + k)) + '\n';   // the hub's own builder, never a copy of its shape
+            const SENT_BY_AGENT = (k) => JSON.stringify(Object.assign(ADP._buildUserPreview(`dispatched ${k}`, 'm-' + k), { origin: { kind: 'dispatch', name: 'coordinator' } })) + '\n';
+            const range = (a, b) => { let t = ''; for (let k = a; k <= b; k++) t += R(k); return t; };
+            const hubLine = async (M, tag, line) => {
+              const dir = dirOf(tag), sid = `sess-${tag}`, file = path.join(dir, `${sid}.head`), at = { buffersDir: dir, writer: syncWriter() };
+              const s1 = { backend: 'opencode', mode: 'chat', buffer: '' };
+              M.keepCut(s1, sid, range(1, 4) + line(5) + range(5, 6), at); await s1._headChain;
+              const s2 = { backend: 'opencode', mode: 'chat', buffer: range(3, 9) };   // the restart: the ring seeded from the wrapper's buffer
+              const got = await M.wholeText(s2, sid, { buffersDir: dir }), text = got.parts.join('') + got.ring;
+              M.keepCut(s2, sid, range(3, 8), at); s2.buffer = R(9); await s2._headChain;
+              const head = fs.readFileSync(file, 'utf8'), counts = (t, n) => Array.from({ length: n }, (_, i) => countOf(t, i + 1));
+              return { read: counts(text, 9), head: counts(head, 8), hubs: head.includes('"_fromWebui":true') };
+            };
+            const once = (x) => x.read.every((n) => n === 1) && x.head.every((n) => n === 1) && !x.hubs;
+            const twice = (x) => x.hubs && [2, 3, 4, 5].every((i) => x.read[i] === 2 && x.head[i] === 2);
+            const CP = await hubLine(HD, 'hubline', PREVIEW), CA = await hubLine(HD, 'hubline-agent', SENT_BY_AGENT);
+            const CPR = await hubLine(HDhubKept, 'hubline-red', PREVIEW), CAR = await hubLine(HDendOnly, 'hubline-agent-red', SENT_BY_AGENT);
+            ok(once(CP) && once(CA) && twice(CPR) && twice(CAR),
+              `B-54e3 r15075 (c): the hub's own line never enters the head — a person's preview (${JSON.stringify(CP)}) and an agent's sent line, its origin after the mark (${JSON.stringify(CA)}): after a restart every record once in the read and in the head; RED (the train's filter): the overlap twice (${JSON.stringify(CPR)}); RED (the mark by the line's end alone): the agent's line kept, twice (${JSON.stringify(CAR)})`, JSON.stringify({ CP, CA, CPR, CAR }));
+
+            // THE LINE's OWN KEY — a wrapper's record that carries an agent's object with the mark's very key (a tool's raw output, unescaped) is
+            // kept; the hub's two lines are not. RED: the mark's text anywhere in the line — the tool's record lost to the head
+            const tool = JSON.stringify({ ts: '2026-12-21T09:32:01.000Z', type: 'acp', kind: 'update', sessionId: KID, update: { sessionUpdate: 'tool_call_update', toolCallId: 't-1', rawOutput: { _fromWebui: true, ok: 1 } } }) + '\n';
+            const keptBy = (M) => ({ tool: M.recordLinesOf(tool) === tool, hub: M.recordLinesOf(PREVIEW(1) + SENT_BY_AGENT(2)) });
+            const CK = keptBy(HD), CKR = keptBy(HDtextOnly);
+            ok(CK.tool && CK.hub === '' && !CKR.tool && CKR.hub === '',
+              `B-54e3 r15075 (c), the line's OWN key: a tool's record that carries an object with that key is kept, the hub's own lines are not (${JSON.stringify(CK)}); RED (the mark's text anywhere): the tool's record lost (${JSON.stringify(CKR)})`, JSON.stringify({ CK, CKR }));
+
+            // THE READER GETS THE RING's RAW TEXT PAST THE SEAM — a permission answer's echo and a preview whose record the wrapper has not
+            // written yet stand in the ring past the seam's place: the whole read hands them on, as a joined read does. RED: the ring's record
+            // lines alone from the seam — both gone from the read
+            const HDrecsOnly = require(mcA('b54e3-r15075-c4', REPO).write('src/server/journal-head.js', anchA(hdSrc, 'ring: snapshot.slice(rawPlaceOf(snapshot, RING.seamOverlap(tail, recs)))', 'ring: recs.slice(RING.seamOverlap(tail, recs))', 'b54e3-r15075-c4'), 'b54e3-r15075-c4'));
+            const ECHO = JSON.stringify({ type: 'permission-response', requestId: 'p-9', approved: true }) + '\n';   // the hub's echo of an answer (src/server/permission-answer.js)
+            const past = async (M, tag) => {
+              const dir = dirOf(tag), sid = `sess-${tag}`;
+              fs.writeFileSync(path.join(dir, `${sid}.head`), range(1, 5));
+              const got = await M.wholeText({ backend: 'opencode', mode: 'chat', buffer: range(4, 5) + ACK(1) + ECHO + R(6) + PREVIEW(7) }, sid, { buffersDir: dir }), text = got.parts.join('') + got.ring;
+              return { echo: got.ring.includes('"permission-response"'), preview: got.ring.includes('"_fromWebui":true'), counts: [1, 2, 3, 4, 5, 6].map((k) => countOf(text, k)) };
+            };
+            const CE = await past(HD, 'past-seam'), CER = await past(HDrecsOnly, 'past-seam-red');
+            ok(CE.echo && CE.preview && CE.counts.every((n) => n === 1) && !CER.echo && !CER.preview && CER.counts.every((n) => n === 1),
+              `B-54e3 r15075 (c), the ring's raw text past the seam: a permission answer's echo and a preview not recorded yet reach the reader, every record once (${JSON.stringify(CE)}); RED (the record lines alone): both gone (${JSON.stringify(CER)})`, JSON.stringify({ CE, CER }));
+          }
+
           // ROUND 354 (主开发 r14518), THE KEPT HEAD's FOLLOWS — each leg with its red control by construction
           const recs = (got) => got.parts.join('') + got.ring;
           const later = (log = {}) => { const W = { lands: [], dirty(file, o) { const p = o.produce(); if (!p || !p.append) return; const land = new Promise((res) => setImmediate(() => setImmediate(() => setImmediate(() => { fs.appendFileSync(file, p.append); o.onWritten(true, null); res(true); })))); W.lands.push(land); }, durable: () => Promise.all(W.lands).then(() => true), forget(f) { log.forgot = f; } }; return W; };
