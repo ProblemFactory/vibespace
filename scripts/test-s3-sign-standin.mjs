@@ -3,8 +3,11 @@
 // programs to it (test-mount-s3-proxy-sign, whose first section is these same legs). In process: the vendor's own published signatures
 // accepted and each refused with one thing moved; what a rewritten header does to a signature that holds it; the answers an S3 program
 // reads; the address reader on a planted line — then two signed requests over a loopback socket, so the road a program takes is read too.
+// AND, the same way, what test-mount-cache-folder stands on (its first section is ③'s legs): its two storages, its folder reader, its name.
 import './scratch.mjs';   // FIRST (B-ba47)
 import http from 'node:http';
+import { scratchDir } from './scratch.mjs';
+import { cacheFolderLegs } from './lib/cache-folder-standin.mjs';
 import { checker } from './lib/check.mjs';
 import { AE, REWRITTEN, remotesOf, s3StandIn, signProofLegs, signedRequest, startOf } from './lib/s3-sign-standin.mjs';
 
@@ -27,5 +30,8 @@ ok(out.status === 200 && out.text === 'hello\n' && S.rec[1].came === REWRITTEN &
 ok(!!seen && seen.near.length >= 1 && seen.far.length === 0, 'the address reader sees this process\'s own loopback socket, and no far one', seen);
 ok(remotesOf(process.pid, '0').near.length === 0, 'RED: the same number with another start time is another process: nothing of it is read');
 await S.close();
+
+console.log('③ the cache folder measure\'s stand-ins and reader');
+await cacheFolderLegs(ok, scratchDir('cache-folder-legs'));
 
 report();
