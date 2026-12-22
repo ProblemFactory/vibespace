@@ -2430,6 +2430,7 @@ export default {
   "This history could not be read as this window shows it.": "この履歴を、このウィンドウが表示しているとおりには読み込めませんでした。",   // E8 (b) (主开发 r12651 b1): one mark refused twice — said, with a way to try again
   "This conversation is too large to draw its older messages as a whole, so they are drawn page by page: a tool call whose result is on a later page may show as still running.": "この会話は大きすぎるため、古いメッセージを全体として描けず、ページごとに描きます：結果が後のページにあるツール呼び出しは実行中と表示されることがあります。",
   "Earlier messages were still being read, so this page is drawn by itself: a tool call whose result is on a later page may show as still running.": "古いメッセージをまだ読み込み中だったため、このページは単独で描かれています：結果が後のページにあるツール呼び出しは実行中と表示されることがあります。",
+  "This page could not be checked for messages taken back later: some shown here may have been taken back without a mark.": "このページは、あとで取り消されたメッセージを確認できませんでした。ここに表示されているものは、印がなくても取り消し済みの場合があります。",
   "Earlier messages could not be read as a whole just now, so this page is drawn by itself: a tool call whose result is on a later page may show as still running.": "古いメッセージを今は全体として読めなかったため、このページは単独で描かれています：結果が後のページにあるツール呼び出しは実行中と表示されることがあります。",
   "Editor": "エディタ",
   "Workflow running — click for the live view": "ワークフロー実行中 — クリックでライブ表示",

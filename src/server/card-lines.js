@@ -19,8 +19,9 @@
  *    file) places nothing. A PAIRED MACHINE's conversation places nothing (its road is closed since step one: the index road stays,
  *    said in kb-api.md); a harness whose cards carry no record uuid (CARD_UUID false) places nothing.
  *  · LAW 3, THE RE-KEY: a card keyed by its own bytes' hash (a typed prompt, `h:`) whose record lands is re-keyed to the record's
- *    key — the id a slab of the file gives it (`<prefix>:u:<uuid>`). A card whose answer a person still owes (a pending permission or
- *    ask) is left WHOLE, re-keyed at the first landing after it settles (r10702 (b): no alias, never two ids for one card). AN ID THAT
+ *    key — the id a slab of the file gives it (`<prefix>:u:<uuid>`). A card whose answer a person still owes is left WHOLE, re-keyed at the
+ *    first landing after it settles (r10702 (b): no alias, never two ids for one card) — but a CALL's card, whose id never moves, learns its
+ *    line while its question waits (主开发 r15902: isCall), and the waiting row says it (src/helper-ask.js pendingAsksOf). AN ID THAT
  *    MOVES IS A STORE MOVE (主开发 r10970 B1): the re-key walks ONE closed census of every holder (REKEY_HOLDERS below; the page's twin
  *    REKEY_PAGE), and while a row of it is not moved the re-key waits behind history.rangeCards (off by default: today's behaviour).
  *  · ONE OP A LANDING (主开发's law 4): `{op: 'lines', lines: {id: line}, rekeys: [{from, to}]}` through the conversation's normalizer —
@@ -28,6 +29,9 @@
  * LAW 4, THE CARD KINDS: `kindOf` classes every card's key — FILE-BACKED (m:, u:, t:, a frame-stamped h:) or HUB-ONLY (s<seq>, an h:
  * with no record uuid, the fixed ids of the hub's own makers) — and test-card-lines holds every minting site to a row.
  */
+const fs = require('fs');
+const { cutOf, isPersonPrompt } = require('../rewind-cut.js');
+const { rewoundByRecord } = require('../rewind-ops.js');
 const KEYS_MAX = 256;   // one landing's ask (src/transcript-folds.js KEYS_MAX)
 const PORTIONS_MAX = 4;   // a turn's end: landings at most (1 024 cards), the rest at the next one
 const MISSES_MAX = 3, MISSES_TYPED = 32;   // turns' ends a card is asked at while no walk finds its record (place)
@@ -35,6 +39,8 @@ const missed = new WeakMap();   // card → how many walks to the file's end gav
 const HEAD = 64;        // an m: card's block head, read back against its record's block
 const HUB_ONLY = /^s\d+$/;   // message-window _nextId's s-fallback (transcript-service HUB_ONLY's twin, without the .n)
 
+/** do this harness's cards carry their record's uuid (its normalizer's own word) */
+function cardUuidOf(backend) { try { return require('../harnesses').get(backend || 'claude')?.Normalizer?.CARD_UUID === true; } catch { return false; } }
 /** a card id's record part without its prefix and its .n (`<prefix>:<recordKey>[.n]`) */
 function keyPartOf(id) {
   const s = String(id == null ? '' : id), i = s.indexOf(':');
@@ -64,7 +70,10 @@ function askOf(m) {
   if (rk.startsWith('t:')) return { k: 't', v: rk.slice(2) };
   return { k: 'u', v: m.uuid, rekey: true };   // h: with its record's uuid (kindOf said so)
 }
-/** the ids whose answer a person still owes (left whole: no line, no re-key until they settle) */
+/** THE CALL's CARD MAY LEARN ITS LINE WHILE A PERSON OWES ITS ANSWER (主开发 r15902): its id is the call's own, `t:<tool id>`, and never moves, so a
+ *  line is all a landing gives it — and a waiting question is what a person jumps to. What is left whole is what a re-key would move */
+const isCall = (m) => keyPartOf(m && m.id).startsWith('t:');
+/** the ids whose answer a person still owes (left whole: no re-key until they settle, and no line but a call's) */
 function owedIds(mm) {
   const out = new Set();
   try { for (const a of (typeof mm.pendingAsks === 'function' ? mm.pendingAsks() : [])) if (a && a.msgId) out.add(a.msgId); } catch { }
@@ -536,30 +545,130 @@ function rekeyMay(session) {
   try { return !require('./old-page.js').holds(session); } catch { return false; }
 }
 
-/** 主开发 r11220 / r11222 — ONE ID A CARD ON THE at ROAD, THE RESIDENT's (PURE). The road's older page (src/transcript-service.js olderAt:
- *  E4's range cards, ids equal to a full load's) reaches INTO the resident, where a full load draws a typed message under its record's
- *  key (`<prefix>:u:<uuid>`) while the conversation may still hold it under its hash key — its re-key waits (an older page holds the
- *  conversation), it is owed, or no turn's end has reached it yet (its portions spent, its record not written, the switch turned on after it
- *  was sent). The page drops what it holds BY ID, so it would draw the message twice. Such a range card is answered under the id the
- *  conversation HOLDS (the card that wears that record's uuid under a hash key) — one id a card, the resident's, until its re-key moves
- *  it on every page by the `lines` op. Its uuid rides with it, so a page that took the re-key first still knows the two names are one card
- *  (src/lib/history-causes.js cardNames). `mm`: the live conversation's normalizer; `cards`: the reply's. → the cards (a renamed one a copy) */
+/** A PAGE READ BY FILE LINE IS AS THE HUB HOLDS IT (主开发 r11220 / r11222, whole since r15902; PURE). A page read by line — the jump, the newer
+ *  page, the older page of the at road — reaches INTO the list the hub holds, and the file knows less of those cards than the list: a typed
+ *  message may still go by its hash key (its re-key waits, it is owed, or no turn's end has reached it), an ask in a call's card (open,
+ *  allowed, denied, a helper's) stands in no transcript, a rewind strikes before its row is written. So where the list holds the card a
+ *  record of the page draws, THE HELD CARD ITSELF goes out, never a list of fields laid over the file's copy (the next live field would be
+ *  the forgotten one), under the held id: the page drops what it holds BY ID. Two cares: it is a COPY made here, at the reply (the caller awaits
+ *  nothing between this call and its answer), never the hub's own object; and THE LINE BESIDE IT IS THE FILE's, the one the converter read
+ *  for this page — a card the converter gives none (a call's) goes out with none, never with the list's.
+ *  WHICH CARD: only a page minted under this conversation's own prefix (the route's guard judges whose session the ask names; this is the
+ *  second belt: a foreign conversation's cards come as «gap:»). By the record's key, `m:` / `u:` / `t:` — never a hub-only `s<n>`, whose number
+ *  may be another card's; an `m:` card only when its block is the same one (one text begins the other: a list that starts inside a message may
+ *  number its blocks otherwise). A typed message's record (`u:`) is every held card that wears it — two sends the CLI folded into one record,
+ *  the earlier members of a batch — in the list's order, each once a page. Its uuid rides with it, so a page that took the re-key first still
+ *  knows the two names are one card (src/lib/history-causes.js cardNames). `mm`: the live conversation's normalizer; `cards`: the page's */
 function asHeld(mm, cards) {
-  if (!mm || !Array.isArray(mm.messages) || !Array.isArray(cards) || !cards.length) return cards;
-  let typed = null;
-  return cards.map((c) => {
-    const id = c && typeof c.id === 'string' ? c.id : '';
-    const at = id.lastIndexOf(':u:');
-    if (at < 0 || (mm.messageIndex && mm.messageIndex.has(id))) return c;
-    const u = id.slice(at + 3);
-    if (!anchorable(u)) return c;   // a counted mint (`.1`) or any other shape is a card of its own
-    if (!typed) {
-      typed = new Map();
-      for (const m of mm.messages) if (m && keyPartOf(m.id).startsWith('h:') && anchorable(m.uuid) && !typed.has(m.uuid)) typed.set(m.uuid, m.id);
+  if (!mm || !Array.isArray(mm.messages) || !mm.messageIndex || !Array.isArray(cards) || !cards.length) return cards;
+  const own = `${mm.sessionId}:`, sent = new Set(), out = [];
+  let worn = null;   // a record's uuid → the held cards that wear it under a hash key, in the list's order
+  const wornBy = (u) => {
+    if (!worn) {
+      worn = new Map();
+      for (const m of mm.messages) if (m && keyPartOf(m.id).startsWith('h:')) for (const x of new Set([m.uuid, m.batchOf])) if (anchorable(x)) worn.set(x, [...(worn.get(x) || []), m]);
     }
-    const held = typed.get(u);
-    return held ? { ...c, id: held } : c;
+    return worn.get(u) || [];
+  };
+  for (const c of cards) {
+    const id = c && typeof c.id === 'string' ? c.id : '', rk = id.startsWith(own) ? id.slice(own.length) : '';
+    const same = /^[mut]:/.test(rk) ? mm.messageIndex.get(id) : null;
+    const held = (rk.startsWith('u:') ? wornBy(rk.slice(2)) : []).concat(same && (!rk.startsWith('m:') || sameBlock(same, c)) ? [same] : []);   // a batch: the members under their hash keys, then the last one, which its record names
+    if (!held.length) { out.push(c); continue; }
+    for (const h of held) {
+      if (sent.has(h.id)) continue;
+      sent.add(h.id);
+      const { srcLine, ...rest } = h;
+      out.push(Number.isFinite(c.srcLine) ? { ...rest, srcLine: c.srcLine } : rest);
+    }
+  }
+  return out;
+}
+/** one block of one message, read twice: the same kind, and one text the beginning of the other (a live card may still be growing) */
+function sameBlock(a, b) {
+  const x = a && a.content && a.content[0], y = b && b.content && b.content[0];
+  if (!x || !y || x.type !== y.type) return false;
+  const s = String(x.text || ''), t = String(y.text || '');
+  return s.startsWith(t) || t.startsWith(s);
+}
+
+/** A PAGE OF THE OLD SLAB WEARS WHAT THE FILE TOOK BACK (主开发 r15902, the second cure). The range's cards are drawn by a pass over the whole
+ *  file; the slab converts its own lines alone, so a rewind whose row lies below it, or whose message lies above it, struck nothing on it,
+ *  and a row that ends it was read without the heal behind it. Here the marks are laid anew from THE FILE's OWN RECORD OF ITS CUTS (the folds
+ *  worker's column `cutsIn`, off the loop; no op of its own), by the one rule of a cut (src/rewind-cut.js cutOf) over the page's cards, with a
+ *  stand-in at their head for what lies above the page: the message the row names, and one turn where no earlier cut took all of what is there.
+ *  · every row in the file's order, for a row's twin is known by the cut before it; a helper's rows cut nothing here;
+ *  · A HEALED ROW cuts nothing: the very next record is a plain explicit row whose message lies inside the cut;
+ *  · an anchor whose record draws no card of its uuid (a tool's result, a call) cuts nothing, as the pass has it;
+ *  · A ROW ON THIS PAGE: a healed row and a twin lose the notice the slab drew; one whose message lies above says how many it struck here.
+ *  Bounded: past `waitMs`, an answer that failed, or a row or a message the reader could not judge → `said: 'unread'`, which the page shows a
+ *  person in words (src/lib/history-causes.js notCheckedWords): cards on it may have been taken back and wear no mark. The look goes on in the
+ *  worker, so the next page finds it read. → { cards, said } — copies, `cards` untouched. NAMED: a paired machine's page (the caller asks for
+ *  none), a harness whose cards carry no record uuid; a heal is known by its message's line, not by its card */
+const CUTS_WAIT_MS = 2000;
+async function takenBack({ fp, backend = 'claude', from = 0, to = 0, cards = [] } = {}, { waitMs = CUTS_WAIT_MS } = {}) {
+  if (!fp || !cards.length || !cardUuidOf(backend)) return { cards, said: null };
+  let timer = null, facts = null;
+  const late = new Promise((res) => { timer = setTimeout(() => res(null), waitMs); });
+  try { facts = await Promise.race([cutFactsOf(fp, backend, from).catch(() => null), late]); } finally { clearTimeout(timer); }
+  if (!facts) { console.warn('[transcript] an older page was not checked for messages taken back later (the look failed, or was late) — said on the page'); return { cards, said: 'unread' }; }
+  return { cards: facts.rows.length ? strikeBy(facts, from, to, cards) : cards, said: facts.doubt ? 'unread' : null };
+}
+/** what the file says of its cuts → { rows (none: nothing from line `from` on takes anything back), lines: uuid → its record's lines, bare: the
+ *  uuids above `from` whose record draws no card of its own, doubt } */
+async function cutFactsOf(fp, backend, from) {
+  const CX = require('../adapters/codex.js'), ans = await CX.transcriptFoldsAsync(fp, backend, { kind: 'cutsIn', from: 0 }, null);
+  const rows = ans.rows.filter((r) => !r.side), lines = new Map(), bare = new Set(), names = new Set();
+  let doubt = !!(ans.unjudged && ans.unjudged.lines.some((l) => l >= from));
+  if (!rows.some((r) => r.line >= from && (r.kind === 'tombstone' || r.rewound))) return { rows: [], lines, bare, doubt };
+  rows.forEach((r, i) => { if (r.rewound) for (const u of [r.cutUuid || r.leafUuid, healOf(rows, i)]) if (u) names.add(u); });
+  if (names.size > KEYS_MAX) throw new Error('more rewinds than one look asks');
+  await Promise.all([...names].map(async (u) => {
+    const a = await CX.transcriptFoldsAsync(fp, backend, { kind: 'idLines', uuid: u }, null);
+    if (a.unavailable || a.long || a.unjudged) doubt = true;
+    lines.set(u, a.lines || []);
+    const above = lines.get(u).filter((l) => l < from);
+    if (!above.length) return;
+    const mm = require('../normalizers.js').createMessageManager(backend, 'cut');
+    mm.convertHistory(await CX.readJsonlLineRangeAsync(fp, above[0], above[0] + 1));
+    if (!mm.messages.some((m) => m.uuid === u)) bare.add(u);
+  }));
+  return { rows, lines, bare, doubt };
+}
+/** the message a rewind's row was healed by, when the very next record is the heal's own plain row */
+function healOf(rows, i) {
+  const n = rows[i + 1];
+  return n && n.kind === 'last-prompt' && n.line === rows[i].line + 1 && n.explicit && !n.rewound ? n.leafUuid : null;
+}
+/** the marks of the lines [from, to), laid anew over copies of its cards (PURE) */
+function strikeBy({ rows, lines, bare }, from, to, cards) {
+  const list = cards.map(({ rewound, ...c }) => c), was = new Set(cards.filter((c) => c.rewound).map((c) => c.id)), gone = new Set(), spans = [];
+  const taken = (l) => spans.some((s) => l >= s.start && l < s.end);
+  const strike = (ids, kind) => { const want = new Set(ids); for (const m of list) if (want.has(m.id) && !m.rewound) m.rewound = kind; };
+  rows.forEach((r, i) => {
+    if (!r.rewound && r.kind !== 'tombstone') return;
+    const here = r.line >= from && r.line < to, said = here ? list.findIndex((m) => m.noticeKind === 'rewound' && m.srcLine === r.line) : -1;
+    const below = said >= 0 ? said : here ? list.findIndex((m) => m.srcLine > r.line) : -1, above = r.line < from ? [] : below < 0 ? list : list.slice(0, below);
+    if (r.kind === 'tombstone') { strike(rewoundByRecord(above, { uuid: r.uuid, messageId: r.messageId }), 'superseded'); return; }
+    const name = r.cutUuid || r.leafUuid, at = (lines.get(name) || []).filter((l) => l < r.line);
+    const start = r.cutUuid ? at.find((l) => !taken(l)) : name ? (at.length ? at[at.length - 1] + 1 : undefined) : r.hasLeaf ? 0 : undefined;
+    const heal = healOf(rows, i);
+    if (heal && start !== undefined && (lines.get(heal) || []).some((l) => l >= start && l < r.line)) { if (said >= 0) gone.add(list[said]); return; }
+    // what lies above the page, as cutOf reads it: the anchor (struck when an earlier cut holds it), and a turn where no earlier cut took it all
+    const head = at.filter((l) => l < from && !bare.has(name)).map((l) => ({ role: 'user', uuid: name, ...(r.cutUuid && taken(l) ? { rewound: 'rollback' } : {}) }));
+    let free = start;
+    for (let s; !r.cutUuid && (s = spans.find((x) => free >= x.start && free <= x.end));) free = s.end + 1;
+    if (!r.cutUuid && free < Math.min(from, r.line) && (head.length || !name)) head.push({ role: 'user' });
+    const c = cutOf([...head, ...above], { targetUuid: r.cutUuid, leafUuid: r.cutUuid || !r.hasLeaf ? undefined : r.leafUuid });
+    const ids = c.ids.filter((id) => id && (said >= 0 || !here || was.has(id)));   // a row on the page the slab drew no notice for is a twin it read itself: its own marks bound it
+    if (!c.placed) return;
+    const prompts = list.filter((m) => ids.includes(m.id) && isPersonPrompt(m)).length;
+    strike(ids, 'rollback');
+    if (!c.already || !r.cutUuid) spans.push({ start, end: r.line });   // a twin that names only the last message kept takes what came since, as cutOf has it
+    if (c.already) { if (said >= 0) gone.add(list[said]); return; }
+    if (said >= 0 && head.length && ids.length) list[said] = { ...list[said], content: [{ ...list[said].content[0], text: `Rewound to a message before this view — it and the ${ids.length} message${ids.length === 1 ? '' : 's'} above were taken back (files unchanged)`, rewindData: { ...list[said].content[0].rewindData, taken: ids.length, prompts, before: true } }] };
   });
+  return list.filter((m) => !gone.has(m));
 }
 
 /** THE RE-KEY of one card (law 3), BY THE CENSUS: every 'moved' row's holder moves the id — the normalizer's fields, the session's —
@@ -606,9 +715,7 @@ async function landing(session, { ids = null, prefix = null, background = false,
   const mm = session && session._normalizer;
   if (!mm || !Array.isArray(mm.messages)) return { placed: 0, rekeyed: 0, said: 'no-cards' };
   if (session.host) return { placed: 0, rekeyed: 0, said: 'paired-machine' };
-  let cardUuid = false;
-  try { cardUuid = require('../harnesses').get(session.backend || 'claude')?.Normalizer?.CARD_UUID === true; } catch { cardUuid = false; }
-  if (!cardUuid) return { placed: 0, rekeyed: 0, said: 'harness' };
+  if (!cardUuidOf(session.backend)) return { placed: 0, rekeyed: 0, said: 'harness' };
   const stamp = session._residentStart && Number.isFinite(session._residentStart.byte) && session._residentStart.ino != null ? session._residentStart : null;
   const bsid = session.backendSessionId || session.claudeSessionId || null;
   if (!stamp || !bsid) return { placed: 0, rekeyed: 0, said: 'no-stamp' };
@@ -624,7 +731,7 @@ async function landing(session, { ids = null, prefix = null, background = false,
   let first = -1;
   for (let n = 0; n < end; n++) {
     const i = newest ? end - 1 - n : n, m = mm.messages[i];
-    if (!m || owed.has(m.id) || (want && !want.has(m.id))) continue;
+    if (!m || (owed.has(m.id) && !isCall(m)) || (want && !want.has(m.id))) continue;
     const a = askOf(m);
     if (a && a.rekey && (worn.get(m.uuid) || 0) > 1) continue;   // T1: a folded send is never re-keyed (another hash card wears its record)
     if (a && a.rekey && !rekeyGo) continue;   // 主开发 r10970 B1: a typed message is asked only when its re-key may run (rekeyMay: the switch, no older page) — else it keeps its id and no line: today's
@@ -650,21 +757,38 @@ async function landing(session, { ids = null, prefix = null, background = false,
     if (card) missed.set(card, (missed.get(card) || 0) + 1);
   }
   const pre = prefix || mm.sessionId || null, lines = {}, rekeys = [];
+  let waits = false;
   const owedNow = owedIds(mm);   // 主开发 r10970 B4: the owed set taken ONCE after the wait (an ask opened meanwhile is in it), never once a line
   const rekeyStill = !asks.some((a) => a.rekey) || rekeyMay(session);   // 主开发 r11038 S5: the switch READ AGAIN after the wait — turned off meanwhile (or an older page come: r11220 (iii)), a re-key ask places nothing
   for (const [i, line] of Object.entries(ans.lines || {})) {
     const a = asks[Number(i)], card = a && mm.messageIndex && mm.messageIndex.get(a.id);
-    if (!card || Number.isFinite(card.srcLine) || owedNow.has(card.id) || !Number.isInteger(line)) continue;   // it moved, is owed now or was placed meanwhile
+    if (!card || Number.isFinite(card.srcLine) || (owedNow.has(card.id) && !isCall(card)) || !Number.isInteger(line)) continue;   // it moved, is owed now or was placed meanwhile
     if (a.rekey && !rekeyStill) continue;   // S5: the switch went off during the walk — the typed message keeps its id and no line (today's)
     card.srcLine = line;
+    if (owedNow.has(card.id)) waits = true;
     let id = card.id;
     if (a.rekey && pre) { const to = `${pre}:u:${a.v}`; if (rekeyCard(mm, id, to, session)) { rekeys.push({ from: id, to }); id = to; } }
     lines[id] = line;
   }
   const placed = Object.keys(lines).length;
   if (placed && typeof mm._emit === 'function') mm._emit({ op: 'lines', lines, ...(rekeys.length ? { rekeys } : {}) });
+  if (waits && typeof mm._syncPendingAsks === 'function') mm._syncPendingAsks();   // 主开发 r15902: a waiting row whose card learned its line says it, one op to every open page
   if (rekeys.length) { try { require('./search-index.js').noteRekeys(session, rekeys); } catch { } }   // 主开发 r11038 S1: the search index's kept row moves with its card
   return { placed, rekeyed: rekeys.length, said: placed ? null : 'none-held', lines, rekeys };
+}
+
+/** THE STAMP OF A CONVERSATION BORN HERE (主开发 r15902, the fourth cure). A loaded conversation's stamp says from which byte of its file the
+ *  hub's list was read; one this hub started was read from none, so its cards never learned a line and a page read by line met its typed
+ *  messages as strangers. It saw every record from the first on (`recordsFromStart`), so its list begins at byte 0 of its file — said here, once
+ *  that file stands (the first turn's end), by one stat off the loop. `seeded: true` is part of the word, not an ornament: a stamp without it
+ *  says «numbered from where the tail begins», and closes the range's cards for the whole load (src/transcript-service.js rangeRoad); here the numbers are
+ *  the file's own from its start. NEVER for a resume, a fork, an adopted session (`_bornHere` false), a paired machine's, a list whose head was cut */
+const bornHere = (s) => !!s && !s._residentStart && s._bornHere === true && !s.host && s._historyLoaded === true && !!s._normalizer && s._normalizer.recordsFromStart === true && !(s._normalizer._headCut > 0) && !!(s.backendSessionId || s.claudeSessionId) && cardUuidOf(s.backend);
+async function bornStamp(session) {
+  const mm = session._normalizer, id = session.backendSessionId || session.claudeSessionId, fp = require('../session-store.js').knownPathOf(id, session.cwd || '');
+  let st = null;
+  try { st = fp ? await fs.promises.stat(fp) : null; } catch { st = null; }   // not written yet: the next turn's end asks again
+  if (st && bornHere(session) && session._normalizer === mm && (session.backendSessionId || session.claudeSessionId) === id) session._residentStart = { ino: st.ino, dev: st.dev, byte: 0, skipped: 0, runCut: null, held: false, seeded: true };
 }
 
 /** ONE PLACING of a live conversation's cards → { placed, rekeyed, said, lines, rekeys }. NAMED cards (`ids`): one landing. A TURN's END
@@ -677,6 +801,7 @@ async function landing(session, { ids = null, prefix = null, background = false,
  *  stands before the record of a card drawn above it and placed at an earlier landing is behind the walk's start. A page's press asks for
  *  each of them, from the stamp */
 async function place(session, { ids = null, prefix = null, background = false } = {}) {
+  if (bornHere(session)) await bornStamp(session);
   if (ids) return landing(session, { ids, prefix, background });
   const mm = session && session._normalizer;
   const run = { asked: new Set(), more: false, last: (mm && typeof mm._lastPlaced === 'function' && mm._lastPlaced()) || null };
@@ -753,4 +878,4 @@ async function askAtNeed(session, ids, { now = steadyNow, floorMs = AT_NEED_FLOO
   try { return await p; } finally { st.p = null; st.endedAt = now(); }
 }
 
-module.exports = { askAtNeed, AT_NEED_FLOOR_MS, place, placeNamed, turnEnded, startLine, wire, rekeyOn, rekeyMay, asHeld, askOf, kindOf, keyPartOf, blockOf, rekeyCard, owedIds, REKEY_HOLDERS, SESSION_NO_CARD, KEYS_MAX, HEAD };
+module.exports = { askAtNeed, AT_NEED_FLOOR_MS, place, placeNamed, turnEnded, startLine, wire, rekeyOn, rekeyMay, asHeld, takenBack, CUTS_WAIT_MS, askOf, kindOf, keyPartOf, blockOf, rekeyCard, owedIds, REKEY_HOLDERS, SESSION_NO_CARD, KEYS_MAX, HEAD };

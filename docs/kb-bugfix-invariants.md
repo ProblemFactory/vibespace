@@ -1110,6 +1110,7 @@
 - (2026-12-21) A CODEX CONVERSATION FORKED INSIDE A TASK GROUP WAS IN NO GROUP (主开发 r15201): the birth bind waited on the raw fork flag, which a Codex and an ACP fork keep for life. 不变量 = «is this id still its source's» is liveForkPending's answer, never `_forkRequested` ⇒ essay at the end
 - (2026-12-22) TWO INSTALLS OF ONE PLUGIN COULD CUT EACH OTHER'S DOWNLOAD, AND A PROGRAM WAS COPIED OVER THE ONE THAT RAN (B-574d, 主开发 r15537). 不变量 = an install unpacks in a folder of its own, one at a time; all programs ready first, then one rename each (kb-bugfix-invariants)
 - (2026-12-22) A JOB THAT NEVER HEARD A STOP WAS KILLED «BECAUSE IT DID NOT END ON SIGTERM» (主开发 r15427; read from the code, formed by legs): the list was silent at the signal, the clock ran. 不变量 = a clock starts at a signal SENT; one not sent is owed, said, tried again (kb-bugfix-invariants)
+- (2026-12-22) A PAGE READ BY FILE LINE KNEW LESS THAN THE HUB (主开发 r15902; read in the code): a jump showed a waiting call without its question. 不变量 = where the list holds the card, the page brings the held card, never fields laid over the file's ⇒ «KNEW LESS THAN THE HUB»
 - (2026-12-22) A REWIND THE CLI REFUSED WAS DRAWN AS MADE where the newest record is a tool's result (主开发 r15866; read in the code). 不变量 = a record is looked for among the records, never among the cards: a card is a view of some of them (`_tipUuid`) ⇒ «REFUSED WAS DRAWN AS MADE»
 - (2026-12-22) A CARD AND A REWIND CHANGED PLACES IN A REBUILD (主开发 r15689; read in the code). 不变量 = a record that says no time is placed by the act that caused it, never by the record after it (`pressesAmong`, src/rewind-cut.js) ⇒ «CHANGED PLACES IN A REBUILD»
 - (2026-12-22) A MESSAGE DELIVERED INTO A CLAUDE CONVERSATION WORE THE RECORD BEFORE IT (主开发 r15664; read in the code). 不变量 = a card drawn outside any record leaves the record first: key, uuid and line together (`_leaveRecord`) ⇒ «WORE THE RECORD BEFORE IT»
@@ -12587,6 +12588,14 @@ Gate: scripts/test-fork-flag.mjs ③ (the door's refusal and its passes, RED the
 - LIMIT: a tip that is neither (a record of no turn, with another such record behind it) is known only by its card.
 - INVARIANT: a record is looked for among the records, not among the cards: a card is a view of some of them.
 - GATE: test-checkpoints «reload:the-uncut-tip-is-a-tool-results-record» and its neighbours; test-range-identity §22, the kind healresult.
+
+## A PAGE READ BY FILE LINE KNEW LESS THAN THE HUB (主开发 r15902, lane lg-vault-file, 2026-12-22)
+
+- WHAT A PERSON COULD MEET (read in the code while the next part of E8 was planned, shown by a suite over the product's own route, not reported by anyone): after a jump into a conversation (a search hit, a place on the map), a tool call that waited for their answer stood there with no question and no buttons, and one that was denied or allowed did not say so. The page below a jump and the older pages were the same. A message just taken back stood unmarked until the CLI wrote its row, and with the old slab for good where the row lay on another page. In a conversation started in VibeSpace no card ever learned its line, and the page's copy of a typed message came under another id than the list's.
+- WHY: a page by line was converted from the file alone. A question, its answer and a helper's ask are in no transcript; a rewind is a row further down. Only an older page of the newest road put the held ID over the file's card, and nothing else of it.
+- THE CURE: the reply hands out a copy of the card the list holds, with the file's line beside it; a page of the old slab is marked from the file's own rows, wherever they lie; a conversation born here has its stamp; a call's card learns its line while its question waits. ⇒ kb-file-structure «A PAGE BY LINE IS AS THE HUB HOLDS IT».
+- INVARIANT: one card, one truth: where the hub holds the card, every road shows the held one. Before a held card goes out on a road, that road proves whose conversation it is: an id in an ask names a session, it does not prove one. What could not be checked is said to the person on the page, never kept as a field.
+- GATE: scripts/test-page-as-held.mjs; scripts/test-chat-press-lands.mjs §3.
 
 ## A CARD AND A REWIND CHANGED PLACES IN A REBUILD (主开发 r15689, lane lg-vault-file, 2026-12-22)
 

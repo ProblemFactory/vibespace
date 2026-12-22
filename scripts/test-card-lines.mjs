@@ -30,7 +30,7 @@
 //      (r11614, the second follow) two folded sends never re-keyed, both drawn with the switch on; the landing tries the held id first;
 //      an older page's first attach after a re-key; a mark across a replaced session object; a resize of a viewer-only entry (the safe side)
 //   §10 A LONG TURN (主开发 r15264 (2), B-54e3): every card of a turn of 400 learns its line, in portions, one a turn of the loop, bounded a
-//      turn's end, the newest first (r15294: the turn after a hub's start); a card settled below placed ones is reached, the second card of
+//      turn's end, the newest first (r15294: the turn after a hub's start); a card missed above placed ones is reached, the second card of
 //      one record too; one that never landed is asked three times, a typed one 32; the walk's start (PURE)
 //   r10970 B3/B4 inside §1 and §2: one cursor a question (RED: one a file); the owed set taken once after the wait; the re-key removed,
 //      the owed card placed (REDs)
@@ -161,16 +161,18 @@ try {
        && mm.messageIndex.get(to) === typed && !mm.messageIndex.has(typedId),
       `a turn's live cards learn their lines (${J(op[0] && op[0].lines)}); the typed prompt, keyed by its own bytes' hash, takes its record's key (${typedId} → ${to}); X (its record never landed) keeps none${sys ? '' : ' (no card was minted for it)'}; ONE op a landing`,
       { r, op });
-    // r10702 (b): a card whose answer a person still owes is left WHOLE — no line, no re-key — and placed at the first landing after it settles
+    // r10702 (b): a card whose answer a person still owes is left WHOLE — no line, no re-key — and placed at the first landing after it settles;
+    // 主开发 r15902: but a CALL's card, whose id never moves, learns its line while its question waits
+    const typedOf = (h) => h.mm.messages.find((m) => m.role === 'user' && !(m.content || []).some((b) => b && b.type === 'tool_result'));
     const w = live();
-    const wtool = w.mm.messages.find((m) => CL.keyPartOf(m.id) === 't:toolu_c1');
-    wtool.permission = { requestId: 'p1', toolName: 'Bash', input: {}, resolved: false };
+    const wtool = w.mm.messages.find((m) => CL.keyPartOf(m.id) === 't:toolu_c1'), wtyped = typedOf(w), wId = wtyped.id;
+    wtool.permission = { requestId: 'p1', toolName: 'Bash', input: {}, resolved: false }; wtyped.permission = { resolved: false };
     const r1 = await CL.place(sessionOf(w.mm));
-    const held = wtool.srcLine;
-    wtool.permission.resolved = 'allow';
+    const held = wtyped.srcLine, heldId = wtyped.id, callLine = wtool.srcLine, callId = wtool.id;
+    wtyped.permission.resolved = 'allow';
     const r2 = await CL.place(sessionOf(w.mm));
-    ok(!Number.isFinite(held) && r1.placed === 3 && r2.placed === 1 && wtool.srcLine === L(A3) && w.ops.filter((o) => o.op === 'lines').length === 2,
-      `an owed card (an open permission) is left whole while the others are placed (${r1.placed}); once it settles, the next landing places it (line ${wtool.srcLine}) — nothing lost, nothing placed twice`, { r1, r2 });
+    ok(!Number.isFinite(held) && heldId === wId && r1.placed === 3 && r1.rekeyed === 0 && callLine === L(A3) && callId === `${PREFIX}:t:toolu_c1` && r2.placed === 1 && r2.rekeyed === 1 && wtyped.srcLine === L(U1) && w.ops.filter((o) => o.op === 'lines').length === 2,
+      `an owed typed message is left whole while the others are placed (${r1.placed}), the call whose question waits among them (line ${callLine}, its id as it was); once it settles, the next landing places it (line ${wtyped.srcLine}) — nothing lost, nothing placed twice`, { r1, r2 });
     // a paired machine, a moved file, a harness whose cards carry no record uuid: nothing placed, said
     const p = live(), q = live();
     const rp = await CL.place(sessionOf(p.mm, { host: 'machine-b' })), rq = await CL.place(sessionOf(q.mm, { _residentStart: { ino: st.ino + 1, dev: st.dev, byte: 0 } }));
@@ -187,26 +189,31 @@ try {
     const rnr = await NOREKEY.place(sessionOf(nr.mm));
     ok(rnr.rekeyed === 0 && nrTyped.id === nrId && String(nrId).includes(':h:') && nr.mm.messageIndex.get(nrId) === nrTyped,
       `RED (the re-key removed): the typed prompt keeps its hash id (${String(nrId).slice(-14)}) though its record landed`, rnr);
-    // (2) the owed card placed: both owed skips removed — the open permission's card is placed while a person still owes its answer
-    const OP2 = MUT.load('src/server/card-lines.js', anchored(anchored(CLSRC, '    if (!m || owed.has(m.id) || (want && !want.has(m.id))) continue;\n', '    if (!m || (want && !want.has(m.id))) continue;\n', 'the ask\'s owed skip removed'),
-      ' || owedNow.has(card.id) || ', ' || ', 'the landing\'s owed skip removed'), 'owed-placed');
+    // (2) the owed card placed: both owed skips removed — the typed message's card is placed, and its id moves, while a person still owes its answer
+    const OP2 = MUT.load('src/server/card-lines.js', anchored(anchored(CLSRC, '    if (!m || (owed.has(m.id) && !isCall(m)) || (want && !want.has(m.id))) continue;\n', '    if (!m || (want && !want.has(m.id))) continue;\n', 'the ask\'s owed skip removed'),
+      ' || (owedNow.has(card.id) && !isCall(card)) || ', ' || ', 'the landing\'s owed skip removed'), 'owed-placed');
     OP2.wire(SW);
-    const ow = live(), owTool = ow.mm.messages.find((m) => CL.keyPartOf(m.id) === 't:toolu_c1');
-    owTool.permission = { requestId: 'p2', toolName: 'Bash', input: {}, resolved: false };
+    const ow = live(), owTyped = typedOf(ow), owId = owTyped.id;
+    owTyped.permission = { resolved: false };
     const rop = await OP2.place(sessionOf(ow.mm));
-    ok(rop.placed === 4 && owTool.srcLine === L(A3),
-      `RED (the owed skips removed): the card whose answer a person still owes is placed (${rop.placed} placed, its line ${owTool.srcLine})`, rop);
-    // (3) THE OWED SET TAKEN ONCE AFTER THE WAIT (B4): an ask opened while the fold worker walks is left whole; RED (the set taken before
-    // the wait): it is placed
+    ok(rop.placed === 4 && owTyped.srcLine === L(U1) && owTyped.id !== owId,
+      `RED (the owed skips removed): the card whose answer a person still owes is placed (${rop.placed} placed, its line ${owTyped.srcLine}) and its id moved`, rop);
+    // (2b) 主开发 r15902 — RED: the call's exception removed: a call that waits for a person has no line, as before
+    const cw = live(), cwTool = cw.mm.messages.find((m) => CL.keyPartOf(m.id) === 't:toolu_c1');
+    cwTool.permission = { requestId: 'p2', toolName: 'Bash', input: {}, resolved: false };
+    const rcw = await mutant("const isCall = (m) => keyPartOf(m && m.id).startsWith('t:');", 'const isCall = () => false;', 'the call\'s exception removed', 'call-whole').place(sessionOf(cw.mm));
+    ok(rcw.placed === 3 && !Number.isFinite(cwTool.srcLine), `RED (the call's exception removed): the call whose question waits has no line (${rcw.placed} others placed)`, rcw);
+    // (3) THE OWED SET TAKEN ONCE AFTER THE WAIT (B4): an answer that comes to be owed while the fold worker walks is left whole; RED (the set
+    // taken before the wait): it is placed
     const during = async (M) => {
-      const d = live(), dTool = d.mm.messages.find((m) => CL.keyPartOf(m.id) === 't:toolu_c1');
+      const d = live(), dTyped = typedOf(d), id = dTyped.id;
       const was = CX.transcriptFoldsAsync;
-      CX.transcriptFoldsAsync = async (fp2, backend, q2, sent) => { dTool.permission = { requestId: 'p3', toolName: 'Bash', input: {}, resolved: false }; return was(fp2, backend, q2, sent); };
-      try { return { r: await M.place(sessionOf(d.mm)), line: dTool.srcLine }; } finally { CX.transcriptFoldsAsync = was; }
+      CX.transcriptFoldsAsync = async (fp2, backend, q2, sent) => { dTyped.permission = { resolved: false }; return was(fp2, backend, q2, sent); };
+      try { return { r: await M.place(sessionOf(d.mm)), line: dTyped.srcLine, kept: dTyped.id === id }; } finally { CX.transcriptFoldsAsync = was; }
     };
     const dReal = await during(CL), dRed = await during(mutant('  const owedNow = owedIds(mm);', '  const owedNow = owed;', 'the owed set taken before the wait', 'owed-before'));
-    ok(dReal.r.placed === 3 && !Number.isFinite(dReal.line) && dRed.r.placed === 4 && dRed.line === L(A3),
-      `an ask opened while the walk runs is left whole (${dReal.r.placed} placed, the card's line ${dReal.line}); RED (the owed set taken before the wait): it is placed (${dRed.r.placed})`, { dReal, dRed });
+    ok(dReal.r.placed === 3 && !Number.isFinite(dReal.line) && dReal.kept && dRed.r.placed === 4 && dRed.line === L(U1) && !dRed.kept,
+      `a card that comes to be owed while the walk runs is left whole (${dReal.r.placed} placed, its line ${dReal.line}); RED (the owed set taken before the wait): it is placed (${dRed.r.placed})`, { dReal, dRed });
   }
 
   console.log('§3 THE PAGE (src/lib/chat-view.js _onLinesOp / _rekeyCard)');
@@ -309,10 +316,14 @@ try {
     const R = require(path.join(REPO, 'src/routes/sessions.js'));
     R.setup({ activeSessions: new Map(), webuiPids: new Set(), refreshWebuiPids: () => { }, createSessionMessages: (sh) => new SS.SessionMessages(sh, undefined, {}), BUFFERS_DIR: path.join(ROOT, 'buffers'), PERMISSION_MODES: [], hosts: null, serverSetting: () => undefined });
     const paths = R.router.stack.filter((x) => x.route).map((x) => x.route.path);
-    // 主开发 r11411 R2: THE CENSUS NOT LOOSENED — no line of a route file names placeNamed or card-lines, but for the ONE exact line of the at
-    // road's PURE helper (asHeld), allowed by name (a comment line calls nothing); a route line that called the writing functions is caught
-    // (the control: a planted line)
-    const ASHELD_LINE = "      if (older && Array.isArray(older.messages)) { const live = typeof req.query.sid === 'string' && activeSessions && typeof activeSessions.get === 'function' ? activeSessions.get(req.query.sid) : null; if (live && live._normalizer) older = { ...older, messages: require('../server/card-lines.js').asHeld(live._normalizer, older.messages) }; }";
+    // 主开发 r11411 R2: THE CENSUS NOT LOOSENED — no line of a route file names placeNamed or card-lines, but for the ONE exact line that takes the
+    // module for the two helpers that write nothing (r15902: asHeld, takenBack), allowed by name (a comment line calls nothing), and that name
+    // is used for those two alone; a route line that called the writing functions is caught, by either name (the controls: planted lines)
+    const ASHELD_LINE = "    const HELD = require('../server/card-lines.js');";
+    const heldUses = (text) => {   // «<times the bare name stands> <what is taken of it>», comment lines left out
+      const hits = [...text.split('\n').filter((l) => !/^\s*(\/\/|\*|\/\*)/.test(l)).join('\n').matchAll(/\bHELD\b(?:\.(\w+))?/g)].map((x) => x[1] || '');
+      return `${hits.filter((x) => !x).length} ${[...new Set(hits.filter(Boolean))].sort().join(' ')}`;
+    };
     // 主开发 r11659 (E7 step four unit C): THE DOOR's two lines, allowed by name too — its POST path and its one call into card-lines (askAtNeed)
     const DOOR_LINES = ["  router.post('/api/session-card-lines', async (req, res) => {", "    try { r = await require('../server/card-lines.js').askAtNeed(live, b.ids); } catch { r = { lines: {}, said: 'not-read' }; }"];
     const namesCL = (text) => text.split('\n').filter((l) => /placeNamed|card-lines/.test(l) && l !== ASHELD_LINE && !DOOR_LINES.includes(l) && !/^\s*(\/\/|\*|\/\*)/.test(l));   // a comment line calls nothing
@@ -320,8 +331,10 @@ try {
     const RTL = read('src/routes/sessions.js').split('\n'), allowedOnce = RTL.filter((l) => l === ASHELD_LINE).length, doorOnce = DOOR_LINES.map((d) => RTL.filter((l) => l === d).length);
     const cardPaths = R.router.stack.filter((x) => x.route && /card-lines/.test(String(x.route.path))).map((x) => `${Object.keys(x.route.methods || {}).join(',')} ${x.route.path}`);
     const planted = namesCL(`${ASHELD_LINE}\n      const r = await require('../server/card-lines.js').place(live);`).length;
+    const uses = heldUses(read('src/routes/sessions.js')), usesPlanted = heldUses(`${read('src/routes/sessions.js')}\n      await HELD.place(live);`);
+    ok(uses === '1 asHeld takenBack' && usesPlanted === '1 asHeld place takenBack', `the module's name in that router stands once, for its two helpers that write nothing (${uses}); the control: a planted HELD.place is seen (${usesPlanted})`, { uses, usesPlanted });
     ok(paths.length > 5 && J(cardPaths) === J(['post /api/session-card-lines']) && callers.length === 0 && allowedOnce === 1 && J(doorOnce) === '[1,1]' && planted === 1 && !read('server.js').includes('placeNamed'),
-      `the at-need placing is mounted ONCE, as a write: the sessions router's ${paths.length} routes name one card-lines door, ${J(cardPaths)} (E7 step four unit C, section 9); no other route line and not server.js call it (${J(callers)}); the lines allowed by name — the at road's PURE asHeld (section 8) and the door's two — each stand once (${allowedOnce}, ${J(doorOnce)}); the control: a planted route line calling place is caught (${planted})`, { callers, cardPaths });
+      `the at-need placing is mounted ONCE, as a write: the sessions router's ${paths.length} routes name one card-lines door, ${J(cardPaths)} (E7 step four unit C, section 9); no other route line and not server.js call it (${J(callers)}); the lines allowed by name — the gap route's helpers (section 8) and the door's two — each stand once (${allowedOnce}, ${J(doorOnce)}); the control: a planted route line calling place is caught (${planted})`, { callers, cardPaths });
   }
 
   console.log('§7 THE RE-KEY\'s CENSUS (主开发 r10970 B1: an id moves, so every holder is counted)');
@@ -726,7 +739,7 @@ try {
          && trHash.length === 2 && SEEN(oldSeenRed, V1, trHash[0]) === 2 && SEEN(oldSeenRed, V2, trHash[1]) === 2
          && new Set(seen).size === seen.length && SEEN(seen, V1, c1.id) === 1 && SEEN(seen, V2, c2.id) === 1 && seen.includes(c1.id) && seen.includes(c2.id) && OLDER8.every((r) => seen.includes(`${P8}:u:${r.uuid}`))
          && seenRed.includes(`${P8}:u:${V1}`) && !seenRed.includes(c1.id) && !hubIds.includes(`${P8}:u:${V1}`)
-         && RT.includes('older = { ...older, messages: require(\'../server/card-lines.js\').asHeld(live._normalizer, older.messages) };'),
+         && RT.includes('return s && s._normalizer ? HELD.asHeld(s._normalizer, cards) : cards;') && RT.includes('...(back ? { messages: asHeld(back.cards),'),
         `two pages on one conversation, an older one holding it: by index the older page sees ${oldSeen.size} cards, each once, under the conversation's ids; by range the page with the word sees ${seen.length} (its window from the second turn, ${pg.gap.length} drawn above it), each once — the first typed message under the id the conversation holds (the route names it so: asHeld); RED (the wait left out): the older page holds each typed message under both ids; RED (the answer as drawn): it is drawn as ${String(seenRed.find((id) => id.endsWith(V1)) || '').slice(-14)}, an id no card of the conversation holds`, { seen, seenRed });
 
       // (d) THE ORDER (r11222 (1)): a reply composed BEFORE a re-key and read AFTER that re-key's `lines` op, and the other way round — the
@@ -952,7 +965,7 @@ try {
       // (h2) 主开发 r11614 T1: R4's LAW IN EVERY ORDER — the switch ON and a turn's end over two queued sends the CLI folded into ONE record
       // (both cards wear its uuid; the real normalizer, the real placing over the written transcript): the hub re-keys NEITHER (both keep
       // their hash ids and no line); a page whose window's edge falls between them (it starts at the second) reads the first by range — the
-      // record's card answered under the first's held id (asHeld) and DRAWN. RED (the folded sends re-keyed: the older, asked first, moves to the
+      // record's card answered as the two cards that wear it (asHeld), the first DRAWN. RED (the folded sends re-keyed: the older, asked first, moves to the
       // record's id, the newer is refused and keeps its hash id): the window's card wears the record's uuid, so the range card, answered under
       // the record's id, is dropped beside it — the first send lost
       const FOLD_LINE = "    if (a && a.rekey && (worn.get(m.uuid) || 0) > 1) continue;   // T1: a folded send is never re-keyed (another hash card wears its record)\n";
@@ -1218,23 +1231,27 @@ try {
     };
     const ur = await unread(CL), urRed = await unread(copy10([["    if (!run.more || r.said === 'not-read' || r.said === 'file-moved') break;", '    if (!run.more) break;', 'the portion\'s word unread']], 'word-unread'));
     ok(ur.walks === 2 && ur.placed === 256 && urRed.walks === 4, `the second walk not read: no third is sent (${ur.walks} walks, ${ur.placed} placed); RED (its word unread): ${urRed.walks}`, { ur, urRed });
-    // (c) a card owed while the ones after it are placed; settled, the next turn's end reaches it. RED (past the highest line known): never
+    // (c) a card whose record the first walk did not find (not written yet) while the ones after it are placed: the next turn's end reaches it. RED
+    // (past the highest line known): never. (主开发 r15902: a call that waits for a person is no such card any more: it learns its line)
+    const missedOnce = async (key, fn) => {
+      const was = CX.transcriptFoldsAsync;
+      CX.transcriptFoldsAsync = async (...x) => { const r = await was(...x), i = x[2].keys.findIndex((k) => k.v === key), lines = { ...r.lines }; delete lines[i]; return { ...r, lines }; };
+      try { await fn(); } finally { CX.transcriptFoldsAsync = was; }
+    };
     const settled = async (M) => {
       const h = hub10(), [a, b, c] = [0, 1, 2].map((i) => h.tool(i));
-      b.permission = { requestId: 'p10', toolName: 'Bash', input: {}, resolved: false };
-      const walks = await walks10(async () => { await M.place(h.session); b.permission.resolved = 'allow'; await M.place(h.session); });
+      const walks = await walks10(async () => { await missedOnce('toolu_e1', () => M.place(h.session)); await M.place(h.session); });
       return { a: a.srcLine, b: Number.isFinite(b.srcLine) ? b.srcLine : null, c: c.srcLine, from: walks[1] && walks[1].from };
     };
     const HIGH = copy10([HIGHEST], 'highest-line'), se = await settled(CL), seRed = await settled(HIGH);
     ok(J(se) === J({ a: line10(0), b: line10(1), c: line10(2), from: line10(0) }) && J(seRed) === J({ a: line10(0), b: null, c: line10(2), from: line10(3) }),
-      `a card a person still owed, the cards after it placed: once settled the next turn's end walks from line ${se.from} and places it (line ${se.b}); RED (past the highest line known): from line ${seRed.from}, never placed`, { se, seRed });
+      `a card the first walk did not find, the cards after it placed: the next turn's end walks from line ${se.from} and places it (line ${se.b}); RED (past the highest line known): from line ${seRed.from}, never placed`, { se, seRed });
     // (c2) 主开发 r15294 (1) (b): two cards of ONE record, the first placed and the second asked later: its walk begins AT that record's line.
     // RED (one past it): never found
     const pairOf = async (M) => {
       const h = hub10(); h.tool(0); h.mm.processLive({ type: 'assistant', uuid: PH, message: PAIR });
       const [x, y] = ['toolu_p1', 'toolu_p2'].map((k) => h.mm.messages.findLast((m) => CL.keyPartOf(m.id) === `t:${k}`));
-      y.permission = { requestId: 'p11', toolName: 'Bash', input: {}, resolved: false };
-      const walks = await walks10(async () => { await M.place(h.session); y.permission.resolved = 'allow'; await M.place(h.session); });
+      const walks = await walks10(async () => { await missedOnce('toolu_p2', () => M.place(h.session)); await M.place(h.session); });
       return { x: x.srcLine, y: Number.isFinite(y.srcLine) ? y.srcLine : null, from: walks[1] && walks[1].from };
     };
     const pr = await pairOf(CL), prRed = await pairOf(copy10([['  return at;\n}\n\n/** ONE LANDING', '  return at === null ? null : at + 1;\n}\n\n/** ONE LANDING', 'one past the line above']], 'one-past'));

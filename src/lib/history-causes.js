@@ -129,3 +129,10 @@ export function rangeNoteWords(cards) {
   if (cards === 'lane') return t('Earlier messages could not be read as a whole just now, so this page is drawn by itself: a tool call whose result is on a later page may show as still running.');
   return null;
 }
+
+/** 主开发 r15902: a page drawn by itself wears what the file's own rows took back (src/server/card-lines.js takenBack). Where the hub could not
+ *  read those rows, or not in time, the answer says `takenBack: 'unread'` — and the PERSON reads it on that page, never a mark left out in
+ *  silence. → the words, or null (the page was checked, or needs no check) */
+export function notCheckedWords(takenBack) {
+  return takenBack ? t('This page could not be checked for messages taken back later: some shown here may have been taken back without a mark.') : null;
+}

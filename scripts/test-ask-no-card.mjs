@@ -653,7 +653,7 @@ try {
   /** [the scene, what the copy lost, the edits, the facts that must read otherwise there] */
   const REDS = [
     ['one', 'the held questions out of the waiting list (the road before this unit)', { [MANAGER]: [['return pendingAsksOf(cards, { held, indexOf:', 'return pendingAsksOf(cards, { indexOf:']] }, ['listed', 'told', 'asking', 'item']],
-    ['one', 'the signature blind to the place (the page is never told where the question stands now)', { [HELPER]: [["${a.msgId == null ? ':no card:' + (a.toolUseId || '') : ''}`", '`']] }, ['toldAgain']],
+    ['one', 'the signature blind to the place (the page is never told where the question stands now)', { [HELPER]: [["${a.msgId == null ? ':no card:' + (a.toolUseId || '') : ''}$", '$']] }, ['toldAgain']],
     ['one', 'the held one kept after its adoption', { [MANAGER]: [['if (rest.length) held.set(key, rest); else held.delete(key);', '']] }, ['listedOnCard']],
     ['two', 'an answer to a held question tells nobody', { [MANAGER]: [['a.resolved = next.state; if (emit) this._syncPendingAsks();', 'a.resolved = next.state;']] }, ['gone']],
     ['three', 'the answer\'s end not kept at the press', { [DOOR]: [['  keepAnswered(target.session, data.requestId, state, !!shaped.data.approved);', '  void keepAnswered;']] }, ['second', 'frames']],

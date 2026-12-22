@@ -1,6 +1,6 @@
 import { t } from './i18n.js';
 import { metric } from './telemetry-client.js';
-import { slabFailedWords, slabCardsToDraw, slabCardsToReplace, cardMark, holdNames, rangeNoteWords, probeFailedWords } from './history-causes.js';   // E1 (主开发 r7081 (b)): a cause is a code word with its own sentence
+import { slabFailedWords, slabCardsToDraw, slabCardsToReplace, cardMark, holdNames, rangeNoteWords, notCheckedWords, probeFailedWords } from './history-causes.js';   // E1 (主开发 r7081 (b)): a cause is a code word with its own sentence
 import { anchorOf, anchorable, backRoad, rowCode } from '../history-at.js';   // PURE (E7 step one, 主开发 r9141): the window's anchor — its first card that carries an id
 import { askState, isWaiting } from '../helper-ask.js';   // PURE (lane S1): is a question on a card still waiting for the person (_keepOpenAsk)
 import { cardElOf } from './chat-search.js';   // E5 (主开发 r9267 (9)): a search hit's landing compares the card's id — the one compare
@@ -121,6 +121,7 @@ export function installChatSeek(ChatView) {
       if (!msgs.length && this._atRoadEnded && data && data.gap === null) { this._gapDownIdleUntil = Infinity; this._trace?.('gapDown:ended', {}); this._atEndedRow(); return; }   // 主开发 r10462 (1)
       if (!msgs.length) { this._gapDownIdleUntil = Date.now() + 3000; this._trace?.('gapDown:end', { cursor: this._gapCursorDown }); return; } // reached file end (for now)
       const appended = [];
+      this._sayNotChecked?.(data, null);   // before this page's first card
       for (const msg of msgs) {
         const el = this._renderGapMsg(msg);
         if (el) { this._messageList.appendChild(el); appended.push(el); } // below viewport — no compensation
@@ -663,6 +664,7 @@ export function installChatSeek(ChatView) {
           const inner = document.createElement('div'); inner.className = 'chat-system'; inner.textContent = words; note.appendChild(inner);
           this._messageList.insertBefore(note, insRef);
         }
+        this._sayNotChecked?.(data, insRef);   // 主开发 r15902: at this page's own edge, where a reader going up meets it first
       });
       // Next (older) slab inserts above the one we just added
       if (firstInserted) markerEl._gapAnchor = firstInserted;
@@ -947,6 +949,18 @@ export function installChatSeek(ChatView) {
     this._renderers.addOpenInEditorBtn(el);
     return el;
   },
+
+    /** 主开发 r15902: THE PAGE COULD NOT BE CHECKED FOR MESSAGES TAKEN BACK LATER (the hub's word `takenBack`, src/routes/sessions.js) — a person reads it on
+     *  that page, on each of the three roads that draw one by file line. It goes with the page's cards (.chat-gap-msg). → the row, or null */
+    _sayNotChecked(data, before) {
+      const words = notCheckedWords(data && data.takenBack);
+      if (!words) return null;
+      const row = document.createElement('div'), inner = document.createElement('div');
+      row.className = 'chat-msg chat-msg-system chat-gap-msg chat-range-note'; row.dataset.rangeNote = 'taken-back';
+      inner.className = 'chat-system'; inner.textContent = words; row.appendChild(inner);
+      this._messageList.insertBefore(row, before);
+      return row;
+    },
 
     _reportVisibleTsRange() {
     if (!this._gapMinimapActive) return;
@@ -1275,6 +1289,8 @@ export function installChatSeek(ChatView) {
     this._setPinned(false, 'teleport');        // a chosen destination (search / minimap time) — ↓ is "return to latest"
     this._scrollBtn.classList.remove('hidden'); // "return to latest" affordance
     const target = this._gapElForLine(line) || firstInserted;
+    const said = this._sayNotChecked?.(data, target);   // 主开发 r15902: right above the card the person lands on — a jump's page begins hundreds of lines higher
+    if (said && target === firstInserted) marker._gapAnchor = said;   // it stays this page's: the older pages go above it
     // Scroll to the target SYNCHRONOUSLY (before the browser paints) so the jump
     // doesn't flash the top of the slab then visibly scroll down. Heights are
     // stable (content-visibility forced off above), so this lands correctly.

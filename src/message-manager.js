@@ -713,7 +713,14 @@ class MessageManager extends MessageWindow {
     if ((!ids || !ids.size) && !held.length) return [];
     const cards = [];
     for (const id of ids || []) { const m = this.messageIndex.get(id); if (m) cards.push(m); }
-    return pendingAsksOf(cards, { held, indexOf: (m) => { const i = this.messages.indexOf(m); return i >= 0 ? this.posOf(i) : i; } });   // E8 cut (i): msgIndex a position
+    return pendingAsksOf(cards, { held, indexOf: (m) => { const i = this.messages.indexOf(m); return i >= 0 ? this.posOf(i) : i; }, nearOf: (m) => this._lineAbove(m) });   // E8 cut (i): msgIndex a position
+  }
+
+  /** the nearest file line a card above this one holds (主开发 r15902: a waiting row's `near`) — never a person's message, drawn when it was sent
+   *  and not where its record lies → the line | null */
+  _lineAbove(m) {
+    for (let i = this.messages.indexOf(m) - 1; i >= 0; i--) { const c = this.messages[i]; if (c && c.role !== 'user' && Number.isFinite(c.srcLine)) return c.srcLine; }
+    return null;
   }
 
   /** How many times the pending set changed (the server's inbox observer compares it). */

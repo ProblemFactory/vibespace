@@ -200,6 +200,15 @@ function setup(ctx) {
       return res.json({ fullTurns: turns, firstTs, lastTs, ...(turns.unjudged ? { unjudged: turns.unjudged } : {}), ...gap });   // E3 (r7106 (C)): a line no road could judge, said by its code word
     }
 
+    // EVERY PAGE READ BY FILE LINE IS AS THE HUB HOLDS IT (主开发 r11222, whole since r15902): both answers below pass each card through these two.
+    // `asHeld`, INSIDE the reply's own expression, nothing awaited after it: where the list holds the card, a copy of THE HELD CARD goes out — and
+    // ONLY for the session of THIS conversation, judged again at the reply by the seam's own decision (seamOf): the ask's `sid` may name any
+    // session, and a fork holds the same records, so its open question would be shown here. `checked`: a page of the old slab wears what
+    // the file's own rows took back; `takenBack: 'unread'` = not known in time, said on the page in words
+    const HELD = require('../server/card-lines.js');
+    const asHeld = (cards) => { const now = seamOf(), s = now.by === 'live' ? activeSessions.get(req.query.sid) : null; return s && s._normalizer ? HELD.asHeld(s._normalizer, cards) : cards; };
+    const checked = async (page) => (page.cards === 'range' || ref.host ? { cards: page.messages, said: null } : HELD.takenBack({ fp, backend: ref.backend, from: page.fromLine, to: page.toLine, cards: page.messages }));
+
     // E7 (r9141): THE OLDER PAGE BY ID, THEN BY LINE — E4's range cards, the anchor's line included; an id the hub cannot place and a
     // range not ready inside the resident are said by name (the page takes the road that can read, or says why: r9361)
     if (at && !atWhy && olderAsk) {
@@ -207,10 +216,8 @@ function setup(ctx) {
       try { older = await transcripts.olderAt(ref, fp, gap, { before: typeof req.query.before === 'string' ? req.query.before : null, endLine: parseInt(req.query.endLine), count: parseInt(req.query.count) || 2000, prefix: seam.prefix, seeded: !!(seam.stamp && seam.stamp.seeded), keptFrom: (seam.stamp && seam.stamp.kept) || null, cutKey: gap.ceiling === 'stamp' ? ((seam.stamp && seam.stamp.runCut) || null) : (gap.runCut || null) }); }
       catch (e) { if (e && e.code === 'transcript_reader_restarting') return readerRefused(e); const code = causeOf(e); if (code) return res.status(503).json({ error: code, code });
         console.warn(`[transcript] an older page by id could not be read: ${(e && (e.code || e.message)) || e}`); return res.status(503).json({ error: 'transcript-unreadable', code: 'transcript-unreadable' }); }   // r9361: the road ends in a NAMED refusal, never a request left unanswered
-      // 主开发 r11222: ONE ID A CARD, THE RESIDENT's — a range card of a typed message the live conversation still holds under its hash key
-      // is answered under that held id (src/server/card-lines.js asHeld), until its re-key moves it on every page
-      if (older && Array.isArray(older.messages)) { const live = typeof req.query.sid === 'string' && activeSessions && typeof activeSessions.get === 'function' ? activeSessions.get(req.query.sid) : null; if (live && live._normalizer) older = { ...older, messages: require('../server/card-lines.js').asHeld(live._normalizer, older.messages) }; }
-      return res.json({ ...older, at: true, tailStartLine: gap.tailStartLine, totalLines: gap.totalLines, ...(gap.ceiling ? { ceiling: gap.ceiling } : {}), ...(gap.file ? { file: gap.file } : {}) });
+      const back = older && Array.isArray(older.messages) ? await checked(older) : null;
+      return res.json({ ...older, ...(back ? { messages: asHeld(back.cards), ...(back.said ? { takenBack: back.said } : {}) } : {}), at: true, tailStartLine: gap.tailStartLine, totalLines: gap.totalLines, ...(gap.ceiling ? { ceiling: gap.ceiling } : {}), ...(gap.file ? { file: gap.file } : {}) });
     }
     const count = Math.min(parseInt(req.query.count) || 2000, 8000);
     const endLine = parseInt(req.query.endLine);
@@ -234,14 +241,15 @@ function setup(ctx) {
     const cutKey = toLine !== gap.tailStartLine ? null : gap.ceiling === 'stamp' ? ((seam.stamp && seam.stamp.runCut) || null) : (gap.runCut || null);   // r8097: an unstamped ceiling's exit (or held call) names its key too
     // E4 stage 1 (主开发 r8154): behind history.rangeCards (OFF by default in the release .436, 主开发 r9345 — a person turns it on) the lines are THE RANGE's CARDS, as the whole conversion draws
     // them; OFF — or a paired machine's file, another harness, a pass later than its wait — E1's slab BY NAME, as it stood. ON, the
-    // answer says which (`cards`: 'range', or the slab's reason); OFF it is E1's answer byte for byte
+    // answer says which (`cards`: 'range', or the slab's reason); OFF it names none
     const rangeOn = createTranscriptService.rangeCardsOn(serverSetting);
     // E4 line 8 (主开发 r9600): NO MIXING — a resident not seeded at its stamp takes E1's slab for EVERY older page of its load (the range's
     // seeded cards never stand beside an unseeded resident); the answer says why (`cards: 'unseeded'`); its next, seeded load takes the range
     const road = createTranscriptService.rangeRoad({ rangeOn, stamp: seam.stamp, ceilLine: gap.tailStartLine });   // line 8: ONE decision (r9835 (g))
     try { slab = await transcripts.gapSlabAt(ref, fp, fromLine, toLine, { prefix: seam.prefix, snapEnd: Number.isFinite(startLine), follows: req.query.follows === '1', totalLines: gap.totalLines, parts: gap.parts || null, cutKey, results: true, ...road.opts }); }
     catch (e) { if (e && e.code === 'transcript_reader_restarting') return readerRefused(e); const code = causeOf(e); if (code) return res.status(503).json({ error: code, code }); throw e; }
-    res.json({ messages: slab.messages, fromLine: slab.fromLine, toLine: slab.toLine, tailStartLine: gap.tailStartLine, totalLines: gap.totalLines, ...(gap.file ? { file: gap.file } : {}), ...(gap.ceiling ? { ceiling: gap.ceiling } : {}), ...(slab.runCut ? { runCut: slab.runCut } : {}), ...(slab.cards ? { cards: slab.cards } : road.cards ? { cards: road.cards } : {}) });
+    const back = await checked(slab);
+    res.json({ messages: asHeld(back.cards), ...(back.said ? { takenBack: back.said } : {}), fromLine: slab.fromLine, toLine: slab.toLine, tailStartLine: gap.tailStartLine, totalLines: gap.totalLines, ...(gap.file ? { file: gap.file } : {}), ...(gap.ceiling ? { ceiling: gap.ceiling } : {}), ...(slab.runCut ? { runCut: slab.runCut } : {}), ...(slab.cards ? { cards: slab.cards } : road.cards ? { cards: road.cards } : {}) });
   });
 
   // The SUB-AGENT ROSTER of a conversation (B-7473) — the click-through

@@ -9,6 +9,7 @@
 //      a jump that failed moves nothing; of two presses the newest lands, and any newer act of the reader's overtakes the map asked again
 //      (the view's REAL _initGapMinimap), over the map that stands; a Retry makes the whole press again and is never silent
 //   §3 A JUMP BY FILE LINE looks for its target before it empties the pane (_seekTeleport, jumpToFileMatch); a page not shown leaves no card
+//      A page the hub could not check for messages taken back says so in words, on each road that draws one (_sayNotChecked)
 //   §4 SO DOES A JUMP BY INDEX, and the way back to the newest (chat-view jumpToIndex / jumpToBottom); the strip's drag (chat-minimap
 //      _setupDrag) never asks past the last message
 //   §5 EVERY CARD DRAWN BY A FILE LINE carries the id by which an edit finds it (_renderGapMsg → _editGapCard); a card whose question is
@@ -27,6 +28,7 @@ const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const { ok, report } = checker();
 const leg = async (name, fn) => { try { await fn(); } catch (e) { ok(false, `${name}: the leg threw`, String((e && e.stack) || e).split('\n').slice(0, 4).join(' | ')); } };   // a leg's own throw is that leg's red; every later leg still runs
 const read = (rel) => fs.readFileSync(path.join(REPO, rel), 'utf8');
+const J = (x) => JSON.stringify(x);
 if (typeof globalThis.requestAnimationFrame !== 'function') globalThis.requestAnimationFrame = (f) => setTimeout(f, 0);   // a search jump waits two frames before it looks for its card
 const VIEW_JS = 'src/lib/chat-view.js', SEEK_JS = 'src/lib/chat-view-seek.js', MAP_JS = 'src/lib/chat-minimap.js';
 const { ChatView } = await import(pathToFileURL(path.join(REPO, VIEW_JS)).href);
@@ -43,16 +45,21 @@ class Card {
   replaceWith(el) { const l = this.list; l.cards = l.cards.map((x) => (x === this ? el : x)); el.list = l; el.isConnected = true; this.list = null; this.isConnected = false; }
   querySelectorAll(sel) { return sel === '.chat-permission-inline' ? this.slots || [] : []; }   // `slots`: the questions drawn on it (§5)
   getBoundingClientRect() { return { top: 0, bottom: 20, height: 20 }; }
+  get parentNode() { return this.list; }
+  set className(v) { if (/(^| )chat-gap-msg( |$)/.test(v)) this.gap = true; }   // a row the page builds itself (_sayNotChecked)
+  appendChild(el) { this.words = el.textContent; return el; }
   scrollIntoView() { if (this.list) this.list.near = this; }
 }
 class List {
   constructor(cards) { this.cards = []; this.wiped = 0; this.near = null; this.scrollTop = 40; this.scrollHeight = 900; this.clientHeight = 300; for (const c of cards) this.appendChild(c); this.wiped = 0; }
   appendChild(el) { this.cards = this.cards.filter((x) => x !== el); el.list = this; el.isConnected = true; this.cards.push(el); return el; }
+  insertBefore(el, ref) { if (!ref) return this.appendChild(el); const k = this.cards.indexOf(ref); if (k < 0) throw new Error('put before a row the list does not hold'); el.list = this; el.isConnected = true; this.cards.splice(k, 0, el); return el; }
   get lastElementChild() { return this.cards[this.cards.length - 1] || null; }
   getBoundingClientRect() { return { top: 0, bottom: 300, height: 300 }; }
   querySelectorAll(sel) {
     if (sel === '.chat-gap-msg[data-line]') return this.cards.filter((c) => c.gap && c.dataset.line != null);
-    if (sel === '.chat-gap-msg') return this.cards.filter((c) => c.gap);
+    if (sel === '.chat-gap-msg' || sel === ':scope > .chat-gap-msg') return this.cards.filter((c) => c.gap);
+    if (sel === '.chat-gap-msg[data-gap-id]') return this.cards.filter((c) => c.gap && c.dataset.gapId != null);
     if (sel === '.chat-msg:not(.chat-gap-msg)') return this.cards.filter((c) => !c.gap);
     if (sel === '[data-msg-id], [data-card-id]') return this.cards.filter((c) => c.dataset.msgId != null || c.dataset.cardId != null);
     if (sel === '.chat-msg' || sel === '.chat-msg, .chat-msg-system') return [...this.cards];
@@ -316,6 +323,30 @@ await leg('§3 cards that add themselves to the list', async () => {
   const g = await quiet(ChatView), R = await seekWithout('selfadded', [['while (this._messageList.lastElementChild && this._messageList.lastElementChild !== tail) this._messageList.lastElementChild.remove();', '']]), r = await quiet(R), whole = await teleport(ChatView, pageOf(4020, 4620), selfAdding(null)), lines = whole.list.cards.map((c) => c.dataset.line);
   ok(g.ids === 's:u:7 s:u:8 s:u:9' && g.tele === false && r.ids.split(' ').length === 3 + 5, 'a page whose draw fails half-way: every card it had put into the pane is taken out again; RED (left in): five of them stand under the newest message', { g, r: r.ids });
   ok(lines.length === 150 && new Set(lines).size === 150 && lines.every((n, i) => i === 0 || n > lines[i - 1]), 'a page that is shown holds each of its cards once, in the file\'s order', { n: lines.length, first: lines.slice(0, 4) });
+});
+await leg('§3 a page the hub could not check for messages taken back later', async () => {
+  // 主开发 r15902 (2): the hub's word `takenBack` on a page ends as words a person reads ON THAT PAGE, on each road that draws one by file line
+  const unread = (p) => ({ ...p, data: { ...p.data, takenBack: 'unread' } });
+  const walk = async (Of, { say = true, from = 4020 } = {}) => {
+    const doc = globalThis.document; globalThis.document = { createElement: () => new Card() };
+    try {
+      const page = (a, b) => (say ? unread(pageOf(a, b)) : pageOf(a, b));
+      const x = await teleport(Of, (url) => (/[?&]endLine=/.test(url) ? page(from - 600, from) : /[?&]startLine=4920|[?&]startLine=4620/.test(url) ? page(from + 600, from + 1200) : page(from, from + 600)),
+        { _withViewportAnchor(fn) { fn(); return true; }, _gapReaderCard: () => null, _reserveFreshHeights() { }, _applyWheelCarry() { }, _finishSeek() { } });
+      await x.v._loadLaterGap();
+      await x.v._loadEarlierGap(x.v._seekSentinel, null, { auto: false });
+      const c = x.list.cards;
+      return { n: c.length, landed: x.r && x.r.dataset.line, words: [...new Set(c.filter((y) => y.dataset.rangeNote === 'taken-back').map((y) => y.words))], at: c.flatMap((y, i) => (y.dataset.rangeNote === 'taken-back' ? [`${c[i - 1] ? c[i - 1].dataset.line ?? 'a row' : 'none'}|${c[i + 1] ? c[i + 1].dataset.line ?? 'a row' : 'none'}`] : [])), said: x.seen.said };
+    } finally { globalThis.document = doc; }
+  };
+  const g = await walk(ChatView), quiet = await walk(ChatView, { say: false }), top = await walk(ChatView, { from: 4320 });
+  ok(g.landed === 4320 && J(g.at) === J(['4016|4020', '4316|4320', '4616|4620']) && g.words.length === 1 && /^This page could not be checked for messages taken back later/.test(g.words[0]),
+    'a jump\'s page, its older page and its newer page, none of them checked: a sentence stands on each — at the older page\'s edge, right above the card landed on, before the newer page\'s first card', g);
+  ok(quiet.at.length === 0 && quiet.n === 450 && g.n === 453, 'pages that were checked say nothing', { quiet: [quiet.n, quiet.at], g: g.n });
+  ok(J(top.at) === J(['4316|a row', 'a row|4320', '4916|4920']), 'the landing on its page\'s first card: the sentence stays that page\'s, the older page goes above it', top);
+  const CALLS = { older: ['this._sayNotChecked?.(data, insRef);', ''], jump: ['const said = this._sayNotChecked?.(data, target);', 'const said = null;'], newer: ['this._sayNotChecked?.(data, null);', ''] }, out = {};
+  for (const [road, edit] of Object.entries(CALLS)) out[road] = (await walk(await seekWithout(`unsaid-${road}`, [edit]))).at;
+  ok(J(out) === J({ older: ['4316|4320', '4616|4620'], jump: ['4016|4020', '4616|4620'], newer: ['4016|4020', '4316|4320'] }), 'REDS (the word not said on one road): that road\'s page is silent, the two others speak', out);
 });
 await leg('§3 a search hit that names no card', async () => {
   const hit = async (Of) => { const x = viewOf(Of), r = await x.v.jumpToFileMatch({ line: 4320, ts: T0 - 5000000 }); clearTimeout(x.v._jumpGuardTimer); return { r: r && r.dataset.msgId, landed: x.seen.landed.map((c) => c.dataset.msgId) }; };

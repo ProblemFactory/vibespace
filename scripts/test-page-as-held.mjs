@@ -10,13 +10,16 @@
 //   §4 A CONVERSATION BORN HERE: its typed messages under the list's own ids; its cards learn their lines from the first turn's end on, and
 //      its pages keep the range's cards (the trap: a stamp that does not say «seeded» closes them for the whole load)
 //   §5 THE WAITING ROW says where its card lies: the line of its call, or the nearest one before it; one op when it learns it
-import './scratch.mjs';   // FIRST (§113): the re-home before any of the tree's modules
+//   §6 A PAGE THAT COULD NOT BE CHECKED (the look failed, was late, or met a line no road can judge) says so by its word, in three languages
+// REDS: each cure taken out of a copy by a string-exact edit and asked over the same route (`copyOf`), beside the legs it holds up.
+import { anchored } from './scratch.mjs';   // FIRST (§113): the re-home before any of the tree's modules
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { createRequire } from 'node:module';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { checker } from './lib/check.mjs';
+import { mutantCopies } from './mutant-copy.mjs';
 
 const require = createRequire(import.meta.url);
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -36,13 +39,31 @@ const LIVE = new Map();
 let rangeOn = true;
 const setting = (k) => (k === 'history.rangeCards' ? rangeOn : undefined);
 CL.wire({ serverSetting: setting });
-RT.setup({ activeSessions: LIVE, webuiPids: new Set(), refreshWebuiPids: () => { }, createSessionMessages: (x) => new SS.SessionMessages(x, undefined, {}), BUFFERS_DIR: path.join(HOME, 'buffers'), PERMISSION_MODES: [], hosts: null, serverSetting: setting });
-const handle = RT.router.stack.filter((x) => x.route && x.route.path === '/api/session-history-gap' && x.route.methods.get).pop().route.stack[0].handle;
-const ask = async (w, query, { on = true, sid = w.sid } = {}) => {
+const doorOf = (R) => {
+  R.setup({ activeSessions: LIVE, webuiPids: new Set(), refreshWebuiPids: () => { }, createSessionMessages: (x) => new SS.SessionMessages(x, undefined, {}), BUFFERS_DIR: path.join(HOME, 'buffers'), PERMISSION_MODES: [], hosts: null, serverSetting: setting });
+  return R.router.stack.filter((x) => x.route && x.route.path === '/api/session-history-gap' && x.route.methods.get).pop().route.stack[0].handle;
+};
+const handle = doorOf(RT);
+const MUT = mutantCopies('page-as-held', REPO);
+/** THE SAME DOOR WITH A CURE TAKEN OUT: `route` / `lines` = the edits of the route's copy and of card-lines' copy → { door, lines } */
+const copyOf = (tag, { route = [], lines = [] }) => {
+  let rs = read('src/routes/sessions.js'), at = null;
+  for (const [from, to] of route) rs = anchored(rs, from, to, `${tag}: the route`);
+  if (lines.length) {
+    let cs = read('src/server/card-lines.js');
+    for (const [from, to] of lines) cs = anchored(cs, from, to, `${tag}: card-lines`);
+    at = MUT.write('src/server/card-lines.js', cs, tag, { esm: false });
+    rs = anchored(rs, "const HELD = require('../server/card-lines.js');", `const HELD = require(${J(at)});`, `${tag}: the route's module`);
+  }
+  const M = at ? require(at) : CL;
+  if (at) M.wire({ serverSetting: setting });
+  return { door: doorOf(MUT.load('src/routes/sessions.js', rs, tag)), lines: M };
+};
+const ask = async (w, query, { on = true, sid = w.sid, door = handle } = {}) => {
   const was = rangeOn; rangeOn = on;
   let status = 200, body = null;
   const res = { status(n) { status = n; return res; }, json(x) { body = JSON.parse(J(x)); return res; }, set() { return res; }, setHeader() { }, on() { }, end() { } };   // what leaves the hub is its JSON, taken as it is said
-  try { await handle({ query: { backend: 'claude', backendSessionId: w.conv, cwd: CWD, sid, ...query }, headers: {}, on() { } }, res); } finally { rangeOn = was; }
+  try { await door({ query: { backend: 'claude', backendSessionId: w.conv, cwd: CWD, sid, ...query }, headers: {}, on() { } }, res); } finally { rangeOn = was; }
   return { status, ...(body || {}) };
 };
 /** the five cells of a kind: road → its answer for the lines [from, to) */
@@ -136,6 +157,14 @@ try {
     ok(vals.every((x) => x.n > 0), 'a premise: each road answers the first conversation\'s cards', out);
     ok(F.mm.pendingAsks().length === 1 && vals.every((x) => x.ids === 0 && x.asks === 0),
       `an ask that names ANOTHER conversation's session is given nothing of it on any road: no card under its ids, no question (${vals.map((x) => x.ids + x.asks).join(' ')})`, out);
+    // RED: the two belts out — the route takes whatever session the ask's id names, and the module any page's cards whatever their prefix. The
+    // fork's open question, and its typed message, stand in the first conversation. Either belt alone keeps them out
+    const GUARD = ["s = now.by === 'live' ? activeSessions.get(req.query.sid) : null;", 's = activeSessions.get(req.query.sid);'];
+    const BELT = [["rk = id.startsWith(own) ? id.slice(own.length) : '';", "rk = id.slice(id.indexOf(':') + 1);"], ['const same = /^[mut]:/.test(rk) ? mm.messageIndex.get(id) : null;', 'const same = /^[mut]:/.test(rk) ? mm.messageIndex.get(own + rk) : null;']];
+    const shown = async (door) => { const r = {}; for (const [road, go] of Object.entries(ROADS)) { const cards = (await go(A, 0, 13, { sid: F.sid, door })).messages || []; r[road] = [cards.length > 0, cards.filter((m) => String(m.id).startsWith(F.sid)).length, cards.filter((m) => m.permission && !m.permission.resolved).length, cards.some((m) => m.uuid === A.typedUuid && String(m.id).startsWith(F.sid))]; } return r; };
+    const both = await shown(copyOf('belts-out', { route: [GUARD], lines: BELT }).door), noGuard = await shown(copyOf('guard-out', { route: [GUARD] }).door), noBelt = await shown(copyOf('belt-out', { lines: BELT }).door);
+    ok(Object.values(both).every((x) => x[1] > 0 && x[2] === 1 && x[3]), 'RED (the route\'s guard and the prefix belt out): the other conversation\'s open question and its typed message are shown here, on every road', both);
+    ok([noGuard, noBelt].every((o) => Object.values(o).every((x) => x[0] && x[1] === 0 && x[2] === 0 && !x[3])), 'either belt alone keeps the other conversation out, on every road', { noGuard, noBelt });
   }
 
   console.log('§2 AN ASK IN THE CALL\'S CARD, ON EVERY ROAD');
@@ -154,10 +183,35 @@ try {
       const t = cards.find((m) => m.uuid === A2.typedUuid), h = A2.mm.messages.find((m) => m.uuid === A2.typedUuid);
       ok(!!t && bare(t) === bare(h) && t.srcLine === 6, `${road}: the typed message is the list's own card, with the line the file gives it (${t && t.srcLine})`, { got: t && t.id, held: h.id });
     }
+    // THE TWO CARES: what goes out is a copy, and the line beside it is the one this page's converter read — where the list holds another
+    const h = A2.mm.messages.find((m) => m.uuid === A2.typedUuid), q = held('O'), was = [h.srcLine, q.srcLine];
+    const page = [{ id: `${A2.sid}:u:${A2.typedUuid}`, uuid: A2.typedUuid, role: 'user', srcLine: 6, content: [] }, { id: q.id, toolCallId: A2.ids.O, role: 'tool', content: [] }];
+    const cares = (M) => { h.srcLine = 3; q.srcLine = 12; try { const [t, c] = M.asHeld(A2.mm, page); return { copies: t !== h && c !== q, ids: t.id === h.id && c.id === q.id, lines: [t.srcLine ?? null, c.srcLine ?? null], left: [h.srcLine, q.srcLine] }; } finally { for (const [m, l] of [[h, was[0]], [q, was[1]]]) if (l === undefined) delete m.srcLine; else m.srcLine = l; } };
+    const g = cares(CL), OWN = copyOf('own-object', { lines: [['out.push(Number.isFinite(c.srcLine) ? { ...rest, srcLine: c.srcLine } : rest);', 'out.push(h);']] }), o = cares(OWN.lines);
+    ok(g.copies && g.ids && J(g.lines) === J([6, null]) && J(g.left) === J([3, 12]), 'what goes out is a copy, its line the one the page was read at (a call\'s card, which the converter gives none, has none); the list\'s own cards are not touched', g);
+    ok(!o.copies && J(o.lines) === J([3, 12]), 'RED (the hub\'s own object handed out): the page takes the list\'s own objects and the list\'s own lines', o);
+    // RED: THE ID ALONE LAID OVER THE FILE'S CARD, as before — no ask on the page
+    const IDS = copyOf('ids-only', { lines: [['const { srcLine, ...rest } = h;', 'const { srcLine, ...rest } = { ...c, id: h.id };']] });
+    const lost = {};
+    for (const [road, go] of Object.entries(ROADS)) { const cards = (await go(A2, 0, 13, { door: IDS.door })).messages || []; lost[road] = ['O', 'H', 'R', 'D'].filter((k) => bare(callCard(cards, A2.ids[k])) !== bare(held(k))).join(''); }
+    ok(Object.values(lost).every((x) => x.includes('O') && x.includes('H')), 'RED (the held id laid over the file\'s card): the open question and the helper\'s are on no page', lost);
+  }
+  {
+    // TWO SENDS THE CLI FOLDED INTO ONE RECORD: both cards of the list, each once, in its order — and a hub-only card's number is no key
+    const recs = [...older(3), typed('raise the anchor')], w = world(recs, { from: 6 });
+    for (const [msgId, content] of [['w-g1', 'raise the anchor'], ['w-g2', 'and the jib']]) w.mm.processLive({ type: 'user', message: { role: 'user', content }, msgId, timestamp: recs[6].timestamp, _fromWebui: true });
+    for (const msg_id of ['w-g1', 'w-g2']) w.mm.processLive({ type: 'frame_stamp', msg_id, cli_uuid: recs[6].uuid });
+    const both = w.mm.messages.filter((m) => m.uuid === recs[6].uuid).map((m) => m.id);
+    const page = [{ id: `${w.sid}:u:${recs[6].uuid}`, uuid: recs[6].uuid, role: 'user', srcLine: 6, content: [] }];
+    const got = CL.asHeld(w.mm, [...page, ...page]).map((m) => m.id), hub = { ...w.mm.messages[0], id: `${w.sid}:s1` };
+    ok(both.length === 2 && J(got) === J(both), 'two sends folded into one record: the page brings both cards of the list, each once, in its order', { both, got });
+    const mm = { sessionId: w.sid, messages: [hub], messageIndex: new Map([[hub.id, hub]]) }, mine = { id: hub.id, role: 'system', srcLine: 2, content: [] };
+    ok(CL.asHeld(mm, [mine])[0] === mine, 'a card the hub numbered itself (s1) is never taken for the page\'s own s1');
   }
 
   console.log('§3 A MESSAGE TAKEN BACK');
-  const marks = (cards) => (cards || []).filter((m) => m.noticeKind !== 'rewound').map((m) => `${String(m.id).slice(String(m.id).indexOf(':') + 1)}${m.rewound ? ' ' + m.rewound : ''}`);
+  /** a page's cards by their record keys, each with its mark; a rewind's own notice by its line (its words say what is on ITS page) */
+  const marks = (cards) => (cards || []).map((m) => (m.noticeKind === 'rewound' ? `notice at ${m.srcLine}` : `${String(m.id).slice(String(m.id).indexOf(':') + 1)}${m.rewound ? ' ' + m.rewound : ''}`));
   const cutRow = (o) => ({ type: 'last-prompt', lastPrompt: 'paint the hull', explicit: true, sessionId: 'x', ...o });
   {
     // (a) the CLI answered the press: the list has struck, the file has no row yet
@@ -186,8 +240,16 @@ try {
       'a plain row that cuts nothing': (b) => [cutRow({ leafUuid: b[11].uuid })],
       'a message withdrawn': (b) => [{ type: 'tombstone', message: { type: 'assistant', uuid: b[7].uuid, message: { id: 'msg_t1' } } }],
     };
-    const WINDOWS = [[0, 8], [4, 10], [7, 12], [8, 13]];   // before the message and into it · around it · inside it · from its call past the row
-    const far = {};
+    const WINDOWS = [[0, 8], [4, 10], [7, 12], [8, 13], [11, 16]];   // before the message and into it · around it · inside it · from its call past the row · its last card, the row and what follows
+    // RED COPIES of the slab's check, each asked over the same windows: nothing checked; the heal behind a row not read; a row's twin a cut of
+    // its own; an anchor that draws no card taken for one
+    const REDS = {
+      'not checked': copyOf('unchecked', { route: [["(page.cards === 'range' || ref.host ? {", '(true ? {']] }),
+      'the heal not read': copyOf('no-heal', { lines: [['  const n = rows[i + 1];\n', '  const n = null;\n']] }),
+      'a twin is a cut': copyOf('no-twin', { lines: [['const taken = (l) => spans.some((s) => l >= s.start && l < s.end);', 'const taken = () => false;']] }),
+      'every anchor a card': copyOf('no-bare', { lines: [['if (!mm.messages.some((m) => m.uuid === u)) bare.add(u);', '']] }),
+    };
+    const far = {}, wrong = Object.fromEntries(Object.keys(REDS).map((k) => [k, []]));
     for (const [shape, rows] of Object.entries(SHAPES)) {
       const base = [...older(3, 'first'), typed('paint the hull'), said('msg_t1', 'Painting.'), call('msg_t1', `toolu_t${nS}`, 'Bash', { command: 'paint' }), result(`toolu_t${nS}`, 'wet'), typed('and the mast'), said('msg_t2', 'The mast too.')];
       const recs = [...base, ...rows(base), ...older(4, 'later')];
@@ -200,12 +262,17 @@ try {
         const x = marks(range.messages), y = marks(slab.messages);
         n += x.filter((s) => / (rollback|superseded)$/.test(s)).length;
         if (J(x) !== J(y)) bad.push(`[${a},${b}) the range ${J(x.filter((s) => !y.includes(s)))}, the slab ${J(y.filter((s) => !x.includes(s)))}`);
+        if (slab.takenBack) bad.push(`[${a},${b}) said not checked: ${slab.takenBack}`);
+        for (const [k, R] of Object.entries(REDS)) if (J(marks((await ROADS['jump, slab'](w, a, b, { door: R.door })).messages)) !== J(x) && !wrong[k].includes(shape)) wrong[k].push(shape);
       }
       far[shape] = n;
       ok(bad.length === 0, `the old slab wears the marks of the range — ${shape} (${n} marks over ${WINDOWS.length} windows)`, bad);
     }
     ok(['the message it names', 'written twice (its twin)', 'only the last message kept', 'nothing kept', 'a message withdrawn'].every((k) => far[k] > 0) && ['healed by the row behind it', 'a plain row that cuts nothing', 'a kept message that draws no card'].every((k) => far[k] === 0),
       'a premise: the range strikes where a row takes back, and nowhere under a healed row, a plain one, and one whose kept message draws no card', far);
+    ok(['the message it names', 'written twice (its twin)', 'only the last message kept', 'nothing kept', 'a message withdrawn'].every((k) => wrong['not checked'].includes(k)), 'RED (the slab as its own lines give it): the marks are not the range\'s', wrong['not checked']);
+    ok(J(wrong['the heal not read']) === J(['healed by the row behind it']) && J(wrong['every anchor a card']) === J(['a kept message that draws no card']), 'REDS (the heal behind a row not read; an anchor whose record draws no card taken for one): each strikes its own shape, and that one alone', wrong);
+    ok(J(wrong['a twin is a cut']) === J(['written twice (its twin)']), 'RED (a row\'s twin taken for a cut of its own): what came between the two rows, or a second notice', wrong['a twin is a cut']);
   }
   {
     // (d) the page drew the card by line, THEN the rewind is made: the page's own strike (src/lib/chat-view.js _applyRewound, run as it stands)
@@ -237,6 +304,14 @@ try {
     ok(J(lines) === J([0, 1, 2, 4]), `after its first turn's end its cards know their lines (${J(lines)})`, w.mm.messages.map((m) => [m.id, m.srcLine]));
     const r = await ROADS['jump, range'](w, 0, 5);
     ok(r.cards === 'range', `…and its pages are still the range's cards («${r.cards}»)`, { cards: r.cards, stamp: w.session._residentStart || null });
+    // RED, THE TRAP: the stamp without its word «seeded» — the range's cards are closed for the whole load
+    const UNSEEDED = copyOf('unseeded', { lines: [["byte: 0, skipped: 0, runCut: null, held: false, seeded: true };", "byte: 0, skipped: 0, runCut: null, held: false };"]] });
+    const recs2 = recs.map((x) => ({ ...x })), w2 = world(recs2, { session: { _bornHere: true } });
+    w2.mm.recordsFromStart = true;
+    for (const x of recs2) feed(w2, x);
+    await UNSEEDED.lines.place(w2.session, { background: true });
+    const r2 = await ROADS['jump, range'](w2, 0, 5);
+    ok(!!w2.session._residentStart && w2.session._residentStart.seeded === undefined && r2.cards === 'unseeded', `RED (a stamp that does not say «seeded»): the range's cards are closed («${r2.cards}»)`, { cards: r2.cards, stamp: w2.session._residentStart || null });
   }
   {
     const recs = [typed('hoist the flag'), said('msg_f1', 'Up it goes.')];
@@ -275,6 +350,40 @@ try {
     const m = w.mm.messages.find((x) => x.uuid === late.uuid), id = m.id, afloat = CL.owedIds(w.mm).has(id);
     await CL.placeNamed(w.session, [id]);
     ok(afloat && m.id === id && !Number.isFinite(m.srcLine), 'a typed message still on its way is left whole: its id as it was, no line, though its record is in the file', { afloat, id: m.id, line: m.srcLine });
+  }
+
+  console.log('§6 A PAGE THAT COULD NOT BE CHECKED SAYS SO');
+  {
+    const base = [...older(3, 'first'), typed('paint the hull'), said('msg_u1', 'Painting.'), typed('and the mast'), said('msg_u2', 'The mast too.')];
+    const w = world([...base, cutRow({ leafUuid: base[5].uuid, rewound: true, cutUuid: base[6].uuid }), ...older(4, 'later')], { from: 15 });
+    const real = CX.transcriptFoldsAsync, kinds = [];
+    /** the reader's answer about the file's cuts replaced for one ask (card-lines asks it by this name at each look) */
+    const withReader = async (fake, run) => { CX.transcriptFoldsAsync = (fp, b, q, ...x) => { kinds.push(q.kind); return q.kind === 'cutsIn' ? fake(() => real(fp, b, q, ...x)) : real(fp, b, q, ...x); }; try { return await run(); } finally { CX.transcriptFoldsAsync = real; } };
+    const LATE = copyOf('late', { lines: [['const CUTS_WAIT_MS = 2000;', 'const CUTS_WAIT_MS = 40;']] });
+    const slabOf = (door) => ROADS['jump, slab'](w, 4, 10, door ? { door } : {});
+    const warn0 = console.warn; let warned = 0; console.warn = (...x) => { if (/older page was not checked/.test(String(x[0]))) warned++; else warn0(...x); };
+    let good, failed, late, doubt, below;
+    try {
+      good = await slabOf();
+      failed = await withReader(() => Promise.reject(new Error('the reader was ended')), () => slabOf());
+      late = await withReader(() => new Promise(() => { }), () => slabOf(LATE.door));
+      doubt = await withReader(async (go) => ({ ...(await go()), unjudged: { lines: [12] } }), () => slabOf());
+      below = await withReader(async (go) => ({ ...(await go()), unjudged: { lines: [2] } }), () => slabOf());
+    } finally { console.warn = warn0; }
+    const n = (r) => (r.messages || []).filter((m) => m.rewound).length;
+    ok(good.takenBack === undefined && n(good) === 4 && below.takenBack === undefined && n(below) === 4, 'a page that was checked wears its marks and says nothing — a line no road can judge ABOVE the page takes nothing back on it', { good: [good.takenBack, n(good)], below: [below.takenBack, n(below)] });
+    ok(failed.takenBack === 'unread' && late.takenBack === 'unread' && failed.messages.length === good.messages.length && late.messages.length === good.messages.length && n(failed) === 0 && warned === 2, 'the look failed, or was late: the page comes all the same, with the word that it was not checked, and one line in the journal each', { failed: [failed.takenBack, n(failed)], late: [late.takenBack, n(late)], warned });
+    ok(doubt.takenBack === 'unread' && n(doubt) === 4, 'a line below the page no road can judge may be such a row: the marks known are worn, and the page says the rest is not known', { said: doubt.takenBack, n: n(doubt) });
+    const range = await withReader(() => Promise.reject(new Error('not asked')), () => ROADS['jump, range'](w, 4, 10));
+    ok(range.takenBack === undefined && range.cards === 'range' && n(range) === 4, 'the range\'s own cards need no such look', { said: range.takenBack, n: n(range) });
+    const SILENT = copyOf('silent', { route: [['messages: asHeld(back.cards), ...(back.said ? { takenBack: back.said } : {}), fromLine: slab.fromLine', 'messages: asHeld(back.cards), fromLine: slab.fromLine']] });
+    const silent = await withReader(() => Promise.reject(new Error('the reader was ended')), () => { const e0 = console.warn; console.warn = () => { }; return slabOf(SILENT.door).finally(() => { console.warn = e0; }); });
+    ok(silent.takenBack === undefined && n(silent) === 0 && silent.messages.length === good.messages.length, 'RED (the word not said): a page without its marks that says nothing', { said: silent.takenBack, n: n(silent) });
+    // THE WORDS a person reads (where they stand on the page: test-chat-press-lands §3), in the three languages
+    const lib = (f) => import(pathToFileURL(path.join(REPO, 'src/lib', f)).href);
+    const en = (await lib('history-causes.js')).notCheckedWords('unread'), none = (await lib('history-causes.js')).notCheckedWords(undefined);
+    const dicts = [await lib('i18n-zh.js'), await lib('i18n-ja.js')].map((m) => m.default || Object.values(m)[0]);
+    ok(none === null && /could not be checked/.test(en) && dicts.every((d) => typeof d[en] === 'string' && d[en] && d[en] !== en) && dicts[0][en].includes('收回') && dicts[1][en].includes('取り消'), 'the word is a sentence in English, Chinese and Japanese, and no sentence where the page was checked', { en, zh: dicts[0][en], ja: dicts[1][en] });
   }
 } catch (e) { ok(false, 'the suite ran to its end', (e && e.stack) || String(e)); }
 finally { try { pool.close(); } catch { } }

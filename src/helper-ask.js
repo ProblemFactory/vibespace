@@ -382,8 +382,11 @@ function chipAsksOf(session) {
   try { const mm = session && session._normalizer; return mm ? (typeof mm.pendingAsks === 'function' ? mm.pendingAsks() : pendingAsksOf(mm.messages, { indexOf: (m, k) => (typeof mm.posOf === 'function' ? mm.posOf(k) : k) })) : []; } catch { return []; }   // E8 cut (i): msgIndex a position
 }
 /** `held` (B-54e3 unit 6) = a helper's asks whose call card is not in the list: a row all the same, with no card to go to (`msgId` null) —
- *  so it carries the ask itself (`ask`: what a card would hold), and the chip opens it with its buttons. */
-function pendingAsksOf(messages, { indexOf = null, held = null } = {}) {
+ *  so it carries the ask itself (`ask`: what a card would hold), and the chip opens it with its buttons.
+ *  WHERE ITS CARD LIES IN THE FILE (主开发 r15902): `line` = the card's own line, once it learned it (src/server/card-lines.js landing: a call's
+ *  card learns it while its question waits); else `near` = the nearest line a card above it holds (`nearOf`, the conversation's own list) — a
+ *  place to begin a page from, never the card's. Neither where no line is known. */
+function pendingAsksOf(messages, { indexOf = null, held = null, nearOf = null } = {}) {
   const out = [];
   for (const a of held || []) if (isWaiting(askState(a, null))) out.push({ kind: 'helper', requestId: a.requestId, toolName: a.toolName || null, target: askTarget(a), label: '', msgId: null, msgIndex: null, toolUseId: a.toolUseId || null, parentToolUseId: a.parentToolUseId || null, agentId: a.agentId, at: Number(a.at) || 0, ask: a });
   if (!Array.isArray(messages)) return out;
@@ -391,14 +394,15 @@ function pendingAsksOf(messages, { indexOf = null, held = null } = {}) {
     const m = messages[k];
     if (!m) continue;
     const idx = () => (typeof indexOf === 'function' ? indexOf(m, k) : k);   // looked up for a WAITING ask alone: `indexOf` may walk the whole list, and a conversation's settled asks are most of its candidates
+    const where = () => { if (Number.isFinite(m.srcLine)) return { line: m.srcLine }; const near = typeof nearOf === 'function' ? nearOf(m) : null; return Number.isFinite(near) ? { near } : {}; };   // for a waiting ask alone, as `idx`
     const p = m.permission;
     if (p && !p.resolved && p.requestId != null && !p.stale) {
-      out.push({ kind: p.kind === 'user_input' ? 'question' : 'main', requestId: String(p.requestId), toolName: p.toolName || m.toolName || null, target: askTarget({ input: p.input || {} }), label: '', msgId: m.id, msgIndex: idx(), toolUseId: m.toolCallId || null, parentToolUseId: null, at: Number(m.ts) || 0 });
+      out.push({ kind: p.kind === 'user_input' ? 'question' : 'main', requestId: String(p.requestId), toolName: p.toolName || m.toolName || null, target: askTarget({ input: p.input || {} }), label: '', msgId: m.id, msgIndex: idx(), toolUseId: m.toolCallId || null, parentToolUseId: null, at: Number(m.ts) || 0, ...where() });
     }
     if (Array.isArray(m.helperAsks)) {
       for (const a of m.helperAsks) {
         if (!isWaiting(askState(a, m))) continue;
-        out.push({ kind: 'helper', requestId: a.requestId, toolName: a.toolName || null, target: askTarget(a), label: helperLabelOf(m), msgId: m.id, msgIndex: idx(), toolUseId: a.toolUseId || null, parentToolUseId: m.toolCallId || null, agentId: a.agentId, at: Number(a.at) || 0 });
+        out.push({ kind: 'helper', requestId: a.requestId, toolName: a.toolName || null, target: askTarget(a), label: helperLabelOf(m), msgId: m.id, msgIndex: idx(), toolUseId: a.toolUseId || null, parentToolUseId: m.toolCallId || null, agentId: a.agentId, at: Number(a.at) || 0, ...where() });
       }
     }
   }
@@ -408,9 +412,10 @@ function pendingAsksOf(messages, { indexOf = null, held = null } = {}) {
 }
 
 /** A stable signature of a pending list (a change ⇒ one meta op / one inbox sync) — a row that got its card is a change (its place to go to);
- *  one with no card carries its question itself, so another call under the same request id is a change too. */
+ *  one with no card carries its question itself, so another call under the same request id is a change too. A row that learned its card's own
+ *  line is a change as well (never its `near`, which moves with every card placed above it). */
 function asksSignature(asks) {
-  return (asks || []).map((a) => `${a.kind}:${a.requestId}${a.msgId == null ? ':no card:' + (a.toolUseId || '') : ''}`).join('|');
+  return (asks || []).map((a) => `${a.kind}:${a.requestId}${a.msgId == null ? ':no card:' + (a.toolUseId || '') : ''}${Number.isFinite(a.line) ? ':line:' + a.line : ''}`).join('|');
 }
 
 /** The default formatter (the suite and the server pass none): English with

@@ -2430,6 +2430,7 @@ export default {
   "This history could not be read as this window shows it.": "无法按此窗口所显示的内容读取这段历史。",   // E8 (b) (主开发 r12651 b1): one mark refused twice — said, with a way to try again
   "This conversation is too large to draw its older messages as a whole, so they are drawn page by page: a tool call whose result is on a later page may show as still running.": "这个会话太大，无法把较早的消息作为整体绘制，所以逐页绘制：结果在后一页的工具调用可能显示为仍在运行。",
   "Earlier messages were still being read, so this page is drawn by itself: a tool call whose result is on a later page may show as still running.": "较早的消息仍在读取，所以这一页单独绘制：结果在后一页的工具调用可能显示为仍在运行。",
+  "This page could not be checked for messages taken back later: some shown here may have been taken back without a mark.": "这一页没能核对后来收回的消息：这里显示的内容可能已经收回，却没有标出。",
   "Earlier messages could not be read as a whole just now, so this page is drawn by itself: a tool call whose result is on a later page may show as still running.": "较早的消息此刻无法作为整体读取，所以这一页单独绘制：结果在后一页的工具调用可能显示为仍在运行。",
   "Editor": "编辑器",
   "Workflow running — click for the live view": "工作流运行中 — 点击查看实时详情",

@@ -6737,6 +6737,13 @@ class ChatView {
       const el = this._elements.get(id);
       if (el) this._markRewoundEl(el, kind);
     }
+    // 主开发 r15902: A CARD DRAWN BY FILE LINE (a jump's page, an older one, a newer one) is in none of the window's arrays: found by the id it was
+    // drawn under, as an edit finds it (_editGapCard). Its record keeps the mark, for a later redraw starts from it
+    for (const el of this._messageList?.querySelectorAll?.('.chat-gap-msg[data-gap-id]') || []) {
+      if (!want.has(el.dataset.gapId)) continue;
+      if (el._rawMsg) el._rawMsg.rewound = kind;
+      this._markRewoundEl(el, kind);
+    }
     // The minimap is NOT re-rendered here: ChatMinimap.render(turnMap) needs a
     // turn map, and the only authority for one is the server normalizer (which
     // already drops rewound turns). Fabricating a client-side map to blank the
