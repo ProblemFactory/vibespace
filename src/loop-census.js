@@ -143,6 +143,7 @@ const OWNERS = Object.freeze([
       name('tail-facts'),   // B-54e3 unit 7 (主开发 r15241): the thin twin of a loaded conversation's parsed tail — the fields its status readers look at (PURE; the session store in slices, the transcript worker)
       name('history-pass'),   // E4 stage 1 (主开发 r8154): THE CONVERTER's OWN PASS and its ranges — run in the transcript pool's lane 'convert' (src/adapters/codex.js transcriptConvert)
       name('card-lines'),   // E7 step three (主开发 r10702, lane bl-chat-a): a live card learns its file line — the turn's end and the at-need ask; the key read runs in a transcript worker (ORCH)
+      name('card-homes'),   // E8 cut (ii), unit 10's pure half (主开发 r15561, lane lg-vault-file): THE CLOSED TABLE of where each kind of card is read back from (PURE; nothing calls it yet)
       name('old-page'),   // E7 step four unit B (主开发 r11220, lane bl-chat-a): an attach without the «history-at» word — the re-key waits for it; its journal line once a conversation a run (PURE but a bounded mark; ws-handler, card-lines)
       name('kept-seed'),   // 主开发 r9606 / r10160 (lane lg-rewind): THE KEPT SEED's main-thread half — a long conversation's pass state named, written, recorded and dropped (the transcript worker makes and resumes it)
       name('hook-command'),   // B-1bdf the hooks' spelling (lane card-door-in-chat, 主开发 r9286 (b)): the hook's command per platform (PURE; the register embeds its text, the hub's hooks status and check spell through it)
