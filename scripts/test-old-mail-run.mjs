@@ -818,6 +818,20 @@ console.log('⑬ U3b: the state read back, the cursor\'s page, the owner of the 
   const bytes = Buffer.byteLength(JSON.stringify(big, null, 1)), small = Buffer.byteLength(JSON.stringify(M.stateNew(), null, 1));
   console.log(`  · THE STATE BY ARITHMETIC: at 100 000 owed mails, one in a thousand an exception — 100 rows, each in its largest form, and a row of the run standing: ${bytes} bytes (a state with no row: ${small} bytes); one whole write per exception, landed before the next ask; a kept mail moves the cursor only (owed, not awaited)`);
   ok(bytes <= 16 * 1024 && small <= 256, `the state is as large as its exceptions: ${bytes} bytes at 100 000 owed with 100 exceptions (≤ 16 KiB), ${small} bytes with none — never as large as the mailbox`);
+  // 主开发 r15488: WHAT ONE KEPT TEXT TAKES — the state's bytes beside its count: added where told, NOT KNOWN for good where one mail's size
+  // is not; read back; one that is no count is not known and never holds the run; the mean from the hundredth mail on, in two figures
+  const after = (mod, s, out) => mod.stateAfter(s, { id: 'm', out, pass: 1, first: true }).state;
+  const two = after(M, M.stateNew(), { kept: true, n: 2, bytes: 3000 }), nought = after(M, two, { kept: true, n: 0 }), ended = after(M, two, { end: 'removed', n: 1, bytes: 500 }), untold = after(M, two, { kept: true, n: 1 }), later = after(M, untold, { kept: true, n: 1, bytes: 900 });
+  ok(two.kept === 2 && two.bytes === 3000 && nought.bytes === 3000 && ended.kept === 3 && ended.bytes === 3500 && untold.kept === 3 && untold.bytes === undefined && later.kept === 4 && later.bytes === undefined && after(M, two, { kept: true, n: 1, bytes: -4 }).bytes === undefined,
+    'the kept texts\' size: added with its mails (an ask that landed none, or that ended, too); a mail counted without its size leaves it NOT KNOWN, and a size told later does not bring it back', { two, nought, ended, untold, later });
+  const reread = (b) => M.stateRead({ value: { ...M.stateNew(), kept: 200, bytes: b } });
+  ok(reread(5).state.bytes === 5 && [undefined, null, -1, 1.5, 'x', 2 ** 53].every((b) => { const r = reread(b); return !!r.state && !('bytes' in r.state) && M.keptMeanKb(r.state) === null; }),
+    'the size read back; one that is no count (an earlier build\'s state has none) reads as not known, never as nought, and never holds the run');
+  const mean = (kept, kbEach) => M.keptMeanKb({ ...M.stateNew(), kept, bytes: Math.round(kept * kbEach * 1024) });
+  ok(mean(99, 60) === null && mean(100, 60) === 60 && mean(100, 0.1) === 1 && mean(5000, 96.4) === 96 && mean(5000, 134) === 130 && mean(5000, 1290) === 1300 && M.keptMeanKb(null) === null,
+    'the mean of one: nothing before the hundredth mail, then whole KB in two figures (the line moves with the size, never with every mail)', [mean(100, 60), mean(5000, 134), mean(5000, 1290)]);
+  const partMean = copy('if (isCount(sum)) st.bytes = sum; else delete st.bytes; }', 'if (isCount(sum)) st.bytes = sum; }', 'a mail counted without its size keeps the sum (a mean of a part)', 'mean-of-a-part');
+  ok(after(partMean, two, { kept: true, n: 1 }).bytes === 3000, 'RED (a mail counted without its size keeps the sum): three mails over the bytes of two — a mean smaller than any of them — the leg above would go red');
 }
 console.log('⑭ U3c unit C: the hold classes, the retry verdict (C4), the state\'s end and count, the working line\'s figure (C3), the page\'s sentences (C1–C3)');
 {
@@ -921,6 +935,10 @@ console.log('⑭ U3c unit C: the hold classes, the retry verdict (C4), the state
     'r11656 (3): an end that is not the run\'s own completion says so — why, in a person\'s words, one sentence a class — then the counts as they stood', stopLine);
   ok(say({ line: 'working', perMin: 4, figure: { hours: 4 } }) === 'Fetching the full text of older mails — about 4 hours (at most 4 conversations a minute).' && say({ line: 'working', perMin: 4, figure: { minutes: 20 } }).includes('about 20 minutes') && say({ line: 'working', perMin: 4, figure: null }).includes('could not be counted') && !/\d/.test(say({ line: 'working', perMin: 4, figure: null }).replace('at most 4 conversations', '')),
     'C3: the working line — hours, minutes, and no figure where it could not be counted');
+  const sized = (figure, meanKb) => say({ line: 'working', perMin: 3, figure, meanKb });
+  ok(sized({ hours: 4 }, 96) === 'Fetching the full text of older mails — about 4 hours (at most 3 conversations a minute). Those kept so far take about 96 KB each.' && [{ hours: 1 }, { minutes: 1 }, { minutes: 9 }, null].every((f) => / Those kept so far take about 1\.3 MB each\.$/.test(sized(f, 1300)))
+    && [undefined, null, 0, -1, 2.5, 'x'].every((m) => !/kept so far/.test(sized({ hours: 4 }, m))) && !/kept so far/.test(say({ line: 'end', kept: 300, refused: 0, meanKb: 96 })),
+    'r15488: the working line\'s second sentence — what one kept text takes, in KB or MB, after every form of the first; none where it is not known, and none on the end line');
 }
 
 console.log('⑭b r11839 M2: the end line marked seen only where it was drawn visible; a hold a person must lift is the account needing them');

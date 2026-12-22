@@ -253,8 +253,9 @@ function createOldMailRuns({ files, self, verdictOf, now = () => Date.now(), mon
     made += told - 1;
     const c = OMR.classify(answer);
     let out, r = null;
-    if (c.cls === 'ok') out = { kept: true, n: Number.isSafeInteger(answer && answer.landed) && answer.landed >= 0 ? answer.landed : 1 };   // U3c unit C (C2): every owed mail the ask landed counts
-    else if (c.cls === 'end') out = { end: c.why, ...(Number.isSafeInteger(answer && answer.landed) && answer.landed > 0 ? { n: answer.landed } : {}) };   // r11839 (small): the other owed mails of its conversation that landed count
+    const size = answer && answer.landedBytes !== undefined ? { bytes: answer.landedBytes } : {};   // r15488: what those mails take on the disk, as the ask tells it
+    if (c.cls === 'ok') out = { kept: true, n: Number.isSafeInteger(answer && answer.landed) && answer.landed >= 0 ? answer.landed : 1, ...size };   // U3c unit C (C2): every owed mail the ask landed counts
+    else if (c.cls === 'end') out = { end: c.why, ...(Number.isSafeInteger(answer && answer.landed) && answer.landed > 0 ? { n: answer.landed, ...size } : {}) };   // r11839 (small): the other owed mails of its conversation that landed count
     else if (c.cls === 'hold') return heldBy(account, st, c.why, null, c.waitMs);   // the state as it stood (C4: a self hold's count and its instant added): the mail is asked again when the hold lifts
     else {
       // r11335 P1: THE COUNT IS THE LAW AT THE LIVE READ TOO — the minute read AGAIN before it (a person's open noted while the ask was in

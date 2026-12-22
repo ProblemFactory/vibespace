@@ -18911,6 +18911,7 @@ export default {
   "Fetching the full text of older mails — about 1 minute (at most {k} conversations a minute).": "古いメールの全文を取得しています —— 約 1 分（1 分あたり最大 {k} 件の会話）。",   // U3c unit C (lane lg-providers, 主开发 r11120 C1–C3)
   "Fetching the full text of older mails — about {n} minutes (at most {k} conversations a minute).": "古いメールの全文を取得しています —— 約 {n} 分（1 分あたり最大 {k} 件の会話）。",   // U3c unit C (lane lg-providers, 主开发 r11120 C1–C3)
   "Fetching the full text of older mails — how long it takes could not be counted (at most {k} conversations a minute).": "古いメールの全文を取得しています —— かかる時間は数えられませんでした（1 分あたり最大 {k} 件の会話）。",   // U3c unit C (lane lg-providers, 主开发 r11120 C1–C3)
+  "Those kept so far take about {size} each.": "保存済みのメールは 1 通あたり約 {size} です。",   // 主开发 r15488 (lane hub-loop-stalls)
   "It is answering now — move it when its turn has ended.": "応答中です — このターンが終わってから移動してください。",   // r11718 U2 (lane bl-accounts): the press on an idle live conversation
   "Its program could not be proven ended, so it was neither moved nor started again. It stays on {from}; resume it there once it has ended.": "プログラムの終了を証明できなかったため、移動も再起動もしていません。{from} のままです。プログラムが終了したら、そこで再開してください。",   // r11718 U2 (lane bl-accounts): the press on an idle live conversation
   "It is stopped.": "停止しています。",   // r11718 U2 (lane bl-accounts): the press on an idle live conversation

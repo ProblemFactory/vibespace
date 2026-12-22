@@ -8628,7 +8628,7 @@ function create(deps = {}) {
     if (cov === 'hold') { const L0 = oldMailLabels.get(rec.id); oldMailHeldScope.set(rec.id, L0 ? L0.key : 'none'); return said({ hold: 'scope-changed' }); }   // r11335 N1: the scope changed while the ask was in flight (after the step's door): held, nothing ended — lifted at the next tick, where the door asks the new question
     if (cov === 'outside') return said({ end: 'outside' });
     const byId = new Map((got && Array.isArray(got.mails) ? got.mails : []).map((m) => [String(m.id), m]));
-    let mine = null, landed = 0;   // U3c unit C (C2): the owed mails THIS ask landed (the conversation's read lands every one) — the end line counts them all
+    let mine = null, landed = 0, landedBytes = 0;   // U3c unit C (C2): the owed mails THIS ask landed (the conversation's read lands every one) — the end line counts them all; r15488: and what they take on the disk
     for (const v of await oldMailCandidates(rec.id, convId, ad)) {
       const m = byId.get(v), me = v === vid;
       if (!m) { if (me) mine = { end: 'removed' }; continue; }   // the vendor's own read of the conversation no longer holds it
@@ -8642,10 +8642,10 @@ function create(deps = {}) {
       try { put = await store.attachmentPut(rec.id, convId, L.att, { msg: L.msg, data: L.data, mime: L.mime, textFrom: L.textFrom }, { budgetBytes: lim }); }
       catch (err) { log.warn(`[channels] ${rec.id}/${convId}: an older mail's full text could not be kept (${(err && err.code) || 'error'})`); if (me) mine = { hold: (err && (err.code === 'ENOSPC' || err.code === 'EDQUOT')) ? 'disk-low' : 'store-error' }; break; }
       if (!put) { if (me) mine = { hold: 'account-changed' }; break; }
-      landed++;
+      landed++; landedBytes += L.data.length;
       if (me) mine = { ok: true };
     }
-    return said(mine && (mine.ok === true || mine.end !== undefined) ? { ...mine, landed } : (mine || { end: 'removed', landed }));   // r11839 (small): an asked mail that ENDED still tells what else of its conversation landed
+    return said(mine && (mine.ok === true || mine.end !== undefined) ? { ...mine, landed, landedBytes } : (mine || { end: 'removed', landed, landedBytes }));   // r11839 (small): an asked mail that ENDED still tells what else of its conversation landed
   }
   /** IS THE RUN's TURN HERE? null = go, else why it waits (orderVerdict's, and the account's own live work first) */
   function oldMailWhy(rec, e, ad) {
@@ -8767,7 +8767,8 @@ function create(deps = {}) {
         const n = oldMailCounts.get(id);
         const perMin = OldMailRun.convsPerMin(OLD_MAIL_WORST_CALLS);   // the run's own pace: the hub's six less the calls an ask reserves
         // the FIRST count still in flight says nothing yet (never «could not be counted» of a count not done): its landing draws the line
-        if (!(n && n.counting === true && !Number.isSafeInteger(n.owed))) v = { line: 'working', perMin, figure: OldMailRun.workingFigure(n && Number.isSafeInteger(n.owed) ? n.owed : null, perMin) };
+        const meanKb = OldMailRun.keptMeanKb(rd.state);   // r15488: what one kept text takes, once a hundred are kept
+        if (!(n && n.counting === true && !Number.isSafeInteger(n.owed))) v = { line: 'working', perMin, figure: OldMailRun.workingFigure(n && Number.isSafeInteger(n.owed) ? n.owed : null, perMin), ...(meanKb !== null ? { meanKb } : {}) };
       } else if (!h && rd.state && oldMail && oldMail.runningNow() !== null && !oldMail.heldOf(oldMail.runningNow()) && !OLD_MAIL_NO_TURN.has(why) && oldMailOwes(rec, rd.state)) v = { line: 'wait', why: 'turn' };   // a held account has given the place up: the next step takes it
     }
     const was = oldMailViews.get(id);

@@ -1303,8 +1303,9 @@ function walkPressToast(r, { t = defaultT, row = {}, stamp, size, errorText = (x
  *  C1 — a hold a PERSON must lift, its own sentence (a hold that lifts by itself says nothing); the account's refusal carries the
  *  vendor's own words (another party's text: cleaned and bounded by the engine, set as text by the page). C2 — the end lines (the page
  *  shows them until the person has seen the page once). C3 — the working line: owed conversations at the run's pace (three a minute: the
- *  hub's six less the three calls an ask reserves), minutes under an hour, no figure where they could not be counted. A WAIT (r15475): the
- *  storage limit a person set, the hub's own (its disk, its storage), and the account's turn (r15490). */
+ *  hub's six less the three calls an ask reserves), minutes under an hour, no figure where they could not be counted; once a hundred
+ *  mails are kept, what one takes on the disk (r15488). A WAIT (r15475): the storage limit a person set, the hub's own (its disk, its
+ *  storage), and the account's turn (r15490). */
 function oldMailLineText(v, { t = defaultT, vendor = '' } = {}) {   // `vendor` = the account's vendor as the page names it (§83: no vendor id spelled here)
   if (!v || typeof v !== 'object') return '';
   if (v.line === 'hold') {
@@ -1333,9 +1334,11 @@ function oldMailLineText(v, { t = defaultT, vendor = '' } = {}) {   // `vendor` 
   }
   if (v.line === 'working') {
     const f = v.figure, k = Number.isSafeInteger(v.perMin) && v.perMin >= 1 ? v.perMin : '?';
-    if (f && Number.isSafeInteger(f.hours)) return f.hours === 1 ? t('Fetching the full text of older mails — about 1 hour (at most {k} conversations a minute).', { k }) : t('Fetching the full text of older mails — about {n} hours (at most {k} conversations a minute).', { n: f.hours, k });
-    if (f && Number.isSafeInteger(f.minutes)) return f.minutes === 1 ? t('Fetching the full text of older mails — about 1 minute (at most {k} conversations a minute).', { k }) : t('Fetching the full text of older mails — about {n} minutes (at most {k} conversations a minute).', { n: f.minutes, k });
-    return t('Fetching the full text of older mails — how long it takes could not be counted (at most {k} conversations a minute).', { k });
+    // 主开发 r15488: what one kept text takes, a second sentence once the run has kept a hundred (keptMeanKb: a reading, never an estimate)
+    const mean = Number.isSafeInteger(v.meanKb) && v.meanKb >= 1 ? ` ${t('Those kept so far take about {size} each.', { size: v.meanKb < 1024 ? `${v.meanKb} KB` : `${(v.meanKb / 1024).toFixed(1)} MB` })}` : '';
+    if (f && Number.isSafeInteger(f.hours)) return (f.hours === 1 ? t('Fetching the full text of older mails — about 1 hour (at most {k} conversations a minute).', { k }) : t('Fetching the full text of older mails — about {n} hours (at most {k} conversations a minute).', { n: f.hours, k })) + mean;
+    if (f && Number.isSafeInteger(f.minutes)) return (f.minutes === 1 ? t('Fetching the full text of older mails — about 1 minute (at most {k} conversations a minute).', { k }) : t('Fetching the full text of older mails — about {n} minutes (at most {k} conversations a minute).', { n: f.minutes, k })) + mean;
+    return t('Fetching the full text of older mails — how long it takes could not be counted (at most {k} conversations a minute).', { k }) + mean;
   }
   return '';
 }

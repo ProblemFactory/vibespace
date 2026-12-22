@@ -18912,6 +18912,7 @@ export default {
   "Fetching the full text of older mails — about 1 minute (at most {k} conversations a minute).": "正在获取旧邮件的全文 —— 大约 1 分钟（每分钟最多 {k} 个会话）。",   // U3c unit C (lane lg-providers, 主开发 r11120 C1–C3)
   "Fetching the full text of older mails — about {n} minutes (at most {k} conversations a minute).": "正在获取旧邮件的全文 —— 大约 {n} 分钟（每分钟最多 {k} 个会话）。",   // U3c unit C (lane lg-providers, 主开发 r11120 C1–C3)
   "Fetching the full text of older mails — how long it takes could not be counted (at most {k} conversations a minute).": "正在获取旧邮件的全文 —— 所需时间无法估算（每分钟最多 {k} 个会话）。",   // U3c unit C (lane lg-providers, 主开发 r11120 C1–C3)
+  "Those kept so far take about {size} each.": "已存好的每封大约占 {size}。",   // 主开发 r15488 (lane hub-loop-stalls)
   "It is answering now — move it when its turn has ended.": "它正在回答 — 等这一轮结束后再移动。",   // r11718 U2 (lane bl-accounts): the press on an idle live conversation
   "Its program could not be proven ended, so it was neither moved nor started again. It stays on {from}; resume it there once it has ended.": "无法证明它的程序已经结束，所以它既没有被移动，也没有重新启动。它留在 {from}；等程序结束后在那里恢复它。",   // r11718 U2 (lane bl-accounts): the press on an idle live conversation
   "It is stopped.": "它已停止。",   // r11718 U2 (lane bl-accounts): the press on an idle live conversation

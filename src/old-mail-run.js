@@ -371,6 +371,15 @@ function workingFigure(owed, perMin) {
   const minutes = Math.max(1, Math.ceil(owed / perMin));
   return minutes < 60 ? { minutes } : { hours: Math.max(1, Math.round(minutes / 60)) };
 }
+/** 主开发 r15488: WHAT ONE KEPT TEXT TAKES ON THE DISK, said beside the working line once KEPT_MEAN_FROM mails are kept (fewer say little of the
+ *  rest) — the state's own bytes over its own count → whole KB in two figures (so the line moves with the size, never with every mail) |
+ *  null (too few, or the size not known: keptAdd). A reading, never an estimate; nothing of the run is decided by it. */
+const KEPT_MEAN_FROM = 100;
+function keptMeanKb(state) {
+  if (!isPlain(state) || !isCount(state.kept) || state.kept < KEPT_MEAN_FROM || !isCount(state.bytes)) return null;
+  const kb = Math.max(1, Math.round(state.bytes / state.kept / 1024)), step = 10 ** Math.max(0, String(kb).length - 2);
+  return Math.round(kb / step) * step;
+}
 
 /** L1's FACT, derived from the vendor's reply of now (PURE): a NON-EMPTY plain part carried INLINE gives «plain» (the old ingest kept it
  *  as the text), else «html» (the formatted part's words, or the snippet that stood in: a plain part served by attachment id, an empty
@@ -391,13 +400,21 @@ const STATE_FILE = 'old-mail.json';
 const OWNER_PREFIX = 'old-mail.owner.';
 const isCount = (n) => Number.isSafeInteger(n) && n >= 0;   // a SAFE whole number: past 2^53 a pass + 1 is the same pass (the run would wait for ever)
 const isPlain = (o) => !!o && typeof o === 'object' && !Array.isArray(o);
-/** THE STATE THE START WRITES (L10's ledger road, U3c): pass 1, the cursor before the first mail, no rows */
-function stateNew() { return { v: STATE_V, pass: 1, cursor: null, firstDone: false, kept: 0, written: false, rows: {}, row: null }; }
+/** THE STATE THE START WRITES (L10's ledger road, U3c): pass 1, the cursor before the first mail, no rows; `bytes` = what the kept mails
+ *  counted in `kept` take on the disk (r15488) */
+function stateNew() { return { v: STATE_V, pass: 1, cursor: null, firstDone: false, kept: 0, bytes: 0, written: false, rows: {}, row: null }; }
+/** r15488: `n` mails kept and their size, onto a state being made. A mail counted whose size is not told — or a state that has none (an
+ *  earlier build's, a field not a count) — leaves the size NOT KNOWN for good: a mean is never made of a part. */
+function keptAdd(st, n, bytes) {
+  st.kept += n;
+  if (n > 0) { const sum = isCount(st.bytes) && isCount(bytes) ? st.bytes + bytes : null; if (isCount(sum)) st.bytes = sum; else delete st.bytes; }
+}
 /** line 1 — ONE READ of the state → {state} | {missing: true} (a missing state starts NOTHING: only the start writes one) | {hold:
  *  'state-unreadable'} (a read that failed, a text that is no object, a top field not of its own kind — held by name, a person's to lift
  *  (r10434 (iv)); never started afresh) | {ended: 'state-version'} (a version this build does not know reads as ENDED, r9715's table).
  *  `read` = {value} (the parsed text) | {missing: true} | {error}. A mail's own row fails closed field by field (strikesOf, rowedOf,
- *  hasEnd); the run's row is judged by afterOdd at its use. */
+ *  hasEnd); the run's row is judged by afterOdd at its use. `bytes` alone never holds the run: one that is no count reads as not known (it
+ *  feeds a sentence, r15488). */
 function stateRead(read) {
   if (!read || read.missing === true) return { missing: true };
   if (read.error || !isPlain(read.value)) return { hold: 'state-unreadable' };
@@ -408,7 +425,7 @@ function stateRead(read) {
     && (v.ended === undefined || v.ended === null || (typeof v.ended === 'string' && v.ended !== ''))   // U3c unit C (C4): the hold's name a run ENDED under
     && (v.retry === undefined || v.retry === null || isPlainRetry(v.retry));   // C4: a self hold's count and its lift's instant
   if (!ok) return { hold: 'state-unreadable' };
-  const state = { v: STATE_V, pass: v.pass, cursor: v.cursor, firstDone: v.firstDone, kept: v.kept, written: v.written, rows: { ...v.rows }, row: v.row === undefined ? null : v.row, ...(typeof v.ended === 'string' ? { ended: v.ended } : {}), ...(isPlainRetry(v.retry) ? { retry: { why: v.retry.why, n: v.retry.n, until: v.retry.until, ...(Number.isFinite(v.retry.since) ? { since: v.retry.since } : {}) } } : {}) };   // r11970 (B): the streak's first meeting read back with its count
+  const state = { v: STATE_V, pass: v.pass, cursor: v.cursor, firstDone: v.firstDone, kept: v.kept, ...(isCount(v.bytes) ? { bytes: v.bytes } : {}), written: v.written, rows: { ...v.rows }, row: v.row === undefined ? null : v.row, ...(typeof v.ended === 'string' ? { ended: v.ended } : {}), ...(isPlainRetry(v.retry) ? { retry: { why: v.retry.why, n: v.retry.n, until: v.retry.until, ...(Number.isFinite(v.retry.since) ? { since: v.retry.since } : {}) } } : {}) };   // r11970 (B): the streak's first meeting read back with its count
   return typeof v.ended === 'string' ? { ended: v.ended, state } : { state };   // an end under a hold's name: never asked again, its counts still read (C2)
 }
 /** THE NEXT ASK, the cursor's form (r10434 (i); r10498: the order is never built from every mail at every step). `page` = the store's
@@ -446,7 +463,8 @@ function stepNext(state, { page, now } = {}) {   // r10956 M1: no default page �
  *  owed mails the ask landed (its conversation's read lands every one, the asked mail's own end or not); `pass`
  *  = the ask's pass. → {state, land} — `land` true: an EXCEPTION, on disk BEFORE the next ask (the struck mail, the run's row, a row's
  *  restore — ONE write); false: a kept mail, the cursor alone (owed, not awaited). In the first pass the cursor moves past the mail. A
- *  HOLD (classify's) settles nothing: the state as it stood, the cursor unmoved — the mail is asked again when the hold lifts. */
+ *  HOLD (classify's) settles nothing: the state as it stood, the cursor unmoved — the mail is asked again when the hold lifts. `out.bytes` =
+ *  what those `n` take on the disk (keptAdd: not told, the size is not known from there on). */
 function stateAfter(state, { id, out, pass, first = false } = {}) {
   if (out && out.hold !== undefined) return { state, land: false };
   // r11014 T2 — an outcome not handed, or none of the four kinds, or a pass that is not one, HOLDS (the state as it stood, the cursor
@@ -459,9 +477,9 @@ function stateAfter(state, { id, out, pass, first = false } = {}) {
   if (out.skip === true) return { state: st, land: false };   // stepNext's advance: the cursor alone
   // a kept mail and an end BREAK the run's row (no refusal); a kept mail lands its write only when it changes an exception — its own row
   // gone, or a row broken (a restart must never bring back a row a kept mail broke: refused · kept · refused · refused holds nothing)
-  if (out.kept === true) { if (st.rows[id]) delete st.rows[id]; st.kept += Number.isSafeInteger(out.n) && out.n >= 0 ? out.n : 1;   // U3c unit C (C2): the mails the ask landed (one ask lands its conversation's owed mails)
+  if (out.kept === true) { if (st.rows[id]) delete st.rows[id]; keptAdd(st, Number.isSafeInteger(out.n) && out.n >= 0 ? out.n : 1, out.bytes);   // U3c unit C (C2): the mails the ask landed (one ask lands its conversation's owed mails)
     st.row = null; return { state: st, land: !!state.rows[id] || state.row !== null }; }
-  if (out.end !== undefined) { st.rows[id] = { ...(st.rows[id] || {}), end: String(out.end) }; if (Number.isSafeInteger(out.n) && out.n > 0) st.kept += out.n;   // r11839 (small): the asked mail ended, yet other owed mails of its conversation landed in that ask — they count
+  if (out.end !== undefined) { st.rows[id] = { ...(st.rows[id] || {}), end: String(out.end) }; if (Number.isSafeInteger(out.n) && out.n > 0) keptAdd(st, out.n, out.bytes);   // r11839 (small): the asked mail ended, yet other owed mails of its conversation landed in that ask — they count
     st.row = null; return { state: st, land: true }; }
   const r = out.odd;
   if (!r) return { state: st, land: false };
@@ -512,6 +530,6 @@ function ownerVerdict(marks, { self = null, verdictOf = () => 'unknown' } = {}) 
 
 module.exports = { KEPT_BODY_PREFIX, keptBodyName, isKeptBodyName, keptBodyLanding,
   ENDS, HOLDS, RATE_MINUTE_REASONS, RATE_DAY_REASONS, SCOPE_REASONS, UNREACHED_TODAY, REFUSE_AT, STRIKE_GAP_MS, STREAK_AT, COST, HUB_ASKS_PER_MIN,
-  PERSON_HOLDS, SELF_HOLDS, HUB_RETRY_HOLDS, DISK_HOLDS, HUB_RETRY_MS, hubRetryDue, RETRY_TRIES, RETRY_BASE_MS, RETRY_DAY_BASE_MS, RETRY_MAX_WAIT_MS, RETRY_STREAK_MS, RETRY_N_MAX, convsPerMin, retryVerdict, retryOf, stopClassOf, workingFigure,
+  PERSON_HOLDS, SELF_HOLDS, HUB_RETRY_HOLDS, DISK_HOLDS, HUB_RETRY_MS, hubRetryDue, RETRY_TRIES, RETRY_BASE_MS, RETRY_DAY_BASE_MS, RETRY_MAX_WAIT_MS, RETRY_STREAK_MS, RETRY_N_MAX, convsPerMin, retryVerdict, retryOf, stopClassOf, workingFigure, KEPT_MEAN_FROM, keptMeanKb,
   hasEnd, strikesOf, rowedOf, owedOf, classify, mayAsk, clampFuture, streakOf, afterOdd, placeOf, nextOf, endOf, orderVerdict, coverageOf, hubVerdict, factOf,
   STATE_V, STATE_FILE, OWNER_PREFIX, stateNew, stateRead, stepNext, stateAfter, stateClamped, stateEnd, ownerVerdict };

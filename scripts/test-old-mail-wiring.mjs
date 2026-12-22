@@ -792,7 +792,7 @@ console.log('㉓ r11839 (smalls): another hub\'s hold — ONE journal line a pro
 {
   const rowOf = (h) => (h.e2.digest({ scope: 'accounts' }).adapters || []).find((a) => a.id === 'gmail') || null;
   const JOURNAL = "      if (v.hold === 'another-hub' && !oldMailSaid.has(`another:${rec.id}`)) { oldMailSaid.add(`another:${rec.id}`); log.log(`[channels] ${rec.id}: the older mails' run is held — another hub process owns it (another-hub)`); }   // r11839 (small): another hub's hold — ONE journal line a process, by the account's id (the page stays silent)\n";
-  const LANDED = "    return said(mine && (mine.ok === true || mine.end !== undefined) ? { ...mine, landed } : (mine || { end: 'removed', landed }));   // r11839 (small): an asked mail that ENDED still tells what else of its conversation landed\n";
+  const LANDED = "    return said(mine && (mine.ok === true || mine.end !== undefined) ? { ...mine, landed, landedBytes } : (mine || { end: 'removed', landed, landedBytes }));   // r11839 (small): an asked mail that ENDED still tells what else of its conversation landed\n";
   ok([JOURNAL, LANDED].every((x) => ESRC.split(x).length === 2), 'control setup: the another-hub journal line and the ended ask\'s landed count are present ONCE each in the engine');
   const ENG_noJournal = MK.load('src/server/channels-engine.js', ESRC.replace(JOURNAL, () => ''), 'another-hub-silent');
   const ENG_endDrops = MK.load('src/server/channels-engine.js', ESRC.replace(LANDED, () => "    return said(mine && mine.ok === true ? { ...mine, landed } : (mine || { end: 'removed' }));\n"), 'end-drops-landed');
@@ -821,6 +821,24 @@ console.log('㉓ r11839 (smalls): another hub\'s hold — ONE journal line a pro
   ok(end.kept2 && end.kept === 1 && end.line && end.line.line === 'end' && end.line.kept === 1,
     `N COUNTS WHAT LANDED: the asked mail ended, its sibling landed in that same ask — the state counts it (kept ${end.kept}) and the end line says it (${J(end.line)})`, end);
   ok(endRed.kept2 && endRed.kept === 0, `RED (4a286acee — the ended ask's count dropped): the sibling landed on disk yet the run counts ${endRed.kept}`, endRed);
+
+  // 主开发 r15488: WHAT ONE KEPT TEXT TAKES — the ask tells the bytes it landed, the state adds them, the working line says the mean once a
+  // hundred are kept; the end line does not. A run that stands at its hundredth mail is handed (100 of 60 KB), its ask lands two more
+  const sizeLeg = async (eng, tag) => {
+    const h = await rig(tag, { eng, own: { ...OMR.stateNew(), kept: 100, bytes: 100 * 60 * 1024 } });
+    await tick1(h); h.mono.t += 10e3; h.pace.t += 600e3;
+    for (let i = 0; i < 400 && !(rowOf(h) || {}).oldMail; i++) await new Promise((z) => setTimeout(z, 5));   // the count off the loop lands and draws the line
+    const working = (rowOf(h) || {}).oldMail;
+    await ticks(h, 8);
+    const st = stateOf(h.dir), after = (rowOf(h) || {}).oldMail;
+    close(h);
+    return { working, after, kept: st && st.kept, bytes: st && st.bytes };
+  };
+  const each = Buffer.byteLength(HTML, 'utf8'), size = await sizeLeg(ENG, 'kept-size');
+  const sizeRed = await sizeLeg(MK.load('src/server/channels-engine.js', ESRC.replace(LANDED, () => "    return said(mine && (mine.ok === true || mine.end !== undefined) ? { ...mine, landed } : (mine || { end: 'removed', landed }));\n"), 'kept-size-untold'), 'kept-size-red');
+  ok(size.working && size.working.line === 'working' && size.working.meanKb >= 58 && size.working.meanKb <= 60 && size.kept === 102 && size.bytes === 100 * 60 * 1024 + 2 * each && size.after && size.after.line === 'end' && size.after.meanKb === undefined,
+    `WHAT ONE KEPT TEXT TAKES: past a hundred kept the working line carries the mean (${J(size.working)}); the state added the bytes that landed, exactly (${size.bytes}: two of ${each}); the end line says none`, size);
+  ok(sizeRed.kept === 102 && sizeRed.bytes === undefined, `RED (the ask tells its mails and not their size): the size is not known from there on (${J(sizeRed.bytes)}) and no mean is made of a part`, sizeRed);
 }
 
 // ═══ ㉔ THE WIRING PASSES THE SWITCH (主开发 r14829) ═══
@@ -1005,6 +1023,6 @@ console.log('㉘ r14858 (3): A MEASURE — the main thread\'s time for the walk 
   ok(rows.length === 3 && rows.every((x) => Number.isFinite(x.reduceMs) && Number.isFinite(x.stringifyMs) && x.bytes > 0), `the measure ran at the three sizes: ${J(rows)}`);
 }
 
-for (const x of copiesCensus(MK.files, MK.dir, REPO, { minCopies: 30, label: '' })) ok(x.pass, x.name, x.detail);
+for (const x of copiesCensus(MK.files, MK.dir, REPO, { minCopies: 31, label: '' })) ok(x.pass, x.name, x.detail);
 } catch (e) { ok(false, `the suite itself failed: ${e && e.stack ? e.stack.split('\n').slice(0, 5).join(' · ') : e}`); }
 report();
