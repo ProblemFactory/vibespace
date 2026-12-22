@@ -159,7 +159,7 @@ const ephFail = async (Kmod, tag) => {
   const gone = l ? await waitGone(l.pid) : null;
   const rec = Object.values(kk._reg().browsers || {}).find((x) => x && x.state === 'failed') || null;
   const row = rowLine(kk.ephemeralFor(KEY));   // what the conversation's own row draws (the keeper's ephemerals() row)
-  const out = { thrown, daemon: l && l.pid, gone, openLeft: rec && rec.openLeft, row };
+  const out = { thrown, daemon: l && l.pid, gone, openLeft: rec && rec.openLeft, row, stamp: rec ? rec.webmcpOff ?? null : 'no failed record' };
   kk.shutdown();
   return out;
 };
@@ -170,6 +170,9 @@ const noField = await ephFail(copyOf('row-no-clause', [["        openLeft: b && 
 ok(noField.gone === true && noField.row == null, 'RED (the conversation\'s row without the field — the unit as lined) — the daemon is ended, but the row says nothing of it; the LAW 3 leg is red on it', noField);
 const relB = await ephFail(copyOf('release-b', [["          await failedOpen(rec, { eph: true, ns: null, extraEnv: env0, runDir: runDirE, openAt: openAtE, prev, subject: `ephemeral ${profileId}` });   // 主开发 r9685 (row B-d62d): inside this start's lock\n", '', 'the conversation start\'s cleanup']]), 'rb');
 ok(relB.gone === false, 'RED (the release) — the conversation\'s daemon STANDS; the (b) leg is red on it', relB);
+// row B-4112 (主开发 r15036): the launch's WebMCP stamp goes with the process it was written for — a start that failed has none
+ok(gateOf(Bx.thrown) && verdictOf(Bx.stamp === null), 'B-4112: a failed start\'s record keeps no WebMCP stamp — a process it may name is not proven this start\'s, and the pair laid on it would start its browser again', { stamp: Bx.stamp });
+ok(gateOf(relB.thrown) && relB.stamp === true, 'B-4112 RED (the copy with no cleanup after a failed open, above): the failed record still says its browser was launched with the pair — the leg above is red on it', { stamp: relB.stamp });
 
 // ── (c) + (e) the daemon does not answer: nothing ended, the fields kept; the person's next Stop ends it ──
 console.log('— (c) a daemon that does not answer: nothing ended, the record keeps its run folder and the open\'s moment; (e) the next Stop ends it');

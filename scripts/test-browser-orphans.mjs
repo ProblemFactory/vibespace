@@ -1353,7 +1353,7 @@ async function bootScene(Kmod, tag, { scene = 'silent', foreign = false, silentR
   const url = `ws://127.0.0.1:${PX}/devtools/browser/aaaaaaaa-9999-xxxx`;
   const recd = scene === 'silent' ? { pid: old.pid, starttime: ost, state: 'ready', cdpUrl: url } : { pid: old.pid, starttime: ost, state: 'ready', cdpUrl: url };
   (landedU5b(), fs).writeFileSync(path.join(dataDir, 'browser-profiles.json'), JSON.stringify({ version: 1, profiles: [{ id: pid0, label: 'Boot ' + tag, dir: path.join(base, 'prof'), createdAt: NOW - 9 * H }], leases: [],
-    browsers: { [pid0]: { profileId: pid0, ns, socketDir: run, hostId: null, external: false, ...recd } } }));
+    browsers: { [pid0]: { profileId: pid0, ns, socketDir: run, hostId: null, external: false, webmcpOff: true, ...recd } } }));   // row B-4112: the recorded process was launched with the WebMCP pair
   const live = scene === 'silent' ? old : d;
   const rt0 = F.createBrowserRuntime({ env: { PATH: path.join(ROOT, 'nobin') } });
   const runtime = Object.assign(Object.create(rt0), { info: async () => (scene === 'silent' || silentReplaced ? { ok: false, active: false, pid: null, raw: { code: 1, error: 'timeout', killed: true } } : { ok: true, active: true, pid: d.pid, socketDir: foreign ? path.join(base, 'other', 'run') : run, raw: { code: 0 } }) });
@@ -1369,7 +1369,7 @@ async function bootScene(Kmod, tag, { scene = 'silent', foreign = false, silentR
   if (ticks) { for (const dt of [61_000, 122_000]) { clk += dt === 61_000 ? 61_000 : 61_000; try { await kk.orphanCensus('tick', clk, { force: true }); } catch (e) { lines.push(`CENSUS-THREW ${e && e.message}`); } } }   // r9551 (L7): the census a minute and two after a silent re-own
   const v = kk.browserOf(pid0) || {};
   if (lines.some((l) => l.startsWith(`ENDED-BY-SEAM ${live.pid}:`))) await goneBy(live.pid);   // r9766: a stand-in the seam killed is read once REAPED (a zombie reads alive on a quiet machine: the alone reading at ec4551990 caught it)
-  const r = { state: v.state, pid: v.pid, note: v.note || '', notStartedByHub: !!v.notStartedByHub, liveStands: F.pidAlive(live.pid) && F.sameProcess(live.pid, F.procStart(live.pid)), livePid: live.pid, lines: lines.filter((l) => /boot: the browser daemon|ENDED-BY-SEAM|RE-OWNED|REPORTED/.test(l)), ...premiseOf(kk, pid0, own, 'machine', pid0) };
+  const r = { state: v.state, pid: v.pid, note: v.note || '', notStartedByHub: !!v.notStartedByHub, stamp: (kk._reg().browsers[pid0] || {}).webmcpOff ?? null, liveStands: F.pidAlive(live.pid) && F.sameProcess(live.pid, F.procStart(live.pid)), livePid: live.pid, lines: lines.filter((l) => /boot: the browser daemon|ENDED-BY-SEAM|RE-OWNED|REPORTED/.test(l)), ...premiseOf(kk, pid0, own, 'machine', pid0) };
   kk.shutdown();
   for (const c of [old, d]) { try { c.kill('SIGKILL'); } catch { } }
   return r;
@@ -1387,6 +1387,12 @@ async function bootScene(Kmod, tag, { scene = 'silent', foreign = false, silentR
   ok(gateOf(gr) && !gr.liveStands && gr.state !== 'ready', '⑨(g) RED CONTROL (the release\'s adoption): the silent recorded daemon is ENDED at the hub start', gr);
   const h = await bootScene(K, 'h', { scene: 'replaced' });
   ok(h.state === 'ready' && h.pid === h.livePid && h.notStartedByHub && h.liveStands, '⑨(f) a daemon RESTARTED under the record, PROVEN (it answers for the profile, its socket folder is the record\'s namespace, born after the record): re-owned, the row live and marked «not the process the hub recorded»', h);
+  // row B-4112 (主开发 r15036): the launch's WebMCP stamp goes with the PROCESS it was written for — the same one keeps it over the boot,
+  // another one re-owned under the record has none (it was started without the pair, which laid on it would start its browser again)
+  ok(gateOf(g.state === 'ready' && g.liveStands) && verdictOf(g.stamp === true) && gateOf(h.state === 'ready' && h.pid === h.livePid) && verdictOf(h.stamp === null), '⑨ B-4112: a boot keeps the WebMCP stamp of the recorded process (⑨(g)) and takes it off a record whose daemon is another process (⑨(f))', { same: g.stamp, another: h.stamp });
+  const KNs = keeperCopy('stamp-over-reown', [['rec.notStartedByHub = true; delete rec.webmcpOff;', 'rec.notStartedByHub = true;']]);
+  const hs = KNs ? await bootScene(KNs, 'h-stamp-red', { scene: 'replaced' }) : null;
+  ok(gateOf(hs) && gateOf(hs.state === 'ready' && hs.pid === hs.livePid) && hs.stamp === true, '⑨ B-4112 RED CONTROL (the stamp stays on the record): another process is taken for one launched with the pair', hs);
   const i = await bootScene(K, 'i', { scene: 'replaced', foreign: true });
   ok(i.liveStands && i.state !== 'ready' && new RegExp(`a live browser daemon \\(pid ${i.livePid}\\) still holds this profile`).test(i.note) && !i.lines.some((l) => /ENDED-BY-SEAM/.test(l)), '⑨(f\') NOT proven (its socket folder is another namespace\'s): REPORTED and LEFT running — the row names its pid, nothing ended', i);
   const KNp = keeperCopy('no-proof', [['    if (!recorded) {\n      const proven =', '    if (false) {\n      const proven =']]);

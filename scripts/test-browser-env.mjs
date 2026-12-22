@@ -37,6 +37,7 @@ import { verdictOf, gateOf } from './lib/check.mjs';
 const require = createRequire(import.meta.url);
 const REPO = new URL('..', import.meta.url).pathname;
 const B = require('../src/browser-profiles.js');
+const HUB_LIVES = process.env.BROWSER_ENV_HUB_LIVES === '1';   // the heavy twin test-browser-env-hubs: + row B-4112's two hub lives (⑤ to ⑩)
 
 let pass = 0, fail = 0;
 const ok = (c, n, extra) => { if (typeof c !== 'boolean') throw new TypeError(`ok: its condition is a ${typeof c}, not a boolean — the arguments are swapped, or a value stands where a comparison belongs`); if (c) { pass++; console.log('  ✓ ' + n); } else { fail++; console.error('  ✗ ' + n + (extra !== undefined ? '\n    ' + (typeof extra === 'string' ? extra : JSON.stringify(extra)) : '')); } return !!c; };
@@ -580,7 +581,7 @@ console.log('— r14847: a failure by its code, never its message — the journa
 // The ONE rule (src/server/browser-keeper.js webmcpPairsFor) over stand-ins only: what a real page sees is read by
 // test-browser-propose-chrome's page leg on a box row (a kit row cannot hand the driver)
 // 主开发 r15036: THE LAUNCH DECIDES, ONCE — the driver counts the switch in a browser's launch identity, so a browser running at the
-// hub's update keeps its view (no stamp ⇒ no pair) until its next launch; the legs ⑤–⑧ below run two hub lives over one store
+// hub's update keeps its view (no stamp ⇒ no pair) until its next launch; the legs ⑤ to ⑩ (the heavy twin's) run two hub lives over one store
 console.log('— ⑥ row B-4112: the WebMCP pair — the ONE rule (PURE), decided at the launch and stamped on the browser\'s record; every call and answer follow the stamp; a browser running at the update is not started again');
 {
   const PAIR = { AGENT_BROWSER_NO_WEBMCP: '1' };
@@ -671,6 +672,10 @@ const webmcpRun = async (Kmod, tag, userCfg) => {
   const Kr = MW.load('src/server/browser-keeper.js', editAnchor(ksrc, STAMPED, STAMPED + "    try { const file = ex && ex[VERBS.CONFIG_KEY]; if (typeof file === 'string' && file.startsWith('/')) JSON.parse(fs.readFileSync(file, 'utf8')); } catch { /* the code at 9dc2db4e3 */ }\n    userConfigRead();\n", 'src/server/browser-keeper.js'), 'reads-9dc2db4e3');
   const rOld = await ruleReads(Kr, 'reads-old');
   ok(rOld.calls >= 2 && verdictOf(rOld.byRule >= rOld.calls), `B-4112 MUST RED (the code at 9dc2db4e3's reads, put back): the rule reads files on every call (${rOld.byRule} reads over ${rOld.calls} calls and the answers) — the MUST above is red on it`, rOld);
+  // ⑤ to ⑩ run in the HEAVY twin test-browser-env-hubs (this file with BROWSER_ENV_HUB_LIVES=1): some two hundred starts of the stand-in
+  // driver, slow for the fast tier. Inside this one guard, not re-indented: the scenes share the helpers above them
+  if (!HUB_LIVES) console.log('— B-4112 ⑤ to ⑩ (two hub lives over one store) run in the heavy twin test-browser-env-hubs');
+  if (HUB_LIVES) {
   // ── 主开发 r15036: TWO HUB LIVES OVER ONE STORE — a conversation's own browser (its pairs and spawn file browser-env's own) and a named
   // profile's, started by one keeper that ends as a hub ends at an update (its browsers stand), then adopted by another. The fake driver
   // restarts a browser as 0.38.2 does (its launch identity: the pair ADDED to a browser started without it), and counts the browsers it
@@ -690,8 +695,10 @@ const webmcpRun = async (Kmod, tag, userCfg) => {
   const stampsOf = (k, w) => { const R = k._reg().browsers; return { eph: R[w.eph].webmcpOff ?? null, named: R[w.named].webmcpOff ?? null }; };
   const answersOf = (k, w) => ({ eph: k.webmcpPairsForAnswer({ pairs: w.pairs }).join(), named: k.webmcpPairsForAnswer({ pairs: [`AGENT_BROWSER_SESSION=vs-${w.key}`, `AGENT_BROWSER_NAMESPACE=${w.nsNamed}`] }).join() });
   const numbersOf = (w) => [w.nsEph, w.nsNamed].map((ns) => (fake.stateOf(ns) || {}).browserNo ?? null).join();
-  /** the agent's OWN command, as the CLI lays it: its session's pairs, then the answer's (src/browser-verbs.js childEnv) */
-  const agentOpens = (w, answer) => new Promise((res) => execFile(fake.bin, ['open', 'https://form.example/typed', '--json'], { env: VB.childEnv(wEnv(), { spawnEnv: w.pairs, env: [...w.pairs, ...answer.split(',').filter(Boolean)] }).env, timeout: 30000 }, (e) => res(!e)));
+  /** the agent's OWN command, as the CLI lays it: its session's pairs, then the answer's (src/browser-verbs.js childEnv); with no answer,
+   *  the driver called bare under the session's pairs */
+  const OPENS = ['open', 'https://form.example/typed', '--json'];
+  const agentRuns = (w, argv, answer = '') => new Promise((res) => execFile(fake.bin, argv, { env: VB.childEnv(wEnv(), { spawnEnv: w.pairs, env: [...w.pairs, ...answer.split(',').filter(Boolean)] }).env, timeout: 30000 }, (e) => res(!e)));
   /** run a start whose browser's «open» the fake HOLDS, and read THE STORE ON DISK meanwhile — what a hub that ends in that moment leaves */
   const diskAtLaunch = async (k, ns, go) => {
     const hold = path.join(ROOT, 'ab-state', 'hold-open-' + ns), c0 = fake.calls().length; let disk = 'the launch was not met';
@@ -729,23 +736,24 @@ const webmcpRun = async (Kmod, tag, userCfg) => {
     const view = await k.streamPortFor(BST.streamTargetFor({ browserKey: w.key, envPairs: w.pairs })), viewNo = (fake.stateOf(w.nsEph) || {}).browserNo ?? null;
     await k.cdpEndpointFor(w.eph, { fresh: true });                                  // «get cdp-url» under the conversation's own pairs
     R()[w.named].cdpUrl = null; await k.leaseCliOpts(w.named, w.key);                // «get cdp-url» under the named one's launch view
-    const answers = answersOf(k, w), agent = await agentOpens(w, answers.eph), numbers = numbersOf(w);
+    const answers = answersOf(k, w), agent = await agentRuns(w, OPENS, answers.eph), numbers = numbersOf(w);
     R()[w.eph].state = 'stopped'; const again = await ensure(k, w), atStart = { adopted: !!R()[w.eph].adoptedAt, state: again.browser.state, stamp: R()[w.eph].webmcpOff ?? null };
     if (stop) { await k.stop(w.eph, { why: 'test' }); await k.stop(w.named, { why: 'test' }); }
     const calls = callsSince(c0);
     k.shutdown();
     return { adopted, stamps, first, view: { ok: view.ok, code: view.code || null, no: viewNo }, answers, agent, numbers, atStart, calls, relaunches: fake.relaunches().slice(r0) };
   };
+  const mayLaunch = (c) => !/^session info/.test(c.verb);   // the driver returns from every «session …» before any launch (cli/src/main.rs 1515)
   const made = (h, re) => h.calls.filter((c) => re.test(c.verb)).length;
   /** the scene FORMED: both adopted by the boot, the live view's ask answered, both addresses read again, the agent's own command ran, the
    *  start's own adoption met */
-  const formed = (h) => h.adopted && h.view.ok === true && made(h, /^stream status/) === 1 && h.agent &&h.atStart.adopted && h.atStart.state === 'ready' && made(h, /^get cdp-url/) >= 2 && made(h, /^session info/) >= 3 && made(h, /^open https/) === 1;
+  const formed = (h) => h.adopted && h.view.ok === true && made(h, /^stream status/) === 1 && h.agent && h.atStart.adopted && h.atStart.state === 'ready' && made(h, /^get cdp-url/) >= 2 && made(h, /^session info/) >= 3 && made(h, /^open https/) === 1;
   // the red copies: a hub that neither decides nor stamps at a launch (the release's own view of a launch, and the plan's «does not
   // stamp»); 7d90cff92's rule (record 4591: the verdict of the MOMENT on every call and answer, the record never read); a stamp made at
   // the adoption; the start's adoption with the carry gone; a lookup by the session alone
   const kcopy = (edits, tag) => MW.load('src/server/browser-keeper.js', edits.reduce((s, [a, b]) => editAnchor(s, a, b, 'src/server/browser-keeper.js'), ksrc), tag);
   const STAMP = ").length) rec.webmcpOff = true;\n    else delete rec.webmcpOff;\n";
-  const CARRY = 'if (prev && prev.webmcpOff === true) rec.webmcpOff = true;';
+  const CARRY = 'if (prevKnown && nowKnown && !rec.notStartedByHub && prev.webmcpOff === true) rec.webmcpOff = true;';
   const Kn = kcopy([[STAMP, ').length) { /* no stamp */ }\n']], 'no-stamp');
   const MOMENT = (ex) => `!Object.keys(webmcpPairsFor({ named: webmcpKeptFor(${ex}[VERBS.CONFIG_KEY]), args: webmcpArgsText(${ex}.AGENT_BROWSER_ARGS) })).length`;
   const K45 = kcopy([['|| !webmcpStamped(ns, ex)) return opts;', `|| ${MOMENT('ex')}) return opts;`], ['|| !webmcpStamped(null, pe)) return [];', `|| ${MOMENT('pe')}) return [];`]], 'rule-of-7d90cff92');
@@ -773,7 +781,7 @@ const webmcpRun = async (Kmod, tag, userCfg) => {
   const landed = (d) => d.state === 'starting' && d.stamp === true;
   const c4 = await countRuleFs(() => hubNext(K, n)), h4 = c4.out;
   ok(verdictOf(landed(n.disk.eph) && landed(n.disk.named)) && gateOf(h4.adopted) && verdictOf(h4.first.eph === WM && h4.first.named === WM) && gateOf(u.disk.eph.state === 'starting' && u.disk.named.state === 'starting') && verdictOf(u.disk.eph.stamp === null && u.disk.named.stamp === null), 'B-4112 ⑥ (主开发 r15053) a hub restart between the stamp and the first command: the stamp is ON DISK while the browser\'s launch is still in flight, on both roads, and the next hub\'s first answers — read back from disk, before any command — are the same (red: ⑤\'s hub that does not stamp has none there)', { disk: n.disk, first: h4.first, unstamped: u.disk });
-  ok(gateOf(formed(h4)) && verdictOf(h4.stamps.eph === true && h4.stamps.named === true) && verdictOf(h4.atStart.stamp === true) && verdictOf(h4.calls.every((c) => c.webmcp === '1')) && verdictOf(h4.answers.eph === WM && h4.answers.named === WM) && verdictOf(h4.numbers === '1,1' && h4.relaunches.length === 0), `B-4112 ⑦ a stamped record STAYS stamped over a hub restart (the boot's adoption and the start's own): every call (${h4.calls.length}) and both answers of the next hub carry the pair, and both browsers are still the same`, h4);
+  ok(gateOf(formed(h4)) && verdictOf(h4.stamps.eph === true && h4.stamps.named === true) && verdictOf(h4.atStart.stamp === true) && gateOf(h4.calls.filter(mayLaunch).length >= 4) && verdictOf(h4.calls.filter(mayLaunch).every((c) => c.webmcp === '1')) && verdictOf(h4.answers.eph === WM && h4.answers.named === WM) && verdictOf(h4.numbers === '1,1' && h4.relaunches.length === 0), `B-4112 ⑦ a stamped record STAYS stamped over a hub restart (the boot's adoption and the start's own): every call that can start a browser (${h4.calls.filter(mayLaunch).length} of ${h4.calls.length}; a session info never does) and both answers of the next hub carry the pair, and both browsers are still the same`, h4);
   ok(gateOf(h4.calls.length >= 5) && verdictOf(c4.byRule === 0 && c4.byLaunch === 0), `B-4112 round 378 over the next hub's life too: its calls and answers made ZERO entries of the file system by the rule (of ${c4.all}), and with no launch in it the launch's part made none`, { byRule: c4.byRule, byLaunch: c4.byLaunch, all: c4.all });
   // ⑧ TWO BROWSERS OF ONE CONVERSATION, each answered by its own stamp: an attachment's pairs name the conversation's own session, so
   // only the namespace tells them apart (in memory: the stamp of one taken off, then of the other)
@@ -783,6 +791,35 @@ const webmcpRun = async (Kmod, tag, userCfg) => {
   ok(verdictOf(t2.ephOnly.named === WM && !t2.namedOnly.named), 'B-4112 ⑧ RED (a copy that finds the record by the session alone): the named browser is answered with the stamp of the conversation\'s own, both ways round — the leg above is red on it', t2);
   const h5 = await hubNext(Kc, n, { stop: true });
   ok(gateOf(formed(h5)) && verdictOf(h5.stamps.eph === true && h5.atStart.stamp === null), 'B-4112 ⑦ RED (a copy whose start does not carry the stamp over its adoption): the browser launched with the pair loses it — ⑦ above is red on it', { stamps: h5.stamps, atStart: h5.atStart });
+  // ⑦ THE STAMP GOES WITH THE PROCESS IT WAS WRITTEN FOR (the first reader's find): the browser this hub launched with the pair ended, and
+  // the driver called bare under the session's pairs (no answer of ours, so no pair) started another. The conversation's next command:
+  // `refused` false = the start finds that one running and adopts it; true = its «is one running?» is not answered, and it launches over it
+  const replaced = async (Kmod, tag, refused = false) => {
+    const key = wKey(), data = 'data-w-' + tag, env = wPairs(data, key), k = wKeeper(Kmod, data, key), w = { key, pairs: env.pairs, variant: env.variant }, ns = 'vs-' + key;
+    const standing = () => { const s = fake.stateOf(ns) || {}; return { pid: s.pid ?? null, no: s.browserNo ?? null, off: s.webmcpOff ?? null }; };
+    try {
+      const id = (await ensure(k, w)).profile.id, rec = () => k._reg().browsers[id];
+      const first = { ...standing(), recorded: rec().pid, stamp: rec().webmcpOff ?? null }, r0 = fake.relaunches().length;
+      const ended = await agentRuns(w, ['close', '--all', '--json']), began = await agentRuns(w, OPENS), theirs = standing();
+      if (refused) fs.writeFileSync(path.join(ROOT, 'ab-state', 'info-refused-' + ns), '1');
+      const again = await ensure(k, w), at = { state: again.browser.state, pid: rec().pid, adopted: !!rec().adoptedAt, stamp: rec().webmcpOff ?? null };
+      const answer = k.webmcpPairsForAnswer({ pairs: w.pairs }).join(), next = await agentRuns(w, OPENS, answer);
+      const out = { first, ended, began, theirs, at, answer, next, last: standing(), relaunches: fake.relaunches().slice(r0) };
+      await k.stop(id, { why: 'test' });
+      return out;
+    } finally { k.shutdown(); }
+  };
+  /** the scene FORMED: launched with the pair and stamped, ended, another one started without the pair, and the record now names that one */
+  const swapped = (r, adopted) => r.first.no === 1 && r.first.off === true && r.first.stamp === true && r.first.recorded === r.first.pid && r.ended && r.began && r.theirs.no === 1 && r.theirs.off === false && r.theirs.pid !== r.first.pid && r.at.state === 'ready' && r.at.pid === r.theirs.pid && r.at.adopted === adopted && r.next;
+  const same = (r) => r.at.stamp === null && r.answer === '' && r.last.no === 1 && r.last.pid === r.theirs.pid && r.relaunches.length === 0;
+  const lost = (r) => r.at.stamp === true && r.last.no === 2 && r.relaunches.length === 1;
+  const Kp = kcopy([[CARRY, 'if (prev && prev.webmcpOff === true) rec.webmcpOff = true;']], 'carried-with-the-record');
+  const Ku = kcopy([['        if (!(info && info.ok)) delete rec.webmcpOff;', '       ']], 'unanswered-taken-for-none');
+  const s1 = await replaced(K, 'swap'), s2 = await replaced(Kp, 'swap-red'), s3 = await replaced(K, 'unread', true), s4 = await replaced(Ku, 'unread-red', true);
+  ok(gateOf(swapped(s1, true)) && verdictOf(same(s1)), 'B-4112 ⑦ MUST: a browser started without the pair in the place of one this hub launched with it, found by the conversation\'s next command: adopted WITHOUT the stamp — no pair in the answer, the SAME browser after the command', s1);
+  ok(gateOf(swapped(s2, true)) && verdictOf(lost(s2)), 'B-4112 ⑦ MUST RED (the stamp carried with the record, as this cure\'s first form fd8fd25ac did): that browser is closed and started again — the leg above is red on it', s2);
+  ok(gateOf(swapped(s3, false)) && verdictOf(same(s3)), 'B-4112 ⑦ MUST: …and where the start\'s «is one running?» was not answered, so it launches: without the pair, the SAME browser', s3);
+  ok(gateOf(swapped(s4, false)) && verdictOf(lost(s4)), 'B-4112 ⑦ MUST RED (not answered taken for none running): the launch itself closes that browser and starts it again — the leg above is red on it', s4);
   // ⑨ THE PERSON NAMES THE FEATURE WHILE THE BROWSER RUNS: its calls keep the launch's value; their word decides at the next launch
   const midLife = async (Kmod, tag) => {
     const key = wKey(), k = wKeeper(Kmod, 'data-w-' + tag, key), id = k.createProfile({ label: 'WebMCP ' + tag }, { owner: { kind: 'instance', id: null } }).id;
@@ -828,7 +865,8 @@ const webmcpRun = async (Kmod, tag, userCfg) => {
   ok(verdictOf(given(f4)), 'B-4112 ⑩ RED (the code at 4ab0b71e8 — no seed, an unknown verdict read as none): the pair is set OVER the person\'s own value', f4);
   const f5 = await unkept(K, 'both-torn', '{ torn', '{ torn');
   ok(verdictOf(withheld(f5)), 'B-4112 ⑩ (round 379) the person\'s config does not parse either (a verdict NOT KNOWN) ⇒ the pair WITHHELD — the safe side, never set', f5);
-  for (const r of copiesCensus(MW.files, MW.dir, REPO, { label: 'B-4112 CONTROL: ', minCopies: 9 })) ok(verdictOf(r.pass), r.name, r.detail);
+  }   // HUB_LIVES
+  for (const r of copiesCensus(MW.files, MW.dir, REPO, { label: 'B-4112 CONTROL: ', minCopies: HUB_LIVES ? 11 : 2 })) ok(verdictOf(r.pass), r.name, r.detail);
 }
 // round 379 (b): THE ONE FOLD at route level — no answer of /resolve or of a job carries a raw driverEnv field, and a same-key pair is
 // never laid over; every answer that spreads envBasis goes through it (the route's own lines, read)

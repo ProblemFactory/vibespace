@@ -768,6 +768,23 @@ const ke = mkKeeper(path.join(ROOT, 'data-eng'), { engines: ENGR, serverSetting:
     const gR = await isoLaunch(kI, pI.id);
     ok(gR.rec === false && gR.verdict === false, '⑦ RED (B-9584 r3946) — a launch whose return drops the probe\'s fact records false: «cannot leak» is never said while a patched browser runs', gR);
   }
+  // row B-4112 (主开发 r15036): AN ENGINE'S OWN WORD ON WebMCP, on a named profile — its switches ride the keeper's wrapper, never the
+  // driver's line, and the launch's decision reads them all the same: the engine's stands, no pair of ours, no stamp on the record
+  {
+    const NAMES = ['--vibespace-engine=fixture', '--enable-features=WebMCPTesting'];
+    const wmLaunch = async (K2, pid, args) => {
+      setMode(args ? { launch: { args } } : null); const c1 = fake.calls().length;
+      try { await K2.start(pid, { why: 'test' }); const stamp = K2._reg().browsers[pid].webmcpOff ?? null, l = fake.launches().at(-1), w = l.exe ? wrapperOf(l.exe) : null, open = callsOf('vs-' + pid, c1).find((c) => /^open/.test(c.verb)) || {}; await K2.stop(pid, { why: 'user' }); return { stamp, pair: open.webmcp ?? null, inWrapper: !!w && w.args.includes(NAMES[1]), inLine: /webmcp/i.test(String(l.args || '')) }; } finally { setMode(null); }
+    };
+    const wPlain = await wmLaunch(ke, pe.id, null), wNamed = await wmLaunch(ke, pe.id, NAMES);
+    ok(verdictOf(wPlain.stamp === true && wPlain.pair === '1') && gateOf(wNamed.inWrapper && !wNamed.inLine) && verdictOf(wNamed.stamp === null && wNamed.pair === null), '⑦ B-4112: an engine that says nothing of WebMCP ⇒ launched with the pair, stamped; one whose own switch names it (in the keeper\'s wrapper, not in the driver\'s line) ⇒ no pair, no stamp', { wPlain, wNamed });
+    const kSrcW = fs.readFileSync(path.join(REPO, 'src/server/browser-keeper.js'), 'utf8');
+    const KW = mutantCopies('browser-builds-engine-webmcp', REPO).load('src/server/browser-keeper.js', editAnchor(kSrcW, 'args: [providerEnv.AGENT_BROWSER_ARGS, ...(buildEnv && buildEnv.engine ? ENG.engineArgs(buildEnv) : [])] });', 'args: providerEnv.AGENT_BROWSER_ARGS });', 'src/server/browser-keeper.js'), 'engine-word-unread');
+    const kW = mkKeeper(path.join(ROOT, 'data-eng-webmcp'), { engines: ENGR, serverSetting: (k) => settingsE[k], fleetFacts: () => fleetE, liveKeys: () => new Set([KEY_A, KEY_E]) }, KW);
+    const pW = kW.createProfile({ label: 'Kernel webmcp', browser: { kind: 'plugin', id: EID } }, { engine: await kW.engineFactOf(EID) });
+    const wRed = await wmLaunch(kW, pW.id, NAMES);
+    ok(gateOf(wRed.inWrapper && !wRed.inLine) && verdictOf(wRed.stamp === true && wRed.pair === '1'), '⑦ B-4112 RED (the launch reads the driver\'s line alone): the pair is set over the engine\'s own word — the leg above is red on it', wRed);
+  }
   // the kernel VANISHES
   fs.renameSync(KP, KP + '.away');
   const n0 = fake.launches().length, t1 = todos.length;
