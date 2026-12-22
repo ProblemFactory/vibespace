@@ -172,7 +172,7 @@ app.post('/api/incident', async (req, res) => {
       const all = (await fs.promises.readdir(INCIDENTS_DIR)).filter((d) => d.startsWith('inc-')).sort();
       for (const d of all.slice(0, Math.max(0, all.length - 30))) await fs.promises.rm(path.join(INCIDENTS_DIR, d), { recursive: true, force: true });
     } catch {}
-    console.log(`[incident] captured ${id}${req.body?.note ? ' — ' + String(req.body.note).slice(0, 80) : ''}`);
+    console.log(`[incident] captured ${id}${req.body?.note ? ` (a note of ${String(req.body.note).length} characters)` : ''}`);   // B-ae8c: the note's size, never its words — they stay in the bundle
     res.json({ id });
   } catch (e) { res.status(500).json({ error: e.message }); }
 });

@@ -1197,7 +1197,10 @@ console.log('THE POOL STAGE\'s CURE (r9268): the eviction, the alternative and t
     global.__vsEvent = (k, d) => { if (k === 'pool-member-auth-failed') marked.push(String((d && d.detail) || '').split(':')[0]); };
     console.log = (...x) => said.push(x.join(' ')); console.warn = () => { };
     try { w.eng.notePoolAuthFailure(s, sid, { status: 403, message: 'API Error: 403 permission_error' }); await tick(); } finally { console.log = o; console.warn = wn; global.__vsEvent = ev0; }
-    return { marked: marked.map((x) => w.name(x)), dflt: `${w.name(dflt0)}→${w.name(w.am.poolCurrent(w.P))}`, link: `${w.name(link0)}→${w.name(w.am.poolCurrentFor(w.P, sid))}`, nobody: said.some((l) => l.includes('cannot be named')), follows: said.some((l) => l.includes('it follows the pool\'s default')) };
+    const got = { marked: marked.map((x) => w.name(x)), dflt: `${w.name(dflt0)}→${w.name(w.am.poolCurrent(w.P))}`, link: `${w.name(link0)}→${w.name(w.am.poolCurrentFor(w.P, sid))}`, nobody: said.some((l) => l.includes('cannot be named')), follows: said.some((l) => l.includes('it follows the pool\'s default')) };
+    Object.defineProperty(got, 'line', { value: said.find((l) => l.includes('cannot be named')) || '', enumerable: false });   // B-ae8c: the nobody line itself, out of the rows' own print
+    Object.defineProperty(got, 'id', { value: w.id, enumerable: false });
+    return got;
   };
   for (const key of ['H7', 'H8']) {
     const g = await evict(engX, sceneOf(key)), r = await evict(engRel, sceneOf(key));
@@ -1210,6 +1213,17 @@ console.log('THE POOL STAGE\'s CURE (r9268): the eviction, the alternative and t
   { const g = await evict(engX, lagOwn), r = await evict(engRel, lagOwn);
     ck(`POOL CURE (r9268 (3), ruling (b)) NOBODY, its own link: no member marked, the default not moved, its OWN link moved (a row lands), said in the journal (${J(g)})`, g.marked.length === 0 && g.nobody && g.dflt === 'A→A' && g.link === 'B→A', g);
     ck(`POOL CURE RED (the release) NOBODY: the link's member B is marked (${J(r)})`, J(r.marked) === J(['B']), r); }
+  // B-ae8c (主开发 r15041): THE NOBODY LINE NAMES A MEMBER BY ITS ID, never by the name a person gave the account. The third call (the pool
+  // that waits by its own setting) is held by the census alone (test-journal-names, sayNobody a seam of this file), not driven here
+  { const lagAlone = async (E) => { const x = await lagOwn(E); fs.rmSync(path.join(x.w.am.subDir(x.w.id.A), '.credentials.json'), { force: true }); return x; };   // A signed out: no other member can take the conversation
+    let byName = withExports(engText);
+    for (const [a0, b0] of [['it stays on ${journalWordOf(linkId)}`); return; }\n      if (lapsed)', 'it stays on ${nameOf(linkId)}`); return; }\n      if (lapsed)'], ['`its own link moved ${journalWordOf(linkId)} → ${journalWordOf(to)}`', '`its own link moved ${nameOf(linkId)} → ${nameOf(to)}`']]) byName = anchored(byName, a0, b0, 'nobody-line-by-name');
+    const engNamed = M.load(ENG_REL, byName, 'nobody-line-by-name'), given = (g) => /acct-[ab]\b/.test(g.line);
+    for (const [what, mk, words, link] of [['its own link moved', lagOwn, (id) => `its own link moved ${id.B} → ${id.A} (`, 'B→A'], ['nobody else can take it', lagAlone, (id) => `it stays on ${id.B} (`, 'B→B']]) {
+      const g = await evict(engX, mk), r = await evict(engNamed, mk);
+      ck(`B-ae8c the nobody line, ${what}: each member by its row's id, no account's given name in it (link ${g.link})`, g.nobody && g.link === link && g.line.includes(words(g.id)) && !given(g), g.line);
+      ck(`B-ae8c RED (the release's two calls back in a copy), ${what}: the line prints the name a person gave the account`, r.link === link && given(r), r.line);
+    } }
   { const g = await evict(engX, lagFollower), r = await evict(engRel, lagFollower);
     ck(`POOL CURE (r9268 (3)) NOBODY, a follower of the default: nothing marked, nothing moved — said (its row lands at the default's next move or its next start) (${J(g)})`, g.marked.length === 0 && g.follows && g.dflt === 'B→B' && g.link === 'B→B', g);
     ck(`POOL CURE RED (the release) NOBODY, a follower: the default's member B is marked and the default moved off it (${J(r)})`, J(r.marked) === J(['B']) && r.dflt === 'B→A', r); }

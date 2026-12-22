@@ -58,6 +58,8 @@
 // itself assigns, proved by those assignments' literals and by every call's literal — is no address, in a part or a helper's
 // return); a CODE_NAME_CALLS row (a call printing code names). A line's address hit goes only when EVERY part carrying it is an
 // entry of its file; every other address line is a row of the table, its cut its lane's.
+// AND r15041 / r15051, A PERSON'S OWN SENTENCE: the closed list gains a request body's note, text, message or prompt (SENTENCE_RE), its
+// SIZE no hit; and a SEAM OF ONE FILE may be an arrow bound once (the pool engine's sayNobody, whose calls no rule read).
 // AND 主开发 r13006, THE FIRST CUT OF AN ERROR'S MESSAGE: the runtime's own words for text it could not parse quote that text (a store
 // file's or a reply's own words, a person's among them) and no door masks words. THE LAW: an error reaches the journal by its code, else
 // its own name, never its message. A journal line printing a .message from a catch whose try block parses JSON (JSON.parse read as code)
@@ -127,6 +129,7 @@ const JOURNAL_NAMES_RATCHET = Object.freeze({
     [5, 30],   // 2026-12-21, lane lg-vault-file (B-ae8c's rest, 主开发 r14758 (c), a product byte on the five-file unit's tip): vault-job-door's late read is said by WHICH look was late (its closed word) and the job by its id, never the folder of the program the card checks; the file's row leaves the block
     [5, 29],   // 2026-12-21, lane lg-vault-file (B-ae8c's rest, 主开发 r14762, on vault-job-door's tip): home-rename 192, the refused look's callback handing say the line homeGoneOnDisk formed, is the SECOND row DECLARED HERE (the callback's own parameter, the seam on the line that declares it) — the migration's journal is its admin's only instruction, its lines carry the old home's path and a runnable hint on purpose; the file's row leaves the block
     [5, 28],   // 2026-12-21, lane lg-vault-file (B-ae8c's rest, 主开发 r14758 (a), on home-rename's tip): browser-env's journalOnce is a SEAM OF ONE FILE (its twelve calls, the text argument alone judged) and its helper journal (664) NOT A SEAM (kind helper: no log call, every line formed inside it written through journalOnce) — the file's row leaves the block
+    [0, 28],   // 2026-12-22, lane bl-accounts (B-ae8c, 主开发 r15041 / r15051, on record 4587's tip): a conversation's start says itself by its id and its machine by its registry id (ws-create's three folder lines and its created line's given name — the start's own record holds the folder under that id), and the pool's unplaced line names the provider by its key; ws-create's row leaves the block, the engine's keeps its three vendor words
   ]),
   'bl-jobs': Object.freeze([
     [0, 4],   // record 3998: its files' rows as they moved in from lane bl-ci's block
@@ -190,6 +193,13 @@ const ID_TABLE = Object.freeze({
  *  address, addr or ip, never an object key; an origin, never an object key) */
 const ADDRESS_FIELD = 'an address';
 const ADDRESS_RE = /\b(?:lanTarget|targetHost|typedHost|remoteHost)\b|\btarget\.(?:host|addr|address)\b|\b(?:publicUrl|publicAddress|publicHost|externalUrl|remoteAddress|clientIp|peerAddress)\b|\b(?:r|res|pub|published)\.url\b|\.url\b|(?<![\w$.])(?:host|hostname|address|addr|ip)(?![\w$])(?!\s*:)|(?<![\w$])origin(?![\w$])(?!\s*:)|\.origin\b|\bOrigin\b/;
+/** 主开发 r15041 / r15051 (B-ae8c, lane bl-accounts): A PERSON'S OWN SENTENCE — a request body's note, text, message or prompt, whole or cut
+ *  (the incident report's line printed the note's first 80 characters, and the ring copies it into every later bundle). ITS SIZE IS NO
+ *  SENTENCE: a mention inside one of the size forms is read as the interp census reads them (I_LENGTH_FORMS, scripts/
+ *  test-record-clear-census-interp.mjs: x.length, String(x).length, Buffer.byteLength(x), each with or without its empty fallback); a cut
+ *  printed beside a size is still the sentence. Its bound: a body taken apart first (const { note } = req.body), a body under another
+ *  name, a size after another call (x.trim().length, read as the sentence). */
+const SENTENCE_RE = /(?<!\bbyteLength\(\s*(?:String\(\s*)?(?:[\w$]+\??\.)?)\bbody\??\.(?:note|text|message|prompt)\b(?!(?:\s*(?:\|\||\?\?)\s*"")?\s*\)*\s*\??\.length\b)/;
 const FIELDS = Object.freeze([
   ['conversation name/title', /\b(?:session|sess|s|entry|conv|conversation|target)\.(?:name|title)\b|\bsessionName\b/],
   ['machine name', /\b(?:h|host|hostRec|remote|peer|machine|hostEntry)\.(?:name|label)\b|\bhostName\b/],
@@ -203,6 +213,7 @@ const FIELDS = Object.freeze([
   ['a folder a person chose', /\bcwd\b/],
   ['an id built from an address', /\b(?:emailKey|keyOfEmail|loginName|lookupName|fileOfEmail|emailFile)\b/],
   [ADDRESS_FIELD, ADDRESS_RE],
+  ['a person\'s own sentence', SENTENCE_RE],
 ]);
 const NAME_PART = '(?:name|label|title|display|displayName|nick|nickname)';
 const NAME_SHAPED = /^(?:who|name|label|title|display|displayName|nick|nickname)$/;   // a BARE name-shaped value (who too)
@@ -325,15 +336,22 @@ const notSeamMet = new Map();   // «file name» → how many times the census m
  *  and PROVED: the file's local function hands its text parameter to a seam of the hub in its body. A row is read by 主开发. */
 const FILE_SEAMS = Object.freeze({
   'src/server/browser-env.js': Object.freeze({ journalOnce: Object.freeze({ textArg: 1, calls: 12, why: "browser-env's journal of the browser's decisions, a line once a reason a while: journalOnce(reason, line) writes [browser] line through log.warn; the reason is its dedupe key, never printed" }) }),
+  'src/server/usage-pool-engine.js': Object.freeze({ sayNobody: Object.freeze({ textArg: 0, calls: 4, why: "the eviction's word for a conversation whose member no record can name, said once a link: sayNobody(line) puts its line inside the [pool] auth-failure line; three of its four calls printed an account's given name and no rule read them (B-ae8c, lane bl-accounts, 主开发 r15041 / r15051)" }) }),
 });
 const fileSeamMet = new Map();   // «file name» → how many calls of the file's seam the census judged (filled by judgeText)
-/** a FILE_SEAMS row's proof: the file's local function hands its text parameter to a hub seam in its body → { ok, why } */
+/** a FILE_SEAMS row's proof: the file's local function hands its text parameter to a hub seam in its body → { ok, why }. B-ae8c (主开发
+ *  r15051): the function may be an ARROW with a block, bound ONCE in the file as a const (two of that name are no proof); the seam's
+ *  argument is read as CODE — the parameter's name as an English word of the line is no hand-over */
 function fileSeamHolds(text, name, row) {
-  const m = new RegExp(`\\bfunction\\s+${name}\\s*\\(`).exec(String(text || ''));
+  const t = String(text || ''), fnAt = new RegExp(`\\bfunction\\s+${name}\\s*\\(`).exec(t), arrows = [...t.matchAll(new RegExp(`\\bconst\\s+${name}\\s*=\\s*\\(`, 'g'))];
+  if (!fnAt && arrows.length > 1) return { ok: false, why: `${name} is bound ${arrows.length} times: which one its calls reach is not read` };
+  const m = fnAt || arrows[0];
   if (!m) return { ok: false, why: `no local function ${name}` };
-  const [params] = callFrom(text, m.index + m[0].length - 1), ps = splitTop(params.slice(1, -1)).map((x) => x.trim().split('=')[0].trim());
-  const body = bodyOfFn(text, m.index + m[0].length - 1 + params.length) || '', tp = ps[row.textArg];
-  const handed = tp && logCallsIn(body).some((c) => reNm(tp).test(c));
+  const [params] = callFrom(t, m.index + m[0].length - 1), ps = splitTop(params.slice(1, -1)).map((x) => x.trim().split('=')[0].trim());
+  let at = m.index + m[0].length - 1 + params.length;
+  if (!fnAt) { const ar = /^\s*=>/.exec(t.slice(at, at + 40)); if (!ar) return { ok: false, why: `${name} is bound to no arrow` }; at += ar[0].length; }
+  const body = bodyOfFn(t, at) || '', tp = ps[row.textArg];
+  const handed = tp && logCallsIn(body).some((c) => reNm(tp).test(codeOnly(c)));
   return handed ? { ok: true, why: `${name} hands its ${tp} to a seam of the hub` } : { ok: false, why: `${name}'s body hands its text parameter (${tp || '?'}) to no seam` };
 }
 /** a 'helper' NOT A SEAM row's proof: the file's local helper holds no log call of its own and writes through the named file seam */
@@ -1194,7 +1212,7 @@ function tableFindings(census, table, ratchet = JOURNAL_NAMES_RATCHET, lanes = L
   ok(codeMemberEntries.length === 5 && codeMemberOff.length === 0, `THE CODE-NAME MEMBERS (r14436 (4) / r14651), ${codeMemberEntries.length} counted (five rows, no more without a ruling), each met by the census exactly as many times as it admits: ${Object.entries(CODE_NAME_MEMBERS).map(([f, ms]) => Object.entries(ms).map(([m, e]) => `${f} ${m} (${e.members}) — ${e.why}`).join('; ')).join('; ')}`, codeMemberOff);
   const fsEntries = Object.entries(FILE_SEAMS).flatMap(([f, rs]) => Object.entries(rs).map(([n, e]) => ({ at: `${f} ${n}`, f, n, e })));
   const fsOff = fsEntries.map((x) => ({ ...x, met: fileSeamMet.get(x.at) || 0, proof: fileSeamHolds(fs.readFileSync(path.join(REPO, x.f), 'utf8'), x.n, x.e) })).filter((x) => x.met !== x.e.calls || !x.proof.ok).map((x) => `${x.at}: judged ${x.met} call(s) (the row: ${x.e.calls}); ${x.proof.why}`);
-  ok(fsEntries.length === 1 && fsOff.length === 0, `A SEAM OF ONE FILE (r14758 (a)), ${fsEntries.length} row (read by 主开发): ${fsEntries.map((x) => `${x.at} — its text argument ${x.e.textArg} judged at each of its ${x.e.calls} calls; ${x.e.why}`).join('; ')}`, fsOff);
+  ok(fsEntries.length === 2 && fsOff.length === 0, `A SEAM OF ONE FILE (r14758 (a) / r15051), ${fsEntries.length} rows (each read by 主开发): ${fsEntries.map((x) => `${x.at} — its text argument ${x.e.textArg} judged at each of its ${x.e.calls} calls; ${x.e.why}`).join('; ')}`, fsOff);
   // r14803 (2) / r14812: AN ERROR BY ITS MESSAGE — each file at or under its row (a ceiling), the rows' sum at or under the pin
   {
     const rows = (table.errorByMessage && table.errorByMessage.rows) || {}, bad = errTableFindings(census.errs, rows), sumOf = (o) => Object.values(o).reduce((a, b) => a + b, 0);
@@ -1230,7 +1248,7 @@ function tableFindings(census, table, ratchet = JOURNAL_NAMES_RATCHET, lanes = L
     'conversation name/title': '${s.title}', 'machine name': '${h.name}', 'profile label': '${profile.label}', 'storage (account) name': '${account.name}',
     'a name looked up by id': '${nameOf(key)}', 'a person address': '${user.email}', 'Task Group title': '${group.title}',
     'channel conversation title': '${thread.title}', 'mount name': '${mount.name}', 'a folder a person chose': '${cwd}', 'an id built from an address': '${emailKey}',
-    [ADDRESS_FIELD]: '${rec.publicUrl}',
+    [ADDRESS_FIELD]: '${rec.publicUrl}', 'a person\'s own sentence': '${req.body.note}',
   };
   const wrong = Object.entries(planted).filter(([field, v]) => !(one(`console.log(${W}[x] ${v}${W});\n`).hits[field] === 1));
   ok(wrong.length === 0 && Object.keys(planted).length === FIELDS.length, `PLANTED: each of the ${FIELDS.length} fields of the closed list, planted once, is counted in its field`, wrong);
@@ -1434,6 +1452,44 @@ function tableFindings(census, table, ratchet = JOURNAL_NAMES_RATCHET, lanes = L
     'the proofs: the file\'s seam hands its text to a hub seam; the helper holds no log call and writes through it — RED when the helper logs on its own': fileSeamHolds(FSRC(''), 'journalOnce', { textArg: 1 }).ok && helperHolds(FSRC(''), 'journal', { writesThrough: 'journalOnce' }).ok && !helperHolds(FSRC('').replace("function journal(key, res) {\n", "function journal(key, res) {\n  log.warn('[x] ' + key);\n"), 'journal', { writesThrough: 'journalOnce' }).ok,
   };
   const r14758Bad = Object.entries(r14758).filter(([, v]) => !v).map(([k]) => k);
+  // B-ae8c (主开发 r15041 / r15051, lane bl-accounts): A PERSON'S OWN SENTENCE, its size, the arrow seam's proof — and the release's own
+  // lines put back in copies of the three product files, each counted where it stood
+  const SENT_F = 'a person\'s own sentence', sent = (v) => one(`function f(req) {\n  console.log(${W}[x] ${v}${W});\n}\n`).hits[SENT_F] || 0;
+  const sentBare = (body) => one(`function f(req) {\n  ${body}\n}\n`);
+  const ASRC = (words, extra = '') => `function g(id) {\n  const sayIt = (line) => { if (seen.has(id)) return; seen.add(id);\n    console.log(${W}[x] \${id}: ${words}${W}); };\n  sayIt(${W}it stays on \${journalWordOf(id)}${W});\n${extra}}\n`;
+  const aT = (f, calls) => ({ [f]: { sayIt: { textArg: 0, calls, why: 'one' } } }), GIVEN_CALL = `  sayIt(${W}it stays on \${nameOf(id)}${W});\n`;
+  const arrowClean = judgeText(ASRC('it cannot be named; ${line}'), { file: 'a1.js', fileSeams: aT('a1.js', 1) });
+  const arrowName = judgeText(ASRC('it cannot be named; ${line}', GIVEN_CALL), { file: 'a2.js', fileSeams: aT('a2.js', 2) });
+  const arrowBlind = judgeText(ASRC('it cannot be named; ${line}', GIVEN_CALL), { file: 'a3.js', fileSeams: {} });
+  const offAnchors = [], back = (f, pairs) => judgeText(pairs.reduce((t, [now, then]) => { if (t.split(now).length !== 2) offAnchors.push(`${f}: ${now.slice(0, 70)}`); return t.replace(now, () => then); }, fs.readFileSync(path.join(REPO, f), 'utf8')), { file: f });
+  const createdWas = back('src/ws-create.js', [
+    ["`[session] ${id}: a machine's label before its folder was stripped (${data.hostId || 'this machine'})`", '`[session] stripped display host-label from cwd: ${cwd}`'],
+    ["`[session] ${id}: its missing folder was made again, on the person's yes (${data.hostId || 'this machine'})`", '`[session] recreated missing cwd (user-confirmed): ${cwd}`'],
+    ["`[session] ${id}: a worktree was asked for and the git-repo probe of its folder could not answer (${data.hostId || 'this machine'}) — letting the CLI decide`", '`[session] worktree requested but the git-repo probe could not answer for ${cwd} — letting the CLI decide`'],
+    ['`[session] created ${id} mode=', '`[session] created ${id} "${session.name || \'\'}" mode='],
+  ]);
+  const noteWas = back('src/server/incident-wiring.js', [['${req.body?.note ? ` (a note of ${String(req.body.note).length} characters)` : \'\'}', '${req.body?.note ? \' — \' + String(req.body.note).slice(0, 80) : \'\'}']]);
+  const poolWas = back('src/server/usage-pool-engine.js', [
+    ['can take it: it stays on ${journalWordOf(linkId)}`', 'can take it: it stays on ${nameOf(linkId)}`'],
+    ['`${journalWordOf(relTo)}, the member it would move onto, bills, and this pool waits by its own setting: it stays on ${journalWordOf(linkId)}`', '`${nameOf(relTo)}, the member it would move onto, bills, and this pool waits by its own setting: it stays on ${nameOf(linkId)}`'],
+    ['`its own link moved ${journalWordOf(linkId)} → ${journalWordOf(to)}`', '`its own link moved ${nameOf(linkId)} → ${nameOf(to)}`'],
+    ['(${journalWordOf(prov)}) was deleted and nothing can take it', '(${params.provider}) was deleted and nothing can take it'],
+  ]);
+  const r15041 = {
+    'the sentence whole, cut, behind ?., cut beside its own size, joined by +, and followed one hop is a hit': [
+      '${req.body.note}', '${String(req.body?.note || \'\').slice(0, 80)}', '${req.body.text}', '${req.body?.message}', '${body.prompt}', '${String(req.body.note).slice(0, 5)} of ${req.body.note.length}', '${req.body?.note ? \' — \' + String(req.body.note).slice(0, 80) : \'\'}',
+    ].every((v) => sent(v) === 1) && sentBare('console.log(\'[x] \' + req.body.note);').hits[SENT_F] === 1 && sentBare(`const note = String(req.body?.note || ''); console.log(${W}[x] \${note}${W});`).hits[SENT_F] === 1,
+    'its SIZE is none (x.length, String(x).length, Buffer.byteLength(x), with or without the empty fallback, a size followed one hop, the report line as it stands)': [
+      '${req.body.note.length}', '${String(req.body.note).length}', '${String(req.body?.text || \'\').length}', '${(req.body.text || \'\').length}', '${Buffer.byteLength(req.body.text)}', '${Buffer.byteLength(String(req.body.text || \'\'))}', `\${req.body?.note ? ${W} (a note of \${String(req.body.note).length} characters)${W} : ''}`,
+    ].every((v) => sent(v) === 0) && same(sentBare(`const n = String(req.body?.note || '').length; console.log(${W}[x] \${n}${W});`), EMPTY),
+    'a seam of one file bound as an ARROW: its clean call reads clean, a call handing a name looked up by id is a hit — CONTROL (RED): the same file with no row counts nothing': same(arrowClean, EMPTY) && fileSeamMet.get('a1.js sayIt') === 1 && arrowName.hits['a name looked up by id'] === 1 && fileSeamMet.get('a2.js sayIt') === 2 && same(arrowBlind, EMPTY),
+    'the arrow\'s proof holds; RED: an arrow whose words say «line» and whose parameter goes nowhere, a name bound twice, a name bound to no arrow': fileSeamHolds(ASRC('it cannot be named; ${line}'), 'sayIt', { textArg: 0 }).ok && !fileSeamHolds(ASRC('the record\'s own line says why'), 'sayIt', { textArg: 0 }).ok && !fileSeamHolds(ASRC('${line}') + ASRC('${line}'), 'sayIt', { textArg: 0 }).ok && !fileSeamHolds(`const sayIt = (line);\nconsole.log(line);\n`, 'sayIt', { textArg: 0 }).ok,
+    'RED: ws-create\'s four lines as the release printed them — the folder three times, the given name once': createdWas.hits['a folder a person chose'] === 3 && createdWas.hits['conversation name/title'] === 1,
+    'RED: the incident report\'s line as the release printed it — the person\'s own sentence once': noteWas.hits[SENT_F] === 1,
+    'RED: the pool engine\'s four lines as the release printed them — a name looked up by id four times, three of them read through the file\'s seam': poolWas.hits['a name looked up by id'] === 4,
+    'each of the nine anchors found once in its product file': offAnchors.length === 0,
+  };
+  const r15041Bad = Object.entries(r15041).filter(([, v]) => !v).map(([k]) => k).concat(offAnchors);
   // 主开发 r14803 (2) / r14812 (C): AN ERROR BY ITS MESSAGE — each form counted, each with its RED copy of the reader without it; what
   // is never counted; once a line; the ceilings: a rise RED, a fall not laid down GREEN, a file with no row RED, the sum above the pin RED
   const EL = (src, offRead) => judgeText(src, offRead ? { read: { ...READ_ALL, [offRead]: false } } : {}).errLines.size;
@@ -1586,6 +1642,7 @@ function tableFindings(census, table, ratchet = JOURNAL_NAMES_RATCHET, lanes = L
   ok(r14707Bad.length === 0, `PLANTED (r14707): ${Object.keys(r14707).join('; ')}`, r14707Bad);
   ok(r14762Bad.length === 0, `PLANTED (r14762): ${Object.keys(r14762).join('; ')}`, r14762Bad);
   ok(r14758Bad.length === 0, `PLANTED (r14758 (a)): ${Object.keys(r14758).join('; ')}`, r14758Bad);
+  ok(r15041Bad.length === 0, `PLANTED (r15041 / r15051): ${Object.keys(r15041).join('; ')}`, r15041Bad);
   ok(r14812Bad.length === 0, `PLANTED (r14803 (2) / r14812): ${Object.keys(r14812).join('; ')}`, r14812Bad);
   ok(r12027Bad.length === 0, `PLANTED (r12027): ${Object.keys(r12027).join('; ')}`, r12027Bad);
   ok(r12017Bad.length === 0, `PLANTED (r12017): ${Object.keys(r12017).join('; ')}`, r12017Bad);

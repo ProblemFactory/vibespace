@@ -39,7 +39,6 @@
     "unseen: a name-shaped call": 2
    },
    "src/server/usage-pool-engine.js": {
-    "a name looked up by id": 1,
     "unseen: a name-shaped value": 3
    },
    "src/store-read-hold.js": {
@@ -47,10 +46,6 @@
    },
    "src/user-state-ops.js": {
     "unseen: a variable not followed": 1
-   },
-   "src/ws-create.js": {
-    "a folder a person chose": 3,
-    "conversation name/title": 1
    }
   },
   "bl-jobs": {},

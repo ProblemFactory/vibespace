@@ -54,6 +54,13 @@ check('capture returns an inc- id', verdictOf(/^inc-[a-z0-9-]+$/.test(r.id || ''
 const bundle = JSON.parse(fs.readFileSync(path.join(wt, 'data', 'incidents', r.id, 'bundle.json'), 'utf8'));
 check('bundle holds note + client rings', bundle.note === 'test note 现场' && bundle.client.rings.action[0].el === 'div#x');
 check('bundle holds server state (sessions + console ring + uptime)', gateOf(Array.isArray(bundle.server.sessions)) && gateOf(Array.isArray(bundle.server.console)) && bundle.server.uptimeS >= 0);
+// B-ae8c (主开发 r15041): the journal's line of a capture says its id and the note's SIZE — the person's words stay in the bundle alone (the
+// ring copies every console line into each later bundle). The line itself is asked for, so a line that never came is no pass; the
+// release's line is this leg's red in scripts/test-journal-names.mjs (r15041), counted as a person's own sentence
+for (let i = 0; i < 100 && !bootLog.includes(`[incident] captured ${r.id}`); i++) await sleep(50);
+const capLine = (bootLog.split('\n').find((l) => l.includes(`[incident] captured ${r.id}`)) || '').trim();
+check('the journal\'s capture line says the id and the note\'s size', capLine.endsWith(`[incident] captured ${r.id} (a note of ${'test note 现场'.length} characters)`), capLine || '(no such line)');
+check('no line of the server\'s journal holds the note\'s words — the bundle does', capLine !== '' && !bootLog.includes('test note') && !bootLog.includes('现场') && bundle.note.includes('test note'), bootLog.split('\n').filter((l) => l.includes('test note')).join(' | '));
 const a = await post(`/api/incident/${r.id}/append`, { rings: { action: [] }, snapshot: {} });
 check('follow-up append ok', a.ok === true && verdictOf(fs.existsSync(path.join(wt, 'data', 'incidents', r.id, 'followup.json'))));
 const bad = await post('/api/incident/inc-../../etc/append', {});

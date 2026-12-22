@@ -528,7 +528,7 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
           // absolute/home path; heals old clients + already-persisted layouts.
           {
             const bare = require('./user-state-ops.js').bareFolder(cwd);   // THE ONE label rule (the follow, 主开发 r11489 F1: a POSIX, a drive-letter and a UNC path)
-            if (bare !== cwd) { console.warn(`[session] stripped display host-label from cwd: ${cwd}`); cwd = bare; }
+            if (bare !== cwd) { console.warn(`[session] ${id}: a machine's label before its folder was stripped (${data.hostId || 'this machine'})`); cwd = bare; }
           }
           // 主开发 r14865 / r14868 (lane hub-loop-stalls, unit three): A CODEX CONVERSATION RUNS IN ITS THREAD'S OWN FOLDER — at every
           // resume the folder handed here is judged against the thread's own (src/server/resume-thread-folder.js, the descriptor's
@@ -627,7 +627,7 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
                 missing = false;
                 cwdRecreated = true;
                 global.__vsEvent?.('spawn-cwd-recreated', data.hostId ? 'host' : 'local');
-                console.log(`[session] recreated missing cwd (user-confirmed): ${cwd}`);
+                console.log(`[session] ${id}: its missing folder was made again, on the person's yes (${data.hostId || 'this machine'})`);
               } else {
                 ws.send(JSON.stringify({
                   type: 'error', reqId: data.reqId, code: 'cwd-mkdir-failed',
@@ -744,7 +744,7 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
               }));
               break;
             }
-            if (isGitRepo === null) console.warn(`[session] worktree requested but the git-repo probe could not answer for ${cwd} — letting the CLI decide`);
+            if (isGitRepo === null) console.warn(`[session] ${id}: a worktree was asked for and the git-repo probe of its folder could not answer (${data.hostId || 'this machine'}) — letting the CLI decide`);
           }
           // ROOT FIX (2.304.0): the socket name is DERIVED FROM THE ID, not
           // minted independently. A session had TWO identities built from two
@@ -2096,7 +2096,7 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
           if (data.autoResume !== undefined && data.autoResume !== null) session._autoResume = !!data.autoResume;
           session._spawnModel = data.model || null; // model ladder's floor (plan C) // per-session pool link key (plan C) — the id the session is registered under
           attachedSessions.add(id);
-          console.log(`[session] created ${id} "${session.name || ''}" mode=${sessionMode} backend=${backend}${data.hostId ? ' host=' + data.hostId : ''}${session._accountId ? ' account=' + session._accountId : ''}${data.resumeId ? ' resume=' + data.resumeId : ''}`);
+          console.log(`[session] created ${id} mode=${sessionMode} backend=${backend}${data.hostId ? ' host=' + data.hostId : ''}${session._accountId ? ' account=' + session._accountId : ''}${data.resumeId ? ' resume=' + data.resumeId : ''}`);
           global.__vsEvent?.('session-created', `${sessionMode}/${backend}${data.hostId ? '/remote' : ''}${data.resumeId ? '/resume' : ''}`);
           // Unresumable-conversation circuit breaker (2.207.1): a resume that
           // recently died with "No conversation found" has NO transcript on

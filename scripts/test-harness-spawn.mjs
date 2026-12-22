@@ -105,7 +105,7 @@ async function drive(mod, data, extra = {}, agentEnv = () => ({})) {
     otelEnv: () => ({ OTEL_STUB: '1' }),
     serverSetting: noop, harnessSetting: noop, harnessDeclares: () => false, harnessSpawnSettings: () => ({}),
     integrationEnabled: () => false, readSessionMeta: () => null, readLayouts: () => ({}), getSyncStore: () => null,
-    pty: { spawn: (cmd, args, opts) => { spawned.push({ cmd, args, env: opts.env }); return { pid: noProcessPid(4242), onData() { }, onExit() { }, write() { }, resize() { }, kill() { } }; } },
+    pty: { spawn: (cmd, args, opts) => { spawned.push({ cmd, args, env: opts.env, cwd: opts.cwd }); return { pid: noProcessPid(4242), onData() { }, onExit() { }, write() { }, resize() { }, kill() { } }; } },
     setupSessionPty: (s, id, p) => { s.pty = p; },
     ...extra,
   }, { get: (t, k) => (k in t ? t[k] : (typeof k === 'string' && /^[a-z]/.test(k) ? noop : undefined)) });
@@ -227,6 +227,59 @@ console.log('— ④ the spawn-ladder seam: a fake transport through ONE registr
   let z; try { z = await drive(M.load('src/ws-create.js', old, 'acme-link-preseam'), { backend: 'acme', hostId: 'host-acme-1' }, { hosts: hostsStub }); } catch (e) { z = { threw: e.message, spawned: [] }; }
   ok(globalThis.__acmeLinkCalls.length === 0 && !(z.spawned[0] && z.spawned[0].args.includes('acme-link-cli')),
     'CONTROL: the pre-lane dispatch restored (dial-or-ssh) never reaches the registered member — the leg above can go red', z.threw || (z.sent || []).map((m) => m.type));
+
+  // ④b THE CREATE's JOURNAL NAMES NO PERSON (row B-ae8c, 主开发 r15041): four lines of a conversation's start printed the name a person
+  // gave it, the folder a person chose, or that folder with its machine's label. Each road is driven here with all three planted: the
+  // line says the conversation by its id and the machine by its registry id, and the start itself takes the folder as it always did.
+  // RED: one copy with the release's four lines back.
+  console.log('— ④b the create\'s own journal lines (B-ae8c): no given name, no chosen folder, no machine\'s label');
+  const GIVEN = 'Planted Given Name', CHOSEN = 'planted-chosen-folder', LABEL = 'Planted Machine Label', OWN = scratchDir('hspawn-ae8c');
+  const DIR = path.join(OWN, CHOSEN); fs.mkdirSync(DIR, { recursive: true });
+  const heard = async (m, data, extra = {}) => {   // the create's own [session] lines, and its answer
+    const lines = [], keep = { log: console.log, warn: console.warn };
+    console.log = (...a) => { lines.push(a.join(' ')); }; console.warn = (...a) => { lines.push(a.join(' ')); };
+    let got; try { got = await drive(m, data, extra); } finally { console.log = keep.log; console.warn = keep.warn; }
+    return { ...got, lines: lines.filter((l) => l.startsWith('[session]')) };
+  };
+  const roads = async (m, tag) => {
+    const gone = path.join(OWN, `${CHOSEN}-gone-${tag}`), asked = [];
+    const hosts4 = new Proxy({ get: (id) => ({ id, name: LABEL, transport: 'acme-link' }), _hostShell: async (h, cmd) => { asked.push(cmd); return ''; } }, { get: (t, k) => (k in t ? t[k] : (typeof k === 'string' ? () => undefined : undefined)) });   // a machine that answers nothing: every probe unknown
+    globalThis.__acmeLinkCalls = [];
+    return {
+      named: await heard(m, { backend: 'acme', cwd: DIR, sessionName: GIVEN }),
+      labelled: await heard(m, { backend: 'acme', cwd: `${LABEL}: ${DIR}` }),
+      again: await heard(m, { backend: 'acme', cwd: gone, recreateCwd: true }), gone,
+      unread: await heard(m, { backend: 'claude', mode: 'chat', hostId: 'host-acme-1', worktree: true, cwd: `/home/u/${CHOSEN}` }, { hosts: hosts4 }), asked, link: globalThis.__acmeLinkCalls.slice(),
+    };
+  };
+  const personal = (lines) => lines.filter((l) => l.includes(GIVEN) || l.includes(CHOSEN) || l.includes(LABEL));
+  const N = await roads(mod, 'now');
+  const CREATED = /^\[session\] created (sess-\S+) mode=terminal backend=acme$/, idOf = (x) => ((x.sent.find((s) => s.type === 'created') || {}).sessionId || null);
+  ok(gateOf(N.named.session) && N.named.session.name === GIVEN && N.named.lines.length === 1 && gateOf(CREATED.test(N.named.lines[0])) && CREATED.exec(N.named.lines[0])[1] === idOf(N.named) && N.named.spawned[0].cwd === DIR,
+    'a create with a given name in a chosen folder: ONE line, the conversation\'s id, mode and harness — the name stays on the conversation, the folder reaches the spawn', { lines: N.named.lines, cwd: N.named.spawned[0] && N.named.spawned[0].cwd });
+  const stripped = N.labelled.lines.filter((l) => l.includes('a machine\'s label before its folder was stripped'));
+  ok(stripped.length === 1 && stripped[0] === `[session] ${idOf(N.labelled)}: a machine's label before its folder was stripped (this machine)` && N.labelled.spawned.length === 1 && N.labelled.spawned[0].cwd === DIR,
+    'a folder that arrives with a machine\'s label: said by the id and the machine, neither label nor folder in the line — the spawn runs in the bare folder', { lines: N.labelled.lines, cwd: N.labelled.spawned[0] && N.labelled.spawned[0].cwd });
+  const made = N.again.lines.filter((l) => l.includes('its missing folder was made again'));
+  ok(made.length === 1 && made[0] === `[session] ${idOf(N.again)}: its missing folder was made again, on the person's yes (this machine)` && fs.existsSync(N.gone) && N.again.spawned.length === 1 && N.again.spawned[0].cwd === N.gone,
+    'a missing folder made again on the person\'s yes: said by the id and the machine — the folder is there and the spawn runs in it', { lines: N.again.lines, there: fs.existsSync(N.gone) });
+  const unread = N.unread.lines.filter((l) => l.includes('the git-repo probe of its folder could not answer'));
+  ok(unread.length === 1 && gateOf(/^\[session\] sess-\S+: a worktree was asked for and the git-repo probe of its folder could not answer \(host-acme-1\) — letting the CLI decide$/.test(unread[0])) && N.asked.some((c) => c.includes(`cd '/home/u/${CHOSEN}'`) && c.includes('rev-parse')) && N.link.length === 1,
+    'a worktree whose probe gets no answer: said by the id and the machine\'s registry id — the machine was asked about that folder, and the start goes on', { lines: N.unread.lines, asked: N.asked.length, link: N.link.length });
+  const all = [N.named, N.labelled, N.again, N.unread].flatMap((x) => x.lines);
+  ok(all.length >= 6 && personal(all).length === 0, `none of the ${all.length} lines the four starts wrote holds the given name, the chosen folder or the machine's label`, personal(all));
+  let was = viaReg(src);
+  for (const [now, then] of [
+    ["`[session] ${id}: a machine's label before its folder was stripped (${data.hostId || 'this machine'})`", '`[session] stripped display host-label from cwd: ${cwd}`'],
+    ["`[session] ${id}: its missing folder was made again, on the person's yes (${data.hostId || 'this machine'})`", '`[session] recreated missing cwd (user-confirmed): ${cwd}`'],
+    ["`[session] ${id}: a worktree was asked for and the git-repo probe of its folder could not answer (${data.hostId || 'this machine'}) — letting the CLI decide`", '`[session] worktree requested but the git-repo probe could not answer for ${cwd} — letting the CLI decide`'],
+    ['`[session] created ${id} mode=', '`[session] created ${id} "${session.name || \'\'}" mode='],
+  ]) was = editAnchor(was, now, then, 'src/ws-create.js');
+  const O = await roads(M.load('src/ws-create.js', was, 'journal-names-person'), 'was');
+  const leaks = [O.named, O.labelled, O.again, O.unread].map((x) => personal(x.lines).length);
+  ok(personal(O.named.lines).some((l) => l.includes(GIVEN)) && personal(O.labelled.lines).some((l) => l.includes(LABEL) && l.includes(CHOSEN)) && personal(O.again.lines).some((l) => l.includes(CHOSEN)) && personal(O.unread.lines).some((l) => l.includes(CHOSEN)),
+    `RED: the release's four lines back in a copy — each of the four starts names the person's own words (${leaks.join(' / ')} line(s))`, leaks);
+  try { fs.rmSync(OWN, { recursive: true, force: true }); } catch { }
   delete globalThis.__acmeLinkCalls;
 }
 

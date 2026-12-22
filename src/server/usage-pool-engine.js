@@ -10164,7 +10164,7 @@ function notePoolAuthFailure(session, sid, info = {}) {
     const fromId = memberId || linkId;   // the member a move leaves: the one that failed — at nobody the link's, never marked
     const hasOwnLink = (() => { try { return RR.entryExists(accounts.sessionPoolLinkPath(poolId, sid)); } catch { return false; } })();
     const sayNobody = (line) => { for (const k of _authNobodySaid.keys()) if (!activeSessions.has(k)) _authNobodySaid.delete(k); for (const k of _authNoteAt.keys()) if (k.startsWith('nobody:') && !activeSessions.has(k.slice(7))) _authNoteAt.delete(k);   // r9360: a conversation that ended forgets its nobody line and its throttle
-      if (_authNobodySaid.get(sid) === linkId) return; _authNobodySaid.set(sid, linkId); console.log(`[pool] auth-failure ${poolId}/${sid}: the member it ran on cannot be named (the cost writer's one answer names nobody: the record's own line says why) — nothing marked, the default not moved; ${line} (${info.message ? String(info.message).slice(0, 120) : `HTTP ${info.status}`})`); };
+      if (_authNobodySaid.get(sid) === linkId) return; _authNobodySaid.set(sid, linkId); console.log(`[pool] auth-failure ${poolId}/${sid}: the member it ran on cannot be named (the cost writer's one answer names nobody: the record's own line says why) — nothing marked, the default not moved; ${line} (${info.message ? journalTextOf(info.message, 120) : `HTTP ${info.status}`})`); };
     if (nobody && !hasOwnLink) { if (now - (_authNoteAt.get('nobody:' + sid) || 0) < 60000) return; _authNoteAt.set('nobody:' + sid, now); sayNobody('it follows the pool\'s default, so nothing is moved: its row lands at the default\'s next move or its next start'); return; }
     // throttle PER (member, session) — the member-keyed version left every
     // OTHER conversation pinned to the banned account for 60s each (review
@@ -10206,7 +10206,7 @@ function notePoolAuthFailure(session, sid, info = {}) {
     // (q-053 P0b) …and never onto another provider: an eviction re-points a link — a cross-provider move is the owner's card
     const alive = healthyPoolMembers(poolId).filter((m) => m.id !== fromId && sameProvider(poolProviderOf(a)(fromId), poolProviderOf(a)(m.id)));
     if (!alive.length) {
-      if (nobody) { sayNobody(`no other member of its provider can take it: it stays on ${nameOf(linkId)}`); return; }
+      if (nobody) { sayNobody(`no other member of its provider can take it: it stays on ${journalWordOf(linkId)}`); return; }
       if (lapsed) { console.log(`[pool] auth-failure ${poolId}/${sid}: ${memberId} lapsed and no other member can take over`); return; } // the episode's For-you item already said it
       sayPoolNotice(`pool-authfail-stuck-${memberId}-${Math.floor(now / 3600000)}`, said(PNK.authStuck, { pool: a.name, name: memberName, state: stateNode }), { level: 'warn', journal: `${loginDead ? 'login-dead' : 'auth-failing'}: ${info.status ? `HTTP ${info.status}` : journalTextOf(info.message || '?', 120)}` });   // B-ae8c step two (U1c)
       return;
@@ -10223,7 +10223,7 @@ function notePoolAuthFailure(session, sid, info = {}) {
     const freeRanked = waits ? rankAs('never') : null;
     const to = waits ? ((freeRanked[0] && freeRanked[0].id) || null) : relTo;
     if (!to) {
-      if (nobody) { sayNobody(`${nameOf(relTo)}, the member it would move onto, bills, and this pool waits by its own setting: it stays on ${nameOf(linkId)}`); return; }
+      if (nobody) { sayNobody(`${journalWordOf(relTo)}, the member it would move onto, bills, and this pool waits by its own setting: it stays on ${journalWordOf(linkId)}`); return; }
       const billsName = accounts.get(relTo)?.name || relTo;
       if (now - (_authNoticeAt.get(memberId) || 0) > 60000) { _authNoticeAt.set(memberId, now); sayPoolNotice(`pool-authfail-waits-${memberId}-${Math.floor(now / 3600000)}`, poolWaitsSaid(a, said(PNK.waitsAuthHead, { name: memberName, state: stateNode, bills: billsName }), said(PNK.waitsAuthTail)), { level: 'warn' }); }
       console.log(`[pool] auth-failure ${poolId}/${sid}: ${memberId} — ${relTo}, the member it would move onto, bills, and this pool waits by its own setting`);
@@ -10241,7 +10241,7 @@ function notePoolAuthFailure(session, sid, info = {}) {
     _poolSwitchAt.set(poolId + ':' + sid, now); // keep the quota pass's dwell belt consistent with this move
     try { recordUsageAttribution({ claudeSessionId: session.claudeSessionId || session.backendSessionId, accountId: poolId }); } catch { }
     if (nobody) {
-      _authNobodySaid.delete(sid); sayNobody(`its own link moved ${nameOf(linkId)} → ${nameOf(to)}`);
+      _authNobodySaid.delete(sid); sayNobody(`its own link moved ${journalWordOf(linkId)} → ${journalWordOf(to)}`);
       try { const mw = sessionMoveWords({ pool: a.name, title: convName(session, sid), target: toName, from: null, hot: a.hot }); serverNotice(`pool-authfail-moved-${sid}-${now}`, mw.text, { i18n: mw.i18n }); } catch { }   // the move in the page's language, in the pass's own words (its own key)
     } else if (!lapsed && now - (_authNoticeAt.get(memberId) || 0) > 60000) {
       _authNoticeAt.set(memberId, now);
@@ -11810,7 +11810,8 @@ function fileUnplacedAsk(poolId, sid, s, unp, d, now = Date.now()) {
       i18n: { text: { key: UNPLACED_TEXT, params }, detail: [{ key: UNPLACED_DETAIL_NONE, params }] },
     });
     try { accounts.noteUnplacedAsked(poolId, sid, it && it.id ? String(it.id) : null); } catch { }
-    console.log(`[pool] unplaced ${poolId}/${sid}: ${unp.member} (${params.provider}) was deleted and nothing can take it — asked the owner (For you)`);
+    const prov = providerKey(unp.provider);   // B-ae8c: the journal names the provider by its key; its label, which a person may have given, stays on the card
+    console.log(`[pool] unplaced ${poolId}/${sid}: ${journalWordOf(unp.member)} (${journalWordOf(prov)}) was deleted and nothing can take it — asked the owner (For you)`);
     return it && it.id ? String(it.id) : null;
   } catch (e) { console.warn('[pool] unplaced: the For-you card could not be filed:', e.message); return null; }
 }
