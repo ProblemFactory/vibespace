@@ -283,10 +283,13 @@ function validateProvider(raw) {
 
 // ── A HARNESS'S OWN CATALOG as listed rows (AVAILABLE_MODELS[harness]: `{ id, label }`; the empty Default row dropped —
 // "the harness's default" is the empty request, below) ──
+// A row NAMED by a build that states no list (`named`, src/claude-model-catalog.js newerIds; round 422) is no listed row: the menu offers
+// it, and a pick of it goes as it was made (resolveModel's open road) — as a row here it would answer a typed `<id>[1m]` by the bare id
 function listedRows(catalog) {
   const out = [];
   const seen = new Set();
   for (const m of Array.isArray(catalog) ? catalog : []) {
+    if (m && m.named) continue;
     const id = String((m && m.id) || '').trim();
     if (!id || seen.has(id) || id.length > ID_MAX || /\s/.test(id)) continue;
     seen.add(id);

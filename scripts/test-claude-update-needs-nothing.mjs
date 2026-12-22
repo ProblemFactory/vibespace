@@ -307,6 +307,12 @@ try {
     const zh = fs.readFileSync(path.join(ROOT, 'src/lib/i18n-zh.js'), 'utf8'), ja = fs.readFileSync(path.join(ROOT, 'src/lib/i18n-ja.js'), 'utf8');
     ok(V.modelLabelWords(row('claude-opus-5-6'), t) === 'Opus 5.6 — named by Claude Code 2.1.955' && [zh, ja].every((s) => s.includes('\n  "{name} — named by {harness} {cli}": "{name}')), 'its words in every menu say whose word it is: «Opus 5.6 — named by Claude Code 2.1.955» (en / zh / ja)', V.modelLabelWords(row('claude-opus-5-6'), t));
     ok(!('opus-5-6' in uh.pricingView().tiers), 'no price is made up for it');
+    // round 422: A PICK GOES AS IT WAS MADE — a row this build only names is no row of the provider's list, so a typed window word is not lost to it
+    const picks = (X) => ['claude-opus-5-6', 'claude-opus-5-6[1m]'].map((m) => { const p = X.withListed(sub([]), env.AVAILABLE_MODELS.claude); return X.resolvePick(p, m).model; }).join(' · ');
+    const MPS = fs.readFileSync(path.join(ROOT, 'src/model-providers.js'), 'utf8');
+    const asRow = mutantCopies('notext-named-row', ROOT).load('src/model-providers.js', anchored(MPS, '    if (m && m.named) continue;\n', '', 'named-is-listed'), 'named-is-listed');
+    ok(picks(MP) === 'claude-opus-5-6 · claude-opus-5-6[1m]', 'a pick of it, and one typed with its window word, reach the CLI as they were made', picks(MP));
+    red(picks(asRow) === 'claude-opus-5-6 · claude-opus-5-6', 'the named row taken for a listed one: a typed claude-opus-5-6[1m] loses its window word', picks(asRow));
     const said = events.slice(n).filter((x) => x.n === 'cli-unknown-model').map((x) => x.d);
     ok(said.join(' | ') === 'claude-opus-5-6 · opus · named by Claude Code 2.1.955, in no list read | claude-sonnet-5-6 · sonnet · named by Claude Code 2.1.955, in no list read', 'the maintainers hear of each once', JSON.stringify(said));
     CAT._reset(); CAT.boot({ dataDir: path.join(dir, 'data'), event: ev, log: () => { } });
@@ -314,6 +320,10 @@ try {
     // a hub that never read a list: the lists are the one this release read
     CAT._reset(); await CAT.noteBinary({ cmd: bin, version: N2.version, dataDir: path.join(dir, 'data-first'), which: (c) => c, event: () => { }, log: () => { } });
     ok(gateOf(row('claude-opus-5-6')) && gateOf(row('claude-fable-5-9')) && !row('claude-fable-6') && CAT.keptLists.claude().listed === null, "a hub whose first build this is: the list this release read stands for a read one (Fable 5.9 is above ITS Fable 5.2)", JSON.stringify(ids()));
+    const CS0 = fs.readFileSync(path.join(ROOT, 'src/claude-model-catalog.js'), 'utf8'), far0 = (X) => X.remoteRows(env.AVAILABLE_MODELS.claude).map((r) => r.id);
+    const farRed = mutantCopies('notext-far', ROOT).load('src/claude-model-catalog.js', anchored(CS0, '.filter((r) => r && !r.named);', ';', 'named-goes-far'), 'named-goes-far');
+    ok(far0(CMC).length > 0 && far0(CMC).every((id) => id === '' || SEED.some((s) => s.id === id)), 'ANOTHER MACHINE (round 422): with no list ever read its menu is the shipped rows — never a model only this hub\'s build names', far0(CMC).join());
+    red(far0(farRed).includes('claude-opus-5-6'), 'no row is marked as shipped in that scene, so the filter alone lets the named ones through', far0(farRed).join());
     // each condition holds the join: taken out, its own near miss walks in
     const CS = fs.readFileSync(path.join(ROOT, 'src/claude-model-catalog.js'), 'utf8'), SS = fs.readFileSync(path.join(ROOT, 'src/server/cli-model-catalog.js'), 'utf8');
     const lists = [...CMC.KNOWN_CATALOG_IDS, 'claude-fable-6'], counts = { 'claude-opus-5-6': 2, 'claude-haiku-5-6': 1, 'claude-fable-5-9': 2, 'claude-quartz-7': 2 };
@@ -335,6 +345,29 @@ try {
     const across = await at(CAT), lost = await at(noCarry);
     ok(across === 'claude-opus-5-6 2', 'an id across the chunk edge is counted, once', across);
     red(lost === '', 'no bytes carried over: the id across the edge is not seen, the model not offered', lost);
+    // round 422: THE NAMES' PASS DOES NOT END (its reads stall, or fail) — the kind stands, the names are said absent, nothing is tried again for a verdict
+    const held = (second) => async (f) => { const h = await fs.promises.open(f); let n = 0; return { stat: () => h.stat(), read: (...a) => (++n === 1 ? h.read(...a) : second()), close: () => h.close() }; };
+    const BOUND = 987654, fails = held(() => Promise.reject(Object.assign(new Error('x'), { code: 'EIO' })));
+    const read = (X, open) => X.readBinary(bin, { version: N2.version, lists, timeoutMs: BOUND, open });
+    // the bound runs out AT the names' first read, by construction (its own timer held here and fired there) — no wait, nothing a loaded machine can cut elsewhere
+    const cutAt = async (X) => {
+      const real = globalThis.setTimeout; let fire = null;
+      globalThis.setTimeout = (fn, ms, ...a) => (ms === BOUND ? ((fire = fn), real(() => { }, 0)) : real(fn, ms, ...a));
+      try { return await read(X, held(() => { fire(); return new Promise((res) => setImmediate(() => res({ bytesRead: 0 }))); })); } finally { globalThis.setTimeout = real; }
+    };
+    const said1 = (x) => [x.reason && x.reason.code, x.retry === true, x.level, x.named, x.cli, x.evidence.namesCut || null];
+    const cutT = await cutAt(CAT), cutE = await read(CAT, fails), whole = await read(CAT, null);
+    ok(JSON.stringify([said1(cutT), said1(cutE)]) === JSON.stringify([['no-source-text', false, null, null, N2.version, 'timeout'], ['no-source-text', false, null, null, N2.version, 'EIO']]) && whole.evidence.namesCut === undefined && whole.named.length === 2, 'the names\' pass cut short: still «no source text», kept, the names absent and why (the bound, the read\'s own code); read whole, no such word', JSON.stringify([said1(cutT), said1(cutE), said1(whole)]));
+    const KS = "  const kindStands = () => !!entry.reason && entry.reason.code === NO_TEXT;\n";
+    const lostKind = mutantCopies('notext-kind-lost', ROOT).load('src/server/cli-model-catalog.js', anchored(SS, KS, '  const kindStands = () => false;\n', 'kind-lost'), 'kind-lost');
+    const lostT = await cutAt(lostKind);
+    red(lostT.reason.code === 'timeout' && lostT.retry === true, 'the kind not held: the whole answer is «timeout», read again at every tick, and the menu says nothing of the build', JSON.stringify(said1(lostT)));
+    // the redraw's signature names the program too: the same model named by a newer build is worded anew
+    const WS = await import(pathToFileURL(path.join(ROOT, 'src/lib/cli-models-words.js')).href), menuOf1 = (cli) => ({ open: true, models: [{ id: 'claude-opus-5-6', label: 'Opus 5.6', named: { by: 'Claude Code', cli } }] });
+    ok(WS.rowsSig(menuOf1('2.1.955')) !== WS.rowsSig(menuOf1('2.1.957')) && WS.rowsSig({ open: true, models: [{ id: 'a', label: 'A' }] }) === '[true,false,[["a","A"]]]', 'a menu is drawn again when another build names the model (its words say which); a listed row is signed as before', WS.rowsSig(menuOf1('2.1.957')));
+    // the automation keys' model picker says whose word it is
+    const VA = fs.readFileSync(path.join(ROOT, 'src/lib/vault-automation.js'), 'utf8');
+    ok(gateOf(/p\.node\.title = r\.named \? modelLabelWords\(\{ id: r\.value, label: r\.label, named: r\.named \}, t\) : t\(r\.label\);/.test(VA)) && gateOf(/backends: \[r\.backend\], \.\.\.\(r\.named \? \{ named: r\.named \} : \{\}\)/.test(VA)), 'a key\'s model limits word such a row as the menus do (test-conversation-ops ⑧ holds the choices themselves)');
     // a build read since that LISTS it: the list's own row, never «named by»
     const L2 = structuredClone(NEW); L2.models.push({ ...structuredClone(L2.models.find((m) => m.id === 'claude-opus-5-5')), id: 'claude-opus-5-6', display_name: 'Opus 5.6', provider_ids: { first_party: 'claude-opus-5-6' } }); L2.latest_per_family.opus = 'claude-opus-5-6';
     CAT._reset(); CAT.boot({ dataDir: path.join(dir, 'data'), event: ev, log: () => { } });

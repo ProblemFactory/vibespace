@@ -31,7 +31,7 @@
 import { notSignIn } from './person-input.js'; // B-b589 (c): the chrome's own boxes that are no sign-in wear the «not a sign-in» marks
 import { t } from './i18n.js';
 import { stampAt as when } from './page-time.js'; // lane ui-language: the ONE formatter of a time / number a person reads
-import { valueWord } from './value-words.js'; // lane ui-language: an owner's act (key.mint …) in words (the walk's vault-grants-1)
+import { valueWord, modelLabelWords } from './value-words.js'; // lane ui-language: an owner's act (key.mint …) in words (the walk's vault-grants-1)
 import { fetchJson, showToast, showConfirmDialog, createModalShell, createPopover } from './utils.js';
 import { SCOPES, ALL_PATHS, limitSetView, verbFamilies, grantOrder, EVERYONE_SUBJECT } from '../automation-keys.js'; // PURE: the closed table of verbs (their words); `/` = 「所有路径」; lane vault-key-row-compact: a limit's set in words, the verbs' families, the grants' order
 import { BACKEND_META } from './agent-meta.js';
@@ -66,7 +66,7 @@ function limitPick(value, words, checked, cls = 'vw-ak-pick') {
  *  lists now (an edit never drops a stored pick by itself). */
 function choiceRows(rows, held) {
   const out = [];
-  for (const r of rows || []) if (r && r.value && !out.some((x) => x.value === r.value)) out.push({ value: r.value, label: r.label, backends: [r.backend] });
+  for (const r of rows || []) if (r && r.value && !out.some((x) => x.value === r.value)) out.push({ value: r.value, label: r.label, backends: [r.backend], ...(r.named ? { named: r.named } : {}) });
   else if (r && r.value) out.find((x) => x.value === r.value).backends.push(r.backend);
   for (const v of Array.isArray(held) ? held : []) if (!out.some((x) => x.value === v)) out.push({ value: v, label: v, backends: [] });
   return out;
@@ -194,7 +194,7 @@ function limitsEditor(initial, data, now = null) {
   const modelAny = limitPick('any', t('Any model'), L.models === 'any', 'vw-ak-pick vw-ak-model-any');
   const modelList = el('div', 'vw-ak-models');
   const modelBoxes = [];
-  const addModel = (r, checked) => { const p = limitPick(r.value, r.value === 'default' ? t("The CLI's own setting") : r.value, checked, 'vw-ak-pick vw-ak-model'); p.node.title = t(r.label); modelList.insertBefore(p.node, modelMore); modelBoxes.push(p.cb); return p.cb; };
+  const addModel = (r, checked) => { const p = limitPick(r.value, r.value === 'default' ? t("The CLI's own setting") : r.value, checked, 'vw-ak-pick vw-ak-model'); p.node.title = r.named ? modelLabelWords({ id: r.value, label: r.label, named: r.named }, t) : t(r.label); modelList.insertBefore(p.node, modelMore); modelBoxes.push(p.cb); return p.cb; };
   const modelMore = el('div', 'vw-ak-here');
   const modelIn = el('input', 'vw-ak-path vw-ak-model-in');
   modelIn.type = 'text'; notSignIn(modelIn); modelIn.spellcheck = false; modelIn.placeholder = t('Another model id'); modelIn.setAttribute('aria-label', modelIn.placeholder);

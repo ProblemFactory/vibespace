@@ -36,6 +36,7 @@ const KEPT = {
   'src/usage-origin-backfill.js _eachLine': [1, 'a stream: the lines of a usage ledger (sequential), each piece used as it comes — seen since r8661 (4)'],
   'src/transcript-folds.js scan': [1, 'a stream: each chunk used as it comes, no length asked — a session transcript\'s line index, the cursor moved by the count (a nought read below the size: «not read»; on the train since the base)'],
   'src/cli-level-scan.js scanLevel': [1, 'a stream: each chunk used as it comes, no length asked — a Claude Code CLI binary'],
+  'src/server/cli-model-catalog.js eachStart': [1, 'a stream: each chunk used as it comes, no length asked — a Claude Code CLI binary, the starts of the model ids and names it holds (namedIn)'],
   'src/codex-fork-ledger-purge.js _forkInstant': [1, 'a stream: each chunk used as it comes, no length asked — a Codex rollout\'s first line (session_meta)'],
   'src/harnesses/claude-home.js firstCwdOf': [1, 'a stream: each chunk used as it comes, no length asked — a Claude Code transcript, first cwd record'],
   'src/incident.js sha256Head': [1, 'a stream: each chunk used as it comes, no length asked — a session transcript hashed for an incident bundle'],

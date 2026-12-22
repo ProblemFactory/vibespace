@@ -399,7 +399,7 @@ async function cliBinary(cmd) {
  *  ONE scan per file identity, kept in memory; at most ONE scan at a time; the ask never waits (the hub's probe-cli bound is 9 s):
  *  → {state: 'read', declared, whole, version, size, maxStepMs, ms, via} | {state: 'reading'} | {state: 'cut', at, retryAt} — A CUT
  *  READ IS REMEMBERED (主开发 2026-11-20 12:22Z): not read again before retryAt (an hour) unless the file's identity changes |
- *  {state: 'no-text', version, …} — the file was read WHOLE, says who it is and carries no source text: whether it has the signal cannot be
+ *  {state: 'no-text', why: 'no-source-text', version, …} — the file was read WHOLE, says who it is and carries no source text: whether it has the signal cannot be
  *  read from this build (主开发 r15168; a state of its own, so an older hub keeps no «does not declare» from it) |
  *  {state: 'gone', version, read?} — the asked build's own file is no longer here (or the file read names another build) |
  *  {state: 'none'} (no program). Reading a file starts nothing. */
@@ -445,7 +445,7 @@ async function cliLevel(cmd, { version = null, scan = (p) => require('./cli-leve
     // another file's verdict under this one
     const key = r && typeof r.identity === 'string' ? r.identity : identity;
     if (key !== identity) _levelMemo.delete(identity);
-    _levelMemo.set(key, r && !r.error && r.whole === true && r.noText === true ? { state: 'no-text', whole: true, version: r.version || null, size: r.size, maxStepMs: r.maxStepMs, ms: r.ms }
+    _levelMemo.set(key, r && !r.error && r.whole === true && r.noText === true ? { state: 'no-text', why: r.why, whole: true, version: r.version || null, size: r.size, maxStepMs: r.maxStepMs, ms: r.ms }
       : r && !r.error && r.whole === true ? { state: 'read', declared: r.declared === true, whole: true, version: r.version || null, size: r.size, maxStepMs: r.maxStepMs, ms: r.ms }
       : { state: 'cut', at: t, retryAt: t + LEVEL_RETRY_MS, why: (r && r.error) || 'not read whole' });
     while (_levelMemo.size > LEVEL_MEMO_MAX) _levelMemo.delete(_levelMemo.keys().next().value);

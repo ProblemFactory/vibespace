@@ -310,9 +310,10 @@ function familiesOf(view) {
 }
 /** small r2 (6): EVERY door that lists models for ANOTHER machine (the New Session menu, a running conversation's menu)
  *  answers through ONE parameter: the rows the shipped lists name, aliases plain (label = the alias), no size claimed —
- *  nothing this hub's catalog alone knows. Reading that machine's own catalog is a later lane. */
+ *  nothing this hub's catalog alone knows, nor a model only THIS hub's build names (`named`, round 422: with no list ever read no row
+ *  is marked `seed`). Reading that machine's own catalog is a later lane. */
 function remoteRows(rows) {
-  const list = Array.isArray(rows) ? rows : [];
+  const list = (Array.isArray(rows) ? rows : []).filter((r) => r && !r.named);
   const anySeed = list.some((r) => r && r.seed);
   return list.filter((r) => r && (r.id === '' || r.seed || !anySeed)).map((r) => (r.id === '' ? { id: '', label: r.label } : /^claude-/.test(r.id) ? { id: r.id, label: r.label } : { id: r.id, label: r.id }));
 }

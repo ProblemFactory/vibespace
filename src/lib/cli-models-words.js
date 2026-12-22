@@ -62,5 +62,6 @@ export function refusalText(r, t, harness = 'the CLI') {
   if (code === 'other-machine') return t('That machine’s {harness} is not read yet', { harness });
   return t('{harness} could not be asked ({code})', { harness, code: String(code) });
 }
-/** A menu's rows as drawn — a redraw is skipped when the answer changed nothing (an open native menu is never rebuilt for nothing). */
-export const rowsSig = (ans) => JSON.stringify([!!(ans && ans.open), !!(ans && ans.empty), ((ans && ans.models) || []).map((m) => [m.id, m.label || ''])]);
+/** A menu's rows as drawn — a redraw is skipped when the answer changed nothing (an open native menu is never rebuilt for nothing). A
+ *  row's words say which program names it (value-words.js modelLabelWords), so that program is signed too (round 422). */
+export const rowsSig = (ans) => JSON.stringify([!!(ans && ans.open), !!(ans && ans.empty), ((ans && ans.models) || []).map((m) => [m.id, m.label || '', ...(m.named ? [m.named.cli || ''] : [])])]);

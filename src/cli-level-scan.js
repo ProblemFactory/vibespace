@@ -18,7 +18,7 @@
  * (unknown, never «does not declare»). An I/O failure (EACCES, a swapped file) is `{error, retry: true}`; the bound is that with `cut:
  * true`. `noText: true` (主开发 r15168) = every byte was read, no declaration, no identity constants, and the build says who it is by its
  * two version lines (CMC.createVersionLines): it carries NO SOURCE TEXT, so `declared: false` is no verdict about it — the asker says
- * «cannot be read from this build». `maxStepMs` = the longest single step on the loop (one chunk's search) — the device agent serves conversations on it.
+ * «cannot be read from this build»; `why` = its reason, the code the hub's own read says (`no-source-text`). `maxStepMs` = the longest single step on the loop (one chunk's search) — the device agent serves conversations on it.
  */
 const fs = require('fs');
 const CMC = require('./claude-level-signal.js');   // PURE: the declaration's judge and the build's identity (not the whole catalog)
@@ -54,7 +54,7 @@ async function scanLevel(file, { timeoutMs = SCAN_TIMEOUT_MS, open = null, now =
       }
       if (abandoned) return { error: 'timeout', retry: true, cut: true };
       const line = ident ? null : lines.result(), who = ident || line;
-      return { declared: at >= 0, whole: at >= 0 || pos >= size, at: at >= 0 ? at : null, version: (who && who.version) || null, builtAt: (who && who.builtAt) || null, size, maxStepMs, identity, ...(line && at < 0 && pos >= size ? { noText: true } : {}) };
+      return { declared: at >= 0, whole: at >= 0 || pos >= size, at: at >= 0 ? at : null, version: (who && who.version) || null, builtAt: (who && who.builtAt) || null, size, maxStepMs, identity, ...(line && at < 0 && pos >= size ? { noText: true, why: 'no-source-text' } : {}) };
     } catch (e) {
       return { error: (e && e.code) || 'read-failed', retry: true };
     } finally {

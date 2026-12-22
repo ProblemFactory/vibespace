@@ -204,7 +204,7 @@ function once(name, detail, tag) {
  *  is judged once (a chunk's last ID_LOOK bytes wait for the next one); the loop is free between reads. → [{id, family, label, ids}] */
 const ID_LOOKS = 20000;   // starts judged per chunk (2.1.354 holds a few hundred in all)
 async function namedIn(fh, size, lists, gone) {
-  const each = async (needles, fn) => {
+  const eachStart = async (needles, fn) => {   // a stream: each chunk used as it comes, no length asked (test-positional-read-census KEPT)
     const buf = Buffer.alloc(CHUNK + CMC.ID_LOOK);
     let pos = 0, carry = 0;
     while (pos < size && !gone()) {
@@ -216,9 +216,9 @@ async function namedIn(fh, size, lists, gone) {
     }
   };
   const counts = Object.create(null);
-  await each([CMC.ID_NEEDLE], (s, text) => { const id = CMC.idAt(text); if (id) counts[id] = (counts[id] || 0) + 1; });
+  await eachStart([CMC.ID_NEEDLE], (s, text) => { const id = CMC.idAt(text); if (id) counts[id] = (counts[id] || 0) + 1; });
   const rows = CMC.newerIds(counts, lists), names = new Set();
-  if (rows.length) await each(rows.map((r) => r.label), (s, text) => { if (!/^\.?\d/.test(text.slice(s.length))) names.add(s); });
+  if (rows.length) await eachStart(rows.map((r) => r.label), (s, text) => { if (!/^\.?\d/.test(text.slice(s.length))) names.add(s); });
   return rows.filter((r) => names.has(r.label));
 }
 
@@ -229,6 +229,9 @@ async function readBinary(file, { version = null, expect = null, timeoutMs = REA
   const t0 = Date.now();
   const entry = { cli: version || null, builtAt: null, size: null, readAt: new Date().toISOString(), reader: CMC.READER_VERSION, state: 'unreadable', models: [], aliases: {}, latestPerFamily: {}, best: null, refused: [], plans: null, evidence: { road: 'strings' } };
   let timer = null, fh = null, abandoned = false;
+  // the file was read whole and is a build with no source text: only the names' pass was still out (round 422). `named: null` with
+  // `evidence.namesCut` = why (the bound, or the read's own code) — a verdict about the bytes stays one, said without the names
+  const kindStands = () => !!entry.reason && entry.reason.code === NO_TEXT;
   const work = (async () => {
     try {
       fh = await (open || ((f) => fs.promises.open(f, fs.constants.O_RDONLY | (fs.constants.O_NONBLOCK || 0))))(file);
@@ -269,8 +272,11 @@ async function readBinary(file, { version = null, expect = null, timeoutMs = REA
       const line = ident || abandoned ? null : lines.result();   // no constants: who the build says it is
       if (line) { entry.builtAt = line.builtAt; entry.evidence.versionString = line.version; entry.evidence.versionAgrees = !version || line.version === version; if (!entry.cli) entry.cli = line.version; }
       if (line && anchorAt < 0 && levelAt < 0 && !plans.found() && pos >= size) {   // no verdict on the signal
-        const named = Array.isArray(lists) ? await namedIn(fh, size, lists, () => abandoned) : null;
-        entry.level = null; entry.reason = { code: NO_TEXT, at: 0 }; if (named) entry.named = named;
+        entry.level = null; entry.reason = { code: NO_TEXT, at: 0 };   // THE KIND STANDS from here: a names' pass that does not end is no doubt about it
+        if (!Array.isArray(lists)) return entry;
+        entry.named = null; entry.evidence.namesCut = 'timeout';   // the names not read, until they are (what the bound below answers)
+        const named = await namedIn(fh, size, lists, () => abandoned);
+        if (!abandoned) { entry.named = named; delete entry.evidence.namesCut; }
         return entry;
       }
       if (anchorAt < 0) { entry.reason = { code: 'no-anchor', at: 0 }; return entry; }
@@ -289,13 +295,14 @@ async function readBinary(file, { version = null, expect = null, timeoutMs = REA
       entry.state = 'read';
       return entry;
     } catch (e) {
-      entry.reason = { code: (e && e.code) || 'read-failed', at: 0 };
+      const code = (e && e.code) || 'read-failed';
+      if (kindStands()) entry.evidence.namesCut = code; else entry.reason = { code, at: 0 };
       return entry;
     } finally {
       if (fh) { const h = fh; fh = null; try { await h.close(); } catch { } }
     }
   })();
-  const bound = new Promise((resolve) => { timer = setTimeout(() => { abandoned = true; resolve({ ...entry, state: 'unreadable', reason: { code: 'timeout', at: 0 } }); }, timeoutMs); }); // cleared after the race (never unref'd: an awaiting caller needs it)
+  const bound = new Promise((resolve) => { timer = setTimeout(() => { abandoned = true; resolve({ ...entry, evidence: { ...entry.evidence }, state: 'unreadable', reason: kindStands() ? entry.reason : { code: 'timeout', at: 0 } }); }, timeoutMs); }); // cleared after the race (never unref'd: an awaiting caller needs it)
   const out = await Promise.race([work, bound]);
   clearTimeout(timer);
   out.evidence = { ...out.evidence, ms: Date.now() - t0 };
@@ -413,7 +420,8 @@ function noteBinary({ cmd, version = null, dataDir = null, which = null, event =
         for (const r of e.refused.slice(0, 20)) once('cli-unknown-model-catalog', `Claude Code ${e.cli}: ${r.id || '(catalog)'} ${r.field} refused (${r.code})`, `${key}|${r.id}|${r.field}`);
         toLogOrEvent('log', `[cli-model-catalog] claude ${e.cli}: read its own model list (${e.models.length} models, ${e.evidence.bytes} B in ${e.evidence.ms} ms)${unseen.length ? ' — new: ' + unseen.map((m) => m.id).join(', ') : ''}`);
       } else {
-        const kept = keptList(), stands = kept && kept.listed ? `the list of ${kept.listed} stands` : 'VibeSpace uses its built-in list';
+        const kept = keptList(), cut = e.evidence && e.evidence.namesCut;
+        const stands = `${kept && kept.listed ? `the list of ${kept.listed} stands` : 'VibeSpace uses its built-in list'}${cut ? `; what new models it names was not read (${cut})` : ''}`;
         once('cli-unknown-model-catalog', e.reason && e.reason.code === NO_TEXT
           ? `Claude Code ${e.cli || version || '?'} carries no source text: its models, prices, plans and background signal cannot be read from this build — ${stands}`
           : `Claude Code ${e.cli || version || '?'}: its own model list could not be read here (${e.reason && e.reason.code}${e.reason && e.reason.at ? ' at +' + e.reason.at : ''}) — ${stands}`, key);
