@@ -307,8 +307,12 @@ function redactGroupCards(session, keys, text) {
 // (`convertWithCards` → the normalizer's `beforeRecord` hook). Never agent text, never a turn: a system message
 // (`noticeKind: 'browser-session'`) whose id is the session's own (`{view id}:bs:{session id}:start|end`) — the live op and
 // every rebuild name the SAME card, so a card fed while the rebuild ran is never drawn twice.
-let browserCardSource = null;
-function setBrowserCardSource(fn) { browserCardSource = typeof fn === 'function' ? fn : null; }
+let browserCardSource = null, browserCardHome = null;
+function setBrowserCardSource(fn, { home = null } = {}) { browserCardSource = typeof fn === 'function' ? fn : null; browserCardHome = typeof home === 'function' ? home : null; }
+/** Are the markers in hand (`home`, the wiring's word: the browser record's first read runs off the loop at a start)? null = yes, nothing to
+ *  wait for; else a BOUNDED promise. Every road that places the cards by time awaits it BEFORE it asks for them — a card fed later would
+ *  stand at the end of the chat. Past the bound the history is drawn without them. */
+function browserCardsReady() { try { return browserCardHome ? browserCardHome() || null : null; } catch (e) { console.warn('[normalizer] browser session cards not waited for:', e && e.message); return null; } }
 // lane browser-propose step 3: the conversation's PROPOSAL cards (the keeper's claim records carrying a proposal, as
 // SW.proposalCardBlock blocks) — the SAME seam: a rebuild and a view-only history place them by time with the session cards
 let proposalCardSource = null;
@@ -811,6 +815,7 @@ function rebuildHistory(session, sessionId, records, { budgetMs, onProgress, rep
   session._rebuildProgress = { done: 0, total: records?.length || 0 };
   const run = async () => {
     try {
+      const cardsHome = browserCardsReady(); if (cardsHome) await cardsHome;
       // 2026-09-27: the browser-session cards, read from the trace markers NOW and placed by time between the records
       // lane group-report-card: + the group messages this conversation was handed with a turn (the ring's report cards)
       await convertWithCards(mm, records, [...browserCardsFor({ session }), ...GC.ringCards(session._groupCards), ...noticeDues(session)], { artifacts: artifactsOptsOf(session, sessionId), ...(budgetMs ? { budgetMs } : {}), onSlice: (done) => { session._rebuildProgress = { done, total: records?.length || 0 }; try { onProgress?.(session._rebuildProgress); } catch { } } });
@@ -863,7 +868,7 @@ function rebuildHistory(session, sessionId, records, { budgetMs, onProgress, rep
 }
 
 module.exports = { createMessageManager, NORMALIZERS, feedLive, feedPeerCard, rebuildHistory, taskReplayRecords, pendingPermissions, pendingHelperApprovals, notePermissionStale, redrawAsk, routeToHelperView, seedHelperView, setAsksObserver, addAsksObserver, noteHelperResults, HELD_PEER_CARDS_CAP,
-  setBrowserCardSource, browserCardsFor, placeBrowserCard, convertWithCards, feedBrowserCard,
+  setBrowserCardSource, browserCardsReady, browserCardsFor, placeBrowserCard, convertWithCards, feedBrowserCard,
   setProposalCardSource, placeProposalCard, patchProposalCard, feedProposalCard, setWritesLostSource,
   placeArtifactCard, patchArtifactCard, feedArtifactCard, artifactCardId, artifactDeriveOpts, setArtifactStoreSource, setArtifactHelperSource, artifactStoreRows, setArtifactServiceSource, setArtifactPersistSink, setArtifactQuoteSource, // lane artifacts-model: the deliverable card // lane browser-propose: the proposal card
   setGroupCardPersist, feedGroupCard, placeGroupCard, upgradeWakeCards, redactGroupCards, resolveOffersOf };

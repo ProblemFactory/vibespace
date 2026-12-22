@@ -518,7 +518,7 @@ function createLiveView(app, winInfo, { sessionId, profileId, human = null, take
   const consBtn = document.createElement('button'); consBtn.className = 'file-tool-btn browser-live-side-btn'; consBtn.dataset.pane = 'console';
   // P5 (§4.5 / D35): the ACTIONS pane — the timeline of the pane you are looking at
   const traceBtn = document.createElement('button'); traceBtn.className = 'file-tool-btn browser-live-side-btn'; traceBtn.dataset.pane = 'trace';
-  const timeline = createTraceTimeline(app, { sessionId, browserKey: H ? H.key : LK ? LK.key : null }); // BROWSE YOURSELF: the person's window's Actions pane = the person's recorded acts (by that key); row B-98ea unit 2c: a holder window's = that holder's (the holder tap)
+  const timeline = createTraceTimeline(app, { sessionId, browserKey: H ? H.key : LK ? LK.key : null, reload: () => syncTrace() }); // BROWSE YOURSELF: the person's window's Actions pane = the person's recorded acts (by that key); row B-98ea unit 2c: a holder window's = that holder's (the holder tap)
   const reBtn = document.createElement('button'); reBtn.className = 'file-tool-btn browser-live-reconnect'; reBtn.textContent = t('Reconnect'); reBtn.style.display = 'none';
   // B-8703 unit 2 (主开发 r700): a browser VibeSpace stopped starting is stopped in «Agent browser…» — that door stands on this window's
   // bar beside the status that names it (the gear menu's own item: app.openBrowserProfiles), never a path to it
@@ -2145,7 +2145,7 @@ function createLiveView(app, winInfo, { sessionId, profileId, human = null, take
     consBtn.classList.toggle('active', st.sidePane === 'console');
     traceBtn.classList.toggle('active', st.sidePane === 'trace');
   };
-  const renderTraceBtn = () => { traceBtn.textContent = `${t('Actions')} (${timeline.count()})`; traceBtn.title = t('Every action the agent sent to this browser — before / after frames and where it clicked'); };
+  const renderTraceBtn = () => { traceBtn.textContent = timeline.unread() ? t('Actions') : `${t('Actions')} (${timeline.count()})`; traceBtn.title = t('Every action the agent sent to this browser — before / after frames and where it clicked'); };
   /** P5: which scope the Actions pane shows = the pane you are looking at (a profile, or the ephemeral browser); re-seeded on every hello (a reconnect fills the gap, ids dedup). */
   const syncTrace = () => {
     const tg = st.target;
@@ -3266,6 +3266,7 @@ function createLiveView(app, winInfo, { sessionId, profileId, human = null, take
   const askOff = !H && typeof app.onBrowserTakeovers === 'function' ? app.onBrowserTakeovers(() => { if (!st.closed) renderAsk(); }) : () => {};
   function dispose() {
     st.closed = true;
+    timeline.dispose();   // B-574d «first read»: a closed view asks for no list again
     try { askOff(); } catch { /* optional */ } // lane browser-takeover-queue
     if (st.claimed) releaseHeld(); // verify r2 (H3): a key held in the page is let go before the socket closes
     releaseKeyboard(winInfo.id); st.claimed = false; // lane J r2: a closed view never owns the keyboard (its listeners die with the window's AbortController)

@@ -2061,15 +2061,17 @@ function createSessionMessages(session, sessionId, { ringOnly = false } = {}) { 
       const onSession = (m) => { for (const [, s] of activeSessions) { if (s && s._browserKey === m.browserKey) { try { N.feedBrowserCard(s, cardOfMarker(m)); } catch (e) { console.warn('[browser-trace] session card not shown — ' + (e && e.message)); } } } };
       browserTrace = require('./browser-trace').create({ dataDir: path.join(rootDir, 'data'), keeper: browserKeeper, bridge: browserStream, serverSetting, broadcast: (m) => bcastAll(m), onSession });
       browserTrace.install();
+      browserTrace.readRecord();   // 主开发 r15273 (4): every browser's list and session marks, read off the loop from here on (its own errors said by itself)
       const { router: traceRouter, setup: setupTraceRoutes } = require('../routes/browser-trace');
       // the bindings READER: a stopped conversation's trace is found through the key its CLI id was bound to (P0 r5/r7's store, read off the file per ask — a human's click)
       let bindings = null; try { bindings = require('./browser-bindings').create({ dataDir: path.join(rootDir, 'data') }); } catch (e) { console.warn('[browser-trace] bindings reader unavailable — ' + (e && e.message)); }
+      let cardsWait = null;   // ONE bounded wait for every history drawn while the record is read (the rebuilds run one after another)
       N.setBrowserCardSource(({ session = null, conversationId = null } = {}) => {
         let key = session && /^bk-[0-9a-f]{8}$/.test(String(session._browserKey || '')) ? session._browserKey : null;
         const cid = conversationId || (session && (session.claudeSessionId || session.backendSessionId)) || null;
         if (!key && cid && bindings && typeof bindings.lookup === 'function') { try { key = bindings.lookup(cid) || null; } catch { key = null; } }
         return key ? browserTrace.chatCardsFor(key) : [];
-      });
+      }, { home: () => (browserTrace.reading() ? (cardsWait = cardsWait || browserTrace.recordWithin()) : null) });
       // owner ruling A (6): the row's Delete… = release every lease + stop, clear every pin (lane S2's `unpinProfile` —
       // ONE implementation, in routes/browser.js beside the pin route), then set aside. Lane S2 (naive study 2, T7): "Set
       // aside" of a PINNED profile is refused `pinned` unless the user unpins (`pinGuard`)

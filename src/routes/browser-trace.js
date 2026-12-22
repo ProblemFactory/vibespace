@@ -107,6 +107,7 @@ const STATUS = {
   // B-8b87 round 3: an edit's proxy refusals by name (the creation's route has the same rows) — never a 500 for a refusal
   proxy_cloud_browser: 400, proxy_off_machine: 400, bad_proxy: 400, bad_proxy_credential: 400, bad_proxy_inline_credential: 400,
   // the trace
+  browser_record_reading: 503, browser_record_unread: 503,   // 主开发 r15273 (4): the record's first read — not home yet, or not readable
   trace_off: 409, 'not-live': 409, ended: 409, refused: 409, browser_settings_unread: 503,   // r3941: the trace off BY THE SETTINGS' HOLD, said by its reason
   // housekeeping (§7.1 / §8 / D8): the sweep's scope, the archive-before-remove rule
   not_ours: 400, leased: 409, running: 409, forget_failed: 500, forgotten_unread: 503, passkeys_unread: 503,   // r3008: the ledger of the browsers set aside could not be read — HELD
@@ -153,6 +154,20 @@ function scopeOf(q) {
   return { ok: false, error: `profile must be a profile id, "${T.EPHEMERAL_SCOPE}" or empty — got ${JSON.stringify(v)}` };
 }
 
+// 主开发 r15273 (4): THE RECORD'S FIRST READ at a start runs off the hub's loop (src/server/browser-trace.js readRecord). An ask for a list
+// that comes before it is home waits a short while (RECORD_WAIT_MS), then is told so by name — never an empty list for one that is not read
+router.use(['/api/browser/actions', '/api/browser/sessions'], (req, res, next) => {
+  const tr = ctx?.trace || null;
+  if (!tr || typeof tr.reading !== 'function' || !tr.reading()) return next();
+  tr.recordWithin().then((home) => (home ? next() : fail(res, Object.assign(new Error('the browser record is still being read — ask again in a moment'), { code: 'browser_record_reading' }))), next);
+});
+/** …and an EMPTY list where the start could not read the record (one browser's, or the folder) is no answer either: refused by name, with
+ *  the storage's code. A list that holds something is answered as it is. */
+const unreadOf = (tr, profileId) => {
+  const code = typeof tr.recordUnread === 'function' ? tr.recordUnread(profileId) : null;
+  return code ? Object.assign(new Error('the browser record could not be read — it is read again at the next start; new actions are still recorded'), { code: 'browser_record_unread', why: code }) : null;
+};
+
 // ── the trace ──
 // THE PATH IS `actions`, NOT `trace` (2.369.145): EasyPrivacy carries the rule `/trace?sessionid=`
 // (filters match case-insensitively), so the old `/api/browser/trace?sessionId=…` was blocked by
@@ -179,6 +194,7 @@ router.get('/api/browser/actions', (req, res) => {
   if (!sessionId && !browserKey) return res.json({ sessionId: null, conversation: conversation || null, browserKey: null, keyFrom: null, traceOn: tr.enabled(), ...heldOf(tr), entries: [] });
   try {
     const entries = tr.list({ sessionId: sessionId || null, browserKey, anyOf: true, profileId: sc.profileId, from: Number(req.query.from) || 0, to: req.query.to != null && req.query.to !== '' ? Number(req.query.to) : Infinity, limit: Number(req.query.limit) || 200 }).filter((e) => !(agent && e && e.holder === 'user'));
+    { const un = entries.length ? null : unreadOf(tr, sc.profileId); if (un) return fail(res, un); }
     // lane trace-fits: `summary` = the agent's actions (`n`, `failed`) with the live view's page-size changes beside (`fits`)
     res.json({ sessionId: sessionId || null, conversation: conversation || null, browserKey, keyFrom, traceOn: tr.enabled(), ...heldOf(tr), entries, summary: T.traceSummary(entries) });
   } catch (e) { fail(res, e); }
@@ -208,6 +224,7 @@ router.get('/api/browser/sessions', (req, res) => {
   if (conversationAsked && !browserKey && !sessionId) return res.json({ traceOn: tr.enabled(), ...heldOf(tr), limit, browserKey: null, keyFrom: null, sessions: [] });
   try {
     const list = tr.sessions({ browserKey, sessionId: conversationAsked ? sessionId || null : null, profileId: sc.profileId }).filter((x) => !(agent && x && x.holder === 'user'));
+    { const un = list.length ? null : unreadOf(tr, sc.profileId); if (un) return fail(res, un); }
     const out = { traceOn: tr.enabled(), ...heldOf(tr), limit, browserKey, keyFrom, sessions: list };
     if (asked) {
       const s = list.find((x) => x.id === asked);

@@ -139,8 +139,8 @@ const HOLDNOTHROW = holdNoThrowSrc ? M.load('src/server/browser-trace.js', holdN
 // r4739's copies: the 3b0547fb2 retry of a failed index read (its read replaces a list an append or a replace changed meanwhile), a
 // failed session-list read read again inside a running hub, a silent file asked again while its read is still out, a route that drops
 // the stopped fact
-const cureTipSrc = edit(SRC, [['    if (indexes.has(scope)) return indexes.get(scope);\n    const r = await boundRead(path.join(scopeDir(scope), INDEX_FILE));\n    if (indexes.has(scope)) return indexes.get(scope);\n',
-  '    const was = indexes.get(scope);\n    if (was && !readState.has(scope)) return was;\n    const fresh = () => indexes.has(scope) && indexes.get(scope) !== was;\n    const r = await boundRead(path.join(scopeDir(scope), INDEX_FILE));\n    if (fresh()) return indexes.get(scope);\n'],
+const cureTipSrc = edit(SRC, [['    if (indexes.has(scope)) return indexes.get(scope);\n    const r = await read(path.join(scopeDir(scope), INDEX_FILE));\n    if (indexes.has(scope)) return indexes.get(scope);\n',
+  '    const was = indexes.get(scope);\n    if (was && !readState.has(scope)) return was;\n    const fresh = () => indexes.has(scope) && indexes.get(scope) !== was;\n    const r = await read(path.join(scopeDir(scope), INDEX_FILE));\n    if (fresh()) return indexes.get(scope);\n'],
   ["raw.push(line); await step('read', scope); if (indexes.has(scope)) return indexes.get(scope); } }", "raw.push(line); await step('read', scope); if (fresh()) return indexes.get(scope); } }"]]);   // stale-pins: kept — the red copy puts the 3b0547fb2 retry's text back on purpose
 const mkRetrySrc = edit(SRC, [['    if (markersFailed.has(scope)) return { hold: markersFailed.get(scope) };\n', '']]);
 const noOutSrc = edit(SRC, [['    if (outstanding.has(file)) return { silent: true, outstanding: true };\n', '']]);

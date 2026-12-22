@@ -127,7 +127,7 @@ export function usageLine(r, x = {}) {
   const t = T(x), bytes = W(x, 'bytes', (n) => String(n));
   const tr = r.trace || { n: 0 };
   const recs = Array.isArray(r.recordings) ? r.recordings : [];
-  const l2 = [{ key: 'actions', text: tr.n ? t('{n} action(s)', { n: tr.n }) : t('no actions') }];
+  const l2 = [{ key: 'actions', text: tr.reading ? t('actions are still being read') : tr.n ? t('{n} action(s)', { n: tr.n }) : t('no actions') }];   // B-574d «first read»: the record not home yet — never «no actions»
   if (recs.length) l2.push({ key: 'recordings', text: t('{n} recording(s)', { n: recs.length }) });
   if (r.recording) l2.push({ key: 'recording', text: t('recording'), tone: 'rec' });
   if (r.recordingRefused) l2.push({ key: 'refused', text: t('refused: {why}', { why: String(r.recordingRefused.error || r.recordingRefused.code || '') }), tone: 'warn' });
@@ -237,7 +237,7 @@ export function rowFold(r, x = {}) {
   if (r.clonedFrom && r.clonedFrom.label) out.push({ key: 'cloned', k: t('Logins'), v: t('copied from {label} on {date}', { label: String(r.clonedFrom.label), date: String(W(x, 'date', (ms) => new Date(ms).toISOString().slice(0, 10))(Number(r.clonedFrom.at) || 0)) }) });
   const tr = r.trace || { n: 0 };
   const lim = Number(tr.limit) || (x.limits && x.limits.bytesPerProfile) || 0;
-  const rec = [tr.n ? t('{n} action(s)', { n: tr.n }) : t('no actions'), t('{used} of {size}', { used: bytes(Number(tr.used) || 0), size: size(lim) })];
+  const rec = tr.reading ? [t('actions are still being read')] : [tr.n ? t('{n} action(s)', { n: tr.n }) : t('no actions'), t('{used} of {size}', { used: bytes(Number(tr.used) || 0), size: size(lim) })];
   if (Number(tr.fitBytes) > 0) rec.push(t('page-size frames: {size}', { size: bytes(Number(tr.fitBytes) || 0) }));
   if (tr.last) rec.push(t('last {ago}', { ago: ago((Number(x.now) || 0) - Number(tr.last)) }));
   out.push(diskFold(r, x)); // lane browser-disk-sample: next to the records' "0 B of 1 GB"

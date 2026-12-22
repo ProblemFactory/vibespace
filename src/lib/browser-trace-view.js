@@ -22,6 +22,8 @@
 //   · THE TIMELINE (the live view's third pane, `createTraceTimeline`): the
 //     session's actions on the pane you are looking at (the profile's scope),
 //     seeded by one GET and grown by the stream's `trace` records.
+// While the hub still reads the record after a start, each says so in the list's place and asks again by itself (`recordAsker`,
+// B-574d «first read»): never «no actions» for a list that is not read yet.
 //   · THE AGENT BROWSER WINDOW (window type `browser-profiles`, ⚙ → Tools →
 //     Agent browser…, the rail's window-with-a-dot, `app.openBrowserProfiles({focus})`;
 //     titled "Browser profiles" before the faces rename): the housekeeping
@@ -58,7 +60,7 @@ import { stuckWords, unresponsiveWords } from '../browser-stuck.js'; // lane bro
 import { frameUrl, bytesText, traceSummary, timelineLabel, positionText, overlayGeometry, traceWindowFor, unionWindow, assignEntriesToWindows, armGapFor, EPHEMERAL_SCOPE, TRACE_BYTES_PER_PROFILE, foldFits, visibleEntries, isFitEntry, fitCount, mayRunText /* r15335 */ } from '../browser-trace.js'; // lane trace-fits: the page-size fold
 import { sessionOfEntry, sessionOrdinals } from '../browser-sessions.js'; // 2026-09-27: the live view's session dividers + Sessions list (PURE)
 import { humanStateLine, humanRefusalText } from '../browser-human.js'; // BROWSE YOURSELF (B-6ae8): the row's "You are browsing it" line (PURE)
-import { dividerText, sessionRowText, sessionReplays, retentionText, sizeText, traceHeldText, sweepHeldText, sweepNotDoneText /* r4703 */, noPictureText } from './browser-session-words.js'; // the words every session surface shares
+import { dividerText, sessionRowText, sessionReplays, retentionText, sizeText, traceHeldText, sweepHeldText, sweepNotDoneText /* r4703 */, noPictureText, recordText } from './browser-session-words.js'; // the words every session surface shares
 import { displayFactText } from './browser-display-words.js';
 import { rowLine, rowFold, rowMenu, gridNeed, orphanOrder, usageLine as usageCell, diskFold, linkedReadOf, stateLines, deleteRequest, refusedWhere } from './browser-panel-model.js'; // design 015 (lane browser-panel-tidy): the row's line / fold / menu (PURE)
 import { createPasskeysSection, isPhoneWidth } from './browser-passkeys-view.js'; // lane passkey-ui: a profile's Passkeys table
@@ -325,6 +327,22 @@ export function openTraceEntryDialog(app, entry, list = null) {
   return { ...shell, show, close, index: () => index, viewer };
 }
 
+// ── an ask the browser record's first read turned back ──
+/** B-574d «first read» (主开发 r15310 / r15321): a list the server answered «being read» is asked again by itself, `ms` later — only while
+ *  the replies say so: the first other one ends it, for nothing arms it. A hidden page does not ask; it asks once it is shown. */
+export const RECORD_ASK_MS = 3000;
+export function recordAsker(ask, { ms = RECORD_ASK_MS, doc = globalThis.document || null } = {}) {
+  let timer = null, shown = null;
+  const stop = () => { if (timer) clearTimeout(timer); timer = null; if (shown) doc.removeEventListener('visibilitychange', shown); shown = null; };
+  const due = () => {
+    timer = null;
+    if (!doc || !doc.hidden) { ask(); return; }
+    shown = () => { if (!doc.hidden) { stop(); ask(); } };
+    doc.addEventListener('visibilitychange', shown);
+  };
+  return { stop, see: (r) => { if (r && r.code === 'browser_record_reading' && !timer && !shown) timer = setTimeout(due, ms); }, waiting: () => !!(timer || shown) };
+}
+
 // ── the tool card loader ──
 /**
  * One per ChatView. `observe(el)` = a rendered message element (every path
@@ -336,6 +354,8 @@ export function createCardTraceLoader(view) {
   // r2 L5: `armFail` = the recorder's last `browser-trace-status` arm_failed for this conversation (null once `armed`)
   const st = { queued: new Set(), timer: null, appendTimer: null, key: null, disposed: false, loads: 0, armFail: null };
   const holders = () => [...(view._messageList?.querySelectorAll?.('.chat-browser-trace') || [])];
+  // B-574d «first read»: the cards the server turned back while it reads the browser record are asked again together
+  const again = recordAsker(() => { for (const h of holders()) if (h.dataset.traceState === 'record') delete h.dataset.traceState; observe(view._messageList); });
   /** The ids the ask carries: the live webui id, and the conversation id for a stopped one. */
   function askParams() {
     const q = new URLSearchParams();
@@ -387,7 +407,8 @@ export function createCardTraceLoader(view) {
     q.set('from', String(u.from)); q.set('to', String(u.to)); q.set('limit', '1000');
     const r = await fetchJson(`/api/browser/actions?${q}`);
     if (st.disposed) return;
-    if (!r || r.error) { for (const { h } of windows) render(h, [], { error: (r && r.error) || t('server unreachable') }); return; }
+    again.see(r);
+    if (!r || r.error) { for (const { h } of windows) render(h, [], { error: (r && r.error) || t('server unreachable'), record: recordText(r) }); return; }
     if (r.browserKey && !st.key) st.key = String(r.browserKey);
     // no key to match by (a browser the keeper never started — an agent's own agent-browser profile, an
     // unregistered directory): the honest word is NOT "no actions", it is "not traced" (2.369.145, owner
@@ -396,15 +417,16 @@ export function createCardTraceLoader(view) {
     const byCard = assignEntriesToWindows(windows.map((x) => x.w), r.entries || []);
     for (const { h, w } of windows) render(h, byCard[w.id] || [], { off: r.traceOn === false, held: r.traceUnread || null, untraced, gap: armGapFor(w, st.armFail) });
   }
-  function render(h, entries, { off = false, held = null, error = null, unknown = false, untraced = false, gap = null } = {}) {
-    h.dataset.traceState = error ? 'error' : 'loaded';
+  function render(h, entries, { off = false, held = null, error = null, record = null, unknown = false, untraced = false, gap = null } = {}) {
+    h.dataset.traceState = record ? 'record' : error ? 'error' : 'loaded';
     h.dataset.traceUntraced = untraced && !entries.length ? '1' : '';
-    h._traceEntries = entries;
+    h._traceEntries = entries; h._traceRecord = record;
     const sum = h.querySelector('.chat-browser-trace-sum');
     const strip = h.querySelector('.chat-browser-trace-strip');
     const s = traceSummary(entries);
     if (sum) {
-      if (error) sum.textContent = t('trace unavailable: {why}', { why: String(error) });
+      if (record) sum.textContent = record;
+      else if (error) sum.textContent = t('trace unavailable: {why}', { why: String(error) });
       else if (s.n || s.fits) sum.textContent = countText(s); // lane trace-fits: agent actions, the page-size changes beside
       else if (off && held) sum.textContent = traceHeldText();   // r3941 (3): off BY THE HOLD — its reason, no door Settings would refuse
       else if (off) { sum.textContent = t('action trace is off'); const d = settingsDoor(view && view.app, 'browser.actionTrace', { label: t('Turn on…'), kind: 'secondary' }); if (d) sum.append(' ', needDoorButton(d)); }
@@ -422,7 +444,7 @@ export function createCardTraceLoader(view) {
     const list = h.querySelector('.chat-browser-trace-list'); if (!list) return;
     list.replaceChildren();
     const entries = h._traceEntries || [];
-    if (!entries.length) { list.appendChild(el('div', 'chat-status-dim', h.dataset.traceUntraced === '1' ? t('Actions are recorded only for browsers VibeSpace started (profiles) — this call drove a browser of its own.') : t('No actions were recorded in this call.'))); return; }
+    if (!entries.length) { list.appendChild(el('div', 'chat-status-dim', h._traceRecord ? h._traceRecord : h.dataset.traceUntraced === '1' ? t('Actions are recorded only for browsers VibeSpace started (profiles) — this call drove a browser of its own.') : t('No actions were recorded in this call.'))); return; }
     // lane trace-fits: consecutive page-size changes are ONE dim row (the toggle in the live view's Actions pane expands them)
     const rows = foldFits(entries, { expand: showFitsPref() });
     const open = visibleEntries(rows);
@@ -489,7 +511,7 @@ export function createCardTraceLoader(view) {
     if (st.appendTimer) clearTimeout(st.appendTimer);
     st.appendTimer = setTimeout(() => { st.appendTimer = null; observe(view._messageList); }, APPEND_DEBOUNCE_MS);
   }
-  function dispose() { st.disposed = true; if (st.timer) clearTimeout(st.timer); if (st.appendTimer) clearTimeout(st.appendTimer); st.queued.clear(); }
+  function dispose() { st.disposed = true; again.stop(); if (st.timer) clearTimeout(st.timer); if (st.appendTimer) clearTimeout(st.appendTimer); st.queued.clear(); }
   return { observe, onAppended, onStatus, dispose, flush, state: () => ({ queued: st.queued.size, key: st.key, loads: st.loads, armFail: st.armFail }) };
 }
 
@@ -505,7 +527,7 @@ export function createCardTraceLoader(view) {
  * of a STOPPED browser still has it (`sessionsCount`, the live window opens the
  * pane then).
  */
-export function createTraceTimeline(app, { sessionId, browserKey: ownKey = null } = {}) {
+export function createTraceTimeline(app, { sessionId, browserKey: ownKey = null, reload = null } = {}) {
   // BROWSE YOURSELF (B-6ae8): the user's own browsing window has no session — its pane reads HIS key (`hu-…`, the route's
   // `browserKey`), the profile's scope
   const askBy = () => (sessionId ? { sessionId } : ownKey ? { browserKey: ownKey } : null);
@@ -522,21 +544,24 @@ export function createTraceTimeline(app, { sessionId, browserKey: ownKey = null 
   toggle.el.style.display = 'none';
   head.append(count, toggle.el);
   const listEl = el('div', 'browser-live-trace-list');
-  const empty = el('div', 'browser-live-trace-empty chat-status-dim', t('No actions yet — every agent action lands here with its before / after frames.'));
+  const empty = el('div', 'browser-live-trace-empty chat-status-dim', '');
   root.append(sessBox, head, listEl, empty);
-  const st = { entries: [], ids: new Set(), scope: undefined, off: false, loading: false, error: null, sessions: [], ordinals: new Map(), browserKey: ownKey || null, lastSid: undefined, sessTimer: null, rows: new Map(), sessRows: new Map(), folds: new Map(), divs: new Map(), showFits: showFitsPref() };
+  const st = { entries: [], ids: new Set(), scope: undefined, off: false, loading: false, error: null, record: null, seq: 0, sessions: [], ordinals: new Map(), browserKey: ownKey || null, lastSid: undefined, sessTimer: null, rows: new Map(), sessRows: new Map(), folds: new Map(), divs: new Map(), showFits: showFitsPref() };
   function scopeQuery() { if (st.scope === undefined) return ''; return st.scope === null ? EPHEMERAL_SCOPE : String(st.scope); }
   const agentCount = () => st.entries.filter((e) => !isFitEntry(e)).length;
   const fitTotal = () => st.entries.reduce((n, e) => n + fitCount(e), 0);
   function renderHead() {
     const fits = fitTotal();
+    const none = !st.entries.length, words = none ? st.record : null;   // B-574d «first read»: the record's own sentence stands where the list would
     if (st.error) count.textContent = t('trace unavailable: {why}', { why: String(st.error) });
+    else if (words || (none && st.loading && !st.off)) count.textContent = '';   // no number before an answer named one
     else if (st.off && st.offHeld) count.textContent = traceHeldText();   // r3941 (3)
     else if (st.off) { count.textContent = t('action trace is off'); const d = settingsDoor(app, 'browser.actionTrace', { label: t('Turn on…'), kind: 'secondary' }); if (d) count.append(' ', needDoorButton(d)); } // lane ui-needs-a-button pick 5
     else count.textContent = countText({ n: agentCount(), failed: 0, fits }) + ' · ' + t('newest last');
     toggle.el.style.display = fits && !st.error ? '' : 'none';
     toggle.sync();
-    empty.style.display = st.entries.length || st.off || st.error ? 'none' : '';
+    empty.textContent = words || t('No actions yet — every agent action lands here with its before / after frames.');
+    empty.style.display = words ? '' : !none || st.off || st.error || st.loading ? 'none' : '';
   }
   const openList = () => visibleEntries(foldFits(st.entries, { expand: st.showFits }));
   function rowFor(e) {
@@ -627,11 +652,15 @@ export function createTraceTimeline(app, { sessionId, browserKey: ownKey = null 
     while (kids.length > out.length) sessList.removeChild(kids[kids.length - 1]);
     for (const k of [...st.sessRows.keys()]) if (!list.some((x) => x.id === k)) st.sessRows.delete(k);
   }
+  // B-574d «first read»: the pane the server turned back while it reads the browser record is loaded again (`reload` = the window's own way in)
+  const again = recordAsker(() => { if (reload) reload(); else load({ profileId: st.scope }); });
   async function loadSessions() {
     if (!askBy()) return;
     const q = new URLSearchParams(askBy());
-    const sc = scopeQuery(); if (sc) q.set('profile', sc);
+    const sc = scopeQuery(); if (sc) q.set('profile', sc); const scope = st.scope;
     const r = await fetchJson(`/api/browser/sessions?${q}`);
+    if (st.gone || scope !== st.scope) return;   // the window is closed, or another pane is shown: this reply is not its own
+    again.see(r);
     if (!r || r.error) return; // the actions still show; the list is an addition, its absence says nothing false
     noteTraceLimit(r.limit);
     st.sessions = Array.isArray(r.sessions) ? r.sessions : [];
@@ -653,19 +682,21 @@ export function createTraceTimeline(app, { sessionId, browserKey: ownKey = null 
     if (render) { renderList(); renderHead(); listEl.scrollTop = listEl.scrollHeight; }
     return true;
   }
-  function clear() { st.entries = []; st.ids = new Set(); st.rows = new Map(); st.folds = new Map(); st.divs = new Map(); st.lastSid = undefined; listEl.replaceChildren(); st.error = null; st.sessions = []; st.ordinals = new Map(); st.sessRows = new Map(); sessList.replaceChildren(); sessBox.style.display = 'none'; renderHead(); }
+  function clear() { st.entries = []; st.ids = new Set(); st.rows = new Map(); st.folds = new Map(); st.divs = new Map(); st.lastSid = undefined; listEl.replaceChildren(); st.error = null; st.record = null; st.loading = false; st.seq++; again.stop(); st.sessions = []; st.ordinals = new Map(); st.sessRows = new Map(); sessList.replaceChildren(); sessBox.style.display = 'none'; renderHead(); }
   /** A session started or ended on this conversation's browser: re-read the list (debounced). */
   function onSessions() { if (st.sessTimer) clearTimeout(st.sessTimer); st.sessTimer = setTimeout(() => { st.sessTimer = null; loadSessions(); }, 500); }
   /** Seed (or re-seed after a reconnect — same scope keeps what it has, `push` dedups; a pane switch clears first). */
   async function load({ profileId = undefined } = {}) {
     if (st.scope !== profileId || st.error) { st.scope = profileId; clear(); }
     if (!askBy()) return;
-    st.loading = true;
+    again.stop(); const my = ++st.seq; st.loading = true; renderHead();
     const q = new URLSearchParams({ ...askBy(), limit: '300' });
     const sc = scopeQuery(); if (sc) q.set('profile', sc);
     const [r] = await Promise.all([fetchJson(`/api/browser/actions?${q}`), loadSessions()]);
-    st.loading = false;
-    if (!r || r.error) { st.error = (r && r.error) || t('server unreachable'); renderHead(); return; }
+    if (my !== st.seq) return;   // the pane was switched, cleared or loaded again meanwhile
+    again.see(r);
+    st.loading = false; st.record = recordText(r);
+    if (!r || r.error) { st.error = st.record ? null : (r && r.error) || t('server unreachable'); renderHead(); return; }
     st.off = r.traceOn === false; st.offHeld = r.traceUnread || null;
     if (r.browserKey) st.browserKey = r.browserKey;
     for (const e of r.entries || []) push(e, { render: false });
@@ -674,8 +705,9 @@ export function createTraceTimeline(app, { sessionId, browserKey: ownKey = null 
     listEl.scrollTop = listEl.scrollHeight;
   }
   renderHead();
+  function dispose() { st.gone = true; st.seq++; again.stop(); if (st.sessTimer) clearTimeout(st.sessTimer); st.sessTimer = null; }
   // lane trace-fits: `count()` = the agent's actions (the window's "Actions (N)"); the fits are `fits()`
-  return { el: root, load, push, clear, onSessions, count: () => st.entries.filter((e) => !isFitEntry(e)).length, fits: fitTotal, sessionsCount: () => st.sessions.length, browserKey: () => st.browserKey, state: () => ({ n: agentCount(), entries: st.entries.length, fits: fitTotal(), folds: listEl.querySelectorAll('.browser-live-trace-row.fold').length, fitRows: listEl.querySelectorAll('.browser-live-trace-row.fits:not(.fold)').length, showFits: st.showFits, off: st.off, error: st.error, scope: st.scope, sessions: st.sessions.length, dividers: listEl.querySelectorAll('.browser-live-trace-divider').length }) };
+  return { el: root, load, push, clear, dispose, unread: () => !st.entries.length && !!st.record, onSessions, count: () => st.entries.filter((e) => !isFitEntry(e)).length, fits: fitTotal, sessionsCount: () => st.sessions.length, browserKey: () => st.browserKey, state: () => ({ n: agentCount(), entries: st.entries.length, fits: fitTotal(), folds: listEl.querySelectorAll('.browser-live-trace-row.fold').length, fitRows: listEl.querySelectorAll('.browser-live-trace-row.fits:not(.fold)').length, showFits: st.showFits, off: st.off, error: st.error, record: st.record, waiting: again.waiting(), scope: st.scope, sessions: st.sessions.length, dividers: listEl.querySelectorAll('.browser-live-trace-divider').length }) };
 }
 
 // ── THE BROWSER PROFILES PANEL (§6.4 / §8 step 3 / D7 / D8) ──
@@ -1451,7 +1483,7 @@ export function openBrowserProfilesWindow(app, { syncId, focus = null, open = nu
     // takeover C3: every conversation's managed ephemeral browser — watched like a profile, gone with its conversation
     // design 015 (a): the browsers without a profile — their records' count and size in this section's head (no pseudo-row)
     const et = v.ephemeral?.trace || { n: 0, bytes: 0 };
-    const ephs = section(t('Ephemeral browsers'), t('one for each conversation that browses without a profile — it stops when idle and goes with the conversation') + ' · ' + (et.n ? t('{n} action(s)', { n: et.n }) : t('no actions')) + ' · ' + t('{used} of {size}', { used: bytesText(Number(et.used) || 0), size: sizeText(Number(et.limit) || v?.limits?.bytesPerProfile || TRACE_BYTES_PER_PROFILE) }));
+    const ephs = section(t('Ephemeral browsers'), t('one for each conversation that browses without a profile — it stops when idle and goes with the conversation') + ' · ' + (et.reading ? t('actions are still being read') : (et.n ? t('{n} action(s)', { n: et.n }) : t('no actions')) + ' · ' + t('{used} of {size}', { used: bytesText(Number(et.used) || 0), size: sizeText(Number(et.limit) || v?.limits?.bytesPerProfile || TRACE_BYTES_PER_PROFILE) })));
     fitsLine(ephs.firstChild, et);
     const erows = Array.isArray(v.ephemeralBrowsers) ? v.ephemeralBrowsers : [];
     if (!erows.length) ephs.appendChild(el('div', 'bprof-empty chat-status-dim', t('None — no conversation has browsed without a profile since its start.')));

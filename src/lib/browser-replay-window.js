@@ -10,7 +10,8 @@
 //     `drawOverlay` the entry dialog uses), a Before / After toggle, the action in words + its page + its time;
 //     ← / → the previous / next action, Space plays (one action a second, stopping at the last), Home / End;
 //   · THE EMPTY STATES by name: no sessions for this conversation; the action trace is off; a session whose frames the
-//     size limit removed (its action list stays); a session in which the agent did nothing.
+//     size limit removed (its action list stays); a session in which the agent did nothing; the record still being read after a
+//     start, or not readable (B-574d «first read»: asked again by itself only while the reply says «being read»).
 //   · the PHONE (or a pane narrower than 620 px): the list above, the picture below, every target ≥ 44 px.
 // Data: `GET /api/browser/sessions?…&session=bs-…` (cookie only) — the list + the chosen session's actions; frames
 // through `img.src` from `/api/browser/actions/:id/frame/:which` (never markup). A session start / end or a new action
@@ -21,10 +22,10 @@ import { fetchJson, showToast } from './utils.js';
 import { registerWindowType } from './window-types.js';
 import { UI_ICONS } from './icons.js';
 import { btn } from './channel-chrome.js';
-import { drawOverlay, frameViewer, positionKindText, statusText, showFitsPref, fitsToggle, fitRowText, fitRowTitle } from './browser-trace-view.js';
+import { drawOverlay, frameViewer, positionKindText, statusText, showFitsPref, fitsToggle, fitRowText, fitRowTitle, recordAsker } from './browser-trace-view.js';
 import { frameUrl, timelineLabel, positionText, foldFits, fitCount, isFitEntry } from '../browser-trace.js'; // lane trace-fits: the page-size fold
 import { replayEmpty, frameState, replayKey, playTick, pickSession, pickIndex, PLAY_STEP_MS, isSessionId } from '../browser-sessions.js';
-import { whenText, sessionRowText, emptyText, replayTitle, retentionText, actionsText, durationText, traceHeldText, noPictureText } from './browser-session-words.js';
+import { whenText, sessionRowText, emptyText, replayTitle, retentionText, actionsText, durationText, traceHeldText, noPictureText, recordText } from './browser-session-words.js';
 /** lane ui-plain-words browser-profiles-20: a step in a person's words — the verb by the traced action (src/browser-trace.js
  *  TRACED_ACTIONS; scripts/test-plain-words.mjs: every one has a word) and where, «点击 (120, 90)»; the CLI's own line
  *  (timelineLabel: «mouseclick 120,90») is the label's tooltip. */
@@ -86,7 +87,7 @@ export function openBrowserReplayWindow(app, opts = {}) {
   const signal = winInfo._listenerCtl?.signal;
   // lane trace-fits: `entries` = the session's whole list; `steps` = what the replay steps through (the agent's actions —
   // a run of page-size changes is a thin tick between them, a step of its own only with the toggle on)
-  const st = { tg, sessions: [], traceOn: true, limit: 0, chosen: session, entries: [], steps: [], entriesTotal: 0, index: 0, which: 'after', playing: false, timer: null, reloadTimer: null, loading: false, error: null, closed: false, pendingAt: at, seq: 0 };
+  const st = { tg, sessions: [], traceOn: true, limit: 0, chosen: session, entries: [], steps: [], entriesTotal: 0, index: 0, which: 'after', playing: false, timer: null, reloadTimer: null, loading: false, error: null, closed: false, pendingAt: at, seq: 0, record: false, answered: false };
 
   // ── the skeleton (built once; rows keyed by id and patched in place) ──
   const root = el('div', 'brp');
@@ -168,7 +169,7 @@ export function openBrowserReplayWindow(app, opts = {}) {
     for (let i = 0; i < out.length; i++) if (kids[i] !== out[i]) sessList.insertBefore(out[i], kids[i] || null);
     while (kids.length > out.length) sessList.removeChild(kids[kids.length - 1]);
     for (const k of [...sessRows.keys()]) if (!st.sessions.some((s) => s.id === k)) sessRows.delete(k);
-    sessHead.textContent = `${t('Browsing records')} (${st.sessions.length})`;
+    sessHead.textContent = st.record || !st.answered ? t('Browsing records') : `${t('Browsing records')} (${st.sessions.length})`;   // no number before a reply named one
     revealChosen();
   }
   /** The chosen session's row stays in view of its own list (the naive-user verifier, 2026-09-28: on a phone the list opens
@@ -287,7 +288,8 @@ export function openBrowserReplayWindow(app, opts = {}) {
     playBtn.title = st.playing ? t('Pause (Space)') : t('Play one action a second (Space)');
     playBtn.disabled = n < 2;
     posEl.textContent = n ? tc('replay', '{i} of {n}', { i: st.index + 1, n }) : '';
-    if (st.error) { setEmpty(null); pic.style.display = 'none'; empty.style.display = ''; empty.dataset.kind = 'error'; empty.textContent = t('Browser replay unavailable: {why}', { why: String(st.error) }); capText.textContent = ''; capMeta.textContent = ''; return; }
+    if (!st.answered) { setEmpty(null); pic.style.display = 'none'; capText.textContent = ''; capMeta.textContent = ''; return; }   // no reply yet: nothing is said of the records, least of all that there are none
+    if (st.error) { setEmpty(null); pic.style.display = 'none'; empty.style.display = ''; empty.dataset.kind = st.record ? 'record' : 'error'; empty.textContent = st.record ? st.error : t('Browser replay unavailable: {why}', { why: String(st.error) }); capText.textContent = ''; capMeta.textContent = ''; return; }
     if (kind) { setEmpty(kind); capText.textContent = ''; capMeta.textContent = ''; if (kind !== 'frames-removed' || !e) return; }
     if (!e) { setEmpty(kind || null); return; }
     capText.textContent = `${String(e.action || '')} · ${positionKindText(e.position)} ${positionText(e.position)}`.trim();
@@ -333,14 +335,16 @@ export function openBrowserReplayWindow(app, opts = {}) {
     for (const [k, v] of Object.entries(extra)) if (v) q.set(k, v);
     return q;
   };
+  const again = recordAsker(() => load({ keepIndex: true }));   // B-574d «first read»: the records the server is still reading
   async function load({ keepIndex = false } = {}) {
     if (st.closed) return;
-    const my = ++st.seq;
+    again.stop(); const my = ++st.seq;
     st.loading = true;
     const r = await fetchJson(`/api/browser/sessions?${query({ session: st.chosen || '' })}`);
     if (st.closed || my !== st.seq) return;
-    st.loading = false;
-    if (!r || r.error) { st.error = (r && r.error) || t('server unreachable'); renderSessions(); renderActions(); renderPicture(); return; }
+    again.see(r);
+    st.loading = false; st.answered = true; st.record = !!recordText(r);
+    if (!r || r.error) { st.error = recordText(r) || (r && r.error) || t('server unreachable'); renderSessions(); renderActions(); renderPicture(); return; }
     st.error = null;
     st.traceOn = r.traceOn !== false; st.traceHeld = r.traceUnread || null; st.limit = Number(r.limit) || 0;
     if (r.browserKey && !st.tg.browserKey) st.tg = { ...st.tg, browserKey: r.browserKey };
@@ -378,7 +382,7 @@ export function openBrowserReplayWindow(app, opts = {}) {
   let ro = null;
   if (typeof ResizeObserver === 'function') { ro = new ResizeObserver(() => applyNarrow()); ro.observe(root); }
   winInfo.onResize = applyNarrow;
-  winInfo.onClose = () => { st.closed = true; stop(); viewer.close(); if (st.reloadTimer) clearTimeout(st.reloadTimer); try { app.ws?.offGlobal?.(onGlobal); } catch { /* optional */ } try { ro && ro.disconnect(); } catch { /* */ } };
+  winInfo.onClose = () => { st.closed = true; again.stop(); stop(); viewer.close(); if (st.reloadTimer) clearTimeout(st.reloadTimer); try { app.ws?.offGlobal?.(onGlobal); } catch { /* optional */ } try { ro && ro.disconnect(); } catch { /* */ } };
   winInfo._browserReplay = {
     target: () => st.tg, select, load, key: applyKey,
     state: () => ({ large: viewer.isOpen() ? viewer.which() : null, sessions: st.sessions.length, chosen: st.chosen, index: st.index, n: st.steps.length, entries: st.entries.length, ticks: actList.querySelectorAll('.brp-tick').length, showFits: showFitsPref(), total: st.entriesTotal, which: st.which, playing: st.playing, traceOn: st.traceOn, empty: empty.style.display === 'none' ? null : empty.dataset.kind || null, error: st.error, limit: st.limit }),

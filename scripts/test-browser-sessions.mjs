@@ -17,7 +17,7 @@
 //      the broadcast see every marker, the sweep over real files (frames unlinked, every index line kept, stamped);
 //   ④ the normalizers: the cards placed BY TIME between real transcript records (claude, and codex's empty-history
 //      shape), the live feed's gate (queued while a rebuild runs, nothing before the first attach, an op once loaded,
-//      ONE card when the rebuild and the live feed both carry it);
+//      ONE card when the rebuild and the live feed both carry it), a history that waits for the browser record's first read;
 //   ⑤ the route GET /api/browser/sessions in-process (by live session, by conversation through the bindings, by a key
 //      given, by profile, `session=` adds its actions, bad ids 400, an unknown conversation EMPTY);
 //   ⑥ the replay model (keys, the 1 s play that stops at the last action, the picks, the named empty states);
@@ -369,14 +369,31 @@ console.log('— ④ the chat cards in the normalizers: by time on a rebuild, ga
   const ops2 = [];
   live._normalizer.onOp((o) => ops2.push(o));
   ok(N.feedBrowserCard(live, cards[1]) === false && N.feedBrowserCard(live, cards[0]) === true && ops2.length === 1 && ops2[0].op === 'create' && ops2[0].message.content[0].phase === 'end', 'once loaded: the end card is a live `create` op; the start card the rebuild already placed is not drawn twice');
+  // B-574d «first read» (主开发 r15273 (4)): at a start the browser record is read OFF the loop, so the markers may not be in hand yet — a
+  // history waits for the wiring's bounded word BEFORE it asks for its cards (a card fed later would stand at the end of the chat)
+  {
+    const drawn = async (name, told) => {
+      let isHome = false, come = null, asked = 0; const home = new Promise((r) => { come = r; });
+      N.setBrowserCardSource(() => { asked++; return isHome ? cards : []; }, told ? { home: () => (isHome ? null : home) } : {});
+      const s = { _normalizer: N.createMessageManager('claude', name), _historyLoaded: false }, done = N.rebuildHistory(s, name, records, {});
+      await new Promise((r) => setTimeout(r, 20));
+      const early = asked; isHome = true; come(); await done; N.setBrowserCardSource(null);
+      return { early, shape: s._normalizer.messages.map((m) => (m.noticeKind === 'browser-session' ? `[${m.content[0].phase}]` : m.role)).join(' ') };
+    };
+    const w = await drawn('sess-w', true), r = await drawn('sess-r', false);
+    ok(w.early === 0 && w.shape === 'user assistant [start] assistant [end] user', 'a history opened while the browser record is read waits for it, then places its cards by time', w);
+    ok(r.early === 1 && r.shape === 'user assistant assistant user', 'CONTROL: a source with no such word (the release\'s) — the history is drawn without its browser cards — RED', r);
+  }
   const src = fs.readFileSync(path.join(REPO, 'src/ws-handler.js'), 'utf8');
   ok(verdictOf(/(?:await |gatedRead\(\{ host: data\.host \|\| null, conv: backendSessionId \}, \(\) => )convertWithCards\(mm, sm\.raw\(\), browserCardsFor\(\{ conversationId: backendSessionId \}\)(?:, \{ artifacts: artifactDeriveOpts\(\{[^}]*\}\) \})?\)/.test(src)), 'a view-only history (a stopped conversation) places its cards the same way — wiring pin in ws-handler');
+  ok(src.indexOf("require('./normalizers').browserCardsReady()") > 0 && src.indexOf("require('./normalizers').browserCardsReady()") < src.indexOf('convertWithCards(mm, sm.raw(), browserCardsFor('), 'a view-only history waits for the browser record before it asks for its cards — wiring pin in ws-handler');
   // the tool card's window ends at the NEXT MESSAGE — a session card lands inside the call that started the browser, so
   // ending there cut off the call's own actions (test-browser-live's lane H leg went red on it: the navigation 3 s after)
   const tv = fs.readFileSync(path.join(REPO, 'src/lib/browser-trace-view.js'), 'utf8');
   ok(verdictOf(/n\.classList\.contains\('chat-browser-session'\) \? 0 : Number\(n\.dataset && n\.dataset\.ts\)/.test(tv)), 'a tool card\'s actions window skips a browser-session card (it is not the next message) — wiring pin in createCardTraceLoader.windowOf');
   const wir = fs.readFileSync(path.join(REPO, 'src/server/mounts-plugins-wiring.js'), 'utf8');
   ok(gateOf(/N\.setBrowserCardSource\(/.test(wir)) && gateOf(/onSession\s*\}\)/.test(wir)) && verdictOf(/N\.feedBrowserCard\(s, cardOfMarker\(m\)\)/.test(wir)), 'the wiring: the recorder\'s hook feeds the live card, the card source reads the markers (bindings for a stopped one)');
+  ok(verdictOf(/browserTrace\.install\(\);\s*browserTrace\.readRecord\(\);/.test(wir)) && verdictOf(/\{ home: \(\) => \(browserTrace\.reading\(\) \? \(cardsWait = cardsWait \|\| browserTrace\.recordWithin\(\)\) : null\) \}/.test(wir)), 'the wiring asks the record\'s first read off the loop as it installs the recorder, and gives the histories one bounded wait for it');
 }
 
 // ═══ ⑤ the route, in-process ═══════════════════════════════════════════════════

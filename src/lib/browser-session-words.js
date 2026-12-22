@@ -111,5 +111,13 @@ export function noPictureText(entry, which) {
   if (lost && (lost.which || []).includes(which)) return t('Its pictures were not kept because the storage did not take them');
   return which === 'before' ? t('no before frame (the first action after the stream opened)') : t('no after frame (the stream ended first)');
 }
+/** B-574d «first read» (主开发 r15310 / r15321): a list the server turned back because of the browser RECORD — still being read since the
+ *  start (the page asks again by itself), or not readable (it does not); null = any other reply. The one place both sentences stand */
+export function recordText(r) {
+  const code = r && r.code;
+  if (code === 'browser_record_reading') return t('The browser record is still being read — this list fills in by itself.');
+  if (code === 'browser_record_unread') return t('The browser record could not be read — VibeSpace reads it again at its next start; new actions are still recorded.');
+  return null;
+}
 /** The replay window's title. */
 export function replayTitle(name) { return name ? t('Browser replay · {name}', { name }) : t('Browser replay'); }
