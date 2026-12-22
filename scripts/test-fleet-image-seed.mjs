@@ -110,23 +110,31 @@ console.log('§2 where the image\'s npm puts a program');
 
   // (a) npm's own loader over the image's file: the home; a person's own ~/.npmrc wins; without the file, the image's folder
   const npmDir = path.join(path.dirname(path.dirname(fs.realpathSync(process.execPath))), 'lib/node_modules/npm');
-  const req = createRequire(import.meta.url);
-  const Config = req(path.join(npmDir, 'node_modules/@npmcli/config')); const defs = req(path.join(npmDir, 'node_modules/@npmcli/config/lib/definitions'));
-  let n = 0;
-  const prefixUnder = async ({ rc = RC, own = null } = {}) => {
+  const npmThere = fs.existsSync(path.join(npmDir, 'node_modules/@npmcli/config/package.json'));
+  ok(npmThere, `npm stands beside this node, with the settings loader the next legs run (${npmDir})`);
+  const req = createRequire(import.meta.url); let n = 0;
+  // the image's own folder is `img` here: the file's «/usr/local» too, so no settings file of this machine is read
+  const rcAt = (img) => anchored(RC, 'globalconfig=/usr/local/', `globalconfig=${img}/`, 'npmrc: the machine\'s settings file');
+  const prefixUnder = async ({ rc = rcAt, own = null, machine = '' } = {}) => {
+    const Config = req(path.join(npmDir, 'node_modules/@npmcli/config')); const defs = req(path.join(npmDir, 'node_modules/@npmcli/config/lib/definitions'));
     const at = path.join(ROOT, `npm-${++n}`); const home = path.join(at, 'home'); const img = path.join(at, 'img'); const pkg = path.join(img, 'lib/node_modules/npm');
     fs.mkdirSync(home, { recursive: true }); fs.mkdirSync(pkg, { recursive: true });
     fs.writeFileSync(path.join(pkg, 'package.json'), '{ "name": "npm", "version": "0.0.0" }\n');
-    if (rc !== null) fs.writeFileSync(path.join(pkg, 'npmrc'), rc);
+    fs.mkdirSync(path.join(img, 'etc')); fs.writeFileSync(path.join(img, 'etc/npmrc'), machine);
+    if (rc !== null) fs.writeFileSync(path.join(pkg, 'npmrc'), rc(img));
     if (own !== null) fs.writeFileSync(path.join(home, '.npmrc'), own);
     const c = new Config({ npmPath: pkg, definitions: defs.definitions, shorthands: defs.shorthands, flatten: defs.flatten, nerfDarts: defs.nerfDarts, env: { HOME: home }, argv: ['node', 'npm'], execPath: path.join(img, 'bin/node'), cwd: home, platform: 'linux', warn: false });
     await c.load();
-    return { home, img, prefix: c.globalPrefix };
+    return { home, img, prefix: c.globalPrefix, registry: c.get('registry') };
   };
-  const a = await prefixUnder(); const b = await prefixUnder({ own: 'prefix=/somewhere/of-mine\n' }); const red = await prefixUnder({ rc: null });
+  const NONE = { home: '/none', img: '/none', prefix: '' }; const under = async (o) => (npmThere ? prefixUnder(o) : NONE);
+  const a = await under(); const b = await under({ own: 'prefix=/somewhere/of-mine\n' }); const red = await under({ rc: null });
   ok(a.prefix === path.join(a.home, '.local'), `npm with the image's settings file installs a global program under the home (${path.relative(a.home, a.prefix)})`, JSON.stringify(a));
   ok(b.prefix === '/somewhere/of-mine', 'a folder the person set in ~/.npmrc still wins', JSON.stringify(b));
   ok(red.prefix === red.img, 'RED: npm without that file installs into the image\'s own folder, which a rebuild takes', JSON.stringify(red));
+  const mirror = 'registry=http://mirror.invalid/\n'; const g = await under({ machine: mirror }); const gRed = await under({ machine: mirror, rc: () => anchored(RC, 'globalconfig=/usr/local/etc/npmrc\n', '', 'npmrc: no word on the machine\'s file') });
+  ok(g.registry === 'http://mirror.invalid/' && g.prefix === path.join(g.home, '.local'), 'a registry in the image\'s machine-wide file (/usr/local/etc/npmrc) is read as before', JSON.stringify(g));
+  ok(typeof gRed.registry === 'string' && gRed.registry !== 'http://mirror.invalid/' && gRed.prefix === path.join(gRed.home, '.local'), 'RED: without the second line npm looks for that file under the home, and the mirror is lost in silence', JSON.stringify(gRed));
 
   // (b) the login shell: ~/.local/bin first, once, for the user; root and a shell with no home are left alone
   const PP = path.join(REPO, 'deploy/docker/profile-path.sh'); const H = path.join(ROOT, 'pp/home');
@@ -152,17 +160,20 @@ console.log('§2 where the image\'s npm puts a program');
   chown "$USER_NAME:$USER_NAME" "/home/$USER_NAME/.profile" || true
 fi
 `;
-  const start = (text, name) => {
+  const start = (text, name, npm = '/usr/local') => {
     const at = path.join(ROOT, name); const home = path.join(at, 'home/vibe'); const bin = path.join(at, 'bin');
     fs.mkdirSync(path.join(home, '.profile'), { recursive: true });
     for (const c of ['git', 'chown', 'usermod', 'groupmod']) sh(path.join(bin, c), '#!/bin/sh\nexit 0\n');
     sh(path.join(bin, 'id'), '#!/bin/sh\n[ "$1" = vibe ]\n'); sh(path.join(bin, 'mountpoint'), '#!/bin/sh\nexit 1\n');
-    sh(path.join(bin, 'runuser'), '#!/bin/sh\necho "STARTED $* HOME=$HOME FIRST=${PATH%%:*}"\n');
+    sh(path.join(bin, 'runuser'), '#!/bin/sh\necho "STARTED $* HOME=$HOME FIRST=${PATH%%:*} NPM=${npm_config_prefix-none}"\n');
     const file = sh(path.join(at, 'boot.sh'), text.replaceAll('/home/', `${at}/home/`).replaceAll('/etc/sudoers.d', `${at}/sudoers.d`));
-    return { home, ...run('bash', [file], { PATH: `${bin}:/usr/bin:/bin` }), left: fs.readdirSync(home).join(' ') + '|' + fs.readdirSync(path.join(home, '.profile')).join(' ') };
+    return { home, ...run('bash', [file], { PATH: `${bin}:/usr/bin:/bin`, npm_config_prefix: npm }), left: fs.readdirSync(home).join(' ') + '|' + fs.readdirSync(path.join(home, '.profile')).join(' ') };
   };
   const st = start(BOOT, 'boot');
-  ok(st.rc === 0 && st.out === `STARTED -u vibe -- /usr/local/bin/vibespace-entrypoint HOME=${st.home} FIRST=${st.home}/.local/bin\n` && st.left === '.profile|', 'the root start of a home that takes no write reaches the app, as the user, and leaves the home as it was', JSON.stringify(st));
+  ok(st.rc === 0 && st.out === `STARTED -u vibe -- /usr/local/bin/vibespace-entrypoint HOME=${st.home} FIRST=${st.home}/.local/bin NPM=none\n` && st.left === '.profile|', 'the root start of a home that takes no write reaches the app, as the user, and leaves the home as it was', JSON.stringify(st));
+  const DROP = 'if [ "${npm_config_prefix:-}" = /usr/local ]; then unset npm_config_prefix; fi\n'; const theirs = start(BOOT, 'boot-own', '/opt/of-the-operator'); const kept = start(anchored(BOOT, DROP, '', 'boot-root: root\'s word for npm not taken away'), 'boot-npm');
+  ok(theirs.out.endsWith(' NPM=/opt/of-the-operator\n') && theirs.rc === 0, 'root\'s word for npm (the image\'s npm_config_prefix) is taken from the app; an operator\'s other value stays', JSON.stringify(theirs));
+  ok(kept.out.endsWith(' NPM=/usr/local\n'), 'RED: a start that leaves it hands the app an npm that installs into the image again', JSON.stringify(kept));
   const was = start(anchored(BOOT, 'git config --system', OLD + 'git config --system', 'boot-root: the line into the home\'s file'), 'boot-old');
   ok(typeof was.rc === 'number' && was.rc !== 0 && !was.out.includes('STARTED'), 'RED: with the line it used to append to ~/.profile, that home stops the start', JSON.stringify(was));
 
@@ -174,6 +185,12 @@ fi
   ok(m1.made && m1.out === 'WENT ON\n' && !m2.made && m2.rc === 0 && m2.out === 'WENT ON\n', 'the folder is there after a start; where it cannot be made the start goes on', JSON.stringify([m1, m2]));
   ok(m3.rc !== 0 && m3.out === '', 'RED: without «|| true» a home that takes no folder stops the start', JSON.stringify(m3));
 
+  const PROF = (EP.match(/^\[ -e "\$HOME\/\.profile" \] \|\| .*\n/m) || [''])[0]; const prof = (line, name, ready) => { const h = path.join(ROOT, name); fs.mkdirSync(h, { recursive: true }); ready(h); const r = run('bash', ['-c', `set -euo pipefail\n${line}echo WENT ON`], { HOME: h, PATH: '/usr/bin:/bin' }); let text = null; try { text = fs.readFileSync(path.join(h, '.profile'), 'utf-8'); } catch { } return { ...r, text }; };
+  const f1 = prof(PROF, 'pr-a', () => {}); const f2 = prof(PROF, 'pr-b', (h) => fs.writeFileSync(path.join(h, '.profile'), 'mine\n')); const f3 = prof(PROF, 'pr-c', (h) => fs.symlinkSync('/nowhere/at-all', path.join(h, '.profile'))); const f4 = prof(PROF.replace(/ 2>\/dev\/null \|\| true\n$/, '\n'), 'pr-d', (h) => fs.symlinkSync('/nowhere/at-all', path.join(h, '.profile')));
+  ok(PROF.length > 0 && EP.indexOf(PROF) < EP.indexOf('# 2. User boot hook') && f1.out === 'WENT ON\n' && /^# [^\n]+\n$/.test(String(f1.text)) && f2.text === 'mine\n' && f2.out === 'WENT ON\n' && f3.rc === 0 && f3.out === 'WENT ON\n' && f3.err === '',
+    'a home with no ~/.profile gets one that holds a comment alone (an installer looks for a file that is there); the person\'s own is not touched; one that cannot be written stops nothing', JSON.stringify([f1, f2, f3]));
+  ok(f4.rc !== 0 && f4.out === '', 'RED: without «|| true» that one line stops the start', JSON.stringify(f4));
+
   // (e) the build: the two files land where npm and a login shell read them, after the image's own installs, and the build ASKS
   const RCAT = 'COPY deploy/docker/npmrc /usr/local/lib/node_modules/npm/npmrc\n'; const PPAT = 'COPY deploy/docker/profile-path.sh /etc/profile.d/vibespace-path.sh\n';
   const lawsBroken = (text) => {
@@ -181,12 +198,13 @@ fi
     const last = Math.max(...[...text.matchAll(/^RUN npm install -g /gm)].map((m) => m.index));
     if (rcAt < 0) L.push('npm\'s file is not in npm\'s folder'); if (ppAt < 0) L.push('the login-shell file is not in /etc/profile.d');
     if (rcAt >= 0 && rcAt < last) L.push('a program of the image is installed after npm was turned to the home');
+    const env = (text.slice(text.lastIndexOf('\nENV ')).match(/^\nENV (?:[^\n]*\\\n)*[^\n]*/) || [''])[0]; if (!/^\s+npm_config_prefix=\/usr\/local \\$/m.test(env) || text.lastIndexOf('\nENV ') < askAt) L.push('root with the user\'s home (a kubectl exec, an image built from this one) is not told the image\'s folder');
     if (!(text.indexOf('useradd -m -u 1000 -s /bin/bash vibe') > 0 && askAt > text.indexOf('useradd -m -u 1000 -s /bin/bash vibe') && askAt > rcAt && askAt > ppAt)) L.push('the build does not ask npm after both files and the user are there');
     return L;
   };
   ok(lawsBroken(df).length === 0, 'the image: both files where npm and a login shell read them, after its own installs, then the question', JSON.stringify(lawsBroken(df)));
-  const early = lawsBroken(anchored(anchored(df, RCAT, '', 'Dockerfile: npm\'s file away'), 'RUN npm install -g @anthropic-ai', RCAT + 'RUN npm install -g @anthropic-ai', 'Dockerfile: npm\'s file early')); const none = lawsBroken(anchored(df, PPAT, '', 'Dockerfile: no login-shell file'));
-  ok(JSON.stringify([early, none]) === JSON.stringify([['a program of the image is installed after npm was turned to the home'], ['the login-shell file is not in /etc/profile.d']]), 'RED: npm turned to the home before the image\'s own installs, and an image without the login-shell file, are each named', JSON.stringify([early, none]));
+  const early = lawsBroken(anchored(anchored(df, RCAT, '', 'Dockerfile: npm\'s file away'), 'RUN npm install -g @anthropic-ai', RCAT + 'RUN npm install -g @anthropic-ai', 'Dockerfile: npm\'s file early')); const none = lawsBroken(anchored(df, PPAT, '', 'Dockerfile: no login-shell file')); const rootless = lawsBroken(anchored(df, '    npm_config_prefix=/usr/local \\\n', '', 'Dockerfile: root not told'));
+  ok(JSON.stringify([early, none, rootless]) === JSON.stringify([['a program of the image is installed after npm was turned to the home'], ['the login-shell file is not in /etc/profile.d'], ['root with the user\'s home (a kubectl exec, an image built from this one) is not told the image\'s folder']]), 'RED: npm turned to the home before the image\'s own installs, an image without the login-shell file, and one that does not tell root its folder, are each named', JSON.stringify([early, none, rootless]));
 
   const step = (df.match(/^RUN (set -e; echo 'prefix=\/usr\/local' > \/root\/\.npmrc;(?:[^\n]*\\\n)*[^\n]*)$/m) || ['', ''])[1];
   const build = (name, says) => {

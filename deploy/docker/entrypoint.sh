@@ -33,6 +33,8 @@ mkdir -p "$APP/data"
 # npm's global folder (the image's npm installs under the home, deploy/docker/npmrc) is there before anyone installs into it:
 # `npm ls -g` fails by name on a folder that is not. A home with no room left is no reason to stop here.
 mkdir -p "$HOME/.local/lib/node_modules" 2>/dev/null || true
+# A home that has no ~/.profile gets one: an installer that adds its line to a login shell's file (nvm's) looks for a file that is there.
+[ -e "$HOME/.profile" ] || { echo '# ~/.profile: read by a login shell, after the image puts ~/.local/bin first' > "$HOME/.profile"; } 2>/dev/null || true
 
 # THE PROFILE LOCKS OF THE POD BEFORE THIS ONE (row B-079b N5a, lane bl-jobs; 主开发 r6797 / r6889) — THE ONE EXCEPTION to «nothing
 # is deleted at a start». A Chrome-family profile holds three lock files while its browser runs, each a LINK the browser writes

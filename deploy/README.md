@@ -122,19 +122,27 @@ refusal.
   home when none is there, and that copy stays. Codex has none until the person
   presses «Install persistent copy» or «Update» on its row in Manage agents: both
   put it into the home. A copy in the home wins over the image's, also when the
-  image's is newer; the row then says so. Codex's gets newer only by «Update»;
-  Claude Code's updates itself. On an image built before `docker/npmrc` an Update
-  goes into the image's folder, and a rebuild brings the old version back.
+  image's is newer; the row then says so. Codex's gets no newer by itself;
+  Claude Code's updates itself. With less than 1 GiB free in the home, and on an
+  image built before `docker/npmrc`, an Update goes into the image's folder, and
+  a rebuild brings the old version back.
 - **What npm installs stays**: `npm install -g` puts a program into `~/.local`,
   whoever runs it (a person or an agent), and `~/.local/bin` stands first on the
   path. That holds for the browser driver too: a copy installed that way stands
   before the image's pinned one, and a rebuild no longer heals a wrong one. The
   browser command says so when its version is another; `npm uninstall -g
-  agent-browser` brings the pinned one back. `npm ls -g` lists the home's
-  programs; the image's: `npm ls -g --prefix /usr/local`. `sudo npm install -g`
-  still goes into the image's folder and ends with the container. A `kubectl exec`
-  runs as root with the user's home: use `runuser -u <name> -- npm …` there, or
-  root owns what it puts into the home.
+  agent-browser` brings the pinned one back. Four things differ from before:
+  `npm ls -g` and `npm update -g` see the home's programs only (the image's:
+  `--prefix /usr/local`); `npx codex` and `npx agent-browser` do not see the
+  image's copy and take the registry's package of that name, so call the program
+  by its own name; `npm install -g @anthropic-ai/claude-code` is refused (EEXIST)
+  where the home holds Claude Code's own installer's copy, with everything else
+  named on that line (a `~/.vibespace-init.sh` that holds it needs that name
+  taken out); and the machine's npm settings are read from
+  `/usr/local/etc/npmrc` also by a person with a prefix of their own.
+  Root keeps the image's folder, which ends with the container: `sudo npm`, a
+  `kubectl exec`, an image built from this one. To install into the home from a
+  `kubectl exec`: `runuser -l <name> -c 'npm install -g …'`.
 - **NetworkPolicy**: `networkPolicy.enabled` + `allowedInternalCidrs` lock down an
   agent container's egress (needs a NetworkPolicy-enforcing CNI). Off by default.
   `networkPolicy.ingress` is its own switch for what may reach the pod: «The entry policy» below.

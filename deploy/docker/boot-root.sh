@@ -44,6 +44,9 @@ export PATH="/home/$USER_NAME/.local/bin:$PATH"
 # (/etc/profile.d/vibespace-path.sh). Nothing is written into the home here: this
 # script stops at its first failure, and a home with no room left stopped the
 # whole start at the line this step used to append to ~/.profile (row B-e243).
+# The image's own word for root's npm (Dockerfile) is not the app's: its npm asks
+# npm's settings file, which names the home. An operator's other value stays.
+if [ "${npm_config_prefix:-}" = /usr/local ]; then unset npm_config_prefix; fi
 # The admin's `kubectl exec` update/restart path runs git as ROOT (the
 # container USER is root now) against the uid-1000-owned PVC repo → git
 # "dubious ownership" aborted every admin-triggered update (real regression).

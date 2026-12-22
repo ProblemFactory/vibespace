@@ -10,14 +10,15 @@
 //   planUpdate — WHO OWNS THAT COPY, and the one start that updates it: a copy inside an npm global folder
 //     (<prefix>/lib/node_modules/<package>/…, the package READ FROM THE COPY'S OWN FOLDER — its path and its package file, never
 //     a list kept by hand: kb-design-lessons §24, the owner refused a hand-kept source of truth) is updated by THAT folder's own
-//     npm (<prefix>/bin/npm, its node first on the PATH), into THAT prefix — never another npm, never another folder; a copy no npm owns is updated by the CLI's own
+//     npm (<prefix>/bin/npm, its node first on the PATH), into THAT prefix or the one that npm itself names (below) — never another
+//     npm's; a copy no npm owns is updated by the CLI's own
 //     updater where its harness declares one (`ownUpdate`: `claude update`, `agy update` — the copy the shell runs updates itself). Where the owner
 //     cannot be told, NOTHING is started and the refusal is BY NAME: the shell holds no program, a link that cannot be
 //     followed, a copy no package and no updater of its own owns, a folder with no npm of its own, a folder this account may
 //     not write. No managed prefix, no pin, no link of the person's is made or changed.
 //     WHERE IT IS PUT (row B-e243, 主开发 r15442): into that copy's own folder, unless THAT npm itself says it installs somewhere
 //     else (`npm prefix -g`: a person's own setting, or a container image's, whose folder outside the home goes at a rebuild) AND
-//     that folder is searched before the copy's AND it can take the program. Then the update goes there: it is what the person's
+//     that folder is searched before the copy's AND it can take the program (its name free, its folders writable, room on its disk). Then the update goes there: it is what the person's
 //     own `npm install -g` would do, the shell runs it from the next start on, and the old copy stays where it was. Any of these
 //     not so, or not known: the copy's own folder, as ever.
 //   updateAnswer — WHAT THE DOOR MAY SAY AFTER: the version read again through the same resolution. «updated to X» only when
@@ -56,6 +57,14 @@ function versionIn(line) {
   return m ? m[1] : null;
 }
 
+/** does the search path decide what the shell runs under this word? Yes with no alias and no function of the name; yes with an alias
+ *  that only adds words behind that same bare name (`alias codex='codex --x'`). Any other one is the person's own and is never
+ *  read further: not known (wrapper: src/login-shell.js wrapperOf's {kind, text}) */
+function pathDecides(wrapper, command) {
+  if (!wrapper) return true;
+  const m = wrapper.kind === 'alias' ? /^[^=]*?(?:: aliased to |=)\s*['"]?([^\s'"]+)/.exec(String(wrapper.text || '')) : null;
+  return !!m && m[1] === command;
+}
 /** a folder's name without the slashes at its end (the root stays itself) */
 const bareDir = (d) => { let e = d.length; while (e > 1 && d[e - 1] === '/') e--; return d.slice(0, e); };
 /** the folders searched before `dir` on a search path (its text, «:» between) → absolute names in order; [] when `dir` is not on it */
@@ -109,17 +118,17 @@ function planUpdate({ known = false, ownUpdate = null, cmdPath, real, facts = {}
 /** the line a program stopped with, as text, bounded: its last one — but where one of its lines names a FULL DISK, that line (npm
  *  says it in the middle and ends with the place of its log: row B-e243, 主开发 r15442) */
 const FULL_DISK = Object.freeze([/no space left on device|disk quota exceeded/i, /\b(?:ENOSPC|EDQUOT)\b/]);
-const lastLineOf = (tail) => {
-  const lines = String(tail == null ? '' : tail).split('\n').map((l) => l.trim()).filter(Boolean);
-  const full = FULL_DISK.map((re) => lines.filter((l) => re.test(l)).pop()).find(Boolean);
-  return (full || lines.pop() || '').slice(0, 300);
-};
+const linesOf = (tail) => String(tail == null ? '' : tail).split('\n').map((l) => l.trim()).filter(Boolean);
+const fullDiskLine = (tail) => { const lines = linesOf(tail); return FULL_DISK.map((re) => lines.filter((l) => re.test(l)).pop()).find(Boolean) || null; };
+const lastLineOf = (tail) => (fullDiskLine(tail) || linesOf(tail).pop() || '').slice(0, 300);
 function updateAnswer({ plan, before = null, run = {}, afterPath = null, after = null, pkgVersion = null } = {}) {
   const b = versionIn(before), a = versionIn(after);
   const base = { copy: afterPath || null, before: b, after: a, kind: plan && plan.kind };
-  const failed = !run || run.unknown || run.timedOut || run.code !== 0;
+  // npm goes on when a file could not be written whole (its unpacker only warns) and ends with 0: a full disk named by it is no success
+  const cut = !!run && run.code === 0 && !run.unknown && !run.timedOut && !!fullDiskLine(run.tail);
+  const failed = !run || run.unknown || run.timedOut || run.code !== 0 || cut;
   if (failed) {
-    const why = !run ? 'no answer' : run.unknown ? 'the starter gave no answer' : run.timedOut ? 'timed out' : run.error ? String(run.error) : run.signal ? String(run.signal) : `exit ${run.code}`;   // a run ended from outside has a signal's name and no exit code
+    const why = !run ? 'no answer' : cut ? 'no space left' : run.unknown ? 'the starter gave no answer' : run.timedOut ? 'timed out' : run.error ? String(run.error) : run.signal ? String(run.signal) : `exit ${run.code}`;   // a run ended from outside has a signal's name and no exit code
     return { ok: false, outcome: 'failed', ...base, why, last: lastLineOf(run && run.tail), tail: String((run && run.tail) || '').slice(-1500) };
   }
   if (!a) return { ok: false, outcome: 'unread', ...base };
@@ -132,4 +141,4 @@ function updateAnswer({ plan, before = null, run = {}, afterPath = null, after =
   return a !== b ? { ok: true, outcome: 'updated', ...base } : { ok: true, outcome: 'same', ...base };
 }
 
-module.exports = { REFUSALS, OUTCOMES, PKG_NAME, npmOwnerOf, versionIn, dirsBefore, prefixSaid, placesOf, planUpdate, updateAnswer, lastLineOf };
+module.exports = { REFUSALS, OUTCOMES, PKG_NAME, npmOwnerOf, versionIn, dirsBefore, prefixSaid, placesOf, pathDecides, planUpdate, updateAnswer, lastLineOf };

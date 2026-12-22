@@ -3,7 +3,7 @@
 // A person's «Update» on a CLI row of Manage agents (this machine): the door resolves the CLI AS THE PERSON'S SHELL DOES
 // (cliCmds.check with `reask` — src/server/cli-cmd.js, the one resolution the tree has), follows the link to the file it names,
 // reads who owns that copy (the npm global folder it sits in: the package its path and its package file name, its own npm, whether this account may write it),
-// and starts the ONE update the plan names — that folder's own npm into that folder, or the CLI's own updater (its harness
+// and starts the ONE update the plan names — that folder's own npm, into that folder or the one that npm names, or the CLI's own updater (its harness
 // descriptor's `ownUpdate`) — through the
 // hub's starter (never a fork of the hub), bounded (RUN_MS, SIGTERM first). AFTER it, the version is read again through the
 // same resolution, and the answer is that re-read's: «updated» only when the shell's copy reads the new version. Nothing is
@@ -24,6 +24,7 @@
 // - WHERE THE UPDATE IS PUT (row B-e243, 主开发 r15442): before the start the door ASKS the copy's own npm where it installs
 //   (`npm prefix -g`, ASK_MS) and stores nothing. In a container whose image tells npm to install under the home, the update of the
 //   image's copy goes there and a rebuild keeps it. No answer, or an answer the plan does not take: the copy's own folder, as ever.
+//   A home with no room for the program is such an answer: npm there cuts files short, warns, and ends with 0.
 // r5805 / r5854: beside it, GET /api/cli-copies (the copies of one CLI on this machine, observed and bounded) and POST
 // /api/cli-copies/use (the person's press: ONE link of theirs repointed at a listed copy's own file, shown first) — below.
 const fs = require('fs');
@@ -36,6 +37,7 @@ const { serviceEnv } = require('../agent-env.js');
 
 const RUN_MS = 10 * 60 * 1000;
 const ASK_MS = 10 * 1000;   // the one question to an npm: where it installs (it reads its own settings; its look for a newer npm on the network is told off)
+const ROOM_BYTES = 1024 ** 3;   // free on the disk of npm's own place, or the update stays in the copy's folder (Codex unpacks to about 410 MB, its download lies beside it)
 const LATE_MS = 60 * 1000;   // after the bound: how long the slot waits for the child's known end (SIGTERM, then the starter's kill)
 const USE_MS = 15 * 1000;   // the choice's press: its own ceiling (every read inside it is bounded at 3 s; r5956 M3)
 const TAIL_BYTES = 4000;
@@ -74,10 +76,11 @@ function versionLineOf(id, p, { env = process.env, via = null } = {}) {
  *  @param {object} [o.baseEnv] the hub's env the child's is built from (process.env)
  *  @param {string} [o.home] the person's home (the journal writes it «~»; a link a press may change lies under it — r5805)
  *  @param {string} [o.nodePath] the node that runs the hub (its prefix is read for a copy too — r5805)
+ *  @param {(dir: string) => Promise<{free: number}|null>} [o.freeAt] the room on a folder's disk (src/disk-free.js; null: not read)
  *  @param {number} [o.uid] the person's account id (the link and its folder must be theirs — r5854 (3)) */
 function create({ app = null, cliCmds, versionOf = versionLineOf, harnessOf = (id) => require('../harnesses').get(id), starter, fsp = fs.promises, hubPath = process.env.PATH || '', planUpdate = P.planUpdate,
   shellNpm = shellNpmOf, broadcast = () => { }, baseEnv = process.env, home = os.homedir(), lateMs = LATE_MS, now = Date.now, log = (l) => console.log(l),
-  nodePath = process.execPath, uid = typeof process.getuid === 'function' ? process.getuid() : -1, useMs = USE_MS, readMs = C.READ_MS,
+  nodePath = process.execPath, uid = typeof process.getuid === 'function' ? process.getuid() : -1, useMs = USE_MS, readMs = C.READ_MS, freeAt = (d) => require('../disk-free.js').diskFree(d),
   // B-27e2: the CLI whose update the self-measure holds — read off its harness's own declared row: a harness that declares the
   // long-lived token (its expirySweep: claude's) has accounts that wait for the new build's check — and that hold's preview (the
   // self-measure's global: the accounts' answer and the last check's time; null where none is wired)
@@ -104,16 +107,16 @@ function create({ app = null, cliCmds, versionOf = versionLineOf, harnessOf = (i
   /** a child's WHOLE env: the lawful builder with the egress names, the npm's folder first on its PATH (r5855's must) — the
    *  question and the update get the same one, so both read the same npm settings */
   const envFor = (first) => serviceEnv(baseEnv, { egress: true, keep: NODE_NET_KEEP, add: first ? { PATH: [first, hubPath].filter(Boolean).join(':') } : {} });
-  /** may a folder that may not be there yet be made and written: its nearest folder that stands answers */
-  const makeable = async (d) => { for (let x = d; ; x = path.dirname(x)) { const st = await statOf(x); if (st) return st.isDirectory() && can(x, fs.constants.W_OK | fs.constants.X_OK); if (x === path.dirname(x)) return false; } };
+  /** may a folder that may not be there yet be made and written: its nearest folder that stands answers; a dead link on the way: no */
+  const makeable = async (d) => { for (let x = d; ; x = path.dirname(x)) { const st = await statOf(x); if (st) return st.isDirectory() && can(x, fs.constants.W_OK | fs.constants.X_OK); if (x === path.dirname(x) || (await lstatOf(x))) return false; } };
   /** WHERE THE COPY'S OWN NPM INSTALLS (row B-e243) — asked only where another folder could come first: the shell found the copy
-   *  among that folder's OWN programs (a link of the person's elsewhere, or an alias, names one copy: theirs to change), and some
-   *  folder is searched before it. One bounded start of that npm; nothing is stored. → the plan's three facts | null (not asked,
+   *  among that folder's OWN programs (a link of the person's elsewhere, an alias or a function names one copy: theirs to change), and
+   *  some folder is searched before it. One bounded start of that npm; nothing is stored. → the plan's three facts | null (not asked,
    *  the same folder, or no answer: the copy's own folder, as ever) */
   async function npmPlaceOf(backend, { cmdPath, own }) {
-    let shellPath = null, via = null; try { shellPath = cliCmds.spawnPath(backend); via = (cliCmds.census(backend) || {}).via; } catch { return null; }
+    let shellPath = null, seen = null; try { shellPath = cliCmds.spawnPath(backend); seen = cliCmds.census(backend) || {}; } catch { return null; }
     const dir = path.dirname(cmdPath), before = P.dirsBefore(dir, shellPath);
-    if (!before.length || via === 'alias' || (await realOf(dir)) !== (await realOf(own.bin))) return null;
+    if (!before.length || seen.via === 'alias' || !P.pathDecides(seen.wrapper, path.basename(cmdPath)) || (await realOf(dir)) !== (await realOf(own.bin))) return null;
     let r = null;
     try { r = await starter.run(own.npm, ['prefix', '-g', '--no-update-notifier'], { timeoutMs: ASK_MS, termFirst: 2000, maxBuffer: 64 * 1024, capture: true, wholeEnv: true, env: envFor(own.bin) }); } catch { r = null; }
     const npmPrefix = r && r.code === 0 && !r.timedOut && !r.unknown ? P.prefixSaid(r.stdout) : null;
@@ -124,7 +127,9 @@ function create({ app = null, cliCmds, versionOf = versionLineOf, harnessOf = (i
     // the name in that folder: free, or that package's own link (one a stopped run left); another program's is not npm's to replace
     const at = path.join(to.bin, path.basename(cmdPath)), there = await lstatOf(at), points = there && there.isSymbolicLink() ? await readlinkOf(at) : null;
     const free = !there || (!!points && C.inside(path.resolve(to.bin, points), to.pkgDir));
-    return { npmPrefix, npmPrefixFirst, npmPrefixReady: free && (await makeable(to.nodeModules)) && (await makeable(to.bin)) };
+    const room = await Promise.resolve(freeAt(to.nodeModules)).catch(() => null), fits = !!room && room.free >= ROOM_BYTES;
+    if (npmPrefixFirst && !fits) log(`[cli-update] ${backend}: ${tilde(npmPrefix)} has ${room ? 'no room for the program' : 'a disk that could not be read'} — the copy's own folder`);
+    return { npmPrefix, npmPrefixFirst, npmPrefixReady: free && fits && (await makeable(to.nodeModules)) && (await makeable(path.dirname(to.pkgDir))) && (await makeable(to.bin)) };   // the scope's folder too: another account may own it
   }
   /** THE PLAN, made before anything starts (r5907 (1): the press makes it and answers a refusal itself) → {ok: true, plan,
    *  cmdPath} | a refusal by name. The package's name is judged BEFORE the shell is asked for anything (r5855 (6), r5907): the
@@ -164,15 +169,26 @@ function create({ app = null, cliCmds, versionOf = versionLineOf, harnessOf = (i
     const pkgVersion = plan.pkgDir ? ((await readJson(`${plan.pkgDir}/package.json`)) || {}).version || null : null;
     const ans = P.updateAnswer({ plan, before, run: { code: r ? r.code : null, signal: (r && r.signal) || null, timedOut: !!(r && r.timedOut), unknown: !r || !!r.unknown, error: r && r.error, tail }, afterPath, after, pkgVersion });
     log(`[cli-update] ${backend}: ${ans.outcome} — the shell's copy ${ans.copy ? tilde(ans.copy) : '(none)'} reads ${ans.after || '(not read)'}${ans.newCopy ? `; the package folder ${tilde(ans.newCopy)} reads ${ans.newVersion || '(not read)'}` : ''}`);
-    return { ...ans, by: plan.kind, ...(plan.prefix ? { prefix: plan.prefix } : {}) };
+    return { ...ans, by: plan.kind, ...(plan.prefix ? { prefix: plan.prefix } : {}), ...(plan.leaves ? { left: plan.leaves } : {}) };
   }
+
+  /** the version a program says of itself, asked ONCE for as long as its file is the same one: the listing is read at every draw of the
+   *  page, and each ask is a start (two at once share it; an answer that did not come is not kept) */
+  const versionSaid = new Map();
+  const versionOfFile = async (backend, cmdPath, real) => {
+    const st = await statOf(real), key = st ? `${real}|${st.ino}|${st.size}|${st.mtimeMs}` : null, m = versionSaid.get(backend);
+    if (key && m && m.key === key) return m.said;
+    const said = versionAt(backend, cmdPath); if (key) versionSaid.set(backend, { key, said });
+    const v = await said; if (!v && (versionSaid.get(backend) || {}).said === said) versionSaid.delete(backend);
+    return v;
+  };
 
   // ── r5805 / r5854: THE COPIES OF THIS CLI, AND THE PERSON'S CHOICE (PURE verdicts: src/cli-copies.js) ──
   /** the copies on this machine, observed: the shell's own (its npm folder), the version folders beside it (ONE listing of
    *  their parent, version-named entries only, at most C.MAX_VERSIONS), the node that runs the hub — every read asynchronous and
    *  inside ONE bound (C.READ_MS; a bound reached is said). What decides which one the shell runs: a link of the person's (its
-   *  verdict) or the folder first on the PATH (the recipe a manager the shape shows would take). `newer`: a copy here newer than the
-   *  shell's, or null (row B-e243). Writes nothing. */
+   *  verdict) or the folder first on the PATH (the recipe a manager the shape shows would take). `newer`: one of these newer than the
+   *  shell's, the copy under ~/.local looked at too, or null (row B-e243). Writes nothing. */
   async function copies(backend, { reask = false } = {}) {
     const row = served(backend);
     if (!row) return { ok: false, code: 'no-cli' };
@@ -193,13 +209,13 @@ function create({ app = null, cliCmds, versionOf = versionLineOf, harnessOf = (i
       // the node that runs the hub, may be newer: said, nothing offered (row B-e243)
       const beside = P.npmOwnerOf(await bounded(realOf(path.join(hubPrefix, 'bin', command))));
       const pkg = beside ? await bounded(readJson(`${beside.pkgDir}/package.json`)) : null;
-      const newer = pkg && pkg.name === beside.pkg ? C.newerCopy(P.versionIn(await bounded(versionAt(backend, cmdPath))), [{ version: pkg.version, pkgDir: beside.pkgDir }]) : null;
+      const newer = pkg && pkg.name === beside.pkg ? C.newerCopy(P.versionIn(await bounded(versionOfFile(backend, cmdPath, real))), [{ version: pkg.version, pkgDir: beside.pkgDir }]) : null;
       return { ok: true, command, copies: [], newer: timedOut ? null : newer, decides: { kind: timedOut ? 'unread' : 'own' }, bound: { cut: false, timedOut, max: C.MAX_VERSIONS } };
     }
     const shape = C.versionShapeOf(own.prefix);
     const nb = C.neighbourPrefixes(shape, shape ? ((await bounded(listOf(shape.parent))) || []) : []);
     const prefixes = [...new Set([own.prefix, ...nb.prefixes, hubPrefix])];
-    const rows = await Promise.all(prefixes.map(async (pre) => {
+    const rowOf = async (pre) => {
       const pkgDir = `${pre === '/' ? '' : pre}/lib/node_modules/${own.pkg}`;
       const pkg = await bounded(readJson(`${pkgDir}/package.json`));
       if (!pkg || pkg.name !== own.pkg) return null;
@@ -210,8 +226,8 @@ function create({ app = null, cliCmds, versionOf = versionLineOf, harnessOf = (i
       const here = C.versionShapeOf(pre);
       return { id: pre, preReal, pkgDir, version: typeof pkg.version === 'string' ? pkg.version : null, folder: here ? here.version : null, hub: pre === hubPrefix, shell: pre === own.prefix,
         target: targetReal, targetWhy: C.targetVerdict({ binRel, targetReal, pkgDirReal, isFile: !!(st && st.isFile()), runnable }) };
-    }));
-    const list = rows.filter(Boolean);
+    };
+    const list = (await Promise.all(prefixes.map(rowOf))).filter(Boolean);
     const dir = path.dirname(cmdPath);
     const [lst, dst, dirReal, homeReal, points, ownReal] = await Promise.all([bounded(lstatOf(cmdPath)), bounded(statOf(dir)), bounded(realOf(dir)), bounded(realOf(home)), bounded(readlinkOf(cmdPath)), bounded(realOf(own.prefix))]);
     // WHERE THE SHELL's ENTRY STANDS, judged on RESOLVED paths (r5956 M1): a link inside a copy's own folder — npm's bin link in a
@@ -232,8 +248,11 @@ function create({ app = null, cliCmds, versionOf = versionLineOf, harnessOf = (i
       c.use = decides.kind === 'link' && !decides.why && !c.shell && !c.targetWhy && !c.noBack;
       c.recipe = decides.kind === 'path' && !c.shell ? C.recipeFor(decides.manager, c.folder) : null;
     }
-    const newer = timedOut ? null : C.newerCopy((list.find((c) => c.shell) || {}).version, list.filter((c) => !c.shell && !c.targetWhy));   // a copy with no runnable file of its own is no newer one
-    return { ok: true, command, copies: list, newer, decides, bound: { cut: nb.cut, timedOut, max: C.MAX_VERSIONS } };
+    // the copy under ~/.local (where an image's npm and «Install persistent copy» put one) is looked at for `newer` alone, last: no row of
+    // the list, and a read of it out of time takes nothing else away
+    const late = timedOut, underHome = path.join(home, '.local'), kept = late || prefixes.includes(underHome) ? null : await rowOf(underHome);
+    const newer = timedOut ? null : C.newerCopy((list.find((c) => c.shell) || {}).version, [...list, kept].filter((c) => c && !c.shell && !c.targetWhy));   // a copy with no runnable file of its own is no newer one
+    return { ok: true, command, copies: list, newer, decides, bound: { cut: nb.cut, timedOut: late, max: C.MAX_VERSIONS } };
   }
   /** THE PERSON'S PRESS (r5854 (1)–(4), r5956): every fact read again NOW inside the bound (the shell asked again, the link and its
    *  folder judged again, the chosen copy's file judged again, the way back judged again); the link must still run what the list

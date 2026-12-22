@@ -163,10 +163,11 @@ RUN userdel -r node 2>/dev/null || true; \
 # never into this image's own folder, which goes with the container (an agent
 # program updated there fell back to the image's version at the next rebuild).
 # npm's own settings file says it (deploy/docker/npmrc) and every login shell
-# finds ~/.local/bin first (deploy/docker/profile-path.sh). The build and `sudo`
-# are root and keep /usr/local (/root/.npmrc). It stands AFTER the global
-# installs above, and the build ASKS npm and a login shell: another answer fails
-# it by name.
+# finds ~/.local/bin first (deploy/docker/profile-path.sh). Root keeps /usr/local:
+# the build and `sudo` by /root/.npmrc, a `kubectl exec` and an image built FROM
+# this one by npm_config_prefix (at the end; the boot takes it away from the app).
+# It stands AFTER the global installs above, and the build ASKS npm and a login
+# shell: another answer fails it by name.
 COPY deploy/docker/npmrc /usr/local/lib/node_modules/npm/npmrc
 COPY deploy/docker/profile-path.sh /etc/profile.d/vibespace-path.sh
 RUN set -e; echo 'prefix=/usr/local' > /root/.npmrc; \
@@ -238,8 +239,12 @@ USER root
 # ~/.local/bin on PATH: claude's native installer (the onboarding Install
 # button) lands there — on the PVC, so a user-installed CLI survives image
 # rebuilds. The dir may not exist yet; PATH entries may dangle harmlessly.
+# npm_config_prefix: root with the user's HOME (a `kubectl exec`, a RUN of an image
+# built FROM this one) installs into the image, as ever; boot-root.sh drops it
+# before the app, whose npm installs under the home (row B-e243).
 ENV HOME=/home/vibe \
     PATH=/home/vibe/.local/bin:$PATH \
+    npm_config_prefix=/usr/local \
     NO_AUTO_UPDATE=1 \
     VIBESPACE_GENERATE_PASSWORD=1 \
     PORT=3456 \

@@ -2,3 +2,5 @@
 ; `npm install -g` puts a program under the home, which a rebuild of the pod keeps; the image's own folder, /usr/local, goes with
 ; the container. A person's ~/.npmrc, npm_config_prefix or --prefix still wins. npm turns ~ into the home at every start.
 prefix=~/.local
+; npm looks for the machine's own settings file beside that folder: it stays where an image or an operator puts it.
+globalconfig=/usr/local/etc/npmrc

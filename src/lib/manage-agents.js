@@ -173,10 +173,13 @@ export function cliHoldWords(r, { cli = 'CLI' } = {}) {
 function cliUpdateWords(r, { cli = 'CLI', host = '' } = {}) {
   const c = r && typeof r === 'object' ? r : {};
   const at = c.copy || c.path || '';
+  // row B-e243: the update went into another folder than the copy's (that copy's npm installs there): both are named
+  const went = c.left && c.prefix ? ' ' + t('It went into {where}; the copy in {left} stays as it was.', { where: c.prefix, left: c.left }) : '';
   switch (c.code || c.outcome) {
-    case 'updated': return t('{cli} updated to {v} — the copy your shell runs ({path}).', { cli, v: c.after, path: at });
-    case 'reads': return t('{cli} now reads {v} — the copy your shell runs ({path}).', { cli, v: c.after, path: at });   // r5855 (5): no read before ⇒ never «updated»
-    case 'same': return t('{cli} still reads {v} — nothing newer was installed.', { cli, v: c.after });
+    case 'updated': return t('{cli} updated to {v} — the copy your shell runs ({path}).', { cli, v: c.after, path: at }) + went;
+    case 'reads': return t('{cli} now reads {v} — the copy your shell runs ({path}).', { cli, v: c.after, path: at }) + went;   // r5855 (5): no read before ⇒ never «updated»
+    case 'same': if (went) return t('{cli} {v} is the newest already. A copy of it now stands in {where}, before the one in {left}; it stays, and gets no newer by itself.', { cli, v: c.after, where: c.prefix, left: c.left });
+      return t('{cli} still reads {v} — nothing newer was installed.', { cli, v: c.after });
     case 'elsewhere': return t('{cli} {v} went to {where}, but your shell runs {path}, which still reads {old} — that copy was not updated.', { cli, v: c.newVersion, where: c.newCopy, path: at, old: c.after });
     case 'failed': if (c.why === 'timed out' && !c.last) return c.after ? t('The {cli} update did not finish within its time, and the program said nothing more — the copy your shell runs reads {v}.', { cli, v: c.after }) : t('The {cli} update did not finish within its time, and the program said nothing more — nothing is claimed.', { cli });   // r5907 (3)
       if (c.last) return c.after ? t('The {cli} update did not finish ({why}): «{last}». The copy your shell runs reads {v}.', { cli, why: c.why || '?', last: c.last, v: c.after }) : t('The {cli} update did not finish ({why}): «{last}». Nothing is claimed.', { cli, why: c.why || '?', last: c.last });   // r5855: the program's own last words, as text
@@ -203,7 +206,7 @@ function cliUpdateWords(r, { cli = 'CLI', host = '' } = {}) {
  *  → {cmd, words} | null */
 function homeCopyOf(b, info, { remote = false } = {}) {
   if (remote || !b.homeCopyCmd || !info || !info.installed || !info.install || info.install.inImage !== true) return null;
-  return { cmd: b.homeCopyCmd, words: t('This copy of {cli} is part of the container image: rebuilding the container brings the image’s version back. A copy in your home folder stays, and changes only when you press Update.', { cli: b.label }) };
+  return { cmd: b.homeCopyCmd, words: t('This copy of {cli} is part of the container image: rebuilding the container brings the image’s version back. A copy in your home folder stays, and gets no newer by itself.', { cli: b.label }) };
 }
 /** that line with its press (Claude Code's row draws the same one since 2.229.0): the path on hover; the button types `cmd` into a
  *  terminal, where the person sees it run. Its title says where the copy goes and what to look at when the line does not go away; it
@@ -3262,8 +3265,8 @@ export function installManageAgents(App, ctx = {}) {
           actions.appendChild(loginBtn);
         }
         // 主开发 r5800 / r5855 (THE CLI LOCATION LAW, applied to an update): on this machine the hub's door updates THE COPY THE
-        // PERSON'S SHELL RUNS — its folder's npm into that folder (or the npm the shell resolves, that copy's prefix named), or the
-        // CLI's own updater — and reads the version again: the press answers at once, the outcome comes by the hub's push (every
+        // PERSON'S SHELL RUNS — its folder's npm, into that folder or the one that npm names (row B-e243; or the npm the shell resolves,
+        // that copy's prefix named), or the CLI's own updater — and reads the version again: the press answers at once, the outcome comes by the hub's push (every
         // open page: _cliUpdateDone), never the package manager's own words; a page opened mid-run sees «Updating…». Another
         // machine's row: a CLI with its own updater is updated there AS AT THE RELEASE (that updater typed into that machine's
         // login-shell terminal: its shell updates its own copy); one with none types nothing, says why, and gives the recipe.
@@ -3277,7 +3280,7 @@ export function installManageAgents(App, ctx = {}) {
             updBtn.title = t('Opens a terminal on that machine — the hub cannot read which folder that copy belongs to');
             updBtn.onclick = () => { showToast(cliUpdateWords({ code: 'remote', command: b.installCmd }, { cli: b.label, host: hostLabel }), { duration: 15000 }); run(undefined); };
           } else {
-            updBtn.title = t('Updates the copy your shell runs, with what installed it, then reads its version again');
+            updBtn.title = t('Updates {cli} with what installed it, then reads the version your shell runs', { cli: b.label });
             const pend = cliUpdatePending((this._cliUpdatePressed || {})[b.key], doorState, b.key);   // r5907 (2)
             if (pend && pend !== 'running') { const { [b.key]: _was, ...rest } = this._cliUpdatePressed || {}; this._cliUpdatePressed = rest; }
             if (pend && pend.show) showToast(cliUpdateWords(pend.show, { cli: b.label }), { duration: 15000 });
