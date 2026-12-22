@@ -1977,7 +1977,7 @@ class ChatRenderers {
       let row = [...box.children].find((c) => c.dataset.requestId === String(ask.requestId));
       if (!row) { row = document.createElement('div'); row.className = 'chat-helper-ask'; row.dataset.requestId = String(ask.requestId); box.appendChild(row); }
       const state = askState(ask, msg);
-      const sig = `${state} ${ask.toolUseId || ''}`; // the row's words are a function of the state (the table's vocabulary) and of the call asked about: a request id begun again asks about another one
+      const sig = `${state} ${ask.toolUseId || ''} ${ask.redrawn || ''}`; // the row's words are a function of the state (the table's vocabulary) and of the call asked about: a request id begun again asks about another one; `redrawn` = the hub drew it again, its answer not taken (B-54e3): a press changed this row and not its state
       if (row.dataset.sig === sig) continue; // an unchanged ask keeps its node (and a half-typed answer)
       row.dataset.sig = sig;
       row.classList.toggle('pending', isWaiting(state));
@@ -2024,7 +2024,7 @@ class ChatRenderers {
    * each frame of this conversation: the box closes when it does not, and says so when it was not answered here. → true (it opened)
    */
   openHeldAsk(held, waits) {
-    const ask = { ...held, resolved: null };
+    let ask = { ...held, resolved: null };
     let off = null;
     const { overlay, body, close } = createModalShell({ id: 'held-ask-dialog', title: t('A helper needs your approval'), bodyClass: 'held-ask-body', minWidth: 'min(460px, 92vw)', escapeToClose: true, onClose: () => off?.(), kind: 'decision' }); // decision: Allow or Deny — the helper is paused until one is pressed
     const why = document.createElement('div');
@@ -2041,6 +2041,7 @@ class ChatRenderers {
     }, true);
     off = this.ws.onGlobal((m) => {
       if (!overlay.isConnected) { off(); return; }   // replaced by a newer opening (the same id), or taken off the page
+      if (m.sessionId === this.sessionId && /^permission-(undelivered|unrouted|mismatch)$/.test(m.code) && String(m.requestId) === String(ask.requestId) && ask.resolved && waits()) { ask = { ...held, resolved: null, redrawn: (ask.redrawn || 0) + 1 }; this.renderHelperAsks(el, { helperAsks: [ask] }); }   // B-54e3: this answer reached nobody (or was not sent) and the question waits still — its buttons come back here too
       if (m.sessionId === this.sessionId) setTimeout(() => { if (!overlay.isConnected || waits()) return; if (!ask.resolved) showToast(t('This question is no longer waiting for an answer')); close(); }, 0);
     });
     return true;

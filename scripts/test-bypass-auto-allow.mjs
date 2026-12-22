@@ -127,7 +127,7 @@ console.log('§4 never outside bypass; the mode is read per ask (a switch away s
     r.mm.processLive(callOf('T6'));
     ok(`mode ${mode} + switch ON ⇒ the card`, r.ask(askOf('R6', 'T6')) === false && r.writes.length === 0 && r.card('T6')?.permission?.requestId === 'R6');
   }
-  const mut = patchedDoor("if (session._permissionMode !== 'bypassPermissions') return null;", '');
+  const mut = patchedDoor("if (session._permissionMode !== 'bypassPermissions' || leavingBypass(session)) return null;", '');
   const c = rig({ mode: 'default' });
   c.mm.processLive(callOf('T7'));
   ok('CONTROL (the mode check removed): a default-mode ask is auto-allowed ⇒ the legs above would be red', c.ask(askOf('R7', 'T7'), mut) === true && c.writes.length === 1);
@@ -166,7 +166,7 @@ console.log('§6 wiring + words: the door sits on the claude stdout path before 
   const cs = read('src/server/stdout/claude-stream-json.js');
   const door = cs.indexOf("if (bypassAutoAllow.door(session, id, msg, { feedLive })) continue;");
   ok('claude-stream-json: the door runs right before the live feed (the last feedLive of the line loop)', door > 0 && door < cs.lastIndexOf('feedLive(session, msg);') && cs.lastIndexOf('feedLive(session, msg);') - door < 400);
-  ok('the door answers through THE one answer path (helper-asks.answerUnasked → permission-answer.js)', gateOf(/answerUnasked\(session, \{ requestId: v\.requestId, approved: true, toolInput: v\.input \}/.test(read(DOOR_REL))) && verdictOf(/answerUnasked\(session, data, \{ adapterRegistry, feedLive \} = \{\}\) \{ return answerPermission\(/.test(read('src/server/helper-asks.js'))));
+  ok('the door answers through THE one answer path (helper-asks.answerUnasked → permission-answer.js)', gateOf(/answerUnasked\(session, \{ requestId: v\.requestId, approved: true, toolInput: v\.input \}/.test(read(DOOR_REL))) && verdictOf(/answerUnasked\(session, data, \{ adapterRegistry, feedLive, sessionId = idOf\(session\), told = \{\} \} = \{\}\) \{ return answerPermission\(/.test(read('src/server/helper-asks.js'))));
   const S = require(path.join(REPO, 'src/lib/settings-schema.js'));
   const schema = S.SETTINGS_SCHEMA || S.SCHEMA || S.default || S;
   const row = schema && schema[D.SETTING];

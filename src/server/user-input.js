@@ -59,7 +59,7 @@ const path = require('path');
 const { wrapperCaps } = require('./wrapper-files.js');
 const { capsOf, sendDoors, doorCapsOf } = require('../backend-caps.js');
 const { requestInFlight, noteTurnFlight, noteRequestSent, localCommandText } = require('../turn-state.js'); // PURE: a request's send instant — the prompt cache's in-flight fact (lane cache-warmth-tiles r4)
-const STDIN_CONFIRM_MS = 600;   // the broken-stdin detector's confirm stage (session-stdout's ATTACH_PROBE_CONFIRM_MS, same reason)
+const { watchStdin } = require('./input-road.js');   // the broken-stdin detector, one function for a typed message and an answer
 /** B-02a3: the longest a Stop is taken to settle without the CLI's idle — the wrapper's own backstop for an owed turn (30 s,
  *  data/bin/chat-wrapper.js OWED_BACKSTOP_MS) and a margin; the CLI's idle ends it sooner (claude-stream-json). A Stop window
  *  the wrapper keeps open longer while a user's prompt hook runs (up to the hook's own timeout) is named, not covered. */
@@ -255,41 +255,9 @@ function createUserInputSender({ activeSessions, adapterRegistry, BUFFERS_DIR, b
       session.buffer = trimRing(session.buffer + JSON.stringify(userMsg) + '\n', session, sessionId);
       feedLive(session, userMsg);
     }
-    // Detect broken pty stdin: the wrapper writes _stdin_ack on
-    // stdout immediately when it receives stdin input. If no ack
-    // AND no byte at all came back from the pty within 5s, the pipe
-    // is dead. Both signals checked for compat with old wrappers that
-    // don't send _stdin_ack (wrapper only updates on server restart).
-    // 2026-09-09: the "did anything come back" half asks the LIVENESS
-    // STAMP (`ptyQuietSince`) instead of `session.buffer.length` — the
-    // same fact read at the source, and a superset (a chat consumer
-    // need not append every byte to session.buffer, and the terminal
-    // branch swallows dtach's attach preamble outright). The HEAL is
-    // the shared `reattachLocalPty`, which the restore-path attach
-    // probe also uses: two triggers, one implementation.
-    if (session.socketPath) {
-      const sentAt = Date.now();
-      session._stdinAckReceived = false;
-      const silent = () => activeSessions.has(sessionId) && !session._stdinAckReceived
-        && ptyQuietSince(session, sentAt); // no ack, and no byte came back (an old wrapper sends no ack, but the pty still speaks)
-      setTimeout(() => { if (silent()) setTimeout(() => {
-        // CONFIRMED AFTER A POLL PHASE (verify r1, reproduced on raw dtach): a blocked event loop runs the TIMERS phase
-        // before the poll phase, so after a stall of 5 s or more this verdict ran ahead of the ack and the preamble that
-        // had long since arrived — the bridge HAD connected and forwarded the input, and the heal replayed it: a second
-        // billed turn. Judged again once the pending bytes are read (the attach probe's confirm stage, same reason).
-        if (!silent()) return;
-        // RE-SEND ONLY THROUGH A BRIDGE THAT NEVER SPOKE (lane-dead-bridge verify r1, reproduced on raw dtach): a dtach
-        // client that spoke its attach preamble CONNECTED to a live master, and the input it forwarded sits in that
-        // master's socket queue — read (attach, then every push) even after the client is killed. Re-sending through
-        // the new attach then delivered the owner's message TWICE (the 15:05 shape: a stuck master, a connected but
-        // never-attached client). A bridge that never spoke since it was opened (the device channel never opened, a
-        // stale socket) has nothing queued — that is the one case the re-send exists for. WHAT is re-sent is the healer's
-        // (B-c20d): EVERY input that bridge was handed, in order — this detector's own input re-sent alone lost a second
-        // message typed inside its 5 s (the first re-send's ack ended the second detector).
-        const neverSpoke = ptyQuietSince(session, Number(session._ptyOpenedAt) || 0);
-        reattachLocalPty(sessionId, session, `Broken pty stdin detected (${neverSpoke ? 'this bridge never spoke — re-sending every input it was handed, in order' : 'this bridge had spoken — its queued input rides the re-attach, nothing re-sent'})`);
-      }, STDIN_CONFIRM_MS); }, 5000);
-    }
+    // THE BROKEN-STDIN DETECTOR (src/server/input-road.js watchStdin — an answer calls the same one, 主开发 r15349 (1)): no ack and no byte in
+    // 5 s ⇒ the ONE healer re-attaches, and what a bridge that never spoke was handed is re-sent by it, in order (B-c20d)
+    watchStdin({ activeSessions, sessionId, session, ptyQuietSince, heal: (why) => reattachLocalPty(sessionId, session, why) });
     return { ok: true, msgId };
   }
   /** B-51dd: a big frame's road is decided by the wrapper's sidecar (above) — a caller that just STARTED the session (the

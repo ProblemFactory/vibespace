@@ -17,13 +17,15 @@ console.log('— §5 the attach probe and the input detector share ONE re-attach
 {
   const wsSrc = fs.readFileSync(path.join(REPO, 'src/ws-handler.js'), 'utf-8');
   // the detector moved with THE typing path into src/server/user-input.js
-  // (design-user-inbox-reply D1.1: the ws chat-input case + the For-you reply share it)
+  // (design-user-inbox-reply D1.1: the ws chat-input case + the For-you reply share it), and from there into
+  // src/server/input-road.js, one function an answer calls too (B-54e3, 主开发 r15349)
   const uiSrc = fs.readFileSync(path.join(REPO, 'src/server/user-input.js'), 'utf-8');
-  ok(/reattachLocalPty\(sessionId, session, `Broken pty stdin detected \(/.test(uiSrc) && /sendUserInput\(data\.sessionId, data\.text/.test(wsSrc),
+  const roadSrc = fs.readFileSync(path.join(REPO, 'src/server/input-road.js'), 'utf-8');
+  ok(/heal\(`Broken pty stdin detected \(/.test(roadSrc) && /watchStdin\(\{[^}]*heal: \(why\) => reattachLocalPty\(sessionId, session, why\) \}\);/.test(uiSrc) && /sendUserInput\(data\.sessionId, data\.text/.test(wsSrc),
     'WIRING PIN: the broken-stdin detector calls the shared reattachLocalPty');
   ok(!/pty\.spawn\(DTACH_CMD/.test(wsSrc),
     'WIRING PIN: ws-handler no longer spawns its own dtach attach (one implementation, not two)');
-  ok(/ptyQuietSince\(session, sentAt\)/.test(uiSrc),
+  ok(/ptyQuietSince\(session, sentAt\)/.test(roadSrc),
     'WIRING PIN: the detector asks the liveness STAMP, not session.buffer.length');
   const stdoutSrc = fs.readFileSync(path.join(REPO, 'src/server/session-stdout.js'), 'utf-8');
   ok((stdoutSrc.match(/pty\.spawn\(DTACH_CMD/g) || []).length === 2,

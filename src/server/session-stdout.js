@@ -21,6 +21,7 @@ const { noteTurnFlight } = require('../turn-state.js'); // PURE: the turn's send
 const { timedSync } = require('../timed-sync.js'); // PURE: the store-write clock (design 011 lane 1, store-timing)
 const FC = require('../fd-close.js');   // B-574d (lane lg-store-writes, 主开发 r6516): a conversation's FIRST record by the synced replace
 const SJ = require('../said-journal.js'); // B-cd4b: the fence's words and its gap (PURE fenceGap) — the restore's last gap
+const inputRoad = require('./input-road.js'); // B-54e3: the answers no bridge has taken yet — told when one connects, when the ladder stops, when the process ends
 const FENCE_WAIT_MS = 3000, FENCE_HELD_MAX = 4 * 1024 * 1024;   // B-cd4b: the fence's bounds (a wrapper answers within its next stdin read)
 const FIRST_SYNC_WINDOW_MS = 5000;   // 主开发 r6682: the hub's own burst window for a conversation's first record (why 5 s: at writeSessionMeta)
 const path = require('path');
@@ -167,6 +168,7 @@ function setupSessionPty(session, id, ptyProcess, { cleanupOnExit = true, catchU
     head += String(d);
     if (head.length < ATTACH_PREAMBLE.length && ATTACH_PREAMBLE.startsWith(head)) return;   // not decided yet
     const connected = head.startsWith(ATTACH_PREAMBLE); head = null;
+    inputRoad.heard(session, ptyProcess, connected);   // B-54e3 (主开发 r15349 (1)): the answers no bridge had taken go now, each judged again first
     if (!connected) return;
     connectedPtys.add(ptyProcess);
     if (session.pty === ptyProcess) { if (session._reattachAttempts) session._reattachAttempts = 0; if (session._ladder) session._ladder = null; }
@@ -353,6 +355,7 @@ function setupSessionPty(session, id, ptyProcess, { cleanupOnExit = true, catchU
   // r6510 (2) THE HOLDS A LIVE SESSION RELEASES AT ITS END — the exit teardown's own list, in its own order and words, moved here
   // unchanged so the two ends that release a live session (the teardown below; the ladder's end, endGone) run ONE list. → midTurn.
   const releaseLiveHolds = () => {
+    inputRoad.giveUp(session, 'process-ended');   // B-54e3: an answer that waited for a bridge never reached this process — said while the pages still listen
     // Real teardown: clean up subagent file watchers and normalizers
     if (session.subagentWatchers) {
       for (const [, entry] of session.subagentWatchers) {
@@ -450,6 +453,7 @@ function setupSessionPty(session, id, ptyProcess, { cleanupOnExit = true, catchU
     }
     // the release's stop (five tries, a master that is not proven gone): the session STAYS, never ended — said by name to a send
     lad.stopped = verdict === 'owned' ? 'its process still owns its socket, yet five attaches in a row ended' : verdict === 'no-answer' ? 'five attaches in a row ended and the liveness check gave no answer' : verdict === 'not-started' ? 'its re-attach could not start' : 'five attaches in a row ended';
+    inputRoad.giveUp(session, 'not reconnected');   // B-54e3: the answers that waited for this ladder — their questions wait again, said
     console.warn(`[session] ${id}: the re-attach ladder stopped after ${tries - 1} tries (${lad.stopped}) — the session is kept as it is, its socket file untouched`);
   };
   ptyProcess.onExit((ev) => {

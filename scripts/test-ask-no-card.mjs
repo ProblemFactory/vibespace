@@ -91,6 +91,7 @@ function page(K, w) {
     _renderers: { ...K.P.box(...names), sessionId: w.id, ws: { onGlobal(h) { p.hears.push(h); return () => { p.hears = p.hears.filter((x) => x !== h); }; } }, renderHelperAsks(_, msg) { p.boxes.at(-1).ask = msg.helperAsks[0]; } } };
   p.tell = (sessionId = w.id) => { if (sessionId === w.id) p.view._pendingAsks = JSON.parse(JSON.stringify(waiting(w))); for (const h of [...p.hears]) h({ type: 'msg', sessionId }); };   // over the wire: never the hub's own objects
   /** the call's card stands on this page and the page's own finder looks at it: with a row for the question, or with none */
+  p.hear = (m) => { for (const h of [...p.hears]) h({ sessionId: w.id, ...m }); };
   p.stands = (row) => { const c = { ...el('the card'), isConnected: true, querySelector: () => (row ? el('its row') : null) }; Object.assign(p.view, K.P.find({}), { _elements: new Map(), _messageList: { querySelector: () => c, querySelectorAll: () => [] } }); };
   p.open = () => p.boxes.filter((b) => b.overlay.isConnected).length;
   p.click = (cls) => { let kept = true; p.boxes.at(-1).body.click({ target: { closest: () => ({ classList: { contains: (c) => c === cls } }) }, stopPropagation() { kept = false; } }); return kept; };
@@ -301,6 +302,7 @@ const SCENES = {
     // on the page: the row of a request id begun again is drawn anew, for its own call; one unchanged keeps its row
     const row = { requestId: 'req-r', toolName: 'WebFetch', input: { url: 'https://example.com/a' }, toolUseId: 'toolu_a', resolved: null };
     o.rows = drawnFor(K, [row], [{ ...row }], [{ ...row, toolUseId: 'toolu_b' }]);
+    o.drawnAgain = drawnFor(K, [row], [{ ...row, redrawn: 1 }], [{ ...row, redrawn: 1 }]);   // its answer was not taken: the hub sends the ask as it stands, counted
     return o;
   },
   eight(K) {
@@ -461,6 +463,13 @@ const SCENES = {
     const z = world(K), y = page(K, z); feed(z, ask('req-twin', LONE)); y.tell(); await y.view.jumpToPendingAsk();
     feed(z, ask('req-twin', { ...LONE, call: 'toolu_second', url: 'https://example.com/b' })); y.tell(); o.begun = [y.open(), y.toasts.length];
     await y.view.jumpToPendingAsk(); o.begunNext = [y.open(), y.boxes.at(-1)?.ask?.input.url ?? null];
+    // an answer that reached nobody, or was not sent: the question waits still and the box has its buttons again; one refused as answered keeps its line
+    o.refused = [];
+    for (const code of ['permission-undelivered', 'permission-unrouted', 'permission-mismatch', 'permission-settled']) {
+      const f = world(K), d = page(K, f); feed(f, ask('req-lost', LONE)); d.tell(); await d.view.jumpToPendingAsk();
+      const box = d.boxes[0]; box.ask.resolved = 'allowed'; d.hear({ type: 'error', code, requestId: 'req-of-another' }); const other = box.ask.resolved;
+      d.hear({ type: 'error', code, requestId: 'req-lost' }); o.refused.push([other, box.ask.resolved, d.open(), d.toasts.length]);
+    }
     // the For-you item says the way there
     const u = world(K); feed(u, callRec(), started(), ask('req-u', LONE), ask('req-v')); later(u, MIN + 1000);
     o.item = ['req-u', 'req-v'].map((x) => (itemOf(u, x)[0].detail.includes('on the helper\'s card') ? 'its card' : itemOf(u, x)[0].detail.includes('the request opens there with Allow and Deny') ? 'the chip' : 'neither'));
@@ -559,6 +568,7 @@ try {
   ok(r7.heldOnce === 1 && same(r7.cardOnce, ['toolu_another']) && same(r7.settledStays, [0, 1]), '⑦ the same record read twice is one question — held, on its card, and once answered it does not come back', r7);
   ok(same(r7.newest, [['req-seven', 'toolu_another', 'https://example.com/b']]) && same(r7.third, ['toolu_third']) && r7.answerable === 'written' && r7.frames === 2, '⑦ a request id begun again for another call is another question: it takes the old row\'s place and can be answered', r7);
   ok(same(r7.rows, ['toolu_a', 'toolu_b']), '⑦ on the page the row of that request id is drawn anew, its buttons for the new call; an unchanged one keeps its row', r7.rows);
+  ok(same(r7.drawnAgain, ['toolu_a', 'toolu_a']), '⑦ an answer that was not taken: the ask comes again as it stands, counted, and its row has its buttons again — once', r7.drawnAgain);
   ok(same(r7.told, ['toolu_req-seven', 'toolu_another']), '⑦ with no card its row carries the question itself, so the page is told of the other call too', r7.told);
 
   console.log('⑧ what became of request X after its card has gone');
@@ -615,6 +625,7 @@ try {
   ok(same(r15.item, ['the chip', 'its card']), '⑮ the For-you item names the way that is there: the chip that opens it, or the helper\'s card', r15);
   ok(same(r15.bare, [[1], [0, 'its row'], [0, 'the card']]), '⑮ the call\'s card on screen with no row for the question: its box, never the bare card; a row drawn there, or a question listed on that card, lands there', r15.bare);
   ok(same(r15.begun, [0, 1]) && same(r15.begunNext, [1, 'https://example.com/b']), '⑮ its request id begun again for another call: the box of the old request closes and says so, the next one shows the new request', { begun: r15.begun, next: r15.begunNext });
+  ok(same(r15.refused, [['allowed', null, 1, 0], ['allowed', null, 1, 0], ['allowed', null, 1, 0], ['allowed', 'allowed', 1, 0]]), '⑮ an answer that reached nobody or was not sent: the open box has its buttons again, for its own question alone; one refused as answered keeps its line', r15.refused);
   ok(same(r15.words, [[false, false, false, false], [true, false, true, true]]), '⑮ the item of a question with no card names no card, a request over the limit either', r15.words);
   const wayOut = [null, 'm-1'].flatMap((msgId) => REAL.H.inboxItemFor({ requestId: 'r', toolName: 'Bash', msgId, input: { command: 'x'.repeat(9000) } }).i18n.detail.map((l) => JSON.stringify(l.key) + ':'));
   ok(wayOut.length === 6 && ['zh', 'ja'].every((l) => { const d = read(`src/lib/i18n-${l}.js`); return wayOut.every((k) => d.includes(k)); }), '⑮ every sentence of the item is in the Chinese and the Japanese words', wayOut);
@@ -670,17 +681,19 @@ try {
     ['fifteen', 'the press as it was: the first card on screen', { [VIEW]: [['if (!el && a && a.ask) return', 'if (false) return'], ['if (!el && !a) {', 'if (!el) {']] }, ['landed', 'whole', 'lost']],
     ['fifteen', 'the row without its ask', { [HELPER]: [[', ask: a });', ' });']] }, ['landed', 'whole']],
     ['fifteen', 'an Allow that counts at once', { [DRAW]: [["if (b && !b.classList.contains('chat-perm-deny') &&", 'if (false &&']] }, ['early']],
-    ['fifteen', 'the listed ask itself marked by the press', { [DRAW]: [['const ask = { ...held, resolved: null };', 'const ask = held;']] }, ['again']],
+    ['fifteen', 'the listed ask itself marked by the press', { [DRAW]: [['let ask = { ...held, resolved: null };', 'let ask = held;']] }, ['again']],
     ['fifteen', 'the box left standing', { [DRAW]: [['close(); }, 0);', '}, 0);']] }, ['closed', 'elsewhere']],
     ['fifteen', 'closed without a word', { [DRAW]: [['if (!ask.resolved) showToast(', 'if (false) showToast(']] }, ['elsewhere']],
     ['fifteen', 'the item sends to a card that is not there', { [HELPER]: [['ask && ask.msgId === null ?', 'false ?']] }, ['item', 'words']],
     ['seven', 'the signature blind to the call of a question with no card', { [HELPER]: [["':no card:' + (a.toolUseId || '')", "':no card'"]] }, ['told']],
     ['fifteen', 'the bare card of the call taken for its place', { [VIEW]: [['(a.ask ? null : card)', 'card']] }, ['bare']],
     ['fifteen', 'the box blind to the call of its question', { [VIEW]: [[' && (x.toolUseId || null) === (a.toolUseId || null)));', '));']] }, ['begun']],
+    ['fifteen', 'the box deaf to an answer that was not taken', { [DRAW]: [['&& ask.resolved && waits()) { ask =', '&& false) { ask =']] }, ['refused']],
     ['eighteen', 'the waiting list\'s row filed without its request', { [DOOR]: [['input: asked.input, description: asked.description', 'input: undefined']] }, ['whole', 'over', 'shared', 'handed']],
-    ['three', 'a waiting card believed while a rebuild holds its answer back', { [DOOR]: [['if (here != null && !(H.isWaiting(here) && session._rebuildQueue)) return here;', 'if (here != null) return here;']] }, ['drawn']],
+    ['three', 'a waiting card believed while a rebuild holds its answer back', { [DOOR]: [['if (here != null && !(H.isWaiting(here) && (session._rebuildQueue || given))) return here;', 'if (here != null) return here;']] }, ['drawn']],
     ['three', 'a kept end taken back while a rebuild holds its answer back', { [DOOR]: [['if (!session._rebuildQueue) for (const rid of now.keys())', 'for (const rid of now.keys())']] }, ['drawn']],
-    ['seven', 'the row signed by its state alone', { [DRAW]: [["`${state} ${ask.toolUseId || ''}`", '`${state}`']] }, ['rows']],
+    ['seven', 'the row signed by its state alone', { [DRAW]: [["`${state} ${ask.toolUseId || ''} ${ask.redrawn || ''}`", "`${state} ${ask.redrawn || ''}`"]] }, ['rows']],
+    ['seven', 'the row blind to being drawn again', { [DRAW]: [["`${state} ${ask.toolUseId || ''} ${ask.redrawn || ''}`", "`${state} ${ask.toolUseId || ''}`"]] }, ['drawnAgain']],
     ['eight', 'the kept end not told to the helper\'s window', { [DOOR]: [[' || !!endsOf(session).get(rid)?.helper;', ';']] }, ['view']],
     ['nine', 'the transcript\'s end record passed over', { [MANAGER]: [['if (!taskMsg) this._endHeldAsks(', 'if (false) this._endHeldAsks(']] }, ['transcript', 'byCall']],
     ['nine', 'an end known by the helper\'s id alone', { [MANAGER]: [[' || (callId && a.parentToolUseId === callId)) { a.over', ') { a.over']] }, ['byCall']],

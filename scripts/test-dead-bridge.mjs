@@ -195,8 +195,9 @@ function attach(sock, { paused = false } = {}) {
 // nothing (§1's raw dtach runs no detector; §5's no-heal decision says nothing) is built from them, its margin named where it stands
 const UI_SRC = fs.readFileSync(path.join(REPO, 'src/server/user-input.js'), 'utf8');
 const SS_SRC = fs.readFileSync(path.join(REPO, 'src/server/session-stdout.js'), 'utf8');
-const DETECT_MS = Number((/\}, STDIN_CONFIRM_MS\); \}, (\d+)\);/.exec(UI_SRC) || [])[1]);
-const CONFIRM_MS = Number((/const STDIN_CONFIRM_MS = (\d+);/.exec(UI_SRC) || [])[1]);
+const ROAD_SRC = fs.readFileSync(path.join(REPO, 'src/server/input-road.js'), 'utf8');   // the silence check and its two clocks live there (B-54e3)
+const DETECT_MS = Number((/const STDIN_QUIET_MS = (\d+);/.exec(ROAD_SRC) || [])[1]);
+const CONFIRM_MS = Number((/const STDIN_CONFIRM_MS = (\d+);/.exec(ROAD_SRC) || [])[1]);
 const REPLAY_MS = Number((/function replayHeldInputs\([\s\S]*?\}, (\d+)\);/.exec(SS_SRC) || [])[1]);
 const ATTACH_PROBE_MS = Number((/const ATTACH_PROBE_MS = (\d+);/.exec(SS_SRC) || [])[1]);
 // A SECOND MESSAGE TYPED INSIDE THE FIRST ONE'S WINDOW (⑥ and ⑧) — the one clock no fact can place: the event it must follow (the
@@ -205,7 +206,7 @@ const ATTACH_PROBE_MS = Number((/const ATTACH_PROBE_MS = (\d+);/.exec(SS_SRC) ||
 // has landed; and the whole stays inside DETECT_MS, so the second message is typed while the first one's detector has not judged
 // (the bridge still swallows it). At today's clocks: the release's 2 s
 const SPACING_MARGIN_MS = 900, SPACING = CONFIRM_MS + REPLAY_MS + SPACING_MARGIN_MS;
-ok(DETECT_MS > 0 && CONFIRM_MS > 0 && REPLAY_MS > 0 && ATTACH_PROBE_MS > 0 && SPACING < DETECT_MS, `the product's clocks, read from its modules: the detector's first stage ${DETECT_MS} ms, its confirm ${CONFIRM_MS} ms (src/server/user-input.js), the heal's replay ${REPLAY_MS} ms, the attach probe's window ${ATTACH_PROBE_MS} ms (src/server/session-stdout.js); the second message's spacing ${SPACING} ms (confirm + replay + a margin of ${SPACING_MARGIN_MS} ms) inside the first stage`);
+ok(DETECT_MS > 0 && CONFIRM_MS > 0 && REPLAY_MS > 0 && ATTACH_PROBE_MS > 0 && SPACING < DETECT_MS, `the product's clocks, read from its modules: the detector's first stage ${DETECT_MS} ms, its confirm ${CONFIRM_MS} ms (src/server/input-road.js), the heal's replay ${REPLAY_MS} ms, the attach probe's window ${ATTACH_PROBE_MS} ms (src/server/session-stdout.js); the second message's spacing ${SPACING} ms (confirm + replay + a margin of ${SPACING_MARGIN_MS} ms) inside the first stage`);
 
 // ═══ §1 THE PREMISE on raw dtach + node-pty ═══════════════════════════════════
 console.log('\n§1 the premise — the leak, the orphan, the dead attach, the cure\'s order (raw dtach 0.9 + node-pty, no server)');
@@ -392,7 +393,7 @@ console.log('\n§5 B-c20d — a never-spoke bridge holds every input for the hea
   const MUT = mutantCopies('dbridge', REPO);
   const preSS = editAnchor(editAnchor(SS_SRC, "function reattachLocalPty(id, session, why, { kind = 'reattach' } = {}) {", "function reattachLocalPty(id, session, why, { kind = 'reattach', resend = null } = {}) {", "src/server/session-stdout.js"),
     'const replay = takeHeldInputs(session);', 'const replay = resend != null ? [resend] : [];', "src/server/session-stdout.js");
-  const preUI = editAnchor(UI_SRC, /(Broken pty stdin detected \(\$\{neverSpoke[^\n]*?\}\))`\);/, '$1`, { resend: neverSpoke ? payloadLine : null });', "src/server/user-input.js");
+  const preUI = editAnchor(UI_SRC, 'heal: (why) => reattachLocalPty(sessionId, session, why) });', 'heal: (why, neverSpoke) => reattachLocalPty(sessionId, session, why, { resend: neverSpoke ? payloadLine : null }) });', "src/server/user-input.js");   // the detector itself lives in src/server/input-road.js (B-54e3), what a heal is told stays the sender's
   const noPaint = editAnchor(SS_SRC, /^\s*repaintFromBuf\(id, session\);[^\n]*\n/m, '', "src/server/session-stdout.js");
   ok(gateOf(/resend != null \? \[resend\]/.test(preSS)) && gateOf(/\{ resend: neverSpoke \? payloadLine : null \}/.test(preUI)) && noPaint !== SS_SRC, 'control setup: the pre-fix copies re-send the detector\'s OWN input only (b924041f\'s rule), the no-repaint copy lost exactly the healer\'s repaint line');
   const BUFS = path.join(ROOT, 'c20d-bufs'); fs.mkdirSync(BUFS, { recursive: true });
@@ -523,7 +524,8 @@ console.log('\n§5 B-c20d — a never-spoke bridge holds every input for the hea
   // event-loop stall, and the loop's next turn runs the TIMERS phase before the poll phase that reads its preamble.
   // The detector's confirm stage judges after that poll phase. CONTROL: a copy that judges at once replays the input
   // the bridge already forwarded — the CLI gets it twice (a second billed turn; b924041f's detector did the same).
-  const noConfirm = editAnchor(editAnchor(UI_SRC, 'setTimeout(() => { if (silent()) setTimeout(() => {', 'setTimeout(() => { if (silent()) (() => {', "src/server/user-input.js"), '}, STDIN_CONFIRM_MS); }, 5000);', '})(); }, 5000);', "src/server/user-input.js");
+  const noConfirm = editAnchor(editAnchor(fs.readFileSync(path.join(REPO, 'src/server/input-road.js'), 'utf8'), 'setTimeout(() => { if (silent()) setTimeout(() => {', 'setTimeout(() => { if (silent()) (() => {', "src/server/input-road.js"), '}, STDIN_CONFIRM_MS); }, STDIN_QUIET_MS);', '})(); }, STDIN_QUIET_MS);', "src/server/input-road.js");
+  const uiNoConfirm = () => MUT.load('src/server/user-input.js', editAnchor(UI_SRC, "require('./input-road.js')", `require(${JSON.stringify(MUT.write('src/server/input-road.js', noConfirm, 'noconfirm'))})`, "src/server/user-input.js"), 'noconfirm');   // the sender beside the copy of the detector it calls
   // the stall must outlast the detector's first stage so its timer is DUE when the loop wakes (the timers phase runs before the
   // poll phase that reads the preamble): the product's DETECT_MS plus STALL_MARGIN_MS for a timer's lateness — a busy loop, so no
   // fact can end it (6 s at today's clock, as before)
@@ -554,8 +556,8 @@ console.log('\n§5 B-c20d — a never-spoke bridge holds every input for the hea
   };
   const sf = await stall(require(path.join(REPO, 'src/server/user-input.js')), 'fix');
   ok(gateOf(sf.sent) && !sf.healed && sf.one === 1, `⑪ verify r1: after a ${STALL_MS} ms stall the detector judges once the bridge's preamble is read — no heal, the input reaches the CLI once (one=${sf.one}×)`, JSON.stringify(sf));
-  const sc = await stall(MUT.load('src/server/user-input.js', noConfirm, 'noconfirm'), 'ctl');
-  ok(noConfirm !== UI_SRC && gateOf(/\}\)\(\); \}, 5000\);/.test(noConfirm)) && gateOf(sc.sent) && gateOf(sc.healed) && sc.one === 2, `⑪ CONTROL (judged in the timers phase, no confirm): the heal replays an input the bridge already forwarded — the CLI got it TWICE (one=${sc.one}×)`, JSON.stringify(sc));
+  const sc = await stall(uiNoConfirm(), 'ctl');
+  ok(gateOf(/\}\)\(\); \}, STDIN_QUIET_MS\);/.test(noConfirm)) && gateOf(sc.sent) && gateOf(sc.healed) && sc.one === 2, `⑪ CONTROL (judged in the timers phase, no confirm): the heal replays an input the bridge already forwarded — the CLI got it TWICE (one=${sc.one}×)`, JSON.stringify(sc));
 }
 
 // ═══ the worktree server + the stub CLI (§2–§4) ═══════════════════════════════

@@ -1366,7 +1366,7 @@ console.log('— ⑦ lane J r2: keyboard ownership, the key routes, text records
       // verify r6 F6: a client frame now passes through answerFromRecord (the server's own record decides the input) — still
       // with its denyMessage stripped; only the server-side sweep (`serverDeny`) keeps the frame it built
       && gateOf(/const shaped = serverDeny \? \{ ok: true, data: \{ \.\.\.data \} \} : answerFromRecord\(recordOf\(target\.session, data\.requestId\), \{ \.\.\.data, denyMessage: undefined \}\);/.test(src('src/server/helper-asks.js')))
-      && verdictOf(/answerPermission\(target\.session, shaped\.data, \{ adapterRegistry, feedLive \}\)/.test(src('src/server/helper-asks.js'))),
+      && verdictOf(/answerPermission\(target\.session, shaped\.data, \{ adapterRegistry, feedLive, road: /.test(src('src/server/helper-asks.js'))),
       'the ws permission-response case answers through THE one permission answer (src/server/permission-answer.js, behind the ask table\'s lookup), and a CLIENT cannot name the deny\'s words (denyMessage is the server\'s: no client paints a card stale)');
     const rUser = JSON.parse(reg.get('claude').formatPermissionResponse({ requestId: 'r1', approved: false, denyMessage: undefined }));
     ok(rUser.response.response.message === 'User denied this action' && T.staleFromDenyMessage(rUser.response.response.message) === null, '…so a user\'s own Deny is the CLI\'s familiar sentence, never read back as stale');

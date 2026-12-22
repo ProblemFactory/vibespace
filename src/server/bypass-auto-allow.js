@@ -12,7 +12,9 @@
  *
  * The rule: a `can_use_tool` that reaches a CHAT session whose mode IS `bypassPermissions` — read per ask from
  * `session._permissionMode` (the CLI's own init / set_permission_mode facts), never cached here, so a switch away
- * from bypass mid-turn turns this off at the next ask — is answered ALLOW at once with the EXACT input the CLI
+ * from bypass mid-turn turns this off at the next ask; and A PRESS THAT LEAVES BYPASS TURNS IT OFF AT THE PRESS (`leavingBypass`, B-54e3,
+ * 主开发 r15349 (4)), before any reply: the program may not have heard it yet, or never will —
+ * is answered ALLOW at once with the EXACT input the CLI
  * asked about (what you approve is what runs). A helper's ask (agent_id) and the WebFetch provenance re-ask are
  * permission asks too. AskUserQuestion is a QUESTION for the person, never a permission — never answered here.
  * The switch: `permissions.bypassAnswersAsks` (default ON — bypass means bypass); OFF = the card, as before.
@@ -22,6 +24,8 @@
  * replayed ask off its card), the server console ring the incident bundle carries (`[bypass] auto-allow {…}`,
  * secrets redacted), and the per-session count Session Properties shows (`session._autoAllowed`, this run).
  * If the answer cannot be written (no live process) the door steps aside and the card forms — never silent.
+ * One no bridge has taken yet (src/server/input-road.js: an ask read in a restore's catch-up, before its attach connected) is written down when
+ * it went; judged again just before: the mode left meanwhile, or no bridge at all ⇒ the card opens; the CLI took the ask back ⇒ nothing.
  */
 const { redactSecrets } = require('../secret-shapes');
 const { trimRing } = require('../chat-ring.js');   // B-5a4d: the ring's ONE trim (the held copy + its queue records carried while owed)
@@ -40,11 +44,18 @@ function headOf(tool, input) {
   return String(s || '').replace(/\s+/g, ' ').trim().slice(0, HEAD_MAX);
 }
 
+/** Did the person press another mode than bypass and the program not answer yet? The LAST press decides (`_pendingModeReqs`, in press order: the
+ *  ws case notes each, the stream's ack takes it and the ones before it off). Refused ⇒ the badge and this allowing come back together. */
+function leavingBypass(session) {
+  const last = session._pendingModeReqs && [...session._pendingModeReqs.values()].pop();
+  return !!last && last.mode !== 'bypassPermissions';
+}
+
 /** PURE: does this record get answered here? → the facts the answer and its notes need, else null. */
 function judge(session, msg, { enabled = true } = {}) {
   if (!msg || msg.type !== 'control_request' || !msg.request || msg.request.subtype !== 'can_use_tool') return null;
   if (!enabled || !session || session.mode !== 'chat') return null;
-  if (session._permissionMode !== 'bypassPermissions') return null;
+  if (session._permissionMode !== 'bypassPermissions' || leavingBypass(session)) return null;
   const r = msg.request;
   if (NOT_PERMISSIONS.has(r.tool_name) || msg.request_id == null) return null;
   const input = r.input && typeof r.input === 'object' ? r.input : {};
@@ -63,14 +74,27 @@ function settingOf(key) {
 /** The claude adapter's own frame (the stream this door sits in is claude's) — its formatPermissionResponse, never a second builder. */
 const CLAUDE_FRAMES = { get: () => require('../adapters/claude-code').ClaudeCodeAdapter.prototype };
 
+const waiting = new WeakMap();   // session → Set of the request ids whose allow waits for a bridge and that the CLI has not taken back
+
 /** The door: answered here ⇒ true (the caller skips the record); false ⇒ the record goes on to the card. */
 function door(session, id, msg, { feedLive, serverSetting = settingOf, adapterRegistry = CLAUDE_FRAMES, log = console } = {}) {
+  if (msg && msg.type === 'control_cancel_request') { waiting.get(session)?.delete(String(msg.request_id)); return false; }
   if (!msg || msg.type !== 'control_request') return false;
-  const v = judge(session, msg, { enabled: serverSetting(SETTING) !== false });
+  const now = () => judge(session, msg, { enabled: serverSetting(SETTING) !== false });
+  const v = now();
   if (!v) return false;
+  const rid = String(v.requestId);
+  const card = () => { if (waiting.get(session)?.delete(rid) && typeof feedLive === 'function') feedLive(session, msg); };
+  const told = { still: () => !!waiting.get(session)?.has(rid) && !!now(), sent: () => { waiting.get(session)?.delete(rid); writeDown(session, id, v, { feedLive, log }); }, gone: card, lost: card };
   // THE one answer path (permission-answer.js), reached through helper-asks like every other answer
-  const r = require('./helper-asks').answerUnasked(session, { requestId: v.requestId, approved: true, toolInput: v.input }, { adapterRegistry, feedLive });
+  const r = require('./helper-asks').answerUnasked(session, { requestId: v.requestId, approved: true, toolInput: v.input }, { adapterRegistry, feedLive, sessionId: id, told });
   if (!r.ok) { try { log.warn(`[bypass] auto-allow could not answer ${v.tool} (${r.why}) — the card asks instead`); } catch { } return false; }
+  if (r.held) { if (!waiting.has(session)) waiting.set(session, new Set()); waiting.get(session).add(rid); }
+  return true;
+}
+
+/** The allow went: the count, the quiet line, the console ring. */
+function writeDown(session, id, v, { feedLive, log }) {
   session._autoAllowed = (session._autoAllowed || 0) + 1;
   let input = '';
   try { input = JSON.stringify(v.input).slice(0, INPUT_MAX); } catch { }
@@ -80,7 +104,6 @@ function door(session, id, msg, { feedLive, serverSetting = settingOf, adapterRe
   try { if (typeof feedLive === 'function') feedLive(session, mark); } catch (e) { try { log.warn(`[bypass] the auto-allow line was not drawn: ${e.message}`); } catch { } }
   try { log.log(`[bypass] auto-allow ${JSON.stringify({ op: 'auto-allow', session: id, tool: v.tool, reasonType: v.reasonType, head: redactSecrets(v.head).text, helper: !!v.agentId })}`); } catch { }
   try { global.__vsEvent?.('bypass-auto-allow', String(v.reasonType || 'none').slice(0, 40)); } catch { }
-  return true;
 }
 
 module.exports = { SETTING, HEAD_MAX, judge, door, headOf };

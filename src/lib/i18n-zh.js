@@ -7270,6 +7270,7 @@ export default {
   "No longer waiting — this request belongs to a process that ended": "不再等待 — 这个请求属于一个已结束的进程",
   "This answer did not reach the agent: the conversation ended. Nothing was sent.": "这个回答没有送达 agent：对话已结束。这次没有发送任何内容。",
   "This answer did not reach the agent: no running session holds this request. Nothing was sent.": "这个回答没有送达 agent：没有运行中的会话持有这个请求。这次没有发送任何内容。",
+  "This answer did not reach the agent: VibeSpace could not connect to the conversation. Nothing was sent, and the question is open again.": "这个回答没有送达 agent：VibeSpace 没能连上这个对话。这次没有发送任何内容，问题已重新打开。", // B-54e3: an answer no connection took
   "Ended — reason unknown (the CLI wrote a result VibeSpace does not recognise)": "已结束——原因未知（CLI 写下的结果 VibeSpace 无法识别）",
   "Not run — the request was withdrawn or the turn ended before an answer": "未执行——请求已被撤回，或回合在回答之前就结束了",
   "Allowed too late — not run": "允许得太晚——未运行",

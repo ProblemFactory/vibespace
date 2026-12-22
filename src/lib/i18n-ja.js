@@ -7269,6 +7269,7 @@ export default {
   "No longer waiting — this request belongs to a process that ended": "待機は終了しました — このリクエストは終了したプロセスのものです",
   "This answer did not reach the agent: the conversation ended. Nothing was sent.": "この回答はエージェントに届きませんでした：会話は終了しています。今回は何も送信されていません。",
   "This answer did not reach the agent: no running session holds this request. Nothing was sent.": "この回答はエージェントに届きませんでした：このリクエストを保持している実行中のセッションはありません。今回は何も送信されていません。",
+  "This answer did not reach the agent: VibeSpace could not connect to the conversation. Nothing was sent, and the question is open again.": "この回答はエージェントに届きませんでした：VibeSpace が会話に接続できませんでした。今回は何も送信されておらず、質問はもう一度開いています。", // B-54e3: an answer no connection took
   "Ended — reason unknown (the CLI wrote a result VibeSpace does not recognise)": "終了——理由不明（CLI が書いた結果を VibeSpace が認識できません）",
   "Not run — the request was withdrawn or the turn ended before an answer": "未実行——リクエストが取り下げられたか、回答前にターンが終了しました",
   "Allowed too late — not run": "許可が遅すぎました——実行されていません",

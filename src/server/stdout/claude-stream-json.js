@@ -1280,7 +1280,7 @@ function create({ activeSessions, engine, CLAUDE_STREAM_TYPES, _seenStreamTypes,
           // restart-with-mode path.
           if (msg.type === 'control_response' && session._pendingModeReqs?.has(msg.response?.request_id)) {
             const pend = session._pendingModeReqs.get(msg.response.request_id);
-            session._pendingModeReqs.delete(msg.response.request_id);
+            for (const rid of [...session._pendingModeReqs.keys()]) { session._pendingModeReqs.delete(rid); if (rid === msg.response.request_id) break; }   // B-54e3 (主开发 r15349 (4)): the program answers in the order it read — a press before this one that it never answered never arrived, and holds the auto-allow off no more
             const ok = msg.response?.subtype === 'success';
             let persisted = Promise.resolve(true);
             if (ok) {

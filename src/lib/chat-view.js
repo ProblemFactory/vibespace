@@ -62,7 +62,7 @@ import { createChannelTouchView, openTouchRow, rowProposalWords } from './channe
 import { serviceOpenSpec, publishArtifacts } from './artifact-card.js'; // lane artifacts-services(-url): a service row's link (the server's ladder: published forward, else this instance's proxy)
 import { requestPhrases } from '../command-words.js'; // PURE (lane door-healthy-chat): the waiting line's plain question
 import { stallVerdict, waitingOnUser } from '../turn-state.js'; // PURE (lane parked-ask-stall): the delivery-stall verdict + "is the turn waiting on the user"
-import { hasPendingHelperAsk, askState, isWaiting } from '../helper-ask.js'; // PURE (lane S1): a helper's permission ask — the fold rule + the waiting chip's words
+import { hasPendingHelperAsk, askState, isWaiting, answerRefusalWords } from '../helper-ask.js'; // PURE (lane S1): a helper's permission ask — the fold rule + the waiting chip's words
 import { endedWaitLine } from './wake-grant-rows.js'; // the manager design's piece 7: an ended window's «n notices are waiting»
 import { stoppedWhyFor, stoppedWhyText, exitedLineOf, readOnlyNote, stoppedReasonFor } from './stopped-why.js'; // lane dead-socket-keeps-chat-meta: the read-only window says why its session stopped
 import { fineScrollEntry, pushFine, FINE_SCROLL_MS } from './scroll-forensics.js'; // lane run-open-jump (B-a7a9): the FINE scroll trace after a run toggle / the ↓ (PURE)
@@ -8966,7 +8966,9 @@ class ChatView {
       if (msg.code === 'queue-op-unsupported') { try { this._chatInput?.setQueueOpResult(msg.id || '', false, msg.message || msg.error || ''); } catch { } }
       // the model door's refusals are words a person reads — in their language (r7: by the hub's reason code)
       const modelWords = msg.code === 'model-refused' && msg.reason === 'not-a-model-id' ? t('Model not changed: that is not a model id.') : null;
-      this._renderers.appendSystem('✗ ' + (msg.code === 'not-durable' ? t('Saved, but not on disk yet — the storage has not written it (it is slow or failing). It stays in memory and is written when the storage can; a restart before then loses it.') : (modelWords || (msg.code === 'conversation-moving' ? t('It is being moved to another account — this was not sent to it. Send it again once it runs there.') : null) || msg.message || msg.error || t('Message rejected.'))));   // round 3 (law F): the person's language; r11718 U2: the move's words
+      // a refused answer's words in the person's language: the hub's sentence is the English of the end it names (B-54e3); one with a reason of its own is said as it came
+      const answerWords = msg.settled && answerRefusalWords(msg.settled) === msg.message ? answerRefusalWords(msg.settled, t) : null;
+      this._renderers.appendSystem('✗ ' + (msg.code === 'not-durable' ? t('Saved, but not on disk yet — the storage has not written it (it is slow or failing). It stays in memory and is written when the storage can; a restart before then loses it.') : (modelWords || answerWords || (msg.code === 'conversation-moving' ? t('It is being moved to another account — this was not sent to it. Send it again once it runs there.') : null) || msg.message || msg.error || t('Message rejected.'))));   // round 3 (law F): the person's language; r11718 U2: the move's words
       try { track('event', msg.code === 'input-rejected' ? 'chat-input-rejected' : 'chat-action-refused', this._telemDetail(`${msg.code || 'action'}: ${msg.message || msg.error || ''}`)); } catch {}
       return;
     }

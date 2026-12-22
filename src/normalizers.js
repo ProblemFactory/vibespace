@@ -699,6 +699,31 @@ function notePermissionStale(session, requestId, staleBy) {
   return applyPermissionStale(session._normalizer, requestId, staleBy);
 }
 
+/** THE CARDS OF A QUESTION, DRAWN AGAIN AS THEY STAND (B-54e3, 主开发 r15349 (2)): a page flips its card at the press, before the hub has said
+ *  anything; an answer that was not taken settles nothing, so the one thing that brings the buttons back in every window is the card's own
+ *  edit, sent again. Every card of that id — a main one, a helper's on its call's card, the helper views' — through the same gate as every
+ *  writer (a rebuild in progress queues it). A helper's ask counts how often (`redrawn`): the page keeps a row whose state did not change.
+ *  → how many cards were sent (0 while queued). Never throws. */
+function applyAskRedraw(mm, requestId) {
+  const rid = String(requestId);
+  let n = 0;
+  for (const m of mm && Array.isArray(mm.messages) && typeof mm._emit === 'function' ? mm.messages : []) {
+    const main = m && m.permission && String(m.permission.requestId) === rid, ask = m && Array.isArray(m.helperAsks) ? m.helperAsks.find((a) => a && String(a.requestId) === rid) : null;
+    if (ask) ask.redrawn = (ask.redrawn || 0) + 1;
+    if (main || ask) { mm._emit({ op: 'edit', id: m.id, fields: { ...(main ? { permission: m.permission } : {}), ...(ask ? { helperAsks: m.helperAsks } : {}) } }); n++; }
+  }
+  return n;
+}
+function redrawAsk(session, requestId) {
+  try {
+    if (!session?._normalizer || requestId == null) return 0;
+    if (session._rebuildQueue) { session._rebuildQueue.push({ kind: 'ask-redraw', requestId }); return 0; }
+    let n = applyAskRedraw(session._normalizer, requestId);
+    for (const sub of session._subNormalizers?.values() || []) n += applyAskRedraw(sub, requestId);
+    return n;
+  } catch (e) { console.warn(`[normalizer] a question's card was not drawn again: ${e && e.message}`); return 0; }
+}
+
 function drainQueue(session, mm, ctx = null) {
   // Records that arrive DURING the drain queue behind (the queue stays armed
   // until it is empty) — no interleaving window.
@@ -711,6 +736,7 @@ function drainQueue(session, mm, ctx = null) {
       else if (e.kind === 'acard') { if (!patchArtifactCard(mm, e.card)) placeArtifactCard(mm, e.card, { emit: true, rebuilt: true }); } // lane artifacts-model: the rebuild's card is the same id — patched, never twice
       else if (e.kind === 'pcard') { if (!patchProposalCard(mm, e.card)) placeProposalCard(mm, e.card, { emit: true }); } // lane browser-propose: the rebuild's card is the same id — patched, never twice
       else if (e.kind === 'perm-stale') applyPermissionStale(mm, e.requestId, e.staleBy);
+      else if (e.kind === 'ask-redraw') applyAskRedraw(mm, e.requestId);
       else if (e.kind === 'helper-result') applyHelperResults(session, mm, e.msg);
       else { mm.processLive(e.msg); if (session._normalizer === mm) routeToHelperView(session, e.msg); }
     } catch (err) { console.error('[normalizer] queued record skipped after rebuild:', err.message); }
@@ -831,7 +857,7 @@ function rebuildHistory(session, sessionId, records, { budgetMs, onProgress, rep
   return turn;
 }
 
-module.exports = { createMessageManager, NORMALIZERS, feedLive, feedPeerCard, rebuildHistory, taskReplayRecords, pendingPermissions, pendingHelperApprovals, notePermissionStale, routeToHelperView, seedHelperView, setAsksObserver, addAsksObserver, noteHelperResults, HELD_PEER_CARDS_CAP,
+module.exports = { createMessageManager, NORMALIZERS, feedLive, feedPeerCard, rebuildHistory, taskReplayRecords, pendingPermissions, pendingHelperApprovals, notePermissionStale, redrawAsk, routeToHelperView, seedHelperView, setAsksObserver, addAsksObserver, noteHelperResults, HELD_PEER_CARDS_CAP,
   setBrowserCardSource, browserCardsFor, placeBrowserCard, convertWithCards, feedBrowserCard,
   setProposalCardSource, placeProposalCard, patchProposalCard, feedProposalCard, setWritesLostSource,
   placeArtifactCard, patchArtifactCard, feedArtifactCard, artifactCardId, artifactDeriveOpts, setArtifactStoreSource, setArtifactHelperSource, artifactStoreRows, setArtifactServiceSource, setArtifactPersistSink, setArtifactQuoteSource, // lane artifacts-model: the deliverable card // lane browser-propose: the proposal card

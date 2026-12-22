@@ -547,6 +547,7 @@ function answerRefusalWords(state, t = fmt) {
   if (state === 'ended') return t('No longer waiting — the helper has finished. Nothing was sent.');
   if (state === 'parent-ended') return t('This answer did not reach the agent: the conversation ended. Nothing was sent.');
   if (state === 'unrouted') return t('This answer did not reach the agent: no running session holds this request. Nothing was sent.');
+  if (state === 'undelivered') return t('This answer did not reach the agent: VibeSpace could not connect to the conversation. Nothing was sent, and the question is open again.'); // B-54e3: no state of a question — what became of an answer no bridge took (src/server/input-road.js)
   if (state === 'unknown') return t('Already ended — reason unknown. Nothing was sent.');
   return null; // asked: nothing to refuse
 }

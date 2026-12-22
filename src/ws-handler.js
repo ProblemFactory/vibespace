@@ -1327,7 +1327,7 @@ function registerWsHandler(wss, ctx) {
         }
         case 'set-permission-mode': {
           const session = activeSessions.get(data.sessionId);
-          if (session?.pty && session.mode === 'chat' && data.mode) {
+          if (session?.mode === 'chat' && data.mode) {
             const adapter = adapterRegistry.get(session.backend);
             // Claude answers with a real success/error control_response
             // (2.1.215 refuses bypassPermissions unless launched
@@ -1338,12 +1338,14 @@ function registerWsHandler(wss, ctx) {
             // per-message init and read as "switching is broken").
             const tracked = adapter?.buildTrackedSetPermissionMode?.(data.mode);
             if (tracked) {
+              // B-54e3 (主开发 r15349 (4)): noted AT THE PRESS, its line taken by a bridge or not — a press that leaves bypass stops the hub's
+              // own allowing now (src/server/bypass-auto-allow.js leavingBypass), whatever the program has heard
               const pend = (session._pendingModeReqs ||= new Map());
               pend.set(tracked.requestId, { mode: data.mode, ts: Date.now() });
               for (const [rid, p] of pend) if (Date.now() - p.ts > 120000) pend.delete(rid);
-              session.pty.write(tracked.line + '\n');
+              session.pty?.write(tracked.line + '\n');
             } else if (adapter) {
-              session.pty.write(adapter.formatSetPermissionMode(data.mode) + '\n');
+              session.pty?.write(adapter.formatSetPermissionMode(data.mode) + '\n');
             }
           }
           break;
