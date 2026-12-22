@@ -703,7 +703,8 @@ console.log('§3d a clear that changed nothing waits for nothing; a For-you clea
   const S = STAND.make(dir + '-stand'), W = SWm.create({ log: { log() { }, info() { }, warn() { }, error() { } }, workerPath: S.path, graceMs: 600 });
   const ut = new UserTodoManager({ dataDir: dir, expirySweepMs: 0, onChange: () => {}, writer: W });
   const it = ut.add(ME, { text: `the ${MARK} thread`, detail: `${MARK} detail`, origin: 'agent' });
-  ut.flush();   // its words on disk
+  // the first landing is AWAITED: flush() gives up at the writer's stated 200 ms, and a loaded machine begins its thread later than that
+  if (!await ut.persisted()) throw new Error('the scene\'s first write did not land');   // its words on disk
   S.failOn('user-todos.json', true);   // the storage refuses the list's writes from here
   const lines = [], rc = ORCH.create({ userTodos: ut, log: (...a) => lines.push(a.join(' ')) });
   const out = await rc.clear({ kind: 'todo', id: it.id }, { caller: { role: 'owner' } });
@@ -837,7 +838,8 @@ console.log('§3e an already-cleared press, by the item: waits for the landing t
       const S = STAND.make(dir + '-stand'), W = SWm.create({ log: { log() { }, info() { }, warn() { }, error() { } }, workerPath: S.path, graceMs: 600 });
       return { S, W, ut: new Mod.UserTodoManager({ dataDir: dir, expirySweepMs: 0, onChange: () => {}, writer: W }) }; })();
     try {
-      const a = ut.add(ME, { text: `the ${MARK} thread`, origin: 'agent' }); ut.flush();
+      const a = ut.add(ME, { text: `the ${MARK} thread`, origin: 'agent' });
+      if (!await ut.persisted()) throw new Error('the scene\'s first write did not land');   // awaited, never flush(): that one gives up at the stated 200 ms (as the words' scene above)
       S.holdUntil('user-todos.json');
       let first; ut.clearItems([a.id], { by: 'owner', landed: (ok) => { first = ok; } });   // its clear OWED: the write held
       const lines = [], rc = ORCH.create({ userTodos: ut, log: (...x) => lines.push(x.join(' ')) });
