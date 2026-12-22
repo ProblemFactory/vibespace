@@ -34,7 +34,8 @@ export const FS_READS = Object.freeze(['readFileSync', 'existsSync', 'statSync',
 const INTO_A_NAME = new Set(['mkdirSync', 'writeFileSync', 'appendFileSync', 'renameSync', 'rmSync', 'unlinkSync', 'chmodSync', 'utimesSync']);
 /** The builtins handed as they are: no file, no child, no socket behind them. */
 const PLAIN = new Set(['path', 'url', 'util', 'crypto', 'assert', 'assert/strict', 'buffer', 'perf_hooks', 'string_decoder', 'events', 'querystring', 'async_hooks']);
-/** A statement that is itself a check, or a suite's close: never taken into another check's slice. */
+/** A statement that is itself a check, or a suite's close: never taken into another check's slice. (A suite's own check function under
+ *  another name — ck, eq, okP — is known by what it does: checksOf.) */
 const CHECKS = new Set(['ok', 'check', 'report', 'section', 'gate']);
 const FILLS = new Set(['push', 'unshift', 'splice', 'set', 'add', 'delete', 'clear', 'sort', 'reverse', 'fill']);
 
@@ -43,7 +44,20 @@ class Spoken extends Error { }
 
 // ── names ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
 const SKIP = new Set(['type', 'start', 'end', 'loc', 'range', 'raw', 'regex', 'value', 'sourceType']);
-const kids = (n) => { const out = []; for (const k in n) { if (SKIP.has(k) && !(k === 'value' && n[k] && n[k].type)) continue; const v = n[k]; if (Array.isArray(v)) { for (const c of v) if (c && typeof c.type === 'string') out.push(c); } else if (v && typeof v.type === 'string') out.push(v); } return out; };
+const anyKids = (n) => { const out = []; for (const k in n) { if (SKIP.has(k) && !(k === 'value' && n[k] && n[k].type)) continue; const v = n[k]; if (Array.isArray(v)) { for (const c of v) if (c && typeof c.type === 'string') out.push(c); } else if (v && typeof v.type === 'string') out.push(v); } return out; };
+/** Where each kind of node keeps its children (a third of a small reading was the walk's asking every key of every node); a kind that is not here is asked whole. */
+const KIDS = Object.assign(Object.create(null), Object.fromEntries(Object.entries({
+  Program: 'body', ExpressionStatement: 'expression', BlockStatement: 'body', StaticBlock: 'body', IfStatement: 'test consequent alternate', LabeledStatement: 'label body', ReturnStatement: 'argument', ThrowStatement: 'argument', BreakStatement: 'label', ContinueStatement: 'label',
+  SwitchStatement: 'discriminant cases', SwitchCase: 'test consequent', TryStatement: 'block handler finalizer', CatchClause: 'param body', WhileStatement: 'test body', DoWhileStatement: 'body test', ForStatement: 'init test update body', ForInStatement: 'left right body', ForOfStatement: 'left right body', EmptyStatement: '',
+  FunctionDeclaration: 'id params body', FunctionExpression: 'id params body', ArrowFunctionExpression: 'params body', VariableDeclaration: 'declarations', VariableDeclarator: 'id init', ClassDeclaration: 'id superClass body', ClassExpression: 'id superClass body', ClassBody: 'body', MethodDefinition: 'key value', PropertyDefinition: 'key value',
+  Identifier: '', PrivateIdentifier: '', Literal: '', ThisExpression: '', Super: '', TemplateElement: '', MetaProperty: 'meta property', ArrayExpression: 'elements', ObjectExpression: 'properties', Property: 'key value', UnaryExpression: 'argument', UpdateExpression: 'argument', AwaitExpression: 'argument', YieldExpression: 'argument', SpreadElement: 'argument', RestElement: 'argument',
+  BinaryExpression: 'left right', LogicalExpression: 'left right', AssignmentExpression: 'left right', AssignmentPattern: 'left right', ConditionalExpression: 'test consequent alternate', CallExpression: 'callee arguments', NewExpression: 'callee arguments', MemberExpression: 'object property', ChainExpression: 'expression', SequenceExpression: 'expressions', TemplateLiteral: 'quasis expressions', TaggedTemplateExpression: 'tag quasi',
+  ObjectPattern: 'properties', ArrayPattern: 'elements', ImportExpression: 'source options',
+}).map(([k, v]) => [k, v ? v.split(' ') : []])));
+const kids = (n) => {
+  const keys = KIDS[n.type]; if (!keys) return anyKids(n);
+  const out = []; for (const k of keys) { const v = n[k]; if (!v) continue; if (Array.isArray(v)) { for (const c of v) if (c) out.push(c); } else out.push(v); } return out;
+};
 const FN = /^(?:Function(?:Declaration|Expression)|ArrowFunctionExpression)$/;
 /** The names a pattern binds. */
 export function boundBy(p, out = []) {
@@ -93,32 +107,46 @@ function freeInto(n, out) {
 }
 const rootOf = (n) => { while (n && (n.type === 'MemberExpression' || n.type === 'ChainExpression' || n.type === 'CallExpression')) n = n.type === 'MemberExpression' ? n.object : n.type === 'CallExpression' ? n.callee : n.expression; return n && n.type === 'Identifier' ? n.name : null; };
 const FILL = new WeakMap();
-/** What a plain statement fills, and whether it is itself a check. */
+/** What a plain statement fills, and the functions it calls by name. */
 function fillsOf(st) {
   const had = FILL.get(st); if (had) return had;
-  const names = new Set(); let check = false;
+  const names = new Set(), calls = new Set();
   (function go(n) {
     if (n.type === 'AssignmentExpression') for (const x of n.left.type === 'MemberExpression' ? [rootOf(n.left)] : boundBy(n.left)) names.add(x);
-    if (n.type === 'UpdateExpression') names.add(rootOf(n.argument));
+    if (n.type === 'UpdateExpression' || (n.type === 'UnaryExpression' && n.operator === 'delete' && n.argument.type === 'MemberExpression')) names.add(rootOf(n.argument));
     if (n.type === 'CallExpression') {
       const c = n.callee;
-      if (c.type === 'Identifier' && CHECKS.has(c.name)) check = true;
+      if (c.type === 'Identifier') calls.add(c.name);
       if (c.type === 'MemberExpression' && !c.computed && FILLS.has(c.property.name)) names.add(rootOf(c.object));
       if (c.type === 'MemberExpression' && c.object.type === 'Identifier' && c.object.name === 'Object' && /^(?:assign|define)/.test(c.property.name) && n.arguments[0]) names.add(rootOf(n.arguments[0]));
     }
     for (const k of kids(n)) go(k);
   })(st);
-  const r = { names, check }; FILL.set(st, r); return r;
+  const r = { names, calls }; FILL.set(st, r); return r;
 }
 
 const isFn = (n) => !!n && FN.test(n.type);
 /** The function each name of a body is bound to (a declaration, or a const holding one). */
 const FNS = new WeakMap();
 function fnsOf(body) { let m = FNS.get(body); if (m) return m; m = new Map(); for (const st of bodyOf(body)) { const s = declOf(st); if (s.type === 'FunctionDeclaration' && s.id) m.set(s.id.name, s); else if (s.type === 'VariableDeclaration') for (const d of s.declarations) if (d.id.type === 'Identifier' && isFn(d.init)) m.set(d.id.name, d.init); } FNS.set(body, m); return m; }
-/** The names a node fills, itself or through the functions it names (`chain`: the bodies it stands in, inmost first). */
+const SAYS = new WeakMap(), marks = (n) => (n.type === 'Literal' && typeof n.value === 'string' ? /[✓✗]/.test(n.value) : n.type === 'TemplateElement' ? /[✓✗]/.test(n.value.cooked) : kids(n).some(marks));
+/** The names of a suite's check functions: the usual ones, each function of its own that prints ✓ or ✗, and each that begins with a call of one. */
+function checksOf(ast) {
+  let out = SAYS.get(ast); if (out) return out;
+  SAYS.set(ast, out = new Set(CHECKS)); if (ast.type !== 'Program') return out;
+  const own = []; (function go(n) { if (n.type === 'FunctionDeclaration' && n.id) own.push([n.id.name, n]); else if (n.type === 'VariableDeclarator' && n.id.type === 'Identifier' && isFn(n.init)) own.push([n.id.name, n.init]); for (const k of kids(n)) go(k); })(ast);
+  for (const [n, f] of own) if (marks(f)) out.add(n);
+  const first = (f) => { const b = f.body.type === 'BlockStatement' ? f.body.body[0] && f.body.body[0].expression : f.body; return b && b.type === 'CallExpression' && b.callee.type === 'Identifier' ? b.callee.name : null; };
+  for (const [n, f] of own) if (out.has(first(f))) out.add(n);
+  return out;
+}
+const isCheck = (st, checks) => [...fillsOf(st).calls].some((n) => checks.has(n));
+/** The names a node fills, itself or through the functions it names (`chain`: the bodies it stands in, inmost first). What a check function
+ *  fills is its own count: a statement that calls one through another function (a planted copy judged red) fills nothing by that. */
 function effectsOf(node, chain, seen = new Set()) {
   const free = freeOf(node), out = new Set([...fillsOf(node).names].filter((x) => x && free.has(x)));
-  for (const name of free) { let f = null; for (const b of chain) { f = fnsOf(b).get(name); if (f) break; } if (!f || seen.has(f) || f === node) continue; seen.add(f); for (const x of effectsOf(f, chain, seen)) out.add(x); }
+  const checks = checksOf(chain.at(-1));
+  for (const name of free) { if (checks.has(name)) continue; let f = null; for (const b of chain) { f = fnsOf(b).get(name); if (f) break; } if (!f || seen.has(f) || f === node) continue; seen.add(f); for (const x of effectsOf(f, chain, seen)) out.add(x); }
   return out;
 }
 
@@ -126,12 +154,12 @@ function effectsOf(node, chain, seen = new Set()) {
 const bodyOf = (n) => (n.type === 'Program' || n.type === 'BlockStatement' || n.type === 'StaticBlock' ? n.body : null);
 /** The chains [Program … statement] of every check that says one of `words`. */
 export function checksSaying(ast, words) {
-  const out = new Map(words.map((w) => [w, null])), up = [];
+  const out = new Map(words.map((w) => [w, null])), up = [], checks = checksOf(ast);
   (function go(n) {
     up.push(n);
     const text = n.type === 'Literal' && typeof n.value === 'string' ? n.value : n.type === 'TemplateElement' ? n.value.cooked : null;
     if (text) for (const w of words) if (!out.get(w) && text.includes(w)) {
-      let k = up.length - 1; while (k > 0 && !(up[k].type === 'CallExpression' && up[k].callee.type === 'Identifier' && CHECKS.has(up[k].callee.name) && up[k].callee.name !== 'section')) k--;
+      let k = up.length - 1; while (k > 0 && !(up[k].type === 'CallExpression' && up[k].callee.type === 'Identifier' && checks.has(up[k].callee.name) && up[k].callee.name !== 'section')) k--;
       if (k > 0) { while (k > 0 && !/Statement$/.test(up[k].type)) k--; if (k > 0) out.set(w, up.slice(0, k + 1)); }
     }
     for (const c of kids(n)) go(c);
@@ -149,23 +177,27 @@ export function cut(src, ast, { chains = [], names = [], told = false } = {}) {
   const open = (n) => { if (!keep.has(n)) { keep.set(n, new Map()); need.set(n, new Set()); bodies.push(n); } };
   open(ast); ask(ast, names);
   const outer = new Map();
-  for (const ch of chains) {
-    let last = ast;
+  for (const all of chains) {
+    // a loop or an if whose body has no braces is ONE statement: the chain ends at it, and it is kept whole
+    const bare = all.findIndex((n, i) => i > 0 && i < all.length - 1 && !bodyOf(all[i + 1]) && (/^(?:For|While)/.test(n.type) || (n.type === 'IfStatement' && all[i + 1].type !== 'IfStatement')));
+    const ch = bare < 0 ? all : all.slice(0, bare + 1); let last = ast;
     for (let i = 1; i < ch.length; i++) {
       const n = ch[i];
       if (bodyOf(n)) { open(n); outer.set(n, last); last = n; }
-      if (i === ch.length - 1) { keep.get(last).set(n, true); for (const b of chainBodies(last, outer)) ask(b, freeOf(n)); }
+      if (i === ch.length - 1) { keep.get(last).set(n, true); for (const b of chainBodies(last, outer)) ask(b, freeOf(n)); const more = tailOf(n, last); if (more) { keep.get(last).set(more, true); for (const b of chainBodies(last, outer)) ask(b, freeOf(more)); } }
       else if (/Statement$/.test(n.type) && !bodyOf(n)) { inner.set(n, true); keep.get(last).set(n, 'inner'); for (const h of headsOf(n)) for (const b of chainBodies(last, outer)) ask(b, freeOf(h)); }
     }
     // a body reached through an expression (a section's callback): the statement that holds it is kept as the block alone
   }
   const until = new Map(bodies.map((b) => [b, Math.max(-1, ...[...keep.get(b).keys()].map((s) => s.end), ...[...outer].filter(([, o]) => o === b).map(([k]) => k.end))]));
   const before = (st, b) => until.get(b) < 0 || st.start < until.get(b);
-  const memo = new Map();
+  const memo = new Map(), checks = checksOf(ast);
   const fills = (n, up, b) => { let e = memo.get(n); if (!e) memo.set(n, e = [...effectsOf(n, up)]); return e.some((x) => up.some((u) => need.get(u).has(x) && ownOf(u).has(x))); };
-  const owns = new Map(), ownOf = (b) => { let o = owns.get(b); if (!o) owns.set(b, o = new Set(bodyOf(b).flatMap(bindsOf))); return o; };
+  const owns = new Map(), ownOf = (b) => { let o = owns.get(b); if (!o) owns.set(b, o = new Set(bodyOf(b).filter((st) => !(st.type === 'ImportDeclaration' && isBuiltin(st.source.value))).flatMap(bindsOf))); return o; };   // a builtin is no table: what is put on it is a fault the suite injects
+  // a `var` of another block of the suite is the suite's own name: that block is opened for it, and what fills it there is kept
+  const hoisted = () => { let grew = false; for (const x of need.get(ast)) if (!ownOf(ast).has(x)) for (const st of ast.body) if (st.type === 'BlockStatement' && st.body.some((d) => d.type === 'VariableDeclaration' && d.kind === 'var' && bindsOf(d).includes(x))) { if (!keep.has(st)) { open(st); outer.set(st, ast); } until.set(st, Infinity); ownOf(ast).add(x); ask(st, [x]); grew = true; } return grew; };
   for (let grew = true; grew;) {
-    grew = false;
+    grew = hoisted();
     for (const b of bodies) {
       const N = need.get(b), K = keep.get(b), up = chainBodies(b, outer);
       for (const st of bodyOf(b)) {
@@ -176,8 +208,13 @@ export function cut(src, ast, { chains = [], names = [], told = false } = {}) {
           if (!K.has(st) && s.id && N.has(s.id.name)) { K.set(st, true); grew = true; for (const u of up) ask(u, freeOf(s)); }
         } else if (s.type === 'ImportDeclaration') {
           if (!K.has(st) && bindsOf(s).some((x) => N.has(x))) { K.set(st, true); grew = true; }
-        } else if (!K.has(st) && before(st, b) && !/^Export|^(?:Return|Throw)Statement$/.test(s.type)) {
-          if (!fillsOf(st).check && fills(st, up, b)) { K.set(st, true); grew = true; for (const u of up) ask(u, freeOf(st)); }
+        } else if ((!K.has(st) || K.get(st) === 'skip') && !/^Export|^(?:Return|Throw)Statement$/.test(s.type)) {
+          const fits = before(st, b) && fills(st, up, b), into = fits && isCheck(st, checks) ? innerOf(st) : null;
+          if (fits && !isCheck(st, checks)) { K.set(st, true); grew = true; for (const u of up) ask(u, freeOf(st)); }
+          // a loop that fills the table and says checks of its own on the way: opened, so its fills are kept and its checks are not
+          else if (into && !keep.has(into)) { open(into); outer.set(into, b); until.set(into, Infinity); grew = true; for (const h of headsOf(st)) for (const u of up) ask(u, freeOf(h)); }
+          // «if (…) continue;» in a kept loop: what the suite skips, the slice skips
+          else if (!K.has(st) && skipsBy(st)) { K.set(st, 'skip'); grew = true; for (const u of up) ask(u, freeOf(st.test)); }
         }
       }
     }
@@ -189,6 +226,7 @@ export function cut(src, ast, { chains = [], names = [], told = false } = {}) {
       const k = K.get(st), sub = subs.filter((x) => x.start >= st.start && x.end <= st.end);
       if (k === 'inner' || (!k && sub.length)) { parts.push(headed(st, sub)); continue; }
       if (!k) continue;
+      if (k === 'skip') { parts.push(`if (${src.slice(st.test.start, st.test.end)}) ${skipsBy(st)};`); continue; }
       const s = declOf(st);
       if (s.type === 'ImportDeclaration') continue;
       if (s.type === 'VariableDeclaration' && k !== true) parts.push(`${s.kind} ${s.declarations.filter((d) => k.has(d)).map((d) => src.slice(d.start, d.end)).join(', ')};`);
@@ -209,6 +247,12 @@ export function cut(src, ast, { chains = [], names = [], told = false } = {}) {
   const imports = [...keep.get(ast).keys()].filter((s) => s.type === 'ImportDeclaration').map((s) => ({ spec: s.source.value, names: s.specifiers.filter((x) => need.get(ast).has(x.local.name)).map((x) => ({ local: x.local.name, from: x.type === 'ImportSpecifier' ? x.imported.name : x.type === 'ImportNamespaceSpecifier' ? '*' : 'default' })) }));
   return { text: emit(ast), imports };
 }
+/** The statement right after a check that says the rest of its list (`sayOver(over)`): a plain call of a function of the suite over names the check reads. */
+const tailOf = (n, body) => { const l = bodyOf(body), t = l[l.indexOf(n) + 1], e = t && t.type === 'ExpressionStatement' && t.expression; return e && e.type === 'CallExpression' && e.callee.type === 'Identifier' && /^say/.test(e.callee.name) && e.arguments.length && e.arguments.every((a) => a.type === 'Identifier' && freeOf(n).has(a.name)) ? t : null; };
+/** The body of a loop, or of an if without an else, that is written with braces. */
+const innerOf = (st) => { const b = /^(?:For|While)/.test(st.type) ? st.body : st.type === 'IfStatement' && !st.alternate ? st.consequent : null; return b && b.type === 'BlockStatement' ? b : null; };
+/** «continue» or «break» when that is how an if without an else ends (its loop is the one it stands in), else null. */
+const skipsBy = (st) => { if (st.type !== 'IfStatement' || st.alternate) return null; const l = st.consequent.type === 'BlockStatement' ? st.consequent.body.at(-1) : st.consequent; return l && !l.label && l.type === 'ContinueStatement' ? 'continue' : l && !l.label && l.type === 'BreakStatement' ? 'break' : null; };
 const chainBodies = (b, outer) => { const out = []; for (let x = b; x; x = outer.get(x)) out.push(x); return out; };
 const headsOf = (n) => (n.type === 'IfStatement' ? [n.test] : /^For(?:Of|In)/.test(n.type) ? [n.right, n.left] : n.type === 'ForStatement' ? [n.init, n.test, n.update].filter(Boolean) : n.type === 'WhileStatement' ? [n.test] : []);
 
@@ -320,13 +364,14 @@ export function readOnlyWorld(root, { env = process.env, view = null } = {}) {
     cwd: () => root, on() { return this; }, once() { return this; }, off() { return this; }, emitWarning() { }, uptime: () => process.uptime(), hrtime: process.hrtime, memoryUsage: process.memoryUsage, nextTick: (...a) => process.nextTick(...a), getuid: () => process.getuid?.(), stdout: { write: (t) => { line(String(t).replace(/\n$/, '')); return true; } }, stderr: { write: () => true },
     exit: () => { throw new Spoken(); }, kill: () => refuse('process.kill') };
   const metaOf = (rel) => { const f = path.join(root, rel); return { url: `file://${f}`, filename: f, dirname: path.dirname(f), resolve: (s) => `file://${path.resolve(path.dirname(f), s)}` }; };
+  const ofCjs = (m) => (m && typeof m === 'object' ? { ...m, default: m } : { default: m });
+  const esm = (rel) => /\.mjs$/.test(rel) || (/\.js$/.test(rel) && /^(?:import|export)\b/m.test(textOf(path.join(root, rel))));   // the page's own modules (src/lib/) are written as modules
   async function importOf(rel, spec, names) {
     if (spec === 'acorn' || spec === 'acorn-walk') return reqAt(root)(spec);
     if (isBuiltin(spec)) return builtin(spec);
     if (!/^\.{1,2}\//.test(spec)) return closed(spec);
     const to = path.posix.normalize(path.posix.join(path.posix.dirname(rel), spec));
-    if (!/\.mjs$/.test(to)) { const m = reqAt(root)(`./${to}`); return m && typeof m === 'object' ? { ...m, default: m } : { default: m }; }
-    return moduleOf(to, names);
+    return esm(to) ? moduleOf(to, names) : ofCjs(reqAt(root)(`./${to}`));
   }
   /** The wanted exports of one script, by the cut of what stands behind them. */
   async function moduleOf(rel, names) {
@@ -343,12 +388,14 @@ export function readOnlyWorld(root, { env = process.env, view = null } = {}) {
       const c = cut(codeOf(rel), ast, { names: want.map((n) => out.get(n)) });
       const got = await runText(rel, `${c.text}\nreturn { ${want.map((n) => `${JSON.stringify(n)}: ${out.get(n)}`).join(', ')} };`, c.imports);
       for (const [n, spec, local] of from) { if (n === '*') Object.assign(got, await importOf(rel, spec, new Set(['*']))); else if (all || names.has(n)) got[n] = (await importOf(rel, spec, new Set([local])))[local]; }
+      const plain = ast.body.find((s) => s.type === 'ExportDefaultDeclaration' && !s.declaration.id);   // `export default { … }`: a value with no name
+      if (plain && (all || names.has('default'))) { const d = cut(codeOf(rel), ast, { names: [...freeOf(plain.declaration)] }); got.default = await runText(rel, `${d.text}\nreturn (${codeOf(rel).slice(plain.declaration.start, plain.declaration.end)});`, d.imports); }
       for (const n of names) if (n !== '*' && !(n in got)) throw new Error(`${rel} exports no ${n}`);
       return got;
     })();
     mods.set(key, p); return p;
   }
-  const dynAt = (rel) => (s) => { const f = String(s).replace(/^file:\/\//, ''); return isBuiltin(f) ? builtin(f) : f.startsWith(root + path.sep) ? moduleOf(path.relative(root, f), new Set(['*'])) : importOf(rel, String(s), new Set(['*'])); };
+  const dynAt = (rel) => (s) => { const f = String(s).replace(/^file:\/\//, ''); return isBuiltin(f) ? builtin(f) : f.startsWith(root + path.sep) ? (esm(path.relative(root, f)) ? moduleOf(path.relative(root, f), new Set(['*'])) : Promise.resolve().then(() => ofCjs(reqAt(root)(f)))) : importOf(rel, String(s), new Set(['*'])); };
   /** A worker given as a text (eval) is that text run here, in the same world: its messages come back as its thread's would. */
   class WorkerView extends EventEmitter {
     constructor(text, o = {}) {
@@ -368,21 +415,21 @@ export function readOnlyWorld(root, { env = process.env, view = null } = {}) {
     for (const im of imports) { const m = await importOf(rel, im.spec, new Set(im.names.map((x) => x.from))); for (const x of im.names) { const v = x.from === '*' ? m : x.from === 'default' ? (m.default ?? m) : m[x.from]; if (v === undefined) throw new Error(`${im.spec} hands no ${x.from} in this world`); args[x.local] = v; } }
     return new AsyncFunction(...Object.keys(args), `'use strict';\n{\n${text}\n}`)(...Object.values(args));
   }
-  /** One suite's checks by their words: the slice of all of them at once; when that one meets a refusal, each on its own. */
-  async function read(rel, asked) {
+  /** One suite's checks by their words: the slice of all of them at once; when that one meets a refusal, each on its own (`once`: not even then). */
+  async function read(rel, asked, { once = false } = {}) {
     const may = new Set(asked.filter((w) => w.startsWith('?')).map((w) => w.slice(1))), words = asked.map((w) => w.replace(/^\?/, ''));   // «?words»: a line said only when something is stale — its silence, in a slice that stood, is its ✓
     let ast; try { ast = astOf(rel); } catch (e) { return words.map((w) => ({ words: w, said: null, why: e.code === 'ENOENT' ? 'no such suite in this tree' : `the suite is not read: ${e.message}` })); }
     const at = checksSaying(ast, words), stand = words.filter((w) => at.get(w)), got = new Map();
     for (const w of words) if (!at.get(w)) got.set(w, { words: w, said: null, why: UNSAID });
     const round = async (list) => {
-      const seen = new Map(); refusals = []; let why = null; processView.argv[1] = path.join(root, rel);
-      say.out = (t) => { const m = /^\s*([✓✗])\s/.exec(t); if (!m) return; for (const w of list) if (t.includes(w)) { const had = seen.get(w); if (!had || (had.said === '✓' && m[1] === '✗')) seen.set(w, { said: m[1], line: t.trim(), more: [] }); else if (m[1] === '✗') had.more.push(t.trim()); } };
+      const seen = new Map(); let tail = null; refusals = []; let why = null; processView.argv[1] = path.join(root, rel);
+      say.out = (t) => { const m = /^\s*([✓✗])\s/.exec(t); if (!m) { if (tail && t.trim()) tail.more.push(`  ${t.trim()}`); return; } tail = null; for (const w of list) if (t.includes(w)) { const had = seen.get(w); if (!had || (had.said === '✓' && m[1] === '✗')) seen.set(w, { said: m[1], line: t.trim(), more: [] }); else if (m[1] === '✗') had.more.push(t.trim()); if (m[1] === '✗') tail = seen.get(w); } };   // what a red check says after its line (its list, its detail) stands under it
       try { const c = cut(codeOf(rel), ast, { chains: list.map((w) => at.get(w)) }); await runText(rel, c.text, c.imports, true); } catch (e) { why = e instanceof Spoken ? (list.every((w) => seen.has(w)) ? null : `it ends the run before its check (${String(e.stack).split('\n').slice(2, 6).map((x) => x.trim()).join(' < ')})`) : `${e.name}: ${e.message}`; } finally { say.out = null; }
       if (refusals.length) why = `it asks for what the read-only world refuses (${refusals[0]})`;
       return list.map((w) => (seen.has(w) && !why ? { words: w, ...seen.get(w) } : { words: w, said: null, why: why || SILENT }));
     };
     let first = stand.length ? await round(stand) : [];
-    if (stand.length > 1 && first.some((x) => !x.said && !may.has(x.words))) { const again = []; for (const w of stand) again.push(...await round([w])); first = again; }
+    if (!once && stand.length > 1 && first.some((x) => !x.said && !may.has(x.words))) { const again = []; for (const w of stand) again.push(...await round([w])); first = again; }
     for (const x of first) got.set(x.words, x);
     return words.map((w) => { const x = got.get(w); return may.has(w) && !x.said && x.why === SILENT ? { words: w, said: '✓', line: '(nothing stale said)' } : x; });
   }
@@ -401,7 +448,7 @@ export function readOnlyWorld(root, { env = process.env, view = null } = {}) {
     try { const c = cut(codeOf(rel), ast, { chains, told: true }); await runText(rel, c.text, c.imports, true); } catch { return null; } finally { say.out = null; tell.out = null; }
     return refusals.length ? null : out.join('\n');
   }
-  /** Let go of the trees and the texts read so far (one suite's reading ends before the next begins). */
-  const forget = () => { asts.clear(); codes.clear(); mods.clear(); cjs.clear(); gits.clear(); handed.clear(); PARSED.clear(); TEXTS.clear(); textChars = 0; };
+  /** Let go of the trees and the texts read so far (one suite's reading ends before the next begins); `but`: a script whose own tree is kept. */
+  const forget = (but) => { const a = asts.get(but), t = a && textOf(path.join(root, but)), c = codes.get(but); asts.clear(); codes.clear(); mods.clear(); cjs.clear(); for (const [k, r] of gits) if (r.stdout && r.stdout.length > 2e6) gits.delete(k); handed.clear(); PARSED.clear(); TEXTS.clear(); textChars = 0; if (a) { PARSED.set(t, a); asts.set(but, a); if (c !== undefined) codes.set(but, c); } };
   return { read, told, forget, moduleOf, textOf, astOf, git: gitAsk, cut: (rel, words) => cut(codeOf(rel), astOf(rel), { chains: words.map((w) => checksSaying(astOf(rel), [w]).get(w)).filter(Boolean) }) };
 }
