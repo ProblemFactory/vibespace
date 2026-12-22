@@ -439,15 +439,22 @@ const out = {};
     "the parent's GET /api/subagents lists exactly its two children (with nickname + agent path) — the parent card's View sub-agents", JSON.stringify(subs));
   ok(((o.subFork && o.subFork.subagents) || []).length === 0, 'a user fork has no sub-agents of its own (its forked_from_id never makes the parent ITS child, nor it a child)');
 
+  // B-437e unit 1 A (主开发 r15093 (2)): ONE FILE OF A CONVERSATION TAKEN BACK in the home both remote rungs walk — Alice goes on in
+  // rollout-<ts>-<that sub-agent's id>_<the file's own id>.jsonl, written two minutes later: still one card, a sub-agent under its parent, at the later time
+  const FILE_ID = fixtureSid('a0ff'), first1 = path.join(day, fs.readdirSync(day).find((n) => n.includes(C1))), back1 = first1.replace(/\.jsonl$/, `_${FILE_ID}.jsonl`), backAt = Math.floor(Date.now() / 1000) + 120;
+  fs.copyFileSync(first1, back1); fs.utimesSync(back1, backAt, backAt);
+  const goesOn = (cards) => { const l = cards.filter((s) => s.sessionId === C1); return l.length === 1 && l[0].agentKind === 'subagent' && l[0].mtime === backAt * 1000 && !cards.some((s) => s.sessionId === FILE_ID); };
+
   // ── the device rung: the daemon snapshot child → synthesize → interpret ──
   const snapRun = spawnSync(process.execPath, [path.join(REPO, 'src/agentd/agentd.js'), '--discovery-snapshot-child'], { env: { ...process.env, HOME: home }, encoding: 'utf8', timeout: 60000, maxBuffer: 64 * 1024 * 1024 });
   let snap = null; try { snap = JSON.parse(snapRun.stdout); } catch { }
   ok(!!snap && verdictOf(Array.isArray(snap.codexRollouts)), 'the daemon snapshot child ran over the scratch home', (snapRun.stderr || '').slice(-300));
   const snapLines = DF.synthesizeDiscoveryLines(snap || {});
-  ok((snapLines.match(/^SC /mg) || []).length === 4 && !snapLines.includes(`SC ${path.join(day, fs.readdirSync(day).find((n) => n.includes(P)))}`),
-    'the snapshot carries an SC fact for every sub-agent rollout and none for a primary', (snapLines.match(/^SC [^\t]*/mg) || []).join(' | '));
+  ok((snapLines.match(/^SC /mg) || []).length === 5 && snapLines.includes(`SC ${back1}\t`) && !snapLines.includes(`SC ${path.join(day, fs.readdirSync(day).find((n) => n.includes(P)))}`),
+    'the snapshot carries an SC fact for every sub-agent rollout, the file one goes on in after a take-back among them, and none for a primary', (snapLines.match(/^SC [^\t]*/mg) || []).join(' | '));
   const dev = DF.interpretDiscoveryLines(snapLines, { hostId: 'hdev', hostName: 'Dev', claimJsonls: () => new Map() });
   ok(judge(dev).length === 0, 'the device rung lists the children as sub-agents under their parent, named by nickname (not the PARENT\'s first message the inherited copy carries)', judge(dev).join('; ') + ' ' + JSON.stringify(dev.map((s) => [s.sessionId.slice(-4), s.agentKind, s.name])));
+  ok(goesOn(dev), 'B-437e: the device rung lists a sub-agent taken back ONCE, by its first id, at its later file\'s time', JSON.stringify(dev.filter((s) => s.sessionId === C1 || s.sessionId === FILE_ID)));
   const devP = dev.find((s) => s.sessionId === P);
   ok(gateOf(devP) && !('agentKind' in devP) && !('parentThreadId' in devP), 'a primary remote card keeps its shape byte-for-byte (no new keys)', JSON.stringify(devP));
 
@@ -466,6 +473,7 @@ const out = {};
   try { sshCards = await hm.discoverSessions('hssh', { ttlMs: 0 }); } catch (e) { ok(false, 'ssh discovery ran', e.message); }
   const codexSsh = sshCards.filter((s) => s.backend === 'codex');
   ok(gateOf(/printf 'SC %s\\t'/.test(ranScript)) && codexSsh.length === 6, 'the composed ssh script ran for real (sh, scratch HOME) and listed every rollout', `${codexSsh.length} codex cards`);
+  ok(goesOn(codexSsh) && ranScript.length > 0, 'B-437e: the ssh rung, walking the same home, says the same of it', JSON.stringify(codexSsh.filter((s) => s.sessionId === C1 || s.sessionId === FILE_ID)));
   // B-437e unit 1 A (主开发 r15055): THE SCRIPT's OWN READING of a file's thread id is the one name rule (discovery-facts), read on every form
   // a name has — its own line, run by sh — a conversation taken back in Codex's own terminal among them (…-<threadId>_<file id>.jsonl)
   {

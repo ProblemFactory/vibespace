@@ -427,7 +427,7 @@ if (fs.existsSync('/proc/self')) {
     const cut7 = (src, from, end) => { const a = src.indexOf(from), b = src.indexOf(end, a); return src.slice(a, b + end.length); };
     const holdersSrc = (src) => cut7(src, 'function walkCodexRolloutFds(', '\n  return true;\n}\n') + cut7(src, 'const HOLDER_HEAD_BYTES = ', '\n  return out;\n}\n');
     const PIreq = (id) => (id === './proc-identity' ? require(REPO + '/src/proc-identity.js') : require(id));
-    const liftHolders = (src) => new Function('fs', 'path', 'require', 'isCliProcess', 'readHeadText', 'classifyCodexThread', 'codexThreadIdOf', 'CODEX_ROLLOUT_RE', holdersSrc(src) + '\nreturn listOpenCodexRolloutHolders;')(fs, path, PIreq, D7.isCliProcess, D7.readHeadText, D7.classifyCodexThread, D7.codexThreadIdOf, D7.CODEX_ROLLOUT_RE);
+    const liftHolders = (src, tidOf = D7.codexThreadIdOf) => new Function('fs', 'path', 'require', 'isCliProcess', 'readHeadText', 'classifyCodexThread', 'codexThreadIdOf', 'CODEX_ROLLOUT_RE', holdersSrc(src) + '\nreturn listOpenCodexRolloutHolders;')(fs, path, PIreq, D7.isCliProcess, D7.readHeadText, D7.classifyCodexThread, tidOf, D7.CODEX_ROLLOUT_RE);
     const unbracketed = liftHolders(dfSrc.replace('      if (!me || me.start !== first.start) return;\n', '      if (!me) return;\n'));
     const flipB = flipper(), Hr = unbracketed({ sessionsDir: sess7, statOf: flipB });
     ok(flipA.seen.get(victim) === 2 && !Hb.some((h) => h.pid === victim) && Hb.some((h) => h.threadId === tid(3)) && Hr.some((h) => h.pid === victim && h.threadId === tid(2)),
@@ -824,6 +824,15 @@ if (fs.existsSync('/proc/self')) {
     ok(D3.real.state === 'own' && D3.real.threadId === tid(41) && D3.real.kind === 'primary' && D3.own.threadId === tid(41) && D3.none.state === 'none' && D3.walkUnread.state === 'unread'
        && D3.noBirth.state === 'unread' && D3.noProc.state === 'no-procfs' && D3.amb.state === 'ambiguous' && !('threadId' in D3.amb) && D3.sibling.threadId !== tid(41),
       `B-7e2d r14696 (D3): the device's answer — its own thread on the REAL walk; a walk not read and a birth not read answer UNREAD, never none; no process file system says so; two primaries: ambiguous, no ids; another conversation's root takes NOT this one's (${JSON.stringify(D3)})`);
+    // B-437e unit 1 A (主开发 r15093 (2)): A CONVERSATION TAKEN BACK in Codex's own terminal goes on in rollout-<ts>-<threadId>_<file id>.jsonl:
+    // its holder reads as that conversation's, running and its own, by the FIRST id; the file's own id is nobody's
+    const back42 = rp(42).replace(/\.jsonl$/, `_${tid(43)}.jsonl`); fs.writeFileSync(back42, JSON.stringify({ type: 'session_meta', payload: meta(42, 'primary') }) + '\n');
+    const fd42 = fs.openSync(back42, 'r'); const root42 = spawn(codex7, ['-e', 'setTimeout(()=>{},600000)'], { stdio: ['ignore', 'ignore', 'ignore', fd42] }); fs.closeSync(fd42); procs7.push(root42);
+    let b42 = ''; for (let i = 0; i < 200 && !(b42 = birth(root42.pid)); i++) await sleep7(25);
+    const H42 = await heldUntil([tid(42)]), birth42 = { pid: root42.pid, start: b42, boot: boot7 }, own42 = D7.ownCodexThread({ birth: birth42, sessionsDir: sess7 }), open42 = D7.listOpenCodexRolloutPaths({ sessionsDir: sess7 }).includes(back42);
+    const relRule = (fp) => (/rollout-.*-([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\.jsonl(?:\.zst)?$/i.exec(String(fp)) || [])[1] || null, own42red = D7.ownCodexThread({ birth: birth42, sessionsDir: sess7, listHolders: liftHolders(dfSrc, relRule) });
+    ok(open42 && H42.filter((h) => h.path === back42).length === 1 && H42.find((h) => h.path === back42).kind === 'primary' && !H42.some((h) => h.threadId === tid(43)) && own42.state === 'own' && own42.threadId === tid(42) && own42red.state === 'none',
+      `B-437e: a conversation taken back — the holder of the file it goes on in reads as running and as that conversation's own thread, by the name's first id, never by the file's own. RED (the release's name rule): nothing is held (${JSON.stringify({ open42, own42, own42red })})`);
     // D4: WHAT CROSSES THE LINK — a state, an id of the rollout name's form, its kind; nothing else
     const A4 = D7.ownThreadAnswerOf;
     const D4 = [A4({ state: 'own', threadId: tid(41), kind: 'primary', path: rp(41), pid: 9 }), A4({ state: 'own', threadId: '../etc/x' }), A4({ state: 'weird' }), A4(null), A4({ state: 'none', threadId: tid(41) })];

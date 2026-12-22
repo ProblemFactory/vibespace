@@ -121,6 +121,25 @@ const DFrel = MBACK.load('src/discovery-facts.js', editAnchor(DFSRC, `(_${U4})?\
 ok(['', '.zst'].every((z) => DF.codexThreadIdOf(backName(z)) === TID && DF.codexTakenBack(backName(z)) === true) && [plainPath, zstPath].every((f) => DF.codexTakenBack(f) === false) && DF.codexThreadIdOf(`/x/rollout-2026-09-05T09-00-00-${TID}_part.jsonl`) === null,
   'the name rule: rollout-<ts>-<threadId>_<file id>.jsonl[.zst] is the FIRST id\'s, a later file of the same conversation; an ordinary name is no such file; a second part that is no id names nobody');
 ok(['', '.zst'].every((z) => DFrel.codexThreadIdOf(backName(z)) === null), 'RED CONTROL (the release\'s rule, in a copy): that file names no conversation');
+// THE KILL CLASS BESIDE IT, FAST (主开发 r15093 (2); its real holders are test-writer-sweep §9's, heavy): the writer sweep before a Resume ends
+// the processes its text names, so what it names is read here on every run — no id, no text; the pattern it ships, letter for letter; and
+// that pattern run by the shipped scan's own awk over a list of names (the list comes from a stand-in `ls`: no process is read or ended)
+{
+  const { fdScanShellFns } = require(path.join(REPO, 'src/writer-sweep.js')), sweepText = require(path.join(REPO, 'src/harnesses/codex.js')).store.writerSweep, shq = (s) => `'${String(s).replace(/'/g, `'\\''`)}'`;
+  const textOf = (id) => { try { return sweepText(id, shq); } catch (e) { return `refused: ${e.message}`; } };
+  const lost = ['', undefined, null, 'a b', '$(x)', 'x;y', `${TID}\n`].map(textOf);
+  ok(lost.every((t) => t.startsWith('refused: ') && t.includes('no conversation id was handed')), 'the writer sweep\'s text for a lost, empty or malformed conversation id is refused, never built', JSON.stringify(lost.map((t) => t.slice(0, 60))));
+  const text = textOf(TID), FD = '"/rollout-[^_/]*-$RID(_[0-9A-Fa-f-]+)?[.]jsonl"', called = [...text.matchAll(/vs_fd_pids ("[^"]*")/g)].map((m) => m[1]);
+  ok(called.length === 1 && called[0] === FD && text.startsWith(`RID='${TID}'\n`), 'the pattern the sweep ships is the one judged below, letter for letter, its one use', JSON.stringify(called));
+  const OTHER = '01234567-89ab-4cde-8f01-23456789abcd', at = '/h/.codex/sessions/2026/09/05/rollout-2026-09-05T09-00-00-';
+  const HELD = [['own', `${at}${TID}.jsonl`], ['own.zst', `${at}${TID}.jsonl.zst`], ['back', `${at}${TID}_${FILE_ID}.jsonl`], ['back.zst', `${at}${TID}_${FILE_ID}.jsonl.zst`],
+    ['second', `${at}${OTHER}_${TID}.jsonl`], ['other', `${at}${OTHER}.jsonl`], ['other-back', `${at}${OTHER}_${FILE_ID}.jsonl`], ['no-id', `${at}${TID}_part.jsonl`], ['notes', `/h/${TID}.jsonl`], ['no-dot', `${at}${TID}xjsonl`]];
+  const list = path.join(home, 'held.txt'); fs.writeFileSync(list, HELD.map(([, f], i) => `/proc/${101 + i}/fd:\ntotal 0\nlr-x------ 1 u u 64 Sep  5 09:00 20 -> ${f}\n`).join('\n'));
+  const namedBy = (pattern) => execFileSync('sh', ['-c', `${fdScanShellFns()}\nls() { cat ${shq(list)}; }\nRID=${shq(TID)}\nvs_fd_pids ${pattern}`], { encoding: 'utf8', timeout: 30000 }).split('\n').filter(Boolean).map((p) => HELD[Number(p) - 101][0]).sort().join(' ');
+  const shipped = namedBy(FD), release = namedBy('"/rollout-.*-$RID.jsonl"'), loose = namedBy('"/rollout-.*$RID.*[.]jsonl"');   // stale-pins: kept — the release's pattern, planted by the red control
+  ok(shipped === 'back back.zst own own.zst', 'run by the scan\'s own awk, it names the holders of this conversation\'s files, the ones it goes on in after a take-back among them, and nobody else\'s: a file whose SECOND id is this one is another conversation\'s', shipped);
+  ok(!release.includes('back') && release.includes('own') && loose.split(' ').includes('second'), 'RED CONTROLS (the same list): the release\'s pattern misses the files it goes on in; one that takes the id anywhere names the other conversation\'s writer', JSON.stringify({ release, loose }));
+}
 const CX = require(path.join(REPO, 'src/adapters/codex.js'));
 
 // ── ①b A REAL-SHAPED ROLLOUT THAT COMPRESSES BETTER THAN 4× (the vanished-thread bug)
