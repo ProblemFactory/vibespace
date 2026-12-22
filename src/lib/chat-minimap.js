@@ -25,7 +25,7 @@ const turnText = (turn) => (turn.note ? t(noteSentence(turn.note)) : turn.previe
 const unknownRunsOf = (ext) => {
   const lines = Array.isArray(ext?.unjudged?.lines) ? [...new Set(ext.unjudged.lines.filter(Number.isFinite))].sort((a, b) => a - b) : [];
   if (!lines.length) return [];
-  const judged = (Array.isArray(ext.fullTurns) ? ext.fullTurns : []).filter((x) => x && Number.isFinite(x.line));   // the fold's turns, in line order (a live turn carries no line)
+  const judged = (Array.isArray(ext.fullTurns) ? ext.fullTurns : []).filter((x) => x && Number.isFinite(x.line)).sort((a, b) => a.line - b.line);   // the fold's turns, in line order (a live turn carries no line until it learns its own: learnLine — it stands at the list's end by then)
   const runs = [];
   let k = 0;
   for (const line of lines) {
@@ -57,7 +57,7 @@ export class ChatMinimap {
     this._container = container;
     this._messageList = messageList;
     this._jumpToIndex = jumpToIndex;
-    this._jumpToTime = jumpToTime; // (ts, line) => void — used in full-extent (time-coordinate) mode
+    this._jumpToTime = jumpToTime; // (ts, line, turn) => void — used in full-extent (time-coordinate) mode; `turn` = the row itself: a live turn's row may have no line, and says its card and its place (knowTurn)
     this._total = 0;
     this._windowStart = 0;
     this._windowEnd = 0;
@@ -245,14 +245,16 @@ export class ChatMinimap {
   // them, so live = the reload's turnMap. Full-extent markers sit by time, never by index — untouched. ──
   /** A card was inserted at index `at`: every turn at or after it is one index later. */
   shiftFrom(at) {
-    if (this._fullExtent || !Number.isInteger(at)) return;
+    if (!Number.isInteger(at)) return;
+    if (this._fullExtent) { for (const t of this._fullExtent.live || []) if (t.startIdx >= at) t.startIdx++; return; }   // the markers sit by time; a live turn's row keeps its card's place (knowTurn)
     let n = 0;
     for (const t of this._turnMap) if (t.startIdx >= at) { t.startIdx++; n++; }
     if (n && !this._minimap.classList.contains('hidden')) this._repositionMarkers();
   }
   /** A card moved from → to: its turn moves with it, the turns between shift by one — the list and the markers in order. */
   moveCard(from, to) {
-    if (this._fullExtent || !Number.isInteger(from) || !Number.isInteger(to) || from === to) return;
+    if (!Number.isInteger(from) || !Number.isInteger(to) || from === to) return;
+    if (this._fullExtent) { for (const t of this._fullExtent.live || []) t.startIdx = movedIndex(t.startIdx, from, to); return; }   // as shiftFrom
     let n = 0;
     for (const t of this._turnMap) { const s = movedIndex(t.startIdx, from, to); if (s !== t.startIdx) { t.startIdx = s; n++; } }
     if (!n) return;
@@ -311,6 +313,36 @@ export class ChatMinimap {
     this._minimap.appendChild(marker);
     this._markerByTurn.set(rec, marker);
     this.updateThumb();
+  }
+
+  /** A LIVE TURN's ROW KNOWS ITS CARD (row B-54e3 unit 5, 主开发 r15242 (b)). The full extent's rows come from the file, each with its
+   *  line; a turn made while the page is open is appended with none, and a press on it asked the hub for «line undefined» — refused, and
+   *  the view was moved to the drawn card nearest in time. Its row keeps its card's id, the card's place in the hub's list (shiftFrom and
+   *  moveCard keep it true, as the strip's) and the card's line where it has one: a press goes by the line, else by the place, never by an
+   *  empty number (chat-view-seek _jumpToFileTime). A row that has a line already (the file's own, a catch-up's turn it holds) is left. */
+  knowTurn(card, place) {
+    const ext = this._fullExtent;
+    if (!ext || !card || !card.id || !Number.isInteger(place)) return;
+    for (let i = ext.fullTurns.length - 1; i >= 0; i--) {
+      const row = ext.fullTurns[i];
+      if (row.ts !== card.ts || row.id || Number.isFinite(row.line)) continue;
+      row.id = card.id; row.startIdx = place;
+      if (Number.isInteger(card.srcLine)) row.line = card.srcLine;
+      (ext.live || (ext.live = [])).push(row);
+      return;
+    }
+  }
+  /** whether the map holds a row for the turn of that instant (chat-view _mapLiveTurn) */
+  holdsTurn(ts) { return (this._fullExtent ? this._fullExtent.fullTurns : this._turnMap).some((row) => row.ts === ts); }
+  /** the hub said a card's file line (its `lines` op, chat-view _onLinesOp): the row of that card learns it */
+  learnLine(id, line) { for (const row of this._fullExtent?.live || []) if (row.id === id) row.line = line; }
+  /** a re-key moved a card's id (chat-view REKEY_PAGE): its row's id moves with it */
+  rekeyTurn(from, to) { for (const row of this._fullExtent?.live || []) if (row.id === from) row.id = to; }
+  /** the file line of the row nearest `ts` (within two seconds) that has one, or null (chat-view-seek _lineByMap) */
+  lineNear(ts) {
+    let best = null;
+    for (const row of this._fullExtent?.fullTurns || []) if (Number.isInteger(row.line) && Math.abs(row.ts - ts) <= 2000 && (!best || Math.abs(row.ts - ts) < Math.abs(best.ts - ts))) best = row;
+    return best ? best.line : null;
   }
 
   /** Sync minimap position/height to match message list within the container */
@@ -437,7 +469,7 @@ export class ChatMinimap {
       if (!fullJumpTimer) {
         fullJumpTimer = setTimeout(() => {
           fullJumpTimer = null;
-          if (pendingTurn && this._jumpToTime) this._jumpToTime(pendingTurn.ts, pendingTurn.line);
+          if (pendingTurn && this._jumpToTime) this._jumpToTime(pendingTurn.ts, pendingTurn.line, pendingTurn);
           pendingTurn = null;
         }, 150);
       }
@@ -450,7 +482,7 @@ export class ChatMinimap {
       dragging = true;
       if (this._fullExtent) {
         const turn = getFullTurnAtY(e);
-        if (turn && this._jumpToTime) this._jumpToTime(turn.ts, turn.line);
+        if (turn && this._jumpToTime) this._jumpToTime(turn.ts, turn.line, turn);
         updateLabel(e, turn);
       } else {
         const idx = getIdxAtY(e);
@@ -543,7 +575,7 @@ export class ChatMinimap {
         row.append(time, text);
         row.onclick = () => {
           pop.remove();
-          if (this._fullExtent) { if (this._jumpToTime) this._jumpToTime(turn.ts, turn.line); }
+          if (this._fullExtent) { if (this._jumpToTime) this._jumpToTime(turn.ts, turn.line, turn); }
           else this._jumpToIndex(turn.startIdx);
         };
         list.appendChild(row);

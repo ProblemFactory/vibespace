@@ -622,7 +622,6 @@ export function installChatSeek(ChatView) {
           for (const msg of slabCardsToReplace(msgs, drawn)) {
             const old = drawnEls.get(String(msg.id)), el = old && old.isConnected ? this._renderGapMsg(msg) : null;
             if (!el) continue;
-            el.dataset.gapId = msg.id; el._gapMark = cardMark(msg); el._gapUuid = msg.uuid || null;
             const opens = [...old.querySelectorAll('details')].map((d) => d.open);
             [...el.querySelectorAll('details')].forEach((d, i) => { if (opens[i]) d.open = true; });
             old.replaceWith(el); replacedIds.add(String(msg.id));
@@ -643,8 +642,6 @@ export function installChatSeek(ChatView) {
           if (msg && msg.id != null && replacedIds.has(String(msg.id))) continue;   // replaced in place above: one card
           const el = this._renderGapMsg(msg);
           if (!el) continue;
-          if (msg && msg.id) { el.dataset.gapId = msg.id; el._gapMark = cardMark(msg); }   // E4: the mark of the copy it was drawn with (the replace rule)
-          if (msg) el._gapUuid = msg.uuid || null;   // E7 step two (主开发 r9479): its record's id — a road that moved files goes on from it (_atRoadTopId)
           this._messageList.insertBefore(el, insRef);
           inserted.push(el);
           if (!firstInserted) firstInserted = el;
@@ -917,6 +914,12 @@ export function installChatSeek(ChatView) {
     if (!el) return null;
     el.classList.add('chat-gap-msg');
     if (msg.id != null) el.dataset.cardId = String(msg.id);   // E5: a search hit's landing compares it (never the window's data-msg-id: its trims count those)
+    // ROW B-54e3 unit 5 (主开发 r15242 (c)): EVERY CARD DRAWN BY A FILE LINE CARRIES THE ID BY WHICH AN EDIT FINDS IT (_editGapCard) — set here, on
+    // every road that draws one: the older page alone set it, so an Allow given in another window, or the call's outcome, never changed the
+    // card a jump (or a newer page below it) had brought. With it the mark of the copy drawn (E4: the replace rule) and its record's id
+    // (E7 step two, 主开发 r9479: a road that moved files goes on from it, _atRoadTopId)
+    if (msg.id) { el.dataset.gapId = msg.id; el._gapMark = cardMark(msg); }
+    el._gapUuid = msg.uuid || null;
     if (Number.isFinite(msg.srcLine)) el.dataset.line = msg.srcLine;
     if (msg.ts) el.dataset.ts = msg.ts;
     this._applyElementMarks(el, msg);
@@ -968,15 +971,67 @@ export function installChatSeek(ChatView) {
     return m?.ts || 0;
   },
 
-    async _jumpToFileTime(ts, line) {
+    /** r15242 (b): a press that scrolled inside the live window — the view follows the newest message only when it landed there (as the run
+     *  bar's landing): it stayed «following», and the agent's next message took the reader off the turn they had pressed */
+    _landedFollow() {
+      const list = this._messageList;
+      this._setPinned?.(!!this._atLiveTail?.(list.scrollTop, list.scrollHeight, list.clientHeight), 'jumpTime');
+    },
+
+    /** r15242 (b): THE LINE OF A TURN WHOSE ROW HAS NONE, and whose place holds it no longer (the hub read the conversation again since): the
+     *  map asked again — its rows are the file's, each with its line — and the row of that time. None: said, null; an ask that failed
+     *  leaves the map that stands (its lines are lines of the same file) */
+    async _lineByMap(ts) {
+      const file = this._gapMapFile;
+      this._trace?.('jumpTime', { path: 'map' });
+      this._gapMinimapActive = false; this._gapMapFile = null;
+      await this._initGapMinimap({ press: true, mapOnly: true });
+      if (!this._gapMinimapActive && this._gapMinimapLoading && this._gapMinimapWait) await this._gapMinimapWait;   // r10339 (5): a probe in flight is waited for
+      if (this._disposed) return null;
+      const drawn = this._gapMinimapActive === true, line = drawn ? this._chatMinimap.lineNear(ts) : null;
+      if (!drawn) { this._gapMinimapActive = true; this._gapMapFile = file; }
+      if (line == null) this._showHistoryStatus(drawn ? t('Couldn\'t jump there: this conversation\'s saved history moved — the minimap is drawn again') : t('Couldn\'t jump there — the conversation history could not be read'), { kind: 'error', autoHideMs: 8000 });
+      return line;
+    },
+
+    async _jumpToFileTime(ts, line, turn = null) {
     this._noteUserNav('jumpToFileTime');   // minimap time landing: a reader act, not a re-measure
+    // ROW B-54e3 unit 5 (主开发 r15242 (b)): A TURN MADE WHILE THE PAGE IS OPEN HAS NO LINE ON THE MAP until the hub says one (a typed message:
+    // only while history.rangeCards is on). Its row (`turn`) names its card and the card's place in the hub's list (chat-minimap knowTurn): the
+    // card itself where it is drawn, else its page by that place — the card looked for BY ITS ID before anything is cleared — else the map
+    // asked again. Never an ask with an empty number. `press`: of these presses the newest is the one that lands
+    const press = (this._timePress = (this._timePress || 0) + 1);
+    const own = turn && turn.id ? this._searchCardEl?.(turn.id) || null : null;
+    if (own && this.revealRecord?.(own) !== false) {
+      this._trace?.('jumpTime', { line, path: 'own' });
+      this._scrollElStable(own); this._landedFollow?.(); this._reportVisibleTsRange();
+      return own;
+    }
+    if (!Number.isInteger(line) && turn && turn.id && Number.isInteger(turn.startIdx)) {
+      this._trace?.('jumpTime', { idx: turn.startIdx, path: 'place' });
+      const went = await this.jumpToIndex(turn.startIdx, { id: turn.id, stale: () => press !== this._timePress });
+      if (went !== null) return went ? this._searchCardEl?.(turn.id) || null : null;   // landed; or failed and said, or a newer press came
+    }
     // Already rendered in the live view? Just scroll (tight tolerance — beyond
     // ±2s the actual turn isn't rendered and we teleport instead).
-    if (!this._teleported && this._scrollToNearestTs(ts, 2000)) { this._trace?.('jumpTime', { line, path: 'near' }); return null; }
+    if (!this._teleported && this._scrollToNearestTs(ts, 2000)) { this._trace?.('jumpTime', { line, path: 'near' }); this._landedFollow?.(); return null; }
+    if (!Number.isInteger(line)) {
+      line = await this._lineByMap(ts);
+      if (this._disposed || press !== this._timePress || line == null) return null;
+    }
     let el = this._gapElForLine(line);
     this._trace?.('jumpTime', { line, path: el ? 'loaded' : 'teleport' });
-    if (!el) { el = await this._seekTeleport(line); if (this._lastTeleportRefused) return null; }   // r9822 (c): a jump refused on a moved file lands nowhere
-    const target = this._nearestElByTs(ts) || el;
+    if (!el) {
+      el = await this._seekTeleport(line);
+      if (this._lastTeleportRefused) return null;   // r9822 (c): a jump refused on a moved file lands nowhere
+      // r15242 (a): A JUMP THAT FAILED LEAVES THE PANE AS IT WAS — it scrolled to the drawn card nearest in time, a place nobody asked for.
+      // Only a view that shows the whole conversation lands by time (r10462 (3)): that card is the turn's
+      if (!el && !this._atShowsWhole?.()) {
+        if (this._jumpMiss === 'empty') this._showHistoryStatus(t('Couldn\'t load that part of the conversation'), { kind: 'error', autoHideMs: 8000 });   // a read that failed said its own row, with its Retry
+        return null;
+      }
+    }
+    const target = el && Number(el.dataset.line) === line ? el : this._nearestElByTs(ts) || el;   // the line's own card, else the nearest in time (a record that draws none)
     if (target) {
       this._scrollElStable(target);
       this._reportVisibleTsRange();
@@ -1036,6 +1091,7 @@ export function installChatSeek(ChatView) {
     this._teleFileNext = null;
     const base = this._gapQueryBase();
     if (!base) return null;
+    if (!(line >= 0)) { this._jumpMiss = 'place'; this._trace?.('teleport:fail', { line, why: 'no-line' }); return null; }   // r15242 (b): never an ask with an empty number (the hub refuses it)
     // Small slab (~600 lines) centered on the target: fewer messages render far
     // faster and — critically — settle their real heights almost instantly, so
     // the scroll lands in one shot. Scrolling up seek-loads more on demand.
@@ -1122,6 +1178,17 @@ export function installChatSeek(ChatView) {
       }
       this._lastTeleportRefused = false; return null;
     }
+    // ROW B-54e3 unit 5 (主开发 r15242 (a)): A JUMP LOOKS FOR ITS TARGET BEFORE IT EMPTIES THE PANE. The answer's cards are drawn first, off
+    // the page; an answer that does not reach the asked line (within the 50 lines _gapElForLine takes for records that draw no card), one
+    // that draws no card at all, or a card that cannot be drawn leaves the pane as it was, and its caller says it — each of these emptied
+    // the view and landed on the slab's first card, or on nothing
+    const els = [];
+    let why = (Number.isFinite(data.fromLine) && data.fromLine > line + 50) || (Number.isFinite(data.toLine) && data.toLine <= line - 50) ? 'not-reached' : null;
+    if (!why) {
+      try { for (const msg of msgs) { const el = this._renderGapMsg(msg); if (el) els.push(el); } if (!els.length) why = 'no-card'; }
+      catch (e) { why = 'draw'; console.error('[chat] a card of the page a jump read could not be drawn', e); }
+    }
+    if (why) { this._jumpMiss = 'empty'; this._trace?.('teleport:fail', { line, why, from: data.fromLine, to: data.toLine }); this._lastTeleportRefused = false; return null; }
     this._gapJumps = (this._gapJumps || 0) + 1;   // r9479 (5): the view is replaced — an await that crossed it schedules nothing
     this._gapTeleLands = (this._gapTeleLands || 0) + 1;   // 主开发 r10339 LAW (1): a jump's own door never counts it (a newer jump of the door still lands)
     if (this._historyFinal || this._historyFinalRow) this._hideHistoryStatus?.();   // 主开发 r10016 R4: a jump that LANDS ends a final row (the kb's word)
@@ -1152,13 +1219,8 @@ export function installChatSeek(ChatView) {
     marker._gapLoading = false;
     marker._gapRetryAt = 0;
     marker._gapFile = null; marker._gapMoved = false; marker._gapReanchor = null;   // r10016: the jumped view's road is new — no mark of the live road's rides it
-    let firstInserted = null;
-    for (const msg of msgs) {
-      const el = this._renderGapMsg(msg);
-      if (!el) continue;
-      this._messageList.appendChild(el);      // sentinel stays first, slab follows
-      if (!firstInserted) firstInserted = el;
-    }
+    const firstInserted = els[0];
+    for (const el of els) this._messageList.appendChild(el);   // drawn above (r15242 (a)); the sentinel stays first, the slab follows
     marker._gapAnchor = firstInserted;         // older slabs insert above this
     this._setPinned(false, 'teleport');        // a chosen destination (search / minimap time) — ↓ is "return to latest"
     this._scrollBtn.classList.remove('hidden'); // "return to latest" affordance
@@ -1206,7 +1268,11 @@ export function installChatSeek(ChatView) {
     }
     let el = byId() || (match.held === true ? null : this._gapElForLine(line));          // fast path: already in the loaded slab (a HELD card: by id only — unit C, r11663 (a))
     this._trace?.('jumpMatch', { line, path: el ? 'loaded' : 'teleport' });
+    const asked = !el;
     if (!el) { this._teleFileNext = match.file || null; this._teleHeldNext = match.held === true ? { since: match.since } : null; await this._seekTeleport(line); if (this._lastTeleportRefused) return null; await settle(); }   // 主开发 r10742 (1): a hit's line belongs to the file the bar searched — its jump carries that mark (a moved file: the road's own «moved» row)   // E4's jump read: `startLine` 300 above the hit's line, whole=1; 主开发 r10016 R1: a search jump refused (a moved file) or crossed lands nowhere — never on a neighbour by time
+    // r15242 (a): a jump that drew nothing (its cause in _jumpMiss) leaves the pane as it was — a hit that names no card is never landed on
+    // the drawn card nearest in time, unless the view shows the whole conversation
+    if (asked && this._jumpMiss && !match.id && !this._atShowsWhole?.()) return null;
     // unit C (r11663 (b)): a held card is found BY ID or not at all — its caller takes the index road (never a neighbour by time or line)
     if (match.held === true) { const own = byId(); if (own) { this._scrollElStable(own); this._reportVisibleTsRange(); } return own; }
     const target = byId() || (match.id ? null : this._nearestElByTs(match.ts)) || this._gapElForLine(line);

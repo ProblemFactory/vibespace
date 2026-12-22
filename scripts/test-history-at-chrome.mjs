@@ -676,8 +676,9 @@ try {
     { before: T.before, after: T.after, teleAsk: T.teleAsk, mapAsk: T.mapAsk, hubMark: T.hubMark });
   if (T.X && T.X.S0) await shotOf(P, 'history-at-jump-refused.en.png', T.X.S0);
   await closeOpened();
-  const TR = await mapJump('mv', 'Object.defineProperty(v, \'_lastTeleportRefused\', { get: () => false, set: () => { }, configurable: true })');
-  check(`TR — RED CONTROL (the check after the teleport's await planted away): the hub refused the jump (${TR.after && TR.after.moved} file-moved) and the jump LANDED anyway (${TR.landed ? 'on the nearest card by time' : 'nowhere'}; the reader's place ${TR.before && TR.after && Math.abs(TR.after.st - TR.before.st) > 2 ? 'moved' : 'unchanged'})`,
+  // (主开发 r15242 (a): a jump that drew nothing lands by time only in a view that shows the whole conversation — planted too, the release had neither)
+  const TR = await mapJump('mv', 'Object.defineProperty(v, \'_lastTeleportRefused\', { get: () => false, set: () => { }, configurable: true }); v._atShowsWhole = () => true');
+  check(`TR — RED CONTROL (the checks after the teleport's await planted away): the hub refused the jump (${TR.after && TR.after.moved} file-moved) and the jump LANDED anyway (${TR.landed ? 'on the nearest card by time' : 'nowhere'}; the reader's place ${TR.before && TR.after && Math.abs(TR.after.st - TR.before.st) > 2 ? 'moved' : 'unchanged'})`,
     !!TR.after && TR.after.moved >= 1 && TR.landed === true, { before: TR.before, after: TR.after });
   // r9822 (d) (e): THE JUMPED VIEW's NEWER PAGE ON A MOVED FILE — a real jump (the map's own, to line 5: the slab 0–599, its mark the hub's),
   // then PLANTED: the jumped view's mark another file's; real wheels down at the slab's bottom ask the newer page, the hub refuses it: the

@@ -393,7 +393,7 @@ const REKEY_PAGE = [
   }],
   ['_tailHold', 'moved', 'the live ops a tail fetch held replay IN ORDER, the `lines` op among them; a create replayed onto a slab that already holds its card under the new key would leave two cards for one: the re-key that meets both re-reads the view (_reorderStale), a read-only view drops the old card in place (S3) — never two ids for one card'],
   ['_resetQueue', 'stable', 'the ops held while a rebuild runs drain by their seq (a create the slab holds is skipped), the `lines` op among them in order'],
-  ['_chatMinimap', 'stable', 'the minimap\'s marks are by index, time and line (its turn map, its markers): no card id'],
+  ['_chatMinimap', 'moved', 'the minimap\'s marks are by index, time and line; a live turn\'s row keeps its card\'s id (knowTurn): that id moves', (v, from, to) => { v._chatMinimap?.rekeyTurn?.(from, to); }],
   ['_needsCards', 'stable', 'the For-you cards: by their ITEM\'s id; the record an agent filed one at is a tool call\'s; its open ids are read again at every pass'],
   ['_traceRing', 'stable', 'the trace\'s text (diagnostics): never read back as an id'],
   ['_gapAnchor', 'cannot', 'the seek\'s anchor: an element and a record\'s uuid, never a card id'],
@@ -791,7 +791,7 @@ class ChatView {
     // desktop resume was yanked back to the live tail 2.2s later).
     this._chatMinimap = new ChatMinimap(container, this._messageList,
       (idx) => { this._noteUserNav('minimap'); return this.jumpToIndex(idx); },
-      (ts, line) => { this._noteUserNav('minimap-time'); return this._jumpToFileTime(ts, line); });
+      (ts, line, turn) => { this._noteUserNav('minimap-time'); return this._jumpToFileTime(ts, line, turn); });
     // Sync minimap bounds on resize
     // Minimap ResizeObserver is handled by ChatMinimap internally
 
@@ -5338,11 +5338,24 @@ class ChatView {
   // called with the target element in place of the default landing (its own element, a card inside it, landed whole);
   // `stale` (r2 — a stale landing never moves the reader): asked once the page is read — true ⇒ nothing is replaced.
   // → whether the window was replaced (r4: a failed page moved nothing, and its caller must know — a landing went on to
-  // the tail road after «Couldn't load that part»)
-  async jumpToIndex(targetIdx, { land = null, stale = null } = {}) {
+  // the tail road after «Couldn't load that part»). `id` (主开发 r15242 (b)): the card wanted at that index — the page is searched for it, and
+  // when the page does not hold it nothing is replaced or said: null, its caller has another road (chat-view-seek _jumpToFileTime)
+  async jumpToIndex(targetIdx, { land = null, stale = null, id = null } = {}) {
     this._noteUserNav('jumpToIndex');   // a chosen destination — the resume re-tail must never overrule it
     this._trace('jumpToIndex', { idx: targetIdx });
     this._traceExpect('jumpToIndex');
+    // ROW B-54e3 unit 5 (主开发 r15242 (a)): A JUMP LOOKS FOR ITS TARGET BEFORE IT EMPTIES THE PANE. An answer that does not hold the asked
+    // card — none at all (a list the hub now holds shorter, a conversation whose id is not known), or an index that is no number — cleared
+    // the view and drew what it held, often nothing. It moves nothing, the count the pane was drawn under stays, and it is said
+    const total0 = this._total;
+    const miss = (n) => {
+      this._trace('jumpToIndex:miss', { idx: targetIdx, n });
+      if (this._total < this._windowEnd) this._total = total0;
+      if (id != null) return null;
+      this._showHistoryStatus(t('Couldn\'t load that part of the conversation'), { kind: 'error', autoHideMs: 8000 });
+      return false;
+    };
+    if (!(targetIdx >= 0)) return miss(0);
     const windowSize = 50;
     const start = Math.max(0, targetIdx - 20);
     const end = Math.min(this._total, start + windowSize);
@@ -5362,6 +5375,8 @@ class ChatView {
     } finally { endLoad(); }
     if (stale && stale()) { this._trace('jumpToIndex:stale', { idx: targetIdx }); return false; } // a newer press / the reader's own move came first
     if (movesAsked !== this._residentGen) { this._trace('jumpToIndex:moved', { idx: targetIdx }); return false; }   // r12651 b2: the view's resident moved since this ask (an answer of the old read never replaces the slab of the new)
+    const at = id != null ? msgs.findIndex((m) => m && m.id === id) : targetIdx - start;   // r15242 (a): the target, looked for before anything is cleared
+    if (!(at >= 0 && at < msgs.length)) return miss(msgs.length);
 
     // Clear and rebuild DOM
     this._messageList.querySelectorAll('.chat-msg, .chat-msg-system').forEach(el => el.remove());
@@ -5379,18 +5394,19 @@ class ChatView {
     this._loadingHistory = false;
 
     // Scroll to the target message (gap-loaded elements are outside the
-    // window index space — exclude them so relIdx maps to the right element)
+    // window index space — exclude them so the count maps to the right element)
     // Fold runs NOW, before the landing measurement — the 180ms-debounced
     // observer pass otherwise collapses a tool-heavy window right AFTER the
     // scroll landed, moving the target out from under the viewport (incident
     // trace: land at 145px → yanked to 0 → spurious extendBottom on the
     // collapsed heights → user reads ~20 messages before the one they chose).
     this._updateRuns();
-    const relIdx = targetIdx - start;
+    // r15242 (a): the asked card's OWN element — a record of this page that draws no card shifts every element after it by one; the
+    // count among the drawn stays for a target that draws none itself
     const allMsgs = this._messageList.querySelectorAll('.chat-msg:not(.chat-gap-msg)');
-    if (land) land(relIdx >= 0 && relIdx < allMsgs.length ? allMsgs[relIdx] : null);
-    else if (relIdx >= 0 && relIdx < allMsgs.length) {
-      const targetEl = allMsgs[relIdx];
+    const targetEl = this._elements.get(msgs[at].id) || allMsgs[at] || null;
+    if (land) land(targetEl);
+    else if (targetEl) {
       for (const d of targetEl.querySelectorAll('details:not([open])')) d.open = true;
       targetEl.style.contentVisibility = 'visible';
       // The INDEX-mode landing was a single-rAF scrollIntoView while the
@@ -5476,6 +5492,13 @@ class ChatView {
     if (call !== this._tailCall) { this._trace('tailStale', { call, newest: this._tailCall }); return; } // verify r1: superseded
     if (stale()) { this._trace('jumpToBottom:stale', { start }); this._releaseTailHold(hold); return false; } // a newer press / the reader's own move came first: the window stays
     if (movesAsked !== this._residentGen) { this._trace('jumpToBottom:moved', { start }); this._releaseTailHold(hold); return false; }   // r12651 b2: the view's resident moved since this ask
+    // r15242 (a): the tail looked for before the pane is emptied — an answer with no message never replaces a pane that was drawn from some
+    if (!msgs.length && known > 0) {
+      this._trace('jumpToBottom:miss', { known });
+      this._showHistoryStatus(t('Couldn\'t load the latest messages'), { kind: 'error', autoHideMs: 8000 });
+      this._releaseTailHold(hold);
+      return false;
+    }
 
     this._messageList.querySelectorAll('.chat-msg, .chat-msg-system').forEach(el => el.remove());
     this._resetGapAfterJump();
@@ -5677,11 +5700,26 @@ class ChatView {
     this._statusBar.setModel(String(m).replace(/\[.*$/, ''));
   }
 
+  /** A LIVE TURN TAKES ITS PLACE ON THE MAP, ONCE (主开发 r15242 (b)). One that came while the reader stood in history (counted, not drawn), or
+   *  whose card a slab read after it already holds (a message sent from up there: its create is held while the tail is read), had no mark
+   *  until the map was read again: nothing to press. `at` = its card's place in the hub's list; none = where this window holds it */
+  _mapLiveTurn(msg, at = -1) {
+    if (msg.role === 'user' && !msg.imageAttachment) {
+      const map = this._chatMinimap;
+      if (this._loadingHistory || !map?.holdsTurn || map.holdsTurn(msg.ts)) return;
+      const i = this._messages.findIndex((m) => m.id === msg.id), place = at >= 0 ? at : i < 0 ? -1 : this._windowStart + i;
+      if (place < 0) return;
+      const turn = { turnIndex: msg.turnIndex, startIdx: place, ts: msg.ts, role: 'user', ...turnPreviewOf(msg) };
+      map.insertTurn(turn, this._total);
+      if (this._gapMinimapActive) { map.appendFullTurn(turn); map.knowTurn(msg, place); }
+    }
+  }
+
   // Create a new normalized message → render and append to DOM — or, THE DELIVERY ORDER (lane midturn-order), insert it
   // ABOVE the person's messages the agent has not read yet: `place` = the live op's {before, at} (the server's
   // src/message-window.js says where; a slab is already in order and passes none)
   _onCreateMessage(msg, place = null) {
-    if (this._renderedMsgIds.has(msg.id)) return;
+    if (this._renderedMsgIds.has(msg.id)) { this._mapLiveTurn?.(msg); return; }
     if (place && place.late) { this._onLateCard(msg, place); return; }   // a card of the past: at its own place, never a new message
     if (this._readOnly) this._queueEnded?.(msg);   // B-f3d9 U2b (r10243 (1)): a stopped session's rebuild — a bubble still «Queued» was never delivered
     // (the model chip reads no record it draws — not a `/model` echo, not an init: its facts are the SERVER's, the attach status and
@@ -5745,6 +5783,7 @@ class ChatView {
     if (!insideWindow && !this._loadingHistory && (this._teleported || (!this._pinned && this._windowEnd < this._total))) {
       if (insertAt >= 0 && !this._teleported) this._chatMinimap?.shiftFrom?.(insertAt);
       this._total++;
+      this._mapLiveTurn?.(msg, insertAt >= 0 ? insertAt : this._total - 1);
       this._newMsgCount++;
       this._scrollBtn.innerHTML = `\u2193 <span class="chat-scroll-badge">${this._newMsgCount}</span>`;
       this._scrollBtn.classList.remove('hidden');
@@ -5830,7 +5869,7 @@ class ChatView {
         // Huge-session (time-coordinate) minimap: extend the timeline too —
         // addTurn is a no-op in full-extent mode, and without this the map
         // froze at init time while the live session kept growing
-        if (this._gapMinimapActive) this._chatMinimap.appendFullTurn(turn);
+        if (this._gapMinimapActive) { this._chatMinimap.appendFullTurn(turn); this._chatMinimap.knowTurn?.(msg, turn.startIdx); }   // 主开发 r15242 (b): its row knows its card and place
       }
       this._chatMinimap.setViewport(this._windowStart, this._windowEnd, this._total);
     }
@@ -5880,6 +5919,7 @@ class ChatView {
       if (msg) msg.srcLine = line;
       const el = this._elements.get(id);
       if (el && el.dataset) el.dataset.line = String(line);
+      this._chatMinimap?.learnLine?.(id, line);   // 主开发 r15242 (b): a live turn's row on the map learns it too
     }
   }
   /** the re-key of one card (主开发 r10970 B1): the page walks ITS census, REKEY_PAGE — every 'moved' row, and every Map and Set the list
@@ -8475,6 +8515,7 @@ class ChatView {
         // append's own appendFullTurn never runs for them (the catch-up renders under _loadingHistory); only past knownTotal
         // (a trimmed window's tail is re-fetched too — its turns are on the map already), once by instant
         if (this._gapMinimapActive && missedStart + i >= knownTotal && m.role === 'user' && !m.imageAttachment) this._chatMinimap.appendFullTurn({ turnIndex: m.turnIndex, ts: m.ts, role: 'user', ...turnPreviewOf(m) }, { once: true });
+        if (this._gapMinimapActive) this._chatMinimap.knowTurn?.(m, missedStart + i);   // 主开发 r15242 (b): as the live append's (a card with no row of its own: nothing)
       }
       if (this._search?.hasHighlight) this._search.applyHighlightLayer();
       if (this._pinned) this._scrollToBottom();

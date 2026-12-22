@@ -340,7 +340,7 @@ ok('every off-list navigation surface stamps: minimap (index + time), search rev
   && gateOf(/onNav: \(via = 'search-reveal'\) => this\._noteUserNav\(via\)/.test(cv)) // (r7: the search's press names itself — 'search')
   && gateOf(/this\._noteTailPress\('send'\);\n\s+this\._setPinned\(true, 'send'\);/.test(cv))
   && gateOf(/_landOnHeader\(run\) \{[\s\S]{0,2000}if \(atBottom\) \{ this\._noteTailPress\('runBar'\); this\._resumeSettleUntil = 0; \} else this\._noteUserNav\('runBar'\);\n\s+this\._setPinned\(atBottom, 'runLand'\);/.test(cv)) // (r9: judged where it lands; r10: a keeps-door outside the list ends the settle WINDOW)
-  && gateOf(/async jumpToIndex\(targetIdx(?:, \{ land = null(?:, stale = null)? \} = \{\})?\) \{\s*this\._noteUserNav\('jumpToIndex'\);/.test(cv)) // (lane needs-card-tail: its optional `land` — the needs cards' landing — and r2's `stale` never move the stamp off the first line)
+  && gateOf(/async jumpToIndex\(targetIdx(?:, \{ land = null(?:, stale = null)?(?:, id = null)? \} = \{\})?\) \{\s*this\._noteUserNav\('jumpToIndex'\);/.test(cv)) // (lane needs-card-tail: its optional `land` — the needs cards' landing — and r2's `stale` never move the stamp off the first line)
   && verdictOf(/async jumpToBottom\(\{ user = true(?:, land = null, stale = null(?:, send = false)?)? \} = \{\}\) \{\s*if \(user\) this\._noteUserNav\('jumpToBottom'\);/.test(cv))); // (lane needs-card-tail r3: the landing's `land` / `stale` never move the stamp off the first line; r5: nor the send's `send`)
 // r10 (the r9 acceptance, minor): the run bar's chain cancel runs BEFORE the landing's programmatic mute — a running chain's
 // cancel resets _programmaticScroll, so a cancel deleted or moved after the mute leaves the landing's own scrollTop write to
@@ -367,7 +367,7 @@ ok('every off-list navigation surface stamps: minimap (index + time), search rev
     gateOf(/this\._onNav = onNav \|\| null;/.test(sch)) && verdictOf(/this\._lastRevealAt = Date\.now\(\);\s*this\._onNav\?\.\(\);/.test(sch)));
   ok('…and on its PRESS, as the search\'s jump starts — both roads, before any await (lane needs-card-tail r7: a full-file hit with no rendered range stamped nothing)',
     verdictOf(/async _jumpToSearchResult\(idx\) \{\n\s+const results = this\._serverSearchResults;\n\s+if \(!results \|\| idx < 0 \|\| idx >= results\.length\) return;\n(?:\s+\/\/[^\n]*\n)*\s+this\._onNav\?\.\('search'\);/.test(sch)));
-  ok('…and the minimap time landing stamps in the seek module too', verdictOf(/_jumpToFileTime\(ts, line\) \{\s*this\._noteUserNav\('jumpToFileTime'\);/.test(sk)));
+  ok('…and the minimap time landing stamps in the seek module too', verdictOf(/_jumpToFileTime\(ts, line, turn = null\) \{\s*this\._noteUserNav\('jumpToFileTime'\);/.test(sk)));
   ok('…and so does the Retry on «Couldn\'t jump there», as it starts (lane needs-card-tail r8: it called _seekTeleport bare — no stamp at all)',
     verdictOf(/retry: \(\) => \{ this\._noteUserNav\('teleportRetry'\); return this\._seekTeleport\(line\); \}/.test(sk)));
 }
@@ -559,7 +559,7 @@ if (typeof globalThis.requestAnimationFrame !== 'function') globalThis.requestAn
       'chat-view.js': { jumpToPendingAsk: [2, 'the waiting chip; the stream label\'s «waiting»'], land: [1, 'landOnItem — every For-you door'],
         jumpToIndex: [4, 'the minimap; the search\'s paged-in hit; its Retry; jumpToPendingAsk\'s paged-in ask'], _jumpToFileTime: [1, 'the minimap (a time)'],
         jumpToBottom: [5, '↓ on a slab; ↓ paged out; a send paged out; the resume re-tail (nobody\'s press: user false); its Retry'], jumpToFileMatch: [1, 'the search\'s full-file road'], _landOnHeader: [2, 'the run bar: its click, its top'] },
-      'chat-view-seek.js': { _seekTeleport: [3, 'jumpToFileMatch\'s road; the «Couldn\'t jump there» Retry; _jumpToFileTime\'s road'] },
+      'chat-view-seek.js': { _seekTeleport: [3, 'jumpToFileMatch\'s road; the «Couldn\'t jump there» Retry; _jumpToFileTime\'s road'], jumpToIndex: [1, '_jumpToFileTime\'s road for a turn whose row has no line yet (主开发 r15242 (b)): inside the minimap\'s door'] },
       'chat-search.js': { _jumpToSearchResult: [3, 'its landing (E5: the first page\'s newest hit, or the seek\'s wanted hit on whichever page it comes); ↑ / ↓ between hits; a stale press\'s jump back makes the newest landing again (主开发 r9914 (ii), a road inside the search\'s door)'], _jumpToFileMatch: [2, 'its road by line (E5: a hit past the window the hub holds); a held hit\'s at road by its own line (E7 step four unit C, 主开发 r11663)'], _jumpToIndex: [1, 'its paged-in road'] },
       'chat-minimap.js': { _jumpToIndex: [3, 'its click / drag — the minimap\'s index wiring'], _jumpToTime: [3, 'its click / drag — the minimap\'s time wiring'] },
       'chat-needs-card.js': { openCard: [1, 'a card\'s click / keys'], land: [2, 'the attention dock\'s landings — its meta / question keys (lane needs-card-tail r10; the chip\'s jumpToNewest and onJumpToNeed are gone) and its worded door «Show it in the conversation» (.cad-jump — lane ui-phone-and-fit pick 0: the question\'s press opens the item in place)'], jumpToBottom: [3, 'the landing\'s tail road; its put-back'], jumpToIndex: [2, 'the landing\'s index road; its put-back'] },
@@ -1568,8 +1568,8 @@ ok('desktop _showWin resumes the ChatView (the resume settle is armed from there
       _total: 300, _windowGen: 1, _residentGen: 0, _traces: [],
       _noteUserNav() { }, _trace(tag) { this._traces.push(tag); }, _traceExpect() { }, _beginHistoryLoad() { return () => { }; },
       _readerActs() { return []; },   // the reader moved nothing meanwhile (the tail jump's own stale check stays quiet)
-      async _fetchMessages() { await gate; return []; },
-      async _fetchMessagePage() { await gate; return { messages: [] }; },
+      async _fetchMessages() { await gate; return Array.from({ length: 50 }, (_, i) => ({ id: 'm' + i })); },   // a page that holds the target: an answer without it clears nothing (r15242 (a), test-chat-press-lands)
+      async _fetchMessagePage() { await gate; return { messages: [{ id: 'm0' }] }; },
       _messageList: { querySelectorAll() { cleared++; return []; } },
       _resetGapAfterJump() { throw new Error('past the drop'); },
     });
