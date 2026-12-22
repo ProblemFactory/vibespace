@@ -160,7 +160,20 @@ console.log('— ① the machine\'s own facts + ops (win32 / darwin / linux)');
     ok(h.mid.asked === 1 && !h.mid.done && h.mid.there && h.mid.other && h.removed && h.gone, 'remove: the folder goes through the asynchronous remove — another profile is answered meanwhile, and the answer comes once it is gone (r15331 (3))', h);
     const OnLoopS = mutantCopies('rps-r15331', REPO).load('src/browser-serve.js', anchored(sSrcR, 'await fs.promises.rm(dir, { recursive: true, force: true, maxRetries: 2 });', 'fs.rmSync(dir, { recursive: true, force: true, maxRetries: 2 });', 'the folder removed on the loop'), 'onloop');   // stale-pins: kept — the RED: the release's own call
     const hr = await heldRemove(OnLoopS);
-    ok(hr.mid.asked === 0 && hr.mid.done && !hr.mid.there, 'RED (the remove on the loop, a copy): it never asks the asynchronous one, and all of it is over before the agent answers anything else', hr); }
+    ok(hr.mid.asked === 0 && hr.mid.done && !hr.mid.there, 'RED (the remove on the loop, a copy): it never asks the asynchronous one, and all of it is over before the agent answers anything else', hr);
+    // 主开发 r15384 (2) b: A BROWSER TOOL THAT GAVE NO ANSWER IN TIME (its call ended at its bound) is no word that nothing runs — refused by
+    // name, the folder and the launch views left
+    const silent = { ...m.bs, runtime: { ...m.bs.runtime, info: async () => ({ ok: false, active: false, pid: null, socketDir: null, version: null, raw: { ok: false, killed: true } }) } };
+    const quietRemove = async (Serve) => {
+      fs.mkdirSync(own, { recursive: true }); fs.writeFileSync(path.join(own, 'Cookies'), 'x'); fs.writeFileSync(S.planFileOf(m.bs, 'vs-' + id), '{}');
+      const r = await Serve.runBrowserServeOp(silent, 'remove', { profileId: id });
+      return { ok: r.ok, code: r.code || null, error: r.error || '', there: fs.existsSync(path.join(own, 'Cookies')), view: fs.existsSync(S.planFileOf(m.bs, 'vs-' + id)) };
+    };
+    const q = await quietRemove(S);
+    ok(q.ok === false && q.code === 'browser_unread' && q.there && q.view && gateOf(q.error.includes(own)), 'remove while the browser tool gives no answer: refused `browser_unread`, the folder kept and named (r15384 (2) b)', q);
+    const UnaskedS = mutantCopies('rps-r15384', REPO).load('src/browser-serve.js', anchored(sSrcR, "    if (noAnswer(st)) return { ok: false, code: 'browser_unread',", "    if (false) return { ok: false, code: 'browser_unread',", 'the silence read as nothing runs'), 'unasked');
+    const qr = await quietRemove(UnaskedS);
+    ok(qr.ok === true && !qr.there, 'RED (a copy that reads the silence as «nothing runs», the release\'s form): the folder goes under a browser that may still run', qr); }
   ok((await op(m, 'remove', { profileId: id })).removed === false, 'remove again: ok, nothing there (removed:false)');
   const bad = await op(m, 'remove', { profileId: '../../etc' });
   ok(bad.ok === false && bad.code === 'bad-request', 'remove of a non-id ("../../etc"): bad-request — the machine composes the path from an id only', bad);

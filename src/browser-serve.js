@@ -359,11 +359,12 @@ async function runBrowserServeOp(bs, action, params = {}) {
   // said; a link is never followed (lstat) — nothing outside ~/.agent-browser/vs-bp-<id> is touched
   if (op === 'remove') {
     const st = await bs.runtime.info(ns, { dir });
+    if (noAnswer(st)) return { ok: false, code: 'browser_unread', error: `whether its browser runs here could not be read (${ns}): the browser tool gave no answer in time — its folder ${dir} was left`, dir };   // r15384 (2) b: silence is never «nothing runs» — the folder may be a running browser's own
     if (st && st.active) return { ok: false, code: 'running', error: `its browser is running here (${ns}) — stop it first; its folder ${dir} was left`, dir };
     let lst = null; try { lst = fs.lstatSync(dir); } catch { lst = null; }
     if (lst && !lst.isDirectory()) return { ok: false, code: 'not_a_folder', error: `${dir} is ${lst.isSymbolicLink() ? 'a link' : 'not a folder'} — left as it is`, dir };
     // r15331 (3): OFF THE AGENT's LOOP — a profile is hundreds of MB in thousands of files, and this one process serves every terminal of its
-    // machine. Nothing is asked of this folder meanwhile: the hub takes the profile's record away before it asks (removeOnMachine's callers)
+    // machine. Nothing is asked of this folder by THIS hub meanwhile: it takes the profile's record away before it asks (removeOnMachine's callers)
     if (lst) { try { await fs.promises.rm(dir, { recursive: true, force: true, maxRetries: 2 }); } catch (e) { return { ok: false, code: 'remove_failed', error: `could not delete ${dir}: ${e && e.message}`, dir }; } }
     let views = 0; for (const f of [planFileOf(bs, ns), buildFileOf(bs, ns)]) { try { fs.unlinkSync(f); views++; } catch { /* none */ } }
     return { ok: true, removed: !!lst, dir, views };
