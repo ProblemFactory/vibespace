@@ -150,6 +150,22 @@ module.exports = function fake(prog, argv) {
     // stands is refused), removed by name. `netRace`: another hand's object of that name comes just before the create; `netCreateLost`:
     // the rule is made, its answer never comes; `netHold`: made, its answer held until the suite writes the file `go` (60 s at most); `failDelete: 'networkpolicy'`: the delete is not answered; `netKeep`: «deleted», and it stands; `netThen`: what stands from the first list on (主开发 r15163 (a): the rules change while the plan waits for its word); `netDrop`: made, and gone before it is read back
     const NP = 'networkpolicies.networking.k8s.io', nets = sd.netpols || (sd.netpols = {});
+    if (argv[0] === 'get' && argv[1] === NP && !argv[2].startsWith('-') && ![].concat(state.forbid || []).includes(NP)) {   // one, by its name
+      if (!nets[key(argv[2])]) fail(`Error from server (NotFound): ${NP} "${argv[2]}" not found`);
+      return say(flag('-o') === 'name' ? `networkpolicy.networking.k8s.io/${argv[2]}\n` : JSON.stringify(nets[key(argv[2])]));
+    }
+    // 主开发 r15152, step two: WHERE THE CLUSTER's OWN API STANDS — the service every cluster has, and the addresses behind it (`apiEnds`).
+    // `apiThen`: those addresses from the first list on (the API moves while the plan waits for its word)
+    const API_ENDS = 'endpointslices.discovery.k8s.io';
+    // `lateRead`: { a kind: how many reads of it are answered before the server has no time for it any more }
+    if (argv[0] === 'get' && state.lateRead && Object.prototype.hasOwnProperty.call(state.lateRead, argv[1])) { if (state.lateRead[argv[1]] <= 0) fail(NO_TIME); state.lateRead[argv[1]]--; save(); }
+    if (argv[0] === 'get' && argv[1] === 'service' && argv[2] === 'kubernetes' && ns === 'default' && ![].concat(state.forbid || []).includes('service')) return say(JSON.stringify({ apiVersion: 'v1', kind: 'Service', metadata: { name: 'kubernetes', namespace: ns }, spec: { clusterIP: '192.0.2.1', type: 'ClusterIP', ports: [{ name: 'https', port: 443, protocol: 'TCP', targetPort: 6443 }] } }));
+    if (argv[0] === 'get' && argv[1] === API_ENDS && ns === 'default' && ![].concat(state.forbid || []).includes(API_ENDS)) {
+      const ends = state.apiEnds || ['192.0.2.9'];
+      if (state.apiThen) { state.apiEnds = state.apiThen; delete state.apiThen; save(); }
+      const items = flag('-l') === 'kubernetes.io/service-name=kubernetes' ? [{ metadata: { name: 'kubernetes', namespace: ns }, addressType: 'IPv4', ports: [{ name: 'https', port: 6443, protocol: 'TCP' }], endpoints: ends.map((x) => ({ addresses: [x], conditions: { ready: true } })) }] : [];
+      return say(JSON.stringify({ apiVersion: 'v1', kind: 'List', metadata: {}, items }));
+    }
     if (argv[0] === 'get' && argv[1] === NP && ![].concat(state.forbid || []).includes(NP)) {
       const items = Object.values(nets).filter((x) => x.metadata.namespace === ns);
       if (state.netThen) { sd.netpols = state.netThen; delete state.netThen; save(); }
@@ -187,7 +203,7 @@ module.exports = function fake(prog, argv) {
     }
     if (argv[0] === 'get' && argv[1] === 'deployment' && argv[2] === N.service) {
       if (!at || !sd.service) fail('Error from server (NotFound): deployments.apps "releaser" not found');
-      return say(JSON.stringify({ kind: 'Deployment', metadata: { name: N.service }, spec: { replicas: sd.service.replicas }, status: { readyReplicas: state.serviceStuck ? 0 : sd.service.replicas } }));
+      return say(JSON.stringify({ kind: 'Deployment', metadata: { name: N.service }, spec: { replicas: sd.service.replicas, template: { metadata: { labels: state.serviceLabels || N.serviceLabels } } }, status: { readyReplicas: state.serviceStuck ? 0 : sd.service.replicas } }));
     }
     if (argv[0] === 'logs' && argv[1] === `deployment/${N.service}` && argv[argv.indexOf('-c') + 1] === N.serviceContainer) {   // r7760 (1b): the service's log — the last --tail lines, then --limit-bytes from their start
       if (!sd.service) fail('Error from server (NotFound): deployments.apps "releaser" not found');
@@ -197,7 +213,7 @@ module.exports = function fake(prog, argv) {
       return say(lim > 0 ? Buffer.from(text).subarray(0, lim).toString('utf8') : text);
     }
     if (argv[0] === 'get' && argv[1] === 'configmap' && sd.configmaps[key(argv[2])]) return say(flag('-o') === 'name' ? `configmap/${argv[2]}\n` : JSON.stringify({ kind: 'ConfigMap', metadata: { name: argv[2], namespace: ns, resourceVersion: String((sd.cmrv || {})[key(argv[2])] || 1) }, data: sd.configmaps[key(argv[2])] }));
-    if (argv[0] === 'get' && (argv[1] === 'role' || argv[1] === 'rolebinding') && (argv[1] === 'role' ? sd.roles : sd.bindings)[key(argv[2])]) return say(`${argv[1]}.rbac.authorization.k8s.io/${argv[2]}\n`);
+    if (argv[0] === 'get' && (argv[1] === 'role' || argv[1] === 'rolebinding') && ![].concat(state.forbid || []).includes(argv[1]) && (argv[1] === 'role' ? sd.roles : sd.bindings)[key(argv[2])]) return say(flag('-o') === 'json' ? JSON.stringify((argv[1] === 'role' ? sd.roles : sd.bindings)[key(argv[2])]) : `${argv[1]}.rbac.authorization.k8s.io/${argv[2]}\n`);
     if (argv[0] === 'get' && argv[1] === 'validatingadmissionpolicy' && sd.policy && argv[2] === N.policy) return say(`validatingadmissionpolicy.admissionregistration.k8s.io/${argv[2]}\n`);
     if (argv[0] === 'get' && argv[1] === 'validatingadmissionpolicybinding' && argv[2] !== N.policyBinding) {   // 主开发 r8664: another binding of the policy, by its name
       if (state.failBindingRead) fail('Unable to connect to the server: net/http: TLS handshake timeout');

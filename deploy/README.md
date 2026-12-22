@@ -742,7 +742,7 @@ rule, the proofs, the service, the target), close and the by-hand verbs are the 
 - `deploy/fleet-release/open.mjs --id <target> --target-file <the file the stage wrote> --ceiling <n>/<minutes>|none --end-days <n>|none [--prove-on <release>] [--yes]` — with the service at
   zero: the record and the service's code, the access rule and its binding from ONE list (the releases staged and held for the
   target), the proofs P1–P7 AS THE SERVICE's account (your own rights must allow acting as it: a refusal of that is said and
-  proves nothing), the service to 1, and the target LAST (one field of the cluster presets). A failed proof takes the rule and
+  proves nothing), the service's way out where a network rule closes it (below), the service to 1, and the target LAST (one field of the cluster presets). A failed proof takes the rule and
   its binding back by exact name and sets nothing. Under a proof that did not come as expected stands what came, in its own words;
   `A PROOF GOT NO ANSWER` means that the server did not answer, so nothing is proved: run the open again. The target file is read by the pod's own reader first. The real server's
   way with these impersonated dry runs is your acceptance step, once, with a real token.
@@ -758,8 +758,24 @@ rule, the proofs, the service, the target), close and the by-hand verbs are the 
   The plan also lists who else holds the rights the road rests on (`holders.mjs`). A list it could not read stands there as
   `NOT READ`: the open goes on when you say `--yes` to that plan. When a holder came or went since the plan you read, or a list was
   read in one run and not in the other, the open says the plan changed and writes nothing: read the new one.
+  THE SERVICE's WAY OUT: `networkpolicy.yaml` also closes the service's own calls, and on a cluster that enforces network
+  policies a press would lift no hold. The rule that opens the way to the cluster's API is made by the open, for its addresses are
+  your cluster's: the open reads the service `kubernetes` in `default` and the addresses behind it, and its plan prints the write
+  with every one of them. It is ONE new object, `releaser-egress`, to those addresses and ports and to nothing else, made after the
+  proofs and before the service starts, and read back. The close takes it away. Where nothing closes the calls, none is written.
+  Another rule of yours stays as it is: the open's stands beside it, for where yours leads is not read. A `releaser-egress` you made
+  by hand is used as it stands, and never changed or removed; when it does not let the calls out, the open refuses: give it another name first. To
+  let the service call more, add a rule of another name: the close removes the open's whole, with whatever was added to it. Where
+  the API's addresses cannot be read clearly the open refuses, writes nothing, and prints the rule for you to add (none where an
+  earlier open's rule stands: it names that one); where another rule of yours lets the calls out it goes on without one. When your cluster's API moves to another address, close and open again:
+  an open that meets an earlier open's rule to the old addresses refuses and says so. It
+  reads `NetworkPolicy` objects, not a network plug-in's other kinds, and some plug-ins do not apply a rule by address to the
+  cluster's own nodes: if a press lifts no hold, look there.
 - `deploy/fleet-release/close.mjs [--clear] [--yes]` — the service to zero, the rule and its binding deleted by exact name,
-  with `--clear` the target removed. The line above `WHAT STANDS NOW` says what it found. `CLOSED … — check: is <name> …?`: that part was not found
+  the service's way out when an open made it (one that still stands is said last, with the command that removes it, and the close ends 1),
+  with `--clear` the target removed. Give it the `--service-namespace` of the open: with another one than the
+  access rule's binding names it refuses, names the right one and takes nothing away. Where no binding stands, or it was not read (the plan
+  says so), nothing tells the right one and the close goes on. The line above `WHAT STANDS NOW` says what it found. `CLOSED … — check: is <name> …?`: that part was not found
   under the name you gave, so look at the name before you go. `NOTHING STOOD`: nothing was found, which is likely another cluster; nothing was closed, and the
   command ends 1.
 - `deploy/fleet-release/accept.mjs <step> --report <file> --namespace <a TEST namespace>` — THE ACCEPTANCE on a test namespace
@@ -776,13 +792,9 @@ rule, the proofs, the service, the target), close and the by-hand verbs are the 
     Every step after `read` that asks the cluster (`proofs`, `watch` and `close` too) needs the `--namespace` and the
     `--service-namespace` that `read` was given; another one is refused by name. `close` always runs (a cleanup always has a
     road), but never in `fleet-users`.
-  - THE SERVICE's WAY OUT: `networkpolicy.yaml` also closes the service's own calls. The rule that opens its way to the cluster's
-    API is yours to add, for its addresses are your cluster's. Without it, on a cluster that enforces network policies, a press
-    lifts no hold. `read` says whether one stands. It reads `NetworkPolicy` objects, not a network plug-in's other kinds, and it
-    does not read where the rule leads. When a rule closes the calls and none opens them, `read` ends 1: add the rule, then begin
-    a new report, for nothing after `read` judges it again (`close` the old report first when its stage has run). A rule toward
-    pods alone is not taken for the way out, for a cluster's API is no pod of it. On a cluster that enforces nothing the rule
-    does no harm.
+  - THE SERVICE's WAY OUT: `read` says before the open what the open will do about it (above), and after the `open` step the kit
+    reads again whether anything still closes the way. `read` ends 1 where the open would refuse: settle it, then begin a new
+    report, for nothing between `read` and `open` judges it again (`close` the old report first when its stage has run).
   - THE FENCE IN THE TEST NAMESPACE: the fence's binding in `admission.yaml` selects `fleet-users` only. So the kit's `stage`
     writes a SECOND binding of the same policy for the test namespace, `fleet-release-only-<namespace>`, selected by the
     namespace's own name label (`kubernetes.io/metadata.name`), which the cluster sets and nobody can take off. It is a line in

@@ -10,7 +10,7 @@
 // §3 THE SERVICE's BODY: replicas 0, no automounted token, the hand-declared projected token (600 s) and the CA, non-root,
 //    read-only root, no privilege escalation, every capability dropped, one port, no host anything, no Secret, no health route.
 // §4 THE NETWORK: default-deny; ingress in ONE from-entry (the users' namespace AND the chart's label) on the one port; no
-//    standing egress (rendered from the owner's values: egressOf).
+//    standing egress (the owner's open renders it from the cluster's own addresses: egressOf).
 // §5 THE FENCE (admission): Fail; UPDATE of apps/deployments; the username arm never dropped; the four validations through
 //    has(); never metadata compared whole; the binding Denies in the users' namespace.
 // §6 THE SCRIPT's TEXT: no child process, no helm, no kubectl, TLS verification on with the mounted CA, no redirect followed,
@@ -119,7 +119,7 @@ console.log('§4 THE NETWORK');
   const oneEntry = (p) => { const f = p && p.spec && p.spec.ingress; return !!f && same(p.spec.policyTypes, ['Ingress']) && f.length === 1 && f[0].from.length === 1 && !!f[0].from[0].namespaceSelector && !!f[0].from[0].podSelector
     && same(f[0].from[0].namespaceSelector.matchLabels, { 'kubernetes.io/metadata.name': 'fleet-users' }) && same(f[0].from[0].podSelector.matchLabels, { 'app.kubernetes.io/name': 'vibespace' }) && f[0].ports.length === 1; };
   ok(oneEntry(ing), 'ingress from ONE from-entry holding BOTH the users\' namespace AND the chart\'s label, on the one port', ing && ing.spec);
-  ok(!pols.some((p) => p.spec.egress), 'no standing egress: the rule toward the cluster\'s API is rendered from the owner\'s values (egressOf), never in the tree');
+  ok(!pols.some((p) => p.spec.egress), 'no standing egress: the rule toward the cluster\'s API is rendered by the owner\'s open from the cluster\'s own addresses (egressOf), never in the tree');
   const f0 = ing.spec.ingress[0].from[0];
   const asOr = { ...ing, spec: { ...ing.spec, ingress: [{ ...ing.spec.ingress[0], from: [{ namespaceSelector: f0.namespaceSelector }, { podSelector: f0.podSelector }] }] } };
   ok(!oneEntry(asOr) && !oneEntry({ ...ing, spec: { ...ing.spec, ingress: [{ ...ing.spec.ingress[0], from: [{ namespaceSelector: f0.namespaceSelector }] }] } }), 'RED: the same two selectors as TWO entries (any pod of the users\' namespace OR any pod with the label anywhere), and the namespace alone, fail the judge');

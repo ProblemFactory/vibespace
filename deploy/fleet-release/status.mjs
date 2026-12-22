@@ -67,6 +67,6 @@ else {
   }
 }
 if (win.open === null || win.end === undefined) dark.push(win.open === null ? 'the window' : 'the window\'s end');
-for (const [name, is] of [['the record', st.record], ['the service\'s code', st.code], ['the fence\'s policy', st.policy], ['the fence\'s binding', st.policyBinding], ['the access rule', st.role], ['the access rule\'s binding', st.binding], ['the service', st.service === false ? false : st.serviceReplicas]]) if (is === null) dark.push(name);
+for (const [name, is] of [['the record', st.record], ['the service\'s code', st.code], ['the fence\'s policy', st.policy], ['the fence\'s binding', st.policyBinding], ['the access rule', st.role], ['the access rule\'s binding', st.binding], ['the service\'s way out', st.wayOut], ['the service', st.service === false ? false : st.serviceReplicas]]) if (is === null) dark.push(name);
 for (const n of run.notes) out(n);
 if (dark.length) { out(`NOT READ: ${dark.join(', ')} — run it again, with rights that may read them`); process.exitCode = 1; }

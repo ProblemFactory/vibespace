@@ -18,7 +18,7 @@ import readline from 'node:readline';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { childEnv, makeRun, makeScratch, tick, waitUntilAsync, lastWords } from './runner.mjs';
-import { P, M, O, A, readFleet, readPods, readStanding, readHolders, targetPresence, LIST_STATUS_FLAGS } from './facts.mjs';
+import { P, M, O, A, readFleet, readPods, readStanding, readHolders, readWayOut, targetPresence, LIST_STATUS_FLAGS } from './facts.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const USAGE = `usage: accept.mjs <step> --report <file> --namespace <the TEST namespace> [--service-namespace <ns>] [--id <test id>]
@@ -119,8 +119,8 @@ async function stepRead(o, run) {
   const rows = A.readFirstRows(a, { ns: o.namespace, serviceNs: o.serviceNs, releases: facts, listFlags: LIST_STATUS_FLAGS });
   if (pair) rows.unshift(A.pairRow(pair));
   rows.push(A.testBindingRow(run('kubectl', A.testBindingArgv(o.namespace).get, { act: 'read first: the fence\'s binding in the test namespace' }), testBinding(o), o.namespace));   // 主开发 r8664 (3)
-  const rules = ruleNow(o, run, 'read first: the network rules of the service\'s namespace'), there = run('kubectl', ['get', 'deployment', O.SERVICE, '-n', o.serviceNs, '-o', 'name'], { act: 'read first: the service' });
-  rows.push(A.ruleRow('read', rules), A.wayOutRow(rules, there));   // 主开发 r15122 (3); r15152: who may call the service, and whether it may call out, from ONE list
+  const rules = ruleNow(o, run, 'read first: the network rules of the service\'s namespace'), way = readWayOut(run, { serviceNs: o.serviceNs, id: o.id, rules: rules.answer, timeoutMs: o.timeoutSeconds * 1000 });
+  rows.push(A.ruleRow('read', rules), A.wayOutRow('read', way, o.serviceNs));   // 主开发 r15122 (3); r15152: who may call the service, and whether it may call out, from ONE list; what the open will do about it
   // WHO ELSE HOLDS THE RIGHTS (主开发 r15049): the names on this terminal, counts and kinds alone in the report that is handed back
   const holders = readHolders(run, { namespace: o.namespace, serviceNs: o.serviceNs, timeoutMs: o.timeoutSeconds * 1000 });
   await tick();   // a stop that came during a read ends the step here: no section, no verdict on lists nobody finished reading
@@ -187,6 +187,7 @@ async function stepOpen(o, run) {
       { name: 'the access rule and its binding', verdict: A.stands(true, st.role, st.binding), words: `the rule ${said(st.role)}, its binding ${said(st.binding)}` },
       { name: 'the service up', verdict: A.stands(1, replicas(st)), words: st.service === false ? `no service stands in ${o.serviceNs}` : `${said(st.serviceReplicas)} replica(s), ${said(st.serviceReady)} ready` },
       { name: 'the target, as the pods read it', verdict: A.stands(true, st.target), words: `the presets' key ${O.PRESETS_KEY} carries a target the pod's reader takes: ${said(st.target)}` },
+      A.wayOutRow('open', readWayOut(run, { serviceNs: o.serviceNs, id: o.id, timeoutMs: o.timeoutSeconds * 1000 }), o.serviceNs),   // 主开发 r15152, step two: what the open made, read by the open's own judge
     ];
     return rows;
   });
@@ -230,8 +231,8 @@ function networkDoc() { try { return JSON.parse(fs.readFileSync(path.join(HERE, 
 /** 主开发 r15122: what stands of the test namespace's network rule NOW — the report's own mark says whether this run made it */
 const markOf = (o) => A.runIn(fs.readFileSync(o.report, 'utf8'));
 function ruleNow(o, run, act) {
-  const mark = markOf(o), ask = { ns: o.namespace, serviceNs: o.serviceNs, mark };
-  return A.ruleStateOf(run('kubectl', A.ruleArgv({ at: mark ? mark.at : o.serviceNs }).list, { act }), networkDoc(), ask);
+  const mark = markOf(o), ask = { ns: o.namespace, serviceNs: o.serviceNs, mark }, answer = run('kubectl', A.ruleArgv({ at: mark ? mark.at : o.serviceNs }).list, { act });
+  return { ...A.ruleStateOf(answer, networkDoc(), ask), answer };
 }
 /** the stage's one more write. WHAT STANDS IS READ AGAIN right before it (主开发 r15163 (a)), and also when the plan has no
  *  such write: the plan waited for a typed word. A rule that is no longer absent, calls no longer turned away, or turned away only now,
@@ -327,6 +328,7 @@ async function stepClose(o, run) {
       { name: 'the service at zero', verdict: A.stands(0, replicas(st)), words: st.service === false ? `no service stands in ${o.serviceNs}` : st.serviceReplicas === null ? 'not read' : `${st.serviceReplicas} replica(s)` },
       { name: 'the access rule and its binding gone', verdict: A.stands(false, st.role, st.binding), words: `the rule ${said(st.role)}, its binding ${said(st.binding)}` },
       { name: 'the target gone, as the pods read it', verdict: A.stands(false, t), words: `a target in the presets' key ${O.PRESETS_KEY}: ${said(t)}` },
+      A.wayOutGoneRow(O.wayOutFound(run('kubectl', O.wayOutReads(o.serviceNs).rules, { act: 'read the service\'s way out after the close' })), o.serviceNs),   // 主开发 r15152, step two
     ];
   }, own);
 }
@@ -353,11 +355,11 @@ async function wrapped(o, run, script, args, judge, own = null) {   // own (主�
   if (ownBefore.length) await tick();   // a stop that came during the kit's own writes ends the step here, whatever their rows say and before the wrapped ones (the report holds the rule's mark: «report» names it, «close» removes it)
   if (!planOk || ownBefore.some((r) => !A.passed(r.verdict))) { const rows = [...pre, ...ownBefore, ...(own && !own.first ? own.act() : [])]; append(o, rows); return 1; }   // one of the kit's own writes failed: nothing of the wrapped command runs
   const act = await command(script, [...args, '--yes', '--plan-sha', digest]);
-  const rows = [...ownBefore, { name: `the ${script} writes`, verdict: act.code === 0 ? A.AS_EXPECTED : A.DIFFERS, words: A.wordsOf((act.out.trim().split('\n').reverse().find((l) => /^(STAGED|OPEN|CLOSED|STOPPED|NOTHING WRITTEN|NOTHING STOOD|INTERRUPTED)/.test(l)) || `exit ${act.code}`), 300) }];
+  const rows = [...ownBefore, { name: `the ${script} writes`, verdict: act.code === 0 ? A.AS_EXPECTED : A.DIFFERS, words: A.wordsOf((act.out.trim().split('\n').reverse().find((l) => /^(STAGED|OPEN|CLOSED|STOPPED|NOTHING WRITTEN|NOTHING STOOD|INTERRUPTED)/.test(l)) || `exit ${act.code}`), A.ROW_LONG), max: A.ROW_LONG }];
   if (stopSent && !act.signal && act.code !== 130) say(`INTERRUPTED (${stopSent}): the ${script} writes had ended when the stop came; what stands after them was not read`);
   if (stopSent || act.signal || act.code === 130) { if (own && !own.first) rows.push(...own.act()); append(o, rows); return 130; }
   if (!stopSays) stopSays = `the ${script} writes ended (exit ${act.code}), but what stands after them was not judged and no section of it is in the report — run «close» with this report (${o.report}): it takes away what may stand`;
-  if (act.code === 0 || (own && own.always)) rows.push(...(await judge()));   // the close: what stands is read however its command ended (1 where nothing stood), a stop apart
+  if (act.code === 0 || (own && own.always)) rows.push(...(await judge()));   // the close: what stands is read however its command ended (1 where nothing stood, or the way out still does), a stop apart
   if (own && !own.first) rows.push(...own.act());   // after the wrapped writes, whatever they did (the close's two removals: a half-done run still removes what the kit made)
   append(o, rows);
   return act.code === 0 && rows.every((r) => A.passed(r.verdict)) ? 0 : 1;

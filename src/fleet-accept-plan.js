@@ -13,7 +13,7 @@ const M = require('./fleet-manifest.js');
 /** the chart's mount of the presets in the pod (`presets.mountPath`, its default) — pinned to the chart by test-fleet-open-plan §8 */
 const PRESETS_MOUNT = '/etc/vibespace/presets';
 
-const KIT_VERSION = 'k7-2';
+const KIT_VERSION = 'k7-3';
 /** the steps, in the owner's order: one command each */
 const STEPS = Object.freeze(['read', 'stage', 'open', 'proofs', 'token-proofs', 'watch', 'close', 'report']);
 const AS_EXPECTED = 'as expected', AS_TREE = 'as the tree says', DIFFERS = 'differs';
@@ -26,12 +26,13 @@ const WORDS_MAX = 400;
 const CONTROL_RE = /[\u0000-\u001f\u007f-\u009f\u200e\u200f\u2028-\u202e\u2066-\u2069\ufeff]+/g;
 const TOKEN_RE = /eyJ[A-Za-z0-9_-]{6,}\.[A-Za-z0-9_-]{6,}\.[A-Za-z0-9_-]{6,}/g;   // a signed token's shape: never in a word kept
 /** NO ADDRESS OF THE OWNER's CLUSTER in a word kept (the report is handed back): a client that does not reach a server prints it. The host of a link, of a name's
- *  lookup, of «the connection to the server» and of a certificate; a dotted address, also spelt with dashes in a host's name; one of the longer form */
+ *  lookup, of «the connection to the server», of a call through a proxy and of a certificate; a dotted address, also spelt with dashes in a host's name; one of the longer form */
 const ADDRESS = '«an address»', HEX = '[0-9a-f]{1,4}', V6 = `(?:(?:${HEX}:){3,7}${HEX}|(?:${HEX}(?::${HEX})*)?::(?:${HEX}(?::${HEX})*)?)(?:%\\w+)?`;
 const HOSTS = [[/\b(https?:\/\/)[^\s/"'«]+/gi, `$1${ADDRESS}`], [/(certificate is valid for ).*?(, not )(?:«an address»|[^\s"']+)/g, `$1${ADDRESS}$2${ADDRESS}`],
   [/(certificate is (?:not valid for any names, but wanted to match|valid for \d+ (?:names|IP SANs), but none matched) )(?:«an address»|[^\s"']+)/g, `$1${ADDRESS}`],
   [/(?<![\d.])\d{1,3}(?:\.\d{1,3}){3}(?![\d]|\.\d)/g, ADDRESS], [/\b[a-z][a-z0-9]*-\d{1,3}(?:-\d{1,3}){3}(?!\d)[\w.-]*/gi, ADDRESS],
-  [new RegExp(`\\[${V6}\\]|(?<![\\w:])${V6}(?!\\w|:\\w)`, 'gi'), ADDRESS], [/((?:^|: )lookup |connection to the server )[^\s:"«]+/gi, `$1${ADDRESS}`]];
+  [new RegExp(`\\[${V6}\\]|(?<![\\w:])${V6}(?!\\w|:\\w)`, 'gi'), ADDRESS], [/((?:^|: )lookup |connection to the server |, but wanted to match )[^\s:"«]+/gi, `$1${ADDRESS}`],
+  [/(:\d{1,5}->)[^\s:"«]+/g, `$1${ADDRESS}`], [/( tcp )[^\s:"«]+(?=:\d)/g, `$1${ADDRESS}`]];
 const noAddress = (t) => HOSTS.reduce((s, [re, to]) => s.replace(re, to), t);
 /** what a server or a tool answered → ONE printable line, bounded; a token's shape and an address are replaced, never kept; a table's pipe is cut */
 const wordsOf = (t, max = WORDS_MAX) => noAddress(String(t == null ? '' : t).replace(TOKEN_RE, '«a token»')).replace(CONTROL_RE, ' ').replace(/\|/g, '/').replace(/\s+/g, ' ').trim().slice(0, max);
@@ -236,7 +237,7 @@ const testBindingArgv = (ns) => ({ get: ['get', 'validatingadmissionpolicybindin
 // The tree's network rules (networkpolicy.yaml) let the pods of ONE namespace call the service: the people's, where the kit never runs. A
 // cluster that enforces them would answer the kit's one press with nothing. So the stage adds a rule of its own, in its printed plan, and
 // the close removes it. The people's rule and its file are never written.
-const NETPOL = 'networkpolicies.networking.k8s.io';   // the full name: another network plug-in may own a kind of the same short name
+const NETPOL = O.NETPOL;
 /** THE RUN's MARK: made once a report, written into the report BEFORE the rule is made (an answer that never came leaves it said), and on
  *  the rule itself. An object of that name without THIS report's mark is not this run's: never used, never removed */
 const RUN_KEY = 'vibespace-acceptance-run', RUN_ID_RE = /^[0-9a-f]{16}$/, OBJECT_RE = /^[a-z0-9](?:[-a-z0-9.]{0,251}[a-z0-9])?$/;
@@ -257,35 +258,6 @@ function treeRuleOf(doc) {
   const has = (x) => !!x && Object.keys(x.matchLabels || {}).length > 0;
   const portsWhole = Array.isArray(entry.ports) && entry.ports.length > 0 && entry.ports.every((x) => x && x.port !== undefined && x.port !== null && x.endPort === undefined);
   return has(from.namespaceSelector) && has(from.podSelector) && p && has(p.spec.podSelector) && portsWhole ? p : null;
-}
-/** does a standing rule turn calls to the service's pods away (`Ingress`), or the pods' own calls (`Egress`), when no other rule lets them
- *  through → true | false | null (it selects pods by what the tree does not tell). Judged by what it SAYS, never by its name: the owner's own
- *  deny may carry any, and one named «default-deny» may be about other pods, or about one direction alone. A rule that names no direction is
- *  about calls coming in, and about calls going out only when it lists some (the platform's own reading) */
-function isolates(rule, labels, way = 'Ingress') {
-  const sp = (rule && rule.spec) || {};
-  const ways = Array.isArray(sp.policyTypes) && sp.policyTypes.length ? sp.policyTypes : ['Ingress', ...(Array.isArray(sp.egress) && sp.egress.length ? ['Egress'] : [])];
-  return ways.includes(way) ? takes(sp.podSelector || {}, labels) : false;
-}
-/** does a selector take a pod with these labels → true | false | null (it asks for a label the tree does not tell) */
-function takes(sel, labels) {
-  const asks = [...Object.entries(sel.matchLabels || {}).map(([key, v]) => ({ key, operator: 'In', values: [v] })), ...(sel.matchExpressions || [])].map((x) => {
-    const has = labels[x.key], among = (x.values || []).includes(has);
-    if (has === undefined) return null;
-    return x.operator === 'In' ? among : x.operator === 'NotIn' ? !among : x.operator === 'Exists' ? true : x.operator === 'DoesNotExist' ? false : null;
-  });
-  return asks.includes(false) ? false : asks.includes(null) ? null : true;
-}
-/** THE SERVICE's OWN CALLS (主开发 r15152), from the same one list → { shut, unjudged, opens }. The service lifts a hold by a call to the
- *  cluster's API; the tree's default-deny closes calls out, and the tree cannot hold the rule that opens them (its addresses are the
- *  cluster's). `opens`: the rules that let the service's pods call an ADDRESS over TCP at a port that is no name lookup's (53, 5353, a port
- *  named dns…): a rule toward pods alone, or for UDP, leads to no API. WHERE the address leads is not judged */
-function wayOutOf(items, labels) {
-  const said = items.map((x) => [x, isolates(x, labels, 'Egress')]), some = (x) => Array.isArray(x) && x.length > 0;
-  const lookup = (p) => p.endPort === undefined && (p.port === 53 || p.port === 5353 || /^dns/.test(String(p.port)));
-  const toAddress = (e) => !some(e.to) || e.to.some((t) => !!t && !!t.ipBlock), onTcp = (e) => !some(e.ports) || e.ports.some((p) => !!p && (p.protocol === undefined || p.protocol === 'TCP') && !lookup(p));
-  const beyond = (x) => some(x.spec.egress) && x.spec.egress.some((e) => !!e && toAddress(e) && onTcp(e));
-  return { shut: said.some(([, s]) => s === true), unjudged: said.filter(([, s]) => s === null).length, opens: said.filter(([x, s]) => s === true && beyond(x)).map(([x]) => (x.metadata && x.metadata.name) || '(no name)') };
 }
 /** the rule for the test namespace: the people's rule with ONE thing changed, the namespace (by its OWN name label) → object | null. A port
  *  whose protocol the tree leaves out is TCP, as the cluster keeps it: else the rule read back would never be the one made */
@@ -311,19 +283,19 @@ function reasonOf(a, none = 'no answer') {
 const quietly = (a, none) => reasonOf(a && { ...a, stdout: '' }, none);
 /** why a pod's fleet file (a key of the presets Secret) was not read, from its exec's answer */
 const podFileWhy = (r) => (r ? wordsOf(quietly(r), 200) : 'not read');
-/** WHAT STANDS NOW, from one list of the service's namespace → { state, closed, unjudged, name, at, ns, marked, want, ports, out, byKit?, why? }. The
+/** WHAT STANDS NOW, from one list of the service's namespace → { state, closed, unjudged, name, at, ns, marked, want, ports, byKit?, why? }. The
  *  states: «no rule» (calls may be turned away and the tree holds no rule to copy) · «not read» · «absent» · «mine» (this report's mark, the
  *  content as rendered) · «changed» (this report's mark, other content) · «not mine». `closed`: some rule there turns calls to the
  *  service away; `unjudged`: how many select pods by labels the tree does not tell. `want`: the rule as rendered NOW — what the plan
- *  shows is what the write makes (markedRule). `out`: the service's own calls (wayOutOf); null when the list was not read */
+ *  shows is what the write makes (markedRule) */
 function ruleStateOf(answer, doc, { ns, serviceNs, mark = null }) {
   const at = mark ? mark.at : serviceNs, want = testRuleOf(doc, { ns, serviceNs: at, run: mark ? mark.run : '' });
-  const name = mark ? mark.rule : want ? want.metadata.name : null, base = { name, at, ns, marked: !!mark, want, unjudged: 0, out: null, ports: want ? want.spec.ingress[0].ports.map((x) => `${x.protocol || 'TCP'} ${x.port}`).join(', ') : '' };
+  const name = mark ? mark.rule : want ? want.metadata.name : null, base = { name, at, ns, marked: !!mark, want, unjudged: 0, ports: want ? want.spec.ingress[0].ports.map((x) => `${x.protocol || 'TCP'} ${x.port}`).join(', ') : '' };
   let list = null; try { list = answer && answer.ok ? JSON.parse(answer.stdout) : null; } catch { list = null; }
   if (!list || !Array.isArray(list.items) || (list.metadata && list.metadata.continue)) return { ...base, state: 'not read', closed: null, why: wordsOf(answer && !answer.ok ? reasonOf(answer) : answer ? 'the answer is no whole list' : 'not asked', 200) };
   const nameOf = (x) => (x && x.metadata && x.metadata.name) || null, live = name ? list.items.find((x) => nameOf(x) === name) : null;
-  const labels = want ? want.spec.podSelector.matchLabels : {}; base.out = wayOutOf(list.items, O.POD_LABEL);   // what the service may call has nothing to do with the rule to copy
-  const said = list.items.filter((x) => x !== live).map((x) => isolates(x, labels)), closed = said.includes(true), unjudged = said.filter((x) => x === null).length;
+  const labels = want ? want.spec.podSelector.matchLabels : {};
+  const said = list.items.filter((x) => x !== live).map((x) => O.isolates(x, labels)), closed = said.includes(true), unjudged = said.filter((x) => x === null).length;
   if (!live && !want && (closed || unjudged)) return { ...base, state: 'no rule', closed, unjudged };
   if (!live) return { ...base, state: 'absent', closed, unjudged };
   const by = (live.metadata.annotations || {})[RUN_KEY];
@@ -348,19 +320,26 @@ function ruleRow(step, d) {
   return step === 'read' ? say(AS_EXPECTED, `not there yet: the stage adds ${d.name} in ${d.at}, for ${d.ns} alone, and «close» removes it`)
     : say(DIFFERS, `${d.name} does not stand in ${d.at}: where the cluster enforces network policies, the service does not answer a press from ${d.ns}`);
 }
-/** THE SERVICE's WAY OUT AS A ROW of the read (主开发 r15152): closed with nothing that opens it DIFFERS and is no STOP, for a cluster may hold
- *  NetworkPolicy objects and enforce none. No rule is made here: the owner's own hand adds it, and a NEW report reads it (nothing after the
- *  read judges it again). `there`: a get of the service itself — a list of a namespace that does not stand is empty, and would read as open */
-const WAY_OUT_ROW = 'the service\'s way out to the cluster\'s API';
-function wayOutRow(d, there) {
-  const say = (verdict, words) => ruleSaid(WAY_OUT_ROW, verdict, words), o = d.out;
-  if (!o) return say(NOT_READ, `not judged, for the network rules of ${d.at} were not read: ${d.why}`);
-  if (!there || !there.ok) return O.notFound(there, O.SERVICE) ? say(DIFFERS, `not judged: the service does not stand in ${d.at}. Name its namespace with --service-namespace, or apply deploy/fleet-release/releaser.yaml first; then ${NEW_REPORT}`) : say(NOT_READ, `not judged, for the service in ${d.at} was not read: ${there ? wordsOf(reasonOf(there), 200) : 'not asked'}`);
-  const more = o.unjudged ? `. ${o.unjudged} rule(s) there select pods by labels it cannot judge: read them when a press lifts no hold` : '', judged = o.unjudged ? ' that this run can judge' : '';
-  if (!o.shut) return say(AS_EXPECTED, `no NetworkPolicy in ${d.at}${judged} turns the service's own calls away${more}`);
-  if (o.opens.length) return say(AS_EXPECTED, `${o.opens.length} rule(s) in ${d.at} let the service's own calls out; whether they lead to the cluster's API is not read here${more}`);   // how many, never their names: the rules are the owner's, and the report is handed back
-  const pods = Object.entries(O.POD_LABEL).map(([k, v]) => `${k}=${v}`).join(',');
-  return say(DIFFERS, `closed: a NetworkPolicy in ${d.at} turns the service's own calls away, and none${judged} lets them out to an address, the name lookup apart. Where the cluster enforces them the service does not reach the cluster's API, and a press lifts no hold. Add a rule in ${d.at} for the pods ${pods} that lets them call the address and port of the service «kubernetes» in the namespace «default», and those of its endpoints; then ${NEW_REPORT}${more}`);
+/** THE SERVICE's WAY OUT AS A ROW (主开发 r15152): the open's own decision (`way`, O.wayOutPlan), so the kit says before the open what the open will do.
+ *  At the read a closed way that the open can open is as expected; one it would refuse DIFFERS and is no STOP (a cluster may hold
+ *  NetworkPolicy objects and enforce none), and a NEW report reads it again. After the open nothing may be left to write. The report is handed
+ *  back: no address is in a row (`wordsOf`), and another hand's rules are counted, never named (`way.plain`). The service itself is read too: a list of a namespace that does not stand is empty, and would read as open */
+const WAY_OUT_ROW = 'the service\'s way out to the cluster\'s API', WAY_OUT_OPENED = `${WAY_OUT_ROW}, after the open`, WAY_OUT_GONE = `${WAY_OUT_ROW} taken away`;
+function wayOutRow(step, way, at) {
+  const say = (verdict, words) => ruleSaid(step === 'read' ? WAY_OUT_ROW : WAY_OUT_OPENED, verdict, words), again = step === 'read' ? `; then ${NEW_REPORT}` : '', a = way.answers || {}, there = a.pod;
+  if (!there || !there.ok) return O.notFound(there, O.SERVICE) ? say(DIFFERS, `not judged: the service does not stand in ${at}. Name its namespace with --service-namespace, or apply deploy/fleet-release/releaser.yaml first${again}`) : say(NOT_READ, `not judged, for the service in ${at} was not read: ${there ? wordsOf(reasonOf(there), 200) : 'not asked'}`);
+  if (way.unclear === 'rules' || (way.unclear && !answered(a[way.unclear]))) return say(NOT_READ, `not judged: ${way.why}`);   // the list of rules reads as in the row above, which comes from the same one
+  if (way.act === 'none' || way.act === 'kept') return say(AS_EXPECTED, way.plain);
+  if (way.act === 'write') return step === 'read' ? say(AS_EXPECTED, `closed by a NetworkPolicy in ${at}, and the open opens it: ${O.EGRESS_NAME}, to the ${way.object.spec.egress.length} address(es) and port(s) where this cluster says its API stands, and to nothing else. «close» takes it away`)
+    : say(DIFFERS, `still closed by a NetworkPolicy in ${at}: where the cluster enforces it the service does not reach the cluster's API, and a press lifts no hold`);
+  return say(DIFFERS, step === 'read' ? `${way.why}. The open ends there and writes nothing${way.byHand.length ? '; its plan prints the rule: add it by hand' : ''}${again}` : way.why);
+}
+/** THE CLOSE's: gone is READ (O.wayOutFound); one another hand made is not the close's */
+function wayOutGoneRow(found, serviceNs) {
+  const say = (verdict, words) => ruleSaid(WAY_OUT_GONE, verdict, words);
+  if (found === 'not read') return say(NOT_READ, `the network rules of ${serviceNs} were not read; by hand, when an open made it: ${O.outByHand(serviceNs)}`);
+  if (found === 'an open\'s') return say(DIFFERS, `STILL STANDING; by hand: ${O.outByHand(serviceNs)}`);
+  return say(AS_EXPECTED, found === 'absent' ? `no ${O.EGRESS_NAME} in ${serviceNs}` : `the ${O.EGRESS_NAME} in ${serviceNs} was made by another hand: left as it is`);
 }
 const NEW_REPORT = 'begin a new report with «read» («close» first, when the stage has run)';
 /** THE STAGE's OWN OBJECTS by name, each with the command that removes it by hand: what a stop, or a fault, says while they may stand and no
@@ -603,6 +582,6 @@ function summaryLines(text, own = null) {
     ...NOT_SHOWN, `what cannot be taken off the owner: ${NOT_OFF.join('; ')}`];
 }
 
-module.exports = { KIT_VERSION, PRESETS_MOUNT, STEPS, AS_EXPECTED, AS_TREE, DIFFERS, NOT_READ, PASSING, passed, stands, ofRelease, notTestWhy, refused, answered, pairOf, pairRow, readGateOf, EXPECTED_ROWS, ALL_PASSED, NAME_LABEL, testBindingName, testBindingOf, testBindingRow, testBindingMade, testBindingGone, testBindingStands, testBindingArgv, NETPOL, RUN_KEY, RUN_ID_RE, runLine, runIn, testRuleOf, markedRule, ruleStateOf, reasonOf, WAY_OUT_ROW, wayOutRow, RULE_ROW, RULE_ADDED, RULE_GONE, removeByHand, ruleRow, ownStands, ruleAddPlan, ruleGonePlan, ruleAddedRow, ruleGoneRow, ruleArgv, NOT_YET, notYetRows, CANI_HEADER, wordsOf, headerOf, readFirstArgv, staleCopy, readFirstRows,
+module.exports = { ROW_LONG: RULE_WORDS_MAX, KIT_VERSION, PRESETS_MOUNT, STEPS, AS_EXPECTED, AS_TREE, DIFFERS, NOT_READ, PASSING, passed, stands, ofRelease, notTestWhy, refused, answered, pairOf, pairRow, readGateOf, EXPECTED_ROWS, ALL_PASSED, NAME_LABEL, testBindingName, testBindingOf, testBindingRow, testBindingMade, testBindingGone, testBindingStands, testBindingArgv, NETPOL, RUN_KEY, RUN_ID_RE, runLine, runIn, testRuleOf, markedRule, ruleStateOf, reasonOf, WAY_OUT_ROW, WAY_OUT_OPENED, WAY_OUT_GONE, wayOutRow, wayOutGoneRow, RULE_ROW, RULE_ADDED, RULE_GONE, removeByHand, ruleRow, ownStands, ruleAddPlan, ruleGonePlan, ruleAddedRow, ruleGoneRow, ruleArgv, NOT_YET, notYetRows, CANI_HEADER, wordsOf, headerOf, readFirstArgv, staleCopy, readFirstRows,
   proofRows, sameViewRows, asTokenArgv, tokenArgv, tokenKubeconfig, tokenConfigOf, PRESETS_READ_MAX, seenIdOf, presetsReadArgv, podFileWhy, pressAtOf, podTimesOf, openPodOf,
   measureRows, DIGEST_RE, digestOf, YES, RATES, NOT_OFF, NOT_SHOWN, holdersRow, refusalsOf, attentionOf, REPORT_HEAD, reportHead, sectionLines, countsIn, summaryLines };

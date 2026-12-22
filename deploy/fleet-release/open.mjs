@@ -3,7 +3,8 @@
 // «ownerStepsEachUpdate» (e)–(g)). The service still at 0: write the record and the service's code, the access rule and its
 // binding from ONE list (the releases staged and held for the target, K4's renderer), run the proofs P1–P7 as the SERVICE's
 // identity on one held release — any of P1–P6 wrong: the binding and the access rule are taken back by exact name, nothing more
-// happens, and the command says the staged releases are released by hand — then the service to 1 and THE TARGET LAST. The plan
+// happens, and the command says the staged releases are released by hand — then, where a network rule closes the service's own
+// calls, the ONE rule that lets it reach the cluster's API (主开发 r15152), the service to 1 and THE TARGET LAST. The plan
 // is printed first; a writing act runs only with --yes; the closing block is read again at every exit. Every act on a cluster is
 // the owner's own hand: no lane, gate or suite runs this against one (scripts/test-fleet-stage.mjs §8–§10 runs it against fake programs).
 // The real server's way with impersonated dry runs is the owner's acceptance step (admission-proofs.md, «once, at acceptance»).
@@ -11,7 +12,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { childEnv, makeRun, waitUntilAsync, tick, PLAN_SHA_RE, lastWords } from './runner.mjs';
-import { P, O, A, readFleet, readStanding, readHolders, targetPresence } from './facts.mjs';
+import { P, O, A, readFleet, readStanding, readHolders, readWayOut, targetPresence } from './facts.mjs';
 import { frame } from './command.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url)), NO_ANSWER = 'no answer of the server';
@@ -92,13 +93,18 @@ async function main() {
   // and the second word is given on that (the plan's digest holds these lines)
   const holders = readHolders(run, { namespace: o.namespace, serviceNs: o.serviceNs, presetsName: o.presetsName, timeoutMs: o.timeoutSeconds * 1000 });
   await tick(); F.stoppedBy(holders);
+  // THE SERVICE's WAY OUT (主开发 r15152, step two): closed by a network rule, the open writes the one that leads to the cluster's API and nowhere
+  // else; a reading that is not clear refuses here, before anything is written, with the rule for the owner's own hand
+  const wayNow = () => readWayOut(run, { serviceNs: o.serviceNs, id: o.id, timeoutMs: o.timeoutSeconds * 1000 }), way = wayNow();
+  await tick(); F.stoppedBy(way);
+  if (way.refusal) refused.push(way.refusal);
   const { rows, left } = O.rowsOf(fleet.facts, o.id);
   const held = o.proveOn ? rows.find((r) => r.release === o.proveOn) : rows[0];
   if (!rows.length) refused.push('zero releases staged and held for this target: an access rule with zero names is refused');
   else if (!held) refused.push(`${P.shown(o.proveOn)}: not a release in the record (the proofs run on one release staged and held)`);
   const objs = rows.length ? O.recordObjects({ id: o.id, ns: o.namespace, rows, serviceNs: o.serviceNs, rate: lim.ok ? lim.rate : null, actUntil: lim.ok ? lim.actUntil : null }) : null;
   if (objs && !objs.ok) refused.push(`the record: ${objs.why}`);
-  const planLines = [...O.openPlanLines({ id: o.id, ns: o.namespace, serviceNs: o.serviceNs, rows, left, held: held ? held.deployment : '-', presetsName: o.presetsName }), ...(lim.ok ? lim.lines : []), ...O.holdersLines(holders).map((l) => `  ${l}`), ...refused.map((r) => `  REFUSED ${r}`)];
+  const planLines = [...O.openPlanLines({ id: o.id, ns: o.namespace, serviceNs: o.serviceNs, rows, left, held: held ? held.deployment : '-', presetsName: o.presetsName, wayOut: O.wayOutLines(way, o.serviceNs) }), ...(lim.ok ? lim.lines : []), ...O.holdersLines(holders).map((l) => `  ${l}`), ...refused.flatMap((r) => [`  REFUSED ${r}`, ...(r === way.refusal ? way.byHand : [])])];   // the rule by hand stands under the refusal that names it
   for (const l of planLines) F.out(l);
   F.planGate(o, planLines);
   if (refused.length) F.finish(1, 'NOTHING WRITTEN: the plan above has a refusal');
@@ -146,14 +152,32 @@ async function main() {
     F.finish(1, `STOPPED: the access rule ${word(back.role)}, its binding ${word(back.binding)} (read back) — NOT taken back: close.mjs takes them away by name; the service stays at 0; the target is not set — the staged releases are released by hand (hand.mjs --release-agreed, or --release <release>)`);
   }
 
+  // THE SERVICE's WAY OUT, before it starts. What stands is read AGAIN right before the write (主开发 r15163 (a), the kit's law): the plan waited for a
+  // typed word and for the proofs. Made by a CREATE (an object of that name that came meanwhile is refused by the cluster, never merged
+  // over), then judged by what is READ, never by the create's own answer
+  const CLOSE_ALL = 'close.mjs takes away the access rule, and the way out when an open made it';
+  await F.beforeWrite();
+  const still = wayNow(); F.stoppedBy(still);
+  if (!O.sameWay(way, still)) F.finish(1, `STOPPED before the service's way out: ${O.wayOutUnread(still) ? 'it could not be read again right before the write' : 'it is no longer what the plan showed'}${still.why ? ` — ${still.why}` : ''}. The service stays at 0, the target is not set: ${CLOSE_ALL}; then open again`);
+  if (way.act === 'write') {
+    await F.beforeWrite();
+    const made = run('kubectl', ['create', '-f', '-', '-o', 'name'], { input: JSON.stringify(way.object), act: 'let the service call the cluster\'s API' });
+    F.stoppedBy(made);
+    const back = run('kubectl', O.wayOutReads(o.serviceNs).rules, { act: 'read the service\'s way out back' }); F.stoppedBy(back);
+    const as = O.wayOutBack(back, way.object);
+    if (as !== 'as made' && !made.ok) F.out(`    what came: ${A.wordsOf(A.reasonOf(made))}`);
+    if (as !== 'as made') F.finish(1, `STOPPED at the service's way out (NetworkPolicy ${O.EGRESS_NAME}, read back: ${as})${made.ok ? '' : ` — ${A.answered(made) ? 'the cluster refused the write' : made.words || 'nobody answered the write'}`}: the service stays at 0, the target is not set. ${CLOSE_ALL}`);
+    F.out(`  the service's way to the cluster's API is open (NetworkPolicy ${O.EGRESS_NAME}, read back as made: it leads there and nowhere else)`);
+  }
+
   // THE SERVICE TO 1, read back with a deadline
   await F.beforeWrite();
   const sc = run('kubectl', ['scale', 'deployment', O.SERVICE, '-n', o.serviceNs, '--replicas=1'], { act: 'scale the service to 1' });
   F.stoppedBy(sc);
-  if (!sc.ok) F.finish(1, `STOPPED at the service's scale${sc.words ? ` — ${sc.words}` : ''}: the target is NOT set (close.mjs takes the rule away)`);
+  if (!sc.ok) F.finish(1, `STOPPED at the service's scale${sc.words ? ` — ${sc.words}` : ''}: the target is NOT set (${CLOSE_ALL})`);
   F.out('  ran scale the service to 1 (the tool\'s exit — its readiness is read next)');
   const up = await waitUntilAsync(() => { const s = readStanding(run, { namespace: o.namespace, serviceNs: o.serviceNs }); return { done: s.serviceReplicas === 1 && s.serviceReady >= 1, s }; }, { deadlineMs: o.serviceWaitMinutes * 60000, everyMs: 3000 });
-  if (!up.ok) F.finish(1, `STOPPED: the service did not come up in ${o.serviceWaitMinutes} min — the target is NOT set (close.mjs takes the rule away)`);
+  if (!up.ok) F.finish(1, `STOPPED: the service did not come up in ${o.serviceWaitMinutes} min — the target is NOT set (${CLOSE_ALL})`);
   F.out('  the service is up (read from its Deployment)');
 
   // THE TARGET LAST: one field of the presets Secret, its resourceVersion kept (a change meanwhile refuses), read back

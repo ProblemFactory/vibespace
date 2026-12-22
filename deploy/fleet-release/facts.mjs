@@ -123,9 +123,22 @@ export function readStanding(run, { namespace, serviceNs = O.SERVICE_NS, presets
     binding: has(['get', 'rolebinding', O.ROLE, '-n', namespace], 'read its binding'),
     policy: has(['get', 'validatingadmissionpolicy', O.POLICY], 'read the fence'),
     policyBinding: has(['get', 'validatingadmissionpolicybinding', O.POLICY], 'read the fence\'s binding'),
+    wayOut: has(['get', O.NETPOL, O.EGRESS_NAME, '-n', serviceNs], 'read the service\'s way out'),   // the rule an open makes (主开发 r15152, step two), whoever made this one
     ...service,
     ...(presetsName ? { target: targetPresence(run, namespace, presetsName) } : {}),
   };
+}
+/** THE SERVICE's WAY OUT TO THE CLUSTER's API (主开发 r15152, step two): the rules of its namespace, the labels its pods carry, the API's own service and the
+ *  addresses behind it, read-only → the open's decision (O.wayOutPlan) and `interrupted`. The ONE reader of the open's plan, of its second look right before the
+ *  write, and of the kit's rows (`rules`: a list of the rules the caller has just read) */
+export function readWayOut(run, { serviceNs = O.SERVICE_NS, id = null, rules = null, timeoutMs = 30000 }) {
+  const asks = O.wayOutReads(serviceNs), seen = { rules, pod: null, service: null, slices: null };
+  let interrupted = null;
+  for (const k of Object.keys(seen)) {
+    if (!seen[k]) seen[k] = run('kubectl', asks[k], { act: `read the service's way out (${k})`, timeoutMs });
+    if (seen[k].interrupted) { interrupted = seen[k].interrupted; break; }
+  }
+  return { ...O.wayOutPlan(seen, { serviceNs, id }), interrupted };
 }
 /** WHO ELSE HOLDS THE RIGHTS THE ROAD RESTS ON (B-079b step two, unit 1; 主开发 r15049): the cluster's access-rule objects, read whole and
  *  read-only, in memory — the ONE reader of holders.mjs, the kit's «read» and the open's plan; the ONE judge is O.holdersOf. Each list is

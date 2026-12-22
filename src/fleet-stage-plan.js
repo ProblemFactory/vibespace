@@ -335,7 +335,7 @@ function closingBlock(f) {
   const x = f || {}, yes = (b) => (b === true ? 'present' : b === false ? 'absent' : 'not read'), out = ['WHAT STANDS NOW:'];   // a presence never read is said so, never «absent»
   for (const r of x.releases || []) out.push(`  ${shown(r.release)}: ${holdWords(r)}`);
   out.push(`  the record ${yes(x.record)} · the code ${yes(x.code)} · the access rule ${yes(x.role)} · its binding ${yes(x.binding)} · the service ${serviceWords(x)} · the target ${yes(x.target)}`);
-  out.push(`  the fence ${yes(x.policy)} · its binding ${yes(x.policyBinding)}`);
+  out.push(`  the fence ${yes(x.policy)} · its binding ${yes(x.policyBinding)}`, `  the service's way out to the cluster's API (a NetworkPolicy of the name an open gives it, whoever made it) ${yes(x.wayOut)}`);
   return out;
 }
 

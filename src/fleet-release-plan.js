@@ -16,7 +16,7 @@
  *   THE ANSWER     afterAnswer: the platform's status → the closed reply, and the memory marked (released; «sent, unknown»)
  *   THE RIGHTS     rightsOf: the Role, its binding and the record from ONE list — refusing zero names (an empty resourceNames
  *                  means every Deployment of the namespace); egressOf: the network rule toward the cluster's API, both forms,
- *                  from the owner's values (never in the tree)
+ *                  from the addresses handed in (the open reads them on the cluster; never in the tree)
  *
  * WHAT THE ACCESS RULES DO NOT BOUND, said where the right is rendered: a rule matches verb, group, resource and name, never a
  * field — by RBAC alone the holder may rewrite each named Deployment whole; the admission policy `fleet-release-only` (the
@@ -214,9 +214,11 @@ function ipv6Ok(s) {
   return dbl.length === 2 ? parts.length <= 7 : parts.length === 8;
 }
 const portOk = (p) => Number.isSafeInteger(p) && p >= 1 && p <= 65535;
-/** THE EGRESS TOWARD THE CLUSTER's API (r6845 (2): rendered by the owner's commands, both forms) — the owner's values
+/** its object's name, said once: the open makes it, the close takes it away */
+const EGRESS_NAME = 'releaser-egress';
+/** THE EGRESS TOWARD THE CLUSTER's API (r6845 (2): rendered by the owner's commands, both forms) — what the open read
  *  { service: { ip, port }, endpoints: [{ ip, port }] } → the NetworkPolicy of the service's namespace, egress only to those
- *  addresses and ports | { ok: false, why }. Its addresses live in the owner's values file, never in the tree. */
+ *  addresses and ports | { ok: false, why }. Its addresses are the cluster's, never in the tree. */
 function egressOf({ service, endpoints } = {}, { serviceNs, podLabel } = {}) {
   if (typeof serviceNs !== 'string' || !LABEL_RE.test(serviceNs)) return bad('no service namespace');
   if (!isPlain(podLabel) || Object.keys(podLabel).length !== 1) return bad('no pod label');
@@ -228,11 +230,11 @@ function egressOf({ service, endpoints } = {}, { serviceNs, podLabel } = {}) {
     if (!cidr || !portOk(e.port)) return bad('an address or a port is not one');
     to.push({ to: [{ ipBlock: { cidr } }], ports: [{ protocol: 'TCP', port: e.port }] });
   }
-  return Object.freeze({ ok: true, policy: { apiVersion: 'networking.k8s.io/v1', kind: 'NetworkPolicy', metadata: { name: 'releaser-egress', namespace: serviceNs },
+  return Object.freeze({ ok: true, policy: { apiVersion: 'networking.k8s.io/v1', kind: 'NetworkPolicy', metadata: { name: EGRESS_NAME, namespace: serviceNs },
     spec: { podSelector: { matchLabels: { ...podLabel } }, policyTypes: ['Egress'], egress: to } } });
 }
 
 module.exports = {
-  BUILT_FOR, ROLE, RECORD_KEY, RECORD_KEYS, ROW_KEYS, LABEL_RE, ROWS_MAX, LOG_WORDS,
+  BUILT_FOR, ROLE, EGRESS_NAME, RECORD_KEY, RECORD_KEYS, ROW_KEYS, LABEL_RE, ROWS_MAX, LOG_WORDS,
   recordOf, rowOf, memoryOf, decide, unsent, actOf, afterAnswer, rightsOf, egressOf, pointerToken, hostCidr, ipv6Ok,
 };
