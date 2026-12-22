@@ -206,7 +206,7 @@ function census(sessions) {
 // ── E8 CUT (ii) UNIT 1, THE READING (主开发 r15227 / r15240, row B-54e3) — FIGURES ONLY, NOTHING ACTS ON THEM: the walk is the PURE
 // src/history-census.js's; here stand what it asks of one conversation, the loop's turns between its slices, and its last answer.
 /** does the manager's own reading say a turn runs → true | false (it read the turn's end) | null (it read neither since it was made: the
- *  judge's ruling B — never the session's running word, which a helper keeps standing, nor `session._turnLive`) */
+ *  judge's ruling B — never the session's running word, which a helper keeps standing, nor its turn-live flag) */
 function turnOf(mm) {
   if (mm && mm._turnLive === false && mm._turnNo === 0) return null;   // an ACP agent's manager is made with «false» and counts the turns' starts and ends: none was read
   const v = mm && (typeof mm._turnRunning === 'boolean' ? mm._turnRunning : mm._turnLive);   // codex's word, else claude's and the ACP agents'

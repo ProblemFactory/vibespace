@@ -501,6 +501,7 @@ console.log('§8 what stands above a window of the newest cards: the characters 
   // (c) THE RUNNING TURN ALONE, each harness by its own facts: the newest cards back to the one that opened the turn, by the real managers
   const web = (text, msgId) => ({ type: 'user', _fromWebui: true, msgId, message: { role: 'user', content: text } });
   const says = (id, text) => ({ type: 'assistant', uuid: 'u' + id, message: { id: 'msg_' + id, role: 'assistant', content: [{ type: 'text', text }] } });
+  const tool = (id) => ({ type: 'assistant', uuid: 'u' + id, message: { id: 'msg_' + id, role: 'assistant', content: [{ type: 'tool_use', id: 'toolu_' + id, name: 'Bash', input: { command: 'ls' } }] } });
   const ended = () => ({ type: 'result', subtype: 'success', result: 'done', is_error: false });
   const cx = (payload, type = 'response_item') => ({ timestamp: '2026-10-28T10:00:00.000Z', type, payload }), cxEv = (type, id) => cx({ type, turn_id: id }, 'event_msg');
   const cxUser = (t, extra = {}) => cx({ type: 'message', role: 'user', content: [{ type: 'input_text', text: t }], ...extra });
@@ -511,7 +512,7 @@ console.log('§8 what stands above a window of the newest cards: the characters 
     const at = mm.messages.findIndex((m) => textOf(m).includes(opener)), r = drive(mod.walk([{ _normalizer: mm }], { facts: plainFacts({ live: true }), weigh: HW.recordWeight, home, window: { keep: 0, trimAt: 0 } })).r;
     return { at, cards: mm.messages.length, got: r.turn.chars, hand: at < 0 ? -1 : mm.messages.slice(at).reduce((n, m) => n + leaf(m), 0), whole: r.held };
   };
-  const HELD = [web('one', 'w1'), says('a', 'working'), web('two, typed while it works', 'w2'), says('b', 'still working'), ended(), says('c', 'now the second one'), says('d', 'and on it goes')];
+  const HELD = [web('one', 'w1'), says('a', 'working'), web('two, typed while it works', 'w2'), says('b', 'still working'), ended(), says('c', 'now the second one'), tool('t'), says('d', 'and on it goes')];   // a call between the two texts: the CLI never writes two messages' texts with nothing between (r8040), and the manager reads the second as the first one's next words
   const TYPED = [web('one', 'w1'), says('a', 'working'), ended(), web('go on', 'w2'), says('b', 'going on'), web('a word meanwhile', 'w3'), says('c', 'read it')];
   const CODEX = [cxEv('task_started', 'T1'), cxUser('triage the inbox', { webui_msg_id: 'w1' }), cxCall('c1'), cxOut('c1'), cxEv('task_complete', 'T1'), cxEv('task_started', 'T2'), cxUser('and the roadmap thread', { webui_queue_id: 'inh-2', webui_queue_via: 'drained' }), cxCall('c2'), cxOut('c2'), cxUser('look at the release thread', { webui_peer: { name: 'beta', body: 'look at the release thread', kind: 'peer' }, webui_queue_id: 'peer-2' }), cxCall('c3'), cxOut('c3')];
   const legs = [['claude: a held message opens its turn where the agent begins on it, not where it was typed', turnLeg(new MessageManager('cen-held'), HELD, 'now the second one')], ['claude: a message typed into the turn does not start it', turnLeg(new MessageManager('cen-typed'), TYPED, 'go on')], ['codex: a peer\'s message steered into the turn does not start it', turnLeg(new CodexMessageManager('cen-codex'), CODEX, 'and the roadmap thread')]];
