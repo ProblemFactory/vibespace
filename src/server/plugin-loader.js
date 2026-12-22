@@ -205,6 +205,10 @@ function create({ rootDir, app, broadcast = () => {}, agentEnv = () => ({ ...pro
     const seen = new Set();
     let registryDirty = false;
     for (const name of dirs) {
+      // r15331 (3): a move across disks lets the loop go, so the folder may be read in the middle of one. What the copy stages beside its place
+      // (`<id>.vs-partial-…`, src/safe-fs-worker.js stagePart; a stop can leave one) is no plugin; a plugin ON THE MOVE may have half its files:
+      // its record stays as it is until its mover reads the folder again.
+      if (name.includes('.vs-partial-') || installer.moving(name)) continue;
       const dir = path.join(pluginsDir, name);
       let raw = null, errors = [], warnings = [], manifest = null;
       try { raw = JSON.parse(fs.readFileSync(path.join(dir, 'vibespace-plugin.json'), 'utf-8')); }
@@ -232,7 +236,7 @@ function create({ rootDir, app, broadcast = () => {}, agentEnv = () => ({ ...pro
       plugins.set(id, rec);
       if (errors.length) log.warn?.(`[plugins] ${id}: invalid — ${errors.join('; ')}`);
     }
-    for (const id of [...plugins.keys()]) if (!seen.has(id)) { stopChild(plugins.get(id)); plugins.delete(id); }
+    for (const id of [...plugins.keys()]) if (!seen.has(id) && !installer.moving(id)) { stopChild(plugins.get(id)); plugins.delete(id); }
     if (registryDirty) saveRegistry();
   }
 

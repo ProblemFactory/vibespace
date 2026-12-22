@@ -253,6 +253,35 @@ console.log('— git source + the Plugin Git credential (lane engine-distributio
       ok(moved.length === n0 && waitsNow() === null, 'MUTANT RED: a loader whose git install does not push the card leaves an open window saying the Test waits after the install it waited for', { pushed: moved.length - n0 });
     }
   }
+  // 主开发 r15331 (3): A MOVE ACROSS DISKS LETS THE LOOP GO, so the list can be read in the middle of one (another plugin's install, a
+  // Rescan). The plugin on the move keeps its row, whether half its folder or all of it is gone; what the copy stages beside a plugin's
+  // place is no plugin. The move is held at its last step, the source's removal, and the list is read twice there.
+  {
+    const Mv = mutantCopies('plugin-trust-moving', REPO), LSRCV = read('src/server/plugin-loader.js'), LREL = 'src/server/plugin-loader.js';
+    const midMove = async (mod, tag) => {
+      const root = path.join(G, 'moving-' + tag), at = path.join(root, 'data', 'plugins', 'acme.private');
+      for (const d of [at, at + '.vs-partial-1a2b']) { fs.mkdirSync(d, { recursive: true }); fs.writeFileSync(path.join(d, 'vibespace-plugin.json'), JSON.stringify(pkg('1.0.0'))); }
+      const L = mod.create({ rootDir: root, app: null, autoStart: false, log: quiet }), rows = (l) => l.map((p) => `${p.id} ${p.version} ${p.errors.length}`).join(' · ');
+      const rn = fs.renameSync, rm = fs.promises.rm; let go, held; const gate = new Promise((r) => { go = r; }), there = new Promise((r) => { held = r; });
+      fs.renameSync = function (a) { if (path.resolve(String(a)) === at) throw Object.assign(new Error('the suite: another disk'), { code: 'EXDEV' }); return rn.apply(this, arguments); };
+      fs.promises.rm = async (p, o) => { if (String(p) === at) { held(); await gate; } return rm.call(fs.promises, p, o); };
+      try {
+        const first = L.uninstall('acme.private'); await Promise.race([there, first]);
+        fs.unlinkSync(path.join(at, 'vibespace-plugin.json')); const half = rows(L.reload());
+        fs.rmSync(at, { recursive: true, force: true }); const none = rows(L.reload());
+        go(); const r = await first;
+        return { half, none, after: rows(L.list()), trashed: fs.existsSync(path.join(r.trash, 'plugin', 'vibespace-plugin.json')) };
+      } finally { go(); fs.renameSync = rn; fs.promises.rm = rm; }
+    };
+    const m = await midMove(require(path.join(REPO, LREL)), 'cure');
+    ok(m.half === 'acme.private 1.0.0 0' && m.none === m.half && m.after === '' && m.trashed, 'r15331 (3): the plugins read again while one is on the move across disks — its row stands as it was, half its folder gone or all of it; the copy\'s stage is no row; at its end the plugin is gone, its copy whole in the trash', m);
+    const r1 = await midMove(Mv.load(LREL, editAnchor(LSRCV, "if (name.includes('.vs-partial-') || installer.moving(name)) continue;", 'if (installer.moving(name)) continue;', LREL), 'moving-stage'), 'red-stage');
+    ok(gateOf(r1.half) && verdictOf(/vs-partial-1a2b/.test(r1.half)), 'RED CONTROL: a loader that reads every folder lists the half-made copy as a plugin of its own', r1);
+    const r2 = await midMove(Mv.load(LREL, editAnchor(LSRCV, "if (name.includes('.vs-partial-') || installer.moving(name)) continue;", "if (name.includes('.vs-partial-')) continue;", LREL), 'moving-half'), 'red-half');
+    ok(gateOf(r2.half) && verdictOf(r2.half !== m.half), 'RED CONTROL: a loader that does not ask who is on the move reads half a folder, and the row turns into a broken plugin', r2);
+    const r3 = await midMove(Mv.load(LREL, editAnchor(LSRCV, 'if (!seen.has(id) && !installer.moving(id)) {', 'if (!seen.has(id)) {', LREL), 'moving-gone'), 'red-gone');
+    ok(r3.none === '' && gateOf(r3.half) && verdictOf(r3.none !== m.none), 'RED CONTROL: a loader that forgets a plugin whose folder is not there drops its row in the middle of its move', r3);
+  }
   const thr = async (p) => { try { await p; return null; } catch (e) { return e; } };
   const fetchOf = (cs) => cs.find((c) => c.argv.includes('fetch')) || null;
   /** THE LEAK CENSUS of one recorded call: the token / the key never on argv, in a URL, in any env value; the askpass names
