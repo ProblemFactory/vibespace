@@ -23,6 +23,7 @@ import { createRequire } from 'node:module';
 import { freePorts, ONBOARDED_SOURCE, vncEnv, CHROME_QUIET, realClicker } from './scratch.mjs';
 import { mintRoot, startHub, strippedEnv } from './hub-boot.mjs';
 import { armWatchdog } from './suite-watchdog.mjs';
+import { rewoundAnswer, knownAnswer, judgeStandIn } from './lib/claude-rewind-answer.mjs';   // B-437e unit 2: the stub's answer to a rewind, and what it is judged by
 import { driverEnv } from './lib/keeper-record-ends.mjs';   // B-1279 slice 3 (主开发 r11149, lane bl-ci): THE ONE SCRUB of this suite's browser start
 import { scratchDir as scrubTmpOf } from './scratch.mjs';   // B-1279 slice 3 (主开发 r11149, lane bl-ci): the start's own temp folder
 // B-1279 slice 3 (主开发 r11149, lane bl-ci): THE START's OWN TEMP FOLDER — the scrub drops the run's TMPDIR, so the browser start is
@@ -51,12 +52,17 @@ const check = (n, c, e) => { if (typeof c !== 'boolean') throw new TypeError(`ch
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 // ── the stub CLI: one line a message; the CLI's own answer to a rewind ──
+// B-437e unit 2: that answer has the fields of the newest RECORDED run of the real program (scripts/fixtures/claude-cli/<v>-rewind-run.json, the
+// fenced test-claude-rewind-cli), or, until one is recorded, those the program's own bytes state — said before anything starts
+{ const known = knownAnswer(), answer = rewoundAnswer('a-target', 'its words'), { prefillText, ...without } = answer;
+  check(`the stub's answer to a rewind has the fields of ${known.from} (RED: one renamed)`, judgeStandIn(answer, known) === null && judgeStandIn({ ...without, prefill: prefillText }, known) !== null, judgeStandIn(answer, known) || known); }
 fs.writeFileSync(path.join(stubDir, 'claude'), `#!${process.execPath}
 const fs = require('fs');
 const args = process.argv.slice(2);
 if (args.includes('--version')) { console.log('2.1.322 (Claude Code)'); process.exit(0); }
 if (args.includes('--help')) { console.log('Usage: claude [options]'); process.exit(0); }
 const SID = ${JSON.stringify(SID)};
+const rewoundAnswer = ${rewoundAnswer.toString()};
 const out = (o) => process.stdout.write(JSON.stringify(o) + '\\n');
 out({ type: 'system', subtype: 'init', session_id: SID, model: 'claude-sonnet-5-5', cwd: ${JSON.stringify(CWD)}, tools: ['Bash'], permissionMode: 'default', claude_code_version: '2.1.322', apiKeySource: 'none' });
 let buf = '', n = 0, words = {};
@@ -73,7 +79,7 @@ process.stdin.on('data', (d) => { buf += d; let i; while ((i = buf.indexOf('\\n'
   }
   if (m.type === 'control_request' && m.request && m.request.subtype === 'rewind_conversation') {
     const target = m.request.target_message_uuid;
-    setTimeout(() => out({ type: 'control_response', response: { subtype: 'success', request_id: m.request_id, response: { rewound: true, targetMessageUuid: target, prefillText: words[target] || null, precedingAssistantUuid: null } } }), 150);
+    setTimeout(() => out({ type: 'control_response', response: { subtype: 'success', request_id: m.request_id, response: rewoundAnswer(target, words[target] || null) } }), 150);
   }
 } });
 process.stdin.on('end', () => process.exit(0));
