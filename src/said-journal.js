@@ -32,6 +32,21 @@ const FENCE_VERSION = 1;   // a wrapper's sidecar adverts `caps.fence` = this: t
 function fenceLine(id) { return JSON.stringify({ type: FENCE_TYPE, id: String(id == null ? '' : id).slice(0, 64) }); }
 /** the hub's ask of a fence (a stdin frame; never forwarded to a CLI) */
 function fenceAsk(id) { return JSON.stringify({ type: 'webui_fence', id: String(id == null ? '' : id).slice(0, 64) }); }
+/** B-54e3 (主开发 r15182, r15257): THE FENCE OF AN ACP OR ANTIGRAVITY WRAPPER FROM BEFORE THE JOURNAL that still runs. It says no `_fence`, but it states
+ *  its queue when asked (`caps.queueResync`), and that statement is a record of its ring like any other: a file of it that holds the statement
+ *  holds every line said before it — by the wrapper's own order, never by a clock. The ask (a stdin frame): */
+const ANSWER_ASK = JSON.stringify({ type: 'queue-resync' });
+/** …and the first statement among the WHOLE lines heard since the connect (PURE) → { at, line } | null. One the hub had read from the file already
+ *  (`fed`, the accepted window) was said before the connect: it stands before the gap, not behind it */
+function answerIn(text, fed = '') {
+  const s = String(text || '');
+  for (let at = 0, nl = s.indexOf('\n'); nl >= 0; at = nl + 1, nl = s.indexOf('\n', at)) {
+    const l = s.slice(at, nl).replace(/\r$/, '');
+    if (l[0] !== '{' || !l.includes('"queue_changed"')) continue;
+    try { const o = JSON.parse(l); if (o && o.type === 'acp' && o.kind === 'queue_changed' && !`\n${fed}`.includes(`\n${l}\n`)) return { at, line: l }; } catch { }
+  }
+  return null;
+}
 
 function create({ file, rewrite = null, say = () => { }, fs = FS, budget = APPEND_BUDGET } = {}) {   // fs: a leg's own (open / write only; a close is fd-close's)
   let fd = null, pending = '', armed = false, armTried = false, failedSaid = false, since = 0, overSaid = false;
@@ -217,4 +232,4 @@ function exitGap(cu, live, fed = '') {
   return fenceGap({ ...cu, text: whole + EXIT_MARK + '\n' }, EXIT_MARK, live, fed);
 }
 
-module.exports = { create, APPEND_BUDGET, FENCE_TYPE, FENCE_VERSION, fenceLine, fenceAsk, fenceGap, sinceConnect, splitGoodbye, unmetSaid, dropSaid, dropTornHead, exitGap, endMarkIn };
+module.exports = { create, APPEND_BUDGET, FENCE_TYPE, FENCE_VERSION, ANSWER_ASK, answerIn, fenceLine, fenceAsk, fenceGap, sinceConnect, splitGoodbye, unmetSaid, dropSaid, dropTornHead, exitGap, endMarkIn };

@@ -1883,10 +1883,10 @@ function drainSurvivorAttaches(queue, { tRestore, tBuilt, regTurns = null }) {
     if (entry.done) return;
     if (activeSessions.get(id) !== session || session.pty) { release(entry); return; }   // ended or replaced, or attached by another road
     const cu = restoreCatchUp(session._restoreBuf);   // the SAME turn as the attach below (the round's law: one turn, as at the release)
-    if (cu && cu.skipped) console.warn(`[boot-restore] ${id}: what it wrote since the restore's read is not caught up — ${cu.skipped}`);
+    if (cu && cu.skipped && !session._restoreBuf.answers) console.warn(`[boot-restore] ${id}: what it wrote since the restore's read is not caught up — ${cu.skipped}`);   // B-54e3: an older wrapper's file, met half rewritten, is read again behind its answer — that gate says what it could not read
     // B-cd4b (the wrapper's hold): its fence reads on from where THIS catch-up's read ended (or the registration's, nothing written since)
     // (r1236: a catch-up that fed text reads on from ITS end, never the registration's — the lines it fed are never fed again)
-    const rb0 = session._restoreBuf, fence = restoreFenceOf(rb0, cu);
+    const rb0 = session._restoreBuf, fence = restoreFenceOf(rb0, cu) || restoreAnswerOf(rb0, cu);
     try {
       attachToDtach(id, socketPath, session, { restore: true, catchUp: cu && cu.text ? cu : null, fence });
       release(entry);
@@ -2005,6 +2005,7 @@ function wrapperReadFold(meta, wrapperFiles, sidecarText, raw, none = false) {
   // can land in the middle of a line. Its catch-up takes the SAFE SHAPE, whole lines: a torn tail is never fed, so a line said after
   // the connect never lands glued to its head. No fence follows (a wrapper we could not read is never asked one)
   else if (restoreBuf && !wrapperObs && sessionMode === 'chat') restoreBuf.wholeLines = true;
+  restoreBuf = answersOf(restoreBuf, { none, file: wrapperFiles.buf, caps: wrapperObs && wrapperObs.caps, backend: meta.backend, mode: sessionMode });   // B-54e3: an older ACP or Antigravity wrapper that still runs
   return { sessionMode, wrapperStreaming, wrapperGoal, wrapperGoalStatus, wrapperGoalElapsed, wrapperGoalTokens, bareRemote, restoredRemote, wrapperAgentTasks, wrapperObs, wrapperHeld, wrapperTodos, wrapperFiles, savedBuffer, restoreBuf, wrapperLoading };
 }
 /** …and what that read gives the restored session, the same on both roads: the kept pictures' preload, the normalizer (the
@@ -2846,6 +2847,18 @@ function restoreBufOf(file, raw) {
   const lineAt = raw.lastIndexOf(10) + 1;   // the byte after the read's last '\n' (0: no whole line yet)
   return { file, len: raw.length, lineAt, guard: Buffer.from(raw.subarray(Math.max(0, lineAt - RESTORE_GUARD), lineAt)), partial: raw.subarray(lineAt).toString('utf-8'), partialBytes: Buffer.from(raw.subarray(lineAt)) };   // r1266: the partial as BYTES too (a read torn inside a many-byte character decodes to a replacement mark)
 }
+/** B-54e3 (主开发 r15182, r15257): AN ACP OR ANTIGRAVITY WRAPPER FROM BEFORE THE SAID JOURNAL THAT STILL RUNS (PURE) — no `caps.fence`, but it states its
+ *  queue when asked (`caps.queueResync`), and its ring is that conversation's only record. Its read is marked `answers`: the dtach attach asks for that
+ *  statement and closes the gap behind it (session-stdout `fence.answers`). Its file is rewritten IN PLACE, so it is read in WHOLE LINES (a half
+ *  written one ends anywhere), and one not there yet is an empty read, never an unknown one. A daemon pipe keeps the release's road. → the read */
+function answersOf(rb, { none = false, file, caps, backend, mode }) {
+  if (mode !== 'chat' || !caps || caps.queueResync !== true || caps.fence === SJ.FENCE_VERSION || capsOf(backend).streamProtocol !== 'acp-events') return rb;
+  const r = rb || (none ? restoreBufOf(file, Buffer.alloc(0)) : null);
+  return r ? Object.assign(r, { wholeLines: true, answers: true }) : null;
+}
+/** …and its gate's word at a restore's attach: it reads on from where the catch-up's read ended. A catch-up that could not be read is no end to it
+ *  (the file may have been met in the middle of its rewrite): the gate reads on from the registration's */
+const restoreAnswerOf = (rb0, cu) => (rb0 && rb0.answers && !(cu && cu.text && !cu.rb) ? { rb: cu && cu.text ? cu.rb : rb0, read: restoreCatchUp, answers: true } : null);
 /** B-54e3: THE GUARD's BYTES AS A REWRITTEN FILE MAY STILL HOLD THEM (PURE) — a wrapper takes an earlier hub's fence line out of its ring after ten
  *  seconds, so a hub started again within them read a guard with that line in it, found it nowhere in the next rewrite and gave the gap up:
  *  the guard itself, then without the fence's lines, then also without the line it begins inside (that may be the fence's own tail) */
@@ -2887,7 +2900,8 @@ function restoreCatchUp(rb, { max = RESTORE_CATCHUP_MAX } = {}) {
     // adverts caps.fence). Every other survivor's file is fed AS READ, as the release fed it: a terminal's raw screen bytes, rewritten
     // whole by a rename (never torn) — a prompt with no line end («Overwrite existing file? [y/N] ») is the text a person must see, and
     // nothing later delivers it (no fence; a plain shell repaints nothing); an older wrapper's file. r1418 (2): a chat record whose sidecar
-    // could not be read (`wholeLines`) takes whole lines too, with no fence after them
+    // could not be read (`wholeLines`) takes whole lines too, with no fence after them; B-54e3: so does an older ACP or Antigravity wrapper's,
+    // rewritten in place, its own answer after them (answersOf)
     if (!rb.fence && !rb.wholeLines) return body.length > pb.length ? { text: body.toString('utf-8'), drop: pfx ? rb.partial : '' } : null;
     const nl = body.lastIndexOf(10);
     if (nl < 0) return null;
@@ -2911,7 +2925,7 @@ function restoreScript() {
     + `exec node "$HOME/.vibespace/bin/vibespace-remote-keeper" run "$k" "$o" --caps mayrun`;   // B-0bd4 U2 (r7574 (1)): the wrappers read the may-live sentinel
 }
 
-module.exports = { create, resumeLoadingOf, lastResumeStateOf, restoreScript, lastApiKeySource, restoreBufOf, restoreCatchUp, heldOriginOf, persistNoStart, resumeIdOf, turnRan, pairedSession, poolPinFromMeta, poolFallbackOf, STOP_DEAD_SOCKET, STOP_ENDED, STOP_PROCESS_GONE,
+module.exports = { create, resumeLoadingOf, lastResumeStateOf, restoreScript, lastApiKeySource, restoreBufOf, restoreCatchUp, answersOf, restoreAnswerOf, heldOriginOf, persistNoStart, resumeIdOf, turnRan, pairedSession, poolPinFromMeta, poolFallbackOf, STOP_DEAD_SOCKET, STOP_ENDED, STOP_PROCESS_GONE,
   STOP_EXITED_AFTER_ERROR, keptMetaOfSession, forkFactsKeptOf, exitedAfterErrorRecordOf, afterErrorMarked, afterErrorCarried,   // B-882d: an exit after the vendor's error
   STOP_EXITED_BY_ITSELF, exitedByItselfRecordOf,   // B-882d's wider gap: an exit BY ITSELF — its reason and its PURE record
   keepExitedAfterError: (...a) => (liveKeepExitedAfterError ? liveKeepExitedAfterError(...a) : Promise.resolve(null)),

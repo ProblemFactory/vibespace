@@ -330,33 +330,20 @@ function setupSessionPty(session, id, ptyProcess, { cleanupOnExit = true, catchU
       if (gx && gx.rest) { const n = gx.rest.split('\n').length - 1; console.warn(`[${id}] the restore's fence: ${n} line(s) its file holds after what the stream last brought, before its end — drawn`); feedAll(gx.rest); }
       if (bye) feedAll(bye);
       gate.fed = '';   // B-54e3: a copy of the whole read is not kept for the life of this bridge
+      gate.lineTail = ''; gate.answer = null;   // …nor the last piece it held, nor its answer
     };
     const askFence = () => {   // ONCE: dtach's at its first byte (its client is connected and raw — the ask is never echoed); a daemon pipe's at once (below)
       gate.id = `${process.pid.toString(36)}${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
-      try { ptyProcess.write(SJ.fenceAsk(gate.id) + '\n'); } catch (e) { openGate(`its fence could not be asked (${(e && e.message) || e})`); return false; }
+      try { ptyProcess.write((fence.answers ? SJ.ANSWER_ASK : SJ.fenceAsk(gate.id)) + '\n'); } catch (e) { openGate(`its fence could not be asked (${(e && e.message) || e})`); return false; }
       return true;
     };
-    realOn.call(ptyProcess, (data) => {
-      if (gate.open) { feedAll(data); return; }
-      gate.held.push(data); gate.size += data.length;
-      if (!gate.id && !askFence()) return;   // the first byte: dtach's client is connected and raw — the ask is never echoed
-      const fl = SJ.fenceLine(gate.id), win = gate.tail + data, kw = win.indexOf(fl);   // r1236/r1266: the previous tail + the NEW bytes only
-      // r5965 (4): A PIPE's PROGRAM ENDED before it answered the fence (its end mark, the daemon's `_remote_exit` line, came on the tail):
-      // an EXIT to the gate — the file read once more at that mark, never the timer's loss
-      // r6030: the mark is a WHOLE LINE of the daemon's own shape (said-journal endMarkIn: parsed, its type that one) — never a part of a
-      // longer line a conversation printed; the held bytes are read line by line, a partial last line carried to the next chunk
-      if (kw < 0 && ptyProcess._pipe) {
-        const t = (gate.lineTail || '') + data, nl = t.lastIndexOf('\n');
-        gate.lineTail = nl < 0 ? t : t.slice(nl + 1);
-        if (nl >= 0 && SJ.endMarkIn(t.slice(0, nl + 1))) { openGate(null, { exit: true }); return; }
-      }
-      if (kw < 0) { gate.tail = win.slice(Math.max(0, win.length - fl.length + 1)); if (gate.size > FENCE_HELD_MAX) openGate(`${gate.size} bytes came before its fence`); return; }
-      const all = gate.held.join(''), k = gate.size - win.length + kw;   // ONE join, when the fence is found
-      gate.held = []; gate.size = 0; gate.tail = '';
-      let end = k + fl.length; if (all[end] === '\r') end++; if (all[end] === '\n') end++;
+    // THE GAP CLOSED: `readOn` gives the file past the catch-up, `line` is the fence in it, `k` its place in the held bytes `all`, `end` where what
+    // is fed after it begins (past a `_fence`, which is no record; AT an older wrapper's answer, which is one)
+    const closeGap = (readOn, line, all, k, end) => {
+      gate.held = []; gate.size = 0; gate.tail = ''; gate.lineTail = ''; gate.answer = null;
       const before = SJ.sinceConnect(all.slice(0, k)), after = all.slice(end);   // B-54e3: nothing of the connect itself is fed — its preamble stood inside a line the connect tore
       gate.open = true; if (gate.timer) { clearTimeout(gate.timer); gate.timer = null; }
-      let gap; try { gap = SJ.fenceGap(fence.read(fence.rb), fl, before, gate.fed); } catch (e) { gap = { skipped: `its file could not be read (${(e && e.message) || e})` }; }
+      let gap; try { gap = SJ.fenceGap(readOn(), line, before, gate.fed); } catch (e) { gap = { skipped: `its file could not be read (${(e && e.message) || e})` }; }
       if (gap.twice) console.warn(`[${id}] the restore's fence: ${gap.twice} line(s) the catch-up fed came live again (${windowSaid()}) — nothing was lost`);
       if (!gap.skipped && gap.drop && session.buffer.endsWith(gap.drop)) session.buffer = session.buffer.slice(0, session.buffer.length - gap.drop.length);   // B-54e3: whether or not a line was lost (the exit road's word)
       const own = gap.twice ? windowOnce(before, gap.twice) : before;
@@ -373,6 +360,53 @@ function setupSessionPty(session, id, ptyProcess, { cleanupOnExit = true, catchU
       if (gap.skipped) holeHere();
       if (lead) feedAll(lead);
       if (after) feedAll(after);
+    };
+    // B-54e3 (主开发 r15182, r15257): AN ACP OR ANTIGRAVITY WRAPPER FROM BEFORE THE JOURNAL that still runs (`fence.answers`: its sidecar serves the
+    // queue's re-statement) answers no `_fence` and writes its file by a timer of a second, whole and IN PLACE. Its answer is the fence: the first
+    // statement of its queue heard after the connect (said-journal answerIn). The file is looked at in every turn of the wait but its last, off the loop, and read
+    // when it changed; the read that HOLDS the answer holds all that was said before it. One met empty or half written does not: the next look reads
+    // again. The held bytes go on about a second late, once, after a hub's start — with what fell in the gap, a permission ask among it, before them
+    const hearAnswer = (data) => {
+      if (gate.size > FENCE_HELD_MAX) { openGate(`${gate.size} bytes came before its file held its answer`); return; }
+      if (gate.answer) return;
+      const t = (gate.lineTail || '') + data, nl = data.includes('\n') ? t.lastIndexOf('\n') : -1;
+      gate.lineTail = t.slice(nl + 1);
+      const a = nl < 0 ? null : SJ.answerIn(t.slice(0, nl + 1), gate.fed);
+      if (a) gate.answer = { line: a.line, at: gate.size - t.length + a.at };
+    };
+    const lookForAnswer = () => {
+      if (!gate.answer || gate.looking) return;
+      gate.looking = true;
+      fs.stat(fence.rb.file, (err, st) => {
+        gate.looking = false;
+        const now = st ? `${st.size} ${st.mtimeMs}` : '';   // taken BEFORE the read: a write still running then changes one of the two
+        if (gate.open || !now || now === gate.lookedAt) return;
+        gate.lookedAt = now;
+        let cu = null; try { cu = fence.read(fence.rb); } catch (e) { cu = { skipped: (e && e.message) || String(e) }; }
+        gate.unread = (cu && cu.skipped) || '';
+        const { line, at } = gate.answer;
+        if (cu && !cu.skipped && String(cu.text || '').includes(line + '\n')) closeGap(() => cu, line, gate.held.join(''), at, at);
+      });
+    };
+    realOn.call(ptyProcess, (data) => {
+      if (gate.open) { feedAll(data); return; }
+      gate.held.push(data); gate.size += data.length;
+      if (!gate.id && !askFence()) return;   // the first byte: dtach's client is connected and raw — the ask is never echoed
+      if (fence.answers) { hearAnswer(data); return; }
+      const fl = SJ.fenceLine(gate.id), win = gate.tail + data, kw = win.indexOf(fl);   // r1236/r1266: the previous tail + the NEW bytes only
+      // r5965 (4): A PIPE's PROGRAM ENDED before it answered the fence (its end mark, the daemon's `_remote_exit` line, came on the tail):
+      // an EXIT to the gate — the file read once more at that mark, never the timer's loss
+      // r6030: the mark is a WHOLE LINE of the daemon's own shape (said-journal endMarkIn: parsed, its type that one) — never a part of a
+      // longer line a conversation printed; the held bytes are read line by line, a partial last line carried to the next chunk
+      if (kw < 0 && ptyProcess._pipe) {
+        const t = (gate.lineTail || '') + data, nl = t.lastIndexOf('\n');
+        gate.lineTail = nl < 0 ? t : t.slice(nl + 1);
+        if (nl >= 0 && SJ.endMarkIn(t.slice(0, nl + 1))) { openGate(null, { exit: true }); return; }
+      }
+      if (kw < 0) { gate.tail = win.slice(Math.max(0, win.length - fl.length + 1)); if (gate.size > FENCE_HELD_MAX) openGate(`${gate.size} bytes came before its fence`); return; }
+      const all = gate.held.join(''), k = gate.size - win.length + kw;   // ONE join, when the fence is found
+      let end = k + fl.length; if (all[end] === '\r') end++; if (all[end] === '\n') end++;
+      closeGap(() => fence.read(fence.rb), fl, all, k, end);
     });
     // B-5a4d (lane bl-keys-misc, 主开发 r5757 (1)): a daemon PIPE has no preamble — attached at its file's END it sends nothing until the
     // wrapper speaks — so its fence is asked AT ONCE. The daemon reads the ask after the attach (one link, in its order), so the answer
@@ -384,8 +418,9 @@ function setupSessionPty(session, id, ptyProcess, { cleanupOnExit = true, catchU
     // B-54e3: THE WAIT IS COUNTED IN TURNS THIS LOOP REALLY HAD (a hold of any length costs one of them): timers run before the bytes that came
     // meanwhile are read, so a hub held for three seconds as it started gave up a fence it had not asked yet, and the ask in the gap was not drawn
     const since = performance.now();   // the time said is the time that passed: a held loop's twelve turns take longer than the bound (r15257)
+    const notHad = () => (!fence.answers ? 'no fence came back' : !gate.answer ? 'its queue was not stated' : `its file did not hold its answer${gate.unread ? ` (${gate.unread})` : ''}`);
     const waitTurn = (left) => {
-      gate.timer = setTimeout(() => { if (gate.open) return; if (left > 1) waitTurn(left - 1); else openGate(`no fence came back in ${Math.round(performance.now() - since)} ms`); }, FENCE_WAIT_MS / FENCE_WAIT_TURNS);
+      gate.timer = setTimeout(() => { if (gate.open) return; if (left > 1) { waitTurn(left - 1); lookForAnswer(); } else openGate(`${notHad()} in ${Math.round(performance.now() - since)} ms`); }, FENCE_WAIT_MS / FENCE_WAIT_TURNS);
       if (gate.timer.unref) gate.timer.unref();
     };
     waitTurn(FENCE_WAIT_TURNS);
@@ -399,6 +434,9 @@ function setupSessionPty(session, id, ptyProcess, { cleanupOnExit = true, catchU
       session._lastPtyDataAt = lastAt;   // the catch-up is the FILE's, not a byte of this bridge: the liveness probe judges the bridge alone
     }
   }
+  // B-54e3: an older wrapper's gate holds for about a second, and a person's send in it goes into the ring at once: the read's half line leaves
+  // NOW, or the send stood glued to it and was no record. The file gives that line back whole, or its rest never comes
+  if (gate && !gate.open && fence.answers && fence.rb.partial && session.buffer.endsWith(fence.rb.partial)) session.buffer = session.buffer.slice(0, session.buffer.length - fence.rb.partial.length);
   // B-54e3 (主开发 r15132): this attach joined a wrapper that spoke before it and says no fence — what it said between its last write and the
   // connect is in no ring of this hub life. The place is marked, after the catch-up's text and before the pty's first byte: nothing past it
   // enters the kept head while the wrapper's own file still holds that hole (journal-head noteHole; a ring with no kept head has no mark).
