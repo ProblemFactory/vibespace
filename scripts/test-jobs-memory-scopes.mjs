@@ -558,9 +558,11 @@ leg('§3 REAL ⑦ a stop ENDS THE JOB, never just its holder — systemd < 253 (
     await fact(() => goneOf(E, k), '(orphan) its wrapper killed alone');
     const orphaned = scopeProcs(b.unit);
     (await E.pressReady(k), E.stop(k));
-    await E._sweep();
+    // THE TICKS, as the hub makes them (row B-1ec1 slice B): the Stop itself asks for the exit record, BEFORE a pass has proven the wrapper
+    // gone; the pass right behind it meets that read, which is no answer («judged by a later pass»), and the next one judges the end
+    let passes = 0; while (!lastRun(k).endedAt && passes < 3) { passes++; await E._sweep(); }
     await fact(() => !scopeProcs(b.unit).length && !!lastRun(k).forced, '(orphan) its scope empty and the force said'); // (round 6: the reap goes on beside the judgment)
-    return { E, k, up, b, orphaned, left: scopeProcs(b.unit) };
+    return { E, k, up, b, orphaned, passes, left: scopeProcs(b.unit) };
   };
   const [A, B] = await Promise.all([deaf(), orphan()]);
   ok(A.up && A.b.by === 'cgroup' && /systemd 252/.test(A.b.why || '') && A.before.length >= 1, `deaf: it runs in its scope on the < 253 rung (cgroup.procs before the stop: [${A.before.join(' ')}])`, A.b);
@@ -568,6 +570,7 @@ leg('§3 REAL ⑦ a stop ENDS THE JOB, never just its holder — systemd < 253 (
   ok(A.ex.signal === 'SIGKILL' && A.ex.stop === 'SIGTERM' && /^stopped by force: it did not end on SIGTERM in 0\.3 s — its scope was killed$/.test(A.run.forced || ''), `deaf: exit.json names the job's OWN end (signal ${A.ex.signal}), the stop (${A.ex.stop}); the run «${A.run.forced || 'no force'}» — the wrapper's kill or the engine's, whichever lands first, in the same words (222f7f5d: the holder's SIGTERM, no force)`, { ex: A.ex, forced: A.run.forced });
   ok(A.run.cause === 'interrupted' && /stopped by force/.test(A.run.forced || '') && /stopped by force/.test(A.run.lastLine || '') && A.E.events.some((e) => e.jobId === A.j.id && /stopped by force/.test(e.what || '')), 'deaf: the run stays a stop (interrupted) and says «stopped by force» — its record, its last line, its journal', { cause: A.run.cause, forced: A.run.forced, lastLine: A.run.lastLine });
   ok(B.up && B.orphaned.length >= 1 && !B.left.length && /^stopped by force: its wrapper was gone and its scope still held 1 process — its scope was killed$/.test(lastRun(B.k).forced || ''), `a wrapper gone, its job not (cgroup.procs: [${B.orphaned.join(' ')}]) — the engine's step reached the SCOPE: [${B.left.join(' ')}], said on the run (222f7f5d: nothing reached it)`, { orphaned: B.orphaned, left: B.left, forced: lastRun(B.k).forced });
+  ok(!!lastRun(B.k).endedAt && B.passes >= 1 && B.passes <= 2, `…and its end is judged by the Stop's own pass or the tick behind it, never later (pass ${B.passes})`, { passes: B.passes, endedAt: lastRun(B.k).endedAt || null });
   for (const u of [A.b.unit, B.b.unit]) killScopeOf(u); // a RED run's orphans never outlive the suite
   stopEngine(A.E); stopEngine(B.E);
 });
